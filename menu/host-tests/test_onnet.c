@@ -967,25 +967,39 @@ static void left_and_refused(void)
     frames(60);
 }
 
-/* Change game (2026-12-03): the host's list is the room's games everyone has, but the room's own (sbc_games in a
- * room: HERE and PLAYABLE); the pick sends ROOM_DO GAME with its id, the room stays */
+/* Change game (2026-12-03, the user's two-Saturn test): the link's list is the room's games everyone has (sbc_games in
+ * a room: HERE and PLAYABLE), row 0 the room's own; onui's CHANGE_GAME shows it in the library (onnet.c); a row's pick
+ * sends ROOM_DO GAME with its id, the room's own sends nothing, the room stays */
 static void change_game(void)
 {
+    int n0;
     reset("GARY");
     go_online();
     s_in_room = 1; s_room_gen++;
     frames(120);
+    CHECK_INT(g.rgame, 0x12345678u);                                 /* the room plays Sega Rally */
     u.sc = OM_SC_ROOM; u.is_host = 1;
     u.act.kind = OM_LA_GAMES;
     frames(1);
-    CHECK_INT(g.ngames, 2);                                        /* not Winter Heat (not everyone), not Sega Rally (it) */
-    CHECK_INT(g.gid[0], 0xAAAA0001u); CHECK_STR(g.gt[1], "SATURN BOMBERMAN");
-    CHECK_INT(u.dl, OM_DL_GAMES); CHECK_INT(u.n_acts, 2);
-    om_onui_press(&u, OM_PK_DOWN); om_onui_press(&u, OM_PK_A);
+    CHECK_INT(g.ngames, 3);                                        /* not Winter Heat: not everyone has it */
+    CHECK_INT(g.gid[0], 0x12345678u); CHECK_INT(g.gid[1], 0xAAAA0001u); CHECK_INT(g.gid[2], 0xAAAA0003u);
+    CHECK_INT(u.sc, OM_SC_CHANGE_GAME); CHECK_INT(u.n_games, 3); CHECK_INT(u.dl, OM_DL_NONE);
+    n0 = s_dos;
+    u.sel = 2; om_onui_press(&u, OM_PK_A);                          /* the library's A on Bomberman (onnet.c room_pick) */
     frames(1);
+    CHECK_INT(s_dos, n0 + 1);
     CHECK_INT(s_do[s_dos - 1][0], SB_RO_GAME);
     CHECK_INT(s_do[s_dos - 1][2], 0xAA); CHECK_INT(s_do[s_dos - 1][5], 0x03);   /* Bomberman's id */
     CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.sess.in_room, 1);
+    u.act.kind = OM_LA_GAMES;
+    frames(1);
+    n0 = s_dos;
+    u.sel = 0; om_onui_press(&u, OM_PK_A);                          /* the room's own: nothing sent */
+    frames(1);
+    CHECK_INT(s_dos, n0); CHECK_INT(u.sc, OM_SC_ROOM);
+    u.act.kind = OM_LA_SETGAME; u.act.b = 0;                          /* row 0 from the link's side too */
+    frames(1);
+    CHECK_INT(s_dos, n0);
     s_in_room = 0; s_room_gen++;
     frames(60);
 }

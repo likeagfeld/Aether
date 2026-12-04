@@ -221,14 +221,12 @@ static void press_dialog(om_onui *u, uint16_t pk)
         }
         return;
     }
-    if (dl == OM_DL_ROOM_ACT || dl == OM_DL_GAMES) {      /* a list: Up / Down, A takes one (a place's action, or the
-                                                            * room's game: Change game) */
+    if (dl == OM_DL_ROOM_ACT) {                            /* a room place's actions: Up / Down, A takes one */
         if ((pk & OM_PK_UP) && u->dl_sel) u->dl_sel--;
         else if ((pk & OM_PK_DOWN) && u->dl_sel + 1u < u->n_acts) u->dl_sel++;
         else if (pk & (OM_PK_A | OM_PK_B)) {
             u->dl = OM_DL_NONE;
-            if ((pk & OM_PK_A) && dl == OM_DL_GAMES) request(u, OM_LA_SETGAME, 0, u->dl_sel);
-            else if (pk & OM_PK_A) room_act(u, u->acts[u->dl_sel]);
+            if (pk & OM_PK_A) room_act(u, u->acts[u->dl_sel]);
         }
         return;
     }
@@ -539,6 +537,10 @@ void om_onui_press(om_onui *u, uint16_t pk)
     case OM_SC_ROOM:
         press_room(u, pk);
         return;
+    case OM_SC_CHANGE_GAME:                                /* A: the link's row sel (onnet.c), the room's own (0) none */
+        if ((pk & OM_PK_A) && u->sel && u->sel < u->n_games) request(u, OM_LA_SETGAME, 0, u->sel);
+        if (pk & (OM_PK_A | OM_PK_B)) to(u, OM_SC_ROOM, u->act_seat);
+        return;
     default:
         return;
     }
@@ -592,18 +594,18 @@ void om_onui_event(om_onui *u, const om_lev *e)
         cat3(u->note, e->step ? "Asked " : "Invited ", u->sent, e->step ? " to play: no rooms on their menu" : "");
         dialog(u, OM_DL_CANT_JOIN, u->note, "");
         break;
-    case OM_LE_GAMES:                                      /* Change game: the games everyone in the room has */
+    case OM_LE_GAMES:                                      /* Change game: the room's games read (step: how many) */
         if (u->sc != OM_SC_ROOM || u->dl != OM_DL_NONE) break;
-        if (!e->step) { dialog(u, OM_DL_CANT_JOIN, "No other game everyone here has", ""); break; }
-        dialog(u, OM_DL_GAMES, "Change game", "");
-        u->n_acts = e->step;
-        u->dl_sel = 0;
+        if (!e->step) { dialog(u, OM_DL_CANT_JOIN, "Not possible right now", ""); break; }
+        u->n_games = e->step;
+        to(u, OM_SC_CHANGE_GAME, 0);                       /* sel 0 (sends nothing) until the library's pick sets it */
         break;
     case OM_LE_LEFT:                                       /* audit B1: a refused JOIN, removed, the room closed */
         if (!u->sess.in_room) break;
         u->sess.in_room = 0;
         u->is_host = 0;
-        if (u->sc == OM_SC_ROOM || u->sc == OM_SC_PLAYERS || u->sc == OM_SC_PLAYER) to(u, OM_SC_LOBBY, 0);
+        if (u->sc == OM_SC_ROOM || u->sc == OM_SC_PLAYERS || u->sc == OM_SC_PLAYER || u->sc == OM_SC_CHANGE_GAME)
+            to(u, OM_SC_LOBBY, 0);
         /* fall through */
     case OM_LE_REFUSED: {                                  /* audit B3: the helper's reason, never silence */
         static const char *const k[] = { "That player isn't linked", 0, "That room is full", 0, 0, 0, 0, 0, 0, "Only the host can do that",

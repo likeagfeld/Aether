@@ -143,7 +143,9 @@ static void rebuild(om_browse *b)
 {
     uint32_t i, ng = 0;
     b->n = 0;
-    if (multi(b)) {                                        /* the Multi-disc list: every set's row, A-Z */
+    if (b->loc.kind == OM_LOC_FILL) {
+        b->fill_on = b->fill ? b->fill(b) : 0;
+    } else if (multi(b)) {                                 /* the Multi-disc list: every set's row, A-Z */
         for (i = 0; i < b->sort->n; i++)
             if (ok(b, (uint16_t)i)) b->scratch[ng++] = (uint16_t)i;
         add_games(b, ng, 1);
@@ -318,6 +320,27 @@ int om_browse_in_aether(const om_browse *b, uint16_t entry)
     return 0;
 }
 
+void om_browse_add(om_browse *b, uint8_t kind, uint16_t idx) { add(b, kind, idx); }
+
+int om_browse_open_fill(om_browse *b, om_browse_fill_fn fill)
+{
+    om_loc nl = { OM_LOC_FILL, 0, 0 };
+    to_root(b);
+    if (!b->bucket[OM_BK_AETHER]) return 0;
+    b->fill = fill;
+    b->vcur[OM_VR_COUNT] = b->vtop[OM_VR_COUNT] = 0;
+    return push(b, nl);
+}
+
+int om_browse_close_fill(om_browse *b)
+{
+    if (b->loc.kind != OM_LOC_FILL) return 0;
+    to_root(b);
+    return 1;
+}
+
+int om_browse_off(const om_browse *b, uint16_t row) { return b->loc.kind == OM_LOC_FILL && row >= b->fill_on; }
+
 int om_browse_open_bucket(om_browse *b, uint32_t k)
 {
     to_root(b);
@@ -347,7 +370,7 @@ void om_browse_refresh(om_browse *b)
 
 void om_browse_set(om_browse *b, uint8_t sort_mode, uint16_t filter_genre, uint8_t filter_region)
 {
-    int flip = (sort_mode == OM_SORT_MULTI) != multi(b);
+    int flip = (sort_mode == OM_SORT_MULTI) != multi(b) && b->loc.kind != OM_LOC_FILL;
     b->sort_mode = sort_mode;
     b->filter_genre = filter_genre;
     b->filter_region = filter_region;
@@ -382,7 +405,7 @@ int om_browse_enter(om_browse *b)
     const om_item *it = om_browse_selected(b);
     om_loc nl;
     if (!it) return 0;
-    if (it->kind == OM_IT_GAME) return 2;
+    if (it->kind == OM_IT_GAME) return om_browse_off(b, b->cur) ? 4 : 2;
     if (it->kind == OM_IT_ONLINE) return 3;
     nl = b->loc;
     if (it->kind == OM_IT_FOLDER) { nl.kind = OM_LOC_CARD; nl.arg = it->idx; }
@@ -434,6 +457,7 @@ void om_browse_path(const om_browse *b, char *out, uint32_t cap)
 {
     char letter[2];
     uint32_t o = app(out, 0, cap, "/");
+    if (b->loc.kind == OM_LOC_FILL) { app(out, o, cap, b->tree->fpath[b->bucket[OM_BK_AETHER]]); return; }
     if (multi(b)) { app(out, o, cap, "Multi-disc"); return; }
     if (b->loc.kind == OM_LOC_CARD) { app(out, o, cap, b->tree->fpath[b->loc.arg]); return; }
     o = app(out, o, cap, om_vroot_name(b->loc.vroot));

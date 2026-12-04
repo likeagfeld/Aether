@@ -10,12 +10,12 @@
 
 enum { OM_SC_LIBRARY, OM_SC_CONNECT, OM_SC_NAME, OM_SC_LOBBY, OM_SC_PLAYERS, OM_SC_PLAYER, OM_SC_ROOMS,
        OM_SC_PICK_GAME, OM_SC_ROOM_SETTINGS, OM_SC_ROOM, OM_SC_SETTINGS,
-       OM_SC_TERMS };
+       OM_SC_TERMS, OM_SC_CHANGE_GAME };   /* CHANGE_GAME: the host's, in the library as PICK_GAME (onnet.c) */
 enum { OM_DL_NONE, OM_DL_GO_ONLINE, OM_DL_DISCONNECT, OM_DL_DISCONNECT_TO_PLAY, OM_DL_INVITE, OM_DL_JOIN,
        OM_DL_CANT_JOIN, OM_DL_LEAVE_ROOM, OM_DL_HELP, OM_DL_NAME_TAKEN, OM_DL_RECONNECT_FAILED,
-       OM_DL_ROOM_ACT, OM_DL_CONNTEST, OM_DL_NAME_OK, OM_DL_COUNT, OM_DL_JOINQ, OM_DL_GAMES, OM_DL_REJOIN };   /* REJOIN: a redial found us in a room */   /* JOINQ: A on a room: Play, Watch,
-                                                                               * Cancel (dl_sel) */   /* NAME_OK: "Use GARY?" (Yes /
-       * Edit), A in the name editor; COUNT: the room's start counting down */
+       OM_DL_ROOM_ACT, OM_DL_CONNTEST, OM_DL_NAME_OK, OM_DL_COUNT, OM_DL_JOINQ, OM_DL_REJOIN };
+/* JOINQ: A on a room: Play, Watch, Cancel (dl_sel); NAME_OK: "Use GARY?" (Yes / Edit), A in the name editor; COUNT: the
+ * room's start counting down; REJOIN: a redial found us in a room */
 enum { OM_PK_A = 1, OM_PK_B = 2, OM_PK_C = 4, OM_PK_X = 8, OM_PK_Y = 16, OM_PK_Z = 32, OM_PK_R = 64,
        OM_PK_ST = 128, OM_PK_UP = 256, OM_PK_DOWN = 512, OM_PK_LEFT = 1024, OM_PK_RIGHT = 2048 };
 #define OM_ONUI_BLANK ' '                  /* the name editor's empty place: trailing ones are dropped, inner ones refused */
@@ -58,6 +58,8 @@ typedef struct om_onui {
     char sent[OM_NAME_MAX + 1];            /* the last player invited (the "Invited <name>" notice) */
     char note[48];                         /* a notice's words, kept for the dialog */
     uint8_t acts[4], n_acts;               /* OM_DL_ROOM_ACT: the selected place's actions (OM_RA_*), dl_sel among them */
+    uint8_t n_games;                       /* OM_SC_CHANGE_GAME: the link's list (OM_LE_GAMES); A picks row sel, 0 the
+                                            * room's own game */
     int8_t act_m;                          /* their member (-1: an open seat) */
     uint8_t act_seat;                      /* their seat (0-based; 0xFF: not a seat) */
     uint8_t mv;                            /* the host's "Move to a seat": member + 1, the next A on an open seat */
@@ -69,7 +71,8 @@ typedef struct om_onui {
 /* a room's places (OM_SC_ROOM rows): its game's seats, then the members not in a seat: the wait line in its order
  * (NEXT UP), those watching, the invited */
 enum { OM_RA_TAKE, OM_RA_READY, OM_RA_UNREADY, OM_RA_WATCH, OM_RA_WAIT, OM_RA_UNWAIT, OM_RA_MOVE, OM_RA_BENCH,
-       OM_RA_KICK, OM_RA_CARD, OM_RA_PRIVATE, OM_RA_PUBLIC, OM_RA_GAME };   /* GAME: the host's Change game... */   /* PRIVATE / PUBLIC: the host's, on its own place */
+       OM_RA_KICK, OM_RA_CARD, OM_RA_PRIVATE, OM_RA_PUBLIC, OM_RA_GAME };   /* PRIVATE / PUBLIC, GAME (Change
+                                                                              * game...): the host's, on its own place */
 uint8_t om_onui_room_rows(const om_onui *u);
 int om_onui_room_at(const om_onui *u, uint8_t row, uint8_t *seat);   /* the member at row (-1: none), *seat its seat */
 int om_onui_room_nth(const om_room *r, uint8_t k);   /* the k-th member after the seats (-1: none) */

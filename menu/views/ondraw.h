@@ -20,7 +20,6 @@ enum { OM_ODP_LOBBY, OM_ODP_ROOM, OM_ODP_PLAYING };
 /* where: in the lobby, in a room ("In <what>", e.g. "RUDGER's room . Bomberman"), playing ("Playing <what>") */
 typedef struct { const char *name; uint8_t where, idx; const char *what; uint16_t ping; } om_odpeer;   /* idx: sbc's; name: the link's */
 #define OM_OD_ROOMS 8
-#define OM_OD_GAMES 6                       /* Change game's list */
 #define OM_OD_PEERS 12                      /* the helper may know more: the first 12 */
 typedef struct {
     om_odroom r[OM_OD_ROOMS];
@@ -29,7 +28,7 @@ typedef struct {
     uint16_t online;                        /* players online (the chip's n) */
     const char *game;                       /* the game of the room we are in (NULL: unknown) */
     uint16_t bps, rtt;                      /* Connection test: the modem's link (bps), the helper's answer (frames) */
-    const char *gt[OM_OD_GAMES];            /* Change game: the room's games everyone has (u->n_acts of them) */
+    uint8_t room_ok;                        /* Change game's list is in the library (OM_ON_F_ROOM): no room under it */
 } om_odlobby;
 
 /* the rows Up / Down move over on the screen showing (0: none) */

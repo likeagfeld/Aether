@@ -485,7 +485,8 @@ static int row_prepare(const om_card *c, uint32_t i, uint16_t fade)
     if (om_ut_text(&r->title, OM_FACE_ITEM, buf, clip_w(nd, om_box_w(box))) < 0)
         return 0;
     r->title.lut_ok = 0;
-    om_ut_colors(&r->title, game ? Sty.row : Sty.txt, Sty.list_eff, fade);
+    om_ut_colors(&r->title, om_browse_off(&s_b, (uint16_t)i) ? Sty.dim : game ? Sty.row : Sty.txt, Sty.list_eff,
+                 fade);
     r->has_flag = 0;
     if ((fl = flag_of(c, it)) != 0) {
         om_ut_flag(&r->flag, fl);
@@ -2899,10 +2900,15 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
             online_ret();                                          /* after the game: back to the room */
             launch_selected(c, t, area, bufs);
         }
-        {   /* New room's game is picked here (OM_ON_F_PICK): the online folder opened at its first game */
+        {   /* New room's game is picked here (OM_ON_F_PICK): the online folder opened at its first game; a room's
+             * Change game (OM_ON_F_ROOM): ONLINE.BIN's list of it (om_online_fill) */
             static uint8_t pick;
             uint32_t of = om_online_flags();
-            if ((of & OM_ON_F_PICK) && !pick && om_browse_reveal(&s_b, om_online_keep.idx)) list_changed(1);
+            if ((of & OM_ON_F_PICK) && !pick &&
+                ((of & OM_ON_F_ROOM) ? om_browse_open_fill(&s_b, om_online_fill)
+                                     : om_browse_reveal(&s_b, om_online_keep.idx)))
+                list_changed(1);
+            if (!(of & OM_ON_F_PICK) && pick && om_browse_close_fill(&s_b)) list_changed(-1);
             pick = (of & OM_ON_F_PICK) != 0;
         }
         {   /* M3.5 decision 8: the idle screensaver, after the soft-reset check (safety first); any button
@@ -3060,9 +3066,12 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
             else if ((a & ACT(OM_ACT_BACK)) && om_browse_back(&s_b)) { list_changed(-1); om_sfx(OM_SFX_BACK); }
             if (a & ACT(OM_ACT_OK)) {
                 int r = om_browse_enter(&s_b);
-                if (r == 2 && (om_online_flags() & OM_ON_F_PICK)) {   /* New room's game: this one */
+                if (r == 2 && (om_online_flags() & OM_ON_F_PICK)) {   /* New room's game, or the room's: this one */
                     om_online_keep.idx = om_browse_selected(&s_b)->idx;
                     online_sfx(om_online_press(OM_ON_KEY_PICK, 0));
+                } else if (r == 4) {                                   /* Change game: not everyone has it */
+                    om_sfx(OM_SFX_ERROR);
+                    om_folders_status("Not everyone in the room has this game");
                 } else if (r == 2) {
                     /* user decision 2026-11-23: A opens the launch panel (menu/src/overlay.h OM_OGR_LAUNCH, its
                      * highlighted first row) instead of launching at once -- a second A there (OM_OV_LAUNCH, below)

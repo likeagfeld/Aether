@@ -458,22 +458,23 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
     case OM_LA_READY: sbc_room_do(a.a ? SB_RO_READY : SB_RO_UNREADY, 0, 0); break;
     case OM_LA_PRIVATE: sbc_room_do(SB_RO_PRIVATE, a.a, 0); break;
     case OM_LA_GAMES: {                                    /* in a room the helper's GAMES are the room's: HERE ours,
-                                                            * PLAYABLE every member's; the others but the room's own */
+                                                            * PLAYABLE every member's */
         sb_games_t gs;
         int i;
         g->ngames = 0;
-        if (sbc_games(&gs))
+        if (sbc_games(&gs)) {
+            g->gid[g->ngames++] = 0;
             for (i = 0; i < gs.n && g->ngames < OM_GLUE_GAMES; i++)
-                if ((gs.game[i].flags & (SB_GAME_HERE | SB_GAME_PLAYABLE)) == (SB_GAME_HERE | SB_GAME_PLAYABLE) &&
-                    gs.game[i].id != g->rgame) {
-                    g->gid[g->ngames] = gs.game[i].id;
-                    memcpy(g->gt[g->ngames++], gs.game[i].title, 25);
+                if ((gs.game[i].flags & (SB_GAME_HERE | SB_GAME_PLAYABLE)) == (SB_GAME_HERE | SB_GAME_PLAYABLE)) {
+                    if (gs.game[i].id == g->rgame) g->gid[0] = g->rgame;
+                    else g->gid[g->ngames++] = gs.game[i].id;
                 }
+        }
         emit(u, OM_LE_GAMES, g->ngames, 0);
         break;
     }
     case OM_LA_SETGAME:                                    /* the helper moves the seats (set_game) */
-        if (a.b < g->ngames) sbc_room_do(SB_RO_GAME, 0, g->gid[a.b]);
+        if (a.b && a.b < g->ngames) sbc_room_do(SB_RO_GAME, 0, g->gid[a.b]);
         break;
     case OM_LA_WAIT: sbc_room_wait(true); break;
     case OM_LA_UNWAIT: sbc_room_wait(false); break;

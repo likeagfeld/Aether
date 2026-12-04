@@ -12,6 +12,7 @@ volatile uint32_t om_online_crc __attribute__((used)) = OM_ON_CRC_UNSET;
 
 #define HDR ((const om_on_hdr *)OM_LW_ONLINE)
 om_on_keep om_online_keep;                 /* onabi.h: the call across a launch */
+om_browse_fill_fn om_online_fill;          /* onabi.h: Change game's list */
 static uint8_t s_open;
 static uint32_t s_flags;
 

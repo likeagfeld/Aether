@@ -951,7 +951,6 @@ static void dialog(const om_onui *u, const om_odlobby *l)
         }
         return;
     }
-    case OM_DL_GAMES:                                   /* Change game: the same list, the games' titles */
     case OM_DL_ROOM_ACT: {                              /* a room place's actions: a list, Up / Down, A takes one */
         s_zl = 6;
         box(90, 57, 230, 57 + 26 + 16 * u->n_acts, f, edge);
@@ -962,7 +961,7 @@ static void dialog(const om_onui *u, const om_odlobby *l)
             int yy = y + 20 + 16 * i;
             uint16_t bf = i == u->dl_sel ? selbar(96, yy, 224, yy + 13) : f;
             pen(i == u->dl_sel ? c[C_TXT] : c[C_LIT], bf);
-            tx(K_M, u->dl == OM_DL_GAMES ? l->gt[i] : om_onui_ra_name(u->acts[i]), 102, yy + 11);
+            tx(K_M, om_onui_ra_name(u->acts[i]), 102, yy + 11);
         }
         return;
     }
@@ -1131,7 +1130,8 @@ void om_ondraw(const om_onui *u, const om_odlobby *l, const om_style *s, uint16_
     c[C_PALE] = RGB(0xD5E2FF); c[C_BOX] = s->list_eff; c[C_EDGE] = mix(s->list_eff, s->acc2, 80);
     c[C_OV] = s->ov_eff;
     om_ut_budget_us(40000);                             /* a new screen's words at once (a frame or two late) */
-    if ((u->sc == OM_SC_LIBRARY || u->sc == OM_SC_PICK_GAME) && u->dl == OM_DL_NONE) { chip(u, l); return; }   /* online in the library (folders.c,
+    if ((u->sc == OM_SC_LIBRARY || u->sc == OM_SC_PICK_GAME || (u->sc == OM_SC_CHANGE_GAME && l->room_ok)) &&
+        u->dl == OM_DL_NONE) { chip(u, l); return; }   /* online in the library (folders.c,
                                                          * OM_ON_F_CHIP): only the status chip over its header */
     /* submitted first what must not be dropped when the command list fills (Z orders them, not submission): the body,
      * the bar, a dialog or the bubble; then the screen */
@@ -1163,7 +1163,7 @@ void om_ondraw(const om_onui *u, const om_odlobby *l, const om_style *s, uint16_
         list(u, l, 90, 12, 198, 3);
         break;
     }
-    case OM_SC_ROOM: room(u, l); break;
+    case OM_SC_ROOM: case OM_SC_CHANGE_GAME: room(u, l); break;   /* CHANGE_GAME: until the library's list is read */
     case OM_SC_ROOMS: crumb("Online " ARR " Rooms", 0); list(u, l, 48, 10, 196, 6); break;   /* F3.1, F5.1 */
     case OM_SC_PLAYER: card(u, l); break;
     case OM_SC_SETTINGS: settings(u, l); break;

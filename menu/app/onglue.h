@@ -42,7 +42,7 @@ int om_nh_handover(void);                   /* the UART quiet and let go, the ca
  * path's 255 for the folder (sd.c, spec section 2), the payload's 32 for the title), a longer one is skipped whole */
 #define OM_IDX_LINE  384u
 #define OM_IDX_TITLE 33u                    /* a title kept (the payload's 32 and its end) */
-#define OM_GLUE_GAMES 6
+#define OM_GLUE_GAMES SB_MAX_GAMES          /* Change game's list: the most one GAMES read gives */
 typedef int (*om_idx_read_fn)(uint32_t off, void *dst, uint32_t len);
 typedef struct {
     uint32_t id;
@@ -79,10 +79,10 @@ typedef struct {
     uint8_t cd;                             /* a start counted (until the room's start is over) */
     uint8_t ms_known;                       /* the last ROOM carried the start's ms (a 75830ff helper) */                          /* until then (frames) the connect waits: B Stay offline (u->ret) */
     uint8_t rtt;                            /* the last POLL's round trip in frames (Connection test) */
-    uint8_t note;
-    uint8_t ngames;                         /* Change game: the room's games everyone has (OM_LA_GAMES), */
+    uint8_t note;                           /* the last ROOM's refusal note (a new one ends a refused JOIN) */
+    uint8_t ngames;                         /* Change game (OM_LA_GAMES): the room's games everyone has, gid[0] the
+                                             * room's own (0: not among them) */
     uint32_t gid[OM_GLUE_GAMES];
-    char gt[OM_GLUE_GAMES][25];                           /* the last ROOM's refusal note (a new one ends a refused JOIN) */
     uint8_t touched;                        /* a button since the last POLL went (onnet.c n_press): POLL's touched, the
                                              * helper's idle timer (live test 2026-12-03: always 0, "Idle" in the lobby) */
     uint8_t page, have, rooms_gen, room_gen, inv_handle, n_inv;

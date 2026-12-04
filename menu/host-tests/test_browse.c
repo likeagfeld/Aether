@@ -4,6 +4,7 @@
  * folder lists its folders first, by name (om_title_cmp: "Racing" < "RPG", not raw bytes), then its files. */
 #include "th.h"
 #include "browse.h"
+#include "onpick.h"
 #include "settings.h"
 #include "title.h"
 
@@ -416,6 +417,103 @@ int main(void)
         CHECK_INT(b2.bucket[OM_BK_AETHER], 0); CHECK_INT(b2.bucket[OM_BK_XBAND], 0); CHECK_INT(b2.bucket[OM_BK_HOMEBREW], 0);
         CHECK_INT(om_browse_open_bucket(&b2, OM_BK_HOMEBREW), 0);
         CHECK_INT(om_browse_in_aether(&b2, 0), 0);
+    }
+    {   /* 2026-12-03 a room's Change game (the user's two-Saturn test), onpick.c's fill in the browser's list:
+         * AetherOnlineGames' games, any depth; the room's games everyone has first (room[0], the room's own, on top;
+         * the others A-Z), then the rest, which A does not take (4); the cursor on the first row; close_fill the root */
+        static om_lib_entry entbuf[8], e;
+        static uint16_t order[8];
+        static om_lib_folder fold[12];
+        static char pool[1024];
+        static uint8_t out3[4096];
+        static om_tree t3;
+        static om_libidx l3;
+        static om_sortctx s3;
+        static om_browse b3;
+        static om_plist favs3, recent3;
+        uint16_t room[4], n3, bom = 0xFFFF, day = 0xFFFF, ral = 0xFFFF, win = 0xFFFF, dtk = 0xFFFF, vf = 0xFFFF;
+        uint32_t outlen, k;
+        om_libw w;
+        om_lib_entry e3;
+        const om_item *it3;
+        char buf3[96];
+#define MKE(p, f, k) do { memset(&e, 0, sizeof e); e.path = (p); e.folder = (f); e.disc = e.disc_total = 1; e.title = ""; \
+                          strcpy(e.key, (k)); e.image_type = 1; CHECK_INT(om_libw_entry(&w, &e), OM_OK); } while (0)
+        om_libw_init(&w, entbuf, 8, order, fold, 12, pool, sizeof pool);
+        CHECK_INT(om_libw_folder(&w, "", 0xFFFF), 0);
+        CHECK_INT(om_libw_folder(&w, "AetherOnlineGames", 0), 1);
+        CHECK_INT(om_libw_folder(&w, "AetherOnlineGames/Bomberman", 1), 2);
+        CHECK_INT(om_libw_folder(&w, "AetherOnlineGames/Daytona", 1), 3);
+        CHECK_INT(om_libw_folder(&w, "AetherOnlineGames/More", 1), 4);
+        CHECK_INT(om_libw_folder(&w, "AetherOnlineGames/More/Death Tank", 4), 5);
+        CHECK_INT(om_libw_folder(&w, "AetherOnlineGames/Rally", 1), 6);
+        CHECK_INT(om_libw_folder(&w, "AetherOnlineGames/Winter Heat", 1), 7);
+        CHECK_INT(om_libw_folder(&w, "Games", 0), 8);
+        MKE("AetherOnlineGames/Bomberman/Bomberman.cue", 2, "MK-81070");
+        MKE("AetherOnlineGames/Daytona/Daytona.cue", 3, "MK-81200");
+        MKE("AetherOnlineGames/More/Death Tank/Death Tank.cue", 5, "T-99997G");
+        MKE("AetherOnlineGames/Rally/Rally.cue", 6, "MK-81207");
+        MKE("AetherOnlineGames/Winter Heat/Winter Heat.cue", 7, "T-99996G");
+        MKE("Games/Virtua Fighter.cue", 8, "MK-81005");
+#undef MKE
+        CHECK_INT(om_libw_finish(&w, 1, 0, 20261203u, out3, sizeof out3, &outlen), OM_OK);
+        CHECK_INT(om_libidx_open(&l3, out3, outlen), OM_OK);
+        CHECK_INT(om_tree_build(&t3, &l3), OM_OK);
+        om_sortctx_build(&s3, &l3, NULL);
+        for (k = 0; k < l3.count; k++) {
+            om_libidx_entry(&l3, k, &e3);
+            if (strstr(e3.path, "/Bomberman.cue")) bom = (uint16_t)k;
+            if (strstr(e3.path, "/Daytona.cue")) day = (uint16_t)k;
+            if (strstr(e3.path, "/Rally.cue")) ral = (uint16_t)k;
+            if (strstr(e3.path, "/Winter Heat.cue")) win = (uint16_t)k;
+            if (strstr(e3.path, "/Death Tank.cue")) dtk = (uint16_t)k;
+            if (strstr(e3.path, "/Virtua Fighter.cue")) vf = (uint16_t)k;
+        }
+        CHECK(bom != 0xFFFF && day != 0xFFFF && ral != 0xFFFF && win != 0xFFFF && dtk != 0xFFFF && vf != 0xFFFF);
+        om_plist_init(&favs3, OM_FAVS_MAX);
+        om_plist_init(&recent3, OM_RECENT_MAX);
+        om_browse_init(&b3, &t3, &l3, &s3, NULL, &favs3, &recent3);
+        room[0] = ral; room[1] = dtk; room[2] = bom; room[3] = 0xFFFF;     /* the room plays Rally */
+        om_onpick_set(room, 4); CHECK_INT(om_browse_open_fill(&b3, om_onpick_fill), 1);
+        it3 = om_browse_items(&b3, &n3);
+        CHECK_INT(n3, 5);                                                   /* not Virtua Fighter: not an online disc */
+        CHECK_INT(it3[0].idx, ral); CHECK_INT(it3[1].idx, bom); CHECK_INT(it3[2].idx, dtk);   /* everyone has them */
+        CHECK_INT(it3[3].idx, day); CHECK_INT(it3[4].idx, win);                               /* the rest */
+        for (k = 0; k < n3; k++) { CHECK_INT(it3[k].kind, OM_IT_GAME); CHECK_INT(om_browse_off(&b3, (uint16_t)k), k >= 3); }
+        CHECK_INT(b3.cur, 0); CHECK_INT(b3.top, 0);                         /* on the room's own game */
+        om_browse_path(&b3, buf3, sizeof buf3); CHECK_STR(buf3, "/AetherOnlineGames");
+        CHECK_INT(om_browse_enter(&b3), 2); CHECK_INT(om_onpick_find(om_browse_selected(&b3)->idx), 0);
+        om_browse_move(&b3, 1);
+        CHECK_INT(om_browse_enter(&b3), 2); CHECK_INT(om_onpick_find(om_browse_selected(&b3)->idx), 2);
+        om_browse_move(&b3, 2);                                             /* Daytona: not everyone has it */
+        CHECK_INT(om_browse_enter(&b3), 4); CHECK_INT(om_onpick_find(om_browse_selected(&b3)->idx), -1);
+        CHECK_INT(b3.loc.kind, OM_LOC_FILL); CHECK_INT(b3.cur, 3);          /* A took nothing: still there */
+        om_browse_set(&b3, OM_SORT_MULTI, OM_FILTER_ANY, 0);                 /* Y Sort: the list stays */
+        CHECK_INT(b3.loc.kind, OM_LOC_FILL); CHECK_INT(om_browse_selected(&b3)->idx, day);
+        om_browse_set(&b3, OM_SORT_AZ, OM_FILTER_ANY, 0);
+        CHECK_INT(om_browse_close_fill(&b3), 1);
+        CHECK_INT(b3.depth, 0); CHECK_INT(b3.loc.kind, OM_LOC_CARD);
+        CHECK_INT(om_browse_off(&b3, 4), 0);
+        CHECK_INT(om_browse_close_fill(&b3), 0);
+        om_browse_move(&b3, OM_VR_AZ); CHECK_INT(om_browse_enter(&b3), 1);   /* A-Z, D: its second game, then B */
+        om_browse_move(&b3, 1); CHECK_INT(om_browse_selected(&b3)->idx, 'D'); CHECK_INT(om_browse_enter(&b3), 1);
+        om_browse_move(&b3, 1); CHECK_INT(om_browse_back(&b3), 1);
+        room[0] = 0xFFFF; room[1] = ral; room[2] = bom;                      /* the room's own game not everyone's */
+        om_onpick_set(room, 3); CHECK_INT(om_browse_open_fill(&b3, om_onpick_fill), 1);
+        it3 = om_browse_items(&b3, &n3);
+        CHECK_INT(n3, 5); CHECK_INT(b3.cur, 0); CHECK_INT(b3.top, 0);       /* the top, not D's last place */
+        CHECK_INT(it3[0].idx, bom); CHECK_INT(it3[1].idx, ral);
+        CHECK_INT(it3[2].idx, day); CHECK_INT(it3[3].idx, dtk); CHECK_INT(it3[4].idx, win);
+        CHECK_INT(om_browse_off(&b3, 1), 0); CHECK_INT(om_browse_off(&b3, 2), 1);
+        CHECK_INT(om_browse_reveal(&b3, ral), 1);                            /* New room's picker unchanged */
+        om_browse_path(&b3, buf3, sizeof buf3); CHECK_STR(buf3, "/AetherOnlineGames/Rally");
+        CHECK_INT(om_browse_off(&b3, 0), 0); CHECK_INT(om_browse_enter(&b3), 2);
+        om_onpick_set(room, 0); CHECK_INT(om_browse_open_fill(&b3, om_onpick_fill), 1);   /* nobody's: all listed, none taken */
+        it3 = om_browse_items(&b3, &n3);
+        CHECK_INT(n3, 5); CHECK_INT(om_browse_off(&b3, 0), 1); CHECK_INT(om_browse_enter(&b3), 4);
+        om_browse_init(&b3, &t, &l, &s, &db, &favs, &recent);                  /* no AetherOnlineGames folder */
+        CHECK_INT(om_browse_open_fill(&b3, om_onpick_fill), 0);
+        CHECK_INT(b3.loc.kind, OM_LOC_CARD);
     }
     return th_done("test_browse");
 }
