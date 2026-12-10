@@ -141,7 +141,7 @@ CFLAGS_test_roomgeom := -I../views -I../ui -Istub -Wno-enum-compare
 # hardware 2026-12-02 (the library's header kept AETHER over ONLINE): the header's wordmark by ONLINE.BIN's flags
 CFLAGS_test_hdrmark := -I../views -I../ui -Istub
 
-.PHONY: run clean
+.PHONY: run clean FORCE
 run: $(addprefix $(GEN)/,$(TESTS))
 	@set -e; for t in $(TESTS); do $(GEN)/$$t; done; echo "host-tests: $(words $(TESTS)) binaries passed"
 
@@ -159,8 +159,18 @@ $(GEN)/pontiles.c $(GEN)/ponheroes.inc: ../../tools/omsat/pontiles.py $(wildcard
 	cd ../../tools && python3 -m omsat.pontiles --c ../build/host-tests/pontiles.c --heroes ../build/host-tests/ponheroes.inc
 $(GEN)/test_ponbake: $(GEN)/pontiles.c $(GEN)/ponheroes.inc
 
-$(GEN)/%: %.c th.h $(SRCS) $(SDW) $(wildcard $(SRC)/*.h) $(GEN)/cases.inc
+# A binary is rebuilt whenever any file it is built from changes (depcheck.sh): its EXTRA_ sources are prerequisites,
+# and each build writes $@.d, gcc's list of every file the sources include (-M, not -MM: the stubs are <sgl.h>)
+# (a function: a literal % in the rule's prerequisites would take the stem)
+extra_srcs = $(filter %.c,$(EXTRA_$1))
+.SECONDEXPANSION:
+$(GEN)/%: %.c $(SRCS) $(SDW) $(GEN)/cases.inc $$(call extra_srcs,$$*) $$(if $$(wildcard $$@.d),,FORCE)
 	$(CC) $(CFLAGS) $(CFLAGS_$*) -o $@ $< $(SRCS) $(EXTRA_$*)
+	$(CC) $(CFLAGS) $(CFLAGS_$*) -M -MP -MT $@ $< $(SRCS) $(call extra_srcs,$*) > $@.d
+
+-include $(wildcard $(GEN)/*.d)
+# a binary built before its .d existed is rebuilt once
+FORCE:
 
 clean:
 	rm -rf $(GEN)
