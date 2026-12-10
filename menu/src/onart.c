@@ -63,7 +63,9 @@ void om_onart_cover(const om_onart *a, const om_onui *u, uint16_t room, uint16_t
 {
     uint16_t e = 0xFFFFu;
     near[0] = near[1] = 0;
-    if (u->dl != OM_DL_NONE && u->dl != OM_DL_HELP) e = 0xFFFFu;   /* a dialog alone on the body */
+    if (u->dl != OM_DL_NONE && u->dl != OM_DL_HELP && u->dl != OM_DL_COUNT) e = 0xFFFFu;   /* a dialog alone on the
+                                                       * body; the start's countdown sits over the room and leads into the
+                                                       * launch: the room's cover stays (2026-12-10) */
     else if (u->sc == OM_SC_LOBBY) { om_onart_pick(a, (int)u->sel - 1, want, near); return; }
     else e = u->sc == OM_SC_ROOM ? room : 0xFFFFu;
     *want = (uint16_t)(e == 0xFFFFu ? 0u : e + 1u);

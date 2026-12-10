@@ -13,6 +13,13 @@ void om_art_tick(const om_card *c, const om_tree *t, const om_item *sel);
 int om_art_hero(uint32_t *tex, int *w, int *h, int *tall);
 /* 1 when the hero shown is library entry idx's own art (a launch's loading screen: never another game's cover) */
 int om_art_shows(uint16_t idx);
+/* A launch's cover, for both loading screens (folders.c): 1 and the hero when it is the launched LIBRARY.IDX entry's own
+ * cover; 0 otherwise, never another game's (2026-12-10: a room's game handed the launcher the library cursor's art) */
+int om_art_launch_cover(uint16_t idx, uint32_t *tex, int *w, int *h, int *tall);
+/* A room game's cover at its launch (the user's option C, 2026-12-10): when it is not shown already, it is loaded now,
+ * a frame at a time (frame() between ticks, NULL: none), at most frames ticks; 1 = it shows. Shown or in the cache: no
+ * read. It wants the entry through om_art_want_lib, which it leaves set. */
+int om_art_fetch(const om_card *c, const om_tree *t, uint16_t idx, uint16_t frames, void (*frame)(void));
 int om_art_jp(uint32_t *tex, int *w, int *h);           /* the JP-title bitmap (4 bpp LUT at OM_VRAM_LUT), 0 if none */
 void om_art_jp_lut(uint16_t fg, uint16_t bg);           /* RGB555 text colour and the backdrop under it */
 int om_art_loading(void);                               /* a selection's art is not on screen yet (shimmer) */

@@ -344,6 +344,27 @@ __attribute__((optimize("Os"))) int om_art_thumb(uint16_t idx, uint32_t *tex, in
 
 int om_art_shows(uint16_t idx) { return s_slot >= 0 && s_shown == (((uint32_t)OM_IT_GAME << 16) | idx); }
 
+int om_art_launch_cover(uint16_t idx, uint32_t *tex, int *w, int *h, int *tall)
+{
+    return !om_art_loading() && om_art_shows(idx) && om_art_hero(tex, w, h, tall);
+}
+
+int om_art_fetch(const om_card *c, const om_tree *t, uint16_t idx, uint16_t frames, void (*frame)(void))
+{
+    uint32_t id = ((uint32_t)OM_IT_GAME << 16) | idx;
+    uint16_t k;
+    if (idx >= c->lib.count) return 0;
+    om_art_want_lib = (uint16_t)(idx + 1u);
+    om_art_hold = 0;                                   /* the launch is under way: the link waits for nothing now */
+    for (k = 0; k < frames; k++) {
+        om_art_tick(c, t, NULL);
+        if (s_shown == id && !s_job_on) break;         /* shown (a cache hit at once), or known to have none */
+        if (s_still < s_debounce) s_still = s_debounce;   /* no 150 ms rest: the launch wants it now */
+        if (frame) frame();
+    }
+    return om_art_shows(idx);
+}
+
 int om_art_jp(uint32_t *tex, int *w, int *h)
 {
     if (s_slot < 0 || !(s_ac.meta[s_slot] & M_JP))

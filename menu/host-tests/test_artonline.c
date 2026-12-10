@@ -240,6 +240,53 @@ int main(void)
         }
     }
 
+    /* 2026-12-10 hardware (WH 4P from a room): the loading screens showed the Aether Online art; R11 saw Daytona's for
+     * LINK TEST. The countdown dialog had put the library cursor's art back in the hero, and the launcher got that hero
+     * whatever game it was. om_art_launch_cover is folders.c's one rule for both loading screens: the launched entry's
+     * own cover or none; om_art_fetch (the user's option C) reads a room game's cover at launch, only when it is not
+     * already there */
+    {
+        uint32_t tex, room_tex = 0, cur_tex = 0, k;
+        int w, h, tall, st;
+        om_item cur = { OM_IT_GAME, 0 };                   /* the library's cursor (Daytona's place, or the Online row) */
+        om_art_init();
+        s_need = 1;
+        om_art_want_lib = 0; om_art_want_near[0] = om_art_want_near[1] = 0; om_art_hold = 0;
+        frames(&cur, 40);
+        CHECK(om_art_thumb(0, &cur_tex, &tall));
+        om_art_want_lib = 2;                               /* the room screen: entry 1, the room's game */
+        frames(&cur, 40);
+        CHECK(om_art_thumb(1, &room_tex, &tall));
+        om_art_want_lib = 0;                               /* a dialog that clears the room's cover */
+        frames(&cur, 10);
+        CHECK(om_art_shows(0));
+        CHECK_INT(om_art_launch_cover(1, &tex, &w, &h, &tall), 0);   /* entry 0's cover is never entry 1's */
+        CHECK_INT(om_art_launch_cover(0, &tex, &w, &h, &tall), 1);
+        CHECK_INT(tex, cur_tex);
+        /* option C, cached: entry 1 is in the cache: shown at once, no read */
+        st = s_starts;
+        CHECK_INT(om_art_fetch(&c, &t, 1, 60, NULL), 1);
+        CHECK_INT(s_starts, st);
+        CHECK_INT(om_art_launch_cover(1, &tex, &w, &h, &tall), 1);
+        CHECK_INT(tex, room_tex);
+        /* option C, never read: entry 2's cover is read now (one job), and shown */
+        st = s_starts;
+        k = (uint32_t)s_steps;
+        s_need = 3;
+        CHECK_INT(om_art_fetch(&c, &t, 2, 60, NULL), 1);
+        CHECK_INT(s_starts, st + 1);
+        CHECK_INT((uint32_t)s_steps - k, 3);
+        CHECK_STR(s_started, path_of(2));
+        CHECK_INT(om_art_launch_cover(2, &tex, &w, &h, &tall), 1);
+        /* bounded: a cover that never arrives gives up after its frames, NO ART */
+        om_art_invalidate();
+        om_art_init();
+        s_need = 100000;
+        CHECK_INT(om_art_fetch(&c, &t, 1, 20, NULL), 0);
+        CHECK_INT(om_art_launch_cover(1, &tex, &w, &h, &tall), 0);
+        s_need = 2;
+    }
+
     printf("test_artonline: %d passed, %d failed\n", th_pass, th_fail);
     return th_fail || !th_pass;
 }

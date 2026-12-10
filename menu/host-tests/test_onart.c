@@ -119,6 +119,10 @@ int main(void)
         u.dl = OM_DL_HELP;                                        /* R: the bubble, the head still shows */
         om_onart_cover(&a, &u, 6, &want, near);
         CHECK_INT(want, 7);
+        u.dl = OM_DL_COUNT;                                       /* 2026-12-10: the start's countdown sits over the room
+                                                                   * and leads into the launch: the room's cover stays */
+        om_onart_cover(&a, &u, 6, &want, near);
+        CHECK_INT(want, 7);
         u.dl = OM_DL_LEAVE_ROOM;                                  /* a dialog alone on the body: the library's art */
         om_onart_cover(&a, &u, 6, &want, near);
         CHECK_INT(want, 0);

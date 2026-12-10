@@ -1808,11 +1808,12 @@ static OM_COLD int slot_pick(const char *gid, uint8_t *slot)
 
 /* the launcher's screens continue the loading screen's look: the cover on screen now (VDP1 VRAM, intact until its
  * step 5) and the theme's colors */
-static OM_COLD void hand_look(om_launch_opts *o)
-{
+static OM_COLD void hand_look(om_launch_opts *o, uint16_t row)
+{   /* the launcher's screens continue the loading screen's look: the launched game's own cover or none (never the
+     * hero's whatever-it-shows: 2026-12-10, a room's game showed the Aether Online tile, R11's LINK TEST Daytona's) */
     uint32_t tex;
     int w, h, tall;
-    if (!om_art_loading() && om_art_hero(&tex, &w, &h, &tall)) {
+    if (om_art_launch_cover(row, &tex, &w, &h, &tall)) {
         o->art = tex;
         o->art_w = (uint8_t)w;
         o->art_h = (uint8_t)h;
@@ -2042,6 +2043,8 @@ static OM_COLD void load_run(om_card *c, const om_tree *t, const om_card_bufs *b
 }
 
 static uint16_t s_go_row = 0xFFFFu;        /* Aether Online: the room's game (the helper's LOAD), else the row's */
+#define OM_ROOM_COVER_TICKS 64u                 /* a room game's cover read at its launch: at most 64 art ticks (one
+                                                 * 2 KB read each, ~8 ms on the user's card), then NO ART */
 static OM_COLD void online_row(const om_card_bufs *bufs, uint16_t key);
 
 static OM_COLD void list_changed(int dir);
@@ -2083,9 +2086,10 @@ static OM_COLD void launch_selected(om_card *c, const om_tree *t, Uint8 area, co
         if (nd) e.disc_total = (uint8_t)nd;                /* "Disc n of N": the set's discs, not IP.BIN's m */
         om_load_meta(&e, have ? &gm : NULL, have ? om_gamesdb_genre(&c->db, gm.genre) : NULL, ip, g.meta1,
                      sizeof g.meta1, g.meta2, sizeof g.meta2);
-        g.art = !om_art_loading() && om_art_shows(row) && om_art_hero(&tex, &w, &h, &tall);   /* this game's own
-                                                                    * cover, else NO ART (a room's game: the art shown
-                                                                    * is the Online tile's or another game's) */
+        if (room && !om_art_shows(row))                    /* a room's game: its cover read now if it is not shown (the
+                                                            * user's option C; shown or cached: no read) */
+            om_art_fetch(c, t, row, OM_ROOM_COVER_TICKS, NULL);   /* back to back: its reads only, no frame waits */
+        g.art = om_art_launch_cover(row, &tex, &w, &h, &tall);   /* this game's own cover, else NO ART */
         g.square = g.art ? !tall : placeholder_square(c);
         g.path = e.path;                                   /* in the LIBRARY.IDX pool (HWRAM s_libbuf) */
         g.area = area;
@@ -2100,7 +2104,7 @@ static OM_COLD void launch_selected(om_card *c, const om_tree *t, Uint8 area, co
      * hand-off block and LAUNCHER.BIN go to LWRAM (s_lb), RECENT.TXT is written from s_ps and the path pool */
     om_art_invalidate();                                   /* an in-flight art job closes its file: one SD file at a time */
     launch_opts(c, idx, &e, &g, room);                 /* after the art job, which stages in OM_LW_STAGE */
-    hand_look(&g.opts);
+    hand_look(&g.opts, row);
     /* the hand-off flag mirrors launch_opts' own om_igr_want result (g.opts.igr) -- not a second,
      * independently-fed om_igr_want call -- so this and the per-game options byte cannot disagree. */
     g.flags = g.opts.igr ? 0u : OM_HO_NO_IGR;
