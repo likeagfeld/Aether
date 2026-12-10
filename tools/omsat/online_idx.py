@@ -32,6 +32,8 @@ import re
 import sys
 from pathlib import Path
 
+from . import onlineman
+
 ROOT = Path(__file__).resolve().parents[2]
 OUT_NAME = "ONLINE.IDX"
 TERMS_NAME = "TERMS.TXT"
@@ -139,7 +141,7 @@ def entries(card: Path, games: Path = GAMES_JSON) -> list[str]:
     if online is None:
         return []
     lines = []
-    for cue in sorted(online.rglob("*.cue")):
+    for cue in onlineman.cues(online):        # hidden (".") folders left out
         got = read_disc(str(cue))
         if not got:
             continue

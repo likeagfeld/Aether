@@ -208,13 +208,21 @@ public static partial class OnlineIndex
         return a.Length.CompareTo(b.Length);
     }
 
+    /// <summary>The .cue files below online, leaving out hidden folders: a folder whose name starts with "." and all below
+    /// it (card swaps' backups, "/AetherOnlineGames/.Saturn Bomberman (USA).bak-20261203": 2026-12-10); onlineman.py's
+    /// cues(), the same rule for ONLINE.IDX and ONLINE.MAN.</summary>
+    public static IEnumerable<string> Cues(string online) =>
+        Directory.EnumerateFiles(online, "*", SearchOption.AllDirectories)
+                 .Where(p => p.EndsWith(".cue", StringComparison.OrdinalIgnoreCase) &&
+                             !Path.GetRelativePath(online, Path.GetDirectoryName(p)!).Split(Path.DirectorySeparatorChar)
+                                  .Any(d => d.StartsWith('.') && d != "."));
+
     /// <summary>The card's ONLINE.IDX lines, in online_idx.py's order, one a disc (its entries()).</summary>
     public static List<string> Lines(string card, Online.OnlineGames? games = null)
     {
         string full = Path.GetFullPath(card);
         if (OnlineDir(full) is not string online) return [];
-        var cues = Directory.EnumerateFiles(online, "*", SearchOption.AllDirectories)
-                            .Where(p => p.EndsWith(".cue", StringComparison.OrdinalIgnoreCase))
+        var cues = Cues(online)
                             .Select(p => (Path: p, Parts: Path.GetRelativePath(online, p).Split(Path.DirectorySeparatorChar)))
                             .ToList();
         cues.Sort((x, y) => ComparePaths(x.Parts, y.Parts));
@@ -264,7 +272,7 @@ public static partial class OnlineIndex
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         var o = new List<string>();
-        foreach (var cue in Directory.EnumerateFiles(online, "*.cue", SearchOption.AllDirectories))
+        foreach (var cue in Cues(online))
         {
             string folder = Path.GetRelativePath(full, Path.GetDirectoryName(cue)!).Replace(Path.DirectorySeparatorChar, '/') + "/";
             if (listed.Contains(folder) || o.Contains(folder, StringComparer.OrdinalIgnoreCase) || ReadDisc(cue) is not { } d || IsWithdrawn(d.Title)) continue;

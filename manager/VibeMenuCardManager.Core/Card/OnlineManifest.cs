@@ -172,7 +172,7 @@ public static partial class OnlineManifest
         var byId = new Dictionary<uint, SwitchboardDisc>();
         foreach (var d in manifest.Discs) byId.TryAdd(d.MatchId, d);
         var o = new List<Found>();
-        foreach (var cue in Directory.EnumerateFiles(online, "*", SearchOption.AllDirectories).Where(p => p.EndsWith(".cue", StringComparison.OrdinalIgnoreCase)))
+        foreach (var cue in OnlineIndex.Cues(online))
         {
             if (OnlineIndex.ReadDisc(cue) is not { } got) continue;
             string mid = got.MatchId.ToString("X8", CultureInfo.InvariantCulture);
@@ -216,7 +216,7 @@ public static partial class OnlineManifest
         var now = new HashSet<(string, string)>();
         try
         {
-            foreach (var cue in Directory.EnumerateFiles(online, "*", SearchOption.AllDirectories).Where(p => p.EndsWith(".cue", StringComparison.OrdinalIgnoreCase)))
+            foreach (var cue in OnlineIndex.Cues(online))
             {
                 if (OnlineIndex.ReadDisc(cue) is null) continue;
                 if (OnlineIndex.Track1(cue) is not string t1 || !File.Exists(t1)) continue;

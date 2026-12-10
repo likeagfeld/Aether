@@ -191,3 +191,17 @@ def test_a_loader_column_only_for_a_game_that_is_not_jhl(tmp_path, monkeypatch):
     monkeypatch.setattr(online_idx, "LOADERS", {"DIE HARD": "CWX"})
     assert "AC673CD7 2 2 1 AetherOnlineGames/Die Hard Arcade 2P (USA)/\tDIE HARD ARCADE 2P\t\tCWX\n" in \
         online_idx.entries(card, games)                            # no display name: its column empty
+
+
+def test_a_hidden_folder_is_not_listed(tmp_path):
+    """2026-12-10 (the AETHER card): five backup folders ("/AetherOnlineGames/.Saturn Bomberman (USA).bak-20261203"
+    and others, left by card swaps) were listed in ONLINE.IDX with their old match ids. A folder whose name starts
+    with "." is hidden: neither it nor anything below it is listed."""
+    card = tmp_path / "card"
+    (card / "aether").mkdir(parents=True)
+    on = card / "AetherOnlineGames"
+    make_disc(on / "SBBOMB", "SBBOMB", 0x20EB4DDD, "SATURN BOMBERMAN")
+    make_disc(on / ".Saturn Bomberman (USA).bak-20261203", "SBBOMB", 0x885D2558, "SATURN BOMBERMAN")
+    make_disc(on / "Sub" / ".old" / "Deeper", "SBWH4", 0x32EDF8AD, "WINTER HEAT 4P")
+    lines = online_idx.entries(card)
+    assert [l.split(" ", 1)[0] for l in lines] == ["20EB4DDD"], lines

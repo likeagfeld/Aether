@@ -416,3 +416,16 @@ def test_a_refusal_after_a_disc_was_added_or_removed_still_removes_the_manifest(
         with pytest.raises(onlineman.ManifestError):
             onlineman.write(card, NOW, other)
         assert not out.exists(), change
+
+
+def test_a_hidden_folders_disc_is_not_in_the_manifest_nor_kept_by_it(tmp_path):
+    """The ONLINE.IDX rule (a "."-prefixed folder is hidden) holds for ONLINE.MAN too: its disc is neither listed nor
+    counted when a refusal checks whether an older manifest still describes the card."""
+    card, on, built_at, other = two_pins(tmp_path)
+    make_disc(on / ".SBWH4P.bak-20261203", "SBWH4P", 0x32EDF8AD, "WINTER HEAT 4P OLD")
+    out = card / "aether" / "ONLINE.MAN"
+    old = onlineman.write(card, NOW, built_at)
+    assert sorted(d["track01"].split("/")[2] for d in json.loads(old)["discs"]) == ["SBBOMBP", "SBWH4P"]
+    with pytest.raises(onlineman.ManifestError):
+        onlineman.write(card, NOW, other)
+    assert out.read_bytes() == old                  # the hidden disc does not make the card look changed

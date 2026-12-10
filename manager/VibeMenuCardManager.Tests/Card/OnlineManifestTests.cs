@@ -310,6 +310,19 @@ public class OnlineManifestTests
     }
 
     [Fact]
+    public void A_hidden_folders_disc_is_not_in_the_manifest_nor_kept_by_it()
+    {
+        using var t = new TempCard();
+        var (card, _, _, builtAt, other) = TwoPins(t);
+        OnlineDiscFixture.Make(Online(card, ".SBWH4P.bak-20261203"), "SBWH4P", 0x32EDF8AD, "WINTER HEAT 4P OLD");
+        string man = Path.Combine(card, "aether", OnlineManifest.Name);
+        var old = OnlineManifest.Write(card, null, Now, builtAt)!;
+        Assert.Equal(2, JsonDocument.Parse(old).RootElement.GetProperty("discs").GetArrayLength());
+        Assert.Throws<OnlineManifestException>(() => OnlineManifest.Write(card, null, Now, other));
+        Assert.Equal(old, File.ReadAllBytes(man));         // the hidden disc does not make the card look changed
+    }
+
+    [Fact]
     public void A_cache_that_does_not_parse_counts_as_empty()
     {
         Assert.Empty(OnlineManifest.Md5Cache.Parse(null));

@@ -207,6 +207,14 @@ def _card_path(card: Path, p: Path) -> str:
     return s
 
 
+def cues(folder: Path) -> list[Path]:
+    """The .cue files below folder, sorted, leaving out hidden folders: a folder whose name starts with "." and all
+    below it (card swaps' backups, "/AetherOnlineGames/.Saturn Bomberman (USA).bak-20261203": 2026-12-10). ONLINE.IDX
+    (online_idx.entries) and ONLINE.MAN list the same discs."""
+    return [c for c in sorted(Path(folder).rglob("*.cue"))
+            if not any(part.startswith(".") for part in c.relative_to(folder).parts[:-1])]
+
+
 def discs(card: Path, manifest: dict, log=None, cache: Md5Cache | None = None) -> list[dict]:
     """The card's switchboard discs with front (None: not known), sorted as written. cache: the md5s of unchanged Track
     01s (none: every one is read)."""
@@ -221,7 +229,7 @@ def discs(card: Path, manifest: dict, log=None, cache: Md5Cache | None = None) -
         if isinstance(d.get("match_id"), str):
             by_id.setdefault(d["match_id"].upper(), d)
     out = []
-    for cue in sorted(folder.rglob("*.cue")):
+    for cue in cues(folder):
         got = sb.read_disc(str(cue))
         if not got:
             continue
@@ -307,7 +315,7 @@ def describes(card: Path, old: bytes | None, cache: Md5Cache) -> bool:
     sb = _reader()
     now = set()
     try:
-        for cue in sorted(folder.rglob("*.cue")):
+        for cue in cues(folder):
             if not sb.read_disc(str(cue)):
                 continue
             t1 = sb._cue_track1(str(cue))

@@ -119,6 +119,20 @@ public class OnlineIndexTests
     }
 
     [Fact]
+    public void A_hidden_folder_is_not_listed()
+    {   // 2026-12-10 (the AETHER card): card swaps' backups ("/AetherOnlineGames/.Saturn Bomberman (USA).bak-20261203")
+        // were listed with their old match ids; a "."-prefixed folder and all below it is hidden (online_idx.py, the same)
+        using var t = new TempCard();
+        string card = NewCard(t);
+        string on = Path.Combine(card, "AetherOnlineGames");
+        OnlineDiscFixture.Make(Path.Combine(on, "SBBOMB"), "SBBOMB", 0x20EB4DDD, "SATURN BOMBERMAN");
+        OnlineDiscFixture.Make(Path.Combine(on, ".Saturn Bomberman (USA).bak-20261203"), "SBBOMB", 0x885D2558, "SATURN BOMBERMAN");
+        OnlineDiscFixture.Make(Path.Combine(on, "Sub", ".old", "Deeper"), "SBWH4", 0x32EDF8AD, "WINTER HEAT 4P");
+        Assert.Equal(["20EB4DDD"], OnlineIndex.Lines(card).Select(l => l.Split(' ')[0]));
+        Assert.DoesNotContain(OnlineIndex.Unlisted(card), f => f.Contains("/.", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void One_line_per_disc_in_the_menus_format()
     {
         using var t = new TempCard();
