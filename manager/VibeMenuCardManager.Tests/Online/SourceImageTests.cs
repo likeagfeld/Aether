@@ -138,6 +138,61 @@ public class SourceImageTests
         AssertMade(await Make(dir, g, Path.Combine(t.Dir, "card")), g);
     }
 
+    // 2026-12-10 (the user's criterion (c): a Redump dump OR a TOSEC dump of the same release): a TOSEC-ISO set as the
+    // TOSEC DAT pack's own cue has it -- Track 01 an .iso (2,048-byte user data), every audio track a .wav, Track 02's gap a
+    // PREGAP line and the others' an INDEX 00 (Die Hard Arcade v1.001 (1996)(Sega)(US)[!].cue, TOSEC pack 2025-03-13).
+    // Track 01 is rebuilt bit-exact (the patch's target), the .wav tracks and their gap lines are kept (the Satiator's
+    // cue2desc reads WAVE and PREGAP, menu/launcher/cue2desc.c)
+    [Fact]
+    public async Task A_TOSEC_ISO_set_with_wav_tracks_and_a_pregap_line_is_made()
+    {
+        using var t = new TempCard();
+        var (raw, user) = Data(60);
+        var g = List(raw);
+        string n = "Saturn Bomberman (1996)(Hudson Soft)(US)";
+        string dir = Path.Combine(t.Dir, "images", n);
+        Directory.CreateDirectory(dir);
+        File.WriteAllBytes(Path.Combine(dir, n + "(Track 01 of 03)[!].iso"), user);
+        byte[] Wav(byte[] pcm) => [.. "RIFF"u8, .. BitConverter.GetBytes(36 + pcm.Length), .. "WAVEfmt "u8,
+            .. BitConverter.GetBytes(16), .. BitConverter.GetBytes((short)1), .. BitConverter.GetBytes((short)2),
+            .. BitConverter.GetBytes(44100), .. BitConverter.GetBytes(176400), .. BitConverter.GetBytes((short)4),
+            .. BitConverter.GetBytes((short)16), .. "data"u8, .. BitConverter.GetBytes(pcm.Length), .. pcm];
+        File.WriteAllBytes(Path.Combine(dir, n + "(Track 02 of 03)[!].wav"), Wav(Audio2));
+        File.WriteAllBytes(Path.Combine(dir, n + "(Track 03 of 03)[!].wav"), Wav(Audio3));
+        File.WriteAllText(Path.Combine(dir, n + "[!].cue"),
+            "CATALOG 0000000000000\r\n" +
+            $"FILE \"{n}(Track 01 of 03)[!].iso\" BINARY\r\n  TRACK 01 MODE1/2048\r\n    INDEX 01 00:00:00\r\n" +
+            $"FILE \"{n}(Track 02 of 03)[!].wav\" WAVE\r\n  TRACK 02 AUDIO\r\n    PREGAP 00:02:00\r\n    INDEX 01 00:00:00\r\n" +
+            $"FILE \"{n}(Track 03 of 03)[!].wav\" WAVE\r\n  TRACK 03 AUDIO\r\n    INDEX 00 00:00:00\r\n    INDEX 01 00:02:00\r\n");
+        var found = Assert.Single(OnlinePatcher.Find(g.List, Path.Combine(t.Dir, "images")));
+        Assert.Equal("TOSEC US", MakeOnlineWindow.MatchLabel(found));
+        string made = await Make(Path.Combine(t.Dir, "images"), g, Path.Combine(t.Dir, "card"));
+        Assert.Equal(g.Target, File.ReadAllBytes(Path.Combine(made, "Saturn Bomberman (USA) (Track 01).bin")));
+        string cue = File.ReadAllText(Path.Combine(made, "Saturn Bomberman (USA).cue"));
+        Assert.Contains("TRACK 01 MODE1/2352", cue);
+        Assert.Contains("WAVE", cue);
+        Assert.Contains("PREGAP 00:02:00", cue);
+    }
+
+    // The same rebuild over a real Redump Track 01, when one is named (no game data in the repo; skipped otherwise):
+    // AETHER_REDUMP_TRACK01=<a Redump Track 01 .bin>. Its user data (a TOSEC .iso's content) rebuilt with Mode1Sector must
+    // give the .bin back byte for byte (measured 2026-12-10 with Die Hard Arcade (USA): md5 cf92e7e4, 28,096 sectors).
+    [Fact]
+    public void A_real_Redump_track_01_comes_back_from_its_user_data()
+    {
+        string? p = Environment.GetEnvironmentVariable("AETHER_REDUMP_TRACK01");
+        if (p == null || !File.Exists(p)) return;
+        byte[] bin = File.ReadAllBytes(p);
+        Assert.Equal(0, bin.Length % Mode1Sector.Size);
+        var sec = new byte[Mode1Sector.Size];
+        for (int i = 0; i < bin.Length / Mode1Sector.Size; i++)
+        {
+            var raw = bin.AsSpan(i * Mode1Sector.Size, Mode1Sector.Size);
+            Mode1Sector.Build(i, raw.Slice(16, Mode1Sector.User), sec);
+            Assert.True(raw.SequenceEqual(sec), $"sector {i}");
+        }
+    }
+
     [Fact]
     public async Task A_TOSEC_iso_is_rebuilt_as_Redumps_track_01()
     {
