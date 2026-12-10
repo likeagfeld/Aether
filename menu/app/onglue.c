@@ -583,10 +583,11 @@ void om_glue_step(om_glue *g, om_onui *u, uint32_t frame)
         ok_step(g, u, OM_STEP_MODEM);
         g->st = OM_GS_DIAL;
         if (r == 1 && !g->no_reattach) {                   /* a call a disc left up (R11's integrating-a-menu.md
-                                                            * step 3): 1.2 s quiet, eight 0xA5, then HELLO; the quiet
+                                                            * step 3): a quiet, eight 0xA5, then HELLO; the quiet
                                                             * frames go on drawing (sbc_reattach_marker's, unblocked) */
             g->reattach = 1;
-            g->next_poll = frame + g_fps * 6u / 5u;
+            g->next_poll = frame + g_fps * 3u / 10u;       /* 0.3 s quiet (was 1.2 s; R11 #20 2026-12-10: the marker
+                                                            * resyncs the helper's parser whatever the gap) */
             g->st = OM_GS_HELLO;
         }
         break;

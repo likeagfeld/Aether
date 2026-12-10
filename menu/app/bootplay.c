@@ -117,9 +117,13 @@ static int io_start(void *c, uint32_t first, uint32_t n)
 
 static uint32_t now(void) { return om_v2_vblanks(); }
 
+static uint8_t s_skip_all;                           /* om_bootplay_skip: as a button pressed at once */
+void om_bootplay_skip(void) { s_skip_all = 1; }
+
 static int pressed(void)                           /* any button pressed since the intro began */
 {
     Uint16 pad = om_pad_held(), fresh = (Uint16)(pad & ~s_pad0);
+    if (s_skip_all) { g_bootplay.skipped = 1; return 1; }
     s_pad0 = pad;
     if (fresh) g_bootplay.skipped = 1;
     return fresh != 0;

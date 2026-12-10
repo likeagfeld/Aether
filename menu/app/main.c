@@ -186,11 +186,14 @@ static void sd_gap(void)
 #define NL_SF     (*(volatile uint8_t *)0x20100063u)
 #define NL_COMREG (*(volatile uint8_t *)0x2010001Fu)
 #define NL_UART(r) (*(volatile uint8_t *)(0x25895001u + 4u * (r)))   /* saturn-io's window 0x25895001, stride 4 */
+static uint8_t s_nl_kept;                           /* a call a game left up at boot: no intro (om_nl_kept_call) */
 static void netlink_on(void)
 {   /* NEOFF then NEON in the homebrew games' form (saturn_uart16550.h saturn_smpc_command: SF idle, SF = 1, COMREG, SF
      * idle; bounded here), each followed by saturn-io's retail delay (104,999 passes of a 4-cycle loop) */
     uint32_t i, k, n;
-    if (om_nl_answers(NL_UART(5), NL_UART(2), NL_UART(3), NL_UART(4), NL_UART(1))) return;   /* LSR IIR LCR MCR IER */
+    uint8_t lsr = NL_UART(5), iir = NL_UART(2), lcr = NL_UART(3), mcr = NL_UART(4), ier = NL_UART(1);
+    s_nl_kept = (uint8_t)om_nl_kept_call(lsr, iir, lcr, mcr, ier);
+    if (om_nl_answers(lsr, iir, lcr, mcr, ier)) return;
     for (k = 0; k < 4; k++) {
         for (i = 0; i < 2000000u && (NL_SF & 1u); i++)
             ;
@@ -241,6 +244,8 @@ void ss_main(void)
         om_istl_set_logo((const uint8_t *)OM_CT(OM_LW_BIGLOGO), blg.len, blg.rc);
         om_logo_footer(blg.rc ? NULL : (const uint8_t *)OM_CT(OM_LW_BIGLOGO), blg.len);
         /* the intro's frame counter: the fake build with FAKESCRIPT.DIAG only (Task 13d's toggle) */
+        if (s_nl_kept) om_bootplay_skip();            /* a call kept for the room: on to it (the 4.0 s loading
+                                                       * screen after it is unchanged) */
         om_bootplay((uint8_t *)&s_work, (uint32_t)sizeof s_work, om_boot_diag());
         om_bootplay_fail_line(line);                          /* named, non-fatal: the menu boots without the intro */
         if (line[0]) {

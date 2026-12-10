@@ -50,6 +50,9 @@ extern om_bootplay_diag g_bootplay;         /* Task 16a's diagnostic screen read
  * 4-byte aligned; it is zeroed again before return. counter != 0 prints frame / V-blank numbers (fake build). */
 #define OM_BP_ARENA 245760u          /* ring 128 KB + head 8 KB + 2 frames + wrap 16 KB + 2 shadows (bootplay.c) */
 int om_bootplay(uint8_t *arena, uint32_t len, int counter);
+/* before om_bootplay: the intro is skipped as a button pressed at its first check would skip it (the boot after a room's
+ * game with the call kept, main.c: the return is too slow, 2026-12-10) */
+void om_bootplay_skip(void);
 /* After om_bootplay the screen is black through the color offset; the start-up interstitial (menu/views/interstitial.c,
  * Task 13d) fades up from there (om_bootplay_fade_in was removed with it). */
 /* 40-column lines. which 0: "INTRO SKIPPED: <step> rc=<n> [cdc=<n>]" after a failure, else empty. Diagnostics (the fake

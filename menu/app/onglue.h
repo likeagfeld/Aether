@@ -24,7 +24,8 @@
 #define OM_GLUE_COUNT_S 5u                  /* the room's start counts down this long before its game launches (a
                                              * local count: the helper sends no start deadline yet) */
 #define OM_GLUE_NEWS_S 5u                   /* the room's news on its head (om_onui_news), s */
-#define OM_GLUE_BACK_HOLD_S 3u              /* back from a room's game: B Stay offline before the modem, s */
+#define OM_GLUE_BACK_HOLD_S 0u              /* back from a room's game: no hold before the modem (was 3 s of "B Stay
+                                             * offline"; the user, 2026-12-10: the return is too slow), s */
 
 /* the modem (onnet.c): 0 found and its UART set up, 1 found with a call up (DCD: a disc left it, R11's integrating-a-
  * menu.md step 3), < 0 none; the call: AT, ATZ, then the XBAND profile's init and dial (OM_GLUE_DIAL_S), stepped once
@@ -117,8 +118,8 @@ void om_glue_set_my_games(om_glue *g, uint8_t n, const char *(*at)(int i, uint32
 int om_glue_quiet(const om_glue *g);
 /* no SD command now (the music's refill included): a helper reply is due (a request went unanswered and stands) */
 int om_glue_sd_hold(const om_glue *g);
-/* the boot after a room's game (OM_ON_KEY_BACK): Online opens on our room, but first OM_GLUE_BACK_HOLD_S with
- * "B Stay offline" (u->ret): its B dials nothing and lands in the library offline */
+/* the boot after a room's game (OM_ON_KEY_BACK): Online opens on our room, the modem at once (OM_GLUE_BACK_HOLD_S 0;
+ * u->ret, "B Stay offline", lasts until the modem step) */
 void om_glue_back(om_glue *g, om_onui *u, uint32_t frame);
 /* once a frame: the press's request (u->act, then cleared), then the link's next step */
 void om_glue_step(om_glue *g, om_onui *u, uint32_t frame);
