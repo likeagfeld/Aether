@@ -183,7 +183,8 @@ int main(void)
     u.sc = OM_SC_ROOM; u.room.g.seats = 2;
     om_art_want_lib = 8; s_shown = 7; s_scaled = 0;
     om_ondraw(&u, &l, &sty, 256, f++);
-    CHECK_INT(s_scaled, 1); CHECK_INT(s_scaled_y1, 89);              /* a tall cover in its 30x46 box */
+    CHECK_INT(s_scaled, 1); CHECK_INT(s_scaled_y1, 93);              /* a tall cover in its 30x46 box, 48..93: below
+                                                                      * the heading's line (test_ongeom, 2026-12-10) */
     s_shown = 3; s_scaled = 0;                                       /* art still shows another entry */
     om_ondraw(&u, &l, &sty, 256, f++);
     CHECK_INT(s_scaled, 0);

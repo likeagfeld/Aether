@@ -516,7 +516,8 @@ static void list(const om_onui *u, const om_odlobby *l, int y0, int x0, int x1, 
     int i, n = 0, top = top_of(u->sel, vis), y = y0;
     for (i = top; i < top + vis && list_row(u, l, i, &r, t); i++) {
         int sel = u->sel == i, h = r.b ? 20 : 14, ax = r.kind ? x0 + 21 : x0 + 6;
-        uint16_t bg = sel ? selbar(x0, y, x1, y + h) : s_lbg ? s_lbg : bgat(x0 + 40, y + 8);
+        uint16_t bg = sel ? selbar(x0, y, x1, y + (r.b ? h + 2 : h)) : s_lbg ? s_lbg : bgat(x0 + 40, y + 8);   /* the second
+                                                         * line's descent (to y + 22) under the bar too */
         if (r.kind) letter(r.a, x0 + 5, y + (h - 11) / 2, 11, mix(bg, c[C_ACC], 200));
         pen(sel ? c[C_TXT] : c[C_ROW], bg);
         s_clip = (int16_t)(x1 - ax - 30);
@@ -524,7 +525,7 @@ static void list(const om_onui *u, const om_odlobby *l, int y0, int x0, int x1, 
         tx(K_M, r.a, ax, y + 11);
         if (r.b) {
             pen(sel ? c[C_LIT] : c[C_DIM], bg);
-            s_clip = (int16_t)(x1 - ax - (r.tg ? 40 : 4));
+            s_clip = (int16_t)(x1 - ax - (r.tg ? sw(r.tg) + 13 : 4));   /* ends 2 px before the tag's pill */
             tx(K_M, r.b, ax, y + 21);
         }
         if (r.tg) tag(r.tg, r.tc | 0x8000u, bg, x1 - 4, y + 5);
@@ -560,7 +561,7 @@ static void cover(void)
     int w, h, tall;
     if (om_art_want_lib && om_art_shows((uint16_t)(om_art_want_lib - 1u)) && !om_art_loading() &&
         om_art_hero(&tex, &w, &h, &tall))
-        om_v1_scaled(12, tall ? 44 : 52, 41, tall ? 89 : 81, tex, w, h, 0, 0, 0, ZZ(ZO_DECO));
+        om_v1_scaled(12, tall ? 48 : 52, 41, tall ? 93 : 81, tex, w, h, 0, 0, 0, ZZ(ZO_DECO));
     else
         tile(12, 48, 43, 79);
 }
@@ -998,29 +999,29 @@ static void card(const om_onui *u, const om_odlobby *l)
 {
     const om_odpeer *p = peer_named(l, u->card.name);
     uint8_t r[3], n = om_onui_card_rows(u, r);
-    int y1 = 91 + 17 * n;                               /* no "games you both have" stand-ins (no data: art audit) */
+    int y1 = 99 + 17 * n;                               /* no "games you both have" stand-ins (no data: art audit) */
     char t[48];
     crumb("Online " ARR " Players", 0);
-    box(40, 40, 280, y1, c[C_BOX], c[C_ACC2]);
-    letter(u->card.name, 50, 50, 21, c[C_ACC]);
+    box(40, 48, 280, y1, c[C_BOX], c[C_ACC2]);         /* below the heading's line (its descent ends at 47) */
+    letter(u->card.name, 50, 58, 21, c[C_ACC]);
     pen(c[C_TXT], c[C_BOX]);
-    tx_face(K_T, OM_FACE_TITLE, u->card.name, 77, 61, 0);
+    tx_face(K_T, OM_FACE_TITLE, u->card.name, 77, 69, 0);
     pen(c[C_DIM], c[C_BOX]);
-    if (p) tx(K_W, peer_line(p, t), 77, 72);
-    if (p) bars(262, 60, p->ping);
+    if (p) tx(K_W, peer_line(p, t), 77, 80);
+    if (p) bars(262, 68, p->ping);
     s_lbg = c[C_BOX];
-    list(u, l, 90, 50, 270, 3);
+    list(u, l, 98, 50, 270, 3);
     s_lbg = 0;
 }
 
 static void settings(const om_onui *u, const om_odlobby *l)
 {
     crumb("Settings", 0);
-    box(24, 37, 296, 193, c[C_BOX], c[C_ACC2]);
+    box(24, 48, 296, 193, c[C_BOX], c[C_ACC2]);         /* below the heading's line (its descent ends at 47) */
     pen(c[C_TXT], c[C_BOX]);
-    tx_face(K_T, OM_FACE_TITLE, "Online", 33, 57, 0);
+    tx_face(K_T, OM_FACE_TITLE, "Online", 33, 68, 0);
     s_lbg = c[C_BOX];
-    list(u, l, 64, 33, 287, OM_ONUI_SET_ROWS);
+    list(u, l, 75, 33, 287, OM_ONUI_SET_ROWS);
     s_lbg = 0;
 }
 
@@ -1028,11 +1029,11 @@ static void terms(const om_onui *u)
 {   /* four terms at a time (the text pool's wide slots), the highlighted one barred; Up / Down scroll */
     int i, top = top_of(u->sel, 4), y;
     crumb("Settings " ARR " Online " ARR " Online terms", 0);
-    box(13, 44, 307, 196, c[C_BOX], c[C_ACC2]);
+    box(13, 48, 307, 196, c[C_BOX], c[C_ACC2]);         /* below the heading's line (its descent ends at 47) */
     for (i = top; i < top + 4 && i < om_term_count(); i++) {
         const om_term *k = om_term_at((uint8_t)i);
         uint16_t bg = c[C_BOX];
-        y = 48 + 37 * (i - top);
+        y = 52 + 36 * (i - top);
         if (i == u->sel) bg = selbar(15, y, 305, y + 34);
         pen(c[C_ACC2], bg);
         tx(K_M, k->term, 22, y + 13);
@@ -1041,7 +1042,7 @@ static void terms(const om_onui *u)
         s_mq = i == u->sel;                             /* the highlighted term's line scrolls when cut */
         tx(K_W, k->line, 22, y + 28);
     }
-    sbar(305, 48, 48 + 37 * 4 - 3, top, om_term_count(), 4);
+    sbar(305, 52, 52 + 36 * 4 - 3, top, om_term_count(), 4);
 }
 
 void om_ondraw(const om_onui *u, const om_odlobby *l, const om_style *s, uint16_t vis, uint32_t frame)

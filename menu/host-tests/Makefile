@@ -138,6 +138,9 @@ CFLAGS_test_chipvram := -I../pop -I../views -I../ui -Istub -Wno-enum-compare
 # classic row, every quad and text box recorded
 EXTRA_test_roomgeom := ../views/ondraw.c
 CFLAGS_test_roomgeom := -I../views -I../ui -Istub -Wno-enum-compare
+# 2026-12-10: every Online screen's layout, each art shape (test_ongeom.c)
+EXTRA_test_ongeom := ../views/ondraw.c
+CFLAGS_test_ongeom := -I../views -I../ui -Istub -Wno-enum-compare
 # hardware 2026-12-02 (the library's header kept AETHER over ONLINE): the header's wordmark by ONLINE.BIN's flags
 CFLAGS_test_hdrmark := -I../views -I../ui -Istub
 
