@@ -864,24 +864,17 @@ static void ready_op(void)
     s_ready_tail = 0;
 }
 
-/* the boot after a room's game: OM_GLUE_BACK_HOLD_S of "B Stay offline" before the modem; B dials nothing and lands
- * in the library offline; no press goes on to the room */
-static void stay_offline(void)
+/* the boot after a room's game goes straight to the modem and the call (user, 2026-12-10: the return is too slow;
+ * no "B Stay offline" hold before it): no press, on to the call, then the room within a few frames */
+static void back_no_hold(void)
 {
     reset("GARY");
     om_glue_back(&g, &u, g_frames);
     om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);       /* the AUTO press's "Go online?" A, yes */
-    frames((int)(g_fps * 2u));
-    CHECK_INT(u.sc, OM_SC_CONNECT); CHECK_INT(u.ret, 1); CHECK_INT(s_dials, 0); CHECK_INT(g.st, OM_GS_MODEM);
-    om_onui_press(&u, OM_PK_B);                                    /* Stay offline */
-    frames((int)(g_fps * 3u));
-    CHECK_INT(s_dials, 0); CHECK_INT(u.sc, OM_SC_LIBRARY); CHECK_INT(u.sess.st, OM_SS_OFF); CHECK_INT(g.st, OM_GS_OFF);
-    CHECK_INT(g.back, 0); CHECK_INT(u.ret, 0);
-    reset("GARY");                                                  /* no press: on to the call, then the room */
-    om_glue_back(&g, &u, g_frames);
-    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);
-    frames((int)(g_fps * 3u) + 20);
-    CHECK_INT(u.ret, 0); CHECK_INT(s_dials, 1); CHECK_INT(g.st, OM_GS_ONLINE);
+    frames(2);
+    CHECK_INT(u.ret, 0); CHECK_INT(s_dials, 1);                    /* the modem at once: no 3 s hold */
+    frames(20);
+    CHECK_INT(g.st, OM_GS_ONLINE);
 }
 
 /* the room's start counts down (OM_DL_COUNT, OM_GLUE_COUNT_S): shown when its phase is LOADING, on the room over any
@@ -1290,7 +1283,7 @@ int main(void)
     touched_poll();
     helper_countdown();
     countdown();
-    stay_offline();
+    back_no_hold();
     ready_op();
     lobby_self_and_ready();
     idle_is_in_the_lobby();
