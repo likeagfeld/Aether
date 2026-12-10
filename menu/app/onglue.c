@@ -190,6 +190,11 @@ static void fail(om_glue *g, om_onui *u, uint8_t step)
 static void lost(om_glue *g, om_onui *u)
 {
     hang_up(g);
+    g->rhandle = 0;                                        /* our room was this call's: a redial starts clean, so the
+                                                            * next helper's first ROOM read is no "ghost room" leave (no
+                                                            * dialog, no LEFT window); a room it still holds for us comes
+                                                            * back in that read, asked "Rejoin?" (#20, 2026-12-10) */
+    g->rgame = 0;
     emit(u, OM_LE_LINK_LOST, 0, 0);
     g->again = 1;
     g->tries = g->no_reattach = 0;
@@ -390,6 +395,12 @@ static void poll_reads(om_glue *g, om_onui *u, uint32_t frame)
                                                             * -- the room and its news; a redial in a held room --
                                                             * Rejoin / Leave it */
         if (g->back && u->dl != OM_DL_NONE) om_onui_news(u, g->news, (uint16_t)(g_fps * OM_GLUE_NEWS_S));   /* not lost */
+        if (!g->rhandle && u->sess.in_room) {              /* held on screen through a lost call (F9.b2), and the new
+                                                            * call's helper has no room for us: it went with the old call
+                                                            * -- out of it quietly, no "no longer in the room" */
+            u->sess.in_room = 0;
+            u->is_host = 0;
+        }
         om_onui_returned(u, g->back, g->news);
         g->first = g->back = 0;
         if (g->have & 1) invites(g, u);                    /* the ROOMS held back while first */

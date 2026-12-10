@@ -488,8 +488,9 @@ static void prelaunch(void)
 }
 
 /* return to the room: a call a disc left up (DCD at the modem's open) is re-attached as R11's integrating-a-menu.md
- * step 3 says -- 1.2 s quiet, eight 0xA5, HELLO -- with no hang-up and no dial; a re-attach nobody answers is hung up
- * and the helper dialled as before */
+ * step 3 says -- quiet, eight 0xA5, HELLO -- with no hang-up and no dial (the quiet 0.3 s, not 1.2 s: R11 #20
+ * 2026-12-10, the return is too slow; the marker resyncs the helper's parser whatever the gap); a re-attach nobody
+ * answers is hung up and the helper dialled as before */
 static void reattach(void)
 {
     int k;
@@ -500,7 +501,8 @@ static void reattach(void)
     CHECK_INT(u.sess.st, OM_SS_ONLINE); CHECK_INT(g.st, OM_GS_ONLINE); CHECK_INT(u.sc, OM_SC_LOBBY);
     CHECK_INT(s_dials, 0); CHECK_INT(s_hangups, 0);                /* the call kept: no ATH0, no dial */
     CHECK(s_a5 >= 8);                                              /* the marker before HELLO */
-    CHECK((int)(s_a5_at - s_modem_at) >= (int)(g_fps * 6u / 5u)); /* after 1.2 s of quiet */
+    CHECK((int)(s_a5_at - s_modem_at) >= (int)(g_fps * 3u / 10u)); /* after 0.3 s of quiet */
+    CHECK((int)(s_a5_at - s_modem_at) <= (int)(g_fps * 3u / 10u) + 1);   /* and no more */
     CHECK_INT(s_hello_n, 16); CHECK(!memcmp(s_hello + 10, "AETHER", 6));
     /* nobody answers the re-attach: hung up, then the dial */
     reset("GARY");
@@ -1270,6 +1272,74 @@ static void new_room_rejoin(void)
     frames(60);
 }
 
+/* #20 (2026-12-10, fix (a)): the helper restarted while we were in a room; the call dropped (DCD) and we redialled; the
+ * new helper has no room for us. RED before: the room's handle kept across the lost call made the reconnect's first
+ * ROOM read "out of the ghost room": "You're no longer in the room". The room went with the old call: a clean start */
+static void lost_call_in_room_room_gone(void)
+{
+    int k;
+    reset("GARY");
+    go_online();
+    s_in_room = 1; s_room_gen++;
+    frames(120);
+    CHECK_INT(u.sess.in_room, 1);
+    s_dcd = 0; s_silent = 1;
+    for (k = 0; k < 600 && g.st == OM_GS_ONLINE; k++) frames(1);
+    CHECK(g.st != OM_GS_ONLINE);
+    s_dcd = 1; s_silent = 0;
+    s_in_room = 0; s_room_gen++;
+    for (k = 0; k < 2000 && g.st != OM_GS_ONLINE; k++) frames(1);
+    CHECK_INT(g.st, OM_GS_ONLINE);
+    frames(120);
+    CHECK_INT(u.sess.in_room, 0);
+    CHECK(u.dl != OM_DL_CANT_JOIN);                                /* RED: "You're no longer in the room" */
+}
+
+/* 2026-12-10 session (the user saw it again): our helper restarted between runs, the line stayed up (the helper silent
+ * for OM_GLUE_MISSES POLLs), Aether reconnected, and the new helper had no room for us. RED before: the dialog */
+static void helper_restart_call_kept_room_gone(void)
+{
+    int k;
+    reset("GARY");
+    go_online();
+    s_in_room = 1; s_room_gen++;
+    frames(120);
+    CHECK_INT(u.sess.in_room, 1);
+    u.sc = OM_SC_ROOM; u.sel = 0;                                  /* on its screen */
+    s_silent = 1;
+    for (k = 0; k < 2000 && g.st == OM_GS_ONLINE; k++) frames(1);
+    CHECK(g.st != OM_GS_ONLINE);
+    s_silent = 0;
+    s_in_room = 0; s_room_gen++;
+    for (k = 0; k < 2000 && g.st != OM_GS_ONLINE; k++) frames(1);
+    CHECK_INT(g.st, OM_GS_ONLINE);
+    frames(120);
+    CHECK_INT(u.sess.in_room, 0);
+    CHECK(u.dl != OM_DL_CANT_JOIN);                                /* RED: "You're no longer in the room" */
+    CHECK_INT(u.sc, OM_SC_LOBBY);                                  /* not left on a room screen with no room */
+}
+
+/* a room the helper still holds for us comes back in the first ROOM read: "Rejoin?", as any redial in a held room */
+static void lost_call_room_held(void)
+{
+    int k;
+    reset("GARY");
+    go_online();
+    s_in_room = 1; s_room_gen++;
+    frames(120);
+    s_dcd = 0; s_silent = 1;
+    for (k = 0; k < 600 && g.st == OM_GS_ONLINE; k++) frames(1);
+    CHECK(g.st != OM_GS_ONLINE);
+    s_dcd = 1; s_silent = 0;
+    s_room_gen++;
+    for (k = 0; k < 2000 && g.st != OM_GS_ONLINE; k++) frames(1);
+    CHECK_INT(g.st, OM_GS_ONLINE);
+    frames(120);
+    CHECK_INT(u.sess.in_room, 1); CHECK_INT(u.dl, OM_DL_REJOIN);
+    om_onui_press(&u, OM_PK_A);                                    /* Rejoin */
+    CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.dl, OM_DL_NONE);
+}
+
 int main(void)
 {
     host_online();
@@ -1301,5 +1371,8 @@ int main(void)
     reattach();
     back_to_room();
     room_news();
+    lost_call_in_room_room_gone();
+    helper_restart_call_kept_room_gone();
+    lost_call_room_held();
     return th_done("test_onnet");
 }

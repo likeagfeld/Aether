@@ -699,7 +699,11 @@ void om_onui_returned(om_onui *u, int back, const char *news)
     if (u->dl != OM_DL_NONE) return;
     if (!back) {
         if (u->sess.in_room) dialog(u, OM_DL_REJOIN, "", "");   /* Leave it: then the held room */
-        else if (u->host && u->sess.st == OM_SS_ONLINE) host_now(u);
+        else {
+            if (u->sc == OM_SC_ROOM || u->sc == OM_SC_PLAYERS || u->sc == OM_SC_PLAYER || u->sc == OM_SC_CHANGE_GAME)
+                to(u, OM_SC_LOBBY, 0);                     /* a room screen held through a lost call: no room now */
+            if (u->host && u->sess.st == OM_SS_ONLINE) host_now(u);
+        }
         return;
     }
     if (u->sess.in_room && u->sc == OM_SC_LOBBY) to(u, OM_SC_ROOM, 0);
