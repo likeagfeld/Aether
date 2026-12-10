@@ -155,7 +155,8 @@ int om_glue_peer(const om_glue *g, const char *me, int in_room, int i, om_glue_r
         r->idx = p->idx;
         r->game = p->game;
         r->ping = p->ping;
-        r->where = p->where == SB_W_MENU ? OM_HLP_LOBBY : p->where == SB_W_SWITCHING || p->where == SB_W_LOADING ||
+        r->where = p->where == SB_W_MENU || p->where == SB_W_IDLE ? OM_HLP_LOBBY :
+                   p->where == SB_W_SWITCHING || p->where == SB_W_LOADING ||
                    p->where == SB_W_AWAY ? OM_HLP_PLAYING : OM_HLP_ROOM;
         return 1;
     }

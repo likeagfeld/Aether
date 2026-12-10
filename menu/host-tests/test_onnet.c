@@ -792,6 +792,23 @@ static void quiet(void)
 
 /* hardware 2026-12-02 (card cb68cdb): the Lobby's players listed everyone but us, though the count has us; and Ready on
  * our seat showed "Not ready" again (no ROOM_DO carries it: the helper has no ready op, so each ROOM refresh reset it) */
+/* 2026-12-10 hardware (RT12 idle in the Aether menu): "Online \xC2\xB7 2" but the Lobby listed only us. An idle player
+ * (SB_W_IDLE: in the lobby, untouched 2 min) is in the lobby, not in a room. */
+static void idle_is_in_the_lobby(void)
+{
+    om_glue_row r;
+    int i, lobby = 0;
+    reset("GARY");
+    go_online();
+    g.state.n = 1;
+    g.state.peer[0].idx = 5; strcpy(g.state.peer[0].name, "RT12"); g.state.peer[0].where = SB_W_IDLE;
+    CHECK_INT(om_glue_peer(&g, u.me, 0, 1, &r), 1);
+    CHECK_STR(r.name, "RT12");
+    CHECK_INT(r.where, OM_HLP_LOBBY);                              /* idle: in the lobby */
+    for (i = 0; i < 30; i++) lobby += om_glue_peer(&g, u.me, 0, i, &r) && r.where == OM_HLP_LOBBY;
+    CHECK_INT(lobby, om_glue_players(&g));                         /* nobody in a room: every counted player listed */
+}
+
 static void lobby_self_and_ready(void)
 {
     om_glue_row r;
@@ -1276,6 +1293,7 @@ int main(void)
     stay_offline();
     ready_op();
     lobby_self_and_ready();
+    idle_is_in_the_lobby();
     CHECK_STR(OM_GLUE_CODE, "7926");                               /* the helper's number: room -1, shared with switchboard */
     idx_stream();
     my_games();
