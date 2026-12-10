@@ -9,7 +9,6 @@
 static const char *const k_vroot[OM_VR_COUNT] = { "Favorites", "Recently Played", "A-Z", "Genre", "Region" };   /* American spelling (addendum 7) */
 static const char *const k_region[5] = { "Japan", "Asia (NTSC)", "North America", "Europe/PAL", "Brazil" };  /* bits J T U E B */
 
-static const char k_bucket[OM_BK_COUNT][18] = { "AetherOnlineGames", "XBAND & NetLink", "Online Homebrew" };   /* the CM's */
 
 const char *om_vroot_name(uint8_t vr) { return vr < OM_VR_COUNT ? k_vroot[vr] : "?"; }
 
@@ -20,7 +19,7 @@ static void find_buckets(om_browse *b)
     uint32_t i, k;
     for (i = t->start[0]; i < (uint32_t)t->start[0] + t->count[0]; i++)
         for (k = 0; k < OM_BK_COUNT; k++)
-            if (t->items[i].kind == 0 && !b->bucket[k] && !strcmp(t->fpath[t->items[i].idx], k_bucket[k]))
+            if (t->items[i].kind == 0 && !b->bucket[k] && !strcmp(t->fpath[t->items[i].idx], om_bk_name(k)))
                 b->bucket[k] = t->items[i].idx;
 }
 

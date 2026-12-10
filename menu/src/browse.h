@@ -18,6 +18,11 @@ enum { OM_LOC_CARD, OM_LOC_VROOT, OM_LOC_VSUB, OM_LOC_FILL };   /* FILL: om_brow
  * (the Card Manager's names, exact). Not listed at the root: the Aether Online row's popup opens them
  * (om_browse_open_bucket); their games are in A-Z / Genre / Region and Favorites as any */
 enum { OM_BK_AETHER, OM_BK_XBAND, OM_BK_HOMEBREW, OM_BK_COUNT };
+/* their folders at the card's root (the Card Manager's names, exact); libupd.c lists them first at every start-up */
+static inline const char *om_bk_name(int k)
+{
+    return k == OM_BK_AETHER ? "AetherOnlineGames" : k == OM_BK_XBAND ? "XBAND & NetLink" : "Online Homebrew";
+}
 #define OM_VIEW_CAP    (OM_MAX_FOLDERS + OM_MAX_ENTRIES + OM_VR_COUNT + 1)
 #define OM_SUB_UNKNOWN 0xFFu
 

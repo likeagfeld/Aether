@@ -4,6 +4,7 @@
  * bytes; the merge's tables after them) and copied into b->lib. BSD-3-Clause. */
 #include <string.h>
 #include "libupd.h"
+#include "browse.h"                                /* om_bk_name: the online buckets */
 #include "libfix.h"
 #include "msort.h"
 #include "omlayout.h"
@@ -580,12 +581,29 @@ static int row_changed(const om_libidx *l, uint32_t f, const om_listing *li, con
     return 1;
 }
 
+/* one folder row listed and compared: changed into s_inc, gone into s_gone */
+static void check_row(const om_libidx *l, uint32_t f, om_listing *li, child *ch, uint16_t *ci, const uint16_t *lo,
+                      uint8_t *seen, char *cue)
+{
+    int rc;
+    om_yield();                                              /* a frame between path commands (the loading screen) */
+    rc = om_satfs()->list(om_satfs()->ctx, fold_path(l, f), li);
+    om_lu_last.checked++;
+    if (rc == OM_SD_NOFILE || rc == om_sd_err(-5)) {         /* FR_NO_PATH: the folder is gone */
+        s_gone[s_ngone++] = fold_path(l, f);
+        return;
+    }
+    if (rc || li->overflow) return;                          /* cannot tell this time */
+    om_listing_sort(li);                                     /* (om_listing_name reads the sorted order) */
+    if (row_changed(l, f, li, ch, ci, lo[f], lo[f + 1], seen, cue, 4096, s_ninc) > 0) s_inc[s_ninc++] = fold_path(l, f);
+}
+
 /* every folder row of the index (but the root), from the cursor on, until the clock's deadline (at least one row):
  * changed rows into s_inc, rows gone into s_gone; keep[] (entries then rows) as before */
 static void check_rows(om_card *c, const om_card_bufs *b, const uint8_t *keep)
 {
     const om_libidx *l = &c->lib;
-    uint32_t nf = l->nfolders, ne = l->count, n = 0, i, j, start = 0, done = 0;
+    uint32_t nf = l->nfolders, ne = l->count, n = 0, i, j, f, start = 0, done = 0;
     uint8_t *pool = (uint8_t *)b->work->pool, *p = pool;
     child *ch = (child *)(void *)p;
     uint16_t *ci, *tmp, *lo;
@@ -632,24 +650,25 @@ static void check_rows(om_card *c, const om_card_bufs *b, const uint8_t *keep)
     }
     if (om_sd_read_all(OM_PATH_LIBCHK, cur, sizeof cur, &len) == 0 && len >= 4) start = cur[0] % (nf - 1);
     memset(order, 0, nf);
+    for (f = 1; f < nf; f++) {                               /* the online buckets first, the deadline or not (2026-12-10:
+                                                              * SBLINK waited ~32 late start-ups for its row's turn, and
+                                                              * Aether Online could not load it); not counted for the cut */
+        int k;
+        const char *fp = fold_path(l, f);
+        for (k = 0; k < OM_BK_COUNT && strcmp(fp, om_bk_name(k)); k++)
+            ;
+        if (k == OM_BK_COUNT || !keep[ne + f] || s_ninc >= INC_MAX || s_ngone >= INC_MAX) continue;
+        order[f] = 1;
+        check_row(l, f, li, ch, ci, lo, seen, cue);
+    }
     for (j = 0; j < nf - 1 && s_ninc < INC_MAX && s_ngone < INC_MAX; j++) {
-        uint32_t f = 1 + (start + j) % (nf - 1);             /* every row in turn (the online buckets among them) */
-        int rc;
+        f = 1 + (start + j) % (nf - 1);                      /* every other row in turn */
         if (order[f] || !keep[ne + f]) continue;
         if (done && lu_late()) { om_lu_last.cut = 1; break; }
         order[f] = 1;
         cur[0] = (start + j + 1) % (nf - 1);
-        om_yield();                                          /* a frame between path commands (the loading screen) */
-        rc = om_satfs()->list(om_satfs()->ctx, fold_path(l, f), li);
+        check_row(l, f, li, ch, ci, lo, seen, cue);
         done++;
-        om_lu_last.checked++;
-        if (rc == OM_SD_NOFILE || rc == om_sd_err(-5)) {     /* FR_NO_PATH: the folder is gone */
-            s_gone[s_ngone++] = fold_path(l, f);
-            continue;
-        }
-        if (rc || li->overflow) continue;                    /* cannot tell this time */
-        om_listing_sort(li);                                 /* (om_listing_name reads the sorted order) */
-        if (row_changed(l, f, li, ch, ci, lo[f], lo[f + 1], seen, cue, 4096, s_ninc) > 0) s_inc[s_ninc++] = fold_path(l, f);
     }
     if (om_lu_last.cut) {                                    /* the rest at the next start-up, from here */
         om_lu_last.next = cur[0];

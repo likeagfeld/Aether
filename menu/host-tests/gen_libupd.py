@@ -105,8 +105,21 @@ def variants():
     n2["tree"]["Racing"]["dirs"].remove("Sega Rally")
     del n2["tree"]["Racing/Sega Rally"]
     del n2["sysids"]["Racing/Sega Rally/rally.iso"]
+    # 2026-12-10 (the AETHER card): a disc added to the AetherOnlineGames bucket (SBLINK) waited for the round robin's
+    # turn of that row (~32 late start-ups); O2 is O1 with it
+    o1 = copy.deepcopy(n1)
+    o1["tree"][""]["dirs"] += ["AetherOnlineGames"]
+    o1["tree"]["AetherOnlineGames"] = {"dirs": ["SBBOMB"], "files": []}
+    o1["tree"]["AetherOnlineGames/SBBOMB"] = {"dirs": [], "files": ["SBBOMB.iso"]}
+    o1["sysids"]["AetherOnlineGames/SBBOMB/SBBOMB.iso"] = {"product": "SB-BOMB", "area": "JTUE", "device": "CD-1/1",
+                                                          "title": "SATURN BOMBERMAN"}
+    o2 = copy.deepcopy(o1)
+    o2["tree"]["AetherOnlineGames"]["dirs"].append("SBLINK")
+    o2["tree"]["AetherOnlineGames/SBLINK"] = {"dirs": [], "files": ["SBLINK.iso"]}
+    o2["sysids"]["AetherOnlineGames/SBLINK/SBLINK.iso"] = {"product": "SB-LINK", "area": "JTUE", "device": "CD-1/1",
+                                                          "title": "LINK TEST"}
     return [("BASE", base), ("ADD", add), ("REM", rem), ("BOTH", both), ("J1", j1), ("J2", j2), ("U1", u1), ("U2", u2),
-            ("N1", n1), ("N2", n2)]
+            ("N1", n1), ("N2", n2), ("O1", o1), ("O2", o2)]
 
 
 USEREDIT = """[GS-9047]
