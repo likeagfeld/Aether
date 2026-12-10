@@ -905,7 +905,7 @@ public static class CardEditSession
                 report.Steps.Add(OnlineIndex.Name + " removed (no online discs)");
             }
             // the same discs' manifest for switchboard's lab mode (OnlineManifest): a refusal removes an older one
-            // (never a manifest of discs no longer there) and is reported, never failing the save
+            // (never a manifest of discs no longer there; one that still describes the card is kept) and is reported, never failing the save
             byte[]? man = null;
             string? manRefused = null;
             // ONLINE.MD5 keeps the md5s already read, so only new or changed Track 01s are read; it is kept whatever the

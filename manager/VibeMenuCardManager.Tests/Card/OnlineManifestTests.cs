@@ -266,6 +266,49 @@ public class OnlineManifestTests
         Assert.False(File.Exists(md5s));
     }
 
+    // 2026-12-10 (the AETHER card, div-4 set): a writer at another pin refused the card's unchanged discs and deleted its
+    // ONLINE.MAN, so lab mode's S0 gate said "no card manifest". A refusal keeps an older ONLINE.MAN that still lists
+    // exactly the card's switchboard discs (by Track 01 path and md5); onlineman.py's describes, the same rule.
+    static (string Card, string Wh, string Bomb, SwitchboardManifest BuiltAt, SwitchboardManifest Other) TwoPins(TempCard t)
+    {
+        string card = NewCard(t);
+        string wh = Online(card, "SBWH4P"), bomb = Online(card, "SBBOMBP");
+        OnlineDiscFixture.Make(wh, "SBWH4P", 0x32EDF8AD, "WINTER HEAT 4P");
+        OnlineDiscFixture.Make(bomb, "SBBOMBP", 0x20EB4DDD, "SATURN BOMBERMAN");
+        var builtAt = Games(("SBWH4", "32EDF8AD", Md5(T1(wh, "SBWH4P")), new string('a', 32)), ("SBBOMB", "20EB4DDD", Md5(T1(bomb, "SBBOMBP")), new string('b', 32)));
+        var other = Games(("SBWH4", "32EDF8AD", new string('c', 32), new string('d', 32)), ("SBBOMB", "20EB4DDD", new string('e', 32), new string('f', 32)));
+        return (card, wh, bomb, builtAt, other);
+    }
+
+    [Fact]
+    public void A_writer_at_another_pin_keeps_a_manifest_that_still_describes_the_card()
+    {
+        using var t = new TempCard();
+        var (card, _, _, builtAt, other) = TwoPins(t);
+        string man = Path.Combine(card, "aether", OnlineManifest.Name);
+        var old = OnlineManifest.Write(card, null, Now, builtAt)!;
+        Assert.Contains("no disc's Track 01", Assert.Throws<OnlineManifestException>(() => OnlineManifest.Write(card, null, Now, other)).Message);
+        Assert.True(File.Exists(man), "a refusal at another pin deleted an ONLINE.MAN that still matches every disc on the card");
+        Assert.Equal(old, File.ReadAllBytes(man));
+    }
+
+    [Fact]
+    public void A_refusal_after_a_disc_changed_was_added_or_removed_still_removes_the_manifest()
+    {
+        foreach (var change in new[] { "changed", "added", "removed" })
+        {
+            using var t = new TempCard();
+            var (card, wh, bomb, builtAt, other) = TwoPins(t);
+            string man = Path.Combine(card, "aether", OnlineManifest.Name);
+            OnlineManifest.Write(card, null, Now, builtAt);
+            if (change == "changed") OnlineDiscFixture.Make(wh, "SBWH4P", 0x32EDF8AD, "WINTER HEAT 4P REBUILT");
+            else if (change == "added") OnlineDiscFixture.Make(Online(card, "SBLINK"), "SBLINK", 0x4C4E4B54, "LINK TEST");
+            else Directory.Delete(bomb, recursive: true);
+            Assert.Throws<OnlineManifestException>(() => OnlineManifest.Write(card, null, Now, other));
+            Assert.False(File.Exists(man), change);
+        }
+    }
+
     [Fact]
     public void A_cache_that_does_not_parse_counts_as_empty()
     {

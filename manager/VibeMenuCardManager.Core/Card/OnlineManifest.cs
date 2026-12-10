@@ -17,7 +17,9 @@
 // front: each Track 01 md5 through SwitchboardDisc.FrontOf. A disc it does not know goes in with its real md5 and does
 // not vote, nor does one both fronts make alike (the same md5 twice: SBLINK; only such discs: "switchboard"); every known disc must say the same front. Refused (OnlineManifestException, nothing written): fronts that
 // disagree or none known, a path that is not printable ASCII, a file over Max bytes (the disc forwards only that much,
-// else status 13). A refusal, or no such discs, removes an older file, so the lab never checks discs no longer there.
+// else status 13). A refusal, or no such discs, removes an older file, so the lab never checks discs no longer there,
+// unless that file still describes the card exactly (Describes: its discs are every switchboard disc on the card, any
+// match id, by Track 01 path and md5): a card whose discs did not change, written at another pin (2026-12-10).
 // An ONLINE.MAN that differs only in "written" is left as it is (python -m omsat online-man always writes it).
 //
 // /aether/ONLINE.MD5 beside it (Md5Cache, onlineman.py's Md5Cache, the same bytes: online_man.json "md5_cache"): the md5s
@@ -192,6 +194,40 @@ public static partial class OnlineManifest
         return o;
     }
 
+    /// <summary>old (an ONLINE.MAN's bytes) lists exactly the card's switchboard discs now: every disc ReadDisc reads,
+    /// whatever its match id, by Track 01 path and md5 (onlineman.py's describes). False for a file that does not parse.</summary>
+    public static bool Describes(string full, byte[] old, Md5Cache cache)
+    {
+        var listed = new HashSet<(string, string)>();
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(old);
+            foreach (var d in doc.RootElement.GetProperty("discs").EnumerateArray())
+                listed.Add((d.GetProperty("track01").GetString()!, d.GetProperty("track01_md5").GetString()!.ToLowerInvariant()));
+        }
+        catch (Exception e) when (e is System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException or NullReferenceException)
+        {
+            return false;
+        }
+        string? online = Directory.Exists(full)
+            ? Directory.EnumerateDirectories(full).FirstOrDefault(d => Path.GetFileName(d).Equals(OnlineIndex.Folder, StringComparison.OrdinalIgnoreCase))
+            : null;
+        if (online == null) return false;
+        var now = new HashSet<(string, string)>();
+        try
+        {
+            foreach (var cue in Directory.EnumerateFiles(online, "*", SearchOption.AllDirectories).Where(p => p.EndsWith(".cue", StringComparison.OrdinalIgnoreCase)))
+            {
+                if (OnlineIndex.ReadDisc(cue) is null) continue;
+                if (OnlineIndex.Track1(cue) is not string t1 || !File.Exists(t1)) continue;
+                string tp = CardPath(full, t1);
+                now.Add((tp, cache.Md5(tp, t1)));
+            }
+        }
+        catch (OnlineManifestException) { return false; }
+        return listed.Count > 0 && listed.SetEquals(now);
+    }
+
     static string FrontOf(List<Found> found)
     {
         var known = found.Where(d => d.Front != null).Select(d => d.Front!).Distinct().ToList();
@@ -257,7 +293,7 @@ public static partial class OnlineManifest
     }
 
     /// <summary>Writes /aether/ONLINE.MAN (write-then-replace), or removes it when the card has no switchboard discs; on the
-    /// confirmed volume only, with its ONLINE.MD5. A refusal removes an older file, then throws. An ONLINE.MAN that differs
+    /// confirmed volume only, with its ONLINE.MD5. A refusal removes an older file (one that still describes the card is kept), then throws. An ONLINE.MAN that differs
     /// only in its written time is left as it is, unless force; rehash: ONLINE.MD5 is not read. Returns the file's bytes
     /// (null: none).</summary>
     public static byte[]? Write(string card, string? confirmedIdentity = null, DateTime? nowUtc = null, SwitchboardManifest? manifest = null,
@@ -270,8 +306,9 @@ public static partial class OnlineManifest
         try { data = Build(fs.Root, nowUtc ?? DateTime.UtcNow, manifest, cache: cache); }
         catch (OnlineManifestException)
         {
+            bool keep = !fs.Absent(SdPath) && Describes(fs.Root, fs.ReadAll(SdPath), cache);
             SaveCache(fs, cache);
-            if (!fs.Absent(SdPath)) fs.Delete(SdPath);
+            if (!fs.Absent(SdPath) && !keep) fs.Delete(SdPath);
             throw;
         }
         SaveCache(fs, cache);

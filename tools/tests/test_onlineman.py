@@ -362,3 +362,57 @@ def test_a_refusal_keeps_the_md5s_read(two_discs, counted):
 def test_a_cache_that_does_not_parse_counts_as_empty():
     assert onlineman.Md5Cache.parse(b"") == {} and onlineman.Md5Cache.parse(b"\xff\xfe") == {}
     assert onlineman.Md5Cache.parse(b"ONLINE.MD5 1\n" + b"a" * 32 + b" 01 5 /x\n" + b"b" * 32 + b" 1 5 /y\n") == {"/y": (1, 5, "b" * 32)}
+
+
+# 2026-12-10 (the AETHER card, div-4 set): a writer at another switchboard pin refused the card's unchanged discs ("no
+# disc's Track 01 ...") and deleted its ONLINE.MAN, so lab mode's S0 gate stopped with "no card manifest". A refusal now
+# keeps an older ONLINE.MAN that still describes the card exactly (every readable switchboard disc on it, by Track 01 path
+# and md5, and nothing else); the lab's gate still compares its switchboard_commit and md5s with the lab's own pin.
+def two_pins(tmp_path):
+    card = aether_card(tmp_path)
+    on = card / "AetherOnlineGames"
+    make_disc(on / "SBWH4P", "SBWH4P", 0x32EDF8AD, "WINTER HEAT 4P")
+    make_disc(on / "SBBOMBP", "SBBOMBP", 0x20EB4DDD, "SATURN BOMBERMAN")
+    wh, bomb = md5(t1(on / "SBWH4P", "SBWH4P")), md5(t1(on / "SBBOMBP", "SBBOMBP"))
+    built_at = games(("SBWH4", "32EDF8AD", wh, "a" * 32), ("SBBOMB", "20EB4DDD", bomb, "b" * 32))
+    built_at["switchboard"] = {"version": "261204", "commit": "9b34645"}
+    other = games(("SBWH4", "32EDF8AD", "c" * 32, "d" * 32), ("SBBOMB", "20EB4DDD", "e" * 32, "f" * 32))
+    other["switchboard"] = {"version": "261204", "commit": "c27068b"}
+    return card, on, built_at, other
+
+
+def test_a_writer_at_another_pin_keeps_a_manifest_that_still_describes_the_card(tmp_path):
+    card, on, built_at, other = two_pins(tmp_path)
+    out = card / "aether" / "ONLINE.MAN"
+    old = onlineman.write(card, NOW, built_at)
+    assert out.read_bytes() == old and json.loads(old)["front"] == "switchboard"
+    with pytest.raises(onlineman.ManifestError, match="no disc's Track 01"):
+        onlineman.write(card, NOW, other)           # the card is unchanged: only the pin differs
+    assert out.is_file(), "a refusal at another pin deleted an ONLINE.MAN that still matches every disc on the card"
+    assert out.read_bytes() == old
+
+
+def test_a_refusal_after_a_disc_changed_still_removes_the_stale_manifest(tmp_path):
+    """The case the delete exists for (aef4797e: never a manifest of discs no longer there)."""
+    card, on, built_at, other = two_pins(tmp_path)
+    out = card / "aether" / "ONLINE.MAN"
+    onlineman.write(card, NOW, built_at)
+    make_disc(on / "SBWH4P", "SBWH4P", 0x32EDF8AD, "WINTER HEAT 4P REBUILT")   # its Track 01 is different now
+    with pytest.raises(onlineman.ManifestError):
+        onlineman.write(card, NOW, other)
+    assert not out.exists()
+
+
+def test_a_refusal_after_a_disc_was_added_or_removed_still_removes_the_manifest(tmp_path):
+    for change in ("added", "removed"):
+        card, on, built_at, other = two_pins(tmp_path / change)
+        out = card / "aether" / "ONLINE.MAN"
+        onlineman.write(card, NOW, built_at)
+        if change == "added":
+            make_disc(on / "SBLINK", "SBLINK", 0x4C4E4B54, "LINK TEST")      # a disc the old manifest never listed
+        else:
+            for p in (on / "SBBOMBP").iterdir():
+                p.unlink()
+        with pytest.raises(onlineman.ManifestError):
+            onlineman.write(card, NOW, other)
+        assert not out.exists(), change

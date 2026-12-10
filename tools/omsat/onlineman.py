@@ -30,7 +30,10 @@ written. No known disc at all is refused too (any front would be a guess).
 
 Refused (ManifestError, nothing written): fronts that disagree or none known, a path that is not printable ASCII, or a
 file over MAX bytes (the disc sends only that much, else status 13). A refusal, or a card with no such discs, removes an
-older ONLINE.MAN, so the lab never checks md5s of discs no longer there (it then says the manifest is missing).
+older ONLINE.MAN, so the lab never checks md5s of discs no longer there (it then says the manifest is missing), unless
+that ONLINE.MAN still describes the card exactly: its discs are every switchboard disc on the card (any match id), by
+Track 01 path and md5. That is a card whose discs did not change, written by a writer at another pin (2026-12-10); the
+lab's gate still compares its switchboard_commit and md5s with the lab's own pin.
 write() leaves an ONLINE.MAN that differs only in "written" as it is (online-man always writes it).
 
 ONLINE.MD5, beside it (/aether/ONLINE.MD5, or /ONLINE.MD5 at the root): the md5s already read, so a save reads only the
@@ -290,6 +293,33 @@ def build(card: Path, now: datetime | None = None, manifest: dict | None = None,
     return data
 
 
+def describes(card: Path, old: bytes | None, cache: Md5Cache) -> bool:
+    """old (an ONLINE.MAN's bytes) lists exactly the card's switchboard discs now: every disc read_disc reads, whatever
+    its match id, by Track 01 path and md5 (cache: as discs). False for a file that does not parse."""
+    try:
+        listed = {(d["track01"], d["track01_md5"].lower()) for d in json.loads(old)["discs"]}
+    except (TypeError, ValueError, KeyError, AttributeError):
+        return False
+    card = Path(card)
+    folder = _child(card, AETHER_FOLDER if is_aether(card) else SB_FOLDER)
+    if folder is None:
+        return False
+    sb = _reader()
+    now = set()
+    try:
+        for cue in sorted(folder.rglob("*.cue")):
+            if not sb.read_disc(str(cue)):
+                continue
+            t1 = sb._cue_track1(str(cue))
+            if not t1 or not os.path.isfile(t1):
+                continue
+            tp = _card_path(card, Path(t1))
+            now.add((tp, cache.md5(tp, Path(t1))))
+    except ManifestError:
+        return False
+    return bool(listed) and listed == now
+
+
 def _replace(path: Path, data: bytes) -> None:
     tmp = path.with_name(path.name + ".omsat-new")
     with open(tmp, "wb") as f:
@@ -329,15 +359,16 @@ def save_cache(card: Path, cache: Md5Cache) -> None:
 def write(card: Path, now: datetime | None = None, manifest: dict | None = None, log=None, force: bool = False,
           rehash: bool = False) -> bytes | None:
     """Writes (or, with no discs, removes) the card's ONLINE.MAN, and its ONLINE.MD5; a refusal removes an older
-    ONLINE.MAN, then raises. An ONLINE.MAN that differs only in its written time is left as it is, unless force. rehash:
+    ONLINE.MAN (one that still describes the card is kept), then raises. An ONLINE.MAN that differs only in its written time is left as it is, unless force. rehash:
     ONLINE.MD5 is not read (every Track 01 is read again)."""
     out = path_of(card)
     cache = Md5Cache() if rehash else Md5Cache.load(cache_path_of(card))
     try:
         data = build(card, now, manifest, log=log, cache=cache)
     except ManifestError:
+        keep = describes(card, _read(out), cache)
         save_cache(card, cache)
-        if out.is_file():
+        if out.is_file() and not keep:
             out.unlink()
         raise
     save_cache(card, cache)
