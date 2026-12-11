@@ -21,7 +21,7 @@ Aether Card Manager is its PC app (Windows, macOS, Linux). It sets up the SD car
 
 ## Features
 
-- **New in 0.3: Aether Online (experimental).** A lobby, rooms and online games that every Saturn in a room starts together, over a NetLink or XBAND modem and a DreamPi. Idle players show in the lobby, a room's game loads with its own box art, and when a game ends every Saturn goes back to the room by itself. Nothing dials at power-on unless you turn on **Go online at start** (off by default). See [Aether Online](#aether-online-experimental).
+- **New in 0.3: Aether Online (experimental).** A lobby and rooms over a NetLink or XBAND modem and a DreamPi; everyone in a room starts the game together and returns to the room when it ends. See [Aether Online](#aether-online-experimental).
 - **New in 0.3:** the console keeps its game list up to date by itself. Games you add or remove, also inside folders, show up at the next start-up, with no slow rescan.
 - **New in 0.3:** faster start-up and launches, a smoother start-up animation, and long names that scroll instead of being cut off.
 - Cover art in the game list and on the loading screen
@@ -136,7 +136,7 @@ Switch any time: press A on yourself and pick **Watch**, **Join the wait line** 
 | Die Hard Arcade 2P | 2 | Not yet |
 | Guardian Heroes | 2 to 6 (1 on each Saturn) | Not yet |
 
-The list and each game's tested status come from R11's switchboard; the Card Manager shows the same. Guardian Heroes is made only from the US Redump dump (TOSEC has only the European release). Every Saturn in the room needs the same online version of the game, watchers too. The online games are R11's [switchboard](https://github.com/R11/switchboard) discs. The Winter Heat (W17) and Die Hard Arcade (H8) XBAND patches, the NetLink tunnel and the matchmaking server service are by [eaudunord](https://github.com/eaudunord). More credits are in [CREDITS.md](CREDITS.md).
+Everyone in a room needs the same online disc, watchers too. Guardian Heroes needs the US Redump dump (TOSEC only has the European release). The online games are R11's [switchboard](https://github.com/R11/switchboard) discs. The Winter Heat (W17) and Die Hard Arcade (H8) XBAND patches, the NetLink tunnel and the matchmaking server service are by [eaudunord](https://github.com/eaudunord). More credits are in [CREDITS.md](CREDITS.md).
 
 ### What you need
 
@@ -168,19 +168,17 @@ The helper is a small program that answers your Saturn's call. It runs on your D
 
 ![Set up Aether Online on this computer](docs/images/setup-this-computer.gif)
 
-Afterwards, **Manage** shows the helper's status, and can test, update or uninstall it, or show its recent log. The helper is R11's switchboard helper: the Card Manager installs it and **Manage > Update helper** updates it from R11's switchboard, using a new version only after checking it still works with Aether. The helper keeps dial code 7926 in place, and the wizard shows your phone page's exact link.
+**Manage** tests, updates or uninstalls the helper and shows its log. Updates come from R11's switchboard and are installed only if they work with your Aether.
 
-**Two Saturns in one home.** Each Saturn needs its own DreamPi and helper. Both helpers use UDP port 20011, so the second one needs its own port (for example 20012) and a router forward for it. The setup wizard doesn't do this yet; ask on the [issues page](https://github.com/likeagfeld/Aether/issues) if you need help.
+**Two Saturns in one home:** the second helper needs its own UDP port (e.g. 20012) and a router forward for it.
 
 ### Making online discs
 
 **Aether does not include or download any games. To make Aether Online discs you must supply your own legally obtained game disc images; only patches are provided.**
 
-Online discs are made straight onto the SD card they go on. Put the card in your PC and open it in the Card Manager first: with no card open, **Make Aether Online discs...** asks you to insert it, and nothing is made until it's open.
+Open your SD card in the Card Manager, click **Make Aether Online discs...**, pick a game and your own disc image (Redump, or TOSEC of the same release), then **Make disc** and **Save changes**. The disc goes straight into the card's AetherOnlineGames folder; only a small patch is downloaded, never game data.
 
-Then pick a game, choose your own disc image of it, and click **Make disc**. The games and their patches come from R11's switchboard: the Card Manager lists only the games R11 marks ready for Aether, shows whether each has been tested on a real Saturn, and downloads a game's small patch once (never game data). It checks your image against the exact Redump or TOSEC dump the patch is for, and writes the online disc into the card's AetherOnlineGames folder when you click **Save changes**. Your image is never changed, and nothing is written to your PC. It takes a `.cue` with split or merged tracks, a CloneCD `.ccd`, or an `.iso`.
-
-When R11 updates a game, the Card Manager shows **Update available** on Aether Online and in **Make Aether Online discs...**; **Update** remakes the disc from the same image of yours (it asks again if the file has moved), and the old disc is replaced only once the new one checks out.
+When a game's patch is updated, the Card Manager shows **Update available**; **Update** remakes the disc from your image.
 
 <img src="docs/images/cm-make-discs.webp" width="640" alt="Make Aether Online discs">
 
@@ -334,7 +332,7 @@ Keep all its discs on the card, then click **Save changes**. Aether shows the ga
 
 **11. Adding XBAND, NetLink and online homebrew games**
 
-Online games live in three folders at the root of the SD card. On the console they're under the **Aether Online** row at the top of the game list, not in the main list.
+They go in these folders on the SD card and show under the **Aether Online** row on the console.
 
 | Kind | Folder | Example |
 |---|---|---|
@@ -343,11 +341,11 @@ Online games live in three folders at the root of the SD card. On the console th
 | Online homebrew | `Online Homebrew` | `Online Homebrew/Coup/` |
 | Aether Online games | `AetherOnlineGames` (made by the Card Manager only) | `AetherOnlineGames/Saturn Bomberman (USA) (1S)/` |
 
-**In the Card Manager:** click **XBAND & NetLink** or **Online Homebrew** in the sidebar, then **Add games...** (or drag images onto the list), and click **Save changes**. The Card Manager reads each disc: one with XBAND or NetLink files goes into Japan or USA by its region, and one with no retail product code goes into Online Homebrew. Aether Online games are made with **Make Aether Online discs...** (see [Making online discs](#making-online-discs)); a disc that isn't one is refused there, or offered to XBAND & NetLink.
+**In the Card Manager:** click **XBAND & NetLink** or **Online Homebrew**, then **Add games...** (or drag them in) and **Save changes**. XBAND and NetLink discs are sorted into Japan or USA for you.
 
-**By hand:** copy each game's folder into the right folder above, then open the card in the Card Manager and click **Save changes**.
+**By hand:** copy the game's folder into the right folder above.
 
-**A disc in the wrong folder.** Aether goes by the folder, so a disc shows where you put it. **Gather from my folders...** finds the online discs on your card and moves them into the right folders. Nothing moves until you click **Save changes**, and your saves stay where they are. Homebrew has no XBAND files to detect, so put it in Online Homebrew yourself.
+**Wrong folder?** **Gather from my folders...** moves online discs into the right place (not homebrew, which you place yourself).
 
 <img src="docs/images/cm-online.webp" width="640" alt="The online folders in the Card Manager">
 
@@ -454,7 +452,7 @@ A NetLink modem in the Saturn, a DreamPi (or a PC with the NetLink tunnel) with 
 
 **31. Why does the Card Manager make the discs instead of offering them to download?**
 
-The games aren't ours to share. Aether does not include or download any games. To make Aether Online discs you must supply your own legally obtained game disc images; only patches are provided. The Card Manager downloads a small patch for each game with the online changes and applies it to your own disc image, after checking that the image is the exact Redump or TOSEC dump the patch was made for. No game data is ever downloaded.
+The games aren't ours to share. Aether does not include or download any games. To make Aether Online discs you must supply your own legally obtained game disc images; only patches are provided.
 
 **32. Is there lag?**
 
@@ -496,11 +494,11 @@ The helper serves a page at `http://<your-dreampi-ip>:7926/` on your home networ
 
 **38. Which games are tested on real hardware?**
 
-The Card Manager shows it for each game in **Make Aether Online discs...**, and the [Online games](#online-games) table lists it. For now none of the online games is marked tested on a real Saturn yet.
+None yet for this release's discs; see the [Online games](#online-games) table. The Card Manager shows it per game.
 
 **39. Where do the patches come from?**
 
-From R11's [switchboard](https://github.com/R11/switchboard): it makes the online version of each game and publishes a small patch for it. The Card Manager downloads a game's patch when you make its disc, checks it, and keeps it for next time.
+From R11's [switchboard](https://github.com/R11/switchboard). The Card Manager downloads each game's patch when you make its disc.
 
 ### Troubleshooting
 
@@ -508,9 +506,9 @@ From R11's [switchboard](https://github.com/R11/switchboard): it makes the onlin
 
 Open an issue on the [issues page](https://github.com/likeagfeld/Aether/issues), or use **Help > Send feedback...**. Please include:
 
-- **A photo of the screen.** If Aether shows **LAUNCH FAILED**, photograph the whole screen: the step, the EXC and PC lines, the rc and the rows of numbers at the bottom. If the game shows its own halt or error screen, photograph that.
-- **The helper's log.** In the Card Manager, open **Set up Aether Online**, then **Manage > View recent log**, and copy it into the issue. By hand: on a DreamPi run `journalctl -u aether-sbhelper -n 200 --no-pager` (`-u sbhelper` if it uses R11's helper). On a PC, the log is `aether_service.log` in the `aether-sbhelper` folder (on Windows, `%LOCALAPPDATA%\aether-sbhelper`).
-- **What happened:** the game, what you were doing, and the time.
+- **A photo of the screen**, especially a **LAUNCH FAILED** or error screen (the whole screen, including the numbers).
+- **The helper's log:** Card Manager **Set up Aether Online > Manage > View recent log**. By hand: on a DreamPi run `journalctl -u aether-sbhelper -n 200 --no-pager` (`-u sbhelper` if it uses R11's helper). On a PC, the log is `aether_service.log` in the `aether-sbhelper` folder (on Windows, `%LOCALAPPDATA%\aether-sbhelper`).
+- The game, what you were doing, and the time.
 
 **41. A game won't boot.**
 
@@ -522,9 +520,9 @@ In Game Reset can't return from a few games, such as the Grandia translation. Wi
 
 ## Known issues
 
-- **Aether Online is experimental.** Going online, the lobby, rooms, Saturn Bomberman and Winter Heat 4P have been played on real hardware; Die Hard Arcade, Guardian Heroes and the phone page have so far been tested only on emulated Saturns. Please report what you find with **Help > Send feedback...**.
-- **Winter Heat can freeze at the start of an event.** Seen once on real hardware with three Saturns; under investigation. If it happens, see [what to send](#troubleshooting).
-- **A game that won't come back to the room.** A fix for a return that could hang is in 0.3 but not yet tested on real hardware. If a return fails, the console restarts into Aether.
+- **Aether Online is experimental.** Earlier builds of Bomberman and Winter Heat 4P were played on real Saturns; this release's discs haven't been yet. Please report problems with **Help > Send feedback...**.
+- **Winter Heat can freeze at the start of an event** (seen once, under investigation). See [what to send](#troubleshooting).
+- **Returning to the room could hang.** 0.3's fix isn't hardware-tested yet; if a return fails, the console restarts into Aether.
 - Finding games added inside folders at start-up is new in 0.3 and not yet tested on real hardware.
 - In Game Reset can't return to Aether from a few games, such as the Grandia English translation; they reset the console instead.
 - A few games with a very large disc header can't use In Game Reset when forced to JHL, such as Rise 2, World Series Baseball and Worldwide Soccer. In those games, A+B+C+Start goes to the CD player. Auto runs them under CWX, where it works.
