@@ -15,14 +15,14 @@ public class SwitchboardManifestTests
     [Fact]
     public void The_bundled_manifest_is_the_repos_copy_at_the_pin()
     {
-        Assert.Equal("2c536ec", SwitchboardManifest.Commit);
-        Assert.Equal("https://raw.githubusercontent.com/R11/switchboard/2c536ec/games.json", SwitchboardManifest.Url);
+        Assert.Equal("d742485", SwitchboardManifest.Commit);
+        Assert.Equal("https://raw.githubusercontent.com/R11/switchboard/d742485/games.json", SwitchboardManifest.Url);
         var m = SwitchboardManifest.Embedded;
         var file = SwitchboardManifest.Parse(File.ReadAllText(Repo.P("online/switchboard/games.json")))!;
         Assert.Equal(file.Discs, m.Discs);
         Assert.Equal(16, m.Discs.Count);                                                  // 17 in the file: SBLOBBY has no match id
         Assert.Equal(15, m.Playable().Count);                                             // SBLOBBY and SBLINK are not games
-        Assert.Contains("\"commit\": \"2c536ec", File.ReadAllText(Repo.P("online/switchboard.json")));   // the vendored pin
+        Assert.Contains("\"commit\": \"d742485", File.ReadAllText(Repo.P("online/switchboard.json")));   // the vendored pin
     }
 
     /// <summary>The three games the feed offers (switchboard main's aether/games.json), as OnlineGames.</summary>
