@@ -302,11 +302,11 @@ public sealed partial class MainWindow : Window
         // the real app cleans the made discs' work folder: leftovers of an earlier run go at start-up
         OnlineSweep = checkUpdatesOnStart;
         if (OnlineSweep) SweepOnlineWork();
-        // the Aether Online games list: the kept copy (else the bundled one) now, the repo's own fetched once the window is up
+        // the Aether Online games: R11's feed as kept from the last start now (no network), fetched once the window is up
         if (checkUpdatesOnStart)
         {
-            var kept = Core.Online.OnlineGames.Load(AppDataDir.Get());
-            OnlineList = kept.WithSwitchboard(Core.Online.SwitchboardManifest.Load(kept.Switchboard, AppDataDir.Get()));
+            var kept = Core.Online.AetherFeed.LoadKept(AppDataDir.Get());
+            if (kept.Games.Count > 0) OnlineList = kept.WithSwitchboard();
             if (_settings.CheckForUpdates) Opened += async (_, _) => await RefreshOnlineList();   // no fetch when updates are off
         }
         Title = $"{Credits.Product} {Credits.Version}";
@@ -2985,16 +2985,15 @@ public sealed partial class MainWindow : Window
     public Core.Online.OnlineGames OnlineList { get; private set; } = Core.Online.OnlineGames.Bundled.WithSwitchboard();
     public void SetOnlineListForTests(Core.Online.OnlineGames list) => OnlineList = list;
 
-    /// <summary>The list from the feed (OnlineGames.Feed), kept for the next start, with switchboard's manifest at the
-    /// commit it pins (fetched once and kept; the app's own pin when it cannot be had); offline, a 404, a list that does
-    /// not verify or one older than the one in use keeps the one in use (false).</summary>
+    /// <summary>R11's feed (AetherFeed: switchboard main's aether/games.json and its patches), kept for the next start,
+    /// with the vendored switchboard's coming-soon discs; offline or a feed that does not read keeps the one in use (false).</summary>
     public async Task<bool> RefreshOnlineList()
     {
         using var http = UpdateHttp();
         string dir = OnlineDataDirForTests ?? AppDataDir.Get();
-        if (await Core.Online.OnlineGames.FetchAsync(http, dir) is not { } got) return false;
-        var manifest = await Core.Online.SwitchboardManifest.FetchAsync(http, got.Switchboard, dir) ?? Core.Online.SwitchboardManifest.Load(got.Switchboard, dir);
-        OnlineList = got.WithSwitchboard(manifest);
+        var got = await Core.Online.AetherFeed.LoadAsync(http, dir);
+        if (got.Origin != "fetched") return false;
+        OnlineList = got.WithSwitchboard();
         return true;
     }
 
@@ -3005,7 +3004,8 @@ public sealed partial class MainWindow : Window
     /// real app, or a test's own folder), then the feed.</summary>
     public Core.Online.PatchSources OnlinePatchSources() => Core.Online.PatchSources.Embedded(
         OnlineDataDirForTests != null ? Path.Combine(OnlineDataDirForTests, Core.Online.OnlineGames.PatchCacheName)
-        : OnlineSweep ? Path.Combine(AppDataDir.Get(), Core.Online.OnlineGames.PatchCacheName) : null);
+        : OnlineSweep ? Path.Combine(AppDataDir.Get(), Core.Online.OnlineGames.PatchCacheName) : null)
+        with { FeedDir = OnlineDataDirForTests ?? (OnlineSweep ? AppDataDir.Get() : null) };   // a feed game's: kept by sha256
 
     /// <summary>"Make Aether Online discs from my images…": the user's own images that a listed patch applies to (by
     /// size and CRC32), each made into an online disc in the card's AetherOnlineGames/ folder, then ONLINE.IDX

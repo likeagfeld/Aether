@@ -54,8 +54,12 @@ public sealed record OnlineSurvey(List<OnlineSourceFound> Found, Dictionary<Onli
 /// <summary>Where a patch comes from before the feed: the bundled patches (by path under the feed, "patches/x.bps") and
 /// the bundled list (the fallback for a game the feed's patch cannot be had or verified for), and the folder downloaded
 /// patches are kept in (null: not kept).</summary>
-public sealed record PatchSources(Func<string, byte[]?> Bundled, OnlineGames BundledList, string? CacheDir)
+public sealed record PatchSources(Func<string, byte[]?> Bundled, OnlineGames BundledList, string? CacheDir, string? FeedDir = null)
 {
+    /// <summary>R11's feed (AetherFeed): a game's patch is the one kept under its sha256 in `dir`, else downloaded from
+    /// the feed and kept; nothing bundled.</summary>
+    public static PatchSources Feed(string? dir) => new(_ => null, new OnlineGames { Games = [], Origin = "none" }, null, dir);
+
     /// <summary>The app's own: its embedded patches and list.</summary>
     public static PatchSources Embedded(string? cacheDir = null) => new(OnlineGames.BundledPatch, OnlineGames.Bundled, cacheDir);
 }
@@ -95,6 +99,7 @@ public static partial class OnlinePatcher
     public static async Task<(OnlineGame Game, OnlinePatch Patch, byte[] Bps)> GetPatchAsync(HttpClient http, OnlineGame game, OnlinePatch patch,
                                                                                             PatchSources src, CancellationToken token = default)
     {
+        if (game.PatchSha256 is string sha) return (game, patch, await FeedPatchAsync(http, game, patch, sha, src.FeedDir, token).ConfigureAwait(false));
         string? rel = OnlineGames.Rel(patch.Url);
         if (rel != null && src.Bundled(rel) is { } b && Verify(b, patch) == null) return (game, patch, b);
         string? kept = CachePath(src, rel);
@@ -133,6 +138,20 @@ public static partial class OnlinePatcher
         if (src.BundledList.Games.Any(g => g.Folder == game.Folder || g.Patches.Any(p => p.SourceCrc == patch.SourceCrc && p.SourceSize == patch.SourceSize)))
             throw new OnlinePatchException(UpdatedMessage);
         throw new OnlinePatchException($"Connect to the internet once to get this game's patch ({error}).");
+    }
+
+    /// <summary>A feed game's patch: the kept one (its sha256 the file name), else the feed's, verified (sha256, then
+    /// the CRCs) and kept.</summary>
+    static async Task<byte[]> FeedPatchAsync(HttpClient http, OnlineGame game, OnlinePatch patch, string sha, string? dir, CancellationToken token)
+    {
+        if (dir != null && AetherFeed.KeptPatch(dir, game) is { } k && Verify(k, patch) == null) return k;
+        if (!patch.Url.StartsWith(AetherFeed.Base, StringComparison.Ordinal))
+            throw new OnlinePatchException($"{patch.Url} is not in the feed's folder: not downloaded");
+        byte[] got = await Download(http, patch.Url, token).ConfigureAwait(false);
+        if (AetherFeed.Sha(got) != sha) throw new OnlinePatchException("the downloaded patch's sha256 is not the feed's: it was not used");
+        if (Verify(got, patch) is string why) throw new OnlinePatchException(why);
+        if (dir != null) AetherFeed.Keep(Path.Combine(dir, AetherFeed.PatchDir, sha + ".bps"), got);
+        return got;
     }
 
     public const long MaxPatch = 64L << 20;
@@ -280,7 +299,7 @@ public static partial class OnlinePatcher
 
     static async Task<byte[]> Download(HttpClient http, string url, CancellationToken token)
     {
-        if (!url.StartsWith(OnlineGames.Base, StringComparison.Ordinal) || url.Contains("..", StringComparison.Ordinal))
+        if (!(url.StartsWith(OnlineGames.Base, StringComparison.Ordinal) || url.StartsWith(AetherFeed.Base, StringComparison.Ordinal)) || url.Contains("..", StringComparison.Ordinal))
             throw new OnlinePatchException($"{url} is not in the games list's folder: not downloaded");
         try
         {

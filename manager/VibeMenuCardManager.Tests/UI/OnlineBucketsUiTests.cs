@@ -297,15 +297,20 @@ public class OnlineBucketsUiTests
         using var card = new TempCard();
         using var data = new TempCard();
         MakeCard(card.Dir);
-        var bundled = Core.Online.OnlineGames.Bundled;
-        string feed = System.Text.Encoding.UTF8.GetString(Core.Online.OnlineGames.BundledBytes()).TrimEnd();
-        // the feed's list: the bundled one plus a game published since (relative patch url, as mkpatches writes it)
-        string added = """{"match_id":"0BADF00D","title":"NEW GAME 2P","seats":2,"min_players":2,"per_saturn":1,"folder":"NEWGAME","base":[{"product":"T-99999G","region":"J","version":"V1.000"}],"patches":[{"url":"patches/new-game.bps","patch_crc32":"01020304","source":{"crc32":"0A0B0C0D","size":1000},"target":{"crc32":"11121314","size":1200},"file":"NEWGAME (Track 01).bin"}]}""";
-        int end = feed.LastIndexOf(']');
-        feed = feed[..end].TrimEnd() + ",\n" + added + feed[end..];
+        // R11's feed (AetherFeed): one game, untested on hardware, its patch next to games.json
+        byte[] src = new byte[2352 * 2], tgt = new byte[2352 * 2]; tgt[100] = 7;
+        byte[] bps = VibeMenuCardManager.Tests.Online.BpsWriter.Simple(src, tgt);
+        string md5(byte[] x) => Convert.ToHexStringLower(System.Security.Cryptography.MD5.HashData(x));
+        string feed = $$"""
+            {"format":1,"games":[{"disc":"SBNEW","title":"NEW GAME 2P","match_id":"0BADF00D","seats":2,"min_players":2,"players_per_saturn":1,
+             "aether_ready":true,"aether_compat":1,"source":{"release":"New Game (USA)","tracks":[{"track":1,"md5":"{{md5(src)}}","size":{{src.Length}}}]},
+             "target":{"track01_md5":"{{md5(tgt)}}","bps":"patches/SBNEW.bps","bps_sha256":"{{Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bps))}}"},
+             "hardware":"untested"}]}
+            """;
         bool online = true;
-        var http = new VibeMenuCardManager.Tests.Update.FakeHttp(r => online && r.RequestUri!.ToString() == Core.Online.OnlineGames.Url
-            ? new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new System.Net.Http.StringContent(feed) }
+        var http = new VibeMenuCardManager.Tests.Update.FakeHttp(r => !online ? throw new System.Net.Http.HttpRequestException("offline")
+            : r.RequestUri!.ToString() == Core.Online.AetherFeed.Url ? new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new System.Net.Http.StringContent(feed) }
+            : r.RequestUri!.ToString() == Core.Online.AetherFeed.Base + "patches/SBNEW.bps" ? new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new System.Net.Http.ByteArrayContent(bps) }
             : new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.NotFound));
         var (titles, offlineTitles, texts) = await HeadlessApp.Run(async () =>
         {
@@ -333,15 +338,15 @@ public class OnlineBucketsUiTests
             await m.CheckForNewGames();
             var t2 = ((IEnumerable<Core.Online.OnlineGame>)m.Games.ItemsSource!).Select(g => g.Title).ToList();
             Assert.Equal("fetched", w.OnlineList.Origin);                                         // the fetched list stays in use
-            return (t1, t2, (s1, m.CheckNewText.Text ?? ""));
+            m.SelectGame("NEW GAME 2P");
+            return (t1, t2, (s1, m.CheckNewText.Text ?? "", chips: m.ChipTexts.ToList()));
         });
         Assert.Contains("NEW GAME 2P", titles);
         Assert.Equal(titles, offlineTitles);
         Assert.Equal("1 new game(s) added.", texts.s1);
         Assert.StartsWith("Could not check right now", texts.Item2);
-        Assert.True(File.Exists(Path.Combine(data.Dir, Core.Online.OnlineGames.CacheName)));          // kept for the next start, offline too
-        Assert.Contains(Core.Online.OnlineGames.Load(data.Dir).Games, g => g.Title == "NEW GAME 2P");
-        Assert.Equal(bundled.Games.Count + 1, Core.Online.OnlineGames.Load(data.Dir).Games.Count);
+        Assert.Contains("Not yet tested on a real Saturn", texts.chips);                            // the feed's hardware status
+        Assert.Contains(Core.Online.AetherFeed.LoadKept(data.Dir).Games, g => g.Title == "NEW GAME 2P"); // kept for the next start
     }
 }
 

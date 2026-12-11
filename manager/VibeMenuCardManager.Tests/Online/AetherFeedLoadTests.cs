@@ -46,7 +46,7 @@ public class AetherFeedLoadTests
           "players_per_saturn":1,"aether_ready":true,"aether_compat":1,
           "source":{"release":"Winter Heat (USA)","tracks":[{"track":1,"md5":"{{Hex(MD5.HashData(Src))}}","size":{{Src.Length}}},
                                                             {"track":2,"md5":"cccccccccccccccccccccccccccccccc","size":2352}]},
-          "target":{"track01_md5":"{{Hex(MD5.HashData(Tgt))}}","built_track01_md5":"dddddddddddddddddddddddddddddddd",
+          "target":{"track01_md5":"{{Hex(MD5.HashData(Tgt))}}",
                     "bps":"patches/SBWH4.bps","bps_sha256":"{{sha}}"},"hardware":"untested","notes":"probe build"}]}
         """;
 
@@ -99,5 +99,37 @@ public class AetherFeedLoadTests
         var got = await AetherFeed.LoadAsync(new HttpClient(new FakeHttp(_ => throw new HttpRequestException("offline"))), t.Dir);
         Assert.Empty(got.Games);
         Assert.Equal("none", got.Origin);
+    }
+    [Fact]
+    public async Task LoadKept_reads_the_kept_feed_and_patches_with_no_network()
+    {
+        using var t = new TempCard();
+        Assert.Equal(("none", 0), (AetherFeed.LoadKept(t.Dir).Origin, AetherFeed.LoadKept(t.Dir).Games.Count));
+        await AetherFeed.LoadAsync(new HttpClient(Web(Feed(Hex(SHA256.HashData(Bp))), Bp)), t.Dir);
+        var kept = AetherFeed.LoadKept(t.Dir);
+        Assert.Equal("cache", kept.Origin);
+        Assert.Equal(("WINTER HEAT 4P", "untested"), (Assert.Single(kept.Games).Title, kept.Games[0].Hardware));
+    }
+
+    [Fact]
+    public async Task A_feed_games_patch_is_the_kept_one_offline_else_downloaded_sha256_checked_and_kept()
+    {
+        using var t = new TempCard();
+        var g = Assert.Single((await AetherFeed.LoadAsync(new HttpClient(Web(Feed(Hex(SHA256.HashData(Bp))), Bp)), t.Dir)).Games);
+        var src = PatchSources.Feed(t.Dir);
+        var off = new FakeHttp(_ => throw new HttpRequestException("offline"));
+        Assert.Equal(Bp, (await OnlinePatcher.GetPatchAsync(new HttpClient(off), g, g.Patches[0], src)).Bps);    // kept: no network
+        Assert.Empty(off.Asked);
+        File.Delete(Path.Combine(t.Dir, AetherFeed.PatchDir, g.PatchSha256 + ".bps"));
+        var web = Web("{}", Bp);
+        Assert.Equal(Bp, (await OnlinePatcher.GetPatchAsync(new HttpClient(web), g, g.Patches[0], src)).Bps);
+        Assert.Equal([g.Patches[0].Url], web.Asked);
+        Assert.Equal(Bp, AetherFeed.KeptPatch(t.Dir, g));
+        // the right CRCs but not the feed's sha256 (another writer's bytes for the same patch): refused, not kept
+        File.Delete(Path.Combine(t.Dir, AetherFeed.PatchDir, g.PatchSha256 + ".bps"));
+        var other = g with { PatchSha256 = new string('0', 64) };
+        var e = await Assert.ThrowsAsync<OnlinePatchException>(() => OnlinePatcher.GetPatchAsync(new HttpClient(Web("{}", Bp)), other, other.Patches[0], src));
+        Assert.Contains("sha256", e.Message, StringComparison.Ordinal);
+        Assert.Empty(Directory.EnumerateFiles(Path.Combine(t.Dir, AetherFeed.PatchDir)));
     }
 }

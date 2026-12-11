@@ -273,6 +273,9 @@ public sealed class MakeOnlineWindow : Window
         CornerRadius = new CornerRadius(10), Padding = new Thickness(12), BorderThickness = new Thickness(1), [!Border.BorderBrushProperty] = AppTheme.Dyn("Line"), Child = child,
     };
 
+    /// <summary>The picked game's chips, as shown.</summary>
+    public IEnumerable<string> ChipTexts => _chips.Children.OfType<Border>().Select(b => (b.Child as TextBlock)?.Text ?? "");
+
     static Border Chip(string text, string fg = "Text") => new()
     {
         [!Border.BackgroundProperty] = AppTheme.Dyn("PillBg"), CornerRadius = new CornerRadius(10), Padding = new Thickness(8, 2), Margin = new Thickness(0, 0, 5, 5),
@@ -357,6 +360,8 @@ public sealed class MakeOnlineWindow : Window
         if (g.Base.FirstOrDefault()?.Product is string p) _chips.Children.Add(Chip(p));
         _chips.Children.Add(Chip(Players(g)));
         if (g.PerSaturn > 1) _chips.Children.Add(Chip($"{g.PerSaturn} on each Saturn"));
+        if (g.Hardware == "proven") _chips.Children.Add(Chip("Tested on a real Saturn"));          // R11's feed
+        else if (g.Hardware == "untested") _chips.Children.Add(Chip("Not yet tested on a real Saturn", "Warn"));
         bool soon = g.Patches.Count == 0;
         var b = g.Base.FirstOrDefault();
         _dump.Text = b?.Redump is string r
@@ -382,14 +387,14 @@ public sealed class MakeOnlineWindow : Window
         CheckNewText.Text = "Checking…";
         try
         {
-            int before = (Games.ItemsSource as IEnumerable<OnlineGame>)?.Count(g => g.Patches.Count > 0) ?? 0;
+            var before = ((Games.ItemsSource as IEnumerable<OnlineGame>) ?? []).Where(g => g.Patches.Count > 0).Select(g => g.MatchId).ToHashSet();
             string? picked = Game?.Title;
             if (await _refresh() is { } list)
             {
                 ShowList(list);
                 if (picked != null) SelectGame(picked);
-                int now = (Games.ItemsSource as IEnumerable<OnlineGame>)?.Count(g => g.Patches.Count > 0) ?? 0;
-                CheckNewText.Text = now > before ? $"{now - before} new game(s) added." : "You have the latest games.";
+                int added = ((Games.ItemsSource as IEnumerable<OnlineGame>) ?? []).Count(g => g.Patches.Count > 0 && !before.Contains(g.MatchId));
+                CheckNewText.Text = added > 0 ? $"{added} new game(s) added." : "You have the latest games.";   // new by match id: the feed replaces the list
             }
             else CheckNewText.Text = "Could not check right now (offline?). The games shown still work.";
         }

@@ -1,7 +1,7 @@
 // Aether Card Manager, GPL-3.0-or-later.
 // R11's game feed: switchboard main's aether/games.json, made by its mkaether.py (the patch feed agreed on #20). Format 1:
 // {"format":1,"games":[{disc, title, match_id, seats, min_players, players_per_saturn, aether_ready, aether_compat,
-// source {release, tracks [{track, md5, size}]}, target {track01_md5, built_track01_md5, bps, bps_sha256}, hardware,
+// source {release, tracks [{track, md5, size}]}, target {track01_md5, bps, bps_sha256}, hardware,
 // notes?}]}. Offered: aether_ready and aether_compat == AetherCompat (the helper and the service carry the same number,
 // AetherFeedTests holds them together); every other entry is left out with a note. Patches are the feed's own
 // patches/<DISC>.bps next to games.json, sha256-checked when fetched (the loader).
@@ -75,7 +75,7 @@ public static partial class AetherFeed
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    static string Sha(byte[] b) => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(b));
+    internal static string Sha(byte[] b) => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(b));
 
     static async Task<byte[]?> Get(HttpClient http, string url, CancellationToken token)
     {
@@ -92,7 +92,7 @@ public static partial class AetherFeed
         }
     }
 
-    static void Keep(string path, byte[] data)
+    internal static void Keep(string path, byte[] data)
     {
         try
         {
@@ -105,10 +105,15 @@ public static partial class AetherFeed
 
     /// <summary>R11 main's feed and each offered game's patch (sha256-checked, kept in `dir`); offline, the kept copies.
     /// Origin "fetched", "cache" or "none" (nothing either way: no games).</summary>
-    public static async Task<OnlineGames> LoadAsync(HttpClient http, string dir, CancellationToken token = default)
+    public static Task<OnlineGames> LoadAsync(HttpClient http, string dir, CancellationToken token = default) => Load(http, dir, token);
+
+    /// <summary>The kept feed and patches only, read at once (start-up: no network): origin "cache", or "none".</summary>
+    public static OnlineGames LoadKept(string dir) => Load(null, dir, default).GetAwaiter().GetResult();
+
+    static async Task<OnlineGames> Load(HttpClient? http, string dir, CancellationToken token)
     {
         string kept = Path.Combine(dir, CacheName), origin = "fetched";
-        byte[]? body = await Get(http, Url, token).ConfigureAwait(false);
+        byte[]? body = http is null ? null : await Get(http, Url, token).ConfigureAwait(false);
         AetherFeedList? list = body is null ? null : Parse(System.Text.Encoding.UTF8.GetString(body));
         if (list is null)
         {
@@ -128,7 +133,7 @@ public static partial class AetherFeed
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             if (bps is null || Sha(bps) != g.BpsSha256)
             {
-                bps = origin == "fetched" ? await Get(http, Base + g.Bps, token).ConfigureAwait(false) : null;
+                bps = origin == "fetched" ? await Get(http!, Base + g.Bps, token).ConfigureAwait(false) : null;
                 if (bps is null) { notes.Add($"{g.Disc}: its patch could not be fetched"); continue; }
                 if (Sha(bps) != g.BpsSha256) { notes.Add($"{g.Disc}: the patch's sha256 is not the feed's, left out"); continue; }
                 Keep(f, bps);

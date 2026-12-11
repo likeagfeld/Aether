@@ -15,7 +15,7 @@ public class AetherFeedTests
          "aether_ready":{{(ready ? "true" : "false")}},"aether_compat":{{compat}},
          "source":{"release":"Game {{disc}} (USA)","tracks":[{"track":1,"md5":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","size":2352000},
                                                           {"track":2,"md5":"cccccccccccccccccccccccccccccccc","size":23520}]},
-         "target":{"track01_md5":"{{target}}","built_track01_md5":"dddddddddddddddddddddddddddddddd",
+         "target":{"track01_md5":"{{target}}",
                    "bps":"{{bps ?? "patches/" + disc + ".bps"}}","bps_sha256":"{{new string('e', 64)}}"},
          "hardware":"{{hardware}}"}
         """;
@@ -32,6 +32,21 @@ public class AetherFeedTests
         Assert.Equal([(1, 2352000L), (2, 23520L)], wh.Tracks.Select(t => (t.Track, t.Size)));
         Assert.Equal("patches/SBWH4.bps", wh.Bps);
         Assert.Empty(f.Notes);
+    }
+
+    [Fact]
+    public void An_entry_with_exactly_mkaethers_keys_is_offered()
+    {
+        // switchboard main a3ca61e mkaether.make(): no built/hardware md5s, notes only when given
+        const string e = """
+            {"disc":"SBDHL","title":"DIE HARD ARCADE 2P","match_id":"FE60B651","seats":2,"min_players":2,"players_per_saturn":1,
+             "aether_ready":true,"aether_compat":1,
+             "source":{"release":"Die Hard Arcade (USA)","tracks":[{"track":1,"md5":"cf92e7e4283e4b00a74855d5ec98a35f","size":2352000}]},
+             "target":{"track01_md5":"4d46276e765f136e57c85c5f640d7b95","bps":"patches/SBDHL.bps","bps_sha256":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"},
+             "hardware":"untested"}
+            """;
+        var g = Assert.Single(AetherFeed.Parse(Feed(e))!.Offered);
+        Assert.Equal(("SBDHL", "4d46276e765f136e57c85c5f640d7b95", "untested", (string?)null), (g.Disc, g.TargetMd5, g.Hardware, g.Notes));
     }
 
     [Fact]
