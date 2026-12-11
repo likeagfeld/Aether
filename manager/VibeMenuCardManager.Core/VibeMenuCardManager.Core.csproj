@@ -14,6 +14,8 @@
          (win-x64/win-arm64 ship in the base SkiaSharp package already). -->
     <PackageReference Include="SkiaSharp.NativeAssets.macOS" Version="3.119.4" />
     <PackageReference Include="System.IO.Hashing" Version="10.0.0" />
+    <!-- Online/Setup/ComPorts.cs: the modem's COM port checked (opened and closed at once) before the own tunnel starts -->
+    <PackageReference Include="System.IO.Ports" Version="10.0.0" />
   </ItemGroup>
 
   <ItemGroup>
