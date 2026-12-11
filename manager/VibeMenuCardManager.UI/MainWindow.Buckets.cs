@@ -214,7 +214,9 @@ public sealed partial class MainWindow
         string to = OnlineIndex.Folder + "/" + found.Game.Folder;
         if (Directory.Exists(Path.Combine(load.Root, OnlineIndex.Folder, found.Game.Folder)))
             return (false, $"/{to} is already on the card: nothing was made (remove it first to make it again).");
-        if (load.PendingOnlineDiscs.Any(d => string.Equals(d.To, to, StringComparison.OrdinalIgnoreCase)))
+        if (Core.Online.OnlinePatcher.SameGameOnCard(load.Root, found.Game.MatchId) is string other)
+            return (false, $"This game is already on the card in /{other}: nothing was made (remove it first to make it again).");
+        if (load.PendingOnlineDiscs.Any(d => string.Equals(d.To, to, StringComparison.OrdinalIgnoreCase) || d.Game.MatchId == found.Game.MatchId))
             return (false, $"/{to} is staged already: click Save changes to write it.");
         Core.Online.PendingOnlineDisc disc;
         try

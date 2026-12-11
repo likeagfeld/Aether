@@ -96,6 +96,26 @@ public class OnlinePatcherTests
     }
 
     [Fact]
+    public async Task A_disc_with_the_same_match_id_in_another_folder_is_refused_naming_its_folder()
+    {
+        using var t = new TempCard();
+        var s = Make(t);
+        // the same game already on the card under its old folder name (as the bundled list named it)
+        OnlineDiscFixture.Make(Path.Combine(s.Card, "AetherOnlineGames", "Saturn Bomberman (USA)"), "Saturn Bomberman (USA)", 0xE5C67C32, "SATURN BOMBERMAN");
+        var found = Assert.Single(OnlinePatcher.Find(s.Games, s.Images));
+        Assert.Equal("AetherOnlineGames/Saturn Bomberman (USA)", OnlinePatcher.SameGameOnCard(s.Card, found.Game.MatchId));
+        Assert.Null(OnlinePatcher.SameGameOnCard(s.Card, 0x0BADF00D));
+        var http = Serve(s.Patch);
+        var e = await Assert.ThrowsAsync<OnlinePatchException>(() => OnlinePatcher.MakeAsync(new HttpClient(http), new CardFs(s.Card), found));
+        Assert.Contains("/AetherOnlineGames/Saturn Bomberman (USA)", e.Message);
+        Assert.Empty(http.Asked);
+        Assert.False(Directory.Exists(Path.Combine(s.Card, "AetherOnlineGames", "SBBOMB")));
+        // a hidden backup folder (a card swap's) does not count
+        Directory.Move(Path.Combine(s.Card, "AetherOnlineGames", "Saturn Bomberman (USA)"), Path.Combine(s.Card, "AetherOnlineGames", ".Saturn Bomberman (USA).bak"));
+        Assert.Null(OnlinePatcher.SameGameOnCard(s.Card, found.Game.MatchId));
+    }
+
+    [Fact]
     public async Task Nothing_is_downloaded_from_outside_the_games_lists_folder()
     {
         using var t = new TempCard();

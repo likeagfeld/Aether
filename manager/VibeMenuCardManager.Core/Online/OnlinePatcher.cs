@@ -379,6 +379,8 @@ public static partial class OnlinePatcher
     {
         string folder = "/" + d.To;
         if (!fs.Absent(folder)) throw new OnlinePatchException($"{folder} is already on the card: nothing was written");
+        if (SameGameOnCard(fs.Root, d.Game.MatchId) is string other)
+            throw new OnlinePatchException($"this game is already on the card in /{other}: nothing was written (remove it first to make it again)");
         fs.Verify();
         fs.MkDir(folder);
         string host = fs.Host(folder);
@@ -425,12 +427,30 @@ public static partial class OnlinePatcher
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
+    /// <summary>The card folder ("AetherOnlineGames/&lt;folder&gt;") of a disc already on the card with this match id, under
+    /// any folder name (hidden backup folders left out, as ONLINE.IDX does), or null.</summary>
+    public static string? SameGameOnCard(string root, uint matchId)
+    {
+        string online = Path.Combine(root, Card.OnlineIndex.Folder);
+        try
+        {
+            if (!Directory.Exists(online)) return null;
+            foreach (var cue in Card.OnlineIndex.Cues(online))
+                if (Card.OnlineIndex.ReadDisc(cue) is { } d && d.MatchId == matchId)
+                    return (Card.OnlineIndex.Folder + "/" + Path.GetRelativePath(online, Path.GetDirectoryName(cue)!)).Replace('\\', '/');
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return null;
+    }
+
     /// <summary>Gets the patch, checks it and the source, applies it and writes the disc to the card at once.</summary>
     public static async Task<OnlineDiscMade> MakeAsync(HttpClient http, Saves.CardFs fs, OnlineSourceFound found, CancellationToken token = default,
                                                        PatchSources? sources = null)
     {
         string folder = "/" + Card.OnlineIndex.Folder + "/" + found.Game.Folder;
         if (!fs.Absent(folder)) throw new OnlinePatchException($"{folder} is already on the card: nothing was written");
+        if (SameGameOnCard(fs.Root, found.Game.MatchId) is string other)
+            throw new OnlinePatchException($"this game is already on the card in /{other}: nothing was written (remove it first to make it again)");
         string temp = Path.Combine(Path.GetTempPath(), "aether-online-" + Guid.NewGuid().ToString("N"));
         var written = new List<string>();
         try
