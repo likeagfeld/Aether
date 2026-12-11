@@ -8,6 +8,7 @@ import importlib.util
 import ipaddress
 import os
 import random
+import re
 import select
 import shutil
 import struct
@@ -298,14 +299,111 @@ class Join(Lobby):
         a.touch_counts = False                      # untouched for 40 minutes would leave the lobby
         self.advance(40 * 60, dt=1.0)
         waits = self.requests(a, "wait")
-        self.assertLessEqual(len(waits), 2 + 40 * 60 / sb.REWAIT_S[0])
-        gaps = [y["t"] - x["t"] for x, y in zip(waits[1:], waits[2:])]
+        # a lone helper's heal finds only itself, so the heal ladder (MERGE_S, MERGE_STEPS) looks again a few times
+        # (each look pops our entry: one more wait) and then stops; after it, waits are the rare refresh alone
+        ladder = sb.HEAL_S[1] + sum(sb.MERGE_S[1] * 2 ** k + 30 for k in range(sb.MERGE_STEPS))
+        self.assertLessEqual(len(waits), 2 + sb.MERGE_STEPS + 40 * 60 / sb.REWAIT_S[0])
+        late = [w for w in waits if w["t"] - waits[0]["t"] > ladder]
+        gaps = [y["t"] - x["t"] for x, y in zip(late, late[1:])]
         self.assertTrue(all(g >= sb.REWAIT_S[0] - sb.POLL_S for g in gaps), gaps)
         self.assertTrue(all(g < LocalMM.EXPIRE_S - 60 for g in gaps), gaps)
         self.assertEqual(self.mm.waiting(), [a.ext[0]])
         self.assert_paced(a)
         b = self.make("B")
         self.until(lambda: self.meshed([a, b]), 15, "found after 40 minutes")
+
+
+class SplitMM(LocalMM):
+    """LocalMM whose match pops only waiters of the asker's own group while `wall` is set: the queue order a cold start
+    can produce (every early look finds a member of its own cluster), made on purpose."""
+
+    def __init__(self, clock):
+        super().__init__(clock)
+        self.wall = None            # client ip12 -> group, or None: the measured rules alone
+
+    def answer(self, q):
+        if not self.wall or q.get("action") != "match":
+            return super().answer(q)
+        mine = self.wall.get(q.get("client_ip"))
+        hidden = {k: r for k, r in self.rows.items() if self.wall.get(k) != mine}
+        for k in hidden:
+            del self.rows[k]
+        try:
+            return super().answer(q)
+        finally:
+            self.rows.update(hidden)
+
+
+class Split(Lobby):
+    """Two cliques that each look complete (their looks popped only their own members) merge through the heal ladder,
+    not only at the REWAIT_S refresh."""
+
+    MERGE_S = 120.0
+
+    def setUp(self):
+        super().setUp()
+        self.mm = SplitMM(self.clock)
+
+    def groups(self, stagger):
+        self.mm.wall = {}
+        out = {"x": [], "y": []}
+        for g in ("x", "y"):
+            for i in range(3):
+                l = self.make("%s%d" % (g.upper(), i), stagger=0)
+                self.mm.wall[sb.ip12(l.ext[0])] = g             # walled before its first look
+                out[g].append(l)
+                if stagger:
+                    self.advance(stagger)
+        return out["x"], out["y"]
+
+    def assert_merges(self, x, y):
+        everyone = x + y
+        self.assertTrue(self.meshed(x) and self.meshed(y), [self.linked(l) for l in everyone])
+        self.assertEqual([self.linked(l) for l in x], [sorted({"X0", "X1", "X2"} - {l.name}) for l in x])
+        now = self.clock.t
+        self.assertTrue(all(l.phase == "listen" and l.entry and l.heal_at is None and not l.need_heal for l in everyone),
+                        [(l.name, l.phase, l.entry, l.heal_at, l.need_heal) for l in everyone])
+        self.assertGreater(min(l.next_rewait for l in everyone) - now, self.MERGE_S)   # the refresh is not what merges
+        self.assertEqual(sorted(self.mm.waiting()), sorted(l.ext[0] for l in everyone))
+        self.mm.wall = None                                     # one room again: every waiter is findable
+        n = len(self.mm.log)
+        self.advance(self.MERGE_S, dt=0.5)
+        matches = [q for q in self.mm.log[n:] if q["action"] == "match"]
+        self.assertTrue(self.meshed(everyone),
+                        "two cliques %.0f s after both are findable; match requests since: %d; refresh in %.0f-%.0f s; "
+                        "links: %s" % (self.MERGE_S, len(matches),
+                                       min(l.next_rewait for l in everyone) - self.clock.t,
+                                       max(l.next_rewait for l in everyone) - self.clock.t,
+                                       {l.name: self.linked(l) for l in everyone}))
+
+    def test_two_settled_cliques_merge_before_the_refresh(self):
+        x, y = self.groups(stagger=1.0)
+        self.until(lambda: self.meshed(x) and self.meshed(y), 60, "each group of three linked")
+        self.advance(sb.HEAL_S[1] + 10, dt=0.5)                # their heal looks done: all listening, waiting
+        self.assert_merges(x, y)
+
+    def test_helpers_that_join_in_one_tick_are_one_lobby(self):
+        """The cold start, by the measured rules alone (no wall): helpers whose looks and heal looks fall in the same
+        tick pop their own entries. The heal ladder merges most such starts within MERGE_S, not all: over seeds 0-99
+        for 2, 3 and 6 helpers, 291 of 300 merged within 120 s and every one by 348 s (main: about half over 120 s, the
+        rest at the 300-420 s refresh). These seeds (0-9) are pinned, each within 120 s."""
+        split = []
+        for n in (2, 3, 6):
+            for seed in range(10):
+                self.tearDown()
+                self.setUp()
+                self.mm.wall = None
+                random.seed(seed)
+                group = [self.make("P%d" % i, stagger=0) for i in range(n)]
+                self.advance(self.MERGE_S, dt=0.5)
+                if not self.meshed(group):
+                    acts = [q["action"] for q in self.mm.log if q["action"] != "status"]
+                    last = max(q["t"] for q in self.mm.log if q["action"] == "match") - 1000.0
+                    split.append("%d helpers, seed %d: links %s; last match at %.1f s; %s; refresh in %.0f-%.0f s" % (
+                        n, seed, {l.name: self.linked(l) for l in group}, last, " ".join(acts),
+                        min(l.next_rewait for l in group) - self.clock.t,
+                        max(l.next_rewait for l in group) - self.clock.t))
+        self.assertEqual(split, [], "\n".join(split))
 
 
 class Exit(Lobby):
@@ -530,6 +628,38 @@ class OneNat(Lobby):
         for t, _ in sent:
             self.assertLessEqual(len({p for u, p in sent if t <= u < t + sb.LAN_HELLO_S}), sb.LAN_HELLO_TARGETS)
 
+    def test_an_introduction_to_an_address_already_linked_is_dropped_with_a_line(self):
+        """An introduction to an address already linked to another helper (two helpers behind one public address on one
+        UDP port) is dropped with one line naming both."""
+        v = self.make("V", hid=0x30, pub=self.HOME, lan="10.0.0.60")
+        x = self.make("X", hid=1, pub="73.12.4.9", lan="192.168.1.5")
+        self.until(lambda: self.meshed([v, x]), 40, "V and X linked")
+        taken = v.peers[x.hid].addr                 # X's address as V has it linked
+        about = types.SimpleNamespace(addr=taken, name="FARKUS2", hid=b"w" * 8, ext_port=taken[1], state="linked")
+        with self.assertLogs(sb.log, "INFO") as got:
+            x._send_intro(x.peers[v.hid], about, os.urandom(sb.TOKEN_LEN))
+            self.advance(1.0)
+        line = [m for m in got.output if "FARKUS2" in m and "ignored" in m]
+        self.assertEqual(len(line), 1, got.output)
+        self.assertIn("%s:%d" % taken, line[0])
+        self.assertIn("X", line[0].split("ignored", 1)[1])
+        self.assertEqual(v.vouched, [])
+
+    def test_a_reintroduction_of_the_same_helper_says_nothing(self):
+        """The drop line names a different helper only: one introduced again at its own address (its name, or its shown
+        name with a -suffix) is not two helpers behind one address."""
+        v = self.make("V", hid=0x30, pub=self.HOME, lan="10.0.0.60")
+        x = self.make("X", hid=1, pub="73.12.4.9", lan="192.168.1.5")
+        self.until(lambda: self.meshed([v, x]), 40, "V and X linked")
+        taken = v.peers[x.hid].addr
+        for shown in ("X", "X-01"):
+            about = types.SimpleNamespace(addr=taken, name=shown, hid=x.hid, ext_port=taken[1], state="linked")
+            with self.assertLogs(sb.log, "INFO") as got:
+                x._send_intro(x.peers[v.hid], about, os.urandom(sb.TOKEN_LEN))
+                self.advance(1.0)
+                sb.log.info("end")
+            self.assertFalse([m for m in got.output if "ignored" in m and "already" in m], (shown, got.output))
+
     def test_a_pair_that_never_links_stops_broadcasting(self):
         v = self.make("V", hid=0x30, pub=self.HOME, lan="10.0.0.60")
         x = self.make("X", hid=1, pub="73.12.4.9", lan="192.168.1.5")
@@ -674,6 +804,36 @@ class Idle(Lobby):
         self.assertEqual((self.linked(a), self.linked(b)), (["B"], ["A"]))
         a.ls.active = b.ls.active = False           # the game is over: ten idle minutes from here
         self.advance(sb.IDLE_LEAVE_S + 10, dt=1.0)
+        self.assertEqual(a.lobby_state(), sb.LB_IDLE_LEFT)
+
+    def hello_then_ten_minutes(self, caps):
+        a, b = self.make("A"), self.make("B")
+        self.until(lambda: self.meshed([a, b]), 20, "linked")
+        ha = sb.Helper(os.path.join(self.dir, "a.txt"), links=a, clock=self.clock)
+        ha.handle(ha.new_call(), sb.T_HELLO, 1, bytes([5]) + struct.pack(">II", caps, 0) + bytes([6]) + b"AETHER")
+        for _ in range(int(sb.IDLE_LEAVE_S) + 10):
+            self.step(1.0)
+            b.touch()
+        return a
+
+    def test_a_remote_driven_saturn_is_never_idle(self):
+        """A Saturn whose HELLO says CAP_UNATTENDED (nobody at its pads) never idles out of the lobby."""
+        a = self.hello_then_ten_minutes(0x5F | sb.CAP_DEBUG | sb.CAP_UNATTENDED)
+        self.assertNotEqual(a.lobby_state(), sb.LB_IDLE_LEFT)
+        self.assertEqual(self.linked(a), ["B"])
+
+    def test_a_saturn_without_cap_unattended_still_leaves_after_ten_idle_minutes(self):
+        a = self.hello_then_ten_minutes(0x5F)
+        self.assertEqual(a.lobby_state(), sb.LB_IDLE_LEFT)
+
+    def test_a_switchboard_disc_hello_still_leaves_after_ten_idle_minutes(self):
+        """Every switchboard disc HELLOs with CAP_DEBUG (sbc.h SB_CAPS): a disc's HELLO, exactly SB_CAPS, still idles out."""
+        line = re.search(r"#define SB_CAPS.*", open(os.path.join(REPO, "sbc.h")).read()).group(0)
+        caps = int(re.search(r"0x([0-9A-Fa-f]+)u", line).group(1), 16)
+        for name in re.findall(r"SB_CAP_(\w+)", line):
+            caps |= getattr(sb, "CAP_" + name)
+        self.assertTrue(caps & sb.CAP_DEBUG)                     # the premise: a disc's HELLO says CAP_DEBUG
+        a = self.hello_then_ten_minutes(caps)
         self.assertEqual(a.lobby_state(), sb.LB_IDLE_LEFT)
 
     def test_an_old_saturn_is_never_idle(self):

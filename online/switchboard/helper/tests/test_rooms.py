@@ -60,6 +60,29 @@ class Rooms(test_lobby.Lobby):
 
 
 class Basics(Rooms):
+    def test_a_game_with_fewer_seats_puts_the_extras_next_up_and_keeps_watchers_watching(self):
+        """Picking a game with fewer seats than are taken keeps everyone seated in
+        order; the seats past the game's (used()) are the NEXT UP line, and a member watching by choice stays a watcher."""
+        games = {BM: "SATURN BOMBERMAN", DHL: "DIE HARD ARCADE 2P"}
+        a, b, c, d = self.group("A", "B", "C", "D", games=games)
+        a.rooms.create()
+        a.rooms.set_game(BM)
+        self.advance(2.5)
+        rid = self.room_of(b, a).rid
+        for l in (b, c):
+            l.rooms.join(rid)
+            self.advance(1.0)
+        d.rooms.join(rid, watch=True)
+        self.until(lambda: len(a.rooms.room().members) == 4, 5, "all four in the room")
+        self.assertEqual(self.seats(a)[:4], ["A", "B", "C", None])
+        self.assertEqual(self.watching(a), ["D"])
+        a.rooms.set_game(DHL)                                       # 2 seats
+        self.advance(1.0)
+        r = a.rooms.room()
+        self.assertEqual(a.rooms.used(r), 2)
+        self.assertEqual(self.seats(a)[:3], ["A", "B", "C"])       # C past used(): NEXT UP
+        self.assertEqual(self.watching(a), ["D"])                    # D watches still
+
     def test_create_join_leave_and_the_lobby_lists_it(self):
         a, b, c = self.group("A", "B", "C")
         err, handle = a.rooms.create()
@@ -226,7 +249,8 @@ class DelayMode(Rooms):
 
     def test_a_game_with_its_own_delay_starts_at_it_whatever_the_rooms_mode(self):
         a, b = self.started(WH4, "WINTER HEAT 4P")
-        self.assertEqual((a.ls.delay, b.ls.delay, a.ls.game_fixed, a.ls.relay.delay_now()), (7, 7, 7, 7))
+        d = sb.ROOM_FIXED_DELAY["WINTER HEAT 4P"]          # the table, not a copy of it: 10 -> 8 -> 7 broke the copy
+        self.assertEqual((a.ls.delay, b.ls.delay, a.ls.game_fixed, a.ls.relay.delay_now()), (d, d, d, d))
         self.assertEqual(a.ls.relay.breaks, 0)                              # Breaks is not acted on
 
     def test_a_game_without_its_own_delay_follows_the_rooms_mode(self):
@@ -714,6 +738,65 @@ class Start(Rooms):
         for f in range(BM_DELAY, n):
             want = [sb.ls_pad(pad_of(s)(f - BM_DELAY)) for s in range(3)]
             self.assertEqual(list(frames["A"][f]), want, "frame %d" % f)
+
+    def test_with_sync_edge_every_helper_logs_the_10_s_report(self):
+        """Every helper in an edge game logs the 10 s report line (frames/s, the Saturn link's bytes, the summary with its
+        stalls), host and seats alike."""
+        a, b = self.group("A", "B")
+        for l in (a, b):
+            l.sync = "edge"
+            l._info_all()
+            l.ls = sb.Lockstep(l)
+            l.ls.deliver = lambda data: True
+        self.advance(2.0)
+        a.rooms.create()
+        a.rooms.set_game(BM)
+        self.advance(2.5)
+        b.rooms.join(self.room_of(b, a).rid)
+        self.until(lambda: len(a.rooms.room().members) == 2, 5, "joined")
+        self.assertEqual(a.rooms.start(), (0, 2))
+        self.advance(1.0)
+        for l in (a, b):
+            l.set_local(game=BM, where=sb.W_SWITCHBOARD)
+        self.advance(2.0)
+        for l in (a, b):
+            self.assertTrue(l.ls.go(BM), l.name)
+            self.assertIsNotNone(l.ls.edge, l.name)
+        with self.assertLogs(sb.log, "INFO") as logs:
+            for run in range(260):                              # 13 s of play
+                for l, seat in ((a, 0), (b, 1)):
+                    l.ls.from_saturn(sb.ls_up(run, pad_of(seat)(run)))
+                self.advance(0.05, dt=0.05)
+        reports = [m for m in logs.output if "frames/s, Saturn link" in m]
+        self.assertGreaterEqual(len(reports), 2, logs.output[-5:])     # one per helper at least
+        self.assertTrue(any(" 0 frames/s" not in m for m in reports), reports)
+
+    def test_with_sync_edge_a_room_that_falls_back_to_host_says_why(self):
+        """When --sync edge falls back to host-decided (a seat's helper without edge, an empty seat, a console not on the
+        disc), the host names the reason."""
+        a, b = self.group("A", "B")
+        for l in (a, b):
+            l.sync = "edge" if l is a else None                 # B's helper does not take --sync edge
+            l._info_all()
+            l.ls = sb.Lockstep(l)
+            l.ls.deliver = lambda data: True
+        self.advance(2.0)
+        a.rooms.create()
+        a.rooms.set_game(BM)
+        self.advance(2.5)
+        b.rooms.join(self.room_of(b, a).rid)
+        self.until(lambda: len(a.rooms.room().members) == 2, 5, "joined")
+        self.assertEqual(a.rooms.start(), (0, 2))
+        self.advance(1.0)
+        with self.assertLogs(sb.log, "INFO") as logs:
+            for l in (a, b):
+                l.set_local(game=BM, where=sb.W_SWITCHBOARD)
+            self.advance(2.0)
+        self.assertTrue(a.ls.go(BM))
+        self.assertIsNone(a.ls.edge)
+        off = [m for m in logs.output if "--sync edge off" in m]
+        self.assertEqual(len(off), 1, logs.output)
+        self.assertIn("B", off[0].split("--sync edge off", 1)[1])     # names the helper without edge
 
     def test_a_second_start_press_is_harmless_and_seats_wait_for_the_game(self):
         a, b = self.group("A", "B")

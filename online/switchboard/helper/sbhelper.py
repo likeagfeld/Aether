@@ -65,6 +65,7 @@ CAP_MENU_RETURN = 0x2000    # HELLO only: a game disc's switchboard that takes L
 CAP_PINGS = 0x4000          # HELLO only: STATE and ROOM add each row's ping, ROOM the Ready mask and the start's ms
 CAP_DEBUG = 0x10000         # WELCOME: --debug-remote, PAD may come; HELLO: the client ORs PAD into its pad
 CAP_KEEP_LINE = 0x20000     # WELCOME only: --keep-line, BYE_KEEP keeps the call for the menu's re-attach
+CAP_UNATTENDED = 0x40000    # HELLO only: nobody is at this Saturn's pads (a test card driven remotely): never idle
 CAPS = CAP_NAME | CAP_GAME | CAP_PEERS | CAP_PLAY | CAP_GAMES | CAP_LOBBY | CAP_MENU | CAP_ROOMS | CAP_SAVE | CAP_LINKTEST
 
 SYNC = 0xA5
@@ -221,6 +222,8 @@ MM_GAP_S = 1.0              # least time between any two matchmaker requests fro
 REWAIT_S = (300.0, 420.0)   # a waiter lasts about 15 minutes; renewing rarely is what protects stock waits
 HEAL_S = (6.0, 12.0)        # a look that found nobody is tried once more: a member is unseen ~4 s after a pairing
 LOOK_TRIES = 3              # a newcomer handed a dead helper's entry looks again
+MERGE_S = (30.0, 45.0)      # a heal that met no helper outside our clique looks again then (doubling each step):
+MERGE_STEPS = 3             # two cliques that each look complete merge long before the REWAIT_S refresh
 LOOK_RETRY_S = 4.5          # a lobby member is unseen for up to POLL_S + MM_GAP_S after it was paired
 IDLE_S = 120.0
 IDLE_LEAVE_S = 600.0
@@ -882,6 +885,7 @@ class Links:
         self.look_next = 0.0
         self.look_cand = None
         self.need_heal = False
+        self.merge_at, self.merge_step, self.look_out = None, 0, False   # the heal ladder (MERGE_S)
         self.entry = False              # we believe the matchmaker holds a waiting entry for us
         self.next_status = self.next_rewait = self.heal_at = None
         self.mm_q = queue.Queue()
@@ -1890,7 +1894,16 @@ class Links:
         name, _ = _lenstr(body, 46, 12)
         if name is None or any(v.token == token for v in self.vouched):
             return
-        if any(q.addr == addr and q.state == "linked" for q in self.peers.values()):
+        owner = next((q for q in self.peers.values() if q.addr == addr and q.state == "linked"), None)
+        if owner is not None:
+            key = ("intro of " + _ascii(name), addr)        # two helpers behind one public address on one port
+            shown = _ascii(name).upper()
+            same = owner.name and (shown == owner.name.upper() or shown.startswith(owner.name.upper() + "-"))
+            if not same and now - self.refused.get(key, -1e9) > 300.0:           # re-sent: once
+                self.refused[key] = now
+                log.info("introduction of %s at %s:%d ignored: that address is already %s's (two helpers behind one "
+                         "public address on one UDP port? give one its own --udp-port and forward it)",
+                         _ascii(name), addr[0], addr[1], owner.label())
             return
         if self.full():
             log.info("introduction from %s to %s ignored: %d peers already", p.label(), _ascii(name), MAX_PEERS)
@@ -2484,6 +2497,7 @@ class Links:
 
     def join_lobby(self):
         self.in_lobby, self.heal_at, self.need_heal = True, None, False
+        self.merge_at, self.merge_step = None, 0
         self.lan_n, self.lan_since, self.lan_next = os.urandom(8), self.clock(), self.clock()
         log.info("joining the lobby in room %s", self.room)
         self._start_look("join")
@@ -2495,6 +2509,7 @@ class Links:
         if ours is the oldest, match hands us ourselves and we skip past it."""
         self.phase, self.look_kind, self.look_cand = "look", kind, None
         self.look_tries = self.look_nobody = 0
+        self.look_out = False
         self.look_next = self.clock()
         if self.entry:
             self.mm_plan = ["status"]
@@ -2502,6 +2517,7 @@ class Links:
     def leave_lobby(self, why):
         """Hang up on every lobby link (household links stay: they carry the stock-session guard)."""
         self.in_lobby, self.phase, self.look_cand, self.heal_at = False, None, None, None
+        self.merge_at, self.merge_step = None, 0
         self.rooms.leave_all(why)
         n = 0
         for p in list(self.peers.values()):
@@ -2667,6 +2683,12 @@ class Links:
         if self.phase != "look":
             return
         self.need_heal = nobody and self.look_kind == "join"
+        if self.look_kind == "heal":
+            if self.look_out:                   # it reached another clique: the ladder is done
+                self.merge_at, self.merge_step = None, 0
+            elif self.merge_step < MERGE_STEPS:  # only our own clique (or nobody): another clique may be out there
+                self.merge_at = self.clock() + random.uniform(*MERGE_S) * 2 ** self.merge_step
+                self.merge_step += 1
         self.phase, self.look_kind, self.look_cand = "listen", None, None
 
     def _lobby_cand(self, addr):
@@ -2684,6 +2706,7 @@ class Links:
         self.cands = [c for c in self.cands if not (c.lobby and (c.addr == p.addr or (c.lan_target and
                                                                                       c.lan_target == p.ext_port)))]
         if self.phase == "look" and self.look_cand is not None:
+            self.look_out = True
             self._end_look()
 
     def _lobby_tick(self, now):
@@ -2750,7 +2773,10 @@ class Links:
         if self.phase == "look":
             if self.look_cand is not None or now < self.look_next:
                 return
-            if self.look_tries >= LOOK_TRIES or self.full():
+            tries = LOOK_TRIES
+            if self.look_kind == "heal":        # past every member of our own clique popped first
+                tries = min(max(LOOK_TRIES, sum(1 for q in self.active() if q.state == "linked") + 1), MAX_PEERS + 1)
+            if self.look_tries >= tries or self.full():
                 self._end_look()
             else:
                 self.look_tries += 1
@@ -2763,6 +2789,9 @@ class Links:
             return
         if self.heal_at is not None and now >= self.heal_at:
             self.heal_at = None
+            self._start_look("heal")
+        elif self.merge_at is not None and now >= self.merge_at:
+            self.merge_at = None
             self._start_look("heal")
         elif now >= self.next_rewait:
             if self.stun_host:
@@ -5631,6 +5660,17 @@ class Lockstep:
         # decides a pad); else the host bundles, as ever
         edge = L.sync == "edge" and not waiting and all(h is not None for h in c["plays"]) and \
             all(bool(L.peers[h].xflags & X_EDGE) for h in ready)
+        if L.sync == "edge" and not edge:             # say why
+            why = []
+            if waiting:
+                why.append("not on the disc: " + ", ".join(L.rooms.name_of(h) for h in waiting))
+            empty = [str(i + 1) for i, h in enumerate(c["plays"]) if h is None]
+            if empty:
+                why.append("empty seat " + ", ".join(empty))
+            plain = [L.rooms.name_of(h) for h in ready if not L.peers[h].xflags & X_EDGE]
+            if plain:
+                why.append("no --sync edge on " + ", ".join(plain))
+            log.info("lockstep: room session %08X --sync edge off (%s): the host bundles", c["sid"], "; ".join(why))
         self._begin(c["sid"], c["game"], len(c["plays"]), c["delay"], self.my_src(), L.hid, c["pad"], srcs,
                     edge=edge, host_seat=self.my_src())
         self.recv = ready
@@ -5655,13 +5695,17 @@ class Lockstep:
         if not (L.present and L.local["where"] == W_SWITCHBOARD and L.local["game"] == cfg["game"]) or L.save_due:
             return
         peers = {}
-        edge = L.sync == "edge"
+        plain = []
         for i, name in enumerate(cfg["seats"][1:], 1):
             p = self._peer(name)
             if p is None or p.where != W_SWITCHBOARD or p.game != cfg["game"]:
                 return
             peers[i] = p.hid
-            edge = edge and bool(p.xflags & X_EDGE)
+            if not p.xflags & X_EDGE:
+                plain.append(name)
+        edge = L.sync == "edge" and not plain
+        if L.sync == "edge" and plain:          # say why, once, at the start, as a room start does
+            log.info("lockstep: --sync edge off (no --sync edge on %s): the host bundles", ", ".join(plain))
         self._begin(struct.unpack(">I", os.urandom(4))[0] | 1, cfg["game"], len(cfg["seats"]), cfg["delay"], 0, L.hid,
                     cfg["pad"], cfg["seats"], edge=edge)
         self.recv = {h: i for i, h in peers.items()}
@@ -5708,6 +5752,7 @@ class Lockstep:
                         self._send_save(p)
             if self.edge is not None:
                 self._edge_tick(now)
+                self._window_report(now)
                 if self.stop is not None:
                     self._stop_tick(now)
                     if self.sid is None:
@@ -5738,6 +5783,7 @@ class Lockstep:
         else:
             if self.edge is not None:
                 self._edge_tick(now)
+                self._window_report(now)
                 if self._saturn_quiet(now):
                     self._seat_quiet_end(now)
                     return
@@ -5760,10 +5806,15 @@ class Lockstep:
                 self._go_solo("the host's helper is lost")
         if self.active and self.feed.v2:
             self.pump()                 # an A6 hook's budget refills by time
+        self._window_report(now)
+
+    def _window_report(self, now):
+        """Every LS_REPORT_S: frames/s, the Saturn link's bytes and the summary (its stalls), host and seats, edge or
+        not (edge's frame: our console's run, its relay is not fed)."""
         if self.active and now >= self.next_report:
             self.next_report = now + LS_REPORT_S
             f, (t, up, down, fr) = self.feed, self.mark
-            frame = self.relay.next if self.relay else self.host_next
+            frame = f.run if self.edge is not None else self.relay.next if self.relay else self.host_next
             dt = max(now - t, 1e-6)
             log.info("lockstep %08X: %.0f frames/s, Saturn link %.0f B/s up %.0f B/s down; %s", self.sid,
                      (frame - fr) / dt, (f.up_bytes - up) / dt, (f.down_bytes - down) / dt, self.summary())
@@ -9271,7 +9322,9 @@ class Helper:
             self.shelf.refresh()
             if self.links:
                 L = self.links
-                L.touch_counts = ver >= LOBBY_SATURN_VERSION
+                # a Saturn nobody sits at (CAP_UNATTENDED: a test card driven remotely) is never idle; not CAP_DEBUG,
+                # which every switchboard disc sends (sbc.h SB_CAPS)
+                L.touch_counts = ver >= LOBBY_SATURN_VERSION and not caps & CAP_UNATTENDED
                 L.touch()
                 L.loading = L.want_launch = L.reset_needed = False
                 if not again:

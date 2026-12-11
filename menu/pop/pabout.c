@@ -32,7 +32,7 @@ const om_pa_credit om_pa_credits[] = {
       "code's contributors kept in tools/data/cheats/cm_keymap.json", "none stated"),
     C("R11 (Rudger)", "switchboard (online lobby, rooms and lockstep; the Die Hard Arcade 2P and Winter Heat 4P online "
       "ports) and saturn-libs (NetLink I/O)", "saturn-libs: MIT; switchboard: BSD-3-Clause"),
-    C("eaudunord", "XBAND patches of Gungriffon II (G5), Winter Heat (W17) and Die Hard Arcade (H8); the NetLink tunnel "
+    C("eaudunord", "XBAND patches of Winter Heat (W17) and Die Hard Arcade (H8); the NetLink tunnel "
       "(netlink.py, https://github.com/eaudunord/Netlink); the matchmaking server service", "none stated"),
     C("Catapult Entertainment", "XBAND logo, from Sega's NetLink H2H library (1996), in the XBAND & NetLink folder art",
       "none stated"),

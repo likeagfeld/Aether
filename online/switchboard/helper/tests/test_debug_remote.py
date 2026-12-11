@@ -142,6 +142,17 @@ class Ctl(unittest.TestCase):
         self.assertEqual(code, 0, text)
         self.assertTrue(text.startswith("ok pad B+A 8 (seq 1), sent before the reply to 12"), text)
 
+    def test_an_aether_test_card_is_remote_drivable(self):
+        """A test card (CAP_DEBUG | CAP_UNATTENDED, as Aether's DEBUG.INI HELLO) under --debug-remote stays remote-drivable:
+        WELCOME says CAP_DEBUG, ctl status says remote_pad: yes, and a ctl pad reaches the console."""
+        s, d, caps = self.call(0x435F | CAP_DEBUG | sb.CAP_UNATTENDED, title=b"AETHER")
+        self.assertTrue(caps & CAP_DEBUG)
+        self.assertIn("remote_pad: yes", self.ctl("status")[1])
+        th, box = self.ctl_start("pad", "A", "8")
+        s.sendall(sb.encode(sb.T_POLL, 2, b"\x00\x00"))
+        self.assertEqual(self.frames(s, d, 2)[0][0], T_PAD)
+        self.assertEqual(self.ctl_end(th, box)[0], 0)
+
     def test_the_next_pad_waits_for_the_last_ones_hold(self):
         s, d, _ = self.call(0x5F | CAP_DEBUG)
         th, box = self.ctl_start("pad", "START", "50")
