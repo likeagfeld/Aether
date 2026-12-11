@@ -116,6 +116,26 @@ public class OnlineUpdateTests
         Assert.Equal([Old], Directory.GetDirectories(online).Select(Path.GetFileName));
     }
 
+    // A power cut between "old -> .replaced-X" and ".making-X -> X" leaves the old disc only in .replaced-X: the next write
+    // puts it back (X absent), and deletes a .replaced-X only when X is there (the review of 31d9b6fe).
+    [Fact]
+    public async Task An_old_disc_left_aside_by_a_power_cut_is_put_back_not_deleted()
+    {
+        using var card = new TempCard();
+        using var pc = new TempCard();
+        using var work = new TempCard();
+        var s = Make(card, pc);
+        string online = Path.Combine(s.Card, "AetherOnlineGames");
+        var before = Directory.GetFiles(Path.Combine(online, Old)).Select(File.ReadAllBytes).ToList();
+        Directory.Move(Path.Combine(online, Old), Path.Combine(online, OnlinePatcher.ReplacedPrefix + Old));   // the cut
+        var found = Assert.Single(OnlinePatcher.Find(s.List, Path.GetDirectoryName(s.Cue)!));
+        var d = await OnlinePatcher.PrepareAsync(new HttpClient(s.Http), found, work.Dir) with { Replaces = "AetherOnlineGames/" + Old };
+        var wrong = d with { Game = d.Game with { TargetMd5 = new string('0', 32) } };       // this write stops; the old disc stays
+        Assert.Throws<OnlinePatchException>(() => OnlinePatcher.WriteDisc(new CardFs(s.Card), wrong, []));
+        Assert.Equal(before, Directory.GetFiles(Path.Combine(online, Old)).Select(File.ReadAllBytes).ToList());   // RED: deleted
+        Assert.False(Directory.Exists(Path.Combine(online, OnlinePatcher.ReplacedPrefix + Old)));
+    }
+
     [Fact]
     public async Task The_sidebar_the_start_notice_and_one_click_update_from_the_remembered_image()
     {

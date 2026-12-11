@@ -324,8 +324,16 @@ public static partial class OnlinePatcher
         // ONLINE.MAN and the duplicate check skip hidden folders), and the next make of the game clears the leftover
         string final = fs.Host(folder);
         string parent = Path.GetDirectoryName(final)!, making = Path.Combine(parent, MakingPrefix + Path.GetFileName(final));
+        // an update's old disc left aside: put back when its folder is gone (a power cut between the two moves), else
+        // dropped (the save it belonged to finished, or was undone with the new disc in place)
         foreach (var left in Directory.Exists(parent) ? Directory.EnumerateDirectories(parent, ReplacedPrefix + "*").ToList() : [])
-            try { Directory.Delete(left, recursive: true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            try
+            {
+                string home = Path.Combine(parent, Path.GetFileName(left)[ReplacedPrefix.Length..]);
+                if (Directory.Exists(home)) Directory.Delete(left, recursive: true);
+                else Directory.Move(left, home);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         if (Directory.Exists(making)) Directory.Delete(making, recursive: true);
         Directory.CreateDirectory(making);
         var mine = new List<string> { making };
