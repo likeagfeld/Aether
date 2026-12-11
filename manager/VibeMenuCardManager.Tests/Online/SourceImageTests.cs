@@ -143,6 +143,38 @@ public class SourceImageTests
     // PREGAP line and the others' an INDEX 00 (Die Hard Arcade v1.001 (1996)(Sega)(US)[!].cue, TOSEC pack 2025-03-13).
     // Track 01 is rebuilt bit-exact (the patch's target), the .wav tracks and their gap lines are kept (the Satiator's
     // cue2desc reads WAVE and PREGAP, menu/launcher/cue2desc.c)
+    // R11's feed (AetherFeed): a game carries the patched Track 01's md5 and the retail Track 01's; both are checked
+    // before anything is written (the agreed flow: source md5 -> BPS -> target md5 -> write)
+    [Fact]
+    public async Task A_feed_games_md5s_are_checked_before_the_disc_is_written()
+    {
+        using var t = new TempCard();
+        var (raw, _) = Data(60);
+        var g = List(raw);
+        string images = Path.Combine(t.Dir, "images");
+        Directory.CreateDirectory(images);
+        File.WriteAllBytes(Path.Combine(images, "Saturn Bomberman (USA) (1S).bin"), raw);
+        File.WriteAllText(Path.Combine(images, "Saturn Bomberman (USA) (1S).cue"), "FILE \"Saturn Bomberman (USA) (1S).bin\" BINARY\r\n  TRACK 01 MODE1/2352\r\n    INDEX 01 00:00:00\r\n");
+        string Md5(byte[] b) => Convert.ToHexStringLower(MD5.HashData(b));
+        var tracks = new List<AetherFeedTrack> { new(1, Md5(raw), raw.Length) };
+        foreach (var (target, source, ok) in new[] { (Md5(g.Target), Md5(raw), true), (new string('0', 32), Md5(raw), false),
+                                                     (Md5(g.Target), new string('1', 32), false) })
+        {
+            var game = g.List.Games[0] with { TargetMd5 = target, Tracks = [new(1, source, raw.Length)] };
+            var list = new OnlineGames { Games = [game], Origin = "test" };
+            var found = Assert.Single(OnlinePatcher.Find(list, images));
+            string card = Path.Combine(t.Dir, "card" + (ok ? "ok" : target[0] + source[..1]));
+            Directory.CreateDirectory(Path.Combine(card, "aether"));
+            if (ok)
+                await OnlinePatcher.MakeAsync(new HttpClient(Serve(g.Patch)), new CardFs(card), found);
+            else
+            {
+                await Assert.ThrowsAsync<OnlinePatchException>(() => OnlinePatcher.MakeAsync(new HttpClient(Serve(g.Patch)), new CardFs(card), found));
+                Assert.False(Directory.Exists(Path.Combine(card, "AetherOnlineGames", "Saturn Bomberman (USA)")));
+            }
+        }
+    }
+
     [Fact]
     public async Task A_TOSEC_ISO_set_with_wav_tracks_and_a_pregap_line_is_made()
     {

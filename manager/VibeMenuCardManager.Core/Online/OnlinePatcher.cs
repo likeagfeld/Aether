@@ -325,8 +325,13 @@ public static partial class OnlinePatcher
         catch (IOException e) { throw new OnlinePatchException($"{Path.GetFileName(img.Path)}: {e.Message}"); }
         if (src.LongLength != patch.SourceSize || Bps.Crc(src) != patch.SourceCrc)
             throw new OnlinePatchException($"{Path.GetFileName(found.Source)} changed since it was found");
+        static string Md5(byte[] b) => Convert.ToHexStringLower(System.Security.Cryptography.MD5.HashData(b));
+        if (game.Tracks is { Count: > 0 } tr && !string.Equals(Md5(src), tr[0].Md5, StringComparison.OrdinalIgnoreCase))   // R11's feed
+            throw new OnlinePatchException($"{Path.GetFileName(found.Source)}: Track 01 is not the retail disc the patch is for ({game.Folder})");
         byte[] target;
         try { target = Bps.Apply(src, bps); } catch (BpsException e) { throw new OnlinePatchException(e.Message); }
+        if (game.TargetMd5 is string want && !string.Equals(Md5(target), want, StringComparison.OrdinalIgnoreCase))
+            throw new OnlinePatchException($"the patched Track 01 is not the disc the feed lists for {game.Title}: nothing was written");
 
         // every other track its own file: a split one under its own name, a merged one's cut out under the game's
         var names = new Dictionary<int, string>();
