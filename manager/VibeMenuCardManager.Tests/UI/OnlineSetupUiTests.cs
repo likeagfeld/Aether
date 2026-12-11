@@ -266,7 +266,7 @@ public class OnlineSetupUiTests
             w.PythonPath.Text = "";
             await w.Start(manage: false);
             var o = Assert.Single(r.LocalMade);
-            Assert.Equal((r.Dir, "C:\\Python312\\python.exe", r.Dir), (o.InstallRoot, o.Python, o.NetlinkDir));
+            Assert.Equal((r.Dir, r.Python.Path, r.Dir), (o.InstallRoot, o.Python, o.NetlinkDir));   // no own tunnel wired: the old choice
             Assert.Equal(OnlineSetupWindow.Page.Preview, w.Current);
             Assert.True(w.InstallButton.IsVisible);
             return 0;
@@ -501,6 +501,8 @@ public class OnlineSetupUiTests
         public readonly TunnelLauncher Launcher = new();
         public string? SavePath;
         public UiSettings? Settings;
+        public int Installs;
+        public LocalOptions? LastOptions;
         public OnlineSetupWindow W = null!;
 
         public async Task<OnlineSetupWindow> Make()
@@ -511,16 +513,25 @@ public class OnlineSetupUiTests
             W = new OnlineSetupWindow(new OnlineSetupDeps
             {
                 NewRemote = _ => throw new InvalidOperationException(),
-                NewLocal = o => new LocalSetup(new LocalSetupTests.FakeRunner((_, _, _) => new(0, "", "")), o, delay: (_, _) => Task.CompletedTask),
+                NewLocal = o => { LastOptions = o; return new LocalSetup(new LocalSetupTests.FakeRunner((_, args, _) =>
+                {
+                    if (!args.Contains("-DryRun"))                                  // the real install: the helper comes up
+                    {
+                        Directory.CreateDirectory(o.InstallDir);
+                        File.WriteAllText(Path.Combine(o.InstallDir, "sbhelper_status.json"), $$"""{"state": "idle", "pid": {{Environment.ProcessId}}, "version": 7}""");
+                    }
+                    return new(0, "aether-install: would copy sbhelper.py and aether_service.py to X\n", "");
+                }), o, delay: (_, _) => Task.CompletedTask); },
                 FindPython = _ => Task.FromResult(R.Python),
                 ThisOs = LocalOs.Windows,
                 CopyText = t => { R.Copied.Add(t); return Task.CompletedTask; },
+                Ask = (_, _) => Task.FromResult(true),
                 SaveAs = _ => Task.FromResult(SavePath),
                 Settings = Settings,
                 Tunnel = new OwnTunnelDeps
                 {
                     Root = Path.Combine(R.Dir, "aether-netlink"),
-                    Install = _ => Task.FromResult(new TunnelDownload(new string('a', 40), "")),
+                    Install = _ => { Installs++; return Task.FromResult(new TunnelDownload(new string('a', 40), "")); },
                     Ports = () => Ports.Keys.ToList(),
                     CheckPort = c => Ports[c],
                     NewSupervisor = (py, com) => new TunnelSupervisor(Launcher, [new ChildSpec("tunnel", py, ["tunnel.py"], R.Dir)], Path.Combine(R.Dir, "t.log")),
@@ -637,6 +648,54 @@ public class OnlineSetupUiTests
             t.SavePath = null;                                          // cancelled
             Assert.False(await w.SaveTunnelLog());
             await w.StopTunnel();
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task On_Windows_the_wizard_has_no_netlink_folder_choice_and_installs_the_own_tunnel()
+    {
+        await HeadlessApp.Run(async () =>
+        {
+            using var t = new TunnelRig();
+            var w = await t.Make();
+            Assert.False(w.NetlinkFieldVisible);
+            w.NetlinkDir.Text = t.R.Dir;                                  // left over from before: never used on Windows
+            await w.Start(manage: false);
+            Assert.Null(t.LastOptions!.NetlinkDir);
+            Assert.Equal(OnlineSetupWindow.Page.Preview, w.Current);
+            Assert.True(await w.Install());
+            Assert.Equal(1, t.Installs);
+            Assert.Contains("aaaaaaa", w.TunnelNote.Text);
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task Off_Windows_the_netlink_folder_choice_stays()
+    {
+        await HeadlessApp.Run(async () =>
+        {
+            using var r = new Rig();
+            var w = r.Make(LocalOs.Linux, pick: null);
+            Assert.True(w.NetlinkFieldVisible);
+            await Task.Yield();
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task Uninstall_on_Windows_stops_the_tunnel_and_deletes_its_folder()
+    {
+        await HeadlessApp.Run(async () =>
+        {
+            using var t = new TunnelRig();
+            var w = await t.Make();
+            Assert.True(await w.StartTunnel());
+            Assert.True(await w.Uninstall());
+            Assert.True(t.Launcher.Started[0].Child.Killed);
+            Assert.False(Directory.Exists(Path.Combine(t.R.Dir, "aether-netlink")));
+            Assert.Equal("Stopped", w.TunnelState.Text);
             return 0;
         });
     }

@@ -175,6 +175,10 @@ public sealed class OnlineSetupWindow : Window
     /// <summary>The log follows new lines; scrolling up pauses it, ticking it again resumes.</summary>
     public readonly CheckBox TunnelFollow = new() { Content = "Follow new lines", IsChecked = true };
     TunnelSupervisor? _tunnel;
+    Control _netlinkField = null!;
+    /// <summary>The old "your own netlink folder" choice: gone on Windows (Aether's own tunnel instead), kept elsewhere.</summary>
+    public bool NetlinkFieldVisible => _netlinkField.IsVisible;
+    bool OwnTunnelHere => _d.Tunnel != null && _d.ThisOs == LocalOs.Windows;
 
     public readonly TextBlock Busy = new() { VerticalAlignment = VerticalAlignment.Center, FontSize = 12, TextWrapping = TextWrapping.Wrap };
     readonly Dictionary<Page, Control> _pages = [];
@@ -450,7 +454,7 @@ public sealed class OnlineSetupWindow : Window
         _localFields.Children.Add(_rootField);
         _localFields.Children.Add(_macRoot);
         _localFields.Children.Add(Field("Python", py, null, "python"));
-        _localFields.Children.Add(Field("NetLink tunnel folder", Browse(NetlinkDir, "The folder holding netlink.py", folder: true),
+        _localFields.Children.Add(_netlinkField = Field("NetLink tunnel folder", Browse(NetlinkDir, "The folder holding netlink.py", folder: true),
             "Its netlink_config.ini gets dial code 7926. The modem's serial port stays netlink.py's own setting ([Serial Port] in that file).", "netlink"));
         _localFields.Children.Add(_sudoField);
 
@@ -630,13 +634,14 @@ public sealed class OnlineSetupWindow : Window
         _rootField.IsVisible = here && LocalOptions.RootChoosable(_d.ThisOs);
         _macRoot.IsVisible = here && _d.ThisOs == LocalOs.Mac;
         _sudoField.IsVisible = here && _d.ThisOs == LocalOs.Linux;
+        _netlinkField.IsVisible = !OwnTunnelHere;
         (DetailTitle.Text, DetailText.Text) = p switch
         {
             Platform.DreamPi => ("Connect to your DreamPi", "Over SSH, from this PC. The helper runs beside DreamPi; DreamPi's own files are not changed except its dial-code list, which is backed up first."),
             _ when here => ("Install on " + p switch { Platform.Windows => "this Windows PC", Platform.Mac => "this Mac", _ => "this Linux PC" },
                             p switch
                             {
-                                Platform.Windows => "The helper as a task that starts when you log on, beside netlink.py (the NetLink tunnel).",
+                                Platform.Windows => OwnTunnelHere && here ? "The helper as a task that starts when you log on, and Aether's own copy of the NetLink tunnel (eaudunord's netlink.py) in its own folder. A tunnel of your own is never touched." : "The helper as a task that starts when you log on, beside netlink.py (the NetLink tunnel).",
                                 Platform.Mac => "The helper as a launch agent that starts when you log in, beside netlink.py (the NetLink tunnel).",
                                 _ => "The helper as a systemd service, beside netlink.py (the NetLink tunnel). The installer runs with sudo.",
                             }),
@@ -779,7 +784,7 @@ public sealed class OnlineSetupWindow : Window
         if (!LocalOptions.RootChoosable(os)) root = LocalOptions.DefaultRoot(os);
         if (PythonFound is not { Ok: true } || PythonFound.Path != PythonPath.Text) await LookForPython();
         var sudo = os == LocalOs.Linux && !manage ? new Secret(SudoPassword.Text) : null;
-        var o = new LocalOptions(os, root, PythonFound?.Path, NetlinkDir.Text?.Trim(), sudo);
+        var o = new LocalOptions(os, root, PythonFound?.Path, OwnTunnelHere ? null : NetlinkDir.Text?.Trim(), sudo);
         var problems = o.Validate();
         if (manage) { problems.Remove("sudo"); problems.Remove("python"); }
         if (problems.Count > 0)
@@ -793,7 +798,8 @@ public sealed class OnlineSetupWindow : Window
         SudoPassword.Text = "";
         if (_d.Settings is { } s)
         {
-            s.OnlineSetupRoot = LocalOptions.RootChoosable(os) ? root : null; s.OnlineSetupPython = o.Python; s.OnlineSetupNetlinkDir = o.NetlinkDir;
+            s.OnlineSetupRoot = LocalOptions.RootChoosable(os) ? root : null; s.OnlineSetupPython = o.Python;
+            if (!OwnTunnelHere) s.OnlineSetupNetlinkDir = o.NetlinkDir;
             s.Save();
         }
         _target = _d.NewLocal(o);
@@ -937,7 +943,10 @@ public sealed class OnlineSetupWindow : Window
     public async Task<bool> Install()
     {
         if (_target == null || _plan is not { Refused: null }) return false;
-        return await RunSteps(p => _target.InstallAsync(p), "Installing on " + _target.Name + "…", "Installing on " + _target.Name);
+        bool ok = await RunSteps(p => _target.InstallAsync(p), "Installing on " + _target.Name + "…", "Installing on " + _target.Name);
+        // on Windows, Aether's own NetLink tunnel beside the helper (a tunnel of the user's own is never touched)
+        if (ok && TunnelCard.IsVisible) ok = await InstallTunnel();
+        return ok;
     }
 
     // ---------------------------------------------------------------- 4: test
@@ -1164,7 +1173,16 @@ public sealed class OnlineSetupWindow : Window
             return false;
         SetBusy("Uninstalling…");
         (bool ok, string text) r;
-        try { r = await _target.UninstallAsync(); }
+        try
+        {
+            r = await _target.UninstallAsync();
+            if (r.ok && TunnelCard.IsVisible && _d.Tunnel is { } t)
+            {
+                await OwnTunnel.UninstallAsync(_tunnel, t.Root);
+                ShowTunnelLog();
+                TunnelLog.Text = "";
+            }
+        }
         catch (Exception e) when (e is not OutOfMemoryException) { r = (false, e.Message); }
         finally { SetBusy(null); }
         LogText.Text = r.text;
