@@ -6,12 +6,12 @@ from pathlib import Path
 
 from PIL import Image
 
-from omsat import artpak, buckets, cardbuild, cli, discsets, makeonline, mkpatches
+from omsat import artpak, buckets, cardbuild, cli, discsets
 from omsat.check import check_bytes
 from omsat.gamesdb import GameRecord, gamesdb_version, read_gamesdb, write_gamesdb
 from omsat.iphdr import make_system_id
 from omsat.libidx import read_libidx
-from omsat.sourceimage import open_image
+from omsat.sourceimage import open_image, track_names
 
 FIX = Path(__file__).resolve().parents[2] / "contract" / "fixtures"
 TOOLS = Path(__file__).resolve().parents[1]
@@ -88,7 +88,7 @@ def test_source_images_fixture(tmp_path):
         assert img.kind == e["kind"]
         assert [[t.no, t.mode, t.file.name, t.file_type, t.offset, t.length, t.iso, [list(i) for i in t.indices], t.extra,
                  t.whole_file, t.raw_length] for t in img.tracks] == e["tracks"], c["name"]
-        names = makeonline.track_names({"folder": "Game (USA)"}, {"file": "Game (USA) (Track 01).bin"}, img)
+        names = track_names("Game (USA)", "Game (USA) (Track 01).bin", img)
         assert {str(k): v for k, v in names.items()} == e["names"]
         assert img.made_cue("Game (USA) (Track 01).bin", names) == e["cue"]
 
@@ -205,42 +205,6 @@ def test_gather_moves_and_carries_paths(tmp_path, monkeypatch):
     _iso(card / "Elsewhere" / "Duke" / "duke.iso", "MK-81071", "CD-1/1", "U")
     bad = buckets.plan(card, [("Elsewhere/Duke", "XBAND & NetLink/USA/Duke", True)])
     assert not bad.ok and "already exists" in bad.errors[0]
-
-
-def test_make_online_from_a_merged_image(tmp_path, monkeypatch):
-    t1 = (bytes(range(256)) * 40)[:2352 * 4]
-    audio = b"\x11" * 2352 * 3
-    src = tmp_path / "src"
-    src.mkdir()
-    (src / "game.bin").write_bytes(t1 + audio)
-    (src / "game.cue").write_text('FILE "game.bin" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n'
-                                  '  TRACK 02 AUDIO\n    INDEX 00 00:00:04\n    INDEX 01 00:00:05\n', encoding="latin-1")
-    target = bytearray(t1)
-    target[100:110] = b"AETHERONLN"
-    bps = mkpatches.encode(t1, bytes(target))
-    h = mkpatches.header(bps)
-    games = tmp_path / "games"
-    (games / "patches").mkdir(parents=True)
-    (games / "patches" / "game.bps").write_bytes(bps)
-    lst = {"games": [{"name": "Game", "folder": "Game (USA)", "base": [{"redump": "Game (USA)", "track01": {"size": len(t1)}}],
-                      "patches": [{"url": "patches/game.bps", "patch_crc32": "%08X" % h["patch_crc"],
-                                   "source": {"crc32": "%08X" % h["source_crc"], "size": len(t1)},
-                                   "target": {"crc32": "%08X" % h["target_crc"], "size": len(target)},
-                                   "file": "Game (USA) (Track 01).bin"}]}]}
-    (games / "list.json").write_text(json.dumps(lst), encoding="utf-8")
-    out = tmp_path / "out"
-    _iso(src / "other.iso", "MK-1", "CD-1/1")
-    assert makeonline.run([str(src)], None, out, games / "list.json", log=lambda *_: None) == 0
-    d = out / "Game (USA)"
-    assert (d / "Game (USA) (Track 01).bin").read_bytes() == bytes(target)
-    assert (d / "Game (USA) (Track 02).bin").read_bytes() == audio
-    assert (d / "Game (USA).cue").read_bytes().decode("latin-1") == (
-        'FILE "Game (USA) (Track 01).bin" BINARY\r\n  TRACK 01 MODE1/2352\r\n    INDEX 01 00:00:00\r\n'
-        'FILE "Game (USA) (Track 02).bin" BINARY\r\n  TRACK 02 AUDIO\r\n    INDEX 00 00:00:00\r\n    INDEX 01 00:00:01\r\n')
-    msgs = []
-    assert makeonline.run([str(src / "game.cue")], None, out, games / "list.json", log=msgs.append) == 1
-    assert any("already there" in m for m in msgs)
-    assert "Game: Game (USA)" in makeonline.listing(games / "list.json")[0]
 
 
 def test_prepare_installs_the_release_and_keeps_the_cards_edits(tmp_path, monkeypatch):

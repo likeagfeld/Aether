@@ -3,7 +3,7 @@ type. `python -m omsat --help` lists the commands; `python -m omsat <command> --
 
 The card commands work on a card folder (a mounted SD card, or a copy of one) and write only what the Card Manager
 would: /autoboot.iso and /aether/ for prepare/update; /aether/{LIBRARY.IDX,GAMES.DB,ART.PAK,ONLINE.IDX,ONLINE.MAN,ONLINE.MD5,TERMS.TXT} for
-rebuild; the game folders only for gather --apply, make-online and covers import. They ask no questions.
+rebuild; the game folders only for gather --apply and covers import. They ask no questions.
 """
 from __future__ import annotations
 
@@ -25,7 +25,6 @@ COMMANDS = [
     ("upgrade-db", "rewrite an old card's /aether/GAMES.DB (format version 1) as version 2, which the menu reads"),
     ("discset", "list, link or split multi-disc sets (USEREDIT.INI [DISCSETS]), then rebuild"),
     ("gather", "move online discs into their buckets (Aether Online, XBAND & NetLink, Online Homebrew)"),
-    ("make-online", "make Aether Online discs from your own disc images (the games list's patches)"),
     ("online-discs", "build switchboard's kit at Aether's pin and make its online discs with its own mkonline.py"),
     ("online-idx", "write /aether/ONLINE.IDX from the card's AetherOnlineGames folder"),
     ("online-man", "write the card's ONLINE.MAN (its switchboard discs' Track 01 md5s, for switchboard's lab mode)"),
@@ -328,28 +327,6 @@ def cmd_gather(argv) -> int:
     return 0
 
 
-# ---------------- make-online ----------------
-
-def cmd_make_online(argv) -> int:
-    from . import makeonline
-    ap = argparse.ArgumentParser(prog="python -m omsat make-online", description=makeonline.__doc__.split("\n\n")[0])
-    ap.add_argument("images", nargs="*", help="your disc images (.cue, .ccd, .iso) or folders to search")
-    dst = ap.add_mutually_exclusive_group()
-    dst.add_argument("--card", help="write each disc to CARD/AetherOnlineGames/ and refresh ONLINE.IDX")
-    dst.add_argument("--out", help="write each disc's folder here instead")
-    ap.add_argument("--list", action="store_true", help="the games and the retail disc each is made from")
-    ap.add_argument("--games", type=Path, default=makeonline.GAMES, help="the Aether Online games list")
-    a = ap.parse_args(argv)
-    if a.list:
-        print("\n".join(makeonline.listing(a.games)))
-        return 0
-    if not a.images or not (a.card or a.out):
-        ap.error("give your images and --card CARD or --out DIR")
-    if a.card:
-        _aether(_card(a.card))
-    return makeonline.run(a.images, Path(a.card) if a.card else None, Path(a.out) if a.out else None, a.games)
-
-
 # ---------------- covers ----------------
 
 def _tga(img) -> bytes:
@@ -530,7 +507,7 @@ def _passthrough(mod: str):
 
 HANDLERS = {
     "prepare": cmd_prepare, "update": cmd_prepare, "rebuild": cmd_rebuild, "upgrade-db": cmd_upgrade_db,
-    "discset": cmd_discset, "gather": cmd_gather, "make-online": cmd_make_online, "covers": cmd_covers,
+    "discset": cmd_discset, "gather": cmd_gather, "covers": cmd_covers,
     "online-idx": _passthrough("online_idx"), "online-man": _passthrough("onlineman"), "check": lambda argv: cmd_check(argv), "cardbuild": _passthrough("cardbuild"),
     "install": _passthrough("install"), "online-discs": _passthrough("sbdiscs"),
 }

@@ -1,7 +1,7 @@
 // Aether Card Manager, GPL-3.0-or-later.
 // A raw CD-ROM Mode 1 sector (2,352 bytes) from its 2,048 bytes of user data: sync, the MSF header (LBA + 150, BCD,
 // mode 1), the data, the EDC and the P and Q parity (ECM's tables, the CD-ROM standard's polynomials). A port of
-// tools/omsat/mkpatches.py mode1_sector, so a TOSEC .iso (Track 01's user data) rebuilds the Redump Track 01 the
+// tools/omsat/mode1.py mode1_sector, so a TOSEC .iso (Track 01's user data) rebuilds the Redump Track 01 the
 // Aether Online patches are made against.
 namespace VibeMenuCardManager.Core.Disc;
 

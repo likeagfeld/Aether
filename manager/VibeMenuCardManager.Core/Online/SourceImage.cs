@@ -4,7 +4,7 @@
 //   .cue with split tracks (Redump), a .cue with one merged .bin (cut where Redump cuts: a track starts at its INDEX 00,
 //   else its INDEX 01; the first track of a file at the file's start), a .ccd with its .img (CloneCD: the same cut, LBAs
 //   from the .ccd), and a TOSEC .iso (Track 01's 2,048-byte user data: each sector rebuilt as a raw Mode 1 sector,
-//   Mode1Sector, as tools/omsat/mkpatches.py checks a TOSEC ISO against Redump's Track 01), named by a .cue as MODE1/2048
+//   Mode1Sector, as tools/omsat/mode1.py rebuilds a TOSEC ISO against Redump's Track 01), named by a .cue as MODE1/2048
 //   or on its own. A .chd is not read (the window says which dump to convert it from).
 // Only reads: the user's files are never written. The made disc is always split as Redump's (Track 01 its own file, every
 // other track its own file, cut out of a merged one), so its cue is right whatever size the patch makes Track 01.

@@ -38,7 +38,6 @@ public sealed record SwitchboardManifest
     public const string Commit = "2c536ec";
     public const string Url = "https://raw.githubusercontent.com/R11/switchboard/" + Commit + "/games.json";
     public static string UrlFor(string commit) => "https://raw.githubusercontent.com/R11/switchboard/" + commit + "/games.json";
-    static string KeptName(string commit) => $"switchboard_{commit}.json";
     /// <summary>The commit this manifest is of.</summary>
     public string Pin { get; init; } = Commit;
     public const string ResourceName = "switchboard_games.json";
@@ -57,52 +56,6 @@ public sealed record SwitchboardManifest
         using var r = new StreamReader(s);
         return Parse(r.ReadToEnd()) ?? throw new InvalidOperationException($"the bundled {ResourceName} does not read");
     });
-
-    /// <summary>The manifest at `commit` (null: the app's own) as far as it can be had offline: the bundled one for the
-    /// app's own pin, else the copy kept in `dir`, else (the fallback) the bundled one.</summary>
-    public static SwitchboardManifest Load(string? commit, string dir)
-    {
-        if (commit == null || commit == Commit || !OnlineGames.CommitRe().IsMatch(commit)) return Embedded;
-        try
-        {
-            string p = Path.Combine(dir, KeptName(commit));
-            if (File.Exists(p) && Parse(File.ReadAllText(p)) is { } kept) return kept with { Pin = commit };
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        return Embedded;
-    }
-
-    /// <summary>The manifest at `commit`: Load's when it has it, else fetched from switchboard at that commit (a commit's
-    /// file never changes) and kept in `dir`. Null when it cannot be had or does not read (the caller falls back to Load).</summary>
-    public static async Task<SwitchboardManifest?> FetchAsync(HttpClient http, string? commit, string dir, CancellationToken token = default)
-    {
-        var have = Load(commit, dir);
-        if (commit == null || have.Pin == commit) return have;
-        if (!OnlineGames.CommitRe().IsMatch(commit)) return null;
-        string body;
-        try
-        {
-            using var cts = CancellationTokenSource.CreateLinkedTokenSource(token);
-            cts.CancelAfter(OnlineGames.Timeout);
-            using var resp = await http.GetAsync(UrlFor(commit), cts.Token).ConfigureAwait(false);
-            if (!resp.IsSuccessStatusCode) return null;
-            body = await resp.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
-        }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or OperationCanceledException or InvalidOperationException)
-        {
-            return null;
-        }
-        if (Parse(body) is not { } got) return null;
-        try
-        {
-            Directory.CreateDirectory(dir);
-            string p = Path.Combine(dir, KeptName(commit)), tmp = p + ".tmp";
-            File.WriteAllText(tmp, body);
-            File.Move(tmp, p, overwrite: true);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        return got with { Pin = commit };
-    }
 
     /// <summary>The bundled manifest (the pinned commit's games.json).</summary>
     public static SwitchboardManifest Embedded => EmbeddedOnce.Value;

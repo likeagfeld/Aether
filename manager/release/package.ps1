@@ -270,8 +270,8 @@ function UnixPack([string[]]$ArgList) {
 # =========================================================================================================
 # 4a. Aether-<ver>-release-files.zip: the release folder as plain files, for the command line (python -m omsat; README
 #     "Command line"), next to the Card Manager builds. tools/ is pinned to this commit (from the clean export), and
-#     what the tools read by their repo-relative paths sits at the same paths here: tools/data, online/games (the
-#     Aether Online games list and its patches), online/switchboard and its pin online/switchboard.json (R11's switchboard
+#     what the tools read by their repo-relative paths sits at the same paths here: tools/data, online/switchboard and
+#     its pin online/switchboard.json (R11's switchboard
 #     as vendored: its helper reads discs for ONLINE.IDX, its mkonline.py makes them for omsat online-discs),
 #     menu/src/onterms.txt (TERMS.TXT). The buckets' folder art goes to tools/data/online_art (omsat/buckets.py).
 # =========================================================================================================
@@ -286,8 +286,6 @@ Copy-Item (Join-Path $ExportDir "tools/pyproject.toml") (Join-Path $RfDir "tools
 New-Item -ItemType Directory -Force -Path (Join-Path $RfDir "tools/data/online_art") | Out-Null
 Copy-Item (Join-Path $ExportDir "manager/VibeMenuCardManager.Core/Online/Art/*.png") (Join-Path $RfDir "tools/data/online_art")
 New-Item -ItemType Directory -Force -Path (Join-Path $RfDir "online"), (Join-Path $RfDir "menu/src") | Out-Null
-Copy-Item (Join-Path $ExportDir "online/games") (Join-Path $RfDir "online/games") -Recurse -Force
-Remove-Item (Join-Path $RfDir "online/games/README.md") -ErrorAction SilentlyContinue
 Copy-Item (Join-Path $ExportDir "online/switchboard") (Join-Path $RfDir "online/switchboard") -Recurse -Force
 Copy-Item (Join-Path $ExportDir "online/switchboard.json") (Join-Path $RfDir "online/switchboard.json")
 Copy-Item (Join-Path $ExportDir "menu/src/onterms.txt") (Join-Path $RfDir "menu/src/onterms.txt")
@@ -319,7 +317,7 @@ More: https://github.com/likeagfeld/Aether#command-line
 "@
 [System.IO.File]::WriteAllText((Join-Path $RfDir "README.txt"), ($rfReadme -replace "`r`n", "`n"), (New-Object System.Text.UTF8Encoding $false))
 foreach ($must in @("release/autoboot.iso", "release/LAUNCHER.BIN", "release/GAMES.DB", "release/jp_titles.json", "tools/omsat/cli.py",
-                    "tools/omsat/__main__.py", "online/games/aether_online_games.json", "online/switchboard/helper/sbhelper.py")) {
+                    "tools/omsat/__main__.py", "online/switchboard/helper/sbhelper.py")) {
     if (-not (Test-Path (Join-Path $RfDir $must))) { Warn "release files: $must is missing (a -SkipMenuBuild run has no menu image)" }
 }
 $rfZip = Join-Path $DistDir "$RfName.zip"

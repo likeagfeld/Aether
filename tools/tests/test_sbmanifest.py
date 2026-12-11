@@ -4,41 +4,14 @@ import re
 from omsat import sbmanifest as S
 
 
-def test_every_aether_entry_is_in_the_pinned_manifest_or_an_own_port():
-    games = json.loads(S.GAMES.read_text(encoding="utf-8"))
-    problems, notes = S.check(games, json.loads(S.KEPT.read_text(encoding="utf-8")))
-    assert problems == []
-    assert sum("own port" in n for n in notes) == len(S.OWN_PORTS)
-    assert any("SATURN BOMBERMAN: per_saturn 2 here, 1" in n and n.endswith("kept") for n in notes)
-
-
-def test_a_missing_id_or_an_unkept_disagreement_is_flagged():
-    manifest = {"discs": [{"disc": "SBX", "match_id": "00000001", "method": "lockstep", "seats": 4, "min_players": 2,
-                           "players_per_saturn": 1}]}
-    games = {"games": [{"match_id": "00000001", "title": "X", "seats": 2, "min_players": 2, "per_saturn": 1},
-                       {"match_id": "00000002", "title": "NEW", "seats": 2, "min_players": 2, "per_saturn": 1}]}
-    problems, _ = S.check(games, manifest)
-    assert len(problems) == 2
-    assert "seats 2 here, 4" in problems[0]
-    assert "00000002 NEW: match id not in" in problems[1]
-
-
-def test_the_lists_pin_is_a_commit_and_the_manifest_follows_it(monkeypatch):
-    games = json.loads(S.GAMES.read_text(encoding="utf-8"))
-    assert re.match(r"^[0-9a-f]{7,40}$", games["switchboard"])
-    assert S.pin_of({"games": []}) == S.PIN
-    assert S.manifest_for({"switchboard": S.PIN}) == json.loads(S.KEPT.read_text(encoding="utf-8"))
-    asked = []
-
-    class Body:
-        def __init__(self, url): asked.append(url)
-        def __enter__(self): return self
-        def __exit__(self, *a): return False
-        def read(self): return b'{"schema":1,"discs":[]}'
-
-    monkeypatch.setattr(S.urllib.request, "urlopen", lambda url, timeout=0: Body(url))
-    assert S.manifest_for({"switchboard": "abcdef1"}) == {"schema": 1, "discs": []}
-    assert asked == ["https://raw.githubusercontent.com/R11/switchboard/abcdef1/games.json"]
+def test_check_wants_every_offered_game_lockstep_in_the_manifest_with_its_seats():
+    m = {"schema": 2, "discs": [{"disc": "SBWH4", "match_id": "5AD43FB7", "method": "lockstep", "seats": 4, "min_players": 2, "players_per_saturn": 1},
+                                {"disc": "SBLB", "match_id": "EFE3800B", "method": "relay", "seats": 2, "min_players": 2, "players_per_saturn": 1}]}
+    ok = {"disc": "SBWH4", "match_id": "5ad43fb7", "seats": 4, "min_players": 2, "players_per_saturn": 1}
+    assert S.check([ok], m) == []
+    got = S.check([dict(ok, seats=3), {"disc": "SBLB", "match_id": "EFE3800B", "seats": 2, "min_players": 2, "players_per_saturn": 1},
+                   {"disc": "SBX", "match_id": "00000001"}], m)
+    assert len(got) == 3 and "seats 3" in got[0] and "relay" in got[1] and "not in" in got[2]
 
 
 def test_the_pin_is_the_card_managers():
@@ -60,20 +33,6 @@ def test_schema_1_and_2_are_read_and_another_is_refused(monkeypatch):
         except S.SchemaError:
             continue
         raise AssertionError(bad)
-
-    class Body:
-        def __init__(self, url): pass
-        def __enter__(self): return self
-        def __exit__(self, *a): return False
-        def read(self): return b'{"schema":3,"discs":[]}'
-
-    monkeypatch.setattr(S.urllib.request, "urlopen", lambda url, timeout=0: Body(url))
-    try:
-        S.manifest_for({"switchboard": "abcdef1"})
-    except S.SchemaError as e:
-        assert "schema 3" in str(e)
-    else:
-        raise AssertionError("schema 3 taken")
 
 
 def test_front_of_tells_the_two_fronts_and_an_absent_aether_md5_never_matches():

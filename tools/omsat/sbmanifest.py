@@ -1,44 +1,27 @@
-"""R11's switchboard games manifest against the Aether Online games list.
+"""R11's switchboard games manifest (games.json at the vendored pin) and R11's game feed against it.
 
-The Card Manager joins online/games/aether_online_games.json with switchboard's games.json on match id
-(manager/.../Online/SwitchboardManifest.cs): seats, min players and players per Saturn come from the manifest (but for
-an entry's "keep"), and a manifest disc with no Aether patch is shown as coming soon. The games list pins the manifest
-at a switchboard commit ("switchboard"; move it with `mkpatches stamp --switchboard COMMIT`), so the pin moves with the
-feed. The app's own pin, PIN (the vendored switchboard's, online/switchboard.json; mirrored by SwitchboardManifest.Commit),
-is the fallback; its games.json is the vendored tree's (online/switchboard/games.json), bundled with the Card Manager.
+The Card Manager joins the feed's games with switchboard's games.json on match id (manager/.../Online/
+SwitchboardManifest.cs): seats, min players and players per Saturn come from the manifest, and a manifest disc with no
+Aether patch is shown as coming soon. PIN is the vendored switchboard's (online/switchboard.json; mirrored by
+SwitchboardManifest.Commit); its games.json is the vendored tree's (online/switchboard/games.json).
 
-    python -m omsat.sbmanifest check     every Aether entry's match id in the manifest at the list's pin (fetched
-                                         when it is not PIN); fields that disagree
+    python -m omsat.sbmanifest check [--feed games.json]   every game the feed offers is a lockstep disc of the
+                                                           vendored games.json with the same match id and seats
 
-check exits 1 when an Aether entry's match id is missing from the manifest (other than Aether's own ports, which
-switchboard does not make: OWN_PORTS) or a field disagrees without a "keep". A disc's match id moves when its hook
-changes (Saturn Bomberman's moved with switchboard PR #6, in games.json since 7855031): move PIN and rebuild that patch
-together.
+check exits 1 on any disagreement (the feed and the vendored pin out of step: re-vendor, or tell R11).
 """
 from __future__ import annotations
 
 import argparse
 import json
 import sys
-import urllib.request
 from pathlib import Path
 
 from . import sbvendor
 
 ROOT = Path(__file__).resolve().parents[2]
-GAMES = ROOT / "online" / "games" / "aether_online_games.json"
 KEPT = sbvendor.VENDORED / "games.json"
 PIN = sbvendor.short()   # SwitchboardManifest.Commit
-URL = "https://raw.githubusercontent.com/R11/switchboard/%s/games.json" % PIN
-
-
-def url_for(commit: str) -> str:
-    return "https://raw.githubusercontent.com/R11/switchboard/%s/games.json" % commit
-
-
-def pin_of(games: dict) -> str:
-    """The commit the games list pins the manifest at (the app's own, PIN, when it names none)."""
-    return games.get("switchboard") or PIN
 
 
 SCHEMAS = (1, 2)
@@ -65,60 +48,48 @@ def front_of(disc: dict, md5: str) -> str | None:
     return None
 
 
-def manifest_for(games: dict) -> dict:
-    """The manifest at the list's pin: the kept copy for PIN, else fetched from switchboard; SchemaError for a schema
-    not read here."""
-    pin = pin_of(games)
-    if pin == PIN:
-        return taken(json.loads(KEPT.read_text(encoding="utf-8")))
-    with urllib.request.urlopen(url_for(pin), timeout=30) as r:
-        return taken(json.loads(r.read()))
-
-OWN_PORTS: dict[str, str] = {}
-
-FIELDS = (("seats", "seats"), ("min_players", "min_players"), ("per_saturn", "players_per_saturn"))
+FIELDS = (("seats", "seats"), ("min_players", "min_players"), ("players_per_saturn", "players_per_saturn"))
 
 
-def playable(manifest: dict) -> dict[str, dict]:
-    return {d["match_id"].upper(): d for d in manifest.get("discs", []) if d.get("method") in ("lockstep", "relay")}
-
-
-def check(games: dict, manifest: dict) -> tuple[list[str], list[str]]:
-    """(problems, notes): a missing match id or an unkept disagreement is a problem; an own port or a kept field a note."""
-    sb = playable(manifest)
-    problems, notes = [], []
-    for g in games["games"]:
-        mid = g["match_id"].upper()
-        d = sb.get(mid)
+def check(offered: list[dict], manifest: dict) -> list[str]:
+    """Problems: a game the feed offers that the manifest lacks (by match id), that is not lockstep there, or whose seats
+    differ."""
+    by_id = {d["match_id"].upper(): d for d in manifest.get("discs", []) if isinstance(d.get("match_id"), str)}
+    problems = []
+    for g in offered:
+        mid = str(g.get("match_id", "")).upper()
+        d = by_id.get(mid)
         if d is None:
-            if OWN_PORTS.get(mid) == g["title"]:
-                notes.append("%s %s: Aether's own port, not in switchboard's manifest" % (mid, g["title"]))
-            else:
-                problems.append("%s %s: match id not in switchboard's manifest @ %s" % (mid, g["title"], pin_of(games)))
+            problems.append("%s %s: match id not in switchboard's games.json at %s" % (mid, g.get("disc"), PIN))
             continue
+        if d.get("method") != "lockstep":
+            problems.append("%s %s: a %s disc in switchboard's games.json" % (mid, g.get("disc"), d.get("method")))
         for ours, theirs in FIELDS:
-            if g[ours] != d[theirs]:
-                line = "%s %s: %s %s here, %s in switchboard's manifest (%s)" % (mid, g["title"], ours, g[ours], d[theirs], d["disc"])
-                (notes if ours in g.get("keep", []) else problems).append(line + (" - kept" if ours in g.get("keep", []) else ""))
-    return problems, notes
+            if g.get(ours) != d.get(theirs):
+                problems.append("%s %s: %s %s in the feed, %s in switchboard's games.json" % (mid, g.get("disc"), ours, g.get(ours), d.get(theirs)))
+    return problems
 
 
 def main(argv=None) -> int:
+    from . import aetherfeed
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cmd", choices=("check",))
-    ap.parse_args(argv)
-    games = json.loads(GAMES.read_text(encoding="utf-8"))
+    ap.add_argument("--feed", type=Path, default=None, help="a copy of R11's feed (default: fetched)")
+    a = ap.parse_args(argv)
+    doc = aetherfeed.load(a.feed)
+    if doc is None:
+        print("PROBLEM: R11's feed could not be read")
+        return 1
     try:
-        manifest = manifest_for(games)
+        manifest = taken(json.loads(KEPT.read_text(encoding="utf-8")))
     except SchemaError as e:
         print("PROBLEM: %s" % e)
         return 1
-    problems, notes = check(games, manifest)
-    for n in notes:
-        print("note: " + n)
+    offered = [g for g in doc["games"] if g.get("aether_ready") is True and g.get("aether_compat") == aetherfeed.AETHER_COMPAT]
+    problems = check(offered, manifest)
     for p in problems:
         print("PROBLEM: " + p)
-    print("%d problem(s) against switchboard @ %s" % (len(problems), pin_of(games)))
+    print("%d problem(s): %d offered game(s) against switchboard @ %s" % (len(problems), len(offered), PIN))
     return 1 if problems else 0
 
 

@@ -152,9 +152,10 @@ def test_the_release_files_zip_is_made_from_the_clean_export_and_summed():
     block = t[i:t.index("$Results +=", i) + 200]
     # the release folder, and tools/ pinned to this commit: copied from $ExportDir (git archive), never the working tree
     assert 'Copy-Item $ReleaseDir (Join-Path $RfDir "release")' in block
-    for p in ('"tools/omsat", "tools/data"', '"online/games"', '"online/switchboard"', '"online/switchboard.json"', '"online/switchboard/helper/sbhelper.py"', '"menu/src/onterms.txt"'):
+    for p in ('"tools/omsat", "tools/data"', '"online/switchboard"', '"online/switchboard.json"', '"online/switchboard/helper/sbhelper.py"', '"menu/src/onterms.txt"'):
         assert p in block, p
     assert not re.search(r"Join-Path \$Root \"(tools|online|menu)", block), "the release files copy from the working tree"
+    assert '"online/games"' not in block                       # no games list or patches of ours: R11's feed only
     assert 'UnixPack @("zip", $RfDir, $rfZip)' in block
     assert '$Results += [pscustomobject]@{ Rid = "all"; Kind = "zip (files)"; Path = $rfZip }' in block
     # every $Results entry goes into SHA256SUMS.txt, and the zip is added before the sums are written

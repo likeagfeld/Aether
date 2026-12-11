@@ -9,7 +9,7 @@ installs and updates to (version, SHA-256 and raw URL at the pinned commit).
     python -m omsat.sbvendor vendor CLONE COMMIT   replace online/switchboard with COMMIT's tree from a switchboard
                                                    clone, and write the pin (the helper's version is its own VERSION)
 
-After a vendor: python -m omsat.mkpatches stamp --switchboard <short commit>, python -m omsat.sbmanifest check, and
+After a vendor: python -m omsat.sbmanifest check (R11's feed against the vendored games.json) and
 SwitchboardManifest.Commit in the Card Manager; commit them together.
 """
 from __future__ import annotations

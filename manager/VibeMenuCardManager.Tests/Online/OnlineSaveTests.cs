@@ -40,9 +40,9 @@ public class OnlineSaveTests
         BuildCard(t.Dir);
         OnlineDiscFixture.Make(Path.Combine(t.Dir, "AetherOnlineGames", "SBBOMB"), "SBBOMB", 0xE5C67C32, "SATURN BOMBERMAN");
         var r = Save(t.Dir);
-        Assert.Equal("E5C67C32 10 2 2 AetherOnlineGames/SBBOMB/\tSATURN BOMBERMAN\n", File.ReadAllText(Idx(t.Dir), Encoding.ASCII));
+        Assert.Equal("E5C67C32 10 2 1 AetherOnlineGames/SBBOMB/\tSATURN BOMBERMAN\n", File.ReadAllText(Idx(t.Dir), Encoding.ASCII));
         Assert.Contains("ONLINE.IDX", r.Steps);
-        var mine = OnlineGames.Parse("""{"version":1,"games":[{"match_id":"E5C67C32","title":"SATURN BOMBERMAN","title_keys":["BOMBERMAN"],"seats":4,"min_players":2,"per_saturn":2,"folder":"SBBOMB"}]}""", "test");
+        var mine = ListFixture.Parse("""{"version":1,"games":[{"match_id":"E5C67C32","title":"SATURN BOMBERMAN","title_keys":["BOMBERMAN"],"seats":4,"min_players":2,"per_saturn":2,"folder":"SBBOMB"}]}""", "test");
         Save(t.Dir, mine);
         Assert.Equal("E5C67C32 4 2 2 AetherOnlineGames/SBBOMB/\tSATURN BOMBERMAN\n", File.ReadAllText(Idx(t.Dir), Encoding.ASCII));
         Directory.Delete(Path.Combine(t.Dir, "AetherOnlineGames"), recursive: true);

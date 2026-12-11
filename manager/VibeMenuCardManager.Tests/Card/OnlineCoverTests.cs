@@ -10,6 +10,8 @@ using VibeMenuCardManager.Core.Disc;
 using VibeMenuCardManager.Core.Formats;
 using VibeMenuCardManager.Core.Online;
 
+using VibeMenuCardManager.Tests.Online;
+
 namespace VibeMenuCardManager.Tests.Card;
 
 public class OnlineCoverTests
@@ -45,11 +47,11 @@ public class OnlineCoverTests
     [Fact]
     public void A_list_games_base_disc_finds_its_cover_by_its_redump_name()
     {
-        var hit = PerTitle(OnlineGames.Parse(GgList("Gungriffon II (Japan)"), "test")!).Single()!;
+        var hit = PerTitle(ListFixture.Parse(GgList("Gungriffon II (Japan)"), "test")!).Single()!;
         Assert.Equal("T-4511G", (string?)hit["key"]);
         Assert.Equal("coverproject (by title)", (string?)hit["source"]);
         Assert.Equal("Covers/JAPAN/Gungriffon II (Japan).png", (string?)hit["file"]);
-        var miss = PerTitle(OnlineGames.Parse(GgList("Not On The Zip (Japan)"), "test")!).Single()!;   // the old way: no cover
+        var miss = PerTitle(ListFixture.Parse(GgList("Not On The Zip (Japan)"), "test")!).Single()!;   // the old way: no cover
         Assert.NotEqual("Covers/JAPAN/Gungriffon II (Japan).png", (string?)miss["file"]);
     }
 }

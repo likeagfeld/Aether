@@ -125,8 +125,12 @@ public static partial class AetherFeed
         else Keep(kept, body!);
         var games = new List<OnlineGame>();
         var notes = new List<string>(list.Notes);
+        var methods = SwitchboardManifest.Embedded.Discs.GroupBy(d => d.Disc).ToDictionary(x => x.Key, x => x.First().Method);
         foreach (var g in list.Offered)
         {
+            // a relay disc is never offered, whatever the feed says (defence in depth: Aether's rooms play lockstep;
+            // R11's flag decides the rest)
+            if (methods.TryGetValue(g.Disc, out var method) && method != "lockstep") { notes.Add($"{g.Disc}: a {method} disc, not offered"); continue; }
             string f = Path.Combine(dir, PatchDir, g.BpsSha256 + ".bps");
             byte[]? bps = null;
             try { if (File.Exists(f)) bps = File.ReadAllBytes(f); }
@@ -146,7 +150,7 @@ public static partial class AetherFeed
             var patch = new OnlinePatch(Base + g.Bps, h.PatchCrc, h.SourceCrc, h.SourceSize, h.TargetCrc, h.TargetSize, file);
             games.Add(new OnlineGame(g.MatchId, g.Title, [g.Title], g.Seats, g.MinPlayers, g.PerSaturn, "lockstep", g.Release,
                                      [new OnlineBase(g.Disc, "", "", g.Release, null, g.Tracks[0].Size, h.SourceCrc)], [patch],
-                                     g.Release, null, false, g.Hardware, g.TargetMd5, g.Tracks, g.BpsSha256));
+                                     g.Release, false, g.Hardware, g.TargetMd5, g.Tracks, g.BpsSha256));
         }
         return new OnlineGames { Games = games, Origin = origin, Notes = notes };
     }

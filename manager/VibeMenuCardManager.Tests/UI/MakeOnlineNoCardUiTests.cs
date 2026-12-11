@@ -44,11 +44,10 @@ public class MakeOnlineNoCardUiTests
         var target = (byte[])raw.Clone();
         for (int i = 2352 * 2 + 16; i < 2352 * 2 + 300; i++) target[i] ^= 0x41;
         var patchBytes = VibeMenuCardManager.Tests.Online.BpsWriter.Simple(raw, target);
-        string url = Core.Online.OnlineGames.Base + "patches/saturn-bomberman.bps";
+        string url = Core.Online.AetherFeed.Base + "patches/saturn-bomberman.bps";
         var patch = new Core.Online.OnlinePatch(url, Core.Online.Bps.Crc(patchBytes.AsSpan(0, patchBytes.Length - 4)), Core.Online.Bps.Crc(raw), raw.Length,
                                                 Core.Online.Bps.Crc(target), target.Length, "Saturn Bomberman (USA) (Track 01).bin");
-        var games = Core.Online.OnlineGames.Bundled.Games.Select(g => g.Title == "SATURN BOMBERMAN"
-            ? g with { Patches = [patch], Base = [g.Base[0] with { Track01Size = raw.Length, Track01Crc = Core.Online.Bps.Crc(raw) }] } : g with { Patches = [] }).ToList();
+        List<Core.Online.OnlineGame> games = [VibeMenuCardManager.Tests.Online.ListFixture.Bomberman(patch, patchBytes)];
         var http = new VibeMenuCardManager.Tests.Update.FakeHttp(r => r.RequestUri!.ToString() == url
             ? new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new System.Net.Http.ByteArrayContent(patchBytes) }
             : new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.NotFound));

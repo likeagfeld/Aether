@@ -7,10 +7,11 @@ read from the payload in XBAND/XBAND.BIN with the helper's own reader (online/sw
 ids are the helper's. One line per disc:
     <match id, 8 hex> <seats> <min players> <per Saturn> <folder>\\t<title>[\\t<display name>[\\t<loader>]]\\n
 <folder> is the disc's folder as LIBRARY.IDX writes paths (relative to the card root, '/' separated, ending '/').
-Seats, minimum and players per Saturn come from RULES, by title (the longest key the title contains, as the helper's
-ROOM_GAMES; R11's docs/games.md); a disc not listed there gets 2 / 2 / 1. A line's title is the disc's own payload title
+Seats, minimum and players per Saturn come from R11's feed (omsat.aetherfeed: each offered game's title its key),
+then RULES for the keys it does not have, by title (the longest key the title contains, as the helper's ROOM_GAMES;
+R11's docs/games.md); a disc not listed there gets 2 / 2 / 1. A line's title is the disc's own payload title
 (read_disc's, games.json's disc_title): the menu sends it to the helper as MY_GAMES and the helper matches by this title
-(lockstep or relay); else the games list's name for the disc's match id (online/games/aether_online_games.json "name"),
+(lockstep or relay); else the feed's retail name for the disc's match id (source.release),
 else the library's name for it (_names: LIBRARY.IDX / GAMES.DB). The optional third column is what players see (the
 menu's l.display, onglue.c om_idx_scan): the games list's name with its region removed ("Die Hard Arcade"), left out
 when there is none or it equals the title. The optional fourth is the loader a room launch boots the disc with, by
@@ -18,7 +19,8 @@ title as RULES (LOADERS), written only when it is not the default JHL (the third
 streams the file (onnet.c), so there is no cap on the discs or on a line's folder and title. A disc whose title is
 WITHDRAWN gets none: a card that still has one (user data, never removed) loses its line on the next write.
 
-    python -m omsat.online_idx <card root> [--dry-run] [--games aether_online_games.json]
+    python -m omsat.online_idx <card root> [--dry-run] [--feed games.json]   (no --feed: R11's feed, fetched; offline,
+                                                                             the built-in RULES and the discs' own titles)
 
 /aether/ONLINE.MAN (omsat.onlineman: the same discs' Track 01 md5s, for R11's lab mode) is written with it; a refused
 manifest is an error here (exit 1), ONLINE.IDX still written.
@@ -39,12 +41,11 @@ OUT_NAME = "ONLINE.IDX"
 TERMS_NAME = "TERMS.TXT"
 TERMS_SRC = ROOT / "menu" / "src" / "onterms.txt"   # byte for byte (Card Manager OnlineIndex.Terms)
 FOLDER = "AetherOnlineGames"   # the card's online discs (any case)
-GAMES_JSON = ROOT / "online" / "games" / "aether_online_games.json"   # the list the Card Manager bundles
 
 RULES = {
     "WARCRAFT II 2P": (2, 2, 1),
     "GUNGRIFFON II 2P": (2, 2, 1),      # base game's key; the XBAND relay rows are gone)
-    "BOMBERMAN": (10, 2, 2),      # Saturn Bomberman: 2-10 players, two pads a console
+    "BOMBERMAN": (10, 2, 1),      # Saturn Bomberman: 2-10 players, one a Saturn (the user, 2026-12-11: R11's feed)
     "GUARDIAN HEROES": (6, 2, 1),
     "FIGHTERS MEGAMIX": (2, 2, 1),
     "DIE HARD": (2, 2, 1),
@@ -78,19 +79,19 @@ def _ascii(t: str) -> str:
     return "".join(c if " " <= c <= "~" else "?" * (2 if ord(c) > 0xFFFF else 1) for c in t)
 
 
-def _list_names(path: Path) -> dict[int, str]:
-    try:
-        doc = json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    out: dict[int, str] = {}
-    for g in doc.get("games", []) if isinstance(doc, dict) else []:
-        if not isinstance(g, dict):
-            continue
-        mid, name = g.get("match_id"), g.get("name")
-        if isinstance(mid, str) and re.fullmatch(r"[0-9A-Fa-f]{8}", mid) and int(mid, 16) and                 isinstance(name, str) and name.strip():
-            out.setdefault(int(mid, 16), _ascii(name))
-    return out
+def _feed(games: list[dict] | None) -> tuple[dict[int, str], dict[str, tuple[int, int, int]]]:
+    """(match id -> the retail name, title key -> seats) of the feed's offered games (Card Manager: OnlineGame.Name and
+    OnlineGames.Rules)."""
+    names: dict[int, str] = {}
+    rules: dict[str, tuple[int, int, int]] = {}
+    for g in games or []:
+        mid, title = g.get("match_id"), g.get("title")
+        rel = (g.get("source") or {}).get("release")
+        if isinstance(mid, str) and re.fullmatch(r"[0-9A-Fa-f]{8}", mid) and int(mid, 16) and isinstance(rel, str) and rel.strip():
+            names.setdefault(int(mid, 16), _ascii(rel))
+        if isinstance(title, str) and title.strip() and all(isinstance(g.get(k), int) for k in ("seats", "min_players", "players_per_saturn")):
+            rules.setdefault(title.upper(), (g["seats"], g["min_players"], g["players_per_saturn"]))
+    return names, rules
 
 
 _REGION = re.compile(r"( *\([^()]*\))+ *$")   # trailing "(Japan)", "(USA) (Rev 1)"
@@ -122,10 +123,12 @@ def _names(card: Path) -> dict[str, str]:
     return out
 
 
-def entries(card: Path, games: Path = GAMES_JSON) -> list[str]:
+def entries(card: Path, feed: list[dict] | None = None) -> list[str]:
+    """feed: the feed's offered games (omsat.aetherfeed.offered), or None (RULES and the discs' own titles)."""
     read_disc = _reader()
     names = _names(card)
-    listed = _list_names(games)
+    listed, mine = _feed(feed)
+    rules = {**mine, **{k: v for k, v in RULES.items() if k not in mine}}
     online = next((p for p in card.iterdir() if p.is_dir() and p.name.lower() == FOLDER.lower()), None)
     if online is None:
         return []
@@ -137,8 +140,8 @@ def entries(card: Path, games: Path = GAMES_JSON) -> list[str]:
         match_id, title = got
         if withdrawn(title):
             continue
-        key = max((k for k in RULES if k in title.upper()), key=len, default=None)
-        seats, mn, per = RULES[key] if key else (2, 2, 1)
+        key = max((k for k in rules if k in title.upper()), key=len, default=None)
+        seats, mn, per = rules[key] if key else (2, 2, 1)
         folder = cue.parent.relative_to(card).as_posix() + "/"
         own = title.replace("\ufffd", "?")      # a byte past ASCII: '?' (OnlineIndex.ReadDisc), as ASCII writes
         # the helper matches by this title (MY_GAMES): the payload's first, the list's display name only without one
@@ -156,9 +159,14 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("card", type=Path)
     ap.add_argument("--dry-run", action="store_true")
-    ap.add_argument("--games", type=Path, default=GAMES_JSON, help="the Aether Online games list (its display names)")
+    ap.add_argument("--feed", type=Path, default=None, help="a copy of R11's feed (aether/games.json); default: fetched")
+    ap.add_argument("--no-feed", action="store_true", help="no feed: the built-in table and the discs' own titles")
     a = ap.parse_args(argv)
-    text = "".join(entries(a.card, a.games))
+    from . import aetherfeed
+    doc = None if a.no_feed else aetherfeed.load(a.feed, timeout=3.0)     # a card build never waits long for it
+    if doc is None:
+        print("note: R11's feed could not be read: seats from the built-in table, the discs' own titles")
+    text = "".join(entries(a.card, aetherfeed.offered(doc) if doc else None))
     sys.stdout.write(text or "(no online discs)\n")
     if not a.dry_run:
         out = a.card / "aether" / OUT_NAME

@@ -65,10 +65,9 @@ def card_with(tmp_path: Path) -> Path:
     return card
 
 
-def games_list(tmp_path: Path, names: dict[str, object]) -> Path:
-    p = tmp_path / "games.json"
-    p.write_text(json.dumps({"version": 1, "games": [{"match_id": m, "title": "T" + m, "name": n} for m, n in names.items()]}))
-    return p
+def games_list(tmp_path: Path, names: dict[str, object]) -> list[dict]:
+    """The feed's offered games (omsat.aetherfeed.offered) naming these match ids' retail releases (no seats)."""
+    return [{"match_id": m, "title": "T" + m, "source": {"release": n}} for m, n in names.items()]
 
 
 def test_the_discs_own_title_then_the_list_name_then_the_library(tmp_path):
@@ -84,7 +83,7 @@ def test_die_hard_keeps_the_title_the_helper_matches(tmp_path):
     card = card_with(tmp_path)
     want = "FE60B651 2 2 1 AetherOnlineGames/Die Hard Arcade 2P (USA)/\tDIE HARD ARCADE 2P\tDie Hard Arcade\n"
     assert want in online_idx.entries(card, games_list(tmp_path, {"FE60B651": "Die Hard Arcade"}))
-    assert want in online_idx.entries(card)                    # the bundled list's name the same
+    assert want.rsplit("\t", 1)[0] + "\n" in online_idx.entries(card)   # no feed: no display column
     assert want.split("\t")[1] == "DIE HARD ARCADE 2P"         # column 2, what MY_GAMES sends
 
 
@@ -93,7 +92,7 @@ def test_without_a_list_name_the_discs_own_title(tmp_path):
     got = online_idx.entries(card, games_list(tmp_path, {"00000008": "  ", "00000007": 5}))   # blank, not a string
     assert "00000008 2 2 1 AetherOnlineGames/BARE/\t\n" in got
     assert "00000007 2 2 1 AetherOnlineGames/NOTITLE/\tLibrary Name\n" in got
-    assert online_idx.entries(card, tmp_path / "missing.json") == online_idx.entries(card, games_list(tmp_path, {}))
+    assert online_idx.entries(card, None) == online_idx.entries(card, games_list(tmp_path, {}))
 
 
 def test_a_list_name_is_written_as_printable_ascii(tmp_path):
@@ -108,12 +107,16 @@ def test_the_rules_go_by_the_discs_title(tmp_path):
     assert "543DEA01 7 2 1 AetherOnlineGames/SBTANK/\tDEATH TANK ZWEI\tSomething Else\n" in got    # DEATH TANK's 7 seats
 
 
-def test_the_shipped_list_names_its_three_games():
-    doc = json.loads(online_idx.GAMES_JSON.read_text(encoding="utf-8"))
-    assert {g["match_id"]: g["name"] for g in doc["games"]} == {
-        "20EB4DDD": "Saturn Bomberman", "FE60B651": "Die Hard Arcade", "5AD43FB7": "Winter Heat"}
-    assert all(online_idx._ascii(n) == n for n in online_idx._list_names(online_idx.GAMES_JSON).values())
-    assert not any(online_idx.withdrawn(g["title"]) for g in doc["games"])
+def test_the_feeds_seats_come_first_and_bomberman_is_one_a_saturn(tmp_path):
+    """The feed's games give their seats (each title its key, over RULES); with no feed, RULES: Saturn Bomberman 2-10,
+    one a Saturn (the user, 2026-12-11, as R11's feed says). The Card Manager's OnlineIndex the same."""
+    card = tmp_path / "card"
+    (card / "aether").mkdir(parents=True)
+    make_disc(card / "AetherOnlineGames" / "SBBOMB", "SBBOMB", 0x20EB4DDD, "SATURN BOMBERMAN")
+    assert online_idx.entries(card) == ["20EB4DDD 10 2 1 AetherOnlineGames/SBBOMB/\tSATURN BOMBERMAN\n"]
+    feed = [{"match_id": "20EB4DDD", "title": "SATURN BOMBERMAN", "seats": 8, "min_players": 2, "players_per_saturn": 1,
+             "source": {"release": "Saturn Bomberman (USA) (1S)"}}]
+    assert online_idx.entries(card, feed) == ["20EB4DDD 8 2 1 AetherOnlineGames/SBBOMB/\tSATURN BOMBERMAN\tSaturn Bomberman\n"]
 
 
 def test_a_withdrawn_port_left_on_a_card_gets_no_line(tmp_path):
@@ -126,7 +129,7 @@ def test_a_withdrawn_port_left_on_a_card_gets_no_line(tmp_path):
     make_disc(on / "SBKERIO", "SBKERIO", 0x15899F14, "KERIOTOSSE")          # the 2-console relay disc is not one of them
     got = online_idx.entries(card, games_list(tmp_path, {}))
     assert sorted(got) == sorted(before + ["15899F14 2 2 1 AetherOnlineGames/SBKERIO/\tKERIOTOSSE\n"])
-    online_idx.main([str(card)])                                             # writes, and does not fall over
+    online_idx.main([str(card), "--no-feed"])                                # writes, and does not fall over
     written = (card / "aether" / "ONLINE.IDX").read_text(encoding="ascii")
     assert "Old " not in written and "Lower" not in written and "SBKERIO" in written
     assert all((on / ("Old %d" % i)).is_dir() for i in range(4))             # the card's folders are left as they are

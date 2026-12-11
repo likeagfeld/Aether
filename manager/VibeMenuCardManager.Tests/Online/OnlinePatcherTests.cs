@@ -15,7 +15,7 @@ namespace VibeMenuCardManager.Tests.Online;
 public class OnlinePatcherTests
 {
     const string PatchFile = "SBBOMB (Track 01).bin";
-    static readonly string PatchUrl = OnlineGames.Base + "patches/sbbomb.bps";
+    static readonly string PatchUrl = AetherFeed.Base + "patches/sbbomb.bps";
 
     sealed record Setup(string Card, string Images, string Source, byte[] Target, byte[] Patch, OnlineGames Games);
 
@@ -38,8 +38,15 @@ public class OnlinePatcherTests
         File.WriteAllBytes(Path.Combine(images, "unrelated.bin"), new byte[source.Length]);      // same size, another CRC
         byte[] patch = BpsWriter.Simple(source, target);
         string json = $$"""{"version":1,"games":[{"match_id":"E5C67C32","title":"SATURN BOMBERMAN","title_keys":["BOMBERMAN"],"seats":10,"min_players":2,"per_saturn":2,"folder":"SBBOMB","patches":[{"url":"{{url ?? PatchUrl}}","patch_crc32":"{{Bps.Crc(patch.AsSpan(0, patch.Length - 4)):X8}}","source":{"crc32":"{{Bps.Crc(source):X8}}","size":{{source.Length}}},"target":{"crc32":"{{Bps.Crc(target):X8}}","size":{{target.Length}}},"file":"{{PatchFile}}"}]}]}""";
-        return new Setup(card, images, src, target, patch, OnlineGames.Parse(json, "test")!);
+        return new Setup(card, images, src, target, patch, WithSha(ListFixture.Parse(json, "test")!, patch));
     }
+
+    /// <summary>The list's games as the feed gives them: each with its patch's sha256.</summary>
+    static OnlineGames WithSha(OnlineGames list, byte[] patch) => new()
+    {
+        Games = [.. list.Games.Select(g => g with { PatchSha256 = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(patch)) })],
+        Origin = list.Origin,
+    };
 
     static FakeHttp Serve(byte[] patch) =>
         new(r => r.RequestUri!.ToString() == PatchUrl ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(patch) }
@@ -77,7 +84,7 @@ public class OnlinePatcherTests
         var found = Assert.Single(OnlinePatcher.Find(s.Games, s.Images));
         var bad = (byte[])s.Patch.Clone();
         bad[30] ^= 1;
-        Assert.Contains("CRC32", (await Assert.ThrowsAsync<OnlinePatchException>(() =>
+        Assert.Contains("sha256", (await Assert.ThrowsAsync<OnlinePatchException>(() =>
             OnlinePatcher.MakeAsync(new HttpClient(Serve(bad)), new CardFs(s.Card), found))).Message);
         Assert.False(Directory.Exists(Path.Combine(s.Card, "AetherOnlineGames")));
     }
@@ -160,9 +167,7 @@ public class OnlinePatcherTests
         Assert.Empty(http.Asked);
     }
 
-    // ----- where the patch comes from: bundled, kept, the feed (PatchSources) -----
-
-    static readonly OnlineGames NoList = new() { Games = [], Origin = "test" };
+    // ----- where the patch comes from: kept by its sha256, else the feed (PatchSources) -----
 
     /// <summary>The feed answering nothing (offline): every request a 404, each one noted.</summary>
     static FakeHttp Offline() => new(_ => new HttpResponseMessage(HttpStatusCode.NotFound));
@@ -175,76 +180,7 @@ public class OnlinePatcherTests
         for (int i = 21 * 2352 + 16; i < 21 * 2352 + 200; i++) target[i] ^= 0x21;
         byte[] patch = BpsWriter.Simple(source, target);
         string json = $$"""{"version":1,"games":[{"match_id":"{{matchId:X8}}","title":"SATURN BOMBERMAN","seats":10,"min_players":2,"per_saturn":2,"folder":"{{folder}}","patches":[{"url":"{{rel}}","patch_crc32":"{{Bps.Crc(patch.AsSpan(0, patch.Length - 4)):X8}}","source":{"crc32":"{{Bps.Crc(source):X8}}","size":{{source.Length}}},"target":{"crc32":"{{Bps.Crc(target):X8}}","size":{{target.Length}}},"file":"{{PatchFile}}"}]}]}""";
-        var list = OnlineGames.Parse(json, "fetched")!;
-        Assert.Equal(0, list.Dropped);
-        return (list, patch, target);
-    }
-
-    [Fact]
-    public async Task A_bundled_patch_is_used_with_no_network_at_all()
-    {
-        using var t = new TempCard();
-        var s = Make(t);
-        var found = Assert.Single(OnlinePatcher.Find(s.Games, s.Images));
-        var http = Offline();
-        var src = new PatchSources(rel => rel == "patches/sbbomb.bps" ? s.Patch : null, NoList, Path.Combine(t.Dir, "kept"));
-        await OnlinePatcher.MakeAsync(new HttpClient(http), new CardFs(s.Card), found, default, src);
-        Assert.Empty(http.Asked);
-        Assert.Equal(s.Target, File.ReadAllBytes(Path.Combine(s.Card, "AetherOnlineGames", "SBBOMB", PatchFile)));
-        Assert.False(Directory.Exists(Path.Combine(t.Dir, "kept")));                      // a bundled patch is not copied
-    }
-
-    [Fact]
-    public async Task A_404_for_a_republished_game_makes_no_disc_and_says_to_go_online_once()
-    {
-        using var t = new TempCard();
-        var s = Make(t);
-        var (newer, _, _) = Newer(s, "patches/sbbomb-v2.bps", 0x0BADF00D);           // a new match id, patch CRC32 and target
-        var found = Assert.Single(OnlinePatcher.Find(newer, s.Images));
-        var http = Offline();
-        var src = new PatchSources(rel => rel == "patches/sbbomb.bps" ? s.Patch : null, s.Games, null);
-        var e = await Assert.ThrowsAsync<OnlinePatchException>(() => OnlinePatcher.MakeAsync(new HttpClient(http), new CardFs(s.Card), found, default, src));
-        Assert.Equal("This game was updated; connect to the internet once to get its new patch.", e.Message);
-        Assert.Equal([OnlineGames.Base + "patches/sbbomb-v2.bps"], http.Asked);
-        Assert.False(Directory.Exists(Path.Combine(s.Card, "AetherOnlineGames")));   // never the older disc
-    }
-
-    [Fact]
-    public async Task A_404_falls_back_silently_to_the_bundled_patch_when_it_is_the_same_one()
-    {
-        using var t = new TempCard();
-        var s = Make(t);
-        // the list in use names the bundled patch (same match id, patch CRC32, target) at another path the feed lacks
-        var entry = s.Games.Games.Single();
-        var moved = new OnlineGames { Games = [entry with { Patches = [entry.Patches[0] with { Url = OnlineGames.Base + "patches/sbbomb-moved.bps" }] }], Origin = "fetched" };
-        var found = Assert.Single(OnlinePatcher.Find(moved, s.Images));
-        var http = Offline();
-        var made = await OnlinePatcher.MakeAsync(new HttpClient(http), new CardFs(s.Card), found, default,
-                                                 new PatchSources(rel => rel == "patches/sbbomb.bps" ? s.Patch : null, s.Games, null));
-        Assert.Equal([OnlineGames.Base + "patches/sbbomb-moved.bps"], http.Asked);
-        Assert.Equal(s.Target, File.ReadAllBytes(Path.Combine(s.Card, "AetherOnlineGames", "SBBOMB", PatchFile)));
-        Assert.Equal(0xE5C67C32u, made.Game.MatchId);
-    }
-
-    /// <summary>Saturn Bomberman before and after switchboard PR #6 (a new hook: a new match id and a new patch), against
-    /// the app's real bundled list and patch, the feed offline.</summary>
-    [Fact]
-    public async Task Bomberman_pre_6_is_made_offline_but_post_6_waits_for_its_new_patch()
-    {
-        var bm = OnlineGames.Bundled.Games.Single(g => g.Title == "SATURN BOMBERMAN");
-        var pre = bm.Patches.Single();
-        var http = Offline();
-        var (g1, p1, b1) = await OnlinePatcher.GetPatchAsync(new HttpClient(http), bm, pre, PatchSources.Embedded());
-        Assert.Empty(http.Asked);
-        Assert.Equal((bm, pre), (g1, p1));
-        Assert.Equal(pre.PatchCrc, Bps.Header(b1).PatchCrc);
-        // post-#6: the feed's list names the new disc; its patch cannot be had and the bundled one is the old disc
-        var post = bm with { MatchId = 0x6E6E6E6E, Patches = [pre with { PatchCrc = 0x12345678, TargetCrc = 0x9ABCDEF0 }] };
-        var e = await Assert.ThrowsAsync<OnlinePatchException>(() => OnlinePatcher.GetPatchAsync(new HttpClient(Offline()), post, post.Patches[0], PatchSources.Embedded()));
-        Assert.Equal(OnlinePatcher.UpdatedMessage, e.Message);
-        // only the id moved (a list that renumbers the same patch): still not the bundled entry, so not made from it either
-        var renumbered = bm with { MatchId = 0x6E6E6E6E, Patches = [pre with { Url = OnlineGames.Base + "patches/saturn-bomberman-6.bps" }] };
-        await Assert.ThrowsAsync<OnlinePatchException>(() => OnlinePatcher.GetPatchAsync(new HttpClient(Offline()), renumbered, renumbered.Patches[0], PatchSources.Embedded()));
+        return (WithSha(ListFixture.Parse(json, "fetched")!, patch), patch, target);
     }
 
     [Fact]
@@ -258,18 +194,12 @@ public class OnlinePatcherTests
         foreach (var bad in new[] { Flip(patch, 40), Flip(patch, patch.Length - 1), s.Patch })    // damaged, its own CRC changed, another patch
         {
             var http = new FakeHttp(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bad) });
-            // nothing bundled for this game: refused, nothing written or kept
+            // not the feed's sha256: refused, nothing written or kept
             await Assert.ThrowsAsync<OnlinePatchException>(() =>
-                OnlinePatcher.MakeAsync(new HttpClient(http), new CardFs(s.Card), found, default, new PatchSources(_ => null, NoList, kept)));
+                OnlinePatcher.MakeAsync(new HttpClient(http), new CardFs(s.Card), found, default, PatchSources.Feed(kept)));
             Assert.False(Directory.Exists(Path.Combine(s.Card, "AetherOnlineGames")));
             Assert.False(Directory.Exists(kept) && Directory.EnumerateFileSystemEntries(kept).Any());
         }
-        // the app's older bundled patch for the game is not a stand-in for the newer one either
-        var http2 = new FakeHttp(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Flip(patch, 40)) });
-        Assert.Contains("CRC32", (await Assert.ThrowsAsync<OnlinePatchException>(() => OnlinePatcher.MakeAsync(new HttpClient(http2), new CardFs(s.Card), found, default,
-                                      new PatchSources(rel => rel == "patches/sbbomb.bps" ? s.Patch : null, s.Games, kept)))).Message);
-        Assert.False(Directory.Exists(Path.Combine(s.Card, "AetherOnlineGames")));
-        Assert.False(Directory.Exists(kept) && Directory.EnumerateFileSystemEntries(kept).Any());
     }
 
     static byte[] Flip(byte[] b, int at) { var c = (byte[])b.Clone(); c[at] ^= 1; return c; }
@@ -279,17 +209,17 @@ public class OnlinePatcherTests
     {
         using var t = new TempCard();
         var s = Make(t);
-        // a game the bundled list does not have: its own folder, its patch only on the feed
+        // a game with its own folder, its patch only on the feed
         var (newer, patch, target) = Newer(s, "patches/new-game.bps", 0x00C0FFEE, "NEWGAME");
         var found = Assert.Single(OnlinePatcher.Find(newer, s.Images));
         string kept = Path.Combine(t.Dir, "kept");
-        var src = new PatchSources(_ => null, s.Games, kept);
-        var http = new FakeHttp(r => r.RequestUri!.ToString() == OnlineGames.Base + "patches/new-game.bps"
+        var src = PatchSources.Feed(kept);
+        var http = new FakeHttp(r => r.RequestUri!.ToString() == AetherFeed.Base + "patches/new-game.bps"
             ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(patch) } : new HttpResponseMessage(HttpStatusCode.NotFound));
         await OnlinePatcher.MakeAsync(new HttpClient(http), new CardFs(s.Card), found, default, src);
-        Assert.Equal([OnlineGames.Base + "patches/new-game.bps"], http.Asked);
+        Assert.Equal([AetherFeed.Base + "patches/new-game.bps"], http.Asked);
         Assert.Equal(target, File.ReadAllBytes(Path.Combine(s.Card, "AetherOnlineGames", "NEWGAME", PatchFile)));
-        Assert.Equal(patch, File.ReadAllBytes(Path.Combine(kept, "new-game.bps")));
+        Assert.Equal(patch, AetherFeed.KeptPatch(kept, found.Game));                      // kept by its sha256
         // offline afterwards: the kept patch, no request
         Directory.Delete(Path.Combine(s.Card, "AetherOnlineGames"), true);
         var off = Offline();
@@ -297,25 +227,9 @@ public class OnlinePatcherTests
         Assert.Empty(off.Asked);
         Assert.Equal(target, File.ReadAllBytes(Path.Combine(s.Card, "AetherOnlineGames", "NEWGAME", PatchFile)));
         // a kept copy that no longer verifies is passed over, and offline with nothing else that is an error
-        File.WriteAllBytes(Path.Combine(kept, "new-game.bps"), Flip(patch, 40));
+        File.WriteAllBytes(Path.Combine(kept, AetherFeed.PatchDir, found.Game.PatchSha256 + ".bps"), Flip(patch, 40));
         Directory.Delete(Path.Combine(s.Card, "AetherOnlineGames"), true);
         await Assert.ThrowsAsync<OnlinePatchException>(() => OnlinePatcher.MakeAsync(new HttpClient(Offline()), new CardFs(s.Card), found, default, src));
     }
 
-    const string BackupBomberman = @"G:\SATIATOR BACKUP\Saturn Bomberman (USA) (1S)";
-
-    /// <summary>The real thing, offline: the user's own Saturn Bomberman (read only) patched with the committed patch
-    /// bundled in the app, the feed never asked. Skipped when the user's backup card is not attached.</summary>
-    [SkippableFact]
-    public async Task The_bundled_patch_makes_the_real_disc_offline()
-    {
-        Skip.IfNot(Directory.Exists(BackupBomberman), "the user's backup card is not attached (no retail image to patch)");
-        var list = OnlineGames.Bundled;
-        var found = Assert.Single(OnlinePatcher.Survey(list, BackupBomberman).Found, f => f.Game.Title == "SATURN BOMBERMAN");
-        using var t = new TempCard();
-        var http = Offline();
-        var d = await OnlinePatcher.PrepareAsync(new HttpClient(http), found, Path.Combine(t.Dir, "work"));
-        Assert.Empty(http.Asked);
-        Assert.Equal((found.Patch.TargetSize, found.Patch.TargetCrc), (new FileInfo(d.Track1Temp).Length, Bps.Crc(File.ReadAllBytes(d.Track1Temp))));
-    }
 }

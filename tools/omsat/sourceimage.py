@@ -51,7 +51,7 @@ class SourceImage:
             raise OSError(f"{t.file.name} is shorter than its cue says")
         if not t.iso:
             return data
-        from .mkpatches import mode1_sector
+        from .mode1 import mode1_sector
         return b"".join(mode1_sector(i, data[i * USER:(i + 1) * USER]) for i in range(len(data) // USER))
 
     def track1_crc(self) -> int:
@@ -176,3 +176,17 @@ def _ccd(path: Path):
         idx = [(k, v - starts[i]) for k, v in sorted(t["index"].items()) if v - starts[i] >= 0] or [(1, 0)]
         out.append(Track(t["no"], t["mode"], img, "BINARY", start, end - start, False, idx, [], len(ts) == 1))
     return SourceImage(path, "CloneCD .img", out)
+
+
+def track_names(folder: str, track1_file: str, img: SourceImage) -> dict[int, str]:
+    """Each other track's file name in a made disc's folder (a whole file keeps its name, a cut one is
+    "<folder> (Track NN).bin"), as the Card Manager's SourceImage names them; ValueError for an image that cannot be cut."""
+    names: dict[int, str] = {}
+    for t in img.tracks[1:]:
+        if not t.whole_file and t.file_type.upper() != "BINARY":
+            raise ValueError(f"{t.file.name} ({t.file_type}) holds several tracks: convert the image to .cue/.bin first")
+        name = t.file.name if t.whole_file else f"{folder} (Track {t.no:02d}).bin"
+        if name.lower() == track1_file.lower() or name in names.values():
+            raise ValueError(f"the image has two tracks called {name}")
+        names[t.no] = name
+    return names

@@ -2982,7 +2982,7 @@ public sealed partial class MainWindow : Window
     // ----- Aether Online -----
 
     /// <summary>The Aether Online games list in use: ONLINE.IDX's seats and the patches "Make Aether Online discs" offers.</summary>
-    public Core.Online.OnlineGames OnlineList { get; private set; } = Core.Online.OnlineGames.Bundled.WithSwitchboard();
+    public Core.Online.OnlineGames OnlineList { get; private set; } = Core.Online.OnlineGames.Empty.WithSwitchboard();
     public void SetOnlineListForTests(Core.Online.OnlineGames list) => OnlineList = list;
 
     /// <summary>R11's feed (AetherFeed: switchboard main's aether/games.json and its patches), kept for the next start,
@@ -3002,10 +3002,8 @@ public sealed partial class MainWindow : Window
 
     /// <summary>Where Make disc's patches come from: the bundled ones, then the ones kept in the app-data folder (the
     /// real app, or a test's own folder), then the feed.</summary>
-    public Core.Online.PatchSources OnlinePatchSources() => Core.Online.PatchSources.Embedded(
-        OnlineDataDirForTests != null ? Path.Combine(OnlineDataDirForTests, Core.Online.OnlineGames.PatchCacheName)
-        : OnlineSweep ? Path.Combine(AppDataDir.Get(), Core.Online.OnlineGames.PatchCacheName) : null)
-        with { FeedDir = OnlineDataDirForTests ?? (OnlineSweep ? AppDataDir.Get() : null) };   // a feed game's: kept by sha256
+    public Core.Online.PatchSources OnlinePatchSources() =>
+        Core.Online.PatchSources.Feed(OnlineDataDirForTests ?? (OnlineSweep ? AppDataDir.Get() : null));   // kept by sha256
 
     /// <summary>"Make Aether Online discs from my images…": the user's own images that a listed patch applies to (by
     /// size and CRC32), each made into an online disc in the card's AetherOnlineGames/ folder, then ONLINE.IDX

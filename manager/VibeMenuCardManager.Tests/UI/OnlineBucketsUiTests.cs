@@ -220,13 +220,11 @@ public class OnlineBucketsUiTests
         var target = (byte[])raw.Clone();
         for (int i = 2352 * 2 + 16; i < 2352 * 2 + 300; i++) target[i] ^= 0x41;
         var patchBytes = VibeMenuCardManager.Tests.Online.BpsWriter.Simple(raw, target);
-        string url = Core.Online.OnlineGames.Base + "patches/saturn-bomberman.bps";
+        string url = Core.Online.AetherFeed.Base + "patches/saturn-bomberman.bps";
         var patch = new Core.Online.OnlinePatch(url, Core.Online.Bps.Crc(patchBytes.AsSpan(0, patchBytes.Length - 4)), Core.Online.Bps.Crc(raw), raw.Length,
                                                 Core.Online.Bps.Crc(target), target.Length, "Saturn Bomberman (USA) (Track 01).bin");
-        var bundled = Core.Online.OnlineGames.Bundled;
-        var games = bundled.Games.Select(g => g.Title == "SATURN BOMBERMAN"
-            ? g with { Patches = [patch], Base = [g.Base[0] with { Track01Size = raw.Length, Track01Crc = Core.Online.Bps.Crc(raw) }] } : g with { Patches = [] }).ToList();
-        var list = new Core.Online.OnlineGames { Games = games, Origin = "test" };
+        List<Core.Online.OnlineGame> games = [VibeMenuCardManager.Tests.Online.ListFixture.Bomberman(patch, patchBytes)];
+        var list = new Core.Online.OnlineGames { Games = games, Origin = "test" }.WithSwitchboard();   // the others coming soon
         CardBackup.RootOverrideForTests = backups.Dir;
         try
         {
@@ -347,33 +345,6 @@ public class OnlineBucketsUiTests
         Assert.StartsWith("Could not check right now", texts.Item2);
         Assert.Contains("Not yet tested on a real Saturn", texts.chips);                            // the feed's hardware status
         Assert.Contains(Core.Online.AetherFeed.LoadKept(data.Dir).Games, g => g.Title == "NEW GAME 2P"); // kept for the next start
-    }
-}
-
-public class OnlineCoverTests
-{
-    static readonly string Pack = Path.Combine(Repo.Root, "manager", "VibeMenuCardManager.UI", "bin", "Debug", "net10.0", "covers", "COVERS.PAK");
-
-    /// <summary>Every game on the Aether Online list shows its real cover (the library's cover pack, found by the
-    /// GAMES.DB key as well as the product code: Saturn Bomberman's MK-81070 is "81070" there).</summary>
-    [SkippableFact]
-    public async Task Every_listed_game_has_a_real_cover_and_its_real_name()
-    {
-        Skip.IfNot(File.Exists(Pack), "no cover pack in this checkout's UI build");
-        var db = VibeMenuCardManager.Core.Formats.BuiltInDb.Load();
-        Skip.If(db == null, "no built-in GAMES.DB in this build");
-        var (missing, names) = await HeadlessApp.Run(() =>
-        {
-            var w = new MainWindow(removableDriveListForTests: () => []) { SystemVolumes = [] };
-            w.SetCoverPackForTests(VibeMenuCardManager.Core.Art.CoverPack.Open(Pack));
-            w.SetBuiltInDbForTests(db);
-            var games = VibeMenuCardManager.Core.Online.OnlineGames.Bundled.Games;
-            return Task.FromResult((games.Where(g => w.OnlineCover(g) == null).Select(g => g.Title).ToList(),
-                                    games.ToDictionary(g => g.Title, w.OnlineName)));
-        });
-        Assert.Empty(missing);
-        Assert.Equal("Saturn Bomberman", names["SATURN BOMBERMAN"]);
-        Assert.DoesNotContain(names.Values, n => n.Contains("XBAND", StringComparison.Ordinal) || n.Contains("4P", StringComparison.Ordinal));
     }
 }
 

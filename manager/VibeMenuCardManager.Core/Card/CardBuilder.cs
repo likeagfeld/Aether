@@ -130,7 +130,7 @@ public static class CardBuilder
         // (Gungriffon II (Japan) is T-4511G, which GAMES.DB titles "Gungriffon II (Taisen Cable Doukonban)", the link-cable
         // box of the same disc: by title it has no cover; as "Gungriffon II (Japan)" it does)
         var listNames = new Dictionary<string, List<string>>();
-        foreach (var g in (o.OnlineGames ?? Online.OnlineGames.Bundled).Games)
+        foreach (var g in (o.OnlineGames ?? Online.OnlineGames.Empty).Games)
             foreach (var b in g.Base)
                 if (b.Redump is { } rn && Online.OnlineGameNames.Resolve(g with { Base = [b] }, db).Key is string lk)
                 {

@@ -1,7 +1,7 @@
 // Aether Card Manager, GPL-3.0-or-later.
 // Making an Aether Online disc from the images users actually have (Core/Online/SourceImage.cs, OnlinePatcher.Survey):
 // a merged .bin (one FILE, every track), a CloneCD .ccd/.img and a TOSEC .iso (Track 01's user data, each sector rebuilt
-// as raw Mode 1 exactly as tools/omsat/mkpatches.py mode1_sector does) match the patch made against Redump's split
+// as raw Mode 1 exactly as tools/omsat/mode1.py mode1_sector does) match the patch made against Redump's split
 // Track 01; the made disc is split as Redump's with a cue that stays right when the patch grows Track 01; the user's files
 // are never written; a .chd and the other region's release get a note. Synthetic images, plus (when the user's backup
 // card is attached) the user's own merged Saturn Bomberman (USA) (1S) .bin against the bundled games list, read only.
@@ -18,14 +18,14 @@ namespace VibeMenuCardManager.Tests.Online;
 
 public class SourceImageTests
 {
-    static readonly string PatchUrl = OnlineGames.Base + "patches/test.bps";
+    static readonly string PatchUrl = AetherFeed.Base + "patches/test.bps";
 
     [Theory]
     [InlineData(0, 0xFC2B9DF2u)]
     [InlineData(16, 0x5F0351B9u)]
     [InlineData(1234, 0x0C15FF2Au)]
     [InlineData(70000, 0x3983CC04u)]
-    public void A_mode1_sector_is_mkpatches_own(int lba, uint crc)
+    public void A_mode1_sector_is_the_python_tools_own(int lba, uint crc)
     {
         // python: zlib.crc32(mode1_sector(lba, bytes((i*7+3)&255 for i in range(2048))))
         var user = Enumerable.Range(0, 2048).Select(i => (byte)((i * 7 + 3) & 255)).ToArray();
@@ -62,7 +62,9 @@ public class SourceImageTests
              "patches":[{"url":"{{{PatchUrl}}}","patch_crc32":"{{{Bps.Crc(patch.AsSpan(0, patch.Length - 4)):X8}}}","source":{"crc32":"{{{Bps.Crc(source):X8}}}","size":{{{source.Length}}}},
                          "target":{"crc32":"{{{Bps.Crc(target):X8}}}","size":{{{target.Length}}}},"file":"Saturn Bomberman (USA) (Track 01).bin"}]}]}
             """;
-        return new Game(OnlineGames.Parse(json, "test")!, source, target, patch);
+        var list = ListFixture.Parse(json, "test")!;
+        string sha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(patch));     // a feed game's
+        return new Game(new OnlineGames { Games = [.. list.Games.Select(g => g with { PatchSha256 = sha })], Origin = "test" }, source, target, patch);
     }
 
     static FakeHttp Serve(byte[] patch) =>
@@ -282,40 +284,5 @@ public class SourceImageTests
         File.WriteAllBytes(Path.Combine(t3.Dir, "SB.bin"), other);
         File.WriteAllText(Path.Combine(t3.Dir, "SB.cue"), "FILE \"SB.bin\" BINARY\r\n  TRACK 01 MODE1/2352\r\n    INDEX 01 00:00:00\r\n");
         Assert.Contains("another dump or revision", OnlinePatcher.Survey(g.List, t3.Dir).Notes.Values.Single());
-    }
-
-    const string Backup = @"G:\SATIATOR BACKUP\Saturn Bomberman (USA) (1S)";
-
-    /// <summary>The user's own merged .bin (read only): its Track 01 is the bundled patch's source.</summary>
-    [SkippableFact]
-    public void The_users_merged_Saturn_Bomberman_matches_the_bundled_patch()
-    {
-        Skip.IfNot(Directory.Exists(Backup), "the user's backup card is not attached");
-        var list = OnlineGames.Bundled;
-        Skip.If(!list.Games.Any(g => g.Title == "SATURN BOMBERMAN" && g.Patches.Count > 0), "the bundled list has no Saturn Bomberman patch");
-        var s = OnlinePatcher.Survey(list, Backup);
-        var f = Assert.Single(s.Found, x => x.Game.Title == "SATURN BOMBERMAN");
-        Assert.Equal("merged .bin", f.Image!.Kind);
-        Assert.Equal(143_399_088, f.Image.Track1.RawLength);
-        Assert.Equal("Redump", MakeOnlineWindow.MatchLabel(f));
-    }
-}
-
-public class OnlineGameNamesTests
-{
-    [SkippableFact]
-    public void Every_listed_game_has_its_GAMES_DB_name_and_one_entry_a_disc()
-    {
-        var db = VibeMenuCardManager.Core.Formats.BuiltInDb.Load();
-        Skip.If(db == null, "no built-in GAMES.DB in this build");
-        var list = OnlineGames.Bundled;
-        var names = list.Games.ToDictionary(g => g.Title, g => OnlineGameNames.Resolve(g, db));
-        Assert.All(names, kv => Assert.NotNull(kv.Value.Title));
-        Assert.Equal("81070", names["SATURN BOMBERMAN"].Key);                     // Sega's MK-81070, as GAMES.DB keys it
-        Assert.Equal("Saturn Bomberman", names["SATURN BOMBERMAN"].Title);
-        Assert.Equal("Winter Heat", names["WINTER HEAT 4P"].Title);
-        var shown = OnlineGameNames.OnePerDisc(list.Games);
-        Assert.Contains(shown, g => g.Title == "WINTER HEAT 4P");
-        Assert.Equal(shown.Count, shown.Select(g => g.Base[0].Product).Distinct().Count());
     }
 }

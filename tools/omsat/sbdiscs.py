@@ -14,9 +14,8 @@ builds, its mkonline.py (the disc) and its mkmanifest.py (the disc's games.json 
         the discs the pin makes, with the image each needs (mkonline.py list) and its games.json match id
 
 --lib: Sega's XBAND files for the lockstep discs made from a retail image (switchboard's docs/patch-your-own.md);
-SATURN_LIBS / --saturn-libs: a saturn-libs checkout (switchboard's docs/building.md). The Card Manager's patches are
-made from these discs (python -m omsat.mkpatches make --built OUT/online/<DISC>/<DISC>.cue, which refuses a disc whose
-Track 01 is not the pinned games.json's).
+SATURN_LIBS / --saturn-libs: a saturn-libs checkout (switchboard's docs/building.md). The Card Manager's patches are R11's
+(switchboard main's aether/games.json, made by its mkaether.py from these discs).
 """
 from __future__ import annotations
 
