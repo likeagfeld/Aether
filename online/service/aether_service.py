@@ -54,6 +54,9 @@ SERVICE_STATUS = "aether_service_status.json"    # the last update check (the Ca
 ROUTES_STATUS = "routes_status.json"     # ensure-routes --status: the last check, the last route put back
 SOURCE_FILE = "update_source"            # one word beside this file: aether (default) or r11
 SOURCES = ("aether", "r11")
+# the default: our pin (v0.3, re-pinned to R11's sync). It becomes "r11" (R11's main, through incompatible()) once R11's
+# main holds the proven helper and carries AETHER_COMPAT (user decision 2026-12-10): this one line
+DEFAULT_SOURCE = "aether"
 # R11's switchboard helper on his main branch: the r11 source, ahead of Aether's pin
 R11_REPO = "R11/switchboard"
 R11_BRANCH = "main"
@@ -321,12 +324,12 @@ def updater_for(source, folder, manifest_url=MANIFEST_URL, fetch=fetch):
 
 
 def configured_source(folder, arg=None):
-    """--source, else update_source beside this file, else aether. Anything unknown is aether."""
+    """--source, else update_source beside this file, else DEFAULT_SOURCE. Anything unknown is DEFAULT_SOURCE."""
     s = arg
     if not s:
         raw = read_file(os.path.join(folder, SOURCE_FILE))
         s = raw.decode("ascii", "replace").strip().lower() if raw else ""
-    return s if s in SOURCES else "aether"
+    return s if s in SOURCES else DEFAULT_SOURCE
 
 
 def room_of(args):
