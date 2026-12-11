@@ -544,6 +544,7 @@ public static class CardEditSession
     {
         var report = new ApplyReport();
         var undo = new List<Action>();
+        var replacedAside = new List<string>();     // updated online discs' old folders, deleted once the save is done
         var plans = new List<MovePlan>();
         bool journalOurs = false;
         string Map(string p) { foreach (var pl in plans) p = pl.Remap(p); return p; }
@@ -647,7 +648,12 @@ public static class CardEditSession
                     token.ThrowIfCancellationRequested();
                     var written = new List<string>();
                     undo.Add(() => Online.OnlinePatcher.Unwrite(written));
-                    Online.OnlinePatcher.WriteDisc(fs, d, written, token);
+                    if (Online.OnlinePatcher.WriteDisc(fs, d, written, token) is string aside)
+                    {   // an update: the old disc comes back if the save is undone, and goes once the save is done
+                        string old = fs.Host("/" + d.Replaces);
+                        undo.Add(() => { Online.OnlinePatcher.Unwrite(written); try { Directory.Move(aside, old); } catch (IOException) { } });
+                        replacedAside.Add(aside);
+                    }
                     report.Steps.Add($"ONLINE DISC: /{d.To}");
                     progress?.Invoke($"ONLINE DISC: /{d.To}");
                     meter?.Done(d.To);
@@ -944,6 +950,8 @@ public static class CardEditSession
             // the moves are final: the journal goes last (a failure to remove it undoes the whole save, never leaving
             // a journal that would move a finished organize back)
             if (journalOurs || load.PendingRecovery != null) File.Delete(fs.Host("/" + DiscSetOrganizer.Journal));
+            foreach (var aside in replacedAside)        // the save is done: an update's old disc goes (else the next write clears it)
+                try { Directory.Delete(aside, recursive: true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             return report;
         }
         catch (OperationCanceledException)

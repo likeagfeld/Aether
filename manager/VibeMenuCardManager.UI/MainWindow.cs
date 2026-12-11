@@ -1470,6 +1470,7 @@ public sealed partial class MainWindow : Window
         RefreshUndoRedoMenu();
         if (Load.Problem != null) { Status.Text = Load.Problem; }
         else Status.Text = HandCopiedOnlineLine(Load) ?? $"Opened {root}.";
+        NoteOnlineUpdates();
         RefreshGameList();
         RefreshViewsList();
         ShowDetails(null);
@@ -1884,8 +1885,10 @@ public sealed partial class MainWindow : Window
     {
         /// <summary>A picture in place of the icon glyph (the online buckets' logos).</summary>
         public Bitmap? Logo { get; init; }
-        /// <summary>A word badge in place of the count (the online setup's state).</summary>
+        /// <summary>A word badge in place of the count (the online setup's state; online games' updates).</summary>
         public string? Badge { get; init; }
+        /// <summary>The badge's color (null: the online setup state's).</summary>
+        public string? BadgeColor { get; init; }
     }
 
     static bool Under(string rowFolder, string treeFolder) => treeFolder == "" || rowFolder == treeFolder || rowFolder.StartsWith(treeFolder + "/", StringComparison.Ordinal);
@@ -2005,7 +2008,7 @@ public sealed partial class MainWindow : Window
         };
         if (item.Badge is string badge)
         {
-            var (_, color) = OnlineSetupBadge(_settings.OnlineSetupState);
+            var color = item.BadgeColor ?? OnlineSetupBadge(_settings.OnlineSetupState).Color;
             count = new Border
             {
                 CornerRadius = new CornerRadius(10), Padding = new Thickness(7, 1), Margin = new Thickness(8, 0, 0, 0), BorderThickness = new Thickness(1),
@@ -2994,7 +2997,15 @@ public sealed partial class MainWindow : Window
         var got = await Core.Online.AetherFeed.LoadAsync(http, dir);
         if (got.Origin != "fetched") return false;
         OnlineList = got.WithSwitchboard();
+        if (Load is { Problem: null }) { NoteOnlineUpdates(); RefreshViewsList(); }      // the sidebar's badge too
         return true;
+    }
+
+    /// <summary>A quiet "N online games have updates" after the card's status line (none: unchanged).</summary>
+    void NoteOnlineUpdates()
+    {
+        if (Core.Online.OnlineUpdates.Notice(OnlineUpdateCount()) is string n && !(Status.Text ?? "").Contains(n, StringComparison.Ordinal))
+            Status.Text = (Status.Text is { Length: > 0 } t ? t + " " : "") + n + ".";
     }
 
     /// <summary>Tests: where the fetched list and patches are kept (null: the app-data folder; patches only in the real app).</summary>

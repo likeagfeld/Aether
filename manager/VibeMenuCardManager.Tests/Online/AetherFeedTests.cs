@@ -17,7 +17,7 @@ public class AetherFeedTests
                                                           {"track":2,"md5":"cccccccccccccccccccccccccccccccc","size":23520}]},
          "target":{"track01_md5":"{{target}}",
                    "bps":"{{bps ?? "patches/" + disc + ".bps"}}","bps_sha256":"{{new string('e', 64)}}"},
-         "hardware":"{{hardware}}"}
+         "hardware":"{{hardware}}","version":"v0.1","changes":"Initial Release"}
         """;
 
     static string Feed(params string[] entries) => "{\"format\":1,\"games\":[" + string.Join(",", entries) + "]}";
@@ -43,7 +43,7 @@ public class AetherFeedTests
              "aether_ready":true,"aether_compat":1,
              "source":{"release":"Die Hard Arcade (USA)","tracks":[{"track":1,"md5":"cf92e7e4283e4b00a74855d5ec98a35f","size":2352000}]},
              "target":{"track01_md5":"4d46276e765f136e57c85c5f640d7b95","bps":"patches/SBDHL.bps","bps_sha256":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"},
-             "hardware":"untested"}
+             "hardware":"untested","version":"v0.1","changes":"Initial Release"}
             """;
         var g = Assert.Single(AetherFeed.Parse(Feed(e))!.Offered);
         Assert.Equal(("SBDHL", "4d46276e765f136e57c85c5f640d7b95", "untested", (string?)null), (g.Disc, g.TargetMd5, g.Hardware, g.Notes));

@@ -180,6 +180,8 @@ Online discs are made straight onto the SD card they go on. Put the card in your
 
 Then pick a game, choose your own disc image of it, and click **Make disc**. The games and their patches come from R11's switchboard: the Card Manager lists only the games R11 marks ready for Aether, shows whether each has been tested on a real Saturn, and downloads a game's small patch once (never game data). It checks your image against the exact Redump or TOSEC dump the patch is for, and writes the online disc into the card's AetherOnlineGames folder when you click **Save changes**. Your image is never changed, and nothing is written to your PC. It takes a `.cue` with split or merged tracks, a CloneCD `.ccd`, or an `.iso`.
 
+When R11 updates a game, the Card Manager shows **Update available** on Aether Online and in **Make Aether Online discs...**; **Update** remakes the disc from the same image of yours (it asks again if the file has moved), and the old disc is replaced only once the new one checks out.
+
 <img src="docs/images/cm-make-discs.webp" width="640" alt="Make Aether Online discs">
 
 ### Glossary

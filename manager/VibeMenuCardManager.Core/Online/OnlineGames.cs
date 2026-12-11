@@ -44,7 +44,8 @@ public static class OnlineGameNames
 public sealed record OnlineGame(uint MatchId, string Title, IReadOnlyList<string> TitleKeys, int Seats, int MinPlayers, int PerSaturn,
                                 string Mode, string Folder, IReadOnlyList<OnlineBase> Base, IReadOnlyList<OnlinePatch> Patches,
                                 string? Name = null, bool ComingSoon = false,
-                                string? Hardware = null, string? TargetMd5 = null, IReadOnlyList<AetherFeedTrack>? Tracks = null, string? PatchSha256 = null);   /* R11's feed: proven | untested, the patched Track 01's md5, every retail track's md5 */
+                                string? Hardware = null, string? TargetMd5 = null, IReadOnlyList<AetherFeedTrack>? Tracks = null, string? PatchSha256 = null,
+                                string? Disc = null, string? Version = null, string? Changes = null);   /* the feed's disc name, version and changes */   /* R11's feed: proven | untested, the patched Track 01's md5, every retail track's md5 */
 
 public sealed partial class OnlineGames
 {

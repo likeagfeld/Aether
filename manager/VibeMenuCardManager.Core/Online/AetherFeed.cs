@@ -2,7 +2,7 @@
 // R11's game feed: switchboard main's aether/games.json, made by its mkaether.py (the patch feed agreed on #20). Format 1:
 // {"format":1,"games":[{disc, title, match_id, seats, min_players, players_per_saturn, aether_ready, aether_compat,
 // source {release, product?, region?, tracks [{track, md5, size}]}, target {track01_md5, bps, bps_sha256}, hardware,
-// notes?}]}. Offered: aether_ready and aether_compat == AetherCompat (the helper and the service carry the same number,
+// notes?, version, changes}]}: version and changes are mandatory (an entry without them is left out with a note). Offered: aether_ready and aether_compat == AetherCompat (the helper and the service carry the same number,
 // AetherFeedTests holds them together); every other entry is left out with a note. Patches are the feed's own
 // patches/<DISC>.bps next to games.json, sha256-checked when fetched (the loader).
 using System.Globalization;
@@ -15,7 +15,8 @@ public sealed record AetherFeedTrack(int Track, string Md5, long Size);
 
 public sealed record AetherFeedGame(string Disc, string Title, uint MatchId, int Seats, int MinPlayers, int PerSaturn, string Release,
                                     IReadOnlyList<AetherFeedTrack> Tracks, string TargetMd5, string Bps, string BpsSha256,
-                                    string Hardware, string? Notes, string? Product = null, string? Region = null);   /* source.product/region: the retail IP.BIN's */
+                                    string Hardware, string? Notes, string? Product = null, string? Region = null,
+                                    string Version = "", string Changes = "");     /* version and changes: mandatory */   /* source.product/region: the retail IP.BIN's */
 
 public sealed record AetherFeedList(IReadOnlyList<AetherFeedGame> Offered, IReadOnlyList<string> Notes);
 
@@ -46,6 +47,8 @@ public static partial class AetherFeed
             foreach (var e in games.EnumerateArray())
             {
                 string disc = Str(e, "disc") ?? "?";
+                if (Str(e, "version") is not { Length: > 0 }) { notes.Add($"{disc}: no version, left out"); continue; }
+                if (Str(e, "changes") is not { Length: > 0 }) { notes.Add($"{disc}: no changes, left out"); continue; }
                 if (Read(e) is not { } g) { notes.Add($"{disc}: does not read, left out"); continue; }
                 if (!e.TryGetProperty("aether_ready", out var r) || r.ValueKind != JsonValueKind.True) { notes.Add($"{disc}: not ready yet"); continue; }
                 if (!e.TryGetProperty("aether_compat", out var c) || c.ValueKind != JsonValueKind.Number || c.GetInt32() != AetherCompat)
@@ -150,7 +153,7 @@ public static partial class AetherFeed
             var patch = new OnlinePatch(Base + g.Bps, h.PatchCrc, h.SourceCrc, h.SourceSize, h.TargetCrc, h.TargetSize, file);
             games.Add(new OnlineGame(g.MatchId, g.Title, [g.Title], g.Seats, g.MinPlayers, g.PerSaturn, "lockstep", g.Release,
                                      [new OnlineBase(g.Product ?? g.Disc, g.Region ?? "", "", g.Release, null, g.Tracks[0].Size, h.SourceCrc)], [patch],
-                                     g.Release, false, g.Hardware, g.TargetMd5, g.Tracks, g.BpsSha256));
+                                     g.Release, false, g.Hardware, g.TargetMd5, g.Tracks, g.BpsSha256, g.Disc, g.Version, g.Changes));
         }
         return new OnlineGames { Games = games, Origin = origin, Notes = notes };
     }
@@ -179,6 +182,7 @@ public static partial class AetherFeed
         }
         if (tracks.Count == 0 || tracks[0].Track != 1) return null;
         return new AetherFeedGame(disc, title, uint.Parse(id, NumberStyles.HexNumber, CultureInfo.InvariantCulture), seats, min, per, release,
-                                  tracks, md5, bps, sha, hw, Str(e, "notes"), Str(src, "product") is { Length: > 0 } pr ? pr : null, Str(src, "region"));
+                                  tracks, md5, bps, sha, hw, Str(e, "notes"), Str(src, "product") is { Length: > 0 } pr ? pr : null, Str(src, "region"),
+                                  Str(e, "version")!, Str(e, "changes")!);
     }
 }

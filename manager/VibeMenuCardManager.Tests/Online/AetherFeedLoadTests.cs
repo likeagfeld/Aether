@@ -47,7 +47,7 @@ public class AetherFeedLoadTests
           "source":{"release":"Winter Heat (USA)","product":"MK-81129","region":"U","tracks":[{"track":1,"md5":"{{Hex(MD5.HashData(Src))}}","size":{{Src.Length}}},
                                                             {"track":2,"md5":"cccccccccccccccccccccccccccccccc","size":2352}]},
           "target":{"track01_md5":"{{Hex(MD5.HashData(Tgt))}}",
-                    "bps":"patches/SBWH4.bps","bps_sha256":"{{sha}}"},"hardware":"untested","notes":"probe build"}]}
+                    "bps":"patches/SBWH4.bps","bps_sha256":"{{sha}}"},"hardware":"untested","version":"v0.1","changes":"Initial Release","notes":"probe build"}]}
         """;
 
     static FakeHttp Web(string feed, byte[] bps) => new(r => r.RequestUri!.ToString() switch

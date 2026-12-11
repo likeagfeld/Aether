@@ -62,6 +62,9 @@ public sealed class MakeOnlineWindow : Window
     readonly Image _cover = new() { Width = 120, Height = 170, Stretch = Stretch.Uniform };
     readonly Border _coverHolder = new() { Width = 120, Height = 170, CornerRadius = new CornerRadius(6), ClipToBounds = true };
     readonly TextBlock _title = new() { FontSize = 18, FontWeight = FontWeight.Bold, TextWrapping = TextWrapping.Wrap };
+    /// <summary>"Update available: &lt;version&gt; - &lt;changes&gt;" for a game whose disc on the card is not the feed's.</summary>
+    public readonly TextBlock UpdateText = new() { TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.SemiBold, IsVisible = false };
+    readonly Func<OnlineGame, string?> _updateOf, _remembered;
     readonly WrapPanel _chips = new();
     readonly TextBlock _dump = new() { TextWrapping = TextWrapping.Wrap };
     readonly StackPanel _steps = new() { Spacing = 10 };
@@ -79,8 +82,10 @@ public sealed class MakeOnlineWindow : Window
                             Func<OnlineGame, string, Task<OnlineSurvey>> find,
                             Bitmap? logo = null, Bitmap? tile = null, Func<OnlineGame, string>? name = null,
                             Func<Task<OnlineGames?>>? refresh = null,
-                            Func<bool>? cardOpen = null, Func<Window, Task<string?>>? openCard = null)
+                            Func<bool>? cardOpen = null, Func<Window, Task<string?>>? openCard = null,
+                            Func<OnlineGame, string?>? updateOf = null, Func<OnlineGame, string?>? remembered = null)
     {
+        _updateOf = updateOf ?? (_ => null); _remembered = remembered ?? (_ => null);
         _art = art; _check = check; _make = make; _find = find; _tile = tile; _refresh = refresh;
         _cardOpen = cardOpen ?? (() => true); _openCard = openCard;
         _name = name ?? (g => Pretty(g.Title));
@@ -173,7 +178,7 @@ public sealed class MakeOnlineWindow : Window
         var top = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14 };
         _coverHolder.Child = _cover;
         top.Children.Add(_coverHolder);
-        top.Children.Add(new StackPanel { Spacing = 6, VerticalAlignment = VerticalAlignment.Center, Width = 230, Children = { _title, _chips } });
+        top.Children.Add(new StackPanel { Spacing = 6, VerticalAlignment = VerticalAlignment.Center, Width = 230, Children = { _title, UpdateText, _chips } });
         var dumpCard = Card(new StackPanel { Spacing = 4, Children =
         {
             Caps("YOUR DUMP"),
@@ -306,6 +311,10 @@ public sealed class MakeOnlineWindow : Window
         _empty.IsVisible = !on;
         if (Game is not { } g) { RefreshCardState(); return; }
         _title.Text = _name(g);
+        UpdateText.Text = _updateOf(g) ?? "";
+        UpdateText.IsVisible = UpdateText.Text.Length > 0;
+        UpdateText.Bind(TextBlock.ForegroundProperty, "Warn");
+        MakeButton.Content = UpdateText.IsVisible ? "Update" : "Make disc";
         _cover.Source = CoverOf(g) ?? _tile;
         _cover.Stretch = CoverOf(g) != null ? Stretch.Uniform : Stretch.None;
         _cover.IsVisible = _cover.Source != null;
@@ -413,6 +422,22 @@ public sealed class MakeOnlineWindow : Window
     }
 
     /// <summary>Makes the matched disc (staged: Save changes writes it).</summary>
+    /// <summary>Update in one click: the picked game remade from the retail image remembered for it (checked as Choose
+    /// checks it, then Make). False, and the window asks for the image, when none is remembered or the file is gone.</summary>
+    public async Task<bool> UpdateNow()
+    {
+        if (Game is not { } g) return false;
+        if (_remembered(g) is not string path || !File.Exists(path))
+        {
+            ShowResult("!", "Warn", "Choose your disc image", "The image this game was made from is not where it was: choose it again.");
+            return false;
+        }
+        await CheckImage(path);
+        if (Matched == null) return false;
+        await Make();
+        return Done;
+    }
+
     public async Task Make()
     {
         if (Matched is not { } f || Game is not { } g || !CardOpen) return;

@@ -303,7 +303,7 @@ public class OnlineBucketsUiTests
             {"format":1,"games":[{"disc":"SBNEW","title":"NEW GAME 2P","match_id":"0BADF00D","seats":2,"min_players":2,"players_per_saturn":1,
              "aether_ready":true,"aether_compat":1,"source":{"release":"New Game (USA)","tracks":[{"track":1,"md5":"{{md5(src)}}","size":{{src.Length}}}]},
              "target":{"track01_md5":"{{md5(tgt)}}","bps":"patches/SBNEW.bps","bps_sha256":"{{Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bps))}}"},
-             "hardware":"untested"}]}
+             "hardware":"untested","version":"v0.1","changes":"Initial Release"}]}
             """;
         bool online = true;
         var http = new VibeMenuCardManager.Tests.Update.FakeHttp(r => !online ? throw new System.Net.Http.HttpRequestException("offline")

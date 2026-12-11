@@ -107,7 +107,9 @@ public static class PreSaveChecks
             foreach (var (t, _) in d.Others)
                 if (!File.Exists(t.File)) problems.Add($"{t.File} (from {Path.GetFileName(d.Source)}) is not on this PC any more");
             string dest = Path.Combine(root, d.To.Replace('/', Path.DirectorySeparatorChar));
-            if (Directory.Exists(dest) || File.Exists(dest)) problems.Add($"/{d.To} already exists on the card: nothing is written over it");
+            bool update = d.Replaces != null && string.Equals(d.Replaces.Trim('/'), d.To.Trim('/'), StringComparison.OrdinalIgnoreCase);
+            if ((Directory.Exists(dest) && !update) || File.Exists(dest))      // an update replaces its own disc (after it verifies)
+                problems.Add($"/{d.To} already exists on the card: nothing is written over it");
         }
         if (load.PendingAdds.Select(a => a.To).Distinct(StringComparer.OrdinalIgnoreCase).Count() < load.PendingAdds.Count)
             problems.Add("two added games would land in the same folder");

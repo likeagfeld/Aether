@@ -27,6 +27,8 @@ public sealed class UiSettings
     public string? OnlineSetupState { get; set; }
     /// <summary>The one-time "Play online?" card was dismissed (or the setup opened from it).</summary>
     public bool OnlineWelcomeDismissed { get; set; }
+    /// <summary>The retail image each online game was last made from (the feed's disc name -> path): Update in one click.</summary>
+    public Dictionary<string, string> OnlineImages { get; set; } = new();
 
     /// <summary>Tests: a path under the scratch/temp area, never the real per-user settings file.</summary>
     public static string? PathOverrideForTests;

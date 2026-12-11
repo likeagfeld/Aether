@@ -73,7 +73,21 @@ public sealed partial class MainWindow
         AppLogoBitmap.Value, AetherOnlineLogo.Value, OnlineName,
         async () => await RefreshOnlineList() ? OnlineList : null,
         cardOpen: () => Load is { Problem: null },
-        openCard: OpenCardFrom);
+        openCard: OpenCardFrom,
+        updateOf: g => OnlineUpdateOf(g)?.Text,
+        remembered: RememberedImage);
+
+    /// <summary>The update for a game on the open card (its disc's md5 is not the feed's), or null.</summary>
+    public Core.Online.OnlineUpdate? OnlineUpdateOf(Core.Online.OnlineGame g) => Load is { Problem: null } load
+        ? Core.Online.OnlineUpdates.Find(new Core.Online.OnlineGames { Games = [g], Origin = OnlineList.Origin }, load.Root).FirstOrDefault()
+        : null;
+
+    /// <summary>The retail image a game's online disc was last made from (kept in the settings), or null.</summary>
+    public string? RememberedImage(Core.Online.OnlineGame g) => _settings.OnlineImages.GetValueOrDefault(g.Disc ?? g.Folder);
+    public void RememberImage(Core.Online.OnlineGame g, string path) { _settings.OnlineImages[g.Disc ?? g.Folder] = path; _settings.Save(); }
+
+    /// <summary>The open card's online games with an update.</summary>
+    public int OnlineUpdateCount() => Load is { Problem: null } load ? Core.Online.OnlineUpdates.Find(OnlineList, load.Root).Count : 0;
 
     /// <summary>Tests and screenshots answer the Set up Aether Online window (null: shown as a dialog).</summary>
     public Func<MainWindow, OnlineSetupWindow, Task>? OnlineSetupPrompt;
@@ -211,9 +225,10 @@ public sealed partial class MainWindow
     {
         if (Load is not { Problem: null } load) return (false, "Open an Aether card first.");
         string to = OnlineIndex.Folder + "/" + found.Game.Folder;
-        if (Directory.Exists(Path.Combine(load.Root, OnlineIndex.Folder, found.Game.Folder)))
+        var update = OnlineUpdateOf(found.Game);     // an update replaces the disc on the card (after it verifies, at Save)
+        if (update == null && Directory.Exists(Path.Combine(load.Root, OnlineIndex.Folder, found.Game.Folder)))
             return (false, $"/{to} is already on the card: nothing was made (remove it first to make it again).");
-        if (Core.Online.OnlinePatcher.SameGameOnCard(load.Root, found.Game.MatchId) is string other)
+        if (update == null && Core.Online.OnlinePatcher.SameGameOnCard(load.Root, found.Game.MatchId) is string other)
             return (false, $"This game is already on the card in /{other}: nothing was made (remove it first to make it again).");
         if (load.PendingOnlineDiscs.Any(d => string.Equals(d.To, to, StringComparison.OrdinalIgnoreCase) || d.Game.MatchId == found.Game.MatchId))
             return (false, $"/{to} is staged already: click Save changes to write it.");
@@ -225,6 +240,8 @@ public sealed partial class MainWindow
         }
         catch (Exception e) when (e is Core.Online.OnlinePatchException or IOException or UnauthorizedAccessException)
         { return (false, "Not made: " + e.Message); }
+        if (update != null) disc = disc with { Replaces = update.Folder };
+        RememberImage(found.Game, found.Source);
         Stage();
         load.PendingOnlineDiscs.Add(disc);
         AfterBucketChange($"Staged: {OnlineName(found.Game)} in /{to}, written to the card at Save changes.");
@@ -368,7 +385,9 @@ public sealed partial class MainWindow
     {
         if (!check)
         {
-            items.Add(new NavViewItem("◎", "Aether Online", LibraryView.AetherBucket, BucketCount(OnlineKind.AetherOnline), false) { Logo = AetherOnlineLogo.Value });
+            int updates = OnlineUpdateCount();
+            items.Add(new NavViewItem("◎", "Aether Online", LibraryView.AetherBucket, BucketCount(OnlineKind.AetherOnline), false)
+                { Logo = AetherOnlineLogo.Value, Badge = updates > 0 ? $"{updates} update{(updates == 1 ? "" : "s")}" : null, BadgeColor = updates > 0 ? "Warn" : null });
             items.Add(new NavViewItem("◎", "XBAND & NetLink", LibraryView.XbandBucket, BucketCount(OnlineKind.Xband), false) { Logo = XbandLogo.Value });
             items.Add(new NavViewItem("◎", "Online Homebrew", LibraryView.HomebrewBucket, BucketCount(OnlineKind.Homebrew), false) { Logo = HomebrewLogo.Value });
             items.Add(OnlineSetupItem());

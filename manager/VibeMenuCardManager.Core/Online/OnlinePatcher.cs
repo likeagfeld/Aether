@@ -312,20 +312,24 @@ public static partial class OnlinePatcher
 
     /// <summary>Writes a prepared disc into its new folder on the card (never over an existing one); `written` gets each
     /// file and the folder as they are made, for the caller's undo.</summary>
-    public static void WriteDisc(Saves.CardFs fs, PendingOnlineDisc d, List<string> written, CancellationToken token = default)
+    public static string? WriteDisc(Saves.CardFs fs, PendingOnlineDisc d, List<string> written, CancellationToken token = default)
     {
         string folder = "/" + d.To;
-        if (!fs.Absent(folder)) throw new OnlinePatchException($"{folder} is already on the card: nothing was written");
-        if (SameGameOnCard(fs.Root, d.Game.MatchId) is string other)
+        bool Replaced(string cardFolder) => d.Replaces != null && string.Equals(cardFolder.Trim('/'), d.Replaces.Trim('/'), StringComparison.OrdinalIgnoreCase);
+        if (!fs.Absent(folder) && !Replaced(d.To)) throw new OnlinePatchException($"{folder} is already on the card: nothing was written");
+        if (SameGameOnCard(fs.Root, d.Game.MatchId) is string other && !Replaced(other))
             throw new OnlinePatchException($"this game is already on the card in /{other}: nothing was written (remove it first to make it again)");
         fs.Verify();
         // written whole in a hidden folder beside it, then renamed: a card pulled mid-write leaves no half disc (ONLINE.IDX,
         // ONLINE.MAN and the duplicate check skip hidden folders), and the next make of the game clears the leftover
         string final = fs.Host(folder);
         string parent = Path.GetDirectoryName(final)!, making = Path.Combine(parent, MakingPrefix + Path.GetFileName(final));
+        foreach (var left in Directory.Exists(parent) ? Directory.EnumerateDirectories(parent, ReplacedPrefix + "*").ToList() : [])
+            try { Directory.Delete(left, recursive: true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         if (Directory.Exists(making)) Directory.Delete(making, recursive: true);
         Directory.CreateDirectory(making);
         var mine = new List<string> { making };
+        string? aside = null;
         try
         {
             string t1 = Path.Combine(making, d.Track1Name);
@@ -341,8 +345,24 @@ public static partial class OnlinePatcher
             string cue = Path.Combine(making, d.Game.Folder + ".cue");
             mine.Add(cue);
             File.WriteAllText(cue, d.Cue, Encoding.Latin1);
+            // verified before anything on the card changes: the written Track 01 is the feed's (its md5), read back
+            if (d.Game.TargetMd5 is string want)
+            {
+                string got;
+                using (var f = File.OpenRead(t1)) got = Convert.ToHexStringLower(System.Security.Cryptography.MD5.HashData(f));
+                if (!string.Equals(got, want, StringComparison.OrdinalIgnoreCase))
+                    throw new OnlinePatchException($"the new disc's Track 01 did not verify (md5 {got}, not {want}): nothing on the card was replaced");
+            }
             fs.Verify();
-            Directory.Move(making, final);
+            if (d.Replaces != null && Directory.Exists(fs.Host("/" + d.Replaces)))
+            {
+                string old = fs.Host("/" + d.Replaces);
+                aside = Path.Combine(Path.GetDirectoryName(old)!, ReplacedPrefix + Path.GetFileName(old));
+                Directory.Move(old, aside);                 // the old disc kept, hidden, until the whole save succeeds
+                try { Directory.Move(making, final); }
+                catch { Directory.Move(aside, old); aside = null; throw; }
+            }
+            else Directory.Move(making, final);
         }
         catch
         {
@@ -350,7 +370,11 @@ public static partial class OnlinePatcher
             throw;
         }
         written.AddRange(mine.Select(p => p == making ? final : Path.Combine(final, Path.GetFileName(p))));
+        return aside;
     }
+
+    /// <summary>The hidden folder an update keeps the old disc in until the save is done (".replaced-&lt;folder&gt;").</summary>
+    public const string ReplacedPrefix = ".replaced-";
 
     /// <summary>The hidden folder a disc is written in before it takes its name (".making-&lt;folder&gt;").</summary>
     public const string MakingPrefix = ".making-";
@@ -427,4 +451,5 @@ public static partial class OnlinePatcher
 /// <summary>A prepared Aether Online disc, staged for Save changes: `To` its card folder (AetherOnlineGames/&lt;game&gt;),
 /// the patched Track 01 kept at Track1Temp (the app's own folder), the other tracks read from the user's image.</summary>
 public sealed record PendingOnlineDisc(OnlineGame Game, string To, string Track1Temp, string Track1Name,
-                                       IReadOnlyList<(ImageTrack Track, string Name)> Others, string Cue, string Source, string Label, long Bytes);
+                                       IReadOnlyList<(ImageTrack Track, string Name)> Others, string Cue, string Source, string Label, long Bytes,
+                                       string? Replaces = null);   /* an update: the card folder of the disc it replaces */
