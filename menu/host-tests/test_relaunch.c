@@ -31,11 +31,24 @@ static const om_relaunch_ops ops = { f_cd_stop, f_mode, f_emu, f_chdir, f_exists
  * R11 #20 2026-12-11), then the menu disc's launch, SYSRES only if that fails */
 static int sndoff_rc;
 static int f_sndoff(void) { add("O"); return sndoff_rc; }
-static const om_return_ops rops = { f_sndoff, f_cd_stop, f_exists, f_run, f_sysres, f_say };
+/* 2026-12-11 (shaking screen after a 704-wide game's return): the game left the SMPC clock in 352 mode and the BIOS boot
+ * of autoboot.iso resets SYS_GETSYSCK to 0, so slInitSystem skips SYS_CHGSYSCK. The return changes the clock to 320
+ * FIRST -- the change resets VDP1/VDP2/SCU/SCSP (ST-169-R1 p.31) -- then draws its text screen; nothing is said before */
+static int clock_rc, screen_up, say_before_screen, said_clock_rc;
+static int f_clock(void) { add("K"); return clock_rc; }
+static void f_screen(void) { add("T"); screen_up = 1; }
+static void f_rsay(const char *w, int rc)
+{
+    (void)w;
+    if (!screen_up) say_before_screen++;
+    if (rc && rc == clock_rc) said_clock_rc++;
+}
+static const om_return_ops rops = { f_clock, f_screen, f_sndoff, f_cd_stop, f_exists, f_run, f_sysres, f_rsay };
 
 static void reset(void)
 {
     trace[0] = 0;
+    clock_rc = screen_up = say_before_screen = said_clock_rc = 0;
     memset(mode_rc, 0, sizeof mode_rc);
     n_mode = emu_rc = chdir_rc = 0;
     run_rc = -1;                                   /* om_run_launch returns only on failure */
@@ -98,19 +111,45 @@ int main(void)
     om_relaunch(&ops);
     CHECK_STR(ran_image, "autoboot.cue");
 
-    /* the return: SNDOFF, the menu disc (iso, else cue), SYSRES only when its launch came back (a failure) */
+    /* the return: the clock to 320 mode, the text screen, SNDOFF, the menu disc (iso, else cue), SYSRES only when its
+     * launch came back (a failure) */
     reset();
     sndoff_rc = 0;
     rc = om_return(&rops);
-    CHECK_STR(trace, "OSLR");
+    CHECK_STR(trace, "KTOSLR");
+    CHECK_INT(say_before_screen, 0);
     CHECK_STR(ran_image, "autoboot.iso");
     CHECK_INT(rc, -99);
     reset();
     has_iso = 0;
     sndoff_rc = -63;                               /* the SMPC busy: said, and the launch goes on */
     om_return(&rops);
-    CHECK_STR(trace, "OSLR");
+    CHECK_STR(trace, "KTOSLR");
+    CHECK_INT(say_before_screen, 0);
     CHECK_STR(ran_image, "autoboot.cue");
+    /* the clock not changed (the BIOS slots refused): said once the screen is up, and the return goes on */
+    reset();
+    clock_rc = OM_RET_CLK_E_VEC;
+    om_return(&rops);
+    CHECK_STR(trace, "KTOSLR");
+    CHECK_INT(say_before_screen, 0);
+    CHECK_INT(said_clock_rc, 1);
+    /* exit A after a failed launch is not a return from a game: no clock change there */
+    reset();
+    om_relaunch(&ops);
+    CHECK(strchr(trace, 'K') == NULL);
+
+    /* the BIOS slots SYS_CHGSYSCK goes through (SEGA_SYS.H: *0x06000320; the US ROM's entry at 0xCB0 calls *0x06000328,
+     * the clock routine, then *0x0600032C, the SCU set-up the boot path installs): called only when they look like the
+     * BIOS's own -- the entry in the BIOS's Work RAM area, the other two in the boot ROM (a zero there jumps to 0) */
+    CHECK_INT(om_ret_clk_ok(0x060006B0u, 0x000004C8u, 0x00001800u), 1);  /* the US BIOS (mpr-17933), after its boot */
+    CHECK_INT(om_ret_clk_ok(0x060006B0u, 0x000004C8u, 0), 0);            /* the warm re-init's 0: not yet set */
+    CHECK_INT(om_ret_clk_ok(0x060006B0u, 0, 0x00001800u), 0);
+    CHECK_INT(om_ret_clk_ok(0, 0x000004C8u, 0x00001800u), 0);
+    CHECK_INT(om_ret_clk_ok(0x06004000u, 0x000004C8u, 0x00001800u), 0);  /* the game's code, not the BIOS's */
+    CHECK_INT(om_ret_clk_ok(0x060006B0u, 0x06010000u, 0x00001800u), 0);
+    CHECK_INT(om_ret_clk_ok(0x060006B0u, 0x000004C8u, 0x00080000u), 0);  /* past the 512 KB boot ROM */
+    CHECK_INT(om_ret_clk_ok(0x060006B1u, 0x000004C8u, 0x00001800u), 0);  /* odd: not an SH-2 code address */
 
     /* the stub's marker: taken once, the area from it; the menu's hand-off block ("OMSATHND") left alone */
     {

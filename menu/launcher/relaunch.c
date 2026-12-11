@@ -51,7 +51,10 @@ int om_ret_trip(uint32_t guard0, uint32_t saved, uint16_t master_now)
 
 int om_return(const om_return_ops *o)
 {
-    int rc;
+    int rc, clk = o->clock320();              /* before any VDP write: the change resets VDP1/VDP2/SCU/SCSP (ST-169-R1) */
+    o->screen();
+    if (clk)
+        o->say("SYSTEM CLOCK NOT CHANGED", clk);
     o->say("returning to Aether...", 0);
     if ((rc = o->sndoff()) != 0)
         o->say("SOUND CPU NOT STOPPED", rc);
@@ -61,4 +64,11 @@ int om_return(const om_return_ops *o)
     o->say("AETHER DID NOT START", rc);
     o->say("resetting the console...", rc);
     return o->sysres();
+}
+
+int om_ret_clk_ok(uint32_t entry, uint32_t clock, uint32_t after)
+{   /* the entry in the BIOS's Work RAM area (US ROM: 0x060006B0), the routines in the 512 KB boot ROM; all even */
+    if ((entry | clock | after) & 1u)
+        return 0;
+    return entry >= 0x06000000u && entry < 0x06001000u && clock && clock < 0x80000u && after && after < 0x80000u;
 }

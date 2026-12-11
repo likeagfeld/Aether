@@ -23,6 +23,8 @@ int om_ret_take(volatile uint32_t *mark, uint8_t *area);
 int om_ret_trip(uint32_t guard0, uint32_t saved, uint16_t master_now);
 #define OM_RET_GUARD0 0x2F062F16u             /* the cheat guard's first two instructions */
 typedef struct {
+    int (*clock320)(void);                    /* SYS_CHGSYSCK(0) first: 0, or OM_RET_CLK_E_VEC when the BIOS slots refused */
+    void (*screen)(void);                     /* the launcher's text screen, after the clock change */
     int (*sndoff)(void);                      /* SMPC SNDOFF: the game's 68000 stopped */
     void (*cd_stop)(void);                    /* the CD play stopped before the launch's s_mode(s_api) (HWF-56) */
     int (*exists)(const char *path);
@@ -31,4 +33,7 @@ typedef struct {
     void (*say)(const char *what, int rc);
 } om_return_ops;
 int om_return(const om_return_ops *o);        /* returns only if SYSRES failed too: its rc */
+#define OM_RET_CLK_E_VEC (-70)                /* the BIOS's clock-change slots do not look like its own: not called */
+/* SYS_CHGSYSCK's slots: *0x06000320 (the entry), *0x06000328 (the clock routine), *0x0600032C (the SCU set-up after it) */
+int om_ret_clk_ok(uint32_t entry, uint32_t clock, uint32_t after);
 #endif

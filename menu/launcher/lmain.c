@@ -1,5 +1,6 @@
 /* menu/launcher/lmain.c -- LAUNCHER.BIN main. BSD-3-Clause. */
 #include <string.h>
+#include "sega_sys.h"
 #include "jhboot.h"
 #include "handoff.h"
 #include "lseq.h"
@@ -13,6 +14,7 @@
 #include "lgap.h"
 #include "settings.h"
 #include "smpcpad.h"
+#include "smpcwait.h"
 #include "vdp2txt.h"
 #include "lgfx.h"
 #include "lscreen.h"
@@ -282,19 +284,43 @@ void om_fail_screen(const om_lerr *first)
 /* the in-game reset's return (igrstub.c, no SYSRES: the NetLink call stays up): Aether launched as exit A does */
 static int ret_sndoff(void) { (void)om_smpc_pad(); return om_smpc_cmd_b(0x07); }   /* SNDOFF, in the INTBACK window */
 static int ret_sysres(void) { (void)om_smpc_pad(); return om_smpc_sysres(); }
+/* A 704/352-mode game leaves the SMPC clock at 28 MHz and the BIOS boot of autoboot.iso zeroes SYS_GETSYSCK, so Aether's
+ * slInitSystem skips the change and VDP2's 320 mode runs off the wrong clock: the screen shakes (2026-12-11). The change
+ * through the boot ROM (ST-169-R1 p.31: never CKCHG320 directly), master SH-2 only, SR still all masked from the stub.
+ * It resets VDP1/VDP2/SCU/SCSP and the slave, keeps Work RAM and the CD block; the US ROM's entry (0xCB0) then runs the
+ * SCU set-up at *0x0600032C, which leaves VBR 0x06000000 and the game's SCU mask: the launcher's table and the stub's
+ * mask go back. */
+static uint16_t ret_tvstat(void *ctx) { (void)ctx; return *(volatile uint16_t *)0x25F80004u; }   /* TVSTAT (HWF-10) */
+static int ret_clock(void)
+{
+    if (!om_ret_clk_ok(*(volatile uint32_t *)0x06000320u, *(volatile uint32_t *)0x06000328u,
+                       *(volatile uint32_t *)0x0600032Cu))
+        return OM_RET_CLK_E_VEC;
+    (void)om_intback_wait(ret_tvstat, 0);                     /* 300 us after V-BLANK-IN (ST-169-R1 p.28); the ROM
+                                                                 routine only polls SF */
+    SYS_CHGSYSCK(0);                                          /* 320 mode: >= 100 ms */
+    om_vec_install();
+    *(volatile uint32_t *)0x25FE00A0u = 0xBFFFu;              /* SCU IMS: every source masked, as the stub left it */
+    *(volatile uint32_t *)0x25FE00A4u = 0;                    /* IST: none pending */
+    return 0;
+}
+static void ret_screen(void)
+{
+    om_lui_ok = 0;                                            /* VDP1/VDP2 are the game's: the text screen only */
+    om_txt_init();
+    om_smpc_pad_init();                                       /* calibrated on the 320-mode clock */
+    om_txt_puts(0, 0, "Aether LAUNCHER", 0);
+    om_txt_puts(0, 1, "IN GAME RESET: RETURNING", 1);
+}
 static void __attribute__((noreturn)) ret_run(uint8_t area, om_lerr *e)
 {
-    static const om_return_ops ops = { ret_sndoff, rl_cd_stop, file_exists, rl_run, ret_sysres, rl_say };
+    static const om_return_ops ops = { ret_clock, ret_screen, ret_sndoff, rl_cd_stop, file_exists, rl_run, ret_sysres,
+                                       rl_say };
     const volatile uint32_t *g = (const volatile uint32_t *)OM_CHK_GUARD_HOME;   /* read before step 4's SYS_SETSINT */
     s_area = area;
     s_rl_flags = OM_LSEQ_RETURN;
     if (g[0] == OM_RET_GUARD0 && om_ret_trip(g[0], g[0x3C / 4], *(const volatile uint16_t *)g[0x48 / 4]))
         s_rl_flags |= OM_LSEQ_TRIP;
-    om_lui_ok = 0;                                            /* VDP1/VDP2 are the game's: the text screen only */
-    om_txt_init();
-    om_smpc_pad_init();
-    om_txt_puts(0, 0, "Aether LAUNCHER", 0);
-    om_txt_puts(0, 1, "IN GAME RESET: RETURNING", 1);
     s_rl_err = e;
     (void)om_return(&ops);                                    /* returns only if SYSRES failed: the error screen */
     om_fail_screen(e);
