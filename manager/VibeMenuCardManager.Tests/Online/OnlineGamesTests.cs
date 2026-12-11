@@ -168,7 +168,7 @@ public class OnlineGamesTests
         Directory.CreateDirectory(dir);
         var b = OnlineGames.Bundled;
         Assert.True(b.Revision >= 202612030000);                                       // the repo's list carries one (mkpatches stamp)
-        Assert.Equal("04dd0d5", b.Switchboard);
+        Assert.Equal("1297ae9", b.Switchboard);
         string With(long rev) => List(Game("00000077", "KEPT", 3, 2, 1, "F")).Replace("\"version\":1,", $"\"version\":1,\"revision\":{rev},");
         File.WriteAllText(kept, With(b.Revision - 1));                                 // kept before this app's update
         Assert.Equal("bundled", OnlineGames.Load(dir).Origin);

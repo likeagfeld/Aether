@@ -7,6 +7,7 @@ import json
 import math
 import os
 import random
+import re
 import signal
 import socket
 import struct
@@ -582,9 +583,9 @@ class Feed(unittest.TestCase):
         self.assertEqual(sb.game_seats("DEATH TANK ZWEI"), (7, sb.K_LOCKSTEP, 2, 6))
 
     def test_winter_heat_4p_is_a_four_seat_lockstep_title(self):
-        self.assertEqual(sb.game_seats("WINTER HEAT 4P"), (4, sb.K_LOCKSTEP, 2, 10))   # starts at its fixed delay
-        self.assertEqual(sb.game_seats("", 0x5AD43FB7), (4, sb.K_LOCKSTEP, 2, 10))
-        self.assertEqual((sb.game_fixed_delay("WINTER HEAT 4P"), sb.game_fixed_delay("", 0x5AD43FB7)), (10, 10))
+        self.assertEqual(sb.game_seats("WINTER HEAT 4P"), (4, sb.K_LOCKSTEP, 2, 7))    # starts at its fixed delay
+        self.assertEqual(sb.game_seats("", 0x5AD43FB7), (4, sb.K_LOCKSTEP, 2, 7))
+        self.assertEqual((sb.game_fixed_delay("WINTER HEAT 4P"), sb.game_fixed_delay("", 0x5AD43FB7)), (7, 7))
         self.assertEqual(sb.game_seats("WINTER HEAT"), (2, sb.K_RELAY, 1, 0))         # the XBAND build relays
         self.assertIsNone(sb.game_fixed_delay("WINTER HEAT"))
         self.assertTrue(any(k in "WINTER HEAT 4P" for k in sb.TITLE_START))
@@ -1538,6 +1539,35 @@ class DelayLoop(unittest.TestCase):
         ls._on_bundle(p, struct.pack(">IIBB", 7, 11, 1, 2) + bytes(2) + struct.pack(">I", 9))   # an older host
         self.assertNotIn(11, ls.feed.pframe)
 
+    def test_a_lost_datagram_either_way_is_sent_again_on_the_next_resend(self):
+        """The lab lost every copy of a run and never asked again (aether-lab-mode bd2c4c2). Here the host's resend
+        starts at the seat's own `have`, and a seat's D_LS_IN carries every pad the host has not bundled."""
+        sent = []
+        p = type("P", (), {"hid": "S", "sess": True})()
+        L = type("L", (), {"peers": {"S": p, "H": p}, "_send": lambda self_, t, body, to: sent.append((t, body)),
+                           "clock": Clock()})()
+        host = sb.Lockstep.__new__(sb.Lockstep)
+        host.L, host.sid, host.width, host.recv, host.have = L, 7, 1, {"S": 1}, {"S": 0}
+        host.relay = r = sb.LsRelay(2, 2, Clock())
+        r.lined_up = True
+        for fr in range(2, 12):
+            r.put(0, fr, 0)
+            r.put(1, fr, 0)
+        r.emit()
+        host.have["S"] = 6                              # its last D_LS_IN: bundles 0-5 in; 6-11 went out and were lost
+        host._send_bundles("S", host.have["S"])
+        first, n = struct.unpack(">II", sent[-1][1][:8])[1], sent[-1][1][8]
+        self.assertEqual((sent[-1][0], first, n), (sb.D_LS_BUNDLE, 6, 6))
+        seat = sb.Lockstep.__new__(sb.Lockstep)
+        seat.L, seat.sid, seat.src, seat.width, seat.host_hid, seat.save_buf = L, 7, 1, 1, "H", None
+        seat.host_next, seat.host_pnext = 10, 8         # the host has bundled pad frames under 8
+        seat.inputs = {fr: 0x10 + fr for fr in range(6, 14)}    # the D_LS_IN with 8-13 was lost
+        seat.feed = sb.LsFeed(1, 2, 2, Clock())
+        seat._send_in()
+        t, body = sent[-1]
+        first, n = struct.unpack(">IBIIB", body[:14])[3:]
+        self.assertEqual((t, first, list(body[14:14 + n])), (sb.D_LS_IN, 8, [0x10 + fr for fr in range(8, 14)]))
+
     def test_a_seat_gone_solo_never_takes_the_hosts_bundles_again(self):
         ls = sb.Lockstep.__new__(sb.Lockstep)
         ls.host, ls.host_hid, ls.sid, ls.seats, ls.width, ls.delay = False, "H", 7, 2, 1, 2
@@ -2009,6 +2039,18 @@ class LowerRule(AdaptDelay):
         self.assertEqual(sim.trace[-1][0], 3)
         self.assertEqual(sum(sim.since(1)[-1][2]) - sum(sim.since(1)[0][2]), 0)
 
+    def test_a_lowering_makes_no_wait_of_its_own_and_is_never_put_back_on_a_steady_line(self):
+        """#20 P5: a 250 ms line from 19 frames. Every lowering's transition (the pad frames left out) must leave the
+        console its spare bundle: no wait after it, so nothing puts it back."""
+        cons = [dict(line=lambda n: 0.250, net=0.0, period=1 / 60.0, up=0.1),
+                dict(line=lambda n: 0.010, net=0.0035, period=1 / 60.0)]
+        sim = LoopSim(cons, delay=19).go(120)
+        delays = [d for d, _, _ in sim.trace]
+        first = next(i for i, d in enumerate(delays) if d < 19)
+        self.assertTrue(all(b <= a for a, b in zip(delays[first:], delays[first + 1:])), sorted(set(delays)))
+        self.assertLess(delays[-1], 19)
+        self.assertEqual(sim.stalls, [1, 1])            # bundle 0's own trip only
+
     def test_a_quiet_window_of_lead_never_lowers_under_a_consoles_ask(self):
         ls, clock = self.ls(12)
         r = ls.relay
@@ -2130,7 +2172,7 @@ class DelayModes(AdaptDelay):
             ls.game_fixed = sb.game_fixed_delay("WINTER HEAT 4P")
             self.mode(ls, m)
             r = ls.relay
-            self.assertEqual(r.delay_now(), 10, m)          # the start's delay is the game's
+            self.assertEqual(r.delay_now(), 7, m)           # the start's delay is the game's
             ls._adapt_delay()                               # no console has reported: nothing to do
             ls.links_of = {0: self.link(14, 1), 1: self.link(9, 1)}
             seen = set()
@@ -2145,13 +2187,13 @@ class DelayModes(AdaptDelay):
                 ls._adapt_delay()
                 r.changed = r.next = 100 * step
                 seen.add(r.delay_now())
-            self.assertEqual(seen, {10}, m)
+            self.assertEqual(seen, {7}, m)
             self.assertEqual((r.repeat, r.lower, r.breaks, ls.fixed), (0, 0, 0, None), m)
             for m2 in (sb.DM_ADAPTIVE, sb.DM_FIXED, sb.DM_BREAKS):     # the host changes the mode mid-game
                 self.mode(ls, m2)
                 self.wait(ls, 0, 25, 9000)
                 ls._adapt_delay()
-                self.assertEqual((r.delay_now(), r.breaks), (10, 0), (m, m2))
+                self.assertEqual((r.delay_now(), r.breaks), (7, 0), (m, m2))
 
     def test_a_game_delay_a_start_disagrees_with_is_made_the_games_at_once(self):
         ls, clock = self.ls(6)                          # an older room host's start
@@ -2358,10 +2400,11 @@ class Transport(unittest.TestCase):
                 self.assertEqual(ls.cfg["pad"] if ls.cfg else None, pad if ok else None, "pad %d" % pad)
 
 
-def session_file(d, seats, delay=3, game=BOMBERMAN, pad=None):
+def session_file(d, seats, delay=3, game=BOMBERMAN, pad=None, extra=None):
     path = os.path.join(d, "session.json")
     with open(path, "w") as f:
-        json.dump(dict({"game": "%08X" % game, "seats": seats, "delay": delay}, **({"pad": pad} if pad else {})), f)
+        json.dump(dict({"game": "%08X" % game, "seats": seats, "delay": delay}, **({"pad": pad} if pad else {}),
+                       **(extra or {})), f)
     return path
 
 
@@ -2521,11 +2564,12 @@ def pad_of(seat):
 class SessionBase(test_e2e.LobbyE2E):
     distinct = False
 
-    def players(self, names, delay=3, pad=None):
-        path = session_file(self.dir, names, delay, pad=pad)
+    def players(self, names, delay=3, pad=None, args=(), extra=None):
+        path = session_file(self.dir, names, delay, pad=pad, extra=extra)
         out = []
         for i, nm in enumerate(names):
-            h = test_e2e.HelperProc("p%d" % i, self.dir, self.mm, self.stun, nm, ["--session", path] + self.lan,
+            h = test_e2e.HelperProc("p%d" % i, self.dir, self.mm, self.stun, nm, ["--session", path] + self.lan +
+                                    list(args),
                                     udp=self.ports[i])
             self.helpers.append(h)
             s = LsSaturn(h)
@@ -2768,6 +2812,75 @@ class Session(SessionBase):
             time.sleep(0.1)
         self.assertIn("seat 2 (", out[0][0].log())
 
+
+
+class EdgeSession(SessionBase):
+    def test_with_sync_edge_every_seat_releases_the_same_bundles_with_no_host_in_between(self):
+        """#20 C2: every helper started with --sync edge decides its own seat's pads and sends them to every other
+        helper; each releases a frame once every seat's pad is in: the same bundles on every console."""
+        names = ["HOST", "SEAT2", "SEAT3"]
+        out = self.players(names, delay=3, args=["--sync", "edge"])
+        self.start_all(out)
+        self.play(out, 120)
+        ref = out[0][1].bundles[:120]
+        for _, s in out[1:]:
+            self.assertEqual(s.bundles[:120], ref)
+        for r in range(120):
+            want = bytes(sb.ls_pad(pad_of(i)(r - 3)) if r >= 3 else 0 for i in range(3))
+            self.assertEqual(ref[r], want, "frame %d" % r)
+        for h, _ in out:
+            self.assertIn("--sync edge", h.log())
+
+    def test_four_seats_at_their_own_delays_with_changes_and_a_late_seat_play_identical_frames(self):
+        """Per-seat delays (R11 15:32Z), from the session file's edge_sched: each seat plays its own console's pad at
+        its own delay, changes land at the same frame on every console, and a console that stops 0.6 s holds every
+        console without a frame differing."""
+        names = ["HOST", "SEAT2", "SEAT3", "SEAT4"]
+        sched = [[0, 2, 6], [0, 3, 9], [150, 4, 5], [200, 2, 3], [260, 1, 7]]
+        out = self.players(names, delay=3, args=["--sync", "edge"], extra={"edge_sched": sched})
+        self.start_all(out)
+
+        def late(r, base=pad_of(2)):
+            if r == 120:
+                time.sleep(0.6)
+            return base(r)
+        self.play(out, 360, [pad_of(0), pad_of(1), late, pad_of(3)])
+        ref = out[0][1].bundles[:360]
+        for _, s in out[1:]:
+            self.assertEqual(s.bundles[:360], ref)
+        es = sb.EdgeSession(0, 4, 3, host=True)
+        for f, x, d in sched:
+            es.schedule(f, x - 1, d)
+        for r in range(360):
+            want = bytes(sb.ls_pad(pad_of(i)(es.sample(r, i))) if es.sample(r, i) >= 0 else 0 for i in range(4))
+            self.assertEqual(ref[r], want, "frame %d" % r)
+        self.assertEqual([es.delay_at(300, i) for i in range(4)], [7, 3, 9, 5])
+        self.assertIn("seat 4 at delay 5 from frame 150", out[0][0].log())
+
+    def test_a_seat_whose_helper_dies_plays_idle_from_the_same_frame_on_every_console(self):
+        names = ["HOST", "SEAT2", "SEAT3"]
+        out = self.players(names, delay=3, args=["--sync", "edge"])
+        self.start_all(out)
+        self.play(out, 90)
+        out[2][0].stop(signal.SIGKILL)
+        self.play(out[:2], 300)
+        ref = out[0][1].bundles[:390]
+        self.assertEqual(out[1][1].bundles[:390], ref)
+        m = re.search(r"seat 3 \(SEAT3\): its helper silent 3 s; an idle pad from frame (\d+)", out[0][0].log())
+        self.assertIsNotNone(m, out[0][0].log()[-3000:])
+        x = int(m.group(1))
+        self.assertTrue(90 <= x < 390)
+        for r in range(390):
+            want = sb.ls_pad(pad_of(2)(r - 3)) if 3 <= r < x else 0
+            self.assertEqual(ref[r][2], want, "frame %d" % r)
+
+    def test_a_helper_without_sync_edge_keeps_the_session_on_the_host(self):
+        names = ["HOST", "SEAT2"]
+        out = self.players(names, delay=3)
+        self.start_all(out)
+        self.play(out, 60)
+        self.assertEqual(out[0][1].bundles[:60], out[1][1].bundles[:60])
+        self.assertNotIn("--sync edge", out[0][0].log())
 
 
 class SaveSaturn(LsSaturn):

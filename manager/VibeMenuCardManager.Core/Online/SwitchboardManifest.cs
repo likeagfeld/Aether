@@ -35,7 +35,7 @@ public sealed record SwitchboardDisc(string Disc, uint MatchId, string Name, str
 public sealed record SwitchboardManifest
 {
     /// <summary>The app's own pin (the fallback; the games list's "switchboard" is the live one).</summary>
-    public const string Commit = "04dd0d5";
+    public const string Commit = "1297ae9";
     public const string Url = "https://raw.githubusercontent.com/R11/switchboard/" + Commit + "/games.json";
     public static string UrlFor(string commit) => "https://raw.githubusercontent.com/R11/switchboard/" + commit + "/games.json";
     static string KeptName(string commit) => $"switchboard_{commit}.json";

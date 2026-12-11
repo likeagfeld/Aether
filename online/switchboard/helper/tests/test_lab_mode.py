@@ -6,6 +6,7 @@ the plan, SB_LAB_CTL, the traces, the NTP readers and the bundle.
 python3 -m unittest -v test_lab_mode"""
 
 import gzip
+import itertools
 import json
 import math
 import os
@@ -175,6 +176,23 @@ class Session(LabCase):
         dials = [r for r in b.events("recovery") if r.get("ev") == "dial"]
         self.assertTrue(all(r.get("derived") for r in dials if r["step"] != "S0 modem probe"), dials)
 
+    def test_the_modem_plan_runs_alone_and_writes_each_settings_answer_commands(self):
+        b = self.bench(plan="modem", scale=0.02)
+        seen = []
+
+        def watch():
+            if os.path.exists(b.ctl):
+                c = json.load(open(b.ctl))
+                if not seen or seen[-1]["setup"] != c["setup"]:
+                    seen.append(c)
+            return ended(b)()
+        self.assertTrue(self.run_until(watch, 900), b.outcomes())
+        self.assertEqual([x for x in b.outcomes() if x[2] != "done"], [])
+        self.assertEqual([c["setup"] for c in seen], ["M-ident"] + ["M-%s-%d" % (s, k) for k, s in
+                                                                    enumerate(lab_matrix.MODEM_PLAN, 1)])
+        self.assertEqual(seen[2]["answer_at"], ["AT+MR=2", "AT+MS=V34"])
+        self.assertEqual(b.lab._plan_spec(), "modem")
+
     def test_lab_messages_wait_for_ident_and_a_step_is_resent_until_its_ack(self):
         b = self.bench(cfg=disc_cfg(ack_delay_s=2.5))
         self.run_until(lambda: b.lab.session and b.lab.session.history, 60)
@@ -201,7 +219,7 @@ class Session(LabCase):
         self.assertIn("S2-ec_off-1", labels)
         ec = next(c for c in seen if c["setup"] == "S2-ec_off-1")
         self.assertEqual(ec["answer_at"], ["AT\\N0"])
-        self.assertEqual(ec["stats_at"], ["AT&V", "AT&V1", "AT%L", "AT%Q"])
+        self.assertEqual(ec["stats_at"], ["AT&V", "AT&V1", "AT%L", "AT%Q", "AT+MS?", "AT#UD"])
         self.assertGreater(ec["deadline"], time.time())         # epoch seconds, as the wrapper reads it
         self.assertNotIn("S1-default", labels)                  # S1 and S8: the untouched service, no file
         svc = [e["mode"] for e in b.events() if e.get("ev") == "service"]
@@ -381,7 +399,10 @@ class ProbesLog(unittest.TestCase):
     def test_probes_are_gzipped_whole_and_capped(self):
         tmp = tempfile.mkdtemp()
         try:
-            log = lab_mode.LabLog(os.path.join(tmp, "fast"), time.monotonic, time.monotonic_ns, time.time_ns)
+            # a 60 Hz prober's stamps, not this host's clocks (the gzip ratio is the claim, not a byte count)
+            tick = itertools.count(1)
+            mono = lambda: 3874421532944611 + next(tick) * 16666667     # noqa: E731
+            log = lab_mode.LabLog(os.path.join(tmp, "fast"), time.monotonic, mono, lambda: mono() + 10 ** 18)
             log.open(0x123)
             for k in range(3):
                 for i in range(2000):
@@ -391,9 +412,9 @@ class ProbesLog(unittest.TestCase):
             path = os.path.join(log.dir, "probes.jsonl")
             self.assertFalse(os.path.exists(path))
             with gzip.open(path + ".gz", "rt") as f:              # one gzip member a flush: read whole
-                self.assertEqual([json.loads(x)["seq"] for x in f], list(range(6000)))
-            raw = sum(len(json.dumps(dict(ev="echo", seq=i, h1=1, h=1, w=1))) for i in range(6000))
-            self.assertLess(os.path.getsize(path + ".gz"), raw / 3)
+                plain = f.read()
+            self.assertEqual([json.loads(x)["seq"] for x in plain.splitlines()], list(range(6000)))
+            self.assertLess(os.path.getsize(path + ".gz"), len(plain) / 3)
             with open(os.path.join(log.dir, "events.jsonl")) as f:
                 self.assertEqual(len(f.readlines()), 3)          # the other streams stay plain
             cap = os.path.getsize(path + ".gz") + 100
@@ -720,6 +741,42 @@ class Faults(LabCase):
         self.assertEqual(b.client.disc.calls, 2)
         recs = [t for t, _ in lw.records(bytes(b.disc.sd))[0]]
         self.assertIn(lw.R_NOTE, recs)
+
+    def test_a_console_lost_mid_session_stops_it_and_writes_its_summary(self):
+        """#20 (S0A71D5D, 555 MB): a console that never called back left its session short of END for good, and its
+        60 Hz probes, their logging and the lobby's activity stamp ran on. LOST_STOP_S after the loss it stops
+        (gate.json, the peer told) and finish() writes summary.json without the console; nothing more is probed."""
+        line = ls.Step("S1 A/A line", 1, lw.P_LINE, dict(size=16, rate=0, dir=2, mode=0, fields=60000, stamped=1),
+                       budget=3000)
+        b = self.bench(plan=[ls.Step("S0 IDENT", 0, lw.P_IDENT), line, ls.Step("S8 END", 8, lw.P_END)])
+        self.assertTrue(self.run_until(lambda: b.lab.session is not None and b.lab.session.history, 60))
+        b.client.close()
+        b.step = lambda: b.srv.step(0)
+        s = b.lab.session
+        self.run_until(lambda: s.lost_t is not None, ls.CALL_BACK_S + 10, dt=0.25)
+        self.assertIsNotNone(s.lost_t)
+        self.run_until(lambda: False, lab_mode.LOST_STOP_S - 10, dt=0.25)
+        self.assertFalse(s.stopped or s.ended)                  # a call back inside the window still resumes
+        self.assertTrue(self.run_until(lambda: s.stopped, 20, dt=0.25))
+        self.assertTrue(os.path.exists(os.path.join(b.lab.log.dir, "summary.json")))
+        self.assertTrue(os.path.exists(os.path.join(b.lab.log.dir, "gate.json")))
+        with open(os.path.join(b.lab.log.dir, "summary.json")) as f:
+            self.assertIn("lost", json.load(f)["stopped"])
+        self.assertFalse(b.lab.stamps.active())
+        self.assertIsNone(b.lab.stamps.next_due())
+
+    def test_after_its_session_is_over_a_peers_probes_are_echoed_not_logged(self):
+        b = self.bench(plan=[ls.Step("S0 IDENT", 0, lw.P_IDENT)])
+        self.assertTrue(self.run_until(ended(b), 60), b.outcomes())
+        sent = []
+        b.lab.peer_send_raw = lambda kind, payload: sent.append((kind, payload)) or True
+        before = len(b.events("probes"))
+        for seq in range(1, 6):
+            b.lab.stamps.on_datagram(None, lab_mode.LTD_LAB_PROBE, struct.pack(">IQQ", seq, 1, 2))
+        self.assertEqual(len(b.events("probes")), before)
+        self.assertEqual([k for k, _ in sent], [lab_mode.LTD_LAB_PROBE_ECHO] * 5)
+        self.assertEqual(struct.unpack(">IQQ", sent[0][1][:20]), (1, 1, 2))
+        self.assertEqual(len(sent[0][1]), 52)
 
     def test_a_silent_console_is_found_by_its_pongs_and_retried_at_the_end(self):
         line = ls.Step("S1 A/A line", 1, lw.P_LINE, dict(size=16, rate=0, dir=2, mode=0, fields=3600, stamped=1),
@@ -1619,7 +1676,7 @@ class Peers(LabCase):
         and B had released the rows from 728 with the old delay (delay_late). As the game's host does (LsRelay: a change
         is made at the next frame it bundles, and no console plays a frame it has not bundled), B never releases a run
         the lab host's schedule is not fixed for: A says how far it is fixed with its pads. Here A's console runs at
-        30 fields a second, so B runs ahead of it."""
+        32 fields a second, so B runs ahead of it."""
         seat = lab_seats.seat_step(None, SES, "typical", 2400, mode="adaptive", name="S5 10 seats adaptive")
         m = seat.meta
         seat_b = lab_seats.seat_step(Lab_B, SES, m["profile"], 2400, seats=m["seats"], mode=m["mode"],
@@ -1627,8 +1684,9 @@ class Peers(LabCase):
         old = sb.LS_DELAY
         sb.LS_DELAY = 20
         try:
+            # 32, not 30: 30 lands exactly on SEAT_RUN_SHARE's 1200 runs of 2400 fields, 1199 under load
             a, b = self.pair([ls.Step("S0 IDENT", 0, lw.P_IDENT), seat],
-                             plan_b=[ls.Step("S0 IDENT", 0, lw.P_IDENT), seat_b], cfg_a=disc_cfg(fps=30.0))
+                             plan_b=[ls.Step("S0 IDENT", 0, lw.P_IDENT), seat_b], cfg_a=disc_cfg(fps=32.0))
             self.assertTrue(self.run_until(lambda: ended(a)() and ended(b)(), 400), (a.outcomes(), b.outcomes()))
         finally:
             sb.LS_DELAY = old
@@ -3113,6 +3171,25 @@ class AdaptRules(unittest.TestCase):
 
 
 class Pieces(unittest.TestCase):
+    def test_the_modem_plan_asks_the_netlink_first_then_dials_each_setting_between_two_defaults(self):
+        steps = lab_matrix.plan(None, "modem", SES)
+        self.assertEqual((steps[0].probe, steps[-1].probe), (lw.P_IDENT, lw.P_END))
+        ident = steps[1]
+        self.assertEqual(ident.params["cmds"], [(2, c) for c in lab_matrix.NETLINK_IDENT_AT])
+        self.assertNotIn("ATI2", lab_matrix.NETLINK_IDENT_AT)               # the NetLink's ROM test
+        dials = [s for s in steps[2:] if s.probe == lw.P_DIAL]
+        self.assertEqual([d.meta["knob"] for d in dials], list(lab_matrix.MODEM_PLAN))
+        self.assertEqual((dials[0].meta["knob"], dials[-1].meta["knob"]), ("report", "report"))   # the A/A pair
+        for d in [ident] + dials:
+            self.assertIn("AT+MR=2", d.meta["answer_at"])
+            self.assertEqual(d.meta["stats_at"], lab_matrix.ANSWER_STATS_AT)
+            self.assertLessEqual(len(d.params["cmds"]), 16)
+            self.assertFalse(any(lw.dial_refused(c) for _, c in d.params["cmds"]))
+        v34 = next(d for d in dials if d.meta["knob"] == "v34")
+        self.assertEqual((v34.params["mod"], v34.params["ec"]), (4, 0))     # the disc's +MS=V34 (or +MS=11) too
+        lines = [s for s in steps if s.probe == lw.P_LINE]
+        self.assertEqual([s.lead for s in lines], dials)
+
     def test_the_full_plan_matches_the_agreed_session(self):
         steps = lab_matrix.plan(None, "full", SES)
         lines = [s for s in steps if s.probe == lw.P_LINE]

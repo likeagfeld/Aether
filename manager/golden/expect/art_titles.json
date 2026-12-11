@@ -1,5 +1,5 @@
 {
- "omsat_pin": "5fecaef",
+ "omsat_pin": "a25d48f",
  "font_sha256": "c2f3b4d463500a2ddcd3849cded1fceeb9fd6d1c32e6cbecd568453ba50fc68f",
  "max_w": 160,
  "source": "omsat.jpfont.render_jp over build/fonts/NotoSansJP[wght].ttf at wght 400 (mkart.py)",

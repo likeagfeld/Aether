@@ -18,14 +18,14 @@ public class SwitchboardManifestTests
     [Fact]
     public void The_bundled_manifest_is_the_repos_copy_at_the_pin()
     {
-        Assert.Equal("04dd0d5", SwitchboardManifest.Commit);
-        Assert.Equal("https://raw.githubusercontent.com/R11/switchboard/04dd0d5/games.json", SwitchboardManifest.Url);
+        Assert.Equal("1297ae9", SwitchboardManifest.Commit);
+        Assert.Equal("https://raw.githubusercontent.com/R11/switchboard/1297ae9/games.json", SwitchboardManifest.Url);
         var m = SwitchboardManifest.Embedded;
         var file = SwitchboardManifest.Parse(File.ReadAllText(Repo.P("online/switchboard/games.json")))!;
         Assert.Equal(file.Discs, m.Discs);
         Assert.Equal(16, m.Discs.Count);                                                  // 17 in the file: SBLOBBY has no match id
         Assert.Equal(15, m.Playable().Count);                                             // SBLOBBY and SBLINK are not games
-        Assert.Contains("\"commit\": \"04dd0d5", File.ReadAllText(Repo.P("online/switchboard.json")));   // the vendored pin
+        Assert.Contains("\"commit\": \"1297ae9", File.ReadAllText(Repo.P("online/switchboard.json")));   // the vendored pin
     }
 
     [Fact]
@@ -73,9 +73,9 @@ public class SwitchboardManifestTests
     {
         using var t = new TempCard();
         string dir = Path.Combine(t.Dir, "appdata");
-        Assert.Equal("04dd0d5", OnlineGames.Bundled.Switchboard);
+        Assert.Equal("1297ae9", OnlineGames.Bundled.Switchboard);
         Assert.Same(SwitchboardManifest.Embedded, SwitchboardManifest.Load(null, dir));          // no pin: the app's own
-        Assert.Same(SwitchboardManifest.Embedded, SwitchboardManifest.Load("04dd0d5", dir));
+        Assert.Same(SwitchboardManifest.Embedded, SwitchboardManifest.Load("1297ae9", dir));
         // the feed's list moves the pin: that commit's games.json is fetched once and kept; it names a new disc
         string moved = """{"schema":1,"discs":[{"disc":"SBNEW","match_id":"0BADF00D","name":"New Disc (USA)","disc_title":"NEW","method":"relay","seats":2,"min_players":2,"players_per_saturn":1}]}""";
         var http = new FakeHttp(r => r.RequestUri!.ToString() == SwitchboardManifest.UrlFor("abcdef1")

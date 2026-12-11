@@ -363,8 +363,13 @@ class E2E(unittest.TestCase):
     def tearDown(self):
         for s in self.saturns:
             s.close()
-        for h in self.helpers:
-            h.stop(signal.SIGKILL)
+        for h in self.helpers:          # every helper, even if one will not die (p.kill: SIGKILL, or on Windows,
+            try:                        # which has no SIGKILL, TerminateProcess)
+                if h.p.poll() is None:
+                    h.p.kill()
+                    h.p.wait(5)
+            except Exception:
+                pass
         self.mm.close()
         self.stun.close()
         if os.environ.get("KEEP_E2E"):
@@ -792,10 +797,15 @@ class Play(E2E):
         self.assertTrue(a.wait_start() and b.wait_start())
 
     def redial(self, h, s):
-        """The game's own redial after carrier loss: a new call to the helper code, raw bytes, no HELLO."""
+        """The game's own redial after carrier loss: a new call to the helper code, raw bytes, no HELLO. Returns once
+        its helper has taken the call back (or 5 s): a held relay drops what the peer sends before that."""
         s.close()
+        n = h.log().count("the game called back")
         g = Saturn(h, s.game, s.title, hello=False)
         self.saturns.append(g)
+        end = time.monotonic() + 5.0
+        while time.monotonic() < end and h.log().count("the game called back") == n:
+            time.sleep(0.02)
         return g
 
     def test_game_redial_rejoins_the_same_peer(self):
