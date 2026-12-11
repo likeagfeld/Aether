@@ -108,6 +108,27 @@ public static class OwnTunnel
 
     public static string LogPath(string root) => Path.Combine(root, "logs", "aether-netlink.log");
 
+    /// <summary>The Aether Online helper, run exactly as install.ps1's Scheduled Task runs it.</summary>
+    public static ChildSpec HelperSpec(string python, string helperDir) =>
+        new("helper", python, ["-u", Path.Combine(helperDir, "aether_service.py"), "run", "--", "--host", "127.0.0.1", "--port", "20011",
+                               "--udp-port", "20011", "--room", "-1", "--web-port", "7926", "--web-host", "auto"], helperDir);
+
+    /// <summary>What Start runs: the helper (unless it is up already, e.g. as its Scheduled Task: two would fight over
+    /// port 20011), then the tunnel.</summary>
+    public static IReadOnlyList<ChildSpec> StartSpecs(string python, string root, string com, string helperDir, bool helperUp) =>
+        helperUp ? [TunnelSpec(python, root, com)] : [HelperSpec(python, helperDir), TunnelSpec(python, root, com)];
+
+    /// <summary>Stops our children, then deletes our folder. Refuses any folder not named aether-netlink, so a
+    /// user's own netlink folder can never be removed by mistake.</summary>
+    public static async Task UninstallAsync(TunnelSupervisor? running, string root)
+    {
+        var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        if (!string.Equals(Path.GetFileName(full), "aether-netlink", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException(full + " is not Aether's own tunnel folder: nothing was removed.");
+        if (running != null) await running.StopAsync();
+        if (Directory.Exists(full)) Directory.Delete(full, recursive: true);
+    }
+
     static void WriteAtomic(string path, byte[] b)
     {
         var tmp = path + ".tmp";

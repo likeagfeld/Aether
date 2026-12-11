@@ -120,4 +120,38 @@ public class TunnelSupervisorTests : IDisposable
         Assert.Equal(Path.Combine(@"C:\r", "tunnel"), spec.WorkDir);
         Assert.Equal(["-u", "tunnel.py", "--com", "COM3", "--noupdate"], spec.Args);
     }
+
+    [Fact]
+    public void The_helper_runs_as_install_ps1_runs_it_and_only_when_it_is_not_up_already()
+    {
+        var h = OwnTunnel.HelperSpec(@"C:\py\python.exe", @"C:\h");
+        Assert.Equal(["-u", Path.Combine(@"C:\h", "aether_service.py"), "run", "--", "--host", "127.0.0.1", "--port", "20011", "--udp-port", "20011",
+                      "--room", "-1", "--web-port", "7926", "--web-host", "auto"], h.Args);
+        Assert.Equal(@"C:\h", h.WorkDir);
+        Assert.Equal(["helper", "tunnel"], OwnTunnel.StartSpecs(@"C:\py\python.exe", @"C:\r", "COM3", @"C:\h", helperUp: false).Select(x => x.Name));
+        Assert.Equal(["tunnel"], OwnTunnel.StartSpecs(@"C:\py\python.exe", @"C:\r", "COM3", @"C:\h", helperUp: true).Select(x => x.Name));
+    }
+
+    [Fact]
+    public async Task Uninstall_stops_both_and_deletes_the_folder()
+    {
+        var root = Path.Combine(_dir, "aether-netlink");
+        Directory.CreateDirectory(Path.Combine(root, "tunnel"));
+        File.WriteAllText(Path.Combine(root, "tunnel", "netlink.py"), "x");
+        var l = new FakeLauncher();
+        var s = new TunnelSupervisor(l, Specs, Path.Combine(_dir, "elsewhere.log"));
+        s.Start();
+        await OwnTunnel.UninstallAsync(s, root);
+        Assert.All(l.Started, c => Assert.True(c.Killed));
+        Assert.False(Directory.Exists(root));
+    }
+
+    [Fact]
+    public async Task Uninstall_never_deletes_a_folder_that_is_not_ours()
+    {
+        var other = Path.Combine(_dir, "netlink");
+        Directory.CreateDirectory(other);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => OwnTunnel.UninstallAsync(null, other));
+        Assert.True(Directory.Exists(other));
+    }
 }
