@@ -542,7 +542,7 @@ static void hello(om_glue *g, om_onui *u)
     char name[13];
     bool ok;
     sbc_step = true;                                       /* one try a frame: the connect screen goes on */
-    ok = sbc_hello_as(OM_GLUE_CAPS | (g->debug ? SB_CAP_DEBUG : 0u), 4, 0, OM_GLUE_TITLE, name);
+    ok = sbc_hello_as(OM_GLUE_CAPS | (g->debug ? SB_CAP_DEBUG | SB_CAP_UNATTENDED : 0u), 4, 0, OM_GLUE_TITLE, name);   /* a test card: never idled out */
     sbc_step = false;
     g->due = !ok && sbc_error == SB_E_PENDING;
     if (g->due) return;                                    /* unanswered: again next frame, its seq kept */

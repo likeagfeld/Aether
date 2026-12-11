@@ -1455,7 +1455,8 @@ static void debug_mode(void)
     s_call = 1;
     frames(60);
     CHECK_INT(g.st, OM_GS_ONLINE); CHECK_INT(u.sess.st, OM_SS_ONLINE);
-    CHECK_INT(s_hello[1] << 24 | s_hello[2] << 16 | s_hello[3] << 8 | s_hello[4], OM_GLUE_CAPS | SB_CAP_DEBUG);
+    CHECK_INT(s_hello[1] << 24 | s_hello[2] << 16 | s_hello[3] << 8 | s_hello[4], OM_GLUE_CAPS | SB_CAP_DEBUG | SB_CAP_UNATTENDED);
+    CHECK_INT(SB_CAP_UNATTENDED, 0x00040000);                      /* the helper's CAP_UNATTENDED: never idled out (R11 #20 item 20) */
     s_pad[0] = 1; s_pad[1] = 0x00; s_pad[2] = 0x0C; s_pad[3] = 10;   /* A+START for 10 fields */
     s_pad_due = 1;                                                 /* a helper without CAP_DEBUG: not taken */
     frames(120);
