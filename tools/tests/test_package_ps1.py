@@ -1,3 +1,4 @@
+import sys
 import re
 from pathlib import Path
 
@@ -75,6 +76,8 @@ def test_GAMES_DB_is_checked_against_the_newest_commit_touching_the_tools_that_b
     i = t.index("is stale:")
     throw_msg = t[i:t.index('"', i)]
     assert "--date" in throw_msg, "the staleness throw's repro command omits --date -- coverproject.py defaults to a fixed 20261117"
+    # without the libretro DAT the sheet alone makes a smaller database (1,932 records, not 2,114: 2026-12-11)
+    assert "--libretro-dat" in throw_msg, "the staleness throw's repro command omits --libretro-dat"
 
 
 def test_GAMES_DB_is_also_copied_into_the_clean_export_for_the_embedded_resource():
@@ -161,3 +164,21 @@ def test_the_release_files_zip_is_made_from_the_clean_export_and_summed():
     # every $Results entry goes into SHA256SUMS.txt, and the zip is added before the sums are written
     assert t.index("$Results += [pscustomobject]@{ Rid = \"all\"; Kind = \"zip (files)\"") < t.index("$sumsPath = ")
     assert re.search(r"\$sums = \$Results \|", t)
+
+
+def test_an_absolute_OutDir_is_used_as_it_is():
+    """-OutDir C:\somewhere was joined onto the repo root ("W:\repo\C:\somewhere"); a relative one still is."""
+    import shutil
+    import subprocess
+    line = next(l for l in _text().splitlines() if l.startswith("$DistDir = "))
+    pwsh = shutil.which("pwsh")
+    if pwsh is None:
+        import pytest
+        pytest.skip("pwsh is not on this machine")
+    def dist(out):
+        script = "$Root = 'W:\\repo'; $OutDir = '%s'\n%s\n$DistDir" % (out, line)   # the line's own comment ends its line
+        r = subprocess.run([pwsh, "-NoProfile", "-Command", script], capture_output=True, text=True)
+        return r.stdout.strip()
+    absolute = "C:\elsewhere\dist" if sys.platform == "win32" else "/tmp/elsewhere/dist"
+    assert dist(absolute) == absolute
+    assert dist("build/dist").replace("\\", "/").endswith("repo/build/dist")

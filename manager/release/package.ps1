@@ -62,7 +62,7 @@ $ExportDir = Join-Path $Root "build/dist_src"
 $ReleaseDir = Join-Path $Root "build/dist_release"
 $PubRoot = Join-Path $Root "build/dist_pub"
 $PkgRoot = Join-Path $Root "build/dist_pkg"
-$DistDir = Join-Path $Root $OutDir
+$DistDir = if ([System.IO.Path]::IsPathRooted($OutDir)) { $OutDir } else { Join-Path $Root $OutDir }   # an absolute -OutDir as it is
 
 # =========================================================================================================
 # 1. A clean export of HEAD (never the working tree: "the release refuses a stale menu" -- nothing
@@ -168,7 +168,7 @@ try {
 $gdbBuildDate = [int]($gdbBuildDateOut.Trim())
 if ($gdbBuildDate -lt $toolsNewestInt) {
     $today = Get-Date -Format "yyyyMMdd"
-    throw "build/db/GAMES.DB is stale: built $gdbBuildDate, but its own builder (coverproject.py/gamesdb.py/keys.py) has a commit from $toolsNewestDate. Rebuild it (python -m omsat.coverproject --xlsx <the Rings sheet> --out build/db/GAMES.DB --report build/db/report.json --jp-titles build/db/jp_titles.json --date $today) before packaging -- coverproject.py's own --date default is a fixed 20261117, so a rebuild with no --date just reproduces this failure."
+    throw "build/db/GAMES.DB is stale: built $gdbBuildDate, but its own builder (coverproject.py/gamesdb.py/keys.py) has a commit from $toolsNewestDate. Rebuild it (python -m omsat.coverproject --xlsx <the Rings sheet> --out build/db/GAMES.DB --report build/db/report.json --jp-titles build/db/jp_titles.json --libretro-dat build/db/libretro-Sega-Saturn.dat --date $today) before packaging -- coverproject.py's own --date default is a fixed 20261117, so a rebuild with no --date just reproduces this failure."
 }
 
 Copy-Item $GamesDb (Join-Path $ReleaseDir "GAMES.DB")
