@@ -137,7 +137,35 @@ public sealed partial class MainWindow
             Settings = _settings,
             Logo = AppLogoBitmap.Value,
             StateChanged = _ => { RefreshViewsList(); RefreshOnlineWelcome(); },
+            Tunnel = os != Core.Online.Setup.LocalOs.Windows ? null : OwnTunnelDeps(),
         });
+    }
+
+    /// <summary>Aether's own copy of eaudunord's NetLink tunnel on this Windows PC, in %LOCALAPPDATA%\aether-netlink.</summary>
+    OwnTunnelDeps OwnTunnelDeps()
+    {
+        var root = Core.Online.Setup.OwnTunnel.DefaultRoot;
+        var ports = new Core.Online.Setup.ComPorts();
+        return new OwnTunnelDeps
+        {
+            Root = root,
+            Install = async ct =>
+            {
+                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
+                var got = await Core.Online.Setup.OwnTunnel.InstallFilesAsync(http, root, ct);
+                Core.Online.Setup.OwnTunnel.WriteConfig(root, got.UpstreamConfig);
+                return got;
+            },
+            Ports = ports.Names,
+            CheckPort = ports.Check,
+            NewSupervisor = (py, com) =>
+            {
+                var helperDir = Path.Combine(_settings.OnlineSetupRoot ?? Core.Online.Setup.LocalOptions.DefaultRoot(Core.Online.Setup.LocalOs.Windows), "aether-sbhelper");
+                return new Core.Online.Setup.TunnelSupervisor(new Core.Online.Setup.ProcessLauncher(),
+                    Core.Online.Setup.OwnTunnel.StartSpecs(py, root, com, helperDir, Core.Online.Setup.LocalSetup.Listening(20011)),
+                    Core.Online.Setup.OwnTunnel.LogPath(root));
+            },
+        };
     }
 
     /// <summary>File > Set up Aether Online…, the sidebar's entry, the Aether Online bucket's button and the welcome card.</summary>

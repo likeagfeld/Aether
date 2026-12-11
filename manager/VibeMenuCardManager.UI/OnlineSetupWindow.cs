@@ -25,6 +25,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using VibeMenuCardManager.Core.Online.Setup;
 
 namespace VibeMenuCardManager.UI;
@@ -46,6 +47,20 @@ public sealed class OnlineSetupDeps
     public SetupKit Kit { get; init; } = new();
     /// <summary>The setup's state changed: "ready", "attention", or null (not set up).</summary>
     public Action<string?>? StateChanged { get; init; }
+    /// <summary>Aether's own NetLink tunnel (Windows): Manage's tunnel card; null hides it.</summary>
+    public OwnTunnelDeps? Tunnel { get; init; }
+}
+
+/// <summary>Aether's own copy of eaudunord's NetLink tunnel, in its own folder (Core/Online/Setup/OwnTunnel.cs).</summary>
+public sealed class OwnTunnelDeps
+{
+    public required string Root { get; init; }
+    /// <summary>Downloads the latest tunnel (checked) and writes our netlink_config.ini.</summary>
+    public required Func<CancellationToken, Task<TunnelDownload>> Install { get; init; }
+    public required Func<IReadOnlyList<string>> Ports { get; init; }
+    public required Func<string, PortState> CheckPort { get; init; }
+    /// <summary>(python, COM port) -> the supervisor that runs the helper (when not up already) and the tunnel.</summary>
+    public required Func<string, string, TunnelSupervisor> NewSupervisor { get; init; }
 }
 
 public sealed class OnlineSetupWindow : Window
@@ -143,6 +158,16 @@ public sealed class OnlineSetupWindow : Window
     public readonly Button UninstallButton = new() { Content = "Uninstall…" };
     public readonly TextBox LogText = Mono();
     public readonly TextBlock ManageNote = new() { TextWrapping = TextWrapping.Wrap, IsVisible = false };
+    // Manage: Aether's own NetLink tunnel (Windows)
+    public Border TunnelCard { get; private set; } = null!;
+    public readonly ComboBox TunnelPorts = new() { MinWidth = 120 };
+    public readonly Button TunnelInstallButton = new() { Content = "Install / update tunnel" };
+    public readonly Button TunnelStartButton = new() { Content = "Start", Classes = { "primary" } };
+    public readonly Button TunnelStopButton = new() { Content = "Stop", IsEnabled = false };
+    public readonly Button TunnelCopyButton = new() { Content = "Copy log" };
+    public readonly TextBox TunnelLog = Mono();
+    public readonly TextBlock TunnelNote = new() { TextWrapping = TextWrapping.Wrap };
+    TunnelSupervisor? _tunnel;
 
     public readonly TextBlock Busy = new() { VerticalAlignment = VerticalAlignment.Center, FontSize = 12, TextWrapping = TextWrapping.Wrap };
     readonly Dictionary<Page, Control> _pages = [];
@@ -175,6 +200,11 @@ public sealed class OnlineSetupWindow : Window
         InstallButton.Click += async (_, _) => await Install();
         GoTestButton.Click += async (_, _) => await GoTest();
         ManageTestButton.Click += async (_, _) => await GoTest();
+        TunnelInstallButton.Click += async (_, _) => await InstallTunnel();
+        TunnelStartButton.Click += async (_, _) => await StartTunnel();
+        TunnelStopButton.Click += async (_, _) => await StopTunnel();
+        TunnelCopyButton.Click += async (_, _) => await CopyTunnelLog();
+        Closed += (_, _) => { _ = _tunnel?.StopAsync(); };
         TestButton.Click += async (_, _) => await Test();
         PageLink.Click += (_, _) => { if (_target?.PageUrl is { } u) Open(u); };
         PythonLink.Click += (_, _) => Open(PythonFinder.DownloadUrl);
@@ -528,7 +558,16 @@ public sealed class OnlineSetupWindow : Window
         ToolTip.SetTip(R11Toggle, "Available after the switch to R11's helper");
         var actions = new WrapPanel { Children = { ManageTestButton, RefreshButton, UpdateButton, LogButton, UninstallButton } };
         foreach (Control c in actions.Children) c.Margin = new Thickness(0, 0, 10, 8);
-        return new StackPanel { Spacing = 16, Children = { ManageTitle, Card(grid), r11, actions, ManageNote, LogText } };
+        var tunnelButtons = new WrapPanel { Children = { TunnelPorts, TunnelInstallButton, TunnelStartButton, TunnelStopButton, TunnelCopyButton } };
+        foreach (Control c in tunnelButtons.Children) c.Margin = new Thickness(0, 0, 10, 8);
+        TunnelCard = Card(new StackPanel { Spacing = 8, Children =
+        {
+            new TextBlock { Text = "NetLink tunnel (Aether's own copy)", FontWeight = FontWeight.SemiBold },
+            Muted("eaudunord's netlink.py in its own folder, " + (_d.Tunnel?.Root ?? "") + ". A NetLink tunnel of your own is never changed or stopped: close it before Start.", 12),
+            tunnelButtons, TunnelNote, TunnelLog,
+        } });
+        TunnelCard.IsVisible = false;
+        return new StackPanel { Spacing = 16, Children = { ManageTitle, Card(grid), r11, TunnelCard, actions, ManageNote, LogText } };
     }
 
     // ---------------------------------------------------------------- navigation
@@ -740,6 +779,7 @@ public sealed class OnlineSetupWindow : Window
         }
         _target = _d.NewLocal(o);
         _connected = true;
+        ShowTunnelCard();
         if (manage) { Show(Page.Manage); await RefreshStatus(); }
         else await Preview();
     }
@@ -952,6 +992,85 @@ public sealed class OnlineSetupWindow : Window
         ManageNote.Text = st.Error ?? "";
         ManageNote.IsVisible = st.Error != null;
         if (!failed) SetState(st.Badge);
+    }
+
+    // ---------------------------------------------------------------- Manage: the own NetLink tunnel
+
+    void ShowTunnelCard()
+    {
+        TunnelCard.IsVisible = _d.Tunnel != null && _d.ThisOs == LocalOs.Windows && _target is LocalSetup;
+        if (!TunnelCard.IsVisible) return;
+        var keep = TunnelPorts.SelectedItem as string ?? _d.Settings?.OnlineTunnelCom;
+        var ports = _d.Tunnel!.Ports();
+        TunnelPorts.ItemsSource = ports;
+        TunnelPorts.SelectedItem = ports.FirstOrDefault(p => string.Equals(p, keep, StringComparison.OrdinalIgnoreCase)) ?? ports.FirstOrDefault();
+    }
+
+    public async Task<bool> InstallTunnel()
+    {
+        if (_d.Tunnel is not { } t) return false;
+        if (_tunnel is { Running: true }) { TunnelNote.Text = "Stop the tunnel first."; return false; }
+        SetBusy("Downloading the NetLink tunnel…");
+        try
+        {
+            var got = await t.Install(CancellationToken.None);
+            TunnelNote.Text = "The NetLink tunnel is installed (eaudunord/Netlink at " + got.Commit[..7] + ").";
+            return true;
+        }
+        catch (Exception e) when (e is HttpRequestException or InvalidDataException or IOException or UnauthorizedAccessException or TaskCanceledException or System.Text.Json.JsonException)
+        {
+            TunnelNote.Text = "The tunnel was not installed: " + e.Message;
+            return false;
+        }
+        finally { SetBusy(null); }
+    }
+
+    public Task<bool> StartTunnel()
+    {
+        if (_d.Tunnel is not { } t) return Task.FromResult(false);
+        if (_tunnel is { Running: true }) return Task.FromResult(true);
+        if (!File.Exists(System.IO.Path.Combine(OwnTunnel.TunnelDir(t.Root), "tunnel.py"))) { TunnelNote.Text = "Install the tunnel first."; return Task.FromResult(false); }
+        if (TunnelPorts.SelectedItem is not string com) { TunnelNote.Text = "Choose the modem's COM port."; return Task.FromResult(false); }
+        if (PythonFound?.Path is not { } py) { TunnelNote.Text = "Python 3 was not found: install it, or choose python.exe."; return Task.FromResult(false); }
+        var state = t.CheckPort(com);
+        if (state != PortState.Free) { TunnelNote.Text = ComPorts.Explain(com, state); return Task.FromResult(false); }
+        if (_d.Settings is { } s) { s.OnlineTunnelCom = com; s.Save(); }
+        _tunnel = t.NewSupervisor(py, com);
+        _tunnel.Line += _ => Dispatcher.UIThread.Post(ShowTunnelLog);
+        _tunnel.Start();
+        TunnelNote.Text = "The tunnel is running on " + com + ".";
+        TunnelButtons();
+        return Task.FromResult(true);
+    }
+
+    public async Task StopTunnel()
+    {
+        if (_tunnel == null) return;
+        await _tunnel.StopAsync();
+        TunnelNote.Text = "The tunnel is stopped.";
+        ShowTunnelLog();
+    }
+
+    public async Task CopyTunnelLog()
+    {
+        if (_d.CopyText != null) await _d.CopyText(string.Join(Environment.NewLine, _tunnel?.Lines() ?? []));
+    }
+
+    void ShowTunnelLog()
+    {
+        if (_tunnel == null) return;
+        TunnelLog.Text = string.Join("\n", _tunnel.Lines());
+        TunnelLog.CaretIndex = TunnelLog.Text.Length;
+        if (!_tunnel.Running && _tunnel.Failure != null) TunnelNote.Text = _tunnel.Failure;
+        TunnelButtons();
+    }
+
+    void TunnelButtons()
+    {
+        bool on = _tunnel is { Running: true };
+        TunnelStartButton.IsEnabled = !on;
+        TunnelStopButton.IsEnabled = on;
+        TunnelInstallButton.IsEnabled = !on;
     }
 
     static string Plain(string result) => result switch

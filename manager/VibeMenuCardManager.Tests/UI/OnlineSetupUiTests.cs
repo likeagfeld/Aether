@@ -398,4 +398,99 @@ public class OnlineSetupUiTests
             return 0;
         });
     }
+
+    // ---- Aether's own NetLink tunnel on this Windows PC: Manage's tunnel card ----
+
+    sealed class TunnelChild(Action<string> line) : IChild
+    {
+        readonly TaskCompletionSource<int> _exit = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public bool Killed;
+        public Task<int> Exited => _exit.Task;
+        public void Say(string s) => line(s);
+        public void Kill() { Killed = true; _exit.TrySetResult(-1); }
+        public void Dispose() { }
+    }
+
+    sealed class TunnelLauncher : IChildLauncher
+    {
+        public readonly List<(ChildSpec Spec, TunnelChild Child)> Started = [];
+        public IChild Start(ChildSpec spec, Action<string> line) { var c = new TunnelChild(line); Started.Add((spec, c)); return c; }
+    }
+
+    [Fact]
+    public async Task Manage_on_Windows_installs_starts_and_stops_the_own_tunnel_with_its_live_log()
+    {
+        await HeadlessApp.Run(async () =>
+        {
+            using var r = new Rig();
+            var ports = new Dictionary<string, PortState> { ["COM1"] = PortState.Free, ["COM3"] = PortState.Busy };
+            var launcher = new TunnelLauncher();
+            int installs = 0;
+            string? startedCom = null;
+            var w = new OnlineSetupWindow(new OnlineSetupDeps
+            {
+                NewRemote = _ => throw new InvalidOperationException(),
+                NewLocal = o => new LocalSetup(new LocalSetupTests.FakeRunner((_, _, _) => new(0, "", "")), o, delay: (_, _) => Task.CompletedTask),
+                FindPython = _ => Task.FromResult(r.Python),
+                ThisOs = LocalOs.Windows,
+                CopyText = t => { r.Copied.Add(t); return Task.CompletedTask; },
+                Tunnel = new OwnTunnelDeps
+                {
+                    Root = Path.Combine(r.Dir, "aether-netlink"),
+                    Install = _ => { installs++; var d = Path.Combine(r.Dir, "aether-netlink", "tunnel"); Directory.CreateDirectory(d); File.WriteAllText(Path.Combine(d, "tunnel.py"), ""); return Task.FromResult(new TunnelDownload(new string('a', 40), "")); },
+                    Ports = () => ports.Keys.ToList(),
+                    CheckPort = c => ports[c],
+                    NewSupervisor = (py, com) => { startedCom = com; return new TunnelSupervisor(launcher, [new ChildSpec("tunnel", py, ["tunnel.py"], r.Dir)], Path.Combine(r.Dir, "t.log")); },
+                },
+            });
+            r.W = w;
+            w.InstallRoot.Text = r.Dir;
+            w.Show();
+            await w.Start(manage: true);
+            Assert.Equal(OnlineSetupWindow.Page.Manage, w.Current);
+            Assert.True(w.TunnelCard.IsVisible);
+            Assert.Equal(["COM1", "COM3"], w.TunnelPorts.Items.Cast<string>());
+
+            Assert.True(await w.InstallTunnel());
+            Assert.Equal(1, installs);
+            Assert.Contains("aaaaaaa", w.TunnelNote.Text);
+
+            w.TunnelPorts.SelectedItem = "COM3";                   // the user's own netlink.py holds it
+            Assert.False(await w.StartTunnel());
+            Assert.Empty(launcher.Started);
+            Assert.Contains("COM3", w.TunnelNote.Text);
+            Assert.Contains("Close it", w.TunnelNote.Text);
+
+            w.TunnelPorts.SelectedItem = "COM1";
+            Assert.True(await w.StartTunnel());
+            Assert.Equal("COM1", startedCom);
+            Assert.Equal(r.Python.Path, Assert.Single(launcher.Started).Spec.File);
+            Assert.False(w.TunnelStartButton.IsEnabled);
+            Assert.True(w.TunnelStopButton.IsEnabled);
+            launcher.Started[0].Child.Say("Modem found at COM1");
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Assert.Contains("[tunnel] Modem found at COM1", w.TunnelLog.Text);
+
+            await w.CopyTunnelLog();
+            Assert.Contains("[tunnel] Modem found at COM1", Assert.Single(r.Copied));
+
+            await w.StopTunnel();
+            Assert.True(launcher.Started[0].Child.Killed);
+            Assert.True(w.TunnelStartButton.IsEnabled);
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task The_tunnel_card_is_only_on_Windows()
+    {
+        await HeadlessApp.Run(async () =>
+        {
+            using var r = new Rig();
+            var w = r.Make(LocalOs.Linux, pick: null);
+            Assert.False(w.TunnelCard.IsVisible);
+            await Task.Yield();
+            return 0;
+        });
+    }
 }
