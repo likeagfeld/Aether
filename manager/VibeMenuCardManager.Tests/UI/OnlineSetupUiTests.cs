@@ -506,6 +506,7 @@ public class OnlineSetupUiTests
         public Action<UiSettings>? SaveSettings;
         public int Installs;
         public string? InstallFails, VenvProblem;
+        public OnlineHelperController? Shared;
         public LocalOptions? LastOptions;
         public OnlineSetupWindow W = null!;
 
@@ -541,6 +542,7 @@ public class OnlineSetupUiTests
                     Ports = () => Ports.Keys.ToList(),
                     CheckPort = c => Ports[c],
                     NewSupervisor = com => new TunnelSupervisor(Launcher, [new ChildSpec("tunnel", "venv-python", ["tunnel.py"], R.Dir)], Path.Combine(R.Dir, "t.log")),
+                    Shared = Shared,
                 },
             });
             R.W = W;
@@ -729,6 +731,29 @@ public class OnlineSetupUiTests
             await w.Start(manage: false);
             Assert.False(await w.Install());
             Assert.Contains("did not install into its virtual environment", w.TunnelNote.Text);
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task The_top_bar_and_Manage_share_one_tunnel_and_closing_Manage_leaves_it_running()
+    {
+        await HeadlessApp.Run(async () =>
+        {
+            using var first = new TunnelRig();
+            var w1 = await first.Make();
+            var ctl = w1.TunnelController!;
+            Assert.True(await w1.StartTunnel());
+            Assert.Equal(HelperState.Running, ctl.State);
+            using var second = new TunnelRig { Shared = ctl };
+            var w2 = await second.Make();
+            Assert.Same(ctl, w2.TunnelController);
+            Assert.Equal("Running: helper ✓ tunnel ✓ (COM1)", w2.TunnelState.Text);   // the same tunnel, not a second one
+            Assert.True(await w2.StartTunnel());
+            Assert.Single(first.Launcher.Started);
+            w2.Close();
+            Assert.True(ctl.Running);                                                  // a shared one is not stopped
+            await ctl.StopAsync();
             return 0;
         });
     }
