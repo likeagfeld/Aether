@@ -119,13 +119,15 @@ static int auth_once(uint16_t *status)
 }
 
 /* A stale type (or a command the CD block did not take) is tried again, AUTH and all: the held buffers clear and the next
- * AUTH reads the disc. A GET_AUTH that never answers is not: its 10 s cap is the answer, a retry would make it 30 s. */
+ * AUTH reads the disc (om_cd_reset between tries). A GET_AUTH that never answers is not: its 10 s cap is the answer, a retry would make it 30 s. */
 int om_cd_auth(uint16_t *status)
 {
-    int rc = 0, t;
-    for (t = 0; t < OM_CD_AUTH_TRIES; t++)
+    int rc = 0, t, reset_rc[4];
+    for (t = 0; t < OM_CD_AUTH_TRIES; t++) {
+        if (t) om_cd_reset(reset_rc);                    /* the held buffers cleared before AUTH again (R11 #20) */
         if ((rc = auth_once(status)) == 0 || rc == OM_CD_E_AUTH)
             break;
+    }
     return rc;
 }
 

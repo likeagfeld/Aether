@@ -29,6 +29,8 @@ int main(void)
     CHECK(s_polls > 0 && s_polls <= 3 * s_half);
     /* the display off: VBLANK never rises; the wait ends after one field on the FRC (R11 #20 2026-12-11: 40 ms
      * stretched every cap counted in these waits 2.4x, the boot's 30 s to ~72 s), never millions of polls */
+    CHECK_INT(OM_VBWAIT_NTSC_US, 16683u * 5u / 4u);         /* 1.25 fields (R11 #20): a margin for entering at the edge */
+    CHECK_INT(OM_VBWAIT_PAL_US, 20000u * 5u / 4u);
     s_mode = 1; s_polls = 0; s_frc = 0;
     om_txt_wait_vblank();
     us = s_polls * 30u * 2976u / 10000u;                   /* FRC ticks -> us at clock/8 (frcgap.h us10k 2,976) */

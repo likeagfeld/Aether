@@ -21,7 +21,7 @@ static long s_lat, s_every, s_tick, s_ehst_at, s_next_arrive;
 static int32_t s_sct, s_get, s_play_left;
 static volatile uint32_t s_fifo;
 static const uint16_t *s_auth;
-static int s_auth_n, s_auth_i, s_auth_starts;
+static int s_auth_n, s_auth_i, s_auth_starts, s_selector_resets;
 
 void fk_reset(long ehst_latency, long arrive_every)
 {
@@ -35,7 +35,7 @@ void fk_reset(long ehst_latency, long arrive_every)
     s_sct = s_get = s_play_left = 0;
     fk_cmdbusy = 0;
     memset((void *)fk_cr, 0, sizeof fk_cr);
-    s_auth = 0; s_auth_n = s_auth_i = s_auth_starts = 0;
+    s_auth = 0; s_auth_n = s_auth_i = s_auth_starts = s_selector_resets = 0;
 }
 
 void fk_add_sectors(int32_t n) { s_sct += n; }
@@ -44,6 +44,7 @@ long fk_ticks(void) { return s_tick; }
 
 void fk_auth_script(const uint16_t *status, int n) { s_auth = status; s_auth_n = n; s_auth_i = 0; }
 int fk_auth_starts(void) { return s_auth_starts; }
+int fk_selector_resets(void) { return s_selector_resets; }
 
 static void tick(void)
 {
@@ -111,7 +112,7 @@ static Sint32 ok(uint16_t mask)
 }
 
 Sint32 CDC_AbortFile(void) { Sint32 e = ok(0); if (!e) s_hirq |= CDC_HIRQ_EFLS; return e; }
-Sint32 CDC_ResetSelector(Sint32 rflag, Sint32 bufno) { Sint32 e; (void)rflag; (void)bufno; e = ok(0); if (!e) { s_sct = 0; s_hirq |= CDC_HIRQ_ESEL; } return e; }
+Sint32 CDC_ResetSelector(Sint32 rflag, Sint32 bufno) { Sint32 e; (void)rflag; (void)bufno; e = ok(0); if (!e) { s_sct = 0; s_selector_resets++; s_hirq |= CDC_HIRQ_ESEL; } return e; }
 Sint32 CDC_SetSctLen(Sint32 g, Sint32 p) { (void)g; (void)p; return ok(0); }
 Sint32 CDC_GetPeriStat(CdcStat *stat) { memset(stat, 0, sizeof *stat); return CDC_ERR_PERI; }
 Sint32 CDC_GetCurStat(CdcStat *stat)                          /* Get CD Status (command 0x00, mask 0) */

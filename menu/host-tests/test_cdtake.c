@@ -114,10 +114,12 @@ static void auth_retry(void)
     CHECK_INT(om_cd_auth(&st), 0);                             /* RED before: OM_CD_E_AUTHTYPE on the first 2 */
     CHECK_INT(st, 4);
     CHECK_INT(fk_auth_starts(), 2);                            /* AUTH (0xE000) issued again for the retry */
+    CHECK_INT(fk_selector_resets(), 1);                        /* R11 #20: the held buffers cleared before it (om_cd_reset) */
     fk_reset(0, 0);
     fk_auth_script(stale, 5);
     CHECK_INT(om_cd_auth(&st), OM_CD_E_AUTHTYPE);              /* stale every try: it fails, after the tries */
     CHECK_INT(fk_auth_starts(), OM_CD_AUTH_TRIES);
+    CHECK_INT(fk_selector_resets(), OM_CD_AUTH_TRIES - 1);
     fk_reset(0, 0);
 }
 
