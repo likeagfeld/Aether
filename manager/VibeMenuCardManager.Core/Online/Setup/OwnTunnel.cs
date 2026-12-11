@@ -16,6 +16,9 @@ namespace VibeMenuCardManager.Core.Online.Setup;
 /// <summary>What an install fetched: the commit, and eaudunord's default netlink_config.ini at that commit.</summary>
 public sealed record TunnelDownload(string Commit, string UpstreamConfig);
 
+/// <summary>Setting up the own tunnel failed; the message says why in plain words.</summary>
+public sealed class TunnelSetupException(string message) : Exception(message);
+
 public static class OwnTunnel
 {
     public const string Repo = "eaudunord/Netlink";
@@ -126,10 +129,61 @@ public static class OwnTunnel
             },
         };
 
-    /// <summary>What Start runs: the helper (unless it is up already, e.g. as its Scheduled Task: two would fight over
-    /// port 20011), then the tunnel.</summary>
-    public static IReadOnlyList<ChildSpec> StartSpecs(string python, string root, string com, string helperDir, bool helperUp) =>
-        helperUp ? [TunnelSpec(python, root, com)] : [HelperSpec(python, helperDir), TunnelSpec(python, root, com)];
+    /// <summary>What Start runs, both with our venv's python and its Scripts first on PATH (so netlink.py's own
+    /// "pip install pystun3" fallback could only ever reach the venv): the helper (unless it is up already, e.g. as
+    /// its Scheduled Task: two would fight over port 20011), then the tunnel.</summary>
+    public static IReadOnlyList<ChildSpec> StartSpecs(string root, string com, string helperDir, bool helperUp)
+    {
+        var py = VenvPython(root);
+        var env = new Dictionary<string, string>
+        {
+            ["PATH"] = Path.GetDirectoryName(py)! + Path.PathSeparator + (Environment.GetEnvironmentVariable("PATH") ?? ""),
+            ["VIRTUAL_ENV"] = VenvDir(root),
+            ["PIP_DISABLE_PIP_VERSION_CHECK"] = "1",
+        };
+        var tunnel = TunnelSpec(py, root, com) with { Env = env };
+        return helperUp ? [tunnel] : [HelperSpec(py, helperDir) with { Env = env }, tunnel];
+    }
+
+    // ---- the tunnel's own Python packages, in <root>\venv (never the user's Python) ----
+
+    /// <summary>What netlink.py, tunnel.py and modemClass.py import beyond the standard library: pyserial (serial),
+    /// requests, and pystun3 (stun), which netlink.py otherwise pip-installs into whatever Python runs it.</summary>
+    public static readonly IReadOnlyList<string> Packages = ["pyserial", "requests", "pystun3"];
+
+    public static string VenvDir(string root) => Path.Combine(root, "venv");
+    public static string VenvPython(string root) => OperatingSystem.IsWindows()
+        ? Path.Combine(VenvDir(root), "Scripts", "python.exe")
+        : Path.Combine(VenvDir(root), "bin", "python");
+
+    /// <summary>Null when `python` can make a virtual environment (venv and ensurepip are there), else why not.</summary>
+    public static async Task<string?> CheckVenvSupportAsync(ILocalRunner run, string python, CancellationToken ct = default)
+    {
+        var r = await run.RunAsync(python, ["-c", "import venv, ensurepip"], null, ct);
+        return r.Ok ? null : $"{python} cannot make a virtual environment (its venv/ensurepip modules are missing), which Aether's own tunnel needs so nothing is installed into your Python. Install Python from python.org, or choose another python.exe.";
+    }
+
+    /// <summary>Makes &lt;root&gt;\venv with `python` (the only thing the user's Python is asked to do), then installs
+    /// Packages with the venv's own pip and checks they import. Throws TunnelSetupException, with the reason, on any
+    /// failure; nothing ever falls back to the user's Python or pip.</summary>
+    public static async Task PrepareVenvAsync(ILocalRunner run, string python, string root, CancellationToken ct = default)
+    {
+        var venv = VenvDir(root);
+        Directory.CreateDirectory(root);
+        var r = await run.RunAsync(python, ["-m", "venv", venv], null, ct);
+        var py = VenvPython(root);
+        if (!r.Ok || !File.Exists(py))
+            throw new TunnelSetupException($"{python} could not make the tunnel's virtual environment in {venv}: {Last(r)}. Nothing was installed into your Python.");
+        r = await run.RunAsync(py, ["-m", "pip", "install", "--disable-pip-version-check", "--no-input", .. Packages], null, ct);
+        if (!r.Ok)
+            throw new TunnelSetupException($"The tunnel's packages ({string.Join(", ", Packages)}) did not install into its virtual environment: {Last(r)}");
+        r = await run.RunAsync(py, ["-c", "import serial, requests, stun"], null, ct);
+        if (!r.Ok)
+            throw new TunnelSetupException($"The tunnel's virtual environment is missing a package: {Last(r)}");
+    }
+
+    static string Last(CommandResult r) =>
+        (r.Error + "\n" + r.Output).Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).LastOrDefault() ?? $"exit code {r.ExitCode}";
 
     /// <summary>Stops our children, then deletes our folder. Refuses any folder not named aether-netlink, so a
     /// user's own netlink folder can never be removed by mistake.</summary>

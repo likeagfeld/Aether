@@ -129,8 +129,8 @@ public class TunnelSupervisorTests : IDisposable
                       "--room", "-1", "--web-port", "7926", "--web-host", "auto"], h.Args);
         Assert.Equal(@"C:\h", h.WorkDir);
         Assert.NotNull(h.Ready);                                            // the tunnel waits for it to answer
-        Assert.Equal(["helper", "tunnel"], OwnTunnel.StartSpecs(@"C:\py\python.exe", @"C:\r", "COM3", @"C:\h", helperUp: false).Select(x => x.Name));
-        Assert.Equal(["tunnel"], OwnTunnel.StartSpecs(@"C:\py\python.exe", @"C:\r", "COM3", @"C:\h", helperUp: true).Select(x => x.Name));
+        Assert.Equal(["helper", "tunnel"], OwnTunnel.StartSpecs(@"C:\r", "COM3", @"C:\h", helperUp: false).Select(x => x.Name));
+        Assert.Equal(["tunnel"], OwnTunnel.StartSpecs(@"C:\r", "COM3", @"C:\h", helperUp: true).Select(x => x.Name));
     }
 
     [Fact]

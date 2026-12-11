@@ -149,20 +149,22 @@ public sealed partial class MainWindow
         return new OwnTunnelDeps
         {
             Root = root,
-            Install = async ct =>
+            Install = async (python, ct) =>
             {
                 using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
                 var got = await Core.Online.Setup.OwnTunnel.InstallFilesAsync(http, root, ct);
                 Core.Online.Setup.OwnTunnel.WriteConfig(root, got.UpstreamConfig);
+                await Core.Online.Setup.OwnTunnel.PrepareVenvAsync(new Core.Online.Setup.ProcessRunner(), python, root, ct);
                 return got;
             },
+            CheckVenv = python => Core.Online.Setup.OwnTunnel.CheckVenvSupportAsync(new Core.Online.Setup.ProcessRunner(), python),
             Ports = ports.Names,
             CheckPort = ports.Check,
-            NewSupervisor = (py, com) =>
+            NewSupervisor = com =>
             {
                 var helperDir = Path.Combine(_settings.OnlineSetupRoot ?? Core.Online.Setup.LocalOptions.DefaultRoot(Core.Online.Setup.LocalOs.Windows), "aether-sbhelper");
                 return new Core.Online.Setup.TunnelSupervisor(new Core.Online.Setup.ProcessLauncher(),
-                    Core.Online.Setup.OwnTunnel.StartSpecs(py, root, com, helperDir, Core.Online.Setup.LocalSetup.Listening(20011)),
+                    Core.Online.Setup.OwnTunnel.StartSpecs(root, com, helperDir, Core.Online.Setup.LocalSetup.Listening(20011)),
                     Core.Online.Setup.OwnTunnel.LogPath(root));
             },
         };

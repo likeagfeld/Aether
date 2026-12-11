@@ -57,12 +57,16 @@ public sealed class OnlineSetupDeps
 public sealed class OwnTunnelDeps
 {
     public required string Root { get; init; }
-    /// <summary>Downloads the latest tunnel (checked) and writes our netlink_config.ini.</summary>
-    public required Func<CancellationToken, Task<TunnelDownload>> Install { get; init; }
+    /// <summary>(the user's python) -> downloads the latest tunnel (checked), writes our netlink_config.ini and makes
+    /// the tunnel's own venv with that python (its packages installed there, never into that python).</summary>
+    public required Func<string, CancellationToken, Task<TunnelDownload>> Install { get; init; }
+    /// <summary>(python) -> null when it can make a venv, else why not; checked before anything is installed.</summary>
+    public Func<string, Task<string?>>? CheckVenv { get; init; }
     public required Func<IReadOnlyList<string>> Ports { get; init; }
     public required Func<string, PortState> CheckPort { get; init; }
-    /// <summary>(python, COM port) -> the supervisor that runs the helper (when not up already) and the tunnel.</summary>
-    public required Func<string, string, TunnelSupervisor> NewSupervisor { get; init; }
+    /// <summary>(COM port) -> the supervisor that runs the helper (when not up already) and the tunnel, both with the
+    /// tunnel's venv python.</summary>
+    public required Func<string, TunnelSupervisor> NewSupervisor { get; init; }
 }
 
 public sealed class OnlineSetupWindow : Window
@@ -687,6 +691,10 @@ public sealed class OnlineSetupWindow : Window
         Show(Page.Where);
     }
 
+    /// <summary>Tests: whether a field's problem line is shown, and its text.</summary>
+    public bool FieldProblemShown(string key) => _fieldErrors.TryGetValue(key, out var e) && e.IsVisible;
+    public string FieldProblemText(string key) => _fieldErrors.TryGetValue(key, out var e) ? e.Text ?? "" : "";
+
     bool FieldProblem(string key, string text)
     {
         Control? at = null;
@@ -787,6 +795,10 @@ public sealed class OnlineSetupWindow : Window
         var o = new LocalOptions(os, root, PythonFound?.Path, OwnTunnelHere ? null : NetlinkDir.Text?.Trim(), sudo);
         var problems = o.Validate();
         if (manage) { problems.Remove("sudo"); problems.Remove("python"); }
+        // Aether's own tunnel runs in its own venv: a Python that cannot make one is refused before anything is installed
+        if (!manage && OwnTunnelHere && !problems.ContainsKey("python") && o.Python != null && _d.Tunnel!.CheckVenv is { } venv
+            && await venv(o.Python) is { } noVenv)
+            problems["python"] = noVenv;
         if (problems.Count > 0)
         {
             sudo?.Dispose();
@@ -1038,14 +1050,15 @@ public sealed class OnlineSetupWindow : Window
     {
         if (_d.Tunnel is not { } t) return false;
         if (_tunnel is { Running: true }) { TunnelNote.Text = "Stop the tunnel first."; return false; }
-        SetBusy("Downloading the NetLink tunnel…");
+        if (PythonFound?.Path is not { } py) { TunnelNote.Text = "Python 3 was not found: install it, or choose python.exe."; return false; }
+        SetBusy("Downloading the NetLink tunnel and setting up its own Python packages…");
         try
         {
-            var got = await t.Install(CancellationToken.None);
+            var got = await t.Install(py, CancellationToken.None);
             TunnelNote.Text = "The NetLink tunnel is installed (eaudunord/Netlink at " + got.Commit[..7] + ").";
             return true;
         }
-        catch (Exception e) when (e is HttpRequestException or InvalidDataException or IOException or UnauthorizedAccessException or TaskCanceledException or System.Text.Json.JsonException)
+        catch (Exception e) when (e is TunnelSetupException or HttpRequestException or InvalidDataException or IOException or UnauthorizedAccessException or TaskCanceledException or System.Text.Json.JsonException)
         {
             TunnelNote.Text = "The tunnel was not installed: " + e.Message;
             return false;
@@ -1060,7 +1073,6 @@ public sealed class OnlineSetupWindow : Window
         if (_tunnel is { Running: true }) return true;
         if (!File.Exists(System.IO.Path.Combine(OwnTunnel.TunnelDir(t.Root), "tunnel.py"))) { TunnelNote.Text = "Install the tunnel first."; return false; }
         if (TunnelPorts.SelectedItem is not string com) { TunnelNote.Text = "Choose the modem's COM port."; return false; }
-        if (PythonFound?.Path is not { } py) { TunnelNote.Text = "Python 3 was not found: install it, or choose python.exe."; return false; }
         var state = t.CheckPort(com);
         if (state != PortState.Free)
         {
@@ -1069,7 +1081,7 @@ public sealed class OnlineSetupWindow : Window
             return false;
         }
         if (_d.Settings is { } s) { s.OnlineTunnelCom = com; s.Save(); }
-        _tunnel = t.NewSupervisor(py, com);
+        _tunnel = t.NewSupervisor(com);
         _tunnel.Line += _ => Dispatcher.UIThread.Post(ShowTunnelLog);
         _tunnelCom = com;
         TunnelNote.Text = "";

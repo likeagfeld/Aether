@@ -426,6 +426,7 @@ public class OnlineSetupUiTests
             var ports = new Dictionary<string, PortState> { ["COM1"] = PortState.Free, ["COM3"] = PortState.Busy };
             var launcher = new TunnelLauncher();
             int installs = 0;
+            string? installedWith = null;
             string? startedCom = null;
             var w = new OnlineSetupWindow(new OnlineSetupDeps
             {
@@ -437,10 +438,10 @@ public class OnlineSetupUiTests
                 Tunnel = new OwnTunnelDeps
                 {
                     Root = Path.Combine(r.Dir, "aether-netlink"),
-                    Install = _ => { installs++; var d = Path.Combine(r.Dir, "aether-netlink", "tunnel"); Directory.CreateDirectory(d); File.WriteAllText(Path.Combine(d, "tunnel.py"), ""); return Task.FromResult(new TunnelDownload(new string('a', 40), "")); },
+                    Install = (py, _) => { installs++; installedWith = py; var d = Path.Combine(r.Dir, "aether-netlink", "tunnel"); Directory.CreateDirectory(d); File.WriteAllText(Path.Combine(d, "tunnel.py"), ""); return Task.FromResult(new TunnelDownload(new string('a', 40), "")); },
                     Ports = () => ports.Keys.ToList(),
                     CheckPort = c => ports[c],
-                    NewSupervisor = (py, com) => { startedCom = com; return new TunnelSupervisor(launcher, [new ChildSpec("tunnel", py, ["tunnel.py"], r.Dir)], Path.Combine(r.Dir, "t.log")); },
+                    NewSupervisor = com => { startedCom = com; return new TunnelSupervisor(launcher, [new ChildSpec("tunnel", "venv-python", ["tunnel.py"], r.Dir)], Path.Combine(r.Dir, "t.log")); },
                 },
             });
             r.W = w;
@@ -464,7 +465,8 @@ public class OnlineSetupUiTests
             w.TunnelPorts.SelectedItem = "COM1";
             Assert.True(await w.StartTunnel());
             Assert.Equal("COM1", startedCom);
-            Assert.Equal(r.Python.Path, Assert.Single(launcher.Started).Spec.File);
+            Assert.Equal("venv-python", Assert.Single(launcher.Started).Spec.File);   // the venv's, never the user's Python
+            Assert.Equal(r.Python.Path, installedWith);                                  // the user's Python only makes the venv
             Assert.False(w.TunnelStartButton.IsEnabled);
             Assert.True(w.TunnelStopButton.IsEnabled);
             launcher.Started[0].Child.Say("Modem found at COM1");
@@ -502,6 +504,7 @@ public class OnlineSetupUiTests
         public string? SavePath;
         public UiSettings? Settings;
         public int Installs;
+        public string? InstallFails, VenvProblem;
         public LocalOptions? LastOptions;
         public OnlineSetupWindow W = null!;
 
@@ -531,10 +534,11 @@ public class OnlineSetupUiTests
                 Tunnel = new OwnTunnelDeps
                 {
                     Root = Path.Combine(R.Dir, "aether-netlink"),
-                    Install = _ => { Installs++; return Task.FromResult(new TunnelDownload(new string('a', 40), "")); },
+                    Install = (_, _) => { Installs++; return InstallFails != null ? Task.FromException<TunnelDownload>(new TunnelSetupException(InstallFails)) : Task.FromResult(new TunnelDownload(new string('a', 40), "")); },
+                    CheckVenv = _ => Task.FromResult(VenvProblem),
                     Ports = () => Ports.Keys.ToList(),
                     CheckPort = c => Ports[c],
-                    NewSupervisor = (py, com) => new TunnelSupervisor(Launcher, [new ChildSpec("tunnel", py, ["tunnel.py"], R.Dir)], Path.Combine(R.Dir, "t.log")),
+                    NewSupervisor = com => new TunnelSupervisor(Launcher, [new ChildSpec("tunnel", "venv-python", ["tunnel.py"], R.Dir)], Path.Combine(R.Dir, "t.log")),
                 },
             });
             R.W = W;
@@ -696,6 +700,36 @@ public class OnlineSetupUiTests
             Assert.True(t.Launcher.Started[0].Child.Killed);
             Assert.False(Directory.Exists(Path.Combine(t.R.Dir, "aether-netlink")));
             Assert.Equal("Stopped", w.TunnelState.Text);
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task A_Python_without_venv_support_is_refused_before_anything_is_installed()
+    {
+        await HeadlessApp.Run(async () =>
+        {
+            using var t = new TunnelRig { VenvProblem = "C:\\Python312\\python.exe cannot make a virtual environment" };
+            var w = await t.Make();
+            await w.Start(manage: false);
+            Assert.Equal(OnlineSetupWindow.Page.Where, w.Current);
+            Assert.True(w.FieldProblemShown("python"));
+            Assert.Contains("virtual environment", w.FieldProblemText("python"));
+            Assert.Equal(0, t.Installs);
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task A_failed_venv_install_is_said_plainly_and_Install_does_not_report_ready()
+    {
+        await HeadlessApp.Run(async () =>
+        {
+            using var t = new TunnelRig { InstallFails = "The tunnel's packages (pyserial, requests, pystun3) did not install into its virtual environment: no network" };
+            var w = await t.Make();
+            await w.Start(manage: false);
+            Assert.False(await w.Install());
+            Assert.Contains("did not install into its virtual environment", w.TunnelNote.Text);
             return 0;
         });
     }

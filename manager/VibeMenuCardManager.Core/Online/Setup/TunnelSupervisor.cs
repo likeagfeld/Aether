@@ -13,6 +13,8 @@ namespace VibeMenuCardManager.Core.Online.Setup;
 public sealed record ChildSpec(string Name, string File, IReadOnlyList<string> Args, string WorkDir)
 {
     public Func<CancellationToken, Task<bool>>? Ready { get; init; }
+    /// <summary>Environment variables set for it (on top of the Card Manager's own).</summary>
+    public IReadOnlyDictionary<string, string>? Env { get; init; }
 }
 
 public interface IChild : IDisposable
@@ -48,6 +50,7 @@ public sealed class ProcessLauncher : IChildLauncher
         };
         foreach (var a in spec.Args) psi.ArgumentList.Add(a);
         psi.Environment["PYTHONUNBUFFERED"] = "1";
+        if (spec.Env != null) foreach (var (k, v) in spec.Env) psi.Environment[k] = v;
         var p = new Process { StartInfo = psi, EnableRaisingEvents = true };
         p.OutputDataReceived += (_, e) => { if (e.Data != null) line(e.Data); };
         p.ErrorDataReceived += (_, e) => { if (e.Data != null) line(e.Data); };
