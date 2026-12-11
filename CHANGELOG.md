@@ -3,22 +3,19 @@
 ## 0.3 (unreleased)
 
 ### Aether Online (experimental)
-- A lobby, rooms and online games that every Saturn in a room starts together, over a NetLink or XBAND modem and a DreamPi (or a PC running the NetLink tunnel), at 14,400 bps.
-- Saturn Bomberman (2 to 10 players, 1 on each Saturn), Winter Heat 4P (2 to 4), Die Hard Arcade 2P (2) and Guardian Heroes (2 to 6, 1 on each Saturn): R11's switchboard discs.
-- Play, watch or wait your turn: seats, a NEXT UP line and watchers, in public or private rooms of up to 16.
-- When a game ends, every Saturn goes back to the room by itself.
-- Idle players show in the lobby, and a room's game loads with its own box art.
-- Nothing dials at power-on unless **Go online at start** is turned on (off by default).
-- A phone page to see your room and swap players between seats and watchers.
+- Lobby and rooms over a NetLink or XBAND modem and a DreamPi or PC (14,400 bps): everyone starts together and returns to the room afterwards.
+- Games: Saturn Bomberman, Winter Heat 4P, Die Hard Arcade 2P, Guardian Heroes (R11's switchboard discs).
+- Play, watch or wait for the next game; public or private rooms; a phone page for seat swaps.
+- No dialling at power-on unless **Go online at start** is on.
 
 ### On the console
-- The game list keeps itself up to date: games added or removed, also inside folders, show up at the next start-up.
-- Faster start-up and launches, a smoother start-up animation, and long names that scroll.
+- The game list updates itself at start-up, including games inside folders.
+- Faster start-up and launches; long names scroll.
 
 ### Aether Card Manager
-- **Set up Aether Online** installs, tests, updates and removes the helper on a DreamPi or this computer, and shows its recent log.
-- **Make Aether Online discs...** makes a game's online disc from your own disc image, straight onto the open SD card. The games, their patches and whether each has been tested on a real Saturn come from R11's switchboard.
-- The XBAND & NetLink and Online Homebrew folders, with Add games, drag and drop, and **Gather from my folders...**.
+- **Set up Aether Online** installs and updates the helper on a DreamPi or this computer.
+- **Make Aether Online discs...** makes a game's online disc from your own image, straight onto the SD card, and shows **Update available** when a patch changes.
+- XBAND & NetLink and Online Homebrew folders.
 
 ## 0.2 (2026-11-30)
 
