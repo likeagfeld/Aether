@@ -30,14 +30,14 @@ public class OnlineUpdateTests
     /// feed's newer patch (version v0.2) for it.</summary>
     sealed record Setup(string Card, string Cue, byte[] Target, OnlineGames List, VibeMenuCardManager.Tests.Update.FakeHttp Http);
 
-    static Setup Make(TempCard card, TempCard pc, string version = "v0.2")
+    static Setup Make(TempCard card, TempCard pc, string version = "v0.2", bool manifest = true)
     {
         Directory.CreateDirectory(Path.Combine(card.Dir, "aether"));
         File.WriteAllBytes(Path.Combine(card.Dir, "aether", "GAMES.DB"), GamesDb.Write([], [], new Dictionary<string, string>(), 20261211));
         string oldDir = Path.Combine(card.Dir, "AetherOnlineGames", Old);
         OnlineDiscFixture.Make(oldDir, Old, 0x20EB4DDD, "SATURN BOMBERMAN");
         string oldT1 = Directory.GetFiles(oldDir, "*(Track 01).bin").Single();
-        File.WriteAllText(Path.Combine(card.Dir, "aether", OnlineManifest.Name),
+        if (manifest) File.WriteAllText(Path.Combine(card.Dir, "aether", OnlineManifest.Name),
             $$"""{"format":1,"discs":[{"disc":"SBBOMB","match_id":"20EB4DDD","track01":"AetherOnlineGames/{{Old}}/{{Path.GetFileName(oldT1)}}","track01_md5":"{{Md5(File.ReadAllBytes(oldT1))}}"}]}""");
         var raw = new byte[2352 * 40];
         for (int s = 0; s < 40; s++) Mode1Sector.Build(s, new byte[2048].Select((_, i) => (byte)(i + s)).ToArray(), raw.AsSpan(s * 2352, 2352));
@@ -223,5 +223,107 @@ public class OnlineUpdateTests
             Assert.True(gone);                                                  // the file is gone: it asks again
         }
         finally { CardBackup.RootOverrideForTests = null; UiSettings.PathOverrideForTests = null; }
+    }
+
+    // The user's card (2026-12-11): no /aether/ONLINE.MAN (discs put there by earlier flows), so neither the badge nor the
+    // update path knew the disc on the card, and Make refused it as a duplicate. Without ONLINE.MAN: the badge reads the
+    // md5 ONLINE.MD5 kept for the disc's Track 01 (same size and time: no read); Make reads the disc's Track 01 once and
+    // offers Update when it is not the feed's, or says it is up to date.
+    static MainWindow Win(Setup s, TempCard work)
+    {
+        var w = new MainWindow(removableDriveListForTests: () => []) { SystemVolumes = [], Ask = (_, _, _) => Task.FromResult(true) };
+        w.AllowFixedVolumeForTests(VolumeResolver.Resolve(s.Card).Id!);
+        w.SetOnlineListForTests(s.List);
+        w.OnlineWorkDirForTests = work.Dir;
+        w.UpdateHttpForTests = s.Http;
+        return w;
+    }
+
+    [Fact]
+    public async Task Without_ONLINE_MAN_Make_updates_an_old_disc_of_the_game_and_says_when_it_is_up_to_date()
+    {
+        using var card = new TempCard();
+        using var pc = new TempCard();
+        using var work = new TempCard();
+        using var backups = new TempCard();
+        using var settings = new TempCard();
+        var s = Make(card, pc, manifest: false);
+        CardBackup.RootOverrideForTests = backups.Dir;
+        UiSettings.PathOverrideForTests = Path.Combine(settings.Dir, "ui-settings.json");
+        try
+        {
+            var (made, saved) = await HeadlessApp.Run(async () =>
+            {
+                var w = Win(s, work);
+                w.Show();
+                w.OpenCard(s.Card);
+                string made = "";
+                w.MakeOnlinePrompt = async (_, m) =>
+                {
+                    m.SelectGame("SATURN BOMBERMAN");
+                    await m.CheckImage(s.Cue);
+                    await m.Make();
+                    made = m.ResultTitle.Text ?? "";
+                };
+                await w.MakeOnlineDiscs();
+                var staged = w.Load!.PendingOnlineDiscs.Single();
+                Assert.Equal("AetherOnlineGames/" + Old, staged.Replaces);                     // RED before: refused, a duplicate
+                await w.SaveChanges();
+                return (made, w.Status.Text ?? "");
+            });
+            Assert.StartsWith("Saved", saved);
+            Assert.Equal(s.Target, File.ReadAllBytes(Path.Combine(s.Card, "AetherOnlineGames", Old, Old + " (Track 01).bin")));
+        }
+        finally { CardBackup.RootOverrideForTests = null; UiSettings.PathOverrideForTests = null; }
+
+        // the disc on the card is the feed's already: nothing made, and it says so
+        using var card2 = new TempCard();
+        using var pc2 = new TempCard();
+        using var work2 = new TempCard();
+        using var backups2 = new TempCard();
+        var s2 = Make(card2, pc2, manifest: false);
+        string t1 = Directory.GetFiles(Path.Combine(s2.Card, "AetherOnlineGames", Old), "*(Track 01).bin").Single();
+        var s3 = s2 with { List = new OnlineGames { Games = [s2.List.Games[0] with { TargetMd5 = Md5(File.ReadAllBytes(t1)) }], Origin = "test" } };
+        CardBackup.RootOverrideForTests = backups2.Dir;
+        try
+        {
+            var (text, n) = await HeadlessApp.Run(async () =>
+            {
+                var w = Win(s3, work2);
+                w.Show();
+                w.OpenCard(s3.Card);
+                string text = "";
+                w.MakeOnlinePrompt = async (_, m) =>
+                {
+                    m.SelectGame("SATURN BOMBERMAN");
+                    await m.CheckImage(s3.Cue);
+                    await m.Make();
+                    text = m.Result.Text ?? "";
+                };
+                await w.MakeOnlineDiscs();
+                return (text, w.Load!.PendingOnlineDiscs.Count);
+            });
+            Assert.Contains("up to date", text);
+            Assert.Equal(0, n);
+        }
+        finally { CardBackup.RootOverrideForTests = null; }
+    }
+
+    [Fact]
+    public void Without_ONLINE_MAN_the_badge_uses_ONLINE_MD5s_md5_and_reads_no_disc()
+    {
+        using var card = new TempCard();
+        using var pc = new TempCard();
+        var s = Make(card, pc, manifest: false);
+        Assert.Empty(OnlineUpdates.Find(s.List, s.Card));                    // nothing known yet: no badge, no read
+        string t1 = Directory.GetFiles(Path.Combine(s.Card, "AetherOnlineGames", Old), "*(Track 01).bin").Single();
+        var fi = new FileInfo(t1);
+        string cardPath = "/AetherOnlineGames/" + Old + "/" + fi.Name;
+        File.WriteAllText(Path.Combine(s.Card, "aether", OnlineManifest.CacheName),
+            OnlineManifest.Md5Cache.Head + "\n" + $"{Md5(File.ReadAllBytes(t1))} {fi.Length} {OnlineManifest.Md5Cache.MtimeOf(fi)} {cardPath}" + "\n");
+        var u = Assert.Single(OnlineUpdates.Find(s.List, s.Card));          // RED before: ONLINE.MAN only
+        Assert.Equal("AetherOnlineGames/" + Old, u.Folder);
+        File.SetLastWriteTimeUtc(t1, fi.LastWriteTimeUtc.AddMinutes(1));     // the cache no longer describes it: not read, not shown
+        Assert.Empty(OnlineUpdates.Find(s.List, s.Card));
     }
 }

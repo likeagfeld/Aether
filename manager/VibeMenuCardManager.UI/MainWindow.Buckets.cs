@@ -225,7 +225,10 @@ public sealed partial class MainWindow
     {
         if (Load is not { Problem: null } load) return (false, "Open an Aether card first.");
         string to = OnlineIndex.Folder + "/" + found.Game.Folder;
-        var update = OnlineUpdateOf(found.Game);     // an update replaces the disc on the card (after it verifies, at Save)
+        // an update replaces the disc on the card (after it verifies, at Save); a card with no ONLINE.MAN: its disc's Track 01
+        // is read once here (OnlineUpdates.Check)
+        var (update, upToDate) = await Task.Run(() => Core.Online.OnlineUpdates.Check(found.Game, load.Root));
+        if (upToDate) return (false, $"{OnlineName(found.Game)} on the card is already up to date ({found.Game.Version}): nothing was made.");
         if (update == null && Directory.Exists(Path.Combine(load.Root, OnlineIndex.Folder, found.Game.Folder)))
             return (false, $"/{to} is already on the card: nothing was made (remove it first to make it again).");
         if (update == null && Core.Online.OnlinePatcher.SameGameOnCard(load.Root, found.Game.MatchId) is string other)

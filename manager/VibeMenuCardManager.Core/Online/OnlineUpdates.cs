@@ -35,16 +35,76 @@ public static class OnlineUpdates
 
     static string? S(JsonElement e, string k) => e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
 
-    /// <summary>The list's games with an update for the card at `root`: on the card (ONLINE.MAN), with another md5 than the feed's.</summary>
+    /// <summary>The card's online discs by match id: (card folder, Track 01 file); one ONLINE.IDX-style scan of the
+    /// AetherOnlineGames folder (each disc's payload read, no Track 01 read whole).</summary>
+    public static Dictionary<uint, (string Folder, string Track1)> CardDiscs(string root)
+    {
+        var o = new Dictionary<uint, (string, string)>();
+        string online = Path.Combine(root, Card.OnlineIndex.Folder);
+        try
+        {
+            if (!Directory.Exists(online)) return o;
+            foreach (var cue in Card.OnlineIndex.Cues(online))
+                if (Card.OnlineIndex.ReadDisc(cue) is { } d && Card.OnlineIndex.Track1(cue) is string t1 && File.Exists(t1))
+                    o.TryAdd(d.MatchId, ((Card.OnlineIndex.Folder + "/" + Path.GetRelativePath(online, Path.GetDirectoryName(cue)!)).Replace(Path.DirectorySeparatorChar, '/'), t1));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return o;
+    }
+
+    /// <summary>The md5 ONLINE.MD5 keeps for a Track 01 whose size and time are still the cached ones, else null (no read).</summary>
+    static string? CachedMd5(string root, Card.OnlineManifest.Md5Cache cache, string track1)
+    {
+        string cardPath = "/" + Path.GetRelativePath(root, track1).Replace(Path.DirectorySeparatorChar, '/');   // ONLINE.MD5's form
+        if (!cache.Old.TryGetValue(cardPath, out var e)) return null;
+        var fi = new FileInfo(track1);
+        return fi.Length == e.Size && Card.OnlineManifest.Md5Cache.MtimeOf(fi) == e.Mtime ? e.Md5 : null;
+    }
+
+    static OnlineUpdate Of(OnlineGame g, string folder) => new(g, folder, $"Update available: {g.Version} - {g.Changes}");
+
+    /// <summary>The list's games with an update for the card at `root`: on the card with another md5 than the feed's. The
+    /// md5 is ONLINE.MAN's, else ONLINE.MD5's while its size and time still match; a disc neither knows is not read (the
+    /// badge is cheap) and shows no update until Make reads it (Check).</summary>
     public static List<OnlineUpdate> Find(OnlineGames list, string root)
     {
         var card = CardMd5s(root);
         var o = new List<OnlineUpdate>();
+        Dictionary<uint, (string Folder, string Track1)>? discs = null;
+        Card.OnlineManifest.Md5Cache? cache = null;
         foreach (var g in list.Games)
-            if (g.Disc is string disc && g.TargetMd5 is string want && card.TryGetValue(disc, out var have) &&
-                !string.Equals(have.Md5, want, StringComparison.OrdinalIgnoreCase))
-                o.Add(new OnlineUpdate(g, have.Folder, $"Update available: {g.Version} - {g.Changes}"));
+        {
+            if (g.Disc is not string disc || g.TargetMd5 is not string want) continue;
+            if (card.TryGetValue(disc, out var have))
+            {
+                if (!string.Equals(have.Md5, want, StringComparison.OrdinalIgnoreCase)) o.Add(Of(g, have.Folder));
+                continue;
+            }
+            discs ??= CardDiscs(root);
+            if (!discs.TryGetValue(g.MatchId, out var d)) continue;
+            cache ??= Card.OnlineManifest.Md5Cache.Load(Path.Combine(root, "aether", Card.OnlineManifest.CacheName));
+            if (CachedMd5(root, cache, d.Track1) is string md5 && !string.Equals(md5, want, StringComparison.OrdinalIgnoreCase))
+                o.Add(Of(g, d.Folder));
+        }
         return o;
+    }
+
+    /// <summary>Make's check of a game already on the card under any folder: its Track 01 md5 (ONLINE.MAN's, ONLINE.MD5's,
+    /// else read once) against the feed's. (null, false): not on the card; (update, false): another version; (null, true):
+    /// the feed's already.</summary>
+    public static (OnlineUpdate? Update, bool UpToDate) Check(OnlineGame g, string root)
+    {
+        if (Find(new OnlineGames { Games = [g], Origin = "check" }, root).FirstOrDefault() is { } u) return (u, false);
+        if (g.TargetMd5 is not string want || !CardDiscs(root).TryGetValue(g.MatchId, out var d)) return (null, false);
+        var cache = Card.OnlineManifest.Md5Cache.Load(Path.Combine(root, "aether", Card.OnlineManifest.CacheName));
+        string md5 = CachedMd5(root, cache, d.Track1) ?? Md5Of(d.Track1);
+        return string.Equals(md5, want, StringComparison.OrdinalIgnoreCase) ? (null, true) : (Of(g, d.Folder), false);
+    }
+
+    static string Md5Of(string path)
+    {
+        using var f = File.OpenRead(path);
+        return Convert.ToHexStringLower(System.Security.Cryptography.MD5.HashData(f));
     }
 
     /// <summary>"1 online game has an update" / "N online games have updates", or null for none.</summary>
