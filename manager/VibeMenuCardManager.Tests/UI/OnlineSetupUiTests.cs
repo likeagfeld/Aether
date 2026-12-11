@@ -493,4 +493,151 @@ public class OnlineSetupUiTests
             return 0;
         });
     }
+
+    sealed class TunnelRig : IDisposable
+    {
+        public readonly Rig R = new();
+        public readonly Dictionary<string, PortState> Ports = new() { ["COM1"] = PortState.Free, ["COM3"] = PortState.Busy };
+        public readonly TunnelLauncher Launcher = new();
+        public string? SavePath;
+        public UiSettings? Settings;
+        public OnlineSetupWindow W = null!;
+
+        public async Task<OnlineSetupWindow> Make()
+        {
+            var tunnelDir = Path.Combine(R.Dir, "aether-netlink", "tunnel");
+            Directory.CreateDirectory(tunnelDir);
+            File.WriteAllText(Path.Combine(tunnelDir, "tunnel.py"), "");
+            W = new OnlineSetupWindow(new OnlineSetupDeps
+            {
+                NewRemote = _ => throw new InvalidOperationException(),
+                NewLocal = o => new LocalSetup(new LocalSetupTests.FakeRunner((_, _, _) => new(0, "", "")), o, delay: (_, _) => Task.CompletedTask),
+                FindPython = _ => Task.FromResult(R.Python),
+                ThisOs = LocalOs.Windows,
+                CopyText = t => { R.Copied.Add(t); return Task.CompletedTask; },
+                SaveAs = _ => Task.FromResult(SavePath),
+                Settings = Settings,
+                Tunnel = new OwnTunnelDeps
+                {
+                    Root = Path.Combine(R.Dir, "aether-netlink"),
+                    Install = _ => Task.FromResult(new TunnelDownload(new string('a', 40), "")),
+                    Ports = () => Ports.Keys.ToList(),
+                    CheckPort = c => Ports[c],
+                    NewSupervisor = (py, com) => new TunnelSupervisor(Launcher, [new ChildSpec("tunnel", py, ["tunnel.py"], R.Dir)], Path.Combine(R.Dir, "t.log")),
+                },
+            });
+            R.W = W;
+            W.InstallRoot.Text = R.Dir;
+            W.Show();
+            await W.Start(manage: true);
+            return W;
+        }
+
+        public void Say(string line)
+        {
+            Launcher.Started[^1].Child.Say(line);
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        }
+
+        public void Dispose() => R.Dispose();
+    }
+
+    [Fact]
+    public async Task The_tunnel_status_line_says_stopped_running_or_waiting_for_a_busy_port()
+    {
+        await HeadlessApp.Run(async () =>
+        {
+            using var t = new TunnelRig();
+            var w = await t.Make();
+            Assert.Equal("Stopped", w.TunnelState.Text);
+            w.TunnelPorts.SelectedItem = "COM3";
+            Assert.False(await w.StartTunnel());
+            Assert.Equal("Waiting: COM3 is in use by another program", w.TunnelState.Text);
+            w.TunnelPorts.SelectedItem = "COM1";
+            Assert.True(await w.StartTunnel());
+            Assert.Equal("Running on COM1", w.TunnelState.Text);
+            Assert.False(w.TunnelStartButton.IsEnabled);
+            Assert.True(w.TunnelStopButton.IsEnabled);
+            await w.StopTunnel();
+            Assert.Equal("Stopped", w.TunnelState.Text);
+            Assert.True(w.TunnelStartButton.IsEnabled);
+            Assert.False(w.TunnelStopButton.IsEnabled);
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task The_COM_port_is_remembered()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"vmcm-uisettings-{Guid.NewGuid():N}.json");
+        UiSettings.PathOverrideForTests = path;
+        try
+        {
+            await HeadlessApp.Run(async () =>
+            {
+                var s = UiSettings.Load();
+                s.OnlineTunnelCom = "COM3";
+                s.Save();
+                using (var t = new TunnelRig { Settings = s })
+                {
+                    var w = await t.Make();
+                    Assert.Equal("COM3", w.TunnelPorts.SelectedItem);
+                    w.TunnelPorts.SelectedItem = "COM1";
+                    Assert.True(await w.StartTunnel());
+                    await w.StopTunnel();
+                }
+                Assert.Equal("COM1", UiSettings.Load().OnlineTunnelCom);
+                return 0;
+            });
+        }
+        finally { UiSettings.PathOverrideForTests = null; if (File.Exists(path)) File.Delete(path); }
+    }
+
+    [Fact]
+    public async Task The_log_is_monospace_follows_new_lines_and_pauses_when_scrolled_up()
+    {
+        await HeadlessApp.Run(async () =>
+        {
+            using var t = new TunnelRig();
+            var w = await t.Make();
+            Assert.Contains("Consolas", w.TunnelLog.FontFamily.ToString());
+            Assert.True(await w.StartTunnel());
+            t.Say("one");
+            Assert.True(w.TunnelFollow.IsChecked);
+            Assert.Equal(w.TunnelLog.Text!.Length, w.TunnelLog.CaretIndex);
+            w.TunnelLog.CaretIndex = 0;
+            w.TunnelLog.RaiseEvent(new Avalonia.Input.PointerWheelEventArgs(w.TunnelLog, new Avalonia.Input.Pointer(Avalonia.Input.Pointer.GetNextFreeId(), Avalonia.Input.PointerType.Mouse, true),
+                w, default, 0, new Avalonia.Input.PointerPointProperties(), Avalonia.Input.KeyModifiers.None, new Avalonia.Vector(0, 1))
+                { RoutedEvent = InputElement.PointerWheelChangedEvent });
+            Assert.False(w.TunnelFollow.IsChecked);                     // scrolled up: paused
+            t.Say("two");
+            Assert.Contains("[tunnel] two", w.TunnelLog.Text);
+            Assert.Equal(0, w.TunnelLog.CaretIndex);                    // stays where the user is reading
+            w.TunnelFollow.IsChecked = true;                            // resume
+            Assert.Equal(w.TunnelLog.Text!.Length, w.TunnelLog.CaretIndex);
+            await w.StopTunnel();
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task The_log_is_copied_and_saved()
+    {
+        await HeadlessApp.Run(async () =>
+        {
+            using var t = new TunnelRig();
+            var w = await t.Make();
+            Assert.True(await w.StartTunnel());
+            t.Say("Modem found at COM1");
+            await w.CopyTunnelLog();
+            Assert.Contains("[tunnel] Modem found at COM1", Assert.Single(t.R.Copied));
+            t.SavePath = Path.Combine(t.R.Dir, "saved.log");
+            Assert.True(await w.SaveTunnelLog());
+            Assert.Contains("[tunnel] Modem found at COM1", File.ReadAllText(t.SavePath));
+            t.SavePath = null;                                          // cancelled
+            Assert.False(await w.SaveTunnelLog());
+            await w.StopTunnel();
+            return 0;
+        });
+    }
 }

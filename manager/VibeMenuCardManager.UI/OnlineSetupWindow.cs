@@ -49,6 +49,8 @@ public sealed class OnlineSetupDeps
     public Action<string?>? StateChanged { get; init; }
     /// <summary>Aether's own NetLink tunnel (Windows): Manage's tunnel card; null hides it.</summary>
     public OwnTunnelDeps? Tunnel { get; init; }
+    /// <summary>A save picker: suggested file name -> the chosen path, or null (cancelled).</summary>
+    public Func<string, Task<string?>>? SaveAs { get; init; }
 }
 
 /// <summary>Aether's own copy of eaudunord's NetLink tunnel, in its own folder (Core/Online/Setup/OwnTunnel.cs).</summary>
@@ -165,8 +167,13 @@ public sealed class OnlineSetupWindow : Window
     public readonly Button TunnelStartButton = new() { Content = "Start", Classes = { "primary" } };
     public readonly Button TunnelStopButton = new() { Content = "Stop", IsEnabled = false };
     public readonly Button TunnelCopyButton = new() { Content = "Copy log" };
+    public readonly Button TunnelSaveButton = new() { Content = "Save log…" };
     public readonly TextBox TunnelLog = Mono();
     public readonly TextBlock TunnelNote = new() { TextWrapping = TextWrapping.Wrap };
+    public readonly StatusDot TunnelDot = new();
+    public readonly TextBlock TunnelState = new() { Text = "Stopped", FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
+    /// <summary>The log follows new lines; scrolling up pauses it, ticking it again resumes.</summary>
+    public readonly CheckBox TunnelFollow = new() { Content = "Follow new lines", IsChecked = true };
     TunnelSupervisor? _tunnel;
 
     public readonly TextBlock Busy = new() { VerticalAlignment = VerticalAlignment.Center, FontSize = 12, TextWrapping = TextWrapping.Wrap };
@@ -204,6 +211,9 @@ public sealed class OnlineSetupWindow : Window
         TunnelStartButton.Click += async (_, _) => await StartTunnel();
         TunnelStopButton.Click += async (_, _) => await StopTunnel();
         TunnelCopyButton.Click += async (_, _) => await CopyTunnelLog();
+        TunnelSaveButton.Click += async (_, _) => await SaveTunnelLog();
+        TunnelLog.AddHandler(PointerWheelChangedEvent, (_, e) => { if (e.Delta.Y > 0) TunnelFollow.IsChecked = false; }, Avalonia.Interactivity.RoutingStrategies.Tunnel | Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: true);
+        TunnelFollow.IsCheckedChanged += (_, _) => { if (TunnelFollow.IsChecked == true) ScrollTunnelLogToEnd(); };
         Closed += (_, _) => { _ = _tunnel?.StopAsync(); };
         TestButton.Click += async (_, _) => await Test();
         PageLink.Click += (_, _) => { if (_target?.PageUrl is { } u) Open(u); };
@@ -558,13 +568,22 @@ public sealed class OnlineSetupWindow : Window
         ToolTip.SetTip(R11Toggle, "Available after the switch to R11's helper");
         var actions = new WrapPanel { Children = { ManageTestButton, RefreshButton, UpdateButton, LogButton, UninstallButton } };
         foreach (Control c in actions.Children) c.Margin = new Thickness(0, 0, 10, 8);
-        var tunnelButtons = new WrapPanel { Children = { TunnelPorts, TunnelInstallButton, TunnelStartButton, TunnelStopButton, TunnelCopyButton } };
+        TunnelStartButton.Padding = TunnelStopButton.Padding = new Thickness(18, 9);
+        TunnelStartButton.FontWeight = FontWeight.Bold;
+        TunnelNote.Bind(TextBlock.ForegroundProperty, "Muted");
+        TunnelDot.Fill("Placeholder");
+        var tunnelButtons = new WrapPanel { Children = { TunnelPorts, TunnelStartButton, TunnelStopButton, TunnelInstallButton } };
         foreach (Control c in tunnelButtons.Children) c.Margin = new Thickness(0, 0, 10, 8);
-        TunnelCard = Card(new StackPanel { Spacing = 8, Children =
+        var logBar = new WrapPanel { Children = { TunnelFollow, TunnelCopyButton, TunnelSaveButton } };
+        foreach (Control c in logBar.Children) c.Margin = new Thickness(0, 0, 10, 0);
+        TunnelLog.MinHeight = 160;
+        TunnelLog.PlaceholderText = "The tunnel's log appears here when it runs.";
+        TunnelCard = Card(new StackPanel { Spacing = 10, Children =
         {
             new TextBlock { Text = "NetLink tunnel (Aether's own copy)", FontWeight = FontWeight.SemiBold },
             Muted("eaudunord's netlink.py in its own folder, " + (_d.Tunnel?.Root ?? "") + ". A NetLink tunnel of your own is never changed or stopped: close it before Start.", 12),
-            tunnelButtons, TunnelNote, TunnelLog,
+            new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { TunnelDot, TunnelState } },
+            tunnelButtons, TunnelNote, logBar, TunnelLog,
         } });
         TunnelCard.IsVisible = false;
         return new StackPanel { Spacing = 16, Children = { ManageTitle, Card(grid), r11, TunnelCard, actions, ManageNote, LogText } };
@@ -1033,12 +1052,18 @@ public sealed class OnlineSetupWindow : Window
         if (TunnelPorts.SelectedItem is not string com) { TunnelNote.Text = "Choose the modem's COM port."; return Task.FromResult(false); }
         if (PythonFound?.Path is not { } py) { TunnelNote.Text = "Python 3 was not found: install it, or choose python.exe."; return Task.FromResult(false); }
         var state = t.CheckPort(com);
-        if (state != PortState.Free) { TunnelNote.Text = ComPorts.Explain(com, state); return Task.FromResult(false); }
+        if (state != PortState.Free)
+        {
+            TunnelNote.Text = ComPorts.Explain(com, state);
+            SetTunnelState(state == PortState.Busy ? $"Waiting: {com} is in use by another program" : $"Stopped: {com} is not on this PC", "Warn");
+            return Task.FromResult(false);
+        }
         if (_d.Settings is { } s) { s.OnlineTunnelCom = com; s.Save(); }
         _tunnel = t.NewSupervisor(py, com);
         _tunnel.Line += _ => Dispatcher.UIThread.Post(ShowTunnelLog);
         _tunnel.Start();
-        TunnelNote.Text = "The tunnel is running on " + com + ".";
+        _tunnelCom = com;
+        TunnelNote.Text = "";
         TunnelButtons();
         return Task.FromResult(true);
     }
@@ -1047,22 +1072,55 @@ public sealed class OnlineSetupWindow : Window
     {
         if (_tunnel == null) return;
         await _tunnel.StopAsync();
-        TunnelNote.Text = "The tunnel is stopped.";
+        TunnelNote.Text = "";
         ShowTunnelLog();
     }
 
+    string TunnelLogText() => string.Join(Environment.NewLine, _tunnel?.Lines() ?? []);
+
     public async Task CopyTunnelLog()
     {
-        if (_d.CopyText != null) await _d.CopyText(string.Join(Environment.NewLine, _tunnel?.Lines() ?? []));
+        if (_d.CopyText != null) await _d.CopyText(TunnelLogText());
     }
+
+    /// <summary>Save log…: the log so far to a file the user picks (for a bug report); false when cancelled or failed.</summary>
+    public async Task<bool> SaveTunnelLog()
+    {
+        var name = "aether-netlink-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture) + ".log";
+        string? path = _d.SaveAs != null ? await _d.SaveAs(name) : await SaveWithPicker(name);
+        if (string.IsNullOrWhiteSpace(path)) return false;
+        try { await File.WriteAllTextAsync(path, TunnelLogText() + Environment.NewLine); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { TunnelNote.Text = "The log was not saved: " + e.Message; return false; }
+        TunnelNote.Text = "The log was saved to " + path + ".";
+        return true;
+    }
+
+    async Task<string?> SaveWithPicker(string name)
+    {
+        var f = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions { Title = "Save the tunnel's log", SuggestedFileName = name, DefaultExtension = "log" });
+        return f?.TryGetLocalPath();
+    }
+
+    string? _tunnelCom;
 
     void ShowTunnelLog()
     {
         if (_tunnel == null) return;
+        int keep = TunnelLog.CaretIndex;
         TunnelLog.Text = string.Join("\n", _tunnel.Lines());
-        TunnelLog.CaretIndex = TunnelLog.Text.Length;
+        if (TunnelFollow.IsChecked == true) ScrollTunnelLogToEnd();
+        else TunnelLog.CaretIndex = Math.Min(keep, TunnelLog.Text.Length);
         if (!_tunnel.Running && _tunnel.Failure != null) TunnelNote.Text = _tunnel.Failure;
         TunnelButtons();
+    }
+
+    void ScrollTunnelLogToEnd() => TunnelLog.CaretIndex = TunnelLog.Text?.Length ?? 0;
+
+    void SetTunnelState(string text, string color)
+    {
+        TunnelState.Text = text;
+        TunnelDot.Fill(color);
+        TunnelState.Bind(TextBlock.ForegroundProperty, color == "Placeholder" ? "Text" : color);
     }
 
     void TunnelButtons()
@@ -1071,6 +1129,9 @@ public sealed class OnlineSetupWindow : Window
         TunnelStartButton.IsEnabled = !on;
         TunnelStopButton.IsEnabled = on;
         TunnelInstallButton.IsEnabled = !on;
+        if (on) SetTunnelState("Running on " + _tunnelCom, "Green");
+        else if (_tunnel?.Failure is { } f) SetTunnelState("Stopped: " + f, "Warn");
+        else SetTunnelState("Stopped", "Placeholder");
     }
 
     static string Plain(string result) => result switch
