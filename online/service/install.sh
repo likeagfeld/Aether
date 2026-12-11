@@ -63,7 +63,7 @@ if [ -n "$NL" ]; then
     if [ "$DRY" = 1 ]; then say "would route 7926 in $CONFIG:"; "$PY" "$SVC" ensure-routes "$CONFIG" --dry-run | sed 's/^/aether-install:   /' || true
     else
         NEW=0; [ -f "$CONFIG" ] || NEW=1
-        "$PY" "$DEST/aether_service.py" add-dial-code "$CONFIG"
+        "$PY" "$DEST/aether_service.py" add-dial-code "$CONFIG" --backup
         [ "$NEW" = 1 ] && [ "$OS" = Linux ] && chown "$U" "$CONFIG"
         printf '%s\n' "$CONFIG" > "$DEST/netlink-config.txt"
     fi

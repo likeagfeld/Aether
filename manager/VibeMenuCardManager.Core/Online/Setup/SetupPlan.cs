@@ -61,10 +61,10 @@ public sealed class SetupPlan
         // online/service's PC installers (Windows, Linux, Mac)
         (new(@"^would copy sbhelper\.py and aether_service\.py to (.+)$", RegexOptions.Compiled), "Copy the helper's files to {1}."),
         (new(@"^would add \[server:7926\] -> \S+ to (.+?) \(", RegexOptions.Compiled),
-            "Add dial code 7926 to {1}, pointing at the helper."),
+            "Add dial code 7926 to {1}, pointing at the helper. A dated backup of the file is kept first."),
         (new(@"^would: Register-ScheduledTask '([^']+)'", RegexOptions.Compiled),
             "Start the helper when you log on to Windows (the scheduled task \"{1}\")."),
-        (new(@"^would route 7926 in (.+):$", RegexOptions.Compiled), "Add dial code 7926 to {1}, pointing at the helper (other entries left as they are)."),
+        (new(@"^would route 7926 in (.+):$", RegexOptions.Compiled), "Add dial code 7926 to {1}, pointing at the helper (other entries left as they are). A dated backup of the file is kept first."),
         (new(@"^would: (add|repoint) \[server:", RegexOptions.Compiled), null),
         (new(@"^(helper|port|old)=", RegexOptions.Compiled), null),
         (new(@"^would write \S+aether-sbhelper\.service$", RegexOptions.Compiled),

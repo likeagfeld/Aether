@@ -794,9 +794,10 @@ def service_status(folder):
             "source": configured_source(folder)}
 
 
-def add_dial_code(path):
-    """[server:7926] once (and a 199469 of ours repointed to the same helper). False when nothing changed."""
-    return ensure_routes(path)["data"] is not None
+def add_dial_code(path, backup=False):
+    """[server:7926] once (and a 199469 of ours repointed to the same helper). False when nothing changed. backup: a dated
+    copy of the user's file first (netlink_config.ini.bak-aether-<time>), only when something changes."""
+    return ensure_routes(path, backup=backup)["data"] is not None
 
 
 def remove_dial_code(path, backup=False):
@@ -811,7 +812,21 @@ def remove_dial_code(path, backup=False):
         write_in_place(path, new)
     else:
         os.remove(path)
+    drop_same_backups(path, new)
     return True
+
+
+def drop_same_backups(path, data):
+    """Our install-time copies (PATH.bak-aether-*) that hold exactly the file as now restored: no longer needed. Any
+    other backup, and every file not of ours, is left alone."""
+    d, name = os.path.split(os.path.abspath(path))
+    for n in os.listdir(d or "."):
+        if n.startswith(name + ".bak-aether-"):
+            p = os.path.join(d, n)
+            with open(p, "rb") as f:
+                same = f.read() == data
+            if same:
+                os.remove(p)
 
 
 def main(argv=None):
@@ -830,7 +845,9 @@ def main(argv=None):
                    "file, else aether)" % SOURCE_FILE)
     st = sub.add_parser("status")
     st.add_argument("--dir", default=here)
-    sub.add_parser("add-dial-code").add_argument("config")
+    ad = sub.add_parser("add-dial-code")
+    ad.add_argument("config")
+    ad.add_argument("--backup", action="store_true", help="a dated copy of the file before a change")
     rm = sub.add_parser("remove-dial-code")
     rm.add_argument("config")
     rm.add_argument("--backup", action="store_true", help="a dated copy of the file before a change")
@@ -869,7 +886,7 @@ def main(argv=None):
             print("unchanged: %s has our routes" % a.config)
         return 3 if plan["helper"] == "refuse" else 0
     if a.cmd == "add-dial-code":
-        print("added [server:%s] to %s" % (CODE, a.config) if add_dial_code(a.config) else
+        print("added [server:%s] to %s" % (CODE, a.config) if add_dial_code(a.config, a.backup) else
               "%s already routes %s" % (a.config, CODE))
         return 0
     if a.cmd == "remove-dial-code":

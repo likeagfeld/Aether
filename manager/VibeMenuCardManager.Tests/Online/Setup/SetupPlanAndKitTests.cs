@@ -68,6 +68,7 @@ public class SetupPlanTests
         Assert.Empty(win.Unknown);
         Assert.Equal(3, win.Steps.Count);
         Assert.Contains("Start the helper when you log on to Windows (the scheduled task \"Aether sbhelper\").", win.Steps);
+        Assert.Contains(@"Add dial code 7926 to C:\netlink\tunnel\netlink_config.ini, pointing at the helper. A dated backup of the file is kept first.", win.Steps);
         var linux = SetupPlan.Explain("""
             aether-install: would route 7926 in /home/me/netlink/tunnel/netlink_config.ini:
             aether-install:   helper=ours
@@ -80,7 +81,7 @@ public class SetupPlanTests
             aether-install: would: systemctl enable --now aether-sbhelper.service
             """);
         Assert.Empty(linux.Unknown);
-        Assert.Contains("Add dial code 7926 to /home/me/netlink/tunnel/netlink_config.ini, pointing at the helper (other entries left as they are).", linux.Steps);
+        Assert.Contains("Add dial code 7926 to /home/me/netlink/tunnel/netlink_config.ini, pointing at the helper (other entries left as they are). A dated backup of the file is kept first.", linux.Steps);
     }
 }
 

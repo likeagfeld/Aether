@@ -523,6 +523,37 @@ class DialCode(unittest.TestCase):
             self.assertEqual(svc.remove_dial_code(self.ini), before != INI + R11_7926)
             self.assertEqual(self.read(), before)
 
+    def test_a_backup_of_the_file_is_kept_before_the_first_change(self):
+        """A PC's netlink_config.ini: a dated copy of the user's own file first, never one when nothing changes."""
+        with open(self.ini, "wb") as f:
+            f.write(INI)
+        self.assertTrue(svc.add_dial_code(self.ini, backup=True))
+        baks = [n for n in os.listdir(self.dir) if n.startswith("netlink_config.ini.bak-aether-")]
+        self.assertEqual(len(baks), 1)
+        with open(os.path.join(self.dir, baks[0]), "rb") as f:
+            self.assertEqual(f.read(), INI)                                  # the file exactly as it was
+        self.assertFalse(svc.add_dial_code(self.ini, backup=True))           # nothing to change: no second copy
+        self.assertEqual(len([n for n in os.listdir(self.dir) if ".bak-aether-" in n]), 1)
+        self.assertTrue(svc.remove_dial_code(self.ini))                      # uninstall: the file as it was
+        self.assertEqual(self.read(), INI)
+        self.assertEqual([n for n in os.listdir(self.dir) if ".bak-aether-" in n], [])  # our same copy gone
+
+    def test_add_dial_code_backup_on_the_command_line(self):
+        with open(self.ini, "wb") as f:
+            f.write(INI)
+        self.assertEqual(svc.main(["add-dial-code", self.ini, "--backup"]), 0)
+        self.assertEqual(len([n for n in os.listdir(self.dir) if ".bak-aether-" in n]), 1)
+
+    def test_both_installers_keep_a_backup_before_editing_netlink_config(self):
+        """install.ps1 (Windows) and install.sh (a Linux PC / Mac with a netlink folder) pass --backup, and say so first."""
+        with open(os.path.join(HERE, "install.ps1"), encoding="utf-8") as f:
+            ps1 = f.read()
+        with open(os.path.join(HERE, "install.sh"), encoding="utf-8") as f:
+            sh = f.read()
+        self.assertIn("add-dial-code $Config --backup", ps1)
+        self.assertIn('add-dial-code "$CONFIG" --backup', sh)
+        self.assertRegex(ps1, r"would add \[server:7926\] -> \S+ to \$Config \(.*backup")
+
     def test_missing_file(self):
         self.assertTrue(svc.add_dial_code(self.ini))
         import configparser

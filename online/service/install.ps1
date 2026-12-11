@@ -34,7 +34,7 @@ $Config = if ($NetlinkDir) { Join-Path $NetlinkDir "netlink_config.ini" } else {
 
 if ($DryRun) {
     Say "would copy sbhelper.py and aether_service.py to $Dest"
-    if ($Config) { Say "would add [server:7926] -> 127.0.0.1:20011 to $Config (an old [server:199469] of ours repointed)" }
+    if ($Config) { Say "would add [server:7926] -> 127.0.0.1:20011 to $Config (an old [server:199469] of ours repointed; a dated backup of the file first)" }
     Say "would: Register-ScheduledTask '$Task' at log-on of $env:USERNAME`: $Pyw $Arg"
     exit 0
 }
@@ -55,7 +55,7 @@ Set-Content (Join-Path $Dest "python.txt") $Exe
 Say "helper in $Dest"
 
 if ($Config) {
-    & $Exe (Join-Path $Dest "aether_service.py") add-dial-code $Config
+    & $Exe (Join-Path $Dest "aether_service.py") add-dial-code $Config --backup
     if ($LASTEXITCODE -ne 0) { throw "could not edit $Config" }
     Set-Content (Join-Path $Dest "netlink-config.txt") $Config
 }
