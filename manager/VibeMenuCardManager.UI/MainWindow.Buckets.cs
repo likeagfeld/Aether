@@ -73,8 +73,7 @@ public sealed partial class MainWindow
         AppLogoBitmap.Value, AetherOnlineLogo.Value, OnlineName,
         async () => await RefreshOnlineList() ? OnlineList : null,
         cardOpen: () => Load is { Problem: null },
-        openCard: OpenCardFrom,
-        saveTo: SaveOnlineDiscToFolder);
+        openCard: OpenCardFrom);
 
     /// <summary>Tests and screenshots answer the Set up Aether Online window (null: shown as a dialog).</summary>
     public Func<MainWindow, OnlineSetupWindow, Task>? OnlineSetupPrompt;

@@ -115,6 +115,37 @@ public class OnlinePatcherTests
         Assert.Null(OnlinePatcher.SameGameOnCard(s.Card, found.Game.MatchId));
     }
 
+    // The user (2026-12-11): a card removed mid-make stops cleanly and leaves nothing half-written. A disc is written in a
+    // hidden folder on the card and becomes its game folder only once whole, so even when nothing can be cleaned up (the
+    // card gone) the card shows no half disc: ONLINE.IDX and the duplicate check skip hidden folders, and the next make of
+    // the game clears the leftover.
+    [Fact]
+    public async Task A_make_that_stops_mid_write_leaves_no_half_disc_even_with_no_cleanup()
+    {
+        using var t = new TempCard();
+        var s = Make(t);
+        var found = Assert.Single(OnlinePatcher.Find(s.Games, s.Images));
+        var d = await OnlinePatcher.PrepareAsync(new HttpClient(Serve(s.Patch)), found, Path.Combine(t.Dir, "work"));
+        string track2 = Path.Combine(Path.GetDirectoryName(s.Source)!, "Saturn Bomberman (USA) (Track 02).bin");
+        byte[] keep = File.ReadAllBytes(track2);
+        File.Delete(track2);                                     // the write stops after Track 01 (as a pulled card would)
+        var written = new List<string>();
+        Assert.ThrowsAny<IOException>(() => OnlinePatcher.WriteDisc(new CardFs(s.Card), d, written));
+        // no Unwrite: the card is gone, nothing could be cleaned
+        string online = Path.Combine(s.Card, "AetherOnlineGames");
+        Assert.False(Directory.Exists(Path.Combine(online, "SBBOMB")));               // RED before: a half disc here
+        Assert.All(Directory.EnumerateDirectories(online), x => Assert.StartsWith(".", Path.GetFileName(x)));
+        Assert.Empty(Core.Card.OnlineIndex.Lines(s.Card));
+        Assert.Null(OnlinePatcher.SameGameOnCard(s.Card, found.Game.MatchId));
+        // the card back, the image whole: the next make clears the leftover and writes the disc
+        File.WriteAllBytes(track2, keep);
+        var again = new List<string>();
+        OnlinePatcher.WriteDisc(new CardFs(s.Card), d, again);
+        Assert.Equal(["SBBOMB"], Directory.EnumerateDirectories(online).Select(Path.GetFileName));
+        Assert.Equal(s.Target, File.ReadAllBytes(Path.Combine(online, "SBBOMB", PatchFile)));
+        Assert.All(again, p => Assert.StartsWith(Path.Combine(online, "SBBOMB"), p));     // the undo list names the final paths
+    }
+
     [Fact]
     public async Task Nothing_is_downloaded_from_outside_the_games_lists_folder()
     {

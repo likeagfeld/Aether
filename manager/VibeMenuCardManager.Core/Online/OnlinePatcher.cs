@@ -382,23 +382,41 @@ public static partial class OnlinePatcher
         if (SameGameOnCard(fs.Root, d.Game.MatchId) is string other)
             throw new OnlinePatchException($"this game is already on the card in /{other}: nothing was written (remove it first to make it again)");
         fs.Verify();
-        fs.MkDir(folder);
-        string host = fs.Host(folder);
-        written.Add(host);
-        string t1 = Path.Combine(host, d.Track1Name);
-        written.Add(t1);
-        File.Copy(d.Track1Temp, t1);
-        foreach (var (t, name) in d.Others)
+        // written whole in a hidden folder beside it, then renamed: a card pulled mid-write leaves no half disc (ONLINE.IDX,
+        // ONLINE.MAN and the duplicate check skip hidden folders), and the next make of the game clears the leftover
+        string final = fs.Host(folder);
+        string parent = Path.GetDirectoryName(final)!, making = Path.Combine(parent, MakingPrefix + Path.GetFileName(final));
+        if (Directory.Exists(making)) Directory.Delete(making, recursive: true);
+        Directory.CreateDirectory(making);
+        var mine = new List<string> { making };
+        try
         {
-            token.ThrowIfCancellationRequested();
+            string t1 = Path.Combine(making, d.Track1Name);
+            mine.Add(t1);
+            File.Copy(d.Track1Temp, t1);
+            foreach (var (t, name) in d.Others)
+            {
+                token.ThrowIfCancellationRequested();
+                fs.Verify();
+                mine.Add(Path.Combine(making, name));
+                SourceImage.CopyTrack(t, Path.Combine(making, name), token);
+            }
+            string cue = Path.Combine(making, d.Game.Folder + ".cue");
+            mine.Add(cue);
+            File.WriteAllText(cue, d.Cue, Encoding.Latin1);
             fs.Verify();
-            written.Add(Path.Combine(host, name));
-            SourceImage.CopyTrack(t, Path.Combine(host, name), token);
+            Directory.Move(making, final);
         }
-        string cue = Path.Combine(host, d.Game.Folder + ".cue");
-        written.Add(cue);
-        File.WriteAllText(cue, d.Cue, Encoding.Latin1);
+        catch
+        {
+            written.AddRange(mine);                 // the caller's undo removes the hidden folder when the card is still there
+            throw;
+        }
+        written.AddRange(mine.Select(p => p == making ? final : Path.Combine(final, Path.GetFileName(p))));
     }
+
+    /// <summary>The hidden folder a disc is written in before it takes its name (".making-&lt;folder&gt;").</summary>
+    public const string MakingPrefix = ".making-";
 
     /// <summary>The made discs' work folder cleaned: every file in `dir` that no staged disc in `keep` still needs (the
     /// session's, or one an undo or redo can bring back). Returns how many went.</summary>

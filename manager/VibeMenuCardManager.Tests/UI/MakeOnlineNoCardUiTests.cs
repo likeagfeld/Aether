@@ -1,12 +1,12 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// "Make Aether Online discs" with no card open (headless): the window opens anyway with the no-card banner, Open card…
-// runs the open flow and the window carries on (the picked game and checked image stay, Make disc stages), and Save to
-// a folder… makes the disc into <folder>/AetherOnlineGames/<game>/ on the PC. The File menu's card items with no card:
-// a "No card open" dialog whose Open card… opens the card and carries on.
+// "Make Aether Online discs" with no card open (headless): it asks for the SD card the disc goes on before anything
+// (insert it, Open card… to pick it), and nothing is patched or made until a card is open; no disc is made to a PC
+// folder. The File menu's card items with no card: a "No card open" dialog whose Open card… opens the card and carries on.
 using VibeMenuCardManager.Core.Backup;
 using VibeMenuCardManager.Core.Card;
 using VibeMenuCardManager.Core.Disc;
 using VibeMenuCardManager.Core.Formats;
+using Avalonia.LogicalTree;
 using VibeMenuCardManager.UI;
 
 namespace VibeMenuCardManager.Tests.UI;
@@ -67,11 +67,13 @@ public class MakeOnlineNoCardUiTests
 
     const string Folder = "Saturn Bomberman (USA)";
 
+    // The user (2026-12-11): an Aether Online disc is made only onto the SD card it goes on. With no card, Make Aether
+    // Online discs asks for it first (insert it, then Open card… to pick it) and nothing is patched or made until a card
+    // is open; there is no way to make a disc into a folder on the PC.
     [Fact]
-    public async Task With_no_card_the_window_opens_with_the_banner_and_Open_card_carries_on_to_Make_disc()
+    public async Task With_no_card_it_asks_for_the_SD_card_first_and_makes_nothing_until_one_is_open()
     {
         using var card = new TempCard();
-        using var notCard = new TempCard();
         using var pc = new TempCard();
         using var work = new TempCard();
         using var backups = new TempCard();
@@ -80,113 +82,43 @@ public class MakeOnlineNoCardUiTests
         CardBackup.RootOverrideForTests = backups.Dir;
         try
         {
-            var (shown, before, notAether, after, staged) = await HeadlessApp.Run(async () =>
+            var (asked, shownCancelled, shown, banner, saveButtons, staged) = await HeadlessApp.Run(async () =>
             {
                 var w = Window(card.Dir, work.Dir, f);
                 w.Show();
-                Assert.Null(w.Load);
-                bool shown = false;
-                (bool Banner, string Text, bool Open, bool Make, bool Save, bool SavePrimary) before = default;
-                (bool Banner, string Text) notAether = default;
-                (bool Banner, bool Matched, bool Make, bool Save, bool SavePrimary) after = default;
-                var picks = new Queue<string?>([null, notCard.Dir, card.Dir]);
-                w.CardFolderPrompt = _ => Task.FromResult(picks.Dequeue());
+                var asked = new List<string>();
+                var answers = new Queue<bool>([false, true]);
+                w.NoCardPrompt = (_, text) => { asked.Add(text); return Task.FromResult(answers.Dequeue()); };
+                w.CardFolderPrompt = _ => Task.FromResult<string?>(card.Dir);
+                int shown = 0;
+                bool banner = true;
+                int saveButtons = -1;
                 w.MakeOnlinePrompt = async (_, m) =>
                 {
-                    shown = true;
+                    shown++;
+                    banner = m.NoCardBanner.IsVisible;
+                    saveButtons = m.GetLogicalDescendants().OfType<Avalonia.Controls.Button>()
+                                   .Count(b => (b.Content as string ?? "").Contains("folder", StringComparison.OrdinalIgnoreCase));
                     m.SelectGame("SATURN BOMBERMAN");
                     await m.CheckImage(f.Cue);
-                    Assert.NotNull(m.Matched);
-                    before = (m.NoCardBanner.IsVisible, m.NoCardText.Text ?? "", m.OpenCardButton.IsVisible, m.MakeButton.IsVisible,
-                              m.SaveFolderButton.IsVisible, m.SaveFolderButton.Classes.Contains("primary"));
-                    await m.OpenCard();                                                  // the picker cancelled: no change
-                    Assert.True(m.NoCardBanner.IsVisible);
-                    Assert.Equal(MakeOnlineWindow.NoCardMessage, m.NoCardText.Text);
-                    await m.OpenCard();                                                  // a folder that is not an Aether card
-                    notAether = (m.NoCardBanner.IsVisible, m.NoCardText.Text ?? "");
-                    await m.OpenCard();                                                  // the card: the window carries on
-                    after = (m.NoCardBanner.IsVisible, m.Matched != null, m.MakeButton.IsVisible && m.MakeButton.IsEnabled,
-                             m.SaveFolderButton.IsVisible, m.SaveFolderButton.Classes.Contains("primary"));
                     await m.Make();
                     Assert.True(m.Done);
                 };
-                await w.MakeOnlineDiscs();
-                return (shown, before, notAether, after, w.Load!.PendingOnlineDiscs.Count);
+                await w.MakeOnlineDiscs();                               // cancelled: no window, nothing made
+                int shownCancelled = shown;
+                Assert.Null(w.Load);
+                Assert.Empty(Directory.EnumerateFileSystemEntries(work.Dir));
+                await w.MakeOnlineDiscs();                               // Open card…: the card, then the window
+                return (asked, shownCancelled, shown, banner, saveButtons, w.Load!.PendingOnlineDiscs.Count);
             });
-            Assert.True(shown);                                                          // the window, not just a status line
-            Assert.True(before.Banner);
-            Assert.Equal("No card open. Open your Aether card to add discs to it", before.Text);
-            Assert.True(before.Open);
-            Assert.False(before.Make);                                                   // nothing to stage onto
-            Assert.True(before.Save && before.SavePrimary);                              // Save to a folder is the way on
-            Assert.True(notAether.Banner);
-            Assert.Contains("no /aether/GAMES.DB", notAether.Text);
-            Assert.False(after.Banner);
-            Assert.True(after.Matched);                                                  // the checked image stayed
-            Assert.True(after.Make);
-            Assert.True(after.Save && !after.SavePrimary);                               // still there, secondary now
+            Assert.Equal(2, asked.Count);
+            Assert.Contains("Insert the SD card", asked[0]);              // RED before: the window opened with no card
+            Assert.Equal(0, shownCancelled);
+            Assert.Equal(1, shown);
+            Assert.False(banner);                                        // a card is open when the window shows
+            Assert.Equal(0, saveButtons);                                // no Save to a folder… any more
             Assert.Equal(1, staged);
             Assert.False(Directory.Exists(Path.Combine(card.Dir, "AetherOnlineGames")));   // staged, written at Save changes
-        }
-        finally { CardBackup.RootOverrideForTests = null; }
-    }
-
-    [Fact]
-    public async Task Save_to_a_folder_makes_the_disc_on_the_PC_and_refuses_a_card()
-    {
-        using var card = new TempCard();
-        using var pc = new TempCard();
-        using var outDir = new TempCard();
-        using var work = new TempCard();
-        using var backups = new TempCard();
-        MakeCard(card.Dir);
-        var f = Bomberman(pc.Dir);
-        byte[] imageBefore = File.ReadAllBytes(f.Image);
-        CardBackup.RootOverrideForTests = backups.Dir;
-        try
-        {
-            var (refused, title, text, again, status) = await HeadlessApp.Run(async () =>
-            {
-                var w = Window(card.Dir, work.Dir, f);
-                w.Show();
-                string refused = "", title = "", text = "", again = "";
-                w.MakeOnlinePrompt = async (_, m) =>
-                {
-                    m.SelectGame("SATURN BOMBERMAN");
-                    await m.CheckImage(f.Cue);
-                    await m.SaveToFolder(card.Dir);                                      // a card: refused, open it instead
-                    refused = m.Result.Text ?? "";
-                    Assert.False(m.Done);
-                    Assert.True(m.SaveFolderButton.IsVisible);
-                    Directory.CreateDirectory(Path.Combine(outDir.Dir, "AetherOnlineGames"));
-                    await m.SaveToFolder(Path.Combine(outDir.Dir, "AetherOnlineGames"));    // its parent is meant
-                    title = m.ResultTitle.Text ?? "";
-                    text = m.Result.Text ?? "";
-                    Assert.True(m.Done);
-                    Assert.False(m.SaveFolderButton.IsVisible);
-                    Assert.True(m.NoCardBanner.IsVisible);                               // still no card
-                };
-                await w.MakeOnlineDiscs();
-                Assert.Null(w.Load);                                                     // nothing staged, no card touched
-                // made again into the same folder: refused, nothing written over
-                var found = Core.Online.OnlinePatcher.Check(f.List.Games.Single(g => g.Patches.Count > 0), f.Cue).Found!;
-                again = (await w.SaveOnlineDiscToFolder(found, outDir.Dir)).Message;
-                return (refused, title, text, again, w.Status.Text ?? "");
-            });
-            Assert.Contains("looks like a card", refused);
-            Assert.Contains("Open card", refused);
-            Assert.False(Directory.Exists(Path.Combine(card.Dir, "AetherOnlineGames")));
-            Assert.Equal("Saturn Bomberman is saved on this PC", title);
-            string made = Path.Combine(outDir.Dir, "AetherOnlineGames", Folder);
-            Assert.Contains(made, text);
-            Assert.Contains("Copy the AetherOnlineGames folder to the root of your Aether card", text);
-            Assert.Equal(f.Target, File.ReadAllBytes(Path.Combine(made, "Saturn Bomberman (USA) (Track 01).bin")));
-            Assert.Equal(f.Audio, File.ReadAllBytes(Path.Combine(made, "Saturn Bomberman (USA) (Track 02).bin")));
-            Assert.True(File.Exists(Path.Combine(made, Folder + ".cue")));
-            Assert.False(Directory.Exists(Path.Combine(outDir.Dir, "AetherOnlineGames", "AetherOnlineGames")));
-            Assert.Equal(imageBefore, File.ReadAllBytes(f.Image));                       // the user's image: only read
-            Assert.Contains("is already there", again);
-            Assert.StartsWith("Saved Saturn Bomberman", status);
         }
         finally { CardBackup.RootOverrideForTests = null; }
     }

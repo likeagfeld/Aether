@@ -3014,8 +3014,10 @@ public sealed partial class MainWindow : Window
     {
         if (dir == null)
         {
-            // pick a game, choose its image, Make disc: staged for Save changes. Always the window: with no card open
-            // it says so at the top (Open card…, then carry on) and offers Save to a folder… instead.
+            // the SD card the disc goes on first (the user, 2026-12-11): nothing is patched or made until one is open
+            if (!await EnsureCardOpen("make Aether Online discs on it",
+                    ask: "Insert the SD card the Aether Online disc should go on, then click Open card… to pick it. Nothing is made until it is open.")) return;
+            // pick a game, choose its image, Make disc: staged for Save changes
             await (MakeOnlinePrompt ?? (async (o, w) => await w.ShowDialog(o)))(this, NewMakeOnlineWindow());
             return;
         }
@@ -3078,37 +3080,6 @@ public sealed partial class MainWindow : Window
                       (failed.Count > 0 ? " Not made: " + string.Join("; ", failed) : "");
     }
 
-    /// <summary>Make disc's "Save to a folder…": the disc made at once into `dir`/AetherOnlineGames/&lt;game&gt;/ on the PC,
-    /// to copy to a card later (the same image check and patch as Make disc; nothing staged, the card not touched). A
-    /// folder that is a card (its /aether or /vibemenu, or a removable drive's root) is refused: a card is written
-    /// through Open card, where Aether checks it first. A picked AetherOnlineGames folder means its parent.</summary>
-    public async Task<(bool Ok, string Message)> SaveOnlineDiscToFolder(Core.Online.OnlineSourceFound found, string dir)
-    {
-        string full;
-        try { full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(dir)); }
-        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { return (false, $"{dir}: {e.Message}"); }
-        if (string.Equals(Path.GetFileName(full), OnlineIndex.Folder, StringComparison.OrdinalIgnoreCase) && Path.GetDirectoryName(full) is string parent)
-            full = Path.TrimEndingDirectorySeparator(parent);
-        if (!Directory.Exists(full)) return (false, $"{full} is not there.");
-        bool driveRoot = Path.GetPathRoot(full) is string r && string.Equals(Path.TrimEndingDirectorySeparator(r), full, StringComparison.OrdinalIgnoreCase);
-        bool removable = false;
-        if (driveRoot) try { removable = new DriveInfo(full).DriveType == DriveType.Removable; } catch (Exception e) when (e is ArgumentException or IOException) { }
-        if (removable || Directory.Exists(Path.Combine(full, CardPaths.Folder)) || Directory.Exists(Path.Combine(full, CardPaths.OldFolder)))
-            return (false, $"{full} looks like a card. To put the disc on a card, use Open card… (Aether checks the card before it writes to it); Save to a folder is for a folder on this PC.");
-        string to = Path.Combine(full, OnlineIndex.Folder, found.Game.Folder);
-        if (Directory.Exists(to)) return (false, $"{to} is already there: nothing was made (remove it first to make it again).");
-        try
-        {
-            using var http = UpdateHttp();
-            await Core.Online.OnlinePatcher.MakeAsync(http, new CardFs(full), found, default, OnlinePatchSources());
-        }
-        catch (Exception e) when (e is Core.Online.OnlinePatchException or IOException or UnauthorizedAccessException)
-        { return (false, "Not made: " + e.Message); }
-        Status.Text = $"Saved {OnlineName(found.Game)} to {to}.";
-        return (true, $"Saved in {to}. Copy the {OnlineIndex.Folder} folder to the root of your Aether card: Aether Online's rooms list it " +
-                     "once the Card Manager next saves changes to that card or updates it.");
-    }
-
     // ----- No card open -----
 
     /// <summary>Tests answer the "No card open" dialog: true = Open card…, false = Cancel.</summary>
@@ -3138,13 +3109,13 @@ public sealed partial class MainWindow : Window
     /// <summary>For a File menu item that works on the open card: with none open (or a folder that is not an Aether
     /// card), a "No card open" dialog with Open card… that runs the open flow, and the item carries on once a card is
     /// open. False: cancelled, nothing done.</summary>
-    public async Task<bool> EnsureCardOpen(string toDo, bool anyCard = false)
+    public async Task<bool> EnsureCardOpen(string toDo, bool anyCard = false, string? ask = null)
     {
         bool Ok() => anyCard ? Load is { Root: not "" } : Load is { Problem: null };
         string? why = Load?.Problem;
         while (!Ok())
         {
-            string text = (why is { Length: > 0 } ? why + "\n\n" : "No card open. ") + $"Open your Aether card to {toDo}.";
+            string text = (why is { Length: > 0 } ? why + "\n\n" : "No card open. ") + (ask ?? $"Open your Aether card to {toDo}.");
             if (!await (NoCardPrompt ?? DefaultNoCardDialog)(this, text)) return false;
             why = await OpenCardFrom(this);
             if (why == "") return false;
