@@ -1,0 +1,85 @@
+// Aether Card Manager, GPL-3.0-or-later.
+// Aether's own NetLink tunnel on a Windows PC, kept apart from any netlink.py the user already runs: the Card Manager
+// owns a folder (%LOCALAPPDATA%\aether-netlink) holding its own copy of the tunnel and its own netlink_config.ini.
+// The tunnel (netlink.py, tunnel.py, modemClass.py, dial-tone.wav and the default netlink_config.ini) is eaudunord's
+// Netlink project, github.com/eaudunord/Netlink, downloaded as it is: always the latest, all files from main's one
+// current commit (fetched at that commit's sha, never the moving "main"), each checked against its git blob sha1 in
+// that commit's tree. Nothing is written unless every file checks out. The commit installed is kept in
+// tunnel\INSTALLED_COMMIT.
+using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+
+namespace VibeMenuCardManager.Core.Online.Setup;
+
+/// <summary>What an install fetched: the commit, and eaudunord's default netlink_config.ini at that commit.</summary>
+public sealed record TunnelDownload(string Commit, string UpstreamConfig);
+
+public static class OwnTunnel
+{
+    public const string Repo = "eaudunord/Netlink";
+    public const string ConfigName = "netlink_config.ini";
+    public const string CommitFile = "INSTALLED_COMMIT";
+
+    /// <summary>The tunnel's files, written into &lt;root&gt;\tunnel as they are.</summary>
+    public static readonly IReadOnlyList<string> FileNames = ["netlink.py", "tunnel.py", "modemClass.py", "dial-tone.wav"];
+
+    public static string DefaultRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "aether-netlink");
+    public static string TunnelDir(string root) => Path.Combine(root, "tunnel");
+
+    /// <summary>git's blob id of `b`: sha1 of "blob &lt;length&gt;\0" + the bytes.</summary>
+    public static string BlobSha(byte[] b) =>
+        Convert.ToHexStringLower(SHA1.HashData([.. Encoding.ASCII.GetBytes("blob " + b.Length + "\0"), .. b]));
+
+    static async Task<JsonElement> Api(HttpClient http, string path, CancellationToken ct)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/repos/" + Repo + "/" + path);
+        req.Headers.UserAgent.Add(new ProductInfoHeaderValue("AetherCardManager", "1"));
+        req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+        using var r = await http.SendAsync(req, ct);
+        r.EnsureSuccessStatusCode();
+        using var doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync(ct));
+        return doc.RootElement.Clone();
+    }
+
+    /// <summary>Downloads the latest tunnel at main's current commit, checks every file, then writes them (each via a
+    /// temporary file and a rename) and INSTALLED_COMMIT. Throws, with nothing written, when a download fails
+    /// (HttpRequestException) or a file is not in the commit or does not match its blob (InvalidDataException).</summary>
+    public static async Task<TunnelDownload> InstallFilesAsync(HttpClient http, string root, CancellationToken ct = default)
+    {
+        var commit = (await Api(http, "commits/main", ct)).GetProperty("sha").GetString() ?? "";
+        if (commit.Length != 40 || !commit.All(Uri.IsHexDigit)) throw new InvalidDataException("GitHub did not name a commit for " + Repo + ".");
+        var tree = await Api(http, "git/trees/" + commit + "?recursive=1", ct);
+        var blobs = new Dictionary<string, string>();
+        foreach (var e in tree.GetProperty("tree").EnumerateArray())
+            if (e.GetProperty("type").GetString() == "blob" && e.GetProperty("path").GetString() is { } p && p.StartsWith("tunnel/"))
+                blobs[p["tunnel/".Length..]] = e.GetProperty("sha").GetString() ?? "";
+
+        var got = new Dictionary<string, byte[]>();
+        foreach (var name in FileNames.Append(ConfigName))
+        {
+            if (!blobs.TryGetValue(name, out var want)) throw new InvalidDataException($"{name} is not in {Repo} at {commit}.");
+            var url = $"https://raw.githubusercontent.com/{Repo}/{commit}/tunnel/{Uri.EscapeDataString(name)}";
+            using var r = await http.GetAsync(url, ct);
+            r.EnsureSuccessStatusCode();
+            var b = await r.Content.ReadAsByteArrayAsync(ct);
+            if (!string.Equals(BlobSha(b), want, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException($"{name} from {Repo} at {commit} does not match its git blob: nothing was installed.");
+            got[name] = b;
+        }
+
+        var dir = TunnelDir(root);
+        Directory.CreateDirectory(dir);
+        foreach (var name in FileNames) WriteAtomic(Path.Combine(dir, name), got[name]);
+        WriteAtomic(Path.Combine(dir, CommitFile), Encoding.ASCII.GetBytes(commit + "\n"));
+        return new TunnelDownload(commit, Encoding.UTF8.GetString(got[ConfigName]));
+    }
+
+    static void WriteAtomic(string path, byte[] b)
+    {
+        var tmp = path + ".tmp";
+        File.WriteAllBytes(tmp, b);
+        File.Move(tmp, path, overwrite: true);
+    }
+}
