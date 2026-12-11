@@ -121,6 +121,9 @@ EXTRA_test_lgpace := $(SDW) ../launcher/pgsrun.c ../launcher/pgsbak.c ../launche
 # the console setup file (setup.h): written only when the setup differs, through the real sd.c
 EXTRA_test_setup := $(SDW) ../app/sd.c ../app/setupw.c fake_satiator.c
 # CWX hardware debug (2026-11-23): cdblk.c's takes against a model of LIBCD's command gate and the CD block (fake_cdc.c)
+# step-9 return hang (2026-12-10): the launcher's V-blank wait bounded on the FRC, TVSTAT and the FRC modelled
+EXTRA_test_vbwait := ../launcher/vbwait.c
+CFLAGS_test_vbwait := -DVBWAIT_HOST_TEST
 EXTRA_test_cdtake := ../launcher/cdblk.c fake_cdc.c
 CFLAGS_test_cdtake := -DCDBLK_HOST_TEST -DOM_CD_DIAG
 # Aether Online (plan Task 5): the link glue against R11's real client over a fake UART (R11's saturn_io stub header)

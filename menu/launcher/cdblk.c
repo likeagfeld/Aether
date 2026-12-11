@@ -122,8 +122,10 @@ int om_cd_auth(uint16_t *status)
     for (i = 0; i < FRAMES; i++) {
         if ((rc = raw_cmd(0xE100, 0x0000, 0x0000, 0x0000, 0))) return rc;
         *status = CD_CR2;
-        if (*status) return 0;
-        om_txt_wait_vblank();
+        if (*status == 4) return 0;                      /* a Saturn disc (measured 0x0004 on every Satiator launch, HWF-55) */
+        if (*status) return OM_CD_E_AUTHTYPE;            /* another type: a stale sector (held buffers after a game,
+                                                          * return-to-frontend.md §5a C2): never boot on it */
+        om_txt_wait_vblank();                            /* 0: not yet */
     }
     return OM_CD_E_AUTH;
 }

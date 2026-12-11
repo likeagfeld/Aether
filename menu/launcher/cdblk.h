@@ -9,6 +9,7 @@
 #define OM_CD_E_BOOTWAIT -44   /* BIOS loadcd_boot kept answering 1 (busy) past its cap (jhboot.c) */
 #define OM_CD_E_EHST     -45
 #define OM_CD_E_CDC      -46
+#define OM_CD_E_AUTHTYPE -47   /* GET_AUTH ended on a disc type other than 4 (a Saturn disc): a stale sector (cdblk.c) */
 int om_cd_reset(int rc_out[4]);         /* AbortFile, DataEnd, ResetSelector, SetSctLen 2048 (rc of each) */
 int om_cd_init_for_boot(int rc_out[4]); /* om_cd_reset + the BIOS work words jhboot needs (HWF-19): launcher only */
 int om_cd_auth(uint16_t *status);

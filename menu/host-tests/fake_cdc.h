@@ -79,4 +79,7 @@ void fk_add_sectors(int32_t n);                       /* sectors land in partiti
 int32_t fk_sectors(void);                             /* sectors waiting in partition 0 */
 long fk_ticks(void);
 extern int fk_cmdbusy;                                      /* LIBCD CMDBUSY refusals so far */
+/* device authentication (cdblk.c's raw commands): 0xE000 answers CMOK and EFLS; each 0xE100 answers CMOK with the
+ * script's next status in CR2 (its last one repeated; no script: 4, the type a Satiator gives a disc image, HWF-55) */
+void fk_auth_script(const uint16_t *status, int n);
 #endif

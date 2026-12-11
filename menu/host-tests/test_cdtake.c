@@ -78,10 +78,36 @@ static long stream_file(long latency, long every, int32_t n, int32_t *err)
     return got;
 }
 
+/* Step-9 return hang (2026-12-10, launcher stuck in loadcd_boot after a room's game): om_cd_auth took ANY non-zero
+ * GET_AUTH status as done. After a game that left CD buffers held, AUTH can finish on a stale sector as disc type 2 (not
+ * a Saturn disc: saturn-xband-patcher return-to-frontend.md §5a, C2, emulator-measured) and the BIOS boot then never
+ * completes. A Saturn disc is type 4 (measured on hardware, HWF-55: auth 0x0004 on every Satiator launch); 0 is "not
+ * yet". Type 4 is required; any other final type is its own error at once. */
+static void auth_type(void)
+{
+    static const uint16_t good[] = { 0, 0, 4 }, stale[] = { 2 }, never[] = { 0 };
+    uint16_t st;
+    fk_reset(0, 0);
+    fk_auth_script(good, 3);
+    CHECK_INT(om_cd_auth(&st), 0);
+    CHECK_INT(st, 4);
+    fk_reset(0, 0);
+    fk_auth_script(stale, 1);
+    CHECK_INT(om_cd_auth(&st), OM_CD_E_AUTHTYPE);              /* RED before: 0, a stale type 2 taken as done */
+    CHECK_INT(st, 2);
+    fk_reset(0, 0);
+    fk_auth_script(never, 1);
+    s_vbl = 0;
+    CHECK_INT(om_cd_auth(&st), OM_CD_E_AUTH);                  /* never answered: the 10 s cap */
+    CHECK(s_vbl >= 600);
+    fk_reset(0, 0);
+}
+
 int main(void)
 {
     int32_t err = 0;
     long r;
+    auth_type();
 
     /* Mednafen-like: EHST rises with DataEnd. Back-to-back takes work -- why the emulator passed. */
     CHECK_INT(two_takes(0, &err), 0);

@@ -162,6 +162,8 @@ static int boot_disc(const char *region_string, om_boot_trace *tr, int igr, om_c
    // region free boot
    om_cd_init_for_boot(tr->init_rc);
    tr->auth_rc = om_cd_auth(&tr->auth_status);   // upstream ignores the auth result; we record it
+   if (tr->auth_rc == OM_CD_E_AUTHTYPE)           // but never boot on a stale sector's disc type (cdblk.c, 2026-12-10)
+       return OM_CD_E_AUTHTYPE;
    if ((ret = emulate_bios_loadcd_read(region_string, tr)) < 0)
        return ret;
    tr->hirq_in = om_cd_hirq();                    // HWF-55 evidence: DCHG (0x0020) must be clear here
@@ -181,6 +183,7 @@ static int boot_disc(const char *region_string, om_boot_trace *tr, int igr, om_c
    om_boot_handover();
    do {
        ret = (*bios_loadcd_boot)();
+       tr->boot_rc = ret;                         // live: an NMI (Reset) in this loop shows the last answer (lmain.c)
        om_txt_wait_vblank();
        if (++tr->loops > OM_BOOT_FRAMES) {
            om_igr_uninstall();
@@ -192,12 +195,14 @@ static int boot_disc(const char *region_string, om_boot_trace *tr, int igr, om_c
 }
 
 int om_boot_disc(const char *region_string, om_boot_trace *tr, int igr, om_chk_plan *chk)
-{
-   int ret = boot_disc(region_string, tr, igr, chk);
-   tr->boot_rc = ret;
-   tr->hirq = om_cd_hirq();
-   tr->peri = om_cd_peri();
-   s_last_trace = *tr;
+{  // the trace is written live into s_last_trace, so the error screen of an exception (the user's Reset, an NMI)
+   // during the boot shows how far it got: auth status, loops, the last loadcd_boot answer (the step-9 return hang,
+   // 2026-12-10: its NMI screen's trace rows were all zero because the copy came only after boot_disc returned)
+   int ret = boot_disc(region_string, &s_last_trace, igr, chk);
+   s_last_trace.boot_rc = ret;
+   s_last_trace.hirq = om_cd_hirq();
+   s_last_trace.peri = om_cd_peri();
+   *tr = s_last_trace;
    return ret;
 }
 
@@ -211,6 +216,7 @@ const char *om_boot_strerror(int rc)
    case OM_CD_E_SECTORS: return "CD read: sectors never arrived";
    case OM_CD_E_BOOTWAIT: return "BIOS boot still busy after 30 s";
    case OM_CD_E_CDC: return "CD block command failed";
+   case OM_CD_E_AUTHTYPE: return "CD auth: not a Saturn disc (stale)";
    case OM_CD_E_EHST: return "CD put: EHST never set";
    case OM_CD_E_CMOK: case OM_CD_E_WAIT: return "CD block did not answer";
    default: return "Unknown error";
