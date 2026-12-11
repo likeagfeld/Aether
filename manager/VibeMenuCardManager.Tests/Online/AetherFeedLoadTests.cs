@@ -1,0 +1,103 @@
+// Aether Card Manager, GPL-3.0-or-later.
+// AetherFeed.LoadAsync: R11 main's aether/games.json and each offered game's patch, sha256-checked and kept in the app-data
+// folder, as OnlineGames (the model the patcher and the window already use), with the hardware status.
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using VibeMenuCardManager.Core.Online;
+using VibeMenuCardManager.Tests.Update;
+
+namespace VibeMenuCardManager.Tests.Online;
+
+public class AetherFeedLoadTests
+{
+    static byte[] Num(long x)
+    {
+        var o = new List<byte>();
+        while (true)
+        {
+            byte b = (byte)(x & 0x7F);
+            x >>= 7;
+            if (x == 0) { o.Add((byte)(b | 0x80)); return [.. o]; }
+            o.Add(b);
+            x--;
+        }
+    }
+
+    /// <summary>A BPS that writes the whole target with one TargetRead (enough for the loader, which reads the header).</summary>
+    static byte[] Patch(byte[] source, byte[] target)
+    {
+        var o = new List<byte>();
+        o.AddRange("BPS1"u8.ToArray());
+        o.AddRange(Num(source.Length)); o.AddRange(Num(target.Length)); o.AddRange(Num(0));
+        o.AddRange(Num(((long)(target.Length - 1) << 2) | 1)); o.AddRange(target);
+        o.AddRange(BitConverter.GetBytes(Bps.Crc(source))); o.AddRange(BitConverter.GetBytes(Bps.Crc(target)));
+        o.AddRange(BitConverter.GetBytes(Bps.Crc([.. o])));
+        return [.. o];
+    }
+
+    static string Hex(byte[] b) => Convert.ToHexStringLower(b);
+
+    static readonly byte[] Src = Encoding.ASCII.GetBytes(new string('s', 2352 * 3)), Tgt = Encoding.ASCII.GetBytes(new string('t', 2352 * 3));
+    static readonly byte[] Bp = Patch(Src, Tgt);
+
+    static string Feed(string sha) => $$"""
+        {"format":1,"games":[{"disc":"SBWH4","title":"WINTER HEAT 4P","match_id":"5AD43FB7","seats":4,"min_players":2,
+          "players_per_saturn":1,"aether_ready":true,"aether_compat":1,
+          "source":{"release":"Winter Heat (USA)","tracks":[{"track":1,"md5":"{{Hex(MD5.HashData(Src))}}","size":{{Src.Length}}},
+                                                            {"track":2,"md5":"cccccccccccccccccccccccccccccccc","size":2352}]},
+          "target":{"track01_md5":"{{Hex(MD5.HashData(Tgt))}}","built_track01_md5":"dddddddddddddddddddddddddddddddd",
+                    "bps":"patches/SBWH4.bps","bps_sha256":"{{sha}}"},"hardware":"untested","notes":"probe build"}]}
+        """;
+
+    static FakeHttp Web(string feed, byte[] bps) => new(r => r.RequestUri!.ToString() switch
+    {
+        AetherFeed.Url => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(feed) },
+        "https://raw.githubusercontent.com/R11/switchboard/main/aether/patches/SBWH4.bps" => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bps) },
+        _ => new HttpResponseMessage(HttpStatusCode.NotFound),
+    });
+
+    [Fact]
+    public async Task The_feed_and_its_patches_load_as_online_games_and_are_kept()
+    {
+        using var t = new TempCard();
+        var web = Web(Feed(Hex(SHA256.HashData(Bp))), Bp);
+        var got = await AetherFeed.LoadAsync(new HttpClient(web), t.Dir);
+        var g = Assert.Single(got.Games);
+        Assert.Equal("fetched", got.Origin);
+        Assert.Equal((0x5AD43FB7u, "WINTER HEAT 4P", 4, 2, 1, "untested"), (g.MatchId, g.Title, g.Seats, g.MinPlayers, g.PerSaturn, g.Hardware));
+        var p = Assert.Single(g.Patches);
+        Assert.Equal("https://raw.githubusercontent.com/R11/switchboard/main/aether/patches/SBWH4.bps", p.Url);
+        Assert.Equal((Bps.Crc(Bp.AsSpan(0, Bp.Length - 4)), Bps.Crc(Src), (long)Src.Length, Bps.Crc(Tgt), (long)Tgt.Length),
+                     (p.PatchCrc, p.SourceCrc, p.SourceSize, p.TargetCrc, p.TargetSize));
+        Assert.Equal("Winter Heat (USA) (Track 01).bin", p.File);
+        var b = Assert.Single(g.Base);
+        Assert.Equal(("Winter Heat (USA)", (long)Src.Length, (uint?)Bps.Crc(Src)), (b.Redump, b.Track01Size, b.Track01Crc));
+        Assert.Equal(Hex(MD5.HashData(Tgt)), g.TargetMd5);
+        Assert.Equal(2, g.Tracks!.Count);
+        // offline: the kept feed and patch, nothing fetched
+        var off = new FakeHttp(_ => throw new HttpRequestException("offline"));
+        var kept = await AetherFeed.LoadAsync(new HttpClient(off), t.Dir);
+        Assert.Equal("cache", kept.Origin);
+        Assert.Equal(p, Assert.Single(Assert.Single(kept.Games).Patches));
+        Assert.Equal(Bp, AetherFeed.KeptPatch(t.Dir, Assert.Single(kept.Games)));
+    }
+
+    [Fact]
+    public async Task A_patch_whose_sha256_is_not_the_feeds_is_left_out_with_a_note()
+    {
+        using var t = new TempCard();
+        var got = await AetherFeed.LoadAsync(new HttpClient(Web(Feed(new string('0', 64)), Bp)), t.Dir);
+        Assert.Empty(got.Games);
+        Assert.Contains(got.Notes, n => n.Contains("sha256", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Offline_with_nothing_kept_is_an_empty_list()
+    {
+        using var t = new TempCard();
+        var got = await AetherFeed.LoadAsync(new HttpClient(new FakeHttp(_ => throw new HttpRequestException("offline"))), t.Dir);
+        Assert.Empty(got.Games);
+        Assert.Equal("none", got.Origin);
+    }
+}

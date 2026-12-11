@@ -60,6 +60,92 @@ public static partial class AetherFeed
         catch (Exception x) when (x is JsonException or InvalidOperationException or FormatException) { return null; }
     }
 
+    public const string Base = "https://raw.githubusercontent.com/R11/switchboard/main/aether/";
+    public const string CacheName = "aether_feed.json";
+    public const string PatchDir = "aether-patches";
+    public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
+
+    /// <summary>The kept patch of a feed game (its sha256 as the file name), or null.</summary>
+    public static byte[]? KeptPatch(string dir, OnlineGame g)
+    {
+        string? sha = g.PatchSha256;
+        if (sha is null) return null;
+        string f = Path.Combine(dir, PatchDir, sha + ".bps");
+        try { return File.Exists(f) && Sha(File.ReadAllBytes(f)) == sha ? File.ReadAllBytes(f) : null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    static string Sha(byte[] b) => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(b));
+
+    static async Task<byte[]?> Get(HttpClient http, string url, CancellationToken token)
+    {
+        try
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(token);
+            cts.CancelAfter(Timeout);
+            using var resp = await http.GetAsync(url, cts.Token).ConfigureAwait(false);
+            return resp.IsSuccessStatusCode ? await resp.Content.ReadAsByteArrayAsync(cts.Token).ConfigureAwait(false) : null;
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or OperationCanceledException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    static void Keep(string path, byte[] data)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllBytes(path + ".tmp", data);
+            File.Move(path + ".tmp", path, overwrite: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>R11 main's feed and each offered game's patch (sha256-checked, kept in `dir`); offline, the kept copies.
+    /// Origin "fetched", "cache" or "none" (nothing either way: no games).</summary>
+    public static async Task<OnlineGames> LoadAsync(HttpClient http, string dir, CancellationToken token = default)
+    {
+        string kept = Path.Combine(dir, CacheName), origin = "fetched";
+        byte[]? body = await Get(http, Url, token).ConfigureAwait(false);
+        AetherFeedList? list = body is null ? null : Parse(System.Text.Encoding.UTF8.GetString(body));
+        if (list is null)
+        {
+            origin = "cache";
+            try { list = File.Exists(kept) ? Parse(File.ReadAllText(kept)) : null; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { list = null; }
+            if (list is null) return new OnlineGames { Games = [], Origin = "none" };
+        }
+        else Keep(kept, body!);
+        var games = new List<OnlineGame>();
+        var notes = new List<string>(list.Notes);
+        foreach (var g in list.Offered)
+        {
+            string f = Path.Combine(dir, PatchDir, g.BpsSha256 + ".bps");
+            byte[]? bps = null;
+            try { if (File.Exists(f)) bps = File.ReadAllBytes(f); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            if (bps is null || Sha(bps) != g.BpsSha256)
+            {
+                bps = origin == "fetched" ? await Get(http, Base + g.Bps, token).ConfigureAwait(false) : null;
+                if (bps is null) { notes.Add($"{g.Disc}: its patch could not be fetched"); continue; }
+                if (Sha(bps) != g.BpsSha256) { notes.Add($"{g.Disc}: the patch's sha256 is not the feed's, left out"); continue; }
+                Keep(f, bps);
+            }
+            BpsHeader h;
+            try { h = Bps.Header(bps); }
+            catch (BpsException) { notes.Add($"{g.Disc}: the patch does not read"); continue; }
+            if (h.SourceSize != g.Tracks[0].Size) { notes.Add($"{g.Disc}: the patch is not for its Track 01"); continue; }
+            string file = g.Release + " (Track 01).bin";
+            var patch = new OnlinePatch(Base + g.Bps, h.PatchCrc, h.SourceCrc, h.SourceSize, h.TargetCrc, h.TargetSize, file);
+            games.Add(new OnlineGame(g.MatchId, g.Title, [g.Title], g.Seats, g.MinPlayers, g.PerSaturn, "lockstep", g.Release,
+                                     [new OnlineBase(g.Disc, "", "", g.Release, null, g.Tracks[0].Size, h.SourceCrc)], [patch],
+                                     g.Release, null, false, g.Hardware, g.TargetMd5, g.Tracks, g.BpsSha256));
+        }
+        return new OnlineGames { Games = games, Origin = origin, Notes = notes };
+    }
+
     static string? Str(JsonElement e, string k) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
     static int? Int(JsonElement e, string k) => e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out int i) ? i : null;
 

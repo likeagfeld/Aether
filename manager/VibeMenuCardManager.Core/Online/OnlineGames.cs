@@ -65,7 +65,8 @@ public static class OnlineGameNames
 /// ComingSoon: a disc only switchboard's manifest lists (no Aether patch yet): shown, never made, never naming ONLINE.IDX.</param>
 public sealed record OnlineGame(uint MatchId, string Title, IReadOnlyList<string> TitleKeys, int Seats, int MinPlayers, int PerSaturn,
                                 string Mode, string Folder, IReadOnlyList<OnlineBase> Base, IReadOnlyList<OnlinePatch> Patches,
-                                string? Name = null, IReadOnlyList<string>? Keep = null, bool ComingSoon = false);
+                                string? Name = null, IReadOnlyList<string>? Keep = null, bool ComingSoon = false,
+                                string? Hardware = null, string? TargetMd5 = null, IReadOnlyList<AetherFeedTrack>? Tracks = null, string? PatchSha256 = null);   /* R11's feed: proven | untested, the patched Track 01's md5, every retail track's md5 */
 
 public sealed partial class OnlineGames
 {
@@ -88,6 +89,8 @@ public sealed partial class OnlineGames
     public required string Origin { get; init; }
     /// <summary>The games and patches in the file that did not read (left out). A fetched list with any is not taken.</summary>
     public int Dropped { get; init; }
+    /// <summary>Why a feed entry is not offered (R11's feed: not ready, another compat, a patch that did not check).</summary>
+    public IReadOnlyList<string> Notes { get; init; } = [];
     /// <summary>The list's "revision" (0 when it has none): the newest copy wins.</summary>
     public long Revision { get; init; }
     /// <summary>The switchboard commit the list pins R11's games manifest at (null: the app's own, SwitchboardManifest.Commit).</summary>
