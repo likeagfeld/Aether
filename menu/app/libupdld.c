@@ -1,8 +1,4 @@
-/* menu/app/libupdld.c -- the menu's side of LIBUPD.BIN (libupd.h): read from the menu's own disc into OM_LW_ONLINE
- * (popup.c's om_disc_load; scratch OM_LW_STAGE, both free while the card loads), checked against the CRC sbuild wrote
- * into om_libupd_crc, its .bss zeroed, run. Only a start-up whose LIBRARY.IDX is stale or missing comes here; Aether
- * Online reads ONLINE.BIN again when it opens (online.c checks its own CRC). Not in the host tests: they link
- * libupd.c's om_libupd. BSD-3-Clause. */
+/* menu/app/libupdld.c -- the menu's side of LIBUPD.BIN. BSD-3-Clause. */
 #include <string.h>
 #include "sgl.h"
 #include "omlayout.h"

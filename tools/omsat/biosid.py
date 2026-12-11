@@ -17,9 +17,6 @@ class Bios:
     family: int
 
 
-# Measured 2026-11-20 with zlib.crc32 over each file in D:\Sega Saturn BIOS (all 524,288 B); re-measured in M6 Task 1
-# Step 1, every value equal. Two pairs are byte-identical: "Sega Saturn BIOS (EUR)" = 1.01a (U),
-# "Sega Saturn BIOS (Oct 12, 1994)" = 1.003 (J).
 TABLE: tuple[Bios, ...] = (
     Bios(0x2aba43c2, "Saturn 1.00 (J)", JP),
     Bios(0x224b752c, "Saturn 1.01 (J)", JP),

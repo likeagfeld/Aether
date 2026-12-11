@@ -1,10 +1,4 @@
-/* menu/app/fake/fakepad.c -- see fakepad.h. Frame 0 = the Folders view's first om_pad_poll. Each press is held for 3
- * frames, i.e. one om_pad_poll edge and no auto-repeat (OM_PAD_REPEAT_DELAY is 18). Steps are 240 frames apart
- * (~4 s at 59.94 Hz, HWF-11) so a screenshot can land on each. The tour is frozen here: later tasks implement what
- * the keys do, they do not edit this table. BSD-3-Clause. */
-/* DEVIATION (brief): fakepad.h only pulls in "sgl.h", whose SL_DEF.H defines Uint8/Uint16/Uint32 as plain typedefs,
- * not <stdint.h> -- so this file's own uint16_t/uint32_t locals need the explicit include (menu/ui/art.c gets it
- * transitively through card.h; this file has no such chain). */
+/* menu/app/fake/fakepad.c -- see fakepad.h. BSD-3-Clause. */
 #include <stdint.h>
 #include "fakepad.h"
 #include "fakesat.h"
@@ -44,10 +38,6 @@ static const step k_tour[] = {
     { 5140, 0,          "21 END" },
 };
 
-/* Review-13a I6: a second, selectable script (FAKECARD.BIN built with `python -m omsat.fakecard --scroll`), so held
- * scrolling is measured. The tour above stays frozen. Rows are {first frame, keys, label, frames held}: at the root
- * (31 items, the longest list on the fake card) hold Down for 4 s, Up for 4 s, Down again, then launch twice with an
- * input between (the repeated-error check). Auto-repeat (menu/ui/pad.c) turns a hold into a step every 4 frames. */
 typedef struct { uint16_t frame, hold; Uint16 keys; const char *label; } hstep;
 static const hstep k_scroll[] = {
     {   60,   1, 0,          "S1 ROOT" },
@@ -60,13 +50,8 @@ static const hstep k_scroll[] = {
     { 1320,   1, 0,          "S8 END" },
 };
 
-/* a third script (FAKECARD.BIN built with `python -m omsat.fakecard --loading [--launcher-stub]`): open
- * Favorites and launch its third game (the card dresses it as the mockup's). With the LAUNCHER.BIN stub the loading
- * screen runs to "Starting game...", the scream hook and the fade to black, then the fake build returns ("would hand
- * off now"); L4 launches it again and L5 holds A+B+C+Start during the loading screen (cancel; the menu must not then
- * return to the official menu while the buttons are still held). Without the stub, L3 fails at "Preparing launcher"
- * (rc shown, the background loops) and L4's press returns to the menu. Frames count om_pad_poll calls: the menu's
- * fades do not poll, the loading screen polls every frame. */
+/* With the LAUNCHER.BIN stub the loading screen runs to "Starting game...", the scream hook and the fade
+ * to black, then the fake build returns ("would hand off now") */
 static const hstep k_loading[] = {
     {   60,   1, 0,                                              "L1 ROOT" },
     {  100,   3, PER_DGT_KD,  "" },                       /* past the Aether Online row (root row 0) */
@@ -79,29 +64,8 @@ static const hstep k_loading[] = {
     {  900,   1, 0,                                              "L6 END" },
 };
 
-/* two more scripts (FAKECARD.BIN built with `python -m omsat.fakecard --diag page1` / `page2` / `dismiss`): the fake
- * pad's scripted tour never presses the diag combo (hold L+R, then Start -- the frozen tour's own frame table is
- * owned by the review-13a plan, not this task), so the brief asks for a fake-only, opt-in way to reach the
- * screen for a capture, without touching k_tour. D2/D3 reproduce the real combo exactly as a human would: a
- * window with only L+R held (D2, no Start yet) immediately followed by a window with L+R+Start held together
- * (D3 -- Start's OWN first frame of being held is a fresh om_pad_poll edge while L+R are already-held, exactly
- * menu/views/folders.c's `held & (TL|TR) == (TL|TR) && (p & ST)` check).
- *
- * MEASURED this session: a frame-numbered schedule for the REST of the sequence (page 2, dismiss) is not safe to
- * predict a capture time against. om_diag_run's own SD measurements block for ~1.5-2 s of real time with no
- * om_pad_poll call at all (so this script's own frame counter does not advance then either) -- but the bigger
- * effect is that Mednafen does not appear to throttle an unchanging diag page to 60 fps the way it throttles the
- * boot animation and the Folders view's own motion: a capture at t=26 s showed "D2 HOLD L+R" (frame 120-139) and
- * one at t=28 s already showed page 2 (frame >= 900) -- over 760 ticks in at most 2 s of real time, several
- * hundred x realtime, against a measured ~1x pace for the frame 60-120 span just before it. A fixed frame
- * therefore does not correspond to a fixed wall-clock second once nothing on screen is changing.
- *
- * So each script does the combo, then (DIAG2 only) one L/R press right after it, then goes idle FOREVER --
- * no further scripted input, ever. Whichever page is on screen when the idling starts stays there for the rest
- * of the run, so a capture's -Times can be any time comfortably after the combo (empirically, after the Folders
- * view's own startup -- see the capture script/report for the measured window) without having to land inside a
- * narrow, speed-dependent frame range. Two scripts, not one with a scripted page flip, because this fully
- * sidesteps needing to predict how long page 1 stays on screen before a scripted flip would fire. */
+/* A fixed frame therefore does not correspond to a fixed wall-clock second once nothing on screen is
+ * changing. */
 static const hstep k_diag[] = {
     {   60,   1, 0,                                              "D1 ROOT" },
     {  120,  20, PER_DGT_TL | PER_DGT_TR,                         "D2 HOLD L+R" },
@@ -111,17 +75,12 @@ static const hstep k_diag2[] = {
     {   60,   1, 0,                                              "E1 ROOT" },
     {  120,  20, PER_DGT_TL | PER_DGT_TR,                         "E2 HOLD L+R" },
     {  140,   5, PER_DGT_TL | PER_DGT_TR | PER_DGT_ST,            "E3 DIAG COMBO" },
-    /* MEASURED this session (emulator capture): without a real release in between, R is never seen as a FRESH
-     * press here -- it has been held continuously since E2 (first as part of L+R, then as part of the combo),
-     * so om_pad_poll's edge detection correctly treats "R alone" right after "L+R+Start" as the same ongoing
-     * hold, not a new press, and the scripted page flip never fires. A gap with nothing held lets R go through
-     * a real release before this script presses it again. */
+    /* A gap with nothing held lets R go through a real release before this script presses it again. */
     {  145,  10, 0,                                               "" },
     {  160,   5, PER_DGT_TR,                                     "E4 DIAG PAGE 2 (STAYS HERE)" },
 };
-/* FAKESCRIPT.DIAG3: the combo, then (after the same real-release gap as DIAG2) B dismisses the screen, back to
- * the Folders view -- idle there forever. Exercises the exit path (om_pad_prime, om_text_clear, the fake HUD's
- * s_diag_reset, s_vb_restart, the s_ph[] clear) that DIAG/DIAG2 never reach on their own. */
+/* FAKESCRIPT.DIAG3: the combo, then (after the same real-release gap as DIAG2) B dismisses the screen,
+ * back to the Folders view -- idle there forever. */
 static const hstep k_diag3[] = {
     {   60,   1, 0,                                              "G1 ROOT" },
     {  120,  20, PER_DGT_TL | PER_DGT_TR,                         "G2 HOLD L+R" },
@@ -129,8 +88,6 @@ static const hstep k_diag3[] = {
     {  145,  10, 0,                                               "" },
     {  160,   5, PER_DGT_TB,                                     "G4 DISMISS (BACK TO FOLDERS)" },
 };
-/* FAKESCRIPT.DIAG4 (2026-11-19 hardware flicker): held scrolling as k_scroll's S2/S3, then DIAG2's combo and R: page 2
- * shows the NBG2/VDP1 counters (vdp2theme.h om_v2_stat) of that scrolling; idle there forever. */
 static const hstep k_diag4[] = {
     {   60,   1, 0,                                              "H1 ROOT" },
     {  120, 240, PER_DGT_KD,                                     "H2 HOLD DOWN" },
@@ -141,10 +98,6 @@ static const hstep k_diag4[] = {
     {  760,   5, PER_DGT_TR,                                     "H6 DIAG PAGE 2 (STAYS HERE)" },
 };
 
-/* Settings scrolled to Safe area, overscan cycled, Loader cycled, Start. M6 Task 11 (M3.5 Task 5's
- * steps, renumbered): on to the Controls page, Play set to B (Back becomes A), closed and saved; at the root the
- * physical B now opens Favorites and A comes back; then Settings again, Controls, "Reset all" with the D-pad alone,
- * closed and saved. */
 static const hstep k_settings[] = {
     {   60,   1, 0,           "P1 ROOT" },
     {  120,   3, PER_DGT_ST,  "P2 SETTINGS" },
@@ -156,16 +109,17 @@ static const hstep k_settings[] = {
     {  740,   3, PER_DGT_KR,  "P7 SAFE 8" },
     {  760,   3, PER_DGT_KD,  "P8 LOADER ROW" },
     {  880,   3, PER_DGT_KR,  "P9 LOADER CWX" },
-    { 1015,   3, PER_DGT_KD,  "P10 SOFT RESET ROW" },          /* M6 Task 20a (2026-11-23: no Per-game row) */
+    { 1015,   3, PER_DGT_KD,  "P10 SOFT RESET ROW" },
     { 1120,   3, PER_DGT_KR,  "P11 SOFT RESET OFF" },
     { 1240,   3, PER_DGT_KD,  "P11B SAVES ROW" },             /* Saves (per-game saves), On */
     { 1285,   3, PER_DGT_KD,  "P11C MANAGE SAVES ROW" },
     { 1308,   3, PER_DGT_KD,  "" }, { 1315,   3, PER_DGT_KD,  "" },   /* over Start on Last Game and Screensaver */
     { 1330,   3, PER_DGT_KD,  "P12 CONTROLS ROW" },
     { 1390,   3, PER_DGT_KR,  "P13 CONTROLS PAGE" },
-    { 1510,   3, PER_DGT_KR,  "P14 PLAY ON B" },
+    { 1450,   3, PER_DGT_KR,  "P14A PLAY WAITS" },
+    { 1510,   3, PER_DGT_TB,  "P14 PLAY ON B" },
     { 1630,   3, PER_DGT_ST,  "P15 CLOSED PLAY=B" },
-    { 1750,   3, PER_DGT_TB,  "P16 B OPENS FAVORITES" },
+    { 1750,   3, PER_DGT_TB,  "P16 B OPENS ROW 0" },
     { 1870,   3, PER_DGT_TA,  "P17 A GOES BACK" },
     { 1990,   3, PER_DGT_ST,  "P18 SETTINGS AGAIN" },
     { 2070,   3, PER_DGT_KD,  "" }, { 2085,   3, PER_DGT_KD,  "" }, { 2100,   3, PER_DGT_KD,  "" },
@@ -176,7 +130,7 @@ static const hstep k_settings[] = {
     { 2325,   3, PER_DGT_KR,  "P20 CONTROLS PAGE" },
     { 2405,   3, PER_DGT_KD,  "" }, { 2420,   3, PER_DGT_KD,  "" }, { 2435,   3, PER_DGT_KD,  "" },
     { 2450,   3, PER_DGT_KD,  "" }, { 2465,   3, PER_DGT_KD,  "" }, { 2480,   3, PER_DGT_KD,  "" },
-    { 2510,   3, PER_DGT_KD,  "P21 RESET ROW" },               /* 7 actions (no Info row since 2026-11-23) */
+    { 2510,   3, PER_DGT_KD,  "P21 RESET ROW" },
     { 2630,   3, PER_DGT_KR,  "P22 RESET DONE" },
     { 2750,   3, PER_DGT_ST,  "P23 CLOSED SAVED" },
     { 2870,   1, 0,           "P24 END" },
@@ -213,9 +167,8 @@ static const hstep k_idle[] = {
     { 5200,   1, 0,           "I4 END" },
 };
 
-/* FAKESCRIPT.LOADER, `python -m omsat.fakecard --loader-script`: the loading screen's meta line names the
- * loader. Favorites, launch the third game (no compat row: "CWX (auto)"); after the stub launch returns, Up to the second
- * (GAMES.DB hint JHL: "JHL (database)") and launch it; idle after. Timing as k_loading (its L3/L4 rows). */
+/* Favorites, launch the third game (no compat row: "CWX (auto)"); after the stub launch returns, Up to the
+ * second (GAMES.DB hint JHL: "JHL (database)") and launch it; idle after. */
 static const hstep k_loader[] = {
     {   60,   1, 0,           "K1 ROOT" },
     {  100,   3, PER_DGT_KD,  "" },                       /* past the Aether Online row (root row 0) */
@@ -228,13 +181,7 @@ static const hstep k_loader[] = {
     { 1000,   1, 0,           "K6 END" },
 };
 
-/* FAKESCRIPT.GAME, `python -m omsat.fakecard --game-script --diag lines`: Favorites; A on its first game
- * (alpha_racer.iso, an IP stand-in with product MK-81045, area U): the panel opens on Launch (user decision
- * 2026-11-23, row 0); Down, off Launch, onto Loader: "Auto (CWX)"; Right: "CWX"; Down, Right: Saves On; B saves
- * (PERGAME.INI: the two seeded sections + this one = 3); A: the same game's panel again (Launch); Down x8 to Reset
- * to defaults (the last row: a ninth Down would wrap to Launch); A ("Press A again"), A: reset, the panel closes (2
- * sections: the seed). Each save shows the file's length and CRC-32
- * on NBG0 row 23 (folders.c pg_save). */
+/* Down x8 to Reset to defaults (the last row: a ninth Down would wrap to Launch) */
 static const hstep k_game[] = {
     {   60,   1, 0,           "G1 ROOT" },
     {  100,   3, PER_DGT_KD,  "" },                       /* past the Aether Online row (root row 0) */
@@ -254,13 +201,8 @@ static const hstep k_game[] = {
     { 1320,   1, 0,           "G11 END" },
 };
 
-/* M6 Task 18, the eye-animation preload (FAKESCRIPT.PGLOAD, `--pgload-script`: the --loading card, its stub, and an IP
- * stand-in for the dressed game): as k_loading's first launch (L3), but the game's panel is open for 4 s first (A,
- * then B; 2026-11-23: A opens it, C no longer does; the launch is then A, A: the panel again, its Launch row): LOADBG.BIN's HWRAM part is read meanwhile, so the loading screen's background plays from its first frame.
- * A comes 5 frames after the last move, before the details card has read the disc's IP (review I1: the panel opens the
- * image itself while a neighbor's cover prefetch may still hold its file; the panel prints the fake SD layer's most
- * files open at once, FDMAX). This script's frames are V-blanks, not loop iterations (om_fakepad_tick),
- * so a panel that drops frames while it reads still dwells 260 V-blanks (4.33 s) */
+/* This script's frames are V-blanks, not loop iterations (om_fakepad_tick), so a panel that drops frames
+ * while it reads still dwells 260 V-blanks (4.33 s) */
 #define PGLOAD_VB_FROM 222u   /* the A press (220, held 3) has been seen: loop iterations before, V-blanks after */
 static const hstep k_pgload[] = {
     {   60,   1, 0,           "Q1 ROOT" },
@@ -275,9 +217,7 @@ static const hstep k_pgload[] = {
     {  900,   1, 0,           "Q6 END" },
 };
 
-/* the same launch after a 15 s static panel (900 V-blanks), with the panel's
- * iterations forced to 8 V-blanks and a 9 V-blank stall every 50th (fakecard --pglong-script; folders.c and
- * loading.c read the marker): the music's refill must keep up, MUSR on the panel's close says PASS or FAIL */
+/* The same launch after a 15 s static panel. */
 static const hstep k_pglong[] = {
     {   60,   1, 0,           "R1 ROOT" },
     {  100,   3, PER_DGT_KD,  "" },                       /* past the Aether Online row (root row 0) */
@@ -299,14 +239,6 @@ static const hstep k_pglong[] = {
     { 1540,   1, 0,           "R6 END" },
 };
 
-/* FAKECARD.BIN built with `python -m omsat.fakecard --pad-script [--pad3d]`: Favorites' first row is
- * game 0, whose compat bytes fakecard.py's --pad-script sets to Golden Axe: The Duel's (0x03, PADWARN_NOTE); A opens
- * the panel on Launch (user decision 2026-11-23), A again starts it. With --pad3d (om_fakepad_port1_id) the
- * pre-launch warning should show (it fires inside launch_selected, only once Launch is confirmed); without it the
- * launch proceeds straight away, as a standard pad does on hardware. M6 Task 19 fix round 1 (review-task-19.md Step
- * 4 gap: the brief's "games without a note are pixel-identical" capture-diff): W2B/W2C dip down to row 1 (Cosmic
- * Quest, no compat row) and back, so one script also captures a non-flagged game's details card next to the
- * flagged one, without a second FAKECARD.BIN variant. */
 static const hstep k_padwarn[] = {
     {   60,   1, 0,          "W1 ROOT" },
     {  100,   3, PER_DGT_KD,  "" },                       /* past the Aether Online row (root row 0) */
@@ -318,10 +250,8 @@ static const hstep k_padwarn[] = {
     {  660,   1, 0,          "W4 END" },
 };
 
-/* Settings > About (FAKESCRIPT.ABOUT, `python -m omsat.fakecard --about-script`): Start, Down x13 (THEME=0 to
- * ABOUT=13, the last row: a 14th would wrap to Theme), A opens its popup (2026-11-27), Down scrolls a line, Right a
- * page, B returns to Settings (About row still selected). Captures: the Settings row scrolled into view (">",
- * OM_OVR_ABOUT), the popup at its top, scrolled, a page on, and the return. */
+/* Captures: the Settings row scrolled into view (">", OM_OVR_ABOUT), the popup at its top, scrolled, a
+ * page on, and the return. */
 static const hstep k_about[] = {
     {   60,   1, 0,           "AB1 ROOT" },
     {  120,   3, PER_DGT_ST,  "AB2 SETTINGS" },
@@ -337,11 +267,7 @@ static const hstep k_about[] = {
     { 1130,   1, 0,           "AB8 END" },
 };
 
-/* The launch panel (FAKESCRIPT.LAUNCH, `python -m omsat.fakecard --launch-script`): Favorites, A on its first game
- * (user decision 2026-11-23: opens the panel on Launch, row 0, instead of launching at once -- needs the same
- * IP.BIN stand-in as --game-script, so game 0 has a product id to key PERGAME.INI by), then A again: the double-tap
- * that starts it with the settings shown (the fake build stops at "would hand off now"). Captures: the panel open
- * on Launch, and the launch result. */
+/* Captures: the panel open on Launch, and the launch result. */
 static const hstep k_launch[] = {
     {   60,   1, 0,           "LA1 ROOT" },
     {  100,   3, PER_DGT_KD,  "" },                       /* past the Aether Online row (root row 0) */
@@ -351,10 +277,6 @@ static const hstep k_launch[] = {
     {  600,   1, 0,           "LA5 END" },
 };
 
-/* 2026-11-25 (FAKESCRIPT.TOOL, `fakecard --tool-script`, the --launch-script card plus the LAUNCHER.BIN stub): the
- * launch panel's tools hand off through the loading screen, as a launch does (no NBG0 text): Favorites, A on its first
- * game (the panel), Down x5 to Cheats, A (the eye with "CHEATS"; the fake build stops at "would hand off now"), Up to
- * Manage saves, A (the same with "MANAGE SAVES") */
 static const hstep k_tool[] = {
     {   60,   1, 0,           "T1 ROOT" },
     {  100,   3, PER_DGT_KD,  "" },                       /* past the Aether Online row (root row 0) */
@@ -368,11 +290,6 @@ static const hstep k_tool[] = {
     { 1500,   1, 0,           "T8 END" },
 };
 
-/* 2026-11-25, the in-menu popups (fakecard --popup-script cheats|saves|settings): the launch panel's Cheats and Manage
- * saves rows, and Settings > Manage saves, open over the dimmed list (popup.h) -- each page captured, then B back to
- * the panel or Settings with no hand-off. Cheats: a toggle, the codes page, B saves and closes. Manage saves: the three
- * tabs, a card set, a save copied into the console (a real BUP write on the emulator's BRAM), the console tab with it,
- * its options and Delete's first press. Settings: the game list, one game's card sets, back. */
 static const hstep k_popch[] = {
     {   60,   1, 0,           "P1 ROOT" },
     {  100,   3, PER_DGT_KD,  "" },                       /* past the Aether Online row (root row 0) */
@@ -426,10 +343,6 @@ static const hstep k_popset[] = {
     {  960,   1, 0,           "Q9 END" },
 };
 
-/* hardware report on 3c64908 (A, B, A, B ... froze the menu): FAKESCRIPT.PGCYCLE (`fakecard --pgcycle-script`, the
- * --pgload-script card): Favorites' first game (the dressed one, with an IP stand-in), then PGCYCLE_N cycles of A (the
- * panel opens; after 15 quiet iterations its read-ahead runs) and, 30 loop iterations later, B (it closes), one every PGCYCLE_LEN iterations (om_fakepad_tick generates
- * them); the label counts the cycles begun */
 #define PGCYCLE_FROM 260u
 #define PGCYCLE_LEN  40u
 #define PGCYCLE_N    200u
@@ -490,10 +403,8 @@ static const struct { const char *marker; const hstep *k; uint32_t n; } k_steps[
     { "aether/FAKESCRIPT.POPSET",   k_popset,   NSTEPS(k_popset) },
 };
 
-/* 2026-11-25 freeze hunt (fakecard --soak cheats|settings): FAKESCRIPT.SOAK carries the script as data, so a soak costs
- * almost no HWRAM: rows of { u16 keys, u8 frames held, u8 frames to the next row }, a row of 0 frames ending them;
- * they repeat for as long as the emulator runs, each round starting and ending at the list's root. 1: the soak runs
- * (s_held set), 0: none on this card. om_fakepad_soak.rows counts the rows played (a savestate reads it by symbol) */
+/* 1: the soak runs (s_held set), 0: none on this card. om_fakepad_soak.rows counts the rows played (a
+ * savestate reads it by symbol) */
 struct { const uint8_t *d, *r; uint32_t at, rows; } om_fakepad_soak;
 static __attribute__((noinline, optimize("Os"))) int soak(void)
 {
@@ -592,9 +503,8 @@ Uint16 om_fakepad_peek(void)
 }
 const char *om_fakepad_label(void) { return s_label; }
 
-/* a software-only 3D-pad id for the pre-launch warning's fake capture -- Mednafen has no way to present
- * the Sega 3D Control Pad itself, so FAKESCRIPT.PAD3D stands in for it. Without that marker, port 1 reads whatever
- * Mednafen's own SMPC emulation reports (normally the standard pad, 0x02). */
+/* A software-only 3D-pad id for the pre-launch warning's fake capture -- Mednafen has no way to present
+ * the Sega 3D Control Pad itself, so FAKESCRIPT.PAD3D stands in for it. */
 Uint8 om_fakepad_port1_id(void)
 {
     return om_fakesat_has("aether/FAKESCRIPT.PAD3D") ? (Uint8)0x16 : (Per_Connect1 ? Smpc_Peripheral[0].id : (Uint8)0xFF);

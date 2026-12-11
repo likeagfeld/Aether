@@ -1,5 +1,5 @@
 /* menu/host-tests/test_onpriv.c -- private rooms (user request 2026-12-03: every room was public). New room opens a
- * public room (OM_LA_CREATE a = 0); the host's own place offers "Make private" / "Make public" (OM_LA_PRIVATE,
+ * public room (OM_LA_CREATE a = 0); the host's Room row (onui.h OM_RROW_PRIV) makes it private or public (OM_LA_PRIVATE,
  * RO_PRIVATE); a private room refuses a join that was not invited and lets an invited player in. Symptom when RED: the
  * host cannot close the room, or a private room is open to everyone. BSD-3-Clause. */
 #include "th.h"
@@ -7,18 +7,12 @@
 
 static const om_ongame k_game = { "Bomberman", 1, { 10, 2, 1 }, { 0 } };
 
-/* A on our seat, then the action ra from its popup */
-static void act(om_onui *u, uint8_t ra)
+/* A on the Room row */
+static void flip(om_onui *u)
 {
-    uint8_t k;
-    u->sel = 0;
+    u->sel = OM_RROW_PRIV;
     om_onui_press(u, OM_PK_A);
-    CHECK_INT(u->dl, OM_DL_ROOM_ACT);
-    for (k = 0; k < u->n_acts && u->acts[k] != ra; k++)
-        ;
-    CHECK(k < u->n_acts);
-    u->dl_sel = k;
-    om_onui_press(u, OM_PK_A);
+    CHECK_INT(u->dl, OM_DL_NONE);
 }
 
 int main(void)
@@ -39,10 +33,9 @@ int main(void)
     CHECK_INT(u.act.a, 0);                                 /* RO_CREATE a = public */
     CHECK_INT(r->priv, 0);
 
-    /* the host's own place: "Make private", each sent to the helper */
+    /* the host's Room row: Private, each change sent to the helper */
     memset(&u.act, 0, sizeof u.act);
-    CHECK_STR(om_onui_ra_name(OM_RA_PRIVATE), "Make private");
-    act(&u, OM_RA_PRIVATE);
+    flip(&u);
     CHECK_INT(u.act.kind, OM_LA_PRIVATE);
     CHECK_INT(u.act.a, 1);
     CHECK_INT(r->priv, 1);
@@ -55,20 +48,20 @@ int main(void)
     i = om_room_find(r, "MAYU");
     CHECK(i >= 0 && r->m[i].role == OM_RM_PLAYER);
 
-    /* "Make public" again */
-    CHECK_STR(om_onui_ra_name(OM_RA_PUBLIC), "Make public");
-    act(&u, OM_RA_PUBLIC);
+    /* Public again */
+    flip(&u);
     CHECK_INT(u.act.kind, OM_LA_PRIVATE);
     CHECK_INT(u.act.a, 0);
     CHECK_INT(r->priv, 0);
     CHECK_INT(om_room_join(r, "RUDGER", 0), OM_RR_OK);     /* open now */
 
-    /* a guest's own place has no such action */
+    /* a guest cannot change it */
     u.is_host = 0;
     u.dl = OM_DL_NONE;
     strcpy(u.me, "MAYU");
-    u.sel = 1;
+    memset(&u.act, 0, sizeof u.act);
+    u.sel = OM_RROW_PRIV;
     om_onui_press(&u, OM_PK_A);
-    for (i = 0; i < u.n_acts; i++) CHECK(u.acts[i] != OM_RA_PRIVATE && u.acts[i] != OM_RA_PUBLIC);
+    CHECK_INT(r->priv, 0); CHECK_INT(u.act.kind, OM_LA_NONE);
     return th_done("test_onpriv");
 }

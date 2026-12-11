@@ -1,8 +1,4 @@
-/* menu/src/marquee.h -- the one marquee style (controller addendum 3), reusable (Task 13c's loading screen): text wider
- * than its box holds 1.0 s, scrolls left at about 30 px/s with smoothstep easing at both ends (so the speed peaks at
- * 1.5x the average), and wraps continuously: a second copy follows at text width + OM_MQ_GAP, and when it reaches the
- * start the cycle (hold included) begins again. The view draws the copy at x0 - off and x0 - off + om_marquee_period(),
- * inside a VDP1 user clip of the box, never re-rasterising. Portable C, host-tested (test_marquee.c). BSD-3-Clause. */
+/* menu/src/marquee.h -- the one marquee style. BSD-3-Clause. */
 #ifndef OM_MARQUEE_H
 #define OM_MARQUEE_H
 #include <stdint.h>

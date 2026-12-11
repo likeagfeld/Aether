@@ -1,7 +1,3 @@
-"""omsat.cheatpak's JHL places (tools/data/cheats/jhl_places.json, the emulator sweep's verdicts): a Kai spot verified
-under JHL gets G_LOCJHL; a measured spot becomes the record's location with G_LOCJHL (and Kai's default master when
-the record has none, as the console's om_chk_default_master would give it); guard-only and default games are left
-as they are; a spot the launcher's place rule refuses is an error, never shipped."""
 import json
 
 import pytest
@@ -52,7 +48,7 @@ def test_a_kai_spot_that_is_not_the_records_is_an_error():
 
 
 def test_a_game_code_master_takes_a_place_too():
-    """0.2: under JHL the arm is 0x06000914 / trapa #7 whatever the record's master; CWX keeps the record's"""
+    """CWX keeps the record's"""
     recs = {"K": rec(0, master=0x060B6C12)}
     cp.apply_jhl_places(recs, places(K={"result": "measured", "location": "060C1000"}))
     assert (recs["K"].master_addr, recs["K"].location) == (0x060B6C12, 0x060C1000)
@@ -70,7 +66,6 @@ def test_the_committed_pak_carries_every_stamp():
 
 
 def test_a_card_update_carries_the_stamp():
-    """merge: the shipped record's location and flags win over the card's older copy (the user's ticks carry)"""
     old = {"K": rec(0)}
     old["K"].cheats[0].flags |= cp.C_ON
     new = {"K": rec(0)}

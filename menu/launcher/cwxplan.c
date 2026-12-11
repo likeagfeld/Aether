@@ -17,9 +17,8 @@ int om_cwx_header(const uint8_t *ip)
     return memcmp(ip, "SEGA SEGASATURN ", 16) == 0 || memcmp(ip, "PSEUDO SATURN   ", 16) == 0 ? 0 : OM_CWX_E_HEADER;
 }
 
-/* ECMA-119 §9.1: byte 0 the record length, 2-5 the extent (LSB half of the both-endian field), 10-13 the data
- * length (LSB half), 25 the file flags (bit 1 = directory). A zero length byte ends the records of a sector
- * (records never cross a 2,048-byte boundary, §6.8.1.1), so the walk goes on at the next sector. */
+/* A zero length byte ends the records of a sector (records never cross a 2,048-byte boundary, §6.8.1.1),
+ * so the walk goes on at the next sector. */
 int om_cwx_first(const uint8_t *dir, uint32_t len, uint32_t *lba, uint32_t *size)
 {
     uint32_t at = 0, n = 0;

@@ -14,9 +14,8 @@ enum { OM_IT_FOLDER = 0, OM_IT_GAME = 1, OM_IT_VROOT = 2, OM_IT_VSUB = 3, OM_IT_
        OM_IT_HEAD = 5 };   /* a fill list's section heading: never selected, A takes nothing */
 enum { OM_VR_FAVS, OM_VR_RECENT, OM_VR_AZ, OM_VR_GENRE, OM_VR_REGION, OM_VR_COUNT };
 enum { OM_LOC_CARD, OM_LOC_VROOT, OM_LOC_VSUB, OM_LOC_FILL };   /* FILL: om_browse_open_fill's list */
-/* 2026-12-02 the online buckets: the card root's folders AetherOnlineGames, "XBAND & NetLink" and "Online Homebrew"
- * (the Card Manager's names, exact). Not listed at the root: the Aether Online row's popup opens them
- * (om_browse_open_bucket); their games are in A-Z / Genre / Region and Favorites as any */
+/* Not listed at the root: the Aether Online row's popup opens them (om_browse_open_bucket); their games
+ * are in A-Z / Genre / Region and Favorites as any */
 enum { OM_BK_AETHER, OM_BK_XBAND, OM_BK_HOMEBREW, OM_BK_COUNT };
 /* their folders at the card's root (the Card Manager's names, exact); libupd.c lists them first at every start-up */
 static inline const char *om_bk_name(int k)
@@ -72,30 +71,19 @@ const char *om_vroot_name(uint8_t vr);
 /* the games on the card that pass the filter (multi-disc counted once): the top level's count line
  * and the start-up interstitial's "N games" say the same number. */
 uint32_t om_browse_games(const om_browse *b);
-/* 2026-11-27: sort mode OM_SORT_MULTI (settings.h) lists the multi-disc games alone, A-Z, as one flat list at the root
- * (no virtual roots, no folders; its path "/Multi-disc"); om_browse_set into or out of it goes to the root. */
-/* the rows Favorites / Recently Played (p) list under the filter: a set's discs as its one row (2026-11-27) */
 uint32_t om_browse_plist_n(om_browse *b, const om_plist *p);
-/* the cursor on game `entry` inside its card folder, walked down from the root as
- * om_browse_enter would (so B climbs the same path back): 1. When the entry is filtered out or not in the tree: 0,
- * with the browser at the root and its cursor at the top (M3.5 decision 7: no message). */
+/* The cursor on game `entry` inside its card folder, walked down from the root as om_browse_enter would
+ * (so B climbs the same path back): 1. */
 int om_browse_reveal(om_browse *b, uint16_t entry);
 /* the root, then into bucket k's folder (B climbs back to the root). 0 when the card has none, or in the Multi-disc list */
 int om_browse_open_bucket(om_browse *b, uint32_t k);
-/* 1 when LIBRARY.IDX entry `entry` is inside AetherOnlineGames (any depth): an Aether Online disc, started only by a
- * room (the user's rule, 2026-12-02): the library's A opens Aether Online for it instead of launching */
 int om_browse_in_aether(const om_browse *b, uint16_t entry);
-/* 2026-12-05 (#20 lab): the exception, R11's link test disc (switchboard build.sh --product SB-LINK, match id
- * 4C4E4B54) is a tool, not a room game: in AetherOnlineGames it keeps a plain Launch. product: the disc's IP.BIN
- * product (trimmed, sysid.h), NULL when its header did not read. 1 = started only by a room */
+/* 1 = started only by a room */
 #define OM_LINKTEST_PRODUCT "SB-LINK"
 static inline int om_browse_room_only(const om_browse *b, uint16_t entry, const char *product)
 {   /* inline: its one caller (folders.c pg_open_selected), HWRAM's 64 KB floor */
     return om_browse_in_aether(b, entry) && !(product && !strcmp(product, OM_LINKTEST_PRODUCT));
 }
-/* Aether Online's Change game (menu/src/onpick.c, from ONLINE.BIN): the root, then fill's list, its cursor on the first
- * row, shown as the AetherOnlineGames folder; fill is called again at each sort change, so it must stay callable while
- * the list shows. 0 when the card has no such folder */
 int om_browse_open_fill(om_browse *b, om_browse_fill_fn fill);
 int om_browse_close_fill(om_browse *b);   /* the root again; 0 when the list was not open */
 int om_browse_off(const om_browse *b, uint16_t row);   /* 1: a row of that list A does not take */

@@ -49,7 +49,6 @@ TOOL_DIR = ROOT / "build" / "tools" / "realesrgan"
 REVIEW_DIR = ROOT / "build" / "logo_review"
 ZIP_NAME = "realesrgan-ncnn-vulkan-20220424-windows.zip"
 ZIP_URL = "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/" + ZIP_NAME
-# sha256sum of the release zip, first downloaded 2026-11-20
 PINNED_SHA256 = "abc02804e17982a3be33675e4d471e91ea374e65b70167abc09e31acb412802d"
 MODEL = "realesrgan-x4plus-anime"
 EXE = "realesrgan-ncnn-vulkan.exe"
@@ -139,8 +138,6 @@ def _smoothstep_lut(lo: float = 0.35, hi: float = 0.65) -> list[int]:
 
 
 def clean_matte(img: Image.Image, radius: int = 3) -> Image.Image:
-    """Alpha through smoothstep(0.35, 0.65); colors of not-fully-opaque pixels from the nearest opaque pixel within
-    `radius` px (Euclidean, ties in a fixed scan order); fully transparent pixels -> (0, 0, 0, 0)."""
     img = img.convert("RGBA")
     w, h = img.size
     a = list(img.getchannel("A").point(_smoothstep_lut()).getdata())
@@ -240,8 +237,6 @@ def upload(px: list[tuple[int, int]], w: int, at: tuple[int, int], back: list[li
 
 def composite(vram: list[int], w: int, h: int, box: tuple[int, int, int, int], back: list[list[int]],
               pad: int = 4) -> Image.Image:
-    """The screen around box (x0, y0, x1, y1): the backdrop, then the sprite drawn there (scaled nearest-neighbor when
-    the box is not w x h, as VDP1 does for the loading footer), transparent code shows the backdrop."""
     x0, y0, x1, y1 = box
     bw, bh = x1 - x0 + 1, y1 - y0 + 1
     X0, Y0 = max(x0 - pad, 0), max(y0 - pad, 0)
@@ -262,17 +257,10 @@ def composite(vram: list[int], w: int, h: int, box: tuple[int, int, int, int], b
 
 
 
-# --- color decontamination at the source's resolution -----------------------------------
-# The source is 1-bit (alpha 0 / 255 only): its anti-aliasing was matted on WHITE, so the opaque pixels along the
-# silhouette carry white mixed into their color (measured: 128 of 1,118 pixels one step from transparency are more than
-# 8 luma lighter than the interior next to them, 70 of 1,127 at two steps; at three steps the excess is shading). Only
-# that band, chosen geometrically from the mask, is changed. Interior pixels keep their exact colors, whites included.
+# Only that band, chosen geometrically from the mask, is changed.
 
 WHITE = (255, 255, 255)
 BAND = 2                      # source px: opaque pixels within 2 px (chessboard) of transparency form the edge band
-# Below this distance from white (RGB length) a reference color cannot tell coverage from color (white tube ends next
-# to the white matte): alpha then comes from the shape (the mask, smoothed by the x4 upscale and the smoothstep) and the
-# color stays as observed. 64 = a quarter of the 0..255 range: below it the projection's error exceeds a 16-level step.
 ALPHA_FROM_COLOR_MIN = 64
 FRINGE_TOL = 8                # luma (Rec.601, 0..255): about one RGB555 step; the no-light-fringe gate's tolerance
 FRINGE_RADIUS = 3
@@ -304,9 +292,6 @@ def _bfs(w: int, h: int, seeds: list[int]) -> tuple[list[int], list[int]]:
 
 
 def decontaminate(img: Image.Image, band: int = BAND) -> tuple[Image.Image, list[int]]:
-    """-> (RGBA with soft edge alpha and the white matte removed, the path per pixel: 0 untouched, 1 alpha from color
-    (un-premultiplied against white), 2 alpha from shape (color kept), 3 replaced by the interior reference).
-    Transparent pixels take the nearest logo color (bleed), so no later resample pulls white in."""
     img = img.convert("RGBA")
     w, h = img.size
     n = w * h
@@ -368,9 +353,6 @@ def _edge_depth(alpha: list[int], w: int, h: int) -> list[int]:
 
 def limit_edges(rgb: list[tuple[int, int, int]], alpha: list[int], w: int, h: int,
                 radius: int = FRINGE_RADIUS) -> list[tuple[int, int, int]]:
-    """No edge pixel lighter than the opaque pixels near it that lie at least as deep in the shape (the gate's
-    reference): a pixel within `radius` of transparency whose luma exceeds that reference is scaled down to it (hue
-    kept). Deepest first, repeated until nothing changes, so a run of equal-depth pixels settles together."""
     dist = _edge_depth(alpha, w, h)
     rgb = list(rgb)
     order = sorted((i for i in range(w * h) if alpha[i] and 0 <= dist[i] <= radius), key=lambda i: (-dist[i], i))
@@ -392,9 +374,6 @@ def limit_edges(rgb: list[tuple[int, int, int]], alpha: list[int], w: int, h: in
 
 
 def finalize(im: Image.Image) -> list[tuple[int, int]]:
-    """(RGB555, alpha) per pixel as stored: every soft-edge pixel takes the color of the nearest opaque pixel (bleed: the
-    edge carries the interior's color), no edge pixel stays lighter than the interior next to it (limit_edges), then
-    RGB555."""
     im = im.convert("RGBA")
     w, h = im.size
     px = list(im.getdata())
@@ -410,10 +389,6 @@ def _c8(c: int) -> tuple[int, int, int]:
 
 
 def palettize_big(px: list[tuple[int, int]], w: int = BIG[0], colors: int = COLORS, k: int = EDGE_PAIRS):
-    """The big logo's palette (gen_biglogo v2): median cut over the opaque pixels (colors - 1 - k entries), then the k
-    most frequent (color, alpha) edge pairs. An edge pixel takes whichever looks closest over a dark backdrop
-    (premultiplied error): a pair whose color is not lighter than its own, or rounding to opaque (the nearest
-    not-lighter entry), or to transparent; an opaque pixel near the edge never takes a lighter entry. -> (indices, palette words (bit 15 clear), alpha bytes, the pixels as shown (RGB555, alpha))."""
     op = [c for c, a in px if a == 255]
     src = Image.new("RGB", (len(op), 1))
     src.putdata([_c8(c) for c in op])
@@ -477,9 +452,6 @@ def final_assets(master: Image.Image) -> dict:
 
 
 def old_assets() -> dict:
-    """The logo as it shipped before M6 Task 7 (1-bit, from the original saturn_logo.png), in final_assets' shape. The
-    loading footer then was the header texture scaled by VDP1 ("foot" here is that header texture; the sheet scales
-    it)."""
     from . import gen_biglogo, gen_logo
     big = gen_biglogo.v1_pixels(SRC)
     hdr = gen_logo.v1_pixels(SRC)
@@ -491,12 +463,7 @@ def old_assets() -> dict:
 
 def fringe_violations(px: list[tuple[int, int]], w: int, h: int, back: int, radius: int = FRINGE_RADIUS,
                       tol: float = FRINGE_TOL) -> tuple[list[tuple[int, int, float]], int, int]:
-    """The image blended over a flat backdrop (RGB555) by Task 6's rule. Checked: every pixel with alpha > 0 within
-    `radius` px of a transparent pixel or the image's border. Its reference: the max luma of the opaque pixels within
-    `radius` px that lie at least as deep inside the shape (as far from transparency) as it does, itself excluded: the
-    interior next to it, and the run of the same edge it belongs to -- a tube's highlight along its rim passes, a
-    speck that differs from both fails; none: skipped. A violation is luma > reference + tol, so white next to white passes and white next to
-    blue fails. -> (violations (x, y, excess), checked, skipped)."""
+    """The image blended over a flat backdrop (RGB555) by Task 6's rule."""
     n = w * h
     comp = [None if a == 0 else c if a == 255 else mix555(c, back, a) for c, a in px]
     lum = [None if c is None else _luma(_c8(c)) for c in comp]
@@ -519,8 +486,6 @@ def fringe_violations(px: list[tuple[int, int]], w: int, h: int, back: int, radi
 
 
 def loading_mean() -> int:
-    """The mean RGB555 of LOADBG.BIN under the footer logo over all its frames: the backdrop the footer asset is blended
-    for (measured: each channel stays within one RGB555 step there, about (1, 1, 3); the scrim keeps it flat)."""
     try:
         from .loadbg import decode_loop, parse
         _h, w, hh, _s, pal, frames, crcs = parse((ROOT / "menu" / "app" / "assets" / "LOADBG.BIN").read_bytes())

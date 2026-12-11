@@ -9,7 +9,6 @@
 #define OM_ISO_E_NONE  -73                   /* no such file in the directory */
 /* The root directory's extent (LBA, bytes) from a PVD sector (2,048 B). */
 int om_iso_root(const uint8_t *pvd, uint32_t *lba, uint32_t *size);
-/* Looks `name` (upper case, e.g. "BOOTANIM.BIN") up in len bytes of directory records; ";1" version suffixes and a
- * trailing '.' are ignored. Records do not cross 2,048-byte sector boundaries (ECMA-119 §6.8.1.1). */
+/* Records do not cross 2,048-byte sector boundaries (ECMA-119 §6.8.1.1). */
 int om_iso_find(const uint8_t *dir, uint32_t len, const char *name, uint32_t *lba, uint32_t *size);
 #endif

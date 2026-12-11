@@ -1,6 +1,3 @@
-/* online/front/tests/test_sathome.c - sathome.c on a fake CD block, SMPC and raster (host gcc, tests/run.sh):
- * the command order of the sequence proven on the user's console (igr=e round 2), SYSRES inside the window
- * SMPC_Manual.txt 949-950 gives (300 us after V-BLANK-IN, before the next), and the two ways out without a reset. */
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>

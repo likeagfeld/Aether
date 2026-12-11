@@ -55,9 +55,6 @@ def test_overlong_title_is_scaled_to_160_not_cropped():
     last_col = [data[y * row_bytes + row_bytes - 4: y * row_bytes + row_bytes] for y in range(h)]
     assert any(any(b for b in row) for row in last_col)
 
-    # not simply the first 160px of an uncropped render: a naive crop-at-160 (the old, wrong
-    # behaviour) must produce different bytes, because it would cut the glyphs off mid-row
-    # instead of shrinking them to fit.
     f = jpfont._font(NOTO, 10)
     naive = _test_only_crop_at_160(long_text, f)
     assert naive != (w, h, data)
@@ -71,16 +68,7 @@ def test_title_that_fits_is_unscaled():
     assert w <= jpfont.OM_JP_CANVAS_W and w % 8 == 0
 
 
-# --- M6 Task 18d: no JP-title ink may fall outside the 16-row bitmap (2026-11-22 review: at 14 px Pillow's default
-# "la" anchor put the baseline at row 17 of a 16-row bitmap, so rows 16-18 -- the bottom of most ideographs -- were
-# cut off; the user sees titles with their bottoms missing). Oracle, independent of jpfont's own placement: the same
-# text at the size render_jp chose, drawn on a tall canvas, quantized to the same 4 bpp; the count of non-zero nibbles
-# cannot change under an integer vertical shift, so (reference count - bitmap count) is the ink that was clipped.
-
 REF_H, REF_Y = 64, 24
-# The worst cases from the 1,270 titles of build/db/jp_titles.json (measured 2026-11-22): the lowest ink (full-width
-# lowercase descenders, bottom row 21 at 14 px under the old placement), the highest ink (top row 4), plain kanji and
-# kana, and over-long titles (the scaled path).
 WORST = [
     "結婚　〜Ｍａｒｒｉａｇｅ〜",
     "卒業Ⅲ　Ｗｅｄｄｉｎｇ　Ｂｅｌｌ",
@@ -139,7 +127,6 @@ def _clipped(text, monkeypatch):
 
 
 def test_reference_is_shift_invariant():
-    """the oracle's premise, measured rather than assumed: an integer vertical shift keeps the nibble count"""
     _skip_if_no_font()
     for t in WORST:
         for px in (14, 10):
@@ -175,8 +162,6 @@ def test_every_jp_title_loses_no_ink(monkeypatch):
 
 
 def test_kanji_title_is_centred_in_the_title_box():
-    """the bitmap is drawn at DET_TITLE's y0 - 1 (folders.c draw_details), 16 rows: 170..185, the box's text middle
-    OM_DET_TITLE_MID 178 = bitmap row 8. A plain kanji/kana title's ink is centred there (within 1.5 rows)."""
     _skip_if_no_font()
     w, h, data = jpfont.render_jp("電脳戦機バーチャロン", NOTO)[0]
     rows = [y for y in range(h) if any(data[y * (w // 2):(y + 1) * (w // 2)])]
@@ -185,8 +170,6 @@ def test_kanji_title_is_centred_in_the_title_box():
 
 
 def test_overhanging_ink_is_shifted_in_not_clipped(monkeypatch):
-    """no title in the corpus overhangs at the shipped baselines, so the shift rule is exercised here: with the old
-    placement's baselines (the font's ascent, 17..12 px rows), every worst-case title must still lose no ink"""
     _skip_if_no_font()
     monkeypatch.setattr(jpfont, "BASELINE", {14: 17, 13: 16, 12: 14, 11: 13, 10: 12})
     bad = [t for t in WORST if _clipped(t, monkeypatch)[0]]
@@ -210,9 +193,6 @@ def test_ink_taller_than_the_bitmap_takes_a_smaller_size(monkeypatch):
 
 
 def test_too_tall_even_at_10_px_is_dropped_not_clipped():
-    """SPEC §5.2's corner case, synthetic (no real title reaches it in a 16-row bitmap): an 8-row bitmap cannot hold
-    10 px kanji (about 10 rows of ink), so render_jp raises TooTall -- no bitmap, never a clipped or squashed one.
-    The same for a short title (the unscaled sizes all skip) and an over-long one (the scaled path)."""
     _skip_if_no_font()
     for t in ("電脳戦機", "あ" * 60):
         with pytest.raises(jpfont.TooTall):

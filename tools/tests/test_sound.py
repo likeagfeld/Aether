@@ -1,6 +1,3 @@
-"""contract/SPEC.md §5.8 SOUND.BIN (OMSATSND) and §5.12 MUSIC (OMSATMUS), Task 14/15: pitch, layout, the 65,535-sample
-ceiling (HWF-37), checker mutations, the committed bank reproducing exactly, the music packer's gain / limiter / planar
-blocks, and the fake card's test excerpt."""
 import math
 import struct
 import wave
@@ -140,7 +137,7 @@ def test_music_from_wav_gain_limiter_and_offset(tmp_path):
         sound.music_from_wav(str(mono), str(tmp_path / "x.mus"), log=lambda *_: None)
 
 
-def test_music_trim_start_and_music_trim(tmp_path):   # user decision 2026-11-23: the music starts at the mix's 5:00
+def test_music_trim_start_and_music_trim(tmp_path):
     src = tmp_path / "m.wav"
     _wav(src, 3.0)
     full, cut = tmp_path / "f.mus", tmp_path / "c.mus"
@@ -165,7 +162,7 @@ def test_music_trim_start_and_music_trim(tmp_path):   # user decision 2026-11-23
         sound.music_trim(str(full), str(tmp_path / "x.mus"), 10.0)               # past the end
 
 
-def test_menu_music_fades_in_over_3_s():   # user decision 2026-11-23: every start or resume after boot
+def test_menu_music_fades_in_over_3_s():
     src = (sound.ROOT / "menu" / "app" / "audio.c").read_text(encoding="utf-8")
     assert "mus_key_on(s_fade_in_long ? s_vps * 3u : s_vps / 4u)" in src
     assert src.count("s_fade_in_long = 1") >= 3          # menu start, Music on, the resume after a cancelled launch

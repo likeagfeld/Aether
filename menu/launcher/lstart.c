@@ -1,7 +1,4 @@
-/* menu/launcher/lstart.c -- LAUNCHER.BIN entry (0x00200000). The menu jumps here with every interrupt level masked
- * (menu/app/launchj.c). The stack goes to LWRAM just below the hand-off block (__stack_top = 0x0027F000, HWF-12).
- * Before main: .bss zeroed, then the screens' code (.lui, launcher.ld) copied to its High Work RAM home and the cache
- * purged -- its load image is the heap's first bytes, so this runs before any malloc. BSD-3-Clause. */
+/* menu/launcher/lstart.c -- LAUNCHER.BIN entry. BSD-3-Clause. */
 #include <stdint.h>
 extern char _bss_start[], _bss_end[];
 extern uint32_t __lui_start[], __lui_lma[], __lui_longs[];

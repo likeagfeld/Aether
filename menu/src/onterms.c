@@ -48,8 +48,7 @@ const char *om_term_line(const char *term)
 int om_terms_want(void) { return s_missing ? -1 : s_want; }
 
 int om_terms_load(int (*rd)(uint32_t off, void *dst, uint32_t len), uint32_t size, uint8_t first)
-{   /* the file in 64-byte reads: line ln's text after its tab kept while ln is in the window (the lines are the
-     * names' order: onterms.txt) */
+{
     uint32_t buf[16], off, n, k;
     uint8_t ln = 0, col = 0, tab = 0;
     memset(s_win, 0, sizeof s_win);

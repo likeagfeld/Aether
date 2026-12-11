@@ -12,6 +12,7 @@
 #include "satiator.h"
 #include "bupfile.h"
 #include "psave.h"
+#include "remap.h"
 #include "cases.inc"
 
 extern int fake_addonly, fake_addonly_violations, fake_nopath, fake_bram_cart;
@@ -34,6 +35,10 @@ static om_ps ps;
 #define K_R OM_PS_K_R
 #define K_A OM_PS_K_A
 #define K_B OM_PS_K_B
+
+/* folders.c's: the letter of the button the user's map gives an action */
+static om_remap s_map;
+char om_act_letter(uint8_t act) { return om_btn_letter(s_map.btn[act]); }
 
 static void sh(const char *cmd) { if (system(cmd)) printf("note: %s failed\n", cmd); }
 static void wipe(void)
@@ -223,6 +228,18 @@ static void options_and_ops(void)
     CHECK_INT(om_ps_key(&ps, K_A), OM_PS_OK);
     CHECK(ps.armed && !om_ps_pending(&ps));
     CHECK_STR(om_ps_act_label(&ps, ps.act), "Press A again to delete");
+    om_remap_assign(&s_map, OM_ACT_OK, OM_BTN_C);                 /* the text names the button mapped to Play */
+    CHECK_STR(om_ps_act_label(&ps, ps.act), "Press C again to delete");
+    {   /* every button, whole: the buffer has no byte to spare */
+        uint8_t b;
+        char want[32];
+        for (b = 0; b < OM_BTN_COUNT; b++) {
+            om_remap_assign(&s_map, OM_ACT_OK, b);
+            snprintf(want, sizeof want, "Press %c again to delete", om_btn_letter(b));
+            CHECK_STR(om_ps_act_label(&ps, ps.act), want);
+        }
+    }
+    om_remap_default(&s_map);
     om_ps_key(&ps, K_U);
     CHECK(!ps.armed);
     om_ps_key(&ps, K_D);
@@ -258,6 +275,10 @@ static void options_and_ops(void)
     CHECK_INT(ps.msgk, OM_PSM_ASK);
     CHECK(ps.armed && ps.page == OM_PS_ACT);
     CHECK_STR(om_ps_act_label(&ps, ps.act), "A again replaces it");
+    CHECK_STR(ps.msg, "The console has it: A again replaces it");
+    om_remap_assign(&s_map, OM_ACT_OK, OM_BTN_Z);
+    CHECK_STR(om_ps_act_label(&ps, ps.act), "Z again replaces it");
+    om_remap_default(&s_map);
     om_ps_key(&ps, K_A);
     run_pending();
     CHECK_INT(ps.msgk, OM_PSM_OK);
@@ -764,6 +785,7 @@ static void folder_names(void)
 
 int main(void)
 {
+    om_remap_default(&s_map);
     if (!mkdtemp(root)) { printf("FAIL mkdtemp\n"); return 1; }
     setenv("FAKE_SD_ROOT", root, 1);
     om_pgs_arena_split(&env, (uint8_t *)arena32);

@@ -1,10 +1,4 @@
-/* menu/src/ldtext.h -- where the loading screen's text slots live in VDP1 VRAM (2026-12-03). Not in the menu's UI pool
- * (OM_VRAM_UI): only the loading screen draws them, and it rasterises them while black, so they sit in the boot-only
- * range after the loading screen's reflection, up to the version tag's LUT. The pool's top is then free for the cover
- * cache's fifth slot (OM_VRAM_CACHE2, menu/ui/art.c om_art_cache_claim). The range's other tenants (the boot animation,
- * the interstitial, the saver, the popups' and Online's pools) never draw while the loading screen is up; they do write
- * it in between, so the screen forgets its slots' contents at every run. A slot's size is uitext.c om_ut_alloc's.
- * BSD-3-Clause. */
+/* menu/src/ldtext.h -- where the loading screen's text slots live in VDP1 VRAM. BSD-3-Clause. */
 #ifndef OM_LDTEXT_H
 #define OM_LDTEXT_H
 #include <stdint.h>

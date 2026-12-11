@@ -1,5 +1,3 @@
-"""Import the Rings Cover Project sheet (Felinni Marinas, 2021) into GAMES.DB, then the supplementary sources of
-`omsat.dbextra` (libretro DAT, disc aliases, save tools; the sheet takes priority). Credit: CREDITS.md."""
 from __future__ import annotations
 
 import argparse

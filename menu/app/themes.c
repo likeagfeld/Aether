@@ -1,7 +1,4 @@
-/* menu/app/themes.c -- the theme list (spec §7.6): the two built-ins, then each directory under /aether/THEMES that
- * the settings overlay can apply. Applying loads THEME.INI and, if named, BG.BIN (staged in OM_LW_STAGE; the caller
- * cancels any art job first), then drives VDP2 (vdp2theme.c). Any failure keeps the theme's colours on the gradient,
- * or falls back to the Saturn built-in, and says so in msg (spec §5.6 spirit: degrade, never crash). BSD-3-Clause. */
+/* menu/app/themes.c -- the theme list. BSD-3-Clause. */
 #include <string.h>
 #include "msgfmt.h"
 #include "om_fmt.h"
@@ -96,9 +93,8 @@ int om_themes_apply(uint16_t i, uint8_t *stage, uint32_t stage_cap, char msg[41]
         om_msg_rc(msg, 41, "THEME: ", "no such theme", OM_E_FIELD);
         return OM_E_FIELD;
     }
-    /* Task 24 reclaim (task-18b-review focus 6): THEME.INI is read into the stage's first 2 KB and parsed into t's value
-     * arrays before BG.BIN reuses the stage (theme.h holds no pointers into the buffer). Stage +0..+0x804 is below
-     * OM_LW_LBG (+0x8800, docs/ledger.md), so the INI never touches LOADBG's LW bytes; the cap is the old buffer's. */
+    /* Task 24 reclaim (task-18b-review focus 6): THEME.INI is read into the stage's first 2 KB and parsed
+     * into t's value arrays before BG.BIN reuses the stage (theme.h holds no pointers into the buffer). */
     path3(path, s_names[i], "THEME.INI");
     rc = stage_cap < OM_THEME_INI_CAP ? OM_E_FULL : om_sd_read_all(path, stage, OM_THEME_INI_CAP, &len);
     if (!rc)

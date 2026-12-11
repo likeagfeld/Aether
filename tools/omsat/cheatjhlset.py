@@ -26,7 +26,6 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def needs(r: cp.Record) -> str | None:
-    """0.2: the JHL arm takes 0x06000914 and trapa #7 for every record (chkai.h OM_CHK_JHL_*), so only one-shots"""
     n = sum(1 for c in r.cheats if any(x[2] == 0x00 for x in c.codes))
     return f"one-shot 00 x {n}" if n else None
 

@@ -37,6 +37,29 @@ int main(void)
     CHECK_INT(om_igr_want(1, 255, 0), 1);
     CHECK_INT(om_igr_want(0, 255, OM_CF_NOIGR), 0);
 
+    /* --- om_launch_igr / om_launch_cheats: what launch_opts (folders.c) arms ---------------------------------- */
+    {
+        static const uint8_t per[] = { OM_PG_DEFAULT, OM_PG_ON, OM_PG_OFF, 3, 255 };
+        int gl, i;
+        for (gl = 0; gl < 2; gl++)
+            for (i = 0; i < (int)sizeof per; i++) {
+                /* a room's game: the reset armed whatever the settings, cheats never */
+                CHECK_INT(om_launch_igr(1, gl, per[i], 0), 1);
+                CHECK_INT(om_launch_igr(1, gl, per[i], (uint8_t)(OM_CF_3DPAD | OM_CF_NOCHEAT)), 1);
+                CHECK_INT(om_launch_igr(1, gl, per[i], OM_CF_NOIGR), 0);
+                CHECK_INT(om_launch_cheats(1, gl, per[i]), 0);
+                /* any other launch: exactly om_igr_want and the Cheats row over the global */
+                CHECK_INT(om_launch_igr(0, gl, per[i], 0), om_igr_want(gl, per[i], 0));
+                CHECK_INT(om_launch_igr(0, gl, per[i], OM_CF_NOIGR), 0);
+                CHECK_INT(om_launch_cheats(0, gl, per[i]),
+                          per[i] == OM_PG_ON || (per[i] != OM_PG_OFF && gl));
+            }
+        CHECK_INT(om_launch_igr(0, 0, OM_PG_DEFAULT, 0), 0);         /* the user's Off still holds outside a room */
+        CHECK_INT(om_launch_igr(0, 1, OM_PG_OFF, 0), 0);
+        CHECK_INT(om_launch_cheats(0, 1, OM_PG_DEFAULT), 1);
+        CHECK_INT(om_launch_cheats(0, 0, OM_PG_ON), 1);
+    }
+
     /* --- om_igr_panel: the per-game panel's Soft reset value ---------------------------------------------------- */
     {
         char b[40];

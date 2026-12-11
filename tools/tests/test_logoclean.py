@@ -30,11 +30,6 @@ def test_review_does_not_touch_assets(tmp_path):
     assert (ROOT / "menu" / "app" / "assets" / "BIGLOGO.BIN").read_bytes() == before
 
 
-# --- review round 2 (user: "It still has white flecks around the edges"): the no-light-fringe gate ----------------
-# An edge pixel (alpha > 0, within 3 px of transparency), blended by Task 6's rule over a dark backdrop, may not be
-# lighter than the opaque pixels within 3 px that lie at least as deep in the shape by more than FRINGE_TOL = 8 luma
-# (Rec.601, 0..255; about one RGB555 step).
-
 import pytest  # noqa: E402
 
 BLACK, BLUE = 0, logoclean._rgb555(logoclean.THEMES["saturn"][1])     # the saturn theme's darkest blue
@@ -77,8 +72,6 @@ def test_gate_white_speck_next_to_blue_fails():
 
 
 def test_gate_catches_the_shipped_assets():
-    """The gate sees what the user saw: the pre-Task 7 1-bit big logo (old_assets: the original art, white matte in its
-    edge colors) fails it."""
     w, h, px = logoclean.old_assets()["big"]
     assert len(logoclean.fringe_violations(px, w, h, BLACK)[0]) > 0
 

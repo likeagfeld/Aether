@@ -1,22 +1,11 @@
 # tools/omsat/coffrel.py
-"""Normalise SEGA's COFF objects after `objcopy -Icoff-sh -Oelf32-sh` (docker/convert_sgl.sh).
-
-Root cause (.superpowers/sdd/2026-11-17-m2-folders-view-and-launch/debug-black-screen.md): a COFF
-object section that follows another one has a non-zero VMA (LIBSGL.A(sglI00.o): SLSTART at 0,
-SLPROG at 0x28). A section-relative R_SH_DIR32 keeps (offset + that VMA) in place. objcopy copies
-the in-place value and records the correction only as RELA addend -VMA. The SH ELF linker
-(binutils 2.27) builds S + in-place, so the addend is lost. This put every SGL interrupt handler
-0x28 past its entry, and the first V-blank faulted into the BIOS dead loop (a black screen).
-
-normalise() folds each addend into the in-place word and zeroes it, so the two linker readings
-agree. It only rewrites relocations that fit the measured pattern: an R_SH_DIR32 against a symbol at the start
-of a section (the converted COFF section symbol) whose addend == -sh_addr of that section. Any other non-zero addend raises."""
+"""Normalise SEGA's COFF objects after `objcopy -Icoff-sh -Oelf32-sh` (docker/convert_sgl.sh)."""
 from __future__ import annotations
 
 import struct
 
 SHT_RELA = 4
-STT_NOTYPE, STT_SECTION = 0, 3   # objcopy turns COFF section symbols into local NOTYPE symbols at value 0 (measured)
+STT_NOTYPE, STT_SECTION = 0, 3
 R_SH_DIR32 = 1
 
 
@@ -29,8 +18,6 @@ def _sections(b: bytes):
 
 
 def relocs(b: bytes):
-    """Yield (rela_entry_file_offset, patch_file_offset, type, sym_type, sym_shndx, addend, sym_section_addr).
-    sym_section_addr is the sh_addr of the symbol's section when the symbol sits at its start (st_value 0), else None."""
     secs = _sections(b)
     for sh in secs:
         if sh[1] != SHT_RELA:

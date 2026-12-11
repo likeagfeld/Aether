@@ -1,38 +1,4 @@
-/* menu/launcher/cwxtail.c -- the last code of a CWX boot (M6 Task 17; cwxboot.h). One output section, .cwxtail,
- * linked at OM_CWX_TAIL (0x002FF000, the top 4 KB of Low Work RAM, launcher.ld) and copied there by cwxboot.c after
- * every fallible step. Two entry points, both self-contained (no stack below 0x06002000 is assumed, no call outside
- * the section but the two BIOS/IP calls; sbuild.py check_cwx audits every literal and branch of the linked bytes):
- *
- * _om_cwx_go (jumped to once, never returns): the equivalent of Pseudo Saturn Kai's bootstub + ipprog (cafe-alpha
- *   and Pseudo Saturn Team, GPL-2.0; bootstub/bootstub.c "CWX HRAM/LRAM loader", bootstub/bootstub_ipprog.S, itself
- *   from Theo Berkau's Pseudo Saturn crt0.s; re-implemented here, not copied -- docs/research/m6-research.md §2.2
- *   rows 20-22, §2.6 item 3):
- *    1. SP = 0x06002000 (ipprog "fix stack"; inside the Master stack area ST-040-R4 §4.3 STACK-M names);
- *    2. zero Low Work RAM from 0x00200000 up to this section (row 20: bootstub's LRAM clear; the launcher itself goes);
- *    3. an LWRAM program (exec != data): copy it from its HWRAM temporary copy and zero that copy (bootstub);
- *    4. zero 0x06000290 and 0x060002B0 ("Setup a few variables or the ip will die": unverified, from
- *       bootstub_ipprog.S -- empirical in Kai, not documented in the DTS set; HWF-76 (a));
- *    5. SYS_CHGSCUIM(0xFFFFFFFF, 0xFFFF7FFF) through the BIOS vector 0x06000344 (ipprog; SEGA_SYS.H SYS_CHGSCUIM);
- *    6. purge the cache: CCR (0xFFFFFE92) <- 0x11, SEGA's CSH_AllClr store (HWF-13, as hop.c; SH7604_Hardware.txt
- *       §8.2 CP bit) -- row 22: Kai has no purge here; the IP and the program were written through the cache;
- *    7. jsr 0x06002100, the IP code after the System ID; an endless loop if it ever returns.
- *
- * _om_cwx_hook (the resident chain: the in-game reset, then Kai's cheat block, M6 Task 27b): cwxboot.c points the IP's
- *   security-code cell 0x06002270 at ___cwx_cell when it arms anything. The security code calls through that cell
- *   for the BIOS's "read first program" vector 0x06000284 after it has unpacked the SEGA logo (igr.h, Task 20a's
- *   measurement in the retail IP), so the stub's home 0x06002800 -- the logo's packed data -- is dead by then.
- *   Under CWX the 1st Read File is already in RAM, so the JHL staging area 0x06009700 may hold the game: the
- *   image is staged here instead, at ___cwx_img (HWF-76 (b): nothing writes the LWRAM top before the hook). The hook copies ___cwx_res.len bytes from ___cwx_img to
- *   ___cwx_res.dst, zeroing the staged copy as it goes (the LWRAM clear, finished), checks the sum, sets
- *   SYS_EXECDMP (0x0600026C) = ___cwx_res.execdmp when it is non-zero, puts 0x06000284 back in the cell and
- *   tail-jumps (jmp, pr untouched) to the BIOS routine, which returns to the security code. r5/r6 are kept, r4 and
- *   r7 untouched (as the JHL hook in igr.c, which keeps what the security code passes to the BIOS read).
- *   M6 Task 27b: then ___cwx_chk.len bytes of Kai's cheat block (chkai.h) from ___cwx_chimg (right after the stub
- *   image) to ___cwx_chk.dst, the same way; only when its sum matches does the master address get the trapa
- *   (___cwx_chk.master <- 16-bit ___cwx_chk.trapa), last, so no trapa can reach a half-copied block, and that line is
- *   purged. Vector (trapa & 15) already points at the block (cwxboot.c, SYS_SETSINT at the hand-off). With the cheats
- *   off ___cwx_chk.len is 0 and the hook writes exactly what it wrote before Task 27b.
- * BSD-3-Clause. */
+/* menu/launcher/cwxtail.c -- the last code of a CWX boot. BSD-3-Clause. */
 
 __asm__(
     "    .section .cwxtail,\"ax\",@progbits\n"

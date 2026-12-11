@@ -1,6 +1,4 @@
-/* menu/src/vrtile.c -- see vrtile.h. Layout (gen_vrtiles.py): u16 w, h, count, 0; per tile u16 n, u16 ops length,
- * n x u16 palette, the codec-2 ops (bootanim.c om_ba_ops), zero padding to 4. Big-endian, read byte-wise (objcopy -I
- * binary gives no alignment). BSD-3-Clause. */
+/* menu/src/vrtile.c -- see vrtile.h. BSD-3-Clause. */
 #include <stdint.h>
 #include <string.h>
 #include "anim.h"

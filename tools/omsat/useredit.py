@@ -1,8 +1,4 @@
-"""/aether/USEREDIT.INI (Aether Card Manager's user metadata overrides; SPEC §5.3 byte 0x35): parse it and apply it
-onto a GAMES.DB, as the Card Manager's UserEdits.Parse / UserEdits.Apply do, so `omsat.cardbuild` gives the same card.
-One `[<GAMES.DB key>]` section per edited game with any of `title`, `genre`, `year`, `region` (letters of JTUEB) and
-`players`. A record whose title the user set gets byte 0x35 bit0 (USER_TITLE), which the menu reads to show that title
-instead of the game's folder or file name; every other record has the bit cleared."""
+"""/aether/USEREDIT.INI (Aether Card Manager's user metadata overrides"""
 from __future__ import annotations
 
 from .gamesdb import USER_TITLE, read_gamesdb, region_flags_from, write_gamesdb

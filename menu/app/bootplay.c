@@ -1,14 +1,4 @@
-/* menu/app/bootplay.c -- see bootplay.h. BSD-3-Clause.
- *
- * Data path: ISO 9660 lookup of BOOTANIM.BIN (menu/src/isodir.c) -> one CD-block play of the whole file into buffer
- * partition 0 (menu/launcher/cdblk.c, ST-38-R1 via SEGA's LIBCD) -> a 128 KB ring in the borrowed arena -> byte-op
- * decode in place (menu/src/bootanim.c) -> the changed 32-bit words written into the back one of two 176x128 8 bpp
- * textures in VDP1 VRAM (OM_VRAM_BOOTANIM, the slots the retired placeholder freed; docs/ledger.md) -> one sprite in
- * 256-color bank mode, bank 0x300, so dot d reads CRAM word 768 + d (HWF-44). The CD block keeps its own 200-sector
- * buffer filling while the ring is full, so the two together absorb the peaks.
- *
- * Double buffering follows art.c: the slot written in this iteration is the one VDP1 drew two lists ago, never the one
- * on screen. */
+/* menu/app/bootplay.c -- see bootplay.h. BSD-3-Clause. */
 #include <string.h>
 #include "sgl.h"
 #include "audio.h"
@@ -39,10 +29,7 @@
 #define BANK        0x0300u                        /* CMDCOLR: CRAM 768..1023 (HWF-44; ledger D4: unclaimed) */
 #define FADE_VB     9u                             /* 150 ms at 60 Hz */
 #define SX          ((320 - (int)OM_BA_MAX_W) / 2)
-/* 2026-11-25 hardware report ("a little lower than screen center"): BOOTANIM.BIN's 176x127 frames hold the logo low --
- * the sphere and rings span rows ~19..121 (bounding-box centre 69.5 over the frames, median; the frame's 63), so a
- * frame centred on the 224 lines put the logo 6 lines low (Mednafen: +5.5 lines). The frame is lifted by that much;
- * the asset is unchanged. */
+/* The frame is lifted by that much; the asset is unchanged. */
 #define LIFT        6
 #define RESYNC_MAX  3u                             /* frames that failed to decode, each re-read once (HW report 11-19) */
 
@@ -57,9 +44,8 @@ typedef char om_bp_arena_size[sizeof(arena_t) == OM_BP_ARENA ? 1 : -1];   /* boo
 
 static arena_t *A;
 
-/* VDP1 VRAM is written 16 bits at a time (HWF-23) and each write crosses the B-bus, which made a full 22 KB upload cost
- * 8.7 ms on Mednafen (measured). The slot's previous contents are known (shadow), so compare 32-bit words in
- * HWRAM and write only those that changed. Returns the 16-bit writes made. */
+/* The slot's previous contents are known (shadow), so compare 32-bit words in HWRAM and write only those
+ * that changed. */
 typedef uint32_t __attribute__((may_alias)) u32a;
 static uint32_t upload(uint32_t slot, const uint8_t *pix, uint32_t bytes)
 {
@@ -101,10 +87,6 @@ static int32_t io_count(void *c) { (void)c; return om_cd_stream_count(); }
 static int io_take(void *c, uint8_t *dst, uint32_t n) { (void)c; return om_cd_take(dst, (int32_t)n); }
 static int32_t io_info(void *c, uint32_t spos) { (void)c; return om_cd_sector_fad((int32_t)spos); }
 static int io_drop(void *c, uint32_t n) { (void)c; return om_cd_drop((int32_t)n); }
-/* A restart (or re-sync). HWF-56: the reset (AbortFile .. ResetSelector) only empties the buffer and disconnects the
- * drive from filter 0; the play goes on, and the old code's CdSetCon(0) before the new CdPlay let it land sectors of
- * the OLD play in partition 0 (the hardware run of 2026-11-19). So: pause the play first, then the reset and the new
- * play; whatever of the old play still arrives is dropped by om_bs_pump's sector check (io_info). */
 static int io_start(void *c, uint32_t first, uint32_t n)
 {
     int rc[4];
@@ -153,9 +135,7 @@ static int32_t pump(void)
     return r;
 }
 
-/* Frame `want` (at file byte `off`) would not decode: its data was bad. Put the decoder back on the chain (an odd frame
- * left E alone; an even one gets ref(want) back from the shadow of the slot it was uploaded to: at 60 and at 30 fps
- * one of the two holds want - 2) and re-read the stream from that frame's sector. Bounded; 0 = retrying. */
+/* Frame `want` (at file byte `off`) would not decode: its data was bad. */
 static int resync(om_ba_dec *dec, const om_ba *a, uint32_t want, uint32_t off)
 {
     if (g_bootplay.resyncs >= RESYNC_MAX) return -1;

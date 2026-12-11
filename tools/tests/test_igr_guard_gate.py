@@ -46,7 +46,6 @@ def test_model_runs_the_three_paths():
 
 
 def test_guard_that_always_enters_the_stub_is_rejected():
-    """the 3c64908 behaviour (SYS_EXECDMP straight into whatever is at 0x06002800): the `bf.s` to the reset made a nop"""
     with pytest.raises(SystemExit, match=r"overlay: the guard left for 0x6002800"):
         sbuild.check_igr_guard(SYMS, patch(0x10, 0x0009), BOOT, HOOK_LITS)
 
@@ -58,12 +57,12 @@ def test_guard_that_never_enters_is_rejected():
 
 def test_guard_without_sysres_is_rejected():
     with pytest.raises(SystemExit, match=r"no repeated SMPC SYSRES"):
-        sbuild.check_igr_guard(SYMS, patch(0x24, 0xE40C), BOOT, HOOK_LITS)   # mov #12,r4
+        sbuild.check_igr_guard(SYMS, patch(0x24, 0xE40C), BOOT, HOOK_LITS)
 
 
 def test_guard_with_interrupts_left_on_is_rejected():
     with pytest.raises(SystemExit, match=r"interrupts not masked"):
-        sbuild.check_igr_guard(SYMS, patch(0x18, 0xCB00), BOOT, HOOK_LITS)   # or #0,r0
+        sbuild.check_igr_guard(SYMS, patch(0x18, 0xCB00), BOOT, HOOK_LITS)
 
 
 def test_guard_outside_the_copyright_text_is_rejected():

@@ -9,6 +9,7 @@
 
 #define SB_HELPER_CODE "7926"     /* plain digits only: an unconfigured #..# would be matchmaking */
 #define SB_VERSION     5
+#define SB_UART_DIVISOR 4         /* 28800: the NetLink locks its DTE rate at the dial; every disc re-attaches at this */
 #define SB_CAP_PEERS   0x00000004u
 #define SB_CAP_PLAY    0x00000008u
 #define SB_CAP_GAMES   0x00000010u    /* GAMES? and PICK */
@@ -150,7 +151,7 @@ typedef struct {
 typedef struct {
     uint8_t     gen, handle, flags, seats, my_seat, host, note;   /* handle 0: not in a room; note: a refusal */
     uint8_t     phase, used;          /* the start (SB_PH_*); the seats the game uses (the rest sit out) */
-    uint8_t     news_seq;             /* what just happened in the room ("R11 left - BOT6 is host now"); 0: none */
+    uint8_t     news_seq;
     char        news[SB_NEWS_MAX + 1];
     uint8_t     next;                 /* the member who becomes host if the host leaves (peer idx; FF none) */
     uint8_t     dmode;                /* the input delay mode (SB_DM_*; SB_DM_NONE: a helper without the setting) */
@@ -184,14 +185,12 @@ bool sbc_hello(uint32_t game, const char* title, char name_out[13]);
 bool sbc_hello_as(uint32_t caps, int tries, uint32_t game, const char* title, char name_out[13]);
 bool sbc_set_name(const char* name);
 bool sbc_my_game(uint32_t game, const char* title);
-/* 0: failed; 1: *st holds the helper's STATE (rows from start); 2: *start is a START (answer it with sbc_go).
- * touched: a button was pressed since the last POLL (the helper's idle timer). Returns the next page's start in *next. */
+/* Returns the next page's start in *next. */
 int  sbc_poll(sb_state_t* st, sb_start_t* start, uint8_t page, bool touched, uint8_t* next);
 /* As sbc_poll, plus 3: *load holds a LOAD (only a client with SB_CAP_LOADS_DISCS is sent one). */
 int  sbc_poll_menu(sb_state_t* st, sb_start_t* start, sb_load_t* load, uint8_t page, bool touched, uint8_t* next);
 void sbc_bye(uint8_t reason);
 
-/* FIND in the helper's default room; addr ("#10*0*0*22#" or "10.0.0.22[:port]") for SB_ROLE_DIRECT only. */
 bool sbc_find(uint8_t role, const char* addr);
 bool sbc_cancel_find(void);
 bool sbc_drop(uint8_t idx);                  /* 0xFF: everyone */
@@ -200,8 +199,6 @@ bool sbc_ready(uint8_t idx, uint32_t game);
 bool sbc_unready(void);
 /* The helper's games list, every page. */
 bool sbc_games(sb_games_t* out);
-/* -1: refused or no answer; 0: announced to peers (swap the disc yourself); 1: the helper is loading it;
- * 2: it is this disc and the partner's helper starts it with us; 3: a LOAD follows (SB_CAP_LOADS_DISCS). */
 int  sbc_pick(uint32_t game);
 bool sbc_ask(uint8_t idx);                   /* ask to play, or accept their ask */
 bool sbc_answer(uint8_t idx, bool yes);

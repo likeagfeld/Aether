@@ -1,7 +1,4 @@
-/* menu/app/popup.c -- see popup.h. POPUP.BIN is a file of the menu's own disc (ISO 9660 root, isodir.h): on the card
- * the menu reads it out of /autoboot.iso (API mode, 2 KB reads, the music refilled between them); the fake-card build
- * reads it from the CD with cdblk.c, as it reads LOADBG.BIN. A copy still intact in OM_LW_LBG (its CRC matches) is used
- * as it is. BSD-3-Clause. */
+/* menu/app/popup.c -- see popup.h. BSD-3-Clause. */
 #include <string.h>
 #include "sgl.h"
 #include "audio.h"
@@ -16,8 +13,8 @@
 #include "sd.h"
 #endif
 
-/* .data (a non-zero initializer: a zero one would go to .bss, outside 0.BIN): sbuild finds the word by its symbol and
- * writes this build's POPUP.BIN CRC there; the placeholder itself never matches (img_ok) */
+/* .data (a non-zero initializer: a zero one would go to .bss, outside 0.BIN): sbuild finds the word by its
+ * symbol and writes this build's POPUP.BIN CRC there; the placeholder itself never matches (img_ok) */
 volatile uint32_t om_pop_crc __attribute__((used)) = OM_POP_CRC_UNSET;
 volatile uint32_t om_diag_crc __attribute__((used)) = OM_DIAG_CRC_UNSET;   /* DIAG.BIN's, the same way */
 
@@ -27,8 +24,8 @@ volatile uint32_t om_diag_crc __attribute__((used)) = OM_DIAG_CRC_UNSET;   /* DI
 static uint8_t s_is_open;
 static int (*s_abort)(void);               /* om_pop_setup only */
 
-/* the overlay in OM_LW_LBG is this build's POPUP.BIN (diag 0) or DIAG.BIN (diag 1). Its full CRC (~80 KB of LWRAM)
- * runs only when something may have written there since the last check passed (om_fmt.h om_lw_lbg_seal) */
+/* Its full CRC (~80 KB of LWRAM) runs only when something may have written there since the last check
+ * passed (om_fmt.h om_lw_lbg_seal) */
 static int img_ok_as(int diag)
 {
     const om_pop_hdr *h = HDR;
@@ -118,7 +115,7 @@ static int load(uint8_t *scratch, int diag)
 
 int om_pop_open(const om_pop_req *r, uint8_t *scratch, char *why, uint32_t why_cap)
 {
-    int rc, d = r->kind == OM_POP_ONLINE;               /* 2026-12-02: the Aether Online popup is DIAG.BIN's */
+    int rc, d = r->kind == OM_POP_ONLINE;
     if (why_cap) why[0] = 0;
     if (!img_ok_as(d) && (rc = load(scratch, d)) != 0) {
         if (why_cap > 1) {

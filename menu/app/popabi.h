@@ -1,8 +1,4 @@
-/* menu/app/popabi.h -- the in-menu popups' overlay (Cheats, Manage saves with its Kai / Rings import, About), and the
- * menu's cold screens run from it (the diagnostics, the console setup): what the menu (popup.c, HWRAM) and
- * POPUP.BIN (menu/pop/, linked to run in LWRAM at OM_LW_LBG) agree on. POPUP.BIN is built in the menu's own --app step
- * against menu.elf's symbols and shipped in the menu's disc image; tools/sbuild.py patches its CRC-32 into the menu's
- * om_pop_crc word, so a menu only ever runs the overlay it was built with. BSD-3-Clause. */
+/* menu/app/popabi.h -- the in-menu popups' overlay. BSD-3-Clause. */
 #ifndef OM_POPABI_H
 #define OM_POPABI_H
 #include <stdint.h>
@@ -18,9 +14,6 @@
 #define OM_POP_VERSION  3u
 #define OM_POP_ISO_NAME "POPUP.BIN"         /* in the menu disc's root directory */
 #define OM_POP_ISO_PATH "/autoboot.iso"     /* the menu's disc image on the card (install.py, the Card Manager) */
-/* DIAG.BIN (0.2): the menu's cold screens' own overlay -- the hidden diagnostics (menu/pop/pdiag.c) and the console
- * setup run (psetup.c) -- in the same disc and the same OM_LW_LBG window as POPUP.BIN (each replaces the other there);
- * its header is om_pop_hdr with only setup and diag set, POPUP.BIN's with neither */
 #define OM_DIAG_MAGIC    "OMSATDIA"
 #define OM_DIAG_ISO_NAME "DIAG.BIN"
 
@@ -42,8 +35,7 @@ enum { OM_POP_CHEATS = 1, OM_POP_SAVES, OM_POP_SAVES_ALL,   /* Launch Options > 
 
 typedef struct {
     uint8_t kind;                           /* OM_POP_* */
-    uint8_t cheat_jhl;                      /* the loader resolves to JHL and JHL cannot arm the record (0.2: no room in
-                                             * its IP, or it resets the vectors): its cheats need CWX (a note) */
+    uint8_t cheat_jhl;
     char gid[OM_GID_MAX];                   /* the game's id (saves), "" for Settings > Manage saves */
     char key[17];                           /* its GAMES.DB key (CHEATS.PAK's record) */
     char title[64];                         /* its shown name */
@@ -54,13 +46,8 @@ typedef struct {
     uint8_t *tables;                        /* the art job's decode canvas (art.h om_art_lend), lent the same way: the */
     uint32_t tables_cap;                    /* lists, the folder names, one game's cheats (4-aligned) */
     uint32_t fps;                           /* x100 (marquees) */
-    /* a long job inside a key call (Manage saves' import): one frame of the menu with the popup on top and the pad
-     * polled (the hang watchdog's beat), never an SD command; 1 = the user asked it to stop (Back, or the soft-reset
-     * buttons). Called at most once a V-blank. */
+    /* Called at most once a V-blank. */
     int (*pump)(void);
-    /* OM_POP_ONLINE: the tree and LIBRARY.IDX (the folders' counts), ART.PAK (the folders' art; NULL when the card has
-     * none), the online folders' tree indexes in browse.h OM_BK_* order (om_browse.bucket; 0 = not on the card), and
-     * 1 when already online (onabi.h OM_ON_F_ON) */
     const om_tree *tree;
     const om_libidx *lib;
     const om_artpak *art;
@@ -68,11 +55,7 @@ typedef struct {
     uint8_t online;
 } om_pop_req;
 
-/* the console setup run (menu/pop/psetup.c, /aether/DIAG.TXT): arena = the card-scan work area, >= 33 KB, 4-aligned,
- * nothing in it kept. 0.2, first (pop/ptrip.c): the cheat trip marker (/aether/trip and its file, made when absent:
- * sd.h) and, with trip set (main.c found the mark at boot), the game the trip was in -- lib's entry recent (RECENT.TXT's
- * first, 0xFFFF none; db for its name, may be NULL) -- gets cheat_trip=1 in PERGAME.INI, and the notice is put in
- * trip_msg (OM_POP_TRIP_MSG bytes, its two lines' first bytes 0 from the caller; "" = none). The caller has closed the art job's files. */
+/* The caller has closed the art job's files. */
 #define OM_POP_TRIP_LINE 64u                  /* a status line (anim.h OM_TOAST_MSG) */
 #define OM_POP_TRIP_MSG (2u * OM_POP_TRIP_LINE)  /* a second line at +OM_POP_TRIP_LINE when one does not hold it */
 typedef struct { uint8_t *arena; uint32_t arena_cap; uint32_t games; uint8_t loader;

@@ -33,8 +33,6 @@ enum { OM_LH_NONE, OM_LH_JHL, OM_LH_CWX, OM_LH_BAD };
 #define OM_CF_NOIGR    0x20u
 #define OM_CF_NOCHEAT  0x40u
 #define OM_CF_SAVETOOL 0x80u     /* a save tool (save_tools.json): per-game saves paused */
-/* 2026-11-23 (SPEC §5.3.1 byte 0x28): title_en is the user's own title (Card Manager's USEREDIT.INI), so the list shows
- * it instead of the game's folder or file name (title.h om_entry_name). */
 #define OM_GU_TITLE    0x01u
 typedef struct { uint8_t hint, flags, regions; const char *note; } om_compat;   /* note NULL = none */
 
@@ -46,9 +44,7 @@ int om_gamesdb_rec(const om_gamesdb *db, const char *key, uint32_t *rec);
 void om_gamesdb_at(const om_gamesdb *db, uint32_t i, om_game *g);
 const char *om_gamesdb_genre(const om_gamesdb *db, uint8_t id);
 int om_gamesdb_alias(const om_gamesdb *db, const char *alias, char canon[17]);
-/* Bytes 0x25/0x26/0x1C/0x27 of record `rec` (0-based, as om_gamesdb_at indexes). 1 = applies: out is filled and
- * either the mask at 0x27 is 0 (every region) or it intersects disc_region_bits. 0 = no compat data at all
- * (hint, flags and note offset all zero), or a non-zero mask that does not intersect disc_region_bits; out is
- * then left unset. */
+/* 1 = applies: out is filled and either the mask at 0x27 is 0 (every region) or it intersects
+ * disc_region_bits. */
 int om_gdb_compat(const om_gamesdb *db, uint32_t rec, uint8_t disc_region_bits, om_compat *out);
 #endif

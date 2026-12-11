@@ -36,9 +36,10 @@ the AIP's last jump (through *0x060020F0, the first-read field) going through `h
 
 ## The hook
 
-Text in WHIP.BIN's tail 0x06003400-; more in 00EXEC.EXE's "SEGA" fill 0x06018000-0x06018D74 (no literal points into it
-and no run so far wrote it); bss 0x06002A00-, in the IP's security code and AIP, dead once hook_boot runs; mailbox
-0x06003FF8/0x06003FFC; the shared save 0x06002100-0x060029F4 (staged by the switchboard at 0x002FC000).
+Text in WHIP.BIN's tail 0x06003640-; more in 00EXEC.EXE's "SEGA" fill 0x06018000-0x06018D74 (no literal points into it
+and no run so far wrote it); bss 0x06002100-0x06002800, in the IP's security code, dead once hook_boot runs; mailbox
+0x06003FF8/0x06003FFC; the shared save 0x06002D48-0x0600363C (staged by the switchboard at 0x002FC000). Nothing of the
+hook's is in 0x06002800-0x06002D47: Aether's in-game-reset stub, which the switchboard puts back during the boot.
 
 - Boot (the AIP's jump): zeroes the hook's bss, takes START's seed (`4C53 <seats> 02`, 1-4 seats) and the session seed,
   moves the shared save from low RAM into the IP's security code, zeroes 0x06059800-0x06100000 (above 00EXEC.EXE; the
@@ -61,11 +62,12 @@ and no run so far wrote it); bss 0x06002A00-, in the IP's security code and AIP,
   the callback's flag literal 0x06027884 points at a byte that stays 0. In the vblank-in callback it depended on when
   the step ended against vblank-in and vblank-out (slSynch waits on vblank-out), so one console could skip a frame's
   pad work or run it mid-frame. These are runtime literal patches (`patch`), put back when the call drops.
-- Pads: SGL-style digital bits active high, `R L D U St A C B | R X Y Z L` and three low bits: A C B as the frame's
-  first field read them, XORed with the second field (so a pad from a console without them reads as steady). The
-  history gets the first field's pad, then the second's: a tap inside one frame still makes its two edges, as it does
-  on the stock game at 30 frames a second. A pad with U and D together drops D, so no pad reads as the helper's FFFF or
-  FFFE. The wire is Bomberman's v3.
+- Pads: SGL-style digital bits active high, `R L D U St A C B | R X Y Z L`. The step sends SGL's record as it reads
+  it there: SGL refreshes it once a frame, after the frame's last vblank-in, so it is the pad both fields of the next
+  frame would sample (one run sooner than sampling at vblank-in); A C B seen only at a vblank-in since the last step
+  are added. The three low bits (A C B XORed between a frame's two fields: fill's first field) stay on the wire and
+  the hook sends them 0, as the stock history holds one pad for both fields. A pad with U and D together drops D, so
+  no pad reads as the helper's FFFF or FFFE. The wire is Bomberman's v3.
 - A player with no pad reads record -1: the hook keeps a no-buttons record in front of the table (the stock table has
   SGL's "SEGA" fill there). Without it, whatever the hook kept there was read as a pad, and in Beetle the session
   left for the BIOS CD player 16 fields after arming.

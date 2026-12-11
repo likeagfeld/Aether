@@ -83,6 +83,9 @@ uint16_t om_v2_bg_at(int x, int y) { (void)x; (void)y; return 0x1084u; }
 uint16_t om_ui_mix(uint16_t a, uint16_t b, uint32_t t) { (void)t; return (uint16_t)(a ^ b); }
 void om_v1_line(int xa, int ya, int xb, int yb, uint16_t color, uint16_t pmod, int z)
 { (void)xa; (void)ya; (void)xb; (void)yb; (void)color; (void)pmod; (void)z; }
+void om_v1_sprite(int x, int y, uint32_t tex, int w, int h, uint32_t lut, uint16_t pmod, int z)
+{ (void)x; (void)y; (void)tex; (void)w; (void)h; (void)lut; (void)pmod; (void)z; }   /* the name field's letters */
+void om_v1_write_bytes(uint32_t off, const uint8_t *src, uint32_t bytes) { (void)off; (void)src; (void)bytes; }
 void om_istl_online_draw(const char *label, const char *line, uint32_t q12) { (void)label; (void)line; (void)q12; }
 /* art.c's hero (the room head's cover, ondraw.c cover): the entry shown, its texture */
 uint16_t om_art_want_lib;

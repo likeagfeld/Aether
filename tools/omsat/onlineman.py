@@ -366,9 +366,6 @@ def save_cache(card: Path, cache: Md5Cache) -> None:
 
 def write(card: Path, now: datetime | None = None, manifest: dict | None = None, log=None, force: bool = False,
           rehash: bool = False) -> bytes | None:
-    """Writes (or, with no discs, removes) the card's ONLINE.MAN, and its ONLINE.MD5; a refusal removes an older
-    ONLINE.MAN (one that still describes the card is kept), then raises. An ONLINE.MAN that differs only in its written time is left as it is, unless force. rehash:
-    ONLINE.MD5 is not read (every Track 01 is read again)."""
     out = path_of(card)
     cache = Md5Cache() if rehash else Md5Cache.load(cache_path_of(card))
     try:

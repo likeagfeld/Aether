@@ -1,7 +1,6 @@
 OUTPUT_FORMAT("elf32-sh")
-/* ONLINE.BIN (menu/app/onabi.h): Aether Online's code, run in LWRAM at OM_LW_ONLINE (omlayout.h: 88 KB between
- * GAMES.DB and VRTILES.BIN). Linked by tools/sbuild.py after menu.elf, against its symbols (--just-symbols); the file is
- * .onhdr + .text + .rodata + .data, the header first; .bss follows and is zeroed by the menu before init. */
+/* Linked by tools/sbuild.py after menu.elf, against its symbols (--just-symbols); the file is .onhdr +
+ * .text + .rodata + .data, the header first; .bss follows and is zeroed by the menu before init. */
 ENTRY(_om_on_header)
 SECTIONS
 {

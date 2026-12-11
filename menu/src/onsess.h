@@ -1,6 +1,4 @@
-/* menu/src/onsess.h -- Aether Online: the session (spec §3, §7). Offline, connecting, online, reconnecting (5 tries,
- * room kept, then offline). A normal or classic game needs a disconnect first; names are locked in a room.
- * BSD-3-Clause. */
+/* menu/src/onsess.h -- Aether Online. BSD-3-Clause. */
 #ifndef OM_ONSESS_H
 #define OM_ONSESS_H
 #include <stdint.h>

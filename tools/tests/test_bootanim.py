@@ -1,6 +1,3 @@
-"""contract/SPEC.md §5.10 BOOTANIM.BIN: the packer, the reference decoder, the checker (with its mutation
-demo), the paired reference chain and the stream-rate figures. The shipped asset is checked too: every frame decodes,
-and against the source PNGs when build/bootanim/final/saturn_frames is present."""
 import random
 import struct
 from pathlib import Path
@@ -91,7 +88,7 @@ def test_checker_mutation_demo():
     assert check_bytes(bytes(m)), "frame byte flip not caught"
     m = bytearray(good); m[592 + 12 * 2 + 8] ^= 1          # a frame CRC in the index: the table CRC catches it
     assert check_bytes(bytes(m)), "index flip not caught"
-    m = bytearray(good); struct.pack_into(">H", m, 64 + 6, 1)   # codec 1 (deflate, retired)
+    m = bytearray(good); struct.pack_into(">H", m, 64 + 6, 1)
     assert check_bytes(bytes(m)), "unknown codec not caught"
     m = bytearray(good); struct.pack_into(">H", m, 64, 20)     # width not a multiple of 8
     assert check_bytes(bytes(m)), "bad width not caught"

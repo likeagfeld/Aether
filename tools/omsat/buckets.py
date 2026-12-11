@@ -1,21 +1,4 @@
-"""The card's online game buckets and the Gather step (Core/Card/OnlineBuckets.cs, DiscSetOrganizer.cs), for the command
-line: real folders at the card root that the menu reaches from its Aether Online row.
-
-    AetherOnlineGames/<game>/              Aether Online discs (ONLINE.IDX lists them: omsat.online_idx)
-    XBAND & NetLink/{Japan,USA}/<game>/    every other retail XBAND / NetLink disc
-    Online Homebrew/<game>/                NetLink homebrew (no retail product code)
-
-A disc is Aether Online when Track 01's ISO9660 root has XBAND/XBAND.BIN carrying the mkdisc payload (the helper's own
-reader, as online_idx), XBAND & NetLink when it has XBAND/XBAND.BIN without it, else not online. The region subfolder
-comes from the header's area codes (J without U: Japan; U without J: USA), else the product code's maker convention.
-Discs in the user's own "!_NET..." / "!_XBAND..." folders are gathered by their header too.
-
-gather() is the Card Manager's Gather wizard list; plan() checks the moves against the card exactly as the Card
-Manager's Save changes does (nothing is moved onto a name, the scan's depth and 255-byte limits, hidden names);
-execute() runs them and carries FAVS.TXT, RECENT.TXT and USEREDIT.INI's [MATCH]/[DISCSETS] paths along.
-contract/fixtures/buckets.json holds both implementations to the same answers.
-
-    python -m omsat gather CARD [--apply] [--leave PATH ...]
+"""python -m omsat gather CARD [--apply] [--leave PATH ...]
 """
 from __future__ import annotations
 
@@ -378,9 +361,7 @@ def _is_sub_name(n: str) -> bool:
 
 
 def gather(root: Path, discs: list[Disc]) -> list[GatherItem]:
-    """Every detected online disc outside its bucket, and every disc in the user's own "!_NET..." folders: a folder whose
-    discs all go to one place (holding nothing else) moves whole, named without its "!_"; a mixed one splits. An item
-    whose move would not work defaults to Leave, with the reason."""
+    """An item whose move would not work defaults to Leave, with the reason."""
     root = Path(root)
     live = [d for d in discs if bucket_of(d.path) == NONE]
 
@@ -484,9 +465,6 @@ def folder_art(bucket_folder: str) -> bytes | None:
 
 
 def execute(root: Path, p: Plan, log: list[str]) -> None:
-    """Runs a checked plan (mkdir, then plain renames, in order), then carries FAVS.TXT, RECENT.TXT and USEREDIT.INI's
-    [MATCH]/[DISCSETS] paths to where the games went, and gives a bucket folder with no folder art the bucket's logo.
-    A rename that fails stops the run with every earlier rename undone."""
     root = Path(root)
     if not p.ok:
         raise ValueError("the plan has errors: " + "; ".join(p.errors))

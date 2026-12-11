@@ -1,9 +1,4 @@
-/* menu/views/ondraw.h -- Aether Online's screens drawn (in ONLINE.BIN, never in the menu): every om_onui screen and
- * dialog at 320x224 after the canvas boards (gen.py / gen_flows.py / gen_help.py at 3x), in Aether's look: the menu's
- * header (logo, wordmark, clock) stays, the rest below its hairline is this view's -- a body shaded like the theme's
- * background, the crumb, the screen, the dialog or the help bubble, and the button bar from onhint. Text textures live
- * in VDP1 VRAM's saver range (omlayout.h OM_VRAM_SAVER, the popups' too: the menu holds its saver off and opens no
- * popup while an Online screen shows), in front of every band the menu draws (Z 141..128, uiview.h). BSD-3-Clause. */
+/* menu/views/ondraw.h -- Aether Online's screens drawn. BSD-3-Clause. */
 #ifndef OM_ONDRAW_H
 #define OM_ONDRAW_H
 #include <stdint.h>
@@ -12,8 +7,6 @@
 
 /* what the link knows about the lobby (onnet.c fills it: the fake script, or the helper's STATE / ROOMS) */
 enum { OM_ODR_PLAYING = 1, OM_ODR_PRIVATE = 2 };
-/* handle: the link's; ping: its host's, ms (0 or 0xFFFF: unknown); lib: its game's LIBRARY.IDX entry + 1 (0: not on
- * this card, or not known yet), whose cover the row shows when the art cache holds it (ondraw.c thumb) */
 typedef struct { const char *host, *game; uint8_t n, flags, handle; uint16_t ping, lib; uint8_t seats, taken; } om_odroom;
 /* host: the link's; seats, taken: its game's seats and those in use (A on it: what Play does) */
 enum { OM_ODP_LOBBY, OM_ODP_ROOM, OM_ODP_PLAYING };
@@ -42,7 +35,6 @@ void om_ondraw_hl(om_onui *u, const om_odlobby *l);
  * popup, the saver or the loading screen may have overwritten, are made again) */
 void om_ondraw(const om_onui *u, const om_odlobby *l, const om_style *s, uint16_t vis, uint32_t frame);
 void om_ondraw_fps(uint32_t fps);                      /* the marquees' rate x100 (6000 until set); 0: they never scroll */
-/* hardware test: the modem step's failure code (onnet.c sets it), shown after "No modem found"; "" none */
 extern char om_ondraw_why[40];
 char *om_od_num(char *o, uint32_t v);                 /* v in decimal at o, terminated; returns the end */
 #endif

@@ -115,8 +115,7 @@ static const char *val_of(const om_pergame *g, uint8_t k, char digit[3])
     }
 }
 
-/* Walks the whole file (so a corrupt line anywhere is an error). want: the section read into g (the first copy;
- * *found set), or NULL; nth_name: receives section nth's name. Returns the section count or < 0. */
+/* Returns the section count or < 0. */
 static int scan(const char *t, uint32_t len, const char *want, om_pergame *g, uint8_t *found, uint32_t nth,
                 char *nth_name)
 {

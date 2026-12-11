@@ -1,7 +1,4 @@
-/* menu/launcher/le.h -- little-endian conversions for the Satiator .desc format (little-endian: research_satiator.md
- * §1.4; the one documented exception to the project's big-endian rule). Replaces <endian.h> in the MPL files. The
- * byte-wise form is correct on the big-endian SH-2 and on little-endian hosts alike, and it is its own inverse, so
- * it also serves cue2desc.c's le32toh-style use at :336. BSD-3-Clause. */
+/* menu/launcher/le.h -- little-endian conversions for the Satiator .desc format. BSD-3-Clause. */
 #ifndef OM_LE_H
 #define OM_LE_H
 #include <stdint.h>

@@ -1,8 +1,12 @@
 /* smpcpad.c - see smpcpad.h. */
 
+#include "nlc.h"
+#include "sbc.h"
 #include "smpcpad.h"
 
+#ifndef REG8                     /* host tests map the SMPC registers onto an array */
 #define REG8(a) (*(volatile uint8_t*)(a))
+#endif
 
 bool g_pad_busy;
 
@@ -38,5 +42,16 @@ uint16_t pad_collect(void)
         o += 1 + (id & 0x0F);
     }
     if (REG8(SMPC_SR) & 0x20) REG8(SMPC_IREG(0)) = 0x40;   /* break the rest */
-    return held;
+    return held | sbc_remote_pad(g_frames);
+}
+
+bool pad_combo(uint16_t held, uint32_t frame)
+{
+    static bool on, fired;
+    static uint32_t since;
+    if ((held & PAD_ABCS) != PAD_ABCS) { on = fired = false; return false; }
+    if (!on) { on = true; since = frame; return false; }
+    if (fired || frame - since < PAD_COMBO_FRAMES) return false;
+    fired = true;
+    return true;
 }

@@ -1,23 +1,4 @@
-/* menu/views/loading.c -- see loading.h. M3 Task 13c. BSD-3-Clause.
- *
- * Background: LOADBG.BIN (SPEC §5.11), since Task 13c round 2 (user decision) 320x224 at 30 fps, 507,509 B, shown 1:1
- * on NBG1, the menu's 256-color bitmap (B0, palette 1 = CRAM 256-511, HWF-28/30; a 2x file would use NBG1's 0.5
- * coordinate increment, HWF-46). Why NBG1 and not a VDP1 sprite: no VDP1 fill time and no VDP1 VRAM, and it is the
- * mockup's own design. The file is read from the moment A is pressed (the menu's fade to black, then the loading screen),
- * into the card-scan work area and the sound RAM idle during loading (see "preload"). The loop plays as the file comes
- * in (2026-11-20, user: "playing immediately"): a frame is shown once its entry has been read, so on a card slower than
- * the loop's ~240 KB/s the first pass runs at the read rate and the loop reaches its 30 fps once the file is all in.
- * NBG1 is double-buffered and the bulk moves are SCU DMA (see bg_flip_step / bg_work); the CPU only decodes, under
- * per-V-blank deadlines, so the screen never misses a V-blank for it and never shows a partial frame. The darkening scrim is baked into the frames (tools/omsat/loadbg.py).
- * The text's anti-aliasing is pre-blended against the average background under each box, computed from the keyframe
- * (VDP1 cannot blend with VDP2, HWF-32, decision D1).
- *
- * The cover is a VDP1 distorted sprite with the mockup's tilt (HWF-47); its drop shadow is an NBG2 soft rectangle (color
- * calculation over the animated NBG1, a real translucent shadow, HWF-31); its reflection is translucent too: palette-
- * format bands blended by VDP2 sprite color calculation (HWF-48).
- *
- * Launch steps (launch.h): the dots fill when the work they name has really completed, never ahead of it. The
- * LAUNCHER.BIN body is read 2 KB at a time within a per-frame time budget, so the screen keeps every V-blank. */
+/* menu/views/loading.c -- see loading.h. BSD-3-Clause. */
 #include <string.h>
 #include "sgl.h"
 #include "anim.h"
@@ -55,11 +36,9 @@
 #define FADE_MASK   (NBG1ON | NBG2ON | SPRON | BACKON)   /* NBG0 is left alone: the fake build's counters stay up */
 #define FADE_MS     250u
 #define CHUNK       2048u            /* S_MAXBUF: one s_read */
-#define SD_END_US   9000             /* SD work runs after the upload and starts no read past this much of the frame
-                                      * (16,683 us): one 2 KB read may run past it; staging, decode, drawing follow */
+#define SD_END_US   9000
 #define PRELOAD_US  12500            /* the preload's end while the loop stands still (a step starts only if it fits) */
-#define SD_OP_US    3000             /* a step that is not chunked (LAUNCHER.BIN's stat + open, the RECENT.TXT write)
-                                      * starts only before SD_END_US - SD_OP_US, else it waits for the next frame ... */
+#define SD_OP_US    3000
 #define OP_WAIT     8u               /* ... for at most 8 frames: then it runs anyway (a missed frame, never a stall) */
 #define SCREAM_CAP  120u             /* V-blanks: the scream wait is bounded whatever the audio side reports */
 #define NOTICE_VBL  60u              /* a non-fatal notice (RECENT.TXT) holds the launch for one second, as before */
@@ -72,7 +51,7 @@
 #define OM_VRAM_REFL OM_LDT_REFL         /* its 8 bpp texture, at most 160 x 32 = 5,120 B (boot-only range, free here) */
 #define REFL_CRAM   768u             /* its 3-3-2 palette: CRAM 768-1023 (the boot animation's, free here) */
 #define REFL_DC_HI  0x0300u          /* color bank DC10-8 = 3 -> CRAM 768 + dot (HWF-44) */
-#define REFL_PR     0x2000u          /* sprite type 3 PR1-0 = 01 -> priority register 1 (HWF-48) */
+#define REFL_PR     0x2000u
 #define REFL_PRIO   5                /* its priority: above NBG1 (4); equal to NBG2, where sprites win (Table 11.1) */
 
 enum {   /* Z bands (menu/ui/v1.h): bigger is further back */
@@ -84,23 +63,14 @@ enum { ST_WAIT_BG, ST_BEGIN, ST_OPEN, ST_READ, ST_LOADED, ST_SCREAM, ST_SCREAMIN
 static const char *const k_step[3] = { "Reading disc image", "Preparing launcher", "Starting game" };
 
 /* --- preload ----------------------------------------------------------------------------------------------------- */
-/* Task 13c rounds 2-3: the background is 320x224 at 30 fps, 507,509 B, kept in two places (SPEC §5.11): the card-scan
- * work area holds the frame on screen, a 16 KB staging buffer, the SCU DMA tables and the head of the file (the
- * keyframe is decoded there in place); the rest goes to sound RAM idle during loading (menu/app/audio.c
- * om_audio_sndram_borrow: the music region 0x10000-0x2FFFF, then the unclaimed 0x40000-0x77FFF; ledger D3), borrowed
- * only once the head is in and the music has faded. The preload writes sound RAM with 16-bit accesses; a loop entry
- * kept there is brought into the staging buffer by SCU DMA before it is decoded. */
-#define STAGE       16384u           /* tools/omsat/loadbg.py STAGE: no loop entry kept in sound RAM is larger (+8: an
-                                      * aligned DMA's slack); entries in HWRAM are decoded in place, any size */
+/* The preload writes sound RAM with 16-bit accesses; a loop entry kept there is brought into the staging
+ * buffer by SCU DMA before it is decoded. */
+#define STAGE       16384u
 #define DMA_TBL     (12u * OM_LBG_MAX_H + 24u)   /* 2,712 B: the row table (its write addresses retargeted per
                                                 * transfer), the 2-entry staging table */
-#define TBL_ALIGN   4096u            /* TechBulletin SCU No. 25: an indirect table starts on a power-of-two boundary
-                                      * >= its size -- 2,688 B -> 4,096; the staging table (24 B) then lands on
-                                      * tbl + 2,688 = 84 x 32, a 32-byte boundary (HWF-50) */
-/* the sound-RAM part's two regions: loadbg.h OM_LBG_SR1 (0x40000-0x77FFF, free: filled first, even by a panel's early
- * read while the music plays) and OM_LBG_SR2 (the music region 0x10000-0x2FFFF, after the borrow) -- M6 Task 18 */
+#define TBL_ALIGN   4096u
 #define FADE_VBL    36u              /* at most 600 ms after the launch for the music's fade */
-#define MIN_UP_NTSC 240u             /* user, 2026-11-20 (was 3.0 s): the screen stays up at least 4.0 s, from fully faded up to */
+#define MIN_UP_NTSC 240u
 #define MIN_UP_PAL  200u             /* the final fade; the dots pace to it, the scream ends it */
 
 static struct {
@@ -108,7 +78,7 @@ static struct {
     uint32_t *tbl, *stbl;            /* SCU DMA indirect tables: frame rows -> a bitmap; the staging copy */
     uint32_t cap, size, got, hw, w, h, t_vbl0, t_vbl;
     uint8_t *bounce;                 /* 2 KB on the way to sound RAM: never the staging buffer, which playback uses */
-    int32_t step_us;                 /* the last read step's measured time (an SD read + its sound-RAM copy) */
+    int32_t step_us;
     int fd, rc;
     uint32_t at;                     /* where fd is (sd.h om_sd_read_seq): the file is read in order, no seek a piece */
     uint8_t phase;                   /* 0 idle, 1 reading, 2 done, 3 failed */
@@ -132,7 +102,7 @@ typedef char lw_lbg_fits[(OM_LW_LBG_MAX == OM_LBG_LW_LEN && OM_LW_LBG + OM_LW_LB
 static int32_t us_since(uint16_t t0) { return (int32_t)om_ut_frc_us((uint16_t)(om_ut_frc() - t0)); }
 
 static uint16_t to_ticks(uint32_t us)
-{   /* a deadline in FRT ticks, so a hot loop compares counters instead of dividing (SH-2: no hardware divide) */
+{
     uint32_t per1000 = om_ut_frc_us(1000u), t = us * 1000u / (per1000 ? per1000 : 1u);
     return (uint16_t)(t > 0xFFFFu ? 0xFFFFu : t);
 }
@@ -163,8 +133,7 @@ static void lw_rewind(void)
 }
 
 static __attribute__((cold, noinline, optimize("Os"))) void lw_verify(void)
-{   /* OM_LW_STAGE's other tenants (the art job, the list, Settings' save, the saver) may have written over
-     * the LW region since it was read: hash it again (~92 KB of LWRAM) and rewind on a mismatch */
+{
     uint32_t n = lw_have();
     if (n && lw_hash(LW_BASIS, LW_CT, n) != s_pre.lw_sum) {
         lw_rewind();
@@ -253,8 +222,7 @@ static void sr_put(uint32_t v, const uint8_t *src, uint32_t n)
 }
 
 static uint32_t early_end(void)
-{   /* eye-animation ruling: a panel's early read stops before the music region -- the HWRAM part
-     * and the free sound-RAM region (when the sound side is set up), never the music's own bytes */
+{
     return s_pre.hw + (om_audio_sndram_free_ok() ? OM_LBG_SR2_V0 : 0u);   /* SR1, then LWRAM */
 }
 
@@ -283,8 +251,7 @@ static void preload_step(int32_t budget_us, uint16_t t0)
         if (pixb + STAGE + 8u + TBL_ALIGN + DMA_TBL + 8u >= s_pre.cap) { pre_fail(OM_E_RANGE); return; }
         s_pre.pix = s_pre.arena;
         s_pre.stage = s_pre.arena + pixb;
-        {   /* the tables on a 4,096-byte boundary inside the arena (No. 25); the file's HWRAM part is the worst case
-             * (a full 4,096 B of alignment slack), so it is the same for every build: tools/omsat/loadbg.py capacity() */
+        {
             uintptr_t t = ((uintptr_t)(s_pre.stage + STAGE + 8u) + TBL_ALIGN - 1u) & ~(uintptr_t)(TBL_ALIGN - 1u);
             s_pre.tbl = (uint32_t *)t;
             s_pre.stbl = s_pre.tbl + 3u * OM_LBG_MAX_H;
@@ -295,8 +262,7 @@ static void preload_step(int32_t budget_us, uint16_t t0)
         }
         s_pre.file = (uint8_t *)(s_pre.stbl + 6);
         s_pre.hw = (s_pre.cap - pixb - STAGE - 8u - TBL_ALIGN - DMA_TBL - 8u) & ~3u;   /* the file's HWRAM part */
-        {   /* the bounce buffer, at no HWRAM cost: the tables' alignment gap (stage end .. tbl) and the arena's unused
-             * tail (file + hw .. arena + cap) add up to TBL_ALIGN + 8 or more bytes, so one of them holds CHUNK */
+        {
             uint8_t *gap = s_pre.stage + STAGE + 8u, *tail = s_pre.file + s_pre.hw;
             s_pre.bounce = (uint32_t)((uint8_t *)s_pre.tbl - gap) >= CHUNK ? gap
                          : (uint32_t)(s_pre.arena + s_pre.cap - tail) >= CHUNK ? tail : 0;
@@ -305,10 +271,7 @@ static void preload_step(int32_t budget_us, uint16_t t0)
         if (size > s_pre.hw && size - s_pre.hw > OM_LBG_SR2_V0 + OM_LBG_SR2_LEN) { pre_fail(OM_E_RANGE); return; }
         s_pre.size = size;
     }
-    for (;;) {   /* a step starts only if it ends by budget_us, on its measured time (one 2 KB s_read: ~8 ms on the
-                  * user's card, 245-296 KB/s; floors 2.5 ms, 5 ms with the sound-RAM copy); the first step of a call
-                  * also starts when it still ends inside the frame (15.5 ms: the menu's fade-out, after its drawing),
-                  * or always when it is early (< 2 ms), so a card slower than the budget still makes progress */
+    for (;;) {
         uint32_t n = s_pre.size - s_pre.got;
         int32_t est = s_pre.got < s_pre.hw ? 2500 : 5000, now = us_since(t0);
         uint16_t ts;
@@ -360,11 +323,6 @@ static void preload_step(int32_t budget_us, uint16_t t0)
 
 void om_loading_preload_tick(uint16_t t0, int32_t until_us) { preload_step(until_us, t0); }
 
-/* --- 0.2: the file handed to LAUNCHER.BIN (loadbg.h om_lbp) ---------------------------------------------------------
- * LAUNCHER.BIN's .bss and stack lie over OM_LW_LBG, so once the whole file is in, LW's bytes are copied to OM_LBP_LW
- * (the music region, past SR2's bytes: borrowed by then, the music faded), 2 KB a step in the frame's SD time, hashed
- * as copied; at the hand-off the descriptor says where everything is -- only if that hash is the read's own (lw_sum:
- * no other tenant wrote LW in between), else it is cleared and LAUNCHER.BIN reads the card as before. */
 static __attribute__((noinline, optimize("Os"))) uint32_t lw_len(void)
 {   /* the file's bytes in the LW region */
     uint32_t v = s_pre.size > s_pre.hw ? s_pre.size - s_pre.hw : 0u;
@@ -431,9 +389,7 @@ static __attribute__((cold, noinline, optimize("Os"))) void lbp_publish(void)
 }
 
 void om_loading_preload_tick_vb(uint16_t t0, uint32_t vb0, uint32_t nvbl)   /* every static-panel frame: -O2 */
-{   /* a static panel reads whole 2 KB steps until nvbl V-blanks after its iteration began (t0, vb0);
-     * frames drop, input is polled between calls. The time is summed step by step (each < 20 ms: the 16-bit FRT may
-     * wrap past that) and never taken below the V-blanks seen; a step starts only if it ends 0.7 ms before the last */
+{
     uint32_t end = nvbl * 16683u - 700u, el = (uint32_t)us_since(t0);
     uint16_t prev = om_ut_frc();
     while (s_pre.phase == 1) {
@@ -464,9 +420,6 @@ void om_loading_preload_tick_vb(uint16_t t0, uint32_t vb0, uint32_t nvbl)   /* e
 }
 
 /* --- the background ---------------------------------------------------------------------------------------------- */
-/* 30 fps: a frame is shown for two V-blanks; the pipeline (stage, decode, frame DMA, flip) is below, at bg_flip_step.
- * A frame is staged once its entry has been read (bg_entry_in): while the file is still coming in, the frame on screen
- * stays until the next one's bytes are there. */
 static struct {
     om_lbg g;
     om_lbg_play p;
@@ -513,7 +466,7 @@ static void text_bgs(void)
 static int s_refl_w;                 /* the width the reflection texture was built for (0: none) */
 
 static void refl_build(int rows, int tall)
-{   /* the cover's last `rows` rows, flipped and squeezed into REFL_H rows, darkened toward the floor, 3-3-2 indexed */
+{
     uint32_t tex;
     int w, h, t, y, xx;
     volatile Uint16 *src;
@@ -545,9 +498,7 @@ static void refl_build(int rows, int tall)
 }
 
 static void refl_vdp2(int on)
-{   /* VDP2 sprite color calculation (HWF-48): palette dots whose priority number == REFL_PRIO blend with what is under
-     * them at ratio register CC1-0; RGB dots (the cover, the text, every 13a element) take priority register 0 (6) and
-     * stay opaque. Off again (the menu's own state) when the screen ends. */
+{
     const om_theme *t = om_v2_theme();
     uint16_t n2 = t->panel_alpha >= 100 ? 0 : NBG2ON;
     if (on) {
@@ -613,20 +564,7 @@ static void bg_fallback(void)
     slZoomNbg1(toFIXED(1.0), toFIXED(1.0));
 }
 
-/* The background's work, every V-blank (Task 13c round 3): NBG1 is double-buffered -- two 512x256
- * bitmaps, B0 (the menu's) and A1 (free during loading; its cycle pattern gets NBG1's two character reads, HWF-49) --
- * and the bulk moves are SCU DMA level 0 (SGL keeps levels 1 and 2 for its own V-blank transfers, HWF-50):
- *   1. stage the next entry: in place when it lies in HWRAM; from sound RAM by DMA into the staging buffer (4-byte
- *      aligned ranges, its cache lines purged before the CPU reads it, SH7604 8.4.7); the packer pads the file so
- *      no loop entry straddles the HWRAM / sound-RAM boundary;
- *   2. decode it into the frame buffer, in pieces of 32 ops, until DEC_END_US;
- *   3. DMA the whole decoded frame, row by row (an indirect table of h rows: the bitmap's rows are 512 B apart), into
- *      the bitmap that is NOT on screen;
- *   4. flip NBG1's bitmap base to it at the frame's V-blank (every 2 V-blanks at 30 fps; SGL writes the register at
- *      V-blank): no partial frame is ever shown, and the next frame is only written into the other bitmap once the
- *      flip has happened.
- * Every DMA wait is a poll of the status register, bounded in V-blanks (DMA_VBL): a stuck DMA is a named failure. */
-#define DEC_END_US   10500            /* the drawing follows (up to ~6 ms when a status pill is rasterized) */
+#define DEC_END_US   10500
 #define STAGE_END_US 10500            /* a staging DMA is waited for until then, else polled next V-blank */
 #define DMA_VBL      30u              /* V-blanks a DMA may take before it is a failure */
 #define XFER_LAST_US 13000            /* a frame DMA starts no later than this into the frame (else next V-blank) */
@@ -650,7 +588,7 @@ static int bg_entry_in(void)
 }
 
 static int bg_busy(void)
-{   /* the pipeline has CPU work this V-blank (a staging DMA to wait for, a decode), so the preload leaves it time */
+{
     if (!s_bg.started || s_bg.dead || !s_bg.dbuf) return 0;
     if (s_bg.ph == P_STAGE) return !s_bg.ready && bg_entry_in();
     return s_bg.ph == P_STAGE_DMA || s_bg.ph == P_DECODE;
@@ -660,7 +598,7 @@ static uint32_t phys(const void *p) { return (uint32_t)(uintptr_t)p & 0x07FFFFFF
 static int dma0_busy(void) { return (*SCU_DSTA & DSTA_D0) != 0u; }
 
 static void dma0_indirect(const uint32_t *tbl, uint32_t add)
-{   /* level 0, indirect mode (table of {byte count, write address, read address | bit 31 on the last}), started now */
+{
     *SCU_D0EN = 0;
     *SCU_D0W = phys(tbl);
     *SCU_D0AD = add;                 /* 0x101: read +4, write +2 (a B-bus destination); 0x102: write +4 (HWRAM) */
@@ -677,8 +615,7 @@ static int dma0_wait_bounded(void)
 }
 
 static void bmp_table(uint32_t b)
-{   /* the row table: frame row r (w bytes at pix + r w) -> bitmap row r (512 B stride) of B0 (b 0) or A1 (b 1); the
-     * CPU's stores reach memory before the DMA reads them (write-through cache, HWF-50) */
+{
     uint32_t r, *t = s_pre.tbl, base = phys((const void *)(uintptr_t)(b ? BMP_A1 : OM_V2_BMP));
     for (r = 0; r < s_bg.g.h; r++, t += 3) {
         t[0] = s_bg.g.w;
@@ -707,7 +644,7 @@ static int bg_dbuf_start(void)
     s_bg.dbuf = 1;                   /* from here bg_dbuf_end restores A1, even after a failure below */
     if ((rc = dma0_wait_bounded()) != OM_OK) return rc;
     {
-        uint16_t t = om_ut_frc();                             /* a whole frame's DMA, measured once (blocking) */
+        uint16_t t = om_ut_frc();
         bmp_xfer(0);
         if ((rc = dma0_wait_bounded()) != OM_OK) return rc;
         s_bg.xfer_block_us = (uint32_t)us_since(t);
@@ -719,7 +656,7 @@ static int bg_dbuf_start(void)
 }
 
 static int bg_dbuf_end(void)
-{   /* the menu's VDP2 state back: no DMA left running, B0 the bitmap, A1 all CPU again; rc: a DMA that never stopped */
+{
     int rc = dma0_wait_bounded();
     if (s_bg.dbuf) {
         bg_flip(0);
@@ -730,7 +667,7 @@ static int bg_dbuf_end(void)
 }
 
 static void purge_lines(const uint8_t *p, uint32_t n)
-{   /* SH7604 8.4.7 associative purge: a longword write to address + 0x40000000 invalidates that 16-byte line */
+{
     uint32_t a = (uint32_t)(uintptr_t)p & ~15u, e = (uint32_t)(uintptr_t)p + n;
     for (; a < e; a += 16u)
         *(volatile uint32_t *)(uintptr_t)((a & 0x1FFFFFFFu) | 0x40000000u) = 0;
@@ -881,8 +818,7 @@ static om_ut *const k_ldt[] = { &s_lab, &s_title[0], &s_title[1], &s_meta[0], &s
                                 &s_step[2], &s_stepa[0], &s_stepa[1], &s_stepa[2], &s_hint, &s_status, &s_noart };
 
 void om_loading_alloc(void (*alloc)(om_ut *t, int cap, int h))
-{   /* 2026-12-03: out of the menu's pool, which then leaves room for the cover cache's fifth slot (ldtext.h; the
-     * range's room for these sizes: test_ldtext) */
+{
     int hl = om_uf_height(&om_face_label), hh = om_uf_height(&om_face_hero), hs = om_uf_height(&om_face_small), i;
     uint32_t pool = OM_LDT_BASE, end = OM_LDT_END;
     om_ut_pool_swap(&pool, &end);
@@ -933,22 +869,20 @@ static void bar_to(ld_ctx *x, int32_t q12, int ease)
 }
 
 static void set_target(ld_ctx *x, int32_t q12)
-{   /* the work's own target: pace() shows it eased (250 ms), never ahead of the work done nor of the minimum time */
+{
     x->real_q = q12;
 }
 
 static uint32_t up_for(const ld_ctx *x) { return x->up_vbl ? om_v2_vblanks() - x->up_vbl : 0u; }
 
 static uint32_t scream_gate(const ld_ctx *x)
-{   /* "Starting game..." and the scream close the window: the scream starts so that it ends at the minimum time (never
-     * before 2/3 of it, so the three dots stay spread) */
+{
     uint32_t len = om_audio_scream_len(), g = x->min_up > len ? x->min_up - len : 0u;
     return g > x->min_up * 2u / 3u ? g : x->min_up * 2u / 3u;
 }
 
 static void pace(ld_ctx *x)
-{   /* final M3 round (user): a dot fills on its step's REAL completion, but never before its share of the minimum time;
-     * the bar eases across the window (linear in time while time is the limit, eased toward the work otherwise) */
+{
     uint32_t el = up_for(x), gate[3];
     int32_t tq = !x->up_vbl ? 0 : el >= x->min_up ? OM_Q : (int32_t)((el << 12) / x->min_up), q;
     int i;
@@ -1024,8 +958,7 @@ static void work(ld_ctx *x, uint16_t t0)
         set_target(x, OM_Q * 72 / 100);
         x->state = x->tool ? ST_COMMIT : ST_SCREAM;      /* a tool: no scream, no minimum time */
         return;
-    case ST_SCREAM:                                      /* "Starting game...": the scream, on silence (R34), timed to
-                                                          * end the minimum time (scream_gate); cancel stays open */
+    case ST_SCREAM:
         if (!x->done[1] || up_for(x) < scream_gate(x)) return;
         om_audio_event(OM_AEV_SCREAM);
         x->wait_vbl = om_v2_vblanks();
@@ -1044,8 +977,7 @@ static void work(ld_ctx *x, uint16_t t0)
         if (!x->done[2]) return;                         /* pace(): not before the minimum time */
         x->state = ST_COMMIT;
         return;
-    case ST_COMMIT:      /* the commit point. RECENT.TXT is written now, just before the final fade;
-                          * a canceled launch never enters Recently Played, and from here there is no cancel */
+    case ST_COMMIT:
         x->notice[0] = 0;
         if (x->env->loaded) x->env->loaded(x->env->ctx, x->notice, sizeof x->notice);   /* RECENT.TXT */
         x->state = x->notice[0] ? ST_NOTICE : ST_DONE;
@@ -1076,7 +1008,7 @@ static void dot(int x, int y, uint16_t col)
 }
 
 static void cover_quad(const ld_ctx *x, int16_t q[8])
-{   /* the mockup's tilt (the right edge 8 px taller), sliding in from OM_LD_SLIDE px with more tilt, ease-out */
+{
     static const int16_t tall[8] = { 190, 26, 298, 22, 298, 200, 190, 196 };
     static const int16_t sq[8] = { 190, 59, 298, 55, 298, 165, 190, 161 };
     static const int8_t extra[8] = { 0, 3, 0, -6, 0, 6, 0, -3 };   /* the tilt still settling at the start */
@@ -1095,9 +1027,6 @@ static void draw_cover(ld_ctx *x)
     (void)i;
     if (x->tool && !x->g->art) return;                   /* a tool with no game (Settings): no cover, no slab */
     cover_quad(x, q);
-    /* the reflection (HWF-48): REFL_BANDS strips of the pre-flipped, pre-darkened 8 bpp copy below the cover's lower
-     * edge, each a color-bank sprite whose CC bits pick its own VDP2 sprite color-calculation ratio (40 % .. 6 %), so it
-     * blends with the moving NBG1 background under it; clipped at the safe area */
     om_v1_clip(0, 0, 319, OM_BX(LD_REFL)->y1, ZL_REFLCLIP);
     if (have) {
         if (s_refl_w == w) {
@@ -1221,8 +1150,7 @@ static void seg(const ld_ctx *x, int i, uint16_t t0)
 }
 
 static void diag(const ld_ctx *x)
-{   /* fake build, above the screen's content: row 0 = background frame / V-blank / misses (and the step state of the
-     * first) / loops / step state; row 1 = the preload (bytes, V-blanks, rc, frames held waiting for data) */
+{
     char line[41], n[12];
     if (!LD_VERBOSE) return;
     strcpy(line, "LD F");
@@ -1283,7 +1211,7 @@ static void diag(const ld_ctx *x)
 }
 
 static void frame(void *ctx)
-{   /* one V-blank: flip to a finished frame, input, SD work (preload or launch), stage / decode / DMA, draw */
+{
     ld_ctx *x = (ld_ctx *)ctx;
     uint16_t t0 = om_ut_frc();
     uint32_t vb = om_v2_vblanks();
@@ -1333,7 +1261,7 @@ static void frame(void *ctx)
     if (s_pre.phase == 2 && !x->exiting) migrate_step(SD_END_US, t0);   /* LW's copy for LAUNCHER.BIN (om_lbp) */
     if (x->state != ST_FAILED) pace(x);
     seg(x, 1, t0);
-    if (!x->raster)                                      /* a frame that rasterizes a status pill (~4 ms) skips it */
+    if (!x->raster)
         bg_work(LD_VERBOSE && s_bg.wraps == 0u, t0);      /* stage, decode, transfer (fake: the wrap's CRC) */
     x->raster = 0;
     if (s_bg.rc && !x->bg_notice) x->bg_notice = BG_NOTICE;   /* before or after the loop starts */
@@ -1388,8 +1316,7 @@ void om_loading_run(const om_load_game *g, const om_launch_bufs *lb, const om_lo
         k_ldt[i]->lut_ok = 0;
         k_ldt[i]->blut_ok = 0;
     }
-    {   /* the still first frame must be whole when the screen fades up: if the menu's fade-out did not bring the keyframe
-         * in, read it now, while black (<= ~50 KB; bounded: 2 s, then the dark fallback and the loop's own start) */
+    {
         uint32_t v0 = om_v2_vblanks();
         while (s_pre.phase == 1 && om_v2_vblanks() - v0 < 120u) {
             preload_step(15000, om_ut_frc());
@@ -1399,10 +1326,7 @@ void om_loading_run(const om_load_game *g, const om_launch_bufs *lb, const om_lo
     }
     /* the screen is black (the menu faded out): set it up. NBG2 first: the menu's panels go at once, not 8 cells a
      * frame (om_v2_rects_end's budget would take ~50 frames to clear them) */
-    {   /* the drop shadow: an NBG2 soft rectangle, translucent over the moving background (slot 2, as the menu's), at
-         * the settled cover's place, staged once: the cover slides into it during the fade-up (a moving soft edge
-         * re-renders NBG2 cells every frame, measured ~3-4 ms on Mednafen, and the menu's per-frame cell budget of 8
-         * would draw it over ~40 frames) */
+    {
         int16_t q[8];
         om_tween_jump(&x.cover, OM_Q);
         cover_quad(&x, q);
@@ -1453,17 +1377,11 @@ void om_loading_run(const om_load_game *g, const om_launch_bufs *lb, const om_lo
     om_tween_jump(&x.prog, 0);
     x.min_up = env->fps == 5000u ? MIN_UP_PAL : MIN_UP_NTSC;
     set_target(&x, OM_Q / 20);                           /* a sliver: the screen is up, nothing done yet */
-    /* 2026-12-02 (speed): a panel's read-ahead is no longer caught up while black (option b, BLACK_CAP 18 V-blanks):
-     * the rest is read behind the 4.0 s minimum, as without a panel, and the screen fades up at once */
-    {   /* still black: read on until the loop's first entry is in too (frame 1, ~26 KB: ~0.1 s at the user's card
-         * rate), so the background is moving from the first frame of the fade-up; bounded at 1 s, then it plays as
-         * soon as the bytes arrive */
+    {
         uint32_t v0 = om_v2_vblanks();
         int k;
         while (s_bg.started && !s_bg.dead && s_pre.phase == 1 && !bg_entry_in() && om_v2_vblanks() - v0 < 60u)
             preload_step(15000, om_ut_frc());
-        /* and decode it and move it into the bitmap off screen now (~10 ms + one DMA): the fade-up's first frame flips
-         * to it, instead of waiting for a decode shared with the reads (~2 ms a V-blank on hardware) */
         for (k = 0; k < 8 && s_bg.started && !s_bg.dead && s_bg.ph != P_XFER && bg_entry_in(); k++)
             bg_work(0, om_ut_frc());
         if (s_bg.started && !s_bg.dead && s_bg.ph == P_XFER) {

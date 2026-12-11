@@ -85,7 +85,7 @@ int main(void)
     u.sc = OM_SC_TERMS;
     bar(&u, "B Back");                                       /* G.4 */
     u.sc = OM_SC_NAME;
-    bar(&u, "A Type|B Delete|C Cancel|ST Done");             /* the name keyboard, renaming */
+    bar(&u, "A Type|B Delete|X Cancel|ST Done");             /* the name keyboard, renaming */
     u.sc = OM_SC_CONNECT;                                     /* connecting, then a failed step */
     bar(&u, "B Cancel");
     u.ret = 1;                                                /* back from a room's game, before the modem */
@@ -94,7 +94,7 @@ int main(void)
     u.sess.st = OM_SS_OFF;
     bar(&u, "A Try again|B Back");
     u.sc = OM_SC_NAME;
-    bar(&u, "A Type|B Delete|C Cancel|ST Done");             /* the first time too */
+    bar(&u, "A Type|B Delete|X Cancel|ST Done");             /* the first time too */
     u.sc = OM_SC_ROOM; u.dl = OM_DL_HELP;
     bar(&u, "R Close|B Close");
     u.dl = OM_DL_DISCONNECT;                                  /* any other dialog: A OK */

@@ -1,5 +1,3 @@
-"""tools/omsat/slavegate.py on synthetic Mednafen savestates (the real RED/GREEN states are emulator runs,
-recorded in task-18c-report.md; this pins the parser, the byte order and the verdict rules, and proves the gate fails)."""
 import gzip
 import struct
 

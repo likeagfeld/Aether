@@ -1,6 +1,4 @@
-"""ART.PAK writer/reader and cover/title encoders (contract/SPEC.md §5.2).
-VDP1 limits per VDP1_Manual.txt:2572-2580 (width 8-504 in 8-px units, height 1-255).
-RGB555 bit order (bit15 opaque, BGR 5:5:5) is unverified until checked against ST-013-R3 (spec §12)."""
+"""ART.PAK writer/reader and cover/title encoders (contract/SPEC.md §5.2)."""
 from __future__ import annotations
 
 import struct
@@ -185,11 +183,6 @@ def _blob(data: bytes, e: dict, kind: str, flag: int):
 
 
 def merge_forward(old_pak: bytes, new_pak: bytes, build_date: int, keep_keys=None) -> bytes:
-    """A rebuild's ART.PAK that keeps what an earlier build baked in (Core/Card/CardRebuilder.cs MergeArtForward, byte
-    for byte): an entry of `new_pak` with no hero cover or no JP-title bitmap takes the same (key, disc) entry's from
-    `old_pak` (and its thumb when it has none); everything else is kept as built. A pack that does not read: `new_pak`.
-    keep_keys (the command line's rebuild, which has no bundled cover pack to find a cover again): an `old_pak` entry
-    whose key is in it and which `new_pak` has no entry for at all is kept too."""
     try:
         nd = read_artpak(new_pak)
     except (bf.FormatError, ValueError, struct.error):

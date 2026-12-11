@@ -1,10 +1,5 @@
 OUTPUT_FORMAT("elf32-sh")
-/* M2 menu. Same layout and entry as menu/spikes/common/spike.ld (SGL302 SAMPLE/COMMON/SL.LNK; Ruling R10:
- * SGL_Start is the sole SLSTART occupant at 0x06004000), plus a hard end-of-image check. HWF-12, HWF-20 */
 ENTRY(___Start)
-/* the link runs with --gc-sections (tools/sbuild.py). KEEP() protects SGL's entry (SLSTART), SLPROG,
- * the ctor/dtor tables and every section of the three SEGA archives (built without per-function sections; parts of
- * them are reached only through SGL's own tables), so only our -ffunction-sections objects and libc are collected. */
 SECTIONS
 {
     SLSTART 0x06004000 : { ___Start = .; KEEP(*(SLSTART)) }

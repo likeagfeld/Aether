@@ -1,10 +1,4 @@
-/* menu/launcher/smpcpad.c -- see smpcpad.h. Register map, INTBACK parameters, the port-status / peripheral-ID bytes,
- * the button byte order and the "continue/break" rule are all HWF-14 (per ST-169-R1 / SMPC_Manual.txt; a CORRECTED
- * row overrides this file). Buttons arrive active-low in OREG2:OREG3, in the same bit order as SGL's PER_DGT_*
- * (KR=15 ... TL=3). INTBACK is issued only inside its window -- after 300 us following V-BLANK-IN and before
- * V-BLANK-OUT (SMPC_Manual.txt:885-905, Figure 2.5; HWF-14) -- via om_pad_read (smpcwait.c), which also paces the
- * caller at one read per field and engages a calibrated fixed-delay fallback after 8 failing fields in a row.
- * Every wait is bounded. BSD-3-Clause. */
+/* menu/launcher/smpcpad.c -- see smpcpad.h. BSD-3-Clause. */
 #include "smpcpad.h"
 #include "smpcwait.h"
 
@@ -72,8 +66,7 @@ int om_smpc_pad_fallback(int *last_rc)
 uint32_t om_smpc_pad_ppl(void) { return s_pt.ppl; }
 
 int om_smpc_sysres(void)
-{   /* SMPC_Manual.txt:1224-1243: SYSRES, command 0DH, "Resets the entire SATURN system ... starts up the boot ROM";
-     * a Type A command (:796): wait for SF clear, set SF, write COMREG, then wait for the reset (Figure 2.1) */
+{
     uint32_t t;
     for (t = 0; (SF & 1) && t < SF_SPINS; t++) ;
     if (SF & 1) return OM_SMPC_E_BUSY;
@@ -111,9 +104,7 @@ int om_smpc_resd(void)
     return resd < 0 ? OM_SMPC_E_BUSY : resd;
 }
 
-/* the console clock for the BRAM backup's file name, from the same status-only INTBACK (IREG0 01H, PEN 0)
- * in the same window: OREG0 bit 7 STE ("SETTIME is done after SMPC cold reset"), OREG1-OREG2 the year in BCD, OREG3
- * low nibble the month (hex 1-C), OREG4-OREG7 day, hours, minutes, seconds in BCD (SMPC_Manual.txt:1536-1580). */
+/* The console clock for the BRAM backup's file name, from the same status-only INTBACK. */
 typedef struct { int got; uint8_t o[8]; } rtc_ctx;
 static int hw_rtc(void *ctx, uint16_t *pressed)
 {

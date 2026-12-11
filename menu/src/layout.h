@@ -1,13 +1,4 @@
-/* menu/src/layout.h -- the ONE layout table (controller addendum 4): every screen region of the Folders view as a named
- * box at native 320x224, inclusive pixel coordinates, from the approved mockup's layout spec
- * (.superpowers/sdd/2026-11-18-m3-library-themes-music/mockup_render.py). Views place things only through this
- * table and the few spacing constants below it; menu/host-tests/test_layout.c checks, for each screen state, that every
- * child lies inside its parent minus the parent's padding, that siblings do not overlap unless declared layered, that
- * everything lies in the 8 px overscan-safe area, and that every text either fits its box or is a marquee/fade element.
- *
- * Kinds: REGION (no panel of its own), PANEL (a drawn card: children keep pad_x/pad_y), TEXT (a text element's box;
- * vertical extents are line slots, the texture's empty ascender rows may stand above), DECOR (a bar, a frame, a shadow,
- * a hairline: inside its parent minus the parent's decor padding). BSD-3-Clause. */
+/* menu/src/layout.h -- the ONE layout table. BSD-3-Clause. */
 #ifndef OM_LAYOUT_H
 #define OM_LAYOUT_H
 #include <stdint.h>
@@ -17,9 +8,8 @@
 enum { OM_BK_REGION, OM_BK_PANEL, OM_BK_TEXT, OM_BK_DECOR };
 /* OM_S_LOADING: the loading screen, a screen of its own (loading_mockup_render.py); OM_S_MENU = the Folders
  * view in any of its states. */
-/* OM_S_BOOT: the boot screens (the boot animation's "FARKUS 0.1" tag, the start-up interstitial). They show
- * before SETTINGS.INI is read, so they sit inside the largest safe area (OM_SAFE_BOOT, 24 px) at every overscan=
- * level. */
+/* They show before SETTINGS.INI is read, so they sit inside the largest safe area (OM_SAFE_BOOT, 24 px) at
+ * every overscan= level. */
 enum { OM_S_LIST = 1, OM_S_SETTINGS = 2, OM_S_FILTER = 4, OM_S_OVERLAY = 6, OM_S_MENU = 7, OM_S_LOADING = 8,
        OM_S_BOOT = 16, OM_S_ALL = 31 };
 
@@ -113,9 +103,6 @@ extern const uint32_t om_box_layered_count;
 #define OM_OV_TITLE_MID  40          /* the overlays: one centered panel (Settings, Filter, Launch Options) */
 #define OM_OV_ROW0_MID   61          /* overlay rows: 9 rows of 14 px from OV_BAR.y0 */
 #define OM_OV_ROW_H      14
-/* an overlay row's value box (ovdraw.c row_d): OV_VALUE, its left edge moved to OM_OV_VGAP px past the row's label (at
- * lx, lw px wide) when the label reaches further -- a value wider than the box marquees or fade-cuts inside it, never
- * over the label (hardware video 2026-11-30: "In Game R[Off:] JHL not supported"; test_ovpages) */
 #define OM_OV_VGAP       8
 static inline int om_ov_value_x0(int lx, int lw)
 {
@@ -142,8 +129,8 @@ static inline int om_ov_value_x0(int lx, int lw)
 #define OM_LD_BRAND_MID   207        /* mockup 211, logo 22 x 15 at y 204: both moved up 4 px (safe area ends at 215) */
 #define OM_LD_SLIDE       30         /* the cover slides in from 30 px to the right while its tilt settles */
 
-/* Text elements: FIT = always fits (asserted), MARQUEE = scrolls inside its box when wider, FADE = cut with a 12 px
- * fade-out at the box's right edge (non-selected list rows; everything under anim=off). Never an ellipsis (addendum 3). */
+/* Text elements: FIT = always fits (asserted), MARQUEE = scrolls inside its box when wider, FADE = cut
+ * with a 12 px fade-out at the box's right edge (non-selected list rows; everything under anim=off). */
 enum { OM_T_FIT, OM_T_MARQUEE, OM_T_FADE };
 typedef struct { const char *s; uint8_t face, box, mode; } om_ui_text;
 extern const om_ui_text om_ui_fixed[];          /* every fixed string the views draw */
@@ -157,9 +144,7 @@ int om_ui_hint_layout(int16_t badge_x[OM_NHINTS], int16_t label_x[OM_NHINTS]);
 /* the footer hint i's action (remap.h), so its badge follows the button map; hint 5 (Settings) is Start,
  * fixed (-> OM_ACT_COUNT). */
 extern const uint8_t om_ui_hint_act[OM_NHINTS];
-/* the overlays' hints with the mapped letters (0/1 Settings and the game panel, 2/3 Filter), into out (at
- * least OM_OVHINT_MAX bytes); each pair is drawn as one line. test_ovpages checks every pair, with every letter, fits
- * OV_HINT. */
+#define OM_OVHINT_N   8
 #define OM_OVHINT_MAX 32
 void om_ovhint_text(char *out, uint8_t which, const om_remap *m);
 int om_box_w(int box);

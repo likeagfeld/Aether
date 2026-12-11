@@ -1,19 +1,8 @@
-"""Aether sound files (contract/SPEC.md §5.8 SOUND.BIN, §5.12 MUSIC .MUS). Big-endian, signed PCM, played straight
-from sound RAM by SCSP slots the SH-2 programs directly (decision D2, docs/decisions/m3-sound.md; no SGL/SBL sound).
-
-- SOUND.BIN (magic OMSATSND) is the SFX bank on the MENU DISC (both ISOs, tools/sbuild.py): the boot chant must be in
-  sound RAM before the boot animation's frame 137, which plays before API mode (no SD yet), and the five clips
-  (66.7 KB) do not fit the 24 KB HWRAM budget (Task 14/15 report). One row per clip; ids: 0 scroll, 1 select, 2 ring,
-  3 scream, 4 chant. The menu copies the chant to the music region (free at boot) and the others to the SFX region.
-- MUSIC (magic OMSATMUS, `/aether/MUSIC/BGM.MUS`) is the SD-streamed background music: stereo 16-bit, planar
-  blocks of `block_frames` frames ([L block][R block]); the menu streams it into a 7-block ring per channel (§5.12).
-  It carries the first-start offset (`start_frame`) and the packer's gain.
-
+"""Aether sound files (contract/SPEC.md §5.8 SOUND.BIN, §5.12 MUSIC .MUS).
 `python -m omsat.sound bank [--out menu/app/assets/SOUND.BIN]`            (from build/sfx/audio/*.pcm)
 `python -m omsat.sound music IN.wav --out BGM.MUS [--trim-start 300] [--start 0] [--mean -14]`
 `python -m omsat.sound music-trim IN.MUS OUT.MUS --seconds 300`              (cut whole blocks off an existing file)
-`python -m omsat.sound test-music --out T.MUS`                             (the fake card's 3-block test excerpt)
-`python -m omsat.sound info FILE`"""
+"""
 from __future__ import annotations
 
 import argparse
@@ -229,10 +218,6 @@ def check_any(data: bytes) -> list[str]:
 
 
 def test_music(blocks: int = 3) -> bytes:
-    """The fake card's excerpt (Task 14/15 acceptance instrument): `blocks` blocks (3 = 49,152 B of PCM, 0.557 s),
-    a sine with a whole number of cycles per block in each channel (L 441.4 Hz = 82 cycles, R 662.1 Hz = 123 cycles,
-    so the file loops seamlessly), at a different level per block (-6, -12, -18 dBFS peak). 3 blocks in a 7-block ring:
-    a live stream repeats its level pattern every 3 blocks (0.557 s), a ring that never refills every 7 (1.300 s)."""
     import numpy as np
     n = np.arange(BLOCK_FRAMES)
     out_l, out_r = [], []
@@ -253,11 +238,7 @@ def _wav_frames(w: wave.Wave_read, n: int):
 
 def music_from_wav(path: str, out: str, start_s: float = 0.0, mean_db: float = -14.0, ceiling_db: float = -1.0,
                    chunk_s: int = 600, log=print, trim_s: float = 0.0) -> dict:
-    """WAV (16-bit, stereo, MUS_RATE) -> OMSATMUS, streamed to disk. Gain = mean_db - the source's mean level (RMS
-    over all samples, ffmpeg volumedetect's mean_volume), so the stored mean is mean_db dBFS; a block limiter (256-frame
-    blocks, the gain cut to keep each block's peak at ceiling_db, the cut spread over +-2 blocks and interpolated) keeps
-    the peaks. trim_s: the source's first seconds are left out (measured and packed from there on); start_s counts
-    from the cut. Returns the measurements."""
+    """WAV (16-bit, stereo, MUS_RATE) -> OMSATMUS, streamed to disk."""
     import numpy as np
     with wave.open(path, "rb") as w:
         ch, width, rate, nfr = w.getnchannels(), w.getsampwidth(), w.getframerate(), w.getnframes()
@@ -323,8 +304,6 @@ def music_from_wav(path: str, out: str, start_s: float = 0.0, mean_db: float = -
 
 
 def music_trim(src: str, out: str, seconds: float, start_frame: int = 0, chunk: int = 1 << 22) -> dict:
-    """An existing OMSATMUS without its first whole blocks covering `seconds` (rounded down), streamed (a full mix is
-    about 1 GB); the gain and date are kept, start_frame is set. The cut data is byte for byte the source's."""
     with open(src, "rb") as f:
         head = f.read(MUS_HEAD)
         size = os.fstat(f.fileno()).st_size

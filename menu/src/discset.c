@@ -84,7 +84,6 @@ uint32_t om_discset_fill(om_handoff *h, const om_libidx *l, uint32_t idx)
     return n;
 }
 
-/* --- 2026-11-27: the list's one row a set (discset.h) ---------------------------------------------------------- */
 uint32_t om_ds_get(const uint8_t *m, uint32_t i) { return (uint32_t)(m[i >> 2] >> ((i & 3u) * 2u)) & 3u; }
 void om_ds_put(uint8_t *m, uint32_t i, uint32_t v)
 {
@@ -167,7 +166,7 @@ static __attribute__((noinline)) int lc(const char *s, uint32_t k, uint32_t n) {
 static int alnum(int c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z'); }
 
 uint32_t om_discset_cut(const char *s, uint32_t n)
-{   /* discsets.py _token: a word not inside a word, spaces, 1-2 digits or 1-4 of I V X, no letter or digit after */
+{
     uint32_t i, j, q, e;
     for (i = 0; i < n; i++) {
         if (i && alnum(lc(s, i - 1, n))) continue;

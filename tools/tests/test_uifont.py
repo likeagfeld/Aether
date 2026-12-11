@@ -1,6 +1,3 @@
-"""The UI font atlas: the committed menu/src/uifont_data.c is in step with tools/omsat/uifont.py and the
-size gate holds. Regenerating needs Noto Sans JP (build/fonts/, fetched on demand); without it the comparison is
-skipped and says why, but the parse/size checks still run on the committed file."""
 import re
 
 import pytest

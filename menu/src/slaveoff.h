@@ -1,18 +1,4 @@
-/* menu/src/slaveoff.h -- stop the slave SH-2 before the jump to LAUNCHER.BIN (pure sequencer; the SGL and
- * SMPC calls come in through om_slvoff_ops, bound by menu/app/launchj.c and faked by test_slaveoff.c). BSD-3-Clause.
- *
- * Why a sequence: slSlaveOffWait() is slRequestCommand(SMPC_SSHOFF, SMPC_WAIT) (SL_DEF.H:1557), and "if an interrupt
- * back has been issued, execution of this function fails" (per ST-238-R1 slSlaveOffWait remarks). The menu's
- * slGetStatus() at boot keeps SGL's INTBACK on every frame (HWF-40), so the bare call always failed and the slave kept
- * running into the game (HWF-78; docs/research/gex-freeze-rootcause.md §4, measured on Mednafen: rc -1, SlaveSH2On 1).
- *  1. slIntBackCancel() ("clears the settings that were made by calling slGetPeripheral and slGetStatus", per
- *     ST-238-R1 slIntBackCancel), retried a frame apart: it fails only while SGL's SMPC semaphore is held.
- *  2. OM_SLV_SETTLE frames: the INTBACK already in flight ends by the next V-BLANK-IN at the latest (per
- *     SMPC_Manual.txt:2032-2034, termination condition 2), and SGL clears its "issued" bit at the next frame's send.
- *  3. slSlaveOffWait(), its return code checked, retried a frame apart.
- *  4. If SGL never accepted it: the direct SMPC SSHOFF (command 03H, a Type B command issued from the master only;
- *     SMPC_Manual.txt:718-721, :798, :1026-1027; DualCPU_Guide.txt:290-305), menu/launcher/sshoff.h.
- * Every step is bounded. Nothing here waits on the slave itself; a failure is returned, never spun on. */
+/* menu/src/slaveoff.h -- stop the slave SH-2 before the jump to LAUNCHER.BIN. BSD-3-Clause. */
 #ifndef OM_SLAVEOFF_H
 #define OM_SLAVEOFF_H
 

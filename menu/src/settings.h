@@ -5,7 +5,6 @@
 #include <stdint.h>
 #include "remap.h"
 #define OM_SETTINGS_MAX 8192u
-/* MULTI (2026-11-27): one flat list of the multi-disc games, A-Z (browse.h) */
 enum { OM_SORT_AZ, OM_SORT_GENRE, OM_SORT_REGION, OM_SORT_YEAR, OM_SORT_MULTI, OM_SORT_COUNT };
 typedef struct {
     char theme[32];
@@ -17,9 +16,8 @@ typedef struct {
     uint8_t overscan;      /* OM_OVS_*, default OM_OVS_STD */
     uint8_t loader;        /* OM_LDR_*, default OM_LDR_AUTO (requirement 1: Auto = DB hint, else CWX) */
     uint8_t igr;           /* 1 = A+B+C+Start in a game returns to Aether (default 1; used only after Task 20) */
-    uint8_t saves;         /* 1 = per-game saves on (default 1, the user's decision; no prompt) */
-    uint8_t saves_first;   /* OM_SVF_*: Move or Share (default SHARE); a parsed NONE ("never decided") reads as on +
-                            * SHARE (om_settings_parse) */
+    uint8_t saves;
+    uint8_t saves_first;
     uint8_t cheats;        /* 1 = cheats may run (default 1; CHEATS.PAK says which are on) */
     char bad_key[16];      /* the first new key whose value was not recognized ("" = none) */
     /* M6 Task 10 (M3.5 Task 4): */

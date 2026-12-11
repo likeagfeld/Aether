@@ -11,8 +11,6 @@ uint8_t om_lw_lbg_seal;
 static uint32_t s_tab[256];
 static int s_tab_ok;
 
-/* -O2 in this -Os file (sbuild COLD_OS): the byte loop on the boot, art, popup and Online paths -- one taken branch a
- * byte instead of two, the same size (2026-12-02 speed: the whole file at -O2 cost 512 B for no other gain) */
 __attribute__((optimize("O2"))) uint32_t om_crc32(uint32_t crc, const void *data, uint32_t len)
 {
     const uint8_t *p = (const uint8_t *)data;
@@ -92,8 +90,7 @@ const char *om_strerror(int err)
     case -98: return "not attempted";               /* OM_AUDIO_E_NOTTRIED (menu/app/audio.h, M6 Task 19 fold-in) */
     default: break;
     }
-    if (err == -120)        /* menu/app/sd.h OM_SD_TIMEOUT == om_sd_err(SAT_ETIMEDOUT),
-                              * satiator.h's bounded-exec_cmd sentinel (-20) through om_sd_err's -100+fr */
+    if (err == -120)
         return "SATIATOR: NO RESPONSE";
     if (err <= -101 && err >= -119) {                /* om_sd_err(): libsatiator FRESULT fr -> -100 - fr */
         static const char *const fr[19] = { "SD disk error", "SD internal error", "SD not ready", "SD no file",

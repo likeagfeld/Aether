@@ -126,8 +126,6 @@ def test_compat_fields_round_trip():
 
 
 def test_user_title_flag_round_trip():
-    """2026-11-23 (SPEC §5.3 byte 0x35 bit0; v2 0x28): a record whose title_en is the user's own USEREDIT.INI title carries
-    the flag through a write/read round trip; every other record, and every older file, reads 0."""
     recs = [GameRecord(key="T-8113H", title_en="My Alien", user_flags=0x01), GameRecord(key="GS-9001", title_en="D")]
     data = write_gamesdb(recs, [], {}, 20261123)
     h = bf.validate_common(data, bf.MAGIC_GDB, (VERSION,))

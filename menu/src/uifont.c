@@ -109,7 +109,7 @@ void om_uf_icon(const om_icon *ic, uint8_t *buf, int stride_px, int w, int h, in
 }
 
 void om_uf_fade(uint8_t *buf, int stride_px, int h, int from_x, int len)
-{   /* column from_x + i keeps (len - i) / (len + 1) of its coverage: a soft cut, never an ellipsis (addendum 3) */
+{
     int x, y;
     for (x = from_x; x < from_x + len && x < stride_px; x++) {
         unsigned keep = (unsigned)(from_x + len - x), div = (unsigned)len + 1u;

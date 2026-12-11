@@ -1,6 +1,5 @@
 # tools/omsat/ipbin.py
-"""Build our own IP.BIN System ID (ST-040-R4 §4.2). The IP is linked from this 256-byte SYSID plus SEGA's
-SYS_SEC / SYS_ARE{J,T,U,E} / SYS_INIT objects (ST-040-R4 Appendix smpsys.lnk), used unmodified (§4.4, §4.5)."""
+"""Build our own IP.BIN System ID (ST-040-R4 §4.2)."""
 from __future__ import annotations
 
 import struct

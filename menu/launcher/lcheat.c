@@ -50,8 +50,7 @@ void om_lch_load(const om_handoff *h, om_chk_plan *p, int x, int y)
         else if (rc == 0)
             p->status = OM_CHS_NOREC;
         else {
-            om_chk_default_master(s_f);                /* 0.2: a record with no master (public AR lists, the user's own
-                                                        * game) runs on Kai's default, as the editors give one */
+            om_chk_default_master(s_f);
             if (h->loader == OM_LDR_CWX)
                 om_chk_plan_make(s_f, p);
             else if (om_chk_plan_jhl(s_f, p) == OM_CHS_ARMED)    /* 0.2: armed by the JHL hook (igr.c) */

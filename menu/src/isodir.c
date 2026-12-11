@@ -1,6 +1,4 @@
-/* menu/src/isodir.c -- see isodir.h. Directory record layout per ECMA-119 §9.1: [0] record length, [2..9] extent LBA
- * (both-byte order: little- then big-endian), [10..17] data length (both-byte), [25] flags, [32] name length,
- * [33..] name. The PVD root record is at offset 156 (§8.4.18). BSD-3-Clause. */
+/* menu/src/isodir.c -- see isodir.h. BSD-3-Clause. */
 #include "isodir.h"
 #include "om_fmt.h"
 

@@ -1,26 +1,4 @@
-"""Generate menu/src/uifont_data.c: the menu's proportional anti-aliased UI faces and icons.
-
-Glyphs are rendered from Noto Sans JP (Google, SIL OFL 1.1; build/fonts/, fetched on demand by omsat.jpfont.ensure_font,
-never committed) at the sizes and weights of the approved mockup (.superpowers/sdd/2026-11-18-m3-library-themes-music/
-mockup_render.py): item 11 px Regular, sel 11 px SemiBold, small 9 px Regular, title 12 px SemiBold, brand 13 px
-SemiBold; Task 13c's loading screen adds label 9 px SemiBold and hero 17 px SemiBold (loading_mockup_render.py);
-Task 13d's start-up interstitial adds label8 8 px SemiBold (boot2menu_mockup_render.py).
-The brief's 13 px Regular and 8 px SemiBold faces were unused and dropped; the badges render
-their letters at 8 px SemiBold here. Spaces advance at least 3 px. Charset: ASCII 0x20-0x7E, then
-U+203A, U+00B7, U+2026 (indices 95, 96, 97).
-
-Each glyph is 4 bpp coverage (0 = none .. 15 = full; the menu maps 0 to the VDP1 transparent code), packed two pixels a
-byte, high nibble = left pixel (HWF-05), row stride (w + 1) // 2. Metrics are kerning-free: xoff/yoff of the ink box from
-the pen at the baseline, and the advance in 1/8 px so the menu's pen position does not drift from rounding.
-
-Icons (vector-drawn here, like the mockup script): the folder, the 5-point favourite star (gold (255,214,90) is applied
-by the menu's LUT), and the rounded button badges A, B, X, Y, Z and ST (plus C, L and R since M6 Task 11, for the
-remappable buttons). A badge pixel is an index into a two-ramp LUT:
-1..8 = footer background -> badge fill (edge coverage), 8..15 = fill -> letter (letter coverage).
-
-The omsat-build container has neither Pillow nor FreeType, so like logo.bin the output is generated on the PC and
-committed, and tools/tests/test_uifont.py checks it is in step with this script. `python -m omsat.uifont` writes it.
-The committed file is a rendering of the font, not the font: the OFL allows embedding it; CREDITS.md credits it."""
+"""Generate menu/src/uifont_data.c: the menu's proportional anti-aliased UI faces and icons."""
 from __future__ import annotations
 
 import math
@@ -30,9 +8,6 @@ from PIL import Image, ImageDraw, ImageFont
 
 from .jpfont import ensure_font
 
-# The Aether wordmark (2026-11-25, user decision D2): "AETHER" in Montserrat Light (Julieta Ulanovsky et al., SIL OFL
-# 1.1; build/fonts/, fetched on demand like Noto, never committed), letter-spaced like the logo artwork (0.27 x the cap
-# height), rendered here as 4 bpp icons so the menu fades and colours it like its other text.
 BRAND_URL = "https://github.com/google/fonts/raw/main/ofl/montserrat/Montserrat%5Bwght%5D.ttf"
 BRAND_OFL_URL = "https://github.com/google/fonts/raw/main/ofl/montserrat/OFL.txt"
 BRAND_FONT = Path(__file__).resolve().parents[2] / "build" / "fonts" / "Montserrat[wght].ttf"
@@ -98,14 +73,9 @@ FACES = (                       # (C name, px, weight) -- mockup roles, task-13a
     ("label", 9, 600),          # the loading screen's "NOW LOADING" (letter-spaced) and its footer wordmark
     ("hero", 17, 600),          # the loading screen's game title (mockup 17 px SemiBold)
     ("label8", 8, 600),         # the start-up interstitial's "LOADING YOUR LIBRARY" (letter-spaced)
-)   # brand (13 SemiBold), brand2 (13 Regular) and btn (8 SemiBold) were unused -- the header and loading footer
-#     draw the wordmark icons (WORDMARKS), the badges are pre-rendered icons
-# a face whose font ascent + descent would exceed the 20-row raster (menu/ui/uitext.c RAS_MAX_H) keeps only
-# its ink's extent: hero's Noto metrics are 20 + 5 rows, its ink 14 + 5.
+)
 TIGHT = {"hero"}
-# a face used for one fixed upper-case label keeps only those glyphs' bitmaps (every other glyph keeps its
-# metrics and advance but draws nothing), to stay inside the task's HWRAM budget.
-# plus "v0.1" (and every digit) for the startup screen's version tag, menu/ui/vertag.c.
+# A face used for one fixed upper-case label keeps only those glyphs' bitmaps.
 SUBSET = {"label8": set(" ABCDEFGHIJKLMNOPQRSTUVWXYZ") | set("v.0123456789")}
 MIN_SPACE_ADV8 = 24     # Noto's space is 0.224 em, 2 px at 9-11 px; words ran together. At least 3 px.
 EXTRA = ("›", "·", "…")
@@ -205,8 +175,6 @@ def icon_folder():
 
 
 def icon_globe():
-    """2026-12-02: the Aether Online row's internet icon in the folder's cell (9 x 8) and its manner (whole pixels, 1 px
-    strokes): a circle, one meridian ellipse and the equator. o = full, + = half (the circle's corners)."""
     rows = ("  +ooo+  ", " o..o..o ", "o..o.o..o", "ooooooooo", "o..o.o..o", "o..o.o..o", " o..o..o ", "  +ooo+  ")
     w, h = 9, 8
     return w, h, [{"o": 15, "+": 7}.get(ch, 0) for r in rows for ch in r]
@@ -244,11 +212,7 @@ def icon_badge(path: Path, label: str, wpx: int):
     return w, h, cov
 
 
-# --- region flags (controller addendum 6) ------------------------------------------------------------------------------
-# 12x8 flags (1 px dark outline) in the right 12 columns of a 16x8 4 bpp sprite, each with its own 16-entry palette:
-# index 0 transparent, 1..15 the flag's colours (quantised after an 8x supersampled draw). Order = IP.BIN's area-code
-# order (J T U B K A E L, ST-040-R4); T, A and L have no single country: a neutral globe, tinted per area (no letter --
-# a 6 px letter is not legible; recorded in the Task 13a report).
+# Order = IP.BIN's area-code order (J T U B K A E L, ST-040-R4)
 FLAGS = "JTUBKAEL"
 FLAG_W, FLAG_H, FLAG_TEX_W = 12, 8, 16
 OUTLINE = (16, 20, 30)

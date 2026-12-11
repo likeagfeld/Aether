@@ -199,11 +199,12 @@ static void header(const om_pop_state *g, const char *label, const char *title, 
 }
 
 
+/* OK, Back: key - 1 is its action; X Y Z, Page up/down: key is the action */
+typedef char pdk_acts[(int)OM_PDK_BACK - 1 == (int)OM_ACT_BACK && (int)OM_PDK_X == (int)OM_ACT_FAV &&
+                      (int)OM_PDK_Z == (int)OM_ACT_FILTER && (int)OM_PDK_PGDN == (int)OM_ACT_PGDN ? 1 : -1];
 static const om_icon *badge(uint8_t key)
 {
-    static const om_icon *const k[3] = { &om_icon_badge_x, &om_icon_badge_y, &om_icon_badge_z };
-    return key == OM_PDK_OK ? om_act_badge(OM_ACT_OK) : key == OM_PDK_BACK ? om_act_badge(OM_ACT_BACK)
-         : key ? k[key - OM_PDK_X] : 0;
+    return key ? om_act_badge(key <= OM_PDK_BACK ? (uint8_t)(key - 1) : key) : 0;
 }
 
 static void footer(int which, uint16_t vis)
@@ -217,7 +218,7 @@ static void footer(int which, uint16_t vis)
         const om_pd_hint *h = i < nl ? &ft->left[i] : &ft->right;
         const om_icon *ic = badge(h->key);
         om_ut *b = &s_badge[k], *l = &s_foot[k];
-        om_ut_text(l, OM_FACE_SMALL, h->label, 0);
+        if (h->label[0]) om_ut_text(l, OM_FACE_SMALL, h->label, 0);
         if (ic) {
             if (b->key != (uint32_t)(uintptr_t)ic) { b->h = ic->h; om_ut_icon(b, ic); b->key = (uint32_t)(uintptr_t)ic; }
             om_ut_badge_colors(b, bg, mix(bg, S.txt, 210), bg);
@@ -228,6 +229,7 @@ static void footer(int which, uint16_t vis)
             x = rx;
         }
         if (ic) { om_ut_draw(b, x, f->y0 + 2, 0, Z_PTXT); x += b->w + 3; }
+        if (!h->label[0]) continue;
         om_ut_colors(l, S.row, bg, vis);
         om_ut_draw_base(l, x, base, 0, Z_PTXT);
         x += l->w + 9;
@@ -310,6 +312,13 @@ static void divider(const om_pbox *side_box)
     quad(side_box->x0 - 3, side_box->y0, side_box->x0 - 3, side_box->y1, mix(S.ov_eff, S.txt, 40), Z_PBAR);
 }
 
+static const char *keys(const char *tpl)
+{   /* one at a time: the buffer is shared */
+    static char b[64];
+    om_pd_keys(b, sizeof b, tpl);
+    return b;
+}
+
 /* --- Cheats ---------------------------------------------------------------------------------------------------- */
 static const char *ced_msg(const om_ced *e)
 {
@@ -319,7 +328,7 @@ static const char *ced_msg(const om_ced *e)
     case OM_CEM_READONLY: return "CHEATS.PAK does not read: fix it on a PC";
     case OM_CEM_KAI:      return "A built-in cheat: its codes are read only";
     case OM_CEM_FILEFULL: return "Full: 128 cheats, 512 codes a game";
-    case OM_CEM_ASK:      return "Press Z again to delete";
+    case OM_CEM_ASK:      return keys("Press \3 again to delete");
     case OM_CEM_NAME:     return "Type a name first";
     case OM_CEM_LABEL:    return "A heading, not a cheat";
     case OM_CEM_LAST:     return "A cheat needs one code: delete the cheat";
@@ -363,7 +372,7 @@ static void cheat_list(om_pop_state *g, uint16_t vis)
     const om_pbox *lb = B(PB_LIST_C);
     uint32_t top = e->top, i, vis_rows = OM_PD_CHEAT_ROWS;   /* the model's window (pcheat.c: ed.vpage) */
     if (!f->ncheats)
-        note_line(e->ro ? "CHEATS.PAK does not read" : "No cheats yet: X adds one", lb, S.dim, vis);
+        note_line(e->ro ? "CHEATS.PAK does not read" : keys("No cheats yet: \4 adds one"), lb, S.dim, vis);
     for (i = top; i < f->ncheats && i < top + vis_rows; i++) {
         const om_ch_cheat *c = &f->cheat[i];
         int r = (int)(i - top), y = lb->y0 + r * OM_PD_ROW_H, sel = i == e->row, hd = (c->flags & OM_CH_HEADER) != 0;
@@ -425,7 +434,7 @@ static void cheat_side(om_pop_state *g, uint16_t vis)
     divider(sd.b);
     if (!f->ncheats || e->row >= f->ncheats) {
         side_line(&sd, "CHEATS", S.acc2, 1);
-        side_wrap(&sd, e->ro ? "This file does not read: nothing can change." : "X adds your own cheat.", S.dim);
+        side_wrap(&sd, e->ro ? "This file does not read: nothing can change." : keys("\4 adds your own cheat."), S.dim);
     } else {
         const om_ch_cheat *c = &f->cheat[e->row];
         side_line(&sd, "SELECTED", S.acc2, 1);
@@ -436,7 +445,7 @@ static void cheat_side(om_pop_state *g, uint16_t vis)
             strcpy(o, " of ");
             o += 4;
             om_ced_put_u(&o, c->nvar);
-            strcpy(o, " ticked. A: the checklist");
+            om_pd_keys(o, (uint32_t)(l + sizeof l - o), " ticked. \1: the checklist");
             side_wrap(&sd, l, S.dim);
         }
         if (c->flags & OM_CH_HEADER) side_line(&sd, "A heading", S.dim, 0);
@@ -528,7 +537,7 @@ static void name_page(om_pop_state *g, uint16_t vis)
     divider(sd.b);
     side_line(&sd, e->is_new ? "NEW CHEAT" : "RENAME", S.acc2, 1);
     side_wrap(&sd, "Up/Down change the letter, Left/Right move.", S.dim);
-    side_wrap(&sd, e->is_new ? "A goes on to its first code." : "A keeps the name.", S.dim);
+    side_wrap(&sd, keys(e->is_new ? "\1 goes on to its first code." : "\1 keeps the name."), S.dim);
 }
 
 static void code_page(om_pop_state *g, uint16_t vis)
@@ -564,7 +573,7 @@ static void code_page(om_pop_state *g, uint16_t vis)
     side_line(&sd, "CODE FOR", S.acc2, 1);
     side_wrap(&sd, e->is_new == 1 ? e->name : e->f->cheat[e->cheat].name, S.txt);
     side_wrap(&sd, "Left/Right pick a digit, Up/Down change it.", S.dim);
-    side_wrap(&sd, "A checks it first.", S.dim);
+    side_wrap(&sd, keys("\1 checks it first."), S.dim);
 }
 
 static void draw_cheats(om_pop_state *g, uint16_t vis, uint32_t frame)
@@ -584,7 +593,7 @@ static void draw_cheats(om_pop_state *g, uint16_t vis, uint32_t frame)
     default:          cheat_list(g, vis); cheat_side(g, vis); break;
     }
     if (g->saving) message("Saving CHEATS.PAK - keep the power on", S.gold, vis);
-    else if (g->msg[0]) message(g->save_failed ? "Not saved \xC2\xB7 B again leaves without saving" : g->msg,
+    else if (g->msg[0]) message(g->save_failed ? keys("Not saved \xC2\xB7 \2 again leaves without saving") : g->msg,
                                 g->save_failed ? S.err : S.txt, vis);
     else if (e->msg != OM_CEM_NONE) message(ced_msg(e), e->msg == OM_CEM_ASK ? S.gold : S.err, vis);
     else if (e->page == OM_CE_LIST) footer(e->dirty ? PF_CHEAT_LIST_SAVE : PF_CHEAT_LIST, vis);
@@ -661,7 +670,7 @@ static void save_rows(om_pop_state *g, uint16_t vis)
     }
     thumb(lb, p->top, p->nrow, OM_PD_SAVE_ROWS);
     if (!p->nrow) {
-        const char *why = p->list_rc ? (om_sv_unformatted(p->v, p->tab) ? "Not formatted, so no saves: A formats it"
+        const char *why = p->list_rc ? (om_sv_unformatted(p->v, p->tab) ? keys("Not formatted, so no saves: \1 formats it")
                                          : om_sv_why(p->list_rc)) : p->tab == OM_SV_SD && p->sdlev ? "This set is empty"
                         : p->tab == OM_SV_SD ? "No saves on the card for this game" : "No saves here";
         note_line(why, lb, S.dim, vis);
@@ -715,7 +724,7 @@ static void save_side(om_pop_state *g, uint16_t vis)
         side_line(&sd, l, S.dim, 0);
         if (it->d.date) { om_pd_bup_date(it->d.date, d); strcpy(l, "Saved "); strcat(l, d); side_line(&sd, l, S.dim, 0); }
         if (it->alt) side_wrap(&sd, "A kept copy: another version of a save in this set.", S.dim);
-        side_wrap(&sd, "A shows what you can do with it.", S.dim);
+        side_wrap(&sd, keys("\1 shows what you can do with it."), S.dim);
     } else if (st) {
         uint32_t k, n = 0;
         side_line(&sd, "THIS SET", S.acc2, 1);
@@ -774,11 +783,11 @@ static void games_page(om_pop_state *g, uint16_t vis)
     strcpy(o, p->nfold == 1 ? " folder of saves" : " folders of saves");
     side_line(&sd, l, S.txt, 0);
     if (!p->grow) {
-        side_wrap(&sd, "A picks Rings and Kai saves to copy into Aether.", S.dim);
+        side_wrap(&sd, keys("\1 picks Rings and Kai saves to copy into Aether."), S.dim);
         return;
     }
     side_line(&sd, om_ps_folder(p, (uint16_t)(p->grow - 1u)), S.dim, 0);
-    side_line(&sd, "A opens its saves.", S.dim, 0);
+    side_line(&sd, keys("\1 opens its saves."), S.dim, 0);
     side_wrap(&sd, "Console and Cartridge list every save.", S.dim);
 }
 
@@ -822,7 +831,7 @@ static void import_scan(om_pop_state *g, uint16_t vis)
     divider(sd.b);
     side_line(&sd, "FROM RINGS / KAI", S.acc2, 1);
     side_wrap(&sd, "Reading Kai's and Rings' folders. On a big card each can take a few seconds.", S.dim);
-    side_wrap(&sd, "B stops: nothing is copied.", S.dim);
+    side_wrap(&sd, keys("\2 stops: nothing is copied."), S.dim);
 }
 
 static void import_pick(om_pop_state *g, uint16_t vis)
@@ -871,7 +880,7 @@ static void import_pick(om_pop_state *g, uint16_t vis)
     strcpy(o, p->isaves == 1 ? " save to copy" : " saves to copy");
     side_line(&sd, t, S.dim, 0);
     side_wrap(&sd, "Copies only: their folders stay as they are.", S.dim);
-    side_wrap(&sd, "A ticks a game. Start imports.", S.dim);
+    side_wrap(&sd, keys("\1 ticks a game. Start imports."), S.dim);
 }
 static void import_run(om_pop_state *g, uint16_t vis)
 {
@@ -909,7 +918,7 @@ static void import_run(om_pop_state *g, uint16_t vis)
     side_line(&sd, "IMPORTING", S.acc2, 1);
     side_line(&sd, "Copies only.", S.txt, 0);
     side_wrap(&sd, "Keep the power on until it is done.", S.dim);
-    side_wrap(&sd, "B stops it after the file it is on: what is copied stays.", S.dim);
+    side_wrap(&sd, keys("\2 stops it after the file it is on: what is copied stays."), S.dim);
 }
 static void import_done(om_pop_state *g, uint16_t vis)
 {

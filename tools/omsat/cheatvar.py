@@ -1,16 +1,3 @@
-"""Variant cheats (CHEATS.PAK version 3, contract/SPEC.md §5.15): a family of public cheats that differ only in which
-character, item or value they set becomes ONE cheat with a list of variants, one of them chosen (L/R in the editors);
-the launcher arms the chosen one's codes.
-
-Two kinds, found inside one game's record, between its header rows, among the shipped (not user-added) cheats:
-  * a ladder: cheats whose codes write the same addresses with the same commands, only the values differ ("Player 1 is
-    Ryu" / "Player 1 is Ken": one address, a value each);
-  * a family: cheats with the same name once numbers and slot words are set aside ("Item Modifier 3rd Position",
-    "Item Modifier 18th Position"; "Infinite Archer's" for each general), the same commands, the addresses differ.
-A variant's label is what its source names say that the others do not ("Ryu", "18th Position", "Fiina"), from the
-cheat's own name or from another source's name for the same codes (`aliases`); when the names say nothing apart, the
-variants are numbered 1..N by the editors. No label is ever made up.
-"""
 from __future__ import annotations
 
 import os
@@ -72,8 +59,6 @@ _STOP = {"for", "is", "as", "has", "have", "the", "of", "a", "an", "to", "on", "
 
 
 def _share_a_word(names: list[str]) -> bool:
-    """a ladder's names have a word in common past numbers and little words ("Unl Energy for P1" / "No Energy for
-    P1": "energy", "p1"); one that does not is a different cheat each that happens to write the same place"""
     sets = []
     for n in names:
         ws = {re.sub(r"[^a-z0-9]", "", w.lower()) for w in re.findall(r"[A-Za-z][\w']*", n)}
@@ -125,8 +110,6 @@ def _minus(alias: str, name: str) -> str:
 
 
 def labels_for(members: list[Cheat], aliases: dict) -> tuple[str, list[str | None], list[bool]]:
-    """(the variant cheat's name, a label per member or None each when the names do not tell them apart, and per
-    label whether it ends where its source name was cut at MAX_NAME -- a label another source may spell in full)"""
     names = [_nm(m) for m in members]
     base = names[0]
     if len({n.lower() for n in names}) < len(names):           # repeated names: another source's name may differ
@@ -194,9 +177,6 @@ def _sections(cheats: list[Cheat], keep: int = 0) -> list[list[int]]:
 
 
 def group_record(r: Record, aliases: dict | None = None, keep: int = 0) -> Record:
-    """r with its ladders and families each folded into one variant cheat at the first member's place (in place of the
-    members); the chosen variant is the first one on, else the first. Everything else stays as it is, in order. The
-    first `keep` cheats (a card build: Pseudo Saturn Kai's own list, as Kai shows it) are never grouped."""
     aliases = aliases or {}
     groups: dict[int, list[int]] = {}       # first member's index -> members
     items: set[int] = set()                 # those of them that are item lists
@@ -285,14 +265,12 @@ def group_record(r: Record, aliases: dict | None = None, keep: int = 0) -> Recor
     return Record(r.master_addr, r.master_value, r.flags, r.location, r.cache4, out)
 
 
-USER_ROOM = 50                      # every shipped record leaves room for 50 of the user's own cheats
+USER_ROOM = 50
 USER_ROW = 3 + MAX_NAME             # a user cheat's row at its largest name
 USER_CODES = 128                    # and 128 codes of theirs, 8 B each
 
 
 def ship_cap(r: Record) -> tuple[Record, int]:
-    """r's cheats in order while they fit with the user's room (MAX_CHEATS - 50 rows, MAX_CODES - 128 codes, the
-    record MAX_REC less 50 user rows); (the record, how many cheats did not fit)"""
     out = Record(r.master_addr, r.master_value, r.flags, r.location, r.cache4, [])
     dropped = 0
     rows = MAX_CHEATS - USER_ROOM

@@ -1,12 +1,3 @@
-"""Task 13r addendum: no British spelling from the swept list appears in the menu's user-visible string
-literals. There is no single central string table, so this scans every quoted C string literal in the menu's
-own source (menu/app, menu/src, menu/ui, menu/views, menu/launcher -- excluding menu/lib, which is
-unmodified upstream/public-domain code, same exclusion the Task 13r grep used). Comments are stripped first,
-since a comment can legitimately *mention* one of these words (e.g. documenting a device's own field name)
-without it ever reaching the screen.
-
-This is also the proof grep for the task's closing requirement ("a grep showing no user-visible 'OpenMenu'
-remains in menu strings" is the sibling check in the report; this file is the British-spelling half)."""
 from __future__ import annotations
 
 import re

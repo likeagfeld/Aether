@@ -1,7 +1,4 @@
-/* menu/app/fwcheck.h -- the Satiator firmware read once after API mode, judged against the
- * tested minimum (menu/src/fwver.h) once SETTINGS.INI is known. M3.5 decisions 1 and 2: below the minimum with
- * fw_check on, a blocking NBG0 notice (A continues, A+B+C+Start resets); with fw_check=off, or an unreadable version,
- * a status line only, never blocking. Every outcome shows on the diagnostics screen, page 1. BSD-3-Clause. */
+/* menu/app/fwcheck.h -- the Satiator firmware read once after API mode. BSD-3-Clause. */
 #ifndef OM_FWCHECK_H
 #define OM_FWCHECK_H
 #include <stdint.h>

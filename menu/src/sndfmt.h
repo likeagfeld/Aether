@@ -24,17 +24,10 @@ typedef struct {
 } om_mus;
 /* buf holds at least the first 64 + 32 bytes; file_size is the file's size on the card. */
 int om_mus_open(om_mus *m, const uint8_t *buf, uint32_t buf_len, uint32_t file_size);
-/* A music open/seek/read failure (NiGHTS IGR report: "BGM.MUS READ rc -120"): an SD timeout (sd.h OM_SD_TIMEOUT) is
- * retried OM_MUS_RETRIES times (*tries counts them; the caller zeroes it once a block is read), then the music goes
- * silent with no message. Once a timeout has started retries, any failure (the Satiator may be out of step) is
- * handled the same way; otherwise a code (no file, a bad header) is named at once. One retry: each timeout can hold
- * the menu for SAT_HIRQ_WAIT_CAP polls (~28 s, HWF-54's calibration). */
+/* Once a timeout has started retries, any failure (the Satiator may be out of step) is handled the same
+ * way; otherwise a code (no file, a bad header) is named at once. */
 #define OM_MUS_RETRIES 1u
 enum { OM_MUS_RETRY, OM_MUS_QUIET, OM_MUS_SHOW };
 int om_mus_retry(uint8_t *tries, int rc);
-/* hardware 2026-11-27 (SAROO card: two Satiator stalls, then the music never came back): a quiet failure (OM_MUS_QUIET)
- * is not for good. 1 = reopen now: another Satiator command has completed since the failure (ok_now != ok_at_fail,
- * satiator.h s_diag.ok: it answers again, so the reopen is not one more SAT_HIRQ_WAIT_CAP hold) and min_vb V-blanks
- * have passed. A named failure (OM_MUS_SHOW: no file, a bad header) stays latched. */
 int om_mus_recover(uint32_t ok_at_fail, uint32_t ok_now, uint32_t vb_since_fail, uint32_t min_vb);
 #endif

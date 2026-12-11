@@ -1,7 +1,3 @@
-"""0.2: required cheats (cheatpak.C_REQ, tools/data/cheats/required.json): Panzer Dragoon Saga's cartridge-check bypass
-ships as a row the launcher arms first whenever any other cheat of the game is on (menu/launcher/chkai.c), never on its
-own and never the user's to switch. The editor's rule (om_chk_code_ok) now refuses only up to the IGR stub's end
-(0x06002D48): the IP's own code past it is the game's."""
 from pathlib import Path
 
 import pytest
@@ -12,7 +8,6 @@ from omsat.binfmt import FormatError
 
 PAK = Path(__file__).resolve().parents[1] / "data" / "cheats" / "CHEATS.PAK"
 PDS = {"81307": 0x06002EB0, "MK81307-50": 0x06002EB0, "GS-9076": 0x06002ED0}
-# the "enable code (must be on)" rows (the user's decision (a), 2026-11-30): key -> the required row's codes
 GH, NHL, OWI, WING, VG = (0x06033C60, 0x270F, 0x0D), (0x06043888, 0x414E, 0x0D), (0x0602A83C, 0x9881, 0x0D),     (0x06010004, 0xDF27, 0x0D), (0x0600BC4E, 0x0009, 0x00)
 ENABLE = {
     "81035": [GH], "MK81035-50": [GH], "81102": [NHL], "MK81102-50": [NHL], "T-15908H": [OWI],

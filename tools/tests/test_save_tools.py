@@ -1,6 +1,3 @@
-"""save tools pause per-game saves. tools/data/compat/save_tools.json feeds GAMES.DB's compat bit 7
-(OM_CF_SAVETOOL, SPEC §5.3) through compat.load, and the menu's launch-time IP match (menu/src/loader.c
-om_savetool_ip) carries the same product numbers and title substrings -- this test keeps the two in step."""
 import json
 import re
 from pathlib import Path

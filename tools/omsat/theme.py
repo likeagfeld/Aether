@@ -1,8 +1,6 @@
-"""Theme tools (contract/SPEC.md §5.5 THEME.INI, §5.7 BG.BIN). PNG/JPG -> BG.BIN (320x224, 8 bpp, 256-color RGB555
-palette for VDP2 CRAM mode 0, HWF-30), the THEME.INI writer, and a reader. Aspect is preserved with black bars (spec
-§8.3: never stretch). Writers emit palette indices 1..255 only; index 0 is reserved.
+"""Theme tools (contract/SPEC.md §5.5 THEME.INI, §5.7 BG.BIN).
 `python -m omsat.theme IMAGE --out DIR --name NAME [--author A] [--text RRGGBB] [--text-hi RRGGBB] [--panel RRGGBB]
- [--cursor RRGGBB] [--panel-alpha 0-100]`, or `--demo` instead of IMAGE; copy DIR to /aether/THEMES/NAME/."""
+"""
 from __future__ import annotations
 
 import argparse

@@ -1,7 +1,4 @@
-/* menu/app/fake/fakesat.c -- --app-fake only (plan D6): libsatiator's s_* API (menu/lib/satiator/satiator.h) over a
- * compiled-in OMFAKEFS blob, plus a RAM write store (6 files x 5 KB) so FAVS/RECENT/SETTINGS writes persist for the
- * run. Honours the real limits the menu relies on (<= S_MAXBUF per call, readdir ends at <= 0; HWF-22). Never linked
- * into the shipping menu (tools/sbuild.py _app_sources). s_reset_to_satiator returns -1: no BIOS jump. BSD-3-Clause. */
+/* menu/app/fake/fakesat.c -- --app-fake only. BSD-3-Clause. */
 #include <string.h>
 #include "fakefs.h"
 #include "fakesat.h"
@@ -11,7 +8,7 @@
 #endif
 
 #define FD_MAX 6
-#define WR_MAX 6                                 /* 2026-11-27: the import soak copies a save and writes IMPORT.TXT */
+#define WR_MAX 6
 #define WR_CAP 5120u
 /* gone: the file was unlinked; kept as a slot only when the blob has the same path, which it hides */
 typedef struct { char path[256]; uint32_t len; uint8_t used, gone; uint8_t data[WR_CAP]; } wfile;
@@ -37,8 +34,7 @@ const uint8_t *om_fakesat_data(const char *path)
 
 int om_fakesat_has(const char *path) { return om_fakesat_data(path) != 0; }
 
-/* the working folder (2026-11-25, the popups: svmgr.h names its files from /aether after s_chdir): a name without a
- * leading '/' is resolved from it, as FatFs does with FF_FS_RPATH; "" = the root. Two results alternate (s_rename) */
+/* Two results alternate (s_rename) */
 static char s_cwd[64];
 static char s_np[2][320];
 static int s_npi;
@@ -70,9 +66,6 @@ static ofile *fdp(int fd) { return fd >= 0 && fd < FD_MAX && s_fd[fd].used ? &s_
 
 int s_mode(enum satiator_mode mode) { (void)mode; return 0; }
 
-/* boot-gap measurement (fake build only): aether/FAKESCRIPT.SDLAT holds a decimal millisecond cost charged to every
- * path command (s_open, s_stat of a path, s_opendir) -- a model of the Satiator resolving a path through a big exFAT
- * root, which the instant fake card does not have. No marker: no cost. */
 #ifdef OMSAT_FAKECARD
 static int s_lat_ms = -1;
 #endif
@@ -167,9 +160,6 @@ int s_seek(int fd, int offset, int whence)
     return (int)np;
 }
 
-/* with the loading script's card (aether/FAKESCRIPT.LOADING) a read takes 1 us a byte (about 1 MB/s), so
- * the loading screen's steps and its background preload take frames as they would on a card. An ASSUMED rate, not a
- * measurement (spike S3 has no Satiator figure yet); the other scripts keep instant reads. */
 static int s_slow = -1;            /* microseconds a byte: 0 instant, 1 (the loading script), 4 (--sd-hw) */
 /* the import soak (aether/FAKESCRIPT.IMPSLOW): Kai's and Rings' saves read at 64 us a byte, so the Manage Saves
  * popup's import progress stays up long enough to be captured, and its stop pressed mid-run */
@@ -185,7 +175,7 @@ static void card_time(uint32_t bytes, int slow)
 #ifdef OMSAT_FAKECARD
     uint16_t t0;
     uint32_t us;
-    if (s_slow < 0)                /* --sd-hw: the user's measured card rate, 245-296 KB/s (one 2 KB s_read ~8 ms) */
+    if (s_slow < 0)
         s_slow = om_fakesat_has("aether/FAKESCRIPT.SDHW") ? 4 : om_fakesat_has("aether/FAKESCRIPT.LOADING");
     us = bytes * (slow ? 64u : (uint32_t)s_slow);
     while (us) {                   /* in pieces: the 16-bit FRC wraps every few ms */
@@ -247,9 +237,7 @@ int s_stat(const char *filename, s_stat_t *st, int statsize)
     char name[256], full[520];
     uint32_t off = 0, size = 0;
     int is_dir, k;
-    if (statsize < 9)                  /* fix round 1 (review-9.md): matches satiator.c:291-292; without this,
-                                         * fill_stat's `statsize - 9` goes negative and becomes a huge memcpy
-                                         * length after the implicit int->size_t cast -- an OOB write. */
+    if (statsize < 9)
         return -FR_INVALID_PARAMETER;
     if (!filename) {
         if (!om_fakefs_child(&s_fs, s_dir, s_dir_i, name, &is_dir))
@@ -349,8 +337,7 @@ int s_getcwd(char *filename, int buflen)
 int s_settime(uint32_t fattime) { (void)fattime; return 0; }
 int s_emulate(const char *filename) { (void)filename; return -FR_DENIED; }
 int s_get_fw_version(char *buf, int buflen)
-{   /* aether/FAKESCRIPT.FW's bytes (fakecard --fw); "READFAIL" there = the read-failure path ("FAKE",
-     * rc -1); no marker = a passing "v163", so every other capture stays free of firmware messages */
+{
     uint32_t off, size;
     if (buflen < 5) return -1;
     if (om_fakefs_find(&s_fs, "aether/FAKESCRIPT.FW", &off, &size) != 1) { memcpy(buf, "v163", 5); return 4; }
@@ -371,10 +358,7 @@ int s_reset_to_satiator(void) { return -1; }
 #include "isodir.h"
 #include "om_fmt.h"
 
-/* Task 13c round 2: the fake card is compiled into HWRAM and cannot hold the ~470 KB LOADBG.BIN, so the fake build
- * reads it from its own disc (tools/sbuild.py puts it in the fake ISO's root) before API mode -- as the brief allows,
- * fake build only -- into dst (LWRAM's VDP1-snapshot range: the fake build never hands off), and serves it as the
- * card file `card_path`. The CD block is read with cdblk.c's own calls (32 sectors a read, its frame-capped waits). */
+/* The CD block is read with cdblk.c's own calls (32 sectors a read, its frame-capped waits). */
 int om_fakesat_cd_file(const char *iso_name, const char *card_path, uint8_t *dst, uint32_t cap)
 {
     uint32_t lba, size, got, n;

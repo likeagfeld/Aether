@@ -31,9 +31,31 @@ static void add(int x0, int y0, int x1, int y1, int z, int txt)
 static char s_str[80][48];
 static uint8_t s_cut[80];
 static int s_nstr, s_boxes;                    /* s_boxes: marquee draws */
+/* VDP1 VRAM texture bytes written and drawn this frame (s_rw[0], s_rd[0]) and drawn last frame (s_rd[1]): VDP1 draws a
+ * frame's list during the next frame, so a write over a texture the last list draws shows half-made */
+typedef struct { uint32_t a, b; } span_t;
+static span_t s_rw[64], s_rd[2][300];
+static int s_nrw, s_nrd[2];
+static void wrote(uint32_t a, uint32_t n) { if (s_nrw < 64) { s_rw[s_nrw].a = a; s_rw[s_nrw++].b = a + n; } }
+static void drew(uint32_t a, uint32_t n) { if (s_nrd[0] < 300) { s_rd[0][s_nrd[0]].a = a; s_rd[0][s_nrd[0]++].b = a + n; } }
+static void next_frame(void)
+{
+    memcpy(s_rd[1], s_rd[0], sizeof s_rd[0]); s_nrd[1] = s_nrd[0];
+    s_nrd[0] = s_nrw = 0;
+}
+static int torn(void)
+{   /* bytes written this frame that the last frame's list draws */
+    int i, j, n = 0;
+    for (i = 0; i < s_nrw; i++)
+        for (j = 0; j < s_nrd[1]; j++) n += s_rw[i].a < s_rd[1][j].b && s_rd[1][j].a < s_rw[i].b;
+    return n;
+}
 int om_ut_text(om_ut *t, int face, const char *s, int clipw)
 {
-    uint32_t w = om_uf_width(face == OM_FACE_TITLE ? &om_face_title : &om_face_small, s);
+    uint32_t w = om_uf_width(face == OM_FACE_TITLE ? &om_face_title : &om_face_small, s), k = 1u + (uint32_t)face;
+    const char *q;
+    for (q = s; *q; q++) k = k * 31u + (uint8_t)*q;
+    if (t->key != k) { t->key = k; wrote(t->tex, (uint32_t)t->cap / 2u * t->h); }
     if (s_nstr < 80) {
         snprintf(s_str[s_nstr], sizeof s_str[0], "%s", s);
         s_cut[s_nstr++] = (clipw > 0 && w > (uint32_t)clipw) || w > t->cap;
@@ -51,10 +73,14 @@ void om_ut_badge_colors(om_ut *t, uint16_t bg, uint16_t fill, uint16_t letter) {
 void om_ut_icon(om_ut *t, const om_icon *ic) { (void)t; (void)ic; }
 void om_ut_draw(const om_ut *t, int x, int y, uint16_t pmod, int z) { (void)x; (void)y; (void)pmod; (void)z; (void)t; }
 void om_ut_draw_base(const om_ut *t, int x, int base, uint16_t pmod, int z)
-{ (void)pmod; add(x, base - 8, x + t->w - 1, base + 1, z, 1); }
+{ (void)pmod; add(x, base - 8, x + t->w - 1, base + 1, z, 1); drew(t->tex, (uint32_t)t->w8 / 2u * t->h); }
+void om_v1_sprite(int x, int y, uint32_t tex, int w, int h, uint32_t lut, uint16_t pmod, int z)
+{ (void)lut; (void)pmod; add(x, y, x + w - 1, y + h - 1, z, 1); drew(tex, (uint32_t)w / 2u * (uint32_t)h); }
+void om_v1_write_bytes(uint32_t off, const uint8_t *src, uint32_t bytes) { (void)src; wrote(off, bytes); }
 void om_ut_draw_box(const om_ut *t, int x0, int x1, int base, int right, int32_t off, int32_t period, uint16_t pmod,
                     int zclip, int z)
-{ (void)t; (void)right; (void)off; (void)period; (void)pmod; (void)zclip; s_boxes++; add(x0, base - 8, x1, base + 1, z, 1); }
+{ (void)right; (void)off; (void)period; (void)pmod; (void)zclip; s_boxes++; add(x0, base - 8, x1, base + 1, z, 1);
+  drew(t->tex, (uint32_t)t->w8 / 2u * t->h); }
 void om_ut_budget_us(int32_t us) { (void)us; }
 const om_icon *om_act_badge(uint8_t act) { return act ? &om_icon_badge_b : &om_icon_badge_a; }   /* folders.c's, default map */
 /* uitext.c's om_ut_pool_swap / om_ut_alloc: the same layout (LUT, texture 32 B on, band LUTs from 128 px) */
@@ -231,6 +257,8 @@ int main(void)
         s_long = 1;                                     /* long names, the cursor on one (its marquee's box) */
         snprintf(n, sizeof n, "panels_long_%u", (unsigned)f); check_room(10, 6, 0, 2, f, n);
         snprintf(n, sizeof n, "panels_full_%u", (unsigned)f); check_room(4, 6, 6, 12, f, n);
+        snprintf(n, sizeof n, "panels_waitbtn_%u", (unsigned)f); check_room(10, 3, 3, OM_RROW_WAIT, f, n);
+        snprintf(n, sizeof n, "panels_waitbtn_inv_%u", (unsigned)f); check_room(4, 2, 2, OM_RROW_WAIT, f, n);
         s_long = 0;
     }
     {   /* the Lobby's classic row: three texts in the 12..308 box, 6 px apart */
@@ -410,6 +438,75 @@ int main(void)
         check_room(4, 6, 6, 0, 1000, "panels_still");                       /* still: the same spacing rules */
         check_room(10, 6, 0, 2, 1000, "panels_still_long");
         om_ondraw_fps(6000);
+    }
+    {   /* hardware 2026-12-07: the name field showed garbled for a frame while typing or deleting -- its one texture was
+         * rewritten while VDP1 drew the last frame's list. A letter a frame typed, then deleted: no frame writes a
+         * texture the last frame's list draws */
+        static const char k[] = "WAMGARY_0912";
+        int i, bad = 0, cmds = 0, f0;
+        memset(&u, 0, sizeof u);
+        u.sc = OM_SC_NAME; u.sess.st = OM_SS_ONLINE; u.key = OM_KEY_DEL;
+        f0 = (int)s_f;
+        for (i = 0; i <= 24; i++) {
+            int n = i <= 12 ? i : 24 - i;
+            memcpy(u.edit, k, (size_t)n); u.edit[n] = 0; u.cur = (uint8_t)n;
+            next_frame();
+            s_nb = 0;
+            om_ondraw(&u, &l, &sty, 256, s_f++);
+            if ((int)s_f - f0 > 1) bad += torn();
+            if (n == 12) { int j; for (j = 0, cmds = 0; j < s_nb; j++) cmds += s_b[j].y0 >= 64 && s_b[j].y1 <= 88; }
+        }
+        printf("name field: %d torn textures over 24 edits; %d VDP1 commands in the field with 12 letters\n", bad, cmds);
+        CHECK_INT(bad, 0);
+        strcpy(u.edit, "RF-EMU"); u.cur = 6;                   /* the rig's name: a '-' the keyboard lacks */
+        s_nb = 0; om_ondraw(&u, &l, &sty, 256, s_f++);
+        {   /* each letter where the rasteriser puts it (om_uf_draw_tracked), the cursor after them */
+            const char *t = "RF-EMU";
+            int j, n = 0, pen8 = 0, k, want[6];
+            for (k = 0; t[k]; k++) {
+                const om_glyph *g = &om_face_title.g[t[k] - 0x20];
+                if (k) pen8 += 16;
+                want[k] = 57 + ((pen8 + 4) >> 3) + g->xoff;
+                pen8 += g->adv8;
+            }
+            for (j = 0; j < s_nb; j++)
+                if (s_b[j].txt && s_b[j].y0 >= 64 && s_b[j].y1 <= 88 && n < 6) CHECK_INT(s_b[j].x0, want[n++]);
+            CHECK_INT(n, 6);
+        }
+    }
+    {   /* hardware 2026-12-07: Room and Delay are rows in the head's right column, the host's selectable; with IN ROOM,
+         * SAVE and YOU beside them every head quad keeps 1 px apart and every word inside its quad */
+        int sel, pv, dm, i, j, bad = 0, rows = 0;
+        for (sel = 0; sel < 3; sel++)
+            for (pv = 0; pv < 2; pv++)
+                for (dm = 0; dm < OM_DM_COUNT; dm++) {
+                    room_case(10, 3, 3);
+                    strcpy(u.me, k_s[0]); u.is_host = 1;
+                    u.room.priv = (uint8_t)pv; u.room.dmode = (uint8_t)dm;
+                    u.sel = sel == 0 ? OM_RROW_PRIV : sel == 1 ? OM_RROW_DELAY : 0;
+                    om_ondraw(&u, &l, &sty, 256, s_f++);
+                    s_nb = 0;
+                    om_ondraw(&u, &l, &sty, 256, s_f++);
+                    for (i = 0; i < s_nb; i++) {
+                        const box_t *a = &s_b[i];
+                        if (a->y0 < 63 || a->y0 >= 97 || a->x0 < 46) continue;
+                        if (!a->txt && a->x0 == 200 && a->x1 == 308) rows++;
+                        if (a->x1 > 308 || a->y1 > 97) bad++;
+                        for (j = 0; j < s_nb; j++) {
+                            const box_t *b = &s_b[j];
+                            box_t in = *a;
+                            if (j == i || b->txt || small(b) || b->y0 < 63 || b->y0 >= 97 || b->x0 < 46) continue;
+                            in.y0 += 2; in.y1 -= 2;
+                            if (a->txt ? !apart(&in, b) && !nests(&in, b) : j > i && !apart(a, b) && !nests(a, b) && !nests(b, a)) {
+                                bad++;
+                                printf("  head %d/%d/%d: %d,%d..%d,%d meets %d,%d..%d,%d\n", sel, pv, dm, a->x0, a->y0, a->x1,
+                                       a->y1, b->x0, b->y0, b->x1, b->y1);
+                            }
+                        }
+                    }
+                }
+        CHECK_INT(bad, 0);
+        CHECK(rows >= 3 * 2 * OM_DM_COUNT * 2);                             /* both rows drawn in every case */
     }
     return th_done("test_roomgeom");
 }

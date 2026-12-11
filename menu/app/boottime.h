@@ -1,8 +1,4 @@
-/* menu/app/boottime.h -- per-step timing of the start-up after the boot animation (Task 13d, Rulings M3-R40 (b), M3-R41,
- * M3-R42): the six steps the interstitial's progress bar follows, each in V-blanks (om_v2_vblanks) and FRT microseconds
- * (sub-frame steps). Task 16a's diagnostics screen displays om_boot_timing_get(). Steps 1-2 run in main.c, 3-5 in the
- * Folders view's load_lists (in the order settings/favs/recent, BG.BIN, sort), step 6 is the menu loop's first frame.
- * A hook (the interstitial) runs between steps, outside the timed part. BSD-3-Clause. */
+/* menu/app/boottime.h -- per-step timing of the start-up after the boot animation. BSD-3-Clause. */
 #ifndef OM_BOOTTIME_H
 #define OM_BOOTTIME_H
 #include <stdint.h>

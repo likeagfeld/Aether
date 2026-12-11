@@ -28,6 +28,7 @@
 #include "xos_launch.h"
 #include "bupraw.h"
 #include "satret.h"
+#include "igrkeep.h"
 #include "satlaunch.h"
 
 #define REG8(a)  (*(volatile uint8_t*)(a))
@@ -118,11 +119,13 @@ static bool g_last_vb;
 static uint16_t pad_read(void);
 static bool     g_pad_tick;               /* tick() collects presses for pn_presses() */
 static uint16_t g_pad_prev = 0xFFFF, g_pad_edges;
+static bool     g_pad_combo;              /* A+B+C+Start held: back to the Satiator menu */
 
 static void pad_edges(uint16_t now)
 {
     g_pad_edges |= (uint16_t)(now & ~g_pad_prev);
     g_pad_prev = now;
+    if (pad_combo(now, g_frames)) g_pad_combo = true;
 }
 
 void tick(void)
@@ -229,8 +232,6 @@ static int pn_repeat(int* held)
     return (v > 0x20 && !(v & 1)) || !(v & 3);
 }
 
-#define PAD_ABCS (PAD_A | PAD_B | PAD_C | PAD_START)
-
 /* Presses latched by tick_quiet, with the Satiator menu's d-pad repeat. */
 static unsigned pn_presses(void)
 {
@@ -240,6 +241,7 @@ static unsigned pn_presses(void)
     uint16_t once = g_pad_edges, now = g_pad_prev == 0xFFFF ? 0 : g_pad_prev;
     unsigned out = 0;
     g_pad_edges = 0;
+    if ((now & PAD_ABCS) == PAD_ABCS) once &= (uint16_t)~PAD_ABCS;     /* the menu combo, not presses */
     for (int i = 0; i < 4; i++) {
         if (once & dirs[i]) { held[i] = 1; out |= to[i]; }
         else if (now & dirs[i]) { if (pn_repeat(&held[i])) out |= to[i]; }
@@ -250,7 +252,8 @@ static unsigned pn_presses(void)
     if (once & PAD_C) out |= PANEL_C;
     if (once & PAD_START) out |= PANEL_START;
     if (once & (PAD_X | PAD_Y | PAD_Z | PAD_L | PAD_R)) out |= 0x100;    /* a touch for the idle timer only */
-    if ((now & PAD_ABCS) == PAD_ABCS && (once & PAD_ABCS)) out |= PANEL_QUIT;
+    if (g_pad_combo) out |= PANEL_QUIT;
+    g_pad_combo = false;
     return out;
 }
 
@@ -525,6 +528,7 @@ static void own_call(bool master, const char* number, const char* caption)
     cfg.dial_number = number;
     cfg.dial_timeout_secs = master ? 40 : 150;
     cfg.advanced.use_irq = false;
+    cfg.advanced.fixed_baud_divisor = SB_UART_DIVISOR;
     if (saturn_io_init(&cfg) != SATURN_IO_OK) { set_result("The modem did not start", 0); return; }
     saturn_io_status_t st = saturn_io_connect();
     if (st != SATURN_IO_OK) {
@@ -565,6 +569,7 @@ static bool link_open(void)
     cfg.on_frame = on_frame;
     cfg.mode = SATURN_IO_MODE_ANSWER;
     cfg.advanced.use_irq = false;
+    cfg.advanced.fixed_baud_divisor = SB_UART_DIVISOR;
     if (saturn_io_init(&cfg) != SATURN_IO_OK) return false;
     if (saturn_io_open() != SATURN_IO_OK) { saturn_io_release(); return false; }
     g_open = true;
@@ -636,6 +641,7 @@ static bool helper_dial(void)
     cfg.dial_number = SB_HELPER_CODE;
     cfg.dial_timeout_secs = 30;
     cfg.advanced.use_irq = false;
+    cfg.advanced.fixed_baud_divisor = SB_UART_DIVISOR;
     cfg.advanced.clock_ms = dial_clock;
     if (saturn_io_init(&cfg) != SATURN_IO_OK) return false;
     g_open = true;
@@ -713,10 +719,13 @@ static bool helper_call_again(int tries)
 }
 
 /* Back to the Satiator menu; returns only if there is none, false: no Satiator answered. The helper ends the call on
- * BYE, so the menu's own call finds the line free. */
+ * BYE, so the menu's own call finds the line free; on SB_BYE_KEEP it keeps it for the menu's re-attach. */
 static bool to_satiator(void)
 {
-    if (g_helper) helper_leave();
+    if (g_helper && (sbc_helper_caps & SB_CAP_KEEP_LINE)) {
+        g_helper = false;
+        sbc_bye(SB_BYE_KEEP);
+    } else if (g_helper) helper_leave();
     else if (g_open && saturn_io_modem_dcd() == 1) helper_hang_up();
     link_close();
     /* A+B+C+Start held through the reset boots the BIOS CD player: wait for its release, at most 8 s. */
@@ -895,6 +904,13 @@ static void __attribute__((noreturn)) panel_ui(void)
             }
             in = 0;
         }
+        if ((in & PANEL_QUIT) && !PN.start_only) {     /* a room's start leaves through the panel first */
+            pending_until = 0;
+            pn_to_satiator();
+            backoff = 0;
+            retry_at = g_frames;
+            continue;
+        }
         if (!g_helper && (in & PANEL_START) && PN.screen == PANEL_S_LOBBY) {    /* launch test: the game, no call */
             char cap[PANEL_CAPTION_MAX];
             if (!g_me[0]) { memcpy(g_me, P->name, 12); g_me[12] = '\0'; }
@@ -967,6 +983,7 @@ static void __attribute__((noreturn)) panel_ui(void)
 
 int main(void)
 {
+    (void)igr_keep();                       /* first: Aether's stub, before a launch copies the game's IP over it */
     g_fps = (TVSTAT & 0x0001) ? 50 : 60;
     {
         line_t l = { .n = 0 };

@@ -10,11 +10,9 @@
 #define LW_HI   0x00300000u
 #define STUB    0x06002800u            /* igr.h OM_IGR_STUB .. OM_IGR_STUB_END */
 #define STUB_E  0x06002D48u
-#define LOW_E   0x06004000u            /* BIOS work area, vectors, the IGR guard, the dispatcher, stacks, the IP: no
-                                        * block or master goes here (a code may go past STUB_E: the IP's own code) */
+#define LOW_E   0x06004000u
 #define PLACE_LO 0x06000B00u           /* Kai's lowest location: just past the BIOS dispatcher table (0x06000900+4v) */
-#define STACKS_LO 0x06000D00u          /* the BIOS's slave and master stacks, up to the IP: the CWX tail and the security
-                                        * code run on them, so no block goes there */
+#define STACKS_LO 0x06000D00u
 
 static int in(uint32_t a, uint32_t lo, uint32_t hi) { return a >= lo && a < hi; }
 static int over(uint32_t a, uint32_t n, uint32_t lo, uint32_t hi) { return a < hi && a + n > lo; }
@@ -52,8 +50,8 @@ uint32_t om_chk_place(uint32_t location)
     uint32_t a = location;
     if (!a || in(a, STUB, STUB_E))
         return OM_RES_BASE;
-    /* Kai's ct_config_t starts with its bootstrap, whose two mov.l @(disp,pc) literals sit at +40/+44: the block needs
-     * long-word alignment only (the brief asked for 16; 4 keeps Kai's 0x0602B308, Virtual Hydlide JP) */
+    /* Kai's ct_config_t starts with its bootstrap, whose two mov.l @(disp,pc) literals sit at +40/+44: the
+     * block needs long-word alignment only (the brief asked for 16; 4 keeps Kai's 0x0602B308, Virtual Hydlide JP) */
     if ((a & 3u) || a < PLACE_LO || a + OM_CHK_MAX > HW_HI || over(a, OM_CHK_MAX, STACKS_LO, 0x06002000u))
         return 0;
     if (a != OM_RES_BASE && over(a, OM_CHK_MAX, 0x06002000u, LOW_E))   /* the IP and the stub: only our block */
@@ -63,7 +61,7 @@ uint32_t om_chk_place(uint32_t location)
 
 uint16_t om_chk_master_opc(uint16_t value)
 {
-    return (value & 0xFFF0u) == 0xC300u ? value : (uint16_t)0xC305u;   /* trapa #0..15: the vector is value & 0xF */
+    return (value & 0xFFF0u) == 0xC300u ? value : (uint16_t)0xC305u;
 }
 
 uint32_t om_chk_jhl_place(const om_ch_file *f)
@@ -293,10 +291,8 @@ uint32_t om_chk_xlat(uint32_t a, uint32_t exec, uint32_t data, uint32_t size)
     return a;
 }
 
-/* The master's instruction runs out of place, in Kai's bootstrap: after the handler (T clobbered), with r15 on the
- * trapa's frame, at another PC, and an rte puts the game's SR (its T) back. So it must not read or set T or SR, use
- * r15 or the PC, branch, or sit in a branch's delay slot (prev: the instruction before it). SH-2 opcode map,
- * SH7604 programming manual. 1 = safe. */
+/* The master's instruction runs out of place, in Kai's bootstrap: after the handler (T clobbered), with
+ * r15 on the trapa's frame, at another PC, and an rte puts the game's SR (its T) back. */
 int om_chk_op_safe(uint16_t op, uint16_t prev)
 {
     uint32_t hi = op >> 12, n = (op >> 8) & 15u, m = (op >> 4) & 15u, lo = op & 15u, lb = op & 0xFFu;

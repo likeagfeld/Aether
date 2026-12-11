@@ -3,7 +3,6 @@
 #include "l1sweep.h"
 #ifdef OM_L1_HARNESS
 uint32_t om_l1_canary_n;
-/* the 12 spots most often zero (with 512 B either side) over the first sweep's 32 measured games, 4+ KB apart */
 static const uint32_t k_spots[OM_L1_CANARIES] = { 0x060FDE10u, 0x060F8670u, 0x060F20C0u, 0x060ECB50u, 0x060CFBF0u, 0x060DA2A0u, 0x060E8990u, 0x060DF4D0u, 0x060CA860u, 0x060D3BF0u, 0x060E3E30u, 0x0606E2A0u };
 
 void om_l1_canary_stage(uint32_t staging_end)

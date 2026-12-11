@@ -32,7 +32,13 @@ static int s_modem = 1, s_call = 1, s_dial_steps, s_hangups, s_dials;
 static int s_held;                                             /* a call a disc left up (DCD) when the modem is opened */
 static uint32_t s_modem_at;
 int om_nh_modem(void) { s_modem_at = g_frames; return !s_modem ? -1 : s_held ? 1 : 0; }
-int om_nh_dial_begin(void) { s_dial_steps = 0; s_dials++; return 0; }
+static int s_at_wait, s_at_waited;                             /* frames the modem takes to answer AT */
+int om_nh_dial_begin(void)
+{
+    if (s_at_waited < s_at_wait) { s_at_waited++; return 0; }
+    s_at_waited = 0; s_dial_steps = 0; s_dials++;
+    return 1;
+}
 int om_nh_dial_step(void) { return !s_call ? -1 : ++s_dial_steps >= 3 ? 1 : 0; }
 void om_nh_hangup(void) { s_hangups++; s_held = 0; }
 static int s_handovers, s_loadings, s_loadings_at_handover;
@@ -46,6 +52,9 @@ static uint32_t s_caps = SB_CAPS | SB_CAP_MENU | SB_CAP_ROOMS;
 static uint8_t s_players = 3, s_rooms_gen = 1, s_room_gen = 1, s_load, s_load_sticky;   /* sticky: every POLL a LOAD,
                                                                    * as sbhelper.py's T_POLL while self.load is set */
 static uint8_t s_touched = 0xFFu;
+static uint8_t s_load_why = 2, s_bye_reason = 0xFFu;               /* LOAD's why (a room's start: 2); the last BYE's */
+static uint8_t s_pad[4];                                         /* a PAD (seq, pad BE, fields) before the next reply */
+static int s_pad_due;
 static uint8_t s_note, s_refuse, s_ok_arg;                         /* s_ok_arg: ROOM_DO OK's arg */
 static const char *s_news = "";                                    /* ROOM's news line */
 static uint8_t s_news_seq = 1;                                   /* ROOM's note; ROOM_DO answered ERROR s_refuse */                                  /* the last POLL's touched byte */
@@ -90,6 +99,7 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
     uint8_t r[SB_MAX_BODY];
     int k = 0;
     memset(r, 0, sizeof r);
+    if (s_pad_due && type != SB_T_HELLO && !s_silent) { s_pad_due = 0; reply(SB_T_PAD, 0, s_pad, 4); }   /* --debug-remote */
     if (type == SB_T_HELLO) s_hello_any = 1;
     if ((type == SB_T_HELLO || type == SB_T_POLL) && s_nsent < 16) {
         s_sent[s_nsent][0] = type;
@@ -114,7 +124,7 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
         s_touched = n >= 2 ? b[1] : 0xFFu;
         s_poll_at[s_polls < 512 ? s_polls++ : 511] = g_frames;
         if (s_load) {                                      /* a LOAD instead of the STATE */
-            r[0] = 0x12; r[1] = 0x34; r[2] = 0x56; r[3] = 0x78; r[4] = 2; k = 5;
+            r[0] = 0x12; r[1] = 0x34; r[2] = 0x56; r[3] = 0x78; r[4] = s_load_why; k = 5;
             k += lenstr(r + k, "SEGA RALLY");
             k += lenstr(r + k, "RUDGER");
             if (!s_load_sticky) s_load = 0;
@@ -185,6 +195,7 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
         break;
     case SB_T_BYE:
         s_byes++;
+        s_bye_reason = n ? b[0] : 0xFFu;
         reply(SB_T_OK, seq, r, 2);
         break;
     case SB_T_MY_GAMES: {                                  /* gen, 0, total, start, k, then k (id, title) */
@@ -228,9 +239,10 @@ static void frames(int n)
 static void reset(const char *name)
 {
     s_rx_at = s_rx_n = 0; s_silent = s_taken = 0; s_modem = s_call = 1; s_polls = s_dos = s_byes = 0;
-    s_invited = s_in_room = 0; s_hangups = s_dials = 0; s_load = 0;
+    s_invited = s_in_room = 0; s_hangups = s_dials = 0; s_load = 0; s_load_why = 2; s_bye_reason = 0xFFu; s_pad_due = 0;
+    memset(s_loading, 0, sizeof s_loading);
     s_handovers = s_loadings = s_loadings_at_handover = 0;
-    s_held = s_hello_any = s_a5 = 0; s_nsent = 0;
+    s_held = s_hello_any = s_a5 = 0; s_nsent = 0; s_at_wait = s_at_waited = 0;
     s_caps = SB_CAPS | SB_CAP_MENU | SB_CAP_ROOMS;
     sb_dec_reset(&s_hd);
     om_glue_init(&g);
@@ -1272,54 +1284,216 @@ static void new_room_rejoin(void)
     frames(60);
 }
 
-/* #20 (2026-12-10, fix (a)): the helper restarted while we were in a room; the call dropped (DCD) and we redialled; the
- * new helper has no room for us. RED before: the room's handle kept across the lost call made the reconnect's first
- * ROOM read "out of the ghost room": "You're no longer in the room". The room went with the old call: a clean start */
-static void lost_call_in_room_room_gone(void)
+/* a modem slow to answer AT (just hung up or powered): the connect waits on the dial step, then dials once */
+static void at_waits(void)
 {
     int k;
+    reset("GARY");
+    s_at_wait = 40;
+    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);
+    for (k = 0; k < 30; k++) frames(1);
+    CHECK_INT(g.st, OM_GS_DIAL); CHECK_INT(s_dials, 0); CHECK_INT(u.sess.st, OM_SS_CONNECTING);
+    frames(40);
+    CHECK_INT(s_dials, 1); CHECK_INT(g.st, OM_GS_ONLINE); CHECK_INT(u.sess.st, OM_SS_ONLINE);
+}
+
+/* a switchboard disc launched from the library while online (ONLINE.IDX knows its id): no "Disconnect to play this?",
+ * LOADING with its id and the call left up for the helper's --keep-line; a classic disc (no id) still asks */
+static void library_launch(void)
+{
+    uint32_t game = 0;
+    reset("GARY");
+    go_online();
+    CHECK_INT(om_glue_launch_kind(&g, OM_LK_NORMAL, 0), OM_LK_NORMAL);   /* classic: the question */
+    CHECK_INT(om_onui_launch(&u, OM_LK_NORMAL), 0); CHECK_INT(u.dl, OM_DL_DISCONNECT_TO_PLAY);
+    u.dl = OM_DL_NONE;
+    CHECK_INT(om_glue_launch_kind(&g, OM_LK_NORMAL, 0xCAFEF00Du), OM_LK_ROOM);
+    CHECK_INT(om_onui_launch(&u, OM_LK_ROOM), 1); CHECK_INT(u.dl, OM_DL_NONE);
+    CHECK_INT(om_glue_prelaunch(&g, &game), 1);
+    CHECK_INT(game, 0xCAFEF00Du); CHECK_INT(loading_game(), 0xCAFEF00Du); CHECK_INT(s_loading[4], 0);
+    CHECK_INT(s_loadings_at_handover, 1); CHECK_INT(s_hangups, 0); CHECK_INT(s_byes, 0);
+    reset("GARY");                                                 /* offline: nothing to keep */
+    CHECK_INT(om_glue_launch_kind(&g, OM_LK_NORMAL, 0xCAFEF00Du), OM_LK_NORMAL);
+    CHECK_INT(g.load.game, 0);
+}
+
+/* the menu's way out while online: a helper with CAP_KEEP_LINE gets BYE 2, no ATH0, the call left up; the next boot
+ * finds it (DCD) and re-attaches with no dial. An older helper: nothing sent, as before */
+static void keep_on_exit(void)
+{
+    reset("GARY");
+    s_caps |= SB_CAP_KEEP_LINE;
+    go_online();
+    CHECK_INT(om_glue_exit(&g), 1);
+    CHECK_INT(s_byes, 1); CHECK_INT(s_bye_reason, SB_BYE_KEEP); CHECK_INT(s_hangups, 0); CHECK_INT(s_handovers, 1);
+    CHECK_INT(g.st, OM_GS_OFF);
+    CHECK_INT(om_glue_exit(&g), 0); CHECK_INT(s_byes, 1);          /* once */
+    s_held = 1;                                                    /* the next boot: ONLINE.INI ret=1, DCD up */
+    s_hello_any = s_a5 = 0;
+    om_glue_init(&g);
+    om_onui_init(&u, "GARY");
+    om_glue_back(&g, &u, g_frames);
+    go_online();
+    frames((int)(g_fps * OM_GLUE_BACK_HOLD_S) + 120);
+    CHECK_INT(g.st, OM_GS_ONLINE); CHECK_INT(s_dials, 1); CHECK_INT(s_hangups, 0);   /* the one dial is the first boot's */
+    CHECK(s_a5 >= 8);
+    reset("GARY");
+    go_online();
+    CHECK_INT(om_glue_exit(&g), 0);
+    CHECK_INT(s_byes, 0); CHECK_INT(s_handovers, 0); CHECK_INT(g.st, OM_GS_ONLINE);
+}
+
+/* the helper's LOAD outside a room: ours (why 1, `sbhelper.py ctl load`) is taken with no count; a room's (why 2,
+ * resent until the helper has our LEAVE) is not */
+static void load_outside_room(void)
+{
+    uint32_t game = 0;
+    reset("GARY");
+    go_online();
+    s_load = 1; s_load_why = 2;
+    frames(120);
+    CHECK_INT(g.load.game, 0); CHECK_INT(g.load_out, 0);
+    s_load = 1; s_load_why = 1;
+    frames(120);
+    CHECK_INT(g.load.game, 0x12345678u); CHECK_INT(g.load_out, 1); CHECK_INT(u.count, 0); CHECK_INT(g.cd, 0);
+    CHECK_INT(u.sess.in_room, 0);
+    CHECK_INT(om_glue_prelaunch(&g, &game), 1);
+    CHECK_INT(game, 0x12345678u); CHECK_INT(loading_game(), 0x12345678u); CHECK_INT(s_hangups, 0);
+    CHECK_INT(g.load_out, 0);
+    /* just out of a room: even an unasked why-1 LOAD is the left room's for OM_GLUE_LEFT_S, then ours again */
     reset("GARY");
     go_online();
     s_in_room = 1; s_room_gen++;
     frames(120);
     CHECK_INT(u.sess.in_room, 1);
-    s_dcd = 0; s_silent = 1;
+    u.act.kind = OM_LA_LEAVE;
+    s_in_room = 0; s_room_gen++;
+    frames(1);
+    CHECK_INT(s_do[s_dos - 1][0], SB_RO_LEAVE);
+    s_load = 1; s_load_why = 1;
+    frames(120);
+    CHECK_INT(g.load.game, 0); CHECK_INT(u.sess.in_room, 0);
+    frames((int)(g_fps * OM_GLUE_LEFT_S));
+    s_load = 1;
+    frames(120);
+    CHECK_INT(g.load.game, 0x12345678u); CHECK_INT(g.load_out, 1);
+    /* removed from the room by the helper (no LEAVE of ours): the same */
+    reset("GARY");
+    go_online();
+    s_in_room = 1; s_room_gen++;
+    frames(120);
+    s_in_room = 0; s_room_gen++;
+    frames(120);
+    CHECK_INT(u.sess.in_room, 0);
+    s_load = 1; s_load_why = 1;
+    frames(120);
+    CHECK_INT(g.load.game, 0);
+}
+
+/* DEBUG.INI: HELLO says SB_CAP_DEBUG, a failed step is dialled again forever, and the helper's PAD is held for its
+ * fields in SGL's bit order. Without it: caps 0x435F, and the first failure ends the connect */
+static void debug_mode(void)
+{
+    int k;
+    reset("GARY");
+    g.debug = 1;
+    s_call = 0;                                                    /* the call fails, again and again */
+    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);
+    for (k = 0; k < 600; k++) frames(1);
+    CHECK(s_dials > OM_RECONNECT_TRIES); CHECK_INT(u.sess.st, OM_SS_CONNECTING);
+    s_call = 1;
+    frames(60);
+    CHECK_INT(g.st, OM_GS_ONLINE); CHECK_INT(u.sess.st, OM_SS_ONLINE);
+    CHECK_INT(s_hello[1] << 24 | s_hello[2] << 16 | s_hello[3] << 8 | s_hello[4], OM_GLUE_CAPS | SB_CAP_DEBUG);
+    s_pad[0] = 1; s_pad[1] = 0x00; s_pad[2] = 0x0C; s_pad[3] = 10;   /* A+START for 10 fields */
+    s_pad_due = 1;                                                 /* a helper without CAP_DEBUG: not taken */
+    frames(120);
+    CHECK_INT(om_glue_pad(g_frames), 0);
+    s_caps |= SB_CAP_DEBUG;
+    u.act.kind = OM_LA_DISCONNECT; frames(1);
+    om_onui_init(&u, "GARY");
+    go_online();
+    CHECK_INT(g.st, OM_GS_ONLINE);
+    s_pad[0] = 2; s_pad_due = 1;
+    for (k = 0; k < 120 && !om_glue_pad(g_frames); k++) frames(1);
+    CHECK_INT(om_glue_pad(g_frames), 0x0400 | 0x0800);             /* PER_DGT_TA | PER_DGT_ST */
+    frames(5);
+    CHECK_INT(om_glue_pad(g_frames), 0x0C00);
+    frames(6);
+    CHECK_INT(om_glue_pad(g_frames), 0);                           /* its 10 fields are over */
+    s_pad[0] = 3; s_pad[1] = 0x88; s_pad[2] = 0x81; s_pad[3] = 20; s_pad_due = 1;   /* R L RIGHT B */
+    for (k = 0; k < 120 && !om_glue_pad(g_frames); k++) frames(1);
+    CHECK_INT(om_glue_pad(g_frames), 0x0080 | 0x0008 | 0x8000 | 0x0100);   /* TR TL KR TB */
+    reset("GARY");                                                 /* no DEBUG.INI */
+    go_online();
+    CHECK_INT(s_hello[1] << 24 | s_hello[2] << 16 | s_hello[3] << 8 | s_hello[4], OM_GLUE_CAPS);
+    reset("GARY"); s_call = 0;
+    go_online();
+    CHECK_INT(u.sess.st, OM_SS_OFF); CHECK_INT(s_dials, 1);
+}
+
+/* #20 session blocker 4 (2026-12-10, proposed fix (a), waiting for R11): the helper restarted while we were in a room
+ * (a --sync switch). The call drops (DCD), we redial (DEBUG.INI), and the new helper has no room for us. RED before:
+ * the room's handle kept across the lost call made the reconnect's first ROOM read "out of the ghost room", which
+ * started OM_GLUE_LEFT_S, so `sbhelper.py ctl load` (a why-1 LOAD the helper sends once) was dropped. The room is the
+ * old call's: gone with it, and our own LOAD right after the reconnect is taken */
+static void lost_call_in_room_then_load(void)
+{
+    int k;
+    reset("GARY");
+    g.debug = 1;
+    go_online();
+    s_in_room = 1; s_room_gen++;                                   /* in RUDGER's room */
+    frames(120);
+    CHECK_INT(u.sess.in_room, 1);
+    s_dcd = 0; s_silent = 1;                                       /* the helper restarts: the call drops */
     for (k = 0; k < 600 && g.st == OM_GS_ONLINE; k++) frames(1);
     CHECK(g.st != OM_GS_ONLINE);
     s_dcd = 1; s_silent = 0;
-    s_in_room = 0; s_room_gen++;
-    for (k = 0; k < 2000 && g.st != OM_GS_ONLINE; k++) frames(1);
+    s_in_room = 0; s_room_gen++;                                   /* the new helper: no room */
+    for (k = 0; k < 600 && g.st != OM_GS_ONLINE; k++) frames(1);
     CHECK_INT(g.st, OM_GS_ONLINE);
-    frames(120);
+    frames(120);                                                   /* its first ROOM read */
     CHECK_INT(u.sess.in_room, 0);
-    CHECK(u.dl != OM_DL_CANT_JOIN);                                /* RED: "You're no longer in the room" */
+    CHECK_INT(g.left, 0);                                          /* RED: 1 (the ghost room's leave) */
+    s_load = 1; s_load_why = 1;                                    /* ctl load: sent once */
+    frames(120);
+    CHECK_INT(g.load.game, 0x12345678u); CHECK_INT(g.load_out, 1);  /* RED: 0 (dropped in the LEFT window) */
 }
 
-/* 2026-12-10 session (the user saw it again): our helper restarted between runs, the line stayed up (the helper silent
- * for OM_GLUE_MISSES POLLs), Aether reconnected, and the new helper had no room for us. RED before: the dialog */
+/* 2026-12-10 session (the user saw it again): our helper restarted between runs (a deploy), the call stayed up (DCD
+ * high, the helper silent for OM_GLUE_MISSES POLLs), Aether reconnected to the new helper, and that helper had no room
+ * for us (the old room went to the next member). RED before: "You're no longer in the room" over the lobby, and the
+ * LEFT window dropped the next ctl load. The room went with the old call: a clean start, no dialog, the load taken */
 static void helper_restart_call_kept_room_gone(void)
 {
     int k;
     reset("GARY");
+    g.debug = 1;
     go_online();
     s_in_room = 1; s_room_gen++;
     frames(120);
     CHECK_INT(u.sess.in_room, 1);
     u.sc = OM_SC_ROOM; u.sel = 0;                                  /* on its screen */
-    s_silent = 1;
+    s_silent = 1;                                                  /* the helper restarts; the line stays up */
     for (k = 0; k < 2000 && g.st == OM_GS_ONLINE; k++) frames(1);
     CHECK(g.st != OM_GS_ONLINE);
     s_silent = 0;
-    s_in_room = 0; s_room_gen++;
+    s_in_room = 0; s_room_gen++;                                   /* the new helper: our room is not ours */
     for (k = 0; k < 2000 && g.st != OM_GS_ONLINE; k++) frames(1);
     CHECK_INT(g.st, OM_GS_ONLINE);
     frames(120);
     CHECK_INT(u.sess.in_room, 0);
     CHECK(u.dl != OM_DL_CANT_JOIN);                                /* RED: "You're no longer in the room" */
     CHECK_INT(u.sc, OM_SC_LOBBY);                                  /* not left on a room screen with no room */
+    CHECK_INT(g.left, 0);
+    s_load = 1; s_load_why = 1;
+    frames(120);
+    CHECK_INT(g.load.game, 0x12345678u); CHECK_INT(g.load_out, 1);
 }
 
-/* a room the helper still holds for us comes back in the first ROOM read: "Rejoin?", as any redial in a held room */
+/* the fix must not lose a room the helper still holds for us: a lost call, a redial, and the same room comes back in
+ * the first ROOM read -- asked "Rejoin?" as any redial in a held room (back_to_room), never "no longer in the room" */
 static void lost_call_room_held(void)
 {
     int k;
@@ -1327,11 +1501,12 @@ static void lost_call_room_held(void)
     go_online();
     s_in_room = 1; s_room_gen++;
     frames(120);
+    CHECK_INT(u.sess.in_room, 1);
     s_dcd = 0; s_silent = 1;
     for (k = 0; k < 600 && g.st == OM_GS_ONLINE; k++) frames(1);
     CHECK(g.st != OM_GS_ONLINE);
     s_dcd = 1; s_silent = 0;
-    s_room_gen++;
+    s_room_gen++;                                                  /* the helper held our seat: same room */
     for (k = 0; k < 2000 && g.st != OM_GS_ONLINE; k++) frames(1);
     CHECK_INT(g.st, OM_GS_ONLINE);
     frames(120);
@@ -1342,6 +1517,7 @@ static void lost_call_room_held(void)
 
 int main(void)
 {
+    at_waits();
     host_online();
     host_reconnect();
     new_room_rejoin();
@@ -1371,7 +1547,11 @@ int main(void)
     reattach();
     back_to_room();
     room_news();
-    lost_call_in_room_room_gone();
+    library_launch();
+    keep_on_exit();
+    load_outside_room();
+    debug_mode();
+    lost_call_in_room_then_load();
     helper_restart_call_kept_room_gone();
     lost_call_room_held();
     return th_done("test_onnet");

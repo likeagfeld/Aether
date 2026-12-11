@@ -1,16 +1,5 @@
 """`python -m omsat.cardput --card E: --release build/release --version 0.1 --menu-url URL --menu-sha SHA
---manifest build/release/card_manifest.txt` -- put a release on the user's SD card (Task 16; tools/m3_release.sh step 4).
-
-Writes ONLY: /menu.bin (the official menu, when the card has none), and through omsat.install's transactional plan
-/autoboot.iso and /aether/{LIBRARY.IDX,GAMES.DB,ART.PAK,LAUNCHER.BIN,LOADBG.BIN,VRTILES.BIN,TERMS.TXT,MUSIC/BGM.MUS,
-THEMES/SAMPLE/*}, and /aether/CHEATS.PAK merged with the card's own (plus the card's copy kept as CHEATS.BAK, or CHEATSn.BAK, when any of it is unreadable).
-Never writes, moves or deletes anything else, except the folders named in RETIRED (content-checked; M3.5 Task 2: the
-one named exception is aether/THEMES/BRIGHTTEST, a diagnostic theme hardware run 2 left on the card, removed only when
-it holds exactly the THEME.INI that run wrote and SETTINGS.INI does not select it). The game folders are listed (name
-+ size) before and after and must match.
-A card /menu.bin that differs from the official one is never replaced (the run stops). Every written file is read back
-and its SHA-256 compared with the release file. Writes the manifest (full card tree with sizes, the SHA-256 of every
-file written, the menu.bin source, free space)."""
+"""
 from __future__ import annotations
 
 import argparse
@@ -27,8 +16,7 @@ from .install import install
 
 GAME_DIRS = ("Games", "XBAND")
 
-# user, 2026-11-20: folders a hardware run left on the card, removed only when they are exactly what that
-# run wrote. Anything else in them, or a SETTINGS.INI that selects them, stops the run for a person to look.
+# Anything else in them, or a SETTINGS.INI that selects them, stops the run for a person to look.
 RETIRED = {"aether/THEMES/BRIGHTTEST":
            {"THEME.INI": "c8e12acb7aeae5b630eb5b05c9d793f8e923b542d4959a4767fca220d414fa3b"}}
 
@@ -143,8 +131,6 @@ def main(argv=None) -> int:
     for _, src in items:
         if not src.is_file():
             raise SystemExit(f"cardput: release file missing: {src}")
-    # CHEATS.PAK is never copied over the card's: the card gets the release's merged with its own copy
-    # (the user's on/off choices and added cheats kept), so that merged file is what is compared and read back.
     rel_cheats = rel / "card" / "CHEATS.PAK"
     want_cheats = None
     if rel_cheats.is_file():

@@ -1,6 +1,4 @@
-"""Product-key normalisation and the code forms of contract/SPEC.md §6. The single home of every rule that turns a
-product code into a GAMES.DB key: the GAMES.DB build (coverproject, libretrodat), the compat data, the card scan and
-the cheat keymap all reach a key through these functions and `omsat.match.Matcher`."""
+"""Product-key normalisation and the code forms of contract/SPEC.md §6."""
 from __future__ import annotations
 
 import re
@@ -9,8 +7,8 @@ _PAREN = re.compile(r"\([^)]*\)")
 _WS = re.compile(r"\s+")
 _CODE_LIKE = re.compile(r"^[A-Z0-9][A-Z0-9-]*$")
 _PAL = re.compile(r"-(50|18)$")
-# §6 v3: a version that spilled from IP.BIN 0x2A into the product field: "T-29002G V", "GS-9055 V1", "MK-81029V1"
-# (V after blanks, or V plus one digit right after a digit). No GAMES.DB key or libretro serial ends in V or V<digit>.
+# §6 v3: a version that spilled from IP.BIN 0x2A into the product field: "T-29002G V", "GS-9055 V1",
+# "MK-81029V1" (V after blanks, or V plus one digit right after a digit).
 _VERSION_SPILL = re.compile(r"(\s+V\d?|(?<=\d)V\d)$")
 _LEADING_ZEROS = re.compile(r"^([A-Z]+)0+(?=[1-9])")
 # §6 v3: a -50/-18 suffix, or the same digits with the dash lost ("MK-8109150", "T-12003H50")
@@ -66,8 +64,6 @@ def skeleton(base: str) -> str:
 
 
 def skeleton_forms(base: str) -> set[str]:
-    """SPEC.md §6 skeleton_forms(): the skeleton, plus it without a leading "MK" (Sega's US codes: "MK81045" ~ "81045")
-    or a leading "T" before a digit (a third-party code written without its "T-": "12512H" ~ "T-12512H")."""
     sk = skeleton(base)
     if sk.startswith("MK"):
         return {sk, sk[2:]}

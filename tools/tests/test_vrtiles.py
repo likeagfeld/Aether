@@ -1,6 +1,4 @@
-"""The virtual root folders' art tiles (final M3 fix round; M6 C3 moved them out of HWRAM): the committed
-/aether/VRTILES.BIN is in step with the generator, carries the §5.1 common header (OMSATVRT), fits its LWRAM region,
-and is no longer linked into the menu image."""
+"""The virtual root folders' art tiles (final M3 fix round"""
 import os
 import re
 from pathlib import Path

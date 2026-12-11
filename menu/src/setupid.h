@@ -1,13 +1,10 @@
-/* menu/src/setupid.h -- the console setup the menu detects at start-up, as /aether/DIAG.TXT (the Card Manager's
- * feedback form pre-fills its "Your setup" fields from it). This half is pure C over raw readings (host-tested,
- * menu/host-tests/test_setupid.c); menu/app/setuphw.c takes the readings, menu/app/setupw.c writes the file. The format
- * is documented in setupid.c. BSD-3-Clause. */
+/* menu/src/setupid.h -- the console setup the menu detects at start-up. BSD-3-Clause. */
 #ifndef OM_SETUPID_H
 #define OM_SETUPID_H
 #include <stdint.h>
 
 #define OM_SU_PATH  "/aether/DIAG.TXT"
-#define OM_SU_CAP   1024u           /* the text's buffer; the file is ~400 B */
+#define OM_SU_CAP   1024u
 #define OM_SU_TAPS  6u              /* devices listed per port (a 6-player multitap) */
 
 typedef struct { int rc; uint32_t total, free, kb; } om_su_bram;   /* rc 0 ok, 1 absent, 2 unformatted, < 0 unknown */

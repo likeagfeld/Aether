@@ -1,7 +1,3 @@
-"""M6 Task 24 fold-in: the static panel's quiet counter (menu/views/folders.c s_pg_quiet) takes
-the same path in the fake build as in --app. An `#ifdef OMSAT_FAKECARD` line between `if (p || held) ...;` and its
-`else` made that `else` bind to the fake-only `if`, so a held button reset nothing in the fake build. The counter's
-if/else must be one unbroken statement, with any fake-only line outside it."""
 import re
 from pathlib import Path
 

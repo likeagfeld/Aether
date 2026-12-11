@@ -70,26 +70,12 @@ def _pack_4bpp(img) -> bytes:
     return bytes(data)
 
 
-# the vertical layout. The bitmap is drawn at DET_TITLE's y0 - 1 = 170 (menu/views/folders.c draw_details),
-# 16 rows, so rows 0..15 land on 170..185 and DET_META starts at 186 (menu/src/layout.h): the bitmap cannot grow, the
-# glyphs must fit it. Pillow's default "la" anchor put the baseline at the font's ascent -- 17 at 14 px, 16 at 13 px
-# (measured) -- i.e. at or below the bitmap's last row, and cut off the bottom of most glyphs (537 of the 1,270 titles of
-# build/db/jp_titles.json lost ink, measured 2026-11-22). Now each size draws with the "ls" (left, baseline) anchor at a
-# fixed baseline row from this table, chosen so a kanji/kana title's ink is centred on row 8 (the box's text middle,
-# OM_DET_TITLE_MID 178); measured over the same 1,270 titles, every one then fits at every size except a few with
-# full-width descenders, which _place() lifts by the minimum (at most 1 row at 14 px).
-# The exact rule (contract/SPEC.md §5.2 "Vertical layout"; the Card Manager mirrors it): the baseline row is
-# BASELINE[px] + floor((height - 16) / 2); the ink rows [top, bot) are taken from a render with that baseline on a canvas
-# with _PAD spare rows above and below; bot - top > height skips the size; otherwise the bitmap row r is canvas row
-# r - dy, with dy = -top when top < 0, height - bot when bot > height, else 0.
 BASELINE = {14: 13, 13: 13, 12: 13, 11: 12, 10: 12}
 _PAD = 32          # canvas margin above and below the bitmap: ink is located, never lost, before it is placed
 
 
 def _place(text: str, f, px: int, width: int, height: int):
-    """The text at size px on a canvas `width` wide, baseline at BASELINE[px] (+ (height - 16) // 2). Returns
-    (height-row image, ink right edge); None when the text has no ink; False when its ink is taller than `height`
-    (the caller tries a smaller size). Ink that overhangs the top or bottom is shifted in by the minimum, never cut."""
+    """The text at size px on a canvas `width` wide, baseline at BASELINE[px] (+ (height - 16) // 2)."""
     tall = Image.new("L", (width, height + 2 * _PAD))
     ImageDraw.Draw(tall).text((0, _PAD + BASELINE[px] + (height - 16) // 2), text, fill=255, font=f, anchor="ls")
     bb = tall.getbbox()
@@ -103,19 +89,10 @@ def _place(text: str, f, px: int, width: int, height: int):
 
 
 class TooTall(ValueError):
-    """The title's ink is taller than the bitmap even at 10 px. Its JP bitmap is dropped, never clipped or
-    squashed, and the caller reports it (cardbuild's jp.too_tall); the menu then draws the title as text."""
+    """The title's ink is taller than the bitmap even at 10 px."""
 
 
 def render_jp(text: str, font_path: Path, max_w: int = OM_JP_CANVAS_W, height: int = 16):
-    """Largest size 14..10 px whose ink fits max_w (default OM_JP_CANVAS_W = 160, the menu's actual
-    JP panel width -- see the module docstring; spec §5.2's 320 is only the field's absolute cap) and is at
-    most `height` rows tall, placed by _place (M6 Task 18d: no ink is ever clipped vertically).
-    Ruling M2-R6 (revised): if the title still does not fit at 10px, it is never cropped -- the
-    full, uncropped greyscale render is resampled horizontally to exactly max_w with LANCZOS before
-    4bpp packing, so every glyph survives, just narrower. Returns ((w, h, 4bpp bytes) | None, scaled),
-    where `scaled` means "this title did not fit and was resampled to max_w" (never "cropped").
-    Raises TooTall when the ink is taller than `height` rows at every size that was tried, down to 10 px."""
     for px in (14, 13, 12, 11, 10):
         f = _font(font_path, px)
         if f.getbbox(text)[2] > max_w:

@@ -1,7 +1,4 @@
-/* menu/launcher/lgap.c -- see lgap.h. FRC and TCR as menu/ui/uitext.c reads them (SH7604_Hardware.txt:12779-12790:
- * FRC at H'FFFFFE12 high byte first, TCR at H'FFFFFE16 bits 1-0 = clock /8, /32, /128; 26.8741 MHz in 320-dot mode,
- * SMPC_Manual.txt:416-418); TCR is written only by om_lclock_slow. TVSTAT bit 3 VBLANK (HWF-10, vbwait.c).
- * BSD-3-Clause. */
+/* menu/launcher/lgap.c -- see lgap.h. BSD-3-Clause. */
 #include <stdint.h>
 #include "frcgap.h"
 #include "om_fmt.h"
@@ -53,10 +50,8 @@ uint32_t om_lclock_us(void)
     return s_clk_us;
 }
 
-/* a session nonce for the marker and ACTIVE.TXT. Not a secret, only "not an earlier
- * session's": the free-running FRC, the VDP2 H and V counters and a counter, mixed by CRC-32. Reading EXTEN (180002H)
- * latches the HV counter when EXLTEN = 0 (VDP2_Manual.txt:1395-1403); HCNT at 180008H, VCNT at 18000AH
- * (VDP2_Manual.txt:1538-1542, :1573); the VDP2 register base 0x25F80000 is HWF-09. Only read. */
+/* Not a secret, only "not an earlier session's": the free-running FRC, the VDP2 H and V counters and a
+ * counter, mixed by CRC-32. */
 uint32_t om_lnonce(void)
 {
     static uint32_t ctr;

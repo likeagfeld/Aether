@@ -1,5 +1,3 @@
-"""User decision: Aether's version is "0.3" (the user set "FARKUS 0.3 BETA" on 2026-12-02; 0.1 -> 0.2 on 2026-11-30) and changes ONLY when the
-user says so. menu/src/version.h is its one home; an accidental bump fails here."""
 import re
 from pathlib import Path
 

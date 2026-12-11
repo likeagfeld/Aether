@@ -1,8 +1,4 @@
-/* menu/src/logoblend.h -- the logos carry alpha, and their soft edges are blended with the backdrop when
- * they are uploaded to VDP1 VRAM. VDP1 has only 1-bit transparency in RGB mode (code 0x0000 = transparent, SPdis
- * clear; HWF-01/HWF-02), so an edge pixel of alpha a becomes the opaque color a/255 over the screen behind it, and
- * alpha 0 stays the transparent code. Alpha 255 keeps the color unchanged (with only 0/255 alpha the upload equals
- * the old 1-bit asset exactly). Pure C, host-tested (menu/host-tests/test_logoblend.c). BSD-3-Clause. */
+/* menu/src/logoblend.h -- the logos carry alpha. BSD-3-Clause. */
 #ifndef OM_LOGOBLEND_H
 #define OM_LOGOBLEND_H
 #include <stdint.h>

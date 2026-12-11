@@ -1,6 +1,4 @@
-/* menu/views/uiview.h -- what the Folders view and its overlays share: the theme-derived colours of the
- * approved mockup, pre-blended for VDP1 (no per-pixel alpha on VDP1 over VDP2: HWF-32, decision D1), the Z bands, and
- * the Gouraud-table slots. BSD-3-Clause. */
+/* menu/views/uiview.h -- what the Folders view and its overlays share. BSD-3-Clause. */
 #ifndef OM_UIVIEW_H
 #define OM_UIVIEW_H
 #include <stdint.h>

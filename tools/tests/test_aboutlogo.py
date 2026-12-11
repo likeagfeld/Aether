@@ -1,5 +1,3 @@
-"""The About popup's logo (menu/pop/plogo.c): the committed file in step with the Card Manager's About logo, the tile's
-size what pabout.h says, every level used once at least and the corners transparent."""
 import re
 from pathlib import Path
 

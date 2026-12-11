@@ -1,6 +1,3 @@
-"""tools/omsat/pontiles.py: the Aether Online popup's baked folder tiles equal a fresh conversion of the shipped
-logos -- the hero and CRC the Card Manager's ART.PAK row carries (artpak.encode_cover / write_artpak, byte-identical
-with CoverEncoder / ArtPak.Write) and the 64 x 64 tile pon.c makes of it (test_ponbake.c checks that against pon.c)."""
 import io
 import struct
 import zlib

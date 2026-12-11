@@ -1,19 +1,4 @@
-/* menu/launcher/svmgr.h -- the save manager's operations ("Manage saves", POPUP.BIN's pop/psave.c): the saves of the console's
- * memory, of a cartridge and of the card, with their details, copied between them, backed up to the card, deleted.
- * The feature set is Slinga's Save Game Copier's (GPL-3.0; github.com/slinga-homebrew/Save-Game-Copier: list per
- * device, details, copy, delete, back up); the code is Aether's, over its own BIOS backup-library layer (bram.h)
- * and its add-only save folders (SPEC §5.17, user decisions 2026-11-24):
- *  - nothing on the card is ever deleted, moved or written over: a save "deleted" from the card is a new generation
- *    of its slot folder without it (the old copy stays in the earlier generation); a backup is a new file in a new
- *    folder SAVES/_MANAGER/<seq>/; every file goes through sdwrite's write-then-verify;
- *  - before a save leaves the console's memory or is written over there, the whole memory is backed up (pgsbak.h,
- *    a .BKP generation) and that save is copied to SAVES/_MANAGER; a cartridge save is copied there first too;
- *  - a save goes into the console's memory only while it holds the general set (no marker) or the set of the game the
- *    save belongs to (the next launch files it under that set, as a game's own save);
- *  - with a save swap unfinished (JOURNAL.TXT) or Pseudo Saturn Kai's set in the console (PSEUDO_BRAM), nothing is
- *    written; reserved records (pgsplan.h om_pgs_reserved) are never listed, copied or deleted.
- * Paths are relative to /aether (the caller s_chdir's there: every command then skips the card root's names).
- * Host-tested (test_svmgr.c over fake_bram.c and fake_satiator.c). BSD-3-Clause. */
+/* menu/launcher/svmgr.h -- the save manager's operations. BSD-3-Clause. */
 #ifndef OM_SVMGR_H
 #define OM_SVMGR_H
 #include <stdint.h>
@@ -79,23 +64,16 @@ int om_sv_copy(om_sv *v, const om_sv_item *x, int to, int confirm);    /* to OM_
 int om_sv_delete(om_sv *v, const om_sv_item *x);                       /* the caller has asked twice */
 /* an SD save whose set the console holds, with a save of that name there: "Also in console memory" */
 int om_sv_in_console(om_sv *v, const om_sv_item *x, om_sv_item *con);
-/* the in-menu popup (2026-11-25): 1 = the console holds set si (the marker's game folder and slot, or with no marker
- * the general set) */
 int om_sv_set_loaded(om_sv *v, uint32_t si);
 /* "Back up now": the whole console memory as a new .BKP generation (pgsbak.h), the guard's own backup; *same = 1 when
  * it equals the newest generation (nothing written). 0 or a refusal / error. */
 int om_sv_backup_all(om_sv *v, uint32_t *seq, int *same);
 const char *om_sv_why(int r);
 #ifdef OM_SV_POPUP
-/* 2026-11-27, Format (POPUP.BIN only): 1 = dev (OM_SV_CON, or OM_SV_CART with a usable console memory) answered
- * unformatted at the open -- it holds no save, so formatting it loses nothing. om_sv_format formats it only then (and
- * bram.c only while BUP_Stat still says so), then reads the devices again: the tab shows it empty. 0, OM_SVR_BAD when
- * it is not unformatted, or a backup-library error. */
+/* 0, OM_SVR_BAD when it is not unformatted, or a backup-library error. */
 int om_sv_unformatted(const om_sv *v, int dev);
 int om_sv_format(om_sv *v, int dev);
-/* 2026-11-27, a game folder GAMES.DB cannot name: the record name of the first save in its current set (savegen.h),
- * '_' and ' ' trimmed at both ends ("_DEATHTANK_" -> "DEATHTANK"), so the folder reads "DEATHTANK (CD0000001)", never
- * a bare code. 0, or OM_SVR_BAD (no save there, or none that reads). */
+/* 0, or OM_SVR_BAD (no save there, or none that reads). */
 int om_sv_folder_hint(om_sv *v, const char *folder, char out[12]);
 #endif
 #endif

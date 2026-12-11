@@ -1,5 +1,3 @@
-/* satlaunch.c - the Satiator's SD card from a running disc: libsatiator's commands (public domain, James Laird-Wah)
- * with every CD block wait bounded, a scan of /online for a match id, and the mount; satboot.c does the boot. */
 #include <stdint.h>
 #include <string.h>
 #include "satlaunch.h"
@@ -21,16 +19,15 @@
 
 extern uint8_t __low_start[], __low_end[], __low_load[];
 
-/* (Aether) The front end's frame clock goes on while we wait on the CD block (the knock on a disc that is not on a
- * Satiator, a scan of /online): screen_vblank() once a field, so the card keeps fading and pulsing. TVSTAT is read
- * between runs of 256 spins, so a wait's length in time is what it was. */
+/* (Aether) The front end's frame clock goes on while we wait on the CD block (the knock on a disc that is
+ * not on a Satiator, a scan of /online): screen_vblank() once a field, so the card keeps fading and pulsing. */
 static int s_vb;
 
 static int wait_bits(uint16_t bits, uint32_t spins)
 {
     for (uint32_t i = 0; i < spins; ) {
         uint32_t n = spins - i < 256u ? spins - i : 256u;
-        for (uint32_t k = 0; k < n; k++)                  /* R11's spin, unchanged inside */
+        for (uint32_t k = 0; k < n; k++)
             if (HIRQ & bits) return 0;
         i += n;
         int vb = (TVSTAT & 8u) != 0;
@@ -349,8 +346,6 @@ int sat_mount(const char* dir)
 #define SMPC_OREG(n) (*(volatile uint8_t *)(0x20100021u + 2u * (n)))
 #define SCU_IST   (*(volatile uint32_t *)0x25FE00A4u)
 
-/* No INTBACK left half done (peripheral data waiting: break it) and no SMPC interrupt pending: the next disc's LOADER
- * reads the pad through its own INTBACK and boots the game alone on what it takes for a held button. */
 static void smpc_quiet(void)
 {
     uint32_t i;

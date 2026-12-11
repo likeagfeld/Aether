@@ -42,8 +42,6 @@ static __attribute__((noinline)) void add(om_browse *b, uint8_t kind, uint16_t i
 
 static int multi(const om_browse *b) { return b->sort_mode == OM_SORT_MULTI; }
 
-/* a listed game under the filter: not a set's other disc (2026-11-27: one row a game); in the Multi-disc list only a
- * set's row */
 static int ok(const om_browse *b, uint16_t e)
 {
     return !om_sort_hidden(b->sort, e) && (!multi(b) || om_sort_set_row(b->sort, e)) &&
@@ -99,9 +97,7 @@ static int in_bucket(const om_browse *b, uint8_t vr, uint16_t arg, uint16_t e)
     return 0;
 }
 
-/* 2026-11-23 (Satiator Rings' model): a card folder lists its folders first -- its folder rows and its single-game
- * folders' games (named and listed as the folder) -- by name, then its files under the active sort mode. A "handle"
- * below is a LIBRARY.IDX index, or OM_MAX_ENTRIES plus a folder index. */
+/* A "handle" below is a LIBRARY.IDX index, or OM_MAX_ENTRIES plus a folder index. */
 static int cmp_folder(const void *ctx, uint16_t a, uint16_t b)
 {
     const om_browse *x = (const om_browse *)ctx;

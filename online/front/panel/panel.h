@@ -1,6 +1,3 @@
-/* panel.h - the online panel: the lobby's players and rooms, asks and invites, and the games to start.
- * Portable C on top of sbc.c: the program owns the call and the screen, the panel owns the lobby.
- * Used by the lobby disc (lobby/) and meant for the Satiator menu's Online panel. */
 
 #ifndef PANEL_H
 #define PANEL_H

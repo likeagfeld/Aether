@@ -1,28 +1,3 @@
-"""`CHEATS.PAK` (contract/SPEC.md §5.15): every game's cheats, the user's on/off choices and user-added cheats in one
-file, `/aether/CHEATS.PAK`. Big-endian, the §5.1 common header (magic `OMSATCHT`), a sorted index,
-then one record per game -- the base, written whole by a card build or update. The menu's reader is
-menu/src/cheatpak.c; the Card Manager mirrors `merge`.
-
-Version 2 (Aether 0.2): no total size cap, and the console never rewrites the file. After the base's data come zero or
-more tail entries, each the new state of one game's record, appended by the console's editors:
-  "OMCT", key[16], u32 len, u32 crc32(record), record (len bytes, a record as in the base; len 0 = no record)
-padded with zeros to 4 bytes. The last good entry for a key wins over the base; the scan stops at the first entry that
-does not check (a power cut during an append: that entry and anything after it are ignored). A version 1 file (0.1)
-is a version 2 file with no tail. `write_pak` writes the effective records as a fresh base (a compaction: done only by
-an explicit write -- a card build, update or Card Manager cheat edit).
-
-Version 3 (variant cheats, omsat.cheatvar): a family of public cheats that differ only in which character, item or
-value they set is one cheat with a list of variants, one chosen; its row (C_VAR) carries the chosen one after its name,
-its codes are the chosen one's, and the record (G_VAR) ends with a pool -- encode_pool -- of every variant cheat's
-variants. Versions 1 and 2 still read; a record with no variants is as version 2 had it. Version 3 files from before
-2026-11-29 (commit 5960014 added the variant block's kind byte without a version bump) have blocks with no kind byte:
-decode_record reads them when the current layout does not parse (no current record parses the old way); writes are
-always current, so a card update or Card Manager edit converts the file. The console refuses such records.
-
-The repo's copy, `tools/data/cheats/CHEATS.PAK`, is built from kaicheats.PAK_LAYERS (the 2024 Kai set, then 0.1's 2016
-set for the products the 2024 one lacks) by `build_from_layers` (`python -m omsat.kaicheats pak`); `install` puts it on
-a card, merged with the card's own copy.
-"""
 from __future__ import annotations
 
 import json
@@ -80,9 +55,6 @@ class Cheat:
     name: str
     flags: int = 0
     codes: list[tuple[int, int, int]] = field(default_factory=list)    # (addr, value, cmd); a variant cheat's: its
-    # first variant's (the template: the commands, an address's high half)
-    # version 3: a variant cheat's variants, (label or None, [(addr, value) per code]), and which are ticked (on: any
-    # is; the launcher arms every ticked one)
     variants: list | None = None
     ticks: list | None = None
     # and, for a cheat that offers amounts (one code, a count, command 01 or 03), each variant's amount: an index into
@@ -123,10 +95,6 @@ def _masks(c: Cheat) -> list[int]:
 
 
 def encode_pool(cheats: list[Cheat]) -> bytes:
-    """version 3's variants pool: u16 nlabels, the labels (u8 len, ASCII); then per variant cheat, in order: u8 nvar,
-    a u8 mask per code (V_*), the ticks (ceil(nvar / 8) bytes, variant k in byte k // 8, bit k % 8), and per variant
-    its label's index -- a u8 (0xFF: none, the editors number it), a u16 (0xFFFF: none) when there are over 255 labels
-    -- and its varying fields per code (address: u16 low half or u32, value: u16)"""
     labels: list[str] = []
     for c in cheats:
         if c.variants:
@@ -184,9 +152,6 @@ def encode_pool(cheats: list[Cheat]) -> bytes:
 
 
 def decode_pool(b: bytes, cheats: list[Cheat], legacy: bool = False) -> None:
-    """encode_pool's inverse, into the variant cheats of cheats (their codes already the first variant's). legacy: the
-    block as version 3 had it before 2026-11-29 (no kind byte, so no amounts) -- cards built then carry it, and their
-    consoles appended records in it; only the readers take it (decode_record's fallback), a write is always current"""
     p = 2
     labels = []
     nl = struct.unpack_from(">H", b, 0)[0]
@@ -376,7 +341,6 @@ def write_pak(records: dict[str, Record], date: int = PAK_DATE) -> bytes:
     blobs = [encode_record(records[k]) for k in keys]
     table_off = 64
     data_off = table_off + ROW * len(keys)
-    # identical records (one Kai game serving several product keys, until the user changes one) are stored once
     rows, at, data = bytearray(), {}, bytearray()
     for k, blob in zip(keys, blobs):
         if blob not in at:
@@ -473,9 +437,6 @@ def read_pak(data: bytes) -> dict[str, Record]:
 
 
 def read_pak_salvage(data: bytes) -> tuple[dict[str, Record], list[str]]:
-    """read_pak for a card update: a base record that does not decode is left out and its key reported instead of
-    failing the whole file (a later good tail entry or removal for that key settles it). The header and index must
-    still read (FormatError otherwise); the tail is read as the console reads it (read_tail)."""
     recs, bad = {}, set()
     for k, o, n in read_index(data):
         try:
@@ -548,10 +509,7 @@ def _games_by_key(db, keymap: dict) -> dict:
 
 
 def layered_records(layers) -> tuple[dict[str, Record], dict[str, int]]:
-    """Each (source, keymap) in order. A product no earlier layer maps takes this layer's record. A product an earlier
-    layer maps keeps that record, and takes this layer's cheats only when both games list the same Kai IP CRC (the
-    same disc build) and only the cheats whose codes no earlier layer has anywhere (2016 cheats the 2024 data does
-    not carry). Returns the records and, per product, the index of the layer its record came from."""
+    """Each (source, keymap) in order."""
     from .kaicheats import load_db
     out: dict[str, Record] = {}
     origin: dict[str, int] = {}
@@ -581,8 +539,6 @@ def layered_records(layers) -> tuple[dict[str, Record], dict[str, int]]:
 
 def build_from_layers(layers=None, ar_files: dict | None = None, ar_keymap: dict | None = None,
                       ar_only_new: bool = True, extra=()) -> bytes:
-    """The committed CHEATS.PAK: kaicheats.PAK_LAYERS by default (the 2024 set, then 0.1's 2016 set), then the public
-    Action Replay files (omsat.archeats: the cached .cht texts and ar_keymap.json) when given."""
     from .archeats import merge_into
     from .cheatvar import group_record, ship_cap
     from .kaicheats import PAK_LAYERS
@@ -594,7 +550,6 @@ def build_from_layers(layers=None, ar_files: dict | None = None, ar_keymap: dict
     req = load_required()["games"]
     for k in req:                                       # a required cheat's game with no list: Kai's default master
         recs.setdefault(k, Record(DEF_MASTER, DEF_OPC, G_MASTER | G_CWX, 0, DEF_CACHE4, []))
-    # version 3: each record's families and ladders as variant cheats, then the ship caps (the user's room kept)
     rep = BUILD_REPORT
     rep.clear()
     rep.update({"cheats_in": 0, "entries": 0, "variant_cheats": 0, "variants": 0, "labelled": 0, "dropped": {}})
@@ -614,9 +569,9 @@ def build_from_layers(layers=None, ar_files: dict | None = None, ar_keymap: dict
                 rep["variant_cheats"] += 1
                 rep["variants"] += len(c.variants)
                 rep["labelled"] += sum(1 for lb, _ in c.variants if lb is not None)
-    apply_jhl_places(recs, load_jhl_places())          # 0.2: the sweep's measured JHL places
+    apply_jhl_places(recs, load_jhl_places())
     apply_jhl_fit(recs, load_jhl_fit(), load_jhl_places())   # 0.2: the IGR / cheats room under JHL (omsat.igrfit)
-    apply_cwx_nocheat(recs, load_cwx_nocheat())               # 0.2: measured CWX failures (user-approved)
+    apply_cwx_nocheat(recs, load_cwx_nocheat())
     return write_pak(recs)
 
 
@@ -630,15 +585,10 @@ JHL_PLACES_PATH = Path(__file__).resolve().parents[1] / "data" / "cheats" / "jhl
 CWX_NOCHEAT_PATH = Path(__file__).resolve().parents[1] / "data" / "cheats" / "cwx_nocheat.json"
 CHK_MAX = 400                     # menu/launcher/chkai.h OM_CHK_MAX: the block a place must hold
 DEF_MASTER, DEF_OPC, DEF_CACHE4 = 0x06000914, 0xC305, 8     # chkai.h OM_CHK_DEF_*; om_chk_default_master's cache
-# chkai.h OM_CHK_JHL_MASTER / _OPC: under JHL every record arms the BIOS dispatcher's word with trapa #7 (vector 7,
-# "reserved by system", SH7604 Table 4.3; Panzer Dragoon Saga rewrites slot 5 after the arm), whatever its own master
 JHL_MASTER, JHL_OPC = 0x06000914, 0xC307
 
 
 def jhl_place_ok(loc: int, r: Record) -> bool:
-    """chkai.c om_chk_place and om_chk_jhl_place: aligned, past Kai's lowest place, inside HWRAM, clear of the stacks,
-    the IP and the stub, the vectors and both guards, the hook's staging, the master word -- and of every code the
-    record has (on or off: an enabled one would move the block back to ours)"""
     def over(lo, hi):
         return loc < hi and loc + CHK_MAX > lo
     if loc & 3 or loc < 0x06000B00 or loc + CHK_MAX > 0x06100000 or over(0x06000D00, 0x06004000):
@@ -656,10 +606,6 @@ def jhl_place_ok(loc: int, r: Record) -> bool:
 
 
 def apply_jhl_places(recs: dict[str, Record], places: dict) -> None:
-    """Each game the sweep measured: "kai-spot" (the record's own location held under JHL: G_LOCJHL), "measured" (a
-    spot the sweep found and confirmed: the record's location, G_LOCJHL, room for OM_CH_MAX_ACTIVE codes, and Kai's
-    default master when the record has none, as om_chk_default_master gives it), "guard-only" / "default-ok" /
-    "no-dispatcher" (left as they are: the JHL block stays ours, under the guard). A key with no record is skipped."""
     for key, g in places["games"].items():
         r = recs.get(key)
         if r is None or g["result"] not in ("kai-spot", "measured"):
@@ -684,9 +630,6 @@ def load_required() -> dict:
 
 
 def apply_required(r: Record, entry: dict) -> Record:
-    """r with entry's required row first (C_REQ, never on) and without any other row that has one of its codes (the
-    source's own copy: address, value and command) or writes one of entry["drop"]'s addresses (another region's). A
-    row that only shares an address stays: Guardian Heroes' "Max HP" writes (01) the word its enable code waits on (0D)"""
     def codes(rows):
         return [(int(a, 16), int(v, 16), int(c, 16)) for a, v, c in rows]
     mine = codes(entry["codes"])
@@ -698,9 +641,6 @@ def apply_required(r: Record, entry: dict) -> Record:
 
 
 def apply_jhl_fit(recs: dict[str, Record], fit: dict, places: dict) -> None:
-    """0.2: omsat.igrfit's per-game room under JHL (tools/data/cheats/jhl_fit.json): "none" -> G_JNOCH, "either" ->
-    G_JONE, "cheats" -> the pair G_JNOIGR; and the sweep's "vector-gone" games (the game resets the vector table, the
-    trapa goes nowhere) -> G_JNOCH alone (never read as the pair). A key with no record is skipped."""
     for key, g in fit["games"].items():
         r = recs.get(key)
         if r is not None:
@@ -711,9 +651,6 @@ def apply_jhl_fit(recs: dict[str, Record], fit: dict, places: dict) -> None:
 
 
 def apply_cwx_nocheat(recs: dict[str, Record], data: dict) -> None:
-    """0.2 (user, 2026-11-30): tools/data/cheats/cwx_nocheat.json, the games whose cheats the CWX sweep measured failing
-    with a clean no-cheats control, approved one by one -> G_NOCWX. With G_JNOCH the menu shows "CHEATS NOT SUPPORTED
-    FOR THIS GAME" (menu/src/cheatpak.c om_cp_notice). A key with no record is skipped."""
     for key in data["games"]:
         if key in recs:
             recs[key].flags |= G_NOCWX
@@ -738,13 +675,10 @@ def load_jhl_places() -> dict:
 
 
 def _ident(cheats: list[Cheat]) -> list[tuple[str, int] | None]:
-    """A Kai cheat's identity in its record: (name, how many earlier Kai cheats share the name), the name compared
-    without case (the 2024 data recased 0.1's names: "INFINITE MONEY" is "Infinite Money"). Header and user-added
-    rows have none."""
     seen: dict[str, int] = {}
     out = []
     for c in cheats:
-        if c.flags & (C_HEADER | C_USER | C_REQ):      # a required row: never the user's, nothing carried
+        if c.flags & (C_HEADER | C_USER | C_REQ):
             out.append(None)
             continue
         name = c.name.upper()
@@ -755,10 +689,6 @@ def _ident(cheats: list[Cheat]) -> list[tuple[str, int] | None]:
 
 
 def _carry_ticks(n: Cheat, o: Cheat | None, old_codes: dict) -> list[bool] | None:
-    """the ticks for the shipped variant cheat n from the card's record: each variant of n is ticked when the card ran
-    those very codes -- as a variant of any variant cheat or as a cheat of its own (old_codes) -- and, from the same
-    variant cheat o, by a ticked variant's label when its codes changed (labels may repeat: codes first). None:
-    nothing on the card says"""
     mat = [tuple(var_codes(n, k)) for k in range(len(n.variants))]
     if o is None and not any(m in old_codes for m in mat):
         return None
@@ -775,13 +705,7 @@ def _carry_ticks(n: Cheat, o: Cheat | None, old_codes: dict) -> list[bool] | Non
 
 
 def merge_record(old: Record, new: Record) -> tuple[Record, bool]:
-    """new's data with old's choices: each Kai cheat takes old's on/off for the same identity, and old's user-added
-    cheats follow (one already in new, same name and codes, is not added twice, so merging again changes nothing).
-    Returns (record, fitted); when they do not fit the caps, old comes back unchanged."""
     old_on = {i: bool(c.flags & C_ON) for i, c in zip(_ident(old.cheats), old.cheats) if i is not None}
-    # a renamed cheat ("INFINITE ENERGY" -> "Unl Energy") is still the same cheat when its code lines are the same
-    # each code set the card had and whether it ran: a cheat's own, a variant cheat's each variant with its own tick
-    # (never its template, which is only the first variant's)
     old_codes = {}
     old_amt = {}                                        # a ticked variant's amount, by its codes
     for i, c in zip(_ident(old.cheats), old.cheats):
@@ -830,8 +754,6 @@ def merge_record(old: Record, new: Record) -> tuple[Record, bool]:
 
 
 def narrowed(old: Record, merged: Record) -> int:
-    """the card's on cheats (their code sets) that the merged record still has but no longer arms: 0 when every
-    choice carried"""
     def armed(r):
         out = set()
         for c in r.cheats:
@@ -854,10 +776,7 @@ def narrowed(old: Record, merged: Record) -> int:
 
 
 def merge(old: bytes | None, new: bytes, date: int = PAK_DATE) -> tuple[bytes, dict]:
-    """SPEC §5.15 update rule. `old` is the card's CHEATS.PAK (None when it has none), `new` the shipped one. A key in
-    both: merge_record. A key only on the card: kept as it is. A card record that does not read is not used and its
-    key is reported ("unreadable"; the shipped record stands for it, a card-only one is left out): every other record
-    is still merged. Only an `old` whose header or index does not read is not used at all ("old_error")."""
+    """SPEC §5.15 update rule."""
     new_recs = read_pak(new)
     rep = {"merged": 0, "kept_card_only": 0, "kept_unfitted": [], "old_error": None, "narrowed": 0, "unreadable": []}
     if old is None:
@@ -900,9 +819,7 @@ def bak_name(vm: Path) -> str:
 
 
 def merged_for(vm: Path, new: bytes, keep_bak: bool = True) -> tuple[bytes, dict]:
-    """The file to put in `vm` (a card's /aether): `new` merged with the copy already there. When any of the card's
-    copy did not read (old_error, or unreadable records), the whole copy is kept beside it as it was, under a name not
-    already there (bak_name) -- unless keep_bak is False (a caller only planning, as cardput's check)."""
+    """The file to put in `vm` (a card's /aether): `new` merged with the copy already there."""
     old = read_card_copy(vm)
     data, rep = merge(old, new)
     if keep_bak and old is not None and (rep["old_error"] or rep["unreadable"]):

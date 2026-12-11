@@ -18,9 +18,6 @@ CUE_READ = 4096          # the cue bytes a scanner reads (the console's om_satfs
 
 
 def cue_file_names(text: str) -> list[str]:
-    """Every FILE line's file name (SPEC v1 clarification 7, 2026-11-23), path components stripped: a line whose first
-    non-blank word is FILE (any case), then a name in double quotes (no closing quote on that line: the line is
-    skipped) or a bare word. menu/src/sysid.c om_cue_files is the same rule."""
     out = []
     for line in text.split("\n"):
         t = line.lstrip(" \t")
@@ -129,8 +126,6 @@ def _ascii_lower(s: str) -> str:
 
 
 def _images(src, path: str, files: list[str]) -> list[str]:
-    """The folder's images (clarification 7): .cue / .iso files, less every one a sibling .cue's FILE lines name
-    (ASCII case-insensitively; 2026-11-23): such a file is that cue's own data, not a second game."""
     cues = [f for f in files if f.lower().endswith(".cue")]
     refs = set()
     for c in cues:
@@ -139,8 +134,6 @@ def _images(src, path: str, files: list[str]) -> list[str]:
 
 
 def _is_game_dir(sdirs, images) -> bool:
-    """2026-11-23 (Satiator Rings' model): a single-game folder holds exactly one image and no subfolder; it is not a
-    folder row, its image is an entry of its parent folder, and the menu names it by the folder."""
     return not sdirs and len(images) == 1
 
 
@@ -183,8 +176,6 @@ def parse_match(text: str) -> dict[str, str]:
 
 def scan(src: DirSource, keys, aliases, build_date: int, max_folders: int = MAX_FOLDERS_DEFAULT,
          forced_keys: dict | None = None) -> ScanResult:
-    """SPEC.md v1 clarification 7, including the depth <= 8 / <= max_folders folder limits. forced_keys: SD path ->
-    GAMES.DB key, the Card Manager's "Match to game..." overrides (USEREDIT.INI [MATCH], parse_match)."""
     matcher = Matcher(keys, aliases)
     folders = [Folder("", 0xFFFF)]
     entries: list[LibEntry] = []
@@ -208,7 +199,7 @@ def scan(src: DirSource, keys, aliases, build_date: int, max_folders: int = MAX_
         fid, path, depth = queue[qi]
         qi += 1
         dirs, files = _split(root_listing if path == "" else src.listdir(path), path == "")
-        here_box = "BOX.TGA" in files              # 2026-11-23: a loose image's cover falls back to its folder's
+        here_box = "BOX.TGA" in files
         for name in _images(src, path, files):
             p = _join(path, name)
             if len(_b(p)) > 255:

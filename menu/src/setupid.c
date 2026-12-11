@@ -1,37 +1,4 @@
-/* menu/src/setupid.c -- see setupid.h. BSD-3-Clause.
- *
- * /aether/DIAG.TXT, FORMAT=1 (the Card Manager parses it: keys and tokens only ever get added). ASCII, '\n' lines,
- * '#' starts a comment, every other line KEY=VALUE. A value of UNKNOWN means this console cannot tell.
- *   FORMAT=1
- *   AETHER=<version> <build>          version.h
- *   DATE=YYYY-MM-DD HH:MM:SS|UNKNOWN  the console clock when the file was written. NOT compared: the file is rewritten
- *                                     only when another line differs, so this is when the setup last changed
- *   SATIATOR_FW=<n>|UNKNOWN           fwver.h om_fw_parse of SATIATOR_FW_RAW, the firmware's own string
- *   BIOS=<16 chars>|UNKNOWN           the BIOS ROM's header at 0x800, e.g. BTR_1.0191941228 (version 1.01, 94-12-28;
- *                                     measured on 11 BIOS dumps this session, the same shape in every one)
- *   AREA=J|T|U|B|K|A|E|L|UNKNOWN      the SMPC area code (SMPC_Manual.txt OREG9) as its disc-area letter;
- *   AREA_CODE=<0-15>                  and the code itself (the ground truth, as on the diagnostics page)
- *   VIDEO=NTSC60|PAL50                VDP2 TVSTAT bit 0 (HWF-10)
- *   CART=RAM1MB|RAM4MB|NONE|OTHER     the cartridge ID byte at 0x24FFFFFF, read only (ST-TECH-47 §5, §9 step 1: the ID
- *   CART_ID=<2 hex>                   is read before the RAM's init write, which is never done here); FF = NONE
- *   CART_BRAM=<free>/<total> <n>KB|NONE|UNFORMATTED|UNKNOWN   a backup-memory cartridge (BIOS backup library, device 1)
- *   CART_ROM=NONE|PSKAI <product> <version>|ROM <product> <version> <title>   a boot cartridge's header in A-bus CS0
- *                                     ("SEGA SEGASATURN " at 0x22000000; Pseudo Saturn Kai's product starts PSKAI_,
- *                                     Kai main.c:4078/4123). A stock Action Replay's fields are not known yet: ROM ...
- *   NETLINK=UNKNOWN                   the only known probe writes the modem's UART scratch register: not done
- *   PORT1=, PORT2=<dev>|NONE|MULTITAP:<dev>,<dev>,...   SGL's peripheral IDs. SGL skips empty ports and hides the
- *                                     multitap (SGL302 PER.TXT:22-23), so 2+ devices on a port mean a multitap and a
- *                                     multitap holding 0 or 1 devices reads as NONE or that device. <dev>:
- *                                     PAD (0x02: a Control Pad OR a 3D Control Pad in digital mode, HWF-77),
- *                                     3DPAD_ANALOG (0x16, HWF-77); SL_DEF.H's names, not measured: ANALOG (0x15),
- *                                     RACER (0x13), MOUSE (0x23), GUN (0x25), KEYBOARD (0x34), MD3PAD (0xE1),
- *                                     MD6PAD (0xE2), MDMOUSE (0xE3); anything else ID_<2 hex>
- *   RTC=OK|UNSET|BAD                  OREG0 STE = 0: never set since an SMPC cold reset (a dead or removed battery,
- *                                     SMPC_Manual.txt:1539-1555); BAD: set, but a field is not a valid BCD date
- *   BRAM=<free>/<total> <n>KB|UNFORMATTED|UNKNOWN   internal backup RAM in blocks (BUP_Stat device 0)
- *   GAMES=<n>                         games in the library
- *   LOADER=AUTO|CWX|JHL               the default loader (SETTINGS.INI)
- */
+/* menu/src/setupid.c -- see setupid.h. BSD-3-Clause. */
 #include <string.h>
 #include "setupid.h"
 #include "fwver.h"
@@ -75,8 +42,7 @@ const char *om_su_dev(uint8_t id, char tmp[6])
 }
 
 char om_su_area(uint8_t code)
-{   /* SMPC_Manual.txt OREG9: 1 Japan, 2 Asia NTSC, 4 N America, 5 S America NTSC, 6 Korea, A Asia PAL, C Europe PAL,
-     * D S America PAL; the others are reserved */
+{
     char c = "-JT-UBK---A-EL--"[code & 15u];
     return c == '-' ? 0 : c;
 }
@@ -88,7 +54,7 @@ static int bcd_ok(uint8_t b, uint32_t lo, uint32_t hi)
 }
 
 const char *om_su_rtc(uint8_t cond, const uint8_t r[7])
-{   /* r: year BCD (2 B), month (low nibble, hex; high nibble the weekday), day, hour, minute, second BCD (HWF-27) */
+{
     uint32_t m = r[2] & 15u;
     if (!(cond & 0x80u)) return "UNSET";
     return bcd_ok(r[0], 0, 99) && bcd_ok(r[1], 0, 99) && m >= 1u && m <= 12u && bcd_ok(r[3], 1, 31) &&

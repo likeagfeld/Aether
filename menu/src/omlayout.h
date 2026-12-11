@@ -5,13 +5,9 @@
 #define OM_HW_IMAGE_START      0x06004000u            /* 1st Read address, HWF-20 */
 #define OM_HW_END_MAX          0x060F0000u            /* SGL work area start (menu/runtime/workarea.c), HWF-12 */
 #define OM_LW_GAMESDB          0x00200000u            /* HWF-12 */
-#define OM_LW_GAMESDB_MAX      0x00026000u            /* 0x40000 - ONLINE.BIN (88 KB) and VRTILES (16 KB) above it;
-                                                         2026-12-03, GAMES.DB v2 (44 B records): the cap 155,644 B
-                                                         against the 142,740 B DB, 12,904 B to grow (v1 had 3,392);
-                                                         the 32 KB v2 freed goes to ONLINE.BIN (GamesDb.ConsoleMax) */
+#define OM_LW_GAMESDB_MAX      0x00026000u
 #define OM_LW_ONLINE           0x00226000u            /* ONLINE.BIN, the Aether Online overlay (tools/sbuild.py) */
-#define OM_LW_ONLINE_MAX       0x00016000u            /* image + .bss; ends at OM_LW_VRTILES (2026-12-03: 56 KB -> 88 KB
-                                                         from GAMES.DB v2; VRTILES.BIN, 16,260 B, keeps its 16 KB) */
+#define OM_LW_ONLINE_MAX       0x00016000u
 #define OM_LW_VRTILES          0x0023C000u            /* HWF-12; docs/ledger.md: VRTILES.BIN, with GAMES.DB */
 #define OM_LW_VRTILES_MAX      0x00004000u            /* ends at OM_LW_ARTTAB; reloaded with it after a launch */
 #define OM_LW_ARTTAB           0x00240000u            /* HWF-12 */
@@ -41,24 +37,24 @@ _Static_assert(OM_LW_VRTILES + OM_LW_VRTILES_MAX == OM_LW_ARTTAB, "VRTILES runs 
 #define OM_VRAM_LUT            0x2A400u               /* 16 x 16-bit, HWF-04 */
 #define OM_VRAM_PLACEHOLDER    0x2A420u               /* SENTINEL ONLY since review-13a: not uploaded; its range is now BOOTANIM, VERTAG, FOOTLOGO */
 #define OM_VRAM_BOOTANIM       0x2A420u               /* Task 13b, boot only: 2 x 176x128 8 bpp = 45,056 B, ends 0x35420 */
-#define OM_VRAM_SAVER          OM_VRAM_BOOTANIM       /* the saver's 152x101 RGB555 logo (30,704 B); shared with the
-                                                         boot animation, the interstitial and the loading screen's reflection,
-                                                         all idle while the menu runs; re-uploaded at every saver start */
+#define OM_VRAM_SAVER          OM_VRAM_BOOTANIM
 #define OM_VRAM_VERTAG_L       0x35420u               /* the startup tag (menu/ui/vertag.c): its LUT (32 B); 0x35440..0x3563F free */
 #define OM_VRAM_VERTAG_T       0x35E10u               /* its two 4 bpp lines ("FARKUS 0.3 BETA", "AETHER ONLINE"), 96 x 16 each, */
-#define OM_VRAM_VERTAG_END     0x36410u               /* in the free gap after LOGO (2026-12-02; 0x36410..0x3694F still free) */
-#define OM_VRAM_LOGO           0x35640u               /* header logo, 40x25 RGB555 = 2,000 B, ..0x35E0F (was 32x22 at 0x36C20;
-                                                         2026-11-25: the free gap up to FOOTLOGO holds the bigger mark;
-                                                         0x35E10..0x3640F: VERTAG; 0x36410..0x3694F and 0x36C20..0x371FF free) */
+#define OM_VRAM_VERTAG_END     0x36410u
+#define OM_VRAM_LOGO           0x35640u
+/* Aether Online's name field (ondraw.c): the 37 name keys' title-face glyphs, uploaded once into the free gaps */
+#define OM_VRAM_NAMEG_LUT      0x35440u
+#define OM_VRAM_NAMEG_A        0x36410u
+#define OM_VRAM_NAMEG_A_END    0x36950u
+#define OM_VRAM_NAMEG_B        0x36C20u
+#define OM_VRAM_NAMEG_B_END    0x37200u
 #define OM_VRAM_FOOTLOGO       0x36950u               /* the loading footer's logo, 24x15 RGB555 = 720 B, ends 0x36C1F */
 #define OM_VRAM_UI             0x37200u               /* Task 13a UI pool: text/icon textures + their LUTs (uitext.c) */
 #define OM_VRAM_UI_END         0x60000u               /* 167,424 B; LUTs on 0x20 boundaries (VDP1_Manual.txt 5.2) */
-#define OM_VRAM_GOUR           0x7FE00u               /* Gouraud tables, 8 B each on 8 B boundaries (VDP1_Manual 5.3);
-                                                         moved from 0x60000 to just below SGL's GouraudRAM */
+#define OM_VRAM_GOUR           0x7FE00u
 #define OM_VRAM_GOUR_N         32u
-/* the cover cache's extra slots (menu/ui/art.c), each a 51,200 B hero + a 2,560 B JP bitmap, stacked down
- * from OM_VRAM_GOUR: C0 and C1 lie above the UI pool (0x60000) in free VRAM; C2 reaches into the pool's unused top and
- * is claimed at run time only if the pool ends at or below it (uitext.c om_ut_pool_cap). */
+/* The cover cache's extra slots (menu/ui/art.c), each a 51,200 B hero + a 2,560 B JP bitmap, stacked down
+ * from OM_VRAM_GOUR: C0 and C1 lie above the UI pool (0x60000) in free VRAM */
 #define OM_VRAM_CACHE_SLOT     0xD200u                /* 51,200 + 2,560 */
 #define OM_VRAM_CACHE0         0x72C00u               /* .. 0x7FDFF */
 #define OM_VRAM_CACHE1         0x65A00u               /* .. 0x72BFF */
@@ -67,7 +63,7 @@ _Static_assert(OM_LW_VRTILES + OM_LW_VRTILES_MAX == OM_LW_ARTTAB, "VRTILES runs 
 #define OM_HERO_PIXELS         25600u                 /* 160x160 = 128x200 */
 #define OM_JP_CANVAS_W         160u
 #define OM_JP_CANVAS_H         32u
-#define OM_LOGO_W              40u                    /* multiple of 8 (HWF-06 HVsize); 2026-11-25: was 32x22, the mark */
+#define OM_LOGO_W              40u
 #define OM_LOGO_H              25u                    /* lost its circle; 25 = the header's rows 8..32 above the hairline */
 #define OM_FOOTLOGO_W          24u                    /* 22x15 (layout.h LD_LOGO) + 2 transparent columns (HWF-06) */
 #define OM_FOOTLOGO_H          15u

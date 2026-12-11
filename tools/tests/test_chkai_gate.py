@@ -1,6 +1,3 @@
-"""sbuild.check_chkai passes on Kai's bytes and fails on each defect it exists for: a linked byte that
-differs from the assembled source, a pinned offset that moved, a handler that no longer holds a code, and a
-bootstrap that returns somewhere else."""
 import sys
 from pathlib import Path
 

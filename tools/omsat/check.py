@@ -1,7 +1,5 @@
-"""Validator for ART.PAK / GAMES.DB / LIBRARY.IDX / BG.BIN / BOOTANIM.BIN / LOADBG.BIN / SOUND.BIN / MUSIC / VRTILES.BIN /
-BIGLOGO.BIN / CHEATS.PAK, and PERGAME.INI (recognized by name: it has no magic, §5.14)
-(contract/SPEC.md §5).
-`python -m omsat.check FILE...`"""
+"""`python -m omsat.check FILE...`
+"""
 from __future__ import annotations
 
 import re

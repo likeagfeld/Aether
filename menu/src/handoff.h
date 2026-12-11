@@ -7,31 +7,20 @@
 #include "gameid.h"
 
 #define OM_HANDOFF_MAGIC       "OMSATHND"
-/* version 2 carries the resolved loader and the per-game options. A menu and a LAUNCHER.BIN built from
- * different versions refuse each other's block by name (om_handoff_check -> OM_E_VERSION; Rings issue #13). */
 /* version 3 adds `ckey`, the game's GAMES.DB key (its CHEATS.PAK row): LAUNCHER.BIN loads the cheats
  * and runs the cheat editor, so the menu links no CHEATS.PAK code (HWRAM). */
-/* 2026-11-24 (multi-disc, the lid swap): version 5 adds the set's discs (ndisc, cur, discs[]). With them, dir is the
- * discs' common parent folder and image the chosen disc's path from it; LAUNCHER.BIN writes out1..out<ndisc>.desc there
- * and emulates out<cur>.desc, so opening and closing the console's lid cycles the discs (Satiator firmware 161+). */
 #define OM_HANDOFF_VERSION     5u
 #define OM_HO_DISCS_MAX        9u      /* one digit in out<n>.desc */
 #define OM_HO_DISC_POOL        1400u   /* the block stays under OM_LW_HANDOFF + 0x800 (the L1 harness's words) */
 #define OM_HO_TEST_NO_SATIATOR 0x1u   /* l1_lbtest only: skip s_* calls, boot the disc in the drive */
 #define OM_HO_TEST_ERRSCREEN   0x2u   /* l1_lbtest only: go straight to the error screen */
 #define OM_HO_SPIKE            0x4u   /* Task 1's SPIKE.INI was honored (diagnostics only) */
-/* the in-game reset (A+B+C+Start in a game returns to Aether) is armed unless this bit is set.
- * folders.c sets it from om_igr_want's own result (menu/src/loader.h): the global "Soft reset" setting, overridden
- * by an explicit per-game choice, overridden by GAMES.DB's OM_CF_NOIGR (gamesdb.h). Since v2 the block's own `igr`
- * byte is what the launcher reads: om_handoff_fill2 clears it when this flag is set. */
 #define OM_HO_NO_IGR           0x8u
-/* M6 Task 22, l1_lbtest only (emulator): step 1 runs the backup-RAM listing with its write/read/delete round trip
- * (menu/launcher/bramtest.h) and continues by itself. The menu never sets it. Only a launcher
- * built with OM_L1_HARNESS (the copy the L1 harness embeds, menu/launcher/out_l1) knows it; om_handoff_check in a
- * release LAUNCHER.BIN refuses a block carrying it, or any other bit outside OM_HO_RELEASE_FLAGS (OM_E_FIELD). */
+/* M6 Task 22, l1_lbtest only (emulator): step 1 runs the backup-RAM listing with its write/read/delete
+ * round trip (menu/launcher/bramtest.h) and continues by itself. */
 #define OM_HO_TEST_BRAM        0x10u
-/* the Kai/Rings import runs in Manage saves' popup in 0.2 (pop/psave.c): the flag stays only so LAUNCHER.BIN (lseq.c)
- * refuses an older menu's import request with a message instead of treating it as a launch. Nothing sets it. */
+/* The Kai/Rings import runs in Manage saves' popup in 0.2 (pop/psave.c): the flag stays only so
+ * LAUNCHER.BIN (lseq.c) refuses an older menu's import request with a message instead of treating it as a launch. */
 #define OM_HO_IMPORT           0x20u
 /* Tidy saves is gone in 0.1: the flag stays only so LAUNCHER.BIN (lseq.c) refuses an older menu's Tidy request with a
  * message instead of treating it as a launch. Nothing sets it. */
@@ -42,8 +31,6 @@
 /* Manage saves (Launch Options or Settings): LAUNCHER.BIN's save manager, then a reset to Aether. With a game id
  * (gid) it lists that game's saves only; with none, every save. No disc is booted. */
 #define OM_HO_SAVEMGR          0x100u
-/* l1_orbit only (emulator): a CWX launch that fails at step 9 after wiping High Work RAM as CWX does (lseq.c l1_fail9),
- * for the step-9 page drawn without .lui. Known only to an OM_L1_HARNESS launcher, as OM_HO_TEST_BRAM. */
 #define OM_HO_TEST_FAIL9       0x200u
 #define OM_HO_RELEASE_FLAGS    (OM_HO_TEST_NO_SATIATOR | OM_HO_TEST_ERRSCREEN | OM_HO_SPIKE | OM_HO_NO_IGR | OM_HO_IMPORT                                 | OM_HO_TIDY | OM_HO_CHEATS | OM_HO_SAVEMGR)
 #ifdef OM_L1_HARNESS
@@ -80,9 +67,8 @@ typedef struct { uint8_t loader, igr, saves, slot, cheats, netlink, savetool; ch
                  uint8_t art_w, art_h; uint16_t sty[3]; uint32_t art;
                  const void *set_lib; uint16_t set_idx; }   /* v5: an om_libidx and the entry, when it is in a set */
     om_launch_opts;
-/* the saves byte. On = per-game saves (pgsrun.h); Move/Share is SETTINGS.INI saves_first (open decision 9:
- * Share gives a game's first use a copy of the general set). The layout and OM_HANDOFF_VERSION are unchanged: v2 already
- * carried the byte, only its value range grew (om_handoff_check refuses > 2). */
+/* The layout and OM_HANDOFF_VERSION are unchanged: v2 already carried the byte, only its value range grew
+ * (om_handoff_check refuses > 2). */
 enum { OM_HO_SAVES_OFF = 0, OM_HO_SAVES_MOVE = 1, OM_HO_SAVES_SHARE = 2 };
 
 /* Fills a version-2 block. OM_E_FIELD: a path over 255 B, o NULL, o->loader not CWX/JHL, o->slot > 9, o->saves > 2
@@ -91,8 +77,7 @@ int om_handoff_fill2(om_handoff *h, const char *dir, const char *image, uint8_t 
                      const om_launch_opts *o);
 int om_handoff_check(const om_handoff *h);
 /* v5: the k-th disc's path (1-based) in a checked block, NULL when there is none. */
-const char *om_handoff_disc(const om_handoff *h, uint32_t k);   /* OM_E_MAGIC, OM_E_VERSION (another version), OM_E_CRC, OM_E_FIELD
-                                              * (also: a flag outside OM_HO_KNOWN_FLAGS) */
+const char *om_handoff_disc(const om_handoff *h, uint32_t k);
 
 #define OM_LNCH_MAGIC "OMSATLNC"
 #define OM_LNCH_HDR   0x1000u

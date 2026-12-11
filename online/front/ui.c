@@ -1,5 +1,3 @@
-/* ui.c - the switchboard's shell for saturn-vdp2: NBG0 cell mode set up by register, no SGL. Aether's colours, over the
- * menu's Saturn theme gradient (one back-screen colour a line, as screen.c draws it). */
 
 #include <stdint.h>
 #include <string.h>

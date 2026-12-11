@@ -1,4 +1,3 @@
-"""omsat.sbvendor: online/switchboard is R11's switchboard at the pinned commit, unmodified, and every pin agrees."""
 import hashlib
 import json
 import re

@@ -1,6 +1,4 @@
-"""omsat.mkpatches: the BPS patches of the Aether Online games list. A patch made here must apply under the Card
-Manager's rules (Bps.cs, mirrored check for check by mkpatches.apply) to exactly the built disc; the list's patches must
-be the files beside it. MKPATCHES_BASE / MKPATCHES_BUILT (a retail Track 01 and a built one) add a real-disc round trip."""
+"""omsat.mkpatches: the BPS patches of the Aether Online games list."""
 import hashlib
 import json
 import os
@@ -104,7 +102,6 @@ def test_apply_refuses_what_bps_cs_refuses():
 
 
 def test_mode1_sectors_match_r11s_mkcue():
-    """Known answers from R11's switchboard mkcue.py (the EDC/ECC mkdisc.py checks against every source disc)."""
     cases = ((0, bytes(USER), "f1763c7f872304e73caf73a881c34988"),
              (16, bytes(range(256)) * 8, "f2340b3f777df8908075c61c66933b58"),
              (262365, bytes((i * 7 + 3) & 255 for i in range(USER)), "04c52f8c6ee1deea0db5e89355d397ee"))
@@ -130,8 +127,6 @@ def test_tracks_cut_a_single_file_image_where_redump_does(tmp_path):
 
 
 def iso(files, extra):
-    """A small ISO 9660 track: root with XBAND/ (XBAND.DAT, XBAND.BIN) and GAME.BIN, XBAND.BIN last (as mkdisc.py leaves
-    it), then `extra` sectors no file uses: the old XBAND OS's tail. files: name -> user data (whole sectors)."""
     def rec(name, lba, size, d=False):
         n = 33 + len(name) + (len(name) + 1) % 2
         r = bytearray(n)
@@ -186,9 +181,6 @@ def test_a_sector_another_file_names_is_not_interface():
 
 
 def test_only_the_old_xband_os_tail_is_unused_interface():
-    """Unused sectors count as interface only right after XBAND/XBAND.BIN's new end (the old XBAND OS mkdisc.py leaves
-    there). Any other unused sector is the disc's own: Gungriffon II's second volume descriptor at LBA 18, which no
-    file names, is read at boot, and zeroing it left the game on a black screen (rig, 2026-12-03)."""
     t = bytearray(iso({"XBAND.DAT": b"U" * USER, "XBAND.BIN": b"F" * USER, "GAME.BIN": b"G" * USER},
                       [b"X" * USER, b"Y" * USER]))
     pvd = bytearray(M._user(t, 16))
@@ -229,8 +221,6 @@ GAMESDB = Path(__file__).resolve().parents[2] / "build" / "db" / "GAMES.DB"     
 
 @pytest.mark.skipif(not GAMESDB.is_file(), reason="build/db/GAMES.DB not built on this machine")
 def test_every_base_is_a_gamesdb_game():
-    """The Card Manager and the menu show a list entry by its base disc's GAMES.DB name (the title is an internal key):
-    every base product code must reach a GAMES.DB key through the card scan's own matcher (MK-81070 -> 81070)."""
     from omsat.gamesdb import read_gamesdb
     from omsat.match import Matcher
     recs, _, aliases = read_gamesdb(GAMESDB.read_bytes())

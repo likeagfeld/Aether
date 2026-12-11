@@ -29,9 +29,6 @@ def test_area_preference_pal_vs_ntsc():
 
 
 def test_pal_tiebreak_prefers_50():
-    # v2/R8: "T-8113H-" matches T-8113H, T-8113H-18 and T-8113H-50 by skeleton (not prefix: the
-    # trailing "-" is stripped by skeleton()); area E prefers the suffixed pair, which ties on
-    # length, but R8 then prefers the lone "-50" survivor over "-18".
     r = M.match("T-8113H-", "E")
     assert (r.key, r.how) == ("T-8113H-50", "skeleton")
 

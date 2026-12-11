@@ -1,12 +1,4 @@
-/* menu/launcher/cdblk.c -- see cdblk.h. Everything but authentication uses SEGA's CDC library (LIBCD.A), with
- * semantics per ST-38-R1 (External Specification: Saturn CD Communication Interface) and signatures per the SGL 3.02
- * header build/sgl/inc_clean/SEGA_CDC.H (they differ from the 1994 document in places -- e.g. CDC_DataReady takes a
- * direction, CDC_ResetSelector a buffer number; the header is what links). The library's own command/response and
- * data-ready waits time out by fixed-cycle polling and return CDC_ERR_TMOUT (per ST-38-R1 §3.1 "Communications
- * Error", §3.3 (2)). Device authentication has no DTS source (ST-38-R1 has no such function: grep count 0,
- * measured). It is a raw command (0xE0, completion EFLS; status 0xE1, result CR2) in the register style of
- * libsatiator's exec_cmd (public domain, satiator.c:74-93). HWF-18 records it as UNVERIFIED-ACCEPTED. Every wait
- * here is bounded and returns a distinct code. HWF-17. */
+/* menu/launcher/cdblk.c -- see cdblk.h. */
 #ifdef CDBLK_HOST_TEST
 #include "fake_cdc.h"                                    /* host tests: LIBCD and the registers modeled (fake_cdc.c) */
 #else
@@ -61,18 +53,14 @@ static void cmok(void)
     PRE();                                               /* the diagnostics' "before": every LIBCD call follows this */
 }
 
-/* Selector commands (CdSetCon, ResetSelector) end with HIRQ ESEL, file-system ones (AbortFile) with EFLS (SEGA_CDC.H:
- * 35-38); LIBCD answers CDC_ERR_CMDBUSY to a selector command while the previous one has not ended (HWF-45, measured
- * on Mednafen in Task 13b: CdSetCon right after ResetSelector). Bounded. */
 static void ended(uint16_t flag)
 {
     uint32_t t;
     for (t = 0; !(CD_HIRQ & flag) && t < s_spins; t++) ;
 }
 
-/* The end of a host I/O this file started (get-and-delete, delete): HIRQ EHST. LIBCD refuses the next get-and-delete
- * or delete with CDC_ERR_CMDBUSY until EHST has been seen; on the console EHST comes some time after CDC_DataEnd,
- * on Mednafen at once (HWF-79). Bounded; s_diag keeps the longest wait. */
+/* LIBCD refuses the next get-and-delete or delete with CDC_ERR_CMDBUSY until EHST has been seen; on the
+ * console EHST comes some time after CDC_DataEnd, on Mednafen at once (HWF-79). */
 static void host_io_end(void)
 {
     uint32_t t;
@@ -113,8 +101,8 @@ int om_cd_auth(uint16_t *status)
 {
     uint32_t i;
     int rc;
-    /* HWF-55: clear DCHG (disc changed) as iapetus cd_auth and the BIOS's own init do. The disc swap leaves it set,
-     * and the BIOS boot's status check then fails the first loadcd_boot call with -1 before reading the header. */
+    /* The disc swap leaves it set, and the BIOS boot's status check then fails the first loadcd_boot call
+     * with -1 before reading the header. */
     CD_HIRQ = (uint16_t)~(CDC_HIRQ_DCHG | CDC_HIRQ_EFLS);
     rc = raw_cmd(0xE000, 0x0000, 0x0000, 0x0000, CDC_HIRQ_EFLS);
     *status = 0;
@@ -187,9 +175,7 @@ int32_t om_cd_sector_fad(int32_t spos)
     return (e = CDC_GetSctInfo(0, spos, &sct)) == CDC_ERR_OK ? (int32_t)CDC_SCT_FAD(&sct) : cdc_fail(12, e);
 }
 
-/* Delete Sector Data (HWF-56: the sectors after them move up). Its end raises HIRQ EHST, as a take's does: LIBCD clears
- * EHST when it issues the delete and refuses it while EHST is clear (HWF-79), so it is not cleared here; waited for
- * after, bounded, so the next count does not see the sectors still there. */
+/* Delete Sector Data (HWF-56: the sectors after them move up). */
 int om_cd_drop(int32_t n)
 {
     Sint32 e;

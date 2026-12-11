@@ -1,28 +1,5 @@
 """`python -m omsat.cardbuild CARD --gamesdb GAMES.DB --jp-titles jp_titles.json [--covers-zip ZIP]
-[--font TTF] [--no-download] [--out DIR] [--date YYYYMMDD] [--art-cache DIR] [--title-cards]
-[--folder-art PATH=IMAGE ...] [--art-prefer KEY=SOURCE ...] [--keep-art] [--no-cheats]`
-A supported command-line tool, the Card Manager's card build (CardBuilder/CardRebuilder) for scripts; `python -m omsat
-rebuild` and `prepare` wrap it. Scans CARD (contract/SPEC.md v1 clarification 7) and writes LIBRARY.IDX,
-GAMES.DB (copied), ART.PAK (hero covers + folder art + JP-title bitmaps), CHEATS.PAK (the repo's, merged with the copy
-already there, SPEC §5.15), manifest.csv and report.json into --out
-(default CARD/aether). Reads the card; writes nothing outside --out (and --art-cache).
-
-100% cover coverage: covers come, in order, from the Cover Project zip (by image or folder
-name, then -- with --art-cache or --title-cards -- by GAMES.DB title + region), the image's BOX.TGA, and only with
---art-cache the retrohead box server and libretro-thumbnails (omsat.artsrc), then only with --title-cards a generated
-title card, which the report flags. The by-title lookups try the libretro DAT's Redump names for the key
-first (omsat.coverpack.CoverFinder), and a game with no cover of its own regions takes the same game's cover from US,
-then JP, then EU (the user's order) before any generated title card; the report and manifest mark it
-("fallback_region"). --folder-art injects folder art from outside the card (a FOLDER.PNG inside the
-folder still wins). --art-prefer KEY=SOURCE (repeatable; SOURCE in zip/boxtga/retrohead/libretro) tries that one
-source first for product KEY, then falls back to the normal order on a miss.
-
-2026-11-23: the card's own /aether/USEREDIT.INI (Card Manager's metadata edits) is applied onto GAMES.DB, and a user
-title sets record byte 0x35 bit0 (SPEC §5.3), as the Card Manager does; a game's own BOX.TGA is its first cover source;
-a folder's BOX.TGA is its art (Satiator Rings' model). Its [MATCH] lines ("Match to game...") force a disc's key and
-its [DISCSETS] lines (the disc-set editor) set the multi-disc sets, as the Card Manager's own builds do. --keep-art
-fills a game this build has no cover or JP title for from the card's previous ART.PAK (Save changes' merge), and keeps
-the previous pack's entry for any game or folder still on the card that this build found no art for at all."""
+"""
 from __future__ import annotations
 
 import argparse
@@ -52,7 +29,6 @@ from .gamesdb import fill_dates, read_gamesdb, to_v2
 from .jpfont import TooTall, ensure_font, render_jp
 
 FOLDER_ART_NAMES = ("FOLDER.PNG", "FOLDER.JPG", "FOLDER.TGA")
-# 2026-11-23 (Satiator Rings' model): a folder's BOX.TGA is its art, after the above (and its loose images' fallback)
 FOLDER_BOX = "BOX.TGA"
 ART_PREFER_SOURCES = ("zip", "boxtga", "retrohead", "libretro")
 # Kai's compatibility page + PSKai v6.545 autoset.c, and the controller-compat dataset.
@@ -94,9 +70,6 @@ def _listing(d: Path):
 
 
 def _try_named_source(source: str, e, r, cz, remote, card: Path, fallbacks: bool):
-    """--art-prefer: try exactly one named source for this entry (zip, boxtga, retrohead or libretro) and report
-    what the normal chain would have recorded for a hit, or None on a miss (the caller then falls back to the
-    normal order). Side-effect free: the caller does the entries/cov/manifest bookkeeping."""
     p = PurePosixPath(e.path)
     if source == "zip":
         if not cz:
@@ -165,12 +138,9 @@ def build(card: Path, gamesdb: bytes, jp_titles: dict, covers_zip, font_path, do
     if compat:
         # SPEC §5.3: the loader hint, controller/compat note, flags and region mask. compat_notes
         # dropped-confidence and unrecognized-peripheral rows, named per the brief's own rule.
-        # 2026-11-25: then each disc by Kai's IP CRC, its product + area, or its product alone (compat.decide)
         gamesdb, compat_applied = compatmod.fill_compat(
             gamesdb, compatmod.load(LOADER_COMPAT, CONTROLLER_COMPAT, report=compat_notes, save_tools_json=SAVE_TOOLS),
             compatmod.discs_of(res.entries, res.sysids), compat_notes)
-    # 2026-11-23 (Card Manager parity, SPEC §5.3 byte 0x35): the card's own USEREDIT.INI, after the IP.BIN years and
-    # the compat rows, so a user's year wins; a user title sets the flag the menu shows it by
     ue = usereditmod.parse(ue_text) if ue_text else {}
     gamesdb, useredit_report = usereditmod.apply(gamesdb, ue)
     cz = CoverZip(covers_zip) if covers_zip else None
@@ -196,8 +166,6 @@ def build(card: Path, gamesdb: bytes, jp_titles: dict, covers_zip, font_path, do
             return None
         return finder.zip_member(r)
     matched = [e for e in res.entries if e.key]
-    # 2026-11-24: a folder (not the root) whose loose images are ONE game (its discs count once) gives that game its
-    # BOX.TGA at the top priority, subfolders or not; shared by several loose games it stays the fallback below
     loose_games: dict[int, set] = {}
     for e in res.entries:
         if e.folder_id and e.path.rpartition("/")[0] == res.folders[e.folder_id].path:
@@ -206,14 +174,11 @@ def build(card: Path, gamesdb: bytes, jp_titles: dict, covers_zip, font_path, do
     try:
         for e in matched:
             pref = art_prefer.get(e.key) if art_prefer else None
-            # a single-game folder's own BOX.TGA comes first (SAROO deploy), and so does a folder's BOX.TGA for its only
-            # loose game (2026-11-24); one shared by several loose games (2026-11-23,
-            # Satiator Rings' model: shared by the folder's games) is only the fallback after the other sources
             loose = e.path.rpartition("/")[0] == res.folders[e.folder_id].path
             own_box = (not loose or len(loose_games.get(e.folder_id, ())) == 1) and (
                 e.has_box or "BOX.TGA" in _listing(card / PurePosixPath(e.path).parent))
             if not pref and own_box:
-                pref = "boxtga"       # SAROO deploy: the user's own BOX.TGA (beside the image) beats every other source
+                pref = "boxtga"
             if pref:
                 hit = _try_named_source(pref, dataclasses.replace(e, has_box=own_box) if pref == "boxtga" else e,
                                         by_key.get(e.key), cz, remote, card, fallbacks)
@@ -291,9 +256,6 @@ def build(card: Path, gamesdb: bytes, jp_titles: dict, covers_zip, font_path, do
             cz_stats = {"indexed_masters": cz.indexed, "ambiguous_lookups": cz.ambiguous,
                         "resolved_lookups": cz.resolved}
     finally:
-        # never leak the zip handle -- the real archive is 1.6 GB. Every
-        # cz.image() call above has already fully read its member into memory (coverzip.py),
-        # so closing here, once we are done looking things up, is safe.
         if cz:
             cz.close()
 
@@ -318,9 +280,6 @@ def build(card: Path, gamesdb: bytes, jp_titles: dict, covers_zip, font_path, do
             ent.jp_title = r
             rendered += 1
             scaled_count += scaled
-        # over-long titles are scaled, never cropped, so "cropped" is always 0 now.
-        # Kept in the report (rather than dropped) so a consumer that already reads jp.cropped
-        # does not break; "scaled" is the new, meaningful count.
         jp = {"status": "OK", "font": why, "rendered": rendered, "scaled": scaled_count, "cropped": 0,
               "too_tall": too_tall, "denominator": f"{len(jp_keys)} matched keys with a JP title"}
         if too_tall:
@@ -358,8 +317,6 @@ def build(card: Path, gamesdb: bytes, jp_titles: dict, covers_zip, font_path, do
             errors[name] = errs
     cheats_report = None
     if cheats:
-        # SPEC §5.15: the repo's CHEATS.PAK, merged with the one already in `out` (the card's
-        # /aether when no --out is given): the user's on/off choices and added cheats are kept.
         cheats_report = cheatpakmod.install(out, kaicheatsmod.PAK_PATH.read_bytes())
         errs = check_bytes((out / cheatpakmod.NAME).read_bytes())
         if errs:

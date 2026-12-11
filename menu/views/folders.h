@@ -5,8 +5,6 @@
 #include "card.h"
 #include "tree.h"
 void om_folders_status(const char *msg);
-/* review-sound I1: a status not caused by input (the music stream's errors): never replaces a visible error or a status
- * not yet shown (a launch outcome, a SOUND.BIN boot message); then it waits in the one-entry queue for the next press */
 void om_folders_status_soft(const char *msg);
 void om_folders_run(om_card *c, om_tree *t, Uint8 area_code, const om_card_bufs *bufs);
 /* frame-miss counters since boot, for the hidden diagnostics screen (menu/views/diag.c). worst_tag is

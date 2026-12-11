@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "revision": 202612071527,
-  "switchboard": "71289b8",
+  "revision": 202612100646,
+  "switchboard": "04dd0d5",
   "games": [
     {
       "match_id": "20EB4DDD",
@@ -35,26 +35,26 @@
       "patches": [
         {
           "url": "patches/saturn-bomberman.bps",
-          "patch_crc32": "4E417223",
+          "patch_crc32": "C9F9996C",
           "source": {
             "crc32": "5019CBB1",
             "size": 143399088
           },
           "target": {
-            "crc32": "69522C38",
+            "crc32": "AF31225C",
             "size": 143399088
           },
           "file": "Saturn Bomberman (USA) (Track 01).bin"
         }
       ],
       "build": {
-        "name": "SBBOMB at switchboard 71289b8",
-        "disc_track01_md5": "66707e1d1d8abdf3af8ae37ccdfa1ed3",
-        "track01_md5": "66707e1d1d8abdf3af8ae37ccdfa1ed3"
+        "name": "SBBOMB at switchboard 441846c",
+        "disc_track01_md5": "f7238a991575631d01b7f422808bbbe2",
+        "track01_md5": "f7238a991575631d01b7f422808bbbe2"
       }
     },
     {
-      "match_id": "AC673CD7",
+      "match_id": "FE60B651",
       "title": "DIE HARD ARCADE 2P",
       "name": "Die Hard Arcade",
       "title_keys": [
@@ -81,20 +81,20 @@
         }
       ],
       "build": {
-        "name": "SBDHL at switchboard 71289b8",
-        "disc_track01_md5": "4ba5756164abb5ec76b5134e475f79e9",
-        "track01_md5": "621c41984e44ef496a1f751f1a61ff56"
+        "name": "SBDHL at switchboard 441846c",
+        "disc_track01_md5": "119bed2c6fc100542e0d2c0bca651b67",
+        "track01_md5": "90e97ce64ead2bf44052fded0021249c"
       },
       "patches": [
         {
           "url": "patches/die-hard-arcade-2p.bps",
-          "patch_crc32": "8D5A85FD",
+          "patch_crc32": "6B5A4AED",
           "source": {
             "crc32": "838D0A5E",
             "size": 66081792
           },
           "target": {
-            "crc32": "1C03B5A3",
+            "crc32": "3F6E9F28",
             "size": 68685456
           },
           "file": "Die Hard Arcade 2P (USA) (Track 01).bin"
@@ -102,7 +102,7 @@
       ]
     },
     {
-      "match_id": "32EDF8AD",
+      "match_id": "5AD43FB7",
       "title": "WINTER HEAT 4P",
       "name": "Winter Heat",
       "title_keys": [
@@ -128,20 +128,20 @@
         }
       ],
       "build": {
-        "name": "SBWH4 at switchboard 71289b8",
-        "disc_track01_md5": "b5ced7392a8b96ebf12dbfbe439d81cc",
-        "track01_md5": "ba1f212a764e27068544a26141fce762"
+        "name": "SBWH4 at switchboard 441846c",
+        "disc_track01_md5": "99aa8fc32557c01b7820d597572c31bf",
+        "track01_md5": "75e5cb2696ed35ada019549a84235ee3"
       },
       "patches": [
         {
           "url": "patches/winter-heat-4p.bps",
-          "patch_crc32": "1843C9C8",
+          "patch_crc32": "507D9691",
           "source": {
             "crc32": "5414BE52",
             "size": 57442896
           },
           "target": {
-            "crc32": "D207FC74",
+            "crc32": "9F50F0F8",
             "size": 60051264
           },
           "file": "Winter Heat 4P (USA) (Track 01).bin"

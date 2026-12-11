@@ -22,9 +22,6 @@ uint32_t om_be32(const uint8_t *p);
 void om_put16(uint8_t *p, uint16_t v);
 void om_put32(uint8_t *p, uint32_t v);
 uint32_t om_crc32(uint32_t crc, const void *data, uint32_t len);
-/* POPUP.BIN / DIAG.BIN in OM_LW_LBG last passed their full CRC (popup.c): 1 POPUP.BIN, 2 DIAG.BIN, 0 unknown. Every
- * writer of that LWRAM clears it: the art job's reads and om_artjob_release (om_art_invalidate, which every other
- * OM_LW_STAGE tenant calls first), LOADBG.BIN's LW reads (loading.c), the overlay loads (popup.c) */
 extern uint8_t om_lw_lbg_seal;
 int om_in_range(uint32_t off, uint32_t size, uint32_t total);
 /* buf must hold at least [0, table_off + table_size) for the CRC check; file_size bounds every range. */

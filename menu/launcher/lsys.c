@@ -1,7 +1,4 @@
-/* menu/launcher/lsys.c -- newlib system calls over libsatiator, so that cdparse.c / cue2desc.c (stdio, malloc) run
- * unmodified. New code; NOT derived from satiator-menu syscall.c (which includes iapetus). fd = Satiator handle + 3.
- * libsatiator walks every buffer and file name as uint32_t* (satiator.c:114-125, read this session), so all I/O goes
- * through 4-aligned bounce buffers. The heap is the region launcher.ld reserves (>= 64 KB). BSD-3-Clause. */
+/* menu/launcher/lsys.c -- newlib system calls over libsatiator. BSD-3-Clause. */
 #include <errno.h>
 #include <fcntl.h>
 #include <stddef.h>

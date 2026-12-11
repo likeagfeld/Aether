@@ -48,10 +48,8 @@ int om_libw_finish(om_libw *w, int sort, uint32_t fingerprint, uint32_t build_da
 int om_is_hidden_name(const char *name, int at_root);
 uint32_t om_fingerprint(const char *const *names, uint32_t n, uint16_t *scratch);
 
-/* The card root's fingerprint over a listing of any size (2026-11-23 hardware report: a 698-name root overflowed the scan
- * listing's 512 names / 16 KB and the index read stale on every boot). Names go into the caller's arena (the card-scan
- * work area at boot) from the front, an 8 B row a name from the back; hidden root names are skipped, not stored. The
- * result equals om_fingerprint's over the same names. om_fpacc_add returns OM_E_FULL once the arena is full. */
+/* Names go into the caller's arena (the card-scan work area at boot) from the front, an 8 B row a name
+ * from the back; hidden root names are skipped, not stored. */
 typedef struct {
     char *buf; uint32_t cap, used, n, max;
     uint32_t *off; uint16_t *idx, *tmp;

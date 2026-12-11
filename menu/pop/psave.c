@@ -1,6 +1,7 @@
 /* menu/pop/psave.c -- see psave.h. BSD-3-Clause. */
 #include <string.h>
 #include "match.h"
+#include "pgeom.h"
 #include "psave.h"
 
 static const char *const k_act[OM_PSA_N] = { "Copy to the card", "Copy to the console", "Copy to the cartridge",
@@ -99,8 +100,7 @@ static void relist(om_ps *p)
 static void say(om_ps *p, uint8_t k, const char *a, const char *b)
 {
     p->msgk = k;
-    p->msg[0] = 0;
-    strncat(p->msg, a, OM_PS_MSG - 1);
+    om_pd_keys(p->msg, OM_PS_MSG, a);
     if (b) strncat(p->msg, b, OM_PS_MSG - 1 - strlen(p->msg));
 }
 
@@ -199,7 +199,11 @@ const char *om_ps_folder_name(const om_ps *p, uint16_t i)
 const char *om_ps_act_label(const om_ps *p, uint16_t i)
 {
     if (i >= p->nact) return "";
-    if (i == p->act && p->armed) return p->acts[i] == OM_PSA_DELETE ? "Press A again to delete" : "A again replaces it";
+    if (i == p->act && p->armed) {
+        static char b[sizeof "Press \1 again to delete"];     /* a code is one letter: the longest ask fits */
+        om_pd_keys(b, sizeof b, p->acts[i] == OM_PSA_DELETE ? "Press \1 again to delete" : "\1 again replaces it");
+        return b;
+    }
     return k_act[p->acts[i]];
 }
 
@@ -395,8 +399,8 @@ void om_ps_run(om_ps *p)
         rc = om_sv_copy(v, &p->sel, op == OM_PSA_TO_CON ? OM_SV_CON : OM_SV_CART, p->armed);
         if (rc == OM_SV_ASK) {                                    /* that name is there: ask, then back up first */
             p->armed = 1;
-            say(p, OM_PSM_ASK, op == OM_PSA_TO_CON ? "The console has it: A again replaces it" :
-                                                     "The cartridge has it: A again replaces it", 0);
+            say(p, OM_PSM_ASK, op == OM_PSA_TO_CON ? "The console has it: \1 again replaces it" :
+                                                     "The cartridge has it: \1 again replaces it", 0);
             return;
         }
         if (!rc) say(p, OM_PSM_OK, "Copied to ", op == OM_PSA_TO_CON ? dev_name(OM_SV_CON) : dev_name(OM_SV_CART));
@@ -447,8 +451,8 @@ static uint32_t key_list(om_ps *p, uint16_t k)
         if (p->tab != OM_SV_SD && om_sv_unformatted(p->v, p->tab)) {   /* an unformatted device: Format, asks twice */
             if (!p->armed) {
                 p->armed = 1;
-                say(p, OM_PSM_ASK, p->tab == OM_SV_CON ? "Format the console's save memory? Press A again"
-                                                       : "Format the cartridge? Press A again", 0);
+                say(p, OM_PSM_ASK, p->tab == OM_SV_CON ? "Format the console's save memory? Press \1 again"
+                                                       : "Format the cartridge? Press \1 again", 0);
                 return OM_PS_OK;
             }
             p->pending = 1;

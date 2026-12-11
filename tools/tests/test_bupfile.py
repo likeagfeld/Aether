@@ -66,8 +66,6 @@ def test_kai_release_corpus():
 
 
 def test_kai_release_headers_fixture_and_duplicates():
-    """Review I2/M2: the checked-in header corpus is the release's (when it is here); readers key on the record name
-    (89 files are named otherwise); the 3 duplicated records resolve by date (DAYTONA__00 -> DAYTONA__00.BUP)."""
     import json
     fix = FIX / "kai_bup_headers.json"
     if KAI_SAVES.is_dir():

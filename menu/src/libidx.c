@@ -1,6 +1,4 @@
-/* menu/src/libidx.c -- see libidx.h. When no string repeats, the writer reproduces
- * tools/omsat/libidx.py write_libidx byte for byte. Python dedups every string; this writer dedups only "",
- * which is always offset 0 (clarification 3). BSD-3-Clause. */
+/* menu/src/libidx.c -- see libidx.h. BSD-3-Clause. */
 #include <string.h>
 #include "carddir.h"
 #include "libidx.h"
@@ -13,15 +11,8 @@ int om_libidx_open(om_libidx *l, const uint8_t *buf, uint32_t len)
     int rc = om_header_read(buf, len, len, "OMSATLIB", &h);
     if (rc)
         return rc;
-    /* DEVIATION (genuine bug, not in the brief's own code as written): the brief's Step 2 block has
-     * `if (h.table_size != 32u * h.count) return OM_E_TABLESIZE;` -- the same count*size-overflow shape
-     * fixed in Tasks 3+4 for artpak.c/gamesdb.c. h.count is an attacker-controlled u32 read straight from
-     * the file (om_fmt.c om_header_read); `32u * h.count` wraps mod 2^32 (e.g. count = 0x08000000 gives
-     * 32*count = 0x100000000 truncated to 0), which can slip a tiny, CRC-valid, in-range table_size past
-     * the guard while l->count is left at the huge value. Every loop below that walks `l->table + 32*i`
-     * for i < l->count would then read far out of bounds. h.table_size is already bounded (<= file_size
-     * and <= buf_len, via om_in_range in om_header_read), so table_size/32u cannot overflow; only the
-     * division form is safe -- same fix shape as artpak.c:34 and gamesdb.c:24. */
+    /* Every loop below that walks `l->table + 32*i` for i < l->count would then read far out of bounds.
+     * h.table_size is already bounded. */
     if (h.table_size % 32u != 0 || h.table_size / 32u != h.count)
         return OM_E_TABLESIZE;
     if (h.sec_size[0] % 8 || !h.sec_size[0] || h.sec_size[2] != 4 || !h.sec_size[1])
@@ -210,16 +201,10 @@ int om_is_hidden_name(const char *name, int at_root)
         /* the Card Manager's final review I-6: Pseudo Saturn Kai's save tree, /SAVES/BRAM/..., read only
          * by Settings > Import -- never a game folder */
         || ieq(name, "saves")
-        /* files the official menu itself writes to the root (satiator-menu@75bf6e5 main.c:203-206, 390:
-         * region.txt on EVERY boot, before autoboot; ar.c:44 ar_backup.bin from its Action Replay tools). Not hidden,
-         * the first official-menu boot would make every LIBRARY.IDX stale and force a scan at each start-up. */
         || ieq(name, "region.txt") || ieq(name, "ar_backup.bin")
-        /* the launch descriptors LAUNCHER.BIN writes into the game's folder, the root for a root-level game or a
-         * multi-disc set of root folders: out.desc, and out1..out9.desc (the lid swap, 2026-11-24) */
         || ieq(name, "out.desc") || (ipre(name, "out") && name[3] >= '1' && name[3] <= '9' && ieq(name + 4, ".desc")))
         return 1;
-    return ipre(name, "autoboot") || ipre(name, "satiator-rings") || ipre(name, "satiator-saves");   /* 2026-11-23:
-                                                                         * prefixes, as Satiator Rings hides them */
+    return ipre(name, "autoboot") || ipre(name, "satiator-rings") || ipre(name, "satiator-saves");
 }
 
 uint32_t om_fingerprint(const char *const *names, uint32_t n, uint16_t *scratch)

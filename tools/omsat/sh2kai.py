@@ -217,8 +217,6 @@ def config(place: int, saved: int, codes: list[tuple[int, int, int]], en: tuple[
 
 
 def run_trap(block: bytes, place: int, master: int, opc: int, ram: dict[int, int], regs=None) -> tuple[Cpu, Mem]:
-    """A dispatcher word at `master` holds the trapa `opc`; vector (opc & 15) points at the block at `place`. Runs from
-    the trapa to the instruction after it (the master's return point) and returns the CPU and memory."""
     m = Mem()
     m.load(0x06000000, bytes(0x400))                           # the vector table
     m.load(0x06001000, bytes(0x1000))                          # a stack
@@ -238,12 +236,6 @@ def run_trap(block: bytes, place: int, master: int, opc: int, ram: dict[int, int
     return cpu, m
 
 
-# The JHL cheat guard (0.2, chkai.c om_chk_guard; hardware + Mednafen 2026-11-29: Burning Rangers and NiGHTS overwrite
-# the block after the arm, and the next trapa ran into game data and the BIOS's dead loop). The trapa's vector points
-# here, in the BIOS VBR table's reserved slots 13-31 (0x06000034, 76 B), never at the block: it sums the block's longs
-# against the sum sealed at the arm; intact -> into the block's bootstrap with every register as the trapa left it;
-# damaged -> the master's own instruction written back over the trapa and the frame's return PC set to it, so the
-# dispatcher runs as the BIOS wrote it and every later interrupt is plain (the cheats inert for good, never a hang).
 GUARD_HOME, GUARD_LEN = 0x06000034, 76
 GUARD_OPS = (0x2F06, 0x2F16, 0x2F26, 0x2F36,      # push r0-r3
              0xD10D, 0xE300, 0xE000,                # r1 = place; r3 = longs (patched); r0 = 0
@@ -276,10 +268,6 @@ def block_sum(block: bytes) -> int:
 def run_guarded(block: bytes, place: int, master: int, opc: int, saved: int, ram: dict[int, int], regs=None,
                 overwrite: bytes | None = None, through_guard: bool = True, until: int | None = None,
                 game_longs: dict[int, int] | None = None):
-    """run_trap with the trapa's vector at the guard (through_guard) or straight at the block (the 0.2 wiring before
-    the guard), the block replaced by `overwrite` after the arm (a game's data), and the dispatcher's own instruction
-    `saved` after the trapa's slot, and `game_longs` (address -> long) written by the game after the arm, as Panzer
-    Dragoon Saga rewrites VBR slot 5. Runs to `until` (default: past the master's instruction)."""
     m = Mem()
     m.load(0x06000000, bytes(0x400))
     m.load(0x06001000, bytes(0x1000))

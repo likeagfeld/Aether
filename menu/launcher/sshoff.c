@@ -33,8 +33,7 @@ static int sf_idle(void)
 }
 
 int om_smpc_sshoff(void)
-{   /* the break first and every SF wait before the window, as igrstub.c sysres() does,
-     * so nothing long runs between finding the window and writing COMREG */
+{
     int rc = 0, w;
     if (RD(O_SR) & 0x20u)
         WR(O_IREG0, 0x40u);

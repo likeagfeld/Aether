@@ -1,22 +1,3 @@
-"""Multi-disc sets (contract/SPEC.md §5.4 flags bits 2 and 4-15): which images of a card are the discs of one game.
-
-Run by the card builders after the scan (cardbuild.py here, CardBuilder.cs in the Card Manager; the console's own scan
-does not group). The menu reads the result at launch: LAUNCHER.BIN writes out1..outN.desc for the set, so opening and
-closing the console's lid swaps discs in game (Satiator firmware 161+). contract/fixtures/discsets.json gates every
-implementation. The rule, step by step:
-
-1. Candidates: images whose IP.BIN says CD-n/m with 2 <= m <= 9 and 1 <= n <= m, and whose product number (gameid.h's
-   rule: up to the first byte <= ' ', a-z upper-cased, anything outside 0-9 A-Z _ - as '_') is not empty. They are
-   bucketed by (product, m). The disc number is always IP's n, never the file name's.
-2. In a bucket, images cluster by their signature: the path with every disc number masked to '#' (`mask`). The stem is
-   the masked path cut just after its first disc token (`stem`): `Command & Conquer (USA) (Disc #`.
-3. Clusters, largest first (then by signature, byte order), join sets: a cluster joins the first set with the same
-   stem (`stem`) whose disc numbers it does not share; else, when it has fewer distinct discs than m, the same-stem set
-   whose signature shares the longest prefix with its own (the first on a tie), as alternates; else it starts a set.
-4. Within a set, the first image added for a disc number is that disc's primary; any later one is an alternate (bit 2).
-5. A set with at least 2 distinct disc numbers gets an id, 1.. in the order of its first image in LIBRARY.IDX order,
-   at most 4095 (bits 4-15); every other image has 0.
-"""
 from __future__ import annotations
 
 _WORDS = ("volume", "vol.", "vol", "disc", "disk", "cd")      # longest first where one is a prefix of another
@@ -168,14 +149,6 @@ def apply(res, build_date: int) -> int:
     return max(flags, default=0) >> 4
 
 
-# ---------------- the user's own sets: USEREDIT.INI [DISCSETS] (the Card Manager's disc-set editor) ----------------
-# As Core/Formats/DiscSetOverrides.cs and DiscSets.Resolve/Apply, gated by contract/fixtures/discset_edits.json in
-# both suites. One line per image, keyed by SD path:
-#   <sd path>=<n> <set name>     disc n of the set, the image that launches for that number
-#   <sd path>=<n>a <set name>    an alternate image of disc n
-#   <sd path>=0                  in no set, whatever its header says ("Split up")
-# The menu never reads the section: the card build turns it into LIBRARY.IDX's set bits and disc bytes.
-
 SECTION = "DISCSETS"
 
 
@@ -264,9 +237,6 @@ def replace_section(text: str, section_text: str) -> str:
 
 
 def resolve(items, edits=None) -> list[dict]:
-    """Every set the build writes, in LIBRARY.IDX order: {"members": [(index, disc, alt)], "user": bool}. The user's
-    sets take their images out of detection (a split image is in no set; a user set keeps its own disc numbers, and per
-    number its first non-alternate image launches, else its first one); every other image goes through `assign`."""
     idx: dict[str, int] = {}
     for i, it in enumerate(items):
         idx.setdefault(it[0], i)
@@ -301,9 +271,7 @@ def resolve(items, edits=None) -> list[dict]:
 
 
 def apply_edits(res, build_date: int, edits=None) -> int:
-    """`apply` with the user's sets (USEREDIT.INI [DISCSETS], parse_overrides): a user set's images also take the
-    user's disc numbers (byte 0x10, what the menu swaps by) and the set's highest number (0x11). With no edits this is
-    `apply` byte for byte. Returns the set count."""
+    """With no edits this is `apply` byte for byte."""
     from .libidx import write_libidx
     items = [(e.path, res.products.get(e.path, ""), e.disc, e.disc_total) for e in res.entries]
     sets = resolve(items, edits)

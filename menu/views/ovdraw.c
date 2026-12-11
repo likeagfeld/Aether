@@ -1,9 +1,4 @@
-/* menu/views/ovdraw.c -- see ovdraw.h. Every position comes from the layout table (menu/src/layout.h): one centered
- * panel (OVERLAY) for Settings, Filter and the game's Launch Options, rows of 14 px in OV_BAR (the game panel's from
- * OV_GBAR, right of its cover), labels 4 px into the row, values right-aligned at OV_VALUE.x1. The panel is a VDP1 body
- * and 1 px frame drawn over the dimmed menu (folders.c dims what lies behind it), then the highlight and the text,
- * inside a user clip of the (sliding) panel. Values wider than their box marquee (addendum 3); fixed labels and hints
- * always fit (menu/host-tests/test_layout.c). BSD-3-Clause. */
+/* menu/views/ovdraw.c -- see ovdraw.h. BSD-3-Clause. */
 #include <string.h>
 #include "anim.h"
 #include "art.h"
@@ -18,12 +13,8 @@
 #include "v1.h"
 #include "vdp2theme.h"
 
-/* Every fixed string has its own slot, rasterised once at boot (om_ovdraw_prewarm), so opening a panel rasterises only
- * its values. The settings list has more rows (OM_OVR_COUNT) than fit (OM_OV_VIS): row()'s `i` is the VISIBLE
- * position, used for the row's y and the value caches (s_value, s_vkey, s_mq). The Controls page has its own
- * labels (s_clabel); the game panel has seven (s_glabel; Settings borrows Saves) and reuses the
- * Loader and In Game Reset labels; s_gtitle is the game's name after the panel's title, rasterised at open. "Press A
- * again" borrows the armed Reset row's value slot. */
+/* Every fixed string has its own slot, rasterised once at boot (om_ovdraw_prewarm), so opening a panel
+ * rasterises only its values. */
 static om_ut s_title[4], s_label[OM_OVR_COUNT], s_clabel[OM_OVC_COUNT], s_flabel, s_value[OM_OV_VIS], s_hint[4],
     s_rflag[5], s_rname[5], s_glabel[8], s_gtitle;   /* GL_N */
 static const char *const k_title[4] = { "Settings", "Filter", "Controls", "Launch Options" };
@@ -35,23 +26,16 @@ static const char *const k_label[OM_OVR_COUNT] = {
     [OM_OVR_IGR] = "In Game Reset", [OM_OVR_RESELECT] = "Start on Last Game",
     [OM_OVR_SAVER] = "Screensaver", [OM_OVR_CONTROLS] = "Controls",
     [OM_OVR_SAVEMGR] = "Manage / Import Saves", [OM_OVR_ABOUT] = "About" };
-/* DISC: the game panel's Disc row (2026-11-27) */
 enum { GL_SAVES, GL_SLOT, GL_CHEATS, GL_PAD, GL_RESET, GL_LAUNCH, GL_SAVEMGR, GL_DISC, GL_N };
 typedef char glabel_slots[sizeof s_glabel / sizeof s_glabel[0] == GL_N ? 1 : -1];
 static const char *const k_glabel[GL_N] = { "Saves Per Game", "Slot", "Cheats", "Pad", "Reset to defaults", "Launch",
                                             "Manage saves", "Disc" };
 static const uint8_t k_glcap[GL_N] = { 72, 24, 32, 24, 80, 72, 64, 24 };   /* each label's slot width (test_ovpages);
                                                                           * Launch's holds "Aether Online" too */
-/* The UI pool is VDP1 VRAM the cover cache's third slot shares (art.c om_art_cache_claim), so the slots are only as wide
- * as their text: a value can be long (a marquee) only at visible position 0 (Settings' Theme, row 0; the Filter's
- * genre), at the game panel's Pad row (a compat note of up to 46 characters) and (0.2) its Cheats and In Game Reset
- * rows (the JHL notices, cheatpak.h OM_CPN_*); its Loader row reads at most "Auto
- * (CWX, database: may fail)", 133 px; every other value fits OV_VALUE (116 px). test_ovpages checks the widths. */
+/* The UI pool is VDP1 VRAM the cover cache's third slot shares. */
 #define VAL_CAP(i) ((i) == 0 || (i) == GSLOT(OM_OGR_PAD) || (i) == GSLOT(OM_OGR_CHEATS) || (i) == GSLOT(OM_OGR_IGR) \
                     ? 256 : (i) == GSLOT(OM_OGR_LOADER) ? 136 : 120)
-static const uint8_t k_hintcap[4] = { 80, 96, 96, 88 };   /* the hint templates with their widest letter */
-/* the game panel's value slots are its rows' own, not their visible positions (2026-11-27: with the Disc row the panel
- * scrolls): row r below Launch keeps slot r - 1, so Pad's long note and Loader's value always get their wide slots */
+static const uint8_t k_hintcap[4] = { 80, 96, 96, 88 };   /* the hint templates with their widest letter (and 4, 5) */
 #define GSLOT(r) ((r) - 1)
 typedef char game_rows_visible[GSLOT(OM_OGR_RESET) < OM_OV_VIS && GSLOT(OM_OGR_PAD) == 7 && GSLOT(OM_OGR_LOADER) == 1 ? 1 : -1];
 static const char *const k_pg3[3] = { "Default", "On", "Off" };                  /* OM_PG_DEFAULT, ON, OFF */
@@ -96,6 +80,24 @@ __attribute__((cold, noinline, optimize("Os"))) void om_ovdraw_alloc(void (*allo
     }
 }
 
+/* slots 0 and 1 hold one pair (Settings', Controls' or its wait's), rasterised only when the pair or the map changes */
+static uint8_t s_hpair = 0xFF;
+static om_remap s_hmap;
+static void hints01(uint8_t pair, const om_remap *m)
+{
+    char h[OM_OVHINT_MAX];
+    uint8_t i;
+    int rc = 0;
+    if (pair == s_hpair && !memcmp(m, &s_hmap, sizeof *m)) return;
+    for (i = 0; i < 2; i++) {
+        om_ovhint_text(h, (uint8_t)(pair + i), m);
+        rc |= om_ut_text(&s_hint[i], OM_FACE_SMALL, h, 0);
+    }
+    if (rc < 0) return;                                    /* refused by the frame's budget: again next frame */
+    s_hpair = pair;
+    s_hmap = *m;
+}
+
 __attribute__((cold, noinline, optimize("Os"))) void om_ovdraw_prewarm(void)
 {
     static const char L[5] = { 'J', 'T', 'U', 'E', 'B' };
@@ -109,6 +111,7 @@ __attribute__((cold, noinline, optimize("Os"))) void om_ovdraw_prewarm(void)
     for (i = 0; i < GL_N; i++) om_ut_text(&s_glabel[i], OM_FACE_SMALL, k_glabel[i], 0);
     om_remap_default(&d);
     om_ovdraw_hints(&d);
+    hints01(0, &d);
     for (i = 0; i < 5; i++) {
         om_ut_text(&s_rname[i], OM_FACE_SMALL, om_area_name(L[i]), 0);
         om_ut_flag(&s_rflag[i], om_flag_for(L[i]));
@@ -120,7 +123,7 @@ void om_ovdraw_hints(const om_remap *m)
     char h[OM_OVHINT_MAX];
     uint8_t i;
     om_ovhint_text(s_htxt_filter, 2, m);
-    for (i = 0; i < 4; i++) {
+    for (i = 2; i < 4; i++) {
         om_ovhint_text(h, i, m);
         om_ut_text(&s_hint[i], OM_FACE_SMALL, h, 0);
     }
@@ -231,7 +234,6 @@ static __attribute__((cold, noinline, optimize("Os"))) void draw_game(const om_o
                             break;                                  /* disc) goes online: re-rastered on a change */
         case OM_OGR_DISC:   lab = &s_glabel[GL_DISC]; value = pg->disc; break;   /* "Disc 1/2", "Disc 1/2 alt" */
         case OM_OGR_LOADER: lab = &s_label[OM_OVR_LOADER]; value = pg->loader; break;
-        /* 2026-11-25: Saves and Cheats show On or Off; with no choice of the game's own, the global value, dimmed */
         case OM_OGR_SAVES:  lab = &s_glabel[GL_SAVES];
                             dim = g->saves != OM_PG_ON && g->saves != OM_PG_OFF;
                             value = k_pg3[dim ? ((o->defs & OM_OVD_SAVES) ? OM_PG_ON : OM_PG_OFF) : g->saves]; break;
@@ -242,7 +244,7 @@ static __attribute__((cold, noinline, optimize("Os"))) void draw_game(const om_o
         case OM_OGR_SAVEMGR: lab = &s_glabel[GL_SAVEMGR]; value = ARROW; break;
         case OM_OGR_CHEATS: lab = &s_glabel[GL_CHEATS];             /* A opens the list (LAUNCHER.BIN) */
                             dim = g->cheats != OM_PG_ON && g->cheats != OM_PG_OFF;
-                            if (pg->ch_notice == OM_CPN_NOTSUP) {   /* 0.2, user wording (2026-11-30) */
+                            if (pg->ch_notice == OM_CPN_NOTSUP) {
                                 value = "CHEATS NOT SUPPORTED FOR THIS GAME " ARROW;
                                 dim = 0;
                                 break;
@@ -270,9 +272,7 @@ static __attribute__((cold, noinline, optimize("Os"))) void draw_game(const om_o
         case OM_OGR_IGR:    lab = &s_label[OM_OVR_IGR];
                             dim = g->igr != OM_PG_ON && g->igr != OM_PG_OFF;
                             value = k_pg3[dim ? (pg->igr_def ? OM_PG_ON : OM_PG_OFF) : g->igr];
-                            /* 0.2 (user, 2026-11-30): under JHL the in-game reset and the cheats do not both fit --
-                             * a standing notice; with cheats on the row reads Off (folders.c also says so) */
-                            if (pg->ch_notice == OM_CPN_NOIGR) {    /* user wording (2026-11-30): never fits under JHL */
+                            if (pg->ch_notice == OM_CPN_NOIGR) {
                                 value = "Off: JHL not supported";
                                 dim = 0;
                             } else if (pg->ch_notice == OM_CPN_IGROFF || pg->ch_notice == OM_CPN_ONE) {
@@ -288,7 +288,9 @@ static __attribute__((cold, noinline, optimize("Os"))) void draw_game(const om_o
         default:                                               /* OM_OGR_RESET */
                             if (o->rcur) {                     /* the row's value slot holds the question */
                                 lab = &s_value[GSLOT(OM_OGR_RESET)];
-                                om_ut_text(lab, OM_FACE_SMALL, "Press A again", 0);
+                                char pa[] = "Press A again";
+                                pa[6] = om_act_letter(OM_ACT_OK);
+                                om_ut_text(lab, OM_FACE_SMALL, pa, 0);
                             }
                             break;
         }
@@ -332,6 +334,8 @@ void om_ovdraw(const om_overlay *o, uint8_t kind, const om_settings *s, const ch
     }
     h0 = &s_hint[0];
     h1 = &s_hint[1];
+    if (kind != OM_OV_FILTER)                                      /* the Controls page borrows slots 0 and 1 */
+        hints01(kind == OM_OV_SETTINGS && o->page == OM_OVP_CONTROLS ? (o->bind ? 6 : 4) : 0, &s->pad);
     if (kind == OM_OV_GAME) {
         if (pg) draw_game(o, pg, dx, vis, fps, marquee, cx0, cx1);   /* folders.c always passes the data */
     } else if (kind == OM_OV_SETTINGS && o->page == OM_OVP_CONTROLS) {
@@ -343,10 +347,12 @@ void om_ovdraw(const om_overlay *o, uint8_t kind, const om_settings *s, const ch
         isdef = !memcmp(&d, &s->pad, sizeof d);
         for (ridx = o->top; ridx < o->top + OM_OV_VIS && ridx < OM_OVC_COUNT; ridx++) {
             char lt[2];
+            const char *v = lt;
             lt[0] = om_btn_letter(ridx < OM_OVC_RESET ? s->pad.btn[om_ovc_act((uint16_t)ridx)] : 0);
             lt[1] = 0;
-            row(ridx - o->top, o->row == ridx, &s_clabel[ridx], ridx < OM_OVC_RESET ? lt : isdef ? "Done" : ARROW, dx,
-                vis, fps, marquee, cx0, cx1);
+            if (ridx == OM_OVC_RESET) v = isdef ? "Done" : ARROW;
+            else if (o->bind && o->row == ridx) v = "Press a button\xE2\x80\xA6";
+            row(ridx - o->top, o->row == ridx, &s_clabel[ridx], v, dx, vis, fps, marquee, cx0, cx1);
         }
         thumb(o->top, OM_OVC_COUNT, dx);
     } else if (kind == OM_OV_SETTINGS) {

@@ -1,7 +1,4 @@
-/* menu/launcher/vdp2txt.c -- see vdp2txt.h. Every register and value is a row of docs/decisions/m2-hw-facts.md
- * "HWF-09 register table" (per ST-058-R2); a CORRECTED value there overrides the value here. Layout: pattern-name map
- * at VDP2 VRAM 0x00000 (1-word, 64x64 page), 4-bpp cells at 0x04000 (char no. = addr/0x20), back colour word at
- * 0x7FFFE. Font: font8x8_basic (public domain; bit0 = leftmost pixel). BSD-3-Clause. */
+/* menu/launcher/vdp2txt.c -- see vdp2txt.h. BSD-3-Clause. */
 #include <stdint.h>
 #include "font8x8_basic.h"
 #include "vdp2txt.h"

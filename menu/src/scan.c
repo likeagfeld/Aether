@@ -1,6 +1,4 @@
-/* menu/src/scan.c -- see scan.h. Mirrors tools/omsat/cardscan.py step for step; contract/fixtures/scan_tree.* gates
- * both implementations. Each directory listing is collected in full before any other filesystem call: libsatiator's
- * readdir state is one global iterator (s_opendir + s_stat(NULL,...), HWF-22). BSD-3-Clause. */
+/* menu/src/scan.c -- see scan.h. BSD-3-Clause. */
 #include <string.h>
 #include "match.h"
 #include "scan.h"
@@ -53,9 +51,8 @@ static int is_image(const char *n)
 
 static int join(char *dst, const char *a, const char *b);
 
-/* 2026-11-23 (clarification 7): every file a .cue of this folder names in its FILE lines is marked (dir[] bit 1) and is
- * then never an image -- LARRY 6's game.cue + game.iso is one game. The names go into buf (the scan's sysid array,
- * which nothing holds at this point: no new work memory), the cue's path into path. */
+/* The names go into buf (the scan's sysid array, which nothing holds at this point: no new work memory),
+ * the cue's path into path. */
 static void mark_cue_refs(const om_scan_fs *fs, om_listing *l, const char *dir, int at_root, char *path, char *buf,
                           uint32_t cap)
 {
@@ -86,12 +83,7 @@ static int join(char *dst, const char *a, const char *b)
     return 0;
 }
 
-/* DEVIATION (genuine bug, not in the brief's own text as written): a folder's depth equals the number of
- * '/' separators in its path plus one (root's own path is "", depth 0; a root-level child like "Racing" has
- * no '/' and depth 1). Names can never contain '/' (it is the path separator produced only by join() above),
- * so counting it here is equivalent to -- and needs no extra state beyond -- walking the parent chain the way
- * tools/omsat/cardscan.py's queue carries an explicit depth int. Used below to enforce ruling M2-R4 ("depth
- * >= 9 is not entered") before a new folder row is created. */
+/* Used below to enforce ruling M2-R4 ("depth >= 9 is not entered") before a new folder row is created. */
 static uint32_t path_depth(const char *p)
 {
     uint32_t d = *p ? 1u : 0u;
@@ -100,7 +92,6 @@ static uint32_t path_depth(const char *p)
     return d;
 }
 
-/* 2026-11-23 (Satiator Rings' model, clarification 7): a single-game folder holds exactly one image and no subfolder */
 #define is_game_dir(nsub, nimg) (!(nsub) && (nimg) == 1u)
 
 static int add_entry(om_libw *lw, const om_keysrc *ks, const char *path, const om_sysid *s, int ok, uint16_t folder,
@@ -145,7 +136,7 @@ int om_scan(const om_scan_fs *fs, const om_gamesdb *db, om_scan_work *w, uint32_
     if ((rc = fs->list(fs->ctx, "", &w->a)) < 0)
         return rc;
     if (w->a.overflow)
-        return OM_E_FULL;              /* 2026-11-23: a folder the listing cannot hold is never scanned partially */
+        return OM_E_FULL;
     for (i = 0; i < w->a.n; i++)
         w->names[i] = w->a.buf + w->a.off[i];
     rep->fingerprint = om_fingerprint(w->names, w->a.n, w->scratch);       /* clarification 6 */

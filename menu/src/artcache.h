@@ -1,7 +1,4 @@
-/* menu/src/artcache.h -- the cover cache's bookkeeping: which item each VDP1 VRAM cover slot holds,
- * least-recently-used eviction that never picks a pinned (displayed or uploading) slot, a small ring of items known
- * to have no art, and the prefetch window around the cursor. Pure C (host-tested); menu/ui/art.c owns the VRAM.
- * BSD-3-Clause. */
+/* menu/src/artcache.h -- the cover cache's bookkeeping. BSD-3-Clause. */
 #ifndef OM_ARTCACHE_H
 #define OM_ARTCACHE_H
 #include <stdint.h>

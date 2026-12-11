@@ -7,14 +7,6 @@ static uint32_t be32(const uint8_t *p)
     return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3];
 }
 
-/* ip: the IP as it sits at 0x06002000 (0x8000 bytes readable). stage_bytes: what om_igr_w_arm stages (0: CWX, which
- * stages in LWRAM).
- *  - the header must be the standard one (ST-040-R4 §4.2);
- *  - IP + 0x270 must hold 0x06000284: the security code's `mov.l @(0x270),r2; mov.l @r2,r2; jsr @r2` (IP +0x20A,
- *    measured in a retail IP and in the BIOS's own copy, ROM 0x630A) is the cell the hook replaces;
- *  - the stub home (IP + 0x800 .. + 0xD48) must lie inside the IP, which the first read never targets (HWF-20), and the
- *    IP is at most 8000H (ST-040-R4 §4.3);
- *  - JHL (stage_bytes > 0): om_igr_place finds a window. */
 int om_igr_ip_check(const uint8_t *ip, uint32_t stage_bytes)
 {
     uint32_t size;
@@ -28,9 +20,6 @@ int om_igr_ip_check(const uint8_t *ip, uint32_t stage_bytes)
     return OM_IGR_OK;
 }
 
-/* does a long of the IP's code and data [0x100, end) point into [lo, OM_IGR_STAGE_END) (either cache alias)? 2-byte
- * steps: a literal pool is 4-aligned, a table may not be. The system ID is not code: its 1st Read Address (0xF0) points
- * past the IP by rule, and the 1st read only overwrites what the eraser left. */
 static int points_into(const uint8_t *ip, uint32_t end, uint32_t lo)
 {
     uint32_t o, v;

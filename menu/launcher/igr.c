@@ -1,19 +1,4 @@
-/* menu/launcher/igr.c -- arming the in-game reset (M6 Task 20a; see igr.h for the chain, task-20a-report.md for
- * the BIOS evidence). Three pieces:
- *  - om_igr_install/uninstall (launcher, before/after the loadcd_boot loop): the BIOS copy vector 0x06000238;
- *  - om_igr_w (launcher .text, LWRAM): what the BIOS calls through that vector. The BIOS calls it only from
- *    loadcd_boot's last step (the save of 0x060002A0/0x06000380 before the warm re-init: descriptor {8, 0x06000D00,
- *    0x060002A0} then {0x10, 0x06000D20, 0x06000380}, ROM 0x19E8 on v1.00-v1.03), with r7 = the vector itself for
- *    the second call. It keeps r0-r7 and pr, arms once on the first descriptor, then tail-jumps to the BIOS routine;
- *  - the hook (section .igrhook, position-free: 0.2 stages it per boot where om_igr_place finds room, igr.h): its data
- *    long D_CELL is what 0x06002270 points at, so the security code's `mov.l @r2,r2; jsr @r2` lands on the hook. The
- *    hook copies the stub image to OM_IGR_STUB, then the guard image to OM_IGR_GUARD (igrguard.c; the BIOS re-init
- *    that would restore 0x060003C0 has already run), checks the sum of both against the one om_igr_w stored (after
- *    sealing the staged stub, om_igr_seal), sets 0x0600026C = the guard, arms Kai's block (cheats), puts 0x06002270
- *    back, and tail-jumps (jmp, pr untouched) to the eraser (.igrerase, at OM_IGR_ERASE), which zeroes the whole
- *    window -- IP bytes that were zero, or past the IP's end -- and jumps to the BIOS read at *(0x06000284). Writes go
- *    through the cached addresses: the SH-2 cache is write-through and updates hit lines, so no purge is needed.
- * BSD-3-Clause. */
+/* menu/launcher/igr.c -- arming the in-game reset. BSD-3-Clause. */
 #include <stdint.h>
 #include <string.h>
 #include "igr.h"
@@ -23,7 +8,8 @@ _Static_assert(OM_CHK_MAX == 400u && OM_CHK_GUARD == 76u, "sbuild.py CHK_MAX / C
 
 extern char __igr_lma[], __igr_hook_start[], __igr_hook_end[], __igr_stub_start[], __igr_stub_end[], __igr_stub_lma[];
 extern char __igr_guard_start[], __igr_guard_end[], __igr_erase_start[], __igr_erase_end[], __igr_erase_lma[];
-extern char om_igr_bios_execdmp[];                 /* igrstub.c: a long in the stub image (VMA in its home) */
+extern char om_igr_bios_execdmp[], om_igr_ret[];   /* igrstub.c: longs in the stub image (VMA in its home) */
+extern char __lnch_body_end[];                     /* launcher.ld: the end of LAUNCHER.BIN's body (its load image) */
 extern char om_igr_hook[], __igr_data[];           /* the hook's entry and its data longs (OM_IGR_D_*), linked */
 void om_igr_w(void);
 #ifdef OM_L1_HARNESS
@@ -36,7 +22,16 @@ enum { D_CELL, D_SUM, D_ON, D_STUB, D_CHK, D_CHKSRC = D_CHK + 7, D_ERASE, D_ELON
 __attribute__((used)) static uint32_t s_orig238;   /* read by om_igr_w (asm) */
 static int s_installed, s_armed, s_igr;
 static const uint8_t *s_chsrc;
-static uint32_t s_chlen, s_chplace, s_chmaster, s_chtrapa, s_chvec, s_base;
+static uint32_t s_chlen, s_chplace, s_chmaster, s_chtrapa, s_chvec, s_base, s_area;
+
+void om_igr_set_area(uint8_t area) { s_area = area; }
+
+void om_igr_ret_patch(uint32_t *img)
+{
+    uint32_t *r = img + (uint32_t)(om_igr_ret - __igr_stub_start) / 4u;
+    r[0] = (uint32_t)(__lnch_body_end - (char *)OM_IGR_RET_LOAD);
+    r[1] = s_area;
+}
 
 #define HOOK_B ((uint32_t)(__igr_hook_end - __igr_hook_start))
 #define IMG_B  ((uint32_t)(__igr_stub_end - __igr_stub_start) + (uint32_t)(__igr_guard_end - __igr_guard_start))
@@ -85,6 +80,7 @@ void om_igr_w_arm(const uint32_t *d)
          * after this restores the same ROM value, and nothing of ours has written it yet in this boot */
         p[(uint32_t)(om_igr_bios_execdmp - __igr_stub_start) / 4u] =
             om_igr_bios_execdmp_of(*(volatile uint32_t *)OM_IGR_EXECDMP);
+        om_igr_ret_patch(p);
         (void)om_igr_seal(p, n);                                   /* what SYS_EXECDMP's guard checks (igrguard.c) */
         for (i = 0; i < IMG_B / 4u; i++)                           /* the hook sums stub + guard as it copies them */
             sum += p[i];
@@ -117,6 +113,24 @@ void om_igr_w_arm(const uint32_t *d)
     dat[D_CELL] = s_base + (uint32_t)(om_igr_hook - __igr_hook_start);
     memcpy((void *)OM_IGR_ERASE, __igr_erase_lma, (size_t)(__igr_erase_end - __igr_erase_start));
     *(volatile uint32_t *)OM_IGR_SEC_CELL = (uint32_t)&dat[D_CELL];   /* *cell = the hook */
+}
+
+uint32_t om_igr_jhl_need(int igr) { return HOOK_B + (igr ? IMG_B : 0u); }
+
+uint32_t om_igr_stub_preview(uint32_t *img, int jhl, uint32_t execdmp, uint32_t *body, uint32_t *area)
+{
+    uint32_t n = (uint32_t)(__igr_stub_end - __igr_stub_start) / 4u, r = (uint32_t)(om_igr_ret - __igr_stub_start) / 4u;
+    uint32_t i, s = 0;
+    memcpy(img, __igr_stub_lma, n * 4u);
+    if (jhl)
+        img[(uint32_t)(om_igr_bios_execdmp - __igr_stub_start) / 4u] = om_igr_bios_execdmp_of(execdmp);
+    om_igr_ret_patch(img);
+    (void)om_igr_seal(img, n);
+    for (i = 0; i < (OM_IGR_STUB_END - OM_IGR_STUB) / 4u; i++)
+        s += img[i];
+    *body = img[r];
+    *area = img[r + 1u];
+    return s;
 }
 
 int om_igr_install(void) { return om_igr_install_mode(1); }
@@ -249,8 +263,7 @@ __asm__(
     "    or      r1,r0\n"
     "    mov     #-16,r2\n"
     "    and     r2,r0\n"
-    "    mov.l   r0,@r0\n"                   /* its line's associative purge, as cwxtail.c; the block needs none:
-                                              * the cache is write-through and updates the lines it hits */
+    "    mov.l   r0,@r0\n"
     "5:\n"
 #ifdef OM_L1_HARNESS
     /* the L1 sweep's canaries (l1sweep.h): after the re-init, before the 1st read, n spots of 400 B get a pattern */
@@ -293,8 +306,7 @@ __asm__(
     "23: .long   0x06009FC8\n"                /* l1sweep.h OM_L1_CANARY_TAB */
 #endif
     "    .align 2\n"
-    "___igr_data:\n"                         /* igr.c D_*: cell (= the hook), sum, on, stub image, Kai's step {dst,
-                                              * len, sum, master, trapa, vector, guard}, block image, window, longs */
+    "___igr_data:\n"
     "    .long   0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0\n"
     "\n"
     "    .section .igrerase,\"ax\",@progbits\n"

@@ -1,9 +1,4 @@
-/* menu/app/card.c -- see card.h. A missing or corrupt GAMES.DB or ART.PAK costs metadata or art, never listing;
- * a missing, corrupt or stale LIBRARY.IDX means an on-console scan (spec §5.6, v1 clarification 6) -- unless the card is
- * too big to scan on the console (OM_E_FULL), when a stale index is kept and named, and a LIBRARY.IDX over the menu's
- * buffer is OM_E_FULL at once (2026-11-23 hardware report). A stale or missing index is brought up to date and saved by
- * LIBUPD.BIN (libupd.h; 2026-12-02 user report: the menu never wrote it, so a changed card was rescanned at every
- * start-up). BSD-3-Clause. */
+/* menu/app/card.c -- see card.h. BSD-3-Clause. */
 #include <string.h>
 #include "card.h"
 #include "libupd.h"
@@ -20,7 +15,7 @@ static int load_db(om_card *c, const om_card_bufs *b)
 }
 
 static int load_vrt(om_card *c, const om_card_bufs *b)
-{   /* the virtual root folders' tiles (SPEC §5.18); without them those covers show NO ART and a named message */
+{
     uint32_t len = 0;
     int rc = om_sd_read_all(OM_PATH_VRTILES, b->vrt, b->vrt_cap, &len);
     c->vrt = NULL;
@@ -81,9 +76,7 @@ int om_card_load(om_card *c, const om_card_bufs *b, om_status_fn st, void *ctx)
         (void)om_libupd(c, b, st, ctx);            /* LIBUPD.BIN not loaded: the index as it is */
         return OM_OK;
     }
-    /* stale or missing: brought up to date and saved (libupd.h, LIBUPD.BIN). When that fails (LIBUPD.BIN missing or
-     * another build's, a read error, an update cut off) a stale index still lists the card, as it is: kept and named,
-     * tried again at the next start-up. Only a card with no index at all is left without a list. */
+    /* Only a card with no index at all is left without a list. */
     if ((rc = om_libupd(c, b, st, ctx)) != OM_OK && !c->idx_rc &&
         !om_sd_read_all(OM_PATH_LIBIDX, b->lib, b->lib_cap, &len) && !om_libidx_open(&c->lib, b->lib, len)) {
         c->lib_source = OM_LIB_IDX_KEPT;

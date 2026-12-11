@@ -1,7 +1,4 @@
-/* menu/app/libupd.c -- LIBUPD.BIN (libupd.h). Built only into the overlay (tools/sbuild.py), never into the menu; the
- * host tests link it directly. Memory, all free while the card loads: the stale index in b->lib, the new names' scan
- * and the IP.BIN product numbers in OM_LW_STAGE, the merged index built in the card-scan work area (its first b->lib_cap
- * bytes; the merge's tables after them) and copied into b->lib. BSD-3-Clause. */
+/* menu/app/libupd.c -- LIBUPD.BIN. BSD-3-Clause. */
 #include <string.h>
 #include "libupd.h"
 #include "browse.h"                                /* om_bk_name: the online buckets */
@@ -85,8 +82,6 @@ static int has_user_data(const om_libidx *l)
 
 static uint32_t align4(uint32_t n) { return (n + 7u) & ~7u; }   /* 8: the host's pointers too */
 
-/* USEREDIT.INI's [DISCSETS] and [MATCH] (the Card Manager's DiscSetOverrides.cs, MatchOverrides.cs): the user's disc
- * sets and "Match to game" keys, by SD path, which the card builders apply to every index they write */
 #define U_MAX 512u
 #define M_MAX 256u
 #define s_upool ((char *)(STAGE + UPOOL_OFF))
@@ -195,8 +190,7 @@ static int u_cmp(const void *ctx, uint16_t a, uint16_t b) { (void)ctx; return st
 
 static int s_ue_read;
 static void read_useredit(void)
-{   /* streamed (the file also holds every metadata edit): a line at a time, the two sections kept; once a run, and
-     * only when an index is to be made (a start-up with nothing to update never reads it) */
+{
     uint32_t size, off = 0, ll = 0, i;
     int fd, sec = 0;
     if (s_ue_read) return;
@@ -245,7 +239,7 @@ static int in_user(const char *path)
 }
 
 static void match_keys(const om_libidx *l)
-{   /* [MATCH]: a scanned image's key is the user's (CardScanner's ForcedKeys) */
+{
     uint32_t i, j;
     for (i = 0; s_nmatch && i < l->count; i++) {
         uint8_t *r = (uint8_t *)(uintptr_t)(l->table + 32 * i);
@@ -260,9 +254,8 @@ static void match_keys(const om_libidx *l)
     }
 }
 
-/* the merge into the work area, copied into b->lib (c->lib opened on it). nprods: the scan's IP.BIN products (STAGE).
- * A kept image is read again (its product and disc numbers) when the sets of its disc count can change -- a new or a
- * removed image of that count -- or when it is in one of the user's sets, so those buckets are whole for Assign. */
+/* The merge into the work area, copied into b->lib (c->lib opened on it). nprods: the scan's IP.BIN
+ * products (STAGE). */
 static int merge(om_card *c, const om_card_bufs *b, const om_libidx *old, const uint8_t *keep, const om_libidx *nw,
                  uint32_t nprods, int root_box, uint32_t *len, int *same)
 {
@@ -344,7 +337,7 @@ static int merge(om_card *c, const om_card_bufs *b, const om_libidx *old, const 
 }
 
 static void save(om_card *c, const om_card_bufs *b, om_status_fn st, void *ctx, uint32_t len)
-{   /* only a list with GAMES.DB's keys and every folder read; write-then-replace (a power cut keeps one whole file) */
+{
     om_sdw_stats ws;
     if (c->db_rc || c->scan.list_errors) return;
     st(ctx, "Saving LIBRARY.IDX");
@@ -415,23 +408,15 @@ static int find_top(const char *const *nm, const uint16_t *idx, uint32_t n, cons
     return -1;
 }
 
-/* ---- the containers: games added inside a folder the index lists (2026-12-03) ----
- * The card root's fingerprint sees only root names, and a FAT/exFAT folder's date does not change when files are added
- * inside it (measured on the user's card), so on every start-up the index's folder rows -- the folders a game can be
- * added to without a root name changing: each holds subfolders or 2 images, the online buckets among them -- are listed
- * and compared with what the index says is in each. One listing a folder (its open and an entry a command), checked
- * against the clock: the start-up's 4.0 s minimum hides them, and what does not fit is checked at the next start-up
- * (the place to start from kept in LIBCHK.BIN, written only then). A folder whose names differ is scanned again with
- * its games (only its IP.BIN reads), the rest of the index kept as it is. */
+/* A folder whose names differ is scanned again with its games (only its IP.BIN reads), the rest of the
+ * index kept as it is. */
 #define OM_PATH_LIBCHK "/aether/LIBCHK.BIN"
 #define INC_MAX 64u
 static const char *s_inc[INC_MAX];          /* rows scanned again (they changed), and rows gone from the card */
 static const char *s_gone[INC_MAX];
 static uint32_t s_ninc, s_ngone;
-/* a changed row is scanned again in part: only the names added in it ("d" or "f" + name, NUL-separated); the names gone
- * from it are dropped with all inside them; what stays is kept as it is. In full (all of it scanned again) when it
- * could fold into its parent now (one image, no folder), a .cue was added (it may make a kept .iso its data), or the
- * names do not fit here */
+/* A changed row is scanned again in part: only the names added in it ("d" or "f" + name, NUL-separated);
+ * the names gone from it are dropped with all inside them; what stays is kept as it is. */
 #define s_ipool ((char *)(STAGE + IPOOL_OFF))
 #define IPOOL_CAP (UPOOL_OFF - IPOOL_OFF)
 static uint32_t s_iused;
@@ -441,9 +426,6 @@ static struct { const char *add, *rem; uint16_t nadd, nrem; uint8_t full, box, c
 #include "boottime.h"
 #include "text.h"
 #include "vdp2theme.h"
-/* the frame by which the listings stop: the loading screen's minimum (interstitial.c SHOW_AT + MIN_UI) from the
- * interstitial's start, less a reserve for the start-up after the card load (the tree, SETTINGS.INI, FAVS/RECENT, the
- * sort: ~2.1 s for the whole start-up of an indexed 842-game card on the host model, test_framepace) */
 #define LU_BUDGET_NTSC (30u + 240u - 90u)
 #define LU_BUDGET_PAL  (30u + 200u - 75u)
 static uint32_t s_deadline;
@@ -679,9 +661,7 @@ static void check_rows(om_card *c, const om_card_bufs *b, const uint8_t *keep)
 }
 
 static int w_list(void *ctx, const char *path, om_listing *out)
-{   /* the card root and the folders above one scanned again: only the names on the way to it (and, at the root, the
-     * new root names). A row scanned again in part: as it is when the scan first lists it (from its parent: the row's
-     * kind, as the Card Manager sees it), then only its added names (and BOX.TGA) for its own turn. Inside it: as is. */
+{
     wctx *w = (wctx *)ctx;
     uint32_t i, k;
     size_t pl = strlen(path);
@@ -735,8 +715,8 @@ static int dropped(const char *p)
     return 0;
 }
 
-/* the index brought up to date: the root names it does not know (a stale index: root_changed), the rows whose
- * folders changed inside (check_rows), the rest kept as it is. Nothing changed: nothing written (c->lib as it was). */
+/* The index brought up to date: the root names it does not know (a stale index: root_changed), the rows
+ * whose folders changed inside (check_rows), the rest kept as it is. */
 static int incremental(om_card *c, const om_card_bufs *b, om_status_fn st, void *ctx, int root_changed)
 {
     const om_libidx *old = &c->lib;
@@ -825,8 +805,7 @@ static int full(om_card *c, const om_card_bufs *b, om_status_fn st, void *ctx, i
     memset(&c->lib, 0, sizeof c->lib);                     /* the scan writes over b->lib, which c->lib pointed into */
     rc = om_scan(&fs, c->db_rc ? NULL : &c->db, b->work, 0, b->lib, b->lib_cap, &len, &c->scan);
     if (rc == OM_E_FULL && !c->idx_rc) {
-        /* 2026-11-23: the card is too big for an on-console scan (a folder over the scan's listing, or the entry, path
-         * or index caps). A stale index still lists the card: kept, and named in the menu's status line. */
+        /* A stale index still lists the card: kept, and named in the menu's status line. */
         c->lib_source = OM_LIB_IDX_KEPT;
         st(ctx, "Too big to rescan: stale LIBRARY.IDX");
         if ((rc = om_sd_read_all(OM_PATH_LIBIDX, b->lib, b->lib_cap, &len)) != 0)

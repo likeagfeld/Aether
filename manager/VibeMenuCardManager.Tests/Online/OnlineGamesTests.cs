@@ -66,7 +66,7 @@ public class OnlineGamesTests
         // each game's display name, ONLINE.IDX's title only for a disc with no payload title (OnlineIndex.Lines)
         Assert.Equal(new Dictionary<uint, string?>
         {
-            [0x20EB4DDD] = "Saturn Bomberman", [0xAC673CD7] = "Die Hard Arcade", [0x32EDF8AD] = "Winter Heat",
+            [0x20EB4DDD] = "Saturn Bomberman", [0xFE60B651] = "Die Hard Arcade", [0x5AD43FB7] = "Winter Heat",
         }, b.Games.ToDictionary(g => g.MatchId, g => g.Name));
     }
 
@@ -168,7 +168,7 @@ public class OnlineGamesTests
         Directory.CreateDirectory(dir);
         var b = OnlineGames.Bundled;
         Assert.True(b.Revision >= 202612030000);                                       // the repo's list carries one (mkpatches stamp)
-        Assert.Equal("71289b8", b.Switchboard);
+        Assert.Equal("04dd0d5", b.Switchboard);
         string With(long rev) => List(Game("00000077", "KEPT", 3, 2, 1, "F")).Replace("\"version\":1,", $"\"version\":1,\"revision\":{rev},");
         File.WriteAllText(kept, With(b.Revision - 1));                                 // kept before this app's update
         Assert.Equal("bundled", OnlineGames.Load(dir).Origin);

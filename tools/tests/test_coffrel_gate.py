@@ -1,5 +1,3 @@
-"""Black-screen fix gate (.superpowers/sdd/2026-11-17-m2-folders-view-and-launch/debug-black-screen.md):
-tools/omsat/coffrel.py folding and sbuild.check_sgl_vectors, each shown RED on the defect and GREEN on the fix."""
 from __future__ import annotations
 
 import struct
@@ -40,7 +38,7 @@ def _obj(inplace: int, addend: int, slprog_addr: int = 0x28) -> bytes:
 
 
 def test_unfolded_object_is_red_and_normalise_folds_it():
-    raw = _obj(inplace=0x5E, addend=-0x28)          # measured sglI00.o IMM_BlankIn: 0x36 + VMA 0x28, addend -0x28
+    raw = _obj(inplace=0x5E, addend=-0x28)
     assert count_unfolded(raw) == 1                 # RED: the linker would build S + 0x5E
     fixed, n = normalise(raw)
     assert n == 1 and count_unfolded(fixed) == 0

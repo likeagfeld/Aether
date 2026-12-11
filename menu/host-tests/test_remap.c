@@ -22,14 +22,29 @@ int main(void)
     CHECK_INT(om_remap_assign(&m, OM_ACT_OK, OM_BTN_COUNT), -1);
     CHECK_INT(m.btn[OM_ACT_OK], OM_BTN_B);
     om_remap_default(&m);
-    CHECK_INT(om_remap_cycle(&m, OM_ACT_PGDN, 1), OM_BTN_A);               /* R wraps to A, swapping with OK */
-    CHECK_INT(m.btn[OM_ACT_OK], OM_BTN_R);
-    CHECK_INT(om_remap_cycle(&m, OM_ACT_PGDN, -1), OM_BTN_R);              /* and back */
-    CHECK_INT(m.btn[OM_ACT_OK], OM_BTN_A);
-    {   /* every cycle step keeps a permutation */
+    CHECK_INT(om_remap_relabel(&m, 0xFFFF, mask), 0xFFFF);                 /* the defaults: every bit as it is */
+    CHECK_INT(om_remap_relabel(&m, 4 | 0x300, mask), 4 | 0x300);
+    om_remap_assign(&m, OM_ACT_OK, OM_BTN_C);                              /* OK on C: Info on A */
+    CHECK_INT(om_remap_relabel(&m, 4, mask), 1);                           /* C reads as A (OK) */
+    CHECK_INT(om_remap_relabel(&m, 1, mask), 4);                           /* A reads as C: the Lobby's Disconnect */
+    CHECK_INT(om_remap_relabel(&m, 2 | 0x100, mask), 2 | 0x100);           /* B and a D-pad bit unchanged */
+    om_remap_assign(&m, OM_ACT_FAV, OM_BTN_Y);                             /* the whole map, not only OK and Back */
+    om_remap_assign(&m, OM_ACT_PGDN, OM_BTN_B);
+    CHECK_INT(om_remap_relabel(&m, 16, mask), 8);                          /* Y reads as X (Favorite) */
+    CHECK_INT(om_remap_relabel(&m, 8, mask), 16);
+    CHECK_INT(om_remap_relabel(&m, 2, mask), 128);                         /* B reads as R (Page down) */
+    CHECK_INT(om_remap_relabel(&m, 128, mask), 2);                         /* R reads as B (Back) */
+    CHECK_INT(om_remap_relabel(&m, 0xFF, mask), 0xFF);                     /* a permutation: all in, all out */
+    {   /* every pressed button reads as exactly one default button, and each one once */
         int k;
-        for (k = 0; k < 200; k++) om_remap_cycle(&m, (uint8_t)(k % OM_ACT_COUNT), (k & 1) ? 1 : -1);
+        for (k = 0; k < 200; k++)
+            om_remap_assign(&m, (uint8_t)(k % OM_ACT_COUNT), (uint8_t)((k * 5 + 3) % OM_BTN_COUNT));
         CHECK(om_remap_valid(&m));
+        for (k = 0; k < OM_BTN_COUNT; k++) {
+            uint16_t r = om_remap_relabel(&m, mask[k], mask);
+            CHECK(r && !(r & (r - 1)));
+            CHECK_INT(om_remap_acts(&m, mask[k], mask), r);                /* the action's own default button */
+        }
     }
     m.btn[OM_ACT_SORT] = m.btn[OM_ACT_FAV];
     CHECK(!om_remap_valid(&m));                                            /* a duplicate */

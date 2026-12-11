@@ -74,9 +74,6 @@ static inline uint32_t word4(const uint8_t *s)
 #endif
 }
 
-/* n bytes from `from` to `to` (to > from allowed to overlap forward, as COPY needs): byte stores to a 4-byte boundary,
- * then words assembled from bytes (aligned word copies when the distance is a multiple of 4, a repeated pattern when it
- * is 1 or 2), then the tail. */
 static inline void copy_fwd(uint8_t *to, const uint8_t *from, uint32_t n)
 {
     uint32_t d = (uint32_t)(to - from);

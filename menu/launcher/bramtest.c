@@ -1,17 +1,4 @@
-/* menu/launcher/bramtest.c -- see bramtest.h (Step 6). The diagnostics listing of the console's internal
- * backup RAM: hold Z while the launcher shows step 1. It lists every record (name, bytes, blocks) and the free
- * blocks, writes no record, waits for A and then the launch goes on. (BUP_Init itself is among the calls ST-162-R1
- * §1.2.5 says "will destroy data if writing is interrupted", so reset is disabled around it -- review M1.) The count
- * line also shows the reset button's mode as Init read it. The buffers come from the launcher heap
- * (launcher.ld counts them in its heap floor) and go back to it before step 2.
- *
- * The L1 harness (menu/spikes/l1_lbtest, OM_HO_TEST_BRAM, emulator only) also runs a write / verify / read / delete
- * round trip of one test record (contract/fixtures/tiny.bup's values) on the emulator's backup RAM, and formats it
- * first if the emulator reports it unformatted. That code exists only in a launcher built with
- * OM_L1_HARNESS (menu/launcher/out_l1, embedded by the L1 harness alone); release LAUNCHER.BIN has no write, delete or
- * format call here, sbuild's check_launcher fails on its symbols, and its om_handoff_check refuses OM_HO_TEST_BRAM.
- * The L1 result lines go to row 3, between the image name and step 1.
- * BSD-3-Clause. */
+/* menu/launcher/bramtest.c -- see bramtest.h. BSD-3-Clause. */
 #include <stdlib.h>
 #include <string.h>
 #include "bram.h"
@@ -53,7 +40,6 @@ static void show_rc(int y, const char *op, int rc)
     om_txt_puts(0, y, l, 2);
 }
 
-/* one record per row: "NAME_______ 123456 B  1234 BL  MM 12" (MM: the Memory Manager's Size, TechBulletins #9) */
 static void show_page(const om_bup_dir *t, uint32_t n, uint32_t first)
 {
     uint32_t i;

@@ -1,47 +1,4 @@
-"""Baked cover pack for the Aether Card Manager (COVERS.PAK) -- M-art-pack Task 1.
-
-For every product code in GAMES.DB, up to four covers are kept, one per source (Task spec order):
-  coverproject  -- the Rings Cover Project zip, matched by GAMES.DB title + region (omsat.coverzip/artsrc)
-  retrohead2d   -- files-ds-scene.net/retrohead/satiator/box/2d/<product>.TGA (flat front; omsat.artsrc)
-  retrohead3d   -- files-ds-scene.net/retrohead/satiator/box/3d/<product>.TGA (box render; same naming as 2d,
-                   confirmed by directory listing 2026-11-23; sometimes carries an alpha channel)
-  libretro      -- libretro-thumbnails Sega_-_Saturn Named_Boxarts/<Title> (<Region>).png (omsat.artsrc)
-All sources that have a cover for a code are kept side by side -- the Card Manager picks which one to show,
-rather than this tool picking a single "best" cover. Downloads go through omsat.artsrc.RemoteArt, which caches
-both hits and misses on disk, so a rerun is offline and reproduces the same bytes (never re-fetches).
-
-Every kept image is re-encoded: downscaled (never upscaled) so its long side is at most 512px -- comfortably
-above the Saturn's 320x240 output and plenty for a Card Manager preview -- then saved as quality-85 JPEG if
-it is fully opaque, or PNG if any pixel has partial/zero alpha (the 3D renders sometimes do; flat fronts and
-scans never do).
-
-COVERS.PAK format (deliberately simple -- this is a PC-side pack for the Card Manager, not an on-disc OMSAT
-format, so it does not reuse omsat.binfmt's sector-aligned header):
-
-  bytes  0- 7  magic b"OMSATCVR"
-  bytes  8- 9  version, uint16 BE (=1)
-  bytes 10-11  reserved, 0
-  bytes 12-15  index_len, uint32 BE -- byte length of the index that follows the header
-  bytes 16-19  index_crc32, uint32 BE -- zlib.crc32 of the index bytes
-  bytes 20-23  data_off, uint32 BE -- always 32 + index_len; where the cover blobs start
-  bytes 24-27  build_date, uint32 BE (YYYYMMDD)
-  bytes 28-31  reserved, 0
-  bytes 32 .. 32+index_len       the index: UTF-8 JSON, no padding
-  bytes 32+index_len .. EOF      cover blobs, back to back; each entry's "offset" is relative to data_off
-
-Index JSON: {"version": 1, "codes": {"<product code>": [<entry>, ...]}}, entry =
-  {"source": "coverproject"|"retrohead2d"|"retrohead3d"|"libretro", "format": "jpeg"|"png",
-   "offset": int, "size": int, "width": int, "height": int, "crc32": int}
-A reader needs one seek per blob: absolute offset = header.data_off + entry["offset"]. Entries may share a blob.
-Task 18e: a code with no cover of its own region carries one entry with two more fields, "fallback_region" (the
-area letter U, J or E of the cover it shows) and "fallback_from" (the GAMES.DB key that cover belongs to; the code
-itself when the same title was found under another region's name), so the Card Manager can flag it.
-
-Lookups by name (Task 18e): the libretro DAT's Redump names for a key come first -- the Cover Project zip and
-libretro-thumbnails are both named that way -- then the GAMES.DB title plus each region name. Region fallback
-(user-approved): with no cover for the game's own regions, the same game (same title) under US, then JP, then EU.
-
-CLI: `python -m omsat.coverpack build|check|stats` (see each subcommand's --help)."""
+"""Baked cover pack for the Aether Card Manager (COVERS.PAK) -- M-art-pack Task 1."""
 from __future__ import annotations
 
 import argparse
@@ -102,7 +59,7 @@ class CoverEntry:
 
 # --------------------------------------------------------------------------- finding covers (shared with cardbuild)
 
-FALLBACK_ORDER = ("U", "J", "E")                       # the user's order for another region's cover
+FALLBACK_ORDER = ("U", "J", "E")
 _LETTER_NAME = {"U": "USA", "J": "Japan", "E": "Europe"}
 
 
@@ -130,11 +87,6 @@ def dat_names(recs, aliases, dat_text: str | None) -> dict[str, list[str]]:
 
 
 def list_names(recs, aliases, games_json: Path | None = GAMES_JSON) -> dict[str, list[str]]:
-    """GAMES.DB key -> the Redump names the Aether Online games list gives its base discs (base[].redump, matched by
-    product and region). They need no DAT, so an online game's cover is found offline and from a `git archive` source
-    tree too. Gungriffon II (Japan), T-4511G: GAMES.DB titles that key "Gungriffon II (Taisen Cable Doukonban)" (the
-    link-cable box of the same disc), so a lookup by title misses; its Redump name finds "Gungriffon II (Japan)".
-    The Card Manager's CardBuilder reads the same names (BuildOptions.OnlineGames)."""
     try:
         doc = json.loads(Path(games_json).read_text(encoding="utf-8")) if games_json else {}
     except (OSError, ValueError):
@@ -204,9 +156,6 @@ class CoverFinder:
         return self.remote.libretro(r.title_en, flags)
 
     def fallback(self, r):
-        """With no cover for `r`'s own regions: the same game's cover from US, then JP, then EU -- `r`'s own title
-        under that region's name, then each other record of the same title that carries that region. Returns
-        (image, src, source, letter, from_key) or None."""
         own = _letters(r.region_flags)
         for letter in FALLBACK_ORDER:
             if letter in own:
@@ -230,9 +179,6 @@ class CoverFinder:
 # --------------------------------------------------------------------------- encoding
 
 def encode_cover(img: Image.Image, long_side: int = LONG_SIDE) -> tuple[bytes, str, int, int]:
-    """Re-encode `img` for the pack: downscale (never upscale) so its long side is at most `long_side` px,
-    then JPEG q85 if it ends up fully opaque, PNG if any pixel keeps partial/zero alpha. Returns
-    (data, "jpeg"|"png", width, height) of the encoded image."""
     rgba = img.convert("RGBA")
     w, h = rgba.size
     scale = min(1.0, long_side / max(w, h))
@@ -340,8 +286,6 @@ def stats(index: dict) -> dict:
 # --------------------------------------------------------------------------- build (network + zip)
 
 def _retrohead3d(remote: RemoteArt, key: str):
-    """Same naming as omsat.artsrc.RemoteArt.retrohead (product code, MK- prefix for digit-form keys),
-    just the 3d/ box-render directory instead of 2d/ -- confirmed by listing both directories 2026-11-23."""
     for name in retrohead_names(key):
         url = RETROHEAD_3D + urllib.parse.quote(name + ".TGA")
         data = remote.get(url)
@@ -381,9 +325,8 @@ def build(gamesdb: bytes, covers_zip, out: Path, remote: RemoteArt | None = None
                 except Exception as ex:   # pragma: no cover - a corrupt member in the real archive
                     err(f"{r.key} coverproject: {type(ex).__name__}: {ex}")
 
-    # 2) retrohead2d, retrohead3d, libretro -- independent per-code HTTP lookups, fanned out across
-    # `workers` threads. RemoteArt.get() caches hits and misses as separate files per URL, so concurrent
-    # workers never touch the same cache file and a rerun after an interruption costs nothing.
+    # RemoteArt.get() caches hits and misses as separate files per URL, so concurrent workers never touch the
+    # same cache file and a rerun after an interruption costs nothing.
     net_results: dict[str, dict[str, Image.Image]] = {}
 
     def fetch_one(r):

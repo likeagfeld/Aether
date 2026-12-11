@@ -1,17 +1,4 @@
-/* menu/launcher/igrguard.c -- SYS_EXECDMP's guard (Astal, hardware 2026-11-23: A+B+C+Start at the title froze with no
- * in-game-reset colour, because the game GFS_Loads LOG/APT/BPT/TIT.BIN to 0x06002000, over the stub, and SYS_EXECDMP
- * still pointed into it). 0x0600026C points here, at OM_IGR_GUARD (0x060003C0, the BIOS copyright text, HWF-80),
- * never straight at the stub. The guard sums the stub home 0x06002800-0x06002D48; the arming code sealed the staged
- * image (om_igr_seal, igrcheck.c) so an intact stub sums to OM_IGR_SEAL.
- *  - intact: tail-jump to the stub (om_igr_entry, which masks interrupts and returns the console to Aether);
- *  - anything else (an overlay, a cleared .bss, one changed long, IGR never armed): mask interrupts and reset the
- *    console with SMPC SYSRES (command 0DH: SF = 1, then COMREG; HWF-53), re-issued every ~0.1 s (0x100000 dt/bf
- *    rounds at 28.6 MHz) in case an SMPC command of the game's was still in flight -- the console reset that
- *    In Game Reset = Off gave under CWX (B1, HWF-80), now the fallback under both loaders.
- * One output section (.igrguard, launcher.ld), exactly 64 bytes, position-dependent only through its two literals;
- * tools/sbuild.py check_igr_guard runs the linked bytes on a small SH-2 model (intact / overwritten / zeroed stub).
- * Under IGR_HOST_TEST the same decision is a C function over fake memory (menu/host-tests/test_igrguard.c).
- * BSD-3-Clause. */
+/* menu/launcher/igrguard.c -- SYS_EXECDMP's guard. BSD-3-Clause. */
 #include <stdint.h>
 #include "igr.h"
 
@@ -35,9 +22,6 @@ void om_igr_guard(void)
     }
 }
 #else
-/* OM_IGR_SEAL is 0xFFFFFFA5 = cmp/eq #-91; the count is (OM_IGR_STUB_END - OM_IGR_STUB) / 4 = 0x152 longs; COMREG
- * 0x2010001F = SF 0x20100063 - 0x44. The jmp's delay slot is the reset path's first instruction (stc sr,r0), which
- * the stub path executes harmlessly; COMREG is written in the bra's delay slot. */
 __asm__(
     "    .section .igrguard,\"ax\",@progbits\n"
     "    .global _om_igr_guard\n"

@@ -3,6 +3,7 @@
  * the rows filling their lists exactly at the small face's height, and every fixed string at its widest -- the spaced
  * labels with the widest meter beside them, the tabs, the save options (armed too), each footer's hints -- fitting the
  * box it is drawn in; then the date and size formats. BSD-3-Clause. */
+#include <ctype.h>
 #include "th.h"
 #include "pgeom.h"
 #include "psave.h"
@@ -28,6 +29,8 @@ static void disjoint(const int *set, int n)
             CHECK(apart(BX(set[i]), BX(set[k])));
         }
 }
+
+char om_act_letter(uint8_t act) { return om_btn_letter(act); }   /* folders.c's, the default map */
 
 int main(void)
 {
@@ -104,6 +107,30 @@ int main(void)
     for (i = 0; i < PF_N; i++) {
         if (om_pd_footer_w(&om_pd_footers[i]) > bw(PB_FOOT)) printf("footer %d too wide: %d\n", i, om_pd_footer_w(&om_pd_footers[i]));
         CHECK(om_pd_footer_w(&om_pd_footers[i]) <= bw(PB_FOOT));
+    }
+    for (i = 0; i < PF_N; i++) {   /* a mapped button is a badge, never a letter in a label ("L/R Page") */
+        const om_pd_footer *f = &om_pd_footers[i];
+        int h;
+        for (h = 0; h <= f->n; h++) {
+            const char *l = h < f->n ? f->left[h].label : f->right.label, *c;
+            for (c = l; *c; c++)
+                if (strchr("ABCXYZLR", *c) && (c == l || !isalpha((unsigned char)c[-1])) && !isalpha((unsigned char)c[1])) {
+                    printf("footer %d names a button in text: %s\n", i, l);
+                    CHECK(0);
+                }
+        }
+    }
+    {   /* the Cheats amounts' paging shows the Page up and Page down badges, side by side */
+        const om_pd_footer *f = &om_pd_footers[PF_CHEAT_VARS];
+        CHECK_INT(f->n, 4);
+        CHECK_INT(f->left[2].key, OM_PDK_PGUP); CHECK_STR(f->left[2].label, "");
+        CHECK_INT(f->left[3].key, OM_PDK_PGDN); CHECK_STR(f->left[3].label, "Page");
+    }
+
+    {   /* the sentences' codes: Play, Back, Filter, Favorite */
+        char k[8];
+        om_pd_keys(k, sizeof k, "\1\2\3\4.");
+        CHECK_STR(k, "ABZX.");
     }
 
     om_pd_bup_date(0, d);                        CHECK_STR(d, "01/01 00:00");

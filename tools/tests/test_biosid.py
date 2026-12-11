@@ -14,7 +14,7 @@ BIOS_DIR = Path(r"D:\Sega Saturn BIOS")
 
 def test_table_unique():
     crcs = [r.crc for r in biosid.TABLE]
-    assert len(crcs) == len(set(crcs)) == 9     # 11 files, 2 byte-identical pairs (measured 2026-11-20)
+    assert len(crcs) == len(set(crcs)) == 9
 
 
 @pytest.mark.skipif(not BIOS_DIR.is_dir(), reason="BIOS folder not on this machine")

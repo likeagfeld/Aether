@@ -99,9 +99,10 @@ With a NetLink modem and a DreamPi, the **Aether Online** row at the top of the 
 
 <img src="docs/images/online-popup.webp" width="480" alt="The Aether Online popup">
 
-Online, you land in the **lobby**: rooms on the left, each with its game's cover, and free players on the right. **New room** opens a room of your own at once; pick its game in the room (A on your seat, or Y), then Start. A on a room offers **Play**, **Watch** or **Cancel**. A room can be public or private (invite only), and holds up to 16 people: the game sets how many play, and the rest wait their turn or watch.
+Online, you land in the **lobby**: rooms on the left, each with its game's cover, and free players on the right. **New room** opens a room of your own at once; pick its game in the room with Y, then Start. A on a room offers **Play**, **Watch** or **Cancel**. A room can be public or private (invite only), and holds up to 16 people: the game sets how many play, and the rest wait their turn or watch.
 
 - **The room screen.** The seats, a numbered **NEXT UP** line and **WATCHING**, each with its count. Everyone shows signal bars and a ping, and long lists and names scroll.
+- **Room settings.** **Room** (Public or Private) and **Delay** (the input delay) are rows at the top right of the room. The host moves up from the seats to reach them, seated or watching, and changes one with Left, Right or A. Everyone else sees them there.
 - **Seats and Ready.** Take an open seat with A, then press Y when you're ready. The host picks the game, can move players between seats, and presses Start.
 - **Everyone starts together.** After the host's Start, every Saturn in the room counts down 5 seconds, listing every seated player, and boots the game at the same time.
 - **Play, watch or wait your turn.** See [below](#play-watch-or-wait-your-turn).
@@ -217,7 +218,7 @@ These are the words the online screens use; press R on one in the menu to see it
 
 | Button | Online |
 |---|---|
-| A | Open a room or invite a player. In a room: on an open seat, take it; on yourself, Ready, Watch, or join or leave the wait line; on another player (host), move or remove them |
+| A | Open a room or invite a player. In a room: on an open seat, take it; on yourself, Watch, or join or leave the wait line; on another player (host), move or remove them; on Room or Delay (host), change it |
 | Y | Ready / Not ready (in a seat) |
 | Start | Start the game (host) |
 | X | All players (lobby), watch (on a room), invite (host, in a room) |
@@ -226,7 +227,7 @@ These are the words the online screens use; press R on one in the menu to see it
 | C | Disconnect (lobby) |
 | A+B+C+Start (in a game) | Leave the game; the host ends it for everyone |
 
-You can remap the buttons in Settings > Controls.
+You can remap the buttons in Settings > Controls: press A or Right on an action, then the button you want (A, B, C, X, Y, Z, L or R). If another action had it, the two swap and a message says which one moved. Start, or 5 seconds without a press, cancels; Reset all, reached and run with the D-pad alone (Up from Play, then Right), puts every button back. Online and the popups follow your buttons too, and their hints show them. Start, the D-pad and the button combos above never change.
 
 ## Command line
 

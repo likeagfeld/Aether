@@ -1,5 +1,3 @@
-"""Folders-hang gate (.superpowers/sdd/2026-11-18-m3-library-themes-music/debug-folders-vdp1-hang.md):
-sbuild.check_sgl_tables, RED on the measured misaligned om_tex addresses and GREEN on an aligned one."""
 from __future__ import annotations
 
 import sys
@@ -11,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import sbuild  # noqa: E402
 
 
-@pytest.mark.parametrize("addr", [0x060190DE, 0x0601988E])   # measured: --app-fake and --app at 9638123
+@pytest.mark.parametrize("addr", [0x060190DE, 0x0601988E])
 def test_misaligned_texture_table_is_red(addr):
     with pytest.raises(SystemExit, match="not 4-byte aligned"):
         sbuild.check_sgl_tables({"_om_tex": addr, "_om_v1_cmd": 0x06019100})

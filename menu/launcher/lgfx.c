@@ -1,6 +1,4 @@
-/* menu/launcher/lgfx.c -- see lgfx.h. Registers: VDP2_Manual (HWF-09, -28, -29, -30, -49), SCU DMA level 0 (HWF-50);
- * the background player follows menu/views/loading.c (one frame decoded in place in HWRAM, moved by DMA to the hidden
- * bitmap, the bitmap base flipped in a V-blank). BSD-3-Clause. */
+/* menu/launcher/lgfx.c -- see lgfx.h. BSD-3-Clause. */
 #include <string.h>
 #include "lgfx.h"
 #include "lgap.h"
@@ -97,8 +95,7 @@ static uint32_t ticks_us(uint16_t t)
 }
 static uint16_t s_frc_last;
 static uint32_t clock_step(void)
-{   /* microseconds since the last call, added to s.us (a gap over one FRC wrap, ~19 ms at clock/8, ~312 ms at the save
-     * swap's clock/128, counts short) */
+{
     uint16_t t = frc();
     uint32_t us = ticks_us((uint16_t)(t - s_frc_last));
     s.us += us;
@@ -107,7 +104,7 @@ static uint32_t clock_step(void)
 }
 static int in_vblank(void) { return (TVSTAT & 0x0008) != 0; }
 static void wait_vblank(void)
-{   /* the next V-blank's start, bounded (~20 ms) */
+{
     uint16_t t0 = frc();
     int low = !in_vblank();
     while (ticks_us((uint16_t)(frc() - t0)) < 18000u) {
@@ -169,7 +166,7 @@ static void file_close(void)
 
 /* --- the menu's copy (loadbg.h om_lbp) ----------------------------------------------------------------------------- */
 static void purge_lines(const uint8_t *p, uint32_t n)
-{   /* SH7604 8.4.7 associative purge (HWF-50): a longword write to address + 0x40000000 invalidates that 16-byte line */
+{
     uint32_t a = (uint32_t)(uintptr_t)p & ~15u, e = (uint32_t)(uintptr_t)p + n;
     for (; a < e; a += 16u)
         *(volatile uint32_t *)(uintptr_t)((a & 0x1FFFFFFFu) | 0x40000000u) = 0;
@@ -187,8 +184,7 @@ static void dma_poll(void)
     s.fe = 0;
 }
 static int fetch(uint32_t e)
-{   /* entry e from sound RAM to its home in OM_LG_FILE, by SCU DMA level 0 (HWF-50: indirect, 0x102 for Work RAM-H,
-     * as loading.c stages its entries): 1 started, 0 the level is busy, < 0 never (an entry the layout cannot hold) */
+{
     const uint8_t *x = s.g.index + 12u * e;
     om_lbp_piece pc[2];
     uint32_t np, k, *t = (uint32_t *)OM_CT(FTBL);
@@ -231,8 +227,8 @@ static int fetch_now(uint32_t e)
     dma_poll();
     return have(e) ? 0 : -1;
 }
-/* the menu's copy, if its descriptor holds: the HWRAM part moved to OM_LG_FILE, the head checked; 0, else < 0 (the
- * card then, as before). A later start in the same run uses what is in OM_LG_FILE (the source was moved over) */
+/* The menu's copy, if its descriptor holds: the HWRAM part moved to OM_LG_FILE, the head checked; 0, else
+ * < 0 (the card then, as before). */
 static int pre_open(void)
 {
     if (!s_res.ok) {
@@ -334,11 +330,7 @@ static uint16_t us_ticks(uint32_t us)
     return (uint16_t)(t > 0xFFFFu ? 0xFFFFu : t);
 }
 
-/* the player's phases, as far as they go now: at most one flip, then the next frame's decode and its DMA started.
- * mode (lgread.h): PUMP decodes up to OM_LGR_DEC_US and may wait for a late frame's V-blank; with the menu's copy
- * (s.pre) the swap's chances (CHANCE) only flip and start DMAs, and the card's waits (HOOK) decode in slices that end
- * once (*stop & bit) -- the card answered, or the V-blank began -- checked every OM_LGR_BATCH ops. Returns 1 if it
- * decoded. One call takes every step it can (hardware 2026-11-27: one phase a call took three calls a frame) */
+/* Returns 1 if it decoded. */
 static int play(int mode, volatile uint16_t *stop, uint16_t bit)
 {
     uint32_t period = s.g.fps == 60u ? 16000u : 32000u;
@@ -397,8 +389,7 @@ static int play(int mode, volatile uint16_t *stop, uint16_t bit)
 }
 
 static int pump(int mode, int reads, volatile uint16_t *stop, uint16_t bit)
-{   /* reads: 0 none, 1 one 2 KB read (a caller every V-blank: the editors), 2 the launch's share (lgread.h); none
-     * at all with the menu's copy */
+{
     uint32_t dt;
     int did = 0;
     if (!om_lg_on || s.busy) return 0;

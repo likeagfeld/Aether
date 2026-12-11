@@ -1,6 +1,3 @@
-"""omsat.igrfit: under JHL, does a game's IP leave room for the in-game reset and the cheats (menu/launcher/igrcheck.c
-om_igr_place, mirrored), and the shipped per-game fact (tools/data/cheats/jhl_fit.json -> CHEATS.PAK record flags)
-the menu's Launch Options read before the launch. Shapes from the 81 large IPs on the sample card (see the commit)."""
 import json
 import sys
 from pathlib import Path
@@ -75,9 +72,6 @@ def test_stamp_sets_the_record_flags():
 
 
 def test_the_committed_fit_and_pak_agree():
-    """every game jhl_fit.json says "none" (and every vector-gone game of jhl_places.json) carries G_JNOCH in the
-    committed CHEATS.PAK, every "either" game G_JONE, every "cheats" game the pair G_JNOIGR (Gungriffon), and no other
-    record either flag"""
     fit = json.loads(f.FIT_PATH.read_text(encoding="utf-8"))["games"]
     places = json.loads(cp.JHL_PLACES_PATH.read_text(encoding="utf-8"))["games"]
     recs = cp.read_pak(kc.PAK_PATH.read_bytes())
@@ -93,10 +87,6 @@ def test_the_committed_fit_and_pak_agree():
 
 
 def test_measured_cwx_failures_carry_nocwx():
-    """2026-11-30 (user): Saturn Bomberman (USA) 81070 and Worldwide Soccer (USA) 81105 show "CHEATS NOT SUPPORTED FOR
-    THIS GAME": JHL cannot arm them (the game resets the vectors / no room in the IP) and the CWX sweep measured the
-    cheats failing with a clean no-cheats control (tools/data/cheats/cwx_nocheat.json). G_NOCWX, with G_JNOCH, is
-    what menu/src/cheatpak.c om_cp_notice reads as not supported on any loader."""
     def rec():
         return cp.Record(0x06000914, 0xC305, cp.G_MASTER | cp.G_CWX, 0, 8, [cp.Cheat("Unl", 0, [(0x06001000, 1, 1)])])
     recs = {"A": rec(), "B": rec()}

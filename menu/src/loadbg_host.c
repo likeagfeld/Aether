@@ -1,6 +1,4 @@
-/* menu/src/loadbg_host.c -- the parts of loadbg.h only the host tests and tools use (Task 13c round 3): the changed-run
- * walker and om_lbg_need. Kept out of the Saturn builds (tools/sbuild.py skips *_host.c) so the menu's HWRAM does not
- * carry them; the menu stages, decodes and DMAs whole frames (menu/views/loading.c). BSD-3-Clause. */
+/* menu/src/loadbg_host.c -- the parts of loadbg.h only the host tests and tools use. BSD-3-Clause. */
 #include "bootanim.h"
 #include "loadbg.h"
 #include "om_fmt.h"
@@ -21,7 +19,7 @@ void om_lbg_it_init(om_lbg_it *it, const om_lbg_play *p)
 }
 
 int om_lbg_it_next(om_lbg_it *it, const om_lbg *g, uint32_t *row, uint32_t *col, uint32_t *n)
-{   /* op headers only (the file was validated by the decode that just ran); row/col tracked without a division */
+{
     uint32_t w = g->w;
     while (!it->left) {                                       /* the next op that changed pixels */
         uint32_t b, v, ln, op;

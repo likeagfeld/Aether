@@ -40,10 +40,6 @@ const om_box_pair om_box_layered[] = {
     P(LD_SHADOW, LD_COVER_SQ),
     P(LD_REFL, LD_COVER_TALL),   /* the reflection starts under the tilted cover's lower edge */
     P(LD_REFL, LD_SHADOW),
-    /* Task 1's wider version tag (menu/ui/vertag.c: "FARKUS 0.1" needs 48 px, not "v0.1"'s 17) moved VERTAG's x0 to
-     * 248, a 7x2 px bounding-box corner into ISTL_TEXT's (248-254, 187-188) -- never ink: the counts line's lowest
-     * row is 178 (OM_ISTL_CNT_MID + mid - asc + height - 1, test_layout's own check) and the progress bar's right
-     * column is 210 (OM_ISTL_BAR_X1), both short of the corner on every axis that matters. */
     P(VERTAG, ISTL_TEXT),
 };
 const uint32_t om_box_layered_count = sizeof om_box_layered / sizeof om_box_layered[0];
@@ -88,8 +84,7 @@ const om_ui_text om_ui_fixed[] = {
     F("In Game Reset", SMALL, OV_LABEL, FIT),
     F("Manage / Import Saves", SMALL, OV_BAR, FIT),   /* the same */
     F("About", SMALL, OV_LABEL, FIT),
-    F("Pad", SMALL, OV_LABEL, FIT),              /* the static controller-compat row; its default value
-                                                   * (no compat note) is "Default" (k_pg3[0]), already in this table */
+    F("Pad", SMALL, OV_LABEL, FIT),
     F("Reset to defaults", SMALL, OV_LABEL, FIT),
     F("Press A again", SMALL, OV_LABEL, FIT),
     F("Default \xE2\x80\xBA", SMALL, OV_VALUE, FIT),          /* Cheats: its value, then the arrow that opens it */
@@ -144,10 +139,12 @@ const uint8_t om_ui_hint_act[OM_NHINTS] = { OM_ACT_OK, OM_ACT_BACK, OM_ACT_FAV, 
 
 void om_ovhint_text(char *out, uint8_t which, const om_remap *m)
 {   /* '\1' = the mapped OK, '\2' = Back, '\3' = Filter; every other byte as is */
-    static const char *const k_tpl[4] = { "L/R or \1: change", "\xC2\xB7 \2/Start: close, save",
-                                          "L/R move \xC2\xB7 \1 toggle", "\xC2\xB7 \3/\2: close, apply" };
+    static const char *const k_tpl[OM_OVHINT_N] = { "L/R or \1: change", "\xC2\xB7 \2/Start: close, save",
+                                                    "L/R move \xC2\xB7 \1 toggle", "\xC2\xB7 \3/\2: close, apply",
+                                                    "\1/\xE2\x80\xBA set", "\xC2\xB7 \2 back \xC2\xB7 ST close",
+                                                    "Press a button", "\xC2\xB7 ST cancel" };
     static const uint8_t k_act[4] = { 0, OM_ACT_OK, OM_ACT_BACK, OM_ACT_FILTER };
-    const char *t = k_tpl[which < 4 ? which : 0];
+    const char *t = k_tpl[which < OM_OVHINT_N ? which : 0];
     uint32_t o = 0;
     for (; *t && o + 1 < OM_OVHINT_MAX; t++)
         out[o++] = (*t >= 1 && *t <= 3) ? om_btn_letter(m->btn[k_act[(uint8_t)*t]]) : *t;

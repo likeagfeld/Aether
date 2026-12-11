@@ -1,7 +1,5 @@
-/* switchboard: replaces XBAND OS on an XBAND disc. Connects, agrees role/seed/names
- * with the peer switchboard, then leaves the machine as XBAND OS does and enters the game.
- * With a helper (sbc.h) the name and game live on its control channel; otherwise, on a daemon
- * that speaks AT*NL (nlc.h), one call is kept across disc changes. */
+/* With a helper (sbc.h) the name and game live on its control channel; otherwise, on a daemon that speaks
+ * AT*NL (nlc.h), one call is kept across disc changes. */
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -226,7 +224,6 @@ static void wait_frames(uint32_t n)
 
 /* ---- the pad (smpcpad.c) ---- */
 
-/* Either port's digital or 3D pad; the bench's virtual pad may sit on port 2. */
 static uint16_t pad_read(void)
 {
     if (!smpc_idle()) return 0;
@@ -507,6 +504,7 @@ static agree_t session(bool master, const char* number, uint32_t* seed, char pee
     cfg.dial_number = number;
     cfg.dial_timeout_secs = master ? 40 : 150;
     cfg.advanced.use_irq = false;
+    cfg.advanced.fixed_baud_divisor = SB_UART_DIVISOR;
     if (saturn_io_init(&cfg) != SATURN_IO_OK) { fail("INIT FAILED", ""); return AGREE_NO_CALL; }
 
     saturn_io_status_t st = saturn_io_connect();
@@ -539,8 +537,8 @@ static void legacy_session(bool master, const char* number)
     saturn_io_shutdown();
 }
 
-/* Set when a helper dial found a line that never answered, or a call left up was not the helper's: a helper may be
- * there, its line still taken by the call a reset dropped (a DreamPi notices that only ~20 s later). */
+/* Set when a helper dial found a line that never answered, or a call left up was not the helper's: a
+ * helper may be there, its line still taken by the call a reset dropped (a DreamPi notices that only ~20 s later). */
 static bool g_helper_expected;
 static bool helper_call_again(int tries);
 static bool to_satiator(void);
@@ -643,7 +641,6 @@ static void ltitle(line_t* l, uint32_t id)
     ls(l, "GAME "); lx(l, id, 8);
 }
 
-/* "#10*0*0*22#" reads as 10.0.0.22; anything else as dialled. */
 static void lnumber(line_t* l, const char* n)
 {
     int len = (int)strnlen(n, 23), stars = 0;
@@ -672,6 +669,7 @@ static bool link_open(void)
     cfg.on_frame = on_frame;
     cfg.mode = SATURN_IO_MODE_ANSWER;
     cfg.advanced.use_irq = false;
+    cfg.advanced.fixed_baud_divisor = SB_UART_DIVISOR;
     if (saturn_io_init(&cfg) != SATURN_IO_OK) return false;
     if (saturn_io_open() != SATURN_IO_OK) { saturn_io_release(); return false; }
     g_open = true;
@@ -789,6 +787,7 @@ static bool helper_dial(void)
     cfg.dial_number = SB_HELPER_CODE;
     cfg.dial_timeout_secs = 30;
     cfg.advanced.use_irq = false;
+    cfg.advanced.fixed_baud_divisor = SB_UART_DIVISOR;
     cfg.advanced.clock_ms = dial_clock;
     if (saturn_io_init(&cfg) != SATURN_IO_OK) return false;
     g_open = true;
@@ -2335,8 +2334,6 @@ static void pn_start(const sb_start_t* s)
     if (g_helper) panel_message(&PN, "Online", g_result);
 }
 
-/* Back to the Satiator menu (the panel's exit, or R11's LOAD of SB_PICK_LOBBY after we left a game); returns only if
- * the Satiator menu did not load: the panel says why and calls the helper again. */
 static void pn_to_satiator(void)
 {
     panel_busy(&PN, "Back to the Satiator menu...");

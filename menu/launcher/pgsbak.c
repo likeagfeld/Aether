@@ -1,8 +1,4 @@
-/* menu/launcher/pgsbak.c -- see pgsbak.h. Runs once per launch (the backup) or once per
- * user request (the import), never per frame. SD calls follow pgsrun.c's discipline: one file or one listing open at a
- * time, a listing read in full before any file in it is opened (satfs.c, HWF-22), names handed to libsatiator from
- * 4-aligned buffers (satiator.c buffer_xfer; s_rename copies both names itself). Every rc is compared with its success
- * value. BSD-3-Clause. */
+/* menu/launcher/pgsbak.c -- see pgsbak.h. BSD-3-Clause. */
 #include <string.h>
 #include "carddir.h"
 #include "om_fmt.h"
@@ -100,9 +96,6 @@ static void pg_file(const char *path, uint32_t total)
     s_pg.file_total = total;
     emit();
 }
-/* the user's cancel (B held, lseq.c), asked only between files and between games: the file in flight is finished
- * (written as .IMP, verified, renamed) before it is asked, so nothing is left half-written; a run again copies only
- * what is missing (the import is idempotent) */
 static int stop(void) { return E && E->cancel && E->cancel(); }
 static void pg_saves(uint32_t n)
 {
@@ -129,18 +122,12 @@ static int sd_mkdir(const char *p) { int rc; om_yield(); rc = s_mkdir(al(p)); re
 /* a folder's .BUP names and the records they hold (decoded headers); names of OM_PGS_FNAME or more are never ours */
 typedef struct { char file[DMAX][OM_PGS_FNAME]; char rec[DMAX][12]; uint32_t n; int scanned, over; } fold_t;
 typedef struct { char n[48][OM_PGS_FNAME]; uint32_t c; } bl_t;   /* a folder's .BUP names (place_high) */
-/* the versions imported into _GENERAL (Kai's LATEST), never loaded -- recorded on
- * GENLIST.TXT's "I <id> ..." line, so the general set's next archive keeps one that differs from the console's as an
- * alternate (pgsrun.c cand_act) even with no "R" list */
 #define GIMP_MAX 128u
 /* the name lists: Kai's and Rings' folders, Aether's own (import_all) */
 #define NKA 384u
 #define NRB 192u
 #define NRC 192u
 #define NVV 256u
-/* the import's work tables in one block: om_pgs_import's own (static; its name pool in the arena's backup-library
- * buffers, which an import makes no BUP call with), or om_pgs_import_pick's caller's, pool included (pgsbak.h:
- * POPUP.BIN keeps them out of its .bss, and the backup library the save manager initialized is never touched) */
 typedef struct {
     fold_t dst, q, alt;                               /* alt: a slot's ALT/ (fix I8) */
     char skip[4096];                                  /* every save file left out: "skipped <why> <path>" lines */
@@ -157,8 +144,7 @@ _Static_assert(sizeof(imp_w) % 4u == 0, "the pool after the tables stays 4-align
 _Static_assert(sizeof(imp_w) + (NKA + NRB + NRC + NVV) * NAMEW <= OM_PGS_IMP_WORK, "pgsbak.h OM_PGS_IMP_WORK");
 static imp_w *W;
 
-/* the folder chain this run last made (import speed, 2026-11-24, W->made): a folder made, or found, once in a run is
- * not asked for again -- every s_mkdir walks the card from its root. Reset at the start of each import. */
+/* Reset at the start of each import. */
 static int made(const char *t, uint32_t i)
 {   /* t (i chars) is W->made or one of its parent folders */
     return !strncmp(W->made, t, i) && (W->made[i] == '/' || !W->made[i]);
@@ -220,10 +206,8 @@ static int read_at(const char *p, uint32_t off, uint32_t n, uint32_t *buf)
 }
 static int read_head(const char *p, uint32_t off, uint32_t n) { return read_at(p, off, n, s_io); }
 
-/* 1 when len bytes at pa+oa equal len bytes at pb+ob; < 0 on an error. One file open at a time, in pieces of
- * CMPPIECE through E->rec and E->chk (free whenever a compare runs: every caller compares before it loads E->rec, and
- * put_big after its last piece). Import speed, 2026-11-24: it used to reopen both files for every 2 KB -- a 512 KB
- * cart save cost 512 path walks from the card's root (~700 entries on the user's exFAT card) for its verify alone. */
+/* One file open at a time, in pieces of CMPPIECE through E->rec and E->chk (free whenever a compare runs:
+ * every caller compares before it loads E->rec, and put_big after its last piece). */
 static int read_span(const char *p, uint32_t off, uint32_t n, uint8_t *buf);
 #define CMPPIECE 32768u
 static int same_bytes(const char *pa, uint32_t oa, const char *pb, uint32_t ob, uint32_t len)
@@ -239,8 +223,6 @@ static int same_bytes(const char *pa, uint32_t oa, const char *pb, uint32_t ob, 
     return 1;
 }
 
-/* 1 when the .BUP files pa (header ha) and pb (header hb) hold the same record version: the same date and datasize and
- * byte-identical data (the 64-byte headers differ between writers: Kai's save_id and 0x34 date, the stats) */
 static int same_rec(const char *pa, const uint8_t *ha, const char *pb, const uint8_t *hb)
 {
     uint32_t ds = get32(ha + 0x2C);
@@ -248,9 +230,6 @@ static int same_rec(const char *pa, const uint8_t *ha, const char *pb, const uin
     return same_bytes(pa, OM_BUP_HDR, pb, OM_BUP_HDR, ds);
 }
 
-/* =================================================================================================================
- * IMPORT (on request only; Kai's and Rings' copies of one game merged, newest intact wins)
- * ================================================================================================================= */
 static om_pgs_imp *RI;
 /* the picked games (om_pgs_import_pick: IMPORT.SEL's form, impscan.h), or NULL: every game */
 static const char *s_selt;
@@ -408,9 +387,6 @@ static int put_new(fold_t *f, const char *abs, const char nm[12], uint32_t len)
     return 0;
 }
 
-/* a file of any size copied in pieces of BIGPIECE (rec + chk, which merge never needs at once here):
- * each piece read with the source alone open, then appended with the temporary file alone open (sdwrite.h
- * om_sdw_write_at; one file open at a time), the whole compared with its source, then renamed into the folder */
 #define BIGPIECE (32u * OM_SDW_CHUNK)                 /* 65,408 B: every chunk a multiple of 4 but the file's last */
 static int read_span(const char *p, uint32_t off, uint32_t n, uint8_t *buf)
 {
@@ -456,8 +432,6 @@ static int put_big(fold_t *f, const char *abs, const char nm[12], const char *sr
         if (!k) break;
         beat(k);
     }
-    /* the read-back (import speed, 2026-11-24): the copy against the CRC-32 of the source bytes it was written from --
-     * the check sdwrite.c's verify makes (sdwrite.h) -- instead of reading the source a second time */
     for (off = 0, c2 = 0; off < len; off += k) {
         k = len - off > CMPPIECE ? CMPPIECE : len - off;
         if ((rc = read_span(q, off, k, E->rec)) != 0) return rc;
@@ -481,9 +455,6 @@ static void progress(const char *what)
     E->say(t);
 }
 
-/* SAVES/<dest>[/0n]: every source's records; per record the newest intact copy (§5.16 om_bup_prefer) is copied in
- * unless the folder's current set (savegen.h) already holds that record (byte-identical: present; different: a
- * conflict, the Aether save is never written over); a losing copy that differs from the winner is copied to SAVES/_QUARANTINE/IMPORT/<dest>[/0n] */
 static int merge_class(uint8_t cls, const char *dst, const char *qd, const srcf *src, uint32_t ns);
 static int merge_slot(const char *dest, uint32_t slot, const srcf *src, uint32_t nsrc, uint16_t *subs, int alt)
 {
@@ -523,8 +494,7 @@ static int merge_slot(const char *dest, uint32_t slot, const srcf *src, uint32_t
             o2 = cat(o2, "/0"); *o2++ = (char)('0' + slot); *o2 = 0;
         }
     }
-    {   /* into the folder's current set (savegen.h), so the launcher loads what was imported; new names
-         * only -- nothing on the card is written over */
+    {
         char cur[PATHMAX];
         uint32_t g;
         if ((rc = om_gen_cur(dst, cur, &g, &W->gs)) != 0) return rc;
@@ -661,13 +631,6 @@ static void product_of(const char *f, char out[OM_GID_MAX + 1])
     if ((b = strchr(out, '[')) != 0) *b = 0;
 }
 
-/* user decision 2026-11-23: a Rings [SLOT10]..[SLOT19] folder of a game (Aether has 10 slots) goes
- * into the game's slot that already holds one of its saves byte for byte (a run again, a resume after a cut); else
- * into the lowest empty slot, 1..9, then 0; else, every slot full, into slot 0's current set's ALT/ as alternates
- * (never loaded, never lost). Inside the slot the usual merge rules apply.
- * Hardware 2026-11-25 (Policenauts, Panzer Dragoon Saga: their only saves in Rings' [SLOT19]): a game with no saves
- * in any of its 10 slots gets the high slot in slot 0, the slot a launch uses by default (the Slot row's 0) -- in
- * slot 1 no launch the user had not set up found it, and the game offered only "New game". */
 static int bl_ent(void *ctx, const char *nm, int len, int isdir, uint32_t size)
 {
     bl_t *b = (bl_t *)ctx;
@@ -678,10 +641,8 @@ static int bl_ent(void *ctx, const char *nm, int len, int isdir, uint32_t size)
     if (b->c < 48) b->c++;
     return 0;
 }
-/* which of a high Rings slot's (src) and an Aether slot's (dir) saves match,
- * by record version (same_rec): OURS when every save of src is in dir (a run again), or dir holds saves and every one
- * of them is one of src's (a resume after a cut placed part of it). One unchanged record shared with a slot in use (an
- * options save) is neither: that slot is not this high slot's. */
+/* One unchanged record shared with a slot in use (an options save) is neither: that slot is not this high
+ * slot's. */
 #define HS_SRC_IN_DIR 1
 #define HS_DIR_IN_SRC 2
 static int match_set(const bl_t *x, const char *xd, const bl_t *y, const char *yd)
@@ -749,10 +710,7 @@ static int place_high(const char *dest, const srcf *h)
 
 /* Rings' slot folder entries are "<n><raw id>" (n = '1'..'9') */
 static int import_product1(const char *P)
-{   /* a folder Aether already uses for this product is sticky. A Kai region folder D goes to
-     * SAVES/D when Aether has D; else, when Aether reads its product-only SAVES/<P> (it has P and not D), into P --
-     * never creating D, which would change the launcher's pick (pgsplan.h want_po); else to a new SAVES/D. Product-only
-     * sources (Rings' id folder, Kai's <P>) go into every folder a region of the game reads. */
+{
     char f[OM_GID_MAX + 1], d[OM_PGS_DIR];
     typedef struct { const char *name; int kr[8]; uint32_t nkr; } dst_t;
     dst_t dl[64];
@@ -868,8 +826,6 @@ static int first_of(const char *P, uint32_t list_i, uint32_t idx)
     return 1;
 }
 
-/* GENLIST.TXT (pgsrun.h OM_PGS_GENLIST): its "R"/"A" lines kept, the "I" line = the old one plus W->gimp (a state file,
- * replaced with om_sdw_replace; a cut before it: the next import notes the same versions as present) */
 static int genlist_add(void)
 {
     static const char hx[] = "0123456789ABCDEF";
@@ -978,8 +934,7 @@ static int import_all(void)
     for (i = 0; i < s_ka.n; i++) { product_of(s_ka.v[i], d); if (d[0] && first_of(d, 0, i) && (rc = import_product(d))) return rc; }
     for (i = 0; i < s_rb.n; i++) { product_of(s_rb.v[i], d); if (d[0] && first_of(d, 1, i) && (rc = import_product(d))) return rc; }
     for (i = 0; i < s_rc.n; i++) { product_of(s_rc.v[i] + 1, d); if (d[0] && first_of(d, 2, i) && (rc = import_product(d))) return rc; }
-    {   /* Kai's SAVES/LATEST -- saves in no BRAM/<game> folder -- copy-only into _GENERAL (no game
-         * id; R1-safe). SAVES/2025 and the other SAVES/ folders (raw BRAM dumps) are never read. */
+    {
         srcf l;
         strcpy(l.path, OM_PGS_KAI_LATEST);
         l.kai = 1;
@@ -1099,9 +1054,6 @@ const char *om_pgs_import_first_skip(void)
     return t;
 }
 
-/* =================================================================================================================
- * BACKUP
- * ================================================================================================================= */
 typedef struct { uint32_t n; int idx[OM_PGS_LIST]; uint32_t body, crc; uint8_t hdr[OM_PGS_BAK_HDR]; } bk_t;
 static bk_t s_bk;
 static uint8_t s_rhdr[OM_BUP_HDR];
@@ -1210,9 +1162,6 @@ static int32_t bk_src(void *ctx, uint8_t *dst, uint32_t cap)
     return (int32_t)n;
 }
 
-/* generations live in shard folders, _BACKUP/<sss>/<seq>-<date>.BKP (sss = seq / 100, three digits), so
- * no listing holds more than the shard names and one shard's 100 generations; the flat _BACKUP/<seq>... files written
- * before Task 24b are read too. Nothing is ever deleted here. */
 typedef struct { uint32_t max, best; int shard; char name[32]; } gl_t;
 static int add_gen(void *ctx, const char *nm, int len, int isdir, uint32_t size)
 {
@@ -1233,8 +1182,6 @@ static int add_gen(void *ctx, const char *nm, int len, int isdir, uint32_t size)
     return 0;
 }
 
-/* swap speed, part 2: the backup inside a save swap whose run took env.rel (pgsrun.c: the working folder is /aether)
- * names its folders from there; elsewhere (no swap) absolute. Set by om_pgs_backup from its env. */
 static uint8_t s_bk_rel;
 static const char *BK(const char *abs) { return s_bk_rel ? abs + (sizeof OM_CARD_ROOT - 1) : abs; }   /* past "/aether/" */
 void om_pgs_backup_rel(int on) { s_bk_rel = (uint8_t)(on != 0); }
@@ -1244,9 +1191,7 @@ static void shard_dir(char *out, uint32_t seq)
     cat_u(o, seq / 100u, 3);
 }
 
-/* a generation's header into s_io: its record count, or < 0. Swap speed (hardware 2026-11-24): one open -- the
- * "unchanged" check compares the header's count, body length and body CRC only, so the table is not read (it was, in
- * 2 KB pieces, each its own open: every open walks the card from its root) */
+/* A generation's header into s_io: its record count, or < 0. */
 static int gen_head(const char *p)
 {
     int rc;
@@ -1294,8 +1239,6 @@ int om_pgs_backup(const om_pgs_env *e, const char *date, om_pgs_bak *r, char not
         if (max >= 99999u) { rc = OM_E_FULL; goto out; }
         r->seq = max + 1u;
         shard_dir(p, r->seq);
-        /* swap speed: the folders are made only when a generation is written, and only those the listing did not show
-         * (an absent _BACKUP lists nothing; a shard listed exists) -- every mkdir walks the card from its root */
         if (g.shard < 0 && !g.max
             && ((rc = sd_mkdir(BK("/aether/SAVES"))) != 0 || (rc = sd_mkdir(BK(OM_PGS_BAK_DIR))) != 0))
             goto out;

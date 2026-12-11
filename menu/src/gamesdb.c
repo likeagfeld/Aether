@@ -5,8 +5,6 @@
 #include "yield.h"
 
 #define REC 44u                             /* SPEC §5.3.1 record size */
-/* SPEC §5.3.1: the table is at offset 64 and every record field is aligned, so on the Saturn (big-endian, buf at
- * OM_LW_GAMESDB) a field is one aligned load; open refuses any other table offset before the first such load */
 #ifdef __sh__
 #define BE32(p) (*(const uint32_t *)(const void *)(p))
 #define BE16(p) (*(const uint16_t *)(const void *)(p))
@@ -30,9 +28,6 @@ int om_gamesdb_open(om_gamesdb *db, const uint8_t *buf, uint32_t len)
     int rc = om_header_read(buf, len, len, "OMSATGDB", &h);   /* version 2 only: a v1 file is OM_E_VERSION */
     if (rc)
         return rc;
-    /* compare by division, never by multiplication -- see menu/src/artpak.c's identical
-     * fix for the overflow this avoids (h.count is attacker-controlled; `REC * h.count` wraps mod 2^32).
-     * h.table_size is already bounded by om_header_read's om_in_range checks. */
     if (h.table_size % REC != 0 || h.table_size / REC != h.count)
         return OM_E_TABLESIZE;
     if (h.table_off != 64)                  /* aligned records (BE32 above) */

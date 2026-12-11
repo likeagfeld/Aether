@@ -1,5 +1,3 @@
-"""sbuild.check_igr must see every literal the stub and hook load, including the ones objdump
-labels with a symbol ("! 2000c0 <_memcpy>"), and reject any that points outside the stub/hook and the register list."""
 import sys
 from pathlib import Path
 
@@ -58,7 +56,6 @@ def test_pool_words_are_not_instructions():
 
 
 def test_stub_not_filling_its_home_is_rejected():
-    """Astal (2026-11-23): the stub image must reach 0x06002D48, whose last long is the seal SYS_EXECDMP's guard checks."""
     with pytest.raises(SystemExit, match=r"does not fill"):
         sbuild.check_igr(dict(SYMS, ___igr_stub_end=0x06002BC4), sbuild.igr_facts(STUB_OK), sbuild.igr_facts(HOOK_OK))
     with pytest.raises(SystemExit, match=r"runs into the seal word"):
@@ -68,8 +65,6 @@ def test_stub_not_filling_its_home_is_rejected():
 
 
 def test_hook_literal_into_itself_is_rejected():
-    """0.2 (large IPs): the hook is staged wherever om_igr_place finds room, so a literal that points into its own
-    linked section (as ___igr_hook_end did) would read the wrong bytes: the hook must be position-free (mova)."""
     own = HOOK_OK + " 600970e:\td1 0b       \tmov.l\t6009738 <_om_igr_hook+0x30>,r1\t! 6009758 <___igr_hook_end>\n"
     with pytest.raises(SystemExit, match=r"position-free"):
         sbuild.check_igr(SYMS, sbuild.igr_facts(STUB_OK), sbuild.igr_facts(own))
@@ -95,3 +90,24 @@ def test_the_eraser_loads_only_the_bios_read_vector():
     out = ERASE_OK + " 6009fac:\taf fe       \tbra\t6009700 <_om_igr_hook>\n"
     with pytest.raises(SystemExit, match=r"eraser branches"):
         sbuild.check_igr(syms, sbuild.igr_facts(STUB_OK), sbuild.igr_facts(HOOK_OK), erase=sbuild.igr_facts(out))
+
+
+RETURN_LITS = """
+ 6002806:\td2 4d       \tmov.l\t6002d04 <_om_igr_run+0x220>,r2\t! 25d00004
+ 6002808:\td2 4c       \tmov.l\t6002d0c <_om_igr_run+0x228>,r2\t! 25fe0010
+ 600280a:\tdd 3e       \tmov.l\t6002d1c <_om_igr_run+0x238>,r13\t! 20200000
+ 600280c:\td1 2e       \tmov.l\t6002d24 <_om_igr_run+0x240>,r1\t! 2027f000
+ 600280e:\td2 2c       \tmov.l\t6002d2c <_om_igr_run+0x248>,r2\t! 200000 <_lstart>
+ 6002810:\td1 2c       \tmov.l\t6002d30 <_om_igr_run+0x24c>,r1\t! 6000000
+"""
+
+
+def test_the_return_without_sysres_names_only_its_registers():
+    sbuild.check_igr(SYMS, sbuild.igr_facts(STUB_OK + RETURN_LITS), sbuild.igr_facts(HOOK_OK))
+    for asr0 in ("25fe00b0", "5fe00b0"):
+        leak = STUB_OK + f" 6002812:\td1 2c       \tmov.l\t6002d30 <_om_igr_run+0x24c>,r1\t! {asr0}\n"
+        with pytest.raises(SystemExit, match=r"0x25FE00B0|outside"):
+            sbuild.check_igr(SYMS, sbuild.igr_facts(leak), sbuild.igr_facts(HOOK_OK))
+    far = STUB_OK + " 6002812:\td1 2c       \tmov.l\t6002d30 <_om_igr_run+0x24c>,r1\t! 20240000\n"
+    with pytest.raises(SystemExit, match=r"outside"):                 # LWRAM elsewhere: not on the list
+        sbuild.check_igr(SYMS, sbuild.igr_facts(far), sbuild.igr_facts(HOOK_OK))

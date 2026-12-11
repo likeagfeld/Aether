@@ -25,8 +25,8 @@ static const om_pd_hint k_cheat_list[4] = { { OM_PDK_OK, "Open / on-off" }, { OM
 static const om_pd_hint k_cheat_codes[4] = { { OM_PDK_OK, "Edit" }, { OM_PDK_X, "Add code" },
                                              { OM_PDK_Y, "Rename" }, { OM_PDK_Z, "Delete" } };
 static const om_pd_hint k_next[1] = { { OM_PDK_OK, "Next" } };
-static const om_pd_hint k_cheat_vars[3] = { { OM_PDK_OK, "Tick" }, { 0, "< > Amount" },
-                                            { 0, "L/R Page" } };
+static const om_pd_hint k_cheat_vars[4] = { { OM_PDK_OK, "Tick" }, { 0, "< > Amount" }, { OM_PDK_PGUP, "" },
+                                            { OM_PDK_PGDN, "Page" } };
 static const om_pd_hint k_done[1] = { { OM_PDK_OK, "Done" } };
 static const om_pd_hint k_save_list[2] = { { 0, "Left/Right: tabs" }, { OM_PDK_OK, "Options" } };
 static const om_pd_hint k_save_sets[2] = { { 0, "Left/Right: tabs" }, { OM_PDK_OK, "Open" } };
@@ -41,7 +41,7 @@ const om_pd_footer om_pd_footers[PF_N] = {
     [PF_CHEAT_CODES]     = { k_cheat_codes, 4, { OM_PDK_BACK, "Back" } },
     [PF_CHEAT_NAME]      = { k_next, 1, { OM_PDK_BACK, "Cancel" } },
     [PF_CHEAT_CODE]      = { k_done, 1, { OM_PDK_BACK, "Cancel" } },
-    [PF_CHEAT_VARS]      = { k_cheat_vars, 3, { OM_PDK_BACK, "Done" } },
+    [PF_CHEAT_VARS]      = { k_cheat_vars, 4, { OM_PDK_BACK, "Done" } },
     [PF_SAVE_LIST]       = { k_save_list, 2, { OM_PDK_BACK, "Done" } },
     [PF_SAVE_LIST_B]     = { k_save_list, 2, { OM_PDK_BACK, "Back" } },
     [PF_SAVE_SETS]       = { k_save_sets, 2, { OM_PDK_BACK, "Done" } },
@@ -67,6 +67,7 @@ int om_pd_footer_w(const om_pd_footer *f)
     for (i = 0; i <= f->n; i++) {
         const om_pd_hint *h = i < f->n ? &f->left[i] : &f->right;
         if (h->key) w += om_icon_badge_a.w + 3;          /* every letter badge is as wide */
+        if (!h->label[0]) continue;
         w += om_uf_width(&om_face_small, h->label);
         if (i < f->n) w += 9;
     }

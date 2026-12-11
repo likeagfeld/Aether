@@ -1,14 +1,5 @@
 """`python -m omsat.relcheck OUT_DIR [--allow-dirty]` -- release hygiene for the --app build.
-
-Reads OUT_DIR/menu.map and the code the ISO carries (menu/app/cd next to OUT_DIR: 0.BIN, and the overlays POPUP.BIN and
-DIAG.BIN, which hold the diagnostics' build string) and fails when:
-  * any developer or fake-build wording is in the image's printable strings (DEV_TEXT below);
-  * any fake-only object or symbol is linked (FAKE_MAP below; menu/app/fake/*, menu/src/fakefs.c, the fake card blob);
-  * the disc lacks one of its overlays (DISC_FILES: POPUP.BIN, the popups; DIAG.BIN, the diagnostics -- each read
-    from the menu's own disc image, so every installer carries them inside autoboot.iso);
-  * the diagnostics build string is missing or is not "Aether <VIBEMENU_VERSION> <sha> <yyyy-mm-dd>"
-    (menu/src/version.h), or -- without --allow-dirty -- it says -dirty.
-Prints one PASS line with the build string, or every failure."""
+"""
 from __future__ import annotations
 
 import argparse

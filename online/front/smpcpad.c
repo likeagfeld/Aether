@@ -23,7 +23,6 @@ void pad_begin(void)
     g_pad_busy = true;
 }
 
-/* The bench's virtual pad may sit on port 2. */
 uint16_t pad_collect(void)
 {
     uint16_t held = 0;

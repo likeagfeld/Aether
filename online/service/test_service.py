@@ -23,7 +23,7 @@ import sbhelper as sb  # noqa: E402
 
 OLD = b"# old helper\n"
 NEW = b"# new helper\n"
-URL = "https://raw.githubusercontent.com/R11/switchboard/6218c4ebf08df9f189d3928896317ed38f1c5efa/helper/sbhelper.py"
+URL = "https://raw.githubusercontent.com/R11/switchboard/04dd0d59763f407dd4fa62b2220c6cfd8d8c5f59/helper/sbhelper.py"
 
 
 def sha(b):

@@ -1,7 +1,4 @@
-/* menu/launcher/lmain.c -- LAUNCHER.BIN main. Spec §7.1 launch steps 3-4: run the launch; on failure HWRAM is
- * forfeit, so show the launcher's own error screen with two exits. The first thing it does is point VBR at the
- * launcher's own vector table (lvec.c); an exception lands in om_fail_screen too, so the exits are
- * reachable from an "EXC:" screen as well. BSD-3-Clause. */
+/* menu/launcher/lmain.c -- LAUNCHER.BIN main. BSD-3-Clause. */
 #include <string.h>
 #include "jhboot.h"
 #include "handoff.h"
@@ -20,6 +17,8 @@
 #include "lgfx.h"
 #include "lscreen.h"
 #include "lorb.h"
+#include "igr.h"
+#include "chkai.h"
 
 void om_hop_to_official(void);
 
@@ -31,8 +30,6 @@ static void hex(char *o, uint32_t v, int digits)
         *o++ = "0123456789ABCDEF"[(v >> (4 * digits)) & 15u];
 }
 
-/* The step-9 (BIOS boot) evidence, rows 20-23: what was read from FAD 150 before the region patch, and the CD-block
- * results around the BIOS call (hardware launch "Bad disc header", 2026-11-19). put: the row's place on the screen. */
 static void txt_row(int row, const char *l) { om_txt_puts(0, row, l, 0); }
 static void show_boot_trace(const om_boot_trace *t, void (*put)(int row, const char *l))
 {
@@ -70,9 +67,6 @@ static void show_boot_trace(const om_boot_trace *t, void (*put)(int row, const c
     }
     if (!t->cdc)
         return;
-    /* rows 26-27 (CWX, a LIBCD call failed): "C <code, decimal> B" + HIRQ CR1-CR4 just before that call, then
-     * "E <longest EHST wait, hex> A" + HIRQ CR1-CR4 at its failure. code = step * 100 - CdcErr (cdblk.h): 401 =
-     * GetdelSctData refused (CMDBUSY), 1xx CdSetCon, 2xx CdPlay, 3xx GetSctNum, 5xx DataReady, 6xx DataEnd. */
     for (i = 0; i < 2; i++) {
         const uint16_t *r = i ? t->cd_post : t->cd_pre;
         int k;
@@ -124,8 +118,8 @@ static void show_error_lg(const om_lerr *e)
     om_ls_line(1, "B or C: reset the console", om_lg_c.txt);
 }
 
-/* a CWX launch that failed at or after step 9 (High Work RAM, .lui with it, is gone): the orbiting logo over the eye's
- * last frame, from the VRAM stash (lorb.h), the message, then every trace row in the 8x8 font */
+/* A CWX launch that failed at or after step 9 (High Work RAM, .lui with it, is gone): the orbiting logo
+ * over the eye's last frame, from the VRAM stash (lorb.h), the message, then every trace row in the 8x8 font */
 static uint8_t s_orb;
 static void orb_row(int row, const char *l) { om_orb_mono(16, 130 + 9 * (row < 26 ? row - 20 : row - 22), l, om_lg_c.dim); }
 static void show_error_orb(const om_lerr *e)
@@ -211,13 +205,14 @@ static const char s_empty[4] __attribute__((aligned(4))) = "", s_root[4] __attri
 static int rl_emu_off(void) { return s_emulate(s_empty); }    /* 4-aligned, as buffer_xfer wants */
 static int rl_chdir(void) { return s_chdir(s_root); }
 static om_handoff s_menu;                                     /* the menu disc's block: exit A's way back */
+static uint32_t s_rl_flags;                                   /* OM_LSEQ_RETURN / _TRIP after an in-game reset */
 static int rl_run(const char *image)
 {
     om_launch_opts o;
     memset(&o, 0, sizeof o);
     o.loader = OM_LDR_JHL;                                    /* the menu disc: the BIOS boot, as before Task 17 */
     o.igr = 1;
-    om_handoff_fill2(&s_menu, "/", image, s_area, 0, &o);
+    om_handoff_fill2(&s_menu, "/", image, s_area, s_rl_flags, &o);
     return om_run_launch(&s_menu, s_rl_err);                    /* returns only on failure */
 }
 static void rl_say(const char *what, int rc)
@@ -284,15 +279,37 @@ void om_fail_screen(const om_lerr *first)
     }
 }
 
+/* the in-game reset's return (igrstub.c, no SYSRES: the NetLink call stays up): Aether launched as exit A does */
+static int ret_sndoff(void) { (void)om_smpc_pad(); return om_smpc_cmd_b(0x07); }   /* SNDOFF, in the INTBACK window */
+static int ret_sysres(void) { (void)om_smpc_pad(); return om_smpc_sysres(); }
+static void __attribute__((noreturn)) ret_run(uint8_t area, om_lerr *e)
+{
+    static const om_return_ops ops = { ret_sndoff, file_exists, rl_run, ret_sysres, rl_say };
+    const volatile uint32_t *g = (const volatile uint32_t *)OM_CHK_GUARD_HOME;   /* read before step 4's SYS_SETSINT */
+    s_area = area;
+    s_rl_flags = OM_LSEQ_RETURN;
+    if (g[0] == OM_RET_GUARD0 && om_ret_trip(g[0], g[0x3C / 4], *(const volatile uint16_t *)g[0x48 / 4]))
+        s_rl_flags |= OM_LSEQ_TRIP;
+    om_lui_ok = 0;                                            /* VDP1/VDP2 are the game's: the text screen only */
+    om_txt_init();
+    om_smpc_pad_init();
+    om_txt_puts(0, 0, "Aether LAUNCHER", 0);
+    om_txt_puts(0, 1, "IN GAME RESET: RETURNING", 1);
+    s_rl_err = e;
+    (void)om_return(&ops);                                    /* returns only if SYSRES failed: the error screen */
+    om_fail_screen(e);
+}
+
 void lmain(void)
 {
     const om_handoff *h = (const om_handoff *)OM_CT(OM_LW_HANDOFF);
     om_lerr e = { 0, 0, 0, 0, 0 };
+    uint8_t area;
     int rc;
+    int ret = om_ret_take((volatile uint32_t *)OM_CT(OM_IGR_RET_MARK), &area);
     om_vec_install();
-    /* a launch, the cheat editor, the save manager and the import keep the menu's last eye frame up until their screens
-     * continue it (no cut to black, no text: lgfx.h); a rejected block and the L1 harness's tests start on the text
-     * screen, whose rows below are its diagnostics */
+    if (ret)
+        ret_run(area, &e);
     if (om_handoff_check(h) || (h->flags & (OM_HO_TEST_NO_SATIATOR | OM_HO_TEST_ERRSCREEN)))
         om_txt_init();
     om_smpc_pad_init();                                            /* display on: calibrate polls/line */

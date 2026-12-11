@@ -1,7 +1,4 @@
 // SPDX-License-Identifier: MIT
-/* satboot.c - the region-free BIOS boot of the disc in the drive, linked into .low (0x002F0000) and run from there:
- * the BIOS writes the target's IP over 0x06002000-0x06009FFF, where the switchboard runs. The CD block steps follow
- * the user's own ownhw/cdb.c (satiator-menu, MIT). Nothing here may call code outside .low. */
 #include <stdint.h>
 #include "satlaunch.h"
 

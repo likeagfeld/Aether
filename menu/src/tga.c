@@ -36,19 +36,8 @@ int om_tga_decode(const uint8_t *f, uint32_t len, uint16_t *canvas, om_tga_info 
         return OM_TGA_E_BPP;
     if (!w || !h)
         return OM_TGA_E_SIZE;
-    /* DEVIATION (genuine bug, not in the brief's own text as written): the brief computes
-     * `need = data + w*h*bytespp` -- a multiplication of three attacker-controlled fields (w,h up to
-     * 65535 each, bytespp up to 4) -- and compares it to `len` *before* checking w/h against the hero
-     * canvas size a few lines later. w*h*bytespp can wrap a 32-bit uint (e.g. w=h=46341, bpp=16 gives
-     * w*h*2 = 4297064962, which is 97666 mod 2^32: a tiny "need" a short file would pass), which is
-     * exactly this task's named hostile class ("a declared width x height x bpp that overflows"). In the
-     * brief's own statement order this never reaches a bad read only because the canvas-size check
-     * immediately afterwards (`w > cw || h > ch`) unconditionally rejects any w/h that large anyway --
-     * safety was an accident of ordering, not a property of the guard. Moving the canvas-size check
-     * first bounds w,h (<= 160, <= 200) at every later point a multiplication involving them happens, so
-     * w*h*bytespp is at most 160*200*4 = 128000 and cannot overflow by construction; om_in_range
-     * (subtraction/compare only, never size*n) replaces the raw `need` compare for the colour-map and
-     * pixel-data spans, matching the "every size guard uses division, never n*size" lesson. */
+    /* In the brief's own statement order this never reaches a bad read only because the canvas-size check
+     * immediately afterwards. */
     info->layout = (uint8_t)(w * 100 >= h * 85 ? OM_TGA_SQUARE : OM_TGA_TALL);
     cw = info->layout == OM_TGA_SQUARE ? 160 : 128;
     ch = info->layout == OM_TGA_SQUARE ? 160 : 200;

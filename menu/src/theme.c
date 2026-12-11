@@ -10,9 +10,7 @@ static const struct {
     uint32_t text, text_hi, panel, cursor, top, bottom;
     uint8_t alpha;
 } k_builtin[OM_THEME_BUILTINS] = {
-    /* saturn = the user-approved mockup palette (build/menu_mockup_x3.png): text (232,238,248),
-     * highlight (120,200,255), panel (8,12,26) at 55 %, accent/cursor (64,156,255), gradient (10,16,40) -> (4,6,14), lifted after the first hardware run (2026-11-19: near-black on a real TV) to (28,60,140) -> (10,20,56).
-     * The mockup's dim text (140,152,175) has no om_theme field yet (visual-polish task). */
+    /* The mockup's dim text (140,152,175) has no om_theme field yet (visual-polish task). */
     { "saturn",   0xE8EEF8, 0x78C8FF, 0x080C1A, 0x409CFF, 0x1C3C8C, 0x0A1438, 55 },
     { "aether",   0xE6E6E6, 0x5AC8FA, 0x1E1E1E, 0x3C3C3C, 0x202020, 0x383838, 80 },
 };
@@ -50,8 +48,8 @@ int om_hex_rgb555(const char *s, uint16_t *out)
     return OM_OK;
 }
 
-/* HWF-31: ratio r weights top (panel) : second (NBG1) as (31-r):(r+1) of 32, so 0 = 31:1 (not fully opaque) and 31 = 0:32.
- * A truly opaque panel (pct 100) is drawn with NBG2's colour calculation off instead (vdp2theme.c om_v2_apply_colors). */
+/* HWF-31: ratio r weights top (panel) : second (NBG1) as (31-r):(r+1) of 32, so 0 = 31:1 (not fully
+ * opaque) and 31 = 0:32. */
 uint8_t om_cc_ratio(uint8_t pct)
 {
     if (pct > 100)

@@ -1,17 +1,4 @@
-/* menu/views/folders.c -- the Folders view (spec §7.4), the only view, on om_browse: Favourites, Recently Played, A-Z,
- * Genre and Region above the card tree; X toggles a favourite (FAVS.TXT written at once, §7.6); RECENT.TXT is written
- * after LAUNCHER.BIN loads and before the hand-off (§7.1). Pad through SGL (HWF-14). A enters/launches, B goes up,
- * L/R page; A+B+C+Start resets the console (HWF-21, HWF-58). Y cycles the sort, Z opens the filter overlay, Start the
- * settings overlay (menu/src/overlay.c, §7.5); changes save to SETTINGS.INI on close. The SMPC RTC clock (HWF-27).
- *
- * drawn like the approved mockup (.superpowers/sdd/2026-11-18-m3-library-themes-music/mockup_render.py)
- * with every position from the one layout table (menu/src/layout.h). Text is proportional anti-aliased VDP1 sprites
- * (menu/ui/uitext.c) whose LUTs are pre-blended against what lies under them; panels are pixel-exact NBG2 rectangles with
- * colour calculation (decision D1); the cursor bar, hairline, frames and scrollbar are opaque VDP1 Gouraud quads,
- * pre-blended the same way, because VDP1 cannot blend with VDP2 (HWF-32). NBG0 text is left to the boot status and
- * fatal screens (and the fake build's diagnostics). Motion: every state change is immediate and only
- * the visuals ease toward it (menu/src/anim.c), 60 fps locked to slSynch, scaled by anim= (full / reduced / off).
- * BSD-3-Clause. */
+/* menu/views/folders.c -- the Folders view. BSD-3-Clause. */
 #include <string.h>
 #include "anim.h"
 #include "art.h"
@@ -83,9 +70,8 @@
 #define OM_RASTER_BUDGET_OV_US 1000 /* while the overlay slides, its NBG2 cells come first (N1) */
 
 static char s_status[OM_TOAST_MSG], s_status_next[OM_TOAST_MSG];
-/* the body may not reach LOADBG.BIN's LW region, which the loading screen is still
- * playing from while the body is read (a larger LAUNCHER.BIN on the card fails with OM_E_RANGE, launch.c).
- * The 4 KB header goes in the art canvas, lent for the launch (hdr set by launch_bufs). */
+/* The body may not reach LOADBG.BIN's LW region, which the loading screen is still playing from while the
+ * body is read (a larger LAUNCHER.BIN on the card fails with OM_E_RANGE, launch.c). */
 static om_launch_bufs s_lb = { NULL, (uint8_t *)OM_CT(OM_LAUNCHER_LOAD), OM_LAUNCHER_BODY_CAP,
                                (om_handoff *)OM_CT(OM_LW_HANDOFF) };   /* HWF-12 */
 typedef char lhdr_fits[OM_LNCH_HDR <= OM_ART_LEND_BYTES ? 1 : -1];
@@ -101,10 +87,8 @@ static om_overlay s_ov;
 static om_clock s_clock;
 
 /* --- view state ------------------------------------------------------------------------------------------------ */
-/* Row slots always hold the plain (item-face, fade-cut) look, keyed by item number mod NSLOT; a slot is rewritten only
- * for an item two or more rows off screen, so VDP1 never reads a row texture while it changes. The
- * selected row has its own double-buffered slot (fix-plan 3/4): first its box-width look, then -- during the 1 s hold,
- * never while a direction is held -- the whole title for the marquee. */
+/* Row slots always hold the plain (item-face, fade-cut) look, keyed by item number mod NSLOT; a slot is
+ * rewritten only for an item two or more rows off screen, so VDP1 never reads a row texture while it changes. */
 typedef struct { om_ut title, flag; int32_t item; uint8_t has_flag, nd; } rowslot;   /* nd: a set row's discs (its pill) */
 static rowslot s_row[NSLOT];
 static uint8_t s_sel_nd;               /* the selected row's pill (rowslot nd) */
@@ -120,8 +104,8 @@ static om_toast s_toast;
 static om_tween s_cur_y, s_scroll, s_list_dx, s_list_fade, s_cover_in, s_ov_slide, s_star_t, s_thumb;
 static uint32_t s_fps, s_frame, s_mq_sel, s_mq_dt, s_mq_dm, s_mq_crumb, s_mq_reason;
 static uint32_t s_content_serial;                  /* bumped when favourites or the card data under the view change */
-/* Review-13a I6: the WHOLE loop iteration timed in phases (FRT, corrected for its wrap by the V-blank count). A
- * missed frame (more than one V-blank between two slSynch returns) is charged to the iteration's costliest phase. */
+/* A missed frame (more than one V-blank between two slSynch returns) is charged to the iteration's
+ * costliest phase. */
 enum { PH_INPUT, PH_THEME, PH_SAVE, PH_INFO, PH_ART, PH_RASTER, PH_DRAW, PH_N };
 static uint32_t s_ph[PH_N], s_ph_max[PH_N], s_miss[PH_N];
 typedef struct { uint16_t frc; uint32_t vb; } ph_mark;
@@ -139,6 +123,7 @@ static uint8_t s_v1_named;
 static int32_t s_star_item = -1;
 static uint8_t s_star_add, s_ov_kind_shown, s_held;
 static uint32_t s_on_was;          /* the last Online press flags (the connect screen opening) */
+static uint32_t s_bind_vb;         /* the vblank Controls' button wait last counted to */
 static om_load_game *s_on_pend;    /* a launch waiting on Online's "Disconnect to play this?" (load_run) */
 static uint8_t s_safe_flush;     /* the Safe area changed: NBG2 redraws every panel cell next frame */
 static uint16_t s_last_top, s_last_cur;
@@ -152,10 +137,7 @@ void om_folders_status(const char *msg)
     s_status_auto = 0;
 }
 
-/* a read-only getter so the diagnostics screen (menu/views/diag.c) can show "frame misses since
- * boot" without this view handing out its own s_miss[] array (which is sized by the PH_* enum above, a detail
- * diag.c has no reason to know). s_miss[] is never reset after the fake-HUD/s_vb_restart resync (frame_out just
- * stops counting a gap once, it does not zero the running total), so this really is "since boot". */
+/* A read-only getter so the diagnostics screen. */
 void om_folders_miss_total(uint32_t *total, char *worst_tag, uint32_t *worst_count)
 {
     static const char tag[PH_N] = { 'I', 'T', 'S', 'N', 'A', 'R', 'D' };
@@ -170,8 +152,7 @@ void om_folders_miss_total(uint32_t *total, char *worst_tag, uint32_t *worst_cou
 }
 
 static void status_auto(const char *msg)
-{   /* a message not caused by input (art, clock) never replaces a visible rc error -- nor (N2) an
-     * input-driven rc error posted earlier in the same iteration that the toast has not been offered yet */
+{
     if (s_status_serial != s_toast.serial && !s_status_auto && om_msg_is_error(s_status))
         return;
     om_folders_status(msg);
@@ -191,8 +172,7 @@ void om_folders_status_soft(const char *msg)
 }
 
 static void sd_quiet(void)
-{   /* review-sound I2 ruling: at most 2 files open -- before a synchronous SETTINGS/FAVS/RECENT write the music file is
-     * closed (reopened and re-sought by om_audio_tick) and an art job in flight is canceled (re-requested next frame) */
+{
     om_audio_sd_pause();
     om_art_invalidate();                                   /* also an idle prefetch's file (the cache stays) */
 }
@@ -224,14 +204,9 @@ static void gouraud_lr(int slot, uint16_t l, uint16_t r, uint16_t *base)
 }
 
 static uint16_t s_bar_base, s_hair_base[2];
-/* the start-up interstitial's sequenced fade-in (interstitial.h), 0..256, per frame: the wordmark, clock and
- * hairline (s_word), then the panels (NBG2's ratio, interstitial.c), then everything else (s_in). 256 = drawn as always. */
+/* The start-up interstitial's sequenced fade-in (interstitial.h), 0..256, per frame: the wordmark, clock
+ * and hairline (s_word), then the panels (NBG2's ratio, interstitial.c), then everything else (s_in). */
 static uint16_t s_word = 256, s_in = 256;
-/* An open panel dims the menu behind it (the approved mockup's 55 % veil): its VDP2 layers through colour offset A, per
- * channel from the backdrop's own colour (an additive offset that darkens the theme's background by about OV_VEIL/256
- * and keeps its hue), its sprites through the same fade as the start-up's (s_word, s_in, to OV_DIM/256), the header
- * logo (blended on the backdrop) through a Gouraud table (one grey step, the offset's mean). s_in_full: s_in before
- * that (the toast keeps it). s_veil: the offset now wanted (R, G, B; 0 = none). */
 #define OV_DIM    120
 #define OV_VEIL   140
 #define VEIL_MASK (NBG1ON | NBG2ON | BACKON)
@@ -240,8 +215,7 @@ static int16_t s_veil[3];
 static uint16_t s_veil_op = 0xFFFFu;    /* the panel's opening (0..256) s_veil was made for; style_update forgets it */
 
 static OM_COLD void veil_update(uint32_t op)
-{   /* only while the panel slides, or after a theme change: the offset from the backdrop's colour, and the logo's
-     * Gouraud table with it */
+{
     uint16_t bg = op ? om_v2_bg_at(160, 112) : 0, g;
     int k;
     for (k = 0; k < 3; k++) s_veil[k] = (int16_t)-(int)((((uint32_t)bg >> (5 * k)) & 31u) * 8u * OV_VEIL * op >> 16);
@@ -258,7 +232,7 @@ static uint16_t list_fade(void)
 }
 
 static void hair_update(uint16_t f256)
-{   /* the hairline: accent at 200 * (1 - |x - 110| / 200) / 255 over the background at y 33 (f256: Task 13d's fade) */
+{
     uint16_t hair[3];
     hair[0] = om_ui_mix(om_v2_bg_at(OM_BX(HAIR)->x0, OM_BX(HAIR)->y0), Sty.acc, (100u * f256) >> 8);
     hair[1] = om_ui_mix(om_v2_bg_at(OM_HAIR_PEAK, OM_BX(HAIR)->y0), Sty.acc, (200u * f256) >> 8);
@@ -318,8 +292,6 @@ static int game_of(const om_card *c, uint16_t idx, om_lib_entry *e, om_game *g)
     return !c->db_rc && e->key[0] && om_gamesdb_find(&c->db, e->key, g);
 }
 
-/* 2026-11-27 (one row a multi-disc game, discset.h): a set row's disc count (0 for any other game), the last one asked
- * kept (the selected row asks every frame) */
 static OM_COLD uint32_t set_discs(const om_card *c, uint16_t idx)
 {
     static const om_libidx *lib;
@@ -334,8 +306,8 @@ static OM_COLD uint32_t set_discs(const om_card *c, uint16_t idx)
     return n;
 }
 
-/* the name the details card, the panel and the loading screen show (title.h om_title); a set's row: its title, else its
- * list name (libsort.h: its folder's, or its own with "(Disc 1)" cut), never a " (Disc n)" */
+/* The name the details card, the panel and the loading screen show (title.h om_title); a set's row: its
+ * title, else its list name (libsort.h: its folder's, or its own with "(Disc 1)" cut), never a " (Disc n)" */
 static OM_COLD void game_title(const om_card *c, uint16_t idx, const om_lib_entry *e, const om_game *g, char *out,
                                uint32_t cap)
 {
@@ -361,8 +333,6 @@ static OM_COLD uint32_t set_last_disc(const om_card *c, uint16_t row)
     return 1;
 }
 
-/* a set row's "N discs" pill: the word rasterized once at boot, the digit in one of three slots kept by digit (a
- * slot is rewritten only when a fourth disc count shows; om_ut_text keeps a slot whose text is unchanged) */
 static om_ut s_pill_d[3], s_pill_w;
 #define PILL_PAD 3                                        /* discset.h OM_DS_PILL_W's pads */
 static om_ut *pill_digit(uint32_t nd)
@@ -381,7 +351,7 @@ static OM_COLD int name_box(uint32_t nd, int name_w, int bw)
     return nd >= 2 && nd <= 9 ? om_ds_name_box(bw, name_w, dpill_w(nd)) : -1;
 }
 static OM_COLD int clip_w(uint32_t nd, int bw)
-{   /* the raster's cut: a name too long to sit whole beside the pill (a shorter one is not cut at that box either) */
+{
     int b = name_box(nd, bw, bw);
     return b < 0 ? bw : b;
 }
@@ -407,11 +377,11 @@ static uint16_t genre_id(const om_card *c, const char *name)
         if (g && !strcmp(g, name))
             return i;
     }
-    return OM_FILTER_ANY;            /* a name no longer in GAMES.DB filters nothing */
+    return OM_FILTER_ANY;
 }
 
 static void rows_invalidate(void)
-{   /* the list's contents changed under the same item numbers: every row slot is rebuilt (they are keyed by number) */
+{
     uint32_t i;
     for (i = 0; i < NSLOT; i++)
         s_row[i].item = -1;
@@ -430,8 +400,7 @@ static uint32_t visible_n(const om_plist *p)
 }
 
 static void row_label(const om_card *c, const om_item *it, char *out, uint32_t cap)
-{   /* a game's row: its folder or file name, never a title (libsort.h's key name: title.h om_entry_raw, a set's own
-     * folder's or its cut name); the info line shows the title; a set's "N discs" pill is drawn beside it */
+{
     (void)c;
     if (it->kind != OM_IT_GAME) {
         om_browse_label(&s_b, it, out, cap);
@@ -445,7 +414,7 @@ static int is_fav(const om_item *it) { return it->kind == OM_IT_GAME && om_plist
 /* --- layout helpers --------------------------------------------------------------------------------------------- */
 static int base_of(int mid, int face) { return mid + om_face_get(face)->mid; }
 static int anim_marquee(int selected_or_error)
-{   /* addendum 3: full marquees everything that overflows; reduced only the selected row and errors; off nothing */
+{
     return s_ps.set.anim == OM_ANIM_FULL || (s_ps.set.anim == OM_ANIM_REDUCED && selected_or_error);
 }
 static uint16_t frames(uint16_t ms) { return om_anim_frames(ms, s_ps.set.anim, s_held, s_fps); }
@@ -463,7 +432,7 @@ static int row_label_of(const om_card *c, uint32_t i, char *buf, uint32_t cap, i
 }
 
 static const om_flag *flag_of(const om_card *c, const om_item *it)
-{   /* one flag: the game's primary area (addendum 6) -- the Region sort's group (2026-11-20 hardware report) */
+{
     om_lib_entry e;
     om_game g;
     if (it->kind != OM_IT_GAME)
@@ -498,7 +467,7 @@ static int row_prepare(const om_card *c, uint32_t i, uint16_t fade)
 static uint16_t bar_at(int x) { return om_c555_mix(Sty.bar_l, Sty.bar_r, (uint32_t)(x - OM_BX(BAR)->x0) * 256u / 172u); }
 
 static void prepare_selected(const om_card *c, int full)
-{   /* fix-plan 3: the box-width look first (one raster per cursor move); full = the whole title for the marquee */
+{
     char buf[160];
     int game, box;
     if (!om_browse_selected(&s_b))
@@ -541,7 +510,7 @@ static void prepare_rows(const om_card *c, int prefetch)
 }
 
 static OM_COLD void draw_title(const om_ut *tt, int game, int usesel, uint32_t nd, int y, int32_t dx, uint16_t fade)
-{   /* a row's name, cut / marqueed in its box (a set row's less its "N discs" pill, discset.h om_ds_name_box) */
+{
     const om_box *tb = game ? OM_BX(ROW_TITLE) : OM_BX(ROW_FTITLE);
     int bw = om_box_w(game ? OM_B_ROW_TITLE : OM_B_ROW_FTITLE);
     int base = y + 7 + om_face_get(usesel ? OM_FACE_SEL : OM_FACE_ITEM)->mid;
@@ -678,9 +647,6 @@ static void draw_header(void)
                OM_VRAM_GOUR + 8u * OM_G_HAIR_L, 0, Z_HAIR);
     om_v1_quad(OM_HAIR_PEAK, OM_BX(HAIR)->y0, OM_BX(HAIR)->x1, OM_BX(HAIR)->y1, s_hair_base[1],
                OM_VRAM_GOUR + 8u * OM_G_HAIR_R, 0, Z_HAIR);
-    /* the Aether rename (user decision D2, supersedes addendum 8's two-tone "VibeMenu"): the wordmark is the logo's
-     * "AETHER" in Montserrat Light, the 4 bpp icon uploaded once (om_icon_wordmark: 1 px margin, cap rows 1..11), its
-     * capitals centred on the header's text line, faded in with s_word like the text it replaces */
     if (om_hdr_online_mark(om_online_flags())) {
         /* an Online screen or dialog (hdrmark.h): "AETHER" over "ONLINE", the loading footer's 7 px caps
          * (om_icon_wordmark_s, om_icon_wordmark_online), caps rows 11-17 and 23-29: centred on the header's line */
@@ -721,8 +687,7 @@ static void draw_box_text(om_ut2 *d, uint32_t *timer, int box, int base, int rig
 }
 
 static uint32_t view_key(void)
-{   /* what the breadcrumb and the details card depend on: rebuilt only when this changes (measured: rebuilding them
-     * every frame cost ~2-4 ms of the frame) */
+{
     uint16_t n;
     const om_item *it = om_browse_selected(&s_b);
     uint32_t h = 2166136261u, v[9], i;
@@ -779,9 +744,6 @@ static uint8_t s_det_padnote;   /* meta is the pad-compat note, in Sty.acc2 (the
 
 /* the GAMES.DB compat note for key/area (gamesdb.h om_gdb_compat), the same guard om_loader_db_hint
  * uses. 0 = no compat row for this disc's regions (db not loaded, no key, or none on record). */
-/* which game's saves the console holds -- ACTIVE.TXT's first two fields (SPEC §5.17), read at boot and
- * after every launch that comes back (a successful one never does: the way back is a fresh boot). "" = the general
- * set, no file, or a file that does not parse. */
 static char s_act_gid[OM_GID_MAX];
 static uint8_t s_act_slot, s_slot_ask;
 static OM_COLD void read_active(void)
@@ -804,12 +766,6 @@ static OM_COLD int gdb_compat_note(const om_card *c, const char *key, uint8_t ar
     return 1;
 }
 
-/* review-task-19.md Important: the old single OM_COLD prepare_details was called every
- * frame from frame_draw (not "once per selection change" as its own comment claimed) -- its raster: tail (the two
- * set_marquee_text calls below, which drive the live marquee) ran every frame too, under -Os. Split: this half is
- * the truly once-per-selection-change content build (title/meta/the compat note, the anim=off wrap), gated by
- * view_key() in the caller below, and stays -Os; prepare_details itself, which runs every frame unconditionally,
- * does not. */
 static OM_COLD void prepare_details_build(const om_card *c, const om_tree *t, const om_item *it)
 {
     char *title = s_det_title, *meta = s_det_meta;
@@ -873,10 +829,7 @@ static OM_COLD void prepare_details_build(const om_card *c, const om_tree *t, co
             wrap = 1;
         }
     }
-    if (note && note[0]) {   /* the pad-compat note wins over the anim=off title-wrap above (rare to meet
-                               * both at once: a long title and one of the two known pad-sensitive games) -- it cancels
-                               * the wrap's TITLE face/position but, if wrap also fired, the title stays cut at the
-                               * word the wrap chose; the overflow word is not restored. */
+    if (note && note[0]) {
         strcpy(meta, "PAD: ");
         strcat(meta, note);
         wrap = 0;
@@ -892,10 +845,7 @@ static void prepare_details(const om_card *c, const om_tree *t)
         key = view_key();
         prepare_details_build(c, t, om_browse_selected(&s_b));
     }
-    /* 2026-11-20 hardware report: the details card describes the selected row, so its title and meta line marquee
-     * whenever the selected row does (anim full or reduced) -- with anim_marquee(0) (full only) they were fade-cut
-     * at the box under anim=reduced, the long text never shown whole. Runs every frame (frame_draw) -- -O2, with the
-     * rest of folders.c. */
+    /* Runs every frame (frame_draw) -- -O2, with the rest of folders.c. */
     set_marquee_text(&s_dtitle, &s_mq_dt, s_dt_text, sizeof s_dt_text, OM_FACE_TITLE, s_det_title, OM_B_DET_TITLE,
                      anim_marquee(1));
     set_marquee_text(&s_dmeta, &s_mq_dm, s_dm_text, sizeof s_dm_text, s_det_wrap ? OM_FACE_TITLE : OM_FACE_SMALL,
@@ -924,8 +874,7 @@ static void draw_details(void)
 }
 
 static int placeholder_square(const om_card *c)
-{   /* addendum 2: NO ART takes the shape of the selected item's region when known (primary area Japan -> square, the
-     * shape JP covers are stored in), else tall */
+{
     const om_item *it = om_browse_selected(&s_b);
     om_lib_entry e;
     om_game g;
@@ -944,9 +893,7 @@ static void cover_box(const om_card *c, const om_box **b, int *tall, int *ph)
 }
 
 static void draw_cover(const om_card *c, int32_t vis, int ov_on, int ov_dx)
-{   /* vis: 0..256, the overlay's fade-out (addendum 4); the art fades up from dark and rises 4 px when it changes.
-     * Review-13a I3: while the overlay slides, every cover part is drawn OUTSIDE a user clip of the overlay panel
-     * (Clip = 1, Cmod = 1; VDP1_Manual.txt:3480-3500), so the panel's leading edge covers the card -- no pop. */
+{
     const om_box *b;
     int tall, ph, rise, dark;
     uint32_t tex;
@@ -1178,13 +1125,10 @@ static void fade_draw(void *ctx)
         om_loading_preload_tick(t0, PRELOAD_END_US);
 }
 
-static uint8_t s_ret_link;                 /* this launch is the link test disc's from AetherOnlineGames (#20 lab) */
+static uint8_t s_ret_link;
 static OM_COLD void online_ret(void);
 static OM_COLD void recent_written(void *ctx, char *msg, uint32_t cap)
-{   /* spec §7.1/§7.6: RECENT.TXT at the loading screen's commit point -- LAUNCHER.BIN has loaded and
-     * passed its CRC, no cancel is possible any more, and High WRAM (this list, the
-     * LIBRARY.IDX path pool in s_libbuf) is forfeit once it runs. The write touches only HWRAM (sd.c s_wbuf, the path
-     * pool), never the launcher body in LWRAM. A failed write shows for one second, then the launch goes on. */
+{
     const om_card *c = (const om_card *)ctx;
     int w;
     om_plist_push_front(&s_ps.recent, s_launch_idx);      /* the disc started: a set's row reads it (set_last_disc) */
@@ -1195,18 +1139,13 @@ static OM_COLD void recent_written(void *ctx, char *msg, uint32_t cap)
     if (s_ret_link) online_ret();                          /* past every cancel: the boot after it goes online */
 }
 
-/* the loader and the per-game options of this launch (menu/src/loader.h): the game id from its IP (Task
- * 15, gameid.h), its PERGAME.INI section (read into OM_LW_STAGE: the caller has stopped the art job, the only other
- * user, and nothing else touches the stage before LAUNCHER.BIN's body is read over it), the GAMES.DB compat hint for
- * this disc's regions, Settings > Loader. The choice and why are appended to the loading screen's meta line.
- * Saves, slot, cheats, NetLink and save-tool bytes stay 0 until Tasks 23-27. */
 /* the panel's code runs on a key press, never per frame: GCC's cold attribute optimizes it for size
  * (folders.c is otherwise -O2; docs/ledger.md, measures the saving) */
 #define PG_COLD OM_COLD
 static void save_settings(void);
 
 static OM_COLD void gid_of(const om_sysid *ip, char gid[OM_GID_MAX])
-{   /* the game id from its IP (gameid.h); "" when there is none. om_sysid fields are trimmed: pad them back */
+{
     uint8_t prod[OM_GID_PRODUCT], areas[10];
     uint32_t n;
     memset(prod, ' ', sizeof prod);
@@ -1220,9 +1159,7 @@ static OM_COLD void gid_of(const om_sysid *ip, char gid[OM_GID_MAX])
 }
 
 static PG_COLD const om_sysid *game_gid(const om_card *c, const om_lib_entry *e, uint16_t idx, char gid[OM_GID_MAX])
-{   /* the game id from its IP (gameid.h), read now if the details card has not; "" when there is none. A disc
-     * of a multi-disc set takes its set's lead disc's id (discset.h; one more IP read): one game, one set of saves and
-     * one PERGAME.INI section, whichever disc starts it. Returns idx's own IP. */
+{
     uint16_t at = (uint16_t)om_discset_lead(&c->lib, idx);
     om_lib_entry le;
     const om_sysid *ip;
@@ -1279,7 +1216,7 @@ static OM_COLD void launch_opts(const om_card *c, uint16_t idx, const om_lib_ent
         s_slot_ask = 0;
     ch = om_loader_pick(per, s_ps.set.loader, om_loader_set_hint(om_loader_db_hint(&c->db, !c->db_rc, e->key, area),
                                                                  OM_LIB_SET(e->flags) != 0), OM_CWX_AVAILABLE);
-    if (room) {                                            /* a room's game: ONLINE.IDX's loader, no cheats, no reset */
+    if (room) {                                            /* a room's game: ONLINE.IDX's loader */
         ch.loader = om_online_keep.cwx ? OM_LDR_CWX : OM_LDR_JHL;
         ch.why = OM_LWHY_ROOM;
         ch.bad = 0;
@@ -1287,11 +1224,9 @@ static OM_COLD void launch_opts(const om_card *c, uint16_t idx, const om_lib_ent
     g->opts.loader = ch.loader;
     /* om_igr_want's inputs, fetched once here (never again at the OM_HO_NO_IGR site below: the caller
      * mirrors this result instead of re-deriving it, so the two cannot drift) */
-    g->opts.igr = (uint8_t)(!room && om_igr_want(s_ps.set.igr, per_igr, cflags));
+    g->opts.igr = (uint8_t)om_launch_igr(room, s_ps.set.igr, per_igr, cflags);
     /* the Cheats row over SETTINGS.INI cheats=; LAUNCHER.BIN reads the game's CHEATS.PAK row (ckey) */
-    g->opts.cheats = (uint8_t)(!room && (per_ch == OM_PG_ON || (per_ch != OM_PG_OFF && s_ps.set.cheats)));   /* om_ch_want */
-    /* 0.2: under JHL, where the game's IP has room for the in-game reset or the cheats but not both, LAUNCHER.BIN gives
-     * the cheats the room and says so (jhboot.c); Launch Options says it beforehand (cheatpak.h om_cp_notice) */
+    g->opts.cheats = (uint8_t)om_launch_cheats(room, s_ps.set.cheats, per_ch);
     memcpy(g->opts.ckey, e->key, sizeof g->opts.ckey - 1);
     if (g->meta2[0] && strlen(g->meta2) + sizeof OM_SEP_DOT < sizeof g->meta2)
         strcat(g->meta2, OM_SEP_DOT);
@@ -1303,19 +1238,13 @@ static OM_COLD void launch_opts(const om_card *c, uint16_t idx, const om_lib_ent
     }
 }
 
-/* --- M6 Task 18: the per-game panel (A on a game) -------------------------------------------------------------------
- * LWRAM ownership (docs/ledger.md): while the panel is open, OM_LW_STAGE holds the file as read (PG_OLD) and
- * the file to write (PG_NEW). The art job, the stage's everyday tenant, is not run while it is open (pg_busy); the
- * screensaver's logo decode may still borrow the stage and hands it back zeroed, so the panel re-reads the file when it
- * saves. (2026-11-23: the Settings > Per-game list is gone, and with it its entries at +0x8800.) */
+/* The art job, the stage's everyday tenant, is not run while it is open (pg_busy); the screensaver's logo
+ * decode may still borrow the stage and hands it back zeroed, so the panel re-reads the file when it saves. */
 #define PG_OLD_OFF   0x0000u
 #define PG_NEW_OFF   0x4400u
 #define PG_CAP       (OM_PERGAME_MAX_BYTES + 4u)    /* om_sd_read_all wants size + 4 */
 _Static_assert(PG_CAP >= OM_CP_STAGE, "the Launch Options cheat count stages one CHEATS.PAK record in PG_CAP");
 typedef char pg_stage_fits[(PG_OLD_OFF + PG_CAP <= PG_NEW_OFF && PG_NEW_OFF + PG_CAP <= OM_LW_STAGE_MAX) ? 1 : -1];
-/* review R1: SETTINGS.INI's merge output (om_persist_save_settings), live only inside
- * save_settings(), which first runs sd_quiet() (the art job, the stage's in-flight tenant, canceled). Placed above
- * every PG region, so it cannot meet the panel's data either (docs/ledger.md). */
 #define SET_OUT_OFF  0x1C000u
 #define SET_IN_OFF   0x19000u           /* the file as it is on the card, read again at each save (persist.c) */
 typedef char set_out_fits[(PG_NEW_OFF + PG_CAP <= SET_IN_OFF && SET_IN_OFF + OM_SETTINGS_IN <= SET_OUT_OFF &&
@@ -1339,16 +1268,13 @@ static uint16_t s_loop_t0;              /* this loop iteration's start (om_ut_fr
 static uint32_t s_loop_vb0;             /* and its V-blank (the static panel's read budget) */
 static uint8_t s_pg_quiet;              /* iterations since the last press while the panel is open */
 static uint16_t s_pg_idx;               /* the game the panel was opened on (its LW bytes' owner) */
-#define PANEL_READ_VBL 6u               /* a static panel iteration reads until it has filled 6 V-blanks (10 fps); a
-                                         * press ends it at the next 2 KB step (om_pad_peek), the music is topped up
-                                         * between steps (om_audio_tick_low): neither waits for the iteration */
+#define PANEL_READ_VBL 6u
 #define PANEL_QUIET    15u              /* after a press the panel runs at full rate for 15 iterations (the cursor) */
 #ifdef OMSAT_FAKECARD
 static uint32_t s_pg_mus0, s_pg_und0;   /* the music's bytes and underruns at the panel's open */
 static uint32_t s_pg_presses;           /* and the presses the open panel was given (none lost) */
 static uint32_t panel_read_vbl(void)
-{   /* fakecard --pglong-script forces 8 V-blank iterations (7.5 it/s: far below the music's refill need at one tick
-     * each, 3 x 2 KB, 46 KB/s against 88.2) */
+{
     static int16_t slow = -1;
     if (slow < 0) slow = (int16_t)om_fakesat_has("aether/FAKESCRIPT.PGLONG");
     return slow ? 8u : PANEL_READ_VBL;
@@ -1361,7 +1287,6 @@ static uint8_t s_pg_fdmax;              /* the panel's FDMAX, iterations and V-b
 static uint32_t s_pg_it0, s_pg_vb0;
 #endif
 static om_ovgame s_ovg = { &s_pg, s_pg_loader, NULL, NULL, 0, 0, 0, 0, 0, 0 };
-/* 2026-11-27: the panel's Disc row -- its set's images (discset.h om_discset_opts) and the shown one's text */
 static uint16_t s_dopt[OM_DS_OPTS];
 static uint8_t s_dn, s_dtotal, s_dcode;   /* s_dcode: the shown choice as pergame.h's disc value */
 static char s_pg_disc[24];
@@ -1375,8 +1300,7 @@ static PG_COLD uint8_t disc_code(const om_card *c, uint32_t k)
 }
 
 static PG_COLD void pg_disc_text(const om_card *c)
-{   /* "< Disc 2 of 3 >"; another image of a disc number (an alternate) "< Disc 1 (alt) >" (the font has no single
-     * angle quotes: ASCII < >) */
+{
     uint8_t v = s_dn ? disc_code(c, s_ov.dsel) : 0;
     s_dcode = v;
     s_ovg.disc = s_pg_disc;
@@ -1400,15 +1324,14 @@ static PG_COLD void pg_msg(const char *what, int rc)
 }
 
 static PG_COLD int pg_read(uint32_t *len)
-{   /* PERGAME.INI into PG_OLD: 0 (a missing file reads as empty), or the rc (OM_E_FULL: over the 16 KB cap). M6 Task
-     * 21: through sdwrite.h's recovery rule (PERGAME.INI.NEW when an interrupted replace left only that) */
+{
     int rc = om_sdw_read_file(OM_PATH_PERGAME, (uint8_t *)PG_OLD, PG_CAP, len);
     if (rc == OM_SD_NOFILE) { *len = 0; return OM_OK; }
     return rc;
 }
 
 static PG_COLD void pg_loader_text(void)
-{   /* "Auto (CWX)", "Auto (JHL, database)", "JHL" ...; opened from the list the disc is not known: plain "Auto" */
+{
     if (s_pg_auto_ok || s_pg.loader != OM_LDR_AUTO)
         om_loader_panel(s_pg.loader, &s_pg_auto, s_pg_loader, sizeof s_pg_loader);
     else
@@ -1420,7 +1343,6 @@ static PG_COLD void pg_loader_text(void)
                   == OM_LDR_JHL;
         int on = (s_pg.cheats == OM_PG_ON || (s_pg.cheats != OM_PG_OFF && s_ps.set.cheats))
                  && (!s_ovg.ch_ok || s_ovg.ch_on);                  /* armed only with a cheat ticked */
-        /* 0.2 (user, 2026-11-30): the JHL room (cheatpak.h om_cp_notice): the Cheats and In Game Reset rows say it */
         s_ovg.ch_notice = (uint8_t)om_cp_notice(s_pg_chflags, jhl, on);
     }
 }
@@ -1439,9 +1361,7 @@ static PG_COLD void pg_show(uint8_t kind)
 }
 
 static PG_COLD void pg_open(const char *gid, const char *seed_title)
-{   /* the game's section (a missing file or section: every choice Default); a corrupt or oversize file reads as empty
-     * and says so (the ruling carried from Task 15); the save then backs a corrupt file up, or refuses an oversize one.
-     * No game id (no product code): Launch alone, nothing read or saved. */
+{
     uint32_t len = 0;
     int rc = OM_OK;
     om_art_invalidate();                                   /* its fd closed: the stage is ours (the two-files rule) */
@@ -1462,9 +1382,7 @@ static PG_COLD void pg_open(const char *gid, const char *seed_title)
     pg_show(OM_OV_GAME);
 }
 
-/* 2026-11-25: Saves and Cheats show On or Off (overlay.h OM_OVD_*), Cheats with the game's count from CHEATS.PAK,
- * read into PG_NEW's slot (free while the panel is open: pg_save fills it only to write). At the panel's open, and again
- * after the Cheats popup saved CHEATS.PAK (pop_closed). */
+/* At the panel's open, and again after the Cheats popup saved CHEATS.PAK (pop_closed). */
 static PG_COLD void pg_cheat_line(void)
 {
     uint32_t on = 0, n = 0;
@@ -1479,8 +1397,6 @@ static PG_COLD void pg_cheat_line(void)
     pg_loader_text();                                  /* the Cheats row's notices follow the record */
 }
 
-/* 2026-11-27: a set's row gets the Disc row, on PERGAME.INI's disc=, else the disc last played (Recently Played), else
- * disc 1 */
 static PG_COLD void pg_discs(const om_card *c, uint16_t row)
 {
     uint32_t nd = 0, k, i, sel = 0;
@@ -1516,9 +1432,7 @@ static PG_COLD void pg_header(const char *title, uint32_t nd)
     om_ovdraw_game_title(h, anim_marquee(1));
 }
 
-/* A on a game (user decision 2026-11-23: every launch goes through this panel, "Launch" its highlighted first row); on
- * a folder: nothing. 1 = the panel opened, for every game: one with no IP.BIN product number (or an unreadable header,
- * which a status line names) gets Launch alone (hardware report on 3c64908). 0 = not a game. C no longer opens it. */
+/* 0 = not a game. */
 static PG_COLD int pg_open_selected(const om_card *c, const om_card_bufs *bufs)
 {
     const om_item *it = om_browse_selected(&s_b);
@@ -1543,8 +1457,7 @@ static PG_COLD int pg_open_selected(const om_card *c, const om_card_bufs *bufs)
     memcpy(s_pg_key, e.key, sizeof s_pg_key - 1);
     s_pg_key[sizeof s_pg_key - 1] = 0;
     s_pg_chflags = 0;                                  /* pg_cheat_line sets it from this game's record */
-    s_ovg.aonline = (uint8_t)om_browse_room_only(&s_b, it->idx, ip ? ip->product : NULL);   /* row 0 "Aether
-                                                    * Online": a room starts it (the link test disc: Launch) */
+    s_ovg.aonline = (uint8_t)om_browse_room_only(&s_b, it->idx, ip ? ip->product : NULL);
     /* the panel's static Pad row, whatever pad is connected -- unknown (NULL) if this key has no compat row */
     {
         const char *note = NULL;
@@ -1572,7 +1485,6 @@ static PG_COLD int pg_open_selected(const om_card *c, const om_card_bufs *bufs)
     pg_discs(c, it->idx);
     pg_header(title, s_dtotal);
     pg_cheat_line();
-    /* the user directive of 2026-11-20: the panel's time on screen reads the loading screen's background ahead */
     om_loading_preload_early((uint8_t *)bufs->work, (uint32_t)sizeof *bufs->work);
     s_pg_preload = 1;
     s_pg_idx = it->idx;
@@ -1580,13 +1492,11 @@ static PG_COLD int pg_open_selected(const om_card *c, const om_card_bufs *bufs)
 }
 
 static PG_COLD void pg_save(void)
-{   /* on close after a change: the file read again (the stage may have been borrowed meanwhile), the section put or
-     * deleted, and the whole file written back -- sdwrite.h's write-then-replace (PERGAME.INI.NEW written
-     * and verified, then renamed over PERGAME.INI), so a power cut keeps the previous file */
+{
     uint32_t len = 0, n = 0;
     int rc;
     if (!s_pg_id[0]) return;                               /* no game id (a Disc row's change): nothing to keep */
-    if (s_dn && s_pg.id[0]) s_pg.disc = s_dcode;          /* the Disc row (2026-11-27) */
+    if (s_dn && s_pg.id[0]) s_pg.disc = s_dcode;
     sd_quiet();                                            /* the music's and any art job's files closed */
     om_loading_preload_pause();
     if ((rc = pg_read(&len)) != OM_OK) { pg_msg("PER-GAME: NOT SAVED ", rc); return; }
@@ -1646,12 +1556,7 @@ static PG_COLD int pg_after_key(uint8_t kind, int f)
             strcat(line, " P");
             strcat(line, om_itoa(h, (int)s_pg_presses));
             om_text_put(0, 21, line, 40);
-            {   /* the music's refill while the panel was open, B/s against its 88,200 B/s
-                 * (22,050 Hz, 2 channels, 16-bit; SPEC 5.12) at 60 V-blanks/s; PASS = no underrun and >= 95 % over
-                 * 10 s or more (a shorter dwell is dominated by the ring's own fill level: SHORT). M6 Task 24 (18b
-                 * review m1): a 5 % deficit over 15 s is about 66 KB, the room between a full ring and tick_low's
-                 * floor, so the rate alone cannot see a slow drain -- PASS also needs the ring's lowest lead over the
-                 * last 5 s (A<n>, blocks) to be at least 2 */
+            {
                 uint32_t vb = om_v2_vblanks() - s_pg_vb0, b = om_audio_stream_bytes() - s_pg_mus0;
                 uint32_t r = vb ? b / vb * 60u : 0, u = om_audio_underruns() - s_pg_und0, a5 = om_audio_min_ahead5();
                 strcpy(line, "MUSR ");
@@ -1673,11 +1578,6 @@ static PG_COLD int pg_after_key(uint8_t kind, int f)
     return f;
 }
 
-/* 2026-11-24 hardware report (Settings > Import): the NBG0 text pages below drew over the live menu -- the last menu
- * frame stayed up while the import scan ran (no frame), so "IMPORT SAVES FROM KAI / RINGS" lay across the list and the
- * Settings panel. A page now starts on a clean screen: every menu layer (VDP1, NBG1/NBG2, back) black through colour
- * offset A, as the launch fade leaves it (MENU_FADE_MASK; NBG0 is not in it), an empty VDP1 list, and one slSynch so
- * the screen is clean before any blocking work. page_end gives the layers back; the menu's next frame redraws them. */
 static OM_COLD void page_begin(void)
 {
     om_text_set_inset(om_safe_margin(g_om_safe.level) / 8);
@@ -1694,11 +1594,8 @@ static OM_COLD void page_end(void)
     om_fade_clear(MENU_FADE_MASK);                         /* an open panel's veil comes back with the next frame */
 }
 
-/* fwcheck.c om_fw_decide's notice() style -- plain NBG0 text at the safe-area inset, a physical
- * A/B wait, A+B+C+Start still resets. 1 = A: launch anyway, 0 = B: back, nothing written. Unlike fwcheck.c's own
- * continuing A, the loading screen that follows reads only the A+B+C+Start combo and ST_FAILED's "any press" (never
- * a bare A), and om_pad_poll's edge detection already tracks a held A continuously across the call -- om_pad_prime()
- * covers the "not a fresh press" rule with no extra wait. */
+/* Unlike fwcheck.c's own continuing A, the loading screen that follows reads only the A+B+C+Start combo
+ * and ST_FAILED's "any press". */
 static OM_COLD int pad_warn(const char *note)
 {
     uint32_t n = (uint32_t)strlen(note), cut = 0, j;
@@ -1730,10 +1627,8 @@ static OM_COLD int pad_warn(const char *note)
     return (p & PER_DGT_TA) ? 1 : 0;
 }
 
-/* M6 Task 24: a slot folder's saves -- the "*.BUP" of /aether/<dir>'s current set (Task 24b, savegen.h: its newest
- * complete generation, else the folder itself; one listing at a time, each drained in full: satfs.c,
- * HWF-22); 0 for an absent folder, < 0 when the card does not answer. Kai's product-only folder is the game's while
- * the region folder is absent (pgsplan.h want_po, the launcher's own rule). */
+/* Kai's product-only folder is the game's while the region folder is absent (pgsplan.h want_po, the
+ * launcher's own rule). */
 static OM_COLD int slot_saves(const char *gid, uint8_t slot)
 {
     char d[OM_PGS_DIR], p[80], c[80];
@@ -1763,9 +1658,6 @@ static OM_COLD int slot_saves(const char *gid, uint8_t slot)
     return len == SAT_ETIMEDOUT ? -1 : n;
 }
 
-/* Slot "Ask" -- pad_warn's style (NBG0 text at the safe-area inset, A+B+C+Start still resets).
- * Left / Right pick 0-9 (each slot's status read as the cursor lands), A or Start launches, B goes back.
- * 1 = launch with *slot, 0 = back, nothing written. */
 static OM_COLD int slot_pick(const char *gid, uint8_t *slot)
 {
     char line[40], sel[16];
@@ -1825,20 +1717,13 @@ static OM_COLD void hand_look(om_launch_opts *o, uint16_t row)
 
 static OM_COLD void load_run(om_card *c, const om_tree *t, const om_card_bufs *bufs, om_load_game *g);
 
-/* 2026-11-25 (user-approved mockup, popups.html): Cheats and Manage saves open as large popups over the dimmed list
- * (popup.h, POPUP.BIN in LWRAM). mode 2 Cheats, 3 a game's saves, 4 every save, 5 Settings > About, 6 Aether Online.
- * The card-scan work area (the panel's LOADBG read-ahead dropped) and the art job's decode canvas are lent while it is
- * open. 1: handled (open, or refused with a notice); 0: it did not open (named in a notice). */
+/* 1: handled (open, or refused with a notice); 0: it did not open (named in a notice). */
 static OM_COLD void pop_closed(const om_card_bufs *bufs, int saved);
 static void idle_rearm(void);
 static void frame_draw(const om_card *c, const om_tree *t);
 static const om_card *s_pf_c;
 static const om_tree *s_pf_t;
 static const uint16_t k_btn_mask[OM_BTN_COUNT];
-/* 2026-11-27 (popabi.h om_pop_req.pump): a popup's long job -- Manage Saves' import -- runs inside its key call, and
- * this is its frame: the menu as the main loop draws it, the popup on top, then the pad's poll (the hang watchdog's
- * beat). No SD command: frame_out's panel read-ahead is left out. 1: the user's Back, or the soft-reset buttons (the
- * main loop resets once the job has stopped at its next safe point). */
 static OM_COLD int pop_pump(void)
 {
     Uint16 p, held;
@@ -1932,6 +1817,7 @@ static OM_COLD void load_run(om_card *c, const om_tree *t, const om_card_bufs *b
     fade_ctx fc;
     int ti;
     char theme_msg[OM_TOAST_MSG];
+    om_online_keep.idx = s_launch_idx;                     /* a switchboard disc keeps the call (onnet.c link_kind) */
     if (!(om_online_launch(OM_LK_NORMAL) & OM_ON_F_LAUNCH)) {   /* online: "Disconnect to play this?" first (its A */
         s_on_pend = g;                                     /* hangs up, then on_pending runs this again); else, */
         return;                                            /* before any SD read: LOADING, the UART quiet */
@@ -1990,8 +1876,7 @@ static OM_COLD void load_run(om_card *c, const om_tree *t, const om_card_bufs *b
     s_content_serial++;
     draw_panels(c, 0);                                     /* the panels back at once, while black (not 8 cells a frame) */
     om_v2_rects_flush();
-    {   /* the launch's outcome. Review-13c M7: a theme / BG.BIN reload error is never overwritten -- after a failure
-         * the launch's rc shows first and the theme error is queued for the next press; otherwise the theme error wins */
+    {
         if (out.result == OM_LOAD_FAILED) {
             om_folders_status(out.msg);
             om_sfx(OM_SFX_ERROR);
@@ -2056,17 +1941,12 @@ static OM_COLD void launch_selected(om_card *c, const om_tree *t, Uint8 area, co
     s_on_pend = 0;                                         /* g is refilled below: a parked launch's is gone */
     if (om_browse_close_fill(&s_b)) list_changed(0);      /* its fill lives in ONLINE.BIN, which a launch overwrites */
     s_ret_link = (uint8_t)(room || om_browse_in_aether(&s_b, row));   /* ONLINE.INI ret=1 at the commit point */
-    if (s_ret_link && !room && s_ovg.aonline) {                     /* an Aether Online disc starts only from a room (the
-                                                            * user's rule): its panel's row 0 hosts one for it
-                                                            * (pg_open_selected: om_browse_room_only) */
+    if (s_ret_link && !room && s_ovg.aonline) {
         s_launch_pick = 0xFFFFu;
         om_online_keep.idx = row;
         online_row(bufs, OM_ON_KEY_HOST);
         return;
     }
-    /* left set: the link test disc in AetherOnlineGames (#20 lab), launched from its own Launch row, comes back online
-     * as a room's game does (ONLINE.INI ret=1, written at the commit point: recent_written) for its helper's T_LOAD */
-    /* the disc to start (2026-11-27): the panel's Disc row's choice for this row, else the row's own image */
     uint16_t idx = s_launch_pick < c->lib.count && om_discset_row(&c->lib, s_launch_pick) == row
                    ? s_launch_pick : row;
     uint32_t nd = set_discs(c, row);
@@ -2100,16 +1980,13 @@ static OM_COLD void launch_selected(om_card *c, const om_tree *t, Uint8 area, co
     s_go_row = 0xFFFFu;
     om_audio_event(OM_AEV_SELECT);                         /* Task 15 */
     om_audio_event(OM_AEV_MUSIC_FADE_OUT);                 /* the music fades out here */
-    /* the card-scan work area is free once the card has loaded (main.c); nothing the launch needs lives there: the
-     * hand-off block and LAUNCHER.BIN go to LWRAM (s_lb), RECENT.TXT is written from s_ps and the path pool */
     om_art_invalidate();                                   /* an in-flight art job closes its file: one SD file at a time */
     launch_opts(c, idx, &e, &g, room);                 /* after the art job, which stages in OM_LW_STAGE */
     hand_look(&g.opts, row);
     /* the hand-off flag mirrors launch_opts' own om_igr_want result (g.opts.igr) -- not a second,
      * independently-fed om_igr_want call -- so this and the per-game options byte cannot disagree. */
     g.flags = g.opts.igr ? 0u : OM_HO_NO_IGR;
-    if (!room) {   /* after the loader choice, before anything is written (no SD write has happened yet; the
-                    * audio events above are not writes). B: back goes no further. A room's game asks nothing. */
+    if (!room) {
         const char *note = NULL;
         uint8_t flags = 0;
         gdb_compat_note(c, e.key, rbits, &note, &flags);
@@ -2127,19 +2004,16 @@ static OM_COLD void launch_selected(om_card *c, const om_tree *t, Uint8 area, co
     load_run(c, t, bufs, &g);
 }
 
-/* --- the idle screensaver (M3.5 decision 8) ----------------------------------------------------------- */
 static om_idle s_idle_t;
 static uint32_t s_saver_t;       /* saver frames since it started: the logo's own fade-up */
 
 static void idle_rearm(void)
-{   /* a new timeout from Settings, or a blocking screen just ended (diagnostics, a launch): count from now, or the
-     * saver would start at once */
+{
     om_idle_set(&s_idle_t, om_idle_vblanks(s_ps.set.saver_min, s_fps), om_v2_vblanks());
 }
 
 static OM_COLD void saver_start(const om_card *c, const om_tree *t)
-{   /* the menu to black as the launch path fades it (color offset A on every menu layer), then only the logo is lit:
-     * the sprite layer moves to offset B (ST-058-R2 color offset select, as interstitial.c does), which ramps up */
+{
     fade_ctx fc;
     om_saver_begin(om_v2_vblanks(), om_safe_margin(s_ps.set.overscan));
     fc.c = c; fc.t = t; fc.preload = 0; fc.vb_last = 0; fc.misses = 0;
@@ -2162,8 +2036,7 @@ static void saver_frame(void)
 static OM_COLD void saver_stop(const om_card *c, const om_tree *t)
 {   /* the sprites back on offset A (still -255), then the menu fades in as after a launch */
     fade_ctx fc;
-    s_frame += 2;                                  /* a gap before the fade's first frame: the Online chip re-rasterises
-                                                    * (ondraw.c; the saver's VRAM held its pixels, s_frame stood still) */
+    s_frame += 2;
     slColOffsetB(0, 0, 0);
     slColOffsetAUse(SPRON);
     fc.c = c; fc.t = t; fc.preload = 0; fc.vb_last = 0; fc.misses = 0;
@@ -2172,9 +2045,7 @@ static OM_COLD void saver_stop(const om_card *c, const om_tree *t)
     memset(s_ph, 0, sizeof s_ph);
 }
 
-/* the remappable buttons, in remap.h's OM_BTN_* order (SL_DEF.H:1250-1262, HWF-14). The D-pad, Start, the
- * L+R+Start diagnostics combo and A+B+C+Start stay physical (safety); every other button press goes through
- * s_ps.set.pad. */
+/* The remappable buttons, in remap.h's OM_BTN_* order (SL_DEF.H:1250-1262, HWF-14). */
 static const uint16_t k_btn_mask[OM_BTN_COUNT] = { PER_DGT_TA, PER_DGT_TB, PER_DGT_TC, PER_DGT_TX, PER_DGT_TY,
                                                    PER_DGT_TZ, PER_DGT_TL, PER_DGT_TR };
 #define ACT(a) (1u << (a))
@@ -2201,8 +2072,10 @@ const om_icon *om_act_badge(uint8_t act)
     return btn < OM_BTN_COUNT ? k[btn] : &om_icon_badge_a;
 }
 
+char om_act_letter(uint8_t act) { return om_btn_letter(s_ps.set.pad.btn[act]); }
+
 static OM_COLD void pad_map_changed(void)
-{   /* the footer badges, the overlay hints, the auto-repeat (paging) and the launch hold-back follow the map */
+{
     int i;
     for (i = 0; i < OM_NHINTS; i++)
         om_ut_icon(&s_badge[i], om_ui_hint_act[i] < OM_ACT_COUNT ? om_act_badge(om_ui_hint_act[i])
@@ -2300,8 +2173,7 @@ static OM_COLD void load_lists(om_card *c, const om_tree *t)
     char msg[OM_TOAST_MSG], num[12];
     int ti;
     const om_gamesdb *db = c->db_rc ? NULL : &c->db;
-    /* boot steps 4 (settings, favorites, recent), 3 (themes, BG.BIN) and 5 (sort contexts, browse lists),
-     * timed (boottime.h). The sort build moved after the other two (it reads neither) so step 5 is one span. */
+    /* The sort build moved after the other two (it reads neither) so step 5 is one span. */
     om_boot_step_begin(OM_BT_PERSIST);
     /* OM_LW_STAGE is free here: no art job has started yet (HWF-12). s_b's scratch arrays are only borrowed. */
     om_persist_load(&s_ps, &c->lib, s_b.scratch, s_b.tmp, (uint8_t *)OM_CT(OM_LW_STAGE), OM_LW_STAGE_MAX);
@@ -2311,8 +2183,6 @@ static OM_COLD void load_lists(om_card *c, const om_tree *t)
     om_boot_step_begin(OM_BT_BG);
     om_themes_scan();
     ti = om_themes_find(s_ps.set.theme);
-    /* Task 11 hand-off: an unknown theme= shows the built-in but keeps the user's value in s_ps.set.theme, so the next
-     * SETTINGS.INI save does not overwrite it; only choosing a theme in the settings overlay (apply_theme) does. */
     om_istl_bg_dip(ti >= 0 && (uint16_t)ti != OM_THEME_SATURN);   /* no pop under the interstitial */
     show_theme(ti < 0 ? OM_THEME_SATURN : (uint16_t)ti);
     /* the logos' edges blended with the background now shown (OM_LW_STAGE is free again after show_theme) */
@@ -2346,8 +2216,7 @@ static OM_COLD void load_lists(om_card *c, const om_tree *t)
     }
     om_boot_step_begin(OM_BT_SORT);
     om_sortctx_build(&s_sort, &c->lib, db);
-    {   /* 2026-11-27: a favorite naming another disc of a set is the set's row (once): the star shows on the row, and the
-         * next FAVS.TXT write names the row */
+    {
         uint32_t i, j, n = 0;
         for (i = 0; i < s_ps.favs.n; i++) {
             uint16_t e = s_ps.favs.idx[i];
@@ -2401,7 +2270,7 @@ static OM_COLD void alloc_slots(void)
         alloc_or_fatal(&s_hint[i], 48, hs);
         alloc_or_fatal(&s_badge[i], 24, 11);              /* their icons: pad_map_changed, before any frame */
     }
-    alloc_or_fatal(&s_pill_w, 24, hs);                             /* 2026-11-27: the set rows' "N discs" pill */
+    alloc_or_fatal(&s_pill_w, 24, hs);
     om_ut_text(&s_pill_w, OM_FACE_SMALL, "discs", 0);
     for (i = 0; i < 3; i++) alloc_or_fatal(&s_pill_d[i], 8, hs);
     for (i = 0; i < 2; i++) {
@@ -2421,7 +2290,7 @@ static OM_COLD void alloc_slots(void)
 }
 
 static void icon_colors(void)
-{   /* the icons' LUTs: 0 transparent, ramp from the backdrop to the icon colour (normal row / selected row) */
+{
     uint16_t bsel_icon = om_c555_mix(Sty.bar_l, Sty.bar_r, 10u * 256u / 172u);
     uint16_t bsel_star = om_c555_mix(Sty.bar_l, Sty.bar_r, 143u * 256u / 172u);
     om_ut_colors(&s_folder[0], Sty.folder, Sty.list_eff, s_in);
@@ -2508,9 +2377,7 @@ static void frame_out(const om_card *c, const om_tree *t)
 }
 
 static void frame_draw(const om_card *c, const om_tree *t)
-{   /* everything a frame submits before its slSynch (the fades call it once a frame). Drawn
-     * through the safe-area transform (g_om_safe), restored to identity at the end: the interstitial, the loading
-     * screen, the boot animation and the diagnostics draw between view groups */
+{
     ph_mark pm = ph_now();
     int32_t ovp = om_tween_value(&s_ov_slide);                     /* 0 closed .. 256 open */
     int ov_on = s_ov.kind != OM_OV_NONE || ovp > 0;
@@ -2559,13 +2426,11 @@ static void frame_draw(const om_card *c, const om_tree *t)
     draw_list();
     draw_details();
     draw_cover(c, 256 - ovp, ov_on, ov_dx);
-    if ((om_online_flags() & OM_ON_F_CHIP) && !om_pop_active() && !s_idle_t.active)   /* online in the library: Online's
-                                                                    * status chip; not under a popup or the saver, whose
-                                                                    * rasters reuse its VRAM (test_chipvram) */
+    if ((om_online_flags() & OM_ON_F_CHIP) && !om_pop_active() && !s_idle_t.active)
         om_online_draw(&Sty, 256, s_frame, mfps);
     if (om_online_flags() & OM_ON_F_SCREEN)                        /* an Aether Online screen (ONLINE.BIN) */
         om_online_draw(&Sty, 256, s_frame, mfps);
-    else if (om_pop_active())                                      /* 2026-11-25: the popup in place of the panel */
+    else if (om_pop_active())
         om_pop_draw(256, s_frame);
     else if (ov_on)
         om_ovdraw(&s_ov, s_ov.kind != OM_OV_NONE ? s_ov.kind : s_ov_kind_shown, &s_ps.set,
@@ -2599,17 +2464,13 @@ static void frame_draw(const om_card *c, const om_tree *t)
 
 
 static void art_idle(void)
-{   /* during the interstitial's minimum time, the first screen's art is read into the cache (the selection,
-     * then +1, -1, +2, -2), so it shows at once when the panel fades in */
+{
     uint16_t n;
     const om_item *it = om_browse_items(&s_b, &n);
     om_art_tick(s_pf_c, s_pf_t, om_browse_selected(&s_b));
     om_art_prefetch(s_pf_c, s_pf_t, it, n, s_b.cur);
 }
 
-/* /aether/DIAG.TXT (app/setup.h), once a menu boot (not on the way back from a tool): POPUP.BIN reads the console
- * setup into the card-scan work area and writes the file only when it changed; a press during its load stops it
- * (tried again at the next idle moment, the press kept for the poll). Its load overwrites OM_LW_LBG. */
 static uint8_t s_setup_done;
 static int setup_abort(void) { return om_pad_peek() != 0; }
 extern uint8_t g_om_trip;                  /* main.c: the in-game reset left a cheat trip's mark (sd.h) */
@@ -2634,14 +2495,23 @@ static OM_COLD void setup_run(om_card *c, const om_card_bufs *bufs)
     om_art_invalidate();                                   /* the art job re-requests its stage (popup agent) */
 }
 
-/* a popup's or an Online screen's keys: the user's OK and Back (Settings > Controls) are its A and B; the others
- * stay physical */
-static Uint16 phys_ok_back(Uint16 p, uint16_t a)
+/* Settings and the Filter. Controls' binding takes this frame's fresh press of a mappable button (never a held
+ * repeat), waits 5 s counted in vblanks, and names the action a clash moved */
+static OM_COLD int settings_key(uint16_t k, Uint16 p)
 {
-    Uint16 pk = (Uint16)(p & ~(PER_DGT_TA | PER_DGT_TB));
-    if (a & ACT(OM_ACT_OK)) pk = (Uint16)((pk & ~om_remap_mask(&s_ps.set.pad, OM_ACT_OK, k_btn_mask)) | PER_DGT_TA);
-    if (a & ACT(OM_ACT_BACK)) pk = (Uint16)((pk & ~om_remap_mask(&s_ps.set.pad, OM_ACT_BACK, k_btn_mask)) | PER_DGT_TB);
-    return pk;
+    uint8_t bind0 = s_ov.bind;
+    int f = om_overlay_key(&s_ov, (uint16_t)(k | om_overlay_bind_btn(&s_ov, p, om_pad_repeated(), k_btn_mask)),
+                           &s_ps.set);
+    if (s_ov.bind) f |= om_overlay_bind_tick(&s_ov, bind0, om_v2_vblanks(), &s_bind_vb, s_fps == 5000u);
+    if (f & OM_OV_MOVED) {
+        char m[24], *o = m;
+        const char *l = om_act_label(s_ov.moved);
+        while (*l) *o++ = *l++;
+        strcpy(o, " moved to ?");
+        o[10] = om_act_letter(s_ov.moved);
+        om_folders_status(m);
+    }
+    return f;
 }
 
 static void online_sfx(uint32_t f)
@@ -2661,9 +2531,8 @@ static OM_COLD void on_pending(om_card *c, const om_tree *t, const om_card_bufs 
     else { load_run(c, t, bufs, g); idle_rearm(); }
 }
 
-/* A room's game launches (OM_ON_F_GO): ONLINE.INI's ret=1 (byte 25), its other choices kept, so the boot after the
- * game goes online at once and opens on the room (om_folders_run, OM_ON_KEY_BACK). Written at the commit point
- * (recent_written): the link is let go by then, and a canceled launch leaves none. */
+/* A room's game launches (OM_ON_F_GO): ONLINE.INI's ret=1 (byte 25), its other choices kept, so the boot
+ * after the game goes online at once and opens on the room (om_folders_run, OM_ON_KEY_BACK). */
 static OM_COLD void online_ret(void)
 {
     char b[32] = "at_start=0\npop_all=0\nret=1\n", o[32];
@@ -2675,10 +2544,8 @@ static OM_COLD void online_ret(void)
     om_sd_replace("/aether/ONLINE.INI", b, 27);
 }
 
-/* A on the library's Aether Online row (plan Task 4): ONLINE.BIN read from the menu's disc on first use (its window
- * is its own: it stays loaded), then the row's press (Go online? / the Lobby / an invite) */
 static OM_COLD void online_row(const om_card_bufs *bufs, uint16_t key)
-{   /* key: OM_ON_KEY_ROW, or OM_ON_KEY_AUTO at boot (Online settings' "Go online at start", /aether/ONLINE.INI) */
+{
     int rc;
     om_art_invalidate();                                   /* no art file open while the disc image is read */
     om_loading_preload_drop();                             /* the work area is the directory's */
@@ -2699,8 +2566,7 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
     s_fps = om_tv_is_pal() ? 5000u : 5994u;                       /* HWF-10, HWF-11 */
     alloc_slots();
     load_lists(c, t);
-    {   /* M3.5 decisions 1, 2: the firmware against the tested minimum; a blocking notice only when it is
-         * older and fw_check is on, else at most a status line (queued behind one already showing) */
+    {
         char fwmsg[OM_TOAST_MSG];
         om_fw_decide(s_ps.set.fw_check, fwmsg, sizeof fwmsg);
         if (fwmsg[0]) { if (s_status[0]) strcpy(s_status_next, fwmsg); else om_folders_status(fwmsg); }
@@ -2727,19 +2593,21 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
     om_istl_set_idle(art_idle);
     om_istl_ready(s_ps.set.anim);                                  /* the interstitial hands over */
     om_istl_set_idle(0);
-    {   /* Online settings' "Go online at start": ONLINE.INI's "at_start=1" (onnet.c writes it); back from a room's
-         * game: "ret=1" (online_ret below), read once and cleared before the connect, as a hand-off record is */
+    {
         char b[32];
         uint32_t n;
+        uint16_t key = 0;
+        om_online_keep.debug = (uint8_t)(om_sd_size("/aether/DEBUG.INI", &n) == 0);   /* online at once, debug */
         if (!om_sd_read_all("/aether/ONLINE.INI", b, sizeof b, &n) && n >= 10) {
-            uint16_t key = b[9] == '1' ? OM_ON_KEY_AUTO : 0;
+            key = b[9] == '1' ? OM_ON_KEY_AUTO : 0;
             if (n >= 26 && b[25] == '1') {
                 b[25] = '0';
                 om_sd_replace("/aether/ONLINE.INI", b, n);
                 key = OM_ON_KEY_BACK;
             }
-            if (key) online_row(bufs, key);
         }
+        if (!key && om_online_keep.debug) key = OM_ON_KEY_AUTO;
+        if (key) online_row(bufs, key);
     }
     om_boot_step_begin(OM_BT_RASTER);                              /* step 6: this loop's first frame, shown */
     om_v2_hwstat_reset();                                          /* the diag screen's NBG2/VDP1 counters: the menu's */
@@ -2776,8 +2644,7 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
             if (!(of & OM_ON_F_PICK) && pick && om_browse_close_fill(&s_b)) list_changed(-1);
             pick = (of & OM_ON_F_PICK) != 0;
         }
-        {   /* M3.5 decision 8: the idle screensaver, after the soft-reset check (safety first); any button
-             * wakes it and does nothing else; the music keeps playing (its 2 KB refills, the clock) */
+        {
             int ev = om_idle_step(&s_idle_t, om_v2_vblanks(), p != 0 || held != 0 || om_pop_active() ||
                                   (om_online_flags() & OM_ON_F_SCREEN));   /* no saver over a popup or Online */
             if (ev == OM_IDLE_START) saver_start(c, t);
@@ -2806,7 +2673,8 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
         if (p && s_ov.kind == OM_OV_GAME) s_pg_presses++;
 #endif
         if (om_online_flags() & OM_ON_F_SCREEN) {                  /* an Aether Online screen takes every key */
-            uint32_t of = om_online_press((Uint16)(phys_ok_back(p, a) & ~OM_ON_KEY_ROW), om_pad_repeated());
+            uint32_t of = om_online_press((Uint16)(om_remap_relabel(&s_ps.set.pad, p, k_btn_mask) & ~OM_ON_KEY_ROW),
+                                          om_pad_repeated());
             online_sfx(of);
             if ((of & OM_ON_F_ISTL) && (!(s_on_was & OM_ON_F_ISTL) || (of & OM_ON_F_OK))) {   /* the connect screen
                                                                    * opens (Go online, Try again): once, not a frame */
@@ -2829,8 +2697,8 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
                 else om_folders_status("No Classic NetLink / XBAND games on this card");
             }
             pm = ph_now();                                         /* a link request blocks by design: not charged */
-        } else if (om_pop_active()) {                              /* 2026-11-25: a popup takes every key */
-            Uint16 pk = phys_ok_back(p, a);
+        } else if (om_pop_active()) {
+            Uint16 pk = om_remap_relabel(&s_ps.set.pad, p, k_btn_mask);   /* as Online's */
             uint32_t pf;
             OM_HANG(OM_HT_POPKEY);
             pf = om_pop_key(pk, om_pad_repeated());                /* every frame: it runs an operation a frame late */
@@ -2854,7 +2722,7 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
             uint16_t k = keys_of(p, a);
             uint8_t n0 = s_ovg.ch_notice;
             if (p & om_pad_repeated() & (PER_DGT_KU | PER_DGT_KD)) k |= OM_K_REP;   /* held: the list stops at its ends */
-            int f = kind == OM_OV_GAME ? om_overlay_key_game(&s_ov, k, &s_pg) : om_overlay_key(&s_ov, k, &s_ps.set);
+            int f = kind == OM_OV_GAME ? om_overlay_key_game(&s_ov, k, &s_pg) : settings_key(k, p);
             if (kind == OM_OV_GAME && !(f & OM_OV_CLOSED)) { pg_loader_text(); pg_disc_text(c); pg_igr_notice(n0); }
             if (s_ov.kind == OM_OV_GAME)                   /* A arms once released (the opening press never launches) */
                 om_overlay_game_held(&s_ov, keys_of(held, om_remap_acts(&s_ps.set.pad, held, k_btn_mask)));
@@ -2864,21 +2732,12 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
                 pop_try(c, bufs, mode);
                 f &= ~(OM_OV_SAVEMGR | OM_OV_CHEATS);
             }
-            if (f & OM_OV_LAUNCH) {                                /* the panel's Launch row (user decision
-                                                                     * 2026-11-23): save first if changed (launch_opts
-                                                                     * reads PERGAME.INI fresh off SD, never s_pg
-                                                                     * directly), then launch exactly as the plain
-                                                                     * list did. The panel itself stays open
-                                                                     * underneath, the same way Import and Manage
-                                                                     * saves leave Settings open through their own
-                                                                     * blocking run --
-                                                                     * a canceled or failed launch returns to it,
-                                                                     * Launch still highlighted, ready to retry. */
+            if (f & OM_OV_LAUNCH) {
                 om_loading_preload_pause();                        /* its file closed first (the two-files rule),
                                                                      * same as a normal close before pg_save's write */
                 s_pg_preload = 0;
                 if (s_ov.dirty) pg_save();
-                s_launch_pick = s_dn ? s_dopt[s_ov.dsel] : 0xFFFFu;   /* the Disc row's choice (2026-11-27) */
+                s_launch_pick = s_dn ? s_dopt[s_ov.dsel] : 0xFFFFu;
                 launch_selected(c, t, area, bufs);
                 if (s_ovg.aonline) {                               /* Aether Online hosts it now: the panel is done */
                     s_ov.kind = OM_OV_NONE;
@@ -2904,8 +2763,8 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
             if (f & OM_OV_SOUND) om_audio_settings(s_ps.set.music, s_ps.set.music_vol, s_ps.set.sfx);
             if (f & OM_OV_PAD) pad_map_changed();                  /* badges and hints, live */
             if (f & OM_OV_SAVER) idle_rearm();                     /* the new timeout, from now */
-            if (f & OM_OV_CLOSED) om_sfx(OM_SFX_BACK);
-            else if ((memcmp(&ov0, &s_ov, sizeof ov0) || memcmp(&st0, &s_ps.set, sizeof st0) || memcmp(&pg0, &s_pg, sizeof pg0)))
+            if (f & (OM_OV_CLOSED | OM_OV_UNBIND)) om_sfx(OM_SFX_BACK);
+            else if ((om_overlay_changed(&ov0, &s_ov) || memcmp(&st0, &s_ps.set, sizeof st0) || memcmp(&pg0, &s_pg, sizeof pg0)))
                 om_sfx((a & ACT(OM_ACT_OK)) ? OM_SFX_SELECT : OM_SFX_SCROLL);
             if (f & OM_OV_CLOSED) {
                 s_ov_kind_shown = kind;
@@ -2932,11 +2791,8 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
                     om_online_keep.idx = om_browse_selected(&s_b)->idx;
                     om_online_press(OM_ON_KEY_PICK, 0);
                 } else if (r == 2) {
-                    /* user decision 2026-11-23: A opens the launch panel (menu/src/overlay.h OM_OGR_LAUNCH, its
-                     * highlighted first row) instead of launching at once -- a second A there (OM_OV_LAUNCH, below)
-                     * starts the game. The panel never blocks a launch it has nothing to show for: pg_open_selected
-                     * returning 0 (no IP.BIN product number to key PERGAME.INI by) falls straight back to the old
-                     * direct launch. */
+                    /* The panel never blocks a launch it has nothing to show for: pg_open_selected
+                     * returning 0 (no IP.BIN product number to key PERGAME.INI by) falls straight back to the old direct launch. */
                     if (!pg_open_selected(c, bufs)) {
                         launch_selected(c, t, area, bufs);
                         idle_rearm();                                  /* back from a launch (or a cancel) */
@@ -2967,23 +2823,16 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
                 s_ov_kind_shown = OM_OV_FILTER;
                 om_tween_to(&s_ov_slide, 256, frames(150));
             }
-            /* hold L+R, then press Start -- the hidden diagnostics screen. Checked ahead of the plain
-             * Start/settings branch below so a fresh Start does not ALSO open Settings the same frame; L and R
-             * alone keep doing whatever the button map gives them (Page up/down by default, checked above, so
-             * holding them without a fresh Start is unchanged); the combo itself stays on the physical L+R (M6
-             * Task 11). `held`, not `p`, for L+R: the combo fires on
-             * Start's own edge once both are already down, not on whichever of the three happens to be newest. */
+            /* Checked ahead of the plain Start/settings branch below so a fresh Start does not ALSO open
+             * Settings the same frame */
             if ((held & (PER_DGT_TL | PER_DGT_TR)) == (PER_DGT_TL | PER_DGT_TR) && (p & PER_DGT_ST)) {
                 om_art_invalidate();   /* as before: any art job canceled, its fd closed */
                 om_loading_preload_drop();   /* diag borrows the arena a panel's early read is in */
-                /* the screen is DIAG.BIN's (menu/pop/pdiag.c): loaded first (its reads refill the music), into
-                 * OM_LW_LBG (the art job re-requests its stage after, as setup_run's; the next popup reads
-                 * POPUP.BIN again) */
+                /* the screen is DIAG.BIN's (menu/pop/pdiag.c): loaded first (its reads refill the music),
+                 * into OM_LW_LBG (the art job re-requests its stage after, as setup_run's; the next popup reads POPUP.BIN again) */
                 char dwhy[40];
                 int drc = om_pop_diag_ready((uint8_t *)bufs->work, dwhy, sizeof dwhy);
-                sd_quiet();            /* review-final-m3 M1: the music file closed (reopened and re-sought by
-                                        * om_audio_tick, the review-sound I2 path, not the starvation fade) and an
-                                        * in-flight art job canceled, before diag.c's own SD read/write tests open */
+                sd_quiet();
                 if (!drc) drc = om_pop_diag(area, bufs->work, (uint32_t)sizeof *bufs->work);
                 om_art_invalidate();
                 if (drc) {             /* no DIAG.BIN, another build's, or unreadable: named, the menu goes on */
@@ -3016,10 +2865,6 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
             s_ph[PH_INPUT] += all > sub ? all - sub : 0;
             pm = ph_now();
         }
-        /* big-card stutter (hardware report 2026-11-23): no IP.BIN read when the cursor rests. Its 2 stats + 2 opens
-         * each resolved a path from the card's root (O(root names) on the Satiator), 4 in one frame -- with a 703-name
-         * root the list froze and the music ran dry. The list and the details card use LIBRARY.IDX and GAMES.DB;
-         * IP.BIN is read by game_gid (the launch panel, a launch). */
         ph_add(PH_INFO, pm);
         pm = ph_now();
         {
@@ -3049,9 +2894,7 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
         }
         ph_add(PH_ART, pm);
 #ifdef OMSAT_FAKECARD
-        if (om_boot_diag()) {   /* plan D6: every screenshot names its tour step (with FAKESCRIPT.DIAG only). Row 27 of NBG0 (y 216-223), below the footer strip
-             * (layout.h FOOTER ends at y 215): L = this loop's frames, V = V-blanks (slIntFunction). L - V constant
-             * through the tour proves the loop never misses a frame (60 fps). R = the worst row rasterisation, in us. */
+        if (om_boot_diag()) {
             static const char *shown;
             static const char hexd[] = "0123456789ABCDEF";
             char h[30];
@@ -3089,6 +2932,6 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
 #endif
         OM_HANG(OM_HT_SYNCH);
         frame_out(c, t);
-        om_boot_step_end(OM_BT_RASTER);                            /* once: later calls are ignored */
+        om_boot_step_end(OM_BT_RASTER);
     }
 }

@@ -6,6 +6,7 @@
 #define OM_PGEOM_H
 #include <stdint.h>
 #include "omlayout.h"
+#include "remap.h"
 #include "svmgr.h"
 #include "uifont.h"
 
@@ -19,9 +20,10 @@ extern const om_pbox om_pd_box[PB_N];
 #define OM_PD_TRACK8 8                     /* the spaced label's letter spacing (1/8 px) */
 #define OM_PD_SIDE_PAD 9                   /* a side line: 4 px in, 5 px before the edge */
 
-/* a footer: hints from the left (a key's badge or none, its label), one right-aligned. OK and Back are the user's
- * buttons (Settings > Controls), X Y Z physical, as the popups' keys (folders.c phys_ok_back) */
-enum { OM_PDK_NONE, OM_PDK_OK, OM_PDK_BACK, OM_PDK_X, OM_PDK_Y, OM_PDK_Z };
+/* a footer: hints from the left (a key's badge or none, its label), one right-aligned. Each key shows the user's
+ * button for it (Settings > Controls), as the popups' keys arrive relabelled (folders.c relabel) */
+enum { OM_PDK_NONE, OM_PDK_OK, OM_PDK_BACK, OM_PDK_X, OM_PDK_Y, OM_PDK_Z, OM_PDK_PGUP, OM_PDK_PGDN };
+/* an empty label joins its badge to the next hint's ("[L] [R] Page") */
 typedef struct { uint8_t key; const char *label; } om_pd_hint;
 typedef struct { const om_pd_hint *left; uint8_t n; om_pd_hint right; } om_pd_footer;
 enum { PF_CHEAT_LIST, PF_CHEAT_LIST_SAVE, PF_CHEAT_CODES, PF_CHEAT_NAME, PF_CHEAT_CODE, PF_CHEAT_VARS, PF_SAVE_LIST, PF_SAVE_LIST_B,
@@ -33,6 +35,15 @@ extern const om_pd_footer om_pd_footers[PF_N];
 extern const char *const om_pd_imp_lab[OM_PD_IMP_N];
 /* the pixels a footer takes: badges (w + 3), labels, 9 px between hints, 4 px margins, the right one included */
 int om_pd_footer_w(const om_pd_footer *f);
+/* tpl into out with \1 \2 \3 \4 as the letters of the buttons mapped to Play, Back, Filter and Favorite (\1-\3 as
+ * layout.c om_ovhint_text) */
+static inline void om_pd_keys(char *out, uint32_t cap, const char *tpl)
+{
+    static const uint8_t act[4] = { OM_ACT_OK, OM_ACT_BACK, OM_ACT_FILTER, OM_ACT_FAV };
+    uint32_t o = 0;
+    for (; *tpl && o + 1 < cap; tpl++) out[o++] = *tpl >= 1 && *tpl <= 4 ? om_act_letter(act[*tpl - 1]) : *tpl;
+    out[o] = 0;
+}
 
 /* The popups' text slots: om_pd_slots calls a(ctx, id, i, cap, h) for each, in the order pdraw.c allocates them from
  * the shared VDP1 range (About's own set with about = 1; a nonzero return stops), so test_popslots.c sums exactly what

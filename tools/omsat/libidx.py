@@ -88,11 +88,7 @@ def read_libidx(data: bytes):
 
 
 # "openmenu" is the folder's old name, kept hidden so a card still carrying it never shows it as a folder.
-# region.txt and ar_backup.bin are written to the root by the official menu itself (satiator-menu@75bf6e5
-# main.c:203-206 and 390 -- region.txt on every boot, before autoboot; ar.c:44 -- its Action Replay backup).
-# "saves", Pseudo Saturn Kai's /SAVES/BRAM/... save tree.
-# The Aether rename (2026-11-25): "aether" is the menu's folder, "vibemenu" its name before; both hidden, so moving the
-# folder leaves the fingerprint as it was.
+# region.txt and ar_backup.bin are written to the root by the official menu itself.
 HIDDEN_ROOT = ("aether", "vibemenu", "openmenu", "satiator-rings", "satiator-saves", "saves", "menu.bin",
                "region.txt", "ar_backup.bin")
 

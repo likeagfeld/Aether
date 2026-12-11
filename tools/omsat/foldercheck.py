@@ -43,8 +43,7 @@ class Namer:
 
 
 def forms(key: str, keys) -> list[str]:
-    """the codes a save folder of key's game can carry besides key itself. The 10-character cut only when no other key
-    shares it: "T-13301H-06" and "T-13301H-09" both cut to "T-13301H-0", which names neither (the disc does not say)"""
+    """the codes a save folder of key's game can carry besides key itself."""
     out = []
     if re.fullmatch(r"\d{5}", key):
         out.append(f"MK-{key}")

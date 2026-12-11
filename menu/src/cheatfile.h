@@ -1,16 +1,4 @@
-/* menu/src/cheatfile.h -- /aether/CHEATS.PAK on the card, one game at a time (contract/SPEC.md §5.15, the
- * format's version 2). Nothing here holds the whole file: a read is the header, the index in pieces, the tail and one record
- * (cheatpak.h om_cp_find); a save appends one tail entry, the game's whole new record, after the last good one.
- * Launcher (the cheat editor) and popup (the Cheats popup). Host-tested over fake_satiator.c (test_cheatfile.c).
- *
- * om_cf_put, the append, step by step (a power cut at any point leaves the previous effective record in force):
- *   0. the file: CHEATS.PAK; when only CHEATS.PAK.NEW is there (an interrupted card write, sdwrite.h's recovery rule)
- *      it is renamed to CHEATS.PAK first; when neither is, an empty version 2 base (the header alone) is written;
- *   1. find where the entry goes (om_cp_find: the end of the last good entry; a torn one after it is overwritten);
- *   2. a version 1 file (0.1) gets version 2 in its header first (the base is unchanged, so the file reads the same);
- *   3. write the entry there in OM_SDW_CHUNK pieces (s_sync each, gap between), truncate what was after it, close;
- *   4. read the entry back and compare it, and check the game's record now reads as written.
- * BSD-3-Clause. */
+/* menu/src/cheatfile.h -- /aether/CHEATS.PAK on the card. BSD-3-Clause. */
 #ifndef OM_CHEATFILE_H
 #define OM_CHEATFILE_H
 #include <stdint.h>

@@ -32,7 +32,6 @@ static void request(om_onui *u, uint8_t kind, uint8_t a, uint32_t b)
     u->act.b = b;
 }
 
-/* the button each dialog opens on: the boards' (F3.b3 Stay), Disconnect on Cancel (the user's call) */
 static uint8_t dl_default(uint8_t dl) { return dl == OM_DL_LEAVE_ROOM || dl == OM_DL_HOST_LEAVE || dl == OM_DL_DISCONNECT; }
 static int two_buttons(uint8_t dl) { return dl != OM_DL_NAME_TAKEN && dl != OM_DL_CANT_JOIN && dl != OM_DL_HELP &&
                                               dl != OM_DL_ROOM_ACT && dl != OM_DL_CONNTEST && dl != OM_DL_COUNT &&
@@ -121,9 +120,7 @@ uint8_t om_onui_card_rows(const om_onui *u, uint8_t out[3])
     uint8_t n = 0;
     if (u->card.flags == OM_HLP_ROOM && !u->sess.in_room) out[n++] = OM_PR_ASK;
     out[n++] = OM_PR_NEW;
-    if (u->sess.in_room && u->is_host && u->back != OM_SC_ROOM) out[n++] = OM_PR_MINE;   /* the host's, someone not
-                                                            * in the room (audit B4, B5: a guest's was refused, a member
-                                                            * of the room invited peer 0) */
+    if (u->sess.in_room && u->is_host && u->back != OM_SC_ROOM) out[n++] = OM_PR_MINE;
     return n;
 }
 
@@ -151,6 +148,9 @@ const char *om_onui_term(const om_onui *u)
     int i;
     switch (u->sc) {
     case OM_SC_ROOM:
+        if (u->sel == OM_RROW_WAIT) return "Watching";
+        if (u->is_host && u->sel == OM_RROW_PRIV) return "Private";
+        if (u->is_host && u->sel == OM_RROW_DELAY) return om_onui_dmode_term(u->room.dmode);
         if (u->is_host) return "Host";
         i = om_room_find(&u->room, u->me);
         return i >= 0 && u->room.m[i].role == OM_RM_WATCHER ? "Watching" :
@@ -179,7 +179,7 @@ static void host_now(om_onui *u)
 }
 
 static void new_room(om_onui *u)
-{   /* before the call's first room read, held: a room the helper kept for us asks "Rejoin?" first (om_onui_returned) */
+{
     u->host = 1;
     u->host_game = OM_ONUI_NOGAME;
     if (!u->sync) host_now(u);
@@ -235,7 +235,7 @@ static void press_name(om_onui *u, uint16_t pk)
 {
     uint8_t n = (uint8_t)strlen(u->edit), k = u->key;
     if (pk & (OM_PK_UP | OM_PK_DOWN | OM_PK_LEFT | OM_PK_RIGHT)) { key_move(u, pk); return; }
-    if (pk & OM_PK_C) { name_cancel(u); return; }
+    if (pk & OM_PK_X) { name_cancel(u); return; }         /* X, not C: C is often confirm */
     if ((pk & OM_PK_B) && !n) { name_cancel(u); return; }
     if (pk & OM_PK_B) k = OM_KEY_DEL;                      /* the letter before the cursor */
     else if (pk & OM_PK_ST) k = OM_KEY_DONE;
@@ -260,7 +260,7 @@ static void press_name(om_onui *u, uint16_t pk)
 static void room_act(om_onui *u, uint8_t ra);
 
 static void games_open(om_onui *u)
-{   /* the list at once from the card (onnet.c); who has what is asked of the helper only with others in the room */
+{
     u->n_games = 0;
     to(u, OM_SC_CHANGE_GAME, 0);
     if (u->room.n > 1) request(u, OM_LA_GAMES, 0, 0);     /* the latest ROOM's, the invited counted */
@@ -402,13 +402,10 @@ const char *om_onui_ra_name(uint8_t ra)
 {
     static const char *const k[] = { "Take this seat", "Watch", "Join the wait line",
                                      "Watch instead", "Move to a seat", "Move to watching", "Remove from room",
-                                     "Player card", "Make private", "Make public", "Change game\xE2\x80\xA6",
-                                     "Pick a game\xE2\x80\xA6", "Input delay" };
+                                     "Player card" };
     return ra < sizeof k / sizeof k[0] ? k[ra] : "";
 }
 
-/* A on a room's place (hardware 2026-12-02: the user wanted to move to a seat or act on a player from the room):
- * its actions in a popup (OM_DL_ROOM_ACT); the host's move picks the seat with the next A */
 static void room_acts(om_onui *u)
 {
     uint8_t seat, n = 0;
@@ -423,15 +420,8 @@ static void room_acts(om_onui *u)
     }
     me = x && !strcmp(x->name, u->me);
     if (!x) { if (seat != 0xFFu) u->acts[n++] = OM_RA_TAKE; }
-    else if (me && x->role == OM_RM_PLAYER) {
-        if (u->is_host && u->nogame) u->acts[n++] = OM_RA_PICK;
-        u->acts[n++] = OM_RA_WATCH;
-        if (u->is_host) {
-            if (!u->nogame) u->acts[n++] = OM_RA_GAME;
-            u->acts[n++] = u->room.priv ? OM_RA_PUBLIC : OM_RA_PRIVATE;
-            u->acts[n++] = OM_RA_DELAY;
-        }
-    } else if (me) u->acts[n++] = x->queue ? OM_RA_UNWAIT : OM_RA_WAIT;
+    else if (me && x->role == OM_RM_PLAYER) u->acts[n++] = OM_RA_WATCH;
+    else if (me) u->acts[n++] = x->queue ? OM_RA_UNWAIT : OM_RA_WAIT;
     else {
         if (u->is_host && x->role == OM_RM_PLAYER) { u->acts[n++] = OM_RA_MOVE; u->acts[n++] = OM_RA_BENCH; }
         if (u->is_host) u->acts[n++] = OM_RA_KICK;
@@ -472,16 +462,6 @@ static void room_act(om_onui *u, uint8_t ra)
         break;
     case OM_RA_KICK: request(u, OM_LA_KICK, 0, m); break;   /* the helper's room update removes them (no local
                                                             * removal first: it would shift m[] under the request) */
-    case OM_RA_GAME: case OM_RA_PICK: games_open(u); break;
-    case OM_RA_DELAY:                                      /* the next mode, the popup kept open on it */
-        u->room.dmode = (uint8_t)((u->room.dmode + 1u) % OM_DM_COUNT);
-        request(u, OM_LA_DELAY, u->room.dmode, 0);
-        u->dl = OM_DL_ROOM_ACT;
-        break;
-    case OM_RA_PRIVATE: case OM_RA_PUBLIC:                 /* shown at once; the helper's ROOM then carries it */
-        u->room.priv = ra == OM_RA_PRIVATE;
-        request(u, OM_LA_PRIVATE, u->room.priv, 0);
-        break;
     case OM_RA_CARD:
         memset(&u->hl, 0, sizeof u->hl);
         u->hl.kind = OM_HL_PEER;
@@ -493,13 +473,64 @@ static void room_act(om_onui *u, uint8_t ra)
     }
 }
 
+/* the host's settings rows: shown at once; the helper's ROOM then carries them */
+static void room_setting(om_onui *u, uint16_t pk)
+{
+    if (u->sel == OM_RROW_PRIV) {
+        u->room.priv ^= 1u;
+        request(u, OM_LA_PRIVATE, u->room.priv, 0);
+    } else {
+        u->room.dmode = (uint8_t)((u->room.dmode + ((pk & OM_PK_LEFT) ? OM_DM_COUNT - 1u : 1u)) % OM_DM_COUNT);
+        request(u, OM_LA_DELAY, u->room.dmode, 0);
+    }
+}
+
+uint8_t om_onui_room_nav(const om_onui *u, uint16_t pk)
+{
+    uint8_t st = u->room.g.seats > OM_SEATS_MAX ? OM_SEATS_MAX : u->room.g.seats, cols = st > 5 ? 2 : 1, x = u->sel,
+            n = om_onui_room_rows(u), last = st ? (uint8_t)(st - 1) : 0;
+    if (x >= OM_RROW_PRIV && !u->is_host) return 0;
+    if (x == OM_RROW_PRIV) return (pk & OM_PK_DOWN) ? OM_RROW_DELAY : x;
+    if (x == OM_RROW_DELAY) return (pk & OM_PK_UP) ? OM_RROW_PRIV : (pk & OM_PK_DOWN) ? 0 : x;
+    if (x == OM_RROW_WAIT) return (pk & OM_PK_UP) && u->is_host ? OM_RROW_DELAY : (pk & OM_PK_DOWN) && n > st ? st :
+                                  (pk & OM_PK_LEFT) ? last : x;
+    if (x < st) {
+        if (pk & OM_PK_UP) return x >= cols ? (uint8_t)(x - cols) : u->is_host ? OM_RROW_DELAY : x;
+        if (pk & OM_PK_DOWN) return x + cols < st ? (uint8_t)(x + cols) : OM_RROW_WAIT;
+        if ((pk & OM_PK_LEFT) && cols == 2 && (x & 1u)) return (uint8_t)(x - 1);
+        if ((pk & OM_PK_RIGHT) && cols == 2 && !(x & 1u) && x + 1u < st) return (uint8_t)(x + 1);
+        return (pk & OM_PK_RIGHT) ? OM_RROW_WAIT : x;
+    }
+    if ((pk & OM_PK_UP) && x == st) return OM_RROW_WAIT;
+    if (pk & (OM_PK_UP | OM_PK_LEFT)) return x > st && x < n ? (uint8_t)(x - 1) : last;
+    if ((pk & (OM_PK_DOWN | OM_PK_RIGHT)) && x + 1u < n) return (uint8_t)(x + 1);
+    return x;
+}
+
+const char *om_onui_wait_label(const om_onui *u)
+{
+    int i = om_room_find(&u->room, u->me);
+    if (i < 0 || u->room.m[i].role == OM_RM_INVITED) return 0;
+    return u->room.m[i].role == OM_RM_PLAYER ? "Watch" : u->room.m[i].queue ? "Leave the wait line" : "Join the wait line";
+}
+
 static void press_room(om_onui *u, uint16_t pk)
 {
     if ((pk & OM_PK_B) && u->mv) { u->mv = 0; return; }   /* the move canceled */
+    if (u->is_host && !u->mv && u->sel >= OM_RROW_PRIV && (pk & (OM_PK_A | OM_PK_LEFT | OM_PK_RIGHT))) {
+        room_setting(u, pk);
+        return;
+    }
+    if (u->sel == OM_RROW_WAIT && !u->mv && (pk & OM_PK_A)) {   /* the waiting area's button: the cursor stays on it */
+        const char *w = om_onui_wait_label(u);
+        if (w) room_act(u, *w == 'W' ? OM_RA_WATCH : *w == 'J' ? OM_RA_WAIT : OM_RA_UNWAIT);
+        u->sel = OM_RROW_WAIT;
+        return;
+    }
     if (pk & OM_PK_B) { dialog(u, OM_DL_LEAVE_ROOM, "Leave the room?", ""); return; }
     if (pk & OM_PK_A) { room_acts(u); return; }
     if (!u->is_host) return;
-    if (pk & OM_PK_Y) { u->act_seat = u->sel; games_open(u); }   /* Change game (A's list has it too) */
+    if (pk & OM_PK_Y) { u->act_seat = u->sel; games_open(u); }   /* Change game (and Pick game) */
     else if (pk & OM_PK_X) { u->sc = OM_SC_PLAYERS; u->sel = 0; }
     else if ((pk & OM_PK_ST) && u->nogame) dialog(u, OM_DL_CANT_JOIN, "Pick a game first", "");
     else if (pk & OM_PK_ST) { om_room_start(&u->room, u->me); request(u, OM_LA_START, 0, 0); }
@@ -648,8 +679,7 @@ void om_onui_event(om_onui *u, const om_lev *e)
     case OM_LE_LINK_LOST:
         om_sess_link_lost(&u->sess);
         break;
-    case OM_LE_INVITED:                                    /* the helper took the invite: said (step 1: their menu has
-                                                            * no rooms, so it was a 1:1 ask -- the room lists no invite) */
+    case OM_LE_INVITED:
         cat3(u->note, e->step ? "Asked " : "Invited ", u->sent, e->step ? " to play: no rooms on their menu" : "");
         dialog(u, OM_DL_CANT_JOIN, u->note, "");
         break;

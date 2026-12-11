@@ -1,6 +1,3 @@
-"""The interstitial's large logo: 152x101, indexed, codec-2 ops, format v2; committed file in
-step with the cleaned master, n <= 127, soft edges and no light fringe. The file is BIGLOGO.BIN on
-the menu disc, the 64-byte common header (magic OMSATBLG, SPEC §5.19) + that table, byte for byte."""
 import re
 import struct
 from pathlib import Path
@@ -78,8 +75,6 @@ def test_check_biglogo_and_its_mutations():
 
 
 def test_blend_over_black_crc_matches_the_c_host_test():
-    """The menu's decode + blend over black (menu/src/biglogo.c, host test test_biglogo.c) must give exactly what the
-    blend rule gives here (gen_biglogo.shown_pixels): one CRC-32 over the big-endian words, pinned in both files."""
     words = gen_biglogo.shown_pixels(Path(OUT).read_bytes()[64:-FOOT_SIZE], 0)
     crc = bf.crc32(struct.pack(f">{len(words)}H", *words))
     src = (Path(OUT).parents[2] / "host-tests" / "test_biglogo.c").read_text()

@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCES_PATH = ROOT / "tools" / "data" / "cheats" / "er_sources.json"
 KEYMAP_PATH = ROOT / "tools" / "data" / "cheats" / "er_keymap.json"
 CACHE = ROOT / "build" / "thirdparty" / "erings-cheats"
-COMMIT = "200e41d09b6e4e115ee845a9d021479cc7238a20"          # user-none/erings main, 2026-11-28
+COMMIT = "200e41d09b6e4e115ee845a9d021479cc7238a20"
 SUBDIR = "gamedata/cheats"
 RAW = "https://raw.githubusercontent.com/user-none/erings/{commit}/{path}"
 

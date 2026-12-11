@@ -22,4 +22,8 @@ void om_pad_set_repeat(Uint16 mask);
  * fake build overrides it for a scripted capture (menu/app/fake/fakepad.c); nothing else reads Smpc_Peripheral
  * directly here, unlike diag.c's own live display. */
 Uint8 om_pad_port1_id(void);
+/* Aether Online's remote pad (DEBUG.INI; ONLINE.BIN writes it each tick), PER_DGT_* bits ORed into pad 1's until the
+ * V-blank count om_pad_remote_end */
+extern Uint16 om_pad_remote;
+extern Uint32 om_pad_remote_end;
 #endif

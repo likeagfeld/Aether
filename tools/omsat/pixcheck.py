@@ -1,6 +1,5 @@
-"""Emulator-tier A/B for Task 13: the mean colour of a box in two screenshots must differ by at least --min-delta
-(sum of |dR|+|dG|+|dB|), or, with --max-delta, by at most that. A gate whose two legs are equal is not an A/B.
-`python -m omsat.pixcheck A.png B.png --box X0 Y0 X1 Y1 (--min-delta N | --max-delta N)`"""
+"""`python -m omsat.pixcheck A.png B.png --box X0 Y0 X1 Y1 (--min-delta N | --max-delta N)`
+"""
 from __future__ import annotations
 
 import argparse

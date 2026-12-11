@@ -68,17 +68,17 @@ void om_settings_default(om_settings *s)
     memset(s, 0, sizeof *s);
     cpy(s->theme, "saturn", sizeof s->theme);
     s->sort = OM_SORT_AZ;
-    s->music = s->sfx = 1;  /* clock24 0 from the memset: 12h by default (user, 2026-11-27); a clock= line keeps its value */
+    s->music = s->sfx = 1;
     s->anim = OM_ANIM_FULL;
     s->music_vol = 10;
     s->overscan = OM_OVS_STD;
     s->loader = OM_LDR_AUTO;
     s->igr = 1;
     s->cheats = 1;
-    s->saves = 1;           /* user decision 2026-11-21: per-game saves on from the start, no prompt; */
+    s->saves = 1;
     s->saves_first = OM_SVF_SHARE;  /* Share: each slot's first use gets a copy of the general set (no save "lost") */
     s->reselect = 1;        /* M6 Task 10; pad_bad = 0 from the memset */
-    s->saver_min = 1;                                                          /* user decision 2026-11-23 */
+    s->saver_min = 1;
     s->fw_check = 1;
     om_remap_default(&s->pad);
 }
@@ -92,8 +92,6 @@ static uint8_t onoff(const char *v, uint8_t keep)
     return keep;
 }
 
-/* like onoff(), but also names the key on the status line (bad_key) when the value is not recognized: for the
- * M6 keys only (igr/saves/cheats; reselect/fw_check) -- music/sfx/clock keep the M3 onoff() behavior unchanged */
 static uint8_t onoff_n(om_settings *s, const char *k, const char *v, uint8_t keep)
 {
     if (strcmp(v, "on") && strcmp(v, "1") && strcmp(v, "off") && strcmp(v, "0"))
@@ -160,8 +158,7 @@ int om_settings_parse(om_settings *s, const char *text, uint32_t len)
 {
     int rc = om_ini_parse(text, len, on_kv, s);
     /* "saves_first=" (none) means never decided -- what every card the M6 writer touched before this task
-     * holds next to its "saves=off" -- so it reads as the new default (on, Share). The Settings toggle always writes an
-     * explicit saves_first, so an Off chosen there stays off. */
+     * holds next to its "saves=off" -- so it reads as the new default (on, Share). */
     if (s->saves_first == OM_SVF_NONE) {
         s->saves = 1;
         s->saves_first = OM_SVF_SHARE;

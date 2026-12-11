@@ -1,6 +1,3 @@
-# tools/tests/test_cli.py -- the command line (python -m omsat, omsat/cli.py) and the Card Manager parity it relies on:
-# contract/fixtures/{discset_edits,buckets,source_images}.json and merge.*.art.pak, which
-# manager/VibeMenuCardManager.Tests/Card/CliParityTests.cs holds the C# to.
 import json
 import subprocess
 import sys
@@ -211,9 +208,6 @@ def test_gather_moves_and_carries_paths(tmp_path, monkeypatch):
 
 
 def test_make_online_from_a_merged_image(tmp_path, monkeypatch):
-    """A games-list game whose patch is made from a tiny retail image: the disc goes to AetherOnlineGames/<folder>/, split
-    as Redump's, with the patched Track 01 and the cue; a second run refuses the folder; an image of another disc is
-    skipped."""
     t1 = (bytes(range(256)) * 40)[:2352 * 4]
     audio = b"\x11" * 2352 * 3
     src = tmp_path / "src"

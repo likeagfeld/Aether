@@ -1,29 +1,5 @@
 """`python -m omsat.install --target SDROOT --iso autoboot.iso --launcher LAUNCHER.BIN --data DIR`
-Spec §8.1 Installer: writes /autoboot.iso and /aether/, never touches /menu.bin (verified by SHA-256 before and
-after), and backs up the existing /autoboot.iso (e.g. Rings or Menu Kai) first -- only that file: every other root
-file, other autoboot.* names included (a Rings autoboot.rings.iso, a Satiator autobootdesc.txt, an autoboot.cue), is
-left exactly as it is (2026-11-25, the user's card: the old "every autoboot.*" rule renamed their autoboot.rings.iso,
-the Rings menu their swap scripts use, and autobootdesc.txt). The official menu boots autoboot.elf, then .iso, then
-.cue (unverified, from satiator-menu main.c:215-232), so an autoboot.elf is left in place and named in a warning.
-As the Card Manager's Installer does.
-an old /openmenu/ folder (the project's pre-rename name) is left exactly alone -- never deleted, never
-migrated -- and its presence is only reported with one printed line.
-
-the whole install is transactional, in three phases:
-  1. Stage -- copy every new file onto the card under a transient name (STAGE_SUFFIX) next to its
-     final destination. Nothing that already existed on the card is touched. A copy failure here
-     removes whatever was staged and raises before anything old has changed.
-  2. Commit -- a single flat plan of plain renames: back up an existing /autoboot.iso to a
-     unique `.bak-<stamp>` name, then, for each staged file, move its existing destination aside
-     (transiently, HOLD_SUFFIX) if one exists, then rename the staged file into place. Every
-     commit step is therefore a plain rename with a known, exact undo.
-  3. Undo on failure -- if any commit rename fails, every rename already done is undone, in
-     reverse order. Each undo is attempted independently (one failing does not stop the rest). If
-     every undo succeeds, the leftover staged/held files are cleaned up and the card is exactly as
-     it was, reported with a named SystemExit. If any undo itself fails, nothing further is
-     touched -- the SystemExit lists exactly which files are stranded and how to fix them by hand.
-menu.bin is never staged, never planned, never renamed -- it is only ever read, for the
-before/after SHA-256 check once the commit has fully succeeded."""
+"""
 from __future__ import annotations
 
 import argparse
@@ -60,10 +36,7 @@ def _rename(src: Path, dst: Path) -> None:
 
 
 def _remove_held(p: Path) -> str | None:
-    """Delete a moved-aside original once the install has committed. A read-only file (FAT's read-only attribute,
-    which Windows refuses to delete) gets the attribute cleared and one retry -- as the Card Manager's
-    Installer.TryDelete does. Returns None when the file is gone, else the error: a leftover is only a warning,
-    since every new file is already in place."""
+    """Delete a moved-aside original once the install has committed."""
     for attempt in (0, 1):
         try:
             p.unlink(missing_ok=True)
@@ -79,9 +52,6 @@ def _remove_held(p: Path) -> str | None:
 
 
 def _unique(path: Path, claimed: set[str]) -> Path:
-    """`path`, or path with ".1", ".2", ... appended -- whichever name is free on disk and not
-    already claimed by an earlier step in this same plan. Guards against a stamp collision (the
-    stamp has 1-second resolution) or a leftover name from a previous run."""
     candidate = path
     n = 0
     while candidate.exists() or candidate.name in claimed:
@@ -92,14 +62,6 @@ def _unique(path: Path, claimed: set[str]) -> Path:
 
 
 def _plan_commit(target: Path, stamp: str, sources, staged: list[Path]):
-    """Build the full commit plan as a flat list of (src, dst) renames -- never executing any of
-    them -- plus the backup names (for the report) and the list of transient HOLD_SUFFIX paths
-    that will need deleting once the whole plan has committed.
-
-    Existence is tracked virtually (`will_exist`) rather than re-queried from disk for each step,
-    because earlier steps in the *same* plan have not run yet when later steps are being planned
-    -- e.g. the root autoboot.iso backup step frees up `target/autoboot.iso` for the later
-    autoboot.iso placement step, even though autoboot.iso still exists on disk right now."""
     will_exist: dict[Path, bool] = {}
 
     def exists(p: Path) -> bool:
@@ -115,9 +77,7 @@ def _plan_commit(target: Path, stamp: str, sources, staged: list[Path]):
 
     backup_names: list[str] = []
     for p in sorted(target.iterdir()):
-        # Only /autoboot.iso itself, the one root file this install replaces (any case, as FAT matches names). No other
-        # root file is ever renamed, moved or removed: not autoboot.rings.iso, autobootdesc.txt, autoboot.cue/.elf,
-        # nor an earlier .bak-<stamp> or our own staged autoboot.iso.omsat-new.
+        # Only /autoboot.iso itself, the one root file this install replaces (any case, as FAT matches names).
         if p.is_file() and p.name.lower() == "autoboot.iso":
             dst = _unique(p.with_name(f"{p.name}.bak-{stamp}"), claimed)
             add(p, dst)
@@ -145,13 +105,6 @@ THEME_FILES = ("THEME.INI", "BG.BIN")      # spec §7.6: THEME.INI required, BG.
 
 def install(target, iso, launcher, data, stamp=None, loadbg=None, music=None, themes=None, vrtiles=VRTILES_ASSET,
             cheats=None, terms=None) -> dict:
-    """cheats: the shipped CHEATS.PAK; what goes to /aether/CHEATS.PAK is it merged with the card's own
-    copy (omsat.cheatpak.merged_for: the user's on/off choices and added cheats are kept), in the same plan. themes: {name: directory} -- each directory's THEME.INI (and BG.BIN, if present) goes to
-    /aether/THEMES/<name>/ inside the same stage/commit/undo plan as everything else. vrtiles: the virtual
-    root folders' tiles, which the menu no longer carries in HWRAM -- always installed with the menu. terms: the
-    Online Terms ONLINE.BIN reads from /aether/TERMS.TXT (menu/src/onterms.h), optional like loadbg: cardput and the CLI
-    pass it (the CLI's default is the committed menu/src/onterms.txt, byte for byte as omsat.online_idx writes it); the
-    Card Manager writes it with ONLINE.IDX (OnlineIndex.TermsPath), not in its Installer, whose goldens call this without."""
     target, iso, launcher, data = Path(target), Path(iso), Path(launcher), Path(data)
     themes = {n: Path(d) for n, d in (themes or {}).items()}
     for n, d in themes.items():
@@ -171,8 +124,6 @@ def install(target, iso, launcher, data, stamp=None, loadbg=None, music=None, th
         parse_header(lb[:0x1000], len(lb))
     except ValueError as e:
         raise SystemExit(f"LAUNCHER.BIN rejected: {e}")
-    # only a GAMES.DB the card build filled (compat.filled: loader hints, compat flags, notes): a raw build/db one
-    # makes every disc "CWX (auto)" on the console (2026-11-30, Panzer Dragoon Saga)
     from .compat import filled
     try:
         db_filled = filled((data / "GAMES.DB").read_bytes())
@@ -190,8 +141,7 @@ def install(target, iso, launcher, data, stamp=None, loadbg=None, music=None, th
 
     old_om = target / "openmenu"
     old_om_notice = old_om.is_dir()
-    # the Aether rename (2026-11-25): a card set up before it keeps the user's saves, favorites and settings in
-    # /vibemenu. Installing beside it would leave two folders (the menu then refuses save swaps), so this tool refuses
+    # Installing beside it would leave two folders (the menu then refuses save swaps), so this tool refuses
     # and leaves the move to Aether Card Manager's Update card (PC backup, verified, one atomic folder rename).
     if (target / "vibemenu").is_dir():
         raise SystemExit(f"{target / 'vibemenu'} is the menu's folder from before the Aether rename: run Aether Card "
@@ -290,8 +240,8 @@ def install(target, iso, launcher, data, stamp=None, loadbg=None, music=None, th
             f"Stranded: {stranded}. Manual fix: {manual}"
         )
 
-    # Everything committed: the transient "moved aside" originals are no longer needed. One that cannot be deleted
-    # (read-only even after clearing the attribute, or in use) is left behind and reported, never a failure.
+    # One that cannot be deleted (read-only even after clearing the attribute, or in use) is left behind and
+    # reported, never a failure.
     leftovers = []
     for old in held:
         err = _remove_held(old)
@@ -304,7 +254,6 @@ def install(target, iso, launcher, data, stamp=None, loadbg=None, music=None, th
     if cheats_tmp is not None:
         cheats_tmp.unlink()
     warnings = []
-    # an empty SAVES (2026-11-27): Settings > Import Saves writes IMPORT.SEL there before any launch has made it
     try:
         (vm / "SAVES").mkdir(exist_ok=True)
     except OSError as e:

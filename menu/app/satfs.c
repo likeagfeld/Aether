@@ -19,8 +19,6 @@ static int old_folder_name(const char *n)
 }
 
 static uint32_t s_dirent[76];                  /* 4-aligned s_stat_t buffer */
-/* Task 24 reclaim (task-18b-review focus 6): one buffer for the cue text and then the first raw sector. om_satfs_sysid
- * copies the cue's FILE name into a local before the sector read reuses the buffer; nothing else holds a pointer. */
 static uint32_t s_io32[(4096 + 4) / 4];
 static char s_abs[300], s_track[300];
 
@@ -34,11 +32,8 @@ static const char *abs_path(const char *rel)
     return s_abs;
 }
 
-/* sat_list/om_satfs_root_fp used to collapse every s_opendir/s_stat failure to a
- * flat -1 (sat_list) or OM_E_FIELD (om_satfs_root_fp), which hid the specific error -- including the new
- * OM_SD_TIMEOUT (sd.h) from exec_cmd's bounded wait (menu/lib/satiator/satiator.c, UPSTREAM.md "Local
- * changes"). A root-listing timeout must read as "SATIATOR: NO RESPONSE" in main.c, not a generic failure,
- * so both functions now propagate the real, om_sd_err()-mapped code instead. */
+/* A root-listing timeout must read as "SATIATOR: NO RESPONSE" in main.c, not a generic failure, so both
+ * functions now propagate the real, om_sd_err()-mapped code instead. */
 static int sat_list(void *ctx, const char *path, om_listing *l)
 {
     s_stat_t *st = (s_stat_t *)s_dirent;
@@ -102,7 +97,7 @@ int om_satfs_sysid(const char *path, om_sysid *out)
 static int sat_sysid(void *ctx, const char *path, om_sysid *out) { (void)ctx; return om_satfs_sysid(path, out); }
 
 static int sat_cue_files(void *ctx, const char *path, char *out, uint32_t cap)
-{   /* 2026-11-23 (clarification 7): the cue's first 4,096 B, as om_satfs_sysid reads it */
+{
     uint32_t got;
     (void)ctx;
     if (read_prefix(abs_path(path), s_io32, 4096, &got) < 0) return 0;
@@ -114,9 +109,7 @@ const om_scan_fs *om_satfs(void) { return &s_fs; }
 void om_satfs_set_progress(void (*fn)(void *ctx, uint32_t dirs, uint32_t images)) { s_fs.progress = fn; }
 
 int om_satfs_root_fp(om_scan_work *w, uint32_t *fp)
-{   /* 2026-11-23 hardware report: the root is listed into the whole card-scan work area (free during om_card_load,
-     * docs/ledger.md), not a 512-name om_listing -- a 698-name root kept 482 names there, never matched the PC's
-     * fingerprint and forced a card scan on every boot. A root too big even for this (> 5,459 names) is OM_E_FULL. */
+{
     s_stat_t *st = (s_stat_t *)s_dirent;
     om_fpacc a;
     int len;

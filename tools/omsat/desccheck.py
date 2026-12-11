@@ -1,6 +1,3 @@
-"""Validate Satiator .desc files (little-endian; research_satiator.md §1.4: u16 nseg, packed 23-byte seg_desc_t
-{start FAD, length, file_offset, filename_offset, flags, secsize, track, index, q_mode}, then u8-length names)
-against the image files they name. `python -m omsat.desccheck DESC IMAGE_DIR`."""
 from __future__ import annotations
 
 import struct

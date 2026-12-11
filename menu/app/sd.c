@@ -1,8 +1,4 @@
-/* menu/app/sd.c -- see sd.h. libsatiator's buffer_xfer copies (len+3)/4 32-bit words through the caller's pointer
- * (satiator.c:114-125, read this session), for data and for file names alike. So names are copied to an aligned
- * buffer, every destination must be 4-aligned, and reads keep 4 bytes of slack. libsatiator's negative FRESULT
- * values (-1..-19) would collide with OM_E_* (-1..-9), so they are moved to -101..-119 (om_sd_err), which
- * om_strerror names. BSD-3-Clause. */
+/* menu/app/sd.c -- see sd.h. BSD-3-Clause. */
 #include <string.h>
 #include "om_fmt.h"
 #include "satiator.h"
@@ -99,10 +95,7 @@ static uint32_t s_wbuf[S_MAXBUF / 4];   /* 2 KB, 4-aligned: the helper's scratch
 om_sdw_gap_fn om_sd_gap;                /* main.c's sd_gap (one V-blank, the hook's count); unset in host tests */
 uint32_t om_sd_gap_late;                /* gaps that ran out of time (main.c sd_gap: a V-blank hook that never ticked) */
 
-/* every menu write goes through menu/src/sdwrite.c (<= 2,044 B chunks, s_sync each, a V-blank between
- * chunks, one retry per chunk; see sdwrite.h), with this file's 2 KB buffer as its scratch. One file open, so the
- * 2-file rule holds with the music paused by the caller. The first failure is returned, named (om_sd_err's codes),
- * and the caller's toast shows it with its rc -- never "saved". */
+/* One file open, so the 2-file rule holds with the music paused by the caller. */
 int om_sd_write_file(const char *path, om_sd_src_fn src, void *ctx)
 {
     return om_sdw_write_src(path, src, ctx, 0, (uint8_t *)s_wbuf, om_sd_gap, 0);

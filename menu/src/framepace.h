@@ -1,16 +1,4 @@
-/* menu/src/framepace.h -- when a loading screen that draws between pieces of blocking work (the start-up's interstitial,
- * yield.h) should draw its next frame. A frame's slSynch returns at the V-blank after it was submitted (ST-238-R1
- * slSynch: it waits for the next unit of V-blanks), so a frame started too close to a V-blank misses it: the screen
- * holds a V-blank and the time-based comet then jumps two steps (the stutter, measured on Mednafen: the old rule, "9 ms
- * since the last frame", started frames 15-22 ms in during the library's 2 KB reads, after the V-blank). Each chance to
- * draw (om_yield) asks: would the next chance come too late? -- the time into this frame, plus the longest stretch
- * between two chances so far in this frame, plus the longest recent frame build, plus a margin, against the V-blank
- * period. If not, the work goes on, so slSynch's idle wait stays short. A frame already late (a V-blank passed) is not
- * drawn at once (slSynch would then wait a whole frame, measured: it always returns at the V-blank after the call) but
- * paced against the frame now running. One long stretch (a single SD command over a frame) cannot be split here and
- * still shows as a held frame; a stretch longer than any so far in the frame can make one late.
- * Host-tested by menu/host-tests/test_framepace.c over the real card load on fake_satiator's virtual clock.
- * BSD-3-Clause. */
+/* menu/src/framepace.h -- when a loading screen that draws between pieces of blocking work. BSD-3-Clause. */
 #ifndef OM_FRAMEPACE_H
 #define OM_FRAMEPACE_H
 #include <stdint.h>

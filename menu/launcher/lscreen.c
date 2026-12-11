@@ -82,7 +82,7 @@ void om_ls_bar(uint32_t num, uint32_t den)
 }
 
 static int badge(int x, int base, char key)
-{   /* an 11 x 11 disc in the accent, its letter in the text color on it (the letter's edges blend into the disc) */
+{
     static const uint8_t half[11] = { 2, 4, 5, 5, 5, 5, 5, 5, 5, 4, 2 };
     char one[2] = { key, 0 };
     int r, y0 = base - 9, w;

@@ -1,6 +1,4 @@
-/* menu/src/onui.h -- Aether Online: the screens as a portable state machine (canvas F1-F11 + Glossary): which screen
- * shows, what is highlighted, the open dialog, and what each press does, driven by onroom / onver / onsess / onterms
- * and the link's events. The view draws it (no drawing here). BSD-3-Clause. */
+/* menu/src/onui.h -- Aether Online. BSD-3-Clause. */
 #ifndef OM_ONUI_H
 #define OM_ONUI_H
 #include <stdint.h>
@@ -23,9 +21,6 @@ extern const char om_onui_keys[];
 enum { OM_KEY_LT = 37, OM_KEY_GT, OM_KEY_DEL, OM_KEY_DONE, OM_KEY_N };
 #define OM_ONUI_SET_ROWS 6                 /* Online settings: at start, name, invites, connection test, terms, Disconnect */
 
-/* what the highlighted row is (the view, ondraw.c om_ondraw_hl, sets it before each press and draw): the Lobby's and
- * the Rooms list's Create row or a room, a player, the classic games row; id is the link's (a room's handle, a
- * player's peer idx), flags a room's OM_ODR_* or a player's OM_ODP_* place, name its host or the player */
 enum { OM_HL_NONE, OM_HL_CREATE, OM_HL_ROOM, OM_HL_PEER, OM_HL_CLASSIC };
 typedef struct { uint8_t kind, id, flags; char name[OM_NAME_MAX + 1]; } om_onhl;
 enum { OM_HLF_PLAYING = 1, OM_HLF_PRIVATE = 2 };   /* a room's flags (ondraw.h OM_ODR_* agree) */
@@ -43,20 +38,17 @@ typedef struct om_onui {
     uint8_t check_step;                    /* OM_STEP_* reached while connecting */
     uint8_t game;                          /* the card row of our new room's game (OM_ONUI_NOGAME: none) */
     uint8_t nogame;                        /* our room has no game yet: Start waits for one */
-    uint8_t host, host_game;               /* a room of ours to open (New room, Host online; host_game its card row
-                                            * or OM_ONUI_NOGAME) once online and the helper's room for us is known */
+    uint8_t host, host_game;
     uint8_t sync;                          /* the call's first room read is due (onglue.c): New room waits for it */
     char inv[OM_NAME_MAX + 1];             /* the room (its host) of the invite waiting */
     om_lact act;                           /* the press's request for the link (OM_LA_NONE: none); the glue clears it */
-    char edit[OM_NAME_MAX + 1];            /* the name keyboard (OM_SC_NAME): the name typed, the cursor (cur: letters
-                                            * before it), the key highlighted (key: om_onui_keys' index or OM_KEY_*) */
+    char edit[OM_NAME_MAX + 1];
     uint8_t cur, key;
     om_onhl hl;                            /* the highlighted row (the view's) */
     om_onhl card;                          /* the player whose card shows (OM_SC_PLAYER) */
     uint8_t back;                          /* the screen B returns to from a player's card */
     uint8_t at_start, pop_all;             /* Online settings: go online at start; invites pop up everywhere */
-    uint8_t inv_after;                     /* the player card's "Invite to a new room": their peer idx + 1, invited once the
-                                            * room is made (onglue.c OM_LA_CREATE); 0 none */
+    uint8_t inv_after;
     char sent[OM_NAME_MAX + 1];            /* the last player invited (the "Invited <name>" notice) */
     char note[48];                         /* a notice's words, kept for the dialog */
     uint8_t acts[4], n_acts;               /* OM_DL_ROOM_ACT: the selected place's actions (OM_RA_*), dl_sel among them */
@@ -67,23 +59,23 @@ typedef struct om_onui {
     uint8_t mv;                            /* the host's "Move to a seat": member + 1, the next A on an open seat */
     uint8_t count;                         /* OM_DL_COUNT: the start's seconds left (onglue.c from the helper's start) */
     uint8_t ret;                           /* back from a room's game, before the modem: B is "Stay offline" (onglue.c) */
-    uint8_t xband;                         /* A on the Lobby's "Classic NetLink / XBAND games": the library's XBAND &
-                                            * NetLink folder opens (onnet.c OM_ON_F_XBAND, then cleared) */
+    uint8_t xband;
     const char *news;                      /* the room's news on its head (ondraw.c) while news_n frames are left */
     uint16_t news_n;
 } om_onui;
 /* a room's places (OM_SC_ROOM rows): its game's seats, then the members not in a seat: the wait line in its order
  * (NEXT UP), those watching, the invited */
-enum { OM_RA_TAKE, OM_RA_WATCH, OM_RA_WAIT, OM_RA_UNWAIT, OM_RA_MOVE, OM_RA_BENCH,
-       OM_RA_KICK, OM_RA_CARD, OM_RA_PRIVATE, OM_RA_PUBLIC, OM_RA_GAME, OM_RA_PICK, OM_RA_DELAY };
-/* PRIVATE / PUBLIC, GAME (Change game...), PICK (Pick a game..., a room with none), DELAY (cycles the input delay): the
- * host's, on its own place */
+enum { OM_RA_TAKE, OM_RA_WATCH, OM_RA_WAIT, OM_RA_UNWAIT, OM_RA_MOVE, OM_RA_BENCH, OM_RA_KICK, OM_RA_CARD };
 #define OM_ONUI_NOGAME 0xFFu
-uint8_t om_onui_room_rows(const om_onui *u);
+#define OM_RROW_WAIT  0xFDu
+#define OM_RROW_PRIV  0xFEu
+#define OM_RROW_DELAY 0xFFu
+const char *om_onui_wait_label(const om_onui *u);   /* the waiting area's button, for where we are (NULL: not in the room) */
+uint8_t om_onui_room_rows(const om_onui *u);         /* the places: the seats, then the members not in one */
+uint8_t om_onui_room_nav(const om_onui *u, uint16_t pk);   /* the cursor after an Up / Down / Left / Right */
 int om_onui_room_at(const om_onui *u, uint8_t row, uint8_t *seat);   /* the member at row (-1: none), *seat its seat */
 int om_onui_room_nth(const om_room *r, uint8_t k);   /* the k-th member after the seats (-1: none) */
-int om_onui_room_place(const om_room *r, int i);     /* member i's place after the seats (k), -1 a player; in the
-                                                      * wait line its place + 1 is its number in the line */
+int om_onui_room_place(const om_room *r, int i);
 const char *om_onui_ra_name(uint8_t ra);
 
 /* the card's online games; ver: the versions' names (NULL: "Version n") */
@@ -107,16 +99,10 @@ void om_onui_press(om_onui *u, uint16_t pk);
 uint8_t om_onui_step(uint8_t sel, uint8_t n, uint16_t pk);
 void om_onui_event(om_onui *u, const om_lev *e);
 int om_onui_launch(om_onui *u, uint8_t kind);       /* OM_LK_*: 1 = may launch now, 0 = a dialog is shown */
-/* the room's start: n seconds left (OM_DL_COUNT on the room, over any screen or dialog; its host's B cancels it, a
- * guest's leaves the room), 0: over or cancelled.
- * OM_ON_COUNTDOWN 0 builds it out (onglue.c, ondraw.c, onhint.c): ONLINE.BIN until its 52 KB has the room */
 #ifndef OM_ON_COUNTDOWN
 #define OM_ON_COUNTDOWN 1
 #endif
 void om_onui_count(om_onui *u, uint8_t n);
-/* the first room read of a call (onglue.c): back from a room's game (back) -- on the room if we are still in it, the
- * room's news (the helper's reason a start ended: "Cancelled by the host") as a notice; a plain redial that finds us
- * in a room the helper held -- "Rejoin <room>?" (Rejoin / Leave it), never dropped in silently */
 void om_onui_returned(om_onui *u, int back, const char *news);
 /* the room's news changed while we are in it (host changed, start cancelled, someone left): on the room's head for
  * frames frames (the glue counts them down), never a dialog */

@@ -19,6 +19,7 @@ menu/app/out_fake_sdtest/
 menu/launcher/cd/
 menu/launcher/out/
 menu/launcher/out_l1/
+menu/launcher/out_igr_*/
 .superpowers/
 .claude/
 ffmpeg2pass-*.log*

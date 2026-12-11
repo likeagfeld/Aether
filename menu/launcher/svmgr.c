@@ -122,8 +122,6 @@ static void devs_open(om_sv *v)
 #ifdef OM_SV_POPUP
 int om_sv_unformatted(const om_sv *v, int dev)
 {   /* the cartridge only with a usable console memory: else cart_rc is the console's (devs_open) */
-    /* and the raw header unsigned (bram.h om_bram_raw_blank, issue #2): BUP_Stat alone once called a formatted console
-     * unformatted */
     if (dev == OM_SV_CON) return v->con_rc == OM_BUP_UNFORMAT && om_bram_raw_blank(0);
     return dev == OM_SV_CART && !v->con_rc && v->cart_rc == OM_BUP_UNFORMAT && om_bram_raw_blank(1);
 }
@@ -190,7 +188,7 @@ static int list_dev(om_sv *v, int dev)
 
 /* --- the card's sets -------------------------------------------------------------------------------------------- */
 static int folder_of_gid(const char *gid, char out[OM_PGS_DIR])
-{   /* the game's slot-0 folder by Kai's product-only rule (pgsrun.c): the product alone when only that one exists */
+{
     char reg[OM_PGS_DIR], po[OM_PGS_DIR];
     if (om_pgs_slot_dir(reg, gid, 0) != OM_OK) return OM_E_FIELD;
     if (om_pgs_product_dir(po, gid) == OM_OK && !is_dir(reg) && is_dir(po)) { strcpy(out, po + 6); return 0; }
@@ -436,8 +434,7 @@ static int guard(om_sv *v, int dev, const char name[12])
 }
 
 static int has(om_sv *v, int dev, const char name[12], om_bup_dir *d)
-{   /* 1: dev holds a record of that name (d filled) -- looked up by name (BUP_Dir), however many records it holds;
-     * a lookup that cannot tell says yes, so the caller asks and backs up first */
+{
     int rc;
     if (use(v, dev)) return 0;
     memset(d, 0, sizeof *d);
@@ -486,8 +483,6 @@ int om_sv_copy(om_sv *v, const om_sv_item *x, int to, int confirm)
     return rc == OM_BUP_NOMEM ? OM_SVR_NOROOM : rc > 0 ? OM_SV_LIB(rc) : rc;
 }
 
-/* an SD save goes: a new generation of its slot folder with every other file of the current set (and its ALT/), then
- * DONE.TXT -- from then on that generation is the set (savegen.h); the old one keeps the save */
 static int copy_file(om_sv *v, const char *from, const char *to)
 {
     om_sdw_stats st;

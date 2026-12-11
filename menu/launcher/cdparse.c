@@ -1,11 +1,5 @@
-/*  Copyright (c) 2017 James Laird-Wah
- *
- * This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, you can obtain one at http://mozilla.org/MPL/2.0/. */
 
-/* Modified 2026-11-17 for Aether (menu/launcher/UPSTREAM.md): <endian.h> replaced by "le.h" so the
- * file builds with newlib and with host glibc. Otherwise unmodified from satiator-menu@75bf6e5 disc_format/. */
+/* Otherwise unmodified from satiator-menu@75bf6e5 disc_format/. */
 
 #include <string.h>
 #include <stdio.h>

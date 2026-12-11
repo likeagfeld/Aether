@@ -1,6 +1,4 @@
-/* menu/src/saver.h -- decision 8: the screensaver logo's motion. A DVD-style bounce inside
- * the safe area at 0.75 / 0.5 px a frame (Q8), and a 64-frame coin-spin (a horizontal squash by |cos|) on each bounce
- * and every 480 frames. Pure C, host-tested (menu/host-tests/test_saver.c). BSD-3-Clause. */
+/* menu/src/saver.h -- decision 8. BSD-3-Clause. */
 #ifndef OM_SAVER_H
 #define OM_SAVER_H
 #include <stdint.h>

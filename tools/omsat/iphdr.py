@@ -50,9 +50,6 @@ def make_system_id(**fields: str) -> bytes:
     return bytes(buf)
 
 
-# PSKai v6.545 ip_header.c:39-69 ip_header_get_crc: its Save Data Manager (title CRC, BackupMngr/app_title.h) is given
-# a fixed value; every other IP is a CRC-32 (sc_common.c crc32_update, the zlib one) over bytes 0x10-0x3F then
-# 0x50-0xFF, skipping the hardware id and the area field, so a region-patched disc keeps its CRC
 KAI_SDM_TITLE_CRC, KAI_SDM_IP_CRC = 0x157E3779, 0xCAFE0100
 
 

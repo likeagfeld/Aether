@@ -1,10 +1,4 @@
-/* menu/launcher/bram.c -- see bram.h (M6 Task 22). Every call goes through the BIOS backup library's own entry points,
- * read at run time from the BIOS's pointers (SEGA_BUP.H:25-26 and 98-136: BUP_Init at *(0x06000358), the others at
- * *(0x06000354) + 4n; HWF-70, HWF-71). The call contracts and codes are HWF-72 (ST-162-R1 Backup Library §2.4):
- * BUP_Write's owsw OFF "writes on file if file of same name exists" (printed p.45), BUP_Dir's forward name search
- * returns the hit count, negated when the table is too small (p.47). Reset is disabled around Init/Write/Delete as
- * ST-162-R1 §1.2.5 requires and SMPBUP1.C:780-791 / :825-850 do (HWF-72). Names go to the library from a 4-aligned
- * 12-byte copy, as the samples pass arrays. BSD-3-Clause. */
+/* menu/launcher/bram.c -- see bram.h. BSD-3-Clause. */
 #include <stddef.h>
 #include <string.h>
 #include "sega_bup.h"
@@ -37,11 +31,8 @@ static const uint8_t *nm(const char name[12])
     return om_bup_name_norm((char *)s_name, name) ? (const uint8_t *)s_name : 0;
 }
 
-/* the reset button's mode is read once, before the first RESDISA (om_smpc_resd: SMPC status
- * OREG0 bit 6, SMPC_Manual.txt:1536-1550), and restored after every guarded call: RESENAB only if it was enabled. If
- * it could not be read, it stays disabled -- the power-on default (SMPC_Manual.txt:1339-1340, :1361-1363) and the
- * state the library requires while it writes (ST-162-R1 §1.2.5), so an unreadable SMPC never enables a reset NMI the
- * game did not ask for. */
+/* The reset button's mode is read once, before the first RESDISA (om_smpc_resd: SMPC status OREG0 bit 6,
+ * SMPC_Manual.txt:1536-1550), and restored after every guarded call: RESENAB only if it was enabled. */
 static int s_resd = -1;              /* 0 enabled, 1 disabled, < 0 not read */
 static int reset_off(void) { return om_smpc_cmd_b(OM_SMPC_RESDISA) ? OM_BRAM_E_SMPC : 0; }
 static int reset_on(int rc)
@@ -85,7 +76,7 @@ int om_bram_init(uint8_t *lib, uint8_t *work)
 }
 
 int om_bram_use(uint32_t dev)
-{   /* BUP_Init's BupConfig: unit 0 the built-in memory, 1 a cartridge, 2 the serial (floppy) port; 0 = no unit there */
+{
     if (!s_ok) return OM_BRAM_E_NOINIT;
     if (dev > 2u || (dev && !s_conf[dev].unit_id)) return OM_BRAM_E_NOUNIT;
     s_dev = dev;
@@ -199,7 +190,7 @@ int om_bram_format_blank(uint32_t dev)
 {
     int rc = om_bram_use(dev);                         /* BUP_Stat of that device, now */
     if (rc != OM_BUP_UNFORMAT) return rc ? rc : OM_BRAM_E_FORMATTED;
-    if (!om_bram_raw_blank(dev)) return OM_BRAM_E_FORMATTED;   /* signed, or unclear: never formatted (issue #2) */
+    if (!om_bram_raw_blank(dev)) return OM_BRAM_E_FORMATTED;
     if ((rc = reset_off()) != 0) return rc;
     rc = reset_on(BUP_Format(s_dev));                 /* 0 or BUP_WRITE_PROTECT (HWF-72) */
     if (rc) return rc;

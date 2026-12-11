@@ -493,15 +493,24 @@ class CCodec(unittest.TestCase):
         cls.tmp = tempfile.TemporaryDirectory()
         cls.exe = os.path.join(cls.tmp.name, "clt")
         repo = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-        subprocess.check_call([cc, "-std=c99", "-Wall", "-Werror", "-I", repo, "-o", cls.exe,
-                               os.path.join(os.path.dirname(os.path.abspath(__file__)), "clt_main.c"),
-                               os.path.join(repo, "linktest", "lt.c")])
+        ltc = os.environ.get("LTC_UNDER_TEST") or os.path.join(repo, "linktest", "lt.c")      # prove_fail.py
+        subprocess.check_call([cc, "-std=c99", "-Wall", "-Werror", "-I", repo, "-I", os.path.join(repo, "linktest"),
+                               "-o", cls.exe, os.path.join(os.path.dirname(os.path.abspath(__file__)), "clt_main.c"),
+                               ltc])
         cls.clt = staticmethod(lambda *a, inp=None: subprocess.run([cls.exe] + list(a), input=inp,
                                                                    stdout=subprocess.PIPE).stdout.decode())
 
     @classmethod
     def tearDownClass(cls):
         cls.tmp.cleanup()
+
+    def test_stamped_syncs_are_junk_until_lab_mode(self):
+        """B5-B7 are packets only once IDENT started lab mode (the disc's parser lab flag); before, the link test
+        parses exactly as it did."""
+        b6 = sb.lt_pack(0xB6, b"\x00\x07", 0)
+        up = sb.lt_pack(sb.LT_UP, b"\x01\x02\x03", 6)
+        self.assertEqual(self.clt("feed", inp=(b6 + up).hex().encode()).split("\n")[:2],
+                         ["b1 6 010203", "bad 0"])
 
     def test_packets_are_byte_identical(self):
         for sync, head, total in ((sb.LT_UP, b"\x01\x02\x03", 6), (sb.LT_UP, b"\xA5\x2B\x7D\x00\xFF", 64),
@@ -510,6 +519,16 @@ class CCodec(unittest.TestCase):
                                   (sb.LT_CTRL, b"\x10" + bytes(range(254)), 0)):
             c = bytes.fromhex(self.clt("pack", "%02x" % sync, head.hex(), str(total)).strip())
             self.assertEqual(c, sb.lt_pack(sync, head, total))
+
+    def test_offline_it_calls_again_with_a_bounded_backoff_and_never_gives_up(self):
+        """#20 B7 (2026-12-09 12:03): a launched SBLINK whose call went away sat at "No helper answered" and never
+        dialled again. Each failure waits longer, up to a cap, and the calls never stop; a call that works resets."""
+        start = 0xFFFFF000              # the field count wraps inside the run
+        waits = [int(x) for x in self.clt("retry", "60", "300", str(start)).split()]
+        self.assertEqual(len(waits), 300)
+        self.assertEqual(waits[:6], [5 * 60, 10 * 60, 20 * 60, 40 * 60, 80 * 60, 80 * 60])
+        self.assertEqual(set(waits[4:]), {80 * 60})
+        self.assertEqual([int(x) for x in self.clt("retry", "50", "2", "0", "ok").split()], [5 * 50, 5 * 50])
 
     def test_the_c_parser_reads_python_packets_and_counts_a_bad_one(self):
         bad = bytearray(sb.lt_pack(sb.LT_ECHO, b"\x09\x00\x01", 16))

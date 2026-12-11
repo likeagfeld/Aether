@@ -1,8 +1,3 @@
-"""GAMES.DB writer/reader (contract/SPEC.md §5.3 + v1 clarifications 1 and 3; format version 2, §5.3.1).
-
-Writes version 2 only (44 B records). Reads version 2, and version 1 (64 B records) so an old card's file can be
-opened and rewritten; a record keeps v1's year, romanised title and disc count in memory, and the writer folds them
-into v2 (the year into the date; the others dropped: no reader uses them)."""
 from __future__ import annotations
 
 import struct
@@ -35,15 +30,10 @@ class GameRecord:
     peripherals: int = 0
     year: int = 0
     date: int = 0
-    # SPEC §5.3 amendment, bytes 0x2E-0x3F: loader hint (OM_LH_* in menu/src/gamesdb.h),
-    # compat flags (OM_CF_* bits), the controller/loader note (string-pool offset; "" = none) and the
-    # compat region mask (GAMES.DB region bits; 0 = applies to every region of this key).
     loader_hint: int = 0
     compat_flags: int = 0
     compat_note: str = ""
     compat_regions: int = 0
-    # 2026-11-23 (SPEC §5.3 byte 0x35; v2 0x28): bit0 USER_TITLE -- title_en is the user's own USEREDIT.INI title,
-    # which the menu shows instead of the game's folder or file name.
     user_flags: int = 0
 
 
@@ -83,8 +73,6 @@ def _cstr(pool: bytes, off: int) -> str:
 
 
 def v2_date(r: GameRecord) -> int:
-    """SPEC §5.3.1: v1's year folded into the date -- a year that is set and is not the date's own (a year-only record,
-    or a USEREDIT.INI year over another year's date) is written as year * 10000 (MMDD 0000: the year alone)."""
     return r.year * 10000 if r.year and r.year != r.date // 10000 else r.date
 
 
@@ -161,10 +149,7 @@ def to_v2(data: bytes) -> bytes:
 
 
 def fill_dates(data: bytes, dates: dict[str, int]) -> tuple[bytes, int]:
-    """2026-11-20 hardware report: the card's GAMES.DB takes each card game's IP.BIN date (YYYYMMDD; key -> date, from
-    cardscan) as its `date` and `year`, for records that have neither -- the menu's details card already showed the
-    IP.BIN year, and its Year sort reads GAMES.DB. Keys are resolved through the aliases. Returns (bytes, records
-    filled); with nothing to fill the input bytes come back unchanged."""
+    """Keys are resolved through the aliases."""
     recs, genres, aliases = read_gamesdb(data)
     by_key = {r.key: r for r in recs}
     n = 0

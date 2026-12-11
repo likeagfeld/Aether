@@ -33,7 +33,6 @@ def test_a_users_pergame_jhl_choice_counts():
 
 
 def test_a_game_code_master_runs_under_jhl():
-    """0.2: the JHL arm takes 0x06000914 and trapa #7 for every record (chkai.h OM_CHK_JHL_*)"""
     out = cj.classify({"T-8G": rec(0x060B6C12, (0x06070000, 1, 1))}, jhl_required={"T-8G"}, multi_disc=set(),
                       cwx_rows=set(), pergame_jhl=set())
     assert out["need_deferred"] == [] and out["immediate_ok"] == 1

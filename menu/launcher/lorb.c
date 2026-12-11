@@ -1,7 +1,4 @@
-/* menu/launcher/lorb.c -- see lorb.h. The geometry, colours and timing are the interstitial's (menu/src/istlgeom.h,
- * menu/views/interstitial.c); its VDP1 lines become CPU-drawn pixels on NBG0. NBG0 is single-buffered, so the comet is
- * moved by erasing its last position (each pixel back to the logo or transparent), redrawing the orbit under it and
- * drawing the new one. LWRAM, so every byte here comes off the heap: -Os. BSD-3-Clause. */
+/* menu/launcher/lorb.c -- see lorb.h. BSD-3-Clause. */
 #pragma GCC optimize("Os")
 #include <string.h>
 #include "istlgeom.h"

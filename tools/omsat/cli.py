@@ -139,9 +139,6 @@ def cmd_prepare(argv) -> int:
 
 def rebuild(card: Path, date: int, covers_zip=None, jp_titles=None, font=None, art_cache=None, download=False,
             gamesdb: Path | None = None, online: bool = True) -> dict:
-    """The Card Manager's Save changes on a card as it now stands: the card's own GAMES.DB (made version 2), its
-    USEREDIT.INI edits, match overrides and disc sets, the covers it already has kept, LIBRARY.IDX/ART.PAK rebuilt,
-    each file written then replaced; then ONLINE.IDX."""
     from . import cardbuild
     from .artsrc import RemoteArt
     aether = _aether(card)

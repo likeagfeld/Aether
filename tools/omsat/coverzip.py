@@ -1,7 +1,3 @@
-"""Index the Rings Cover Project zip (docs/research/research_rings_cover_project.md: JAPAN/ png, US/ and EU/ jpg,
-Redump-style names) and extract single members by name. The 1.6 GB archive is never extracted wholesale:
-zipfile reads only the central directory plus the members asked for. Credit: Felinni Marinas and the Rings
-Cover Project contributors (CREDITS.md)."""
 from __future__ import annotations
 
 import io
@@ -12,11 +8,7 @@ from pathlib import PurePosixPath
 from PIL import Image
 
 # DEVIATION (genuine bug, found on the real 1.6 GB archive): an earlier version matched
-# `n.startswith(("JAPAN/", "US/", "EU/"))`, which assumes the region directories sit at the zip
-# root. The real Rings Cover Project zip wraps everything in a top-level
-# "SEGA SATURN RINGS Cover Project/" directory, so the region name is the member's *parent*
-# directory, not necessarily its first path component. Matching on the parent directory name
-# handles both the real archive and the root-level layout the unit tests use.
+# `n.startswith(("JAPAN/", "US/", "EU/"))`, which assumes the region directories sit at the zip root.
 REGION_NAMES = {"JAPAN", "US", "EU"}
 _REGION_OF_DIR = {"JAPAN": "(japan)", "US": "(usa)", "EU": "(europe)"}
 _EXT = (".png", ".jpg", ".jpeg")
@@ -48,9 +40,6 @@ class CoverZip:
         self.resolved = 0
 
     def _resolve(self, hits: list[str]) -> str | None:
-        """one name under several region directories (measured on the real archive: 31 names, every one a
-        "(Europe)" file in both EU/ and US/, byte-identical copies). The copy whose directory is the name's own region
-        wins; otherwise, when every copy has the same CRC, any copy is the cover; otherwise it stays ambiguous."""
         for h in hits:
             parts = h.split("/")
             if _REGION_OF_DIR.get(parts[-2], "-") in parts[-1].lower():
@@ -90,9 +79,7 @@ class CoverZip:
         return int(m.group(1)) if m else 0
 
     def close(self) -> None:
-        """release the underlying zip handle. The real archive is 1.6 GB;
-        leaving it open for the life of the process is wasteful and, on some platforms, leaks
-        a file descriptor."""
+        """release the underlying zip handle."""
         self.zf.close()
 
     def __enter__(self):

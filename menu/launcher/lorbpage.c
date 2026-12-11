@@ -1,6 +1,4 @@
-/* menu/launcher/lorbpage.c -- see lorb.h: the orbiting logo's art (BIGLOGO.BIN, the interstitial's, blended over the
- * eye frame) and the step-9 stash. .lui (High Work RAM): never after step 9.
- * BSD-3-Clause. */
+/* menu/launcher/lorbpage.c -- see lorb.h. BSD-3-Clause. */
 #include <string.h>
 #include "biglogo.h"
 #include "lgfx.h"
@@ -75,7 +73,7 @@ static int logo(uint16_t bg)
 }
 
 int om_orbp_stash(uint16_t bg)
-{   /* the half logo, then the three faces (each om_face, its glyphs and its bits, pointers made VRAM ones), the CRC */
+{
     static const int faces[OM_ORB_NFACE] = { OM_FACE_LABEL, OM_FACE_ITEM, OM_FACE_SMALL };
     uint32_t off = ST_FACE + OM_ORB_NFACE * sizeof(om_face), i, k;
     int rc;

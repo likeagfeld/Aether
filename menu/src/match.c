@@ -1,6 +1,4 @@
-/* menu/src/match.c -- see match.h (SPEC §6 v3). Deviation, documented: candidate sets are capped at OM_MATCH_MAXCAND (64);
- * an overflowing set is reported unmatched with overflow=1 (Python is unbounded). The exact/alias branches look up
- * k-50 and k-18 directly, which is the same set as Python's _suffixed_by_base[k]. BSD-3-Clause. */
+/* menu/src/match.c -- see match.h. BSD-3-Clause. */
 #include <string.h>
 #include "match.h"
 

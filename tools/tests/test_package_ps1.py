@@ -1,9 +1,3 @@
-# Final review minors (manager/release/package.ps1): the Card Manager and NOTICE.txt must be published/built from
-# the clean `git archive` export ($ExportDir), never the working tree, so an uncommitted change can never leak into
-# a packaged binary; a missing BGM source must fail packaging, not just warn (the user requires BGM.MUS in the
-# package); and build/db/GAMES.DB must be checked against the newest commit touching the tools that build it,
-# failing if it is stale. package.ps1 has no end-to-end automated test (it drives Docker + multi-RID dotnet publish),
-# so these are static contract checks on the script's own text.
 import re
 from pathlib import Path
 
@@ -41,8 +35,7 @@ def test_a_missing_BGM_source_fails_packaging_instead_of_only_warning():
 
 def test_the_ready_made_BGM300_MUS_is_preferred_and_checked():
     t = _text()
-    # The WAV master is gone; build/music/BGM300.MUS (the mix from 5:00, start position 0, faded in by the menu) is
-    # what ships. It must be the first branch, validated by omsat.sound info (its "[]" problem list and start_frame 0).
+    # It must be the first branch, validated by omsat.sound info (its "[]" problem list and start_frame 0).
     i300, iwav = t.index("if (Test-Path $Bgm300)"), t.index("elseif (Test-Path $MusicSrc)")
     assert i300 < iwav, "the WAV master is tried before BGM300.MUS"
     assert re.search(r'\$Bgm300\s*=\s*Join-Path \$Root "build/music/BGM300\.MUS"', t)
@@ -54,10 +47,8 @@ def test_the_ready_made_BGM300_MUS_is_preferred_and_checked():
 
 def test_a_failed_or_silent_BGM_build_also_fails_packaging():
     t = _text()
-    # omsat.sound music can exit non-zero (or, as reproduced with a degenerate/silent test WAV, raise after writing
-    # nothing) without PyRun's $LASTEXITCODE ever being checked -- package.ps1 printed "Built BGM.MUS" and shipped a
-    # zip with no BGM.MUS at all. There must be a check, right after that PyRun call, that catches both: the
-    # process's own exit code and BGM.MUS ($BgmOut) actually existing afterward.
+    # There must be a check, right after that PyRun call, that catches both: the process's own exit code and
+    # BGM.MUS ($BgmOut) actually existing afterward.
     i = t.index('"omsat.sound", "music", $MusicSrc')
     block = t[i:i + 900]
     assert re.search(r"LASTEXITCODE", block), "no $LASTEXITCODE check after the BGM build"
@@ -74,19 +65,13 @@ def test_CHEATS_PAK_goes_into_the_release_folder():
 def test_GAMES_DB_is_checked_against_the_newest_commit_touching_the_tools_that_build_it():
     t = _text()
     assert "build/db/GAMES.DB" in t
-    # A staleness check: the newest commit touching GAMES.DB's actual producer chain, compared against the DB's own
-    # build_date, with a throw when the DB predates it. build/db/GAMES.DB is the Rings Cover Project xlsx imported by
-    # tools/omsat/coverproject.py (--out, not cardbuild.py's --gamesdb, which only reads it as a seed for a per-card
-    # subset elsewhere) -- deliberately that, plus gamesdb.py's write_gamesdb format, not a blanket tools/omsat or
-    # tools/data pathspec, which flags every unrelated tools/ commit forever and the check stops meaning anything
-    # (this literally happened with the first two versions of this check).
     assert "coverproject.py" in t, "no mention of coverproject.py, the actual producer of build/db/GAMES.DB"
     assert "gamesdb.py" in t, "no mention of gamesdb.py (write_gamesdb's own format)"
     assert re.search(r"git[^\n]*log[^\n]*\$\w*[Tt]ools\b", t), "no `git log ...` staleness check against the producer pathspec"
     assert "tools/omsat tools/data" not in t, "the staleness pathspec is still the whole tools/omsat and tools/data trees"
     assert re.search(r"build_date", t), "no build_date read back from GAMES.DB to compare against"
-    # The repro command in the throw message must actually clear the gate it just failed: coverproject.py's own
-    # --date default is hardcoded 20261117, so a rebuild with no --date reproduces the same stale date forever.
+    # The repro command in the throw message must actually clear the gate it just failed: coverproject.py's
+    # own --date default is hardcoded 20261117, so a rebuild with no --date reproduces the same stale date forever.
     i = t.index("is stale:")
     throw_msg = t[i:t.index('"', i)]
     assert "--date" in throw_msg, "the staleness throw's repro command omits --date -- coverproject.py defaults to a fixed 20261117"
@@ -94,9 +79,8 @@ def test_GAMES_DB_is_checked_against_the_newest_commit_touching_the_tools_that_b
 
 def test_GAMES_DB_is_also_copied_into_the_clean_export_for_the_embedded_resource():
     t = _text()
-    # VibeMenuCardManager.Core.csproj embeds build/db/GAMES.DB (BuiltInDb.Load()) with Condition="Exists(...)". Since
-    # publishing moved to $ExportDir (a clean git archive, so build/ -- gitignored -- starts out empty there), that
-    # embed would otherwise silently disappear from every shipped Card Manager.
+    # Since publishing moved to $ExportDir (a clean git archive, so build/ -- gitignored -- starts out empty
+    # there), that embed would otherwise silently disappear from every shipped Card Manager.
     assert re.search(r"Copy-Item[^\n]*GAMES\.DB[^\n]*ExportDir[^\n]*build/db|Copy-Item[^\n]*ExportDir[^\n]*build/db[^\n]*GAMES\.DB", t), \
         "build/db/GAMES.DB is never copied into $ExportDir/build/db -- the Card Manager's embedded GAMES.DB would be dropped"
 

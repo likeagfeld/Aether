@@ -11,9 +11,6 @@ ROOT = Path(__file__).resolve().parents[2]
 # Strict form: exactly "HWF-" + two digits, word-bounded on both sides, so
 # "HWF-123" or "HWF-1" cannot silently be read as a valid 2-digit tag.
 _TAG = re.compile(r"\bHWF-(\d{2})\b")
-# Broad near-miss detector (case-insensitive, optional dash, any digit run):
-# catches typo'd forms like "HWF-123", "HWF-1", "hwf-01" so they surface as a
-# gate failure instead of being silently invisible to _TAG.
 _NEARMISS = re.compile(r"(?i)\bhwf-?\d+\b")
 _ROW = re.compile(r"^\|\s*(HWF-\d\d)\s*\|(.*)\|\s*([A-Z-]+)\s*\|\s*$")
 SETTLED = {"CONFIRMED", "CORRECTED", "UNVERIFIED-ACCEPTED"}

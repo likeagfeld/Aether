@@ -24,23 +24,27 @@ int lt_pack(uint8_t* out, uint8_t sync, const uint8_t* head, int hl, int total)
     return o + 1;
 }
 
-static int min_len(uint8_t sync)
+static int min_len(uint8_t sync, uint8_t lab)
 {
-    return sync == LT_CTRL ? 4 : sync == LT_PEER ? 8 : sync == LT_UP || sync == LT_ECHO ? 6 : 0;
+    if (sync == LT_CTRL) return 4;
+    if (sync == LT_PEER) return 8;
+    if (sync == LT_UP || sync == LT_ECHO) return 6;
+    if (!lab) return 0;
+    return sync == LT_STAMPED_UP ? 16 : sync == LT_STAMPED_ECHO ? 5 : sync == LT_STAMPED_PEER ? 11 : 0;
 }
 
 int lt_feed(lt_parser_t* p, uint8_t b)
 {
     if (p->done) { p->done = 0; p->n = 0; }
     if (p->n == 0) {
-        if (min_len(b)) p->buf[p->n++] = b;
+        if (min_len(b, p->lab)) p->buf[p->n++] = b;
         else p->junk++;
         return 0;
     }
     p->buf[p->n++] = b;
     if (p->n == 2) {
         p->len = b ? b : -1;
-        if (b && b < min_len(p->buf[0])) { p->bad++; p->n = 0; }
+        if (b && b < min_len(p->buf[0], p->lab)) { p->bad++; p->n = 0; }
         return 0;
     }
     if (p->len < 0) {
@@ -81,3 +85,14 @@ int lt_ring_stats(const lt_ring_t* r, int* mn, int* med, int* p90)
     *p90 = s[(n * 9) / 10 < n ? (n * 9) / 10 : n - 1];
     return n;
 }
+
+void lt_retry_ok(lt_retry_t* r) { r->at = 0; r->n = 0; r->armed = 0; }
+
+void lt_retry_failed(lt_retry_t* r, uint32_t now, uint32_t fps)
+{
+    r->at = now + ((uint32_t)5u << r->n) * fps;
+    if (r->n < 4) r->n++;
+    r->armed = 1;
+}
+
+int lt_retry_due(const lt_retry_t* r, uint32_t now) { return r->armed && (int32_t)(now - r->at) >= 0; }

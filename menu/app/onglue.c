@@ -135,7 +135,7 @@ const char *om_idx_at(om_idx_cur *c, int i, uint32_t *id)
 }
 
 uint8_t om_glue_players(const om_glue *g)
-{   /* the players online: the helper's STATE lists the others; we are one too (hardware 2026-12-02: "Online 0") */
+{
     return g->st == OM_GS_ONLINE ? (uint8_t)(g->state.n + 1) : 0;
 }
 
@@ -183,6 +183,7 @@ static void hang_up(om_glue *g)
 static void fail(om_glue *g, om_onui *u, uint8_t step)
 {
     hang_up(g);
+    if (g->debug) { g->st = OM_GS_MODEM; return; }        /* DEBUG.INI: dialled again, never given up */
     emit(u, OM_LE_STEP_FAIL, step, 0);
     if (g->again && ++g->tries < OM_RECONNECT_TRIES) g->st = OM_GS_MODEM;
 }
@@ -195,6 +196,7 @@ static void lost(om_glue *g, om_onui *u)
                                                             * dialog, no LEFT window); a room it still holds for us comes
                                                             * back in that read, asked "Rejoin?" (#20, 2026-12-10) */
     g->rgame = 0;
+    g->left = 0;
     emit(u, OM_LE_LINK_LOST, 0, 0);
     g->again = 1;
     g->tries = g->no_reattach = 0;
@@ -207,7 +209,7 @@ static void ok_step(om_glue *g, om_onui *u, uint8_t step)
 }
 
 void om_glue_room_of(const sb_room_t *s, om_room *r)
-{   /* Ready (hardware 2026-12-02: each refresh reset it): the helper's when its ROOM carries it, else kept by name */
+{
     om_game_rules gr = r->g;
     char rd[OM_ROOM_SLOTS][OM_NAME_MAX + 1];
     int i, j, k, nr = 0;
@@ -215,8 +217,7 @@ void om_glue_room_of(const sb_room_t *s, om_room *r)
         if (r->m[i].st == OM_ST_READY) strcpy(rd[nr++], r->m[i].name);
     memset(r, 0, sizeof *r);
     r->g = gr;
-    {   /* the game's seats (the helper's used: Bomberman 10); the room's other places watch or wait (hardware
-         * 2026-12-02: the room's 12 showed as seats) */
+    {
         uint8_t n = s->used ? s->used : s->seats;
         r->g.seats = n < OM_SEATS_MAX ? n : OM_SEATS_MAX;
     }
@@ -253,8 +254,7 @@ void om_glue_room_of(const sb_room_t *s, om_room *r)
         m->ping = w->ping;
         if (w->flags & SB_M_HOST) r->host = (uint8_t)j;
     }
-    for (i = 0; s->host != 0xFFu && i < s->n && i < SB_ROOM_ROWS; i++)   /* the head's host (its peer idx, 0 us) wins:
-                                                            * hardware 2026-12-02, EMUSAT's room showed as "GARY's" */
+    for (i = 0; s->host != 0xFFu && i < s->n && i < SB_ROOM_ROWS; i++)
         if (s->row[i].idx == s->host && s->row[i].seat != SB_SEAT_INVITED && (j = om_room_find(r, s->row[i].name)) >= 0) {
             r->host = (uint8_t)j;
             break;
@@ -279,8 +279,6 @@ static void invites(om_glue *g, om_onui *u)
     g->n_inv = n;
 }
 
-/* the room's start: the helper's ms left (75830ff: ROOM's last field, re-anchored on every ROOM), or with an older
- * helper OM_GLUE_COUNT_S counted here from its phase LOADING or its LOAD, once a start */
 #if OM_ON_COUNTDOWN
 static void count_from(om_glue *g, om_onui *u, uint32_t frame)
 {
@@ -304,10 +302,9 @@ static void count_off(om_glue *g, om_onui *u)
 static void our_room(om_glue *g, om_onui *u, const sb_room_t *s, uint32_t frame)
 {   /* kept of the helper's ROOM: its handle, its game and each member's peer idx (the host's MOVE / KICK) */
     int i, k;
-    if (!s->handle && (g->rhandle || (s->note && s->note != g->note)))   /* we were in one, or a JOIN was refused (a
-                                                            * note the helper keeps 10 s: only a new one): out of the
-                                                            * ghost room (audit B1) */
+    if (!s->handle && (g->rhandle || (s->note && s->note != g->note)))
         emit(u, OM_LE_LEFT, s->note, 0);
+    if (!s->handle && g->rhandle) { g->left = 1; g->left_at = frame; }
     int fresh = !g->first && s->handle && s->news_seq && s->news_seq != g->nseq;   /* the call's first: returned's */
     g->nseq = s->news_seq;
     g->note = s->note;
@@ -358,14 +355,18 @@ static void poll_reads(om_glue *g, om_onui *u, uint32_t frame)
     g->page = next;
     g->next_poll = frame + (next ? 1u : OM_GLUE_POLL);    /* the rest of the players' pages next frame */
     if (r == 3) {                                          /* LOAD: the room's game, to be mounted (plan Task 7) */
-        if (!u->sess.in_room) return;                      /* sent until the helper has our LEAVE: not ours now */
+        if (!u->sess.in_room) {                            /* a room's (why 2) is sent until the helper has our LEAVE */
+            if (load.why != OM_GLUE_LOAD_OWN || load.game == SB_PICK_LOBBY ||
+                (g->left && frame - g->left_at < g_fps * OM_GLUE_LEFT_S))
+                return;
+            g->load = load;                                /* ours (`sbhelper.py ctl load`): no room, no count */
+            g->load_out = 1;
+            return;
+        }
         g->load = load;
+        g->load_out = 0;
 #if OM_ON_COUNTDOWN
-        if (g->ms_known || g->cd) {                        /* the helper's count is over: the load began. Live test
-                                                            * 2026-12-03 (stuck at "starting in 1"): the helper answers
-                                                            * every POLL with this LOAD until we say LOADING, so no ROOM
-                                                            * came to end the count, and onnet.c load_check waits for
-                                                            * count 0 -- neither side moved */
+        if (g->ms_known || g->cd) {
             g->cd = 0;
             g->cd_end = 0;
             om_onui_count(u, 0);
@@ -379,8 +380,7 @@ static void poll_reads(om_glue *g, om_onui *u, uint32_t frame)
     if ((!(g->have & 1) || sbc_rooms_gen != g->rooms_gen) && sbc_rooms(&g->rooms)) {
         g->have |= 1;
         g->rooms_gen = sbc_rooms_gen;
-        if (!g->first) invites(g, u);                      /* the call's first: after the return (below), so an
-                                                            * invite waiting in it never hides the room and its news */
+        if (!g->first) invites(g, u);
     }
     if (!(g->have & 2) || sbc_room_gen != g->room_gen) {
         sb_room_t room;                                    /* read here, only what our_room keeps of it stays */
@@ -390,10 +390,7 @@ static void poll_reads(om_glue *g, om_onui *u, uint32_t frame)
             our_room(g, u, &room, frame);
         }
     }
-    if (g->first && (g->have & 2)) {                       /* the call's first room read: back from a room's game
-                                                            * (or a start that ended: the disc's return, R11's #8)
-                                                            * -- the room and its news; a redial in a held room --
-                                                            * Rejoin / Leave it */
+    if (g->first && (g->have & 2)) {
         if (g->back && u->dl != OM_DL_NONE) om_onui_news(u, g->news, (uint16_t)(g_fps * OM_GLUE_NEWS_S));   /* not lost */
         if (!g->rhandle && u->sess.in_room) {              /* held on screen through a lost call (F9.b2), and the new
                                                             * call's helper has no room for us: it went with the old call
@@ -469,9 +466,13 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
         break;
     }
     case OM_LA_ANSWER: sbc_room_do(SB_RO_ANSWER, g->inv_handle, a.b); break;
-    case OM_LA_LEAVE: sbc_room_do(SB_RO_LEAVE, 0, 0); count_off(g, u); break;   /* a start counting: not ours now */
-    case OM_LA_JOIN: sbc_room_do(SB_RO_JOIN, a.a, a.b ? 1u : 0u); break;   /* a: the room's handle; b 1: as a watcher
-                                                            * (RO_JOIN's b: never a seat first, audit 2026-12-03) */
+    case OM_LA_LEAVE:                                      /* a start counting: not ours now */
+        sbc_room_do(SB_RO_LEAVE, 0, 0);
+        count_off(g, u);
+        g->left = 1;
+        g->left_at = frame;
+        break;
+    case OM_LA_JOIN: sbc_room_do(SB_RO_JOIN, a.a, a.b ? 1u : 0u); break;
     case OM_LA_SEAT: sbc_room_do(SB_RO_SEAT, a.a, 0); break;   /* b's low byte: the peer, 0 = this Saturn */
     case OM_LA_MOVE:                                       /* the host's: member b to seat a (none: watching) */
     case OM_LA_KICK: {
@@ -528,12 +529,11 @@ static void hello(om_glue *g, om_onui *u)
     char name[13];
     bool ok;
     sbc_step = true;                                       /* one try a frame: the connect screen goes on */
-    ok = sbc_hello_as(OM_GLUE_CAPS, 4, 0, OM_GLUE_TITLE, name);
+    ok = sbc_hello_as(OM_GLUE_CAPS | (g->debug ? SB_CAP_DEBUG : 0u), 4, 0, OM_GLUE_TITLE, name);
     sbc_step = false;
     g->due = !ok && sbc_error == SB_E_PENDING;
     if (g->due) return;                                    /* unanswered: again next frame, its seq kept */
-    if (!ok && g->reattach) {                              /* the call left up is not the helper's (or it is gone):
-                                                            * hung up, then the dial (R11: DCD high, no helper) */
+    if (!ok && g->reattach) {
         g->reattach = 0;
         g->no_reattach = 1;
         om_nh_hangup();
@@ -546,9 +546,7 @@ static void hello(om_glue *g, om_onui *u)
         return;
     }
     if (!u->me[0] && name[0]) strncpy(u->me, name, OM_NAME_MAX);   /* the name the helper keeps for us */
-    if ((sbc_helper_caps & SB_CAP_MENU) && g->my_at && g->my_n)   /* the room games this card can load (R11's
-                                                                    * integrating-a-menu.md step 4); the helper's LOAD
-                                                                    * names one of them */
+    if ((sbc_helper_caps & SB_CAP_MENU) && g->my_at && g->my_n)
         (void)sbc_my_games(1, g->my_n, g->my_at);
     g->have = 0;
     g->first = u->sync = 1;                                /* onui holds New room / Host online until the first read */
@@ -593,9 +591,7 @@ void om_glue_step(om_glue *g, om_onui *u, uint32_t frame)
         if ((r = om_nh_modem()) < 0) { fail(g, u, OM_STEP_MODEM); break; }
         ok_step(g, u, OM_STEP_MODEM);
         g->st = OM_GS_DIAL;
-        if (r == 1 && !g->no_reattach) {                   /* a call a disc left up (R11's integrating-a-menu.md
-                                                            * step 3): a quiet, eight 0xA5, then HELLO; the quiet
-                                                            * frames go on drawing (sbc_reattach_marker's, unblocked) */
+        if (r == 1 && !g->no_reattach) {
             g->reattach = 1;
             g->next_poll = frame + g_fps * 3u / 10u;       /* 0.3 s quiet (was 1.2 s; R11 #20 2026-12-10: the marker
                                                             * resyncs the helper's parser whatever the gap) */
@@ -603,8 +599,8 @@ void om_glue_step(om_glue *g, om_onui *u, uint32_t frame)
         }
         break;
     case OM_GS_DIAL:
-        if (om_nh_dial_begin() < 0) { fail(g, u, OM_STEP_PC); break; }
-        g->st = OM_GS_CALLING;
+        if ((r = om_nh_dial_begin()) < 0) { fail(g, u, OM_STEP_PC); break; }
+        if (r) g->st = OM_GS_CALLING;
         break;
     case OM_GS_CALLING:
         if ((r = om_nh_dial_step()) < 0) { fail(g, u, OM_STEP_PC); break; }
@@ -647,9 +643,31 @@ const char *om_glue_missing(const om_glue *g, const om_onui *u, int k, char *out
     return out;
 }
 
+uint8_t om_glue_launch_kind(om_glue *g, uint8_t kind, uint32_t id)
+{
+    if (kind != OM_LK_NORMAL || !id || g->st < OM_GS_NAME) return kind;
+    g->load.game = id;
+    return OM_LK_ROOM;
+}
+
+int om_glue_exit(om_glue *g)
+{
+    if (g->st < OM_GS_NAME || !(sbc_helper_caps & SB_CAP_KEEP_LINE)) return 0;
+    sbc_bye(SB_BYE_KEEP);
+    g->st = OM_GS_OFF;
+    return om_nh_handover();
+}
+
+uint16_t om_glue_pad(uint32_t frame)
+{
+    uint16_t p = sbc_remote_pad(frame);
+    return (uint16_t)(p << 8 | p >> 8);                   /* smpcpad.h's order is SGL's PER_DGT_* bytes swapped */
+}
+
 int om_glue_prelaunch(om_glue *g, uint32_t *game)
 {
     int up = 0;
+    g->load_out = 0;
     *game = g->load.game ? g->load.game : g->rhandle ? g->rgame : 0;
     if (g->st >= OM_GS_NAME && *game) sbc_loading(*game, false);
     if (g->st >= OM_GS_HELLO) up = om_nh_handover();

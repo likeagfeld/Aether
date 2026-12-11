@@ -1,12 +1,4 @@
-/* menu/app/audio.c -- see audio.h. Direct SCSP programming (decision D2): no SGL/SBL sound call is made, and the
- * 68000 is held by SMPC SNDOFF (HWF-38) before the first sound-RAM write. Register facts: slot words HWF-34, common
- * word HWF-35, pitch HWF-36, loops HWF-37, DSP HWF-39, the CA monitor HWF-51, TL/DISDL/DIPAN levels HWF-52.
- * Sound RAM is written with 16-bit stores only (HWF-33). Hand-offs between the two contexts:
- *  - the main loop (om_audio_tick, om_sfx, events) programs slots and writes sound RAM;
- *  - the V-blank hook (om_audio_vblank) reads CA, advances the ring's `played`, steps the fade and the ducking and
- *    writes the two music slots' TL word; its only key-on is the error's second tone on its own slot 12. KYONEX keys
- *    every slot by its KB bit (HWF-34), so every slot set-up below keeps KB = 0 until its final write.
- * BSD-3-Clause. */
+/* menu/app/audio.c -- see audio.h. BSD-3-Clause. */
 #include <string.h>
 #include "sgl.h"
 #include "satiator.h"
@@ -70,8 +62,6 @@ static char s_boot_msg[48];
 static volatile uint32_t s_vbl_last, s_sfx_until, s_scream_end, s_err2_at, s_underruns;
 static volatile uint8_t s_err2, s_playing, s_starving, s_duck, s_vstate;
 static volatile uint8_t s_vol_tl;
-/* review-sound M4: volatile -- both contexts touch them. om_fade_to's three fields are not written atomically; a V-blank
- * between them steps one frame with a stale step, which is harmless (the next frame is right). */
 static volatile om_fade s_fade;                           /* stepped by the V-blank hook; retargeted by the main loop */
 static volatile om_ring s_ring;                           /* played/last: V-blank hook; filled: main loop */
 
@@ -96,10 +86,7 @@ static void key_off(int n)
 }
 
 static void sample_gap(void)
-{   /* >= 2 output samples (45 us at 44.1 kHz) between a key-off and the next key-on of the same slot. A one-shot that
-     * has ended is still KEY_ON (LPCTL off stops the read, not the key), and "KEY_ON on a slot that is ON = Ignore"
-     * (HWF-34, Figure 4.8): when both KYONEX writes fell inside one sample, the slot stayed silent while the music
-     * ducked -- measured on Mednafen 1.32.1, Task 14/15 rec3 (3 of the tour's presses). Bounded by the FRT and a count */
+{
     uint16_t t0 = om_ut_frc();
     uint32_t i;
     for (i = 0; i < 20000u && om_ut_frc_us((uint16_t)(om_ut_frc() - t0)) < 60u; i++) ;
@@ -139,11 +126,6 @@ static void play_clip(int n, int id, int semis, uint8_t tl)
     if ((int32_t)(until - s_sfx_until) > 0) s_sfx_until = until;   /* the music ducks while it sounds */
 }
 
-/* MEM4MB 1, DAC18B 0 (HWF-35), MVOL max. The word is WRITE-ONLY (SCSP manual p.88: "MVOL (W)", "MEM4MB (w)"; HWF-35):
- * it is always written whole, never read-modified-written. Task 14/15 measured why: 13c's borrow read it back and
- * rewrote it, and the -soundrecord WAV went digital-silent (MVOL 0) from the borrow until the next music key-on --
- * the scream was inaudible. SGL never writes this word (HWF-39 recheck, linked-binary literal method), so there is no
- * "SGL default" to restore at the hand-off: the documented value stays, and the game's sound driver sets its own. */
 static void common_set(void) { *SCSP_COMMON = (uint16_t)(0x0200u | MVOL); }
 
 static void scsp_init(void)
@@ -190,8 +172,6 @@ static void boot_fail(const char *what, int rc)
     om_msg_rc(s_boot_msg, sizeof s_boot_msg, "SOUND: ", what, rc);
 }
 
-/* M6 Task 19 reclaim: only om_audio_boot (now cold) calls these; -Os them too, else they stop being inlined there
- * and reappear as full-size standalone functions, giving back most of the saving (measured). */
 __attribute__((cold, noinline, optimize("Os")))
 static int cd_read(uint8_t *dst, uint32_t fad, uint32_t n, uint32_t deadline)
 {   /* bounded like bootplay.c's read_now: stream n sectors, a V-blank at a time */
@@ -232,18 +212,12 @@ static int load_bank(const uint8_t *buf, uint32_t size)
     return OM_OK;
 }
 
-/* M6 Task 19 reclaim: audio.c is HOT (tools/sbuild.py COLD_OS) for om_audio_tick/om_audio_vblank's per-frame cost,
- * but this one function runs exactly once, at boot, before the boot animation (main.c) -- COLD_OS's own stated
- * criterion ("once per boot, launch or diagnostics visit"), just never carved out as its own attribute. The CD
- * read timing it measures (s_boot_vb) is I/O-bound, not sensitive to -Os vs -O2 codegen. */
+/* The CD read timing it measures (s_boot_vb) is I/O-bound, not sensitive to -Os vs -O2 codegen. */
 __attribute__((cold, noinline, optimize("Os")))
 int om_audio_boot(uint8_t *work, uint32_t cap, om_disc_file *also)
 {
     uint32_t t0, deadline, lba, size, n, i;
     int rc, r4[4];
-    /* review-c2-12-14.md Minor: OM_AUDIO_E_NOTTRIED, not OM_E_SHORT -- an early exit below (SNDOFF/CD-busy/PVD/ROOT
-     * DIR failure, before the `if (also)` block runs) must never be reported as "file too short" when the file was
-     * never attempted at all. */
     if (also) { also->len = 0; also->rc = OM_AUDIO_E_NOTTRIED; }
     s_vps = om_tv_is_pal() ? 50u : 60u;                        /* HWF-10, HWF-11 */
     slIntFunction(om_v2_vblank);                               /* the V-blank count every budget reads */
@@ -296,9 +270,7 @@ out:
 const char *om_audio_boot_msg(void) { return s_boot_msg; }
 
 void om_audio_chant(void)
-{   /* bootplay.c's OM_BOOTEV_CHANT, right after the slSynch that hands frame 137 to VDP1. The sound starts now; the
-     * frame is displayed one frame change later (bootplay.h): no compensation, the chant's own onset is ~10 ms in.
-     * review-sound M6: the chant plays whatever Sounds says -- SETTINGS.INI cannot be read before API mode */
+{
     if (!s_inited || !s_have[OM_SND_CHANT]) return;
     play_clip(SL_CHANT, OM_SND_CHANT, 0, 0);
     s_chant_end = now() + om_snd_vblanks(s_clip[OM_SND_CHANT].samples, s_clip[OM_SND_CHANT].oct,
@@ -327,7 +299,7 @@ void om_sfx(unsigned id)
     case OM_SFX_ERROR:
         if (!s_inited || !s_sfx_on || !s_have[OM_SND_SELECT]) break;
         sfx(OM_SND_SELECT, -7, 0);
-        s_err2_at = now() + 7u;                                /* the second, lower tone 117 ms later */
+        s_err2_at = now() + 7u;
         s_err2 = 1;
         break;
     default: break;
@@ -361,8 +333,7 @@ void om_audio_vblank(void)
     }
     if (om_ring_starved(&s_ring)) om_fade_set(&s_fade, 0);     /* never play a block that was not written */
 #ifdef OMSAT_FAKECARD
-    {   /* the ring's lowest lead, kept per second over the last 5 s, so a slow steady
-         * drain that a 95 % rate over 15 s still calls PASS shows (fake diagnostics only, never in --app) */
+    {
         uint8_t a = (uint8_t)(om_ring_ahead(&s_ring) > 255u ? 255u : om_ring_ahead(&s_ring));
         if (a < s_amin_cur) s_amin_cur = a;
         if (++s_amin_tick >= 60u) {
@@ -410,16 +381,14 @@ static uint8_t s_soft;                                         /* M_FAILED by OM
 static uint32_t s_fail_ok, s_fail_vb;                          /* s_diag.ok and the V-blank at that failure */
 
 static void mus_fail(const char *what, int rc)
-{   /* NiGHTS IGR report ("BGM.MUS READ rc -120"): a timeout closes the file and om_audio_tick reopens it 1 s later,
-     * where it was (s_seek_due); once, then silence with no message (each timeout can hold the menu ~28 s). Any
-     * failure after a timeout is treated the same; other failures are named, as before. */
+{
     int k = om_mus_retry(&s_tries, rc);
     mus_close();
     s_seek_due = 1;
     if (k == OM_MUS_RETRY) { s_retry_at = now() + s_vps; return; }
     mus_silence();
     s_vstate = s_mstate = M_FAILED;
-    s_soft = (uint8_t)(k == OM_MUS_QUIET);                     /* hardware 2026-11-27: not silent for good */
+    s_soft = (uint8_t)(k == OM_MUS_QUIET);
     s_fail_ok = s_diag.ok;                                     /* after mus_close's own command */
     s_fail_vb = now();
     if (k == OM_MUS_SHOW) mus_status(what, rc);
@@ -668,10 +637,7 @@ void om_audio_handoff(void)
     s_playing = 0;
     s_err2 = 0;
     s_mstate = M_OUT;
-    if (!s_sndoff) return;                                     /* review-final-m3 I1: also run from the error screens'
-                                                                * exits, which can come before om_audio_boot -- no slot
-                                                                * of ours sounds then, and no SCSP write is made with the
-                                                                * 68000 not yet held (ledger D3) */
+    if (!s_sndoff) return;
     for (i = 0; i < 32u; i++) SCSP_SLOT(i)[W_CTL] = (uint16_t)(SCSP_SLOT(i)[W_CTL] & ~CTL_KB);
     key_exec(0);
     common_set();                                              /* write-only: see common_set */
@@ -731,9 +697,7 @@ uint32_t om_audio_scream_remaining(void)
 uint32_t om_audio_underruns(void) { return s_underruns; }
 
 void om_audio_tick_low(void)
-{   /* between a long frame's other SD reads, a refill only when the ring runs low
-     * (under 3 blocks, 0.56 s, ahead), so the music's margin no longer rests on the frame rate, and a full ring does
-     * not take the reads' SD time */
+{
     if (s_inited && s_mstate == M_PLAY && om_ring_ahead(&s_ring) >= 3u) return;
     om_audio_tick();
 }

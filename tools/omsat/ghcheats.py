@@ -125,7 +125,6 @@ _CODE = re.compile(r'^(cheat\d+_code\s*=\s*")([^"]*)(")', re.M)
 
 
 def normalise(text: str) -> str:
-    """the export writes a code line's address and value apart ("F6000914 C305+B6002800 0000"): one token stream"""
     return _CODE.sub(lambda m: m.group(1) + "+".join(m.group(2).replace("+", " ").split()) + m.group(3), text)
 
 
@@ -148,8 +147,6 @@ def serial_of(s: str) -> str:
     return re.split(r"[\s,(/]", s.strip(), 1)[0]
 
 
-# exports whose serial names another game (review 2026-11-28: each checked against GAMES.DB's title and region): the
-# key their title and region name
 SERIAL_FIX = {"84104": "T-11507H-50",   # SwagMan (Euro), exported as ShellShock's T-11502H-50
               "84262": "T-1504H",       # Galaxy Fight (USA), as Galactic Attack's T-8116H
               "84267": "T-7025H",       # Grid Runner (USA), as Grand Slam's T-7004H

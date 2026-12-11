@@ -9,8 +9,8 @@
 
 #define XOS_LIB_ADDR    0x06002F00u
 #define XOS_RECORD_SIZE 0x80u
-/* A local-game launch leaves the library untouched (its own default record) and the seed in a mailbox for the
- * game's hook: this address unless the payload names another, the session seed in the word before it. */
+/* A local-game launch leaves the library untouched (its own default record) and the seed in a mailbox for
+ * the game's hook: this address unless the payload names another, the session seed in the word before it. */
 #define XOS_LOCAL_SEED  0x06005FFCu
 
 typedef struct {

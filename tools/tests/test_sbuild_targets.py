@@ -44,7 +44,6 @@ SYMS = {"_lstart": BASE, "__hop_start": HOP_LO, "__hop_end": HOP_HI, "__stack_to
 
 
 def dis(addr, raw, op, args=""):
-    """One line in the shape of `saturn-sh2-elf-objdump -d` (measured this session on launcher.elf)."""
     return f"  {addr:x}:\t{raw}       \t{op}\t{args}\n"
 
 

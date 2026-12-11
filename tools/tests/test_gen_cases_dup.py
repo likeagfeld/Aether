@@ -1,5 +1,3 @@
-"""M6 Task 23 fold-in (Task 22 re-review Minor): gen_cases.py's KB_DUP table must carry every member of a duplicate
-group, however large, and say how wide its rows are, so test_bupfile.c's loop never reads past a row."""
 import re
 import sys
 from pathlib import Path

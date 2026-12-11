@@ -14,7 +14,6 @@ int om_sysid_parse(const uint8_t *buf, uint32_t len, om_sysid *s);
 uint8_t om_area_flags(const char *area);
 void om_disc_n_m(const char *device, uint8_t *n, uint8_t *m);
 int om_cue_first_file(const char *text, uint32_t len, char *out, uint32_t cap);
-/* 2026-11-23 (SPEC v1 clarification 7): every FILE line's file name, path components stripped, NUL-separated into out
- * (names that no longer fit are dropped); a FILE line with no name or an unclosed quote is skipped. Returns the count. */
+/* Returns the count. */
 int om_cue_files(const char *text, uint32_t len, char *out, uint32_t cap);
 #endif

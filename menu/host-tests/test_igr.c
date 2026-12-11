@@ -1,22 +1,25 @@
-/* menu/host-tests/test_igr.c -- the in-game reset stub (menu/launcher/igrstub.c, built with
- * IGR_HOST_TEST against the fake register bank below) quiesces the CD block, then sends exactly the igr=e round 2
- * sequence libsatiator sends (progress.md "HARDWARE, igr=e round 2"); every wait is bounded and the whole run before
- * SYSRES has its own cap (fix round 2: no shared budget; a slow Satiator stop no longer cuts CD-ROM mode short, Hulk
- * 2026-11-25); SYSRES is retried; each step paints its back-screen color; and the IP
- * check (igrcheck.c) arms only standard IPs whose security code calls through 0x06000284. BSD-3-Clause. */
+/* menu/host-tests/test_igr.c -- the in-game reset stub (menu/launcher/igrstub.c, built with IGR_HOST_TEST against
+ * the fake register bank below): it quiesces the CD block and stops the Satiator's emulation as libsatiator would
+ * (progress.md "HARDWARE, igr=e round 2"), every wait bounded; then, armed with a body size, it stops the game's DMA,
+ * DSP and slave, reads LAUNCHER.BIN's body into LWRAM, leaves the return marker and jumps to the launcher with the BIOS
+ * VBR -- no SYSRES, no NEON/NEOFF, no A-bus register -- and on any failure resets the console as before. Also the IP
+ * check (igrcheck.c) and the window placement. BSD-3-Clause. */
 #include "th.h"
 #include "igr.h"
 
+extern uint32_t om_igr_ret[2];                /* igrstub.c (IGR_HOST_TEST): what arming writes into the image */
+
 /* --- fake hardware ------------------------------------------------------------------------------------------ */
-#define MAXLOG 128
+#define MAXLOG 1024
+#define FILE_MAX 0x6000u
+#define PATHA 0x06002D38u                     /* igrstub.c PATH under IGR_HOST_TEST */
 static struct {
     int satiator;             /* 0: nothing answers (no CMOK ever) */
-    int no_trip_dir;          /* 1: s_chdir("/aether/trip") answers FR_NO_PATH (a card without the folder) */
     int no_flags;             /* 1: CMOK but never the completion flag */
     int gone_after;           /* periodic NODISC after this many CR1 reads in the wait (-1: never) */
     int sr_pending;           /* SMPC SR bit 5 set (a game INTBACK still has data) */
-    uint16_t hirq, cr[4], cr1_resp, scsp, tvmd, exten;
-    int periodic, cr1_reads;
+    uint16_t hirq, cr[4], cr1_resp, cr4_resp, scsp, tvmd;
+    int periodic, cr1_reads, resp;
     uint32_t tv_reads;
     uint16_t cmd[MAXLOG][4], hclr[MAXLOG]; int ncmd;
     uint32_t dt[MAXLOG]; int ndt;
@@ -28,8 +31,15 @@ static struct {
     int pris_cleared;
     uint32_t slow[256];       /* frames before an op's completion flag (CMOK at once): a busy Satiator */
     uint16_t flag_pending; uint32_t flag_at; uint8_t flag_op;
-    uint32_t cdrom_done;      /* TVSTAT reads when s_mode(s_cdrom)'s MPED was raised (0: never) */
-    uint8_t wram[0xB00];      /* HWRAM 0x06000000-0x06000AFF: the cheat guard's home and the BIOS dispatcher */
+    /* the card's LAUNCHER.BIN: header + body, the open file's place, what a read left in the buffer */
+    uint8_t file[FILE_MAX]; uint32_t file_len, pos, buf_at, buf_len, buf_rd;
+    uint8_t open_err, seek_err, read_err_at;  /* FR_* for s_open, s_seek; the read (1-based) that errs, 0 none */
+    int nreads, open_fd, closed;
+    uint8_t lw[FILE_MAX + 16]; uint32_t lw_hi;   /* LWRAM from 0x00200000, written cache-through; highest byte + 1 */
+    uint32_t mark[2]; int nmark;
+    uint32_t scu[0x30]; int vdp1_ptmr, nscu;
+    int ccr, jumps; uint32_t jvbr, jpc;
+    int ev_dma, ev_sshoff, ev_open, ev_lw1, ev_mark, ev_ccr, ev;   /* the order things happened in (event counter) */
 } F;
 
 static void reset_fake(int satiator, int gone_after, int sr_pending)
@@ -38,7 +48,20 @@ static void reset_fake(int satiator, int gone_after, int sr_pending)
     F.satiator = satiator; F.gone_after = gone_after; F.sr_pending = sr_pending;
     F.scsp = 0x020F;
     F.hirq = satiator ? 0x0001u : 0;          /* the game left the CD block idle (CMOK set) */
-    F.tvmd = 0x0001; F.exten = 0x0200; F.bgon = 0x001F;
+    F.tvmd = 0x0001; F.bgon = 0x001F;
+    F.open_fd = 5;
+    om_igr_ret[0] = om_igr_ret[1] = 0;
+}
+
+/* a LAUNCHER.BIN of body bytes `body` (its header 4 KB of 0xEE), the stub armed for `armed` bytes, area 4 */
+static void card_file(uint32_t body, uint32_t armed)
+{
+    uint32_t i;
+    F.file_len = OM_IGR_RET_OFF + body;
+    for (i = 0; i < F.file_len && i < FILE_MAX; i++)
+        F.file[i] = i < OM_IGR_RET_OFF ? 0xEE : (uint8_t)(i * 7u + (i >> 8));
+    om_igr_ret[0] = armed;
+    om_igr_ret[1] = 4;
 }
 
 #define TV_HALF 40u                           /* TVSTAT reads per half frame: one frame = 80 reads */
@@ -48,27 +71,31 @@ static uint16_t tvstat(void)                  /* VBLANK (bit 3) by half frames; 
     F.tv_reads++;
     return (uint16_t)((((F.tv_reads / TV_HALF) & 1u) ? 8u : 0u) | ((F.tv_reads & 1u) ? 4u : 0u));
 }
-static uint32_t frames_now(void) { return F.tv_reads / FRAME; }
-
-#define WRAM 0x06000000u
-static uint16_t wram16(uint32_t a) { return (uint16_t)(F.wram[a - WRAM] << 8 | F.wram[a - WRAM + 1u]); }
-static void wram_put16(uint32_t a, uint16_t v) { F.wram[a - WRAM] = (uint8_t)(v >> 8); F.wram[a - WRAM + 1u] = (uint8_t)v; }
 
 uint32_t igr_t_rd32(uint32_t a)
 {
-    if (a >= WRAM && a + 4u <= WRAM + sizeof F.wram && !(a & 3u)) return (uint32_t)wram16(a) << 16 | wram16(a + 2u);
+    static const char path[] = "/aether/LAUNCHER.BIN";
+    if (a >= PATHA && a < PATHA + 20u && !((a - PATHA) & 3u)) {
+        const uint8_t *q = (const uint8_t *)path + (a - PATHA);
+        return (uint32_t)q[0] << 24 | (uint32_t)q[1] << 16 | (uint32_t)q[2] << 8 | q[3];
+    }
+    if (a == 0x25818000u) {                   /* DATATRNS: the next word of what the read left */
+        uint32_t v = 0, k;
+        if (F.buf_rd >= F.buf_len + 3u) { printf("FAIL DATATRNS read past the buffer\n"); exit(2); }
+        for (k = 0; k < 4; k++, F.buf_rd++)
+            v = v << 8 | (F.buf_rd < F.buf_len ? F.file[F.buf_at + F.buf_rd] : 0u);
+        return v;
+    }
     printf("FAIL unexpected rd32 %08x\n", a); exit(2);
 }
 
 uint16_t igr_t_rd16(uint32_t a)
 {
-    if (a >= WRAM && a + 2u <= WRAM + sizeof F.wram && !(a & 1u)) return wram16(a);
     switch (a) {
     case 0x25890008u:
         if (F.flag_pending && F.tv_reads >= F.flag_at) {          /* a slow command completes */
             F.hirq |= F.flag_pending;
             F.flag_pending = 0;
-            if (F.flag_op == 0x93) F.cdrom_done = F.tv_reads;
         }
         return F.hirq;
     case 0x25890018u:
@@ -80,12 +107,39 @@ uint16_t igr_t_rd16(uint32_t a)
         return F.cr1_resp;
     case 0x2589001Cu: return F.cr[1];
     case 0x25890020u: return F.cr[2];
-    case 0x25890024u: return F.cr[3];
+    case 0x25890024u: return F.resp ? F.cr4_resp : F.cr[3];
     case 0x25F80000u: return F.tvmd;
     case 0x25F80004u: return tvstat();
     case 0x25B00400u: return F.scsp;
     }
     printf("FAIL unexpected rd16 %08x\n", a); exit(2);
+}
+
+/* get status (90H) answers for the command before it: libsatiator's get_check_stat, CR1 high byte = -rc, CR4 = result */
+static void status_for(uint16_t prev, uint16_t prev_c4)
+{
+    uint8_t op = (uint8_t)(prev >> 8);
+    F.resp = 1;
+    if (op == 0xAD) {
+        F.cr1_resp = 0x0600u;                                   /* emulate("") -> -6 FR_INVALID_NAME */
+        F.periodic = 1;                                         /* then the drive reports on its own */
+        F.cr1_reads = 0;
+    } else if (op == 0xA0) {
+        F.cr1_resp = (uint16_t)(F.open_err << 8);
+        F.cr4_resp = (uint16_t)F.open_fd;
+    } else if (op == 0xA2) {
+        F.cr1_resp = (uint16_t)(F.seek_err << 8);
+        F.pos = prev_c4;
+    } else if (op == 0xA3) {
+        uint32_t left = F.file_len > F.pos ? F.file_len - F.pos : 0, n = prev_c4 < left ? prev_c4 : left;
+        F.nreads++;
+        if (F.read_err_at && F.nreads == F.read_err_at) { F.cr1_resp = 0x0100u; return; }   /* FR_DISK_ERR */
+        F.buf_at = F.pos; F.buf_len = n; F.buf_rd = 0;
+        F.pos += n;
+        F.cr4_resp = (uint16_t)n;
+    } else if (op == 0xA1) {
+        F.closed++;
+    }
 }
 
 void igr_t_wr16(uint32_t a, uint16_t v)
@@ -98,49 +152,43 @@ void igr_t_wr16(uint32_t a, uint16_t v)
     case 0x25890020u: F.cr[2] = v; return;
     case 0x25890024u:
         F.cr[3] = v;
-        if (F.ncmd < MAXLOG) {
-            memcpy(F.cmd[F.ncmd], F.cr, sizeof F.cr);
-            F.hclr[F.ncmd] = F.last_hclr;
-            F.ncmd++;
-        }
+        if (F.ncmd == MAXLOG) { printf("FAIL %d commands: the stub runs away\n", MAXLOG); exit(2); }
+        memcpy(F.cmd[F.ncmd], F.cr, sizeof F.cr);
+        F.hclr[F.ncmd] = F.last_hclr;
+        F.ncmd++;
         F.periodic = 0;
         F.cr1_resp = 0;
+        F.cr4_resp = 0;
+        F.resp = 0;
         F.flag_pending = 0;                                     /* a new command replaces a slow one */
         if (!F.satiator) return;
         op = (uint16_t)(F.cr[0] >> 8);
         F.hirq |= 0x0001u;                                      /* CMOK */
         if (op == 0x01) F.cr[2] = 0x0002u;                      /* MPEG version 2: a Satiator */
+        if (op == 0xA0 && !F.ev_open) F.ev_open = ++F.ev;
+        if (op == 0x90 && F.ncmd >= 2) status_for(F.cmd[F.ncmd - 2][0], F.cmd[F.ncmd - 2][3]);
         if (F.no_flags) return;
         {
             uint16_t fl = 0;
             if (op == 0xE0 || op == 0x75) fl = 0x0200u;         /* EFLS */
             if (op == 0x48) fl = 0x0040u;                       /* ESEL */
-            if (op == 0x91) fl = 0x0080u | 0x0002u;             /* EHST, DRDY */
-            if (op == 0xAC || op == 0xAD || op == 0x93) fl = 0x0800u;   /* MPED */
+            if (op == 0x91 || op == 0x92) fl = 0x0080u | 0x0002u;   /* EHST, DRDY */
+            if (op == 0xAC || op == 0xAD || op == 0x93 || (op >= 0xA0 && op <= 0xA3)) fl = 0x0800u;   /* MPED */
             if (fl && F.slow[op]) {
                 F.flag_pending = fl; F.flag_op = (uint8_t)op; F.flag_at = F.tv_reads + F.slow[op] * 80u;
             } else {
                 F.hirq |= fl;
-                if (op == 0x93) F.cdrom_done = F.tv_reads;
             }
-        }
-        if (op == 0x90 && F.no_trip_dir && F.ncmd >= 2 && F.cmd[F.ncmd - 2][0] == 0xAC00 && F.cmd[F.ncmd - 2][3] == 12)
-            F.cr1_resp = 0x0500u;                               /* -5 FR_NO_PATH */
-        if (op == 0x90 && F.ncmd >= 2 && (F.cmd[F.ncmd - 2][0] >> 8) == 0xAD) {
-            F.cr1_resp = 0x0600u;                               /* emulate("") -> -6 FR_INVALID_NAME */
-            F.periodic = 1;                                     /* then the drive reports on its own */
-            F.cr1_reads = 0;
         }
         return;
     case 0x25F80000u: F.tvmd = v; return;
     case 0x25F80020u: F.bgon = v; return;
-    case 0x25F800ACu: F.bktau = v; return;
-    case 0x25F800AEu: F.bktal = v; return;
     case 0x25F800ECu: case 0x25F800F0u: case 0x25F800F2u: case 0x25F800F4u: case 0x25F800F6u: case 0x25F80110u:
         if (v) { printf("FAIL nonzero write %04x to %08x\n", v, a); exit(2); }
         return;
     case 0x25E7FFFEu: if (F.ncolor < MAXLOG) F.colors[F.ncolor++] = v; return;
     case 0x25B00400u: F.scsp = v; return;
+    case 0x25D00004u: F.vdp1_ptmr = v ? -1 : 1; return;
     }
     printf("FAIL unexpected wr16 %08x\n", a); exit(2);
 }
@@ -153,8 +201,27 @@ void igr_t_wr32(uint32_t a, uint32_t v)
         F.pris_cleared++;
         return;
     }
-    if (a != 0x25818000u) { printf("FAIL unexpected wr32 %08x\n", a); exit(2); }
-    if (F.ndt < MAXLOG) F.dt[F.ndt++] = v;
+    if (a == 0x25818000u) { if (F.ndt < MAXLOG) F.dt[F.ndt++] = v; return; }
+    if (a >= 0x25FE0000u && a < 0x25FE00B0u && !(a & 3u)) {   /* SCU: DMA enables, DSP control, IMS, IST */
+        F.scu[(a - 0x25FE0000u) / 4u] = v | 0x80000000u;         /* bit 31: written */
+        F.nscu++;
+        if (!F.ev_dma) F.ev_dma = ++F.ev;
+        return;
+    }
+    if (a >= 0x20200000u && a + 4u <= 0x20200000u + sizeof F.lw) {
+        uint32_t o = a - 0x20200000u;
+        if (!F.ev_lw1) F.ev_lw1 = ++F.ev;
+        F.lw[o] = (uint8_t)(v >> 24); F.lw[o + 1] = (uint8_t)(v >> 16); F.lw[o + 2] = (uint8_t)(v >> 8); F.lw[o + 3] = (uint8_t)v;
+        if (o + 4u > F.lw_hi) F.lw_hi = o + 4u;
+        return;
+    }
+    if (a == 0x2027F000u || a == 0x2027F004u) {
+        F.mark[(a >> 2) & 1u] = v;
+        F.nmark++;
+        if (!F.ev_mark) F.ev_mark = ++F.ev;
+        return;
+    }
+    printf("FAIL unexpected wr32 %08x (%08x)\n", a, v); exit(2);   /* never the A-bus set register 0x25FE00B0 */
 }
 
 uint8_t igr_t_rd8(uint32_t a)
@@ -166,11 +233,16 @@ uint8_t igr_t_rd8(uint32_t a)
 
 void igr_t_wr8(uint32_t a, uint8_t v)
 {
+    if (a == 0xFFFFFE92u) { F.ccr = v; if (!F.ev_ccr) F.ev_ccr = ++F.ev; return; }
     if (a != 0x20100001u && a != 0x2010001Fu && a != 0x20100063u) { printf("FAIL unexpected wr8 %08x\n", a); exit(2); }
     if (a == 0x20100001u && v == 0x40u) F.sr_pending = 0;
     if (a == 0x2010001Fu && v == 0x0Du && F.nsysres < 16) F.tv_at_sysres[F.nsysres++] = F.tv_reads;
+    if (a == 0x2010001Fu && v == 0x03u && !F.ev_sshoff) F.ev_sshoff = ++F.ev;
+    if (a == 0x2010001Fu && (v == 0x0Au || v == 0x0Bu)) { printf("FAIL NEON/NEOFF %02x issued\n", v); exit(2); }
     if (F.nsmpc < MAXLOG) { F.smpc_w[F.nsmpc][0] = (uint8_t)(a & 0xFF); F.smpc_w[F.nsmpc][1] = v; F.nsmpc++; }
 }
+
+void igr_t_jump(uint32_t vbr, uint32_t pc) { F.jumps++; F.jvbr = vbr; F.jpc = pc; }
 
 /* --- checks ------------------------------------------------------------------------------------------------- */
 static const uint16_t QUIET[][5] = {      /* CR1..CR4, the HIRQ clear word ~(CMOK | wait) */
@@ -187,12 +259,16 @@ static const uint16_t WANT[][5] = {
     { 0x9100, 0, 0, 0, 0xFF7E },                  /* s_emulate(""): buffer_write, len 0, wait EHST */
     { 0xAD00, 0, 0, 0, 0xF7FE },                  /* c_emulate, wait MPED */
     { 0x9000, 0, 0, 0, 0xFFFE },                  /* get status */
-    { 0x9100, 0, 0, 1, 0xFF7E },                  /* s_chdir("/"): buffer_write, len 1 (12 after a cheat trip) */
-    { 0xAC00, 0, 0, 1, 0xF7FE },                  /* c_chdir */
-    { 0x9000, 0, 0, 0, 0xFFFE },
-    { 0x9300, 0x0001, 0, 0, 0xF7FE },             /* s_mode(s_cdrom), wait MPED */
 };
 #define NWANT ((int)(sizeof WANT / sizeof WANT[0]))
+static const uint16_t OPEN[][5] = {
+    { 0x9100, 0, 0, 20, 0xFF7E },                 /* buffer_write("/aether/LAUNCHER.BIN") */
+    { 0xA000, 0x0001, 0, 20, 0xF7FE },            /* c_open, FA_READ */
+    { 0x9000, 0, 0, 0, 0xFFFE },
+    { 0xA205, 0, 0, 0x1000, 0xF7FE },             /* c_seek(fd 5, SEEK_SET, 0x1000): past the 4 KB header */
+    { 0x9000, 0, 0, 0, 0xFFFE },
+};
+#define NOPEN 5
 
 static void check_cmds(const uint16_t (*w)[5], int from, int n)
 {
@@ -203,56 +279,33 @@ static void check_cmds(const uint16_t (*w)[5], int from, int n)
     }
 }
 
-static void check_sequence_to(int trip)
-{
-    CHECK_INT(F.ncmd, NQUIET + NWANT);
+static void check_stop(void)
+{   /* the quiesce, then the emulation stopped, as before */
+    CHECK(F.ncmd >= NQUIET + NWANT);
     check_cmds(QUIET, 0, NQUIET);                 /* the CD block is quiesced before any Satiator command */
-    if (!trip) {
-        check_cmds(WANT, NQUIET, NWANT);
-        CHECK_INT(F.ndt, 5);                        /* "": two zero words; "/": '/',0,0,0 then two zero words */
-        CHECK_INT(F.dt[0], 0); CHECK_INT(F.dt[1], 0);
-        CHECK_INT(F.dt[2], 0x2F000000u); CHECK_INT(F.dt[3], 0); CHECK_INT(F.dt[4], 0);
-        return;
-    }
-    check_cmds(WANT, NQUIET, 6);
-    CHECK_INT(F.cmd[NQUIET + 6][0], 0x9100); CHECK_INT(F.cmd[NQUIET + 6][3], 12);   /* "/aether/trip": 12 bytes */
-    CHECK_INT(F.cmd[NQUIET + 7][0], 0xAC00); CHECK_INT(F.cmd[NQUIET + 7][3], 12);
-    check_cmds(WANT + 8, NQUIET + 8, NWANT - 8);
-    CHECK_INT(F.ndt, 7);                            /* "": two zero words; "/aether/trip": three words, two zero */
-    CHECK_INT(F.dt[0], 0); CHECK_INT(F.dt[1], 0);
-    CHECK_INT(F.dt[2], 0x2F616574u); CHECK_INT(F.dt[3], 0x6865722Fu); CHECK_INT(F.dt[4], 0x74726970u);
-    CHECK_INT(F.dt[5], 0); CHECK_INT(F.dt[6], 0);
-}
-static void check_sequence(void) { check_sequence_to(0); }
-
-/* The cheat guard at its home (chkai.c om_chk_guard: 0x2F06 0x2F16 first, the saved word at +0x3C, the master's
- * address at +0x48) and the master word at 0x06000914: C301 while armed, the saved word after a trip */
-static void put_guard(uint16_t master_now)
-{
-    wram_put16(0x06000034u, 0x2F06); wram_put16(0x06000036u, 0x2F16);
-    wram_put16(0x06000034u + 0x3Cu, 0x2F16);         /* the BIOS dispatcher's own first word (saved) */
-    wram_put16(0x06000034u + 0x48u, 0x0600); wram_put16(0x06000034u + 0x4Au, 0x0914);
-    wram_put16(0x06000914u, master_now);
+    check_cmds(WANT, NQUIET, NWANT);
+    CHECK(F.ndt >= 2);
+    CHECK_INT(F.dt[0], 0); CHECK_INT(F.dt[1], 0); /* "": two zero words */
 }
 
-static void check_screen(int full)
+static void check_screen(void)
 {
-    static const uint16_t seq[] = { 0x7FFF, 0x001F, 0x03FF, 0x03E0, 0x7C00 };   /* white red yellow green blue */
-    int i, n = full ? 5 : 2;
     CHECK_INT(F.bgon, 0);
     CHECK_INT(F.pris_cleared, 2);                                 /* PRISA-PRISD = 0: no sprites */
     CHECK_INT(F.bktau, 3); CHECK_INT(F.bktal, 0xFFFF);           /* back color at VRAM 0x7FFFE, one color */
     CHECK_INT(F.tvmd & 0x8000u, 0x8000u);
     CHECK_INT(F.tvmd & 0x7FFFu, 0x0001u);
-    CHECK(F.ncolor >= n + 1);
-    for (i = 0; i < n && i < F.ncolor; i++) CHECK_INT(F.colors[i], seq[i]);
-    CHECK_INT(F.colors[F.ncolor - 1], 0x7C1F);                    /* magenta: SYSRES issued */
+    CHECK_INT(F.ncolor, 1);
+    CHECK_INT(F.colors[0], 0);                                    /* black */
+    CHECK_INT(F.scsp & 0x000Fu, 0);                               /* master volume 0 */
+    CHECK_INT(F.scsp & 0xFFF0u, 0x0200u);                         /* the rest of the register kept */
 }
 
-static void check_sysres(int want_break)
+/* the fallback: SYSRES only (SF = 1, COMREG = 0DH), retried every frame, each in the window after V-BLANK-IN */
+static void check_sysres(int want_break, int after_sshoff)
 {
-    int i, n = F.nsmpc, base = want_break ? 1 : 0;
-    CHECK_INT(F.nsysres, 5);                        /* the fake never resets: five tries, then the stub gives up */
+    int i, n = F.nsmpc, base = (want_break ? 1 : 0) + (after_sshoff ? 2 : 0);
+    CHECK_INT(F.nsysres, 5);                        /* the fake never resets: the host build stops after five */
     CHECK_INT(n, base + 10);
     if (want_break) { CHECK_INT(F.smpc_w[0][0], 0x01); CHECK_INT(F.smpc_w[0][1], 0x40); }  /* IREG0 = break */
     for (i = base; i + 1 < n; i += 2) {
@@ -262,28 +315,13 @@ static void check_sysres(int want_break)
     for (i = 0; i < F.nsysres; i++) {
         uint32_t ph = F.tv_at_sysres[i] % FRAME;
         CHECK(ph >= TV_HALF + 11u);          /* inside V-blank, 6 HBLANK edges (2 reads each) past its start */
-        if (i) CHECK((F.tv_at_sysres[i] - F.tv_at_sysres[i - 1]) / FRAME >= 59u);  /* about 1 s apart */
+        if (i) CHECK(F.tv_at_sysres[i] - F.tv_at_sysres[i - 1] >= FRAME / 2u);   /* one per V-blank */
     }
-    CHECK_INT(F.scsp & 0x000Fu, 0);                 /* master volume 0 */
-    CHECK_INT(F.scsp & 0xFFF0u, 0x0200u);           /* the rest of the register kept */
+    CHECK_INT(F.jumps, 0);
+    CHECK_INT(F.nmark, 0);
 }
 
 static uint32_t frames_to_sysres(void) { return F.nsysres ? F.tv_at_sysres[0] / FRAME : 99999u; }
-
-/* s_mode(s_cdrom) completed (its MPED raised) before the first SYSRES: the reset never lands while the Satiator is
- * still switching (Hulk, 2026-11-25: yellow, green, then the BIOS CD player) */
-static void check_cdrom_before_sysres(void)
-{
-    CHECK(F.cdrom_done != 0);
-    CHECK(F.nsysres > 0 && F.cdrom_done <= F.tv_at_sysres[0]);
-}
-
-static int count_op(uint8_t op)
-{
-    int i, n = 0;
-    for (i = 0; i < F.ncmd; i++) n += (F.cmd[i][0] >> 8) == op;
-    return n;
-}
 
 static void put32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)(v >> 24); p[1] = (uint8_t)(v >> 16); p[2] = (uint8_t)(v >> 8); p[3] = (uint8_t)v; }
 
@@ -358,95 +396,178 @@ static void check_place(uint8_t *ip)
     CHECK_INT(om_igr_place(ip, 0x104, 0, 0), 0);
 }
 
+
+/* the return: body read to LWRAM, marker, purge, the BIOS VBR, the launcher's entry; nothing reset */
+static void check_return(uint32_t body)
+{
+    int i, k = NQUIET + NWANT, nr = (int)((body + 2047u) / 2048u);
+    uint32_t o;
+    check_stop();
+    check_cmds(OPEN, k, NOPEN);
+    for (i = 0; i < 5; i++) CHECK_INT(F.dt[2 + i], ((const uint32_t[]){ 0x2F616574u, 0x6865722Fu, 0x4C41554Eu,
+                                                                          0x43484552u, 0x2E42494Eu })[i]);
+    CHECK_INT(F.dt[7], 0); CHECK_INT(F.dt[8], 0);
+    k += NOPEN;
+    for (i = 0; i < nr; i++, k += 3) {            /* c_read 2 KB, get status, buffer_read of what came */
+        uint32_t got = body - 2048u * (uint32_t)i < 2048u ? body - 2048u * (uint32_t)i : 2048u;
+        CHECK_INT(F.cmd[k][0], 0xA305); CHECK_INT(F.cmd[k][3], 2048);
+        CHECK_INT(F.cmd[k + 1][0], 0x9000);
+        CHECK_INT(F.cmd[k + 2][0], 0x9200); CHECK_INT(F.cmd[k + 2][3], got);
+    }
+    CHECK_INT(F.cmd[k][0], 0xA105);               /* c_close */
+    CHECK_INT(F.cmd[k + 1][0], 0x9000);
+    CHECK_INT(F.ncmd, k + 2);
+    for (o = 0; o < body; o++)                    /* the body, byte for byte, from file offset 0x1000 */
+        if (F.lw[o] != F.file[OM_IGR_RET_OFF + o]) { CHECK_INT(o, -1); break; }
+    CHECK(F.lw_hi <= ((body + 3u) & ~3u));
+    CHECK_INT(F.mark[0], OM_IGR_RET_MAGIC);
+    CHECK_INT(F.mark[1], 4);
+    CHECK_INT(F.ccr, 0x11);
+    CHECK_INT(F.jumps, 1);
+    CHECK_INT(F.jvbr, 0x06000000u);
+    CHECK_INT(F.jpc, OM_IGR_RET_LOAD);
+    CHECK_INT(F.nsysres, 0);
+    /* VDP1 drawing, the SCU's three DMA levels and its DSP stopped, every SCU interrupt masked and none pending */
+    CHECK_INT(F.vdp1_ptmr, 1);
+    CHECK_INT(F.scu[0x10 / 4], 0x80000000u); CHECK_INT(F.scu[0x30 / 4], 0x80000000u);
+    CHECK_INT(F.scu[0x50 / 4], 0x80000000u); CHECK_INT(F.scu[0x80 / 4], 0x80000000u);
+    CHECK_INT(F.scu[0xA0 / 4], 0x8000BFFFu); CHECK_INT(F.scu[0xA4 / 4], 0x80000000u);
+    CHECK_INT(F.nscu, 6);
+    /* SSHOFF the only SMPC command (no NEON/NEOFF: the fake fails on them) */
+    CHECK_INT(F.nsmpc, 2);
+    CHECK_INT(F.smpc_w[0][0], 0x63); CHECK_INT(F.smpc_w[1][0], 0x1F); CHECK_INT(F.smpc_w[1][1], 0x03);
+    /* order: the DMA and the slave stopped before the file is opened, the body before the marker, the purge last */
+    CHECK(F.ev_dma && F.ev_dma < F.ev_sshoff && F.ev_sshoff < F.ev_open && F.ev_open < F.ev_lw1);
+    CHECK(F.ev_lw1 < F.ev_mark && F.ev_mark < F.ev_ccr);
+}
+
+static void check_failed_return(void)
+{   /* the file part failed: closed if it was opened, nothing marked, SYSRES as before (after the SSHOFF) */
+    CHECK_INT(F.nmark, 0);
+    CHECK_INT(F.jumps, 0);
+    check_sysres(0, 1);
+}
+
 int main(void)
 {
     static uint8_t ip[0x8000];
 
-    reset_fake(1, 5, 0);                            /* the hardware case: the disc leaves after 5 status reads */
+    /* the hardware case, armed: the disc leaves after 5 status reads, a 5,000 B body in three reads */
+    reset_fake(1, 5, 0);
+    card_file(5000, 5000);
     om_igr_run();
-    check_sequence();
-    check_screen(1);
-    check_sysres(0);
+    check_return(5000);
+    check_screen();
+    reset_fake(1, 5, 0);                            /* a body that is not whole longs: the last word's spare bytes */
+    card_file(4097, 4097);
+    om_igr_run();
+    check_return(4097);
+    reset_fake(1, 5, 0);                            /* exactly two reads */
+    card_file(4096, 4096);
+    om_igr_run();
+    check_return(4096);
+
+    /* not armed with a body size (a stub image staged by an older path): the reset as before, nothing stopped */
+    reset_fake(1, 5, 0);
+    om_igr_run();
+    check_stop();
+    CHECK_INT(F.ncmd, NQUIET + NWANT);
+    check_screen();
+    CHECK_INT(F.nscu, 0); CHECK_INT(F.vdp1_ptmr, 0);
+    check_sysres(0, 0);
     CHECK(frames_to_sysres() <= 5u);                /* nothing waits to a cap: SYSRES within a few frames */
 
-    /* cheat trip marker: the guard home holds the guard and the master word is the BIOS's own again (the guard wrote
-     * it back): s_chdir("/aether/trip"), so the menu boots there and says so */
+    /* the card has no LAUNCHER.BIN: s_open answers FR_NO_FILE; no close, SYSRES */
     reset_fake(1, 5, 0);
-    put_guard(0x2F16);
-    om_igr_run();
-    check_sequence_to(1);
-    check_screen(1);
-    check_sysres(0);
-    reset_fake(1, 5, 0);                            /* a trip on a card without /aether/trip: then "/" */
-    put_guard(0x2F16);
-    F.no_trip_dir = 1;
+    card_file(5000, 5000);
+    F.open_err = 4;
     om_igr_run();
     CHECK_INT(F.ncmd, NQUIET + NWANT + 3);
-    CHECK_INT(F.cmd[NQUIET + 7][0], 0xAC00); CHECK_INT(F.cmd[NQUIET + 7][3], 12);
-    check_cmds(WANT + 6, NQUIET + 9, 3);            /* s_chdir("/"): 9100 len 1, AC00 len 1, 9000 */
-    check_cmds(WANT + 9, NQUIET + 12, NWANT - 9);   /* then CD-ROM mode */
-    CHECK_INT(F.ndt, 10);
-    CHECK_INT(F.dt[7], 0x2F000000u); CHECK_INT(F.dt[8], 0); CHECK_INT(F.dt[9], 0);
-    check_sysres(0);
-    check_cdrom_before_sysres();
-    reset_fake(1, 5, 0);                            /* cheats armed and intact (the trapa still there): "/" */
-    put_guard(0xC301);
+    CHECK_INT(F.closed, 0);
+    check_failed_return();
+
+    /* a LAUNCHER.BIN shorter than the one that armed the stub (the card changed): the read comes up short */
+    reset_fake(1, 5, 0);
+    card_file(3000, 5000);
     om_igr_run();
-    check_sequence();
-    reset_fake(1, 5, 0);                            /* no guard (cheats off, or CWX): "/" whatever the master word */
-    wram_put16(0x06000914u, 0x2F16);
-    wram_put16(0x06000034u + 0x3Cu, 0x2F16);
+    CHECK_INT(F.closed, 1);
+    check_failed_return();
+    /* ... longer: the last read brings more than is left */
+    reset_fake(1, 5, 0);
+    card_file(6000, 5000);
     om_igr_run();
-    check_sequence();
-    reset_fake(1, 5, 0);                            /* half a guard (the game's 0x2F06 there): "/" */
-    put_guard(0x2F16);
-    wram_put16(0x06000036u, 0x0009);
+    CHECK_INT(F.closed, 1);
+    CHECK(F.lw_hi <= 4096u);                        /* nothing past the armed size was written */
+    check_failed_return();
+    /* the seek refused: closed, nothing read */
+    reset_fake(1, 5, 0);
+    card_file(5000, 5000);
+    F.seek_err = 1;
     om_igr_run();
-    check_sequence();
+    CHECK_INT(F.nreads, 0);
+    CHECK_INT(F.lw_hi, 0);
+    CHECK_INT(F.closed, 1);
+    check_failed_return();
+    /* a read error on the second read */
+    reset_fake(1, 5, 0);
+    card_file(5000, 5000);
+    F.read_err_at = 2;
+    om_igr_run();
+    CHECK_INT(F.closed, 1);
+    check_failed_return();
 
     /* Hulk (2026-11-25, intermittent): a busy Satiator -- the stop's MPED after 200 frames, the disc gone 20 frames
-     * later, CD-ROM mode's MPED after 200. Each Satiator step waits for its own answer, with no shared budget cutting
-     * CD-ROM mode to a frame: SYSRES only after s_mode(s_cdrom) completed. */
+     * later. Each Satiator step waits for its own answer; the return only after the disc has gone. */
     reset_fake(1, 20 * 80, 0);
-    F.slow[0xAD] = 200; F.slow[0x93] = 200;
+    card_file(5000, 5000);
+    F.slow[0xAD] = 200;
     om_igr_run();
-    check_sequence();
-    check_screen(1);
-    check_sysres(0);
-    check_cdrom_before_sysres();
-    CHECK(frames_to_sysres() >= 420u && frames_to_sysres() <= 430u);
+    check_return(5000);
+    reset_fake(1, 20 * 80, 0);                      /* the same, not armed: SYSRES after the disc has gone */
+    F.slow[0xAD] = 200;
+    om_igr_run();
+    check_stop();
+    check_sysres(0, 0);
+    CHECK(frames_to_sysres() >= 220u && frames_to_sysres() <= 226u);
 
     reset_fake(1, -1, 1);                           /* the disc never reports gone; a game INTBACK was pending */
     F.sf = 3;
     om_igr_run();
-    check_sequence();                               /* the stop is sent once, then chdir and CD-ROM mode */
-    check_screen(1);
-    check_cdrom_before_sysres();
-    check_sysres(1);
+    check_stop();
+    check_screen();
+    check_sysres(1, 0);
     CHECK(frames_to_sysres() >= 300u && frames_to_sysres() <= 306u);   /* the disc-gone cap, 5 s, then on */
+    reset_fake(1, -1, 1);                           /* ... armed: the INTBACK broken before the SSHOFF, then the return */
+    card_file(5000, 5000);
+    om_igr_run();
+    CHECK_INT(F.smpc_w[0][0], 0x01); CHECK_INT(F.smpc_w[0][1], 0x40);
+    CHECK_INT(F.smpc_w[2][0], 0x1F); CHECK_INT(F.smpc_w[2][1], 0x03);
+    CHECK_INT(F.jumps, 1);
 
     reset_fake(1, 5, 0);                            /* CMOK but no completion flags: every flag wait to its cap */
     F.no_flags = 1;
+    card_file(5000, 5000);
     om_igr_run();
     CHECK(F.ncmd >= NQUIET + 3);
-    CHECK_INT(count_op(0x93), 1);                   /* accepted (CMOK) but never done: not sent again */
-    /* quiesce 20 + API 300 + stop (EHST 300) + disc gone 300 + chdir (EHST 300) + CD-ROM mode 300: bounded */
-    CHECK(frames_to_sysres() >= 1515u && frames_to_sysres() <= 1540u);
+    /* quiesce 20 + API 300 + stop (EHST 300) + disc gone 300 + the open's buffer write (EHST 300): bounded */
+    CHECK(frames_to_sysres() >= 1215u && frames_to_sysres() <= 1240u);
     CHECK_INT(F.nsysres, 5);
+    CHECK_INT(F.jumps, 0);
 
     reset_fake(1, 5, 0);                            /* the game left a command pending that never completes */
     F.hirq = 0;
     F.no_flags = 1;
     om_igr_run();
-    CHECK(frames_to_sysres() <= 1560u);
+    CHECK(frames_to_sysres() <= 1260u);
     CHECK_INT(F.nsysres, 5);
 
     reset_fake(0, -1, 0);                           /* no Satiator, no CD answer at all: still SYSRES */
+    card_file(5000, 5000);
     om_igr_run();
     CHECK_INT(F.ncmd, NQUIET + 1);
     CHECK_INT(F.cmd[NQUIET][0], 0xE000);
-    check_screen(0);
-    check_sysres(0);
+    check_screen();
+    check_sysres(0, 0);
     CHECK(frames_to_sysres() <= 115u);              /* idle 10 + 4 x 10 + E000 60 */
 
     /* the BIOS's own SYS_EXECDMP, recorded for a lid exit only when it points into the BIOS ROM */
@@ -492,6 +613,5 @@ int main(void)
     CHECK_STR(om_igr_strerror(OM_IGR_OK), "ON");
     CHECK_STR(om_igr_strerror(OM_IGR_E_SECWORD), "OFF (security code)");
     CHECK_STR(om_igr_strerror(OM_IGR_E_CHEATS), "OFF (cheats on)");
-    (void)frames_now;
     return th_done("test_igr");
 }

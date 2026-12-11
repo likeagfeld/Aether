@@ -10,9 +10,8 @@ static int rd(void *ctx, uint32_t off, uint8_t *dst, uint32_t len)
     return rc < 0 ? rc : OM_OK;
 }
 
-/* 0.2 (SPEC §5.15 version 2): the base's index and record, then the console's appended tail (cheatpak.h om_cp_find).
- * The record is left in stage (*len its bytes): the count reads its rows, the load decodes it -- kept apart so the
- * menu, which only counts, links no decoder (0.2, the variant cheats' room; the popup links the load) */
+/* The record is left in stage (*len its bytes): the count reads its rows, the load decodes it -- kept
+ * apart so the menu, which only counts, links no decoder (0.2, the variant cheats' room; the popup links the load) */
 static int lookup(const char *key, uint8_t *stage, uint32_t cap, int strict, uint32_t *len)
 {
     int fd, rc;

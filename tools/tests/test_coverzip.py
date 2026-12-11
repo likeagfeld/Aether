@@ -37,9 +37,6 @@ def test_find_drops_trailing_groups_but_keeps_region(tmp_path):
 
 
 def test_region_dir_need_not_be_at_the_zip_root(tmp_path):
-    """Regression for a real-archive bug: the actual Rings Cover Project zip wraps every region
-    directory in a top-level "SEGA SATURN RINGS Cover Project/" folder, so the region name is
-    the member's parent directory rather than its first path component."""
     z = tmp_path / "wrapped.zip"
     with zipfile.ZipFile(z, "w") as zf:
         img = Image.new("RGB", (8, 8), (10, 20, 30))

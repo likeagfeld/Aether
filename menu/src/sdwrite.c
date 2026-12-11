@@ -183,10 +183,6 @@ int om_sdw_replace(const char *path, const uint8_t *data, uint32_t len, uint8_t 
     int rc, fd, exists;
     if (!st) { memset(&d, 0, sizeof d); st = &d; }
     if (TOO_LONG(path)) return done(st, OM_E_FIELD);
-    /* 0: an interrupted replace finished first -- only when path is absent (fix round 1, review I1: so it never depends
-     * on rename-onto-existing being refused), and any failure but "absent" stops the call before anything is written
-     * (steps 1-2 would otherwise empty path and truncate the only good copy). s_rename copies both names
-     * into its own aligned buffer. */
     om_yield();
     rc = s_stat(stage(scratch2k, path, 0), (s_stat_t *)scratch2k, 12);
     exists = rc >= 0;
@@ -198,8 +194,7 @@ int om_sdw_replace(const char *path, const uint8_t *data, uint32_t len, uint8_t 
     }
     if (rc < 0)
         return done(st, OM_SDW_ERR(rc));
-    /* 1: path exists for the whole write, so "path absent" can only mean step 3 ran. Made only when step 0 found it
-     * absent (the save swap's speed, 2026-11-24: each open walks the card from its root) */
+    /* 1: path exists for the whole write, so "path absent" can only mean step 3 ran. */
     if (!exists) {
         om_yield();
         if ((fd = s_open(stage(scratch2k, path, 0), FA_WRITE | FA_OPEN_ALWAYS)) < 0)

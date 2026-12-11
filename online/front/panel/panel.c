@@ -1944,8 +1944,7 @@ static const char* hints(const panel_t* p)
     return "A: OK  B: Back";
 }
 
-/* (Aether) The room's start as the status card, while this console waits for the others: the game, whose room, who is
- * still loading. Not for the host while the start waits on its choice (the room's list has the choices). */
+/* Not for the host while the start waits on its choice (the room's list has the choices). */
 static int room_card_up(panel_t* p)
 {
     if (p->room_card && (p->screen != PANEL_S_ROOM || !starting(p) || (i_host(p) && p->room.phase == SB_PH_WAITING)))

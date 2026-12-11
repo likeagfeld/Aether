@@ -1,21 +1,4 @@
-/* menu/launcher/chedit.h -- the cheat editor's model, run by the Cheats popup (POPUP.BIN, pop/pcheat.c, pdraw.c).
- *
- * The model (pure, host-tested by test_chedit.c), on one game's record (cheatpak.h om_ch_file):
- *  - LIST: one row per cheat, its name and On / Off. Only an explicit A changes `on` (Kai's cursor bug designed out).
- *    A family (a variant cheat, CHEATS.PAK version 3) says "4 on >" and A opens its checklist (VARS): every variant
- *    "[x] NAME" with its amount ("x 50", "-" not ticked; none on a cheat without amounts); Up/Down move, the triggers
- *    a page, A ticks (any number, each within the cap), Left/Right change a ticked one's amount, B back. A cheat
- *    that would take the enabled codes past the cap (chkai.h om_chk_cap: 30, or Kai's own cache size) is refused
- *    with the slots left. X adds a cheat (name, then its first code), Y opens a user cheat's codes (Kai's own are
- *    read only: a CHEATS.PAK update replaces them, SPEC §5.15 merge), Z deletes a user cheat (asks twice), B ends.
- *  - NAME: the cheat's name on a character wheel (Up/Down change the letter, Left/Right move), A done, B cancel.
- *  - CODE: ADDRESS (8 hex digits), VALUE (4), TYPE (00 once at boot, 01 16-bit, 03 8-bit, 0D only-if), each picked
- *    with the D-pad; A checks it with om_chk_code_ok and refuses a bad one with the reason, B cancels.
- *  - CODES: a user cheat's codes; A edits one, X adds one, Y renames, Z deletes one (asks twice), B back.
- * A corrupt file opens read only (the list empty, every edit refused) so a user's file is never replaced by a blank.
- *
- * The file: 0.2 appends the game's new record (src/cheatfile.h om_cf_put, SPEC §5.15 version 2); no other game's record
- * is read or written. BSD-3-Clause. */
+/* menu/launcher/chedit.h -- the cheat editor's model. BSD-3-Clause. */
 #ifndef OM_CHEDIT_H
 #define OM_CHEDIT_H
 #include <stdint.h>
@@ -60,10 +43,6 @@ int om_ced_key(om_ced *e, uint16_t keys);
 uint32_t om_ced_active(const om_ced *e);
 /* "30 - 29 = 1 SLOT LEFT" */
 void om_ced_slots(const om_ced *e, char *out, uint32_t cap);
-/* the list row i: its name, and its state ("On", "Off", a family's "4 on >", "" a label row); whether the highlighted
- * row is a family (A opens it); the header's "N codes left" (the cap less the codes on). The checklist (VARS) row v:
- * "[x] LABEL" ("#k" with no label) and its amount ("x 50", the highlighted one "< x 50 >", "-" not ticked, "" no
- * amounts); its header "4 on . 26 codes left" and corner "7 of 56". Buffers: OM_CED_ROW bytes. */
 #define OM_CED_ROW 96u
 void om_ced_row_text(const om_ced *e, uint32_t i, char *out, uint32_t cap);
 void om_ced_row_state(const om_ced *e, uint32_t i, char *out, uint32_t cap);

@@ -15,7 +15,7 @@ static char s_fw[33];
 static int s_fw_rc = -1;
 
 void om_fw_capture(void)
-{   /* one c_info command (satiator.c s_get_fw_version: an opaque string, at most buflen - 1 B), as diag.c reads it */
+{
     s_fw_rc = s_get_fw_version(s_fw, (int)sizeof s_fw);
     if (s_fw_rc < 0) s_fw[0] = 0;
 }
@@ -30,8 +30,7 @@ const char *om_fw_string(void) { return s_fw; }
 int om_fw_rc(void) { return s_fw_rc; }
 
 static void notice(int v)
-{   /* M3.5 decision 2: NBG0 text at the safe-area inset, 34 columns at most a line. The interstitial's VDP1 parts are
-     * not drawn meanwhile (an empty list each frame); no music plays yet. Physical A (an error-class screen, fixed). */
+{
     static const char *const k_lines[] = {
         "SATIATOR FIRMWARE TOO OLD", "", "Aether may not work correctly.", "Update it: wiki.satiator.net",
         "or set fw_check=off in", "aether/SETTINGS.INI", "", "A: continue anyway", "A+B+C+START: reset console" };
@@ -54,9 +53,7 @@ static void notice(int v)
         om_v1_begin();
         slSynch();
     }
-    {   /* the continuing A must not reach the menu: the interstitial buffers presses by its own edge detection
-         * (interstitial.c poll_input), so a still-held A would open or launch the first item (measured: Mednafen,
-         * the fake tour's 3-frame A). Wait for every button up, bounded (300 V-blanks); A+B+C+Start still resets */
+    {
         uint32_t k;
         for (k = 0; k < 300u && om_pad_held(); k++) {
             (void)om_pad_poll();                               /* the pad's per-frame read (the fake pad advances here) */

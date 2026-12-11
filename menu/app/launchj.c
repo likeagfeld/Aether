@@ -1,13 +1,4 @@
-/* menu/app/launchj.c -- the jump into LAUNCHER.BIN (Saturn only). BSD-3-Clause.
- * 1. Stop the slave SH-2: HWRAM is forfeit after the jump (spec §7.1 step 4; HWF-16), and a plain BIOS boot hands a
- *    game a halted slave. slSlaveOffWait() alone always failed under the menu's persistent
- *    INTBACK and the slave ran on into the game; om_slave_off_seq (slaveoff.h) cancels the INTBACK first, checks every
- *    return code and falls back to the direct SMPC SSHOFF (sshoff.h). The result is kept in om_slvoff_last (read from
- *    a savestate by the L1 gate, tools/omsat/slavegate.py); a failure does not stop the launch -- LAUNCHER.BIN issues
- *    its own SSHOFF and shows a status line if that fails too (lseq.c).
- * 2. Mask every interrupt level, as libsatiator's s_reset_to_satiator does before its jump (satiator.c:398-403).
- * 3. Purge the cache before executing the image that was just written (SGL slCashPurge, ST-238-R1).
- * The body was written through the cache-through alias (OM_CT, HWF-12), so memory already holds it. */
+/* menu/app/launchj.c -- the jump into LAUNCHER.BIN. BSD-3-Clause. */
 #include "sgl.h"
 #include "hang.h"
 #include "launch.h"
@@ -29,7 +20,7 @@ static int op_cancel(void *ctx) { (void)ctx; return slIntBackCancel() == OK ? 0 
 static void op_frame(void *ctx) { (void)ctx; slSynch(); }
 static int op_offwait(void *ctx) { (void)ctx; return slSlaveOffWait() == OK ? 0 : -1; }
 static int op_direct(void *ctx)
-{   /* SGL's V-blank handler must not issue an SMPC command over ours: interrupts stay masked from here to the jump */
+{
     (void)ctx;
     mask_all();
     return om_smpc_sshoff();

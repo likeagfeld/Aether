@@ -41,7 +41,6 @@ def pin_of(games: dict) -> str:
     return games.get("switchboard") or PIN
 
 
-# the games.json schemas read (SwitchboardManifest.Schemas): 2 adds each disc's track01_md5_aether (switchboard PR #23)
 SCHEMAS = (1, 2)
 
 
@@ -58,9 +57,6 @@ def taken(manifest: dict) -> dict:
 
 
 def front_of(disc: dict, md5: str) -> str | None:
-    """The front a made disc with this Track 01 md5 is: "switchboard" (track01_md5) or "aether" (track01_md5_aether,
-    schema 2); None for neither. An aether md5 the manifest does not give (schema 1, or null: that front not built) is
-    never a match (SwitchboardDisc.FrontOf the same)."""
     md5 = (md5 or "").lower()
     if disc.get("track01_md5") and md5 == disc["track01_md5"].lower():
         return "switchboard"
@@ -78,9 +74,6 @@ def manifest_for(games: dict) -> dict:
     with urllib.request.urlopen(url_for(pin), timeout=30) as r:
         return taken(json.loads(r.read()))
 
-# Aether's own lockstep ports: Aether's discs, not switchboard's, so not in its manifest (match id -> title)
-# none: the four made from XBAND builds are out of Aether Online until they are re-ported onto retail discs
-# (switchboard's release lists only discs made from retail images, its 2b290ce; online_idx.WITHDRAWN)
 OWN_PORTS: dict[str, str] = {}
 
 FIELDS = (("seats", "seats"), ("min_players", "min_players"), ("per_saturn", "players_per_saturn"))

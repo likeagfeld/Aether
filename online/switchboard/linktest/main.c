@@ -10,7 +10,11 @@
 #include <saturn_io/net.h>
 #include <saturn_io/uart.h>
 
+#include "lab.h"
+#include "labclk.h"
+#include "labwire.h"
 #include "lt.h"
+#include "ltio.h"
 #include "nlc.h"
 #include "satret.h"
 #include "sbc.h"
@@ -20,13 +24,10 @@
 
 #define TVSTAT     (*(volatile uint16_t*)0x25F80004u)
 #define FRT_FTCSR  (*(volatile uint8_t*)0xFFFFFE11u)
-#define FRT_FRCH   (*(volatile uint8_t*)0xFFFFFE12u)
-#define FRT_FRCL   (*(volatile uint8_t*)0xFFFFFE13u)
 #define FRT_TCR    (*(volatile uint8_t*)0xFFFFFE16u)
 
 #define LT_MATCH   0x4C4E4B54u
 #define CAP_LT     0x00001000u
-#define LT_VER     1
 #define MAX_PEERS  20
 #define TXQ        4096u
 #define REPORT_F   240u                /* fields between REPORTs (4 s at 60) */
@@ -41,13 +42,10 @@
 uint32_t g_frames, g_fps = 60;
 static bool g_last_vb;
 static uint16_t g_held, g_prev = 0xFFFF, g_edges;
+static bool g_combo;                           /* A+B+C+Start held: back to the Satiator menu */
 static uint16_t s_frt_field, s_tpf = 0;        /* FRT ticks per field, measured */
 
-static uint16_t frt(void)
-{
-    uint8_t h = FRT_FRCH;
-    return (uint16_t)(h << 8 | FRT_FRCL);
-}
+static uint16_t frt(void) { return labclk_frt(); }
 
 void tick_quiet(void)
 {
@@ -57,6 +55,8 @@ void tick_quiet(void)
         s_frt_field = t;
         s_tpf = s_tpf ? (uint16_t)((s_tpf * 15u + d) / 16u) : d;
         g_frames++;
+        labclk_polled(t);
+        lab_field_polled();
         if (!g_pad_busy && !(*(volatile uint8_t*)SMPC_SF & 1)) pad_begin();
     }
     g_last_vb = vb;
@@ -64,6 +64,7 @@ void tick_quiet(void)
         uint16_t now = pad_collect();
         g_edges |= (uint16_t)(now & ~g_prev);
         g_prev = g_held = now;
+        if (pad_combo(now, g_frames)) g_combo = true;
     }
 }
 
@@ -89,8 +90,10 @@ static uint16_t presses(void)
 {
     static const uint16_t dirs[4] = { PAD_UP, PAD_DOWN, PAD_LEFT, PAD_RIGHT };
     static int held[4];
-    uint16_t once = g_edges, out = once & (uint16_t)~(PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT);
+    uint16_t once = g_edges;
     g_edges = 0;
+    if ((g_held & PAD_ABCS) == PAD_ABCS) once &= (uint16_t)~PAD_ABCS;     /* the menu combo, not presses */
+    uint16_t out = once & (uint16_t)~(PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT);
     for (int i = 0; i < 4; i++) {
         if (once & dirs[i]) { held[i] = 1; out |= dirs[i]; }
         else if (g_held & dirs[i]) { if (repeat(&held[i])) out |= dirs[i]; }
@@ -101,7 +104,9 @@ static uint16_t presses(void)
 
 /* ---- text ---- */
 
-static int fmt(char* out, int max, const char* f, ...)
+#define fmt lt_fmt
+
+int lt_fmt(char* out, int max, const char* f, ...)
 {
     va_list ap;
     int o = 0;
@@ -117,6 +122,11 @@ static int fmt(char* out, int max, const char* f, ...)
         int n = 0;
         if (*f == 's') { s = va_arg(ap, char*); n = (int)strlen(s); }
         else if (*f == 'c') { tmp[0] = (char)va_arg(ap, int); n = 1; }
+        else if (*f == 'x') {
+            unsigned v = va_arg(ap, unsigned);
+            for (int sh = 28; sh >= 0; sh -= 4)
+                if (v >> sh || n || !sh) tmp[n++] = "0123456789ABCDEF"[(v >> sh) & 15];
+        }
         else if (*f == 'd' || *f == 'u') {
             long v = *f == 'd' ? (long)va_arg(ap, int) : (long)va_arg(ap, unsigned);
             bool neg = v < 0;
@@ -161,6 +171,12 @@ static const char* const k_mod[] = { "unchanged", "V.22bis 2400", "V.32 9600", "
 static const char* const k_mod_cmd[][2] = { { 0, 0 }, { "AT+MS=V22B", "AT+MS=2" }, { "AT+MS=V32", "AT+MS=9" },
                                             { "AT+MS=V32B", "AT+MS=10" }, { "AT+MS=V34", "AT+MS=11" } };
 static const char* const k_rep[] = { "W2 (default)", "\\V1 one line" };
+#ifdef LT_FAST_DTE
+/* Test build only (SBLINKF): the UART divisor in the Report row; the first is every disc's. */
+static const char* const k_dte[] = { "28800 (div 4)", "14400 (div 8)", "38400 (div 3)", "57600 (div 2)" };
+static const uint16_t k_dte_div[] = { SB_UART_DIVISOR, 8, 3, 2 };
+static uint8_t s_dte, s_dte_dialled;
+#endif
 
 typedef struct {
     uint8_t run, size, rate, dir, mode;         /* size: index into k_sizes; mode 0 free, k: k_windows[k - 1] */
@@ -239,6 +255,11 @@ static bool link_init(saturn_io_mode_t mode, const char* number, const char* ini
     cfg.dial_timeout_secs = 30;
     cfg.advanced.use_irq = false;
     cfg.advanced.init_string = init;
+#ifdef LT_FAST_DTE
+    cfg.advanced.fixed_baud_divisor = k_dte_div[s_dte];
+#else
+    cfg.advanced.fixed_baud_divisor = SB_UART_DIVISOR;
+#endif
     if (saturn_io_init(&cfg) != SATURN_IO_OK) return false;
     s_open = true;
     return true;
@@ -274,6 +295,8 @@ static void probe(const char* cmd, const char* alt, int* o)
     *o += fmt(s_dial + *o, (int)sizeof(s_dial) - *o, " %s %s", used + 2, res_word(r));
 }
 
+static uint32_t s_atd_at, s_atd_fields;
+
 static bool dial(void)
 {
     static char init[64];
@@ -294,7 +317,11 @@ static bool dial(void)
     if (K.comp) probe("AT%C0", 0, &o);
     if (K.mod) probe(k_mod_cmd[K.mod][0], k_mod_cmd[K.mod][1], &o);
     if (K.rep) probe("AT\\V1", 0, &o);
-    if (saturn_io_connect() != SATURN_IO_OK) {
+    if (lab_dial_hook) lab_dial_hook();
+    s_atd_at = lab_fields;              /* the interrupt's count: the polled one stops inside saturn-io's dial */
+    bool up = saturn_io_connect() == SATURN_IO_OK;
+    s_atd_fields = lab_fields - s_atd_at;
+    if (!up) {
         int n = saturn_io_last_modem_response(s_connect, sizeof(s_connect));
         if (!n) fmt(s_connect, sizeof(s_connect), "no answer");
         say(C_RED, "No helper answered on " SB_HELPER_CODE);
@@ -302,6 +329,9 @@ static bool dial(void)
     }
     if (!saturn_io_last_modem_response(s_connect, sizeof(s_connect))) fmt(s_connect, sizeof(s_connect), "unknown");
     s_dialled = K;
+#ifdef LT_FAST_DTE
+    s_dte_dialled = s_dte;
+#endif
     s_modem_dirty = s_modem_dirty || !plain;
     return true;
 }
@@ -330,19 +360,21 @@ static bool go_request(const uint8_t* body, int n)
 
 static bool lt_go(void)
 {
-    uint8_t b[128];
-    int n = 0, c = (int)strnlen(s_connect, 40), d = (int)strnlen(s_dial, 60);
+    uint8_t b[SB_MAX_BODY], tail[32];
+    int n = 0, c = (int)strnlen(s_connect, 40), d = (int)strnlen(s_dial, 60), t = lab_go_tail(tail, sizeof(tail));
     char name[13];
-    if (!sbc_hello_as(SB_CAPS | CAP_LT, 4, LT_MATCH, "LINK TEST", name)) return false;
+    if (d > SB_MAX_BODY - 3 - c - t) d = SB_MAX_BODY - 3 - c - t;
+    if (!sbc_hello_as(SB_CAPS | CAP_LT | LAB_CAP_HELLO, 4, LT_MATCH, "LINK TEST", name)) return false;
     memcpy(s_name, name, sizeof(s_name));
     if (!(sbc_helper_caps & CAP_LT)) {
         say(C_RED, "This helper has no link test: update it");
         s_state = ST_CONTROL;
         return false;
     }
-    b[n++] = LT_VER;
+    b[n++] = LAB_GO_VER;
     b[n++] = (uint8_t)c; memcpy(b + n, s_connect, (size_t)c); n += c;
     b[n++] = (uint8_t)d; memcpy(b + n, s_dial, (size_t)d); n += d;
+    memcpy(b + n, tail, (size_t)t); n += t;
     if (!go_request(b, n)) return false;
     U = saturn_io_get_uart();
     return U != 0;
@@ -353,7 +385,7 @@ static bool lt_go(void)
 static uint8_t s_txq[TXQ];
 static uint32_t s_tx_head, s_tx_tail;          /* bytes queued: head - tail */
 static lt_parser_t s_rx;
-static uint16_t s_last_svc, s_gap_max;
+static uint16_t s_last_svc, s_gap_max, s_gap_lab;
 static bool s_cts_wired, s_cts_low_now;
 
 typedef struct {
@@ -361,6 +393,7 @@ typedef struct {
 } window_t;
 static window_t s_win, s_rate;                 /* this second's counts; the last whole second's */
 static window_t s_rep_win;                     /* since the last REPORT */
+static window_t s_all;                         /* every whole second's, for lab mode's totals */
 static uint32_t s_rep_from;
 
 static struct {
@@ -372,7 +405,7 @@ static uint8_t s_seq, s_echo_seq, s_echo_seen;
 static uint16_t s_echo_t;
 static uint32_t s_echo_frame;
 static int16_t s_echo_credit;
-static uint32_t s_draw_ticks, s_draw_us_rate;
+static uint32_t s_draw_ticks, s_draw_us_rate, s_draw_all;
 static uint16_t s_gap_max_rate;
 
 /* The helper's view (HREPORT). */
@@ -400,11 +433,13 @@ static void svc(void)
     uint16_t now = frt(), gap = (uint16_t)(now - s_last_svc);
     s_last_svc = now;
     if (gap > s_gap_max) s_gap_max = gap;
+    if (gap > s_gap_lab) s_gap_lab = gap;
     for (int k = 0; k < 64; k++) {
         uint8_t lsr = saturn_uart_reg_read(U, SATURN_UART_LSR);
         if (lsr & SATURN_UART_LSR_OE) S.oe++;
         if (lsr & (SATURN_UART_LSR_PE | SATURN_UART_LSR_FE | SATURN_UART_LSR_BI)) S.fe++;
         if (!(lsr & SATURN_UART_LSR_DR)) {
+            if (lab_on && (lsr & SATURN_UART_LSR_THRE) && s_tx_head == s_tx_tail) lab_tx_ready();
             if ((lsr & SATURN_UART_LSR_THRE) && s_tx_head != s_tx_tail && !(s_cts_wired && s_cts_low_now)) {
                 for (int i = 0; i < 16 && s_tx_head != s_tx_tail; i++, s_tx_tail++) {
                     saturn_uart_reg_write(U, SATURN_UART_THR, s_txq[s_tx_tail % TXQ]);
@@ -450,13 +485,20 @@ static void send_cfg(void)
 }
 
 static uint32_t s_last_send;
+static uint16_t s_lab_size;                    /* a LINE step's packet size (0: the knob's) */
 static uint8_t s_last_pkt[LT_MAX];
 static int s_last_len;
 
 static bool send_up(uint8_t seq)
 {
     uint8_t head[5];
-    int hl = 3, total = K.dir == 1 ? 8 : k_sizes[K.size];
+    if (lab_stamped) {
+        if (!lab_b5_due()) { S.skipped++; return false; }
+        s_win.up_p++; s_rep_win.up_p++;
+        s_last_send = g_frames;
+        return true;
+    }
+    int hl = 3, total = K.dir == 1 ? 8 : s_lab_size ? s_lab_size : k_sizes[K.size];
     uint16_t t = (uint16_t)g_frames;
     head[0] = seq; head[1] = (uint8_t)(t >> 8); head[2] = (uint8_t)t;
     if (total >= 8) {           /* ack: the last echo's 12-bit send field, then fields since it came (15: unknown) */
@@ -688,6 +730,7 @@ static void on_echo(const uint8_t* h)
     s_echo_t = get16(h + 1);
     int rtt = (uint16_t)((uint16_t)g_frames - get16(h + 1));
     lt_ring_add(&s_rtt, rtt);
+    if (lab_on && !lab_stamped) lab_echo_fields(rtt);
     if (SW.measuring) lt_ring_add(&SW.r, rtt);
     if (s_echo_credit < window()) s_echo_credit++;
 }
@@ -769,12 +812,16 @@ static void rx_packet(void)
     switch (s_rx.buf[0]) {
     case LT_ECHO: s_win.down_p++; s_rep_win.down_p++; on_echo(h); break;
     case LT_PEER: s_win.down_p++; s_rep_win.down_p++; on_peer(h); break;
+    case LT_STAMPED_ECHO:
+    case LT_STAMPED_PEER: s_win.down_p++; s_rep_win.down_p++; lab_stamped_rx(s_rx.buf[0], h, hl); break;
     case LT_CTRL:
         s_win.ctl_down += (uint32_t)s_rx.len;
         s_rep_win.ctl_down += (uint32_t)s_rx.len;
-        if (h[0] == LTC_PEERS && hl >= 2) on_peers(h + 1, hl - 1);
+        if ((h[0] & 0xF0) == 0x20) lab_ctrl(h[0], h + 1, hl - 1);
+        else if (h[0] == LTC_PEERS && hl >= 2) on_peers(h + 1, hl - 1);
         else if (h[0] == LTC_HREPORT) on_hreport(h + 1, hl - 1);
         else if (h[0] == LTC_SET) apply_set(h + 1, hl - 1);
+        else if (h[0] == LTC_PAD) sbc_pad_in(h + 1, hl - 1);
         break;
     default: break;
     }
@@ -868,6 +915,7 @@ static void send_report(void)
 /* ---- knobs in ---- */
 
 static bool s_want_redial, s_want_exit;
+static lt_retry_t s_retry;
 
 static void apply_cfg(const uint8_t* b, int n, bool modem)
 {
@@ -893,7 +941,7 @@ static void apply_cfg(const uint8_t* b, int n, bool modem)
 
 static void apply_set(const uint8_t* b, int n)
 {
-    if (n < 12) return;
+    if (n < 12 || lab_on) return;
     apply_cfg(b + 1, n - 1, true);
     if (b[0] == 1) s_want_redial = true;
     if (b[0] == 2) sweep_start();
@@ -927,6 +975,10 @@ static void draw(void)
     uint16_t t0 = frt();
     const char* st = s_state == ST_TEST ? "ONLINE" : s_state == ST_DIALING ? "DIALLING" : s_state == ST_CONTROL ?
                      "ON CALL" : "OFFLINE";
+    if (lab_on && lab_final()) {        /* END: the measurements, the whole screen, readable off a TV */
+        for (int r = lab_draw(0); r < SCR_ROWS; r++) row(r, C_DIM, "");
+        goto drawn;
+    }
     fmt(b, sizeof(b), "LINK TEST v" LOBBY_VERSION "  %-8s %s", st, s_name);
     row(0, C_CYAN, b);
     fmt(b, sizeof(b), "%s", s_connect[0] ? s_connect : "CONNECT: not dialled");
@@ -934,6 +986,10 @@ static void draw(void)
     fmt(b, sizeof(b), "dial: %s", s_dial[0] ? s_dial : "-");
     row(2, C_DIM, b);
     row(3, s_msg_col, s_msg);
+    if (lab_on) {
+        for (int r = 4 + lab_draw(4); r < 16; r++) row(r, C_DIM, "");
+        goto peers;
+    }
     fmt(b, sizeof(b), "RUNNING %u s", (unsigned)((g_frames - s_test_from) / g_fps));
     item(4, I_RUN, "Traffic", K.run ? b : "stopped (A or START)", false);
     fmt(x, sizeof(x), "%u B", (unsigned)k_sizes[K.size]);
@@ -948,9 +1004,14 @@ static void draw(void)
     item(10, I_EC, "Error corr", k_ec[K.ec], K.ec != s_dialled.ec);
     item(11, I_COMP, "Compress", k_comp[K.comp], K.comp != s_dialled.comp);
     item(12, I_MOD, "Modulation", k_mod[K.mod], K.mod != s_dialled.mod);
+#ifdef LT_FAST_DTE
+    item(13, I_REP, "Serial", k_dte[s_dte], s_dte != s_dte_dialled);
+#else
     item(13, I_REP, "Report", k_rep[K.rep], K.rep != s_dialled.rep);
+#endif
     item(14, I_REDIAL, "Redial now", "", false);
     item(15, I_EXIT, "Exit", "to the Satiator menu", false);
+peers:
     fmt(x, sizeof(x), "PLAYERS %u/%u", (unsigned)n_selected(), (unsigned)s_npeers);
     fmt(b, sizeof(b), "%-20s%4s %6s %4s", x, "rtt", "drift", "lost");
     row(16, C_CYAN, b);
@@ -990,7 +1051,10 @@ static void draw(void)
                                                  "..", SW.players_at[0] ? SW.players_at : "..");
     else fmt(b, sizeof(b), "Up/Down move  Left/Right change  A pick");
     row(27, SW.size_at[0] ? C_CYAN : C_DIM, b);
-    s_draw_ticks += (uint16_t)(frt() - t0);
+drawn:;
+    uint16_t dt = (uint16_t)(frt() - t0);
+    s_draw_ticks += dt;
+    s_draw_all += dt;
     s_dirty = false;
 }
 
@@ -1027,6 +1091,7 @@ static bool start_test(void)
     reset_test();
     send_cfg();
     say(C_GREEN, "Online: link test. START runs traffic.");
+    if (lab_on) lab_call_up();
     return true;
 }
 
@@ -1036,9 +1101,11 @@ static bool modem_default(void) { return !K.ec && !K.comp && !K.mod && !K.rep; }
 
 /* Dial and start the test, calling again when nothing answered; a dial with modem settings the far modem refused
  * falls back to the default dial. False: offline. */
+static bool s_fell_back;
+
 static bool call_helper(void)
 {
-    bool fell_back = false;
+    bool fell_back = s_fell_back = false;
     for (int again = 0;;) {
         uint32_t t0 = g_frames;
         if (dial()) {
@@ -1053,7 +1120,7 @@ static bool call_helper(void)
         s_state = ST_OFF;
         if (!modem_default()) {
             K.ec = K.comp = K.mod = K.rep = 0;
-            fell_back = true;
+            fell_back = s_fell_back = true;
             say(C_YELLOW, "Redial failed: the default dial in 10 s");
             draw();
             wait_fields(10u * g_fps);   /* a DreamPi listens again ~10 s after a call ends */
@@ -1091,8 +1158,9 @@ static void connect(void)
         say(C_RED, "No helper answered on " SB_HELPER_CODE);
 }
 
-/* BYE (the helper ends its side, so a DreamPi listens again), then hang up. */
-static void leave(void)
+/* BYE (the helper ends its side, so a DreamPi listens again), then hang up; keep: a helper that keeps the call for
+ * the menu's re-attach is left on it. True: the call is kept. */
+static bool leave(bool keep)
 {
     if (s_state == ST_TEST) {
         uint8_t r = 0;
@@ -1100,19 +1168,25 @@ static void leave(void)
         uint32_t end = g_frames + g_fps;
         while (before(end) && s_tx_head != s_tx_tail) { tick_quiet(); svc(); }
         wait_fields(g_fps / 4u);
+    } else if (s_state == ST_CONTROL) {
+        keep = keep && (sbc_helper_caps & SB_CAP_KEEP_LINE);
+        sbc_bye(keep ? SB_BYE_KEEP : 0);
+    } else {
+        keep = false;
     }
     SW.phase = SW_OFF;
     K.run = 0;
     U = 0;
     s_state = ST_OFF;
-    if (s_open && saturn_io_modem_dcd() == 1) hang_up();
+    if (!keep && s_open && saturn_io_modem_dcd() == 1) hang_up();
+    return keep;
 }
 
 static void redial(void)
 {
     say(C_YELLOW, "Hanging up to redial...");
     draw();
-    leave();
+    (void)leave(false);
     link_close();
     wait_fields(2u * g_fps);
     if (!call_helper() && s_state != ST_CONTROL && s_msg_col != C_RED)
@@ -1123,9 +1197,10 @@ static void exit_to_menu(void)
 {
     say(C_YELLOW, "Back to the Satiator menu...");
     draw();
-    leave();
-    if (s_modem_dirty && s_open) (void)nlc_cmd("ATZ", 0, 0);
+    if (!leave(true) && s_modem_dirty && s_open) (void)nlc_cmd("ATZ", 0, 0);
     link_close();
+    /* A+B+C+Start held through the reset boots the BIOS CD player: wait for its release, at most 8 s. */
+    for (uint32_t end = g_frames + 8u * g_fps; before(end) && (g_held & PAD_ABCS) == PAD_ABCS;) tick_quiet();
     int r = satiator_return();
     connect();
     say(C_RED, r == -1 || r == -3 ? "No Satiator answered." : "The Satiator menu did not load.");
@@ -1139,6 +1214,7 @@ static void call_lost(void)
     s_state = ST_OFF;
     link_close();
     say(C_RED, "The call ended (no carrier). A: Redial");
+    if (lab_on) lab_call_lost();
 }
 
 /* ---- input ---- */
@@ -1153,7 +1229,11 @@ static void change(int dir)
     case I_EC: K.ec = (uint8_t)((K.ec + 3 + dir) % 3); return;
     case I_COMP: K.comp = (uint8_t)((K.comp + 2 + dir) % 2); return;
     case I_MOD: K.mod = (uint8_t)((K.mod + 5 + dir) % 5); return;
+#ifdef LT_FAST_DTE
+    case I_REP: s_dte = (uint8_t)((s_dte + 4 + dir) % 4); return;
+#else
     case I_REP: K.rep = (uint8_t)((K.rep + 2 + dir) % 2); return;
+#endif
     case I_RUN: K.run = !K.run; break;
     default: return;
     }
@@ -1163,6 +1243,7 @@ static void change(int dir)
 
 static void input(uint16_t in)
 {
+    if (lab_on) { if (lab_input(in)) s_dirty = true; return; }
     int last = N_ITEMS + s_npeers - 1;
     if (in & PAD_UP) s_cursor = s_cursor > 0 ? s_cursor - 1 : last;
     if (in & PAD_DOWN) s_cursor = s_cursor < last ? s_cursor + 1 : 0;
@@ -1195,13 +1276,43 @@ static void input(uint16_t in)
 
 /* ---- the loop ---- */
 
+static void roll_second(void)
+{
+    static uint32_t sec_f;
+    if (++sec_f < g_fps) return;
+    sec_f = 0;
+    s_rate = s_win;
+    s_up_total += s_win.up_b;
+    s_down_total += s_win.down_b;
+    s_all.up_b += s_win.up_b; s_all.down_b += s_win.down_b; s_all.up_p += s_win.up_p; s_all.down_p += s_win.down_p;
+    memset(&s_win, 0, sizeof(s_win));
+    s_gap_max_rate = s_gap_max;
+    s_gap_max = 0;
+    s_draw_us_rate = ticks_us(s_draw_ticks);
+    s_draw_ticks = 0;
+    s_dirty = true;
+}
+
 static void field(void)
 {
-    static uint32_t sec_f, cfg_at, drawn;
+    static uint32_t cfg_at, drawn;
     uint16_t in = presses();
+    if (g_combo) { g_combo = false; s_want_exit = true; in = 0; }
     if (in) input(in);
     if (s_want_redial) { s_want_redial = false; redial(); s_dirty = true; return; }
     if (s_want_exit) { s_want_exit = false; exit_to_menu(); s_dirty = true; return; }
+    if (s_state != ST_OFF || lab_on) lt_retry_ok(&s_retry);     /* lab mode redials on its own schedule */
+    else if (!s_retry.armed) lt_retry_failed(&s_retry, g_frames, g_fps);
+    else if (lt_retry_due(&s_retry, g_frames)) {
+        say(C_YELLOW, "Calling again...");
+        draw();
+        if (!call_helper() && s_state == ST_OFF) {
+            lt_retry_failed(&s_retry, g_frames, g_fps);
+            if (s_msg_col != C_RED) say(C_RED, "No helper answered on " SB_HELPER_CODE);
+        }
+        s_dirty = true;
+        return;
+    }
     if (s_state == ST_TEST) {
         uint8_t msr = saturn_uart_reg_read(U, SATURN_UART_MSR);
         if (!(msr & SATURN_UART_MSR_DCD)) { call_lost(); s_dirty = true; return; }
@@ -1210,18 +1321,7 @@ static void field(void)
         else if (s_cts_wired) S.cts_low++;
         traffic();
         sweep_tick();
-        if (++sec_f >= g_fps) {
-            sec_f = 0;
-            s_rate = s_win;
-            s_up_total += s_win.up_b;
-            s_down_total += s_win.down_b;
-            memset(&s_win, 0, sizeof(s_win));
-            s_gap_max_rate = s_gap_max;
-            s_gap_max = 0;
-            s_draw_us_rate = ticks_us(s_draw_ticks);
-            s_draw_ticks = 0;
-            s_dirty = true;
-        }
+        roll_second();
         if (g_frames - s_rep_from >= REPORT_F) send_report();
         if (g_frames - cfg_at >= CFG_F) { cfg_at = g_frames; send_cfg(); }
         for (int i = 0; i < s_npeers; i++)
@@ -1243,6 +1343,118 @@ int main(void)
     for (;;) {
         tick_quiet();
         svc_if();
+        if (lab_on) lab_poll();
         if (g_frames != last) { last = g_frames; field(); }
     }
 }
+
+/* ---- lab mode's view of the link test (ltio.h) ---- */
+
+int lt_online(void) { return s_state == ST_TEST && U != 0; }
+const saturn_uart16550_t* lt_uart(void) { return U; }
+void lt_svc(void) { svc_if(); }
+void lt_svc_rebase(void) { s_last_svc = frt(); }
+
+int lt_tx_idle(void)
+{
+    if (s_tx_head != s_tx_tail || !U) return s_tx_head == s_tx_tail;
+    uint8_t lsr = saturn_uart_reg_read(U, SATURN_UART_LSR);
+    if (lsr & SATURN_UART_LSR_OE) S.oe++;
+    if (lsr & (SATURN_UART_LSR_PE | SATURN_UART_LSR_FE | SATURN_UART_LSR_BI)) S.fe++;
+    return (lsr & 0x40) != 0;                  /* TEMT: the shift register is empty too */
+}
+
+int lt_queue(const uint8_t* p, int n) { return queue(p, n, false); }
+uint32_t lt_txq_free(void) { return txq_free(); }
+uint32_t lt_rx_bytes(void) { return s_all.down_b + s_win.down_b; }
+void lt_ctl(uint8_t type, const uint8_t* body, int n) { send_ctl(type, body, n); }
+
+void lt_ctl_head(const uint8_t* head, int n, uint8_t* pkt)
+{
+    (void)queue(pkt, lt_pack(pkt, LT_CTRL, head, n, 0), true);
+}
+
+void lt_counts(lt_counts_t* c, int restart_gap)
+{
+    c->up_b = s_all.up_b + s_win.up_b;
+    c->down_b = s_all.down_b + s_win.down_b;
+    c->up_p = s_all.up_p + s_win.up_p;
+    c->down_p = s_all.down_p + s_win.down_p;
+    c->gaps = S.gaps; c->resends = S.resends; c->skipped = S.skipped;
+    c->cts_low = s_cts_wired ? S.cts_low : 0xFFFFFFFFu;
+    c->oe = S.oe; c->fe = S.fe; c->bad = S.bad;
+    c->draw_ticks = s_draw_all;
+    c->gap_max = s_gap_lab;
+    if (restart_gap) s_gap_lab = 0;
+}
+
+uint16_t lt_presses(void) { return presses(); }
+void lt_say(int colour, const char* m) { say(colour, m); s_dirty = true; }
+void lt_draw(void) { draw(); }
+void lt_parser_lab(int on) { s_rx.lab = (uint8_t)on; s_rx.n = 0; }
+
+void lt_on_echo(uint8_t seq, uint16_t t)
+{
+    uint8_t h[3] = { seq, (uint8_t)(t >> 8), (uint8_t)t };
+    on_echo(h);
+}
+
+void lt_on_peer(uint8_t idx, uint8_t seq, uint16_t t, uint8_t flags)
+{
+    uint8_t h[5] = { idx, seq, (uint8_t)(t >> 8), (uint8_t)t, flags };
+    on_peer(h);
+}
+
+static knobs_t s_lab_knobs;
+
+void lt_line_begin(uint16_t size, uint8_t rate, uint8_t dir, uint8_t mode)
+{
+    s_lab_knobs = K;
+    s_lab_size = size;
+    K.rate = rate < 5 ? rate : 0;
+    K.dir = dir < 3 ? dir : 2;
+    K.mode = mode <= 6 ? mode : 0;
+    K.run = 1;
+    credits_reset();
+    memset(&s_rtt, 0, sizeof(s_rtt));
+    send_cfg();
+}
+
+int lt_line_field(void)
+{
+    uint8_t msr = saturn_uart_reg_read(U, SATURN_UART_MSR);
+    if (!(msr & SATURN_UART_MSR_DCD)) return LAB_CALL_LOST;
+    s_cts_low_now = !(msr & SATURN_UART_MSR_CTS);
+    if (!s_cts_low_now) s_cts_wired = true;
+    else if (s_cts_wired) S.cts_low++;
+    traffic();
+    roll_second();
+    return 0;
+}
+
+void lt_line_end(void)
+{
+    K = s_lab_knobs;
+    K.run = 0;
+    s_lab_size = 0;
+    if (lt_online()) send_cfg();
+}
+
+void lt_hang_up(void) { (void)leave(false); }
+int lt_modem_open(void) { return s_open; }
+const char* lt_connect_line(void) { return s_connect; }
+
+int lt_redial(uint8_t ec, uint8_t comp, uint8_t mod, uint8_t rep, uint32_t* atd, uint8_t* fell_back)
+{
+    link_close();
+    wait_fields(2u * g_fps);
+    K.ec = ec < 3 ? ec : 0; K.comp = comp < 2 ? comp : 0; K.mod = mod < 5 ? mod : 0; K.rep = rep < 2 ? rep : 0;
+    s_atd_fields = 0xFFFFFFFFu;         /* not measured: no dial reached ATD */
+    bool ok = call_helper();
+    *atd = s_atd_fields;
+    *fell_back = s_fell_back;
+    s_dirty = true;
+    return ok;
+}
+
+void lt_exit(void) { exit_to_menu(); s_dirty = true; }

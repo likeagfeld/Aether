@@ -1,10 +1,3 @@
-"""PSKai v6.545's cheat database, converted once (contract/SPEC.md §5.15).
-
-tools/data/cheats/kai_cheats_2024.txt (the full source tree's tables, 2024/01/13: 447 games) and kai_cheats.txt (the
-public release's SatCom_src_20240114.7z, SHA-256 28675b8d..., 2016/08/02: 122 games) are the only copies of the data
-in the repo; CHEATS.PAK takes each product from the 2024 set first, then the 2016 one (kaicheats.PAK_LAYERS).
-Nothing reads the upstream files. Set OMSAT_KAI_SRC / OMSAT_KAI_SRC_2024 to a directory holding them
-(cheats_full_data_{defs.h,ram.c,rom.c}) to re-check a conversion."""
 from __future__ import annotations
 
 import hashlib
@@ -106,8 +99,6 @@ def test_command_bytes_match_task2_research(db):
 # --- the committed CHEATS.PAK ---------------------------------------------------------------------------------
 
 def test_committed_pak_is_built_from_the_committed_source():
-    """tools/data/cheats/CHEATS.PAK: every Kai product's record is pack(PAK_LAYERS)'s, on a fresh clone too (no GAMES.DB,
-    no network); the public AR lists then add only games no Kai layer has (test_archeats checks the whole file)."""
     data = kc.PAK_PATH.read_bytes()
     kai = cp.read_pak(cp.build_from_layers())
     recs = cp.read_pak(data)
@@ -124,7 +115,7 @@ def test_committed_pak_is_built_from_the_committed_source():
         (kc.ROOT / "tools" / "data" / "cheats" / n).read_text(encoding="utf-8"))["files"].values() if r["key"]}
     assert set(recs) - set(kai) <= ar_keys
     assert cp.check_pak(data) == []
-    assert len(data) <= cp.MAX_FILE                    # 0.2: no total cap for the user's own (the console appends)
+    assert len(data) <= cp.MAX_FILE
 
 
 def test_committed_pak_holds_every_matched_product(db, db24):
@@ -137,7 +128,7 @@ def test_committed_pak_holds_every_matched_product(db, db24):
                 for k in row["products"]:
                     want.setdefault(k, (kdb, by_name[row["kai_name"]], row))     # the first layer wins
     assert set(want) <= set(recs)                       # the rest: games only the public AR lists have
-    places = cp.load_jhl_places()["games"]             # 0.2: the sweep's measured places replace Kai's location
+    places = cp.load_jhl_places()["games"]
     req = cp.load_required()["games"]
     for k, (db, g, row) in want.items():
         r = recs[k]
@@ -150,7 +141,7 @@ def test_committed_pak_holds_every_matched_product(db, db24):
                                          [(x.addr, x.value, x.cmd) for x in db.codes_for(c)]) for c in db.cheats_for(g)])
         if k in req:                       # 0.2: a required row first, in place of the source's own copy
             kai = cp.apply_required(kai, req[k])
-        n = len(kai.cheats)                # a later layer's cheats for the same CRC may follow (test_layers_*)
+        n = len(kai.cheats)
         assert [c.name for c in r.cheats[:n]] == [c.name for c in kai.cheats], k
         assert [c.codes for c in r.cheats[:n]] == [c.codes for c in kai.cheats], k
         assert [c.flags & (cp.C_ON | cp.C_REQ) for c in r.cheats[:n]] == [c.flags for c in kai.cheats], k
@@ -158,7 +149,6 @@ def test_committed_pak_holds_every_matched_product(db, db24):
 
 
 def test_nothing_reads_the_removed_upstream_files():
-    """Decision (b): PSKai's upstream files are no longer in the repo, and no tracked file points at their old home."""
     out = subprocess.run(["git", "grep", "-l", "third_party" + "/pskai_cheats", "--", "tools", "menu", "contract",
                           "README.md", "CREDITS.md"], cwd=ROOT, capture_output=True, text=True)
     assert out.returncode == 1 and out.stdout == "", out.stdout
@@ -199,8 +189,6 @@ def test_committed_2024_keymap_is_up_to_date(db24):
 
 
 def test_guardian_heroes_takes_each_regions_own_build(db24):
-    """Kai's 2024 data has a USA build (CRC B3519B59, the owner's MK-81035 V1.002 disc) and a different EUR build
-    (5830CD3F); 0.1's 2016 entry carried the USA CRC under a "UK" name with the EUR codes."""
     recs = cp.read_pak(kc.PAK_PATH.read_bytes())
     g = {x.name: x for x in db24.games}
     usa, eur = g["GUARDIAN HEROES - USA"], g["GUARDIAN HEROES - EUR"]
@@ -235,7 +223,6 @@ def test_version_pairs_resolve_to_the_subset_build(db24):
 # --- spot checks, made by hand against PSKai's 2016 C tables (cheats_full_data_ram.c / _rom.c) ------------------
 
 def test_spot_check_astal_jap(db):
-    """The first record of _ct_games_data: "ASTAL - JAP", 060B6C12:C305, 2 cheats, location 060FF000, 500/4."""
     g = db.games[0]
     assert g.name == "ASTAL - JAP"
     assert (g.master_addr, g.master_opc, g.num_cheats, g.cfg_location, g.cache_4_capacity, g.first_cheat) ==         (0x060B6C12, 0xC305, 2, 0x060FF000, 125, 0)

@@ -19,19 +19,13 @@ static void silence(void)
 }
 
 void om_return_official(void)
-{   /* HWF-58: on Satiator FW163 the BIOS get_mpeg_rom load of the official menu (s_reset_to_satiator) fails with -67 on
-     * hardware, as Rings issue #16 and Kai v6.464 found from FW158 on. User decision 2026-11-20: A+B+C+Start resets the
-     * console instead (as Kai does); the Satiator then boots its official menu, which autoboots Aether again. */
+{
     for (;;)
         om_reset_console();   /* returns only on failure, named on row 27 */
 }
 
 int om_reset_console(void)
-{   /* HWF-53: SMPC SYSRES (command 0DH, SMPC_Manual.txt:1224-1243: "Resets the entire SATURN system ... starts up the
-     * boot ROM"), through SGL's own SMPC queue (slSystemReset, SL_DEF.H:1544), which issues it from SGL's V-blank code
-     * and so keeps the manual's "300 us after V-BLANK-IN and before the next V-BLANK-IN" rule (SMPC_Manual.txt:949-950)
-     * and never collides with SGL's per-frame INTBACK. What the Satiator does on a SYSRES (restart as at power-on, so
-     * its official menu and then autoboot.iso) is UNVERIFIED: HWF-53 is emulator-tier, the hardware check asks. */
+{
     char num[12];
     int i;
     silence();

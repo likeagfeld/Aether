@@ -1,6 +1,4 @@
-/* menu/app/persist.c -- see persist.h. Each SETTINGS.INI save reads the file again and merges against it; both 8 KB
- * buffers are the caller's (the menu lends two slots of OM_LW_STAGE), so no copy of the file stays in HWRAM.
- * BSD-3-Clause. */
+/* menu/app/persist.c -- see persist.h. BSD-3-Clause. */
 #include <string.h>
 #include "om_fmt.h"
 #include "persist.h"

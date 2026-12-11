@@ -1,29 +1,4 @@
-/* menu/launcher/cwxplan.h -- the pure half of the CWX boot (D-CWX; menu/launcher/cwxboot.h): which IP
- * header is bootable, which root-directory record is the 1st Read File, and where the program goes. Host-tested by
- * menu/host-tests/test_cwx.c. Rules, with their sources:
- *  - header: "SEGA SEGASATURN " (ST-040-R4 §4.3) or "PSEUDO SATURN   " (images patched with the Pseudo Saturn patcher;
- *    Kai main.c stage 4 accepts both, docs/research/m6-research.md §2.2 row 11);
- *  - IP size (IP + 0xE0): 1000H..8000H, long-word aligned (ST-040-R4 §4.3 "IP SIZE"); 0 or over 8000H is refused,
- *    a smaller one is accepted (Kai checks nothing);
- *  - the 1st Read File is "the file of file identifier [2]" (ST-040-R4 §4.3 "1st READ ADDRESS", §4.7): the third
- *    record of the root directory, after "." and ".." -- Kai's cdfs_open(NULL) (m6-research.md row 17). Its own
- *    directory-record size is read, not IP + 0xF4 ("Ignored for CDs", ST-040-R4 §4.3);
- *  - 1st Read Address (IP + 0xF0): "Transfer is not performed when 0H"; long-word aligned; range "larger than
- *    (6002000H + IP SIZE), smaller than (6100000H - 4)" (ST-040-R4 §4.3). Kai also boots a Low Work RAM address
- *    (0x002xxxxx) by loading to 0x06004000 and copying in its boot stub (bootstub.c "CWX LRAM loader"); so do we, up
- *    to the CWX tail (below). Either cache alias of an address is accepted (Kai masks with 0x0F000000). The
- *    spec's lower bound is not enforced by the BIOS and is not ours (next rule);
- *  - the IP the program may not overwrite: its first 1000H bytes (the smallest IP size: System ID, security code,
- *    area codes, and every resident block of ours, igr.h / chkai.h, all below 0x06002D48) and every byte up to its
- *    last non-zero long -- NOT the declared IP size. Retail discs declare 8000H and load the program over the empty
- *    rest: Daytona USA (USA) has IP size 8000H, its IP's last non-zero byte at +0xE8A and its 1st Read File at
- *    0x06003000 (44 more of the 843 images on the user's card are like it, 2026-11-25). The BIOS reads that file from
- *    inside the security code (igr.h: the 0x06000284 call), before the area codes and the IP's own code run, so it
- *    writes over the same bytes, and Kai's start_game stage 5 reads it to its address with no check at all (Kai's
- *    cheat entry for Daytona USA - USA has location 0x06002800). We read the program before the IP runs too,
- *    so the IP's non-zero bytes must stay clear of it. An LWRAM program's HWRAM copy at 0x06004000 is zeroed by the
- *    tail before the IP runs, so there the IP's non-zero bytes must end by 0x06004000.
- * BSD-3-Clause. */
+/* menu/launcher/cwxplan.h -- the pure half of the CWX boot. BSD-3-Clause. */
 #ifndef OM_CWXPLAN_H
 #define OM_CWXPLAN_H
 #include <stdint.h>

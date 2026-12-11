@@ -43,7 +43,7 @@ void nlc_escape(void);
 nlc_result_t nlc_modem_reset(bool* at_ok);
 
 void nlc_drain(void);
-bool nlc_version(void);          /* contract version 2 or later */
+bool nlc_version(void);
 bool nlc_status(nlc_status_t* st);
 bool nlc_get_name(char out[13]);
 bool nlc_set_name(const char* name);

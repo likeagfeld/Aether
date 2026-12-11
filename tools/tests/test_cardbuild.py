@@ -70,8 +70,6 @@ def test_font_unavailable_skips_jp_and_says_so(tmp_path, monkeypatch):
 
 
 def test_corrupt_box_tga_still_prefers_a_zip_master(tmp_path, monkeypatch):
-    """The card's own BOX.TGA is tried first (SAROO deploy); a corrupt one is counted by name and the Cover Project
-    zip's master for the same game still gives the cover."""
     card, z = _card(tmp_path)
     (card / "Racing" / "Daytona USA" / "BOX.TGA").write_bytes(b"not an image, corrupted")
     with zipfile.ZipFile(z, "a") as zf:
@@ -81,7 +79,7 @@ def test_corrupt_box_tga_still_prefers_a_zip_master(tmp_path, monkeypatch):
     monkeypatch.setattr(cardbuild, "ensure_font", lambda path, download: (None, "no font needed"))
     out = tmp_path / "o_corrupt_zip"
     rep = cardbuild.build(card, (FIX / "tiny.games.db").read_bytes(), {}, z, None, False, out, 20261117)
-    assert rep["covers"]["box_tga_unreadable"] == 1            # tried first, unreadable, then the zip
+    assert rep["covers"]["box_tga_unreadable"] == 1
     assert rep["covers"]["zip"] == 2                            # Daytona (zip) + Grandia (zip)
     ents = {(e["key"], e["disc"]): e for e in artpak.read_artpak((out / "ART.PAK").read_bytes())}
     assert ents[("GS-9001", 0)]["flags"] & artpak.F_HERO
@@ -160,8 +158,6 @@ def test_fallback_title_card_is_flagged_and_folder_art_injected(tmp_path, monkey
 
 
 def test_art_prefer_honored_over_normal_order(tmp_path, monkeypatch):
-    """--art-prefer GS-9001=libretro: Daytona already has a BOX.TGA (normally used), but the preferred
-    source is tried first and, on a hit, used instead of it."""
     def fetch(url):
         if url.endswith("Daytona%20USA%20%28USA%29.png"):
             b = io.BytesIO()
@@ -196,8 +192,6 @@ def test_retrohead_reject_list_falls_through():
 
 
 def test_ipbin_year_fills_card_gamesdb(tmp_path, monkeypatch):
-    """2026-11-20 hardware report: the source GAMES.DB has no years, the details card showed the IP.BIN year and the
-    Year sort ignored it. cardbuild writes each card game's IP.BIN date (earliest disc) into the card's GAMES.DB."""
     from omsat.gamesdb import read_gamesdb, write_gamesdb
     card = tmp_path / "card"
     for disc, date in ((1, "19971117"), (2, "19971108")):           # two discs of one key: the earlier date wins
@@ -278,9 +272,6 @@ def _useredit_build(tmp_path, monkeypatch, useredit: str | None):
 
 
 def test_useredit_applied_and_flags_the_user_title(tmp_path, monkeypatch):
-    """2026-11-23 user request (Card Manager parity, SPEC §5.3 0x35 bit0): cardbuild applies the card's
-    /aether/USEREDIT.INI (title, genre, year, region, players) onto GAMES.DB, and flags exactly the records whose
-    title the user set, so the menu shows that title instead of the folder or file name."""
     rep, got, genres = _useredit_build(tmp_path, monkeypatch, "# comment\r\n[GS-9001]\r\ntitle=Daytona USA (My Copy)\r\n"
                                        "genre=arcade racing\r\nyear=1996\r\nregion=UE\r\nplayers=2\r\n"
                                        "[T-4507G]\ngenre=rpg\n[NOT-ON-DB]\ntitle=Nobody\n")
@@ -311,8 +302,6 @@ def test_own_box_tga_beats_a_zip_master(tmp_path, monkeypatch):
 
 
 def test_box_tga_is_folder_art(tmp_path, monkeypatch):
-    """Satiator Rings' model (2026-11-23): a folder's BOX.TGA is its art, after FOLDER.PNG/JPG/TGA -- with or without
-    loose images of its own (they fall back to it as their cover too)."""
     card, _ = _card(tmp_path)
     Image.new("RGB", (60, 60), (9, 9, 9)).save(card / "Racing" / "BOX.TGA")              # Racing: no image of its own
     _iso(card / "Loose" / "game.iso", "GS-7103", "CD-1/1", "J")                          # Loose: has an image
@@ -342,9 +331,6 @@ def _zip_with(tmp_path: Path, *stems: str) -> Path:
 
 
 def test_a_folders_only_loose_game_takes_its_box_tga_first(tmp_path, monkeypatch):
-    """2026-11-24 (user's card: four games lost their own cover): a folder holding exactly ONE loose game gives that
-    game its BOX.TGA at the top priority -- even with subfolders beside it (Andretti Racing with a nested game; the
-    XBAND folders' _glue) -- so the Cover Project zip no longer wins over the user's own art."""
     card = tmp_path / "card"
     _iso(card / "Racing" / "Andretti Racing" / "andretti.iso", "T-8113H", "CD-1/1", "U")
     Image.new("RGB", (60, 60), (1, 2, 3)).save(card / "Racing" / "Andretti Racing" / "BOX.TGA")

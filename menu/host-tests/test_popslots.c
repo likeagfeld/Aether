@@ -59,6 +59,8 @@ static void widest(const om_face *f, int n, char *out)
     out[n] = 0;
 }
 
+char om_act_letter(uint8_t act) { return om_btn_letter(act); }   /* folders.c's, the default map */
+
 int main(void)
 {
     static plan p, pa;

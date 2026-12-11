@@ -64,7 +64,7 @@ static int cmp_genre_name(const void *ctx, uint16_t a, uint16_t b)
 static uint16_t folder_of(const om_libidx *l, uint32_t i) { return om_be16(l->table + 32 * i + 0x18); }
 
 static int fills_folder(const om_libidx *l, uint32_t row, uint16_t set)
-{   /* the set alone in its row's folder: every disc there, nothing else there, no subfolder, not the card root */
+{
     uint16_t f = folder_of(l, row);
     uint32_t i;
     om_lib_folder fo;
@@ -134,24 +134,19 @@ void om_sortctx_build(om_sortctx *c, const om_libidx *l, const om_gamesdb *db)
 }
 
 uint16_t om_game_year(const om_game *g)
-{   /* the year uiline.c's meta line shows from a GAMES.DB record: its date's (YYYYMMDD; v2 folds v1's year in) */
+{
     return (uint16_t)(g->date / 10000u);
 }
 
 uint8_t om_region_bits(const om_lib_entry *e, const om_game *g)
-{   /* GAMES.DB's region for the product (a US release whose disc also lists J/T, such as Golden Axe The Duel "UTJ",
-     * or an XBAND disc patched to every area, stays USA), else the LIBRARY.IDX area bits read from its IP.BIN */
+{
     return (uint8_t)(((g && g->region) ? g->region : e->area) & 0x1Fu);
 }
 
 uint8_t om_region_primary(uint8_t f)
 {
-    /* which bit is "primary" when more than one is set: the same priority uiline.c's canonical area order
-     * ("JTUBKAEL") gives, restricted to the 5 bits tracked here (J,T,U,B,E -- Brazil ranks above Europe), so a
-     * multi-region game's region-sort group is the flag the list draws (uiline.c om_primary_area, from these same
-     * bits whether or not the game's IP.BIN has been loaded since -- sort keys are built once at card load).
-     * The returned value is still the bit index in the J,T,U,E,B order k_region[] (browse.c) and the Region
-     * vroot's bucket list use, so picking a different primary bit does not reorder the bucket groups themselves. */
+    /* The returned value is still the bit index in the J,T,U,E,B order k_region[] (browse.c) and the
+     * Region vroot's bucket list use, so picking a different primary bit does not reorder the bucket groups themselves. */
     static const uint8_t pri[5] = { 0, 1, 2, 4, 3 };
     uint8_t i;
     for (i = 0; i < 5; i++)

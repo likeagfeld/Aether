@@ -9,9 +9,7 @@ int om_text_line(const char *text, uint32_t len, uint32_t *pos, char out[OM_INI_
     if (p >= len)
         return 0;
     while (p < len && text[p] != '\n') {
-        if (!text[p])                            /* a NUL mid-line would silently truncate every
-                                                   * downstream C-string op (trim/strchr/fn's key+value); reject it
-                                                   * the same way a missing '=' is rejected, not copied through */
+        if (!text[p])
             return OM_E_FIELD;
         if (n > OM_INI_LINE)                     /* 256 bytes may be held so a trailing CR still fits */
             return OM_E_FIELD;

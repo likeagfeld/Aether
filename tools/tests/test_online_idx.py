@@ -1,6 +1,3 @@
-"""ONLINE.IDX titles (omsat.online_idx): the disc's own (payload) title, which the helper matches by (MY_GAMES), else the
-games list's name for the disc's match id, else the library's name; then, when it differs, a third column players see:
-the list's name without its region. The Card Manager's OnlineIndex.cs writes the same bytes (OnlineIndexTests)."""
 import json
 import struct
 from pathlib import Path
@@ -53,7 +50,7 @@ def card_with(tmp_path: Path) -> Path:
     card = tmp_path / "card"
     (card / "aether").mkdir(parents=True)
     on = card / "AetherOnlineGames"
-    make_disc(on / "Die Hard Arcade 2P (USA)", "DH", 0xAC673CD7, "DIE HARD ARCADE 2P", b"DIE HARD ARCADE")
+    make_disc(on / "Die Hard Arcade 2P (USA)", "DH", 0xFE60B651, "DIE HARD ARCADE 2P", b"DIE HARD ARCADE")
     make_disc(on / "SBTANK", "SBTANK", 0x543DEA01, "DEATH TANK ZWEI", b"DUKE NUKEM 3D")
     make_disc(on / "NOTITLE", "NOTITLE", 0x7, "")
     make_disc(on / "BARE", "BARE", 0x8, "")
@@ -76,19 +73,17 @@ def games_list(tmp_path: Path, names: dict[str, object]) -> Path:
 
 def test_the_discs_own_title_then_the_list_name_then_the_library(tmp_path):
     card = card_with(tmp_path)
-    got = online_idx.entries(card, games_list(tmp_path, {"AC673CD7": "Die Hard Arcade", "00000008": "Bare Game"}))
+    got = online_idx.entries(card, games_list(tmp_path, {"FE60B651": "Die Hard Arcade", "00000008": "Bare Game"}))
     assert got == ["00000008 2 2 1 AetherOnlineGames/BARE/\tBare Game\n",                     # no title: the list's name
-                   "AC673CD7 2 2 1 AetherOnlineGames/Die Hard Arcade 2P (USA)/\tDIE HARD ARCADE 2P\tDie Hard Arcade\n",
+                   "FE60B651 2 2 1 AetherOnlineGames/Die Hard Arcade 2P (USA)/\tDIE HARD ARCADE 2P\tDie Hard Arcade\n",
                    "00000007 2 2 1 AetherOnlineGames/NOTITLE/\tLibrary Name\n",               # neither: the library
                    "543DEA01 7 2 1 AetherOnlineGames/SBTANK/\tDEATH TANK ZWEI\n"]             # not Duke Nukem 3D
 
 
 def test_die_hard_keeps_the_title_the_helper_matches(tmp_path):
-    """R11's live test (switchboard issue 8): the list's "Die Hard Arcade" sent as MY_GAMES put Die Hard on the relay
-    path; the helper's lockstep entry is keyed "DIE HARD ARCADE 2P", the disc's payload title."""
     card = card_with(tmp_path)
-    want = "AC673CD7 2 2 1 AetherOnlineGames/Die Hard Arcade 2P (USA)/\tDIE HARD ARCADE 2P\tDie Hard Arcade\n"
-    assert want in online_idx.entries(card, games_list(tmp_path, {"AC673CD7": "Die Hard Arcade"}))
+    want = "FE60B651 2 2 1 AetherOnlineGames/Die Hard Arcade 2P (USA)/\tDIE HARD ARCADE 2P\tDie Hard Arcade\n"
+    assert want in online_idx.entries(card, games_list(tmp_path, {"FE60B651": "Die Hard Arcade"}))
     assert want in online_idx.entries(card)                    # the bundled list's name the same
     assert want.split("\t")[1] == "DIE HARD ARCADE 2P"         # column 2, what MY_GAMES sends
 
@@ -116,14 +111,12 @@ def test_the_rules_go_by_the_discs_title(tmp_path):
 def test_the_shipped_list_names_its_three_games():
     doc = json.loads(online_idx.GAMES_JSON.read_text(encoding="utf-8"))
     assert {g["match_id"]: g["name"] for g in doc["games"]} == {
-        "20EB4DDD": "Saturn Bomberman", "AC673CD7": "Die Hard Arcade", "32EDF8AD": "Winter Heat"}
+        "20EB4DDD": "Saturn Bomberman", "FE60B651": "Die Hard Arcade", "5AD43FB7": "Winter Heat"}
     assert all(online_idx._ascii(n) == n for n in online_idx._list_names(online_idx.GAMES_JSON).values())
     assert not any(online_idx.withdrawn(g["title"]) for g in doc["games"])
 
 
 def test_a_withdrawn_port_left_on_a_card_gets_no_line(tmp_path):
-    """The four lockstep ports made from XBAND builds are out until re-ported onto retail discs: a card that still has
-    their folders (any build's match id) keeps them, and ONLINE.IDX lists the other discs only."""
     card = card_with(tmp_path)
     before = online_idx.entries(card, games_list(tmp_path, {}))
     on = card / "AetherOnlineGames"
@@ -140,10 +133,6 @@ def test_a_withdrawn_port_left_on_a_card_gets_no_line(tmp_path):
 
 
 def test_a_disc_keyed_to_another_game_keeps_its_own_title(tmp_path):
-    """R11's card (switchboard issue 8): 543DEA01 showed "Duke Nukem 3D" and ACDC7656 "Sega Rally Championship Plus".
-    No off-by-one: the library keys each disc by its system IP, and Death Tank Zwei's is Duke Nukem 3D's (T-6001H), the
-    Touge XBAND H11 build's Sega Rally Championship Plus's (GS-9116); a writer that put the library's name first showed
-    those. Adjacent library entries, each looked up by its own path, and the payload title first."""
     card = tmp_path / "card"
     (card / "aether").mkdir(parents=True)
     on = card / "AetherOnlineGames"
@@ -171,7 +160,7 @@ def test_the_display_column_is_the_list_name_without_its_region(tmp_path):
     got = online_idx.entries(card, games_list(tmp_path, {"543DEA01": "Death Tank Zwei (Japan)", "00000008": "Bare Game (USA) (Rev 1)",
                                                          "00000007": "Library Name"}))
     assert got == ["00000008 2 2 1 AetherOnlineGames/BARE/\tBare Game (USA) (Rev 1)\tBare Game\n",   # no title: the list's
-                   "AC673CD7 2 2 1 AetherOnlineGames/Die Hard Arcade 2P (USA)/\tDIE HARD ARCADE 2P\n",   # not listed: none
+                   "FE60B651 2 2 1 AetherOnlineGames/Die Hard Arcade 2P (USA)/\tDIE HARD ARCADE 2P\n",   # not listed: none
                    "00000007 2 2 1 AetherOnlineGames/NOTITLE/\tLibrary Name\n",                   # equals the title: none
                    "543DEA01 7 2 1 AetherOnlineGames/SBTANK/\tDEATH TANK ZWEI\tDeath Tank Zwei\n"]
     assert [online_idx._display(n) for n in ("Touge King The Spirits (Japan)", "WarCraft II: The Dark Saga", "(USA)",
@@ -187,9 +176,9 @@ def test_a_loader_column_only_for_a_game_that_is_not_jhl(tmp_path, monkeypatch):
     monkeypatch.setattr(online_idx, "LOADERS", {"DEATH TANK": "CWX", "DIE HARD": "JHL"})
     got = online_idx.entries(card, games)
     assert "543DEA01 7 2 1 AetherOnlineGames/SBTANK/\tDEATH TANK ZWEI\tDeath Tank Zwei\tCWX\n" in got
-    assert "AC673CD7 2 2 1 AetherOnlineGames/Die Hard Arcade 2P (USA)/\tDIE HARD ARCADE 2P\n" in got   # JHL: none
+    assert "FE60B651 2 2 1 AetherOnlineGames/Die Hard Arcade 2P (USA)/\tDIE HARD ARCADE 2P\n" in got   # JHL: none
     monkeypatch.setattr(online_idx, "LOADERS", {"DIE HARD": "CWX"})
-    assert "AC673CD7 2 2 1 AetherOnlineGames/Die Hard Arcade 2P (USA)/\tDIE HARD ARCADE 2P\t\tCWX\n" in \
+    assert "FE60B651 2 2 1 AetherOnlineGames/Die Hard Arcade 2P (USA)/\tDIE HARD ARCADE 2P\t\tCWX\n" in \
         online_idx.entries(card, games)                            # no display name: its column empty
 
 

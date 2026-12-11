@@ -1,6 +1,3 @@
-/* bupraw.c - see bupraw.h. Block layout as the BIOS keeps it: blocks 0 and 1 are the header; a save's first
- * block holds a tag with bit 7 set, name 11, language, comment 10, date 4, size 4, then its block list (u16 each,
- * ending in 0) and data, which run on into the listed blocks after each one's 4-byte tag. */
 
 #include <string.h>
 

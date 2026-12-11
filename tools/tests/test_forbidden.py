@@ -1,5 +1,4 @@
-"""Decision D2: the menu drives the SCSP directly; SGL/SBL sound must never be linked (slInitSound + slCDDAOn is the
-skill's measured SCSP-bias defect; slPCMOn would claim PCM_Work and cannot loop seamlessly). Task 14/15."""
+"""Decision D2: the menu drives the SCSP directly"""
 import sys
 from pathlib import Path
 

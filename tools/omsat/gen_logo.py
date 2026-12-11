@@ -1,33 +1,5 @@
-"""Generate the small Aether logos (the Aether rename, 2026-11-25; formerly the Sega Saturn logo):
-
-- menu/app/assets/logo.bin: the menu header's logo (it replaces openMenu's Dreamcast swirl), 40 x 25 at
-  (10,8) (2026-11-25; was 32 x 22, where the mark lost its circle: 25 rows are the header's 8..32 above the hairline,
-  the width a multiple of 8 for HWF-06 HVsize).
-- menu/app/assets/footlogo.bin: the loading screen's footer logo, 22 x 15 (menu/src/layout.h LD_LOGO),
-  stored 24 wide (HWF-06) with two transparent columns on the right.
-
-Sources: assets/logo/aether_hdr_master.png (40 x 25, 1:1) is a small-size redraw of the mark for the header: one
-thicker stroke (circle 2.3 px, A 2.1 px, ring 1.9 px), a full circle, an A with a crossbar, and the ring tilted -17
-degrees crossing in front of the circle's lower half with a 1 px gap cut either side (its back half hidden behind the
-circle), drawn 16x and box-reduced, the mark's own top-to-bottom gradient. aether_foot_master.png (176 x 120) is the
-mark (assets/logo/aether_mark_small.svg, the single-line version for small sizes) rendered 8x at its own size with a
-1.4 output px line. Each is reduced (the header's at its own size: unchanged) and finished with logoclean.finalize:
-soft-edge pixels carry the interior's color and none is lighter than the interior next to it (the no-light-fringe
-gate, tools/tests/test_logo.py).
-
-logo.bin, format v2 (2,500 B):
-    2,000 B: 40 x 25 RGB555 big-endian words, row-major (bit 15 set on every visible pixel, 0x0000 = transparent)
-    500 B: 4-bit alpha, two pixels a byte, high nibble = left pixel (15 = opaque, 0 = transparent; alpha = nibble x 17)
-The menu (menu/ui/logo.c, menu/src/logoblend.c) blends an edge pixel's color with the backdrop at upload.
-
-footlogo.bin (720 B): 24 x 15 RGB555 big-endian words, already blended with the loading screen's backdrop (the mean
-of LOADBG.BIN under the footer over all its frames, logoclean.loading_mean: a flat dark scrim, within one RGB555 step),
-bit 15 set on every visible pixel, 0x0000 transparent. The menu uploads it as is (menu/ui/logo.c) from BIGLOGO.BIN,
-which carries a copy (rerun gen_biglogo.py after this); the launcher embeds this file (menu/launcher/lgfx.c).
-
-The omsat-build image has no Pillow, so the outputs are committed and tests check they are in step with the PNG.
-`python -m omsat.gen_logo` writes both. v1_pixels keeps the pre-Task 7 rule (1-bit, alpha >= 128, the original
-saturn_logo.png) for the review sheet's "old" row and the gate's own test."""
+"""`python -m omsat.gen_logo` writes both. v1_pixels keeps the pre-Task 7 rule (1-bit, alpha >= 128, the original
+"""
 from __future__ import annotations
 
 import struct

@@ -1,28 +1,5 @@
-"""Generate menu/app/assets/VRTILES.BIN (/aether/VRTILES.BIN on the card): built-in art tiles for the five virtual root folders (Favorites, Recently
-Played, A-Z, Genre, Region), so the cover panel never shows NO ART for them (final M3 fix round, user request).
-
-Each tile is 160 x 160, the square hero size (menu/src/omlayout.h OM_HERO_PIXELS; shown 100 x 100 like folder art).
-The tiles are drawn in *theme roles*, not fixed colors: every palette entry is (role, level), and the menu maps it to
-RGB555 at upload time as mix(BASE, role color, level) with the current theme's colors (menu/src/vrtile.c), so a tile
-follows the theme accent:
-    role 1 accent (theme cursor), 2 highlight (theme text_hi), 3 gold (fixed), 4 white (fixed); index 0 = BASE.
-Pixels are anti-aliased (4x supersampled, box-filtered); a pixel keeps the role of its topmost layer and its level
-is that layer's coverage times its level (the edge blends toward BASE, which the tile's faint glow sits close to).
-Levels are quantized to 16 steps. Indices are stored with the boot animation's codec 2 against an all-zero frame
-(tools/omsat/bootanim.py encode_frame; menu/src/bootanim.c om_ba_ops), like biglogo.bin.
-
-M6 C3 (docs/ledger.md, M6 memory plan): the tiles were 13,876 B of the menu's HWRAM .rodata; they are now a card file
-with the 64-byte common header (contract/SPEC.md §5.1, magic OMSATVRT; §5.18), which the menu reads with GAMES.DB into
-LWRAM (OM_LW_VRTILES) and validates (magic, version, CRC-32 of the table, entry count = tile count). The table is the
-tile block below, byte for byte what was embedded before; the build date is fixed so the file is reproducible.
-
-Table layout (big-endian):
-    u16 width, u16 height, u16 tile count, u16 0
-    per tile: u16 colors (n), u16 ops length, n x u16 palette (role << 8 | level) for indices 1..n, the ops,
-              zero padding to a multiple of 4
-The "A-Z" lettering uses Noto Sans JP (SIL OFL 1.1, build/fonts/, credited in CREDITS.md), as the UI font does.
-The omsat-build image has no Pillow, so the output is committed and tools/tests/test_vrtiles.py checks it is in step.
-`python -m omsat.gen_vrtiles` writes it."""
+"""`python -m omsat.gen_vrtiles` writes it.
+"""
 from __future__ import annotations
 
 import math
@@ -161,9 +138,6 @@ def globe(t: Tile) -> None:
 
 
 def online(t: Tile) -> None:
-    """The Aether Online row (menu/src/vrtile.h OM_VRT_ONLINE): the Aether mark, "Aether Online" under it. Four levels,
-    not 16: at 16 the six tiles overran VRTILES.BIN's 16,380 B LWRAM slot (measured 2026-12-02: 5,012 B for this tile;
-    at 4 levels, an 88 px mark and 14 px words, 2,120 B)."""
     t.levels = 4
     src = Image.open(ROOT / "assets" / "logo" / "aether_big_master.png").convert("RGBA")
     mark = src.getchannel("A").point(lambda v: 255 if v >= 160 else 0)   # the solid mark, not its soft glow: the

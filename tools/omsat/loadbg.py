@@ -1,30 +1,7 @@
-"""LOADBG.BIN, the loading screen's animated background (contract/SPEC.md §5.11). Big-endian.
-
-It reuses BOOTANIM.BIN's layout and its byte ops (tools/omsat/bootanim.py, codec 2's SKIP / LIT / COPY / FILL) with
-its own magic, OMSATLBG, and codec 3, a LOOP:
-- index entry 0 is the keyframe: frame 0 decoded over an all-zero frame. It comes first, so the menu can show it as
-  soon as its bytes have arrived;
-- entries 1..N are the N frames of a seamless loop: entry k holds loop frame k-1, decoded in place over frame k-2,
-  and entry 1 (frame 0) over frame N-1 (the wrap). After the keyframe the menu applies the entries of frames 1, 2, ...,
-  N-1, 0, 1, ... one per V-blank, in one buffer, for as long as the loading lasts.
-- info: u16 width, u16 height, u16 fps (60), u16 codec (3), u32 0, u16 scale (the menu shows each pixel scale x scale
-  on NBG1), u16 0. Each index CRC-32 is of the decoded pixels of that frame (entry 0 and entry 1: frame 0's).
-
-The encoder is LOSSY on purpose (task-13c-report.md): at 320x224 the lossless loop is 4.9 MB and at
-160x112 1.2 MB, far beyond the 256 KB the menu can borrow, so a pixel keeps its previous value while that value is
-within `threshold` (max RGB channel difference, 0-255) of the true color ("conditional replenishment"). The ops and the
-decoder are codec 2's unchanged; only which pixels are sent differs. The loop is closed by iterating (up to 6 passes):
-the lossy frame 0 reached from frame N-1 becomes the new keyframe and the loop is re-encoded from it; the wrap (entry 1)
-then sends frame 0 exactly, so the loop is periodic, and costs about four ordinary frames instead of a keyframe.
-Measured: 160x112, 126 frames, threshold 28 -> 147 KB; 24 -> 171 KB; 32 -> 130 KB; lossless -> 1.2 MB.
-
-The frames (build/loadbg/lb_*.png, 320x224 RGB, Real-ESRGAN + RIFE, see build_loadbg_pipeline.py there) are not
-darkened, so `pack` applies the mockup's scrim first (loading_mockup_render.py: dark at the left, where the text is,
-and at the bottom), then scales to width x height and quantizes to one 256-color RGB555 palette (no dither: dither
-noise would change every pixel every frame).
-
+"""LOADBG.BIN, the loading screen's animated background (contract/SPEC.md §5.11).
 `python -m omsat.loadbg pack --frames build/loadbg --out menu/app/assets/LOADBG.BIN [--threshold 23 --step 2]`
-`python -m omsat.loadbg check FILE` decodes the keyframe and two passes of the loop against the CRCs."""
+`python -m omsat.loadbg check FILE` decodes the keyframe and two passes of the loop against the CRCs.
+"""
 from __future__ import annotations
 
 import argparse
@@ -39,12 +16,8 @@ MAGIC = b"OMSATLBG"
 CODEC_LOOP = 3
 MAX_W, MAX_H = 320, 224
 MAX_FRAMES = 511                     # + the keyframe = 512 index entries
-# Where the menu keeps the file (menu/views/loading.c, Task 13c rounds 2-3): the card-scan work area (262,068 B HWRAM)
-# holds the frame on screen (w x h), a 16 KB staging buffer, the SCU DMA tables and the head of the file -- the keyframe
-# must lie there,
-# it is decoded in place -- and the rest goes to sound RAM idle during loading: the music region 0x10000-0x2FFFF and
-# the unclaimed 0x40000-0x77FFF (ledger D3; the SFX region and PCM_Work are never touched). A loop entry kept in sound
-# RAM is brought into the staging buffer by DMA before it is applied, so none of those may exceed it.
+# A loop entry kept in sound RAM is brought into the staging buffer by DMA before it is applied, so none of
+# those may exceed it.
 ARENA = 262_068
 STAGE = 16_384                                       # a loop entry kept in sound RAM fits it
 DMA_TBL = 12 * MAX_H + 24                            # Task 13c round 3: the SCU DMA tables, in the same area

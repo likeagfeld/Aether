@@ -43,7 +43,7 @@ from . import sbdiscs, sbmanifest, sbvendor
 ROOT = Path(__file__).resolve().parents[2]
 JSON = ROOT / "online" / "games" / "aether_online_games.json"
 PATCHES = ROOT / "online" / "games" / "patches"
-PATCH_URL = "patches/"   # a patch's url: relative to the Card Manager's feed (OnlineGames.Feed), so moving the feed needs no list change
+PATCH_URL = "patches/"
 SAFE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.()!',&+\-]{0,63}$")                  # OnlineGames.SafeName
 SECTOR, USER = 2352, 2048
 MAX_PATCH = 64 << 20                                                                    # OnlinePatcher.MaxPatch
@@ -173,9 +173,6 @@ def _key(user) -> bytes:
 
 
 def encode(source: bytes, target: bytes, metadata: bytes = b"") -> bytes:
-    """A BPS patch, made a 2352-byte sector at a time: a sector where the source has it is read in place; a sector whose
-    2048 user bytes the source has elsewhere is copied from there (its header, EDC and ECC compared byte by byte); a
-    zero sector is repeated; any other is compared with the source's sector at the same place."""
     index: dict[bytes, int] = {}
     for k in range(len(source) // SECTOR):
         index.setdefault(_key(source[k * SECTOR + 16:k * SECTOR + 16 + USER]), k)
@@ -420,9 +417,8 @@ def interface_sectors(t) -> dict[int, str]:
             other.update(mine)
     for k in other:
         out.pop(k, None)
-    # the old XBAND OS left past XBAND/XBAND.BIN's new end (mkdisc.py writes the front end over its start and shortens
-    # the record): the unused sectors right after it. Other unused sectors are the disc's own (Gungriffon II's second
-    # volume descriptor at LBA 18 is read at boot: zeroing it leaves the game on a black screen)
+    # The old XBAND OS left past XBAND/XBAND.BIN's new end (mkdisc.py writes the front end over its start and
+    # shortens the record): the unused sectors right after it.
     if "XBAND/XBAND.BIN" in files:
         lba, size = files["XBAND/XBAND.BIN"]
         k = lba + -(-size // USER)
@@ -579,8 +575,6 @@ COMMIT = re.compile(r"^[0-9a-f]{7,40}$")
 
 
 def stamp(doc: dict, switchboard: str | None = None, now: float | None = None) -> dict:
-    """The list with a new "revision" (yyyymmddHHMM UTC, always above the last one: the Card Manager uses the newest of
-    its bundled, kept and fetched copies) and, given one, a new "switchboard" pin; keys in the list's own order."""
     rev = max(int(time.strftime("%Y%m%d%H%M", time.gmtime(now))), int(doc.get("revision", 0)) + 1)
     pin = switchboard or doc.get("switchboard")
     out = {"version": doc.get("version", 1), "revision": rev}

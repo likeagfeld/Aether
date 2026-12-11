@@ -90,7 +90,6 @@ def test_merge_keeps_the_users_choices():
 
 
 def test_merge_matches_names_without_case():
-    """0.1's names were upper case; the 2024 data's are mixed: the user's on/off still carries over"""
     old = cp.write_pak({"K1": rec(kai("INFINITE MONEY", True), kai("MAX LIVES", False), kai("MAX LIVES", True))})
     new = cp.write_pak({"K1": rec(kai("Infinite Money"), kai("Max Lives", True), kai("Max lives"))})
     r = cp.read_pak(cp.merge(old, new)[0])["K1"]
@@ -131,7 +130,7 @@ def test_merge_of_the_01_pak_keeps_its_on_cheats():
             if (c.name.upper() in names or tuple(c.codes) in codes) and not c.flags & (cp.C_HEADER | cp.C_REQ):
                 assert c.flags & cp.C_ON, (k, c.name)
                 kept += 1
-    assert kept > 150                          # 218 at aeef40d's data
+    assert kept > 150
 
 
 def test_merge_with_no_or_a_corrupt_card_copy():
@@ -156,7 +155,7 @@ def test_install_writes_then_replaces(tmp_path):
     assert (vm / "CHEATS.PAK").read_bytes() == new and not (vm / "CHEATS.PAK.NEW").exists()
     assert rep["games"] == 3
     recs = cp.read_pak(new)
-    recs["T-8113H"].cheats[0].flags |= cp.C_ON                       # the user turns a cheat on, on the console
+    recs["T-8113H"].cheats[0].flags |= cp.C_ON
     (vm / "CHEATS.PAK").write_bytes(cp.write_pak(recs))
     cp.install(vm, new)
     assert cp.read_pak((vm / "CHEATS.PAK").read_bytes())["T-8113H"].cheats[0].flags & cp.C_ON
@@ -232,7 +231,7 @@ def test_tail_appends_win_and_a_torn_one_is_ignored():
     assert cp.read_tail(base) == []
     d = cp.append(base, "K1", rec(kai("A", True), user("Mine")))
     d = cp.append(d, "K3", rec(user("New game")))
-    d = cp.append(d, "K2", None)                                     # the user removed every cheat of K2
+    d = cp.append(d, "K2", None)
     r = cp.read_pak(d)
     assert set(r) == {"K1", "K3"} and [c.name for c in r["K1"].cheats] == ["A", "Mine"] and r["K1"].cheats[0].flags & cp.C_ON
     assert cp.check_pak(d) == []
@@ -248,7 +247,7 @@ def test_a_01_file_reads_and_compaction_is_lossless():
     assert cp.read_pak(bytes(v1))["K1"].cheats[0].name == "A"
     d = bytes(v1)
     d = cp.write_pak(cp.read_pak(d))
-    for i in range(50):                                              # 50 of the user's own cheats on one game
+    for i in range(50):
         r = cp.read_pak(d)["K1"]
         r.cheats.append(user(f"Mine {i}", ((0x06070000 + 2 * i, i, 1),)))
         d = cp.append(d, "K1", r)
@@ -268,9 +267,6 @@ def test_update_keeps_the_users_appended_cheats():
 
 
 def test_a_legacy_v3_card_reads_and_an_update_keeps_its_ticks(tmp_path):
-    """A card built on 2026-11-28 (version 3 before the variant blocks' kind byte, commit 5960014) and edited by that
-    console: its base and its appended record read (they did not: 'variant cheat'), and a card update carries the
-    tick into the current layout instead of keeping the whole file aside as CHEATS.BAK."""
     old = (FIX / "tiny.cheats.legacy.pak").read_bytes()
     recs = cp.read_pak(old)
     shot = recs["81022"].cheats[0]
@@ -307,8 +303,6 @@ def test_the_legacy_block_is_only_a_fallback():
             cp.decode_pool = real
 
 
-# --- an update never drops the user's cheats wholesale --------------------------------------------------------
-
 def _one_bad(good, bad_key="K2"):
     """A card file whose record `bad_key` fails its record CRC (one byte flipped inside it), the table still good."""
     data = bytearray(cp.write_pak({"K1": good, bad_key: rec(kai("Other"), kai("Different", True))}))
@@ -327,7 +321,7 @@ SHIPPED = cp.write_pak({"K1": rec(kai("Lives", True), kai("Ammo")), "K2": rec(ka
 def test_one_unreadable_record_is_set_aside_and_the_rest_merged():
     old = _one_bad(_card_k1())
     with pytest.raises(FormatError):
-        cp.read_pak(old)                                            # what used to send the whole file to CHEATS.BAK
+        cp.read_pak(old)
     out, rep = cp.merge(old, SHIPPED)
     assert rep["old_error"] is None and rep["unreadable"] == ["K2"] and rep["merged"] == 1
     r = cp.read_pak(out)

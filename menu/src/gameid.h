@@ -1,11 +1,4 @@
-/* menu/src/gameid.h -- the game id: IP.BIN product number + area symbols -> the PERGAME.INI section name and the
- * per-game SAVES folder name (contract/SPEC.md §5.14). The rule is Pseudo Saturn Kai's save-folder rule (cafe-alpha,
- * GPL-2.0; pseudo_bram.c, re-implemented, not copied; docs/research/m6-research.md §1.2), so Kai saves carry over:
- * - product: the 10 bytes at IP 0x20 up to the first byte <= ' '; a-z upper-cased; anything outside 0-9 A-Z _ -
- *   becomes '_'. Empty: an error (Kai would use "_UNKNOWN").
- * - area: every A-Z of the 10 bytes at IP 0x40 (ST-040-R4 §4.2: 10 characters), in field order, stopping at a NUL,
- *   at most 8 (Kai's game_info.area[8]).
- * ini id "MK-81214@UT", folder "MK-81214[UT]"; no area letters: "MK-81214@", folder "MK-81214". BSD-3-Clause. */
+/* menu/src/gameid.h -- the game id. BSD-3-Clause. */
 #ifndef OM_GAMEID_H
 #define OM_GAMEID_H
 #include <stdint.h>

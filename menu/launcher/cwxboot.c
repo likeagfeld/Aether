@@ -1,31 +1,4 @@
-/* menu/launcher/cwxboot.c -- see cwxboot.h. The order is Kai's (pseudosat_kai main.c start_game stages 1-5 and the
- * Satiator descload path, cdparse.c; docs/research/m6-research.md §2.2), on our CD-block calls:
- *   1. CD reset (AbortFile, DataEnd, ResetSelector, SetSctLen 2048 -- row 6; CWX does not zero the BIOS words
- *      0x06000278/27C that jhboot's om_cd_init_for_boot does) and authentication with DCHG and EFLS cleared (row 8,
- *      HWF-55);
- *   2. High Work RAM 0x06004000-0x060FFFFF zeroed (row 5, Kai hram_reset) -- before any read;
- *   3. the 16 IP sectors (FAD 150) to 0x06002000 (row 10); the header, IP size and 1st Read Address checked
- *      (cwxplan.c, ST-040-R4 §4.3);
- *   4. the Primary Volume Descriptor (LBA 16, ECMA-119 §8.4; isodir.c), the root directory's first sector, its
- *      file identifier [2] (cwxplan.c), and that file read with ONE CD play (a play restarted mid-file can hand over
- *      in-flight sectors of the old one: field gotcha #25, HWF-56) to its address or, for a Low Work RAM program,
- *      to 0x06004000 (row 17); the last partial sector goes through a bounce buffer so nothing past the file's
- *      end is written;
- *   5. the resident chain staged (om_cwx_resident: the in-game reset, Task 20a's stub, unchanged) -- rows 16, 18;
- *   -- every failure up to here returns, with the launcher's error screen still up --
- *   6. SMPC idle, then the video reset of Kai's soft_reset(SC_SOFTRES_EACH_VDPS) (row 19): VDP2 VRAM and CRAM
- *      zeroed, TVMD/RAMCTL/BGON/CHCTLA/MPOFN/SCXIN0/SCXDN0/SCYIN0/PRISA-D set as Kai sets them, VDP1
- *      TVMR/FBCR/PTMR/EWDR/EWLR/EWRR zeroed, drawing ended (ENDR) and the frame buffer zeroed. VDP1 VRAM itself
- *      was restored from the start-up snapshot at launch step 5 (HWF-12), which is Kai's restore_vdp1_ram;
- *   7. the machine handed to the BIOS state (om_boot_handover: VBR as at entry, SR I3-I0 = 7 -- the JHL hand-off
- *      state, proven under the BIOS boot; for CWX it is unmeasured), .cwxtail copied to the top of LWRAM, the cache
- *      purged, and a jump to it (cwxtail.c: LWRAM clear, LWRAM-program copy, ipprog).
- * Register addresses: VDP2 at 0x25F80000 (relative 180000H, VDP2_Manual.txt:145) -- TVMD 180000H (:1269), RAMCTL
- * 18000EH (:1744), BGON 180020H (:2511), CHCTLA 180028H (:2986), MPOFN 18003CH (:4034), SCXIN0/SCXDN0/SCYIN0
- * 180070H-180074H (:5367), PRISA-PRISD 1800F0H-1800F6H (:8733); VRAM 0x25E00000 (512 KB), CRAM 0x25F00000
- * (100000H, :2385; 4 KB). VDP1 registers at 0x25D00000 (100000H, VDP1_Manual.txt:1230-1236: TVMR, FBCR, PTMR,
- * EWDR, EWLR, EWRR, ENDR), frame buffer 0x25C80000 (256 KB). SMPC SF 0x20100063 bit 0 (SMPC_Manual.txt; HWF-53).
- * BSD-3-Clause. */
+/* menu/launcher/cwxboot.c -- see cwxboot.h. BSD-3-Clause. */
 #include <string.h>
 #include "cdblk.h"
 #include "cwxboot.h"
@@ -60,8 +33,7 @@ static om_boot_trace s_last;
 static char s_msg[64];
 const om_boot_trace *om_cwx_last(void) { return &s_last; }
 
-/* The 1st Read File, `total` sectors from p->fad in one play; full sectors straight to p->data, the last partial one
- * through s_sec. Bounded by STALL_VBL V-blanks without a new sector. The partition must be empty after it. */
+/* The partition must be empty after it. */
 static int read_file(const om_cwx_plan *p)
 {
     uint32_t full = p->size / SECT, rest = p->size % SECT, total = full + (rest != 0), got = 0;
@@ -97,10 +69,6 @@ static int read_file(const om_cwx_plan *p)
     return om_cd_stream_count() == 0 ? 0 : OM_CD_E_SECTORS;   /* a stray sector: the play was not ours alone */
 }
 
-/* What the hook copies into the IP once the logo is unpacked (cwxboot.h): the one place that decides what is armed.
- * Check-only here (OM_IGR_* for the trace); the staging itself is om_cwx_stage's, inside the no-return hand-off,
- * because the tail's home (the top of the VDP1 snapshot at OM_LW_SNAPSHOT, consumed at launch step 5) must stay
- * intact while a failure can still return to the error screen, whose exit A restores the snapshot again. */
 static int om_cwx_resident(const uint8_t *ip, int igr)
 {
     if (!igr)
@@ -118,6 +86,7 @@ static void om_cwx_stage(int igr, const om_chk_plan *chk)
     if (igr) {
         for (i = 0; i < len / 4u; i++)                          /* Task 20a's stub image, byte for byte */
             ((uint32_t *)__cwx_img)[i] = src[i];
+        om_igr_ret_patch((uint32_t *)__cwx_img);
         __cwx_res.dst = (uint32_t)__igr_stub_start;
         __cwx_res.len = len;
         __cwx_res.sum = om_igr_seal((uint32_t *)__cwx_img, len / 4u);   /* the guard's seal; the hook's sum */
@@ -164,16 +133,13 @@ static void __attribute__((noreturn)) handoff(const om_cwx_plan *p, int arm, con
     __cwx_par[0] = p->exec;
     __cwx_par[1] = p->data;
     __cwx_par[2] = (p->size + 3u) & ~3u;
-    /* SYS_EXECDMP -> the guard, armed or not (Astal, igrguard.c): the stub while it is intact, otherwise a console
-     * reset (B1, HWF-80: the BIOS CD player cannot run after a CWX boot). Nothing re-inits 0x06000220-0x06000AFF
-     * after this under CWX, so the cell and the guard stay. */
+    /* SYS_EXECDMP -> the guard, armed or not (Astal, igrguard.c): the stub while it is intact, otherwise a
+     * console reset (B1, HWF-80: the BIOS CD player cannot run after a CWX boot). */
     memcpy(__igr_guard_start, __igr_guard_lma, (size_t)(__igr_guard_end - __igr_guard_start));
     *(volatile uint32_t *)OM_IGR_EXECDMP = (uint32_t)om_igr_guard;
     if (arm || (chk && s_chlen))
         om_cwx_stage(arm, chk);
     om_boot_handover();
-    /* vector (trapa & 15) -> the block's bootstrap, with VBR the BIOS's again (SYS_SETSINT writes VBR + 4n,
-     * HWF-26; Kai's bios_set_sh2_interrupt is this pointer, 0x06000310). Harmless until the hook writes the trapa. */
     if (chk && s_chlen)
         SYS_SETSINT(chk->vec, (void *)chk->place);
     __asm__ volatile ("mov.l   1f,r1\n\t"                       /* CCR <- 0x11 (CP | CE), HWF-13, as hop.c */

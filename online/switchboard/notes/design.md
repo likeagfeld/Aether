@@ -96,6 +96,8 @@ One local call, two modes, switched by the helper:
 - **Back to the Satiator menu.** A Satiator boots the same image again on Reset, so a game disc's
   panel has "Back to the Satiator menu" (not on a MiSTer): BYE (the helper ends the call), then
   libsatiator's `s_reset_to_satiator` with bounded waits (`satret.c`). The menu dials the helper.
+  A helper run with `--keep-line` says so in WELCOME; the disc then sends BYE reason 2 and no `ATH0`,
+  and the menu re-attaches on the same call.
 - **Game redial.** The record's redial pointers (+0x1C master, +0x2C slave) get
   `ATS91=15S92=15DT<code>` / the wait init plus `DT<code>`. A driver that loses carrier mid-game
   then redials the helper. A local call that drops mid-game holds the patch (150 s) and the peer's
@@ -238,7 +240,7 @@ Type numbers are never reused, following lobby's `05-protocol.md` discipline.
 |---|---|---|---|
 | 01 | S->H | HELLO | ver u8, caps u32, game u32, title len+bytes (<=24) |
 | 02 | H->S | WELCOME | ver u8, caps u32, name len+bytes (0 = none stored), patch_was u32 (game left on re-attach, 0 if none); to version 5, then pending game u32 and partner name len+bytes if a start is agreed and waiting for a disc |
-| 03 | S->H | BYE | reason u8 (local call ending) |
+| 03 | S->H | BYE | reason u8 (local call ending); 2: back to the menu on this call (only to a helper whose WELCOME has caps 0x20000, `--keep-line`: it keeps the call for the menu's HELLO) |
 | 10 | S->H | SET_NAME | name len+bytes (1-12 of `A-Z 0-9 space . ! ? _ -`) -> OK/ERROR |
 | 11 | S->H | MY_GAME | game u32, title len+bytes; a different game ends a pending start (the same game, sent after HELLO, does not) |
 | 12 | S->H | POLL | empty (before version 5), or page start u8, touched u8 (bit 0: a button since the last POLL); sent every 0.5 s and after each input |
@@ -271,6 +273,7 @@ Type numbers are never reused, following lobby's `05-protocol.md` discipline.
 | 46 | S->H | SAVE? | off u16 -> SAVE |
 | 47 | H->S | SAVE | has u8 (0: this session shares no save), total u16, off u16, piece (at most 100): the session's shared save |
 | 50 | S->H | LT_GO | the link test disc: see *Link test* |
+| 60 | H->S | PAD | unasked, frame seq 0, just before the reply to a request: seq u8, pad u16 (smpcpad.h PAD_* bits, 1 = held), fields u8 (0: release). Only from a helper run with `--debug-remote` to a client that said caps 10000 |
 | 7E | H->S | OK / 7F ERROR | code u8, arg u8 (9 other game, 10 busy, 11 no such start, 13 no partner, 14 not playable; rooms: 15 not the host, 16 no room, 17 private, 18 playing, 19 no game, 20 nobody can play it, 21 seat taken or out of range) |
 
 Caps: 01 name, 02 game, 04 peers, 08 play, 10 games, 20 launch (MiSTer), 40 lobby, 80 menu clients
@@ -280,7 +283,8 @@ rooms, so an invite reaches it, and it is the lobby panel), 400 lobby disc (help
 lobby disc here), 800 shared save (helper: SAVE_PUT and SAVE?; client: it sends a SAVE_PUT after WELCOME), 1000 link test (helper:
 takes LT_GO; client: the link test disc), 2000 menu return (client only: a game disc's switchboard that takes LOAD
 of FFFFFFFF, *Leaving a game* below), 4000 pings (client only: it reads each row's ping in STATE and ROOM, and
-ROOM's Ready mask; Aether's menu, title AETHER, is taken as one without it). Row flags for a
+ROOM's Ready mask; Aether's menu, title AETHER, is taken as one without it), 10000 remote pad (helper: run with
+`--debug-remote`, PAD may come; client: it ORs PAD into its pad reads for the fields given). Row flags for a
 version 5 Saturn: i_ready = 01 we asked them, 02 partner, 04 we are ready to start; they_ready =
 01 they asked us (hidden after we decline until they ask again), 02 they declined us (10 s), 04
 they are ready. The lobby byte: 0 not in it, 1 looking, 2 in it, 3 left for idleness, 4 offline
@@ -782,6 +786,15 @@ session (one player's press would reset everyone). Instead A+B+C+Start on this c
   lobby place LOAD_HOLD_S (240 s) instead of the 120 s away rule, and peers show it as returning (INFO flags 01, STATE
   where 10).
 
+**A Saturn that drops off while in a room.** When our Saturn goes away with no BYE, no LOADING and not returning (a
+power cycle, a reset, a lost line) while we are in a room, the helper holds its room, seat and lobby place LOAD_HOLD_S
+(240 s) as above and says so in INFO (flags 02). The room's host tells the room "NAME is reconnecting..." and, when it
+calls back, "NAME is back"; a Saturn's STATE shows it as returning (where 10), the page as Reconnecting. A Saturn that
+calls back in time finds itself still in the room (Aether asks "Rejoin?"). Past the hold the away rule acts: a host's
+room goes to the next member. B Leave, the host's end and a BYE are deliberate and get no hold. It is said only
+after RECONNECT_SAY_S (8 s) of silence; from then a start leaves it out (its seat stays for the next game) and the
+room passes it over for host unless nobody else is left.
+
 **A disc booted for a room's start on a Satiator.** WELCOME names a pending start for this disc and a Satiator
 answered: the switchboard shows one wait line ("Waiting for NAME to load", A+B+C+Start), never the room or the lobby.
 When the start is cancelled, lapses or leaves the console out (ROOM: phase idle without a countdown, or no room), when
@@ -799,6 +812,23 @@ plays every backup RAM call of the session against that copy (patches/megamix/NO
 
 For benches, a file `<session file>.hold` holding a frame number makes the host bundle nothing from that frame on:
 every console stops at the same run (each waits for that bundle) until the file goes.
+
+*Recorded inputs.* A session file's `"record": "PATH"` makes the host write every bundle it sends to PATH (`%08X` in
+it becomes the session id); `"replay": "PATH"` makes the host send that file's bundles to every seat in place of the
+consoles' pads, frame for frame, still paced by every console reaching each run, and stop at the file's last frame as
+`.hold` does. So a match, menus included, plays again identically, and every console stops at the same run for its
+screenshot. A replay takes no input delay change: the recording carries the delay it played with. It also plays with
+the recording's game seed: START's session seed is normally ls_session_seed of the session id, and a game that seeds
+its RNG with it (Winter Heat's slRandom, which its ls_hash also folds in) is otherwise another game under a new
+session, whatever the bundles. A session file's `"seed": "XXXXXXXX"` sets it; else a `replay` file's `# seed` line
+does; else it is the session's own. The file (lsrec) is text: `lsrec 1 seats S width W`, `# seed XXXXXXXX` (the seed
+it played with; a reader skips `#` lines), then `FRAME HEX` whenever the bundle differs from the one before (it holds
+until the next line) and at every 600th bundle, then `end N`, the number of bundles. A file with no end line (its
+helper stopped) holds the frames to its last line. `"hashes": "PATH"` writes each state hash the helper's own console
+sends (`RUN HASH`, the low 6 bits of the hook's ls_hash, every 4th run whose packet went up), so two replays compare at
+the runs both sent. A replay is identical when its bundle digests and its state hashes at every run both sent equal
+the recording's; the hashes are only comparable under the same seed (a recording with no `# seed` line was made with
+ls_session_seed of its session id, which `%08X` in its name gives: add the line).
 
 ### The Satiator launch (a game disc's switchboard)
 
@@ -849,7 +879,7 @@ BYE 04 (the helper ends the call), SWEEP 05 (one step's result). H->S PEERS 10 (
 its Saturn sends, 04 its helper echoes, 08 lost), name len+bytes}; on a change, at most once a second, and every
 15 s), HREPORT 11 (every 4 s: up and down bytes/s, bad, lost, resent, its round trip n/min/median/p90 in ms; n x {idx,
 that peer's Saturn's offset of ours, median and minimum}), SET 12 (action u8 (1 redial, 2 sweep, 3 stop the sweep),
-then CFG's body: the companion page's knobs).
+then CFG's body: the companion page's knobs), PAD 13 (control frame 60's body, `--debug-remote` only).
 
 Between helpers, D_LT (22): kind 1 DATA (flags: 01 from a Saturn, 02 bounce it if your Saturn does not take it; seq,
 t, size u16; the pad is not sent), 2 REFLECT (seq, t, size), 3 REPORT (n x {helper id 8, offset median, minimum}: the
@@ -912,6 +942,28 @@ a DreamPi's session ends on the Saturn's hang-up (NO CARRIER) rather than on our
 
 The helper logs both sides' numbers every 4 s (`link test, Saturn's numbers` / `helper's numbers`) and appends them
 to `sbhelper_linktest.csv` beside its state file (8 MB, then one old copy).
+
+**Lab mode (#20's measurement session).** Off unless the helper runs with `--lab` (or `SBHELPER_LAB=1`); then its
+WELCOME says cap 8000 and a link test disc with lab probes (LT_GO v2) is driven through the session S0-S8 over
+notes/lab-interface.md's messages. `helper/lab_mode.py` is the glue (its hooks in sbhelper.py are marked "lab mode
+hook"); `lab_session.py` schedules one console's steps (resends, keepalive, raw and SD windows, retries at the end);
+`lab_gate.py` is S0's version gate; `lab_matrix.py` the plan, the shuffled modem matrix and the answer wrapper's
+control file; `lab_seats.py` S5's ten seats (its docstring defines the line trace format); `lab_stamps.py` the
+per-hop stamps, H1 probes, NTP and L8; `lab_check.py` the per-step completeness check; `lab_bundle.py` one archive
+per DreamPi. Console A (`--lab-role A`) picks the session and both helpers start the steps marked sync together.
+Everything lands in `--lab-dir/S<session>/` as JSON lines. `helper/tests/fake_linktest.py` is the disc's side for the
+tests (and runs as a process against a real helper).
+
+S6 and S7 (`lab_game.py`) play a game from recorded inputs between two link tests, through existing paths only. The
+EXIT step sends the disc back to its front. Console A's helper sends the other the game: disc, recording, stop frame,
+seats, pad width and delay. Each helper answers its front's HELLO with T_LOAD of that disc (a pick of its own, as
+PICK does; a MiSTer's core is reloaded). Each points its lockstep at a session file under the session's folder: the
+host's names the recording (`replay`, *Recorded inputs*), and `.hold` beside it is the stop frame, or the
+recording's end when that comes first. At that frame the host stops every console through the "host switches the
+game" end (LS_RESET), naming the link test disc. The console then gets T_LOAD of SBLINK, and linktest is identified
+again with the same session. The EXIT step is judged then: the game started and stopped at its planned frame.
+Recordings are `<id>.lsrec` in `--lab-recordings`; only the host reads one. A front that is not back within the
+step's budget fails the step, which goes again once at the end; a late front is still sent back to linktest.
 
 ### Asking, picking and the match rule (decision 4)
 

@@ -1,8 +1,3 @@
-"""The user's own disc image as tracks, for making an Aether Online disc (Core/Online/SourceImage.cs, held to the same
-answers by contract/fixtures/source_images.json): a .cue with split tracks (Redump), a .cue with one merged .bin (cut
-where Redump cuts: a track starts at its INDEX 00, else its INDEX 01), a .ccd with its .img (CloneCD), and a TOSEC .iso
-(Track 01's 2,048-byte user data, each sector rebuilt as a raw Mode 1 sector). Only reads the user's files. The made disc
-is always split as Redump's, so made_cue() is right whatever size the patch makes Track 01."""
 from __future__ import annotations
 
 import re

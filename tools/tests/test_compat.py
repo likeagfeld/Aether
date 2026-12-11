@@ -46,10 +46,6 @@ def test_only_confident_rows(tmp_path):
 
 
 def test_multiple_reports_kept_single_report_dropped_and_named():
-    """Review fix round 1 (Important 2): the real dataset's confidence vocabulary is `confirmed` / `multiple
-    reports` / `single report`, not `confirmed` / `likely`. Shinobi Legions ("multiple reports", two independent
-    corroborating sources) must be kept; Street Fighter Alpha 2 ("single report", one inconsistent source) must be
-    dropped, and named in the report list, same as an unrecognized-peripheral row would be."""
     data = json.loads(CTRL.read_text(encoding="utf-8"))
     notes: list[str] = []
     rows = compat.load_controller(data, report=notes)
@@ -60,9 +56,6 @@ def test_multiple_reports_kept_single_report_dropped_and_named():
 
 
 def test_igr_bad_sets_noigr_compat_flag(tmp_path):
-    """a loader JSON row's "igr": "bad" sets OM_CF_NOIGR (0x20, gamesdb.h) -- menu/src/loader.c's
-    om_igr_want then forces the in-game reset off for that key regardless of the global or per-game setting. No
-    titles are known-bad yet; this is only the plumbing, exercised with a synthetic row."""
     lj = tmp_path / "l.json"
     lj.write_text(json.dumps({"source": "s", "fetched": "x",
                               "games": [{"product": "MK-81045", "region": "U", "title": "t", "loader": "jhl",
@@ -97,23 +90,18 @@ GAMESDB = ROOT / "build" / "db" / "GAMES.DB"
 
 
 def test_compat_rows_land_on_the_key_the_matcher_gives_the_disc():
-    """2026-11-24 hardware (Panzer Dragoon Saga black-screens under Auto): the compat data says product "MK-81307" is
-    JHL-only, but GAMES.DB's keys are "81307" (US) and "MK81307-50" (PAL) -- the record the §6 matcher resolves that
-    disc to. Each row must land there, by its own area: the US rows on 81307, the E rows on MK81307-50."""
+    """Each row must land there, by its own area: the US rows on 81307, the E rows on MK81307-50."""
     db = gamesdb.write_gamesdb([gamesdb.GameRecord(key=k, title_en="Panzer Dragoon Saga", region_flags=f)
                                 for k, f in (("81307", 4), ("MK81307-50", 8), ("GS-9076", 1))], [], {}, 20261124)
     data, n = compat.fill_compat(db, compat.load(LOADER, None))
     recs = {r.key: r for r in gamesdb.read_gamesdb(data)[0]}
     assert recs["GS-9076"].loader_hint == 1
-    # 2026-11-30: our own rows (area "*") make the mask 0, which every area passes
     assert recs["81307"].loader_hint == 1 and (not recs["81307"].compat_regions or recs["81307"].compat_regions & 4)
     assert recs["MK81307-50"].loader_hint == 1 and         (not recs["MK81307-50"].compat_regions or recs["MK81307-50"].compat_regions & 8)
 
 
 @pytest.mark.skipif(not GAMESDB.is_file(), reason="build/db/GAMES.DB not built on this machine")
 def test_every_compat_product_lands_on_a_gamesdb_record():
-    """Every product of loader_compat.json, controller_compat.json and save_tools.json resolves, through the same §6
-    matcher a disc goes through, to a GAMES.DB record -- except the ones named here, which have no record at all."""
     recs, _, aliases = gamesdb.read_gamesdb(GAMESDB.read_bytes())
     from omsat.match import Matcher
     m = Matcher([r.key for r in recs], aliases)
@@ -131,10 +119,8 @@ def test_every_compat_product_lands_on_a_gamesdb_record():
                 assert k in hinted, (p, a, k)
 
 
-# Measured 2026-11-24 against build/db/GAMES.DB after Task 18e (2,112 records: the sheet, the libretro DAT, the disc
-# aliases of tools/data/gamesdb/disc_aliases.json and the save-tool records): the §6 matcher gives these product codes
-# no key. All four are placeholders many homebrew discs share (Kai matches them by IP CRC, not by code), so a GAMES.DB
-# record for any of them would put one title on unrelated discs. (Before Task 18e: 17 of 91 had no key.)
+# All four are placeholders many homebrew discs share (Kai matches them by IP CRC, not by code), so a GAMES.DB
+# record for any of them would put one title on unrelated discs.
 NOT_IN_GAMESDB = {"T-99901G", "T-81", "_UNKNOWN", "MINESWPR"}
 
 
@@ -162,9 +148,6 @@ def _fixture_fill(tmp_path):
 
 
 def test_per_disc_rules_match_the_shared_fixture(tmp_path):
-    """2026-11-25 hardware: the user's Mortal Kombat II (USA), region-patched to area J, black-screened under Auto
-    (CWX) -- Kai's T-8103H row is area U. contract/fixtures/compat_cases.json (also run by the Card Manager's
-    CompatTests): Kai's IP CRC first, then product + area, then the product alone; our override rows ahead of all."""
     from omsat import iphdr
     spec, ents, sids, recs, report = _fixture_fill(tmp_path)
     for c, e in zip(spec["cases"], ents):
@@ -176,7 +159,6 @@ def test_per_disc_rules_match_the_shared_fixture(tmp_path):
 
 
 def test_mortal_kombat_ii_area_j_is_kais_crc():
-    """The real header in the fixture: T-8103H, area J, and Kai's CRC 78A37A80 (the loader_compat.json U row's)."""
     from omsat import iphdr
     c = json.loads(FIX.read_text(encoding="utf-8"))["cases"][0]
     s = iphdr.parse_system_id(bytes.fromhex(c["raw_hex"]))
@@ -203,10 +185,6 @@ PDS_KEYS = (("81307", 4), ("MK81307-50", 8), ("GS-9076", 1), ("700-0012-PM", 8))
 
 
 def test_panzer_dragoon_saga_is_jhl_for_every_release_and_disc_area():
-    """2026-11-30 user decision, hardware-verified (cheats, In Game Reset and lid disc swaps all work under JHL): every
-    Panzer Dragoon Saga release defaults to JHL, "JHL (database)". Kai's rows carry the U/E/JT areas only, so a disc
-    with no area letters (the debug-menu build), a region-patched disc or the 700-0012-PM release read "CWX (auto)".
-    Our override rows (area "*") give each record mask 0, so the menu's region gate (om_gdb_compat) passes any disc."""
     db = gamesdb.write_gamesdb([gamesdb.GameRecord(key=k, title_en="Panzer Dragoon Saga", region_flags=f)
                                 for k, f in PDS_KEYS], [], {}, 20261130)
     recs = {r.key: r for r in gamesdb.read_gamesdb(compat.fill_compat(db, compat.load(LOADER, None))[0])[0]}
@@ -229,10 +207,7 @@ def test_panzer_dragoon_saga_discs_take_our_override_row():
 
 
 def test_every_pad_note_reaches_the_card_whole():
-    """2026-11-30 hardware (Golden Axe - The Duel, USA): Launch Options' Pad note read "Use a standard pad: the 3D pad
-    sends it to the" -- the card stores at most NOTE_MAX (46) bytes (SPEC §5.3, Compat.cs NoteMax) and the 56-byte
-    warning_text was cut there, mid-sentence, for every place the menu shows it (the Pad row, the details card's
-    "PAD:" line, the pre-launch warning). Every confident note must fit, so what the card holds is the whole text."""
+    """Every confident note must fit, so what the card holds is the whole text."""
     rows = json.loads(CTRL.read_text(encoding="utf-8"))
     got = compat.load_controller(rows)
     for row in rows:
@@ -242,8 +217,6 @@ def test_every_pad_note_reaches_the_card_whole():
 
 
 def test_compat_filled_tells_a_raw_gamesdb_from_a_card_built_one(tmp_path):
-    """2026-11-30: a raw build/db/GAMES.DB copied onto a card (no card-build compat fill) showed Panzer Dragoon Saga as
-    "CWX (auto)". compat.filled() says whether the fill ran, so an install can refuse or warn."""
     raw = _db(["MK-81045", "81307", "GS-9001"])
     assert compat.filled(raw) is False
     data, n = compat.fill_compat(raw, compat.load(LOADER, CTRL))

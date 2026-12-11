@@ -35,8 +35,7 @@ static const char *const k_area_name[8] = { "Japan", "Asia", "USA", "Brazil", "K
                                             "Latin America" };
 
 void om_area_codes(const om_lib_entry *e, const om_game *g, const om_sysid *ip, char out[9])
-{   /* IP.BIN's area string when it is known (it has K, A and L); otherwise the GAMES.DB / LIBRARY.IDX region bits
-     * J0 T1 U2 E3 B4, put in the same canonical order */
+{
     static const char bit_letter[5] = { 'J', 'T', 'U', 'E', 'B' };
     uint8_t bits = (g && g->region) ? g->region : e->area ? e->area : ip ? ip->area_flags : 0;
     uint32_t n = 0, i, j;
@@ -56,8 +55,7 @@ void om_area_codes(const om_lib_entry *e, const om_game *g, const om_sysid *ip, 
 }
 
 char om_primary_area(const om_lib_entry *e, const om_game *g, const om_sysid *ip)
-{   /* the region sort's group (libsort.c om_region_bits / om_region_primary); the IP.BIN's area string only when there
-     * are no region bits at all, so a row's flag never changes when the game's IP.BIN is loaded on selection */
+{
     uint8_t p = om_region_primary(om_region_bits(e, g));
     char codes[9];
     if (p < 5)

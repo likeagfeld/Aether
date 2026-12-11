@@ -18,12 +18,16 @@ typedef enum { NLC_NONE = 0, NLC_OK, NLC_ERROR, NLC_CONNECT, NLC_NO_CARRIER } nl
 /* One command line (CR added). info gets the text after "*NLx: " if such a line came.
  * NO CARRIER is not taken as the answer; it is returned only if nothing else came in 2 s. */
 nlc_result_t nlc_cmd(const char* cmd, char* info, int info_max);
+/* The same; text (if not 0) also gets every line the modem sent until the answer, each ending in '\n', cut to fit. */
+nlc_result_t nlc_cmd_text(const char* cmd, char* info, int info_max, char* text, int text_max);
 
 /* Hayes escape with 1.3 s guard times; peer bytes and the OK are discarded. */
 void nlc_escape(void);
 
-/* Before every dial of the helper, with the library open: AT, then ATZ. Returns ATZ's result; *at_ok AT's.
- * Without ATZ a real NetLink keeps what power-on or the last program left, and connects slower. */
+/* Before every dial of the helper, with the library open: AT until OK (at most NLC_AT_WAIT_SECS), then ATZ.
+ * Returns ATZ's result; *at_ok whether AT got its OK. Without ATZ a real NetLink keeps what power-on or the last
+ * program left, and connects slower; right after a hang-up it can miss the first AT. */
+#define NLC_AT_WAIT_SECS 12u
 nlc_result_t nlc_modem_reset(bool* at_ok);
 
 void nlc_drain(void);

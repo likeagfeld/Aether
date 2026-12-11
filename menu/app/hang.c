@@ -1,9 +1,4 @@
-/* menu/app/hang.c -- see hang.h. BSD-3-Clause.
- * The V-blank hook's stack, as measured (Mednafen, a forced spin in the popup's key path, the hook called by SGL's
- * V-blank handler, LIBSGL.A): at om_hang_vbl's entry @(96,r15) is the interrupted PC (the CPU pushed SR, then PC:
- * SH7604 section 4.3.2), @(56,r15) the interrupted PR (the handler's own push, its GBR 0x060FFC00 one word below) and
- * r15 + 104 the interrupted stack; the screen read PC 060176A4 (inside the spin), PR 06017668 and SP 060FF9C8, each the
- * savestate's own value. SGL's code is the same on the console, so the offsets are too. */
+/* menu/app/hang.c -- see hang.h. BSD-3-Clause. */
 #include "sgl.h"
 #include "satiator.h"
 #include "audio.h"
@@ -52,18 +47,13 @@ static __attribute__((cold, noinline, optimize("Os"))) void show(const uint32_t 
     om_hang_clr = !sp;
 }
 
-/* rows 5..21 (live test 2026-12-03): the last 16 Satiator commands, oldest first -- CR1 and the end of what went up
- * with a buffer upload (a path's file name) -- then the files open now and at most; on: drawn, else blanked. With the watchdog's show, and while
- * L + Z are held (om_hang_check), so a screen that is only stuck (a launch that never starts) shows them too */
+/* With the watchdog's show, and while L + Z are held (om_hang_check), so a screen that is only stuck (a
+ * launch that never starts) shows them too */
 static __attribute__((cold, noinline, optimize("Os"))) void trace(int on)
 {
     uint32_t v[4];
     char lab[12];
     int i;
-    /* row 4 (satiator.h s_diag): timeouts, the longest completed wait's CR1 word (high half) and the last timeout's (low
-     * half), that wait in polls (~1.4 us each, HWF-54), commands completed -- a stall that timed out (SAT_HIRQ_WAIT_CAP
-     * polls, ~28 s) against one that was only slow, which command was slow; with the trace, during a stall's show or
-     * while L + Z are held (stall.h om_stall_view_step), blanked after */
     v[0] = s_diag.tmo; v[1] = (uint32_t)s_diag.max_cmd << 16 | s_diag.tmo_cmd; v[2] = s_diag.max_polls; v[3] = s_diag.ok;
     row(4, "SAT", v, on ? 4 : 0);
     for (i = 0; i < S_CMDLOG_N; i++) {
@@ -84,8 +74,8 @@ __attribute__((cold, noinline, optimize("Os"))) void om_hang_reclear(void)
     row(2, "", 0, 0);
 }
 
-/* hardware 2026-11-27: one Satiator command held ~2.5 s. Row 2 says so while it waits (stall.h's hint), and is blanked
- * when it answers -- the clear written again from the main loop, as the HANG's (om_hang_clr) */
+/* Row 2 says so while it waits (stall.h's hint), and is blanked when it answers -- the clear written again
+ * from the main loop, as the HANG's (om_hang_clr) */
 static __attribute__((cold, noinline, optimize("Os"))) void busy_row(int on)
 {
     if (on) om_text_put(0, 2, "CARD BUSY", 40);
@@ -107,11 +97,6 @@ __attribute__((optimize("Os"))) void om_hang_check(const uint32_t *sp)
     if (om_stall_view_step(&s_view, ev, pad, PER_DGT_TL | PER_DGT_TZ)) trace(s_view.on);   /* SAT row and trace */
 }
 
-/* --- the CPU exceptions ------------------------------------------------------------------------------------------
- * The CPU pushed SR, then PC (@R15 = PC, @(4,R15) = SR); address-error and illegal-instruction exceptions leave the
- * interrupt mask as it was (SH7604 section 4.1.2), so the V-blank hook goes on. Each stub pushes r0 and loads its
- * vector; the common code stores vector, PC, SR and PR in om_exc and stops there, so the frame
- * beat stops too and the watchdog shows them with its own lines (no A+B+C+Start then: the reset button). */
 __asm__(
     "    .section .text.om_exc_stubs,\"ax\",@progbits\n"
     "    .align 2\n"

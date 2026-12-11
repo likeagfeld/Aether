@@ -108,7 +108,7 @@ int om_pgs_plan(const om_pgs_state *s, om_pgs_op *ops, uint32_t cap, uint32_t *n
         add(&l, OM_OP_LOAD_DIR_TO_BRAM, OM_PGS_GENERAL);
         add(&l, OM_OP_DELETE_MARKER, "");
     } else {
-        if (s->share && !s->slot_exists)               /* Share: the game's first use gets a copy (decision 9) */
+        if (s->share && !s->slot_exists)
             add(&l, OM_OP_LOAD_DIR_TO_BRAM, OM_PGS_GENERAL);
         add(&l, OM_OP_LOAD_DIR_TO_BRAM, w);
         /* the first load takes newer general copies -- slot 0 only; slots 1-9
@@ -234,7 +234,7 @@ int om_pgs_reserved(const char name[12])
 }
 
 uint32_t om_pgs_fp(const void *list, uint32_t n, uint32_t stride, uint32_t *count)
-{   /* selection by name, so the listing's order does not matter (n <= 512: at most n^2 / 2 compares, once a launch) */
+{
     const uint8_t *b = (const uint8_t *)list;
     char last[12], best[12], nm[12];
     uint32_t i, crc = 0, c = 0;

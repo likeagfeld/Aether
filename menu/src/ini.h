@@ -7,8 +7,7 @@
 /* section is "" for the global section. A non-zero return from fn stops the walk and is returned. */
 typedef int (*om_ini_fn)(void *ctx, const char *section, const char *key, const char *value);
 int om_ini_parse(const char *text, uint32_t len, om_ini_fn fn, void *ctx);
-/* Next line of text from *pos, without CR/LF, NUL-terminated in out. 1 = a line, 0 = end, OM_E_FIELD = longer than
- * OM_INI_LINE, or the line itself contains an embedded NUL byte (pos is not advanced either way). Shared with the
- * FAVS/RECENT reader (plist.c). */
+/* 1 = a line, 0 = end, OM_E_FIELD = longer than OM_INI_LINE, or the line itself contains an embedded NUL
+ * byte (pos is not advanced either way). */
 int om_text_line(const char *text, uint32_t len, uint32_t *pos, char out[OM_INI_LINE + 2]);
 #endif

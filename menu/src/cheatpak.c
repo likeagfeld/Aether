@@ -109,8 +109,7 @@ int om_cp_find(om_cp_rd_fn rd, void *ctx, uint32_t size, const char *key, uint8_
                     return rc;
                 if (om_crc32(0, stage, el) != ec)
                     break;
-                if (el) {                              /* a good CRC over a record that does not check ends the
-                                                        * tail too, as the PC readers' (cheatpak.py read_tail) */
+                if (el) {
                     uint32_t a, b;
                     if (rec_check(stage, el, &a, &b) < 0)
                         break;
@@ -157,7 +156,7 @@ static int name_ok(const uint8_t *p, uint32_t n)
 
 int om_cp_jhl_ok(const uint8_t *rec)
 {
-    (void)rec;          /* 0.2: the JHL arm takes the dispatcher's word and trapa #7 for every record (chkai.h) */
+    (void)rec;
     return 1;
 }
 
@@ -176,9 +175,6 @@ int om_cp_notice(uint8_t flags, int jhl, int cheats_on)
     return OM_CPN_NONE;
 }
 
-/* version 3's pool, a variant cheat's block: u8 nvar, u8 kind (OM_CK_AMOUNTS), a mask per code, the ticks (TB(nvar)
- * bytes, variant v in byte v / 8, bit v % 8), with amounts AB(nvar) bytes of nibbles (variant v in byte v / 2, the low
- * nibble for an even v), then nvar variants of IW + the mask's fields each */
 #define TB(nv) (((uint32_t)(nv) + 7u) >> 3)
 #define AB(nv) (((uint32_t)(nv) + 1u) >> 1)
 static const uint8_t k_amt[OM_CH_AMOUNTS] = { 0, 1, 10, 50, 99 };   /* 0: the source's own value */
@@ -217,8 +213,6 @@ static om_ch_code code_at(const uint8_t *p)
     return c;
 }
 
-/* The one check of a record, on its bytes (om_cp_count; om_cp_decode before it fills om_ch_file): what one accepts
- * the other does. *on / *n: the cheats on / not label rows (a variant cheat is on while any variant is ticked). */
 static int rec_check(const uint8_t *rec, uint32_t len, uint32_t *on, uint32_t *n)
 {
     uint8_t cnt[OM_CH_MAX_CHEATS], fl[OM_CH_MAX_CHEATS];
@@ -247,7 +241,7 @@ static int rec_check(const uint8_t *rec, uint32_t len, uint32_t *on, uint32_t *n
         cnt[i] = c;
         fl[i] = f;
         sum += c;
-        if (!(f & (OM_CH_HEADER | OM_CH_REQ))) {         /* 0.2: a required cheat is not one of the user's */
+        if (!(f & (OM_CH_HEADER | OM_CH_REQ))) {
             ++*n;
             if (f & OM_CH_ON) ++*on;
         }

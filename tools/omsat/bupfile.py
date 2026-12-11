@@ -75,10 +75,6 @@ def slot_path(base: str, folder: str, slot: int, name: bytes) -> str:
 
 
 def prefer(a: bytes, fa: str, b: bytes, fb: str) -> bool:
-    """SPEC §5.16 duplicates: True when file a (named fa) wins over b (fb), two decoded files holding the same record
-    name in one folder. The later record date (0x28: the game's own BUP_SetDate stamp, in every writer's files); then
-    the higher save_id (0x04: Kai's counter, 0 from Save Game Copier and from us); then the file named "<record>.BUP"
-    (case-insensitive); then the smaller file name, byte order. The same rule as menu/src/bupfile.c om_bup_prefer."""
     ka = (struct.unpack(">I", a[0x28:0x2C])[0], struct.unpack(">I", a[4:8])[0])
     kb = (struct.unpack(">I", b[0x28:0x2C])[0], struct.unpack(">I", b[4:8])[0])
     if ka != kb:

@@ -25,12 +25,6 @@ int om_artpak_open(om_artpak *a, const uint8_t *buf, uint32_t buf_len, uint32_t 
     int rc = om_header_read(buf, buf_len, file_size, "OMSATART", &h);
     if (rc)
         return rc;
-    /* compare by division, never by multiplication -- h.count is an attacker-controlled
-     * u32 read straight from the file (om_fmt.c om_header_read), and `48u * h.count` wraps mod 2^32
-     * for count near 89,478,486 (48*89478486 mod 2^32 == 32), which could slip a small, in-range,
-     * CRC-valid table_size past this guard while a->count stays huge; the sortedness loop below would
-     * then read far out of bounds. h.table_size is already bounded (<= file_size and <= buf_len, via
-     * om_in_range in om_header_read), so table_size/48u cannot overflow; only the division form is safe. */
     if (h.table_size % 48u != 0 || h.table_size / 48u != h.count)
         return OM_E_TABLESIZE;
     if (h.data_off % OM_SECTOR)
@@ -81,9 +75,7 @@ static int find_with(const om_artpak *a, const char *key, uint8_t disc, uint8_t 
 int om_artpak_cover(const om_artpak *a, const char *key, uint8_t disc, om_art_entry *e) { return find_with(a, key, disc, OM_ART_HERO, e); }
 int om_artpak_jp(const om_artpak *a, const char *key, uint8_t disc, om_art_entry *e) { return find_with(a, key, disc, OM_ART_JP, e); }
 
-/* Requires that `sector` already passed om_art_check() for its entry: om_art_check (via blob_ok)
- * is what bounds a sector number (< 0x00200000) before any multiply by OM_SECTOR is done, so this
- * function performs no bounds check of its own and must not be called on an unchecked sector. */
+/* Requires that `sector` already passed om_art_check() for its entry. */
 uint32_t om_art_blob_pos(const om_artpak *a, uint32_t sector) { return a->data_off + sector * OM_SECTOR; }
 
 uint32_t om_art_blob_len(const om_art_entry *e, int kind)

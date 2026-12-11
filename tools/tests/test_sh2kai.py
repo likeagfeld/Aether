@@ -1,7 +1,3 @@
-"""Pseudo Saturn Kai's cheat bootstrap and in-RAM handler (menu/launcher/kai/*.s), their assembled bytes
-run on the SH-2 model (tools/omsat/sh2kai.py) from the trapa a master code plants: the handler's semantics against
-simulated memory, the bootstrap's register save/restore, the displaced instruction and the return. sbuild.check_chkai
-requires the linked LAUNCHER.BIN copies to equal these bytes, and reruns run_trap on them."""
 import sys
 from pathlib import Path
 
@@ -159,10 +155,6 @@ def test_guard_bytes():
     assert g[0x44:0x48] == bytes.fromhex("12345678") and g[0x48:0x4C] == bytes.fromhex("06000914")
     print(g.hex())
 
-
-# --- the JHL trapa (0.2, the sweep, Mednafen 2026-11-30): Panzer Dragoon Saga writes VBR slot 5 (0x06000014 ->
-# 0x06003036, its own IP's code, later game data) after the arm; trapa #5 then ran into it and the game's exception
-# loop. Under JHL the launcher arms trapa #7 at 0x06000914 for every record (chkai.h OM_CHK_JHL_*, cheatpak.JHL_*) ----
 
 PDS_VEC5 = {0x06000014: 0x06003036}
 

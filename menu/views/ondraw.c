@@ -1,7 +1,4 @@
-/* menu/views/ondraw.c -- see ondraw.h. Positions are the canvas boards' (960x672) divided by 3; the faces are the
- * menu's (small 14 px lines, title 18 px), so two-line rows are 22-26 px where the boards' are 18. The glyph set is
- * ASCII, middle dot, single angle quote and ellipsis: ticks, rings and bars are quads. Written small (ONLINE.BIN's
- * 52 KB holds the client too): one pen for the text, one list for every list screen. BSD-3-Clause. */
+/* menu/views/ondraw.c -- see ondraw.h. BSD-3-Clause. */
 #include <string.h>
 #include "anim.h"
 #include "art.h"
@@ -35,8 +32,7 @@ char om_ondraw_why[40];
 #define POOL0 OM_VRAM_SAVER
 #define POOL1 OM_VRAM_VERTAG_L
 enum { K_T, K_W, K_M, K_S, K_N };
-static const uint8_t k_order[K_N] = { K_T, K_M, K_S, K_W };   /* the pool's order: W 3.. and the badges lie past the
-                                                         * interstitial's logo and lines (0x32A00), the connect screen's */
+static const uint8_t k_order[K_N] = { K_T, K_M, K_S, K_W };
 #define NT 2
 #define NW 6
 #define NM 16
@@ -51,7 +47,7 @@ typedef char pool_fits[NT * SLOT(224u, 18u) + NW * SLOT(304u, 14u) + NM * SLOT(1
 static uint8_t s_next[K_N], s_alloc;         /* s_alloc: 1 the slots are made, 2 they did not fit */
 static const om_icon *s_bico[7];
 static uint32_t s_last;
-static uint8_t s_con;                                   /* the last frame was the connect screen */
+static uint8_t s_con;
 static const om_style *S;
 static uint16_t s_vis, s_base;
 
@@ -96,8 +92,6 @@ static void rect(int x0, int y0, int x1, int y1, uint16_t col, int z)
 {
     om_v1_quad(x0, y0, x1, y1, col | 0x8000u, 0, 0, ZZ(z));
 }
-/* one quad: a frame's 240 VDP1 commands (v1.c OM_V1_MAX) are shared with the menu, which still draws its library
- * under the body (measured: a room with a dialog ran out at two quads a pill) */
 #define pill rect
 static void box(int x0, int y0, int x1, int y1, uint16_t fill, uint16_t edge)
 {   /* a panel: its 1 px edge, then its fill */
@@ -169,9 +163,7 @@ static void tile(int x0, int y0, int x1, int y1)
     rect(x0 + 1, y0 + 1, x1 - 1, y1 - 1, RGB(0x282830), ZO_DECO - 1);
 }
 static void thumb(int x0, int y0, int x1, int y1, uint16_t lib)
-{   /* a room's game's cover (lib: LIBRARY.IDX entry + 1) inside the stand-in's box, kept to its shape: only when the art
-     * cache holds it (art.c om_art_thumb: no load from here; onnet.c asks for the selected row's and its neighbours');
-     * else the stand-in */
+{
     uint32_t tex;
     int tall, d;
     if (!lib || !om_art_thumb((uint16_t)(lib - 1u), &tex, &tall)) { tile(x0, y0, x1, y1); return; }
@@ -199,8 +191,7 @@ static const char *game_of(const om_onui *u, const om_odlobby *l)
 }
 
 /* --- header chip, crumb, button bar ---------------------------------------------------------------------------- */
-#define CHIP_X1 266                                     /* the chip's right edge: 14 px clear of the clock (hardware
-                                                         * 2026-12-03: 8 px read as touching it) */
+#define CHIP_X1 266
 static void chip(const om_onui *u, const om_odlobby *l)
 {
     char t[40], *o = t;
@@ -221,8 +212,7 @@ static void chip(const om_onui *u, const om_odlobby *l)
     pen(mix(k, 0xFFFF, 150), f);
     s_clip = 100;
     w = tx(s_con ? K_W : K_M, t, x0 + 14, 22);          /* the connect screen: a slot past the scene's logo */
-    if (u->sess.in_room && u->sess.st == OM_SS_ONLINE && !l->checking) {   /* "In room ·" stays, the game scrolls when cut (hardware
-                                                         * 2026-12-02: "SATURN BO..." cut off) */
+    if (u->sess.in_room && u->sess.st == OM_SS_ONLINE && !l->checking) {
         pen(mix(k, 0xFFFF, 150), f);
         s_clip = (int16_t)(100 - w);
         s_mq = 1;
@@ -238,15 +228,14 @@ static void crumb(const char *a, const char *b)
     tx(K_W, t, 12, 45);
 }
 
-static const om_icon *const k_ico[6] = { &om_icon_badge_c, &om_icon_badge_x, &om_icon_badge_y, &om_icon_badge_z,
-                                         &om_icon_badge_r, &om_icon_badge_st };
+/* OM_HK_* below R is the action whose default button is that key */
+typedef char hk_acts[(int)OM_HK_C == (int)OM_ACT_INFO && (int)OM_HK_Z == (int)OM_ACT_FILTER ? 1 : -1];
 static const om_icon *bico(uint8_t key)
-{   /* OK and Back: the user's buttons (folders.c phys_ok_back) */
-    return key == OM_HK_OK ? om_act_badge(OM_ACT_OK) : key == OM_HK_BACK ? om_act_badge(OM_ACT_BACK) : k_ico[key - OM_HK_C];
+{
+    return key == OM_HK_ST ? &om_icon_badge_st : om_act_badge(key == OM_HK_R ? OM_ACT_PGDN : key);
 }
 static void hintbar(const om_onui *u)
-{   /* the boards' bar: a dark band, each key's badge (Start green, Disconnect red) and its word; the words are one
-     * texture, spaced so each badge sits in the blanks before its word */
+{
     om_hint h[7];
     char t[96], *o = t;
     uint8_t n = om_hints(u, h), i, k, sp = (uint8_t)sw(" ");
@@ -281,9 +270,6 @@ static void title(const char *t)
     tx_face(K_T, OM_FACE_TITLE, t, 50, 58, 0);
 }
 
-/* the connect screen (OM_SC_CONNECT): the start-up interstitial's scene (the resident interstitial.c draws it, the menu
- * blended its logo when the screen opened), a status line a step, the bar a quarter a step (modem, DreamPi or PC,
- * lobby, name), a failure in place with A Try again | B Back below */
 static void dialing(const om_onui *u)
 {
     static const char *const k_busy[3] = { "Looking for the modem" ELL, "Calling your DreamPi or PC" ELL,
@@ -296,14 +282,53 @@ static void dialing(const om_onui *u)
     om_istl_online_draw(f ? "NOT CONNECTED" : "GETTING YOU ONLINE", line, (uint32_t)(f ? at : at + 1) * 1024u);
 }
 
-/* the name keyboard (OM_SC_NAME): the name in its box with the cursor, then one text slot a key row (letter-spaced, the
- * highlighted key ringed: no fill under a glyph's blend) and the < > Delete Done caps */
 #define KEY_TR 96                                       /* the key rows' letter spacing (track8): about 19 px a key */
 static int key_x(const char *row, int c)
 {   /* the pen x of key c in a row drawn from x 68 (the spacing comes before every key but the first) */
     char p[11];
     memcpy(p, row, (size_t)c); p[c] = 0;
     return c ? 68 + om_uf_width_tracked(&om_face_small, p, KEY_TR) + KEY_TR / 8 : 68;
+}
+/* the name field: a sprite a letter from glyphs uploaded once, never a texture rewritten while VDP1 may draw it */
+static uint16_t s_gofs[OM_KEY_LT + 1];                  /* each key's glyph texture (then '-'), VRAM offset / 8 */
+static uint8_t s_gok;
+static om_ut s_glut;
+static void name_glyphs(void)
+{
+    uint32_t at = OM_VRAM_NAMEG_A, end = OM_VRAM_NAMEG_A_END;
+    uint8_t px[16 / 2 * 18];
+    unsigned i;
+    for (i = 0; i <= OM_KEY_LT; i++) {
+        const om_glyph *g = &om_face_title.g[(i < OM_KEY_LT ? om_onui_keys[i] : '-') - 0x20];
+        unsigned w8 = (g->w + 7u) & ~7u, sw = (g->w + 1u) >> 1, r, n = w8 / 2u * g->h;
+        if (at + n > end) { at = OM_VRAM_NAMEG_B; end = OM_VRAM_NAMEG_B_END; }
+        memset(px, 0, sizeof px);
+        for (r = 0; r < g->h; r++) memcpy(px + r * (w8 / 2u), om_face_title.bits + g->off + r * sw, sw);
+        om_v1_write_bytes(at, px, n);
+        s_gofs[i] = (uint16_t)(at >> 3);
+        at += (n + 7u) & ~7u;
+    }
+    s_glut.lut = OM_VRAM_NAMEG_LUT;
+    s_glut.lut_ok = 0;
+    s_gok = 1;
+}
+static void name_field(const char *s, int x, int base, uint16_t bg)
+{
+    int pen8 = 0, i;
+    if (!s_gok) name_glyphs();
+    om_ut_colors(&s_glut, c[C_TXT], bg, s_vis);
+    for (i = 0; s[i]; i++) {                             /* a name set elsewhere (RF-EMU) keeps its place: a letter
+                                                         * with no glyph here is a blank of its width */
+        const char *k = strchr(om_onui_keys, s[i]);
+        int j = k ? (int)(k - om_onui_keys) : s[i] == '-' ? OM_KEY_LT : -1;
+        const om_glyph *g;
+        if (s[i] < 0x20 || s[i] > 0x7E) continue;
+        g = &om_face_title.g[s[i] - 0x20];
+        if (i) pen8 += 16;
+        if (j >= 0 && g->w) om_v1_sprite(x + ((pen8 + 4) >> 3) + g->xoff, base + g->yoff, (uint32_t)s_gofs[j] << 3,
+                               (g->w + 7) & ~7, g->h, OM_VRAM_NAMEG_LUT, 0, ZZ(ZO_TXT));
+        pen8 += g->adv8;
+    }
 }
 static void naming(const om_onui *u)
 {
@@ -315,12 +340,7 @@ static void naming(const om_onui *u)
     crumb(ren ? "Settings " ARR " Online" : "Online" DOT "first time", 0);
     if (!u->dl) title(ren ? "Your name" : "Pick a name");   /* a dialog takes the title face's other slot */
     box(50, 64, 270, 87, nb, c[C_ACC2]);
-    if (s_next[K_T] < NT) {
-        om_ut *t = &s_t[s_next[K_T]++];
-        om_ut_text_tracked(t, OM_FACE_TITLE, u->edit, 16);
-        om_ut_colors(t, c[C_TXT], nb, s_vis);
-        om_ut_draw_base(t, 57, 82, 0, ZZ(ZO_TXT));
-    }
+    name_field(u->edit, 57, 82, nb);
     memcpy(p, u->edit, u->cur); p[u->cur] = 0;
     x = 57 + om_uf_width_tracked(&om_face_title, p, 16);
     rect(x, 68, x + 1, 84, c[C_ACC2], ZO_DECO);
@@ -450,9 +470,7 @@ static void lobby(const om_onui *u, const om_odlobby *l)
         pen(c[C_TXT], lf);
         i = tx(K_M, "Opponent not on Aether?", 20, 188);
         pen(c[C_LIT], lf);
-        tx(K_M, "XBAND & NetLink", 28 + i, 188);   /* the folder it opens (2026-12-03: the old words, and "XBAND & NetLink
-                                                   * games", did not fit beside "Opponent not on Aether?"); a medium slot: the
-                                                   * Lobby's 4 room lines, crumb and bar take the 6 wide ones */
+        tx(K_M, "XBAND & NetLink", 28 + i, 188);
         pen(c[C_ACC2], lf);
         s_al = 1;
         tx(K_M, "Open folder " ARR, 300, 188);
@@ -540,7 +558,7 @@ static void list(const om_onui *u, const om_odlobby *l, int y0, int x0, int x1, 
 
 static int s_cx;                                        /* the next chip's x */
 static void chiplet(const char *const *kv, int x, int y)
-{   /* "ROOM Public": the caption in the accent, the value in white, on a dark tab; x < 0: after the last one */
+{
     uint16_t f;
     int w = sw(kv[0]) + sw(kv[1]) + 12;
     if (x < 0) x = s_cx;
@@ -555,8 +573,7 @@ static void chiplet(const char *const *kv, int x, int y)
 }
 
 static void cover(void)
-{   /* the room's game's cover (art.c: onnet.c asks for it with om_art_want_lib), a 30x46 box; the stand-in while it
-     * loads, when the game is not in the library, or for square art's want of a tall box */
+{
     uint32_t tex;
     int w, h, tall;
     if (om_art_want_lib && om_art_shows((uint16_t)(om_art_want_lib - 1u)) && !om_art_loading() &&
@@ -567,7 +584,7 @@ static void cover(void)
 }
 
 static void head(const om_onui *u, const om_odlobby *l, const char *const *ch, int n)
-{   /* a room's head: the cover, the game, the chips (ROOM Public, INPUT DELAY ...) */
+{   /* a room's head: the cover, the game, the chips (IN ROOM 2 / 16, SAVE Host's) */
     int i;
     cover();
     pen(c[C_TXT], bgat(60, 54));
@@ -577,13 +594,7 @@ static void head(const om_onui *u, const om_odlobby *l, const char *const *ch, i
     for (i = 0; i < n; i++) chiplet(ch + 2 * i, i ? -1 : 50, 65);
 }
 
-/* the room's people (2026-12-03, the wait line; the user picked the panels): the seats on the left panel; on the right
- * the places after them (onui.c om_onui_room_nth) in their groups, NEXT UP (the wait line, numbered), WATCHING (an
- * eye), INVITED, each with its count. Every row ends in the same column: its signal bars and ping ("--" before one
- * has come). A list longer than its rows scrolls slowly upward and loops, paused while the cursor is in it; a name
- * longer than its room scrolls sideways while selected (the menu's marquee, tx s_mq). Every row is one text slot and
- * quads; the ping's digits are shared glyph sprites (s_dg), so 16 people do not run the text slots out. Z ties draw
- * in submission order: the rows, then the lists' masks over what scrolled past their windows, then the captions. */
+/* Every row ends in the same column: its signal bars and ping ("--" before one has come). */
 #define PING_W 24                                       /* the column: 3 bars (8 px), a gap, "120" or "--" */
 static const char *const k_grp[3] = { "NEXT UP", "WATCHING", "INVITED" };
 static int grp_of(const om_member *p) { return p->role == OM_RM_INVITED ? 2 : p->queue ? 0 : 1; }
@@ -658,13 +669,10 @@ static void member_row(const om_room *r, int m, int k, int x, int y, int w, int 
     pen(sel || !g ? c[C_TXT] : c[C_LIT], f);
     s_clip = (int16_t)(w - 4 - e - PING_W - 1);
     s_mq = (uint8_t)sel;
-    tx(sel ? K_M : ks(), t, x + 4 + e, y + 9);           /* the selected one a medium slot: its whole name, which
-                                                         * then scrolls sideways (a small slot's 80 px cut it) */
+    tx(sel ? K_M : ks(), t, x + 4 + e, y + 9);
     ping_col(x + w, y, y + 9, p->ping, f);
 }
-/* group g (n people, places k0..) as a list window of rows from y: still when it fits or the cursor is in it (the
- * cursor's row kept in view), else scrolling upward a pixel every SCROLL_F frames and looping with a row's gap.
- * Returns the window's height; the window is masked above and below afterwards (lists_mask). */
+/* Returns the window's height; the window is masked above and below afterwards (lists_mask). */
 #define SCROLL_F 5u
 static int s_win[3][2], s_nwin;                         /* the windows drawn this frame (y0, y1), for their masks */
 static int group_list(const om_room *r, int g, int n, int k0, int y, int rows, int sel)
@@ -703,6 +711,34 @@ static void lists_mask(int top, int bottom)
     }
     if (y <= bottom) rect(201, y, 307, bottom, c[C_BOX], ZO_TXT);
 }
+/* the room's settings, the host's to change (onui.h OM_RROW_*), everyone's to read: option rows in the head's right
+ * column, the caption left and the value right as Aether's other option rows */
+static void setting(const om_onui *u, uint8_t row, const char *k, const char *v, int y)
+{
+    uint16_t f;
+    if (u->is_host && u->sel == row) f = selbar(200, y, 308, y + 14);
+    else rect(200, y, 308, y + 14, (f = mix(bgat(254, y + 7), BLACK, 120)), ZO_PANEL);
+    pen(c[C_ACC2], f);
+    tx(K_S, k, 204, y + 11);
+    pen(c[C_TXT], f);
+    s_al = 1;
+    tx(K_S, v, 304, y + 11);
+}
+
+/* the waiting area's button, on top of its panel as a seat is in its own: where A takes us (onui.c om_onui_wait_label) */
+#define WAIT_Y1 114
+static void wait_btn(const om_onui *u)
+{
+    const char *w = om_onui_wait_label(u);
+    uint16_t f;
+    if (!w) return;
+    if (u->sel == OM_RROW_WAIT) f = selbar(204, 102, 304, WAIT_Y1 - 1);
+    else rect(204, 102, 304, WAIT_Y1 - 1, (f = mix(c[C_BOX], c[C_ACC2], 34)), ZO_DECO);
+    pen(c[C_TXT], f);
+    s_al = 2;
+    tx(K_W, w, 254, WAIT_Y1 - 3);
+}
+
 /* our own place as a chiplet under the room's chips: YOU 2nd in line / YOU next up / YOU watching / YOU P3 */
 static void me_chip(const om_onui *u)
 {
@@ -722,27 +758,27 @@ static void me_chip(const om_onui *u)
 static void room(const om_onui *u, const om_odlobby *l)
 {
     const om_room *r = &u->room;
-    const char *ch[8] = { "ROOM", 0, "DELAY", om_onui_dmode_name(r->dmode), "IN ROOM", 0, "SAVE", "Host's" };
+    const char *ch[4] = { "IN ROOM", 0, "SAVE", "Host's" };
     char t[24], in[8];
     int seats = r->g.seats > OM_SEATS_MAX ? OM_SEATS_MAX : r->g.seats, n[3] = { 0, 0, 0 }, y, g, k0, i;
     int cols = seats > 5 ? 2 : 1, rows = (seats + cols - 1) / cols, pitch = 79 / (rows ? rows : 1), cw, s, wr[3];
     uint8_t xs;
     int xm = om_onui_room_at(u, u->sel, &xs), sel = xs == 0xFFu ? xm : -1;
     om_od_num(cat(om_od_num(in, om_room_in_room(r)), " / "), OM_ROOM_SLOTS);   /* the helper's cap (ROOM_MEMBERS 16) */
-    ch[1] = r->priv ? "Private" : "Public";
-    ch[5] = in;
+    ch[1] = in;
     cat(cat(t, om_room_host(r)), "'s room");
     crumb("Online " ARR " ", t);
-    head(u, l, ch, 3);
-    if (om_room_in_room(r) > 1) chiplet(ch + 6, 308 - 12 - sw(ch[6]) - sw(ch[7]), 81);   /* SAVE */
+    head(u, l, ch, om_room_in_room(r) > 1 ? 2 : 1);       /* SAVE: with others in */
+    setting(u, OM_RROW_PRIV, "ROOM", r->priv ? "Private" : "Public", 65);
+    setting(u, OM_RROW_DELAY, "DELAY", om_onui_dmode_name(r->dmode), 81);
     if (u->mv) {                                            /* the host's "Move to a seat": which seat */
         pen(c[C_AMB], bgat(80, 88));
-        s_clip = 150;
+        s_clip = 146;
         cat(cat(t, "Pick a seat for "), r->m[u->mv - 1].name);
         tx(K_W, t, 50, 93);
     } else if (u->news_n && u->news) {                      /* the room's news (onglue.c our_room), for a few seconds */
         pen(c[C_AMB], bgat(80, 88));
-        s_clip = 185;
+        s_clip = 146;                                       /* clear of the settings column */
         s_mq = 1;
         tx(K_W, u->news, 50, 93);
     } else
@@ -757,24 +793,25 @@ static void room(const om_onui *u, const om_odlobby *l)
         int cx = 16 + (s - 1) % cols * cw, cy = 114 + (s - 1) / cols * pitch;
         seat_cell(u, s, cx, cy, cx + cw - 4, cy + pitch - 2, xs == s - 1);
     }
-    wr[0] = n[2] ? 2 : 3; wr[1] = n[2] ? 2 : 3; wr[2] = 1;  /* rows a window: 3 + 3, or 2 + 2 + 1 with the invited */
+    wait_btn(u);
+    wr[0] = n[2] ? 1 : 2; wr[1] = n[2] ? 1 : 2; wr[2] = 1;  /* rows a window: 2 + 2, or 1 + 1 + 1 with the invited */
     if (!n[0]) { wr[1] += wr[0]; wr[0] = 0; }               /* an empty group gives its rows to the next */
     if (!n[1]) { wr[2 - !n[2]] += wr[1]; wr[1] = 0; }
     s_nwin = 0;
-    for (g = 0, k0 = 0, y = 102; g < 3; k0 += n[g++])
+    for (g = 0, k0 = 0, y = WAIT_Y1 + 3; g < 3; k0 += n[g++])
         if (n[g]) y += group_list(r, g, n[g], k0, y, wr[g], sel) + 3;
-    lists_mask(101, 194);                                   /* then the captions, in front of the masks */
+    lists_mask(WAIT_Y1 + 2, 194);                           /* then the captions, in front of the masks */
     pen(0, c[C_BOX]);
     om_od_num(cat(om_od_num(cat(t, "PLAYERS "), om_room_players(r)), " / "), (uint32_t)seats);
     caption(t, 18, 110);
-    for (g = 0, y = 102; g < 3; g++)
+    for (g = 0, y = WAIT_Y1 + 3; g < 3; g++)
         if (n[g]) {
             om_od_num(cat(cat(t, k_grp[g]), " "), (uint32_t)n[g]);
             pen(0, c[C_BOX]);
             caption(t, 204, y + 9);
             y += 15 + 11 * wr[g];
         }
-    if (!n[0] && !n[1] && !n[2]) { pen(c[C_DIM], c[C_BOX]); tx(K_W, "No one waiting", 206, 112); }
+    if (!n[0] && !n[1] && !n[2]) { pen(c[C_DIM], c[C_BOX]); tx(K_W, "No one waiting", 206, WAIT_Y1 + 13); }
 }
 
 /* --- dialogs and the help bubble ------------------------------------------------------------------------------- */
@@ -835,9 +872,7 @@ static void dialog(const om_onui *u, const om_odlobby *l)
         break;
     case OM_DL_NAME_TAKEN: cat(cat(t, u->me[0] ? u->me : u->edit), " is taken"); ti = t; b[0] = "Pick another"; break;
 #if OM_ON_COUNTDOWN
-    case OM_DL_COUNT: {                                 /* the room's start: the game, its seconds, who plays (every seat,
-                                                         * "P1 FARKUS · P2 R11-EMU", two lines when one is full;
-                                                         * hardware 2026-12-03: it listed only P1), our part */
+    case OM_DL_COUNT: {
         const om_room *r = &u->room;
         int k = om_room_find(r, u->me), s, ln2 = 0;
         s_zl = 6;
@@ -872,14 +907,13 @@ static void dialog(const om_onui *u, const om_odlobby *l)
         cat(cat(cat(t, "Rejoin "), om_room_host(&u->room)), "'s room?");
         ti = t; b[0] = "Rejoin"; b[1] = "Leave it";
         break;
-    case OM_DL_CONNTEST:                                /* the modem's link and the DreamPi's answer (frames: ~17 ms) */
+    case OM_DL_CONNTEST:
         if (u->sess.st != OM_SS_ONLINE || !l->bps) { ln = "Go online first."; break; }
         cat(cat(om_od_num(cat(cat(om_od_num(t2, l->bps), " bps"), DOT "answers in "), l->rtt ? (uint32_t)l->rtt * 17u : 17u),
                 " ms"), l->rtt ? "" : " or less");
         ln = t2;
         break;
-    case OM_DL_JOINQ: {                                 /* A on a room (2026-12-03): Play, Watch, Cancel, each saying
-                                                         * what it does (the Rooms list's seats and taken) */
+    case OM_DL_JOINQ: {
         static const char *const k_q[3] = { "Play", "Watch", "Cancel" };
         const om_odroom *rm = u->sel >= 1 && u->sel <= l->nr ? &l->r[u->sel - 1] : 0;
         const char *sub[3] = { 0, "No seat: you see the game", 0 };
@@ -920,16 +954,13 @@ static void dialog(const om_onui *u, const om_odlobby *l)
             uint16_t bf = i == u->dl_sel ? selbar(96, yy, 224, yy + 13) : f;
             pen(i == u->dl_sel ? c[C_TXT] : c[C_LIT], bf);
             tx(K_M, om_onui_ra_name(u->acts[i]), 102, yy + 11);
-            if (u->acts[i] == OM_RA_DELAY) { s_al = 1; tx(K_S, om_onui_dmode_name(u->room.dmode), 220, yy + 11); }
         }
         return;
     }
     default: break;
     }
-    s_zl = 6;                                           /* no dimmed screen behind it: a half-transparent quad over the
-                                                         * body ran VDP1 past its frame (Mednafen: the panel never drew) */
-    {   /* a title wider than the panel (a notice: the helper's room news, up to 40 characters, "SAM ended the game -
-         * back to the room") goes on two lines of the small face, broken at a space (2026-12-03: it was cut) */
+    s_zl = 6;
+    {
         char t4[128];
         int two = om_uf_width(&om_face_title, ti) > 200;
         if (two) om_title_wrap(&om_face_small, ti, 200, t3, sizeof t3, t4, sizeof t4);   /* whole on line 1 if it fits */
@@ -1072,6 +1103,7 @@ void om_ondraw(const om_onui *u, const om_odlobby *l, const om_style *s, uint16_
             for (i = 0; i < k_n[k]; i++) { k_cls[k][i].key = 0; k_cls[k][i].lut_ok = 0; }
         for (i = 0; i < 7; i++) { s_bico[i] = 0; s_bdg[i].lut_ok = 0; }
         for (i = 0; i < 11; i++) { s_dg[i].key = 0; s_dg[i].lut_ok = 0; }
+        s_gok = 0;                                     /* the name glyphs and their LUT again */
         bands();
     }
     s_last = frame;
@@ -1097,9 +1129,7 @@ void om_ondraw(const om_onui *u, const om_odlobby *l, const om_style *s, uint16_
     else if (u->dl != OM_DL_NONE) dialog(u, l);
     s_zl = 0;
     if (u->sc != OM_SC_LIBRARY) chip(u, l);
-    if (u->dl && u->dl != OM_DL_HELP && u->dl != OM_DL_CANT_JOIN && u->sc > OM_SC_NAME) return;   /* a dialog alone on the
-                                                         * body (F3.b3, F5.b7); a notice (CANT_JOIN: a refusal, the room's
-                                                         * news) over its screen, as the help bubble */
+    if (u->dl && u->dl != OM_DL_HELP && u->dl != OM_DL_CANT_JOIN && u->sc > OM_SC_NAME) return;
     switch (u->sc) {
     case OM_SC_CONNECT: dialing(u); break;
     case OM_SC_NAME: naming(u); break;

@@ -1,23 +1,7 @@
-"""BOOTANIM.BIN, the boot animation streamed from the menu disc (contract/SPEC.md §5.10). Big-endian.
-
-Layout: the §5.1 common header (magic OMSATBAN), a 16-byte info block, the 256-color RGB555 palette, the frame
-index (offset, length, CRC-32 of the decoded pixels per frame), then the frames back to back.
-
-Codec 2 (ruling in task-13b-report.md): byte-oriented ops decoded IN PLACE over a reference frame. Even
-frame 2k refers to frame 2k-2 and odd frame 2k+1 to frame 2k (frame -2 is all index 0, i.e. black), so the even
-frames alone form a chain the menu can decode at 30 fps when the CD falls behind. Ops (see SPEC §5.10):
-  00LLLLLL SKIP n        the reference pixels stay (the inter-frame delta; free on the SH-2)
-  01LLLLLL LIT n, bytes  n new pixels
-  10LLLLLL COPY n, dist  n pixels from dist back in this frame (dist <= position; overlapping, forward)
-  11LLLLLL FILL n, byte  n copies of one pixel
-L < 62: n = L + 1; L = 62: n = 63 + next byte; L = 63: n = next u16.
-dist: b < 0x80: b + 1; else ((b & 0x7F) << 8 | next) + 129.
-The encoder is an optimal parse (dynamic programming over byte cost) against skip runs, fill runs and back-references
-at a fixed set of distances (neighbours in the row and the rows above).
-
+"""BOOTANIM.BIN, the boot animation streamed from the menu disc (contract/SPEC.md §5.10).
 `python -m omsat.bootanim pack --frames DIR --palette palette.bin --chant chant_offset.txt --out BOOTANIM.BIN`
 `python -m omsat.bootanim check BOOTANIM.BIN [--frames DIR]` decodes every frame, checks its CRC-32 and, with
---frames, compares every frame byte for byte with the indexed PNG it came from."""
+"""
 from __future__ import annotations
 
 import argparse

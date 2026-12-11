@@ -1,6 +1,3 @@
-"""contract/SPEC.md §5.11 LOADBG.BIN: the loop layout (keyframe first, the wrap back to frame 0), the
-reference decoder and checker (with mutations), the lossy conditional-replenishment encoder (error bound, periodic
-loop), the scrim, and the shipped asset (menu/app/assets/LOADBG.BIN) against the menu's arena."""
 import struct
 from pathlib import Path
 

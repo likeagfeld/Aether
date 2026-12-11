@@ -1,8 +1,4 @@
-/* menu/launcher/lvec.h -- the launcher's own SH-2 exception vector table. The launcher
- * runs after the menu, whose vectors (behind the VBR the BIOS left, which the menu never changes) point into High
- * WRAM that the launch overwrites. So VBR points here while the launcher owns the machine, and every vector lands
- * in a stub that shows "EXC: <name> PC=<hex>" and then the error-screen exits (HWF-25). Layout: per SH7604_Hardware.txt
- * Table 4.3 (lines 3841-3925; vector n at VBR + 4n, 0..127) and Table 4.4 (lines 3939-3947). BSD-3-Clause. */
+/* menu/launcher/lvec.h -- the launcher's own SH-2 exception vector table. BSD-3-Clause. */
 #ifndef OM_LVEC_H
 #define OM_LVEC_H
 #include <stdint.h>

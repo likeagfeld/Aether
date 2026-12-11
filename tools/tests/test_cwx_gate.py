@@ -1,6 +1,3 @@
-"""sbuild.check_cwx must pass the CWX tail as built and fire on each defect class it exists for -- a
-literal into the launcher's (zeroed) LWRAM, a branch out of the tail, an unpurged jump into the IP, a tail that no
-longer fits under 0x00300000 with the staged IGR stub."""
 import sys
 from pathlib import Path
 

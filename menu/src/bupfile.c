@@ -4,8 +4,7 @@
 #include "om_fmt.h"
 
 static int name_len(const char *n)
-{   /* 1..11 printable bytes up to a NUL or byte 11, which is never part of the name (Save Game Copier writes '.'
-     * there after an 11-character name); 0 for an empty or unprintable name */
+{
     int i;
     for (i = 0; i < 11 && n[i]; i++)
         if ((uint8_t)n[i] < 0x20 || (uint8_t)n[i] > 0x7E)
@@ -133,7 +132,7 @@ void om_bup_msg(char *out, uint32_t cap, const char *op, int rc)
 
 uint32_t om_bup_mm_size(uint32_t bytes)
 {
-    return (bytes + 32u + 63u) / 64u;                        /* TechBulletins #9: rounded up */
+    return (bytes + 32u + 63u) / 64u;
 }
 
 static int ieq(const char *a, const char *b)

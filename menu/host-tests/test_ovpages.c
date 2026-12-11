@@ -1,6 +1,7 @@
 /* menu/host-tests/test_ovpages.c -- the settings list scrolls (OM_OV_VIS rows), the new rows
- * edit their keys, the Controls page remaps (swap on conflict) and resets, and the fixed buttons always reach "Reset
- * all". Rows after Safe area: Loader and Soft reset come before Last game. BSD-3-Clause. */
+ * edit their keys, the Controls page binds a pressed button (swap on conflict, Start or 5 s cancel) and resets, and
+ * the fixed buttons always reach "Reset all". Rows after Safe area: Loader and Soft reset come before Last game.
+ * BSD-3-Clause. */
 #include "th.h"
 #include "layout.h"
 #include "loader.h"
@@ -186,21 +187,102 @@ int main(void)
     CHECK_INT(o.row, OM_OVR_CONTROLS);
     CHECK_INT(press(&o, OM_K_RIGHT, &s), 0);                             /* D-pad right enters the page */
     CHECK_INT(o.page, OM_OVP_CONTROLS); CHECK_INT(o.row, 0); CHECK_INT(o.top, 0);
-    CHECK_INT(press(&o, OM_K_RIGHT, &s), OM_OV_PAD);                     /* Play: A -> B, Back takes A */
+    /* press-to-bind: Right (or the mapped OK) waits, the next fresh A B C X Y Z L R binds at once */
+    CHECK_INT(press(&o, OM_K_RIGHT, &s), 0);                             /* Play: waiting, nothing moved yet */
+    CHECK_INT(o.bind, 1); CHECK_INT(s.pad.btn[OM_ACT_OK], OM_BTN_A);
+    CHECK_INT(press(&o, OM_K_DOWN, &s), 0);                              /* the D-pad neither binds nor moves */
+    CHECK_INT(o.row, 0); CHECK_INT(o.bind, 1);
+    CHECK_INT(press(&o, OM_K_B, &s), 0);                                 /* nor does the mapped Back alone */
+    CHECK_INT(o.page, OM_OVP_CONTROLS); CHECK_INT(o.bind, 1);
+    f = press(&o, OM_K_B | OM_K_BTN(OM_BTN_B), &s);                      /* B binds: Play on B, Back takes A */
+    CHECK_INT(f, OM_OV_PAD | OM_OV_MOVED); CHECK_INT(o.moved, OM_ACT_BACK); CHECK_INT(o.bind, 0);
     CHECK_INT(s.pad.btn[OM_ACT_OK], OM_BTN_B); CHECK_INT(s.pad.btn[OM_ACT_BACK], OM_BTN_A);
-    CHECK(om_remap_valid(&s.pad));
-    CHECK_INT(press(&o, OM_K_A, &s), OM_OV_PAD);                         /* the mapped OK steps forward too */
+    CHECK(om_remap_valid(&s.pad)); CHECK_INT(o.page, OM_OVP_CONTROLS);  /* the binding press stayed on the page */
+    CHECK_INT(press(&o, OM_K_A, &s), 0);                                 /* the mapped OK waits too */
+    CHECK_INT(press(&o, OM_K_BTN(OM_BTN_C), &s), OM_OV_PAD);            /* C: Info swaps silently (no row) */
     CHECK_INT(s.pad.btn[OM_ACT_OK], OM_BTN_C); CHECK_INT(s.pad.btn[OM_ACT_INFO], OM_BTN_B);
-    CHECK_INT(press(&o, OM_K_LEFT, &s), OM_OV_PAD);                      /* left steps back, swapping again */
-    CHECK_INT(s.pad.btn[OM_ACT_OK], OM_BTN_B); CHECK_INT(s.pad.btn[OM_ACT_INFO], OM_BTN_C);
+    CHECK_INT(press(&o, OM_K_RIGHT, &s), 0);
+    CHECK_INT(press(&o, OM_K_BTN(OM_BTN_C), &s), 0);                     /* its own button: nothing moves */
+    CHECK_INT(o.bind, 0); CHECK_INT(s.pad.btn[OM_ACT_OK], OM_BTN_C);
+    CHECK_INT(press(&o, OM_K_RIGHT, &s), 0);                             /* Start cancels: no change, no close */
+    CHECK_INT(press(&o, OM_K_START, &s), OM_OV_UNBIND);
+    CHECK_INT(o.bind, 0); CHECK_INT(o.kind, OM_OV_SETTINGS); CHECK_INT(s.pad.btn[OM_ACT_OK], OM_BTN_C);
+    CHECK_INT(press(&o, OM_K_BTN(OM_BTN_A), &s), 0);                     /* a press after the cancel binds nothing */
+    CHECK_INT(s.pad.btn[OM_ACT_OK], OM_BTN_C);
+    CHECK_INT(press(&o, OM_K_RIGHT, &s), 0);                             /* 5 s with no press cancels */
+    CHECK_INT(om_overlay_bind_wait(&o, 150, 300), 0); CHECK_INT(o.bind, 1);
+    CHECK_INT(om_overlay_bind_wait(&o, 149, 300), 0); CHECK_INT(o.bind, 1);
+    CHECK_INT(om_overlay_bind_wait(&o, 1, 300), OM_OV_UNBIND); CHECK_INT(o.bind, 0);
+    CHECK_INT(om_overlay_bind_wait(&o, 400, 300), 0);                    /* not waiting: nothing */
+    {   /* the view's half (folders.c settings_key): which press binds, and the wait's vblank clock */
+        static const uint16_t mk[OM_BTN_COUNT] = { 0x10, 0x20, 0x40, 0x80, 0x100, 0x200, 0x400, 0x800 };
+        uint32_t last = 7777, vb;
+        int n;
+        CHECK_INT(om_overlay_bind_btn(&o, 0x80 | 0x10, 0, mk), OM_K_BTN(OM_BTN_A));   /* the first, in A..R order */
+        CHECK_INT(om_overlay_bind_btn(&o, 0x80, 0x80, mk), 0);                     /* a held repeat never binds */
+        CHECK_INT(om_overlay_bind_btn(&o, 0x80 | 0x100, 0x80, mk), OM_K_BTN(OM_BTN_Y));
+        CHECK_INT(om_overlay_bind_btn(&o, 0x800, 0, mk), OM_K_BTN(OM_BTN_R));
+        CHECK_INT(om_overlay_bind_btn(&o, 0x0F, 0, mk), 0);                         /* Start, D-pad: not mappable */
+        o.page = OM_OVP_MAIN;
+        CHECK_INT(om_overlay_bind_btn(&o, 0x10, 0, mk), 0);                         /* only on the Controls page */
+        o.page = OM_OVP_CONTROLS;
+        CHECK_INT(om_overlay_bind_tick(&o, 0, 100, &last, 0), 0);                   /* not waiting: no clock */
+        CHECK_INT(last, 7777);
+        for (n = 0; n < 2; n++) {                                                   /* NTSC 300 vblanks, PAL 250 */
+            int lim = n ? 250 : 300, k;
+            CHECK_INT(press(&o, OM_K_RIGHT, &s), 0);
+            vb = 0xFFFFFF00u;                                                       /* across the counter's wrap */
+            CHECK_INT(om_overlay_bind_tick(&o, 0, vb, &last, n), 0);               /* the wait's first frame */
+            CHECK_INT(o.bindt, 0); CHECK_INT(last, vb);
+            for (k = 1; k < lim; k++) CHECK_INT(om_overlay_bind_tick(&o, 1, ++vb, &last, n), 0);
+            CHECK_INT(o.bind, 1);
+            CHECK_INT(om_overlay_bind_tick(&o, 1, ++vb, &last, n), OM_OV_UNBIND);
+            CHECK_INT(o.bind, 0);
+        }
+        CHECK_INT(press(&o, OM_K_RIGHT, &s), 0);                                    /* a stale clock is not charged */
+        CHECK_INT(om_overlay_bind_tick(&o, 0, last + 5000, &last, 0), 0);
+        CHECK_INT(o.bind, 1); CHECK_INT(o.bindt, 0);
+        CHECK_INT(press(&o, OM_K_START, &s), OM_OV_UNBIND);
+    }
+    CHECK_INT(press(&o, OM_K_BTN(OM_BTN_X), &s), 0);
+    CHECK_INT(s.pad.btn[OM_ACT_OK], OM_BTN_C);
+    CHECK_INT(press(&o, OM_K_RIGHT, &s), 0);                             /* a fresh wait counts from zero */
+    CHECK_INT(o.bindt, 0);
+    {   /* hardware 2026-12-07: a ringing until the button came -- the wait's clock is no change, so no sound a frame */
+        om_overlay was = o;
+        uint32_t last = 0, vb = 1;
+        CHECK_INT(om_overlay_bind_tick(&o, 0, vb, &last, 0), 0);
+        CHECK_INT(om_overlay_bind_tick(&o, 1, ++vb, &last, 0), 0);
+        CHECK_INT(o.bindt, 1);
+        CHECK_INT(om_overlay_changed(&was, &o), 0);
+        was = o;
+        CHECK_INT(press(&o, OM_K_DOWN, &s), 0);                          /* nothing else moves while it waits */
+        CHECK_INT(om_overlay_changed(&was, &o), 0);
+        CHECK_INT(press(&o, OM_K_START, &s), OM_OV_UNBIND);
+        CHECK(om_overlay_changed(&was, &o));                             /* the wait's end is a change */
+        was = o;
+        CHECK_INT(press(&o, OM_K_RIGHT, &s), 0);
+        CHECK(om_overlay_changed(&was, &o));                             /* and its start: one cue */
+    }
+    CHECK_INT(press(&o, OM_K_BTN(OM_BTN_A), &s), OM_OV_PAD | OM_OV_MOVED);   /* A: Back moves to C, named */
+    CHECK_INT(o.moved, OM_ACT_BACK);
+    CHECK_INT(s.pad.btn[OM_ACT_OK], OM_BTN_A); CHECK_INT(s.pad.btn[OM_ACT_BACK], OM_BTN_C);
+    press(&o, OM_K_DOWN, &s);
+    CHECK_INT(press(&o, OM_K_RIGHT, &s), 0);                             /* Back onto B: Info home to C, silently */
+    CHECK_INT(press(&o, OM_K_BTN(OM_BTN_B), &s), OM_OV_PAD);
+    CHECK_INT(s.pad.btn[OM_ACT_BACK], OM_BTN_B); CHECK_INT(s.pad.btn[OM_ACT_INFO], OM_BTN_C);
+    press(&o, OM_K_UP, &s);
     /* 2026-11-23: no Info row (C does nothing on the game list): row 2 is Favorite, the page has 7 actions + Reset */
     CHECK_INT(OM_OVC_COUNT, 8); CHECK_INT(om_ovc_act(1), OM_ACT_BACK); CHECK_INT(om_ovc_act(2), OM_ACT_FAV);
     CHECK_INT(om_ovc_act(6), OM_ACT_PGDN);
     press(&o, OM_K_DOWN, &s); press(&o, OM_K_DOWN, &s);
-    CHECK_INT(press(&o, OM_K_RIGHT, &s), OM_OV_PAD);                     /* Favorite: X -> Y, Sort takes X */
+    CHECK_INT(press(&o, OM_K_RIGHT, &s), 0);                             /* Favorite onto Y: Sort takes X */
+    CHECK_INT(press(&o, OM_K_BTN(OM_BTN_Y), &s), OM_OV_PAD | OM_OV_MOVED);
+    CHECK_INT(o.moved, OM_ACT_SORT);
     CHECK_INT(s.pad.btn[OM_ACT_FAV], OM_BTN_Y); CHECK_INT(s.pad.btn[OM_ACT_SORT], OM_BTN_X);
-    CHECK_INT(press(&o, OM_K_LEFT, &s), OM_OV_PAD);
-    CHECK_INT(s.pad.btn[OM_ACT_FAV], OM_BTN_X); CHECK_INT(s.pad.btn[OM_ACT_INFO], OM_BTN_C);
+    CHECK_INT(press(&o, OM_K_A, &s), 0);
+    CHECK_INT(press(&o, OM_K_BTN(OM_BTN_X), &s), OM_OV_PAD | OM_OV_MOVED);
+    CHECK_INT(s.pad.btn[OM_ACT_FAV], OM_BTN_X); CHECK_INT(s.pad.btn[OM_ACT_SORT], OM_BTN_Y);
     press(&o, OM_K_UP, &s); press(&o, OM_K_UP, &s);
     CHECK_INT(press(&o, OM_K_B, &s) & OM_OV_CLOSED, 0);                  /* Back on the page never closes Settings */
     CHECK_INT(o.page, OM_OVP_MAIN); CHECK_INT(o.row, OM_OVR_CONTROLS);
@@ -212,9 +294,8 @@ int main(void)
     CHECK_INT(o.row, 0);
     press(&o, OM_K_UP, &s);
     CHECK_INT(o.row, OM_OVC_RESET);
-    CHECK_INT(press(&o, OM_K_RIGHT, &s), OM_OV_PAD);                     /* fixed D-pad: Reset all */
-    CHECK_INT(s.pad.btn[OM_ACT_OK], OM_BTN_A); CHECK_INT(s.pad.btn[OM_ACT_BACK], OM_BTN_B);
     CHECK_INT(press(&o, OM_K_RIGHT, &s), 0);                             /* already the defaults: no change */
+    CHECK_INT(o.bind, 0);                                                /* and Reset all never waits */
     CHECK_INT(press(&o, OM_K_B, &s), 0);                                 /* Back: to the main page, on Controls */
     CHECK_INT(o.page, OM_OVP_MAIN); CHECK_INT(o.row, OM_OVR_CONTROLS); CHECK_INT(o.kind, OM_OV_SETTINGS);
     press(&o, OM_K_A, &s);                                               /* the mapped OK also enters */
@@ -228,13 +309,18 @@ int main(void)
     {   /* a scrambled map: Reset all is still reachable with Start + D-pad alone (no face button pressed) */
         om_remap_assign(&s.pad, OM_ACT_OK, OM_BTN_Z);
         om_remap_assign(&s.pad, OM_ACT_BACK, OM_BTN_L);
+        om_remap_assign(&s.pad, OM_ACT_PGDN, OM_BTN_A);
         press(&o, OM_K_UP, &s);                            /* wraps to the last row (About) */
         CHECK_INT(o.row, OM_OVR_ABOUT);
         press(&o, OM_K_UP, &s);                            /* onto Controls */
         press(&o, OM_K_RIGHT, &s);
+        CHECK_INT(o.page, OM_OVP_CONTROLS);
+        CHECK_INT(press(&o, OM_K_RIGHT, &s), 0);           /* Right on Play by mistake: Start gets out of the wait */
+        CHECK_INT(press(&o, OM_K_START, &s), OM_OV_UNBIND);
         press(&o, OM_K_UP, &s);                            /* wraps to Reset all */
         CHECK_INT(press(&o, OM_K_RIGHT, &s), OM_OV_PAD);
         CHECK_INT(s.pad.btn[OM_ACT_OK], OM_BTN_A); CHECK_INT(s.pad.btn[OM_ACT_BACK], OM_BTN_B);
+        CHECK_INT(s.pad.btn[OM_ACT_PGDN], OM_BTN_R);
         CHECK_INT(press(&o, OM_K_START, &s), OM_OV_CLOSED | OM_OV_CHANGED);
     }
     {   /* the overlay hints follow the map: each pair (0+1, 2+3) with every letter fits OV_HINT on one line */
@@ -246,22 +332,25 @@ int main(void)
         om_ovhint_text(h, 1, &m); CHECK_STR(h, "\xC2\xB7 B/Start: close, save");
         om_ovhint_text(h, 2, &m); CHECK_STR(h, "L/R move \xC2\xB7 A toggle");
         om_ovhint_text(h, 3, &m); CHECK_STR(h, "\xC2\xB7 Z/B: close, apply");
+        om_ovhint_text(h, 4, &m); CHECK_STR(h, "A/\xE2\x80\xBA set");     /* Controls: Back goes back, Start closes */
+        om_ovhint_text(h, 5, &m); CHECK_STR(h, "\xC2\xB7 B back \xC2\xB7 ST close");
         om_remap_assign(&m, OM_ACT_OK, OM_BTN_B);
         om_ovhint_text(h, 0, &m); CHECK_STR(h, "L/R or B: change");
         om_ovhint_text(h, 1, &m); CHECK_STR(h, "\xC2\xB7 A/Start: close, save");
-        for (i = 0; i < 4; i += 2)
+        om_ovhint_text(h, 4, &m); CHECK_STR(h, "B/\xE2\x80\xBA set");
+        for (i = 0; i < OM_OVHINT_N; i += 2)
             for (b1 = 0; b1 < OM_BTN_COUNT; b1++)
                 for (b2 = 0; b2 < OM_BTN_COUNT; b2++) {
                     int w0;
                     om_remap_default(&m);
                     om_remap_assign(&m, OM_ACT_OK, (uint8_t)b1);         /* each pair's OK letter */
-                    om_remap_assign(&m, i ? OM_ACT_FILTER : OM_ACT_BACK, (uint8_t)b2);
+                    om_remap_assign(&m, i == 2 ? OM_ACT_FILTER : OM_ACT_BACK, (uint8_t)b2);
                     om_ovhint_text(h, (uint8_t)i, &m);
                     w0 = om_uf_width(&om_face_small, h);
-                    CHECK(w0 <= (i ? 96 : 80));                          /* ovdraw.c's hint slots */
+                    CHECK(w0 <= (i == 2 ? 96 : 80));                     /* ovdraw.c's hint slots (Controls: 0, 1) */
                     om_ovhint_text(h, (uint8_t)(i + 1), &m);
                     w = om_uf_width(&om_face_small, h);
-                    CHECK(w <= (i ? 88 : 96));
+                    CHECK(w <= (i == 2 ? 88 : 96));
                     w += w0 + 4;                                         /* drawn 4 px after the first */
                     if (w > worst) worst = w;
                     CHECK(w <= om_box_w(OM_B_OV_HINT));

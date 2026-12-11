@@ -1,8 +1,4 @@
-/* menu/launcher/lorb.h -- the menu's orbiting Saturn logo (menu/views/interstitial.c: the big logo, its faint orbit and
- * a comet going round once every 64 V-blanks) drawn by the CPU on lgfx's NBG0 overlay, over the eye frame on NBG1, and
- * the text of the pages shown with it. lorb.c is LWRAM code: it also draws the page of a CWX launch that fails at or
- * after step 9, when .lui is gone, from what om_orbp_stash left in VRAM. lorbpage.c (.lui) decodes the logo and makes
- * the stash. BSD-3-Clause. */
+/* menu/launcher/lorb.h -- the menu's orbiting Saturn logo. BSD-3-Clause. */
 #ifndef OM_LORB_H
 #define OM_LORB_H
 #include <stdint.h>
@@ -17,8 +13,6 @@
 enum { OM_ORB_FULL, OM_ORB_COMPACT };   /* the menu's size (centre 160, 96), or a header (half the logo, centre 38) */
 enum { OM_ORB_LABEL, OM_ORB_ITEM, OM_ORB_SMALL, OM_ORB_NFACE };
 
-/* text flags: centred in its box, right-aligned to its box, letter-spaced (the label face, as "NOW LOADING"), and
- * solid: the box's rows written whole in one pass (a line drawn again never blinks; its box must not overlap others) */
 #define OM_ORB_CENTER 1
 #define OM_ORB_RIGHT  2
 #define OM_ORB_TRACK  4

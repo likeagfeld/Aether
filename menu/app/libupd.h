@@ -1,10 +1,4 @@
-/* menu/app/libupd.h -- a card whose LIBRARY.IDX is stale or missing (card.c): LIBUPD.BIN, an overlay the menu reads from
- * its own disc into LWRAM (OM_LW_ONLINE: Aether Online's window, free while the card loads; libupd.ld) only on such a
- * start-up. It brings LIBRARY.IDX up to date and writes it (sdwrite.h's write-then-replace): the stale index's entries
- * for the root names still on the card kept as they are (the Card Manager's titles, keys, disc sets), the new names
- * scanned, the result ordered as the Card Manager's own index (menu/src/libfix.h). The next start-up reads it. A card
- * scan, the stale index kept for a card too big to scan, and LIBRARY.IDX.NEW's recovery live here too. On the host the
- * menu's call runs it directly. BSD-3-Clause. */
+/* menu/app/libupd.h -- a card whose LIBRARY.IDX is stale or missing. BSD-3-Clause. */
 #ifndef OM_LIBUPD_H
 #define OM_LIBUPD_H
 #include <stdint.h>

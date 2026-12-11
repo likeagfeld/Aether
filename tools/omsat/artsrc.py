@@ -1,15 +1,3 @@
-"""Cover fallbacks for `omsat.cardbuild` beyond the Cover Project zip and BOX.TGA:
-
-  zip by title   -- the Rings Cover Project zip again, looked up by the GAMES.DB title plus its region name
-                    ("Die Hard Arcade (USA)"): patched images (XBAND builds) carry their own cue names;
-  retrohead      -- the Satiator Rings box server, files-ds-scene.net/retrohead/satiator/box/2d/<product>.TGA
-                    (docs/research/research_retrohead_boxart.md: 64x100 or 80x80, 24 bpp; MK- prefixed product
-                    numbers for Sega's US codes). 2d/ only: flat fronts, like every other cover (3d/ is a box render);
-  libretro       -- libretro-thumbnails Sega_-_Saturn Named_Boxarts/<Title> (<Region>).png;
-  generated      -- a title card drawn here, the last resort, always flagged in the report.
-
-Every download goes through a cache directory (hits and misses both), so a rerun is offline and gives the same bytes.
-Nothing here writes outside that cache. Credits: CREDITS.md (retrohead, libretro-thumbnails)."""
 from __future__ import annotations
 
 import hashlib
@@ -24,8 +12,8 @@ RETROHEAD = "https://files-ds-scene.net/retrohead/satiator/box/2d/"
 LIBRETRO = "https://raw.githubusercontent.com/libretro-thumbnails/Sega_-_Saturn/master/Named_Boxarts/"
 REGION_NAME = (("U", "USA"), ("J", "Japan"), ("E", "Europe"), ("B", "Brazil"), ("T", "Taiwan"))
 REGION_BITS = {"J": 0, "T": 1, "U": 2, "E": 3, "B": 4}   # omsat.gamesdb.REGION_BITS
-# A retrohead 2d/ cover that is the wrong release for its product number is not a cover for that game (checked by eye
-# against the libretro scan of the same release; the entry says what was seen). The chain falls through to libretro.
+# A retrohead 2d/ cover that is the wrong release for its product number is not a cover for that game (checked
+# by eye against the libretro scan of the same release; the entry says what was seen).
 RETROHEAD_REJECT = {
     "MK-81070": "2d/ holds the PAL Saturn Bomberman front (black spine) for the US product number; 3d/ and libretro "
                 "show the US release (white spine, NetLink Playable) -- checked 2026-11-19",

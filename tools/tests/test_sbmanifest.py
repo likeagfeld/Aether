@@ -1,5 +1,3 @@
-"""omsat.sbmanifest: every Aether Online entry's match id is in switchboard's pinned games.json (or is one of
-Aether's own ports), the kept copy is the vendored switchboard's games.json, and the pin is the Card Manager's."""
 import json
 import re
 

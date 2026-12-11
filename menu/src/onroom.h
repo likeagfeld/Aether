@@ -1,7 +1,4 @@
-/* menu/src/onroom.h -- Aether Online: one room (spec §5, §7, §10). Up to 12 people. The games database sets the seats
- * (P1..Pn), the players needed to start and how many seats one Saturn may hold; everyone else watches or waits.
- * Players pick their own seats; the host can also move or swap seats, move a player to watching, remove someone or
- * pass host. Portable: no SGL, no malloc. BSD-3-Clause. */
+/* menu/src/onroom.h -- Aether Online. BSD-3-Clause. */
 #ifndef OM_ONROOM_H
 #define OM_ONROOM_H
 #include <stdint.h>

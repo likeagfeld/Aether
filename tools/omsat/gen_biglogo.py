@@ -1,37 +1,3 @@
-"""Generate menu/app/assets/BIGLOGO.BIN: the start-up interstitial's large logo,
-152 x 101 -- the Aether mark since the Aether rename (2026-11-25; formerly the Sega Saturn logo). The header logo (gen_logo.py, 40x25) is too small to scale
-up to ~150 px, and 152 x 101 RGB555 would cost 30,704 B of HWRAM, so the image is stored indexed and compressed with the
-boot animation's codec 2 (one frame against the all-zero reference; tools/omsat/bootanim.py encode_frame, decoded on
-the Saturn by menu/src/bootanim.c om_ba_ops). The menu expands it to RGB555 in VDP1 VRAM.
-
-Source: assets/logo/aether_big_master.png (1216 x 810), assets/logo/aether_mark.svg rendered 8x with its glow (a blur
-of 1.8 output px at full strength in #A8D4FF: the user asked for a glow that reads on a TV; the pipeline keeps it as four
-edge levels, alpha 17..68, with no fringe violation). The 152 x 101 render is finished by logoclean.finalize (soft-edge pixels carry the interior's
-color, none lighter than the interior next to it) and logoclean.palettize_big: median cut over the opaque pixels, plus
-up to 24 (color, alpha) pairs for the soft edge, n <= 127 entries; an edge pixel never takes a lighter entry.
-
-Layout v2 (big-endian):
-    u16 width, u16 height, u16 colors (n), u16 ops length
-    n x u16 palette: RGB555 with bit 15 set (HWF-01), for indices 1..n
-    n x u8 alpha, for indices 1..n (255 = opaque; between: blended with the backdrop at upload by menu/src/logoblend.c),
-        plus one zero byte if n is odd
-    the codec-2 ops (ops length bytes), then zero padding to a multiple of 4
-Index 0 is transparent: the RGB-mode transparent code 0x0000 (SPdis clear, HWF-02).
-
-The file's data region (after the table, outside its CRC) carries footlogo.bin (gen_logo.py) byte for byte: the
-loading screen's footer logo, read with the big logo at boot (menu/src/biglogo.c om_biglogo_foot). Rerun this after
-gen_logo.py.
-
-indexed / v1_pixels keep the pre-Task 7 rule (1-bit, alpha >= 128, 128 median-cut colors, the original
-saturn_logo.png) for the review sheet's "old" row and the gate's own test.
-
-docs/ledger.md, "M6 C2": until M6 the table below was 6,004 B of the menu's HWRAM .rodata. It is now the file
-BIGLOGO.BIN on the menu disc (ISO root, like BOOTANIM.BIN and SOUND.BIN), with the 64-byte common header (contract/SPEC.md
-§5.1, magic OMSATBLG, entry count 1; §5.19), read at boot into LWRAM (OM_LW_BIGLOGO) before API mode. The table is the
-layout below, byte for byte what was embedded before; the build date is fixed so the file is reproducible.
-
-The omsat-build image has no Pillow, so the output is committed and tools/tests/test_biglogo.py checks it is in step
-with the PNG. `python -m omsat.gen_biglogo` writes it."""
 from __future__ import annotations
 
 import struct
@@ -43,7 +9,7 @@ from . import binfmt as bf, logoclean
 from .bootanim import decode_frame, encode_frame
 
 ROOT = Path(__file__).resolve().parents[2]
-SRC = ROOT / "assets" / "logo" / "aether_big_master.png"     # the Aether rename, 2026-11-25
+SRC = ROOT / "assets" / "logo" / "aether_big_master.png"
 ORIGINAL = ROOT / "assets" / "logo" / "saturn_logo.png"     # the pre-Task 7 rule (indexed, v1_pixels) reads this
 OUT = ROOT / "menu" / "app" / "assets" / "BIGLOGO.BIN"
 FOOT = ROOT / "menu" / "app" / "assets" / "footlogo.bin"   # gen_logo.py FOOT_OUT

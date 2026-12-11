@@ -68,8 +68,6 @@ def test_bad_launcher_is_refused_before_anything_changes(tmp_path):
 
 
 def test_a_gamesdb_without_the_card_builds_compat_fill_is_refused_before_anything_changes(tmp_path):
-    """2026-11-30: a raw build/db/GAMES.DB on a card made every disc "CWX (auto)" (Panzer Dragoon Saga). The install
-    copies only a GAMES.DB that went through omsat.cardbuild's compat fill (compat.filled), and one that reads."""
     from omsat import compat
     from omsat.gamesdb import GameRecord, region_flags_from, write_gamesdb
     t, iso, lb, data = _setup(tmp_path)
@@ -85,9 +83,6 @@ def test_a_gamesdb_without_the_card_builds_compat_fill_is_refused_before_anythin
 
 
 def test_refuses_when_menu_bin_would_be_overwritten(tmp_path, monkeypatch):
-    """Simulate a filesystem bug (or a future code change) that corrupts menu.bin partway
-    through an install: the installer must fail loudly rather than let it through, per
-    spec §4/§8.1 item 5 ("fail loudly if menu.bin's SHA-256 changed")."""
     import omsat.install as install_mod
 
     t, iso, lb, data = _setup(tmp_path)
@@ -108,10 +103,6 @@ def test_refuses_when_menu_bin_would_be_overwritten(tmp_path, monkeypatch):
 
 
 def test_backup_name_collision_gets_a_unique_name_and_is_never_re_backed_up(tmp_path):
-    """A pre-existing backup whose name would collide with <name>.bak-<stamp> must not be
-    overwritten (which `Path.rename` would otherwise refuse, or silently clobber on some
-    platforms): our own backup gets a uniquified name instead. A later re-install must never
-    re-back-up any `.bak-` file, including the uniquified one."""
     t, iso, lb, data = _setup(tmp_path)
     (t / "autoboot.iso.bak-S1").write_bytes(b"older backup")
     rep = install(t, iso, lb, data, stamp="S1")
@@ -125,9 +116,6 @@ def test_backup_name_collision_gets_a_unique_name_and_is_never_re_backed_up(tmp_
 
 
 def test_sabotaged_rename_midway_through_backups_rolls_back_completely(tmp_path, monkeypatch):
-    """The backup and the placements are planned up front and performed as a unit: if any rename
-    in the middle of the batch fails (the second one: placing the new autoboot.iso), every rename already done is undone and the card is left
-    exactly as it was, with a named error."""
     import omsat.install as install_mod
 
     t, iso, lb, data = _setup(tmp_path)
@@ -171,9 +159,7 @@ def _no_transient_files_left(t):
 
 
 def test_copy_failure_during_staging_leaves_card_byte_identical(tmp_path, monkeypatch):
-    """Staging copies every new file under a transient name before anything old is touched.
-    A copy failure partway through staging must remove what was staged and leave the card
-    byte-identical -- nothing old was ever renamed."""
+    """Staging copies every new file under a transient name before anything old is touched."""
     import omsat.install as install_mod
 
     t, iso, lb, data = _setup(tmp_path)
@@ -194,9 +180,6 @@ def test_copy_failure_during_staging_leaves_card_byte_identical(tmp_path, monkey
 
 
 def test_failure_at_nth_commit_rename_leaves_card_restored(tmp_path, monkeypatch):
-    """A failure deep into the commit sequence (the very last rename: placing LAUNCHER.BIN,
-    after the autoboot.iso backup and placement and three aether/ placements have already committed)
-    must undo everything already done and leave the card exactly as it was."""
     import omsat.install as install_mod
 
     t, iso, lb, data = _setup(tmp_path)
@@ -219,9 +202,6 @@ def test_failure_at_nth_commit_rename_leaves_card_restored(tmp_path, monkeypatch
 
 
 def test_undo_failure_produces_rollback_incomplete_with_stranded_files(tmp_path, monkeypatch):
-    """If an undo itself fails, the remaining undos must still be attempted (one stuck file
-    never stops the rest), and the final error must name exactly what is stranded and how to
-    fix it by hand."""
     import omsat.install as install_mod
 
     t, iso, lb, data = _setup(tmp_path)
@@ -270,9 +250,6 @@ def test_happy_path_run_twice_gives_unique_backups_and_correct_final_state(tmp_p
 
 
 def test_old_openmenu_folder_is_left_alone_and_reported(tmp_path, capsys):
-    """a card carrying the project's old /openmenu/ folder must not have it touched --
-    not deleted, not migrated -- by an install that now writes /aether/. The CLI prints one
-    line saying the old folder is no longer used."""
     t, iso, lb, data = _setup(tmp_path)
     old = t / "openmenu"
     old.mkdir()
@@ -391,10 +368,6 @@ def test_install_vrtiles_m6_c3(tmp_path):
 
 
 def test_install_terms_txt(tmp_path):
-    """TERMS.TXT (the Online Terms ONLINE.BIN reads, menu/src/onterms.h) is installed when given (cardput, and the CLI by
-    default: the committed menu/src/onterms.txt byte for byte, as omsat.online_idx writes it); without it the card's
-    copy is left alone (the Card Manager's Installer goldens); a reinstall replaces an old copy in the same plan, and a
-    missing source is refused before anything changes."""
     from omsat.install import TERMS_ASSET
     from omsat.online_idx import TERMS_SRC
     assert TERMS_ASSET == TERMS_SRC and TERMS_ASSET.is_file()
@@ -460,8 +433,6 @@ def test_undeletable_held_copy_is_a_warning_not_a_failure(tmp_path, monkeypatch,
 
 
 def test_a_card_from_before_the_aether_rename_is_refused_untouched(tmp_path):
-    """The Aether rename: /vibemenu holds the user's saves; installing beside it would leave two folders, so the
-    install refuses (the Card Manager's Update card moves it) and writes nothing."""
     t, iso, lnc, data = _setup(tmp_path)
     (t / "vibemenu" / "SAVES").mkdir(parents=True)
     (t / "vibemenu" / "SAVES" / "ACTIVE.TXT").write_text("SAVES/T-1 1 1\n")
@@ -472,10 +443,6 @@ def test_a_card_from_before_the_aether_rename_is_refused_untouched(tmp_path):
     assert not (t / "aether").exists()
 
 
-# 2026-11-25, the user's card (as the Card Manager's RootFilesTests): an install replaces /autoboot.iso only. The old one
-# is kept as autoboot.iso.bak-<stamp>; every other root file -- autoboot.rings.iso (the Rings menu their swap scripts
-# use), autobootdesc.txt (a Satiator autoboot descriptor), autoboot.cue/.elf, AUTOBOOT.TXT, menu.bin -- keeps its name
-# and its bytes, over a first install and a re-install.
 
 def test_install_then_reinstall_keeps_every_other_root_file_by_name_and_bytes(tmp_path):
     t, iso, lb, data = _setup(tmp_path)
@@ -520,8 +487,6 @@ def test_autoboot_elf_warning_is_printed_and_absent_without_one(tmp_path, capsys
 
 
 def test_without_cheats_the_cards_cheats_pak_is_untouched_and_with_them_it_is_merged(tmp_path):
-    """--cheats is optional: no shipped PAK leaves the card's own file exactly as it is (no merge, no CHEATS.BAK);
-    a shipped one is always merged with it (the user's cheat kept), never copied over."""
     from omsat import cheatpak as cp
     t, iso, lb, data = _setup(tmp_path)
     (t / "aether").mkdir()

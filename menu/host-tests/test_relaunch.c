@@ -26,6 +26,12 @@ static void f_say(const char *w, int rc) { (void)w; (void)rc; }
 
 static const om_relaunch_ops ops = { f_cd_stop, f_mode, f_emu, f_chdir, f_exists, f_run, f_sysres, f_say };
 
+/* the in-game reset's return (om_return): no Satiator command of its own -- the stub left API mode, the emulation
+ * stopped and "/" untouched -- SNDOFF, then the menu disc's launch, SYSRES only if that fails */
+static int sndoff_rc;
+static int f_sndoff(void) { add("O"); return sndoff_rc; }
+static const om_return_ops rops = { f_sndoff, f_exists, f_run, f_sysres, f_say };
+
 static void reset(void)
 {
     trace[0] = 0;
@@ -90,6 +96,41 @@ int main(void)
     has_iso = 0;
     om_relaunch(&ops);
     CHECK_STR(ran_image, "autoboot.cue");
+
+    /* the return: SNDOFF, the menu disc (iso, else cue), SYSRES only when its launch came back (a failure) */
+    reset();
+    sndoff_rc = 0;
+    rc = om_return(&rops);
+    CHECK_STR(trace, "OLR");
+    CHECK_STR(ran_image, "autoboot.iso");
+    CHECK_INT(rc, -99);
+    reset();
+    has_iso = 0;
+    sndoff_rc = -63;                               /* the SMPC busy: said, and the launch goes on */
+    om_return(&rops);
+    CHECK_STR(trace, "OLR");
+    CHECK_STR(ran_image, "autoboot.cue");
+
+    /* the stub's marker: taken once, the area from it; the menu's hand-off block ("OMSATHND") left alone */
+    {
+        uint32_t m[2] = { OM_IGR_RET_MAGIC, 4 };
+        uint8_t area = 0xEE;
+        CHECK_INT(om_ret_take(m, &area), 1);
+        CHECK_INT(area, 4);
+        CHECK_INT(m[0], 0);
+        CHECK_INT(om_ret_take(m, &area), 0);       /* taken: an exception's re-entry is a plain start */
+        m[0] = 0x4F4D5341u; m[1] = 0x54484E44u;
+        CHECK_INT(om_ret_take(m, &area), 0);
+        CHECK_INT(m[0], 0x4F4D5341u);
+        m[0] = OM_IGR_RET_MAGIC; m[1] = 0x1234;    /* not an area code: refused, still cleared */
+        CHECK_INT(om_ret_take(m, &area), 0);
+        CHECK_INT(m[0], 0);
+    }
+    /* a cheat trip (chkai.c om_chk_guard): the guard at its home and the master word its saved word again */
+    CHECK_INT(om_ret_trip(OM_RET_GUARD0, 0x2F16ABCDu, 0x2F16), 1);
+    CHECK_INT(om_ret_trip(OM_RET_GUARD0, 0x2F16ABCDu, 0xC301), 0);   /* cheats armed and intact */
+    CHECK_INT(om_ret_trip(0x2F060009u, 0x2F16ABCDu, 0x2F16), 0);     /* half a guard: the game's own words */
+    CHECK_INT(om_ret_trip(0, 0, 0), 0);                              /* no guard (cheats off, CWX) */
 
     printf("test_relaunch: %d passed, %d failed\n", th_pass, th_fail);
     return th_fail || !th_pass;

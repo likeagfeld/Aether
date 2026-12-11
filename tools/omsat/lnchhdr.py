@@ -1,7 +1,4 @@
-"""LAUNCHER.BIN 4 KB header (menu/src/handoff.h). Big-endian. Stdlib only, because
-menu/host-tests/gen_cases.py imports it inside omsat-build, which has no Pillow.
-Layout: 0x00 magic "OMSATLNC", 0x08 u32 version 1, 0x0C u32 load address 0x00200000, 0x10 u32 body size,
-0x14 u32 CRC-32 of body, 0x18 u32 CRC-32 of bytes 0x00-0x17, zero padding to 0x1000."""
+"""LAUNCHER.BIN 4 KB header (menu/src/handoff.h)."""
 from __future__ import annotations
 
 import struct

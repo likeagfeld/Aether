@@ -1,12 +1,6 @@
 """Torn-frame check for the loading screen's background (Task 13c round 3, emulator captures).
-
-For each emucap PNG, the 13 px strip at native x 306-318 (right of the cover and its shadow: no UI over it) is split
-into a top half (rows 26-109) and a bottom half (rows 110-213), and each half is matched against every decoded loop
-frame (`python -m omsat.loadbg pack --preview DIR`). A whole frame on screen is explained by one loop frame in both
-halves (several loop frames may share a strip, so any frame that is a best match for both counts); a torn one (rows
-of two frames) is not. Captures that are no loop frame (the menu, a fade) are skipped.
-
-`python -m omsat.tearcheck --preview DIR CAPTURE.png...`"""
+`python -m omsat.tearcheck --preview DIR CAPTURE.png...`
+"""
 from __future__ import annotations
 
 import argparse

@@ -1,6 +1,5 @@
-"""Synthetic test card for the --app-fake build (plan D6): GAMES.DB, LIBRARY.IDX, FAVS/RECENT/SETTINGS and empty image
-files, packed into one OMFAKEFS blob (menu/src/fakefs.h). Test-only; never installed on a card.
-`python -m omsat.fakecard [--out PATH]`"""
+"""`python -m omsat.fakecard [--out PATH]`
+"""
 from __future__ import annotations
 
 import argparse
@@ -49,34 +48,28 @@ def _games():
 SCROLL_MARKER = "aether/FAKESCRIPT.SCROLL"   # selects the held-scroll pad script (menu/app/fake/fakepad.c)
 LOADING_MARKER = "aether/FAKESCRIPT.LOADING"  # selects the launch / cancel pad script (fakepad.c)
 SETTINGS_MARKER = "aether/FAKESCRIPT.SETTINGS"  # scrolls to Safe area, cycles overscan and Loader
-SDHW_MARKER = "aether/FAKESCRIPT.SDHW"          # reads at the user's measured card rate (~245 KB/s, 4 us a byte)
+SDHW_MARKER = "aether/FAKESCRIPT.SDHW"
 TILES_MARKER = "aether/FAKESCRIPT.TILES"        # steps through the five virtual root folders' tiles
 IDLE_MARKER = "aether/FAKESCRIPT.IDLE"          # the screensaver pad script (leave the pad, then A)
 LOADER_MARKER = "aether/FAKESCRIPT.LOADER"      # launch two favorites, "CWX (auto)" then "JHL (database)"
 LOADER_JHL_GAME = 5                                # Final Racer, the second favorite by title: hint JHL
 GAME_MARKER = "aether/FAKESCRIPT.GAME"          # the per-game panel, its save and Forget
-PGCYCLE_MARKER = "aether/FAKESCRIPT.PGCYCLE"    # A/B panel cycles (hardware report on 3c64908: the menu froze)
+PGCYCLE_MARKER = "aether/FAKESCRIPT.PGCYCLE"
 PGLONG_MARKER = "aether/FAKESCRIPT.PGLONG"      # with --pgload-script; first match wins
 PGLOAD_MARKER = "aether/FAKESCRIPT.PGLOAD"      # the panel's read-ahead of LOADBG.BIN, then a launch
-# game 0 ("Alpha Racer", the first Favorite) carries Golden Axe: The Duel's own compat bytes so the
-# details card, the per-game panel's Pad row and the pre-launch warning can all be captured without a second game.
 PADWARN_MARKER = "aether/FAKESCRIPT.PADWARN"
 ABOUT_MARKER = "aether/FAKESCRIPT.ABOUT"        # Settings > About: Start, Down x14, A opens the page, B returns
 TOOL_MARKER = "aether/FAKESCRIPT.TOOL"          # the panel's Cheats and Manage saves through the loading screen
 POPUP_SCRIPTS = {"cheats": "aether/FAKESCRIPT.POPCH", "saves": "aether/FAKESCRIPT.POPSV",
-                 "settings": "aether/FAKESCRIPT.POPSET"}   # 2026-11-25: the in-menu popups (fakepad.c k_pop*)
+                 "settings": "aether/FAKESCRIPT.POPSET"}
 
 
-# 2026-11-25 freeze hunt (hardware: the menu froze in the Cheats popup on Daytona USA and in Settings with About; no
-# Mednafen repro): pad soaks as data (fakepad.c soak() reads FAKESCRIPT.SOAK), so they cost the menu almost no HWRAM.
-# A row is (keys, frames held, frames to the next row, never 0); the rows repeat for as long as the emulator runs, each round
-# starting and ending at the root of the list.
+# A row is (keys, frames held, frames to the next row, never 0); the rows repeat for as long as the emulator
+# runs, each round starting and ending at the root of the list.
 SOAK_MARKER = "aether/FAKESCRIPT.SOAK"
 _K = {"R": 1 << 15, "L": 1 << 14, "D": 1 << 13, "U": 1 << 12, "S": 1 << 11, "A": 1 << 10, "C": 1 << 9, "B": 1 << 8,
       "T": 1 << 7, "X": 1 << 6, "Y": 1 << 5, "Z": 1 << 4}   # SGL SL_DEF.H PER_DGT_* (R, L: the pad's; T: the R trigger)
 SOAKS = {
-    # Favorites, game 0's panel, Down x5 to Cheats, A (the popup); A (toggle) and Down over 8 rows, back up, held
-    # scrolls, Y (a built-in cheat's message), B (saves and closes), B (the panel closes), B (back to the root)
     "cheats": [("", 1, 60), ("A", 3, 120), ("A", 3, 60)] + [("D", 3, 15)] * 4 + [("D", 3, 120), ("A", 3, 120)]
               + [("A", 3, 20), ("D", 3, 20)] * 8 + [("U", 3, 20), ("A", 3, 20)] * 2
               + [("D", 60, 80), ("U", 60, 80), ("Y", 3, 40), ("B", 3, 60), ("B", 3, 60), ("B", 3, 60)],
@@ -84,30 +77,14 @@ SOAKS = {
     "settings": [("", 1, 60), ("S", 3, 60), ("D", 60, 80), ("U", 60, 80), ("U", 3, 20), ("A", 3, 60), ("B", 3, 20)]
                 + [("U", 3, 15)] * 2 + [("D", 3, 15)] * 3 + [("U", 3, 15), ("A", 3, 40), ("B", 3, 20), ("D", 3, 15),
                                                              ("B", 3, 60)],
-    # 2026-11-27, the import in the Manage Saves popup: Start, Down x9 to Manage / Import Saves, A (the popup, on its
-    # import row), A (the card read, then the picker), Down, A (untick), A (tick), Up, Start (the import: its progress,
-    # the sources read slowly, FAKESCRIPT.IMPSLOW), B a few frames in (it stops at its next point between two files:
-    # the result page), A (the folders); A, Start (the whole import: RACE_01 copied, IMPORT.TXT), A; B (Settings closes).
-    # While the import runs, its frames are the pad's (frames count om_pad_poll calls): B lands mid-run.
     "import": [("", 1, 60), ("S", 3, 60)] + [("D", 3, 15)] * 9
               + [("A", 3, 120), ("A", 3, 240), ("D", 3, 40), ("A", 3, 40), ("A", 3, 60), ("U", 3, 60),
                  ("S", 3, 6), ("B", 3, 240), ("", 1, 120), ("A", 3, 120), ("A", 3, 180), ("S", 3, 240),
                  ("", 1, 240), ("A", 3, 120), ("B", 3, 120), ("B", 3, 120)],
-    # 2026-11-27, one row a multi-disc game (DISCSET_FOLDER, two discs organized as the Card Manager does): Down x5 to
-    # its row (the "2 discs" pill, the info line's "Disc 1/2"), A (Launch Options: its Disc row), Down, Right ("Disc 2
-    # of 2"), B (closes, PERGAME.INI disc=2), Y x4 (Sort > Multi-disc: the set alone), Y (A-Z again), Up x5
     "discset": [("", 1, 240)] + [("D", 3, 20)] * 5 + [("", 1, 240), ("A", 3, 240), ("D", 3, 60), ("R", 3, 240),
                                                      ("B", 3, 120)] + [("Y", 3, 30)] * 4
                + [("", 1, 240), ("Y", 3, 120)] + [("U", 3, 20)] * 5 + [("", 1, 120)],
 }
-# 2026-12-01, Aether Online (the fake link's script, menu/app/onnet.c), for visual checks (2026-12-02: the name step as
-# it is now): the Online row, Go online? (A), the connect screen (the first call is not answered: A Try again), the name
-# GARY typed (Up / Down a letter, Right the next one), A "Use GARY?", A Yes: the Lobby (its rooms' rows). Down to
-# RUDGER's room, A: the Rooms list on it, A: joined, RUDGER's room (a guest's room screen: the game's cover and name);
-# B Leave? (on Stay), Left, A: the Lobby; RUDGER's invite some 4 s later (the invite dialog), A Accept: his room again;
-# B, Left, A; X All players, Down, A: ORIN's card, B, B; A on Create: the Rooms list, A: New room's game picker (the
-# library's AetherOnlineGames folder), B back; C Disconnect? (on Cancel), Left, A: the library, offline. Then the pad
-# rests. Each screen holds about 4 s (a row's 240 frames) so a capture lands on it.
 SOAKS["online"] = (
     [("", 1, 240), ("A", 3, 240), ("A", 3, 150), ("", 1, 255)]                         # row, Go online?, dialing:
     + [("A", 3, 255), ("", 1, 255), ("", 1, 255)]                                       # no answer; Try again: in
@@ -120,11 +97,6 @@ SOAKS["online"] = (
     + [("A", 3, 240), ("A", 3, 255), ("", 1, 120), ("B", 3, 240)]                      # Create: the picker, back
     + [("C", 3, 240), ("L", 3, 30), ("A", 3, 240)]                                      # Disconnect
     + [("", 1, 255)] * 40)
-# 2026-12-03 --soak onroom: the online card, the name FARKUS, then a guest's room with its wait line (the fake link,
-# onnet.c fk_guest: 4 seats, RUDGER and ORIN seated, MAYU and FARKUS next up, TOMMY and NINA watching): the Lobby on
-# Create, then on RUDGER's room (the rows' covers), the Rooms list, joined; Down, Down, Right to FARKUS's pill, A (the
-# place's actions: Watch instead), A (watching: the line renumbers), A again (Join the wait line), B; the R trigger
-# (the help bubble over the room: its cover stays), R again. Each screen holds about 4 s.
 SOAKS["onroom"] = (
     [("", 1, 240), ("A", 3, 120), ("A", 3, 120), ("A", 3, 240), ("", 1, 255)]         # row (its popup), Connect, Go
                                                                                         # online? Yes, dialing:
@@ -137,11 +109,6 @@ SOAKS["onroom"] = (
     + [("A", 3, 255), ("A", 3, 255), ("A", 3, 255), ("B", 3, 240)]                     # Watch instead; Join the line?
     + [("T", 3, 255), ("T", 3, 240)]                                                    # the help bubble (R)
     + [("", 1, 255)] * 20)
-# 2026-12-03 --soak rooms: the room layouts' worst cases for the user to choose from (onnet.c k_fkr): the name FARKUS,
-# then A on RUDGER's room (Bomberman, 10 seats full, 3 next up, 3 watching: the Play / Watch / Cancel dialog), Play, the
-# cursor down to our place (2nd in line), held; Leave; RUDGER's invite (B); ORIN's room
-# (Keriotosse, 4 seats, 6 next up, 6 watching) the same; LEO's (Sega Rally Plus, 2 seats, 1 next up, 1 watching) the
-# same; A on MAYU's (an open seat) and Cancel. Each screen holds about 4 s.
 _LAYOUTS = [("", 1, 240), ("", 1, 240), ("", 1, 240)]   # the lists scroll; held for the captures
 _LEAVE = [("B", 3, 60), ("L", 3, 30), ("A", 3, 240)] + [("U", 3, 20)] * 6
 SOAKS["rooms"] = (
@@ -152,11 +119,6 @@ SOAKS["rooms"] = (
     + _LEAVE + [("D", 3, 30)] * 2 + [("A", 3, 240), ("A", 3, 255)] + [("D", 3, 40)] + _LAYOUTS
     + _LEAVE + [("D", 3, 30)] * 4 + [("A", 3, 240), ("B", 3, 120)]
     + [("", 1, 255)] * 4)
-# --soak online: two of the Aether Online games on the card, in the library's AetherOnlineGames bucket with their
-# /aether/ONLINE.IDX lines (tools/omsat/online_idx.py's format; Saturn Bomberman's match id is the games list's) and
-# their covers in a small ART.PAK, so the Online screens' covers can be checked: real covers from the user's Rings cover
-# project zip when it is on this PC (one square, one tall), else generated ones. A cover is 51,200 B: the TEST theme and
-# the music leave this card to make room for two (MAX_BLOB).
 ONLINE_GAMES = [   # (key, title, folder under AetherOnlineGames, match id, seats, min, per Saturn, cover in the zip)
     ("MK-81070", "Saturn Bomberman", "Saturn Bomberman", 0xE5C67C32, 10, 2, 2,
      "SEGA SATURN RINGS Cover Project/JAPAN/Saturn Bomberman (Japan).png"),
@@ -201,12 +163,8 @@ def online_files(folder_id: int) -> tuple[list, list, list, dict[str, bytes]]:
     return recs, ents, folders, files
 
 
-# --soak ponline (2026-12-03, the Aether Online popup's folder art): the three online buckets, a game in each, their
-# FOLDER art in ART.PAK made from the Card Manager's shipped logos (what it writes for them: pon.c draws these from
-# DIAG.BIN's bakes, no card read). The pad: A on the root's Aether Online row (row 0) opens the popup, B two frames
-# later closes it, again every 25 frames -- a capture that shows the popup shows it at most 3 frames after it opened.
-# NB: the three heroes leave 43,084 B of HWRAM in --app-fake, under sbuild's 64 KB floor (check_hw_end fails): the
-# 2026-12-03 captures were built from a scratch copy with check_hw_end(..., floor=0).
+# The pad: A on the root's Aether Online row (row 0) opens the popup, B two frames later closes it, again
+# every 25 frames -- a capture that shows the popup shows it at most 3 frames after it opened.
 SOAKS["ponline"] = [("", 1, 20), ("A", 1, 3), ("B", 1, 2)]
 PONLINE_BUCKETS = ("AetherOnlineGames", "XBAND & NetLink", "Online Homebrew")
 
@@ -235,9 +193,7 @@ def soak_script(name: str) -> bytes:
 
 
 def popup_files(key: str, cheat_key: str = "", saves: bool = True) -> dict[str, bytes]:
-    """The in-menu popups' captures: game 0's CHEATS.PAK record (two cheats of the user's, one on; two built in) and
-    its card saves -- the folder's own set, a newer complete generation with an alternate, slot 3 -- plus the general
-    set and another game's folder for Settings > Manage saves. Test data only (the card is never installed)."""
+    """Test data only (the card is never installed)."""
     from .bupfile import BupDir, encode
     from .cheatpak import Cheat, Record, write_pak
     on, user = 0x01, 0x02
@@ -270,15 +226,13 @@ def popup_files(key: str, cheat_key: str = "", saves: bool = True) -> dict[str, 
     return files
 
 
-LAUNCH_MARKER = "aether/FAKESCRIPT.LAUNCH"      # the launch panel (user decision 2026-11-23): Favorites, A, A
+LAUNCH_MARKER = "aether/FAKESCRIPT.LAUNCH"
 PAD3D_MARKER = "aether/FAKESCRIPT.PAD3D"        # menu/app/fake/fakepad.c om_fakepad_port1_id: port 1 reads 0x16
-# tools/data/compat/controller_compat.json's row 1 (Golden Axe: The Duel), the on-card text: every confident note
-# fits compat.py's NOTE_MAX=46 (contract/SPEC.md §5.3 "at most 46 bytes"; test_compat checks it reaches a card whole)
 PADWARN_NOTE = "Use a standard pad: 3D pad drops to CD player"
 # the seeded PERGAME.INI (two sections, SPEC §5.14) and game 0's IP stand-in (its game id); the expected
 # file after the GAME script is computed from these by omsat.pergame (expected_game_pergame)
 PERGAME_SEED = "# seeded by omsat.fakecard\n[T-4507G@J]\ntitle=Seeded Two\nloader=jhl\n[GS-9001@J]\ntitle=Seeded One\n"
-GAME0_NAME = "alpha_racer"   # 2026-11-23: game 0's list name, its image's file name (alpha_racer.iso, at the root)
+GAME0_NAME = "alpha_racer"
 GAME0_IP = {"maker": "SEGA TP T-81", "product": "MK-81045", "version": "V1.000", "release_date": "19950101",
             "device": "CD-1/1", "area": "U", "peripherals": "J", "title": "ALPHA RACER"}
 
@@ -290,9 +244,6 @@ def game0_ip(product: str = GAME0_IP["product"]) -> bytes:
 
 
 def expected_game_pergame() -> str:
-    """PERGAME.INI after FAKESCRIPT.GAME: game 0 (MK-81045@U) saved with Loader CWX and Saves On, then forgotten from
-    its own panel (2026-11-23: no Per-game list) -- by the PC rules (omsat.pergame), which the menu's writer must match
-    byte for byte. Its title is the name the list shows (2026-11-23: the image's file name, alpha_racer.iso)"""
     from . import pergame
     g = pergame.Game("MK-81045@U", title=GAME0_NAME, loader="cwx", saves="on")
     return pergame.delete(pergame.put(PERGAME_SEED, g), "MK-81045@U")
@@ -316,20 +267,13 @@ def expected_corrupt_first_save() -> str:
     return pergame.put("", pergame.Game("MK-81045@U", title=GAME0_NAME, loader="cwx", saves="on"))
 FW_MARKER = "aether/FAKESCRIPT.FW"              # the firmware string (READFAIL = s_get_fw_version fails)
 SLOWBOOT_MARKER = "aether/FAKESCRIPT.SLOWBOOT"  # each start-up step held ~0.7 s (interstitial captures)
-# ONE --diag flag for the fake build's diagnostics. Each mode is one marker file on the card:
-#   lines   - 13d: the developer boot lines and the tour counters on NBG0 (main.c, folders.c; off by default)
-#   page1   - 16a: the diag-combo pad script (hold L+R, press Start), then idle on the diagnostics page 1
-#   page2   - 16a: the combo, then R once: idle on page 2 (the boot timings)
-#   dismiss - 16a: the combo, then B: back in the Folders view (the exit path)
-#   scroll  - 2026-11-19 hardware flicker: hold Down 4 s, Up 4 s, then the combo and R: page 2's NBG2/VDP1 counters
-#   page3   - M6 C2: the combo, then R twice: idle on page 3 (the BIGLOGO line)
-#   page4   - M6 Task 21 (the --sdtest disc): the combo, R three times, A, A: the SD stress page runs, then idles
+# ONE --diag flag for the fake build's diagnostics.
 DIAG_MARKERS = {"lines": "aether/FAKESCRIPT.DIAG", "page1": "aether/FAKESCRIPT.DIAG1",
                 "page2": "aether/FAKESCRIPT.DIAG2", "dismiss": "aether/FAKESCRIPT.DIAG3",
                 "scroll": "aether/FAKESCRIPT.DIAG4", "page3": "aether/FAKESCRIPT.DIAG5",   # page3: M6 C2
                 "page4": "aether/FAKESCRIPT.DIAG6"}                                        # page4: M6 Task 21
 DIAG_MARKER = DIAG_MARKERS["lines"]
-STUB_BODY = 8 * 1024                            # read in 2 KB steps by the loading screen (the real body is ~77 KB)
+STUB_BODY = 8 * 1024
 
 
 def launcher_stub() -> bytes:
@@ -340,9 +284,7 @@ def launcher_stub() -> bytes:
     return make_header(body) + body
 
 
-# the loading script's card dresses its third favorite as the approved mockup's game, with its US cover
-# (tall) from the user's Rings cover project zip when it is on this PC (test-only; the card is never committed or
-# installed). The TEST theme's 72 KB BG.BIN makes room for the cover: the loading script never visits the themes.
+# The TEST theme's 72 KB BG.BIN makes room for the cover: the loading script never visits the themes.
 COVER_ZIP = Path(r"W:\SEGA SATURN RINGS Cover Project-20261117T130330Z-1-001.zip")
 COVER_MEMBER = "SEGA SATURN RINGS Cover Project/US/Panzer Dragoon Saga (Disc 1) (USA).jpg"
 MOCKUP_GAME = ("Panzer Dragoon Saga", "Team Andromeda", 1998, "RPG", "U", 1, 4)   # title maker year genre area disc/4
@@ -390,7 +332,7 @@ def build(panel_alpha: int = 50, scroll: bool = False, stub: bool = False, loadi
         recs[0] = GameRecord(games[0][0], t, maker=mk, genre=GENRES.index(gn), region_flags=region_flags_from(ar),
                              players=1, year=yr, disc_count=dt)
         discs[games[0][0]] = (d, dt, ar)
-    for i in LONG_TITLES:                        # 2026-11-23: the long title is the user's own (SPEC §5.3 0x35), so
+    for i in LONG_TITLES:
         recs[i].user_flags = USER_TITLE          # the list shows it (and its marquee) instead of the folder's name
     if loader_script:                            # OM_LH_JHL (menu/src/gamesdb.h): Loader = Auto says "JHL (database)"
         recs[LOADER_JHL_GAME].loader_hint = 1
@@ -480,9 +422,6 @@ def build(panel_alpha: int = 50, scroll: bool = False, stub: bool = False, loadi
     files["aether/RECENT.TXT"] = "".join(games[i][6] + "\n" for i in recent).encode()   # --recent
     if vrtiles:                                  # --no-vrtiles = a card without it (the NO ART fallback)
         files["aether/VRTILES.BIN"] = VRTILES.read_bytes()
-    # --settings-ini replaces the card's SETTINGS.INI (e.g. "overscan=24\ntheme=saturn"); default unchanged
-    # the default card turns Last game off, so the frozen tour and the scripts start at the root as their
-    # steps assume; a --settings-ini without reselect=off gets the default (on)
     files["aether/SETTINGS.INI"] = (settings_ini.rstrip("\n") + "\n").encode() if settings_ini else \
         b"theme=saturn\nclock=24\nreselect=off\n"
     test_bg = Image.new("RGB", (320, 224), (255, 0, 0))
@@ -499,11 +438,6 @@ def build(panel_alpha: int = 50, scroll: bool = False, stub: bool = False, loadi
             files["aether/ART.PAK"] = art
     if stub:
         files["aether/LAUNCHER.BIN"] = launcher_stub()
-    # the streamed music's test excerpt (2 blocks, 0.371 s: per-block levels and L/R tones, sound.test_music).
-    # review-task-19.md reclaim recommendation: was 3 blocks (51,200 B); fake-only, no host
-    # test or fake-card capture asserts the block count (only tools/tests/test_sound.py exercises test_music()
-    # directly, with its own default) -- 2 still shows a level change between blocks, just not the full 3-level
-    # cycle, and frees ~17 KB of FAKECARD.BIN for --app-fake's HWRAM floor without touching any product format.
     if music:                                    # --no-music: every real card today (review-sound I1's precedence check)
         files["aether/MUSIC/BGM.MUS"] = sound.test_music(blocks=2)
     if diag:
@@ -520,8 +454,6 @@ def build(panel_alpha: int = 50, scroll: bool = False, stub: bool = False, loadi
         files[IDLE_MARKER] = b"screensaver pad script\n"
     if fw is not None:                           # the fake s_get_fw_version's string (fakesat.c)
         files[FW_MARKER] = fw.encode("ascii")
-    # Task 13c round 2: LOADBG.BIN (~500 KB) no longer fits the compiled-in card; the fake build reads it from its own
-    # disc (tools/sbuild.py puts it in the fake ISO; menu/app/fake/fakesat.c om_fakesat_cd_file) and serves it.
     files["aether/THEMES/TEST/THEME.INI"] = theme.theme_ini("TEST", "OMSAT", text="FFFFFF", text_hi="FFFF00",
                                                               panel="00FF00", cursor="FF00FF",
                                                               panel_alpha=panel_alpha).encode()
@@ -538,11 +470,6 @@ def build(panel_alpha: int = 50, scroll: bool = False, stub: bool = False, loadi
 
 
 def user_card(card_dir: Path, stage_dir: Path) -> dict[str, bytes]:
-    """2026-11-20 hardware report: a real card's layout and values for the fake build's tour (step 08 opens the first
-    card folder, step 10 sorts it by region). card_dir holds that card's LIBRARY.IDX and GAMES.DB as cardbuild wrote
-    them; stage_dir holds each LIBRARY.IDX image path as a small stand-in (a cue and the first 2048 B sector with the
-    disc's System ID), so the menu reads the real IP.BIN area, date and title. GAMES.DB is cut to the card's keys (the
-    full one is ~168 KB, over MAX_BLOB); the tour's FAVS/RECENT stay empty."""
     from .gamesdb import read_gamesdb
     ents, folders, _ = read_libidx((Path(card_dir) / "LIBRARY.IDX").read_bytes())
     recs, genres, aliases = read_gamesdb((Path(card_dir) / "GAMES.DB").read_bytes())

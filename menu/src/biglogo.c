@@ -1,6 +1,4 @@
-/* menu/src/biglogo.c -- see biglogo.h. The decode and blend are interstitial.c's logo_upload of M6 Task 6,
- * moved here unchanged so the interstitial and the screensaver share them; the table is read byte-wise (om_be16: the
- * CD read gives no alignment guarantee for the fields). BSD-3-Clause. */
+/* menu/src/biglogo.c -- see biglogo.h. BSD-3-Clause. */
 #include <stdint.h>
 #include <string.h>
 #include "biglogo.h"

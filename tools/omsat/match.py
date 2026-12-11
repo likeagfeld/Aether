@@ -29,13 +29,6 @@ def _area_pref(area: str) -> str | None:
 
 
 def _choose(cands: Iterable[str], area: str, how: str) -> MatchResult:
-    """SPEC.md §6 choose(): area preference filter, then shortest key, then the R8 "-50"
-    preference; exactly one survivor wins, otherwise unmatched.
-
-    R8: a remaining tie whose survivors all carry a -50/-18 suffix, and which contains
-    exactly one "-50" key, resolves to that "-50" key (real GAMES.DB bases that carry a
-    bare key plus both PAL variants would otherwise go unmatched for an E-only disc).
-    """
     cands = sorted(set(cands))
     pref = _area_pref(area)
     if pref == "pal":

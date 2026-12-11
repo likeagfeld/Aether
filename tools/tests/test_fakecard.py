@@ -110,8 +110,6 @@ def test_fw_flag_writes_the_firmware_marker(tmp_path):
 
 
 def test_recent_order_and_the_tour_keeps_its_root_start(tmp_path):
-    """the default card turns Last game off (the frozen tour and the scripts start at the root, as their
-    steps assume); --recent picks RECENT.TXT's order by game number, so a capture can start inside a folder."""
     games = fakecard._games()
     assert b"reselect=off" in fakecard.build()["aether/SETTINGS.INI"]
     assert fakecard.build()["aether/RECENT.TXT"].decode().splitlines() == [games[i][6] for i in (7, 3, 20, 1)]

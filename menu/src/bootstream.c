@@ -49,8 +49,6 @@ int om_bs_seek(om_bs *s, uint32_t byte, uint32_t now)
     return s->err;
 }
 
-/* How many of the first `lim` waiting sectors (the first known to be at address h) continue it: h, h+1, ... A run
- * once broken stays broken (a later play starts elsewhere), so a binary search finds its end: <= 8 info calls. */
 static uint32_t run_len(om_bs *s, uint32_t h, uint32_t lim)
 {
     uint32_t lo = 1, hi = lim;

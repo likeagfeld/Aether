@@ -1,8 +1,3 @@
-"""M6 Task 17 carried ruling: Herc's Adventures retail (T-23001H) is Kai "JHL-only", so Loader = Auto must pick JHL
-for it. The menu half (om_loader_pick + om_loader_db_hint over GAMES.DB bytes 0x2E/0x34) is host-tested in
-menu/host-tests/test_loader.c; this is the data half: the shipped loader_compat.json, through cardbuild's compat step
-(omsat.compat), puts hint OM_LH_JHL (1) and a region mask that includes U (the retail disc's area "U") on the
-T-23001H record, and a J or E disc of the same key is not given the hint."""
 import json
 from pathlib import Path
 

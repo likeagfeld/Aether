@@ -1,4 +1,4 @@
-"""omsat.foldercheck: save-folder codes through the menu's matcher (2026-11-27; Manage Saves names folders with it)."""
+"""Manage Saves names folders with it)."""
 import json
 from pathlib import Path
 

@@ -1,5 +1,3 @@
-"""CHEATS.PAK version 3's variant cheats (omsat.cheatvar, cheatpak's pool): a family or ladder of public cheats as one
-cheat with its variants, the chosen one armed; round trips, 0.1 / v2 files, the card-update merge, the ship caps."""
 from __future__ import annotations
 
 import struct
@@ -118,7 +116,6 @@ def test_rejects_a_bad_pool():
 
 
 def test_update_carries_every_on_cheat_into_ticks_with_no_narrowing():
-    # a 0.2 v2 card: the individual cheats, Ken AND Sagat on, and one of the user's own
     old_v2 = cp.write_pak({"K": rec(c("Player 1 is Ryu", [(0x0604F626, 0, 1)]),
                                     c("Player 1 is Ken", [(0x0604F626, 0x100, 1)], cp.C_ON),
                                     c("Player 1 is Sagat", [(0x0604F626, 0xB00, 1)], cp.C_ON),
@@ -169,7 +166,7 @@ def test_ship_cap_keeps_room_for_50_of_the_users_cheats():
         x.name = f"Item {chr(65 + i % 26)}{chr(65 + i // 26 % 26)} {'Q' * (i % 7)}".strip()
     shipped, dropped = cv.ship_cap(r)
     assert len(shipped.cheats) == cp.MAX_CHEATS - 50 and dropped == 300 - (cp.MAX_CHEATS - 50)
-    for i in range(50):                                                # the user's 50, each with a code
+    for i in range(50):
         shipped.cheats.append(cp.Cheat("x" * 30, cp.C_USER, [(0x06070000 + 2 * i, i, 1)]))
     cp.encode_record(shipped)
 
@@ -191,9 +188,6 @@ def test_the_limits_agree_with_the_console_and_the_card_manager():
         (cp.MAX_CHEATS, cp.MAX_CODES, cp.MAX_POOL, cp.MAX_REC, cp.VERSION)
     assert (s("MaxCheats"), s("MaxCodes"), s("MaxPool"), s("MaxRec"), s("Version")) == \
         (cp.MAX_CHEATS, cp.MAX_CODES, cp.MAX_POOL, cp.MAX_REC, cp.VERSION)
-
-
-# --- review 2026-11-28 ----------------------------------------------------------------------------------------
 
 
 def test_a_short_pool_is_a_format_error_not_a_crash():
@@ -282,9 +276,6 @@ def test_an_item_list_is_one_cheat_whatever_its_names():
     pl = [cp.Cheat(f"Infinite Health P{i}", 0, [(0x06010000 + 2 * i, 0x63, 1)], src="1") for i in range(1, 5)]
     pl.append(cp.Cheat("Infinite Bombs", 0, [(0x06010010, 0x63, 1)], src="1"))
     assert not any(x.name.startswith("Each sets") for x in cv.group_record(rec(*pl)).cheats)   # players' never
-
-
-# --- review of the ticks, 2026-11-28 --------------------------------------------------------------------------
 
 
 def _family(name, n, ticked=()):

@@ -50,8 +50,6 @@ KEYMAP_2024_PATH = ROOT / "tools" / "data" / "cheats" / "kai_keymap_2024.json"
 CRC_DISCS_PATH = ROOT / "tools" / "data" / "cheats" / "kai_crc_discs.json"
 # CHEATS.PAK's sources, in order: a product takes its record from the first (source, keymap) that maps it
 PAK_LAYERS = [(SOURCE_2024_PATH, KEYMAP_2024_PATH), (SOURCE_PATH, KEYMAP_PATH)]
-# then the public Action Replay lists (omsat.archeats), all of them (the user's decision, 2026-11-27: with version 2
-# there is no total cap, so a game's Kai record also takes the AR cheats whose code lines it does not have)
 PAK_AR_ONLY_NEW = False
 
 # A disc whose Kai CRC matches but whose GAMES.DB key is not that game's alone: its cheats would reach other discs.
@@ -60,9 +58,8 @@ CRC_DENY: dict[str, str] = {
     "MK81083-50": "the USA Virtua Fighter Remix disc (MK-81023, V0.003) resolves through an alias to the EUR key",
 }
 
-# Aether's in-game-reset stub (menu/launcher/igr.h OM_IGR_STUB/OM_IGR_STUB_END), the measured link
-# range from task-20a-report.md section 3. It occupies the same Kai-documented cheat-handler location most of
-# this database's games use (0x06002800); the full Kai budget at that location runs to 0x06002D48.
+# It occupies the same Kai-documented cheat-handler location most of this database's games use (0x06002800);
+# the full Kai budget at that location runs to 0x06002D48.
 IGR_STUB_START = 0x06002800
 IGR_STUB_END = 0x06002BC4
 
@@ -131,11 +128,6 @@ _GAME_RE = re.compile(
 
 
 def load_c_tables(src: Path) -> KaiDB:
-    """The one-time conversion's input (M6 Task 26b): PSKai's three CodeGen data files
-    (`pseudosat_kai/cheat_codes/cheats_full_data_{defs.h,ram.c,rom.c}`) in a directory the caller names -- this repo
-    no longer carries them. Parses them with simple regexes (they are machine-generated C initializer lists in a
-    very regular shape; a full C parser would be overkill and would risk silently accepting a shape change). Counts
-    are cross-checked against `cheats_full_data_defs.h`'s own `CT_*CNT` constants, same as the brief's Step 1 test."""
     defs_txt = (src / "cheats_full_data_defs.h").read_text(encoding="utf-8")
     defs = {k: int(v) for k, v in _DEFS_RE.findall(defs_txt)}
 
@@ -155,10 +147,6 @@ def load_c_tables(src: Path) -> KaiDB:
     games = []
     for name, crcs, maddr, mopc, ncheat, loc, unused, cache_expr, fcid in _GAME_RE.findall(ram_txt[i_games:]):
         ip_crc = [int(x.strip(), 16) for x in crcs.split(",") if x.strip()]
-        # cache_expr is a literal C source expression, e.g. "156/4" (measured: always "/4" in this dataset,
-        # matching cheats_codes.h's "Unit: 4 codes (32 bytes)" comment) -- the struct field is the compiler's
-        # *computed* integer-division result, not the numerator alone (fix round 1: an earlier version took
-        # just the numerator, e.g. 156 instead of 39, silently inflating every game's reported cache capacity).
         cache_parts = cache_expr.split("/")
         cap4 = int(cache_parts[0]) // int(cache_parts[1]) if len(cache_parts) == 2 else int(cache_parts[0])
         games.append(KaiGame(_unescape(name), ip_crc, int(maddr, 16), int(mopc, 16), int(ncheat), int(loc, 16),
@@ -277,9 +265,8 @@ _PUNCT_RE = re.compile(r"[^a-z0-9]+")
 _LEADING_THE_RE = re.compile(r"^the\s+")
 _SPECIAL_BUILD_RE = re.compile(r"\b(demo|prototype)s?\b", re.I)
 
-# Hand-reviewed corrections (Step 5: "review every fuzzy row by hand ... fix or mark unmatched"), found by checking
-# each automatic fuzzy/ambiguous match's actual GAMES.DB title text. An empty list forces "unmatched" (either the
-# automatic match was a different game entirely, or the title is genuinely absent from this GAMES.DB snapshot).
+# Hand-reviewed corrections (Step 5: "review every fuzzy row by hand ... fix or mark unmatched"), found by
+# checking each automatic fuzzy/ambiguous match's actual GAMES.DB title text.
 OVERRIDES: dict[str, list[str]] = {
     # Coincidental word-overlap fuzzy matches that pointed at the wrong game entirely:
     "Assault Suit Leynos 2": ["T-2501G"],              # not "Assault Rigs"
@@ -301,14 +288,6 @@ OVERRIDES: dict[str, list[str]] = {
     "Linda Cube": [],
     "CYBERSLED - USA": [],
     "Legend of the Swordsmaster": [],
-    # Review fix round 1 (CRITICAL): "Mega Man 8 - USA" fuzzy-matched (score 0.86) to T-1219H, which is actually
-    # "Mega Man X4" (region4=U) -- a completely different game. GAMES.DB's real "Mega Man 8" USA entry is
-    # T-1216H, title_en "Mega Man 8 - Anniversary Collector's Edition" (region4=U). Source: `build/db/GAMES.DB`
-    # via `read_gamesdb`, cross-checked by direct query this session (no title_rom difference). Bonus fixes
-    # found during the same audit (not flagged by the review, but the same root cause): "Mega Man 8 - JPN" and
-    # "Mega Man X4 - JPN" were unmatched because GAMES.DB catalogs the JP releases under their JP titles
-    # ("Rockman", not "Mega Man"), which the automatic matcher's exact-title path never tries without a
-    # cross-reference; corrected here the same way, by direct GAMES.DB lookup:
     "Mega Man 8 - USA": ["T-1216H"],       # title_en "Mega Man 8 - Anniversary Collector's Edition", region4=U
     "Mega Man 8 - JPN": ["T-1214G"],       # title_en "Rockman 8 ~Metal Heroes~", region1=J
     "Mega Man X4 - JPN": ["T-1221G"],      # title_en "Rockman X4", region1=J
@@ -339,9 +318,6 @@ OVERRIDES: dict[str, list[str]] = {
     # PSKai's own utility entry, not a game a card would ever carry a cheat-relevant copy of:
     "Saturn Save Data Manager": [],                     # not "Saturn Bomberman" (word-overlap on "Saturn")
     "Convenience Store 2": [],                          # not "Soviet Strike" (character-level coincidence, no shared words)
-    # --- the 2016/08/02 dataset (the public v6.545 release's 122 games): every fuzzy and unmatched row
-    # reviewed by hand against GAMES.DB's titles and regions. Ambiguous titles (two plausible releases) stay unmatched:
-    # a wrong match pokes another game's addresses.
     "ASTAL - JAP": ["GS-9019"],                         # "Kisuishou Densetsu Astal"
     "BLUE SEED - JAP": ["GS-9014"],
     "CLASSMATE IF - JAP": [],                           # not in GAMES.DB (not "Assault Rigs")
@@ -369,7 +345,7 @@ OVERRIDES: dict[str, list[str]] = {
     "REVOLUTION X - USA": ["T-8107H"],
     "MEGAMAN X3 - JAP": ["T-1210G"],                    # "Rockman X3"
     "DAYTONA USA - USA": ["81200"],                     # 81606 is a Virtua Cop / VF2 serial; Daytona's disc reads 81200
-    "SEGA RALLY - USA": ["81207"],                      # 80012 is an alias of 81207 (GAMES.DB, 448a49e); the disc reads MK-81207
+    "SEGA RALLY - USA": ["81207"],
     "SEGA RALLY -  UK": ["MK81207-50"],
     "CORPSE KILLER - USA": ["T-16201H"],                # "Graveyard Edition", the Saturn release; not "Crypt Killer"
     "NBA JAM TE - USA": ["T-8102H"],                    # "Tournament Edition"; not "NBA Jam Extreme"
@@ -379,8 +355,8 @@ OVERRIDES: dict[str, list[str]] = {
     "PANZER DRAGOON 2 - USA": ["81022"],                # "Panzer Dragoon Zwei"
     "GREATEST NINE - JAP": [],                          # the 1995 game or '96: ambiguous
     "IDOL JANSI SUCHIE (PS) - JAP": [],                 # "(PS)": Special? ambiguous, not "Suchie-Pai II"
-    # --- the 2024/01/13 dataset (447 games), reviewed 2026-11-27 against GAMES.DB. A Kai CRC match on the owner's
-    # discs (kai_crc_discs.json) adds its key on top of these, so only the title side is fixed here.
+    # A Kai CRC match on the owner's discs (kai_crc_discs.json) adds its key on top of these, so only the
+    # title side is fixed here.
     "Daytona USA - USA": ["81200"],                     # not 81606 (a second US serial; Kai's one CRC is MK-81200's)
     "Idol Mahjong Final Romance 2": ["T-16702G"],       # "Idol Maajan Final Romance 2"; not "...R" (T-16705G-01)
     "Idol Mahjong Final Romance 4": ["T-3003G"],        # "Idol Maajan Final Romance 4"
@@ -416,9 +392,6 @@ def _norm(s: str) -> str:
 
 
 def _split_tag(name: str) -> tuple[str, str]:
-    """Returns (base_title, region_letters). region_letters is "" when `name` has no recognized trailing
-    " - REGION" tag (most of the 2024 set's 447 names have none at all; the ones that do use "USA"/"JPN"/"EUR" and
-    combinations like "EUR/USA", sometimes mixed with unrelated tokens like "Demo"/"Prototypes"/"Vol. 7")."""
     m = _TAG_RE.match(name)
     if not m:
         return name, ""
@@ -453,10 +426,7 @@ def build_title_index(recs) -> dict[str, list]:
 
 
 def _region_filter(cands, letters: str):
-    """Filters `cands` to those whose region_flags overlap `letters`. An explicit region tag that matches none of
-    the title-exact candidates is reported as such (empty) rather than silently falling back to the unfiltered,
-    possibly-wrong-region set (fix round 1: the prototype used to fall back here, which matched "ASTAL - JPN" to
-    a US/Brazil key because no JP "Astal" key exists in this GAMES.DB snapshot)."""
+    """Filters `cands` to those whose region_flags overlap `letters`."""
     if not letters:
         return cands
     bits = sum(1 << REGION_BITS[c] for c in letters if c in REGION_BITS)
@@ -470,11 +440,6 @@ def match_game(name: str, idx: dict[str, list], all_norms: list[str]) -> MatchRe
 
     base, letters = _split_tag(name)
     base = _clean_base(base)
-    # review finding: the special-build check used to run on the whole raw `name`, which wrongly
-    # force-unmatched legitimate multi-region entries whose *tag* happens to also cover demo/prototype builds
-    # (e.g. "Burning Rangers - EUR/JPN/USA/Demo/Prototypes" -- a real retail-game entry, not a demo disc). Running
-    # it on `base` only (after `-` tag splitting) still correctly excludes genuine demo discs, whose "Demo"/
-    # "Prototype" word is part of the title itself, not the tag (e.g. "Panzer Dragoon Demo - USA").
     if _SPECIAL_BUILD_RE.search(base):
         return MatchResult([], "unmatched")
     nb = _norm(base)
@@ -507,18 +472,6 @@ def _product_rank(row: dict, product: str) -> float:
 
 
 def _resolve_collisions(rows: list[dict]) -> dict:
-    """Review fix round 1 (CRITICAL finding): two different Kai game entries can independently match the same
-    GAMES.DB product (e.g. a wrong fuzzy match landing on the same key as a different game's correct exact
-    match, or two genuinely-the-same-retail-game catalog entries such as a version-patch pair). Silently
-    keeping whichever one happened to iterate first (the old per-game-file seeder's `dest.exists()`
-    skip) could seed one game's cheat codes onto a completely different game. This resolves every such
-    collision deterministically instead: the claim with the strictly highest `_claim_rank` wins and keeps the
-    product in its own row; every other claim has the product removed from its row's `products` (so it is
-    never seeded for them). A genuine tie at the top rank (e.g. two "exact" claims, as with two version-patch
-    entries for the same title) resolves to *no* winner -- the product is removed from every claimant's row,
-    never seeded for any of them, until a human disambiguates (an `OVERRIDES` entry). Returns the `collisions`
-    dict: `{product: {"claims": [{"kai_name", "how"}, ...], "resolved": <kai_name> | None}}`, for every product
-    claimed by more than one distinct Kai game name (regardless of whether it was resolved)."""
     claimants: dict[str, list[int]] = {}
     for i, row in enumerate(rows):
         for p in row["products"]:
@@ -578,9 +531,8 @@ def build_keymap(db: KaiDB, gamesdb_bytes: bytes, loader_compat: dict[str, dict]
         mr = match_game(g.name, idx, all_norms)
         crcs = [c for c in g.ip_crc if c]
         crc_keys = sorted(set().union(*(by_crc.get(c, set()) for c in crcs)))
-        # strict (the user's rule, 2026-11-27): Kai applies a game's cheats to the discs whose IP CRC it lists, one
-        # disc per CRC. A key a disc's CRC proves is always kept; a title-matched key only while the game still has
-        # a CRC no disc on hand accounts for, and never more of them than such CRCs (no spreading to other builds)
+        # A key a disc's CRC proves is always kept; a title-matched key only while the game still has a CRC no
+        # disc on hand accounts for, and never more of them than such CRCs (no spreading to other builds)
         unproved = sum(1 for c in crcs if c not in by_crc)
         title_only = [k for k in mr.products if k not in crc_keys]
         dropped = title_only if len(title_only) > unproved else []

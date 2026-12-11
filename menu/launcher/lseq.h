@@ -8,6 +8,9 @@
 typedef struct { int step, rc; const char *what, *detail; const om_boot_trace *trace; } om_lerr;
 void om_restore_vdp1(void);
 void om_reset_interrupts(void);
+#define OM_LSEQ_RETURN   0x40000000u
+#define OM_LSEQ_TRIP     0x20000000u
+#define OM_LSEQ_TRIP_DIR "/aether/trip"   /* menu/app/sd.h OM_TRIP_DIR */
 /* the hand-off block (v2) drives the launch: dir, image, area, flags, the loader (step 9: om_boot_disc
  * for JHL, om_cwx_boot for CWX) and igr (arm the in-game reset). */
 int om_run_launch(const om_handoff *h, om_lerr *err);

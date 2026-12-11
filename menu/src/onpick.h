@@ -7,8 +7,6 @@
 
 /* the room's games everyone has as library entries (0xFFFF: not on the card), room[0] the room's own; kept, not copied */
 void om_onpick_set(const uint16_t *room, uint8_t n);
-/* om_browse_fill_fn: AetherOnlineGames' games (any depth, one row a set): room[0] on top, the others of room[] in the
- * sort, then a heading (OM_IT_HEAD) and the folder's other games in the sort; returns how many rows are room[]'s */
 uint16_t om_onpick_fill(om_browse *b);
 /* a row's game (the browser's entry) as its place in room[] (-1: not one of them), by the browser last filled */
 int om_onpick_find(uint16_t entry);

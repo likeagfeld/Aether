@@ -58,8 +58,6 @@ def test_artpak_entry_limit():
 
 
 def test_the_built_gamesdb_fits_the_console_cap():
-    """2026-12-03: OM_LW_GAMESDB_MAX went 0x2F000 -> 0x2E000 -> 0x26000 (GAMES.DB v2, 32 KB more to ONLINE.BIN). The
-    card DB this checkout built (build/db/GAMES.DB, v2, 142,740 B that day) must still load on the console."""
     import pytest
     p = ROOT / "build" / "db" / "GAMES.DB"
     if not p.is_file():

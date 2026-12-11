@@ -25,8 +25,7 @@
 #include "yield.h"
 #include "popup.h"
 
-/* VDP1 VRAM, inside the boot-only range (OM_VRAM_BOOTANIM .. +45,056 B, free after the animation): the logo as RGB555,
- * then two lookup-table text textures, each with its 16-entry LUT on a 0x20 boundary (VDP1_Manual.txt 5.2). */
+/* VDP1 VRAM, inside the boot-only range. */
 #define LOGO_W   OM_ISTL_LOGO_W
 #define LOGO_H   OM_ISTL_LOGO_H
 #define V_LOGO   OM_VRAM_BOOTANIM                              /* 30,704 B */
@@ -38,8 +37,7 @@
 typedef char istl_vram_fits[V_LOGO + LOGO_W * LOGO_H * 2u <= V_LAB_L && V_END <= OM_VRAM_BOOTANIM + 45056u ? 1 : -1];
 
 /* Mockup geometry (boot2menu_mockup_render.py, native coordinates): menu/src/istlgeom.h, all of it inside
- * the 24 px safe area (test_istlgeom), since this screen shows before SETTINGS.INI is read. It is always drawn at
- * identity (no safe-area transform set). */
+ * the 24 px safe area (test_istlgeom), since this screen shows before SETTINGS.INI is read. */
 #define CX OM_ISTL_CX
 #define CY OM_ISTL_CY
 #define RX OM_ISTL_RX
@@ -51,8 +49,6 @@ typedef char istl_vram_fits[V_LOGO + LOGO_W * LOGO_H * 2u <= V_LAB_L && V_END <=
 #define BAR_Y OM_ISTL_BAR_Y
 #define LAB_TRACK8 OM_ISTL_LAB_TRACK8
 
-/* Z: bigger is further back (v1.h); behind every menu band (uiview.h tops out at 199); Aether Online's connect screen
- * moves the band forward by s_zs (74: 140..126, in front of the library, under the Online body's 141) */
 static int s_zs;
 #define Z_ORB_BACK (214 - s_zs)
 #define Z_COM_BACK (212 - s_zs)
@@ -66,7 +62,7 @@ static int s_zs;
 #define SHOW_AT   30u          /* the loading UI appears only if the start-up is still running ~0.5 s in */
 #define UI_RAMP   12u
 #define MIN_SHOW  24u          /* anim=off: once shown, at least 0.4 s before the cut (no flash) */
-#define MIN_UI_NTSC 240u       /* user, 2026-11-20 (was 3.0 s): the loading UI always shows at least 4.0 s (anim full/reduced); */
+#define MIN_UI_NTSC 240u
 #define MIN_UI_PAL  200u       /* the counts tick up and the bar fills over that time */
 #define READY_MAX 240u         /* om_istl_ready's own bound */
 #define SLOW_MAX  600u
@@ -123,20 +119,12 @@ static uint16_t s_word = 256, s_pan = 256, s_con = 256;
 static int32_t s_glide_q = OM_Q;
 static Uint16 s_prev, s_fifo[8];
 static uint8_t s_fh, s_ft;
-/* The background (NBG1 + BACK, color offset A) and the logo (sprites, color offset B) fade up together from the
- * animation's black (2026-11-19, hardware run: review-13d I7's wait for step 3 or SHOW_AT left the screen black for as
- * long as s_mode and the library took on a real card). The theme is not known before SETTINGS.INI (step 4, after the
- * library), so the built-in gradient main.c drew is shown at once; a theme other than Saturn's then dips the background
- * alone (om_istl_bg_dip) and step 3's end brings it back up, with its BG.BIN when it has one. s_bg_at: the V-blank its
- * ramp began (0 = black); s_bg_wait: dipped for a theme change, up again only when step 3 ends. */
+/* The theme is not known before SETTINGS.INI. */
 static uint32_t s_bg_at;
 static uint8_t s_bg_wait, s_bar_full;
 static void (*s_vchain)(void) = om_v2_vblank;
 static void (*s_idle)(void);
 #ifdef OMSAT_FAKECARD
-/* boot-gap trace (fake build only): every pre-menu frame's gap -- V-blanks since the last frame's slSynch returned
- * (0 = drawn in time, k = the comet held k more V-blanks) -- and the phase it ran in (1..6 a boot step open, 0x10+n
- * after step n ended, 0x30 the summary and folder tree, 0x20 the ready loop). Read from a Mednafen savestate. */
 #define GT_N 400u
 uint32_t om_gt_n;
 uint8_t om_gt_ph[GT_N];
@@ -153,8 +141,6 @@ void om_istl_set_idle(void (*fn)(void)) { s_idle = fn; }
 static uint16_t bg(int x, int y) { return (uint16_t)(om_v2_bg_at(x, y) | 0x8000u); }
 static uint16_t mix(uint16_t a, uint16_t b, uint32_t t256) { return (uint16_t)(om_c555_mix(a, b, t256) | 0x8000u); }
 
-/* A text texture, rasterized in bands of rows so one small buffer serves (VDP1 VRAM writes are 16-bit, HWF-23). w is the
- * pen's end: the sum of the advances plus the tracking between glyphs (centering uses it, task-13d brief). */
 static void raster(istl_txt *t, const om_face *f, const char *s, int track8)
 {
     uint8_t s_ras[640] __attribute__((aligned(4)));              /* on the stack (HWRAM budget): 4+ rows a band */
@@ -198,8 +184,7 @@ static Uint16 s_ok_mask = PER_DGT_TA;
 void om_istl_set_ok(Uint16 mask) { s_ok_mask = mask; }
 
 Uint16 om_istl_take_press(Uint16 live)
-{   /* while the menu fades in, live presses queue behind the buffered ones; a press with A (launch)
-     * waits at the head until the list is fully visible; navigation passes at one press a frame */
+{
     Uint16 p;
     if (s_stage == 2 && s_fh == s_ft) return live;
     if (live && (uint8_t)(s_ft - s_fh) < 8u)
@@ -211,11 +196,8 @@ Uint16 om_istl_take_press(Uint16 live)
     return p;
 }
 
-/* 2026-12-02 (the frame build was ~3.6 ms of every boot frame on Mednafen: orbit 1.5, comet 1.7): each point is
- * computed once (two sines; it was four per coordinate pair) and shared by its two segments, and each element is one
- * pass that sends a segment to its half's Z band (back or front: the same commands in each band, in the same order). */
 static void orbit(uint32_t a256, uint16_t col)
-{   /* the faint orbit (mockup (120,180,240) at 46/255), 32 segments; the back half behind the logo, the front over it */
+{
     uint32_t k, t = (46u * a256) >> 8;
     int xa, ya, xb, yb;
     if (!a256) return;
@@ -231,7 +213,7 @@ static void orbit(uint32_t a256, uint16_t col)
 }
 
 static void comet(uint32_t head, uint32_t a256, uint16_t col)
-{   /* tail first so the head is drawn last (equal Z keeps submission order, HWF-42); the first 8 segments 2 px thick */
+{
     int i, xa, ya, xb, yb, x, y, front;
     if (!a256) return;
     pt(head - 2u * TRAIL, &xb, &yb);
@@ -267,9 +249,6 @@ static uint32_t ui_frac(uint32_t now)
     return e >= min_ui() ? (uint32_t)OM_Q : (e << 12) / min_ui();
 }
 
-/* The loading UI at alpha ui (0..256) and the logo at (x0,y0)-(x1,y1); the comet runs one turn per 64 V-blanks.
- * ver (0..256): the startup "FARKUS 0.1" tag, carried over from the boot animation at full level and faded out with
- * the loading UI over the glide (om_istl_draw_logo); it is never drawn once the interstitial is over. */
 static void scene(uint32_t now, uint32_t ui, uint32_t ver, int x0, int y0, int x1, int y1)
 {
     const om_theme *th = om_v2_theme();
@@ -402,14 +381,6 @@ static void frame(void)
 #endif
 }
 
-/* The pacer (yield.h): the start-up's loads and CPU loops call it often (om_yield), and so do main.c's step and scan
- * progress lines (om_istl_status) and the boot-step hook; it draws a frame when the next chance could come too late
- * for the coming V-blank (framepace.h), so the time-based comet moves every V-blank and the work keeps the rest of each
- * frame. Hardware report (2026-11-25, the 690-game card): it ran during om_card_load only, so the light stopped as the
- * counts appeared and stuttered after; installed from the fade-in to the hand-over (om_istl_ready). 2026-12-02: it drew
- * once 9 ms had passed, which during 2 KB reads (~7-8 ms each at the card's rate) meant 15-22 ms into the frame, after
- * the V-blank: every other V-blank held and the comet moved in double steps (Mednafen, --sd-hw: 6 of 11 library-step
- * frames late). Gates: menu/host-tests/test_bootgaps.c (chances), test_framepace.c (frames on the model clock). */
 static void pace(void)
 {
     uint32_t since = om_ut_frc_us((uint16_t)(om_ut_frc() - s_last_frc));
@@ -446,8 +417,8 @@ static uint16_t istl_bg(void *ctx, int x, int y)
     return om_v2_bg_at(x, y);
 }
 
-/* BIGLOGO.BIN in LWRAM (main.c reads it from the menu disc before API mode); until M6 the same table was HWRAM
- * .rodata (sbuild embed_blob om_biglogo). Decoded and blended by menu/src/biglogo.c, the code logo_upload had. */
+/* BIGLOGO.BIN in LWRAM (main.c reads it from the menu disc before API mode); until M6 the same table was
+ * HWRAM .rodata (sbuild embed_blob om_biglogo). */
 static const uint8_t *s_lfile;
 static uint32_t s_llen;
 static int s_lrc = OM_E_SHORT;
@@ -496,8 +467,6 @@ int om_istl_begin(uint8_t *scratch, uint32_t len)
     s_logo_ok = rc == 0;
     raster(&s_lab, &om_face_label8, "LOADING YOUR LIBRARY", LAB_TRACK8);
     om_vertag_init();                                          /* already done by the boot animation, if it ran */
-    /* from the animation's black: the logo comes up under color offset B, NBG1 (the theme background) under A, both at
-     * once (see s_bg_at); NBG0 (boot text, fatal screens) and NBG2 (no panels yet) without an offset */
     offset(-255);
     offset_b(-255);
     slColOffsetOff(NBG0ON | NBG2ON);
@@ -513,8 +482,7 @@ int om_istl_begin(uint8_t *scratch, uint32_t len)
 }
 
 void om_istl_fade_in(void)
-{   /* the logo's and the background's FADE_IN, run out before the first SD step (s_mode, the library: no frames while
-     * they block, so a ramp left half way would hold the screen dim). At least two slSynch (HWF-16); bounded */
+{
     uint32_t k;
     for (k = 0; k < FADE_IN + 4u; k++) {
         if (k >= 2u && om_v2_vblanks() - s_t0 >= FADE_IN) break;
@@ -548,8 +516,7 @@ void om_istl_set_vblank_chain(void (*fn)(void)) { s_vchain = fn ? fn : om_v2_vbl
 int om_istl_menu_visible(void) { return s_stage == 2 || (s_stage == 1 && s_con > 0); }
 
 void om_istl_bg_dip(int changes)
-{   /* I7: a theme with its own background, while the gradient is already up: the background alone dips to black over 8
-     * frames (the logo and text stay lit); show_theme runs under it; step 3's end brings it back up (15 V-blanks) */
+{
     int e;
     if (s_stage != 0 || !changes || !s_bg_at) return;
     s_bg_at = 0;
@@ -616,7 +583,7 @@ static uint16_t ramp(uint32_t e, uint32_t start, uint32_t n)
 }
 
 static void nbg2_ratio(uint16_t pan)
-{   /* NBG2 at the theme's ratio scaled by pan: 31 (almost clear) -> the theme's; a 100 % theme turns CC off at the end */
+{
     const om_theme *t = om_v2_theme();
     uint8_t r = t->panel_alpha >= 100 ? 0 : om_cc_ratio(t->panel_alpha);
     slColRateNbg2((Uint16)(31 - (((31 - r) * pan) >> 8)));

@@ -1,17 +1,10 @@
-/* menu/src/sndmix.h -- the portable arithmetic of the menu's sound: the streamed music's ring of blocks in
- * sound RAM, fades and ducking in SCSP TL units, SFX pitch shifts and lengths, and the resume-position state file.
- * menu/app/audio.c drives the SCSP with it; menu/host-tests/test_sndmix.c tests it. No division in the per-V-blank
- * paths (om_ring_ca, om_fade_tick, om_duck_tick): constant shifts and tables only. BSD-3-Clause. */
+/* menu/src/sndmix.h -- the portable arithmetic of the menu's sound. BSD-3-Clause. */
 #ifndef OM_SNDMIX_H
 #define OM_SNDMIX_H
 #include <stdint.h>
 
-/* --- the ring: per channel, OM_RING_SLOTS blocks of 4096 samples in sound RAM, played by one looping slot (LSA 0,
- * LEA = OM_RING_SLOTS x 4096). The SCSP's CA (HWF-51) says which 4096-sample block the slot is reading. `played` is
- * the absolute number of the block being played, `filled` the absolute count of blocks written: block k lives in slot
- * k % OM_RING_SLOTS and may be written only while k < played + OM_RING_SLOTS (its slot is not the one playing).
- * Assumption (review-sound M4): CA is read at least once per block (186 ms at 22,050 Hz). A V-blank masked for longer
- * would alias CA modulo 7 and let the writer overwrite the block playing; nothing in the menu masks that long. */
+/* A V-blank masked for longer would alias CA modulo 7 and let the writer overwrite the block playing;
+ * nothing in the menu masks that long. */
 #define OM_RING_SLOTS 7u
 typedef struct {
     uint32_t played, filled;
@@ -49,8 +42,8 @@ void om_snd_shift(int8_t oct, uint16_t fns, int semis, int8_t *oct_out, uint16_t
 /* V-blanks a one-shot of `samples` samples lasts at (oct, fns), rounded up; vps = V-blanks per second (60 or 50) */
 uint32_t om_snd_vblanks(uint32_t samples, int8_t oct, uint16_t fns, uint32_t vps);
 
-/* --- the music's resume position (/aether/MUSICPOS.TXT): "size=<file bytes>\nblock=<block>\n". parse returns the
- * block, or -1 when the text is malformed, names another file size, or a block past `blocks`. */
+/* --- the music's resume position (/aether/MUSICPOS.TXT): "size=<file bytes>\nblock=<block>\n". parse
+ * returns the block, or -1 when the text is malformed, names another file size, or a block past `blocks`. */
 uint32_t om_mus_state_fmt(char *out, uint32_t cap, uint32_t file_size, uint32_t block);
 int32_t om_mus_state_parse(const char *text, uint32_t len, uint32_t file_size, uint32_t blocks);
 #endif

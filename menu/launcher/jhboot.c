@@ -1,22 +1,3 @@
-/*  Copyright (c) 2015 James Laird-Wah
- *
- * This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, you can obtain one at http://mozilla.org/MPL/2.0/. */
-/* Derived from satiator-menu@75bf6e5 jhloader.c for Aether, 2026-11-17 (menu/launcher/UPSTREAM.md).
- * Changes from upstream:
- *  - every iapetus call (cd_abort_file, cd_end_transfer, cd_reset_selector_all, cd_set_sector_size, cd_auth,
- *    cd_read_sector, cd_put_sector_data, CDB register waits) is replaced by cdblk.c, built on SEGA's CDC library;
- *  - the region comes from the menu's SMPC area code in the hand-off block, not from an SMPC INTBACK here;
- *  - vdp_vsync() became a TVSTAT poll (om_txt_wait_vblank);
- *  - the loadcd_boot retry loop is capped at OM_BOOT_FRAMES and then fails with OM_CD_E_BOOTWAIT;
- *  - om_boot_handover() (lseq.c) runs just before the first loadcd_boot call;
- *  - results are recorded in an om_boot_trace for the error screen;
- *  - M6 Task 20a: with igr set, om_igr_install (igr.c) arms the in-game reset on the BIOS copy vector after the IP
- *    is read and before the first loadcd_boot call, and om_igr_uninstall undoes it if loadcd_boot returns;
- *  - the disabled "#if 0" authentic-boot branch is dropped, block-scope declarations are hoisted, the region string
- *    is passed as a parameter, and om_boot_strerror carries upstream main.c's boot-error strings.
- * BIOS addresses (0x06000278/27C, 0x06000288, 0x06000380/3A0, 0x2174/0x2A04) are kept as upstream: HWF-19. */
 #include <string.h>
 #include "cdblk.h"
 #include "jhboot.h"
@@ -29,8 +10,8 @@ extern const uint8_t asm_cheat_bootstrap_ihr[], asm_cheatcodes_hdlr_ram[];   /* 
 static uint8_t s_chimg[OM_CHK_STAGE] __attribute__((aligned(4)));             /* until loadcd_boot's hook copies it */
 uint16_t om_chk_bios_rom16(uint32_t a) { return *(volatile uint16_t *)(0x20000000u + a); }   /* cache-through */
 
-/* 0.2 (Task C): a JHL boot's cheats, the IP at 0x06002000 from the read above. Our place is dead security-code bytes
- * only in the standard security code (cwxboot.c's check); the hook needs the IP the in-game reset needs. */
+/* Our place is dead security-code bytes only in the standard security code (cwxboot.c's check); the hook
+ * needs the IP the in-game reset needs. */
 static uint32_t jhl_cheats(om_chk_plan *chk)
 {
    const uint8_t *ip = (const uint8_t *)OM_IGR_IP;
@@ -122,12 +103,7 @@ static int emulate_bios_loadcd_read(const char *region_string, om_boot_trace *tr
    return 0;
 }
 
-/* hardware 2026-11-25 (Daytona USA, MK-81200, IP size 8000H): under JHL the in-game reset could not be armed for an
- * IP over 7700H, and A+B+C+Start then went to the BIOS CD player. 0.2: the hook is staged wherever the IP leaves room
- * (igr.h om_igr_place), so only an IP with none (or a non-standard one) is left; when the in-game reset and the cheats
- * do not both fit, the cheats win (user, 2026-11-30). Say so for 2 s before the boot, on the text screen (the eye's
- * screens are gone by step 9); the CD block is left exactly as the read above left it, and the display goes dark
- * again as the caller set it. why < 0: the in-game reset is not what is off; nocheat: cheats were on and do not arm. */
+/* Say so for 2 s before the boot, on the text screen. */
 #define IGR_NOTICE_FRAMES 120
 static void igr_off_notice(int why, int nocheat)
 {
@@ -143,7 +119,7 @@ static void igr_off_notice(int why, int nocheat)
        om_txt_puts(1, y++, "A+B+C+START GOES TO THE CD PLAYER", 0);
    }
    if (nocheat)
-       om_txt_puts(1, y + (why >= 0), "CHEATS NOT SUPPORTED FOR THIS GAME", 2);   /* user wording, 2026-11-30 */
+       om_txt_puts(1, y + (why >= 0), "CHEATS NOT SUPPORTED FOR THIS GAME", 2);
    om_txt_display(1);
    for (t = 0; t < IGR_NOTICE_FRAMES; t++)
        om_txt_wait_vblank();

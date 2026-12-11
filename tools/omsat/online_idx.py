@@ -41,9 +41,8 @@ TERMS_SRC = ROOT / "menu" / "src" / "onterms.txt"   # byte for byte (Card Manage
 FOLDER = "AetherOnlineGames"   # the card's online discs (any case)
 GAMES_JSON = ROOT / "online" / "games" / "aether_online_games.json"   # the list the Card Manager bundles
 
-# (seats, min players, players per Saturn) by title key (the longest the title contains), from R11's docs/games.md
 RULES = {
-    "WARCRAFT II 2P": (2, 2, 1),        # R11's lockstep discs, two consoles (Die Hard and Winter Heat go by their
+    "WARCRAFT II 2P": (2, 2, 1),
     "GUNGRIFFON II 2P": (2, 2, 1),      # base game's key; the XBAND relay rows are gone)
     "BOMBERMAN": (10, 2, 2),      # Saturn Bomberman: 2-10 players, two pads a console
     "GUARDIAN HEROES": (6, 2, 1),
@@ -52,18 +51,14 @@ RULES = {
     "DEATH TANK": (7, 2, 1),
     "WINTER HEAT": (4, 2, 1),
     "THREE DIRTY DWARVES 3P": (3, 2, 1),   # the 3-console port, one player each
-    "KERIOTOSSE 4P": (4, 2, 1),   # the 4-console port (K10a), one player each; plain KERIOTOSSE (the user's 2-console
+    "KERIOTOSSE 4P": (4, 2, 1),
                                   # relay disc) takes the default
 }
 
-# the loader a room's launch boots a disc with (folders.c launch_opts), by title key as RULES; absent: JHL. A menu before
-# the column reads a written one as part of the display name, so only a game that needs CWX goes here.
+# A menu before the column reads a written one as part of the display name, so only a game that needs CWX goes
+# here.
 LOADERS: dict[str, str] = {}
 
-# Aether's four lockstep ports made from XBAND builds, out of Aether Online until they are re-ported onto retail discs
-# (Aether Online games are switchboard-made copies of retail images only; R11/switchboard#8). By payload title, which
-# every build of them kept (their match ids changed). Their patches stay in online/games/patches/ for the re-port; take
-# a title out of here when its retail disc is listed again. (OnlineIndex.Withdrawn the same.)
 WITHDRAWN = frozenset({"KERIOTOSSE 4P", "GUNGRIFFON II 2P", "WARCRAFT II 2P", "THREE DIRTY DWARVES 3P"})
 
 
@@ -84,8 +79,6 @@ def _ascii(t: str) -> str:
 
 
 def _list_names(path: Path) -> dict[int, str]:
-    """Match id -> the games list's display name (a game's optional "name"; Card Manager OnlineGame.Name), a line's title
-    only for a disc with no payload title. A list that does not read, or a game without a name, gives none."""
     try:
         doc = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -109,10 +102,6 @@ def _display(name: str) -> str:
 
 
 def _names(card: Path) -> dict[str, str]:
-    """The name the library shows for each card path (lower-cased): its LIBRARY.IDX title override, else its key's
-    GAMES.DB title (through the aliases), from the card's aether/ files; the last choice for a line's title, for a disc
-    with no payload title and no list name. Characters outside printable ASCII become '?' (Card Manager's
-    OnlineIndex.Names the same)."""
     from .gamesdb import read_gamesdb
     from .libidx import read_libidx
     out: dict[str, str] = {}

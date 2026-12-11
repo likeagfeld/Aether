@@ -6,7 +6,7 @@
 panel/tests/run.sh                                   # the panel's host tests
 python3 panel/tests/prove_fail.py                    # the panel tests catch broken panels
 cd helper/tests
-python3 -m unittest test_sbhelper test_games test_links test_lobby test_rooms test_lockstep test_switch test_leave test_notes
+python3 -m unittest test_sbhelper test_games test_links test_lobby test_rooms test_lockstep test_switch test_leave test_notes test_agent_notes
 python3 -m unittest test_e2e test_web test_dial      # several helpers and a local matchmaker
 python3 prove_fail.py                                # every helper mutation must be caught (about 40 min)
 ./py37.sh                                            # the suites under Python 3.7 in Docker (the DreamPi's python3)
@@ -78,6 +78,24 @@ compression, modulation, the CONNECT report) apply by redialling; the default is
 steps the size, then the players, and records where the link breaks. The helper logs the same numbers from its side
 (`sbhelper_linktest.csv` beside its state file) and its companion page shows them and drives the knobs.
 `rig/linktest.py` runs it in the Mac rig behind modelled lines. notes/design.md, *Link test*.
+
+The disc also has lab mode's probes (notes/lab-interface.md: IDENT, LINE, DIAL, FIFO, DECODE, XOR, SEAT, EXIT, END,
+the SD record), idle until a helper's IDENT. `helper/labwire.py` is the helper's codec for them; `test_lab` builds the
+disc's lab code for the host against a fake clock, UART and Satiator. `rig/labdrive.py run OUT` runs them end to end
+in Beetle behind a modelled line with a stand-in helper and the kit's fake Satiator on a copy of an SD folder, then
+reads the record back (OUT/report.json).
+
+`rig/lsreplay.py run OUT` records a lockstep game (default SBBOMB) on one Beetle console and replays the recording
+twice (notes/design.md, *Recorded inputs*), comparing bundle and state-hash digests, a screenshot and work RAM at the
+same held run (OUT/report.json).
+
+The lag benchmark (#20): `rig/lagbench.py` measures press-to-reaction offline in one Beetle (stock, idle hook, a
+one-seat session). Online, a `PROBE=1 patches/<game>/build.sh` hook (`mkonline.py --probe` makes its disc; never a
+release disc) reports when its game's watched value changed, and every helper in the session runs
+`sbhelper.py --lag-probe wh` (or `bomb`): the same presses at the same runs, each put in its seat's pad by that seat's
+helper, and per press R-F in runs on its own console ("own" if its seat pressed, else "peer"), with median, p90, p99 and
+pauses per minute logged as `lag probe summary` when the scenario ends. `rig/lagonline.py run OUT` runs it on the Mac
+(a Beetle console and an `rig/lsbots.py` seat, the delay pinned by the session file's `"pin": true`).
 
 Rooms (a host, a game picked in the room, seats, invites, watchers; notes/design.md, *Rooms*) live in the helper and
 show in the panel when the helper has cap 0x200. `rig/roombots.py` runs headless room players (they join, watch, and

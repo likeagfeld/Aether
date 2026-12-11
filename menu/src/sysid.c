@@ -60,9 +60,6 @@ int om_sysid_parse(const uint8_t *buf, uint32_t len, om_sysid *s)
     return OM_OK;
 }
 
-/* One FILE line from *pos on (the next line whose first non-blank word is FILE, any case): its file name into out, as
- * written (path components kept); *pos moves past the line. 1 = a name, 0 = no more FILE lines, OM_E_FIELD = a FILE
- * line with no name or an unclosed quote (*pos still moves past it). */
 static int cue_next(const char *t, uint32_t len, uint32_t *pos, char *out, uint32_t cap)
 {
     uint32_t i = *pos;

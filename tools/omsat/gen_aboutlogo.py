@@ -1,13 +1,3 @@
-"""Generate menu/pop/plogo.c: the About popup's Aether lockup (mark, AETHER, saturn) on its navy tile, as a VDP1
-16-colour lookup-table sprite (4 bpp) that POPUP.BIN carries.
-
-Source: manager/VibeMenuCardManager.UI/Assets/about_lockup.png, the Card Manager's About logo (the same picture on
-both About pages). It is trimmed, fitted inside the tile with a margin (LANCZOS, premultiplied by Pillow), laid over
-the tile's navy (the Card Manager's BrandPlate, #0B2A6B) and reduced to 15 levels of brightness (indexed); index 0 is
-transparent and rounds the tile's corners. W is a multiple of 8 (HWF-06).
-
-The omsat-build image has no Pillow, so the output is committed; tools/tests/test_aboutlogo.py checks it is in step
-with the PNG. `python -m omsat.gen_aboutlogo` writes it."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -51,9 +41,7 @@ def render(src: Path = SRC) -> Image.Image:
 
 
 def indexed(src: Path = SRC) -> tuple[list[int], list[int]]:
-    """(the 16 LUT words: 0 transparent, then 15 RGB555 colours; W x H indices 0..15). The picture is one tint over
-    navy, so the levels are bins of brightness above the navy (spaced by GAMMA: more of them in the faint glow), each
-    the mean colour of its pixels; a light unsharp mask first keeps the thin strokes bright at this size."""
+    """(the 16 LUT words: 0 transparent, then 15 RGB555 colours"""
     raw = render(src).filter(ImageFilter.UnsharpMask(1, 60, 0)).tobytes()
     px = [tuple(raw[i:i + 3]) for i in range(0, len(raw), 3)]
     nl = sum(NAVY)

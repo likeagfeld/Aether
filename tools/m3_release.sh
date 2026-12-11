@@ -25,9 +25,6 @@ REL=build/release
 VERSION="$(sed -n 's/^#define VIBEMENU_VERSION "\(.*\)"$/\1/p' menu/src/version.h)"
 WAV=build/music/vmii_master_22k_s16.wav
 ZIP="W:/SEGA SATURN RINGS Cover Project-20261117T130330Z-1-001.zip"
-# The official Satiator menu (satiator.net -> info.satiator.net/menu/): v71, the latest, released after FW161
-# (menu v68+ supports FW161's multi-disc and modchip modes, menu/CHANGELOG). latest.zip was byte-identical to this file on
-# 2026-11-19. No hash is published upstream; these two are the ones measured that day (both URLs agreed, zip CRC OK).
 MENU_URL="https://info.satiator.net/menu/satiator_menu000071.zip"
 MENU_ZIP_SHA=2f94875f6dd87c6774fb83cbb80fb84d24a26839f28e2f21c5ad54c91bc3710b
 MENU_BIN_SHA=860053b144984a008aa272847c4c2dcb14d140a72b6cb5957689e164cd9607e9

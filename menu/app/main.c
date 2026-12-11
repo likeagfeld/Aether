@@ -31,8 +31,7 @@
 #ifndef OMSAT_FAKECARD
 #define OM_LIBBUF (208u * 1024u)
 #else
-#define OM_LIBBUF (16u * 1024u)     /* fake build only: frees HWRAM for the FAKECARD blob (plan D5); 16 KB since
-                                     * Task 13c, whose LOADBG.BIN rides in the blob (the fake LIBRARY.IDX is 2.4 KB) */
+#define OM_LIBBUF (16u * 1024u)
 #include "fakesat.h"
 extern Uint8 om_fakecard[], om_fakecard_end[];
 #endif
@@ -48,27 +47,16 @@ const om_card_bufs g_bufs = {
     (uint8_t *)OM_CT(OM_LW_ARTTAB), OM_LW_ARTTAB_MAX,
     s_libbuf, OM_LIBBUF, &s_work,
     (uint8_t *)OM_CT(OM_LW_VRTILES), OM_LW_VRTILES_MAX };    /* M6 C3, HWF-12 */
-/* status() already receives a step name before each blocking card-load call
- * (card.c's om_card_load), so the step that was in progress when a timeout fires is captured here and
- * folded into the fatal message, instead of just scrolling off-screen above it. */
 static char s_last_step[40] = "s_mode";
-/* Task 13d (Ruling M3-R40 (a)): the developer boot log is no longer printed as the steps run; the lines are kept here
- * and shown only above a fatal error (fail()), or in the fake build with FAKESCRIPT.DIAG. */
 #define LOG_N 8
 static char s_log[LOG_N][41];
 static int s_log_n;
 static char s_intro_msg[41];                          /* "INTRO SKIPPED: <step> rc=<n>", or empty */
 
 static char s_sat_msg[40];
-/* Builds "SATIATOR: NO RESPONSE (<step>)" without sprintf/strncpy/strcat (card.c's om_card_summary avoids
- * them the same way; see its app()/appn() helpers) -- <step> is already <= 39 B (om_text_put's own width
- * cap below), so this cannot overflow s_sat_msg. */
 static const char *sat_timeout_msg(const char *step)
 {
     static const char prefix[] = "SATIATOR: NO RESPONSE (";
-    /* DEVIATION (toolchain): size_t needs <stddef.h>/<string.h>, not pulled in by this file's existing
-     * includes -- "unknown type name 'size_t'" under saturn-sh2-elf-gcc. uint32_t (stdint.h, already
-     * transitively visible) is plenty for a <= 39-byte buffer index. */
     uint32_t i = 0, j;
     while (prefix[i] && i < (uint32_t)sizeof s_sat_msg - 2) { s_sat_msg[i] = prefix[i]; i++; }
     for (j = 0; step[j] && i < (uint32_t)sizeof s_sat_msg - 2; j++, i++) s_sat_msg[i] = step[j];
@@ -112,9 +100,8 @@ static void status(void *ctx, const char *s)
     om_istl_status();                                    /* a frame of the interstitial, if the last step took time */
 }
 
-/* 2026-11-23 hardware report: a card scan issues thousands of SD commands (measured on a host model of the reported
- * card: 4,841 for its first 470 root folders) and drew no frame, so the loading screen froze. The scan now reports each
- * folder (scan.h); every 4th V-blank at most, the interstitial draws a frame with the running counts (images, folders). */
+/* The scan now reports each folder (scan.h); every 4th V-blank at most, the interstitial draws a frame
+ * with the running counts (images, folders). */
 static void scan_progress(void *ctx, uint32_t dirs, uint32_t images)
 {
     static uint32_t s_at;
@@ -136,8 +123,6 @@ static const char *too_big_msg(void)
     return "CARD TOO BIG TO SCAN: BUILD IT ON THE PC";
 }
 
-/* A boot failure (from any module while the interstitial is up, through om_fatal's hook): the
- * interstitial stops, the log so far goes above the named error and its rc (fatal.c rows 23-27), as M2 showed it. */
 static void boot_fatal(void)
 {
     int i;
@@ -153,19 +138,6 @@ static void fail(const char *what, int rc)
     om_fatal(what, rc);                                  /* boot_fatal runs first */
 }
 
-/* the gap between SD write chunks (sdwrite.h): one V-blank, counted by the V-blank hook (om_v2_vblanks).
- * Not om_txt_wait_vblank: MEASURED on Mednafen 1.32.1 (the --sdtest stress page, gap -> instant fake write -> gap, no
- * slSynch), the menu stopped inside that bounded wait in 3 of 3 runs -- an exception or an emulator stall, mechanism
- * unknown (docs/ledger.md); the same function runs in cdblk.c's boot stream without incident.
- * bounded by time, not by an iteration count (20,000,000 iterations was about 10 s): at most
- * 40 ms (two PAL frames, a little over two NTSC ones), summed from short FRC differences (SH7604 FRT: the 16-bit FRC
- * at H'FFFFFE12, per SH7604_Hardware.txt ch. 11, lines 12689-12779; om_ut_frc_us applies the TCR divider), so no
- * single difference can wrap. A difference over 2 ms is dropped: one poll takes microseconds, and MEASURED on Mednafen
- * (the stress page, 1,500 gaps) 11 gaps ran out at 40 ms while the V-blank totals stayed exact, so the FRC sometimes
- * steps back mid-gap (a counter clear on compare match is the unverified explanation) and that step read as a near
- * full wrap. A gap that ran out is counted in om_sd_gap_late (a dead hook; the stress page shows it).
- * the bound is menu/src/frcgap.h -- raw ticks summed and converted once, and an
- * iteration cap that ends the gap even with a frozen FRC. */
 static void sd_gap(void)
 {
     uint32_t v0 = om_v2_vblanks();
@@ -175,21 +147,13 @@ static void sd_gap(void)
         if (om_frcgap_step(&g, om_ut_frc())) { om_sd_gap_late++; return; }
 }
 
-/* Aether Online: the NetLink modem powered once a boot, before slInitSystem, while nothing else drives the SMPC, as R11's
- * switchboard powers it (saturn-io's retail NEOFF / NEON, before its own pad INTBACK starts) and the homebrew NetLink
- * games once at start-up; left on: Go online then opens it with no SMPC command (ONLINE.BIN, onnet.c). Hardware test 1,
- * 2026-12-02: issued later, beside SGL's per-frame INTBACK, NEON timed out on SF four ways. No ASR0 write (the homebrew
- * games make none; the modem is CS2). A modem whose 16550 already answers is left as it is, so a call a game left up
- * survives the boot (saturn-io's own rule: saturn_io_open powers the modem only if no UART answers); the signature is
- * read-only (src/nlpower.h). Unverified on hardware: that an unpowered NetLink reads as open bus there. */
 #include "nlpower.h"
 #define NL_SF     (*(volatile uint8_t *)0x20100063u)
 #define NL_COMREG (*(volatile uint8_t *)0x2010001Fu)
 #define NL_UART(r) (*(volatile uint8_t *)(0x25895001u + 4u * (r)))   /* saturn-io's window 0x25895001, stride 4 */
 static uint8_t s_nl_kept;                           /* a call a game left up at boot: no intro (om_nl_kept_call) */
 static void netlink_on(void)
-{   /* NEOFF then NEON in the homebrew games' form (saturn_uart16550.h saturn_smpc_command: SF idle, SF = 1, COMREG, SF
-     * idle; bounded here), each followed by saturn-io's retail delay (104,999 passes of a 4-cycle loop) */
+{
     uint32_t i, k, n;
     uint8_t lsr = NL_UART(5), iir = NL_UART(2), lcr = NL_UART(3), mcr = NL_UART(4), ier = NL_UART(1);
     s_nl_kept = (uint8_t)om_nl_kept_call(lsr, iir, lcr, mcr, ier);
@@ -209,8 +173,7 @@ void ss_main(void)
     snapshot_vdp1();
     netlink_on();
     slInitSystem(TV_320x224, om_tex, 1);
-    om_exit_set_silence(om_audio_handoff);              /* review-final-m3 I1: both error-screen exits and the menu's
-                                                          * A+B+C+Start key every slot off first (guarded until SNDOFF) */
+    om_exit_set_silence(om_audio_handoff);
     om_text_clear();
     if ((rc = om_art_init()) != 0)
         om_fatal("Art init failed (JP LUT, scheduler)", rc);
@@ -219,20 +182,14 @@ void ss_main(void)
     om_v2_init();                                              /* plan D4: NBG1 bitmap, NBG2 panels, CRAM */
     {
         om_theme t;
-        om_theme_builtin(&t, OM_THEME_SATURN);                 /* themed from the first frame; SETTINGS.INI later */
+        om_theme_builtin(&t, OM_THEME_SATURN);
         om_v2_bg_gradient(t.bg_top, t.bg_bottom);
         om_v2_apply_colors(&t);
     }
-    /* 2026-11-20 hardware report: om_v2_init shows NBG1/NBG2, so the gradient just drawn appeared as a solid blue
-     * screen for the ~1 s om_audio_boot spends reading SOUND.BIN, between the license screen and the animation.
-     * Hidden here until the interstitial's fade-in shows them again (interstitial.c, om_istl_fade_in); om_bootplay
-     * keeps them off too. The back screen stays black. */
     slScrDisp(NBG0ON | NBG1OFF | NBG2OFF | NBG3OFF | RBG0OFF);
     slBack1ColSet((void *)BACK_CRAM, 0x0000);
-    slGetStatus();                                       /* HWF-16, HWF-40: status + pads from here on (the intro's skip
-                                                          * reads the pad; the area code is read two slSynch later) */
-    {   /* the boot animation streams from the disc before API mode; it borrows the card-scan
-         * work area (untouched until om_card_load, zeroed again by om_bootplay). A failure only skips it. */
+    slGetStatus();
+    {
         char line[41];
 #ifdef OMSAT_FAKECARD
         om_fakesat_mount(om_fakecard, (uint32_t)(om_fakecard_end - om_fakecard));
@@ -262,15 +219,13 @@ void ss_main(void)
             om_text_put(0, 26, line, 40);
             om_bootplay_line(line, 3);
             om_text_put(0, 27, line, 40);
-            om_bootplay_line(line, 4);                   /* restart / re-sync detail (HW report 2026-11-19) */
+            om_bootplay_line(line, 4);
             om_text_put(0, 24, line, 40);
         }
 #endif
     }
 #ifdef OMSAT_FAKECARD
-    {   /* Task 13c round 2: LOADBG.BIN from the fake disc into LWRAM's snapshot range (the fake build never hands off).
-         * read while the screen is still black from the animation, before the interstitial (a ~2 s CD
-         * read with no frames in between would freeze its fade-in) */
+    {
         char line[41], n[12];
         int r = om_fakesat_cd_file("LOADBG.BIN", "/aether/LOADBG.BIN", (uint8_t *)OM_CT(OM_LW_SNAPSHOT),
                                    OM_VDP1_BYTES);
@@ -287,15 +242,14 @@ void ss_main(void)
         char line[41];                                   /* the logo stays blank, named (as NO ART is) */
         om_msg_rc(line, sizeof line, "LOGO: BIGLOGO.BIN ", rc == OM_ISO_E_NONE ? "not on the disc" : om_strerror(rc),
                   rc);
-        logline(line);                                   /* shown above a later fatal */
+        logline(line);
         if (!s_intro_msg[0]) strcpy(s_intro_msg, line);  /* and the menu's first status line */
     }
 #ifdef OMSAT_FAKECARD
     if (om_fakesat_has("aether/FAKESCRIPT.SLOWBOOT"))
         om_istl_slow(40);                                /* captures: ~0.7 s a step, like the card on hardware */
 #endif
-    om_istl_fade_in();                                   /* logo + background up (>= two slSynch before the area code,
-                                                          * HWF-16) before s_mode and the library block */
+    om_istl_fade_in();
     g_area_code = Smpc_Status->area;
     logline("Switching Satiator to API mode...");
     om_boot_step_begin(OM_BT_SMODE);

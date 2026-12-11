@@ -1,8 +1,4 @@
-/* menu/src/onterms.h -- Aether Online: the help terms (spec §9). R on a highlighted item shows its line; Settings ›
- * Online › Online terms lists them all. The names are here; the lines are /aether/TERMS.TXT's (menu/src/onterms.txt,
- * written with ONLINE.IDX by tools/omsat/online_idx.py and Card Manager's OnlineIndex), "<term>\t<line>\n" in this
- * order, kept out of ONLINE.BIN: a window of OM_TERMS_WIN lines is read when the terms list or a help bubble asks
- * (onnet.c reads it on a quiet frame; until then the line is ""). BSD-3-Clause. */
+/* menu/src/onterms.h -- Aether Online. BSD-3-Clause. */
 #ifndef OM_ONTERMS_H
 #define OM_ONTERMS_H
 #include <stdint.h>

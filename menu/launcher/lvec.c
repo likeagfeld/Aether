@@ -1,14 +1,4 @@
-/* menu/launcher/lvec.c -- see lvec.h. The table and its 128 stubs live in the LAUNCHER.BIN body in LWRAM (HWF-12),
- * which nothing the launch does overwrites. SH-2 facts, per SH7604_Hardware.txt:
- *  - vector n is fetched from VBR + 4n (Table 4.4, lines 3939-3947); VBR must be a multiple of 4 (§4.8.2,
- *    lines 4285-4288), so the table is 16-aligned;
- *  - on an address-error, instruction or interrupt exception the CPU saves SR, then PC, on the R15 stack (§4.1.2
- *    lines 3821-3824, §4.3.2 lines 4080-4081), leaving @R15 = PC and @(4,R15) = SR (Table 4.11, lines 4259-4275);
- *    address-error and instruction exceptions leave the SR mask unchanged (lines 3822-3824).
- * Each stub pushes r0 and loads its vector number, so the common code finds vec in r0, PC at @(4,r15), SR at
- * @(8,r15). It then masks every level (SR = 0xF0: I3-I0 = 1111), resets r15 to __stack_top (the faulting stack may
- * be the cause) and jumps to om_exc, which never returns. Gate: tools/sbuild.py check_vectab re-reads the linked
- * body and checks every table word and every stub. HWF-25. BSD-3-Clause. */
+/* menu/launcher/lvec.c -- see lvec.h. BSD-3-Clause. */
 #include "lseq.h"
 #include "lvec.h"
 #include "vdp2txt.h"

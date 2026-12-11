@@ -1,6 +1,3 @@
-"""M2: unit test for sbuild.py's AIP stub bytes. sbuild.py is a script, not part of the
-omsat package, so it is imported by adding tools/ (its parent) to sys.path, the same way sbuild.py
-itself locates the omsat package."""
 from __future__ import annotations
 
 import struct
@@ -30,9 +27,6 @@ def test_aip_stub_bytes_length_is_table_4_1_minimum():
 
 
 def test_aip_stub_bytes_disassembly_fields():
-    """Decode the three live instructions by hand (same opcode layout verified against
-    saturn-sh2-elf-objdump this session -- docs/ledger.md "Build findings" #2) and check the literal
-    jump target, rather than only comparing opaque bytes."""
     b = sbuild._aip_stub_bytes(0x0BADF00D)
     mov_l, jmp, nop1, nop2 = struct.unpack(">HHHH", b[0:8])
     assert mov_l == 0xD001          # mov.l @(1,PC),r0
@@ -46,9 +40,6 @@ def test_aip_stub_bytes_disassembly_fields():
 
 
 def test_aip_stub_bytes_ip_size_stays_0x1000(tmp_path):
-    """M2: padding the AIP from 12 to 0x20 bytes must not push the IP past the 0x1000 minimum set_ip_size
-    pads to -- the real build's IP output (sysid 0x100 + SYS_SEC 0xd00 + 4 area codes 0x80 + SYS_INIT 0x80
-    + AIP 0x20 = 0xf20) stays comfortably under 0x1000."""
     from omsat.ipbin import build_sysid, set_ip_size
     sid = build_sysid(maker="SEGA TP OMSAT", product="OMSAT-S0", version="V0.001", date="20261117",
                        device="CD-1/1", area="JTUE", peripherals="JA", title="X", ip_size=0x1000)

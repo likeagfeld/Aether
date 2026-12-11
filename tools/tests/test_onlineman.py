@@ -1,6 +1,3 @@
-"""ONLINE.MAN (omsat.onlineman): the card's switchboard discs for R11's lab mode, /aether/ONLINE.MAN on an Aether card,
-/ONLINE.MAN at the root of a card without /aether. contract/fixtures/online_man.json holds this and the Card Manager's
-OnlineManifest.cs (CliParityTests) to the same bytes."""
 import base64
 import hashlib
 import json
@@ -214,9 +211,6 @@ def test_online_idx_writes_it_with_online_idx(tmp_path):
 
 
 def test_a_full_switchboard_card_and_the_4096_limit(tmp_path, monkeypatch, capsys):
-    """Every disc of the pinned games.json with a match id, laid out as switchboard makes them (/online/<DISC>/<DISC>.cue,
-    Track 01 "<source cue stem> SWITCHBOARD (Track 01).bin": the DISC for a hooked disc, the image name for a relay
-    one): its size is printed, and it fits the limit (it did not with each disc's cue path in it)."""
     pinned = json.loads(onlineman.sbmanifest.KEPT.read_text(encoding="utf-8"))
     card = tmp_path / "full"
     on = card / "online"

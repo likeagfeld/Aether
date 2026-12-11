@@ -1,5 +1,4 @@
-"""omsat.dbextra: the libretro DAT merge, disc aliases, save-tool records and the same-disc rule.
-Synthetic DAT text: codes and titles only, shaped like libretro-database metadat/redump/Sega - Saturn.dat."""
+"""omsat.dbextra: the libretro DAT merge, disc aliases, save-tool records and the same-disc rule."""
 import pytest
 
 from omsat import dbextra

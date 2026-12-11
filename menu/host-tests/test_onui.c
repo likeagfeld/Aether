@@ -80,14 +80,11 @@ static void rooms(void)
     om_onui_press(&u, OM_PK_ST);                                   /* Start waits for a game */
     CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_STR(u.dl_title, "Pick a game first"); CHECK_INT(u.act.kind, OM_LA_NONE);
     om_onui_press(&u, OM_PK_A);
-    u.sel = 0; om_onui_press(&u, OM_PK_A);                         /* our seat: Pick a game first in its actions */
-    CHECK_INT(u.dl, OM_DL_ROOM_ACT); CHECK_INT(u.acts[0], OM_RA_PICK); CHECK_INT(u.n_acts, 4);
-    CHECK_INT(u.acts[3], OM_RA_DELAY);
-    u.dl_sel = 3; om_onui_press(&u, OM_PK_A);                      /* Input delay: the next mode, the popup stays */
-    CHECK_INT(u.dl, OM_DL_ROOM_ACT); CHECK_INT(u.room.dmode, OM_DM_FIXED);
+    u.sel = OM_RROW_DELAY; om_onui_press(&u, OM_PK_RIGHT);        /* the Delay row: the next mode, no popup */
+    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.room.dmode, OM_DM_FIXED);
     CHECK_INT(u.act.kind, OM_LA_DELAY); CHECK_INT(u.act.a, OM_DM_FIXED);
     memset(&u.act, 0, sizeof u.act);
-    u.dl_sel = 0; om_onui_press(&u, OM_PK_A);                      /* Pick a game...: the list at once, and alone in */
+    u.sel = 0; om_onui_press(&u, OM_PK_Y);                         /* Pick a game: the list at once, and alone in */
     CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sc, OM_SC_CHANGE_GAME);   /* the room nothing asked of the helper */
     CHECK_INT(u.act.kind, OM_LA_NONE);
     om_onui_press(&u, OM_PK_B); CHECK_INT(u.sc, OM_SC_ROOM);
@@ -320,10 +317,12 @@ static void editor(void)
     presses(&u, OM_PK_B, 12); CHECK_STR(u.edit, ""); CHECK_INT(u.sc, OM_SC_NAME);
     om_onui_press(&u, OM_PK_B);                                    /* B on an empty name: cancel, the call hung up */
     CHECK_INT(u.sc, OM_SC_LIBRARY); CHECK_INT(u.sess.st, OM_SS_OFF); act_is(&u, OM_LA_DISCONNECT, 0, 0);
-    om_onui_init(&u, "");                                         /* C cancels with a name typed too */
+    om_onui_init(&u, "");                                         /* X cancels with a name typed too; C does nothing */
     om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);
     ev(&u, OM_LE_STEP_OK, OM_STEP_MODEM); ev(&u, OM_LE_STEP_OK, OM_STEP_PC); ev(&u, OM_LE_STEP_OK, OM_STEP_LOBBY);
-    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_C);
+    om_onui_press(&u, OM_PK_A); memset(&u.act, 0, sizeof u.act); om_onui_press(&u, OM_PK_C);
+    CHECK_INT(u.sc, OM_SC_NAME); CHECK_STR(u.edit, "A"); CHECK_INT(u.act.kind, OM_LA_NONE);
+    om_onui_press(&u, OM_PK_X);
     CHECK_INT(u.sc, OM_SC_LIBRARY); CHECK_INT(u.sess.st, OM_SS_OFF);
     om_onui_init(&u, "GARY");                                     /* a failed step: A tries again */
     om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);
@@ -337,12 +336,15 @@ static void editor(void)
     ev(&u, OM_LE_STEP_OK, OM_STEP_MODEM); ev(&u, OM_LE_STEP_OK, OM_STEP_PC); ev(&u, OM_LE_STEP_OK, OM_STEP_LOBBY);
     u.sel = 0; u.hl.kind = OM_HL_CREATE; om_onui_press(&u, OM_PK_A);   /* New room */
     CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.is_host, 1);
-    u.sel = 0; om_onui_press(&u, OM_PK_A);                         /* our seat's actions: Input delay cycles */
-    u.dl_sel = (uint8_t)(u.n_acts - 1u); CHECK_INT(u.acts[u.dl_sel], OM_RA_DELAY);
+    u.sel = OM_RROW_DELAY;                                         /* the Delay row: A cycles, Left goes back */
     om_onui_press(&u, OM_PK_A); CHECK_INT(u.room.dmode, OM_DM_FIXED);   /* Adaptive -> Fixed -> At breaks -> Adaptive */
     om_onui_press(&u, OM_PK_A); CHECK_INT(u.room.dmode, OM_DM_BREAKS);
     CHECK_STR(om_onui_dmode_name(u.room.dmode), "At breaks");
-    om_onui_press(&u, OM_PK_A); CHECK_INT(u.room.dmode, OM_DM_ADAPTIVE); CHECK_INT(u.dl, OM_DL_ROOM_ACT);
+    om_onui_press(&u, OM_PK_A); CHECK_INT(u.room.dmode, OM_DM_ADAPTIVE); CHECK_INT(u.dl, OM_DL_NONE);
+    om_onui_press(&u, OM_PK_LEFT); CHECK_INT(u.room.dmode, OM_DM_BREAKS);
+    act_is(&u, OM_LA_DELAY, OM_DM_BREAKS, 0);
+    CHECK_STR(om_onui_term(&u), "Delay at breaks");               /* R on it: its mode's term */
+    om_onui_press(&u, OM_PK_B); CHECK_INT(u.dl, OM_DL_LEAVE_ROOM);   /* B there leaves, as anywhere in the room */
     om_onui_press(&u, OM_PK_B); CHECK_INT(u.dl, OM_DL_NONE);
 }
 
@@ -516,13 +518,15 @@ static void screens(void)
          * row 0 the room's own) opens the library's game list (OM_SC_CHANGE_GAME, onnet.c); its A sets sel and presses
          * A here: the row's ROOM_DO GAME, back on the room; the room's own game or B: nothing sent */
         om_lev ge;
-        int k, found = -1;
+        int k;
         u.nogame = 0;                                                /* the room has a game (the helper's ROOM) */
-        u.sel = 0; om_onui_press(&u, OM_PK_A);                      /* P1: ours */
-        for (k = 0; k < u.n_acts; k++) if (u.acts[k] == OM_RA_GAME) found = k;
-        CHECK(found >= 0); CHECK_STR(om_onui_ra_name(OM_RA_GAME), "Change game\xE2\x80\xA6");
-        u.dl_sel = (uint8_t)found; memset(&u.act, 0, sizeof u.act);
-        om_onui_press(&u, OM_PK_A);                                  /* the list at once; the helper asked (others in) */
+        u.sel = 0; u.n_acts = 0; om_onui_press(&u, OM_PK_A);         /* P1, ours: Watch at once, no Change game */
+        CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.n_acts, 1); CHECK_INT(u.acts[0], OM_RA_WATCH);
+        act_is(&u, OM_LA_SEAT, OM_LA_SEAT_NONE, 0);
+        CHECK_INT(om_room_take_seat(&u.room, u.me, 1), OM_RR_OK);
+        for (k = 0; k < 8; k++) CHECK(strcmp(om_onui_ra_name((uint8_t)k), "Change game\xE2\x80\xA6"));
+        u.sel = 0; memset(&u.act, 0, sizeof u.act);
+        om_onui_press(&u, OM_PK_Y);                                  /* Y: the list at once; the helper asked (others in) */
         CHECK_INT(u.sc, OM_SC_CHANGE_GAME); CHECK_INT(u.n_games, 0);
         CHECK_INT(om_room_in_room(&u.room), 1); CHECK_INT(u.room.n, 2);   /* us, and KAZ invited: */
         act_is(&u, OM_LA_GAMES, 0, 0);                               /* not alone (#10 review: the invited count) */
@@ -565,7 +569,7 @@ static void screens(void)
     om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_ST);       /* GARYA, Done */
     CHECK_STR(u.me, "GARYA"); act_is(&u, OM_LA_NAME, 0, 0);
     CHECK_INT(u.sc, OM_SC_SETTINGS); CHECK_INT(u.sel, 1); CHECK_INT(u.sess.st, OM_SS_ONLINE);
-    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_C);   /* C: back, still online */
+    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_X);   /* X: back, still online */
     CHECK_INT(u.sc, OM_SC_SETTINGS); CHECK_INT(u.sess.st, OM_SS_ONLINE); CHECK_INT(u.act.kind, OM_LA_NONE);
     CHECK_STR(u.me, "GARYA");
     om_onui_press(&u, OM_PK_A); presses(&u, OM_PK_B, 6);           /* B to empty, then once more: back too */
@@ -638,6 +642,98 @@ static void no_ready(void)
     CHECK_INT(u.act.kind, OM_LA_NONE);
 }
 
+/* hardware 2026-12-07: the host's Room and Delay are rows on the room screen, reached by the cursor seated or watching
+ * and changed with A, Left or Right; no popup on the host's own seat; guests only read them */
+static void room_settings(void)
+{
+    static const om_game_rules g4 = { 4, 2, 1 }, g10 = { 10, 2, 1 };
+    om_onui u;
+    om_onui_init(&u, "GARY");
+    u.sess.st = OM_SS_ONLINE; u.sess.in_room = 1; u.sc = OM_SC_ROOM; u.is_host = 1;
+    om_room_init(&u.room, "GARY", &g4, 0);
+    u.sel = 0;
+    u.sel = om_onui_room_nav(&u, OM_PK_UP); CHECK_INT(u.sel, OM_RROW_DELAY);   /* up from the seats */
+    u.sel = om_onui_room_nav(&u, OM_PK_UP); CHECK_INT(u.sel, OM_RROW_PRIV);
+    CHECK_INT(om_onui_room_nav(&u, OM_PK_UP), OM_RROW_PRIV);
+    CHECK_INT(om_onui_room_nav(&u, OM_PK_LEFT), OM_RROW_PRIV);    /* Left / Right change it, never move */
+    u.sel = om_onui_room_nav(&u, OM_PK_DOWN); CHECK_INT(u.sel, OM_RROW_DELAY);
+    CHECK_INT(om_onui_room_nav(&u, OM_PK_RIGHT), OM_RROW_DELAY);
+    CHECK_INT(om_onui_room_nav(&u, OM_PK_DOWN), 0);               /* down: P1 */
+    u.sel = OM_RROW_PRIV;
+    om_onui_press(&u, OM_PK_A); CHECK_INT(u.room.priv, 1); CHECK_INT(u.dl, OM_DL_NONE);
+    act_is(&u, OM_LA_PRIVATE, 1, 0);
+    CHECK_STR(om_onui_term(&u), "Private");
+    om_onui_press(&u, OM_PK_RIGHT); CHECK_INT(u.room.priv, 0); act_is(&u, OM_LA_PRIVATE, 0, 0);
+    om_onui_press(&u, OM_PK_LEFT); CHECK_INT(u.room.priv, 1); act_is(&u, OM_LA_PRIVATE, 1, 0);
+    om_onui_press(&u, OM_PK_DOWN); act_is(&u, OM_LA_NONE, 0, 0);  /* the D-pad's Up / Down are the glue's moves */
+    om_room_join(&u.room, "ORIN", 0);                              /* someone joins: the cursor stays on the row */
+    om_room_join(&u.room, "KAZ", 1);
+    CHECK_INT(u.sel, OM_RROW_PRIV);
+    om_onui_press(&u, OM_PK_A); CHECK_INT(u.room.priv, 0);
+    u.sel = OM_RROW_DELAY; om_onui_press(&u, OM_PK_Y);            /* Y from a setting: back on it */
+    CHECK_INT(u.sc, OM_SC_CHANGE_GAME); om_onui_press(&u, OM_PK_B);
+    CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.sel, OM_RROW_DELAY);
+    memset(&u.act, 0, sizeof u.act);
+    u.sel = 0; u.n_acts = 0; om_onui_press(&u, OM_PK_A);          /* our seat: Watch at once, no popup */
+    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.n_acts, 1); act_is(&u, OM_LA_SEAT, OM_LA_SEAT_NONE, 0);
+    CHECK_INT(u.room.m[om_room_find(&u.room, "GARY")].role, OM_RM_WATCHER);
+    u.sel = 0; u.sel = om_onui_room_nav(&u, OM_PK_UP);            /* watching: the rows are still there */
+    CHECK_INT(u.sel, OM_RROW_DELAY);
+    om_onui_press(&u, OM_PK_RIGHT); CHECK_INT(u.room.dmode, OM_DM_FIXED); act_is(&u, OM_LA_DELAY, OM_DM_FIXED, 0);
+    u.is_host = 0;                                                 /* a guest: read only, never reached */
+    u.sel = 0; CHECK_INT(om_onui_room_nav(&u, OM_PK_UP), 0);
+    u.sel = OM_RROW_PRIV; om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_RIGHT);
+    CHECK_INT(u.room.priv, 0); CHECK_INT(u.act.kind, OM_LA_NONE);
+    CHECK_INT(om_onui_room_nav(&u, OM_PK_DOWN), 0);
+    u.is_host = 1;                                                 /* the seats' columns: 1 up to 5, else 2 */
+    u.sel = 0; CHECK_INT(om_onui_room_nav(&u, OM_PK_DOWN), 1);    /* 4 seats, one column: P1 -> P2 */
+    u.sel = 3; CHECK_INT(om_onui_room_nav(&u, OM_PK_DOWN), OM_RROW_WAIT);   /* the last seat -> the waiting area */
+    u.sel = 1; CHECK_INT(om_onui_room_nav(&u, OM_PK_UP), 0);
+    u.sel = 0; CHECK_INT(om_onui_room_nav(&u, OM_PK_RIGHT), OM_RROW_WAIT);   /* one column: right is the waiting area */
+    u.room.g = g10;
+    u.sel = 0; CHECK_INT(om_onui_room_nav(&u, OM_PK_DOWN), 2);    /* 10 seats, two columns */
+    u.sel = 0; CHECK_INT(om_onui_room_nav(&u, OM_PK_RIGHT), 1);
+    u.sel = 1; CHECK_INT(om_onui_room_nav(&u, OM_PK_UP), OM_RROW_DELAY);
+    u.sel = 10; CHECK_INT(om_onui_room_nav(&u, OM_PK_UP), OM_RROW_WAIT);   /* the first after the seats: its button */
+    u.sel = 10; CHECK_INT(om_onui_room_nav(&u, OM_PK_LEFT), 9);
+    u.sel = 1; CHECK_INT(om_onui_room_nav(&u, OM_PK_RIGHT), OM_RROW_WAIT);
+    u.sel = OM_RROW_WAIT;
+    CHECK_INT(om_onui_room_nav(&u, OM_PK_DOWN), 10); CHECK_INT(om_onui_room_nav(&u, OM_PK_LEFT), 9);
+    CHECK_INT(om_onui_room_nav(&u, OM_PK_UP), OM_RROW_DELAY);
+    u.is_host = 0; CHECK_INT(om_onui_room_nav(&u, OM_PK_UP), OM_RROW_WAIT);
+}
+
+/* the user, 2026-12-07: the waiting area is a button in it, as the seats are; a seated player goes to watch there, a
+ * watcher joins or leaves the line from it, and a watcher takes a seat with A on an open one */
+static void wait_button(void)
+{
+    static const om_game_rules g2 = { 2, 2, 1 };
+    om_onui u;
+    int i;
+    om_onui_init(&u, "GARY");
+    u.sess.st = OM_SS_ONLINE; u.sess.in_room = 1; u.sc = OM_SC_ROOM;
+    om_room_init(&u.room, "RUDGER", &g2, 0);
+    om_room_join(&u.room, "GARY", 0);
+    i = om_room_find(&u.room, "GARY");
+    CHECK_INT(u.room.m[i].role, OM_RM_PLAYER);
+    CHECK_STR(om_onui_wait_label(&u), "Watch");
+    u.sel = OM_RROW_WAIT; om_onui_press(&u, OM_PK_A);
+    CHECK_INT(u.dl, OM_DL_NONE); act_is(&u, OM_LA_SEAT, OM_LA_SEAT_NONE, 0);
+    CHECK_INT(u.room.m[i].role, OM_RM_WATCHER); CHECK_INT(u.sel, OM_RROW_WAIT);
+    CHECK_STR(om_onui_wait_label(&u), "Join the wait line");
+    CHECK_STR(om_onui_term(&u), "Watching");
+    om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_WAIT, 0, 0);
+    CHECK(u.room.m[i].queue); CHECK_INT(u.sel, OM_RROW_WAIT);
+    CHECK_STR(om_onui_wait_label(&u), "Leave the wait line");
+    om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_UNWAIT, 0, 0);
+    CHECK_INT(u.room.m[i].queue, 0);
+    u.sel = 1; om_onui_press(&u, OM_PK_A);                         /* an open seat, P2: taken at once */
+    CHECK_INT(u.dl, OM_DL_NONE); act_is(&u, OM_LA_SEAT, 1, 0);
+    CHECK_INT(u.room.m[i].role, OM_RM_PLAYER);
+    u.sel = OM_RROW_WAIT; u.mv = 1; om_onui_press(&u, OM_PK_A);    /* the host's move pending: the button waits */
+    CHECK_INT(u.room.m[i].role, OM_RM_PLAYER); u.mv = 0;
+}
+
 static void list_step(void)
 {   /* 2026-12-06: the Online lists wrap as the menu's do; a held repeat stops at the ends */
     CHECK_INT(om_onui_step(0, 4, OM_PK_UP), 3);
@@ -656,6 +752,8 @@ int main(void)
     host_online();
     no_ready();
     list_step();
+    room_settings();
+    wait_button();
     own_row();
     screens();
     editor();

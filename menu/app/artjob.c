@@ -1,11 +1,4 @@
-/* menu/app/artjob.c -- see artjob.h. Every ART.PAK entry is read whole (thumb+hero+jp blobs), so its CRC is always
- * checked (spec §5.1 "never crash"; Global Constraints "every failure visible").
- * Big-card stutter (hardware report 2026-11-23, a 703-name card root): every path handed to the Satiator is resolved
- * from the card's root, which costs O(root names) on the card. So ART.PAK is opened once and kept open across jobs
- * (s_pak, closed by om_artjob_release), a cover held in ART.PAK is read from there first -- the card builder already
- * packs the game's own BOX.TGA as that cover (SPEC §5.6, bdf5540) -- and BOX.TGA is the fallback, opened with no
- * separate stat (its size is where its reads end). One art file at a time: ART.PAK is closed before a BOX.TGA opens.
- * BSD-3-Clause. */
+/* menu/app/artjob.c -- see artjob.h. BSD-3-Clause. */
 #include <string.h>
 #include "artjob.h"
 #include "satiator.h"
@@ -18,8 +11,7 @@ static int s_pak = -1;                                              /* ART.PAK, 
 static void fail(om_artjob *j, int rc, const char *msg) { if (!j->err) { j->err = rc; j->errmsg = msg; } }
 
 void om_artjob_release(void)
-{   /* om_art_invalidate: every other tenant of OM_LW_STAGE (themes, the saver, Settings' save) comes through here
-     * first, so POPUP.BIN's verified mark in OM_LW_LBG goes too (popup.c) */
+{
     if (s_pak >= 0) { s_close(s_pak); s_pak = -1; }
     om_lw_lbg_seal = 0;
 }
@@ -113,12 +105,6 @@ void om_artjob_start(om_artjob *j, const om_artpak *art, const om_lib_entry *e, 
     if (e->flags & OM_LIB_BOX) {                                    /* spec §5.6 step 3: no ART.PAK cover */
         const char *slash = strrchr(e->path, '/');
         size_t dl = slash ? (size_t)(slash - e->path) : 0;
-        /* coordinator fix round 1, point 3: defence in depth alongside libidx's own 255 B path cap
-         * (menu/src/libidx.c:85-86) -- box[] is already sized to that cap with margin (see the
-         * DEVIATION comment on om_artjob.box in artjob.h), but this makes the bound self-contained
-         * here too, instead of relying only on the caller never handing in a longer path. Named
-         * error, same shape as the "too big"/"open failed" BOX.TGA cases below: shown on screen,
-         * falls through past the ART.PAK cover attempt to JP/placeholder. */
         if (1 + dl + (dl ? 1u : 0u) + 7 + 1 > sizeof j->box) {
             fail(j, OM_E_FULL, "ART: BOX.TGA path too long");
             next_after_cover(j);

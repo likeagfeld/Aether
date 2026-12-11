@@ -1,7 +1,4 @@
-"""Every Aether Online game shows its real cover (coverpack.list_names). Gungriffon II (Japan) is T-4511G, which GAMES.DB
-titles "Gungriffon II (Taisen Cable Doukonban)" (the link-cable box of the same disc): with no DAT (an offline build from
-a `git archive` tree, which has no build/thirdparty) the by-title lookup missed and the card got a generated title card.
-The games list's Redump name for its base disc finds the real one."""
+"""Every Aether Online game shows its real cover (coverpack.list_names)."""
 import io
 import json
 import zipfile

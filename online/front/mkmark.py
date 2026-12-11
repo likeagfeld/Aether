@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+
 """Makes aether_mark.c/.h: the Aether Online screen's art and type for screen.c, all 4 bpp VDP1 sprites.
 
 - The background: the menu's Saturn theme gradient, (28,60,140) at the top to (10,20,56) at the bottom (menu/src/theme.c;
@@ -11,7 +12,6 @@
 
 The fonts are fetched on demand into build/fonts by tools/omsat (never committed); the output is.
 mkmark.py [--preview out.png]"""
-
 import argparse
 import sys
 from pathlib import Path
@@ -53,8 +53,7 @@ def c555(c):
 
 
 def quantize(im, y0):
-    """RGBA image -> (w8, h, 4 bpp bytes, entries): 15 colours plus transparent. Each entry is its pixels' mean colour
-    and coverage, so the image can stand anywhere on the gradient: place() composites the entries there."""
+    """RGBA image -> (w8, h, 4 bpp bytes, entries): 15 colours plus transparent."""
     w, h = im.size
     w8 = (w + 7) // 8 * 8
     flat = Image.new("RGB", (w, h))

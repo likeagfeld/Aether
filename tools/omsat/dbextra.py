@@ -1,16 +1,3 @@
-"""GAMES.DB sources beyond the Cover Project sheet, merged by `omsat.coverproject` after the sheet:
-
-  libretro DAT   -- libretro-database `metadat/redump/Sega - Saturn.dat` (CC-BY-SA-4.0, credited in CREDITS.md):
-                    a record for every serial the sheet does not know, titled from the DAT's game name;
-  disc aliases   -- tools/data/gamesdb/disc_aliases.json: product codes read from real discs' IP.BIN (or from Kai's
-                    IP dumps) that differ from the catalogue number the sheet keys the game by;
-  save tools     -- tools/data/compat/save_tools.json: a record per save-tool product code, so OM_CF_SAVETOOL lands;
-  extra games    -- tools/data/gamesdb/extra_games.json: a record per game no other source has, named from its disc;
-  same disc      -- keys the DAT shows are one disc (identical track-1 size and CRC) with identical title and region
-                    are one record when the code that disc's IP.BIN carries is measured; the others become aliases.
-
-The sheet always wins: a DAT serial that the §6 matcher already resolves against the sheet adds nothing. Every key
-goes through omsat.keys / omsat.match, the same functions the card scan, the compat data and the cheat keymap use."""
 from __future__ import annotations
 
 import hashlib
@@ -23,7 +10,7 @@ from .gamesdb import GameRecord, region_flags_from
 from .keys import cleanup, normalise, split
 from .match import Matcher
 
-DAT_COMMIT = "c6f7d24ccfaa0c5b39014ba2bce9fb67ef3ae7e7"           # libretro-database, 2026-11-14 ("version 2026.11.14")
+DAT_COMMIT = "c6f7d24ccfaa0c5b39014ba2bce9fb67ef3ae7e7"
 DAT_URL = ("https://raw.githubusercontent.com/libretro/libretro-database/" + DAT_COMMIT
            + "/metadat/redump/Sega%20-%20Saturn.dat")
 DAT_SHA256 = "c35e633b092cb4c6954ff466a6f3ff53a81bcb087ad74a50e9fabf68c5443b49"
@@ -72,9 +59,6 @@ _DROP_TAG = re.compile(r"^(Disc [0-9A-Z]+|Rev [0-9A-Z]+|R|RE|Made in .*|\d+[MS](
 
 
 def _drop_tag(tag: str) -> bool:
-    """A tag that only says where or which pressing (region, languages, disc number, revision, ring code). Every other
-    tag -- Demo, Proto, Mihonban, Satakore, Omake Disc -- names a different disc, so it stays in the title: the cheat
-    keymap matches by title, and a demo disc must not take the full game's cheats."""
     return bool(_DROP_TAG.match(tag)) or all(w.strip().lower() in _REGION_WORDS for w in re.split(r"[,/]", tag))
 
 
@@ -122,9 +106,6 @@ def merge_dat(recs: dict[str, GameRecord], aliases: dict[str, str], games: list[
     known = ambiguous = 0
     for g in games:
         r = m.match(g.serial, g.area)
-        # the sheet has this very code (exact/alias/skeleton, or a "suffix" hit on the same -50/-18: the DAT's
-        # "T-25414-H-50" is the sheet's T-25414H-50); any other "suffix" or "prefix" hit is only a relative
-        # (T-5029H-50 is not T-5029H-18), so the DAT's own code is added
         if r.key and (r.how in ("exact", "alias", "skeleton")
                       or (r.how == "suffix" and any(split(c)[1][1:] == g.serial[-2:] for c in r.candidates))):
             known += 1
@@ -144,11 +125,6 @@ def merge_dat(recs: dict[str, GameRecord], aliases: dict[str, str], games: list[
 
 def collapse_same_disc(recs: dict[str, GameRecord], aliases: dict[str, str], games: list[DatGame],
                        keep: dict[str, str], jp: dict[str, str]) -> tuple[list[list[str]], list[list[str]]]:
-    """Duplicate keys (Task 18e rule): keys whose DAT entries share one track-1 size+CRC are one disc. When their
-    records also carry the same title and region and one of them is named in disc_aliases.json "same_disc_keep" (the
-    code measured in that disc's IP.BIN, so the key a scan already gives it), they become that one record and every
-    other key its alias. Without that measurement nothing is folded: the key a disc resolves to never changes, since
-    per-game saves and settings are keyed by it. Returns (folded groups, same-disc groups left as they are)."""
     by_disc: dict[tuple[int, str], set[str]] = {}
     for g in games:
         if g.track1 and g.serial in recs:

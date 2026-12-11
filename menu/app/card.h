@@ -1,6 +1,4 @@
-/* menu/app/card.h -- load GAMES.DB, VRTILES.BIN, the ART.PAK key table and LIBRARY.IDX (or scan the card);
- * spec §5.6 fallbacks.
- * Buffers are injected: LWRAM/HWRAM on the Saturn (main.c), heap in host tests. BSD-3-Clause. */
+/* menu/app/card.h -- load GAMES.DB. BSD-3-Clause. */
 #ifndef OM_CARD_H
 #define OM_CARD_H
 #include "artpak.h"

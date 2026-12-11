@@ -64,14 +64,9 @@ def test_scan_tree_matches_golden():
     ]
     assert [(e.folder_id, e.path, e.key) for e in r.entries] == [
         (0, "loose.iso", "T-8113H"),
-        # "Homebrew/openmenu" (a non-root game directory) and "Homebrew/autoboot.cue" (a
-        # non-root loose image) pin that clarification 6's §4 hidden-name set applies at
-        # the root only (clarification 7), unlike the root-level "openmenu" and
-        # "autoboot.iso" dropped from the fingerprint/scan above.
         (3, "Homebrew/a.iso", ""), (3, "Homebrew/autoboot.cue", ""), (3, "Homebrew/b.iso", ""),
         (3, "Homebrew/openmenu/game.iso", ""),
         (5, "Racing/Daytona USA/daytona.cue", "GS-9001"), (5, "Racing/Sega Rally/rally.iso", ""),
-        # 2026-11-23 (Satiator Rings' model): two images make RPG/Grandia a folder row, its discs its own entries
         (7, "RPG/Grandia/disc1.cue", "T-4507G"), (7, "RPG/Grandia/disc2.cue", "T-4507G"),
     ]
     assert r.entries[5].has_box and not r.entries[6].has_box
@@ -132,9 +127,6 @@ def test_fs_source_reads_real_files(tmp_path):
 
 
 def test_cue_referenced_image_is_not_a_second_game():
-    """2026-11-23 (clarification 7, the user's card: LARRY 6 listed "game" twice, from game.cue and game.iso): an image
-    named by a sibling .cue's FILE lines (ASCII case-insensitively) is part of that cue's game. Measured on the G:
-    mirror: 42 of its 842 images are such .iso files."""
     tree = {
         "": {"dirs": ["LARRY 1", "LARRY 6", "Two"], "files": []},
         "LARRY 1": {"dirs": [], "files": ["Leisure Suit Larry 1 Saturn.cue", "Leisure Suit Larry 1 Saturn.bin", "BOX.TGA"]},

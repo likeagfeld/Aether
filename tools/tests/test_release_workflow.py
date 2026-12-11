@@ -1,8 +1,4 @@
-# Final review I3: .github/workflows/release.yml must never put build/sgl (SEGA's own closed Saturn SDK) into an
-# actions/cache entry -- a cache is restorable by any workflow run in the repo, a materially bigger exposure than a
-# file sitting on a machine you control. The job that needs build/sgl must run on a trusted path (a self-hosted
-# runner here, not a GitHub-hosted one), and any cache restored on a different OS than it was saved on needs
-# enableCrossOsArchive: true or a fail-on-cache-miss restore can fail outright.
+# The job that needs build/sgl must run on a trusted path.
 import yaml
 
 from pathlib import Path
@@ -50,9 +46,6 @@ def test_every_cache_restore_that_can_cross_operating_systems_sets_enableCrossOs
 
 
 def test_the_self_hosted_jobs_checkout_never_wipes_ignored_files():
-    # actions/checkout defaults to clean: true, which runs `git clean -ffdx` -- the -x wipes ignored files, so
-    # build/sgl (expected to already be on a self-hosted runner's disk, never fetched by this workflow) would be
-    # deleted on every run unless this step opts out.
     wf = _load()
     for job_name, job in wf["jobs"].items():
         if str(job.get("runs-on", "")).startswith(GITHUB_HOSTED_PREFIXES):

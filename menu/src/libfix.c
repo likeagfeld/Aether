@@ -307,8 +307,6 @@ static int sets(const mctx *m, const uint16_t *ord, uint32_t n, uint16_t *eflag,
         }
         if (!(i & 63u)) om_yield();
     }
-    /* the user's sets (Resolve): each set's members on the card in the file's order; per disc number the first that is
-     * not an alternate launches (else the first); the rest are alternates; a set needs 2 disc numbers. Split: none. */
     memset(uok, 0, ns + 1); memset(utot, 0, ns + 1); memset(unum, 0, 2 * ns + 2);
     for (j = 0; j < 10 * (ns + 1); j++) lead[j] = 0xFFFF;   /* per set and disc: the first non-alternate, else the first */
     for (j = 0; j < nu; j++) {
@@ -329,8 +327,6 @@ static int sets(const mctx *m, const uint16_t *ord, uint32_t n, uint16_t *eflag,
     }
     for (j = 0; j < nu; j++)
         if (ui[j] != 0xFFFF) ualt[ui[j]] = (uint8_t)(in->user[j].disc && lead[10 * in->user[j].set + in->user[j].disc] != j);
-    /* Assign over the images in no user line whose product is known: only its candidates (a product, CD-n/m with m 2..9)
-     * can be in a set, and the others change nothing, so only they are passed (Assign's memory is per image) */
     for (i = 0; i < n; i++) {
         uint16_t e = m->ent[ord[i]];
         const char *pr;
@@ -452,10 +448,6 @@ int om_lf_merge(const om_lf_in *in, uint8_t *out, uint32_t cap, uint32_t *len, u
     if (n > OM_SCAN_MAXENT) return OM_E_FULL;
     for (i = 0; i < n; i++) ord[i] = (uint16_t)i;
     om_msort(ord, n, tmp, cmp_ent, &m);
-    /* disc sets, DiscSets.Resolve: the user's sets (USEREDIT.INI [DISCSETS]) take their images first; Assign runs over
-     * every other image whose IP.BIN product is known (the new ones, and the kept ones read again: libupd.c reads every
-     * kept image of a disc count a new or lost image has, so a bucket is whole); a kept image not read keeps its old set;
-     * then every set is numbered by its first image */
     if ((rc = sets(&m, ord, n, eflag, udisc, p, left)) != OM_OK) return rc;
     /* LibraryIndex.Write */
     pl.out = out; pl.cap = cap; pl.nt = 0;

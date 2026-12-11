@@ -1,6 +1,3 @@
-/* sbframe.h - the switchboard <-> helper control-mode framing (notes/design.md section 4).
- * A5 | LEN | TYPE | SEQ | BODY | CRC16 hi lo, LEN..CRC stuffed (A5, 7D, 2B -> 7D, b ^ 0x20).
- * Pure: no hardware access, so tests build it on the host too. */
 
 #ifndef SBFRAME_H
 #define SBFRAME_H

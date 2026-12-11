@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-"""The number the front end dials: one #define (sbc.h SB_HELPER_CODE), "7926" (user, 2026-12-02: one helper shared with
-R11's switchboard, lobby room -1), and nothing else. A disc's Track 01 must hold "7926" and no "199469".
-
-  python online/front/tests/test_dialcode.py                  the sources and build/switchboard.bin (if built)
-  python online/front/tests/test_dialcode.py DISC.cue ...      also each built disc's Track 01 (exit 1 if any is wrong)
-"""
 import os
 import re
 import sys

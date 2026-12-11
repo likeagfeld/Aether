@@ -1,16 +1,3 @@
-/* screen.c - the panel's screen on VDP1: no SGL and no interrupts. Aether's variant.
- *
- * Two looks. The status card (the panel's busy and message screens, and a room's start): the menu's Saturn gradient
- * one colour per line on the VDP2 back screen, the Aether mark with AETHER over ONLINE, and a card with the game, the
- * step and a three-dot pulse, in the menu's anti-aliased Noto type (aether_mark.c, mkmark.py): every glyph a 4 bpp
- * VDP1 sprite through a lookup table that runs from the colour under it to the ink. Every line is measured and fitted
- * to the card (shortened with an ellipsis, a message wrapped), centred, inside the TV's safe area. The lists (the
- * lobby, a room) keep R11's 8x8 window, moved inside the safe area.
- *
- * Fades and the pulse need a call every field: main.c calls screen_vblank() from its frame clock once screen_live()
- * said so; without it the card is drawn at full brightness and stands still. screen_off() leaves both frame buffers
- * empty (blank_list): a game whose loader shows the sprite layer before drawing (Three Dirty Dwarves) no longer shows
- * the last panel over its load. */
 
 #include <string.h>
 
@@ -50,8 +37,6 @@
 #define LUT_BASE  0x7E000u
 #define LUT_MAX   64u
 #define CMD_MAX   1000u
-/* the palette-coded pulse dots: VDP1 writes these codes, VDP2 colours them from CRAM (SPCTL 0x20: type 0, MSB 0 =
- * palette, ST-058-R2 9.1), so the pulse is three CRAM writes a field and never touches the command list */
 #define DOT_CODE  0x0010u
 #define FADE_IN   10u                               /* fields: short, so a stall right after (no frame clock) stays lit */
 #define FADE_HOLD 6u                                /* fields "Starting..." stands lit before it fades */
@@ -114,9 +99,6 @@ static uint32_t card_at(int y) { return mixc(grad(y), C_PANEL, PANEL_A); }
 
 /* ---- VDP1 ---- */
 
-/* (Aether) VDP1 and VDP2 VRAM are not cleared (R11's reset cleared both, 512 KB each, ~12 fields of black at every
- * boot, measured on the rig): VDP1 reads only the list, the tables and the art written here, and with BGON 0 VDP2 reads
- * only the back screen's line table. */
 static void reset_vdp(void)
 {
     volatile uint16_t* p;
@@ -206,11 +188,7 @@ void screen_init(void)
     VDP2_REG(0x000) = 0x8000;                            /* TVMD: display on, 320x224 */
 }
 
-/* The empty list: VDP1 erases a buffer at each frame change and draws nothing into it (FBCR 0, PTMR 2), so two changes
- * later neither frame buffer holds the panel. A game's loader that shows the sprite layer before it draws anything
- * shows those buffers: Three Dirty Dwarves showed the last panel for 222 fields over its load (rig), and the panel's
- * last frame was still there with only the list emptied, so screen_off waits for the two changes; after a finished
- * fade-out they have already happened (screen_vblank counts them). */
+/* A game's loader that shows the sprite layer before it draws anything shows those buffers. */
 static void blank_list(void) { *(volatile uint16_t*)VDP1_VRAM = 0x8000; s_blank = 1; }
 
 void screen_off(void)
@@ -244,7 +222,7 @@ void screen_fade_out(void)
 }
 
 static void dots(uint32_t t)
-{   /* a soft pulse that walks the three dots, 40 fields a round; still (the middle one lit) without screen_vblank */
+{
     for (uint32_t i = 0; i < 3; i++) {
         uint32_t k = s_live ? (t + 40u - i * 13u) % 40u : (i == 1 ? 0u : 20u);
         uint32_t lv = k < 10u ? 256u - k * 16u : 96u;            /* lit, fading to a resting glow */
@@ -386,7 +364,7 @@ static void ell(char* s)
 }
 
 static void draw_card_box(int y0, int h)
-{   /* the panel: the theme's 55 % over the gradient (one strip per colour), a 1 px accent edge, corners cut */
+{
     int x0 = CARD_X, w = CARD_W;
     for (int r = 0; r < h;) {
         int y = y0 + r, in = r == 0 || r == h - 1 ? 2 : r == 1 || r == h - 2 ? 1 : 0;
@@ -440,9 +418,6 @@ static void place(const ae_place_t* p, int i)
     cmd_sprite((320 - p->img->w) / 2, p->y, p->img->w, p->img->h, s_tex_img[i], lut_put(p->lut));
 }
 
-/* The status card: the header, the card and its lines, the credit. Each line is a box (its height, its baseline in it);
- * the card is the boxes plus 8 px above and below, centred under the header. A card too tall for that (a long
- * message) drops the mark and stands under AETHER over ONLINE alone. */
 enum { L_TITLE, L_STATUS, L_LINE, L_DETAIL, L_DOTS, L_HINT };
 static const struct { uint8_t face, h, base; } k_line[] = {
     { F_TITLE, 20, 15 }, { F_BODY, 16, 12 }, { F_BODY, 14, 11 }, { F_SMALL, 13, 10 }, { 0, 12, 3 }, { F_SMALL, 15, 12 } };
@@ -463,8 +438,6 @@ static void draw_card(void)
     if (c->status) { strncpy(status, c->status, sizeof(status) - 1); status[sizeof(status) - 1] = '\0'; }
     if (c->detail) { strncpy(detail, c->detail, sizeof(detail) - 1); detail[sizeof(detail) - 1] = '\0'; }
     if (c->kind == PANEL_CARD_BUSY) {
-        /* main.c's captions: "Starting <game> with <name>" (cut at 36), "Starting with <name>", "Loading <game>...",
-         * "Joining Aether Online...", "Back to Aether...": the game goes on the title line, the step under it */
         size_t len = strlen(status);
         if (!strncmp(status, "Starting ", 9)) {
             char* w = strstr(status + 8, " with ");
@@ -596,7 +569,6 @@ static void end_card(void)
     s_on = 1;
 }
 
-/* The lists: R11's window, its title bar and 8x8 rows, inside the safe area. */
 static void end_list(void)
 {
     const uint16_t fill = c555(card_at(s_box.y + s_box.h / 2)), light = c555(C_ACC), dark = c555(0x1C3C8Cu);

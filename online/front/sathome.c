@@ -1,18 +1,3 @@
-/* sathome.c - (Aether) back to the Satiator's menu from a running disc; see sathome.h.
- * The sequence is Aether's in-game reset (menu/launcher/igrstub.c), proven on the user's console (JP Saturn, Satiator
- * FW163, 2026-11-20, igr=e round 2: every try of three games came back), as the raw CD-block commands libsatiator
- * sends (public domain):
- *   quiesce          a pending command, Abort File (75), End Data Transfer (06), pause (11 to FAD FFFFFF),
- *                    Reset Selector all (48FC)
- *   s_mode(s_api)    E000/0000/00C1/05E7 wait EFLS; 0100 (a Satiator: CR3 low byte 2); 0400/0001/0000/040F (stop)
- *   s_emulate("")    9100/0/0/0 wait EHST, CR1 0, wait DRDY, two zero words; AD00 wait MPED; 9000 (-6 expected)
- *   disc gone        the periodic status OPEN or NODISC
- *   s_chdir("/")     9100/0/0/1, '/' 00 00 00 and two zero words; AC00/0/0/1 wait MPED; 9000
- *   s_mode(s_cdrom)  9300/0001 wait MPED
- *   SYSRES           SMPC 0DH, 300 us after V-BLANK-IN and before the next (SMPC_Manual.txt 949-950), retried
- * Not libsatiator's s_reset_to_satiator (satret.c): its BIOS get_mpeg_rom returns -67 on FW158+ (measured FW163).
- * Each wait has its own cap in frames (igrstub.c fix round 2: no shared budget) and a poll backstop. No SD writes.
- * BSD-3-Clause. */
 #include <stdint.h>
 #include "sathome.h"
 

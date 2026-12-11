@@ -38,10 +38,9 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCES_PATH = ROOT / "tools" / "data" / "cheats" / "ar_sources.json"
 KEYMAP_PATH = ROOT / "tools" / "data" / "cheats" / "ar_keymap.json"
 CACHE = ROOT / "build" / "thirdparty" / "libretro-saturn-cht"
-COMMIT = "f89f09cbe13f9f7863ecf20d0ebf2c5ce53be029"         # libretro-database master, 2026-11-27
+COMMIT = "f89f09cbe13f9f7863ecf20d0ebf2c5ce53be029"
 SUBDIR = "cht/Sega - Saturn"
 RAW = "https://raw.githubusercontent.com/libretro/libretro-database/{commit}/{path}"
-# a shipped record leaves room for the user's own on every game: 50 of the 128 cheats and 128 of the 512 codes
 SHIP_MAX_CHEATS, SHIP_MAX_CODES = MAX_CHEATS - 50, MAX_CODES - 128
 DEFAULT_CACHE4 = 8                                          # chkai.h om_chk_default_master: 8 x 4 = the 30-code cap
 
@@ -173,7 +172,7 @@ def convert(rows: list[tuple[str, str]]) -> Converted:
             # Modifier (0)", a time of 00'00'00) means it; a range "(00-03)" is a choice, still a placeholder
             _drop(c, "zero modifier")                          # a "choose a value" code the export wrote as 0000:
             continue                                          # a placeholder, as "?" is (it would set the value to 0)
-        if "??" in desc:                                      # "Race ?? Laps": the value is the user's to choose, and
+        if "??" in desc:
             _drop(c, "placeholder name")                      # the export wrote one in (usually 0)
             continue
         name = clean_name(desc)
@@ -286,12 +285,6 @@ def map_files(names: list[str], dat_games, recs, aliases) -> dict:
 
 def merge_into(records: dict[str, Record], files: dict[str, str], keymap: dict, only_new: bool = False,
                cap: bool = True, src: str = "") -> dict:
-    """Adds the mapped files' cheats to records (in place): a key with a record (Kai's) takes the AR cheats whose code
-    lines no cheat of that record has (dedupe by code content; Kai's master and place stay) -- unless only_new, which
-    leaves every existing record as it is; a key without one gets a new record, with the file's master code and
-    location when it has them (none: flags 0, a record only the editors' default master or a universal engine can run).
-    cap False (a card build, which groups variants first and caps after: omsat.cheatvar.ship_cap): every cheat, and a
-    duplicate's name kept as an alias of its codes (the variants' labels). Returns the report."""
     rep = {"files": 0, "keys_new": 0, "keys_added_to": 0, "cheats_added": 0, "cheats_dup": 0, "no_master": [],
            "dropped": {}, "cut_names": 0, "over_cap": 0}
     for name, row in sorted(keymap["files"].items()):
