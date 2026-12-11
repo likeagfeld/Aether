@@ -9,7 +9,7 @@
 
 #define SB_HELPER_CODE "7926"     /* plain digits only: an unconfigured #..# would be matchmaking */
 #define SB_VERSION     5
-#define SB_UART_DIVISOR 4         /* 28800: the NetLink locks its DTE rate at the dial; every disc re-attaches at this */
+#define SB_UART_DIVISOR 8         /* 14400 (switchboard main 2c536ec: every disc at 8): the NetLink locks its DTE rate at the dial; every disc re-attaches at this */
 #define SB_CAP_PEERS   0x00000004u
 #define SB_CAP_PLAY    0x00000008u
 #define SB_CAP_GAMES   0x00000010u    /* GAMES? and PICK */

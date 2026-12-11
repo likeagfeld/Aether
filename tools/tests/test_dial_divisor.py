@@ -10,7 +10,7 @@ def divisor(path):
 
 def test_our_clients_use_the_vendored_divisor():
     sb = divisor("online/switchboard/sbc.h")
-    assert divisor("online/sbc.h") == divisor("online/front/sbc.h") == sb == 4
+    assert divisor("online/sbc.h") == divisor("online/front/sbc.h") == sb == 8          # main 2c536ec: every disc at 14400
 
 
 def test_every_dial_and_reattach_sets_it():
