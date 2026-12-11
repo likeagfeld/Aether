@@ -59,4 +59,24 @@ public class TestAppDataTests
         try { Assert.Equal(mine, await UI.HeadlessApp.Run(() => Task.FromResult(UiSettings.ResolvedPath))); }
         finally { UiSettings.PathOverrideForTests = null; }
     }
+
+    /// <summary>The other per-test overrides are per async flow too: a backup or "leave it here" file of one test
+    /// never lands in another's folder.</summary>
+    [Fact]
+    public async Task The_backup_root_and_leave_file_overrides_stay_in_their_own_async_flow()
+    {
+        var go = new TaskCompletionSource();
+        (string? Root, string? Leave) seen = ("unset", "unset");
+        var other = Task.Run(async () => { await go.Task; seen = (CardBackup.RootOverrideForTests, MainWindow.LeavePathOverrideForTests); });
+        CardBackup.RootOverrideForTests = Path.Combine(Path.GetTempPath(), "mine-backups");
+        MainWindow.LeavePathOverrideForTests = Path.Combine(Path.GetTempPath(), "mine-leave.json");
+        try
+        {
+            go.SetResult();
+            await other;
+            Assert.Equal((null, null), seen);
+            Assert.Equal(Path.Combine(Path.GetTempPath(), "mine-backups"), CardBackup.Root());
+        }
+        finally { CardBackup.RootOverrideForTests = null; MainWindow.LeavePathOverrideForTests = null; }
+    }
 }

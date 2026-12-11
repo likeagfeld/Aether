@@ -49,8 +49,10 @@ public static class CardBackup
 
     static readonly string[] FolderArtNames = ["FOLDER.PNG", "FOLDER.JPG", "FOLDER.TGA"];
 
-    /// <summary>Tests: a folder under the scratch/temp area, never the real per-user app-data folder.</summary>
-    public static string? RootOverrideForTests;
+    /// <summary>Tests: a folder under the scratch/temp area, never the real per-user app-data folder. Per async
+    /// flow (each test its own), so parallel tests never share it.</summary>
+    public static string? RootOverrideForTests { get => RootOverride.Value; set => RootOverride.Value = value; }
+    static readonly AsyncLocal<string?> RootOverride = new();
 
     public static string DefaultRoot() =>
         Path.Combine(AppDataDir.Get(), "Backups");

@@ -32,9 +32,9 @@ public sealed class UiSettings
     /// <summary>The retail image each online game was last made from (the feed's disc name -> path): Update in one click.</summary>
     public Dictionary<string, string> OnlineImages { get; set; } = new();
 
-    /// <summary>Tests: a path under the scratch/temp area, never the real per-user settings file.</summary>
-    /// Per async flow (each test its own): parallel test classes setting and clearing it around awaits never see
-    /// each other's file.
+    /// <summary>Tests: a path under the scratch/temp area, never the real per-user settings file. Per
+    /// async flow (each test its own): parallel test classes setting and clearing it around awaits never see each
+    /// other's file.</summary>
     public static string? PathOverrideForTests { get => Override.Value; set => Override.Value = value; }
     static readonly AsyncLocal<string?> Override = new();
 

@@ -334,8 +334,10 @@ public sealed partial class MainWindow
     // ---------------- "Leave it here" (per card, in the app's data, never on the card) ----------------
 
     static string LeavePath() => Path.Combine(VibeMenuCardManager.Core.Backup.AppDataDir.Get(), "online-leave.json");
-    /// <summary>Tests: a scratch file instead of the per-user one.</summary>
-    public static string? LeavePathOverrideForTests;
+    /// <summary>Tests: a scratch file instead of the per-user one. Per async flow (each test its own), so parallel
+    /// tests never share it.</summary>
+    public static string? LeavePathOverrideForTests { get => LeaveOverride.Value; set => LeaveOverride.Value = value; }
+    static readonly AsyncLocal<string?> LeaveOverride = new();
     HashSet<string>? _leave;
 
     string CardKey() => Load == null ? "" : (VolumeResolver.Resolve(Load.Root).Id ?? Load.Root);
