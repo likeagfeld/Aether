@@ -56,6 +56,34 @@ public class BpsTests
         Assert.Contains("result's CRC32", Assert.Throws<BpsException>(() => Bps.Apply(Source(), p)).Message);
     }
 
+    // switchboard main a3ca61e's mkaether.encode (the feed's writer, which copies source bytes from anywhere on the
+    // retail disc) on seven 2352-byte sectors: its actions are SourceRead 2352, TargetRead 16, SourceCopy 2336 at +9424
+    // (a sector moved forward), TargetRead 9, TargetCopy 324 at +4712, SourceCopy 500 at +100 (a run embedded at an odd
+    // offset), TargetRead 1, TargetCopy 3870 at +501 (zero runs), SourceCopy 2352 at -12360 (back), SourceRead 1000,
+    // TargetRead 10, SourceRead 1342, SourceCopy 2352 at +2352 (past the source's end); its apply() made the target.
+    static byte[] Lcg(int n, uint x)
+    {
+        var o = new byte[n];
+        for (int i = 0; i < n; i++) { x = (x * 1103515245 + 12345) & 0x7FFFFFFF; o[i] = (byte)(x >> 16); }
+        return o;
+    }
+
+    [Fact]
+    public void The_feed_writers_far_source_copies_apply()
+    {
+        const int Sec = 2352;
+        var s = Lcg(6 * Sec, 1);
+        byte[] Sector(int k) => s[(k * Sec)..((k + 1) * Sec)];
+        var z = new byte[Sec]; s.AsSpan(5 * Sec + 100, 500).CopyTo(z.AsSpan(333)); z[7] = 0x42;
+        var x = Sector(5); "0123456789"u8.CopyTo(x.AsSpan(1000));
+        byte[] t = [.. Sector(0), .. Enumerable.Repeat((byte)0xA5, 16), .. Sector(4)[16..], .. z, .. new byte[Sec], .. Sector(0), .. x, .. Sector(2)];
+        var patch = Convert.FromHexString(
+            "4250533120ed50ff803cc8bda5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a57ec7201280a10000000000000042000f8950c84e8e4880810077f76a863ec81140801c9ea53031323334353637383974a83ec860a3f7f022c45160eb16c48978c3");
+        var got = Bps.Apply(s, patch);
+        Assert.Equal(t, got);
+        Assert.Equal("6b13938087b0407e5290c5b9d64545e3", Convert.ToHexStringLower(System.Security.Cryptography.MD5.HashData(got)));
+    }
+
     [Fact]
     public void Round_trips_through_this_tests_writer()
     {
