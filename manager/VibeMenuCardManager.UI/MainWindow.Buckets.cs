@@ -121,7 +121,7 @@ public sealed partial class MainWindow
 
     /// <summary>The Set up Aether Online window: SSH.NET to a DreamPi, Mac or Linux PC (host keys remembered in the app's
     /// data folder), or online/service's installer on this computer; Python found on the PATH; pages probed with a GET.</summary>
-    public OnlineSetupWindow NewOnlineSetupWindow()
+    public OnlineSetupWindow NewOnlineSetupWindow(Func<string, string, Task<bool>>? askOverride = null)
     {
         var os = OnlineSetupOsForTests ?? Core.Online.Setup.LocalSetup.ThisOs;
         var run = new Core.Online.Setup.ProcessRunner();
@@ -133,16 +133,65 @@ public sealed partial class MainWindow
             NewLocal = o => new Core.Online.Setup.LocalSetup(run, o, probePage: ProbeUrl, lanAddress: LanAddress),
             FindPython = p => Core.Online.Setup.PythonFinder.FindAsync(run, os, p),
             ThisOs = os,
-            Ask = (title, text) => (Ask ?? CardWriteGuard.Dialog)(w!, title, text),
             Settings = _settings,
             Logo = AppLogoBitmap.Value,
             StateChanged = _ => { RefreshViewsList(); RefreshOnlineWelcome(); },
-            Tunnel = os != Core.Online.Setup.LocalOs.Windows ? null : OwnTunnelDeps(),
+            Tunnel = os != Core.Online.Setup.LocalOs.Windows ? null : OwnTunnelDeps(OnlineBar?.Controller),
+            Ask = askOverride ?? ((title, text) => (Ask ?? CardWriteGuard.Dialog)(w!, title, text)),
         });
     }
 
+    // ---------------- the top bar's Online helper pill (OnlineHelperBar) ----------------
+
+    /// <summary>The Online helper pill and its gear, next to Save changes.</summary>
+    public OnlineHelperBar OnlineBar { get; private set; } = null!;
+
+    OnlineHelperBar MakeOnlineBar()
+    {
+        var os = OnlineSetupOsForTests ?? Core.Online.Setup.LocalSetup.ThisOs;
+        var ctl = os == Core.Online.Setup.LocalOs.Windows ? new OnlineHelperController(OwnTunnelDeps(null), _settings) : null;
+        return new OnlineHelperBar(new OnlineHelperBarDeps
+        {
+            Controller = ctl,
+            Os = os,
+            Settings = _settings,
+            OpenSetup = ShowOnlineSetup,
+            Ask = (title, text) => (Ask ?? CardWriteGuard.Dialog)(this, title, text),
+            Update = () => InSetupWindow(async w =>
+            {
+                await w.Update();
+                if (w.TunnelController != null && await (Ask ?? CardWriteGuard.Dialog)(this, "Download the latest NetLink tunnel?", "Also download eaudunord's latest netlink.py into Aether's own folder? Stop the helper first if it is running."))
+                    await w.InstallTunnel();
+            }),
+            Repair = () => InSetupWindow(async w => { if (await w.Update() && w.TunnelController != null) await w.InstallTunnel(); }),
+            Uninstall = () => InSetupWindow(async w => await w.Uninstall()),
+            HelperStatus = async () =>
+            {
+                var root = _settings.OnlineSetupRoot ?? Core.Online.Setup.LocalOptions.DefaultRoot(os);
+                using var local = new Core.Online.Setup.LocalSetup(new Core.Online.Setup.ProcessRunner(), new Core.Online.Setup.LocalOptions(os, root, _settings.OnlineSetupPython, null));
+                var st = await local.StatusAsync();
+                return st.Installed ? st : null;
+            },
+        });
+    }
+
+    /// <summary>Tests: the bar drives this controller (fake processes and ports) instead of the real tunnel.</summary>
+    public void UseOnlineHelperForTests(OnlineHelperController ctl) => OnlineBar.Use(ctl);
+
+    /// <summary>Opens Set up Aether Online at Manage for this computer and runs `act` there (the bar already asked
+    /// for any confirmation, so the window does not ask again); the window stays open to show the result.</summary>
+    async Task InSetupWindow(Func<OnlineSetupWindow, Task> act)
+    {
+        var w = NewOnlineSetupWindow(askOverride: (_, _) => Task.FromResult(true));
+        w.Show(this);
+        await w.Start(manage: true);
+        await act(w);
+        RefreshViewsList();
+        RefreshOnlineWelcome();
+    }
+
     /// <summary>Aether's own copy of eaudunord's NetLink tunnel on this Windows PC, in %LOCALAPPDATA%\aether-netlink.</summary>
-    OwnTunnelDeps OwnTunnelDeps()
+    OwnTunnelDeps OwnTunnelDeps(OnlineHelperController? shared)
     {
         var root = Core.Online.Setup.OwnTunnel.DefaultRoot;
         var ports = new Core.Online.Setup.ComPorts();
@@ -167,6 +216,7 @@ public sealed partial class MainWindow
                     Core.Online.Setup.OwnTunnel.StartSpecs(root, com, helperDir, Core.Online.Setup.LocalSetup.Listening(20011)),
                     Core.Online.Setup.OwnTunnel.LogPath(root));
             },
+            Shared = shared,
         };
     }
 

@@ -320,6 +320,8 @@ public sealed partial class MainWindow : Window
         WireThemeControls();
 
         Closing += OnClosing;
+        OnlineBar = MakeOnlineBar();
+        Opened += async (_, _) => await OnlineBar.OnOpenedAsync();
         Content = BuildLayout();
         RefreshDriveList();
         if (ViewsList.ItemsSource == null) RefreshViewsList();      // no card yet: the ONLINE section (Set up Aether Online)
@@ -465,7 +467,7 @@ public sealed partial class MainWindow : Window
         var viewModeToggle = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 1, VerticalAlignment = VerticalAlignment.Center,
                                               Children = { ListModeButton, CoversModeButton } };
         var topBarRight = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center,
-                                           Children = { ThemeToggleButton, viewModeToggle, PrepareCardButton, SaveChangesButton } };
+                                           Children = { ThemeToggleButton, viewModeToggle, PrepareCardButton, SaveChangesButton, OnlineBar } };
         DockPanel.SetDock(cardChip, Dock.Left);
         DockPanel.SetDock(topBarRight, Dock.Right);
         // the fill region: column 0 grows with the window up to 420px and sits next to the chip; column 1 takes the rest
@@ -4131,7 +4133,54 @@ public sealed partial class MainWindow : Window
         {
             e.Cancel = true;
             _ = ConfirmCloseWithUnsavedChanges();
+            return;
         }
+        if (OnlineBar.Controller is { Running: true } && !_helperCloseDecided)
+        {
+            e.Cancel = true;
+            _ = ConfirmCloseWithHelperRunning();
+        }
+    }
+
+    public enum HelperCloseDecision { Stop, KeepRunning, Cancel }
+
+    /// <summary>Tests answer the "Stop the online helper?" prompt without a dialog.</summary>
+    public Func<Window, Task<HelperCloseDecision>>? HelperCloseAsk;
+    bool _helperCloseDecided;
+
+    /// <summary>Closing while the helper and tunnel run: Stop (both end, then the window closes), Keep running (they
+    /// carry on without the window), or Cancel (stays open).</summary>
+    async Task ConfirmCloseWithHelperRunning()
+    {
+        var decision = await (HelperCloseAsk ?? DefaultHelperCloseDialog)(this);
+        if (decision == HelperCloseDecision.Cancel) return;
+        if (decision == HelperCloseDecision.Stop && OnlineBar.Controller is { } c) await c.StopAsync();
+        _helperCloseDecided = true;
+        Close();
+    }
+
+    static async Task<HelperCloseDecision> DefaultHelperCloseDialog(Window owner)
+    {
+        var result = HelperCloseDecision.Cancel;
+        var stop = new Button { Content = "Stop" };
+        var keep = new Button { Content = "Keep running" };
+        var cancel = new Button { Content = "Cancel", IsDefault = true };
+        var w = new Window { Title = "Stop the online helper?", Width = 440, SizeToContent = SizeToContent.Height, CanResize = false };
+        stop.Click += (_, _) => { result = HelperCloseDecision.Stop; w.Close(); };
+        keep.Click += (_, _) => { result = HelperCloseDecision.KeepRunning; w.Close(); };
+        cancel.Click += (_, _) => { result = HelperCloseDecision.Cancel; w.Close(); };
+        w.Content = new StackPanel
+        {
+            Margin = new Thickness(16), Spacing = 12,
+            Children =
+            {
+                new TextBlock { Text = "The online helper and the NetLink tunnel are running. Stop them, or keep them running after the Card Manager closes?", TextWrapping = Avalonia.Media.TextWrapping.Wrap },
+                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right,
+                                 Children = { cancel, keep, stop } },
+            },
+        };
+        await w.ShowDialog(owner);
+        return result;
     }
 
     /// <summary>Three choices, never two: Save changes (still confirmed through CardWriteGuard; the window stays open

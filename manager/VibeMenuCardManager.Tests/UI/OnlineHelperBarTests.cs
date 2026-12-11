@@ -302,4 +302,78 @@ public class OnlineHelperBarTests
             return 0;
         });
     }
+
+    // ---- in the main window ----
+
+    static (MainWindow W, Rig R) MainWithHelper(bool running)
+    {
+        var r = new Rig();
+        r.Make();
+        var w = new MainWindow(removableDriveListForTests: () => []);
+        w.UseOnlineHelperForTests(r.Ctl);
+        w.Show();
+        if (running) { r.Bar.PortCombo.SelectedItem = "COM3"; r.Ctl.StartAsync("COM3").GetAwaiter().GetResult(); }
+        Pump();
+        return (w, r);
+    }
+
+    [Fact]
+    public async Task The_pill_and_gear_sit_next_to_Save_changes_on_every_screen()
+    {
+        await HeadlessApp.Run(async () =>
+        {
+            var (w, r) = MainWithHelper(running: false);
+            using var _ = r;
+            var bar = w.OnlineBar;
+            var parent = Assert.IsAssignableFrom<Panel>(w.SaveChangesButton.Parent);
+            Assert.Same(parent, bar.Parent);
+            Assert.Equal(parent.Children.IndexOf(w.SaveChangesButton) + 1, parent.Children.IndexOf(bar));
+            Assert.Same(r.Ctl, bar.Controller);
+            Assert.Equal("Online helper: Stopped", bar.PillText.Text);
+            w.Close();
+            await Task.Yield();
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task Closing_while_running_asks_stop_keep_running_or_cancel()
+    {
+        await HeadlessApp.Run(async () =>
+        {
+            foreach (var (decision, closes, stops) in new[]
+                     {
+                         (MainWindow.HelperCloseDecision.Cancel, false, false),
+                         (MainWindow.HelperCloseDecision.Stop, true, true),
+                         (MainWindow.HelperCloseDecision.KeepRunning, true, false),
+                     })
+            {
+                var (w, r) = MainWithHelper(running: true);
+                using var _ = r;
+                int asked = 0;
+                bool closed = false;
+                w.Closed += (_, _) => closed = true;
+                w.HelperCloseAsk = _ => { asked++; return Task.FromResult(decision); };
+                w.Close();
+                for (int i = 0; i < 50 && closed != closes; i++) { await Task.Delay(10); Pump(); }
+                Assert.Equal(1, asked);
+                Assert.Equal(closes, closed);
+                Assert.Equal(!stops, r.Ctl.Running);
+                if (!closed) { await r.Ctl.StopAsync(); w.Close(); Pump(); }
+                else if (r.Ctl.Running) await r.Ctl.StopAsync();
+            }
+
+            var (w2, r2) = MainWithHelper(running: false);                               // not running: no question
+            using var __ = r2;
+            int asked2 = 0;
+            bool closed2 = false;
+            w2.Closed += (_, _) => closed2 = true;
+            w2.HelperCloseAsk = _ => { asked2++; return Task.FromResult(MainWindow.HelperCloseDecision.Cancel); };
+            w2.Close();
+            Pump();
+            Assert.Equal(0, asked2);
+            Assert.True(closed2);
+            return 0;
+        });
+    }
 }
