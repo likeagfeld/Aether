@@ -12,6 +12,7 @@
 #include "interstitial.h"
 #include "fatal.h"
 #include "folders.h"
+#include "onboot.h"
 #include "fwcheck.h"
 #include "idle.h"
 #include "saverview.h"
@@ -2463,6 +2464,30 @@ static void frame_draw(const om_card *c, const om_tree *t)
 #endif
 
 
+static int8_t s_boot_ob = -1;              /* the boot's Online start (onboot.h), read once: -1 not yet */
+static OM_COLD void boot_online_read(void)
+{   /* DEBUG.INI and ONLINE.INI (PR #14 review: the DEBUG.INI read must add no boot time): read in the loading screen's
+     * first idle frame (boot_idle), inside its 4.0 s minimum; a boot already past it reads them after (one stat more
+     * than before DEBUG.INI) */
+    char b[32];
+    uint32_t n;
+    int have, clear;
+    om_online_keep.debug = (uint8_t)(om_sd_size("/aether/DEBUG.INI", &n) == 0);   /* online at once, debug */
+    have = !om_sd_read_all("/aether/ONLINE.INI", b, sizeof b, &n);
+    s_boot_ob = (int8_t)om_onboot(b, have ? n : 0u, have, om_online_keep.debug, &clear);   /* the user's choice */
+    if (clear) {
+        b[25] = '0';
+        om_sd_replace("/aether/ONLINE.INI", b, n);
+    }
+}
+
+static void art_idle(void);
+static void boot_idle(void)
+{
+    if (s_boot_ob < 0) boot_online_read();
+    else art_idle();
+}
+
 static void art_idle(void)
 {
     uint16_t n;
@@ -2590,25 +2615,12 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
                                                      * watchdog (hang.h) */
     s_pf_c = c;
     s_pf_t = t;
-    om_istl_set_idle(art_idle);
+    om_istl_set_idle(boot_idle);                                   /* the Online start's reads, then the art */
     om_istl_ready(s_ps.set.anim);                                  /* the interstitial hands over */
     om_istl_set_idle(0);
-    {
-        char b[32];
-        uint32_t n;
-        uint16_t key = 0;
-        om_online_keep.debug = (uint8_t)(om_sd_size("/aether/DEBUG.INI", &n) == 0);   /* online at once, debug */
-        if (!om_sd_read_all("/aether/ONLINE.INI", b, sizeof b, &n) && n >= 10) {
-            key = b[9] == '1' ? OM_ON_KEY_AUTO : 0;
-            if (n >= 26 && b[25] == '1') {
-                b[25] = '0';
-                om_sd_replace("/aether/ONLINE.INI", b, n);
-                key = OM_ON_KEY_BACK;
-            }
-        }
-        if (!key && om_online_keep.debug) key = OM_ON_KEY_AUTO;
-        if (key) online_row(bufs, key);
-    }
+    if (s_boot_ob < 0) boot_online_read();                         /* no idle frame: the boot was past the minimum */
+    if (s_boot_ob != OM_OB_NONE)
+        online_row(bufs, s_boot_ob == OM_OB_BACK ? OM_ON_KEY_BACK : OM_ON_KEY_AUTO);
     om_boot_step_begin(OM_BT_RASTER);                              /* step 6: this loop's first frame, shown */
     om_v2_hwstat_reset();                                          /* the diag screen's NBG2/VDP1 counters: the menu's */
     om_idle_init(&s_idle_t, om_idle_vblanks(s_ps.set.saver_min, s_fps), om_v2_vblanks());   /* M6 Task 14 */

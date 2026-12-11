@@ -52,6 +52,7 @@ static uint32_t s_caps = SB_CAPS | SB_CAP_MENU | SB_CAP_ROOMS;
 static uint8_t s_players = 3, s_rooms_gen = 1, s_room_gen = 1, s_load, s_load_sticky;   /* sticky: every POLL a LOAD,
                                                                    * as sbhelper.py's T_POLL while self.load is set */
 static uint8_t s_touched = 0xFFu;
+static uint32_t s_load_game = 0x12345678u;                         /* LOAD's game */
 static uint8_t s_load_why = 2, s_bye_reason = 0xFFu;               /* LOAD's why (a room's start: 2); the last BYE's */
 static uint8_t s_pad[4];                                         /* a PAD (seq, pad BE, fields) before the next reply */
 static int s_pad_due;
@@ -124,7 +125,8 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
         s_touched = n >= 2 ? b[1] : 0xFFu;
         s_poll_at[s_polls < 512 ? s_polls++ : 511] = g_frames;
         if (s_load) {                                      /* a LOAD instead of the STATE */
-            r[0] = 0x12; r[1] = 0x34; r[2] = 0x56; r[3] = 0x78; r[4] = s_load_why; k = 5;
+            r[0] = (uint8_t)(s_load_game >> 24); r[1] = (uint8_t)(s_load_game >> 16);
+            r[2] = (uint8_t)(s_load_game >> 8); r[3] = (uint8_t)s_load_game; r[4] = s_load_why; k = 5;
             k += lenstr(r + k, "SEGA RALLY");
             k += lenstr(r + k, "RUDGER");
             if (!s_load_sticky) s_load = 0;
@@ -239,7 +241,7 @@ static void frames(int n)
 static void reset(const char *name)
 {
     s_rx_at = s_rx_n = 0; s_silent = s_taken = 0; s_modem = s_call = 1; s_polls = s_dos = s_byes = 0;
-    s_invited = s_in_room = 0; s_hangups = s_dials = 0; s_load = 0; s_load_why = 2; s_bye_reason = 0xFFu; s_pad_due = 0;
+    s_invited = s_in_room = 0; s_hangups = s_dials = 0; s_load = 0; s_load_why = 2; s_load_game = 0x12345678u; s_bye_reason = 0xFFu; s_pad_due = 0;
     memset(s_loading, 0, sizeof s_loading);
     s_handovers = s_loadings = s_loadings_at_handover = 0;
     s_held = s_hello_any = s_a5 = 0; s_nsent = 0; s_at_wait = s_at_waited = 0;
@@ -1345,6 +1347,19 @@ static void keep_on_exit(void)
 
 /* the helper's LOAD outside a room: ours (why 1, `sbhelper.py ctl load`) is taken with no count; a room's (why 2,
  * resent until the helper has our LEAVE) is not */
+static void pick_lobby_outside_room(void)
+{   /* PR #14 review: the helper's own LOAD of SB_PICK_LOBBY (its lobby disc) outside a room is never ours to mount:
+     * no load kept, nothing launched; our own pick of a game right after is taken as before */
+    reset("GARY");
+    go_online();
+    s_load = 1; s_load_why = OM_GLUE_LOAD_OWN; s_load_game = SB_PICK_LOBBY;
+    frames(120);
+    CHECK_INT(g.load.game, 0); CHECK_INT(g.load_out, 0); CHECK_INT(u.sess.in_room, 0);
+    s_load = 1; s_load_game = 0x12345678u;
+    frames(120);
+    CHECK_INT(g.load.game, 0x12345678u); CHECK_INT(g.load_out, 1);
+}
+
 static void load_outside_room(void)
 {
     uint32_t game = 0;
@@ -1550,6 +1565,7 @@ int main(void)
     library_launch();
     keep_on_exit();
     load_outside_room();
+    pick_lobby_outside_room();
     debug_mode();
     lost_call_in_room_then_load();
     helper_restart_call_kept_room_gone();
