@@ -61,6 +61,13 @@ R11_HELPER_PATH = "helper/sbhelper.py"
 GITHUB_API = "https://api.github.com/repos/"
 GITHUB_RAW = "https://raw.githubusercontent.com/"
 SELFTEST_S = 20
+# What a helper must still serve before it replaces the running one (the r11 source: users' helpers follow R11's main,
+# and a change there must never break the Aether build on their cards): Aether's Saturn protocol version (online/sbc.h
+# SB_VERSION), the helper version with rooms, and AETHER_COMPAT, the number R11's helper is asked to carry (#20) and
+# bump on any change Aether has to follow (protocol, HELLO, match ids, the ctl/companion API, the delay table)
+AETHER_SATURN_VERSION = 5
+AETHER_HELPER_MIN = 7
+AETHER_COMPAT = 1
 CHECK_S = 3600
 HEALTH_S = 30
 BACKOFF_S = 5
@@ -172,6 +179,30 @@ class Updater:
         return bool(r) and r.decode("ascii", "replace").strip() == sha256(data)
 
 
+def _int_const(data, name):
+    m = re.search(rb"(?m)^" + name.encode() + rb" = (\d+)\b", data)
+    return int(m.group(1)) if m else None
+
+
+def incompatible(data):
+    """Why this helper would not serve the Aether build on the card (None: it does): MIN_SATURN_VERSION above Aether's,
+    LOBBY_SATURN_VERSION above it (the lobby Aether speaks), VERSION below AETHER_HELPER_MIN or missing, or an
+    AETHER_COMPAT that is not ours (none yet: the versions decide)."""
+    v = _int_const(data, "VERSION")
+    if v is None or v < AETHER_HELPER_MIN:
+        return "VERSION %s, Aether needs %d or later" % (v, AETHER_HELPER_MIN)
+    lo = _int_const(data, "MIN_SATURN_VERSION")
+    if lo is not None and lo > AETHER_SATURN_VERSION:
+        return "MIN_SATURN_VERSION %d is above Aether's %d" % (lo, AETHER_SATURN_VERSION)
+    lobby = _int_const(data, "LOBBY_SATURN_VERSION")
+    if lobby is not None and lobby > AETHER_SATURN_VERSION:
+        return "LOBBY_SATURN_VERSION %d is above Aether's %d" % (lobby, AETHER_SATURN_VERSION)
+    c = _int_const(data, "AETHER_COMPAT")
+    if c is not None and c != AETHER_COMPAT:
+        return "AETHER_COMPAT %d, this Aether is %d" % (c, AETHER_COMPAT)
+    return None
+
+
 def git_blob_sha(data):
     """git's object id of a file (GitHub's contents API calls it sha): sha1 of b"blob <length>\\0" + its bytes."""
     return hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data).hexdigest()
@@ -270,6 +301,10 @@ class R11Updater(Updater):
             return "blob mismatch"
         if self.refused(data):
             return "refused before"
+        why = incompatible(data)
+        if why:
+            log.warning("update: R11's %s at %s would not serve Aether (%s): not used", self.file, commit[:7], why)
+            return "incompatible"
         why = compiles(data)
         if why:
             log.warning("update: R11's %s at %s does not compile (%s): not used", self.file, commit[:7], why)

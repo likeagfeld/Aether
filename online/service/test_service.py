@@ -3,6 +3,7 @@ python -m unittest discover -s online/service"""
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -53,7 +54,9 @@ class Manifest(unittest.TestCase):
         with open(os.path.join(SB_DIR, "sbhelper.py"), "rb") as f:
             self.assertEqual(m["sha256"], sha(f.read()), "stale pin: python -m omsat.sbvendor check")
         self.assertEqual(m["version"], sb.VERSION)
-        self.assertEqual(m["url"], URL)
+        with open(PIN, "rb") as f:
+            commit = json.loads(f.read().decode("utf-8"))["commit"]   # the pin's own commit, not a copy of it
+        self.assertEqual(m["url"], "https://raw.githubusercontent.com/R11/switchboard/%s/helper/sbhelper.py" % commit)
         self.assertEqual(svc.MANIFEST_URL, "https://raw.githubusercontent.com/likeagfeld/Aether/main/online/switchboard.json")
 
 
@@ -978,6 +981,9 @@ class Gh:
         return self.web[url]
 
 
+HDR = b"VERSION = 7\nMIN_SATURN_VERSION = 1\nLOBBY_SATURN_VERSION = 5\n"   # what a real sbhelper.py says
+
+
 class R11Source(unittest.TestCase):
     """The r11 update source, ready but off: verified (blob SHA, py_compile, self-test) before it is used."""
 
@@ -1015,7 +1021,7 @@ class R11Source(unittest.TestCase):
         self.assertIsInstance(svc.updater_for("r11", self.dir), svc.R11Updater)
 
     def test_verified_then_swapped(self):
-        good = b"VERSION = 9\nprint('ok')\n"
+        good = HDR + b"print('ok')\n"
         self.assertEqual(self.up(Gh(good)).check(lambda: False), "swapped")
         self.assertEqual(self.helper_bytes(), good)
         with open(self.helper + ".prev", "rb") as f:
@@ -1034,15 +1040,38 @@ class R11Source(unittest.TestCase):
         self.assertEqual(self.tests, [])
 
     def test_compile_failure_not_used(self):
-        bad = b"def broken(:\n"
+        bad = HDR + b"def broken(:\n"
         self.assertEqual(self.up(Gh(bad)).check(lambda: False), "compile failed")
         self.assertEqual(self.helper_bytes(), OLD)
         self.assertEqual(self.tests, [])
 
     def test_self_test_failure_not_used(self):
-        self.assertEqual(self.up(Gh(b"x = 1\n"), "it stopped").check(lambda: False), "self-test failed")
+        self.assertEqual(self.up(Gh(HDR + b"x = 1\n"), "it stopped").check(lambda: False), "self-test failed")
         self.assertEqual(self.helper_bytes(), OLD)
         self.assertFalse(os.path.exists(self.helper + ".prev"))
+
+    def test_a_helper_that_no_longer_serves_aether_is_not_used(self):
+        """2026-12-10 (the user): users' helpers follow R11's main, and a change there must never break the Aether build
+        on their cards. Before a new helper replaces the running one it must still serve Aether's Saturn protocol
+        (online/sbc.h SB_VERSION, AETHER_SATURN_VERSION here): MIN_SATURN_VERSION <= it <= LOBBY_SATURN_VERSION's world,
+        VERSION >= AETHER_HELPER_MIN (rooms), and, once R11's helper names one, AETHER_COMPAT equal to ours. Anything
+        else is refused (logged, not swapped) and the running helper stays."""
+        for bad, why in ((b"VERSION = 7\nMIN_SATURN_VERSION = 6\nLOBBY_SATURN_VERSION = 5\n", "MIN_SATURN_VERSION"),
+                         (b"VERSION = 6\nMIN_SATURN_VERSION = 1\nLOBBY_SATURN_VERSION = 5\n", "VERSION"),
+                         (b"MIN_SATURN_VERSION = 1\n", "VERSION"),
+                         (HDR + b"AETHER_COMPAT = %d\n" % (svc.AETHER_COMPAT + 1), "AETHER_COMPAT")):
+            self.tests = []
+            with self.assertLogs("aether", "WARNING") as logs:
+                self.assertEqual(self.up(Gh(bad)).check(lambda: False), "incompatible", bad)
+            self.assertIn(why, "\n".join(logs.output))
+            self.assertEqual(self.helper_bytes(), OLD)
+            self.assertEqual(self.tests, [])                 # never started
+        self.assertEqual(self.up(Gh(HDR + b"AETHER_COMPAT = %d\n" % svc.AETHER_COMPAT)).check(lambda: False), "swapped")
+
+    def test_aethers_saturn_version_is_the_builds(self):
+        with open(os.path.join(os.path.dirname(PIN), "sbc.h"), "rb") as f:
+            m = re.search(rb"#define SB_VERSION\s+(\d+)", f.read())
+        self.assertEqual(svc.AETHER_SATURN_VERSION, int(m.group(1)))
 
     def test_busy_waits(self):
         gh = Gh(b"x = 2\n")
@@ -1059,7 +1088,7 @@ class R11Source(unittest.TestCase):
         self.assertEqual(self.helper_bytes(), OLD)
 
     def test_rolled_back_when_it_does_not_start_and_not_tried_again(self):
-        good = b"x = 4\n"
+        good = HDR + b"x = 4\n"
         up = self.up(Gh(good))
         children, now = [], [1000.0]
 
@@ -1088,7 +1117,7 @@ class R11Source(unittest.TestCase):
         self.assertEqual(self.helper_bytes(), OLD)
 
     def test_rolled_back_when_silent(self):
-        up = self.up(Gh(b"x = 5\n"))
+        up = self.up(Gh(HDR + b"x = 5\n"))
         children, now = [], [1000.0]
         r = svc.Runner(self.dir, [], up, popen=lambda c, cwd: children.append(Child(c, cwd)) or children[-1],
                        clock=lambda: now[0], source="r11")
