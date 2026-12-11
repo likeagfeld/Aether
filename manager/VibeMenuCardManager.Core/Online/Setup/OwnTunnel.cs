@@ -101,6 +101,13 @@ public static class OwnTunnel
         WriteAtomic(Path.Combine(dir, ConfigName), new UTF8Encoding(false).GetBytes(body + "\n\n" + ServerBlock));
     }
 
+    /// <summary>eaudunord's PC entry point, tunnel.py (it loads netlink.py), run from the tunnel folder on the chosen
+    /// port. --noupdate: the files stay the ones checked at install; Aether updates them by reinstalling.</summary>
+    public static ChildSpec TunnelSpec(string python, string root, string com) =>
+        new("tunnel", python, ["-u", "tunnel.py", "--com", com, "--noupdate"], TunnelDir(root));
+
+    public static string LogPath(string root) => Path.Combine(root, "logs", "aether-netlink.log");
+
     static void WriteAtomic(string path, byte[] b)
     {
         var tmp = path + ".tmp";
