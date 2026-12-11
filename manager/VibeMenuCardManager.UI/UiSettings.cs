@@ -25,6 +25,8 @@ public sealed class UiSettings
     public string? OnlineSetupNetlinkDir { get; set; }
     /// <summary>The modem's COM port for Aether's own NetLink tunnel (Windows), remembered.</summary>
     public string? OnlineTunnelCom { get; set; }
+    /// <summary>Start the online helper (and on Windows the tunnel) when the Card Manager opens; off by default.</summary>
+    public bool OnlineAutoStart { get; set; }
     /// <summary>The sidebar badge: null (not set up), "ready" or "attention", as the setup window last found it.</summary>
     public string? OnlineSetupState { get; set; }
     /// <summary>The one-time "Play online?" card was dismissed (or the setup opened from it).</summary>
