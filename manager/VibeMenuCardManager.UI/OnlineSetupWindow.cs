@@ -43,6 +43,8 @@ public sealed class OnlineSetupDeps
     /// <summary>A picker: (title, folder?) -> the chosen path, or null.</summary>
     public Func<string, bool, Task<string?>>? Pick { get; init; }
     public UiSettings? Settings { get; init; }
+    /// <summary>Saves Settings (default: UiSettings.Save, to the per-user file); tests pass their own.</summary>
+    public Action<UiSettings>? SaveSettings { get; init; }
     public Bitmap? Logo { get; init; }
     public SetupKit Kit { get; init; } = new();
     /// <summary>The setup's state changed: "ready", "attention", or null (not set up).</summary>
@@ -695,6 +697,8 @@ public sealed class OnlineSetupWindow : Window
     public bool FieldProblemShown(string key) => _fieldErrors.TryGetValue(key, out var e) && e.IsVisible;
     public string FieldProblemText(string key) => _fieldErrors.TryGetValue(key, out var e) ? e.Text ?? "" : "";
 
+    void SaveSettings(UiSettings s) => (_d.SaveSettings ?? (x => x.Save()))(s);
+
     bool FieldProblem(string key, string text)
     {
         Control? at = null;
@@ -718,7 +722,7 @@ public sealed class OnlineSetupWindow : Window
 
     void SetState(string? state)
     {
-        if (_d.Settings is { } s && s.OnlineSetupState != state) { s.OnlineSetupState = state; s.Save(); }
+        if (_d.Settings is { } s && s.OnlineSetupState != state) { s.OnlineSetupState = state; SaveSettings(s); }
         _d.StateChanged?.Invoke(state);
     }
 
@@ -768,7 +772,7 @@ public sealed class OnlineSetupWindow : Window
         if (_d.Settings is { } s)
         {
             s.OnlineSetupHost = host; s.OnlineSetupPort = port; s.OnlineSetupUser = user;
-            s.Save();
+            SaveSettings(s);
         }
         _remote = _d.NewRemote(Selected switch { Platform.Mac => RemoteKind.Mac, Platform.Linux => RemoteKind.Linux, _ => RemoteKind.DreamPi });
         _remote.NetlinkDir = Selected == Platform.DreamPi ? null : RemoteNetlinkDir.Text;
@@ -812,7 +816,7 @@ public sealed class OnlineSetupWindow : Window
         {
             s.OnlineSetupRoot = LocalOptions.RootChoosable(os) ? root : null; s.OnlineSetupPython = o.Python;
             if (!OwnTunnelHere) s.OnlineSetupNetlinkDir = o.NetlinkDir;
-            s.Save();
+            SaveSettings(s);
         }
         _target = _d.NewLocal(o);
         _connected = true;
@@ -1080,7 +1084,7 @@ public sealed class OnlineSetupWindow : Window
             SetTunnelState(state == PortState.Busy ? $"Waiting: {com} is in use by another program" : $"Stopped: {com} is not on this PC", "Warn");
             return false;
         }
-        if (_d.Settings is { } s) { s.OnlineTunnelCom = com; s.Save(); }
+        if (_d.Settings is { } s) { s.OnlineTunnelCom = com; SaveSettings(s); }
         _tunnel = t.NewSupervisor(com);
         _tunnel.Line += _ => Dispatcher.UIThread.Post(ShowTunnelLog);
         _tunnelCom = com;

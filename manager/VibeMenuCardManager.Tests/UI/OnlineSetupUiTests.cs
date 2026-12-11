@@ -503,6 +503,7 @@ public class OnlineSetupUiTests
         public readonly TunnelLauncher Launcher = new();
         public string? SavePath;
         public UiSettings? Settings;
+        public Action<UiSettings>? SaveSettings;
         public int Installs;
         public string? InstallFails, VenvProblem;
         public LocalOptions? LastOptions;
@@ -531,6 +532,7 @@ public class OnlineSetupUiTests
                 Ask = (_, _) => Task.FromResult(true),
                 SaveAs = _ => Task.FromResult(SavePath),
                 Settings = Settings,
+                SaveSettings = SaveSettings,
                 Tunnel = new OwnTunnelDeps
                 {
                     Root = Path.Combine(R.Dir, "aether-netlink"),
@@ -584,28 +586,25 @@ public class OnlineSetupUiTests
     [Fact]
     public async Task The_COM_port_is_remembered()
     {
-        string path = Path.Combine(Path.GetTempPath(), $"vmcm-uisettings-{Guid.NewGuid():N}.json");
-        UiSettings.PathOverrideForTests = path;
-        try
+        // no UiSettings.PathOverrideForTests here: that static is shared with the UI tests running alongside (they all
+        // dispatch onto the one headless UI thread), so holding or clearing it across awaits made their settings
+        // reads and writes land in the wrong file; the window's save goes through a seam instead
+        await HeadlessApp.Run(async () =>
         {
-            await HeadlessApp.Run(async () =>
+            var saved = new List<string?>();
+            var s = new UiSettings { OnlineTunnelCom = "COM3" };
+            using (var t = new TunnelRig { Settings = s, SaveSettings = x => saved.Add(x.OnlineTunnelCom) })
             {
-                var s = UiSettings.Load();
-                s.OnlineTunnelCom = "COM3";
-                s.Save();
-                using (var t = new TunnelRig { Settings = s })
-                {
-                    var w = await t.Make();
-                    Assert.Equal("COM3", w.TunnelPorts.SelectedItem);
-                    w.TunnelPorts.SelectedItem = "COM1";
-                    Assert.True(await w.StartTunnel());
-                    await w.StopTunnel();
-                }
-                Assert.Equal("COM1", UiSettings.Load().OnlineTunnelCom);
-                return 0;
-            });
-        }
-        finally { UiSettings.PathOverrideForTests = null; if (File.Exists(path)) File.Delete(path); }
+                var w = await t.Make();
+                Assert.Equal("COM3", w.TunnelPorts.SelectedItem);
+                w.TunnelPorts.SelectedItem = "COM1";
+                Assert.True(await w.StartTunnel());
+                await w.StopTunnel();
+            }
+            Assert.Equal("COM1", s.OnlineTunnelCom);
+            Assert.Contains("COM1", saved);
+            return 0;
+        });
     }
 
     [Fact]
@@ -695,8 +694,8 @@ public class OnlineSetupUiTests
         {
             using var t = new TunnelRig();
             var w = await t.Make();
-            Assert.True(await w.StartTunnel());
-            Assert.True(await w.Uninstall());
+            Assert.True(await w.StartTunnel(), w.TunnelNote.Text + " | " + w.TunnelState.Text);
+            Assert.True(await w.Uninstall(), w.ManageNote.Text);                  // the reason, if it ever fails
             Assert.True(t.Launcher.Started[0].Child.Killed);
             Assert.False(Directory.Exists(Path.Combine(t.R.Dir, "aether-netlink")));
             Assert.Equal("Stopped", w.TunnelState.Text);
