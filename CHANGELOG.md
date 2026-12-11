@@ -4,7 +4,7 @@
 
 ### Aether Online (experimental)
 - A lobby, rooms and online games that every Saturn in a room starts together, over a NetLink or XBAND modem and a DreamPi (or a PC running the NetLink tunnel), at 14,400 bps.
-- Saturn Bomberman (2 to 10 players, 1 on each Saturn), Winter Heat 4P (2 to 4) and Die Hard Arcade 2P (2): R11's switchboard discs.
+- Saturn Bomberman (2 to 10 players, 1 on each Saturn), Winter Heat 4P (2 to 4), Die Hard Arcade 2P (2) and Guardian Heroes (2 to 6, 1 on each Saturn): R11's switchboard discs.
 - Play, watch or wait your turn: seats, a NEXT UP line and watchers, in public or private rooms of up to 16.
 - When a game ends, every Saturn goes back to the room by itself.
 - Idle players show in the lobby, and a room's game loads with its own box art.

@@ -134,8 +134,9 @@ Switch any time: press A on yourself and pick **Watch**, **Join the wait line** 
 | Saturn Bomberman | 2 to 10 (1 on each Saturn) | Not yet |
 | Winter Heat 4P | 2 to 4 | Not yet |
 | Die Hard Arcade 2P | 2 | Not yet |
+| Guardian Heroes | 2 to 6 (1 on each Saturn) | Not yet |
 
-The list and each game's tested status come from R11's switchboard; the Card Manager shows the same. Every Saturn in the room needs the same online version of the game, watchers too. The online games are R11's [switchboard](https://github.com/R11/switchboard) discs. The Winter Heat (W17) and Die Hard Arcade (H8) XBAND patches, the NetLink tunnel and the matchmaking server service are by [eaudunord](https://github.com/eaudunord). More credits are in [CREDITS.md](CREDITS.md).
+The list and each game's tested status come from R11's switchboard; the Card Manager shows the same. Guardian Heroes is made only from the US Redump dump (TOSEC has only the European release). Every Saturn in the room needs the same online version of the game, watchers too. The online games are R11's [switchboard](https://github.com/R11/switchboard) discs. The Winter Heat (W17) and Die Hard Arcade (H8) XBAND patches, the NetLink tunnel and the matchmaking server service are by [eaudunord](https://github.com/eaudunord). More credits are in [CREDITS.md](CREDITS.md).
 
 ### What you need
 
@@ -519,7 +520,7 @@ In Game Reset can't return from a few games, such as the Grandia translation. Wi
 
 ## Known issues
 
-- **Aether Online is experimental.** Going online, the lobby, rooms, Saturn Bomberman and Winter Heat 4P have been played on real hardware; Die Hard Arcade and the phone page have so far been tested only on emulated Saturns. Please report what you find with **Help > Send feedback...**.
+- **Aether Online is experimental.** Going online, the lobby, rooms, Saturn Bomberman and Winter Heat 4P have been played on real hardware; Die Hard Arcade, Guardian Heroes and the phone page have so far been tested only on emulated Saturns. Please report what you find with **Help > Send feedback...**.
 - **Winter Heat can freeze at the start of an event.** Seen once on real hardware with three Saturns; under investigation. If it happens, see [what to send](#troubleshooting).
 - **A game that won't come back to the room.** A fix for a return that could hang is in 0.3 but not yet tested on real hardware. If a return fails, the console restarts into Aether.
 - Finding games added inside folders at start-up is new in 0.3 and not yet tested on real hardware.

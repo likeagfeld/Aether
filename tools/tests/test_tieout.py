@@ -12,11 +12,12 @@ FEED = [
     {"disc": "SBBOMB", "title": "SATURN BOMBERMAN", "seats": 10, "min_players": 2, "players_per_saturn": 1, "hardware": "untested"},
     {"disc": "SBDHL", "title": "DIE HARD ARCADE 2P", "seats": 2, "min_players": 2, "players_per_saturn": 1, "hardware": "untested"},
     {"disc": "SBWH4", "title": "WINTER HEAT 4P", "seats": 4, "min_players": 2, "players_per_saturn": 1, "hardware": "untested"},
+    {"disc": "SBGH", "title": "GUARDIAN HEROES", "seats": 6, "min_players": 2, "players_per_saturn": 1, "hardware": "untested"},
 ]
 HELPER = tieout._helper()
 
 
-def run(readme=README, feed=FEED, notes="Saturn Bomberman, Die Hard Arcade and Winter Heat", seats=None, images=IMAGES,
+def run(readme=README, feed=FEED, notes="Saturn Bomberman, Die Hard Arcade, Winter Heat and Guardian Heroes", seats=None, images=IMAGES,
         cm="Make Aether Online discs Set up Aether Online Add games Gather from my folders View recent log Update helper Send feedback Save changes",
         menu="Go online at start", final=False):
     return tieout.check(readme, CREDITS, notes, feed, seats or HELPER.game_seats, HELPER.K_LOCKSTEP, "0.3", images, cm, menu, final)
@@ -37,8 +38,8 @@ def test_each_check_fires():
     assert any("not there" in p for p in run(images=IMAGES - {"online-room.webp"}))
     assert any("Go online at start" in p for p in run(menu=""))
     assert any("Update helper" in p for p in run(cm="Make Aether Online discs"))
-    assert any("placeholders" in p for p in run(notes="Saturn Die Winter {{COMMIT}}", final=True))
-    assert run(notes="Saturn Die Winter {{COMMIT}}") == []                   # a draft keeps them
+    assert any("placeholders" in p for p in run(notes="Saturn Die Winter Guardian {{COMMIT}}", final=True))
+    assert run(notes="Saturn Die Winter Guardian {{COMMIT}}") == []                   # a draft keeps them
 
 
 def test_the_helpers_seats_match_the_feeds_three_games():

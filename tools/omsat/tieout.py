@@ -17,7 +17,7 @@ from pathlib import Path
 from . import aetherfeed
 
 ROOT = Path(__file__).resolve().parents[2]
-EXPECTED = {"SBBOMB", "SBDHL", "SBWH4"}      # the games 0.3's docs are written for (R11's main b167b9c)
+EXPECTED = {"SBBOMB", "SBDHL", "SBWH4", "SBGH"}   # the games 0.3's docs are written for (the user, 2026-12-11)
 BANNED = ("VibeMenu", "Joe")
 CM_LABELS = ("Make Aether Online discs", "Set up Aether Online", "Add games", "Gather from my folders", "View recent log",
              "Update helper", "Send feedback", "Save changes")
