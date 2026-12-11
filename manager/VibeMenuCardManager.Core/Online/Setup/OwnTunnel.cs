@@ -108,10 +108,23 @@ public static class OwnTunnel
 
     public static string LogPath(string root) => Path.Combine(root, "logs", "aether-netlink.log");
 
-    /// <summary>The Aether Online helper, run exactly as install.ps1's Scheduled Task runs it.</summary>
-    public static ChildSpec HelperSpec(string python, string helperDir) =>
+    /// <summary>The Aether Online helper, run exactly as install.ps1's Scheduled Task runs it. It is ready once it
+    /// answers on port 20011 (up to 20 s); only then does the tunnel start.</summary>
+    public static ChildSpec HelperSpec(string python, string helperDir, Func<int, bool>? listening = null) =>
         new("helper", python, ["-u", Path.Combine(helperDir, "aether_service.py"), "run", "--", "--host", "127.0.0.1", "--port", "20011",
-                               "--udp-port", "20011", "--room", "-1", "--web-port", "7926", "--web-host", "auto"], helperDir);
+                               "--udp-port", "20011", "--room", "-1", "--web-port", "7926", "--web-host", "auto"], helperDir)
+        {
+            Ready = async ct =>
+            {
+                var up = listening ?? LocalSetup.Listening;
+                for (int i = 0; i < 80; i++)
+                {
+                    if (up(20011)) return true;
+                    await Task.Delay(250, ct);
+                }
+                return up(20011);
+            },
+        };
 
     /// <summary>What Start runs: the helper (unless it is up already, e.g. as its Scheduled Task: two would fight over
     /// port 20011), then the tunnel.</summary>

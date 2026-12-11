@@ -1053,28 +1053,31 @@ public sealed class OnlineSetupWindow : Window
         finally { SetBusy(null); }
     }
 
-    public Task<bool> StartTunnel()
+    /// <summary>Start: the helper, then the tunnel once the helper answers; both run or neither does.</summary>
+    public async Task<bool> StartTunnel()
     {
-        if (_d.Tunnel is not { } t) return Task.FromResult(false);
-        if (_tunnel is { Running: true }) return Task.FromResult(true);
-        if (!File.Exists(System.IO.Path.Combine(OwnTunnel.TunnelDir(t.Root), "tunnel.py"))) { TunnelNote.Text = "Install the tunnel first."; return Task.FromResult(false); }
-        if (TunnelPorts.SelectedItem is not string com) { TunnelNote.Text = "Choose the modem's COM port."; return Task.FromResult(false); }
-        if (PythonFound?.Path is not { } py) { TunnelNote.Text = "Python 3 was not found: install it, or choose python.exe."; return Task.FromResult(false); }
+        if (_d.Tunnel is not { } t) return false;
+        if (_tunnel is { Running: true }) return true;
+        if (!File.Exists(System.IO.Path.Combine(OwnTunnel.TunnelDir(t.Root), "tunnel.py"))) { TunnelNote.Text = "Install the tunnel first."; return false; }
+        if (TunnelPorts.SelectedItem is not string com) { TunnelNote.Text = "Choose the modem's COM port."; return false; }
+        if (PythonFound?.Path is not { } py) { TunnelNote.Text = "Python 3 was not found: install it, or choose python.exe."; return false; }
         var state = t.CheckPort(com);
         if (state != PortState.Free)
         {
             TunnelNote.Text = ComPorts.Explain(com, state);
             SetTunnelState(state == PortState.Busy ? $"Waiting: {com} is in use by another program" : $"Stopped: {com} is not on this PC", "Warn");
-            return Task.FromResult(false);
+            return false;
         }
         if (_d.Settings is { } s) { s.OnlineTunnelCom = com; s.Save(); }
         _tunnel = t.NewSupervisor(py, com);
         _tunnel.Line += _ => Dispatcher.UIThread.Post(ShowTunnelLog);
-        _tunnel.Start();
         _tunnelCom = com;
         TunnelNote.Text = "";
-        TunnelButtons();
-        return Task.FromResult(true);
+        TunnelStartButton.IsEnabled = false;
+        SetTunnelState("Starting: the helper, then the tunnel…", "Placeholder");
+        bool ok = await _tunnel.StartAsync();
+        ShowTunnelLog();
+        return ok;
     }
 
     public async Task StopTunnel()
@@ -1138,7 +1141,7 @@ public sealed class OnlineSetupWindow : Window
         TunnelStartButton.IsEnabled = !on;
         TunnelStopButton.IsEnabled = on;
         TunnelInstallButton.IsEnabled = !on;
-        if (on) SetTunnelState("Running on " + _tunnelCom, "Green");
+        if (on) SetTunnelState("Running: helper ✓ tunnel ✓ (" + _tunnelCom + ")", "Green");
         else if (_tunnel?.Failure is { } f) SetTunnelState("Stopped: " + f, "Warn");
         else SetTunnelState("Stopped", "Placeholder");
     }

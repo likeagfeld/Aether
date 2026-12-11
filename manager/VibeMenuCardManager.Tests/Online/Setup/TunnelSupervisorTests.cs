@@ -128,6 +128,7 @@ public class TunnelSupervisorTests : IDisposable
         Assert.Equal(["-u", Path.Combine(@"C:\h", "aether_service.py"), "run", "--", "--host", "127.0.0.1", "--port", "20011", "--udp-port", "20011",
                       "--room", "-1", "--web-port", "7926", "--web-host", "auto"], h.Args);
         Assert.Equal(@"C:\h", h.WorkDir);
+        Assert.NotNull(h.Ready);                                            // the tunnel waits for it to answer
         Assert.Equal(["helper", "tunnel"], OwnTunnel.StartSpecs(@"C:\py\python.exe", @"C:\r", "COM3", @"C:\h", helperUp: false).Select(x => x.Name));
         Assert.Equal(["tunnel"], OwnTunnel.StartSpecs(@"C:\py\python.exe", @"C:\r", "COM3", @"C:\h", helperUp: true).Select(x => x.Name));
     }
@@ -153,5 +154,61 @@ public class TunnelSupervisorTests : IDisposable
         Directory.CreateDirectory(other);
         await Assert.ThrowsAsync<InvalidOperationException>(() => OwnTunnel.UninstallAsync(null, other));
         Assert.True(Directory.Exists(other));
+    }
+
+    [Fact]
+    public async Task The_tunnel_starts_only_once_the_helper_answers_and_a_helper_that_never_does_stops_both()
+    {
+        var l = new FakeLauncher();
+        var answered = new TaskCompletionSource<bool>();
+        var specs = new[] { Specs[0] with { Ready = _ => answered.Task }, Specs[1] };
+        var s = new TunnelSupervisor(l, specs, Log);
+        var start = s.StartAsync();
+        Assert.Equal(["helper"], l.Started.Select(c => c.Spec.Name));      // the tunnel waits
+        answered.SetResult(true);
+        Assert.True(await start);
+        Assert.Equal(["helper", "tunnel"], l.Started.Select(c => c.Spec.Name));
+        Assert.Equal(["helper", "tunnel"], s.Names);
+        await s.StopAsync();
+
+        var l2 = new FakeLauncher();
+        var s2 = new TunnelSupervisor(l2, [Specs[0] with { Ready = _ => Task.FromResult(false) }, Specs[1]], Log);
+        Assert.False(await s2.StartAsync());
+        Assert.False(s2.Running);
+        Assert.Equal(["helper"], l2.Started.Select(c => c.Spec.Name));      // never a tunnel without its helper
+        Assert.True(l2.Started[0].Killed);
+        Assert.Contains("helper", s2.Failure);
+    }
+
+    sealed class FailingLauncher(string bad) : IChildLauncher
+    {
+        public readonly FakeLauncher Inner = new();
+        public IChild Start(ChildSpec spec, Action<string> line) =>
+            spec.Name == bad ? throw new System.ComponentModel.Win32Exception("not found") : Inner.Start(spec, line);
+    }
+
+    [Fact]
+    public async Task One_that_fails_to_start_stops_the_other()
+    {
+        var l = new FailingLauncher("tunnel");
+        var s = new TunnelSupervisor(l, Specs, Log);
+        Assert.False(await s.StartAsync());
+        Assert.False(s.Running);
+        Assert.True(l.Inner.Started.Single().Killed);                       // the helper is not left running alone
+        Assert.Contains("tunnel", s.Failure);
+    }
+
+    [Fact]
+    public async Task The_helper_exiting_for_good_stops_the_tunnel_too()
+    {
+        var l = new FakeLauncher();
+        var s = new TunnelSupervisor(l, Specs, Log);
+        await s.StartAsync();
+        l.Last("helper").Exit(1);
+        await Until(() => l.Count == 3);
+        l.Last("helper").Exit(1);
+        await Until(() => !s.Running);
+        Assert.True(l.Last("tunnel").Killed);
+        Assert.Contains("helper", s.Failure);
     }
 }

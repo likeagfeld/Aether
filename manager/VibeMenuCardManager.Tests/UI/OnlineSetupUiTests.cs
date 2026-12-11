@@ -566,7 +566,7 @@ public class OnlineSetupUiTests
             Assert.Equal("Waiting: COM3 is in use by another program", w.TunnelState.Text);
             w.TunnelPorts.SelectedItem = "COM1";
             Assert.True(await w.StartTunnel());
-            Assert.Equal("Running on COM1", w.TunnelState.Text);
+            Assert.Equal("Running: helper ✓ tunnel ✓ (COM1)", w.TunnelState.Text);
             Assert.False(w.TunnelStartButton.IsEnabled);
             Assert.True(w.TunnelStopButton.IsEnabled);
             await w.StopTunnel();

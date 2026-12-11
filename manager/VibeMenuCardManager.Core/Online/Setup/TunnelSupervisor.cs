@@ -8,7 +8,12 @@ using System.Text;
 
 namespace VibeMenuCardManager.Core.Online.Setup;
 
-public sealed record ChildSpec(string Name, string File, IReadOnlyList<string> Args, string WorkDir);
+/// <summary>A child process. `Ready`, when given, is awaited after it starts and before the next one does (the
+/// helper answering before the tunnel starts); false stops both.</summary>
+public sealed record ChildSpec(string Name, string File, IReadOnlyList<string> Args, string WorkDir)
+{
+    public Func<CancellationToken, Task<bool>>? Ready { get; init; }
+}
 
 public interface IChild : IDisposable
 {
@@ -80,6 +85,9 @@ public sealed class TunnelSupervisor
 
     public IReadOnlyList<string> Lines() { lock (_gate) return _ring.ToList(); }
 
+    /// <summary>The processes it runs together, in start order.</summary>
+    public IReadOnlyList<string> Names => _specs.Select(s => s.Name).ToList();
+
     void Say(string line)
     {
         lock (_gate)
@@ -98,29 +106,51 @@ public sealed class TunnelSupervisor
         Line?.Invoke(line);
     }
 
-    public void Start()
+    public void Start() => _ = StartAsync();
+
+    /// <summary>Starts them in order, each after the one before is ready. All run, or none: one that does not start,
+    /// or is not ready, stops the others. True when all are up.</summary>
+    public async Task<bool> StartAsync(CancellationToken ct = default)
     {
         lock (_gate)
         {
-            if (Running) return;
+            if (Running) return true;
             Running = true; _stopping = false; Failure = null; _restarts.Clear();
         }
         Say("[aether] starting");
-        foreach (var s in _specs) Launch(s);
+        foreach (var s in _specs)
+        {
+            if (!Launch(s)) return false;
+            if (s.Ready != null)
+            {
+                bool ok;
+                try { ok = await s.Ready(ct); }
+                catch (OperationCanceledException) { ok = false; }
+                lock (_gate) if (_stopping) return false;
+                if (!ok)
+                {
+                    Say($"[aether] {s.Name} did not answer: stopping");
+                    await StopAsync($"{s.Name} did not answer. See the log, then press Start.");
+                    return false;
+                }
+            }
+        }
+        lock (_gate) return Running && !_stopping;
     }
 
-    void Launch(ChildSpec s)
+    bool Launch(ChildSpec s)
     {
         IChild c;
         try { c = _launch.Start(s, l => Say("[" + s.Name + "] " + l)); }
         catch (Exception x) when (x is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
         {
             Say($"[aether] {s.Name} did not start: {x.Message}");
-            _ = StopAsync(s.Name + " did not start: " + x.Message);
-            return;
+            StopAsync(s.Name + " did not start: " + x.Message).GetAwaiter().GetResult();
+            return false;
         }
         lock (_gate) _children[s.Name] = c;
         _ = Watch(s, c);
+        return true;
     }
 
     async Task Watch(ChildSpec s, IChild c)
