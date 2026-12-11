@@ -502,9 +502,10 @@ static void prelaunch(void)
 }
 
 /* return to the room: a call a disc left up (DCD at the modem's open) is re-attached as R11's integrating-a-menu.md
- * step 3 says -- quiet, eight 0xA5, HELLO -- with no hang-up and no dial (the quiet 0.3 s, not 1.2 s: R11 #20
- * 2026-12-10, the return is too slow; the marker resyncs the helper's parser whatever the gap); a re-attach nobody
- * answers is hung up and the helper dialled as before */
+ * step 3 says -- quiet, eight 0xA5, HELLO -- with no hang-up and no dial. The quiet is OM_GLUE_REATTACH_QUIET_MS (1.2 s),
+ * at least the helper's REATTACH_QUIET_S 1.0: on a kept relay call a HELLO after less goes to the peer as game data, and
+ * Aether cannot tell a relay call from a lockstep one here (R11 #20 2026-12-11; 0.3 s was lockstep-only); a re-attach
+ * nobody answers is hung up and the helper dialled as before */
 static void reattach(void)
 {
     int k;
@@ -515,8 +516,9 @@ static void reattach(void)
     CHECK_INT(u.sess.st, OM_SS_ONLINE); CHECK_INT(g.st, OM_GS_ONLINE); CHECK_INT(u.sc, OM_SC_LOBBY);
     CHECK_INT(s_dials, 0); CHECK_INT(s_hangups, 0);                /* the call kept: no ATH0, no dial */
     CHECK(s_a5 >= 8);                                              /* the marker before HELLO */
-    CHECK((int)(s_a5_at - s_modem_at) >= (int)(g_fps * 3u / 10u)); /* after 0.3 s of quiet */
-    CHECK((int)(s_a5_at - s_modem_at) <= (int)(g_fps * 3u / 10u) + 1);   /* and no more */
+    CHECK(OM_GLUE_REATTACH_QUIET_MS >= 1000u + 200u);              /* the helper's 1.0 s and a margin */
+    CHECK((int)(s_a5_at - s_modem_at) >= (int)(g_fps * OM_GLUE_REATTACH_QUIET_MS / 1000u));   /* RED before: 0.3 s */
+    CHECK((int)(s_a5_at - s_modem_at) <= (int)(g_fps * OM_GLUE_REATTACH_QUIET_MS / 1000u) + 1);   /* and no more */
     CHECK_INT(s_hello_n, 16); CHECK(!memcmp(s_hello + 10, "AETHER", 6));
     /* nobody answers the re-attach: hung up, then the dial */
     reset("GARY");

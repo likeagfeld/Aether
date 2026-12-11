@@ -606,8 +606,7 @@ void om_glue_step(om_glue *g, om_onui *u, uint32_t frame)
         g->st = OM_GS_DIAL;
         if (r == 1 && !g->no_reattach) {
             g->reattach = 1;
-            g->next_poll = frame + g_fps * 3u / 10u;       /* 0.3 s quiet (was 1.2 s; R11 #20 2026-12-10: the marker
-                                                            * resyncs the helper's parser whatever the gap) */
+            g->next_poll = frame + g_fps * OM_GLUE_REATTACH_QUIET_MS / 1000u;   /* the quiet, then the marker */
             g->st = OM_GS_HELLO;
         }
         break;

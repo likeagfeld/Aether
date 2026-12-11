@@ -16,6 +16,9 @@
 #define OM_GLUE_NEWS_S 5u                   /* the room's news on its head (om_onui_news), s */
 #define OM_GLUE_BACK_HOLD_S 0u              /* back from a room's game: no hold before the modem (was 3 s of "B Stay
                                              * offline"; the user, 2026-12-10: the return is too slow), s */
+#define OM_GLUE_REATTACH_QUIET_MS 1200u     /* a kept call's re-attach: silence before the marker and HELLO, at least the
+                                             * helper's REATTACH_QUIET_S 1.0 (a relay call forwards a HELLO after less to
+                                             * the peer as game data; R11 #20 2026-12-11), as before 4b4b2e65 */
 #define OM_GLUE_LOAD_OWN 1u                 /* LOAD's why: our own pick (a room's start is 2, the partner's) */
 #define OM_GLUE_LEFT_S 10u                  /* after we leave a room, no LOAD outside one is taken for this long, s */
 
