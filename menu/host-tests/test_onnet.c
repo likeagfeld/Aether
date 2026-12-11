@@ -825,6 +825,40 @@ static void idle_is_in_the_lobby(void)
     CHECK_INT(lobby, om_glue_players(&g));                         /* nobody in a room: every counted player listed */
 }
 
+/* R11 #20 2026-12-11 (item 2, wider): every where the helper sends maps to its place. In a game (WITH_ME, WITH_OTHER)
+ * or on the way back from one (RETURNING) is playing, never "in a room"; a lost or gone peer is not listed or counted
+ * (switchboard's panel lists neither as a player: panel.c listed(), its LOST skip). */
+static void every_where_has_its_place(void)
+{
+    static const struct { uint8_t where; int place; } want[] = {
+        { SB_W_CONNECTING, OM_HLP_LOBBY }, { SB_W_MENU, OM_HLP_LOBBY }, { SB_W_IDLE, OM_HLP_LOBBY },
+        { SB_W_WITH_ME, OM_HLP_PLAYING }, { SB_W_WITH_OTHER, OM_HLP_PLAYING }, { SB_W_AWAY, OM_HLP_PLAYING },
+        { SB_W_SWITCHING, OM_HLP_PLAYING }, { SB_W_LOADING, OM_HLP_PLAYING }, { SB_W_RETURNING, OM_HLP_PLAYING },
+    };
+    om_glue_row r;
+    unsigned k;
+    int i, listed;
+    for (k = 0; k < sizeof want / sizeof want[0]; k++) {
+        reset("GARY");
+        go_online();
+        g.state.n = 1;
+        g.state.peer[0].idx = 5; strcpy(g.state.peer[0].name, "RT12"); g.state.peer[0].where = want[k].where;
+        CHECK_INT(om_glue_peer(&g, u.me, 0, 1, &r), 1);
+        CHECK_INT(r.where, want[k].place);                         /* RED before: WITH_ME/OTHER, RETURNING "in a room" */
+    }
+    reset("GARY");
+    go_online();
+    g.state.n = 3;                                                 /* one lost, one gone, one in the lobby */
+    g.state.peer[0].idx = 5; strcpy(g.state.peer[0].name, "LOST"); g.state.peer[0].where = SB_W_LOST;
+    g.state.peer[1].idx = 6; strcpy(g.state.peer[1].name, "GONE"); g.state.peer[1].where = SB_W_GONE;
+    g.state.peer[2].idx = 7; strcpy(g.state.peer[2].name, "RT12"); g.state.peer[2].where = SB_W_MENU;
+    CHECK_INT(om_glue_peer(&g, u.me, 0, 1, &r), 1);
+    CHECK_STR(r.name, "RT12");                                     /* the first listed after us */
+    CHECK_INT(om_glue_peer(&g, u.me, 0, 2, &r), 0);
+    for (i = listed = 0; i < 30; i++) listed += om_glue_peer(&g, u.me, 0, i, &r);
+    CHECK_INT(om_glue_players(&g), listed);                        /* "Online · 2": us and RT12 */
+}
+
 static void lobby_self_and_ready(void)
 {
     om_glue_row r;
@@ -1548,6 +1582,7 @@ int main(void)
     ready_op();
     lobby_self_and_ready();
     idle_is_in_the_lobby();
+    every_where_has_its_place();
     CHECK_STR(OM_GLUE_CODE, "7926");                               /* the helper's number: room -1, shared with switchboard */
     idx_stream();
     my_games();

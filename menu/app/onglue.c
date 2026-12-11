@@ -134,9 +134,16 @@ const char *om_idx_at(om_idx_cur *c, int i, uint32_t *id)
     return c->title;
 }
 
+/* a peer the lobby lists: lost or gone is not a player (switchboard's panel the same: panel.c listed(), its LOST skip) */
+static int listed(const sb_peer_t *p) { return p->idx && p->name[0] && p->where != SB_W_LOST && p->where != SB_W_GONE; }
+
 uint8_t om_glue_players(const om_glue *g)
-{
-    return g->st == OM_GS_ONLINE ? (uint8_t)(g->state.n + 1) : 0;
+{   /* STATE's total counts every peer, other pages too: less the lost or gone rows this page shows */
+    int k, n;
+    if (g->st != OM_GS_ONLINE) return 0;
+    for (n = g->state.n + 1, k = 0; k < SB_MAX_PEERS && k < g->state.n; k++)
+        n -= g->state.peer[k].idx && (g->state.peer[k].where == SB_W_LOST || g->state.peer[k].where == SB_W_GONE);
+    return (uint8_t)n;
 }
 
 int om_glue_peer(const om_glue *g, const char *me, int in_room, int i, om_glue_row *r)
@@ -150,14 +157,20 @@ int om_glue_peer(const om_glue *g, const char *me, int in_room, int i, om_glue_r
     }
     for (k = 0; k < SB_MAX_PEERS && k < g->state.n; k++) {
         const sb_peer_t *p = &g->state.peer[k];
-        if (!p->idx || !p->name[0] || --i) continue;
+        if (!listed(p) || --i) continue;
         r->name = p->name;
         r->idx = p->idx;
         r->game = p->game;
         r->ping = p->ping;
-        r->where = p->where == SB_W_MENU || p->where == SB_W_IDLE ? OM_HLP_LOBBY :
-                   p->where == SB_W_SWITCHING || p->where == SB_W_LOADING ||
-                   p->where == SB_W_AWAY ? OM_HLP_PLAYING : OM_HLP_ROOM;
+        switch (p->where) {                    /* R11 #20 2026-12-11: every where its place, none "in a room" by default */
+        case SB_W_CONNECTING: case SB_W_MENU: case SB_W_IDLE:
+            r->where = OM_HLP_LOBBY; break;
+        case SB_W_WITH_ME: case SB_W_WITH_OTHER: case SB_W_AWAY: case SB_W_SWITCHING: case SB_W_LOADING:
+        case SB_W_RETURNING:                   /* in a game, or on the way back from one */
+            r->where = OM_HLP_PLAYING; break;
+        default:                               /* a where this build does not know is no sign of a room */
+            r->where = OM_HLP_LOBBY; break;
+        }
         return 1;
     }
     return 0;
