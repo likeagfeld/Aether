@@ -76,6 +76,31 @@ public static class OwnTunnel
         return new TunnelDownload(commit, Encoding.UTF8.GetString(got[ConfigName]));
     }
 
+    /// <summary>Our dial code: the Aether Online helper on this PC, its bytes passed through as they are.</summary>
+    public const string ServerBlock = "[server:7926]\nname = Aether Online\nhost = 127.0.0.1\nport = 20011\nhandler = transparent\n";
+
+    /// <summary>Writes &lt;root&gt;\tunnel\netlink_config.ini: eaudunord's default (`upstreamIni`) with any [server:7926]
+    /// of its own taken out (configparser refuses a section twice), then ours appended at the end. Nothing we add
+    /// holds the word "version": netlink.py reads its config version from the first line that does. netlink.py
+    /// itself merges a newer upstream default into this file at start-up, keeping local-only server sections, so
+    /// ours survives that. Writing the same default again leaves the file byte for byte the same.</summary>
+    public static void WriteConfig(string root, string upstreamIni)
+    {
+        var text = upstreamIni.Replace("\r\n", "\n");
+        var kept = new StringBuilder();
+        bool skip = false;
+        foreach (var line in text.Split('\n').Select((l, i) => (l, i)))
+        {
+            var t = line.l.Trim();
+            if (t.StartsWith('[') && t.Contains(']')) skip = t[1..t.IndexOf(']')].Trim() == "server:7926";
+            if (!skip) kept.Append(line.l).Append('\n');
+        }
+        var body = kept.ToString().TrimEnd('\n');
+        var dir = TunnelDir(root);
+        Directory.CreateDirectory(dir);
+        WriteAtomic(Path.Combine(dir, ConfigName), new UTF8Encoding(false).GetBytes(body + "\n\n" + ServerBlock));
+    }
+
     static void WriteAtomic(string path, byte[] b)
     {
         var tmp = path + ".tmp";

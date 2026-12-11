@@ -109,4 +109,61 @@ public class OwnTunnelTests : IDisposable
         Assert.Equal(newer["netlink.py"], File.ReadAllBytes(Path.Combine(Tunnel, "netlink.py")));
         Assert.Equal(c2, File.ReadAllText(Path.Combine(Tunnel, "INSTALLED_COMMIT")).Trim());
     }
+
+    // ---- our netlink_config.ini: the upstream default + dial code 7926 ----
+
+    const string Upstream = "[Info]\n; comments\n\n[Metadata]\nversion = 202612111341\n\n[DCNet]\nenabled = yes\n\n" +
+                            "[server:199401]\nname = Coup\nhost = h.example\nport = 4821\nshared_secret = Saturn2025!Net#Key\n\n" +
+                            "[server:0118983344]\nname = Dragon's Dream\nhost = d.example\nport = 21340\nhandler = transparent\n";
+
+    string Config => Path.Combine(Tunnel, "netlink_config.ini");
+
+    /// <summary>The server sections Python's configparser reads, the way netlink.py's read_config does.</summary>
+    static async Task<string> PythonServers(string path)
+    {
+        var py = await PythonFinder.FindAsync(new ProcessRunner(), LocalSetup.ThisOs);
+        Skip.IfNot(py.Ok, "no Python 3 here");
+        const string code = "import configparser, json, sys\ncfg = configparser.ConfigParser()\ncfg.read(sys.argv[1])\n" +
+                            "print(json.dumps({s.split(':', 1)[1]: dict(cfg.items(s)) for s in cfg.sections() if s.startswith('server:')}, sort_keys=True))";
+        var r = await new ProcessRunner().RunAsync(py.Path!, ["-c", code, path]);
+        Assert.True(r.Ok, r.Error);
+        return r.Output.Trim();
+    }
+
+    [SkippableFact]
+    public async Task Our_config_is_the_upstream_default_plus_7926()
+    {
+        OwnTunnel.WriteConfig(_root, Upstream);
+        var text = File.ReadAllText(Config);
+        Assert.StartsWith(Upstream, text);
+        var servers = System.Text.Json.JsonDocument.Parse(await PythonServers(Config)).RootElement;
+        Assert.Equal(["0118983344", "199401", "7926"], servers.EnumerateObject().Select(p => p.Name));
+        Assert.Equal("Saturn2025!Net#Key", servers.GetProperty("199401").GetProperty("shared_secret").GetString());
+        var ours = servers.GetProperty("7926");
+        Assert.Equal("127.0.0.1", ours.GetProperty("host").GetString());
+        Assert.Equal("20011", ours.GetProperty("port").GetString());
+        Assert.Equal("transparent", ours.GetProperty("handler").GetString());
+        // netlink.py's extract_version takes the FIRST line containing "version": ours must never add one
+        Assert.Equal(1, text.Split('\n').Count(l => l.Contains("version")));
+    }
+
+    [SkippableFact]
+    public async Task An_upstream_7926_is_replaced_by_ours_once()
+    {
+        OwnTunnel.WriteConfig(_root, Upstream + "\n[server:7926]\nname = old\nhost = 10.0.0.9\nport = 1\n\n[server:199402]\nhost = x\nport = 2\n");
+        var servers = System.Text.Json.JsonDocument.Parse(await PythonServers(Config)).RootElement;
+        Assert.Equal("127.0.0.1", servers.GetProperty("7926").GetProperty("host").GetString());
+        Assert.True(servers.TryGetProperty("199402", out _));
+        Assert.Single(File.ReadAllLines(Config), l => l.Trim() == "[server:7926]");
+    }
+
+    [Fact]
+    public void Writing_again_changes_nothing()
+    {
+        OwnTunnel.WriteConfig(_root, Upstream);
+        var once = File.ReadAllBytes(Config);
+        OwnTunnel.WriteConfig(_root, Upstream);
+        Assert.Equal(once, File.ReadAllBytes(Config));
+        Assert.Empty(Directory.GetFiles(Tunnel, "*.tmp"));
+    }
 }
