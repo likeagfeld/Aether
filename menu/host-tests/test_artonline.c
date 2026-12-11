@@ -278,6 +278,14 @@ int main(void)
         CHECK_INT((uint32_t)s_steps - k, 3);
         CHECK_STR(s_started, path_of(2));
         CHECK_INT(om_art_launch_cover(2, &tex, &w, &h, &tall), 1);
+        /* a helper reply due (om_art_hold): no SD command, so a cover not shown stays NO ART */
+        om_art_invalidate();
+        om_art_init();
+        st = s_starts;
+        om_art_hold = 1;
+        CHECK_INT(om_art_fetch(&c, &t, 1, 60, NULL), 0);
+        CHECK_INT(s_starts, st);
+        om_art_hold = 0;
         /* bounded: a cover that never arrives gives up after its frames, NO ART */
         om_art_invalidate();
         om_art_init();
