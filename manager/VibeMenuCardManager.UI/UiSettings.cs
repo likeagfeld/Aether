@@ -33,12 +33,18 @@ public sealed class UiSettings
     public Dictionary<string, string> OnlineImages { get; set; } = new();
 
     /// <summary>Tests: a path under the scratch/temp area, never the real per-user settings file.</summary>
-    public static string? PathOverrideForTests;
+    /// Per async flow (each test its own): parallel test classes setting and clearing it around awaits never see
+    /// each other's file.
+    public static string? PathOverrideForTests { get => Override.Value; set => Override.Value = value; }
+    static readonly AsyncLocal<string?> Override = new();
 
     static string DefaultPath() =>
         Path.Combine(VibeMenuCardManager.Core.Backup.AppDataDir.Get(), "ui-settings.json");
 
-    static string Path_() => PathOverrideForTests ?? DefaultPath();
+    static string Path_() => VibeMenuCardManager.Core.Backup.AppDataDir.Guard(PathOverrideForTests ?? DefaultPath());
+
+    /// <summary>The settings file this flow reads and writes.</summary>
+    public static string ResolvedPath => Path_();
 
     public static UiSettings Load()
     {

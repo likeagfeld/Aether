@@ -10,8 +10,35 @@ public static class AppDataDir
 
     static readonly Lazy<string> Once = new(() => Resolve(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)));
 
-    /// <summary>Resolved once a session, so the folder never changes under a running app.</summary>
-    public static string Get() => Once.Value;
+    static string? _testRun;
+
+    /// <summary>Resolved once a session, so the folder never changes under a running app. In a test run, the test
+    /// folder (UseForTestRun), never the real one.</summary>
+    public static string Get() => _testRun ?? Guard(Once.Value);
+
+    /// <summary>Tests: called once as the test assembly loads. The whole process then uses `root` for everything that
+    /// lives in the app-data folder, and Guard refuses the real folder for the rest of the run.</summary>
+    public static void UseForTestRun(string root)
+    {
+        Directory.CreateDirectory(root);
+        _testRun = root;
+    }
+
+    /// <summary>`path`, unless this is a test run and it is in the real per-user folder: then it throws, so no test
+    /// can ever read or write the user's settings, backups or known hosts.</summary>
+    public static string Guard(string path)
+    {
+        if (_testRun == null) return path;
+        string real = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)));
+        string full = Path.GetFullPath(path);
+        foreach (var name in new[] { Name, OldName })
+        {
+            string dir = Path.Combine(real, name);
+            if (string.Equals(full, dir, StringComparison.OrdinalIgnoreCase) || full.StartsWith(dir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("A test run reached the real app-data folder: " + full);
+        }
+        return path;
+    }
 
     /// <summary>base/AetherCardManager, after moving base/VibeMenuCardManager there when only the old one exists.</summary>
     public static string Resolve(string @base)
