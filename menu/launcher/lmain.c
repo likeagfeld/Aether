@@ -284,7 +284,7 @@ static int ret_sndoff(void) { (void)om_smpc_pad(); return om_smpc_cmd_b(0x07); }
 static int ret_sysres(void) { (void)om_smpc_pad(); return om_smpc_sysres(); }
 static void __attribute__((noreturn)) ret_run(uint8_t area, om_lerr *e)
 {
-    static const om_return_ops ops = { ret_sndoff, file_exists, rl_run, ret_sysres, rl_say };
+    static const om_return_ops ops = { ret_sndoff, rl_cd_stop, file_exists, rl_run, ret_sysres, rl_say };
     const volatile uint32_t *g = (const volatile uint32_t *)OM_CHK_GUARD_HOME;   /* read before step 4's SYS_SETSINT */
     s_area = area;
     s_rl_flags = OM_LSEQ_RETURN;

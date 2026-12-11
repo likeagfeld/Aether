@@ -82,4 +82,5 @@ extern int fk_cmdbusy;                                      /* LIBCD CMDBUSY ref
 /* device authentication (cdblk.c's raw commands): 0xE000 answers CMOK and EFLS; each 0xE100 answers CMOK with the
  * script's next status in CR2 (its last one repeated; no script: 4, the type a Satiator gives a disc image, HWF-55) */
 void fk_auth_script(const uint16_t *status, int n);
+int fk_auth_starts(void);                                   /* 0xE000 (AUTH_DEVICE) commands since fk_reset */
 #endif

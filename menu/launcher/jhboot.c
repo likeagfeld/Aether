@@ -137,9 +137,9 @@ static int boot_disc(const char *region_string, om_boot_trace *tr, int igr, om_c
    tr->igr = OM_IGR_E_OFF;
    // region free boot
    om_cd_init_for_boot(tr->init_rc);
-   tr->auth_rc = om_cd_auth(&tr->auth_status);   // upstream ignores the auth result; we record it
-   if (tr->auth_rc == OM_CD_E_AUTHTYPE)           // but never boot on a stale sector's disc type (cdblk.c, 2026-12-10)
-       return OM_CD_E_AUTHTYPE;
+   tr->auth_rc = om_cd_auth(&tr->auth_status);   // upstream ignores the auth result; we act on it: no boot without a
+   if (tr->auth_rc != 0)                          // Saturn disc's auth, after om_cd_auth's tries (R11 #20 2026-12-11)
+       return tr->auth_rc;
    if ((ret = emulate_bios_loadcd_read(region_string, tr)) < 0)
        return ret;
    tr->hirq_in = om_cd_hirq();                    // HWF-55 evidence: DCHG (0x0020) must be clear here

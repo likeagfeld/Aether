@@ -24,6 +24,7 @@ int om_ret_trip(uint32_t guard0, uint32_t saved, uint16_t master_now);
 #define OM_RET_GUARD0 0x2F062F16u             /* the cheat guard's first two instructions */
 typedef struct {
     int (*sndoff)(void);                      /* SMPC SNDOFF: the game's 68000 stopped */
+    void (*cd_stop)(void);                    /* the CD play stopped before the launch's s_mode(s_api) (HWF-56) */
     int (*exists)(const char *path);
     int (*run)(const char *image);            /* om_run_launch of the menu disc in "/" */
     int (*sysres)(void);

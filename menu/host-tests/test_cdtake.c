@@ -98,8 +98,26 @@ static void auth_type(void)
     fk_reset(0, 0);
     fk_auth_script(never, 1);
     s_vbl = 0;
-    CHECK_INT(om_cd_auth(&st), OM_CD_E_AUTH);                  /* never answered: the 10 s cap */
-    CHECK(s_vbl >= 600);
+    CHECK_INT(om_cd_auth(&st), OM_CD_E_AUTH);                  /* never answered: the 10 s cap, not retried (30 s) */
+    CHECK(s_vbl >= 600 && s_vbl < 1200);
+    fk_reset(0, 0);
+}
+
+/* R11 #20 2026-12-11 08:47Z: a stale type is retried (AUTH again, then GET_AUTH) a few times before it fails: the held
+ * buffers clear, the next AUTH reads the Saturn disc. OM_CD_AUTH_TRIES in all; a type 4 on any try is a pass. */
+static void auth_retry(void)
+{
+    static const uint16_t later[] = { 2, 0, 4 }, stale[] = { 2, 2, 2, 2, 4 };
+    uint16_t st;
+    fk_reset(0, 0);
+    fk_auth_script(later, 3);
+    CHECK_INT(om_cd_auth(&st), 0);                             /* RED before: OM_CD_E_AUTHTYPE on the first 2 */
+    CHECK_INT(st, 4);
+    CHECK_INT(fk_auth_starts(), 2);                            /* AUTH (0xE000) issued again for the retry */
+    fk_reset(0, 0);
+    fk_auth_script(stale, 5);
+    CHECK_INT(om_cd_auth(&st), OM_CD_E_AUTHTYPE);              /* stale every try: it fails, after the tries */
+    CHECK_INT(fk_auth_starts(), OM_CD_AUTH_TRIES);
     fk_reset(0, 0);
 }
 
@@ -108,6 +126,7 @@ int main(void)
     int32_t err = 0;
     long r;
     auth_type();
+    auth_retry();
 
     /* Mednafen-like: EHST rises with DataEnd. Back-to-back takes work -- why the emulator passed. */
     CHECK_INT(two_takes(0, &err), 0);

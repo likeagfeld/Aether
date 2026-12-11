@@ -55,6 +55,8 @@ int om_return(const om_return_ops *o)
     o->say("returning to Aether...", 0);
     if ((rc = o->sndoff()) != 0)
         o->say("SOUND CPU NOT STOPPED", rc);
+    o->say("returning to Aether: stopping the CD...", 0);
+    o->cd_stop();                             /* HWF-56: play stopped before the API switch (R11 #20 2026-12-11) */
     rc = o->run(o->exists("/autoboot.iso") ? "autoboot.iso" : "autoboot.cue");
     o->say("AETHER DID NOT START", rc);
     o->say("resetting the console...", rc);

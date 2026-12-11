@@ -21,7 +21,7 @@ static long s_lat, s_every, s_tick, s_ehst_at, s_next_arrive;
 static int32_t s_sct, s_get, s_play_left;
 static volatile uint32_t s_fifo;
 static const uint16_t *s_auth;
-static int s_auth_n, s_auth_i;
+static int s_auth_n, s_auth_i, s_auth_starts;
 
 void fk_reset(long ehst_latency, long arrive_every)
 {
@@ -35,7 +35,7 @@ void fk_reset(long ehst_latency, long arrive_every)
     s_sct = s_get = s_play_left = 0;
     fk_cmdbusy = 0;
     memset((void *)fk_cr, 0, sizeof fk_cr);
-    s_auth = 0; s_auth_n = s_auth_i = 0;
+    s_auth = 0; s_auth_n = s_auth_i = s_auth_starts = 0;
 }
 
 void fk_add_sectors(int32_t n) { s_sct += n; }
@@ -43,11 +43,13 @@ int32_t fk_sectors(void) { return s_sct; }
 long fk_ticks(void) { return s_tick; }
 
 void fk_auth_script(const uint16_t *status, int n) { s_auth = status; s_auth_n = n; s_auth_i = 0; }
+int fk_auth_starts(void) { return s_auth_starts; }
 
 static void tick(void)
 {
     s_tick++;
     if (fk_cr[0] == 0xE000u) {                                   /* AUTH_DEVICE: done at once */
+        s_auth_starts++;
         fk_cr[0] = 0x0100;
         s_hirq |= CDC_HIRQ_CMOK | CDC_HIRQ_EFLS;
     } else if (fk_cr[0] == 0xE100u) {                            /* GET_AUTH */

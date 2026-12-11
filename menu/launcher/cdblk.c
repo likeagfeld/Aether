@@ -97,7 +97,7 @@ int om_cd_init_for_boot(int rc_out[4])
     return om_cd_reset(rc_out);
 }
 
-int om_cd_auth(uint16_t *status)
+static int auth_once(uint16_t *status)
 {
     uint32_t i;
     int rc;
@@ -116,6 +116,17 @@ int om_cd_auth(uint16_t *status)
         om_txt_wait_vblank();                            /* 0: not yet */
     }
     return OM_CD_E_AUTH;
+}
+
+/* A stale type (or a command the CD block did not take) is tried again, AUTH and all: the held buffers clear and the next
+ * AUTH reads the disc. A GET_AUTH that never answers is not: its 10 s cap is the answer, a retry would make it 30 s. */
+int om_cd_auth(uint16_t *status)
+{
+    int rc = 0, t;
+    for (t = 0; t < OM_CD_AUTH_TRIES; t++)
+        if ((rc = auth_once(status)) == 0 || rc == OM_CD_E_AUTH)
+            break;
+    return rc;
 }
 
 int om_cd_ready(void) { return (CD_HIRQ & CDC_HIRQ_CMOK) != 0; }

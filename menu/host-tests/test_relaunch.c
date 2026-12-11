@@ -27,10 +27,11 @@ static void f_say(const char *w, int rc) { (void)w; (void)rc; }
 static const om_relaunch_ops ops = { f_cd_stop, f_mode, f_emu, f_chdir, f_exists, f_run, f_sysres, f_say };
 
 /* the in-game reset's return (om_return): no Satiator command of its own -- the stub left API mode, the emulation
- * stopped and "/" untouched -- SNDOFF, then the menu disc's launch, SYSRES only if that fails */
+ * stopped and "/" untouched -- SNDOFF, the CD stopped (HWF-56: play stopped before the API switch the launch makes;
+ * R11 #20 2026-12-11), then the menu disc's launch, SYSRES only if that fails */
 static int sndoff_rc;
 static int f_sndoff(void) { add("O"); return sndoff_rc; }
-static const om_return_ops rops = { f_sndoff, f_exists, f_run, f_sysres, f_say };
+static const om_return_ops rops = { f_sndoff, f_cd_stop, f_exists, f_run, f_sysres, f_say };
 
 static void reset(void)
 {
@@ -101,14 +102,14 @@ int main(void)
     reset();
     sndoff_rc = 0;
     rc = om_return(&rops);
-    CHECK_STR(trace, "OLR");
+    CHECK_STR(trace, "OSLR");
     CHECK_STR(ran_image, "autoboot.iso");
     CHECK_INT(rc, -99);
     reset();
     has_iso = 0;
     sndoff_rc = -63;                               /* the SMPC busy: said, and the launch goes on */
     om_return(&rops);
-    CHECK_STR(trace, "OLR");
+    CHECK_STR(trace, "OSLR");
     CHECK_STR(ran_image, "autoboot.cue");
 
     /* the stub's marker: taken once, the area from it; the menu's hand-off block ("OMSATHND") left alone */

@@ -30,7 +30,8 @@ void om_txt_wait_vblank(void)
 {
     static const uint32_t div[4] = { 8, 32, 128, 128 };
     om_frcgap g;
-    om_frcgap_start(&g, FRC_RD(), 10000u * div[TCR_RD() & 3u] * 1000u / 26874u);   /* us10k, as lgap.c */
+    om_frcgap_start_us(&g, FRC_RD(), 10000u * div[TCR_RD() & 3u] * 1000u / 26874u,    /* us10k, as lgap.c */
+                       (TVSTAT_RD() & 0x0001) ? OM_VBWAIT_PAL_US : OM_VBWAIT_NTSC_US);  /* one field: TVSTAT bit 0 PAL */
     while (TVSTAT_RD() & 0x0008)                                    /* TVSTAT bit3 VBLANK (HWF-10): out of this one */
         if (om_frcgap_step(&g, FRC_RD())) return;
     while (!(TVSTAT_RD() & 0x0008))                                 /* then into the next */
