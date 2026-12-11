@@ -1,6 +1,26 @@
 # Changelog
 
-## Unreleased (0.2)
+## 0.3 (unreleased)
+
+### Aether Online (experimental)
+- A lobby, rooms and online games that every Saturn in a room starts together, over a NetLink or XBAND modem and a DreamPi (or a PC running the NetLink tunnel), at 14,400 bps.
+- Saturn Bomberman (2 to 10 players, 1 on each Saturn), Winter Heat 4P (2 to 4) and Die Hard Arcade 2P (2): R11's switchboard discs.
+- Play, watch or wait your turn: seats, a NEXT UP line and watchers, in public or private rooms of up to 16.
+- When a game ends, every Saturn goes back to the room by itself.
+- Idle players show in the lobby, and a room's game loads with its own box art.
+- Nothing dials at power-on unless **Go online at start** is turned on (off by default).
+- A phone page to see your room and swap players between seats and watchers.
+
+### On the console
+- The game list keeps itself up to date: games added or removed, also inside folders, show up at the next start-up.
+- Faster start-up and launches, a smoother start-up animation, and long names that scroll.
+
+### Aether Card Manager
+- **Set up Aether Online** installs, tests, updates and removes the helper on a DreamPi or this computer, and shows its recent log.
+- **Make Aether Online discs...** makes a game's online disc from your own disc image, straight onto the open SD card. The games, their patches and whether each has been tested on a real Saturn come from R11's switchboard.
+- The XBAND & NetLink and Online Homebrew folders, with Add games, drag and drop, and **Gather from my folders...**.
+
+## 0.2 (2026-11-30)
 
 ### On the console
 - Manage Saves can format a console memory or a cartridge that has never been formatted. The loading screen now tells you when that is needed, instead of skipping your saves without saying why.
