@@ -49,4 +49,26 @@ public class OnlineSaveTests
         Save(t.Dir);
         Assert.False(File.Exists(Idx(t.Dir)));
     }
+    // R11 #20 2026-12-11 (item 9, the third site): Save changes refused at the app's pin (a disc its games.json does not
+    // list) and deleted an ONLINE.MAN that still describes the card, as OnlineManifest.Write and onlineman.py did before
+    // 3254d085. A refusal keeps a manifest that still describes the card, and says why it wrote none.
+    [Fact]
+    public void A_refused_manifest_at_save_keeps_one_that_still_describes_the_card()
+    {
+        using var t = new TempCard();
+        BuildCard(t.Dir);
+        string dir = Path.Combine(t.Dir, "AetherOnlineGames", "SBWH4P");
+        OnlineDiscFixture.Make(dir, "SBWH4P", 0x5AD43FB7, "WINTER HEAT 4P");   // the pin lists the id, not this md5
+        string md5 = Convert.ToHexStringLower(System.Security.Cryptography.MD5.HashData(File.ReadAllBytes(Path.Combine(dir, "SBWH4P SWITCHBOARD (Track 01).bin"))));
+        var old = OnlineManifest.Write(t.Dir, null, DateTime.UtcNow, OnlineManifestTests.Games(("SBWH4", "5AD43FB7", md5, null)))!;
+        string man = Path.Combine(t.Dir, "aether", OnlineManifest.Name);
+        var r = Save(t.Dir);                                     // the app's own pin does not list this disc: refused
+        Assert.True(r.Steps.Any(s => s.StartsWith(OnlineManifest.Name + " not written", StringComparison.Ordinal)), string.Join(" | ", r.Steps));
+        Assert.True(File.Exists(man), "Save changes deleted an ONLINE.MAN that still describes the card");
+        Assert.Equal(old, File.ReadAllBytes(man));
+        // a disc changed since: the old file no longer describes the card, and goes
+        File.WriteAllBytes(Path.Combine(dir, "SBWH4P SWITCHBOARD (Track 01).bin"), [.. File.ReadAllBytes(Path.Combine(dir, "SBWH4P SWITCHBOARD (Track 01).bin")), .. new byte[2352]]);
+        Save(t.Dir);
+        Assert.False(File.Exists(man));
+    }
 }

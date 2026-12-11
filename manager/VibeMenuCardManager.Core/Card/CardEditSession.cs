@@ -905,7 +905,7 @@ public static class CardEditSession
                 report.Steps.Add(OnlineIndex.Name + " removed (no online discs)");
             }
             // the same discs' manifest for switchboard's lab mode (OnlineManifest): a refusal removes an older one
-            // (never a manifest of discs no longer there; one that still describes the card is kept) and is reported, never failing the save
+            // (never a manifest of discs no longer there; one that still describes the card is kept, R11 #20 item 9) and is reported, never failing the save
             byte[]? man = null;
             string? manRefused = null;
             // ONLINE.MD5 keeps the md5s already read, so only new or changed Track 01s are read; it is kept whatever the
@@ -927,7 +927,10 @@ public static class CardEditSession
             }
             else
             {
-                if (!fs.Absent(OnlineManifest.SdPath))
+                // a refusal keeps an older file that still describes the card (OnlineManifest.Write, onlineman.py the same)
+                bool keep = manRefused != null && !fs.Absent(OnlineManifest.SdPath) &&
+                            OnlineManifest.Describes(fs.Root, fs.ReadAll(OnlineManifest.SdPath), md5s);
+                if (!keep && !fs.Absent(OnlineManifest.SdPath))
                 {
                     string host = fs.Host(OnlineManifest.SdPath);
                     byte[] prev = File.ReadAllBytes(host);

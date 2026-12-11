@@ -24,7 +24,7 @@ public class OnlineManifestTests
     static string Md5(string p) => Convert.ToHexStringLower(MD5.HashData(File.ReadAllBytes(p)));
 
     /// <summary>A schema-2 games.json: (disc, match id, track01_md5, track01_md5_aether or null).</summary>
-    static SwitchboardManifest Games(params (string Disc, string Id, string Md5, string? Aether)[] discs) =>
+    internal static SwitchboardManifest Games(params (string Disc, string Id, string Md5, string? Aether)[] discs) =>
         SwitchboardManifest.Parse(JsonSerializer.Serialize(new
         {
             schema = 2,
