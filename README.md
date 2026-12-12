@@ -159,16 +159,18 @@ The helper is a small program that answers your Saturn's call. It runs on your D
 
 ![Set up Aether Online on a DreamPi](docs/images/setup-dreampi.gif)
 
-**On this computer** (Windows, Mac or Linux)
+**On this computer** (Windows)
 
-1. Click **Set up Aether Online** in the sidebar.
-2. Pick this computer's card (marked **This computer**). The wizard checks Python and the install folder; point it at your NetLink tunnel folder (the one with `netlink.py`).
-3. Click **Preview**, read what will change, then click **Install**.
-4. When it says **Aether Online is ready**, click **Test connection**.
+1. Click **Set up Aether Online** in the sidebar and pick **This computer**.
+2. Click **Install**, then confirm your modem's COM port. The Card Manager sets up eaudunord's latest NetLink tunnel with its own Python in its own folder; your existing setup is never touched.
+
+Then use the **Online helper** button at the top of the Card Manager to start or stop it; **⚙** next to it changes the COM port and shows the log. If your own netlink.py is using the port, close it first.
+
+On a Mac or Linux PC, point the wizard at your NetLink tunnel folder (the one with `netlink.py`) instead; its `netlink_config.ini` is backed up before it's changed.
 
 ![Set up Aether Online on this computer](docs/images/setup-this-computer.gif)
 
-**Manage** tests, updates or uninstalls the helper and shows its log. Updates come from R11's switchboard and are installed only if they work with your Aether.
+**Manage** also tests, updates or uninstalls the helper. Updates come from R11's switchboard and are installed only if they work with your Aether.
 
 **Two Saturns in one home:** the second helper needs its own UDP port (e.g. 20012) and a router forward for it.
 
@@ -476,13 +478,12 @@ On a DreamPi:
 4. Read the preview (nothing has changed yet) and click **Install**.
 5. When it says **Aether Online is ready**, click **Test connection**.
 
-On a PC running the NetLink tunnel:
+On a Windows PC:
 
-1. Click **Set up Aether Online** and pick the card marked **This computer**.
-2. Point the wizard at your NetLink tunnel folder (the one with `netlink.py`).
-3. Click **Preview**, then **Install**, then **Test connection**.
+1. Click **Set up Aether Online**, pick **This computer**, click **Install** and confirm the COM port.
+2. Start it with the **Online helper** button at the top.
 
-**Manage** in the same window updates, tests or uninstalls the helper. See [Set up the helper](#set-up-the-helper).
+On a Mac or Linux PC, point the wizard at your NetLink tunnel folder instead. See [Set up the helper](#set-up-the-helper).
 
 **36. Can I use R11's switchboard helper instead?**
 
@@ -507,7 +508,7 @@ From R11's [switchboard](https://github.com/R11/switchboard). The Card Manager d
 Open an issue on the [issues page](https://github.com/likeagfeld/Aether/issues), or use **Help > Send feedback...**. Please include:
 
 - **A photo of the screen**, especially a **LAUNCH FAILED** or error screen (the whole screen, including the numbers).
-- **The helper's log:** Card Manager **Set up Aether Online > Manage > View recent log**. By hand: on a DreamPi run `journalctl -u aether-sbhelper -n 200 --no-pager` (`-u sbhelper` if it uses R11's helper). On a PC, the log is `aether_service.log` in the `aether-sbhelper` folder (on Windows, `%LOCALAPPDATA%\aether-sbhelper`).
+- **The helper's log:** Card Manager **Set up Aether Online > Manage > View recent log**. By hand: on a DreamPi run `journalctl -u aether-sbhelper -n 200 --no-pager` (`-u sbhelper` if it uses R11's helper). On a Windows PC, **⚙ > Show log** has **Copy** and **Save**; the file is `%LOCALAPPDATA%\aether-netlink\logs\aether-netlink.log`. On a Mac or Linux PC it's `aether_service.log` in the `aether-sbhelper` folder.
 - The game, what you were doing, and the time.
 
 **41. A game won't boot.**
