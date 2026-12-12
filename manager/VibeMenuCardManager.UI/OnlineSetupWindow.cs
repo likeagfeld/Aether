@@ -71,6 +71,11 @@ public sealed class OwnTunnelDeps
     public required Func<string, TunnelSupervisor> NewSupervisor { get; init; }
     /// <summary>The one controller the main window's top bar also drives; null: this window makes (and stops) its own.</summary>
     public OnlineHelperController? Shared { get; init; }
+    /// <summary>"This computer" on Windows: everything in one folder with the Card Manager's own Python (OwnTunnelSetup);
+    /// null keeps the older per-Python installer.</summary>
+    public Func<Task<ISetupTarget>>? NewSetup { get; init; }
+    /// <summary>The COM port a voice modem answers on (ComPorts.DetectModem), or null.</summary>
+    public Func<string?>? DetectModem { get; init; }
 }
 
 public sealed class OnlineSetupWindow : Window
@@ -190,6 +195,24 @@ public sealed class OnlineSetupWindow : Window
     /// <summary>The old "your own netlink folder" choice: gone on Windows (Aether's own tunnel instead), kept elsewhere.</summary>
     public bool NetlinkFieldVisible => _netlinkField.IsVisible;
     bool OwnTunnelHere => _d.Tunnel != null && _d.ThisOs == LocalOs.Windows;
+    /// <summary>Windows with the own tunnel's one-folder setup: no Python, folder or netlink fields at all.</summary>
+    bool OwnSetupHere => OwnTunnelHere && _d.Tunnel!.NewSetup != null;
+    bool _ownTarget;
+    Control _pythonField = null!;
+    public bool PythonFieldVisible => _pythonField.IsVisible;
+    public bool RootFieldVisible => _rootField.IsVisible;
+
+    // after an own-tunnel install: the modem's COM port, found and confirmed, before Test
+    public readonly Border PortStep = new() { IsVisible = false };
+    public readonly ComboBox PortStepCombo = new() { MinWidth = 140 };
+    public readonly TextBlock PortStepNote = new() { TextWrapping = TextWrapping.Wrap };
+    public readonly TextBlock FirewallNote = new()
+    {
+        TextWrapping = TextWrapping.Wrap,
+        Text = "When the helper first starts, Windows Firewall may ask about Python. Allow it on private networks, so your Saturn's tunnel and the companion page can reach it.",
+    };
+    public readonly Button ConfirmPortButton = new() { Content = "Use this port", Classes = { "primary" } };
+    public readonly Button DetectPortButton = new() { Content = "Look again" };
 
     public readonly TextBlock Busy = new() { VerticalAlignment = VerticalAlignment.Center, FontSize = 12, TextWrapping = TextWrapping.Wrap };
     readonly Dictionary<Page, Control> _pages = [];
@@ -477,7 +500,7 @@ public sealed class OnlineSetupWindow : Window
         var py = new StackPanel { Spacing = 4, Children = { Browse(PythonPath, "Python 3 for the helper", folder: false), PythonStatus, PythonLink } };
         _localFields.Children.Add(_rootField);
         _localFields.Children.Add(_macRoot);
-        _localFields.Children.Add(Field("Python", py, null, "python"));
+        _localFields.Children.Add(_pythonField = Field("Python", py, null, "python"));
         _localFields.Children.Add(_netlinkField = Field("NetLink tunnel folder", Browse(NetlinkDir, "The folder holding netlink.py", folder: true),
             "Its netlink_config.ini gets dial code 7926. The modem's serial port stays netlink.py's own setting ([Serial Port] in that file).", "netlink"));
         _localFields.Children.Add(_sudoField);
@@ -555,7 +578,17 @@ public sealed class OnlineSetupWindow : Window
             new WrapPanel { Children = { new TextBlock { Text = "Companion page:", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 0, 8, 0) }, PageLink } },
             new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { GoTestButton } },
         } }, accent: true);
-        return new StackPanel { Spacing = 16, Children = { InstallTitle, Card(StepList), ReadyCard } };
+        DetectPortButton.Click += (_, _) => DetectPort();
+        ConfirmPortButton.Click += (_, _) => ConfirmPort();
+        FirewallNote.Bind(TextBlock.ForegroundProperty, "Muted");
+        PortStep.Child = Card(new StackPanel { Spacing = 10, Children =
+        {
+            new TextBlock { Text = "The modem's COM port", FontSize = 17, FontWeight = FontWeight.Bold },
+            PortStepNote,
+            new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { PortStepCombo, ConfirmPortButton, DetectPortButton } },
+            FirewallNote,
+        } }, accent: true);
+        return new StackPanel { Spacing = 16, Children = { InstallTitle, Card(StepList), PortStep, ReadyCard } };
     }
 
     Control TestPage()
@@ -655,7 +688,8 @@ public sealed class OnlineSetupWindow : Window
         _localFields.IsVisible = here;
         _windowsSteps.IsVisible = windowsElsewhere;
         _whereButtons.IsVisible = !windowsElsewhere;
-        _rootField.IsVisible = here && LocalOptions.RootChoosable(_d.ThisOs);
+        _rootField.IsVisible = here && LocalOptions.RootChoosable(_d.ThisOs) && !OwnSetupHere;
+        _pythonField.IsVisible = !OwnSetupHere;
         _macRoot.IsVisible = here && _d.ThisOs == LocalOs.Mac;
         _sudoField.IsVisible = here && _d.ThisOs == LocalOs.Linux;
         _netlinkField.IsVisible = !OwnTunnelHere;
@@ -665,7 +699,7 @@ public sealed class OnlineSetupWindow : Window
             _ when here => ("Install on " + p switch { Platform.Windows => "this Windows PC", Platform.Mac => "this Mac", _ => "this Linux PC" },
                             p switch
                             {
-                                Platform.Windows => OwnTunnelHere && here ? "The helper as a task that starts when you log on, and Aether's own copy of the NetLink tunnel (eaudunord's netlink.py) in its own folder. A tunnel of your own is never touched." : "The helper as a task that starts when you log on, beside netlink.py (the NetLink tunnel).",
+                                Platform.Windows => OwnSetupHere && here ? "Everything in one folder: the Card Manager's own Python, eaudunord's NetLink tunnel and the Aether Online helper. No logon task, and nothing of yours changes; start and stop it from the Online helper pill at the top of the Card Manager." : OwnTunnelHere && here ? "The helper as a task that starts when you log on, and Aether's own copy of the NetLink tunnel (eaudunord's netlink.py) in its own folder. A tunnel of your own is never touched." : "The helper as a task that starts when you log on, beside netlink.py (the NetLink tunnel).",
                                 Platform.Mac => "The helper as a launch agent that starts when you log in, beside netlink.py (the NetLink tunnel).",
                                 _ => "The helper as a systemd service, beside netlink.py (the NetLink tunnel). The installer runs with sudo.",
                             }),
@@ -678,7 +712,7 @@ public sealed class OnlineSetupWindow : Window
         ManageButton.Content = here ? "Manage" : "Manage an existing install";
         WhereError.IsVisible = false;
         foreach (var e in _fieldErrors.Values) e.IsVisible = false;
-        if (here && !_pythonLooked) { _pythonLooked = true; _ = LookForPython(); }
+        if (here && !_pythonLooked && !OwnSetupHere) { _pythonLooked = true; _ = LookForPython(); }
     }
 
     public async Task LookForPython()
@@ -809,6 +843,17 @@ public sealed class OnlineSetupWindow : Window
 
     async Task StartLocal(bool manage)
     {
+        if (OwnSetupHere)
+        {
+            _target = await _d.Tunnel!.NewSetup!();
+            _ownTarget = true;
+            _connected = true;
+            ShowTunnelCard();
+            if (manage) { Show(Page.Manage); await RefreshStatus(); }
+            else await Preview();
+            return;
+        }
+        _ownTarget = false;
         var os = _d.ThisOs;
         string root = (InstallRoot.Text ?? "").Trim();
         if (!LocalOptions.RootChoosable(os)) root = LocalOptions.DefaultRoot(os);
@@ -952,6 +997,8 @@ public sealed class OnlineSetupWindow : Window
         StepList.Children.Clear();
         _stepRows.Clear();
         ReadyCard.IsVisible = false;
+        PortStep.IsVisible = false;
+        GoTestButton.IsEnabled = true;
         InstallTitle.Text = title;
         Show(Page.Install);
         SetBusy(busy);
@@ -978,7 +1025,13 @@ public sealed class OnlineSetupWindow : Window
     {
         if (_target == null || _plan is not { Refused: null }) return false;
         bool ok = await RunSteps(p => _target.InstallAsync(p), "Installing on " + _target.Name + "…", "Installing on " + _target.Name);
-        // on Windows, Aether's own NetLink tunnel beside the helper (a tunnel of the user's own is never touched)
+        if (_ownTarget)
+        {
+            _ctl?.Refresh();
+            if (ok) ShowPortStep();
+            return ok;
+        }
+        // the older per-Python installer: Aether's own NetLink tunnel beside the helper
         if (ok && TunnelCard.IsVisible) ok = await InstallTunnel();
         return ok;
     }
@@ -1056,11 +1109,54 @@ public sealed class OnlineSetupWindow : Window
         if (!failed) SetState(st.Badge);
     }
 
+    // ---------------------------------------------------------------- after install: the modem's COM port
+
+    void ShowPortStep()
+    {
+        PortStep.IsVisible = true;
+        GoTestButton.IsEnabled = false;
+        DetectPort();
+    }
+
+    /// <summary>Looks for the modem (it answers AT, then AT+FCLASS=8) and picks its port; else lists the ports.</summary>
+    public void DetectPort()
+    {
+        if (_d.Tunnel is not { } t) return;
+        var ports = t.Ports();
+        PortStepCombo.ItemsSource = ports;
+        var found = t.DetectModem?.Invoke();
+        if (found != null)
+        {
+            PortStepCombo.SelectedItem = found;
+            PortStepNote.Text = $"Found a modem on {found}. Check it is the NetLink's, then click Use this port.";
+        }
+        else
+        {
+            PortStepCombo.SelectedItem = ports.FirstOrDefault(p => string.Equals(p, _d.Settings?.OnlineTunnelCom, StringComparison.OrdinalIgnoreCase)) ?? ports.FirstOrDefault();
+            PortStepNote.Text = ports.Count == 0
+                ? "No serial port was found. Plug in the modem, then click Look again."
+                : "No modem answered. Choose its port (Device Manager lists it under Ports), or plug it in and click Look again.";
+        }
+    }
+
+    /// <summary>Use this port: remembered for Start, and Test can go on.</summary>
+    public void ConfirmPort()
+    {
+        if (PortStepCombo.SelectedItem is not string com) { PortStepNote.Text = "Choose the modem's port first."; return; }
+        if (_d.Settings is { } s) { s.OnlineTunnelCom = com; SaveSettings(s); }
+        var ports = _d.Tunnel?.Ports() ?? [];
+        TunnelPorts.ItemsSource = ports;
+        TunnelPorts.SelectedItem = com;
+        PortStepNote.Text = $"The tunnel will use {com}.";
+        GoTestButton.IsEnabled = true;
+        GoTestButton.Focus();
+    }
+
     // ---------------------------------------------------------------- Manage: the own NetLink tunnel
 
     void ShowTunnelCard()
     {
-        TunnelCard.IsVisible = _d.Tunnel != null && _d.ThisOs == LocalOs.Windows && _target is LocalSetup;
+        TunnelCard.IsVisible = _d.Tunnel != null && _d.ThisOs == LocalOs.Windows && (_target is LocalSetup || _ownTarget);
         if (!TunnelCard.IsVisible) return;
         var keep = (_ctl is { Running: true } ? _ctl.Com : null) ?? TunnelPorts.SelectedItem as string ?? _d.Settings?.OnlineTunnelCom;
         var ports = _d.Tunnel!.Ports();
@@ -1073,6 +1169,14 @@ public sealed class OnlineSetupWindow : Window
     {
         if (_d.Tunnel is not { } t) return false;
         if (_ctl is { Running: true }) { TunnelNote.Text = "Stop the tunnel first."; return false; }
+        if (_ownTarget && _target != null)
+        {
+            var own = _target;
+            bool ok = await RunSteps(p => own.InstallAsync(p), "Repairing Aether Online on " + own.Name + "…", "Repairing Aether Online on " + own.Name);
+            _ctl?.Refresh();
+            TunnelNote.Text = ok ? "Aether Online was installed again." : "The repair stopped: see the steps above.";
+            return ok;
+        }
         if (PythonFound?.Path is not { } py) { TunnelNote.Text = "Python 3 was not found: install it, or choose python.exe."; return false; }
         SetBusy("Downloading the NetLink tunnel and setting up its own Python packages…");
         try
