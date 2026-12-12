@@ -166,6 +166,8 @@ The helper is a small program that answers your Saturn's call. It runs on your D
 
 Then use the **Online helper** button at the top of the Card Manager to start or stop it; **⚙** next to it changes the COM port and shows the log. If your own netlink.py is using the port, close it first.
 
+<img src="docs/images/cm-online-helper.webp" width="480" alt="The Online helper button and its settings">
+
 On a Mac or Linux PC, point the wizard at your NetLink tunnel folder (the one with `netlink.py`) instead; its `netlink_config.ini` is backed up before it's changed.
 
 **Manage** also tests, updates or uninstalls the helper. Updates come from R11's switchboard and are installed only if they work with your Aether.
