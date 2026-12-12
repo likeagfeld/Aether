@@ -209,13 +209,8 @@ public sealed partial class MainWindow
             CheckVenv = python => Core.Online.Setup.OwnTunnel.CheckVenvSupportAsync(new Core.Online.Setup.ProcessRunner(), python),
             Ports = ports.Names,
             CheckPort = ports.Check,
-            NewSupervisor = com =>
-            {
-                var helperDir = Path.Combine(_settings.OnlineSetupRoot ?? Core.Online.Setup.LocalOptions.DefaultRoot(Core.Online.Setup.LocalOs.Windows), "aether-sbhelper");
-                return new Core.Online.Setup.TunnelSupervisor(new Core.Online.Setup.ProcessLauncher(),
-                    Core.Online.Setup.OwnTunnel.StartSpecs(root, com, helperDir, Core.Online.Setup.LocalSetup.Listening(20011)),
-                    Core.Online.Setup.OwnTunnel.LogPath(root));
-            },
+            NewSupervisor = com => new Core.Online.Setup.TunnelSupervisor(new Core.Online.Setup.ProcessLauncher(),
+                Core.Online.Setup.OwnTunnel.StartSpecs(root, com), Core.Online.Setup.OwnTunnel.LogPath(root)),
             Shared = shared,
         };
     }

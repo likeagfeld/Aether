@@ -122,15 +122,14 @@ public class TunnelSupervisorTests : IDisposable
     }
 
     [Fact]
-    public void The_helper_runs_as_install_ps1_runs_it_and_only_when_it_is_not_up_already()
+    public void The_helper_runs_as_install_ps1_ran_it_and_comes_first()
     {
         var h = OwnTunnel.HelperSpec(@"C:\py\python.exe", @"C:\h");
         Assert.Equal(["-u", Path.Combine(@"C:\h", "aether_service.py"), "run", "--", "--host", "127.0.0.1", "--port", "20011", "--udp-port", "20011",
                       "--room", "-1", "--web-port", "7926", "--web-host", "auto"], h.Args);
         Assert.Equal(@"C:\h", h.WorkDir);
         Assert.NotNull(h.Ready);                                            // the tunnel waits for it to answer
-        Assert.Equal(["helper", "tunnel"], OwnTunnel.StartSpecs(@"C:\r", "COM3", @"C:\h", helperUp: false).Select(x => x.Name));
-        Assert.Equal(["tunnel"], OwnTunnel.StartSpecs(@"C:\r", "COM3", @"C:\h", helperUp: true).Select(x => x.Name));
+        Assert.Equal(["helper", "tunnel"], OwnTunnel.StartSpecs(@"C:\r", "COM3").Select(x => x.Name));
     }
 
     [Fact]

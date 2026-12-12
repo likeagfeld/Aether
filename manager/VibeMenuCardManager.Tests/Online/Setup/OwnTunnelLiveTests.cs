@@ -35,7 +35,7 @@ public class OwnTunnelLiveTests
             Assert.Contains("199401", r.Output);
             Assert.Contains("127.0.0.1 20011", r.Output);
 
-            var specs = OwnTunnel.StartSpecs(root, "COM99", helperDir: root, helperUp: true);
+            var specs = new[] { OwnTunnel.StartSpecs(root, "COM99")[1] };                    // the tunnel alone (no helper files here)
             Assert.Equal(OwnTunnel.VenvPython(root), specs.Single().File);
             var s = new TunnelSupervisor(new ProcessLauncher(), specs, OwnTunnel.LogPath(root));
             s.Start();

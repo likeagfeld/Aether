@@ -129,10 +129,23 @@ public static class OwnTunnel
             },
         };
 
-    /// <summary>What Start runs, both with our venv's python and its Scripts first on PATH (so netlink.py's own
-    /// "pip install pystun3" fallback could only ever reach the venv): the helper (unless it is up already, e.g. as
-    /// its Scheduled Task: two would fight over port 20011), then the tunnel.</summary>
-    public static IReadOnlyList<ChildSpec> StartSpecs(string root, string com, string helperDir, bool helperUp)
+    /// <summary>Where the Aether Online helper lives in our folder (written by WriteHelper from this build's kit).</summary>
+    public static string HelperDir(string root) => Path.Combine(root, "helper");
+
+    /// <summary>The helper as this build carries it (the vendored switchboard helper, its service wrapper and the
+    /// Aether page theme), written into &lt;root&gt;\helper.</summary>
+    public static void WriteHelper(SetupKit kit, string root)
+    {
+        var dir = HelperDir(root);
+        Directory.CreateDirectory(Path.Combine(dir, "themes"));
+        WriteAtomic(Path.Combine(dir, "aether_service.py"), kit.File(SetupKit.PcFiles["aether_service.py"]));
+        WriteAtomic(Path.Combine(dir, "sbhelper.py"), kit.File(SetupKit.PcFiles["sbhelper.py"]));
+        WriteAtomic(Path.Combine(dir, "themes", "aether.json"), kit.File(SetupKit.PcFiles["aether_theme.json"]));
+    }
+
+    /// <summary>What Start runs: our helper, then the tunnel once the helper answers, both with our venv's python and
+    /// its Scripts first on PATH (so netlink.py's own "pip install pystun3" fallback could only ever reach the venv).</summary>
+    public static IReadOnlyList<ChildSpec> StartSpecs(string root, string com)
     {
         var py = VenvPython(root);
         var env = new Dictionary<string, string>
@@ -141,8 +154,7 @@ public static class OwnTunnel
             ["VIRTUAL_ENV"] = VenvDir(root),
             ["PIP_DISABLE_PIP_VERSION_CHECK"] = "1",
         };
-        var tunnel = TunnelSpec(py, root, com) with { Env = env };
-        return helperUp ? [tunnel] : [HelperSpec(py, helperDir) with { Env = env }, tunnel];
+        return [HelperSpec(py, HelperDir(root)) with { Env = env }, TunnelSpec(py, root, com) with { Env = env }];
     }
 
     // ---- the tunnel's own Python packages, in <root>\venv (never the user's Python) ----

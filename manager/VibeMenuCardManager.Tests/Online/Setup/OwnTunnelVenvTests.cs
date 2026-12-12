@@ -73,7 +73,7 @@ public class OwnTunnelVenvTests : IDisposable
     [Fact]
     public void The_tunnel_and_the_helper_run_with_the_venvs_python_and_its_Scripts_first_on_PATH()
     {
-        foreach (var s in OwnTunnel.StartSpecs(_root, "COM3", @"C:\h", helperUp: false))
+        foreach (var s in OwnTunnel.StartSpecs(_root, "COM3"))
         {
             Assert.Equal(VenvPy, s.File);
             Assert.StartsWith(Path.GetDirectoryName(VenvPy)! + Path.PathSeparator, s.Env!["PATH"]);
