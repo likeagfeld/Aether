@@ -210,4 +210,34 @@ public class TunnelSupervisorTests : IDisposable
         Assert.True(l.Last("tunnel").Killed);
         Assert.Contains("helper", s.Failure);
     }
+
+    [Fact]
+    public async Task A_childs_Before_runs_before_each_launch_and_its_note_is_logged()
+    {
+        var l = new FakeLauncher();
+        int ran = 0;
+        var specs = new[] { Specs[0], Specs[1] with { Before = () => { ran++; return "dial code 7926 put back in netlink_config.ini"; } } };
+        var s = new TunnelSupervisor(l, specs, Log);
+        Assert.True(await s.StartAsync());
+        Assert.Equal(1, ran);
+        var lines = s.Lines().ToList();
+        int note = lines.IndexOf("[aether] dial code 7926 put back in netlink_config.ini");
+        Assert.True(note >= 0);
+        l.Last("tunnel").Exit(1);                                                    // the restart checks again
+        await Until(() => l.Count == 3);
+        Assert.Equal(2, ran);
+        await s.StopAsync();
+    }
+
+    [Fact]
+    public void Every_Start_of_the_tunnel_checks_the_dial_code_in_the_current_file()
+    {
+        var root = Path.Combine(_dir, "aether-netlink");
+        Directory.CreateDirectory(Path.Combine(root, "tunnel"));
+        File.WriteAllText(Path.Combine(root, "tunnel", "netlink_config.ini"), "[server:199401]\nhost = h\nport = 1\n");
+        var tunnel = OwnTunnel.StartSpecs(root, "COM3")[1];
+        Assert.Equal("dial code 7926 put back in netlink_config.ini", tunnel.Before!());
+        Assert.Null(tunnel.Before!());                                                // right now: nothing to say, nothing written
+        Assert.Contains("[server:7926]", File.ReadAllText(Path.Combine(root, "tunnel", "netlink_config.ini")));
+    }
 }

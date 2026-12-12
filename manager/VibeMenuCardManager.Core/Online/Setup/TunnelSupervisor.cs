@@ -15,6 +15,8 @@ public sealed record ChildSpec(string Name, string File, IReadOnlyList<string> A
     public Func<CancellationToken, Task<bool>>? Ready { get; init; }
     /// <summary>Environment variables set for it (on top of the Card Manager's own).</summary>
     public IReadOnlyDictionary<string, string>? Env { get; init; }
+    /// <summary>Run before every launch of it (a restart too); a non-null result is logged as an [aether] line.</summary>
+    public Func<string?>? Before { get; init; }
 }
 
 public interface IChild : IDisposable
@@ -144,7 +146,11 @@ public sealed class TunnelSupervisor
     bool Launch(ChildSpec s)
     {
         IChild c;
-        try { c = _launch.Start(s, l => Say("[" + s.Name + "] " + l)); }
+        try
+        {
+            if (s.Before?.Invoke() is { } note) Say("[aether] " + note);
+            c = _launch.Start(s, l => Say("[" + s.Name + "] " + l));
+        }
         catch (Exception x) when (x is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
         {
             Say($"[aether] {s.Name} did not start: {x.Message}");

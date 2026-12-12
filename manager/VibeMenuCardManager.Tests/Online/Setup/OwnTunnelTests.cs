@@ -166,4 +166,59 @@ public class OwnTunnelTests : IDisposable
         Assert.Equal(once, File.ReadAllBytes(Config));
         Assert.Empty(Directory.GetFiles(Tunnel, "*.tmp"));
     }
+
+    // ---- every Start: the dial code checked in the CURRENT file (netlink.py's own update may have changed it) ----
+
+    const string Ours = "[server:7926]\nname = Aether Online\nhost = 127.0.0.1\nport = 20011\nhandler = transparent\n";
+    const string Others = "[Metadata]\nversion = 202612111341\n\n[server:199401]\nname = Coup\nhost = h.example\nport = 4821\n\n[server:0118983344]\nhost = d.example\nport = 21340\nhandler = transparent\n";
+
+    void Current(string text) { Directory.CreateDirectory(Tunnel); File.WriteAllText(Config, text); }
+
+    [Fact]
+    public void A_deleted_dial_code_is_put_back_and_the_others_are_kept()
+    {
+        Current(Others);
+        Assert.True(OwnTunnel.EnsureDialCode(_root));
+        var text = File.ReadAllText(Config);
+        Assert.StartsWith(Others.TrimEnd('\n'), text);
+        Assert.Single(text.Split('\n'), l => l.Trim() == "[server:7926]");
+        Assert.Contains("[server:199401]\nname = Coup\nhost = h.example\nport = 4821", text);
+        Assert.Contains("[server:0118983344]", text);
+        Assert.EndsWith(Ours, text);
+    }
+
+    [Fact]
+    public void A_changed_dial_code_is_corrected()
+    {
+        Current(Others + "\n[server:7926]\nname = Aether Online\nhost = 10.0.0.9\nport = 20011\nhandler = transparent\n");
+        Assert.True(OwnTunnel.EnsureDialCode(_root));
+        var text = File.ReadAllText(Config);
+        Assert.DoesNotContain("10.0.0.9", text);
+        Assert.EndsWith(Ours, text);
+        Current(Others + "\n[server:7926]\nhost = 127.0.0.1\nport = 20011\n");                    // the handler gone
+        Assert.True(OwnTunnel.EnsureDialCode(_root));
+        Assert.EndsWith(Ours, File.ReadAllText(Config));
+    }
+
+    [Fact]
+    public void A_right_dial_code_leaves_the_file_byte_for_byte()
+    {
+        // where netlink.py's merge put it, with its own line ends: still right, so not touched
+        var text = "[Metadata]\r\nversion = 9\r\n\r\n[server:7926]\r\nname = Aether Online\r\nhost = 127.0.0.1\r\nport = 20011\r\nhandler = transparent\r\n\r\n[server:199401]\r\nhost = h\r\nport = 1\r\n";
+        Current(text);
+        var before = File.ReadAllBytes(Config);
+        var when = File.GetLastWriteTimeUtc(Config);
+        Assert.False(OwnTunnel.EnsureDialCode(_root));
+        Assert.Equal(before, File.ReadAllBytes(Config));
+        Assert.Equal(when, File.GetLastWriteTimeUtc(Config));
+        Assert.False(OwnTunnel.EnsureDialCode(_root));                                       // and again
+    }
+
+    [Fact]
+    public void Two_dial_code_blocks_become_one()
+    {
+        Current(Others + "\n" + Ours + "\n" + Ours);
+        Assert.True(OwnTunnel.EnsureDialCode(_root));
+        Assert.Single(File.ReadAllLines(Config), l => l.Trim() == "[server:7926]");
+    }
 }

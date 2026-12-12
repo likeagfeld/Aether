@@ -104,6 +104,43 @@ public static class OwnTunnel
         WriteAtomic(Path.Combine(dir, ConfigName), new UTF8Encoding(false).GetBytes(body + "\n\n" + ServerBlock));
     }
 
+    /// <summary>Checks the dial code in the tunnel's CURRENT netlink_config.ini (netlink.py's own update rewrites
+    /// that file): when there is exactly one [server:7926] going to 127.0.0.1:20011 with handler transparent, the
+    /// file is not touched at all; otherwise it is put right the way WriteConfig does it, every other entry kept.
+    /// True when it had to change the file.</summary>
+    public static bool EnsureDialCode(string root)
+    {
+        var path = Path.Combine(TunnelDir(root), ConfigName);
+        var text = File.Exists(path) ? File.ReadAllText(path) : "";
+        if (DialCodeRight(text)) return false;
+        WriteConfig(root, text);
+        return true;
+    }
+
+    static bool DialCodeRight(string text)
+    {
+        Dictionary<string, string>? ours = null;
+        int count = 0;
+        Dictionary<string, string>? cur = null;
+        foreach (var raw in text.Replace("\r\n", "\n").Split('\n'))
+        {
+            var t = raw.Trim();
+            if (t.StartsWith('[') && t.Contains(']'))
+            {
+                bool is7926 = t[1..t.IndexOf(']')].Trim() == "server:7926";
+                cur = is7926 ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) : null;
+                if (is7926) { count++; ours = cur; }
+                continue;
+            }
+            if (cur == null || t.Length == 0 || t.StartsWith(';') || t.StartsWith('#')) continue;
+            int eq = t.IndexOfAny(['=', ':']);
+            if (eq > 0) cur[t[..eq].Trim()] = t[(eq + 1)..].Trim();
+        }
+        if (count != 1 || ours == null) return false;
+        return ours.GetValueOrDefault("host") == "127.0.0.1" && ours.GetValueOrDefault("port") == "20011"
+               && string.Equals(ours.GetValueOrDefault("handler"), "transparent", StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>eaudunord's PC entry point, tunnel.py (it loads netlink.py), run from the tunnel folder on the chosen
     /// port. --noupdate: the files stay the ones checked at install; Aether updates them by reinstalling.</summary>
     public static ChildSpec TunnelSpec(string python, string root, string com) =>
@@ -154,7 +191,8 @@ public static class OwnTunnel
             ["VIRTUAL_ENV"] = VenvDir(root),
             ["PIP_DISABLE_PIP_VERSION_CHECK"] = "1",
         };
-        return [HelperSpec(py, HelperDir(root)) with { Env = env }, TunnelSpec(py, root, com) with { Env = env }];
+        return [HelperSpec(py, HelperDir(root)) with { Env = env },
+                TunnelSpec(py, root, com) with { Env = env, Before = () => EnsureDialCode(root) ? "dial code 7926 put back in netlink_config.ini" : null }];
     }
 
     // ---- the tunnel's own Python packages, in <root>\venv (never the user's Python) ----
