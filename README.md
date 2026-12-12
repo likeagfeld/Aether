@@ -168,8 +168,6 @@ Then use the **Online helper** button at the top of the Card Manager to start or
 
 On a Mac or Linux PC, point the wizard at your NetLink tunnel folder (the one with `netlink.py`) instead; its `netlink_config.ini` is backed up before it's changed.
 
-![Set up Aether Online on this computer](docs/images/setup-this-computer.gif)
-
 **Manage** also tests, updates or uninstalls the helper. Updates come from R11's switchboard and are installed only if they work with your Aether.
 
 **Two Saturns in one home:** the second helper needs its own UDP port (e.g. 20012) and a router forward for it.
