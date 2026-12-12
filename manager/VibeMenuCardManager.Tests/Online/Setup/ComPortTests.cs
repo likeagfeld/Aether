@@ -45,4 +45,15 @@ public class ComPortTests
         var c = new ComPorts(() => ["COM3"], _ => new Opened());
         Assert.Equal(PortState.Free, c.Check("com3"));
     }
+
+    [Fact]
+    public void The_modem_is_found_on_the_first_free_port_that_answers_as_a_voice_modem()
+    {
+        var asked = new List<string>();
+        var c = new ComPorts(() => ["COM1", "COM3", "COM4", "COM5"], p => p == "COM3" ? throw new UnauthorizedAccessException() : new Opened(),
+                             probe: p => { asked.Add(p); return p is "COM4" or "COM5"; });
+        Assert.Equal("COM4", c.DetectModem());
+        Assert.Equal(["COM1", "COM4"], asked);                                     // a held port is never probed
+        Assert.Null(new ComPorts(() => ["COM1"], _ => new Opened(), probe: _ => false).DetectModem());
+    }
 }

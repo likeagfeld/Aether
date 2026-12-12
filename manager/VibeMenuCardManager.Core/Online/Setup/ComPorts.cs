@@ -12,11 +12,44 @@ public sealed class ComPorts
 {
     readonly Func<IEnumerable<string>> _names;
     readonly Func<string, IDisposable> _open;
+    readonly Func<string, bool> _probe;
 
-    public ComPorts(Func<IEnumerable<string>>? names = null, Func<string, IDisposable>? open = null)
+    public ComPorts(Func<IEnumerable<string>>? names = null, Func<string, IDisposable>? open = null, Func<string, bool>? probe = null)
     {
         _names = names ?? SerialPort.GetPortNames;
         _open = open ?? OpenReal;
+        _probe = probe ?? IsVoiceModem;
+    }
+
+    /// <summary>The first free port with a voice modem on it (the way eaudunord's tunnel.py looks for one: it answers
+    /// AT, then AT+FCLASS=8); null when none. A port another program holds is never opened beyond the check.</summary>
+    public string? DetectModem() => Names().FirstOrDefault(p => Check(p) == PortState.Free && _probe(p));
+
+    static bool IsVoiceModem(string name)
+    {
+        try
+        {
+            using var p = new SerialPort(name, 115200) { ReadTimeout = 1000, WriteTimeout = 1000, NewLine = "\r" };
+            p.Open();
+            return Ask(p, "AT") && Ask(p, "AT+FCLASS=8");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or TimeoutException or InvalidOperationException or ArgumentException) { return false; }
+
+        static bool Ask(SerialPort p, string cmd)
+        {
+            p.DiscardInBuffer();
+            p.Write(cmd + "\r");
+            var until = DateTime.UtcNow.AddSeconds(1.5);
+            var got = "";
+            while (DateTime.UtcNow < until)
+            {
+                try { got += p.ReadExisting(); } catch (TimeoutException) { }
+                if (got.Contains("OK", StringComparison.Ordinal)) return true;
+                if (got.Contains("ERROR", StringComparison.Ordinal)) return false;
+                Thread.Sleep(50);
+            }
+            return false;
+        }
     }
 
     static IDisposable OpenReal(string name)
