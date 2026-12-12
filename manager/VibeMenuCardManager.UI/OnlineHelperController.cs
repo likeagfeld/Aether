@@ -63,6 +63,12 @@ public sealed class OnlineHelperController
     {
         if (Running) return true;
         if (!Installed) { Set(HelperState.NotSetUp, "Install the tunnel first."); return false; }
+        if (_t.HelperPortInUse?.Invoke() == true)
+        {
+            Com = com;
+            Set(HelperState.Failed, $"Another program already answers on port {SetupChecks.HelperPort} (an earlier Aether helper, perhaps). Open Set up Aether Online and click Install to update it, or close that program.");
+            return false;
+        }
         var port = _t.CheckPort(com);
         if (port != PortState.Free)
         {

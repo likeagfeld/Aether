@@ -41,6 +41,7 @@ public class OnlineHelperBarTests
         public OnlineHelperBar Bar = null!;
         public List<Window> Shown = [];
         public SetupStatus? MacStatus;
+        public bool HelperPortTaken;
 
         public Rig(bool installed = true)
         {
@@ -59,6 +60,7 @@ public class OnlineHelperBarTests
                 Install = (_, _) => Task.FromResult(new TunnelDownload(new string('a', 40), "")),
                 Ports = () => Ports.Keys.ToList(),
                 CheckPort = c => Ports[c],
+                HelperPortInUse = () => HelperPortTaken,
                 NewSupervisor = com => new TunnelSupervisor(L, [new ChildSpec("helper", "venv-python", ["h"], Dir), new ChildSpec("tunnel", "venv-python", ["t", com], Dir)], Path.Combine(Dir, "t.log")),
             }, Settings, _ => { });
             Bar = new OnlineHelperBar(new OnlineHelperBarDeps
@@ -129,6 +131,23 @@ public class OnlineHelperBarTests
             Pump();
             Assert.Equal("Online helper: Running · COM3", b.PillText.Text);
             await r.Ctl.StopAsync();
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task A_helper_port_held_by_another_program_is_refused_with_the_reason()
+    {
+        await HeadlessApp.Run(async () =>
+        {
+            using var r = new Rig { HelperPortTaken = true };
+            var b = r.Make();
+            b.PortCombo.SelectedItem = "COM3";
+            await b.ClickPill();
+            Pump();
+            Assert.Empty(r.L.Started);                                                  // never two helpers on 20011
+            Assert.Equal("Warn", b.PillColor);
+            Assert.Contains("20011", ToolTip.GetTip(b.Pill) as string);
             return 0;
         });
     }

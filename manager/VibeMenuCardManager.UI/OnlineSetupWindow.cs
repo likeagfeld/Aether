@@ -76,6 +76,8 @@ public sealed class OwnTunnelDeps
     public Func<Task<ISetupTarget>>? NewSetup { get; init; }
     /// <summary>The COM port a voice modem answers on (ComPorts.DetectModem), or null.</summary>
     public Func<string?>? DetectModem { get; init; }
+    /// <summary>Something already answers on the helper's port 20011 (an earlier install's helper, say): Start refuses.</summary>
+    public Func<bool>? HelperPortInUse { get; init; }
 }
 
 public sealed class OnlineSetupWindow : Window

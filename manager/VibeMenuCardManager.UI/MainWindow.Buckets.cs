@@ -157,13 +157,9 @@ public sealed partial class MainWindow
             Settings = _settings,
             OpenSetup = ShowOnlineSetup,
             Ask = (title, text) => (Ask ?? CardWriteGuard.Dialog)(this, title, text),
-            Update = () => InSetupWindow(async w =>
-            {
-                await w.Update();
-                if (w.TunnelController != null && await (Ask ?? CardWriteGuard.Dialog)(this, "Download the latest NetLink tunnel?", "Also download eaudunord's latest netlink.py into Aether's own folder? Stop the helper first if it is running."))
-                    await w.InstallTunnel();
-            }),
-            Repair = () => InSetupWindow(async w => { if (await w.Update() && w.TunnelController != null) await w.InstallTunnel(); }),
+            // Windows: installing again keeps the checked Python and fetches eaudunord's latest tunnel and this build's helper
+            Update = () => InSetupWindow(async w => await w.Update()),
+            Repair = () => InSetupWindow(async w => await w.Update()),
             Uninstall = () => InSetupWindow(async w => await w.Uninstall()),
             HelperStatus = async () =>
             {
@@ -211,6 +207,18 @@ public sealed partial class MainWindow
             CheckPort = ports.Check,
             NewSupervisor = com => new Core.Online.Setup.TunnelSupervisor(new Core.Online.Setup.ProcessLauncher(),
                 Core.Online.Setup.OwnTunnel.StartSpecs(root, com), Core.Online.Setup.OwnTunnel.LogPath(root)),
+            HelperPortInUse = () => Core.Online.Setup.LocalSetup.Listening(Core.Online.Setup.SetupChecks.HelperPort),
+            DetectModem = ports.DetectModem,
+            NewSetup = async () =>
+            {
+                var run = new Core.Online.Setup.ProcessRunner();
+                var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                var roots = new[] { _settings.OnlineSetupRoot, local }.Where(r => !string.IsNullOrWhiteSpace(r)).Select(r => r!).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                var legacy = await Core.Online.Setup.LegacyHelper.FindAsync(run, roots);
+                return new Core.Online.Setup.OwnTunnelSetup(run, new HttpClient { Timeout = TimeSpan.FromMinutes(5) }, new Core.Online.Setup.SetupKit(), root,
+                    Core.Online.Setup.BundledPython.For(System.Runtime.InteropServices.RuntimeInformation.OSArchitecture), legacy,
+                    () => OnlineBar?.Controller?.StopAsync() ?? Task.CompletedTask, probe: ProbeUrl);
+            },
             Shared = shared,
         };
     }
