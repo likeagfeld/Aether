@@ -828,7 +828,9 @@ class Ready(Aether):
         pf = os.path.join(self.dir, l.name + ".txt")
         with open(pf, "w") as f:
             f.write(l.name + "\n")
+        games = l.games_source()[1]
         h = sb.Helper(pf, links=l, clock=self.clock)
+        h.client_games = dict(games)                    # Aether's MY_GAMES
         call = h.new_call()
         hello = bytes([5]) + struct.pack(">II", 0x35F, 0) + bytes([6]) + b"AETHER"
         self.assertEqual(sb.Decoder().feed(h.handle(call, sb.T_HELLO, 1, hello))[0][0], sb.T_WELCOME)
@@ -1040,7 +1042,7 @@ class GameNews(Aether):
     past the game's seats reads on Aether's menu (it has no seats past them)."""
 
     def lacking(self, game):
-        """A hosts game; B and C join; C's card does not have it (A knows C's list)."""
+        """A hosts game; B and C join after; C's card does not have it (A knows C's list)."""
         a, b, c = self.group("A", "B", "C")
         test_rooms.lists(c, {DH: "DIE HARD ARCADE"} if game == BM else {BM: "SATURN BOMBERMAN"})
         c._info_all()
@@ -1048,11 +1050,12 @@ class GameNews(Aether):
             p.games_asked = 0
         self.advance(sb.GAMES_ASK_S + 2)
         a.rooms.create()
+        self.assertEqual(a.rooms.set_game(game), (0, 0))
         self.advance(2.5)
         for l in (b, c):
             l.rooms.join(self.room_of(l, a).rid)
+            self.advance(0.5)
         self.until(lambda: len(self.room_of(a, a).members) == 3, 5, "both joined")
-        self.assertEqual(a.rooms.set_game(game), (0, 1))
         self.advance(1.0)
         return a, b, c
 

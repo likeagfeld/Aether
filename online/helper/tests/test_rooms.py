@@ -121,7 +121,7 @@ class Basics(Rooms):
         self.advance(1.0)
         self.assertEqual((b.want, c.want), (DH, 0))
 
-    def test_a_game_some_members_lack_warns_the_host_and_leaves_them_out(self):
+    def test_a_member_who_joins_without_the_game_is_flagged_and_left_out(self):
         a, b, c = self.group("A", "B", "C")
         lists(c, {DH: "DIE HARD ARCADE"})                       # C has no Bomberman
         c._info_all()
@@ -129,11 +129,11 @@ class Basics(Rooms):
             p.games_asked = 0
         self.advance(sb.GAMES_ASK_S + 2)
         a.rooms.create()
+        self.assertEqual(a.rooms.set_game(BM), (0, 0))
         self.advance(2.5)
         for l in (b, c):
             l.rooms.join(self.room_of(l, a).rid)
         self.until(lambda: len(self.room_of(a, a).members) == 3, 5, "both joined")
-        self.assertEqual(a.rooms.set_game(BM), (0, 1))          # arg: one member does not have it
         r = a.rooms.room()
         self.assertTrue(r.mflags[c.hid] & sb.M_NO_GAME)
         self.assertFalse(r.mflags[b.hid] & sb.M_NO_GAME)
@@ -1210,7 +1210,9 @@ class SlowCallBack(Rooms):
         pf = os.path.join(self.dir, l.name + ".txt")
         with open(pf, "w") as f:
             f.write(l.name + "\n")
+        games = l.games_source()[1]
         h = sb.Helper(pf, links=l, shelf=sb.GameShelf(folders=[]), clock=self.clock)
+        h.client_games = dict(games)                    # the menu's MY_GAMES
         h.call = h.new_call()
         hello = bytes([5]) + struct.pack(">II", 0x5F | sb.CAP_LOADS_DISCS | sb.CAP_ROOMS, 0) + b"\x0dSATIATOR MENU"
         self.assertEqual(sb.Decoder().feed(h.handle(h.call, sb.T_HELLO, 1, hello))[0][0], sb.T_WELCOME)
@@ -1482,7 +1484,7 @@ class Friction(Rooms):
         self.advance(1.0)
         self.assertEqual(ls[0].rooms.room().phase, sb.PH_PLAYING)
 
-    def test_the_games_owners_are_seated_in_its_seats(self):
+    def test_a_game_a_member_lacks_is_refused_and_nobody_moves(self):
         a, b, c = self.group("A", "B", "C")
         lists(b, {BM: "SATURN BOMBERMAN"})                      # B has no Die Hard
         b._info_all()
@@ -1496,12 +1498,9 @@ class Friction(Rooms):
             self.advance(0.5)
         self.until(lambda: len(a.rooms.room().members) == 3, 5, "joined")
         self.assertEqual(self.seats(a)[:3], ["A", "B", "C"])
-        self.assertEqual(a.rooms.set_game(DH), (0, 1))
-        self.assertEqual(self.seats(a)[:3], ["A", "C", "B"])    # C has it: P2; B sits out in P3
-        self.assertEqual(a.rooms.news_now()[1], "C to P2: has the game")
-        self.until(lambda: c.rooms.news_now()[1] == "C to P2: has the game", 5, "C is told")
-        self.assertEqual(a.rooms.start(), (0, 2))
-        self.assertEqual(a.rooms.room().start["plays"], [a.hid, c.hid])
+        self.assertEqual(a.rooms.set_game(DH), (sb.E_NOT_IN_GAME, 1))
+        self.assertEqual(self.seats(a)[:3], ["A", "B", "C"])
+        self.assertEqual(a.rooms.news_now()[1], "B doesn't have DIE HARD ARCADE")
 
     def test_a_member_without_the_game_takes_a_seat_past_it(self):
         a, b, c = self.group("A", "B", "C")

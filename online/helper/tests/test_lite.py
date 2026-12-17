@@ -24,6 +24,12 @@ def plain(l):
 
 
 class Lite(test_rooms.Rooms):
+    def refetch(self, *ls):
+        for l in ls:
+            for p in l.peers.values():
+                p.games_asked = 0
+        self.advance(sb.GAMES_ASK_S + 2)
+
     room3, bundles, play, press = test_leave.Leave.room3, test_leave.Leave.bundles, test_leave.Leave.play, \
         test_leave.Leave.press
     send = test_leave.Leave.send
@@ -34,6 +40,7 @@ class Lite(test_rooms.Rooms):
         h = self.helper(l)
         call = h.new_call()
         call["hello"], h.game, h.saturn_caps = True, BM, LITE
+        h.client_games = {BM: GAMES[BM]}                                # its switchboard's MY_GAMES: its one game
         return h, call
 
     def gone(self, h, call):
@@ -49,11 +56,12 @@ class Lite(test_rooms.Rooms):
         self.assertEqual(self.hello_game(h, call, BM, LITE), sb.T_WELCOME)
         return call
 
-    def test_two_lite_consoles_on_plain_helpers_create_seat_and_start(self):
+    def test_two_lite_consoles_create_seat_and_start(self):
         a, b = self.group("A", "B", games=GAMES)
         for l in (a, b):
-            plain(l)
+            test_rooms.lists(l, {BM: GAMES[BM]})                        # each switchboard's MY_GAMES: its one game
             l._info_all()
+        self.refetch(a, b)
         self.assertEqual(a.rooms.create()[0], 0)
         self.assertEqual(a.rooms.set_game(BM), (0, 0))                 # nobody lacks it
         self.advance(2.5)
@@ -137,20 +145,23 @@ class Lite(test_rooms.Rooms):
         self.advance(60.0)
         call = h.new_call()                                             # its player put in another game's disc
         self.assertEqual(self.hello_game(h, call, GH, LITE), sb.T_WELCOME)
+        h.client_games = {GH: GAMES[GH]}
+        b._info_all()
+        self.refetch(a)
         self.assertEqual(self.poll(h, call)[0], sb.T_STATE)
         self.assertEqual(b.rooms.room().seat_of(b.hid), 1)
-        self.assertEqual(a.rooms.start()[0], 0)
-        self.advance(1.0)
-        for l in (a, c):
-            l.set_local(game=BM, where=sb.W_SWITCHBOARD, title=GAMES[BM])
-        for _ in range(4):
-            self.assertEqual(self.poll(h, call)[0], sb.T_STATE)        # never START or LOAD of a disc not in
-            self.advance(0.5)
-        self.assertEqual(h.manual_step(), "Put in SATURN BOMBERMAN")
+        self.assertEqual(a.rooms.start()[0], sb.E_NOT_IN_GAME)          # its library is the disc in now
         self.gone(h, call)
         self.advance(20.0)
         call = h.new_call()                                             # Bomberman back in: the start reaches it
         self.assertEqual(self.hello_game(h, call, BM, LITE), sb.T_WELCOME)
+        h.client_games = {BM: GAMES[BM]}
+        b._info_all()
+        self.refetch(a)
+        self.assertEqual(a.rooms.start()[0], 0)
+        self.advance(1.0)
+        for l in (a, c):
+            l.set_local(game=BM, where=sb.W_SWITCHBOARD, title=GAMES[BM])
         got = None
         for _ in range(8):
             got = self.poll(h, call)
@@ -169,6 +180,93 @@ class Lite(test_rooms.Rooms):
         self.hello_game(h, call, BM, LITE)
         self.assertEqual(self.poll(h, call)[0], sb.T_STATE)
         self.assertFalse(a.returning)
+
+
+class Libraries(test_rooms.Rooms):
+    """A start needs everyone to have the game: a Lite disc's library is its one game, an unknown one has none."""
+    helper, hello_game, lite, refetch = Lite.helper, Lite.hello_game, Lite.lite, Lite.refetch
+
+    def my_games(self, h, call, games):
+        body = bytes([1, 0, len(games), 0, len(games)])
+        for g, t in games.items():
+            body += struct.pack(">I", g) + bytes([len(t)]) + t.encode()
+        return sb.Decoder().feed(h.handle(call, sb.T_MY_GAMES, 3, body))[0][0]
+
+    def test_a_lite_switchboards_one_game_is_its_library(self):
+        a, b = self.group("A", "B", games=GAMES)
+        h, call = self.lite(b)
+        self.assertEqual(self.hello_game(h, call, BM, LITE), sb.T_WELCOME)
+        self.assertEqual(self.my_games(h, call, {BM: GAMES[BM]}), sb.T_OK)
+        b._info_all()
+        self.refetch(a)
+        self.assertTrue(a.rooms.has_game(b.hid, BM))
+        self.assertFalse(a.rooms.has_game(b.hid, GH))
+
+    def test_an_unknown_library_has_no_game(self):
+        a, b = self.group("A", "B", games=GAMES)
+        plain(b)                                                        # a DreamPi whose Saturn sent no list
+        b._info_all()
+        self.refetch(a)
+        self.assertFalse(a.rooms.has_game(b.hid, BM))
+        self.assertFalse(b.rooms.has_game(b.hid, BM))
+        self.assertTrue(a.rooms.has_game(a.hid, BM))
+
+    def room_of_three(self, c_games):
+        a, b, c = self.group("A", "B", "C", games=GAMES)
+        self.assertEqual(a.rooms.create()[0], 0)
+        self.advance(2.5)
+        for l in (b, c):
+            l.rooms.join(self.room_of(l, a).rid)
+        self.until(lambda: len(a.rooms.room().members) == 3, 5, "both joined")
+        if c_games is not None:
+            test_rooms.lists(c, c_games)
+            c._info_all()
+            self.refetch(a, b)
+        return a, b, c
+
+    def test_the_room_list_offers_only_games_every_member_has(self):
+        a, b, c = self.room_of_three({BM: GAMES[BM]})
+        h = self.helper(a)
+        h.client_games = dict(GAMES)
+        rows = {g: fl for g, fl, _ in h.room_rows()}
+        self.assertTrue(rows[BM] & sb.GAME_PLAYABLE)
+        self.assertFalse(rows[GH] & sb.GAME_PLAYABLE)
+        self.assertEqual(a.rooms.set_game(GH), (sb.E_NOT_IN_GAME, 1))  # C lacks it: refused, named
+        self.assertIn("C doesn't have", a.rooms.news_now()[1])
+        self.assertEqual(a.rooms.room().game, 0)
+        self.assertEqual(a.rooms.set_game(BM), (0, 0))
+
+    def test_a_watcher_without_the_game_blocks_it_too(self):
+        a, b, c = self.room_of_three(None)
+        c.rooms.leave()
+        self.advance(1.0)
+        c.rooms.join(self.room_of(c, a).rid, watch=True)
+        self.until(lambda: len(a.rooms.room().members) == 3, 5, "C watches")
+        plain(c)
+        c._info_all()
+        self.refetch(a)
+        self.assertEqual(a.rooms.set_game(BM), (sb.E_NOT_IN_GAME, 1))
+
+    def test_a_start_with_a_seat_that_lacks_the_game_is_refused_and_names_them(self):
+        a, b, c = self.room_of_three(None)
+        self.assertEqual(a.rooms.set_game(BM), (0, 0))
+        self.assertEqual(self.seats(a)[:3], ["A", "B", "C"])
+        plain(c)                                                        # C's Saturn: a Lite disc of another game
+        c._info_all()
+        self.refetch(a)
+        self.assertEqual(a.rooms.start(), (sb.E_NOT_IN_GAME, 1))
+        r = a.rooms.room()
+        self.assertEqual((r.phase, r.count_end, r.start), (sb.PH_IDLE, None, None))
+        self.assertEqual(r.news[1], "C doesn't have SATURN BOMBERMAN")
+        self.advance(1.0)
+        self.assertEqual((b.want, c.want), (0, 0))
+        self.until(lambda: b.rooms.news_now()[1] == "C doesn't have SATURN BOMBERMAN", 5, "B reads why")
+
+    def test_a_switch_to_a_game_someone_lacks_is_refused(self):
+        a, b, c = self.room_of_three({BM: GAMES[BM]})
+        self.assertEqual(a.rooms.set_game(BM), (0, 0))
+        self.assertEqual(a.rooms.switch(GH), (sb.E_NOT_IN_GAME, 1))
+        self.assertEqual(a.rooms.room().game, BM)
 
 
 if __name__ == "__main__":

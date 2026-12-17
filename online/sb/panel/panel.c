@@ -1004,20 +1004,20 @@ static int games_in_order(panel_t* p, int* order)
     return n;
 }
 
-/* Grey: not everyone in the room has it. */
+/* Only the games everyone in the room has. */
 static void rgame_rows(panel_t* p)
 {
-    int order[SB_MAX_GAMES], n = games_in_order(p, order), grey = 0;
-    for (int k = 0; k < n; k++) grey |= !(p->games.game[order[k]].flags & SB_GAME_PLAYABLE);
+    int order[SB_MAX_GAMES], n = games_in_order(p, order), shown = 0;
     line(p, R_INFO, 0, "The room's game");
     for (int k = 0; k < n; k++) {
         const sb_game_t* g = &p->games.game[order[k]];
+        if (!(g->flags & SB_GAME_PLAYABLE)) continue;
         pb_t s = add(p, R_RPICK, g->id);
         ps(&s, g->id == p->room.game ? "> " : "  ");
         psn(&s, panel_title(p, g->id), 24);
-        if (!(g->flags & SB_GAME_PLAYABLE)) grey_last(p);
+        shown++;
     }
-    if (grey) { line(p, R_INFO, 0, " Grey: not everyone has it"); grey_last(p); }
+    if (!shown) { line(p, R_INFO, 0, " No game everyone here has"); grey_last(p); }
     line(p, R_BACK, 0, "Back");
 }
 
@@ -1130,9 +1130,12 @@ static void home_rows(panel_t* p)
     pb_t s;
     pb(&s, label, sizeof(label));
     ps(&s, "Games");
-    if (pt) {                                   /* the pair's list: the ones both can play */
+    if (pt || my_room(p)) {                     /* the pair's or the room's list: the ones all can play */
         n = 0;
-        for (int i = 0; i < p->games.n; i++) n += (p->games.game[i].flags & SB_GAME_PLAYABLE) != 0;
+        for (int i = 0; i < p->games.n; i++)
+            n += (p->games.game[i].flags & SB_GAME_PLAYABLE) && p->games.game[i].id != LINK_TEST;
+    }
+    if (pt) {
         ps(&s, " with ");
         ps(&s, pname(pt));
     }
@@ -1150,21 +1153,22 @@ static void players_rows(panel_t* p)
 /* Our games: picked alone, one opens a room for it; in a room, the host's pick is the room's game. */
 static void games_rows(panel_t* p)
 {
-    int mine = my_room(p), host = i_host(p), order[SB_MAX_GAMES], n = games_in_order(p, order), grey = 0;
+    int mine = my_room(p), host = i_host(p), order[SB_MAX_GAMES], n = games_in_order(p, order), shown = 0;
     if (!mine && partner(p)) { game_rows(p); line(p, R_BACK, 0, "Back"); return; }     /* a 1:1 ask from an older client */
     line(p, R_INFO, 0, !mine ? "Your online games" : host ? "Pick the room's game" : "Games in this room");
     for (int k = 0; k < n; k++) {
         const sb_game_t* g = &p->games.game[order[k]];
+        if (mine && !(g->flags & SB_GAME_PLAYABLE)) continue;     /* a room offers what everyone in it has */
         int on = mine ? 0 : players_on(p, g->id);
         pb_t s = add(p, !mine ? R_GAME : host ? R_RPICK : R_INFO, g->id);
         ps(&s, mine && g->id == p->room.game ? "> " : " ");
         psn(&s, panel_title(p, g->id), on ? 22 : 26);
         if (on) { pto(&s, 24); pnum(&s, (unsigned)on); ps(&s, " on it"); }
-        if (mine && !(g->flags & SB_GAME_PLAYABLE)) { grey_last(p); grey = 1; }
+        shown++;
     }
     if (!n) line(p, R_INFO, 0, p->host->no_games ? p->host->no_games : " None");
     else if (!mine) { line(p, R_INFO, 0, " Pick one to open a room for it"); grey_last(p); }
-    if (grey) { line(p, R_INFO, 0, " Grey: not everyone has it"); grey_last(p); }
+    else if (!shown) { line(p, R_INFO, 0, " No game everyone here has"); grey_last(p); }
     line(p, R_BACK, 0, "Back");
 }
 
@@ -1754,6 +1758,7 @@ static int room_do(panel_t* p, uint8_t op, uint8_t a, uint32_t b)
                                sbc_error == SB_E_NOBODY ? "Not enough players have that game." :
                                sbc_error == SB_E_PLAYING ? "Not while the room is playing." :
                                sbc_error == SB_E_STARTING ? "The game is starting. Cancel the start first." :
+                               sbc_error == SB_E_NOT_IN_GAME ? "Not everyone here has that game." :
                                sbc_error == SB_E_PRIVATE ? "That room is by invite only." :
                                sbc_error == SB_E_SEAT ? "That seat is taken." : "The helper did not take it.");
     return -1;
@@ -1914,13 +1919,6 @@ static int room_select(panel_t* p, const panel_row_t* r)
         back(p);
         got = room_do(p, SB_RO_GAME, 0, r->arg);
         if (was == PANEL_S_GAMES && got >= 0) go(p, PANEL_S_ROOM);
-        if (got > 0) {
-            pnum(&s, (unsigned)got);
-            ps(&s, got == 1 ? " player doesn't have " : " players don't have ");
-            ps(&s, panel_title(p, r->arg));
-            ps(&s, ". They won't be in it.");
-            panel_message(p, "Not everyone has it", msg);
-        }
         return PANEL_EV_POLL;
     case R_MOVE:
     case R_UNSEAT:

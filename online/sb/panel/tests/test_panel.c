@@ -610,7 +610,7 @@ static void host_room(void)
 
 static void test_rooms_host(void)
 {
-    start("rooms: the host picks the game (warned), privacy, start, invites, moves and requests");
+    start("rooms: the host picks a game everyone has, privacy, start, invites, moves and requests");
     host_room();
     CHECK(panel_poll(&P) == 1, "poll");
     in_room_at_boot();
@@ -622,18 +622,18 @@ static void test_rooms_host(void)
     expect_rows(r, 11);
     CHECK(shot.rows[7].grey, "alone: Start is greyed");
     choose("Game: none yet");
-    static const char* const g[] = { "The room's game", "  DIE HARD ARCADE", "  SATURN BOMBERMAN",
-                                     " Grey: not everyone has it", "Back" };
-    expect_rows(g, 5);
+    static const char* const g[] = { "The room's game", "  DIE HARD ARCADE", "Back" };
+    expect_rows(g, 3);                                  /* Bomberman: not everyone has it, so not offered */
     draw();
-    CHECK(shot.cursor == 1 && !shot.rows[1].grey && shot.rows[2].grey, "title order, on the first game; grey: not everyone");
-    fake.room_ret = 2;
+    CHECK(shot.cursor == 1 && !shot.rows[1].grey, "on the first game");
+    fake.room_ret = -1;
+    fake.room_error = SB_E_NOT_IN_GAME;
     fake.log[0] = '\0';
-    choose("  SATURN BOMBERMAN");
-    CHECK(strstr(fake.log, "do 6 0 BEA659FF;") != 0, "GAME: %s", fake.log);
+    choose("  DIE HARD ARCADE");
+    CHECK(strstr(fake.log, "do 6 0 A007FED9;") != 0, "GAME: %s", fake.log);
     draw();
-    CHECK(P.screen == PANEL_S_MESSAGE && !strcmp(shot.text[0], "Not everyone has it"), "warned: '%s'", shot.text[0]);
-    CHECK(!strcmp(shot.text[1], "2 players don't have"), "'%s'", shot.text[1]);
+    CHECK(P.screen == PANEL_S_MESSAGE && !strcmp(shot.text[1], "Not everyone here has"), "refused: '%s'",
+          shot.text[1]);
     press(PANEL_A);
     CHECK(P.screen == PANEL_S_ROOM, "back in the room");
     fake.room_ret = 0;
@@ -1454,7 +1454,7 @@ static void test_round4_cursors_and_words(void)
     choose("Invite a player");
     CHECK(row_of(" Everyone here is in your room") >= 0 && row_of(" Nobody else here yet") < 0, "everyone's in");
 
-    start("round 4: the game picker keeps title order whoever has what, and opens on its first game");
+    start("round 4: the game picker offers only what everyone has, and opens on its first game");
     host_room();
     fake.games.n = 0;
     fake_game(BM, SB_GAME_HERE | SB_GAME_PLAYABLE, "SATURN BOMBERMAN");    /* the helper's order: playable first */
@@ -1462,10 +1462,9 @@ static void test_round4_cursors_and_words(void)
     CHECK(panel_poll(&P) == 1, "poll");
     in_room_at_boot();
     choose("Game: none yet");
-    static const char* const g[] = { "The room's game", "  DIE HARD ARCADE", "  SATURN BOMBERMAN",
-                                     " Grey: not everyone has it", "Back" };
-    expect_rows(g, 5);
-    CHECK(shot.cursor == 1 && shot.rows[1].grey && !shot.rows[2].grey, "on the first title, DIE HARD greyed");
+    static const char* const g[] = { "The room's game", "  SATURN BOMBERMAN", "Back" };
+    expect_rows(g, 3);
+    CHECK(shot.cursor == 1 && !shot.rows[1].grey, "on the one game everyone has");
     panel_message(&P, "Online", "That seat is taken.");
     draw();
     CHECK(shot.n_text > 0 && !strcmp(shot.text[shot.n_text - 1], "A: OK"), "a box says its button");
@@ -1783,11 +1782,9 @@ static void test_rooms_first_room_and_games(void)
     CHECK(panel_poll(&P) == 1, "poll");
     in_room_at_boot();
     press(PANEL_B);
-    choose(counted("Games", 2));
-    static const char* const g[] = { "Pick the room's game", " DIE HARD ARCADE", " SATURN BOMBERMAN",
-                                     " Grey: not everyone has it", "Back" };
-    expect_rows(g, 5);
-    CHECK(shot.rows[2].grey && !shot.rows[1].grey, "grey: not everyone has it");
+    choose(counted("Games", 1));
+    static const char* const g[] = { "Pick the room's game", " DIE HARD ARCADE", "Back" };
+    expect_rows(g, 3);
     fake.log[0] = '\0';
     choose(" DIE HARD ARCADE");
     CHECK(strstr(fake.log, "do 6 0 A007FED9;") != 0 && P.screen == PANEL_S_ROOM, "GAME, the room: %s", fake.log);

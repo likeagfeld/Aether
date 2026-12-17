@@ -1129,6 +1129,13 @@ static void left_and_refused(void)
     om_onui_press(&u, OM_PK_ST);
     frames(2);
     CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_STR(u.dl_title, "Not enough players have the game");
+    om_onui_press(&u, OM_PK_A);
+    frames(2);
+    u.sc = OM_SC_ROOM; u.is_host = 1;
+    s_refuse = SB_E_NOT_IN_GAME;                                   /* a seat without the game */
+    om_onui_press(&u, OM_PK_ST);
+    frames(2);
+    CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_STR(u.dl_title, "Not everyone here has the game");
     s_refuse = 0;
     om_onui_press(&u, OM_PK_A);
     s_in_room = 0; s_room_gen++;

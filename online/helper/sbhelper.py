@@ -6467,16 +6467,18 @@ class Rooms:
         return p is not None and p.state == "linked" and p.sess is not None and not p.lflags & L_LEFT
 
     def has_game(self, hid, game):
-        """False only when we know that helper's list and the game is not in it."""
+        """True only when that helper's list is known and has the game: an unknown list (plain, not read yet) has none."""
         if hid == self.L.hid:
             _, listing, plain = self.L.games_source()
-            return plain or any(g == game for g, _ in listing)
+            return not plain and any(g == game for g, _ in listing)
         p = self.L.peers.get(hid)
-        if p is None:
+        if p is None or p.members is None or p.lflags & L_PLAIN or p.games is None or p.games_have != p.games_gen:
             return False
-        if p.members is None or p.lflags & L_PLAIN or p.games is None or p.games_have != p.games_gen:
-            return True
         return game in p.games
+
+    def lacking(self, r, game, hids=None):
+        """The members (or hids) without game, by name."""
+        return [self.name_of(h, r) for h in (r.members if hids is None else hids) if not self.has_game(h, game)]
 
     def rooms_client(self, hid):
         if hid == self.L.hid:
@@ -7341,12 +7343,17 @@ class Rooms:
         return r, 0
 
     def set_game(self, game, title=None):
-        """Host: the room's game; arg = members without it (they are left out when it starts)."""
+        """Host: the room's game, which every member must have (else E_NOT_IN_GAME, arg = how many lack it)."""
         r, err = self._host_room()
         if err:
             return err, 0
         if r.phase == PH_PLAYING:
             return E_PLAYING, 0
+        lack = self.lacking(r, game) if game else []
+        if lack:
+            self._tell("%s %s have %s" % (", ".join(lack), "doesn't" if len(lack) == 1 else "don't",
+                                          self.title_of(game) or self.L.title_for(game) or "that game"))
+            return E_NOT_IN_GAME, len(lack)
         if r.phase != PH_IDLE or r.count_end is not None:
             self._cancel(r, "the host picked another game", send=False)
         r.game = game
@@ -7355,10 +7362,8 @@ class Rooms:
         moves = self._seat_owners(r)
         if moves:
             self._say(r, ", ".join("%s to P%d" % (self.name_of(h, r), s + 1) for h, s in moves) + ": has the game")
-        missing = [h for h in r.members if not self.has_game(h, game)] if game else []
-        self._changed(r, "game %08X %s, %d seats%s" % (game, r.title, len(r.seats), "; no game here: " + ", ".join(
-            self.name_of(h, r) for h in missing) if missing else ""))
-        return 0, len(missing)
+        self._changed(r, "game %08X %s, %d seats" % (game, r.title, len(r.seats)))
+        return 0, 0
 
     def set_delay_mode(self, mode):
         """Host: how the lockstep input delay moves (DM_*); the game's lockstep host acts on it, from now on."""
@@ -7476,7 +7481,14 @@ class Rooms:
         if r.playing:
             return E_PLAYING, 0
         used, kind, pad, delay = game_seats(r.title, r.game)
-        plays = [s[0] if s and self._can_play(s[0]) and self.has_game(s[0], r.game) else None for s in r.seats[:used]]
+        lack = self.lacking(r, r.game, [s[0] for s in r.seats[:used] if s and self._can_play(s[0])])
+        if lack:
+            r.count_end = None
+            self._say(r, "%s %s have %s" % (", ".join(lack), "doesn't" if len(lack) == 1 else "don't",
+                                            r.title or "the game"))
+            self._changed(r, "start refused: no game for " + ", ".join(lack))
+            return E_NOT_IN_GAME, len(lack)
+        plays = [s[0] if s and self._can_play(s[0]) else None for s in r.seats[:used]]
         while kind == K_LOCKSTEP and len(plays) > 1 and plays[-1] is None:
             plays.pop()                 # the pads past the last seated player are not plugged in
         players = [h for h in plays if h]
@@ -7596,6 +7608,8 @@ class Rooms:
         game = game or r.game
         if not game:
             return E_NO_GAME, 0
+        if self.lacking(r, game):
+            return E_NOT_IN_GAME, len(self.lacking(r, game))
         L, st = self.L, r.start
         name = self.name_of(L.hid)
         title = r.title if game == r.game else (self.title_of(game) or L.title_for(game))
@@ -9394,6 +9408,7 @@ class Helper:
         r = R.room()
         listing, plain = self.mine()
         titles = dict(listing)
+        titles_here = set(titles)
         for h in r.members:
             p = self.links.peers.get(h)
             if p is not None and p.games:
@@ -9401,7 +9416,7 @@ class Helper:
                     titles.setdefault(g, t)
         rows = []
         for g, t in titles.items():
-            fl = GAME_HERE if plain or g in dict(listing) else 0
+            fl = GAME_HERE if g in titles_here else 0
             fl |= GAME_THEIRS if any(h != self.links.hid and R.has_game(h, g) for h in r.members) else 0
             fl |= GAME_PLAYABLE if all(R.has_game(h, g) for h in r.members) else 0
             rows.append((g, fl, t))
@@ -9419,9 +9434,8 @@ class Helper:
         if p is None:
             rows = [(gid, GAME_HERE | GAME_PLAYABLE, t) for gid, t in listing]
         else:
-            mine = None if plain else dict(listing)
-            theirs = None if p.lflags & L_PLAIN or p.members is None else (p.games if p.games is not None else {})
-            rows = pick_rows(mine, theirs)
+            known = not (p.lflags & L_PLAIN or p.members is None or p.games is None or p.games_have != p.games_gen)
+            rows = pick_rows({} if plain else dict(listing), p.games if known else {})
         return rows, self.list_gens("pick", (p.idx if p else 0, rows))
 
     def _set_pick(self, game, hold=PICK_S):

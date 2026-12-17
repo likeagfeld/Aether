@@ -66,7 +66,6 @@ MUTANTS = [
     ("rooms: an occupied seat is taken, not asked for", "if (!m) { p->follow = 1; (void)room_do(p, SB_RO_SEAT", "if (1) { p->follow = 1; (void)room_do(p, SB_RO_SEAT"),
     ("rooms: ROOMS? is read once", "if (!p->have_rooms || sbc_rooms_gen != p->rooms.gen) {", "if (!p->have_rooms) {"),
     ("rooms: the room does not open after a join", "if (p->opening && p->room.handle) {", "if (0) {"),
-    ("rooms: no missing-game warning", "if (got > 0) {\n            pnum", "if (0) {\n            pnum"),
     ("rooms: a room start is not loaded", "(partner(p) || my_room(p)) && p->st.want", "partner(p) && p->st.want"),
     ("rooms: a move seats the host", "SB_SEAT_NONE, p->sel_member);", "SB_SEAT_NONE, 0);"),
     ("rooms: a non-host's game row is not greyed", "    if (!host) grey_last(p);\n    line(p, host ? R_RPRIV",
@@ -126,7 +125,6 @@ MUTANTS = [
     ("take: the seat taken is a sit-out", "        for (int i = 0; i < used_seats(p); i++)\n            if (!seated(p, i))",
      "        for (int i = used_seats(p); i < p->room.seats; i++)\n            if (!seated(p, i))"),
     ("picker: playable first", "        while (k && strcmp(", "        while (0 && strcmp("),
-    ("picker: not-everyone games are not greyed", "        if (!(g->flags & SB_GAME_PLAYABLE)) grey_last(p);\n    }", "    }"),
     ("preview: nobody named", "        pc(&s, ' ');\n        ps(&s, nm);\n    }", "        (void)nm;\n    }"),
     ("privacy: not explained", '    line(p, R_INFO, 0, r->flags & SB_RF_PRIVATE ? "  Only invited players join" : "  Anyone in the lobby can join");',
      ""),
@@ -199,8 +197,8 @@ MUTANTS = [
     ("counts: no rooms count", '    count_row(p, R_INFO, "Rooms", (unsigned)n);', '    count_row(p, R_INFO, "Rooms", 2u);'),
     ("counts: players counted once", '    count_row(p, R_PLAYERS, "Players", (unsigned)peers_here(p));', '    count_row(p, R_PLAYERS, "Players", 2u);'),
     ("counts: games counted once", '    count_row(p, R_GAMES, label, (unsigned)n);', '    count_row(p, R_GAMES, label, (unsigned)n + 1u);'),
-    ("counts: a pair's count is every game", "        n = 0;\n        for (int i = 0; i < p->games.n; i++) n += (p->games.game[i].flags & SB_GAME_PLAYABLE) != 0;",
-     "        (void)0;"),
+    ("counts: a pair's count is every game", "        n = 0;\n        for (int i = 0; i < p->games.n; i++)\n            n += (p->games.game[i].flags & SB_GAME_PLAYABLE)",
+     "        (void)0;\n        for (int i = 0; i < p->games.n; i++)\n            n += (p->games.game[i].flags & SB_GAME_PLAYABLE)"),
     ("counts: inline, not in a column", "    pto(&s, PANEL_ROW_W - t.n);\n    ps(&s, num);", "    pc(&s, ' ');\n    ps(&s, num);"),
     ("delay mode: no row", "    if (r->dmode < SB_DM_COUNT) {\n        static", "    if (0) {\n        static"),
     ("delay mode: a guest can change it", "        line(p, host ? R_RDELAY : R_INFO, 0, name[r->dmode]);", "        line(p, R_RDELAY, 0, name[r->dmode]);"),
@@ -253,6 +251,10 @@ MUTANTS = [
     ("card: no ping", "    r->ping = m->ping;", "    (void)m->ping;"),
     ("card: no mark column", "at = s.n; ps(&s, mark); }", "ps(&s, mark); }"),
     ("card: a row keeps an old row's dot", "    r->mark = r->dot = 0;", "    r->mark = 0;"),
+    ("room games: one not everyone has is offered", "        if (!(g->flags & SB_GAME_PLAYABLE)) continue;\n        pb_t s = add(p, R_RPICK",
+     "        pb_t s = add(p, R_RPICK"),
+    ("room games: Games offers one not everyone has", "        if (mine && !(g->flags & SB_GAME_PLAYABLE)) continue;", ""),
+    ("room games: a refused pick says nothing", "                               sbc_error == SB_E_NOT_IN_GAME ? \"Not everyone here has that game.\" :\n", ""),
 ]
 
 

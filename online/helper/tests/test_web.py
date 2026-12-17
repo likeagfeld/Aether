@@ -611,7 +611,6 @@ class LiveSwaps(Page):
         ls, ws = self.pages("A", "B", "C", "D")
         a, b, c, d = ls
         wa = ws[0]
-        test_rooms.lists(a, {DH: "DIE HARD ARCADE"})           # the room's host has no Bomberman
         self.out = {}
         for l in ls:
             l.ls = sb.Lockstep(l)
@@ -626,6 +625,8 @@ class LiveSwaps(Page):
             self.advance(0.5)
         self.until(lambda: len(a.rooms.room().members) == 4, 5, "joined")
         self.assertEqual(self.do(wa, op="seat", player=d.hid.hex(), seat=11)[0], 200)
+        self.assertEqual(self.do(wa, op="seat", player=a.hid.hex(), seat=12)[0], 200)
+        test_rooms.lists(a, {DH: "DIE HARD ARCADE"})           # the room's host, sitting out, has no Bomberman now
         self.do(wa, op="start")
         self.advance(1.0)
         st = a.rooms.room().start

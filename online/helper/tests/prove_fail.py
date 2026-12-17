@@ -554,10 +554,13 @@ MUTATIONS = [
      "        if r.seats[seat] and r.seats[seat][0] != me:\n            return E_SEAT, 0\n", ""),
     (PY, "rooms: a granted request does not move", "            self._move(r, hid, seat)\n        self._changed(r, \"%s P%d for %s\"",
      "            pass\n        self._changed(r, \"%s P%d for %s\""),
-    (PY, "rooms: a member without the game plays",
-     "if s and self._can_play(s[0]) and self.has_game(s[0], r.game) else None", "if s and self._can_play(s[0]) else None"),
-    (PY, "rooms: no missing-game warning", "missing = [h for h in r.members if not self.has_game(h, game)] if game else []",
-     "missing = []"),
+    (PY, "library: a start with a seat that lacks the game", "        if lack:\n            r.count_end = None\n",
+     "        if False:\n            r.count_end = None\n"),
+    (PY, "library: a game a member lacks is taken", "        lack = self.lacking(r, game) if game else []", "        lack = []"),
+    (PY, "library: a switch to a game a member lacks", "        if self.lacking(r, game):\n            return E_NOT_IN_GAME",
+     "        if False:\n            return E_NOT_IN_GAME"),
+    (PY, "library: an unknown library has every game", "p.games_have != p.games_gen:\n            return False\n        return game",
+     "p.games_have != p.games_gen:\n            return p is not None\n        return game"),
     (PY, "rooms: watchers are seats the host waits for", "                       plays=plays, watchers=watchers, go=False)",
      "                       plays=plays + watchers, watchers=[], go=False)"),
     (PY, "rooms: watchers are not started", "watchers = [h for h in r.members if kind == K_LOCKSTEP",
@@ -1110,6 +1113,8 @@ def main():
                 mods = ["test_lobby"]
             elif what.startswith("rooms:"):
                 mods = ["test_rooms"]
+            elif what.startswith("library:"):
+                mods = ["test_lite"]
             elif what.startswith("roster:"):
                 mods = ["test_roster"]
             elif what.startswith("sbc room"):

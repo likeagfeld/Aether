@@ -699,9 +699,9 @@ void om_onui_event(om_onui *u, const om_lev *e)
                                          "That room is gone", "That room is by invite only",
                                          "That room is playing a game", "Pick a game first",
                                          "Not enough players have the game", "That seat is taken",
-                                         "The game is starting" };
+                                         "The game is starting", "Not everyone here has the game" };
         uint8_t c = e->step;
-        dialog(u, OM_DL_CANT_JOIN, c >= 6 && c <= 22 && k[c - 6] ? k[c - 6] :
+        dialog(u, OM_DL_CANT_JOIN, c >= 6 && c <= 23 && k[c - 6] ? k[c - 6] :
                                    e->kind == OM_LE_LEFT ? "You're no longer in the room" : "Not possible right now", "");
         break;
     }
