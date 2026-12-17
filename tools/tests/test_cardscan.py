@@ -126,6 +126,26 @@ def test_fs_source_reads_real_files(tmp_path):
     assert r.fingerprint == libidx.card_fingerprint(["Game", "menu.bin"])
 
 
+def test_aether_image_launched_from_another_menu_is_not_a_game(tmp_path):
+    """Aether at /aether/Aether.iso, another menu at /autoboot.iso: neither is a game (2026-12-17)."""
+    sid = make_system_id(product="GS-9001", area="JTUE", device="CD-1/1", title="X") + bytes(2048)
+    for i, folder in enumerate(("aether", "AETHER")):
+        root = tmp_path / f"card{i}"
+        root.mkdir()
+        (root / folder).mkdir()
+        (root / folder / "Aether.iso").write_bytes(sid)
+        (root / folder / "LAUNCHER.BIN").write_bytes(b"x")
+        (root / "autoboot.iso").write_bytes(sid)
+        (root / "menu.bin").write_bytes(b"m")
+        g = root / "Game"
+        g.mkdir()
+        (g / "game.iso").write_bytes(sid)
+        keys, aliases = _db()
+        r = scan(FsSource(root), keys, aliases, 20261117)
+        assert [e.path for e in r.entries] == ["Game/game.iso"]
+        assert folder not in [f.path for f in r.folders]
+
+
 def test_cue_referenced_image_is_not_a_second_game():
     tree = {
         "": {"dirs": ["LARRY 1", "LARRY 6", "Two"], "files": []},

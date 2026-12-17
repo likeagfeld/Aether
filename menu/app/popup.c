@@ -9,6 +9,7 @@
 #ifdef OMSAT_FAKECARD
 #include "cdblk.h"
 #else
+#include "menuimg.h"
 #include "satiator.h"
 #include "sd.h"
 #endif
@@ -66,7 +67,7 @@ static void disc_close(disc *d) { (void)d; }
 typedef struct { int fd; uint32_t at; } disc;   /* at: sd.h om_sd_read_seq -- a seek only where the reads jump */
 static int disc_open(disc *d)
 {
-    d->fd = om_sd_open(OM_POP_ISO_PATH);
+    d->fd = om_sd_open(om_menu_image(om_sd_exists));   /* /aether/Aether.iso when launched from another menu */
     d->at = 0;
     return d->fd < 0 ? d->fd : 0;
 }

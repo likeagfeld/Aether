@@ -59,8 +59,8 @@ static void put_rec(uint8_t *r, const char *name, uint32_t lba, uint32_t size, i
 static uint8_t s_pop[6000], s_diag[3000];
 static uint32_t s_pop_crc, s_diag_crc;
 
-/* /autoboot.iso: PVD, the root directory, POPUP.BIN, and DIAG.BIN when diag */
-static void put_iso(int diag)
+/* an image at name (relative to the card's root): PVD, the root directory, POPUP.BIN when pop, DIAG.BIN when diag */
+static void put_iso_at(const char *name, int pop, int diag)
 {
     static uint8_t iso[40 * 2048];
     uint8_t *d = iso + 18 * 2048;
@@ -73,17 +73,19 @@ static void put_iso(int diag)
     put_rec(iso + 16 * 2048 + 156, "\0", 18, 2048, 1);
     put_rec(d + p, "\0", 18, 2048, 1); p += d[p];
     put_rec(d + p, "\1", 18, 2048, 1); p += d[p];
-    put_rec(d + p, "POPUP.BIN;1", 20, sizeof s_pop, 0); p += d[p];
+    if (pop) { put_rec(d + p, "POPUP.BIN;1", 20, sizeof s_pop, 0); p += d[p]; }
     if (diag) put_rec(d + p, "DIAG.BIN;1", 24, sizeof s_diag, 0);
     memcpy(iso + 20 * 2048, s_pop, sizeof s_pop);
     memcpy(iso + 24 * 2048, s_diag, sizeof s_diag);
-    snprintf(path, sizeof path, "%s/autoboot.iso", root);
+    snprintf(path, sizeof path, "%s/%s", root, name);
     f = fopen(path, "wb");
     CHECK(f != NULL);
     if (!f) exit(2);
     fwrite(iso, 1, sizeof iso, f);
     fclose(f);
 }
+/* Aether as the main menu: /autoboot.iso */
+static void put_iso(int diag) { put_iso_at("autoboot.iso", 1, diag); }
 
 static uint8_t *lw(void) { return (uint8_t *)(uintptr_t)OM_LW_LBG; }
 
@@ -195,6 +197,31 @@ int main(void)
     CHECK(om_pop_ready(scratch) != 0);
     CHECK_INT(om_lw_lbg_seal, 0);
     om_pop_crc = s_pop_crc;
+
+    /* hardware 2026-12-17: Aether launched from Kai, Kai at /autoboot.iso (no POPUP.BIN there), Aether at
+     * /aether/Aether.iso -- Settings > About said "no POPUP.BIN rc -170". The popups come from Aether's own image */
+    put_iso_at("autoboot.iso", 0, 0);                              /* the other menu's image */
+    om_lw_lbg_seal = 0;
+    memset(lw(), 0, 16);
+    CHECK_INT(om_pop_ready(scratch), OM_POP_E_NONE);               /* no Aether image beside it: named, as before */
+    snprintf(path, sizeof path, "%s/aether", root);
+    CHECK_INT(mkdir(path, 0755), 0);
+    put_iso_at("aether/Aether.iso", 1, 1);
+    CHECK_INT(om_pop_ready(scratch), 0);
+    CHECK(!memcmp(lw(), s_pop, sizeof s_pop));
+    CHECK_INT(om_pop_diag_ready(scratch, why, sizeof why), 0);
+    CHECK_STR(why, "");
+    CHECK(!memcmp(lw(), OM_DIAG_MAGIC, 8));
+    put_iso_at("autoboot.iso", 1, 1);                              /* both (a card the Card Manager repairs): Aether's */
+    put_iso_at("aether/Aether.iso", 0, 0);
+    om_lw_lbg_seal = 0;
+    CHECK_INT(om_pop_ready(scratch), OM_POP_E_NONE);
+    snprintf(path, sizeof path, "%s/aether/Aether.iso", root);
+    unlink(path);
+    snprintf(path, sizeof path, "%s/aether", root);
+    rmdir(path);
+    CHECK_INT(om_pop_ready(scratch), 0);                           /* gone: /autoboot.iso again */
+
     snprintf(path, sizeof path, "%s/autoboot.iso", root);
     unlink(path);
     rmdir(root);

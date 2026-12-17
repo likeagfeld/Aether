@@ -138,6 +138,25 @@ static int f_list_chain(void *ctx, const char *path, om_listing *l)
     return -1;              /* any path outside this chain is a test-construction error */
 }
 
+/* Aether launched from another menu (2026-12-17): the other menu at /autoboot.iso, Aether's own image at
+ * /aether/Aether.iso (any case); one game. Neither image is a game, and /aether is never entered */
+static const char *alt_folder = "aether";
+static int alt_entered;
+static int f_list_alt(void *ctx, const char *path, om_listing *l)
+{
+    (void)ctx;
+    om_listing_reset(l);
+    if (!strcmp(path, "")) {
+        om_listing_add(l, alt_folder, 1); om_listing_add(l, "autoboot.iso", 0); om_listing_add(l, "menu.bin", 0);
+        om_listing_add(l, "A.iso", 0); return 0;
+    }
+    if (!strcmp(path, alt_folder)) {
+        alt_entered++;
+        om_listing_add(l, "Aether.iso", 0); om_listing_add(l, "LAUNCHER.BIN", 0); return 0;
+    }
+    return -1;
+}
+
 static int f_list_fail_root(void *ctx, const char *path, om_listing *l) { (void)ctx; (void)path; (void)l; return OM_E_FIELD; }
 
 static om_scan_work w;
@@ -215,6 +234,24 @@ int main(void)
         CHECK_INT(rep.folders, 9);                            /* root + L1..L8 (depth 1..8) */
         CHECK_INT(rep.skipped_folders, 1);                    /* L9 (depth 9) is never entered */
         CHECK_INT(rep.entries, 0); CHECK_INT(rep.list_errors, 0);
+    }
+
+    {
+        om_scan_fs af = { NULL, f_list_alt, f_sysid_never, NULL, NULL };
+        om_libidx li;
+        om_lib_entry e;
+        static const char *const names[2] = { "aether", "AETHER" };
+        uint32_t k;
+        for (k = 0; k < 2; k++) {
+            alt_folder = names[k]; alt_entered = 0;
+            CHECK_INT(om_scan(&af, NULL, &w, ST_BUILD_DATE, out, sizeof out, &olen, &rep), OM_OK);
+            CHECK_INT(rep.entries, 1); CHECK_INT(rep.folders, 1); CHECK_INT(alt_entered, 0);
+            CHECK_INT(om_libidx_open(&li, out, olen), OM_OK);
+            om_libidx_entry(&li, 0, &e); CHECK_STR(e.path, "A.iso");
+        }
+        alt_folder = "Aether2";                              /* mutation: any other folder is scanned, its image listed */
+        CHECK_INT(om_scan(&af, NULL, &w, ST_BUILD_DATE, out, sizeof out, &olen, &rep), OM_OK);
+        CHECK_INT(rep.entries, 2); CHECK_INT(alt_entered, 1);
     }
 
     /* hostile: a callback that fails on the very first (root) call -- the error code must propagate */
