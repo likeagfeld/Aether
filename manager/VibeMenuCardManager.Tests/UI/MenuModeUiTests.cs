@@ -182,6 +182,20 @@ public class MenuModeUiTests
     }
 
     [Fact]
+    public async Task A_card_without_menu_bin_stays_without_one_when_the_user_says_no()
+    {
+        using var t = new TempCard();
+        var (card, release) = Setup(t.Dir, null, null);
+        var seen = new Seen();
+        var web = new FakeHttp(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Zip) });
+        var (status, _) = await Prepare(card, release, seen, c => new InstallChoice(c.Default, false, false), web);
+        Assert.StartsWith("Built and installed", status);
+        Assert.Empty(web.Asked);
+        Assert.False(File.Exists(Path.Combine(card, "menu.bin")));
+        Assert.Contains("/menu.bin is never touched", Assert.Single(seen.Confirmations));
+    }
+
+    [Fact]
     public async Task A_failed_download_writes_nothing()
     {
         using var t = new TempCard();
