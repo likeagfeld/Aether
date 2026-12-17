@@ -1778,7 +1778,8 @@ public sealed partial class MainWindow : Window
         string? release = FindBundledOrAssembledRelease();
         if (release == null) { Status.Text = global::VibeMenuCardManager.Core.About.AppLog.Say("The Card Manager's Aether files are missing: download the Card Manager again.", "No bundled Aether release was found (a dev build needs build/db, build/release and menu/ to assemble one)."); return; }
         ReleasePath.Text = release;
-        // how Aether starts (the card's mode first, or the switch's), and the official menu.bin when the card has none
+        // how Aether starts: asked on a card without Aether and by the card panel's switch (the other mode first); an
+        // update keeps the card's mode. The official menu.bin is offered whenever the card has none, an update too.
         string root = CardPath.Text?.Trim() ?? "";
         InstallChoice? choice = null;
         string? menuBin = null;
@@ -1786,8 +1787,15 @@ public sealed partial class MainWindow : Window
         {
             var now = MenuImage.Mode(root);
             var kind = OfficialMenuPin.Kind(root);
-            choice = await (InstallAsk ?? InstallChoiceWindow.Ask)(this, new InstallContext(now, preset ?? now ?? MenuMode.Main, MenuImage.RestorableBackup(root), kind));
-            if (choice == null) { Status.Text = "Cancelled: nothing was written."; return; }
+            bool askMode = preset != null || now == null;
+            if (askMode || kind == Core.Install.MenuBinKind.Missing)
+            {
+                choice = await (InstallAsk ?? InstallChoiceWindow.Ask)(this, new InstallContext(now, preset ?? now ?? MenuMode.Main,
+                                                                                                MenuImage.RestorableBackup(root), kind, askMode));
+                if (choice == null) { Status.Text = "Cancelled: nothing was written."; return; }
+                if (!askMode) choice = new InstallChoice(now!.Value, false, choice.GetOfficialMenu);   // only the menu.bin answer
+            }
+            else choice = new InstallChoice(now!.Value, false, false);
             if (choice.GetOfficialMenu && kind == Core.Install.MenuBinKind.Missing)
             {
                 Status.Text = "Downloading the official Satiator menu...";

@@ -1,8 +1,9 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The two modes in the window: Prepare asks "main menu" or "from another menu" (the card's mode first), the card panel
-// shows the mode and switches it, the switch to another menu offers the other menu back, the saves note shows when that
-// mode is chosen, a card without /menu.bin is offered the official one (a fake HTTP client: never the network), and a
-// /menu.bin that is not the official one gets a gentle note. Temp-dir cards only.
+// The two modes in the window: Prepare asks "main menu" or "from another menu" only on a card without Aether, and the
+// card panel's switch asks with the other mode first; an update keeps the card's mode without asking. The switch to
+// another menu offers the other menu back, the saves note shows when that mode is chosen, a card without /menu.bin is
+// offered the official one (also on an update; a fake HTTP client: never the network), and a /menu.bin that is not the
+// official one gets a gentle note. Temp-dir cards only.
 using System.Net;
 using VibeMenuCardManager.Core.Card;
 using VibeMenuCardManager.Core.Disc;
@@ -80,19 +81,33 @@ public class MenuModeUiTests
         Assert.StartsWith("Built and installed", status);
         Assert.Equal(MenuMode.Main, seen.Context!.Default);
         Assert.Null(seen.Context.Current);
+        Assert.True(seen.Context.AskMode);
         Assert.Equal(MenuMode.Main, MenuImage.Mode(card));
     }
 
     [Fact]
-    public async Task A_card_in_the_other_menu_mode_is_asked_with_that_mode_first_and_keeps_it()
+    public async Task Updating_a_main_menu_card_asks_nothing_and_keeps_it()
+    {
+        using var t = new TempCard();
+        var (card, release) = Setup(t.Dir, MenuImage.Main, Bin);
+        var seen = new Seen();
+        var (status, _) = await Prepare(card, release, seen, c => throw new InvalidOperationException("asked on an update"));
+        Assert.StartsWith("Built and installed", status);
+        Assert.Null(seen.Context);
+        Assert.Equal(MenuMode.Main, MenuImage.Mode(card));
+        Assert.Contains("/autoboot.iso", Assert.Single(seen.Confirmations));
+    }
+
+    [Fact]
+    public async Task Updating_a_card_in_the_other_menu_mode_asks_nothing_and_keeps_it()
     {
         using var t = new TempCard();
         var (card, release) = Setup(t.Dir, MenuImage.Alt, Bin);
         MenuImages.Put(card, "autoboot.iso", MenuImages.Kai());
         var seen = new Seen();
-        var (status, _) = await Prepare(card, release, seen, c => new InstallChoice(c.Default, false, false));
+        var (status, _) = await Prepare(card, release, seen, c => throw new InvalidOperationException("asked on an update"));
         Assert.StartsWith("Built and installed", status);
-        Assert.Equal(MenuMode.OtherMenu, seen.Context!.Default);
+        Assert.Null(seen.Context);
         Assert.Equal(MenuMode.OtherMenu, MenuImage.Mode(card));
         Assert.Equal(MenuImages.Kai(), File.ReadAllBytes(Path.Combine(card, "autoboot.iso")));
         // the confirmation: never /autoboot.iso nor "backed up" for Kai's image in this mode
@@ -160,6 +175,7 @@ public class MenuModeUiTests
         Assert.StartsWith("Built and installed", status);
         Assert.Equal(MenuMode.Main, seen.Context!.Current);
         Assert.Equal(MenuMode.OtherMenu, seen.Context.Default);              // the switch: the other mode first
+        Assert.True(seen.Context.AskMode);
         Assert.Equal("autoboot.iso.bak-20261201-100000", seen.Context.OtherMenuBackup);
         Assert.Equal(MenuMode.OtherMenu, MenuImage.Mode(card));
         Assert.Equal(MenuImages.Kai(), File.ReadAllBytes(Path.Combine(card, "autoboot.iso")));
@@ -193,6 +209,25 @@ public class MenuModeUiTests
         Assert.Empty(web.Asked);
         Assert.False(File.Exists(Path.Combine(card, "menu.bin")));
         Assert.Contains("/menu.bin is never touched", Assert.Single(seen.Confirmations));
+    }
+
+    [Fact]
+    public async Task An_update_on_a_card_without_menu_bin_offers_only_the_official_menu_and_keeps_the_mode()
+    {
+        using var t = new TempCard();
+        var (card, release) = Setup(t.Dir, MenuImage.Alt, null);
+        MenuImages.Put(card, "autoboot.iso", MenuImages.Kai());
+        var seen = new Seen();
+        var web = new FakeHttp(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Zip) });
+        var (status, _) = await Prepare(card, release, seen, c => new InstallChoice(MenuMode.Main, true, c.MenuBin == MenuBinKind.Missing), web);
+        Assert.StartsWith("Built and installed", status);
+        Assert.False(seen.Context!.AskMode);
+        Assert.Equal(MenuMode.OtherMenu, seen.Context.Current);
+        Assert.Equal(MenuBinKind.Missing, seen.Context.MenuBin);
+        Assert.Equal(MenuMode.OtherMenu, MenuImage.Mode(card));               // only the menu.bin answer is taken
+        Assert.Equal(MenuImages.Kai(), File.ReadAllBytes(Path.Combine(card, "autoboot.iso")));
+        Assert.Equal(Bin, File.ReadAllBytes(Path.Combine(card, "menu.bin")));
+        Assert.Single(web.Asked);
     }
 
     [Fact]
@@ -248,6 +283,12 @@ public class MenuModeUiTests
             var already = new InstallChoiceWindow(new InstallContext(MenuMode.OtherMenu, MenuMode.OtherMenu, null, MenuBinKind.Official));
             o["savesNotRepeated"] = !already.SavesNote.IsVisible;
             o["noMenuOffer"] = !already.GetMenuBin.IsVisible;
+            var update = new InstallChoiceWindow(new InstallContext(MenuMode.OtherMenu, MenuMode.OtherMenu, "autoboot.iso.bak-1", MenuBinKind.Missing, AskMode: false));
+            o["updateNoModes"] = !update.MainOption.IsVisible && !update.OtherOption.IsVisible && !update.SavesNote.IsVisible
+                                 && !update.RestoreOther.IsVisible && !update.UnofficialNote.IsVisible;
+            o["updateMenuOffer"] = update.GetMenuBin.IsVisible && update.GetMenuBin.IsChecked == true;
+            o["updateTitle"] = update.Title;
+            o["updateChoice"] = update.Choice();
             return Task.FromResult(o);
         });
         Assert.Equal("Aether as your main menu", r["main"]);
@@ -265,6 +306,10 @@ public class MenuModeUiTests
         Assert.Equal(true, r["restoreHiddenInMain"]);
         Assert.Equal(true, r["savesNotRepeated"]);
         Assert.Equal(true, r["noMenuOffer"]);
+        Assert.Equal(true, r["updateNoModes"]);
+        Assert.Equal(true, r["updateMenuOffer"]);
+        Assert.Equal("The official Satiator menu", r["updateTitle"]);
+        Assert.Equal(new InstallChoice(MenuMode.OtherMenu, false, true), r["updateChoice"]);
     }
 
     [Fact]

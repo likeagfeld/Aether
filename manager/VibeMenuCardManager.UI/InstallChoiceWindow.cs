@@ -1,6 +1,7 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// Prepare / Update card / the card panel's switch: how Aether starts on this card (Core.Card.MenuImage). Aether as the
-// main menu (/autoboot.iso), or launched from another menu (/aether/Aether.iso, the other menu keeps /autoboot.iso).
+// Prepare on a card without Aether / the card panel's switch: how Aether starts on this card (Core.Card.MenuImage). Aether
+// as the main menu (/autoboot.iso), or launched from another menu (/aether/Aether.iso, the other menu keeps
+// /autoboot.iso). An update keeps the card's mode: there the window only offers the official menu.bin (AskMode false).
 // The notes that go with the choice: saves stay with the other menu, the other menu can be put back from its backup,
 // a card with no /menu.bin can get the official one (downloaded, never bundled), and an unofficial /menu.bin may not
 // start Aether at power-on.
@@ -17,7 +18,9 @@ namespace VibeMenuCardManager.UI;
 /// <param name="Default">the choice selected first.</param>
 /// <param name="OtherMenuBackup">the user's other menu that a switch to OtherMenu can put back (MenuImage.RestorableBackup).</param>
 /// <param name="MenuBin">what the card's /menu.bin is.</param>
-public sealed record InstallContext(MenuMode? Current, MenuMode Default, string? OtherMenuBackup, MenuBinKind MenuBin);
+/// <param name="AskMode">the mode question itself (a card without Aether, or the card panel's switch); false: an update
+/// keeps the card's mode and only the official menu.bin is offered.</param>
+public sealed record InstallContext(MenuMode? Current, MenuMode Default, string? OtherMenuBackup, MenuBinKind MenuBin, bool AskMode = true);
 
 /// <param name="GetOfficialMenu">download the official Satiator menu (only acted on when the card has no /menu.bin).</param>
 public sealed record InstallChoice(MenuMode Mode, bool RestoreOtherMenu, bool GetOfficialMenu);
@@ -41,7 +44,7 @@ public sealed class InstallChoiceWindow : Window
     public InstallChoiceWindow(InstallContext ctx)
     {
         _ctx = ctx;
-        Title = "How should Aether start?";
+        Title = ctx.AskMode ? "How should Aether start?" : "The official Satiator menu";
         Width = 520; SizeToContent = SizeToContent.Height; CanResize = false;
         AppTheme.ApplyToWindow(this);
         foreach (var t in new[] { SavesNote, UnofficialNote }) t[!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted");
@@ -56,6 +59,7 @@ public sealed class InstallChoiceWindow : Window
             TextWrapping = TextWrapping.Wrap,
         };
         GetMenuBin.IsVisible = ctx.MenuBin == MenuBinKind.Missing;
+        MainOption.IsVisible = OtherOption.IsVisible = ctx.AskMode;     // an update keeps the card's mode
         (ctx.Default == MenuMode.OtherMenu ? OtherOption : MainOption).IsChecked = true;
         // one of the two, also before the window is shown (the group is kept here, not left to the visual tree)
         MainOption.IsCheckedChanged += (_, _) => { if (MainOption.IsChecked == true) OtherOption.IsChecked = false; Refresh(); };
@@ -79,10 +83,10 @@ public sealed class InstallChoiceWindow : Window
 
     void Refresh()
     {
-        bool other = OtherOption.IsChecked == true;
-        SavesNote.IsVisible = other && _ctx.Current != MenuMode.OtherMenu;     // shown once: when this mode is chosen
-        RestoreOther.IsVisible = other && _ctx.OtherMenuBackup != null;
-        UnofficialNote.IsVisible = !other && _ctx.MenuBin == MenuBinKind.Other;
+        bool other = OtherOption.IsChecked == true, ask = _ctx.AskMode;
+        SavesNote.IsVisible = ask && other && _ctx.Current != MenuMode.OtherMenu;     // shown once: when this mode is chosen
+        RestoreOther.IsVisible = ask && other && _ctx.OtherMenuBackup != null;
+        UnofficialNote.IsVisible = ask && !other && _ctx.MenuBin == MenuBinKind.Other;
     }
 
     /// <summary>What the window would answer now.</summary>

@@ -32,13 +32,17 @@ public class UpgradeBackupTests
         return (card, release);
     }
 
+    /// <summary>An update keeps the card's mode: only the official menu.bin is offered (this card has none), declined.</summary>
+    static Task<InstallChoice?> NoModeQuestion(Avalonia.Controls.Window _, InstallContext c) =>
+        c.AskMode ? throw new InvalidOperationException("the mode question on an update") : Task.FromResult<InstallChoice?>(new(c.Default, false, false));
+
     static MainWindow Window(string card, string release, Func<bool> onAsk)
     {
         var w = new MainWindow(removableDriveListForTests: () => [])
         {
             SystemVolumes = [], ReleaseOverrideForTests = release,
             Ask = (_, _, _) => Task.FromResult(onAsk()),
-            InstallAsk = (_, c) => Task.FromResult<InstallChoice?>(new(c.Default, false, false)),
+            InstallAsk = NoModeQuestion,
         };
         w.AllowFixedVolumeForTests(VolumeResolver.Resolve(card).Id!);
         w.CardPath.Text = card;
@@ -97,7 +101,7 @@ public class UpgradeBackupTests
                 var w = new MainWindow(removableDriveListForTests: () => [], autoBackupOnOpen: true)   // the real app's setting
                 {
                     SystemVolumes = [], ReleaseOverrideForTests = release, Ask = (_, _, _) => Task.FromResult(true),
-                    InstallAsk = (_, c) => Task.FromResult<InstallChoice?>(new(c.Default, false, false)),
+                    InstallAsk = NoModeQuestion,
                 };
                 w.AllowFixedVolumeForTests(VolumeResolver.Resolve(card).Id!);
                 w.CardPath.Text = card;
