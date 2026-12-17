@@ -1,4 +1,4 @@
-/* menu/launcher/relaunch.h -- the error screen's exit A: back to Aether (autoboot.iso) after a failed launch.
+/* menu/launcher/relaunch.h -- the error screen's exit A: back to Aether (menuimg.h) after a failed launch.
  * BSD-3-Clause. */
 #ifndef OM_RELAUNCH_H
 #define OM_RELAUNCH_H
@@ -10,12 +10,15 @@ typedef struct {
     int (*emulate_off)(void);                 /* s_emulate("") */
     int (*chdir_root)(void);                  /* s_chdir("/") */
     int (*exists)(const char *path);          /* 1 if the file is on the card */
-    int (*run)(const char *image);            /* om_run_launch of the menu disc in "/" */
+    int (*run)(const char *image);            /* om_run_launch of the menu disc, its path relative to "/" */
     int (*sysres)(void);                      /* SMPC SYSRES: the Satiator's own menu then autoboots autoboot.iso */
     void (*say)(const char *what, int rc);    /* one progress or error line */
 } om_relaunch_ops;
 #define OM_RELAUNCH_TRIES 3                   /* s_mode(s_api) attempts, unless one times out */
 int om_relaunch(const om_relaunch_ops *o);    /* returns only if SYSRES failed too: its rc */
+/* run's path as the launch's folder and file: "aether/Aether.iso" -> "/aether" + "Aether.iso" (it runs in its folder, as
+ * games do); "autoboot.iso" -> "/" + itself; a folder longer than cap - 2 stays whole in "/" */
+const char *om_rl_split(const char *path, char *dir, uint32_t cap);
 
 /* The in-game reset's return. */
 int om_ret_take(volatile uint32_t *mark, uint8_t *area);
@@ -28,7 +31,7 @@ typedef struct {
     int (*sndoff)(void);                      /* SMPC SNDOFF: the game's 68000 stopped */
     void (*cd_stop)(void);                    /* the CD play stopped before the launch's s_mode(s_api) (HWF-56) */
     int (*exists)(const char *path);
-    int (*run)(const char *image);            /* om_run_launch of the menu disc in "/" */
+    int (*run)(const char *image);            /* om_run_launch of the menu disc, its path relative to "/" */
     int (*sysres)(void);
     void (*say)(const char *what, int rc);
     int (*resenab)(void);                     /* SMPC RESENAB: Reset -> NMI -> the launcher's error screen (R11 #20 C) */
