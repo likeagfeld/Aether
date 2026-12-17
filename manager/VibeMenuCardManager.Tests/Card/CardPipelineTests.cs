@@ -121,6 +121,34 @@ public class CardPipelineTests
         }
     }
 
+    // two modes (2026-12-17): an update keeps the card's mode (Aether launched from another menu stays at
+    // /aether/Aether.iso, the other menu's /autoboot.iso untouched); the status (MenuPair) reads the active image
+    [Fact]
+    public void An_update_keeps_the_cards_mode_and_the_status_reads_the_active_image()
+    {
+        var (t, card, release) = Setup();
+        using (t)
+        {
+            File.WriteAllBytes(Path.Combine(card, "autoboot.iso"), MenuImages.Kai());
+            CardPipeline.Run(card, Opts(release) with { Mode = MenuMode.OtherMenu }, 20261217, VolumeResolver.Resolve(card).Identity, "20261217-120000");
+            Assert.Equal(MenuMode.OtherMenu, MenuImage.Mode(card));
+            Assert.Equal(MenuImages.Kai(), File.ReadAllBytes(Path.Combine(card, "autoboot.iso")));
+            Assert.Equal(CardPipeline.MenuPairState.Current, CardPipeline.MenuPair(card, release).State);
+            File.WriteAllBytes(Path.Combine(card, "aether", "Aether.iso"), MenuImages.Aether("Aether 0.2 old"));
+            Assert.Contains("menu is not the one built with its LAUNCHER.BIN", CardPipeline.MenuPair(card, release).Reason ?? "");
+            CardPipeline.Run(card, Opts(release), 20261217, VolumeResolver.Resolve(card).Identity, "20261217-120001");   // no mode given
+            Assert.Equal(MenuMode.OtherMenu, MenuImage.Mode(card));
+            Assert.Equal(MenuImages.Kai(), File.ReadAllBytes(Path.Combine(card, "autoboot.iso")));
+            Assert.Empty(Directory.EnumerateFiles(card, "autoboot.iso.bak-*"));
+            Assert.Equal(CardPipeline.MenuPairState.Current, CardPipeline.MenuPair(card, release).State);
+            CardPipeline.Run(card, Opts(release) with { Mode = MenuMode.Main }, 20261217, VolumeResolver.Resolve(card).Identity, "20261217-120002");
+            Assert.Equal(MenuMode.Main, MenuImage.Mode(card));
+            Assert.False(File.Exists(Path.Combine(card, "aether", "Aether.iso")));
+            Assert.Equal(MenuImages.Kai(), File.ReadAllBytes(Path.Combine(card, "autoboot.iso.bak-20261217-120002")));
+            Assert.Equal(CardPipeline.MenuPairState.Current, CardPipeline.MenuPair(card, release).State);
+        }
+    }
+
     [SkippableFact]
     public void Tools_omsats_own_checker_accepts_the_built_card()
     {
