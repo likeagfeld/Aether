@@ -244,6 +244,47 @@ def test_prepare_installs_the_release_and_keeps_the_cards_edits(tmp_path, monkey
         raise AssertionError("not refused")
 
 
+def test_prepare_takes_the_mode_and_adds_a_missing_menu_bin(tmp_path, monkeypatch, capsys):
+    import hashlib
+    import io
+    import zipfile
+    from omsat import menuimage, officialmenu
+    from omsat.lnchhdr import make_header
+    card = _built_card(tmp_path, monkeypatch)
+    kai = make_system_id(title="PSEUDO SATURN KAI", product="KAI") + b"\0" * 512
+    (card / "autoboot.iso").write_bytes(kai)
+    rel = tmp_path / "release"
+    rel.mkdir()
+    (rel / "autoboot.iso").write_bytes(make_system_id(product="AETHER", title="AETHER") + b"\0" * 2048)
+    body = b"\x09\x00" * 64
+    (rel / "LAUNCHER.BIN").write_bytes(make_header(body) + body)
+    for n in ("VRTILES.BIN", "LOADBG.BIN"):
+        (rel / n).write_bytes((FIX.parents[1] / "menu" / "app" / "assets" / n).read_bytes())
+    (rel / "GAMES.DB").write_bytes((FIX / "tiny.games.db").read_bytes())
+    (rel / "jp_titles.json").write_text("{}", encoding="utf-8")
+    zb = io.BytesIO()
+    with zipfile.ZipFile(zb, "w") as z:
+        z.writestr("menu.bin", b"the official menu")
+    asked = []
+    monkeypatch.setattr(officialmenu, "http_get", lambda url: asked.append(url) or zb.getvalue())   # never the network
+    monkeypatch.setattr(officialmenu, "ZIP_SHA256", hashlib.sha256(zb.getvalue()).hexdigest())
+    monkeypatch.setattr(officialmenu, "BIN_SHA256", hashlib.sha256(b"the official menu").hexdigest())
+    assert cli.main(["prepare", str(card), "--release", str(rel), "--mode", "other-menu", "--official-menu"]) == 0
+    out = capsys.readouterr().out
+    assert menuimage.mode(card) == "other-menu" and (card / "autoboot.iso").read_bytes() == kai
+    assert (card / "aether" / "Aether.iso").read_bytes() == (rel / "autoboot.iso").read_bytes()
+    assert (card / "menu.bin").read_bytes() == b"the official menu" and asked == [officialmenu.URL]
+    assert "Aether starts from your other menu (/aether/Aether.iso)" in out
+    assert "added the official Satiator menu (/menu.bin)" in out
+    # an update keeps the mode, and an existing menu.bin is never fetched over
+    assert cli.main(["prepare", str(card), "--release", str(rel), "--official-menu"]) == 0
+    assert menuimage.mode(card) == "other-menu" and len(asked) == 1
+    # the switch back, with the other menu kept as a backup
+    assert cli.main(["prepare", str(card), "--release", str(rel), "--mode", "main"]) == 0
+    assert menuimage.mode(card) == "main" and not (card / "aether" / "Aether.iso").exists()
+    assert "Aether is your main menu (/autoboot.iso)" in capsys.readouterr().out
+
+
 def test_covers_set_export_and_import(tmp_path, monkeypatch):
     card = _built_card(tmp_path, monkeypatch)
     (card / "Games" / "Daytona USA" / "BOX.TGA").unlink()

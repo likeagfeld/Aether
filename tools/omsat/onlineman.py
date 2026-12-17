@@ -13,8 +13,9 @@ REC-byte record per disc (record i at HEAD + i * REC; the file is exactly HEAD +
 compact JSON object (printable ASCII), padded with spaces, its last byte "\n":
     header  {"format":2,"aether_build":..,"switchboard_commit":..,"games_json_schema":..,"written":..,"discs":N}
     record  {"disc":..,"match_id":..,"track01":..,"track01_md5":..}
-    aether_build        <version>[-beta<N>]-<commit> from the card's /autoboot.iso build string ("Aether 0.3 007dafb 2026-11-30"
-                        gives 0.3-007dafb; a build without a commit, 0.3-dev); a card without one, this checkout's
+    aether_build        <version>[-beta<N>]-<commit> from the build string of Aether's image (/aether/Aether.iso, else
+                        /autoboot.iso; "Aether 0.3 007dafb 2026-11-30" gives 0.3-007dafb; a build without a commit,
+                        0.3-dev); a card without one, this checkout's
     switchboard_commit  the commit the pinned games.json says its discs were built from (its "switchboard" "commit",
                         what lab mode's gate compares it with); online/games.json's (sbmanifest.BUILT) when it names none.
                         games_json_schema: the pinned games.json's schema
@@ -117,7 +118,10 @@ def own_build() -> str:
 
 
 def aether_build(card: Path) -> str:
-    return build_of_iso(Path(card) / "autoboot.iso") or own_build()
+    """From Aether's own image (omsat.menuimage: /aether/Aether.iso when launched from another menu), else
+    /autoboot.iso as before; a card without a build string, this checkout's."""
+    from . import menuimage
+    return build_of_iso(Path(card) / (menuimage.active(card) or menuimage.MAIN)) or own_build()
 
 
 def _md5(p: Path) -> str:

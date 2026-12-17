@@ -92,6 +92,8 @@ def cmd_prepare(argv) -> int:
     ap.add_argument("--no-download", action="store_true", help="with --art-cache: use only what the cache has")
     ap.add_argument("--font", help="a Noto Sans JP .otf for the Japanese titles")
     ap.add_argument("--date", type=int, default=int(time.strftime("%Y%m%d")))
+    from .install import add_mode_args
+    add_mode_args(ap)
     a = ap.parse_args(argv)
     card, rel = _card(a.card), Path(a.release)
     _aether(card)
@@ -104,7 +106,8 @@ def cmd_prepare(argv) -> int:
         raise SystemExit(f"{rel / 'autoboot.iso'} is not an Aether menu image; nothing was written")
     from . import cardbuild, dbextra
     from .artsrc import RemoteArt
-    from .install import install
+    from .install import install, official_menu_for
+    from . import officialmenu
     jp = json.loads((rel / "jp_titles.json").read_text(encoding="utf-8"))
     remote = RemoteArt(Path(a.art_cache), download=not a.no_download) if a.art_cache else None
     with tempfile.TemporaryDirectory(prefix="omsat-prepare-") as stage:
@@ -121,8 +124,11 @@ def cmd_prepare(argv) -> int:
         themes = {d.name: d for d in sorted((rel / "THEMES").iterdir()) if (d / "THEME.INI").is_file()} if (rel / "THEMES").is_dir() else {}
         cheats = opt("CHEATS.PAK") or cardbuild.kaicheatsmod.PAK_PATH
         try:
-            inst = install(card, rel / "autoboot.iso", rel / "LAUNCHER.BIN", Path(stage), loadbg=opt("LOADBG.BIN"),
-                           music=opt("BGM.MUS"), themes=themes, vrtiles=rel / "VRTILES.BIN", cheats=cheats)
+            with official_menu_for(card, a.official_menu) as menu_bin:
+                inst = install(card, rel / "autoboot.iso", rel / "LAUNCHER.BIN", Path(stage), loadbg=opt("LOADBG.BIN"),
+                               music=opt("BGM.MUS"), themes=themes, vrtiles=rel / "VRTILES.BIN", cheats=cheats,
+                               mode=a.mode, restore_other_menu=a.restore_other_menu, menu_bin=menu_bin,
+                               menu_bin_sha256=officialmenu.BIN_SHA256)
         except OSError as e:
             raise SystemExit(f"install failed: {e}")
     for w in inst.get("warnings", []):
@@ -130,6 +136,14 @@ def cmd_prepare(argv) -> int:
     for b in inst.get("backups", []):
         print(f"backed up: {b}")
     print(f"installed: {', '.join(inst.get('copied', []))}")
+    print("Aether starts from your other menu (/aether/Aether.iso)" if inst["image"] == "aether/Aether.iso"
+          else "Aether is your main menu (/autoboot.iso)")
+    if inst.get("restored"):
+        print(f"your other menu is back at power-on (from {inst['restored']})")
+    if inst.get("menu_bin_written"):
+        print("added the official Satiator menu (/menu.bin)")
+    elif not inst.get("menu_bin_present"):
+        print("note: this card has no /menu.bin, which the Satiator needs to start any menu (--official-menu adds it)")
     from . import diagdisc                      # the Diagnostics Tool on every card, as the Card Manager does
     for step in diagdisc.ensure(card, diagdisc.built()):
         print(step)

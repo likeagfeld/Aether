@@ -79,6 +79,59 @@ public class CliParityTests
         }
     }
 
+    /// <summary>The two modes: omsat.menuimage reads a card's mode as MenuImage does (both images, neither, another
+    /// menu's /autoboot.iso, an unreadable alt image, the other menu's backup), and omsat.officialmenu pins the same
+    /// official Satiator menu as OfficialMenu.Pinned. The installs in both modes are byte-compared by InstallerTests
+    /// (manager/golden/expect/install_other_menu, keep_mode, to_other_menu, to_main, menu_bin).</summary>
+    [SkippableFact]
+    public void The_menu_image_rule_and_the_official_menu_pin_are_omsats()
+    {
+        string py = File.ReadAllText(Repo.P("tools/omsat/officialmenu.py"));
+        string Const(string name) => System.Text.RegularExpressions.Regex.Match(py, $"^{name} = \"?([^\"\\n]*)\"?$", System.Text.RegularExpressions.RegexOptions.Multiline).Groups[1].Value;
+        Assert.Equal(Core.Install.OfficialMenu.Pinned.Url, Const("URL"));
+        Assert.Equal(Core.Install.OfficialMenu.Pinned.ZipSha256, Const("ZIP_SHA256"));
+        Assert.Equal(Core.Install.OfficialMenu.Pinned.BinSha256, Const("BIN_SHA256"));
+        Assert.Equal(Core.Install.OfficialMenu.Pinned.Version.ToString(System.Globalization.CultureInfo.InvariantCulture), Const("VERSION"));
+
+        var cards = new (string Name, (string Rel, byte[] Data)[] Files)[]
+        {
+            ("none", []),
+            ("another menu alone", [("autoboot.iso", MenuImages.Kai())]),
+            ("main", [("autoboot.iso", MenuImages.Aether())]),
+            ("other menu", [("autoboot.iso", MenuImages.Kai()), ("aether/Aether.iso", MenuImages.Aether())]),
+            ("both", [("autoboot.iso", MenuImages.Aether()), ("aether/Aether.iso", MenuImages.Aether())]),
+            ("an unreadable alt image", [("autoboot.iso", MenuImages.Aether()), ("aether/Aether.iso", "short"u8.ToArray())]),
+            ("backups", [("autoboot.iso", MenuImages.Aether()), ("autoboot.iso.bak-20261101-100000", MenuImages.Kai()),
+                         ("autoboot.iso.bak-20261201-100000", MenuImages.Aether())]),
+            ("a backup behind another menu", [("autoboot.iso", MenuImages.Kai()), ("autoboot.iso.bak-20261101-100000", "Rings"u8.ToArray())]),
+        };
+        using var t = new TempCard();
+        var want = new List<string>();
+        foreach (var (name, files) in cards)
+        {
+            string root = Path.Combine(t.Dir, name.Replace(' ', '_'));
+            Directory.CreateDirectory(root);
+            foreach (var (rel, data) in files) MenuImages.Put(root, rel, data);
+            want.Add($"{name}|{MenuImage.Active(root)}|{MenuImage.Mode(root) switch { MenuMode.Main => "main", MenuMode.OtherMenu => "other-menu", _ => "" }}|" +
+                     $"{MenuImage.OtherMenuBackup(root)}|{MenuImage.RestorableBackup(root)}");
+        }
+        string script = "import sys\nfrom pathlib import Path\nfrom omsat import menuimage as m\n" +
+                        "for a in sys.argv[1:]:\n    n, r = a.split('=', 1)\n" +
+                        "    print('|'.join([n, m.active(r) or '', m.mode(r) or '', m.other_menu_backup(r) or '', m.restorable_backup(r) or '']))\n";
+        var psi = new System.Diagnostics.ProcessStartInfo("python", ["-c", script, .. cards.Select(c => $"{c.Name}={Path.Combine(t.Dir, c.Name.Replace(' ', '_'))}")])
+        {
+            RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, WorkingDirectory = Repo.P("tools"),
+        };
+        System.Diagnostics.Process? p;
+        try { p = System.Diagnostics.Process.Start(psi); }
+        catch (System.ComponentModel.Win32Exception) { p = null; }
+        Skip.If(p == null, "no python on PATH");
+        string got = p!.StandardOutput.ReadToEnd(), err = p.StandardError.ReadToEnd();
+        p.WaitForExit();
+        Assert.True(p.ExitCode == 0, err);
+        Assert.Equal(want, got.Replace("\r", "").Split('\n', StringSplitOptions.RemoveEmptyEntries));
+    }
+
     [Fact]
     public void Online_man_is_byte_identical_to_omsats()
     {

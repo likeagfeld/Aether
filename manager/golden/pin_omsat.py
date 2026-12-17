@@ -20,9 +20,10 @@ REPO = Path(__file__).resolve().parents[2]
 # pipeline test runs live. cardbuild also loads modules for features the Card Manager does not port (title cards,
 # cheats seeding, themes, sound): not pinned (README).
 SOURCES = ["artpak", "artsrc", "binfmt", "bupfile", "cardbuild", "cardscan", "check", "compat", "coverzip", "discsets", "gamesdb",
-           "install", "iphdr", "jpfont", "keys", "libidx", "lnchhdr", "match"]
+           "install", "iphdr", "jpfont", "keys", "libidx", "lnchhdr", "match", "menuimage", "officialmenu"]
 EXPECTS = ["art_covers", "art_titles", "artpak", "build", "bup_corpus", "gamesdb_fill", "match_real",
-           "install_fresh", "install_replace", "install_twice"]
+           "install_fresh", "install_replace", "install_twice", "install_other_menu", "install_keep_mode",
+           "install_to_other_menu", "install_to_main", "install_menu_bin"]
 
 
 def main(argv: list[str]) -> int:

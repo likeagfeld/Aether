@@ -503,3 +503,187 @@ def test_without_cheats_the_cards_cheats_pak_is_untouched_and_with_them_it_is_me
     rep = install(t, iso, lb, data, stamp="S2", cheats=shipped)
     got = cp.read_pak((t / "aether" / "CHEATS.PAK").read_bytes())
     assert sorted(got) == ["K1", "K2"] and got["K1"].cheats[0].name == "Mine" and rep["cheats"]["kept_card_only"] == 1
+
+
+# ---------------- the two modes (Core/Install/Installer.cs, InstallModeTests) ----------------
+
+def _aether(build="Aether 0.3 test"):
+    from omsat.iphdr import make_system_id
+    return make_system_id(title="AETHER", product="OMSAT-MENU") + bytes(2048) + build.encode() + b"\0"
+
+
+def _kai():
+    from omsat.iphdr import make_system_id
+    return make_system_id(title="PSEUDO SATURN KAI", product="KAI") + bytes(512)
+
+
+def _mode_setup(tmp_path):
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    t, iso, lb, data = _setup(tmp_path)
+    (t / "autoboot.iso").unlink()
+    (t / "autoboot.cue").unlink()
+    iso.write_bytes(_aether("Aether 0.3 new"))
+    return t, iso, lb, data
+
+
+def _transients(t):
+    return [p for p in t.rglob("*") if p.name.endswith(".omsat-new") or ".omsat-old" in p.name]
+
+
+def test_other_menu_writes_the_alt_image_and_never_touches_another_menus_autoboot(tmp_path):
+    from omsat import menuimage
+    t, iso, lb, data = _mode_setup(tmp_path)
+    (t / "autoboot.iso").write_bytes(_kai())
+    rep = install(t, iso, lb, data, stamp="S1", mode="other-menu")
+    assert (t / "aether" / "Aether.iso").read_bytes() == iso.read_bytes()
+    assert (t / "autoboot.iso").read_bytes() == _kai()
+    assert rep["backups"] == [] and not list(t.glob("autoboot.iso.bak-*"))
+    assert rep["image"] == "aether/Aether.iso" and rep["copied"][-1] == "Aether.iso" and "autoboot.iso" not in rep["copied"]
+    assert rep["menu_bin_written"] is False and (t / "menu.bin").read_bytes() == b"official menu bytes"
+    assert menuimage.mode(t) == "other-menu" and not _transients(t)
+    # the default is the card's mode: an update keeps it
+    rep = install(t, iso, lb, data, stamp="S2")
+    assert rep["image"] == "aether/Aether.iso" and (t / "autoboot.iso").read_bytes() == _kai() and rep["backups"] == []
+
+
+def test_switching_to_other_menu_moves_aether_off_autoboot_and_restores_the_other_menu_only_when_asked(tmp_path):
+    from omsat import menuimage
+    for restore in (False, True):
+        t, iso, lb, data = _mode_setup(tmp_path / str(restore))
+        (t / "autoboot.iso").write_bytes(_aether("Aether 0.3 old"))
+        (t / "autoboot.iso.bak-20261101-100000").write_bytes(_kai())
+        rep = install(t, iso, lb, data, stamp="S1", mode="other-menu", restore_other_menu=restore)
+        assert (t / "aether" / "Aether.iso").read_bytes() == iso.read_bytes()
+        assert (t / "autoboot.iso.bak-S1").read_bytes() == _aether("Aether 0.3 old")
+        assert menuimage.mode(t) == "other-menu"
+        if restore:
+            assert (t / "autoboot.iso").read_bytes() == _kai() and rep["restored"] == "autoboot.iso.bak-20261101-100000"
+            assert not (t / "autoboot.iso.bak-20261101-100000").exists()
+        else:
+            assert not (t / "autoboot.iso").exists() and rep["restored"] is None
+        assert not _transients(t)
+
+
+def test_restore_never_writes_over_another_menus_autoboot(tmp_path):
+    t, iso, lb, data = _mode_setup(tmp_path)
+    (t / "autoboot.iso").write_bytes(_kai())
+    (t / "autoboot.iso.bak-20261101-100000").write_bytes(b"Satiator Rings")
+    rep = install(t, iso, lb, data, stamp="S1", mode="other-menu", restore_other_menu=True)
+    assert (t / "autoboot.iso").read_bytes() == _kai() and rep["restored"] is None
+    assert (t / "autoboot.iso.bak-20261101-100000").read_bytes() == b"Satiator Rings"
+
+
+def test_switching_to_main_backs_up_the_other_menu_and_removes_the_alt_image(tmp_path):
+    from omsat import menuimage
+    t, iso, lb, data = _mode_setup(tmp_path)
+    (t / "autoboot.iso").write_bytes(_kai())
+    (t / "aether").mkdir()
+    (t / "aether" / "Aether.iso").write_bytes(_aether("Aether 0.3 old"))
+    rep = install(t, iso, lb, data, stamp="S1", mode="main")
+    assert (t / "autoboot.iso").read_bytes() == iso.read_bytes()
+    assert rep["backups"] == ["autoboot.iso.bak-S1"] and (t / "autoboot.iso.bak-S1").read_bytes() == _kai()
+    assert not (t / "aether" / "Aether.iso").exists() and rep["image"] == "autoboot.iso"
+    assert menuimage.mode(t) == "main" and not _transients(t)
+
+
+def test_a_failure_at_any_rename_of_a_switch_leaves_the_card_as_it_was(tmp_path, monkeypatch):
+    import omsat.install as omi
+
+    def arrange(t, which):
+        if which == "other-menu":
+            (t / "autoboot.iso").write_bytes(_aether("Aether 0.3 old"))
+            (t / "autoboot.iso.bak-20261101-100000").write_bytes(_kai())
+        else:
+            (t / "autoboot.iso").write_bytes(_kai())
+            (t / "aether").mkdir()
+            (t / "aether" / "Aether.iso").write_bytes(_aether("Aether 0.3 old"))
+
+    def tree(t):
+        return {str(p.relative_to(t)): p.read_bytes() if p.is_file() else None for p in t.rglob("*")}
+
+    real = omi._rename
+    for which in ("other-menu", "main"):
+        count = []
+        t, iso, lb, data = _mode_setup(tmp_path / f"{which}-count")
+        arrange(t, which)
+        monkeypatch.setattr(omi, "_rename", lambda a, b: (count.append(1), real(a, b)))
+        install(t, iso, lb, data, stamp="S1", mode=which, restore_other_menu=True)
+        assert len(count) >= 8
+        for k in range(1, len(count) + 1):
+            t, iso, lb, data = _mode_setup(tmp_path / f"{which}-{k}")
+            arrange(t, which)
+            before = tree(t)
+            n = []
+
+            def failing(a, b, k=k, n=n):
+                n.append(1)
+                if len(n) == k:
+                    raise OSError(f"injected at rename {k}")
+                real(a, b)
+            monkeypatch.setattr(omi, "_rename", failing)
+            with pytest.raises(SystemExit, match="install failed, card restored"):
+                install(t, iso, lb, data, stamp="S1", mode=which, restore_other_menu=True)
+            assert tree(t) == before, (which, k)
+
+
+def test_a_missing_menu_bin_gets_the_verified_official_one_in_the_same_install(tmp_path):
+    t, iso, lb, data = _mode_setup(tmp_path)
+    (t / "menu.bin").unlink()
+    official = tmp_path / "official.bin"
+    official.write_bytes(b"the official menu")
+    sha = hashlib.sha256(b"the official menu").hexdigest()
+    rep = install(t, iso, lb, data, stamp="S1", menu_bin=official, menu_bin_sha256=sha)
+    assert (t / "menu.bin").read_bytes() == b"the official menu"
+    assert rep["menu_bin_written"] is True and rep["menu_bin_present"] is False and rep["copied"][-1] == "menu.bin"
+    # an existing /menu.bin, whatever it holds, is never written
+    (t / "menu.bin").write_bytes(b"somebody's own menu")
+    rep = install(t, iso, lb, data, stamp="S2", menu_bin=official, menu_bin_sha256=sha)
+    assert (t / "menu.bin").read_bytes() == b"somebody's own menu" and rep["menu_bin_written"] is False
+    # a file that is not the official one: refused before anything is written
+    (t / "menu.bin").unlink()
+    official.write_bytes(b"something else")
+    with pytest.raises(SystemExit, match="not the official Satiator menu"):
+        install(t, iso, lb, data, stamp="S3", menu_bin=official, menu_bin_sha256=sha)
+    assert not (t / "menu.bin").exists()
+
+
+def _official_zip(monkeypatch, body=b"the official menu"):
+    import io
+    import zipfile
+    from omsat import officialmenu
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w") as z:
+        z.writestr("menu.bin", body)
+    zb = b.getvalue()
+    asked = []
+    monkeypatch.setattr(officialmenu, "http_get", lambda url: asked.append(url) or zb)   # a fake fetch: never the network
+    monkeypatch.setattr(officialmenu, "ZIP_SHA256", hashlib.sha256(zb).hexdigest())
+    monkeypatch.setattr(officialmenu, "BIN_SHA256", hashlib.sha256(body).hexdigest())
+    return asked
+
+
+def test_the_command_line_takes_the_mode_and_downloads_a_missing_menu_bin(tmp_path, monkeypatch, capsys):
+    import json
+    from omsat import install as omi, officialmenu
+    t, iso, lb, data = _mode_setup(tmp_path)
+    (t / "menu.bin").unlink()
+    (t / "autoboot.iso").write_bytes(_kai())
+    asked = _official_zip(monkeypatch)
+    args = ["--target", str(t), "--iso", str(iso), "--launcher", str(lb), "--data", str(data)]
+    assert omi.main(args + ["--mode", "other-menu", "--official-menu"]) == 0
+    rep = json.loads(capsys.readouterr().out)
+    assert rep["image"] == "aether/Aether.iso" and rep["menu_bin_written"] is True and asked == [officialmenu.URL]
+    assert (t / "menu.bin").read_bytes() == b"the official menu" and (t / "autoboot.iso").read_bytes() == _kai()
+    # present now: never fetched again; the mode is the card's
+    assert omi.main(args + ["--official-menu"]) == 0
+    rep = json.loads(capsys.readouterr().out)
+    assert rep["menu_bin_written"] is False and rep["image"] == "aether/Aether.iso" and len(asked) == 1
+    # a failed download writes nothing
+    (t / "menu.bin").unlink()
+    before = sorted(str(p) for p in t.rglob("*"))
+    monkeypatch.setattr(officialmenu, "http_get", lambda url: b"not a zip")
+    with pytest.raises(SystemExit, match="official Satiator menu could not be downloaded"):
+        omi.main(args + ["--official-menu"])
+    assert sorted(str(p) for p in t.rglob("*")) == before
+    with pytest.raises(SystemExit):
+        omi.main(args + ["--mode", "sideways"])

@@ -1,5 +1,4 @@
 {
- "omsat_pin": "9580bdd",
  "reports": [
   {
    "backups": [],
@@ -12,10 +11,13 @@
     "VRTILES.BIN",
     "autoboot.iso"
    ],
+   "image": "autoboot.iso",
    "leftovers": [],
    "menu_bin_present": true,
    "menu_bin_unchanged": true,
+   "menu_bin_written": false,
    "old_openmenu_folder_untouched": false,
+   "restored": null,
    "warnings": []
   }
  ],
