@@ -9,7 +9,7 @@ Aether Card Manager is its PC app (Windows, macOS, Linux). It sets up the SD car
 ## Contents
 
 - [Features](#features)
-- [Getting started](#getting-started): [Putting games on the card](#putting-games-on-the-card), [Supported disc images](#supported-disc-images)
+- [Getting started](#getting-started): [Putting games on the card](#putting-games-on-the-card), [Aether as your main menu, or from another menu](#aether-as-your-main-menu-or-from-another-menu), [Supported disc images](#supported-disc-images)
 - [Aether Online (experimental)](#aether-online-experimental): [What you need](#what-you-need), [Set up the helper](#set-up-the-helper), [Making online discs](#making-online-discs), [Playing](#playing), [Online games](#online-games), [Aether Online Lite](#playing-without-a-satiator-aether-online-lite), [Glossary](#glossary)
 - [Controls](#controls)
 - [Command line](#command-line)
@@ -85,6 +85,24 @@ SD card
 - Aether skips `/aether`, the root `/SAVES` folder (Satiator Menu Kai's saves), hidden files and the Satiator's own files (`menu.bin`, `autoboot.iso`, Rings' folders).
 - After you add, remove or move games, just start the console: Aether finds the changes and updates its list. Then open the card in the Card Manager to give the new games their covers (it offers **Update card** when games have no cover yet) and to link new multi-disc sets.
 - A big collection reads faster when it is split into folders. Keep any one folder, especially the root, to a few hundred items.
+
+### Aether as your main menu, or from another menu
+
+Aether can start at power-on by itself, or sit next to another menu such as Satiator Menu Kai or Rings and be launched from it.
+
+| | Aether is your main menu | Launched from another menu |
+|---|---|---|
+| Aether's image | `/autoboot.iso` | `/aether/Aether.iso` |
+| `/autoboot.iso` | Aether | your other menu (Kai, Rings...) |
+| At power-on | Aether starts | your other menu starts; open the `aether` folder in its list and pick `Aether.iso` |
+
+Either way, Aether's game list, settings, saves and covers are in `/aether`.
+
+The Card Manager asks which one you want the first time it prepares a card. **Update card** keeps your choice after that. To change it, open the card and use the button at the bottom of the left pane: **Launch from another menu instead...** or **Make Aether the main menu...**. When Aether becomes the main menu, your other menu is kept as `autoboot.iso.bak-<date>`, and switching back offers to put it back.
+
+Saves made by games you launch from your other menu stay with that menu. **Settings > Manage / Import Saves > Import from Rings / Kai** copies them into Aether.
+
+Both ways need the Satiator's own `/menu.bin`, which starts `/autoboot.iso`. The Card Manager never changes one that is there. If the card has none, it offers to download the official Satiator menu (version 71) and checks it before writing it.
 
 ### Supported disc images
 
@@ -282,6 +300,8 @@ Everything the Card Manager does to a card can also be done from a terminal, for
 python -m omsat prepare E: --release ../release
 ```
 
+Add `--mode other-menu` to launch Aether from another menu, or `--mode main` to make it the main menu; without it the card keeps its current way. `--official-menu` adds the official `/menu.bin` to a card that has none.
+
 **Rebuild after adding games.** The console finds new games by itself; a rebuild also gives them their covers and links new multi-disc sets, like **Save changes**. Run it after you add, move, rename or remove games.
 
 ```
@@ -321,7 +341,7 @@ Copy your games onto the card, open it in the Card Manager and click **Prepare S
 
 **3. Does it replace the Satiator menu?**
 
-No. `/menu.bin` is never touched. Any existing `/autoboot.iso` is kept as `autoboot.iso.bak-<date>`.
+No. The Satiator's own menu (`/menu.bin`) starts Aether, and an existing one is never touched. As the main menu, Aether keeps any existing `/autoboot.iso` as `autoboot.iso.bak-<date>`; you can also keep your other menu and launch Aether from it. See [Aether as your main menu, or from another menu](#aether-as-your-main-menu-or-from-another-menu).
 
 **4. Windows or macOS won't open the Card Manager.**
 
