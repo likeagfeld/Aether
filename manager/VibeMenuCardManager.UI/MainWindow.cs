@@ -188,6 +188,17 @@ public sealed partial class MainWindow : Window
     public readonly ComboBox SortBox = new() { MinWidth = 120, ItemsSource = new[] { "Title", "Region", "Genre", "Discs" }, SelectedIndex = 0 };
     /// <summary>The Views pane's own footer (consolidation round, mockup's "Backed up to PC" note).</summary>
     public readonly TextBlock ViewsFooterText = new() { [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted"), FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+    /// <summary>The card panel's mode (Core.Card.MenuImage): how Aether starts on the open card, and the switch.</summary>
+    public readonly TextBlock MenuModeText = new() { FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap, IsVisible = false };
+    public readonly Button SwitchModeButton = new() { FontSize = 11, Padding = new Thickness(6, 2), Margin = new Thickness(0, 4, 0, 6), IsVisible = false };
+    /// <summary>The gentle note for a /menu.bin that is not the official Satiator menu (Aether as the main menu).</summary>
+    public readonly TextBlock MenuBinNote = new() { [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Warn"), FontSize = 11,
+                                                    TextWrapping = Avalonia.Media.TextWrapping.Wrap, IsVisible = false, Margin = new Thickness(0, 0, 0, 6) };
+    /// <summary>Tests answer "How should Aether start?" without a dialog (InstallChoiceWindow).</summary>
+    public Func<Window, InstallContext, Task<InstallChoice?>>? InstallAsk;
+    /// <summary>Tests: a pin for a fake official menu (the download goes through UpdateHttpForTests, never the network).</summary>
+    public Core.Install.OfficialMenu? OfficialMenuForTests;
+    Core.Install.OfficialMenu OfficialMenuPin => OfficialMenuForTests ?? Core.Install.OfficialMenu.Pinned;
 
     public CardLoad? Load { get; private set; }
     /// <summary>Undo/redo of staged edits: Ctrl+Z/Ctrl+Y, Edit menu, 20+ levels.
@@ -513,7 +524,9 @@ public sealed partial class MainWindow : Window
         // here: the pane's own Grid ColumnDefinition (treeCol, below) sets it, so the splitter's drag has somewhere
         // to apply it.
         var leftContent = new DockPanel();
-        var viewsFooter = new Border { Padding = new Thickness(10), BorderThickness = new Thickness(0, 1, 0, 0), [!Border.BorderBrushProperty] = AppTheme.Dyn("Line"), Child = ViewsFooterText };
+        SwitchModeButton.Click += async (_, _) => await SwitchMenuMode();
+        var viewsFooter = new Border { Padding = new Thickness(10), BorderThickness = new Thickness(0, 1, 0, 0), [!Border.BorderBrushProperty] = AppTheme.Dyn("Line"),
+                                       Child = new StackPanel { Children = { MenuModeText, SwitchModeButton, MenuBinNote, ViewsFooterText } } };
         DockPanel.SetDock(viewsFooter, Dock.Bottom);
         leftContent.Children.Add(viewsFooter);
         var welcome = BuildOnlineWelcome();
@@ -1659,10 +1672,10 @@ public sealed partial class MainWindow : Window
 
     public void RefreshPrepareCardState()
     {
+        RefreshMenuModePanel();
         if (Load == null) { PrepareCardButton.IsVisible = false; return; }
         PrepareCardButton.IsVisible = true;
-        string autoboot = Path.Combine(Load.Root, "autoboot.iso");
-        string? installed = File.Exists(autoboot) ? InstalledVersion(autoboot) : null;
+        string? installed = InstalledOnCard();
         string bundled = Credits.Version;
         var folderState = CardFolderMigration.Detect(Load.Root);
         if (folderState is CardFolderState.Old or CardFolderState.Both)
@@ -1760,11 +1773,49 @@ public sealed partial class MainWindow : Window
     /// <summary>Installs the bundled Aether release and builds the card's data from its own games, bundled art and
     /// the card's own BOX.TGA covers (RunBuild/CardPipeline.Run, unchanged: backs up the old /autoboot.iso only, never
     /// touches menu.bin, confirms through CardWriteGuard, shows progress).</summary>
-    public async Task PrepareCard()
+    public async Task PrepareCard(MenuMode? preset = null)
     {
         string? release = FindBundledOrAssembledRelease();
         if (release == null) { Status.Text = global::VibeMenuCardManager.Core.About.AppLog.Say("The Card Manager's Aether files are missing: download the Card Manager again.", "No bundled Aether release was found (a dev build needs build/db, build/release and menu/ to assemble one)."); return; }
         ReleasePath.Text = release;
+        // how Aether starts (the card's mode first, or the switch's), and the official menu.bin when the card has none
+        string root = CardPath.Text?.Trim() ?? "";
+        InstallChoice? choice = null;
+        string? menuBin = null;
+        if (root != "" && Directory.Exists(root))
+        {
+            var now = MenuImage.Mode(root);
+            var kind = OfficialMenuPin.Kind(root);
+            choice = await (InstallAsk ?? InstallChoiceWindow.Ask)(this, new InstallContext(now, preset ?? now ?? MenuMode.Main, MenuImage.RestorableBackup(root), kind));
+            if (choice == null) { Status.Text = "Cancelled: nothing was written."; return; }
+            if (choice.GetOfficialMenu && kind == Core.Install.MenuBinKind.Missing)
+            {
+                Status.Text = "Downloading the official Satiator menu...";
+                try
+                {
+                    using var http = UpdateHttp();
+                    byte[] bin = await OfficialMenuPin.FetchAsync(http);
+                    menuBin = Path.Combine(Path.GetTempPath(), "aether-menu-" + Guid.NewGuid().ToString("N") + ".bin");
+                    await File.WriteAllBytesAsync(menuBin, bin);
+                }
+                catch (Exception e) when (e is Core.Install.OfficialMenuException or IOException or UnauthorizedAccessException)
+                {
+                    Status.Text = $"The official Satiator menu could not be downloaded ({e.Message}): nothing was written. " +
+                                  "Try again, or untick it to install without it.";
+                    return;
+                }
+            }
+        }
+        try { await PrepareCardWith(choice, menuBin); }
+        finally
+        {
+            if (menuBin != null)
+                try { File.Delete(menuBin); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
+    async Task PrepareCardWith(InstallChoice? choice, string? menuBin)
+    {
         // an in-place upgrade of a card that already has Aether: a PC backup of everything the user made first
         // (Core.Backup.CardBackup), and no write at all when that backup cannot be taken
         // (a card from before the Aether rename: the move's own backup of the whole /vibemenu is taken instead, in RunBuild)
@@ -1792,7 +1843,7 @@ public sealed partial class MainWindow : Window
                 return;
             }
         }
-        await RunBuild();
+        await RunBuild(choice, menuBin);
         RefreshPrepareCardState();
     }
 
@@ -2660,8 +2711,33 @@ public sealed partial class MainWindow : Window
         return AetherBuild.Bundled(iso);
     }
 
+    /// <summary>The Aether version of the open card's own image (MenuImage.Active: /aether/Aether.iso, else /autoboot.iso).</summary>
     string? InstalledOnCard() =>
-        Load is { Root: not "" } l && File.Exists(Path.Combine(l.Root, "autoboot.iso")) ? InstalledVersion(Path.Combine(l.Root, "autoboot.iso")) : null;
+        Load is { Root: not "" } l && MenuImage.Active(l.Root) is string a ? InstalledVersion(Path.Combine(l.Root, a.Replace('/', Path.DirectorySeparatorChar))) : null;
+
+    /// <summary>The card panel: how Aether starts on the open card, the switch to the other mode, and the note for a
+    /// /menu.bin that is not the official one (only when Aether is the main menu: the Satiator's menu starts it).</summary>
+    void RefreshMenuModePanel()
+    {
+        var mode = Load is { Root: not "" } l ? MenuImage.Mode(l.Root) : null;
+        MenuModeText.IsVisible = SwitchModeButton.IsVisible = mode != null;
+        MenuModeText.Text = mode == MenuMode.OtherMenu ? "Aether starts from your other menu" : mode == MenuMode.Main ? "Aether is your main menu" : "";
+        SwitchModeButton.Content = mode == MenuMode.OtherMenu ? "Make Aether the main menu…" : "Launch from another menu instead…";
+        ToolTip.SetTip(SwitchModeButton, mode == MenuMode.OtherMenu
+            ? "Aether goes to /autoboot.iso and starts at power-on; your other menu is kept as a backup"
+            : "Aether moves to /aether/Aether.iso, so you start it from Kai, Rings or another menu");
+        SwitchModeButton.IsEnabled = !IsBusy;
+        MenuBinNote.Text = InstallChoiceWindow.UnofficialMenuNote;
+        MenuBinNote.IsVisible = mode == MenuMode.Main && OfficialMenuPin.Kind(Load!.Root) == Core.Install.MenuBinKind.Other;
+    }
+
+    /// <summary>The card panel's switch: Prepare with the other mode selected first (the same question, transaction
+    /// and confirmation as any install).</summary>
+    public async Task SwitchMenuMode()
+    {
+        if (Load is not { Root: not "" } l || MenuImage.Mode(l.Root) is not MenuMode now) return;
+        await PrepareCard(now == MenuMode.Main ? MenuMode.OtherMenu : MenuMode.Main);
+    }
 
     void ShowDetails(GameRow? row)
     {
@@ -4442,7 +4518,7 @@ public sealed partial class MainWindow : Window
         IsBusy = busy;
         if (!busy && _closeWhenDone) Dispatcher.UIThread.Post(Close);
         BuildCard.IsEnabled = !busy;
-        if (busy) PrepareCardButton.IsEnabled = false; else RefreshPrepareCardState();
+        if (busy) PrepareCardButton.IsEnabled = SwitchModeButton.IsEnabled = false; else RefreshPrepareCardState();
         SaveChangesButton.IsEnabled = !busy && Load != null && CardEditSession.HasChanges(Load);
         LobbyBox.IsEnabled = !busy;
     }
@@ -4463,21 +4539,27 @@ public sealed partial class MainWindow : Window
         catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException) { return long.MaxValue; }
     }
 
-    public async Task RunBuild()
+    /// <param name="choice">how Aether starts (null: the card's own mode, no menu.bin offer: the legacy Build card).</param>
+    /// <param name="menuBin">the verified official menu.bin, written only when the card has none.</param>
+    public async Task RunBuild(InstallChoice? choice = null, string? menuBin = null)
     {
         if (Target(out string root) is not CardTarget target) return;
+        if (choice != null) target = target with { MenuOnCard = CardTarget.MenuText(root, choice.Mode) };
         if (target.Refusal != null) { Status.Text = target.Refusal; return; }
         string? release = Opt(ReleasePath);
         if (release == null || !Directory.Exists(release)) { Status.Text = "Choose the Aether release folder first."; return; }
         var missing = CardPipeline.CheckRelease(release, compat: true);
         if (missing.Count > 0) { Status.Text = global::VibeMenuCardManager.Core.About.AppLog.Say("The Card Manager's Aether files are incomplete: nothing was written. Download the Card Manager again.", $"The release folder is missing {string.Join(", ", missing)}: nothing was written."); return; }
         if (CardFolderMigration.Detect(root) == CardFolderState.Both) { Status.Text = CardFolderMigration.BothMessage(root); return; }
-        string? refused = await CardWriteGuard.Check(this, target, "Build an Aether card", CardFolderMigration.BuildWrites(root), Ask);
+        string? refused = await CardWriteGuard.Check(this, target, "Build an Aether card", CardFolderMigration.BuildWrites(root, choice?.Mode, choice?.RestoreOtherMenu ?? false,
+                                                                                                 menuBin != null && !File.Exists(Path.Combine(root, "menu.bin"))), Ask);
         if (refused != null) { Status.Text = refused; return; }
         Busy(true);
         using var music = await MenuMusicStep(root);   // MainWindow.Music.cs: the menu music onto this PC first, when it is wanted
         Status.Text = "Building...";
-        var p = new PipelineOptions(release, Opt(CoversZip), Opt(ArtCache), Download.IsChecked == true, FontPath: FontPath, OnlineGames: OnlineList);
+        var p = new PipelineOptions(release, Opt(CoversZip), Opt(ArtCache), Download.IsChecked == true, FontPath: FontPath, OnlineGames: OnlineList,
+                                    Mode: choice?.Mode, RestoreOtherMenu: choice?.RestoreOtherMenu ?? false, MenuBin: menuBin,
+                                    MenuBinSha256: OfficialMenuPin.BinSha256);
         if (target.Volume.Identity is not string identity) { Status.Text = $"{root}: this drive could not be identified, nothing was written."; Busy(false); return; }
         // Cancel is offered while the card is only read and the copies are staged; the renames that put the new files
         // in place are never stopped part-way (ShowWork disables it there)
@@ -4493,6 +4575,8 @@ public sealed partial class MainWindow : Window
                           global::VibeMenuCardManager.Core.About.AppLog.Say($"Built and installed: {s["denominator"]}.",
                               $"Built and installed: {s["denominator"]}, {s["matched"]} matched, {r.Build.Report["art_entries"]} art entries, {r.Build.Report["jp"]!["rendered"]} JP titles.") +
                           (r.Install.Backups.Count > 0 ? " Backed up: " + string.Join(", ", r.Install.Backups) + "." : "") +
+                          (r.Install.Restored is string back ? $" Your other menu is back at power-on (from {back})." : "") +
+                          (r.Install.MenuBinWritten ? " Added the official Satiator menu (menu.bin)." : "") +
                           (r.Install.Warnings.Count > 0 ? " Warnings: " + string.Join("; ", r.Install.Warnings) : "") +
                           (CardBuilder.JpWarning(r.Build) is string jw ? " WARNING: " + jw : "");
             OpenCard(root);

@@ -17,7 +17,8 @@ public class PrepareCardTests
     /// way to expect or guard against.</summary>
     static MainWindow Window(string dir, bool answer = true)
     {
-        var w = new MainWindow(removableDriveListForTests: () => []) { SystemVolumes = [], Ask = (_, _, _) => Task.FromResult(answer) };
+        var w = new MainWindow(removableDriveListForTests: () => []) { SystemVolumes = [], Ask = (_, _, _) => Task.FromResult(answer),
+                                                                    InstallAsk = (_, c) => Task.FromResult<InstallChoice?>(new(c.Default, false, false)) };
         w.AllowFixedVolumeForTests(VibeMenuCardManager.Core.Card.VolumeResolver.Resolve(dir).Id!);
         return w;
     }

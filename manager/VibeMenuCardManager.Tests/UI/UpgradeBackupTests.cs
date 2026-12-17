@@ -38,6 +38,7 @@ public class UpgradeBackupTests
         {
             SystemVolumes = [], ReleaseOverrideForTests = release,
             Ask = (_, _, _) => Task.FromResult(onAsk()),
+            InstallAsk = (_, c) => Task.FromResult<InstallChoice?>(new(c.Default, false, false)),
         };
         w.AllowFixedVolumeForTests(VolumeResolver.Resolve(card).Id!);
         w.CardPath.Text = card;
@@ -96,6 +97,7 @@ public class UpgradeBackupTests
                 var w = new MainWindow(removableDriveListForTests: () => [], autoBackupOnOpen: true)   // the real app's setting
                 {
                     SystemVolumes = [], ReleaseOverrideForTests = release, Ask = (_, _, _) => Task.FromResult(true),
+                    InstallAsk = (_, c) => Task.FromResult<InstallChoice?>(new(c.Default, false, false)),
                 };
                 w.AllowFixedVolumeForTests(VolumeResolver.Resolve(card).Id!);
                 w.CardPath.Text = card;

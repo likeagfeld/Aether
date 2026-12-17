@@ -19,7 +19,8 @@ public sealed record PipelineOptions(string Release, string? CoversZip = null, s
                                      IReadOnlyDictionary<string, string>? FolderArt = null, IReadOnlyDictionary<string, string>? ArtPrefer = null,
                                      bool Compat = true, string? FontPath = null, string? CoverPack = null,
                                      Online.OnlineGames? OnlineGames = null, Func<byte[]?>? Diagnostics = null,
-                                     MenuMode? Mode = null, bool RestoreOtherMenu = false, string? MenuBin = null);
+                                     MenuMode? Mode = null, bool RestoreOtherMenu = false, string? MenuBin = null,
+                                     string? MenuBinSha256 = null);
 
 /// <param name="Mode">where Aether's image goes (MenuImage): null keeps the card's mode (Main on a card without Aether).</param>
 /// <param name="RestoreOtherMenu">with OtherMenu: put the user's other menu back as /autoboot.iso (InstallSources).</param>
@@ -152,7 +153,7 @@ public static class CardPipeline
                 : new Dictionary<string, string>();
             var src = new InstallSources(R("autoboot.iso"), R("LAUNCHER.BIN"), stage, R("VRTILES.BIN"),
                 File.Exists(R("LOADBG.BIN")) ? R("LOADBG.BIN") : null, File.Exists(R("BGM.MUS")) ? R("BGM.MUS") : null, themes,
-                File.Exists(R("CHEATS.PAK")) ? R("CHEATS.PAK") : null, mode, p.RestoreOtherMenu, p.MenuBin);
+                File.Exists(R("CHEATS.PAK")) ? R("CHEATS.PAK") : null, mode, p.RestoreOtherMenu, p.MenuBin, p.MenuBinSha256);
             // before anything is written: room for it all, and nothing it replaces open elsewhere (what to do, if not)
             meter?.Step("Checking free space and files", 0, canCancel: true);
             src = Music.MusicCard.ForInstall(src, card, (freeSpace ?? FreeSpace)(card));   // the menu music from this PC, when the card lacks it

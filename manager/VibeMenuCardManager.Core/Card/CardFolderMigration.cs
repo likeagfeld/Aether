@@ -54,12 +54,27 @@ public static class CardFolderMigration
 
     /// <summary>What Build/Update card writes, for the confirmation: on a card from before the Aether rename, the folder
     /// move comes first (CardFolderMigration).</summary>
-    public static string[] BuildWrites(string root)
+    /// <param name="mode">the mode installed (null: the card's own, else Main).</param>
+    /// <param name="restoreOtherMenu">OtherMenu: the user's other menu goes back from its backup (InstallSources).</param>
+    /// <param name="menuBin">the card has no /menu.bin and the official one is added (Install.OfficialMenu).</param>
+    public static string[] BuildWrites(string root, MenuMode? mode = null, bool restoreOtherMenu = false, bool menuBin = false)
     {
         var w = new List<string>();
+        var m = mode ?? MenuImage.Mode(root) ?? MenuMode.Main;
+        string menu = menuBin ? "" : "; /menu.bin is never touched";
         if (Detect(root) == CardFolderState.Old)
             w.Add("/vibemenu is renamed to /aether (your saves, favorites and settings move with it; it is backed up to this PC and checked first)");
-        w.Add("/autoboot.iso, the Aether menu (the old one is kept as a .bak copy; /menu.bin and your other files are not touched)");
+        if (m == MenuMode.Main)
+            w.Add($"/autoboot.iso (the old one kept as autoboot.iso.bak-<stamp>; no other root file is touched{menu})" +
+                  (File.Exists(System.IO.Path.Combine(root, "aether", "Aether.iso")) ? "; /aether/Aether.iso is removed" : ""));
+        else
+        {
+            w.Add($"/aether/Aether.iso (Aether, started from your other menu, which is left as it is{menu})");
+            if (MenuImage.Active(root) == MenuImage.Main) w.Add("Aether's old /autoboot.iso is kept as autoboot.iso.bak-<stamp>");
+            if (restoreOtherMenu && MenuImage.RestorableBackup(root) is string bak)
+                w.Add($"/autoboot.iso: your other menu, put back from {bak}");
+        }
+        if (menuBin) w.Add($"/menu.bin, the official Satiator menu (v{OfficialMenu.Pinned.Version}, downloaded and checked: this card has none)");
         w.Add("Aether's game list and covers (built from the games on the card) and the menu's other files in /aether");
         return [.. w];
     }

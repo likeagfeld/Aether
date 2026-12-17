@@ -43,4 +43,9 @@ public static class MenuImage
             ? Directory.EnumerateFiles(root, BackupPattern).OrderByDescending(p => p, StringComparer.Ordinal)
                        .FirstOrDefault(p => !IsAether(p)) is string b ? Path.GetFileName(b) : null
             : null;
+
+    /// <summary>OtherMenuBackup when a switch to OtherMenu could put it back: /autoboot.iso is free or Aether's own
+    /// (it moves to Alt); null otherwise (another menu already there is never replaced).</summary>
+    public static string? RestorableBackup(string root) =>
+        !File.Exists(Full(root, Main)) || IsAether(Full(root, Main)) ? OtherMenuBackup(root) : null;
 }
