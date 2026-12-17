@@ -56,6 +56,7 @@ static uint32_t s_load_game = 0x12345678u;                         /* LOAD's gam
 static uint8_t s_load_why = 2, s_bye_reason = 0xFFu;               /* LOAD's why (a room's start: 2); the last BYE's */
 static uint8_t s_pad[4];                                         /* a PAD (seq, pad BE, fields) before the next reply */
 static int s_pad_due;
+static uint8_t s_mayu_where = SB_W_IN_ROOM;                     /* MAYU's ROOM row state */
 static uint8_t s_note, s_refuse, s_ok_arg;                         /* s_ok_arg: ROOM_DO OK's arg */
 static const char *s_news = "";                                    /* ROOM's news line */
 static uint8_t s_news_seq = 1;                                   /* ROOM's note; ROOM_DO answered ERROR s_refuse */                                  /* the last POLL's touched byte */
@@ -187,9 +188,11 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
         r[7] = 2; r[8] = SB_SEAT_NONE; r[9] = 3; r[10] = s_note; r[11] = s_in_room ? 3 : 0; r[12] = 0;
         r[13] = s_in_room ? 3 : 0; k = 14;
         if (s_in_room) {
-            r[k++] = 3; r[k++] = 0; r[k++] = SB_M_HOST; r[k++] = SB_SEAT_NONE; k += lenstr(r + k, "RUDGER");
-            r[k++] = 0; r[k++] = SB_SEAT_NONE; r[k++] = 0; r[k++] = SB_SEAT_NONE; k += lenstr(r + k, "GARY");
-            r[k++] = 7; r[k++] = 1; r[k++] = 0; r[k++] = SB_SEAT_NONE; k += lenstr(r + k, "MAYU");
+            r[k++] = 3; r[k++] = 0; r[k++] = SB_M_HOST; r[k++] = SB_SEAT_NONE; r[k++] = SB_W_IN_ROOM;
+            k += lenstr(r + k, "RUDGER");
+            r[k++] = 0; r[k++] = SB_SEAT_NONE; r[k++] = 0; r[k++] = SB_SEAT_NONE; r[k++] = SB_W_IN_ROOM;
+            k += lenstr(r + k, "GARY");
+            r[k++] = 7; r[k++] = 1; r[k++] = 0; r[k++] = SB_SEAT_NONE; r[k++] = s_mayu_where; k += lenstr(r + k, "MAYU");
             r[k++] = (uint8_t)s_phase; r[k++] = 2; r[k++] = (uint8_t)(*s_news ? s_news_seq : 0);   /* phase, used, news seq, */
             k += lenstr(r + k, s_news);                                                   /* news */
             r[k++] = 0xFF; r[k++] = SB_DM_ADAPTIVE;                    /* next host, delay mode */
@@ -860,15 +863,16 @@ static void idle_is_in_the_lobby(void)
     CHECK_INT(lobby, om_glue_players(&g));                         /* nobody in a room: every counted player listed */
 }
 
-/* R11 #20 2026-12-11 (item 2, wider): every where the helper sends maps to its place. In a game (WITH_ME, WITH_OTHER)
- * or on the way back from one (RETURNING) is playing, never "in a room"; a lost or gone peer is not listed or counted
- * (switchboard's panel lists neither as a player: panel.c listed(), its LOST skip). */
+/* 2026-12-17 (the lobby showed players as in it while they redialled or played): every where the helper's status_of
+ * sends has its own place; a gone peer is not listed, an offline one is listed but not counted. */
 static void every_where_has_its_place(void)
 {
     static const struct { uint8_t where; int place; } want[] = {
         { SB_W_CONNECTING, OM_HLP_LOBBY }, { SB_W_MENU, OM_HLP_LOBBY }, { SB_W_IDLE, OM_HLP_LOBBY },
-        { SB_W_WITH_ME, OM_HLP_PLAYING }, { SB_W_WITH_OTHER, OM_HLP_PLAYING }, { SB_W_AWAY, OM_HLP_PLAYING },
-        { SB_W_SWITCHING, OM_HLP_PLAYING }, { SB_W_LOADING, OM_HLP_PLAYING }, { SB_W_RETURNING, OM_HLP_PLAYING },
+        { SB_W_WITH_ME, OM_HLP_PLAYING }, { SB_W_WITH_OTHER, OM_HLP_PLAYING }, { SB_W_AWAY, OM_HLP_OFFLINE },
+        { SB_W_SWITCHING, OM_HLP_LOADING }, { SB_W_LOADING, OM_HLP_LOADING }, { SB_W_RETURNING, OM_HLP_RETURNING },
+        { SB_W_RECONNECTING, OM_HLP_RECONNECTING }, { SB_W_OFFLINE, OM_HLP_OFFLINE }, { SB_W_LOST, OM_HLP_OFFLINE },
+        { SB_W_IN_ROOM, OM_HLP_ROOM },
     };
     om_glue_row r;
     unsigned k;
@@ -883,15 +887,44 @@ static void every_where_has_its_place(void)
     }
     reset("GARY");
     go_online();
-    g.state.n = 3;                                                 /* one lost, one gone, one in the lobby */
-    g.state.peer[0].idx = 5; strcpy(g.state.peer[0].name, "LOST"); g.state.peer[0].where = SB_W_LOST;
+    g.state.n = 3;                                                 /* one offline, one gone, one in the lobby */
+    g.state.peer[0].idx = 5; strcpy(g.state.peer[0].name, "OFF"); g.state.peer[0].where = SB_W_OFFLINE;
     g.state.peer[1].idx = 6; strcpy(g.state.peer[1].name, "GONE"); g.state.peer[1].where = SB_W_GONE;
     g.state.peer[2].idx = 7; strcpy(g.state.peer[2].name, "RT12"); g.state.peer[2].where = SB_W_MENU;
     CHECK_INT(om_glue_peer(&g, u.me, 0, 1, &r), 1);
-    CHECK_STR(r.name, "RT12");                                     /* the first listed after us */
-    CHECK_INT(om_glue_peer(&g, u.me, 0, 2, &r), 0);
+    CHECK_STR(r.name, "OFF"); CHECK_INT(r.where, OM_HLP_OFFLINE);
+    CHECK_INT(om_glue_peer(&g, u.me, 0, 2, &r), 1);
+    CHECK_STR(r.name, "RT12");
+    CHECK_INT(om_glue_peer(&g, u.me, 0, 3, &r), 0);
     for (i = listed = 0; i < 30; i++) listed += om_glue_peer(&g, u.me, 0, i, &r);
-    CHECK_INT(om_glue_players(&g), listed);                        /* "Online · 2": us and RT12 */
+    CHECK_INT(listed, 3);
+    CHECK_INT(om_glue_players(&g), 2);                             /* "Online · 2": us and RT12 */
+    g.rooms.n = 1;                                                 /* in a room: its host named from ROOMS (handle) */
+    g.rooms.room[0].handle = 9; strcpy(g.rooms.room[0].host_name, "RUDGER");
+    g.state.peer[2].where = SB_W_IN_ROOM; g.state.peer[2].game = 9;
+    CHECK_INT(om_glue_peer(&g, u.me, 0, 2, &r), 1);
+    CHECK_INT(r.where, OM_HLP_ROOM); CHECK_STR(r.host ? r.host : "", "RUDGER"); CHECK_INT(r.game, 0);
+}
+
+/* 2026-12-17: a room's member rows say what each is doing (the ROOM row's state byte): its seat's dot follows */
+static void room_rows_carry_state(void)
+{
+    int i;
+    reset("GARY");
+    go_online();
+    s_mayu_where = SB_W_RECONNECTING;
+    s_in_room = 1; s_room_gen++;
+    frames(120);
+    CHECK_INT(u.sess.in_room, 1);
+    i = om_room_find(&u.room, "MAYU");
+    CHECK_INT(i >= 0, 1);
+    if (i >= 0) CHECK_INT(u.room.m[i].st, OM_ST_RECONNECTING);
+    s_mayu_where = SB_W_WITH_OTHER; s_room_gen++;
+    frames(120);
+    if (i >= 0) CHECK_INT(u.room.m[i].st, OM_ST_PLAYING);
+    s_mayu_where = SB_W_IN_ROOM;
+    s_in_room = 0; s_room_gen++;
+    frames(60);
 }
 
 static void lobby_self_and_ready(void)
@@ -908,7 +941,7 @@ static void lobby_self_and_ready(void)
     for (i = 0; i < 30; i++) n += om_glue_peer(&g, u.me, 1, i, &r);
     CHECK_INT(n, om_glue_players(&g));                             /* the rows agree with the count */
     om_glue_peer(&g, u.me, 1, 0, &r); CHECK_INT(r.where, OM_HLP_ROOM);
-    om_glue_peer(&g, u.me, 1, 2, &r); CHECK_STR(r.name, "MAYU"); CHECK_INT(r.where, OM_HLP_PLAYING); CHECK_INT(r.idx, 7);
+    om_glue_peer(&g, u.me, 1, 2, &r); CHECK_STR(r.name, "MAYU"); CHECK_INT(r.where, OM_HLP_LOADING); CHECK_INT(r.idx, 7);
     s_in_room = 1; s_room_gen++;                                   /* in RUDGER's room: MAYU on P2 */
     frames(120);
     CHECK_INT(u.sess.in_room, 1);
@@ -1740,6 +1773,7 @@ int main(void)
     lobby_self_and_ready();
     idle_is_in_the_lobby();
     every_where_has_its_place();
+    room_rows_carry_state();
     CHECK_STR(OM_GLUE_CODE, "7926");                               /* the helper's number: room -1, shared with switchboard */
     idx_stream();
     my_games();

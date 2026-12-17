@@ -401,7 +401,7 @@ class Grace(Rooms):
         self.advance(sb.RECONNECT_SAY_S + 1)
         self.assertEqual(b.rooms.news_now()[1], "A is reconnecting...")
         self.assertEqual(b._row_where(b.peers[a.hid], True, True), (sb.W_RECONNECTING, 0))
-        self.assertEqual(self.row(b, "A")[0][0], sb.W_RETURNING)             # a Saturn knows "Returning"
+        self.assertEqual(self.row(b, "A")[0][0], sb.W_RECONNECTING)          # a Saturn shows "Reconnecting"
         self.advance(sb.GONE_LEAVE_S + 10)                                     # past the old two minutes
         self.assertTrue(a.in_lobby)
         self.assertEqual((a.rooms.mine, a.rooms.hosting()), (rid, True))
@@ -939,7 +939,7 @@ class StartFlow(Rooms):
         b.touch()
         self.advance(sb.IDLE_LEAVE_S + 60, dt=1.0)              # nobody presses anything for eleven minutes
         self.assertEqual((a.lobby_state(), b.lobby_state()), (sb.LB_IN, sb.LB_IN))
-        self.assertEqual(self.row(a, "B")[0][0], sb.W_IDLE)     # still shown idle
+        self.assertEqual(self.row(a, "B")[0][0], sb.W_IN_ROOM)  # still shown in the room
         self.assertEqual(sorted(self.seats(a)[:2]), ["A", "B"])
         self.assertEqual(a.rooms.start(), (0, 2))               # the host starts from the page: both play
         self.assertEqual(a.rooms.room().start["plays"], [a.hid, b.hid])
@@ -1164,7 +1164,8 @@ class Saturn(Rooms):
         rows = body[14:]
         self.assertEqual((total, n), (2, 2))
         self.assertEqual(rows[:4], bytes([a_idx, 0, sb.M_HOST, sb.SEAT_NONE]))
-        self.assertEqual(rows[6:10], bytes([0, 1, 0, sb.SEAT_NONE]))      # us: idx 0, P2
+        self.assertEqual(rows[4], sb.W_IN_ROOM)
+        self.assertEqual(rows[7:12], bytes([0, 1, 0, sb.SEAT_NONE, sb.W_IN_ROOM]))      # us: idx 0, P2
         state = hb.handle(cb, sb.T_POLL, 5, b"\0\0")
         sbody = sb.Decoder().feed(state)[0][2]
         gens = sbody[-3:-1]
@@ -1922,9 +1923,9 @@ class E2E(test_e2e.LobbyE2E):
         t, _, body = s.ask(sb.T_ROOM_Q, b"\0")
         rows, off = [], 14
         for _ in range(body[13]):
-            idx, seat, fl, req = body[off:off + 4]
-            name = body[off + 5:off + 5 + body[off + 4]].decode()
-            off += 5 + body[off + 4]
+            idx, seat, fl, req, where = body[off:off + 5]
+            name = body[off + 6:off + 6 + body[off + 5]].decode()
+            off += 6 + body[off + 5]
             rows.append((name, seat))
         return rows
 

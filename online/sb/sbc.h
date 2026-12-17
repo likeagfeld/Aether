@@ -55,7 +55,8 @@ enum { SB_F_FINDING = 0x01, SB_F_FIND_NONE = 0x04, SB_F_FIND_ERROR = 0x08, SB_F_
 
 /* Where a peer is; SWITCHING: it picked `game` and is changing discs. */
 enum { SB_W_CONNECTING = 0, SB_W_MENU = 1, SB_W_WITH_ME = 2, SB_W_WITH_OTHER = 3, SB_W_AWAY = 4, SB_W_LOST = 5,
-       SB_W_GONE = 6, SB_W_SWITCHING = 7, SB_W_LOADING = 8, SB_W_IDLE = 9, SB_W_RETURNING = 10 };
+       SB_W_GONE = 6, SB_W_SWITCHING = 7, SB_W_LOADING = 8, SB_W_IDLE = 9, SB_W_RETURNING = 10,
+       SB_W_RECONNECTING = 11, SB_W_IN_ROOM = 12, SB_W_OFFLINE = 13 };
 
 /* Row flags: ours toward a peer (i_ready), and theirs toward us (they_ready). */
 enum { SB_R_ASKED = 0x01, SB_R_PARTNER = 0x02, SB_R_READY = 0x04 };
@@ -159,6 +160,7 @@ typedef struct {
 typedef struct {
     uint8_t idx, seat, flags, req;    /* seat: 0-based, SB_SEAT_NONE watching, SB_SEAT_INVITED; req: seat asked for */
     uint8_t line;                     /* its place in the wait line (1: next), 0: not waiting */
+    uint8_t where;                    /* SB_W_*: in the room, loading, playing, returning, reconnecting, offline */
     char    name[13];
     uint16_t ping;                    /* ms, SB_PING_NONE: unknown (ours, the invited, a helper that sends none) */
     uint8_t ready;                    /* 1: Ready (SB_RO_READY); sb_room_t.n_ready 0: a helper without it */

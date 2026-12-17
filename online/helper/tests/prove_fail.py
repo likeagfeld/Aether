@@ -554,6 +554,13 @@ MUTATIONS = [
      "        if r.seats[seat] and r.seats[seat][0] != me:\n            return E_SEAT, 0\n", ""),
     (PY, "rooms: a granted request does not move", "            self._move(r, hid, seat)\n        self._changed(r, \"%s P%d for %s\"",
      "            pass\n        self._changed(r, \"%s P%d for %s\""),
+    (PY, "where: a room member reads as in the lobby", "        return W_IN_ROOM, self.rooms.handle(r.rid)", "        return where, game"),
+    (PY, "where: off the call is never offline", "(W_RECONNECTING if p.absent < AWAY_GRACE_S else W_OFFLINE)",
+     "W_RECONNECTING"),
+    (PY, "where: a room start is not loading", "            return W_LOADING, r.game\n", "            return W_IN_ROOM, r.game\n"),
+    (PY, "where: a lost helper is not offline", "        if where == W_LOST:\n            return W_OFFLINE, 0\n", ""),
+    (PY, "where: ROOM rows carry no state", "W_PLAYING if where == W_WITH_OTHER else where]",
+     "W_IN_ROOM]"),
     (PY, "library: a start with a seat that lacks the game", "        if lack:\n            r.count_end = None\n",
      "        if False:\n            r.count_end = None\n"),
     (PY, "library: a game a member lacks is taken", "        lack = self.lacking(r, game) if game else []", "        lack = []"),
@@ -1113,6 +1120,8 @@ def main():
                 mods = ["test_lobby"]
             elif what.startswith("rooms:"):
                 mods = ["test_rooms"]
+            elif what.startswith("where:"):
+                mods = ["test_room_rules.Status", "test_rooms", "test_lobby.StockGuard"]
             elif what.startswith("library:"):
                 mods = ["test_lite"]
             elif what.startswith("roster:"):

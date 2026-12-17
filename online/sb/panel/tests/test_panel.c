@@ -141,8 +141,59 @@ static void test_returning_row(void)
     fake.st.lobby = SB_LB_IN;
     fake_peer(1, "MAC", SB_W_RETURNING, 0);
     CHECK(panel_poll(&P) == 1, "poll");
-    CHECK(row_of(" MAC   Returning") >= 0, "no Returning row");
-    if (row_of(" MAC   Returning") < 0) dump();
+    CHECK(row_of(" MAC   Returning...") >= 0, "no Returning row");
+    if (row_of(" MAC   Returning...") < 0) dump();
+}
+
+static const char* counted(const char* label, int n);
+static void host_room(void);
+
+static void test_status_words(void)
+{
+    start("lobby rows: each player's status in words (2026-12-17: shown in the lobby while redialling or playing)");
+    fake.st.lobby = SB_LB_IN;
+    fake_peer(1, "AAA", SB_W_MENU, BM);
+    fake_peer(2, "BBB", SB_W_RECONNECTING, 0);
+    fake_peer(3, "CCC", SB_W_OFFLINE, 0);
+    fake_peer(4, "DDD", SB_W_WITH_OTHER, DH);
+    fake_peer(5, "EEE", SB_W_LOADING, DH);
+    fake_peer(6, "FFF", SB_W_RETURNING, 0);
+    fake_peer(7, "GGG", SB_W_AWAY, 0);
+    fake_peer(8, "HHH", SB_W_LOST, 0);
+    fake_game(DH, SB_GAME_HERE | SB_GAME_PLAYABLE, "DIE HARD ARCADE");
+    CHECK(panel_poll(&P) == 1, "poll");
+    static const char* const want[] = {
+        "In the lobby", "Players here: you + 8",
+        " AAA   In lobby", " BBB   Reconnecting...", " CCC   Offline", " DDD   Playing DIE HARD ARCADE",
+        " EEE   Loading DIE HARD ARCADE", " FFF   Returning...", " GGG   Offline", " HHH   Offline",
+    };
+    draw();
+    for (int i = 0; i < 10; i++) CHECK(row_of(want[i]) >= 0, "no row '%s'", want[i]);
+    if (row_of(" BBB   Reconnecting...") < 0) dump();
+
+    start("lobby rows: a player in a room names its host (the row's game: the room's handle)");
+    fake_rooms_on();
+    fake.st.lobby = SB_LB_IN;
+    fake_peer(1, "MAC", SB_W_IN_ROOM, 3);
+    fake_peer(2, "PEER", SB_W_WITH_OTHER, DH);
+    fake_room(3, SB_RF_PLAYING, DH, 8, "PEER", 2);
+    fake_game(DH, SB_GAME_HERE | SB_GAME_PLAYABLE, "DIE HARD ARCADE");
+    CHECK(panel_poll(&P) == 1, "poll");
+    choose(counted("Players", 2));
+    static const char* const pl[] = { "Players here: you + 2", " MAC   In PEER's room", " PEER  Playing DIE HARD ARCADE",
+                                      "Back" };
+    expect_rows(pl, 4);
+
+    start("room rows: a member away from the room says why (the ROOM row's state)");
+    host_room();
+    fake_member(1, 1, 0, "MAC")->where = SB_W_RECONNECTING;
+    fake_member(2, 2, 0, "PEER")->where = SB_W_OFFLINE;
+    CHECK(panel_poll(&P) == 1, "poll");
+    char t1[40], t2[40];
+    snprintf(t1, sizeof(t1), "%-*s%s", PANEL_ROW_W - 12, " P2 MAC", "RECONNECTING");
+    snprintf(t2, sizeof(t2), "%-*s%s", PANEL_ROW_W - 7, " P3 PEER", "OFFLINE");
+    CHECK(row_of(t1) >= 0 && row_of(t2) >= 0, "the marks");
+    if (row_of(t1) < 0) dump();
 }
 
 static void test_lobby_rows(void)
@@ -154,7 +205,7 @@ static void test_lobby_rows(void)
         "In the lobby",
         "Players here: you + 4",
         " MAC      Idle",
-        " PEER     Off",
+        " PEER     Offline",
         " BOT3     Loading DIE HARD ARCA",       /* a row is 31 characters */
         " SATIATOR In lobby",
         "Your online games",
@@ -238,7 +289,7 @@ static void test_ask_prompt(void)
     start("ask: Accept/Decline pops up once over any screen, and closes if they cancel");
     lobby_of_four();
     CHECK(panel_poll(&P) == 1, "poll");
-    choose(" PEER     Off");
+    choose(" PEER     Offline");
     CHECK(P.screen == PANEL_S_PLAYER, "player screen");
     fake.st.peer[0].they_ready = SB_R_THEY_ASKED;
     CHECK(panel_poll(&P) == 1, "poll");
@@ -2314,6 +2365,7 @@ static void test_lite_no_menu_row(void)
 int main(void)
 {
     test_lobby_rows();
+    test_status_words();
     test_returning_row();
     test_pages();
     test_partner_games();

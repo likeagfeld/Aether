@@ -1071,13 +1071,13 @@ class Lobby(LobbyE2E):
         with s0.lock:                               # P0's Saturn resets: the call stays up, nothing is sent
             time.sleep(sb.PRESENT_S + 2)
             r, _ = s1.state()
-            self.assertEqual(r["P0"][1], sb.W_AWAY)
+            self.assertEqual(r["P0"][1], sb.W_RECONNECTING)     # Offline after AWAY_GRACE_S
         s0.keep_polling()
         s1.lobby_until(lambda r, t: r["P0"][1] == sb.W_SWITCHBOARD, 5, "P0 back in the menu")
         n = len(self.mm.log)
         h0.stop(signal.SIGTERM)                     # the first one in: every other link was made through it
         for h, s in g[1:]:
-            s.lobby_until(lambda r, t: r["P0"][1] == sb.W_LOST, 5, "P0's helper stopped")
+            s.lobby_until(lambda r, t: r["P0"][1] == sb.W_OFFLINE, 5, "P0's helper stopped")
         time.sleep(3)
         names = {"P%d" % i for i in range(1, 6)}
         for i, (h, s) in enumerate(g[1:], 1):

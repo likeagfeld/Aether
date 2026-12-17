@@ -763,7 +763,7 @@ class StockGuard(Lobby):
         self.until(lambda: self.meshed([a, b]), 20, "linked")
         a.set_present(False)
         self.advance(1.5)
-        self.assertEqual(self.row(b, "A")[0][0], sb.W_AWAY)
+        self.assertEqual(self.row(b, "A")[0][0], sb.W_RECONNECTING)     # Offline after AWAY_GRACE_S
         a.set_present(True)
         self.advance(1.5)
         self.assertEqual(self.row(b, "A")[0][0], sb.W_SWITCHBOARD)

@@ -134,16 +134,25 @@ const char *om_idx_at(om_idx_cur *c, int i, uint32_t *id)
     return c->title;
 }
 
-/* a peer the lobby lists: lost or gone is not a player (switchboard's panel the same: panel.c listed(), its LOST skip) */
-static int listed(const sb_peer_t *p) { return p->idx && p->name[0] && p->where != SB_W_LOST && p->where != SB_W_GONE; }
+/* a peer the lobby lists: gone is not (an offline one is, until the helper drops it after its grace) */
+static int listed(const sb_peer_t *p) { return p->idx && p->name[0] && p->where != SB_W_GONE; }
+static int offline(uint8_t w) { return w == SB_W_LOST || w == SB_W_GONE || w == SB_W_OFFLINE || w == SB_W_AWAY; }
 
 uint8_t om_glue_players(const om_glue *g)
-{   /* STATE's total counts every peer, other pages too: less the lost or gone rows this page shows */
+{   /* STATE's total counts every peer, other pages too: less the offline or gone rows this page shows */
     int k, n;
     if (g->st != OM_GS_ONLINE) return 0;
     for (n = g->state.n + 1, k = 0; k < SB_MAX_PEERS && k < g->state.n; k++)
-        n -= g->state.peer[k].idx && (g->state.peer[k].where == SB_W_LOST || g->state.peer[k].where == SB_W_GONE);
+        n -= g->state.peer[k].idx && offline(g->state.peer[k].where);
     return (uint8_t)n;
+}
+
+static const char *room_host(const om_glue *g, uint32_t handle)
+{   /* the host's name of the room with that ROOMS handle; 0: not listed */
+    int i;
+    for (i = 0; handle && i < g->rooms.n && i < SB_MAX_ROOMS; i++)
+        if (g->rooms.room[i].handle == handle) return g->rooms.room[i].host_name;
+    return 0;
 }
 
 int om_glue_peer(const om_glue *g, const char *me, int in_room, int i, om_glue_row *r)
@@ -153,6 +162,7 @@ int om_glue_peer(const om_glue *g, const char *me, int in_room, int i, om_glue_r
     if (!i) {
         r->name = me;
         r->where = in_room ? OM_HLP_ROOM : OM_HLP_LOBBY;
+        r->host = in_room ? room_host(g, g->rhandle) : 0;
         return 1;
     }
     for (k = 0; k < SB_MAX_PEERS && k < g->state.n; k++) {
@@ -162,13 +172,15 @@ int om_glue_peer(const om_glue *g, const char *me, int in_room, int i, om_glue_r
         r->idx = p->idx;
         r->game = p->game;
         r->ping = p->ping;
-        switch (p->where) {                    /* R11 #20 2026-12-11: every where its place, none "in a room" by default */
-        case SB_W_CONNECTING: case SB_W_MENU: case SB_W_IDLE:
-            r->where = OM_HLP_LOBBY; break;
-        case SB_W_WITH_ME: case SB_W_WITH_OTHER: case SB_W_AWAY: case SB_W_SWITCHING: case SB_W_LOADING:
-        case SB_W_RETURNING:                   /* in a game, or on the way back from one */
-            r->where = OM_HLP_PLAYING; break;
-        default:                               /* a where this build does not know is no sign of a room */
+        switch (p->where) {                    /* the helper's status_of: one place each */
+        case SB_W_IN_ROOM:
+            r->where = OM_HLP_ROOM; r->host = room_host(g, p->game); r->game = 0; break;   /* game: the handle */
+        case SB_W_WITH_ME: case SB_W_WITH_OTHER: r->where = OM_HLP_PLAYING; break;
+        case SB_W_SWITCHING: case SB_W_LOADING: r->where = OM_HLP_LOADING; break;
+        case SB_W_RETURNING: r->where = OM_HLP_RETURNING; break;
+        case SB_W_RECONNECTING: r->where = OM_HLP_RECONNECTING; break;
+        case SB_W_AWAY: case SB_W_LOST: case SB_W_OFFLINE: r->where = OM_HLP_OFFLINE; break;
+        default:                               /* CONNECTING, MENU, IDLE, or a where this build does not know */
             r->where = OM_HLP_LOBBY; break;
         }
         return 1;
@@ -264,6 +276,15 @@ void om_glue_room_of(const sb_room_t *s, om_room *r)
         } else                                             /* an older helper: our own choice, kept by name */
             for (k = 0; k < nr && m->st == OM_ST_NOT_READY && m->role == OM_RM_PLAYER; k++)
                 if (!strcmp(rd[k], m->name)) m->st = OM_ST_READY;
+        switch (w->where) {                                /* the helper's ROOM row state, where it says more */
+        case SB_W_WITH_ME: case SB_W_WITH_OTHER: m->st = OM_ST_PLAYING; break;
+        case SB_W_LOADING: case SB_W_SWITCHING: m->st = OM_ST_LOADING; break;
+        case SB_W_RETURNING: m->st = OM_ST_RETURNING; break;
+        case SB_W_RECONNECTING: m->st = OM_ST_RECONNECTING; break;
+        case SB_W_AWAY: case SB_W_LOST: case SB_W_OFFLINE: m->st = OM_ST_OFFLINE; break;
+        case SB_W_IN_ROOM: if (m->st == OM_ST_PLAYING) m->st = OM_ST_NOT_READY; break;   /* here, not in the game */
+        default: break;
+        }
         m->ping = w->ping;
         if (w->flags & SB_M_HOST) r->host = (uint8_t)j;
     }

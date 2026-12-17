@@ -682,6 +682,7 @@ static void lobby_of(void)
         o->idx = w.idx;
         o->ping = w.ping;
         o->where = w.where;                                 /* OM_HLP_* and OM_ODP_* agree (onui.h) */
+        o->host = w.host;
         s_l.np++;
     }
     s_l.game = s_g.rhandle ? title_of(s_g.rgame, 0) : 0;   /* a guest's room head and the chip (art audit) */

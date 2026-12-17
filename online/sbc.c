@@ -535,16 +535,17 @@ bool sbc_room(sb_room_t* out)
         }
         int off = 14;
         for (int i = 0; i < r[13]; i++) {
-            if (off + 5 > got || r[off + 4] > 12 || off + 5 + r[off + 4] > got) return false;
+            if (off + 6 > got || r[off + 5] > 12 || off + 6 + r[off + 5] > got) return false;
             if (out->n < SB_ROOM_ROWS) {
                 sb_member_t* m = &out->row[out->n++];
                 m->idx = r[off];
                 m->seat = r[off + 1];
                 m->flags = r[off + 2];
                 m->req = r[off + 3];
-                get_str(m->name, 12, r + off + 4, got - off - 4);
+                m->where = r[off + 4];
+                get_str(m->name, 12, r + off + 5, got - off - 5);
             }
-            off += 5 + r[off + 4];
+            off += 6 + r[off + 5];
         }
         if (off + 2 <= got) { out->phase = r[off]; out->used = r[off + 1] ? r[off + 1] : out->seats; }
         if (off + 4 <= got) { out->news_seq = r[off + 2]; get_str(out->news, SB_NEWS_MAX, r + off + 3, got - off - 3); }

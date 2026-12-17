@@ -151,20 +151,42 @@ static void learn_titles(panel_t* p)
     }
 }
 
+static const char* room_host(const panel_t* p, const sb_room_entry_t* e);
+
 static void where_text(panel_t* p, pb_t* s, const sb_peer_t* q)
 {
     switch (q->where) {
-    case SB_W_MENU:       ps(s, q->game ? panel_title(p, q->game) : "In lobby"); break;
+    case SB_W_MENU:       ps(s, "In lobby"); break;
     case SB_W_WITH_ME:    ps(s, "Playing with you"); break;
     case SB_W_WITH_OTHER: ps(s, "Playing "); if (q->game) ps(s, panel_title(p, q->game)); break;
-    case SB_W_AWAY:       ps(s, "Off"); break;
     case SB_W_SWITCHING:  ps(s, "Picked "); ps(s, panel_title(p, q->game)); break;
     case SB_W_LOADING:    ps(s, "Loading "); if (q->game) ps(s, panel_title(p, q->game)); break;
     case SB_W_IDLE:       ps(s, "Idle"); break;
-    case SB_W_RETURNING:  ps(s, "Returning"); break;
-    case SB_W_LOST:       ps(s, "Lost"); break;
+    case SB_W_RETURNING:  ps(s, "Returning..."); break;
+    case SB_W_RECONNECTING: ps(s, "Reconnecting..."); break;
+    case SB_W_IN_ROOM: {
+        const sb_room_entry_t* e = room_entry(p, (uint8_t)q->game);     /* game: the room's handle */
+        ps(s, "In ");
+        ps(s, e ? room_host(p, e) : "a room");
+        if (e) ps(s, "'s room");
+        break;
+    }
+    case SB_W_AWAY: case SB_W_LOST: case SB_W_OFFLINE: ps(s, "Offline"); break;
     default:              ps(s, "Joining"); break;
     }
+}
+
+/* A room row's status word (the helper's ROOM row state), else 0: in the room. */
+static const char* where_mark(const sb_member_t* m)
+{
+    switch (m->where) {
+    case SB_W_WITH_ME: case SB_W_WITH_OTHER: return "PLAYING";
+    case SB_W_LOADING: case SB_W_SWITCHING: return "LOADING";
+    case SB_W_RETURNING: return "RETURNING";
+    case SB_W_RECONNECTING: return "RECONNECTING";
+    case SB_W_AWAY: case SB_W_LOST: case SB_W_OFFLINE: return "OFFLINE";
+    }
+    return 0;
 }
 
 static int invited_here(const panel_t* p, uint8_t idx)
@@ -510,9 +532,10 @@ static const char* member_mark(const panel_t* p, const sb_member_t* m, char* buf
     pb(&s, buf, size);
     if (m->flags & SB_M_LOADING) ps(&s, "LOADING");
     else if (m->flags & SB_M_LOADED) ps(&s, "READY");
+    else if (m->flags & SB_M_LOST) ps(&s, "OFFLINE");
+    else if (where_mark(m) && m->where != SB_W_WITH_ME && m->where != SB_W_WITH_OTHER) ps(&s, where_mark(m));
     else if (m->flags & SB_M_HOST) ps(&s, "HOST");
     else if (m->flags & SB_M_NO_GAME) ps(&s, "NO GAME");
-    else if (m->flags & SB_M_LOST) ps(&s, "LOST");
     else if ((m->flags & SB_M_WANTS) && m->req != SB_SEAT_NONE) { ps(&s, "WANTS P"); pnum(&s, m->req + 1u); }
     else if (m->idx == p->room.next) ps(&s, "NEXT HOST");
     return buf;
@@ -522,12 +545,19 @@ static const char* member_mark(const panel_t* p, const sb_member_t* m, char* buf
 static int room_playing(const panel_t* p);
 static int used_seats(const panel_t* p);
 
+static int away(const sb_member_t* m)
+{
+    return m->where == SB_W_RETURNING || m->where == SB_W_RECONNECTING || m->where == SB_W_OFFLINE ||
+           m->where == SB_W_AWAY || m->where == SB_W_LOST;
+}
+
 /* m's state dot, as Aether's seat_dot: the host gold, ready green, playing amber, out dim */
 static uint8_t mdot(const panel_t* p, const sb_member_t* m, int out)
 {
     const sb_peer_t* q = m->idx ? find_peer(p, m->idx) : 0;
     if (m->flags & SB_M_HOST) return PANEL_DOT_HOST;
-    if (out || (m->flags & (SB_M_NO_GAME | SB_M_LOST))) return PANEL_DOT_OUT;
+    if (out || (m->flags & (SB_M_NO_GAME | SB_M_LOST)) || away(m)) return PANEL_DOT_OUT;
+    if (m->where == SB_W_WITH_ME || m->where == SB_W_WITH_OTHER) return PANEL_DOT_PLAYING;
     if (room_playing(p) && m->seat < used_seats(p) && q && (q->where == SB_W_WITH_ME || q->where == SB_W_WITH_OTHER))
         return PANEL_DOT_PLAYING;
     if ((m->flags & SB_M_LOADED) || (p->room.n_ready && m->ready && p->room.phase == SB_PH_IDLE)) return PANEL_DOT_READY;
@@ -886,6 +916,17 @@ static void lite_news(panel_t* p, char* out, int size)
     }
 }
 
+/* A Lite row's status word, right-aligned, when the member is away from the room; its column (0: none). */
+static int lite_mark(pb_t* s, const sb_member_t* m)
+{
+    const char* w = where_mark(m);
+    if (!w || m->where == SB_W_WITH_ME || m->where == SB_W_WITH_OTHER) return 0;
+    pto(s, PANEL_ROW_W - (int)strlen(w));
+    int at = s->n;
+    ps(s, w);
+    return at;
+}
+
 /* Every place a row, in Aether's order: the seats, the waiting area's button, the places, the host's settings. */
 static void lite_room_rows(panel_t* p)
 {
@@ -902,7 +943,7 @@ static void lite_room_rows(panel_t* p)
         pnum(&s, (unsigned)i + 1);
         ps(&s, i < 9 ? "  " : " ");
         ps(&s, m ? mname(p, m) : "Open");
-        if (m) decor(p, m, 0, i >= used_seats(p));
+        if (m) decor(p, m, lite_mark(&s, m), i >= used_seats(p));
         if (!m) grey_last(p);
     }
     const char* w = lwait_label(p);
@@ -911,7 +952,7 @@ static void lite_room_rows(panel_t* p)
         pb_t s = add(p, pl[k]->seat == SB_SEAT_INVITED ? R_LINV : R_MEMBER, pl[k]->idx);
         if (pl[k]->line) { pnum(&s, (unsigned)++at); ps(&s, "   "); }
         ps(&s, mname(p, pl[k]));
-        decor(p, pl[k], 0, 0);
+        decor(p, pl[k], lite_mark(&s, pl[k]), 0);
     }
     if (i_host(p)) {
         line(p, R_RPRIV, 0, r->flags & SB_RF_PRIVATE ? "ROOM Private" : "ROOM Public");
@@ -1055,7 +1096,8 @@ static void member_rows(panel_t* p)
 /* Where a player is, for the invite list. */
 static void player_where(panel_t* p, pb_t* s, const sb_peer_t* q)
 {
-    for (int i = 0; p->rooms_on && p->have_rooms && i < p->rooms.n; i++)
+    int idle = q->where == SB_W_IN_ROOM || q->where == SB_W_MENU || q->where == SB_W_IDLE;
+    for (int i = 0; idle && p->rooms_on && p->have_rooms && i < p->rooms.n; i++)
         for (int k = 0; k < p->rooms.room[i].n_idx; k++)
             if (p->rooms.room[i].idx[k] == q->idx) {
                 ps(s, "In ");
@@ -1078,7 +1120,7 @@ static void invite_rows(panel_t* p)
     for (int pass = 0; pass < 2; pass++)            /* players in no room and in no game first */
         for (int i = 0; p->have_st && i < p->st.n; i++) {
             const sb_peer_t* q = &p->st.peer[i];
-            if (!listed(q) || q->where == SB_W_LOST) continue;
+            if (!listed(q) || q->where == SB_W_LOST || q->where == SB_W_OFFLINE) continue;
             if (member(p, q->idx)) { members += !pass; continue; }
             if (free_player(p, q) == pass) continue;
             int invited = 0;

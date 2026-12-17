@@ -378,7 +378,8 @@ static uint8_t lobby_free(const om_odlobby *l)
 }
 uint8_t om_ondraw_lobby_players(const om_odlobby *l) { return (uint8_t)(l->nr + 1u); }
 typedef char od_flags_agree[OM_ODR_PRIVATE == OM_HLF_PRIVATE && OM_ODR_PLAYING == OM_HLF_PLAYING &&
-                            OM_ODP_ROOM == OM_HLP_ROOM && OM_ODP_PLAYING == OM_HLP_PLAYING ? 1 : -1];
+                            OM_ODP_ROOM == OM_HLP_ROOM && OM_ODP_PLAYING == OM_HLP_PLAYING &&
+                            OM_ODP_OFFLINE == OM_HLP_OFFLINE ? 1 : -1];
 static int top_of(int sel, int vis) { return sel >= vis ? sel - vis + 1 : 0; }
 static void sbar(int x1, int y0, int y1, int top, int n, int vis)
 {   /* a list's scroll thumb at its right edge when it scrolls, as the popups' (pdraw.c thumb) */
@@ -490,9 +491,19 @@ static const char *set_val(const om_onui *u, int i)
 
 static const char *peer_line(const om_odpeer *p, char *t)
 {
-    if (p->where == OM_ODP_LOBBY) return "In the lobby";
-    cat(cat(t, p->where == OM_ODP_PLAYING ? "Playing " : "In "), p->what ? p->what : "a room");
-    return t;
+    switch (p->where) {
+    case OM_ODP_LOBBY: return "In the lobby";
+    case OM_ODP_RETURNING: return "Returning...";
+    case OM_ODP_RECONNECTING: return "Reconnecting...";
+    case OM_ODP_OFFLINE: return "Offline";
+    case OM_ODP_ROOM:
+        if (p->host) cat(cat(cat(t, "In "), p->host), "'s room");
+        else cat(cat(t, "In "), p->what ? p->what : "a room");
+        return t;
+    default:
+        cat(cat(t, p->where == OM_ODP_LOADING ? "Loading " : "Playing "), p->what ? p->what : "a game");
+        return t;
+    }
 }
 
 static int list_row(const om_onui *u, const om_odlobby *l, int i, om_odrow *r, char *t)
@@ -519,8 +530,9 @@ static int list_row(const om_onui *u, const om_odlobby *l, int i, om_odrow *r, c
     case OM_SC_PLAYERS:
         if (i >= l->np) return 0;
         r->a = l->p[i].name; r->b = peer_line(&l->p[i], t); r->kind = RK_AVATAR;
-        r->tg = l->p[i].where == OM_ODP_LOBBY ? "FREE" : l->p[i].where == OM_ODP_PLAYING ? "PLAYING" : 0;
-        r->tc = l->p[i].where == OM_ODP_LOBBY ? RGB(0xC8F5DB) : RGB(0xFFD9A0);
+        r->tg = l->p[i].where == OM_ODP_LOBBY ? "FREE" : l->p[i].where == OM_ODP_PLAYING ? "PLAYING" :
+                l->p[i].where == OM_ODP_LOADING ? "LOADING" : l->p[i].where == OM_ODP_OFFLINE ? "OFFLINE" : 0;
+        r->tc = l->p[i].where == OM_ODP_LOBBY ? RGB(0xC8F5DB) : l->p[i].where == OM_ODP_OFFLINE ? c[C_DIM] : RGB(0xFFD9A0);
         return 1;
     default:
         return 0;
@@ -629,8 +641,9 @@ static void eye(int x, int y, uint16_t f)
 static uint16_t seat_dot(const om_room *r, int m)
 {   /* a seat's state: the host gold, ready green, playing amber, left / idle dim, else none (0) */
     int st = r->m[m].st;
-    return (uint8_t)m == r->host ? RGB(0xF5C542) : st == OM_ST_READY ? c[C_GRN] : st == OM_ST_PLAYING ? c[C_AMB] :
-           st == OM_ST_LEFT || st == OM_ST_IDLE ? c[C_DIM] : 0;
+    return (uint8_t)m == r->host ? RGB(0xF5C542) : st == OM_ST_READY ? c[C_GRN] :
+           st == OM_ST_PLAYING || st == OM_ST_LOADING ? c[C_AMB] :
+           st == OM_ST_LEFT || st == OM_ST_IDLE || st >= OM_ST_RETURNING ? c[C_DIM] : 0;
 }
 /* one seat: the bar when selected, "P1  NAME" (ours in the pale accent; sideways when selected and long), the state
  * dot, the ping column */

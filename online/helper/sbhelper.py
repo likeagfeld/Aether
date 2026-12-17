@@ -106,7 +106,9 @@ F_RESULTS = F_FIND_NONE | F_FIND_ERROR | F_FIND_KNOWN | F_FIND_FOUND
 W_CONNECTING, W_SWITCHBOARD, W_WITH_ME, W_WITH_OTHER, W_AWAY, W_LOST, W_GONE, W_SWITCHING = 0, 1, 2, 3, 4, 5, 6, 7
 W_LOADING, W_IDLE = 8, 9    # STATE to a lobby Saturn only; INFO says them with lobby flags
 W_RETURNING = 10            # ... it left a game for the room and is on its way back (INFO: X_RETURNING)
-W_RECONNECTING = 11         # the page only (a Saturn is sent W_RETURNING): its call dropped, its room is held
+W_RECONNECTING = 11         # its Saturn's call dropped (its room is held), or it left the call less than AWAY_GRACE_S ago
+W_IN_ROOM, W_OFFLINE = 12, 13   # a lobby Saturn's STATE and ROOM rows only (status_of)
+AWAY_GRACE_S = 30.0         # a Saturn off the call reads Reconnecting this long, then Offline
 W_PLAYING = W_WITH_ME
 
 # STATE row flags for a lobby Saturn (bytes 6 and 7): ours toward them, then theirs toward us
@@ -1351,9 +1353,41 @@ class Links:
             body += bytes([len(shown)]) + b"".join(struct.pack(">H", self.ping_ms(p)) for p in shown)
         return body
 
+    def status_of(self, hid, switching=True):
+        """(where, game) a lobby Saturn shows for that player: lobby, room (game: the room's handle), loading, playing,
+        returning, reconnecting or offline. A room's start counts as loading for its included members until their game
+        says so."""
+        if hid == self.hid:
+            if self.returning:
+                return W_RETURNING, 0
+            where, game = self._where_out(), self.local["game"]
+            if where == W_AWAY:
+                return W_RECONNECTING, 0
+            if self.loading:
+                where, game = W_LOADING, self.want or game
+        else:
+            p = self.peers.get(hid)
+            if p is None:
+                return W_OFFLINE, 0
+            where, game = self._row_where(p, switching, True)
+            if where == W_AWAY:
+                return (W_RECONNECTING if p.absent < AWAY_GRACE_S else W_OFFLINE), 0
+        if where == W_LOST:
+            return W_OFFLINE, 0
+        if where not in (W_CONNECTING, W_SWITCHBOARD, W_IDLE):
+            return where, game
+        r = self.rooms.room_of(hid)
+        if r is None:
+            return where, game
+        if r.start and r.phase != PH_IDLE and hid in self.rooms._included(r.start):
+            return W_LOADING, r.game
+        return W_IN_ROOM, self.rooms.handle(r.rid)      # the room's ROOMS handle: the Saturn names its host
+
     def _state_row(self, p, switching, lobby, partner, now):
-        where, game = self._row_where(p, switching, lobby)
-        where = W_RETURNING if where == W_RECONNECTING else where
+        if lobby:
+            where, game = self.status_of(p.hid, switching)
+        else:
+            where, game = self._row_where(p, switching, lobby)
         if lobby:
             mine = ((R_ASKED if self.ask == p.hid else 0) | (R_PARTNER if partner is p else 0) |
                     (R_READY if self.ready_for == p.hid else 0))
@@ -7803,8 +7837,10 @@ class Rooms:
         out = []
         for h, seat in rows:
             idx = self._idx(h)
+            where = self.L.status_of(h)[0]
             out.append(bytes([0xFF if idx is None else idx, seat, r.mflags.get(h, 0) if seat != SEAT_INVITED else 0,
-                              r.requests.get(h, SEAT_NONE)]) + _pack_str(self.name_of(h, r), 12))
+                              r.requests.get(h, SEAT_NONE), W_PLAYING if where == W_WITH_OTHER else where]) +
+                       _pack_str(self.name_of(h, r), 12))
         return out
 
     def _seat_shown(self, r, seat):
