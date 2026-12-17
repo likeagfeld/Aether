@@ -148,6 +148,7 @@ static void sd_gap(void)
 }
 
 #include "nlpower.h"
+#include "onboot.h"
 #define NL_SF     (*(volatile uint8_t *)0x20100063u)
 #define NL_COMREG (*(volatile uint8_t *)0x2010001Fu)
 #define NL_UART(r) (*(volatile uint8_t *)(0x25895001u + 4u * (r)))   /* saturn-io's window 0x25895001, stride 4 */
@@ -266,6 +267,14 @@ void ss_main(void)
     g_om_trip = (uint8_t)om_sd_trip_probe();             /* 0.2: a cheat trip's working folder, then "/" (sd.h) */
     om_fw_capture();                                     /* judged once SETTINGS.INI is known (folders.c) */
     om_sd_gap = sd_gap;                                  /* before any SD write (sd.h) */
+    {   /* the boot after a room's game: straight on to the room (folders.c clears ret=1) */
+        char b[32];
+        uint32_t n;
+        int clr;
+        om_card_return = !om_sd_read_all("/aether/ONLINE.INI", b, sizeof b, &n) &&
+                         om_onboot(b, n, 1, 0, &clr) == OM_OB_BACK;
+        if (om_card_return) om_istl_quick();
+    }
     om_boot_step_begin(OM_BT_LIBRARY);
     om_satfs_set_progress(scan_progress);
     rc = om_card_load(&g_card, &g_bufs, status, NULL);   /* paced by the loading screen (yield.h, interstitial.c) */
