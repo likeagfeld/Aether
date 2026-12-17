@@ -6,6 +6,7 @@
 - Lobby and rooms over a NetLink or XBAND modem and a DreamPi or PC (14,400 bps): everyone starts together and returns to the room afterwards.
 - Games: Saturn Bomberman, Winter Heat 4P, Die Hard Arcade 2P, Guardian Heroes (R11's switchboard discs).
 - Play, watch or wait for the next game; public or private rooms; a phone page for seat swaps.
+- Back from a room's game, Aether goes straight to the room without re-checking the game list.
 - No dialling at power-on unless **Go online at start** is on.
 
 ### On the console
