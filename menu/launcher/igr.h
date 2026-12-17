@@ -33,6 +33,11 @@
                                            * nor green 0x0200 (G16 only: may read as black); the stub's Reset Selector
                                            * pool word, so no new literal */
 #define OM_IGR_COL_SYSRES   0xFFFFu       /* white: the SYSRES fallback */
+/* held CAP_HOLD frames before SYSRES when a step failed every try, stage colours or not */
+#define OM_IGR_COL_F_API    0x03FFu       /* yellow: Satiator API mode (E000, MPEG version 2) */
+#define OM_IGR_COL_F_OPEN   0x11FFu       /* orange: LAUNCHER.BIN's open (the Seek FAD 0xFFFFFF pool word) */
+#define OM_IGR_COL_F_SEEK   0x7500u       /* blue: the seek past its header (the Abort File pool word) */
+#define OM_IGR_COL_F_READ   0x03E0u       /* green: a read, or the body's size is not the armed one */
 uint32_t om_igr_bios_execdmp_of(uint32_t v);
 
 /* A stub armed with body size 0 resets the console as before. */

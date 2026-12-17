@@ -11,6 +11,7 @@
 ### On the console
 - The game list updates itself at start-up, including games inside folders.
 - Faster start-up and launches; long names scroll.
+- In-game reset (A+B+C+Start) tries the way back to Aether up to three times. If it still cannot, the screen holds a colour for two seconds before the console resets: yellow (Satiator not answering), orange (LAUNCHER.BIN not opened), blue (its seek), green (its read).
 
 ### Aether Card Manager
 - **Set up Aether Online** installs and updates the helper on a DreamPi or this computer.

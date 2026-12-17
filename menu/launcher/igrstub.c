@@ -81,6 +81,9 @@ extern char om_igr_path[];
 #define CAP_CMOK    60u                /* a Satiator command accepted */
 #define CAP_FLAG    300u               /* its completion flag (EFLS/EHST/DRDY/MPED) */
 #define CAP_GONE    300u
+#define CAP_SETTLE  30u                /* between LAUNCHER.BIN tries */
+#define CAP_HOLD    120u               /* a failed step's colour before SYSRES */
+#define TRIES       3u                 /* API mode (relaunch.h OM_RELAUNCH_TRIES), and LAUNCHER.BIN's load */
 #define POLLS       60000u             /* poll backstop per frame of cap */
 #define POLLS_SHIFT 16                 /* the same, about, as a shift */
 #define SMPC_FRAMES 10u
@@ -97,7 +100,7 @@ extern char om_igr_path[];
 
 /* The stub's state lives at a fixed address in the ST-040 master-stack range (HWF-20), below the stub's own stack
  * (r15 = 0x06002000): the stub must fit the 1,352 B logo area. */
-typedef struct { uint32_t frames, fcap; uint16_t prev; } igr_ctx;
+typedef struct { uint32_t fcap; uint16_t prev; } igr_ctx;
 #ifdef IGR_HOST_TEST
 igr_ctx igr_t_ctx;
 #define CTX (&igr_t_ctx)
@@ -105,13 +108,12 @@ igr_ctx igr_t_ctx;
 #define CTX ((igr_ctx *)0x06001000u)
 #endif
 
-static IGR_ONCE int tick(void)        /* 1 on a V-BLANK-IN edge since the last call; counts it */
+static IGR_ONCE int tick(void)        /* 1 on a V-BLANK-IN edge since the last call */
 {
     igr_ctx *c = CTX;
     uint16_t v = (uint16_t)(R16(TVSTAT) & 8u);
     int e = v && !c->prev;
     c->prev = v;
-    if (e) c->frames++;
     return e;
 }
 
@@ -119,24 +121,20 @@ static IGR_ONCE int tick(void)        /* 1 on a V-BLANK-IN edge since the last c
  * The cap, lim frames, is the step's own (no shared budget). */
 static IGR_TEXT int wait_for(int kind, uint32_t mask, uint32_t lim)
 {
-    igr_ctx *c = CTX;
-    uint32_t start = c->frames, n = 0, s;
-    for (;;) {
+    uint32_t n = lim << POLLS_SHIFT;
+    do {
         if (kind == 0) {
             if (R16(HIRQ) & mask) return 0;
-        } else if (R16(HIRQ) & CMOK) {             /* no command pending: CR1 holds the periodic report */
-            s = (uint32_t)(R16(CR1) >> 8);       /* PERI (0x20) set, code OPEN (6) or NODISC (7); REJECT 0xFF fails */
-            if ((s & 0x2Eu) == 0x26u)
-                return 0;
+        } else if ((R16(HIRQ) & CMOK) && ((R16(CR1) >> 8) & 0x2Eu) == 0x26u) {
+            return 0;                  /* no command pending: CR1 holds the periodic report, PERI with OPEN or NODISC */
         }
-        (void)tick();
-        if (c->frames - start >= lim || ++n > lim << POLLS_SHIFT)
-            return -1;
-    }
+        lim -= (uint32_t)tick();
+    } while (lim && --n);
+    return -1;
 }
 
-/* satiator.c exec_cmd: -1 = no CMOK, -2 = CMOK but not the wanted flag. c34 is CR3:CR4. The flag cap is CTX->fcap:
- * CAP_QUIET while quiescing the CD block, CAP_FLAG for the Satiator commands. */
+/* satiator.c exec_cmd: 0, or -1 when CMOK or the wanted flag (CMOK for none) did not come. c34 is CR3:CR4. The flag
+ * cap is CTX->fcap: CAP_QUIET while quiescing the CD block, CAP_FLAG for the Satiator commands. */
 static IGR_TEXT int exec(uint32_t c1, uint32_t c2, uint32_t c34, uint32_t wait)
 {
     uint32_t fcap = CTX->fcap;
@@ -146,8 +144,7 @@ static IGR_TEXT int exec(uint32_t c1, uint32_t c2, uint32_t c34, uint32_t wait)
     W16(CR3, (uint16_t)(c34 >> 16));
     W16(CR4, (uint16_t)c34);
     if (wait_for(0, CMOK, fcap < CAP_CMOK ? fcap : CAP_CMOK)) return -1;
-    if (wait && wait_for(0, wait, fcap)) return -2;
-    return 0;
+    return wait_for(0, wait, fcap);
 }
 
 /* satiator.c buffer_xfer: op 0x9100 sends len bytes from p (then two zero words), 0x9200 reads len bytes to p */
@@ -169,7 +166,7 @@ static IGR_TEXT int xfer(uint32_t op, uint32_t p, uint32_t len)
 /* satiator.c simplecall + get_check_stat: the status byte (0 = done), or -1; CR2-CR4 hold the result */
 static IGR_TEXT int call(uint32_t c1, uint32_t c2, uint32_t c4)
 {
-    if (exec(c1, c2, c4, MPED) || exec(OP(0x9000u), 0, 0, 0)) return -1;
+    if (exec(c1, c2, c4, MPED) || exec(OP(0x9000u), 0, 0, CMOK)) return -1;
     return R16(CR1) >> 8;
 }
 
@@ -183,23 +180,19 @@ static IGR_TEXT void smpc_idle(void)
 /* Lines are counted on TVSTAT's HBLANK bit (VCNT only moves when the counters latch). */
 static IGR_TEXT void smpc(uint8_t cmd)
 {
-    uint32_t n, k;
-    uint16_t last, v;
+    uint32_t n, k, last, v;
     smpc_idle();
     if (R8(SMPC_SR) & 0x20u) {
         W8(SMPC_IREG0, 0x40u);
         smpc_idle();
     }
-    for (n = 0; n < 20u * POLLS && !tick(); n++)   /* the next V-BLANK-IN */
-        ;
-    last = 0;                                       /* then 6 HBLANK-IN edges: 6 lines */
-    for (n = 0, k = 0; n < LINE_POLLS && k < SYSRES_LINES; n++) {
-        v = (uint16_t)(R16(TVSTAT) & 4u);
-        if (v && !last) k++;
-        last = v;
-    }
+    (void)wait_for(0, 0, 1);                        /* the next V-BLANK-IN */
+    last = 0;                                       /* then 6 HBLANK-IN edges (11 changes from 0): 6 lines */
+    for (n = LINE_POLLS, k = 2u * SYSRES_LINES - 1u; k && --n; last = v)
+        if ((v = R16(TVSTAT) & 4u) != last) k--;
     W8(SMPC_SF, 1u);
     W8(SMPC_COMREG, cmd);
+    smpc_idle();
 }
 
 /* SYSRES, again every frame until the console resets (a busy SMPC must not leave the stub spinning) */
@@ -229,12 +222,12 @@ static IGR_ONCE void screen(void)
 }
 
 #if !OM_IGR_TEST
-/* The return without a reset. */
-static IGR_ONCE int to_launcher(void)
+/* The return without a reset; else the colour of the step that failed every try (0: not armed). */
+static IGR_ONCE uint32_t to_launcher(void)
 {
-    uint32_t n = om_igr_ret[0], dst = LW_BODY, got, fd;
+    uint32_t n = om_igr_ret[0], dst, got, fd, col, t = TRIES;
     if (!n)
-        return -1;                     /* not armed with a body size */
+        return 0;                      /* not armed with a body size */
     STAGE(OM_IGR_COL_LOAD);
     W16(VDP1_PTMR, 0);
     W32(SCU_D0EN, 0);
@@ -244,22 +237,32 @@ static IGR_ONCE int to_launcher(void)
     W32(SCU_IMS, 0xBFFFu);             /* every SCU source masked, none pending */
     W32(SCU_IST, 0);
     smpc(SMPC_SSHOFF);
-    smpc_idle();
-    if (xfer(OP(0x9100u), PATH, OM_IGR_RET_PATH_B) || call(OP(0xA000u), 1u, OM_IGR_RET_PATH_B))   /* s_open, FA_READ */
-        return -1;
-    fd = R16(CR4) & 0xFFu;
-    if (call(OP(0xA200u) | fd, 0, OM_IGR_RET_OFF) == 0) {                           /* s_seek past the header */
-        while (n) {                                                              /* s_read, 2 KB at a time */
-            if (call(OP(0xA300u) | fd, 0, READ_B)) break;
-            got = R16(CR4);
-            if (got - 1u >= n || xfer(OP(0x9200u), dst, got)) break;
-            dst += got;
-            n -= got;
+    for (;;) {
+        n = om_igr_ret[0];
+        dst = LW_BODY;
+        col = OM_IGR_COL_F_OPEN;
+        if (xfer(OP(0x9100u), PATH, OM_IGR_RET_PATH_B) || call(OP(0xA000u), 1u, OM_IGR_RET_PATH_B))   /* s_open */
+            goto next;
+        fd = R16(CR4) & 0xFFu;
+        col = OM_IGR_COL_F_SEEK;
+        if (call(OP(0xA200u) | fd, 0, OM_IGR_RET_OFF) == 0) {                       /* s_seek past the header */
+            col = OM_IGR_COL_F_READ;
+            while (n) {                                                          /* s_read, 2 KB at a time */
+                if (call(OP(0xA300u) | fd, 0, READ_B)) break;
+                got = R16(CR4);
+                if (got - 1u >= n || xfer(OP(0x9200u), dst, got)) break;
+                dst += got;
+                n -= got;
+            }
         }
+        (void)call(OP(0xA100u) | fd, 0, 0);                                         /* s_close */
+        if (!n)
+            break;
+next:
+        if (!--t)
+            return col;
+        (void)wait_for(0, 0, CAP_SETTLE);
     }
-    (void)call(OP(0xA100u) | fd, 0, 0);                                             /* s_close */
-    if (n)
-        return -1;
     n = LW_MARK;
 #ifndef IGR_HOST_TEST
     __asm__("" : "+r"(n));             /* one base for both longs: one pool literal (room for the stage colours) */
@@ -269,7 +272,7 @@ static IGR_ONCE int to_launcher(void)
 #ifdef IGR_HOST_TEST
     W8(CCR, 0x11u);
     igr_t_jump(0x06000000u, OM_IGR_RET_LOAD);
-    return 0;
+    return 1;
 #else
     W8(CCR, 0x11u);                    /* CP | CE: no stale line for the body (HWF-13) */
     __asm__ volatile("ldc %0,vbr\n\tjmp @%1\n\tnop" : : "r"(0x06000000u), "r"(OM_IGR_RET_LOAD) : "memory");
@@ -281,21 +284,26 @@ static IGR_ONCE int to_launcher(void)
 IGR_TEXT void om_igr_run(void)
 {
     igr_ctx *c = CTX;
-    c->frames = 0;
+    uint32_t col = OM_IGR_COL_F_API, t;
     c->fcap = CAP_QUIET;
     c->prev = (uint16_t)(R16(TVSTAT) & 8u);
     W16(SCSP_MVOL, (uint16_t)(R16(SCSP_MVOL) & ~0x000Fu));
     screen();
     (void)wait_for(0, CMOK, CAP_IDLE);                            /* a command the game left pending */
     (void)exec(0x7500u, 0, 0, EFLS);                   /* Abort File */
-    (void)exec(0x0600u, 0, 0, 0);                      /* End Data Transfer */
-    (void)exec(0x11FFu, OP(0xFFFFu), 0x00FFFFFFu, 0);      /* Seek to FAD 0xFFFFFF = pause (CDDA) */
+    (void)exec(0x0600u, 0, 0, CMOK);                     /* End Data Transfer */
+    (void)exec(0x11FFu, OP(0xFFFFu), 0x00FFFFFFu, CMOK);     /* Seek to FAD 0xFFFFFF = pause (CDDA) */
     (void)exec(0x48FCu, 0, 0, ESEL);                   /* Reset Selector, all */
     c->fcap = CAP_FLAG;
     STAGE(OM_IGR_COL_SAT);
-    if (exec(OP(0xE000u), 0x0000u, 0x00C105E7u, EFLS) != -1) {   /* -1: no Satiator answered */
-        if (exec(0x0100u, 0, 0, 0) == 0 && (R16(CR3) & 0xFFu) == 2u)
-            (void)exec(0x0400u, 0x0001u, 0x040Fu, 0);
+    for (t = TRIES; t; t--) {                                      /* s_mode(s_api), as relaunch.c */
+        if (exec(OP(0xE000u), 0x0000u, 0x00C105E7u, EFLS))
+            t = 1;                                                 /* a timeout: no retry */
+        else if (exec(0x0100u, 0, 0, CMOK) == 0 && (R16(CR3) & 0xFFu) == 2u)   /* MPEG version 2: a Satiator */
+            break;
+    }
+    if (t) {
+        (void)exec(0x0400u, 0x0001u, 0x040Fu, CMOK);
         if (!xfer(OP(0x9100u), 0, 0))
             (void)call(OP(0xAD00u), 0, 0); /* s_emulate("") (-6 expected, igr=e) */
         (void)wait_for(1, 0, CAP_GONE);
@@ -312,9 +320,16 @@ IGR_TEXT void om_igr_run(void)
 #endif
         return;
 #else
-        if (to_launcher() == 0)
+        col = to_launcher();
+#ifdef IGR_HOST_TEST
+        if (col == 1)
             return;                    /* the host test's jump; on the Saturn it does not come back */
 #endif
+#endif
+    }
+    if (col) {
+        W16(BKCOLOR, (uint16_t)col);
+        (void)wait_for(0, 0, CAP_HOLD);
     }
     sysres();
 }

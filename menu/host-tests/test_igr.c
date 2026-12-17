@@ -2,8 +2,9 @@
  * the fake register bank below): it quiesces the CD block and stops the Satiator's emulation as libsatiator would
  * (progress.md "HARDWARE, igr=e round 2"), every wait bounded; then, armed with a body size, it stops the game's DMA,
  * DSP and slave, reads LAUNCHER.BIN's body into LWRAM, leaves the return marker and jumps to the launcher with the BIOS
- * VBR -- no SYSRES, no NEON/NEOFF, no A-bus register -- and on any failure resets the console as before. Also the IP
- * check (igrcheck.c) and the window placement. BSD-3-Clause. */
+ * VBR -- no SYSRES, no NEON/NEOFF, no A-bus register. API mode and the load are tried three times; a step that fails
+ * every try holds its colour, then the console resets. Also the IP check (igrcheck.c) and the window placement.
+ * BSD-3-Clause. */
 #include "th.h"
 #include "igr.h"
 
@@ -26,6 +27,7 @@ static struct {
     uint8_t smpc_w[MAXLOG][2]; int nsmpc;     /* (register offset, value) */
     uint16_t colors[MAXLOG]; int ncolor;
     int col_cmd[MAXLOG], col_ev[MAXLOG], col_sysres[MAXLOG];   /* commands, event counter, SYSRESes at each paint */
+    uint32_t col_tv[MAXLOG];
     uint8_t sf;
     uint32_t tv_at_sysres[16]; int nsysres;
     uint16_t last_hclr, bgon, bktau, bktal;
@@ -34,8 +36,11 @@ static struct {
     uint16_t flag_pending; uint32_t flag_at; uint8_t flag_op;
     /* the card's LAUNCHER.BIN: header + body, the open file's place, what a read left in the buffer */
     uint8_t file[FILE_MAX]; uint32_t file_len, pos, buf_at, buf_len, buf_rd;
-    uint8_t open_err, seek_err, read_err_at;  /* FR_* for s_open, s_seek; the read (1-based) that errs, 0 none */
-    int nreads, open_fd, closed;
+    uint8_t open_err, seek_err, read_err_at;  /* FR_* for s_open, s_seek; the read (1-based, per open) that errs, 0 none */
+    int err_tries;            /* the opens whose open/seek/read err as above (0: every one) */
+    int ver_bad;              /* MPEG version answers of 1 before the Satiator's 2 (-1: always) */
+    int nreads, nreads_open, nopen, nver, open_fd, closed;
+    uint32_t open_tv[8];
     uint8_t lw[FILE_MAX + 16]; uint32_t lw_hi;   /* LWRAM from 0x00200000, written cache-through; highest byte + 1 */
     uint32_t mark[2]; int nmark;
     uint32_t scu[0x30]; int vdp1_ptmr, nscu;
@@ -126,15 +131,22 @@ static void status_for(uint16_t prev, uint16_t prev_c4)
         F.periodic = 1;                                         /* then the drive reports on its own */
         F.cr1_reads = 0;
     } else if (op == 0xA0) {
-        F.cr1_resp = (uint16_t)(F.open_err << 8);
+        int bad = !F.err_tries || F.nopen < F.err_tries;
+        F.nopen++;
+        F.nreads_open = 0;
+        F.cr1_resp = (uint16_t)((bad ? F.open_err : 0) << 8);
         F.cr4_resp = (uint16_t)F.open_fd;
     } else if (op == 0xA2) {
-        F.cr1_resp = (uint16_t)(F.seek_err << 8);
+        F.cr1_resp = (uint16_t)(((!F.err_tries || F.nopen <= F.err_tries) ? F.seek_err : 0) << 8);
         F.pos = prev_c4;
     } else if (op == 0xA3) {
         uint32_t left = F.file_len > F.pos ? F.file_len - F.pos : 0, n = prev_c4 < left ? prev_c4 : left;
         F.nreads++;
-        if (F.read_err_at && F.nreads == F.read_err_at) { F.cr1_resp = 0x0100u; return; }   /* FR_DISK_ERR */
+        F.nreads_open++;
+        if (F.read_err_at && F.nreads_open == F.read_err_at && (!F.err_tries || F.nopen <= F.err_tries)) {
+            F.cr1_resp = 0x0100u;                                  /* FR_DISK_ERR */
+            return;
+        }
         F.buf_at = F.pos; F.buf_len = n; F.buf_rd = 0;
         F.pos += n;
         F.cr4_resp = (uint16_t)n;
@@ -165,8 +177,12 @@ void igr_t_wr16(uint32_t a, uint16_t v)
         if (!F.satiator) return;
         op = (uint16_t)(F.cr[0] >> 8);
         F.hirq |= 0x0001u;                                      /* CMOK */
-        if (op == 0x01) F.cr[2] = 0x0002u;                      /* MPEG version 2: a Satiator */
+        if (op == 0x01) {                                       /* MPEG version 2: a Satiator */
+            F.cr[2] = (F.ver_bad < 0 || F.nver < F.ver_bad) ? 0x0001u : 0x0002u;
+            F.nver++;
+        }
         if (op == 0xA0 && !F.ev_open) F.ev_open = ++F.ev;
+        if (op == 0xA0 && F.nopen < 8) F.open_tv[F.nopen] = F.tv_reads;
         if (op == 0x90 && F.ncmd >= 2) status_for(F.cmd[F.ncmd - 2][0], F.cmd[F.ncmd - 2][3]);
         if (F.no_flags) return;
         {
@@ -190,6 +206,7 @@ void igr_t_wr16(uint32_t a, uint16_t v)
     case 0x25E7FFFEu:
         if (F.ncolor < MAXLOG) {
             F.col_cmd[F.ncolor] = F.ncmd; F.col_ev[F.ncolor] = ++F.ev; F.col_sysres[F.ncolor] = F.nsysres;
+            F.col_tv[F.ncolor] = F.tv_reads;
             F.colors[F.ncolor++] = v;
         }
         return;
@@ -309,33 +326,45 @@ static void check_screen(void)
 }
 
 /* B (R11 #20 2026-12-12, TEMPORARY): the back screen per stage -- red from screen() (the CD quiesce), light blue just
- * before the first Satiator command (E000), magenta once armed for LAUNCHER.BIN's load (before the DMA stop; it was
- * cyan 0xFFE0, too like the light blue on a TV, then green 0x0200, G16 only, which may read as black), white just before the first SYSRES. The values as literals, so a
- * changed igr.h colour fails here. Off (OM_IGR_STAGE_COLOURS 0): the one black write, as before. */
+ * before the first Satiator command (E000), magenta once armed for LAUNCHER.BIN's load (before the DMA stop), white
+ * just before the first SYSRES. A step that failed every try holds its own colour HOLD frames first (always, stage
+ * colours or not). The values as literals, so a changed igr.h colour fails here. */
 enum { P_RETURN, P_NOT_ARMED, P_NO_SATIATOR, P_LOAD_FAIL };
-static void check_colours(int path)
+#define C_API  0x03FFu                        /* yellow: Satiator API mode not confirmed */
+#define C_OPEN 0x11FFu                        /* orange: LAUNCHER.BIN not opened */
+#define C_SEEK 0x7500u                        /* blue: the seek past its header refused */
+#define C_READ 0x03E0u                        /* green: a read failed, or the file's size is not the armed one */
+#define HOLD 120u
+static void check_colours(int path, uint16_t fail)
 {
-    static const uint16_t seq[4][4] = {
+    static const uint16_t seq[4][3] = {
         { 0x001F, 0xFF80, 0x48FC },                         /* red, light blue, magenta */
         { 0x001F, 0xFF80, 0xFFFF },                         /* red, light blue, white */
-        { 0x001F, 0xFF80, 0xFFFF },
-        { 0x001F, 0xFF80, 0x48FC, 0xFFFF },
+        { 0x001F, 0xFF80 },
+        { 0x001F, 0xFF80, 0x48FC },
     };
-    int n = path == P_LOAD_FAIL ? 4 : 3, i;
-    if (!OM_IGR_STAGE_COLOURS) {
-        CHECK_INT(F.ncolor, 1);
-        CHECK_INT(F.colors[0], 0);
-        return;
-    }
+    uint16_t want[5];
+    int n = path == P_RETURN || path == P_NOT_ARMED ? 3 : path == P_NO_SATIATOR ? 2 : 3, i;
+    memcpy(want, seq[path], sizeof seq[path]);
+    if (!OM_IGR_STAGE_COLOURS) { want[0] = 0; n = 1; }
+    if (fail) want[n++] = fail;
+    if (fail && OM_IGR_STAGE_COLOURS) want[n++] = 0xFFFF;
     CHECK_INT(F.ncolor, n);
-    for (i = 0; i < n && i < F.ncolor; i++) CHECK_INT(F.colors[i], seq[path][i]);
+    for (i = 0; i < n && i < F.ncolor; i++) CHECK_INT(F.colors[i], want[i]);
     if (F.ncolor < n) return;
+    for (i = 0; i < n; i++) CHECK_INT(F.col_sysres[i], 0);  /* every paint before the first SYSRES */
+    if (fail) {                                             /* held, after the last command, then SYSRES */
+        i = OM_IGR_STAGE_COLOURS ? n - 2 : n - 1;
+        CHECK_INT(F.col_cmd[i], F.ncmd);
+        CHECK(F.nsysres && (F.tv_at_sysres[0] - F.col_tv[i]) / FRAME >= HOLD);
+        CHECK(F.nsysres && (F.tv_at_sysres[0] - F.col_tv[i]) / FRAME <= HOLD + 3u);
+    }
+    if (!OM_IGR_STAGE_COLOURS) return;
     CHECK_INT(F.col_cmd[0], 0);                             /* red: before the quiesce's first command */
     CHECK_INT(F.col_cmd[1], NQUIET);                        /* light blue: after the quiesce, before E000 */
     CHECK_INT(F.cmd[NQUIET][0], 0xE000);
     if (path == P_RETURN || path == P_LOAD_FAIL)            /* magenta: before the DMA stop and the open */
         CHECK(F.col_ev[2] < F.ev_dma && F.ev_dma);
-    for (i = 0; i < n; i++) CHECK_INT(F.col_sysres[i], 0);  /* every paint before the first SYSRES */
     if (path != P_RETURN) CHECK_INT(F.col_cmd[n - 1], F.ncmd);   /* white: after the last command */
 }
 
@@ -486,6 +515,33 @@ static void check_failed_return(void)
     check_sysres(0, 1);
 }
 
+static int count_cmd(uint16_t cr1)
+{
+    int i, k = 0;
+    for (i = 0; i < F.ncmd; i++) k += F.cmd[i][0] == cr1;
+    return k;
+}
+
+/* the return after a retry: the body whole, marked, the launcher entered, nothing reset; each try a settle apart */
+#define SETTLE 30u
+static void check_retried(uint32_t body, int opens)
+{
+    uint32_t o;
+    int i;
+    CHECK_INT(F.nopen, opens);
+    for (o = 0; o < body; o++)
+        if (F.lw[o] != F.file[OM_IGR_RET_OFF + o]) { CHECK_INT(o, -1); break; }
+    CHECK_INT(F.mark[0], OM_IGR_RET_MAGIC);
+    CHECK_INT(F.jumps, 1);
+    CHECK_INT(F.jpc, OM_IGR_RET_LOAD);
+    CHECK_INT(F.nsysres, 0);
+    CHECK_INT(count_cmd(0xE000), 1);
+    CHECK_INT(F.nsmpc, 2);                          /* one SSHOFF, however many tries */
+    for (i = 1; i < opens && i < 8; i++)          /* V-BLANK edges, not whole frames */
+        CHECK(F.open_tv[i] - F.open_tv[i - 1] >= (SETTLE - 1u) * FRAME);
+    check_colours(P_RETURN, 0);
+}
+
 int main(void)
 {
     static uint8_t ip[0x8000];
@@ -496,7 +552,7 @@ int main(void)
     om_igr_run();
     check_return(5000);
     check_screen();
-    check_colours(P_RETURN);
+    check_colours(P_RETURN, 0);
     reset_fake(1, 5, 0);                            /* a body that is not whole longs: the last word's spare bytes */
     card_file(4097, 4097);
     om_igr_run();
@@ -514,33 +570,55 @@ int main(void)
     check_screen();
     CHECK_INT(F.nscu, 0); CHECK_INT(F.vdp1_ptmr, 0);
     check_sysres(0, 0);
-    check_colours(P_NOT_ARMED);                     /* never green: nothing to load */
+    check_colours(P_NOT_ARMED, 0);                  /* nothing to load: no failure colour */
     CHECK(frames_to_sysres() <= 5u);                /* nothing waits to a cap: SYSRES within a few frames */
 
-    /* the card has no LAUNCHER.BIN: s_open answers FR_NO_FILE; no close, SYSRES */
+    /* the card has no LAUNCHER.BIN: s_open answers FR_NO_FILE three times, a settle apart; no close; orange, SYSRES */
     reset_fake(1, 5, 0);
     card_file(5000, 5000);
     F.open_err = 4;
     om_igr_run();
-    CHECK_INT(F.ncmd, NQUIET + NWANT + 3);
+    CHECK_INT(F.ncmd, NQUIET + NWANT + 3 * 3);
+    CHECK_INT(F.nopen, 3);
     CHECK_INT(F.closed, 0);
+    CHECK(F.open_tv[2] - F.open_tv[1] >= (SETTLE - 1u) * FRAME);
     check_failed_return();
-    check_colours(P_LOAD_FAIL);
+    check_colours(P_LOAD_FAIL, C_OPEN);
+    /* ... refused once (2026-12-14/17 hardware: resets after the magenta load stage): the next try loads */
+    reset_fake(1, 5, 0);
+    card_file(5000, 5000);
+    F.open_err = 4; F.err_tries = 1;
+    om_igr_run();
+    check_retried(5000, 2);
+    CHECK_INT(F.closed, 1);
+    reset_fake(1, 5, 0);                            /* refused twice: the third and last try loads */
+    card_file(5000, 5000);
+    F.open_err = 4; F.err_tries = 2;
+    om_igr_run();
+    check_retried(5000, 3);
+    reset_fake(1, 5, 0);                            /* refused three times: no fourth */
+    card_file(5000, 5000);
+    F.open_err = 4; F.err_tries = 3;
+    om_igr_run();
+    CHECK_INT(F.nopen, 3);
+    check_failed_return();
+    check_colours(P_LOAD_FAIL, C_OPEN);
 
     /* a LAUNCHER.BIN shorter than the one that armed the stub (the card changed): the read comes up short */
     reset_fake(1, 5, 0);
     card_file(3000, 5000);
     om_igr_run();
-    CHECK_INT(F.closed, 1);
+    CHECK_INT(F.closed, 3);
     check_failed_return();
-    check_colours(P_LOAD_FAIL);
+    check_colours(P_LOAD_FAIL, C_READ);
     /* ... longer: the last read brings more than is left */
     reset_fake(1, 5, 0);
     card_file(6000, 5000);
     om_igr_run();
-    CHECK_INT(F.closed, 1);
+    CHECK_INT(F.closed, 3);
     CHECK(F.lw_hi <= 4096u);                        /* nothing past the armed size was written */
     check_failed_return();
+    check_colours(P_LOAD_FAIL, C_READ);
     /* the seek refused: closed, nothing read */
     reset_fake(1, 5, 0);
     card_file(5000, 5000);
@@ -548,16 +626,30 @@ int main(void)
     om_igr_run();
     CHECK_INT(F.nreads, 0);
     CHECK_INT(F.lw_hi, 0);
-    CHECK_INT(F.closed, 1);
+    CHECK_INT(F.closed, 3);
     check_failed_return();
-    /* a read error on the second read */
+    check_colours(P_LOAD_FAIL, C_SEEK);
+    reset_fake(1, 5, 0);                            /* ... refused once: closed, then the next try loads */
+    card_file(5000, 5000);
+    F.seek_err = 1; F.err_tries = 1;
+    om_igr_run();
+    check_retried(5000, 2);
+    CHECK_INT(F.closed, 2);
+    /* a read error on the second read of every try */
     reset_fake(1, 5, 0);
     card_file(5000, 5000);
     F.read_err_at = 2;
     om_igr_run();
-    CHECK_INT(F.closed, 1);
+    CHECK_INT(F.closed, 3);
+    CHECK_INT(F.nopen, 3);
     check_failed_return();
-    check_colours(P_LOAD_FAIL);
+    check_colours(P_LOAD_FAIL, C_READ);
+    reset_fake(1, 5, 0);                            /* ... of the first try only: the body read again, whole */
+    card_file(5000, 5000);
+    F.read_err_at = 2; F.err_tries = 1;
+    om_igr_run();
+    check_retried(5000, 2);
+    CHECK_INT(F.closed, 2);
 
     /* Hulk (2026-11-25, intermittent): a busy Satiator -- the stop's MPED after 200 frames, the disc gone 20 frames
      * later. Each Satiator step waits for its own answer; the return only after the disc has gone. */
@@ -587,22 +679,53 @@ int main(void)
     CHECK_INT(F.smpc_w[2][0], 0x1F); CHECK_INT(F.smpc_w[2][1], 0x03);
     CHECK_INT(F.jumps, 1);
 
-    reset_fake(1, 5, 0);                            /* CMOK but no completion flags: every flag wait to its cap */
+    reset_fake(1, 5, 0);                            /* CMOK but no completion flags: API mode never confirmed */
     F.no_flags = 1;
     card_file(5000, 5000);
     om_igr_run();
-    CHECK(F.ncmd >= NQUIET + 3);
-    /* quiesce 20 + API 300 + stop (EHST 300) + disc gone 300 + the open's buffer write (EHST 300): bounded */
-    CHECK(frames_to_sysres() >= 1215u && frames_to_sysres() <= 1240u);
-    CHECK_INT(F.nsysres, 5);
-    CHECK_INT(F.jumps, 0);
+    CHECK_INT(F.ncmd, NQUIET + 1);
+    /* quiesce 20 + E000's EFLS 300 + the yellow hold: bounded */
+    CHECK(frames_to_sysres() >= 440u && frames_to_sysres() <= 446u);
+    check_sysres(0, 0);
+    check_colours(P_NO_SATIATOR, C_API);
 
     reset_fake(1, 5, 0);                            /* the game left a command pending that never completes */
     F.hirq = 0;
     F.no_flags = 1;
     om_igr_run();
-    CHECK(frames_to_sysres() <= 1260u);
+    CHECK(frames_to_sysres() <= 460u);
     CHECK_INT(F.nsysres, 5);
+
+    /* 2026-12-14 review: E000 accepted (CMOK) but its EFLS never came was taken for a Satiator; now it is a failure,
+     * as libsatiator's s_mode, and nothing is sent to the card */
+    reset_fake(1, 5, 0);
+    card_file(5000, 5000);
+    F.slow[0xE0] = 100000u;
+    om_igr_run();
+    CHECK_INT(F.ncmd, NQUIET + 1);
+    CHECK_INT(F.nopen, 0);
+    check_sysres(0, 0);
+    check_colours(P_NO_SATIATOR, C_API);
+
+    /* the MPEG version not 2 (s_mode's is_satiator_present): API mode again, up to three tries, as relaunch.c */
+    reset_fake(1, 5, 0);
+    card_file(5000, 5000);
+    F.ver_bad = 2;
+    om_igr_run();
+    CHECK_INT(count_cmd(0xE000), 3);
+    CHECK_INT(count_cmd(0x0100), 3);
+    CHECK_INT(count_cmd(0x0400), 1);                /* the drive stopped once, after the version check passed */
+    CHECK_INT(F.jumps, 1);
+    CHECK_INT(F.nsysres, 0);
+    reset_fake(1, 5, 0);                            /* ... never 2: no stop, no emulation command, no open */
+    card_file(5000, 5000);
+    F.ver_bad = -1;
+    om_igr_run();
+    CHECK_INT(count_cmd(0xE000), 3);
+    CHECK_INT(F.ncmd, NQUIET + 6);
+    CHECK_INT(F.nopen, 0);
+    check_sysres(0, 0);
+    check_colours(P_NO_SATIATOR, C_API);
 
     reset_fake(0, -1, 0);                           /* no Satiator, no CD answer at all: still SYSRES */
     card_file(5000, 5000);
@@ -611,8 +734,8 @@ int main(void)
     CHECK_INT(F.cmd[NQUIET][0], 0xE000);
     check_screen();
     check_sysres(0, 0);
-    check_colours(P_NO_SATIATOR);
-    CHECK(frames_to_sysres() <= 115u);              /* idle 10 + 4 x 10 + E000 60 */
+    check_colours(P_NO_SATIATOR, C_API);
+    CHECK(frames_to_sysres() <= 115u + HOLD + 3u);  /* idle 10 + 4 x 10 + E000 60, the hold */
 
     /* the BIOS's own SYS_EXECDMP, recorded for a lid exit only when it points into the BIOS ROM */
     CHECK_INT(om_igr_bios_execdmp_of(0x0000186Cu), 0x0000186Cu);   /* BIOS 1.01 */
