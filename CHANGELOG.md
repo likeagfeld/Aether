@@ -9,6 +9,7 @@
 - No dialling at power-on unless **Go online at start** is on.
 - A room offers only the games everyone in it has (a Lite disc has just its own game), and a start that seats someone without the game is refused with their name.
 - Every player shows what they are doing: In the lobby, In someone's room, Loading or Playing a game, Returning..., Reconnecting... or Offline.
+- In a room, **Z** (on a Lite disc, **C**) shows the room list without leaving your room; **B** goes back.
 
 ### On the console
 - The game list updates itself at start-up, including games inside folders.

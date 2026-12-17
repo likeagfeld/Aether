@@ -967,7 +967,9 @@ static void lite_room_rows(panel_t* p)
 static void lite_join_rows(panel_t* p, const sb_room_entry_t* e)
 {
     pb_t s;
-    if (e->flags & SB_RF_INVITED) {
+    if (my_room(p)) {
+        line(p, R_INFO, 0, "Leave your room first");
+    } else if (e->flags & SB_RF_INVITED) {
         line(p, R_RACCEPT, e->handle, "Accept the invite");
         line(p, R_RDECLINE, e->handle, "Decline");
     } else if (e->flags & SB_RF_PRIVATE) {
@@ -2142,6 +2144,10 @@ static int lite_input(panel_t* p, unsigned pk)
     }
     if (pk & PANEL_B) { p->ldl = PANEL_LDL_LEAVE; p->ldl_sel = 1; return PANEL_EV_NONE; }
     if (pk & PANEL_A) return lite_acts(p);
+    if (pk & PANEL_C) {                                  /* the rooms list, ours kept: B comes back */
+        do back(p); while (p->screen != PANEL_S_LOBBY);
+        return PANEL_EV_NONE;
+    }
     const sb_member_t* me = member(p, 0);
     if ((pk & PANEL_Y) && me && lready_on(p)) {
         (void)room_do(p, me->ready ? SB_RO_UNREADY : SB_RO_READY, 0, 0);
@@ -2389,6 +2395,7 @@ int panel_input(panel_t* p, unsigned pressed)
             return select_row(p, &r);
         }
         if (p->screen != PANEL_S_LOBBY) { back(p); return PANEL_EV_NONE; }
+        if (lite(p) && my_room(p)) { go(p, PANEL_S_ROOM); return PANEL_EV_NONE; }   /* browsing from our room */
         return p->host->can_leave ? PANEL_EV_LEAVE : PANEL_EV_NONE;
     }
     return PANEL_EV_NONE;
@@ -2567,6 +2574,7 @@ static uint8_t lite_hints(const panel_t* p, panel_hint_t* o)
     else if (x) n = hint_bar(o, n, lplayer(x) ? "AMove\x80\0" : "AChoose\0", PANEL_HINTS);
     const sb_member_t* mine = member(p, 0);
     if (mine && lready_on(p)) n = hint_bar(o, n, mine->ready ? "YNot ready\0" : "YReady\0", PANEL_HINTS);
+    if (!host || n <= 2) n = hint_bar(o, n, "CRooms\0", PANEL_HINTS);     /* the host's bar is full past two */
     return hint_bar(o, n, host ? "XInvite\0BLeave\0" : "BLeave\0", PANEL_HINTS);
 }
 
@@ -2633,6 +2641,7 @@ static void llobby_view(panel_t* p, panel_llobby_t* v)
     v->cur_arg = v->cur == PANEL_LL_ROOM ? room_of : 0;
     v->n_hint = hint_bar(v->hint, 0, v->cur == PANEL_LL_NEW ? "ANew room\0" : v->cur == PANEL_LL_ROOM ? "AOpen room\0" :
                                      v->cur == PANEL_LL_PLAYERS ? "APlayers\0" : "AOpen\0", PANEL_HINTS);
+    if (my_room(p)) v->n_hint = hint_bar(v->hint, v->n_hint, "BMy room\0", PANEL_HINTS);
 }
 
 static void lite_view(panel_t* p, panel_lroom_t* v)

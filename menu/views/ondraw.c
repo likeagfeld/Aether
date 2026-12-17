@@ -377,7 +377,7 @@ static uint8_t lobby_free(const om_odlobby *l)
     return k;
 }
 uint8_t om_ondraw_lobby_players(const om_odlobby *l) { return (uint8_t)(l->nr + 1u); }
-typedef char od_flags_agree[OM_ODR_PRIVATE == OM_HLF_PRIVATE && OM_ODR_PLAYING == OM_HLF_PLAYING &&
+typedef char od_flags_agree[OM_ODR_PRIVATE == OM_HLF_PRIVATE && OM_ODR_PLAYING == OM_HLF_PLAYING && OM_ODR_MINE == OM_HLF_MINE &&
                             OM_ODP_ROOM == OM_HLP_ROOM && OM_ODP_PLAYING == OM_HLP_PLAYING &&
                             OM_ODP_OFFLINE == OM_HLP_OFFLINE ? 1 : -1];
 static int top_of(int sel, int vis) { return sel >= vis ? sel - vis + 1 : 0; }

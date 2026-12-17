@@ -747,8 +747,40 @@ static void list_step(void)
     CHECK_INT(om_onui_step(2, 4, OM_PK_A), 2);
 }
 
+/* 2026-12-17 (the user): the room list stays viewable from inside a room. Z opens it, ours kept; B or Z goes back;
+ * A on our own room goes back, on another room or New room says to leave first (nothing is sent) */
+static void rooms_from_a_room(void)
+{
+    static const om_game_rules g4 = { 4, 2, 1 };
+    om_onui u;
+    om_onui_init(&u, "GARY");
+    u.sess.st = OM_SS_ONLINE; u.sess.in_room = 1; u.sc = OM_SC_ROOM;
+    om_room_init(&u.room, "RUDGER", &g4, 0);
+    om_room_join(&u.room, "GARY", 0);
+    om_onui_press(&u, OM_PK_Z);
+    CHECK_INT(u.sc, OM_SC_LOBBY); CHECK_INT(u.sess.in_room, 1); CHECK_INT(u.act.kind, OM_LA_NONE);
+    om_onui_press(&u, OM_PK_B);
+    CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.dl, OM_DL_NONE);       /* not the library, not "Leave the room?" */
+    om_onui_press(&u, OM_PK_Z);
+    u.hl.kind = OM_HL_ROOM; u.hl.id = 4; u.hl.flags = 0; strcpy(u.hl.name, "LEO");
+    om_onui_press(&u, OM_PK_A);
+    CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_STR(u.dl_title, "Leave your room first"); CHECK_INT(u.act.kind, OM_LA_NONE);
+    om_onui_press(&u, OM_PK_A);
+    u.hl.kind = OM_HL_CREATE;
+    om_onui_press(&u, OM_PK_A);
+    CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_INT(u.act.kind, OM_LA_NONE); CHECK_INT(u.sess.in_room, 1);
+    om_onui_press(&u, OM_PK_A);
+    u.hl.kind = OM_HL_ROOM; u.hl.flags = OM_HLF_MINE; strcpy(u.hl.name, "RUDGER");
+    om_onui_press(&u, OM_PK_A);
+    CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.dl, OM_DL_NONE);
+    om_onui_press(&u, OM_PK_Z);
+    om_onui_press(&u, OM_PK_Z);
+    CHECK_INT(u.sc, OM_SC_ROOM);
+}
+
 int main(void)
 {
+    rooms_from_a_room();
     host_online();
     no_ready();
     list_step();

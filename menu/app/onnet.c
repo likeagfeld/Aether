@@ -670,7 +670,7 @@ static void lobby_of(void)
         for (k = 0; k < SB_MAX_PEERS && e->host; k++)
             if (s_g.state.peer[k].idx == e->host) r->ping = s_g.state.peer[k].ping;
         r->flags = (uint8_t)((e->flags & SB_RF_PLAYING ? OM_ODR_PLAYING : 0) |
-                             (e->flags & SB_RF_PRIVATE ? OM_ODR_PRIVATE : 0));
+                             (e->flags & SB_RF_PRIVATE ? OM_ODR_PRIVATE : 0) | (e->flags & SB_RF_MINE ? OM_ODR_MINE : 0));
     }
     for (i = 0; s_l.np < OM_OD_PEERS; i++) {               /* us first, then the helper's (onglue.c om_glue_peer) */
         om_glue_row w;

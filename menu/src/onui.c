@@ -529,6 +529,7 @@ static void press_room(om_onui *u, uint16_t pk)
     }
     if (pk & OM_PK_B) { dialog(u, OM_DL_LEAVE_ROOM, "Leave the room?", ""); return; }
     if (pk & OM_PK_A) { room_acts(u); return; }
+    if (pk & OM_PK_Z) { to(u, OM_SC_LOBBY, 0); return; }   /* the room list, ours kept: B or Z comes back */
     if (!u->is_host) return;
     if (pk & OM_PK_Y) { u->act_seat = u->sel; games_open(u); }   /* Change game (and Pick game) */
     else if (pk & OM_PK_X) { u->sc = OM_SC_PLAYERS; u->sel = 0; }
@@ -575,7 +576,12 @@ void om_onui_press(om_onui *u, uint16_t pk)
         press_name(u, pk);
         return;
     case OM_SC_LOBBY:
-        if (pk & OM_PK_B) to_library(u);
+        if (u->sess.in_room && (pk & (OM_PK_B | OM_PK_Z))) to(u, OM_SC_ROOM, 0);   /* browsing from our room */
+        else if (u->sess.in_room && (pk & OM_PK_A) && (u->hl.kind == OM_HL_ROOM || u->hl.kind == OM_HL_CREATE)) {
+            if (u->hl.kind == OM_HL_ROOM && (u->hl.flags & OM_HLF_MINE)) to(u, OM_SC_ROOM, 0);
+            else dialog(u, OM_DL_CANT_JOIN, "Leave your room first", "");
+        }
+        else if (pk & OM_PK_B) to_library(u);
         else if (pk & OM_PK_C) dialog(u, OM_DL_DISCONNECT, "Disconnect?", "");
         else if (pk & OM_PK_X) to(u, OM_SC_PLAYERS, 0);
         else if (pk & OM_PK_ST) to(u, OM_SC_SETTINGS, 0);           /* Online settings (F1.b6) */

@@ -6,7 +6,7 @@
 #include "uiview.h"
 
 /* what the link knows about the lobby (onnet.c fills it: the fake script, or the helper's STATE / ROOMS) */
-enum { OM_ODR_PLAYING = 1, OM_ODR_PRIVATE = 2 };
+enum { OM_ODR_PLAYING = 1, OM_ODR_PRIVATE = 2, OM_ODR_MINE = 4 };
 typedef struct { const char *host, *game; uint8_t n, flags, handle; uint16_t ping, lib; uint8_t seats, taken; } om_odroom;
 /* host: the link's; seats, taken: its game's seats and those in use (A on it: what Play does) */
 enum { OM_ODP_LOBBY, OM_ODP_ROOM, OM_ODP_PLAYING, OM_ODP_LOADING, OM_ODP_RETURNING, OM_ODP_RECONNECTING, OM_ODP_OFFLINE };
