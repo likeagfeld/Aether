@@ -29,22 +29,18 @@ int om_fw_status(void)
 const char *om_fw_string(void) { return s_fw; }
 int om_fw_rc(void) { return s_fw_rc; }
 
-static void notice(int v)
+/* A text screen (34 columns in the Safe area) until A, then cleared; A+B+C+START resets the console */
+static void show_lines(const char *const *lines, unsigned count)
 {
-    static const char *const k_lines[] = {
-        "SATIATOR FIRMWARE TOO OLD", "", "Aether may not work correctly.", "Update it: wiki.satiator.net",
-        "or set fw_check=off in", "aether/SETTINGS.INI", "", "A: continue anyway", "A+B+C+START: reset console" };
-    char line[41], n[12];
     unsigned i;
     om_text_set_inset(om_safe_margin(g_om_safe.level) / 8);
     om_text_clear();
-    for (i = 0; i < sizeof k_lines / sizeof k_lines[0]; i++)
-        om_text_put(0, 8 + (int)i, k_lines[i], 34);
-    strcpy(line, "Found: ");
-    strcat(line, om_itoa(n, v));
-    strcat(line, "   Tested from: ");
-    strcat(line, om_itoa(n, OM_FW_MIN_TESTED));
-    om_text_put(0, 9, line, 34);
+    for (i = 0; i < count; i++)
+        om_text_put(0, 8 + (int)i, lines[i], 34);
+}
+
+static void wait_a(void)
+{
     om_pad_prime();                                            /* a button held from the boot is not a press */
     for (;;) {
         Uint16 p = om_pad_poll(), held = om_pad_held();
@@ -65,6 +61,30 @@ static void notice(int v)
     om_text_clear();
     om_text_set_inset(0);
     om_pad_prime();                                            /* the continuing A is not the menu's first press */
+}
+
+static void notice(int v)
+{
+    static const char *const k_lines[] = {
+        "SATIATOR FIRMWARE TOO OLD", "", "Aether may not work correctly.", "Update it: wiki.satiator.net",
+        "or set fw_check=off in", "aether/SETTINGS.INI", "", "A: continue anyway", "A+B+C+START: reset console" };
+    char line[41], n[12];
+    show_lines(k_lines, sizeof k_lines / sizeof k_lines[0]);
+    strcpy(line, "Found: ");
+    strcat(line, om_itoa(n, v));
+    strcat(line, "   Tested from: ");
+    strcat(line, om_itoa(n, OM_FW_MIN_TESTED));
+    om_text_put(0, 9, line, 34);
+    wait_a();
+}
+
+void om_img_note(void)
+{
+    static const char *const k_lines[] = {      /* the user's wording (2026-12-17), 34 columns a line */
+        "Aether was launched from another", "menu. Saves made by games launched", "from that menu stay with it;",
+        "Settings > Manage / Import Saves", "brings Rings and Kai saves into", "Aether.", "", "A: continue" };
+    show_lines(k_lines, sizeof k_lines / sizeof k_lines[0]);
+    wait_a();
 }
 
 void om_fw_decide(int fw_check, char *msg, uint32_t cap)

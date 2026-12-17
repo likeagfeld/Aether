@@ -180,5 +180,30 @@ int main(void)
         o2[n2] = 0;
         CHECK(strstr(o2, "sort=multi\n") != NULL);
     }
+    {   /* 2026-12-17: img_note= (the one-time note when Aether runs from /aether/Aether.iso): absent = not shown yet;
+         * written only once shown, so a card that never needed it keeps its file byte for byte */
+        om_settings m;
+        static char o3[2048];
+        uint32_t n3;
+        const char *old3 = "img_note=on\nfoo=1\n";
+        om_settings_default(&m);
+        CHECK_INT(m.img_note, 0);
+        CHECK_INT(om_settings_merge(&m, "", 0, o3, sizeof o3, &n3), OM_OK);
+        o3[n3] = 0;
+        CHECK(strstr(o3, "img_note") == NULL);
+        CHECK_INT(om_settings_parse(&m, old3, (uint32_t)strlen(old3)), OM_OK);
+        CHECK_INT(m.img_note, 1);
+        CHECK_STR(m.bad_key, "");
+        CHECK_INT(om_settings_merge(&m, old3, (uint32_t)strlen(old3), o3, sizeof o3, &n3), OM_OK);
+        o3[n3] = 0;
+        CHECK(strstr(o3, "pad_pgdn=R\nimg_note=on\nfoo=1\n") != NULL);   /* once, after the managed keys */
+        CHECK(strstr(strstr(o3, "img_note=on") + 1, "img_note") == NULL);
+        om_settings_default(&m);
+        CHECK_INT(om_settings_parse(&m, "img_note=1\n", 11), OM_OK);
+        CHECK_INT(m.img_note, 1);
+        om_settings_default(&m);
+        CHECK_INT(om_settings_parse(&m, "img_note=maybe\n", 15), OM_OK);
+        CHECK_INT(m.img_note, 0); CHECK_STR(m.bad_key, "img_note");
+    }
     return th_done("test_settings");
 }

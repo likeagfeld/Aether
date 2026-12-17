@@ -14,7 +14,8 @@ static const char *const k_vol[10] = { "0", "1", "2", "3", "4", "5", "6", "7", "
 static const char *const k_managed[] = { "theme", "sort", "filter_genre", "filter_region", "music", "music_vol", "sfx",
                                          "clock", "anim", "overscan", "loader", "igr", "saves", "saves_first",
                                          "cheats", "reselect", "saver", "fw_check", "pad_ok", "pad_back",
-                                         "pad_info", "pad_fav", "pad_sort", "pad_filter", "pad_pgup", "pad_pgdn" };
+                                         "pad_info", "pad_fav", "pad_sort", "pad_filter", "pad_pgup", "pad_pgdn",
+                                         "img_note" };
 static const char *const k_ldr_key[OM_LDR_COUNT] = { "auto", "cwx", "jhl" };
 static const char *const k_ldr_label[OM_LDR_COUNT] = { "Auto", "CWX", "JHL" };
 static const char *const k_svf_key[3] = { "", "move", "share" };
@@ -139,6 +140,7 @@ static int on_kv(void *ctx, const char *sec, const char *k, const char *v)
     else if (!strcmp(k, "cheats")) s->cheats = onoff_n(s, k, v, s->cheats);
     else if (!strcmp(k, "reselect")) s->reselect = onoff_n(s, k, v, s->reselect);     /* M6 Task 10 */
     else if (!strcmp(k, "fw_check")) s->fw_check = onoff_n(s, k, v, s->fw_check);
+    else if (!strcmp(k, "img_note")) s->img_note = onoff_n(s, k, v, s->img_note);
     else if (!strcmp(k, "saver")) {
         for (i = 0; i < 4 && strcmp(v, k_saver_key[i]); i++) ;
         if (i < 4) s->saver_min = k_saver[i]; else bad(s, k);
@@ -211,6 +213,8 @@ int om_settings_merge(const om_settings *s, const char *old, uint32_t old_len, c
         l[0] = om_btn_letter(s->pad.btn[i]); l[1] = 0;
         PUT(om_act_key((uint8_t)i)); PUT("="); PUT(l); PUT("\n");
     }
+    if (s->img_note)                           /* only once shown: a card that never needed the note keeps its bytes */
+        PUT("img_note=on\n");
     while ((r = om_text_line(old, old_len, &pos, line)) > 0) {
         const char *p = line;
         /* om_text_line strips the line's own CR, so the original terminator (CRLF vs. LF) has to be
