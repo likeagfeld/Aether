@@ -1,6 +1,6 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The installer (design spec §8.1 Installer): writes /autoboot.iso and /aether/, never touches /menu.bin (its SHA-256
-// is compared before and after), and backs up the existing /autoboot.iso (Satiator Rings, Pseudo Saturn Kai) first --
+// The installer (design spec §8.1 Installer): writes /autoboot.iso and /aether/, never touches an existing /menu.bin
+// (its SHA-256 is compared before and after; an absent one may be added, InstallSources.MenuBin), and backs up the existing /autoboot.iso (Satiator Rings, Pseudo Saturn Kai) first --
 // only that file: every other root file, other autoboot.* names included (a Rings autoboot.rings.iso, a Satiator
 // autobootdesc.txt), is left exactly as it is, as tools/omsat/install.py does. A port of tools/omsat/install.py, transactional
 // in its three phases:
@@ -23,17 +23,24 @@ namespace VibeMenuCardManager.Core.Install;
 /// <param name="Mode">where the image goes (Card.MenuImage): /autoboot.iso, or /aether/Aether.iso.</param>
 /// <param name="RestoreOtherMenu">OtherMenu only: put the newest non-Aether autoboot.iso.bak-* (Card.MenuImage.OtherMenuBackup)
 /// back as /autoboot.iso when no /autoboot.iso is left, in the same transaction.</param>
+/// <param name="MenuBin">the official Satiator menu (OfficialMenu.FetchAsync, saved to a file): written as /menu.bin in the
+/// same transaction only when the card has none; an existing /menu.bin is never touched. Checked against MenuBinSha256
+/// (default: OfficialMenu.Pinned's) before anything is written.</param>
 public sealed record InstallSources(string Iso, string Launcher, string DataDir, string VrTiles, string? LoadBg = null,
                                     string? Music = null, IReadOnlyDictionary<string, string>? Themes = null, string? Cheats = null,
-                                    Card.MenuMode Mode = Card.MenuMode.Main, bool RestoreOtherMenu = false);
+                                    Card.MenuMode Mode = Card.MenuMode.Main, bool RestoreOtherMenu = false,
+                                    string? MenuBin = null, string? MenuBinSha256 = null);
 
 /// <param name="Warnings">things left over after a committed install (a moved-aside original that could not be
 /// deleted, a card CHEATS.PAK that was partly or wholly set aside): the install itself succeeded.</param>
 /// <param name="Cheats">the CHEATS.PAK merge, when one was installed.</param>
 /// <param name="Image">where the menu image went, card-relative (Card.MenuImage.Main or .Alt).</param>
 /// <param name="Restored">the autoboot.iso.bak-* put back as /autoboot.iso (RestoreOtherMenu), or null.</param>
+/// <param name="MenuBinPresent">a /menu.bin was on the card before the install.</param>
+/// <param name="MenuBinWritten">the card had none and the official one was written (InstallSources.MenuBin).</param>
 public sealed record InstallReport(List<string> Backups, List<string> Copied, bool MenuBinPresent, bool OldOpenMenuFolder, int Renames,
-                                   List<string> Warnings, Formats.CheatMergeReport? Cheats = null, string? Image = null, string? Restored = null);
+                                   List<string> Warnings, Formats.CheatMergeReport? Cheats = null, string? Image = null, string? Restored = null,
+                                   bool MenuBinWritten = false);
 
 public sealed class InstallException(string message, Exception? inner = null) : Exception(message, inner);
 
@@ -72,9 +79,10 @@ public sealed class Installer
 
     /// <summary>Every file an install writes (card-relative path, source), as RunWith lays them out; CHEATS.PAK by the
     /// shipped file's size (the merge is about that size).</summary>
-    static List<(string Final, string Source)> Files(InstallSources src)
+    static List<(string Final, string Source)> Files(InstallSources src, string target)
     {
         var o = new List<(string, string)> { (ImagePath(src.Mode), src.Iso) };
+        if (src.MenuBin != null && !File.Exists(Path.Combine(target, "menu.bin"))) o.Add(("menu.bin", src.MenuBin));
         foreach (var n in DataFiles) o.Add(("aether/" + n, Path.Combine(src.DataDir, n)));
         o.Add(("aether/LAUNCHER.BIN", src.Launcher));
         o.Add(("aether/VRTILES.BIN", src.VrTiles));
@@ -94,14 +102,14 @@ public sealed class Installer
     {
         var problems = new List<string>();
         long needed = 0;
-        foreach (var (_, s) in Files(src)) if (File.Exists(s)) needed += new FileInfo(s).Length;
+        foreach (var (_, s) in Files(src, target)) if (File.Exists(s)) needed += new FileInfo(s).Length;
         long required = needed + Math.Max(1_000_000, needed / 20);
         if (freeBytes < required)
             problems.Add($"Not enough free space: this needs about {required / 1_048_576 + 1} MB on the card and {freeBytes / 1_048_576} MB is free. " +
                          "Make room on the card (move a few games off it to the PC), then try again.");
         // a card from before the Aether rename: its files are still under /vibemenu until the move
         bool old = !Directory.Exists(Path.Combine(target, Core.Card.CardPaths.Folder)) && Directory.Exists(Path.Combine(target, Core.Card.CardPaths.OldFolder));
-        foreach (var (f, _) in Files(src))
+        foreach (var (f, _) in Files(src, target))
         {
             string rel = old && f.StartsWith(Core.Card.CardPaths.Folder + "/", StringComparison.Ordinal) ? Core.Card.CardPaths.OldFolder + f[Core.Card.CardPaths.Folder.Length..] : f;
             string p = Path.Combine(target, rel.Replace('/', Path.DirectorySeparatorChar));
@@ -180,7 +188,7 @@ public sealed class Installer
         _target = target;
         try { Verify(); }
         catch (Core.Card.CardChangedException e) { throw new InstallException(e.Message, e); }
-        foreach (var p in new[] { src.Iso, src.Launcher, src.VrTiles, src.LoadBg, src.Music, src.Cheats }.OfType<string>())
+        foreach (var p in new[] { src.Iso, src.Launcher, src.VrTiles, src.LoadBg, src.Music, src.Cheats, src.MenuBin }.OfType<string>())
             if (!File.Exists(p)) throw new InstallException($"missing {p}");
         var missing = DataFiles.Where(n => !File.Exists(Path.Combine(src.DataDir, n))).ToList();
         if (missing.Count > 0) throw new InstallException($"missing data file(s): {string.Join(", ", missing)}");
@@ -188,8 +196,17 @@ public sealed class Installer
         try { LauncherHeader.Parse(lb); }
         catch (FormatException e) { throw new InstallException(global::VibeMenuCardManager.Core.About.AppLog.Say($"the Card Manager's own Aether files are damaged: reinstall the Card Manager", $"LAUNCHER.BIN rejected: {e.Message}")); }
 
-        string menu = Path.Combine(target, "menu.bin");     // never staged, never planned, never renamed: read only
+        // an existing /menu.bin is never staged, planned or renamed: read only. An absent one gets the verified official
+        // menu (src.MenuBin) staged and renamed into place with everything else, so the undo takes it away again.
+        string menu = Path.Combine(target, "menu.bin");
         string? before = Sha(menu);
+        string? newMenu = null;
+        if (src.MenuBin != null && before == null)
+        {
+            newMenu = Sha(src.MenuBin);
+            if (newMenu != (src.MenuBinSha256 ?? OfficialMenu.Pinned.BinSha256))
+                throw new InstallException("the downloaded menu.bin is not the official Satiator menu; nothing was written");
+        }
         stamp ??= DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
         bool oldOm = Directory.Exists(Path.Combine(target, "openmenu"));
 
@@ -198,6 +215,7 @@ public sealed class Installer
         Directory.CreateDirectory(vm);
         string image = ImagePath(src.Mode);
         var sources = new List<(string Label, string Final, string Source)> { (image, Path.Combine(target, image.Replace('/', Path.DirectorySeparatorChar)), src.Iso) };
+        if (newMenu != null) sources.Add(("menu.bin", menu, src.MenuBin!));
         foreach (var n in DataFiles) sources.Add(($"aether/{n}", Path.Combine(vm, n), Path.Combine(src.DataDir, n)));
         sources.Add(("aether/LAUNCHER.BIN", Path.Combine(vm, "LAUNCHER.BIN"), src.Launcher));
         sources.Add(("aether/VRTILES.BIN", Path.Combine(vm, "VRTILES.BIN"), src.VrTiles));
@@ -321,7 +339,8 @@ public sealed class Installer
         foreach (var o in held)                                   // the moved-aside originals: a leftover is a warning
             if (TryDelete(o) is string err) warnings.Add($"could not delete {o} (the old copy, set aside): {err}; delete it by hand");
         AfterCommit?.Invoke();
-        if (Sha(menu) != before) throw new InstallException("menu.bin changed during install -- this must never happen");
+        // unchanged, unless it was absent and this install wrote it (then it is exactly the verified one)
+        if (Sha(menu) != (newMenu ?? before)) throw new InstallException("menu.bin changed during install -- this must never happen");
         // an empty SAVES (2026-11-27, when Settings > Import wrote IMPORT.SEL there before any launch had made it)
         try { Directory.CreateDirectory(Path.Combine(vm, "SAVES")); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -347,7 +366,8 @@ public sealed class Installer
             foreach (var f in ThemeFiles) if (File.Exists(Path.Combine(d, f))) copied.Add($"THEMES/{n}/{f}");
         copied.Add(src.Mode == Card.MenuMode.OtherMenu ? Path.GetFileName(image) : image);
         backups.Sort(StringComparer.Ordinal);
-        return new InstallReport(backups, copied, before != null, oldOm, plan.Count, warnings, cheatsRep, image, restored);
+        if (newMenu != null) copied.Add("menu.bin");
+        return new InstallReport(backups, copied, before != null, oldOm, plan.Count, warnings, cheatsRep, image, restored, newMenu != null);
     }
 
     /// <summary>_plan_commit: the renames, the backup names and the held-aside paths. Existence is tracked virtually,
