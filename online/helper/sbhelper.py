@@ -462,7 +462,8 @@ ROOM_GAMES = (("SATURN BOMBERMAN", 10, K_LOCKSTEP, 1, 6), ("GUARDIAN HEROES", 6,
               ("BLAST CHAMBER", 4, K_LOCKSTEP, 2, 6),  # the four-player tap, one player per console
               ("BURNING RANGERS", 2, K_LOCKSTEP, 2, 6))  # co-op and Versus, one player per console
 # input delay a game always plays at from its first frame, whatever the room's mode (games.json fixed_delay)
-ROOM_FIXED_DELAY = {"WINTER HEAT": 7}
+GAME_FIXED_DELAY = {"WINTER HEAT": 7}       # --game-delay: these games keep this delay whatever the room's mode
+ROOM_FIXED_DELAY = {}
 # the lockstep discs by match id (games.json; test_manifest keeps them equal)
 ROOM_GAME_IDS = {0x20EB4DDD: "SATURN BOMBERMAN", 0xE7558C56: "GUARDIAN HEROES", 0x99C1ECA1: "FIGHTERS MEGAMIX",
                  0xFE60B651: "DIE HARD ARCADE", 0xF3088D4F: "DEATH TANK ZWEI", 0x5AD43FB7: "WINTER HEAT",
@@ -6641,6 +6642,18 @@ def game_seats(title, game=0):
     return seats, kind, ROOM_ID_PAD.get(game, pad), ROOM_FIXED_DELAY.get(key, delay)
 
 
+def no_game_delay():
+    """--no-game-delay (the default): every game's delay is the room's delay mode's, Winter Heat's too."""
+    ROOM_FIXED_DELAY.clear()
+
+
+def game_delay():
+    """--game-delay: the games in GAME_FIXED_DELAY keep their own delay whatever the room's mode."""
+    ROOM_FIXED_DELAY.update(GAME_FIXED_DELAY)
+    log.warning("--game-delay: %s keep a fixed input delay", ", ".join(
+        "%s %d" % kv for kv in sorted(GAME_FIXED_DELAY.items())))
+
+
 def game_fixed_delay(title, game=0):
     """The input delay this game always plays at, or None: the room's delay mode decides."""
     g = _room_game(title, game)
@@ -12779,6 +12792,10 @@ def build_parser():
     ap.add_argument("--mister-cmd", default=MISTER_CMD, help="MiSTer command FIFO; picking a disc loads it if present")
     ap.add_argument("--mgl-dir", default=MGL_DIR, help="where the MGL for a picked disc is written (as %s)" % MGL_NAME)
     ap.add_argument("--rbf", default=MISTER_RBF, help="core the MGL names")
+    ap.add_argument("--game-delay", action="store_true", default=os.environ.get("SBHELPER_GAME_DELAY") == "1",
+                    help="games with their own fixed input delay (Winter Heat 7) keep it whatever the room's mode")
+    ap.add_argument("--no-game-delay", action="store_true", default=os.environ.get("SBHELPER_NO_GAME_DELAY") == "1",
+                    help="the default: every game follows the room's delay mode (kept so older command lines run)")
     ap.add_argument("--sync", choices=("host", "edge"), default=os.environ.get("SBHELPER_SYNC", "host"),
                     help="lockstep: host (the lockstep host bundles every frame) or edge (#20: each helper decides "
                          "its own seat's pads; only when every helper in the session takes it)")
@@ -12873,6 +12890,8 @@ def main(argv=None):
     if not re.fullmatch(r"-1|\d\d", a.room):
         log.error("--room must be -1 or two digits")
         return 2
+    if a.game_delay and not a.no_game_delay:
+        game_delay()
     sh, _, sp = a.stun.rpartition(":")
     nl_dir = os.environ.get("SBHELPER_NETLINK")
     mm = (lambda: HttpMatchmaker(a.matchmaker)) if a.matchmaker else (lambda: default_matchmaker(nl_dir))
