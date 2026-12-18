@@ -9,6 +9,7 @@ import struct
 import threading
 import time
 import unittest
+from unittest import mock
 
 import test_e2e
 import test_games
@@ -247,11 +248,17 @@ class DelayMode(Rooms):
         a.ls._adapt_delay()
         return a, b
 
+    @mock.patch.dict(sb.ROOM_FIXED_DELAY, sb.GAME_FIXED_DELAY)     # --game-delay
     def test_a_game_with_its_own_delay_starts_at_it_whatever_the_rooms_mode(self):
         a, b = self.started(WH4, "WINTER HEAT")
         d = sb.ROOM_FIXED_DELAY["WINTER HEAT"]          # the table, not a copy of it: 10 -> 8 -> 7 broke the copy
         self.assertEqual((a.ls.delay, b.ls.delay, a.ls.game_fixed, a.ls.relay.delay_now()), (d, d, d, d))
         self.assertEqual(a.ls.relay.breaks, 0)                              # Breaks is not acted on
+
+    def test_winter_heat_follows_the_rooms_mode_by_default(self):
+        a, b = self.started(WH4, "WINTER HEAT")
+        self.assertIsNone(a.ls.game_fixed)
+        self.assertNotEqual(a.ls.delay, sb.GAME_FIXED_DELAY["WINTER HEAT"])
 
     def test_a_game_without_its_own_delay_follows_the_rooms_mode(self):
         a, b = self.started(BM, "SATURN BOMBERMAN")

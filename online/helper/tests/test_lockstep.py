@@ -16,6 +16,7 @@ import threading
 import time
 import types
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_e2e  # noqa: E402
@@ -603,13 +604,26 @@ class Feed(unittest.TestCase):
         self.assertTrue(any(k in "VIRTUA FIGHTER 2" for k in sb.TITLE_START))
 
     def test_winter_heat_is_a_four_seat_lockstep_game_by_its_match_id(self):
-        d = sb.ROOM_FIXED_DELAY["WINTER HEAT"]          # the table, not a copy of it (10 -> 8 -> 7 broke the copies)
-        self.assertEqual(sb.game_seats("WINTER HEAT", 0x5AD43FB7), (4, sb.K_LOCKSTEP, 2, d))   # its fixed delay
-        self.assertEqual(sb.game_seats("", 0x5AD43FB7), (4, sb.K_LOCKSTEP, 2, d))
-        self.assertEqual(sb.game_fixed_delay("", 0x5AD43FB7), d)
-        self.assertEqual(sb.game_seats("WINTER HEAT", 0x3FF25F22), (2, sb.K_RELAY, 1, 0))   # the classic build relays
-        self.assertIsNone(sb.game_fixed_delay("WINTER HEAT", 0x3FF25F22))
+        with mock.patch.dict(sb.ROOM_FIXED_DELAY):
+            sb.game_delay()
+            d = sb.GAME_FIXED_DELAY["WINTER HEAT"]      # the table, not a copy of it (10 -> 8 -> 7 broke the copies)
+            self.assertEqual(sb.game_seats("WINTER HEAT", 0x5AD43FB7), (4, sb.K_LOCKSTEP, 2, d))   # its fixed delay
+            self.assertEqual(sb.game_seats("", 0x5AD43FB7), (4, sb.K_LOCKSTEP, 2, d))
+            self.assertEqual(sb.game_fixed_delay("", 0x5AD43FB7), d)
+            self.assertEqual(sb.game_seats("WINTER HEAT", 0x3FF25F22), (2, sb.K_RELAY, 1, 0))   # the classic build relays
+            self.assertIsNone(sb.game_fixed_delay("WINTER HEAT", 0x3FF25F22))
         self.assertTrue(any(k in "WINTER HEAT" for k in sb.TITLE_START))
+
+    def test_winter_heat_follows_the_room_unless_game_delay(self):
+        self.assertFalse(sb.build_parser().parse_args([]).game_delay)
+        self.assertTrue(sb.build_parser().parse_args(["--game-delay"]).game_delay)
+        self.assertTrue(sb.build_parser().parse_args(["--no-game-delay"]).no_game_delay)    # still taken
+        self.assertIsNone(sb.game_fixed_delay("", 0x5AD43FB7))
+        self.assertNotEqual(sb.game_seats("", 0x5AD43FB7)[3], 7)
+        with mock.patch.dict(sb.ROOM_FIXED_DELAY):
+            sb.game_delay()
+            self.assertEqual(sb.game_fixed_delay("", 0x5AD43FB7), 7)
+        self.assertIsNone(sb.game_fixed_delay("", 0x5AD43FB7))
 
     def test_die_hard_lockstep_is_its_match_id(self):
         self.assertEqual(sb.game_seats("DIE HARD ARCADE", 0xFE60B651), (2, sb.K_LOCKSTEP, 2, 6))
@@ -2052,6 +2066,7 @@ class LowerRule(AdaptDelay):
         self.assertLessEqual(sim.trace[-1][0], before + 1)  # its ask lapsed (LS_FLOOR_RUNS) and LEAD brought it down
         self.assertLessEqual(sim.stalls[0] - stalls, 5)
 
+    @mock.patch.dict(sb.ROOM_FIXED_DELAY, sb.GAME_FIXED_DELAY)     # --game-delay
     def test_a_game_with_its_own_delay_holds_it_through_spikes_a_slow_spell_and_a_short_path(self):
         """#19 with #34: a fixed-delay game (Winter Heat 4P at 10) never takes the spike rule's round trip, the
         floor, the pace-setter's share or LEAD's lowering: through spikes, a 300 ms spell and a LAN pair it stays at
@@ -2202,6 +2217,7 @@ class DelayModes(AdaptDelay):
     def wait(self, ls, s, need, run):
         ls.links_of[s].update(waits=ls.links_of[s]["waits"] + 1, wait_run=run, need=need)
 
+    @mock.patch.dict(sb.ROOM_FIXED_DELAY, sb.GAME_FIXED_DELAY)     # --game-delay
     def test_a_game_with_its_own_delay_plays_at_it_from_frame_0_and_nothing_moves_it(self):
         for m in (sb.DM_ADAPTIVE, sb.DM_FIXED, sb.DM_BREAKS):
             ls, clock = self.ls(sb.game_seats("", 0x5AD43FB7)[3])
