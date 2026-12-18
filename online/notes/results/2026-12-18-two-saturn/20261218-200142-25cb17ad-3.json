@@ -1,0 +1,1583 @@
+{
+ "when": "2026-12-18 20:01:42",
+ "run": "25cb17ad",
+ "plan": {
+  "name": "One paint test, edited",
+  "preset": "One paint test",
+  "presses": "mash",
+  "length_s": 120,
+  "check": "auto",
+  "runs": [
+   {
+    "speed": "Standard",
+    "sync": "edge",
+    "n": null,
+    "presses": "heavy",
+    "length": 120,
+    "impair": {
+     "P2": {
+      "ms": 40.0,
+      "jitter": 30.0,
+      "loss": 0.02,
+      "burst": 2.0
+     }
+    },
+    "label": "Standard, edge, heavy, impaired, P2 jitter"
+   },
+   {
+    "speed": "Standard",
+    "sync": "edge",
+    "n": null,
+    "presses": "heavy",
+    "length": 120,
+    "params": {
+     "edge_v2": true
+    },
+    "impair": {
+     "P2": {
+      "ms": 40.0,
+      "jitter": 30.0,
+      "loss": 0.02,
+      "burst": 2.0
+     }
+    },
+    "label": "edge v2, heavy, P2 jitter"
+   }
+  ]
+ },
+ "consoles": [
+  {
+   "name": "RUDGER",
+   "hid": "62a633e31ff45d5f",
+   "facts": {
+    "video": "NTSC",
+    "disc": "261218",
+    "satiator": true
+   },
+   "state": "ready",
+   "speeds": {}
+  },
+  {
+   "name": "FARKUS2",
+   "hid": "37b050d3d3072cf3",
+   "facts": {
+    "video": "NTSC",
+    "disc": "261218",
+    "satiator": true
+   },
+   "state": "ready",
+   "speeds": {}
+  }
+ ],
+ "pairs": [],
+ "runs": [
+  {
+   "speed": "Standard",
+   "sync": "edge",
+   "n": null,
+   "presses": "heavy",
+   "press_name": "heavy",
+   "units": 4,
+   "params": null,
+   "impair": {
+    "P2": {
+     "ms": 40.0,
+     "jitter": 30.0,
+     "loss": 0.02,
+     "burst": 2.0
+    }
+   },
+   "speeds": {
+    "62a633e31ff45d5f": "Standard",
+    "37b050d3d3072cf3": "Standard"
+   },
+   "v": {
+    "identical": true,
+    "crc": 2842774282,
+    "delay": 4,
+    "delays": [
+     4
+    ],
+    "rows": [
+     {
+      "name": "RUDGER",
+      "crc": 2842774282,
+      "same": true,
+      "secs": 127.23333333333333,
+      "stalled": 7.233333333333333,
+      "stalls": 207,
+      "delays": [
+       15,
+       16,
+       17,
+       19
+      ],
+      "hid": "62a633e31ff45d5f"
+     },
+     {
+      "name": "FARKUS2",
+      "crc": 2842774282,
+      "same": true,
+      "secs": 127.35,
+      "stalled": 7.35,
+      "stalls": 178,
+      "delays": [
+       16,
+       21
+      ],
+      "hid": "37b050d3d3072cf3"
+     }
+    ],
+    "ideal": 120.0,
+    "presses": 13395,
+    "snaps": [
+     {
+      "t": 10,
+      "behind": 0.3,
+      "d": [
+       16,
+       16
+      ],
+      "st": [
+       3,
+       null
+      ],
+      "names": [
+       "RUDGER",
+       "FARKUS2"
+      ],
+      "el": 10.0,
+      "run": 584,
+      "lag": 0.24,
+      "wait": [
+       4,
+       501
+      ],
+      "moved": 4,
+      "fps": 59.81
+     },
+     {
+      "t": 20,
+      "behind": 0.4,
+      "d": [
+       16,
+       16
+      ],
+      "st": [
+       9,
+       null
+      ],
+      "names": [
+       "RUDGER",
+       "FARKUS2"
+      ],
+      "el": 20.0,
+      "run": 1178,
+      "lag": 0.31,
+      "wait": [
+       8,
+       1015
+      ],
+      "moved": 4,
+      "fps": 59.84
+     },
+     {
+      "t": 30,
+      "behind": 0.6,
+      "d": [
+       16,
+       16
+      ],
+      "st": [
+       32,
+       null
+      ],
+      "names": [
+       "RUDGER",
+       "FARKUS2"
+      ],
+      "el": 30.01,
+      "run": 1763,
+      "lag": 0.54,
+      "wait": [
+       13,
+       1516
+      ],
+      "moved": 4,
+      "fps": 58.34
+     },
+     {
+      "t": 40,
+      "behind": 1.2,
+      "d": [
+       16,
+       16
+      ],
+      "st": [
+       49,
+       null
+      ],
+      "names": [
+       "RUDGER",
+       "FARKUS2"
+      ],
+      "el": 40.0,
+      "run": 2331,
+      "lag": 1.04,
+      "wait": [
+       35,
+       1982
+      ],
+      "moved": 4,
+      "fps": 52.94
+     },
+     {
+      "t": 50,
+      "behind": 2.1,
+      "d": [
+       16,
+       16
+      ],
+      "st": [
+       65,
+       null
+      ],
+      "names": [
+       "RUDGER",
+       "FARKUS2"
+      ],
+      "el": 50.01,
+      "run": 2877,
+      "lag": 1.92,
+      "wait": [
+       83,
+       2394
+      ],
+      "moved": 4,
+      "fps": 54.67
+     },
+     {
+      "t": 60,
+      "behind": 3.0,
+      "d": [
+       16,
+       16
+      ],
+      "st": [
+       90,
+       null
+      ],
+      "names": [
+       "RUDGER",
+       "FARKUS2"
+      ],
+      "el": 60.01,
+      "run": 3420,
+      "lag": 2.84,
+      "wait": [
+       151,
+       2799
+      ],
+      "moved": 4,
+      "fps": 57.99
+     },
+     {
+      "t": 70,
+      "behind": 4.1,
+      "d": [
+       16,
+       16
+      ],
+      "st": [
+       109,
+       null
+      ],
+      "names": [
+       "RUDGER",
+       "FARKUS2"
+      ],
+      "el": 70.01,
+      "run": 3956,
+      "lag": 3.88,
+      "wait": [
+       219,
+       3214
+      ],
+      "moved": 4,
+      "fps": 53.14
+     },
+     {
+      "t": 80,
+      "behind": 4.8,
+      "d": [
+       19,
+       21
+      ],
+      "st": [
+       123,
+       null
+      ],
+      "names": [
+       "RUDGER",
+       "FARKUS2"
+      ],
+      "el": 80.01,
+      "run": 4513,
+      "lag": 4.57,
+      "wait": [
+       256,
+       3666
+      ],
+      "moved": 6,
+      "fps": 56.89
+     },
+     {
+      "t": 90,
+      "behind": 5.2,
+      "d": [
+       19,
+       21
+      ],
+      "st": [
+       140,
+       null
+      ],
+      "names": [
+       "RUDGER",
+       "FARKUS2"
+      ],
+      "el": 90.04,
+      "run": 5092,
+      "lag": 4.92,
+      "wait": [
+       267,
+       4102
+      ],
+      "moved": 6,
+      "fps": 58.99
+     },
+     {
+      "t": 100,
+      "behind": 5.8,
+      "d": [
+       19,
+       21
+      ],
+      "st": [
+       158,
+       null
+      ],
+      "names": [
+       "RUDGER",
+       "FARKUS2"
+      ],
+      "el": 100.07,
+      "run": 5656,
+      "lag": 5.53,
+      "wait": [
+       287,
+       4532
+      ],
+      "moved": 6,
+      "fps": 52.79
+     },
+     {
+      "t": 110,
+      "behind": 6.5,
+      "d": [
+       19,
+       21
+      ],
+      "st": [
+       171,
+       null
+      ],
+      "names": [
+       "RUDGER",
+       "FARKUS2"
+      ],
+      "el": 110.11,
+      "run": 6215,
+      "lag": 6.23,
+      "wait": [
+       321,
+       4954
+      ],
+      "moved": 6,
+      "fps": 59.71
+     },
+     {
+      "t": 120,
+      "behind": 7.2,
+      "d": [
+       19,
+       21
+      ],
+      "st": [
+       188,
+       null
+      ],
+      "names": [
+       "RUDGER",
+       "FARKUS2"
+      ],
+      "el": 120.13,
+      "run": 6773,
+      "lag": 6.91,
+      "wait": [
+       363,
+       5376
+      ],
+      "moved": 6,
+      "fps": 57.58
+     }
+    ]
+   },
+   "plays": [
+    "RUDGER",
+    "FARKUS2"
+   ],
+   "impaired": {
+    "FARKUS2": {
+     "spec": {
+      "ms": 40.0,
+      "jitter": 30.0,
+      "loss": 0.02,
+      "burst": 2.0
+     },
+     "datagrams": 13793,
+     "lost": 254,
+     "spiked": 0,
+     "loss": 0.0184,
+     "mean_ms": 55.0
+    }
+   },
+   "label": "Standard, edge, heavy, impaired, P2 jitter",
+   "length_s": 120,
+   "snaps": [
+    {
+     "t": 10,
+     "behind": 0.3,
+     "d": [
+      16,
+      16
+     ],
+     "st": [
+      3,
+      null
+     ],
+     "names": [
+      "RUDGER",
+      "FARKUS2"
+     ],
+     "el": 10.0,
+     "run": 584,
+     "lag": 0.24,
+     "wait": [
+      4,
+      501
+     ],
+     "moved": 4,
+     "fps": 59.81
+    },
+    {
+     "t": 20,
+     "behind": 0.4,
+     "d": [
+      16,
+      16
+     ],
+     "st": [
+      9,
+      null
+     ],
+     "names": [
+      "RUDGER",
+      "FARKUS2"
+     ],
+     "el": 20.0,
+     "run": 1178,
+     "lag": 0.31,
+     "wait": [
+      8,
+      1015
+     ],
+     "moved": 4,
+     "fps": 59.84
+    },
+    {
+     "t": 30,
+     "behind": 0.6,
+     "d": [
+      16,
+      16
+     ],
+     "st": [
+      32,
+      null
+     ],
+     "names": [
+      "RUDGER",
+      "FARKUS2"
+     ],
+     "el": 30.01,
+     "run": 1763,
+     "lag": 0.54,
+     "wait": [
+      13,
+      1516
+     ],
+     "moved": 4,
+     "fps": 58.34
+    },
+    {
+     "t": 40,
+     "behind": 1.2,
+     "d": [
+      16,
+      16
+     ],
+     "st": [
+      49,
+      null
+     ],
+     "names": [
+      "RUDGER",
+      "FARKUS2"
+     ],
+     "el": 40.0,
+     "run": 2331,
+     "lag": 1.04,
+     "wait": [
+      35,
+      1982
+     ],
+     "moved": 4,
+     "fps": 52.94
+    },
+    {
+     "t": 50,
+     "behind": 2.1,
+     "d": [
+      16,
+      16
+     ],
+     "st": [
+      65,
+      null
+     ],
+     "names": [
+      "RUDGER",
+      "FARKUS2"
+     ],
+     "el": 50.01,
+     "run": 2877,
+     "lag": 1.92,
+     "wait": [
+      83,
+      2394
+     ],
+     "moved": 4,
+     "fps": 54.67
+    },
+    {
+     "t": 60,
+     "behind": 3.0,
+     "d": [
+      16,
+      16
+     ],
+     "st": [
+      90,
+      null
+     ],
+     "names": [
+      "RUDGER",
+      "FARKUS2"
+     ],
+     "el": 60.01,
+     "run": 3420,
+     "lag": 2.84,
+     "wait": [
+      151,
+      2799
+     ],
+     "moved": 4,
+     "fps": 57.99
+    },
+    {
+     "t": 70,
+     "behind": 4.1,
+     "d": [
+      16,
+      16
+     ],
+     "st": [
+      109,
+      null
+     ],
+     "names": [
+      "RUDGER",
+      "FARKUS2"
+     ],
+     "el": 70.01,
+     "run": 3956,
+     "lag": 3.88,
+     "wait": [
+      219,
+      3214
+     ],
+     "moved": 4,
+     "fps": 53.14
+    },
+    {
+     "t": 80,
+     "behind": 4.8,
+     "d": [
+      19,
+      21
+     ],
+     "st": [
+      123,
+      null
+     ],
+     "names": [
+      "RUDGER",
+      "FARKUS2"
+     ],
+     "el": 80.01,
+     "run": 4513,
+     "lag": 4.57,
+     "wait": [
+      256,
+      3666
+     ],
+     "moved": 6,
+     "fps": 56.89
+    },
+    {
+     "t": 90,
+     "behind": 5.2,
+     "d": [
+      19,
+      21
+     ],
+     "st": [
+      140,
+      null
+     ],
+     "names": [
+      "RUDGER",
+      "FARKUS2"
+     ],
+     "el": 90.04,
+     "run": 5092,
+     "lag": 4.92,
+     "wait": [
+      267,
+      4102
+     ],
+     "moved": 6,
+     "fps": 58.99
+    },
+    {
+     "t": 100,
+     "behind": 5.8,
+     "d": [
+      19,
+      21
+     ],
+     "st": [
+      158,
+      null
+     ],
+     "names": [
+      "RUDGER",
+      "FARKUS2"
+     ],
+     "el": 100.07,
+     "run": 5656,
+     "lag": 5.53,
+     "wait": [
+      287,
+      4532
+     ],
+     "moved": 6,
+     "fps": 52.79
+    },
+    {
+     "t": 110,
+     "behind": 6.5,
+     "d": [
+      19,
+      21
+     ],
+     "st": [
+      171,
+      null
+     ],
+     "names": [
+      "RUDGER",
+      "FARKUS2"
+     ],
+     "el": 110.11,
+     "run": 6215,
+     "lag": 6.23,
+     "wait": [
+      321,
+      4954
+     ],
+     "moved": 6,
+     "fps": 59.71
+    },
+    {
+     "t": 120,
+     "behind": 7.2,
+     "d": [
+      19,
+      21
+     ],
+     "st": [
+      188,
+      null
+     ],
+     "names": [
+      "RUDGER",
+      "FARKUS2"
+     ],
+     "el": 120.13,
+     "run": 6773,
+     "lag": 6.91,
+     "wait": [
+      363,
+      5376
+     ],
+     "moved": 6,
+     "fps": 57.58
+    }
+   ]
+  },
+  {
+   "speed": "Standard",
+   "sync": "edge",
+   "n": null,
+   "presses": "heavy",
+   "press_name": "heavy",
+   "units": 4,
+   "params": {
+    "edge_v2": true
+   },
+   "impair": {
+    "P2": {
+     "ms": 40.0,
+     "jitter": 30.0,
+     "loss": 0.02,
+     "burst": 2.0
+    }
+   },
+   "speeds": {
+    "62a633e31ff45d5f": "Standard",
+    "37b050d3d3072cf3": "Standard"
+   },
+   "v": {
+    "identical": true,
+    "crc": 775963250,
+    "delay": 4,
+    "delays": [
+     4
+    ],
+    "rows": [
+     {
+      "name": "RUDGER",
+      "crc": 775963250,
+      "same": true,
+      "secs": 120.1,
+      "stalled": 0.1,
+      "stalls": 2,
+      "delays": [
+       19,
+       20
+      ],
+      "hid": "62a633e31ff45d5f"
+     },
+     {
+      "name": "FARKUS2",
+      "crc": 775963250,
+      "same": true,
+      "secs": 120.26666666666667,
+      "stalled": 0.26666666666666666,
+      "stalls": 28,
+      "delays": [
+       19,
+       20
+      ],
+      "hid": "37b050d3d3072cf3"
+     }
+    ],
+    "ideal": 120.0,
+    "presses": 13462,
+    "snaps": [
+     {
+      "t": 10,
+      "behind": 0.2,
+      "d": [
+       20,
+       20
+      ],
+      "st": [
+       1,
+       null
+      ],
+      "names": [
+       "RUDGER",
+       "FARKUS2"
+      ],
+      "el": 10.0,
+      "run": 586,
+      "lag": 0.21,
+      "wait": [
+       576,
+       84
+      ],
+      "moved": 2,
+      "fps": 59.85
+     },
+     {
+      "t": 20,
+      "behind": 0.3,
+      "d": [
+       20,
+       20
+      ],
+      "st": [
+       1,
+       null
+      ],
+      "names": [
+       "RUDGER",
+       "FARKUS2"
+      ],
+      "el": 20.0,
+      "run": 1184,
+      "lag": 0.21,
+      "wait": [
+       1144,
+       525
+      ],
+      "moved": 6,
+      "fps": 59.85
+     },
+     {
+      "t": 30,
+      "behind": 0.3,
+      "d": [
+       20,
+       20
+      ],
+      "st": [
+       1,
+       null
+      ],
+      "names": [
+       "RUDGER",
+       "FARKUS2"
+      ],
+      "el": 30.0,
+      "run": 1782,
+      "lag": 0.22,
+      "wait": [
+       1697,
+       966
+      ],
+      "moved": 6,
+      "fps": 59.68
+     },
+     {
+      "t": 40,
+      "behind": 0.3,
+      "d": [
+       20,
+       20
+      ],
+      "st": [
+       1,
+       null
+      ],
+      "names": [
+       "RUDGER",
+       "FARKUS2"
+      ],
+      "el": 40.01,
+      "run": 2381,
+      "lag": 0.21,
+      "wait": [
+       2244,
+       1401
+      ],
+      "moved": 6,
+      "fps": 59.92
+     },
+     {
+      "t": 50,
+      "behind": 0.4,
+      "d": [
+       20,
+       20
+      ],
+      "st": [
+       1,
+       null
+      ],
+      "names": [
+       "RUDGER",
+       "FARKUS2"
+      ],
+      "el": 50.0,
+      "run": 2979,
+      "lag": 0.21,
+      "wait": [
+       2781,
+       1810
+      ],
+      "moved": 6,
+      "fps": 59.92
+     },
+     {
+      "t": 60,
+      "behind": 0.4,
+      "d": [
+       20,
+       20
+      ],
+      "st": [
+       1,
+       null
+      ],
+      "names": [
+       "RUDGER",
+       "FARKUS2"
+      ],
+      "el": 60.01,
+      "run": 3578,
+      "lag": 0.2,
+      "wait": [
+       3199,
+       2312
+      ],
+      "moved": 6,
+      "fps": 59.95
+     },
+     {
+      "t": 70,
+      "behind": 0.4,
+      "d": [
+       20,
+       20
+      ],
+      "st": [
+       1,
+       null
+      ],
+      "names": [
+       "RUDGER",
+       "FARKUS2"
+      ],
+      "el": 70.01,
+      "run": 4176,
+      "lag": 0.2,
+      "wait": [
+       3608,
+       2799
+      ],
+      "moved": 6,
+      "fps": 60.21
+     },
+     {
+      "t": 80,
+      "behind": 0.4,
+      "d": [
+       20,
+       20
+      ],
+      "st": [
+       1,
+       null
+      ],
+      "names": [
+       "RUDGER",
+       "FARKUS2"
+      ],
+      "el": 80.01,
+      "run": 4774,
+      "lag": 0.21,
+      "wait": [
+       3740,
+       3289
+      ],
+      "moved": 6,
+      "fps": 59.71
+     },
+     {
+      "t": 90,
+      "behind": 0.5,
+      "d": [
+       19,
+       20
+      ],
+      "st": [
+       1,
+       null
+      ],
+      "names": [
+       "RUDGER",
+       "FARKUS2"
+      ],
+      "el": 90.0,
+      "run": 5371,
+      "lag": 0.22,
+      "wait": [
+       3752,
+       3794
+      ],
+      "moved": 9,
+      "fps": 59.88
+     },
+     {
+      "t": 100,
+      "behind": 0.5,
+      "d": [
+       20,
+       20
+      ],
+      "st": [
+       1,
+       null
+      ],
+      "names": [
+       "RUDGER",
+       "FARKUS2"
+      ],
+      "el": 100.0,
+      "run": 5970,
+      "lag": 0.21,
+      "wait": [
+       3761,
+       4295
+      ],
+      "moved": 10,
+      "fps": 59.85
+     },
+     {
+      "t": 110,
+      "behind": 0.5,
+      "d": [
+       20,
+       20
+      ],
+      "st": [
+       1,
+       null
+      ],
+      "names": [
+       "RUDGER",
+       "FARKUS2"
+      ],
+      "el": 110.01,
+      "run": 6569,
+      "lag": 0.2,
+      "wait": [
+       3765,
+       4793
+      ],
+      "moved": 10,
+      "fps": 60.04
+     },
+     {
+      "t": 120,
+      "behind": 0.6,
+      "d": [
+       20,
+       20
+      ],
+      "st": [
+       1,
+       null
+      ],
+      "names": [
+       "RUDGER",
+       "FARKUS2"
+      ],
+      "el": 120.0,
+      "run": 7167,
+      "lag": 0.2,
+      "wait": [
+       3771,
+       5303
+      ],
+      "moved": 10,
+      "fps": 60.15
+     }
+    ]
+   },
+   "plays": [
+    "RUDGER",
+    "FARKUS2"
+   ],
+   "impaired": {
+    "FARKUS2": {
+     "spec": {
+      "ms": 40.0,
+      "jitter": 30.0,
+      "loss": 0.02,
+      "burst": 2.0
+     },
+     "datagrams": 14524,
+     "lost": 308,
+     "spiked": 0,
+     "loss": 0.0212,
+     "mean_ms": 55.0
+    }
+   },
+   "label": "edge v2, heavy, P2 jitter",
+   "length_s": 120,
+   "snaps": [
+    {
+     "t": 10,
+     "behind": 0.2,
+     "d": [
+      20,
+      20
+     ],
+     "st": [
+      1,
+      null
+     ],
+     "names": [
+      "RUDGER",
+      "FARKUS2"
+     ],
+     "el": 10.0,
+     "run": 586,
+     "lag": 0.21,
+     "wait": [
+      576,
+      84
+     ],
+     "moved": 2,
+     "fps": 59.85
+    },
+    {
+     "t": 20,
+     "behind": 0.3,
+     "d": [
+      20,
+      20
+     ],
+     "st": [
+      1,
+      null
+     ],
+     "names": [
+      "RUDGER",
+      "FARKUS2"
+     ],
+     "el": 20.0,
+     "run": 1184,
+     "lag": 0.21,
+     "wait": [
+      1144,
+      525
+     ],
+     "moved": 6,
+     "fps": 59.85
+    },
+    {
+     "t": 30,
+     "behind": 0.3,
+     "d": [
+      20,
+      20
+     ],
+     "st": [
+      1,
+      null
+     ],
+     "names": [
+      "RUDGER",
+      "FARKUS2"
+     ],
+     "el": 30.0,
+     "run": 1782,
+     "lag": 0.22,
+     "wait": [
+      1697,
+      966
+     ],
+     "moved": 6,
+     "fps": 59.68
+    },
+    {
+     "t": 40,
+     "behind": 0.3,
+     "d": [
+      20,
+      20
+     ],
+     "st": [
+      1,
+      null
+     ],
+     "names": [
+      "RUDGER",
+      "FARKUS2"
+     ],
+     "el": 40.01,
+     "run": 2381,
+     "lag": 0.21,
+     "wait": [
+      2244,
+      1401
+     ],
+     "moved": 6,
+     "fps": 59.92
+    },
+    {
+     "t": 50,
+     "behind": 0.4,
+     "d": [
+      20,
+      20
+     ],
+     "st": [
+      1,
+      null
+     ],
+     "names": [
+      "RUDGER",
+      "FARKUS2"
+     ],
+     "el": 50.0,
+     "run": 2979,
+     "lag": 0.21,
+     "wait": [
+      2781,
+      1810
+     ],
+     "moved": 6,
+     "fps": 59.92
+    },
+    {
+     "t": 60,
+     "behind": 0.4,
+     "d": [
+      20,
+      20
+     ],
+     "st": [
+      1,
+      null
+     ],
+     "names": [
+      "RUDGER",
+      "FARKUS2"
+     ],
+     "el": 60.01,
+     "run": 3578,
+     "lag": 0.2,
+     "wait": [
+      3199,
+      2312
+     ],
+     "moved": 6,
+     "fps": 59.95
+    },
+    {
+     "t": 70,
+     "behind": 0.4,
+     "d": [
+      20,
+      20
+     ],
+     "st": [
+      1,
+      null
+     ],
+     "names": [
+      "RUDGER",
+      "FARKUS2"
+     ],
+     "el": 70.01,
+     "run": 4176,
+     "lag": 0.2,
+     "wait": [
+      3608,
+      2799
+     ],
+     "moved": 6,
+     "fps": 60.21
+    },
+    {
+     "t": 80,
+     "behind": 0.4,
+     "d": [
+      20,
+      20
+     ],
+     "st": [
+      1,
+      null
+     ],
+     "names": [
+      "RUDGER",
+      "FARKUS2"
+     ],
+     "el": 80.01,
+     "run": 4774,
+     "lag": 0.21,
+     "wait": [
+      3740,
+      3289
+     ],
+     "moved": 6,
+     "fps": 59.71
+    },
+    {
+     "t": 90,
+     "behind": 0.5,
+     "d": [
+      19,
+      20
+     ],
+     "st": [
+      1,
+      null
+     ],
+     "names": [
+      "RUDGER",
+      "FARKUS2"
+     ],
+     "el": 90.0,
+     "run": 5371,
+     "lag": 0.22,
+     "wait": [
+      3752,
+      3794
+     ],
+     "moved": 9,
+     "fps": 59.88
+    },
+    {
+     "t": 100,
+     "behind": 0.5,
+     "d": [
+      20,
+      20
+     ],
+     "st": [
+      1,
+      null
+     ],
+     "names": [
+      "RUDGER",
+      "FARKUS2"
+     ],
+     "el": 100.0,
+     "run": 5970,
+     "lag": 0.21,
+     "wait": [
+      3761,
+      4295
+     ],
+     "moved": 10,
+     "fps": 59.85
+    },
+    {
+     "t": 110,
+     "behind": 0.5,
+     "d": [
+      20,
+      20
+     ],
+     "st": [
+      1,
+      null
+     ],
+     "names": [
+      "RUDGER",
+      "FARKUS2"
+     ],
+     "el": 110.01,
+     "run": 6569,
+     "lag": 0.2,
+     "wait": [
+      3765,
+      4793
+     ],
+     "moved": 10,
+     "fps": 60.04
+    },
+    {
+     "t": 120,
+     "behind": 0.6,
+     "d": [
+      20,
+      20
+     ],
+     "st": [
+      1,
+      null
+     ],
+     "names": [
+      "RUDGER",
+      "FARKUS2"
+     ],
+     "el": 120.0,
+     "run": 7167,
+     "lag": 0.2,
+     "wait": [
+      3771,
+      5303
+     ],
+     "moved": 10,
+     "fps": 60.15
+    }
+   ]
+  }
+ ],
+ "compare": [
+  {
+   "i": 0,
+   "label": "Standard, edge, heavy, impaired, P2 jitter",
+   "sync": "edge",
+   "n": null,
+   "presses": "heavy",
+   "params": {},
+   "impair": {
+    "P2": {
+     "ms": 40.0,
+     "jitter": 30.0,
+     "loss": 0.02,
+     "burst": 2.0
+    }
+   },
+   "identical": true,
+   "finished": true,
+   "lag_end": 6.91,
+   "lag_slope": 4.062,
+   "behind_slope": 4.192,
+   "worst_stalled_frames": 441,
+   "late_delay": 21,
+   "moved": 6,
+   "seats": [
+    {
+     "name": "RUDGER",
+     "same": true,
+     "delays": [
+      15,
+      16,
+      17,
+      19
+     ],
+     "late_delay": 19,
+     "stalled_frames": 434,
+     "stalls": 207,
+     "waited": 363
+    },
+    {
+     "name": "FARKUS2",
+     "same": true,
+     "delays": [
+      16,
+      21
+     ],
+     "late_delay": 21,
+     "stalled_frames": 441,
+     "stalls": 178,
+     "waited": 5376
+    }
+   ],
+   "impaired": {
+    "FARKUS2": {
+     "spec": {
+      "ms": 40.0,
+      "jitter": 30.0,
+      "loss": 0.02,
+      "burst": 2.0
+     },
+     "datagrams": 13793,
+     "lost": 254,
+     "spiked": 0,
+     "loss": 0.0184,
+     "mean_ms": 55.0
+    }
+   }
+  },
+  {
+   "i": 1,
+   "label": "edge v2, heavy, P2 jitter",
+   "sync": "edge",
+   "n": null,
+   "presses": "heavy",
+   "params": {
+    "edge_v2": true
+   },
+   "impair": {
+    "P2": {
+     "ms": 40.0,
+     "jitter": 30.0,
+     "loss": 0.02,
+     "burst": 2.0
+    }
+   },
+   "identical": true,
+   "finished": true,
+   "lag_end": 0.2,
+   "lag_slope": -0.009,
+   "behind_slope": 0.171,
+   "worst_stalled_frames": 16,
+   "late_delay": 20,
+   "moved": 10,
+   "seats": [
+    {
+     "name": "RUDGER",
+     "same": true,
+     "delays": [
+      19,
+      20
+     ],
+     "late_delay": 20,
+     "stalled_frames": 6,
+     "stalls": 2,
+     "waited": 3771
+    },
+    {
+     "name": "FARKUS2",
+     "same": true,
+     "delays": [
+      19,
+      20
+     ],
+     "late_delay": 20,
+     "stalled_frames": 16,
+     "stalls": 28,
+     "waited": 5303
+    }
+   ],
+   "impaired": {
+    "FARKUS2": {
+     "spec": {
+      "ms": 40.0,
+      "jitter": 30.0,
+      "loss": 0.02,
+      "burst": 2.0
+     },
+     "datagrams": 14524,
+     "lost": 308,
+     "spiked": 0,
+     "loss": 0.0212,
+     "mean_ms": 55.0
+    }
+   }
+  }
+ ]
+}

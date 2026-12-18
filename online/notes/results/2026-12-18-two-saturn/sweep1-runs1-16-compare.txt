@@ -1,0 +1,19 @@
+Sweep 1, runs 1-16 (helper's compare table, copied from GET /api/diag at 19:37 UTC; the run ended at run 17 when RUDGER's Saturn re-attached, so no results file was saved for it)
+run label                                        same   lag s   s/min  stall delay
+1   Standard, adaptive, heavy                     yes    0.31  +0.000     30    13
+2   adaptive step1, heavy                         yes    0.42  -0.010     18    13
+3   breaks now, heavy                             yes    0.47  +0.010     21    14
+4   Standard, fixed 12, heavy                     yes    0.31  -0.010     12    12
+5   Standard, edge, heavy                         yes    7.20  +4.490    487    15
+6   edge v2, heavy                                yes    0.22  -0.009      6    20
+7   Standard, adaptive, bursty                    yes    0.30  +0.000     13    12
+8   adaptive step1, bursty                        yes    0.29  +0.009     29    13
+9   breaks now, bursty                            yes    0.39  -0.010     18    13
+10  Standard, fixed 12, bursty                    yes    0.33  +0.000     14    12
+11  Standard, edge, bursty                        yes    4.51  +3.154    287    12
+12  edge v2, bursty                               yes    0.35  +0.000     15    20
+13  Standard, adaptive, heavy, impaired, P2 jitt  yes    0.89  +0.009     45    22
+14  adaptive step1, heavy, P2 jitter              yes    1.33  +0.000     72    21
+15  breaks now, heavy, P2 jitter                  yes    1.03  -0.010     55    21
+16  Standard, fixed 12, heavy, impaired, P2 jitt  yes   37.06 +14.688   2358    12
+17  Standard, edge, heavy, P2 jitter: ended at 51 s, 8.7 s behind (RUDGER's Saturn re-attached)
