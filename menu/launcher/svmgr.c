@@ -78,10 +78,10 @@ static int use(om_sv *v, int dev)
     return om_bram_use(dev == OM_SV_CART ? 1u : 0u) ? OM_SVR_NODEV : 0;
 }
 
+static void devs_open(om_sv *v);
 int om_sv_open(om_sv *v, const om_pgs_env *e, const char *gid, uint8_t *big, uint32_t bigcap, om_sv_item *items,
                uint32_t cap, const char *date)
 {
-    om_bup_dir d;
     memset(v, 0, sizeof *v);
     v->e = e;
     v->big = big;
@@ -91,6 +91,15 @@ int om_sv_open(om_sv *v, const om_pgs_env *e, const char *gid, uint8_t *big, uin
     v->date = date ? date : "";
     strncpy(v->gid, gid ? gid : "", sizeof v->gid - 1);
     v->journal = (uint8_t)(exists(JOURNAL) || exists(JOURNAL ".NEW"));   /* as the swap reads it (sdwrite.h) */
+    devs_open(v);
+    return om_sv_set_folder(v, "");
+}
+
+static void devs_open(om_sv *v)
+{   /* the library's Init, the devices' state, the console's marker and Kai's */
+    const om_pgs_env *e = v->e;
+    om_bup_dir d;
+    v->marker = v->kai = v->foreign = 0;
     v->con_rc = om_bram_init(e->lib, e->work);
     v->cart_rc = v->con_rc ? v->con_rc : om_bram_use(1);
     if (!v->con_rc) {
@@ -108,8 +117,55 @@ int om_sv_open(om_sv *v, const om_pgs_env *e, const char *gid, uint8_t *big, uin
         }
         v->kai = om_bram_read(OM_PGS_KAI_MARKER, e->rec, OM_PGS_REC, &d) == 0;
     }
-    return om_sv_set_folder(v, "");
 }
+
+#ifdef OM_SV_POPUP
+int om_sv_unformatted(const om_sv *v, int dev)
+{   /* the cartridge only with a usable console memory: else cart_rc is the console's (devs_open) */
+    /* and the raw header unsigned (bram.h om_bram_raw_blank, issue #2): BUP_Stat alone once called a formatted console
+     * unformatted */
+    if (dev == OM_SV_CON) return v->con_rc == OM_BUP_UNFORMAT && om_bram_raw_blank(0);
+    return dev == OM_SV_CART && !v->con_rc && v->cart_rc == OM_BUP_UNFORMAT && om_bram_raw_blank(1);
+}
+
+int om_sv_folder_hint(om_sv *v, const char *folder, char out[12])
+{
+    s_stat_t *st = (s_stat_t *)s_st;
+    char d[OM_PGS_DIR + 8], cur[OM_SV_PATH], f[OM_PGS_FNAME + 4] = "", p[OM_SV_PATH + 24];
+    uint32_t g, len = 0, a = 0, b = 11;
+    int n;
+    uint8_t *h = v->e->chk;
+    out[0] = 0;
+    if (cat(d, sizeof d, "SAVES", folder) || strlen(d) + OM_GEN_SUFFIX + 10 > sizeof cur ||
+        om_gen_cur(d, cur, &g, &s_gs) != 0 || s_opendir(al(cur)) < 0)
+        return OM_SVR_BAD;
+    while ((n = s_stat(NULL, st, (int)sizeof s_st - 4)) > 0) {   /* drained in full (HWF-22); the first save kept */
+        st->name[n] = 0;
+        if (!f[0] && !(st->attrib & AM_DIR) && ends_bup(st->name) && (uint32_t)n < sizeof f) strcpy(f, st->name);
+    }
+    if (!f[0] || cat(p, sizeof p, cur, f) || om_sdw_read_head(p, h, 260, &len) || len < OM_BUP_HDR)
+        return OM_SVR_BAD;
+    while (b && (h[0x10 + b - 1] == 0 || h[0x10 + b - 1] == '_' || h[0x10 + b - 1] == ' ')) b--;   /* name: 0x10 */
+    while (a < b && (h[0x10 + a] == '_' || h[0x10 + a] == ' ')) a++;
+    for (n = 0; a < b; a++) {
+        uint8_t c = h[0x10 + a];
+        if (c < 0x20 || c > 0x7E) return OM_SVR_BAD;                  /* not a name */
+        out[n++] = (char)c;
+    }
+    out[n] = 0;
+    return n ? 0 : OM_SVR_BAD;
+}
+
+int om_sv_format(om_sv *v, int dev)
+{
+    int rc;
+    if (!om_sv_unformatted(v, dev)) return OM_SVR_BAD;
+    if (v->journal) return OM_SVR_JOURNAL;             /* as every write here: a swap's resume expects this memory */
+    rc = om_bram_format_blank(dev == OM_SV_CART ? 1u : 0u);
+    devs_open(v);                                      /* read again: the formatted device, empty */
+    return rc > 0 ? OM_SV_LIB(rc) : rc;
+}
+#endif
 
 static int list_dev(om_sv *v, int dev)
 {

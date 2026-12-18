@@ -3,6 +3,7 @@
  * all". Rows after Safe area: Loader and Soft reset come before Last game. BSD-3-Clause. */
 #include "th.h"
 #include "layout.h"
+#include "loader.h"
 #include "overlay.h"
 #include "remap.h"
 #include "safearea.h"
@@ -40,21 +41,101 @@ int main(void)
     CHECK(om_uf_width(&om_face_small, "Overscan") <= 56);
     {   /* ovdraw.c's slot widths (the UI pool shares VDP1 VRAM with the cover cache): the game panel's labels, the
          * titles, and the values that are not marquees (the Loader row's widest, the other rows' fixed values) */
-        static const char *const gl[7] = { "Saves Per Game", "Slot", "Cheats", "Pad", "Reset to defaults", "Launch",
-                                           "Manage saves" };
-        static const int glcap[7] = { 72, 24, 32, 24, 80, 40, 64 };
+        static const char *const gl[8] = { "Saves Per Game", "Slot", "Cheats", "Pad", "Reset to defaults", "Launch",
+                                           "Manage saves", "Disc" };
+        static const int glcap[8] = { 72, 24, 32, 24, 80, 40, 64, 24 };
         static const char *const lw[3] = { "Auto (CWX, database: may fail)", "Auto (JHL, database: may fail)",
                                            "Auto (JHL, CWX not available)" };
-        for (i = 0; i < 7; i++) CHECK(om_uf_width(&om_face_small, gl[i]) <= glcap[i]);
+        for (i = 0; i < 8; i++) CHECK(om_uf_width(&om_face_small, gl[i]) <= glcap[i]);
+        /* the Disc row's widest value fits OV_VALUE (116 px) */
+        CHECK(om_uf_width(&om_face_small, "< Disc 9 of 9 >") <= 116 && om_uf_width(&om_face_small, "< Disc 9 (alt) >") <= 116);
         CHECK(om_uf_width(&om_face_title, "Launch Options") <= 104);
         CHECK(om_uf_width(&om_face_title, "Settings") <= 56 && om_uf_width(&om_face_title, "Controls") <= 56);
         CHECK(om_uf_width(&om_face_title, "Filter") <= 56);
         for (i = 0; i < 3; i++) CHECK(om_uf_width(&om_face_small, lw[i]) <= 136);
-        CHECK(om_uf_width(&om_face_small, "Needs CWX loader âº") <= 120);
+        /* 0.2 (user wording, 2026-11-30): the Cheats and In Game Reset rows' JHL notices, whole in their 256 px slots */
+        printf("notice widths: %d %d %d %d px (256)\n",
+               om_uf_width(&om_face_small, "CHEATS NOT SUPPORTED FOR THIS GAME ›"),
+               om_uf_width(&om_face_small, "Cheats need CWX loader ›"),
+               om_uf_width(&om_face_small, "Off  ·  In-game reset is off while cheats are on"),
+               om_uf_width(&om_face_small, "Default  ·  In-game reset is off while cheats are on"));
+        CHECK(om_uf_width(&om_face_small, "CHEATS NOT SUPPORTED FOR THIS GAME ›") <= 256);
+        CHECK(om_uf_width(&om_face_small, "Cheats need CWX loader ›") <= 256);
+        CHECK(om_uf_width(&om_face_small, "Off  ·  In-game reset is off while cheats are on") <= 256);
+        CHECK(om_uf_width(&om_face_small, "Default  ·  In-game reset is off while cheats are on") <= 256);
+        /* Gungriffon under JHL (user wording, 2026-11-30): whole in its slot; past its label it marquees (below) */
+        printf("JHL no-IGR width: %d px (256)\n", om_uf_width(&om_face_small, "Off: JHL not supported"));
+        CHECK(om_uf_width(&om_face_small, "Off: JHL not supported") <= 256);
         CHECK(om_uf_width(&om_face_small, "Press A again") <= 120);
         CHECK(om_uf_width(&om_face_small, "64 of 64 on \xE2\x80\xBA") <= 120);   /* 2026-11-25: the Cheats row's count */
         CHECK(om_uf_width(&om_face_small, "None \xE2\x80\xBA") <= 120);
         CHECK(om_uf_width(&om_face_small, "JHL (CWX not available)") <= 120);
+        /* 2026-11-30: the Pad row's slot (VAL_CAP, 256 px) holds each shipped compat note whole (controller_compat.json,
+         * at most NOTE_MAX 46 bytes on a card): the texture is cut at its width, the marquee only scrolls what fits */
+        CHECK(om_uf_width(&om_face_small, "Use a standard pad: 3D pad drops to CD player") <= 256);
+        CHECK(om_uf_width(&om_face_small, "Use a standard pad: 3D pad breaks boot, input") <= 256);
+    }
+    {   /* hardware video 2026-11-30 (Gungriffon under JHL): "In Game R[Off:] JHL not supported" -- every value a row
+         * can show never touches its label. row_d draws a value right-aligned at OV_VALUE.x1 when it fits the row's
+         * value box (om_ov_value_x0 .. OV_VALUE.x1), else marquees / fade-cuts it inside that box: either way the
+         * drawn text starts OM_OV_VGAP px or more past the label's end, and a marqueed value fits its slot's texture
+         * whole (ovdraw.c VAL_CAP: else the marquee scrolls a cut string). Game panel: labels at OV_GBAR.x0 + 4;
+         * Settings: OV_BAR.x0 + 4. */
+        static const char *const pg3[3] = { "Default", "On", "Off" };
+        static const char *const cheats[] = { "CHEATS NOT SUPPORTED FOR THIS GAME \xE2\x80\xBA",
+                                              "Cheats need CWX loader \xE2\x80\xBA", "Stopped last time \xE2\x80\xBA",
+                                              "None \xE2\x80\xBA", "Off \xE2\x80\xBA", "On \xE2\x80\xBA",
+                                              "64 of 64 on \xE2\x80\xBA", "255 of 255 on \xE2\x80\xBA" };
+        static const char *const igr[] = { "Default", "On", "Off", "Off: JHL not supported",
+                                           "Default  \xC2\xB7  In-game reset is off while cheats are on",
+                                           "On  \xC2\xB7  In-game reset is off while cheats are on",
+                                           "Off  \xC2\xB7  In-game reset is off while cheats are on" };
+        static const char *const pad[] = { "Default", "Use a standard pad: 3D pad drops to CD player",
+                                           "Use a standard pad: 3D pad breaks boot, input" };
+        static const char *const disc[] = { "< Disc 9 of 9 >", "< Disc 9 (alt) >", "Disc 1/2", "Disc 1/2 alt" };
+        static const char *const slot[] = { "Ask", "0", "9" };
+        static const char *const arrow[] = { "\xE2\x80\xBA" };
+        char lv[18 * 6 * 2 * 3][40];
+        const char *loader[18 * 6 * 2 * 3];
+        int nl = 0, pg, ld, why, bad, r, k, bad_rows = 0;
+        for (pg = OM_LDR_AUTO; pg <= OM_LDR_JHL; pg++)       /* every Loader value om_loader_panel can give */
+            for (ld = OM_LDR_CWX; ld <= OM_LDR_JHL; ld++)
+                for (why = OM_LWHY_USER; why <= OM_LWHY_SET; why++)
+                    for (bad = 0; bad < 2; bad++) {
+                        om_loader_choice c;
+                        c.loader = (uint8_t)ld; c.why = (uint8_t)why; c.bad = (uint8_t)bad;
+                        loader[nl] = om_loader_panel((uint8_t)pg, &c, lv[nl], sizeof lv[nl]);
+                        nl++;
+                    }
+        {
+            const struct { const char *label; const char *const *v; int n, cap, settings; } rows[] = {
+                { "Disc", disc, 4, 256, 0 },        { "Loader", loader, nl, 136, 0 },
+                { "Saves Per Game", pg3, 3, 120, 0 }, { "Slot", slot, 3, 120, 0 },
+                { "Manage saves", arrow, 1, 120, 0 }, { "Cheats", cheats, 8, 256, 0 },
+                { "In Game Reset", igr, 7, 256, 0 },  { "Pad", pad, 3, 256, 0 },
+                /* Settings: short values, always whole */
+                { "In Game Reset", pg3 + 1, 2, 0, 1 }, { "Start on Last Game", pg3 + 2, 1, 0, 1 },
+                { "Manage / Import Saves", arrow, 1, 0, 1 }, { "Saves Per Game", pg3 + 1, 2, 0, 1 },
+            };
+            const om_box *vb = OM_BX(OV_VALUE);
+            for (r = 0; r < (int)(sizeof rows / sizeof rows[0]); r++) {
+                int lx = (rows[r].settings ? OM_BX(OV_BAR)->x0 : OM_BX(OV_GBAR)->x0) + 4;
+                int lend = lx + om_uf_width(&om_face_small, rows[r].label);   /* one past the label's last column */
+                int x0 = om_ov_value_x0(lx, lend - lx), avail = vb->x1 + 1 - x0;
+                for (k = 0; k < rows[r].n; k++) {
+                    int fw = om_uf_width(&om_face_small, rows[r].v[k]);
+                    int ok = fw <= avail ? lend + OM_OV_VGAP <= vb->x1 + 1 - fw            /* whole, right-aligned */
+                                         : !rows[r].settings && x0 >= lend + OM_OV_VGAP && fw <= rows[r].cap;   /* marquee */
+                    if (!ok) {
+                        printf("OVERLAP %s [%s]: label %d..%d, value %d px in %d..%d\n", rows[r].label, rows[r].v[k],
+                               lx, lend - 1, fw, x0, vb->x1);
+                        bad_rows++;
+                    }
+                }
+            }
+        }
+        CHECK_INT(bad_rows, 0);
+        CHECK(nl > 0);
     }
     om_overlay_open(&o, OM_OV_SETTINGS, 0, 2, -1, 0);
     CHECK_INT(o.page, OM_OVP_MAIN); CHECK_INT(o.top, 0);

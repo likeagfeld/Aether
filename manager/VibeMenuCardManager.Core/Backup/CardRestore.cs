@@ -91,6 +91,9 @@ public static class CardRestore
                 case "/aether/CHEATS.PAK":
                     StageRaw(load, e.CardPath, data);
                     break;
+                case "/aether/SETTINGS.INI":                      // the menu's settings: back as they were
+                    load.SettingsEdit = Formats.MenuSettings.Parse(Encoding.Latin1.GetString(data));
+                    break;
                 default:
                     if (e.CardPath.StartsWith("/aether/SAVES/", StringComparison.Ordinal)) { StageRaw(load, e.CardPath, data); break; }
                     StageCoverOrFolderArt(load, e.CardPath, data);
@@ -113,7 +116,7 @@ public static class CardRestore
 
     static void StageUserEdit(CardLoad load, byte[] data)
     {
-        string text = Encoding.ASCII.GetString(data);
+        string text = Encoding.UTF8.GetString(data);
         var backupEdits = Formats.UserEdits.Parse(text);
         // Replace from the backup, key by key, EXCEPT a key with an unsaved edit right now (HasUnsavedUserEdit):
         // a plain wholesale replace would otherwise silently discard an edit the user made after opening the card
@@ -129,7 +132,8 @@ public static class CardRestore
         load.UserEdits = merged;
         var matchByPath = Formats.MatchOverrides.Parse(text);
         foreach (var row in load.Rows.Where(r => !r.Removed && r.MatchOverride == r.OriginalMatchOverride))
-            row.MatchOverride = matchByPath.GetValueOrDefault(row.Path, "");
+            row.MatchOverride = matchByPath.GetValueOrDefault(row.Path, "");        // the disc sets likewise, unless this session already changed them
+        if (!Card.CardEditSession.DiscSetsDirty(load)) load.DiscSets = Formats.DiscSetOverrides.Parse(text);
     }
 
     static void StageFavs(CardLoad load, byte[] data)

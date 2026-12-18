@@ -4,8 +4,9 @@
 // loader, cover, match override, metadata) is staged on CardLoad; nothing touches the card until "Save changes",
 // which confirms through CardWriteGuard, then applies the whole staged edit as one transaction (CardEditSession.
 // Apply) with progress and Cancel. Game and folder file management (adding, removing, moving, new folders) stays in
-// Explorer, same as Satiator Rings -- this app never creates, moves or deletes a game file or folder; Refresh (and
-// every OpenCard) rescans so anything added or removed there shows up here.
+// Explorer, same as Satiator Rings, but for one thing: the disc-set editor's "Organize on card" moves a set's own images
+// into one folder at Save changes (DiscSetOrganizer: renames on the card, never a copy or a delete, journaled and
+// undone on any failure). Refresh (and every OpenCard) rescans so anything added or removed there shows up here.
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -45,7 +46,21 @@ public sealed class MainWindow : Window
     public readonly Button CancelButton = new() { Content = "Cancel", IsEnabled = false, IsVisible = false };
     public readonly Button AboutButton = new() { Content = "About" };
     public readonly TextBlock Status = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
-    public readonly TextBlock Progress = new() { Opacity = 0.75 };
+    public readonly TextBlock Progress = new() { Opacity = 0.75, MaxWidth = 520, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis };
+    /// <summary>The current step's files done of its total (hidden when there is no operation or no total).</summary>
+    public readonly ProgressBar WorkBar = new() { Width = 140, Minimum = 0, IsVisible = false, VerticalAlignment = VerticalAlignment.Center };
+    /// <summary>Tests: every detailed progress report a long operation made (Save changes, Prepare/Update, backups).</summary>
+    public readonly List<WorkProgress> WorkLog = [];
+    /// <summary>"Disc info…": the selected image's IP.BIN, tracks, files and database entry (DiscInfoWindow).</summary>
+    public readonly Button DiscInfoButton = new() { Content = "Disc info…" };
+    /// <summary>The game's own launch options as the console's Launch Options remembers them (PERGAME.INI): Default
+    /// follows the menu's setting.</summary>
+    public readonly ComboBox PgSaves = new() { ItemsSource = new[] { "Default", "On", "Off" }, MinWidth = 110 };
+    public readonly ComboBox PgCheats = new() { ItemsSource = new[] { "Default", "On", "Off" }, MinWidth = 110 };
+    public readonly ComboBox PgIgr = new() { ItemsSource = new[] { "Default", "On", "Off" }, MinWidth = 110 };
+    public readonly ComboBox PgSlot = new() { ItemsSource = new[] { "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "Ask" }, MinWidth = 110 };
+    /// <summary>Tests answer the settings window without showing it: null = cancelled or unchanged.</summary>
+    public Func<MainWindow, Core.Formats.MenuSettings, Task<Core.Formats.MenuSettings?>>? SettingsPrompt;
     public readonly CheckBox NotSystemDrive = new() { IsVisible = false };
     string? _overrideFor;
     public IReadOnlyList<string> SystemVolumes = VolumeResolver.SystemVolumes();
@@ -63,7 +78,8 @@ public sealed class MainWindow : Window
     /// Core.Backup.CardBackup.RootOverrideForTests to a scratch folder.</summary>
     public bool AutoBackupOnOpen;
     /// <summary>Test hook: the Task from OpenCard's most recent background PC backup, so a test can await it
-    /// deterministically instead of racing the status line. Never awaited by the real app.</summary>
+    /// deterministically instead of racing the status line. The real app awaits it only in PrepareCard, before the
+    /// update's own backup.</summary>
     public Task? LastBackupTaskForTests;
 
     // ---- the mockup's own controls ----
@@ -155,15 +171,19 @@ public sealed class MainWindow : Window
     /// selected game alone -- title override, favorite, loader, cover, match override, and its USEREDIT.INI metadata
     /// -- back to what Load() actually read, through Stage() so the reset is itself one Ctrl+Z.</summary>
     public readonly Button ResetEditsButton = new() { Content = "Reset edits" };
+    /// <summary>"Cheats…": the game's cheats with the console editor's rules (CheatsWindow), staged, one Ctrl+Z.</summary>
+    public readonly Button CheatsButton = new() { Content = "Cheats…" };
+    /// <summary>Tests answer the cheat editor without showing it: null = cancelled or nothing changed.</summary>
+    public Func<MainWindow, GameRow, CheatRecord, Task<CheatRecord?>>? CheatsPrompt;
     public readonly TextBlock CountsText = new(), UnsavedText = new();
     /// <summary>The library pane's own header (consolidation round, mockup's ".lh"): the active view's name and a
     /// live count/subtitle, plus the Sort dropdown.</summary>
     public readonly TextBlock LibraryTitle = new() { FontWeight = FontWeight.Bold, FontSize = 15, VerticalAlignment = VerticalAlignment.Center };
     public readonly TextBlock LibrarySubtitle = new() { [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
-    /// <summary>Title/Region/Genre (the coordinator: "a single-entry dropdown looks broken" -- all three are
-    /// already in the data and cheap to sort on). Clicking the Title or Region column header sorts the same way
+    /// <summary>Title/Region/Genre/Discs (the coordinator: "a single-entry dropdown looks broken" -- all are already
+    /// in the data and cheap to sort on). Clicking the Title, Disc or Region column header sorts the same way
     /// (BuildGameListHeader); Genre has no column of its own, dropdown-only.</summary>
-    public readonly ComboBox SortBox = new() { MinWidth = 120, ItemsSource = new[] { "Title", "Region", "Genre" }, SelectedIndex = 0 };
+    public readonly ComboBox SortBox = new() { MinWidth = 120, ItemsSource = new[] { "Title", "Region", "Genre", "Discs" }, SelectedIndex = 0 };
     /// <summary>The Views pane's own footer (consolidation round, mockup's "Backed up to PC" note).</summary>
     public readonly TextBlock ViewsFooterText = new() { [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted"), FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
 
@@ -212,7 +232,7 @@ public sealed class MainWindow : Window
         _coverCache.Clear();
         _folderArtCache.Clear();
         RefreshGameList();
-        ShowDetails(GameList.SelectedItem as GameRow);
+        ShowDetails(SelectedGame);
         UpdateStatusCounts();
         RefreshUndoRedoMenu();
         Status.Text = status;
@@ -222,7 +242,7 @@ public sealed class MainWindow : Window
     /// views, not a folder browser -- what you want to see, not where files live. All replaces the old folder-tree
     /// browsing (now the library list's own expand-in-place, still _collapsed-driven); the others are flat,
     /// cross-folder filters, same idea as the old "\0FAV"/"\0RECENT" sentinels but named instead of stringly typed.</summary>
-    public enum LibraryView { All, Favorites, Recent, Attention, NoCover, NotInDb, Backups }
+    public enum LibraryView { All, Favorites, Recent, Attention, NoCover, NotInDb, DiscSets, DiscSetsReview, Backups }
     LibraryView _activeView = LibraryView.All;
     List<object> _view = [];
     /// <summary>A game's indent level in the "All games" view's recursive folder tree (its real folder depth);
@@ -339,6 +359,14 @@ public sealed class MainWindow : Window
                                                             new Separator(),
                                                             MI("Open backups folder", OpenBackupsFolder),
                                                             MI("Restore from backup…", async () => await ShowRestoreWindow()),
+                                                            new Separator(),
+                                                            MI("Menu settings…", async () => await EditMenuSettings()),
+                                                            MI("Convert disc images…", async () => await new ConvertWindow(_settings).ShowDialog(this)),
+                                                            MI("Make a theme from a picture…", async () => await MakeTheme()),
+                                                            MI("Export covers…", async () => await ExportCovers()),
+                                                            MI("Import covers…", async () => await ImportCovers()),
+                                                            MI("Saves on the card…", async () => await ShowSaves()),
+                                                            MI("Import saves from Kai / Rings…", async () => await ShowImport()),
                                                             new Separator(), MI("Exit", Close) } },
                 _editMenu,
                 new MenuItem { Header = "_View", Items = { MI("Expand all", () => SetAllCollapsed(false)),
@@ -348,7 +376,7 @@ public sealed class MainWindow : Window
                 new MenuItem { Header = "_Help", Items = { MI("Check for updates…", async () => await CheckForUpdates(manual: true)),
                                                             _autoUpdateItem,
                                                             new Separator(),
-                                                            MI("Send feedback…", async () => await new FeedbackWindow(InstalledOnCard(), context: FeedbackContextFor()).ShowDialog(this)),
+                                                            MI("Send feedback…", async () => await new FeedbackWindow(AetherBuildForReport(), context: FeedbackContextFor()).ShowDialog(this)),
                                                             MI("About", async () => await new AboutWindow().ShowDialog(this)) } },
             },
         };
@@ -478,6 +506,7 @@ public sealed class MainWindow : Window
         GameList.ItemTemplate = new FuncDataTemplate<object>((item, _) => item switch
         {
             FolderListRow f => BuildFolderRowView(f),
+            DiscSetListRow d => BuildDiscSetRowView(d),
             GameRow r => BuildGameRowView(r),
             _ => new TextBlock(),
         }, supportsRecycling: true);
@@ -510,8 +539,8 @@ public sealed class MainWindow : Window
         // columns, unlike _headerRow/GameList inside centerScroll above.
         SortBox.SelectionChanged += (_, _) =>
         {
-            _sortCol = (SortBox.SelectedItem as string) switch { "Region" => "region", "Genre" => "genre", _ => "title" };
-            _sortDesc = false;
+            _sortCol = (SortBox.SelectedItem as string) switch { "Region" => "region", "Genre" => "genre", "Discs" => "disc", _ => "title" };
+            _sortDesc = _sortCol == "disc";   // the sets first, most discs first
             BuildGameListHeader();
             RefreshGameList();
         };
@@ -572,15 +601,16 @@ public sealed class MainWindow : Window
         // Status itself is unchanged (every Status.Text assignment across the app still works exactly the same);
         // it just lives in the middle column here now, ellipsised (not wrapped, which would grow the bar's own
         // height) with its full text always available as a tooltip for a long message like "Save changes blocked:".
-        var statusBar = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto,Auto"), Margin = new Thickness(8, 4) };
+        var statusBar = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto,Auto,Auto"), Margin = new Thickness(8, 4) };
         Status.TextWrapping = Avalonia.Media.TextWrapping.NoWrap;
         Status.TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis;
         Status.Margin = new Thickness(12, 0);
         Status.PropertyChanged += (_, e) => { if (e.Property == TextBlock.TextProperty) ToolTip.SetTip(Status, Status.Text); };
-        Grid.SetColumn(CountsText, 0); Grid.SetColumn(Status, 1); Grid.SetColumn(UnsavedText, 2); Grid.SetColumn(Progress, 3); Grid.SetColumn(CancelButton, 4);
+        Grid.SetColumn(CountsText, 0); Grid.SetColumn(Status, 1); Grid.SetColumn(UnsavedText, 2); Grid.SetColumn(Progress, 3); Grid.SetColumn(WorkBar, 4); Grid.SetColumn(CancelButton, 5);
+        WorkBar.Margin = new Thickness(8, 0, 4, 0);
         UnsavedText.Margin = Progress.Margin = new Thickness(12, 0, 0, 0);
         statusBar.Children.Add(CountsText); statusBar.Children.Add(Status); statusBar.Children.Add(UnsavedText);
-        statusBar.Children.Add(Progress); statusBar.Children.Add(CancelButton);
+        statusBar.Children.Add(Progress); statusBar.Children.Add(WorkBar); statusBar.Children.Add(CancelButton);
         DockPanel.SetDock(statusBar, Dock.Bottom);
 
         // The branded header row ("the Saturn-ring logo in the title bar"): the native OS title
@@ -687,9 +717,9 @@ public sealed class MainWindow : Window
 
     // Column headers and their starting widths (coordinator round: resizable, so these are only the defaults --
     // _colWidths is what every header cell, row cell and the shared MinWidth actually reads). Consolidation round:
-    // Code/Disc/Folder are gone as separate columns (Code moved to the inspector's own chips, Disc into the title
-    // line, Folder is now the row's own position in the tree) -- Status replaces the lone "⚠" with the mockup's
-    // pill set. Column 0 is wide enough for a folder row's chevron + its own thumbnail side by side.
+    // Code/Folder are gone as separate columns (Code moved to the inspector's own chips, Folder is now the row's own
+    // position in the tree) -- Status replaces the lone "⚠" with the mockup's pill set. Disc (n/N, 0.2) is back as a
+    // column of its own, sortable. Column 0 is wide enough for a folder row's chevron + its own thumbnail side by side.
     // Punch-list round: a fixed pixel budget, not true minmax(0,1fr) -- the header (_headerRow, a StackPanel of
     // fixed-width Buttons) and the data rows (a Grid with these same widths) are kept in sync only by both reading
     // _colWidths, so a Star/flex column in the Grid alone would desync from the header's static buttons as the
@@ -698,7 +728,7 @@ public sealed class MainWindow : Window
     // real Star column. Status stays comfortably above the 128px the status pills need so "Not in DB"/"Cover
     // pack"/"Edited"/a star never clip (screenshot-verified at both 1400x900 and 1065x783).
     static readonly (string Header, double Width)[] Columns =
-        [("", 64), ("Title", 160), ("Region", 68), ("Loader", 85), ("Status", 170)];
+        [("", 64), ("Title", 160), ("Disc", 64), ("Region", 68), ("Loader", 85), ("Status", 170)];
 
     readonly double[] _colWidths = Columns.Select(c => c.Width).ToArray();
     /// <summary>RecalcTitleColumn's own target and its last known available width -- a folder expanding/collapsing
@@ -753,14 +783,15 @@ public sealed class MainWindow : Window
         // 1065x783 (the residual thin line at the list's foot was this list's horizontal scrollbar: Title hit its floor
         // and the row overflowed by ~9px): below a 110px Title, Status, Loader and Region give up their slack first,
         // down to 124/76/68 (Region keeps room for its own header), so Title has room and nothing scrolls sideways.
-        double[] wide = [Columns[2].Width, Columns[3].Width, Columns[4].Width], narrow = [68, 76, 124];
+        // Disc gives up to 48 ("2/4" still fits; "1/3 (alt)" ellipsizes, its tooltip whole).
+        double[] wide = [.. Columns.Skip(2).Select(c => c.Width)], narrow = [48, 68, 76, 124];
         double slack = wide.Sum() - narrow.Sum();
         double need = Math.Clamp(110 - (availableWidth - (Columns[0].Width + wide.Sum()) - buffer), 0, slack);
         double[] was = [.. _colWidths];
-        for (int i = 0; i < 3; i++) _colWidths[i + 2] = wide[i] - (wide[i] - narrow[i]) * (need / slack);
+        for (int i = 0; i < wide.Length; i++) _colWidths[i + 2] = wide[i] - (wide[i] - narrow[i]) * (need / slack);
         others = _colWidths.Where((_, i) => i != 1).Sum();
         double title = Math.Clamp(availableWidth - others - buffer, 70, 500);
-        if (Math.Abs(was[1] - title) < 0.5 && Enumerable.Range(2, 3).All(i => Math.Abs(was[i] - _colWidths[i]) < 0.5)) return;
+        if (Math.Abs(was[1] - title) < 0.5 && Enumerable.Range(2, wide.Length).All(i => Math.Abs(was[i] - _colWidths[i]) < 0.5)) return;
         _colWidths[1] = title;
         center.MinWidth = ColSum();
         BuildGameListHeader();
@@ -810,10 +841,11 @@ public sealed class MainWindow : Window
                                  Width = _colWidths[i], HorizontalContentAlignment = HorizontalAlignment.Left,
                                  Background = Brushes.Transparent, BorderThickness = new Thickness(0), FontWeight = FontWeight.Bold,
                                  [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Acc2"), FontSize = 12 };
-            // Clicking a column header sorts the same way the Sort dropdown does (consolidation round) -- only
-            // Title and Region have one here; Genre is dropdown-only (there is no Genre column to click).
+            // Clicking a column header sorts the same way the Sort dropdown does (consolidation round) -- Title,
+            // Disc and Region; Genre is dropdown-only (there is no Genre column to click).
             string col = header.ToLowerInvariant();
-            if (col is "title" or "region") b.Click += (_, _) => { if (_sortCol == col) _sortDesc = !_sortDesc; else { _sortCol = col; _sortDesc = false; } BuildGameListHeader(); RefreshGameList(); };
+            // Disc's first click is most discs first (the sets on top), like picking "Discs" in the dropdown.
+            if (col is "title" or "region" or "disc") b.Click += (_, _) => { if (_sortCol == col) _sortDesc = !_sortDesc; else { _sortCol = col; _sortDesc = col == "disc"; } BuildGameListHeader(); RefreshGameList(); };
             _headerButtons.Add(b);
             _headerRow.Children.Add(b);
             if (i < Columns.Length - 1) _headerRow.Children.Add(BuildColumnSplitter(i));
@@ -846,8 +878,8 @@ public sealed class MainWindow : Window
     public int ProblemCountFor(GameRow row) => CurrentProblems.Count(p => p.Row == row);
 
     /// <summary>A game row in the one library list (consolidation round): the cover, a two-line title cell (the
-    /// real title bold, the exact file name muted/monospace/ellipsized beneath it), region, loader, and the status
-    /// pills (BuildStatusCell) -- Code/Disc moved to the inspector, Folder is now just the row's own tree position
+    /// real title bold, the exact file name muted/monospace/ellipsized beneath it), its disc (DiscText), region,
+    /// loader, and the status pills (BuildStatusCell) -- Code moved to the inspector, Folder is now just the row's own tree position
     /// (its indent, from _gameDepth). Indented by its real folder depth in the "All games" view (0 in a flat view).</summary>
     Control BuildGameRowView(GameRow row)
     {
@@ -883,10 +915,13 @@ public sealed class MainWindow : Window
                                             FontWeight = FontWeight.SemiBold, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Text") };
             // the user's standing rule (Satiator Rings' model): a game is listed by its exact name -- the menu's own
             // display name above, bold; its database title (or the user's edited one) muted beneath, or "Not in database"
-            var fileLine = new TextBlock { Text = dbTitle != "" ? dbTitle : row.Key == "" ? "Not in database" : "", VerticalAlignment = VerticalAlignment.Center,
+            string second = dbTitle != "" ? dbTitle : row.Key == "" ? "Not in database" : "";
+            if (InSetView && _slotOf.TryGetValue(row, out var slot) && slot.Slot.Alt) second = second != "" ? $"{second} (alternate)" : "(alternate)";
+            var fileLine = new TextBlock { Text = second, VerticalAlignment = VerticalAlignment.Center,
                                            TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis, FontSize = 11.5, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted"),
                                            FontStyle = dbTitle == "" ? FontStyle.Italic : FontStyle.Normal };
-            var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { titleLine, fileLine } };
+            // a gap before the Disc column, so an ellipsized title never runs into "1/3"
+            var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0), Children = { titleLine, fileLine } };
             string tip = n > 0 ? string.Join("\n", CurrentProblems.Where(p => p.Row == row).Select(p => $"{Problem.KindText(p.Kind)}: {p.Explanation}")) : text;
             ToolTip.SetTip(stack, tip);
             ToolTip.SetTip(titleLine, tip);   // a tooltip lookup on the title TextBlock itself (not just its container) finds one too
@@ -895,12 +930,13 @@ public sealed class MainWindow : Window
         }
         Grid.SetColumn(titleCell, 1);
 
+        var disc = DiscCell(row);
         var region = Cell(RegionLabel(row));
         var loader = Cell(row.Loader == "auto" ? "Auto" : row.Loader.ToUpperInvariant());
         var status = BuildStatusCell(row);
-        Grid.SetColumn(region, 2); Grid.SetColumn(loader, 3); Grid.SetColumn(status, 4);
+        Grid.SetColumn(disc, 2); Grid.SetColumn(region, 3); Grid.SetColumn(loader, 4); Grid.SetColumn(status, 5);
 
-        grid.Children.Add(cover); grid.Children.Add(titleCell); grid.Children.Add(region); grid.Children.Add(loader); grid.Children.Add(status);
+        grid.Children.Add(cover); grid.Children.Add(titleCell); grid.Children.Add(disc); grid.Children.Add(region); grid.Children.Add(loader); grid.Children.Add(status);
         return grid;
     }
 
@@ -922,7 +958,7 @@ public sealed class MainWindow : Window
             if (!row.HasArt) ToolTip.SetTip(pill, "From the bundled cover pack: it goes on the card at the next Save changes or Prepare");
             panel.Children.Add(pill);
         }
-        if (row.Key != "" && Load?.CheatsOn.GetValueOrDefault(row.Key) is int on and > 0)
+        if (row.Key != "" && CheatsOnFor(row.Key) is int on and > 0)
             panel.Children.Add(StatusPill($"{on} cheat{(on == 1 ? "" : "s")} on", "Acc2"));
         if (row.Dirty) panel.Children.Add(StatusPill("Edited", "Acc2"));
         if (row.Favorite) panel.Children.Add(new TextBlock { Text = "★", [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Gold"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 0, 0, 0) });
@@ -952,7 +988,7 @@ public sealed class MainWindow : Window
     /// blank. A disc carrying one area is that area; one carrying several (JTUE) is its own release's region when the
     /// file name or GAMES.DB says which ("(USA)", "(Japan)", "(Europe)", or a single-region record), else the first of
     /// US, JP, EU it carries, else "Multi". A disc with no readable area falls back to GAMES.DB, then the file name.</summary>
-    string RegionLabel(GameRow row)
+    public string RegionLabel(GameRow row)
     {
         static string Name(char c) => c switch { 'U' => "US", 'J' => "JP", 'E' => "EU", 'T' => "TW", 'B' => "BR", _ => "" };
         string area = new string([.. row.RegionText.ToUpperInvariant().Where(c => "JTUEBKAL".Contains(c)).Distinct()]);
@@ -1008,17 +1044,72 @@ public sealed class MainWindow : Window
         return tb;
     }
 
-    /// <summary>A folder's own row in the one library list (consolidation round: folders expand in place, no
-    /// separate browse pane any more): a chevron (▾/▸, clickable, 22x22) beside its own art in column 0, its name
-    /// and recursive game count in the title column. Click selects it (ShowFolderDetails, via OnGameSelectionChanged
-    /// -- unchanged); double-click, or the chevron alone, toggles it collapsed/expanded in place.</summary>
-    Control BuildFolderRowView(FolderListRow f)
+    /// <summary>The Disc column: n/N, the slot in its set ("2/4", an alternate "1/3 (alt)"); for an image in no set,
+    /// its header's own disc number when it has one, else "1/1" (muted, like the design's single-disc row).</summary>
+    public string DiscText(GameRow row)
     {
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions(ColSpec(f.Depth * 20)), Margin = new Thickness(4 + f.Depth * 20, 2, 4, 2), MinWidth = ColSum() - f.Depth * 20 };
-        bool collapsed = _collapsed.Contains(f.Folder.Path);
-        // The clickable hit target stays 24x24 (user feedback round, "far too small and fiddly to click" -- still a
-        // real accessibility floor); the punch list's own "22px rounded box with a faint fill" is the inner visual
-        // only, an 11px glyph inside a faintly-filled rounded Border that doesn't itself have to be the hit target.
+        var (d, t, alt) = DiscOf(row);
+        return $"{d}/{t}" + (alt ? " (alt)" : "");
+    }
+
+    (int Disc, int Total, bool Alt) DiscOf(GameRow row) =>
+        _slotOf.TryGetValue(row, out var s) ? (s.Slot.Disc, s.Set.Total, s.Slot.Alt)
+        : row.DiscTotal > 1 && row.Disc >= 1 && row.Disc <= row.DiscTotal ? (row.Disc, row.DiscTotal, false) : (1, 1, false);
+
+    TextBlock DiscCell(GameRow row)
+    {
+        var (_, total, _) = DiscOf(row);
+        var tb = Cell(DiscText(row));
+        tb.FontWeight = FontWeight.SemiBold;
+        if (total <= 1) tb.Bind(TextBlock.ForegroundProperty, AppTheme.Dyn("Muted"));
+        return tb;
+    }
+
+    bool InSetView => _activeView is LibraryView.DiscSets or LibraryView.DiscSetsReview && (SearchBox.Text ?? "").Trim() == "";
+
+    /// <summary>A disc set's own row in the "Disc sets" views: a chevron and its lead disc's cover, the set's name
+    /// with whether it is organized (and its alternates) beneath, "N discs", its lead disc's region and loader, and
+    /// "OK" or why it needs review (DiscSetViews.ReviewReasons; the full warnings in the tooltip). Its discs follow
+    /// it, in disc order, unless it is collapsed (the same _collapsed the folder rows use, keyed so no folder path
+    /// can match).</summary>
+    Control BuildDiscSetRowView(DiscSetListRow d)
+    {
+        var v = d.Set;
+        var lead = d.Lead;
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions(ColSpec()), Margin = new Thickness(4, 2, 4, 2), MinWidth = ColSum() };
+        bool collapsed = _collapsed.Contains(d.Key);
+        var chevron = Chevron(collapsed, () => ToggleCollapsed(d.Key), collapsed ? "Show this set's discs" : "Hide this set's discs");
+        Control art = ThumbFor(lead) is Bitmap thumb ? new Image { Width = 28, Height = 36, Stretch = Stretch.Uniform, Source = thumb } : NoCoverThumb(26, 36);
+        var cover = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center, Children = { chevron, art } };
+        int alts = v.Slots.Count(s => s.Alt);
+        string sub = (v.Organized ? "In one folder" : "Not organized") + (alts > 0 ? $" · {alts} alternate{(alts == 1 ? "" : "s")}" : "");
+        var title = new StackPanel
+        {
+            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0),
+            Children =
+            {
+                new TextBlock { Text = v.Name, FontWeight = FontWeight.SemiBold, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Text") },
+                new TextBlock { Text = sub, FontSize = 11, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted") },
+            },
+        };
+        ToolTip.SetTip(title, $"{v.Name}  {sub}");
+        var disc = Cell($"{v.Total} discs");
+        disc.FontWeight = FontWeight.SemiBold;
+        var region = Cell(RegionLabel(lead));
+        var loader = Cell(lead.Loader == "auto" ? "Auto" : lead.Loader.ToUpperInvariant());
+        var status = new TextBlock { Text = v.ListStatus, VerticalAlignment = VerticalAlignment.Center, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis,
+                                     FontWeight = FontWeight.SemiBold, [!TextBlock.ForegroundProperty] = AppTheme.Dyn(v.NeedsReview ? "Warn" : "Green") };
+        ToolTip.SetTip(status, v.Warnings.Count > 0 ? string.Join("\n", v.Warnings) : v.ListStatus);
+        Grid.SetColumn(cover, 0); Grid.SetColumn(title, 1); Grid.SetColumn(disc, 2); Grid.SetColumn(region, 3); Grid.SetColumn(loader, 4); Grid.SetColumn(status, 5);
+        grid.Children.Add(cover); grid.Children.Add(title); grid.Children.Add(disc); grid.Children.Add(region); grid.Children.Add(loader); grid.Children.Add(status);
+        grid.DoubleTapped += (_, _) => ToggleCollapsed(d.Key);
+        return grid;
+    }
+
+    /// <summary>The expand/collapse chevron a folder row and a disc set row share: a 24x24 hit target around a 22px
+    /// faintly-filled box, open or closed.</summary>
+    Control Chevron(bool collapsed, Action toggle, string tip)
+    {
         var chevronGlyph = new Border
         {
             Width = 22, Height = 22, CornerRadius = new CornerRadius(6), [!Border.BackgroundProperty] = AppTheme.Dyn("ButtonBg"),
@@ -1030,15 +1121,25 @@ public sealed class MainWindow : Window
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(collapsed ? 2 : 0, collapsed ? 0 : 1, 0, 0),
             },
         };
-        var chevron = new Border
-        {
-            Width = 24, Height = 24, Background = Brushes.Transparent, Cursor = new Cursor(StandardCursorType.Hand),
-            Child = chevronGlyph,
-        };
+        var chevron = new Border { Width = 24, Height = 24, Background = Brushes.Transparent, Cursor = new Cursor(StandardCursorType.Hand), Child = chevronGlyph };
         chevron.PointerEntered += (_, _) => chevronGlyph.Bind(Border.BackgroundProperty, "HoverOverlay");
         chevron.PointerExited += (_, _) => chevronGlyph.Bind(Border.BackgroundProperty, "ButtonBg");
-        chevron.PointerPressed += (_, e) => { ToggleCollapsed(f.Folder.Path); e.Handled = true; };
-        ToolTip.SetTip(chevron, collapsed ? "Expand folder" : "Collapse folder");
+        chevron.PointerPressed += (_, e) => { toggle(); e.Handled = true; };
+        ToolTip.SetTip(chevron, tip);
+        return chevron;
+    }
+
+    /// <summary>A folder's own row in the one library list (consolidation round: folders expand in place, no
+    /// separate browse pane any more): a chevron (▾/▸, clickable, 22x22) beside its own art in column 0, its name
+    /// and recursive game count in the title column. Click selects it (ShowFolderDetails, via OnGameSelectionChanged
+    /// -- unchanged); double-click, or the chevron alone, toggles it collapsed/expanded in place.</summary>
+    Control BuildFolderRowView(FolderListRow f)
+    {
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions(ColSpec(f.Depth * 20)), Margin = new Thickness(4 + f.Depth * 20, 2, 4, 2), MinWidth = ColSum() - f.Depth * 20 };
+        bool collapsed = _collapsed.Contains(f.Folder.Path);
+        // The clickable hit target stays 24x24 (user feedback round, "far too small and fiddly to click" -- still a
+        // real accessibility floor); the punch list's own "22px rounded box with a faint fill" is the inner visual.
+        var chevron = Chevron(collapsed, () => ToggleCollapsed(f.Folder.Path), collapsed ? "Expand folder" : "Collapse folder");
         var folderArt = FolderArtBitmap(f.Folder);
         // A folder with no cover of its own gets the mockup's yellow folder glyph, not a blank placeholder box --
         // NoCoverThumb's hatched "?" is for a GAME with no cover, a different (and narrower) meaning here.
@@ -1096,6 +1197,19 @@ public sealed class MainWindow : Window
     readonly StackPanel _folderArtButtons = new() { Orientation = Orientation.Horizontal, Spacing = 6, IsVisible = false };
     readonly WrapPanel _gameOnlyButtons = new() { Orientation = Orientation.Horizontal };
 
+    // ---- disc sets (the disc-set editor; user-approved mockup, section 1's inspector card) ----
+    /// <summary>The selected game's disc set: its discs by number, alternates marked, and its warnings.</summary>
+    readonly Border _discSetCard = new() { CornerRadius = new CornerRadius(10), Padding = new Thickness(12), BorderThickness = new Thickness(1), IsVisible = false };
+    public readonly StackPanel DiscSetLines = new() { Spacing = 4 };
+    public readonly Button EditDiscSetButton = new() { Content = "Edit disc set…", Classes = { "primary" } };
+    public readonly Button SplitDiscSetButton = new() { Content = "Split up" };
+    /// <summary>"Disc sets to review"'s Ignore: keeps a detected set exactly as it is and stops listing it.</summary>
+    public readonly Button KeepDiscSetButton = new() { Content = "Looks right" };
+    /// <summary>Tests answer the disc-set editor without showing it: null = cancelled.</summary>
+    public Func<MainWindow, DiscSetEdit, Task<DiscSetEdit?>>? DiscSetEditorPrompt;
+    /// <summary>Every set the next save writes (DiscSetViews.All), recomputed with the counts.</summary>
+    public List<SetView> DiscSetList { get; private set; } = [];
+
     // Rows that do not apply to a folder (SetDetailMode hides both the label and the value together, so a folder
     // never shows an empty "Loader"/"Saves" label beside nothing -- the panel-layout fix round, diagnosed on the
     // user's own screenshot: labels with no value, a wrapped "Title (DB)" label pushing its box out of line).
@@ -1142,6 +1256,20 @@ public sealed class MainWindow : Window
         inner.Children.Add(_folderArtButtons);
         inner.Children.Add(DetailTitle);
         inner.Children.Add(DetailChips);
+        _discSetCard.Bind(Border.BorderBrushProperty, "Line");
+        var discSetButtons = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
+        foreach (var b in new[] { EditDiscSetButton, SplitDiscSetButton, KeepDiscSetButton }) { b.Margin = new Thickness(0, 0, 6, 6); discSetButtons.Children.Add(b); }
+        _discSetCard.Child = new StackPanel { Spacing = 6, Children =
+        {
+            new TextBlock { Text = "DISC SET", FontSize = 11, FontWeight = FontWeight.Bold, LetterSpacing = 1, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted") },
+            DiscSetLines, discSetButtons,
+        } };
+        inner.Children.Add(_discSetCard);
+        EditDiscSetButton.Click += async (_, _) => await EditDiscSet();
+        SplitDiscSetButton.Click += (_, _) => SplitDiscSet();
+        KeepDiscSetButton.Click += (_, _) => KeepDiscSet();
+        ToolTip.SetTip(SplitDiscSetButton, "Every disc of this set becomes a separate game again (nothing is moved)");
+        ToolTip.SetTip(KeepDiscSetButton, "Keep this set exactly as detected and stop listing it under Disc sets to review");
         // Punch-list round, the mockup's own field set and order: Title, Genre, Year, Loader (+ its own plain hint
         // line), Favorite as a toggle, then the path box, then Match to game.../Reset edits. Code/Region/Players
         // move into the "More" Expander below -- still staged the same way (CommitMetaEdit doesn't care which
@@ -1179,13 +1307,18 @@ public sealed class MainWindow : Window
         DetailSaves.VerticalAlignment = VerticalAlignment.Center;
         var more = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("92,*"), RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto"), RowSpacing = 4,
+            ColumnDefinitions = new ColumnDefinitions("92,*"), RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"), RowSpacing = 4,
             Margin = new Thickness(0, 4, 0, 0),
         };
         Row(more, 0, "Code", DetailCode, gameOnly: true);
         Row(more, 1, "Region", DetailRegion, gameOnly: true);
         Row(more, 2, "Players", MetaPlayersBox, gameOnly: true);
         Row(more, 3, "Saves", DetailSaves, gameOnly: true);
+        Row(more, 4, "Per-game saves", PgSaves, gameOnly: true);
+        Row(more, 5, "Save slot", PgSlot, gameOnly: true);
+        Row(more, 6, "Cheats", PgCheats, gameOnly: true);
+        Row(more, 7, "In-game reset", PgIgr, gameOnly: true);
+        foreach (var c in new[] { PgSaves, PgSlot, PgCheats, PgIgr }) c.SelectionChanged += (_, _) => { if (!_loadingDetails) CommitPerGame(); };
         var moreExpander = new Expander { Header = "More", Content = more, IsExpanded = false, Margin = new Thickness(0, 2, 0, 0) };
         _gameOnlyDetailRows.Add(moreExpander);
         inner.Children.Add(moreExpander);
@@ -1194,7 +1327,9 @@ public sealed class MainWindow : Window
         inner.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4,
             Children = { new TextBlock { Text = "Path  ", [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted"), VerticalAlignment = VerticalAlignment.Top }, DetailPath } });
         DatabaseEntryButton.Click += async (_, _) => await EditDatabaseEntry();
-        foreach (var b in new[] { DatabaseEntryButton, RenameToDbButton, MatchButton, ResetEditsButton })
+        CheatsButton.Click += async (_, _) => await EditCheats();
+        DiscInfoButton.Click += async (_, _) => await ShowDiscInfo();
+        foreach (var b in new[] { DatabaseEntryButton, RenameToDbButton, MatchButton, CheatsButton, DiscInfoButton, ResetEditsButton })
         {
             b.Margin = new Thickness(0, 0, 6, 6);
             _gameOnlyButtons.Children.Add(b);
@@ -1238,6 +1373,7 @@ public sealed class MainWindow : Window
         _gameOnlyButtons.IsVisible = !folder;
         LoaderBox.IsVisible = !folder;
         foreach (var c in _gameOnlyDetailRows) c.IsVisible = !folder;
+        if (folder) _discSetCard.IsVisible = false;
     }
 
     /// <summary>Sets DetailPath's text and a matching tooltip, so a long SD path that is ellipsised still reads in
@@ -1381,7 +1517,7 @@ public sealed class MainWindow : Window
     public void RefreshAfterRestore()
     {
         RefreshGameList();
-        if (GameList.SelectedItem is GameRow row) ShowDetails(row);
+        if (SelectedGame is GameRow row) ShowDetails(row);
         UpdateStatusCounts();
         RefreshUndoRedoMenu();
     }
@@ -1561,13 +1697,22 @@ public sealed class MainWindow : Window
             && (AutoBackupOnOpen || Core.Backup.CardBackup.RootOverrideForTests != null))
         {
             Status.Text = "Backing up this card's own files to the PC before the update...";
+            // the open's own background backup first (TriggerPcBackup): two snapshots at once share one
+            // yyyyMMdd-HHmmss folder and fail on each other's files; once it is done this one finds the card
+            // unchanged and adds nothing, or backs up what changed since
+            if (LastBackupTaskForTests is { IsCompleted: false } opening)
+                try { await opening; } catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { }
             try
             {
                 var target = CardTarget.Inspect(l.Root, SystemVolumes);
-                _lastBackup = await Task.Run(() => Core.Backup.CardBackup.Snapshot(l.Root, target, DateTime.UtcNow));
+                var bm = Meter();
+                _lastBackup = await Task.Run(() => Core.Backup.CardBackup.Snapshot(l.Root, target, DateTime.UtcNow, bm));
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();   // the backup's last report first, then the bar goes
+                EndWork();
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
             {
+                EndWork();
                 Status.Text = $"The PC backup before the update failed ({e.Message}): nothing was written.";
                 return;
             }
@@ -1694,6 +1839,31 @@ public sealed class MainWindow : Window
     /// deep it sits in the "All games" view's recursive walk (0 elsewhere -- flat views never nest folders).</summary>
     public sealed record FolderListRow(FolderRow Folder, int Count, int Depth = 0);
 
+    /// <summary>A multi-disc set's own row in the "Disc sets" views: its discs follow it at depth 1 unless its Key
+    /// is in _collapsed. Lead is the disc that launches (the set's first non-alternate slot).</summary>
+    public sealed record DiscSetListRow(SetView Set, string Key)
+    {
+        public GameRow Lead => Set.Slots.First(s => !s.Alt).Row;
+    }
+
+    /// <summary>_collapsed's key for a set: a leading NUL, which no folder path has, and its first disc's path.</summary>
+    static string SetKey(SetView v) => "\0set:" + v.Slots[0].Row.Path;
+
+    /// <summary>Each image in a set, its slot and set (DiscSetList), for the Disc column and the disc sort.</summary>
+    readonly Dictionary<GameRow, (SetSlot Slot, SetView Set)> _slotOf = new();
+    bool _discSetsFresh;
+
+    /// <summary>The selected game: a game row itself, or a disc set row's lead disc (what the menu launches and names
+    /// the set by), so the inspector and its buttons act on the set's row as on its first disc.</summary>
+    GameRow? SelectedGame => GameList.SelectedItem switch { GameRow r => r, DiscSetListRow d => d.Lead, _ => null };
+
+    void RecomputeDiscSets()
+    {
+        DiscSetList = Load is { Problem: null } ? DiscSetViews.All(Load) : [];
+        _slotOf.Clear();
+        foreach (var v in DiscSetList) foreach (var s in v.Slots) _slotOf[s.Row] = (s, v);
+    }
+
     /// <summary>Expand/collapse state (still used by the "All games" view's own recursive walk):
     /// a folder's own path in here means it is drawn collapsed. Survives Refresh/File&gt;Refresh of the *same* root
     /// (OpenCard only clears it for a different one).</summary>
@@ -1725,10 +1895,12 @@ public sealed class MainWindow : Window
             items.Add(new NavViewItem("🎮", "All games", LibraryView.All, rows.Count, false));
             items.Add(new NavViewItem("★", "Favorites", LibraryView.Favorites, rows.Count(r => r.Favorite), false));
             items.Add(new NavViewItem("⏱", "Recently played", LibraryView.Recent, recent, false));
+            items.Add(new NavViewItem("◎", "Disc sets", LibraryView.DiscSets, DiscSetList.Count, false));
             items.Add("CHECK");
             items.Add(new NavViewItem("⚠", "Needs attention", LibraryView.Attention, attention, true));
             items.Add(new NavViewItem("🖼", "No cover", LibraryView.NoCover, noCover, false));
             items.Add(new NavViewItem("?", "Not in database", LibraryView.NotInDb, notInDb, false));
+            items.Add(new NavViewItem("◎", "Disc sets to review", LibraryView.DiscSetsReview, DiscSetList.Count(v => v.NeedsReview), true));
             items.Add("CARD");
             string backupNote = _lastBackup is BackupResult { Created: true } r2 ? $"today, {DateTime.Now:h:mm tt}"
                                : _lastBackup != null ? "no changes since" : "not yet";
@@ -1792,12 +1964,15 @@ public sealed class MainWindow : Window
     {
         _collapsed.Clear();
         if (collapsed && Load != null)
+        {
             foreach (var f in Load.Folders.Skip(1)) _collapsed.Add(f.Path);   // index 0 is the root ("")
-        var keepGame = GameList.SelectedItem as GameRow;
-        string? keepFolder = (GameList.SelectedItem as FolderListRow)?.Folder.Path;
+            foreach (var v in DiscSetList) _collapsed.Add(SetKey(v));
+        }
+        var keepGame = GameList.SelectedItem as GameRow;   // a game row itself (a set row is kept by its key)
+        string? keepFolder = CollapseKey(GameList.SelectedItem);
         RefreshGameList();
         if (keepGame != null) GameList.SelectedItem = keepGame;
-        else if (keepFolder != null) SelectFolderRow(keepFolder);
+        else if (keepFolder != null) SelectCollapsible(keepFolder);
     }
 
     /// <summary>Toggles one folder row's chevron (click, double-click, or Right/Left on it); keeps the current
@@ -1805,16 +1980,25 @@ public sealed class MainWindow : Window
     void ToggleCollapsed(string path)
     {
         if (!_collapsed.Remove(path)) _collapsed.Add(path);
-        var keepGame = GameList.SelectedItem as GameRow;
-        string? keepFolder = (GameList.SelectedItem as FolderListRow)?.Folder.Path;
+        var keepGame = GameList.SelectedItem as GameRow;   // a game row itself (a set row is kept by its key)
+        string? keepFolder = CollapseKey(GameList.SelectedItem);
         RefreshGameList();
         if (keepGame != null) GameList.SelectedItem = keepGame;
-        else if (keepFolder != null) SelectFolderRow(keepFolder);
+        else if (keepFolder != null) SelectCollapsible(keepFolder);
     }
 
     void SelectFolderRow(string path)
     {
         var item = _view.OfType<FolderListRow>().FirstOrDefault(f => f.Folder.Path == path);
+        if (item != null) GameList.SelectedItem = item;
+    }
+
+    /// <summary>The _collapsed key of a row that expands: a folder's path, a disc set's SetKey; null for a game.</summary>
+    static string? CollapseKey(object? item) => item switch { FolderListRow f => f.Folder.Path, DiscSetListRow d => d.Key, _ => null };
+
+    void SelectCollapsible(string key)
+    {
+        var item = _view.FirstOrDefault(i => CollapseKey(i) == key);
         if (item != null) GameList.SelectedItem = item;
     }
 
@@ -1832,7 +2016,7 @@ public sealed class MainWindow : Window
         if (e.Key == Key.Right)
         {
             e.Handled = true;
-            if (item is FolderListRow f && _collapsed.Contains(f.Folder.Path)) ToggleCollapsed(f.Folder.Path);
+            if (CollapseKey(item) is string k && _collapsed.Contains(k)) ToggleCollapsed(k);
             else
             {
                 int i = _view.IndexOf(item);
@@ -1842,7 +2026,7 @@ public sealed class MainWindow : Window
         else if (e.Key == Key.Left)
         {
             e.Handled = true;
-            if (item is FolderListRow f2 && !_collapsed.Contains(f2.Folder.Path)) ToggleCollapsed(f2.Folder.Path);
+            if (CollapseKey(item) is string k2 && !_collapsed.Contains(k2)) ToggleCollapsed(k2);
             else
             {
                 int i = _view.IndexOf(item);
@@ -1869,9 +2053,17 @@ public sealed class MainWindow : Window
 
     List<GameRow> SortGames(IEnumerable<GameRow> rows, Dictionary<string, GameRecord> db)
     {
+        if (_sortCol == "disc")
+        {
+            // by how many discs (descending: most first), then a set's discs together in disc order, alternates after
+            var keyed = rows.Select(r => (Row: r, D: DiscOf(r), Group: _slotOf.TryGetValue(r, out var s) ? s.Set.Name : r.DisplayTitle(db, Load?.UserEdits))).ToList();
+            var byTotal = _sortDesc ? keyed.OrderByDescending(k => k.D.Total) : keyed.OrderBy(k => k.D.Total);
+            return [.. byTotal.ThenBy(k => k.Group, StringComparer.OrdinalIgnoreCase).ThenBy(k => k.D.Disc).ThenBy(k => k.D.Alt)
+                              .ThenBy(k => k.Row.Path, StringComparer.Ordinal).Select(k => k.Row)];
+        }
         Func<GameRow, object> key = _sortCol switch
         {
-            "code" => r => r.Code, "region" => r => r.RegionText, "disc" => r => r.Disc,
+            "code" => r => r.Code, "region" => r => r.RegionText,
             "loader" => r => r.Loader, "folder" => r => r.Folder, "problems" => r => ProblemCountFor(r),
             "genre" => r => GenreFor(r, db),
             _ => r => r.DisplayTitle(db, Load?.UserEdits),
@@ -1889,6 +2081,8 @@ public sealed class MainWindow : Window
     {
         _gameDepth.Clear();
         if (Load == null || Load.Problem != null) { GameList.ItemsSource = _view = []; UpdateStatusCounts(); return; }
+        RecomputeDiscSets();
+        _discSetsFresh = true;
         var db = DbByKey();
         string q = (SearchBox.Text ?? "").Trim();
         if (q != "")
@@ -1901,6 +2095,10 @@ public sealed class MainWindow : Window
         else if (_activeView == LibraryView.All)
         {
             _view = BuildLibraryTree(db);
+        }
+        else if (_activeView is LibraryView.DiscSets or LibraryView.DiscSetsReview)
+        {
+            _view = BuildDiscSetTree(db);
         }
         else
         {
@@ -1981,8 +2179,15 @@ public sealed class MainWindow : Window
         LibraryTitle.Text = _activeView switch
         {
             LibraryView.Favorites => "Favorites", LibraryView.Recent => "Recently played", LibraryView.Attention => "Needs attention",
-            LibraryView.NoCover => "No cover", LibraryView.NotInDb => "Not in database", _ => "All games",
+            LibraryView.NoCover => "No cover", LibraryView.NotInDb => "Not in database", LibraryView.DiscSets => "Disc sets",
+            LibraryView.DiscSetsReview => "Disc sets to review", _ => "All games",
         };
+        if (_activeView is LibraryView.DiscSets or LibraryView.DiscSetsReview)
+        {
+            int review = DiscSetList.Count(v => v.NeedsReview);
+            LibrarySubtitle.Text = $"{DiscSetList.Count} disc set{(DiscSetList.Count == 1 ? "" : "s")} · {review} to review";
+            return;
+        }
         LibrarySubtitle.Text = _activeView == LibraryView.All && Load != null
             ? $"{games} game{(games == 1 ? "" : "s")} · {Load.Folders.Count(f => f.Path != "")} folder{(Load.Folders.Count(f => f.Path != "") == 1 ? "" : "s")}"
             : $"{games} game{(games == 1 ? "" : "s")}";
@@ -2037,6 +2242,31 @@ public sealed class MainWindow : Window
         return result;
     }
 
+    /// <summary>"Disc sets" (every set) and "Disc sets to review" (NeedsReview only): each set's own row, then its
+    /// discs in disc order at depth 1 unless it is collapsed. The sets follow the sort: by name for Title, else by
+    /// their lead discs' order under the same sort (SortGames); a set's discs always go in disc order.</summary>
+    List<object> BuildDiscSetTree(Dictionary<string, GameRecord> db)
+    {
+        var sets = DiscSetList.Where(v => _activeView == LibraryView.DiscSets || v.NeedsReview).ToList();
+        IEnumerable<SetView> ordered;
+        if (_sortCol == "title")
+            ordered = _sortDesc ? sets.OrderByDescending(v => v.Name, StringComparer.OrdinalIgnoreCase) : sets.OrderBy(v => v.Name, StringComparer.OrdinalIgnoreCase);
+        else
+        {
+            var byLead = sets.ToDictionary(v => v.Slots.First(s => !s.Alt).Row);
+            ordered = SortGames(byLead.Keys, db).Select(r => byLead[r]);
+        }
+        var o = new List<object>();
+        foreach (var v in ordered)
+        {
+            var row = new DiscSetListRow(v, SetKey(v));
+            o.Add(row);
+            if (_collapsed.Contains(row.Key)) continue;
+            foreach (var s in v.Slots) { _gameDepth[s.Row] = 1; o.Add(s.Row); }
+        }
+        return o;
+    }
+
     static class Comparer
     {
         public static readonly StringComparer DefaultInvariant = StringComparer.OrdinalIgnoreCase;
@@ -2046,7 +2276,7 @@ public sealed class MainWindow : Window
     {
         BatchRenameButton.IsEnabled = GameList.SelectedItems?.OfType<GameRow>().Any() == true;
         if (GameList.SelectedItem is FolderListRow flr) ShowFolderDetails(flr.Folder.Path);
-        else ShowDetails(GameList.SelectedItem as GameRow);
+        else ShowDetails(SelectedGame);
     }
 
     // =========================== Details panel ===========================
@@ -2123,6 +2353,18 @@ public sealed class MainWindow : Window
         return new FeedbackContext(card, games, Core.Formats.ConsoleSetup.TryLoad(load.Root));
     }
 
+    /// <summary>The Aether build a report names (Core.Card.AetherBuild): the open card's whole build ("Aether 0.1 007dafb
+    /// 2026-11-30 (/autoboot.iso)", DIAG.TXT's when the image has none), else the bundled release's. Never assembles a
+    /// release (FindBundledOrAssembledRelease can): only an already-there autoboot.iso is read.</summary>
+    public string AetherBuildForReport()
+    {
+        if (Load is { Root: not "" } l) return AetherBuild.ForCard(l.Root, Core.Formats.ConsoleSetup.TryLoad(l.Root));
+        string? iso = new[] { ReleaseOverrideForTests, Path.Combine(AppContext.BaseDirectory, "release"),
+                              Path.Combine(Path.GetTempPath(), "vmcm-release-assembled") }
+            .Where(d => d != null).Select(d => Path.Combine(d!, "autoboot.iso")).FirstOrDefault(File.Exists);
+        return AetherBuild.Bundled(iso);
+    }
+
     string? InstalledOnCard() =>
         Load is { Root: not "" } l && File.Exists(Path.Combine(l.Root, "autoboot.iso")) ? InstalledVersion(Path.Combine(l.Root, "autoboot.iso")) : null;
 
@@ -2145,8 +2387,10 @@ public sealed class MainWindow : Window
                 ChangeCoverButton.IsEnabled = RestoreCoverButton.IsEnabled = RenameToDbButton.IsEnabled = FavoriteButton.IsEnabled = LoaderBox.IsEnabled = false;
                 ToolTip.SetTip(ChangeCoverButton, null);
                 MetaTitleBox.IsEnabled = DetailRegion.IsEnabled = DetailGenre.IsEnabled = DetailYear.IsEnabled = MetaPlayersBox.IsEnabled = false;
+                _discSetCard.IsVisible = false;
                 return;
             }
+            ShowDiscSet(row);
             _detailContent.IsVisible = true;
             _emptyHint.IsVisible = false;
             // Advisor round: this had no Click/IsCheckedChanged handler at all (IsEnabled was permanently false from
@@ -2185,6 +2429,15 @@ public sealed class MainWindow : Window
             FavoriteButton.IsChecked = row.Favorite;
             RenameToDbButton.IsEnabled = rec != null && rec.TitleEn != "" && row.TitleOverride != rec.TitleEn;
             DatabaseEntryButton.Content = row.Key == "" ? "Add to database…" : "Edit database entry…";
+            CheatsButton.IsEnabled = row.Key != "";
+            var pg = row.GameIdIni != "" ? CardEditSession.PerGameOf(Load!, row.GameIdIni) : null;
+            static int Tri(string v) => v switch { "on" => 1, "off" => 2, _ => 0 };
+            PgSaves.SelectedIndex = Tri(pg?.Saves ?? "default");
+            PgCheats.SelectedIndex = Tri(pg?.Cheats ?? "default");
+            PgIgr.SelectedIndex = Tri(pg?.Igr ?? "default");
+            PgSlot.SelectedIndex = pg?.Slot == "ask" ? 10 : int.TryParse(pg?.Slot, out int sl) && sl is >= 0 and <= 9 ? sl : 0;
+            PgSaves.IsEnabled = PgCheats.IsEnabled = PgIgr.IsEnabled = PgSlot.IsEnabled = pg != null;
+            ToolTip.SetTip(CheatsButton, row.Key != "" ? null : "Cheats are kept by the game's database entry: match it to a game first");
 
             // Punch-list round: the hint moved out of the ComboBox item text ("Auto (JHL)") into its own plain line
             // underneath (the mockup's own wording), so the dropdown itself just says "Auto".
@@ -2203,7 +2456,7 @@ public sealed class MainWindow : Window
     /// (re)populating the boxes, and for a row with no GAMES.DB match (nothing to key an override on).</summary>
     public void CommitMetaEdit()
     {
-        if (_loadingDetails || Load == null || _selectedFolderPath != null || GameList.SelectedItem is not GameRow row || row.Key == "") return;
+        if (_loadingDetails || Load == null || _selectedFolderPath != null || SelectedGame is not GameRow row || row.Key == "") return;
         DbByKey().TryGetValue(row.Key, out var rec);
         string title = (MetaTitleBox.Text ?? "").Trim();
         string genre = (DetailGenre.Text ?? "").Trim();
@@ -2508,6 +2761,394 @@ public sealed class MainWindow : Window
         catch (Exception ex) when (ex is IOException or Core.Formats.FormatException or System.FormatException) { return null; }
     }
 
+    // ----- Detailed progress -----
+
+    /// <summary>A meter whose reports reach the status bar (the step, files done of total, the current file, an ETA
+    /// when measurable) and whose CanCancel enables or disables Cancel.</summary>
+    ProgressMeter Meter() => new(p => Dispatcher.UIThread.Post(() => ShowWork(p)));
+
+    void ShowWork(WorkProgress p)
+    {
+        WorkLog.Add(p);
+        Progress.Text = p.Text;
+        ToolTip.SetTip(Progress, p.Text);
+        WorkBar.IsVisible = p.Total > 0;
+        WorkBar.Maximum = Math.Max(1, p.Total);
+        WorkBar.Value = p.Done;
+        if (CancelButton.IsVisible) CancelButton.IsEnabled = p.CanCancel && _cts is { IsCancellationRequested: false };
+        ToolTip.SetTip(CancelButton, p.CanCancel ? null : "This step can't be stopped safely: it finishes in a moment");
+    }
+
+    void EndWork()
+    {
+        WorkBar.IsVisible = false;
+        CancelButton.IsEnabled = CancelButton.IsVisible = false;
+    }
+
+    // ----- Disc info -----
+
+    /// <summary>Tests read the window's data instead of showing it.</summary>
+    public Func<MainWindow, Core.Disc.DiscInfoData, Task>? DiscInfoPrompt;
+
+    public async Task ShowDiscInfo()
+    {
+        if (SelectedGame is not GameRow row || Load is not { Problem: null }) return;
+        var info = Core.Disc.DiscInfo.Read(Load.Root, row.Path, Load.Db, row.Key);
+        if (DiscInfoPrompt != null) { await DiscInfoPrompt(this, info); return; }
+        await new DiscInfoWindow(info, row.DisplayTitle(DbByKey(), Load.UserEdits)).ShowDialog(this);
+    }
+
+    // ----- Theme converter -----
+
+    /// <summary>Tests answer the theme window without showing it: null = cancelled.</summary>
+    public Func<MainWindow, IReadOnlyCollection<string>, Task<(StagedTheme Theme, bool UseNow)?>>? ThemePrompt;
+
+    /// <summary>"Make a theme from a picture…": the theme staged for /aether/THEMES (ThemeWindow), and when asked made the
+    /// menu's theme (SETTINGS.INI theme=), one Ctrl+Z.</summary>
+    public async Task MakeTheme()
+    {
+        if (Load is not { Problem: null }) { Status.Text = "Open an Aether card first."; return; }
+        var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "saturn", "aether", "vibemenu" };
+        string dir = Path.Combine(Load.Root, "aether", "THEMES");
+        if (Directory.Exists(dir)) foreach (var d in Directory.GetDirectories(dir)) taken.Add(Path.GetFileName(d)!);
+        foreach (var t in Load.PendingThemes) taken.Add(t.Name);
+        var r = await (ThemePrompt ?? (async (owner, names) =>
+        {
+            var w = new ThemeWindow(names, PickCoverFile);
+            await w.ShowDialog(owner);
+            return w.Result;
+        }))(this, taken);
+        if (r is not { } res) return;
+        Stage();
+        Load.PendingThemes.Add(res.Theme);
+        if (res.UseNow) Load.SettingsEdit = (Load.SettingsEdit ?? Load.Settings) with { Theme = res.Theme.Name };
+        UpdateStatusCounts();
+        RefreshUndoRedoMenu();
+        Status.Text = $"Staged: the theme {res.Theme.Name}" + (res.UseNow ? ", made the menu's theme" : "") + " (written on Save changes).";
+    }
+
+    // ----- Cover export / import -----
+
+    async Task<string?> PickFolderPath(string title)
+    {
+        var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = title, AllowMultiple = false });
+        return picked.Count > 0 ? picked[0].TryGetLocalPath() : null;
+    }
+
+    /// <summary>"Export covers…": every game's cover on the card as PNG files in a folder of the PC (Core.Art.ArtTransfer).</summary>
+    public async Task ExportCovers(string? dir = null)
+    {
+        if (Load is not { Problem: null }) { Status.Text = "Open an Aether card first."; return; }
+        dir ??= await PickFolderPath("Export the covers into this folder");
+        if (dir == null) return;
+        var db = DbByKey();
+        var meter = Meter();
+        try
+        {
+            var r = await Task.Run(() => Core.Art.ArtTransfer.Export(Load, dir, db, meter));
+            Status.Text = $"Exported {r.Written.Count} cover(s) to {dir}" + (r.NoCover.Count > 0 ? $"; {r.NoCover.Count} game(s) have no cover on the card." : ".");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Status.Text = $"Export stopped: {e.Message}"; }
+        finally { EndWork(); }
+    }
+
+    /// <summary>"Import covers…": a folder's images matched to the card's games by file name or product code, staged as
+    /// each game's new cover (BOX.TGA at Save changes, one Ctrl+Z for all).</summary>
+    public async Task ImportCovers(string? dir = null)
+    {
+        if (Load is not { Problem: null }) { Status.Text = "Open an Aether card first."; return; }
+        dir ??= await PickFolderPath("Import covers from this folder");
+        if (dir == null) return;
+        Core.Art.ImportPlan plan;
+        try { plan = Core.Art.ArtTransfer.Plan(Load, dir, DbByKey()); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Status.Text = $"Could not read {dir}: {e.Message}"; return; }
+        var staged = new List<(GameRow Row, RgbaImage Img)>();
+        var unreadable = new List<string>();
+        foreach (var m in plan.Matches)
+        {
+            RgbaImage img;
+            try { img = RgbaImage.Decode(await File.ReadAllBytesAsync(m.File)); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or Core.Formats.FormatException or System.FormatException) { unreadable.Add(Path.GetFileName(m.File)); continue; }
+            foreach (var r in m.Rows) staged.Add((r, img));
+        }
+        if (staged.Count > 0)
+        {
+            Stage();
+            foreach (var (r, img) in staged) { r.PendingCover = img; r.RestoreCoverStaged = false; InvalidateCover(r); }
+            RefreshGameList();
+            ShowDetails(SelectedGame);
+            RefreshUndoRedoMenu();
+            UpdateStatusCounts();
+        }
+        var parts = new List<string> { $"Staged {staged.Count} cover(s) from {dir} (written as BOX.TGA on Save changes)" };
+        if (plan.Unmatched.Count > 0) parts.Add($"{plan.Unmatched.Count} image(s) matched no game");
+        if (plan.SharedFolder.Count > 0) parts.Add($"{plan.SharedFolder.Count} matched a game that shares its folder (give it a folder of its own first)");
+        if (unreadable.Count > 0) parts.Add($"{unreadable.Count} could not be read ({string.Join(", ", unreadable.Take(3))})");
+        Status.Text = string.Join("; ", parts) + ".";
+    }
+
+    // ----- Menu settings and per-game options -----
+
+    /// <summary>"Menu settings…": SETTINGS.INI with the menu's own keys and values (SettingsWindow), staged.</summary>
+    public async Task EditMenuSettings()
+    {
+        if (Load is not { Problem: null }) { Status.Text = "Open an Aether card first."; return; }
+        var start = Load.SettingsEdit ?? Load.Settings;
+        var result = await (SettingsPrompt ?? DefaultSettingsDialog)(this, start);
+        if (result == null) return;
+        Stage();
+        Load.SettingsEdit = result;
+        UpdateStatusCounts();
+        RefreshUndoRedoMenu();
+        Status.Text = "Staged: the menu's settings (written into SETTINGS.INI on Save changes).";
+    }
+
+    async Task<Core.Formats.MenuSettings?> DefaultSettingsDialog(MainWindow owner, Core.Formats.MenuSettings start)
+    {
+        // the menu's built-ins and every folder of /aether/THEMES it lists (themes.c: up to 31 chars, not '.'-hidden)
+        var themes = new List<string> { "saturn", "aether" };
+        string dir = Path.Combine(Load!.Root, "aether", "THEMES");
+        if (Directory.Exists(dir))
+            themes.AddRange(Directory.GetDirectories(dir).Select(d => Path.GetFileName(d)!)
+                .Where(n => n.Length is > 0 and <= 31 && n[0] != '.' && !themes.Contains(n, StringComparer.OrdinalIgnoreCase))
+                .Order(StringComparer.OrdinalIgnoreCase));
+        themes.AddRange(Load.PendingThemes.Select(t => t.Name).Where(n => !themes.Contains(n, StringComparer.OrdinalIgnoreCase)));   // staged, not saved yet
+        var w = new SettingsWindow(start, themes, Load.Db.Genres);
+        await w.ShowDialog(owner);
+        return w.Result;
+    }
+
+    /// <summary>The inspector's per-game options (saves, slot, cheats, in-game reset), staged into PERGAME.INI.</summary>
+    void CommitPerGame()
+    {
+        if (Load == null || SelectedGame is not GameRow row || row.GameIdIni == "") return;
+        static string Tri(int i) => i switch { 1 => "on", 2 => "off", _ => "default" };
+        var cur = CardEditSession.PerGameOf(Load, row.GameIdIni);
+        string saves = Tri(PgSaves.SelectedIndex), cheats = Tri(PgCheats.SelectedIndex), igr = Tri(PgIgr.SelectedIndex);
+        string slot = PgSlot.SelectedIndex == 10 ? "ask" : Math.Max(0, PgSlot.SelectedIndex).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if ((cur.Saves, cur.Slot, cur.Cheats, cur.Igr) == (saves, slot, cheats, igr)) return;
+        Stage();
+        Load.PerGameEdits[row.GameIdIni] = new Core.Formats.PerGameEntry { Id = row.GameIdIni, Saves = saves, Slot = slot, Cheats = cheats, Igr = igr };
+        UpdateStatusCounts();
+        RefreshUndoRedoMenu();
+    }
+
+    // ----- Saves and cheats -----
+
+    /// <summary>A game's "cheats on" count: its staged record when the cheat editor changed it, else the card's.</summary>
+    int CheatsOnFor(string key) =>
+        Load == null ? 0 : Load.CheatEdits.TryGetValue(key, out var r) ? r.OnCount : Load.CheatsOn.GetValueOrDefault(key);
+
+    public async Task EditCheats()
+    {
+        if (SelectedGame is not GameRow row || Load == null || row.Key == "") return;
+        if (Load.PendingRestoreRawFiles.Any(f => f.CardPath.Equals("/aether/CHEATS.PAK", StringComparison.OrdinalIgnoreCase)))
+        {
+            Status.Text = "A restore of CHEATS.PAK is staged: save it (or undo it) before editing cheats.";
+            return;
+        }
+        var start = CardEditSession.CheatsOf(Load, row.Key);
+        var result = await (CheatsPrompt ?? DefaultCheatsDialog)(this, row, start);
+        if (result == null) return;
+        Stage();
+        Load.CheatEdits[row.Key] = result;
+        RefreshGameList();
+        ShowDetails(SelectedGame);
+        RefreshUndoRedoMenu();
+        Status.Text = $"Staged: cheats of {row.DisplayTitle(DbByKey(), Load.UserEdits)} ({result.OnCount} on), written into CHEATS.PAK on Save changes.";
+    }
+
+    async Task<CheatRecord?> DefaultCheatsDialog(MainWindow owner, GameRow row, CheatRecord start)
+    {
+        var w = new CheatsWindow(row.DisplayTitle(DbByKey(), Load!.UserEdits), row.Key, start, Load.CheatRecords == null,
+                                 Load.CheatError != null ? $"this card's CHEATS.PAK does not read ({Load.CheatError})" : null);
+        await w.ShowDialog(owner);
+        return w.Result;
+    }
+
+    async Task ShowSaves()
+    {
+        if (Load is not { Problem: null }) { Status.Text = "Open an Aether card first."; return; }
+        await new SavesWindow(this, Load).ShowDialog(this);
+    }
+
+    async Task ShowImport()
+    {
+        if (Load is not { Problem: null }) { Status.Text = "Open an Aether card first."; return; }
+        await new ImportWindow(this, Load).ShowDialog(this);
+    }
+
+    /// <summary>One import's outcome: its counts (also when cancelled or stopped part-way), the console's heading, and
+    /// why it stopped; FirstSkipped: IMPORT.TXT's first named skip.</summary>
+    public sealed record ImportOutcome(Core.Saves.ImportResult? Result, string Heading, string? Note, string? FirstSkipped = null);
+
+    /// <summary>The Kai/Rings import on the open card (ImportWindow's Import): the card-write confirmation, a PC backup
+    /// of the saves and settings, then the console's import (Core.Saves.SaveImporter) of the picked games, with progress
+    /// and Cancel between files. Writes only into /aether/SAVES, add-only; the staged edits are not touched.</summary>
+    public async Task<ImportOutcome> ImportSaves(IReadOnlySet<string>? picked, Action<string>? progress, CancellationToken token)
+    {
+        if (IsBusy) return new(null, "IMPORT NOT STARTED", "Another card operation is running.");
+        if (Target(out string root) is not CardTarget target) return new(null, "IMPORT NOT STARTED", Status.Text);
+        if (Load == null || !string.Equals(Path.GetFullPath(root), Path.GetFullPath(Load.Root), StringComparison.OrdinalIgnoreCase))
+            return new(null, "IMPORT NOT STARTED", "The card path changed since the saves were scanned: reopen the card first.");
+        if (target.Volume.Identity is not string identity) return new(null, "IMPORT NOT STARTED", $"{root}: its volume could not be resolved, nothing was written.");
+        string? refused = await CardWriteGuard.Check(this, target, "Import saves",
+            [$"copy the saves of {(picked == null ? "every game" : $"{picked.Count} game(s)")} from /SAVES/BRAM and /satiator-saves into /aether/SAVES " +
+             "(add-only: nothing on the card is written over or deleted; the originals are not touched), and /aether/SAVES/IMPORT.TXT",
+             "a PC backup of your saves and settings is taken first"], Ask);
+        if (refused != null) return new(null, "IMPORT NOT STARTED", refused);
+        Busy(true);
+        try
+        {
+            progress?.Invoke("Backing up your saves and settings to this PC...");
+            try { await Task.Run(() => Core.Backup.CardBackup.Snapshot(root, target, DateTime.UtcNow)); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                return new(null, "IMPORT NOT STARTED", $"The PC backup failed ({e.Message}): nothing was written.");
+            }
+            try
+            {
+                var r = await Task.Run(() => Core.Saves.SaveImporter.Run(new CardFs(root, identity), progress, token, picked), CancellationToken.None);
+                string? first = null;
+                try
+                {
+                    first = File.ReadLines(Path.Combine(root, "aether", "SAVES", "IMPORT.TXT")).Skip(1)
+                                .FirstOrDefault(l => l.StartsWith("skipped ", StringComparison.Ordinal))?["skipped ".Length..];
+                }
+                catch (IOException) { }
+                Status.Text = "Import done: " + r.ImportTxtLine().Trim();
+                return new(r, "IMPORT DONE", null, r.Skipped > 0 ? first : null);
+            }
+            catch (Core.Saves.ImportCancelledException e)
+            {
+                return new(e.SoFar, "IMPORT CANCELED", "Copies made are kept: run it again to finish.");
+            }
+            catch (Core.Saves.ImportStoppedException e)
+            {
+                return new(e.SoFar, "IMPORT STOPPED", e.Message + " Running it again is safe.");
+            }
+        }
+        finally { Busy(false); }
+    }
+
+    // ----- Disc sets (the disc-set editor) -----
+
+    /// <summary>The inspector's DISC SET card for the selected game: each disc by number (an alternate outlined), its
+    /// status and warnings, and the set's buttons. A game in no set still gets "Edit disc set…" (make one with it).</summary>
+    void ShowDiscSet(GameRow row)
+    {
+        DiscSetLines.Children.Clear();
+        var set = DiscSetViews.Of(DiscSetList, row);
+        _discSetCard.IsVisible = true;
+        SplitDiscSetButton.IsVisible = set != null;
+        KeepDiscSetButton.IsVisible = set is { Edit: null };
+        EditDiscSetButton.Content = set != null ? "Edit disc set…" : "Make a disc set…";
+        ToolTip.SetTip(EditDiscSetButton, set != null ? null : "Tag this image and others on the card as discs 1, 2, ... of one game, for the lid swap");
+        if (set == null)
+        {
+            DiscSetLines.Children.Add(new TextBlock { Text = "Not part of a multi-disc set.", [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted") });
+            return;
+        }
+        DiscSetLines.Children.Add(new TextBlock { Text = $"{set.Name} · {set.Total} discs · {set.Status}", FontWeight = FontWeight.SemiBold, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+        foreach (var s in set.Slots)
+        {
+            var badge = new Border
+            {
+                Width = 22, Height = 22, CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(2), [!Border.BorderBrushProperty] = AppTheme.Dyn("Acc"),
+                [!Border.BackgroundProperty] = AppTheme.Dyn(s.Alt ? "Clear" : "Acc"),
+                Child = new TextBlock { Text = s.Disc.ToString(System.Globalization.CultureInfo.InvariantCulture), FontWeight = FontWeight.Bold, FontSize = 12,
+                                        HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                                        [!TextBlock.ForegroundProperty] = AppTheme.Dyn(s.Alt ? "Acc" : "OnAccent") },
+            };
+            var name = new TextBlock { Text = (s.Row == row ? "▸ " : "") + s.Row.FileName + (s.Alt ? "  (alternate)" : ""), VerticalAlignment = VerticalAlignment.Center,
+                                       TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis };
+            ToolTip.SetTip(name, s.Row.Path);
+            DiscSetLines.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { badge, name } });
+        }
+        foreach (var w in set.Warnings)
+            DiscSetLines.Children.Add(new TextBlock { Text = "⚠ " + w, TextWrapping = Avalonia.Media.TextWrapping.Wrap, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Warn") });
+        if (set.Edit is { Organize: true } staged)
+            DiscSetLines.Children.Add(new TextBlock { Text = $"Organize into /{staged.FolderName} on Save changes", TextWrapping = Avalonia.Media.TextWrapping.Wrap, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Acc") });
+    }
+
+    /// <summary>"Edit disc set…" (or "Make a disc set…") for the selected game: the editor starts from the set as the
+    /// next build writes it (a staged organize/cover kept), or from this image alone; Apply stages it, one Ctrl+Z.</summary>
+    public async Task EditDiscSet()
+    {
+        if (SelectedGame is not GameRow row || Load == null) return;
+        var set = DiscSetViews.Of(DiscSetList, row);
+        DiscSetEdit start;
+        if (set != null)
+        {
+            start = set.ToEdit();
+            if (set.Edit != null) { start.Organize = set.Edit.Organize; start.Folder = set.Edit.Folder; start.Cover = set.Edit.Cover; }
+        }
+        else start = new DiscSetEdit { Name = DiscSetViews.DefaultName(row), Members = [new DiscSetMember(row.Path, row.DiscTotal > 1 ? row.Disc : 1, false)] };
+        var result = await (DiscSetEditorPrompt ?? DefaultDiscSetEditor)(this, start);
+        if (result == null) return;
+        StageDiscSet(result, start.Members.Select(m => m.Path));
+        Status.Text = $"Staged: disc set \"{result.Name}\" ({result.Members.Select(m => m.Disc).Distinct().Count()} discs)" +
+                      (result.Organize ? $", organized into /{result.FolderName} on Save changes (files moved, not copied)" : "") + ".";
+    }
+
+    async Task<DiscSetEdit?> DefaultDiscSetEditor(MainWindow owner, DiscSetEdit start)
+    {
+        var w = new DiscSetWindow(Load!, start, PickCoverFile);
+        await w.ShowDialog(owner);
+        return w.Result;
+    }
+
+    /// <summary>Stages `set` as the user's: its images leave any other user set, and an image that was in the set before
+    /// and is not now is kept out of every set (else the build would find it again).</summary>
+    public void StageDiscSet(DiscSetEdit set, IEnumerable<string> before)
+    {
+        if (Load == null) return;
+        Stage();
+        var now = set.Members.Select(m => m.Path).ToHashSet(StringComparer.Ordinal);
+        var dropped = before.Where(p => !now.Contains(p)).ToList();
+        foreach (var e in Load.DiscSets) e.Members.RemoveAll(m => now.Contains(m.Path) || dropped.Contains(m.Path));
+        Load.DiscSets.RemoveAll(e => e.Members.Count == 0);
+        // USEREDIT.INI groups a set's lines by its name: two sets of one name would read back as one
+        string name = set.Name;
+        for (int k = 2; Load.DiscSets.Any(e => !e.Split && string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase)); k++) name = $"{set.Name} {k}";
+        set.Name = name;
+        Load.DiscSets.Add(set);
+        if (dropped.Count > 0) Load.DiscSets.Add(new DiscSetEdit { Split = true, Members = [.. dropped.Select(p => new DiscSetMember(p, 0, false))] });
+        AfterDiscSetChange();
+    }
+
+    /// <summary>"Split up": every image of the selected game's set becomes a game of its own (kept out of detection).</summary>
+    public void SplitDiscSet()
+    {
+        if (SelectedGame is not GameRow row || Load == null || DiscSetViews.Of(DiscSetList, row) is not SetView set) return;
+        Stage();
+        var paths = set.Slots.Select(s => s.Row.Path).ToHashSet(StringComparer.Ordinal);
+        foreach (var e in Load.DiscSets) e.Members.RemoveAll(m => paths.Contains(m.Path));
+        Load.DiscSets.RemoveAll(e => e.Members.Count == 0);
+        Load.DiscSets.Add(new DiscSetEdit { Split = true, Members = [.. paths.Select(p => new DiscSetMember(p, 0, false))] });
+        AfterDiscSetChange();
+        Status.Text = $"Staged: {set.Name} split into {paths.Count} separate games (nothing is moved).";
+    }
+
+    /// <summary>"Looks right" (the review list's Ignore): the detected set kept exactly as it is, as the user's own.</summary>
+    public void KeepDiscSet()
+    {
+        if (SelectedGame is not GameRow row || Load == null || DiscSetViews.Of(DiscSetList, row) is not { Edit: null } set) return;
+        StageDiscSet(set.ToEdit(), []);
+        Status.Text = $"Staged: {set.Name} kept as detected.";
+    }
+
+    void AfterDiscSetChange()
+    {
+        var keep = GameList.SelectedItem as GameRow;
+        string? keepKey = CollapseKey(GameList.SelectedItem);   // a disc set's own row, kept by its key
+        RefreshGameList();
+        if (keep != null && _view.Contains(keep)) GameList.SelectedItem = keep;
+        else if (keepKey != null) SelectCollapsible(keepKey);
+        ShowDetails(SelectedGame);
+        RefreshUndoRedoMenu();
+    }
+
     // ----- Match to game… -----
 
     /// <summary>Tests answer the Match dialog without showing it: null = cancelled, else the chosen GAMES.DB key.</summary>
@@ -2515,7 +3156,7 @@ public sealed class MainWindow : Window
 
     public async Task MatchToGame()
     {
-        if (GameList.SelectedItem is not GameRow row || Load == null) return;
+        if (SelectedGame is not GameRow row || Load == null) return;
         string? chosen = await (MatchGameDialogPrompt ?? DefaultMatchGameDialog)(this, row);
         if (chosen == null) return;
         if (!Load.Db.Records.Any(r => r.Key == chosen)) { Status.Text = $"{chosen} is not in this card's GAMES.DB; nothing was staged."; return; }
@@ -2573,7 +3214,7 @@ public sealed class MainWindow : Window
     /// GAMES.DB (user-title flag set) and LIBRARY.IDX at Save changes, so the menu shows it.</summary>
     public async Task EditDatabaseEntry()
     {
-        if (GameList.SelectedItem is not GameRow row || Load == null) return;
+        if (SelectedGame is not GameRow row || Load == null) return;
         var db = DbByKey();
         db.TryGetValue(row.Key, out var rec);
         var cur = row.Key != "" ? Load.UserEdits.GetValueOrDefault(row.Key)?.Clone() ?? new() : new();
@@ -2686,7 +3327,7 @@ public sealed class MainWindow : Window
     {
         // Final review I1: the button is disabled for a loose game, but guard here too (defense in depth) --
         // this must never stage a write to a shared or root BOX.TGA.
-        if (GameList.SelectedItem is not GameRow row || !row.OwnFolder) return;
+        if (SelectedGame is not GameRow row || !row.OwnFolder) return;
         var choice = await (ChooseCoverDialogPrompt ?? DefaultChooseCoverDialog)(this, row);
         switch (choice.Kind)
         {
@@ -2788,7 +3429,7 @@ public sealed class MainWindow : Window
 
     void OnLoaderChanged()
     {
-        if (_loadingDetails || GameList.SelectedItem is not GameRow row) return;
+        if (_loadingDetails || SelectedGame is not GameRow row) return;
         string loader = LoaderBox.SelectedIndex switch { 1 => "jhl", 2 => "cwx", _ => "auto" };
         if (loader == row.Loader) return;
         Stage();
@@ -2801,7 +3442,7 @@ public sealed class MainWindow : Window
     /// the override to fall through to it.</summary>
     public void RenameToDbTitle()
     {
-        if (GameList.SelectedItem is not GameRow row) return;
+        if (SelectedGame is not GameRow row) return;
         if (!DbByKey().TryGetValue(row.Key, out var rec) || rec.TitleEn == "") return;
         Stage();
         row.TitleOverride = rec.TitleEn;
@@ -2813,9 +3454,13 @@ public sealed class MainWindow : Window
     void ToggleFavorite()
     {
         Stage();
-        foreach (var row in GameList.SelectedItems!.OfType<GameRow>().ToList()) row.Favorite = !row.Favorite;
+        var rows = GameList.SelectedItems!.OfType<GameRow>().ToList();
+        if (rows.Count == 0 && SelectedGame is GameRow lead) rows.Add(lead);   // a disc set's own row: its lead disc
+        foreach (var row in rows) row.Favorite = !row.Favorite;
+        var keepKey = CollapseKey(GameList.SelectedItem);
         RefreshGameList();
-        ShowDetails(GameList.SelectedItem as GameRow);
+        if (keepKey != null) SelectCollapsible(keepKey);
+        ShowDetails(SelectedGame);
         UpdateStatusCounts();
     }
 
@@ -2825,7 +3470,7 @@ public sealed class MainWindow : Window
     /// Ctrl+Z, not a second, separate kind of undo.</summary>
     void ResetEdits()
     {
-        if (GameList.SelectedItem is not GameRow row || Load == null) return;
+        if (SelectedGame is not GameRow row || Load == null) return;
         Stage();
         row.TitleOverride = row.OriginalTitleOverride;
         row.Favorite = row.OriginalFavorite;
@@ -2861,7 +3506,7 @@ public sealed class MainWindow : Window
 
     void RestoreCover()
     {
-        if (GameList.SelectedItem is not GameRow row) return;
+        if (SelectedGame is not GameRow row) return;
         Stage();
         row.PendingCover = null;
         row.RestoreCoverStaged = true;
@@ -2887,7 +3532,7 @@ public sealed class MainWindow : Window
         Stage();
         int n = Core.Card.BatchRename.Apply(preview);
         RefreshGameList();
-        ShowDetails(GameList.SelectedItem as GameRow);
+        ShowDetails(SelectedGame);
         UpdateStatusCounts();
         Status.Text = n > 0 ? $"Staged: renamed {n} of {rows.Count} game(s)." : "Nothing to rename (the chosen source was empty for every selected game).";
     }
@@ -2978,6 +3623,8 @@ public sealed class MainWindow : Window
     {
         int games = 0, covers = 0, unsaved = 0;
         CurrentProblems = FindProblems();
+        if (!_discSetsFresh) RecomputeDiscSets();   // else RefreshGameList has just done it
+        _discSetsFresh = false;
         _cardDot?.Bind(Border.BackgroundProperty, Load is { Problem: null } ? "Green" : "Placeholder");
         if (Load != null)
         {
@@ -2989,6 +3636,9 @@ public sealed class MainWindow : Window
             // Dirty flag would catch on its own (e.g. a PERGAME.INI-only restore with no row.Loader difference) --
             // CardEditSession.HasChanges already includes this; the status line and Save changes button must agree.
             if (Load.PendingRestoreFrom != null) unsaved++;
+            if (CardEditSession.DiscSetsDirty(Load)) unsaved++;
+            unsaved += CardEditSession.ChangedCheatKeys(Load).Count + CardEditSession.ChangedPerGame(Load).Count + (CardEditSession.SettingsChanged(Load) ? 1 : 0)
+                       + Load.PendingThemes.Count;
         }
         CountsText.Text = $"{games} games · {covers} covers";
         UnsavedText.Text = unsaved > 0 ? $"{unsaved} unsaved change{(unsaved == 1 ? "" : "s")} · Ctrl+Z to undo" : "No unsaved changes";
@@ -3052,7 +3702,8 @@ public sealed class MainWindow : Window
         RebuildResult preview;
         try
         {
-            preview = await Task.Run(() => CardRebuilder.Run(root, BuildDate(DateTime.Now), Load.GamesDbBytes, Load.ArtPak, overrides, Load.UserEdits, matchOverrides, pack));
+            var sets = Load.DiscSets.Count > 0 ? Load.DiscSets : null;
+            preview = await Task.Run(() => CardRebuilder.Run(root, BuildDate(DateTime.Now), Load.GamesDbBytes, Load.ArtPak, overrides, Load.UserEdits, matchOverrides, pack, sets));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or Core.Formats.FormatException or ArgumentException)
         {
@@ -3066,6 +3717,20 @@ public sealed class MainWindow : Window
         string? refused = await CardWriteGuard.Check(this, target, "Save changes", writes, Ask);
         if (refused != null) { Status.Text = refused; return; }
 
+        // an organize moves games on the card: a fresh PC backup of the saves and settings first, or nothing moves
+        if (Load.DiscSets.Any(s => s.Organize && !s.Split))
+        {
+            Status.Text = "Backing up your saves and settings to this PC before moving anything...";
+            var bm = Meter();
+            try { await Task.Run(() => Core.Backup.CardBackup.Snapshot(root, target, DateTime.UtcNow, bm)); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                EndWork();
+                Status.Text = $"The PC backup before organizing failed ({e.Message}): nothing was written.";
+                return;
+            }
+        }
+
         Busy(true);
         CancelButton.IsEnabled = CancelButton.IsVisible = true;
         _cts = new CancellationTokenSource();
@@ -3075,7 +3740,8 @@ public sealed class MainWindow : Window
         try
         {
             var fs = new CardFs(root, identity);
-            var report = await Task.Run(() => { WorkStarted?.Invoke(); return CardEditSession.Apply(fs, Load, BuildDate(DateTime.Now), OnProgress, token, pack); }, CancellationToken.None);
+            var meter = Meter();
+            var report = await Task.Run(() => { WorkStarted?.Invoke(); return CardEditSession.Apply(fs, Load, BuildDate(DateTime.Now), OnProgress, token, pack, meter); }, CancellationToken.None);
             string saved = $"Saved: {string.Join("; ", report.Steps)}." + (report.Stranded.Count > 0 ? " WARNING, could not undo: " + string.Join("; ", report.Stranded) : "");
             OpenCard(root);
             Status.Text = saved;
@@ -3091,7 +3757,7 @@ public sealed class MainWindow : Window
         finally
         {
             Busy(false);
-            CancelButton.IsEnabled = CancelButton.IsVisible = false;
+            EndWork();
             _cts.Dispose();
             _cts = null;
         }
@@ -3127,7 +3793,15 @@ public sealed class MainWindow : Window
     public List<object> LibraryItemsForTests => _view;
     /// <summary>The same logic a folder row's own DoubleTapped handler runs, without fighting Avalonia's
     /// gesture-recognizer event construction in a test.</summary>
-    public void SimulateFolderListDoubleTapForTests() { if (GameList.SelectedItem is FolderListRow f) ToggleCollapsed(f.Folder.Path); }
+    public void ToggleFavoriteForTests() => ToggleFavorite();
+    public void SimulateFolderListDoubleTapForTests() { if (CollapseKey(GameList.SelectedItem) is string k) ToggleCollapsed(k); }
+    public bool IsDiscSetCollapsedForTests(SetView v) => _collapsed.Contains(SetKey(v));
+    public void ClickColumnHeaderForTests(string header) =>
+        _headerButtons[Array.FindIndex(Columns, c => c.Header == header)].RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+    public string SortColumnForTests => _sortCol;
+    public int GameDepthForTests(GameRow r) => _gameDepth.GetValueOrDefault(r, 0);
+    public List<string> HeaderTextsForTests => [.. _headerButtons.Select(b => b.Content as string ?? "")];
+    public bool SortDescendingForTests => _sortDesc;
     /// <summary>Picks a view by name (consolidation round test hook): the real UI click is ViewsList.SelectedItem =
     /// the matching NavViewItem, which this mirrors without needing to find and click the real row.</summary>
     public void SelectViewForTests(LibraryView kind)
@@ -3234,6 +3908,8 @@ public sealed class MainWindow : Window
     /// <summary>Tests force a free-space figure, since a temp dir's real drive normally has plenty.</summary>
     public long? FreeBytesForTests;
 
+    long FreeSpaceFor(string root) => FreeBytesForTests ?? CardPipeline.FreeSpace(root);
+
     /// <summary>The target volume's available free space; long.MaxValue (never blocks on it) when it cannot be
     /// determined -- the pre-save free-space check is advisory, not a reason to refuse a write outright.</summary>
     long FreeBytes(string root)
@@ -3258,9 +3934,15 @@ public sealed class MainWindow : Window
         Status.Text = "Building...";
         var p = new PipelineOptions(release, Opt(CoversZip), Opt(ArtCache), Download.IsChecked == true, FontPath: FontPath);
         if (target.Volume.Identity is not string identity) { Status.Text = $"{root}: its volume could not be resolved, nothing was written."; Busy(false); return; }
+        // Cancel is offered while the card is only read and the copies are staged; the renames that put the new files
+        // in place are never stopped part-way (ShowWork disables it there)
+        _cts = new CancellationTokenSource();
+        var token = _cts.Token;
+        CancelButton.IsEnabled = CancelButton.IsVisible = true;
+        var meter = Meter();
         try
         {
-            var r = await Task.Run(() => { WorkStarted?.Invoke(); return CardPipeline.Run(root, p, BuildDate(DateTime.Now), identity); });
+            var r = await Task.Run(() => { WorkStarted?.Invoke(); return CardPipeline.Run(root, p, BuildDate(DateTime.Now), identity, meter: meter, cancel: token, freeSpace: FreeSpaceFor); });
             var s = r.Build.Report["scan"]!;
             string built = (r.Folder is { Moved: true } mf ? $"Moved /vibemenu to /aether ({mf.Files} files, backed up to {mf.BackupDir}). " : "") +
                           $"Built and installed: {s["denominator"]}, {s["matched"]} matched, {r.Build.Report["art_entries"]} art entries, " +
@@ -3277,7 +3959,13 @@ public sealed class MainWindow : Window
         {
             Status.Text = $"Build failed: {e.Message}";
         }
-        finally { Busy(false); }
+        finally
+        {
+            Busy(false);
+            EndWork();
+            _cts?.Dispose();
+            _cts = null;
+        }
     }
 
     // "Tidy saves" and "Import from Kai/Rings…" are removed for 0.1 (the user: they return post-0.1 with the same

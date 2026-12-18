@@ -30,13 +30,14 @@ public static class CardRebuilder
     public static RebuildResult Run(string card, uint date, byte[] currentGamesDb, byte[]? oldArtPak,
                                     IReadOnlyDictionary<string, string> titleOverrides,
                                     IReadOnlyDictionary<string, UserEditRecord>? userEdits = null,
-                                    IReadOnlyDictionary<string, string>? matchOverrides = null, Art.CoverPackData? coverPack = null)
+                                    IReadOnlyDictionary<string, string>? matchOverrides = null, Art.CoverPackData? coverPack = null,
+                                    IReadOnlyList<DiscSetEdit>? discSets = null)
     {
         // a game newly matched by this save (Match to game, a new folder) gets the bundled pack's cover too, as Prepare
         // gives one; covers baked in earlier are merged forward below either way
         var build = CardBuilder.Build(card, date, new BuildOptions(currentGamesDb, new Dictionary<string, string>(),
             CoversZip: null, FontPath: null, Remote: null, FolderArt: null, ArtPrefer: null, Compat: false, ForcedKeys: matchOverrides,
-            CoverPack: coverPack));
+            CoverPack: coverPack, DiscSets: discSets));
 
         byte[] gamesDb = build.GamesDb;
         if (userEdits is { Count: > 0 })

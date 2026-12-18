@@ -8,38 +8,43 @@
 
 static int lower(int c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; }
 
-static int nch(const char *s, int span)
-{   /* a single-game folder's name is a span of its entry's path, ending at its '/' */
-    if (span && *s == '/')
-        return 0;
-    return (unsigned char)*s;
-}
-
-int om_name_cmp(const char *a, int sa, const char *b, int sb)
-{   /* case-insensitive; a case-only tie is broken by the bytes */
-    int pass, x = 0, y = 0;
-    for (pass = 0; pass < 2; pass++) {
-        const char *p = a, *q = b;
-        for (;; p++, q++) {
-            x = nch(p, sa); y = nch(q, sb);
+int om_name_cmp(const char *a, uint32_t na, const char *b, uint32_t nb)
+{   /* case-insensitive; a case-only tie is broken by the bytes; a prefix first */
+    int pass, x, y;
+    uint32_t i;
+    for (pass = 0; pass < 2; pass++)
+        for (i = 0;; i++) {
+            x = i < na ? (unsigned char)a[i] : 0;
+            y = i < nb ? (unsigned char)b[i] : 0;
             if (!pass) { x = lower(x); y = lower(y); }
-            if (x != y || !x) break;
+            if (x != y) return x - y;
+            if (!x) break;
         }
-        if (x != y) return x - y;
-    }
     return 0;
 }
 
-int om_title_cmp(const char *a, const char *b) { return om_name_cmp(a, 0, b, 0); }
+int om_title_cmp(const char *a, const char *b) { return om_name_cmp(a, (uint32_t)strlen(a), b, (uint32_t)strlen(b)); }
 
 static int is_span(const om_sortctx *c, uint32_t e) { return (c->span[e >> 3] >> (e & 7)) & 1; }
 int om_sort_is_folder(const om_sortctx *c, uint16_t e) { return e < c->n && is_span(c, e); }
 
+uint32_t om_sort_set(const om_sortctx *c, uint16_t e) { return e < c->n ? om_ds_get(c->set, e) : OM_DS_NONE; }
+
+uint32_t om_sortkey_len(const om_sortctx *c, uint16_t e)
+{
+    const char *s = c->key[e].title;
+    uint32_t n = (uint32_t)(is_span(c, e) ? strcspn(s, "/") : strlen(s));
+    return om_sort_set(c, e) == OM_DS_ROW ? om_discset_cut(s, n) : n;
+}
+
 void om_sortkey_name(const om_sortctx *c, uint16_t e, char *out, uint32_t cap)
 {
     const char *s = c->key[e].title;
-    uint32_t o = 0;
-    for (; o + 1 < cap && nch(s + o, is_span(c, e)); o++) out[o] = s[o];
+    uint32_t o, n = om_sortkey_len(c, e);
+    for (o = 0; o + 1 < cap && o < n; o++) {
+        unsigned char ch = (unsigned char)s[o];
+        out[o] = ch >= 0x80 ? '?' : ch < 0x20 ? ' ' : (char)ch;
+    }
     out[o] = 0;
 }
 
@@ -54,6 +59,42 @@ static int cmp_genre_name(const void *ctx, uint16_t a, uint16_t b)
     const om_gamesdb *db = (const om_gamesdb *)ctx;
     const char *x = om_gamesdb_genre(db, (uint8_t)a), *y = om_gamesdb_genre(db, (uint8_t)b);
     return om_title_cmp(x ? x : "", y ? y : "");
+}
+
+static uint16_t folder_of(const om_libidx *l, uint32_t i) { return om_be16(l->table + 32 * i + 0x18); }
+
+static int fills_folder(const om_libidx *l, uint32_t row, uint16_t set)
+{   /* the set alone in its row's folder: every disc there, nothing else there, no subfolder, not the card root */
+    uint16_t f = folder_of(l, row);
+    uint32_t i;
+    om_lib_folder fo;
+    if (!f || f >= l->nfolders) return 0;
+    for (i = 0; i < l->count; i++)
+        if ((om_discset_id(l, i) == set) != (folder_of(l, i) == f)) return 0;
+    for (i = 1; i < l->nfolders; i++) {
+        om_libidx_folder(l, i, &fo);
+        if (fo.parent == f) return 0;
+    }
+    return 1;
+}
+
+static void sets_mark(om_sortctx *c, const om_libidx *l)
+{   /* libsort.h set: once a card load, after the keys (a set filling its folder takes the folder's name) */
+    uint32_t i;
+    om_lib_folder fo;
+    memset(c->set, 0, sizeof c->set);
+    if (l->count > OM_SORT_MAX) return;
+    om_discset_mark(l, c->set);
+    for (i = 0; i < c->n; i++) {
+        const char *p;
+        if (!(i & 15u)) om_yield();
+        if (om_ds_get(c->set, i) != OM_DS_ROW || !fills_folder(l, i, om_discset_id(l, i))) continue;
+        om_libidx_folder(l, folder_of(l, i), &fo);
+        p = strrchr(fo.path, '/');
+        c->key[i].title = p ? p + 1 : fo.path;
+        c->span[i >> 3] |= (uint8_t)(1u << (i & 7));
+        om_ds_put(c->set, i, OM_DS_FOLD);
+    }
 }
 
 void om_sortctx_build(om_sortctx *c, const om_libidx *l, const om_gamesdb *db)
@@ -89,6 +130,7 @@ void om_sortctx_build(om_sortctx *c, const om_libidx *l, const om_gamesdb *db)
         /* the same bits, and so the same primary area, as the flag the list shows (uiline.c om_primary_area) */
         k->region = om_region_bits(&e, have ? &g : NULL);
     }
+    sets_mark(c, l);
 }
 
 uint16_t om_game_year(const om_game *g)
@@ -128,7 +170,7 @@ int om_sort_cmp(const om_sortctx *c, uint8_t mode, uint16_t a, uint16_t b)
     case OM_SORT_YEAR:   d = (int)(ka->year ? ka->year : 0xFFFFu) - (int)(kb->year ? kb->year : 0xFFFFu); break;
     default: break;
     }
-    return d ? d : om_name_cmp(ka->title, is_span(c, a), kb->title, is_span(c, b));
+    return d ? d : om_name_cmp(ka->title, om_sortkey_len(c, a), kb->title, om_sortkey_len(c, b));
 }
 
 typedef struct { const om_sortctx *c; uint8_t mode; } cmpctx;

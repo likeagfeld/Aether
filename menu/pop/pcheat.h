@@ -1,19 +1,17 @@
 /* menu/pop/pcheat.h -- the Cheats popup's file side (mockup 2026-11-25): chedit.h's model (om_ced, unchanged) on one
  * game's record, read the way the Launch Options panel reads it (app/cheats.h om_cheats_load: the index in pieces, the
- * one record -- never the whole file), and saved the way the launcher's editor saves it (lcheat.c): the whole file read
- * into the lent arena, the record put with om_cpk_put, written by om_sdw_replace (CHEATS.PAK.NEW written, read back,
- * renamed over). A file that does not read opens read only, so a user's file is never replaced by a blank. Host-tested
- * by test_pcheat.c over fake_satiator.c. BSD-3-Clause. */
+ * tail, the one record -- never the whole file), and saved the way the launcher's editor saves it (lcheat.c): the
+ * game's new record appended (cheatfile.h om_cf_put, SPEC §5.15 version 2). A file that does not read opens read only,
+ * so a user's file is never replaced by a blank. Host-tested by test_pcheat.c over fake_satiator.c. BSD-3-Clause. */
 #ifndef OM_PCHEAT_H
 #define OM_PCHEAT_H
 #include <stdint.h>
 #include "chedit.h"
-#include "sdwrite.h"
+#include "cheatfile.h"
 
 #define OM_PC_PATH "/aether/CHEATS.PAK"
-/* the arena a save needs: the old file and the new one (each up to OM_CP_MAX_FILE, + 4: libsatiator reads words),
- * one record's encode scratch, sdwrite's 2 KB */
-#define OM_PC_ARENA (2u * (OM_CP_MAX_FILE + 4u) + OM_CP_MAX_REC + 4u + 2052u)
+/* the arena a save needs (0.2: one record, not the whole file): cheatfile.h's scratch */
+#define OM_PC_ARENA OM_CF_SCRATCH
 
 typedef struct {
     om_ced ed;

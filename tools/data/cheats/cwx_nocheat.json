@@ -1,0 +1,15 @@
+{
+ "about": "Games whose cheats work on neither loader, approved by the user 2026-11-30: JHL cannot arm them (cheatpak G_JNOCH) and the CWX sweep (tools/data/cheats/cwx_sweep.json, Mednafen 1.32.1, emulator tier) measured the cheats failing while the same boot with no cheats ran. cheatpak.apply_cwx_nocheat stamps G_NOCWX; the menu then shows CHEATS NOT SUPPORTED FOR THIS GAME.",
+ "games": {
+  "81070": {
+   "title": "Saturn Bomberman (USA)",
+   "jhl": "vector-gone (the game resets the vector table)",
+   "cwx": "tripped (the game overwrites the cheat block); control ran"
+  },
+  "81105": {
+   "title": "Worldwide Soccer - Sega International Victory Goal Edition (USA)",
+   "jhl": "no room (IP 0x8000)",
+   "cwx": "tripped (the game overwrites the cheat block); control ran"
+  }
+ }
+}

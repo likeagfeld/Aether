@@ -1,0 +1,1520 @@
+{
+ "files": {
+  "12512H.json": {
+   "key": "T-12512H",
+   "serial": "12512H"
+  },
+  "610-6483.json": {
+   "key": null,
+   "serial": "610-6483",
+   "why": "product 610-6483 names no one GAMES.DB game"
+  },
+  "GM-81004.json": {
+   "key": "81004",
+   "serial": "GM-81004"
+  },
+  "GS-9003.json": {
+   "key": "GS-9003",
+   "serial": "GS-9003"
+  },
+  "GS-9010.json": {
+   "key": "GS-9010",
+   "serial": "GS-9010"
+  },
+  "GS-9012.json": {
+   "key": "GS-9012",
+   "serial": "GS-9012"
+  },
+  "GS-9014.json": {
+   "key": "GS-9014",
+   "serial": "GS-9014"
+  },
+  "GS-9015.json": {
+   "key": "GS-9015",
+   "serial": "GS-9015"
+  },
+  "GS-9018.json": {
+   "key": "GS-9018",
+   "serial": "GS-9018"
+  },
+  "GS-9019.json": {
+   "key": "GS-9019",
+   "serial": "GS-9019"
+  },
+  "GS-9021.json": {
+   "key": "GS-9021",
+   "serial": "GS-9021"
+  },
+  "GS-9027.json": {
+   "key": "GS-9027",
+   "serial": "GS-9027"
+  },
+  "GS-9028.json": {
+   "key": "GS-9028",
+   "serial": "GS-9028"
+  },
+  "GS-9029.json": {
+   "key": "GS-9029",
+   "serial": "GS-9029"
+  },
+  "GS-9047.json": {
+   "key": "GS-9047",
+   "serial": "GS-9047"
+  },
+  "GS-9049.json": {
+   "key": "GS-9049",
+   "serial": "GS-9049"
+  },
+  "GS-9053.json": {
+   "key": "GS-9053",
+   "serial": "GS-9053"
+  },
+  "GS-9054.json": {
+   "key": "GS-9054",
+   "serial": "GS-9054"
+  },
+  "GS-9060.json": {
+   "key": "GS-9060",
+   "serial": "GS-9060"
+  },
+  "GS-9079.json": {
+   "key": "GS-9079",
+   "serial": "GS-9079"
+  },
+  "GS-9084.json": {
+   "key": "GS-9084",
+   "serial": "GS-9084"
+  },
+  "GS-9087.json": {
+   "key": "GS-9087",
+   "serial": "GS-9087"
+  },
+  "GS-9097.json": {
+   "key": "GS-9097",
+   "serial": "GS-9097"
+  },
+  "GS-9098.json": {
+   "key": "GS-9098",
+   "serial": "GS-9098"
+  },
+  "GS-9099.json": {
+   "key": "GS-9099",
+   "serial": "GS-9099"
+  },
+  "GS-9101.json": {
+   "key": "GS-9101",
+   "serial": "GS-9101"
+  },
+  "GS-9102.json": {
+   "key": "GS-9102",
+   "serial": "GS-9102"
+  },
+  "GS-9108.json": {
+   "key": "GS-9108",
+   "serial": "GS-9108"
+  },
+  "GS-9109.json": {
+   "key": "GS-9109",
+   "serial": "GS-9109"
+  },
+  "GS-9122.json": {
+   "key": "GS-9122",
+   "serial": "GS-9122"
+  },
+  "GS-9126.json": {
+   "key": "GS-9126",
+   "serial": "GS-9126"
+  },
+  "GS-9129.json": {
+   "key": "GS-9129",
+   "serial": "GS-9129"
+  },
+  "GS-9147.json": {
+   "key": "GS-9147",
+   "serial": "GS-9147"
+  },
+  "GS-9152.json": {
+   "key": "GS-9152",
+   "serial": "GS-9152"
+  },
+  "GS-9158.json": {
+   "key": "GS-9158",
+   "serial": "GS-9158"
+  },
+  "GS-9169.json": {
+   "key": "GS-9169",
+   "serial": "GS-9169"
+  },
+  "GS-9173.json": {
+   "key": "GS-9173",
+   "serial": "GS-9173"
+  },
+  "GS-9174.json": {
+   "key": "GS-9174",
+   "serial": "GS-9174"
+  },
+  "GS-9181.json": {
+   "key": "GS-9181",
+   "serial": "GS-9181"
+  },
+  "GS-9184.json": {
+   "key": "GS-9184",
+   "serial": "GS-9184"
+  },
+  "GS-9186.json": {
+   "key": "GS-9186",
+   "serial": "GS-9186"
+  },
+  "GS-9189.json": {
+   "key": "GS-9189",
+   "serial": "GS-9189"
+  },
+  "MK-081066.json": {
+   "key": "81066",
+   "serial": "MK-081066"
+  },
+  "MK-81001.json": {
+   "key": "81001",
+   "serial": "MK-81001"
+  },
+  "MK-81002.json": {
+   "key": "81102",
+   "serial": "MK-81002"
+  },
+  "MK-81004.json": {
+   "key": "81004",
+   "serial": "MK-81004"
+  },
+  "MK-81005.json": {
+   "key": "81005",
+   "serial": "MK-81005"
+  },
+  "MK-81007.json": {
+   "key": "81007",
+   "serial": "MK-81007"
+  },
+  "MK-81009.json": {
+   "key": "81009",
+   "serial": "MK-81009"
+  },
+  "MK-81010.json": {
+   "key": "81010",
+   "serial": "MK-81010"
+  },
+  "MK-81014.json": {
+   "key": "81014",
+   "serial": "MK-81014"
+  },
+  "MK-81015.json": {
+   "key": "81015",
+   "serial": "MK-81015"
+  },
+  "MK-81016.json": {
+   "key": "81016",
+   "serial": "MK-81016"
+  },
+  "MK-81018.json": {
+   "key": null,
+   "serial": "MK-81018",
+   "why": "product MK-81018 names no one GAMES.DB game"
+  },
+  "MK-81019.json": {
+   "key": "81019",
+   "serial": "MK-81019"
+  },
+  "MK-81020.json": {
+   "key": "81020",
+   "serial": "MK-81020"
+  },
+  "MK-81022.json": {
+   "key": "81022",
+   "serial": "MK-81022"
+  },
+  "MK-81023.json": {
+   "key": "MK81083-50",
+   "serial": "MK-81023"
+  },
+  "MK-8102350.json": {
+   "key": null,
+   "serial": "MK-8102350",
+   "why": "product MK-8102350 names no one GAMES.DB game (only a suffix match)"
+  },
+  "MK-81024.json": {
+   "key": "81024",
+   "serial": "MK-81024"
+  },
+  "MK-81029V1.json": {
+   "key": "81029",
+   "serial": "MK-81029V1"
+  },
+  "MK-81035.json": {
+   "key": "81035",
+   "serial": "MK-81035"
+  },
+  "MK-81036.json": {
+   "key": "81036",
+   "serial": "MK-81036"
+  },
+  "MK-81040.json": {
+   "key": "81040",
+   "serial": "MK-81040"
+  },
+  "MK-81041.json": {
+   "key": "81041",
+   "serial": "MK-81041"
+  },
+  "MK-81042.json": {
+   "key": "81042",
+   "serial": "MK-81042"
+  },
+  "MK-81043.json": {
+   "key": "81043",
+   "serial": "MK-81043"
+  },
+  "MK-81045.json": {
+   "key": "81045",
+   "serial": "MK-81045"
+  },
+  "MK-81046.json": {
+   "key": "81046",
+   "serial": "MK-81046"
+  },
+  "MK-81049.json": {
+   "key": "81049",
+   "serial": "MK-81049"
+  },
+  "MK-81054.json": {
+   "key": "81054",
+   "serial": "MK-81054"
+  },
+  "MK-81057.json": {
+   "key": "81057",
+   "serial": "MK-81057"
+  },
+  "MK-81062.json": {
+   "key": "81062",
+   "serial": "MK-81062"
+  },
+  "MK-81065.json": {
+   "key": "81065",
+   "serial": "MK-81065"
+  },
+  "MK-81070.json": {
+   "key": "81070",
+   "serial": "MK-81070"
+  },
+  "MK-81073.json": {
+   "key": "81073",
+   "serial": "MK-81073"
+  },
+  "MK-81076.json": {
+   "key": "81076",
+   "serial": "MK-81076"
+  },
+  "MK-81078.json": {
+   "key": "81078",
+   "serial": "MK-81078"
+  },
+  "MK-81079.json": {
+   "key": "81079",
+   "serial": "MK-81079"
+  },
+  "MK-81084.json": {
+   "key": "81084-50",
+   "serial": "MK-81084"
+  },
+  "MK-81103.json": {
+   "key": "81103",
+   "serial": "MK-81103"
+  },
+  "MK-81109.json": {
+   "key": "81109",
+   "serial": "MK-81109"
+  },
+  "MK-81111.json": {
+   "key": "81111",
+   "serial": "MK-81111"
+  },
+  "MK-81113.json": {
+   "key": "81113",
+   "serial": "MK-81113"
+  },
+  "MK-81115.json": {
+   "key": "81115",
+   "serial": "MK-81115"
+  },
+  "MK-81127.json": {
+   "key": "81127",
+   "serial": "MK-81127"
+  },
+  "MK-81128.json": {
+   "key": "81128",
+   "serial": "MK-81128"
+  },
+  "MK-81200.json": {
+   "key": "81200",
+   "serial": "MK-81200"
+  },
+  "MK-81202.json": {
+   "key": "81202",
+   "serial": "MK-81202"
+  },
+  "MK-81204V1.json": {
+   "key": "81205",
+   "serial": "MK-81204V1"
+  },
+  "MK-81206.json": {
+   "key": "MK-81206",
+   "serial": "MK-81206"
+  },
+  "MK-81207.json": {
+   "key": "81207",
+   "serial": "MK-81207"
+  },
+  "MK-81210.json": {
+   "key": "81210",
+   "serial": "MK-81210"
+  },
+  "MK-81213.json": {
+   "key": "81213",
+   "serial": "MK-81213"
+  },
+  "MK-81216.json": {
+   "key": "81216",
+   "serial": "MK-81216"
+  },
+  "MK-81302.json": {
+   "key": "81302",
+   "serial": "MK-81302"
+  },
+  "MK-81304.json": {
+   "key": "81304",
+   "serial": "MK-81304"
+  },
+  "MK-81306.json": {
+   "key": "81306",
+   "serial": "MK-81306"
+  },
+  "MK-81383.json": {
+   "key": "81383",
+   "serial": "MK-81383"
+  },
+  "MK-81580.json": {
+   "key": "MK81580-50",
+   "serial": "MK-81580"
+  },
+  "MK-81800.json": {
+   "key": "81800",
+   "serial": "MK-81800"
+  },
+  "MK-81802.json": {
+   "key": "81802",
+   "serial": "MK-81802"
+  },
+  "MK-81803.json": {
+   "key": "81803",
+   "serial": "MK-81803"
+  },
+  "T-01304H.json": {
+   "key": "T-1304H",
+   "serial": "T-01304H"
+  },
+  "T-07013H.json": {
+   "key": "T-7013H",
+   "serial": "T-07013H"
+  },
+  "T-10001G.json": {
+   "key": "T-10001H",
+   "serial": "T-10001G"
+  },
+  "T-10002H.json": {
+   "key": "T-10002H",
+   "serial": "T-10002H"
+  },
+  "T-10301G.json": {
+   "key": "T-10301G",
+   "serial": "T-10301G"
+  },
+  "T-10311G.json": {
+   "key": "T-10311G",
+   "serial": "T-10311G"
+  },
+  "T-10312G.json": {
+   "key": "T-10312G",
+   "serial": "T-10312G"
+  },
+  "T-10314G.json": {
+   "key": "T-10314G",
+   "serial": "T-10314G"
+  },
+  "T-10317G.json": {
+   "key": "T-10317G",
+   "serial": "T-10317G"
+  },
+  "T-10602G.json": {
+   "key": "T-10602G",
+   "serial": "T-10602G"
+  },
+  "T-10610G.json": {
+   "key": "T-10610G",
+   "serial": "T-10610G"
+  },
+  "T-1106G.json": {
+   "key": "T-1106G",
+   "serial": "T-1106G"
+  },
+  "T-1109G.json": {
+   "key": "T-1109G",
+   "serial": "T-1109G"
+  },
+  "T-1202G.json": {
+   "key": "T-1202G",
+   "serial": "T-1202G"
+  },
+  "T-1206H.json": {
+   "key": "T-1206H",
+   "serial": "T-1206H"
+  },
+  "T-1207G.json": {
+   "key": "T-1207G",
+   "serial": "T-1207G"
+  },
+  "T-1208H.json": {
+   "key": "T-1208H",
+   "serial": "T-1208H"
+  },
+  "T-1210G.json": {
+   "key": "T-1210G",
+   "serial": "T-1210G"
+  },
+  "T-1212G.json": {
+   "key": "T-1212G",
+   "serial": "T-1212G"
+  },
+  "T-1213G.json": {
+   "key": "T-1213G",
+   "serial": "T-1213G"
+  },
+  "T-1213H.json": {
+   "key": "T-1213H",
+   "serial": "T-1213H"
+  },
+  "T-1214G.json": {
+   "key": "T-1214G",
+   "serial": "T-1214G"
+  },
+  "T-1214H.json": {
+   "key": "T-1214H",
+   "serial": "T-1214H"
+  },
+  "T-1215G.json": {
+   "key": "T-1215G",
+   "serial": "T-1215G"
+  },
+  "T-1215H.json": {
+   "key": "T-1215H",
+   "serial": "T-1215H"
+  },
+  "T-1216H.json": {
+   "key": "T-1216H",
+   "serial": "T-1216H"
+  },
+  "T-1217G.json": {
+   "key": "T-1217G",
+   "serial": "T-1217G"
+  },
+  "T-1219H.json": {
+   "key": "T-1219H",
+   "serial": "T-1219H"
+  },
+  "T-1221G.json": {
+   "key": "T-1221G",
+   "serial": "T-1221G"
+  },
+  "T-1221H.json": {
+   "key": "T-1221H",
+   "serial": "T-1221H"
+  },
+  "T-1222H.json": {
+   "key": "T-1222H",
+   "serial": "T-1222H"
+  },
+  "T-1223G.json": {
+   "key": "T-1223G",
+   "serial": "T-1223G"
+  },
+  "T-1225G.json": {
+   "key": "T-1225G",
+   "serial": "T-1225G"
+  },
+  "T-1226G.json": {
+   "key": "T-1226G",
+   "serial": "T-1226G"
+  },
+  "T-1229G.json": {
+   "key": "T-1229G",
+   "serial": "T-1229G"
+  },
+  "T-1230G.json": {
+   "key": "T-1230G",
+   "serial": "T-1230G"
+  },
+  "T-1233G.json": {
+   "key": "T-1233G",
+   "serial": "T-1233G"
+  },
+  "T-1236G.json": {
+   "key": "T-1236G",
+   "serial": "T-1236G"
+  },
+  "T-1238G.json": {
+   "key": "T-1238G",
+   "serial": "T-1238G"
+  },
+  "T-1245G.json": {
+   "key": "T-1245G",
+   "serial": "T-1245G"
+  },
+  "T-12516H.json": {
+   "key": "T-12516H",
+   "serial": "T-12516H"
+  },
+  "T-12517H.json": {
+   "key": "T-12517H",
+   "serial": "T-12517H"
+  },
+  "T-12519H.json": {
+   "key": "T-12519H",
+   "serial": "T-12519H"
+  },
+  "T-12522H.json": {
+   "key": "T-12522H",
+   "serial": "T-12522H"
+  },
+  "T-12601H.json": {
+   "key": "T-12601H",
+   "serial": "T-12601H"
+  },
+  "T-12701H.json": {
+   "key": "T-12701H",
+   "serial": "T-12701H"
+  },
+  "T-12702H.json": {
+   "key": "T-12702H",
+   "serial": "T-12702H"
+  },
+  "T-12703H.json": {
+   "key": "T-12703H",
+   "serial": "T-12703H"
+  },
+  "T-12705H.json": {
+   "key": "T-12705H",
+   "serial": "T-12705H"
+  },
+  "T-12706H.json": {
+   "key": "T-12706H",
+   "serial": "T-12706H"
+  },
+  "T-13004H.json": {
+   "key": "T-13004H",
+   "serial": "T-13004H"
+  },
+  "T-1301H.json": {
+   "key": "T-1301H",
+   "serial": "T-1301H"
+  },
+  "T-1302H.json": {
+   "key": "T-1302H",
+   "serial": "T-1302H"
+  },
+  "T-1305H.json": {
+   "key": "T-1305H",
+   "serial": "T-1305H"
+  },
+  "T-1311G.json": {
+   "key": "T-1311G",
+   "serial": "T-1311G"
+  },
+  "T-13204H.json": {
+   "key": "T-13204H",
+   "serial": "T-13204H"
+  },
+  "T-13205H.json": {
+   "key": "T-13205H",
+   "serial": "T-13205H"
+  },
+  "T-13309G.json": {
+   "key": "T-13309G",
+   "serial": "T-13309G"
+  },
+  "T-13312G.json": {
+   "key": "T-13312G",
+   "serial": "T-13312G"
+  },
+  "T-13315G.json": {
+   "key": "T-13315G",
+   "serial": "T-13315G"
+  },
+  "T-13316G.json": {
+   "key": "T-13316G",
+   "serial": "T-13316G"
+  },
+  "T-13318G.json": {
+   "key": "T-13318G",
+   "serial": "T-13318G"
+  },
+  "T-13324G.json": {
+   "key": "T-13324G",
+   "serial": "T-13324G"
+  },
+  "T-13325G.json": {
+   "key": "T-13325G",
+   "serial": "T-13325G"
+  },
+  "T-14302G.json": {
+   "key": "T-14302G",
+   "serial": "T-14302G"
+  },
+  "T-14303G.json": {
+   "key": "T-14303G",
+   "serial": "T-14303G"
+  },
+  "T-14304G.json": {
+   "key": "T-14304G",
+   "serial": "T-14304G"
+  },
+  "T-14306G.json": {
+   "key": "T-14306G",
+   "serial": "T-14306G"
+  },
+  "T-14310G.json": {
+   "key": "T-14310G",
+   "serial": "T-14310G"
+  },
+  "T-14320G.json": {
+   "key": "T-14320G",
+   "serial": "T-14320G"
+  },
+  "T-14321G.json": {
+   "key": "T-14321G",
+   "serial": "T-14321G"
+  },
+  "T-14401H.json": {
+   "key": "T-14401H",
+   "serial": "T-14401H"
+  },
+  "T-14402G.json": {
+   "key": "T-14402G",
+   "serial": "T-14402G"
+  },
+  "T-14407G.json": {
+   "key": "T-14407G",
+   "serial": "T-14407G"
+  },
+  "T-14411G.json": {
+   "key": "T-14411G",
+   "serial": "T-14411G"
+  },
+  "T-14415G.json": {
+   "key": "T-14415G",
+   "serial": "T-14415G"
+  },
+  "T-14418G.json": {
+   "key": "T-14418G",
+   "serial": "T-14418G"
+  },
+  "T-14419G.json": {
+   "key": "T-14419G",
+   "serial": "T-14419G"
+  },
+  "T-14423G.json": {
+   "key": "T-14423G",
+   "serial": "T-14423G"
+  },
+  "T-15001G.json": {
+   "key": "T-15001G",
+   "serial": "T-15001G"
+  },
+  "T-15006G.json": {
+   "key": "T-15006G",
+   "serial": "T-15006G"
+  },
+  "T-15035G.json": {
+   "key": "T-15035G",
+   "serial": "T-15035G"
+  },
+  "T-1504H.json": {
+   "key": "T-1504H",
+   "serial": "T-1504H"
+  },
+  "T-1510G.json": {
+   "key": "T-1510G",
+   "serial": "T-1510G"
+  },
+  "T-1515G.json": {
+   "key": "T-1515G",
+   "serial": "T-1515G"
+  },
+  "T-159028H.json": {
+   "key": "T-15902H",
+   "serial": "T-159028H"
+  },
+  "T-15904H.json": {
+   "key": "T-15904H",
+   "serial": "T-15904H"
+  },
+  "T-15908H.json": {
+   "key": "T-15908H",
+   "serial": "T-15908H"
+  },
+  "T-15909H50.json": {
+   "key": null,
+   "serial": "T-15909H50",
+   "why": "product T-15909H50 names no one GAMES.DB game (only a suffix match)"
+  },
+  "T-15911H.json": {
+   "key": "T-15911H",
+   "serial": "T-15911H"
+  },
+  "T-15914H.json": {
+   "key": "T-15914H",
+   "serial": "T-15914H"
+  },
+  "T-16103H.json": {
+   "key": "T-16103H",
+   "serial": "T-16103H"
+  },
+  "T-16201H.json": {
+   "key": "T-16201H",
+   "serial": "T-16201H"
+  },
+  "T-16207H.json": {
+   "key": "T-16207H",
+   "serial": "T-16207H"
+  },
+  "T-16603G.json": {
+   "key": "T-16603G",
+   "serial": "T-16603G"
+  },
+  "T-16702G.json": {
+   "key": "T-16702G",
+   "serial": "T-16702G"
+  },
+  "T-16806G.json": {
+   "key": "T-16806G",
+   "serial": "T-16806G"
+  },
+  "T-17701G.json": {
+   "key": "T-17701G",
+   "serial": "T-17701G"
+  },
+  "T-17701H.json": {
+   "key": "T-17701H",
+   "serial": "T-17701H"
+  },
+  "T-18007H.json": {
+   "key": "T-18007H",
+   "serial": "T-18007H"
+  },
+  "T-18010G.json": {
+   "key": "T-18010G",
+   "serial": "T-18010G"
+  },
+  "T-1807G.json": {
+   "key": "T-1807G",
+   "serial": "T-1807G"
+  },
+  "T-1808G.json": {
+   "key": "T-1808G",
+   "serial": "T-1808G"
+  },
+  "T-1810G.json": {
+   "key": "T-1810G",
+   "serial": "T-1810G"
+  },
+  "T-1811G.json": {
+   "key": "T-1811G",
+   "serial": "T-1811G"
+  },
+  "T-18506G.json": {
+   "key": "T-18506G",
+   "serial": "T-18506G"
+  },
+  "T-18601H.json": {
+   "key": "81211",
+   "serial": "T-18601H"
+  },
+  "T-18701G.json": {
+   "key": "T-18701G",
+   "serial": "T-18701G"
+  },
+  "T-19503G.json": {
+   "key": "T-19503G",
+   "serial": "T-19503G"
+  },
+  "T-19715G.json": {
+   "key": "T-19715G",
+   "serial": "T-19715G"
+  },
+  "T-19902G.json": {
+   "key": "T-19902G",
+   "serial": "T-19902G"
+  },
+  "T-19903G.json": {
+   "key": "T-19903G",
+   "serial": "T-19903G"
+  },
+  "T-19905G.json": {
+   "key": "T-19905G",
+   "serial": "T-19905G"
+  },
+  "T-2004G.json": {
+   "key": "T-2004G",
+   "serial": "T-2004G"
+  },
+  "T-20402G.json": {
+   "key": "T-20402G",
+   "serial": "T-20402G"
+  },
+  "T-20605G.json": {
+   "key": "T-20605G",
+   "serial": "T-20605G"
+  },
+  "T-20611G.json": {
+   "key": "T-20611G",
+   "serial": "T-20611G"
+  },
+  "T-2112G.json": {
+   "key": "T-2112G",
+   "serial": "T-2112G"
+  },
+  "T-22101G.json": {
+   "key": "T-22101G",
+   "serial": "T-22101G"
+  },
+  "T-2301H.json": {
+   "key": "T-2301H",
+   "serial": "T-2301H"
+  },
+  "T-2302H.json": {
+   "key": "T-2302H",
+   "serial": "T-2302H"
+  },
+  "T-23403G.json": {
+   "key": "T-23403G",
+   "serial": "T-23403G"
+  },
+  "T-23501G.json": {
+   "key": "T-23501G",
+   "serial": "T-23501G"
+  },
+  "T-23502G.json": {
+   "key": "T-23502G",
+   "serial": "T-23502G"
+  },
+  "T-2501G.json": {
+   "key": "T-2501G",
+   "serial": "T-2501G"
+  },
+  "T-2502G.json": {
+   "key": "T-2502G",
+   "serial": "T-2502G"
+  },
+  "T-2505G.json": {
+   "key": "T-2505G",
+   "serial": "T-2505G"
+  },
+  "T-2507G.json": {
+   "key": "T-2507G",
+   "serial": "T-2507G"
+  },
+  "T-2509G.json": {
+   "key": "T-2509G",
+   "serial": "T-2509G"
+  },
+  "T-25405H.json": {
+   "key": "T-25405H",
+   "serial": "T-25405H"
+  },
+  "T-25406H.json": {
+   "key": "T-25406H",
+   "serial": "T-25406H"
+  },
+  "T-25503G.json": {
+   "key": "T-25503G",
+   "serial": "T-25503G"
+  },
+  "T-26102G.json": {
+   "key": "T-26102G",
+   "serial": "T-26102G"
+  },
+  "T-26105G.json": {
+   "key": "T-26105G",
+   "serial": "T-26105G"
+  },
+  "T-26106G.json": {
+   "key": "T-26106G",
+   "serial": "T-26106G"
+  },
+  "T-26107G.json": {
+   "key": "T-26107G",
+   "serial": "T-26107G"
+  },
+  "T-26109G.json": {
+   "key": "T-26109G",
+   "serial": "T-26109G"
+  },
+  "T-26402G.json": {
+   "key": "T-26402G",
+   "serial": "T-26402G"
+  },
+  "T-26409G.json": {
+   "key": "T-26409G",
+   "serial": "T-26409G"
+  },
+  "T-26413G.json": {
+   "key": "T-26413G",
+   "serial": "T-26413G"
+  },
+  "T-27901G.json": {
+   "key": "T-27901G",
+   "serial": "T-27901G"
+  },
+  "T-27902G.json": {
+   "key": "T-27902G",
+   "serial": "T-27902G"
+  },
+  "T-27906G.json": {
+   "key": "T-27906G",
+   "serial": "T-27906G"
+  },
+  "T-28002G.json": {
+   "key": "T-28002G",
+   "serial": "T-28002G"
+  },
+  "T-28902G.json": {
+   "key": "T-28902G",
+   "serial": "T-28902G"
+  },
+  "T-29005G.json": {
+   "key": "T-29005G",
+   "serial": "T-29005G"
+  },
+  "T-29102G.json": {
+   "key": "T-29102G",
+   "serial": "T-29102G"
+  },
+  "T-29401H.json": {
+   "key": "T-29401H",
+   "serial": "T-29401H"
+  },
+  "T-3003G.json": {
+   "key": "T-3003G",
+   "serial": "T-3003G"
+  },
+  "T-30401H.json": {
+   "key": "14002",
+   "serial": "T-30401H"
+  },
+  "T-30403H.json": {
+   "key": "14003",
+   "serial": "T-30403H"
+  },
+  "T-30603G.json": {
+   "key": "T-30603G",
+   "serial": "T-30603G"
+  },
+  "T-30902G.json": {
+   "key": "T-30902G",
+   "serial": "T-30902G"
+  },
+  "T-3105G.json": {
+   "key": "T-3105G",
+   "serial": "T-3105G"
+  },
+  "T-3108G.json": {
+   "key": "T-3108G",
+   "serial": "T-3108G"
+  },
+  "T-31103H.json": {
+   "key": "T-31103H",
+   "serial": "T-31103H"
+  },
+  "T-3111G.json": {
+   "key": "T-3111G",
+   "serial": "T-3111G"
+  },
+  "T-3112G.json": {
+   "key": "T-3112G",
+   "serial": "T-3112G"
+  },
+  "T-3113G.json": {
+   "key": "T-3113G",
+   "serial": "T-3113G"
+  },
+  "T-3115G.json": {
+   "key": "T-3115G",
+   "serial": "T-3115G"
+  },
+  "T-31503G.json": {
+   "key": "T-31503G",
+   "serial": "T-31503G"
+  },
+  "T-32502G.json": {
+   "key": "T-32502G",
+   "serial": "T-32502G"
+  },
+  "T-32505G.json": {
+   "key": "T-32505G",
+   "serial": "T-32505G"
+  },
+  "T-32901G.json": {
+   "key": "T-32901G",
+   "serial": "T-32901G"
+  },
+  "T-32902G.json": {
+   "key": "T-32902G",
+   "serial": "T-32902G"
+  },
+  "T-33101G.json": {
+   "key": "T-33101G",
+   "serial": "T-33101G"
+  },
+  "T-33901G.json": {
+   "key": "T-33901G",
+   "serial": "T-33901G"
+  },
+  "T-3603G.json": {
+   "key": "T-3603G",
+   "serial": "T-3603G"
+  },
+  "T-4302G.json": {
+   "key": "T-4302G",
+   "serial": "T-4302G"
+  },
+  "T-4308G.json": {
+   "key": "T-4308G",
+   "serial": "T-4308G"
+  },
+  "T-4317G.json": {
+   "key": "T-4317G",
+   "serial": "T-4317G"
+  },
+  "T-4502G.json": {
+   "key": "T-4502G",
+   "serial": "T-4502G"
+  },
+  "T-4801H.json": {
+   "key": "T-4801H",
+   "serial": "T-4801H"
+  },
+  "T-4802G.json": {
+   "key": "T-4802G",
+   "serial": "T-4802G"
+  },
+  "T-4802H.json": {
+   "key": "T-4802H",
+   "serial": "T-4802H"
+  },
+  "T-4804G.json": {
+   "key": "T-4804G",
+   "serial": "T-4804G"
+  },
+  "T-4804H.json": {
+   "key": "T-4804H",
+   "serial": "T-4804H"
+  },
+  "T-5001H.json": {
+   "key": "T-5001H",
+   "serial": "T-5001H"
+  },
+  "T-5006H.json": {
+   "key": "T-5006H",
+   "serial": "T-5006H"
+  },
+  "T-5008H.json": {
+   "key": "T-5008H",
+   "serial": "T-5008H"
+  },
+  "T-5009H.json": {
+   "key": "T-5009H",
+   "serial": "T-5009H"
+  },
+  "T-5010H.json": {
+   "key": "T-5010H",
+   "serial": "T-5010H"
+  },
+  "T-5013H.json": {
+   "key": "T-5013H",
+   "serial": "T-5013H"
+  },
+  "T-5014H.json": {
+   "key": "T-5014H",
+   "serial": "T-5014H"
+  },
+  "T-5015H.json": {
+   "key": "T-5015H",
+   "serial": "T-5015H"
+  },
+  "T-5016H.json": {
+   "key": "T-5016H",
+   "serial": "T-5016H"
+  },
+  "T-5017H.json": {
+   "key": "T-5017H",
+   "serial": "T-5017H"
+  },
+  "T-5020H.json": {
+   "key": "T-5020H",
+   "serial": "T-5020H"
+  },
+  "T-5021H.json": {
+   "key": "T-5021H",
+   "serial": "T-5021H"
+  },
+  "T-5022H.json": {
+   "key": "T-5022H",
+   "serial": "T-5022H"
+  },
+  "T-5023H.json": {
+   "key": "T-5023H",
+   "serial": "T-5023H"
+  },
+  "T-5024H.json": {
+   "key": "T-5024H",
+   "serial": "T-5024H"
+  },
+  "T-5025H.json": {
+   "key": "T-5025H",
+   "serial": "T-5025H"
+  },
+  "T-5027H.json": {
+   "key": "T-5027H",
+   "serial": "T-5027H"
+  },
+  "T-5028H.json": {
+   "key": "T-5028H",
+   "serial": "T-5028H"
+  },
+  "T-5029H-50.json": {
+   "key": "T-5029H-50",
+   "serial": "T-5029H-50"
+  },
+  "T-5202G.json": {
+   "key": "T-5202G",
+   "serial": "T-5202G"
+  },
+  "T-5204G.json": {
+   "key": "T-5204G",
+   "serial": "T-5204G"
+  },
+  "T-5208G.json": {
+   "key": "T-5208G",
+   "serial": "T-5208G"
+  },
+  "T-5701G.json": {
+   "key": "T-5701G",
+   "serial": "T-5701G"
+  },
+  "T-5703H.json": {
+   "key": "T-5703H",
+   "serial": "T-5703H"
+  },
+  "T-5704H.json": {
+   "key": "T-5704H",
+   "serial": "T-5704H"
+  },
+  "T-5705G.json": {
+   "key": "T-5705G",
+   "serial": "T-5705G"
+  },
+  "T-5714G.json": {
+   "key": "T-5714G",
+   "serial": "T-5714G"
+  },
+  "T-5801G.json": {
+   "key": "T-5801G",
+   "serial": "T-5801G"
+  },
+  "T-6005H.json": {
+   "key": "T-6005H",
+   "serial": "T-6005H"
+  },
+  "T-6607G.json": {
+   "key": "T-6607G",
+   "serial": "T-6607G"
+  },
+  "T-6608G.json": {
+   "key": "T-6608G",
+   "serial": "T-6608G"
+  },
+  "T-6802G.json": {
+   "key": "T-6802G",
+   "serial": "T-6802G"
+  },
+  "T-7001H.json": {
+   "key": "T-7001H",
+   "serial": "T-7001H"
+  },
+  "T-7008G.json": {
+   "key": "T-7008G",
+   "serial": "T-7008G"
+  },
+  "T-7015H.json": {
+   "key": "T-7015H",
+   "serial": "T-7015H"
+  },
+  "T-7025H.json": {
+   "key": "T-7025H",
+   "serial": "T-7025H"
+  },
+  "T-7027H.json": {
+   "key": "T-7027H",
+   "serial": "T-7027H"
+  },
+  "T-7028H-50.json": {
+   "key": "T-7028H-50",
+   "serial": "T-7028H-50"
+  },
+  "T-7028H.json": {
+   "key": "T-7028H",
+   "serial": "T-7028H"
+  },
+  "T-7032H-50.json": {
+   "key": "T-7032H-50",
+   "serial": "T-7032H-50"
+  },
+  "T-7033H-50.json": {
+   "key": "T-7033H-50",
+   "serial": "T-7033H-50"
+  },
+  "T-7102G.json": {
+   "key": "T-7102G",
+   "serial": "T-7102G"
+  },
+  "T-7502G.json": {
+   "key": "T-7502G",
+   "serial": "T-7502G"
+  },
+  "T-7601H.json": {
+   "key": "T-7601H",
+   "serial": "T-7601H"
+  },
+  "T-7605H.json": {
+   "key": "T-7605H",
+   "serial": "T-7605H"
+  },
+  "T-7647G.json": {
+   "key": "T-7647G",
+   "serial": "T-7647G"
+  },
+  "T-7901H.json": {
+   "key": "T-7901H",
+   "serial": "T-7901H"
+  },
+  "T-7905H.json": {
+   "key": "T-7905H",
+   "serial": "T-7905H"
+  },
+  "T-7909H.json": {
+   "key": "T-7909H",
+   "serial": "T-7909H"
+  },
+  "T-7910H.json": {
+   "key": "T-7910H",
+   "serial": "T-7910H"
+  },
+  "T-7914H.json": {
+   "key": "T-7914H",
+   "serial": "T-7914H"
+  },
+  "T-8102H.json": {
+   "key": "T-8102H",
+   "serial": "T-8102H"
+  },
+  "T-8103H.json": {
+   "key": "T-8103H",
+   "serial": "T-8103H"
+  },
+  "T-8104H.json": {
+   "key": "T-8104H",
+   "serial": "T-8104H"
+  },
+  "T-8105H.json": {
+   "key": "T-8105H",
+   "serial": "T-8105H"
+  },
+  "T-8106H.json": {
+   "key": "T-8106H",
+   "serial": "T-8106H"
+  },
+  "T-8107G.json": {
+   "key": "T-8107G",
+   "serial": "T-8107G"
+  },
+  "T-8107H.json": {
+   "key": "T-8107H",
+   "serial": "T-8107H"
+  },
+  "T-8108H.json": {
+   "key": "T-8108H",
+   "serial": "T-8108H"
+  },
+  "T-8109H.json": {
+   "key": "T-8109H",
+   "serial": "T-8109H"
+  },
+  "T-8111H.json": {
+   "key": "T-8111H",
+   "serial": "T-8111H"
+  },
+  "T-8112H.json": {
+   "key": "T-8112H",
+   "serial": "T-8112H"
+  },
+  "T-8113H.json": {
+   "key": "T-8113H",
+   "serial": "T-8113H"
+  },
+  "T-8114-H.json": {
+   "key": "T-8114H",
+   "serial": "T-8114-H"
+  },
+  "T-8116H.json": {
+   "key": "T-8116H",
+   "serial": "T-8116H"
+  },
+  "T-8117H.json": {
+   "key": "T-8117H",
+   "serial": "T-8117H"
+  },
+  "T-8119H.json": {
+   "key": "T-8119H",
+   "serial": "T-8119H"
+  },
+  "T-8120H.json": {
+   "key": "T-8120H",
+   "serial": "T-8120H"
+  },
+  "T-8123H.json": {
+   "key": "T-8123H",
+   "serial": "T-8123H"
+  },
+  "T-8124H.json": {
+   "key": "T-8124H",
+   "serial": "T-8124H"
+  },
+  "T-8126H.json": {
+   "key": "T-8126H",
+   "serial": "T-8126H"
+  },
+  "T-8131H.json": {
+   "key": "T-8131H",
+   "serial": "T-8131H"
+  },
+  "T-8135H.json": {
+   "key": "T-8135H",
+   "serial": "T-8135H"
+  },
+  "T-8137H-50.json": {
+   "key": "T-8137H-50",
+   "serial": "T-8137H-50"
+  },
+  "T-8137H.json": {
+   "key": "T-8137H",
+   "serial": "T-8137H"
+  },
+  "T-8138H.json": {
+   "key": "T-8138H",
+   "serial": "T-8138H"
+  },
+  "T-8139H.json": {
+   "key": "T-8139H",
+   "serial": "T-8139H"
+  },
+  "T-8140H.json": {
+   "key": "T-8140H",
+   "serial": "T-8140H"
+  },
+  "T-8144H.json": {
+   "key": "T-8144H",
+   "serial": "T-8144H"
+  },
+  "T-8150H.json": {
+   "key": "T-8150H",
+   "serial": "T-8150H"
+  },
+  "T-8807H.json": {
+   "key": "T-8807H",
+   "serial": "T-8807H"
+  },
+  "T-9505H.json": {
+   "key": "T-9505H",
+   "serial": "T-9505H"
+  },
+  "T-9507H.json": {
+   "key": "T-9507H",
+   "serial": "T-9507H"
+  },
+  "T-9509H.json": {
+   "key": "T-9509H",
+   "serial": "T-9509H"
+  },
+  "T-9513G.json": {
+   "key": "T-9513G",
+   "serial": "T-9513G"
+  },
+  "T-9514G.json": {
+   "key": "T-9514G",
+   "serial": "T-9514G"
+  },
+  "T-9515H-50.json": {
+   "key": "T-9514H-50",
+   "serial": "T-9515H-50"
+  },
+  "T-9517G.json": {
+   "key": "T-9517G",
+   "serial": "T-9517G"
+  },
+  "T-9520G.json": {
+   "key": "T-9520G",
+   "serial": "T-9520G"
+  },
+  "T-9526G.json": {
+   "key": "T-9526G",
+   "serial": "T-9526G"
+  },
+  "T-9527G.json": {
+   "key": "T-9527G",
+   "serial": "T-9527G"
+  },
+  "T-9528G.json": {
+   "key": "T-9528G",
+   "serial": "T-9528G"
+  },
+  "T-9701H.json": {
+   "key": "T-9701H",
+   "serial": "T-9701H"
+  },
+  "T-9704H.json": {
+   "key": "T-9704H",
+   "serial": "T-9704H"
+  },
+  "T-9705H.json": {
+   "key": "T-9705H",
+   "serial": "T-9705H"
+  },
+  "T-9707H.json": {
+   "key": "T-9707H",
+   "serial": "T-9707H"
+  },
+  "T-9904G.json": {
+   "key": "T-9904G",
+   "serial": "T-9904G"
+  }
+ },
+ "counts": {
+  "mapped": 373,
+  "unmapped": 4
+ }
+}

@@ -45,7 +45,7 @@ public static class CardBackup
     /// <summary>Every file a snapshot copies when present on the card, besides the BOX.TGA/FOLDER.* walk and the
     /// SAVES tree (below) -- GAMES.DB/LIBRARY.IDX/ART.PAK are not here on purpose: a rebuild always recreates them.</summary>
     public static readonly string[] FixedFiles =
-        ["/aether/USEREDIT.INI", "/aether/FAVS.TXT", "/aether/PERGAME.INI", "/aether/CHEATS.PAK"];
+        ["/aether/USEREDIT.INI", "/aether/FAVS.TXT", "/aether/PERGAME.INI", "/aether/CHEATS.PAK", "/aether/SETTINGS.INI"];
 
     static readonly string[] FolderArtNames = ["FOLDER.PNG", "FOLDER.JPG", "FOLDER.TGA"];
 
@@ -179,8 +179,9 @@ public static class CardBackup
     /// <summary>Takes a new snapshot of `root` under its own card folder, unless the last snapshot already has the
     /// exact same files/hashes (then nothing is written: BackupResult.Created is false). Prunes down to the newest
     /// KeepSnapshots afterward. Read-only on the card: every byte it touches there is a read.</summary>
-    public static BackupResult Snapshot(string root, Card.CardTarget target, DateTime nowUtc)
+    public static BackupResult Snapshot(string root, Card.CardTarget target, DateTime nowUtc, Card.ProgressMeter? meter = null)
     {
+        meter?.Step("Backing up your saves and settings to this PC", 0);
         string cardFolder = Path.Combine(Root(), CardFolderName(target));
         var now = BuildManifest(root);
         var last = ListSnapshots(cardFolder).FirstOrDefault();
@@ -189,11 +190,14 @@ public static class CardBackup
 
         string snap = Path.Combine(cardFolder, nowUtc.ToString("yyyyMMdd-HHmmss"));
         Directory.CreateDirectory(snap);
+        meter?.Step("Backing up your saves and settings to this PC", now.Files.Count);
         foreach (var f in now.Files)
         {
+            meter?.Item(f.CardPath);
             string dest = Path.Combine(snap, "files", f.CardPath.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
             Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
             File.Copy(Host(root, f.CardPath), dest, overwrite: true);
+            meter?.Done(f.CardPath);
         }
         File.WriteAllText(Path.Combine(snap, ManifestFile), JsonSerializer.Serialize(now, JsonOpts));
         Prune(cardFolder);

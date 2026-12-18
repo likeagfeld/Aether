@@ -5,8 +5,9 @@
 // _GENERAL) -- import_all, import_product, first_of, merge_slot, merge_class, fold_scan, put_new, same_rec, place_high,
 // hs_match, match_set, skip_line, skip_file, skip_tree, gimp_note, genlist_add keep their names (PascalCase) so the two
 // can be read side by side -- and checked against that file compiled for the host (manager/golden, SaveImporterGoldenTests).
-// The PC port never implements the picker (IMPORT.SEL/om_pgs_import_sel): it always imports every game, as
-// om_pgs_import does with no picker ("picked" always true with no selection list).
+// The picker: the console takes its picks in IMPORT.SEL's form (om_pgs_import_pick); the PC takes them as a set of the
+// scan's keys (ImportScan: product ids and "_GENERAL"), with pgsbak.c's picked() rule -- no set imports every game,
+// as om_pgs_import does.
 // Sources: Pseudo Saturn Kai's /SAVES/BRAM/<folder>/ and <folder>/0n/ (cafe-alpha, pseudo_bram.c:674-684, GPL-2.0) and
 // Satiator Rings' /satiator-saves/<id>/ and /satiator-saves/[SLOTnn]/<id>/ (retrohead, save_functions.c
 // getPathForGameId). The originals are never written, renamed or deleted.
@@ -67,6 +68,7 @@ public static class SaveImporter
         public Names Ka = new() { Cap = NKa }, Rb = new() { Cap = NRb }, Rc = new() { Cap = NRc }, Vv = new() { Cap = NVv };
         public Fold Dst = new(), Q = new(), Alt = new();
         public bool ReversePrefer;                    // mutation-demo hook (tests only)
+        public IReadOnlySet<string>? Picked;          // the picker's games (ImportScan keys); null = every game
         public CancellationToken Cancel;
         // every save file left out is counted and named ("skipped <why> <path>" lines for IMPORT.TXT)
         public readonly List<byte> SkipBuf = [];
@@ -81,14 +83,18 @@ public static class SaveImporter
     /// <param name="cancel">checked between files (before each record is copied): a cancelled import throws
     /// ImportCancelledException with the counts so far. Every file already on the card is whole (each is written as
     /// ".IMP" and renamed), and IMPORT.TXT is not written; the import is idempotent, so running it again finishes the job.</param>
-    public static ImportResult Run(CardFs fs, Action<string>? progress = null, CancellationToken cancel = default) =>
-        Run(fs, progress, reversePrefer: false, cancel);
+    /// <param name="picked">the games to import, by ImportScan key (a product id, or "_GENERAL" for Kai's
+    /// SAVES/LATEST); null imports every game. A game left out is not copied, as the console's picker leaves it.</param>
+    public static ImportResult Run(CardFs fs, Action<string>? progress = null, CancellationToken cancel = default,
+                                   IReadOnlySet<string>? picked = null) =>
+        Run(fs, progress, reversePrefer: false, cancel, picked);
 
     /// <summary>reversePrefer: the mutation demo's broken importer (the duplicate rule turned around).</summary>
-    internal static ImportResult Run(CardFs fs, Action<string>? progress, bool reversePrefer, CancellationToken cancel = default)
+    internal static ImportResult Run(CardFs fs, Action<string>? progress, bool reversePrefer, CancellationToken cancel = default,
+                                     IReadOnlySet<string>? picked = null)
     {
         var r = new ImportResult();
-        var c = new Ctx { Fs = fs, R = r, Say = progress, ReversePrefer = reversePrefer, Cancel = cancel };
+        var c = new Ctx { Fs = fs, R = r, Say = progress, ReversePrefer = reversePrefer, Cancel = cancel, Picked = picked };
         try
         {
             if (fs.Absent("/aether") || (File.GetAttributes(fs.Host("/aether")) & FileAttributes.Directory) == 0)
@@ -215,20 +221,23 @@ public static class SaveImporter
         if (c.Rb.Over + c.Rc.Over > 0) SkipLine(c, "too-many-folders", RingsRoot, c.Rb.Over + c.Rc.Over);
         // c.Vv.Over is never counted: an unseen Aether folder changes nothing already imported into it, never loses one
 
-        for (int i = 0; i < c.Ka.V.Count; i++) { var d = ProductOf(c.Ka.V[i]); if (d != "" && FirstOf(c, d, 0, i)) ImportProduct(c, d); }
-        for (int i = 0; i < c.Rb.V.Count; i++) { var d = ProductOf(c.Rb.V[i]); if (d != "" && FirstOf(c, d, 1, i)) ImportProduct(c, d); }
-        for (int i = 0; i < c.Rc.V.Count; i++) { var d = ProductOf(c.Rc.V[i][1..]); if (d != "" && FirstOf(c, d, 2, i)) ImportProduct(c, d); }
+        // picked(): a game the picker left unticked is not copied (pgsbak.c import_product)
+        for (int i = 0; i < c.Ka.V.Count; i++) { var d = ProductOf(c.Ka.V[i]); if (d != "" && FirstOf(c, d, 0, i) && Picked(c, d)) ImportProduct(c, d); }
+        for (int i = 0; i < c.Rb.V.Count; i++) { var d = ProductOf(c.Rb.V[i]); if (d != "" && FirstOf(c, d, 1, i) && Picked(c, d)) ImportProduct(c, d); }
+        for (int i = 0; i < c.Rc.V.Count; i++) { var d = ProductOf(c.Rc.V[i][1..]); if (d != "" && FirstOf(c, d, 2, i) && Picked(c, d)) ImportProduct(c, d); }
 
         {   // Kai's SAVES/LATEST -- saves in no BRAM/<game> folder -- copy-only into _GENERAL (no
             // game id; R1-safe). SAVES/2025 and the other SAVES/ folders (raw BRAM dumps) are never read.
             c.Say?.Invoke("SAVES: KAI'S LATEST SAVES");
             c.Gimp.Clear();
             c.GenImp = true;
-            MergeSlot(c, General, 0, [new Src { Path = KaiLatest, Kai = true }]);
+            if (Picked(c, ImportScan.General)) MergeSlot(c, General, 0, [new Src { Path = KaiLatest, Kai = true }]);
             c.GenImp = false;
             if (c.Gimp.Count > 0) GenlistAdd(c);
         }
     }
+
+    static bool Picked(Ctx c, string key) => c.Picked == null || c.Picked.Contains(key);
 
     /// <summary>true when no earlier source entry (KA, then RB, then RC) names product p.</summary>
     static bool FirstOf(Ctx c, string p, int listI, int idx)

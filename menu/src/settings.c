@@ -7,8 +7,8 @@
 #include "settings.h"
 #include "title.h"
 
-static const char *const k_sort_key[OM_SORT_COUNT] = { "az", "genre", "region", "year" };
-static const char *const k_sort_name[OM_SORT_COUNT] = { "A-Z", "GENRE", "REGION", "YEAR" };
+static const char *const k_sort_key[OM_SORT_COUNT] = { "az", "genre", "region", "year", "multi" };
+static const char *const k_sort_name[OM_SORT_COUNT] = { "A-Z", "GENRE", "REGION", "YEAR", "MULTI-DISC" };
 static const char *const k_anim_key[OM_ANIM_COUNT] = { "full", "reduced", "off" };
 static const char *const k_vol[10] = { "0", "1", "2", "3", "4", "5", "6", "7", "8", "9" };
 static const char *const k_managed[] = { "theme", "sort", "filter_genre", "filter_region", "music", "music_vol", "sfx",

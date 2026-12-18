@@ -771,14 +771,14 @@ static void swap_tests(void)
         extern int fake_bram_unformat;
         fake_bram_unformat = 1;
         CHECK_INT(om_pgs_run(&env, 0, 0, "GS-9031@U", &r), 0);
-        CHECK_STR(r.notice, "CONSOLE SAVE MEMORY NOT FORMATTED - SAVES SKIPPED");
+        CHECK_STR(r.notice, OM_PGS_UNFORMAT_NOTICE);
         /* per-game saves on (the default) -- the launch goes on, nothing is written to BRAM
          * or the card, nothing is formatted (no BUP_Format call exists in the executor) */
         wipe();
         fake_bram_unformat = 1;
         put_file("aether/SAVES/ACTIVE.TXT", (const uint8_t *)"GS-9031@U 0 0000A001 00000000\n", 30);
         CHECK_INT(om_pgs_run(&env, 2, 0, "GS-9125@U", &r), 0);
-        CHECK_STR(r.notice, "CONSOLE SAVE MEMORY NOT FORMATTED - SAVES SKIPPED");
+        CHECK_STR(r.notice, OM_PGS_UNFORMAT_NOTICE);
         CHECK_INT(fake_bram_writes, 0);
         CHECK_INT(fake_mut_n, 0);
         CHECK(!exists("aether/SAVES/_BACKUP"));
@@ -1283,9 +1283,9 @@ static void skip_names(void)
     }
 }
 
-/* M6 Task 24c (user decision: the import is picked per game). The scan's rows (impscan.h), IMPORT.SEL with a game
- * unticked: only the ticked games are copied; a stale, damaged or absent IMPORT.SEL imports nothing and says so; the
- * file is removed after a run; a run again (picked again) copies nothing twice. */
+/* M6 Task 24c (user decision: the import is picked per game). The scan's rows (impscan.h), the picked list with a game
+ * unticked (om_pgs_import_pick, Manage saves' popup): only the ticked games are copied; a run again (picked again)
+ * copies nothing twice. */
 static void pick_layout(void)
 {
     wipe();
@@ -1303,18 +1303,19 @@ static int row_n(const om_isc_row *r, uint32_t n, const char *key)
     for (i = 0; i < n; i++) if (!strcmp(r[i].key, key)) return r[i].n;
     return -1;
 }
+static uint32_t pick_work[OM_PGS_IMP_WORK / 4];
 static void import_picker(void)
 {
     static om_isc_row rows[64];
     static om_isc_name names[256];
     static uint32_t al[64], st[80];
     static char sel[4096];
-    char gid[16], note[OM_PGS_NOTICE];
+    char note[OM_PGS_NOTICE];
     uint32_t n, crc, i;
     int len;
     om_pgs_imp r;
     pick_layout();
-    CHECK_INT(om_isc_scan(rows, 64, &n, names, 256, al, st), 0);
+    CHECK_INT(om_isc_scan(rows, 64, &n, names, 256, al, st, 0), 0);
     CHECK_INT(n, 4);
     CHECK_INT(row_n(rows, n, "T-100"), 3);                           /* Kai's region folder, its 02, Rings' id */
     CHECK_INT(row_n(rows, n, "T-200"), 1);
@@ -1323,79 +1324,142 @@ static void import_picker(void)
     for (i = 0; i < n; i++) CHECK_INT(rows[i].on, 1);
     for (i = 0; i < n; i++) if (!strcmp(rows[i].key, "T-200")) rows[i].on = 0;   /* the user unticks one */
     CHECK((len = om_isel_fmt(rows, n, sel, sizeof sel, &crc)) > 0);
-    put_file("aether/SAVES/IMPORT.SEL", (const uint8_t *)sel, (size_t)len);
-    snprintf(gid, sizeof gid, "SEL%08X", crc);
-    CHECK_INT(om_pgs_import_sel(&env, gid, &r, note), 0);
+    CHECK_INT(om_pgs_import_pick(&env, pick_work, sel, (uint32_t)len, &r, note), 0);
     CHECK_INT(r.rc, 0);
     CHECK_INT(r.kai + r.rings, 5);                                   /* T-100 x3, _GENERAL, T-300 */
     CHECK(exists("aether/SAVES/T-100[U]/KAISAVE_100.BUP") && exists("aether/SAVES/_GENERAL/SONICR_0001.BUP"));
     CHECK(exists("aether/SAVES/T-300/NETSAVE_018.BUP"));            /* the game's only saves: slot 0 */
     CHECK(!exists("aether/SAVES/T-200"));                          /* unticked: not copied */
-    CHECK(!exists("aether/SAVES/IMPORT.SEL"));                     /* used once */
-    /* the same list again: refused (it was removed), nothing written */
-    fake_mut_n = 0;
-    CHECK_INT(om_pgs_import_sel(&env, gid, &r, note), 0);
-    CHECK(r.rc != 0); CHECK_STR(note, "IMPORT LIST IS STALE: NOTHING COPIED");
-    CHECK_INT(fake_mut_n, 0);
-    /* stale: a file from an earlier pick (another CRC) */
-    put_file("aether/SAVES/IMPORT.SEL", (const uint8_t *)sel, (size_t)len);
-    snprintf(gid, sizeof gid, "SEL%08X", crc ^ 1u);
-    fake_mut_n = 0;
-    CHECK_INT(om_pgs_import_sel(&env, gid, &r, note), 0);
-    CHECK_INT(r.rc, OM_E_CRC); CHECK_INT(r.kai + r.rings, 0); CHECK_INT(fake_mut_n, 0);
-    CHECK(!exists("aether/SAVES/T-200"));
-    /* damaged: a count that does not match, a bad key, a cut file */
-    {
-        static const char *bad[] = { "VMSEL1 3\nT-100\n", "VMSEL1 1\nT 100\n", "VMSEL1 1\nT-100", "XXSEL1 1\nT-100\n", "" };
-        int b;
-        for (b = 0; b < 5; b++) {
-            uint32_t bl = (uint32_t)strlen(bad[b]);
-            put_file("aether/SAVES/IMPORT.SEL", (const uint8_t *)bad[b], bl);
-            snprintf(gid, sizeof gid, "SEL%08X", om_crc32(0, bad[b], bl));
-            fake_mut_n = 0;
-            CHECK_INT(om_pgs_import_sel(&env, gid, &r, note), 0);
-            CHECK(r.rc != 0); CHECK_INT(fake_mut_n, 0);
-        }
-    }
-    CHECK(!exists("aether/SAVES/T-200"));
+    CHECK(!exists("aether/SAVES/IMPORT.SEL"));                     /* the list never goes to the card */
     /* picked again, T-200 ticked now: only it is new; the rest present */
     for (i = 0; i < n; i++) rows[i].on = 1;
     len = om_isel_fmt(rows, n, sel, sizeof sel, &crc);
-    put_file("aether/SAVES/IMPORT.SEL", (const uint8_t *)sel, (size_t)len);
-    snprintf(gid, sizeof gid, "SEL%08X", crc);
-    CHECK_INT(om_pgs_import_sel(&env, gid, &r, note), 0);
+    CHECK_INT(om_pgs_import_pick(&env, pick_work, sel, (uint32_t)len, &r, note), 0);
     CHECK_INT(r.rc, 0);
     CHECK_INT(r.kai + r.rings, 1); CHECK_INT(r.present, 5);
     CHECK(exists("aether/SAVES/T-200/KAISAVE_200.BUP"));
 }
 
-/* hardware 2026-11-27: on a card no game has launched from, /aether/SAVES does not exist and Settings > Import said
- * "IMPORT.SEL NOT WRITTEN: CARD FULL?". The menu's write (sd.c om_sd_replace_in, as folders.c calls it) makes the
- * folder first; the import then runs. */
-static void import_fresh_card(void)
+/* 2026-11-27 (the import in the Manage Saves popup): om_pgs_import_pick, the picked list in memory and the caller's
+ * work tables. Every game ticked gives what om_pgs_import gives on the whole corpus; no IMPORT.SEL is written; the arena's
+ * backup-library buffers (the save manager's BUP_Init) are never touched; a cancel at any point leaves only whole
+ * files, and a run again ends where an uncanceled run ends. */
+static int s_ask, s_cancel_at;
+static int cancel_at(void);
+static void lay_cancel_fixture(void);
+static int pick_all(char *sel, uint32_t cap, int untick_t200)
 {
-    static om_isc_row rows[64];
+    static om_isc_row rows[256];
     static om_isc_name names[256];
     static uint32_t al[64], st[80];
+    uint32_t n = 0, i, crc;
+    if (om_isc_scan(rows, 256, &n, names, 256, al, st, 0)) return -1;
+    for (i = 0; i < n; i++) if (untick_t200 && !strcmp(rows[i].key, "T-200")) rows[i].on = 0;
+    return om_isel_fmt(rows, n, sel, cap, &crc);
+}
+static int lib_intact(void)
+{
+    uint32_t i;
+    for (i = 0; i < OM_BRAM_LIB_BYTES; i++) if (env.lib[i] != (uint8_t)(0xA5 ^ i)) return 0;
+    for (i = 0; i < OM_BRAM_WORK_BYTES; i++) if (env.work[i] != (uint8_t)(0x5A ^ i)) return 0;
+    return 1;
+}
+static void import_pick_mem(void)
+{
     static char sel[4096];
-    char gid[16], note[OM_PGS_NOTICE];
-    uint32_t n, crc;
+    static uint8_t txt0[8192], txt1[8192];
+    char note[OM_PGS_NOTICE], *want, *got;
+    uint32_t i;
+    long n0, n1;
+    int len, k, asks, bad = 0;
+    om_pgs_imp r0, r;
+    /* T-200 unticked */
+    pick_layout();
+    for (i = 0; i < OM_BRAM_LIB_BYTES; i++) env.lib[i] = (uint8_t)(0xA5 ^ i);
+    for (i = 0; i < OM_BRAM_WORK_BYTES; i++) env.work[i] = (uint8_t)(0x5A ^ i);
+    CHECK((len = pick_all(sel, sizeof sel, 1)) > 0);
+    CHECK_INT(om_pgs_import_pick(&env, pick_work, sel, (uint32_t)len, &r, note), 0);
+    CHECK_INT(r.rc, 0);
+    CHECK_STR(note, "");
+    CHECK(lib_intact());                                             /* the backup library's buffers: untouched */
+    CHECK(!exists("aether/SAVES/IMPORT.SEL"));                     /* nothing written for the list */
+    CHECK(!exists("aether/SAVES/T-200"));                          /* unticked: not copied */
+    CHECK_INT(r.kai + r.rings, 5);                                   /* as import_picker's */
+    /* every game ticked, on the whole corpus: what om_pgs_import (the Card Manager's golden) gives */
+    wipe();
+    lay_corpus();
+    CHECK_INT(om_pgs_import(&env, &r0, note), 0);
+    CHECK_INT(r0.rc, 0);
+    want = tree("aether", 1);
+    n0 = get_file("aether/SAVES/IMPORT.TXT", txt0, sizeof txt0);
+    wipe();
+    lay_corpus();
+    for (i = 0; i < OM_BRAM_LIB_BYTES; i++) env.lib[i] = (uint8_t)(0xA5 ^ i);
+    for (i = 0; i < OM_BRAM_WORK_BYTES; i++) env.work[i] = (uint8_t)(0x5A ^ i);
+    CHECK((len = pick_all(sel, sizeof sel, 0)) > 0);
+    CHECK_INT(om_pgs_import_pick(&env, pick_work, sel, (uint32_t)len, &r, note), 0);
+    CHECK_INT(r.rc, 0);
+    CHECK(lib_intact());
+    CHECK_INT(r.kai + r.rings, r0.kai + r0.rings); CHECK_INT(r.present, r0.present);
+    CHECK_INT(r.skipped, r0.skipped); CHECK_INT(r.older, r0.older); CHECK_INT(r.cart, r0.cart);
+    got = tree("aether", 1);
+    if (strcmp(got, want)) printf("pick (all) vs om_pgs_import: the trees differ\n");
+    CHECK(!strcmp(got, want));
+    free(got);
+    free(want);
+    n1 = get_file("aether/SAVES/IMPORT.TXT", txt1, sizeof txt1);
+    CHECK(n0 > 0 && n1 == n0 && !memcmp(txt0, txt1, (size_t)n0));
+    /* canceled at every point it asks: whole files only, no IMPORT.TXT; a run again ends where a run ends */
+    wipe();
+    lay_cancel_fixture();
+    env.cancel = cancel_at;
+    s_ask = 0; s_cancel_at = -1;
+    CHECK((len = pick_all(sel, sizeof sel, 0)) > 0);
+    CHECK_INT(om_pgs_import_pick(&env, pick_work, sel, (uint32_t)len, &r, note), 0);
+    CHECK_INT(r.rc, 0);
+    asks = s_ask;
+    want = tree("aether", 1);
+    CHECK(asks >= 10);
+    for (k = 1; k <= asks; k++) {
+        char *mid;
+        wipe();
+        lay_cancel_fixture();
+        s_ask = 0; s_cancel_at = k;
+        CHECK_INT(om_pgs_import_pick(&env, pick_work, sel, (uint32_t)len, &r, note), 0);
+        CHECK_INT(r.rc, OM_PGS_E_CANCEL);
+        CHECK_INT(r.canceled, 1);
+        mid = tree("aether", 0);
+        if (strstr(mid, ".IMP:") || strstr(mid, "IMPORT.TXT")) { bad++; printf("pick cancel at %d: %s\n", k, mid); }
+        free(mid);
+        s_ask = 0; s_cancel_at = -1;
+        CHECK_INT(om_pgs_import_pick(&env, pick_work, sel, (uint32_t)len, &r, note), 0);
+        CHECK_INT(r.rc, 0);
+        got = tree("aether", 1);
+        if (strcmp(got, want)) bad++;
+        free(got);
+    }
+    env.cancel = 0;
+    free(want);
+    printf("import pick: %d cancel points, %d bad\n", asks, bad);
+    CHECK_INT(bad, 0);
+}
+
+/* hardware 2026-11-27: on a card no game has launched from, /aether/SAVES does not exist. The import (Manage saves'
+ * popup) makes it: it runs, and IMPORT.TXT is written there. */
+static void import_fresh_card(void)
+{
+    static char sel[4096];
+    char note[OM_PGS_NOTICE];
     int len;
     om_pgs_imp r;
     pick_layout();
     CHECK(!exists("aether/SAVES"));
-    CHECK_INT(om_isc_scan(rows, 64, &n, names, 256, al, st), 0);
-    CHECK((len = om_isel_fmt(rows, n, sel, sizeof sel, &crc)) > 0);
-    CHECK_INT(om_sd_replace(OM_ISC_SEL_PATH, sel, (uint32_t)len), -100 - FR_NO_PATH);   /* the bug: no folder */
-    CHECK(!exists("aether/SAVES"));
-    CHECK_INT(om_sd_replace_in("/aether/SAVES", OM_ISC_SEL_PATH, sel, (uint32_t)len), 0);
-    CHECK(exists("aether/SAVES/IMPORT.SEL"));
-    CHECK_INT(om_sd_replace_in("/aether/SAVES", OM_ISC_SEL_PATH, sel, (uint32_t)len), 0);   /* SAVES there: fine */
-    snprintf(gid, sizeof gid, "SEL%08X", crc);
-    CHECK_INT(om_pgs_import_sel(&env, gid, &r, note), 0);
+    CHECK((len = pick_all(sel, sizeof sel, 0)) > 0);
+    CHECK_INT(om_pgs_import_pick(&env, pick_work, sel, (uint32_t)len, &r, note), 0);
     CHECK_INT(r.rc, 0);
     CHECK_INT(r.kai + r.rings, 6);
     CHECK(exists("aether/SAVES/T-200/KAISAVE_200.BUP"));
+    CHECK(exists("aether/SAVES/IMPORT.TXT"));
     CHECK(!exists("aether/SAVES/IMPORT.SEL"));
 }
 
@@ -1784,6 +1848,7 @@ int main(void)
     long_run();
     import_cost();
     import_cancel();
+    import_pick_mem();
     {
         char cmd[300];
         snprintf(cmd, sizeof cmd, "rm -rf %s", root);

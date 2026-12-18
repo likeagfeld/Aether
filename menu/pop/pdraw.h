@@ -22,10 +22,11 @@ typedef struct {
     uint8_t kind, chdir, saving, save_failed;
     int open_rc;
     uint32_t frames;
-    om_pc pc;                               /* Cheats */
-    om_sv sv;                               /* Manage saves */
-    om_ps ps;
-    om_pa pa;                               /* About */
+    union {                                 /* one popup open at a time: its kind's model only */
+        om_pc pc;                           /* Cheats */
+        struct { om_sv *sv; om_ps ps; };    /* Manage saves (its om_sv in the lent canvas: pmain.c T_SV) */
+        om_pa pa;                           /* About */
+    };
     char msg[80];                           /* the last save's result (Cheats) */
 } om_pop_state;
 

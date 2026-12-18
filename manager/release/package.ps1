@@ -50,7 +50,7 @@ function Warn($msg) { Write-Warning $msg }
 $Sha = (git rev-parse --short=7 HEAD).Trim()
 $Dirty = [bool](git status --porcelain -uno)
 if ($Dirty) { Warn "working tree has uncommitted changes to tracked files; packaging HEAD (git archive) regardless -- the dirty files are not in the package" }
-$Version = "0.1"   # Aether Card Manager's own version (Credits.Version); never bumped except on the user's say-so
+$Version = "0.2"   # Aether Card Manager's own version (Credits.Version); never bumped except on the user's say-so (0.2: 2026-11-30)
 $Prerelease = -not $Final
 # the build identity every publish below embeds (Directory.Build.props) and version.json repeats
 $Identity = @("-p:AetherBuild=$Build", "-p:AetherCommit=$Sha", "-p:AetherPrerelease=$($Prerelease.ToString().ToLowerInvariant())")

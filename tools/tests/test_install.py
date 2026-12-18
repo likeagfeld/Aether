@@ -7,6 +7,14 @@ import pytest
 from omsat.install import install
 from omsat.lnchhdr import make_header
 
+TINY_DB = (Path(__file__).resolve().parents[2] / "contract" / "fixtures" / "tiny.games.db").read_bytes()
+
+
+def _db_v2() -> bytes:
+    """another filled GAMES.DB (the same records, another build date)"""
+    from omsat.gamesdb import read_gamesdb, write_gamesdb
+    return write_gamesdb(*read_gamesdb(TINY_DB), 20261201)
+
 
 def _setup(tmp_path):
     t = tmp_path / "sd"
@@ -16,8 +24,9 @@ def _setup(tmp_path):
     (t / "autoboot.cue").write_bytes(b"cue")
     data = tmp_path / "data"
     data.mkdir()
-    for n in ("GAMES.DB", "ART.PAK", "LIBRARY.IDX"):
+    for n in ("ART.PAK", "LIBRARY.IDX"):
         (data / n).write_bytes(n.encode())
+    (data / "GAMES.DB").write_bytes(TINY_DB)                         # filled: the install refuses a raw one
     iso = tmp_path / "new.iso"
     iso.write_bytes(b"our menu")
     body = b"\x09\x00" * 64
@@ -35,13 +44,19 @@ def test_install_backs_up_and_never_touches_menu_bin(tmp_path):
     assert (t / "autoboot.cue").read_bytes() == b"cue"          # only autoboot.iso is ever backed up
     assert not (t / "autoboot.cue.bak-S1").exists()
     assert sorted(p.name for p in (t / "aether").iterdir()) == ["ART.PAK", "GAMES.DB", "LAUNCHER.BIN", "LIBRARY.IDX",
-                                                                     "SAVES", "VRTILES.BIN"]   # M6 C3
-    assert not any((t / "aether" / "SAVES").iterdir())   # empty: Settings > Import Saves writes IMPORT.SEL there
+                                                                     "SAVES", "VRTILES.BIN", "trip"]   # M6 C3
+    assert not any((t / "aether" / "SAVES").iterdir())   # empty (made for a fresh card's first import)
+    # 0.2: the cheat trip marker (menu/app/sd.h), its text pop/ptrip.c's; a card's own copy is kept on a re-install
+    assert [p.name for p in (t / "aether" / "trip").iterdir()] == ["AETHER.TRP"]
+    assert (t / "aether" / "trip" / "AETHER.TRP").read_bytes() == (
+        b"Aether: the in-game reset leaves the Satiator in this folder when cheats stopped.\r\n")
+    (t / "aether" / "trip" / "AETHER.TRP").write_bytes(b"mine")
     assert hashlib.sha256((t / "menu.bin").read_bytes()).hexdigest() == h
     assert rep["backups"] == ["autoboot.iso.bak-S1"] and rep["menu_bin_unchanged"] is True
     install(t, iso, lb, data, stamp="S2")                      # re-install: backs up ours, not the .bak files
     assert (t / "autoboot.iso.bak-S2").read_bytes() == b"our menu"
     assert (t / "autoboot.iso.bak-S1").read_bytes() == b"rings"
+    assert (t / "aether" / "trip" / "AETHER.TRP").read_bytes() == b"mine"
 
 
 def test_bad_launcher_is_refused_before_anything_changes(tmp_path):
@@ -50,6 +65,23 @@ def test_bad_launcher_is_refused_before_anything_changes(tmp_path):
     with pytest.raises(SystemExit):
         install(t, iso, lb, data, stamp="S1")
     assert (t / "autoboot.iso").read_bytes() == b"rings"
+
+
+def test_a_gamesdb_without_the_card_builds_compat_fill_is_refused_before_anything_changes(tmp_path):
+    """2026-11-30: a raw build/db/GAMES.DB on a card made every disc "CWX (auto)" (Panzer Dragoon Saga). The install
+    copies only a GAMES.DB that went through omsat.cardbuild's compat fill (compat.filled), and one that reads."""
+    from omsat import compat
+    from omsat.gamesdb import GameRecord, region_flags_from, write_gamesdb
+    t, iso, lb, data = _setup(tmp_path)
+    raw = write_gamesdb([GameRecord("T-8113H", "Alien", genre=0, region_flags=region_flags_from("U"))], ["Action"], {}, 20261130)
+    assert not compat.filled(raw)
+    (data / "GAMES.DB").write_bytes(raw)
+    with pytest.raises(SystemExit, match="GAMES.DB has no loader rules: build it for this card with omsat.cardbuild"):
+        install(t, iso, lb, data, stamp="S1")
+    (data / "GAMES.DB").write_bytes(b"GAMES.DB")
+    with pytest.raises(SystemExit, match="GAMES.DB does not read"):
+        install(t, iso, lb, data, stamp="S1")
+    assert (t / "autoboot.iso").read_bytes() == b"rings" and not (t / "aether").exists()
 
 
 def test_refuses_when_menu_bin_would_be_overwritten(tmp_path, monkeypatch):
@@ -222,18 +254,18 @@ def test_happy_path_run_twice_gives_unique_backups_and_correct_final_state(tmp_p
     rep1 = install(t, iso, lb, data, stamp="S1")
     assert rep1["backups"] == ["autoboot.iso.bak-S1"]
     assert (t / "autoboot.iso").read_bytes() == b"our menu"
-    assert (t / "aether" / "GAMES.DB").read_bytes() == b"GAMES.DB"
+    assert (t / "aether" / "GAMES.DB").read_bytes() == TINY_DB
     assert (t / "aether" / "LAUNCHER.BIN").read_bytes() == lb.read_bytes()
     assert _no_transient_files_left(t)
 
     iso.write_bytes(b"our menu v2")
-    (data / "GAMES.DB").write_bytes(b"GAMES.DB v2")
+    (data / "GAMES.DB").write_bytes(_db_v2())
     rep2 = install(t, iso, lb, data, stamp="S2")
     assert rep2["backups"] == ["autoboot.iso.bak-S2"]
     assert (t / "autoboot.iso").read_bytes() == b"our menu v2"
     assert (t / "autoboot.iso.bak-S1").read_bytes() == b"rings"            # original Rings iso, untouched
     assert (t / "autoboot.iso.bak-S2").read_bytes() == b"our menu"         # first install's autoboot.iso
-    assert (t / "aether" / "GAMES.DB").read_bytes() == b"GAMES.DB v2"
+    assert (t / "aether" / "GAMES.DB").read_bytes() == _db_v2()
     assert _no_transient_files_left(t)
 
 
@@ -250,7 +282,7 @@ def test_old_openmenu_folder_is_left_alone_and_reported(tmp_path, capsys):
     rc = install_main(["--target", str(t), "--iso", str(iso), "--launcher", str(lb), "--data", str(data)])
     assert rc == 0
     assert (old / "GAMES.DB").read_bytes() == b"old project's GAMES.DB"      # untouched, not migrated
-    assert (t / "aether" / "GAMES.DB").read_bytes() == b"GAMES.DB"         # the new folder, written normally
+    assert (t / "aether" / "GAMES.DB").read_bytes() == TINY_DB             # the new folder, written normally
     out = capsys.readouterr().out
     assert "/openmenu/" in out and "no longer used" in out
 
@@ -361,11 +393,11 @@ def test_read_only_old_file_is_replaced_and_its_held_copy_removed(tmp_path, caps
     install(t, iso, lb, data, stamp="S1")
     db = t / "aether" / "GAMES.DB"
     os.chmod(db, stat.S_IREAD)                                  # FAT/exFAT cards keep a read-only attribute
-    (data / "GAMES.DB").write_bytes(b"GAMES.DB v2")
+    (data / "GAMES.DB").write_bytes(_db_v2())
     rc = install_main(["--target", str(t), "--iso", str(iso), "--launcher", str(lb), "--data", str(data)])
     cap = capsys.readouterr()
     assert rc == 0 and "install failed" not in cap.err
-    assert db.read_bytes() == b"GAMES.DB v2"
+    assert db.read_bytes() == _db_v2()
     assert not (t / "aether" / ("GAMES.DB" + HOLD_SUFFIX)).exists()
     assert _no_transient_files_left(t)
 
@@ -375,7 +407,7 @@ def test_undeletable_held_copy_is_a_warning_not_a_failure(tmp_path, monkeypatch,
     import omsat.install as install_mod
     t, iso, lb, data = _setup(tmp_path)
     install(t, iso, lb, data, stamp="S1")
-    (data / "GAMES.DB").write_bytes(b"GAMES.DB v2")
+    (data / "GAMES.DB").write_bytes(_db_v2())
     real_unlink = Path.unlink
 
     def stuck(self, missing_ok=False):
@@ -386,7 +418,7 @@ def test_undeletable_held_copy_is_a_warning_not_a_failure(tmp_path, monkeypatch,
     rc = install_mod.main(["--target", str(t), "--iso", str(iso), "--launcher", str(lb), "--data", str(data)])
     cap = capsys.readouterr()
     assert rc == 0 and "install failed" not in cap.err
-    assert (t / "aether" / "GAMES.DB").read_bytes() == b"GAMES.DB v2"     # the install committed
+    assert (t / "aether" / "GAMES.DB").read_bytes() == _db_v2()     # the install committed
     held = t / "aether" / ("GAMES.DB" + install_mod.HOLD_SUFFIX)
     assert held.exists() and str(held) in cap.err and "warning" in cap.err.lower()
     rep = json.loads(cap.out[cap.out.index("{"):])
@@ -451,3 +483,24 @@ def test_autoboot_elf_warning_is_printed_and_absent_without_one(tmp_path, capsys
     err = capsys.readouterr().err
     assert "warning:" in err and "autoboot.elf" in err
     assert (t / "AutoBoot.ELF").read_bytes() == b"\x7fELF"
+
+
+def test_without_cheats_the_cards_cheats_pak_is_untouched_and_with_them_it_is_merged(tmp_path):
+    """--cheats is optional: no shipped PAK leaves the card's own file exactly as it is (no merge, no CHEATS.BAK);
+    a shipped one is always merged with it (the user's cheat kept), never copied over."""
+    from omsat import cheatpak as cp
+    t, iso, lb, data = _setup(tmp_path)
+    (t / "aether").mkdir()
+    card = cp.write_pak({"K1": cp.Record(0x06000914, 0xC305, cp.G_MASTER | cp.G_CWX, 0x06002800, 39,
+                                          [cp.Cheat("Mine", cp.C_ON | cp.C_USER, [(0x06030000, 7, 3)])])})
+    card = card + b"torn tail bytes"                                 # whatever it holds: not ours to rewrite
+    (t / "aether" / "CHEATS.PAK").write_bytes(card)
+    rep = install(t, iso, lb, data, stamp="S1")
+    assert (t / "aether" / "CHEATS.PAK").read_bytes() == card and rep["cheats"] is None
+    assert "CHEATS.PAK" not in rep["copied"] and not list((t / "aether").glob("CHEATS*.BAK"))
+    shipped = tmp_path / "SHIPPED.PAK"
+    shipped.write_bytes(cp.write_pak({"K2": cp.Record(0x06000914, 0xC305, cp.G_MASTER | cp.G_CWX, 0x06002800, 39,
+                                                     [cp.Cheat("Kai", 0, [(0x06010000, 1, 1)])])}))
+    rep = install(t, iso, lb, data, stamp="S2", cheats=shipped)
+    got = cp.read_pak((t / "aether" / "CHEATS.PAK").read_bytes())
+    assert sorted(got) == ["K1", "K2"] and got["K1"].cheats[0].name == "Mine" and rep["cheats"]["kept_card_only"] == 1

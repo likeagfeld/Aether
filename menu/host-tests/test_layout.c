@@ -182,8 +182,8 @@ int main(void)
     CHECK(om_uf_width(&om_face_small, "Reset to defaults") <= OM_BX(OV_GBAR)->x1 - OM_BX(OV_GBAR)->x0 - 8);
     CHECK(om_uf_width(&om_face_small, "Loader") + 4 + om_uf_width(&om_face_small, "Auto (CWX, database)") <=
           OM_BX(OV_GBAR)->x1 - OM_BX(OV_GBAR)->x0 - 8);
-    CHECK(om_uf_width(&om_face_small, "Cheats") + 4 + om_uf_width(&om_face_small, "Needs CWX loader \xE2\x80\xBA") <=
-          OM_BX(OV_GBAR)->x1 - OM_BX(OV_GBAR)->x0 - 8);
+    CHECK(om_uf_width(&om_face_small, "Cheats") + 4 + om_uf_width(&om_face_small, "Cheats need CWX loader \xE2\x80\xBA") <=
+          OM_BX(OV_GBAR)->x1 - OM_BX(OV_GBAR)->x0 - 8);   /* 0.2: the longer JHL notices are marquees (test_ovpages) */
     CHECK(OM_BX(OV_TITLE)->x0 + om_uf_width(&om_face_title, "Launch Options") + 6 + 40 <= OM_BX(OV_TITLE)->x1);
     CHECK(OM_BX(OVERLAY)->pad_x >= 6 && OM_BX(DETAILS)->pad_x >= 6 && OM_BX(LIST)->pad_x >= 6);
     /* the cover shapes: tall 100x156; square (JP, folder art) 100x100 centred in the same column (addendum 2) */

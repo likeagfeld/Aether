@@ -6,6 +6,7 @@
 int main(void)
 {
     om_idle i;
+    uint32_t v, t0;
     CHECK_INT(om_idle_vblanks(0, 5994), 0);
     CHECK_INT(om_idle_vblanks(1, 5994), 3596);              /* 60 s x 59.94 Hz (HWF-11) */
     CHECK_INT(om_idle_vblanks(5, 5994), 17982);             /* the default, 5 minutes */
@@ -35,5 +36,17 @@ int main(void)
     om_idle_set(&i, 0, 131);                                    /* Saver -> Off while it runs: it wakes at once */
     CHECK_INT(i.active, 0);
     CHECK_INT(om_idle_step(&i, 5000000u, 0), OM_IDLE_RUN);
+    /* hardware 2026-11-27 (a Satiator command held ~2.5 s): a frame that comes more than OM_IDLE_GAP V-blanks after the
+     * last one is a stall -- the menu could not see the pad -- and its time is not idle time */
+    om_idle_init(&i, 600, 0);
+    for (v = 1; v <= 300u; v++) CHECK_INT(om_idle_step(&i, v, 0), OM_IDLE_RUN);
+    t0 = 300u + OM_IDLE_GAP + 30u;
+    CHECK_INT(om_idle_step(&i, t0, 0), OM_IDLE_RUN);                         /* the stall: moved on with it */
+    for (v = t0 + 1u; v < t0 + 300u; v++) CHECK_INT(om_idle_step(&i, v, 0), OM_IDLE_RUN);
+    CHECK_INT(om_idle_step(&i, t0 + 300u, 0), OM_IDLE_START);               /* 600 of the menu's own V-blanks */
+    om_idle_init(&i, 600, 0);
+    CHECK_INT(om_idle_step(&i, OM_IDLE_GAP, 0), OM_IDLE_RUN);                /* a gap of OM_IDLE_GAP still counts */
+    for (v = OM_IDLE_GAP + 1u; v < 600u; v++) CHECK_INT(om_idle_step(&i, v, 0), OM_IDLE_RUN);
+    CHECK_INT(om_idle_step(&i, 600, 0), OM_IDLE_START);
     return th_done("test_idle");
 }

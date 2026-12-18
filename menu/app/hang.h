@@ -3,6 +3,8 @@
  * om_hang_vbl, the menu's V-blank hook in place of om_audio_vblank (which it calls first), sees the beat stand still
  * for OM_STALL_VB V-blanks and writes what the stopped code was doing on NBG0 row 2: "HANG pc pr sp tag" (the
  * interrupted PC, PR and stack pointer, and the phase, OM_HT_*), hex; the row clears when the beat moves again.
+ * Time inside a Satiator command (s_diag.busy) is not counted; one command waiting 0.75 s shows "CARD BUSY" there
+ * instead, until it answers (stall.h).
  * Nothing is shown while interrupts are masked: a frozen picture with no HANG line says the CPU stopped with interrupts
  * off. BSD-3-Clause. */
 #ifndef OM_HANG_H

@@ -11,6 +11,7 @@
 #include "omlayout.h"
 #include "handoff.h"
 #include "card.h"
+#include "discset.h"
 #include "fatal.h"
 #include "frcgap.h"
 #include "folders.h"
@@ -41,6 +42,7 @@ om_card g_card;
  * and intact, so the intro is skipped and the menu reopens where the tool was started (folders.c) */
 om_retblk g_om_ret;
 int g_om_ret_ok;
+uint8_t g_om_trip;                                    /* 0.2: the in-game reset left a cheat trip's mark (sd.h) */
 static om_tree s_tree;
 static uint8_t s_libbuf[OM_LIBBUF] __attribute__((aligned(4)));
 static om_scan_work s_work;
@@ -110,7 +112,7 @@ static void status(void *ctx, const char *s)
     logline(s);
     /* review-13d M1: the counts as card.c's sub-steps complete (GAMES.DB, then ART.PAK, then LIBRARY.IDX or a scan) */
     if (g_card.art.count || g_card.lib.count)
-        om_istl_counts(om_libidx_games(&g_card.lib), g_card.lib.nfolders, g_card.art_rc ? 0u : g_card.art.count);
+        om_istl_counts(om_discset_games(&g_card.lib), g_card.lib.nfolders, g_card.art_rc ? 0u : g_card.art.count);
     om_istl_status();                                    /* a frame of the interstitial, if the last step took time */
 }
 
@@ -287,6 +289,7 @@ void ss_main(void)
         else
             fail("Satiator API mode failed (s_mode)", rc);
     }
+    g_om_trip = (uint8_t)om_sd_trip_probe();             /* 0.2: a cheat trip's working folder, then "/" (sd.h) */
     om_fw_capture();                                     /* judged once SETTINGS.INI is known (folders.c) */
     om_sd_gap = sd_gap;                                  /* before any SD write (sd.h) */
     om_boot_step_begin(OM_BT_LIBRARY);
@@ -309,7 +312,7 @@ void ss_main(void)
     if ((rc = om_tree_build(&s_tree, &g_card.lib)) != 0)
         fail("TREE: >1024 DIRS, >2048 GAMES OR DEPTH>8", rc);       /* 40 cols (HWF-24); rc on fatal.c's code line */
     om_boot_step_end(OM_BT_LIBRARY);
-    om_istl_counts(om_libidx_games(&g_card.lib), g_card.lib.nfolders, g_card.art_rc ? 0u : g_card.art.count);
+    om_istl_counts(om_discset_games(&g_card.lib), g_card.lib.nfolders, g_card.art_rc ? 0u : g_card.art.count);
     /* the 1.5 s hold on the load summary is gone; a scan says so in the menu's status line */
     om_folders_status(g_card.lib_source != OM_LIB_FROM_IDX ? sum[2] : s_intro_msg);
     om_folders_run(&g_card, &s_tree, g_area_code, &g_bufs);

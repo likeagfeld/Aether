@@ -504,6 +504,25 @@ int s_sync(int fd)
     return (int)ftell(s_fds[fd]);
 }
 
+/* 0.2 (cheatfile.c's append): FatFs f_truncate -- the file ends at the current position; fake_truncates counts */
+int fake_truncates;
+int s_truncate(int fd)
+{
+    int r, cut = 0;
+    if (fake_dead) return -FR_NOT_READY;
+    if (fd < 0 || fd >= MAXFD || !s_fds[fd]) return -FR_INVALID_OBJECT;
+    if ((r = inject('U')) != 0) return r;          /* 'U': a fault on the truncate (review: hooks as s_write's) */
+    MUT(cut);
+    fake_us += FAKE_CMD_US;
+    fake_truncates++;
+    fflush(s_fds[fd]);
+    if (ftruncate(fileno(s_fds[fd]), ftell(s_fds[fd]))) return -FR_INT_ERR;
+    logf_("T", -1);
+    cut_after('U');
+    if (cut) fake_dead = 1;
+    return 0;
+}
+
 int s_seek(int fd, int off, int whence)
 {
     if (fake_dead) return -FR_NOT_READY;

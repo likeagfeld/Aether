@@ -41,9 +41,10 @@ CF_NOIGR = 0x20
 CF_SAVETOOL = 0x80
 
 
-# 2026-11-25: loader_compat.json rows whose "source" starts with this are our own hardware findings (NiGHTS): they
+# 2026-11-25: loader_compat.json rows whose "source" starts with this are our own findings (hardware: NiGHTS, PDS;
+# emulator sweep: Ultimate Mortal Kombat 3): they
 # apply to every disc of their product, ahead of Kai's rows
-OVERRIDE_SOURCE = "Aether hardware test"
+OVERRIDE_SOURCE = "Aether "
 _HINT_NAMES = {1: "JHL", 2: "CWX", 3: "bad"}
 
 
@@ -250,6 +251,13 @@ def _fold(got: dict[str, CompatRow], src: list[LoaderRow], d: Disc, report: list
     if report is not None:
         report.append(f"{d.path}: multi-disc set → JHL, disc area {d.area or '-'}" if how == "set" else
                       f"{d.path}: {_HINT_NAMES[hint]} matched {why}{src_of}, disc area {d.area or '-'}")
+
+
+def filled(data: bytes) -> bool:
+    """Whether this GAMES.DB went through fill_compat: any record with a loader hint, compat flags or a note. The
+    shipped data always patches some (Kai's JHL-only titles), so False means a raw database (build/db/GAMES.DB) whose
+    every disc reads "CWX (auto)" on the console -- 2026-11-30, Panzer Dragoon Saga on a card given the raw file."""
+    return any(r.loader_hint or r.compat_flags or r.compat_note for r in read_gamesdb(data)[0])
 
 
 def fill_compat(data: bytes, rows: dict[str, CompatRow], discs: list[Disc] = (),

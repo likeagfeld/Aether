@@ -159,3 +159,21 @@ int om_bup_prefer(const uint8_t *a, const char *fa, const uint8_t *b, const char
     if (ma != mb) return ma;
     return strcmp(fa, fb) < 0;
 }
+
+static int near_sig(const uint8_t *r, uint32_t start, uint32_t step)
+{   /* any of the 4 copies with 4+ of its 16 characters in place */
+    static const char sig[] = "BackUpRam Format";
+    uint32_t k, j, hit;
+    for (k = 0; k < 4u; k++) {
+        for (hit = j = 0; j < 16u; j++)
+            if (r[start + (16u * k + j) * step] == (uint8_t)sig[j]) hit++;
+        if (hit >= 4u) return 1;
+    }
+    return 0;
+}
+
+int om_bup_raw_blank(const uint8_t a[OM_BUP_RAW], const uint8_t b[OM_BUP_RAW])
+{
+    if (memcmp(a, b, OM_BUP_RAW)) return 0;                     /* not steady: ambiguous */
+    return !near_sig(a, 1u, 2u) && !near_sig(a, 0u, 2u) && !near_sig(a, 0u, 1u);
+}

@@ -44,8 +44,9 @@ HEADROOM_FLOOR = 0x10000   # user, 2026-11-20: at least 64 KB of HWRAM stays fre
 # measurement (saturn-sh2-elf-size, -O2 vs -Os, per object): menu/app/fatal.c (-20 B), menu/app/launchj.c (-0 B),
 # menu/app/persist.c (-24 B) and menu/app/info.c (-36 B) each saved under the 64 B cutoff and were dropped.
 # diag.c's own gate (the BIOS CRC loop's -Os timing) was measured in the review fix round: identical "401MS" on
-# Mednafen at both -O2 and -Os -- condition holds, kept. Contingency C1 (libidx.c/gamesdb.c/libsort.c) was measured
-# and applied in that same round (+512 B linked, both builds; ledger "M6 memory plan").
+# Mednafen at both -O2 and -Os -- condition holds, kept (the screen is now menu/pop/pdiag.c, -Os by POP_OS).
+# Contingency C1 (libidx.c/gamesdb.c/libsort.c) was measured and applied in that same round (+512 B linked, both
+# builds; ledger "M6 memory plan").
 COLD_OS = frozenset({
     "menu/views/diag.c", "menu/app/launch.c",
     "menu/app/themes.c", "menu/app/card.c", "menu/src/scan.c", "menu/src/ini.c",
@@ -71,9 +72,18 @@ COLD_OS = frozenset({
     # the centered panels (measured -O2 -> -Os, 138 B together): the firmware check (boot), the list sort (a folder,
     # sort or filter change), the lists' load and save (boot, a favorite, a launch)
     "menu/src/fwver.c", "menu/src/msort.c", "menu/app/persist.c",
-    "menu/src/discset.c",   # 2026-11-24 (the lid swap): once per launch or Launch Options open, never per frame
+    "menu/src/discset.c",   # 2026-11-24 (the lid swap): a launch or Launch Options open; 2026-11-27: the card load, a row raster
+    # 2026-11-27 (one row a multi-disc game): the list model and its sort keys run once per folder change, sort or
+    # filter change and card load; per frame only the selected row's name (om_sortkey_name) and one-line reads
+    "menu/src/browse.c", "menu/src/libsort.c",
     # the console setup file /aether/DIAG.TXT (app/setup.h): once a boot, linked only into POPUP.BIN (pop/psetup.c)
     "menu/src/setupid.c", "menu/app/setupw.c",
+    # Aether 0.2 (Launch Options' JHL notices, 2026-11-30; measured -O2 -> -Os, 416 B text+rodata together): the
+    # popups' loader (once a popup open; per frame only the two one-line forwards om_pop_key / om_pop_draw) and the
+    # CHEATS.PAK writer the cheat editor binds to (once a save)
+    "menu/app/popup.c", "menu/src/cheatfile.c",
+    # the library tree: built once per card load, moved once per key; per frame only its one-line getters (-240 B)
+    "menu/src/tree.c",
 })
 HOT = frozenset({
     "menu/views/folders.c", "menu/ui/v1.c", "menu/ui/uitext.c", "menu/app/bootplay.c", "menu/src/bootanim.c",
@@ -492,31 +502,65 @@ POP_BASE, POP_END = 0x00268800, 0x0027F000   # omlayout.h OM_LW_LBG .. + OM_LW_L
 POP_CRC_UNSET = 0x504F5021                    # menu/app/popup.h: om_pop_crc's placeholder, replaced in 0.BIN
 # the engines the popups run, the launcher's own files (each host-tested there); the menu links none of them
 POP_LAUNCHER = ("svmgr.c", "chedit.c", "chkai.c", "bram.c", "pgsbak.c", "pgsrun.c")
+# the menu's cold screens moved into the overlay, compiled -Os as they were in the menu (COLD_OS): run once a visit;
+# and the popups' models and entry points, run once a key press (the menu's overlay.c is COLD_OS for the same reason).
+# Aether 0.2, for the Kai / Rings import's room: the popups' view too (pdraw.c, pgeom.c: once a frame, but their time
+# is the menu's rasteriser and VDP1 list; -O2 23,472 B vs -Os 19,626 B text)
+POP_OS = frozenset({"pdiag.c", "psetup.c", "pmain.c", "psave.c", "pcheat.c", "pabout.c", "pdraw.c", "pgeom.c"})
 # objects whose state must exist once: the overlay binds to the menu's copy or fails the build (never a second copy)
 POP_RESIDENT_ONLY = ("satiator_satiator.o", "app_sd.o", "app_audio.o", "fake_fakesat.o", "fake_fakepad.o",
                      "ui_uitext.o", "ui_v1.o", "ui_art.o", "src_yield.o")
 
 
-def build_popup(out: Path, menu_elf: Path, flags: list) -> tuple[Path, dict]:
+DIAG_CRC_UNSET = 0x44494121                   # menu/app/popup.h: om_diag_crc's placeholder
+# DIAG.BIN (Aether 0.2, room in POPUP.BIN for the cheat variants): the menu's cold screens -- the hidden diagnostics and
+# the console setup run (psetup.c, once a boot) -- their own overlay in the same disc and OM_LW_LBG window, read when
+# one runs (popup.c om_pop_diag_ready, om_pop_setup)
+DIAG_SRCS = frozenset({"pdiag.c", "psetup.c", "ptrip.c"})   # and the console setup run (once a boot), room for the cheats
+DIAG_SHARED = frozenset({"launcher_bram.o", "pop_psmpc.o"})          # the setup run's backup-RAM probe (bram.c); Manage saves' too
+
+
+def build_popup(out: Path, menu_elf: Path, flags: list) -> tuple[list, dict]:
     """2026-11-25 (the in-menu popups, menu/app/popabi.h): POPUP.BIN, linked to run at OM_LW_LBG against menu.elf's
     symbols (--just-symbols: every function the menu has is the menu's), with the menu/src pieces the menu's
-    --gc-sections dropped taken from an archive of the menu's own objects. Gates: the header first, image + .bss inside
-    the LW region, the file the header's length, no second copy of a resident object (POP_RESIDENT_ONLY). Returns the
-    file and {0.BIN offset: bytes} for om_pop_crc."""
+    --gc-sections dropped taken from an archive of the menu's own objects; and (0.2) DIAG.BIN, the diagnostics, the
+    same way from DIAG_SRCS. Gates, each file: the header first, image + .bss inside the LW region, the file the
+    header's length, no second copy of a resident object (POP_RESIDENT_ONLY). Returns both files and {0.BIN offset:
+    bytes} for om_pop_crc and om_diag_crc."""
     pout = out / "pop"
     _fresh(pout)
-    pflags = flags + [f"-I{POP}"]
-    objs = _compile(sorted(POP.glob("*.c")), pout, pflags)
-    objs += _compile([LAUNCHER / n for n in POP_LAUNCHER], pout, pflags)
+    pflags = flags + [f"-I{POP}", "-DOM_SV_POPUP"]   # Manage saves' Format (bram.h): this overlay only
+    pop_srcs = sorted(POP.glob("*.c"))
+    objs = _compile([p for p in pop_srcs if p.name not in POP_OS], pout, pflags)
+    objs += _compile([p for p in pop_srcs if p.name in POP_OS], pout, pflags + ["-Os"])
+    objs += _compile([LAUNCHER / n for n in POP_LAUNCHER], pout, pflags + ["-Os"])   # Aether 0.2: room for the
+    # Kai / Rings import (pgsbak.c's), which runs here now; SD-bound, run once an operation, never per frame
     members = [o for o in sorted(out.glob("*.o")) if o.name.startswith(("src_", "app_", "launcher_", "satiator_", "fake_"))
                and o.name not in ("app_main.o",)]
     lib = pout / "libmenu.a"
     run([PFX + "ar", "rcs", lib, *members])
-    elf = pout / "popup.elf"
-    run([PFX + "gcc", "-m2", "-nostartfiles", "-T", POP / "pop.ld", f"-Wl,-Map,{pout / 'popup.map'}", "-Wl,--gc-sections",
+    diag_objs = [o for o in objs if o.name in {f"pop_{Path(n).stem}.o" for n in DIAG_SRCS}]
+    shared = [o for o in objs if o.name in DIAG_SHARED]   # in both images (each its own copy, its own .bss)
+    menu_syms = nm_symbols(menu_elf)
+    imgs, patch = [], {}
+    for name, part, crc_sym, unset in (("POPUP", [o for o in objs if o not in diag_objs], "_om_pop_crc", POP_CRC_UNSET),
+                                       ("DIAG", diag_objs + shared, "_om_diag_crc", DIAG_CRC_UNSET)):
+        img, crc = _link_overlay(out, pout, name, part, lib, menu_elf)
+        need = lambda ok, why: None if ok else (_ for _ in ()).throw(SystemExit(f"build_popup FAILED: {why}"))
+        need(crc != unset, f"{name}.BIN's CRC equals the placeholder: change any byte of the overlay")
+        patch[menu_syms[crc_sym] - SPK_START] = (struct.pack(">I", unset), struct.pack(">I", crc))
+        imgs.append(img)
+    return imgs, patch
+
+
+def _link_overlay(out: Path, pout: Path, name: str, objs: list, lib: Path, menu_elf: Path) -> tuple[Path, int]:
+    """one overlay (POPUP or DIAG) linked by pop.ld at OM_LW_LBG and gated; (its .BIN, its CRC-32)"""
+    elf = pout / f"{name.lower()}.elf"
+    mapf = pout / f"{name.lower()}.map"
+    run([PFX + "gcc", "-m2", "-nostartfiles", "-T", POP / "pop.ld", f"-Wl,-Map,{mapf}", "-Wl,--gc-sections",
          f"-Wl,--just-symbols={menu_elf}", *objs, lib, "-lc", "-lgcc", "-o", elf])
     syms = nm_symbols(elf)
-    need = lambda ok, why: None if ok else (_ for _ in ()).throw(SystemExit(f"build_popup FAILED: {why}"))
+    need = lambda ok, why: None if ok else (_ for _ in ()).throw(SystemExit(f"build_popup FAILED ({name}.BIN): {why}"))
     need(syms.get("_om_pop_header") == POP_BASE, "_om_pop_header is not at OM_LW_LBG (pop.ld .pophdr first)")
     need(syms.get("___pop_bss_end", 1 << 32) <= POP_END, "image + .bss past OM_LW_LBG's end")
     # a resident object's code in the overlay means the menu dropped a function the overlay needs: keep it in the menu
@@ -528,40 +572,51 @@ def build_popup(out: Path, menu_elf: Path, flags: list) -> tuple[Path, dict]:
                 if POP_BASE <= syms.get(s, 0) < POP_END and not (m == "satiator_satiator.o" and s in POP_DUP_OK):
                     dup.append(f"{m}:{s}")
     need(not dup, f"a second copy of resident state in the overlay: {dup} (keep them in the menu: POP_MENU_KEEP)")
-    # every allocated section is one the file carries (or .bss): an orphan section would be left out of POPUP.BIN
+    # every allocated section is one the file carries (or .bss): an orphan section would be left out of the file
     hdr = subprocess.run([PFX + "objdump", "-h", str(elf)], check=True, capture_output=True, text=True).stdout
     secs = re.findall(r"^\s+\d+\s+(\S+)\s+([0-9a-f]+)\s+([0-9a-f]+)", hdr, re.M)
     stray = [n for n, size, vma in secs if int(vma, 16) and int(size, 16) and n not in (".text", ".rodata", ".data", ".bss")]
     need(not stray, f"sections outside the file's .text/.rodata/.data/.bss: {stray} (pop.ld)")
     # archive members: only those reviewed as stateless here (their file statics, if any, are never set by the menu
-    # either: sdwrite.c's timer, om_sdw_set_timer, is not called) -- a new one fails until it is reviewed
-    pulled = sorted(set(re.findall(r"libmenu\.a\(([A-Za-z0-9_]+\.o)\)", (pout / "popup.map").read_text(errors="replace"))))
+    # either: sdwrite.c's timer is the menu's, om_sdw_set_timer kept there) -- a new one fails until it is reviewed
+    pulled = sorted(set(re.findall(r"libmenu\.a\(([A-Za-z0-9_]+\.o)\)", mapf.read_text(errors="replace"))))
     extra = [m for m in pulled if m not in POP_ARCHIVE_OK]
     need(not extra, f"menu objects copied into the overlay, not reviewed as stateless: {extra} (POP_ARCHIVE_OK)")
-    img = pout / "POPUP.BIN"
+    img = pout / f"{name}.BIN"
     run([PFX + "objcopy", "-O", "binary", "-j", ".text", "-j", ".rodata", "-j", ".data", elf, img])
     data = img.read_bytes()
-    need(len(data) == syms["___pop_img_len"], f"POPUP.BIN is {len(data)} B, its header says {syms['___pop_img_len']}")
-    menu_syms = nm_symbols(menu_elf)
-    off = menu_syms["_om_pop_crc"] - SPK_START
+    need(len(data) == syms["___pop_img_len"], f"{name}.BIN is {len(data)} B, its header says {syms['___pop_img_len']}")
     crc = zlib.crc32(data) & 0xFFFFFFFF
-    need(crc != POP_CRC_UNSET, "POPUP.BIN's CRC equals the placeholder: change any byte of the overlay")
-    print(f"POPUP.BIN: {len(data)} B at {POP_BASE:#x}, .bss to {syms['___pop_bss_end']:#x} "
+    print(f"{name}.BIN: {len(data)} B at {POP_BASE:#x}, .bss to {syms['___pop_bss_end']:#x} "
           f"({POP_END - syms['___pop_bss_end']} B free of {POP_END - POP_BASE}), CRC {crc:08x}", flush=True)
-    return img, {off: (struct.pack(">I", POP_CRC_UNSET), struct.pack(">I", crc))}
+    return img, crc
 
 
 # kept in the menu although only the overlay reads it (the CRC word sbuild patches)
-POP_MENU_KEEP = ("_om_pop_crc",
-                 "_om_fw_rc", "_om_fw_string")   # the console setup run (psetup.c) reads the firmware the boot read
+POP_MENU_KEEP = ("_om_pop_crc", "_om_diag_crc",
+                 "_om_fw_rc", "_om_fw_string",   # the console setup run (psetup.c) reads the firmware the boot read
+                 # the diagnostics screen (pop/pdiag.c) reads the menu's counters through these getters
+                 "_om_text_cut_count", "_om_folders_miss_total", "_om_ut_pool_used", "_om_art_cache_slots",
+                 "_om_v2_hwstat", "_om_audio_boot_vblanks", "_om_boot_timing_get", "_om_fw_status",
+                 "_om_sdw_set_timer",            # the --sdtest page's timer: the menu's sdwrite.c reads it
+                 # 2026-11-27 (exec_cmd marks the card busy for the hang watchdog, satiator.h s_diag.busy): the
+                 # overlay's last three libsatiator commands live in the menu, so the overlay carries no exec_cmd of
+                 # its own (~1.2 KB of POPUP.BIN freed for ~0.9 KB of HWRAM)
+                 "_s_mkdir", "_s_chdir", "_s_get_bootloader_version",
+                 "_s_truncate")                  # 0.2: the Cheats popup's append (src/cheatfile.c) cuts a torn entry
 # libsatiator commands with no C state of their own (one exec_cmd round trip each, satiator.c): the overlay may carry
-# its own copy when the menu does not call them (2026-11-25: s_mkdir and s_chdir, 584 B of HWRAM not spent)
-POP_DUP_OK = frozenset({"_s_mkdir", "_s_chdir", "_s_rename", "_s_opendir", "_s_stat", "_s_unlink"})
+# its own copy when the menu does not call them (2026-11-27: none does -- all are in the menu, POP_MENU_KEEP, so the
+# overlay has no exec_cmd copy; a new overlay-only command would bring one back, ~1.2 KB of POPUP.BIN)
+POP_DUP_OK = frozenset({"_s_mkdir", "_s_chdir", "_s_rename", "_s_opendir", "_s_stat", "_s_unlink",
+                        "_s_get_bootloader_version"})   # the diagnostics' BL line (pop/pdiag.c)
 # menu objects reviewed as safe to copy into the overlay (no file state, or state the menu never sets either)
 POP_ARCHIVE_OK = frozenset({"app_cheats.o", "satiator_satiator.o", "src_bupfile.o", "src_cheatpak.o", "src_impscan.o",
-                            "src_pgsplan.o", "src_savegen.o", "src_sdwrite.o", "app_setupw.o", "src_setupid.o"})
+                            "src_pgsplan.o", "src_savegen.o", "src_sdwrite.o", "app_setupw.o", "src_setupid.o",
+                            "src_biosid.o", "src_fwver.o",    # the diagnostics' BIOS and firmware lines (const tables)
+                            "src_cheatfile.o"})   # 0.2: the Cheats popup's card file (one static path buffer)
 # the fake card's libsatiator (menu/app/fake/fakesat.c) does keep state (the card, the working folder): one copy
-POP_FAKE_KEEP = ("_s_mkdir", "_s_chdir", "_s_rename", "_s_opendir", "_s_stat", "_s_unlink")
+POP_FAKE_KEEP = ("_s_mkdir", "_s_chdir", "_s_rename", "_s_opendir", "_s_stat", "_s_unlink",
+                 "_s_get_bootloader_version")
 
 
 def build_app(fake: bool = False, no_biglogo: bool = False, sdtest: bool = False) -> Path:
@@ -606,7 +661,7 @@ def build_app(fake: bool = False, no_biglogo: bool = False, sdtest: bool = False
          *objs, SGL_LIB_FOLDED / "SEGA_SYS.A", SGL_LIB_FOLDED / "LIBCD.A", SGL_LIB_FOLDED / "LIBSGL.A", "-lc", "-lgcc", "-o", elf])
     syms = nm_symbols(elf)
     check_hw_end(syms, floor=0 if sdtest else HEADROOM_FLOOR)
-    pop_img, pop_patch = build_popup(out, elf, flags + APP_GC_CFLAGS)
+    pop_imgs, pop_patch = build_popup(out, elf, flags + APP_GC_CFLAGS)   # POPUP.BIN, DIAG.BIN
     if not fake:   # the fake-card build never calls om_launch_jump (folders.c, OMSAT_FAKECARD)
         dis = subprocess.run([PFX + "objdump", "-d", "-j", ".text", str(elf)], check=True, capture_output=True,
                              text=True).stdout
@@ -615,7 +670,7 @@ def build_app(fake: bool = False, no_biglogo: bool = False, sdtest: bool = False
     check_sgl_tables(syms)
     return _make_iso(out, cd, elf, "OMSAT-FAKE" if fake else "OMSAT-SDT" if sdtest else "OMSAT-MENU",
                      ("AETHER FAKE" if fake else "AETHER") + (" SDTEST" if sdtest else ""), "Aether",
-                     extras=[BOOTANIM_BIN, SOUND_BIN, pop_img] + ([] if no_biglogo else [BIGLOGO_BIN])
+                     extras=[BOOTANIM_BIN, SOUND_BIN, *pop_imgs] + ([] if no_biglogo else [BIGLOGO_BIN])
                      + ([LOADBG_BIN] if fake else []), patch=pop_patch)
 
 
@@ -800,7 +855,16 @@ def hop_facts(disasm: str) -> dict:
 
 
 L1_ONLY_SYMS = ("_om_bram_format", "_om_bram_l1_roundtrip", "_om_bram_l1_finish",   # OM_L1_HARNESS only (bramtest.c)
-                "_om_l1g_pre", "_om_l1g_halt")                                      # M6 Task 18c (lseq.c, l1gate.h)
+                "_om_l1g_pre", "_om_l1g_halt",                                     # M6 Task 18c (lseq.c, l1gate.h)
+                "_om_l1_sweep_plan",                                                # 0.2, the JHL location sweep (l1sweep.c)
+                "_om_l1_sweep_plan_cwx")                                            # 0.2, the CWX cheat sweep (l1sweep.c)
+# Aether 0.2: Manage saves' Format of an unformatted device (bram.c / svmgr.c under OM_SV_POPUP, which only
+# build_popup defines): POPUP.BIN's, never any LAUNCHER.BIN's
+POPUP_ONLY_SYMS = ("_om_bram_format_blank", "_om_sv_format")
+# Aether 0.2: the Kai / Rings import runs in Manage saves' popup; the launcher's own import screen (lseq.c om_run_import,
+# lorbpage.c's import pages, pgsbak.c's IMPORT.SEL mode) is gone, and an older menu's OM_HO_IMPORT is refused by name
+GONE_SYMS = ("_om_pgs_import_sel", "_om_orbp_import_begin", "_om_orbp_import_prog", "_om_orbp_import_result")
+IMPORT_REFUSAL = b"Import runs in Manage saves now"
 
 
 LBG_LW = 0x00268800   # menu/src/omlayout.h OM_LW_LBG; test_sbuild_targets pins the gate
@@ -824,6 +888,8 @@ def check_launcher(syms: dict, hop: dict, body: bytes, libc_sys: int, l1: bool =
       lib_a-sysstat.o, without it lib_a-syscalls.o appears and the link fails on its `main` reference.)
     - the stack top is the hand-off block's start, and the heap is at least 64 KB + 0x28000 (M6 Task 22: the BRAM
       buffers; the save swap's arena, pgsrun.h OM_PGS_ARENA, which holds them);
+    - the old import screen is not linked (GONE_SYMS) and the refusal of an older menu's import request is
+      (IMPORT_REFUSAL, lseq.c);
     - the exception vector table is intact (check_vectab)."""
     def need(name, ok, why):
         if not ok:
@@ -856,6 +922,11 @@ def check_launcher(syms: dict, hop: dict, body: bytes, libc_sys: int, l1: bool =
     if not l1:   # the BRAM format / write-delete test is the L1 harness's only
         bad = sorted(s for s in L1_ONLY_SYMS if s in syms)
         need("l1_only", not bad, f"release LAUNCHER.BIN links the L1-only BRAM test code: {', '.join(bad)}")
+    bad = sorted(s for s in POPUP_ONLY_SYMS if s in syms)
+    need("popup_only", not bad, f"LAUNCHER.BIN links the save manager's Format: {', '.join(bad)}")
+    bad = sorted(s for s in GONE_SYMS if s in syms)
+    need("import_gone", not bad, f"LAUNCHER.BIN links the old import screen: {', '.join(bad)}")
+    need("import_refusal", IMPORT_REFUSAL in body, "LAUNCHER.BIN does not refuse an older menu's OM_HO_IMPORT by name")
     check_vectab(syms, body)
     print("check_launcher: entry 0x200000, .hop >= 0x201000, hop 2 jsr / 0 jmp,bsrf,braf,bsr, branches in .hop, "
           "CCR purge between the jsr, SR masked, r4 = S_BOOT_NO_AUTOLOAD, 0 libc syscall members, heap >= 64 KB + 0x28000", flush=True)
@@ -888,11 +959,14 @@ def check_vectab(syms: dict, body: bytes, base: int = 0x00200000) -> None:
 
 
 IGR_STUB, IGR_STUB_END = 0x06002800, 0x06002D48      # menu/launcher/igr.h OM_IGR_STUB / _END
-IGR_STAGE, IGR_STAGE_END = 0x06009800, 0x0600A000    # OM_IGR_STAGE / _END
+IGR_STAGE, IGR_STAGE_END = 0x06009700, 0x0600A000    # OM_IGR_STAGE (the hook's link address only) / _END
+IGR_ERASE, IGR_ERASE_END = 0x06009FA0, 0x06009FC0    # igr.h OM_IGR_ERASE / _END: the eraser's home
+IGR_HOOK_MAX = 0x110                                 # launcher.ld's ASSERT, omsat/igrfit.py HOOK
 IGR_STUB_HW = ((0x25890000, 0x25890030), (0x25818000, 0x25818004), (0x25F80000, 0x25F80120),
                (0x25E7FFFE, 0x25E80000), (0x25B00400, 0x25B00402), (0x20100000, 0x20100080),
-               (0x06002000, 0x06002001), (0x06001000, 0x0600100C), (0x3FFFF, 0x40000))   # CD block, DATATRNS, VDP2,
-# back color, SCSP MVOL, SMPC, the stack top, the stub state (igrstub.c CTX), the BKTAU:BKTAL value
+               (0x06002000, 0x06002001), (0x06001000, 0x0600100C), (0x3FFFF, 0x40000),
+               (0x06000034, 0x06000080))   # CD block, DATATRNS, VDP2, back color, SCSP MVOL, SMPC, the stack top, the
+# stub state (igrstub.c CTX), the BKTAU:BKTAL value, the cheat guard's home (read for a trip: OM_CHK_GUARD_HOME, 76 B)
 IGR_HOOK_HW = ((0x0600026C, 0x06000270), (0x06002270, 0x06002274), (0x06000284, 0x06000288),
                (0x060003C0, 0x06000400))   # + SYS_EXECDMP's guard home (Astal; igrguard.c, HWF-80)
 IGR_GUARD, IGR_GUARD_END, IGR_SEAL = 0x060003C0, 0x06000400, 0xFFFFFFA5   # igr.h OM_IGR_GUARD / _END / OM_IGR_SEAL
@@ -931,12 +1005,13 @@ def igr_facts(disasm: str) -> dict:
     return f
 
 
-def check_igr(syms: dict, stub: dict, hook: dict) -> None:
+def check_igr(syms: dict, stub: dict, hook: dict, l1: bool = False, erase: dict | None = None) -> None:
     """M6 Task 20a gates (menu/launcher/igr.h, launcher.ld): the in-game reset stub runs when the game calls
     SYS_EXECDMP, long after the launcher and LWRAM are gone, and the hook runs after the BIOS re-init. So:
     - the stub is linked at 0x06002800 and fills its home to exactly 0x06002D48 (the last long is the seal word the
       guard checks, Astal 2026-11-23); its entry is the home's first byte and om_igr_run is inside it;
-    - the hook section is linked at 0x06009800 and the staged hook + stub + guard images end by 0x0600A000;
+    - the hook is at most IGR_HOOK_MAX bytes and position-free (0.2: staged per boot by om_igr_place): no literal
+      points into its own section;
     - every literal either section loads that addresses BIOS ROM, LWRAM, HWRAM or register space is inside its own
       section, inside the stub, or on a fixed list of registers/BIOS cells (IGR_STUB_HW / IGR_HOOK_HW); no bsrf/braf;
     - every direct branch lands inside its own section (so no call reaches the launcher or a library)."""
@@ -950,8 +1025,9 @@ def check_igr(syms: dict, stub: dict, hook: dict) -> None:
     need(s0 == IGR_STUB and s1 == IGR_STUB_END, f"stub {s0:#x}..{s1:#x} does not fill {IGR_STUB:#x}..{IGR_STUB_END:#x}")
     need(syms.get("___igr_code_end", s1 - 4) <= IGR_STUB_END - 4, "stub code runs into the seal word")
     need(syms.get("_om_igr_entry") == s0, "_om_igr_entry is not the stub home's first byte (the guard jumps there)")
-    stage = (s1 - s0) + (g1 - g0)
-    need(h0 == IGR_STAGE and h1 + stage <= IGR_STAGE_END, f"staging {h0:#x}..{h1 + stage:#x} past {IGR_STAGE_END:#x}")
+    # 0.2 (large IPs): the hook is staged per boot (om_igr_place), so it is position-free; its own link address only
+    # names it. Hook + stub + guard + Kai's block (CHK_MAX + CHK_GUARD) is what igrfit.py's shipped fit assumes.
+    need(l1 or h1 - h0 <= IGR_HOOK_MAX, f"hook {h1 - h0:#x} B past {IGR_HOOK_MAX:#x} (omsat/igrfit.py HOOK)")
     for name in ("_om_igr_entry", "_om_igr_run"):
         need(s0 <= syms.get(name, 0) < s1, f"{name} not inside the stub")
     need(h0 <= syms.get("_om_igr_hook", 0) < h1, "_om_igr_hook not inside the hook section")
@@ -963,23 +1039,36 @@ def check_igr(syms: dict, stub: dict, hook: dict) -> None:
         # on the lists above; other values are plain constants (poll counts, the '/' word)
         return not any(a <= v < b for a, b in ((0x10000, 0x80000), (0x00200000, 0x00300000), (0x06000000, 0x06100000),
                                               (0x20000000, 0x26100000)))
-    # the hook's own range is the whole staged image: it reads the stub image right after itself (___igr_hook_end)
+    # the hook loads no address inside itself (it runs wherever it is staged: mova reaches its data); it may name the
+    # eraser's fixed home
+    lit_own = [hex(v) for v in hook["lits"] if h0 <= v <= h1]          # its end too (the old ___igr_hook_end)
+    need(not lit_own, f"hook loads addresses inside its own section {lit_own}: it must be position-free")
     for name, f, own, extra in (("stub", stub, (s0, s1), IGR_STUB_HW),
-                                ("hook", hook, (h0, h1 + stage), IGR_HOOK_HW)):
+                                ("hook", hook, (h0, h1),
+                                 IGR_HOOK_HW + ((IGR_ERASE, IGR_ERASE_END),)
+                                 + (((0x06009FC8, 0x0600A000),) if l1 else ()))):   # l1sweep.h's table
         bad = [hex(v) for v in f["lits"] if not allowed(v, own, extra)]
         need(not bad, f"{name} loads addresses outside itself and the allowed list: {bad}")
         out = [(op, hex(t)) for op, t in f["direct"] if not own[0] <= t < own[1]]
         need(not out, f"{name} branches outside itself: {out}")
         need(f["indirect"] == 0, f"{name} uses bsrf/braf")
         need(f["lits"], f"{name}: no literal found (objdump format changed?)")
-    print(f"check_igr: stub {s0:#x}..{s1:#x} (code {syms.get('___igr_code_end', s1) - s0} B + seal), staging {h0:#x}.."
-          f"{h1 + stage:#x}, {len(stub['lits'])}+{len(hook['lits'])} literals and every branch inside", flush=True)
+    if erase is not None:   # 0.2: the eraser (.igrerase) zeroes the window, then *(0x06000284): nothing else
+        e0, e1 = syms.get("___igr_erase_start", IGR_ERASE), syms.get("___igr_erase_end", IGR_ERASE_END)
+        bad = [hex(v) for v in erase["lits"] if v != 0x06000284]
+        need(not bad, f"eraser loads anything but the BIOS read vector 0x06000284: {bad}")
+        out = [(op, hex(t)) for op, t in erase["direct"] if not e0 <= t < e1]
+        need(not out, f"eraser branches outside itself: {out}")
+        need(erase["indirect"] == 0 and erase["lits"], "eraser: bsrf/braf, or no literal (objdump format changed?)")
+    print(f"check_igr: stub {s0:#x}..{s1:#x} (code {syms.get('___igr_code_end', s1) - s0} B + seal), hook {h1 - h0} B "
+          f"position-free, {len(stub['lits'])}+{len(hook['lits'])} literals and every branch inside", flush=True)
 
 
 CWX_TAIL, CWX_TAIL_END = 0x002FF000, 0x00300000   # menu/launcher/cwxplan.h OM_CWX_TAIL / _END
 # every address-like literal .cwxtail may load (menu/launcher/cwxtail.c): the IP's stack top, LWRAM's start, the two IP
 # work words, the SYS_CHGSCUIM vector, CCR, the IP entry, SYS_EXECDMP, the security-code cell, the BIOS read vector
 CHK_MAX = 400                                     # menu/launcher/chkai.h OM_CHK_MAX: Kai's block, staged after the stub
+CHK_GUARD = 76                                    # OM_CHK_GUARD: a JHL boot's cheat guard, staged after the block
 CWX_HW = frozenset({0x06002000, 0x00200000, 0x06000290, 0x060002B0, 0x06000344, 0xFFFFFE92, 0x06002100, 0x0600026C,
                     0x06002270, 0x06000284})
 
@@ -1258,6 +1347,142 @@ def check_chkai(syms: dict, body: bytes, kai_objs: dict, base: int = 0x00200000)
           "SH-2 model: 16/8-bit codes, enable code, rte back", flush=True)
 
 
+def check_igr_hook(syms: dict, body: bytes, base: int = 0x00200000) -> None:
+    """0.2 gate: the linked .igrhook and .igrerase, staged as om_igr_w_arm stages them (hook, then the stub and guard
+    images when the in-game reset is on, then Kai's block and its guard when cheats are) at two windows -- past a small
+    IP's end, and inside the IP's zero bytes (Grandia T-4507G: its AIP's data at 0x06006DC0..) -- run on the SH-2 model
+    from the security code's call to the BIOS read:
+    - in-game reset on, cheats off: the stub and guard go home, SYS_EXECDMP = the guard, the master is not touched;
+    - in-game reset off, cheats on: the stub home and SYS_EXECDMP are not touched; the block goes home, the guard goes
+      to OM_CHK_GUARD_HOME, the trapa's BIOS VBR slot = the guard (0.2: never the block), the master holds the trapa;
+    - both on; and a damaged block (its sum): no vector, no trapa, the in-game reset still armed;
+    and every run puts the cell 0x06002270 back, keeps r4-r7 and r15, leaves every byte of the window zero (the IP as
+    the BIOS loaded it) and ends in the BIOS read *(0x06000284) through the eraser."""
+    from omsat import sh2kai
+
+    def need(ok, why):
+        if not ok:
+            raise SystemExit(f"check_igr_hook FAILED: {why}")
+    names = ("___igr_hook_start", "___igr_hook_end", "___igr_stub_start", "___igr_stub_end", "___igr_guard_start",
+             "___igr_guard_end", "___igr_lma", "___igr_stub_lma", "___igr_erase_start", "___igr_erase_end",
+             "___igr_erase_lma", "_om_igr_hook", "___igr_data", "_om_igr_guard", "_om_igr_erase")
+    need(all(n in syms for n in names), "missing " + ", ".join(n for n in names if n not in syms))
+    h0, h1 = syms["___igr_hook_start"], syms["___igr_hook_end"]
+    s0, s1 = syms["___igr_stub_start"], syms["___igr_stub_end"]
+    g0, g1 = syms["___igr_guard_start"], syms["___igr_guard_end"]
+    e0, e1 = syms["___igr_erase_start"], syms["___igr_erase_end"]
+    need(e0 == IGR_ERASE and e1 <= IGR_ERASE_END and syms["_om_igr_erase"] == e0, "the eraser is not at OM_IGR_ERASE")
+    hook = body[syms["___igr_lma"] - base:syms["___igr_lma"] - base + (h1 - h0)]
+    erase = body[syms["___igr_erase_lma"] - base:syms["___igr_erase_lma"] - base + (e1 - e0)]
+    img = bytearray(body[syms["___igr_stub_lma"] - base:syms["___igr_stub_lma"] - base + (s1 - s0) + (g1 - g0)])
+    longs = lambda b: [int.from_bytes(b[i:i + 4], "big") for i in range(0, len(b), 4)]
+    be = lambda vs: b"".join((v & 0xFFFFFFFF).to_bytes(4, "big") for v in vs)
+    stub = longs(img[:s1 - s0])
+    stub[-1] = (IGR_SEAL - sum(stub[:-1])) & 0xFFFFFFFF                    # om_igr_seal
+    img[:s1 - s0] = be(stub)
+    igr_sum = sum(longs(img)) & 0xFFFFFFFF
+    place, master, read = 0x06002580, 0x06000914, 0x00001C90
+    TRAPA, VEC = 0xC307, 0x06000000 + 4 * 7            # 0.2: a JHL boot's trapa #7 (chkai.h OM_CHK_JHL_OPC)
+    blk = sh2kai.config(place, 0x224B, [(0x06078A5C, 0x0080, 1)])
+    grd = sh2kai.guard(place, sh2kai.block_sum(blk), master, 0x224B, len(blk) // 4)
+    blk_sum = sum(longs(blk + grd)) & 0xFFFFFFFF                          # the staging's sum: block and guard
+    D = syms["___igr_data"] - h0
+
+    def run(win, igr_on, cheats, damaged=False, igr_damaged=False):
+        """om_igr_w_arm's staging at `win`, then the hook from the security code's jsr"""
+        stage = bytearray(hook)
+        dat = [0] * 14                                                     # igr.c D_*
+        off = len(hook)
+        if igr_on:
+            dat[1], dat[2], dat[3] = (igr_sum + (1 if igr_damaged else 0)) & 0xFFFFFFFF, 1, win + off
+            stage += img
+            off += len(img)
+        if cheats:
+            dat[4:11] = [place, len(blk), (blk_sum + (1 if damaged else 0)) & 0xFFFFFFFF, master, TRAPA, VEC,
+                         sh2kai.GUARD_HOME]
+            dat[11] = win + off
+            stage += blk + grd
+            off += len(blk) + len(grd)
+        dat[12], dat[13], dat[0] = win, off // 4, win + (syms["_om_igr_hook"] - h0)
+        stage[D:D + 56] = be(dat)
+        need(win + len(stage) <= IGR_ERASE, f"window {win:#x}+{len(stage)} past the eraser")
+        m = sh2kai.Mem()
+        m.load(0x06000000, bytes(0x400))                                   # vectors, BIOS cells, the guard's home
+        m.load(0x06000900, bytes(0x100))                                   # the dispatcher (the master)
+        m.load(0x06001000, bytes(0x1000))                                  # a stack
+        m.load(0x06002000, bytes(0x8000))                                  # the IP (zero where the window lies)
+        m.load(0x46000910, bytes(0x10))                                    # the master line's associative purge
+        m.load(win, bytes(stage))
+        m.load(e0, erase)
+        m.load(0x06000284, read.to_bytes(4, "big"))
+        m.load(0x06002270, (win + D).to_bytes(4, "big"))                   # *(0x06002270) = the cell, D_CELL
+        m.load(master, (0x224B).to_bytes(2, "big"))
+        cpu = sh2kai.Cpu(m)
+        regs = [0x11111111 * i for i in range(15)]
+        cpu.r[:15] = list(regs)
+        cpu.r[15] = 0x06001F00
+        cpu.pc = m.rd(m.rd(0x06002270, 4), 4)                              # the security code's mov.l @r2,r2; jsr
+        m.writes.clear()
+        cpu.run(read, steps=40000)
+        need(all(cpu.r[i] == regs[i] for i in (4, 5, 6, 7)) and cpu.r[15] == 0x06001F00,
+             "r4-r7 or r15 not as the security code left them")
+        need(m.rd(0x06002270, 4) == 0x06000284, "the security-code cell not put back")
+        left = [hex(win + i) for i in range(len(stage)) if m.rd(win + i, 1)]
+        need(not left, f"the window at {win:#x} not zero again before the BIOS read: {left[:4]}")
+        need(bytes(m.rd(e0 + i, 1) for i in range(len(erase))) == erase, "the eraser wrote over itself")
+        w = m.writes
+        ok = ((win, win + len(stage)), (s0, s1), (g0, g1), (0x0600026C, 0x06000270), (0x06002270, 0x06002274),
+              (place, place + len(blk)), (sh2kai.GUARD_HOME, sh2kai.GUARD_HOME + len(grd)), (VEC, VEC + 4),
+              (master, master + 2), (0x46000910, 0x46000920), (0x06001E00, 0x06001F00))   # .. the hook's pushes
+        stray = [hex(x[0]) for x in w if not any(a <= x[0] and x[0] + x[1] <= b for a, b in ok)]
+        need(not stray, f"writes outside the window, the homes, the cells and the stack: {stray[:4]}")
+        disp = [x for x in w if 0x06000900 <= x[0] < 0x06000A00]
+        purge = [i for i, x in enumerate(w) if 0x40000000 <= x[0] < 0x48000000]
+        if cheats and not damaged:
+            blk_w = [i for i, x in enumerate(w) if place <= x[0] < place + len(blk)]
+            grd_w = [i for i, x in enumerate(w) if sh2kai.GUARD_HOME <= x[0] < sh2kai.GUARD_HOME + len(grd)]
+            vec_w = [i for i, x in enumerate(w) if x[0] == VEC and x[1] == 4]
+            tr_w = [i for i, x in enumerate(w) if x[0] == master and x[1] == 2]
+            need(blk_w and grd_w and vec_w and tr_w and max(blk_w) < min(grd_w) and max(grd_w) < vec_w[0] < tr_w[0],
+                 "cheats: not block, guard, vector, then trapa")
+            need(len(purge) == 1 and purge[0] > tr_w[0] and w[purge[0]][0] == 0x46000910,
+                 "cheats: not one purge of the master's line, after the trapa")
+            need([(x[0], x[1]) for x in disp] == [(master, 2)], "cheats: a write in the dispatcher besides the trapa")
+        else:
+            need(not disp and not purge, "no cheats armed, yet the dispatcher or a cache line was written")
+        return m
+    n_all = (h1 - h0) + len(img) + len(blk) + len(grd)
+    try:
+        for win in ((IGR_ERASE - n_all) & ~3, (0x06009010 - n_all) & ~3):   # past an IP's end; Grandia's zero run
+            m = run(win, True, False)
+            need(m.rd(0x0600026C, 4) == syms["_om_igr_guard"], "IGR on: SYS_EXECDMP is not the guard")
+            need(m.rd(s0, 4) == stub[0] and m.rd(s1 - 4, 4) == stub[-1], "IGR on: the stub did not go home")
+            need(m.rd(master, 2) == 0x224B and m.rd(VEC, 4) == 0, "cheats off: the master or vector 7 changed")
+            m = run(win, False, True)
+            need(m.rd(0x0600026C, 4) == 0 and m.rd(s0, 4) == 0 and m.rd(g0, 4) == 0,
+                 "IGR off: the stub, the guard or SYS_EXECDMP was written")
+            need(bytes(m.rd(place + i, 1) for i in range(len(blk))) == blk, "cheats on: the block did not go home")
+            need(bytes(m.rd(sh2kai.GUARD_HOME + i, 1) for i in range(len(grd))) == grd,
+                 "cheats on: the guard did not go home")
+            need(m.rd(VEC, 4) == sh2kai.GUARD_HOME and m.rd(master, 2) == TRAPA and m.rd(0x06000014, 4) == 0,
+                 "cheats on: vector 7 is not the guard, no trapa #7, or vector 5 written")
+            m = run(win, True, True)
+            need(m.rd(0x0600026C, 4) == syms["_om_igr_guard"] and m.rd(master, 2) == TRAPA, "both on: one is missing")
+            m = run(win, True, True, damaged=True)
+            need(m.rd(master, 2) == 0x224B and m.rd(VEC, 4) == 0, "a damaged block still armed the trapa")
+            need(m.rd(0x0600026C, 4) == syms["_om_igr_guard"], "a damaged block disarmed the in-game reset")
+            m = run(win, True, True, igr_damaged=True)
+            need(m.rd(0x0600026C, 4) == 0, "a damaged in-game-reset staging still set SYS_EXECDMP")
+            need(m.rd(VEC, 4) == sh2kai.GUARD_HOME and m.rd(master, 2) == TRAPA,
+                 "a damaged IGR staging stopped the cheats")
+    except sh2kai.Stop as e:
+        raise SystemExit(f"check_igr_hook FAILED: the linked hook stopped on the SH-2 model: {e}")
+    print(f"check_igr_hook: the linked hook on the SH-2 model at two windows (past an IP's end; inside its zero bytes) -- "
+          f"IGR alone, cheats alone, both, a damaged block, a damaged IGR staging; block, vector, trapa, purge in that "
+          f"order, no other dispatcher write; registers and the cell kept, the window zero again, ends in the BIOS read",
+          flush=True)
+
+
 def check_lorb(syms: dict, obj: Path) -> None:
     """lorb.c draws the page of a launch that failed at or after step 9, when High Work RAM is gone: it, what it calls
     and what those call (uifont.c, om_fmt.c, lgap.c) must be in Low Work RAM, never in .lui (launcher.ld)."""
@@ -1275,6 +1500,12 @@ def check_lorb(syms: dict, obj: Path) -> None:
     print(f"check_lorb: lorb.o, its callees and theirs outside .lui", flush=True)
 
 
+# launcher files compiled -Os for room (Aether 0.2, the cheat variants): pgsrun.c, the save swap, is SD-bound (its time
+# is Satiator commands: test_pgscost/test_lgpace give the same counts and model times at -O2 and -Os) and the popup
+# already runs the same file -Os (POP_LAUNCHER)
+LAUNCHER_OS = frozenset({"pgsrun.c"})
+
+
 def build_launcher(l1: bool = False) -> Path:
     """LAUNCHER.BIN: SGL-free LWRAM program (spec §7.1). Body linked at 0x00200000 by menu/launcher/launcher.ld;
     file = 4 KB OMSATLNC header (tools/omsat/lnchhdr.py) + body.
@@ -1287,7 +1518,8 @@ def build_launcher(l1: bool = False) -> Path:
     _fresh(out)
     srcs = [*sorted(LAUNCHER.glob("*.c")), MSRC / "om_fmt.c", MSRC / "handoff.c", MSRC / "msgfmt.c", MSRC / "padgest.c",
             MSRC / "isodir.c", MSRC / "bupfile.c", MSRC / "sdwrite.c", MSRC / "pgsplan.c", MSRC / "gameid.c",
-            MSRC / "frcgap.c", MSRC / "savegen.c", MSRC / "impscan.c", MSRC / "cheatpak.c", MSRC / "marquee.c",
+            MSRC / "frcgap.c", MSRC / "savegen.c", MSRC / "impscan.c", MSRC / "cheatpak.c", MSRC / "cheatfile.c",
+            MSRC / "marquee.c",
             MSRC / "loadbg.c", MSRC / "bootanim.c", MSRC / "uifont.c", MSRC / "uifont_data.c", MSRC / "biglogo.c",
             MSRC / "logoblend.c", MSRC / "yield.c",
             SAT / "satiator.c", *sorted((LAUNCHER / "kai").glob("*.s"))]
@@ -1300,7 +1532,9 @@ def build_launcher(l1: bool = False) -> Path:
     # first SD writer through Task 21's helper, its planner, the slot folders, and the gap's time bound (lgap.c);
     # savegen.c: M6 Task 24b, the add-only save folders' reader rule (the menu's slot status links it too)
     # yield.c: sdwrite.c's reads offer the menu's start-up screen a frame (yield.h); never set in the launcher
-    objs = _compile(srcs, out, LCFLAGS + ["-DOM_CD_DIAG"] + (["-DOM_L1_HARNESS"] if l1 else []))   # cdblk.c's error-screen registers
+    lflags = LCFLAGS + ["-DOM_CD_DIAG"] + (["-DOM_L1_HARNESS"] if l1 else [])   # cdblk.c's error-screen registers
+    objs = _compile([s for s in srcs if s.name not in LAUNCHER_OS], out, lflags)
+    objs += _compile([s for s in srcs if s.name in LAUNCHER_OS], out, lflags + ["-Os"])
     elf = out / "launcher.elf"
 
     def link(bss_base: int, probe: int) -> None:
@@ -1318,9 +1552,10 @@ def build_launcher(l1: bool = False) -> Path:
     body = (out / "body.bin").read_bytes()
     check_launcher(nm_symbols(elf), hop_facts(hop), body, libc_sys=libc_sys, l1=l1)
     igr = {sec: subprocess.run([PFX + "objdump", "-d", "-j", sec, str(elf)], check=True, capture_output=True,
-                               text=True).stdout for sec in (".igrstub", ".igrhook")}
-    (out / "igr.dis").write_text(igr[".igrstub"] + igr[".igrhook"])
-    check_igr(nm_symbols(elf), igr_facts(igr[".igrstub"]), igr_facts(igr[".igrhook"]))
+                               text=True).stdout for sec in (".igrstub", ".igrhook", ".igrerase")}
+    (out / "igr.dis").write_text(igr[".igrstub"] + igr[".igrhook"] + igr[".igrerase"])
+    check_igr(nm_symbols(elf), igr_facts(igr[".igrstub"]), igr_facts(igr[".igrhook"]), l1=l1,
+              erase=igr_facts(igr[".igrerase"]))
     cwx = subprocess.run([PFX + "objdump", "-d", "-j", ".cwxtail", str(elf)], check=True, capture_output=True,
                          text=True).stdout
     (out / "cwx.dis").write_text(cwx)
@@ -1340,6 +1575,7 @@ def build_launcher(l1: bool = False) -> Path:
         run([PFX + "objcopy", "-O", "binary", "-j", ".text", o, out / f"kai_alone_{s_}.bin"])
         kai[sym] = (out / f"kai_alone_{s_}.bin").read_bytes()
     check_chkai(syms, body, kai)
+    check_igr_hook(syms, body)
     check_lorb(syms, out / "launcher_lorb.o")
     (out / "LAUNCHER.BIN").write_bytes(make_header(body) + body)
     heap = syms["__heap_end"] - syms["__heap_start"]

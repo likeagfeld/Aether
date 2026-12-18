@@ -16,7 +16,8 @@ def test_loader_compat_shape():
     assert j["games"], "seeded from Kai's list: at least the JHL-only titles"
     for g in j["games"]:
         assert g["loader"] in ("jhl", "cwx", "bad") and g["region"] in tuple("JTUEB*")
-        assert 1 <= len(g["product"]) <= 10 and g["note"]
+        # an IP product is at most 10 characters; our own rows may name a GAMES.DB key instead ("700-0012-PM")
+        assert 1 <= len(g["product"]) <= (12 if "source" in g else 10) and g["note"]
     assert {g["product"] for g in j["games"] if g["loader"] == "jhl"}, "no JHL-only title found"
 
 

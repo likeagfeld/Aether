@@ -12,7 +12,7 @@ namespace VibeMenuCardManager.Cli;
 public static class Program
 {
     public const string Usage =
-        "Aether Card Manager 0.1\n" +
+        "Aether Card Manager " + Core.About.Credits.Version + "\n" +
         "usage: vmcm header <image.cue|.iso>     print the disc's System ID and its game id\n" +
         "       vmcm notice                      print NOTICE.txt (third-party attributions for a packaged release)\n" +
         "       vmcm scan <card-root> --gamesdb <GAMES.DB> --out <dir> [--allow-fixed]   write <dir>/LIBRARY.IDX (SPEC 5.4)\n" +
@@ -192,6 +192,18 @@ public static class Program
         foreach (var k in new[] { "iso", "launcher", "data", "vrtiles" })
             if (!opt.ContainsKey(k)) { err.WriteLine($"install: --{k} is required"); return 2; }
         if (Guard(a[1], allowFixed, systemVolumes, err, out int grc) is not CardTarget t) return grc;
+        // omsat.install's rule: only a GAMES.DB the card build filled (Compat.Filled) -- a raw build/db one makes every
+        // disc "CWX (auto)" on the console. This command copies --data as given; Update card always builds its own.
+        string gdbPath = Path.Combine(opt["data"], "GAMES.DB");
+        if (File.Exists(gdbPath))
+        {
+            bool filled;
+            try { filled = Compat.Filled(File.ReadAllBytes(gdbPath)); }
+            catch (Exception e) when (e is Core.Formats.FormatException or ArgumentException or IndexOutOfRangeException)
+            { err.WriteLine($"GAMES.DB does not read ({e.Message}): build it for this card with omsat.cardbuild"); return 1; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { err.WriteLine($"install failed: {e.Message}"); return 1; }
+            if (!filled) { err.WriteLine("GAMES.DB has no loader rules: build it for this card with omsat.cardbuild"); return 1; }
+        }
         try
         {
             var r = Installer.Install(a[1], new InstallSources(opt["iso"], opt["launcher"], opt["data"], opt["vrtiles"],

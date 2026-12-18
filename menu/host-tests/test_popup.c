@@ -1,0 +1,182 @@
+/* menu/host-tests/test_popup.c -- the real menu/app/popup.c reading its overlays out of the menu's disc image on the
+ * fake card (sd.c over fake_satiator): POPUP.BIN, and DIAG.BIN, the diagnostics' own overlay (0.2: moved out of
+ * POPUP.BIN for room). A disc without DIAG.BIN, or with another build's, names it and returns at once -- the screen
+ * is never entered; a good one runs with its .bss zeroed; POPUP.BIN is read back after it (the two share OM_LW_LBG).
+ * The LWRAM window and its cache-through alias are one host memory mapped at both addresses. BSD-3-Clause. */
+#define _GNU_SOURCE
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include "th.h"
+#include "om_fmt.h"
+#include "omlayout.h"
+#include "popup.h"
+
+void om_audio_tick(void) {}
+
+static char root[] = "/tmp/omsat_popup_XXXXXX";
+static int s_diag_runs;
+static uint8_t s_diag_area;
+static void diag_entry(const om_pop_diag_req *q) { s_diag_runs++; s_diag_area = q->area; }
+static int s_setup_runs;
+static int setup_entry(const om_pop_setup_req *q) { (void)q; s_setup_runs++; return 1; }
+static int p_open(const om_pop_req *r, char *why, uint32_t cap) { (void)r; (void)why; (void)cap; return 0; }
+static uint32_t p_key(uint16_t a, uint16_t b) { (void)a; (void)b; return OM_POP_CLOSED; }
+static void p_draw(uint16_t a, uint32_t b) { (void)a; (void)b; }
+static void p_close(void) {}
+
+#define BSS_LEN 64u
+/* an overlay image as sbuild links one: the header first, then bytes; .bss right after the file */
+static uint32_t image(uint8_t *b, const char *magic, uint32_t len, int diag)
+{
+    om_pop_hdr h;
+    uint32_t i;
+    memset(&h, 0, sizeof h);
+    memcpy(h.magic, magic, 8);
+    h.version = OM_POP_VERSION;
+    h.img_len = len;
+    h.bss_start = OM_LW_LBG + len;
+    h.bss_end = h.bss_start + BSS_LEN;
+    if (diag) { h.diag = diag_entry; h.setup = setup_entry; }   /* 0.2: the setup run is DIAG.BIN's too */
+    else { h.open = p_open; h.key = p_key; h.draw = p_draw; h.close = p_close; }
+    for (i = 0; i < len; i++) b[i] = (uint8_t)(i * 7u + (uint8_t)magic[5]);
+    memcpy(b, &h, sizeof h);
+    return om_crc32(0, b, len);
+}
+
+static void put_rec(uint8_t *r, const char *name, uint32_t lba, uint32_t size, int dir)
+{
+    uint32_t nl = (uint32_t)strlen(name), rl = 33u + nl + ((33u + nl) & 1u);
+    memset(r, 0, rl);
+    r[0] = (uint8_t)rl;
+    om_put32(r + 6, lba);
+    om_put32(r + 14, size);
+    r[25] = dir ? 2u : 0u;
+    r[32] = (uint8_t)nl;
+    memcpy(r + 33, name, nl);
+}
+
+static uint8_t s_pop[6000], s_diag[3000];
+static uint32_t s_pop_crc, s_diag_crc;
+
+/* /autoboot.iso: PVD, the root directory, POPUP.BIN, and DIAG.BIN when diag */
+static void put_iso(int diag)
+{
+    static uint8_t iso[40 * 2048];
+    uint8_t *d = iso + 18 * 2048;
+    uint32_t p = 0;
+    char path[600];
+    FILE *f;
+    memset(iso, 0, sizeof iso);
+    iso[16 * 2048] = 1;
+    memcpy(iso + 16 * 2048 + 1, "CD001", 5);
+    put_rec(iso + 16 * 2048 + 156, "\0", 18, 2048, 1);
+    put_rec(d + p, "\0", 18, 2048, 1); p += d[p];
+    put_rec(d + p, "\1", 18, 2048, 1); p += d[p];
+    put_rec(d + p, "POPUP.BIN;1", 20, sizeof s_pop, 0); p += d[p];
+    if (diag) put_rec(d + p, "DIAG.BIN;1", 24, sizeof s_diag, 0);
+    memcpy(iso + 20 * 2048, s_pop, sizeof s_pop);
+    memcpy(iso + 24 * 2048, s_diag, sizeof s_diag);
+    snprintf(path, sizeof path, "%s/autoboot.iso", root);
+    f = fopen(path, "wb");
+    CHECK(f != NULL);
+    if (!f) exit(2);
+    fwrite(iso, 1, sizeof iso, f);
+    fclose(f);
+}
+
+static uint8_t *lw(void) { return (uint8_t *)(uintptr_t)OM_LW_LBG; }
+
+int main(void)
+{
+    static uint8_t scratch[16384];
+    char why[64], path[600];
+    uint32_t pg = OM_LW_LBG & ~0xFFFu, len = ((OM_LW_LBG + OM_LW_LBG_MAX - pg) + 0xFFFu) & ~0xFFFu, i;
+    int fd = memfd_create("lw", 0), bad;
+    CHECK(fd >= 0 && ftruncate(fd, len) == 0);
+    CHECK(mmap((void *)(uintptr_t)pg, len, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED_NOREPLACE, fd, 0)
+          == (void *)(uintptr_t)pg);
+    CHECK(mmap((void *)(uintptr_t)OM_CT(pg), len, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED_NOREPLACE, fd, 0)
+          == (void *)(uintptr_t)OM_CT(pg));
+    if (th_fail) return 1;
+    CHECK(mkdtemp(root) != NULL);
+    setenv("FAKE_SD_ROOT", root, 1);
+    s_pop_crc = image(s_pop, OM_POP_MAGIC, sizeof s_pop, 0);
+    s_diag_crc = image(s_diag, OM_DIAG_MAGIC, sizeof s_diag, 1);
+    om_pop_crc = s_pop_crc;
+    om_diag_crc = s_diag_crc;
+
+    /* no menu disc image on the card at all: named, never entered */
+    s_diag_runs = 0;
+    CHECK_INT(om_pop_diag_ready(scratch, why, sizeof why), OM_POP_E_NONE);
+    CHECK_STR(why, "No DIAG.BIN on the menu's disc");
+    CHECK_INT(om_pop_diag(1, scratch, sizeof scratch), OM_POP_E_BUILD);
+    CHECK_INT(s_diag_runs, 0);
+
+    /* a disc without DIAG.BIN (POPUP.BIN alone): the same line, at once; POPUP.BIN still loads */
+    put_iso(0);
+    CHECK_INT(om_pop_diag_ready(scratch, why, sizeof why), OM_POP_E_NONE);
+    CHECK_STR(why, "No DIAG.BIN on the menu's disc");
+    CHECK_INT(om_pop_diag(1, scratch, sizeof scratch), OM_POP_E_BUILD);
+    CHECK_INT(s_diag_runs, 0);
+    CHECK_INT(om_pop_ready(scratch), 0);
+    CHECK(!memcmp(lw(), OM_POP_MAGIC, 8));
+
+    /* DIAG.BIN of another build (the menu's CRC word is not its): named, never entered */
+    put_iso(1);
+    om_diag_crc = s_diag_crc ^ 1u;
+    CHECK_INT(om_pop_diag_ready(scratch, why, sizeof why), OM_POP_E_BUILD);
+    CHECK_STR(why, "DIAG.BIN is another build's");
+    CHECK_INT(om_pop_diag(1, scratch, sizeof scratch), OM_POP_E_BUILD);
+    CHECK_INT(s_diag_runs, 0);
+
+    /* this build's DIAG.BIN: loaded over POPUP.BIN, its .bss zeroed, run once with the area */
+    om_diag_crc = s_diag_crc;
+    memset(lw() + sizeof s_diag, 0xA5, BSS_LEN);
+    CHECK_INT(om_pop_diag_ready(scratch, why, sizeof why), 0);
+    CHECK_STR(why, "");
+    for (bad = 0, i = 0; i < BSS_LEN; i++) bad += lw()[sizeof s_diag + i] != 0;
+    CHECK_INT(bad, 0);
+    CHECK_INT(om_pop_diag(2, scratch, sizeof scratch), 0);
+    CHECK_INT(s_diag_runs, 1);
+    CHECK_INT(s_diag_area, 2);
+    CHECK(!memcmp(lw(), OM_DIAG_MAGIC, 8));
+    CHECK_INT(om_pop_diag_ready(scratch, why, sizeof why), 0);     /* still intact: used as it is */
+
+    /* POPUP.BIN after it: read back (the region holds DIAG.BIN) and a popup opens; DIAG.BIN's run refused then */
+    CHECK_INT(om_pop_ready(scratch), 0);
+    CHECK(!memcmp(lw(), OM_POP_MAGIC, 8));
+    CHECK_INT(om_pop_diag(1, scratch, sizeof scratch), OM_POP_E_BUILD);
+    CHECK_INT(s_diag_runs, 1);
+    {
+        om_pop_req r;
+        memset(&r, 0, sizeof r);
+        CHECK_INT(om_pop_open(&r, scratch, why, sizeof why), 0);
+        CHECK_INT(om_pop_diag_ready(scratch, why, sizeof why), OM_POP_E_BUILD);   /* not while a popup is open */
+        CHECK(om_pop_key(0, 0) & OM_POP_CLOSED);
+    }
+
+    /* the console setup run: DIAG.BIN's (read over POPUP.BIN), never POPUP.BIN's */
+    {
+        om_pop_setup_req q;
+        memset(&q, 0, sizeof q);
+        q.arena = scratch; q.arena_cap = sizeof scratch; q.games = 10;
+        CHECK_INT(om_pop_setup(&q, 0), 1);
+    }
+    CHECK_INT(s_setup_runs, 1);
+    CHECK(!memcmp(lw(), OM_DIAG_MAGIC, 8));
+    put_iso(0);
+    om_pop_ready(scratch);
+    {
+        om_pop_setup_req q;
+        memset(&q, 0, sizeof q);
+        q.arena = scratch; q.arena_cap = sizeof scratch; q.games = 10;
+        CHECK(om_pop_setup(&q, 0) < 0);                            /* no DIAG.BIN: refused, at once */
+    }
+    CHECK_INT(s_setup_runs, 1);
+    snprintf(path, sizeof path, "%s/autoboot.iso", root);
+    unlink(path);
+    rmdir(root);
+    printf("test_popup: %d passed, %d failed\n", th_pass, th_fail);
+    return th_fail || !th_pass;
+}

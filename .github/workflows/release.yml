@@ -29,9 +29,9 @@ on:
       version:
         description: "Version string for the package file names (Credits.Version; do not bump without the user's say-so)"
         required: false
-        default: "0.1"
+        default: "0.2"
       release_tag:
-        description: "Optional: an existing or new GitHub Release tag (e.g. v0.1) to attach every package and SHA256SUMS.txt to; empty = artifacts only"
+        description: "Optional: an existing or new GitHub Release tag (e.g. v0.2) to attach every package and SHA256SUMS.txt to; empty = artifacts only"
         required: false
         default: ""
       final:

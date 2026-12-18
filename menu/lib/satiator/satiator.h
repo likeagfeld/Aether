@@ -165,8 +165,19 @@ satiator_cart_header_t *s_find_cartridge(void);
 /* hardware 2026-11-27 (HANG in exec_cmd's CMOK wait on a close and on a write_buffer, SAROO card): what every exec_cmd
  * did, for the hang watchdog's SAT row (menu/app/hang.c): ok counts completed commands, tmo timed-out ones (each
  * SAT_HIRQ_WAIT_CAP polls, a data phase's DRDY wait included), tmo_cmd the CR1 word of the last timeout, max_polls/max_cmd the longest
- * wait that completed and its CR1 word. Local change (UPSTREAM.md). */
-typedef struct { uint32_t ok, tmo, max_polls; uint16_t tmo_cmd, max_cmd; } s_diag_t;
+ * wait that completed and its CR1 word. busy (hardware 2026-11-27, a 477 GB card holding one command ~2.5 s): the CR1
+ * word of the command whose wait is running now, 0 once it answered -- the V-blank hook reads it (stall.h), so a wait
+ * is the card's time, not a hang. A timeout leaves it set until the next answer (so the time after it still shows as
+ * stuck); the data phase's DRDY wait does not set it. Local change (UPSTREAM.md). */
+typedef struct { uint32_t busy, ok, tmo, max_polls; uint16_t tmo_cmd, max_cmd; } s_diag_t;   /* busy first: @Rn stores */
 extern volatile s_diag_t s_diag;
+
+/* 0.2 local change (UPSTREAM.md; the launcher's full-speed eye, menu/launcher/lgread.h): while it is set, exec_cmd's two
+ * HIRQ waits (CMOK, then the caller's bit) call it every SAT_WAIT_POLLS (256) polls with the HIRQ register and the bit the
+ * wait is for, so a caller can work in the time the CPU only waits for the card. It must issue no Satiator command and
+ * return soon after (*hirq & bit) is set. NULL (the default, the menu): one load and a branch every SAT_WAIT_POLLS
+ * polls. The poll cap SAT_HIRQ_WAIT_CAP still counts polls, so a wait's wall-clock cap grows by the hook's time. */
+extern void (*s_wait_fn)(volatile uint16_t *hirq, uint16_t bit);
+#define SAT_WAIT_POLLS 256u
 
 #endif // _SATIATOR_H

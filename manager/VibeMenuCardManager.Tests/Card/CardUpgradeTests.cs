@@ -15,7 +15,7 @@ public class CardUpgradeTests
     static byte[] WithBuild(byte[] iso, string build)
     {
         var s = System.Text.Encoding.Latin1.GetString(iso);
-        int at = s.IndexOf("Aether 0.1 test", StringComparison.Ordinal), n = "Aether 0.1 test".Length;
+        int at = s.IndexOf("Aether 0.2 test", StringComparison.Ordinal), n = "Aether 0.2 test".Length;
         if (at < 0) { at = s.IndexOf("VibeMenu 0.1 test", StringComparison.Ordinal); n = "VibeMenu 0.1 test".Length; }   // a pre-rename card's
         return [.. iso.Take(at), .. System.Text.Encoding.ASCII.GetBytes(build), .. iso.Skip(at + n)];
     }

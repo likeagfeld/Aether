@@ -60,6 +60,14 @@ int om_bup_prefer(const uint8_t *a, const char *fa, const uint8_t *b, const char
 /* The launcher's error-screen line: "BRAM: NOT FORMATTED", "BRAM: FULL", ... for the codes above, else
  * "BRAM: <op> FAILED rc=<rc>". Always NUL-terminated within cap. */
 void om_bup_msg(char *out, uint32_t cap, const char *op, int rc);
+/* Issue #2 (a false "unformatted" from BUP_Stat): a device's first OM_BUP_RAW bytes as read straight from it, twice
+ * (bram.h om_bram_raw_blank). A formatted device starts with "BackUpRam Format" four times in its first 64 data bytes
+ * (measured this session: the BIOS's own format in Mednafen's 32 KB .bkr and 512 KB .bcr images, which hold the data
+ * bytes only); on the bus the internal memory's data bytes sit on every other address. 1 only when both reads are
+ * identical and the signature is in none of three layouts -- the odd bytes, the even bytes, every byte -- with 4 or
+ * more of a copy's 16 characters in place counting as present. Anything else (0) means: never format. */
+#define OM_BUP_RAW 128u
+int om_bup_raw_blank(const uint8_t a[OM_BUP_RAW], const uint8_t b[OM_BUP_RAW]);
 /* The BIOS Memory Manager's "Size" of a record (TechBulletins #9: ceil((bytes + 32) / 64)) */
 uint32_t om_bup_mm_size(uint32_t bytes);
 #endif

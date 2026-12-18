@@ -44,6 +44,7 @@ int om_launch_open(om_launch_ld *ld, const om_launch_bufs *b, om_launch_info *li
     if ((rc = om_sd_size(OM_PATH_LAUNCHER, &ld->size)) < 0) return rc;
     if (ld->size < OM_LNCH_HDR) return OM_E_SHORT;
     if ((ld->fd = om_sd_open(OM_PATH_LAUNCHER)) < 0) { rc = ld->fd; ld->fd = -1; return rc; }
+    ld->at = 0;                                           /* read in order from here: no seek a piece */
     return OM_OK;
 }
 
@@ -55,7 +56,7 @@ int om_launch_read(om_launch_ld *ld, const om_launch_bufs *b, om_launch_info *li
     if (ld->hdr_got < OM_LNCH_HDR) {                     /* the 4 KB header first, in the same steps */
         n = OM_LNCH_HDR - ld->hdr_got;
         if (n > chunk) n = chunk;
-        if ((rc = om_sd_read_at(ld->fd, ld->hdr_got, b->hdr + ld->hdr_got, n)) != 0) {
+        if ((rc = om_sd_read_seq(ld->fd, &ld->at, ld->hdr_got, b->hdr + ld->hdr_got, n)) != 0) {
             om_launch_abort(ld);
             return rc;
         }
@@ -73,7 +74,7 @@ int om_launch_read(om_launch_ld *ld, const om_launch_bufs *b, om_launch_info *li
     if (n > chunk) n = chunk;
     if (n) {
         li->clobbered = 1;
-        if ((rc = om_sd_read_at(ld->fd, OM_LNCH_HDR + ld->done, b->body + ld->done, n)) != 0) {
+        if ((rc = om_sd_read_seq(ld->fd, &ld->at, OM_LNCH_HDR + ld->done, b->body + ld->done, n)) != 0) {
             om_launch_abort(ld);
             return rc;
         }

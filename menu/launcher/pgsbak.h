@@ -1,11 +1,12 @@
 /* menu/launcher/pgsbak.h -- M6 Task 24 (contract/SPEC.md §5.17, "Import" and "BRAM backup"): the copy-only import of
  * Pseudo Saturn Kai's and Satiator Rings' per-game save folders, run when the user asks, and the always-on, copy-only,
- * dated BRAM backup taken before every launch. Both run in LAUNCHER.BIN, in API mode, inside the save-swap arena
- * (pgsrun.h's om_pgs_env), never in the in-game reset (the IGR path does no SD write; progress.md 2026-11-20).
+ * dated BRAM backup taken before every launch. The backup runs in LAUNCHER.BIN, in API mode, inside the save-swap arena
+ * (pgsrun.h's om_pgs_env), the import in POPUP.BIN; neither in the in-game reset (the IGR path does no SD write;
+ * progress.md 2026-11-20).
  * Portable: test_pgsbak.c runs both over fake_bram.c and fake_satiator.c with a power cut after every mutating call.
  *
- * IMPORT (fix round 1, user decision 2026-11-21: optional, never automatic -- Settings > Import saves hands off with
- * OM_HO_IMPORT and no game; lseq.c om_run_import shows its progress and result, then resets to Aether). Every "*.BUP"
+ * IMPORT (fix round 1, user decision 2026-11-21: optional, never automatic; 0.2: run in Manage saves' popup, POPUP.BIN,
+ * pop/psave.c, which links this file -- LAUNCHER.BIN shows no import screen). Every "*.BUP"
  * under Kai's /SAVES/BRAM/<folder>/ (slot 0) and <folder>/0n/ (slots 1-9; cafe-alpha pseudo_bram.c:674-684,
  * PSEUDO_BRAM_FOLDER pseudo_bram_common.h:24) and under Rings' /satiator-saves/<game id>/ (slot 0) and
  * /satiator-saves/[SLOTnn]/<game id>/ (slots 1-9; retrohead satiator-rings save_functions.c getPathForGameId) is COPIED
@@ -77,13 +78,17 @@ typedef struct {
 } om_pgs_imp;
 /* a save over 32 KB (whatever its size) is copied cart-only into <folder>[/0n]/CART/, in pieces, and
  * counted in cart -- never skipped.
- * user decision 2026-11-21: run only when the user asks (Settings > Import, hand-off OM_HO_IMPORT).
+ * user decision 2026-11-21: run only when the user asks (Manage saves' import, om_pgs_import_pick).
  * 0 always (a failure is r->rc); notice: "" or "IMPORT STOPPED rc=<n>". Uses e's lib/work buffers for its name lists
  * (it makes no backup-library call), ents, rec, chk and scr. */
 int om_pgs_import(const om_pgs_env *e, om_pgs_imp *r, char notice[OM_PGS_NOTICE]);
-/* the import of the games ticked in the picker -- IMPORT.SEL (impscan.h) checked against gid ("SEL<crc>",
- * the hand-off's); absent, damaged or stale: r->rc and notice, nothing imported. The file is removed after a run. */
-int om_pgs_import_sel(const om_pgs_env *e, const char *gid, om_pgs_imp *r, char notice[OM_PGS_NOTICE]);
+/* the import of the games ticked in the picker, run in the menu (Manage Saves' popup): sel/len the picked list in memory, in
+ * IMPORT.SEL's form (impscan.h om_isel_fmt; no file is read or written for it), work the import's tables
+ * (OM_PGS_IMP_WORK bytes, 4-aligned) -- the import then never touches e->lib or e->work, which the save manager has
+ * given to the backup library. 0 always (a failure is r->rc) */
+#define OM_PGS_IMP_WORK 58368u
+int om_pgs_import_pick(const om_pgs_env *e, void *work, const char *sel, uint32_t len, om_pgs_imp *r,
+                       char notice[OM_PGS_NOTICE]);
 /* The import's live progress (hardware 2026-11-24: "IMPORT: MK-81042" sat for minutes with nothing moving). Totals
  * are 0 when unknown. games: the picked games the picker's scan (impscan.h) finds; saves: the *.BUP files that scan
  * counts in them, done as each source folder is merged (clamped to the total); file_*: the save being copied or

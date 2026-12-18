@@ -42,14 +42,23 @@ int om_sd_open(const char *path)
     return fd < 0 ? om_sd_err(fd) : fd;
 }
 
-int om_sd_read_at(int fd, uint32_t off, void *dst, uint32_t len)
+int om_sd_trip_probe(void)
+{
+    uint32_t n;
+    int t = om_sd_size(OM_TRIP_MARK, &n) == 0;           /* relative: the working folder */
+    s_chdir(om_sd_path("/"));
+    return t;
+}
+
+int om_sd_read_seq(int fd, uint32_t *at, uint32_t off, void *dst, uint32_t len)
 {
     uint8_t *p = (uint8_t *)dst;
-    uint32_t got = 0;
+    uint32_t got = 0, want = *at;
     int r;
+    *at = OM_SD_AT_NONE;
     if (((uintptr_t)dst) & 3)
         return OM_E_FIELD;
-    if ((r = s_seek(fd, (int)off, C_SEEK_SET)) < 0)
+    if (want != off && (r = s_seek(fd, (int)off, C_SEEK_SET)) < 0)
         return om_sd_err(r);
     while (got < len) {
         uint32_t n = len - got > S_MAXBUF ? S_MAXBUF : len - got;
@@ -59,7 +68,14 @@ int om_sd_read_at(int fd, uint32_t off, void *dst, uint32_t len)
         if (r == 0) return OM_E_SHORT;
         got += (uint32_t)r;
     }
+    *at = off + len;
     return 0;
+}
+
+int om_sd_read_at(int fd, uint32_t off, void *dst, uint32_t len)
+{
+    uint32_t at = OM_SD_AT_NONE;
+    return om_sd_read_seq(fd, &at, off, dst, len);
 }
 
 int om_sd_read_all(const char *path, void *dst, uint32_t cap, uint32_t *len)

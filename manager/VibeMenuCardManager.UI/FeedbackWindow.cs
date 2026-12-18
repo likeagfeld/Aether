@@ -352,12 +352,13 @@ public sealed class FeedbackWindow : Window
         _ => "",
     };
 
-    /// <param name="aetherVersion">the version installed on the open card, else null (the bundled one is reported).</param>
+    /// <param name="aetherVersion">the whole Aether build for the report (MainWindow.AetherBuildForReport: the open card's
+    /// "Aether 0.1 &lt;sha&gt; &lt;date&gt;"), else null (the bundled one is reported).</param>
     /// <param name="context">the open card and its games, filled in and offered by the form (null: no card open).</param>
     public FeedbackWindow(string? aetherVersion = null, FeedbackKind kind = FeedbackKind.Bug, FeedbackContext? context = null)
     {
         _ctx = context ?? FeedbackContext.None;
-        AetherVersion = aetherVersion ?? $"{Credits.Version} (bundled; no card open)";
+        AetherVersion = aetherVersion ?? Core.Card.AetherBuild.Bundled(Path.Combine(AppContext.BaseDirectory, "release", "autoboot.iso"));
         CardManagerVersion = Credits.Version;
         Os = $"{RuntimeInformation.OSDescription} ({RuntimeInformation.OSArchitecture})";
         Title = "Send feedback";

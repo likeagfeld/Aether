@@ -1,0 +1,60 @@
+{
+ "source": "Aether 0.2: save folders the Manage Saves popup names (psave.c om_ps_title) as the game list does (match.h). Keys, titles and aliases copied from the release GAMES.DB (2026-11-27) for the user's real folder codes; expect null: no game, the folder keeps its code.",
+ "keys": {
+  "81020": "Nights Into Dreams...",
+  "MK81020-50": "Nights Into Dreams...",
+  "81035": "Guardian Heroes",
+  "MK81035-50": "Guardian Heroes",
+  "81004": "Bug!",
+  "GS-7103": "Virtua Fighter Remix for SegaNet",
+  "T-11502H-50": "ShellShock",
+  "T-13301H-06": "Dragon Ball Z The Legend",
+  "81307": "Panzer Dragoon Saga",
+  "MK81307-50": "Panzer Dragoon Saga",
+  "14002": "Three Dirty Dwarves"
+ },
+ "aliases": {
+  "GM-81004": "81004",
+  "SG-7103": "GS-7103",
+  "T-13301H": "T-13301H-06",
+  "T-30401H": "14002"
+ },
+ "cases": [
+  {
+   "folder": "MK-81020",
+   "expect": "Nights Into Dreams..."
+  },
+  {
+   "folder": "MK-81035[UT]",
+   "expect": "Guardian Heroes"
+  },
+  {
+   "folder": "GM-81004[U]",
+   "expect": "Bug!"
+  },
+  {
+   "folder": "SG-7103",
+   "expect": "Virtua Fighter Remix for SegaNet"
+  },
+  {
+   "folder": "T-11502H-5",
+   "expect": "ShellShock"
+  },
+  {
+   "folder": "T-13301H",
+   "expect": "Dragon Ball Z The Legend"
+  },
+  {
+   "folder": "MK-81307",
+   "expect": "Panzer Dragoon Saga"
+  },
+  {
+   "folder": "T-30401H",
+   "expect": "Three Dirty Dwarves"
+  },
+  {
+   "folder": "CD0000001",
+   "expect": null
+  }
+ ]
+}

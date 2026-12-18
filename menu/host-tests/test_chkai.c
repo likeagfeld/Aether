@@ -119,6 +119,52 @@ static void validation(void)
     CHECK_INT(om_chk_code_ok(0x06004000u, 0x01), OM_CHV_OK);
     CHECK_INT(om_chk_code_ok(0x060FFFFEu, 0x01), OM_CHV_OK);
     CHECK(strlen(om_chk_why(OM_CHV_BLOB)) <= 38 && strlen(om_chk_why(OM_CHV_RANGE)) <= 38);
+    /* 0.2: only ours and the BIOS's are refused -- up to the IGR stub's end; the IP's own code past it is the game's
+     * (Panzer Dragoon Saga's bypass, GameHacking.org: 06002EB0 USA/PAL, 06002ED0 JP) */
+    CHECK_INT(om_chk_code_ok(0x06002D46u, 0x01), OM_CHV_BLOB);
+    CHECK_INT(om_chk_code_ok(0x06002D47u, 0x03), OM_CHV_BLOB);
+    CHECK_INT(om_chk_code_ok(0x06002D48u, 0x01), OM_CHV_OK);
+    CHECK_INT(om_chk_code_ok(0x06002EB0u, 0x01), OM_CHV_OK);
+    CHECK_INT(om_chk_code_ok(0x06002ED0u, 0x01), OM_CHV_OK);
+    CHECK_INT(om_chk_code_ok(0x06003FFEu, 0x01), OM_CHV_OK);
+    CHECK_INT(om_chk_code_ok(0x06001000u, 0x01), OM_CHV_GUARD);
+    CHECK_INT(om_chk_code_ok(0x06002270u, 0x01), OM_CHV_GUARD);   /* the security code's read cell (the hook) */
+    CHECK(strstr(om_chk_why(OM_CHV_GUARD), "06002D47") != 0 && strlen(om_chk_why(OM_CHV_GUARD)) <= 38);
+}
+
+/* 0.2: a required cheat (OM_CH_REQ, "Required: bypass check") is armed first whenever any other cheat is, never on its
+ * own; its own on flag means nothing; the cap never drops it */
+static void required(void)
+{
+    om_chk_plan p;
+    int jhl, i;
+    for (jhl = 0; jhl < 2; jhl++) {
+        file_reset(0x06000914u, 0xC305, 0x06002800u, 39);
+        add1("Required: bypass check", 0, 0x06002EB0u, 0x0009, 1);
+        f.cheat[0].flags = OM_CH_REQ;
+        add1("HP", 0, 0x0604A6CCu, 0x270F, 1);
+        CHECK_INT(jhl ? om_chk_plan_jhl(&f, &p) : om_chk_plan_make(&f, &p), OM_CHS_NONE);
+        CHECK_INT(om_chk_active(&f), 0);
+        f.cheat[0].flags = OM_CH_REQ | OM_CH_ON;           /* a stale tick: still not armed alone */
+        CHECK_INT(jhl ? om_chk_plan_jhl(&f, &p) : om_chk_plan_make(&f, &p), OM_CHS_NONE);
+        f.cheat[1].flags = OM_CH_ON;
+        CHECK_INT(jhl ? om_chk_plan_jhl(&f, &p) : om_chk_plan_make(&f, &p), OM_CHS_ARMED);
+        CHECK_INT(p.ncache, 2);
+        CHECK_INT(p.cache[0].addr, 0x06002EB0u);
+        CHECK_INT(p.cache[0].value, 0x0009);
+        CHECK_INT(p.cache[1].addr, 0x0604A6CCu);
+        CHECK_INT(om_chk_active(&f), 2);
+        f.cheat[0].flags = OM_CH_REQ;
+        CHECK_INT(om_chk_active(&f), 2);
+        file_reset(0x06000914u, 0xC305, 0x06002800u, 39);   /* 30 one-code cheats on: the required one still goes in */
+        for (i = 0; i < 30; i++) add1("X", 1, 0x06070000u + 2u * (uint32_t)i, 1, 1);
+        add1("Required: bypass check", 0, 0x06002EB0u, 0x0009, 1);
+        f.cheat[30].flags = OM_CH_REQ;
+        CHECK_INT(jhl ? om_chk_plan_jhl(&f, &p) : om_chk_plan_make(&f, &p), OM_CHS_ARMED);
+        CHECK_INT(p.ncache, 30);
+        CHECK_INT(p.cache[0].addr, 0x06002EB0u);
+        CHECK_INT(p.cache[29].addr, 0x06070000u + 2u * 28u);
+    }
 }
 
 /* the layout Kai's handler reads (M5: enable address +48, value +52, count +58, codes from +64, handler after) */
@@ -439,14 +485,354 @@ static void no_overlap(void)
     CHECK_INT(bad, 0);
     CHECK(masters > 1000u);
     bad = 0;
-    for (a = 0x06000000u; a < 0x06006000u; a += 1u) {     /* every code address the validator accepts */
+    for (a = 0x06000000u; a < 0x06006000u; a += 1u) {     /* every code address the validator accepts: 0.2, a code may
+                                                           * write the IP's own bytes past the stub (the game's, not
+                                                           * ours: Panzer Dragoon Saga's bypass), nothing else listed */
         uint8_t c;
         for (c = 0; c < 0x10; c++)
-            if (!om_chk_code_ok(a, c) && (hits(a, c == 3 ? 1 : 2) || (a >= 0x06000900u && a < 0x06000B00u)))
+            if (!om_chk_code_ok(a, c) && !(a >= 0x06002D48u && a < 0x06004000u) &&
+                (hits(a, c == 3 ? 1 : 2) || (a >= 0x06000900u && a < 0x06000B00u)))
                 bad++;
+            else if (!om_chk_code_ok(a, c) && a + (c == 3 ? 1u : 2u) > 0x06002D48u && a < 0x06002D48u)
+                bad++;                                    /* none reaches back into the stub */
     }
     CHECK_INT(bad, 0);
     CHECK_INT(om_chk_place(0x06002800u) + OM_CHK_MAX <= OM_RES_END, 1);   /* our block ends below the stub */
+}
+
+/* 0.2 (Task C): Kai's method under JHL. The hook runs after the BIOS warm re-init and before the game's first read, so
+ * the master must be in the BIOS SCU dispatcher (RAM = ROM + 0x05FFFA00, the same bytes on every retail BIOS: its
+ * displaced instruction is read from the ROM), the block always goes to our place (the 1st read may cover Kai's), and a
+ * cheat with a 0x00 code (a one-shot write into the game, not in RAM yet) is left out whole. */
+static uint16_t rom[0x80000 / 2];
+static uint16_t rom16(uint32_t a) { return rom[(a & 0x7FFFFu) / 2u]; }
+static void rom_dispatcher(void)
+{
+    static const uint16_t disp[] = { 0x2F16, 0xD118 };        /* ROM 0xEF4 (= RAM 0x060008F4): the signature */
+    memset(rom, 0, sizeof rom);
+    rom[0xEF4 / 2] = disp[0];
+    rom[0xEF6 / 2] = disp[1];
+    rom[0xF12 / 2] = 0x644F;                                  /* exts.w r4,r4 (0x06000912) */
+    rom[0xF14 / 2] = 0x224B;                                  /* or r4,r2     (0x06000914, Kai's usual master) */
+}
+static void jhl_mode(void)
+{
+    om_chk_plan p;
+    uint8_t img[OM_CHK_MAX], ref[OM_CHK_MAX];
+    uint32_t n, m;
+    /* armed: Kai's own location is ignored (the block is ours), 0x00 cheats are left out, the cap is ours */
+    file_reset(0x06000914u, 0xC305, 0x060FF000u, 2);
+    add1("BOOT", 1, 0x06070000u, 0x0009, 0x00);
+    add1("RUN", 1, 0x06070010u, 0x0001, 0x01);
+    CHECK_INT(om_chk_plan_jhl(&f, &p), OM_CHS_ARMED);
+    CHECK_INT(p.place, OM_RES_BASE);
+    CHECK_INT(p.nboot, 0);
+    CHECK_INT(p.ncache, 1);
+    CHECK_INT(p.cache[0].addr, 0x06070010u);
+    CHECK_INT(p.nskip, 1);
+    CHECK_INT(om_chk_plan_make(&f, &p), OM_CHS_ARMED);       /* CWX: the same record keeps Kai's place and its 0x00 */
+    CHECK_INT(p.place, 0x060FF000u);
+    CHECK_INT(p.nboot, 1);
+    /* only 0x00 cheats on: none to run */
+    file_reset(0x06000914u, 0xC305, 0x06002800u, 39);
+    add1("BOOT", 1, 0x06070000u, 0x0009, 0x00);
+    CHECK_INT(om_chk_plan_jhl(&f, &p), OM_CHS_NONE);
+    /* 0.2 (the sweep, Mednafen 2026-11-30: Panzer Dragoon Saga rewrites VBR slot 5 after the arm and trapa #5 hung it;
+     * trapa #7 survived): under JHL every record arms the BIOS dispatcher's 0x06000914 with trapa #7, whatever its
+     * own master -- one in the game's code, one just past the dispatcher, Kai's 06000924:FFFF (whose word may not
+     * run moved) -- and CWX keeps the record's own */
+    file_reset(0x060B6C12u, 0xC305, 0x06002800u, 39);
+    add1("RUN", 1, 0x06070010u, 0x0001, 0x01);
+    CHECK_INT(om_chk_plan_jhl(&f, &p), OM_CHS_ARMED);
+    CHECK_INT(p.master, OM_CHK_JHL_MASTER);
+    CHECK_INT(p.opc, OM_CHK_JHL_OPC);
+    CHECK_INT(p.vec, 7);
+    CHECK_INT(om_chk_plan_make(&f, &p), OM_CHS_ARMED);
+    CHECK_INT(p.master, 0x060B6C12u);
+    CHECK_INT(p.opc, 0xC305);
+    file_reset(0x06000950u, 0xC305, 0x06002800u, 39);         /* just past the dispatcher */
+    add1("RUN", 1, 0x06070010u, 0x0001, 0x01);
+    CHECK_INT(om_chk_plan_jhl(&f, &p), OM_CHS_ARMED);
+    CHECK_INT(p.master, OM_CHK_JHL_MASTER);
+    file_reset(0x06000924u, 0xFFFF, 0x06002800u, 39);         /* Street Fighter Alpha's record */
+    add1("RUN", 1, 0x06070010u, 0x0001, 0x01);
+    rom_dispatcher();
+    CHECK_INT(om_chk_plan_jhl(&f, &p), OM_CHS_ARMED);
+    CHECK_INT(p.master, OM_CHK_JHL_MASTER);
+    CHECK_INT(p.vec, 7);
+    CHECK(om_chk_arm_jhl(&p, rom16, img, sizeof img, boot, OM_CHK_BOOT, hdlr, OM_CHK_HDLR) > 0);
+    CHECK_INT(p.status, OM_CHS_ARMED);
+    CHECK_INT(p.saved, 0x224B);
+    CHECK_INT(om_chk_plan_make(&f, &p), OM_CHS_ARMED);       /* CWX: Kai's own */
+    CHECK_INT(p.master, 0x06000924u);
+    CHECK_INT(p.opc, 0xC305);
+    /* Kai's "JHL only" games are exactly the ones this mode serves */
+    file_reset(0x06000914u, 0xC305, 0x06002800u, 39);
+    f.flags |= OM_CP_G_JHL;
+    add1("RUN", 1, 0x06070010u, 0x0001, 0x01);
+    CHECK_INT(om_chk_plan_jhl(&f, &p), OM_CHS_ARMED);
+    CHECK_INT(om_chk_plan_make(&f, &p), OM_CHS_JHL_ONLY);
+    /* the cap: 30 codes, whole cheats */
+    file_reset(0x06000914u, 0xC305, 0x060FF000u, 125);
+    for (n = 0; n < 7; n++) {
+        uint32_t a[5] = { 0x06070000u + 16u * n, 0x06070002u + 16u * n, 0x06070004u + 16u * n, 0x06070006u + 16u * n,
+                          0x06070008u + 16u * n };
+        uint16_t v[5] = { 1, 1, 1, 1, 1 };
+        uint8_t c[5] = { 1, 1, 1, 1, 1 };
+        add_cheat("FIVE", 1, 5, a, v, c);
+    }
+    CHECK_INT(om_chk_plan_jhl(&f, &p), OM_CHS_ARMED);
+    CHECK_INT(p.ncache, 30);
+    /* arming: the displaced instruction from the ROM; the block is the one the CWX path builds for the same plan */
+    rom_dispatcher();
+    file_reset(0x06000914u, 0xFFFF, 0x06002800u, 39);
+    add1("RUN", 1, 0x06070010u, 0x0001, 0x01);
+    CHECK_INT(om_chk_plan_jhl(&f, &p), OM_CHS_ARMED);
+    CHECK_INT(p.opc, 0xC307);
+    n = om_chk_arm_jhl(&p, rom16, img, sizeof img, boot, OM_CHK_BOOT, hdlr, OM_CHK_HDLR);
+    CHECK_INT(p.status, OM_CHS_ARMED);
+    CHECK_INT(p.saved, 0x224B);
+    m = om_chk_build(ref, sizeof ref, &p, boot, OM_CHK_BOOT, hdlr, OM_CHK_HDLR);
+    CHECK(n && n == m && !memcmp(img, ref, n));
+    CHECK_INT(om_be16(img + OM_CHK_SLOT), 0x224B);
+    CHECK_INT(om_be32(img + OM_CHK_P_CFG), OM_RES_BASE);
+    /* a BIOS whose dispatcher is not where the retail ones have it (the dev j1003): refused, nothing built */
+    rom[0xEF4 / 2] = 0x0009;
+    CHECK_INT(om_chk_plan_jhl(&f, &p), OM_CHS_ARMED);
+    CHECK_INT(om_chk_arm_jhl(&p, rom16, img, sizeof img, boot, OM_CHK_BOOT, hdlr, OM_CHK_HDLR), 0);
+    CHECK_INT(p.status, OM_CHS_NOTSUP);
+    /* an instruction that may not run moved (here a branch's delay slot): refused */
+    rom_dispatcher();
+    rom[0xF12 / 2] = 0xA000;                                  /* bra */
+    CHECK_INT(om_chk_plan_jhl(&f, &p), OM_CHS_ARMED);
+    CHECK_INT(om_chk_arm_jhl(&p, rom16, img, sizeof img, boot, OM_CHK_BOOT, hdlr, OM_CHK_HDLR), 0);
+    CHECK_INT(p.status, OM_CHS_NOTSUP);
+    /* the built block runs as Kai's handler reads it */
+    rom_dispatcher();
+    CHECK_INT(om_chk_plan_jhl(&f, &p), OM_CHS_ARMED);
+    n = om_chk_arm_jhl(&p, rom16, img, sizeof img, boot, OM_CHK_BOOT, hdlr, OM_CHK_HDLR);
+    memcpy(at(p.place), img, n);
+    wr16(0x06070010u, 0);
+    kai_handler(p.place);
+    CHECK_INT(rd16(0x06070010u), 1);
+    CHECK(p.place + n <= OM_RES_END);                         /* below the in-game-reset stub */
+}
+
+/* version 3: a variant cheat arms every ticked variant's codes, only those, each through the same checks and the cap
+ * (make_fixtures.py's GS-9010: PLAYER 1 IS with KEN ticked, INFINITE HP with its 2nd and 4th, MY CODE) */
+static int plan_has(const om_chk_plan *p, uint32_t a, uint16_t v)
+{
+    uint32_t i;
+    for (i = 0; i < p->ncache; i++) if (p->cache[i].addr == a && p->cache[i].value == v) return 1;
+    for (i = 0; i < p->nboot; i++) if (p->boot[i].addr == a && p->boot[i].value == v) return 1;
+    return 0;
+}
+static void variants(void)
+{
+    static om_ch_file vf;
+    static om_chk_plan p;
+    uint32_t n, off, len, v;
+    uint8_t *d = th_load(FIX("tiny.cheats.var.pak"), &n);
+    om_cp_hdr h;
+    const uint8_t *row;
+    CHECK_INT(om_cp_header(d, &h), OM_OK);
+    CHECK((row = om_cp_scan(d + 64, h.count, "GS-9010")) != 0);
+    if (!row) return;
+    CHECK_INT(om_cp_row(&h, row, &off, &len), OM_OK);
+    CHECK_INT(om_cp_decode(d + off, len, &vf), OM_OK);
+    CHECK_INT(om_chk_active(&vf), 6);                               /* KEN 1 + HP 2 x 2 + MY CODE 1 */
+    CHECK_INT(om_chk_plan_make(&vf, &p), OM_CHS_ARMED);
+    CHECK_INT(p.ncache, 6);
+    CHECK(plan_has(&p, 0x0604F626u, 0x0100));
+    CHECK(!plan_has(&p, 0x0604F626u, 0x0B00) && !plan_has(&p, 0x0604F626u, 0x0000));   /* the template: not armed */
+    CHECK(plan_has(&p, 0x0601110Cu + 0x54u, 0x03E6) && plan_has(&p, 0x0601110Eu + 0x54u, 0x03E7));
+    CHECK(plan_has(&p, 0x0601110Cu + 0xFCu, 0x03E4));
+    CHECK(!plan_has(&p, 0x0601110Cu, 0x03E7));
+    CHECK_INT(om_ch_tick(&vf, 1, 2, 1), OM_OK);                     /* SAGAT too: two values for one place, both */
+    CHECK_INT(om_chk_plan_jhl(&vf, &p), OM_CHS_ARMED);
+    CHECK(plan_has(&p, 0x0604F626u, 0x0B00) && plan_has(&p, 0x0604F626u, 0x0100));
+    CHECK_INT(om_chk_active(&vf), 7);
+    /* the cap: 30 codes. T-0300G's CHARACTER A has 150 one-code variants: tick all, 30 are armed, then the rest
+     * left out whole as Kai does (the editors refuse the 31st: test_chedit) */
+    CHECK((row = om_cp_scan(d + 64, h.count, "T-0300G")) != 0);
+    if (!row) return;
+    CHECK_INT(om_cp_row(&h, row, &off, &len), OM_OK);
+    CHECK_INT(om_cp_decode(d + off, len, &vf), OM_OK);
+    om_chk_default_master(&vf);                                     /* no master: the default, as lcheat.c gives */
+    for (v = 0; v < 150; v++) om_ch_tick(&vf, 0, v, 1);
+    CHECK_INT(om_chk_active(&vf), 150);
+    CHECK_INT(om_chk_plan_make(&vf, &p), OM_CHS_ARMED);
+    CHECK_INT(p.ncache, OM_CH_MAX_ACTIVE);
+    CHECK(plan_has(&p, 0x06020000u, 0) && plan_has(&p, 0x06020000u, 29) && !plan_has(&p, 0x06020000u, 30));
+    /* a ticked variant whose code is refused (the BIOS area) drops that variant alone */
+    CHECK_INT(om_cp_decode(d + off, len, &vf), OM_OK);
+    om_chk_default_master(&vf);
+    om_ch_tick(&vf, 0, 0, 0);
+    om_ch_tick(&vf, 0, 149, 0);
+    vf.code[vf.cheat[0].first].addr = 0x06000100u;                  /* the template's high half is every variant's */
+    om_ch_tick(&vf, 0, 3, 1);
+    CHECK_INT(om_chk_plan_make(&vf, &p), OM_CHS_NONE);
+    free(d);
+}
+
+/* amounts: the launch writes each ticked variant's chosen value at its own address, through the same checks */
+static void amounts(void)
+{
+    static om_ch_file af;
+    static om_chk_plan p;
+    uint32_t n, off, len;
+    uint8_t *d = th_load(FIX("tiny.cheats.var.pak"), &n);
+    om_cp_hdr h;
+    const uint8_t *row;
+    CHECK_INT(om_cp_header(d, &h), OM_OK);
+    CHECK((row = om_cp_scan(d + 64, h.count, "T-0050G")) != 0);
+    if (!row) return;
+    CHECK_INT(om_cp_row(&h, row, &off, &len), OM_OK);
+    CHECK_INT(om_cp_decode(d + off, len, &af), OM_OK);
+    CHECK_INT(om_chk_plan_make(&af, &p), OM_CHS_ARMED);
+    CHECK_INT(p.ncache, 3);
+    CHECK(plan_has(&p, 0x0604A671u, 0x32));                        /* the source's 50 */
+    CHECK(plan_has(&p, 0x0604A674u, 99));                          /* x 99 */
+    CHECK(plan_has(&p, 0x06050000u, 10));                          /* MONEY x 10 */
+    CHECK(!plan_has(&p, 0x0604A674u, 0x32));
+    CHECK_INT(om_ch_amount_step(&af, 0, 4, 1), OM_OK);            /* 99 -> 1 */
+    CHECK_INT(om_chk_plan_jhl(&af, &p), OM_CHS_ARMED);
+    CHECK(plan_has(&p, 0x0604A674u, 1));
+    CHECK_INT(om_chk_active(&af), 3);                              /* an amount is the same one code */
+    free(d);
+}
+
+/* 0.2, the JHL guard: om_chk_guard's bytes are tools/omsat/sh2kai.py's (test_sh2kai.py runs those: intact, damaged,
+ * one long changed), and om_chk_arm_jhl stages it right after the block with the block's sum */
+static void jhl_guard(void)
+{
+    static const char want[] = "2f062f162f262f36d10de334e000621643108ffc302cd10b30108b0563f662f661f6d007402b60f6d107920721"
+                               "211f1463f662f661f660f6002b0009224b0000060025801234567806000914";
+    static uint8_t img[OM_CHK_STAGE];
+    uint8_t g[OM_CHK_GUARD];
+    char hex[2 * OM_CHK_GUARD + 1];
+    uint32_t i, n, sum = 0;
+    static om_ch_file jf;
+    static om_chk_plan p;
+    om_chk_guard(g, 0x06002580u, 0x12345678u, 0x06000914u, 0x224B, 52);
+    for (i = 0; i < OM_CHK_GUARD; i++) sprintf(hex + 2 * i, "%02x", g[i]);
+    CHECK_STR(hex, want);
+    rom_dispatcher();
+    file_reset(0x06000914u, 0xC305, 0x06002800u, 39);
+    add1("ONE", 1, 0x06070000u, 0x0063, 0x01);
+    jf = f;
+    CHECK_INT(om_chk_plan_jhl(&jf, &p), OM_CHS_ARMED);
+    n = om_chk_arm_jhl(&p, rom16, img, sizeof img, boot, OM_CHK_BOOT, hdlr, OM_CHK_HDLR);
+    CHECK(n > 0 && n + OM_CHK_GUARD <= sizeof img);
+    for (i = 0; i < n; i += 4) sum += om_be32(img + i);
+    CHECK_INT(om_be32(img + n + 0x40), p.place);                     /* the guard's place, sum, master, saved */
+    CHECK_INT(om_be32(img + n + 0x44), sum);
+    CHECK_INT(om_be32(img + n + 0x48), p.master);
+    CHECK_INT(om_be16(img + n + 0x3C), p.saved);
+    CHECK_INT(om_be16(img + n + 0x0A), 0xE300u | (n / 4u));
+    CHECK_INT(om_chk_arm_jhl(&p, rom16, img, n + OM_CHK_GUARD - 4u, boot, OM_CHK_BOOT, hdlr, OM_CHK_HDLR), 0);
+}
+
+/* 0.2, the JHL place: the record's location when the sweep verified it under JHL (OM_CP_G_LOCJHL) and it clears what
+ * the boot and the in-game reset own and the codes it arms; else OM_RES_BASE (the guard makes a clobber inert) */
+static void jhl_place(void)
+{
+    static om_chk_plan p;
+    file_reset(0x06000914u, 0xC305, 0x06000B00u, 16);                /* Burning Rangers' Kai location */
+    add1("ONE", 1, 0x06070000u, 0x0063, 0x01);
+    CHECK_INT(om_chk_jhl_place(&f), OM_RES_BASE);                    /* not verified under JHL: ours */
+    f.flags |= OM_CP_G_LOCJHL;
+    CHECK_INT(om_chk_jhl_place(&f), 0x06000B00u);
+    CHECK_INT(om_chk_plan_jhl(&f, &p), OM_CHS_ARMED);
+    CHECK_INT(p.place, 0x06000B00u);
+    f.location = 0x060FF000u;
+    CHECK_INT(om_chk_jhl_place(&f), 0x060FF000u);
+    f.location = 0x06000300u;                                        /* the vectors and both guards: refused */
+    CHECK_INT(om_chk_jhl_place(&f), OM_RES_BASE);
+    f.location = 0x06002900u;                                        /* the IGR stub */
+    CHECK_INT(om_chk_jhl_place(&f), OM_RES_BASE);
+    f.location = 0x06009C00u;                                        /* the hook's staging (its copy's source) */
+    CHECK_INT(om_chk_jhl_place(&f), OM_RES_BASE);
+    f.location = 0x06000880u;                                        /* the block would cover the master word */
+    CHECK_INT(om_chk_jhl_place(&f), OM_RES_BASE);
+    f.location = 0x0606FF00u;                                        /* the block would cover the code at 06070000 */
+    CHECK_INT(om_chk_jhl_place(&f), OM_RES_BASE);
+    f.location = 0x060FFF00u;                                        /* past HWRAM's end */
+    CHECK_INT(om_chk_jhl_place(&f), OM_RES_BASE);
+    f.location = 0x06030002u;                                        /* unaligned */
+    CHECK_INT(om_chk_jhl_place(&f), OM_RES_BASE);
+    f.location = 0x00240000u;                                        /* LWRAM: om_chk_place's rule, never */
+    CHECK_INT(om_chk_jhl_place(&f), OM_RES_BASE);
+    f.location = 0;                                                  /* none */
+    CHECK_INT(om_chk_jhl_place(&f), OM_RES_BASE);
+}
+
+/* 0.2, the sweep's stamps (tools/data/cheats/jhl_places.json, built into the repo's CHEATS.PAK by omsat.cheatpak): every
+ * record marked OM_CP_G_LOCJHL gets its own location from om_chk_jhl_place -- with no cheat on and with every cheat on
+ * (each code clear of the block, as the Python stamp refuses otherwise) -- and runs under JHL (om_cp_jhl_ok); the
+ * launcher reads the same place the sweep measured */
+/* 0.2: the menu's JHL promise (om_cp_jhl_ok, the launch panel's "Needs CWX loader") is what the launcher arms: every
+ * record of the repo's CHEATS.PAK, every cheat on, through om_chk_plan_jhl and the arm on a retail dispatcher */
+static void repo_jhl_agree(void)
+{
+    static om_ch_file g;
+    static om_chk_plan p;
+    uint32_t n, k, off, len, i, armed = 0, ok = 0, agree = 0, refused = 0;
+    uint8_t img[OM_CHK_STAGE];
+    uint8_t *d = th_load("../../tools/data/cheats/CHEATS.PAK", &n);
+    om_cp_hdr h;
+    rom_dispatcher();
+    CHECK_INT(om_cp_header(d, &h), OM_OK);
+    for (k = 0; k < h.count; k++) {
+        int arms;
+        if (om_cp_row(&h, d + 64 + k * OM_CP_ROW, &off, &len) || om_cp_decode(d + off, len, &g))
+            continue;
+        om_chk_default_master(&g);
+        for (i = 0; i < g.ncheats; i++)
+            if (!(g.cheat[i].flags & OM_CH_HEADER)) g.cheat[i].flags |= OM_CH_ON;
+        arms = om_chk_plan_jhl(&g, &p) == OM_CHS_ARMED &&
+               om_chk_arm_jhl(&p, rom16, img, sizeof img, boot, OM_CHK_BOOT, hdlr, OM_CHK_HDLR) > 0;
+        armed += (uint32_t)arms;
+        refused += (uint32_t)(p.status == OM_CHS_NEED_CWX || p.status == OM_CHS_NOTSUP);
+        ok += (uint32_t)(om_cp_jhl_ok(d + off) != 0);
+        agree += (uint32_t)((arms || p.status == OM_CHS_NONE) == (om_cp_jhl_ok(d + off) != 0));
+    }
+    printf("repo CHEATS.PAK: %u records, %u armed under JHL with every cheat on, %u refused, %u promised" "\n",
+           h.count, armed, refused, ok);
+    CHECK_INT(refused, 0);
+    CHECK_INT(agree, h.count);
+    free(d);
+}
+
+static void repo_stamps(void)
+{
+    static om_ch_file g;
+    uint32_t n, k, off, len, stamped = 0, i;
+    uint8_t *d = th_load("../../tools/data/cheats/CHEATS.PAK", &n);
+    om_cp_hdr h;
+    CHECK_INT(om_cp_header(d, &h), OM_OK);
+    for (k = 0; k < h.count; k++) {
+        if (om_cp_row(&h, d + 64 + k * OM_CP_ROW, &off, &len) || om_cp_decode(d + off, len, &g))
+            continue;
+        if (!(g.flags & OM_CP_G_LOCJHL))
+            continue;
+        stamped++;
+        CHECK(om_cp_jhl_ok(d + off));
+        CHECK(g.flags & OM_CP_G_MASTER);
+        CHECK(g.location != OM_RES_BASE);
+        CHECK_INT(om_chk_jhl_place(&g), g.location);
+        for (i = 0; i < g.ncheats; i++) {
+            g.cheat[i].flags |= OM_CH_ON;
+            if (g.cheat[i].nvar) {
+                uint32_t v;
+                for (v = 0; v < g.cheat[i].nvar; v++) om_ch_tick(&g, i, v, 1);
+            }
+        }
+        CHECK_INT(om_chk_jhl_place(&g), g.location);
+    }
+    printf("repo CHEATS.PAK: %u records with a JHL place\n", stamped);
+    CHECK(stamped > 0);
+    free(d);
 }
 
 int main(void)
@@ -457,6 +843,7 @@ int main(void)
     place_rule();
     master_opc();
     validation();
+    required();
     layout();
     arm_ga();
     arm_refusals();
@@ -465,6 +852,13 @@ int main(void)
     cap();
     refusals();
     no_overlap();
+    jhl_mode();
+    variants();
+    amounts();
+    jhl_guard();
+    jhl_place();
+    repo_stamps();
+    repo_jhl_agree();
     printf("test_chkai: %d passed, %d failed\n", th_pass, th_fail);
     return th_fail || !th_pass;
 }

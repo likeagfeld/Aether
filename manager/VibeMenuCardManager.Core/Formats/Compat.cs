@@ -33,10 +33,16 @@ public static class Compat
     public const int NoteMax = 46, CfNoIgr = 0x20, CfSaveTool = 0x80;
     /// <summary>2026-11-25: loader_compat.json rows whose "source" starts with this are our own hardware findings
     /// (NiGHTS): they apply to every disc of their product, ahead of Kai's rows.</summary>
-    public const string OverrideSource = "Aether hardware test";
+    public const string OverrideSource = "Aether ";
     static readonly Dictionary<int, string> HintNames = new() { [1] = "JHL", [2] = "CWX", [3] = "bad" };
     static readonly Dictionary<string, int> Hints = new() { ["jhl"] = 1, ["cwx"] = 2, ["bad"] = 3 };
     static readonly HashSet<string> Confident = ["confirmed", "multiple reports"];
+
+    /// <summary>compat.py filled: whether this GAMES.DB went through the card build's compat fill (any record with a
+    /// loader hint, compat flags or a note). False: a raw database (build/db/GAMES.DB) whose every disc reads
+    /// "CWX (auto)" on the console (2026-11-30, Panzer Dragoon Saga). Throws FormatException when it does not read.</summary>
+    public static bool Filled(byte[] gamesDb) =>
+        GamesDb.Read(gamesDb).Records.Any(r => r.LoaderHint != 0 || r.CompatFlags != 0 || r.CompatNote != "");
 
     static int RegionMask(string area) => area is "" or "*" ? 0 : GamesDb.RegionFlagsFrom(area);
 

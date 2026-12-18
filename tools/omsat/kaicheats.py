@@ -1,23 +1,31 @@
 """PSKai v6.545's cheat database, converted once into this repo (contract/SPEC.md §5.15).
 
-The data: `tools/data/cheats/kai_cheats.txt`, the dataset in the public v6.545 release's `SatCom_src_20240114.7z`
-(SHA-256 28675b8d...; 122 games, 428 cheats, 502 codes, CodeGen generation date 2016/08/02 -- the user's choice until
-universal cheats work), converted once by `python -m omsat.kaicheats convert DIR`. The 447-game tables of the full
-source tree (generation date 2024/01/13; its hand-reviewed keymap is kept as `kai_keymap_2024.json`) convert and pack
-the same way, by path. Both are cafe-alpha's, credited in CREDITS.md. Nothing here reads the upstream files any more,
-and nothing is downloaded.
+The data, both cafe-alpha's (credited in CREDITS.md, GPL-2.0), converted once by `python -m omsat.kaicheats convert DIR`:
+- `tools/data/cheats/kai_cheats_2024.txt`: the full v6.545 source tree's CodeGen tables (`pseudosat_kai/cheat_codes/`,
+  generation date 2024/01/13; 447 games, 2,287 cheats, 2,988 codes), keymap `kai_keymap_2024.json`. Aether 0.2's set.
+- `tools/data/cheats/kai_cheats.txt`: the dataset in the public release's `SatCom_src_20240114.7z` (SHA-256 28675b8d...;
+  122 games, 428 cheats, 502 codes, generation date 2016/08/02), keymap `kai_keymap.json`. Aether 0.1's set; only
+  3 of its games list an IP CRC, and 0.2 uses only those (`PAK_LAYERS`: a 2016 game for a disc the 2024 set lacks,
+  or the 2016 cheats for the same CRC whose codes the 2024 set has nowhere).
+Nothing here reads the upstream files any more, and nothing is downloaded.
 
 Kai's per-code `cmd` byte (`docs/research/m6-research.md` §6): 0x00 one-shot write at boot, 0x01 continuous 16-bit
 write, 0x03 continuous 8-bit write, 0x0D enable/condition code. A few codes carry 0x08 or 0x0F; they are stored
 verbatim and the cheat engine decides which it runs.
 
-`python -m omsat.kaicheats map [--gamesdb GAMES.DB]` rebuilds `tools/data/cheats/kai_keymap.json`: for each Kai game,
-the GAMES.DB product key(s) it serves, `how` (`exact`, `fuzzy:<score>`, `unmatched`), its `location`, `jhl_only`
-(PSKai's autoset.c forces it to JHL, cross-referenced by IP CRC through `tools/data/compat/loader_compat.json`) and
-`igr_conflict` (`location` inside Aether's in-game-reset stub). `OVERRIDES` holds the hand-reviewed corrections.
+`python -m omsat.kaicheats map [--gamesdb GAMES.DB]` rebuilds a keymap: for each Kai game, the GAMES.DB product key(s)
+it serves, `how` (`exact`, `fuzzy:<score>`, `crc`, `unmatched`), its `location`, `jhl_only` (PSKai's autoset.c forces
+it to JHL, cross-referenced by IP CRC through `tools/data/compat/loader_compat.json`) and `igr_conflict` (`location`
+inside Aether's in-game-reset stub). `OVERRIDES` holds the hand-reviewed title corrections. `kai_crc_discs.json` is
+Kai's own authority: the System IDs of the owner's discs whose IP CRC (iphdr.kai_ip_crc, what Kai matches its tables
+by) is in a Kai game's CRC list; each such disc's GAMES.DB key (omsat.match, as the menu resolves it) is added to that
+game (`crc_keys`), and outranks a title claim in a collision. `CRC_DENY` lists the keys that must not take a disc's
+cheats that way. Strict (the user's rule, 2026-11-27): a cheat goes only to the disc its CRC names. A game whose CRCs
+are all proved keeps only those keys; a title-matched key stays only while the game has a CRC no disc on hand proves,
+and never more such keys than such CRCs (`dropped_title_keys` lists the rest).
 
-`python -m omsat.kaicheats pak` rebuilds the committed `tools/data/cheats/CHEATS.PAK` (omsat.cheatpak) from the text
-source and the keymap; `cardbuild` copies it to the card, merged with the card's own copy.
+`python -m omsat.kaicheats pak` rebuilds the committed `tools/data/cheats/CHEATS.PAK` (omsat.cheatpak) from
+`PAK_LAYERS`; `cardbuild` copies it to the card, merged with the card's own copy.
 """
 from __future__ import annotations
 
@@ -30,12 +38,27 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .gamesdb import REGION_BITS, read_gamesdb
+from .match import Matcher
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE_PATH = ROOT / "tools" / "data" / "cheats" / "kai_cheats.txt"
 PAK_PATH = ROOT / "tools" / "data" / "cheats" / "CHEATS.PAK"
 KEYMAP_PATH = ROOT / "tools" / "data" / "cheats" / "kai_keymap.json"
 LOADER_COMPAT_PATH = ROOT / "tools" / "data" / "compat" / "loader_compat.json"
+SOURCE_2024_PATH = ROOT / "tools" / "data" / "cheats" / "kai_cheats_2024.txt"
+KEYMAP_2024_PATH = ROOT / "tools" / "data" / "cheats" / "kai_keymap_2024.json"
+CRC_DISCS_PATH = ROOT / "tools" / "data" / "cheats" / "kai_crc_discs.json"
+# CHEATS.PAK's sources, in order: a product takes its record from the first (source, keymap) that maps it
+PAK_LAYERS = [(SOURCE_2024_PATH, KEYMAP_2024_PATH), (SOURCE_PATH, KEYMAP_PATH)]
+# then the public Action Replay lists (omsat.archeats), all of them (the user's decision, 2026-11-27: with version 2
+# there is no total cap, so a game's Kai record also takes the AR cheats whose code lines it does not have)
+PAK_AR_ONLY_NEW = False
+
+# A disc whose Kai CRC matches but whose GAMES.DB key is not that game's alone: its cheats would reach other discs.
+CRC_DENY: dict[str, str] = {
+    "T-1301G": "the USA Defcon 5 disc's IP reads T-1301G, which is GAMES.DB's Side Pocket 2 (JP)",
+    "MK81083-50": "the USA Virtua Fighter Remix disc (MK-81023, V0.003) resolves through an alias to the EUR key",
+}
 
 # Aether's in-game-reset stub (menu/launcher/igr.h OM_IGR_STUB/OM_IGR_STUB_END), the measured link
 # range from task-20a-report.md section 3. It occupies the same Kai-documented cheat-handler location most of
@@ -46,8 +69,8 @@ IGR_STUB_END = 0x06002BC4
 CT_PARAM_BF_DEFAULT_ON = 0x01
 CT_PARAM_BF_GREYOUT = 0x80     # a sub-menu header in Kai's menu: no codes of its own (tested: every such row)
 
-OM_CH_MAX_CHEATS = 64
-OM_CH_MAX_CODES = 256
+OM_CH_MAX_CHEATS = 255                 # menu/src/cheatpak.h (0.2: 255; 0.1: 64 / 256)
+OM_CH_MAX_CODES = 512
 
 
 # --------------------------------------------------------------------------------------------------------------
@@ -356,6 +379,33 @@ OVERRIDES: dict[str, list[str]] = {
     "PANZER DRAGOON 2 - USA": ["81022"],                # "Panzer Dragoon Zwei"
     "GREATEST NINE - JAP": [],                          # the 1995 game or '96: ambiguous
     "IDOL JANSI SUCHIE (PS) - JAP": [],                 # "(PS)": Special? ambiguous, not "Suchie-Pai II"
+    # --- the 2024/01/13 dataset (447 games), reviewed 2026-11-27 against GAMES.DB. A Kai CRC match on the owner's
+    # discs (kai_crc_discs.json) adds its key on top of these, so only the title side is fixed here.
+    "Daytona USA - USA": ["81200"],                     # not 81606 (a second US serial; Kai's one CRC is MK-81200's)
+    "Idol Mahjong Final Romance 2": ["T-16702G"],       # "Idol Maajan Final Romance 2"; not "...R" (T-16705G-01)
+    "Idol Mahjong Final Romance 4": ["T-3003G"],        # "Idol Maajan Final Romance 4"
+    "GREATEST NINE - JPN": [],                          # the 1995 game, '96, '97 or '98: ambiguous
+    "Layer Section / Galactic Attack - JPN": ["T-1101G", "T-1112G"],   # two CRCs: the release and its Satakore
+    "MEGA MAN X3 - EUR/JPN": ["T-1210G", "T-7029H-50"],                # "Rockman X3" and the EUR disc
+    "ASTAL - JPN": ["GS-9019"],                         # "Kisuishou Densetsu Astal"
+    "Clockwork Knight 2 - JPN": ["GS-9029"],            # "~Pepperouchau no Daibouken Gekan~"
+    "Wing Arms - JPN": ["GS-9038"],                     # "Wing Arms ~Kareinaru Gekitsuiou~"
+    "Shinobi X - JPN": ["GS-9010"],                     # "Shin Shinobi Den"
+    "In The Hunt - JPN": ["T-15006G"],                  # "Kaitei Daisensou"
+    "Legend of Oasis - JPN": ["GS-9053"],               # "Thor ~Seireioukiden~"
+    "Mystaria: The Realms of Lore - JPN": ["GS-9021"],  # "Riglord Saga"
+    "Super Puzzle Fighter II Turbo - JPN": ["T-1213G"], # "Super Puzzle Fighter II X"
+    "Galaxy Fight - JPN": ["T-1510G"],                  # "Galaxy Fight ~Universal Warriors~"
+    "Bust-A-Move 3 - JPN": ["T-1109G"],                 # "Puzzle Bobble 3" (not the SegaNet disc)
+    "Die Hard Arcade - JPN": ["GS-9122"],               # "Dynamite Deka" (one CRC: not the Satakore)
+    "Gungriffon - JPN": ["T-4502G"],                    # "~The Eurasian Conflict~" (one CRC: not the Satakore)
+    "Hang-On GP - EUR/JPN": ["GS-9032", "MK81202-50"],  # "Hang On GP '95" (JP) and "Hang On GP '96" (EUR)
+    "DIGITAL PINBALL: LAST GLADIATORS - EUR": ["MK81680-50"],   # "Digital Pinball" in Europe
+    "Cyber Troopers Virtual On - EUR/KOR": ["MK-81042-08", "MK81042-50"],
+    # Two builds under one product key: the menu looks records up by key, so the build whose codes are a subset of
+    # the other's wins (Metal Slug v1.005 is also the owner's disc by CRC)
+    "Fighting Vipers [v1.010] - JPN": [],               # v1.013's one cheat is also in v1.010
+    "Metal Slug [v1.002]": [],                          # v1.005's seven cheats are v1.002's, same addresses
 }
 
 
@@ -451,6 +501,11 @@ def _claim_rank(how: str) -> float:
     return 2.0 if how == "exact" else float(how.split(":", 1)[1])
 
 
+def _product_rank(row: dict, product: str) -> float:
+    """A claim backed by a Kai CRC match on a disc with this key (`crc_keys`) outranks any title claim."""
+    return 3.0 if product in row.get("crc_keys", ()) else _claim_rank(row["how"])
+
+
 def _resolve_collisions(rows: list[dict]) -> dict:
     """Review fix round 1 (CRITICAL finding): two different Kai game entries can independently match the same
     GAMES.DB product (e.g. a wrong fuzzy match landing on the same key as a different game's correct exact
@@ -474,9 +529,9 @@ def _resolve_collisions(rows: list[dict]) -> dict:
         names = {rows[i]["kai_name"] for i in idxs}
         if len(names) < 2:
             continue
-        ranked = sorted(idxs, key=lambda i: _claim_rank(rows[i]["how"]), reverse=True)
-        top_rank = _claim_rank(rows[ranked[0]]["how"])
-        tied = [i for i in idxs if _claim_rank(rows[i]["how"]) == top_rank]
+        ranked = sorted(idxs, key=lambda i: _product_rank(rows[i], product), reverse=True)
+        top_rank = _product_rank(rows[ranked[0]], product)
+        tied = [i for i in idxs if _product_rank(rows[i], product) == top_rank]
         winner = ranked[0] if len(tied) == 1 else None
         collisions[product] = {
             "claims": [{"kai_name": rows[i]["kai_name"], "how": rows[i]["how"]} for i in idxs],
@@ -488,8 +543,24 @@ def _resolve_collisions(rows: list[dict]) -> dict:
     return collisions
 
 
-def build_keymap(db: KaiDB, gamesdb_bytes: bytes, loader_compat: dict[str, dict] | None = None) -> dict:
-    recs, _, _ = read_gamesdb(gamesdb_bytes)
+def crc_keys_by_crc(crc_discs: dict | None, recs, aliases) -> dict[int, set[str]]:
+    """kai_crc_discs.json's discs, each resolved to its GAMES.DB key as the menu resolves it (omsat.match); a disc
+    with no key, or a key in CRC_DENY, gives none."""
+    out: dict[int, set[str]] = {}
+    if not crc_discs:
+        return out
+    m = Matcher([r.key for r in recs], aliases)
+    for d in crc_discs.get("discs", []):
+        key = m.match(d["product"], d["area"]).key
+        if key and key not in CRC_DENY:
+            out.setdefault(int(d["crc"], 16), set()).add(key)
+    return out
+
+
+def build_keymap(db: KaiDB, gamesdb_bytes: bytes, loader_compat: dict[str, dict] | None = None,
+                 crc_discs: dict | None = None) -> dict:
+    recs, _, aliases = read_gamesdb(gamesdb_bytes)
+    by_crc = crc_keys_by_crc(crc_discs, recs, aliases)
     idx = build_title_index(recs)
     all_norms = sorted(idx.keys())
     crc_to_loader = {}
@@ -501,9 +572,27 @@ def build_keymap(db: KaiDB, gamesdb_bytes: bytes, loader_compat: dict[str, dict]
 
     rows = []
     counts = {"exact": 0, "fuzzy": 0, "unmatched": 0, "products": 0, "jhl_only": 0, "igr_conflict": 0}
+    if by_crc:
+        counts.update(crc=0, crc_verified=0)
     for g in db.games:
         mr = match_game(g.name, idx, all_norms)
-        how = "unmatched" if mr.how == "unmatched" else ("fuzzy" if mr.how.startswith("fuzzy") else "exact")
+        crcs = [c for c in g.ip_crc if c]
+        crc_keys = sorted(set().union(*(by_crc.get(c, set()) for c in crcs)))
+        # strict (the user's rule, 2026-11-27): Kai applies a game's cheats to the discs whose IP CRC it lists, one
+        # disc per CRC. A key a disc's CRC proves is always kept; a title-matched key only while the game still has
+        # a CRC no disc on hand accounts for, and never more of them than such CRCs (no spreading to other builds)
+        unproved = sum(1 for c in crcs if c not in by_crc)
+        title_only = [k for k in mr.products if k not in crc_keys]
+        dropped = title_only if len(title_only) > unproved else []
+        if crc_keys:
+            counts["crc_verified"] += 1
+        if crc_keys or dropped:
+            if mr.how == "unmatched" or (not crc_keys and dropped):
+                mr = MatchResult([], "crc" if crc_keys else "unmatched")
+            mr.products = sorted(set(crc_keys) | (set() if dropped else set(title_only)))
+            if not mr.products and mr.how != "unmatched":
+                mr.how = "unmatched"
+        how = "unmatched" if mr.how == "unmatched" else ("fuzzy" if mr.how.startswith("fuzzy") else mr.how)
         counts[how] += 1
         jhl_only = any(crc_to_loader.get(c) == "jhl" for c in g.ip_crc)
         igr_conflict = IGR_STUB_START <= g.cfg_location < IGR_STUB_END
@@ -511,7 +600,7 @@ def build_keymap(db: KaiDB, gamesdb_bytes: bytes, loader_compat: dict[str, dict]
             counts["jhl_only"] += 1
         if igr_conflict:
             counts["igr_conflict"] += 1
-        rows.append({
+        row = {
             "kai_name": g.name,
             "products": mr.products,
             "how": mr.how,
@@ -519,7 +608,13 @@ def build_keymap(db: KaiDB, gamesdb_bytes: bytes, loader_compat: dict[str, dict]
             "jhl_only": jhl_only,
             "igr_conflict": igr_conflict,
             "num_cheats": g.num_cheats,
-        })
+        }
+        if crc_keys:
+            row["crc_keys"] = crc_keys
+        if dropped:
+            row["dropped_title_keys"] = dropped
+            counts["dropped_title_keys"] = counts.get("dropped_title_keys", 0) + len(dropped)
+        rows.append(row)
     collisions = _resolve_collisions(rows)
     counts["products"] = sum(len(row["products"]) for row in rows)
     counts["collisions"] = len(collisions)
@@ -536,10 +631,14 @@ def load_loader_compat() -> dict | None:
     return json.loads(LOADER_COMPAT_PATH.read_text(encoding="utf-8")) if LOADER_COMPAT_PATH.is_file() else None
 
 
+def load_crc_discs() -> dict | None:
+    return json.loads(CRC_DISCS_PATH.read_text(encoding="utf-8")) if CRC_DISCS_PATH.is_file() else None
+
+
 def cmd_map(argv) -> int:
     db = load_db(Path(argv.source))
     gamesdb_path = Path(argv.gamesdb) if argv.gamesdb else ROOT / "build" / "db" / "GAMES.DB"
-    km = build_keymap(db, gamesdb_path.read_bytes(), load_loader_compat())
+    km = build_keymap(db, gamesdb_path.read_bytes(), load_loader_compat(), load_crc_discs())
     out = Path(argv.keymap)
     out.write_text(json.dumps(km, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     print(json.dumps(km["counts"], indent=2))
@@ -555,29 +654,56 @@ def cmd_convert(argv) -> int:
     return 0
 
 
+def extra_sources(fetch: bool = False) -> list | None:
+    """the public lists after libretro's, in order: GameHacking.org, erings, CMGSCCC (omsat.ghcheats, ercheats,
+    cmcheats); None when one is not cached"""
+    from . import cmcheats, ercheats, ghcheats
+    out = []
+    for mod in (ghcheats, ercheats, cmcheats):
+        if not mod.SOURCES_PATH.is_file():
+            continue                                    # a source not pinned (yet) is not part of the build
+        if fetch:
+            mod.fetch()
+        files = mod.cached_files()
+        if files is None:
+            return None
+        out.append((files, json.loads(mod.KEYMAP_PATH.read_text(encoding="utf-8"))))
+    return out
+
+
 def cmd_pak(argv) -> int:
-    from .cheatpak import build_from_source
-    data = build_from_source(Path(argv.source), Path(argv.keymap))
+    from .cheatpak import build_from_layers, build_from_source
+    if argv.source or argv.keymap:
+        data = build_from_source(Path(argv.source or SOURCE_PATH), Path(argv.keymap or KEYMAP_PATH))
+    else:
+        from . import archeats
+        archeats.fetch()                                    # the pinned public AR files (a cache; checked by hash)
+        data = build_from_layers(PAK_LAYERS, archeats.cached_files(),
+                                 json.loads(archeats.KEYMAP_PATH.read_text(encoding="utf-8")), PAK_AR_ONLY_NEW,
+                                 extra=extra_sources(fetch=True))
     Path(argv.out).write_bytes(data)
     print(f"{argv.out}: {len(data)} B")
+    from .cheatpak import BUILD_REPORT
+    if BUILD_REPORT:
+        print(json.dumps(BUILD_REPORT))
     return 0
 
 
 def main(argv=None) -> int:
-    """Each subcommand defaults to the shipped dataset (SOURCE_PATH / KEYMAP_PATH / PAK_PATH); pass the paths of
-    another conversion (e.g. the 447-game 2024 tables) to build from it instead."""
+    """`map` defaults to the 2024 set (SOURCE_2024_PATH / KEYMAP_2024_PATH; pass --source/--keymap for the 2016 one);
+    `pak` builds PAK_LAYERS into PAK_PATH, or one (source, keymap) pair when either is given."""
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
     m = sub.add_parser("map", help="text source + GAMES.DB -> keymap")
-    m.add_argument("--source", default=str(SOURCE_PATH))
-    m.add_argument("--keymap", default=str(KEYMAP_PATH))
+    m.add_argument("--source", default=str(SOURCE_2024_PATH))
+    m.add_argument("--keymap", default=str(KEYMAP_2024_PATH))
     m.add_argument("--gamesdb")
     c = sub.add_parser("convert", help="one-time: PSKai's CodeGen tables in SRC -> a text source")
     c.add_argument("src")
     c.add_argument("--out", default=str(SOURCE_PATH))
-    p = sub.add_parser("pak", help="text source + keymap -> CHEATS.PAK")
-    p.add_argument("--source", default=str(SOURCE_PATH))
-    p.add_argument("--keymap", default=str(KEYMAP_PATH))
+    p = sub.add_parser("pak", help="PAK_LAYERS (or one text source + keymap) -> CHEATS.PAK")
+    p.add_argument("--source")
+    p.add_argument("--keymap")
     p.add_argument("--out", default=str(PAK_PATH))
     a = ap.parse_args(argv)
     return {"map": cmd_map, "convert": cmd_convert, "pak": cmd_pak}[a.cmd](a)

@@ -5,6 +5,7 @@
   disc aliases   -- tools/data/gamesdb/disc_aliases.json: product codes read from real discs' IP.BIN (or from Kai's
                     IP dumps) that differ from the catalogue number the sheet keys the game by;
   save tools     -- tools/data/compat/save_tools.json: a record per save-tool product code, so OM_CF_SAVETOOL lands;
+  extra games    -- tools/data/gamesdb/extra_games.json: a record per game no other source has, named from its disc;
   same disc      -- keys the DAT shows are one disc (identical track-1 size and CRC) with identical title and region
                     are one record when the code that disc's IP.BIN carries is measured; the others become aliases.
 
@@ -19,7 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .gamesdb import GameRecord, region_flags_from
-from .keys import normalise, split
+from .keys import cleanup, normalise, split
 from .match import Matcher
 
 DAT_COMMIT = "c6f7d24ccfaa0c5b39014ba2bce9fb67ef3ae7e7"           # libretro-database, 2026-11-14 ("version 2026.11.14")
@@ -30,6 +31,7 @@ _DATA = Path(__file__).resolve().parents[1] / "data"
 DEFAULT_DAT = Path(__file__).resolve().parents[2] / "build" / "thirdparty" / "libretro-saturn-redump.dat"   # a cache
 DISC_ALIASES = _DATA / "gamesdb" / "disc_aliases.json"
 SAVE_TOOLS = _DATA / "compat" / "save_tools.json"
+EXTRA_GAMES = _DATA / "gamesdb" / "extra_games.json"
 
 # DAT region words -> ST-040-R4 §4.3 area symbols (Korea, Taiwan and Hong Kong are "T", Asia NTSC)
 _AREA = {"japan": "J", "usa": "U", "brazil": "B", "korea": "T", "taiwan": "T", "hong kong": "T", "asia": "T",
@@ -199,9 +201,22 @@ def add_save_tools(recs: dict[str, GameRecord], aliases: dict[str, str], tools: 
     return added
 
 
+def add_extra_games(recs: dict[str, GameRecord], aliases: dict[str, str], games: list[dict]) -> list[str]:
+    """A record per extra_games.json row whose product names no game yet (an existing one always wins)."""
+    m = Matcher(list(recs), aliases)
+    added = []
+    for g in games:
+        k = normalise(cleanup(g["product"]))
+        if not m.match(k, g.get("area", "")).key and k not in recs:
+            recs[k] = GameRecord(key=k, title_en=g["title"], region_flags=region_flags_from(g.get("area", "")))
+            added.append(k)
+    return added
+
+
 def merge_all(recs: dict[str, GameRecord], aliases: dict[str, str], jp: dict[str, str], dat_text: str | None,
-              disc_aliases: dict, save_tools: list[dict]) -> dict:
-    """The whole supplementary merge, in order: DAT records, same-disc collapse, disc aliases, save tools."""
+              disc_aliases: dict, save_tools: list[dict], extra_games: list[dict] | None = None) -> dict:
+    """The whole supplementary merge, in order: DAT records, same-disc collapse, disc aliases, save tools, extra
+    games."""
     rep: dict = {}
     games: list[DatGame] = []
     if dat_text is not None:
@@ -216,6 +231,8 @@ def merge_all(recs: dict[str, GameRecord], aliases: dict[str, str], jp: dict[str
         raise ValueError("; ".join(errs))
     rep["disc_aliases"] = len(disc_aliases.get("aliases", []))
     rep["save_tool_records"] = add_save_tools(recs, aliases, save_tools)
+    if extra_games:
+        rep["extra_game_records"] = add_extra_games(recs, aliases, extra_games)
     return rep
 
 

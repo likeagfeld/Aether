@@ -4,7 +4,10 @@
 #define OM_IDLE_H
 #include <stdint.h>
 
-typedef struct { uint32_t last, timeout; uint8_t active; } om_idle;
+typedef struct { uint32_t last, timeout, prev; uint8_t active; } om_idle;
+/* hardware 2026-11-27 (a Satiator command held ~2.5 s): a step more than OM_IDLE_GAP V-blanks after the one before is
+ * a stall, when the pad went unseen; its time is not idle time */
+#define OM_IDLE_GAP 120u
 enum { OM_IDLE_RUN, OM_IDLE_START, OM_IDLE_WAKE };
 uint32_t om_idle_vblanks(uint8_t minutes, uint32_t fps_x100);   /* 0 = never */
 void om_idle_init(om_idle *i, uint32_t timeout, uint32_t now);

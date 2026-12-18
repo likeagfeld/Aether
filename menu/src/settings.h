@@ -5,7 +5,8 @@
 #include <stdint.h>
 #include "remap.h"
 #define OM_SETTINGS_MAX 8192u
-enum { OM_SORT_AZ, OM_SORT_GENRE, OM_SORT_REGION, OM_SORT_YEAR, OM_SORT_COUNT };
+/* MULTI (2026-11-27): one flat list of the multi-disc games, A-Z (browse.h) */
+enum { OM_SORT_AZ, OM_SORT_GENRE, OM_SORT_REGION, OM_SORT_YEAR, OM_SORT_MULTI, OM_SORT_COUNT };
 typedef struct {
     char theme[32];
     char filter_genre[32];     /* genre NAME, "" = every genre (names survive a GAMES.DB rebuild, ids need not) */

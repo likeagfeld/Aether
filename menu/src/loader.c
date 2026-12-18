@@ -12,6 +12,7 @@ om_loader_choice om_loader_pick(uint8_t per_game, uint8_t global, uint8_t db_hin
     if (forced(per_game)) { c.loader = per_game; c.why = OM_LWHY_USER; }
     else if (forced(global)) { c.loader = global; c.why = OM_LWHY_GLOBAL; }
     else if (db_hint == OM_LH_JHL) { c.loader = OM_LDR_JHL; c.why = OM_LWHY_DB; }
+    else if (db_hint == OM_LH_SET) { c.loader = OM_LDR_JHL; c.why = OM_LWHY_SET; }
     else if (db_hint == OM_LH_CWX || db_hint == OM_LH_BAD) { c.loader = OM_LDR_CWX; c.why = OM_LWHY_DB; }
     else { c.loader = OM_LDR_CWX; c.why = OM_LWHY_DEFAULT; }
     if (c.loader == OM_LDR_CWX && !cwx_available) { c.loader = OM_LDR_JHL; c.why = OM_LWHY_NOCWX; }
@@ -28,6 +29,7 @@ const char *om_loader_why(const om_loader_choice *c)
     case OM_LWHY_GLOBAL: return c->loader == OM_LDR_CWX ? "CWX (settings)" : "JHL (settings)";
     case OM_LWHY_DB:     return c->loader == OM_LDR_CWX ? "CWX (database)" : "JHL (database)";
     case OM_LWHY_NOCWX:  return "JHL (CWX not available)";
+    case OM_LWHY_SET:    return "JHL (multi-disc)";
     default:             return "CWX (auto)";
     }
 }
@@ -89,6 +91,11 @@ uint8_t om_loader_db_hint(const om_gamesdb *db, int db_ok, const char *key, uint
     if (!om_gdb_compat(db, rec, disc_region_bits, &cp) || cp.hint > OM_LH_BAD)
         return OM_LH_NONE;
     return cp.hint;
+}
+
+uint8_t om_loader_set_hint(uint8_t db_hint, int in_set)
+{
+    return db_hint == OM_LH_NONE && in_set ? (uint8_t)OM_LH_SET : db_hint;
 }
 
 static uint32_t cat(char *buf, uint32_t o, uint32_t cap, const char *s, uint32_t n)

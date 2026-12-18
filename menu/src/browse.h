@@ -51,6 +51,10 @@ const char *om_vroot_name(uint8_t vr);
 /* the games on the card that pass the filter (multi-disc counted once): the top level's count line
  * and the start-up interstitial's "N games" say the same number. */
 uint32_t om_browse_games(const om_browse *b);
+/* 2026-11-27: sort mode OM_SORT_MULTI (settings.h) lists the multi-disc games alone, A-Z, as one flat list at the root
+ * (no virtual roots, no folders; its path "/Multi-disc"); om_browse_set into or out of it goes to the root. */
+/* the rows Favorites / Recently Played (p) list under the filter: a set's discs as its one row (2026-11-27) */
+uint32_t om_browse_plist_n(om_browse *b, const om_plist *p);
 /* the cursor on game `entry` inside its card folder, walked down from the root as
  * om_browse_enter would (so B climbs the same path back): 1. When the entry is filtered out or not in the tree: 0,
  * with the browser at the root and its cursor at the top (M3.5 decision 7: no message). */

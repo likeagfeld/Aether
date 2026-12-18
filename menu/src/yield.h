@@ -9,7 +9,7 @@
 #include <stdint.h>
 extern void (*om_yield_fn)(void);
 static inline void om_yield(void) { if (om_yield_fn) om_yield_fn(); }
-/* The launch's eye (hardware 2026-11-27, Aether 0.1: it stalled through the save swap, then ran at full speed in the
+/* The launch's eye (hardware 2026-11-27: it stalled through the save swap, then ran at full speed in the
  * last half second): lseq.c points om_yield_fn at its pacer from the loading screen's start to step 4, and the save
  * swap's code (pgsrun.c, pgsbak.c, savegen.c, sdwrite.c) and the launcher's stdio (lsys.c) call om_yield() before each
  * Satiator path command and each 2 KB read, between two whole libsatiator calls; the pacer then draws and may read

@@ -22,7 +22,7 @@ public static class ReleaseFixture
         Directory.CreateDirectory(Path.Combine(dir, "compat"));
         File.WriteAllBytes(Path.Combine(dir, "autoboot.iso"),
             [.. SystemIdReader.Make(new Dictionary<string, string> { ["title"] = "AETHER", ["product"] = "OMSAT-MENU" }), .. new byte[2048],
-             .. "Aether 0.1 test\0"u8.ToArray()]);
+             .. "Aether 0.2 test\0"u8.ToArray()]);
         var body = Enumerable.Range(0, 300).Select(i => (byte)i).ToArray();
         var h = new byte[0x1000];
         "OMSATLNC"u8.CopyTo(h);
@@ -72,11 +72,11 @@ public class CardPipelineTests
             Assert.Equal(r.Build.LibraryIdx, File.ReadAllBytes(Path.Combine(vm, "LIBRARY.IDX")));
             Assert.True(File.Exists(Path.Combine(vm, "LAUNCHER.BIN")) && File.Exists(Path.Combine(vm, "VRTILES.BIN")));
             Assert.Equal(16, LibraryIndex.Read(File.ReadAllBytes(Path.Combine(vm, "LIBRARY.IDX"))).Entries.Count(e => e.Key != ""));
-            Assert.Equal("0.1", CardTarget.Inspect(card, []).VibeMenuVersion);
+            Assert.Equal(VibeMenuCardManager.Core.About.Credits.Version, CardTarget.Inspect(card, []).VibeMenuVersion);   // the release's own
         }
     }
 
-    // hardware 2026-11-27: Settings > Import Saves writes /aether/SAVES/IMPORT.SEL, and only a launch made SAVES, so on a
+    // hardware 2026-11-27: Settings > Import Saves wrote /aether/SAVES/IMPORT.SEL, and only a launch made SAVES, so on a
     // fresh card the import failed. Prepare makes it empty; Update keeps what is in it.
     [Fact]
     public void Prepare_makes_an_empty_saves_folder_and_update_keeps_its_files()

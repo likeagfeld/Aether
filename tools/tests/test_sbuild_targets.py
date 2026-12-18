@@ -71,8 +71,10 @@ SRMASK = dis(0x202ffc, "cb f0", "or", "#-16,r0")
 R4ARG = dis(0x203013, "d4 09", "mov.l", "203040 <_om_hop_to_official+0x40>,r4\t! 2f9862ac")
 
 
-def body(tab_fix=None, ccr=True):
+def body(tab_fix=None, ccr=True, refusal=True):
     b = bytearray(0x4000)
+    if refusal:
+        b[0x3100:0x3100 + len(sbuild.IMPORT_REFUSAL)] = sbuild.IMPORT_REFUSAL
     for n in range(128):
         b[TAB - BASE + 4 * n:TAB - BASE + 4 * n + 4] = (STUBS + 8 * n).to_bytes(4, "big")
         at = STUBS + 8 * n - BASE
@@ -135,6 +137,17 @@ def _syms(**kw):
 def test_check_launcher_fails(syms, hop, libc_sys, msg):
     with pytest.raises(SystemExit, match=msg):
         sbuild.check_launcher(syms, sbuild.hop_facts(hop), body(), libc_sys=libc_sys)
+
+
+@pytest.mark.parametrize("sym", sbuild.GONE_SYMS)
+def test_check_launcher_fails_when_the_old_import_screen_is_linked(sym):
+    with pytest.raises(SystemExit, match="import_gone"):
+        sbuild.check_launcher({**SYMS, sym: 0x00210000}, sbuild.hop_facts(HOP_OK), body(), libc_sys=0)
+
+
+def test_check_launcher_fails_without_the_import_refusal():
+    with pytest.raises(SystemExit, match="import_refusal"):
+        sbuild.check_launcher(SYMS, sbuild.hop_facts(HOP_OK), body(refusal=False), libc_sys=0)
 
 
 def test_check_launcher_fails_without_ccr_literal():

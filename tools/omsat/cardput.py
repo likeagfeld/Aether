@@ -3,7 +3,7 @@
 
 Writes ONLY: /menu.bin (the official menu, when the card has none), and through omsat.install's transactional plan
 /autoboot.iso and /aether/{LIBRARY.IDX,GAMES.DB,ART.PAK,LAUNCHER.BIN,LOADBG.BIN,VRTILES.BIN,MUSIC/BGM.MUS,
-THEMES/SAMPLE/*}, and /aether/CHEATS.PAK merged with the card's own (plus CHEATS.BAK when the card's is unreadable).
+THEMES/SAMPLE/*}, and /aether/CHEATS.PAK merged with the card's own (plus the card's copy kept as CHEATS.BAK, or CHEATSn.BAK, when any of it is unreadable).
 Never writes, moves or deletes anything else, except the folders named in RETIRED (content-checked; M3.5 Task 2: the
 one named exception is aether/THEMES/BRIGHTTEST, a diagnostic theme hardware run 2 left on the card, removed only when
 it holds exactly the THEME.INI that run wrote and SETTINGS.INI does not select it). The game folders are listed (name
@@ -153,10 +153,8 @@ def main(argv=None) -> int:
     rel_cheats = rel / "card" / "CHEATS.PAK"
     want_cheats = None
     if rel_cheats.is_file():
-        merged, crep = merged_for(card / "aether", rel_cheats.read_bytes())
+        merged, _ = merged_for(card / "aether", rel_cheats.read_bytes(), keep_bak=False)   # install() sets aside
         want_cheats = hashlib.sha256(merged).hexdigest()
-        if crep.get("old_error"):
-            log.append(f"CHEATS.PAK: the card's copy was unreadable ({crep['old_error']}), kept as CHEATS.BAK")
     current = all((card / dst).is_file() and (card / dst).stat().st_size == src.stat().st_size
                   and sha256(card / dst) == sha256(src) for dst, src in items)
     if want_cheats is not None:
@@ -171,6 +169,10 @@ def main(argv=None) -> int:
         log.append(f"install: copied {len(rep['copied'])} files, backups {rep['backups'] or 'none'}, "
                    f"menu.bin unchanged {rep['menu_bin_unchanged']}")
         log += [f"install warning: {w}" for w in rep.get("warnings", [])]
+        if (crep := rep.get("cheats")) and crep.get("old_kept_as"):
+            why = (f"unreadable ({crep['old_error']})" if crep["old_error"]
+                   else f"unreadable for {', '.join(crep['unreadable'])} (the rest merged)")
+            log.append(f"CHEATS.PAK: the card's copy was {why}, kept as {crep['old_kept_as']}")
     for dst, src in items:
         on_card, want = sha256(card / dst), sha256(src)
         if on_card != want:

@@ -13,6 +13,8 @@ public sealed class UiSettings
     public bool CheckForUpdates { get; set; } = true;
     /// <summary>View > Theme: "Dark" (the default, also for a missing or unknown value) or "Light".</summary>
     public string? Theme { get; set; }
+    /// <summary>Convert disc images: where the user's own chdman (MAME) is, when it is not on the PATH.</summary>
+    public string? ChdmanPath { get; set; }
 
     /// <summary>Tests: a path under the scratch/temp area, never the real per-user settings file.</summary>
     public static string? PathOverrideForTests;

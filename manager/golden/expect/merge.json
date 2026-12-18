@@ -1,6 +1,6 @@
 {
  "import_txt": "kai=8 rings=8 present=0 skipped=4 conflicts=0 older=5 cart_only=1 alternates=0\nskipped not-a-game-folder /SAVES/BRAM/Gosub/SF3-1_1.BUP\nskipped general-set-backup /SAVES/BRAM/_BACKUP/GENERAL_01.BUP\nskipped reserved /SAVES/BRAM/MK-81214[UT]/PSEUDO_BRAM.BUP\nskipped not-a-save /SAVES/BRAM/MK-81214[UT]/TRUNC_00001.BUP\n",
- "pgsbak_sha": "f2a7d4b",
+ "pgsbak_sha": "007dafb",
  "runs": [
   {
    "cart": 1,

@@ -110,6 +110,7 @@ typedef uint16_t cmd_t[4];
 // SAT_HIRQ_WAIT_CAP is declared in satiator.h: see its comment there for provenance (unverified,
 // generous, pending S3's measured SD/HIRQ timings) and why it is visible outside this file.
 volatile s_diag_t s_diag;
+void (*s_wait_fn)(volatile uint16_t *hirq, uint16_t bit);   // satiator.h (local change, UPSTREAM.md)
 static int tmo(const uint16_t *cr) {   // a timed-out wait, counted for the hang watchdog (satiator.h s_diag)
     s_diag.tmo++;
     s_diag.tmo_cmd = cr[0];
@@ -134,16 +135,22 @@ static int exec_cmd(cmd_t cr, uint16_t wait) {
     // handler of ours touches the CD block (om_audio_vblank / om_v2_vblank: SCSP and VDP2 only).
     SAT_IRQ_RESTORE(sr);
 
+    s_diag.busy = cr[0];   // the wait is the card's time (satiator.h s_diag.busy); an answer clears it
     n = SAT_HIRQ_WAIT_CAP;
-    while (!(CDB_REG_HIRQ & HIRQ_CMOK))
+    while (!(CDB_REG_HIRQ & HIRQ_CMOK)) {
         if (!--n) return tmo(cr);
+        if (!(n & (SAT_WAIT_POLLS - 1u)) && s_wait_fn) s_wait_fn(&CDB_REG_HIRQ, HIRQ_CMOK);   // satiator.h
+    }
     used = SAT_HIRQ_WAIT_CAP - n;
     if (wait) {
         n = SAT_HIRQ_WAIT_CAP;
-        while (!(CDB_REG_HIRQ & wait))
+        while (!(CDB_REG_HIRQ & wait)) {
             if (!--n) return tmo(cr);
+            if (!(n & (SAT_WAIT_POLLS - 1u)) && s_wait_fn) s_wait_fn(&CDB_REG_HIRQ, wait);
+        }
         used += SAT_HIRQ_WAIT_CAP - n;
     }
+    s_diag.busy = 0;
     s_diag.ok++;
     if (used > s_diag.max_polls) { s_diag.max_polls = used; s_diag.max_cmd = cr[0]; }
     return 0;

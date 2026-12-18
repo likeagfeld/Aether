@@ -1,4 +1,5 @@
 /* menu/src/loadbg.c -- see loadbg.h. BSD-3-Clause. */
+#include <stddef.h>
 #include <string.h>
 #include "bootanim.h"
 #include "loadbg.h"
@@ -158,4 +159,37 @@ int om_lbg_dec_run(om_lbg_dec *d, om_lbg_play *p, const om_lbg *g, uint32_t max_
     if (d->check && om_crc32(0, buf, n) != d->crc) return OM_LBG_E_CRC;
     p->frame = d->next;
     return 0;
+}
+
+/* --- the hand-off's descriptor (loadbg.h om_lbp) ------------------------------------------------------------------- */
+void om_lbp_seal(om_lbp *p)
+{
+    memcpy(p->magic, OM_LBP_MAGIC, 8);
+    p->version = OM_LBP_VERSION;
+    p->crc = om_crc32(0, p, (uint32_t)offsetof(om_lbp, crc));
+}
+
+int om_lbp_ok(const om_lbp *p)
+{
+    if (memcmp(p->magic, OM_LBP_MAGIC, 8) || p->version != OM_LBP_VERSION ||
+        p->crc != om_crc32(0, p, (uint32_t)offsetof(om_lbp, crc)))
+        return 0;
+    return !(p->hw & 3u) && !(p->file & 3u) && p->hw >= INDEX_OFF && p->hw <= p->size &&
+           p->size - p->hw <= OM_LBG_SR2_V0 + OM_LBP_SR2_MAX;
+}
+
+uint32_t om_lbp_pieces(uint32_t hw, uint32_t off, uint32_t len, om_lbp_piece pc[2])
+{
+    uint32_t a0, a1, v, e, k = 0;
+    if (off + len <= hw) return 0;
+    a0 = (off < hw ? 0u : off - hw) & ~3u;
+    a1 = (off + len - hw + 3u) & ~3u;
+    for (v = a0; v < a1 && k < 2u; v = e, k++) {
+        e = om_lbg_region_end(v);
+        if (e > a1) e = a1;
+        pc[k].dst = hw + v;
+        pc[k].src = om_lbp_sr_off(v);
+        pc[k].n = e - v;
+    }
+    return v < a1 ? 0xFFFFFFFFu : k;                         /* never: an entry (< 64 KB) meets at most two regions */
 }

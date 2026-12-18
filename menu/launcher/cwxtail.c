@@ -21,7 +21,7 @@
  *   security-code cell 0x06002270 at ___cwx_cell when it arms anything. The security code calls through that cell
  *   for the BIOS's "read first program" vector 0x06000284 after it has unpacked the SEGA logo (igr.h, Task 20a's
  *   measurement in the retail IP), so the stub's home 0x06002800 -- the logo's packed data -- is dead by then.
- *   Under CWX the 1st Read File is already in RAM, so the JHL staging area 0x06009800 may hold the game: the
+ *   Under CWX the 1st Read File is already in RAM, so the JHL staging area 0x06009700 may hold the game: the
  *   image is staged here instead, at ___cwx_img (HWF-76 (b): nothing writes the LWRAM top before the hook). The hook copies ___cwx_res.len bytes from ___cwx_img to
  *   ___cwx_res.dst, zeroing the staged copy as it goes (the LWRAM clear, finished), checks the sum, sets
  *   SYS_EXECDMP (0x0600026C) = ___cwx_res.execdmp when it is non-zero, puts 0x06000284 back in the cell and

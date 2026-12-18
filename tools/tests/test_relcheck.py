@@ -22,3 +22,13 @@ def test_build_string_rules():
     assert check(_img("MENU BUILD: VIBEMENU M3 TASK 16A"), "", "0.1")[0]           # the old fixed tag
     dirty = _img("Aether 0.1 ef2b2b5-dirty 2026-11-19")
     assert check(dirty, "", "0.1")[0] and check(dirty, "", "0.1", allow_dirty=True)[0] == []
+
+
+def test_disc_overlays_named(tmp_path):
+    from omsat.relcheck import missing_disc_files
+    assert len(missing_disc_files(tmp_path)) == 2
+    (tmp_path / "POPUP.BIN").write_bytes(b"x")
+    (tmp_path / "DIAG.BIN").write_bytes(b"")
+    assert missing_disc_files(tmp_path) == ["the disc carries no DIAG.BIN (menu/app/cd)"]
+    (tmp_path / "DIAG.BIN").write_bytes(b"x")
+    assert missing_disc_files(tmp_path) == []

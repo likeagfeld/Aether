@@ -22,6 +22,11 @@ int om_sd_err(int fr);   /* libsatiator negative FRESULT -> -100 - FR_xxx (never
 int om_sd_size(const char *path, uint32_t *size);
 int om_sd_open(const char *path);
 int om_sd_read_at(int fd, uint32_t off, void *dst, uint32_t len);
+/* om_sd_read_at for a file read mostly in order: *at is where the caller's fd is (0 just after its open, OM_SD_AT_NONE
+ * not known); no seek when off == *at (a seek is two Satiator commands, hardware 2026-11-27). *at follows the read, and
+ * is OM_SD_AT_NONE after a failure. Only for an fd no other code reads or seeks. */
+#define OM_SD_AT_NONE 0xFFFFFFFFu
+int om_sd_read_seq(int fd, uint32_t *at, uint32_t off, void *dst, uint32_t len);
 int om_sd_read_all(const char *path, void *dst, uint32_t cap, uint32_t *len);
 #define OM_PATH_FAVS     "/aether/FAVS.TXT"
 #define OM_PATH_RECENT   "/aether/RECENT.TXT"
@@ -29,6 +34,15 @@ int om_sd_read_all(const char *path, void *dst, uint32_t cap, uint32_t *len);
 #define OM_PATH_ACTIVE   "/aether/SAVES/ACTIVE.TXT"  /* which game's saves BRAM holds (SPEC §5.17) */
 #define OM_PATH_PERGAME  "/aether/PERGAME.INI"    /* per-game choices (SPEC §5.14) */
 #define OM_PATH_PERGAME_BAK "/aether/PERGAME.BAK" /* a corrupt PERGAME.INI, kept before it is rewritten */
+/* 0.2, the cheat trip marker: after a trip the in-game reset leaves the Satiator's working folder in OM_TRIP_DIR
+ * (igrstub.c: SYSRES clears every work RAM, the folder survives); the marker file in it is found by a relative open.
+ * The installer and the menu's setup run (psetup.c) make both. */
+#define OM_TRIP_DIR      "/aether/trip"
+#define OM_TRIP_MARK     "AETHER.TRP"
+#define OM_PATH_TRIP     OM_TRIP_DIR "/" OM_TRIP_MARK
+/* at boot, right after s_mode(s_api): 1 = the working folder holds the marker (a trip); either way the working folder
+ * is "/" afterwards */
+int om_sd_trip_probe(void);
 #define OM_SD_NOFILE     (-104)          /* om_sd_err(-FR_NO_FILE): a file that is simply absent */
 /* writes go through menu/src/sdwrite.c (sdwrite.h: 2,044 B synced chunks, a gap between them, one retry
  * per chunk) with sd.c's 4-aligned 2 KB buffer as scratch and om_sd_gap between chunks. src fills dst with the next

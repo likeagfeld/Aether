@@ -157,8 +157,8 @@ static void panel_to(int hdr_y1)
 }
 static void panel(void) { panel_to(B(PB_HDR)->y1); }
 
-static void header(const om_pop_state *g, const char *label, const char *meter, uint32_t used, uint32_t total,
-                   uint16_t fill, uint16_t vis, uint32_t frame)
+static void header(const om_pop_state *g, const char *label, const char *title, const char *meter, uint32_t used,
+                   uint32_t total, uint16_t fill, uint16_t vis, uint32_t frame)
 {
     const om_pbox *cb = B(PB_COVER), *lb = B(PB_LABEL), *tb = B(PB_TITLE), *mt = B(PB_METER_T), *mb = B(PB_METER_B);
     uint16_t bg = hdr_bg();
@@ -172,7 +172,7 @@ static void header(const om_pop_state *g, const char *label, const char *meter, 
         quad(cb->x0 + 2, cb->y0 + 2, cb->x1 - 2, cb->y1 - 2, mix(bg, 0x8000u, 128), Z_PICON - 1);
     }
     tracked(&s_label, label, S.acc2, bg, vis, lx = lb->x0, sbase(lb->y0));
-    text(&s_title, OM_FACE_TITLE, g->req.title[0] ? g->req.title : "Every game", tb->x1 - tb->x0 + 1, S.txt, bg, vis,
+    text(&s_title, OM_FACE_TITLE, title ? title : g->req.title[0] ? g->req.title : "Every game", tb->x1 - tb->x0 + 1, S.txt, bg, vis,
          tb->x0, tb->y0 + 1 + om_face_title.asc, 0);
     ring(frame, tb->x0 + s_title.w + 8);
     if (meter) {
@@ -287,11 +287,12 @@ static const char *ced_msg(const om_ced *e)
     case OM_CEM_BAD:      return om_chk_why(e->why);
     case OM_CEM_READONLY: return "CHEATS.PAK does not read: fix it on a PC";
     case OM_CEM_KAI:      return "A built-in cheat: its codes are read only";
-    case OM_CEM_FILEFULL: return "No room for more cheats or codes";
+    case OM_CEM_FILEFULL: return "Full: 128 cheats, 512 codes a game";
     case OM_CEM_ASK:      return "Press Z again to delete";
     case OM_CEM_NAME:     return "Type a name first";
     case OM_CEM_LABEL:    return "A heading, not a cheat";
     case OM_CEM_LAST:     return "A cheat needs one code: delete the cheat";
+    case OM_CEM_REQ:      return "Required: on with any other cheat";
     default:              return "";
     }
 }
@@ -338,8 +339,14 @@ static void cheat_list(om_pop_state *g, uint16_t vis)
             row_name(r, c->name, lb->x0 + 6, lb->x1 - 4, sbase(y), sel, S.acc2, bg, vis);
             continue;
         }
-        toggle(lb->x0 + 6, y + 4, (c->flags & OM_CH_ON) != 0);
-        row_name(r, c->name, lb->x0 + 24, lb->x1 - 14, sbase(y), sel, sel ? S.txt : S.row, bg, vis);
+        {   /* the name, and at the right its state: On / Off, a family's "4 on >" (A opens its checklist) */
+            char st[24];
+            int xr = (c->flags & OM_CH_USER) ? lb->x1 - 14 : lb->x1 - 4;
+            om_ced_row_state(e, i, st, sizeof st);
+            row_name(r, c->name, lb->x0 + 6, xr - 42, sbase(y), sel, sel ? S.txt : S.row, bg, vis);
+            text(&s_rval[r], OM_FACE_SMALL, st, 0, c->nvar ? S.txt : (c->flags & OM_CH_ON) ? GREEN : S.dim, bg, vis,
+                 xr, sbase(y), 1);
+        }
         if (c->flags & OM_CH_USER) {
             om_ut_colors(&s_star, S.gold, bg, vis);
             om_ut_draw(&s_star, lb->x1 - 11, y + (OM_PD_ROW_H - s_star.h) / 2, 0, Z_PTXT);
@@ -349,6 +356,41 @@ static void cheat_list(om_pop_state *g, uint16_t vis)
         int hh = lb->y1 - lb->y0 + 1, ty = lb->y0 + hh * (int)top / f->ncheats, th = hh * (int)vis_rows / f->ncheats;
         quad(lb->x1 - 1, ty, lb->x1, ty + th - 1, S.dim, Z_PBAR);
     }
+}
+
+/* a family's checklist: "[x] NAME" and its amount at the right ("x 50", the highlighted "< x 50 >", "-" not ticked) */
+static void cheat_vars(om_pop_state *g, uint16_t vis)
+{
+    const om_ced *e = &g->pc.ed;
+    const om_ch_cheat *c = &e->f->cheat[e->cheat];
+    const om_pbox *lb = B(PB_LIST_C);
+    side sd = { B(PB_SIDE_C), B(PB_SIDE_C)->y0 + 2, 0, vis };
+    char nm[OM_CED_ROW], am[OM_CED_ROW];
+    static uint32_t s_vtop;                            /* the rows shown, kept across frames (as cheat_list's) */
+    uint32_t i, top;
+    if (e->crow < s_vtop) s_vtop = e->crow;
+    if (e->crow >= s_vtop + OM_PD_CHEAT_ROWS) s_vtop = e->crow - OM_PD_CHEAT_ROWS + 1u;
+    if (s_vtop + OM_PD_CHEAT_ROWS > c->nvar) s_vtop = c->nvar > OM_PD_CHEAT_ROWS ? c->nvar - OM_PD_CHEAT_ROWS : 0;
+    top = s_vtop;
+    for (i = top; i < c->nvar && i < top + OM_PD_CHEAT_ROWS; i++) {
+        int r = (int)(i - top), y = lb->y0 + r * OM_PD_ROW_H, sel = i == e->crow;
+        uint16_t bg = row_bar(lb->x0, lb->x1, y, sel);
+        om_ced_var_text(e, i, nm, sizeof nm, am, sizeof am);
+        row_name(r, nm, lb->x0 + 6, lb->x1 - 50, sbase(y), sel, sel ? S.txt : S.row, bg, vis);
+        text(&s_rval[r], OM_FACE_SMALL, am, 0, am[0] == '-' ? S.dim : S.txt, bg, vis, lb->x1 - 4, sbase(y), 1);
+    }
+    if (c->nvar > OM_PD_CHEAT_ROWS) {                              /* the scroll thumb */
+        int hh = lb->y1 - lb->y0 + 1, ty = lb->y0 + hh * (int)top / c->nvar, th = hh * (int)OM_PD_CHEAT_ROWS / c->nvar;
+        quad(lb->x1 - 1, ty, lb->x1, ty + th - 1, S.dim, Z_PBAR);
+    }
+    divider(sd.b);
+    om_ced_vars_head(e, nm, sizeof nm, am, sizeof am);
+    side_line(&sd, "CHOICES", S.acc2, 1);
+    side_wrap(&sd, c->name, S.txt);
+    side_line(&sd, nm, S.dim, 0);
+    side_line(&sd, am, S.dim, 0);
+    if (om_ch_has_amounts(e->f, e->cheat))
+        side_wrap(&sd, "Left/Right: the amount of a ticked one.", S.dim);
 }
 
 static void cheat_side(om_pop_state *g, uint16_t vis)
@@ -366,6 +408,15 @@ static void cheat_side(om_pop_state *g, uint16_t vis)
         const om_ch_cheat *c = &f->cheat[e->row];
         side_line(&sd, "SELECTED", S.acc2, 1);
         side_wrap(&sd, c->name, S.txt);
+        if (c->nvar) {                                  /* version 3: a family -- how many ticked, A opens it */
+            o = l;
+            put_u(&o, om_ch_nticked(f, e->row));
+            strcpy(o, " of ");
+            o += 4;
+            put_u(&o, c->nvar);
+            strcpy(o, " ticked. A: the checklist");
+            side_wrap(&sd, l, S.dim);
+        }
         if (c->flags & OM_CH_HEADER) side_line(&sd, "A heading", S.dim, 0);
         else {
             o = l;
@@ -391,7 +442,8 @@ static void cheat_side(om_pop_state *g, uint16_t vis)
                 side_line(&sd, l, S.dim, 0);
             }
             o = l;
-            strcpy(o, (c->flags & OM_CH_ON) ? "On: uses " : "Turning it on uses ");
+            strcpy(o, (c->flags & OM_CH_REQ) ? "On with any cheat: uses " : (c->flags & OM_CH_ON) ? "On: uses "
+                                                                                          : "Turning it on uses ");
             o += strlen(o);
             put_u(&o, c->count);
             strcpy(o, c->count == 1 ? " slot." : " slots.");
@@ -400,7 +452,7 @@ static void cheat_side(om_pop_state *g, uint16_t vis)
     }
     if (g->req.cheat_jhl) {                                       /* the last line: why they will not run */
         sd.y = sd.b->y1 - OM_PD_ROW_H + 1 > sd.y ? sd.b->y1 - OM_PD_ROW_H + 1 : sd.y;
-        side_line(&sd, "Needs the CWX loader", S.err, 0);
+        side_line(&sd, "Cheats need CWX loader", S.err, 0);   /* user wording, 2026-11-30 */
     }
 }
 
@@ -499,19 +551,15 @@ static void draw_cheats(om_pop_state *g, uint16_t vis, uint32_t frame)
     const om_ced *e = &g->pc.ed;
     char m[32], *o = m;
     uint32_t act = om_ced_active(e);
-    strcpy(o, "Code slots ");
-    o += strlen(o);
-    put_u(&o, act);
-    strcpy(o, " / ");
-    o += 3;
-    put_u(&o, e->cap);
-    *o = 0;
+    put_u(&o, om_ced_left(e));
+    strcpy(o, " codes left");
     panel();
-    header(g, "CHEATS", m, act, e->cap, GREEN, vis, frame);
+    header(g, "CHEATS", 0, m, act, e->cap, GREEN, vis, frame);
     switch (e->page) {
     case OM_CE_CODES: cheat_codes(g, vis); break;
     case OM_CE_NAME:  name_page(g, vis); break;
     case OM_CE_CODE:  code_page(g, vis); break;
+    case OM_CE_VARS:  cheat_vars(g, vis); break;
     default:          cheat_list(g, vis); cheat_side(g, vis); break;
     }
     if (g->saving) message("Saving CHEATS.PAK - keep the power on", S.gold, vis);
@@ -520,6 +568,7 @@ static void draw_cheats(om_pop_state *g, uint16_t vis, uint32_t frame)
     else if (e->msg != OM_CEM_NONE) message(ced_msg(e), e->msg == OM_CEM_ASK ? S.gold : S.err, vis);
     else if (e->page == OM_CE_LIST) footer(e->dirty ? PF_CHEAT_LIST_SAVE : PF_CHEAT_LIST, vis);
     else if (e->page == OM_CE_CODES) footer(PF_CHEAT_CODES, vis);
+    else if (e->page == OM_CE_VARS) footer(PF_CHEAT_VARS, vis);
     else footer(e->page == OM_CE_NAME ? PF_CHEAT_NAME : PF_CHEAT_CODE, vis);
 }
 
@@ -551,22 +600,6 @@ static void save_icon(int x, int y, int set, uint16_t bg)
     else quad(x + 3, y + 2, x + 4, y + 5, S.txt, Z_PICON - 1);
 }
 
-static const char *folder_title(const om_pop_state *g, const char *fold, char *out, uint32_t cap)
-{   /* "_GENERAL" reads "General saves"; a game's folder its GAMES.DB title when the product is known */
-    om_game gm;
-    char key[24];
-    uint32_t k;
-    if (!strcmp(fold, "_GENERAL")) return "General saves";
-    for (k = 0; fold[k] && fold[k] != '[' && k + 1 < sizeof key; k++) key[k] = fold[k];
-    key[k] = 0;
-    if (g->req.db && om_gamesdb_find(g->req.db, key, &gm) == 1 && gm.title_en && gm.title_en[0]) {
-        strncpy(out, gm.title_en, cap - 1);
-        out[cap - 1] = 0;
-        return out;
-    }
-    return fold;
-}
-
 static void save_rows(om_pop_state *g, uint16_t vis)
 {
     const om_ps *p = &g->ps;
@@ -592,7 +625,7 @@ static void save_rows(om_pop_state *g, uint16_t vis)
                 char *o = nm + strlen(nm);
                 strcpy(o, " \xC2\xB7 slot ");
                 o += strlen(o);
-                *o++ = (char)('0' + g->sv.set[st->set].slot);
+                *o++ = (char)('0' + g->sv->set[st->set].slot);
                 *o = 0;
             }
             if (st->loaded) strcpy(val, "loaded");
@@ -606,7 +639,8 @@ static void save_rows(om_pop_state *g, uint16_t vis)
         row_name(i, nm, lb->x0 + 19, lb->x1 - 8 - s_rval[i].w, sbase(y), sel, fg, bg, vis);
     }
     if (!p->nrow) {
-        const char *why = p->list_rc ? om_sv_why(p->list_rc) : p->tab == OM_SV_SD && p->sdlev ? "This set is empty"
+        const char *why = p->list_rc ? (om_sv_unformatted(p->v, p->tab) ? "Not formatted, so no saves: A formats it"
+                                         : om_sv_why(p->list_rc)) : p->tab == OM_SV_SD && p->sdlev ? "This set is empty"
                         : p->tab == OM_SV_SD ? "No saves on the card for this game" : "No saves here";
         text(&s_row[0], OM_FACE_SMALL, why, lb->x1 - lb->x0 - 10, S.dim, S.ov_eff, vis, lb->x0 + 6,
              sbase(lb->y0 + 1), 0);
@@ -667,10 +701,10 @@ static void save_side(om_pop_state *g, uint16_t vis)
         if (st->n) { om_pd_bup_date(st->newest, d); strcpy(l, "Newest "); strcat(l, d); side_line(&sd, l, S.txt, 0); }
         o = l;
         *o = 0;
-        for (k = 0; k < g->sv.n && n < 4u; k++)               /* its saves' names */
-            if (g->sv.it[k].set == st->set && g->sv.it[k].alt == st->alt) {
+        for (k = 0; k < g->sv->n && n < 4u; k++)               /* its saves' names */
+            if (g->sv->it[k].set == st->set && g->sv->it[k].alt == st->alt) {
                 char nm[12];
-                memcpy(nm, g->sv.it[k].d.name, 11);
+                memcpy(nm, g->sv->it[k].d.name, 11);
                 nm[11] = 0;
                 if (n++) strcat(l, ", ");
                 strcat(l, nm);
@@ -678,11 +712,11 @@ static void save_side(om_pop_state *g, uint16_t vis)
         if (n) side_wrap(&sd, l, S.dim);
         if (st->loaded) side_wrap(&sd, "In the console now: this game's set.", S.dim);
         else if (st->alt) side_wrap(&sd, "Kept copies: other versions, never loaded.", S.dim);
-        else if (g->sv.set[st->set].general) side_wrap(&sd, "Loads for games with no set of their own.", S.dim);
-        else if (!g->sv.set[st->set].slot) side_wrap(&sd, "Loads next time you launch with slot 0.", S.dim);
+        else if (g->sv->set[st->set].general) side_wrap(&sd, "Loads for games with no set of their own.", S.dim);
+        else if (!g->sv->set[st->set].slot) side_wrap(&sd, "Loads next time you launch with slot 0.", S.dim);
         else {
             strcpy(l, "Loads when you launch with slot 0.");
-            l[sizeof "Loads when you launch with slot " - 1] = (char)('0' + g->sv.set[st->set].slot);
+            l[sizeof "Loads when you launch with slot " - 1] = (char)('0' + g->sv->set[st->set].slot);
             side_wrap(&sd, l, S.dim);
         }
     } else
@@ -694,18 +728,18 @@ static void games_page(om_pop_state *g, uint16_t vis)
     const om_ps *p = &g->ps;
     const om_pbox *lb = B(PB_LIST_S);
     side sd = { B(PB_SIDE_S), B(PB_SIDE_S)->y0 + 2, 0, vis };
-    char t[64], l[40], *o;
+    char l[40], *o;
     uint16_t i;
     for (i = 0; i < OM_PD_SAVE_ROWS && p->gtop + i <= p->nfold; i++) {   /* row 0: the import (psave.h) */
         int y = lb->y0 + i * OM_PD_ROW_H, sel = p->gtop + i == p->grow;
         uint16_t bg = row_bar(lb->x0, lb->x1, y, sel);
         if (p->gtop + i == 0) {
-            row_name(i, "Import from Rings / Kaiâ¦", lb->x0 + 19, lb->x1 - 6, sbase(y), sel, sel ? S.txt : S.row,
+            row_name(i, "Import from Rings / Kai...", lb->x0 + 19, lb->x1 - 6, sbase(y), sel, sel ? S.txt : S.row,
                      bg, vis);
             continue;
         }
         save_icon(lb->x0 + 6, y + 2, 1, bg);
-        row_name(i, folder_title(g, om_ps_folder(p, (uint16_t)(p->gtop + i - 1u)), t, sizeof t), lb->x0 + 19, lb->x1 - 6,
+        row_name(i, om_ps_folder_name(p, (uint16_t)(p->gtop + i - 1u)), lb->x0 + 19, lb->x1 - 6,
                  sbase(y), sel, sel ? S.txt : S.row, bg, vis);
     }
     if (!p->nfold && p->gtop + 1u < OM_PD_SAVE_ROWS)
@@ -718,8 +752,7 @@ static void games_page(om_pop_state *g, uint16_t vis)
     strcpy(o, p->nfold == 1 ? " folder of saves" : " folders of saves");
     side_line(&sd, l, S.txt, 0);
     if (!p->grow) {
-        side_line(&sd, "A picks Rings and Kai saves", S.dim, 0);
-        side_line(&sd, "to copy into Aether.", S.dim, 0);
+        side_wrap(&sd, "A picks Rings and Kai saves to copy into Aether.", S.dim);
         return;
     }
     side_line(&sd, om_ps_folder(p, (uint16_t)(p->grow - 1u)), S.dim, 0);
@@ -727,11 +760,219 @@ static void games_page(om_pop_state *g, uint16_t vis)
     side_wrap(&sd, "Console and Cartridge list every save.", S.dim);
 }
 
+/* --- Manage saves > Import from Rings / Kai (2026-11-27: the import runs in the popup) --------------------------- */
+static void put_of(char **o, const char *what, uint32_t a, uint32_t b)
+{   /* "<what> a of b" */
+    strcpy(*o, what);
+    *o += strlen(*o);
+    put_u(o, a);
+    strcpy(*o, " of ");
+    *o += 4;
+    put_u(o, b);
+    **o = 0;
+}
+static void meter_bar(int x0, int x1, int y, uint32_t done, uint32_t total)
+{   /* a progress bar, 4 px tall: its track, then its fill (32-bit: no libgcc division in the overlay) */
+    uint32_t fw;
+    if (done > total) done = total;
+    while (total > 0xFFFFFu) { total >>= 4; done >>= 4; }          /* x 256 px never overflows */
+    fw = total ? (uint32_t)(x1 - x0 + 1) * done / total : 0;
+    quad(x0, y, x1, y + 3, mix(S.ov_eff, S.txt, 40), Z_PBAR);
+    if (fw) quad(x0, y, x0 + (int)fw - 1, y + 3, S.acc2, Z_PBAR - 1);
+}
+static void row_val(int i, const char *v, uint16_t fg, uint16_t bg, int x1, int y, uint16_t vis)
+{
+    om_ut_text(&s_rval[i], OM_FACE_SMALL, v, 0);
+    om_ut_colors(&s_rval[i], fg, bg, vis);
+    om_ut_draw_base(&s_rval[i], x1 - s_rval[i].w, sbase(y), 0, Z_PTXT);
+}
+static void import_scan(om_pop_state *g, uint16_t vis)
+{   /* the card read before the picker (hardware 2026-11-27: one folder can take seconds on a big card) */
+    const om_pgs_prog *q = &g->ps.iw->ip;
+    const om_pbox *lb = B(PB_LIST_S);
+    side sd = { B(PB_SIDE_S), B(PB_SIDE_S)->y0 + 2, 0, vis };
+    int x0 = lb->x0 + 6, x1 = lb->x1 - 6, y = lb->y0 + 2;
+    char t[48], *o = t;
+    put_of(&o, "Folder ", q->games_done, q->games_total);
+    row_val(0, q->game, S.dim, S.ov_eff, x1, y, vis);
+    row_name(0, t, x0, x1 - 8 - s_rval[0].w, sbase(y), 0, S.txt, S.ov_eff, vis);
+    meter_bar(x0, x1, y + OM_PD_ROW_H + 1, q->games_done, q->games_total);
+    divider(sd.b);
+    side_line(&sd, "FROM RINGS / KAI", S.acc2, 1);
+    side_wrap(&sd, "Reading Kai's and Rings' folders. On a big card each can take a few seconds.", S.dim);
+    side_wrap(&sd, "B stops: nothing is copied.", S.dim);
+}
+
+static void import_pick(om_pop_state *g, uint16_t vis)
+{
+    const om_ps *p = &g->ps;
+    const om_pbox *lb = B(PB_LIST_S);
+    side sd = { B(PB_SIDE_S), B(PB_SIDE_S)->y0 + 2, 0, vis };
+    char t[64], v[24], *o;
+    uint16_t i;
+    for (i = 0; i < OM_PD_SAVE_ROWS && p->itop + i <= p->in && p->in; i++) {
+        uint16_t r = (uint16_t)(p->itop + i);
+        int y = lb->y0 + i * OM_PD_ROW_H, sel = r == p->irow;
+        uint16_t bg = row_bar(lb->x0, lb->x1, y, sel);
+        o = v;
+        if (!r) {                                                  /* row 0: the import itself */
+            put_u(&o, p->ipicked);
+            strcpy(o, p->ipicked == 1 ? " game" : " games");
+            row_val(i, v, S.acc2, bg, lb->x1 - 4, y, vis);
+            row_name(i, "Import the ticked games", lb->x0 + 19, lb->x1 - 8 - s_rval[i].w, sbase(y), sel,
+                     sel ? S.txt : S.acc2, bg, vis);
+            continue;
+        }
+        {
+            const om_isc_row *x = &p->iw->rows[r - 1u];
+            toggle(lb->x0 + 3, y + 4, x->on);
+            put_u(&o, x->n);
+            strcpy(o, x->n == 1 ? " save" : " saves");
+            row_val(i, v, S.dim, bg, lb->x1 - 4, y, vis);
+            row_name(i, p->iw->u.scan.title[r - 1u], lb->x0 + 22, lb->x1 - 8 - s_rval[i].w, sbase(y), sel,
+                     sel ? S.txt : x->on ? S.row : S.dim, bg, vis);
+        }
+    }
+    if (!p->in && !om_ps_pending(p))
+        text(&s_row[0], OM_FACE_SMALL, p->msgk == OM_PSM_ERR ? "The card did not answer"
+             : "No Kai or Rings saves on the card", lb->x1 - lb->x0 - 10, S.dim, S.ov_eff, vis, lb->x0 + 6,
+             sbase(lb->y0 + 1), 0);
+    divider(sd.b);
+    side_line(&sd, "FROM RINGS / KAI", S.acc2, 1);
+    if (om_ps_pending(p)) return;
+    o = t;
+    put_of(&o, "", p->ipicked, p->in);
+    strcpy(o, " games ticked");
+    side_line(&sd, t, S.txt, 0);
+    o = t;
+    put_u(&o, p->isaves);
+    strcpy(o, p->isaves == 1 ? " save to copy" : " saves to copy");
+    side_line(&sd, t, S.dim, 0);
+    side_wrap(&sd, "Copies only: their folders stay as they are.", S.dim);
+    side_wrap(&sd, "A ticks a game. Start imports.", S.dim);
+}
+static void import_run(om_pop_state *g, uint16_t vis)
+{
+    const om_ps *p = &g->ps;
+    const om_pgs_prog *q = &p->iw->ip;
+    const om_pbox *lb = B(PB_LIST_S);
+    side sd = { B(PB_SIDE_S), B(PB_SIDE_S)->y0 + 2, 0, vis };
+    int x0 = lb->x0 + 6, x1 = lb->x1 - 6, y = lb->y0 + 2;
+    char t[64], v[24], *o;
+    uint32_t sd_done = q->saves_done > p->isaves ? p->isaves : q->saves_done;
+    o = t;
+    put_of(&o, "Game ", q->games_done < q->games_total ? q->games_done + 1u : q->games_done, q->games_total);
+    row_val(0, q->game, S.dim, S.ov_eff, x1, y, vis);
+    row_name(0, t, x0, x1 - 8 - s_rval[0].w, sbase(y), 0, S.txt, S.ov_eff, vis);
+    meter_bar(x0, x1, y + OM_PD_ROW_H + 1, q->games_done, q->games_total);
+    y += 2 * OM_PD_ROW_H;
+    o = t;
+    put_of(&o, "Saves ", sd_done, p->isaves);
+    row_name(1, t, x0, x1, sbase(y), 0, S.txt, S.ov_eff, vis);
+    meter_bar(x0, x1, y + OM_PD_ROW_H + 1, sd_done, p->isaves);
+    y += 2 * OM_PD_ROW_H;
+    o = v;
+    put_u(&o, q->file_done / 1024u);
+    strcpy(o, " / ");
+    o += 3;
+    put_u(&o, (q->file_total + 1023u) / 1024u);
+    strcpy(o, " KB");
+    row_val(2, q->file_total ? v : "", S.dim, S.ov_eff, x1, y, vis);
+    strcpy(t, "Now ");
+    strcat(t, q->file[0] ? q->file : "reading the folders");
+    row_name(2, t, x0, x1 - 8 - s_rval[2].w, sbase(y), 0, S.row, S.ov_eff, vis);
+    meter_bar(x0, x1, y + OM_PD_ROW_H + 1, q->file_done, q->file_total);
+    divider(sd.b);
+    side_line(&sd, "IMPORTING", S.acc2, 1);
+    side_line(&sd, "Copies only.", S.txt, 0);
+    side_wrap(&sd, "Keep the power on until it is done.", S.dim);
+    side_wrap(&sd, "B stops it after the file it is on: what is copied stays.", S.dim);
+}
+static void import_done(om_pop_state *g, uint16_t vis)
+{
+    const om_ps *p = &g->ps;
+    const om_pgs_imp *r = &p->iw->ir;
+    const om_pbox *lb = B(PB_LIST_S);
+    side sd = { B(PB_SIDE_S), B(PB_SIDE_S)->y0 + 2, 0, vis };
+    uint32_t n[OM_PD_IMP_N], i;
+    char v[12], *o;
+    n[0] = r->kai; n[1] = r->rings; n[2] = r->present; n[3] = r->conflicts;
+    n[4] = r->older; n[5] = r->skipped; n[6] = r->cart; n[7] = r->alternates;
+    for (i = 0; i < OM_PD_IMP_N && i < OM_PD_SAVE_ROWS; i++) {
+        int y = lb->y0 + (int)i * OM_PD_ROW_H;
+        o = v;
+        put_u(&o, n[i]);
+        *o = 0;
+        row_val((int)i, v, n[i] ? S.txt : S.dim, S.ov_eff, lb->x1 - 6, y, vis);
+        row_name((int)i, om_pd_imp_lab[i], lb->x0 + 6, lb->x1 - 14 - s_rval[i].w, sbase(y), 0, n[i] ? S.row : S.dim,
+                 S.ov_eff, vis);
+    }
+    divider(sd.b);
+    if (r->canceled) {
+        side_line(&sd, "IMPORT STOPPED", S.gold, 1);
+        side_wrap(&sd, "What was copied is kept, whole.", S.txt);
+        side_wrap(&sd, "Run it again to finish: nothing is copied twice.", S.dim);
+    } else if (r->rc) {
+        char t[48], *o = t;
+        side_line(&sd, "IMPORT FAILED", S.err, 1);
+        strcpy(o, "Card error, rc ");
+        o += strlen(o);
+        if (r->rc < 0) *o++ = '-';
+        put_u(&o, (uint32_t)(r->rc < 0 ? -r->rc : r->rc));
+        *o = 0;
+        side_line(&sd, t, S.txt, 0);
+        side_wrap(&sd, "Run it again: nothing is copied twice.", S.dim);
+    } else {
+        side_line(&sd, "IMPORT DONE", GREEN, 1);
+        side_wrap(&sd, "SAVES/IMPORT.TXT has these counts.", S.dim);
+    }
+    if (p->iw->skip[0]) {                                        /* ".../_BACKUP/" then the file: never clipped */
+        const char *s = p->iw->skip, *f = strrchr(s, '/');
+        char d[48];
+        side_line(&sd, "First skipped:", S.dim, 0);
+        if (f) {
+            memcpy(d, s, (size_t)(f + 1 - s));
+            d[f + 1 - s] = 0;
+            side_line(&sd, d, S.dim, 0);
+            s = f + 1;
+        }
+        side_line(&sd, s, S.dim, 0);
+    }
+}
+static void draw_import(om_pop_state *g, uint16_t vis, uint32_t frame)
+{
+    om_ps *p = &g->ps;
+    char m[40], *o = m;
+    uint32_t used = 0, total = 0;
+    *o = 0;
+    if (p->ist == OM_PSI_RUN || p->ist == OM_PSI_DONE) {             /* the header's meter: the saves handled */
+        used = p->iw->ip.saves_done;
+        total = p->isaves;
+        put_of(&o, "", used > total ? total : used, total);
+        strcpy(o, " saves");
+    }
+    panel();
+    header(g, "IMPORT SAVES", "Rings and Kai saves", m[0] ? m : 0, used, total, S.acc2, vis, frame);
+    if (p->ist == OM_PSI_RUN) import_run(g, vis);
+    else if (p->ist == OM_PSI_DONE) import_done(g, vis);
+    else if (p->ist == OM_PSI_SCAN) import_scan(g, vis);
+    else import_pick(g, vis);
+    if (p->ist == OM_PSI_SCAN) {
+        if (p->istop) message("Stopping...", S.gold, vis);
+        else footer(PF_IMP_SCAN, vis);
+    } else if (p->ist == OM_PSI_RUN) {
+        if (p->istop) message("Stopping after this file...", S.gold, vis);
+        else footer(PF_IMP_RUN, vis);
+    } else if (p->msgk != OM_PSM_NONE) message(p->msg, p->msgk == OM_PSM_ERR ? S.err : S.txt, vis);
+    else footer(p->ist == OM_PSI_DONE ? PF_IMP_DONE : p->in ? PF_IMP_PICK : PF_IMP_NONE, vis);
+}
+
 static void draw_saves(om_pop_state *g, uint16_t vis, uint32_t frame)
 {
     om_ps *p = &g->ps;
     char m[40], *o = m;
     uint32_t used = 0, total = 0;
+    if (p->page == OM_PS_IMP) { draw_import(g, vis, frame); return; }   /* its own panel and meter, no BIOS query */
     *o = 0;
     if (p->page != OM_PS_GAMES && p->tab != OM_SV_SD && !p->list_rc) {
         /* the device's blocks: asked of the BIOS only when the tab, the list or an operation's result changed (a
@@ -758,7 +999,7 @@ static void draw_saves(om_pop_state *g, uint16_t vis, uint32_t frame)
         strcpy(o, p->sdlev ? (p->nrow == 1 ? " save" : " saves") : (p->nsets == 1 ? " save set" : " save sets"));
     }
     panel();
-    header(g, "MANAGE SAVES", m[0] ? m : 0, used, total, S.acc2, vis, frame);
+    header(g, "MANAGE SAVES", 0, m[0] ? m : 0, used, total, S.acc2, vis, frame);
     if (p->page == OM_PS_GAMES) {
         games_page(g, vis);
 

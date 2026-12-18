@@ -71,4 +71,15 @@ public class PerGameIniTests
     [InlineData("mk-81214@u", false)]
     [InlineData("MK-81214@ABCDEFGHI", false)]
     public void IsId_matches_the_checker_form(string id, bool valid) => Assert.Equal(valid, PerGameIni.IsId(id));
+
+    // 0.2: cheat_trip=1 (the menu writes it after the cheats stopped, menu/pop/ptrip.c) and disc= are the menu's own
+    // keys: the Card Manager's edit of the same section keeps their lines
+    [Fact]
+    public void The_menus_own_keys_are_kept()
+    {
+        const string text = "[MK-81803@U]\ntitle=Burning Rangers\ncheat_trip=1\ndisc=2\nigr=on\n";
+        var g = PerGameIni.Get(text, "MK-81803@U")!;
+        g.Igr = "off";
+        Assert.Equal("[MK-81803@U]\ntitle=Burning Rangers\ncheat_trip=1\ndisc=2\nigr=off\n", PerGameIni.Put(text, g));
+    }
 }

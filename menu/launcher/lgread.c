@@ -71,3 +71,26 @@ int32_t om_lgr_credit(int32_t credit, uint32_t elapsed_us)
     int64_t c = (int64_t)credit + (int64_t)elapsed_us * OM_LGR_SHARE / 100;
     return c > OM_LGR_CREDIT_MAX ? OM_LGR_CREDIT_MAX : (int32_t)c;
 }
+
+uint32_t om_lgr_dec_budget(int mode, uint32_t us_since_flip, uint32_t period)
+{
+    if (mode == OM_LGR_HOOK) return OM_LGR_SLICE_US;
+    if (mode == OM_LGR_CHANCE && us_since_flip < period + OM_LGR_CHANCE_LATE_US) return 0;
+    return OM_LGR_DEC_US;
+}
+
+int om_lgr_flip_in(int mode, uint32_t us, uint32_t period, int vblank, uint32_t vb_left)
+{
+    if (mode == OM_LGR_PUMP) return om_lgr_flip(us, period, vblank);
+    if (us < period) return OM_LGR_LATER;
+    if (vblank) return OM_LGR_FLIP;
+    if (mode == OM_LGR_CHANCE && us >= period + OM_LGR_CHANCE_LATE_US &&
+        (vb_left <= OM_LGR_CHANCE_NEAR_US || us >= period + OM_LGR_LATE_US))
+        return OM_LGR_WAIT;
+    return OM_LGR_LATER;
+}
+
+uint32_t om_lgr_vb_left(uint32_t since_seen)
+{
+    return since_seen > 500000u ? 0xFFFFFFFFu : OM_LGR_VB_US - since_seen % OM_LGR_VB_US;
+}

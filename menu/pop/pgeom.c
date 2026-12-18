@@ -18,17 +18,20 @@ const om_pbox om_pd_box[PB_N] = {
     [PB_FOOT]    = {  13, 196, 306, 210 },
 };
 
-static const om_pd_hint k_cheat_list[4] = { { &om_icon_badge_a, "On / off" }, { &om_icon_badge_x, "Add" },
+static const om_pd_hint k_cheat_list[4] = { { &om_icon_badge_a, "Open / on-off" }, { &om_icon_badge_x, "Add" },
                                             { &om_icon_badge_y, "Edit codes" }, { &om_icon_badge_z, "Delete" } };
 static const om_pd_hint k_cheat_codes[4] = { { &om_icon_badge_a, "Edit" }, { &om_icon_badge_x, "Add code" },
                                              { &om_icon_badge_y, "Rename" }, { &om_icon_badge_z, "Delete" } };
 static const om_pd_hint k_next[1] = { { &om_icon_badge_a, "Next" } };
+static const om_pd_hint k_cheat_vars[3] = { { &om_icon_badge_a, "Tick" }, { 0, "< > Amount" },
+                                            { 0, "L/R Page" } };
 static const om_pd_hint k_done[1] = { { &om_icon_badge_a, "Done" } };
 static const om_pd_hint k_save_list[2] = { { 0, "Left/Right: tabs" }, { &om_icon_badge_a, "Options" } };
 static const om_pd_hint k_save_sets[2] = { { 0, "Left/Right: tabs" }, { &om_icon_badge_a, "Open" } };
 static const om_pd_hint k_choose[1] = { { &om_icon_badge_a, "Choose" } };
 static const om_pd_hint k_open[1] = { { &om_icon_badge_a, "Open" } };
 static const om_pd_hint k_about[2] = { { 0, "Up/Down: scroll" }, { 0, "Left/Right: page" } };
+static const om_pd_hint k_imp_pick[2] = { { &om_icon_badge_a, "Tick" }, { 0, "Start: import" } };
 
 const om_pd_footer om_pd_footers[PF_N] = {
     [PF_CHEAT_LIST]      = { k_cheat_list, 4, { &om_icon_badge_b, "Done" } },
@@ -36,6 +39,7 @@ const om_pd_footer om_pd_footers[PF_N] = {
     [PF_CHEAT_CODES]     = { k_cheat_codes, 4, { &om_icon_badge_b, "Back" } },
     [PF_CHEAT_NAME]      = { k_next, 1, { &om_icon_badge_b, "Cancel" } },
     [PF_CHEAT_CODE]      = { k_done, 1, { &om_icon_badge_b, "Cancel" } },
+    [PF_CHEAT_VARS]      = { k_cheat_vars, 3, { &om_icon_badge_b, "Done" } },
     [PF_SAVE_LIST]       = { k_save_list, 2, { &om_icon_badge_b, "Done" } },
     [PF_SAVE_LIST_B]     = { k_save_list, 2, { &om_icon_badge_b, "Back" } },
     [PF_SAVE_SETS]       = { k_save_sets, 2, { &om_icon_badge_b, "Done" } },
@@ -43,7 +47,16 @@ const om_pd_footer om_pd_footers[PF_N] = {
     [PF_SAVE_ACT]        = { k_choose, 1, { &om_icon_badge_b, "Back" } },
     [PF_SAVE_GAMES]      = { k_open, 1, { &om_icon_badge_b, "Done" } },
     [PF_ABOUT]           = { k_about, 2, { &om_icon_badge_b, "Done" } },
+    [PF_IMP_PICK]        = { k_imp_pick, 2, { &om_icon_badge_b, "Back" } },
+    [PF_IMP_NONE]        = { 0, 0, { &om_icon_badge_b, "Back" } },
+    [PF_IMP_RUN]         = { 0, 0, { &om_icon_badge_b, "Stop after this file" } },
+    [PF_IMP_DONE]        = { 0, 0, { &om_icon_badge_a, "Done" } },
+    [PF_IMP_SCAN]        = { 0, 0, { &om_icon_badge_b, "Stop" } },
 };
+
+const char *const om_pd_imp_lab[OM_PD_IMP_N] = { "Copied from Kai", "Copied from Rings", "Already on the card",
+                                                 "Conflicts (yours kept)", "Older copies kept apart",
+                                                 "Skipped (see IMPORT.TXT)", "Cart-only (in CART/)", "Kept as alternates" };
 
 int om_pd_footer_w(const om_pd_footer *f)
 {

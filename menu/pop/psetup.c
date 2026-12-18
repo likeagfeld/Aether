@@ -24,6 +24,8 @@
 
 int om_psetup(const om_pop_setup_req *q);
 
+void om_ptrip(const om_pop_setup_req *q);    /* ptrip.c: the cheat trip marker and notice (0.2) */
+
 static void info(om_su_bram *b)
 {
     om_bram_info i;
@@ -56,6 +58,7 @@ int om_psetup(const om_pop_setup_req *q)
     uint32_t i, p, n;
     uint8_t *w = q->arena;
     if (((uint32_t)w & 3u) || q->arena_cap < NEED) return OM_E_FULL;
+    om_ptrip(q);
     memset(&r, 0, sizeof r);
     for (i = 0; i < sizeof cs0; i++)
         cs0[i] = *(volatile uint8_t *)(0x22000000u + i);   /* A-bus CS0, cache-through */

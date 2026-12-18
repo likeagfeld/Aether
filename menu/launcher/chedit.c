@@ -16,6 +16,15 @@ static void clamp_list(om_ced *e)
     if (e->row >= e->top + OM_CE_VIS) e->top = (uint16_t)(e->row - OM_CE_VIS + 1u);
 }
 
+/* the checklist page's window over cheat e->cheat's variants */
+static void clamp_vars(om_ced *e)
+{
+    uint16_t n = e->f->cheat[e->cheat].nvar;
+    if (e->crow >= n) e->crow = n ? (uint16_t)(n - 1u) : 0;
+    if (e->crow < e->ctop) e->ctop = e->crow;
+    if (e->crow >= e->ctop + OM_CE_VIS) e->ctop = (uint16_t)(e->crow - OM_CE_VIS + 1u);
+}
+
 static void clamp_codes(om_ced *e)
 {
     uint16_t n = e->f->cheat[e->cheat].count;
@@ -58,6 +67,89 @@ void om_ced_slots(const om_ced *e, char *out, uint32_t cap)
     strcpy(o, left == 1 ? " SLOT LEFT" : " SLOTS LEFT");
     strncpy(out, t, cap - 1);
     out[cap - 1] = 0;
+}
+
+int om_ced_is_var(const om_ced *e)
+{
+    return e->page == OM_CE_LIST && e->row < e->f->ncheats && e->f->cheat[e->row].nvar != 0;
+}
+
+void om_ced_row_text(const om_ced *e, uint32_t i, char *out, uint32_t cap)
+{
+    strncpy(out, e->f->cheat[i].name, cap - 1);
+    out[cap - 1] = 0;
+}
+
+void om_ced_row_state(const om_ced *e, uint32_t i, char *out, uint32_t cap)
+{
+    char t[24], *o = t;
+    const om_ch_cheat *c = &e->f->cheat[i];
+    if (c->flags & OM_CH_HEADER)
+        t[0] = 0;
+    else if (c->flags & OM_CH_REQ)                     /* armed with any other cheat (chkai.c) */
+        strcpy(t, "Auto");
+    else if (c->nvar) {                                /* a family: how many ticked, and that A opens it */
+        put_u(&o, om_ch_nticked(e->f, i));
+        strcpy(o, " on \xE2\x80\xBA");
+    } else
+        strcpy(t, (c->flags & OM_CH_ON) ? "On" : "Off");
+    strncpy(out, t, cap - 1);
+    out[cap - 1] = 0;
+}
+
+uint32_t om_ced_left(const om_ced *e)
+{
+    uint32_t a = om_ced_active(e);
+    return a < e->cap ? e->cap - a : 0u;
+}
+
+void om_ced_var_text(const om_ced *e, uint32_t v, char *name, uint32_t ncap, char *amt, uint32_t acap)
+{
+    char t[OM_CH_MAX_NAME + 8], lb[OM_CH_MAX_NAME + 1], a[16], *o;
+    const om_ch_file *f = e->f;
+    uint32_t i = e->cheat;
+    int on = om_ch_ticked(f, i, v);
+    strcpy(t, on ? "[x] " : "[ ] ");
+    o = t + 4;
+    if (om_ch_label(f, i, v, lb)) strcpy(o, lb);
+    else { *o++ = '#'; put_u(&o, v + 1u); *o = 0; }
+    o = a;
+    if (!om_ch_has_amounts(f, i))
+        *o = 0;
+    else if (!on)
+        strcpy(o, "-");
+    else {
+        int sel = v == e->crow;
+        if (sel) { memcpy(o, "< ", 2); o += 2; }
+        memcpy(o, "x ", 2); o += 2;
+        put_u(&o, om_ch_amount_value(f, i, v));
+        if (sel) { memcpy(o, " >", 2); o += 2; }
+        *o = 0;
+    }
+    strncpy(name, t, ncap - 1);
+    name[ncap - 1] = 0;
+    strncpy(amt, a, acap - 1);
+    amt[acap - 1] = 0;
+}
+
+void om_ced_vars_head(const om_ced *e, char *head, uint32_t hcap, char *corner, uint32_t ccap)
+{
+    char t[40], *o = t;
+    put_u(&o, om_ch_nticked(e->f, e->cheat));
+    strcpy(o, " on \xC2\xB7 ");
+    o += strlen(o);
+    put_u(&o, om_ced_left(e));
+    strcpy(o, " codes left");
+    strncpy(head, t, hcap - 1);
+    head[hcap - 1] = 0;
+    o = t;
+    put_u(&o, e->crow + 1u);
+    strcpy(o, " of ");
+    o += 4;
+    put_u(&o, e->f->cheat[e->cheat].nvar);
+    *o = 0;
+    strncpy(corner, t, ccap - 1);
+    corner[ccap - 1] = 0;
 }
 
 void om_ced_code_text(const om_ced *e, char out[18])
@@ -124,6 +216,12 @@ static int key_list(om_ced *e, uint16_t k)
                        clamp_list(e); return 0; }
     if (k & OM_CK_D) { if (e->row + 1u < f->ncheats) e->row++; else if (!(k & OM_CK_REP)) e->row = 0;
                        clamp_list(e); return 0; }
+    if ((k & OM_CK_A) && c && c->nvar) {               /* version 3: a family opens its checklist (read only too) */
+        e->page = OM_CE_VARS;
+        e->cheat = e->row;
+        e->crow = e->ctop = 0;
+        return 0;
+    }
     if (!(k & (OM_CK_A | OM_CK_X | OM_CK_Y | OM_CK_Z)))
         return 0;
     if (e->ro) { e->msg = OM_CEM_READONLY; return 0; }
@@ -139,6 +237,7 @@ static int key_list(om_ced *e, uint16_t k)
         return 0;
     if (k & OM_CK_A) {
         if (c->flags & OM_CH_HEADER) { e->msg = OM_CEM_LABEL; return 0; }
+        if (c->flags & OM_CH_REQ) { e->msg = OM_CEM_REQ; return 0; }
         if (!(c->flags & OM_CH_ON) && om_ced_active(e) + c->count > e->cap) { e->msg = OM_CEM_FULL; return 0; }
         c->flags ^= OM_CH_ON;
         changed(e);
@@ -284,6 +383,42 @@ static void key_codes(om_ced *e, uint16_t k)
     }
 }
 
+/* the checklist: Up/Down move, L/R (the triggers) a page, A ticks (each ticked variant its own slots), Left/Right
+ * the amount of a ticked one, B back to the list */
+static void key_vars(om_ced *e, uint16_t k)
+{
+    om_ch_file *f = e->f;
+    om_ch_cheat *c = &f->cheat[e->cheat];
+    uint16_t n = c->nvar;
+    if (k & OM_CK_B) { e->page = OM_CE_LIST; return; }
+    if (k & OM_CK_U) { if (e->crow) e->crow--; else if (!(k & OM_CK_REP)) e->crow = (uint16_t)(n - 1u);
+                       clamp_vars(e); return; }
+    if (k & OM_CK_D) { if (e->crow + 1u < n) e->crow++; else if (!(k & OM_CK_REP)) e->crow = 0;
+                       clamp_vars(e); return; }
+    if (k & (OM_CK_TL | OM_CK_TR)) {                  /* a page: the rows the view shows, so none is skipped */
+        uint16_t pg = e->vpage ? e->vpage : (uint16_t)OM_CE_VIS;
+        if (k & OM_CK_TL) e->crow = e->crow > pg ? (uint16_t)(e->crow - pg) : 0;
+        else e->crow = (uint16_t)(e->crow + pg < n ? e->crow + pg : n - 1u);
+        clamp_vars(e);
+        return;
+    }
+    if (!(k & (OM_CK_A | OM_CK_L | OM_CK_R)))
+        return;
+    if (e->ro) { e->msg = OM_CEM_READONLY; return; }
+    if (k & OM_CK_A) {
+        int on = om_ch_ticked(f, e->cheat, e->crow);
+        if (!on && om_ced_active(e) + c->count > e->cap) { e->msg = OM_CEM_FULL; return; }
+        om_ch_tick(f, e->cheat, e->crow, !on);
+        changed(e);
+        return;
+    }
+    if (om_ch_has_amounts(f, e->cheat) && om_ch_ticked(f, e->cheat, e->crow)) {   /* the amount: a value, the same
+                                                                                   * one code, so the same slots */
+        om_ch_amount_step(f, e->cheat, e->crow, (k & OM_CK_R) ? 1 : -1);
+        changed(e);
+    }
+}
+
 int om_ced_key(om_ced *e, uint16_t keys)
 {
     if (!keys)
@@ -293,131 +428,8 @@ int om_ced_key(om_ced *e, uint16_t keys)
     case OM_CE_LIST:  return key_list(e, keys);
     case OM_CE_NAME:  key_name(e, keys); break;
     case OM_CE_CODE:  key_code(e, keys); break;
+    case OM_CE_VARS:  key_vars(e, keys); break;
     default:          key_codes(e, keys); break;
     }
     return 0;
-}
-
-/* --- CHEATS.PAK -------------------------------------------------------------------------------------------------- */
-
-static int index_ok(const uint8_t *pak, uint32_t len, om_cp_hdr *h)
-{
-    int rc;
-    if (len < OM_HEADER_SIZE || len > OM_CP_MAX_FILE)
-        return OM_E_RANGE;
-    if ((rc = om_cp_header(pak, h)) < 0)
-        return rc;
-    if (h->data_end > len)
-        return OM_E_RANGE;
-    if (om_crc32(0, pak + OM_HEADER_SIZE, h->count * OM_CP_ROW) != h->table_crc)
-        return OM_E_CRC;
-    return OM_OK;
-}
-
-static void key16(char k[16], const char *key)
-{
-    size_t n = strlen(key);
-    memset(k, 0, 16);
-    memcpy(k, key, n > 16 ? 16 : n);
-}
-
-int om_cpk_find(const uint8_t *pak, uint32_t len, const char *key, om_ch_file *f)
-{
-    om_cp_hdr h;
-    const uint8_t *row;
-    uint32_t off, n;
-    int rc;
-    if ((rc = index_ok(pak, len, &h)) < 0)
-        return rc;
-    if (!(row = om_cp_scan(pak + OM_HEADER_SIZE, h.count, key)))
-        return 0;
-    if ((rc = om_cp_row(&h, row, &off, &n)) < 0 || (rc = om_cp_decode(pak + off, n, f)) < 0)
-        return rc;
-    return 1;
-}
-
-int om_cpk_put(const uint8_t *pak, uint32_t len, const char *key, const om_ch_file *f, uint32_t date, uint8_t *out,
-               uint32_t cap, uint8_t *s_rec, uint32_t *n)
-{
-    om_cp_hdr h;
-    char k[16];
-    uint32_t rec_n = 0, rows = 0, i, d, data_off, total;
-    const uint8_t *old = 0;
-    int rc, have = 0, put = f->ncheats != 0, placed = 0;
-    memset(&h, 0, sizeof h);
-    key16(k, key);
-    if (pak && len) {
-        if ((rc = index_ok(pak, len, &h)) < 0)
-            return rc;
-        old = pak + OM_HEADER_SIZE;
-        date = om_be32(pak + 0x20);
-        have = om_cp_scan(old, h.count, key) != 0;
-    }
-    if (put && (rc = om_cp_encode(f, s_rec, OM_CP_MAX_REC, &rec_n)) < 0)
-        return rc;
-    rows = h.count - (uint32_t)have + (uint32_t)put;
-    data_off = OM_HEADER_SIZE + rows * OM_CP_ROW;
-    if (data_off > cap)
-        return OM_E_FULL;
-    /* rows in key order: the old ones with ours replaced, added or dropped */
-    total = data_off;
-    for (i = 0, d = 0; i <= h.count; i++) {
-        const uint8_t *r = i < h.count ? old + i * OM_CP_ROW : 0, *blob;
-        uint32_t off = 0, blen, j;
-        int mine = 0;
-        uint8_t *w;
-        if (r && !memcmp(r, k, 16)) {
-            if (!put) continue;
-            mine = 1;
-        } else if (put && !placed && !have && (!r || memcmp(r, k, 16) > 0))
-            mine = 1;                                  /* the new key goes before the first greater one */
-        else if (!r)
-            break;
-        if (mine) {
-            blob = s_rec;
-            blen = rec_n;
-            placed = 1;
-            if (r && memcmp(r, k, 16)) i--;            /* this old row still comes next */
-        } else {
-            if ((rc = om_cp_row(&h, r, &off, &blen)) < 0)
-                return rc;
-            blob = pak + off;
-        }
-        w = out + OM_HEADER_SIZE + d * OM_CP_ROW;
-        if (w + OM_CP_ROW > out + data_off)
-            return OM_E_FIELD;
-        memcpy(w, mine ? k : (const char *)r, 16);
-        for (j = 0; j < d; j++) {                      /* identical records are stored once (write_pak) */
-            const uint8_t *q = out + OM_HEADER_SIZE + j * OM_CP_ROW;
-            uint32_t qo = om_be32(q + 16), ql = om_be32(q + 20);
-            if (ql == blen && !memcmp(out + qo, blob, blen))
-                break;
-        }
-        if (j < d) {
-            om_put32(w + 16, om_be32(out + OM_HEADER_SIZE + j * OM_CP_ROW + 16));
-        } else {
-            if (total + blen > cap || total + blen > OM_CP_MAX_FILE)
-                return OM_E_FULL;
-            memmove(out + total, blob, blen);
-            om_put32(w + 16, total);
-            total += blen;
-        }
-        om_put32(w + 20, blen);
-        d++;
-    }
-    if (d != rows)
-        return OM_E_FIELD;
-    memset(out, 0, OM_HEADER_SIZE);
-    memcpy(out, "OMSATCHT", 8);
-    om_put16(out + 8, 1);
-    om_put16(out + 10, OM_HEADER_SIZE);
-    om_put32(out + 0x0C, rows);
-    om_put32(out + 0x10, OM_HEADER_SIZE);
-    om_put32(out + 0x14, rows * OM_CP_ROW);
-    om_put32(out + 0x18, data_off);
-    om_put32(out + 0x1C, total - data_off);
-    om_put32(out + 0x20, date);
-    om_put32(out + 0x24, om_crc32(0, out + OM_HEADER_SIZE, rows * OM_CP_ROW));
-    *n = total;
-    return OM_OK;
 }

@@ -1,13 +1,14 @@
 /* menu/launcher/lcheat.c -- see lcheat.h. The editor's screens are the cheats mockup on the loading screen's look
  * (lgfx.h): the eye moving behind, the cover on the right, the list of five rows with the highlighted name scrolling
  * when long. A press is a rising edge of one pad read (one field each, smpcpad.h); the D-pad repeats after ~1/3 s
- * held. B on the list saves (when anything changed) through om_sdw_replace -- CHEATS.PAK.NEW written and read back,
- * then renamed over CHEATS.PAK (sdwrite.h), with the launcher's V-blank gap between chunks -- then resets the console
- * to Aether (SMPC SYSRES, as Import does). BSD-3-Clause. */
+ * held. B on the list saves (when anything changed) by appending the game's new record to CHEATS.PAK (cheatfile.h
+ * om_cf_put, SPEC §5.15 version 2: read back, the rest of the file untouched), with the launcher's V-blank gap between
+ * chunks -- then resets the console to Aether (SMPC SYSRES, as Import does). BSD-3-Clause. */
 #include <stdlib.h>
 #include <string.h>
 #include "lcheat.h"
 #include "chedit.h"
+#include "cheatfile.h"
 #include "lgap.h"
 #include "marquee.h"
 #include "msgfmt.h"
@@ -20,12 +21,10 @@
 #include "lscreen.h"
 
 #define COLS     40
-#define BUF_CAP  (OM_CP_MAX_FILE + 4u)
 
-/* heap, 4-aligned (the launcher's .bss is the save swap's floor, launcher.ld): the file as read, the file to write
- * (the old size + one record + one row, chedit.h OM_CPK_GROW), the record, its encode scratch, sdwrite's 2 KB */
-static uint8_t *s_in, *s_out, *s_rec, *s_scratch;
-static uint32_t s_in_len;
+/* heap, 4-aligned (the launcher's .bss is the save swap's floor, launcher.ld): the record's staging (and, to save,
+ * cheatfile.h's scratch: the entry, a read-back piece), the record decoded */
+static uint8_t *s_in;
 static om_ch_file *s_f;
 
 static void *s_raw[5];
@@ -37,12 +36,10 @@ static uint8_t *alloc4(uint32_t n)
     return p ? (uint8_t *)(((uintptr_t)p + 3u) & ~(uintptr_t)3u) : 0;
 }
 
-/* the whole file into s_in: 0 read, 1 none, < 0 an SD error */
-static int read_pak(void)
+/* the game's record into s_f: 1 read, 0 no record, OM_SDW_NOFILE no file, < 0 an error */
+static int read_rec(const char *key)
 {
-    int rc = om_sdw_read_file(OM_LCH_PATH, s_in, BUF_CAP, &s_in_len);
-    if (rc == OM_SDW_NOFILE) { s_in_len = 0; return 1; }
-    return rc < 0 ? rc : 0;
+    return om_cf_load(key, s_in, OM_CF_SCRATCH, s_f);
 }
 
 static void put_u(char **o, uint32_t v)
@@ -55,28 +52,32 @@ static void put_u(char **o, uint32_t v)
 
 void om_lch_load(const om_handoff *h, om_chk_plan *p, int x, int y)
 {
-    char l[24], *o;
+    char l[32], *o;                                    /* "CHEATS: 30 CODES, 12 NEED CWX" */
     int rc = 0;
     memset(p, 0, sizeof *p);
     if (!h->cheats)
         return;
     s_nraw = 0;
     s_raw[0] = s_raw[1] = 0;
-    if (h->loader != OM_LDR_CWX)
-        p->status = OM_CHS_NEED_CWX;
-    else if (!h->ckey[0])
+    if (!h->ckey[0])
         p->status = OM_CHS_NOREC;
-    else if (!(s_in = alloc4(BUF_CAP)) || !(s_f = (om_ch_file *)alloc4(sizeof *s_f)))
+    else if (!(s_in = alloc4(OM_CP_STAGE)) || !(s_f = (om_ch_file *)alloc4(sizeof *s_f)))
         p->status = OM_CHS_ERR;
     else {
-        if ((rc = read_pak()) == 1)
+        if ((rc = om_cf_load(h->ckey, s_in, OM_CP_STAGE, s_f)) == OM_SDW_NOFILE)
             p->status = OM_CHS_NOREC;
-        else if (rc < 0 || (rc = om_cpk_find(s_in, s_in_len, h->ckey, s_f)) < 0)
+        else if (rc < 0)
             p->status = OM_CHS_ERR;
         else if (rc == 0)
             p->status = OM_CHS_NOREC;
-        else
-            om_chk_plan_make(s_f, p);
+        else {
+            om_chk_default_master(s_f);                /* 0.2: a record with no master (public AR lists, the user's own
+                                                        * game) runs on Kai's default, as the editors give one */
+            if (h->loader == OM_LDR_CWX)
+                om_chk_plan_make(s_f, p);
+            else if (om_chk_plan_jhl(s_f, p) == OM_CHS_ARMED)    /* 0.2: armed by the JHL hook (igr.c) */
+                (void)om_chk_jhl_check(p, om_chk_bios_rom16);       /* this BIOS: said now, not after the boot */
+        }
     }
     free(s_raw[0]);                                    /* the heap back for the boot (nothing else allocates after) */
     free(s_raw[1]);
@@ -86,7 +87,9 @@ void om_lch_load(const om_handoff *h, om_chk_plan *p, int x, int y)
     o = l;
     memcpy(o, "CHEATS: ", 8); o += 8;
     switch (p->status) {
-    case OM_CHS_ARMED:    put_u(&o, (uint32_t)p->ncache + p->nboot + (p->en_addr != 0)); strcpy(o, " CODES"); break;
+    case OM_CHS_ARMED:    put_u(&o, (uint32_t)p->ncache + p->nboot + (p->en_addr != 0)); strcpy(o, " CODES");
+                          if (p->nskip) { o += 6; strcpy(o, ", "); o += 2; put_u(&o, p->nskip); strcpy(o, " NEED CWX"); }
+                          break;
     case OM_CHS_NEED_CWX: strcpy(o, "NEED CWX"); break;
     case OM_CHS_JHL_ONLY: strcpy(o, "KAI: JHL ONLY"); break;
     case OM_CHS_NOTSUP:   strcpy(o, "NOT HERE"); break;
@@ -131,11 +134,12 @@ static const char *msg_text(const om_ced *e)
     case OM_CEM_BAD:      return om_chk_why(e->why);
     case OM_CEM_READONLY: return "CHEATS.PAK DOES NOT READ: FIX IT ON A PC";
     case OM_CEM_KAI:      return "BUILT-IN CHEAT: ITS CODES ARE READ ONLY";
-    case OM_CEM_FILEFULL: return "NO ROOM FOR MORE CHEATS OR CODES";
+    case OM_CEM_FILEFULL: return "FULL: 255 CHEATS, 512 CODES A GAME";
     case OM_CEM_ASK:      return "PRESS Z AGAIN TO DELETE";
     case OM_CEM_NAME:     return "TYPE A NAME FIRST";
     case OM_CEM_LABEL:    return "A HEADING, NOT A CHEAT";
     case OM_CEM_LAST:     return "A CHEAT NEEDS ONE CODE: DELETE THE CHEAT";
+    case OM_CEM_REQ:      return "REQUIRED: ON WITH ANY OTHER CHEAT";
     default:              return "";
     }
 }
@@ -182,24 +186,23 @@ static void head(const char *label, const char *t_, const char *meta)
 static void list_row(const om_ced *e, uint32_t i, int y, int32_t off)
 {
     const om_ch_cheat *c = &e->f->cheat[i];
-    int sel = i == e->row, hdr = (c->flags & OM_CH_HEADER) != 0, tx = hdr ? X0 : X0 + 12, boxw = hdr ? X1 - X0 + 1 : X1 - X0 - 18;
+    char rt[OM_CED_ROW], st[24];          /* the name; its state at the right (chedit.h om_ced_row_state) */
+    int sel = i == e->row, hdr = (c->flags & OM_CH_HEADER) != 0, tx = X0, boxw = hdr ? X1 - X0 + 1 : X1 - X0 - 40;
     uint16_t fg = hdr ? om_lg_c.acc2 : sel ? om_lg_c.txt : om_lg_mix(om_lg_c.dim, om_lg_c.txt, 128), bg = 0;
+    om_ced_row_text(e, i, rt, sizeof rt);
     if (sel) {
         uint16_t u = om_lg_under(X0, y, X1, y + ROW_H - 1);
         bg = om_lg_mix(u, om_lg_c.acc, 110);
         om_lg_bartext(X0 - 4, y, X1, y + ROW_H - 1, om_lg_mix(u, om_lg_c.acc, 150), om_lg_mix(u, om_lg_c.acc, 30),
-                      om_lg_c.acc2, OM_LGF_SMALL, tx, y + 10, boxw, c->name, fg, off);
+                      om_lg_c.acc2, OM_LGF_SMALL, tx, y + 10, boxw, rt, fg, off);
     } else {
         om_lg_clear(X0 - 4, y, X1, y + ROW_H - 1);
-        om_lg_text(OM_LGF_SMALL, tx, y + 10, boxw, c->name, fg, 0, OM_LG_FADE);
+        om_lg_text(OM_LGF_SMALL, tx, y + 10, boxw, rt, fg, 0, OM_LG_FADE);
     }
     if (hdr) return;
-    {   /* the box: an outline, green with a lit center when on */
-        uint16_t bc = (c->flags & OM_CH_ON) ? om_lg_c.ok : om_lg_c.faint;
-        om_lg_fill(X0, y + 2, X0 + 7, y + 9, bc);
-        om_lg_fill(X0 + 1, y + 3, X0 + 6, y + 8, bg ? bg : om_lg_under(X0, y + 2, X0 + 7, y + 9));
-        if (c->flags & OM_CH_ON) om_lg_fill(X0 + 2, y + 4, X0 + 5, y + 7, om_lg_c.ok);
-    }
+    om_ced_row_state(e, i, st, sizeof st);
+    om_lg_text(OM_LGF_SMALL, (c->flags & OM_CH_USER) ? X1 - 8 : X1, y + 10, 0, st,
+               c->nvar ? om_lg_c.txt : (c->flags & OM_CH_ON) ? om_lg_c.ok : om_lg_c.dim, bg, OM_LG_RIGHT);
     if (c->flags & OM_CH_USER) om_lg_text(OM_LGF_SMALL, X1, y + 10, 0, "*", om_lg_c.gold, bg, OM_LG_RIGHT);
 }
 
@@ -261,7 +264,9 @@ static void draw(const om_ced *e, const char *game, uint32_t t, int full)
         int32_t toff = mq(t, game, OM_LGF_HERO, X1 - X0 + 1), roff = 0;
         if (f->ncheats) {
             const om_ch_cheat *c = &f->cheat[e->row];
-            roff = mq(t, c->name, OM_LGF_SMALL, (c->flags & OM_CH_HEADER) ? X1 - X0 + 1 : X1 - X0 - 18);
+            char rt[OM_CED_ROW];
+            om_ced_row_text(e, e->row, rt, sizeof rt);
+            roff = mq(t, rt, OM_LGF_SMALL, (c->flags & OM_CH_HEADER) ? X1 - X0 + 1 : X1 - X0 - 40);
         }
         if (!full) {
             title(game, toff);
@@ -270,12 +275,8 @@ static void draw(const om_ced *e, const char *game, uint32_t t, int full)
             return;
         }
         o = meta;
-        put_u(&o, om_ced_active(e));
-        memcpy(o, " of ", 4); o += 4;
-        put_u(&o, e->cap);
-        strcpy(o, " on  \xC2\xB7  ");
-        o += strlen(o);
-        om_ced_slots(e, o, (uint32_t)(sizeof meta - (size_t)(o - meta)));
+        put_u(&o, om_ced_left(e));
+        strcpy(o, " codes left");
         head("CHEATS", game, meta);
         title(game, toff);
         om_lg_clear(X0 - 4, ROW_Y, X1, ROW_Y + ROWS * ROW_H - 1);
@@ -285,12 +286,39 @@ static void draw(const om_ced *e, const char *game, uint32_t t, int full)
         for (i = top; i < f->ncheats && i < top + ROWS; i++) list_row(e, i, ROW_Y + (int)(i - top) * ROW_H, i == e->row ? roff : 0);
         s_row_off = roff;
         msg_line(e);
-        hints("A: on/off   X: add   Y: codes   Z: delete   * added by you",
+        hints(om_ced_is_var(e) ? "A: open its checklist   X: add   * added by you"
+                               : "A: on/off   X: add   Y: codes   Z: delete   * added by you",
               e->dirty ? "B: save and back to Aether" : "B: back to Aether");
         return;
     }
     if (!full) return;
     om_lg_clear(X0 - 4, ROW_Y - 2, 186, ROW_Y + 74);
+    if (e->page == OM_CE_VARS) {                       /* a family's checklist: "[x] NAME", its amount at the right */
+        const om_ch_cheat *c = &f->cheat[e->cheat];
+        uint32_t top = vtop(e->crow, c->nvar);
+        char nm[OM_CED_ROW], am[OM_CED_ROW], hd[48], cn[16];
+        om_ced_vars_head(e, hd, sizeof hd, cn, sizeof cn);
+        o = meta;
+        strcpy(o, hd);
+        o += strlen(o);
+        strcpy(o, "  \xC2\xB7  ");
+        o += strlen(o);
+        strcpy(o, cn);
+        head("CHOICES", c->name, meta);
+        for (i = top; i < c->nvar && i < top + ROWS; i++) {
+            int y = ROW_Y + (int)(i - top) * ROW_H, sel = i == e->crow;
+            uint16_t bg = 0;
+            om_ced_var_text(e, i, nm, sizeof nm, am, sizeof am);
+            row_bar(y, sel);
+            if (sel) bg = om_lg_mix(om_lg_under(X0, y, X1, y + ROW_H - 1), om_lg_c.acc, 110);
+            om_lg_text(OM_LGF_SMALL, X0, y + 10, X1 - X0 - 44, nm, sel ? om_lg_c.txt : om_lg_c.dim, bg, OM_LG_FADE);
+            om_lg_text(OM_LGF_SMALL, X1, y + 10, 0, am, am[0] == '-' ? om_lg_c.faint : om_lg_c.txt, bg, OM_LG_RIGHT);
+        }
+        msg_line(e);
+        hints(om_ch_has_amounts(f, e->cheat) ? "A: tick   Left/Right: amount   L/R: page"
+                                             : "A: tick   L/R: page", "B: back to the list");
+        return;
+    }
     if (e->page == OM_CE_CODES) {
         const om_ch_cheat *c = &f->cheat[e->cheat];
         uint32_t top = vtop(e->crow, c->count);
@@ -359,21 +387,9 @@ static uint16_t pad_press(void)
 static void gap(void);
 static int save(const om_ced *e, const char *key, char *msg)
 {
-    om_sdw_stats st;
-    uint32_t n = 0;
     int rc;
-    uint32_t cap = s_in_len + OM_CPK_GROW < OM_CP_MAX_FILE ? s_in_len + OM_CPK_GROW : OM_CP_MAX_FILE;
-    if (!(s_out = alloc4(cap)) || !(s_scratch = alloc4(2048))) {
-        strcpy(msg, "NOT SAVED: NO MEMORY");
-        return OM_E_FULL;
-    }
-    if ((rc = om_cpk_put(s_in_len ? s_in : 0, s_in_len, key, e->f, 20261124u, s_out, cap, s_rec, &n)) < 0) {
-        om_msg_rc(msg, COLS + 1, "NOT SAVED: ", rc == OM_E_FULL ? "CHEATS.PAK TOO BIG" : "BAD RECORD", rc);
-        return rc;
-    }
-    memset(&st, 0, sizeof st);
-    if ((rc = om_sdw_replace(OM_LCH_PATH, s_out, n, s_scratch, gap, &st)) < 0) {
-        om_msg_rc(msg, COLS + 1, "NOT SAVED: SD ", "", rc);
+    if ((rc = om_cf_put(key, e->f, s_in, OM_CF_SCRATCH, gap)) < 0) {
+        om_msg_rc(msg, COLS + 1, "NOT SAVED: ", rc == OM_E_FIELD ? "BAD RECORD" : "SD ", rc);
         return rc;
     }
     strcpy(msg, "SAVED");
@@ -473,19 +489,20 @@ int om_run_cheats(const om_handoff *h, om_lerr *e)
     om_lg_clear(0, 0, 319, 223);
     om_lg_cover(0, 1);
     om_lg_brand();
-    s_in = alloc4(BUF_CAP);
+    s_in = alloc4(OM_CF_SCRATCH);
     s_f = (om_ch_file *)alloc4(sizeof *s_f);
-    s_rec = alloc4(OM_CP_MAX_REC);
-    if (!s_in || !s_f || !s_rec) {
+    if (!s_in || !s_f) {
         e->step = 1; e->rc = OM_E_FULL; e->what = "CHEATS: NO MEMORY"; e->detail = "";
         return OM_E_FULL;
     }
-    if ((rc = read_pak()) == 1) state = 1;
-    else if (rc < 0) state = 2;
-    else if ((rc = om_cpk_find(s_in, s_in_len, h->ckey, s_f)) < 0) state = 2;
-    else if (rc == 0) state = 1;
+    memset(s_f, 0, sizeof *s_f);
+    if (!h->ckey[0]) rc = OM_E_FIELD;
+    else if ((rc = read_rec(h->ckey)) == 1) state = 0;
+    if (rc == 0 || rc == OM_SDW_NOFILE) { memset(s_f, 0, sizeof *s_f); state = 1; }   /* a new record */
+    else if (rc < 0) { memset(s_f, 0, sizeof *s_f); state = 2; }                     /* does not read: read only */
     if (!h->ckey[0]) state = 2;                                     /* no key: nothing to save under */
     om_ced_open(&ed, s_f, state);
+    ed.vpage = ROWS;                                   /* the checklist's page: the 5 rows shown */
     for (t = 0; t < 30; t++) { (void)om_smpc_pad(); om_lg_pump(1); }   /* the menu's A, still held: let it go */
     s_prev = 0xFFFFu;
     for (t = 0, t0 = 0; ; t++) {

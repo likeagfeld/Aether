@@ -17,7 +17,7 @@ public sealed record CreditSection(string Title, IReadOnlyList<string> Header, I
 public static class Credits
 {
     public const string Product = "Aether Card Manager";
-    public const string Version = "0.1";
+    public const string Version = "0.2";
     public const string License = "GPL-3.0-or-later (derived from GD MENU Card Manager, GPL-3.0)";
 
     /// <summary>CREDITS.md's one table.</summary>

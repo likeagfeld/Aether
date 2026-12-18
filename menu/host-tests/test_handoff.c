@@ -112,6 +112,8 @@ int main(void)
      * release build */
     g = h; g.flags = OM_HO_TEST_BRAM; g.crc = om_crc32(0, &g, (uint32_t)offsetof(om_handoff, crc));
     CHECK_INT(om_handoff_check(&g), OM_E_FIELD);
+    g = h; g.flags = OM_HO_TEST_FAIL9; g.crc = om_crc32(0, &g, (uint32_t)offsetof(om_handoff, crc));
+    CHECK_INT(om_handoff_check(&g), OM_E_FIELD);               /* l1_orbit's step-9 page: the L1 harness's only */
     g = h; g.flags = 0x80000000u; g.crc = om_crc32(0, &g, (uint32_t)offsetof(om_handoff, crc));
     CHECK_INT(om_handoff_check(&g), OM_E_FIELD);
     g = h; g.flags = OM_HO_TEST_NO_SATIATOR | OM_HO_TEST_ERRSCREEN | OM_HO_SPIKE | OM_HO_NO_IGR | OM_HO_IMPORT | OM_HO_TIDY

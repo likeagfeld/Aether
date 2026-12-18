@@ -10,7 +10,7 @@ static const char k_in[] =
     "[MK-81045@U]\r\ntitle=Golden Axe - The Duel\r\nloader=jhl\r\nsaves=on\r\nslot=3\r\nmine=keep\r\n"
     "[T-4507G@J]\nloader=cwx\nslot=ask\ncheats=off\n";
 
-static char out[40000];
+static char out[40000], out2[256];
 static uint32_t n;
 
 /* put g into text and NUL-terminate the result; returns the rc */
@@ -252,6 +252,44 @@ int main(void)
         g.loader = OM_LDR_JHL;
         CHECK_INT(om_pergame_put(many, ml, &g, out, sizeof out, &n), 0);
         CHECK_INT(n, ml + 11);
+    }
+
+    {   /* 2026-11-27: disc= (a multi-disc game's disc to start): "<n>" or "<n><a..o>"; disc 1's primary is no line */
+        static const char in[] = "[T-1234G@J]\ndisc=2b\n[T-9G@J]\ndisc=3\n[T-8G@J]\ndisc=0\ndisc=1z\n";
+        CHECK_INT(om_pergame_get(in, sizeof in - 1, "T-1234G@J", &g), 1);
+        CHECK_INT(g.disc, 0x22);
+        CHECK_INT(om_pergame_get(in, sizeof in - 1, "T-9G@J", &g), 1);
+        CHECK_INT(g.disc, 0x30);
+        CHECK_INT(om_pergame_get(in, sizeof in - 1, "T-8G@J", &g), 1);
+        CHECK_INT(g.disc, 0);                                             /* bad values: no choice */
+        om_pergame_default(&g, "T-7G@U");
+        g.disc = 0x21;
+        CHECK_INT(om_pergame_put("", 0, &g, out, sizeof out, &n), 0);
+        CHECK_INT(n, 17);
+        CHECK(!memcmp(out, "[T-7G@U]\ndisc=2a\n", 17));
+        g.disc = 0x10;                                                    /* back to disc 1: the line goes */
+        CHECK_INT(om_pergame_put(out, 17, &g, out2, sizeof out2, &n), 0);
+        CHECK_INT(n, 9);
+        CHECK(!memcmp(out2, "[T-7G@U]\n", 9));
+    }
+
+    {   /* 0.2: cheat_trip=1 (the cheats stopped in the game's last run, igrstub.c); 0 / absent / anything else: none */
+        static const char in[] = "[T-1G@J]\ncheat_trip=1\nigr=on\n[T-2G@J]\ncheat_trip=0\n[T-3G@J]\ncheat_trip=yes\n";
+        CHECK_INT(om_pergame_get(in, sizeof in - 1, "T-1G@J", &g), 1);
+        CHECK_INT(g.cheat_trip, 1); CHECK_INT(g.igr, OM_PG_ON);
+        CHECK_INT(om_pergame_get(in, sizeof in - 1, "T-2G@J", &g), 1);
+        CHECK_INT(g.cheat_trip, 0);
+        CHECK_INT(om_pergame_get(in, sizeof in - 1, "T-3G@J", &g), 1);
+        CHECK_INT(g.cheat_trip, 0);
+        om_pergame_default(&g, "T-7G@U");
+        g.cheat_trip = 1;
+        CHECK_INT(om_pergame_put("", 0, &g, out, sizeof out, &n), 0);
+        CHECK_INT(n, 22);
+        CHECK(!memcmp(out, "[T-7G@U]\ncheat_trip=1\n", 22));
+        CHECK_INT(om_pergame_get(in, sizeof in - 1, "T-1G@J", &g), 1);     /* cleared in place: its line goes */
+        g.cheat_trip = 0;
+        CHECK_INT(om_pergame_put(in, sizeof in - 1, &g, out2, sizeof out2, &n), 0);
+        CHECK(n == sizeof in - 1 - 13 && !memcmp(out2, "[T-1G@J]\nigr=on\n[T-2G@J]", 24));
     }
 
     /* the golden fixture (the same bytes tools/tests/test_pergame.py reads) */

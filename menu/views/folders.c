@@ -104,8 +104,9 @@ static om_clock s_clock;
  * for an item two or more rows off screen, so VDP1 never reads a row texture while it changes. The
  * selected row has its own double-buffered slot (fix-plan 3/4): first its box-width look, then -- during the 1 s hold,
  * never while a direction is held -- the whole title for the marquee. */
-typedef struct { om_ut title, flag; int32_t item; uint8_t has_flag; } rowslot;
+typedef struct { om_ut title, flag; int32_t item; uint8_t has_flag, nd; } rowslot;   /* nd: a set row's discs (its pill) */
 static rowslot s_row[NSLOT];
+static uint8_t s_sel_nd;               /* the selected row's pill (rowslot nd) */
 static om_ut2 s_sel, s_crumb, s_dtitle, s_dmeta, s_reason;
 static int32_t s_sel_item = -1;
 static om_ut s_brand1, s_clk, s_count, s_noart, s_rc, s_selflag, s_pillstar;
@@ -314,6 +315,85 @@ static int game_of(const om_card *c, uint16_t idx, om_lib_entry *e, om_game *g)
     return !c->db_rc && e->key[0] && om_gamesdb_find(&c->db, e->key, g);
 }
 
+/* 2026-11-27 (one row a multi-disc game, discset.h): a set row's disc count (0 for any other game), the last one asked
+ * kept (the selected row asks every frame) */
+static OM_COLD uint32_t set_discs(const om_card *c, uint16_t idx)
+{
+    static const om_libidx *lib;
+    static uint32_t fp, n;
+    static uint16_t at = 0xFFFF;
+    uint16_t opt[1];
+    if (!om_sort_set_row(&s_sort, idx)) return 0;
+    if (at != idx || lib != &c->lib || fp != c->lib.fingerprint) {
+        lib = &c->lib; fp = c->lib.fingerprint; at = idx;
+        (void)om_discset_opts(&c->lib, idx, opt, 1, &n);
+    }
+    return n;
+}
+
+/* the name the details card, the panel and the loading screen show (title.h om_title); a set's row: its title, else its
+ * list name (libsort.h: its folder's, or its own with "(Disc 1)" cut), never a " (Disc n)" */
+static OM_COLD void game_title(const om_card *c, uint16_t idx, const om_lib_entry *e, const om_game *g, char *out,
+                               uint32_t cap)
+{
+    om_lib_entry e1;
+    uint32_t n;
+    if (!om_sort_set_row(&s_sort, idx)) { om_title(&c->lib, e, g, out, cap); return; }
+    if (om_entry_name(&c->lib, e, g, &n) == om_entry_raw(&c->lib, e, &n)) { om_sortkey_name(&s_sort, idx, out, cap); return; }
+    e1 = *e;
+    e1.disc_total = 1;
+    om_title(&c->lib, &e1, g, out, cap);
+}
+
+/* the disc a set's row starts by default as the list knows it (no SD read): the one last played (Recently Played),
+ * else 1 */
+static OM_COLD uint32_t set_last_disc(const om_card *c, uint16_t row)
+{
+    uint16_t set = om_discset_id(&c->lib, row);
+    uint32_t i, d;
+    for (i = 0; i < s_ps.recent.n; i++)
+        if (s_ps.recent.idx[i] < c->lib.count && om_discset_id(&c->lib, s_ps.recent.idx[i]) == set &&
+            (d = c->lib.table[32u * s_ps.recent.idx[i] + 0x10]) >= 1 && d <= 9)   /* a disc the set lists */
+            return d;
+    return 1;
+}
+
+/* a set row's "N discs" pill: the word rasterized once at boot, the digit in one of three slots kept by digit (a
+ * slot is rewritten only when a fourth disc count shows; om_ut_text keeps a slot whose text is unchanged) */
+static om_ut s_pill_d[3], s_pill_w;
+#define PILL_PAD 3                                        /* discset.h OM_DS_PILL_W's pads */
+static om_ut *pill_digit(uint32_t nd)
+{
+    char dg[2];
+    om_ut *d = &s_pill_d[nd % 3u];
+    dg[0] = (char)('0' + nd); dg[1] = 0;
+    (void)om_ut_text(d, OM_FACE_SMALL, dg, 0);
+    return d;
+}
+static int dpill_w(uint32_t nd) { return OM_DS_PILL_W(pill_digit(nd)->w, s_pill_w.w); }
+/* the box a row's name of name_w px is cut and marqueed in (a set row's pill at its right, discset.h om_ds_name_box);
+ * -1: no pill, the whole box */
+static OM_COLD int name_box(uint32_t nd, int name_w, int bw)
+{
+    return nd >= 2 && nd <= 9 ? om_ds_name_box(bw, name_w, dpill_w(nd)) : -1;
+}
+static OM_COLD int clip_w(uint32_t nd, int bw)
+{   /* the raster's cut: a name too long to sit whole beside the pill (a shorter one is not cut at that box either) */
+    int b = name_box(nd, bw, bw);
+    return b < 0 ? bw : b;
+}
+static OM_COLD void draw_pill(uint32_t nd, int x1, int y, uint16_t fade)
+{   /* right-aligned at x1, a 10 px band in the 14 px row */
+    uint16_t fill = om_ui_mix(Sty.list_eff, Sty.txt, 56);
+    om_ut *d = pill_digit(nd);
+    int x0 = x1 - dpill_w(nd) + 1, base = y + 7 + om_face_small.mid;
+    om_v1_quad(x0, y + 3, x1, y + 10, fill, 0, OM_V1_CLIP, Z_SCROLL);
+    om_ut_colors(d, Sty.txt, fill, fade);
+    om_ut_colors(&s_pill_w, Sty.txt, fill, fade);
+    om_ut_draw_base(d, x0 + PILL_PAD, base, OM_V1_CLIP, Z_ROWS);
+    om_ut_draw_base(&s_pill_w, x0 + PILL_PAD + d->w + 3, base, OM_V1_CLIP, Z_ROWS);
+}
+
 static uint16_t genre_id(const om_card *c, const char *name)
 {
     uint16_t i;
@@ -342,23 +422,19 @@ static void apply_view(const om_card *c)
 }
 
 static uint32_t visible_n(const om_plist *p)
-{   /* the count a virtual root opens to, i.e. under the active filter (browse.c rebuild) */
-    uint32_t i, n = 0;
-    for (i = 0; i < p->n; i++)
-        if (p->idx[i] < s_sort.n && om_entry_passes(&s_sort, p->idx[i], s_b.filter_genre, s_b.filter_region))
-            n++;
-    return n;
+{   /* the count a virtual root opens to, i.e. under the active filter, a set once (browse.c rebuild) */
+    return om_browse_plist_n(&s_b, p);
 }
 
 static void row_label(const om_card *c, const om_item *it, char *out, uint32_t cap)
-{   /* a game's row: its folder or file name, never a title (title.h om_entry_raw); the info line shows the title */
-    om_lib_entry e;
+{   /* a game's row: its folder or file name, never a title (libsort.h's key name: title.h om_entry_raw, a set's own
+     * folder's or its cut name); the info line shows the title; a set's "N discs" pill is drawn beside it */
+    (void)c;
     if (it->kind != OM_IT_GAME) {
         om_browse_label(&s_b, it, out, cap);
         return;
     }
-    om_libidx_entry(&c->lib, it->idx, &e);
-    om_title_raw(&c->lib, &e, out, cap);
+    om_sortkey_name(&s_sort, it->idx, out, cap);
 }
 
 static int is_fav(const om_item *it) { return it->kind == OM_IT_GAME && om_plist_find(&s_ps.favs, it->idx) >= 0; }
@@ -400,7 +476,8 @@ static int row_prepare(const om_card *c, uint32_t i, uint16_t fade)
     char buf[160];
     int game, box = row_label_of(c, i, buf, sizeof buf, &game);
     const om_flag *fl;
-    if (om_ut_text(&r->title, OM_FACE_ITEM, buf, om_box_w(box)) < 0)
+    uint32_t nd = game ? set_discs(c, it->idx) : 0;
+    if (om_ut_text(&r->title, OM_FACE_ITEM, buf, clip_w(nd, om_box_w(box))) < 0)
         return 0;
     r->title.lut_ok = 0;
     om_ut_colors(&r->title, game ? Sty.row : Sty.txt, Sty.list_eff, fade);
@@ -410,6 +487,7 @@ static int row_prepare(const om_card *c, uint32_t i, uint16_t fade)
         om_ut_flag_colors(&r->flag, fl, Sty.list_eff, fade);
         r->has_flag = 1;
     }
+    r->nd = (uint8_t)nd;
     r->item = (int32_t)i;
     return 1;
 }
@@ -424,9 +502,11 @@ static void prepare_selected(const om_card *c, int full)
         return;
     box = row_label_of(c, s_b.cur, buf, sizeof buf, &game);
     if ((int32_t)s_b.cur != s_sel_item) {
-        if (om_ut2_text(&s_sel, OM_FACE_SEL, buf, om_box_w(box)) < 0)
+        uint32_t nd = game ? set_discs(c, om_browse_selected(&s_b)->idx) : 0;
+        if (om_ut2_text(&s_sel, OM_FACE_SEL, buf, clip_w(nd, om_box_w(box))) < 0)
             return;
         s_sel_item = (int32_t)s_b.cur;
+        s_sel_nd = (uint8_t)nd;
         {
             uint16_t n;
             const om_flag *fl = flag_of(c, &om_browse_items(&s_b, &n)[s_b.cur]);
@@ -437,7 +517,7 @@ static void prepare_selected(const om_card *c, int full)
             }
         }
     } else if (full && !s_held && anim_marquee(1) && om_ut2_front(&s_sel)->w < om_ut2_front(&s_sel)->full_w)
-        om_ut2_text(&s_sel, OM_FACE_SEL, buf, -om_box_w(box));
+        om_ut2_text(&s_sel, OM_FACE_SEL, buf, -clip_w(s_sel_nd, om_box_w(box)));
     om_ut_colors(om_ut2_front(&s_sel), Sty.txt, bar_at(om_boxes[box].x0), s_in);
     if (s_in < 256 && s_selflag.key) {                             /* Task 13d's fade-in */
         uint16_t n;
@@ -455,6 +535,27 @@ static void prepare_rows(const om_card *c, int prefetch)
     for (i = lo; i <= hi && om_ut_budget_left() > 0; i++)
         if (i >= 0 && i < n && slot_of((uint32_t)i)->item != i)
             row_prepare(c, (uint32_t)i, fade);
+}
+
+static OM_COLD void draw_title(const om_ut *tt, int game, int usesel, uint32_t nd, int y, int32_t dx, uint16_t fade)
+{   /* a row's name, cut / marqueed in its box (a set row's less its "N discs" pill, discset.h om_ds_name_box) */
+    const om_box *tb = game ? OM_BX(ROW_TITLE) : OM_BX(ROW_FTITLE);
+    int bw = om_box_w(game ? OM_B_ROW_TITLE : OM_B_ROW_FTITLE);
+    int base = y + 7 + om_face_get(usesel ? OM_FACE_SEL : OM_FACE_ITEM)->mid;
+    int cy0 = y > OM_BX(ROWS)->y0 ? y : OM_BX(ROWS)->y0;
+    int cy1 = y + OM_ROW_H - 1 < OM_BX(ROWS)->y1 ? y + OM_ROW_H - 1 : OM_BX(ROWS)->y1;
+    int nb = name_box(nd, tt->full_w, bw), pill = nb >= 0;
+    if (!pill) nb = bw;
+    if (usesel && tt->w == tt->full_w && tt->full_w > nb && anim_marquee(1)) {
+        int32_t per = om_marquee_period(tt->full_w, nb);          /* the selected row marquees in its name's box */
+        int32_t off = om_marquee_off(s_mq_sel, tt->full_w, nb, s_fps);
+        om_ut_marquee(tt, tb->x0 + dx, tb->x0 + dx, tb->x0 + nb - 1 + dx, cy0, cy1, base, off, per, Z_SEL);
+    } else if (usesel)                                             /* never over the star / flag / pill */
+        om_ut_marquee(tt, tb->x0 + dx, tb->x0 + dx, tb->x0 + nb - 1 + dx, cy0, cy1, base, 0, 0, Z_SEL);
+    else
+        om_ut_draw_base(tt, tb->x0 + dx, base, OM_V1_CLIP, Z_ROWS);
+    if (pill)
+        draw_pill(nd, tb->x1 + dx, y, usesel ? s_in : fade);
 }
 
 static void draw_list(void)
@@ -544,22 +645,8 @@ static void draw_list(void)
                 }
             }
         }
-        {
-            const om_box *tb = game ? OM_BX(ROW_TITLE) : OM_BX(ROW_FTITLE);
-            int bw = om_box_w(game ? OM_B_ROW_TITLE : OM_B_ROW_FTITLE);
-            const om_ut *tt = usesel ? om_ut2_front(&s_sel) : &r->title;
-            int base = y + 7 + om_face_get(usesel ? OM_FACE_SEL : OM_FACE_ITEM)->mid;
-            int cy0 = y > OM_BX(ROWS)->y0 ? y : OM_BX(ROWS)->y0;
-            int cy1 = y + OM_ROW_H - 1 < OM_BX(ROWS)->y1 ? y + OM_ROW_H - 1 : OM_BX(ROWS)->y1;
-            if (usesel && tt->w == tt->full_w && tt->full_w > bw && anim_marquee(1)) {
-                int32_t per = om_marquee_period(tt->full_w, bw);  /* the selected row marquees in its title box */
-                int32_t off = om_marquee_off(s_mq_sel, tt->full_w, bw, s_fps);
-                om_ut_marquee(tt, tb->x0 + dx, tb->x0 + dx, tb->x1 + dx, cy0, cy1, base, off, per, Z_SEL);
-            } else if (usesel)                                     /* never over the star / flag */
-                om_ut_marquee(tt, tb->x0 + dx, tb->x0 + dx, tb->x1 + dx, cy0, cy1, base, 0, 0, Z_SEL);
-            else
-                om_ut_draw_base(tt, tb->x0 + dx, base, OM_V1_CLIP, Z_ROWS);
-        }
+        draw_title(usesel ? om_ut2_front(&s_sel) : &r->title, game, usesel, game ? (usesel ? s_sel_nd : r->nd) : 0, y,
+                   dx, fade);
     }
 }
 
@@ -719,8 +806,19 @@ static OM_COLD void prepare_details_build(const om_card *c, const om_tree *t, co
         om_game g;
         int have = game_of(c, it->idx, &e, &g);
         const om_sysid *ip = om_info_find(it->idx);
-        om_title(&c->lib, &e, have ? &g : NULL, title, sizeof s_det_title);
-        om_meta_line(&e, have ? &g : NULL, have ? om_gamesdb_genre(&c->db, g.genre) : NULL, ip, meta, sizeof s_det_meta);
+        uint32_t nd = set_discs(c, it->idx), o = 0;
+        game_title(c, it->idx, &e, have ? &g : NULL, title, sizeof s_det_title);
+        if (nd) {                                          /* a set's row: "Disc n/N · ..." first, n the last played */
+            strcpy(meta, "Disc 1/");
+            meta[5] = (char)('0' + set_last_disc(c, it->idx));
+            meta[7] = (char)('0' + nd);
+            strcpy(meta + 8, OM_SEP_DOT);
+            o = 8 + sizeof OM_SEP_DOT - 1;
+            e.disc_total = 1;                              /* not its disc's own n/m again */
+        }
+        om_meta_line(&e, have ? &g : NULL, have ? om_gamesdb_genre(&c->db, g.genre) : NULL, ip, meta + o,
+                     sizeof s_det_meta - o);
+        if (o && !meta[o]) meta[8] = 0;                    /* nothing after it: no separator */
         gdb_compat_note(c, e.key, ip ? ip->area_flags : e.area, &note, NULL);
         if (s_act_gid[0] && ip) {                          /* this game's saves are in the console */
             char gid[OM_GID_MAX], held[32];
@@ -1073,7 +1171,7 @@ static void recent_written(void *ctx, char *msg, uint32_t cap)
      * pool), never the launcher body in LWRAM. A failed write shows for one second, then the launch goes on. */
     const om_card *c = (const om_card *)ctx;
     int w;
-    om_plist_push_front(&s_ps.recent, s_launch_idx);
+    om_plist_push_front(&s_ps.recent, s_launch_idx);      /* the disc started: a set's row reads it (set_last_disc) */
     sd_quiet();                                            /* both are closed by now (FADE_OUT, the launch); cheap */
     if ((w = om_persist_save_list(&s_ps.recent, &c->lib, OM_PATH_RECENT)) != 0)
         om_msg_rc(msg, cap, "RECENT.TXT: ", om_strerror(w), w);
@@ -1162,13 +1260,16 @@ static OM_COLD void launch_opts(const om_card *c, uint16_t idx, const om_lib_ent
         g->opts.slot = om_slot_first(g->opts.gid, s_act_gid, s_act_slot);
     else
         s_slot_ask = 0;
-    ch = om_loader_pick(per, s_ps.set.loader, om_loader_db_hint(&c->db, !c->db_rc, e->key, area), OM_CWX_AVAILABLE);
+    ch = om_loader_pick(per, s_ps.set.loader, om_loader_set_hint(om_loader_db_hint(&c->db, !c->db_rc, e->key, area),
+                                                                 OM_LIB_SET(e->flags) != 0), OM_CWX_AVAILABLE);
     g->opts.loader = ch.loader;
     /* om_igr_want's inputs, fetched once here (never again at the OM_HO_NO_IGR site below: the caller
      * mirrors this result instead of re-deriving it, so the two cannot drift) */
     g->opts.igr = (uint8_t)om_igr_want(s_ps.set.igr, per_igr, cflags);
     /* the Cheats row over SETTINGS.INI cheats=; LAUNCHER.BIN reads the game's CHEATS.PAK row (ckey) */
     g->opts.cheats = (uint8_t)(per_ch == OM_PG_ON || (per_ch != OM_PG_OFF && s_ps.set.cheats));   /* om_ch_want */
+    /* 0.2: under JHL, where the game's IP has room for the in-game reset or the cheats but not both, LAUNCHER.BIN gives
+     * the cheats the room and says so (jhboot.c); Launch Options says it beforehand (cheatpak.h om_cp_notice) */
     memcpy(g->opts.ckey, e->key, sizeof g->opts.ckey - 1);
     if (g->meta2[0] && strlen(g->meta2) + sizeof OM_SEP_DOT < sizeof g->meta2)
         strcat(g->meta2, OM_SEP_DOT);
@@ -1188,6 +1289,7 @@ static OM_COLD void launch_opts(const om_card *c, uint16_t idx, const om_lib_ent
 #define PG_OLD_OFF   0x0000u
 #define PG_NEW_OFF   0x4400u
 #define PG_CAP       (OM_PERGAME_MAX_BYTES + 4u)    /* om_sd_read_all wants size + 4 */
+_Static_assert(PG_CAP >= OM_CP_STAGE, "the Launch Options cheat count stages one CHEATS.PAK record in PG_CAP");
 typedef char pg_stage_fits[(PG_OLD_OFF + PG_CAP <= PG_NEW_OFF && PG_NEW_OFF + PG_CAP <= OM_LW_STAGE_MAX) ? 1 : -1];
 /* review R1: SETTINGS.INI's merge output (om_persist_save_settings), live only inside
  * save_settings(), which first runs sd_quiet() (the art job, the stage's in-flight tenant, canceled). Placed above
@@ -1209,6 +1311,7 @@ static char s_pg_loader[40];            /* the Loader row's value */
 static om_loader_choice s_pg_auto;      /* what Auto resolves to for it: the launch's own om_loader_pick */
 static uint8_t s_pg_auto_ok;            /* s_pg_auto is known (the panel was opened on the game in the list) */
 static char s_pg_key[17];               /* the game's GAMES.DB key, its CHEATS.PAK row (the editor's) */
+static uint8_t s_pg_chflags;            /* 0.2: its record's OM_CP_G_* (the JHL room: Launch Options' notices) */
 static uint8_t s_pg_preload;            /* opened on the selected game: LOADBG.BIN is read meanwhile (loading.h) */
 static uint16_t s_loop_t0;              /* this loop iteration's start (om_ut_frc): the panel preload's deadline */
 static uint32_t s_loop_vb0;             /* and its V-blank (the static panel's read budget) */
@@ -1235,7 +1338,31 @@ static uint32_t panel_read_vbl(void)
 static uint8_t s_pg_fdmax;              /* the panel's FDMAX, iterations and V-blanks while it was open */
 static uint32_t s_pg_it0, s_pg_vb0;
 #endif
-static om_ovgame s_ovg = { &s_pg, s_pg_loader };
+static om_ovgame s_ovg = { &s_pg, s_pg_loader, NULL, NULL, 0, 0, 0, 0, 0 };
+/* 2026-11-27: the panel's Disc row -- its set's images (discset.h om_discset_opts) and the shown one's text */
+static uint16_t s_dopt[OM_DS_OPTS];
+static uint8_t s_dn, s_dtotal, s_dcode;   /* s_dcode: the shown choice as pergame.h's disc value */
+static char s_pg_disc[24];
+static uint16_t s_launch_pick = 0xFFFFu; /* the panel's Launch: the disc chosen (launch_selected), else the row's */
+
+static PG_COLD uint8_t disc_code(const om_card *c, uint32_t k)
+{   /* option k as pergame.h's disc value: disc number << 4 | its place among that number's images */
+    uint32_t d = c->lib.table[32u * s_dopt[k] + 0x10], j, a = 0;
+    for (j = 0; j < k; j++) a += c->lib.table[32u * s_dopt[j] + 0x10] == d;
+    return (uint8_t)(d << 4 | (a > 15u ? 15u : a));
+}
+
+static PG_COLD void pg_disc_text(const om_card *c)
+{   /* "< Disc 2 of 3 >"; another image of a disc number (an alternate) "< Disc 1 (alt) >" (the font has no single
+     * angle quotes: ASCII < >) */
+    uint8_t v = s_dn ? disc_code(c, s_ov.dsel) : 0;
+    s_dcode = v;
+    s_ovg.disc = s_pg_disc;
+    strcpy(s_pg_disc, (v & 15u) ? "< Disc 1 (alt) >" : "< Disc 1 of 9 >");
+    s_pg_disc[7] = (char)('0' + (v >> 4));
+    if (!(v & 15u)) s_pg_disc[12] = (char)('0' + s_dtotal);
+    if (!s_dn) s_pg_disc[0] = 0;
+}
 
 static int pg_busy(void)
 {
@@ -1264,9 +1391,23 @@ static PG_COLD void pg_loader_text(void)
         om_loader_panel(s_pg.loader, &s_pg_auto, s_pg_loader, sizeof s_pg_loader);
     else
         strcpy(s_pg_loader, "Auto");
-    /* Kai's cheats need CWX -- the Cheats row says so while the loader resolves to JHL */
-    s_ovg.cheat_jhl = (uint8_t)((s_pg.loader == OM_LDR_AUTO ? (s_pg_auto_ok ? s_pg_auto.loader : OM_LDR_CWX)
-                                                            : s_pg.loader) == OM_LDR_JHL);
+    /* 0.2: cheats run under JHL too, but a record whose master is in the game's own code needs CWX -- the Cheats row
+     * says so while the loader resolves to JHL */
+    {
+        int jhl = (s_pg.loader == OM_LDR_AUTO ? (s_pg_auto_ok ? s_pg_auto.loader : OM_LDR_CWX) : s_pg.loader)
+                  == OM_LDR_JHL;
+        int on = (s_pg.cheats == OM_PG_ON || (s_pg.cheats != OM_PG_OFF && s_ps.set.cheats))
+                 && (!s_ovg.ch_ok || s_ovg.ch_on);                  /* armed only with a cheat ticked */
+        /* 0.2 (user, 2026-11-30): the JHL room (cheatpak.h om_cp_notice): the Cheats and In Game Reset rows say it */
+        s_ovg.ch_notice = (uint8_t)om_cp_notice(s_pg_chflags, jhl, on);
+    }
+}
+
+/* the panel's In Game Reset switched off because the cheats went on (a key, or the cheat list saved): say so */
+static PG_COLD void pg_igr_notice(uint8_t before)
+{
+    if (before != OM_CPN_IGROFF && s_ovg.ch_notice == OM_CPN_IGROFF)
+        om_folders_status(om_ov_igr_note);
 }
 
 static PG_COLD void pg_show(uint8_t kind)
@@ -1295,7 +1436,6 @@ static PG_COLD void pg_open(const char *gid, const char *seed_title)
     }
     strcpy(s_pg_id, gid);
     pg_loader_text();
-    om_ovdraw_game_title(seed_title);                      /* after the panel's title, dimmed */
     om_overlay_open_game(&s_ov, &s_pg);
     pg_show(OM_OV_GAME);
 }
@@ -1306,13 +1446,52 @@ static PG_COLD void pg_open(const char *gid, const char *seed_title)
 static PG_COLD void pg_cheat_line(void)
 {
     uint32_t on = 0, n = 0;
-    int rc = s_pg_key[0] && !s_ovg.cheat_jhl ? om_cheats_count(s_pg_key, (uint8_t *)OM_CT(OM_LW_STAGE + PG_NEW_OFF),
-                                                               PG_CAP, &on, &n) : OM_E_FIELD;
+    int rc = s_pg_key[0] ? om_cheats_count(s_pg_key, (uint8_t *)OM_CT(OM_LW_STAGE + PG_NEW_OFF), PG_CAP, &on, &n)
+                         : OM_E_FIELD;
+    s_pg_chflags = rc == 1 ? om_cp_rec_flags((const uint8_t *)OM_CT(OM_LW_STAGE + PG_NEW_OFF)) : 0u;
     s_ov.defs = (uint8_t)((om_saves_want(s_ps.set.saves, OM_PG_DEFAULT, 0) ? OM_OVD_SAVES : 0u) |
                           (s_ps.set.cheats ? OM_OVD_CHEATS : 0u));
     s_ovg.ch_ok = (uint8_t)(rc >= 0 || rc == OM_SD_NOFILE);
     s_ovg.ch_n = (uint8_t)(rc == 1 ? n : 0u);
     s_ovg.ch_on = (uint8_t)(rc == 1 ? on : 0u);
+    pg_loader_text();                                  /* the Cheats row's notices follow the record */
+}
+
+/* 2026-11-27: a set's row gets the Disc row, on PERGAME.INI's disc=, else the disc last played (Recently Played), else
+ * disc 1 */
+static PG_COLD void pg_discs(const om_card *c, uint16_t row)
+{
+    uint32_t nd = 0, k, i, sel = 0;
+    uint16_t set = om_discset_id(&c->lib, row);
+    s_dn = (uint8_t)om_discset_opts(&c->lib, row, s_dopt, OM_DS_OPTS, &nd);
+    s_dtotal = (uint8_t)nd;
+    if (s_dn >= 2 && s_pg.disc) {
+        for (k = 0; k < s_dn && disc_code(c, k) != s_pg.disc; k++) ;
+        sel = k < s_dn ? k : 0;
+    } else if (s_dn >= 2)
+        for (i = 0; i < s_ps.recent.n; i++)
+            if (om_discset_id(&c->lib, s_ps.recent.idx[i]) == set) {
+                for (k = 0; k < s_dn && s_dopt[k] != s_ps.recent.idx[i]; k++) ;
+                if (k < s_dn) sel = k;
+                break;
+            }
+    if (s_dn < 2) s_dn = 0;
+    om_overlay_game_discs(&s_ov, &s_pg, s_dn, (uint8_t)sel);
+    pg_disc_text(c);
+}
+
+/* the panel's header after "Launch Options": a set's "N discs · " first (the header is about 100 px: a name after it
+ * fades out at the edge, the count never does), then the game's name */
+static PG_COLD void pg_header(const char *title, uint32_t nd)
+{
+    char h[OM_PG_TITLE_MAX + 16];
+    h[0] = 0;
+    if (nd >= 2) {
+        strcpy(h, "N discs" OM_SEP_DOT);
+        h[0] = (char)('0' + nd);
+    }
+    strcat(h, title);
+    om_ovdraw_game_title(h);
 }
 
 /* A on a game (user decision 2026-11-23: every launch goes through this panel, "Launch" its highlighted first row); on
@@ -1332,13 +1511,16 @@ static PG_COLD int pg_open_selected(const om_card *c, const om_card_bufs *bufs)
     have = game_of(c, it->idx, &e, &gm);
     ip = game_gid(c, &e, it->idx, gid);
     if (!ip) om_folders_status("DISC HEADER UNREADABLE: LAUNCH ONLY");
-    om_title(&c->lib, &e, have ? &gm : NULL, title, sizeof title);
+    game_title(c, it->idx, &e, have ? &gm : NULL, title, sizeof title);
     s_pg_auto = om_loader_pick(OM_LDR_AUTO, s_ps.set.loader,
-                               om_loader_db_hint(&c->db, !c->db_rc, e.key, ip ? ip->area_flags : e.area),
+                               om_loader_set_hint(om_loader_db_hint(&c->db, !c->db_rc, e.key,
+                                                                    ip ? ip->area_flags : e.area),
+                                                  OM_LIB_SET(e.flags) != 0),   /* 0.2: a set with no hint: JHL */
                                OM_CWX_AVAILABLE);
     s_pg_auto_ok = 1;
     memcpy(s_pg_key, e.key, sizeof s_pg_key - 1);
     s_pg_key[sizeof s_pg_key - 1] = 0;
+    s_pg_chflags = 0;                                  /* pg_cheat_line sets it from this game's record */
     /* the panel's static Pad row, whatever pad is connected -- unknown (NULL) if this key has no compat row */
     {
         const char *note = NULL;
@@ -1363,6 +1545,8 @@ static PG_COLD int pg_open_selected(const om_card *c, const om_card_bufs *bufs)
     }
 #endif
     pg_open(gid, title);
+    pg_discs(c, it->idx);
+    pg_header(title, s_dtotal);
     pg_cheat_line();
     /* the user directive of 2026-11-20: the panel's time on screen reads the loading screen's background ahead */
     om_loading_preload_early((uint8_t *)bufs->work, (uint32_t)sizeof *bufs->work);
@@ -1377,6 +1561,8 @@ static PG_COLD void pg_save(void)
      * and verified, then renamed over PERGAME.INI), so a power cut keeps the previous file */
     uint32_t len = 0, n = 0;
     int rc;
+    if (!s_pg_id[0]) return;                               /* no game id (a Disc row's change): nothing to keep */
+    if (s_dn && s_pg.id[0]) s_pg.disc = s_dcode;          /* the Disc row (2026-11-27) */
     sd_quiet();                                            /* the music's and any art job's files closed */
     om_loading_preload_pause();
     if ((rc = pg_read(&len)) != OM_OK) { pg_msg("PER-GAME: NOT SAVED ", rc); return; }
@@ -1639,115 +1825,10 @@ static OM_COLD void ret_reopen(om_card *c, const om_card_bufs *bufs)
     }
 }
 
-/* user decision 2026-11-21: the Kai/Rings import is optional, never automatic: Settings >
- * Import saves asks once, then hands off to LAUNCHER.BIN with OM_HO_IMPORT and no game. The launcher runs the copy-only
- * import with its progress and result on its own screen and resets the console back to Aether (pgsbak.h). It runs
- * there, not here: it reuses the save-swap arena and code the launcher already carries, so the menu pays only this
- * page (HWRAM), and it is a launcher step, never part of the in-game reset (which is a SYSRES with no SD write). */
-/* M6 Task 24c (user decision 2026-11-23: the import is picked per game). Settings > Import scans Kai's and Rings'
- * folders here (impscan.h: one row per game, its save count; Kai's LATEST as "General saves") and lists them, every
- * one ticked: A ticks / unticks, Start imports the ticked ones, B goes back with nothing written. The rows and names
- * live in bufs->work (LWRAM scratch, as the diagnostics and the loading preload borrow it); only this code is HWRAM.
- * Start writes IMPORT.SEL (sdwrite) and puts its CRC in the hand-off's gid ("SEL<8 hex>"): the launcher's import mode
- * refuses any other file (pgsbak.h om_pgs_import_sel). 1 = import with o filled, 0 = back. */
-#define PICK_ROWS 192u
-#define PICK_VIS  16                     /* rows 4-19; row 21 is the last one at a 24 px safe area */
-static OM_COLD int import_pick(om_card *c, const om_card_bufs *bufs, om_launch_opts *o)
-{
-    om_isc_row *rows = (om_isc_row *)(void *)bufs->work;
-    om_isc_name *names = (om_isc_name *)(void *)(rows + PICK_ROWS);
-    char *sel = (char *)(names + 256);
-    uint32_t n = 0, cur = 0, top = 0, i, crc;
-    uint32_t al[64], st[80];
-    int len, rc, dirty = 1;
-    Uint16 p;
-    om_text_put(0, 7, "IMPORT SAVES FROM KAI / RINGS", 34);
-    om_text_put(0, 9, "READING THE CARD...", 34);
-    om_audio_tick();
-    om_v1_begin();
-    slSynch();                                             /* the text is up before the scan's blocking reads */
-    /* no refill inside the scan: a listing is read in full before any other SD call (satfs.c, HWF-22); the ring's
-     * ~1 s ahead covers the Kai/Rings folders' listings */
-    if (om_isc_scan(rows, PICK_ROWS, &n, names, 256, al, st) || !n) {
-        om_text_put(0, 9, n ? "THE CARD DOES NOT ANSWER." : "NO KAI OR RINGS SAVES ON THE CARD.", 34);
-        om_text_put(0, 11, "B: BACK", 34);
-        om_pad_prime();
-        do { p = om_pad_poll(); if (om_pad_soft_reset(om_pad_held())) om_return_official(); om_audio_tick(); om_v1_begin(); slSynch(); }
-        while (!(p & (PER_DGT_TA | PER_DGT_TB)));
-        return 0;
-    }
-    om_text_clear();
-    om_text_put(0, 1, "IMPORT SAVES: PICK THE GAMES", 34);
-    om_text_put(0, 2, "A: TICK  START: IMPORT  B: BACK", 34);
-    om_text_put(0, 21, "THEIR FOLDERS STAY AS THEY ARE.", 34);
-    om_pad_prime();
-    for (;;) {
-        if (dirty) {
-            for (i = 0; i < PICK_VIS; i++) {
-                char line[40], t[8];
-                uint32_t r = top + i, k;
-                om_game g;
-                const char *title;
-                memset(line, ' ', 34);
-                line[34] = 0;
-                if (r < n) {
-                    char key[17];
-                    om_normalise(rows[r].key, (uint32_t)strlen(rows[r].key), key);
-                    title = !strcmp(rows[r].key, OM_ISC_GENERAL) ? "GENERAL (KAI LATEST)"
-                          : (!c->db_rc && om_gamesdb_find(&c->db, key, &g) && g.title_en && g.title_en[0]) ? g.title_en
-                          : rows[r].key;
-                    line[0] = r == cur ? '>' : ' ';
-                    line[1] = '['; line[2] = rows[r].on ? 'X' : ' '; line[3] = ']';
-                    k = 0;
-                    { uint32_t v = rows[r].n; do { t[k++] = (char)('0' + v % 10u); v /= 10u; } while (v && k < 5); }
-                    {   /* the title up to one space before the count */
-                        uint32_t j;
-                        for (j = 0; j < 28u - k && title[j]; j++) line[5 + j] = title[j];
-                        for (j = 0; j < k; j++) line[33 - j] = t[j];
-                    }
-                }
-                om_text_put(0, 4 + (int)i, line, 34);
-            }
-            dirty = 0;
-        }
-        p = om_pad_poll();
-        if (om_pad_soft_reset(om_pad_held())) om_return_official();
-        if (p & PER_DGT_TB) return 0;
-        if (p & PER_DGT_KU) { if (cur) cur--; dirty = 1; }
-        if (p & PER_DGT_KD) { if (cur + 1 < n) cur++; dirty = 1; }
-        if (p & PER_DGT_TA) { rows[cur].on = (uint8_t)!rows[cur].on; dirty = 1; }
-        if (cur < top) top = cur;
-        if (cur >= top + PICK_VIS) top = cur - PICK_VIS + 1;
-        if (p & PER_DGT_ST) {
-            for (i = 0; i < n && !rows[i].on; i++) ;
-            if (i == n) return 0;                          /* nothing ticked: as B */
-            if ((len = om_isel_fmt(rows, n, sel, 4096, &crc)) < 0) return 0;
-            om_audio_sd_pause();                           /* the write's files only (sd.c: the 2-file rule) */
-            /* SAVES is made here too: on a card no game has launched from it is not there yet */
-            if ((rc = om_sd_replace_in("/aether/SAVES", OM_ISC_SEL_PATH, sel, (uint32_t)len)) != 0) {
-                char m[36];
-                om_msg_rc(m, 35, "IMPORT.SEL: ", rc == OM_E_SHORT ? "CARD FULL?"
-                          : rc == -100 - FR_NO_PATH ? "NO SAVES DIR" : "NOT WRITTEN", rc);
-                om_text_put(0, 21, m, 34);
-                continue;
-            }
-            memset(o, 0, sizeof *o);
-            strcpy(o->gid, "SEL");
-            for (i = 0; i < 8; i++) o->gid[3 + i] = "0123456789ABCDEF"[(crc >> (28 - 4 * i)) & 15u];
-            o->gid[11] = 0;
-            return 1;
-        }
-        om_audio_tick();                               /* the music's refill: a page is no reason to starve it */
-        om_v1_begin();
-        slSynch();
-    }
-}
-
-/* The hand-offs that boot no game. mode 0: Settings > Manage / Import Saves > Import from Rings / Kai (the popup's
- * first row; the picker first). 2: Launch Options > Cheats (OM_HO_CHEATS, the game's key): LAUNCHER.BIN runs the
- * cheat editor and saves CHEATS.PAK, then resets. 3: Launch Options > Manage saves (OM_HO_SAVEMGR with the game's
- * id): that game's saves; 4: Settings > Manage / Import Saves (no id): every save. 2 and 3 pass the game's shown name
- * as the image ("x/<name>"). */
+/* The hand-offs that boot no game, when a popup cannot open. mode 2: Launch Options > Cheats (OM_HO_CHEATS, the
+ * game's key): LAUNCHER.BIN runs the cheat editor and saves CHEATS.PAK, then resets. 3: Launch Options > Manage saves
+ * (OM_HO_SAVEMGR with the game's id): that game's saves; 4: Settings > Manage / Import Saves (no id): every save. 2 and
+ * 3 pass the game's shown name as the image ("x/<name>"). */
 /* the launcher's screens continue the loading screen's look: the cover on screen now (VDP1 VRAM, intact until its
  * step 5) and the theme's colors */
 static OM_COLD void hand_look(om_launch_opts *o)
@@ -1798,29 +1879,21 @@ static OM_COLD void import_request(om_card *c, const om_tree *t, Uint8 area, con
 {
     static om_load_game g;
     static char path[OM_PG_TITLE_MAX + 4];                 /* g.path: read by the loading screen */
-    static const char *const k_label[5] = { "IMPORT SAVES", "", "CHEATS", "MANAGE SAVES", "MANAGE SAVES" };
+    static const char *const k_label[5] = { "", "", "CHEATS", "MANAGE SAVES", "MANAGE SAVES" };
     if (om_card_old_folder && mode != 2) {                 /* the Aether rename: saves live in two folders until the
                                                             * Card Manager moves /vibemenu; cheats (mode 2) touch none */
         om_folders_status(OM_OLD_FOLDER_MSG);
         return;
     }
-    if (mode == 2 || mode == 3) {                          /* the panel saved first if changed, as Launch does; under
-                                                            * JHL (or with no key) the Cheats row only says so */
+    if (mode == 2 || mode == 3) {                          /* the panel saved first if changed, as Launch does; with
+                                                            * no key the Cheats row only says so */
         om_loading_preload_pause();
         s_pg_preload = 0;
         if (s_ov.dirty) pg_save();
-        if (mode == 2 && (s_ovg.cheat_jhl || !s_pg_key[0])) return;
+        if (mode == 2 && !s_pg_key[0]) return;
     } else if (s_ov.dirty)
         save_settings();
     memset(&g, 0, sizeof g);
-    if (!mode) {
-        int go;
-        page_begin();
-        go = import_pick(c, bufs, &g.opts);                /* B, or nothing to import: back, nothing written */
-        page_end();
-        om_pad_prime();
-        if (!go) return;
-    }
     om_art_invalidate();                                   /* an in-flight art job closes its file */
     g.opts.loader = OM_LDR_CWX;                            /* a valid block; these boot no game */
     hand_look(&g.opts);
@@ -1838,13 +1911,13 @@ static OM_COLD void import_request(om_card *c, const om_tree *t, Uint8 area, con
         else strcpy(g.opts.gid, s_pg_id);
     } else {
         g.opts.art = 0; g.opts.art_w = g.opts.art_h = 0;   /* Settings: no game, no cover */
-        strcpy(path, mode ? "aether/SAVES" : "aether/IMPORT");
-        strcpy(g.title, mode ? "All saves" : "Kai and Rings saves");
+        strcpy(path, "aether/SAVES");
+        strcpy(g.title, "All saves");
     }
     g.label = k_label[mode];
     g.path = path;
     g.area = area;
-    g.flags = mode == 2 ? OM_HO_CHEATS : mode ? OM_HO_SAVEMGR : OM_HO_IMPORT;
+    g.flags = mode == 2 ? OM_HO_CHEATS : OM_HO_SAVEMGR;
     ret_write();                                           /* where to come back to */
     om_audio_event(OM_AEV_MUSIC_FADE_OUT);                 /* as a launch: the music fades with the menu */
     load_run(c, t, bufs, &g);
@@ -1857,6 +1930,25 @@ static OM_COLD void import_request(om_card *c, const om_tree *t, Uint8 area, con
  * refused here as import_request would); 0: no popup -- hand off instead. */
 static OM_COLD void pop_closed(const om_card_bufs *bufs, int saved);
 static void idle_rearm(void);
+static void frame_draw(const om_card *c, const om_tree *t);
+static const om_card *s_pf_c;
+static const om_tree *s_pf_t;
+static const uint16_t k_btn_mask[OM_BTN_COUNT];
+/* 2026-11-27 (popabi.h om_pop_req.pump): a popup's long job -- Manage Saves' import -- runs inside its key call, and
+ * this is its frame: the menu as the main loop draws it, the popup on top, then the pad's poll (the hang watchdog's
+ * beat). No SD command: frame_out's panel read-ahead is left out. 1: the user's Back, or the soft-reset buttons (the
+ * main loop resets once the job has stopped at its next safe point). */
+static OM_COLD int pop_pump(void)
+{
+    Uint16 p, held;
+    frame_draw(s_pf_c, s_pf_t);
+    om_fade_veil(VEIL_MASK, s_veil[0], s_veil[1], s_veil[2]);
+    slSynch();
+    p = om_pad_poll();
+    held = om_pad_held();
+    return (om_remap_acts(&s_ps.set.pad, p, k_btn_mask) & (1u << OM_ACT_BACK)) != 0 || om_pad_soft_reset(held);
+}
+
 static OM_COLD int pop_try(const om_card *c, const om_card_bufs *bufs, int mode)
 {
     om_pop_req r;                                          /* copied by the overlay's open */
@@ -1867,14 +1959,14 @@ static OM_COLD int pop_try(const om_card *c, const om_card_bufs *bufs, int mode)
         om_loading_preload_pause();
         s_pg_preload = 0;
         if (s_ov.dirty) pg_save();
-        if (mode == 2 && (s_ovg.cheat_jhl || !s_pg_key[0])) return 1;
+        if (mode == 2 && !s_pg_key[0]) return 1;
     } else if (s_ov.dirty)
         save_settings();
     om_loading_preload_drop();                             /* its HWRAM and LW bytes are the popup's now */
     om_loading_preload_lw_drop();
     memset(&r, 0, sizeof r);
     r.kind = mode == 2 ? OM_POP_CHEATS : mode == 3 ? OM_POP_SAVES : mode == 5 ? OM_POP_ABOUT : OM_POP_SAVES_ALL;
-    r.cheat_jhl = s_ovg.cheat_jhl;
+    r.cheat_jhl = s_ovg.ch_notice == OM_CPN_NEEDCWX;        /* 0.2: the record says JHL cannot arm them */
     if (mode == 2 || mode == 3) {
         strncpy(r.gid, s_pg_id, sizeof r.gid - 1);
         strncpy(r.key, s_pg_key, sizeof r.key - 1);
@@ -1887,6 +1979,7 @@ static OM_COLD int pop_try(const om_card *c, const om_card_bufs *bufs, int mode)
     r.tables = om_art_lend();                              /* the art job dropped; finished covers stay on screen */
     r.tables_cap = OM_ART_LEND_BYTES;
     r.fps = s_fps;
+    r.pump = pop_pump;
     if ((rc = om_pop_open(&r, (uint8_t *)bufs->work, why, sizeof why)) == 0) return 1;
     pop_closed(bufs, 0);
     {   /* named, then the launcher's tool runs as before */
@@ -1902,7 +1995,15 @@ static OM_COLD void pop_closed(const om_card_bufs *bufs, int saved)
 {
     om_art_invalidate();                                   /* the canvas was lent: the selection's art re-requested */
     if (s_ov.kind == OM_OV_GAME) {                         /* the panel's read-ahead starts over */
-        if (saved) pg_cheat_line();                        /* the Cheats row's count, from the file just written */
+        if (saved) {                                       /* the Cheats row's count, from the file just written */
+            uint8_t n0 = s_ovg.ch_notice;
+            pg_cheat_line();
+            pg_igr_notice(n0);
+        }
+        if (saved && s_pg.cheat_trip) {                    /* 0.2: the cheats saved again: no "Stopped last time" */
+            s_pg.cheat_trip = 0;
+            s_ov.dirty = 1;                                /* PERGAME.INI written when the panel closes */
+        }
         om_loading_preload_early((uint8_t *)bufs->work, (uint32_t)sizeof *bufs->work);
         s_pg_preload = 1;
     }
@@ -2041,19 +2142,24 @@ static OM_COLD void launch_selected(om_card *c, const om_tree *t, Uint8 area, co
 {
     const om_item *it = om_browse_selected(&s_b);
     static om_load_game g;
+    /* the disc to start (2026-11-27): the panel's Disc row's choice for this row, else the row's own image */
+    uint16_t idx = s_launch_pick < c->lib.count && om_discset_row(&c->lib, s_launch_pick) == it->idx
+                   ? s_launch_pick : it->idx;
+    uint32_t nd = set_discs(c, it->idx);
     om_lib_entry e, e1;
     om_game gm;
     int have;
     uint8_t rbits;
     g.label = NULL;                                        /* a game: "NOW LOADING" */
     {   /* what the loading screen shows: the details card's data, in the mockup's two meta lines */
-        const om_sysid *ip = om_info_find(it->idx);
+        const om_sysid *ip = om_info_find(idx);
         uint32_t tex;
         int w, h, tall;
-        have = game_of(c, it->idx, &e, &gm);
+        have = game_of(c, idx, &e, &gm);
         e1 = e;
         e1.disc_total = 1;                                 /* "Disc n of m" is on the second meta line instead */
-        om_title(&c->lib, &e1, have ? &gm : NULL, g.title, sizeof g.title);
+        game_title(c, it->idx, &e1, have ? &gm : NULL, g.title, sizeof g.title);
+        if (nd) e.disc_total = (uint8_t)nd;                /* "Disc n of N": the set's discs, not IP.BIN's m */
         om_load_meta(&e, have ? &gm : NULL, have ? om_gamesdb_genre(&c->db, gm.genre) : NULL, ip, g.meta1,
                      sizeof g.meta1, g.meta2, sizeof g.meta2);
         g.art = !om_art_loading() && om_art_hero(&tex, &w, &h, &tall);   /* never the previous game's cover */
@@ -2062,13 +2168,14 @@ static OM_COLD void launch_selected(om_card *c, const om_tree *t, Uint8 area, co
         g.area = area;
         rbits = ip ? ip->area_flags : e.area;              /* the compat lookup's region bits */
     }
-    s_launch_idx = it->idx;
+    s_launch_idx = idx;
+    s_launch_pick = 0xFFFFu;
     om_audio_event(OM_AEV_SELECT);                         /* Task 15 */
     om_audio_event(OM_AEV_MUSIC_FADE_OUT);                 /* the music fades out here */
     /* the card-scan work area is free once the card has loaded (main.c); nothing the launch needs lives there: the
      * hand-off block and LAUNCHER.BIN go to LWRAM (s_lb), RECENT.TXT is written from s_ps and the path pool */
     om_art_invalidate();                                   /* an in-flight art job closes its file: one SD file at a time */
-    launch_opts(c, it->idx, &e, &g);                       /* after the art job, which stages in OM_LW_STAGE */
+    launch_opts(c, idx, &e, &g);                       /* after the art job, which stages in OM_LW_STAGE */
     hand_look(&g.opts);
     /* the hand-off flag mirrors launch_opts' own om_igr_want result (g.opts.igr) -- not a second,
      * independently-fed om_igr_want call -- so this and the per-game options byte cannot disagree. */
@@ -2308,6 +2415,17 @@ static OM_COLD void load_lists(om_card *c, const om_tree *t)
     }
     om_boot_step_begin(OM_BT_SORT);
     om_sortctx_build(&s_sort, &c->lib, db);
+    {   /* 2026-11-27: a favorite naming another disc of a set is the set's row (once): the star shows on the row, and the
+         * next FAVS.TXT write names the row */
+        uint32_t i, j, n = 0;
+        for (i = 0; i < s_ps.favs.n; i++) {
+            uint16_t e = s_ps.favs.idx[i];
+            if (om_sort_hidden(&s_sort, e)) e = (uint16_t)om_discset_row(&c->lib, e);
+            for (j = 0; j < n && s_ps.favs.idx[j] != e; j++) ;
+            if (j == n) s_ps.favs.idx[n++] = e;
+        }
+        s_ps.favs.n = (uint16_t)n;
+    }
     om_browse_init(&s_b, t, &c->lib, &s_sort, db, &s_ps.favs, &s_ps.recent);
     om_boot_step_end(OM_BT_SORT);
 }
@@ -2350,6 +2468,9 @@ static OM_COLD void alloc_slots(void)
         alloc_or_fatal(&s_badge[i], 24, 11);
         om_ut_icon(&s_badge[i], k_badge[i]);
     }
+    alloc_or_fatal(&s_pill_w, 24, hs);                             /* 2026-11-27: the set rows' "N discs" pill */
+    om_ut_text(&s_pill_w, OM_FACE_SMALL, "discs", 0);
+    for (i = 0; i < 3; i++) alloc_or_fatal(&s_pill_d[i], 8, hs);
     for (i = 0; i < 2; i++) {
         alloc_or_fatal(&s_folder[i], 16, 8);
         om_ut_icon(&s_folder[i], &om_icon_folder);
@@ -2532,8 +2653,6 @@ static void frame_draw(const om_card *c, const om_tree *t)
 #ifdef OMSAT_FAKECARD
 #endif
 
-static const om_card *s_pf_c;
-static const om_tree *s_pf_t;
 
 static void art_idle(void)
 {   /* during the interstitial's minimum time, the first screen's art is read into the cache (the selection,
@@ -2549,14 +2668,25 @@ static void art_idle(void)
  * (tried again at the next idle moment, the press kept for the poll). Its load overwrites OM_LW_LBG. */
 static uint8_t s_setup_done;
 static int setup_abort(void) { return om_pad_peek() != 0; }
-static void setup_run(om_card *c, const om_card_bufs *bufs)
+extern uint8_t g_om_trip;                  /* main.c: the in-game reset left a cheat trip's mark (sd.h) */
+static OM_COLD void setup_run(om_card *c, const om_card_bufs *bufs)
 {
+    om_pop_setup_req q;
+    char msg[OM_POP_TRIP_MSG];
     int rc;
     sd_quiet();
     om_loading_preload_drop();
-    rc = om_pop_setup((uint8_t *)bufs->work, (uint32_t)sizeof *bufs->work, om_libidx_games(&c->lib),
-                      s_ps.set.loader, setup_abort);
+    om_art_invalidate();                                   /* the trip's IP read may open an image (two-files rule) */
+    msg[0] = msg[OM_POP_TRIP_LINE] = 0;
+    q.arena = (uint8_t *)bufs->work; q.arena_cap = (uint32_t)sizeof *bufs->work;
+    q.games = om_discset_games(&c->lib); q.loader = s_ps.set.loader;
+    q.trip = g_om_trip; q.trip_msg = msg; q.lib = &c->lib; q.db = c->db_rc ? NULL : &c->db;
+    q.recent = s_ps.recent.n ? s_ps.recent.idx[0] : 0xFFFFu;   /* 0.2: the last game launched (RECENT.TXT) */
+    rc = om_pop_setup(&q, setup_abort);
     s_setup_done = rc != OM_POP_E_ABORT;
+    if (s_setup_done) g_om_trip = 0;                       /* handled once (a stopped load tries again) */
+    if (msg[0]) om_folders_status(msg);
+    if (msg[OM_POP_TRIP_LINE]) strcpy(s_status_next, msg + OM_POP_TRIP_LINE);   /* the reason, next */
     om_art_invalidate();                                   /* the art job re-requests its stage (popup agent) */
 }
 
@@ -2675,7 +2805,6 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
             if (pf & OM_POP_CLOSED) {                              /* B: back to the panel or Settings, at once */
                 pop_closed(bufs, (pf & OM_POP_SAVED) != 0);
                 om_pad_prime();
-                if (pf & OM_POP_IMPORT) import_request(c, t, area, bufs, 0);   /* Manage / Import Saves' first row */
             }
             pm = ph_now();                                         /* an operation blocks by design: not charged */
         } else if (s_ov.kind != OM_OV_NONE) {
@@ -2684,9 +2813,10 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
             om_settings st0 = s_ps.set;
             om_pergame pg0 = s_pg;
             uint16_t k = keys_of(p, a);
+            uint8_t n0 = s_ovg.ch_notice;
             if (p & om_pad_repeated() & (PER_DGT_KU | PER_DGT_KD)) k |= OM_K_REP;   /* held: the list stops at its ends */
             int f = kind == OM_OV_GAME ? om_overlay_key_game(&s_ov, k, &s_pg) : om_overlay_key(&s_ov, k, &s_ps.set);
-            if (kind == OM_OV_GAME && !(f & OM_OV_CLOSED)) pg_loader_text();
+            if (kind == OM_OV_GAME && !(f & OM_OV_CLOSED)) { pg_loader_text(); pg_disc_text(c); pg_igr_notice(n0); }
             if (s_ov.kind == OM_OV_GAME)                   /* A arms once released (the opening press never launches) */
                 om_overlay_game_held(&s_ov, keys_of(held, om_remap_acts(&s_ps.set.pad, held, k_btn_mask)));
             if (f & OM_OV_CLOSED) f = pg_after_key(kind, f);
@@ -2710,6 +2840,7 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
                                                                      * same as a normal close before pg_save's write */
                 s_pg_preload = 0;
                 if (s_ov.dirty) pg_save();
+                s_launch_pick = s_dn ? s_dopt[s_ov.dsel] : 0xFFFFu;   /* the Disc row's choice (2026-11-27) */
                 launch_selected(c, t, area, bufs);
                 idle_rearm();                                      /* back from a launch (or a cancel) */
                 pm = ph_now();                                     /* a launch blocks by design: not charged */
@@ -2789,10 +2920,21 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
             if ((held & (PER_DGT_TL | PER_DGT_TR)) == (PER_DGT_TL | PER_DGT_TR) && (p & PER_DGT_ST)) {
                 om_art_invalidate();   /* as before: any art job canceled, its fd closed */
                 om_loading_preload_drop();   /* diag borrows the arena a panel's early read is in */
+                /* the screen is DIAG.BIN's (menu/pop/pdiag.c): loaded first (its reads refill the music), into
+                 * OM_LW_LBG (the art job re-requests its stage after, as setup_run's; the next popup reads
+                 * POPUP.BIN again) */
+                char dwhy[40];
+                int drc = om_pop_diag_ready((uint8_t *)bufs->work, dwhy, sizeof dwhy);
                 sd_quiet();            /* review-final-m3 M1: the music file closed (reopened and re-sought by
                                         * om_audio_tick, the review-sound I2 path, not the starvation fade) and an
                                         * in-flight art job canceled, before diag.c's own SD read/write tests open */
-                om_diag_run(area, bufs->work, (uint32_t)sizeof *bufs->work);
+                if (!drc) drc = om_pop_diag(area, bufs->work, (uint32_t)sizeof *bufs->work);
+                om_art_invalidate();
+                if (drc) {             /* no DIAG.BIN, another build's, or unreadable: named, the menu goes on */
+                    char msg[OM_TOAST_MSG];
+                    om_msg_rc(msg, sizeof msg, "Diagnostics: ", dwhy[0] ? dwhy : "DIAG.BIN changed", drc);
+                    om_folders_status(msg);
+                }
                 om_pad_prime();            /* the dismiss press is not a fresh press next frame (pad.h:9-11) */
                 om_text_clear();           /* diag used the whole NBG0 grid; row 27's fake-HUD label is stale */
 #ifdef OMSAT_FAKECARD

@@ -93,7 +93,8 @@ public static class CardPipeline
     /// while the card's menu is still the VibeMenu one, the folder goes back to /vibemenu (on the confirmed card only).
     /// Both folders: refused before anything is written.</summary>
     public static PipelineReport Run(string card, PipelineOptions p, uint date, string? confirmedIdentity, string? stamp = null,
-                                     IReadOnlyList<CardMigration>? migrations = null)
+                                     IReadOnlyList<CardMigration>? migrations = null, ProgressMeter? meter = null,
+                                     CancellationToken cancel = default, Func<string, long>? freeSpace = null)
     {
         // an in-place upgrade: the version the card had before, for the migration steps run after the install
         string iso = Path.Combine(card, "autoboot.iso");
@@ -114,10 +115,13 @@ public static class CardPipeline
         // the card's own USEREDIT.INI (as omsat.cardbuild applies it): its [MATCH] keys, its metadata edits and its user
         // records survive a Prepare/update the same as a Save changes, never dropped by the release's newer GAMES.DB
         string ue = Path.Combine(card, folderNow, "USEREDIT.INI");
-        string ueText = File.Exists(ue) ? File.ReadAllText(ue, System.Text.Encoding.ASCII) : "";
+        string ueText = File.Exists(ue) ? File.ReadAllText(ue, System.Text.Encoding.UTF8) : "";
         var edits = UserEdits.Parse(ueText);
         var forced = Formats.MatchOverrides.Parse(ueText);
-        var build = CardBuilder.Build(card, date, BuildOptionsFor(p) with { CoverPack = pack, ForcedKeys = forced.Count > 0 ? forced : null });
+        var sets = Formats.DiscSetOverrides.Parse(ueText);   // the user's disc sets keep their set bits through an update
+        meter?.Step("Reading the card and building Aether's game list and covers", 0, canCancel: true);
+        var build = CardBuilder.Build(card, date, BuildOptionsFor(p) with { CoverPack = pack, ForcedKeys = forced.Count > 0 ? forced : null,
+                                                                            DiscSets = sets.Count > 0 ? sets : null });
         if (edits.Count > 0)
         {
             var gdb = GamesDb.Read(build.GamesDb);
@@ -138,10 +142,15 @@ public static class CardPipeline
             var src = new InstallSources(R("autoboot.iso"), R("LAUNCHER.BIN"), stage, R("VRTILES.BIN"),
                 File.Exists(R("LOADBG.BIN")) ? R("LOADBG.BIN") : null, File.Exists(R("BGM.MUS")) ? R("BGM.MUS") : null, themes,
                 File.Exists(R("CHEATS.PAK")) ? R("CHEATS.PAK") : null);
+            // before anything is written: room for it all, and nothing it replaces open elsewhere (what to do, if not)
+            meter?.Step("Checking free space and files", 0, canCancel: true);
+            var problems = Installer.PreCheck(card, src, (freeSpace ?? FreeSpace)(card));
+            if (problems.Count > 0) throw new InstallException("Nothing was written. " + string.Join(" ", problems));
+            if (cancel.IsCancellationRequested) throw new InstallException("cancelled: nothing was written");
             string cardName = state == CardFolderState.Old ? Backup.CardBackup.CardFolderName(CardTarget.Inspect(card)) : "";
             folder = CardFolderMigration.Migrate(card, confirmedIdentity, cardName, DateTime.UtcNow);
             InstallReport inst;
-            try { inst = Installer.Install(card, src, stamp, confirmedIdentity); }
+            try { inst = Installer.Install(card, src, stamp, confirmedIdentity, meter, cancel); }
             catch (Exception e) when (folder.Moved)
             {
                 string back = e.Message.Contains("rollback incomplete", StringComparison.Ordinal)
@@ -156,6 +165,13 @@ public static class CardPipeline
         {
             try { Directory.Delete(stage, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
+    }
+
+    /// <summary>The card volume's free space; long.MaxValue when it cannot be read (the check never blocks on that).</summary>
+    public static long FreeSpace(string card)
+    {
+        try { return new DriveInfo(Path.GetPathRoot(Path.GetFullPath(card)) is { Length: > 0 } r ? r : card).AvailableFreeSpace; }
+        catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException) { return long.MaxValue; }
     }
 
     /// <summary>After a move and a failed install: /aether goes back to /vibemenu only while the card still boots the

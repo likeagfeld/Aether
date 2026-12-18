@@ -10,6 +10,7 @@
  *                    (get status; -6 FR_INVALID_NAME is expected and ignored, igr=e)
  *   disc gone        CD periodic status (CR1 high byte, CDC_ST_PERI set) OPEN or NODISC
  *   s_chdir("/")     9100/0/0/1 ..., one DATATRNS word '/' 00 00 00, two zero words; AC00/0/0/1 wait MPED; 9000
+ *                    (after a cheat trip "/aether/trip": length 12, three words; the menu reads the folder at boot)
  *   s_mode(s_cdrom)  9300/0001/0/0 wait MPED
  *   SYSRES           SMPC 0DH (HWF-53): SF clear, set SF, COMREG = 0x0D, in the window after V-BLANK-IN
  * Fix round 1 (Session H1: IGR returned to Aether on every game, but 12-14 s after the press):
@@ -35,23 +36,28 @@
 
 #ifdef IGR_HOST_TEST
 uint16_t igr_t_rd16(uint32_t a);
+uint32_t igr_t_rd32(uint32_t a);
 void igr_t_wr16(uint32_t a, uint16_t v);
 void igr_t_wr32(uint32_t a, uint32_t v);
 uint8_t igr_t_rd8(uint32_t a);
 void igr_t_wr8(uint32_t a, uint8_t v);
 #define R16(a)      igr_t_rd16(a)
+#define R32(a)      igr_t_rd32(a)
 #define W16(a, v)   igr_t_wr16((a), (v))
 #define W32(a, v)   igr_t_wr32((a), (v))
 #define R8(a)       igr_t_rd8(a)
 #define W8(a, v)    igr_t_wr8((a), (v))
 #define IGR_TEXT
+#define IGR_ONCE
 #else
 #define R16(a)      (*(volatile uint16_t *)(a))
+#define R32(a)      (*(volatile uint32_t *)(a))
 #define W16(a, v)   (*(volatile uint16_t *)(a) = (v))
 #define W32(a, v)   (*(volatile uint32_t *)(a) = (v))
 #define R8(a)       (*(volatile uint8_t *)(a))
 #define W8(a, v)    (*(volatile uint8_t *)(a) = (v))
 #define IGR_TEXT    __attribute__((section(".igrstub"), optimize("Os"), noinline))
+#define IGR_ONCE    __attribute__((section(".igrstub"), optimize("Os"), always_inline)) inline   /* one caller: inlined */
 #endif
 
 #define HIRQ        0x25890008u        /* CD block (satiator.c) */
@@ -80,6 +86,7 @@ void igr_t_wr8(uint32_t a, uint8_t v);
 #define SMPC_COMREG 0x2010001Fu
 #define SMPC_SR     0x20100061u
 #define SMPC_SF     0x20100063u
+#define GUARD_HOME  0x06000034u        /* chkai.h OM_CHK_GUARD_HOME: +0 push r0/r1, +0x3C the saved word, +0x48 master */
 
 #define CAP_IDLE    10u                /* frames: a command the game left pending */
 #define CAP_QUIET   10u                /* each CD-block quiesce command */
@@ -98,7 +105,6 @@ void igr_t_wr8(uint32_t a, uint8_t v);
 #define C_RED       0x001Fu            /* Satiator API mode */
 #define C_YELLOW    0x03FFu            /* stop the emulation */
 #define C_GREEN     0x03E0u            /* waiting for the disc to go */
-#define C_CYAN      0x7FE0u            /* chdir "/" */
 #define C_BLUE      0x7C00u            /* CD-ROM mode */
 #define C_MAGENTA   0x7C1Fu            /* SYSRES issued (stays only if the console does not reset) */
 
@@ -159,23 +165,20 @@ static IGR_TEXT int exec(uint16_t c1, uint16_t c2, uint16_t c3, uint16_t c4, uin
     return 0;
 }
 
-/* satiator.c buffer_write(buf, len) for len 0 or 1..4 (one word) */
-static IGR_TEXT int buf_write(uint32_t word, uint16_t len)
+/* satiator.c buffer_write(buf, len) for len 0, 1..4 (one word) or 12 (word, then "her/" "trip": "/aether/trip"),
+ * then simplecall(op, 0, 0, len) + get_check_stat */
+static IGR_TEXT int sat(uint16_t op, uint32_t word, uint16_t len)   /* 0: done; else the error (or -1) */
 {
-    if (exec(0x9100u, 0, 0, len, EHST)) return -1;
-    if (R16(CR1)) return -1;
-    if (wait_for(0, DRDY, CAP_FLAG)) return -1;
+    if (exec(0x9100u, 0, 0, len, EHST) || R16(CR1) || wait_for(0, DRDY, CAP_FLAG)) return -1;
     if (len) W32(DATATRNS, word);
+    if (len > 4u) {
+        W32(DATATRNS, 0x6865722Fu);    /* "her/" */
+        W32(DATATRNS, 0x74726970u);    /* "trip" */
+    }
     W32(DATATRNS, 0);                  /* "mandatory but mysterious" (satiator.c) */
     W32(DATATRNS, 0);
-    return 0;
-}
-
-/* satiator.c simplecall(op, 0, 0, len) + get_check_stat */
-static IGR_TEXT void call(uint16_t op, uint16_t len)
-{
-    if (exec((uint16_t)(op << 8), 0, 0, len, MPED) == 0)
-        (void)exec(0x9000u, 0, 0, 0, 0);
+    if (exec((uint16_t)(op << 8), 0, 0, len, MPED) || exec(0x9000u, 0, 0, 0, 0)) return -1;
+    return R16(CR1) >> 8;              /* get_check_stat: the status byte */
 }
 
 static IGR_TEXT void smpc_idle(void)
@@ -191,7 +194,7 @@ static IGR_TEXT void smpc_idle(void)
  * SMPC must not leave the stub spinning). Lines are counted on TVSTAT's HBLANK bit (bit 2), not on VCNT: VCNT only
  * moves when the counters latch (EXLTEN), and on Mednafen 1.32.1 it never moved here, so the VCNT wait ran
  * its full poll cap -- about 4 s (measured). Every loop is bounded by polls as well as by V-blanks. */
-static IGR_TEXT void sysres(void)
+static IGR_ONCE void sysres(void)
 {
     igr_ctx *c = CTX;
     uint32_t t, n, k, start;
@@ -223,7 +226,7 @@ static IGR_TEXT void sysres(void)
 }
 
 /* Only the back screen: every NBG/RBG off, sprites at priority 0, no color calculation or offset, display on */
-static IGR_TEXT void screen(void)
+static IGR_ONCE void screen(void)
 {
     W32(BKTAU, (BKCOLOR - 0x25E00000u) >> 1);  /* BKTAU:BKTAL as one long: word address 0x3FFFF, BKCLMD 0 */
     color(C_WHITE);
@@ -238,6 +241,19 @@ static IGR_TEXT void screen(void)
 IGR_TEXT void om_igr_run(void)
 {
     igr_ctx *c = CTX;
+    uint32_t w = 0x2F000000u;          /* "/" */
+    uint16_t n = 1;
+    /* a cheat trip (chkai.c om_chk_guard): the guard is home and its master word holds the BIOS's own instruction
+     * again (the guard wrote it back when the game had overwritten the block). The working folder carries it past
+     * SYSRES, which clears Work RAM: the menu boots in /aether/trip and tells the user. */
+    uint32_t gh = GUARD_HOME;
+#ifndef IGR_HOST_TEST
+    __asm__("" : "+r"(gh));            /* one base register: the reads below are displacements from it */
+#endif
+    if (R32(gh) == 0x2F062F16u && R16(R32(gh + 0x48u)) == (uint16_t)(R32(gh + 0x3Cu) >> 16)) {
+        w = 0x2F616574u;               /* "/aet" */
+        n = 12;
+    }
     c->frames = 0;
     c->fcap = CAP_QUIET;
     c->prev = (uint16_t)(R16(TVSTAT) & 8u);
@@ -254,13 +270,11 @@ IGR_TEXT void om_igr_run(void)
         if (exec(0x0100u, 0, 0, 0, 0) == 0 && (R16(CR3) & 0xFFu) == 2u)
             (void)exec(0x0400u, 0x0001u, 0x0000u, 0x040Fu, 0);
         color(C_YELLOW);
-        if (buf_write(0, 0) == 0)
-            call(0xADu, 0);        /* s_emulate("") */
+        (void)sat(0xADu, 0, 0);    /* s_emulate("") (-6 expected, igr=e) */
         color(C_GREEN);
         (void)wait_for(1, 0, CAP_GONE);
-        color(C_CYAN);
-        if (buf_write(0x2F000000u, 1) == 0)
-            call(0xACu, 1);        /* s_chdir("/") */
+        if (sat(0xACu, w, n) > 0)                        /* s_chdir("/") or s_chdir("/aether/trip") */
+            (void)sat(0xACu, 0x2F000000u, 1);            /* refused (no /aether/trip): "/", the return first */
         color(C_BLUE);
         (void)exec(0x9300u, 0x0001u, 0, 0, MPED);       /* s_mode(s_cdrom), its MPED waited for up to 5 s */
     }

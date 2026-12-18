@@ -3,7 +3,10 @@
  * hands off with OM_HO_CHEATS; lcheat.c draws this model on the launcher's text screen and saves.
  *
  * The model (pure, host-tested by test_chedit.c), on one game's record (cheatpak.h om_ch_file):
- *  - LIST: one row per cheat, "[x] NAME". Only an explicit A changes `on` (Kai's cursor bug designed out). A cheat
+ *  - LIST: one row per cheat, its name and On / Off. Only an explicit A changes `on` (Kai's cursor bug designed out).
+ *    A family (a variant cheat, CHEATS.PAK version 3) says "4 on >" and A opens its checklist (VARS): every variant
+ *    "[x] NAME" with its amount ("x 50", "-" not ticked; none on a cheat without amounts); Up/Down move, the triggers
+ *    a page, A ticks (any number, each within the cap), Left/Right change a ticked one's amount, B back. A cheat
  *    that would take the enabled codes past the cap (chkai.h om_chk_cap: 30, or Kai's own cache size) is refused
  *    with the slots left. X adds a cheat (name, then its first code), Y opens a user cheat's codes (Kai's own are
  *    read only: a CHEATS.PAK update replaces them, SPEC §5.15 merge), Z deletes a user cheat (asks twice), B ends.
@@ -13,10 +16,8 @@
  *  - CODES: a user cheat's codes; A edits one, X adds one, Y renames, Z deletes one (asks twice), B back.
  * A corrupt file opens read only (the list empty, every edit refused) so a user's file is never replaced by a blank.
  *
- * The file (om_cpk_*): the whole CHEATS.PAK is rewritten with one key's record replaced, added or (no cheats left)
- * removed, in the PC writer's own layout (tools/omsat/cheatpak.py write_pak: rows sorted by key, records in row order,
- * identical records stored once, the header's build date kept), so a save that changes nothing rewrites the file
- * byte for byte, and no other key's record changes. BSD-3-Clause. */
+ * The file: 0.2 appends the game's new record (src/cheatfile.h om_cf_put, SPEC §5.15 version 2); no other game's record
+ * is read or written. BSD-3-Clause. */
 #ifndef OM_CHEDIT_H
 #define OM_CHEDIT_H
 #include <stdint.h>
@@ -34,18 +35,21 @@
 #define OM_CK_X     (1u << 6)
 #define OM_CK_Y     (1u << 5)
 #define OM_CK_Z     (1u << 4)
+#define OM_CK_TR    (1u << 7)      /* the R trigger (PER_DGT_TR): the checklist's next page */
+#define OM_CK_TL    (1u << 3)      /* the L trigger (PER_DGT_TL): its previous page */
 #define OM_CK_REP   (1u << 0)      /* with U/D: a held key's repeat -- a list stops at its ends, a fresh press wraps */
 
-enum { OM_CE_LIST, OM_CE_NAME, OM_CE_CODE, OM_CE_CODES };
+enum { OM_CE_LIST, OM_CE_NAME, OM_CE_CODE, OM_CE_CODES, OM_CE_VARS };
 /* what the last key did (the view's message line) */
 enum { OM_CEM_NONE, OM_CEM_FULL, OM_CEM_BAD, OM_CEM_READONLY, OM_CEM_KAI, OM_CEM_FILEFULL, OM_CEM_ASK, OM_CEM_NAME,
-       OM_CEM_LABEL, OM_CEM_LAST };
+       OM_CEM_LABEL, OM_CEM_LAST, OM_CEM_REQ };   /* OM_CEM_REQ: a required cheat (OM_CH_REQ), not switched */
 #define OM_CE_VIS   15u            /* rows on screen */
 #define OM_CE_FIELDS 13u           /* 8 address digits, 4 value digits, the type */
 
 typedef struct {
     om_ch_file *f;
     uint8_t page, ro, dirty, armed, msg, why, field, is_new, npos;
+    uint8_t vpage;                 /* the view's rows (the triggers' page in the checklist); 0: OM_CE_VIS */
     uint16_t row, top, crow, ctop, cheat, code, cap;
     uint32_t addr; uint16_t val; uint8_t cmd;
     char name[OM_CH_MAX_NAME + 1];
@@ -58,16 +62,19 @@ int om_ced_key(om_ced *e, uint16_t keys);
 uint32_t om_ced_active(const om_ced *e);
 /* "30 - 29 = 1 SLOT LEFT" */
 void om_ced_slots(const om_ced *e, char *out, uint32_t cap);
+/* the list row i: its name, and its state ("On", "Off", a family's "4 on >", "" a label row); whether the highlighted
+ * row is a family (A opens it); the header's "N codes left" (the cap less the codes on). The checklist (VARS) row v:
+ * "[x] LABEL" ("#k" with no label) and its amount ("x 50", the highlighted one "< x 50 >", "-" not ticked, "" no
+ * amounts); its header "4 on . 26 codes left" and corner "7 of 56". Buffers: OM_CED_ROW bytes. */
+#define OM_CED_ROW 96u
+void om_ced_row_text(const om_ced *e, uint32_t i, char *out, uint32_t cap);
+void om_ced_row_state(const om_ced *e, uint32_t i, char *out, uint32_t cap);
+int om_ced_is_var(const om_ced *e);
+uint32_t om_ced_left(const om_ced *e);
+void om_ced_var_text(const om_ced *e, uint32_t v, char *name, uint32_t ncap, char *amt, uint32_t acap);
+void om_ced_vars_head(const om_ced *e, char *head, uint32_t hcap, char *corner, uint32_t ccap);
 /* the CODE page's line, "ADDR:VALUE:TYPE" with the cursor's digit index (0..12) */
 void om_ced_code_text(const om_ced *e, char out[18]);
 extern const uint8_t om_ced_types[4];   /* 0x00, 0x01, 0x03, 0x0D */
 
-/* CHEATS.PAK in memory: 1 = key found (*f filled), 0 = no record for the key, < 0 = the file does not read (OM_E_*) */
-int om_cpk_find(const uint8_t *pak, uint32_t len, const char *key, om_ch_file *f);
-/* The file with key's record = f (f->ncheats 0: the row goes). pak/len: the old file (NULL/0: none, a new file with
- * build date `date`). rec: OM_CP_MAX_REC bytes of scratch. The new file is at most len + OM_CP_MAX_REC + OM_CP_ROW
- * bytes (OM_CPK_GROW). OM_OK with *n bytes in out; OM_E_FULL past cap or OM_CP_MAX_FILE; OM_E_FIELD a bad record. */
-#define OM_CPK_GROW (OM_CP_MAX_REC + OM_CP_ROW)
-int om_cpk_put(const uint8_t *pak, uint32_t len, const char *key, const om_ch_file *f, uint32_t date, uint8_t *out,
-               uint32_t cap, uint8_t *rec, uint32_t *n);
 #endif

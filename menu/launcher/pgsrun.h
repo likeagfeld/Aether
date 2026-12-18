@@ -67,6 +67,10 @@
 #define OM_PGS_ENAME   96u                          /* longest file name read (a longer one fails before CLEAR) */
 #define OM_PGS_MSG     41u
 #define OM_PGS_NOTICE  81u                          /* two text rows */
+/* the console's internal memory is not formatted: no save is swapped, the launch goes on (Manage saves formats it).
+ * Two lines on the loading screen (lseq.c notice wraps at a space within OM_LS_W px of the small face), and on the
+ * text screen its first 40 characters end at a space (test_pgsrun.c checks both) */
+#define OM_PGS_UNFORMAT_NOTICE "UNFORMATTED SAVE MEMORY, SAVES SKIPPED: FORMAT IN MANAGE SAVES"
 #define OM_PGS_E_FOREIGN (-150)                     /* internal: BRAM is not what the journal or the plan expects */
 
 typedef struct { char name[OM_PGS_ENAME]; uint8_t hdr[OM_BUP_HDR]; uint8_t isdir, win; } om_pgs_ent;

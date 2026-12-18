@@ -67,6 +67,7 @@
 #include "lorbpage.h"
 #ifdef OM_L1_HARNESS
 #include "l1gate.h"
+#include "l1sweep.h"
 #endif
 
 #define SWAP_FRAMES 600                                           /* each half of the disc-swap wait: 10 s (HWF-11) */
@@ -153,7 +154,7 @@ void om_boot_handover(void)
 static const char *const k_say[10] = { "", "Preparing", "Preparing", "Reading the disc image", "Starting the game",
                                        "Starting the game", "Starting the game", "Changing the disc",
                                        "Starting the game", "Starting the game" };
-/* The launch's eye between two whole Satiator calls (yield.h; hardware 2026-11-27, Aether 0.1: "slow or doesn't even
+/* The launch's eye between two whole Satiator calls (yield.h; hardware 2026-11-27: "slow or doesn't even
  * start until the game has started loading a bit, then slowly starts and then jumps to full speed right at the last
  * half second" -- the pump ran only at the steps and the swap's progress, and the swap's commands, ~29 ms each on the
  * user's card, ran back to back between them; test_lgpace.c). Here in LWRAM, so a stale pointer never calls into
@@ -175,10 +176,36 @@ static void pace_draw(void)
     om_lg_pump(0);
     s_pacing = 0;
 }
+/* 0.2, the full-speed eye (lgread.h): exec_cmd's waits for the card (satiator.h s_wait_fn) -- the eye decodes there,
+ * in slices that end when the card answers; no SD command */
+static void pace_wait(volatile uint16_t *hirq, uint16_t bit)
+{
+    if (!om_lg_on || !om_lui_ok || s_pacing) return;
+    s_pacing = 1;
+    (void)om_lg_busy(hirq, bit);
+    s_pacing = 0;
+}
 static void pace_on(int on)
 {
     om_yield_fn = on ? pace : 0;
     om_yield_draw_fn = on ? pace_draw : 0;
+    s_wait_fn = on ? pace_wait : 0;
+}
+/* the write gap's rest (lgap.h om_lgap: to the next V-blank's start) with the eye's decode in it while it plays the
+ * menu's copy (lgread.h): slices that end as the V-blank begins, then om_lgap only if it has not begun -- the rest
+ * ends at the same edge as before. Entered inside a V-blank, om_lgap alone (its edge is the next one) */
+#define LS_TVSTAT ((volatile uint16_t *)0x25F80004u)    /* bit 3 VBLANK (HWF-10) */
+static void gap_rest(void)
+{
+    if (om_lg_on && om_lui_ok && !s_pacing && !(*LS_TVSTAT & 0x0008u) && om_lg_preloaded()) {
+        s_pacing = 1;
+        uint32_t t0 = om_lclock_us();                    /* until the V-blank, bounded as om_lgap (20 ms here) */
+        while (!(*LS_TVSTAT & 0x0008u) && om_lclock_us() - t0 < 20000u)
+            (void)om_lg_busy(LS_TVSTAT, 0x0008u);
+        s_pacing = 0;
+        if (*LS_TVSTAT & 0x0008u) return;
+    }
+    om_lgap();
 }
 
 static void step(int n, const char *what)
@@ -212,8 +239,24 @@ static void notice(const char *s1, const char *s2, int y)
 {
     int f;
     if (om_lg_on) {
-        om_ls_line(2, s1, om_lg_c.err);
-        om_ls_line(3, s2, om_lg_c.err);
+        /* the screens' text column is OM_LS_W px, narrower than the text screen's 40 characters (hardware 2026-11-27:
+         * "...NOT FORMATT" faded out at the cover): s1 and s2 rejoined, then wrapped at a space into the two lines */
+        static char a[81], b[81];
+        size_t n = 0, k, cut = 0;
+        a[0] = b[0] = 0;
+        if (s1) { n = strlen(s1); if (n > 80) n = 80; memcpy(a, s1, n); a[n] = 0; }
+        if (s2 && n < 80) { size_t m = strlen(s2); if (m > 80 - n) m = 80 - n; memcpy(a + n, s2, m); a[n + m] = 0; }
+        if (om_lg_width(OM_LGF_SMALL, a) > OM_LS_W) {
+            for (k = 1; a[k]; k++) {
+                char c = a[k];
+                a[k] = 0;
+                if (c == ' ' && om_lg_width(OM_LGF_SMALL, a) <= OM_LS_W) cut = k;
+                a[k] = c;
+            }
+            if (cut) { strcpy(b, a + cut + 1); a[cut] = 0; }
+        }
+        om_ls_line(2, a, om_lg_c.err);
+        om_ls_line(3, b, om_lg_c.err);
     } else {
         om_txt_puts(0, y, s1, 2);
         if (s2) om_txt_puts(0, y + 1, s2, 2);
@@ -290,14 +333,12 @@ static void pgs_say(const char *s)
 /* the long jobs' heartbeat (hardware 2026-11-24: the import and the first save swap after Saves on sat for minutes with
  * nothing moving): the SD write gap (lgap.c, between 2 KB chunks) also turns a spinner at column 0 of row 22 */
 static uint32_t s_spin;
-static uint8_t s_imp_orb;                                         /* the import's pages are on the orbiting logo */
 static void gap_beat(void)
 {
     static const char spin[4][2] = { "|", "/", "-", "\\" };
     pace();                                                       /* the eye first (its share of reads: lgfx.h), so */
-    om_lgap();                                                    /* the V-blank rest still precedes the next chunk */
+    gap_rest();                                                   /* the V-blank rest still precedes the next chunk */
     (void)om_lclock_us();                                         /* the swap's clock sees every FRC wrap */
-    if (s_imp_orb) om_orb_tick();
     if (om_lg_on) return;                                         /* the eye is the heartbeat */
     om_txt_puts(0, 22, spin[s_spin++ & 3u], 0);
 }
@@ -380,7 +421,7 @@ static int save_swap(const om_handoff *h, om_lerr *e)
     env.prog = swap_prog;
     env.nonce = om_lnonce;                                         /* fix round 1 (R3) */
     /* the always-on BRAM backup inside om_pgs_run, right after the library's Init (pgsbak.h); it never
-     * stops the launch. user decision: the Kai/Rings import runs only on request (om_run_import). */
+     * stops the launch. user decision: the Kai/Rings import runs only on request (Manage saves' popup, menu side). */
     om_smpc_rtc(date);                                             /* "" when the clock was never set */
     env.backup = 1;
     env.date = date;
@@ -428,166 +469,6 @@ static int save_swap(const om_handoff *h, om_lerr *e)
     return fail(e, 3, rc, what, r.line);
 }
 
-/* user decision 2026-11-21: the import is optional, run from Settings: the menu hands off
- * with OM_HO_IMPORT and no game. In API mode, the copy-only import (pgsbak.h) shows its progress on row 14 and its
- * result on rows 16-21; any button then resets the console (SMPC SYSRES, gotcha #27: the way back to Aether, as
- * after a game). No BRAM call, no swap, no backup, no disc. The IGR path never comes here (it is a SYSRES). */
-/* the import's live screen (hardware 2026-11-24: "IMPORT: MK-81042" for minutes with nothing moving): game n of N and
- * a bar over the games, the saves handled so far, the save now with its own bar, and a spinner that moves on every
- * piece read, compared or written. B held over two pad reads (taken at most once per game, save or 16 pieces, so the
- * import does not wait on the pad) cancels at the next safe point between files (pgsbak.h). */
-static uint8_t s_imp_cancel, s_imp_bdown;
-static uint32_t s_imp_lastbeat;
-static char s_imp_lastfile[20], s_imp_lastgame[24];
-static void put_num(char *o, uint32_t v, int w)       /* right-aligned in w columns */
-{
-    int k = w;
-    while (k--) o[k] = ' ';
-    k = w - 1;
-    do { o[k--] = (char)('0' + v % 10u); v /= 10u; } while (v && k >= 0);
-}
-static void imp_prog(const om_pgs_prog *p)
-{
-    static const char spin[4] = { '|', '/', '-', '\\' };
-    char l[41];
-    int sample = strcmp(p->file, s_imp_lastfile) || strcmp(p->game, s_imp_lastgame) || p->beat - s_imp_lastbeat >= 16u;
-    if (s_imp_orb) {
-        om_orbp_import_prog(p, s_imp_cancel);
-        goto pad;
-    }
-    memset(l, ' ', 40); l[40] = 0;
-    memcpy(l, "GAME", 4);
-    put_num(l + 5, p->games_done < p->games_total ? p->games_done + 1 : p->games_done, 3);
-    memcpy(l + 9, "OF", 2);
-    put_num(l + 12, p->games_total, 3);
-    memcpy(l + 17, p->game, strlen(p->game) < 21 ? strlen(p->game) : 21);
-    l[38] = 0;                                        /* columns 1-38 */
-    om_txt_puts(1, 15, l, 0);
-    om_pgs_bar(l, 28, p->games_done, p->games_total);
-    om_txt_puts(1, 16, l, 1);
-    memset(l, ' ', 40);
-    memcpy(l, "SAVES HANDLED", 13);
-    put_num(l + 14, p->saves_done, 5);
-    l[19] = 0;
-    om_txt_puts(1, 17, l, 0);
-    memset(l, ' ', 40);
-    memcpy(l, "NOW", 3);
-    memcpy(l + 4, p->file, strlen(p->file));
-    put_num(l + 24, p->file_done / 1024u, 5);
-    l[29] = '/';
-    put_num(l + 30, (p->file_total + 1023u) / 1024u, 5);
-    memcpy(l + 35, " KB", 3);
-    l[38] = 0;
-    om_txt_puts(1, 19, l, 0);
-    om_pgs_bar(l, 28, p->file_done, p->file_total);
-    om_txt_puts(1, 20, l, 1);
-    memset(l, ' ', 40);
-    l[0] = spin[p->beat & 3u];
-    memcpy(l + 2, s_imp_cancel ? "CANCELING..." : "WORKING  (HOLD B TO CANCEL)", s_imp_cancel ? 12 : 27);
-    l[38] = 0;
-    om_txt_puts(1, 22, l, s_imp_cancel ? 2 : 0);
-pad:
-    if (sample && !s_imp_cancel) {
-        uint16_t pad = om_smpc_pad();                 /* one field at most */
-        int b = om_smpc_pad_ok() && (pad & OM_PAD_B);
-        if (b && s_imp_bdown) s_imp_cancel = 1;
-        s_imp_bdown = (uint8_t)b;
-        s_imp_lastbeat = p->beat;
-        strcpy(s_imp_lastfile, p->file);
-        strcpy(s_imp_lastgame, p->game);
-    }
-}
-static int imp_cancel(void) { return s_imp_cancel; }
-static void imp_say(const char *s) { if (!s_imp_orb) pgs_say(s); }   /* the pages name the game themselves */
-static void put_row(int row, const char *label, uint32_t v)
-{   /* the result: the label, then the count right-aligned in columns 31-35 (hardware 2026-11-24: numbers glued to
-     * labels of different lengths read as shifted against them) */
-    char t[41];
-    size_t n = strlen(label);
-    memset(t, ' ', 40);
-    memcpy(t, label, n < 30 ? n : 30);
-    put_num(t + 30, v, 5);
-    t[35] = 0;
-    om_txt_puts(1, row, t, 0);
-}
-
-static int om_run_import(const om_handoff *h, om_lerr *e)
-{
-    static om_pgs_imp r;
-    static char note[OM_PGS_NOTICE];
-    om_pgs_env env;
-    uint8_t *raw;
-    int rc, t, y;
-    step(1, "s_mode(s_api)");
-    if ((rc = s_mode(s_api)) != 0) return fail(e, 1, rc, "Satiator API mode failed", "");
-    if (!(raw = (uint8_t *)malloc(OM_PGS_ARENA + 4u))) return fail(e, 1, OM_E_FULL, "IMPORT: NO MEMORY", "");
-    om_lclock_slow(1);                                /* the comet's clock: an FRC wrap every ~312 ms (a reset ends it) */
-    if (om_lui_ok) {                                  /* the menu's last eye frame behind, still: the card is the import's */
-        om_lg_start(h, 1);
-        om_lg_quiet();
-        if (!(s_imp_orb = om_orbp_import_begin() == 0)) {
-            om_lg_stop();                             /* no logo: the text screen, as before */
-            om_txt_init();
-            om_lg_used = 0;
-        }
-    }
-    memset(&env, 0, sizeof env);
-    om_pgs_arena_split(&env, (uint8_t *)(((uintptr_t)raw + 3u) & ~(uintptr_t)3u));
-    env.gap = gap_beat;
-    env.say = imp_say;
-    env.prog = imp_prog;
-    env.cancel = imp_cancel;
-    s_imp_cancel = s_imp_bdown = 0;
-    s_imp_lastbeat = 0;
-    s_imp_lastfile[0] = s_imp_lastgame[0] = 0;
-    if (!s_imp_orb) {
-        om_txt_puts(1, 10, "IMPORT SAVES FROM KAI / RINGS (COPIES)", 1);
-        om_txt_puts(1, 11, "KAI AND RINGS FOLDERS ARE NOT CHANGED.", 0);
-    }
-    om_pgs_import_sel(&env, h->gid, &r, note);   /* the games ticked in the menu's picker */
-    free(raw);
-    if (s_imp_orb) {
-        om_orbp_import_result(&r, note, om_pgs_import_first_skip());
-        goto wait;
-    }
-    for (y = 13; y < 26; y++)
-        om_txt_puts(1, y, "                                      ", 0);
-    om_txt_puts(1, 13, r.canceled ? "IMPORT CANCELED, COPIES MADE ARE KEPT" : r.rc ? "IMPORT STOPPED -- RUN IT AGAIN"
-                                   : "IMPORT DONE", r.rc && !r.canceled ? 2 : 1);
-    if (r.rc && !r.canceled) om_txt_puts(1, 14, note, 2);
-    if (r.canceled) om_txt_puts(1, 14, "RUN IT AGAIN TO FINISH (NOTHING TWICE)", 0);
-    put_row(15, "COPIED FROM KAI", r.kai);
-    put_row(16, "COPIED FROM RINGS", r.rings);
-    put_row(17, "ALREADY ON THE CARD", r.present);
-    put_row(18, "CONFLICTS (YOURS KEPT)", r.conflicts);
-    put_row(19, "OLDER COPIES TO QUARANTINE", r.older);
-    put_row(20, "SKIPPED (SEE IMPORT.TXT)", r.skipped);
-    put_row(21, "CART-ONLY (IN CART/)", r.cart);
-    put_row(22, "KEPT AS ALTERNATES", r.alternates);              /* Rings slots 10-19, all full */
-    if (r.skipped) {                                                /* 24c: the first one named; all in IMPORT.TXT */
-        static char sk[41];
-        const char *f = om_pgs_import_first_skip();
-        size_t n = strlen(f);
-        if (n > 23) f += n - 23;                                    /* the end of the path: the file's name */
-        strcpy(sk, "FIRST SKIPPED: ");
-        strncat(sk, f, 23);
-        om_txt_puts(1, 23, sk, 2);
-    }
-    om_txt_puts(1, 25, "PRESS A BUTTON TO RETURN TO AETHER", 1);
-wait:
-    for (t = 0; t < 30; t++) {                                  /* a button still held from the menu: let it go */
-        (void)om_smpc_pad();
-        if (s_imp_orb) om_orb_tick();
-    }
-    for (;;) {
-        uint16_t p = om_smpc_pad();
-        if (s_imp_orb) om_orb_tick();
-        if (om_smpc_pad_ok() && (p & (OM_PAD_A | OM_PAD_B | OM_PAD_C))) break;
-    }
-    om_lclock_slow(0);                                          /* the comet's clock back to the launch's */
-    return om_go_home(h, e);                                    /* the menu again, Settings open (lseq.h) */
-}
-
 /* the loading screen goes on: its eye frame, the game's name and cover (lgfx.h) */
 static void screens_on(const om_handoff *h, int cwx)
 {
@@ -606,6 +487,7 @@ static void screens_on(const om_handoff *h, int cwx)
     om_ls_page("NOW LOADING", t, 0);
     om_ls_meta(0, cwx ? "Loader: CWX" : "Loader: JHL", om_lg_c.dim);
     om_ls_status("Keep the power on", om_lg_c.dim);
+    if (om_lg_on) om_lg_mono(304, 208, om_lg_src(), om_lg_c.faint, 0);   /* the eye's source: R(AM) or C(ard) */
     pace_on(om_lg_on);                            /* the eye moves through every Satiator call to step 4 (pace) */
     step(1, "s_mode(s_api)");
 }
@@ -621,36 +503,7 @@ static void screens_stop(int cwx)
 }
 
 #ifdef OM_L1_HARNESS
-/* the L1 harness's import (OM_HO_IMPORT with no card): the pages with made-up progress, then the result for ~6 s; the
- * harness then goes on as a CWX launch that fails at step 9 (l1_fail9), for the step-9 page */
-static void l1_import_demo(const om_handoff *h)
-{
-    static om_pgs_prog p;
-    static om_pgs_imp r;
-    static const char *const games[3] = { "MK-81009[U]", "T-4507G[J]", "MK-81307[U]" };
-    uint32_t f;
-    om_lg_start(h, 0);
-    if (!(s_imp_orb = om_orbp_import_begin() == 0)) return;
-    memset(&p, 0, sizeof p);
-    p.games_total = 12;
-    for (f = 0; f < 420u; f++) {
-        p.games_done = f / 36u;
-        p.saves_done = f / 5u;
-        strcpy(p.game, games[(f / 36u) % 3u]);
-        strcpy(p.file, (f / 18u) & 1u ? "PANZER_01.BUP" : "CONFIG.BUP");
-        p.file_total = 32768u;
-        p.file_done = (f % 18u) * 1900u;
-        p.beat = f;
-        imp_prog(&p);
-        if (f == 360u) s_imp_cancel = 1;              /* the cancel's line, as B held would show it */
-        om_lgap();
-    }
-    memset(&r, 0, sizeof r);
-    r.kai = 16; r.rings = 97; r.present = 4; r.conflicts = 1; r.older = 2; r.skipped = 1; r.alternates = 3;
-    om_orbp_import_result(&r, "", "KAI/SAVES/MK-81009/PANZER_99.BUP");
-    for (f = 0; f < 360u; f++) { om_lgap(); om_orb_tick(); }
-    s_imp_orb = s_imp_cancel = 0;
-}
+/* the L1 harness's step-9 page (OM_HO_TEST_FAIL9): a CWX launch that fails at step 9 (l1_fail9), drawn without .lui */
 static om_boot_trace s_l1tr;
 static int l1_fail9(void)
 {   /* CWX's own wipe of High Work RAM (cwxboot.c stage 2: .lui and its fonts are gone), then a read that never ends */
@@ -678,11 +531,6 @@ int om_run_launch(const om_handoff *h, om_lerr *e)
     om_l1g_pre();
 #endif
     slave_off();
-#ifdef OM_L1_HARNESS
-    if (test && (h->flags & OM_HO_IMPORT)) l1_import_demo(h);
-#endif
-    if ((h->flags & OM_HO_IMPORT) && !test)
-        return om_run_import(h, e);
     if (h->flags & OM_HO_SAVEMGR) {                                /* Manage saves */
 #ifndef OM_L1_HARNESS
         if (!test)
@@ -691,6 +539,8 @@ int om_run_launch(const om_handoff *h, om_lerr *e)
     }
     if (h->flags & OM_HO_TIDY)                                     /* gone in 0.1: an older menu asked for it */
         return fail(e, 0, OM_E_FIELD, "Tidy saves is not in this version", "copy Aether's files again");
+    if (h->flags & OM_HO_IMPORT)                                   /* 0.2: Manage saves' popup; an older menu asked */
+        return fail(e, 0, OM_E_FIELD, "Import runs in Manage saves now", "copy Aether's files again");
     if (h->flags & OM_HO_CHEATS) {                                 /* the cheat editor */
 #ifndef OM_L1_HARNESS
         if (!test)
@@ -749,16 +599,27 @@ int om_run_launch(const om_handoff *h, om_lerr *e)
         om_ls_line(2, "", 0);
         om_ls_bar(0, 0);
     }
-    if (test && cwx) {                     /* M6 Task 27b, emulator tier: Kai's whole path with one 0x01 code (l1_lbtest) */
+    if (test && !s_ret) {                  /* M6 Task 27b, emulator tier: Kai's whole path with one 0x01 code (l1_lbtest);
+                                            * 0.2: the JHL boot (B) arms it through the in-game-reset hook; never the
+                                            * menu disc */
         om_ch_file *f = (om_ch_file *)malloc(sizeof *f);          /* heap: the launcher's .bss is its floor */
-        if (f) {
+        volatile const uint32_t *sw = (volatile const uint32_t *)OM_CT(OM_L1_SWEEP);
+        uint16_t rw = *(volatile const uint16_t *)OM_L1_SWEEP_EN;
+        if (f && (cwx ? om_l1_sweep_plan_cwx(sw[0], sw[1], rw, f, &s_chk) : om_l1_sweep_plan(sw[0], sw[1], rw, f, &s_chk))) {
+            static char l[41] = "SWEEP AT 00000000 VEC 00 ";      /* 0.2, the JHL / CWX location sweep (l1sweep.h) */
+            uint32_t k;
+            for (k = 0; k < 8u; k++) l[9 + k] = "0123456789ABCDEF"[(s_chk.place >> (28u - 4u * k)) & 15u];
+            l[22] = (char)('0' + s_chk.vec / 10u); l[23] = (char)('0' + s_chk.vec % 10u);
+            om_txt_puts(0, 12, l, 1);
+            free(f);
+        } else if (f) {
             memset(f, 0, sizeof *f);
             om_chk_default_master(f);                              /* 06000914:C305 at 0x06002580 */
             f->ncheats = 1; f->ncodes = 1;
             strcpy(f->cheat[0].name, "L1");
             f->cheat[0].flags = OM_CH_ON; f->cheat[0].count = 1;
             f->code[0].addr = OM_L1_CHEAT_WORD; f->code[0].value = 0xC0DE; f->code[0].cmd = 0x01;
-            om_chk_plan_make(f, &s_chk);
+            if (cwx) om_chk_plan_make(f, &s_chk); else om_chk_plan_jhl(f, &s_chk);
             free(f);
         }
         om_txt_puts(20, 13, s_chk.status == OM_CHS_ARMED ? "CHEATS: L1 ARMED" : "CHEATS: L1 FAILED", 1);
@@ -807,14 +668,15 @@ int om_run_launch(const om_handoff *h, om_lerr *e)
     if (!cwx)
         om_txt_display(0);
 #ifdef OM_L1_HARNESS
-    if (test && (h->flags & OM_HO_IMPORT))
+    if (test && (h->flags & OM_HO_TEST_FAIL9))
         rc = l1_fail9();
     else
 #endif
     if (cwx)
         rc = om_cwx_boot(&tr, igr, s_chk.status == OM_CHS_ARMED ? &s_chk : 0);                                /* returns only on failure (cwxboot.h) */
     else
-        rc = om_boot_disc(region, &tr, igr);                       /* om_boot_handover runs inside, before loadcd_boot */
+        rc = om_boot_disc(region, &tr, igr, s_chk.status == OM_CHS_ARMED ? &s_chk : 0);   /* om_boot_handover runs
+                                                                    * inside, before loadcd_boot; 0.2: JHL cheats too */
     set_sr_mask(15);                                               /* back to the launcher's state (all masked) */
     om_vec_install();
     om_txt_display(1);
@@ -827,7 +689,7 @@ int om_run_launch(const om_handoff *h, om_lerr *e)
     }
     e->trace = cwx ? om_cwx_last() : om_boot_last();
 #ifdef OM_L1_HARNESS
-    if (test && (h->flags & OM_HO_IMPORT)) e->trace = &s_l1tr;
+    if (test && (h->flags & OM_HO_TEST_FAIL9)) e->trace = &s_l1tr;
 #endif
     return fail(e, 9, rc, "Boot failed!", cwx ? om_cwx_boot_strerror(rc) : om_boot_strerror(rc));
 }

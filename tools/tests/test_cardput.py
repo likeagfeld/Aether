@@ -13,8 +13,10 @@ def _release(tmp_path: Path) -> Path:
     rel = tmp_path / "release"
     (rel / "card").mkdir(parents=True)
     (rel / "THEMES" / "SAMPLE").mkdir(parents=True)
-    for n in ("LIBRARY.IDX", "GAMES.DB", "ART.PAK"):
+    for n in ("LIBRARY.IDX", "ART.PAK"):
         (rel / "card" / n).write_bytes(n.encode())
+    (rel / "card" / "GAMES.DB").write_bytes(           # filled: the install refuses a raw one
+        (Path(__file__).resolve().parents[2] / "contract" / "fixtures" / "tiny.games.db").read_bytes())
     for n in ("autoboot.iso", "LOADBG.BIN", "VRTILES.BIN", "BGM.MUS", "THEMES/SAMPLE/THEME.INI", "THEMES/SAMPLE/BG.BIN"):
         (rel / n).write_bytes(n.encode())
     body = b"\x09\x00" * 64

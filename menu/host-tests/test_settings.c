@@ -168,5 +168,17 @@ int main(void)
         CHECK_STR(om_saver_key(0), "off"); CHECK_STR(om_saver_key(3), "3");
         CHECK_INT(om_saver_next(5, 1), 0); CHECK_INT(om_saver_next(0, -1), 5); CHECK_INT(om_saver_next(1, 1), 3);
     }
+    {   /* 2026-11-27: sort=multi (the Multi-disc list), read and written back */
+        om_settings m;
+        static char o2[2048];
+        uint32_t n2;
+        om_settings_default(&m);
+        CHECK_INT(om_settings_parse(&m, "sort=multi\n", 11), OM_OK);
+        CHECK_INT(m.sort, OM_SORT_MULTI);
+        CHECK_STR(om_sort_name(OM_SORT_MULTI), "MULTI-DISC");
+        CHECK_INT(om_settings_merge(&m, "", 0, o2, sizeof o2, &n2), OM_OK);
+        o2[n2] = 0;
+        CHECK(strstr(o2, "sort=multi\n") != NULL);
+    }
     return th_done("test_settings");
 }

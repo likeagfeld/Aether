@@ -87,7 +87,23 @@ SOAKS = {
     "settings": [("", 1, 60), ("S", 3, 60), ("D", 60, 80), ("U", 60, 80), ("U", 3, 20), ("A", 3, 60), ("B", 3, 20)]
                 + [("U", 3, 15)] * 2 + [("D", 3, 15)] * 3 + [("U", 3, 15), ("A", 3, 40), ("B", 3, 20), ("D", 3, 15),
                                                              ("B", 3, 60)],
+    # 2026-11-27, the import in the Manage Saves popup: Start, Down x9 to Manage / Import Saves, A (the popup, on its
+    # import row), A (the card read, then the picker), Down, A (untick), A (tick), Up, Start (the import: its progress,
+    # the sources read slowly, FAKESCRIPT.IMPSLOW), B a few frames in (it stops at its next point between two files:
+    # the result page), A (the folders); A, Start (the whole import: RACE_01 copied, IMPORT.TXT), A; B (Settings closes).
+    # While the import runs, its frames are the pad's (frames count om_pad_poll calls): B lands mid-run.
+    "import": [("", 1, 60), ("S", 3, 60)] + [("D", 3, 15)] * 9
+              + [("A", 3, 120), ("A", 3, 240), ("D", 3, 40), ("A", 3, 40), ("A", 3, 60), ("U", 3, 60),
+                 ("S", 3, 6), ("B", 3, 240), ("", 1, 120), ("A", 3, 120), ("A", 3, 180), ("S", 3, 240),
+                 ("", 1, 240), ("A", 3, 120), ("B", 3, 120), ("B", 3, 120)],
+    # 2026-11-27, one row a multi-disc game (DISCSET_FOLDER, two discs organized as the Card Manager does): Down x5 to
+    # its row (the "2 discs" pill, the info line's "Disc 1/2"), A (Launch Options: its Disc row), Down, Right ("Disc 2
+    # of 2"), B (closes, PERGAME.INI disc=2), Y x4 (Sort > Multi-disc: the set alone), Y (A-Z again), Up x5
+    "discset": [("", 1, 240)] + [("D", 3, 20)] * 5 + [("", 1, 240), ("A", 3, 240), ("D", 3, 60), ("R", 3, 240),
+                                                     ("B", 3, 120)] + [("Y", 3, 30)] * 4
+               + [("", 1, 240), ("Y", 3, 120)] + [("U", 3, 20)] * 5 + [("", 1, 120)],
 }
+DISCSET_FOLDER = "Panzer Saga"   # --soak discset: "Panzer Saga/Disc 1/panzer1.cue", ".../Disc 2/panzer2.cue", set 1
 
 
 def soak_script(name: str) -> bytes:
@@ -133,10 +149,9 @@ def popup_files(key: str, cheat_key: str = "", saves: bool = True) -> dict[str, 
 
 LAUNCH_MARKER = "aether/FAKESCRIPT.LAUNCH"      # the launch panel (user decision 2026-11-23): Favorites, A, A
 PAD3D_MARKER = "aether/FAKESCRIPT.PAD3D"        # menu/app/fake/fakepad.c om_fakepad_port1_id: port 1 reads 0x16
-# tools/data/compat/controller_compat.json's row 1, as tools/omsat/compat.py's own NOTE_MAX=46 truncates
-# it on a real card (contract/SPEC.md §5.3 "at most 46 bytes") -- this is the actual on-card text, not the full
-# warning_text the research doc quotes.
-PADWARN_NOTE = "Use a standard pad: the 3D pad sends it to the"
+# tools/data/compat/controller_compat.json's row 1 (Golden Axe: The Duel), the on-card text: every confident note
+# fits compat.py's NOTE_MAX=46 (contract/SPEC.md §5.3 "at most 46 bytes"; test_compat checks it reaches a card whole)
+PADWARN_NOTE = "Use a standard pad: 3D pad drops to CD player"
 # the seeded PERGAME.INI (two sections, SPEC §5.14) and game 0's IP stand-in (its game id); the expected
 # file after the GAME script is computed from these by omsat.pergame (expected_game_pergame)
 PERGAME_SEED = "# seeded by omsat.fakecard\n[T-4507G@J]\ntitle=Seeded Two\nloader=jhl\n[GS-9001@J]\ntitle=Seeded One\n"
@@ -233,6 +248,8 @@ def build(panel_alpha: int = 50, scroll: bool = False, stub: bool = False, loadi
           popup_script: str = "", soak: str = "", soak_cheat: str = "") -> dict[str, bytes]:
     if soak == "cheats" and not popup_script:    # the popups' card (game 0's CHEATS.PAK record, its stub)
         popup_script = "cheats"
+    if soak == "import" and not popup_script:    # Settings > Manage / Import Saves' card
+        popup_script = "settings"
     games = _games()
     if popup_script:                             # the launch panel's card with its stub (a failed popup hands off)
         tool_script = True
@@ -268,6 +285,17 @@ def build(panel_alpha: int = 50, scroll: bool = False, stub: bool = False, loadi
                             disc=discs[k][0] if k in discs else 1, disc_total=discs[k][1] if k in discs else 1)
                    for k, _, _, a, _, f, p in games), key=lambda e: (e.folder_id, e.path.encode()))
     files: dict[str, bytes] = {p: b"" for *_, p in games}
+    folders = list(FOLDERS)
+    if soak == "discset":                        # a 2-disc set filling its own folder (LIBRARY.IDX flags: set 1)
+        folders.append(Folder(DISCSET_FOLDER, 0))
+        for d in (1, 2):
+            p = f"{DISCSET_FOLDER}/Disc {d}/panzer{d}.cue"
+            ents.append(LibEntry(p, "", area_flags=region_flags_from("J"), image_type=1, folder_id=len(folders) - 1,
+                                 disc=d, disc_total=2, sets=1 << 4))
+            from .iphdr import make_system_id
+            files[p] = make_system_id(**dict(GAME0_IP, product="T-9999G", device=f"CD-{d}/2", area="J",
+                                             title="PANZER SAGA")).ljust(2048, bytes(1))
+        ents.sort(key=lambda e: (e.folder_id, e.path.encode()))
     if game_script or pgload_script or launch_script:   # M6 Task 18 / launch panel: game 0 has a System ID, so it
                                                           # has a game id (the panel bails to a direct launch without
                                                           # one, folders.c pg_open_selected)
@@ -294,9 +322,18 @@ def build(panel_alpha: int = 50, scroll: bool = False, stub: bool = False, loadi
     if popup_script:
         if not soak:
             files[POPUP_SCRIPTS[popup_script]] = f"{popup_script}: the in-menu popup pad script\n".encode()
-        files.update(popup_files(games[0][0], soak_cheat, saves=not soak))
+        files.update(popup_files(games[0][0], soak_cheat, saves=not soak or soak == "import"))
     if soak:
         files[SOAK_MARKER] = soak_script(soak)
+    if soak == "import":                         # a Kai general save and a Rings folder for the picker to list
+        from .bupfile import BupDir, encode
+        m = 24210 * 1440 + 4000                  # newer than the card's own copies: copied, never a conflict
+        files["SAVES/LATEST/OPTIONS.BUP"] = files["aether/SAVES/_GENERAL/OPTIONS.BUP"]           # present
+        files["SAVES/LATEST/RACE_01.BUP"] = encode(BupDir(b"RACE_01", b"TIME TRIAL", 1, m, 3000, 49),
+                                                   bytes((i * 3 + 1) & 0xFF for i in range(3000)))
+        # present too: the fake card keeps 4 written files, so the run copies one (RACE_01) and IMPORT.TXT
+        files["satiator-saves/MK-81045/PANZER_01.BUP"] = files["aether/SAVES/MK-81045[U]/G000/G00001/PANZER_01.BUP"]
+        files["aether/FAKESCRIPT.IMPSLOW"] = b"the import's sources read at 64 us a byte\n"
     if tool_script:
         if not return_script and not popup_script:
             files[TOOL_MARKER] = b"launch panel tools pad script (Cheats, Manage saves)\n"
@@ -307,7 +344,7 @@ def build(panel_alpha: int = 50, scroll: bool = False, stub: bool = False, loadi
         files[LAUNCH_MARKER] = b"launch panel pad script (A opens it, A again starts it)\n"
     roots = sorted({p.split("/")[0] for p in files})
     files["aether/GAMES.DB"] = write_gamesdb(recs, GENRES, {}, DATE)
-    files["aether/LIBRARY.IDX"] = write_libidx(ents, FOLDERS, card_fingerprint(roots), DATE)
+    files["aether/LIBRARY.IDX"] = write_libidx(ents, folders, card_fingerprint(roots), DATE)
     files["aether/FAVS.TXT"] = "".join(games[i][6] + "\n" for i in (0, 5, 12)).encode()
     files["aether/RECENT.TXT"] = "".join(games[i][6] + "\n" for i in recent).encode()   # --recent
     if vrtiles:                                  # --no-vrtiles = a card without it (the NO ART fallback)
@@ -492,7 +529,8 @@ def main(argv=None) -> int:
                          "Manage saves, over the dimmed list (the --tool-script card plus CHEATS.PAK and card saves)")
     ap.add_argument("--soak", default="", choices=["", *SOAKS],
                     help="a pad soak that never ends (fakepad.c soak_tick): cheats = the Cheats popup (toggle every "
-                         "row, scroll, save and close, reopen); settings = Settings held scrolls and About in and out")
+                         "row, scroll, save and close, reopen); settings = Settings held scrolls and About in and out; import = Settings > Manage / Import "
+                         "Saves' import picker in and out")
     ap.add_argument("--soak-cheat", default="",
                     help="with --soak cheats: game 0's CHEATS.PAK record is this key's from tools/data/cheats/CHEATS.PAK "
                          "(e.g. MK81200-50, Daytona USA)")

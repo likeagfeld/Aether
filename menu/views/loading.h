@@ -20,8 +20,8 @@ typedef struct {
     uint8_t area;
     uint32_t flags;                     /* hand-off flags (handoff.h): OM_HO_NO_IGR mirrors opts.igr */
     om_launch_opts opts;                /* the resolved loader and the per-game options (folders.c) */
-    const char *label;                  /* NULL: "NOW LOADING". A hand-off that boots no game (OM_HO_CHEATS, OM_HO_SAVEMGR,
-                                         * OM_HO_IMPORT) names its tool here: the same eye, cover and title, without the
+    const char *label;                  /* NULL: "NOW LOADING". A hand-off that boots no game (OM_HO_CHEATS or
+                                         * OM_HO_SAVEMGR) names its tool here: the same eye, cover and title, without the
                                          * checklist and the scream, handed off as soon as LAUNCHER.BIN is in (the tool
                                          * continues the eye's last frame) */
 } om_load_game;

@@ -282,6 +282,128 @@ static void fresh_card(void)
     CHECK_INT(fake_addonly_violations, 0);
 }
 
+/* 2026-11-27, Format: only a device that answers unformatted (it holds no save) is ever formatted; after it the
+ * console lists empty and usable. A formatted device, with saves or without, is refused and never reaches BUP_Format. */
+extern int fake_bram_unformat, fake_bram_cart_unformat, fake_bram_formats;
+static void format_blank(void)
+{
+    /* the console's memory unformatted: offered, formatted, then empty and usable */
+    wipe();
+    fake_bram_unformat = 1;
+    CHECK_INT(open_(""), 0);
+    CHECK_INT(v.con_rc, OM_BUP_UNFORMAT);
+    CHECK_INT(om_sv_list(&v, OM_SV_CON), OM_SVR_NODEV);
+    CHECK_INT(om_sv_unformatted(&v, OM_SV_CON), 1);
+    CHECK_INT(om_sv_unformatted(&v, OM_SV_CART), 0);              /* no cartridge */
+    CHECK_INT(om_sv_unformatted(&v, OM_SV_SD), 0);
+    CHECK_INT(om_sv_format(&v, OM_SV_CON), 0);
+    CHECK_INT(fake_bram_formats, 1);
+    CHECK_INT(v.con_rc, 0);
+    CHECK_INT(om_sv_unformatted(&v, OM_SV_CON), 0);
+    CHECK_INT(om_sv_list(&v, OM_SV_CON), 0);
+    CHECK_INT(v.n, 0);                                             /* empty */
+    bram("AFTER", 40, 9);                                          /* and usable */
+    CHECK_INT(om_sv_list(&v, OM_SV_CON), 0);
+    CHECK_INT(v.n, 1);
+    /* again: formatted now, so refused, and BUP_Format is never called */
+    CHECK_INT(om_sv_format(&v, OM_SV_CON), OM_SVR_BAD);
+    CHECK_INT(fake_bram_formats, 1);
+    /* unformatted, but a save swap unfinished: refused, as every write here (its resume expects this memory) */
+    wipe();
+    fake_bram_unformat = 1;
+    touch("SAVES/JOURNAL.TXT");
+    CHECK_INT(open_(""), 0);
+    CHECK_INT(om_sv_unformatted(&v, OM_SV_CON), 1);
+    CHECK_INT(om_sv_format(&v, OM_SV_CON), OM_SVR_JOURNAL);
+    CHECK_INT(fake_bram_formats, 0);                               /* BUP_Format never called */
+    /* a formatted console holding saves: never offered, refused, untouched */
+    wipe();
+    bram("SAVE_A", 100, 5);
+    CHECK_INT(open_(""), 0);
+    CHECK_INT(om_sv_unformatted(&v, OM_SV_CON), 0);
+    CHECK_INT(om_sv_format(&v, OM_SV_CON), OM_SVR_BAD);
+    CHECK_INT(fake_bram_formats, 0);
+    CHECK_INT(om_sv_list(&v, OM_SV_CON), 0);
+    CHECK_INT(v.n, 1);
+    /* even if the state read at the open were stale, bram.c refuses a device BUP_Stat calls formatted */
+    CHECK_INT(om_bram_format_blank(0), OM_BRAM_E_FORMATTED);
+    CHECK_INT(fake_bram_formats, 0);
+    /* a cartridge unformatted, the console fine: the cartridge is offered, formatted, empty */
+    wipe();
+    bram("SAVE_A", 100, 5);
+    fake_bram_cart = 1;
+    fake_bram_cart_unformat = 1;
+    CHECK_INT(open_(""), 0);
+    CHECK_INT(om_sv_unformatted(&v, OM_SV_CON), 0);
+    CHECK_INT(om_sv_unformatted(&v, OM_SV_CART), 1);
+    CHECK_INT(om_sv_format(&v, OM_SV_CART), 0);
+    CHECK_INT(fake_bram_formats, 1);
+    CHECK_INT(om_sv_list(&v, OM_SV_CART), 0);
+    CHECK_INT(v.n, 0);
+    CHECK_INT(om_sv_list(&v, OM_SV_CON), 0);                       /* the console's save: still there */
+    CHECK_INT(v.n, 1);
+    /* both unformatted: the console first (the cartridge's state is not known until then) */
+    wipe();
+    fake_bram_unformat = 1;
+    fake_bram_cart = 1;
+    fake_bram_cart_unformat = 1;
+    CHECK_INT(open_(""), 0);
+    CHECK_INT(om_sv_unformatted(&v, OM_SV_CART), 0);
+    CHECK_INT(om_sv_format(&v, OM_SV_CART), OM_SVR_BAD);
+    CHECK_INT(om_sv_format(&v, OM_SV_CON), 0);
+    CHECK_INT(om_sv_unformatted(&v, OM_SV_CART), 1);               /* read again after the console's format */
+    CHECK_INT(om_sv_format(&v, OM_SV_CART), 0);
+    CHECK_INT(fake_bram_formats, 2);
+    fake_bram_cart = 0;
+}
+
+/* issue #2 (2026-11-29): BUP_Stat answered "unformatted" on a formatted console. Format is offered and done only when the
+ * device's raw header has no "BackUpRam Format" either, whatever BUP_Stat says; a read that is not steady counts as
+ * formatted. */
+extern int fake_bram_raw_sig[2], fake_bram_raw_flaky[2];
+static void format_guard(void)
+{
+    /* (a) BUP_Stat unformatted, the header signed: not offered, refused, BUP_Format never called, saves kept */
+    wipe();
+    bram("SAVE_A", 100, 5);
+    fake_bram_unformat = 1;
+    fake_bram_raw_sig[0] = 1;
+    CHECK_INT(open_(""), 0);
+    CHECK_INT(v.con_rc, OM_BUP_UNFORMAT);
+    CHECK_INT(om_sv_unformatted(&v, OM_SV_CON), 0);
+    CHECK(om_sv_format(&v, OM_SV_CON) != 0);
+    CHECK_INT(om_bram_format_blank(0), OM_BRAM_E_FORMATTED);       /* bram.c's own check, past any stale offer */
+    CHECK_INT(fake_bram_formats, 0);
+    CHECK_INT(fake_bram_count(), 1);
+    /* the same on the cartridge */
+    wipe();
+    fake_bram_cart = 1;
+    fake_bram_cart_unformat = 1;
+    fake_bram_raw_sig[1] = 1;
+    CHECK_INT(open_(""), 0);
+    CHECK_INT(om_sv_unformatted(&v, OM_SV_CART), 0);
+    CHECK(om_sv_format(&v, OM_SV_CART) != 0);
+    CHECK_INT(om_bram_format_blank(1), OM_BRAM_E_FORMATTED);
+    CHECK_INT(fake_bram_formats, 0);
+    fake_bram_cart = 0;
+    /* an unsteady read is ambiguous: no Format */
+    wipe();
+    fake_bram_unformat = 1;
+    fake_bram_raw_flaky[0] = 1;
+    CHECK_INT(open_(""), 0);
+    CHECK_INT(om_sv_unformatted(&v, OM_SV_CON), 0);
+    CHECK(om_sv_format(&v, OM_SV_CON) != 0);
+    CHECK_INT(om_bram_format_blank(0), OM_BRAM_E_FORMATTED);
+    CHECK_INT(fake_bram_formats, 0);
+    /* (b) truly blank (BUP_Stat unformatted, header zero): still offered and formatted */
+    wipe();
+    fake_bram_unformat = 1;
+    CHECK_INT(open_(""), 0);
+    CHECK_INT(om_sv_unformatted(&v, OM_SV_CON), 1);
+    CHECK_INT(om_sv_format(&v, OM_SV_CON), 0);
+    CHECK_INT(fake_bram_formats, 1);
+}
+
 int main(void)
 {
     if (!mkdtemp(root)) { printf("FAIL mkdtemp\n"); return 1; }
@@ -300,6 +422,8 @@ int main(void)
     backup_and_delete();
     copies();
     fresh_card();
+    format_blank();
+    format_guard();
     printf("test_svmgr: %d passed, %d failed\n", th_pass, th_fail);
     return th_fail || !th_pass;
 }

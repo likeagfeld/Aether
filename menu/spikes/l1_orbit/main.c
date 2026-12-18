@@ -1,6 +1,5 @@
-/* L1 orbiting-logo capture (emulator tier): the launcher with OM_HO_IMPORT and no Satiator -- the import's pages with
- * made-up progress and counts, then a CWX launch that fails at step 9 after wiping High Work RAM as CWX does, for the
- * failure page drawn without .lui (lseq.c l1_import_demo, l1_fail9). */
+/* L1 orbiting-logo capture (emulator tier): the launcher with OM_HO_TEST_FAIL9 and no Satiator -- a CWX launch that
+ * fails at step 9 after wiping High Work RAM as CWX does, for the failure page drawn without .lui (lseq.c l1_fail9). */
 #include <string.h>
 #include "spk.h"
 #include "handoff.h"
@@ -58,7 +57,7 @@ void ss_main(void)
     o.loader = OM_LDR_CWX;
     strcpy(o.gid, "MK-81009@U");
     om_handoff_fill2(h, "/x", "x/Panzer Dragoon (USA)", 4,
-                     OM_HO_TEST_NO_SATIATOR | OM_HO_IMPORT | OM_HO_NO_IGR, &o);
+                     OM_HO_TEST_NO_SATIATOR | OM_HO_TEST_FAIL9 | OM_HO_NO_IGR, &o);
     spk_line(5, "JUMPING (om_launch_jump)");
     om_launch_jump();
 }

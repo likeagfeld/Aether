@@ -113,6 +113,15 @@ extern const uint32_t om_box_layered_count;
 #define OM_OV_TITLE_MID  40          /* the overlays: one centered panel (Settings, Filter, Launch Options) */
 #define OM_OV_ROW0_MID   61          /* overlay rows: 9 rows of 14 px from OV_BAR.y0 */
 #define OM_OV_ROW_H      14
+/* an overlay row's value box (ovdraw.c row_d): OV_VALUE, its left edge moved to OM_OV_VGAP px past the row's label (at
+ * lx, lw px wide) when the label reaches further -- a value wider than the box marquees or fade-cuts inside it, never
+ * over the label (hardware video 2026-11-30: "In Game R[Off:] JHL not supported"; test_ovpages) */
+#define OM_OV_VGAP       8
+static inline int om_ov_value_x0(int lx, int lw)
+{
+    int x = lx + lw + OM_OV_VGAP;
+    return x > om_boxes[OM_B_OV_VALUE].x0 ? x : om_boxes[OM_B_OV_VALUE].x0;
+}
 #define OM_OV_RROW0      68          /* filter: the five region toggles, 14 px rows from here (addendum 6) */
 #define OM_OV_RROW_H     14
 #define OM_OV_HINT_MID   188         /* one hint line: a pair of hints side by side */

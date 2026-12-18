@@ -121,6 +121,16 @@ def build() -> dict[str, bytes]:
     out["match_cases.json"] = (json.dumps({"keys": KEYS, "aliases": ALIASES, "cases": cases}, indent=2) + "\n").encode()
     out.update(build_scan_fixtures(out["tiny.games.db"]))
     out["tiny.cheats.pak"] = _tiny_cheats()
+    # 0.2 (SPEC §5.15 version 2): the same file as a 0.1 card has it (version 1), and with a console-appended tail
+    v1 = bytearray(out["tiny.cheats.pak"])
+    v1[8:10] = (1).to_bytes(2, "big")
+    out["tiny.cheats.v1.pak"] = bytes(v1)
+    out["tiny.cheats.tail.pak"] = _tiny_cheats_tail(out["tiny.cheats.pak"])
+    v2 = bytearray(out["tiny.cheats.pak"])                      # 0.2 before variants: version 2, the same records
+    v2[8:10] = (2).to_bytes(2, "big")
+    out["tiny.cheats.v2.pak"] = bytes(v2)
+    out["tiny.cheats.var.pak"] = _tiny_cheats_var()
+    out["tiny.cheats.legacy.pak"] = _tiny_cheats_legacy()
     out["tiny.pergame.ini"] = _tiny_pergame()
     # SPEC §5.16 (M6 Task 22): one record, the values menu/host-tests/test_bupfile.c encodes and compares
     out["tiny.bup"] = encode_bup(BupDir(b"TESTSAVE01", b"VIBEMENU", 1, 0x01020304, 6, 1), b"ABCDEF")
@@ -138,6 +148,91 @@ def _tiny_cheats() -> bytes:
         cp.Cheat("MY CODE", cp.C_ON | cp.C_USER, [(0x06012345, 0x00FF, 0x03)])])
     b = cp.Record(0, 0, 0, 0, 0, [cp.Cheat("INVINCIBLE", 0, [(0x06000100, 0x0001, 0x0D)])])
     return cp.write_pak({"GS-9001": a, "T-8113H-50": a, "T-8113H": b}, DATE)
+
+
+def _tiny_cheats_var() -> bytes:
+    """SPEC §5.15 version 3 (variant cheats, several ticked at once): GS-9010 -- a header row, a ladder (PLAYER 1 IS,
+    three named variants, KEN ticked), a cheat of its own, a family (INFINITE HP, four numbered variants of two codes:
+    the address's low half and the value vary; the 2nd and 4th ticked), a family whose addresses differ in their high
+    half (BANK, 2 variants, none ticked), a user cheat; T-0300G -- two ladders of 150 named variants each, 300 labels
+    (the pool's u16 label indices; CHARACTER A's 1st and 150th ticked, the ticks' last byte); T-0050G -- amounts."""
+    from omsat import cheatpak as cp
+
+    def var(name, cmd, variants, ticked):
+        c = cp.Cheat(name, 0, [(a, v, cmd) for a, v in variants[0][1]])
+        c.variants, c.ticks = variants, [False] * len(variants)
+        for k in ticked:
+            cp.tick(c, k, True)
+        return c
+    a = cp.Record(0x06000914, 0xC305, cp.G_MASTER | cp.G_CWX, 0x06002800, 39, [
+        cp.Cheat("PLAYER 1", cp.C_HEADER),
+        var("PLAYER 1 IS", 0x01, [("RYU", [(0x0604F626, 0x0000)]), ("KEN", [(0x0604F626, 0x0100)]),
+                                  ("SAGAT", [(0x0604F626, 0x0B00)])], [1]),
+        cp.Cheat("UNLIMITED LIVES", 0, [(0x060DBCAA, 0x0003, 0x01)]),
+        var("INFINITE HP", 0x01, [(None, [(0x0601110C + 0x54 * i, 0x03E7 - i), (0x0601110E + 0x54 * i, 0x03E7)])
+                                  for i in range(4)], [1, 3]),
+        var("BANK", 0x03, [(None, [(0x06010000, 0x0063)]), (None, [(0x06210004, 0x0063)])], []),
+        cp.Cheat("MY CODE", cp.C_ON | cp.C_USER, [(0x06012345, 0x00FF, 0x03)])])
+    b = cp.Record(0, 0, 0, 0, 0, [
+        var("CHARACTER A", 0x01, [(f"A{i:03d}", [(0x06020000, i)]) for i in range(150)], [0, 149]),
+        var("CHARACTER B", 0x01, [(f"B{i:03d}", [(0x06020002, i)]) for i in range(150)], [])])
+    # T-0050G: an item list with amounts (HAVE ITEMS: six one-code 8-bit variants writing 0x32; the 2nd ticked at the
+    # source's value, the 5th at x 99) and a 16-bit one (MONEY: 0x0063 each, the 1st ticked x 10)
+    items = var("HAVE ITEMS", 0x03, [(f"ITEM {k}", [(0x0604A670 + k, 0x0032)]) for k in range(6)], [1, 4])
+    items.amounts = [0, 0, 0, 0, cp.AMOUNTS.index(99), 0]
+    money = var("MONEY", 0x01, [(f"PURSE {k}", [(0x06050000 + 2 * k, 0x0063)]) for k in range(5)], [0])
+    money.amounts = [cp.AMOUNTS.index(10), 0, 0, 0, 0]
+    c = cp.Record(0x06000914, 0xC305, cp.G_MASTER | cp.G_CWX, 0x06002800, 39, [items, money])
+    return cp.write_pak({"GS-9010": a, "T-0300G": b, "T-0050G": c}, DATE)
+
+
+# 81022's record as a card built on 2026-11-28 has it: version 3 before the variant blocks'
+# kind byte (commit 5960014 added it in place). Verbatim from a user's card (hardware, 2026-11-30): Shot's block is
+# 04 04 00 (nvar, mask, ticks) where the current layout has 04 00 04 00.
+LEGACY_81022 = bytes.fromhex(
+    "bb40cc5b06000914c3050b05000000000007000808010453686f74000116496e66696e697465204265727365726b204d6574657200020f"
+    "496e66696e69746520456e6572677900020a31303025204b696c6c7300010f53746f7020426f73732054696d65720607335c0200010006"
+    "0730ac00b40100060730a800800100060730a400800100060730ec00640100060730ee006401000607e76611940100002d000405352057"
+    "6179053320576179084772617669746f6e06486f6d696e67040400000200010100020600030500")
+
+
+def _tiny_cheats_legacy() -> bytes:
+    """A version 3 file from before the kind byte, as such a card holds it: 81022's record (LEGACY_81022) as the base,
+    then the console of that time's append -- Shot's 3rd variant (Graviton) ticked: the row on, the tick bit set, the
+    pool's bytes otherwise as read (om_cp_encode copies the pool). The readers take the legacy block; writers never
+    make it."""
+    import struct
+    from omsat import cheatpak as cp
+    from omsat.binfmt import Header, crc32, key_bytes, pack_header
+    rows = key_bytes("81022") + struct.pack(">II", 64 + cp.ROW, len(LEGACY_81022))
+    base = pack_header(Header(cp.MAGIC, 1, 64, len(rows), 64 + len(rows), len(LEGACY_81022), DATE, crc32(rows),
+                              ((0, 0), (0, 0), (0, 0)), version=3)) + rows + LEGACY_81022
+    t = bytearray(LEGACY_81022)
+    assert t[20:24] == bytes([cp.C_VAR, 1, 4]) + b"S"   # Shot: C_VAR, 1 code, a 4-letter name
+    t[20] |= cp.C_ON
+    tick = t.index(b"Homing") + len(b"Homing") + 2          # past the labels: nvar, mask, then the ticks byte
+    assert t[tick - 2:tick + 1] == bytes([4, cp.V_VAL, 0])   # 4 variants, the value varies, none ticked
+    t[tick] |= 1 << 2
+    t[0:4] = struct.pack(">I", crc32(bytes(t[4:])))
+    e = cp.TAIL_MAGIC + key_bytes("81022") + struct.pack(">II", len(t), crc32(bytes(t))) + bytes(t)
+    return base + e + bytes(-len(e) % 4)
+
+
+def _tiny_cheats_tail(base: bytes) -> bytes:
+    """SPEC §5.15 version 2: tiny.cheats.pak plus four appended entries -- GS-9001 with UNLIMITED LIVES on and a second
+    user cheat, T-8113H removed (len 0), a new game T-1234G (a user cheat, no master), then GS-9001 again with a bad CRC
+    (a torn append: it and anything after it are ignored), then T-1234G removed (never reached)."""
+    from omsat import cheatpak as cp
+    r = cp.read_pak(base)["GS-9001"]
+    r.cheats[1].flags |= cp.C_ON
+    r.cheats.append(cp.Cheat("MY SECOND", cp.C_ON | cp.C_USER, [(0x06012350, 0x0001, 0x01)]))
+    d = cp.append(base, "GS-9001", r)
+    d = cp.append(d, "T-8113H", None)
+    d = cp.append(d, "T-1234G", cp.Record(0, 0, 0, 0, 0, [cp.Cheat("MINE", cp.C_ON | cp.C_USER,
+                                                                      [(0x06070000, 0x0063, 0x03)])]))
+    torn = bytearray(cp.tail_entry("GS-9001", cp.Record(0x06000914, 0xC305, cp.G_MASTER, 0, 8, [cp.Cheat("X", 0, [(0x06070010, 1, 1)])])))
+    torn[24] ^= 0xFF
+    return d + bytes(torn) + cp.tail_entry("T-1234G", None)
 
 
 def _tiny_pergame() -> bytes:

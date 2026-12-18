@@ -148,6 +148,18 @@ public sealed class CardFs
         Rename(tmpSdPath, finalSdPath);
     }
 
+    /// <summary>A file or a folder renamed on the card (the disc-set organize: a move on one volume, never a copy), after
+    /// Verify(); refuses an existing destination (never overwrites), as FatFs f_rename does.</summary>
+    public void Move(string fromSd, string toSd)
+    {
+        BeforeRename?.Invoke(toSd);
+        Verify();
+        string a = Host(fromSd), b = Host(toSd);
+        if (File.Exists(b) || Directory.Exists(b)) throw new IOException($"{toSd} already exists: nothing was moved onto it");
+        if (Directory.Exists(a)) Directory.Move(a, b);
+        else File.Move(a, b, overwrite: false);
+    }
+
     /// <summary>om_sdw_replace (sdwrite.h): 0. path absent and "&lt;path&gt;.NEW" present: finish that replace;
     /// 1. make sure path exists without truncating it (FA_OPEN_ALWAYS); 2. write and verify .NEW (a failure removes it,
     /// path untouched); 3. remove path; 4. rename .NEW to path. Only "not found" counts as absent.</summary>

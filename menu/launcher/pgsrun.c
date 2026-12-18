@@ -1930,9 +1930,9 @@ static int run_all(const om_pgs_env *e, uint8_t saves, uint8_t slot, const char 
     bram_dirty();
     if ((rc = om_bram_init(e->lib, e->work)) == OM_BUP_UNFORMAT) {
         /* an unformatted internal memory holds no save to back up or swap -- the launch goes
-         * on with a notice; Aether never formats it (ST-203 §2.0 1): the user, or the game, does). A journal stays
-         * for a later launch. */
-        set_notice("CONSOLE SAVE MEMORY NOT FORMATTED - SAVES SKIPPED");
+         * on with a notice; a launch never formats it (ST-203 §2.0 1): the user does, in Manage saves, or the game).
+         * A journal stays for a later launch. */
+        set_notice(OM_PGS_UNFORMAT_NOTICE);
         return 0;
     }
     if (rc) {

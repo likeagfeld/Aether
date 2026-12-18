@@ -1,7 +1,10 @@
 // Aether Card Manager, GPL-3.0-or-later.
 // Version-to-version card steps for an in-place upgrade (Prepare on a card that already has Aether): after the new
 // menu, LAUNCHER.BIN and data are installed, each step whose range the upgrade crosses runs once, in order. 0.1 has
-// none; a later version that changes a card file's layout adds its step here, never touching /menu.bin.
+// none, nor has 0.2: its card files only gain keys 0.1 never wrote (SETTINGS.INI sort=multi, PERGAME.INI disc= and
+// cheat_trip=, USEREDIT.INI disc sets), /aether is 0.1's own folder, and CHEATS.PAK's version 1 reads as version 3's
+// records (CheatPakTests) and is merged and rewritten by every install. A later version that changes a card file's
+// layout adds its step here, never touching /menu.bin.
 using VibeMenuCardManager.Core.Update;
 
 namespace VibeMenuCardManager.Core.Card;

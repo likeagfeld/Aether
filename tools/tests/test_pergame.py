@@ -131,3 +131,13 @@ def test_size_cap_is_16_kb():
     ok = head + body + "#" * (16384 - len(head) - len(body) - 1) + "\n"
     assert len(ok) == 16384 and pergame.check(ok) == []
     assert "over the 16384 B limit" in pergame.check(ok + "#")[0]
+
+
+def test_menu_only_keys_are_kept():
+    """0.2: cheat_trip=1 (the menu writes it after the cheats stopped, menu/pop/ptrip.c) and disc= are the menu's; a PC
+    edit of the same section keeps their lines, and the checker passes them."""
+    text = "[MK-81803@U]\ntitle=Burning Rangers\ncheat_trip=1\ndisc=2\nigr=on\n"
+    g = pergame.get(text, "MK-81803@U")
+    g.igr = "off"
+    assert pergame.put(text, g) == "[MK-81803@U]\ntitle=Burning Rangers\ncheat_trip=1\ndisc=2\nigr=off\n"
+    assert pergame.check(text) == []

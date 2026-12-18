@@ -70,17 +70,29 @@ static long cnt(int k)
     default: return fake_bram_calls;
     }
 }
+static int s_pre_on;                                        /* the eye plays from the menu's copy (W_PRE) */
+static uint64_t s_hook_over, s_over_us;                     /* the hook's overrun past one answer, and in all */
+static void hook_window(uint64_t a, uint64_t end);
 static void tick(void)
 {
     long d[4];
     int k;
     for (k = 0; k < 4; k++) { d[k] = cnt(k) - s_last[k]; s_last[k] = cnt(k); }
-    s_t += (uint64_t)d[0] * PATH_US + (uint64_t)d[1] * CMD_US + (uint64_t)d[2] * 1000000u / BPS
-           + (uint64_t)d[3] * BRAM_US;
+    s_t += (uint64_t)d[2] * 1000000u / BPS + (uint64_t)d[3] * BRAM_US;
+    /* a path command or another command: the CPU waits in exec_cmd's HIRQ loops, one command after another; with the
+     * preload the wait hook (satiator.h s_wait_fn) works there, and an answer that comes mid-slice costs the rest
+     * of that batch (s_hook_over). Reads and writes count as the CPU's own time (their data moves through the CPU) */
+    for (k = 0; k < d[0] + d[1]; k++) {
+        uint64_t w = k < d[0] ? PATH_US : CMD_US;
+        s_hook_over = 0;
+        if (s_pre_on) hook_window(s_t, s_t + w);
+        s_t += w + s_hook_over;
+        s_over_us += s_hook_over;
+    }
     s_paths_since += (int)d[0];
 }
 static void to_vblank(void) { s_t = (s_t / VBLANK_US + 1u) * VBLANK_US; }   /* om_lgap: the next V-blank's start */
-static int in_vblank(uint64_t t) { return (t % VBLANK_US) >= 224u * VBLANK_US / 263u; }
+static int in_vblank(uint64_t t) { return (t % VBLANK_US) < 39u * VBLANK_US / 263u; }   /* a period starts with its V-blank */
 
 /* --- the eye (lgfx.c om_lg_pump, modelled) ------------------------------------------------------------------------- */
 static uint8_t *s_file;
@@ -92,8 +104,8 @@ static struct {
     uint64_t us0, dma_t, flip_t, max_flip, at;
     int32_t credit;
 } eye;
-static uint64_t s_eye_us, s_wait_us, s_dec_us;
-static int s_rd_wr;
+static uint64_t s_eye_us, s_wait_us, s_dec_us, s_cdec_us;   /* s_cdec_us: decoding outside the card's waits */
+static int s_rd_wr, s_lbg_reads;                          /* s_lbg_reads: LOADBG.BIN SD reads in the swap */
 static int s_trace;
 static const char *s_stage = "start";
 enum { PH_IDLE, PH_DMA, PH_READY };
@@ -150,6 +162,7 @@ static void eye_read(int may_read)
     while (eye.credit > 0 && om_lgr_ahead(&eye.c, &eye.g, eye.frame, OM_LGR_AHEAD) < OM_LGR_AHEAD) {
         uint64_t t0 = s_t;
         if (om_yield_wr) s_rd_wr++;                          /* a LOADBG read while a file is open for write */
+        s_lbg_reads++;
         rc = om_lgr_some(&eye.c, CHUNK);
         tick();
         eye.credit -= (int32_t)(s_t - t0);
@@ -158,23 +171,143 @@ static void eye_read(int may_read)
         if (rc <= 0) { s_close(eye.c.fd); eye.c.fd = -1; break; }
     }
 }
-static void flip(void)
+static void flip_at(uint64_t t)
 {
-    if (s_t - eye.flip_t > eye.max_flip) {
-        eye.max_flip = s_t - eye.flip_t;
+    if (t - eye.flip_t > eye.max_flip) {
+        eye.max_flip = t - eye.flip_t;
         if (s_trace) printf("      frame gap %llu ms at %s (t %llu ms, %u in RAM ahead)\n", (unsigned long long)(eye.max_flip / 1000u),
-                            s_stage, (unsigned long long)(s_t / 1000u), om_lgr_ahead(&eye.c, &eye.g, eye.frame, 64));
+                            s_stage, (unsigned long long)(t / 1000u), om_lgr_ahead(&eye.c, &eye.g, eye.frame, 64));
     }
-    eye.flip_t = s_t;
+    eye.flip_t = t;
     eye.frame = next_of(eye.frame);
     eye.frames++;
     eye.ph = PH_IDLE;
+}
+static void flip(void) { flip_at(s_t); }
+
+/* --- the eye from the menu's copy (0.2: loadbg.h om_lbp; lgfx.c with s.pre) --------------------------------------
+ * No SD command: the HWRAM part is in place, every other entry comes from sound RAM by SCU DMA level 0 (the frame's DMA
+ * shares the level), the next one first, then the rest in play order. Its decode runs in the card's waits (HOOK) in
+ * slices that stop at the answer; a chance (CHANCE) decodes only a frame already late (lgread.h OM_LGR_CHANCE_LATE_US). The budgets and flips are lgread.c's. */
+#define HW_PART     167180u     /* the menu's HWRAM part of this file: loading.c s_pre.hw = (262,068 B of om_scan_work
+                                 * - the 71,680 B frame - STAGE 16,384 - 8 - 4,096 - 2,712 - 8) & ~3 (ledger: 167,180) */
+#define SR_BPS      2000000u    /* model assumption (unverified on hardware): SCU DMA sound RAM -> HWRAM, 2 MB/s */
+#define POLL_GAP_US 300u        /* model assumption (unverified): 256 HIRQ polls (satiator.h SAT_WAIT_POLLS) at <= 1.2 us */
+#define BATCH_US    20u         /* model assumption (unverified): OM_LGR_BATCH (16) ops of a decode */
+enum { PH_DEC = PH_READY + 1 };
+static struct { uint8_t have[520]; int fetching; uint32_t fe_e, dec_left; uint64_t fe_t, fe_us, vb_at; } pre;
+static void pre_dma_poll(uint64_t t)
+{
+    if (pre.fetching && t >= pre.fe_t) { pre.have[pre.fe_e] = 1; pre.fetching = 0; }
+}
+static int dma_free(uint64_t t)
+{
+    pre_dma_poll(t);
+    return !pre.fetching && !(eye.ph == PH_DMA && t < eye.dma_t);
+}
+static void fetch_start(uint32_t e, uint64_t t)
+{
+    uint32_t off = om_be32(eye.g.index + 12u * e), len = om_be32(eye.g.index + 12u * e + 4u), k, b = 0;
+    om_lbp_piece pc[2];
+    uint32_t np = om_lbp_pieces(HW_PART, off, len, pc);
+    if (!(np >= 1u && np <= 2u)) printf("np %u e %u off %u len %u\n", np, e, off, len);
+    CHECK(np >= 1u && np <= 2u);
+    for (k = 0; k < np; k++) b += pc[k].n;
+    pre.fetching = 1;
+    pre.fe_e = e;
+    pre.fe_t = t + (uint64_t)b * 1000000u / SR_BPS;
+    pre.fe_us += (uint64_t)b * 1000000u / SR_BPS;
+}
+static void prefetch(uint64_t t)
+{   /* the DMA idle: the next entry not yet in, in play order from the frame after the next */
+    uint32_t k, f = eye.frame;
+    if (!dma_free(t)) return;
+    for (k = 0; k < eye.g.n; k++) {
+        f = next_of(f);
+        if (!pre.have[f + 1u]) { fetch_start(f + 1u, t); return; }
+    }
+}
+static void pre_play(int mode, uint64_t *t, uint64_t end)
+{
+    uint32_t period = eye.g.fps == 60u ? 16000u : 32000u;
+    for (;;) switch (eye.ph) {
+    case PH_IDLE: {
+        uint32_t e = next_of(eye.frame) + 1u;
+        pre_dma_poll(*t);
+        if (!pre.have[e]) {
+            if (dma_free(*t)) fetch_start(e, *t);
+            return;
+        }
+        eye.ph = PH_DEC;
+        pre.dec_left = DEC_US;
+    }   /* fall through */
+    case PH_DEC: {
+        uint32_t b = om_lgr_dec_budget(mode, (uint32_t)(*t - eye.flip_t), period), used;
+        if (pre.dec_left) {
+            if (!b) return;
+            used = pre.dec_left < b ? pre.dec_left : b;
+            if (mode == OM_LGR_HOOK && *t + used > end) {        /* the card answered: stop at the batch's end */
+                uint64_t u = (end - *t) / BATCH_US * BATCH_US + BATCH_US;   /* worst case: a whole batch past */
+                used = (uint32_t)(u < used ? u : used);
+                s_hook_over = *t + used > end ? *t + used - end : 0;
+                *t += used; pre.dec_left -= used; s_dec_us += used;
+                return;
+            }
+            *t += used; pre.dec_left -= used; s_dec_us += used;
+            if (mode != OM_LGR_HOOK) s_cdec_us += used;
+            if (pre.dec_left) return;
+        }
+        if (!dma_free(*t)) return;                           /* a fetch on the level: the frame's DMA next call */
+        eye.dma_t = *t + 1000u;
+        eye.ph = PH_DMA;
+    }   /* fall through */
+    case PH_DMA:
+        if (*t < eye.dma_t) return;
+        eye.ph = PH_READY;
+        /* fall through */
+    default:
+        prefetch(*t);
+        if (in_vblank(*t)) pre.vb_at = *t;                   /* lgfx.c pump: the last V-blank a pump saw */
+        switch (om_lgr_flip_in(mode, (uint32_t)(*t - eye.flip_t), period, in_vblank(*t),
+                               om_lgr_vb_left(pre.vb_at ? (uint32_t)(*t - pre.vb_at) : 0xFFFFFFFFu))) {
+        case OM_LGR_LATER: return;
+        case OM_LGR_WAIT: { uint64_t w = *t; *t = (*t / VBLANK_US + 1u) * VBLANK_US; s_wait_us += *t - w; } break;
+        default: break;
+        }
+        flip_at(*t);
+        break;
+    }
+}
+static void hook_window(uint64_t a, uint64_t end)
+{   /* exec_cmd's waits: the hook every 1,024 polls, until the answer */
+    uint64_t t = a + POLL_GAP_US;
+    if (!s_pre_on || !eye.g.n) return;
+    while (t < end && !s_hook_over) {
+        pre_play(OM_LGR_HOOK, &t, end);
+        t += POLL_GAP_US;
+    }
+}
+static void pre_start(uint32_t adopt)
+{   /* lgfx.c om_lg_start with a valid om_lbp: the whole file in RAM, the HWRAM part in place */
+    uint32_t e;
+    memset(&pre, 0, sizeof pre);
+    for (e = 0; e <= eye.g.n; e++) {
+        uint32_t off = om_be32(eye.g.index + 12u * e), len = om_be32(eye.g.index + 12u * e + 4u);
+        pre.have[e] = off + len <= HW_PART;
+    }
+    eye.frame = adopt;
+    eye.ph = PH_IDLE;
+    eye.frames = 0;
+    eye.max_flip = 0;
+    tick();
+    eye.flip_t = eye.us0 = eye.at = s_t;
 }
 static void play(void);
 static void eye_pump(int may_read)
 {
     uint32_t period = eye.g.fps == 60u ? 16000u : 32000u;
     tick();
+    if (s_pre_on) { (void)period; pre_play(OM_LGR_CHANCE, &s_t, ~0ull); return; }   /* lgfx.c with s.pre: no read */
     if (eye.old) {                                           /* lgfx.c before: a read, then one phase a call */
         eye_read(may_read);
         switch (eye.ph) {
@@ -228,7 +361,7 @@ static void play(void)
 
 /* --- the chances, as lseq.c wires them ----------------------------------------------------------------------------- */
 static uint64_t s_c_last, s_c_max;
-static int s_p_max, s_chances, s_newer;
+static int s_p_max, s_chances, s_newer, s_none;   /* s_none: no eye at all (the pre-eye baseline) */
 static char s_c_at[24];
 static long s_tr_last[4];
 static void chance(int may_read)
@@ -242,7 +375,7 @@ static void chance(int may_read)
     }
     if (s_t - s_c_last > s_c_max) { s_c_max = s_t - s_c_last; snprintf(s_c_at, sizeof s_c_at, "%s", s_stage); }
     if (s_paths_since > s_p_max) s_p_max = s_paths_since;
-    eye_pump(may_read);
+    if (!s_none) eye_pump(may_read);
     tick();
     { int k; for (k = 0; k < 4; k++) s_tr_last[k] = cnt(k); }
     s_paths_since = 0;
@@ -253,7 +386,20 @@ static int s_wr_bad;
 static void wr_check(void) { if (om_yield_wr > 1u) s_wr_bad++; }   /* one write open at a time, balanced */
 /* om_yield: the launcher's pacer (lseq.c): no read while a file is open for write (yield.h om_yield_wr) */
 static void y_hook(void) { wr_check(); chance(!om_yield_wr); }
-static void gap_hook(void) { chance(s_newer && !om_yield_wr); to_vblank(); }   /* gap_beat: om_lgap after the pump */
+static void gap_hook(void)
+{   /* gap_beat: the pump, then om_lgap's rest to the next V-blank -- with the preload, the eye works in that rest too
+     * (lseq.c gap_rest: slices that stop as the V-blank begins) */
+    chance(s_newer && !om_yield_wr);
+    if (s_pre_on) {
+        uint64_t vb = (s_t / VBLANK_US + 1u) * VBLANK_US;
+        s_hook_over = 0;
+        hook_window(s_t - POLL_GAP_US, vb);
+        s_t = vb + s_hook_over;
+        s_over_us += s_hook_over;
+        return;
+    }
+    to_vblank();
+}
 static void say_hook(const char *s) { (void)s; chance(s_newer && !om_yield_wr); }
 static void prog_hook(const om_pgs_prog *p)
 {
@@ -365,8 +511,12 @@ static char *card_text(void)
     return buf;
 }
 
-typedef struct { uint64_t ms, chance_max, flip_max; int paths_max, chances, frames; char at[24]; } run_t;
-static run_t swap(const char *what, uint8_t saves, const char *gid, int newer, uint32_t adopt)
+typedef struct { uint64_t ms, us, chance_max, flip_max, over_us, fe_us, cdec_us, wait_us; int paths_max, chances, frames, lbg_reads; char at[24]; } run_t;
+enum { W_OLD, W_SHARE, W_NONE, W_PRE, W_N };
+#define W_LAUNCH W_PRE                                      /* the wiring the launcher uses (its om_lbp valid) */
+static const char *const k_wname[W_N] = { "old", "fixed", "none", "pre" };
+static int s_nopre;                                         /* LGPACE_NOPRE: the mutation, no preload (SD as before) */
+static run_t swap(const char *what, uint8_t saves, const char *gid, int wiring, uint32_t adopt)
 {
     static uint32_t game[16];
     om_pgs_result r;
@@ -375,13 +525,25 @@ static run_t swap(const char *what, uint8_t saves, const char *gid, int newer, u
     int rc;
     strcpy((char *)game, "/Some Game (USA)");
     s_chdir((const char *)game);                             /* lseq.c step 2 */
+    int newer = wiring != W_OLD;
     s_newer = newer;
+    s_none = wiring == W_NONE;
     eye.old = !newer;
-    om_yield_fn = newer ? y_hook : 0;                         /* lseq.c screens_on (the fix) */
+    om_yield_fn = newer && !s_none ? y_hook : 0;              /* lseq.c screens_on (the fix) */
     eye_start(adopt);
+    if (wiring == W_PRE && !s_nopre) {                       /* no LOADBG.BIN on the card at all: the menu's copy */
+        s_close(eye.c.fd);
+        eye.c.fd = -1;
+        pre_start(adopt);
+        s_pre_on = 1;
+    }
     tick();
     s_paths_since = 0;
-    s_eye_us = s_wait_us = s_dec_us = 0;
+    to_vblank();                                             /* every wiring starts its swap at the same V-blank phase */
+    eye.flip_t = s_t;
+    s_eye_us = s_wait_us = s_dec_us = s_cdec_us = 0;
+    s_lbg_reads = 0;
+    s_over_us = 0;
     t0 = s_c_last = s_t;
     { int k; for (k = 0; k < 4; k++) s_tr_last[k] = cnt(k); }
     s_c_max = 0; s_p_max = 0; s_chances = 0; s_stage = "start"; s_c_at[0] = 0;
@@ -389,10 +551,17 @@ static run_t swap(const char *what, uint8_t saves, const char *gid, int newer, u
     CHECK_INT(om_yield_wr, 0);                               /* every write's open matched by its close */
     chance(1);                                               /* lseq.c: the next step's pump */
     om_yield_fn = 0;
+    s_pre_on = 0;
     CHECK_INT(rc, 0);
     s_chdir((const char *)game);
     if (eye.c.fd >= 0) { s_close(eye.c.fd); eye.c.fd = -1; }
-    o.ms = (s_t - t0) / 1000u;
+    o.us = s_t - t0;
+    o.ms = o.us / 1000u;
+    o.lbg_reads = s_lbg_reads;
+    o.over_us = s_over_us;
+    o.fe_us = pre.fe_us;
+    o.cdec_us = s_cdec_us;
+    o.wait_us = s_wait_us;
     o.chance_max = s_c_max;
     o.flip_max = eye.max_flip;
     o.paths_max = s_p_max;
@@ -400,7 +569,7 @@ static run_t swap(const char *what, uint8_t saves, const char *gid, int newer, u
     o.frames = (int)eye.frames;
     snprintf(o.at, sizeof o.at, "%s", s_c_at);
     printf("  %-5s %-40s swap %5llu ms  chances %4d  longest gap %4llu ms (%s), %d path cmds  eye: %3d frames, "
-           "longest frame %4llu ms (reads %llu, decodes %llu, waits %llu ms)\n", newer ? "fixed" : "old", what, (unsigned long long)o.ms, o.chances,
+           "longest frame %4llu ms (reads %llu, decodes %llu, waits %llu ms)\n", k_wname[wiring], what, (unsigned long long)o.ms, o.chances,
            (unsigned long long)(o.chance_max / 1000u), o.at, o.paths_max, o.frames,
            (unsigned long long)(o.flip_max / 1000u), (unsigned long long)(s_eye_us / 1000u),
            (unsigned long long)(s_dec_us / 1000u), (unsigned long long)(s_wait_us / 1000u));
@@ -414,8 +583,8 @@ int main(void)
     static const char *const gid[3] = { "MK-81020@U", "MK-81020@U", "GS-9031@U" };
     uint32_t n;
     uint8_t *lbg = th_load("../app/assets/LOADBG.BIN", &n);
-    run_t a[2][3];
-    char *txt[2];
+    run_t a[W_N][3];
+    char *txt[W_N];
     int k, w;
     uint32_t big = 0;                                        /* the loop's largest entry (frame 0's, ~25 KB) */
     if (!mkdtemp(root)) { printf("FAIL mkdtemp\n"); return 1; }
@@ -434,7 +603,8 @@ int main(void)
     fake_r1_on = 1;
     fake_addonly = 1;
     printf("test_lgpace: the save swap on a card like the user's, %u ms a path command (model clock)\n", PATH_US / 1000u);
-    for (w = 0; w < 2; w++) {                                /* the same sequence, old wiring then the fixed one */
+    s_nopre = getenv("LGPACE_NOPRE") != NULL;
+    for (w = 0; w < W_N; w++) {                              /* the same sequence: old, fixed, no eye, preloaded */
         card(lbg, n, w);
         s_nonce = 0;
         for (k = 0; k < 3; k++) {
@@ -449,7 +619,8 @@ int main(void)
     CHECK(strlen(txt[0]) > 1000u);
     CHECK_INT(s_wr_bad, 0);
     CHECK_INT(s_rd_wr, 0);                                  /* never a read between a write's open and close */
-    CHECK(!strcmp(txt[0], txt[1]));                          /* the same card after both: the hook only draws and reads */
+    for (w = 1; w < W_N; w++)
+        CHECK(!strcmp(txt[0], txt[w]));                      /* the same card after each: the hook only draws and reads */
     for (k = 1; k <= (int)eye.g.n; k++) {
         const uint8_t *x = lbg + om_be32(lbg + 0x10) + 12u * (uint32_t)k;
         if (om_be32(x + 4) > big) big = om_be32(x + 4);
@@ -465,6 +636,31 @@ int main(void)
         CHECK((uint64_t)(f->frames + (int)OM_LGR_AHEAD) * 10240u * 100u * 10u >= f->ms * OM_LGR_SHARE * 296u * 8u);
         CHECK(f->flip_max <= 6u * 32000u + (uint64_t)big * 1000000u * 100u / (BPS * OM_LGR_SHARE));
         CHECK(f->ms * (100u - OM_LGR_SHARE) <= o->ms * 105u);
+    }
+    /* 0.2, the full-speed eye (user: the animation's own 30 fps, and no added swap time). The launch's wiring, over each
+     * modelled swap: at least 28 eye frames a second, the swap no longer than with no eye at all (the pre-eye
+     * baseline, W_NONE: NiGHTS again was 689 ms), and no LOADBG.BIN read from the card while it runs */
+    for (k = 0; k < 3; k++) {
+        const run_t *l = &a[W_LAUNCH][k], *b = &a[W_NONE][k];
+        printf("  gate  %-40s %s: %d frames in %llu ms = %.1f fps (>= 28), swap %llu us vs %llu us with no eye, "
+               "%d LOADBG reads\n", what[k], k_wname[W_LAUNCH], l->frames, (unsigned long long)l->ms,
+               l->ms ? l->frames * 1000.0 / (double)l->ms : 0.0, (unsigned long long)l->us, (unsigned long long)b->us,
+               l->lbg_reads);
+        printf("        the hook's overrun past the card's answers: %llu us; decoding outside the waits %llu us, V-blank "
+               "waits %llu us; DMA from sound RAM %llu us (model)\n", (unsigned long long)l->over_us,
+               (unsigned long long)l->cdec_us, (unsigned long long)l->wait_us, (unsigned long long)l->fe_us);
+        /* user, 2026-11-28: no hold of the eye either (a first launch held it 183 ms where the CPU never waits on the
+         * card) -- a chance decodes a frame already late and waits for a V-blank that is near or once it is very late
+         * (lgread.h), at some swap time. The floor: the swap's own CPU stretches leave up to 59 ms between two chances
+         * (CHECK_FITS), so a hold under ~60 ms needs a chance inside them (pgsrun.c). Measured trade-off on NiGHTS'
+         * first launch (very-late wait after 20 / 40 / 60 ms): hold 67 / 83 / 100 ms for 4 / 2 / 1 V-blanks of swap.
+         * Gates: hold <= 70 ms, the swap at most 70 ms longer than with no eye (cost printed per case) */
+        printf("        longest hold %llu us (<= 70,000); swap cost %lld us against no eye (<= 70,000)\n",
+               (unsigned long long)l->flip_max, (long long)l->us - (long long)b->us);
+        CHECK((uint64_t)l->frames * 1000u >= 28u * l->ms);
+        CHECK(l->flip_max <= 70000u);
+        CHECK(l->us <= b->us + 70000u);
+        CHECK_INT(l->lbg_reads, 0);
     }
     return th_done("test_lgpace");
 }

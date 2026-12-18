@@ -1,6 +1,7 @@
 /* menu/src/browse.c -- see browse.h. BSD-3-Clause. */
 #include <string.h>
 #include "browse.h"
+#include "discset.h"
 #include "msort.h"
 #include "settings.h"
 
@@ -18,7 +19,46 @@ static void add(om_browse *b, uint8_t kind, uint16_t idx)
     }
 }
 
-static int ok(const om_browse *b, uint16_t e) { return om_entry_passes(b->sort, e, b->filter_genre, b->filter_region); }
+static int multi(const om_browse *b) { return b->sort_mode == OM_SORT_MULTI; }
+
+/* a listed game under the filter: not a set's other disc (2026-11-27: one row a game); in the Multi-disc list only a
+ * set's row */
+static int ok(const om_browse *b, uint16_t e)
+{
+    return !om_sort_hidden(b->sort, e) && (!multi(b) || om_sort_set_row(b->sort, e)) &&
+           om_entry_passes(b->sort, e, b->filter_genre, b->filter_region);
+}
+
+/* a set that fills folder x (libsort.h OM_DS_FOLD): its row, listed in x's place; 0xFFFF when x is a folder row */
+static uint16_t fold_row(const om_browse *b, uint16_t x)
+{
+    const om_tree *t = b->tree;
+    uint32_t i;
+    for (i = t->start[x]; i < (uint32_t)t->start[x] + t->count[x]; i++) {
+        uint16_t e = t->items[i].idx;
+        uint32_t m = t->items[i].kind == 0 ? OM_DS_NONE : om_sort_set(b->sort, e);
+        if (m == OM_DS_NONE) return 0xFFFF;
+        if (m == OM_DS_FOLD) return e;
+    }
+    return 0xFFFF;
+}
+
+/* Favorites / Recently Played: each entry as its set's row (a list may name another disc), once, under the filter */
+static uint32_t plist_rows(const om_browse *b, const om_plist *p, uint16_t *out)
+{
+    uint32_t i, j, n = 0;
+    for (i = 0; i < p->n; i++) {
+        uint16_t e = p->idx[i];
+        if (e >= b->sort->n) continue;
+        if (om_sort_hidden(b->sort, e)) e = (uint16_t)om_discset_row(b->lib, e);
+        if (!ok(b, e)) continue;
+        for (j = 0; j < n && out[j] != e; j++) ;
+        if (j == n) out[n++] = e;
+    }
+    return n;
+}
+
+uint32_t om_browse_plist_n(om_browse *b, const om_plist *p) { return plist_rows(b, p, b->tmp); }
 
 static void add_games(om_browse *b, uint32_t ng, int sorted)
 {
@@ -46,7 +86,8 @@ static int cmp_folder(const void *ctx, uint16_t a, uint16_t b)
     const om_browse *x = (const om_browse *)ctx;
     const char *na = a >= OM_MAX_ENTRIES ? om_tree_folder_name(x->tree->fpath[a - OM_MAX_ENTRIES]) : x->sort->key[a].title;
     const char *nb = b >= OM_MAX_ENTRIES ? om_tree_folder_name(x->tree->fpath[b - OM_MAX_ENTRIES]) : x->sort->key[b].title;
-    return om_name_cmp(na, a < OM_MAX_ENTRIES, nb, b < OM_MAX_ENTRIES);
+    return om_name_cmp(na, a >= OM_MAX_ENTRIES ? (uint32_t)strlen(na) : om_sortkey_len(x->sort, a),
+                       nb, b >= OM_MAX_ENTRIES ? (uint32_t)strlen(nb) : om_sortkey_len(x->sort, b));
 }
 
 static void add_buckets(om_browse *b, uint8_t vr)
@@ -80,16 +121,22 @@ static void rebuild(om_browse *b)
 {
     uint32_t i, ng = 0;
     b->n = 0;
-    if (b->loc.kind == OM_LOC_CARD) {
+    if (multi(b)) {                                        /* the Multi-disc list: every set's row, A-Z */
+        for (i = 0; i < b->sort->n; i++)
+            if (ok(b, (uint16_t)i)) b->scratch[ng++] = (uint16_t)i;
+        add_games(b, ng, 1);
+    } else if (b->loc.kind == OM_LOC_CARD) {
         const om_tree *t = b->tree;
         uint16_t f = b->loc.arg;
         uint32_t nother = 0;
         if (f == 0)
             for (i = 0; i < OM_VR_COUNT; i++) add(b, OM_IT_VROOT, (uint16_t)i);   /* spec §7.4: above the card tree */
         for (i = t->start[f]; i < (uint32_t)t->start[f] + t->count[f]; i++) {   /* the folders */
-            uint16_t x = t->items[i].idx;
-            if (t->items[i].kind == 0) b->scratch[nother++] = (uint16_t)(OM_MAX_ENTRIES + x);
-            else if (om_sort_is_folder(b->sort, x) && ok(b, x)) b->scratch[nother++] = x;
+            uint16_t x = t->items[i].idx, r;
+            if (t->items[i].kind == 0) {
+                if ((r = fold_row(b, x)) == 0xFFFF) b->scratch[nother++] = (uint16_t)(OM_MAX_ENTRIES + x);
+                else if (ok(b, r)) b->scratch[nother++] = r;        /* a set's own folder: its game, by the folder */
+            } else if (om_sort_is_folder(b->sort, x) && ok(b, x)) b->scratch[nother++] = x;
         }
         if (nother > 1)
             om_msort(b->scratch, nother, b->tmp, cmp_folder, b);
@@ -102,9 +149,7 @@ static void rebuild(om_browse *b)
                 b->scratch[ng++] = t->items[i].idx;
         add_games(b, ng, 1);
     } else if (b->loc.kind == OM_LOC_VROOT && (b->loc.vroot == OM_VR_FAVS || b->loc.vroot == OM_VR_RECENT)) {
-        const om_plist *p = b->loc.vroot == OM_VR_FAVS ? b->favs : b->recent;
-        for (i = 0; i < p->n; i++)
-            if (p->idx[i] < b->sort->n && ok(b, p->idx[i])) b->scratch[ng++] = p->idx[i];
+        ng = plist_rows(b, b->loc.vroot == OM_VR_FAVS ? b->favs : b->recent, b->scratch);
         add_games(b, ng, b->loc.vroot == OM_VR_FAVS);                       /* plan Q4: recent stays MRU */
     } else if (b->loc.kind == OM_LOC_VROOT) {
         add_buckets(b, b->loc.vroot);
@@ -161,11 +206,15 @@ int om_browse_reveal(om_browse *b, uint16_t entry)
     int n = 0, j;
     om_item want;
     const om_item *sel;
+    if (entry < b->sort->n && om_sort_hidden(b->sort, entry))   /* another disc of a set: the set's row */
+        entry = (uint16_t)om_discset_row(b->lib, entry);
     if (entry >= b->lib->count || entry >= b->sort->n || !ok(b, entry)) { to_root(b); return 0; }
+    if (multi(b)) home = 0;                                /* the Multi-disc list is flat */
     for (f = 0; f < t->nfolders && home == 0xFFFF; f++)
         for (i = t->start[f]; i < (uint32_t)t->start[f] + t->count[f]; i++)
             if (t->items[i].kind != 0 && t->items[i].idx == entry) { home = f; break; }
     if (home == 0xFFFF) { to_root(b); return 0; }
+    if (om_sort_set(b->sort, entry) == OM_DS_FOLD && home && !multi(b)) home = t->parent[home];   /* in its folder's place */
     for (f = home; f != 0; f = t->parent[f]) {
         if (n >= (int)OM_MAX_DEPTH) { to_root(b); return 0; }
         chain[n++] = f;
@@ -232,10 +281,12 @@ void om_browse_refresh(om_browse *b)
 
 void om_browse_set(om_browse *b, uint8_t sort_mode, uint16_t filter_genre, uint8_t filter_region)
 {
+    int flip = (sort_mode == OM_SORT_MULTI) != multi(b);
     b->sort_mode = sort_mode;
     b->filter_genre = filter_genre;
     b->filter_region = filter_region;
-    om_browse_refresh(b);
+    if (flip) to_root(b);                                  /* into or out of the flat Multi-disc list */
+    else om_browse_refresh(b);
 }
 
 const om_item *om_browse_items(const om_browse *b, uint16_t *n) { *n = b->n; return b->view; }
@@ -321,6 +372,7 @@ void om_browse_path(const om_browse *b, char *out, uint32_t cap)
 {
     char letter[2];
     uint32_t o = app(out, 0, cap, "/");
+    if (multi(b)) { app(out, o, cap, "Multi-disc"); return; }
     if (b->loc.kind == OM_LOC_CARD) { app(out, o, cap, b->tree->fpath[b->loc.arg]); return; }
     o = app(out, o, cap, om_vroot_name(b->loc.vroot));
     if (b->loc.kind == OM_LOC_VSUB) {
@@ -332,7 +384,7 @@ void om_browse_path(const om_browse *b, char *out, uint32_t cap)
 uint32_t om_browse_games(const om_browse *b)
 {
     uint32_t e, n = 0;
-    for (e = 0; e < b->lib->count; e++)
-        if (b->lib->table[32 * e + 0x10] <= 1u && ok(b, (uint16_t)e)) n++;
+    for (e = 0; e < b->lib->count && e < b->sort->n; e++)    /* a set once: its other discs are hidden (ok) */
+        if (ok(b, (uint16_t)e)) n++;
     return n;
 }

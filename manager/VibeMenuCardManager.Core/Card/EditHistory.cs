@@ -1,6 +1,6 @@
 // Aether Card Manager, GPL-3.0-or-later.
 // Undo/redo of staged edits: a memento stack of the whole staged state (every
-// GameRow and FolderRow's editable fields, and UserEdits), at least 20 levels. GameRow and FolderRow instances are
+// GameRow and FolderRow's editable fields, UserEdits and the disc sets), at least 20 levels. GameRow and FolderRow instances are
 // not recreated -- only their field values are restored -- so the grid's selection and the tree's identity survive
 // an undo/redo, not just the data.
 using VibeMenuCardManager.Core.Art;
@@ -21,6 +21,13 @@ public sealed class EditSnapshot
     /// raw-file half of a restore the user just said to undo.</summary>
     public required string? PendingRestoreFrom;
     public required List<(string CardPath, byte[] Data)> PendingRestoreRawFiles;
+    /// <summary>The disc-set editor's sets (and their staged organize/cover), so Ctrl+Z reverts a disc-set edit too.</summary>
+    public required List<DiscSetEdit> DiscSets;
+    /// <summary>The cheat editor's staged records (each edit makes a new record, so a shallow copy is a snapshot).</summary>
+    public required Dictionary<string, CheatRecord> CheatEdits;
+    public required MenuSettings? SettingsEdit;
+    public required Dictionary<string, PerGameEntry> PerGameEdits;
+    public required List<StagedTheme> PendingThemes;
 }
 
 public sealed class EditHistory
@@ -43,7 +50,14 @@ public sealed class EditHistory
         UserEdits = load.UserEdits.ToDictionary(kv => kv.Key, kv => kv.Value.Clone()),
         PendingRestoreFrom = load.PendingRestoreFrom,
         PendingRestoreRawFiles = [.. load.PendingRestoreRawFiles],
+        DiscSets = [.. load.DiscSets.Select(d => d.Clone())],
+        CheatEdits = new(load.CheatEdits),
+        SettingsEdit = load.SettingsEdit,
+        PerGameEdits = load.PerGameEdits.ToDictionary(kv => kv.Key, kv => Copy(kv.Value)),
+        PendingThemes = [.. load.PendingThemes],
     };
+
+    static PerGameEntry Copy(PerGameEntry e) => new() { Id = e.Id, Title = e.Title, Loader = e.Loader, Saves = e.Saves, Slot = e.Slot, Cheats = e.Cheats, Igr = e.Igr };
 
     public static void Restore(CardLoad load, EditSnapshot s)
     {
@@ -56,6 +70,11 @@ public sealed class EditHistory
         load.UserEdits = s.UserEdits.ToDictionary(kv => kv.Key, kv => kv.Value.Clone());
         load.PendingRestoreFrom = s.PendingRestoreFrom;
         load.PendingRestoreRawFiles = [.. s.PendingRestoreRawFiles];
+        load.DiscSets = [.. s.DiscSets.Select(d => d.Clone())];
+        load.CheatEdits = new(s.CheatEdits);
+        load.SettingsEdit = s.SettingsEdit;
+        load.PerGameEdits = s.PerGameEdits.ToDictionary(kv => kv.Key, kv => Copy(kv.Value));
+        load.PendingThemes = [.. s.PendingThemes];
     }
 
     /// <summary>Call before making a change: pushes the current state onto the undo stack (capped at MaxLevels,

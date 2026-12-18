@@ -4,6 +4,7 @@
 // at every single rename of the commit leaves the card exactly as it was; a failed undo names what is stranded;
 // menu.bin is never written; an old /openmenu/ folder is left alone. Temp-dir cards only.
 using System.Text.Json;
+using VibeMenuCardManager.Core.Formats;
 using VibeMenuCardManager.Core.Install;
 
 namespace VibeMenuCardManager.Tests.Install;
@@ -126,6 +127,40 @@ public class InstallerTests
             Assert.Equal("not ours", File.ReadAllText(intruder));
             File.Delete(intruder);
             Assert.Empty(InstallCheck.Diff(InstallCheck.CardTree(t), before));
+        }
+    }
+
+    /// <summary>install.py / cheatpak.merged_for's rule: a card CHEATS.PAK with one unreadable record keeps every
+    /// readable record's choices and user cheats; the card's copy is kept as it was under a name not already there (an
+    /// earlier CHEATS.BAK is never replaced), the unreadable game named in a warning; a second update sets nothing aside.</summary>
+    [Fact]
+    public void An_unreadable_cheat_record_is_set_aside_without_dropping_the_rest_or_an_earlier_bak()
+    {
+        var (t, src, target) = InstallCheck.Realize("fresh");
+        using (t)
+        {
+            string vm = Path.Combine(target, "aether");
+            Directory.CreateDirectory(vm);
+            byte[] old = Formats.CheatPakTests.OneBad(Formats.CheatPakTests.CardK1());
+            File.WriteAllBytes(Path.Combine(vm, "CHEATS.PAK"), old);
+            File.WriteAllBytes(Path.Combine(vm, "CHEATS.BAK"), "an earlier set-aside"u8.ToArray());
+            string shipped = Path.Combine(t.Dir, "SHIPPED.PAK");
+            File.WriteAllBytes(shipped, Formats.CheatPakTests.Shipped());
+            src = src with { Cheats = shipped };
+            var r = Installer.Install(target, src, "20261130-120000");
+            Assert.Equal(["K2"], r.Cheats!.Unreadable);
+            Assert.Equal("an earlier set-aside"u8.ToArray(), File.ReadAllBytes(Path.Combine(vm, "CHEATS.BAK")));
+            Assert.Equal(old, File.ReadAllBytes(Path.Combine(vm, "CHEATS2.BAK")));
+            var w = Assert.Single(r.Warnings);
+            Assert.Contains("K2", w);
+            Assert.Contains("CHEATS2.BAK", w);
+            var k1 = CheatPak.Read(File.ReadAllBytes(Path.Combine(vm, "CHEATS.PAK")))["K1"];
+            Assert.Equal([("Lives", false), ("Ammo", true), ("Mine", true)], k1.Cheats.Select(c => (c.Name, c.On)));
+            r = Installer.Install(target, src, "20261130-120001");
+            Assert.Empty(r.Cheats!.Unreadable);
+            Assert.Empty(r.Warnings);
+            Assert.Equal(["CHEATS.BAK", "CHEATS.PAK", "CHEATS2.BAK"],
+                         Directory.GetFiles(vm, "CHEATS*").Select(Path.GetFileName).Order(StringComparer.Ordinal));
         }
     }
 

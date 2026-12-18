@@ -56,6 +56,15 @@ void om_lg_pump(int may_read);
  * chunk already written and synced, sdwrite.h): a read of LOADBG.BIN's own handle there, before the V-blank rest. Never
  * inside a directory listing (yield.h om_yield_draw: om_lg_pump(0) there) */
 void om_lg_pace(void);
+/* 0.2, the full-speed eye (lgread.h): the pump for the time the CPU only waits -- libsatiator's HIRQ waits
+ * (satiator.h s_wait_fn) and the write gap's V-blank rest (lseq.c). It issues no Satiator command, decodes in slices
+ * that end once (*stop & bit) is set, never waits for a V-blank. 1 if it decoded (there was work), else 0. */
+int om_lg_busy(volatile uint16_t *stop, uint16_t bit);
+/* 1: the screens play the menu's copy of LOADBG.BIN (loadbg.h om_lbp), all of it in RAM: no SD read at all */
+int om_lg_preloaded(void);
+/* user, 2026-11-28 (for the hardware test): where the eye plays from -- "R" the menu's copy in RAM, "C" the card (the
+ * fallback), "-" none; lseq.c draws it small in the loading page's bottom-right corner */
+const char *om_lg_src(void);
 void om_lg_wait(uint32_t vblanks);      /* V-blanks, pumping (reads allowed) */
 void om_lg_quiet(void);                 /* no more reading (a file is about to be written); playback goes on
                                          * with what is in */

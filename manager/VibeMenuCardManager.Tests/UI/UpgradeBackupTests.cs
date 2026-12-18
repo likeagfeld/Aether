@@ -68,10 +68,48 @@ public class UpgradeBackupTests
                 w.Close();
                 return l;
             });
-            Assert.Equal("Update card to 0.1", label);
+            Assert.Equal($"Update card to {Core.About.Credits.Version}", label);
             Assert.Equal(1, snapshotsWhenAsked);                   // the snapshot existed before the write was confirmed
             var snap = CardBackup.ListSnapshots(Directory.GetDirectories(backups).Single()).Single();
             Assert.Equal("Games/Alpha/Alpha.iso\n", System.Text.Encoding.ASCII.GetString(CardBackup.ReadSnapshotFile(snap.Dir, "/aether/FAVS.TXT")));
+        }
+        finally { CardBackup.RootOverrideForTests = null; }
+    }
+
+    /// <summary>The 0.1 -> 0.2 rehearsal (2026-11-30): the real app backs a card up when it opens it, in the background,
+    /// and Update card takes its own backup. Clicked while the open's backup is still running, both wrote into the same
+    /// yyyyMMdd-HHmmss snapshot folder: "The PC backup before the update failed (... manifest.json ... being used by
+    /// another process): nothing was written". Update card now lets the open's backup finish first.</summary>
+    [Fact]
+    public async Task Update_card_clicked_while_the_open_backup_runs_still_backs_up_and_updates()
+    {
+        using var t = new TempCard();
+        var (card, release) = Setup(t.Dir);
+        for (int i = 0; i < 400; i++)                       // enough of the user's files that the open's backup is still copying
+            File.WriteAllBytes(Path.Combine(card, "aether", "SAVES", "T-00001@U", $"SAVE{i:D3}.BUP"), new byte[1 << 20]);
+        string backups = Path.Combine(t.Dir, "backups");
+        CardBackup.RootOverrideForTests = backups;
+        try
+        {
+            string status = await HeadlessApp.Run(async () =>
+            {
+                var w = new MainWindow(removableDriveListForTests: () => [], autoBackupOnOpen: true)   // the real app's setting
+                {
+                    SystemVolumes = [], ReleaseOverrideForTests = release, Ask = (_, _, _) => Task.FromResult(true),
+                };
+                w.AllowFixedVolumeForTests(VolumeResolver.Resolve(card).Id!);
+                w.CardPath.Text = card;
+                w.OpenCard(card);
+                await w.PrepareCard();                       // at once: the open's backup has not finished
+                string s = w.Status.Text ?? "";
+                if (w.LastBackupTaskForTests != null) await w.LastBackupTaskForTests;   // the post-update reopen's backup
+                w.Close();
+                return s;
+            });
+            Assert.StartsWith("Built and installed", status);
+            var snap = CardBackup.ListSnapshots(Directory.GetDirectories(backups).Single()).Last();   // the oldest: before the update
+            Assert.Equal([9, 9, 9], CardBackup.ReadSnapshotFile(snap.Dir, "/aether/SAVES/T-00001@U/SAVE1.BUP"));
+            Assert.Equal(401, snap.Manifest.Files.Count(f => f.CardPath.StartsWith("/aether/SAVES/", StringComparison.Ordinal)));
         }
         finally { CardBackup.RootOverrideForTests = null; }
     }

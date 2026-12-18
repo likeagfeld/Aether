@@ -1021,6 +1021,276 @@
    "area": "U",
    "source": "Aether hardware test 2026-11-25",
    "note": "Aether's own row (not Kai's list), all 4 discs: the game answers a lid open at its disc prompt with SYS_EXECDMP; with In Game Reset on, only a JHL launch can pass that to the BIOS CD player, which boots the next disc on the lid's close (igrstub.c); after CWX the BIOS CD player cannot run"
+  },
+  {
+   "product": "81035",
+   "region": "*",
+   "title": "Guardian Heroes",
+   "loader": "jhl",
+   "area": "*",
+   "source": "Aether emulator sweep 2026-11-30",
+   "note": "Aether's own row (not Kai's list): under CWX the launcher cannot arm Kai's master for this game (its instruction cannot run moved), so CWX gives no cheats; the JHL sweep holds them (Mednafen 1.32.1, emulator tier)"
+  },
+  {
+   "product": "81079",
+   "region": "*",
+   "title": "Sonic Jam",
+   "loader": "jhl",
+   "area": "*",
+   "source": "Aether emulator sweep 2026-11-30",
+   "note": "Aether's own row (not Kai's list): under CWX the launcher cannot arm Kai's master for this game (its instruction cannot run moved), so CWX gives no cheats; the JHL sweep holds them (Mednafen 1.32.1, emulator tier)"
+  },
+  {
+   "product": "81302",
+   "region": "*",
+   "title": "Legend of Oasis, The",
+   "loader": "jhl",
+   "area": "*",
+   "source": "Aether emulator sweep 2026-11-30",
+   "note": "Aether's own row (not Kai's list): under CWX the launcher cannot arm Kai's master for this game (its instruction cannot run moved), so CWX gives no cheats; the JHL sweep holds them (Mednafen 1.32.1, emulator tier)"
+  },
+  {
+   "product": "GS-9184",
+   "region": "*",
+   "title": "Dragon Force II - The Godforsaken Land",
+   "loader": "jhl",
+   "area": "*",
+   "source": "Aether emulator sweep 2026-11-30",
+   "note": "Aether's own row (not Kai's list): under CWX the launcher cannot arm Kai's master for this game (its instruction cannot run moved), so CWX gives no cheats; the JHL sweep holds them (Mednafen 1.32.1, emulator tier)"
+  },
+  {
+   "product": "T-1206H",
+   "region": "*",
+   "title": "Street Fighter Alpha - Warriors' Dreams",
+   "loader": "jhl",
+   "area": "*",
+   "source": "Aether emulator sweep 2026-11-30",
+   "note": "Aether's own row (not Kai's list): under CWX the launcher cannot arm Kai's master for this game (its instruction cannot run moved), so CWX gives no cheats; the JHL sweep holds them (Mednafen 1.32.1, emulator tier)"
+  },
+  {
+   "product": "T-1213H",
+   "region": "*",
+   "title": "Street Fighter Alpha 2",
+   "loader": "jhl",
+   "area": "*",
+   "source": "Aether emulator sweep 2026-11-30",
+   "note": "Aether's own row (not Kai's list): under CWX the launcher cannot arm Kai's master for this game (its instruction cannot run moved), so CWX gives no cheats; the JHL sweep holds them (Mednafen 1.32.1, emulator tier)"
+  },
+  {
+   "product": "T-1216H",
+   "region": "*",
+   "title": "Mega Man 8",
+   "loader": "jhl",
+   "area": "*",
+   "source": "Aether emulator sweep 2026-11-30",
+   "note": "Aether's own row (not Kai's list): under CWX the launcher cannot arm Kai's master for this game (its instruction cannot run moved), so CWX gives no cheats; the JHL sweep holds them (Mednafen 1.32.1, emulator tier)"
+  },
+  {
+   "product": "T-1217G",
+   "region": "*",
+   "title": "Cyberbots - Fullmetal Madness",
+   "loader": "jhl",
+   "area": "*",
+   "source": "Aether emulator sweep 2026-11-30",
+   "note": "Aether's own row (not Kai's list): under CWX the launcher cannot arm Kai's master for this game (its instruction cannot run moved), so CWX gives no cheats; the JHL sweep holds them (Mednafen 1.32.1, emulator tier)"
+  },
+  {
+   "product": "T-1221H",
+   "region": "*",
+   "title": "Resident Evil",
+   "loader": "jhl",
+   "area": "*",
+   "source": "Aether emulator sweep 2026-11-30",
+   "note": "Aether's own row (not Kai's list): under CWX the launcher cannot arm Kai's master for this game (its instruction cannot run moved), so CWX gives no cheats; the JHL sweep holds them (Mednafen 1.32.1, emulator tier)"
+  },
+  {
+   "product": "T-1230G",
+   "region": "*",
+   "title": "Pocket Fighter",
+   "loader": "jhl",
+   "area": "*",
+   "source": "Aether emulator sweep 2026-11-30",
+   "note": "Aether's own row (not Kai's list): under CWX the launcher cannot arm Kai's master for this game (its instruction cannot run moved), so CWX gives no cheats; the JHL sweep holds them (Mednafen 1.32.1, emulator tier)"
+  },
+  {
+   "product": "T-12508H",
+   "region": "*",
+   "title": "Cyberia",
+   "loader": "jhl",
+   "area": "*",
+   "source": "Aether emulator sweep 2026-11-30",
+   "note": "Aether's own row (not Kai's list): under CWX the launcher cannot arm Kai's master for this game (its instruction cannot run moved), so CWX gives no cheats; the JHL sweep holds them (Mednafen 1.32.1, emulator tier)"
+  },
+  {
+   "product": "T-12512H",
+   "region": "*",
+   "title": "Casper",
+   "loader": "jhl",
+   "area": "*",
+   "source": "Aether emulator sweep 2026-11-30",
+   "note": "Aether's own row (not Kai's list): under CWX the launcher cannot arm Kai's master for this game (its instruction cannot run moved), so CWX gives no cheats; the JHL sweep holds them (Mednafen 1.32.1, emulator tier)"
+  },
+  {
+   "product": "T-13205H",
+   "region": "*",
+   "title": "Powerslave",
+   "loader": "jhl",
+   "area": "*",
+   "source": "Aether emulator sweep 2026-11-30",
+   "note": "Aether's own row (not Kai's list): under CWX the launcher cannot arm Kai's master for this game (its instruction cannot run moved), so CWX gives no cheats; the JHL sweep holds them (Mednafen 1.32.1, emulator tier)"
+  },
+  {
+   "product": "T-16103H",
+   "region": "*",
+   "title": "Die Hard Trilogy",
+   "loader": "jhl",
+   "area": "*",
+   "source": "Aether emulator sweep 2026-11-30",
+   "note": "Aether's own row (not Kai's list): under CWX the launcher cannot arm Kai's master for this game (its instruction cannot run moved), so CWX gives no cheats; the JHL sweep holds them (Mednafen 1.32.1, emulator tier)"
+  },
+  {
+   "product": "T-16104H",
+   "region": "*",
+   "title": "Independence Day",
+   "loader": "jhl",
+   "area": "*",
+   "source": "Aether emulator sweep 2026-11-30",
+   "note": "Aether's own row (not Kai's list): under CWX the launcher cannot arm Kai's master for this game (its instruction cannot run moved), so CWX gives no cheats; the JHL sweep holds them (Mednafen 1.32.1, emulator tier)"
+  },
+  {
+   "product": "T-29102G",
+   "region": "*",
+   "title": "Shienryuu",
+   "loader": "jhl",
+   "area": "*",
+   "source": "Aether emulator sweep 2026-11-30",
+   "note": "Aether's own row (not Kai's list): under CWX the launcher cannot arm Kai's master for this game (its instruction cannot run moved), so CWX gives no cheats; the JHL sweep holds them (Mednafen 1.32.1, emulator tier)"
+  },
+  {
+   "product": "T-32502G",
+   "region": "*",
+   "title": "Steam-Heart's",
+   "loader": "jhl",
+   "area": "*",
+   "source": "Aether emulator sweep 2026-11-30",
+   "note": "Aether's own row (not Kai's list): under CWX the launcher cannot arm Kai's master for this game (its instruction cannot run moved), so CWX gives no cheats; the JHL sweep holds them (Mednafen 1.32.1, emulator tier)"
+  },
+  {
+   "product": "T-5002H",
+   "region": "*",
+   "title": "Hi-Octane - The Track Fights Back!",
+   "loader": "jhl",
+   "area": "*",
+   "source": "Aether emulator sweep 2026-11-30",
+   "note": "Aether's own row (not Kai's list): under CWX the launcher cannot arm Kai's master for this game (its instruction cannot run moved), so CWX gives no cheats; the JHL sweep holds them (Mednafen 1.32.1, emulator tier)"
+  },
+  {
+   "product": "T-5006H",
+   "region": "*",
+   "title": "Magic Carpet",
+   "loader": "jhl",
+   "area": "*",
+   "source": "Aether emulator sweep 2026-11-30",
+   "note": "Aether's own row (not Kai's list): under CWX the launcher cannot arm Kai's master for this game (its instruction cannot run moved), so CWX gives no cheats; the JHL sweep holds them (Mednafen 1.32.1, emulator tier)"
+  },
+  {
+   "product": "T-5010H",
+   "region": "*",
+   "title": "Madden NFL 97",
+   "loader": "jhl",
+   "area": "*",
+   "source": "Aether emulator sweep 2026-11-30",
+   "note": "Aether's own row (not Kai's list): under CWX the launcher cannot arm Kai's master for this game (its instruction cannot run moved), so CWX gives no cheats; the JHL sweep holds them (Mednafen 1.32.1, emulator tier)"
+  },
+  {
+   "product": "T-6005H",
+   "region": "*",
+   "title": "Center Ring Boxing",
+   "loader": "jhl",
+   "area": "*",
+   "source": "Aether emulator sweep 2026-11-30",
+   "note": "Aether's own row (not Kai's list): under CWX the launcher cannot arm Kai's master for this game (its instruction cannot run moved), so CWX gives no cheats; the JHL sweep holds them (Mednafen 1.32.1, emulator tier)"
+  },
+  {
+   "product": "T-7029H-50",
+   "region": "*",
+   "title": "Mega Man X3",
+   "loader": "jhl",
+   "area": "*",
+   "source": "Aether emulator sweep 2026-11-30",
+   "note": "Aether's own row (not Kai's list): under CWX the launcher cannot arm Kai's master for this game (its instruction cannot run moved), so CWX gives no cheats; the JHL sweep holds them (Mednafen 1.32.1, emulator tier)"
+  },
+  {
+   "product": "T-7909H",
+   "region": "*",
+   "title": "Johnny Bazookatone",
+   "loader": "jhl",
+   "area": "*",
+   "source": "Aether emulator sweep 2026-11-30",
+   "note": "Aether's own row (not Kai's list): under CWX the launcher cannot arm Kai's master for this game (its instruction cannot run moved), so CWX gives no cheats; the JHL sweep holds them (Mednafen 1.32.1, emulator tier)"
+  },
+  {
+   "product": "T-8117H",
+   "region": "*",
+   "title": "DragonHeart - Fire & Steel",
+   "loader": "jhl",
+   "area": "*",
+   "source": "Aether emulator sweep 2026-11-30",
+   "note": "Aether's own row (not Kai's list): under CWX the launcher cannot arm Kai's master for this game (its instruction cannot run moved), so CWX gives no cheats; the JHL sweep holds them (Mednafen 1.32.1, emulator tier)"
+  },
+  {
+   "product": "T-9527G",
+   "region": "*",
+   "title": "Castlevania - Symphony of the Night",
+   "loader": "jhl",
+   "area": "*",
+   "source": "Aether emulator sweep 2026-11-30",
+   "note": "Aether's own row (not Kai's list): under CWX the launcher cannot arm Kai's master for this game (its instruction cannot run moved), so CWX gives no cheats; the JHL sweep holds them (Mednafen 1.32.1, emulator tier)"
+  },
+  {
+   "product": "T-9701H",
+   "region": "U",
+   "title": "Ultimate Mortal Kombat 3",
+   "loader": "jhl",
+   "area": "U",
+   "source": "Aether emulator sweep 2026-11-30",
+   "note": "Aether's own row (not Kai's list): with cheats on, the CWX boot hangs in the cheat handler while the same boot with no cheats runs (Mednafen 1.32.1, emulator tier); under JHL the cheats hold"
+  },
+  {
+   "product": "81307",
+   "region": "*",
+   "title": "Panzer Dragoon Saga",
+   "loader": "jhl",
+   "area": "*",
+   "source": "Aether hardware test 2026-11-30",
+   "note": "Aether's own row (not Kai's list), USA, all 4 discs, any area (debug-menu and region-patched discs too): cheats, In Game Reset and lid disc swaps work under JHL"
+  },
+  {
+   "product": "MK81307-50",
+   "region": "*",
+   "title": "Panzer Dragoon Saga",
+   "loader": "jhl",
+   "area": "*",
+   "source": "Aether hardware test 2026-11-30",
+   "note": "Aether's own row (not Kai's list), PAL: as the USA release (81307)"
+  },
+  {
+   "product": "GS-9076",
+   "region": "*",
+   "title": "Azel Panzer Dragoon RPG",
+   "loader": "jhl",
+   "area": "*",
+   "source": "Aether hardware test 2026-11-30",
+   "note": "Aether's own row (not Kai's list), Japan (Azel): as the USA release (81307)"
+  },
+  {
+   "product": "700-0012-PM",
+   "region": "*",
+   "title": "Panzer Dragoon Saga",
+   "loader": "jhl",
+   "area": "*",
+   "source": "Aether hardware test 2026-11-30",
+   "note": "Aether's own row (not Kai's list), GAMES.DB's 700-0012-PM release: as the USA release (81307)"
   }
  ],
  "superseded": [

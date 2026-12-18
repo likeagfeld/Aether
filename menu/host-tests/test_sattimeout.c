@@ -11,6 +11,7 @@
  * BSD-3-Clause. */
 #include "th.h"
 #include "satiator.h"
+#include "stall.h"
 
 /* DATA_HANG (fix round 1, coordinator review): forces every HIRQ bit EXCEPT DRDY (0x0002) set, so
  * exec_cmd's own command-phase waits (CMOK, and whatever "wait" the caller passed -- HIRQ_MPED for
@@ -19,16 +20,53 @@
  * "the command phase hangs" (NEVER, below), which is what exposed the 17-site ignored-return bug: with
  * the command phase always fast, the ONLY way to reach a timeout at all is through buffer_xfer's DRDY
  * loop -- exactly the bug's trigger condition. */
-typedef enum { NEVER, ALWAYS, DATA_HANG } resp_t;
+typedef enum { NEVER, ALWAYS, DATA_HANG, DELAY } resp_t;
 static resp_t g_mode = NEVER;
 static uint32_t g_polls;
 static uint16_t g_hirq;
 static uint16_t g_cr[4];
 static uint32_t g_datatrns;
 
+/* DELAY (hardware 2026-11-27, the 477 GB card on FW163: no timeout, the longest command ~2.5 s): a Satiator that
+ * answers every command at once except those of the op g_slow_op, which it holds for g_delay HIRQ reads first. A
+ * command is seen at the first HIRQ read after its CR1 write (that CR1 is then cleared: status 0, as a real success
+ * leaves it). Every VB_POLLS reads (1/60 s at ~1.4 us a read, HWF-54) the test runs the V-blank's watchdog step on
+ * s_diag.busy, as the menu's hook does (menu/app/hang.c), with a frame beat that never moves inside the call. */
+#define VB_POLLS 11905u
+static uint16_t g_slow_op;
+static uint32_t g_delay, g_left;
+static om_stall g_st;
+static uint32_t g_beat, g_vbl, g_hint, g_show, g_unhint;
+static void vbl(void)
+{
+    int ev = om_stall_step(&g_st, g_beat, s_diag.busy != 0);
+    g_vbl++;
+    g_hint += ev == OM_STALL_HINT;
+    g_show += ev == OM_STALL_SHOW;
+    g_unhint += ev == OM_STALL_UNHINT;
+}
+
+static uint32_t g_wcalls, g_wbad;
+static uint16_t g_wbits;
+static void wait_hook(volatile uint16_t *hirq, uint16_t bit)
+{   /* the launcher's eye would work here: only counted, and the register it is handed must be the HIRQ one */
+    g_wcalls++;
+    g_wbits |= bit;
+    if (hirq != &g_hirq) g_wbad++;
+}
+
 volatile uint16_t *sat_test_hirq(void)
 {
     g_polls++;
+    if (g_mode == DELAY) {
+        if (!(g_polls % VB_POLLS)) vbl();
+        if (g_cr[0]) {                                /* a command was just written */
+            g_left = (g_cr[0] >> 8) == g_slow_op ? g_delay : 0;
+            g_cr[0] = 0;
+        }
+        if (g_left) { g_left--; g_hirq = 0; }
+        else g_hirq = 0xFFFF;
+    }
     if (g_mode == ALWAYS)
         g_hirq = 0xFFFF;   /* force "every awaited bit already set" before the caller's read/write lands */
     else if (g_mode == DATA_HANG)
@@ -107,12 +145,14 @@ int main(void)
     CHECK_INT(s_diag.tmo, 2);
     CHECK_INT(s_diag.tmo_cmd, 0x9100);
     CHECK_INT(s_diag.ok, 0);
+    CHECK_INT(s_diag.busy, 0x9100);                 /* a timeout leaves the card busy: the time after it is stuck too */
     reset(ALWAYS);
     rc = s_close(3);                                 /* c_close (MPED) + get_status: two completed at once */
     CHECK_INT(rc, 0);
     CHECK_INT(s_diag.ok, 2);
     CHECK_INT(s_diag.tmo, 2);
     CHECK_INT(s_diag.max_polls, 0);                  /* polls past the first read: none */
+    CHECK_INT(s_diag.busy, 0);                       /* an answer clears it */
 
     /* Scenario 2a (fix round 1, RED/GREEN target): a DATA-PHASE timeout, not a command-phase one.
      * s_read()'s own command phase (simplecall) succeeds immediately (DATA_HANG keeps CMOK/MPED set);
@@ -154,6 +194,63 @@ int main(void)
     printf("test_sattimeout: DATA_HANG -> s_opendir rc=%d polls=%u\n", rc, g_polls);
     CHECK_INT(rc, SAT_ETIMEDOUT);
     CHECK(g_polls > SAT_HIRQ_WAIT_CAP && g_polls <= SAT_HIRQ_WAIT_CAP + 64u);
+
+    /* hardware 2026-11-27: a data phase's DRDY timeout (above) never marks the card busy */
+    CHECK_INT(s_diag.busy, 0);
+
+    /* RED/GREEN target (hardware 2026-11-27): three s_opendir calls in one frame, each held ~2.5 s by the card
+     * (1,785,714 reads at ~1.4 us), a little of the CPU's own time between them. The watchdog sees a busy card, not a
+     * hang: the hint each time, never the HANG (before: one rule on the frame beat alone, the HANG at 4 s) */
+    reset(DELAY);
+    memset(&g_st, 0, sizeof g_st);
+    g_slow_op = 0xAA;                                /* c_opendir */
+    g_delay = 1785714u;
+    {
+        static uint32_t name32[4];
+        int k;
+        memcpy(name32, "/x", 3);
+        for (k = 0; k < 3; k++) {
+            CHECK_INT(s_opendir((const char *)name32), 0);
+            CHECK_INT(s_diag.busy, 0);
+            vbl(); vbl();                             /* the CPU between the commands */
+        }
+    }
+    printf("test_sattimeout: DELAY 3 x 2.5 s -> V-blanks %u, hints %u, unhints %u, HANG %u, max_polls %u cmd %04X\n",
+           g_vbl, g_hint, g_unhint, g_show, s_diag.max_polls, s_diag.max_cmd);
+    CHECK(g_vbl >= 450u);
+    CHECK_INT(g_show, 0);
+    CHECK_INT(g_hint, 3);
+    CHECK_INT(g_unhint, 3);
+    CHECK_INT(s_diag.max_cmd, 0xAA00);
+    CHECK(s_diag.max_polls >= 1785714u);
+    /* one command held 21 s (still under the ~28 s cap): that is shown, at 20 s */
+    g_delay = 15000000u;
+    g_show = 0;
+    {
+        static uint32_t name32[4];
+        memcpy(name32, "/y", 3);
+        CHECK_INT(s_opendir((const char *)name32), 0);
+    }
+    CHECK_INT(g_show, 1);
+    CHECK_INT(s_diag.busy, 0);
+
+    /* 0.2 (satiator.h s_wait_fn, the launcher's eye in the card's waits): the hook runs every SAT_WAIT_POLLS polls of
+     * a held wait, is told the bit the wait is for, and the command still completes; unset, never */
+    g_delay = 102400u;
+    {
+        static uint32_t name32[4];
+        memcpy(name32, "/z", 3);
+        g_wcalls = 0;
+        CHECK_INT(s_opendir((const char *)name32), 0);
+        CHECK_INT(g_wcalls, 0);
+        s_wait_fn = wait_hook;
+        CHECK_INT(s_opendir((const char *)name32), 0);
+        s_wait_fn = 0;
+    }
+    printf("test_sattimeout: DELAY 102,400 polls with s_wait_fn -> %u calls, bits seen %04X\n", g_wcalls, g_wbits);
+    CHECK(g_wcalls >= 102400u / SAT_WAIT_POLLS - 2u && g_wcalls <= 102400u / SAT_WAIT_POLLS + 2u);
+    CHECK(g_wbits == 0x0001u || g_wbits == 0x0801u);         /* CMOK, and MPED once the command was taken */
+    CHECK_INT(g_wbad, 0);
 
     /* Positive control (an A/B needs both legs): a Satiator that responds immediately must NOT be
      * reported as "no response", and must need only a handful of register touches, not anywhere near

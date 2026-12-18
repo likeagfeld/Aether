@@ -153,6 +153,85 @@ int main(void)
     CHECK(memcmp(ram + 4, want + 4, CHUNK) == 0);
     s_close(c.fd);
 
+    /* 0.2, the menu's copy handed to LAUNCHER.BIN (loadbg.h om_lbp): sound RAM laid out as the loading screen leaves it
+     * at the hand-off (SR1 at 0x40000, LW's bytes moved to OM_LBP_LW, SR2 at 0x10000; the HWRAM part loading.c's
+     * 167,180 B), then every entry brought in by its DMA pieces (lgfx.c fetch) lands whole and right at its own offset */
+    {
+        static uint8_t sram[0x80000];
+        const uint32_t hw = 167180u;
+        uint32_t v, np, k, maxp = 0;
+        om_lbp_piece pc[2];
+        om_lbp d;
+        typedef char lbp_fits[(OM_LBP_LW + OM_LBG_LW_LEN == OM_LBP_OFF && OM_LBP_OFF + sizeof(om_lbp) <= 0x30000u &&
+                               OM_LBG_SR2_OFF + OM_LBP_SR2_MAX == OM_LBP_LW && !(OM_LBP_LW & 3u)) ? 1 : -1];
+        (void)sizeof(lbp_fits);
+        CHECK(size - hw <= OM_LBG_SR2_V0 + OM_LBP_SR2_MAX);          /* the release file fits the moved layout */
+        memset(sram, 0xA5, sizeof sram);
+        for (v = 0; v < size - hw; v++) sram[om_lbp_sr_off(v)] = want[hw + v];
+        CHECK(om_lbp_sr_off(OM_LBG_LW_V0) == OM_LBP_LW && om_lbp_sr_off(0) == OM_LBG_SR1_OFF &&
+              om_lbp_sr_off(OM_LBG_SR2_V0) == OM_LBG_SR2_OFF);
+        memset(ram, 0xEE, size + 8u);
+        memcpy(ram, want, hw);
+        for (e = 0; e <= g.n; e++) {
+            const uint8_t *x = want + om_be32(want + 0x10) + 12u * e;
+            eoff = om_be32(x);
+            elen = om_be32(x + 4);
+            np = om_lbp_pieces(hw, eoff, elen, pc);
+            if (eoff + elen <= hw) { CHECK_INT(np, 0u); continue; }
+            CHECK(np >= 1u && np <= 2u);
+            if (np > maxp) maxp = np;
+            for (k = 0; k < np; k++) {
+                CHECK(pc[k].n % 4u == 0u && pc[k].dst % 4u == 0u && pc[k].src % 4u == 0u);
+                CHECK(pc[k].dst + pc[k].n <= size + 3u && pc[k].src + pc[k].n <= 0x80000u);
+                CHECK(pc[k].dst >= hw);                               /* never over the HWRAM part */
+                memcpy(ram + pc[k].dst, sram + pc[k].src, pc[k].n);
+            }
+            CHECK(pc[0].dst <= (eoff > hw ? eoff : hw) && pc[np - 1u].dst + pc[np - 1u].n >= eoff + elen);
+            if (memcmp(ram + eoff, want + eoff, elen)) { CHECK(0); printf("  om_lbp: entry %u wrong\n", e); }
+        }
+        CHECK(memcmp(ram, want, size) == 0);                        /* the whole file, as on the card */
+        CHECK_INT(maxp, 2u);                                         /* some entry crosses a region's end */
+        memset(&d, 0, sizeof d);
+        d.size = size;
+        d.hw = hw;
+        d.file = 0x06063100u;
+        d.head_crc = om_crc32(0, want, head);
+        CHECK_INT(om_lbp_ok(&d), 0);                                 /* not sealed */
+        om_lbp_seal(&d);
+        CHECK_INT(om_lbp_ok(&d), 1);
+        d.hw ^= 4u;
+        CHECK_INT(om_lbp_ok(&d), 0);                                 /* any byte changed: the CRC */
+        d.hw ^= 4u;
+        d.hw = hw + 2u;
+        om_lbp_seal(&d);
+        CHECK_INT(om_lbp_ok(&d), 0);                                 /* an unaligned part */
+        d.hw = hw;
+        d.size = hw + OM_LBG_SR2_V0 + OM_LBP_SR2_MAX + 1u;
+        om_lbp_seal(&d);
+        CHECK_INT(om_lbp_ok(&d), 0);                                 /* more than the moved layout holds */
+        d.size = size;
+        om_lbp_seal(&d);
+        d.version++;
+        CHECK_INT(om_lbp_ok(&d), 0);
+        /* the modes (lgread.h): the card's waits decode a slice, the swap's chances never, a pump its budget; only a pump
+         * may wait for a V-blank, the hook flips only inside one */
+        CHECK_INT(om_lgr_dec_budget(OM_LGR_HOOK, 0, 32000), OM_LGR_SLICE_US);
+        CHECK_INT(om_lgr_dec_budget(OM_LGR_CHANCE, 33000, 32000), 0u);          /* on time: the hook's */
+        CHECK_INT(om_lgr_dec_budget(OM_LGR_CHANCE, 32000 + OM_LGR_CHANCE_LATE_US, 32000), OM_LGR_DEC_US);   /* late */
+        CHECK_INT(om_lgr_dec_budget(OM_LGR_PUMP, 0, 32000), OM_LGR_DEC_US);
+        CHECK_INT(om_lgr_flip_in(OM_LGR_HOOK, 32000 + OM_LGR_LATE_US, 32000, 0, 0), OM_LGR_LATER);   /* never waits */
+        CHECK_INT(om_lgr_flip_in(OM_LGR_CHANCE, 33000, 32000, 0, 0), OM_LGR_LATER);                 /* not late yet */
+        CHECK_INT(om_lgr_flip_in(OM_LGR_CHANCE, 32000 + OM_LGR_CHANCE_LATE_US, 32000, 0, 2000), OM_LGR_WAIT);   /* near */
+        CHECK_INT(om_lgr_flip_in(OM_LGR_CHANCE, 32000 + OM_LGR_CHANCE_LATE_US, 32000, 0, 9000), OM_LGR_LATER);  /* far */
+        CHECK_INT(om_lgr_flip_in(OM_LGR_CHANCE, 32000 + OM_LGR_LATE_US, 32000, 0, 9000), OM_LGR_WAIT);   /* very late */
+        CHECK_INT(om_lgr_flip_in(OM_LGR_PUMP, 32000 + OM_LGR_LATE_US, 32000, 0, 0xFFFFFFFFu), OM_LGR_WAIT);
+        CHECK_INT(om_lgr_flip_in(OM_LGR_HOOK, 33000, 32000, 1, 0), OM_LGR_FLIP);
+        CHECK_INT(om_lgr_flip_in(OM_LGR_HOOK, 31000, 32000, 1, 0), OM_LGR_LATER);
+        CHECK_INT(om_lgr_vb_left(0), OM_LGR_VB_US);
+        CHECK_INT(om_lgr_vb_left(OM_LGR_VB_US + 1000u), OM_LGR_VB_US - 1000u);
+        CHECK_INT(om_lgr_vb_left(600000u), 0xFFFFFFFFu);
+    }
+
     unlink(path);
     rmdir(root);
     printf("test_lgread: %d frames adopted (%u at an unaligned entry), %d passed, %d failed\n", (int)g.n, unaligned,

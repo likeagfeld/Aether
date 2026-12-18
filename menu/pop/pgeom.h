@@ -21,9 +21,13 @@ extern const om_pbox om_pd_box[PB_N];
 /* a footer: hints from the left (a badge icon or none, its label), one right-aligned */
 typedef struct { const om_icon *ic; const char *label; } om_pd_hint;
 typedef struct { const om_pd_hint *left; uint8_t n; om_pd_hint right; } om_pd_footer;
-enum { PF_CHEAT_LIST, PF_CHEAT_LIST_SAVE, PF_CHEAT_CODES, PF_CHEAT_NAME, PF_CHEAT_CODE, PF_SAVE_LIST, PF_SAVE_LIST_B,
-       PF_SAVE_SETS, PF_SAVE_SETS_B, PF_SAVE_ACT, PF_SAVE_GAMES, PF_ABOUT, PF_N };
+enum { PF_CHEAT_LIST, PF_CHEAT_LIST_SAVE, PF_CHEAT_CODES, PF_CHEAT_NAME, PF_CHEAT_CODE, PF_CHEAT_VARS, PF_SAVE_LIST, PF_SAVE_LIST_B,
+       PF_SAVE_SETS, PF_SAVE_SETS_B, PF_SAVE_ACT, PF_SAVE_GAMES, PF_ABOUT, PF_IMP_PICK, PF_IMP_NONE, PF_IMP_RUN,
+       PF_IMP_DONE, PF_IMP_SCAN, PF_N };
 extern const om_pd_footer om_pd_footers[PF_N];
+/* the import's result rows (Manage saves > Import from Rings / Kai), IMPORT.TXT's counts in its order but kai/rings */
+#define OM_PD_IMP_N 8
+extern const char *const om_pd_imp_lab[OM_PD_IMP_N];
 /* the pixels a footer takes: badges (w + 3), labels, 9 px between hints, 4 px margins, the right one included */
 int om_pd_footer_w(const om_pd_footer *f);
 

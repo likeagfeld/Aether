@@ -4,6 +4,7 @@
 #include "om_fmt.h"
 #include "satiator.h"
 #include "sdwrite.h"
+#include "yield.h"
 
 static int pchar(char c) { return (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-'; }
 
@@ -38,7 +39,15 @@ uint32_t om_pgs_rings_slot(const char *n)
 }
 
 /* --- the scan --------------------------------------------------------------------------------------------------- */
-typedef struct { om_isc_row *r; uint32_t cap, n; om_isc_name *nm; uint32_t ncap; uint32_t *al, *st; } scan_t;
+typedef struct {
+    om_isc_row *r;
+    uint32_t cap, n;
+    om_isc_name *nm;
+    uint32_t ncap;
+    uint32_t *al, *st;
+    om_isc_prog_fn prog;
+    uint32_t done, total;                             /* listings made, listings known (prog) */
+} scan_t;
 
 static const char *alp(scan_t *s, const char *p)
 {
@@ -59,10 +68,15 @@ static int lst(scan_t *s, const char *p, uint32_t *files, uint32_t first, uint32
 {
     s_stat_t *st = (s_stat_t *)s->st;
     int len, rc;
+    uint32_t k = 0;
     *files = 0;
     if (nd) *nd = 0;
+    if (s->prog && s->prog(p, s->done, s->total)) return OM_ISC_E_STOP;
+    s->done++;
+    om_yield();                                       /* the caller's frame (yield.h): before each listing */
     if ((rc = s_opendir(alp(s, p))) < 0) return rc == -FR_NO_FILE || rc == -FR_NO_PATH ? 0 : OM_SDW_ERR(rc);
     while ((len = s_stat(NULL, st, 300)) > 0) {
+        if (!(++k & 15u)) om_yield_draw();            /* inside a listing: a frame, no SD command */
         st->name[len] = 0;
         if (st->name[0] == '.' && (!st->name[1] || (st->name[1] == '.' && !st->name[2]))) continue;
         if (st->attrib & AM_DIR) {
@@ -103,6 +117,10 @@ static int count_game(scan_t *s, const char *base, const char *name, uint32_t at
     int rc;
     strcpy(p, base); strcat(p, "/"); strcat(p, name);
     if ((rc = lst(s, p, total, at, &nd)) != 0) return rc;
+    for (k = 0; k < nd; k++) {                        /* its slot folders, known now */
+        const char *d = s->nm[at + k];
+        if (d[0] == '0' && d[1] >= '1' && d[1] <= '9' && !d[2]) s->total++;
+    }
     for (k = 0; k < nd; k++) {
         const char *d = s->nm[at + k];
         if (!(d[0] == '0' && d[1] >= '1' && d[1] <= '9' && !d[2])) continue;
@@ -114,17 +132,20 @@ static int count_game(scan_t *s, const char *base, const char *name, uint32_t at
 }
 
 int om_isc_scan(om_isc_row *rows, uint32_t cap, uint32_t *n, om_isc_name *names, uint32_t ncap, uint32_t *al,
-                uint32_t *st)
+                uint32_t *st, om_isc_prog_fn prog)
 {
     scan_t s;
     char pr[OM_GID_MAX + 1], f[OM_GID_MAX + 1];
     uint32_t nk, nr, i, j, c, ni;
     int rc;
     s.r = rows; s.cap = cap; s.n = 0; s.nm = names; s.ncap = ncap; s.al = al; s.st = st;
+    s.prog = prog; s.done = 0; s.total = 3;           /* /SAVES/BRAM, /SAVES/LATEST, /satiator-saves */
     *n = 0;
     if (ncap < 32) return OM_E_FULL;
     /* Kai: the game folders (names [0, nk)) */
     if ((rc = lst(&s, "/SAVES/BRAM", &c, 0, &nk)) != 0) return rc;
+    for (i = 0; i < nk; i++)
+        if (!om_pgs_imp_folder(names[i], f) && !strcmp(f, names[i])) s.total++;
     for (i = 0; i < nk; i++) {
         if (om_pgs_imp_folder(names[i], f) || strcmp(f, names[i])) continue;   /* not one of Kai's game folders */
         if ((rc = count_game(&s, "/SAVES/BRAM", names[i], nk, &c)) != 0) return rc;
@@ -135,6 +156,10 @@ int om_isc_scan(om_isc_row *rows, uint32_t cap, uint32_t *n, om_isc_name *names,
     add(&s, OM_ISC_GENERAL, c);
     /* Rings: the id folders and [SLOTnn]/<id> (names [0, nr), then each slot's ids after them) */
     if ((rc = lst(&s, "/satiator-saves", &c, 0, &nr)) != 0) return rc;
+    for (i = 0; i < nr; i++) {
+        uint32_t sl = om_pgs_rings_slot(names[i]);
+        if (sl ? sl <= 19 : !om_pgs_imp_folder(names[i], f) && !strchr(f, '[')) s.total++;
+    }
     for (i = 0; i < nr; i++) {
         uint32_t sl = om_pgs_rings_slot(names[i]);
         char p[256];
@@ -149,6 +174,8 @@ int om_isc_scan(om_isc_row *rows, uint32_t cap, uint32_t *n, om_isc_name *names,
         if (sl > 19) continue;
         strcpy(p, "/satiator-saves/"); strcat(p, names[i]);
         if ((rc = lst(&s, p, &c, nr, &ni)) != 0) return rc;
+        for (j = 0; j < ni; j++)
+            if (!om_pgs_imp_folder(names[nr + j], f) && !strchr(f, '[')) s.total++;
         for (j = 0; j < ni; j++) {
             char q[256];
             if (om_pgs_imp_folder(names[nr + j], f) || strchr(f, '[')) continue;
@@ -192,40 +219,6 @@ int om_isel_fmt(const om_isc_row *rows, uint32_t n, char *out, uint32_t cap, uin
     len = (uint32_t)(o - out);
     *crc = om_crc32(0, out, len);
     return (int)len;
-}
-
-static int hexv(const char *d, uint32_t *v)
-{
-    int k;
-    *v = 0;
-    for (k = 0; k < 8; k++) {
-        char c = d[k];
-        uint32_t x = c >= '0' && c <= '9' ? (uint32_t)(c - '0') : c >= 'A' && c <= 'F' ? (uint32_t)(c - 'A') + 10u : 99u;
-        if (x > 15) return 0;
-        *v = *v << 4 | x;
-    }
-    return !d[8];
-}
-
-int om_isel_check(const char *t, uint32_t len, const char *gid)
-{
-    uint32_t want, n = 0, i, lines = 0;
-    if (strncmp(gid, "SEL", 3) || !hexv(gid + 3, &want)) return OM_E_FIELD;
-    if (len < 9 || memcmp(t, "VMSEL1 ", 7) || t[len - 1] != '\n') return OM_E_FIELD;
-    for (i = 7; i < len && t[i] >= '0' && t[i] <= '9' && n < 10000u; i++) n = n * 10u + (uint32_t)(t[i] - '0');
-    if (i == 7 || i >= len || t[i] != '\n') return OM_E_FIELD;
-    for (i++; i < len; i++) {
-        uint32_t a = i;
-        while (i < len && t[i] != '\n') {
-            char c = t[i];
-            if (!(pchar(c) || c == '_')) return OM_E_FIELD;
-            i++;
-        }
-        if (i - a == 0 || i - a >= OM_ISC_KEY) return OM_E_FIELD;
-        lines++;
-    }
-    if (lines != n) return OM_E_FIELD;
-    return om_crc32(0, t, len) == want ? OM_OK : OM_E_CRC;
 }
 
 int om_isel_has(const char *t, uint32_t len, const char *key)

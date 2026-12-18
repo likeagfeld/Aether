@@ -36,7 +36,8 @@ int main(void)
     static const int cheats[] = { PB_HDR, PB_LIST_C, PB_SIDE_C, PB_FOOT };
     static const char *const tabs[3] = { "Console", "Cartridge", "Card" };
     static const char *const meters[][2] = { { "MANAGE SAVES", "8192 / 8192 blocks" }, { "MANAGE SAVES", "20 save sets" },
-                                             { "MANAGE SAVES", "300 saves" }, { "CHEATS", "Code slots 30 / 30" } };
+                                             { "MANAGE SAVES", "300 saves" }, { "CHEATS", "Code slots 30 / 30" },
+                                             { "IMPORT SAVES", "9999 of 9999 saves" } };
     int i, x;
     char d[12];
 
@@ -55,7 +56,7 @@ int main(void)
     CHECK(om_uf_height(&om_face_small) <= BX(PB_TABS)->y1 - BX(PB_TABS)->y0 + 2);
     CHECK(BX(PB_COVER)->x1 + 4 < BX(PB_LABEL)->x0);                /* the cover (tall or square) inside its box */
     /* the spaced label, and the widest meter right-aligned after it, 6 px apart */
-    for (i = 0; i < 4; i++) {
+    for (i = 0; i < 5; i++) {
         int lw = om_uf_width_tracked(&om_face_small, meters[i][0], OM_PD_TRACK8);
         CHECK(lw <= bw(PB_LABEL));
         x = BX(PB_LABEL)->x0 + lw + 6;
@@ -84,6 +85,22 @@ int main(void)
     }
     /* the side panel holds the options page: label, comment, up to 4 options, a 2-line hint */
     CHECK(2 + 8 * OM_PD_ROW_H <= BX(PB_SIDE_S)->y1 - BX(PB_SIDE_S)->y0 + 1);
+    /* the import: its result rows with a 5-digit count beside them, its side panel's fixed lines */
+    for (i = 0; i < OM_PD_IMP_N; i++) {
+        if (w(om_pd_imp_lab[i]) + 8 + w("99999") > bw(PB_LIST_S) - 12) printf("result too wide: %s\n", om_pd_imp_lab[i]);
+        CHECK(w(om_pd_imp_lab[i]) + 8 + w("99999") <= bw(PB_LIST_S) - 12);
+    }
+    CHECK(OM_PD_IMP_N <= OM_PD_SAVE_ROWS);
+    {
+        static const char *const side[] = { "192 of 192 games ticked", "65535 saves to copy", "Copies only.",
+                                            "First skipped:", "Card error, rc -12345" };
+        for (i = 0; i < 5; i++) {
+            if (w(side[i]) > bw(PB_SIDE_S) - OM_PD_SIDE_PAD) printf("side line too wide: %s\n", side[i]);
+            CHECK(w(side[i]) <= bw(PB_SIDE_S) - OM_PD_SIDE_PAD);
+        }
+        CHECK(om_uf_width_tracked(&om_face_small, "FROM RINGS / KAI", OM_PD_TRACK8) <= bw(PB_SIDE_S) - OM_PD_SIDE_PAD);
+        CHECK(om_uf_width_tracked(&om_face_small, "IMPORT STOPPED", OM_PD_TRACK8) <= bw(PB_SIDE_S) - OM_PD_SIDE_PAD);
+    }
     for (i = 0; i < PF_N; i++) {
         if (om_pd_footer_w(&om_pd_footers[i]) > bw(PB_FOOT)) printf("footer %d too wide: %d\n", i, om_pd_footer_w(&om_pd_footers[i]));
         CHECK(om_pd_footer_w(&om_pd_footers[i]) <= bw(PB_FOOT));

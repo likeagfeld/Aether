@@ -28,8 +28,9 @@ public class GamesDbTests
         Assert.Equal(b, RoundTrip(b));
     }
 
-    /// <summary>The full card DB this machine built (build/db/GAMES.DB), when present: 2,112 records and 28 aliases --
-    /// the sheet plus the libretro DAT's 183 (coverproject.py --libretro-dat; without it those are silently dropped).</summary>
+    /// <summary>The full card DB this machine built (build/db/GAMES.DB), when present: the sheet, the libretro DAT's 183
+    /// and the save tools make 2,112 records and 28 aliases (coverproject.py --libretro-dat; without it the DAT's are
+    /// silently dropped), plus one record per tools/data/gamesdb/extra_games.json row (3a35524), each its product's key.</summary>
     [SkippableFact]
     public void A_full_games_db_round_trips_when_this_machine_has_one()
     {
@@ -38,7 +39,12 @@ public class GamesDbTests
         var b = File.ReadAllBytes(p);
         Assert.True(b.Length <= GamesDb.ConsoleMax, $"{b.Length} B over the console's {GamesDb.ConsoleMax}");
         var db = GamesDb.Read(b);
-        Assert.True(db.Records.Count == 2112, $"{db.Records.Count} records, not 2,112: was it built with --libretro-dat build/thirdparty/libretro-saturn-redump.dat?");
+        var extra = JsonDocument.Parse(File.ReadAllText(Repo.P("tools/data/gamesdb/extra_games.json"))).RootElement
+            .GetProperty("games").EnumerateArray().Select(g => g.GetProperty("product").GetString()!).ToList();
+        int want = 2112 + extra.Count;
+        Assert.True(db.Records.Count == want, $"{db.Records.Count} records, not {want} (2,112 + {extra.Count} extra games): was it built with --libretro-dat build/thirdparty/libretro-saturn-redump.dat, after 3a35524 added extra_games.json?");
+        var keys = db.Records.Select(r => r.Key).ToHashSet();
+        foreach (var k in extra) Assert.Contains(k, keys);
         Assert.Equal(28, db.Aliases.Count);
         Assert.Equal(b, RoundTrip(b));
     }

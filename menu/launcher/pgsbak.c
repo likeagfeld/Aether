@@ -19,8 +19,6 @@ static const om_pgs_env *E;
 static uint32_t s_al[PATHMAX / 4];
 static uint32_t s_st[(300 + 4) / 4];
 static uint32_t s_io[(2048 + 4) / 4];                 /* a 2 KB read piece / header */
-static uint32_t s_esize[OM_PGS_ENTS];                 /* E->ents[i]'s file size (a listing) */
-static om_gen_scr s_gs;                               /* savegen.h's listing buffers */
 
 /* --- strings ---------------------------------------------------------------------------------------------------- */
 static char *cat(char *o, const char *s) { while (*s) *o++ = *s++; *o = 0; return o; }
@@ -128,12 +126,42 @@ void om_pgs_bar(char *out, uint32_t width, uint32_t done, uint32_t total)
 }
 static int absent(int rc) { return rc == -FR_NO_FILE || rc == -FR_NO_PATH; }
 static int sd_mkdir(const char *p) { int rc; om_yield(); rc = s_mkdir(al(p)); return rc == -FR_EXIST ? 0 : sd_rc(rc); }
-/* the folder chain this run last made (import speed, 2026-11-24): a folder made, or found, once in a run is not asked
- * for again -- every s_mkdir walks the card from its root. Reset at the start of each import. */
-static char s_made[PATHMAX];
+/* a folder's .BUP names and the records they hold (decoded headers); names of OM_PGS_FNAME or more are never ours */
+typedef struct { char file[DMAX][OM_PGS_FNAME]; char rec[DMAX][12]; uint32_t n; int scanned, over; } fold_t;
+typedef struct { char n[48][OM_PGS_FNAME]; uint32_t c; } bl_t;   /* a folder's .BUP names (place_high) */
+/* the versions imported into _GENERAL (Kai's LATEST), never loaded -- recorded on
+ * GENLIST.TXT's "I <id> ..." line, so the general set's next archive keeps one that differs from the console's as an
+ * alternate (pgsrun.c cand_act) even with no "R" list */
+#define GIMP_MAX 128u
+/* the name lists: Kai's and Rings' folders, Aether's own (import_all) */
+#define NKA 384u
+#define NRB 192u
+#define NRC 192u
+#define NVV 256u
+/* the import's work tables in one block: om_pgs_import's own (static; its name pool in the arena's backup-library
+ * buffers, which an import makes no BUP call with), or om_pgs_import_pick's caller's, pool included (pgsbak.h:
+ * POPUP.BIN keeps them out of its .bss, and the backup library the save manager initialized is never touched) */
+typedef struct {
+    fold_t dst, q, alt;                               /* alt: a slot's ALT/ (fix I8) */
+    char skip[4096];                                  /* every save file left out: "skipped <why> <path>" lines */
+    bl_t a, b;                                        /* hs_match */
+    uint32_t esize[OM_PGS_ENTS];                      /* E->ents[i]'s file size (a listing) */
+    uint32_t gimp[GIMP_MAX];                          /* the _GENERAL versions this run (genlist_add) */
+    char conf_alt[PATHMAX];                           /* the set's ALT/ a high slot's conflict goes to (fix I8) */
+    char made[PATHMAX];                               /* the folder chain this run last made (mkdirs) */
+    char first[PATHMAX];                              /* om_pgs_import_first_skip's */
+    om_gen_scr gs;                                    /* savegen.h's listing buffers */
+    char (*pool)[NAMEW];                              /* NKA + NRB + NRC + NVV names */
+} imp_w;
+_Static_assert(sizeof(imp_w) % 4u == 0, "the pool after the tables stays 4-aligned");
+_Static_assert(sizeof(imp_w) + (NKA + NRB + NRC + NVV) * NAMEW <= OM_PGS_IMP_WORK, "pgsbak.h OM_PGS_IMP_WORK");
+static imp_w *W;
+
+/* the folder chain this run last made (import speed, 2026-11-24, W->made): a folder made, or found, once in a run is
+ * not asked for again -- every s_mkdir walks the card from its root. Reset at the start of each import. */
 static int made(const char *t, uint32_t i)
-{   /* t (i chars) is s_made or one of its parent folders */
-    return !strncmp(s_made, t, i) && (s_made[i] == '/' || !s_made[i]);
+{   /* t (i chars) is W->made or one of its parent folders */
+    return !strncmp(W->made, t, i) && (W->made[i] == '/' || !W->made[i]);
 }
 static int mkdirs(const char *abs)
 {   /* every folder of "/aether/SAVES/..." from SAVES down */
@@ -148,7 +176,7 @@ static int mkdirs(const char *abs)
             if (made(t, i)) continue;
             if ((rc = sd_mkdir(t)) != 0) return rc;
         }
-    memcpy(s_made, abs, n + 1);
+    memcpy(W->made, abs, n + 1);
     return 0;
 }
 static int is_ext(const char *n, const char *ext)  /* ext: ".bup" lower case */
@@ -224,23 +252,22 @@ static int same_rec(const char *pa, const uint8_t *ha, const char *pb, const uin
  * IMPORT (on request only; Kai's and Rings' copies of one game merged, newest intact wins)
  * ================================================================================================================= */
 static om_pgs_imp *RI;
-/* the picked games (IMPORT.SEL, impscan.h), or NULL: every game */
+/* the picked games (om_pgs_import_pick: IMPORT.SEL's form, impscan.h), or NULL: every game */
 static const char *s_selt;
 static uint32_t s_sell;
 static int picked(const char *key) { return !s_selt || om_isel_has(s_selt, s_sell, key); }
-/* every save file left out is counted and named: "skipped <why> <path>" lines for IMPORT.TXT */
-static char s_skip[4096];
+/* every save file left out is counted and named for IMPORT.TXT (W->skip) */
 static uint32_t s_nskip, s_skipmore;
 static uint8_t s_alt_mode;                            /* merge_class into an ALT/ folder (Rings [SLOT10-19], all full) */
 static void skip_line(const char *why, const char *path, uint32_t n)
 {
     uint32_t a = (uint32_t)strlen(why), b = (uint32_t)strlen(path);
     RI->skipped = (uint16_t)(RI->skipped + n);
-    if (s_nskip + a + b + 24 >= sizeof s_skip) { s_skipmore += n; return; }
-    s_nskip = (uint32_t)(cat(cat(cat(cat(s_skip + s_nskip, "skipped "), why), " "), path) - s_skip);
-    if (n != 1) s_nskip = (uint32_t)(cat_u(cat(s_skip + s_nskip, " x"), n, 1) - s_skip);
-    s_skip[s_nskip++] = '\n';
-    s_skip[s_nskip] = 0;
+    if (s_nskip + a + b + 24 >= sizeof W->skip) { s_skipmore += n; return; }
+    s_nskip = (uint32_t)(cat(cat(cat(cat(W->skip + s_nskip, "skipped "), why), " "), path) - W->skip);
+    if (n != 1) s_nskip = (uint32_t)(cat_u(cat(W->skip + s_nskip, " x"), n, 1) - W->skip);
+    W->skip[s_nskip++] = '\n';
+    W->skip[s_nskip] = 0;
 }
 static void skip_file(const char *path, const char *why) { skip_line(why, path, 1); }
 
@@ -305,20 +332,12 @@ static int add_src(void *ctx, const char *nm, int len, int isdir, uint32_t size)
     if ((uint32_t)len >= OM_PGS_ENAME || s->n >= OM_PGS_ENTS) { s->over++; return 0; }
     memcpy(E->ents[s->n].name, nm, (uint32_t)len + 1);
     E->ents[s->n].isdir = s->tag;
-    s_esize[s->n] = size;
+    W->esize[s->n] = size;
     s->n++;
     return 0;
 }
 
-/* a folder's .BUP names and the records they hold (decoded headers); names of OM_PGS_FNAME or more are never ours */
-typedef struct { char file[DMAX][OM_PGS_FNAME]; char rec[DMAX][12]; uint32_t n; int scanned, over; } fold_t;
-static fold_t s_dst, s_q, s_alt;                     /* s_alt: a slot's ALT/ (fix I8) */
-static char s_conf_alt[PATHMAX];
-/* the versions imported into _GENERAL (Kai's LATEST), never loaded -- recorded on
- * GENLIST.TXT's "I <id> ..." line, so the general set's next archive keeps one that differs from the console's as an
- * alternate (pgsrun.c cand_act) even with no "R" list */
-#define GIMP_MAX 128u
-static uint32_t s_gimp[GIMP_MAX], s_ngimp;
+static uint32_t s_ngimp;                              /* W->gimp's */
 static uint8_t s_gen_imp;
 static void gimp_note(const char *path)
 {   /* path's version id (it decodes: a winner of merge_class) */
@@ -329,8 +348,8 @@ static void gimp_note(const char *path)
     nm[11] = 0;
     if (!om_bup_name_norm(nm, nm)) return;
     id = om_pgs_rec_id(nm, get32(E->rec + 0x28), get32(E->rec + 0x2C), om_crc32(0, E->rec + OM_BUP_HDR, len - OM_BUP_HDR));
-    for (k = 0; k < s_ngimp && s_gimp[k] != id; k++) ;
-    if (k == s_ngimp) s_gimp[s_ngimp++] = id;
+    for (k = 0; k < s_ngimp && W->gimp[k] != id; k++) ;
+    if (k == s_ngimp) W->gimp[s_ngimp++] = id;
 }
 static int add_fold(void *ctx, const char *nm, int len, int isdir, uint32_t size)
 {
@@ -490,12 +509,12 @@ static int merge_slot(const char *dest, uint32_t slot, const srcf *src, uint32_t
         e->win = 0;
         jp(p, src[e->isdir - 1].path, e->name);
         if ((rc = read_head(p, 0, OM_BUP_HDR)) != 0) { if (rc == OM_E_SHORT) { skip_file(p, "not-a-save"); continue; } return rc; }
-        if (om_bup_decode_hdr((const uint8_t *)s_io, s_esize[i], &d)) { skip_file(p, "not-a-save"); continue; }
+        if (om_bup_decode_hdr((const uint8_t *)s_io, W->esize[i], &d)) { skip_file(p, "not-a-save"); continue; }
         if (om_pgs_reserved(d.name)) { skip_file(p, "reserved"); continue; }
         memcpy(e->hdr, s_io, OM_BUP_HDR);
         /* a save over 32 KB (a cartridge or floppy save) cannot go into the
          * internal memory: class 2, copied cart-only into the folder's CART sub-folder, which no load reads */
-        e->win = (uint8_t)(s_esize[i] + 4u > OM_PGS_REC ? 2 : 1);
+        e->win = (uint8_t)(W->esize[i] + 4u > OM_PGS_REC ? 2 : 1);
     }
     {
         char *o = cat(cat(dst, "/aether/"), dest), *o2 = cat(cat(qd, "/aether/" OM_PGS_QUAR "/IMPORT/"), dest + 6);
@@ -508,12 +527,12 @@ static int merge_slot(const char *dest, uint32_t slot, const srcf *src, uint32_t
          * only -- nothing on the card is written over */
         char cur[PATHMAX];
         uint32_t g;
-        if ((rc = om_gen_cur(dst, cur, &g, &s_gs)) != 0) return rc;
+        if ((rc = om_gen_cur(dst, cur, &g, &W->gs)) != 0) return rc;
         if (alt == 1) cat(cur + strlen(cur), "/ALT");   /* kept as alternates (never loaded) */
         s_alt_mode = (uint8_t)alt;                  /* 2 (fix I8): a conflict goes to this set's ALT/, never dropped */
-        strcpy(s_conf_alt, cur);
-        cat(s_conf_alt + strlen(s_conf_alt), "/ALT");
-        s_alt.scanned = 0;
+        strcpy(W->conf_alt, cur);
+        cat(W->conf_alt + strlen(W->conf_alt), "/ALT");
+        W->alt.scanned = 0;
         rc = merge_class(1, cur, qd, src, s.n);
         s_alt_mode = 0;
         if (rc) return rc;
@@ -532,7 +551,7 @@ static int merge_class(uint8_t cls, const char *dst, const char *qd, const srcf 
     uint32_t i, k, len;
     int rc;
     struct { uint32_t n; } s = { ns };
-    s_dst.scanned = s_q.scanned = 0;
+    W->dst.scanned = W->q.scanned = 0;
     for (i = 0; i < s.n; i++) {                       /* each record once: the group of i, if i leads it */
         om_pgs_ent *w;
         char nm[12];
@@ -561,33 +580,33 @@ static int merge_class(uint8_t cls, const char *dst, const char *qd, const srcf 
             jp(q, src[l->isdir - 1].path, l->name);
             if ((same = same_rec(p, w->hdr, q, l->hdr)) < 0) return same;
             if (same) continue;
-            if (!s_q.scanned && (rc = fold_scan(&s_q, qd)) != 0) return rc;
-            if (s_q.over) { skip_file(q, "quarantine-full"); continue; }    /* the loser stays where it is (its source) */
-            for (qi = fold_find(&s_q, nm), same = 0; qi >= 0 && !same; qi = fold_find_from(&s_q, nm, (uint32_t)qi + 1)) {
+            if (!W->q.scanned && (rc = fold_scan(&W->q, qd)) != 0) return rc;
+            if (W->q.over) { skip_file(q, "quarantine-full"); continue; }    /* the loser stays where it is (its source) */
+            for (qi = fold_find(&W->q, nm), same = 0; qi >= 0 && !same; qi = fold_find_from(&W->q, nm, (uint32_t)qi + 1)) {
                 char r2[PATHMAX];                     /* already there, the same version: an earlier run */
                 uint8_t h2[OM_BUP_HDR];
-                jp(r2, qd, s_q.file[qi]);
+                jp(r2, qd, W->q.file[qi]);
                 if ((rc = read_head(r2, 0, OM_BUP_HDR)) != 0) return rc;
                 memcpy(h2, s_io, OM_BUP_HDR);
                 if ((same = same_rec(q, l->hdr, r2, h2)) < 0) return same;
             }
             if (same) continue;
             if (stop()) return OM_PGS_E_CANCEL;
-            if (cls == 2) rc = put_big(&s_q, qd, nm, q, llen);
-            else if ((rc = read_rec(q, s_esize[k], &len)) == 0) rc = put_new(&s_q, qd, nm, len);
+            if (cls == 2) rc = put_big(&W->q, qd, nm, q, llen);
+            else if ((rc = read_rec(q, W->esize[k], &len)) == 0) rc = put_new(&W->q, qd, nm, len);
             if (rc) return rc;
             RI->older++;
         }
         /* the winner */
-        if (!s_dst.scanned && (rc = fold_scan(&s_dst, dst)) != 0) return rc;
-        if (s_dst.over) { skip_file(p, "destination-full"); continue; }   /* over 256 saves: not touched */
+        if (!W->dst.scanned && (rc = fold_scan(&W->dst, dst)) != 0) return rc;
+        if (W->dst.over) { skip_file(p, "destination-full"); continue; }   /* over 256 saves: not touched */
         {
             int same = 0, any = 0, qi;
-            for (qi = fold_find(&s_dst, nm); qi >= 0 && !same; qi = fold_find_from(&s_dst, nm, (uint32_t)qi + 1)) {
+            for (qi = fold_find(&W->dst, nm); qi >= 0 && !same; qi = fold_find_from(&W->dst, nm, (uint32_t)qi + 1)) {
                 char r2[PATHMAX];
                 uint8_t h2[OM_BUP_HDR];
                 any = 1;
-                jp(r2, dst, s_dst.file[qi]);
+                jp(r2, dst, W->dst.file[qi]);
                 if ((rc = read_head(r2, 0, OM_BUP_HDR)) != 0) return rc;
                 memcpy(h2, s_io, OM_BUP_HDR);
                 if ((same = same_rec(p, w->hdr, r2, h2)) < 0) return same;
@@ -595,19 +614,19 @@ static int merge_class(uint8_t cls, const char *dst, const char *qd, const srcf 
             if (same) { RI->present++; gimp_note(p); continue; }
             if (any && s_alt_mode == 2) {           /* fix I8: a high slot's conflicting save -> ALT/, never dropped */
                 int qi2, in_alt = 0;
-                if (!s_alt.scanned && (rc = fold_scan(&s_alt, s_conf_alt)) != 0) return rc;
-                for (qi2 = fold_find(&s_alt, nm); qi2 >= 0 && !in_alt; qi2 = fold_find_from(&s_alt, nm, (uint32_t)qi2 + 1)) {
+                if (!W->alt.scanned && (rc = fold_scan(&W->alt, W->conf_alt)) != 0) return rc;
+                for (qi2 = fold_find(&W->alt, nm); qi2 >= 0 && !in_alt; qi2 = fold_find_from(&W->alt, nm, (uint32_t)qi2 + 1)) {
                     char r2[PATHMAX];
                     uint8_t h2[OM_BUP_HDR];
-                    jp(r2, s_conf_alt, s_alt.file[qi2]);
+                    jp(r2, W->conf_alt, W->alt.file[qi2]);
                     if ((rc = read_head(r2, 0, OM_BUP_HDR)) != 0) return rc;
                     memcpy(h2, s_io, OM_BUP_HDR);
                     if ((in_alt = same_rec(p, w->hdr, r2, h2)) < 0) return in_alt;
                 }
                 if (in_alt) { RI->present++; continue; }
                 if (stop()) return OM_PGS_E_CANCEL;
-                if ((rc = read_rec(p, s_esize[best], &len)) != 0) return rc;
-                if ((rc = put_new(&s_alt, s_conf_alt, nm, len)) != 0) return rc;
+                if ((rc = read_rec(p, W->esize[best], &len)) != 0) return rc;
+                if ((rc = put_new(&W->alt, W->conf_alt, nm, len)) != 0) return rc;
                 RI->alternates++;
                 continue;
             }
@@ -615,12 +634,12 @@ static int merge_class(uint8_t cls, const char *dst, const char *qd, const srcf 
         }
         if (stop()) return OM_PGS_E_CANCEL;
         if (cls == 2) {                               /* cart-only: copied in pieces, whatever its size */
-            if ((rc = put_big(&s_dst, dst, nm, p, wlen)) != 0) return rc;
+            if ((rc = put_big(&W->dst, dst, nm, p, wlen)) != 0) return rc;
             RI->cart++;
             continue;
         }
-        if ((rc = read_rec(p, s_esize[best], &len)) != 0) return rc;
-        if ((rc = put_new(&s_dst, dst, nm, len)) != 0) return rc;
+        if ((rc = read_rec(p, W->esize[best], &len)) != 0) return rc;
+        if ((rc = put_new(&W->dst, dst, nm, len)) != 0) return rc;
         gimp_note(p);
         if (s_alt_mode == 1) RI->alternates++;
         else if (src[w->isdir - 1].kai) RI->kai++; else RI->rings++;
@@ -629,11 +648,7 @@ static int merge_class(uint8_t cls, const char *dst, const char *qd, const srcf 
     return 0;
 }
 
-/* name lists in the arena's backup-library buffers (unused by an import: it makes no BUP call) */
-#define NKA 384u
-#define NRB 192u
-#define NRC 192u
-#define NVV 256u
+/* om_pgs_import's name pool: the arena's backup-library buffers */
 #ifdef __sh__
 _Static_assert((NKA + NRB + NRC + NVV) * NAMEW <= OM_BRAM_LIB_BYTES + OM_BRAM_WORK_BYTES, "the import's name lists");
 #endif
@@ -653,7 +668,6 @@ static void product_of(const char *f, char out[OM_GID_MAX + 1])
  * Hardware 2026-11-25 (Policenauts, Panzer Dragoon Saga: their only saves in Rings' [SLOT19]): a game with no saves
  * in any of its 10 slots gets the high slot in slot 0, the slot a launch uses by default (the Slot row's 0) -- in
  * slot 1 no launch the user had not set up found it, and the game offered only "New game". */
-typedef struct { char n[48][OM_PGS_FNAME]; uint32_t c; } bl_t;
 static int bl_ent(void *ctx, const char *nm, int len, int isdir, uint32_t size)
 {
     bl_t *b = (bl_t *)ctx;
@@ -697,16 +711,16 @@ static int match_set(const bl_t *x, const char *xd, const bl_t *y, const char *y
 }
 static int hs_match(const char *dir, const char *src, uint32_t *ndir)
 {
-    static bl_t a, b;
+    bl_t *a = &W->a, *b = &W->b;
     int rc, m = 0;
-    a.c = b.c = 0;
-    if ((rc = list(src, bl_ent, &a)) != 0) return rc;
-    if ((rc = list(dir, bl_ent, &b)) != 0) return rc;
-    *ndir = b.c;
-    if (a.c && (rc = match_set(&a, src, &b, dir)) < 0) return rc;
-    if (a.c && rc) m |= HS_SRC_IN_DIR;
-    if (b.c && (rc = match_set(&b, dir, &a, src)) < 0) return rc;
-    if (b.c && rc) m |= HS_DIR_IN_SRC;
+    a->c = b->c = 0;
+    if ((rc = list(src, bl_ent, a)) != 0) return rc;
+    if ((rc = list(dir, bl_ent, b)) != 0) return rc;
+    *ndir = b->c;
+    if (a->c && (rc = match_set(a, src, b, dir)) < 0) return rc;
+    if (a->c && rc) m |= HS_SRC_IN_DIR;
+    if (b->c && (rc = match_set(b, dir, a, src)) < 0) return rc;
+    if (b->c && rc) m |= HS_DIR_IN_SRC;
     return m;
 }
 static int place_high(const char *dest, const srcf *h)
@@ -718,7 +732,7 @@ static int place_high(const char *dest, const srcf *h)
     for (k = 0; k < 10; k++) {                       /* a slot that is this high slot's already, else the first empty */
         cat(cat(sd, "/aether/"), dest);
         if (order[k]) { char *o = cat(sd + strlen(sd), "/0"); *o++ = (char)('0' + order[k]); *o = 0; }
-        if ((rc = om_gen_cur(sd, cur, &g, &s_gs)) != 0) return rc;
+        if ((rc = om_gen_cur(sd, cur, &g, &W->gs)) != 0) return rc;
         if ((rc = hs_match(cur, h->path, &nd)) < 0) return rc;
         if (rc) return merge_slot(dest, order[k], h, 1, 0, 2);
         if (!nd && empty < 0) empty = order[k];
@@ -726,7 +740,7 @@ static int place_high(const char *dest, const srcf *h)
     }
     if (!used) empty = 0;                            /* no saves in any slot: slot 0, the launch's default */
     cat(cat(sd, "/aether/"), dest);
-    if ((rc = om_gen_cur(sd, cur, &g, &s_gs)) != 0) return rc;
+    if ((rc = om_gen_cur(sd, cur, &g, &W->gs)) != 0) return rc;
     cat(cur + strlen(cur), "/ALT");
     if ((rc = hs_match(cur, h->path, &nd)) < 0) return rc;
     if (!(rc & HS_SRC_IN_DIR) && empty >= 0) return merge_slot(dest, (uint32_t)empty, h, 1, 0, 2);
@@ -854,7 +868,7 @@ static int first_of(const char *P, uint32_t list_i, uint32_t idx)
     return 1;
 }
 
-/* GENLIST.TXT (pgsrun.h OM_PGS_GENLIST): its "R"/"A" lines kept, the "I" line = the old one plus s_gimp (a state file,
+/* GENLIST.TXT (pgsrun.h OM_PGS_GENLIST): its "R"/"A" lines kept, the "I" line = the old one plus W->gimp (a state file,
  * replaced with om_sdw_replace; a cut before it: the next import notes the same versions as present) */
 static int genlist_add(void)
 {
@@ -876,15 +890,15 @@ static int genlist_add(void)
                     char c = (char)E->rec[k + 1 + j];
                     v = v << 4 | (uint32_t)(c >= 'A' ? c - 'A' + 10 : c - '0');
                 }
-                for (t = 0; t < s_ngimp && s_gimp[t] != v; t++) ;
-                if (t == s_ngimp) s_gimp[s_ngimp++] = v;
+                for (t = 0; t < s_ngimp && W->gimp[t] != v; t++) ;
+                if (t == s_ngimp) W->gimp[s_ngimp++] = v;
             }
         i++;
     }
     o[n++] = 'I';
     for (i = 0; i < s_ngimp; i++, ids++) {
         o[n++] = ' ';
-        for (k = 0; k < 8; k++) o[n++] = (uint8_t)hx[(s_gimp[i] >> (28 - 4 * k)) & 15u];
+        for (k = 0; k < 8; k++) o[n++] = (uint8_t)hx[(W->gimp[i] >> (28 - 4 * k)) & 15u];
     }
     o[n++] = '\n';
     if ((rc = sd_mkdir("/aether/SAVES")) != 0) return rc;
@@ -893,7 +907,7 @@ static int genlist_add(void)
 
 static int import_all(void)
 {
-    char (*pool)[NAMEW] = (char (*)[NAMEW])E->lib;
+    char (*pool)[NAMEW] = W->pool;
     char d[OM_GID_MAX + 1], f[OM_GID_MAX + 1];
     uint32_t i, k, slot;
     int rc;
@@ -984,16 +998,17 @@ static int import_all(void)
 }
 
 static int summary(om_pgs_imp *r);
-int om_pgs_import(const om_pgs_env *e, om_pgs_imp *r, char notice[OM_PGS_NOTICE])
+static int import_run(const om_pgs_env *e, imp_w *w, om_pgs_imp *r, char notice[OM_PGS_NOTICE])
 {
     int rc;
     E = e;
+    W = w;
     RI = r;
     memset(r, 0, sizeof *r);
-    s_made[0] = 0;
+    W->made[0] = 0;
     memset(&s_pg, 0, sizeof s_pg);
     s_nskip = s_skipmore = 0;
-    s_skip[0] = 0;
+    W->skip[0] = 0;
     notice[0] = 0;
     r->ran = 1;
     rc = import_all();
@@ -1011,6 +1026,26 @@ int om_pgs_import(const om_pgs_env *e, om_pgs_imp *r, char notice[OM_PGS_NOTICE]
         return 0;
     }
     return 0;
+}
+
+static imp_w s_w;
+int om_pgs_import(const om_pgs_env *e, om_pgs_imp *r, char notice[OM_PGS_NOTICE])
+{
+    s_w.pool = (char (*)[NAMEW])e->lib;
+    return import_run(e, &s_w, r, notice);
+}
+
+int om_pgs_import_pick(const om_pgs_env *e, void *work, const char *sel, uint32_t len, om_pgs_imp *r,
+                       char notice[OM_PGS_NOTICE])
+{
+    imp_w *w = (imp_w *)work;
+    int rc;
+    w->pool = (char (*)[NAMEW])(void *)(w + 1);
+    s_selt = sel;
+    s_sell = len;
+    rc = import_run(e, w, r, notice);
+    s_selt = 0;
+    return rc;
 }
 
 /* IMPORT.TXT: the counts, then every skipped save named (24c) */
@@ -1031,7 +1066,7 @@ static int summary(om_pgs_imp *r)
         {   /* line 1, then every skipped save named (24c) */
             uint32_t n = (uint32_t)strlen(line);
             memcpy(E->rec, line, n);
-            memcpy(E->rec + n, s_skip, s_nskip);
+            memcpy(E->rec + n, W->skip, s_nskip);
             n += s_nskip;
             if (s_skipmore) {
                 n = (uint32_t)(cat_u(cat((char *)E->rec + n, "skipped-more "), s_skipmore, 1) - (char *)E->rec);
@@ -1044,49 +1079,21 @@ static int summary(om_pgs_imp *r)
     return rc;
 }
 
-/* the import of the games the picker ticked: IMPORT.SEL checked against the hand-off's gid ("SEL<crc>") --
- * absent, damaged or stale: nothing is imported (r->rc, notice) -- then removed (a state file), so it is never used
- * twice */
-static uint32_t s_selbuf[(4096 + 4) / 4];
-int om_pgs_import_sel(const om_pgs_env *e, const char *gid, om_pgs_imp *r, char notice[OM_PGS_NOTICE])
-{
-    uint32_t len = 0;
-    int rc;
-    E = e;
-    rc = om_sdw_read_file(OM_ISC_SEL_PATH, (uint8_t *)s_selbuf, sizeof s_selbuf, &len);
-    if (!rc) rc = om_isel_check((const char *)s_selbuf, len, gid);
-    if (rc) {
-        memset(r, 0, sizeof *r);
-        r->ran = 1;
-        r->rc = rc;
-        strcpy(notice, "IMPORT LIST IS STALE: NOTHING COPIED");
-        return 0;
-    }
-    s_selt = (const char *)s_selbuf;
-    s_sell = len;
-    om_pgs_import(e, r, notice);
-    s_selt = 0;
-    {   /* used: removed with its ".NEW" (sdwrite.h) */
-        char q[PATHMAX];
-        cat(cat(q, OM_ISC_SEL_PATH), ".NEW");
-        rc = s_unlink(al(q));
-        rc = s_unlink(al(OM_ISC_SEL_PATH));
-        (void)rc;
-    }
-    return 0;
-}
-
 const char *om_pgs_import_first_skip(void)
 {   /* "skipped <why> <path>" -> <path> */
-    static char t[PATHMAX];
-    const char *a = s_skip, *b;
+    char *t;
+    const char *a, *b;
     uint32_t n;
+    if (!W) return "";
+    t = W->first;
     t[0] = 0;
-    if (!s_nskip || !(a = strchr(a, ' ')) || !(a = strchr(a + 1, ' '))) return t;
+    if (!s_nskip) return t;
+    a = W->skip;
+    if (!(a = strchr(a, ' ')) || !(a = strchr(a + 1, ' '))) return t;
     a++;
     b = strchr(a, '\n');
     n = b ? (uint32_t)(b - a) : (uint32_t)strlen(a);
-    if (n >= sizeof t) n = sizeof t - 1;
+    if (n >= sizeof W->first) n = sizeof W->first - 1;
     memcpy(t, a, n);
     t[n] = 0;
     return t;

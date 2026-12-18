@@ -10,7 +10,13 @@
 
 #define OM_CWX_AVAILABLE 1   /* the launcher has the CWX boot (D-CWX: Kai's self-loader, no S5 dependency) */
 
-enum { OM_LWHY_USER, OM_LWHY_GLOBAL, OM_LWHY_DB, OM_LWHY_DEFAULT, OM_LWHY_NOCWX };
+enum { OM_LWHY_USER, OM_LWHY_GLOBAL, OM_LWHY_DB, OM_LWHY_DEFAULT, OM_LWHY_NOCWX, OM_LWHY_SET };
+/* 0.2 (2026-11-30): a menu-only hint, never in GAMES.DB (om_loader_db_hint reads only OM_LH_NONE..OM_LH_BAD): a disc of
+ * a multi-disc set (LIBRARY.IDX set id, discset.h OM_LIB_SET) whose database says nothing runs JHL, "JHL (multi-disc)"
+ * -- the card build's set rule (tools/omsat/compat.py decide) needs a GAMES.DB record (Playboy Karaoke Collection
+ * T-2305G, The Sacred Pools SG0000000 have none) */
+#define OM_LH_SET 4u
+uint8_t om_loader_set_hint(uint8_t db_hint, int in_set);   /* OM_LH_SET for OM_LH_NONE in a set, else db_hint */
 typedef struct { uint8_t loader, why, bad; } om_loader_choice;   /* bad: the database says both loaders fail */
 /* per_game / global: OM_LDR_* (settings.h), OM_LDR_AUTO = no choice; db_hint: OM_LH_* */
 om_loader_choice om_loader_pick(uint8_t per_game, uint8_t global, uint8_t db_hint, int cwx_available);

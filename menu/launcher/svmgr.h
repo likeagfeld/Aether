@@ -86,4 +86,16 @@ int om_sv_set_loaded(om_sv *v, uint32_t si);
  * it equals the newest generation (nothing written). 0 or a refusal / error. */
 int om_sv_backup_all(om_sv *v, uint32_t *seq, int *same);
 const char *om_sv_why(int r);
+#ifdef OM_SV_POPUP
+/* 2026-11-27, Format (POPUP.BIN only): 1 = dev (OM_SV_CON, or OM_SV_CART with a usable console memory) answered
+ * unformatted at the open -- it holds no save, so formatting it loses nothing. om_sv_format formats it only then (and
+ * bram.c only while BUP_Stat still says so), then reads the devices again: the tab shows it empty. 0, OM_SVR_BAD when
+ * it is not unformatted, or a backup-library error. */
+int om_sv_unformatted(const om_sv *v, int dev);
+int om_sv_format(om_sv *v, int dev);
+/* 2026-11-27, a game folder GAMES.DB cannot name: the record name of the first save in its current set (savegen.h),
+ * '_' and ' ' trimmed at both ends ("_DEATHTANK_" -> "DEATHTANK"), so the folder reads "DEATHTANK (CD0000001)", never
+ * a bare code. 0, or OM_SVR_BAD (no save there, or none that reads). */
+int om_sv_folder_hint(om_sv *v, const char *folder, char out[12]);
+#endif
 #endif

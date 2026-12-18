@@ -105,8 +105,9 @@ def test_compat_rows_land_on_the_key_the_matcher_gives_the_disc():
     data, n = compat.fill_compat(db, compat.load(LOADER, None))
     recs = {r.key: r for r in gamesdb.read_gamesdb(data)[0]}
     assert recs["GS-9076"].loader_hint == 1
-    assert recs["81307"].loader_hint == 1 and recs["81307"].compat_regions & 4
-    assert recs["MK81307-50"].loader_hint == 1 and recs["MK81307-50"].compat_regions & 8
+    # 2026-11-30: our own rows (area "*") make the mask 0, which every area passes
+    assert recs["81307"].loader_hint == 1 and (not recs["81307"].compat_regions or recs["81307"].compat_regions & 4)
+    assert recs["MK81307-50"].loader_hint == 1 and         (not recs["MK81307-50"].compat_regions or recs["MK81307-50"].compat_regions & 8)
 
 
 @pytest.mark.skipif(not GAMESDB.is_file(), reason="build/db/GAMES.DB not built on this machine")
@@ -196,3 +197,56 @@ def test_override_source_is_the_neutral_name():
     own = [g for g in games if "source" in g]
     assert own and all(g["source"].startswith(compat.OVERRIDE_SOURCE) for g in own)
     assert "VibeMenu" not in LOADER.read_text(encoding="utf-8")
+
+
+PDS_KEYS = (("81307", 4), ("MK81307-50", 8), ("GS-9076", 1), ("700-0012-PM", 8))
+
+
+def test_panzer_dragoon_saga_is_jhl_for_every_release_and_disc_area():
+    """2026-11-30 user decision, hardware-verified (cheats, In Game Reset and lid disc swaps all work under JHL): every
+    Panzer Dragoon Saga release defaults to JHL, "JHL (database)". Kai's rows carry the U/E/JT areas only, so a disc
+    with no area letters (the debug-menu build), a region-patched disc or the 700-0012-PM release read "CWX (auto)".
+    Our override rows (area "*") give each record mask 0, so the menu's region gate (om_gdb_compat) passes any disc."""
+    db = gamesdb.write_gamesdb([gamesdb.GameRecord(key=k, title_en="Panzer Dragoon Saga", region_flags=f)
+                                for k, f in PDS_KEYS], [], {}, 20261130)
+    recs = {r.key: r for r in gamesdb.read_gamesdb(compat.fill_compat(db, compat.load(LOADER, None))[0])[0]}
+    for k, _ in PDS_KEYS:
+        r = recs[k]
+        for area in (0, 1, 2, 4, 8, 16, 31):
+            gate = not r.compat_regions or r.compat_regions & area
+            assert (k, area, r.loader_hint if gate else 0) == (k, area, 1)
+
+
+def test_panzer_dragoon_saga_discs_take_our_override_row():
+    """Each disc of the set, whatever its area or IP CRC (discs 3 and 4 are in no Kai row), decides JHL by our row."""
+    src = [s for row in compat.load(LOADER, None).values() for s in row.src]
+    for product in ("MK-81307", "81307", "MK81307-50", "GS-9076", "700-0012-PM"):
+        for area in ("", "J", "U", "E", "JTUBKAEL"):
+            d = compat.Disc("x.cue", "k", gamesdb.region_flags_from(area), area, product, 0x1B12E623, True)
+            hint, how, row = compat.decide(d, src, 0)
+            assert (product, area, hint, how) == (product, area, 1, "override")
+            assert row.product in {k for k, _ in PDS_KEYS}
+
+
+def test_every_pad_note_reaches_the_card_whole():
+    """2026-11-30 hardware (Golden Axe - The Duel, USA): Launch Options' Pad note read "Use a standard pad: the 3D pad
+    sends it to the" -- the card stores at most NOTE_MAX (46) bytes (SPEC §5.3, Compat.cs NoteMax) and the 56-byte
+    warning_text was cut there, mid-sentence, for every place the menu shows it (the Pad row, the details card's
+    "PAD:" line, the pre-launch warning). Every confident note must fit, so what the card holds is the whole text."""
+    rows = json.loads(CTRL.read_text(encoding="utf-8"))
+    got = compat.load_controller(rows)
+    for row in rows:
+        if row.get("confidence") in compat._CONFIDENT:
+            for code in row["product_codes"]:
+                assert (code, got[compat.normalise(code)].note) == (code, row["warning_text"])
+
+
+def test_compat_filled_tells_a_raw_gamesdb_from_a_card_built_one(tmp_path):
+    """2026-11-30: a raw build/db/GAMES.DB copied onto a card (no card-build compat fill) showed Panzer Dragoon Saga as
+    "CWX (auto)". compat.filled() says whether the fill ran, so an install can refuse or warn."""
+    raw = _db(["MK-81045", "81307", "GS-9001"])
+    assert compat.filled(raw) is False
+    data, n = compat.fill_compat(raw, compat.load(LOADER, CTRL))
+    assert n and compat.filled(data) is True
+    if GAMESDB.is_file():
+        assert compat.filled(GAMESDB.read_bytes()) is False

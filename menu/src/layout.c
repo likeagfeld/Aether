@@ -93,7 +93,8 @@ const om_ui_text om_ui_fixed[] = {
     F("Reset to defaults", SMALL, OV_LABEL, FIT),
     F("Press A again", SMALL, OV_LABEL, FIT),
     F("Default \xE2\x80\xBA", SMALL, OV_VALUE, FIT),          /* Cheats: its value, then the arrow that opens it */
-    F("Needs CWX loader \xE2\x80\xBA", SMALL, OV_VALUE, FIT),
+    F("Cheats need CWX loader \xE2\x80\xBA", SMALL, OV_VALUE, FIT),   /* 0.2 (user wording); the longer JHL notices
+                                                                        * are marquees in 256 px slots (test_ovpages) */
     F("Default", SMALL, OV_VALUE, FIT),
     F("Ask", SMALL, OV_VALUE, FIT),
     F("Controls", TITLE, OV_TITLE, FIT),

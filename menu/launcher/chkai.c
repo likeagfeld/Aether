@@ -2,6 +2,7 @@
 #include <string.h>
 #include "chkai.h"
 #include "om_fmt.h"
+#include "igr.h"                                    /* OM_IGR_STAGE: the JHL place keeps clear of it */
 
 #define HW_LO   0x06000000u
 #define HW_HI   0x06100000u
@@ -9,7 +10,8 @@
 #define LW_HI   0x00300000u
 #define STUB    0x06002800u            /* igr.h OM_IGR_STUB .. OM_IGR_STUB_END */
 #define STUB_E  0x06002D48u
-#define LOW_E   0x06004000u            /* BIOS work area, vectors, the IGR guard, the dispatcher, stacks, the IP */
+#define LOW_E   0x06004000u            /* BIOS work area, vectors, the IGR guard, the dispatcher, stacks, the IP: no
+                                        * block or master goes here (a code may go past STUB_E: the IP's own code) */
 #define PLACE_LO 0x06000B00u           /* Kai's lowest location: just past the BIOS dispatcher table (0x06000900+4v) */
 #define STACKS_LO 0x06000D00u          /* the BIOS's slave and master stacks, up to the IP: the CWX tail and the security
                                         * code run on them, so no block goes there */
@@ -27,7 +29,7 @@ int om_chk_code_ok(uint32_t addr, uint8_t cmd)
         return OM_CHV_ODD;
     if (in(addr, OM_RES_BASE, STUB_E))
         return OM_CHV_BLOB;
-    if (in(addr, HW_LO, LOW_E))
+    if (in(addr, HW_LO, STUB_E))                    /* 0.2: was LOW_E; past the stub it is the game's IP */
         return OM_CHV_GUARD;
     return OM_CHV_OK;
 }
@@ -39,7 +41,7 @@ const char *om_chk_why(int v)
     case OM_CHV_CMD:   return "TYPE MUST BE 00, 01, 03 OR 0D";
     case OM_CHV_RANGE: return "NOT GAME RAM (06xxxxxx OR 002xxxxx)";
     case OM_CHV_ODD:   return "16-BIT CODE NEEDS AN EVEN ADDRESS";
-    case OM_CHV_GUARD: return "06000000-06003FFF IS BIOS/BOOT AREA";
+    case OM_CHV_GUARD: return "06000000-06002D47 IS BIOS/BOOT AREA";
     case OM_CHV_BLOB:  return "IN GAME RESET/CHEAT AREA, NOT GAME";
     default:           return "BAD CODE";
     }
@@ -64,6 +66,29 @@ uint16_t om_chk_master_opc(uint16_t value)
     return (value & 0xFFF0u) == 0xC300u ? value : (uint16_t)0xC305u;   /* trapa #0..15: the vector is value & 0xF */
 }
 
+uint32_t om_chk_jhl_place(const om_ch_file *f)
+{
+    uint32_t a, i, j, v;
+    if (!(f->flags & OM_CP_G_LOCJHL) || (a = om_chk_place(f->location)) == 0 || a == OM_RES_BASE)
+        return OM_RES_BASE;
+    if (over(a, OM_CHK_MAX, 0x06000000u, 0x06000400u) || over(a, OM_CHK_MAX, OM_IGR_STAGE, OM_IGR_STAGE_END)
+        || over(a, OM_CHK_MAX, OM_CHK_JHL_MASTER, OM_CHK_JHL_MASTER + 2u))
+        return OM_RES_BASE;                          /* the vectors and both guards, the hook's staging, the master */
+    for (i = 0; i < f->ncheats; i++) {               /* a code the launch arms may not write into the block */
+        const om_ch_cheat *c = &f->cheat[i];
+        if (!(c->flags & (OM_CH_ON | OM_CH_REQ)))
+            continue;
+        for (v = 0; v < (c->nvar ? c->nvar : 1u); v++) {
+            if (c->nvar && !om_ch_ticked(f, i, v))
+                continue;
+            for (j = 0; j < c->count; j++)
+                if (over(om_ch_code_of(f, i, v, j).addr, 2u, a, a + OM_CHK_MAX))
+                    return OM_RES_BASE;
+        }
+    }
+    return a;
+}
+
 uint32_t om_chk_cap(const om_ch_file *f)
 {
     uint32_t place = om_chk_place(f->location), kai = 4u * f->cache4;
@@ -72,12 +97,28 @@ uint32_t om_chk_cap(const om_ch_file *f)
     return kai;
 }
 
+/* is cheat c armed: a required one when any other is (any), else its own on flag */
+static int armed(const om_ch_cheat *c, int any)
+{
+    return (c->flags & OM_CH_REQ) ? any : (c->flags & OM_CH_ON) != 0;
+}
+
+static int any_on(const om_ch_file *f)
+{
+    uint32_t i;
+    for (i = 0; i < f->ncheats; i++)
+        if (armed(&f->cheat[i], 0) && f->cheat[i].count)
+            return 1;
+    return 0;
+}
+
 uint32_t om_chk_active(const om_ch_file *f)
 {
     uint32_t i, n = 0;
-    for (i = 0; i < f->ncheats; i++)
-        if (f->cheat[i].flags & OM_CH_ON)
-            n += f->cheat[i].count;
+    int any = any_on(f);
+    for (i = 0; i < f->ncheats; i++)                  /* a variant cheat: each ticked variant's codes */
+        if (armed(&f->cheat[i], any))
+            n += f->cheat[i].count * (f->cheat[i].nvar ? om_ch_nticked(f, i) : 1u);
     return n;
 }
 
@@ -101,49 +142,125 @@ static int master_ok(uint32_t a, uint32_t place)
     return !in(a, place, place + OM_CHK_MAX);
 }
 
-int om_chk_plan_make(const om_ch_file *f, om_chk_plan *p)
+static int plan(const om_ch_file *f, om_chk_plan *p, int jhl)
 {
-    uint32_t i, j, cap = om_chk_cap(f), used = 0;
+    uint32_t i, j, v, cap = jhl ? OM_CH_MAX_ACTIVE : om_chk_cap(f), used = 0, pass;
+    uint32_t master = jhl ? OM_CHK_JHL_MASTER : f->master_addr;
+    int full = 0, any = any_on(f);
     memset(p, 0, sizeof *p);
     if (!(f->flags & OM_CP_G_MASTER))
         return p->status = OM_CHS_NOREC;
-    if (f->flags & OM_CP_G_JHL)
+    if (!jhl && (f->flags & OM_CP_G_JHL))
         return p->status = OM_CHS_JHL_ONLY;
-    if (!(p->place = om_chk_place(f->location)) || !master_ok(f->master_addr, p->place))
+    if (!(p->place = jhl ? om_chk_jhl_place(f) : om_chk_place(f->location)) || !master_ok(master, p->place))
         return p->status = OM_CHS_NOTSUP;
-    p->master = f->master_addr;
-    p->opc = om_chk_master_opc(f->master_value);
+    p->master = master;
+    p->opc = jhl ? (uint16_t)OM_CHK_JHL_OPC : om_chk_master_opc(f->master_value);
     p->vec = (uint8_t)(p->opc & 0xFu);
-    for (i = 0; i < f->ncheats; i++) {
+    /* each enabled cheat -- a variant cheat's every ticked variant, in order, each as a cheat of its own: its codes
+     * the variant's (om_ch_code_of), through the same checks and the same cap */
+    for (pass = 0; pass < 2; pass++)                   /* the required cheats first: the cap never drops them */
+    for (i = 0; i < f->ncheats && !full; i++) {
         const om_ch_cheat *c = &f->cheat[i];
-        int ok = 1;
-        if (!(c->flags & OM_CH_ON) || !c->count)
+        if (!(c->flags & OM_CH_REQ) != (pass == 1) || !armed(c, any) || !c->count)
             continue;
-        if (used + c->count > cap)
-            break;                                     /* Kai: the cache is full, no later cheat goes in */
-        for (j = 0; j < c->count; j++) {
-            const om_ch_code *k = &f->code[c->first + j];
-            if (om_chk_code_ok(k->addr, k->cmd) || in(k->addr, p->place, p->place + OM_CHK_MAX))
-                ok = 0;
+        for (v = 0; v < (c->nvar ? c->nvar : 1u); v++) {
+            int ok = 1;
+            if (c->nvar && !om_ch_ticked(f, i, v))
+                continue;
+            if (jhl) {
+                for (j = 0; j < c->count && om_ch_code_of(f, i, v, j).cmd != 0x00; j++)
+                    ;
+                if (j < c->count) {
+                    p->nskip++;                        /* a one-shot write into a game not in RAM yet */
+                    continue;
+                }
+            }
+            if (used + c->count > cap) {
+                full = 1;                              /* Kai: the cache is full, no later cheat goes in */
+                break;
+            }
+            for (j = 0; j < c->count; j++) {
+                om_ch_code k = om_ch_code_of(f, i, v, j);
+                if (om_chk_code_ok(k.addr, k.cmd) || in(k.addr, p->place, p->place + OM_CHK_MAX))
+                    ok = 0;
+            }
+            if (!ok)
+                continue;                              /* a refused code drops its whole cheat */
+            for (j = 0; j < c->count; j++) {
+                om_ch_code k = om_ch_code_of(f, i, v, j);
+                if (k.cmd == 0x00)
+                    p->boot[p->nboot++] = k;
+                else if (k.cmd == 0x0D) {
+                    p->en_addr = k.addr;               /* only the last enable code counts (cheat.c:2691-2702) */
+                    p->en_val = k.value;
+                } else
+                    p->cache[p->ncache++] = k;
+            }
+            used += c->count;
         }
-        if (!ok)
-            continue;                                  /* a refused code drops its whole cheat */
-        for (j = 0; j < c->count; j++) {
-            const om_ch_code *k = &f->code[c->first + j];
-            if (k->cmd == 0x00)
-                p->boot[p->nboot++] = *k;
-            else if (k->cmd == 0x0D) {
-                p->en_addr = k->addr;                  /* only the last enable code counts (cheat.c:2691-2702) */
-                p->en_val = k->value;
-            } else
-                p->cache[p->ncache++] = *k;
-        }
-        used += c->count;
     }
     if (!p->ncache && !p->nboot)
         return p->status = OM_CHS_NONE;
     p->len = OM_CHK_CFG + 8u * p->ncache + OM_CHK_HDLR;
     return p->status = OM_CHS_ARMED;
+}
+
+int om_chk_plan_make(const om_ch_file *f, om_chk_plan *p) { return plan(f, p, 0); }
+int om_chk_plan_jhl(const om_ch_file *f, om_chk_plan *p) { return plan(f, p, 1); }
+
+int om_chk_jhl_check(om_chk_plan *p, uint16_t (*rom16)(uint32_t))
+{
+    uint32_t rm = p->master - OM_CHK_ROM_OFF;
+    if (p->status != OM_CHS_ARMED)
+        return p->status;
+    if (!in(p->master, OM_CHK_DISP_LO, OM_CHK_DISP_HI) || rom16(OM_CHK_DISP_LO - OM_CHK_ROM_OFF) != 0x2F16u ||
+        rom16(OM_CHK_DISP_LO - OM_CHK_ROM_OFF + 2u) != 0xD118u)
+        return p->status = OM_CHS_NOTSUP;              /* not the retail BIOS's dispatcher (research F1) */
+    p->saved = rom16(rm);
+    if (!om_chk_op_safe(p->saved, rom16(rm - 2u)))
+        return p->status = OM_CHS_NOTSUP;
+    return p->status;
+}
+
+static const uint16_t k_guard[30] = {
+    0x2F06, 0x2F16, 0x2F26, 0x2F36,              /* push r0-r3 */
+    0xD10D, 0xE300, 0xE000,                      /* r1 = place; r3 = longs (below); r0 = 0 */
+    0x6216, 0x4310, 0x8FFC, 0x302C,              /* 1: r2 = @r1+; dt r3; bf.s 1b; r0 += r2 */
+    0xD10B, 0x3010, 0x8B05,                      /* r1 = sum; cmp/eq r1,r0; bf bad */
+    0x63F6, 0x62F6, 0x61F6,                      /* pop r3-r1 */
+    0xD007, 0x402B, 0x60F6,                      /* r0 = place; jmp @r0; pop r0 (the target is read at the jmp) */
+    0xD107, 0x9207, 0x2121, 0x1F14,              /* bad: r1 = master; r2 = saved; @r1 = r2; the return PC = master */
+    0x63F6, 0x62F6, 0x61F6, 0x60F6,              /* pop r3-r0 */
+    0x002B, 0x0009 };                            /* rte */
+
+void om_chk_guard(uint8_t out[OM_CHK_GUARD], uint32_t place, uint32_t sum, uint32_t master, uint16_t saved, uint32_t longs)
+{
+    uint32_t i;
+    for (i = 0; i < 30u; i++)
+        om_put16(out + 2u * i, k_guard[i]);
+    om_put16(out + 0x0A, (uint16_t)(0xE300u | (longs & 0x7Fu)));
+    om_put16(out + 0x3C, saved);
+    om_put16(out + 0x3E, 0);
+    om_put32(out + 0x40, place);
+    om_put32(out + 0x44, sum);
+    om_put32(out + 0x48, master);
+}
+
+uint32_t om_chk_arm_jhl(om_chk_plan *p, uint16_t (*rom16)(uint32_t), uint8_t *img, uint32_t cap, const uint8_t *boot,
+                        uint32_t boot_len, const uint8_t *hdlr, uint32_t hdlr_len)
+{
+    uint32_t n, i, sum = 0;
+    if (om_chk_jhl_check(p, rom16) != OM_CHS_ARMED)
+        return 0;
+    if (cap < OM_CHK_GUARD || !(n = om_chk_build(img, cap - OM_CHK_GUARD, p, boot, boot_len, hdlr, hdlr_len))) {
+        p->status = OM_CHS_ERR;
+        return 0;
+    }
+    for (i = 0; i < n; i += 4u)                    /* the block's sum, as the guard checks it (a multiple of 4 B) */
+        sum += om_be32(img + i);
+    om_chk_guard(img + n, p->place, sum, p->master, p->saved, n / 4u);   /* staged right after the block */
+    return n;
 }
 
 uint32_t om_chk_build(uint8_t *img, uint32_t cap, const om_chk_plan *p, const uint8_t *boot, uint32_t boot_len,

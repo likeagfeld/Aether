@@ -20,7 +20,7 @@ public sealed record InstallSources(string Iso, string Launcher, string DataDir,
                                     string? Music = null, IReadOnlyDictionary<string, string>? Themes = null, string? Cheats = null);
 
 /// <param name="Warnings">things left over after a committed install (a moved-aside original that could not be
-/// deleted): the install itself succeeded.</param>
+/// deleted, a card CHEATS.PAK that was partly or wholly set aside): the install itself succeeded.</param>
 /// <param name="Cheats">the CHEATS.PAK merge, when one was installed.</param>
 public sealed record InstallReport(List<string> Backups, List<string> Copied, bool MenuBinPresent, bool OldOpenMenuFolder, int Renames,
                                    List<string> Warnings, Formats.CheatMergeReport? Cheats = null);
@@ -30,6 +30,10 @@ public sealed class InstallException(string message, Exception? inner = null) : 
 public sealed class Installer
 {
     public static readonly string[] DataFiles = ["GAMES.DB", "ART.PAK", "LIBRARY.IDX"];
+    // 0.2: the cheat trip marker in /aether/trip (menu/app/sd.h OM_TRIP_MARK; the text is pop/ptrip.c's)
+    public const string TripMark = "AETHER.TRP";
+    static readonly byte[] TripText = System.Text.Encoding.ASCII.GetBytes("Aether: the in-game reset leaves the Satiator in this folder when cheats stopped.\r\n");
+
     public static readonly string[] ThemeFiles = ["THEME.INI", "BG.BIN"];
     public const string StageSuffix = ".omsat-new", HoldSuffix = ".omsat-old";
 
@@ -44,8 +48,57 @@ public sealed class Installer
     /// staging, before every staged copy and before every rename (commit and undo), and the install stops when it changed
     /// (a SUBST or junction retargeted during a write); a rename that would land on the changed target is never
     /// made, so an undo that cannot run there is reported as stranded.</param>
-    public static InstallReport Install(string target, InstallSources src, string? stamp = null, string? confirmedIdentity = null) =>
-        new Installer { ConfirmedIdentity = confirmedIdentity }.Run(target, src, stamp);
+    public static InstallReport Install(string target, InstallSources src, string? stamp = null, string? confirmedIdentity = null,
+                                        Card.ProgressMeter? meter = null, CancellationToken cancel = default) =>
+        new Installer { ConfirmedIdentity = confirmedIdentity, Meter = meter, Cancel = cancel }.Run(target, src, stamp);
+
+    /// <summary>Progress (the staged copies, then the renames) and a Cancel that is honored only while staging -- before
+    /// anything on the card is replaced; the commit's renames always run to the end (or are undone).</summary>
+    public Card.ProgressMeter? Meter { get; init; }
+    public CancellationToken Cancel { get; init; }
+
+    /// <summary>Every file an install writes (card-relative path, source), as RunWith lays them out; CHEATS.PAK by the
+    /// shipped file's size (the merge is about that size).</summary>
+    static List<(string Final, string Source)> Files(InstallSources src)
+    {
+        var o = new List<(string, string)> { ("autoboot.iso", src.Iso) };
+        foreach (var n in DataFiles) o.Add(("aether/" + n, Path.Combine(src.DataDir, n)));
+        o.Add(("aether/LAUNCHER.BIN", src.Launcher));
+        o.Add(("aether/VRTILES.BIN", src.VrTiles));
+        if (src.LoadBg != null) o.Add(("aether/LOADBG.BIN", src.LoadBg));
+        if (src.Cheats != null) o.Add(("aether/" + Formats.CheatPak.Name, src.Cheats));
+        if (src.Music != null) o.Add(("aether/MUSIC/BGM.MUS", src.Music));
+        foreach (var (n, d) in src.Themes ?? new Dictionary<string, string>())
+            foreach (var f in ThemeFiles)
+                if (File.Exists(Path.Combine(d, f))) o.Add(($"aether/THEMES/{n}/{f}", Path.Combine(d, f)));
+        return o;
+    }
+
+    /// <summary>Before an install writes anything: room on the card for every new file while the old ones are still
+    /// there (the stage step keeps both until the commit), with a 5% margin of at least 1 MB, and every file it will
+    /// replace free (not open in another program). Each problem says what to do; empty = go.</summary>
+    public static List<string> PreCheck(string target, InstallSources src, long freeBytes)
+    {
+        var problems = new List<string>();
+        long needed = 0;
+        foreach (var (_, s) in Files(src)) if (File.Exists(s)) needed += new FileInfo(s).Length;
+        long required = needed + Math.Max(1_000_000, needed / 20);
+        if (freeBytes < required)
+            problems.Add($"Not enough free space: this needs about {required / 1_048_576 + 1} MB on the card and {freeBytes / 1_048_576} MB is free. " +
+                         "Make room on the card (move a few games off it to the PC), then try again.");
+        // a card from before the Aether rename: its files are still under /vibemenu until the move
+        bool old = !Directory.Exists(Path.Combine(target, Core.Card.CardPaths.Folder)) && Directory.Exists(Path.Combine(target, Core.Card.CardPaths.OldFolder));
+        foreach (var (f, _) in Files(src))
+        {
+            string rel = old && f.StartsWith(Core.Card.CardPaths.Folder + "/", StringComparison.Ordinal) ? Core.Card.CardPaths.OldFolder + f[Core.Card.CardPaths.Folder.Length..] : f;
+            string p = Path.Combine(target, rel.Replace('/', Path.DirectorySeparatorChar));
+            if (!File.Exists(p)) continue;
+            try { using (File.Open(p, FileMode.Open, FileAccess.Read, FileShare.None)) { } }
+            catch (UnauthorizedAccessException) { problems.Add($"/{rel} cannot be opened (permissions): check the card is not write-protected, then try again."); }
+            catch (IOException) { problems.Add($"/{rel} is open in another program: close it (an emulator, a file preview, a sync or backup tool), then try again."); }
+        }
+        return problems;
+    }
 
     public string? ConfirmedIdentity { get; init; }
     string _target = "";
@@ -136,17 +189,26 @@ public sealed class Installer
         sources.Add(("aether/VRTILES.BIN", Path.Combine(vm, "VRTILES.BIN"), src.VrTiles));
         if (src.LoadBg != null) sources.Add(("aether/LOADBG.BIN", Path.Combine(vm, "LOADBG.BIN"), src.LoadBg));
         Formats.CheatMergeReport? cheatsRep = null;
+        string? cheatsBak = null;
         if (src.Cheats != null)
         {
-            // merged, never a plain overwrite; an unreadable card copy is kept beside it as CHEATS.BAK
+            // merged, never a plain overwrite; when any of the card's copy does not read (a record: Unreadable, or its
+            // index: OldError) the copy is kept beside it as it was, under a name not already there (BakNameFor)
             byte[]? old = Formats.CheatPak.ReadCardCopy(vm);
             byte[] merged;
             try { (merged, cheatsRep) = Formats.CheatPak.Merge(old, File.ReadAllBytes(src.Cheats)); }
             catch (Formats.FormatException e) { throw new InstallException($"CHEATS.PAK rejected: {e.Message}"); }
             string Temp(byte[] b) { string t = Path.GetTempFileName(); temps.Add(t); File.WriteAllBytes(t, b); return t; }
             sources.Add(($"aether/{Formats.CheatPak.Name}", Path.Combine(vm, Formats.CheatPak.Name), Temp(merged)));
-            if (cheatsRep.OldError != null && old != null)
-                sources.Add(($"aether/{Formats.CheatPak.BakName}", Path.Combine(vm, Formats.CheatPak.BakName), Temp(old)));
+            if ((cheatsRep.OldError != null || cheatsRep.Unreadable.Count > 0) && old != null)
+            {
+                string bak = Formats.CheatPak.BakNameFor(vm);
+                sources.Add(($"aether/{bak}", Path.Combine(vm, bak), Temp(old)));
+                cheatsBak = cheatsRep.OldError != null
+                    ? $"CHEATS.PAK: the card's copy did not read ({cheatsRep.OldError}): the shipped cheats were installed and the card's copy kept as {bak}"
+                    : $"CHEATS.PAK: the cheats of {string.Join(", ", cheatsRep.Unreadable)} on the card did not read: the shipped ones were " +
+                      $"installed for them, every other game's choices were kept, and the card's copy was kept as {bak}";
+            }
         }
         string mus = Path.Combine(vm, "MUSIC");
         bool musExisted = Directory.Exists(mus);
@@ -173,11 +235,19 @@ public sealed class Installer
                     try { Directory.Delete(d); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
 
-        // 1. stage: every new file copied under a transient name; nothing old is touched yet
+        // 1. stage: every new file copied under a transient name; nothing old is touched yet (Cancel is safe here)
         var staged = new List<string>();
+        Meter?.Step("Copying Aether to the card", sources.Count, canCancel: true);
         foreach (var (label, final, source) in sources)
         {
             string tmp = final + StageSuffix;
+            if (Cancel.IsCancellationRequested)
+            {
+                foreach (var s in staged) TryDelete(s);
+                DropNewDirs();
+                throw new InstallException("cancelled before anything on the card was replaced; the copies made so far were removed");
+            }
+            Meter?.Item(label);
             try
             {
                 BeforeCopy?.Invoke(label);
@@ -197,14 +267,22 @@ public sealed class Installer
                 throw new InstallException($"install failed while staging: {label}: {e.Message}", e);
             }
             staged.Add(tmp);
+            Meter?.Done(label);
+        }
+        if (Cancel.IsCancellationRequested)                      // a cancel during the last copy: still before any rename
+        {
+            foreach (var s in staged) TryDelete(s);
+            DropNewDirs();
+            throw new InstallException("cancelled before anything on the card was replaced; the copies made so far were removed");
         }
 
         // 2. commit: a flat plan of plain renames (backups, then each staged file into place)
         var (plan, backups, held) = PlanCommit(target, stamp, sources, staged);
         var done = new List<(string Src, string Dst)>();
+        Meter?.Step("Putting the new files in place", plan.Count, canCancel: false);
         try
         {
-            foreach (var (a, b) in plan) { Rename(a, b); done.Add((a, b)); }
+            foreach (var (a, b) in plan) { Rename(a, b); done.Add((a, b)); Meter?.Done(Path.GetFileName(b)); }
         }
         catch (Exception commitErr) when (commitErr is IOException or UnauthorizedAccessException)
         {
@@ -224,15 +302,26 @@ public sealed class Installer
             throw new InstallException($"install failed AND rollback incomplete: {commitErr.Message}. Stranded: {stranded}. Manual fix: {manual}", commitErr);
         }
         var warnings = new List<string>();
+        if (cheatsBak != null) warnings.Add(cheatsBak);                  // shown with the install's result (UI: Warnings)
         BeforeCleanup?.Invoke();
         foreach (var o in held)                                   // the moved-aside originals: a leftover is a warning
             if (TryDelete(o) is string err) warnings.Add($"could not delete {o} (the old copy, set aside): {err}; delete it by hand");
         AfterCommit?.Invoke();
         if (Sha(menu) != before) throw new InstallException("menu.bin changed during install -- this must never happen");
-        // an empty SAVES (2026-11-27): Settings > Import Saves writes IMPORT.SEL there before any launch has made it
+        // an empty SAVES (2026-11-27, when Settings > Import wrote IMPORT.SEL there before any launch had made it)
         try { Directory.CreateDirectory(Path.Combine(vm, "SAVES")); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         { warnings.Add($"could not make /aether/SAVES: {e.Message}; the menu makes it when it needs it"); }
+        // 0.2, the cheat trip marker (menu/app/sd.h): the in-game reset leaves the Satiator in /aether/trip after the
+        // cheats stopped, and the menu finds TripMark there; kept as it is when present
+        try
+        {
+            string trip = Path.Combine(vm, "trip");
+            Directory.CreateDirectory(trip);
+            if (!File.Exists(Path.Combine(trip, TripMark))) File.WriteAllBytes(Path.Combine(trip, TripMark), TripText);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        { warnings.Add($"could not make /aether/trip/{TripMark}: {e.Message}; the menu makes it at its next start"); }
 
         if (Directory.EnumerateFiles(target).Any(f => string.Equals(Path.GetFileName(f), "autoboot.elf", StringComparison.OrdinalIgnoreCase)))
             warnings.Add("/autoboot.elf is on the card: the Satiator menu may start it before /autoboot.iso (unverified); it was left as it is");

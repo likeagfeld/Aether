@@ -1,13 +1,16 @@
 {
   "counts": {
-    "exact": 334,
-    "fuzzy": 65,
-    "unmatched": 48,
-    "products": 519,
+    "exact": 341,
+    "fuzzy": 61,
+    "unmatched": 32,
+    "products": 464,
     "jhl_only": 1,
     "igr_conflict": 337,
-    "collisions": 7,
-    "collisions_unresolved": 2
+    "crc": 13,
+    "crc_verified": 263,
+    "dropped_title_keys": 120,
+    "collisions": 0,
+    "collisions_unresolved": 0
   },
   "games": [
     {
@@ -50,7 +53,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 6
+      "num_cheats": 6,
+      "crc_keys": [
+        "T-12705H"
+      ]
     },
     {
       "kai_name": "All Japan Pro Wrestling Featuring Virtua",
@@ -72,7 +78,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 2
+      "num_cheats": 2,
+      "crc_keys": [
+        "T-8150H"
+      ]
     },
     {
       "kai_name": "Alone in the Dark 2 - JPN",
@@ -87,30 +96,45 @@
     },
     {
       "kai_name": "Alone in the Dark 2 - USA",
-      "products": [],
-      "how": "unmatched",
+      "products": [
+        "T-29401H"
+      ],
+      "how": "crc",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 2
+      "num_cheats": 2,
+      "crc_keys": [
+        "T-29401H"
+      ]
     },
     {
       "kai_name": "Arcade Gears Vol. 1: Pu.Li.Ru.La",
-      "products": [],
-      "how": "unmatched",
+      "products": [
+        "T-26106G"
+      ],
+      "how": "crc",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 5
+      "num_cheats": 5,
+      "crc_keys": [
+        "T-26106G"
+      ]
     },
     {
       "kai_name": "Arcade Gears Vol. 2: Gun Frontier",
-      "products": [],
-      "how": "unmatched",
+      "products": [
+        "T-26109G"
+      ],
+      "how": "crc",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 5
+      "num_cheats": 5,
+      "crc_keys": [
+        "T-26109G"
+      ]
     },
     {
       "kai_name": "Arcade Gears Vol. 3: Wonder 3",
@@ -121,7 +145,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 11
+      "num_cheats": 11,
+      "crc_keys": [
+        "T-26107G"
+      ]
     },
     {
       "kai_name": "Arcana Strikes",
@@ -137,16 +164,21 @@
     {
       "kai_name": "Area 51",
       "products": [
-        "193476",
-        "T-18613G",
-        "T-25408H-50",
         "T-9705H"
       ],
       "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 4
+      "num_cheats": 4,
+      "crc_keys": [
+        "T-9705H"
+      ],
+      "dropped_title_keys": [
+        "193476",
+        "T-18613G",
+        "T-25408H-50"
+      ]
     },
     {
       "kai_name": "Assault Suit Leynos 2",
@@ -157,7 +189,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 1
+      "num_cheats": 1,
+      "crc_keys": [
+        "T-2501G"
+      ]
     },
     {
       "kai_name": "ASTAL - USA",
@@ -168,12 +203,17 @@
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 3
+      "num_cheats": 3,
+      "crc_keys": [
+        "81019"
+      ]
     },
     {
       "kai_name": "ASTAL - JPN",
-      "products": [],
-      "how": "unmatched",
+      "products": [
+        "GS-9019"
+      ],
+      "how": "exact",
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
@@ -188,7 +228,10 @@
       "location": "06000B00",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 3
+      "num_cheats": 3,
+      "crc_keys": [
+        "T-1521G"
+      ]
     },
     {
       "kai_name": "Asuka 120%: Burning Festival Limited",
@@ -199,7 +242,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 2
+      "num_cheats": 2,
+      "crc_keys": [
+        "T-16708G"
+      ]
     },
     {
       "kai_name": "Athlete Kings",
@@ -232,7 +278,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 1
+      "num_cheats": 1,
+      "crc_keys": [
+        "T-5703H"
+      ]
     },
     {
       "kai_name": "Batsugun",
@@ -243,7 +292,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 3
+      "num_cheats": 3,
+      "crc_keys": [
+        "T-20605G"
+      ]
     },
     {
       "kai_name": "Battle Arena Toshinden Remix - USA",
@@ -254,16 +306,27 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 4
+      "num_cheats": 4,
+      "crc_keys": [
+        "81029"
+      ]
     },
     {
       "kai_name": "Battle Arena Toshinden URA - USA",
-      "products": [],
+      "products": [
+        "81054"
+      ],
       "how": "fuzzy:0.89",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 9
+      "num_cheats": 9,
+      "crc_keys": [
+        "81054"
+      ],
+      "dropped_title_keys": [
+        "81029"
+      ]
     },
     {
       "kai_name": "Battle Garegga",
@@ -274,7 +337,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 3
+      "num_cheats": 3,
+      "crc_keys": [
+        "T-10627G"
+      ]
     },
     {
       "kai_name": "Battle Monsters - EUR/USA",
@@ -286,7 +352,10 @@
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 4
+      "num_cheats": 4,
+      "crc_keys": [
+        "T-8137H"
+      ]
     },
     {
       "kai_name": "BATTLE MONSTERS - JPN",
@@ -302,28 +371,38 @@
     {
       "kai_name": "BATTLE STATIONS",
       "products": [
-        "T-5021H",
-        "T-5021H-50"
+        "T-5021H"
       ],
       "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 1
+      "num_cheats": 1,
+      "crc_keys": [
+        "T-5021H"
+      ],
+      "dropped_title_keys": [
+        "T-5021H-50"
+      ]
     },
     {
       "kai_name": "Black Dawn",
       "products": [
-        "191X69",
-        "T-7013G",
-        "T-7027H",
-        "T-7027H-50"
+        "T-7027H"
       ],
       "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 4
+      "num_cheats": 4,
+      "crc_keys": [
+        "T-7027H"
+      ],
+      "dropped_title_keys": [
+        "191X69",
+        "T-7013G",
+        "T-7027H-50"
+      ]
     },
     {
       "kai_name": "Blast Wind",
@@ -334,7 +413,10 @@
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 1
+      "num_cheats": 1,
+      "crc_keys": [
+        "T-1810G"
+      ]
     },
     {
       "kai_name": "Blue Seed",
@@ -367,7 +449,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 2
+      "num_cheats": 2,
+      "crc_keys": [
+        "T-9505H"
+      ]
     },
     {
       "kai_name": "Bubble Symphony",
@@ -378,7 +463,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 3
+      "num_cheats": 3,
+      "crc_keys": [
+        "T-19905G"
+      ]
     },
     {
       "kai_name": "Bug! - USA",
@@ -394,15 +482,20 @@
     {
       "kai_name": "Bug Too!",
       "products": [
-        "193336",
-        "81040",
-        "MK81040-50"
+        "81040"
       ],
       "how": "exact",
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 8
+      "num_cheats": 8,
+      "crc_keys": [
+        "81040"
+      ],
+      "dropped_title_keys": [
+        "193336",
+        "MK81040-50"
+      ]
     },
     {
       "kai_name": "Bulk Slash",
@@ -413,7 +506,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 3
+      "num_cheats": 3,
+      "crc_keys": [
+        "T-14310G"
+      ]
     },
     {
       "kai_name": "Burning Rangers - EUR/JPN/USA/Demo/Prototypes",
@@ -426,12 +522,17 @@
       "location": "06000B00",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 40
+      "num_cheats": 40,
+      "crc_keys": [
+        "81803"
+      ]
     },
     {
       "kai_name": "Burning Rangers - Flash SegaSaturn Vol. 25",
-      "products": [],
-      "how": "fuzzy:0.56",
+      "products": [
+        "610-6166-25"
+      ],
+      "how": "fuzzy:0.74",
       "location": "06000B00",
       "jhl_only": false,
       "igr_conflict": false,
@@ -440,9 +541,9 @@
     {
       "kai_name": "Burning Rangers - Sega Flash Vol. 7",
       "products": [
-        "191566"
+        "MK610-6288G"
       ],
-      "how": "fuzzy:0.64",
+      "how": "fuzzy:0.67",
       "location": "06000B00",
       "jhl_only": false,
       "igr_conflict": false,
@@ -451,14 +552,19 @@
     {
       "kai_name": "Bust-A-Move 2: Arcade Edition",
       "products": [
-        "T-8132H",
-        "T-8132H-50"
+        "T-8132H"
       ],
       "how": "exact",
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 5
+      "num_cheats": 5,
+      "crc_keys": [
+        "T-8132H"
+      ],
+      "dropped_title_keys": [
+        "T-8132H-50"
+      ]
     },
     {
       "kai_name": "Bust-A-Move 3 - EUR/USA",
@@ -470,12 +576,17 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 4
+      "num_cheats": 4,
+      "crc_keys": [
+        "T-31103H"
+      ]
     },
     {
       "kai_name": "Bust-A-Move 3 - JPN",
-      "products": [],
-      "how": "unmatched",
+      "products": [
+        "T-1109G"
+      ],
+      "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
@@ -490,7 +601,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 12
+      "num_cheats": 12,
+      "crc_keys": [
+        "T-1233G"
+      ]
     },
     {
       "kai_name": "Capcom Generations Vol. 5",
@@ -501,29 +615,42 @@
       "location": "060FE000",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 3
+      "num_cheats": 3,
+      "crc_keys": [
+        "T-1236G"
+      ]
     },
     {
       "kai_name": "Casper",
       "products": [
-        "T-12503G",
-        "T-12512H",
-        "T-12512H-50"
+        "T-12512H"
       ],
       "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 3
+      "num_cheats": 3,
+      "crc_keys": [
+        "T-12512H"
+      ],
+      "dropped_title_keys": [
+        "T-12503G",
+        "T-12512H-50"
+      ]
     },
     {
       "kai_name": "Castlevania: Symphony of the Night",
-      "products": [],
-      "how": "unmatched",
+      "products": [
+        "T-9527G"
+      ],
+      "how": "crc",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 10
+      "num_cheats": 10,
+      "crc_keys": [
+        "T-9527G"
+      ]
     },
     {
       "kai_name": "Center Ring Boxing",
@@ -534,7 +661,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 2
+      "num_cheats": 2,
+      "crc_keys": [
+        "T-6005H"
+      ]
     },
     {
       "kai_name": "Chaos Seed",
@@ -556,16 +686,24 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 2
+      "num_cheats": 2,
+      "crc_keys": [
+        "T-10314G"
+      ]
     },
     {
       "kai_name": "Christmas NiGHTS into Dreams - EUR/USA",
-      "products": [],
-      "how": "unmatched",
+      "products": [
+        "81067"
+      ],
+      "how": "crc",
       "location": "0607BA00",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 11
+      "num_cheats": 11,
+      "crc_keys": [
+        "81067"
+      ]
     },
     {
       "kai_name": "Christmas NiGHTS into Dreams - JPN",
@@ -596,12 +734,17 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 3
+      "num_cheats": 3,
+      "crc_keys": [
+        "81036"
+      ]
     },
     {
       "kai_name": "Clockwork Knight 2 - JPN",
-      "products": [],
-      "how": "unmatched",
+      "products": [
+        "GS-9029"
+      ],
+      "how": "exact",
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
@@ -616,7 +759,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 4
+      "num_cheats": 4,
+      "crc_keys": [
+        "T-23502G"
+      ]
     },
     {
       "kai_name": "College Slam",
@@ -627,7 +773,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 1
+      "num_cheats": 1,
+      "crc_keys": [
+        "T-8111H"
+      ]
     },
     {
       "kai_name": "Command & Conquer - EUR/FRA/GER/USA",
@@ -640,7 +789,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 8
+      "num_cheats": 8,
+      "crc_keys": [
+        "T-7028H"
+      ]
     },
     {
       "kai_name": "Convenience Store 2",
@@ -660,7 +812,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 4
+      "num_cheats": 4,
+      "crc_keys": [
+        "T-16201H"
+      ]
     },
     {
       "kai_name": "Cotton 2",
@@ -671,7 +826,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 2
+      "num_cheats": 2,
+      "crc_keys": [
+        "T-9904G"
+      ]
     },
     {
       "kai_name": "Cotton Boomerang",
@@ -682,7 +840,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 1
+      "num_cheats": 1,
+      "crc_keys": [
+        "T-9906G"
+      ]
     },
     {
       "kai_name": "Courier Crisis",
@@ -695,7 +856,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 3
+      "num_cheats": 3,
+      "crc_keys": [
+        "T-25415H"
+      ]
     },
     {
       "kai_name": "Creature Shock: Special Edition - USA",
@@ -706,7 +870,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 1
+      "num_cheats": 1,
+      "crc_keys": [
+        "T-1304H"
+      ]
     },
     {
       "kai_name": "CrimeWave - USA",
@@ -717,7 +884,10 @@
       "location": "06000B00",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 1
+      "num_cheats": 1,
+      "crc_keys": [
+        "T-8807H"
+      ]
     },
     {
       "kai_name": "Criticom",
@@ -728,36 +898,50 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 4
+      "num_cheats": 4,
+      "crc_keys": [
+        "T-2302H"
+      ]
     },
     {
       "kai_name": "Croc: Legend of the Gobbos",
       "products": [
+        "T-5029H-50"
+      ],
+      "how": "exact",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 3,
+      "crc_keys": [
+        "T-5029H-50"
+      ],
+      "dropped_title_keys": [
         "T-16105H",
         "T-5029H-05",
         "T-5029H-06",
         "T-5029H-09",
         "T-5029H-18"
-      ],
-      "how": "exact",
-      "location": "06002800",
-      "jhl_only": false,
-      "igr_conflict": true,
-      "num_cheats": 3
+      ]
     },
     {
       "kai_name": "Crow: City Of Angels",
       "products": [
-        "T-8123G",
-        "T-8124H",
-        "T-8124H-18",
-        "T-8124H-50"
+        "T-8124H"
       ],
       "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 1
+      "num_cheats": 1,
+      "crc_keys": [
+        "T-8124H"
+      ],
+      "dropped_title_keys": [
+        "T-8123G",
+        "T-8124H-18",
+        "T-8124H-50"
+      ]
     },
     {
       "kai_name": "Crows: The Battle Action for Sega Saturn",
@@ -768,35 +952,48 @@
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 2
+      "num_cheats": 2,
+      "crc_keys": [
+        "T-16806G"
+      ]
     },
     {
       "kai_name": "Crusader: No Remorse",
       "products": [
-        "191X30",
-        "T-5014H",
-        "T-5014H-09",
-        "T-5014H-18",
-        "T-5014H-50"
+        "T-5014H"
       ],
       "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 7
+      "num_cheats": 7,
+      "crc_keys": [
+        "T-5014H"
+      ],
+      "dropped_title_keys": [
+        "191X30",
+        "T-5014H-09",
+        "T-5014H-18",
+        "T-5014H-50"
+      ]
     },
     {
       "kai_name": "Crypt Killer",
       "products": [
-        "T-9509H",
-        "T-9509H-05",
-        "T-9509H-50"
+        "T-9509H"
       ],
       "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 2
+      "num_cheats": 2,
+      "crc_keys": [
+        "T-9509H"
+      ],
+      "dropped_title_keys": [
+        "T-9509H-05",
+        "T-9509H-50"
+      ]
     },
     {
       "kai_name": "Cyberbots: Full Metal Madness",
@@ -807,7 +1004,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 8
+      "num_cheats": 8,
+      "crc_keys": [
+        "T-1217G"
+      ]
     },
     {
       "kai_name": "Cyber Speedway - USA",
@@ -818,12 +1018,18 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 1
+      "num_cheats": 1,
+      "crc_keys": [
+        "81205"
+      ]
     },
     {
       "kai_name": "Cyber Troopers Virtual On - EUR/KOR",
-      "products": [],
-      "how": "unmatched",
+      "products": [
+        "MK-81042-08",
+        "MK81042-50"
+      ],
+      "how": "exact",
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
@@ -842,12 +1048,17 @@
     },
     {
       "kai_name": "Cyber Troopers Virtual On - USA",
-      "products": [],
-      "how": "unmatched",
+      "products": [
+        "81042"
+      ],
+      "how": "crc",
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 8
+      "num_cheats": 8,
+      "crc_keys": [
+        "81042"
+      ]
     },
     {
       "kai_name": "CYBERIA - USA",
@@ -858,7 +1069,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 2
+      "num_cheats": 2,
+      "crc_keys": [
+        "T-12508H"
+      ]
     },
     {
       "kai_name": "CYBERSLED - USA",
@@ -878,7 +1092,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 2
+      "num_cheats": 2,
+      "crc_keys": [
+        "T-8106H"
+      ]
     },
     {
       "kai_name": "Darius Gaiden - EUR/USA",
@@ -890,7 +1107,10 @@
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 11
+      "num_cheats": 11,
+      "crc_keys": [
+        "T-8123H"
+      ]
     },
     {
       "kai_name": "Dark Legend - JPN",
@@ -910,20 +1130,28 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 1
+      "num_cheats": 1,
+      "crc_keys": [
+        "T-1305H"
+      ]
     },
     {
       "kai_name": "Darklight Conflict",
       "products": [
-        "191XX5",
-        "T-5022H",
-        "T-5022H-50"
+        "T-5022H"
       ],
       "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 2
+      "num_cheats": 2,
+      "crc_keys": [
+        "T-5022H"
+      ],
+      "dropped_title_keys": [
+        "191XX5",
+        "T-5022H-50"
+      ]
     },
     {
       "kai_name": "Dark Savior - JPN",
@@ -945,7 +1173,10 @@
       "location": "06000B00",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 6
+      "num_cheats": 6,
+      "crc_keys": [
+        "81304"
+      ]
     },
     {
       "kai_name": "DAYTONA USA - EUR",
@@ -978,20 +1209,32 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 16
+      "num_cheats": 16,
+      "crc_keys": [
+        "81200"
+      ]
     },
     {
       "kai_name": "Daytona USA: Championship Circuit Edition",
       "products": [
-        "193596",
         "81213",
-        "MK81213-50"
+        "GS-9100"
       ],
       "how": "exact",
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 13
+      "num_cheats": 13,
+      "crc_keys": [
+        "81213",
+        "GS-9100"
+      ],
+      "dropped_title_keys": [
+        "193596",
+        "GS-9614J",
+        "MK-81213-08",
+        "MK81213-50"
+      ]
     },
     {
       "kai_name": "Deadalus - JPN",
@@ -1013,7 +1256,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 15
+      "num_cheats": 15,
+      "crc_keys": [
+        "T-3603G"
+      ]
     },
     {
       "kai_name": "Death Crimson",
@@ -1024,7 +1270,10 @@
       "location": "06000B00",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 2
+      "num_cheats": 2,
+      "crc_keys": [
+        "T-23202G"
+      ]
     },
     {
       "kai_name": "Deep Fear",
@@ -1036,21 +1285,25 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 8
+      "num_cheats": 8,
+      "crc_keys": [
+        "MK81804-50"
+      ]
     },
     {
       "kai_name": "Defcon 5",
-      "products": [
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 8,
+      "dropped_title_keys": [
         "T-1301H",
         "T-24101G",
         "T-25401H-09",
         "T-25401H-50"
-      ],
-      "how": "exact",
-      "location": "06002800",
-      "jhl_only": false,
-      "igr_conflict": true,
-      "num_cheats": 8
+      ]
     },
     {
       "kai_name": "Densha de Go! EX",
@@ -1072,23 +1325,30 @@
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 6
+      "num_cheats": 6,
+      "crc_keys": [
+        "T-9505G"
+      ]
     },
     {
       "kai_name": "Die Hard Arcade - EUR",
-      "products": [
-        "MK81057-50"
-      ],
-      "how": "exact",
+      "products": [],
+      "how": "unmatched",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 1
+      "num_cheats": 1,
+      "dropped_title_keys": [
+        "670-9727-50",
+        "MK81057-50"
+      ]
     },
     {
       "kai_name": "Die Hard Arcade - JPN",
-      "products": [],
-      "how": "unmatched",
+      "products": [
+        "GS-9122"
+      ],
+      "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
@@ -1103,19 +1363,23 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 3
+      "num_cheats": 3,
+      "crc_keys": [
+        "81057"
+      ]
     },
     {
       "kai_name": "Die Hard Trilogy - EUR",
-      "products": [
-        "T-16103H-09",
-        "T-16103H-50"
-      ],
-      "how": "exact",
+      "products": [],
+      "how": "unmatched",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 4
+      "num_cheats": 4,
+      "dropped_title_keys": [
+        "T-16103H-09",
+        "T-16103H-50"
+      ]
     },
     {
       "kai_name": "Die Hard Trilogy - USA",
@@ -1126,12 +1390,17 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 12
+      "num_cheats": 12,
+      "crc_keys": [
+        "T-16103H"
+      ]
     },
     {
       "kai_name": "DIGITAL PINBALL: LAST GLADIATORS - EUR",
-      "products": [],
-      "how": "unmatched",
+      "products": [
+        "MK81680-50"
+      ],
+      "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
@@ -1150,12 +1419,17 @@
     },
     {
       "kai_name": "Digital Pinball: Last Gladiators - USA",
-      "products": [],
-      "how": "unmatched",
+      "products": [
+        "T-4804H"
+      ],
+      "how": "crc",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 2
+      "num_cheats": 2,
+      "crc_keys": [
+        "T-4804H"
+      ]
     },
     {
       "kai_name": "DoDonPachi",
@@ -1166,19 +1440,23 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 4
+      "num_cheats": 4,
+      "crc_keys": [
+        "T-14419G"
+      ]
     },
     {
       "kai_name": "Doom - EUR",
-      "products": [
-        "T-25406H-50",
-        "T-25406H-51"
-      ],
-      "how": "exact",
+      "products": [],
+      "how": "unmatched",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 2
+      "num_cheats": 2,
+      "dropped_title_keys": [
+        "T-25406H-50",
+        "T-25406H-51"
+      ]
     },
     {
       "kai_name": "Doom - JPN",
@@ -1200,7 +1478,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 21
+      "num_cheats": 21,
+      "crc_keys": [
+        "T-25405H"
+      ]
     },
     {
       "kai_name": "Double Switch",
@@ -1211,7 +1492,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 3
+      "num_cheats": 3,
+      "crc_keys": [
+        "T-16207H"
+      ]
     },
     {
       "kai_name": "Dragon Ball Z: Shin Butoden",
@@ -1222,7 +1506,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 6
+      "num_cheats": 6,
+      "crc_keys": [
+        "T-13302G"
+      ]
     },
     {
       "kai_name": "Dragon Ball Z: The Legend",
@@ -1233,7 +1520,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 3
+      "num_cheats": 3,
+      "crc_keys": [
+        "T-13301H-06"
+      ]
     },
     {
       "kai_name": "Dragon Force - EUR/USA",
@@ -1245,7 +1535,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 5
+      "num_cheats": 5,
+      "crc_keys": [
+        "T-12703H"
+      ]
     },
     {
       "kai_name": "Dragon Force - JPN",
@@ -1267,7 +1560,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 4
+      "num_cheats": 4,
+      "crc_keys": [
+        "GS-9184"
+      ]
     },
     {
       "kai_name": "DragonHeart: Fire & Steel",
@@ -1279,7 +1575,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 8
+      "num_cheats": 8,
+      "crc_keys": [
+        "T-8117H"
+      ]
     },
     {
       "kai_name": "Dragon Master Silk",
@@ -1306,26 +1605,37 @@
     {
       "kai_name": "Dungeons & Dragons Collection",
       "products": [
-        "T-1224G"
+        "T-1245G"
       ],
       "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 10
+      "num_cheats": 10,
+      "crc_keys": [
+        "T-1245G"
+      ],
+      "dropped_title_keys": [
+        "T-1224G"
+      ]
     },
     {
       "kai_name": "Earthworm Jim 2",
       "products": [
-        "T-10304G",
-        "T-13203H",
-        "T-7019H-50"
+        "T-13203H"
       ],
       "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 10
+      "num_cheats": 10,
+      "crc_keys": [
+        "T-13203H"
+      ],
+      "dropped_title_keys": [
+        "T-10304G",
+        "T-7019H-50"
+      ]
     },
     {
       "kai_name": "Elevator Action Returns",
@@ -1336,19 +1646,27 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 8
+      "num_cheats": 8,
+      "crc_keys": [
+        "T-19903G"
+      ]
     },
     {
       "kai_name": "Enemy Zero - EUR/USA",
       "products": [
-        "81076",
-        "MK81076-50"
+        "81076"
       ],
       "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 4
+      "num_cheats": 4,
+      "crc_keys": [
+        "81076"
+      ],
+      "dropped_title_keys": [
+        "MK81076-50"
+      ]
     },
     {
       "kai_name": "Enemy Zero - JPN",
@@ -1392,7 +1710,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 8
+      "num_cheats": 8,
+      "crc_keys": [
+        "T-13205H"
+      ]
     },
     {
       "kai_name": "F1 Challenge - EUR",
@@ -1412,18 +1733,27 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 15
+      "num_cheats": 15,
+      "crc_keys": [
+        "MK-81206"
+      ]
     },
     {
       "kai_name": "Falcom Classics",
       "products": [
-        "T-31502G"
+        "T-31503G"
       ],
       "how": "exact",
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 18
+      "num_cheats": 18,
+      "crc_keys": [
+        "T-31503G"
+      ],
+      "dropped_title_keys": [
+        "T-31502G"
+      ]
     },
     {
       "kai_name": "Farland Saga",
@@ -1478,7 +1808,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 7
+      "num_cheats": 7,
+      "crc_keys": [
+        "81073"
+      ]
     },
     {
       "kai_name": "Fighting Vipers - EUR",
@@ -1494,7 +1827,7 @@
     {
       "kai_name": "Fighting Vipers [v1.010] - JPN",
       "products": [],
-      "how": "exact",
+      "how": "unmatched",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
@@ -1502,7 +1835,9 @@
     },
     {
       "kai_name": "Fighting Vipers [v1.013] - JPN",
-      "products": [],
+      "products": [
+        "GS-9101"
+      ],
       "how": "exact",
       "location": "06002800",
       "jhl_only": false,
@@ -1518,7 +1853,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 12
+      "num_cheats": 12,
+      "crc_keys": [
+        "81041"
+      ]
     },
     {
       "kai_name": "Fire Pro Gaiden: Blazing Tornado",
@@ -1529,7 +1867,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 1
+      "num_cheats": 1,
+      "crc_keys": [
+        "T-4302G"
+      ]
     },
     {
       "kai_name": "Fire Pro Wrestling S: 6Men Scramble",
@@ -1540,7 +1881,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 2
+      "num_cheats": 2,
+      "crc_keys": [
+        "T-4308G"
+      ]
     },
     {
       "kai_name": "Fist of the Northstar",
@@ -1562,7 +1906,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 1
+      "num_cheats": 1,
+      "crc_keys": [
+        "MK81282-50"
+      ]
     },
     {
       "kai_name": "Frank Thomas Big Hurt Baseball - EUR",
@@ -1584,7 +1931,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 3
+      "num_cheats": 3,
+      "crc_keys": [
+        "T-8138H"
+      ]
     },
     {
       "kai_name": "G-Vector",
@@ -1595,7 +1945,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 1
+      "num_cheats": 1,
+      "crc_keys": [
+        "T-30603G"
+      ]
     },
     {
       "kai_name": "Gal Act Heroism",
@@ -1610,8 +1963,10 @@
     },
     {
       "kai_name": "Galaxy Fight - JPN",
-      "products": [],
-      "how": "unmatched",
+      "products": [
+        "T-1510G"
+      ],
+      "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
@@ -1626,7 +1981,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 1
+      "num_cheats": 1,
+      "crc_keys": [
+        "T-1504H"
+      ]
     },
     {
       "kai_name": "Gale Racer - JPN",
@@ -1637,7 +1995,10 @@
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 2
+      "num_cheats": 2,
+      "crc_keys": [
+        "GS-9003"
+      ]
     },
     {
       "kai_name": "Game Tengoku: The Game Paradise!",
@@ -1648,7 +2009,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 6
+      "num_cheats": 6,
+      "crc_keys": [
+        "T-5712G"
+      ]
     },
     {
       "kai_name": "Garou Densetsu 3: Road to the Final Victory",
@@ -1659,7 +2023,10 @@
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 2
+      "num_cheats": 2,
+      "crc_keys": [
+        "T-3102G"
+      ]
     },
     {
       "kai_name": "Gekirindan",
@@ -1670,7 +2037,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 3
+      "num_cheats": 3,
+      "crc_keys": [
+        "T-7008G"
+      ]
     },
     {
       "kai_name": "Ghen War - USA",
@@ -1681,21 +2051,29 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 6
+      "num_cheats": 6,
+      "crc_keys": [
+        "81001"
+      ]
     },
     {
       "kai_name": "Golden Axe: The Duel",
       "products": [
-        "191X88",
-        "81045",
-        "GS-9041",
-        "MK81045-50"
+        "81045"
       ],
       "how": "exact",
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 5
+      "num_cheats": 5,
+      "crc_keys": [
+        "81045"
+      ],
+      "dropped_title_keys": [
+        "191X88",
+        "GS-9041",
+        "MK81045-50"
+      ]
     },
     {
       "kai_name": "Goiken Muyou: Anarchy in the Nippon",
@@ -1706,7 +2084,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 4
+      "num_cheats": 4,
+      "crc_keys": [
+        "T-28902G"
+      ]
     },
     {
       "kai_name": "Gokujou Parodius Da! Deluxe Pack [v1.002]",
@@ -1728,7 +2109,10 @@
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 7
+      "num_cheats": 7,
+      "crc_keys": [
+        "T-9509G"
+      ]
     },
     {
       "kai_name": "Gran Chaser - JPN",
@@ -1750,14 +2134,15 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 3
+      "num_cheats": 3,
+      "crc_keys": [
+        "T-4507G"
+      ]
     },
     {
       "kai_name": "GREATEST NINE - JPN",
-      "products": [
-        "GS-9086"
-      ],
-      "how": "fuzzy:0.90",
+      "products": [],
+      "how": "unmatched",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
@@ -1766,15 +2151,20 @@
     {
       "kai_name": "Grid Runner",
       "products": [
-        "191166",
-        "T-7009G",
         "T-7025H"
       ],
       "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 3
+      "num_cheats": 3,
+      "crc_keys": [
+        "T-7025H"
+      ],
+      "dropped_title_keys": [
+        "191166",
+        "T-7009G"
+      ]
     },
     {
       "kai_name": "Groove On Fight",
@@ -1785,7 +2175,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 20
+      "num_cheats": 20,
+      "crc_keys": [
+        "T-14411G"
+      ]
     },
     {
       "kai_name": "GT24",
@@ -1796,7 +2189,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 6
+      "num_cheats": 6,
+      "crc_keys": [
+        "T-5714G"
+      ]
     },
     {
       "kai_name": "GUARDIAN HEROES - EUR",
@@ -1829,7 +2225,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 11
+      "num_cheats": 11,
+      "crc_keys": [
+        "81035"
+      ]
     },
     {
       "kai_name": "Gulliver Boy",
@@ -1851,7 +2250,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 3
+      "num_cheats": 3,
+      "crc_keys": [
+        "T-14402G"
+      ]
     },
     {
       "kai_name": "Gungriffon - EUR/USA",
@@ -1863,12 +2265,17 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 14
+      "num_cheats": 14,
+      "crc_keys": [
+        "81046"
+      ]
     },
     {
       "kai_name": "Gungriffon - JPN",
-      "products": [],
-      "how": "unmatched",
+      "products": [
+        "T-4502G"
+      ],
+      "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
@@ -1877,18 +2284,27 @@
     {
       "kai_name": "Gungriffon II",
       "products": [
-        "T-4510G"
+        "T-4511G"
       ],
       "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 7
+      "num_cheats": 7,
+      "crc_keys": [
+        "T-4511G"
+      ],
+      "dropped_title_keys": [
+        "T-4510G"
+      ]
     },
     {
       "kai_name": "Hang-On GP - EUR/JPN",
-      "products": [],
-      "how": "unmatched",
+      "products": [
+        "GS-9032",
+        "MK81202-50"
+      ],
+      "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
@@ -1903,42 +2319,60 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 2
+      "num_cheats": 2,
+      "crc_keys": [
+        "81202"
+      ]
     },
     {
       "kai_name": "Heir of Zendor: The Legend and The Land",
       "products": [
-        "191496",
         "T-7605H"
       ],
       "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 1
+      "num_cheats": 1,
+      "crc_keys": [
+        "T-7605H"
+      ],
+      "dropped_title_keys": [
+        "191496"
+      ]
     },
     {
       "kai_name": "Hexen",
       "products": [
         "T-25405H-50",
-        "T-25405H-51"
+        "T-25405H-51",
+        "T-25406H"
       ],
       "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 15
+      "num_cheats": 15,
+      "crc_keys": [
+        "T-25406H"
+      ]
     },
     {
       "kai_name": "HI-OCTANE - EUR/USA",
       "products": [
-        "T-5002H-50"
+        "T-5002H"
       ],
       "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 6
+      "num_cheats": 6,
+      "crc_keys": [
+        "T-5002H"
+      ],
+      "dropped_title_keys": [
+        "T-5002H-50"
+      ]
     },
     {
       "kai_name": "High School Terra Story",
@@ -1965,17 +2399,22 @@
     {
       "kai_name": "Horde",
       "products": [
-        "T-15902G",
-        "T-15909H",
-        "T-15909H-09",
-        "T-15909H-18",
-        "T-15909H-50"
+        "T-15909H"
       ],
       "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 1
+      "num_cheats": 1,
+      "crc_keys": [
+        "T-15909H"
+      ],
+      "dropped_title_keys": [
+        "T-15902G",
+        "T-15909H-09",
+        "T-15909H-18",
+        "T-15909H-50"
+      ]
     },
     {
       "kai_name": "House of the Dead - EUR",
@@ -2008,19 +2447,28 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 7
+      "num_cheats": 7,
+      "crc_keys": [
+        "81802"
+      ]
     },
     {
       "kai_name": "Hyper 3D Pinball",
       "products": [
-        "191X47",
-        "T-7007G"
+        "T-7015H"
       ],
       "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 1
+      "num_cheats": 1,
+      "crc_keys": [
+        "T-7015H"
+      ],
+      "dropped_title_keys": [
+        "191X47",
+        "T-7007G"
+      ]
     },
     {
       "kai_name": "Hyper Duel",
@@ -2031,7 +2479,10 @@
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 6
+      "num_cheats": 6,
+      "crc_keys": [
+        "T-1809G"
+      ]
     },
     {
       "kai_name": "Idol Janshi Suchie-Pai Special",
@@ -2060,7 +2511,7 @@
       "products": [
         "T-16702G"
       ],
-      "how": "fuzzy:0.91",
+      "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
@@ -2071,7 +2522,7 @@
       "products": [
         "T-3003G"
       ],
-      "how": "fuzzy:0.91",
+      "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
@@ -2080,14 +2531,19 @@
     {
       "kai_name": "Incredible Hulk: The Pantheon Saga",
       "products": [
-        "T-7905H",
-        "T-7905H-50"
+        "T-7905H"
       ],
       "how": "exact",
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 2
+      "num_cheats": 2,
+      "crc_keys": [
+        "T-7905H"
+      ],
+      "dropped_title_keys": [
+        "T-7905H-50"
+      ]
     },
     {
       "kai_name": "Independence Day - USA",
@@ -2098,7 +2554,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 1
+      "num_cheats": 1,
+      "crc_keys": [
+        "T-16104H"
+      ]
     },
     {
       "kai_name": "Initial D",
@@ -2109,24 +2568,34 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 4
+      "num_cheats": 4,
+      "crc_keys": [
+        "T-25503G"
+      ]
     },
     {
       "kai_name": "In The Hunt - EUR/USA",
       "products": [
-        "T-10001H",
-        "T-10001H-50"
+        "T-10001H"
       ],
       "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 3
+      "num_cheats": 3,
+      "crc_keys": [
+        "T-10001H"
+      ],
+      "dropped_title_keys": [
+        "T-10001H-50"
+      ]
     },
     {
       "kai_name": "In The Hunt - JPN",
-      "products": [],
-      "how": "unmatched",
+      "products": [
+        "T-15006G"
+      ],
+      "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
@@ -2152,7 +2621,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 4
+      "num_cheats": 4,
+      "crc_keys": [
+        "T-8119H"
+      ]
     },
     {
       "kai_name": "Iron Storm - USA",
@@ -2163,7 +2635,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 4
+      "num_cheats": 4,
+      "crc_keys": [
+        "T-12701H"
+      ]
     },
     {
       "kai_name": "J.League Go Go Goal!",
@@ -2174,7 +2649,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 1
+      "num_cheats": 1,
+      "crc_keys": [
+        "T-3602G"
+      ]
     },
     {
       "kai_name": "J.League Jikkyou Honoo no Striker",
@@ -2185,7 +2663,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 1
+      "num_cheats": 1,
+      "crc_keys": [
+        "T-9528G"
+      ]
     },
     {
       "kai_name": "J.League Pro Soccer Club",
@@ -2218,7 +2699,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 4
+      "num_cheats": 4,
+      "crc_keys": [
+        "T-9513G"
+      ]
     },
     {
       "kai_name": "Johnny Bazookatone - USA",
@@ -2229,7 +2713,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 1
+      "num_cheats": 1,
+      "crc_keys": [
+        "T-7909H"
+      ]
     },
     {
       "kai_name": "Jung Rhythm",
@@ -2240,7 +2727,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 1
+      "num_cheats": 1,
+      "crc_keys": [
+        "T-16607G"
+      ]
     },
     {
       "kai_name": "Kakyuusei",
@@ -2262,7 +2752,10 @@
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 5
+      "num_cheats": 5,
+      "crc_keys": [
+        "T-6008H-50"
+      ]
     },
     {
       "kai_name": "Keio Yugekitai - JPN",
@@ -2295,18 +2788,27 @@
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 3
+      "num_cheats": 3,
+      "crc_keys": [
+        "T-3108G"
+      ]
     },
     {
       "kai_name": "King of Fighters '97",
       "products": [
-        "T-3120G"
+        "T-3121G"
       ],
       "how": "exact",
       "location": "06000B00",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 8
+      "num_cheats": 8,
+      "crc_keys": [
+        "T-3121G"
+      ],
+      "dropped_title_keys": [
+        "T-3120G"
+      ]
     },
     {
       "kai_name": "Langrisser: Dramatic Edition",
@@ -2328,7 +2830,10 @@
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 3
+      "num_cheats": 3,
+      "crc_keys": [
+        "T-2502G"
+      ]
     },
     {
       "kai_name": "Langrisser IV",
@@ -2383,14 +2888,18 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 15
+      "num_cheats": 15,
+      "crc_keys": [
+        "81078"
+      ]
     },
     {
       "kai_name": "Layer Section / Galactic Attack - JPN",
       "products": [
+        "T-1101G",
         "T-1112G"
       ],
-      "how": "fuzzy:0.71",
+      "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
@@ -2398,12 +2907,17 @@
     },
     {
       "kai_name": "Layer Section / Galactic Attack - USA",
-      "products": [],
-      "how": "unmatched",
+      "products": [
+        "T-8116H"
+      ],
+      "how": "crc",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 4
+      "num_cheats": 4,
+      "crc_keys": [
+        "T-8116H"
+      ]
     },
     {
       "kai_name": "Layer Section II",
@@ -2414,7 +2928,10 @@
       "location": "06000B00",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 4
+      "num_cheats": 4,
+      "crc_keys": [
+        "T-26409G"
+      ]
     },
     {
       "kai_name": "Legend of Heroes III: The Moonlight Witch",
@@ -2427,8 +2944,10 @@
     },
     {
       "kai_name": "Legend of Oasis - JPN",
-      "products": [],
-      "how": "unmatched",
+      "products": [
+        "GS-9053"
+      ],
+      "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
@@ -2443,7 +2962,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 14
+      "num_cheats": 14,
+      "crc_keys": [
+        "81302"
+      ]
     },
     {
       "kai_name": "Legend of the Swordsmaster",
@@ -2472,18 +2994,25 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 6
+      "num_cheats": 6,
+      "crc_keys": [
+        "T-12519H"
+      ]
     },
     {
       "kai_name": "Lost Vikings 2: Norse by Norsewest",
       "products": [
-        "T-12521H-50"
+        "T-12521H-50",
+        "T-12522H"
       ],
       "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 3
+      "num_cheats": 3,
+      "crc_keys": [
+        "T-12522H"
+      ]
     },
     {
       "kai_name": "Lost World: Jurassic Park - EUR",
@@ -2506,7 +3035,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 2
+      "num_cheats": 2,
+      "crc_keys": [
+        "81065"
+      ]
     },
     {
       "kai_name": "Lovely Pop 2 in 1",
@@ -2522,13 +3054,18 @@
     {
       "kai_name": "Lunar: Silver Star Story",
       "products": [
-        "T-27901G"
+        "T-27901G",
+        "T-27904G"
       ],
       "how": "exact",
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 6
+      "num_cheats": 6,
+      "crc_keys": [
+        "T-27901G",
+        "T-27904G"
+      ]
     },
     {
       "kai_name": "Lunar 2: Eternal Blue",
@@ -2550,7 +3087,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 1
+      "num_cheats": 1,
+      "crc_keys": [
+        "T-2004G"
+      ]
     },
     {
       "kai_name": "Madden NFL 97",
@@ -2562,19 +3102,27 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 8
+      "num_cheats": 8,
+      "crc_keys": [
+        "T-5010H"
+      ]
     },
     {
       "kai_name": "Madden NFL 98",
       "products": [
-        "T-5024H",
-        "T-5024H-50"
+        "T-5024H"
       ],
       "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 3
+      "num_cheats": 3,
+      "crc_keys": [
+        "T-5024H"
+      ],
+      "dropped_title_keys": [
+        "T-5024H-50"
+      ]
     },
     {
       "kai_name": "Mado Monogatari",
@@ -2607,7 +3155,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 1
+      "num_cheats": 1,
+      "crc_keys": [
+        "T-5006H"
+      ]
     },
     {
       "kai_name": "Magic Knight Rayearth - JPN",
@@ -2627,7 +3178,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 7
+      "num_cheats": 7,
+      "crc_keys": [
+        "T-12706H"
+      ]
     },
     {
       "kai_name": "Magic School Lunar!",
@@ -2682,20 +3236,24 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 1
+      "num_cheats": 1,
+      "crc_keys": [
+        "81210"
+      ]
     },
     {
       "kai_name": "Marvel Super Heroes - EUR",
-      "products": [
-        "T-7032H-05",
-        "T-7032H-50",
-        "T-7032H-51"
-      ],
-      "how": "exact",
+      "products": [],
+      "how": "unmatched",
       "location": "06000B00",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 2
+      "num_cheats": 2,
+      "dropped_title_keys": [
+        "T-7032H-05",
+        "T-7032H-50",
+        "T-7032H-51"
+      ]
     },
     {
       "kai_name": "Marvel Super Heroes - JPN",
@@ -2717,18 +3275,27 @@
       "location": "06000B00",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 6
+      "num_cheats": 6,
+      "crc_keys": [
+        "T-1214H"
+      ]
     },
     {
       "kai_name": "Marvel Super Heroes vs. Street Fighter",
       "products": [
-        "T-1239G"
+        "T-1238G"
       ],
       "how": "exact",
       "location": "06000B00",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 4
+      "num_cheats": 4,
+      "crc_keys": [
+        "T-1238G"
+      ],
+      "dropped_title_keys": [
+        "T-1239G"
+      ]
     },
     {
       "kai_name": "Mass Destruction",
@@ -2740,7 +3307,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 8
+      "num_cheats": 8,
+      "crc_keys": [
+        "T-18007H"
+      ]
     },
     {
       "kai_name": "Maximum Force",
@@ -2752,7 +3322,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 9
+      "num_cheats": 9,
+      "crc_keys": [
+        "T-9707H"
+      ]
     },
     {
       "kai_name": "Mega Man 8 - JPN",
@@ -2774,18 +3347,25 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 22
+      "num_cheats": 22,
+      "crc_keys": [
+        "T-1216H"
+      ]
     },
     {
       "kai_name": "MEGA MAN X3 - EUR/JPN",
       "products": [
+        "T-1210G",
         "T-7029H-50"
       ],
       "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 18
+      "num_cheats": 18,
+      "crc_keys": [
+        "T-7029H-50"
+      ]
     },
     {
       "kai_name": "Mega Man X4 - JPN",
@@ -2807,7 +3387,10 @@
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 16
+      "num_cheats": 16,
+      "crc_keys": [
+        "T-1219H"
+      ]
     },
     {
       "kai_name": "Metal Black",
@@ -2818,12 +3401,15 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 4
+      "num_cheats": 4,
+      "crc_keys": [
+        "T-19902G"
+      ]
     },
     {
       "kai_name": "Metal Slug [v1.002]",
       "products": [],
-      "how": "exact",
+      "how": "unmatched",
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
@@ -2831,12 +3417,17 @@
     },
     {
       "kai_name": "Metal Slug [v1.005]",
-      "products": [],
+      "products": [
+        "T-3111G"
+      ],
       "how": "exact",
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 7
+      "num_cheats": 7,
+      "crc_keys": [
+        "T-3111G"
+      ]
     },
     {
       "kai_name": "Minnesota Fats: Pool Legend",
@@ -2847,7 +3438,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 1
+      "num_cheats": 1,
+      "crc_keys": [
+        "T-1302H"
+      ]
     },
     {
       "kai_name": "Mobile Suit Gundam",
@@ -2858,7 +3452,10 @@
       "location": "06000B00",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 1
+      "num_cheats": 1,
+      "crc_keys": [
+        "T-13303G"
+      ]
     },
     {
       "kai_name": "Mobile Suit Gundam: Gihren's Greed",
@@ -2874,24 +3471,36 @@
     {
       "kai_name": "Mobile Suit Gundam Side Story Vol. 1",
       "products": [
-        "T-13307G"
+        "T-13306G"
       ],
       "how": "fuzzy:0.53",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 7
+      "num_cheats": 7,
+      "crc_keys": [
+        "T-13306G"
+      ],
+      "dropped_title_keys": [
+        "T-13307G"
+      ]
     },
     {
       "kai_name": "Mobile Suit Gundam Side Story Vol. 3",
       "products": [
-        "T-13313G"
+        "T-13312G"
       ],
       "how": "exact",
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 1
+      "num_cheats": 1,
+      "crc_keys": [
+        "T-13312G"
+      ],
+      "dropped_title_keys": [
+        "T-13313G"
+      ]
     },
     {
       "kai_name": "Mobile Suit Zeta Gundam Vol. 1",
@@ -2918,15 +3527,20 @@
     {
       "kai_name": "Mortal Kombat Trilogy",
       "products": [
-        "191X42",
-        "T-25414H-50",
         "T-9704H"
       ],
       "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 6
+      "num_cheats": 6,
+      "crc_keys": [
+        "T-9704H"
+      ],
+      "dropped_title_keys": [
+        "191X42",
+        "T-25414H-50"
+      ]
     },
     {
       "kai_name": "Mystaria: The Realms of Lore - EUR/USA",
@@ -2938,12 +3552,17 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 7
+      "num_cheats": 7,
+      "crc_keys": [
+        "81300"
+      ]
     },
     {
       "kai_name": "Mystaria: The Realms of Lore - JPN",
-      "products": [],
-      "how": "unmatched",
+      "products": [
+        "GS-9021"
+      ],
+      "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
@@ -2959,7 +3578,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 3
+      "num_cheats": 3,
+      "crc_keys": [
+        "81103"
+      ]
     },
     {
       "kai_name": "Neon Genesis Evangelion: 2nd Impression",
@@ -2981,7 +3603,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 1
+      "num_cheats": 1,
+      "crc_keys": [
+        "T-8109H"
+      ]
     },
     {
       "kai_name": "NFL Quarterback Club '97 - USA",
@@ -2992,21 +3617,25 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 6
+      "num_cheats": 6,
+      "crc_keys": [
+        "T-8136H"
+      ]
     },
     {
       "kai_name": "NHL '97",
-      "products": [
+      "products": [],
+      "how": "unmatched",
+      "location": "06002800",
+      "jhl_only": false,
+      "igr_conflict": true,
+      "num_cheats": 12,
+      "dropped_title_keys": [
         "T-10620G",
         "T-5016H",
         "T-5016H-18",
         "T-5016H-50"
-      ],
-      "how": "exact",
-      "location": "06002800",
-      "jhl_only": false,
-      "igr_conflict": true,
-      "num_cheats": 12
+      ]
     },
     {
       "kai_name": "NHL All-Star Hockey",
@@ -3018,33 +3647,43 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 3
+      "num_cheats": 3,
+      "crc_keys": [
+        "81102"
+      ]
     },
     {
       "kai_name": "NHL Powerplay '96",
-      "products": [
-        "T-7012G",
-        "T-7013H"
-      ],
-      "how": "exact",
+      "products": [],
+      "how": "unmatched",
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 5
+      "num_cheats": 5,
+      "dropped_title_keys": [
+        "T-7012G",
+        "T-7013H"
+      ]
     },
     {
       "kai_name": "NiGHTS into Dreams",
       "products": [
-        "193226",
-        "81020",
-        "GS-9046",
-        "MK81020-50"
+        "81020"
       ],
       "how": "exact",
       "location": "06072000",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 16
+      "num_cheats": 16,
+      "crc_keys": [
+        "81020"
+      ],
+      "dropped_title_keys": [
+        "193226",
+        "680-6029-50",
+        "GS-9046",
+        "MK81020-50"
+      ]
     },
     {
       "kai_name": "NiGHTS into Dreams Demo - JPN",
@@ -3064,7 +3703,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 6
+      "num_cheats": 6,
+      "crc_keys": [
+        "T-15908H"
+      ]
     },
     {
       "kai_name": "Ojousama wo Nerae!!",
@@ -3097,7 +3739,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 2
+      "num_cheats": 2,
+      "crc_keys": [
+        "T-15914H"
+      ]
     },
     {
       "kai_name": "Pandemonium! - JPN",
@@ -3139,7 +3784,10 @@
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 3
+      "num_cheats": 3,
+      "crc_keys": [
+        "81009"
+      ]
     },
     {
       "kai_name": "Panzer Dragoon Demo - USA",
@@ -3159,7 +3807,10 @@
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 3
+      "num_cheats": 3,
+      "crc_keys": [
+        "T-15001G"
+      ]
     },
     {
       "kai_name": "Princess Crown",
@@ -3170,7 +3821,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 4
+      "num_cheats": 4,
+      "crc_keys": [
+        "T-14418G"
+      ]
     },
     {
       "kai_name": "Pro Yakyuu Team mo Tsukurou!",
@@ -3185,12 +3839,17 @@
     },
     {
       "kai_name": "Puzzle & Action: Treasure Hunt",
-      "products": [],
-      "how": "unmatched",
+      "products": [
+        "T-6802G"
+      ],
+      "how": "crc",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 2
+      "num_cheats": 2,
+      "crc_keys": [
+        "T-6802G"
+      ]
     },
     {
       "kai_name": "Puzzle Bobble 2X - JPN",
@@ -3201,7 +3860,10 @@
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 1
+      "num_cheats": 1,
+      "crc_keys": [
+        "T-1106G"
+      ]
     },
     {
       "kai_name": "Quake - USA",
@@ -3212,7 +3874,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 9
+      "num_cheats": 9,
+      "crc_keys": [
+        "81066"
+      ]
     },
     {
       "kai_name": "Rabbit",
@@ -3223,7 +3888,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 2
+      "num_cheats": 2,
+      "crc_keys": [
+        "T-10610G"
+      ]
     },
     {
       "kai_name": "Race Drivin' - JPN",
@@ -3234,7 +3902,10 @@
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 2
+      "num_cheats": 2,
+      "crc_keys": [
+        "T-4802G"
+      ]
     },
     {
       "kai_name": "Radiant Silvergun",
@@ -3245,7 +3916,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 6
+      "num_cheats": 6,
+      "crc_keys": [
+        "T-32902G"
+      ]
     },
     {
       "kai_name": "Rayman - EUR",
@@ -3261,14 +3935,19 @@
     {
       "kai_name": "Rayman - JPN/USA",
       "products": [
-        "T-17701G",
-        "T-17701H"
+        "T-17701G"
       ],
       "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 3
+      "num_cheats": 3,
+      "crc_keys": [
+        "T-17701G"
+      ],
+      "dropped_title_keys": [
+        "T-17701H"
+      ]
     },
     {
       "kai_name": "Real Bout Fatal Fury",
@@ -3279,7 +3958,10 @@
       "location": "06000B00",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 5
+      "num_cheats": 5,
+      "crc_keys": [
+        "T-3105G"
+      ]
     },
     {
       "kai_name": "Real Bout Fatal Fury Special [v1.001]",
@@ -3312,7 +3994,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 8
+      "num_cheats": 8,
+      "crc_keys": [
+        "T-1221H"
+      ]
     },
     {
       "kai_name": "Revolution X - USA",
@@ -3323,7 +4008,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 2
+      "num_cheats": 2,
+      "crc_keys": [
+        "T-8107H"
+      ]
     },
     {
       "kai_name": "Riglord Saga 2",
@@ -3339,52 +4027,72 @@
     {
       "kai_name": "Rise 2: Resurrection",
       "products": [
-        "T-8104G"
+        "T-8104G",
+        "T-8114H"
       ],
       "how": "fuzzy:0.66",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 5
+      "num_cheats": 5,
+      "crc_keys": [
+        "T-8114H"
+      ]
     },
     {
       "kai_name": "Road & Track Presents: The Need for Speed",
       "products": [
-        "193246",
-        "T-5009H",
-        "T-5009H-50"
+        "T-5009H"
       ],
       "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 17
+      "num_cheats": 17,
+      "crc_keys": [
+        "T-5009H"
+      ],
+      "dropped_title_keys": [
+        "193246",
+        "T-5009H-50"
+      ]
     },
     {
       "kai_name": "Road Rash",
       "products": [
-        "193176",
-        "T-10609G",
-        "T-5008H",
-        "T-5008H-50"
+        "T-5008H"
       ],
       "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 2
+      "num_cheats": 2,
+      "crc_keys": [
+        "T-5008H"
+      ],
+      "dropped_title_keys": [
+        "193176",
+        "T-10609G",
+        "T-5008H-50"
+      ]
     },
     {
       "kai_name": "Robo Pit - EUR/USA",
       "products": [
-        "T-10002H",
-        "T-10002H-50"
+        "T-10002H"
       ],
       "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 4
+      "num_cheats": 4,
+      "crc_keys": [
+        "T-10002H"
+      ],
+      "dropped_title_keys": [
+        "T-10002H-50",
+        "T-1002H-50"
+      ]
     },
     {
       "kai_name": "Robo Pit - JPN",
@@ -3406,7 +4114,10 @@
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 6
+      "num_cheats": 6,
+      "crc_keys": [
+        "T-8104H"
+      ]
     },
     {
       "kai_name": "Romance of the Three Kingdoms IV: Wall of Fire - USA",
@@ -3417,7 +4128,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 1
+      "num_cheats": 1,
+      "crc_keys": [
+        "T-7601H"
+      ]
     },
     {
       "kai_name": "Ronde",
@@ -3439,7 +4153,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 3
+      "num_cheats": 3,
+      "crc_keys": [
+        "GS-9138"
+      ]
     },
     {
       "kai_name": "Salamander Deluxe Pack Plus",
@@ -3450,18 +4167,27 @@
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 8
+      "num_cheats": 8,
+      "crc_keys": [
+        "T-9520G"
+      ]
     },
     {
       "kai_name": "Samurai Shodown III: Blades of Blood",
       "products": [
-        "T-3106G"
+        "T-3104G"
       ],
       "how": "exact",
       "location": "06000B00",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 1
+      "num_cheats": 1,
+      "crc_keys": [
+        "T-3104G"
+      ],
+      "dropped_title_keys": [
+        "T-3106G"
+      ]
     },
     {
       "kai_name": "Samurai Shodown IV: Amakusa's Revenge",
@@ -3472,7 +4198,10 @@
       "location": "06000B00",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 2
+      "num_cheats": 2,
+      "crc_keys": [
+        "T-3116G"
+      ]
     },
     {
       "kai_name": "Samurai Shodown RPG",
@@ -3514,7 +4243,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 5
+      "num_cheats": 5,
+      "crc_keys": [
+        "T-14321G"
+      ]
     },
     {
       "kai_name": "Saturn Save Data Manager",
@@ -3534,7 +4266,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 2
+      "num_cheats": 2,
+      "crc_keys": [
+        "T-5208G"
+      ]
     },
     {
       "kai_name": "SD Gundam G Century S",
@@ -3617,14 +4352,16 @@
     {
       "kai_name": "Sega Rally Championship - USA",
       "products": [
-        "80012",
         "81207"
       ],
       "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 5
+      "num_cheats": 5,
+      "crc_keys": [
+        "81207"
+      ]
     },
     {
       "kai_name": "Sega Touring Car Championship - USA",
@@ -3635,7 +4372,10 @@
       "location": "06000B00",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 3
+      "num_cheats": 3,
+      "crc_keys": [
+        "81216"
+      ]
     },
     {
       "kai_name": "Sengoku Blade",
@@ -3646,7 +4386,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 4
+      "num_cheats": 4,
+      "crc_keys": [
+        "T-14410G"
+      ]
     },
     {
       "kai_name": "Sexy Parodius",
@@ -3657,7 +4400,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 1
+      "num_cheats": 1,
+      "crc_keys": [
+        "T-9514G"
+      ]
     },
     {
       "kai_name": "Shellshock - USA",
@@ -3668,7 +4414,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 6
+      "num_cheats": 6,
+      "crc_keys": [
+        "T-7901H"
+      ]
     },
     {
       "kai_name": "Shienryu",
@@ -3679,16 +4428,24 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 2
+      "num_cheats": 2,
+      "crc_keys": [
+        "T-29102G"
+      ]
     },
     {
       "kai_name": "Shin-Oh-Ken / Ragnagard",
-      "products": [],
-      "how": "unmatched",
+      "products": [
+        "T-3113G"
+      ],
+      "how": "crc",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 2
+      "num_cheats": 2,
+      "crc_keys": [
+        "T-3113G"
+      ]
     },
     {
       "kai_name": "Shining Force III - EUR/USA/JPN [v2.005]",
@@ -3739,7 +4496,10 @@
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 4
+      "num_cheats": 4,
+      "crc_keys": [
+        "81306"
+      ]
     },
     {
       "kai_name": "Shining The Holy Ark - JPN",
@@ -3766,18 +4526,24 @@
     {
       "kai_name": "Shinobi X - EUR/USA",
       "products": [
-        "MK81082-50"
+        "MK81082-50",
+        "T-2301H"
       ],
       "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 6
+      "num_cheats": 6,
+      "crc_keys": [
+        "T-2301H"
+      ]
     },
     {
       "kai_name": "Shinobi X - JPN",
-      "products": [],
-      "how": "unmatched",
+      "products": [
+        "GS-9010"
+      ],
+      "how": "exact",
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
@@ -3792,7 +4558,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 4
+      "num_cheats": 4,
+      "crc_keys": [
+        "T-4804G"
+      ]
     },
     {
       "kai_name": "Shippuu Mahou Daisakusen: Kingdom Grand Prix",
@@ -3803,7 +4572,10 @@
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 3
+      "num_cheats": 3,
+      "crc_keys": [
+        "T-18506G"
+      ]
     },
     {
       "kai_name": "SimCity 2000 - EUR",
@@ -3836,7 +4608,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 8
+      "num_cheats": 8,
+      "crc_keys": [
+        "T-12601H"
+      ]
     },
     {
       "kai_name": "Skull Fang",
@@ -3847,7 +4622,10 @@
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 1
+      "num_cheats": 1,
+      "crc_keys": [
+        "T-1311G"
+      ]
     },
     {
       "kai_name": "Sky Target - USA",
@@ -3858,7 +4636,10 @@
       "location": "06000B00",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 2
+      "num_cheats": 2,
+      "crc_keys": [
+        "81051"
+      ]
     },
     {
       "kai_name": "Slam Dunk: I Love Basketball",
@@ -3869,20 +4650,29 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 2
+      "num_cheats": 2,
+      "crc_keys": [
+        "T-13301G"
+      ]
     },
     {
       "kai_name": "Slam 'n Jam '96 featuring Magic & Kareem",
       "products": [
-        "191X84",
-        "T-15902H-50",
-        "T-15905G"
+        "T-15902H"
       ],
       "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 2
+      "num_cheats": 2,
+      "crc_keys": [
+        "T-15902H"
+      ],
+      "dropped_title_keys": [
+        "191X84",
+        "T-15902H-50",
+        "T-15905G"
+      ]
     },
     {
       "kai_name": "Sokko Seitokai: Sonic Council",
@@ -3893,7 +4683,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 5
+      "num_cheats": 5,
+      "crc_keys": [
+        "T-20611G"
+      ]
     },
     {
       "kai_name": "Solar Eclipse - USA",
@@ -3904,7 +4697,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 2
+      "num_cheats": 2,
+      "crc_keys": [
+        "T-15911H"
+      ]
     },
     {
       "kai_name": "Sol Divide: Sword of Darkness",
@@ -3915,7 +4711,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 6
+      "num_cheats": 6,
+      "crc_keys": [
+        "T-14423G"
+      ]
     },
     {
       "kai_name": "Solo Crisis",
@@ -3937,7 +4736,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 13
+      "num_cheats": 13,
+      "crc_keys": [
+        "81062"
+      ]
     },
     {
       "kai_name": "Sonic 3D: Flickies' Island - EUR",
@@ -3964,23 +4766,28 @@
     {
       "kai_name": "Sonic Jam",
       "products": [
-        "191276",
-        "81079",
-        "GS-9147",
-        "MK81079-50"
+        "81079"
       ],
       "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 25
+      "num_cheats": 25,
+      "crc_keys": [
+        "81079"
+      ],
+      "dropped_title_keys": [
+        "191276",
+        "GS-9147",
+        "MK81079-50"
+      ]
     },
     {
       "kai_name": "Sonic Jam - Sega Flash Vol. 5",
       "products": [
-        "GS-9200"
+        "610-6288E"
       ],
-      "how": "fuzzy:0.55",
+      "how": "fuzzy:0.76",
       "location": "06000B00",
       "jhl_only": false,
       "igr_conflict": false,
@@ -3989,16 +4796,21 @@
     {
       "kai_name": "Sonic R",
       "products": [
-        "191306",
-        "81800",
-        "GS-9170",
-        "MK81800-50"
+        "81800"
       ],
       "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 3
+      "num_cheats": 3,
+      "crc_keys": [
+        "81800"
+      ],
+      "dropped_title_keys": [
+        "191306",
+        "GS-9170",
+        "MK81800-50"
+      ]
     },
     {
       "kai_name": "Sonic Wings Special",
@@ -4009,23 +4821,31 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 4
+      "num_cheats": 4,
+      "crc_keys": [
+        "T-26402G"
+      ]
     },
     {
       "kai_name": "Soviet Strike",
       "products": [
-        "191X44",
-        "T-10621G",
-        "T-5013H",
-        "T-5013H-09",
-        "T-5013H-18",
-        "T-5013H-50"
+        "T-5013H"
       ],
       "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 8
+      "num_cheats": 8,
+      "crc_keys": [
+        "T-5013H"
+      ],
+      "dropped_title_keys": [
+        "191X44",
+        "T-10621G",
+        "T-5013H-09",
+        "T-5013H-18",
+        "T-5013H-50"
+      ]
     },
     {
       "kai_name": "Stakes Winner 2",
@@ -4047,7 +4867,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 7
+      "num_cheats": 7,
+      "crc_keys": [
+        "T-8135H"
+      ]
     },
     {
       "kai_name": "Steamgear Mash",
@@ -4058,7 +4881,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 2
+      "num_cheats": 2,
+      "crc_keys": [
+        "T-10301G"
+      ]
     },
     {
       "kai_name": "Steam-Heart's",
@@ -4069,7 +4895,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 3
+      "num_cheats": 3,
+      "crc_keys": [
+        "T-32502G"
+      ]
     },
     {
       "kai_name": "Steep Slope Sliders - EUR/USA",
@@ -4081,7 +4910,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 3
+      "num_cheats": 3,
+      "crc_keys": [
+        "81128"
+      ]
     },
     {
       "kai_name": "Stellar Assault SS",
@@ -4092,7 +4924,10 @@
       "location": "06000B00",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 4
+      "num_cheats": 4,
+      "crc_keys": [
+        "T-4403G"
+      ]
     },
     {
       "kai_name": "Street Fighter: The Movie - EUR/USA",
@@ -4104,7 +4939,10 @@
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 5
+      "num_cheats": 5,
+      "crc_keys": [
+        "T-8105H"
+      ]
     },
     {
       "kai_name": "Street Fighter Collection (Disc 1) - JPN",
@@ -4119,15 +4957,16 @@
     },
     {
       "kai_name": "Street Fighter Zero",
-      "products": [
-        "193286",
-        "T-1206G"
-      ],
-      "how": "exact",
+      "products": [],
+      "how": "unmatched",
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 16
+      "num_cheats": 16,
+      "dropped_title_keys": [
+        "193286",
+        "T-1206G"
+      ]
     },
     {
       "kai_name": "Strikers 1945",
@@ -4138,7 +4977,10 @@
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 6
+      "num_cheats": 6,
+      "crc_keys": [
+        "T-14407G"
+      ]
     },
     {
       "kai_name": "Strikers 1945 II",
@@ -4149,7 +4991,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 2
+      "num_cheats": 2,
+      "crc_keys": [
+        "T-20402G"
+      ]
     },
     {
       "kai_name": "Super Adventure Rockman",
@@ -4164,12 +5009,17 @@
     },
     {
       "kai_name": "Super Dimension Fortress Macross: Do You Remember Love?",
-      "products": [],
-      "how": "unmatched",
+      "products": [
+        "T-23403G"
+      ],
+      "how": "crc",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 12
+      "num_cheats": 12,
+      "crc_keys": [
+        "T-23403G"
+      ]
     },
     {
       "kai_name": "Super Puzzle Fighter II Turbo - EUR/USA",
@@ -4181,12 +5031,17 @@
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 9
+      "num_cheats": 9,
+      "crc_keys": [
+        "T-1215H"
+      ]
     },
     {
       "kai_name": "Super Puzzle Fighter II Turbo - JPN",
-      "products": [],
-      "how": "unmatched",
+      "products": [
+        "T-1213G"
+      ],
+      "how": "exact",
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
@@ -4212,7 +5067,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 2
+      "num_cheats": 2,
+      "crc_keys": [
+        "T-26413G"
+      ]
     },
     {
       "kai_name": "Sword & Sorcery",
@@ -4244,7 +5102,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 5
+      "num_cheats": 5,
+      "crc_keys": [
+        "T-12516H"
+      ]
     },
     {
       "kai_name": "Terra Phantastica",
@@ -4268,19 +5129,27 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 2
+      "num_cheats": 2,
+      "crc_keys": [
+        "T-5704H"
+      ]
     },
     {
       "kai_name": "Theme Park - EUR/USA",
       "products": [
-        "T-5001H",
-        "T-5001H-50"
+        "T-5001H"
       ],
       "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 4
+      "num_cheats": 4,
+      "crc_keys": [
+        "T-5001H"
+      ],
+      "dropped_title_keys": [
+        "T-5001H-50"
+      ]
     },
     {
       "kai_name": "THEME PARK - JPN",
@@ -4303,7 +5172,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 1
+      "num_cheats": 1,
+      "crc_keys": [
+        "14002"
+      ]
     },
     {
       "kai_name": "Thunder Force V",
@@ -4314,7 +5186,10 @@
       "location": "06000B00",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 5
+      "num_cheats": 5,
+      "crc_keys": [
+        "T-1811G"
+      ]
     },
     {
       "kai_name": "Thunder Force Gold Pack 1",
@@ -4325,7 +5200,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 4
+      "num_cheats": 4,
+      "crc_keys": [
+        "T-1807G"
+      ]
     },
     {
       "kai_name": "Thunder Force Gold Pack 2",
@@ -4336,7 +5214,10 @@
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 4
+      "num_cheats": 4,
+      "crc_keys": [
+        "T-1808G"
+      ]
     },
     {
       "kai_name": "Touge King the Spirits 2",
@@ -4347,7 +5228,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 1
+      "num_cheats": 1,
+      "crc_keys": [
+        "T-14412G"
+      ]
     },
     {
       "kai_name": "Toushinden S [v1.000] - JPN",
@@ -4402,7 +5286,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 26
+      "num_cheats": 26,
+      "crc_keys": [
+        "T-7910H"
+      ]
     },
     {
       "kai_name": "Touryuu Densetsu Elan Doree",
@@ -4413,7 +5300,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 2
+      "num_cheats": 2,
+      "crc_keys": [
+        "T-38202G"
+      ]
     },
     {
       "kai_name": "Tour Party",
@@ -4435,7 +5325,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 17
+      "num_cheats": 17,
+      "crc_keys": [
+        "T-9701H"
+      ]
     },
     {
       "kai_name": "Vampire Hunter: Darkstalkers' Revenge - JPN",
@@ -4450,23 +5343,34 @@
     },
     {
       "kai_name": "Vampire Hunter: Darkstalkers' Revenge - USA",
-      "products": [],
-      "how": "unmatched",
+      "products": [
+        "T-1208H"
+      ],
+      "how": "crc",
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 9
+      "num_cheats": 9,
+      "crc_keys": [
+        "T-1208H"
+      ]
     },
     {
       "kai_name": "Vampire Savior: The Lord of Vampire",
       "products": [
-        "T-1228G"
+        "T-1229G"
       ],
       "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 4
+      "num_cheats": 4,
+      "crc_keys": [
+        "T-1229G"
+      ],
+      "dropped_title_keys": [
+        "T-1228G"
+      ]
     },
     {
       "kai_name": "Vandal Hearts",
@@ -4493,13 +5397,17 @@
     {
       "kai_name": "Victory Goal",
       "products": [
+        "81105",
         "GS-9002"
       ],
       "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 4
+      "num_cheats": 4,
+      "crc_keys": [
+        "81105"
+      ]
     },
     {
       "kai_name": "VIRTUA COP - EUR",
@@ -4532,7 +5440,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 5
+      "num_cheats": 5,
+      "crc_keys": [
+        "81015"
+      ]
     },
     {
       "kai_name": "Virtua Cop 2 - JPN",
@@ -4554,7 +5465,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 12
+      "num_cheats": 12,
+      "crc_keys": [
+        "81043"
+      ]
     },
     {
       "kai_name": "VIRTUA FIGHTER REMIX - USA",
@@ -4568,16 +5482,23 @@
     {
       "kai_name": "Virtua Fighter 2",
       "products": [
-        "193066",
-        "81014",
-        "GS-9079",
-        "MK81014-50"
+        "81014"
       ],
       "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 19
+      "num_cheats": 19,
+      "crc_keys": [
+        "81014"
+      ],
+      "dropped_title_keys": [
+        "193066",
+        "GS-9079",
+        "GS-9507J",
+        "MK-81014-08",
+        "MK81014-50"
+      ]
     },
     {
       "kai_name": "Virtua Fighter Kids - JPN",
@@ -4599,7 +5520,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 6
+      "num_cheats": 6,
+      "crc_keys": [
+        "81049"
+      ]
     },
     {
       "kai_name": "Virtual Hydlide - JPN",
@@ -4621,7 +5545,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 1
+      "num_cheats": 1,
+      "crc_keys": [
+        "T-4801H"
+      ]
     },
     {
       "kai_name": "Virus",
@@ -4643,7 +5570,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 2
+      "num_cheats": 2,
+      "crc_keys": [
+        "T-12517H"
+      ]
     },
     {
       "kai_name": "Wachenroder",
@@ -4659,13 +5589,19 @@
     {
       "kai_name": "Waku Waku 7",
       "products": [
-        "T-1516G"
+        "T-1515G"
       ],
       "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 3
+      "num_cheats": 3,
+      "crc_keys": [
+        "T-1515G"
+      ],
+      "dropped_title_keys": [
+        "T-1516G"
+      ]
     },
     {
       "kai_name": "Waku Waku Puyo Puyo Dungeon",
@@ -4680,23 +5616,30 @@
     },
     {
       "kai_name": "Wangan Dead Heat - JPN",
-      "products": [
-        "T-9102G"
-      ],
-      "how": "exact",
+      "products": [],
+      "how": "unmatched",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 1
+      "num_cheats": 1,
+      "dropped_title_keys": [
+        "ST-9102G",
+        "T-9102G"
+      ]
     },
     {
       "kai_name": "Warriors of Fate",
-      "products": [],
-      "how": "unmatched",
+      "products": [
+        "T-1207G"
+      ],
+      "how": "crc",
       "location": "060FF000",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 3
+      "num_cheats": 3,
+      "crc_keys": [
+        "T-1207G"
+      ]
     },
     {
       "kai_name": "Whizz",
@@ -4708,7 +5651,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 4
+      "num_cheats": 4,
+      "crc_keys": [
+        "T-9514H-50"
+      ]
     },
     {
       "kai_name": "Willy Wombat",
@@ -4719,7 +5665,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 3
+      "num_cheats": 3,
+      "crc_keys": [
+        "T-14306G"
+      ]
     },
     {
       "kai_name": "Wing Arms - EUR",
@@ -4734,8 +5683,10 @@
     },
     {
       "kai_name": "Wing Arms - JPN",
-      "products": [],
-      "how": "unmatched",
+      "products": [
+        "GS-9038"
+      ],
+      "how": "exact",
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
@@ -4750,7 +5701,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 4
+      "num_cheats": 4,
+      "crc_keys": [
+        "81024"
+      ]
     },
     {
       "kai_name": "Winning Post 2",
@@ -4794,7 +5748,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 1
+      "num_cheats": 1,
+      "crc_keys": [
+        "T-11308H-50"
+      ]
     },
     {
       "kai_name": "Wipeout XL - JPN",
@@ -4816,7 +5773,10 @@
       "location": "06000B00",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 1
+      "num_cheats": 1,
+      "crc_keys": [
+        "T-26105G"
+      ]
     },
     {
       "kai_name": "World Series Baseball",
@@ -4828,7 +5788,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 6
+      "num_cheats": 6,
+      "crc_keys": [
+        "81109"
+      ]
     },
     {
       "kai_name": "World Series Baseball II",
@@ -4841,7 +5804,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 2
+      "num_cheats": 2,
+      "crc_keys": [
+        "81113"
+      ]
     },
     {
       "kai_name": "World Series Baseball '98 - USA",
@@ -4852,7 +5818,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 8
+      "num_cheats": 8,
+      "crc_keys": [
+        "81127"
+      ]
     },
     {
       "kai_name": "WWF In Your House",
@@ -4865,7 +5834,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 10
+      "num_cheats": 10,
+      "crc_keys": [
+        "T-8126H"
+      ]
     },
     {
       "kai_name": "WWF WrestleMania: The Arcade Game - USA",
@@ -4876,7 +5848,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 6
+      "num_cheats": 6,
+      "crc_keys": [
+        "T-8112H"
+      ]
     },
     {
       "kai_name": "X-Men: Children of the Atom - EUR/USA",
@@ -4888,7 +5863,10 @@
       "location": "060C2800",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 8
+      "num_cheats": 8,
+      "crc_keys": [
+        "T-8108H"
+      ]
     },
     {
       "kai_name": "X-Men: Children of the Atom - JPN",
@@ -4904,13 +5882,19 @@
     {
       "kai_name": "X-Men vs. Street Fighter",
       "products": [
-        "T-1227G"
+        "T-1226G"
       ],
       "how": "exact",
       "location": "06000B00",
       "jhl_only": false,
       "igr_conflict": false,
-      "num_cheats": 2
+      "num_cheats": 2,
+      "crc_keys": [
+        "T-1226G"
+      ],
+      "dropped_title_keys": [
+        "T-1227G"
+      ]
     },
     {
       "kai_name": "Yakyuken Special: Konya wa 12-kaisen",
@@ -4921,7 +5905,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 2
+      "num_cheats": 2,
+      "crc_keys": [
+        "T-21901G"
+      ]
     },
     {
       "kai_name": "Zap! Snowboarding Trix",
@@ -4932,7 +5919,10 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 2
+      "num_cheats": 2,
+      "crc_keys": [
+        "T-7502G"
+      ]
     },
     {
       "kai_name": "Zero Divide: The Final Conflict",
@@ -4943,112 +5933,11 @@
       "location": "06002800",
       "jhl_only": false,
       "igr_conflict": true,
-      "num_cheats": 1
+      "num_cheats": 1,
+      "crc_keys": [
+        "T-31601G"
+      ]
     }
   ],
-  "collisions": {
-    "81029": {
-      "claims": [
-        {
-          "kai_name": "Battle Arena Toshinden Remix - USA",
-          "how": "exact"
-        },
-        {
-          "kai_name": "Battle Arena Toshinden URA - USA",
-          "how": "fuzzy:0.89"
-        }
-      ],
-      "resolved": "Battle Arena Toshinden Remix - USA"
-    },
-    "81803": {
-      "claims": [
-        {
-          "kai_name": "Burning Rangers - EUR/JPN/USA/Demo/Prototypes",
-          "how": "exact"
-        },
-        {
-          "kai_name": "Burning Rangers - Flash SegaSaturn Vol. 25",
-          "how": "fuzzy:0.56"
-        },
-        {
-          "kai_name": "Burning Rangers - Sega Flash Vol. 7",
-          "how": "fuzzy:0.64"
-        }
-      ],
-      "resolved": "Burning Rangers - EUR/JPN/USA/Demo/Prototypes"
-    },
-    "GS-9174": {
-      "claims": [
-        {
-          "kai_name": "Burning Rangers - EUR/JPN/USA/Demo/Prototypes",
-          "how": "exact"
-        },
-        {
-          "kai_name": "Burning Rangers - Flash SegaSaturn Vol. 25",
-          "how": "fuzzy:0.56"
-        },
-        {
-          "kai_name": "Burning Rangers - Sega Flash Vol. 7",
-          "how": "fuzzy:0.64"
-        }
-      ],
-      "resolved": "Burning Rangers - EUR/JPN/USA/Demo/Prototypes"
-    },
-    "MK81803-50": {
-      "claims": [
-        {
-          "kai_name": "Burning Rangers - EUR/JPN/USA/Demo/Prototypes",
-          "how": "exact"
-        },
-        {
-          "kai_name": "Burning Rangers - Flash SegaSaturn Vol. 25",
-          "how": "fuzzy:0.56"
-        },
-        {
-          "kai_name": "Burning Rangers - Sega Flash Vol. 7",
-          "how": "fuzzy:0.64"
-        }
-      ],
-      "resolved": "Burning Rangers - EUR/JPN/USA/Demo/Prototypes"
-    },
-    "191566": {
-      "claims": [
-        {
-          "kai_name": "Burning Rangers - Flash SegaSaturn Vol. 25",
-          "how": "fuzzy:0.56"
-        },
-        {
-          "kai_name": "Burning Rangers - Sega Flash Vol. 7",
-          "how": "fuzzy:0.64"
-        }
-      ],
-      "resolved": "Burning Rangers - Sega Flash Vol. 7"
-    },
-    "GS-9101": {
-      "claims": [
-        {
-          "kai_name": "Fighting Vipers [v1.010] - JPN",
-          "how": "exact"
-        },
-        {
-          "kai_name": "Fighting Vipers [v1.013] - JPN",
-          "how": "exact"
-        }
-      ],
-      "resolved": null
-    },
-    "T-3111G": {
-      "claims": [
-        {
-          "kai_name": "Metal Slug [v1.002]",
-          "how": "exact"
-        },
-        {
-          "kai_name": "Metal Slug [v1.005]",
-          "how": "exact"
-        }
-      ],
-      "resolved": null
-    }
-  }
+  "collisions": {}
 }

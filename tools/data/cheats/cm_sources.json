@@ -1,0 +1,1995 @@
+{
+ "source": "CMGSCCC.com Sega Saturn code archive (US: sat.php, import: sati.php), read from archive.org's captures; fetched by omsat.cmcheats, not vendored",
+ "files": [
+  {
+   "name": "sat_1.html",
+   "url": "http://web.archive.org/web/20040124094050id_/http://www.cmgsccc.com:80/archives/sat.php?game=1",
+   "sha256": "e20c788e3afb245ecae5fac0cb9d4a026ec05114e99b33325c08671511383f7f"
+  },
+  {
+   "name": "sat_2.html",
+   "url": "http://web.archive.org/web/20040127150416id_/http://www.cmgsccc.com:80/archives/sat.php?game=2",
+   "sha256": "4f078b83c89f43e9e2df7245f1a74bf7b1c6017e293e72141c7aee4aed7566a2"
+  },
+  {
+   "name": "sat_3.html",
+   "url": "http://web.archive.org/web/20040127150433id_/http://www.cmgsccc.com:80/archives/sat.php?game=3",
+   "sha256": "cb8bd3f5187a7f0db7bc2998369127cc21521cee8d9658c2bf77bab65f4b6ba2"
+  },
+  {
+   "name": "sat_4.html",
+   "url": "http://web.archive.org/web/20040127150311id_/http://www.cmgsccc.com:80/archives/sat.php?game=4",
+   "sha256": "12192ff782aa0ca155a306d3736f621dab1366b1826006b06882ed2cc44ce64a"
+  },
+  {
+   "name": "sat_5.html",
+   "url": "http://web.archive.org/web/20040127150239id_/http://www.cmgsccc.com:80/archives/sat.php?game=5",
+   "sha256": "d87620db75d689789e1156a9bfc32f52dd722f8eb316431aae7f3fa7a3981295"
+  },
+  {
+   "name": "sat_6.html",
+   "url": "http://web.archive.org/web/20040127150141id_/http://www.cmgsccc.com:80/archives/sat.php?game=6",
+   "sha256": "b552d201971b51576dcdd59babca967ad4ae9ea90e26d282de616412a77929b0"
+  },
+  {
+   "name": "sat_7.html",
+   "url": "http://web.archive.org/web/20040917223715id_/http://www.cmgsccc.com:80/archives/sat.php?game=7",
+   "sha256": "6bd2ad49a9a534f6f61f966f68cf925e037133ffef08ab76743d5d9cd15cd521"
+  },
+  {
+   "name": "sat_8.html",
+   "url": "http://web.archive.org/web/20040127150538id_/http://www.cmgsccc.com:80/archives/sat.php?game=8",
+   "sha256": "82da36c3ba28d543f224e444935c5f6ad86418e8f039afc516884d01c1cf88e1"
+  },
+  {
+   "name": "sat_9.html",
+   "url": "http://web.archive.org/web/20040127153434id_/http://www.cmgsccc.com:80/archives/sat.php?game=9",
+   "sha256": "03c45a71b46ce23583936d4192f57e8348b70e8dc46f113f7311da491f37097c"
+  },
+  {
+   "name": "sat_10.html",
+   "url": "http://web.archive.org/web/20040127151947id_/http://www.cmgsccc.com:80/archives/sat.php?game=10",
+   "sha256": "d9a2fdf2e2baa146c0ac96c5975264254704d77b7e61b5a476e35207572e5407"
+  },
+  {
+   "name": "sat_11.html",
+   "url": "http://web.archive.org/web/20040917223836id_/http://www.cmgsccc.com:80/archives/sat.php?game=11",
+   "sha256": "474e4dc13f0cb8c33fc2b4f17ff7323f3c0c9ab442bb8b214ea3d053eeacc1ff"
+  },
+  {
+   "name": "sat_12.html",
+   "url": "http://web.archive.org/web/20040127152935id_/http://www.cmgsccc.com:80/archives/sat.php?game=12",
+   "sha256": "2c3e0c90b662aaaed3b5550d0a9b3ae445c3265be563a12f267f689e1223d744"
+  },
+  {
+   "name": "sat_13.html",
+   "url": "http://web.archive.org/web/20040127152517id_/http://www.cmgsccc.com:80/archives/sat.php?game=13",
+   "sha256": "dd3e505fd4bbf8a14de517997ad9c0f497893b8720e36ba6623d5a3e8fba2189"
+  },
+  {
+   "name": "sat_14.html",
+   "url": "http://web.archive.org/web/20040917223707id_/http://www.cmgsccc.com:80/archives/sat.php?game=14",
+   "sha256": "5457974a910cc4213f5b600242fdc664fbcefe76bb327c69e35545568db467b5"
+  },
+  {
+   "name": "sat_15.html",
+   "url": "http://web.archive.org/web/20040127152529id_/http://www.cmgsccc.com:80/archives/sat.php?game=15",
+   "sha256": "a03f4a9dd987abb268f2741dff1295948b5f01bee9cfa56ad286d51226f6b4cc"
+  },
+  {
+   "name": "sat_16.html",
+   "url": "http://web.archive.org/web/20040127153003id_/http://www.cmgsccc.com:80/archives/sat.php?game=16",
+   "sha256": "def93f92a4f62814ae49ccd012bfcafda993540b60ffbbaceb3665b918fe1b69"
+  },
+  {
+   "name": "sat_17.html",
+   "url": "http://web.archive.org/web/20040917223935id_/http://www.cmgsccc.com:80/archives/sat.php?game=17",
+   "sha256": "a37114352222ec1bec39c7b54488bf2168c80271a6cf8dc781fefbb263cdf0a3"
+  },
+  {
+   "name": "sat_18.html",
+   "url": "http://web.archive.org/web/20040127153015id_/http://www.cmgsccc.com:80/archives/sat.php?game=18",
+   "sha256": "5f91274df757a1e424ab9c098dbf84e75e9eca7f0545c7f0bfba47a563725f6a"
+  },
+  {
+   "name": "sat_19.html",
+   "url": "http://web.archive.org/web/20040127152817id_/http://www.cmgsccc.com:80/archives/sat.php?game=19",
+   "sha256": "74e76a40dbd4729e864146191fec16a82df4b375cb18f13245875892bb43f359"
+  },
+  {
+   "name": "sat_20.html",
+   "url": "http://web.archive.org/web/20040917223518id_/http://www.cmgsccc.com:80/archives/sat.php?game=20",
+   "sha256": "e33925158ead16beea6e7cbc45a61e02eeb53c9725320fff6985858a7ad0ac58"
+  },
+  {
+   "name": "sat_21.html",
+   "url": "http://web.archive.org/web/20040127154103id_/http://www.cmgsccc.com:80/archives/sat.php?game=21",
+   "sha256": "2724fb35dd798999f964fcb38f8c7a4f5178268e90c15b82a8e75c7ef72bb9bc"
+  },
+  {
+   "name": "sat_22.html",
+   "url": "http://web.archive.org/web/20040127152034id_/http://www.cmgsccc.com:80/archives/sat.php?game=22",
+   "sha256": "bedc9393f73dd36f7a04890d99e24bf10f1772e6b164ebd325e5de6aaf40949c"
+  },
+  {
+   "name": "sat_23.html",
+   "url": "http://web.archive.org/web/20040127152657id_/http://www.cmgsccc.com:80/archives/sat.php?game=23",
+   "sha256": "d3c7808ad485f54a61b586ed3c050e3d8d1d80765e622da04ecb36672bfb078e"
+  },
+  {
+   "name": "sat_24.html",
+   "url": "http://web.archive.org/web/20040127153503id_/http://www.cmgsccc.com:80/archives/sat.php?game=24",
+   "sha256": "41e187d17c7426f818d14130e9e112a6985566705b79712b6bc3da3f0c737e15"
+  },
+  {
+   "name": "sat_25.html",
+   "url": "http://web.archive.org/web/20040916120139id_/http://www.cmgsccc.com:80/archives/sat.php?game=25",
+   "sha256": "3f716937197e52faacaa959bbeff33d51e6c3ceb69db0760833a18a93ba57d0d"
+  },
+  {
+   "name": "sat_26.html",
+   "url": "http://web.archive.org/web/20040127152122id_/http://www.cmgsccc.com:80/archives/sat.php?game=26",
+   "sha256": "869c80abc2537a13e37cea6be2775f346719e6018a01b21d655ef0e35b0b72f9"
+  },
+  {
+   "name": "sat_27.html",
+   "url": "http://web.archive.org/web/20040127153026id_/http://www.cmgsccc.com:80/archives/sat.php?game=27",
+   "sha256": "cd95af304e45fcdf356673c9331d6bef05050e98e986463b43f7c57e9e9cbd4d"
+  },
+  {
+   "name": "sat_28.html",
+   "url": "http://web.archive.org/web/20040127153334id_/http://www.cmgsccc.com:80/archives/sat.php?game=28",
+   "sha256": "f4c5a5726ea0c2ff488d5442286f65a099fbbf1e1088f3e08d70214e3215cebc"
+  },
+  {
+   "name": "sat_29.html",
+   "url": "http://web.archive.org/web/20040127154111id_/http://www.cmgsccc.com:80/archives/sat.php?game=29",
+   "sha256": "933cf6dc51b186e6625966e6e23b03f2bc96057f9d54a4e1a8a838728c01ba38"
+  },
+  {
+   "name": "sat_30.html",
+   "url": "http://web.archive.org/web/20040127152343id_/http://www.cmgsccc.com:80/archives/sat.php?game=30",
+   "sha256": "5b473076a5e231dcf4c98ecab9ce74ded9c4b655bf910fa0e9cd79ec40aa2e90"
+  },
+  {
+   "name": "sat_31.html",
+   "url": "http://web.archive.org/web/20040127152833id_/http://www.cmgsccc.com:80/archives/sat.php?game=31",
+   "sha256": "030bb00ec0da67b545b281da174c46749dba90eb647bc4ea22b7cad9747eaa57"
+  },
+  {
+   "name": "sat_32.html",
+   "url": "http://web.archive.org/web/20040127153418id_/http://www.cmgsccc.com:80/archives/sat.php?game=32",
+   "sha256": "f5904a78ab5f966da201b8fee921c61f2e29da119bbb84c6179ca7cafda2ff1a"
+  },
+  {
+   "name": "sat_33.html",
+   "url": "http://web.archive.org/web/20040910084516id_/http://www.cmgsccc.com:80/archives/sat.php?game=33",
+   "sha256": "f8b1257221cf05009fc1bc6b49113f105a7ce20c9d920f3fcb3ba28497a0ef34"
+  },
+  {
+   "name": "sat_34.html",
+   "url": "http://web.archive.org/web/20040127152243id_/http://www.cmgsccc.com:80/archives/sat.php?game=34",
+   "sha256": "ee4c549fa1d4698bd0a43e998bc9ab10da9255ef764a96c60f54919c6b9ae483"
+  },
+  {
+   "name": "sat_35.html",
+   "url": "http://web.archive.org/web/20040127152725id_/http://www.cmgsccc.com:80/archives/sat.php?game=35",
+   "sha256": "39f71e090504465ba588593e8dd113d0125da56d91c318b99c718fc1d5ea0261"
+  },
+  {
+   "name": "sat_36.html",
+   "url": "http://web.archive.org/web/20040127153410id_/http://www.cmgsccc.com:80/archives/sat.php?game=36",
+   "sha256": "1bc333e06c0d7e93cc1a4ab4bd3a2b7ec38481e40588acde27525c687326f7cd"
+  },
+  {
+   "name": "sat_37.html",
+   "url": "http://web.archive.org/web/20040916120403id_/http://www.cmgsccc.com:80/archives/sat.php?game=37",
+   "sha256": "639838dea7d7cf174618ba9adbd9099b5ba26cdd9eda7387e9a66e01cf08bedb"
+  },
+  {
+   "name": "sat_38.html",
+   "url": "http://web.archive.org/web/20040127152435id_/http://www.cmgsccc.com:80/archives/sat.php?game=38",
+   "sha256": "90921b39d76e3dce640dda607209ab750a7457b6a347b0b132311bd16dbf7fbc"
+  },
+  {
+   "name": "sat_39.html",
+   "url": "http://web.archive.org/web/20040127152716id_/http://www.cmgsccc.com:80/archives/sat.php?game=39",
+   "sha256": "25f6f3de07c23194917d0b298346cef96321ebc90f6b2bd478031e56648394b5"
+  },
+  {
+   "name": "sat_40.html",
+   "url": "http://web.archive.org/web/20040917223819id_/http://www.cmgsccc.com:80/archives/sat.php?game=40",
+   "sha256": "2f339f8e0bc861876c9078a9420effe11c2d5c5feb05d6ca633773943e7633f4"
+  },
+  {
+   "name": "sat_41.html",
+   "url": "http://web.archive.org/web/20040127150201id_/http://www.cmgsccc.com:80/archives/sat.php?game=41",
+   "sha256": "2cbd7347edf203e893c4cfb8159f1bf25176681ee3ce34213829bf89047c2b7f"
+  },
+  {
+   "name": "sat_42.html",
+   "url": "http://web.archive.org/web/20040917223843id_/http://www.cmgsccc.com:80/archives/sat.php?game=42",
+   "sha256": "b7ded50c0faf54713b0be84c69b55f0860cc5d0026dd96ada3e82ab99188f875"
+  },
+  {
+   "name": "sat_43.html",
+   "url": "http://web.archive.org/web/20040127150206id_/http://www.cmgsccc.com:80/archives/sat.php?game=43",
+   "sha256": "fb7f2fce71fdf54ee47342d07281f67d1f9a1749eb40eb807c8153b71bd67e83"
+  },
+  {
+   "name": "sat_44.html",
+   "url": "http://web.archive.org/web/20040127150518id_/http://www.cmgsccc.com:80/archives/sat.php?game=44",
+   "sha256": "27cd07b3013dc18a05a694e98f72cda97bb570ace1b6e837aeec09f1bce8b35d"
+  },
+  {
+   "name": "sat_45.html",
+   "url": "http://web.archive.org/web/20040127150244id_/http://www.cmgsccc.com:80/archives/sat.php?game=45",
+   "sha256": "71b4364793904018ea365878b74d9f909d7c785791794460da0a3ef8b2075244"
+  },
+  {
+   "name": "sat_46.html",
+   "url": "http://web.archive.org/web/20040127150457id_/http://www.cmgsccc.com:80/archives/sat.php?game=46",
+   "sha256": "adc2cd6a62bf3772ebecf81fd11b3f44dc96e8496c9be97d794a546e90f5f68f"
+  },
+  {
+   "name": "sat_47.html",
+   "url": "http://web.archive.org/web/20040127150412id_/http://www.cmgsccc.com:80/archives/sat.php?game=47",
+   "sha256": "f9195ffc69de402d17915d71461afd5c8d6d8485956c44e6676b16081fd8ce64"
+  },
+  {
+   "name": "sat_48.html",
+   "url": "http://web.archive.org/web/20040127150535id_/http://www.cmgsccc.com:80/archives/sat.php?game=48",
+   "sha256": "0077918bccdcb7c38a7565a69bcc3194ead4744c756074baefc25b226fdbde84"
+  },
+  {
+   "name": "sat_49.html",
+   "url": "http://web.archive.org/web/20040124095529id_/http://www.cmgsccc.com:80/archives/sat.php?game=49",
+   "sha256": "f9029e06c9cdf19897b8657ff0bf5357c090fb80f5fe5047da85cfd221e86e93"
+  },
+  {
+   "name": "sat_50.html",
+   "url": "http://web.archive.org/web/20040124094536id_/http://www.cmgsccc.com:80/archives/sat.php?game=50",
+   "sha256": "0a70213a6995a59d6088d93e385280b6ad1464cdd1b542fd9a66d8bb4106b77d"
+  },
+  {
+   "name": "sat_51.html",
+   "url": "http://web.archive.org/web/20040127150437id_/http://www.cmgsccc.com:80/archives/sat.php?game=51",
+   "sha256": "1edc1e04a0eb5775efec1b1b1b96259943ed06f528d78492a6c7f5b78e07e5d0"
+  },
+  {
+   "name": "sat_52.html",
+   "url": "http://web.archive.org/web/20040127150255id_/http://www.cmgsccc.com:80/archives/sat.php?game=52",
+   "sha256": "44c19380e7af21420815a90025f8536a3a8a657455e6ebc522f9486b5f1b1a22"
+  },
+  {
+   "name": "sat_53.html",
+   "url": "http://web.archive.org/web/20040127150429id_/http://www.cmgsccc.com:80/archives/sat.php?game=53",
+   "sha256": "394b7fe10df78e8ec5cdab4ed67fb84dcfc8f80d2716a9f0d2e5d4775459df38"
+  },
+  {
+   "name": "sat_54.html",
+   "url": "http://web.archive.org/web/20040127153338id_/http://www.cmgsccc.com:80/archives/sat.php?game=54",
+   "sha256": "6e8ec635d0ce2641490142f90187a24eccdc0e2386366470908c75a1e8fbbccf"
+  },
+  {
+   "name": "sat_55.html",
+   "url": "http://web.archive.org/web/20040124095057id_/http://www.cmgsccc.com:80/archives/sat.php?game=55",
+   "sha256": "b736f8cc44f5bfd3130999de096752daf3f3910a3f52c010c158c55eda74c7f4"
+  },
+  {
+   "name": "sat_56.html",
+   "url": "http://web.archive.org/web/20040127150332id_/http://www.cmgsccc.com:80/archives/sat.php?game=56",
+   "sha256": "65fa84ba8d7a66d9408859ef6dc22d397c9727b5831bca767f25efd96f74f173"
+  },
+  {
+   "name": "sat_57.html",
+   "url": "http://web.archive.org/web/20040127150441id_/http://www.cmgsccc.com:80/archives/sat.php?game=57",
+   "sha256": "2bbd8cce6bd480323eec81b6c9b04577f33c11101827cfa82d84fda36fa482c7"
+  },
+  {
+   "name": "sat_58.html",
+   "url": "http://web.archive.org/web/20040127150353id_/http://www.cmgsccc.com:80/archives/sat.php?game=58",
+   "sha256": "051e9dbe4955b3ae303a4d297bb9611a799bf0069c2a81deef4a48873e02c1ff"
+  },
+  {
+   "name": "sat_59.html",
+   "url": "http://web.archive.org/web/20040127150510id_/http://www.cmgsccc.com:80/archives/sat.php?game=59",
+   "sha256": "533ee61999f26354871cf91ed48db6a3a52f678e938d6a613cd6b8a930b38cc5"
+  },
+  {
+   "name": "sat_60.html",
+   "url": "http://web.archive.org/web/20040127150530id_/http://www.cmgsccc.com:80/archives/sat.php?game=60",
+   "sha256": "7b654a361e79aa804dbbb03dece4e6dead441be0382fca6dc664f0a0ba7a4c22"
+  },
+  {
+   "name": "sat_61.html",
+   "url": "http://web.archive.org/web/20040127150323id_/http://www.cmgsccc.com:80/archives/sat.php?game=61",
+   "sha256": "86d2676d3341ba3387f31609751dc6b217cf2766f747740619af980c5a521968"
+  },
+  {
+   "name": "sat_62.html",
+   "url": "http://web.archive.org/web/20040127154023id_/http://www.cmgsccc.com:80/archives/sat.php?game=62",
+   "sha256": "8f9835a2ee975cc60f9b4664c0aa21d8acfe94cc7ac755f243c019341e4b8368"
+  },
+  {
+   "name": "sat_63.html",
+   "url": "http://web.archive.org/web/20040127152428id_/http://www.cmgsccc.com:80/archives/sat.php?game=63",
+   "sha256": "250887dedfa2121b618dfa35a2d4e3ffb4ad8bdd6044a0a534cf8c02da4dfa69"
+  },
+  {
+   "name": "sat_64.html",
+   "url": "http://web.archive.org/web/20040127152733id_/http://www.cmgsccc.com:80/archives/sat.php?game=64",
+   "sha256": "dbd3dd7b543ef25313240d38bb0be06ceede674ce200e321e8ca5892394a3797"
+  },
+  {
+   "name": "sat_65.html",
+   "url": "http://web.archive.org/web/20040127153342id_/http://www.cmgsccc.com:80/archives/sat.php?game=65",
+   "sha256": "1c5646f6540248baade255279467a9697a434904d72e8d66d2f72eeda7aeabd3"
+  },
+  {
+   "name": "sat_66.html",
+   "url": "http://web.archive.org/web/20040127154026id_/http://www.cmgsccc.com:80/archives/sat.php?game=66",
+   "sha256": "1b9b8e1a0860342ebc8225890f20120575e7995705259c9634e09f1dd888bf24"
+  },
+  {
+   "name": "sat_67.html",
+   "url": "http://web.archive.org/web/20040127152544id_/http://www.cmgsccc.com:80/archives/sat.php?game=67",
+   "sha256": "035c1c332f5795f4ee3c5d53a2409aa54511c5233dc753cc30f1f65cc0213985"
+  },
+  {
+   "name": "sat_68.html",
+   "url": "http://web.archive.org/web/20040127152701id_/http://www.cmgsccc.com:80/archives/sat.php?game=68",
+   "sha256": "cad7c6458e5688b2e370887f4c150c1fb2a54f561056e488883a28a167ea6cce"
+  },
+  {
+   "name": "sat_69.html",
+   "url": "http://web.archive.org/web/20040127153155id_/http://www.cmgsccc.com:80/archives/sat.php?game=69",
+   "sha256": "e6dda978a3d9d1e5dc369ddf6eff69001a61c374516404e3aaef35d86a7e3ed2"
+  },
+  {
+   "name": "sat_70.html",
+   "url": "http://web.archive.org/web/20040127154043id_/http://www.cmgsccc.com:80/archives/sat.php?game=70",
+   "sha256": "1222002eabf033e3fdfe4df3e42d32678fd1c7fed19c7859459e5aa086e23155"
+  },
+  {
+   "name": "sat_71.html",
+   "url": "http://web.archive.org/web/20040127152413id_/http://www.cmgsccc.com:80/archives/sat.php?game=71",
+   "sha256": "098e8eb3f1ae6c5acc40e8a23853bec1dedf59ecc6890b1721440e82e640b5b3"
+  },
+  {
+   "name": "sat_72.html",
+   "url": "http://web.archive.org/web/20040124094047id_/http://www.cmgsccc.com:80/archives/sat.php?game=72",
+   "sha256": "bd89f478b202d7b5a8976386f3242f4616726c010501db7f884009c2755ffe31"
+  },
+  {
+   "name": "sat_73.html",
+   "url": "http://web.archive.org/web/20040124095638id_/http://www.cmgsccc.com:80/archives/sat.php?game=73",
+   "sha256": "2581172444c4e2dc281ec281b8b25f3bb008ce697e07328a84280112ec569e49"
+  },
+  {
+   "name": "sat_74.html",
+   "url": "http://web.archive.org/web/20040127152858id_/http://www.cmgsccc.com:80/archives/sat.php?game=74",
+   "sha256": "50ef9d7d297d62413fb8090ced51ac1f4643245b0d3ff5084c0113862a949215"
+  },
+  {
+   "name": "sat_75.html",
+   "url": "http://web.archive.org/web/20040127153354id_/http://www.cmgsccc.com:80/archives/sat.php?game=75",
+   "sha256": "9e98200d02532ab92a504fa019a1f7193fd7ebc0575f46633044ebfe330b71fa"
+  },
+  {
+   "name": "sat_76.html",
+   "url": "http://web.archive.org/web/20040127154030id_/http://www.cmgsccc.com:80/archives/sat.php?game=76",
+   "sha256": "95c088e8048bb7fdfc21eff65a0e184731c15d8d113613bfe8d40a1225ebdb7b"
+  },
+  {
+   "name": "sat_77.html",
+   "url": "http://web.archive.org/web/20040127152011id_/http://www.cmgsccc.com:80/archives/sat.php?game=77",
+   "sha256": "28a2746ee84816d2ff7af65cb488620cf1c1743684efaa0e4a31b04cc88d4253"
+  },
+  {
+   "name": "sat_78.html",
+   "url": "http://web.archive.org/web/20040127153129id_/http://www.cmgsccc.com:80/archives/sat.php?game=78",
+   "sha256": "6c6ef22bc60c61efa46fffe20116d2cfeb14134cff3114bc586820424b1c50f9"
+  },
+  {
+   "name": "sat_79.html",
+   "url": "http://web.archive.org/web/20040127150319id_/http://www.cmgsccc.com:80/archives/sat.php?game=79",
+   "sha256": "5ac9af17f70b02a38e4c2a11752bf2ae18cd79d6bd5c5a57e620f33d89633145"
+  },
+  {
+   "name": "sat_80.html",
+   "url": "http://web.archive.org/web/20040127150158id_/http://www.cmgsccc.com:80/archives/sat.php?game=80",
+   "sha256": "f2f09ac8684389ce4254200dd4d94acd17fae981812a1bae2ba9e78560218a6d"
+  },
+  {
+   "name": "sat_81.html",
+   "url": "http://web.archive.org/web/20040124094435id_/http://www.cmgsccc.com:80/archives/sat.php?game=81",
+   "sha256": "88c7f568cd2f5d84e8c0c637822fd59aa3905ca2a88e96a1835d6ff3715dd0c1"
+  },
+  {
+   "name": "sat_82.html",
+   "url": "http://web.archive.org/web/20040127150445id_/http://www.cmgsccc.com:80/archives/sat.php?game=82",
+   "sha256": "29cdda6119c267488c5365365377d184243d303cbc60338c9e93c2af94f2c6a9"
+  },
+  {
+   "name": "sat_83.html",
+   "url": "http://web.archive.org/web/20040127150335id_/http://www.cmgsccc.com:80/archives/sat.php?game=83",
+   "sha256": "9ff68dd714c3ae1dca271beb1ec566bc91bfbcf532789b9405d4818f347d9405"
+  },
+  {
+   "name": "sat_84.html",
+   "url": "http://web.archive.org/web/20040917223735id_/http://www.cmgsccc.com:80/archives/sat.php?game=84",
+   "sha256": "732f3673460e9a1965827fafa31f62acd307dc950ade73239d28404da1e02a03"
+  },
+  {
+   "name": "sat_85.html",
+   "url": "http://web.archive.org/web/20040127153346id_/http://www.cmgsccc.com:80/archives/sat.php?game=85",
+   "sha256": "7c3036465f0199aa7d4815564cf4b17481fd6a8efd9e8e8b352638323c8ec39d"
+  },
+  {
+   "name": "sat_86.html",
+   "url": "http://web.archive.org/web/20040917223615id_/http://www.cmgsccc.com:80/archives/sat.php?game=86",
+   "sha256": "28d8a16a01d7807fd8fd0d051cf030b97706fce89157ae068bb17ed4788df379"
+  },
+  {
+   "name": "sat_87.html",
+   "url": "http://web.archive.org/web/20040127152548id_/http://www.cmgsccc.com:80/archives/sat.php?game=87",
+   "sha256": "ada87c2bee2fab64e39ea22ad6c1d88e35ed895592471fd7ee976b8a1d5bb502"
+  },
+  {
+   "name": "sat_88.html",
+   "url": "http://web.archive.org/web/20040127152959id_/http://www.cmgsccc.com:80/archives/sat.php?game=88",
+   "sha256": "e050e46ef096b917ba1a623769e81d0adcba0c70af23247270088cf42d3215e3"
+  },
+  {
+   "name": "sat_89.html",
+   "url": "http://web.archive.org/web/20040124095703id_/http://www.cmgsccc.com:80/archives/sat.php?game=89",
+   "sha256": "a41b713f233ce2c296e43fc7ee371117071a6441b90ea9843faaa372efa18fa1"
+  },
+  {
+   "name": "sat_90.html",
+   "url": "http://web.archive.org/web/20040127154116id_/http://www.cmgsccc.com:80/archives/sat.php?game=90",
+   "sha256": "0703b2c3e81532d787f81add24b8eca7bdc0279cdeb1bfaf23032f8515ee88ef"
+  },
+  {
+   "name": "sat_91.html",
+   "url": "http://web.archive.org/web/20040127152127id_/http://www.cmgsccc.com:80/archives/sat.php?game=91",
+   "sha256": "7719fd81d851962ba6f5be303dff58b6a04671fdf8daf2f51fb1d80940afa5dc"
+  },
+  {
+   "name": "sat_92.html",
+   "url": "http://web.archive.org/web/20040127153107id_/http://www.cmgsccc.com:80/archives/sat.php?game=92",
+   "sha256": "00dd3920d27cf1b83d6bcdde9bacea11f62b99b99f89a740ca641db1a5c29545"
+  },
+  {
+   "name": "sat_93.html",
+   "url": "http://web.archive.org/web/20040127153423id_/http://www.cmgsccc.com:80/archives/sat.php?game=93",
+   "sha256": "b168e52e350a3c7c2c8eb05ae512f3cf3e70b5ec4098b09f9997e05600d38c44"
+  },
+  {
+   "name": "sat_94.html",
+   "url": "http://web.archive.org/web/20040127154055id_/http://www.cmgsccc.com:80/archives/sat.php?game=94",
+   "sha256": "0be909cd74514850c4ad2dea3f0d9818424c6c6041e0e138119069245c5ccc2b"
+  },
+  {
+   "name": "sat_95.html",
+   "url": "http://web.archive.org/web/20040127152408id_/http://www.cmgsccc.com:80/archives/sat.php?game=95",
+   "sha256": "3d38a1b8920e904c8f925b4f121216b0c291cda5dad4afaf61b982b616f1d3fe"
+  },
+  {
+   "name": "sat_96.html",
+   "url": "http://web.archive.org/web/20040124094201id_/http://www.cmgsccc.com:80/archives/sat.php?game=96",
+   "sha256": "32d8ca8271fa1c99b6c53260d741e15b1720e3e67e5fe70ce4ff7ccc5a991387"
+  },
+  {
+   "name": "sat_97.html",
+   "url": "http://web.archive.org/web/20040127152854id_/http://www.cmgsccc.com:80/archives/sat.php?game=97",
+   "sha256": "a78f777ac6ca255a0c49bffa650776f65c35fe5c00e6e9dbaa415fee8a563873"
+  },
+  {
+   "name": "sat_98.html",
+   "url": "http://web.archive.org/web/20040917223755id_/http://www.cmgsccc.com:80/archives/sat.php?game=98",
+   "sha256": "789f18050369542ac0e06f93b2120eed4624843d97233c83ebbb59d58512a505"
+  },
+  {
+   "name": "sat_99.html",
+   "url": "http://web.archive.org/web/20040917223903id_/http://www.cmgsccc.com:80/archives/sat.php?game=99",
+   "sha256": "b316bd0e183eafaef2c5f08b20001249171ae76c2cbc0878c9808632071d7495"
+  },
+  {
+   "name": "sat_100.html",
+   "url": "http://web.archive.org/web/20040127152902id_/http://www.cmgsccc.com:80/archives/sat.php?game=100",
+   "sha256": "e998edd2bf3d1a4d8dc71b8460943340d70106e94613e7115f41e34b1dcabaa6"
+  },
+  {
+   "name": "sat_101.html",
+   "url": "http://web.archive.org/web/20040127153548id_/http://www.cmgsccc.com:80/archives/sat.php?game=101",
+   "sha256": "650ad2ee02d589cb08b9895af74d97ecf9cb98474c3b6f20e578178e817854c7"
+  },
+  {
+   "name": "sat_102.html",
+   "url": "http://web.archive.org/web/20040127154036id_/http://www.cmgsccc.com:80/archives/sat.php?game=102",
+   "sha256": "ca3e9fc9038f132f2f053283b627cea88ae1df17ee456505f0a97f565a751082"
+  },
+  {
+   "name": "sat_103.html",
+   "url": "http://web.archive.org/web/20040127152327id_/http://www.cmgsccc.com:80/archives/sat.php?game=103",
+   "sha256": "8915bc213685771d378b11a6b339bd0122a02dcfe2e29270c187b9043dd127f6"
+  },
+  {
+   "name": "sat_104.html",
+   "url": "http://web.archive.org/web/20040127153046id_/http://www.cmgsccc.com:80/archives/sat.php?game=104",
+   "sha256": "4d609eaba81fd44ab988ecc1bdc382779ba1ed63a5537b5d15778f26698f576d"
+  },
+  {
+   "name": "sat_105.html",
+   "url": "http://web.archive.org/web/20040127153310id_/http://www.cmgsccc.com:80/archives/sat.php?game=105",
+   "sha256": "ddb6144cd74438773b9858bc8256ea2660c7e0b189e8898f30b33a895e7142cf"
+  },
+  {
+   "name": "sat_106.html",
+   "url": "http://web.archive.org/web/20040127154039id_/http://www.cmgsccc.com:80/archives/sat.php?game=106",
+   "sha256": "28887a3b570693c6063ff2eff720a11f78d2f98a98bf0561d0b36c7dbe13a94c"
+  },
+  {
+   "name": "sat_107.html",
+   "url": "http://web.archive.org/web/20040127152445id_/http://www.cmgsccc.com:80/archives/sat.php?game=107",
+   "sha256": "5de35fcc7c60b13a94a392abf11d07123801160e50562dd5ea9314dccee01d17"
+  },
+  {
+   "name": "sat_108.html",
+   "url": "http://web.archive.org/web/20040127152842id_/http://www.cmgsccc.com:80/archives/sat.php?game=108",
+   "sha256": "10c03522e4dffa8cfc8b0a61330cb13666691a4170a29e3ac084ecf0cc854206"
+  },
+  {
+   "name": "sat_109.html",
+   "url": "http://web.archive.org/web/20040127153507id_/http://www.cmgsccc.com:80/archives/sat.php?game=109",
+   "sha256": "90cab8d05c18053602cdf07ed92aaf3163dcaf4196c66bb024ad2d7f23e7ee96"
+  },
+  {
+   "name": "sat_110.html",
+   "url": "http://web.archive.org/web/20040124095559id_/http://www.cmgsccc.com:80/archives/sat.php?game=110",
+   "sha256": "64494463641a4c054f38b491d1e232e00e92c87d61a7383b8d158ad955c3d718"
+  },
+  {
+   "name": "sat_111.html",
+   "url": "http://web.archive.org/web/20040127152015id_/http://www.cmgsccc.com:80/archives/sat.php?game=111",
+   "sha256": "35bd9c6b015c7aed9c279d0dcdb1188ffc95e9a7962672931e50380f0ce65f05"
+  },
+  {
+   "name": "sat_112.html",
+   "url": "http://web.archive.org/web/20040127153006id_/http://www.cmgsccc.com:80/archives/sat.php?game=112",
+   "sha256": "ce44ce0c864a804eda68d4338693ed0c66328c604ead895a66affeb1f50b1ae7"
+  },
+  {
+   "name": "sat_113.html",
+   "url": "http://web.archive.org/web/20040127153221id_/http://www.cmgsccc.com:80/archives/sat.php?game=113",
+   "sha256": "77838f13788e35433f7bf20352de05f34e11b247c4a587aaaa1624d20f2ce552"
+  },
+  {
+   "name": "sat_114.html",
+   "url": "http://web.archive.org/web/20040917223943id_/http://www.cmgsccc.com:80/archives/sat.php?game=114",
+   "sha256": "0b0d8dae798b1d08f70dfb9626e2f5195bfe3a2544a2890bfe9d294283e080b8"
+  },
+  {
+   "name": "sat_115.html",
+   "url": "http://web.archive.org/web/20040127152553id_/http://www.cmgsccc.com:80/archives/sat.php?game=115",
+   "sha256": "75ee9322fd2968b86fff7a49f38a7d29a5159533bacef01a537f09d708dfa2ca"
+  },
+  {
+   "name": "sat_116.html",
+   "url": "http://web.archive.org/web/20040127152950id_/http://www.cmgsccc.com:80/archives/sat.php?game=116",
+   "sha256": "faeacdc4c4e534880d3203e604c94906d9c944e5999cbff13db196c94d383991"
+  },
+  {
+   "name": "sat_117.html",
+   "url": "http://web.archive.org/web/20040127153226id_/http://www.cmgsccc.com:80/archives/sat.php?game=117",
+   "sha256": "52f3da58836ef0489cea4dae72de3e04e8cb6f72f3ef2a00eee956649ac3ae79"
+  },
+  {
+   "name": "sat_118.html",
+   "url": "http://web.archive.org/web/20040127154119id_/http://www.cmgsccc.com:80/archives/sat.php?game=118",
+   "sha256": "ad332a05f5b95499587cc8ced443a66a3947907551b921dd78c2ad1139da38cf"
+  },
+  {
+   "name": "sat_119.html",
+   "url": "http://web.archive.org/web/20040127152523id_/http://www.cmgsccc.com:80/archives/sat.php?game=119",
+   "sha256": "e87a0649bc9c0b7543823bea6b6f77a4ac1a8710547ed41ff041852f6b15fc95"
+  },
+  {
+   "name": "sat_120.html",
+   "url": "http://web.archive.org/web/20040127153242id_/http://www.cmgsccc.com:80/archives/sat.php?game=120",
+   "sha256": "e0241de64289dad0f097a5f0b8819e19ac4a1c6599f29a1c30601aba8475c560"
+  },
+  {
+   "name": "sat_121.html",
+   "url": "http://web.archive.org/web/20040127154123id_/http://www.cmgsccc.com:80/archives/sat.php?game=121",
+   "sha256": "0a14c84250b0f776de343be397eee927881859610128f2cb97d174b4e98d660e"
+  },
+  {
+   "name": "sat_122.html",
+   "url": "http://web.archive.org/web/20040127152505id_/http://www.cmgsccc.com:80/archives/sat.php?game=122",
+   "sha256": "39c0cabb4b392c60733f5c14a4fd3ddccedae2343ae456a89568dc766256d55e"
+  },
+  {
+   "name": "sat_123.html",
+   "url": "http://web.archive.org/web/20040127153115id_/http://www.cmgsccc.com:80/archives/sat.php?game=123",
+   "sha256": "815e8f51b6b636847f471182c8e99b753fe751ce15a830c3cfc9c440f4315ce6"
+  },
+  {
+   "name": "sat_124.html",
+   "url": "http://web.archive.org/web/20040127153605id_/http://www.cmgsccc.com:80/archives/sat.php?game=124",
+   "sha256": "7e67e607cdfda6321c8996f7e055bd63ac0121c7f713541cbcb551c4c78c4aa5"
+  },
+  {
+   "name": "sat_125.html",
+   "url": "http://web.archive.org/web/20040916120124id_/http://www.cmgsccc.com:80/archives/sat.php?game=125",
+   "sha256": "db9a2e752a8912af7053f95c52e653cd1463525f2244daf8cf4dc994a8482427"
+  },
+  {
+   "name": "sat_126.html",
+   "url": "http://web.archive.org/web/20040127152046id_/http://www.cmgsccc.com:80/archives/sat.php?game=126",
+   "sha256": "5eee483340ee2e8f63ed1df89f53cd2ae856ac4d2ca1d71576b937c7da1075fa"
+  },
+  {
+   "name": "sat_127.html",
+   "url": "http://web.archive.org/web/20040127152629id_/http://www.cmgsccc.com:80/archives/sat.php?game=127",
+   "sha256": "d65ab08eeb7f171a4357ee7f7a29c4372085cef5c1b68832b4e5393f42e429cc"
+  },
+  {
+   "name": "sat_128.html",
+   "url": "http://web.archive.org/web/20040127153350id_/http://www.cmgsccc.com:80/archives/sat.php?game=128",
+   "sha256": "b3780ad6c0bf84d0156c44bf9111b7b27b13b1206dd424371012f4874d7ea002"
+  },
+  {
+   "name": "sat_129.html",
+   "url": "http://web.archive.org/web/20040127154047id_/http://www.cmgsccc.com:80/archives/sat.php?game=129",
+   "sha256": "71ee584731766ab5f24f5d186f9438156796a937e98df3157adf8a0c8d7a625d"
+  },
+  {
+   "name": "sat_130.html",
+   "url": "http://web.archive.org/web/20040127153137id_/http://www.cmgsccc.com:80/archives/sat.php?game=130",
+   "sha256": "6172cee9b6ea191a3e8b5d0faf8c52b6571440aaac52f970b24c73dcab4924c4"
+  },
+  {
+   "name": "sat_131.html",
+   "url": "http://web.archive.org/web/20040127153402id_/http://www.cmgsccc.com:80/archives/sat.php?game=131",
+   "sha256": "133b4239b128794f18bc75352c589a0995208b523a7e15d4de83a8702c51a576"
+  },
+  {
+   "name": "sat_132.html",
+   "url": "http://web.archive.org/web/20040127150251id_/http://www.cmgsccc.com:80/archives/sat.php?game=132",
+   "sha256": "9b619767e27de21ae2647d213904dcdb85c9b5b1a76766ec3502dd4483b64fb2"
+  },
+  {
+   "name": "sat_133.html",
+   "url": "http://web.archive.org/web/20040916120131id_/http://www.cmgsccc.com:80/archives/sat.php?game=133",
+   "sha256": "83840e9d946789c70820a39205e89f95d6c832ca0a5bff099b531ca85bd8534a"
+  },
+  {
+   "name": "sat_134.html",
+   "url": "http://web.archive.org/web/20040127150259id_/http://www.cmgsccc.com:80/archives/sat.php?game=134",
+   "sha256": "ae842f02de2feb8c3b11dc59128a24f6979ab1b0b3e1403b16fe2e9880c4c177"
+  },
+  {
+   "name": "sat_135.html",
+   "url": "http://web.archive.org/web/20040916120320id_/http://www.cmgsccc.com:80/archives/sat.php?game=135",
+   "sha256": "5ad210f30942f12131875706687ae75d1b742a7433c539e10c3d9a237d7c1f33"
+  },
+  {
+   "name": "sat_136.html",
+   "url": "http://web.archive.org/web/20040127150145id_/http://www.cmgsccc.com:80/archives/sat.php?game=136",
+   "sha256": "13a515395bc86e87582bca77f065580f8199eb43bcf8abe206341528bb86fc06"
+  },
+  {
+   "name": "sat_137.html",
+   "url": "http://web.archive.org/web/20040124094539id_/http://www.cmgsccc.com:80/archives/sat.php?game=137",
+   "sha256": "9bdc5080101ae053c5e6e3b6af995c9dce00846616c689f5340afb2ad1fd0814"
+  },
+  {
+   "name": "sat_138.html",
+   "url": "http://web.archive.org/web/20040916120324id_/http://www.cmgsccc.com:80/archives/sat.php?game=138",
+   "sha256": "93593409a58bd2eaa0af71b8fed69d155939bd70e62b0e32958e63dd00c25d4d"
+  },
+  {
+   "name": "sat_139.html",
+   "url": "http://web.archive.org/web/20040127150150id_/http://www.cmgsccc.com:80/archives/sat.php?game=139",
+   "sha256": "756ede4b9fd0399dd28e76b3dac624d2526527aa14c231c62a9a07a7e151cbc7"
+  },
+  {
+   "name": "sat_140.html",
+   "url": "http://web.archive.org/web/20040916120535id_/http://www.cmgsccc.com:80/archives/sat.php?game=140",
+   "sha256": "87f5029d973b8f8b4d77750446baf6de55d20d62b95af72dd39807e96264b9ae"
+  },
+  {
+   "name": "sat_141.html",
+   "url": "http://web.archive.org/web/20040916120539id_/http://www.cmgsccc.com:80/archives/sat.php?game=141",
+   "sha256": "bdc37a936a8be0592ac0670ef5e71024023e2abf40d6cfb28d83c6718e038976"
+  },
+  {
+   "name": "sat_142.html",
+   "url": "http://web.archive.org/web/20040916120127id_/http://www.cmgsccc.com:80/archives/sat.php?game=142",
+   "sha256": "29836c27a9d134d23f34c9c77b473b48a774f5a0294a2e69080e72c6a5f1bf33"
+  },
+  {
+   "name": "sat_143.html",
+   "url": "http://web.archive.org/web/20040916120100id_/http://www.cmgsccc.com:80/archives/sat.php?game=143",
+   "sha256": "1fbb632e8b4fd4b1e08515f445dc78692206cec058177375d19c2a76ec8dafed"
+  },
+  {
+   "name": "sat_144.html",
+   "url": "http://web.archive.org/web/20040916120546id_/http://www.cmgsccc.com:80/archives/sat.php?game=144",
+   "sha256": "03bfda55468e3667ec5aee4f9265ef96bc42b585a8062bd43d6a0dab9bb33f69"
+  },
+  {
+   "name": "sat_145.html",
+   "url": "http://web.archive.org/web/20040127150153id_/http://www.cmgsccc.com:80/archives/sat.php?game=145",
+   "sha256": "0a1fab0ca83f8ad44aeb69ef12951c12de566fc118c56a8bb485e2e426a4d9bf"
+  },
+  {
+   "name": "sat_146.html",
+   "url": "http://web.archive.org/web/20040916120103id_/http://www.cmgsccc.com:80/archives/sat.php?game=146",
+   "sha256": "e9202cba87229a486412ca1a5aaaf1a5e751a131dfb8a8f051ed396458617329"
+  },
+  {
+   "name": "sat_147.html",
+   "url": "http://web.archive.org/web/20040916120551id_/http://www.cmgsccc.com:80/archives/sat.php?game=147",
+   "sha256": "bd97e9ce5ead29bb94be3b6746ae7d6e707268834b88cc2f3914bf79de02daeb"
+  },
+  {
+   "name": "sat_148.html",
+   "url": "http://web.archive.org/web/20040916120555id_/http://www.cmgsccc.com:80/archives/sat.php?game=148",
+   "sha256": "21d5f6105239a77fd000161a9d7a63371365c8fbd18dd29efb3bde26a94da945"
+  },
+  {
+   "name": "sat_149.html",
+   "url": "http://web.archive.org/web/20040916120559id_/http://www.cmgsccc.com:80/archives/sat.php?game=149",
+   "sha256": "408c0a9c4087da8bf8ab1b22341be3d43ac27ca82e847cc4680fe13d91a3fffb"
+  },
+  {
+   "name": "sat_150.html",
+   "url": "http://web.archive.org/web/20040916120116id_/http://www.cmgsccc.com:80/archives/sat.php?game=150",
+   "sha256": "c8848b38196c64815546850c5adf2c424123814e3de1d4d6693e1745ae8024e9"
+  },
+  {
+   "name": "sat_151.html",
+   "url": "http://web.archive.org/web/20040124095650id_/http://www.cmgsccc.com:80/archives/sat.php?game=151",
+   "sha256": "21c8a816feb26f44ba0a844ff9cee3a8239aeb23961ea05e9421f9060e6947ff"
+  },
+  {
+   "name": "sat_152.html",
+   "url": "http://web.archive.org/web/20040916120032id_/http://www.cmgsccc.com:80/archives/sat.php?game=152",
+   "sha256": "c74033ac4920882a63c023a6ba8a12600109d57a095646f9de70425d979b1ec0"
+  },
+  {
+   "name": "sat_153.html",
+   "url": "http://web.archive.org/web/20040916120231id_/http://www.cmgsccc.com:80/archives/sat.php?game=153",
+   "sha256": "e7ccc42dcdc1faeb4df27a9eeb205f6558efacd32ac1562a3a99d0620c9be724"
+  },
+  {
+   "name": "sat_154.html",
+   "url": "http://web.archive.org/web/20040916120339id_/http://www.cmgsccc.com:80/archives/sat.php?game=154",
+   "sha256": "238e3eda8daed4835260c6a1bc85df8b32cb0ecf7d812c5cbb22968a33f1ff3c"
+  },
+  {
+   "name": "sat_155.html",
+   "url": "http://web.archive.org/web/20040127150805id_/http://www.cmgsccc.com:80/archives/sat.php?game=155",
+   "sha256": "512b550dc64d9b3bc6fc3784b476f82f2f86f73680bfabaa3768e9b1b9e7f9a1"
+  },
+  {
+   "name": "sat_156.html",
+   "url": "http://web.archive.org/web/20040127150222id_/http://www.cmgsccc.com:80/archives/sat.php?game=156",
+   "sha256": "2f486f64f5776c033d623d141e02c0165ee939219adf9885c1ee436f371ae816"
+  },
+  {
+   "name": "sat_157.html",
+   "url": "http://web.archive.org/web/20040127150811id_/http://www.cmgsccc.com:80/archives/sat.php?game=157",
+   "sha256": "239e8466e6c3b554d78c72a9d08ae4340abbaeefad8faa26fa2b7c72befbca81"
+  },
+  {
+   "name": "sat_158.html",
+   "url": "http://web.archive.org/web/20040127150137id_/http://www.cmgsccc.com:80/archives/sat.php?game=158",
+   "sha256": "74534f8034a97c394c8a107db78640bb5a72e5b4ccec8a25a330f1404213ba86"
+  },
+  {
+   "name": "sat_159.html",
+   "url": "http://web.archive.org/web/20040127150814id_/http://www.cmgsccc.com:80/archives/sat.php?game=159",
+   "sha256": "d0c95174113cab16889915080bc528f2a76784b0a4422e6b4ae5b037c50b8c2a"
+  },
+  {
+   "name": "sat_160.html",
+   "url": "http://web.archive.org/web/20040127150308id_/http://www.cmgsccc.com:80/archives/sat.php?game=160",
+   "sha256": "6b764058d314b658d99d8bf22e92126ada02bf4a7f1455bcc76d72efcaf30c4b"
+  },
+  {
+   "name": "sat_161.html",
+   "url": "http://web.archive.org/web/20040127150818id_/http://www.cmgsccc.com:80/archives/sat.php?game=161",
+   "sha256": "2c319bf53a1813111a7a9ec3750a34e38813bcf65245666fc4a9c7e817f0545c"
+  },
+  {
+   "name": "sat_162.html",
+   "url": "http://web.archive.org/web/20040127150822id_/http://www.cmgsccc.com:80/archives/sat.php?game=162",
+   "sha256": "9b032881a08403ce9bd4dd28c1d3a1ae96bc8c6e7c7fa9a3c0f8f6c2af1f4442"
+  },
+  {
+   "name": "sat_163.html",
+   "url": "http://web.archive.org/web/20040127150827id_/http://www.cmgsccc.com:80/archives/sat.php?game=163",
+   "sha256": "89797dcf8b92baa98054db7604a608446de2cd6a615967c27340f4ba650088ee"
+  },
+  {
+   "name": "sat_164.html",
+   "url": "http://web.archive.org/web/20040124094104id_/http://www.cmgsccc.com:80/archives/sat.php?game=164",
+   "sha256": "eb1d9c8162cc6a839c09aec7931e5382796764e189e3f1cb1872822647ae641e"
+  },
+  {
+   "name": "sat_165.html",
+   "url": "http://web.archive.org/web/20040127153229id_/http://www.cmgsccc.com:80/archives/sat.php?game=165",
+   "sha256": "b7cd00456ead972ee8365c2b438969f75d892c335f6a0e35ec7c4176bee3c353"
+  },
+  {
+   "name": "sat_166.html",
+   "url": "http://web.archive.org/web/20040917224140id_/http://www.cmgsccc.com:80/archives/sat.php?game=166",
+   "sha256": "9e0195d7be46d62b374919c787e8457a1eaac1caccedc0f5d2f869cbffe9c7d2"
+  },
+  {
+   "name": "sat_167.html",
+   "url": "http://web.archive.org/web/20040127152525id_/http://www.cmgsccc.com:80/archives/sat.php?game=167",
+   "sha256": "02e187cfcc06e283e2665515f60586e8024019b9c53a30e60b7d14cf7a7667d0"
+  },
+  {
+   "name": "sat_168.html",
+   "url": "http://web.archive.org/web/20040127152729id_/http://www.cmgsccc.com:80/archives/sat.php?game=168",
+   "sha256": "acf36a8696bf17e70c7b513015bf2eca71f7cf236009e51cbb19049e45a611e1"
+  },
+  {
+   "name": "sat_169.html",
+   "url": "http://web.archive.org/web/20040127153406id_/http://www.cmgsccc.com:80/archives/sat.php?game=169",
+   "sha256": "773d0b79fccf17d3a47d397cf1969639b1735eb767d70545a7d91ed4fde64002"
+  },
+  {
+   "name": "sat_170.html",
+   "url": "http://web.archive.org/web/20040127152303id_/http://www.cmgsccc.com:80/archives/sat.php?game=170",
+   "sha256": "6fe636d3455389ad29287323dde434e4efcfd04e9735b28ef3d6131c490f092c"
+  },
+  {
+   "name": "sat_171.html",
+   "url": "http://web.archive.org/web/20040127152737id_/http://www.cmgsccc.com:80/archives/sat.php?game=171",
+   "sha256": "7bad99e30469555d9586c9794d4ca1a51978b29e8cfcc9a10d46c8a71fcae46a"
+  },
+  {
+   "name": "sat_172.html",
+   "url": "http://web.archive.org/web/20040127153358id_/http://www.cmgsccc.com:80/archives/sat.php?game=172",
+   "sha256": "d60c388b4ca01142cd7b5e0dafd50117e6e0c3f36300ec8654b6d8de4f6d3bb8"
+  },
+  {
+   "name": "sat_173.html",
+   "url": "http://web.archive.org/web/20040917224207id_/http://www.cmgsccc.com:80/archives/sat.php?game=173",
+   "sha256": "c91374f9d665fa3bc0d2ba1e2c145ccfcc129ebd328cfe739081c218d4421d6a"
+  },
+  {
+   "name": "sat_174.html",
+   "url": "http://web.archive.org/web/20040127151943id_/http://www.cmgsccc.com:80/archives/sat.php?game=174",
+   "sha256": "ab1c4eabefcf6407b9a965721673a29b4a6c7556b253874c75fc529708282998"
+  },
+  {
+   "name": "sat_175.html",
+   "url": "http://web.archive.org/web/20040127152943id_/http://www.cmgsccc.com:80/archives/sat.php?game=175",
+   "sha256": "d384705e987ee7960f4fea4ec66fe83efa254c4bf662d391daf24d99cdad9a7e"
+  },
+  {
+   "name": "sat_176.html",
+   "url": "http://web.archive.org/web/20040127153414id_/http://www.cmgsccc.com:80/archives/sat.php?game=176",
+   "sha256": "8334962bdbbb68c857ccca5992740509d40d06e445cb29bf01d1a3a5b35dcb1f"
+  },
+  {
+   "name": "sat_177.html",
+   "url": "http://web.archive.org/web/20040916120035id_/http://www.cmgsccc.com:80/archives/sat.php?game=177",
+   "sha256": "bc2fb1f7894ac2cceb8b7fc5f0881aa21ba205f932ac68f2ae512ed1aa1e53a5"
+  },
+  {
+   "name": "sat_178.html",
+   "url": "http://web.archive.org/web/20040124095211id_/http://www.cmgsccc.com:80/archives/sat.php?game=178",
+   "sha256": "21496612e774b165d54ea7ced202b1f831d893b56e6e67d4d01fc931395db153"
+  },
+  {
+   "name": "sat_179.html",
+   "url": "http://web.archive.org/web/20040127152556id_/http://www.cmgsccc.com:80/archives/sat.php?game=179",
+   "sha256": "d63303f2933de74690d4c29f6986d8804b60a0ca76c6ee4776e1bab0e5c0e806"
+  },
+  {
+   "name": "sat_180.html",
+   "url": "http://web.archive.org/web/20040127153438id_/http://www.cmgsccc.com:80/archives/sat.php?game=180",
+   "sha256": "4a91bc02721deae0303f5eec81c3f35ef8dbe5d7863b419686a9111872176496"
+  },
+  {
+   "name": "sat_181.html",
+   "url": "http://web.archive.org/web/20040916120607id_/http://www.cmgsccc.com:80/archives/sat.php?game=181",
+   "sha256": "cb7783609450e3975631d398e0a987f6d4a7c403d8c3ba13ea42f9c07dab4f8a"
+  },
+  {
+   "name": "sat_182.html",
+   "url": "http://web.archive.org/web/20040127152604id_/http://www.cmgsccc.com:80/archives/sat.php?game=182",
+   "sha256": "d9c42c5eca1c97f5e5448cc2d800fc7930275dd6697d835d821d8cef86f867c0"
+  },
+  {
+   "name": "sat_183.html",
+   "url": "http://web.archive.org/web/20040124094410id_/http://www.cmgsccc.com:80/archives/sat.php?game=183",
+   "sha256": "dc3057a679d9e13f4e04f8dea8493db91ada498f6e2a71a035d374b1d194409c"
+  },
+  {
+   "name": "sati_1.html",
+   "url": "http://web.archive.org/web/20040916120332id_/http://www.cmgsccc.com:80/archives/sati.php?game=1",
+   "sha256": "415f228f2f8f57b9d7a0d8987a818fbaf62c3f934289d44e74d4e3837a0bbcb5"
+  },
+  {
+   "name": "sati_2.html",
+   "url": "http://web.archive.org/web/20040127150449id_/http://www.cmgsccc.com:80/archives/sati.php?game=2",
+   "sha256": "1788873776895083a69387d17e7ca3cec7ae37b797e0f17b8772dbe6a44eb920"
+  },
+  {
+   "name": "sati_3.html",
+   "url": "http://web.archive.org/web/20040127150210id_/http://www.cmgsccc.com:80/archives/sati.php?game=3",
+   "sha256": "ec030168072095384619df29e0f4fddadb596e39925a20832307c1db267c36b8"
+  },
+  {
+   "name": "sati_4.html",
+   "url": "http://web.archive.org/web/20040127150315id_/http://www.cmgsccc.com:80/archives/sati.php?game=4",
+   "sha256": "f9242e3f85ca35595b682ce6bc63a1ca838c856e4560e9f5b312120f4711b0f9"
+  },
+  {
+   "name": "sati_5.html",
+   "url": "http://web.archive.org/web/20040127150327id_/http://www.cmgsccc.com:80/archives/sati.php?game=5",
+   "sha256": "a236a2ed5b1d1730b55d1c13d871927e53956f6af3f079f4b38eb187eb16633e"
+  },
+  {
+   "name": "sati_6.html",
+   "url": "http://web.archive.org/web/20040127150357id_/http://www.cmgsccc.com:80/archives/sati.php?game=6",
+   "sha256": "9c8ffc40d9686a39abaf75f337809c11b3cc587a5c384a890b4ae2877bb81b16"
+  },
+  {
+   "name": "sati_7.html",
+   "url": "http://web.archive.org/web/20040127150501id_/http://www.cmgsccc.com:80/archives/sati.php?game=7",
+   "sha256": "80f6b6da7b7fd4900036bc2a65c6b97865a8d3a6ed219b267b51983ed53779ed"
+  },
+  {
+   "name": "sati_8.html",
+   "url": "http://web.archive.org/web/20040916120503id_/http://www.cmgsccc.com:80/archives/sati.php?game=8",
+   "sha256": "04d418d8041c960db1813f42086450b53f8125d370530df3de922d29fd47f1a6"
+  },
+  {
+   "name": "sati_9.html",
+   "url": "http://web.archive.org/web/20040124095357id_/http://www.cmgsccc.com:80/archives/sati.php?game=9",
+   "sha256": "599af9c82748b95700739bb70b57123aa6fa0bc1f16b485cd884e30e3fcf6548"
+  },
+  {
+   "name": "sati_10.html",
+   "url": "http://web.archive.org/web/20040917224211id_/http://www.cmgsccc.com:80/archives/sati.php?game=10",
+   "sha256": "bd491fc278efeddfb984f12627fdfc655ea38987ba914dae10bebfe928a5c379"
+  },
+  {
+   "name": "sati_11.html",
+   "url": "http://web.archive.org/web/20040127153123id_/http://www.cmgsccc.com:80/archives/sati.php?game=11",
+   "sha256": "57b907c5bccc0a544bc89cd91cbe41e5315630f9ee8d8b9edb2426674703c912"
+  },
+  {
+   "name": "sati_12.html",
+   "url": "http://web.archive.org/web/20040127152143id_/http://www.cmgsccc.com:80/archives/sati.php?game=12",
+   "sha256": "9f1b80a3f49993286978a566920e224b1b0a227d67044d4df9290b186761f053"
+  },
+  {
+   "name": "sati_13.html",
+   "url": "http://web.archive.org/web/20040917224223id_/http://www.cmgsccc.com:80/archives/sati.php?game=13",
+   "sha256": "59651b112052ad9dfc7511a1edd2c708cec214aa01af9f3a58db9b64912b2912"
+  },
+  {
+   "name": "sati_14.html",
+   "url": "http://web.archive.org/web/20040124095541id_/http://www.cmgsccc.com:80/archives/sati.php?game=14",
+   "sha256": "bea3be7c1c1dc021133df3893f9cdaca7f6fc74835c9e9caaa821a0da90f20e9"
+  },
+  {
+   "name": "sati_15.html",
+   "url": "http://web.archive.org/web/20040127152741id_/http://www.cmgsccc.com:80/archives/sati.php?game=15",
+   "sha256": "be9abc15a1cb02b9ea644a2a9812f0c845693e7fc2dcb8f2637b8f79177839d2"
+  },
+  {
+   "name": "sati_16.html",
+   "url": "http://web.archive.org/web/20040127152339id_/http://www.cmgsccc.com:80/archives/sati.php?game=16",
+   "sha256": "4b3240da4ed75c17061c69b44229d45b89c4cbf836c0605ed1fbe175c0fb8061"
+  },
+  {
+   "name": "sati_17.html",
+   "url": "http://web.archive.org/web/20040917224235id_/http://www.cmgsccc.com:80/archives/sati.php?game=17",
+   "sha256": "223346a5b168fa019452b37495fe34a9524e928e47fdcb33d629997282678d42"
+  },
+  {
+   "name": "sati_18.html",
+   "url": "http://web.archive.org/web/20040917224239id_/http://www.cmgsccc.com:80/archives/sati.php?game=18",
+   "sha256": "9e4d5ae41b0d6b6037c9478a4eeac6cc03fa8a301f67465bf354dfc61ec51a73"
+  },
+  {
+   "name": "sati_19.html",
+   "url": "http://web.archive.org/web/20040127152533id_/http://www.cmgsccc.com:80/archives/sati.php?game=19",
+   "sha256": "d1750923927edccd094b6918bf94a24f25bbc2d3e3590046a66a71fbee250113"
+  },
+  {
+   "name": "sati_20.html",
+   "url": "http://web.archive.org/web/20040127152621id_/http://www.cmgsccc.com:80/archives/sati.php?game=20",
+   "sha256": "9b6d61bb2915b891b3cdd7d249132b1e148adfc16fa6c7d313431b287623acd4"
+  },
+  {
+   "name": "sati_21.html",
+   "url": "http://web.archive.org/web/20040127152259id_/http://www.cmgsccc.com:80/archives/sati.php?game=21",
+   "sha256": "4246ac046ed2505714c47b80eb04f9beeaa80a0a0612810089e87a7483841f77"
+  },
+  {
+   "name": "sati_22.html",
+   "url": "http://web.archive.org/web/20040127152347id_/http://www.cmgsccc.com:80/archives/sati.php?game=22",
+   "sha256": "36407c8b978268d2ff8021723184d2a1f31ab1dd23ef6b133c3f09a0802b80aa"
+  },
+  {
+   "name": "sati_23.html",
+   "url": "http://web.archive.org/web/20040127152930id_/http://www.cmgsccc.com:80/archives/sati.php?game=23",
+   "sha256": "36dbf45b5ecd9ec106081114ef0457a012395cf6f397f3dc9709cf2d71eb8e53"
+  },
+  {
+   "name": "sati_24.html",
+   "url": "http://web.archive.org/web/20040124095402id_/http://www.cmgsccc.com:80/archives/sati.php?game=24",
+   "sha256": "48bebb6aec4da922067c16935ac8d4978483e2b2049a08c44b506a7622edfdcf"
+  },
+  {
+   "name": "sati_25.html",
+   "url": "http://web.archive.org/web/20040127153553id_/http://www.cmgsccc.com:80/archives/sati.php?game=25",
+   "sha256": "0d7e5e3d0120675987b556b03d65297c3d37200d17f19930630bc263b0feaec6"
+  },
+  {
+   "name": "sati_26.html",
+   "url": "http://web.archive.org/web/20040917224303id_/http://www.cmgsccc.com:80/archives/sati.php?game=26",
+   "sha256": "29e7426c520fe35f9ebeaec18a809cc9ef9bb0c4b4c897782b3c7389c86d8326"
+  },
+  {
+   "name": "sati_27.html",
+   "url": "http://web.archive.org/web/20040127152541id_/http://www.cmgsccc.com:80/archives/sati.php?game=27",
+   "sha256": "dc41b0b45bb9993d6d73d33649517fd9a5d261eff07ea4f0c0e7682df6b1153c"
+  },
+  {
+   "name": "sati_28.html",
+   "url": "http://web.archive.org/web/20040127152907id_/http://www.cmgsccc.com:80/archives/sati.php?game=28",
+   "sha256": "971fe092bc2c2ec36370b6ea4d2b025b309a648543ec701c2a3c3c530f3373cc"
+  },
+  {
+   "name": "sati_29.html",
+   "url": "http://web.archive.org/web/20040127153541id_/http://www.cmgsccc.com:80/archives/sati.php?game=29",
+   "sha256": "523389ef8e518366fe15d6c2ce3aa44a52e101977315a6d2ae5c0c13ccd715d5"
+  },
+  {
+   "name": "sati_30.html",
+   "url": "http://web.archive.org/web/20040917224320id_/http://www.cmgsccc.com:80/archives/sati.php?game=30",
+   "sha256": "784ae0eb56dd554a915f3802502b7e85c6246216d9394e101e41f8a5e72fd556"
+  },
+  {
+   "name": "sati_31.html",
+   "url": "http://web.archive.org/web/20040127152600id_/http://www.cmgsccc.com:80/archives/sati.php?game=31",
+   "sha256": "bc845564d6f7ad850fbcd3e5018bd2b157cee025ac89223d17518ab1d985c50b"
+  },
+  {
+   "name": "sati_32.html",
+   "url": "http://web.archive.org/web/20040127152758id_/http://www.cmgsccc.com:80/archives/sati.php?game=32",
+   "sha256": "9b8c20d6dad2bd9e2bfff458c1de4c26dde4d88c71cf150e36e5c31171670db3"
+  },
+  {
+   "name": "sati_33.html",
+   "url": "http://web.archive.org/web/20040127153426id_/http://www.cmgsccc.com:80/archives/sati.php?game=33",
+   "sha256": "9ccb37835d86fe9f5cd77ce18d4f3debf604a00317979f2ab6ba1a82d1ac4354"
+  },
+  {
+   "name": "sati_34.html",
+   "url": "http://web.archive.org/web/20040917224335id_/http://www.cmgsccc.com:80/archives/sati.php?game=34",
+   "sha256": "bd4a23b13f907627cdbbfd6811b934b669d56ad2d821e59cee6caa5b574747e9"
+  },
+  {
+   "name": "sati_35.html",
+   "url": "http://web.archive.org/web/20040127152351id_/http://www.cmgsccc.com:80/archives/sati.php?game=35",
+   "sha256": "a7d7d975944c0e13a58429828e369a37748ceaa02ae99511caf47738b9d6e318"
+  },
+  {
+   "name": "sati_36.html",
+   "url": "http://web.archive.org/web/20040127152633id_/http://www.cmgsccc.com:80/archives/sati.php?game=36",
+   "sha256": "8aac018333c4055b58df4116e255f15b63d0fd3c9c36a96a0e581ba6833087b3"
+  },
+  {
+   "name": "sati_37.html",
+   "url": "http://web.archive.org/web/20040127150830id_/http://www.cmgsccc.com:80/archives/sati.php?game=37",
+   "sha256": "6f98cb36ddb8290eec35c15e7719a04434f79b7ceea11ec8f464a4b07d9fc3fc"
+  },
+  {
+   "name": "sati_38.html",
+   "url": "http://web.archive.org/web/20040127150834id_/http://www.cmgsccc.com:80/archives/sati.php?game=38",
+   "sha256": "b367851bb703279f3ab3d141199c4853516ac9b1830c6a4a5093541391097f60"
+  },
+  {
+   "name": "sati_39.html",
+   "url": "http://web.archive.org/web/20040127150839id_/http://www.cmgsccc.com:80/archives/sati.php?game=39",
+   "sha256": "cc3066065f409b372aa28611c138e9abb8905c87d5b750f7509462263d0d458e"
+  },
+  {
+   "name": "sati_40.html",
+   "url": "http://web.archive.org/web/20040127150842id_/http://www.cmgsccc.com:80/archives/sati.php?game=40",
+   "sha256": "beaa538caa04348cdd35ae8c533c57e6107c04fa6dd216bb67420722a55335b1"
+  },
+  {
+   "name": "sati_41.html",
+   "url": "http://web.archive.org/web/20040127150847id_/http://www.cmgsccc.com:80/archives/sati.php?game=41",
+   "sha256": "6b1d8bef26a6967ed9a378cbcebeb9c8536f3ce84e4edaf3e8e5a312956023ca"
+  },
+  {
+   "name": "sati_42.html",
+   "url": "http://web.archive.org/web/20040127150851id_/http://www.cmgsccc.com:80/archives/sati.php?game=42",
+   "sha256": "e84a694a79ce20d9f61e98e87e7f3704653d6a3bf5ca5ddd6f03b4a0035a37f5"
+  },
+  {
+   "name": "sati_43.html",
+   "url": "http://web.archive.org/web/20040124094439id_/http://www.cmgsccc.com:80/archives/sati.php?game=43",
+   "sha256": "bed5de456240a1856ecd79f6eb4f2a5686b452c25f245a3e7ad6acfb9ea7106e"
+  },
+  {
+   "name": "sati_44.html",
+   "url": "http://web.archive.org/web/20040127150854id_/http://www.cmgsccc.com:80/archives/sati.php?game=44",
+   "sha256": "e37cdb5485d2b9ee747ad2757adbc9a1902e4ddea18eeab74aebdf2aec7237f7"
+  },
+  {
+   "name": "sati_45.html",
+   "url": "http://web.archive.org/web/20040127150900id_/http://www.cmgsccc.com:80/archives/sati.php?game=45",
+   "sha256": "212d2b097b496e6d1b4fab4cd6be7ca1641dda3024f5f11043f9a6cee6fc6e0b"
+  },
+  {
+   "name": "sati_46.html",
+   "url": "http://web.archive.org/web/20040127150903id_/http://www.cmgsccc.com:80/archives/sati.php?game=46",
+   "sha256": "36cc4b99ebb45e49908bf65f186065a00a40cc4c2afaf3b660b295cc666c7b5c"
+  },
+  {
+   "name": "sati_47.html",
+   "url": "http://web.archive.org/web/20040124095622id_/http://www.cmgsccc.com:80/archives/sati.php?game=47",
+   "sha256": "9a9b2652335299ce747f1f918ba3e1abe155913669bde10485333c2507986106"
+  },
+  {
+   "name": "sati_48.html",
+   "url": "http://web.archive.org/web/20040127150907id_/http://www.cmgsccc.com:80/archives/sati.php?game=48",
+   "sha256": "61e0815a778784ddf57d782e2e25b5247fdee213f1a826c266fb58c5a9839d5c"
+  },
+  {
+   "name": "sati_49.html",
+   "url": "http://web.archive.org/web/20040127153314id_/http://www.cmgsccc.com:80/archives/sati.php?game=49",
+   "sha256": "f64e610ab3e0ee7a86a9c5079f353f402e46e1f780f2d966a1b6b76271cdfd1e"
+  },
+  {
+   "name": "sati_50.html",
+   "url": "http://web.archive.org/web/20040127154051id_/http://www.cmgsccc.com:80/archives/sati.php?game=50",
+   "sha256": "e7bbe8415b119df806376f0ddc15a9d4065bda8f76c69ef63a551341eee8c35b"
+  },
+  {
+   "name": "sati_51.html",
+   "url": "http://web.archive.org/web/20040127152331id_/http://www.cmgsccc.com:80/archives/sati.php?game=51",
+   "sha256": "997d3b4a8b9843f7a4173bd51c47904229f85e4247d6667b680a0b495fe1cf0e"
+  },
+  {
+   "name": "sati_52.html",
+   "url": "http://web.archive.org/web/20040127152939id_/http://www.cmgsccc.com:80/archives/sati.php?game=52",
+   "sha256": "761c5f34b0f11c94ee72e7debf2ae3b8bbdd108ac58bb49f43b24c3c281264ad"
+  },
+  {
+   "name": "sati_53.html",
+   "url": "http://web.archive.org/web/20040127153601id_/http://www.cmgsccc.com:80/archives/sati.php?game=53",
+   "sha256": "f2b960ea2ab3cd870093f591d097a3efc584e414287f333cfd14640869211b02"
+  },
+  {
+   "name": "sati_54.html",
+   "url": "http://web.archive.org/web/20040916120615id_/http://www.cmgsccc.com:80/archives/sati.php?game=54",
+   "sha256": "571fd47d4d2797c6df0b5598ca5f03f94622cccad0b9adbc963620af04ad162a"
+  },
+  {
+   "name": "sati_55.html",
+   "url": "http://web.archive.org/web/20040127152007id_/http://www.cmgsccc.com:80/archives/sati.php?game=55",
+   "sha256": "aff41de2c9e23e2a9dc936a6b65d16c369929f5cec9f69ccc399b6c071b5da4f"
+  },
+  {
+   "name": "sati_56.html",
+   "url": "http://web.archive.org/web/20040127153031id_/http://www.cmgsccc.com:80/archives/sati.php?game=56",
+   "sha256": "c8cb3f894e0c177974c187d4be7112f7f9aecd9e0c8b1a953a6edc4ea78a3787"
+  },
+  {
+   "name": "sati_57.html",
+   "url": "http://web.archive.org/web/20040127153258id_/http://www.cmgsccc.com:80/archives/sati.php?game=57",
+   "sha256": "b43c9d392c41e2c1fa52319b3b6ab476a505017fe504f25ceda27d626ffb4492"
+  },
+  {
+   "name": "sati_58.html",
+   "url": "http://web.archive.org/web/20040916120211id_/http://www.cmgsccc.com:80/archives/sati.php?game=58",
+   "sha256": "b5cfc933ac4a5b1c158e14ef6a70ae35e5e01a57d2082dd482397e649ef66e6c"
+  },
+  {
+   "name": "sati_59.html",
+   "url": "http://web.archive.org/web/20040127150911id_/http://www.cmgsccc.com:80/archives/sati.php?game=59",
+   "sha256": "3b43deca629a6f0667c2b0dc6880e97a95628a3fc39c227ce285b1dc103a4fd6"
+  },
+  {
+   "name": "sati_60.html",
+   "url": "http://web.archive.org/web/20040127150919id_/http://www.cmgsccc.com:80/archives/sati.php?game=60",
+   "sha256": "e90cd0e1ed2b0d4815a524776331839d2063d99378ee03c67a16203d2e99cf1c"
+  },
+  {
+   "name": "sati_61.html",
+   "url": "http://web.archive.org/web/20040127150923id_/http://www.cmgsccc.com:80/archives/sati.php?game=61",
+   "sha256": "a14fbd269ac2d63f8af1b0356127400d8d29bde729e622d4476693216b34d4de"
+  },
+  {
+   "name": "sati_62.html",
+   "url": "http://web.archive.org/web/20040127150927id_/http://www.cmgsccc.com:80/archives/sati.php?game=62",
+   "sha256": "20a3b2c81755a4aa06323427e5ea1918ae3eab052babd0b5222c92c630a3fa25"
+  },
+  {
+   "name": "sati_63.html",
+   "url": "http://web.archive.org/web/20040127150931id_/http://www.cmgsccc.com:80/archives/sati.php?game=63",
+   "sha256": "f08ac0d4d98e881d83bc9d31c047d94627a9146f1f012d2f2ae4d0268a89881c"
+  },
+  {
+   "name": "sati_64.html",
+   "url": "http://web.archive.org/web/20040127150934id_/http://www.cmgsccc.com:80/archives/sati.php?game=64",
+   "sha256": "b90e7f52e613a18594b45cefb7d65848e41d9ebc67e75f8f6473560af9d3be53"
+  },
+  {
+   "name": "sati_65.html",
+   "url": "http://web.archive.org/web/20040127150939id_/http://www.cmgsccc.com:80/archives/sati.php?game=65",
+   "sha256": "777c2c5174199d87592384720b8e3b48e03053b5a5d562ca2b24e557acca7cbf"
+  },
+  {
+   "name": "sati_66.html",
+   "url": "http://web.archive.org/web/20040127150943id_/http://www.cmgsccc.com:80/archives/sati.php?game=66",
+   "sha256": "31f55a6cc2c468d88e31ff859ce17d0bc2ebdfb08a86feac82853053b567eb5e"
+  },
+  {
+   "name": "sati_67.html",
+   "url": "http://web.archive.org/web/20040127150946id_/http://www.cmgsccc.com:80/archives/sati.php?game=67",
+   "sha256": "3257443a7f55f929ae673624a099ff5a5cab12381c59dfe49212956a23e49abb"
+  },
+  {
+   "name": "sati_68.html",
+   "url": "http://web.archive.org/web/20040127150953id_/http://www.cmgsccc.com:80/archives/sati.php?game=68",
+   "sha256": "c05e327cb0d07a2372bc15b413a390c8043049fb9f9fb88898cd8a255835caea"
+  },
+  {
+   "name": "sati_69.html",
+   "url": "http://web.archive.org/web/20040127150954id_/http://www.cmgsccc.com:80/archives/sati.php?game=69",
+   "sha256": "95bebee7ec1f0ede3097fc76094d194d83091c42cc08e7e82137cd942826aeae"
+  },
+  {
+   "name": "sati_70.html",
+   "url": "http://web.archive.org/web/20040127150959id_/http://www.cmgsccc.com:80/archives/sati.php?game=70",
+   "sha256": "0deae7e6f6eca9b8caaaff1a7d413df50d545cfa17998aab60af11516d640c6e"
+  },
+  {
+   "name": "sati_71.html",
+   "url": "http://web.archive.org/web/20040127152003id_/http://www.cmgsccc.com:80/archives/sati.php?game=71",
+   "sha256": "451fc55a882b0acde2771354e220574602f94732d58e33d001404b26d196b352"
+  },
+  {
+   "name": "sati_72.html",
+   "url": "http://web.archive.org/web/20040127152653id_/http://www.cmgsccc.com:80/archives/sati.php?game=72",
+   "sha256": "e3521f47006b6a2991fc0bc66ba1cdf22d939beccfe4accb6d7507fcb9ed66ba"
+  },
+  {
+   "name": "sati_73.html",
+   "url": "http://web.archive.org/web/20040127153511id_/http://www.cmgsccc.com:80/archives/sati.php?game=73",
+   "sha256": "1e1b12a58dc45ab56448035ba232ba20e6a3043650cbc89002641b6e3f4c1b9e"
+  },
+  {
+   "name": "sati_74.html",
+   "url": "http://web.archive.org/web/20040917224531id_/http://www.cmgsccc.com:80/archives/sati.php?game=74",
+   "sha256": "916a6599f25aa1597c462874f9c8c98ad9a46fe1ea8dc4a3ce606d9943424111"
+  },
+  {
+   "name": "sati_75.html",
+   "url": "http://web.archive.org/web/20040127152608id_/http://www.cmgsccc.com:80/archives/sati.php?game=75",
+   "sha256": "065a383de9fc18f0971a8fb4abf6cb0565fd0778aa7332a7a48c3f729e696f63"
+  },
+  {
+   "name": "sati_76.html",
+   "url": "http://web.archive.org/web/20040127153142id_/http://www.cmgsccc.com:80/archives/sati.php?game=76",
+   "sha256": "bfd40c781ab67b694e82bc9430cb64e31129f2f76778d1f2e6110a4f2f2a5e07"
+  },
+  {
+   "name": "sati_77.html",
+   "url": "http://web.archive.org/web/20040127153459id_/http://www.cmgsccc.com:80/archives/sati.php?game=77",
+   "sha256": "fbf9dbe847305d59198b54a5827858169a52dc4d0ede28e7b4bd5dfe1cb83d99"
+  },
+  {
+   "name": "sati_78.html",
+   "url": "http://web.archive.org/web/20040917224547id_/http://www.cmgsccc.com:80/archives/sati.php?game=78",
+   "sha256": "c1317d81e0e59b079b213c7e161f2a5712e37338df2cb31a6050c2336edc99d7"
+  },
+  {
+   "name": "sati_79.html",
+   "url": "http://web.archive.org/web/20040127152118id_/http://www.cmgsccc.com:80/archives/sati.php?game=79",
+   "sha256": "68319af0162bf0c4b931b514b7423ec54530169e4bbf42d931a9c6fb0b8dda2e"
+  },
+  {
+   "name": "sati_80.html",
+   "url": "http://web.archive.org/web/20040127153131id_/http://www.cmgsccc.com:80/archives/sati.php?game=80",
+   "sha256": "49acab495c4df7d0895ffeb6d2f97240399bc50e47844aee9b6d3d225635afdf"
+  },
+  {
+   "name": "sati_81.html",
+   "url": "http://web.archive.org/web/20040917224600id_/http://www.cmgsccc.com:80/archives/sati.php?game=81",
+   "sha256": "8871943c6d7cdb4adf9232837c7e26fdbed5e4feaf3d5952f20f7b12db8b3c5e"
+  },
+  {
+   "name": "sati_82.html",
+   "url": "http://web.archive.org/web/20040124094444id_/http://www.cmgsccc.com:80/archives/sati.php?game=82",
+   "sha256": "082dfa053bcf69bc122d2a8390fdb5707582e995c79e96f05cd903b7bed1d9a2"
+  },
+  {
+   "name": "sati_83.html",
+   "url": "http://web.archive.org/web/20040917224604id_/http://www.cmgsccc.com:80/archives/sati.php?game=83",
+   "sha256": "e044f41e7374a9439cb7634fa2c1383c0c10816563b16d7434c33963c517d3c9"
+  },
+  {
+   "name": "sati_84.html",
+   "url": "http://web.archive.org/web/20040127152513id_/http://www.cmgsccc.com:80/archives/sati.php?game=84",
+   "sha256": "813d1ba09823a264bae5a27da52953469e46a28eca892fd6e7366fb28fcd7285"
+  },
+  {
+   "name": "sati_85.html",
+   "url": "http://web.archive.org/web/20040127153110id_/http://www.cmgsccc.com:80/archives/sati.php?game=85",
+   "sha256": "6e1e1f7602ea55cca6f8cd7d414b5e08af1d9d39aba51dfb70a69316ffd54bfb"
+  },
+  {
+   "name": "sati_86.html",
+   "url": "http://web.archive.org/web/20040917224615id_/http://www.cmgsccc.com:80/archives/sati.php?game=86",
+   "sha256": "c21f16bf03d6b813b072a82e0350275c92adf17ecec3311ddd80edd3b3c644c2"
+  },
+  {
+   "name": "sati_87.html",
+   "url": "http://web.archive.org/web/20040127154128id_/http://www.cmgsccc.com:80/archives/sati.php?game=87",
+   "sha256": "6e7e6fcebeab6c898481f04d6735d9ed58821aed6cd3eac7282a81c7348083d4"
+  },
+  {
+   "name": "sati_88.html",
+   "url": "http://web.archive.org/web/20040127152425id_/http://www.cmgsccc.com:80/archives/sati.php?game=88",
+   "sha256": "b1b3ab124111f793318a15fd850064bdcfcbc38c2c1ab1fc98e0077325099510"
+  },
+  {
+   "name": "sati_89.html",
+   "url": "http://web.archive.org/web/20040127153059id_/http://www.cmgsccc.com:80/archives/sati.php?game=89",
+   "sha256": "8fbafa5d91f067d62092bc6c8e4ad4a3bfebdf99ae0d8ba96e5ec13218459fb0"
+  },
+  {
+   "name": "sati_90.html",
+   "url": "http://web.archive.org/web/20040127153147id_/http://www.cmgsccc.com:80/archives/sati.php?game=90",
+   "sha256": "5a63f7169c250aec2ce5af4b603a04b8101860f24f0258cb1fb7e3efbe53ea11"
+  },
+  {
+   "name": "sati_91.html",
+   "url": "http://web.archive.org/web/20040326012900id_/http://cmgsccc.com:80/archives/sati.php?game=91",
+   "sha256": "19058fdc5eaf78ea7e8b0885a23cef5ccab5aefa7ce0068bf17e01a2364d0f2f"
+  },
+  {
+   "name": "sati_92.html",
+   "url": "http://web.archive.org/web/20040917224635id_/http://www.cmgsccc.com:80/archives/sati.php?game=92",
+   "sha256": "b8006c613e814772721436b7fbfd1696827b7ba3e02f7a88a73756d32f8780d8"
+  },
+  {
+   "name": "sati_93.html",
+   "url": "http://web.archive.org/web/20040127152223id_/http://www.cmgsccc.com:80/archives/sati.php?game=93",
+   "sha256": "1bb8335d8ef0604b36f62e786763a690afd1c825917e7cd79d1eb51b4f95c208"
+  },
+  {
+   "name": "sati_94.html",
+   "url": "http://web.archive.org/web/20040127153119id_/http://www.cmgsccc.com:80/archives/sati.php?game=94",
+   "sha256": "3859b0dcdbeebaa7494897d95b511cbdce6ef46e10ca0d06fe863db86ecd0ee5"
+  },
+  {
+   "name": "sati_95.html",
+   "url": "http://web.archive.org/web/20040127153206id_/http://www.cmgsccc.com:80/archives/sati.php?game=95",
+   "sha256": "3fe064df945a253ef872e0672bcfaeec2ebf4c7fc8c7d488fdf52fb2452e52c7"
+  },
+  {
+   "name": "sati_96.html",
+   "url": "http://web.archive.org/web/20040917224651id_/http://www.cmgsccc.com:80/archives/sati.php?game=96",
+   "sha256": "54275716d5e6e473d9b2f0c81bb9294db565c83d4314c265d26c9f653fc8059a"
+  },
+  {
+   "name": "sati_97.html",
+   "url": "http://web.archive.org/web/20040127152220id_/http://www.cmgsccc.com:80/archives/sati.php?game=97",
+   "sha256": "b67a5420197269aff639254636075f90a9cb09a6e3ded411e2dbd155e25ca7cf"
+  },
+  {
+   "name": "sati_98.html",
+   "url": "http://web.archive.org/web/20040127152637id_/http://www.cmgsccc.com:80/archives/sati.php?game=98",
+   "sha256": "8a1a0dfc8340d9640d5e83a5908e6c123746afaa3b7b21cfa2ab1711d9a80f33"
+  },
+  {
+   "name": "sati_99.html",
+   "url": "http://web.archive.org/web/20040127153234id_/http://www.cmgsccc.com:80/archives/sati.php?game=99",
+   "sha256": "07f02bf8e4334c4fddd110f7022edefe95dff7d90dd556adea01a041ea8e17bc"
+  },
+  {
+   "name": "sati_100.html",
+   "url": "http://web.archive.org/web/20040917224708id_/http://www.cmgsccc.com:80/archives/sati.php?game=100",
+   "sha256": "1e9d8d0510f77f3dcc646e9fcf0da0f438f6d8340e847279b779896ef2c39899"
+  },
+  {
+   "name": "sati_101.html",
+   "url": "http://web.archive.org/web/20040127152255id_/http://www.cmgsccc.com:80/archives/sati.php?game=101",
+   "sha256": "b29060d1e0bb253c5b6956786b39c6e92fd6ffb1225dab027bc684cd06d499e1"
+  },
+  {
+   "name": "sati_102.html",
+   "url": "http://web.archive.org/web/20040127152806id_/http://www.cmgsccc.com:80/archives/sati.php?game=102",
+   "sha256": "44997b51e0c651be84e3f955957cb404c6465d95afbd47209bf302d2bf21d00e"
+  },
+  {
+   "name": "sati_103.html",
+   "url": "http://web.archive.org/web/20040127153446id_/http://www.cmgsccc.com:80/archives/sati.php?game=103",
+   "sha256": "1e9232e288856e029e19340d7d8dbb18219dda62dc3421b65c17835b53c08c7c"
+  },
+  {
+   "name": "sati_104.html",
+   "url": "http://web.archive.org/web/20040127154059id_/http://www.cmgsccc.com:80/archives/sati.php?game=104",
+   "sha256": "30a52d35407ec3358a18dccb787cd298558e55891d97452271621f8a8d97f6c4"
+  },
+  {
+   "name": "sati_105.html",
+   "url": "http://web.archive.org/web/20040127152612id_/http://www.cmgsccc.com:80/archives/sati.php?game=105",
+   "sha256": "919e8fff1da37d3a27f1d12e90695ec2afc718c4fb39b398539d9ad152d2973b"
+  },
+  {
+   "name": "sati_106.html",
+   "url": "http://web.archive.org/web/20040127152947id_/http://www.cmgsccc.com:80/archives/sati.php?game=106",
+   "sha256": "22ad06c7f7a7fab1ba7ca8533260258ea4525ad067020ef9cb8ff5f90aa455b2"
+  },
+  {
+   "name": "sati_107.html",
+   "url": "http://web.archive.org/web/20040127153237id_/http://www.cmgsccc.com:80/archives/sati.php?game=107",
+   "sha256": "af4038f1f69daaca01068503bfa27e724b07f638c17b3674352d27b869091d0f"
+  },
+  {
+   "name": "sati_108.html",
+   "url": "http://web.archive.org/web/20040917224742id_/http://www.cmgsccc.com:80/archives/sati.php?game=108",
+   "sha256": "5691a4755e4033b51da028fe12015191b36ad29f3c084c482f4b8be9478d81d1"
+  },
+  {
+   "name": "sati_109.html",
+   "url": "http://web.archive.org/web/20040127152227id_/http://www.cmgsccc.com:80/archives/sati.php?game=109",
+   "sha256": "73664ebb29e8509f5cf5710a003f85e46b5758d8fbddf2dea2a96d3f738bc351"
+  },
+  {
+   "name": "sati_110.html",
+   "url": "http://web.archive.org/web/20040127153430id_/http://www.cmgsccc.com:80/archives/sati.php?game=110",
+   "sha256": "829075a7603fa3f1ac68fd0bfbd0a0ddf825389ccd01adc69664363db318a09d"
+  },
+  {
+   "name": "sati_111.html",
+   "url": "http://web.archive.org/web/20040917224755id_/http://www.cmgsccc.com:80/archives/sati.php?game=111",
+   "sha256": "a00af8855da8fc980808e4a10858d73890d177d8d9cf3aa76bb50ff1b2de182b"
+  },
+  {
+   "name": "sati_112.html",
+   "url": "http://web.archive.org/web/20040127152356id_/http://www.cmgsccc.com:80/archives/sati.php?game=112",
+   "sha256": "c4982f4f17b0bf33d3f06451927d85bd3f46ec056201ad6a7468699f520c67b2"
+  },
+  {
+   "name": "sati_113.html",
+   "url": "http://web.archive.org/web/20040127152954id_/http://www.cmgsccc.com:80/archives/sati.php?game=113",
+   "sha256": "223f8adde7138f28ab2f1e116e749a3a7968e16e6e2f5708e9c455b82547ddd8"
+  },
+  {
+   "name": "sati_114.html",
+   "url": "http://web.archive.org/web/20040127153442id_/http://www.cmgsccc.com:80/archives/sati.php?game=114",
+   "sha256": "b751a1a54c5199d062cdb930de8996024c1f6492e514a435fff7248b0380cce6"
+  },
+  {
+   "name": "sati_115.html",
+   "url": "http://web.archive.org/web/20040916120631id_/http://www.cmgsccc.com:80/archives/sati.php?game=115",
+   "sha256": "32ea896dd87357b7c47a1db8bedd51aa03e6fd18ec1926817516ad8aef4e130e"
+  },
+  {
+   "name": "sati_116.html",
+   "url": "http://web.archive.org/web/20040127152436id_/http://www.cmgsccc.com:80/archives/sati.php?game=116",
+   "sha256": "0de357f659ff823172320defd192c1c76f09cdc2f4f1b0c085438d2325f1638c"
+  },
+  {
+   "name": "sati_117.html",
+   "url": "http://web.archive.org/web/20040127152846id_/http://www.cmgsccc.com:80/archives/sati.php?game=117",
+   "sha256": "8dc0bf8f0b772df7b2ec61d02f3713b4f8b57db55d79599d6eb8124296caf6a7"
+  },
+  {
+   "name": "sati_118.html",
+   "url": "http://web.archive.org/web/20040127153557id_/http://www.cmgsccc.com:80/archives/sati.php?game=118",
+   "sha256": "e640e1840aca2a5175e7002634b076157a430fab505e0fc121dd39f741d9de89"
+  },
+  {
+   "name": "sati_119.html",
+   "url": "http://web.archive.org/web/20040127154107id_/http://www.cmgsccc.com:80/archives/sati.php?game=119",
+   "sha256": "fada0a84ee23a53265239e75fa8fe1f4f9a407a6789212530709d3763fa330b5"
+  },
+  {
+   "name": "sati_120.html",
+   "url": "http://web.archive.org/web/20040127153150id_/http://www.cmgsccc.com:80/archives/sati.php?game=120",
+   "sha256": "2c22ebd6e0a7f64cdd61c0ed40130bcf3549c1925527b80a951ab7cff5cb8faa"
+  },
+  {
+   "name": "sati_121.html",
+   "url": "http://web.archive.org/web/20040127153200id_/http://www.cmgsccc.com:80/archives/sati.php?game=121",
+   "sha256": "00e4c81e836e28d86534c2f3be27626ed22a7df832b4579569145e131e917e26"
+  },
+  {
+   "name": "sati_122.html",
+   "url": "http://web.archive.org/web/20040916120223id_/http://www.cmgsccc.com:80/archives/sati.php?game=122",
+   "sha256": "c5aec17355f0bdd3a864a556c70bc8677617d8c2b185f62540c403851b7d82f7"
+  },
+  {
+   "name": "sati_123.html",
+   "url": "http://web.archive.org/web/20040127152130id_/http://www.cmgsccc.com:80/archives/sati.php?game=123",
+   "sha256": "8f4494a4e2e2e6776f720aa17424b2fca2add7e6dfcafe1208c35fddb4aa2e76"
+  },
+  {
+   "name": "sati_124.html",
+   "url": "http://web.archive.org/web/20040127152745id_/http://www.cmgsccc.com:80/archives/sati.php?game=124",
+   "sha256": "8c958e6be374fb0bc51bdb3e4cd71da36865be904f2ca750070a1ff18e75a07d"
+  },
+  {
+   "name": "sati_125.html",
+   "url": "http://web.archive.org/web/20040127153450id_/http://www.cmgsccc.com:80/archives/sati.php?game=125",
+   "sha256": "65e07a5d7ab13777125e3431366dd15f49bcfb50fa881f74f87b24c16240f98d"
+  },
+  {
+   "name": "sati_126.html",
+   "url": "http://web.archive.org/web/20040127154131id_/http://www.cmgsccc.com:80/archives/sati.php?game=126",
+   "sha256": "233168fcace53cbfc7fad7dcbae16fb3559d2fc5f47056b5f97682dde0882713"
+  },
+  {
+   "name": "sati_127.html",
+   "url": "http://web.archive.org/web/20040127152203id_/http://www.cmgsccc.com:80/archives/sati.php?game=127",
+   "sha256": "0afea0fc4acf1c99fdb3563e586e7c1ffab1b9bff334f8052f89ea39e72c3e75"
+  },
+  {
+   "name": "sati_128.html",
+   "url": "http://web.archive.org/web/20040127152750id_/http://www.cmgsccc.com:80/archives/sati.php?game=128",
+   "sha256": "62edf0fc9a68e4ed3e60cdb7e8fbed7ec34f1d1d5bad1aa1a3fcd991a6c048e1"
+  },
+  {
+   "name": "sati_129.html",
+   "url": "http://web.archive.org/web/20040127153203id_/http://www.cmgsccc.com:80/archives/sati.php?game=129",
+   "sha256": "0a4168b059aeace841ecd62f6b34e66af10b58d5c619c07314cc16da64f18bed"
+  },
+  {
+   "name": "sati_130.html",
+   "url": "http://web.archive.org/web/20040127152315id_/http://www.cmgsccc.com:80/archives/sati.php?game=130",
+   "sha256": "363df7f73af90c20bb41604f6320df669a039d0eee5a2323d61fc057abbcccc9"
+  },
+  {
+   "name": "sati_131.html",
+   "url": "http://web.archive.org/web/20040127153034id_/http://www.cmgsccc.com:80/archives/sati.php?game=131",
+   "sha256": "2be3d731fd3ee1539e0d95381ae5d45b46c9a59a5653fc830b81e6cd4adb9767"
+  },
+  {
+   "name": "sati_132.html",
+   "url": "http://web.archive.org/web/20040917224837id_/http://www.cmgsccc.com:80/archives/sati.php?game=132",
+   "sha256": "bb6daf994cd416087e40e6edb93f30fb68d28d9f59bee78070abfce4da87d949"
+  },
+  {
+   "name": "sati_133.html",
+   "url": "http://web.archive.org/web/20040917224840id_/http://www.cmgsccc.com:80/archives/sati.php?game=133",
+   "sha256": "8fafba55881a10fe580783e1efcce6da1afe4e5189f311012c6bc559aae21384"
+  },
+  {
+   "name": "sati_134.html",
+   "url": "http://web.archive.org/web/20040127152509id_/http://www.cmgsccc.com:80/archives/sati.php?game=134",
+   "sha256": "aa35fd4bc7a397889829c73e442742907665ee2d657c43faa1a619bd88058b58"
+  },
+  {
+   "name": "sati_135.html",
+   "url": "http://web.archive.org/web/20040127152754id_/http://www.cmgsccc.com:80/archives/sati.php?game=135",
+   "sha256": "c11f71af92e60dbe308cd49043e5220789eeaabccf3d0b595ac96b7ba27b56fa"
+  },
+  {
+   "name": "sati_136.html",
+   "url": "http://web.archive.org/web/20040127153246id_/http://www.cmgsccc.com:80/archives/sati.php?game=136",
+   "sha256": "56e923de4943e832f6bd4e7326b61136ac20969a24465feeb0513f697773fb23"
+  },
+  {
+   "name": "sati_137.html",
+   "url": "http://web.archive.org/web/20040917224859id_/http://www.cmgsccc.com:80/archives/sati.php?game=137",
+   "sha256": "51341a52b08132fb4027f06ee7e91abf1e699de2e89dc96270ab838b233c0d82"
+  },
+  {
+   "name": "sati_138.html",
+   "url": "http://web.archive.org/web/20040127152308id_/http://www.cmgsccc.com:80/archives/sati.php?game=138",
+   "sha256": "0ff075fbf8636b8a60aae8066dfc7ef4078e1ce71d0f8529dddef3d357832085"
+  },
+  {
+   "name": "sati_139.html",
+   "url": "http://web.archive.org/web/20040124094157id_/http://www.cmgsccc.com:80/archives/sati.php?game=139",
+   "sha256": "3df412bae90609b8161c98224ef062ca1284ed52411d469241fa748a1dbd08e5"
+  },
+  {
+   "name": "sati_140.html",
+   "url": "http://web.archive.org/web/20040127153011id_/http://www.cmgsccc.com:80/archives/sati.php?game=140",
+   "sha256": "89fb75ca62092d5609658937d2d2a7447aec12f0a962d76b0b959a32d7df1086"
+  },
+  {
+   "name": "sati_141.html",
+   "url": "http://web.archive.org/web/20040127153515id_/http://www.cmgsccc.com:80/archives/sati.php?game=141",
+   "sha256": "e97c11e7faafe5a63faaba0be65f3c1820159594dc56f61855fe37080ed2db1b"
+  },
+  {
+   "name": "sati_142.html",
+   "url": "http://web.archive.org/web/20040917224914id_/http://www.cmgsccc.com:80/archives/sati.php?game=142",
+   "sha256": "e871bd92631b1b09ff37b9cf47992c7d8f9163006bdbcb84bf2fc80c8be62ade"
+  },
+  {
+   "name": "sati_143.html",
+   "url": "http://web.archive.org/web/20040326013004id_/http://cmgsccc.com:80/archives/sati.php?game=143",
+   "sha256": "24214dac1a986e520bb238324157107ec77b44367f55f588c3e4eb98c34d3058"
+  },
+  {
+   "name": "sati_144.html",
+   "url": "http://web.archive.org/web/20040127152134id_/http://www.cmgsccc.com:80/archives/sati.php?game=144",
+   "sha256": "e7b83cbfb79a183b2ded6876aef79b78856390d01bf0a4a992f8742d0c08b344"
+  },
+  {
+   "name": "sati_145.html",
+   "url": "http://web.archive.org/web/20040124095206id_/http://www.cmgsccc.com:80/archives/sati.php?game=145",
+   "sha256": "15140230b86f97ed02f8706350bad2d68d0cf18d3b4e8c4651f24f41f2ab2cc0"
+  },
+  {
+   "name": "sati_146.html",
+   "url": "http://web.archive.org/web/20040127153043id_/http://www.cmgsccc.com:80/archives/sati.php?game=146",
+   "sha256": "1d3c1fa19cd51552038ae248feedbc315219fcceefd019e394142575fc208747"
+  },
+  {
+   "name": "sati_147.html",
+   "url": "http://web.archive.org/web/20040127153455id_/http://www.cmgsccc.com:80/archives/sati.php?game=147",
+   "sha256": "3435e5f065af0c001a680b65d4cdd2a19a1df7b476d9fde2a0bd022289df336a"
+  },
+  {
+   "name": "sati_148.html",
+   "url": "http://web.archive.org/web/20040127154135id_/http://www.cmgsccc.com:80/archives/sati.php?game=148",
+   "sha256": "19b09d030f6fa41d88136e844db8bf6da9b9f18b5cce2f34906fc0dec7d7e0dd"
+  },
+  {
+   "name": "sati_149.html",
+   "url": "http://web.archive.org/web/20040127152151id_/http://www.cmgsccc.com:80/archives/sati.php?game=149",
+   "sha256": "aa57ed62e4c4210ff820f6e1f86c25ac3a08ecdde155a1d01aa6aa3ade2f5801"
+  },
+  {
+   "name": "sati_150.html",
+   "url": "http://web.archive.org/web/20040127153302id_/http://www.cmgsccc.com:80/archives/sati.php?game=150",
+   "sha256": "cb8c249502aac0f0529b3d95b45556d528fcb26e5a773219cd17e81e00bac508"
+  },
+  {
+   "name": "sati_151.html",
+   "url": "http://web.archive.org/web/20040917224945id_/http://www.cmgsccc.com:80/archives/sati.php?game=151",
+   "sha256": "9472802f3f455677b5680e9a39b5dfcfd02f957519e61d7ed65ab03f30e137a4"
+  },
+  {
+   "name": "sati_152.html",
+   "url": "http://web.archive.org/web/20040127152617id_/http://www.cmgsccc.com:80/archives/sati.php?game=152",
+   "sha256": "a3aa459c88ea0aa053bc0c4b8810b1e454531e9faa676ac75854ccd6045012b5"
+  },
+  {
+   "name": "sati_153.html",
+   "url": "http://web.archive.org/web/20040127152721id_/http://www.cmgsccc.com:80/archives/sati.php?game=153",
+   "sha256": "284fff6f00bd707b71931faa00fd009c50d8c5514017a298edfb8cde4b414231"
+  },
+  {
+   "name": "sati_154.html",
+   "url": "http://web.archive.org/web/20040127153519id_/http://www.cmgsccc.com:80/archives/sati.php?game=154",
+   "sha256": "ad71c061cda11082ad7bde0a48f224fc1b2587ec1411564b99a88c348fed2e55"
+  },
+  {
+   "name": "sati_155.html",
+   "url": "http://web.archive.org/web/20040917225007id_/http://www.cmgsccc.com:80/archives/sati.php?game=155",
+   "sha256": "d2ad62b4ef61ebca860f7a0f519bc738ccc4dd61be32f214607ed3052a5d6173"
+  },
+  {
+   "name": "sati_156.html",
+   "url": "http://web.archive.org/web/20040127152625id_/http://www.cmgsccc.com:80/archives/sati.php?game=156",
+   "sha256": "84b6b168708624cc771c8abfd7656d81bcc4ee4dcaa8c47fe64a73682a66b4ce"
+  },
+  {
+   "name": "sati_157.html",
+   "url": "http://web.archive.org/web/20040127152851id_/http://www.cmgsccc.com:80/archives/sati.php?game=157",
+   "sha256": "a32970c1eac402efed6dafe697749f7b9ef94e4884ba1ef3f38b551e8abb1878"
+  },
+  {
+   "name": "sati_158.html",
+   "url": "http://web.archive.org/web/20040127153523id_/http://www.cmgsccc.com:80/archives/sati.php?game=158",
+   "sha256": "9c08adc776e52ecb7f124d33bf51c1f3668e767938ca36b2ddbc1c226ef4d4e7"
+  },
+  {
+   "name": "sati_159.html",
+   "url": "http://web.archive.org/web/20040917225023id_/http://www.cmgsccc.com:80/archives/sati.php?game=159",
+   "sha256": "44464ab3ea66a983a89e310e7512d1f9dee97ae212f087b9c9b20cf6312e06a9"
+  },
+  {
+   "name": "sati_160.html",
+   "url": "http://web.archive.org/web/20040127153019id_/http://www.cmgsccc.com:80/archives/sati.php?game=160",
+   "sha256": "6db17d04b85f1b3b3a37bac916ec86979eb7cf5dce448128f5570a22a40e3038"
+  },
+  {
+   "name": "sati_161.html",
+   "url": "http://web.archive.org/web/20040127153527id_/http://www.cmgsccc.com:80/archives/sati.php?game=161",
+   "sha256": "bf3f8d4095dcafa1bc533fca8f7b6121fec10270a522dea635379a2ec963db37"
+  },
+  {
+   "name": "sati_162.html",
+   "url": "http://web.archive.org/web/20040917225035id_/http://www.cmgsccc.com:80/archives/sati.php?game=162",
+   "sha256": "194222fca3eec8b5b6304f788207bed30953aabd7006329284e918a245c4c394"
+  },
+  {
+   "name": "sati_163.html",
+   "url": "http://web.archive.org/web/20040127152641id_/http://www.cmgsccc.com:80/archives/sati.php?game=163",
+   "sha256": "73c662374d4bc79faf1d872f6e2f0131c0d6b78adb3f215ba0be1f88e6c87068"
+  },
+  {
+   "name": "sati_164.html",
+   "url": "http://web.archive.org/web/20040127152802id_/http://www.cmgsccc.com:80/archives/sati.php?game=164",
+   "sha256": "7b02ffd6be6b118fa169d2f8e4095e5704f0736fadf61d40f0a0c4abe199df0e"
+  },
+  {
+   "name": "sati_165.html",
+   "url": "http://web.archive.org/web/20040127153531id_/http://www.cmgsccc.com:80/archives/sati.php?game=165",
+   "sha256": "262d2e348992628a2eefd4f4d454a1ec07d07e373f6151512cb237b0e4debc48"
+  },
+  {
+   "name": "sati_166.html",
+   "url": "http://web.archive.org/web/20040917225051id_/http://www.cmgsccc.com:80/archives/sati.php?game=166",
+   "sha256": "120504214fbb60c68d3ada97847124aa973854a93fc095a72226d4af2ac3e232"
+  },
+  {
+   "name": "sati_167.html",
+   "url": "http://web.archive.org/web/20040127152336id_/http://www.cmgsccc.com:80/archives/sati.php?game=167",
+   "sha256": "d45eec6d5afee66dda228236c4ee9b48776337fda11e8a02406dfe91fe5cf8d8"
+  },
+  {
+   "name": "sati_168.html",
+   "url": "http://web.archive.org/web/20040127153102id_/http://www.cmgsccc.com:80/archives/sati.php?game=168",
+   "sha256": "c56db1a3cbbd774b901a0b86bb6740bf4d73279626621969b1516980a7709525"
+  },
+  {
+   "name": "sati_169.html",
+   "url": "http://web.archive.org/web/20040917225103id_/http://www.cmgsccc.com:80/archives/sati.php?game=169",
+   "sha256": "981e0ca33460105519be7a7396e8147590ea6f6d1bf7de452d2c11d58fd23eee"
+  },
+  {
+   "name": "sati_170.html",
+   "url": "http://web.archive.org/web/20040127152449id_/http://www.cmgsccc.com:80/archives/sati.php?game=170",
+   "sha256": "152ee5846ea88527f2fb620044a9ab8259cb30438039eebec608ba986a0a696d"
+  },
+  {
+   "name": "sati_171.html",
+   "url": "http://web.archive.org/web/20040127152809id_/http://www.cmgsccc.com:80/archives/sati.php?game=171",
+   "sha256": "71d027e44ef50c6903769a033f870862d8d8798eef31d42e4e6252dc9b729364"
+  },
+  {
+   "name": "sati_172.html",
+   "url": "http://web.archive.org/web/20040917225115id_/http://www.cmgsccc.com:80/archives/sati.php?game=172",
+   "sha256": "f2de9e89aa73fc17ff69823917154c0287567e6692b31f6702a021b86dc238f7"
+  },
+  {
+   "name": "sati_173.html",
+   "url": "http://web.archive.org/web/20040127154139id_/http://www.cmgsccc.com:80/archives/sati.php?game=173",
+   "sha256": "fbc7601671c291b43b8613596f78885debc05d37b3d2f356d864928cc304d2c4"
+  },
+  {
+   "name": "sati_174.html",
+   "url": "http://web.archive.org/web/20040127152029id_/http://www.cmgsccc.com:80/archives/sati.php?game=174",
+   "sha256": "b62ae596c29b82b2c02d2ff6ba0b3236512bad89e9b64863c63f4141de080bf1"
+  },
+  {
+   "name": "sati_175.html",
+   "url": "http://web.archive.org/web/20040127152919id_/http://www.cmgsccc.com:80/archives/sati.php?game=175",
+   "sha256": "e871bd42803f7fbc0b33d1499e0ab84cad994a1b548e50fd489e57495c858afd"
+  },
+  {
+   "name": "sati_176.html",
+   "url": "http://web.archive.org/web/20040127153544id_/http://www.cmgsccc.com:80/archives/sati.php?game=176",
+   "sha256": "4e8c1bdda7d66b61e22b03533a15fb178e083e8b510e5f27c4f1f55e6dfe05fd"
+  },
+  {
+   "name": "sati_177.html",
+   "url": "http://web.archive.org/web/20040127152039id_/http://www.cmgsccc.com:80/archives/sati.php?game=177",
+   "sha256": "a8bb2232c99e1614d46d04cb0d8d2f6a3f1ba0c3ef27f50f8af6143d69114446"
+  },
+  {
+   "name": "sati_178.html",
+   "url": "http://web.archive.org/web/20040127152042id_/http://www.cmgsccc.com:80/archives/sati.php?game=178",
+   "sha256": "b8624ef8e94c4bf6d3f544cde0a90857a1d13ca086eced13c8e0ac0db9ebe803"
+  },
+  {
+   "name": "sati_179.html",
+   "url": "http://web.archive.org/web/20040127152050id_/http://www.cmgsccc.com:80/archives/sati.php?game=179",
+   "sha256": "882c96ed76e624632425b3d751a6786b05850e38102ac5a25a242ce24cda63b2"
+  },
+  {
+   "name": "sati_180.html",
+   "url": "http://web.archive.org/web/20040124094627id_/http://www.cmgsccc.com:80/archives/sati.php?game=180",
+   "sha256": "f4a059647250c7f5daec8434ab517ccbaa206f6de81d13e988018ae267b54da5"
+  },
+  {
+   "name": "sati_181.html",
+   "url": "http://web.archive.org/web/20040127152054id_/http://www.cmgsccc.com:80/archives/sati.php?game=181",
+   "sha256": "b79d6f5d859cdcd6232b6c7433122d682560aa7b041e98778da7c8b11ac2378b"
+  },
+  {
+   "name": "sati_182.html",
+   "url": "http://web.archive.org/web/20040127152058id_/http://www.cmgsccc.com:80/archives/sati.php?game=182",
+   "sha256": "e968d25dd8ece02110e9faf8df38b7dc49aecd2bc948e362d3c550aab2b423e3"
+  },
+  {
+   "name": "sati_183.html",
+   "url": "http://web.archive.org/web/20040127152103id_/http://www.cmgsccc.com:80/archives/sati.php?game=183",
+   "sha256": "ea457f3a30a73c5a56ffcc2bdfec211be0e12b49a274721c079e7d966c7dd5c4"
+  },
+  {
+   "name": "sati_184.html",
+   "url": "http://web.archive.org/web/20040127152107id_/http://www.cmgsccc.com:80/archives/sati.php?game=184",
+   "sha256": "807abaae84cb117e8083e8549178fcd1f566924640345d96aa145145fa0e9811"
+  },
+  {
+   "name": "sati_185.html",
+   "url": "http://web.archive.org/web/20040127152110id_/http://www.cmgsccc.com:80/archives/sati.php?game=185",
+   "sha256": "9d92382e03289bf9d9e6dc01cef2046d102161c199f288aab3bbf636d42a9a8b"
+  },
+  {
+   "name": "sati_186.html",
+   "url": "http://web.archive.org/web/20040127152139id_/http://www.cmgsccc.com:80/archives/sati.php?game=186",
+   "sha256": "27548cdb89f0b6799aa4c41a7c430bd69672e306a840c8adb796fd18807386cb"
+  },
+  {
+   "name": "sati_187.html",
+   "url": "http://web.archive.org/web/20040127152147id_/http://www.cmgsccc.com:80/archives/sati.php?game=187",
+   "sha256": "349e73f590640d47b15186ba2302ce556c391e16e7716a048236320adde8fabb"
+  },
+  {
+   "name": "sati_188.html",
+   "url": "http://web.archive.org/web/20040127152155id_/http://www.cmgsccc.com:80/archives/sati.php?game=188",
+   "sha256": "344950067a470a1c654d68c46e85aa29096aca003240f418f55d65d69689baec"
+  },
+  {
+   "name": "sati_189.html",
+   "url": "http://web.archive.org/web/20040124095153id_/http://www.cmgsccc.com:80/archives/sati.php?game=189",
+   "sha256": "cbbf4d8433f8e1f84f9b8f7073636cc81115692a544331df99ba680a9401c69e"
+  },
+  {
+   "name": "sati_190.html",
+   "url": "http://web.archive.org/web/20040326013019id_/http://cmgsccc.com:80/archives/sati.php?game=190",
+   "sha256": "2c518e70787b0b5fdd542895b55650e36e85c2f2492bc9f679fa2958d2d50ade"
+  },
+  {
+   "name": "sati_191.html",
+   "url": "http://web.archive.org/web/20040127153038id_/http://www.cmgsccc.com:80/archives/sati.php?game=191",
+   "sha256": "9f8b8f1f014a09689b6c026f1b5c9a41f784ce3f0e6dcd3ee4289cb0458ff839"
+  },
+  {
+   "name": "sati_192.html",
+   "url": "http://web.archive.org/web/20040917225224id_/http://www.cmgsccc.com:80/archives/sati.php?game=192",
+   "sha256": "a2376929e8db3513cc4c1a7df28b2541e24e0f939623cca34a04c1af986d4176"
+  },
+  {
+   "name": "sati_193.html",
+   "url": "http://web.archive.org/web/20040124095140id_/http://www.cmgsccc.com:80/archives/sati.php?game=193",
+   "sha256": "067156c0d104a6673fef9aa9e22f9b9632b10e87639a39de5584c64c9c6dfeda"
+  },
+  {
+   "name": "sati_194.html",
+   "url": "http://web.archive.org/web/20040917225228id_/http://www.cmgsccc.com:80/archives/sati.php?game=194",
+   "sha256": "858cfa814f597cf68387d6c076b2d0f46449e0c089de3bb48e5e805432f27699"
+  },
+  {
+   "name": "sati_195.html",
+   "url": "http://web.archive.org/web/20040127152323id_/http://www.cmgsccc.com:80/archives/sati.php?game=195",
+   "sha256": "2a956326d46693b8a01480d0cb0ecd0b5f6b0c4861f9a04c9ac1cc6f92afead0"
+  },
+  {
+   "name": "sati_196.html",
+   "url": "http://web.archive.org/web/20040127152910id_/http://www.cmgsccc.com:80/archives/sati.php?game=196",
+   "sha256": "4990e1c07709e2fc00b8602a9977acf306aa7fd33c84e3898297e011118f8ed4"
+  },
+  {
+   "name": "sati_197.html",
+   "url": "http://web.archive.org/web/20040127153215id_/http://www.cmgsccc.com:80/archives/sati.php?game=197",
+   "sha256": "da3d1100569b46b5eb826e0d3d1fedcbdc7e5c642e290cc0b3e33b270b00113e"
+  },
+  {
+   "name": "sati_198.html",
+   "url": "http://web.archive.org/web/20040917225245id_/http://www.cmgsccc.com:80/archives/sati.php?game=198",
+   "sha256": "a9092447c261c0cf010c8e0efb1ca08114bcc641d4718f54a04fda10e87edce0"
+  },
+  {
+   "name": "sati_199.html",
+   "url": "http://web.archive.org/web/20040127152646id_/http://www.cmgsccc.com:80/archives/sati.php?game=199",
+   "sha256": "743c1a72f2ca6ea35ec21691ca9de09172433f172850e63b64d52a770e7c5476"
+  },
+  {
+   "name": "sati_200.html",
+   "url": "http://web.archive.org/web/20040917225253id_/http://www.cmgsccc.com:80/archives/sati.php?game=200",
+   "sha256": "ad9bd1702794c5869d3d668835e73c868db537c17e1c1617eaf066694865ece5"
+  },
+  {
+   "name": "sati_201.html",
+   "url": "http://web.archive.org/web/20040917225256id_/http://www.cmgsccc.com:80/archives/sati.php?game=201",
+   "sha256": "5055a5b160cb7cbd8471a36e5d16e0fd22359553a7544877e5e5bd4365c40af2"
+  },
+  {
+   "name": "sati_202.html",
+   "url": "http://web.archive.org/web/20040127152401id_/http://www.cmgsccc.com:80/archives/sati.php?game=202",
+   "sha256": "04e5a61e1f8c095935da57db835e08347b835723dcd0ffef44673e1fce8bec7d"
+  },
+  {
+   "name": "sati_203.html",
+   "url": "http://web.archive.org/web/20040127153023id_/http://www.cmgsccc.com:80/archives/sati.php?game=203",
+   "sha256": "41edaf418364c2c04eb140727626a396e89b40008457f750f78e83ae1744236e"
+  },
+  {
+   "name": "sati_204.html",
+   "url": "http://web.archive.org/web/20040917225308id_/http://www.cmgsccc.com:80/archives/sati.php?game=204",
+   "sha256": "f030e0ef90297143850b20e2a4a72f51c8668460a4d86bcdcab02e9ba002c0a0"
+  },
+  {
+   "name": "sati_205.html",
+   "url": "http://web.archive.org/web/20040917225312id_/http://www.cmgsccc.com:80/archives/sati.php?game=205",
+   "sha256": "8960c44e8ebcb996f1140f784e9097888da3badaa565f6b40ca42a2959e6cd02"
+  },
+  {
+   "name": "sati_206.html",
+   "url": "http://web.archive.org/web/20040127152159id_/http://www.cmgsccc.com:80/archives/sati.php?game=206",
+   "sha256": "db918d91fa1ff024b81117bf2b83e67ff01f33c5189101dc8e6631ab6f814956"
+  },
+  {
+   "name": "sati_207.html",
+   "url": "http://web.archive.org/web/20040127153217id_/http://www.cmgsccc.com:80/archives/sati.php?game=207",
+   "sha256": "bf832ffb1b109a7548ff4020e1a9ae738d15b0064c6975161e5da4578983d7f4"
+  },
+  {
+   "name": "sati_208.html",
+   "url": "http://web.archive.org/web/20040917225324id_/http://www.cmgsccc.com:80/archives/sati.php?game=208",
+   "sha256": "7cebd967230f25b57812a15568538cb5581376039c8133de6d37b20625861ace"
+  },
+  {
+   "name": "sati_209.html",
+   "url": "http://web.archive.org/web/20040917225328id_/http://www.cmgsccc.com:80/archives/sati.php?game=209",
+   "sha256": "dc1d03cbd6e4e82fbcbc0e58ccfac4a5efd7b279ca7820fe2a6123b11d168bc4"
+  },
+  {
+   "name": "sati_210.html",
+   "url": "http://web.archive.org/web/20040127152813id_/http://www.cmgsccc.com:80/archives/sati.php?game=210",
+   "sha256": "b38866dfd27b5c510c899ed18ea8a19e5b01555d8f552422194a09e0fb917a90"
+  },
+  {
+   "name": "sati_211.html",
+   "url": "http://web.archive.org/web/20040127153250id_/http://www.cmgsccc.com:80/archives/sati.php?game=211",
+   "sha256": "1bc429573dc4c0aeb3f733b049c9ae13fb9f9bc5d8c1c55e1ff01ff708f6cf8f"
+  },
+  {
+   "name": "sati_212.html",
+   "url": "http://web.archive.org/web/20040124094501id_/http://www.cmgsccc.com:80/archives/sati.php?game=212",
+   "sha256": "78f4cd26b43e1c46e4c1e4220efff4bcdaacfa2e844f7b4521a4db918ff73c93"
+  },
+  {
+   "name": "sati_213.html",
+   "url": "http://web.archive.org/web/20040127152207id_/http://www.cmgsccc.com:80/archives/sati.php?game=213",
+   "sha256": "7e500bf206f9fd8e4f214ae75dc77527905b59c78156b5506cd27fb59af610d7"
+  },
+  {
+   "name": "sati_214.html",
+   "url": "http://web.archive.org/web/20040127152211id_/http://www.cmgsccc.com:80/archives/sati.php?game=214",
+   "sha256": "d544fd140ecc3919cfdae160de8beb022f84b147f5f632dca7f5bb3c70c9f8e6"
+  },
+  {
+   "name": "sati_215.html",
+   "url": "http://web.archive.org/web/20040917225348id_/http://www.cmgsccc.com:80/archives/sati.php?game=215",
+   "sha256": "959809e2d48245884224c22b36258eee90f689403a54231d4d3adb6f50586d96"
+  }
+ ]
+}

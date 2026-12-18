@@ -1,0 +1,3667 @@
+{
+ "version": 2,
+ "about": "JHL cheat block places measured by the L1 harness sweep (emulator tier: Mednafen 1.32.1 ss). Each run arms a 400 B block under the guard with a never-matching enable (arm: 0x06000914 with trapa #7 from 58314fd; 'trapa own' rows are from the first sweep, before it), about 90 s of game time by the SMPC clock, Start/A/A/C every 5 s of game time. kai-spot: Kai's location held; measured: a zero window the game left alone, confirmed by its own run; default-ok: ours (0x06002580) held; guard-only: no place held; vector-gone: the game reset the vector table (cheats inert); no-hook: the launcher's IP check refuses the boot's hook; stuck: the screen stood still 20 s and the run fell short of 80 s; not-armed / not-launched: see note. canaries_untouched: which of the 12 canary spots (400 B each) the game left alone. omsat.cheatpak.apply_jhl_places stamps kai-spot and measured.",
+ "games": {
+  "81001": {
+   "name": "Ghen War (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 88s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "81005": {
+   "name": "Virtua Fighter (USA)",
+   "result": "no-hook",
+   "arm": "trapa own (C30x)",
+   "runs": [
+    "06002580 not-launched Nones",
+    "06002580 not-launched Nones"
+   ],
+   "note": "IP size 0x8000 > 0x7700 (om_igr_ip_check): a JHL boot arms neither the in-game reset nor cheats"
+  },
+  "81007": {
+   "name": "Clockwork Knight - Pepperouchau's Adventure (USA)",
+   "result": "no-hook",
+   "arm": "trapa own (C30x)",
+   "runs": [
+    "06002580 not-launched Nones",
+    "06002580 not-launched Nones"
+   ],
+   "note": "IP size 0x8000 > 0x7700 (om_igr_ip_check): a JHL boot arms neither the in-game reset nor cheats"
+  },
+  "81010": {
+   "name": "Congo - The Movie - The Lost City of Zinj (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 84s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0"
+   ]
+  },
+  "81014": {
+   "name": "Virtua Fighter 2 (USA) (RE)",
+   "result": "no-hook",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 not-launched Nones",
+    "06002580 not-launched Nones"
+   ],
+   "note": "IP size 0x8000 > 0x7700 (om_igr_ip_check): no JHL hook, no cheats"
+  },
+  "81015": {
+   "name": "Virtua Cop (USA) (8S, 12S)",
+   "result": "no-hook",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 not-launched Nones",
+    "06002580 not-launched Nones"
+   ],
+   "note": "IP size 0x8000 > 0x7700 (om_igr_ip_check): no JHL hook, no cheats"
+  },
+  "81016": {
+   "name": "Mr. Bones (USA) (Disc 1)",
+   "result": "no-hook",
+   "arm": "trapa own (C30x)",
+   "runs": [
+    "06002580 not-launched Nones",
+    "06002580 not-launched Nones"
+   ],
+   "note": "IP size 0x8000 > 0x7700 (om_igr_ip_check): a JHL boot arms neither the in-game reset nor cheats"
+  },
+  "81020": {
+   "name": "NiGHTS into Dreams... (USA) (with 3D Control Pad) (RE)",
+   "result": "kai-spot",
+   "arm": "trapa #7",
+   "location": "06072000",
+   "kai_location": "06072000",
+   "runs": [
+    "06072000 survived 89s"
+   ]
+  },
+  "81022": {
+   "name": "Panzer Dragoon II Zwei (USA)",
+   "result": "measured",
+   "arm": "trapa #7",
+   "location": "060F0AA0",
+   "runs": [
+    "06002580 tripped 90s",
+    "060F0AA0 survived 90s"
+   ]
+  },
+  "81024": {
+   "name": "Wing Arms (USA) (5S)",
+   "result": "no-hook",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 not-launched Nones",
+    "06002580 not-launched Nones"
+   ],
+   "note": "IP size 0x8000 > 0x7700 (om_igr_ip_check): no JHL hook, no cheats"
+  },
+  "81029": {
+   "name": "Battle Arena Toshinden Remix (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 95s"
+   ],
+   "canaries_untouched": [
+    "060CFBF0",
+    "060DF4D0",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "81035": {
+   "name": "Guardian Heroes (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 93s"
+   ],
+   "canaries_untouched": [
+    "060ECB50",
+    "060FDE10"
+   ]
+  },
+  "81036": {
+   "name": "Clockwork Knight 2 - Pepperouchau's Adventure (USA)",
+   "result": "no-hook",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [],
+   "note": "IP size 0x8000 > 0x7700 (om_igr_ip_check): no JHL hook, no cheats"
+  },
+  "81041": {
+   "name": "Fighting Vipers (USA) (6S)",
+   "result": "no-hook",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [],
+   "note": "IP size 0x8000 > 0x7700 (om_igr_ip_check): no JHL hook, no cheats"
+  },
+  "81043": {
+   "name": "Virtua Cop 2 (USA)",
+   "result": "no-hook",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [],
+   "note": "IP size 0x8000 > 0x7700 (om_igr_ip_check): no JHL hook, no cheats"
+  },
+  "81046": {
+   "name": "Gungriffon (USA)",
+   "result": "no-hook",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [],
+   "note": "IP size 0x7C00 > 0x7700 (om_igr_ip_check): no JHL hook, no cheats"
+  },
+  "81049": {
+   "name": "Virtua Fighter Kids (USA)",
+   "result": "no-hook",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [],
+   "note": "IP size 0x8000 > 0x7700 (om_igr_ip_check): no JHL hook, no cheats"
+  },
+  "81054": {
+   "name": "Battle Arena Toshinden URA - Ultimate Revenge Attack (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 92s"
+   ],
+   "canaries_untouched": [
+    "060CFBF0",
+    "060DF4D0",
+    "060F20C0",
+    "060F8670"
+   ]
+  },
+  "81057": {
+   "name": "Die Hard Arcade (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 90s"
+   ],
+   "canaries_untouched": [
+    "060CFBF0",
+    "060F20C0",
+    "060FDE10"
+   ]
+  },
+  "81062": {
+   "name": "Sonic 3D Blast (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 90s"
+   ],
+   "canaries_untouched": [
+    "060FDE10"
+   ]
+  },
+  "81064": {
+   "name": "Amok (USA)",
+   "result": "default-ok",
+   "arm": "trapa own (C30x)",
+   "runs": [
+    "06002580 survived 90s"
+   ]
+  },
+  "81065": {
+   "name": "Lost World, The - Jurassic Park (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 94s"
+   ],
+   "canaries_untouched": [
+    "0606E2A0",
+    "060CFBF0",
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670"
+   ]
+  },
+  "81066": {
+   "name": "Quake (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 91s"
+   ],
+   "canaries_untouched": [
+    "060FDE10"
+   ]
+  },
+  "81070": {
+   "name": "Saturn Bomberman (USA) (1S)",
+   "result": "vector-gone",
+   "arm": "trapa #7",
+   "runs": [
+    "06002580 vector-gone 89s"
+   ]
+  },
+  "81073": {
+   "name": "Fighters Megamix (USA) (RE)",
+   "result": "no-hook",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [],
+   "note": "IP size 0x8000 > 0x7700 (om_igr_ip_check): no JHL hook, no cheats"
+  },
+  "81076": {
+   "name": "Enemy Zero (USA) (Disc 0)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 90s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "81078": {
+   "name": "Last Bronx (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 83s"
+   ],
+   "canaries_untouched": [
+    "060CFBF0",
+    "060DF4D0",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "81079": {
+   "name": "Sonic Jam (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 88s"
+   ],
+   "canaries_untouched": []
+  },
+  "81103": {
+   "name": "NBA Action (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 87s"
+   ],
+   "canaries_untouched": []
+  },
+  "81105": {
+   "name": "Worldwide Soccer - Sega International Victory Goal Edition (USA) (RE)",
+   "result": "no-hook",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [],
+   "note": "IP size 0x8000 > 0x7700 (om_igr_ip_check): no JHL hook, no cheats"
+  },
+  "81109": {
+   "name": "World Series Baseball (USA)",
+   "result": "no-hook",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [],
+   "note": "IP size 0x8000 > 0x7700 (om_igr_ip_check): no JHL hook, no cheats"
+  },
+  "81111": {
+   "name": "NFL '97 (USA) (Rev A)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 89s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "81113": {
+   "name": "World Series Baseball II (USA) (2S)",
+   "result": "no-hook",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [],
+   "note": "IP size 0x8000 > 0x7700 (om_igr_ip_check): no JHL hook, no cheats"
+  },
+  "81115": {
+   "name": "DecAthlete (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 87s"
+   ],
+   "canaries_untouched": [
+    "060E8990",
+    "060F20C0"
+   ]
+  },
+  "81127": {
+   "name": "World Series Baseball 98 (USA)",
+   "result": "no-hook",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [],
+   "note": "IP size 0x8000 > 0x7700 (om_igr_ip_check): no JHL hook, no cheats"
+  },
+  "81128": {
+   "name": "Steep Slope Sliders (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 95s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "81200": {
+   "name": "Daytona USA (USA)",
+   "result": "no-hook",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [],
+   "note": "IP size 0x8000 > 0x7700 (om_igr_ip_check): no JHL hook, no cheats"
+  },
+  "81202": {
+   "name": "Hang-On GP (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 86s"
+   ],
+   "canaries_untouched": [
+    "060ECB50",
+    "060F20C0"
+   ]
+  },
+  "81207": {
+   "name": "Sega Rally Championship (USA)",
+   "result": "no-hook",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [],
+   "note": "IP size 0x8000 > 0x7700 (om_igr_ip_check): no JHL hook, no cheats"
+  },
+  "81210": {
+   "name": "Manx TT SuperBike (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 87s"
+   ],
+   "canaries_untouched": [
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060FDE10"
+   ]
+  },
+  "81300": {
+   "name": "Mystaria - The Realms of Lore (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 85s"
+   ],
+   "canaries_untouched": [
+    "060CFBF0",
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "81302": {
+   "name": "Legend of Oasis, The (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 90s"
+   ],
+   "canaries_untouched": [
+    "060F20C0"
+   ]
+  },
+  "81307": {
+   "name": "Panzer Dragoon Saga (USA) (Disc 1)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 89s"
+   ]
+  },
+  "81800": {
+   "name": "Sonic R (USA, Brazil)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 91s"
+   ],
+   "canaries_untouched": []
+  },
+  "81802": {
+   "name": "House of the Dead, The (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 87s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060DA2A0",
+    "060ECB50",
+    "060FDE10"
+   ]
+  },
+  "81803": {
+   "name": "Burning Rangers (USA)",
+   "result": "kai-spot",
+   "arm": "trapa #7",
+   "location": "06000B00",
+   "kai_location": "06000B00",
+   "runs": [
+    "06000B00 survived 90s"
+   ]
+  },
+  "GS-9055": {
+   "name": "Linkle Liver Story (Japan) [T-En by Aishsha v1.0]",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 91s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "GS-9107": {
+   "name": "Fighter's History Dynamite (Japan)",
+   "result": "guard-only",
+   "arm": "trapa own (C30x)",
+   "runs": [
+    "06002580 tripped 90s",
+    "060F1340 tripped 90s",
+    "060199F0 tripped 90s"
+   ]
+  },
+  "GS-9138": {
+   "name": "Sakura Taisen - Hanagumi Taisen Columns (Japan) (2M)",
+   "result": "no-hook",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [],
+   "note": "IP size 0x8000 > 0x7700 (om_igr_ip_check): no JHL hook, no cheats"
+  },
+  "GS-9158": {
+   "name": "Zen Nihon Pro Wres featuring Virtua (Japan) (Rev A)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 91s"
+   ],
+   "canaries_untouched": [
+    "060DF4D0",
+    "060E8990",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "GS-9179": {
+   "name": "Sega Ages - Love Mickey & Donald (English v0.91)",
+   "result": "default-ok",
+   "arm": "trapa own (C30x)",
+   "runs": [
+    "06002580 survived 90s"
+   ]
+  },
+  "GS-9184": {
+   "name": "Dragon Force II - The Godforsaken Land (Japan) [T-En by Verve Fanworks v1.04] [n]",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 94s"
+   ],
+   "canaries_untouched": [
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "MK-81206": {
+   "name": "F1 Challenge (USA)",
+   "result": "no-hook",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [],
+   "note": "IP size 0x8000 > 0x7700 (om_igr_ip_check): no JHL hook, no cheats"
+  },
+  "MK81071-50": {
+   "name": "Duke Nukem 3D (USA)",
+   "result": "vector-gone",
+   "arm": "trapa #7",
+   "runs": [
+    "06002580 vector-gone 89s"
+   ]
+  },
+  "MK81085-50": {
+   "name": "Darius II (Europe)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 84s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "MK81282-50": {
+   "name": "Formula Karts - Special Edition (Europe) (En,Fr,De,Es)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 92s"
+   ],
+   "canaries_untouched": [
+    "060FDE10"
+   ]
+  },
+  "MK81804-50": {
+   "name": "Deep Fear (Europe) (Disc 1)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 86s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-10002H": {
+   "name": "Robo Pit (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 94s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-10301G": {
+   "name": "Steamgear Mash (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 92s"
+   ],
+   "canaries_untouched": [
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-10314G": {
+   "name": "Choro Q Park (Japan)",
+   "result": "stuck",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 stuck -4s",
+    "06002580 stuck -5s"
+   ],
+   "canaries_untouched": [
+    "0606E2A0",
+    "060CA860",
+    "060CFBF0",
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-10610G": {
+   "name": "Rabbit (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 95s"
+   ],
+   "canaries_untouched": [
+    "0606E2A0",
+    "060CA860",
+    "060CFBF0",
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-10626G": {
+   "name": "Soukyuu Gurentai - Otokuyou (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 90s"
+   ],
+   "canaries_untouched": [
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-10627G": {
+   "name": "Battle Garegga (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 94s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-11308H-50": {
+   "name": "WipEout 2097 (Europe)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 88s"
+   ],
+   "canaries_untouched": [
+    "060ECB50",
+    "060FDE10"
+   ]
+  },
+  "T-1206H": {
+   "name": "Street Fighter Alpha - Warriors' Dreams (USA)",
+   "result": "measured",
+   "arm": "trapa #7",
+   "location": "06057320",
+   "runs": [
+    "06002580 tripped 90s",
+    "06057320 survived 89s"
+   ]
+  },
+  "T-1209G": {
+   "name": "Arthur to Astaroth no Nazo Makaimura - Incredible Toons (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 87s"
+   ],
+   "canaries_untouched": []
+  },
+  "T-1213H": {
+   "name": "Street Fighter Alpha 2 (USA)",
+   "result": "measured",
+   "arm": "trapa #7",
+   "location": "06064520",
+   "runs": [
+    "06002580 tripped 90s",
+    "06058FF0 tripped 89s",
+    "06064520 survived 90s"
+   ]
+  },
+  "T-1216H": {
+   "name": "Mega Man 8 (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 90s"
+   ],
+   "canaries_untouched": []
+  },
+  "T-1217G": {
+   "name": "Cyberbots - Fullmetal Madness (Japan) (2M)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 97s"
+   ],
+   "canaries_untouched": [
+    "060E3E30",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-1221H": {
+   "name": "Resident Evil (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 88s"
+   ],
+   "canaries_untouched": [
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670"
+   ]
+  },
+  "T-1222H": {
+   "name": "Street Fighter Collection (USA) (Disc 1)",
+   "result": "measured",
+   "arm": "trapa #7",
+   "location": "060FA600",
+   "runs": [
+    "06002580 tripped 90s",
+    "06005F30 tripped 89s",
+    "060FA600 survived 90s"
+   ]
+  },
+  "T-1229G": {
+   "name": "Vampire Savior (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 92s"
+   ],
+   "canaries_untouched": [
+    "060ECB50",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-1230G": {
+   "name": "Pocket Fighter (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "runs": [
+    "06002580 survived 89s"
+   ]
+  },
+  "T-1233G": {
+   "name": "Capcom Generation - Dai-2-shuu Makai to Kishi (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 87s"
+   ],
+   "canaries_untouched": [
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-1245G": {
+   "name": "Dungeons & Dragons Collection (Japan) (Disc 1) (Tower of Doom)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 86s"
+   ],
+   "canaries_untouched": [
+    "060FDE10"
+   ]
+  },
+  "T-12508H": {
+   "name": "Cyberia (USA) (En,Fr,De)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 88s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060ECB50"
+   ]
+  },
+  "T-12512H": {
+   "name": "Casper (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 93s"
+   ],
+   "canaries_untouched": [
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-12516H": {
+   "name": "Tempest 2000 (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 91s"
+   ],
+   "canaries_untouched": [
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-12517H": {
+   "name": "VR Soccer (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 85s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-12519H": {
+   "name": "Loaded (USA) (En,Fr)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 92s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060DF4D0",
+    "060E3E30",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-12522H": {
+   "name": "Norse by Norsewest - The Return of the Lost Vikings (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 95s"
+   ],
+   "canaries_untouched": [
+    "060FDE10"
+   ]
+  },
+  "T-12601H": {
+   "name": "SimCity 2000 (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 95s"
+   ],
+   "canaries_untouched": []
+  },
+  "T-12701H": {
+   "name": "Iron Storm (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 88s"
+   ],
+   "canaries_untouched": []
+  },
+  "T-12702H": {
+   "name": "Shining Wisdom (USA)",
+   "result": "no-hook",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [],
+   "note": "IP size 0x8000 > 0x7700 (om_igr_ip_check): no JHL hook, no cheats"
+  },
+  "T-12703H": {
+   "name": "Dragon Force (USA)",
+   "result": "stuck",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 stuck 45s",
+    "06002580 stuck 30s"
+   ],
+   "canaries_untouched": [
+    "060F20C0",
+    "060F8670"
+   ]
+  },
+  "T-12705H": {
+   "name": "Albert Odyssey - Legend of Eldean (USA) (RE)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 stuck 1s",
+    "06002580 survived 92s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670"
+   ]
+  },
+  "T-12706H": {
+   "name": "Magic Knight Rayearth (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 86s"
+   ],
+   "canaries_untouched": []
+  },
+  "T-13004H": {
+   "name": "MechWarrior 2 - 31st Century Combat - Arcade Combat Edition (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 88s"
+   ],
+   "canaries_untouched": [
+    "060FDE10"
+   ]
+  },
+  "T-1302H": {
+   "name": "Minnesota Fats - Pool Legend (USA) (R)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 91s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-1304H": {
+   "name": "Creature Shock - Special Edition (USA) (Disc 1)",
+   "result": "stuck",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 stuck 70s",
+    "06002580 stuck 64s"
+   ],
+   "canaries_untouched": [
+    "060CA860"
+   ]
+  },
+  "T-1305H": {
+   "name": "Dark Legend (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 84s"
+   ],
+   "canaries_untouched": []
+  },
+  "T-13203H": {
+   "name": "Earthworm Jim 2 (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 90s"
+   ],
+   "canaries_untouched": [
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-13204H": {
+   "name": "Skeleton Warriors (USA)",
+   "result": "default-ok",
+   "arm": "trapa own (C30x)",
+   "runs": [
+    "06002580 survived 90s"
+   ]
+  },
+  "T-13205H": {
+   "name": "Powerslave (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 86s"
+   ],
+   "canaries_untouched": []
+  },
+  "T-13301G": {
+   "name": "From TV Animation Slam Dunk - I Love Basketball (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 87s"
+   ],
+   "canaries_untouched": [
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-13301H-06": {
+   "name": "Dragon Ball Z - The Legend (T-EN)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 92s"
+   ],
+   "canaries_untouched": []
+  },
+  "T-13302G": {
+   "name": "Dragon Ball Z - Shinbutouden (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 stuck 60s",
+    "06002580 survived 93s"
+   ],
+   "canaries_untouched": [
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-13306G": {
+   "name": "Mobile Suit Gundam Side Story I - Senritsu no Blue (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 96s"
+   ],
+   "canaries_untouched": []
+  },
+  "T-13309G": {
+   "name": "Mobile Suit Gundam Side Story II - Ao o Uketsugu Mono (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 88s"
+   ],
+   "canaries_untouched": []
+  },
+  "T-14306G": {
+   "name": "Willy Wombat (v1.0) - T-En",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 94s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060ECB50",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-14310G": {
+   "name": "Bulk Slash (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 stuck 64s",
+    "06002580 survived 86s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-14321G": {
+   "name": "Saturn Bomberman Fight!! (JP)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 90s"
+   ],
+   "canaries_untouched": [
+    "0606E2A0",
+    "060CA860",
+    "060CFBF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-14401H": {
+   "name": "Virtual Hydlide (USA) (P5H)",
+   "result": "no-hook",
+   "arm": "trapa own (C30x)",
+   "runs": [
+    "06002580 not-launched Nones",
+    "06002580 not-launched Nones"
+   ],
+   "note": "IP size 0x8000 > 0x7700 (om_igr_ip_check): a JHL boot arms neither the in-game reset nor cheats"
+  },
+  "T-14402G": {
+   "name": "Gunbird (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 93s"
+   ],
+   "canaries_untouched": [
+    "060FDE10"
+   ]
+  },
+  "T-14410G": {
+   "name": "Sengoku Blade - Sengoku Ace Episode II (Japan) (Disc 1)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 88s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-14411G": {
+   "name": "Gouketsuji Ichizoku 3 - Groove on Fight (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 90s"
+   ],
+   "canaries_untouched": [
+    "060F8670"
+   ]
+  },
+  "T-14412G": {
+   "name": "Touge King the Spirits 2 (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 91s"
+   ],
+   "canaries_untouched": [
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-14418G": {
+   "name": "Princess Crown (Japan) (1M) - T-EN RC3 EADMASTER",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 89s"
+   ],
+   "canaries_untouched": [
+    "060D3BF0",
+    "060DF4D0",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-14419G": {
+   "name": "DoDonPachi (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 92s"
+   ],
+   "canaries_untouched": [
+    "060CFBF0",
+    "060D3BF0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-14423G": {
+   "name": "Sol Divide (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 90s"
+   ],
+   "canaries_untouched": []
+  },
+  "T-15015G": {
+   "name": "Fist (Japan)",
+   "result": "default-ok",
+   "arm": "trapa own (C30x)",
+   "runs": [
+    "06002580 survived 90s"
+   ]
+  },
+  "T-1504H": {
+   "name": "Galaxy Fight (USA)",
+   "result": "no-hook",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [],
+   "note": "IP size 0x8000 > 0x7700 (om_igr_ip_check): no JHL hook, no cheats"
+  },
+  "T-1515G": {
+   "name": "Waku Waku 7 (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 91s"
+   ],
+   "canaries_untouched": []
+  },
+  "T-15904H": {
+   "name": "Gex (USA)",
+   "result": "default-ok",
+   "arm": "trapa own (C30x)",
+   "runs": [
+    "06002580 survived 90s"
+   ]
+  },
+  "T-15908H": {
+   "name": "Off-World Interceptor Extreme (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 89s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060D3BF0"
+   ]
+  },
+  "T-15909H": {
+   "name": "Horde, The (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 87s"
+   ],
+   "canaries_untouched": []
+  },
+  "T-15911H": {
+   "name": "Solar Eclipse (USA) (2S)",
+   "result": "stuck",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 stuck 36s",
+    "06002580 stuck 37s"
+   ],
+   "canaries_untouched": []
+  },
+  "T-15914H": {
+   "name": "Pandemonium! (US)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 96s"
+   ],
+   "canaries_untouched": [
+    "060ECB50"
+   ]
+  },
+  "T-16103H": {
+   "name": "Die Hard Trilogy (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 88s"
+   ],
+   "canaries_untouched": []
+  },
+  "T-16104H": {
+   "name": "Independence Day (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 94s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060F20C0",
+    "060FDE10"
+   ]
+  },
+  "T-16201H": {
+   "name": "Corpse Killer - Graveyard Edition (USA) (Disc 1) (R)",
+   "result": "stuck",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 stuck 82s",
+    "06002580 stuck 52s"
+   ],
+   "canaries_untouched": [
+    "0606E2A0",
+    "060DF4D0",
+    "060F20C0",
+    "060F8670"
+   ]
+  },
+  "T-16207H": {
+   "name": "Double Switch (USA) (Disc 1)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 89s"
+   ],
+   "canaries_untouched": [
+    "0606E2A0",
+    "060DF4D0",
+    "060F20C0",
+    "060F8670"
+   ]
+  },
+  "T-16607G": {
+   "name": "Jung Rhythm (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 89s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-16708G": {
+   "name": "Asuka 120% Limited - Burning Fest. Limited (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 91s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-17701G": {
+   "name": "Rayman (USA) (R2)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 92s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-18007H": {
+   "name": "Mass Destruction (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 96s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-1802G": {
+   "name": "Nekketsu Oyako (Japan)",
+   "result": "default-ok",
+   "arm": "trapa own (C30x)",
+   "runs": [
+    "06002580 survived 90s"
+   ]
+  },
+  "T-1807G": {
+   "name": "Thunder Force Gold Pack 1 (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 88s"
+   ],
+   "canaries_untouched": [
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-19902G": {
+   "name": "Metal Black (Japan) (1M)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 87s"
+   ],
+   "canaries_untouched": []
+  },
+  "T-19903G": {
+   "name": "Elevator Action^2 - Returns (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 87s"
+   ],
+   "canaries_untouched": [
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-19905G": {
+   "name": "Bubble Symphony (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 86s"
+   ],
+   "canaries_untouched": [
+    "060FDE10"
+   ]
+  },
+  "T-2004G": {
+   "name": "Lupin the Third - The Sage of Pyramid (v1.0) - T-EN",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 89s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-20402G": {
+   "name": "Strikers 1945 II (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 88s"
+   ],
+   "canaries_untouched": [
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-20605G": {
+   "name": "Batsugun (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 90s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-20611G": {
+   "name": "Sokkou Seitokai - Sonic Council (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 89s"
+   ],
+   "canaries_untouched": [
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0"
+   ]
+  },
+  "T-21003G": {
+   "name": "Girls in Motion Puzzle Vol. 2 - Body Special 264 (Japan)",
+   "result": "no-hook",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [],
+   "note": "IP size 0x8000 > 0x7700 (om_igr_ip_check): no JHL hook, no cheats"
+  },
+  "T-21302G": {
+   "name": "Tryrush Deppy (Japan)",
+   "result": "default-ok",
+   "arm": "trapa own (C30x)",
+   "runs": [
+    "06002580 survived 90s"
+   ]
+  },
+  "T-21901G": {
+   "name": "Yakyuken Special Konya Ha 12 Kaisen (J)(Saturn)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 90s"
+   ],
+   "canaries_untouched": [
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-23001H": {
+   "name": "Herc's Adventures (USA) (RE)",
+   "result": "default-ok",
+   "arm": "trapa own (C30x)",
+   "runs": [
+    "06002580 survived 89s"
+   ]
+  },
+  "T-2301H": {
+   "name": "Shinobi Legions (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 89s"
+   ],
+   "canaries_untouched": [
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-2302H": {
+   "name": "Criticom (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 87s"
+   ],
+   "canaries_untouched": [
+    "060CFBF0",
+    "060D3BF0",
+    "060DF4D0",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-23402G": {
+   "name": "Hissatsu! (JP)",
+   "result": "default-ok",
+   "arm": "trapa own (C30x)",
+   "runs": [
+    "06002580 survived 90s"
+   ]
+  },
+  "T-23403G": {
+   "name": "Chou Jikuu Yousai Macross - Ai Oboete Imasu ka (Japan) (Disc 1)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 96s"
+   ],
+   "canaries_untouched": []
+  },
+  "T-23502G": {
+   "name": "Code R (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 94s"
+   ],
+   "canaries_untouched": [
+    "060CFBF0",
+    "060D3BF0",
+    "060E3E30",
+    "060E8990",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-2501G": {
+   "name": "Assault Suit Leynos 2 (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 94s"
+   ],
+   "canaries_untouched": [
+    "0606E2A0",
+    "060CA860",
+    "060CFBF0",
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-2503G": {
+   "name": "Chou Aniki - Kyuukyoku... Otoko no Gyakushuu (Japan)",
+   "result": "default-ok",
+   "arm": "trapa own (C30x)",
+   "runs": [
+    "06002580 survived 90s"
+   ]
+  },
+  "T-25101G": {
+   "name": "Lode Runner - The Legend Returns (Japan)",
+   "result": "default-ok",
+   "arm": "trapa own (C30x)",
+   "runs": [
+    "06002580 survived 90s"
+   ]
+  },
+  "T-25103G": {
+   "name": "Lode Runner Extra (Japan)",
+   "result": "default-ok",
+   "arm": "trapa own (C30x)",
+   "runs": [
+    "06002580 survived 90s"
+   ]
+  },
+  "T-25405H": {
+   "name": "Doom (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 90s"
+   ],
+   "canaries_untouched": [
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-25406H": {
+   "name": "Hexen (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 88s"
+   ],
+   "canaries_untouched": []
+  },
+  "T-25415H": {
+   "name": "Courier Crisis - The Saga of the Modern Fatalist (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 92s"
+   ],
+   "canaries_untouched": []
+  },
+  "T-25503G": {
+   "name": "Koudou Saisoku Densetsu - Initial D (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 90s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-26102G": {
+   "name": "K-1 Grand Prix - Fighting Illusion Shou (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 stuck 73s",
+    "06002580 survived 90s"
+   ],
+   "canaries_untouched": [
+    "060CFBF0",
+    "060D3BF0",
+    "060DF4D0",
+    "060E3E30",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-26106G": {
+   "name": "Arcade Gears Vol. 1 - Pu-Li-Ru-La (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 93s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-26107G": {
+   "name": "Arcade Gears Vol. 3 - Wonder 3 (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 83s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-26109G": {
+   "name": "Arcade Gears Vol. 2 - Gun Frontier (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 93s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-26402G": {
+   "name": "Sonic Wings Special (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 88s"
+   ],
+   "canaries_untouched": [
+    "060ECB50",
+    "060F20C0",
+    "060FDE10"
+   ]
+  },
+  "T-26413G": {
+   "name": "Super Tempo (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 88s"
+   ],
+   "canaries_untouched": [
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-28902G": {
+   "name": "Goiken Muyou - Anarchy in the Nippon (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 92s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060DA2A0",
+    "060E3E30",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-29102G": {
+   "name": "Shienryuu (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 runner-error Nones",
+    "06002580 survived 86s"
+   ],
+   "canaries_untouched": [
+    "060FDE10"
+   ]
+  },
+  "T-29401H": {
+   "name": "Alone in the Dark - One-Eyed Jack's Revenge (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 86s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-30603G": {
+   "name": "G Vector (Japan)",
+   "result": "stuck",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 stuck 65s",
+    "06002580 stuck 84s"
+   ],
+   "canaries_untouched": [
+    "060D3BF0",
+    "060DF4D0",
+    "060E3E30",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-31103H": {
+   "name": "Bust-A-Move 3 (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 93s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-3113G": {
+   "name": "Shinouken (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 89s"
+   ],
+   "canaries_untouched": [
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-31601G": {
+   "name": "Zero Divide - The Final Conflict (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 88s"
+   ],
+   "canaries_untouched": [
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0"
+   ]
+  },
+  "T-32502G": {
+   "name": "Steam-Heart's (Japan)",
+   "result": "measured",
+   "arm": "trapa #7",
+   "location": "0608A0D0",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 tripped 90s",
+    "0608A0D0 survived 90s"
+   ],
+   "canaries_untouched": [
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-32902G": {
+   "name": "Radiant Silvergun (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 90s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-35502G": {
+   "name": "Ninpen Manmaru (Japan)",
+   "result": "default-ok",
+   "arm": "trapa own (C30x)",
+   "runs": [
+    "06002580 survived 90s"
+   ]
+  },
+  "T-3602G": {
+   "name": "J. League Go Go Goal! (JP)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 91s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-3603G": {
+   "name": "Dead or Alive (Japan) (Rev A) (10M)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 95s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-38202G": {
+   "name": "Touryuu Densetsu Elan Doree (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 stuck 86s",
+    "06002580 survived 88s"
+   ],
+   "canaries_untouched": [
+    "060CFBF0",
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-38601G": {
+   "name": "Wizardry - Llylgamyn Saga (Japan)",
+   "result": "default-ok",
+   "arm": "trapa own (C30x)",
+   "runs": [
+    "06002580 survived 89s"
+   ]
+  },
+  "T-4302G": {
+   "name": "Fire Pro Gaiden Blazing Tornado (Japan)",
+   "result": "no-hook",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [],
+   "note": "IP size 0x8000 > 0x7700 (om_igr_ip_check): no JHL hook, no cheats"
+  },
+  "T-4308G": {
+   "name": "Fire Prowrestling S - 6Men Scramble (Japan) (2M)",
+   "result": "no-hook",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [],
+   "note": "IP size 0x8000 > 0x7700 (om_igr_ip_check): no JHL hook, no cheats"
+  },
+  "T-4507G": {
+   "name": "Grandia (Japan) (Disc 1) (4M) [T-En by TrekkiesUnite118 v0.9.3 RC]",
+   "result": "no-hook",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [],
+   "note": "IP size 0x7F00 > 0x7700 (om_igr_ip_check): no JHL hook, no cheats"
+  },
+  "T-4511G": {
+   "name": "Gungriffon II (Japan)",
+   "result": "no-hook",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [],
+   "note": "IP size 0x7C00 > 0x7700 (om_igr_ip_check): no JHL hook, no cheats"
+  },
+  "T-4801H": {
+   "name": "Virtua Racing (USA) (15S)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 92s"
+   ],
+   "canaries_untouched": [
+    "060F8670"
+   ]
+  },
+  "T-4802H": {
+   "name": "Primal Rage (USA)",
+   "result": "guard-only",
+   "arm": "trapa own (C30x)",
+   "runs": [
+    "06002580 tripped 90s"
+   ],
+   "note": "no zero window"
+  },
+  "T-4804G": {
+   "name": "Shinrei Jusatsushi Taroumaru (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 89s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-4804H": {
+   "name": "Last Gladiators - Digital Pinball (USA) (4S)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 90s"
+   ],
+   "canaries_untouched": [
+    "0606E2A0",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-5001H": {
+   "name": "Theme Park (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 90s"
+   ],
+   "canaries_untouched": []
+  },
+  "T-5002H": {
+   "name": "Hi-Octane - The Track Fights Back! (US)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 88s"
+   ],
+   "canaries_untouched": [
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-5006H": {
+   "name": "Magic Carpet (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 89s"
+   ],
+   "canaries_untouched": []
+  },
+  "T-5008H": {
+   "name": "Road Rash (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 88s"
+   ],
+   "canaries_untouched": []
+  },
+  "T-5009H": {
+   "name": "Road & Track Presents - The Need for Speed (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 87s"
+   ],
+   "canaries_untouched": []
+  },
+  "T-5010H": {
+   "name": "Madden NFL 97 (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 91s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-5011H": {
+   "name": "PGA Tour 97 (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 90s"
+   ],
+   "canaries_untouched": []
+  },
+  "T-5013H": {
+   "name": "Soviet Strike (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 stuck 36s",
+    "06002580 survived 88s"
+   ],
+   "canaries_untouched": [
+    "0606E2A0",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-5014H": {
+   "name": "Crusader - No Remorse (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 94s"
+   ],
+   "canaries_untouched": [
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-5015H": {
+   "name": "NBA Live 97 (USA)",
+   "result": "stuck",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 stuck 26s",
+    "06002580 stuck 49s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-5017H": {
+   "name": "FIFA Soccer 97 (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 88s"
+   ],
+   "canaries_untouched": []
+  },
+  "T-5020H": {
+   "name": "Andretti Racing (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 91s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-5021H": {
+   "name": "Battle Stations (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 94s"
+   ],
+   "canaries_untouched": []
+  },
+  "T-5022H": {
+   "name": "Darklight Conflict (USA) (En,Fr,De,Es,It,Sv)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 stuck 71s",
+    "06002580 survived 97s"
+   ],
+   "canaries_untouched": [
+    "060FDE10"
+   ]
+  },
+  "T-5023H": {
+   "name": "WC2",
+   "result": "not-launched",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 not-launched Nones",
+    "06002580 not-launched Nones"
+   ],
+   "note": "both runs booted without the launcher armed (EXECDMP the BIOS 0x186C, IP RAM zero at s0); cause not found"
+  },
+  "T-5024H": {
+   "name": "Madden NFL 98 (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 stuck 24s",
+    "06002580 survived 88s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-5027H": {
+   "name": "NBA Live 98 (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 89s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50"
+   ]
+  },
+  "T-5028H": {
+   "name": "NASCAR 98 (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 91s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-5029H-50": {
+   "name": "Croc - Legend of the Gobbos (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 88s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-5208G": {
+   "name": "Savaki (Japan) (2M)",
+   "result": "stuck",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 stuck 90s",
+    "06002580 stuck 56s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-5703H": {
+   "name": "Bases Loaded '96 - Double Header (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 93s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-5704H": {
+   "name": "Tetris Plus (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 86s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060D3BF0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-5709G": {
+   "name": "Ninja Jajamaru-kun - Onigiri Ninpouchou Gold (Japan)",
+   "result": "default-ok",
+   "arm": "trapa own (C30x)",
+   "runs": [
+    "06002580 survived 90s"
+   ]
+  },
+  "T-5712G": {
+   "name": "Game Tengoku - The Game Paradise! (JP)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 95s"
+   ],
+   "canaries_untouched": [
+    "060E8990",
+    "060F20C0",
+    "060FDE10"
+   ]
+  },
+  "T-5714G": {
+   "name": "GT24 (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 88s"
+   ],
+   "canaries_untouched": [
+    "060CFBF0",
+    "060DF4D0",
+    "060ECB50"
+   ]
+  },
+  "T-6005H": {
+   "name": "Center Ring Boxing (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 88s"
+   ],
+   "canaries_untouched": [
+    "0606E2A0",
+    "060F20C0",
+    "060F8670"
+   ]
+  },
+  "T-6802G": {
+   "name": "2do Aru Koto wa Sando R (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 90s"
+   ],
+   "canaries_untouched": []
+  },
+  "T-7001H": {
+   "name": "Spot Goes to Hollywood (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 88s"
+   ],
+   "canaries_untouched": [
+    "0606E2A0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-7008G": {
+   "name": "Gekirindan (Japan)",
+   "result": "no-hook",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [],
+   "note": "IP size 0x8000 > 0x7700 (om_igr_ip_check): no JHL hook, no cheats"
+  },
+  "T-7013H": {
+   "name": "NHL Powerplay '96 (USA)",
+   "result": "measured",
+   "arm": "trapa own (C30x)",
+   "location": "060B8400",
+   "runs": [
+    "06002580 tripped 90s",
+    "060B8400 survived 90s"
+   ]
+  },
+  "T-7015H": {
+   "name": "Hyper 3-D Pinball (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 93s"
+   ],
+   "canaries_untouched": []
+  },
+  "T-7025H": {
+   "name": "Grid Runner (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 94s"
+   ],
+   "canaries_untouched": [
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-7027H": {
+   "name": "Black Dawn (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 90s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-7028H": {
+   "name": "Command & Conquer (USA) (Disc 1) (GDI Disc)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 88s"
+   ],
+   "canaries_untouched": []
+  },
+  "T-7029H-50": {
+   "name": "Mega Man X3 (Europe)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 89s"
+   ],
+   "canaries_untouched": []
+  },
+  "T-7102G": {
+   "name": "Terra Cresta 3D (Japan) (2M)",
+   "result": "default-ok",
+   "arm": "trapa own (C30x)",
+   "runs": [
+    "06002580 survived 89s"
+   ]
+  },
+  "T-7502G": {
+   "name": "Zap! Snowboarding Trix (JP)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 93s"
+   ],
+   "canaries_untouched": [
+    "060CFBF0",
+    "060D3BF0",
+    "060DF4D0",
+    "060E3E30",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-7504G": {
+   "name": "Zap! Snowboarding Trix 98 (JP)",
+   "result": "default-ok",
+   "arm": "trapa own (C30x)",
+   "runs": [
+    "06002580 survived 90s"
+   ]
+  },
+  "T-7601H": {
+   "name": "Romance of the Three Kingdoms IV - Wall of Fire (USA)",
+   "result": "no-hook",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [],
+   "note": "IP size 0x8000 > 0x7700 (om_igr_ip_check): no JHL hook, no cheats"
+  },
+  "T-7605H": {
+   "name": "Heir of Zendor - The Legend and The Land (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 91s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-7901H": {
+   "name": "Shellshock (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 89s"
+   ],
+   "canaries_untouched": [
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-7909H": {
+   "name": "Johnny Bazookatone (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 91s"
+   ],
+   "canaries_untouched": [
+    "060DF4D0"
+   ]
+  },
+  "T-7910H": {
+   "name": "Tomb Raider (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 91s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-7914H": {
+   "name": "Machine Head (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 stuck 91s",
+    "06002580 survived 91s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060DA2A0",
+    "060E8990",
+    "060ECB50",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-8102H": {
+   "name": "NBA Jam - Tournament Edition (USA) (3S)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 88s"
+   ],
+   "canaries_untouched": [
+    "060F20C0",
+    "060FDE10"
+   ]
+  },
+  "T-8103H": {
+   "name": "Mortal Kombat II (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 85s"
+   ],
+   "canaries_untouched": [
+    "060CFBF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-8106H": {
+   "name": "D (USA) (Disc I)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 92s"
+   ],
+   "canaries_untouched": [
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-8107H": {
+   "name": "Revolution X - Music Is the Weapon (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 90s"
+   ],
+   "canaries_untouched": [
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-8109H": {
+   "name": "NFL Quarterback Club '96 (USA) (5S)",
+   "result": "stuck",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 stuck 40s",
+    "06002580 stuck 31s"
+   ],
+   "canaries_untouched": []
+  },
+  "T-8111H": {
+   "name": "College Slam (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 87s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-8112H": {
+   "name": "WWF WrestleMania - The Arcade Game (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 89s"
+   ],
+   "canaries_untouched": [
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30"
+   ]
+  },
+  "T-8113H": {
+   "name": "Alien Trilogy (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 85s"
+   ],
+   "canaries_untouched": [
+    "060FDE10"
+   ]
+  },
+  "T-8114H": {
+   "name": "Rise 2 - Resurrection (USA) (En,Fr,De,Es,It)",
+   "result": "no-hook",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 not-launched Nones",
+    "06002580 not-launched Nones"
+   ],
+   "note": "IP size field 0 (< 0xD48, om_igr_ip_check): no JHL hook, no cheats"
+  },
+  "T-8116H": {
+   "name": "Galactic Attack (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 87s"
+   ],
+   "canaries_untouched": []
+  },
+  "T-8117H": {
+   "name": "DragonHeart - Fire & Steel (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 90s"
+   ],
+   "canaries_untouched": []
+  },
+  "T-8119H": {
+   "name": "Iron Man & X-O Manowar in Heavy Metal (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 94s"
+   ],
+   "canaries_untouched": []
+  },
+  "T-8120H": {
+   "name": "NBA Jam Extreme (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "runs": [
+    "06002580 survived 88s"
+   ],
+   "canaries_untouched": [
+    "060CFBF0",
+    "060D3BF0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060FDE10"
+   ]
+  },
+  "T-8124H": {
+   "name": "Crow, The - City of Angels (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 88s"
+   ],
+   "canaries_untouched": [
+    "0606E2A0"
+   ]
+  },
+  "T-8125H-50": {
+   "name": "Space Jam (USA)",
+   "result": "default-ok",
+   "arm": "trapa own (C30x)",
+   "runs": [
+    "06002580 survived 90s"
+   ]
+  },
+  "T-8126H": {
+   "name": "WWF In Your House (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 stuck 94s",
+    "06002580 survived 91s"
+   ],
+   "canaries_untouched": []
+  },
+  "T-8131H": {
+   "name": "Bubble Bobble also featuring Rainbow Islands (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 87s"
+   ],
+   "canaries_untouched": []
+  },
+  "T-8135H": {
+   "name": "Star Fighter (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 89s"
+   ],
+   "canaries_untouched": []
+  },
+  "T-8136H": {
+   "name": "NFL Quarterback Club 97 (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 93s"
+   ],
+   "canaries_untouched": [
+    "060F8670"
+   ]
+  },
+  "T-8138H": {
+   "name": "Frank Thomas Big Hurt Baseball (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 90s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-8139H": {
+   "name": "Impact Racing (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "runs": [
+    "06002580 survived 92s"
+   ],
+   "canaries_untouched": [
+    "060FDE10"
+   ]
+  },
+  "T-8140H": {
+   "name": "Batman Forever - The Arcade Game (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 86s"
+   ],
+   "canaries_untouched": [
+    "060FDE10"
+   ]
+  },
+  "T-8144H": {
+   "name": "Tunnel B1 (USA)",
+   "result": "default-ok",
+   "arm": "trapa own (C30x)",
+   "runs": [
+    "06002580 survived 89s"
+   ]
+  },
+  "T-8150H": {
+   "name": "All-Star Baseball '97 Featuring Frank Thomas (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 86s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-9505H": {
+   "name": "Bottom of the 9th (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 stuck 77s",
+    "06002580 survived 92s"
+   ],
+   "canaries_untouched": [
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-9507H": {
+   "name": "Contra - Legacy of War (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 93s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-9509H": {
+   "name": "Crypt Killer (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 84s"
+   ],
+   "canaries_untouched": []
+  },
+  "T-9513G": {
+   "name": "Jikkyou Oshaberi Parodius - Forever with Me (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 88s"
+   ],
+   "canaries_untouched": [
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-9514G": {
+   "name": "Sexy Parodius (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 89s"
+   ],
+   "canaries_untouched": [
+    "060CFBF0",
+    "060FDE10"
+   ]
+  },
+  "T-9527G": {
+   "name": "Castlevania - Symphony of the Night (Japan) (2M) [T-En by Knight0fDragon v1.021] [n]",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 90s"
+   ],
+   "canaries_untouched": []
+  },
+  "T-9528G": {
+   "name": "J.League Jikkyou Honoo no Striker (Japan) (2M)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 98s"
+   ],
+   "canaries_untouched": [
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50"
+   ]
+  },
+  "T-9701H": {
+   "name": "Ultimate Mortal Kombat 3 (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 88s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060DF4D0",
+    "060E8990",
+    "060ECB50",
+    "060FDE10"
+   ]
+  },
+  "T-9703H": {
+   "name": "Arcade's Greatest Hits (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 93s"
+   ],
+   "canaries_untouched": [
+    "060FDE10"
+   ]
+  },
+  "T-9704H": {
+   "name": "Mortal Kombat Trilogy (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 stuck 88s",
+    "06002580 survived 97s"
+   ],
+   "canaries_untouched": []
+  },
+  "T-9705H": {
+   "name": "Area 51 (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 87s"
+   ],
+   "canaries_untouched": [
+    "060D3BF0",
+    "060DA2A0",
+    "060DF4D0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060FDE10"
+   ]
+  },
+  "T-9707H": {
+   "name": "Maximum Force (USA)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 92s"
+   ],
+   "canaries_untouched": [
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060FDE10"
+   ]
+  },
+  "T-9904G": {
+   "name": "Magical Night Dreams - Cotton 2 (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 93s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060CFBF0",
+    "060DA2A0",
+    "060F20C0",
+    "060F8670",
+    "060FDE10"
+   ]
+  },
+  "T-9905G": {
+   "name": "Guardian Force (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 96s"
+   ],
+   "canaries_untouched": [
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060FDE10"
+   ]
+  },
+  "T-9906G": {
+   "name": "Magical Night Dreams - Cotton Boomerang (Japan)",
+   "result": "default-ok",
+   "arm": "trapa #7",
+   "kai_location": "06002800",
+   "runs": [
+    "06002580 survived 95s"
+   ],
+   "canaries_untouched": [
+    "060CA860",
+    "060D3BF0",
+    "060E3E30",
+    "060E8990",
+    "060ECB50",
+    "060F20C0",
+    "060FDE10"
+   ]
+  }
+ }
+}

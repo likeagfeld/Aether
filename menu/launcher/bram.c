@@ -178,6 +178,35 @@ int om_bram_delete(const char name[12])
     return reset_on(BUP_Delete(s_dev, (Uint8 *)n));
 }
 
+#ifdef OM_SV_POPUP
+static void raw_head(uint32_t dev, uint8_t out[OM_BUP_RAW])
+{
+    const volatile uint8_t *p = (const volatile uint8_t *)(uintptr_t)(dev ? 0x24000000u : 0x20180000u);
+    uint32_t i;
+    for (i = 0; i < OM_BUP_RAW; i++) out[i] = p[i];   /* byte reads: the devices are byte-wide */
+}
+
+int om_bram_raw_blank(uint32_t dev)
+{
+    static uint8_t a[OM_BUP_RAW], b[OM_BUP_RAW];
+    if (!s_ok || dev > 1u || (dev && !s_conf[1].unit_id)) return 0;
+    raw_head(dev, a);
+    raw_head(dev, b);
+    return om_bup_raw_blank(a, b);
+}
+
+int om_bram_format_blank(uint32_t dev)
+{
+    int rc = om_bram_use(dev);                         /* BUP_Stat of that device, now */
+    if (rc != OM_BUP_UNFORMAT) return rc ? rc : OM_BRAM_E_FORMATTED;
+    if (!om_bram_raw_blank(dev)) return OM_BRAM_E_FORMATTED;   /* signed, or unclear: never formatted (issue #2) */
+    if ((rc = reset_off()) != 0) return rc;
+    rc = reset_on(BUP_Format(s_dev));                 /* 0 or BUP_WRITE_PROTECT (HWF-72) */
+    if (rc) return rc;
+    return BUP_Stat(s_dev, 0, &s_stat);
+}
+#endif
+
 #ifdef OM_L1_HARNESS
 int om_bram_format(void)
 {   /* bramtest.c calls this only under the L1 harness's flag, on an emulator's unformatted backup RAM */

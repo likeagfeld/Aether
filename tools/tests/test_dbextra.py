@@ -112,3 +112,18 @@ def test_dat_title_keeps_what_names_a_different_disc():
     assert dbextra.dat_title("Atlantis - The Lost Tales (Europe) (En,De,Es) (Disc 1)") == "Atlantis - The Lost Tales"
     assert dbextra.dat_title("Sega Rally Championship (Europe) (Made in USA)") == "Sega Rally Championship"
     assert dbextra.dat_title("Sanguozhi IV (Taiwan, Hong Kong)") == "Sanguozhi IV"
+
+
+def test_extra_games_add_only_what_names_no_game():
+    recs = {"T-1101G": GameRecord("T-1101G", "Layer Section")}
+    added = dbextra.add_extra_games(recs, {}, [{"product": "NAUT02R1", "title": "Vigilant Paradise", "area": "U"},
+                                               {"product": "T-1101G", "title": "Not This", "area": "J"}])
+    assert added == ["NAUT02R1"]
+    assert recs["NAUT02R1"].title_en == "Vigilant Paradise" and recs["NAUT02R1"].region_flags == 1 << 2
+    assert recs["T-1101G"].title_en == "Layer Section"                     # an existing record always wins
+
+
+def test_shipped_extra_games_are_well_formed():
+    games = dbextra.load_json(dbextra.EXTRA_GAMES)["games"]
+    assert {g["product"] for g in games} == {"NAUT02R1", "T-042G"}
+    assert all(g["title"] and g["evidence"].startswith("measured") for g in games)

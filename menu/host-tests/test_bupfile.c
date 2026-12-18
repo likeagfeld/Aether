@@ -28,6 +28,47 @@ static void name12(char out[12], const char *s)
     memcpy(out, s, strlen(s) < 12 ? strlen(s) : 12);
 }
 
+/* issue #2: the raw-header verdict that gates Format. The formatted header is the BIOS's own, as Mednafen's .bkr holds
+ * it (measured 2026-11-29: "BackUpRam Format" x4, then zeros); lay is 0 odd bytes, 1 even bytes, 2 every byte */
+static void raw_hdr(uint8_t out[OM_BUP_RAW], int lay, uint32_t copies)
+{
+    static const char sig[] = "BackUpRam Format";
+    uint32_t i;
+    memset(out, 0, OM_BUP_RAW);
+    for (i = 0; i < 16u * copies; i++)
+        out[lay == 2 ? i : 2u * i + (lay == 0)] = (uint8_t)sig[i % 16u];
+}
+static void raw_blank(void)
+{
+    uint8_t a[OM_BUP_RAW], b[OM_BUP_RAW];
+    uint32_t i;
+    int lay;
+    for (lay = 0; lay < 3; lay++) {                                   /* signed in any layout: never blank */
+        raw_hdr(a, lay, 4); memcpy(b, a, sizeof a);
+        CHECK_INT(om_bup_raw_blank(a, b), 0);
+        raw_hdr(a, lay, 1); memcpy(b, a, sizeof a);                   /* one copy left */
+        CHECK_INT(om_bup_raw_blank(a, b), 0);
+        raw_hdr(a, lay, 4);                                           /* copy 0 wiped, copies 1-3 left */
+        for (i = 0; i < 16u; i++) a[lay == 2 ? i : 2u * i + (lay == 0)] = 0;
+        memcpy(b, a, sizeof a);
+        CHECK_INT(om_bup_raw_blank(a, b), 0);
+    }
+    memset(a, 0, sizeof a); memcpy(a + 1, "B\0a\0c\0k", 7);          /* 4 characters in place: still present */
+    memcpy(b, a, sizeof a);
+    CHECK_INT(om_bup_raw_blank(a, b), 0);
+    memset(a, 0, sizeof a); memcpy(a + 1, "B\0a\0c", 5);              /* 3: noise */
+    memcpy(b, a, sizeof a);
+    CHECK_INT(om_bup_raw_blank(a, b), 1);
+    memset(a, 0, sizeof a); memset(b, 0, sizeof b);                  /* zeros, 0xFF, a ramp: blank */
+    CHECK_INT(om_bup_raw_blank(a, b), 1);
+    memset(a, 0xFF, sizeof a); memset(b, 0xFF, sizeof b);
+    CHECK_INT(om_bup_raw_blank(a, b), 1);
+    for (i = 0; i < OM_BUP_RAW; i++) a[i] = b[i] = (uint8_t)(i * 37u + 11u);
+    CHECK_INT(om_bup_raw_blank(a, b), 1);
+    b[127] ^= 1;                                                      /* two reads differ: ambiguous */
+    CHECK_INT(om_bup_raw_blank(a, b), 0);
+}
+
 int main(void)
 {
     uint32_t len, i;
@@ -214,6 +255,7 @@ int main(void)
         CHECK_INT(om_bup_prefer(a, "Z.BUP", b, "TESTSAVE01.BUP"), 0);     /* the date beats save_id */
     }
 
+    raw_blank();
     free(f);
     return th_done("test_bupfile");
 }

@@ -42,6 +42,43 @@ static inline uint32_t om_lbg_region_end(uint32_t v)
     return v < OM_LBG_LW_V0 ? OM_LBG_LW_V0 : v < OM_LBG_SR2_V0 ? OM_LBG_SR2_V0 : 0xFFFFFFFFu;
 }
 
+/* 0.2, the launch's full-speed eye (user: 30 fps through the save swap, no added swap time): the menu hands LAUNCHER.BIN
+ * the file it has in RAM instead of LAUNCHER.BIN reading it again from the card while the swap needs the card.
+ * - The HWRAM part [0, hw) stays where the menu read it (`file`, inside its card-scan work area): LAUNCHER.BIN writes
+ *   no High Work RAM above its .lui before om_lg_start, which moves it to OM_LG_FILE (lgfx.h).
+ * - SR1 and SR2 stay in sound RAM (no LAUNCHER.BIN writer; the 68000 stays held, audio.c om_audio_handoff).
+ * - LW does not survive (LAUNCHER.BIN's .bss and stack lie over OM_LW_LBG), so the loading screen copies those bytes
+ *   to OM_LBP_LW once the file is all in: inside the music region, past SR2's bytes, which the loading screen has
+ *   borrowed by then (the music has faded; it plays no more before the hand-off).
+ * - The descriptor below, at OM_LBP_OFF (sound RAM, 16-bit access, HWF-33), says so: written by the loading screen at
+ *   every hand-off, valid only when all of the above holds, cleared otherwise; LAUNCHER.BIN reads the file from the
+ *   card as before when it is not valid. */
+#define OM_LBP_MAGIC      "OMSATLBP"
+#define OM_LBP_VERSION    1u
+#define OM_LBP_OFF        0x2FF00u                          /* the music region's last 256 B */
+#define OM_LBP_LW         (OM_LBP_OFF - OM_LBG_LW_LEN)      /* 0x19700: LW's bytes, up to the descriptor */
+#define OM_LBP_SR2_MAX    (OM_LBP_LW - OM_LBG_SR2_OFF)      /* 38,656 B of SR2 below them */
+typedef struct {
+    char magic[8];
+    uint32_t version;
+    uint32_t size;                          /* the file's bytes */
+    uint32_t hw;                            /* [0, hw) in High Work RAM at `file`; the rest in sound RAM (om_lbp_sr_off) */
+    uint32_t file;                          /* the HWRAM address of byte 0 */
+    uint32_t head_crc;                      /* CRC-32 of the head (om_lbg_head_bytes), checked after the move */
+    uint32_t crc;                           /* CRC-32 of every byte before this field */
+} om_lbp;
+void om_lbp_seal(om_lbp *p);                /* magic, version, CRC */
+int om_lbp_ok(const om_lbp *p);             /* 1: magic, version, CRC and the layout's limits hold */
+/* byte v of the part past HWRAM -> its sound-RAM offset, LW's bytes at their new home OM_LBP_LW */
+static inline uint32_t om_lbp_sr_off(uint32_t v)
+{
+    return om_lbg_lw(v) ? OM_LBP_LW + (v - OM_LBG_LW_V0) : om_lbg_sr_off(v);
+}
+/* the SCU DMA pieces that bring file bytes [off, off + len) (some past hw) from sound RAM to their home (file
+ * offset dst): word-aligned (a whole word around each end), split at the regions' ends; returns the count (0..2) */
+typedef struct { uint32_t dst, src, n; } om_lbp_piece;
+uint32_t om_lbp_pieces(uint32_t hw, uint32_t off, uint32_t len, om_lbp_piece pc[2]);
+
 typedef struct {
     const uint8_t *file, *index, *palette;
     uint32_t n;                             /* loop frames (the index holds n + 1 entries) */

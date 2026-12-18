@@ -140,9 +140,9 @@ public class DatabaseEntryAndPillsTests
         string release = ReleaseFixture.Make(Path.Combine(card.Dir, "..", Path.GetFileName(card.Dir) + "-rel"));
         try
         {
-            // a real build string ("VibeMenu 0.1 <commit>"), as the menu's own image carries
+            // a real build string ("VibeMenu <bundled version> <commit>"), as the menu's own image carries
             string iso = Path.Combine(release, "autoboot.iso");
-            File.WriteAllBytes(iso, [.. File.ReadAllBytes(iso).SkipLast(18), .. "VibeMenu 0.1 abc1234\0"u8.ToArray()]);
+            File.WriteAllBytes(iso, [.. File.ReadAllBytes(iso).SkipLast(18), .. System.Text.Encoding.ASCII.GetBytes($"VibeMenu {Core.About.Credits.Version} abc1234\0")]);
             File.Copy(iso, Path.Combine(card.Dir, "autoboot.iso"));
             File.Copy(Path.Combine(release, "GAMES.DB"), Path.Combine(card.Dir, "aether", "GAMES.DB"), overwrite: true);
             File.WriteAllText(Path.Combine(card.Dir, "aether", "LAUNCHER.BIN"), "an older launcher");
@@ -159,9 +159,9 @@ public class DatabaseEntryAndPillsTests
                 w.Close();
                 return Task.FromResult((s, c));
             });
-            Assert.StartsWith("Update card to 0.1|True|", stale);
+            Assert.StartsWith($"Update card to {Core.About.Credits.Version}|True|", stale);
             Assert.Contains("LAUNCHER.BIN", stale);
-            Assert.StartsWith("Aether 0.1 installed|False", current);
+            Assert.StartsWith($"Aether {Core.About.Credits.Version} installed|False", current);
         }
         finally { Directory.Delete(release, recursive: true); }
     }

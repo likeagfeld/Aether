@@ -19,9 +19,10 @@ SECTIONS
     .data ALIGN(4) : { *(.data .data.*) } > lwram
     .hop ALIGN(16) : { __hop_start = .; KEEP(*(.hop)) __hop_end = .; } > lwram
     /* menu/launcher/igr.h: the in-game reset hook and stub, stored in this image (LMA) right after
-     * .hop and copied out at boot. .igrhook runs at OM_IGR_STAGE, .igrstub at OM_IGR_STUB; the stub image is staged
-     * at ___igr_hook_end, so the two load images must be contiguous (asserted below). */
-    .igrhook 0x06009800 : ALIGN(4) { ___igr_hook_start = .; KEEP(*(.igrhook)) . = ALIGN(4); ___igr_hook_end = .; } AT> lwram
+     * .hop and copied out at boot. .igrhook is position-free (linked at OM_IGR_STAGE, staged where om_igr_place finds
+     * room), .igrstub runs at OM_IGR_STUB; om_igr_w_arm copies stub + guard as one image from ___igr_stub_lma, so the
+     * load images must be contiguous (asserted below). */
+    .igrhook 0x06009700 : ALIGN(4) { ___igr_hook_start = .; KEEP(*(.igrhook)) . = ALIGN(4); ___igr_hook_end = .; } AT> lwram
     /* Astal (2026-11-23, igrguard.c): the stub image fills its whole home to 0x06002D48; its last long is the seal
      * word (0 here, set by om_igr_seal on the staged copy) that SYS_EXECDMP's guard checks. */
     .igrstub 0x06002800 : ALIGN(4) { ___igr_stub_start = .; KEEP(*(.igrstub)) . = ALIGN(4); ___igr_code_end = .;
@@ -29,6 +30,9 @@ SECTIONS
     /* the guard, stored right after the stub so the JHL hook stages hook + stub + guard as one image; copied to
      * OM_IGR_GUARD (0x060003C0, the BIOS copyright text, HWF-80) by the JHL hook or by cwxboot.c */
     .igrguard 0x060003C0 : { ___igr_guard_start = .; KEEP(*(.igrguard)) . = ALIGN(4); ___igr_guard_end = .; } AT> lwram
+    /* the eraser (igr.c): the hook's last step, at a fixed home past the window, below l1sweep.h's table */
+    .igrerase 0x06009FA0 : { ___igr_erase_start = .; KEEP(*(.igrerase)) . = ALIGN(4); ___igr_erase_end = .; } AT> lwram
+    ___igr_erase_lma = LOADADDR(.igrerase);
     ___igr_lma = LOADADDR(.igrhook);
     ___igr_stub_lma = LOADADDR(.igrstub);
     ___igr_guard_lma = LOADADDR(.igrguard);
@@ -74,7 +78,8 @@ ASSERT(___igr_stub_end == 0x06002D48, "igr: the stub image must fill its home ex
 ASSERT(___igr_code_end <= 0x06002D44, "igr: stub code runs into the seal word")
 ASSERT(LOADADDR(.igrguard) == LOADADDR(.igrstub) + SIZEOF(.igrstub), "igr: stub and guard load images must be contiguous")
 ASSERT(___igr_guard_start == 0x060003C0 && ___igr_guard_end <= 0x06000400, "igr: guard past the BIOS copyright text (0x060003C0-0x060003FF)")
-ASSERT(___igr_hook_end + SIZEOF(.igrstub) + SIZEOF(.igrguard) <= 0x0600A000, "igr: staging past 0x0600A000 (cleared by the BIOS re-init)")
+ASSERT(___igr_erase_start == 0x06009FA0 && ___igr_erase_end <= 0x06009FC0, "igr: eraser past its home (igr.h OM_IGR_ERASE_END)")
+ASSERT(SIZEOF(.igrhook) <= 0x110 || DEFINED(_om_bram_l1_roundtrip), "igr: hook past 0x110 B (omsat/igrfit.py HOOK, the shipped per-game fit; the L1 harness copy adds its canaries)")
 ASSERT(___igr_stub_longs > 0, "igr: empty stub")
 ASSERT(___cwx_tail_start == 0x002FF000, "cwx: tail must start at OM_CWX_TAIL (cwxplan.h)")
 ASSERT(___cwx_img + (___igr_stub_end - ___igr_stub_start) <= 0x00300000, "cwx: tail + staged IGR stub past LWRAM end")

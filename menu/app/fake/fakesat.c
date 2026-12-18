@@ -1,5 +1,5 @@
 /* menu/app/fake/fakesat.c -- --app-fake only (plan D6): libsatiator's s_* API (menu/lib/satiator/satiator.h) over a
- * compiled-in OMFAKEFS blob, plus a RAM write store (4 files x 8 KB) so FAVS/RECENT/SETTINGS writes persist for the
+ * compiled-in OMFAKEFS blob, plus a RAM write store (6 files x 5 KB) so FAVS/RECENT/SETTINGS writes persist for the
  * run. Honours the real limits the menu relies on (<= S_MAXBUF per call, readdir ends at <= 0; HWF-22). Never linked
  * into the shipping menu (tools/sbuild.py _app_sources). s_reset_to_satiator returns -1: no BIOS jump. BSD-3-Clause. */
 #include <string.h>
@@ -11,11 +11,11 @@
 #endif
 
 #define FD_MAX 6
-#define WR_MAX 4
-#define WR_CAP 8192u
+#define WR_MAX 6                                 /* 2026-11-27: the import soak copies a save and writes IMPORT.TXT */
+#define WR_CAP 5120u
 /* gone: the file was unlinked; kept as a slot only when the blob has the same path, which it hides */
 typedef struct { char path[256]; uint32_t len; uint8_t used, gone; uint8_t data[WR_CAP]; } wfile;
-typedef struct { uint8_t used, wr; uint32_t pos, size; const uint8_t *src; wfile *w; } ofile;
+typedef struct { uint8_t used, wr, slow; uint32_t pos, size; const uint8_t *src; wfile *w; } ofile;
 
 static om_fakefs s_fs;
 static const char *s_xpath;                      /* Task 13c round 2: one extra read-only file (om_fakesat_cd_file) */
@@ -56,6 +56,7 @@ static const char *norm(const char *p)
     return o;
 }
 
+static uint8_t imp_src(const char *p);
 static wfile *wfind(const char *p)
 {
     int i;
@@ -141,6 +142,7 @@ int s_open(const char *filename, int flags)
         s_fd[fd].size = w->len;
     }
     s_fd[fd].used = 1;
+    s_fd[fd].slow = imp_src(p);
     {
         int i2, n = 0;
         for (i2 = 0; i2 < FD_MAX; i2++) n += s_fd[i2].used;
@@ -168,20 +170,33 @@ int s_seek(int fd, int offset, int whence)
  * the loading screen's steps and its background preload take frames as they would on a card. An ASSUMED rate, not a
  * measurement (spike S3 has no Satiator figure yet); the other scripts keep instant reads. */
 static int s_slow = -1;            /* microseconds a byte: 0 instant, 1 (the loading script), 4 (--sd-hw) */
+/* the import soak (aether/FAKESCRIPT.IMPSLOW): Kai's and Rings' saves read at 64 us a byte, so the Manage Saves
+ * popup's import progress stays up long enough to be captured, and its stop pressed mid-run */
+static int s_impslow = -1;
+static uint8_t imp_src(const char *p)
+{
+    if (s_impslow < 0) s_impslow = om_fakesat_has("aether/FAKESCRIPT.IMPSLOW");
+    return (uint8_t)(s_impslow && (!strncmp(p, "SAVES/", 6) || !strncmp(p, "satiator-saves/", 15)));
+}
 
-static void card_time(uint32_t bytes)
+static void card_time(uint32_t bytes, int slow)
 {
 #ifdef OMSAT_FAKECARD
     uint16_t t0;
+    uint32_t us;
     if (s_slow < 0)                /* --sd-hw: the user's measured card rate, 245-296 KB/s (one 2 KB s_read ~8 ms) */
         s_slow = om_fakesat_has("aether/FAKESCRIPT.SDHW") ? 4 : om_fakesat_has("aether/FAKESCRIPT.LOADING");
-    if (!s_slow)
-        return;
-    t0 = om_ut_frc();
-    while (om_ut_frc_us((uint16_t)(om_ut_frc() - t0)) < bytes * (uint32_t)s_slow)
-        ;
+    us = bytes * (slow ? 64u : (uint32_t)s_slow);
+    while (us) {                   /* in pieces: the 16-bit FRC wraps every few ms */
+        uint32_t k = us > 2000u ? 2000u : us;
+        t0 = om_ut_frc();
+        while (om_ut_frc_us((uint16_t)(om_ut_frc() - t0)) < k)
+            ;
+        us -= k;
+    }
 #else
     (void)bytes;
+    (void)slow;
     (void)s_slow;
 #endif
 }
@@ -196,7 +211,7 @@ int s_read(int fd, void *buf, int len)
     if (n > (uint32_t)len) n = (uint32_t)len;
     memcpy(buf, o->src + o->pos, n);
     o->pos += n;
-    card_time(n);
+    card_time(n, o->slow);
     return (int)n;
 }
 

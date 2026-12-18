@@ -342,4 +342,44 @@ public class FeedbackTests
         var bram = DetectedSetup.Values(ConsoleSetup.Parse("FORMAT=1\nCART=OTHER\nCART_BRAM=8000/8192 512KB\nAREA=E\n"));
         Assert.Equal(("Backup memory cart", "512 KB", "Europe"), (bram["cart"], bram["cart-backup-size"], bram["console-region"]));
     }
+
+    /// <summary>"0.1" is every build's version: the form asks for the whole build (the diagnostics page's top line), and
+    /// the report carries the one the open card's /autoboot.iso holds, not just its version word.</summary>
+    [Fact]
+    public void Each_issue_form_asks_for_the_whole_aether_build()
+    {
+        foreach (var f in FeedbackForms.All)
+        {
+            string yml = File.ReadAllText(Path.Combine(Repo.Root, ".github", "ISSUE_TEMPLATE", f.Template)).Replace("\r\n", "\n");
+            int at = yml.IndexOf("    id: aether-version\n", StringComparison.Ordinal);
+            string block = yml[at..yml.IndexOf("  - type:", at, StringComparison.Ordinal)];
+            Assert.Contains("top line of Aether's diagnostics page", block);
+            Assert.Contains("Card Manager's report", block);
+            Assert.Contains("placeholder: \"Aether 0.1 007dafb 2026-11-30\"", block);
+            Assert.Contains("required: true", block);
+        }
+    }
+
+    [Fact]
+    public async Task The_report_carries_the_open_cards_whole_build()
+    {
+        using var card = new TempCard();
+        Directory.CreateDirectory(Path.Combine(card.Dir, "aether"));
+        File.WriteAllBytes(Path.Combine(card.Dir, "autoboot.iso"),
+            [.. SystemIdReader.Make(new Dictionary<string, string> { ["title"] = "AETHER", ["product"] = "OMSAT-MENU" }), .. new byte[2048],
+             .. System.Text.Encoding.ASCII.GetBytes("Aether 0.1 007dafb 2026-11-30\0")]);
+        var (open, none) = await HeadlessApp.Run(() =>
+        {
+            var w = new MainWindow(removableDriveListForTests: () => []);
+            string before = w.AetherBuildForReport();
+            w.AllowFixedVolumeForTests(VolumeResolver.Resolve(card.Dir).Id!);
+            w.OpenCard(card.Dir);
+            string after = w.AetherBuildForReport();
+            w.Close();
+            return Task.FromResult((after, before));
+        });
+        Assert.Equal("Aether 0.1 007dafb 2026-11-30 (/autoboot.iso)", open);
+        Assert.EndsWith(" (bundled; no card open)", none);
+        Assert.StartsWith("Aether 0.1", none);
+    }
 }

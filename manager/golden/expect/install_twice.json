@@ -1,5 +1,5 @@
 {
- "omsat_pin": "f2a7d4b",
+ "omsat_pin": "e8eb496",
  "reports": [
   {
    "backups": [],
@@ -53,8 +53,8 @@
   },
   {
    "path": "aether/GAMES.DB",
-   "sha256": "e213dcef2f4e4219f60a0e42c0757fa92903bf3388a6350945878f44d2ff3ec8",
-   "size": 900
+   "sha256": "0be777b476ffc3d69ee87fc91ede71a69443238cc101f506442b7881d866befb",
+   "size": 487
   },
   {
    "path": "aether/LAUNCHER.BIN",
@@ -75,6 +75,16 @@
    "path": "aether/VRTILES.BIN",
    "sha256": "4d301a520fbcf21b16dcda791e4d9e7b28940baac2d8a24dc62935148eff3699",
    "size": 700
+  },
+  {
+   "path": "aether/trip/",
+   "sha256": "",
+   "size": 0
+  },
+  {
+   "path": "aether/trip/AETHER.TRP",
+   "sha256": "713b57671e147567cccb2ec009b89972a4815c054eab7562e82a8b2258d3cc21",
+   "size": 83
   },
   {
    "path": "autoboot.cue",

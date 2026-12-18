@@ -1,0 +1,2003 @@
+{
+ "source": "GameHacking.org (https://gamehacking.org/system/sat): Sega Saturn codes by its contributors, each game's libretro .cht export (POST /inc/sub.exportCodes.php, gamID); fetched by omsat.ghcheats, not vendored",
+ "files": [
+  {
+   "name": "game_113021.cht",
+   "game": "113021",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "54b6d128b977c8ca87a3a44338b13bbdccc286429b3053bc84435d0099505cea"
+  },
+  {
+   "name": "game_131812.cht",
+   "game": "131812",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "92f56d3ebea3539a128bb63bfed31ad602d6800d415b47a44f179ef4f89dc6e7"
+  },
+  {
+   "name": "game_82262.cht",
+   "game": "82262",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "7926266d1f08851a22714d67d63021244a9fcd54bb6b26a1eef7b1f0ef184ada"
+  },
+  {
+   "name": "game_82263.cht",
+   "game": "82263",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "4d14df107c19a3ff134821ed241da25455044b84f79cbca7bbfdd6767cbef77b"
+  },
+  {
+   "name": "game_82273.cht",
+   "game": "82273",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "1f68536bdc5cb168cec6ef1f10b223f6b8ccd4b5823c8b5341c7951155bafaea"
+  },
+  {
+   "name": "game_82279.cht",
+   "game": "82279",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "2d8b2cd1c386961bcb547e2a224d0eb454347fcad2f4ea1d6ad7b81d82814ed8"
+  },
+  {
+   "name": "game_82282.cht",
+   "game": "82282",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "67c8cc559c5e6fafc2b5a10e69274f9da04d3fa9e1210b4d3fcd88685717b949"
+  },
+  {
+   "name": "game_82285.cht",
+   "game": "82285",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "0de29f875046dcbd7219f7de22df13da076b61ef61f17dd54e1e6f5ad860385e"
+  },
+  {
+   "name": "game_82292.cht",
+   "game": "82292",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "ecec32d7131e3185fcc285beb4b268a2857801d5661dd5b193112613f2adbd9d"
+  },
+  {
+   "name": "game_82304.cht",
+   "game": "82304",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "bd470dd529a20a25ab379b109b12f59e6d143f1e1cd8563908a11180895cca37"
+  },
+  {
+   "name": "game_82310.cht",
+   "game": "82310",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "b2141b0d104f46f61a4fa2e9b4a72db4cd1eb95e278ba575333085cc31eab2cc"
+  },
+  {
+   "name": "game_82322.cht",
+   "game": "82322",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "95e2c1173b0e396862dc9a2788c6c049b24faf69369d29f9d9542211594461b7"
+  },
+  {
+   "name": "game_82323.cht",
+   "game": "82323",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "4158703a5e1aa2cecd3749e5c7ce2d249df25e8f43d1124abfa47c344fde5c97"
+  },
+  {
+   "name": "game_82336.cht",
+   "game": "82336",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "7e7f086386e0cbe8055675209d4add05b6b9c23aa80424a62d75e1e001fc8bbd"
+  },
+  {
+   "name": "game_82337.cht",
+   "game": "82337",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "2ef825962b21865ada4d47323022793c9c22306e2cbf6d5083c40afc97602c91"
+  },
+  {
+   "name": "game_82339.cht",
+   "game": "82339",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "401677d1f1a9aa66b53275962745db6485a6e9f7b11812236e3bc44488475c95"
+  },
+  {
+   "name": "game_82357.cht",
+   "game": "82357",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "db81f95737e4a8c500da8b8bc4ca13f378c66bf3704d77f4a709c0d4e792b074"
+  },
+  {
+   "name": "game_82360.cht",
+   "game": "82360",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "7e8d77d680efa83d9d21d8564bd7e3295c37bb546e62c345169283e554d23072"
+  },
+  {
+   "name": "game_82364.cht",
+   "game": "82364",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "cdfcfb924e186e3371d9f8139af5730359e22b4c23d71aaa700bdad7e8283e2e"
+  },
+  {
+   "name": "game_82369.cht",
+   "game": "82369",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "04776ede9c2aa636c3b5a2038f6f8cfbaa0b63cb7c814644f546e8bfb0011b6f"
+  },
+  {
+   "name": "game_82370.cht",
+   "game": "82370",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "01c8635020e9ecba13e08688d79c5cb3e8282a874975a10b408f381768713e5f"
+  },
+  {
+   "name": "game_82371.cht",
+   "game": "82371",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "59482d8b2655a16207284af31ca987179a75b94d92d2dc06167ffc0570b0cfd8"
+  },
+  {
+   "name": "game_82379.cht",
+   "game": "82379",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "2a94450629514df5097785d20cebf69162f6b089aa4544b3ed9eddba88e785aa"
+  },
+  {
+   "name": "game_82409.cht",
+   "game": "82409",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "86a751b19005daafd4d5b8f13518f8e7332bbb798e2284ec9e6f74026b398ddb"
+  },
+  {
+   "name": "game_82426.cht",
+   "game": "82426",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "b7641fe5dcd73fac1d88fc004843ef4662af20c4d407dc5c107ea5120a0219e2"
+  },
+  {
+   "name": "game_82429.cht",
+   "game": "82429",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "42c6a414fe02ad66088c20acec3d9f9ac5ef7fa4ab0039b83f0c4040a989379a"
+  },
+  {
+   "name": "game_82434.cht",
+   "game": "82434",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "4f7a26ce48cf6c2a5fea6e8b8cd1d9ad23d33f0b139bb19a6f2f614609d51b8f"
+  },
+  {
+   "name": "game_82435.cht",
+   "game": "82435",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "3e886b15e3c48a429a63e27d389a1cb5e03da066ac5560d27ed556006f22becf"
+  },
+  {
+   "name": "game_82479.cht",
+   "game": "82479",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "c497b599947ca5d52df0fe3423549c07b286252eb716c6d15b8e840753fa80d1"
+  },
+  {
+   "name": "game_82495.cht",
+   "game": "82495",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "161da139a00aff9ed2ab25c2bfa9a97ec272dd814467e15a894fb0090be60fb5"
+  },
+  {
+   "name": "game_82505.cht",
+   "game": "82505",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "141198d454404001cc53c6f5fe0dfe22cf9a438dc52bb5a933512c4ccdd2aba8"
+  },
+  {
+   "name": "game_82506.cht",
+   "game": "82506",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "55253ad1c4324d66c35d71c9f594da0823ed37e47ac245e587cc055fab923a68"
+  },
+  {
+   "name": "game_82524.cht",
+   "game": "82524",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "1a9b8b1d7e4b92cbf285f1e8c7091e65d22de2246f78d43ea073d52023cb5a60"
+  },
+  {
+   "name": "game_82529.cht",
+   "game": "82529",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "c748d9a242c814483e65b5ff685e9a8b63103d07f4229b03ac6e2fda7e4eea68"
+  },
+  {
+   "name": "game_82533.cht",
+   "game": "82533",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "e57070e4557e3b06ec571864f53b621a2d1b14056d66949d80fc1d525d3701c8"
+  },
+  {
+   "name": "game_82538.cht",
+   "game": "82538",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "fd1a61d06b64f3df164726ab0aa1e51901b1129159ff9bdfd4be11f8d0f0c129"
+  },
+  {
+   "name": "game_82542.cht",
+   "game": "82542",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "93931515f6e129f79b0470851ee68c54d76c8c404c149f3b436edacd5a037672"
+  },
+  {
+   "name": "game_82553.cht",
+   "game": "82553",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "ecd2823bc1637047b27c4456eb4d52d328100eb7704a5b73a41a421d27bb27ed"
+  },
+  {
+   "name": "game_82557.cht",
+   "game": "82557",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "65db30e822c979d4b9ea42ad332b0228d00caf8e96d7baa600ecaa7bec14c81a"
+  },
+  {
+   "name": "game_82578.cht",
+   "game": "82578",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "ab076e5e5bc1f23af8c33911d1bcc7d3095ea4d258b3d8e3c01bc924e881a208"
+  },
+  {
+   "name": "game_82579.cht",
+   "game": "82579",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "ed90cd68d57ab63b8596762bbeb5276fd5d064b6343be2b5bc5de1258aba9204"
+  },
+  {
+   "name": "game_82584.cht",
+   "game": "82584",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "a545dffc66387ce380377bbf3b2a90373e3dd47c4a9f055376d5b983053cad29"
+  },
+  {
+   "name": "game_82599.cht",
+   "game": "82599",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "66602c1ad8669a226ff21c6eddadffca411b0d27a5ff78ad50d21858025bd1ec"
+  },
+  {
+   "name": "game_82615.cht",
+   "game": "82615",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "c6599c28ba2f9bfbee77fadafb34a289f74b2c9bdd29cafbd1cca51e4100e1f1"
+  },
+  {
+   "name": "game_82617.cht",
+   "game": "82617",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "be92539da650a32a7e6e7b313f467aa570902e61fbd23703b2cf9cb9f9d40655"
+  },
+  {
+   "name": "game_82619.cht",
+   "game": "82619",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "31aaa68690d2f5003c6411280e55f16ed29a383ee7de115a14bceedb70351da1"
+  },
+  {
+   "name": "game_82622.cht",
+   "game": "82622",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "31c7b3e568948d8935329a981973f749580d9459cf9292a1dba358856664d5de"
+  },
+  {
+   "name": "game_82641.cht",
+   "game": "82641",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "10efbd35c8894ba659d80a5d68e0d7b718101bfba2ee2dc142d042ccceb1d294"
+  },
+  {
+   "name": "game_82653.cht",
+   "game": "82653",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "075f4b48f78e9682391f4ccbd4055c7285225bc07e2f9b18c241972e43b64e19"
+  },
+  {
+   "name": "game_82661.cht",
+   "game": "82661",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "86a01f4b1f193da9d21c481706ae046a8d7e19c5a4e582971a6ea72fa6ca3580"
+  },
+  {
+   "name": "game_82669.cht",
+   "game": "82669",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "2db7cac683f6d7e3668348ef8b6e7921515c636c3ed074b50e27349415a0bce3"
+  },
+  {
+   "name": "game_82697.cht",
+   "game": "82697",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "4ed31de11a67b8de5e426ca96ffb4f3d5ac8d3098d494dd9629a5c3458c1fe2a"
+  },
+  {
+   "name": "game_82712.cht",
+   "game": "82712",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "642767ad179bc0d8ca9568a27182618464a359393bcc5984e48891d7dc2bd374"
+  },
+  {
+   "name": "game_82738.cht",
+   "game": "82738",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "43769d32f7dd1d1d632c87cc55cb07d32be48f4b5336995fc7681833a9092797"
+  },
+  {
+   "name": "game_82750.cht",
+   "game": "82750",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "ca9820ab26f4f0602da754f1c939e770ace25ab7e953559b048bd130757d5ef7"
+  },
+  {
+   "name": "game_82765.cht",
+   "game": "82765",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "855c6726fbc2916f4f126a547414d3bc6321e26f03a3a23072c901298f91c119"
+  },
+  {
+   "name": "game_82778.cht",
+   "game": "82778",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "1913e561bcca65a4e1b19932d155a429e988dab75f233b36a1e863dbd1e57a03"
+  },
+  {
+   "name": "game_82779.cht",
+   "game": "82779",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "3b1a22852eacf11cf842ce8bb61cf088c208fa7e1ccd53ddead052c72753cafd"
+  },
+  {
+   "name": "game_82836.cht",
+   "game": "82836",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "d7b8940048b14032b406e9d6bc4f2f0e3eac285cbaecc4f2eca3c7d01ef17338"
+  },
+  {
+   "name": "game_82871.cht",
+   "game": "82871",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "d1dafdb42531c7e918749a5767ba50bf86621551b69020bfb162bbfa97ca7e56"
+  },
+  {
+   "name": "game_82955.cht",
+   "game": "82955",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "62926e22442641c91a7b823c3e94e1c00a80c0698b1cec6198d9087794a98143"
+  },
+  {
+   "name": "game_82956.cht",
+   "game": "82956",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "5ee376a2fb75d81d003c062fa18e0ee568d45a1ae2852d662c923765cce0570b"
+  },
+  {
+   "name": "game_82961.cht",
+   "game": "82961",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "962cdabd58a0085eeb96b58d7072a7bff54ef04f96d75251c022b0044b7bd767"
+  },
+  {
+   "name": "game_82970.cht",
+   "game": "82970",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "0cb9e97ab8aa2948fd5d66e8fd059970f5679b7394fae2ee470a52d9a486b76d"
+  },
+  {
+   "name": "game_83003.cht",
+   "game": "83003",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "000e2dbc3035ebd30f6d276a15ba21dd5fc8ed89f7055612883db28dca8ac3eb"
+  },
+  {
+   "name": "game_83039.cht",
+   "game": "83039",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "7bef25413776225838b8891206af955784e93ff72140bd9f9a49f5b718ef89a4"
+  },
+  {
+   "name": "game_83101.cht",
+   "game": "83101",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "da2e6c68130030e94233656e167c0a2ff881c33db370a5f2513bd187b1d2f22e"
+  },
+  {
+   "name": "game_83140.cht",
+   "game": "83140",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "ef317d2a1869eb4c64dd30a096042ffe62f0c0079c0980628bd6cc8454bc64a7"
+  },
+  {
+   "name": "game_83157.cht",
+   "game": "83157",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "038729b75a0f3240a2f6fe0526eda38ee2ba7b5d663ff65ed92710d9e1a356ae"
+  },
+  {
+   "name": "game_83200.cht",
+   "game": "83200",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "fa20321e33aca01521e8dcdc0dc48f889431cf64002a3c1ba544a72c8b77cf9f"
+  },
+  {
+   "name": "game_83217.cht",
+   "game": "83217",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "56bd71af7c0bbd098041b557a15ec8a2c2e33ca950c17788258f28844995fd44"
+  },
+  {
+   "name": "game_83336.cht",
+   "game": "83336",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "bd1ac8c58c3cd8a3998bea31f9150ef8f7efe2388a3b9e8ed33ea73028d431cf"
+  },
+  {
+   "name": "game_83398.cht",
+   "game": "83398",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "eead38dab8649f9bae38a50b93c482d2a438e3d61eda383e56143fcb6cd06bb1"
+  },
+  {
+   "name": "game_83410.cht",
+   "game": "83410",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "b5dcda55bb52e38f7cc50e12c6fe46199027f91e3c9b90e33570e6f90f941366"
+  },
+  {
+   "name": "game_83416.cht",
+   "game": "83416",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "4f2bb721d68f8bcba5a85b580f001333306c1e801d20c66d552695dc83b6711c"
+  },
+  {
+   "name": "game_83436.cht",
+   "game": "83436",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "8398a8c08d575a8a93f7899fb7ea8b875f99772d9e3a0d7ea777036f6303c65f"
+  },
+  {
+   "name": "game_83501.cht",
+   "game": "83501",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "818f96abeb4a2e3956b8e385df473c0b53e3fa3b63812bde1c7eab03c2f5e816"
+  },
+  {
+   "name": "game_83630.cht",
+   "game": "83630",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "bcc94408955e4365cf0d452acb8c264c1a030b79e155557a0b1cb196db97d344"
+  },
+  {
+   "name": "game_83710.cht",
+   "game": "83710",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "8379d734f8933b79d02ea7f6b850c8ca9f47e245836cb53c908251fb9014a277"
+  },
+  {
+   "name": "game_83751.cht",
+   "game": "83751",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "ca8f2b66c4ecc7f2c80033eda84faeb429c4a631e2a83d30192b32348cbd99fa"
+  },
+  {
+   "name": "game_83754.cht",
+   "game": "83754",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "05b626e448acdd5d934b258060387dfab2ff6405abdf41a4cd8a5d17afe5c6b1"
+  },
+  {
+   "name": "game_83755.cht",
+   "game": "83755",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "b756eeeda81f0640ec1b38e042b2f5ca7ea19326a2f0ac5ed5314f8b4f80ff7e"
+  },
+  {
+   "name": "game_83761.cht",
+   "game": "83761",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "8f41f40616b54c676251962a2078c15d98410129cdafeadb0a5b1234f2590720"
+  },
+  {
+   "name": "game_83764.cht",
+   "game": "83764",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "38aec93d434bd58c632db4e5312ab3ba674cf65a8440484ae152c16b39fa86de"
+  },
+  {
+   "name": "game_83777.cht",
+   "game": "83777",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "a43942aba53dae9a857f82c8c8925e5c2ff52c5cb0dc1092dff7080617897663"
+  },
+  {
+   "name": "game_83782.cht",
+   "game": "83782",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "a4fde831cda53edd822d7c6e24f7bf7ebedea7c61ab8473b28617aa5c8fb361f"
+  },
+  {
+   "name": "game_83784.cht",
+   "game": "83784",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "d7f21633065e207a0c711313e2bbbdcb1ab353af2485bd4a58cb7dab6edbc59d"
+  },
+  {
+   "name": "game_83798.cht",
+   "game": "83798",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "2e10b1d22bc04c4429c6a9dd6d981f88089ee68461c0bd2384c80c3f4a7d3ead"
+  },
+  {
+   "name": "game_83808.cht",
+   "game": "83808",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "0fddc2e76ab8c86764d9ef7c9bb69fee2befef7004e6feafe9f60f4053d316e0"
+  },
+  {
+   "name": "game_83809.cht",
+   "game": "83809",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "58fb49dc7d27b83ae23577456bf102ffa88321f20abed9f2dc715e904e260934"
+  },
+  {
+   "name": "game_83839.cht",
+   "game": "83839",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "5838dbf200474a14df3c161934da8862a99efe90b571fcaf838fddddf469251a"
+  },
+  {
+   "name": "game_83843.cht",
+   "game": "83843",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "4b3f9515ab8c8bf86209db15435c9052255190767dff90f887e7a76219464685"
+  },
+  {
+   "name": "game_83849.cht",
+   "game": "83849",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "4933b39a5f9939403b0aa293161c464f7b3de9060172d8d5a42580d03012087f"
+  },
+  {
+   "name": "game_83859.cht",
+   "game": "83859",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "82ed6a8eb65ed2dfa3611b65c34e1133534428096c660a45cda6f25c85de1276"
+  },
+  {
+   "name": "game_83877.cht",
+   "game": "83877",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "3475ca7fd46c492863b0bd0772d6c2048323cf1c916ca3c58fc97f65cb4c61ee"
+  },
+  {
+   "name": "game_83883.cht",
+   "game": "83883",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "d0222d53bb1705e446319d11bd9a8fcc182277d81566c07d614647da9dd6394f"
+  },
+  {
+   "name": "game_83885.cht",
+   "game": "83885",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "2c264a96dd8697eeb3d4fc88a13912b5fbdc3fc7112c74658524bc458738416e"
+  },
+  {
+   "name": "game_83899.cht",
+   "game": "83899",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "9397a67b52432a89acddfecb43314e39107b9d1fcee51a2f668760f3eae87532"
+  },
+  {
+   "name": "game_83900.cht",
+   "game": "83900",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "ee326062e93d354a7db638c9aa8ea04b6ff9a2c650b175f0314538363d36d882"
+  },
+  {
+   "name": "game_83903.cht",
+   "game": "83903",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "1ce9fedf3497e7f2c8ed8b83976c86ab33cd404b9cb6a528f5beafc5bcbe9f24"
+  },
+  {
+   "name": "game_83905.cht",
+   "game": "83905",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "2602b2b1fca7a8795394493249d476e311a8dc7865c4a39ec77d75435d0f2d17"
+  },
+  {
+   "name": "game_83906.cht",
+   "game": "83906",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "22bf11a7beb1ed22a299df1a9745d63806161832189168e5fea5cdf87d6ab8d6"
+  },
+  {
+   "name": "game_83925.cht",
+   "game": "83925",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "a4126a193b24d4b7127a12ee07aa247b48f01ab0634ccec6807f54aa9cf2ff93"
+  },
+  {
+   "name": "game_83930.cht",
+   "game": "83930",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "a794c674e3b17f21aef4624ae5bc8069767b12301578ef558973f246d91fdce5"
+  },
+  {
+   "name": "game_83934.cht",
+   "game": "83934",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "ae0dd0ae28708b66f67ca2b80eeadc51e21aecf9607f8ab87fb5b5d826c85bc9"
+  },
+  {
+   "name": "game_83942.cht",
+   "game": "83942",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "ff80ede46eafced6624e78450b8199c0b748dbb162da210d82e4827f8bf1ee76"
+  },
+  {
+   "name": "game_83946.cht",
+   "game": "83946",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "3225732a3061f7c7f959553710c21fe929c6636e4ef051cdac3917e0c98b7f81"
+  },
+  {
+   "name": "game_83968.cht",
+   "game": "83968",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "ad40adf975091f13abc8e40595bf767bbbe45c9cd719fc1ae310df1b7128c906"
+  },
+  {
+   "name": "game_83979.cht",
+   "game": "83979",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "ce4bc62a1a3f9c36589b56f1366f2bdad7da0a928a2545787a1d081d397165c1"
+  },
+  {
+   "name": "game_83980.cht",
+   "game": "83980",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "53bdcdee52b17de51e6b16a4a507b37e487140120677f5de7aa8e997d5937bca"
+  },
+  {
+   "name": "game_83982.cht",
+   "game": "83982",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "6e804b72686346d695da54b8d11e8a8fe9a906dea5b3d01fac3f6e1859750a03"
+  },
+  {
+   "name": "game_83987.cht",
+   "game": "83987",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "3f0b2e75b64c6b7a64d56b321b88047afa513c1affa4547bae5a0a78ba1f9c03"
+  },
+  {
+   "name": "game_83990.cht",
+   "game": "83990",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "bfc5770b3d1d41e7a610f60d066c5ba0610d5b718fa06a06d3910b387e18188a"
+  },
+  {
+   "name": "game_83991.cht",
+   "game": "83991",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "86a751b19005daafd4d5b8f13518f8e7332bbb798e2284ec9e6f74026b398ddb"
+  },
+  {
+   "name": "game_83994.cht",
+   "game": "83994",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "a1cd2534a3e91dec03f30b9eced7118a1cd2f49f1d7c63a59a87c598c7418a71"
+  },
+  {
+   "name": "game_84000.cht",
+   "game": "84000",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "c4820b461c4bcc6d1084c604abed4ee3d78a469b92d5098d83990e733bf226b6"
+  },
+  {
+   "name": "game_84007.cht",
+   "game": "84007",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "f60e31a40030a0d31fe2daea30834cabd61059d501da79a1f6a2623707e3c47d"
+  },
+  {
+   "name": "game_84009.cht",
+   "game": "84009",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "63be9e6959ce05252ce46123f725eab422be3e8169874243d9b1d378a67e82b3"
+  },
+  {
+   "name": "game_84037.cht",
+   "game": "84037",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "8f689f4f3acdacd8da2476f8fab733a76681d555a368bdaf430240fb058ed31d"
+  },
+  {
+   "name": "game_84041.cht",
+   "game": "84041",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "0ccc04c2854391d93a95017904b6e5d465cc4546ebbce12b756f42c1cd8b5690"
+  },
+  {
+   "name": "game_84054.cht",
+   "game": "84054",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "918f22de772e2905b3240889a05358222ae2218d6a43dce1b88030c48bf0848f"
+  },
+  {
+   "name": "game_84063.cht",
+   "game": "84063",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "b785d62792e18effb567cd91fc94d2ce54338fe10d8eeba85a7a6495f3ce38cf"
+  },
+  {
+   "name": "game_84084.cht",
+   "game": "84084",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "3c3361107b65cba4b9ad35cb1307cb94ec94b06274bbf9028c60efa0675c691f"
+  },
+  {
+   "name": "game_84085.cht",
+   "game": "84085",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "0f05b5319e68d1b6a6dd2f59cc585440561f3f73e47a5598f6a64d10a1c80a40"
+  },
+  {
+   "name": "game_84086.cht",
+   "game": "84086",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "28670f13120987ecab48194a4d91134eb9cd5e665f6ead184ae01d5a750f851c"
+  },
+  {
+   "name": "game_84091.cht",
+   "game": "84091",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "11c44c20eb7559b9a019e73b14d9f9ba42127fafc11a28c2c19e374df2dc00d9"
+  },
+  {
+   "name": "game_84092.cht",
+   "game": "84092",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "9b52fe5ca966fd0f0c5e42c0e9320f1cc910d98be7236618d7c3462043501ecf"
+  },
+  {
+   "name": "game_84094.cht",
+   "game": "84094",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "416e08c899aebb438aac38fccb187618c2cb75a97a0b3462a8a7e484943b33df"
+  },
+  {
+   "name": "game_84095.cht",
+   "game": "84095",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "f310572c55d8176c2df310a9985195975d3da0b429640d4b51cca94dc5b2244e"
+  },
+  {
+   "name": "game_84098.cht",
+   "game": "84098",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "44042b6a1fedeeb82771154012b13dc890584598e89c02e15da9a99d22973805"
+  },
+  {
+   "name": "game_84099.cht",
+   "game": "84099",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "a3f5f4512efd33c364100991dfeff26c6d2c18cbb9d9fa7fc65636f49b5474db"
+  },
+  {
+   "name": "game_84104.cht",
+   "game": "84104",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "ba45aa2dd2ac627ae528bf685a906a728d0c6e62e1ded102b740f8df52f4c84f"
+  },
+  {
+   "name": "game_84119.cht",
+   "game": "84119",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "b55e312e04ea26621b0214a3c25b247d2618ba8384c485cfe527297f31e66c1c"
+  },
+  {
+   "name": "game_84120.cht",
+   "game": "84120",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "f13091a05b56bf554431675550df16a0faf7dda938d7f53a6bd93a531cc4bb2f"
+  },
+  {
+   "name": "game_84129.cht",
+   "game": "84129",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "f66929e1397a9a4997080699648849d8a1972d84dd656c07eb2ae87bfee142c0"
+  },
+  {
+   "name": "game_84130.cht",
+   "game": "84130",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "2c6ffbc70968337875cb7c7594d5734709fb336752e132179a9876e8857fe060"
+  },
+  {
+   "name": "game_84135.cht",
+   "game": "84135",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "103e0f8ee98a9d806bb3416381a95affb535c5bc11635afb657adb72396e8bdb"
+  },
+  {
+   "name": "game_84138.cht",
+   "game": "84138",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "dc2e7fc7a1c0a85aa567cae7b8951d3c24c5f7b326884d8c03317ce004a01bfb"
+  },
+  {
+   "name": "game_84139.cht",
+   "game": "84139",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "2e89e5fc04f529490fdda487f71c90a358d75e48f9c77c4ef09e6bc255021254"
+  },
+  {
+   "name": "game_84156.cht",
+   "game": "84156",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "c164d3af3af542c97e6843eedfaf7e9ab3dbdb2e7ab24c5df51beb1cde1d3c68"
+  },
+  {
+   "name": "game_84178.cht",
+   "game": "84178",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "b92a5ab29339597ff2be174add741b7cd776d42fca3fce14aaedee58d7b7c0e0"
+  },
+  {
+   "name": "game_84180.cht",
+   "game": "84180",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "464b9244734e723d0cd6cb5c2599b13c55ea035270c2ac5f4fadb37d9e434fb3"
+  },
+  {
+   "name": "game_84182.cht",
+   "game": "84182",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "b9ab82222b0d1cfc7cf15df5e04efac2a877eb8def58c21bd7db92b1bb33bbbb"
+  },
+  {
+   "name": "game_84183.cht",
+   "game": "84183",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "a45608ea6c773403791fe30789bfa66a67e091faff69b85bb5a5da418bcb0a3a"
+  },
+  {
+   "name": "game_84184.cht",
+   "game": "84184",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "221ce09f8e909393c7229ab9f836cba21739eeb3b3285af274404ce028cb0eb6"
+  },
+  {
+   "name": "game_84185.cht",
+   "game": "84185",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "c5b77040e71585963b8e8c9173614afb0846f3cdd7684fdf4fadd2c9804cbefa"
+  },
+  {
+   "name": "game_84186.cht",
+   "game": "84186",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "fcc2bc4f01da184798fd229acd15299817e9562beb17f5cd5e4612ee29539bbc"
+  },
+  {
+   "name": "game_84187.cht",
+   "game": "84187",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "d05b4e7081cb57f844671ba8db2bb116c84b72b00682d9283de67d3bca95d8d7"
+  },
+  {
+   "name": "game_84188.cht",
+   "game": "84188",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "a5e292eec18adcc70750c8f6196cf4204b5e8d2d898bae0846992108395fcac0"
+  },
+  {
+   "name": "game_84190.cht",
+   "game": "84190",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "9fe2022332d3d04a99a436d4c8bc96113e777724c10c253a7563a53e8606dd14"
+  },
+  {
+   "name": "game_84192.cht",
+   "game": "84192",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "ed10535cbedc24bd21faaac872d079ce8b839801d0b22d796b18045573dd93d4"
+  },
+  {
+   "name": "game_84194.cht",
+   "game": "84194",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "4b078a5df4a5adb6ca1558bfef9419aacc59bac5fa3363bc2b0672aa00fb4138"
+  },
+  {
+   "name": "game_84195.cht",
+   "game": "84195",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "f95120c6193517051cabed847aee9bbe60d03fb4550473b2f40b43a7116077bd"
+  },
+  {
+   "name": "game_84196.cht",
+   "game": "84196",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "c4384ba2a8d1ec9f0c36088b5eedf636dd3f386e21d2375ece28786a1e687b2b"
+  },
+  {
+   "name": "game_84197.cht",
+   "game": "84197",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "797f05a8170dc6775069372658876cd29c106c8de49222535ba2f3024cc4f730"
+  },
+  {
+   "name": "game_84199.cht",
+   "game": "84199",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "5706472e03a5c5db4ee42c1952be8d96e81a89f8736c0eea9e7d40d39eb5a068"
+  },
+  {
+   "name": "game_84203.cht",
+   "game": "84203",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "58221480bdce038dc70a05e530bb2f969d53fea47be4301dfb5fefe3abeafb91"
+  },
+  {
+   "name": "game_84204.cht",
+   "game": "84204",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "400b5840cf2f77ba50dc7b476e8315d7e3b18528227f224d82d38858c2d4a7ca"
+  },
+  {
+   "name": "game_84207.cht",
+   "game": "84207",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "15f43d3b68afeb0163175e282d47861cfb6ff9e92e59d313dc32125fb86d619c"
+  },
+  {
+   "name": "game_84208.cht",
+   "game": "84208",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "16878ba7e31c0f77608498f38d7cf38b705c41bc60a05f1a25f4443ded958edd"
+  },
+  {
+   "name": "game_84209.cht",
+   "game": "84209",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "f350ad916dec43f8edc50aa91483c4650416fc04e7fae9d722d18c5ae4f87f2d"
+  },
+  {
+   "name": "game_84210.cht",
+   "game": "84210",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "36afcaf600fd030e57ae9db1fa9f0ed801546ec954e9120c0b381a16b8e0ebc3"
+  },
+  {
+   "name": "game_84212.cht",
+   "game": "84212",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "3aaeff933b572b1090b9294f816b747587207eeef2b30bd0bc0178e0788bd561"
+  },
+  {
+   "name": "game_84213.cht",
+   "game": "84213",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "932d1c2a064aeed33fbfcbbed12a4f7ebd469bfe503d9b05ba8e4145b086f621"
+  },
+  {
+   "name": "game_84214.cht",
+   "game": "84214",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "db053c89ab85e148f17162a01452a3e2322dce11782e04fbf8cd4333be8c11f3"
+  },
+  {
+   "name": "game_84215.cht",
+   "game": "84215",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "b0b292627be317141e86e9a7075ee25adb31744f8303f4f3549aef85e701cb17"
+  },
+  {
+   "name": "game_84216.cht",
+   "game": "84216",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "6db9381b1f7eb755e9e417c811cbae06fbd98005f192422b92667b8cc5c416ab"
+  },
+  {
+   "name": "game_84217.cht",
+   "game": "84217",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "d56511ac99bd6be197406343e3982476d17073c2ce3f80b7f35de9daafcb480e"
+  },
+  {
+   "name": "game_84218.cht",
+   "game": "84218",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "70d283f4f49375c5625ae1e6b76586008e6cd7499e049b4ab39957c578acfd86"
+  },
+  {
+   "name": "game_84219.cht",
+   "game": "84219",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "4fd78719ae2a36a06aa9b870a2d7557a9f38fd59662f39f4fdc955ab89bbd5ab"
+  },
+  {
+   "name": "game_84220.cht",
+   "game": "84220",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "60b2577e9165ab1722c8940a15a7572beff900cc9a178ccdb99197c2a5027004"
+  },
+  {
+   "name": "game_84221.cht",
+   "game": "84221",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "53270ab076ffc0cc54a987761806861353a38573e8419a0a6e92b79abfe172c3"
+  },
+  {
+   "name": "game_84223.cht",
+   "game": "84223",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "969b698960b315475a86f1a264020876465bee374db2658a53946bb0d7c76f57"
+  },
+  {
+   "name": "game_84224.cht",
+   "game": "84224",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "dd0d9e26d40d207aa961547a11fdecfd32f4ed1ac7f6e7ade2335959393496ea"
+  },
+  {
+   "name": "game_84225.cht",
+   "game": "84225",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "948a0593fa482571cae59a075634592873ed801d6504ecbad4d54ee7c9a9d63e"
+  },
+  {
+   "name": "game_84226.cht",
+   "game": "84226",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "852bf804e58da006e38d150be9487f8ab3eb1b2b99889fcd72eff0ba9dd139df"
+  },
+  {
+   "name": "game_84227.cht",
+   "game": "84227",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "0ddc908c68bd1e54b03690b70053f46f84b7dc2588dd263c0578d071da5195c5"
+  },
+  {
+   "name": "game_84228.cht",
+   "game": "84228",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "13fe582c2ec22d800fe9708fbddf9865714e7d864e158ccad19c679f10b8e275"
+  },
+  {
+   "name": "game_84229.cht",
+   "game": "84229",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "eaf363a7e6c4ccc01724215a153e706ced7db30ca62c965379b77679bbfb4504"
+  },
+  {
+   "name": "game_84230.cht",
+   "game": "84230",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "d2c239e933f82ee1bc90449d3d1c94ce79b4084467e57ce4d38cd4d36a364387"
+  },
+  {
+   "name": "game_84231.cht",
+   "game": "84231",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "a5a198a262271c07715effd6f4dac9e522ad7c14e363933d220534bc43a60319"
+  },
+  {
+   "name": "game_84234.cht",
+   "game": "84234",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "712641365b87ba0caf9d412235bec32d0dfaf51e8d0243992b9f4c13908aeb7c"
+  },
+  {
+   "name": "game_84235.cht",
+   "game": "84235",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "9853bb6018802e4e4e8c3d45c06aadc369091fe1a90bf8cafd180acb8102d475"
+  },
+  {
+   "name": "game_84236.cht",
+   "game": "84236",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "8b56cfa54591cccec3586fb7964196ec7b6b3561433cf6ed8c1f3d3361a06ff1"
+  },
+  {
+   "name": "game_84237.cht",
+   "game": "84237",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "beb527d00716e9b089dc27cced4e8b102587bccac645ca776844e81af2211349"
+  },
+  {
+   "name": "game_84238.cht",
+   "game": "84238",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "377cb233465e47c4b2a7e2828ca640d0bb2d9de9b7f1b9df86b2031b90692700"
+  },
+  {
+   "name": "game_84239.cht",
+   "game": "84239",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "592298f8ead84fb9fe7b57616211e7f6b3270b1a94af8b32696cd6d12e3dda9b"
+  },
+  {
+   "name": "game_84241.cht",
+   "game": "84241",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "b85618f971e4110b1e514bb585a0b5137cdd339542d8317239743871f6d24054"
+  },
+  {
+   "name": "game_84242.cht",
+   "game": "84242",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "901be2ad4a8de0c75dbe462c7b8a9e8962800de90ab0b97abcafa1cbd2c0e168"
+  },
+  {
+   "name": "game_84243.cht",
+   "game": "84243",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "617d8803fa38d378bc4012d9549a4aca6f47f6e9b3788fc03abb0e7342723967"
+  },
+  {
+   "name": "game_84244.cht",
+   "game": "84244",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "1a8c7303d5a7b388fa0d40d070c621050b91cf632f4d430937eb01562108b0bb"
+  },
+  {
+   "name": "game_84245.cht",
+   "game": "84245",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "96fe7845a786d59788f3051b1def89157c84722689b9174648333a9a11320a1c"
+  },
+  {
+   "name": "game_84246.cht",
+   "game": "84246",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "935b3997de26c2fd6abc96ddd36e4cdd98da1e87c128d8492a98649809798b09"
+  },
+  {
+   "name": "game_84247.cht",
+   "game": "84247",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "106c7e4395ea01b3f3ba7d73646822e49d90a934aa8fdb5fba963de4f1cbc856"
+  },
+  {
+   "name": "game_84248.cht",
+   "game": "84248",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "fada0c23d1d86bc8b9bce0853ef1b2b37147eb8f0e1ab6a31fc3119d0addce74"
+  },
+  {
+   "name": "game_84249.cht",
+   "game": "84249",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "4a5704eba947fcfdb0d6297130f446e2b7bd0852d0e1c255a8bf6a86e5f67b10"
+  },
+  {
+   "name": "game_84251.cht",
+   "game": "84251",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "8bc5941386af1cd223c73a9f64906f41916e2c103c671c6667a3fc2f5fe21efa"
+  },
+  {
+   "name": "game_84252.cht",
+   "game": "84252",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "4ccc9fab2fef6ac5a9431ec78534b49c330b2b97c500e0e2413d0be99cc34dbf"
+  },
+  {
+   "name": "game_84253.cht",
+   "game": "84253",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "81578fc6883ea2739e1946232c333bdee51cce3465ecb5c21207fab00e3e5534"
+  },
+  {
+   "name": "game_84254.cht",
+   "game": "84254",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "320b18371cf3c487eca7cecba676b4122f78c352c5e386f0e3fbf7780b5827f1"
+  },
+  {
+   "name": "game_84256.cht",
+   "game": "84256",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "e42746a4f3441049fd80e053a98c56da826c25b76cbe8de55081180bda41dbf7"
+  },
+  {
+   "name": "game_84258.cht",
+   "game": "84258",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "e04688886c16ac522f3c6501655fdb84c8a7d1b2407f9deb01f838a1f3356ec4"
+  },
+  {
+   "name": "game_84259.cht",
+   "game": "84259",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "2bb022aebe0c4a1a3a58a743404b4eb45d05acee006f06aece2ea1c6a943684d"
+  },
+  {
+   "name": "game_84260.cht",
+   "game": "84260",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "9f421a29b924482a5397477c657e5861ab402c97035eef0f810ed3e5027f27b1"
+  },
+  {
+   "name": "game_84261.cht",
+   "game": "84261",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "ee532e6c0a5b3043cff020395ab7d691724380a6edbcb58111d174bed4af190a"
+  },
+  {
+   "name": "game_84262.cht",
+   "game": "84262",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "40af560f49c59f0f6aef83f243469b36738d81335bd1208f2e7531907e9d5d14"
+  },
+  {
+   "name": "game_84263.cht",
+   "game": "84263",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "6662f812d8c33fb5913d3c8adac67fd907cc36b59f68db7e9a1fecd762279d14"
+  },
+  {
+   "name": "game_84264.cht",
+   "game": "84264",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "b889571a23645dc4bd366e1ef7dc8509c535aa205f50b4e256cd43dc13067efd"
+  },
+  {
+   "name": "game_84265.cht",
+   "game": "84265",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "fc34d0d4809fe9a08a454c14abd0fa432742d3f9567c05125319213a647bc11c"
+  },
+  {
+   "name": "game_84267.cht",
+   "game": "84267",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "d4e6c76c8ca1560b91d40e099e0ad1acb2f92f8d1a9bf639c4ce2e72968afa7c"
+  },
+  {
+   "name": "game_84268.cht",
+   "game": "84268",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "5a03d89025b7480b415e4b3dbc958165df5f360eba6c4c332876cd17f6e5d4ad"
+  },
+  {
+   "name": "game_84270.cht",
+   "game": "84270",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "923f94cfafe8404cf6baaedde0945452dc7208f9e438a5af2c1040ea0610f684"
+  },
+  {
+   "name": "game_84271.cht",
+   "game": "84271",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "91e59fa2367688d6ec6f820ce1214bfcb7c38f98fe50514af8c81bbdbdd4122d"
+  },
+  {
+   "name": "game_84272.cht",
+   "game": "84272",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "48eac6353269c56639adfab0b1347bdd0a7b0612577289d776d47d9feb020ead"
+  },
+  {
+   "name": "game_84273.cht",
+   "game": "84273",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "65a0faf8e41e6a6d827e3ab24f4557981fe026ac571b670e47bd8491e34b6f15"
+  },
+  {
+   "name": "game_84277.cht",
+   "game": "84277",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "5a7969d20fa8062899e6891834ee3be4239de7dc0a5de25f68c727a124cfddf9"
+  },
+  {
+   "name": "game_84278.cht",
+   "game": "84278",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "db8ddf41b6d3c3d2f302d12eea59866bfe85feaf62befd53988682e4880727e7"
+  },
+  {
+   "name": "game_84279.cht",
+   "game": "84279",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "0f31bd16e656961e152c7e09c471c2ba180a0051357049890af4516b5124d3ef"
+  },
+  {
+   "name": "game_84280.cht",
+   "game": "84280",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "eb20fdbaea99303c76ff60ad268db69b6ba1e187d6e49046578450eed5585eb7"
+  },
+  {
+   "name": "game_84281.cht",
+   "game": "84281",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "1066e3184ec8bc99339fa12c6bff42a4a20b8401200f8ed3ee9a44e31ff361b0"
+  },
+  {
+   "name": "game_84282.cht",
+   "game": "84282",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "9a3dba54f3191240dd1eb045fdcd76bfd01f7ead81a056688ad0a1bf0a5faa2d"
+  },
+  {
+   "name": "game_84284.cht",
+   "game": "84284",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "b82989c900ec58422124f938cf9b4009914600a3cb8cbadfd29a8064bb57ecdc"
+  },
+  {
+   "name": "game_84285.cht",
+   "game": "84285",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "cb0dddeee6c7dd77a04187c3e49e772630a5789f3873cd74f25a6c2b79f247a6"
+  },
+  {
+   "name": "game_84286.cht",
+   "game": "84286",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "059643800cc8a218d1fe4635fbefd3e802887856ee9c6c5d6c190aa61ec6007f"
+  },
+  {
+   "name": "game_84287.cht",
+   "game": "84287",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "2d542cdd6545586ad3f876f63352cd19acfbec3f8dc985087a4516760ed9722e"
+  },
+  {
+   "name": "game_84288.cht",
+   "game": "84288",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "79fb7d0b39c94894b108141b36a4b803300ce2ab7dc8fb123a24d68d67e627b2"
+  },
+  {
+   "name": "game_84289.cht",
+   "game": "84289",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "f1aac7b279ebe8c09ac27f5b4af3406e67b39f40cb485b7576bdaa8e438e6a17"
+  },
+  {
+   "name": "game_84290.cht",
+   "game": "84290",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "6dbe0703189e40be4d4bcc1de081b2ef4288dd0abba103037665abd7f3c3bfc4"
+  },
+  {
+   "name": "game_84291.cht",
+   "game": "84291",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "b5f2bc20740dc9cf9475825c64b1832ece118637b0aed256b4c39504e25ab868"
+  },
+  {
+   "name": "game_84293.cht",
+   "game": "84293",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "3b1f96edced431f749e4dfcd516fac6f08e0405019eff9d2bfdd81bfe2327a2f"
+  },
+  {
+   "name": "game_84294.cht",
+   "game": "84294",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "66765c447e74cca36a35ea40171dd209963705570d4a31ddd846519abc080079"
+  },
+  {
+   "name": "game_84295.cht",
+   "game": "84295",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "1d98f6a20c2fe4ada904b08f11ee1c606b32886489acadc768a5074f4087b8c7"
+  },
+  {
+   "name": "game_84296.cht",
+   "game": "84296",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "9bbbffcc13cf3771eb0fc19ea7d9ea6eef034e538e5be3fdf202460f6f395561"
+  },
+  {
+   "name": "game_84297.cht",
+   "game": "84297",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "fa1af452a4093994bcd610deaf6d52a86d942063c6a6eb0e53488f6c54d5b050"
+  },
+  {
+   "name": "game_84299.cht",
+   "game": "84299",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "1d1e4d8ac1123e8211eaa92cd55f5a490789b5d437a2c7a301e5a735170c62db"
+  },
+  {
+   "name": "game_84300.cht",
+   "game": "84300",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "8a2d9bb8a37713502ebe688ce2fa84953961706cc2f2443173792add585e6438"
+  },
+  {
+   "name": "game_84301.cht",
+   "game": "84301",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "f16b5efdd154319722e63450c4fef59a9735e4183ac91d17b6165b6cb548ff3a"
+  },
+  {
+   "name": "game_84302.cht",
+   "game": "84302",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "d20364de772aceb62a71dbe83f28b96350513bc3737c35b1759823a3ba8a4719"
+  },
+  {
+   "name": "game_84303.cht",
+   "game": "84303",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "33c8f713a4a6a67b3a4d886e72c1854f2c9cf0c7c84f3ee01ee2773b67c7b46f"
+  },
+  {
+   "name": "game_84304.cht",
+   "game": "84304",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "f4af907ba40ba231f9125bed92b23ceea5dadd5738313506b6ee3f4903732fbd"
+  },
+  {
+   "name": "game_84305.cht",
+   "game": "84305",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "a8a28886db395e874b18caec6c975e303c8a2b988d38cf603139f49939a34dd0"
+  },
+  {
+   "name": "game_84306.cht",
+   "game": "84306",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "5a305fbee7ded2ae0a8723ce040459cca3502e9cdc39c291b63e0e051e437242"
+  },
+  {
+   "name": "game_84307.cht",
+   "game": "84307",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "4cdfd17af274ca1250622f28d2b2ace4063713ed58f3747adb1d10232dae9f4d"
+  },
+  {
+   "name": "game_84308.cht",
+   "game": "84308",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "082376fda301c93dc640a017cc92f9c7f1c29c96b2cc5074e3e4d8b2a56ea507"
+  },
+  {
+   "name": "game_84309.cht",
+   "game": "84309",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "3331820814ad751baa970a248cbd2922b4d2928414a46e9ac72daafe5c2f2e2d"
+  },
+  {
+   "name": "game_84311.cht",
+   "game": "84311",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "eed6c89bf8f2c48b333a8e950bffd94a344078a335fae0bab11a465d6a9f8de3"
+  },
+  {
+   "name": "game_84312.cht",
+   "game": "84312",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "6accccb4e9400211e07853f8afefd930ba3d3e3c04fc8dc98f8dc4069897414f"
+  },
+  {
+   "name": "game_84313.cht",
+   "game": "84313",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "a08ebc00ec9ab3b4f323fe75410776c2691ada32192f682c64309e1087cfb18b"
+  },
+  {
+   "name": "game_84315.cht",
+   "game": "84315",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "545d66c5219c96c5a0803c8afbdb0406d347051cea49d530c764b040188d5645"
+  },
+  {
+   "name": "game_84316.cht",
+   "game": "84316",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "b5f2bc20740dc9cf9475825c64b1832ece118637b0aed256b4c39504e25ab868"
+  },
+  {
+   "name": "game_84317.cht",
+   "game": "84317",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "b64935a181d80771ac93e479fc0227ec5dee5911f3b670069ec1f776af9d691d"
+  },
+  {
+   "name": "game_84318.cht",
+   "game": "84318",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "c46449d989db82b2ee5d3db8c9994e4f4d37307cc0282e4aa3424498ca20afaa"
+  },
+  {
+   "name": "game_84319.cht",
+   "game": "84319",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "744f4a5ad24c287d446f134c5f50d3281fd125665f5a4b4003470d0bd97c7e28"
+  },
+  {
+   "name": "game_84323.cht",
+   "game": "84323",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "0838477faec94d58fa8ff2e7fe5fefca975e1bbb6c6e9d62f9fd7cce92cf4dde"
+  },
+  {
+   "name": "game_84324.cht",
+   "game": "84324",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "0f31bd16e656961e152c7e09c471c2ba180a0051357049890af4516b5124d3ef"
+  },
+  {
+   "name": "game_84326.cht",
+   "game": "84326",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "c555d020c0b3c954376059c4a831eb94b558a185e0ad31542af7e4b55affec23"
+  },
+  {
+   "name": "game_84329.cht",
+   "game": "84329",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "8cddb7fe87100e9b82b5522189dcddb272ba6cd78607105f4b95d737ca6aef69"
+  },
+  {
+   "name": "game_84330.cht",
+   "game": "84330",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "89f1a4ce6e457569c98334b27a9ce7dfdfff38fddeb5aae2f833a97888439a92"
+  },
+  {
+   "name": "game_84331.cht",
+   "game": "84331",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "9128a259f7fc2f311dc0feb660b615b2aa8dbeb1291df04740ac9b0a64c185ff"
+  },
+  {
+   "name": "game_84332.cht",
+   "game": "84332",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "dfd641af4a77a30df661ad70ff703690941b3cf1d8b72211a42eb8648d896187"
+  },
+  {
+   "name": "game_84333.cht",
+   "game": "84333",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "33c8f713a4a6a67b3a4d886e72c1854f2c9cf0c7c84f3ee01ee2773b67c7b46f"
+  },
+  {
+   "name": "game_84334.cht",
+   "game": "84334",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "eb1d5c73afbc67e59c694b693e9303d491fca4b971ddae044a6b705887fbc960"
+  },
+  {
+   "name": "game_84337.cht",
+   "game": "84337",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "4b81c13085d392b8de99f0cfde7cdfc98bcd96c69fe673f8bf5b2ca5662d4187"
+  },
+  {
+   "name": "game_84338.cht",
+   "game": "84338",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "de699851a68349e8fa27ecdd9cd4bd0af6dd96b25c7c1ad404455277ac6b1933"
+  },
+  {
+   "name": "game_84339.cht",
+   "game": "84339",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "df42e993979fa66b479931784a00ec9a1182726a0becd6fed86a967fa6e34936"
+  },
+  {
+   "name": "game_84340.cht",
+   "game": "84340",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "905536cb6c48380e5b4b2ee95463a473a6134b9c1e50be069419dd111ee0cfb8"
+  },
+  {
+   "name": "game_84342.cht",
+   "game": "84342",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "f945834c84c4076d999cf25371e7467f36f09b190f3c458fe722b410ae8709cc"
+  },
+  {
+   "name": "game_84343.cht",
+   "game": "84343",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "ef34ad687139c1b8fbf827b57ac16db74cb7875d0e7820519909871eb43930f7"
+  },
+  {
+   "name": "game_84344.cht",
+   "game": "84344",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "33c8f713a4a6a67b3a4d886e72c1854f2c9cf0c7c84f3ee01ee2773b67c7b46f"
+  },
+  {
+   "name": "game_84346.cht",
+   "game": "84346",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "4191ca17dcd4ab93bbabe092e753c7c193e8bdb113a084d59bdbfc3266ce7d6c"
+  },
+  {
+   "name": "game_84349.cht",
+   "game": "84349",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "84bb673531d858e6bf1e3ebc22360386674c4cc1ae8ba8bdca33ba171aafec67"
+  },
+  {
+   "name": "game_84350.cht",
+   "game": "84350",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "a05627f83b5adc18b73a26339760771c6c50f794af3c58e02cb930a82c8a29b1"
+  },
+  {
+   "name": "game_84351.cht",
+   "game": "84351",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "decde1bfb501869674270d8aeb43e605fa67ddb48992a4dd897d625cfe9845ca"
+  },
+  {
+   "name": "game_84352.cht",
+   "game": "84352",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "5a7969d20fa8062899e6891834ee3be4239de7dc0a5de25f68c727a124cfddf9"
+  },
+  {
+   "name": "game_84353.cht",
+   "game": "84353",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "797f05a8170dc6775069372658876cd29c106c8de49222535ba2f3024cc4f730"
+  },
+  {
+   "name": "game_84354.cht",
+   "game": "84354",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "b5f2bc20740dc9cf9475825c64b1832ece118637b0aed256b4c39504e25ab868"
+  },
+  {
+   "name": "game_84355.cht",
+   "game": "84355",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "33c8f713a4a6a67b3a4d886e72c1854f2c9cf0c7c84f3ee01ee2773b67c7b46f"
+  },
+  {
+   "name": "game_84356.cht",
+   "game": "84356",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "70fb288879a7243e126df3260aedc3794218a8f334e73b873e87bfbb5b68ec75"
+  },
+  {
+   "name": "game_84357.cht",
+   "game": "84357",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "336d01cad7ceefb95ef4b1924225244a3bf7478438a323271121e6655b8434b2"
+  },
+  {
+   "name": "game_84359.cht",
+   "game": "84359",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "2144c28a104605470488e8eb6119301fd495f6d29f1ca7d48b296f6ef70eed6d"
+  },
+  {
+   "name": "game_84361.cht",
+   "game": "84361",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "22ae3518e3f9e899b1742c5785c7fefa77e682b1ec81694c4b86f91010978515"
+  },
+  {
+   "name": "game_84363.cht",
+   "game": "84363",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "3b39b23d5bf9c498c7f2fa13152843b03feb1b19d936853a2e986f1f0dbdab4a"
+  },
+  {
+   "name": "game_84367.cht",
+   "game": "84367",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "1d98f6a20c2fe4ada904b08f11ee1c606b32886489acadc768a5074f4087b8c7"
+  },
+  {
+   "name": "game_84368.cht",
+   "game": "84368",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "d65f28654554fa3bf3bcca246f398346e018d23eb209ef17002c84bbcba526ca"
+  },
+  {
+   "name": "game_84369.cht",
+   "game": "84369",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "6a09b546fad19143ce98a05dd6e318c0c61b219a2360ae8d5f2de4ea1842bfd8"
+  },
+  {
+   "name": "game_84370.cht",
+   "game": "84370",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "2462ee0b82e0a57397e50ccab2816850c1ba36344a83a0c8bcc1947c9a6d4ff6"
+  },
+  {
+   "name": "game_84371.cht",
+   "game": "84371",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "a663fc060a35002941bb33187ec4fb1e8b72067f510cc5bdebbf4907dd5462f6"
+  },
+  {
+   "name": "game_84373.cht",
+   "game": "84373",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "02eb4e6d49d82f22b0893f4dfb5cfab4504296c8e80f333c89dfe76b1a12cc9f"
+  },
+  {
+   "name": "game_84374.cht",
+   "game": "84374",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "6b7b926434b51c250cc8e3fc96255caa8b6bd68acacaf41b50b01e8f5df36403"
+  },
+  {
+   "name": "game_84375.cht",
+   "game": "84375",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "51786f5f8b45ad18030265d2229b5a7db0a34a6a6e923b20d2860eebf7d8d008"
+  },
+  {
+   "name": "game_84376.cht",
+   "game": "84376",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "07310132bfe11e5084511d9f893d27c6c53bc3b81bf9b449655ee4433e3a4386"
+  },
+  {
+   "name": "game_84377.cht",
+   "game": "84377",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "b92856737a4c8b51488a4619e66f20e163ae8f560865e9a236a91d183cf2f7e8"
+  },
+  {
+   "name": "game_84378.cht",
+   "game": "84378",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "e482050ec54ea71a244767a5d2a3d901e9bd2402d2bf03dcaf424090a6b6e6c6"
+  },
+  {
+   "name": "game_84379.cht",
+   "game": "84379",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "3678741489c9da95415c95c59b2034cc1564ca51bf78265bd5de2dfe2fbce555"
+  },
+  {
+   "name": "game_84380.cht",
+   "game": "84380",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "54b2ecc5d4b21d6405a7989b9bc74b022170d5ac565fed7074fb5b9186a07e73"
+  },
+  {
+   "name": "game_84381.cht",
+   "game": "84381",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "477ea7def139624ac10127fa622cfa39c6c7b9b5f3c13dc8570e73bd4c4344a9"
+  },
+  {
+   "name": "game_84384.cht",
+   "game": "84384",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "5cbc851c0c70bccc2f581e29e8009bfbb26f3d6c4e95563f52ea586aa17256ad"
+  },
+  {
+   "name": "game_84385.cht",
+   "game": "84385",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "9586057eaf024045f7eb685c1b3462885c5394681f9ecee986e242d72352b2e6"
+  },
+  {
+   "name": "game_84386.cht",
+   "game": "84386",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "b5f2bc20740dc9cf9475825c64b1832ece118637b0aed256b4c39504e25ab868"
+  },
+  {
+   "name": "game_84387.cht",
+   "game": "84387",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "3c7fd333ceb047229c60cbb9d522993b648b9e658950debca83e22b18fbf1037"
+  },
+  {
+   "name": "game_84388.cht",
+   "game": "84388",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "fb1e0438ef9ca21f8355428b5ff6f46f4f46766045fd0b713981387971b1f04d"
+  },
+  {
+   "name": "game_84389.cht",
+   "game": "84389",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "0905101ba34ee12c25d1eeeda64b66d1cdc92d9ac46ca1d5af1d25014004e5cd"
+  },
+  {
+   "name": "game_84390.cht",
+   "game": "84390",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "22b2e2b1a9c1de19a9f5da39fe290bdacff77c9ccb818a0897e4c3f9d59d1195"
+  },
+  {
+   "name": "game_84391.cht",
+   "game": "84391",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "b2d00804f94254f1b8a06eff8db3c41b0e1e7c5804bad01d1b0b37d78523f145"
+  },
+  {
+   "name": "game_84393.cht",
+   "game": "84393",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "30f153067edb44f6680a60e2f5a143467f0467f486f65df3b91d2218593196be"
+  },
+  {
+   "name": "game_84394.cht",
+   "game": "84394",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "08d362c0a15b33f89ccfdb58bf93fe738f134945449abc1130edd36678217361"
+  },
+  {
+   "name": "game_84396.cht",
+   "game": "84396",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "70869fac907df380603b25126c2a395546648d21d3ee65c91ed74bd4ab274e78"
+  },
+  {
+   "name": "game_84397.cht",
+   "game": "84397",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "bc0a4df33632f4e1c406bcb4adc8df4e5d54205c0b004b130d9af6d3accea991"
+  },
+  {
+   "name": "game_84398.cht",
+   "game": "84398",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "e1620fd57cfefc6fa6c09c66aed05bb0b126c2296e5195a9bb350872b9847714"
+  },
+  {
+   "name": "game_84402.cht",
+   "game": "84402",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "19b3330082902e21726fb269789206a46c8d9e32cfd15e5a0d9e2317832c2b1d"
+  },
+  {
+   "name": "game_84404.cht",
+   "game": "84404",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "31340633f497692899c0a9aef3118f49ed6f49ffb1bd0af86cd525fe923fcc6c"
+  },
+  {
+   "name": "game_84405.cht",
+   "game": "84405",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "c373f2a8ea7fe613c7920a67283be44eedfbb3058b0751769c0c4738fb45079b"
+  },
+  {
+   "name": "game_84407.cht",
+   "game": "84407",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "d632c7677cf33cd868754828653070e2b10706b413a0936b826003fb1a0f9d55"
+  },
+  {
+   "name": "game_84408.cht",
+   "game": "84408",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "c1c2470d3949332d06c9847660231cd01b68bce2094a6d29a133d0cef57a6de9"
+  },
+  {
+   "name": "game_84409.cht",
+   "game": "84409",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "e98c6333f3add912196e1d5fa9d38dfda3d2a1943ba6d49bb59cf8b1fc59fdbb"
+  },
+  {
+   "name": "game_84410.cht",
+   "game": "84410",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "fad241ccc407927f538bde133746df4e7f17a1bedec8cbee9d80f944e1bdf161"
+  },
+  {
+   "name": "game_84411.cht",
+   "game": "84411",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "64fda5c70b259865f699e02197a50aa054fb21fe7fa4a11b9278369135b4462d"
+  },
+  {
+   "name": "game_84413.cht",
+   "game": "84413",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "82c22878f52c6c401c1c151e442e44bf28927f4f47ac37442c5ce66a2e689b78"
+  },
+  {
+   "name": "game_84415.cht",
+   "game": "84415",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "d425a589efa37f055505f91f899921d8d6c3d9dd4ca53cb20769320dfd40b885"
+  },
+  {
+   "name": "game_84418.cht",
+   "game": "84418",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "0f31bd16e656961e152c7e09c471c2ba180a0051357049890af4516b5124d3ef"
+  },
+  {
+   "name": "game_84419.cht",
+   "game": "84419",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "2ab77fb8971a68f98ba22d2ef4decb5b679326068315814e9f0faa1f2325106b"
+  },
+  {
+   "name": "game_84420.cht",
+   "game": "84420",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "9264d5abf5a2914b36bdf5e63bec208266b01baa4227feaf9ca7e7eb9f978856"
+  },
+  {
+   "name": "game_84421.cht",
+   "game": "84421",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "6a36aeabc633cff301a03dfb2c2a3bf73ac7efaf4c9d00275e3284fb0bf8522e"
+  },
+  {
+   "name": "game_84422.cht",
+   "game": "84422",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "122f965292ada2e145b474267af116c4969edb81f00b3d7ddc5ecc3916869162"
+  },
+  {
+   "name": "game_84423.cht",
+   "game": "84423",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "0f31bd16e656961e152c7e09c471c2ba180a0051357049890af4516b5124d3ef"
+  },
+  {
+   "name": "game_84425.cht",
+   "game": "84425",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "b2767ee5a10ffbf431cf9a2a36d561c1d6cd3633a72344f8e543d8ab07d1e30b"
+  },
+  {
+   "name": "game_84426.cht",
+   "game": "84426",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "2ac6acfe668c8baf83608883a137e8bc6aabf730550890bc5664eba72d981e1b"
+  },
+  {
+   "name": "game_84427.cht",
+   "game": "84427",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "fcbd6fd08c4aa60825fa8b02149cb018dbbe5ed8ec4abb9838780124f3362a3a"
+  },
+  {
+   "name": "game_84430.cht",
+   "game": "84430",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "096b9eef14672e5f6d1305bf24d14bc4f424669cd334dc85bc205aa88db04039"
+  },
+  {
+   "name": "game_84431.cht",
+   "game": "84431",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "7ae570bb2dd9e7e36c66e8b6d6c10cfd3dd1a551a5880fada5429059bae45231"
+  },
+  {
+   "name": "game_84432.cht",
+   "game": "84432",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "a6881c4aa9c4bd09c3ca6e0f4cc1b15896a0bb40fb1faba91781fa37c32f8ce4"
+  },
+  {
+   "name": "game_84433.cht",
+   "game": "84433",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "a794c674e3b17f21aef4624ae5bc8069767b12301578ef558973f246d91fdce5"
+  },
+  {
+   "name": "game_84438.cht",
+   "game": "84438",
+   "url": "https://gamehacking.org/inc/sub.exportCodes.php",
+   "sha256": "67a9405c3798fdda8220dba342362f00da509ee8f442f5f1df387a49213260c5"
+  }
+ ]
+}

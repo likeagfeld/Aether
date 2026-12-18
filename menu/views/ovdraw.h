@@ -15,16 +15,18 @@ void om_ovdraw_hints(const om_remap *m);
 typedef struct {
     const om_pergame *g;                       /* the panel's game (edited in place by om_overlay_key_game) */
     const char *loader;                        /* its Loader value (loader.h om_loader_panel) */
+    const char *disc;                          /* its Disc value (2026-11-27: "Disc 1/2"; the row only with o->dn) */
     const char *pad_note;                      /* GAMES.DB's compat note (gamesdb.h om_gdb_compat), or
                                                  * NULL -- the panel's static OM_OGR_PAD row then falls back to
                                                  * "Default" (k_pg3[0], already in the UI pool: no new rodata) */
     uint8_t igr_def;                           /* om_igr_want's result for a Default In Game Reset (1 = on) */
-    uint8_t cheat_jhl;                         /* the loader resolves to JHL: "Needs CWX loader" */
+    uint8_t ch_notice;                         /* 0.2: cheatpak.h OM_CPN_* (the JHL room; user wording 2026-11-30) */
     uint8_t ch_ok, ch_on, ch_n;                /* 2026-11-25: the game's CHEATS.PAK record, counted (cheats.h
                                                  * om_cheats_count): ch_ok 1 = read (ch_n 0: no cheats), 0 = unknown */
 } om_ovgame;
 /* The game's name after "Launch Options", rasterized once when the panel opens (cut with a fade at the panel's edge) */
 void om_ovdraw_game_title(const char *title);
+extern const char om_ov_igr_note[];            /* 0.2: "In-game reset is off while cheats are on" (user wording) */
 /* kind: what to draw (the overlay may be sliding out after it closed); dx: the slide's x offset (0 = in place); vis:
  * 0..256, its fade (text LUTs); marquee: values wider than their box scroll (else they fade-clip); pg: the game panel
  * data (may be NULL for the other overlays). */

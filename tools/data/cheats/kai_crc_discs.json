@@ -1,0 +1,2035 @@
+{
+ "source": "IP.BIN System ID of the owner's own discs (Satiator card backup and retail rips), read 2026-11-27 with omsat.iphdr; only the discs whose Kai IP CRC (iphdr.kai_ip_crc) is in a Kai cheat table. No image data.",
+ "discs": [
+  {
+   "crc": "012CCE63",
+   "product": "MK-81216",
+   "version": "V1.001",
+   "area": "J",
+   "title": "SEGA TOURING CARCHAMPIONSHIP"
+  },
+  {
+   "crc": "012CCE63",
+   "product": "MK-81216",
+   "version": "V1.001",
+   "area": "U",
+   "title": "SEGA TOURING CARCHAMPIONSHIP"
+  },
+  {
+   "crc": "01C02429",
+   "product": "T-30401H",
+   "version": "V1.011",
+   "area": "J",
+   "title": "Three Dirty Dwarves"
+  },
+  {
+   "crc": "0215A5CA",
+   "product": "MK-81204V1",
+   "version": ".004",
+   "area": "UT",
+   "title": "Cyber Speedway"
+  },
+  {
+   "crc": "02506052",
+   "product": "T-8112H",
+   "version": "V1.001",
+   "area": "U",
+   "title": "WWF WRESTLEMANIA"
+  },
+  {
+   "crc": "03DCC776",
+   "product": "T-23502G",
+   "version": "V1.001",
+   "area": "J",
+   "title": "codeR"
+  },
+  {
+   "crc": "04769EB9",
+   "product": "T-23202G",
+   "version": "V1.000",
+   "area": "J",
+   "title": "DESUKURI"
+  },
+  {
+   "crc": "04ED5629",
+   "product": "T-12701H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "IRON STORM"
+  },
+  {
+   "crc": "0723F802",
+   "product": "MK-81036",
+   "version": "V1.000",
+   "area": "JTU",
+   "title": "CLOCKWORK KNIGHT Pepperouchau's Adventure 2"
+  },
+  {
+   "crc": "07427B91",
+   "product": "T-7502G",
+   "version": "V1.003",
+   "area": "J",
+   "title": "ZAP! SNOWBOARDING TRIX                                                                             For JAPAN"
+  },
+  {
+   "crc": "07A54764",
+   "product": "MK-81065",
+   "version": "V1.016",
+   "area": "UT",
+   "title": "The Lost World"
+  },
+  {
+   "crc": "092C8431",
+   "product": "T-12703H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "DRAGON FORCE"
+  },
+  {
+   "crc": "0C346254",
+   "product": "T-4302G",
+   "version": "V1.005",
+   "area": "J",
+   "title": "SS BLAZING TORNAOD"
+  },
+  {
+   "crc": "0D33133B",
+   "product": "T-3104G",
+   "version": "V1.009",
+   "area": "JT",
+   "title": "SAMURAI SPIRITS ZANKURO MUSOKEN"
+  },
+  {
+   "crc": "0D526937",
+   "product": "T-18506G",
+   "version": "V1.300",
+   "area": "J",
+   "title": "SIPPU MAHOU DAISAKUSEN"
+  },
+  {
+   "crc": "0D809348",
+   "product": "T-8106H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "D"
+  },
+  {
+   "crc": "0EC0E330",
+   "product": "T-14321G",
+   "version": "V1.000",
+   "area": "J",
+   "title": "SATURN BOMBERMAN FIGHT"
+  },
+  {
+   "crc": "0F2991A0",
+   "product": "T-16207H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "Double Switch SATURN"
+  },
+  {
+   "crc": "0F7555F6",
+   "product": "T-27904G",
+   "version": "V1.00",
+   "area": "J",
+   "title": "LUNAR SILVER STAR STORY MPEG"
+  },
+  {
+   "crc": "0FD00948",
+   "product": "MK-81103",
+   "version": "V1.026",
+   "area": "TU",
+   "title": "NBA ACTION      BASKETBALL"
+  },
+  {
+   "crc": "100326B3",
+   "product": "T-1106G",
+   "version": "V1.007",
+   "area": "JT",
+   "title": "PUZZLE BUBBLE 2X"
+  },
+  {
+   "crc": "10C0BEBB",
+   "product": "T-5704H",
+   "version": "V1.001",
+   "area": "U",
+   "title": "TETRIS_PLUS"
+  },
+  {
+   "crc": "1381DEDE",
+   "product": "T-19905G",
+   "version": "V1.001",
+   "area": "J",
+   "title": "BUBBLE SYMPHONY"
+  },
+  {
+   "crc": "15044BA0",
+   "product": "T-1233G",
+   "version": "V1.003",
+   "area": "J",
+   "title": "CAPCOM GENERATION VOL.2"
+  },
+  {
+   "crc": "163B0635",
+   "product": "T-4804G",
+   "version": "V1.004",
+   "area": "J",
+   "title": "TAROMARU"
+  },
+  {
+   "crc": "1680E63E",
+   "product": "T-4403G",
+   "version": "V1.001",
+   "area": "J",
+   "title": "STELLAR ASSAULT SS"
+  },
+  {
+   "crc": "1745AC85",
+   "product": "T-25503G",
+   "version": "V1.003",
+   "area": "J",
+   "title": "INITIAL D"
+  },
+  {
+   "crc": "195FF162",
+   "product": "T-16806G",
+   "version": "V1.001",
+   "area": "J",
+   "title": "CROWS THE BATTLE ACTION FOR SEGASATURN"
+  },
+  {
+   "crc": "19C5F6C4",
+   "product": "MK-81078",
+   "version": "V1.003",
+   "area": "UT",
+   "title": "LASTBRONX"
+  },
+  {
+   "crc": "1AC9354B",
+   "product": "T-8117H",
+   "version": "V1.001",
+   "area": "U",
+   "title": "DRAGON HEART FIRE AND STEEL"
+  },
+  {
+   "crc": "1B252423",
+   "product": "T-01304H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "CREATURE SHOCK"
+  },
+  {
+   "crc": "1B7B933B",
+   "product": "T-5024H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "MADDEN NFL '98"
+  },
+  {
+   "crc": "1B9EC465",
+   "product": "T-7008G",
+   "version": "V1.001",
+   "area": "JT",
+   "title": "GEKIRINDAN"
+  },
+  {
+   "crc": "1BEBB54A",
+   "product": "MK-81207",
+   "version": "V1.006",
+   "area": "UT",
+   "title": "SEGA RALLY CHAMPIONSHIP"
+  },
+  {
+   "crc": "1E29462A",
+   "product": "T-8807H",
+   "version": "V1.300",
+   "area": "U",
+   "title": "CRIMEWAVE"
+  },
+  {
+   "crc": "1F10B521",
+   "product": "T-4507G",
+   "version": "V1.002",
+   "area": "U",
+   "title": "GRANDIA"
+  },
+  {
+   "crc": "1F6BA19C",
+   "product": "T-5208G",
+   "version": "V1.002",
+   "area": "J",
+   "title": "SAVAKI"
+  },
+  {
+   "crc": "1F70384C",
+   "product": "MK-81042",
+   "version": "V1.000",
+   "area": "UTJ",
+   "title": "VIRTUAL-ON"
+  },
+  {
+   "crc": "211526D8",
+   "product": "MK-81051",
+   "version": "V1.003",
+   "area": "UT",
+   "title": "SKY TARGET"
+  },
+  {
+   "crc": "21E3C8F5",
+   "product": "T-3602G",
+   "version": "V1.004",
+   "area": "J",
+   "title": "GO GO GOAL"
+  },
+  {
+   "crc": "22A04DAC",
+   "product": "T-16104H",
+   "version": "V1.000",
+   "area": "UT",
+   "title": "INDEPENDENCE DAY"
+  },
+  {
+   "crc": "24797DED",
+   "product": "T-1215H",
+   "version": "V1.001",
+   "area": "U",
+   "title": "SUPER PUZZLE    FIGHTER 2 TURBO"
+  },
+  {
+   "crc": "24CE1617",
+   "product": "T-26106G",
+   "version": "V1.003",
+   "area": "J",
+   "title": "PULIRULA"
+  },
+  {
+   "crc": "25CC9F1B",
+   "product": "T-26402G",
+   "version": "V1.001",
+   "area": "J",
+   "title": "SONIC WINGS SPECIAL"
+  },
+  {
+   "crc": "264990EF",
+   "product": "MK-81062",
+   "version": "V1.000",
+   "area": "U",
+   "title": "Sonic 3D Blast"
+  },
+  {
+   "crc": "267BF1F7",
+   "product": "MK-81076",
+   "version": "V1.001",
+   "area": "JTU",
+   "title": "ENEMY ZERO"
+  },
+  {
+   "crc": "27AB3D21",
+   "product": "T-20402G",
+   "version": "V1.002",
+   "area": "J",
+   "title": "STRIKERS1945 2"
+  },
+  {
+   "crc": "281E7A0F",
+   "product": "T-26105G",
+   "version": "V1.010",
+   "area": "J",
+   "title": "WOLF FANG SS"
+  },
+  {
+   "crc": "288D3476",
+   "product": "MK-81014",
+   "version": "V1.005",
+   "area": "U",
+   "title": "VIRTUA FIGHTER 2"
+  },
+  {
+   "crc": "292D9C46",
+   "product": "T-1301G",
+   "version": "V1.000",
+   "area": "U",
+   "title": "DEFCON 5"
+  },
+  {
+   "crc": "2970F80F",
+   "product": "T-7015H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "HYPER 3D PINBALL"
+  },
+  {
+   "crc": "297FBB14",
+   "product": "T-20611G",
+   "version": "V1.003",
+   "area": "J",
+   "title": "SOKKO SEITOKAI"
+  },
+  {
+   "crc": "29F4AE68",
+   "product": "T-7605H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "HEIR OF ZENDOR"
+  },
+  {
+   "crc": "2A9D23E1",
+   "product": "T-13303G",
+   "version": "V1.300",
+   "area": "JTUBKAEL",
+   "title": "GUNDAM"
+  },
+  {
+   "crc": "2C2FA52E",
+   "product": "T-26413G",
+   "version": "V1.103",
+   "area": "J",
+   "title": "SUPER TEMPO"
+  },
+  {
+   "crc": "2C384BEA",
+   "product": "T-9514G",
+   "version": "V1.040",
+   "area": "JT",
+   "title": "SEXY-PARODIUS"
+  },
+  {
+   "crc": "2EF8C521",
+   "product": "T-14402G",
+   "version": "V1.01J",
+   "area": "J",
+   "title": "GUNBIRD"
+  },
+  {
+   "crc": "307A19A7",
+   "product": "T-9701H",
+   "version": "V1.006",
+   "area": "U",
+   "title": "ULTIMATE MORTAL KOMBAT 3"
+  },
+  {
+   "crc": "30AB8F2E",
+   "product": "MK-081066",
+   "version": "V1.019",
+   "area": "U",
+   "title": "QUAKE"
+  },
+  {
+   "crc": "319E6885",
+   "product": "T-6005H",
+   "version": "V1.02U",
+   "area": "U",
+   "title": "THE KING OF BOXING/CENTER RING BOXING"
+  },
+  {
+   "crc": "3226BDFC",
+   "product": "MK-81029V1",
+   "version": ".000",
+   "area": "JTU",
+   "title": "Battle Arena Toshinden Remix"
+  },
+  {
+   "crc": "32339CA4",
+   "product": "T-1236G",
+   "version": "V1.000",
+   "area": "J",
+   "title": "CAPCOM GENERATION VOL.5"
+  },
+  {
+   "crc": "33FEF8BE",
+   "product": "T-4308G",
+   "version": "V1.005",
+   "area": "J",
+   "title": "FIRE PROWRESTLING S 6MEN SCRAMBLE"
+  },
+  {
+   "crc": "34214649",
+   "product": "T-30603G",
+   "version": "V1.005",
+   "area": "J",
+   "title": "GVECTOR"
+  },
+  {
+   "crc": "34311362",
+   "product": "T-9520G",
+   "version": "V1.010",
+   "area": "JT",
+   "title": "SALAMANDER-DP"
+  },
+  {
+   "crc": "34340970",
+   "product": "T-1515G",
+   "version": "V1.000",
+   "area": "J",
+   "title": "WAKUWAKU7"
+  },
+  {
+   "crc": "3469D3B5",
+   "product": "MK-81073",
+   "version": "V1.004",
+   "area": "U",
+   "title": "FIGHTERS MEGAMIX"
+  },
+  {
+   "crc": "38696382",
+   "product": "T-9505H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "U:Bottom of the 9th/J:Bottom of the 9th - major league heroes -"
+  },
+  {
+   "crc": "3E679E3B",
+   "product": "T-25415H",
+   "version": "V1.001",
+   "area": "U",
+   "title": "COURIER CRISIS"
+  },
+  {
+   "crc": "3E6BF826",
+   "product": "T-5029H-50",
+   "version": "V1.000",
+   "area": "UJE",
+   "title": "CROC         LEGEND OF THE     GOBBOS"
+  },
+  {
+   "crc": "3ED06A64",
+   "product": "T-8108H",
+   "version": "V1.000",
+   "area": "J",
+   "title": "XMEN-COTA"
+  },
+  {
+   "crc": "3EEA5F1B",
+   "product": "T-29102G",
+   "version": "V1.000",
+   "area": "J",
+   "title": "SHIENRYU"
+  },
+  {
+   "crc": "3F9776B0",
+   "product": "T-1214H",
+   "version": "V1.001",
+   "area": "U",
+   "title": "MARVEL SUPER HEROES"
+  },
+  {
+   "crc": "408A50F8",
+   "product": "T-8106H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "D"
+  },
+  {
+   "crc": "40CF3DBC",
+   "product": "T-9527G",
+   "version": "V1.400",
+   "area": "J",
+   "title": "SOTN Translation by Knight0fDragon V1.021"
+  },
+  {
+   "crc": "42235210",
+   "product": "T-16207H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "Double Switch SATURN"
+  },
+  {
+   "crc": "42289998",
+   "product": "T-8138H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "FRANK THOMAS BIG HURT BASEBALL"
+  },
+  {
+   "crc": "4385C1D1",
+   "product": "T-14310G",
+   "version": "V1.001",
+   "area": "J",
+   "title": "BULK SLASH\u0000\u0000Translation by Bulk Slash English Localization Team Version 1.001"
+  },
+  {
+   "crc": "43D8E7D1",
+   "product": "T-11308H-5",
+   "version": "0 V1.0",
+   "area": "E",
+   "title": "WIPEOUT-2"
+  },
+  {
+   "crc": "449FF469",
+   "product": "T-4801H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "TIME WARNER INTERACTIVE'S V.R. VIRTUA RACING    TIME WARNER INTERACTIVE'S V.R. VIRTUA RACING"
+  },
+  {
+   "crc": "45CBB721",
+   "product": "MK-81001",
+   "version": "V1.034",
+   "area": "UT",
+   "title": "GHEN WAR"
+  },
+  {
+   "crc": "45E969EB",
+   "product": "T-31601G",
+   "version": "V1.003",
+   "area": "J",
+   "title": "ZERO DIVIDE     THE FINAL CONFLICT"
+  },
+  {
+   "crc": "461A5AEE",
+   "product": "T-7905H",
+   "version": "V1.003",
+   "area": "U",
+   "title": "INCREDIBLEHULK2A"
+  },
+  {
+   "crc": "46CFEEC4",
+   "product": "T-15911H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "SOLAR ECLIPSE"
+  },
+  {
+   "crc": "47285108",
+   "product": "T-5021H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "BATTLESTATIONS"
+  },
+  {
+   "crc": "478AFB1B",
+   "product": "T-1245G",
+   "version": "V1.000",
+   "area": "J",
+   "title": "DUNGEONS AND DRAGONS COLLECTION"
+  },
+  {
+   "crc": "488C816C",
+   "product": "T-15001G",
+   "version": "V1.002",
+   "area": "J",
+   "title": "PRETTY FIGHTER X"
+  },
+  {
+   "crc": "498EA675",
+   "product": "T-5009H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "THE NEED FOR SPEED"
+  },
+  {
+   "crc": "4B76A510",
+   "product": "T-8111H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "COLLEGE SLAM"
+  },
+  {
+   "crc": "4B972F4C",
+   "product": "12512H",
+   "version": "V1.003",
+   "area": "U",
+   "title": "CASPER"
+  },
+  {
+   "crc": "4C4822CC",
+   "product": "T-31503G",
+   "version": "V1.007",
+   "area": "J",
+   "title": "FALCOM CLASSICS"
+  },
+  {
+   "crc": "4C548A26",
+   "product": "T-1810G",
+   "version": "V1.003",
+   "area": "J",
+   "title": "BLAST WIND"
+  },
+  {
+   "crc": "4CA247B1",
+   "product": "T-26109G",
+   "version": "V1.001",
+   "area": "J",
+   "title": "GUNFRONTIER"
+  },
+  {
+   "crc": "4F5A979D",
+   "product": "T-4507G",
+   "version": "V1.004",
+   "area": "U",
+   "title": "GRANDIA"
+  },
+  {
+   "crc": "4FF4431B",
+   "product": "T-5714G",
+   "version": "V1.003",
+   "area": "J",
+   "title": "GT24"
+  },
+  {
+   "crc": "519B8987",
+   "product": "T-3105G",
+   "version": "V1.004",
+   "area": "J",
+   "title": "REAL BOUT"
+  },
+  {
+   "crc": "51A050BC",
+   "product": "T-1311G",
+   "version": "V1.001",
+   "area": "J",
+   "title": "SKULLFANG"
+  },
+  {
+   "crc": "53383C4C",
+   "product": "T-17701G",
+   "version": "V1.000",
+   "area": "TUBK",
+   "title": "RAYMAN"
+  },
+  {
+   "crc": "55B85C92",
+   "product": "T-8123H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "DARIUS GAIDEN"
+  },
+  {
+   "crc": "55DEE15D",
+   "product": "SF3TRANS",
+   "version": "V24",
+   "area": "JTUBKAEL",
+   "title": "SHINING FORCE 3 SCENARIO 2      TRANSLATION     VERSION 24      SF3TRANS.SHININGFORCECENTRAL.COM"
+  },
+  {
+   "crc": "562FE793",
+   "product": "T-01304H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "CREATURE SHOCK"
+  },
+  {
+   "crc": "569AD48E",
+   "product": "MK-81043",
+   "version": "V1.000",
+   "area": "UJT",
+   "title": "VIRTUA COP2"
+  },
+  {
+   "crc": "57FF09E0",
+   "product": "GS-9138",
+   "version": "V1.000",
+   "area": "JT",
+   "title": "HANAGUMI TAISEN COLUMNS"
+  },
+  {
+   "crc": "5814C315",
+   "product": "T-5712G",
+   "version": "V1.003",
+   "area": "J",
+   "title": "GAME TENGOKU"
+  },
+  {
+   "crc": "5A7A7C7C",
+   "product": "T-9513G",
+   "version": "V1.040",
+   "area": "JT",
+   "title": "VS041           JIKKYO PARODIUS"
+  },
+  {
+   "crc": "5ACA1B5E",
+   "product": "T-1808G",
+   "version": "V1.003",
+   "area": "J",
+   "title": "THUNDER FORCE   GOLD PACK 2"
+  },
+  {
+   "crc": "5B514C47",
+   "product": "T-3108G",
+   "version": "V1.001",
+   "area": "J",
+   "title": "KOF '96"
+  },
+  {
+   "crc": "5B6F7303",
+   "product": "T-13302G",
+   "version": "V1.025",
+   "area": "JT",
+   "title": "DRAGON BALL Z SHINBUTOHDEN"
+  },
+  {
+   "crc": "6002BFCF",
+   "product": "MK-81127",
+   "version": "V1.006",
+   "area": "U",
+   "title": "WORLD SERIES    BASEBALL 98"
+  },
+  {
+   "crc": "60FF306F",
+   "product": "MK-81041",
+   "version": "V2.000",
+   "area": "U",
+   "title": "FIGHTING VIPERS"
+  },
+  {
+   "crc": "625F7D1C",
+   "product": "T-14407G",
+   "version": "V1.01J",
+   "area": "J",
+   "title": "STRIKERS 1945   �������� 1945"
+  },
+  {
+   "crc": "637FA8C2",
+   "product": "T-2501G",
+   "version": "V1.003",
+   "area": "J",
+   "title": "JUUSOUKIHEI LEYNOS2"
+  },
+  {
+   "crc": "63E2EF1C",
+   "product": "T-18007H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "MASS DESTRUCTION"
+  },
+  {
+   "crc": "6567A55B",
+   "product": "T-10314G",
+   "version": "V1.004",
+   "area": "J",
+   "title": "CHOROQ PARK     FOR JAPAN"
+  },
+  {
+   "crc": "66E8EAEF",
+   "product": "T-10002H",
+   "version": "V1.004",
+   "area": "U",
+   "title": "ROBO PIT"
+  },
+  {
+   "crc": "675D996C",
+   "product": "GS-9100",
+   "version": "V1.001",
+   "area": "U",
+   "title": "DAYTONA USA CIRCUIT EDITION"
+  },
+  {
+   "crc": "675D996C",
+   "product": "GS-9100",
+   "version": "V1.001",
+   "area": "J",
+   "title": "DAYTONA USA CIRCUIT EDITION"
+  },
+  {
+   "crc": "68F072A4",
+   "product": "T-28902G",
+   "version": "V1.001",
+   "area": "J",
+   "title": "GOIKENMUYO"
+  },
+  {
+   "crc": "6A091AD6",
+   "product": "T-8137H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "BATTLE MONSTERS"
+  },
+  {
+   "crc": "6A2A0DE4",
+   "product": "T-8135H",
+   "version": "V1.001",
+   "area": "U",
+   "title": "STAR FIGHTER"
+  },
+  {
+   "crc": "6B713247",
+   "product": "MK-81076",
+   "version": "V1.001",
+   "area": "JTU",
+   "title": "ENEMY ZERO"
+  },
+  {
+   "crc": "6C0C55BF",
+   "product": "T-2301H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "SHINOBI LEGIONS"
+  },
+  {
+   "crc": "6C3EAE18",
+   "product": "T-9509G",
+   "version": "V2.000",
+   "area": "JT",
+   "title": "GRADIUS-DP"
+  },
+  {
+   "crc": "6CDA073F",
+   "product": "T-12706H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "MAGIC KNIGHT RAYEARTH"
+  },
+  {
+   "crc": "6D56A3BD",
+   "product": "T-26107G",
+   "version": "V1.002",
+   "area": "J",
+   "title": "WONDER3"
+  },
+  {
+   "crc": "6D8690AA",
+   "product": "T-8105H",
+   "version": "V1.003",
+   "area": "U",
+   "title": "STREETFIGHTER THE MOVIE"
+  },
+  {
+   "crc": "7022B030",
+   "product": "T-1245G",
+   "version": "V1.000",
+   "area": "J",
+   "title": "DUNGEONS AND DRAGONS COLLECTION"
+  },
+  {
+   "crc": "715FAC8F",
+   "product": "T-5010H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "MADDEN NFL '97"
+  },
+  {
+   "crc": "716CAEA1",
+   "product": "T-1807G",
+   "version": "V1.001",
+   "area": "J",
+   "title": "THUNDER FORCE   GOLD PACK 1"
+  },
+  {
+   "crc": "7171AD75",
+   "product": "T-9906G",
+   "version": "V1.001",
+   "area": "J",
+   "title": "COTTON-BOOMERANG"
+  },
+  {
+   "crc": "71AC1220",
+   "product": "T-1217G",
+   "version": "V1.002",
+   "area": "J",
+   "title": "CYBER BOTS"
+  },
+  {
+   "crc": "72B1599C",
+   "product": "T-13203H",
+   "version": "V1.000",
+   "area": "",
+   "title": "EARTHWORM JIM 2                                 EARTHWORM JIM 2"
+  },
+  {
+   "crc": "72DFD5BC",
+   "product": "MK-81206",
+   "version": "V1.000",
+   "area": "U",
+   "title": "F1 Challenge"
+  },
+  {
+   "crc": "74FD602A",
+   "product": "MK-81213",
+   "version": "V1.001",
+   "area": "J",
+   "title": "DAYTONA USA CHAMPIONSHIP CIRCUIT EDITION"
+  },
+  {
+   "crc": "7521366B",
+   "product": "T-8104H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "ROBOTICA"
+  },
+  {
+   "crc": "75AE18DC",
+   "product": "T-1229G",
+   "version": "V1.000",
+   "area": "J",
+   "title": "VAMPIRE SAVIOR"
+  },
+  {
+   "crc": "76068D4B",
+   "product": "T-5008H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "ROAD RASH"
+  },
+  {
+   "crc": "76EA65F3",
+   "product": "T-4804H",
+   "version": "V1.000",
+   "area": "UBL",
+   "title": "LAST GLADIATORS DIGITAL PINBALL LAST GLADIATORS DIGITAL PINBALL"
+  },
+  {
+   "crc": "78A37A80",
+   "product": "T-8103H",
+   "version": "V1.000",
+   "area": "J",
+   "title": "MORTAL KOMBAT II"
+  },
+  {
+   "crc": "78E31C74",
+   "product": "T-25406H",
+   "version": "V1.002",
+   "area": "U",
+   "title": "HEXEN"
+  },
+  {
+   "crc": "79E6695D",
+   "product": "T-9509H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "CRYPT KILLER"
+  },
+  {
+   "crc": "7AF9F484",
+   "product": "T-10627G",
+   "version": "V1.000",
+   "area": "J",
+   "title": "BATTLE GAREGGA"
+  },
+  {
+   "crc": "7B379F4D",
+   "product": "T-29401H",
+   "version": "V1.200",
+   "area": "U",
+   "title": "ALONE IN THE DARK ONE EYED JACK S REVENGE"
+  },
+  {
+   "crc": "7BB40402",
+   "product": "T-8124H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "CROW CITY OF ANGELS"
+  },
+  {
+   "crc": "7BBD23CD",
+   "product": "T-8136H",
+   "version": "V1.001",
+   "area": "U",
+   "title": "NFL QUARTERBACK CLUB '97"
+  },
+  {
+   "crc": "7BE0A7E7",
+   "product": "MK-81210",
+   "version": "V1.001",
+   "area": "UJT",
+   "title": "MANX TT SUPER BIKE"
+  },
+  {
+   "crc": "7E385629",
+   "product": "MK-81128",
+   "version": "V1.000",
+   "area": "U",
+   "title": "STEEP SLOPE SLIDERS"
+  },
+  {
+   "crc": "7F609B4A",
+   "product": "T-8132H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "BUST-A-MOVE2"
+  },
+  {
+   "crc": "7FB51251",
+   "product": "T-1504H",
+   "version": "V1.002",
+   "area": "U",
+   "title": "GALAXY FIGHT                                    GALAXY FIGHT"
+  },
+  {
+   "crc": "7FD48ABA",
+   "product": "T-13306G",
+   "version": "V1.000",
+   "area": "J",
+   "title": "MOBILE SUIT GUNDAM SIDE STORY1 A SHUDDER OF THE BLUE"
+  },
+  {
+   "crc": "7FD52F78",
+   "product": "T-5001H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "THEME PARK"
+  },
+  {
+   "crc": "822E43EE",
+   "product": "T-14419G",
+   "version": "V1.002",
+   "area": "J",
+   "title": "DODONPACHI"
+  },
+  {
+   "crc": "824E24AB",
+   "product": "T-8107H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "REVOLUTION X"
+  },
+  {
+   "crc": "83D1F4D1",
+   "product": "T-5013H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "SOVIET STRIKE"
+  },
+  {
+   "crc": "83F07D29",
+   "product": "T-7027H",
+   "version": "V1.002",
+   "area": "U",
+   "title": "BLACKDAWN"
+  },
+  {
+   "crc": "851EF5D4",
+   "product": "MK-81049",
+   "version": "V1.001",
+   "area": "  U",
+   "title": "VF. KIDS"
+  },
+  {
+   "crc": "8595D448",
+   "product": "T-1221H",
+   "version": "V1.002",
+   "area": "U",
+   "title": "RESIDENT EVIL"
+  },
+  {
+   "crc": "85F3D4AD",
+   "product": "T-21901G V",
+   "version": "1.001",
+   "area": "J",
+   "title": "THE YAKYUUKEN   SPECIAL KONYA HA12 KAISEN"
+  },
+  {
+   "crc": "8866B5BF",
+   "product": "T-12516H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "TEMPEST 2000"
+  },
+  {
+   "crc": "88F8E176",
+   "product": "MK-81023",
+   "version": "V0.003",
+   "area": "U",
+   "title": "VIRTUA FIGHTER REMIX"
+  },
+  {
+   "crc": "89C06C34",
+   "product": "T-9515H-50",
+   "version": "V1.000",
+   "area": "E",
+   "title": "WHIZZ"
+  },
+  {
+   "crc": "8A6C5983",
+   "product": "T-13205H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "POWER SLAVE"
+  },
+  {
+   "crc": "8AD50592",
+   "product": "T-12522H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "NORSE BY NORSE WEST                                             NORSE BY NORSE WEST"
+  },
+  {
+   "crc": "8D86B508",
+   "product": "T-6008H-50",
+   "version": "V1.000",
+   "area": "E",
+   "title": "KEIO2"
+  },
+  {
+   "crc": "8DD25C78",
+   "product": "T-1809G",
+   "version": "V1.001",
+   "area": "J",
+   "title": "HYPER DUEL"
+  },
+  {
+   "crc": "8E9C2A17",
+   "product": "MK-81009",
+   "version": "V1.001",
+   "area": "J",
+   "title": "PANZER DRAGOON"
+  },
+  {
+   "crc": "8F09D3CF",
+   "product": "MK-81105",
+   "version": "V1.002",
+   "area": "UT",
+   "title": "SEGA            INTERNATIONAL   VICTORY GOAL"
+  },
+  {
+   "crc": "9015A95B",
+   "product": "T-3121G",
+   "version": "V1.001",
+   "area": "J",
+   "title": "KOF '97"
+  },
+  {
+   "crc": "90DEE600",
+   "product": "T-9707H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "MAXIMUM FORCE"
+  },
+  {
+   "crc": "91FE2DDB",
+   "product": "T-1219H",
+   "version": "V1.001",
+   "area": "U",
+   "title": "MEGAMAN X4"
+  },
+  {
+   "crc": "92DC0FF6",
+   "product": "SF3TRANS",
+   "version": "V24",
+   "area": "JTUBKAEL",
+   "title": "SHINING FORCE 3 SCENARIO 1      TRANSLATION     VERSION 24      SF3TRANS.SHININGFORCECENTRAL.COM"
+  },
+  {
+   "crc": "93936BC6",
+   "product": "T-20605G",
+   "version": "V1.001",
+   "area": "J",
+   "title": "BATSUGUN"
+  },
+  {
+   "crc": "93ABA2C0",
+   "product": "T-1305H",
+   "version": "V1.002",
+   "area": "U",
+   "title": "U:DARK LEGEND                                   J:SUIKO ENBU"
+  },
+  {
+   "crc": "93D256D9",
+   "product": "T-14410G",
+   "version": "V1.002",
+   "area": "J",
+   "title": "SENGOKU BLADE"
+  },
+  {
+   "crc": "941C2B8A",
+   "product": "T-7028H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "COMMAND AND CONQUER"
+  },
+  {
+   "crc": "953E426A",
+   "product": "T-10301G",
+   "version": "V1.000",
+   "area": "J",
+   "title": "STEAMGEAR MASH"
+  },
+  {
+   "crc": "9948EB1E",
+   "product": "T-19902G",
+   "version": "V1.000",
+   "area": "J",
+   "title": "METAL BLACK"
+  },
+  {
+   "crc": "9B81AAA6",
+   "product": "T-9528G",
+   "version": "V1.000",
+   "area": "J",
+   "title": "F-STRIKER-98"
+  },
+  {
+   "crc": "9C5BFF7D",
+   "product": "MK-81015",
+   "version": "V1.001",
+   "area": "TU",
+   "title": "VIRTUA COP"
+  },
+  {
+   "crc": "9D113D75",
+   "product": "T-15914H",
+   "version": "V1.001",
+   "area": "U",
+   "title": "PANDEMONIUM"
+  },
+  {
+   "crc": "9DA6EC9B",
+   "product": "MK-81804",
+   "version": "V1.001",
+   "area": "E",
+   "title": "DEEP FEAR"
+  },
+  {
+   "crc": "9DAE316D",
+   "product": "MK-81800",
+   "version": "V1.000",
+   "area": "U",
+   "title": "SONIC R"
+  },
+  {
+   "crc": "9E64CC7E",
+   "product": "MK-81306",
+   "version": "V1.003",
+   "area": "U",
+   "title": "SHINING THE HOLYARK"
+  },
+  {
+   "crc": "A05A95C6",
+   "product": "T-16607G",
+   "version": "V1.002",
+   "area": "J",
+   "title": "JUNGLE-RHYTHM"
+  },
+  {
+   "crc": "A0E3F30A",
+   "product": "T-10001G",
+   "version": "V1.000",
+   "area": "U",
+   "title": "IN THE HUNT"
+  },
+  {
+   "crc": "A10B4DF7",
+   "product": "T-23403G",
+   "version": "V1.000",
+   "area": "J",
+   "title": "MACROSS"
+  },
+  {
+   "crc": "A1157693",
+   "product": "T-8109H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "NFL QUARTERBACK CLUB '96"
+  },
+  {
+   "crc": "A1AF6C0D",
+   "product": "MK-81019",
+   "version": "V1.003",
+   "area": "",
+   "title": "ASTAL"
+  },
+  {
+   "crc": "A1F046FB",
+   "product": "SF3TRANS",
+   "version": "V24",
+   "area": "JTUBKAEL",
+   "title": "SHINING FORCE 3 SCENARIO 3      TRANSLATION     VERSION 24      SF3TRANS.SHININGFORCECENTRAL.COM"
+  },
+  {
+   "crc": "A2376375",
+   "product": "T-16201H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "Corpse Killer SATURN"
+  },
+  {
+   "crc": "A2DF6DC6",
+   "product": "T-8150H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "ALLSTAR_BASEBALL_97"
+  },
+  {
+   "crc": "A2E1832A",
+   "product": "T-13312G",
+   "version": "V1.000",
+   "area": "J",
+   "title": "MOBILE SUIT GUNDAM SIDE STORY3 THE JUDGEMENT"
+  },
+  {
+   "crc": "A38FB6FB",
+   "product": "MK-81113",
+   "version": "V1.001",
+   "area": "U",
+   "title": "World Series    BASEBALL 2"
+  },
+  {
+   "crc": "A500469A",
+   "product": "T-38202G",
+   "version": "V1.002",
+   "area": "J",
+   "title": "ELANDOREE"
+  },
+  {
+   "crc": "A553D7D5",
+   "product": "MK-81202",
+   "version": "V1.000",
+   "area": "UTJ",
+   "title": "HANGON GP"
+  },
+  {
+   "crc": "A5765910",
+   "product": "T-159028H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "SLAM'N JAM 96"
+  },
+  {
+   "crc": "A663EE1E",
+   "product": "T-3116G",
+   "version": "V1.001",
+   "area": "J",
+   "title": "SAMURAI SPIRITS AMAKUSA KOURIN"
+  },
+  {
+   "crc": "A7770EC4",
+   "product": "T-15908H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "OFF-WORLD INTERCEPTOR EXTREME"
+  },
+  {
+   "crc": "A7EF666A",
+   "product": "T-4802G",
+   "version": "V1.000",
+   "area": "JU",
+   "title": "RACE DRIVIN'"
+  },
+  {
+   "crc": "A9B920CA",
+   "product": "T-27901G",
+   "version": "V1.05",
+   "area": "J",
+   "title": "LUNAR SILVER STAR STORY"
+  },
+  {
+   "crc": "AA66CCAA",
+   "product": "T-2502G",
+   "version": "V1.000",
+   "area": "J",
+   "title": "LANGRISSER_3"
+  },
+  {
+   "crc": "AAC284A9",
+   "product": "T-16708G",
+   "version": "V1.003",
+   "area": "U",
+   "title": "Asuka120pct BurningFest. Limited"
+  },
+  {
+   "crc": "AAC284A9",
+   "product": "T-16708G",
+   "version": "V1.003",
+   "area": "J",
+   "title": "Asuka120pct BurningFest. Limited"
+  },
+  {
+   "crc": "ABAD4D58",
+   "product": "MK-81076",
+   "version": "V1.001",
+   "area": "JTU",
+   "title": "ENEMY ZERO"
+  },
+  {
+   "crc": "ADC02AF5",
+   "product": "T-1521G",
+   "version": "V1.001",
+   "area": "J",
+   "title": "ASTRA SUPERSTARS"
+  },
+  {
+   "crc": "AE0C9BA3",
+   "product": "T-31103H",
+   "version": "V1.001",
+   "area": "U",
+   "title": "BUST-A-MOVE 3"
+  },
+  {
+   "crc": "B1D030A6",
+   "product": "T-7909H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "JOHNNY BAZOOKATONE"
+  },
+  {
+   "crc": "B331A956",
+   "product": "T-5703H",
+   "version": "V1.001",
+   "area": "U",
+   "title": "DOUBLE HEADER"
+  },
+  {
+   "crc": "B3519B59",
+   "product": "MK-81035",
+   "version": "V1.002",
+   "area": "UT",
+   "title": "GUARDIANHEROES"
+  },
+  {
+   "crc": "B3724BA9",
+   "product": "MK-81109",
+   "version": "V1.003",
+   "area": "U",
+   "title": "World Series     BASEBALL"
+  },
+  {
+   "crc": "B3F0DF48",
+   "product": "T-1208H",
+   "version": "V1.001",
+   "area": "U",
+   "title": "NIGHT WARRIORS"
+  },
+  {
+   "crc": "B43740BC",
+   "product": "T-7901H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "SHELLSHOCK"
+  },
+  {
+   "crc": "B5C8A38A",
+   "product": "MK-81020",
+   "version": "V1.000",
+   "area": "JTU",
+   "title": "NiGHTS"
+  },
+  {
+   "crc": "B5D365F6",
+   "product": "GS-9003",
+   "version": "V1.000",
+   "area": "JT",
+   "title": "GALE RACER"
+  },
+  {
+   "crc": "B5DC6279",
+   "product": "T-1216H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "MEGAMAN 8"
+  },
+  {
+   "crc": "B5F68795",
+   "product": "T-8126H",
+   "version": "V1.001",
+   "area": "U",
+   "title": "WWF IN YOUR HOUSE"
+  },
+  {
+   "crc": "B65C8C21",
+   "product": "T-14310G",
+   "version": "V1.001",
+   "area": "J",
+   "title": "BULK SLASH"
+  },
+  {
+   "crc": "B83C60E6",
+   "product": "T-14306G",
+   "version": "V1.000",
+   "area": "J",
+   "title": "Willy Wombat"
+  },
+  {
+   "crc": "B947C345",
+   "product": "T-3603G",
+   "version": "V1.002",
+   "area": "J",
+   "title": "DEAD OR ALIVE"
+  },
+  {
+   "crc": "BBC934E4",
+   "product": "GS-9184",
+   "version": "V1.006",
+   "area": "UE",
+   "title": "DRAGON FORCE 2"
+  },
+  {
+   "crc": "BC2265B4",
+   "product": "MK-81300",
+   "version": "V1.000",
+   "area": "U",
+   "title": "MYSTARIA"
+  },
+  {
+   "crc": "BC6E7697",
+   "product": "MK-81076",
+   "version": "V1.001",
+   "area": "JTU",
+   "title": "ENEMY ZERO"
+  },
+  {
+   "crc": "BE6673E2",
+   "product": "T-8116H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "GALACTIC ATTACK"
+  },
+  {
+   "crc": "BF907B7C",
+   "product": "T-25405H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "DOOM"
+  },
+  {
+   "crc": "C15AD50E",
+   "product": "T-26409G",
+   "version": "V1.000",
+   "area": "J",
+   "title": "LAYER SECTION 2"
+  },
+  {
+   "crc": "C5A519B5",
+   "product": "MK-81002",
+   "version": "V1.072",
+   "area": "U",
+   "title": "NHL ALL-STAR       HOCKEY"
+  },
+  {
+   "crc": "C5B3CE07",
+   "product": "T-14418G",
+   "version": "V1.004",
+   "area": "J",
+   "title": "Princess Crown"
+  },
+  {
+   "crc": "C8A4C37E",
+   "product": "MK-81054",
+   "version": "V1.000",
+   "area": "U",
+   "title": "TOUSHINDEN URA"
+  },
+  {
+   "crc": "CA057D1D",
+   "product": "T-13301G",
+   "version": "V1.000",
+   "area": "J",
+   "title": "SLAM DUNK"
+  },
+  {
+   "crc": "CB90B761",
+   "product": "MK-81046",
+   "version": "V1.01",
+   "area": "U",
+   "title": "GUNGRIFFON - THE EURASIAN CONFLICT -"
+  },
+  {
+   "crc": "CC1EDF8A",
+   "product": "T-5014H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "CRUSADER"
+  },
+  {
+   "crc": "CC82BD93",
+   "product": "T-5002H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "HIOCTANE"
+  },
+  {
+   "crc": "CCB64BF0",
+   "product": "T-16103H",
+   "version": "V1.000",
+   "area": "TUK",
+   "title": "Die Hard Trilogy"
+  },
+  {
+   "crc": "CD9A16A2",
+   "product": "T-32902G",
+   "version": "V1.002",
+   "area": "J",
+   "title": "RADIANT S.G"
+  },
+  {
+   "crc": "CE9A6D2E",
+   "product": "T-9904G",
+   "version": "V1.001",
+   "area": "J",
+   "title": "COTTON2"
+  },
+  {
+   "crc": "CEE79F31",
+   "product": "T-1207G",
+   "version": "V1.001",
+   "area": "J",
+   "title": "TENCHI WO KURAU 2 SEKIHEKI NO TATAKAI"
+  },
+  {
+   "crc": "D0AC2F2B",
+   "product": "MK-81804",
+   "version": "V1.001",
+   "area": "E",
+   "title": "DEEP FEAR"
+  },
+  {
+   "crc": "D1BDBCD2",
+   "product": "T-5022H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "DARK LIGHT      CONFLICT"
+  },
+  {
+   "crc": "D258E0A4",
+   "product": "T-15909H50",
+   "version": "V1.000",
+   "area": "U",
+   "title": "THE HORDE                                                       THE HORDE"
+  },
+  {
+   "crc": "D43A442E",
+   "product": "MK-81282",
+   "version": "V1.000",
+   "area": "E",
+   "title": "FORMULA KARTS"
+  },
+  {
+   "crc": "D487CFAE",
+   "product": "T-12508H",
+   "version": "V1.000",
+   "area": "TU",
+   "title": "CYBERIA"
+  },
+  {
+   "crc": "D57C66D3",
+   "product": "T-2004G",
+   "version": "V1.000",
+   "area": "J",
+   "title": "LUPIN3RD THE SOP"
+  },
+  {
+   "crc": "D57C66D3",
+   "product": "T-2004G",
+   "version": "V1.000",
+   "area": "",
+   "title": "LUPIN3RD THE SOP"
+  },
+  {
+   "crc": "D6B54222",
+   "product": "T-12519H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "LOADED"
+  },
+  {
+   "crc": "D81D9034",
+   "product": "T-8119H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "IRONMAN_XO"
+  },
+  {
+   "crc": "D824F027",
+   "product": "T-2302H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "CRITICOM"
+  },
+  {
+   "crc": "D8A40401",
+   "product": "T-1811G",
+   "version": "V1.002",
+   "area": "J",
+   "title": "THUNDER FORCE V"
+  },
+  {
+   "crc": "D916E83A",
+   "product": "T-7028H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "COMMAND AND CONQUER"
+  },
+  {
+   "crc": "DAB5C673",
+   "product": "MK-81079",
+   "version": "V1.004",
+   "area": "U",
+   "title": "SONIC JAM"
+  },
+  {
+   "crc": "DB8DDA2E",
+   "product": "T-7910H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "TOMB RAIDER"
+  },
+  {
+   "crc": "DD679FAC",
+   "product": "T-9704H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "MK TRILOGY"
+  },
+  {
+   "crc": "DDB17767",
+   "product": "T-9705H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "AREA 51"
+  },
+  {
+   "crc": "DDDBA901",
+   "product": "T-3111G",
+   "version": "V1.005",
+   "area": "J",
+   "title": "METAL SLUG"
+  },
+  {
+   "crc": "DDFF352A",
+   "product": "T-3102G",
+   "version": "V1.000",
+   "area": "JT",
+   "title": "GAROU_DENSETSU_3"
+  },
+  {
+   "crc": "DE2C639F",
+   "product": "T-1226G",
+   "version": "V1.002",
+   "area": "J",
+   "title": "X-MEN VS STREET FIGHTER"
+  },
+  {
+   "crc": "DE6A05FA",
+   "product": "T-12517H",
+   "version": "V1.002",
+   "area": "U",
+   "title": "VR SOCCER"
+  },
+  {
+   "crc": "DED89569",
+   "product": "T-14410G",
+   "version": "V1.002",
+   "area": "J",
+   "title": "SENGOKU BLADE"
+  },
+  {
+   "crc": "DFB9DF99",
+   "product": "MK-81045",
+   "version": "V1.000",
+   "area": "UTJ",
+   "title": "GOLDEN AXE THE DUEL"
+  },
+  {
+   "crc": "DFE92628",
+   "product": "MK-81024",
+   "version": "V1.001",
+   "area": "JUT",
+   "title": "WING ARMS"
+  },
+  {
+   "crc": "E0321B27",
+   "product": "T-7025H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "Gridrunner"
+  },
+  {
+   "crc": "E326B848",
+   "product": "T-9505G",
+   "version": "V1.001",
+   "area": "JT",
+   "title": "TWINBEE-YAHHO-DX"
+  },
+  {
+   "crc": "E34703CC",
+   "product": "MK-81067",
+   "version": "V1.001",
+   "area": "UJT",
+   "title": "Christmas NiGHTS"
+  },
+  {
+   "crc": "E5171009",
+   "product": "T-8114-H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "RISE 2 RESURRECTION"
+  },
+  {
+   "crc": "E747C8CC",
+   "product": "MK-81304",
+   "version": "V1.000",
+   "area": "JTU",
+   "title": "DARK SAVIOR"
+  },
+  {
+   "crc": "EAD3D0DF",
+   "product": "MK-81302",
+   "version": "V1.002",
+   "area": "JTU",
+   "title": "THE LEGEND OF     OASIS"
+  },
+  {
+   "crc": "EB3D9AE3",
+   "product": "T-3113G",
+   "version": "V1.003",
+   "area": "J",
+   "title": "SHINOHKEN"
+  },
+  {
+   "crc": "EC018E47",
+   "product": "T-23403G",
+   "version": "V1.000",
+   "area": "J",
+   "title": "MACROSS"
+  },
+  {
+   "crc": "EC3E2E90",
+   "product": "T-1302H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "MINNESOTA FATS  POOL LEGEND"
+  },
+  {
+   "crc": "EE08BD07",
+   "product": "MK-81200",
+   "version": "V1.000",
+   "area": "BKUT",
+   "title": "DAYTONA USA"
+  },
+  {
+   "crc": "EE2848F0",
+   "product": "T-1238G",
+   "version": "V1.000",
+   "area": "J",
+   "title": "MARVEL SUPER HEROES VS. STREET FIGHTER"
+  },
+  {
+   "crc": "EF260C8E",
+   "product": "T-13301H",
+   "version": "V1.000",
+   "area": "E",
+   "title": "DRAGON BALL Z LA GRANDE LEGENDE DES BOULES DE CRISTAL"
+  },
+  {
+   "crc": "EF3DA0C5",
+   "product": "T-16201H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "Corpse Killer SATURN"
+  },
+  {
+   "crc": "EFD118D1",
+   "product": "MK-81802",
+   "version": "V1.000",
+   "area": "U",
+   "title": "THE HOUSE OF THE DEAD"
+  },
+  {
+   "crc": "F1E74210",
+   "product": "T-14423G",
+   "version": "V1.000",
+   "area": "J",
+   "title": "SOLDIVIDE"
+  },
+  {
+   "crc": "F2D5D0D7",
+   "product": "MK-81057",
+   "version": "V1.001",
+   "area": "U",
+   "title": "DIE HARD ARCADE"
+  },
+  {
+   "crc": "F45D22A5",
+   "product": "T-19903G",
+   "version": "V1.002",
+   "area": "J",
+   "title": "ELEVATOR ACTION RETURNS"
+  },
+  {
+   "crc": "F5D1D1E6",
+   "product": "T-10610G",
+   "version": "V1.001",
+   "area": "J",
+   "title": "RABBIT"
+  },
+  {
+   "crc": "F711ACE6",
+   "product": "T-7601H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "Romance of The Three Kingdoms IV Wall of Fire"
+  },
+  {
+   "crc": "F81A1C88",
+   "product": "T-14411G",
+   "version": "V1.001",
+   "area": "J",
+   "title": "GROOVE ON FIGHT"
+  },
+  {
+   "crc": "F90BA277",
+   "product": "T-7029H-50",
+   "version": "V1.000",
+   "area": "E",
+   "title": "J:ROCKMAN X3    U:MEGAMAN X3    E:MEGAMAN X3"
+  },
+  {
+   "crc": "F911F2C1",
+   "product": "T-12601H",
+   "version": "V1.401",
+   "area": "U",
+   "title": "SimCity2000                                     SimCity2000"
+  },
+  {
+   "crc": "F9EEEC17",
+   "product": "T-14412G",
+   "version": "V1.001",
+   "area": "J",
+   "title": "Touge KING The Spirits 2"
+  },
+  {
+   "crc": "F9FC4674",
+   "product": "T-5006H",
+   "version": "V1.000",
+   "area": "U",
+   "title": "MAGIC CARPET"
+  },
+  {
+   "crc": "FA3BD53A",
+   "product": "T-32502G",
+   "version": "V1.001",
+   "area": "J",
+   "title": "SS STEAM-HEART'S"
+  },
+  {
+   "crc": "FBC2D1F3",
+   "product": "MK-81803",
+   "version": "V1.001",
+   "area": "",
+   "title": "BURNING RANGERS"
+  },
+  {
+   "crc": "FC8B824D",
+   "product": "T-31503G",
+   "version": "V1.015",
+   "area": "J",
+   "title": "FALCOM CLASSICS"
+  },
+  {
+   "crc": "FCADF75F",
+   "product": "T-12705H",
+   "version": "V1.100",
+   "area": "U",
+   "title": "ALBERT ODYSSEY"
+  },
+  {
+   "crc": "FE32AF68",
+   "product": "MK-81040",
+   "version": "V1.000",
+   "area": "U",
+   "title": "BUG TOO!"
+  },
+  {
+   "crc": "FEE13CFB",
+   "product": "T-6802G",
+   "version": "V1.003",
+   "area": "J",
+   "title": "SAND R"
+  },
+  {
+   "crc": "FFF6EE97",
+   "product": "T-4511G",
+   "version": "V1.001",
+   "area": "J",
+   "title": "GUNGRIFFON 2"
+  }
+ ]
+}

@@ -17,8 +17,10 @@ enum { OM_OVR_THEME, OM_OVR_CLOCK, OM_OVR_MUSIC, OM_OVR_SFX, OM_OVR_ANIM, OM_OVR
 /* The per-game panel's rows (A on a game). Launch is row 0, so A on a game opens straight onto "start it now"; a
  * second A there returns OM_OV_LAUNCH. Pad is a static note. Manage saves and Cheats hand off to LAUNCHER.BIN on A.
  * RESET ("Reset to defaults") asks twice, then deletes the game's section. */
-enum { OM_OGR_LAUNCH, OM_OGR_LOADER, OM_OGR_SAVES, OM_OGR_SLOT, OM_OGR_SAVEMGR, OM_OGR_CHEATS, OM_OGR_IGR, OM_OGR_PAD,
-       OM_OGR_RESET, OM_OGR_COUNT };
+/* DISC (2026-11-27): a multi-disc game's disc to start (om_overlay_game_discs); a single-disc game's panel has no such
+ * row, its rows below Launch one up (om_ogr maps the panel's row to its OM_OGR_*) */
+enum { OM_OGR_LAUNCH, OM_OGR_DISC, OM_OGR_LOADER, OM_OGR_SAVES, OM_OGR_SLOT, OM_OGR_SAVEMGR, OM_OGR_CHEATS, OM_OGR_IGR,
+       OM_OGR_PAD, OM_OGR_RESET, OM_OGR_COUNT };
 enum { OM_OVP_MAIN, OM_OVP_CONTROLS };      /* the settings overlay's two pages */
 /* The Controls page: every action but OM_ACT_INFO (user decision 2026-11-23: C does nothing on the game list, so its
  * row is gone; pad_info stays in the table, which is always a permutation, and holds the spare button), then
@@ -40,8 +42,11 @@ static inline uint8_t om_ovc_act(uint16_t row) { return (uint8_t)(row < OM_ACT_I
 #define OM_OV_ABOUT   8192  /* Settings > About was chosen (A or Right): the caller opens its popup (menu/pop/pabout.h) */
 #define OM_OV_LAUNCH  16384 /* the per-game panel's Launch row was chosen (A): the caller starts the game now */
 #define OM_OV_CHEATS  32768 /* A on the panel's Cheats row: the caller hands off to the cheat editor */
-typedef struct { uint8_t kind, rcur, dirty, page, armed, defs; uint16_t row, top, count; int16_t genre; uint16_t ngenre,
-                 theme, ntheme; } om_overlay;
+typedef struct { uint8_t kind, rcur, dirty, page, armed, defs, dn, dsel; uint16_t row, top, count; int16_t genre;
+                 uint16_t ngenre, theme, ntheme; } om_overlay;   /* dn, dsel: the Disc row's choices and choice */
+static inline uint16_t om_ogr(const om_overlay *o, uint16_t row) { return (uint16_t)(!o->dn && row >= OM_OGR_DISC ? row + 1 : row); }
+/* the game panel's rows: every one with a Disc row, one fewer without */
+static inline uint16_t om_ogr_rows(const om_overlay *o) { return (uint16_t)(o->dn ? OM_OGR_COUNT : OM_OGR_COUNT - 1); }
 /* 2026-11-25 (user: "shouldn't it just be on and off?"): the game panel's Saves and Cheats rows show On or Off -- with
  * no choice of the game's own, the global setting's value, dimmed -- and Left/Right (A on Saves) flips the shown value
  * into the game's own choice. OM_PG_DEFAULT stays the stored "no choice" (PERGAME.INI unchanged); only Reset to
@@ -55,6 +60,9 @@ int om_overlay_key(om_overlay *o, uint16_t keys, om_settings *s);
  * Reset to defaults asks twice (rcur = armed; any move disarms); the second A clears g->id[0] (delete the section) and
  * closes. */
 void om_overlay_open_game(om_overlay *o, om_pergame *g);
+/* after om_overlay_open_game: n (2..) discs to choose from, sel the shown one; n < 2: no Disc row. A game with no id
+ * gets Launch and Disc (nothing remembered) */
+void om_overlay_game_discs(om_overlay *o, const om_pergame *g, uint8_t n, uint8_t sel);
 int om_overlay_key_game(om_overlay *o, uint16_t keys, om_pergame *g);
 /* the held keys (OM_K_*) each frame the panel is open: A arms only once released (hardware report on 3c64908) */
 void om_overlay_game_held(om_overlay *o, uint16_t held);

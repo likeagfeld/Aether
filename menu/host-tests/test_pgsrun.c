@@ -25,6 +25,7 @@
 #include "bupfile.h"
 #include "pgsrun.h"
 #include "pgsbak.h"
+#include "uifont.h"
 #include "pgsbak.h"
 /* 1: the launcher's mode -- names from /aether and option A forced on (pgsrun.h env.rel, env.deep); 0: the fallback,
  * absolute names (test_pgsrun_abs.c builds this file so) */
@@ -1996,7 +1997,23 @@ int main(void)
     wipe(); setup_a();
     fake_bram_unformat = 1;
     CHECK_INT(run(&k_scen[0], &r), 0);
-    CHECK_STR(r.notice, "CONSOLE SAVE MEMORY NOT FORMATTED - SAVES SKIPPED");
+    CHECK_STR(r.notice, OM_PGS_UNFORMAT_NOTICE);
+    {   /* it fits both screens: wrapped at a space into two lines of the loading screen's text column (lseq.c notice,
+         * lscreen.h OM_LS_W = 166 px, the small face), and on the text screen (40 columns) row 1 ends at a space */
+        char a[OM_PGS_NOTICE], b[OM_PGS_NOTICE];
+        size_t k, cut = 0;
+        strcpy(a, OM_PGS_UNFORMAT_NOTICE);
+        b[0] = 0;
+        for (k = 1; a[k]; k++) {
+            char c = a[k];
+            a[k] = 0;
+            if (c == ' ' && om_uf_width(&om_face_small, a) <= 166) cut = k;
+            a[k] = c;
+        }
+        if (om_uf_width(&om_face_small, a) > 166 && cut) { strcpy(b, a + cut + 1); a[cut] = 0; }
+        CHECK(om_uf_width(&om_face_small, a) <= 166 && om_uf_width(&om_face_small, b) <= 166);
+        CHECK(strlen(OM_PGS_UNFORMAT_NOTICE) <= 80u && OM_PGS_UNFORMAT_NOTICE[39] == ' ');
+    }
     CHECK_INT(fake_mut_n, 0);
 
     /* a resume names itself on the step screen, then the launch asked for next (another game) runs after it */

@@ -1,0 +1,775 @@
+{
+ "source": "libretro-database (https://github.com/libretro/libretro-database), cht/Sega - Saturn: RetroArch cheat files of public Action Replay codes, CC-BY-SA-4.0; fetched by omsat.archeats, not vendored",
+ "commit": "f89f09cbe13f9f7863ecf20d0ebf2c5ce53be029",
+ "dir": "cht/Sega - Saturn",
+ "files": [
+  {
+   "name": "Akumajou Dracula X - Gekka no Yasoukyoku (Japan) (2M).cht",
+   "sha256": "0ebef5851196ee233daa893f1a6785d3de5b3cb8001c7c15b6aad016d1ff2728"
+  },
+  {
+   "name": "Albert Odyssey - Legend of Eldean (USA).cht",
+   "sha256": "c46cb22cff4a44d021e5eec52bd0791a8d2ab8825a85b10ae0a5b239baebb782"
+  },
+  {
+   "name": "Alien Trilogy (USA).cht",
+   "sha256": "36a57ba75d95b0e95afaee2e367f9f72934e7129f2abe8d6aadfc9756aba4ffb"
+  },
+  {
+   "name": "All-Star Baseball '97 Featuring Frank Thomas (USA).cht",
+   "sha256": "61de86bd0d0872a3097e410a7ab0dcaaea0e7d14f9543b88db0c7eb42bafc230"
+  },
+  {
+   "name": "Alone in the Dark - One-Eyed Jack's Revenge (USA).cht",
+   "sha256": "959cafa310305fc9120e558111bdbdfe2971c47278ec30906400691740d323e9"
+  },
+  {
+   "name": "Andretti Racing (USA).cht",
+   "sha256": "971155813bbc0cfdd1cc0bc7593b496b92c786e639e9f829c9d958aee2ce35f9"
+  },
+  {
+   "name": "Arcade's Greatest Hits (USA).cht",
+   "sha256": "c46cb22cff4a44d021e5eec52bd0791a8d2ab8825a85b10ae0a5b239baebb782"
+  },
+  {
+   "name": "Area 51 (USA).cht",
+   "sha256": "b18603ede03c80713cfc76dff079e60b6f322fe980eb9e2cd9984f097d598254"
+  },
+  {
+   "name": "Astal (USA).cht",
+   "sha256": "5500b7516146da8ee8cd7516f1e4ff71f251ef2524a5b23bf1910ad31f5c9dd8"
+  },
+  {
+   "name": "Bases Loaded '96 - Double Header (USA).cht",
+   "sha256": "897275f048f1b8de5d7e172d3e03fee8236866779144d915c0e1670b748ca0c9"
+  },
+  {
+   "name": "Battle Arena Toshinden Remix (USA).cht",
+   "sha256": "2278ce84b3bf5f4ef4a2c1cef2ff73d788b2bfa29bf12ccbae3107abdc83320a"
+  },
+  {
+   "name": "Battle Arena Toshinden URA - Ultimate Revenge Attack (USA).cht",
+   "sha256": "168a246f6956a8e636ef13758e4a3740a0a3927ac10e288369e3dc301542c51f"
+  },
+  {
+   "name": "Battle Monsters (Europe).cht",
+   "sha256": "37ad3877ee23b0c068852cf8a63016fa2b4237a9cc65a3cfbbfd8807b9b14921"
+  },
+  {
+   "name": "Battle Stations (USA).cht",
+   "sha256": "8eb4a9cb562db1f69f8a633d0f166ab88e14fef012f122144a4449397db8e6e5"
+  },
+  {
+   "name": "Black Dawn (USA).cht",
+   "sha256": "cf31943dfbc09224b2e229ba727880266639ed74738f16c0fbc9dfdeaad1f6d5"
+  },
+  {
+   "name": "Blam! Machinehead (USA).cht",
+   "sha256": "ea46430d8cc3bc4e8f121c96f3a4068c2f1d8fccc5e0ef1de60190e24a8d33b7"
+  },
+  {
+   "name": "Bottom of the 9th (USA).cht",
+   "sha256": "fa16979b9cbd1ff5b018a4f33f73201ee289db3f3a651b25e4df701281ec0793"
+  },
+  {
+   "name": "Bubble Bobble also featuring Rainbow Islands (USA).cht",
+   "sha256": "8951de6d32bd1b7438d648e254abeb9296c1a7fe07c4eac1a8bdcc637c03d258"
+  },
+  {
+   "name": "Bug Too! (USA).cht",
+   "sha256": "aeb559295754d9b12523a4045d679b8fc38684f2fd58c3c06fb11effbea7938e"
+  },
+  {
+   "name": "Bug! (Europe).cht",
+   "sha256": "30824a14034614d05ffcd3554dd30946a8b011670658ad068c8f67754b593f06"
+  },
+  {
+   "name": "Bug! (USA).cht",
+   "sha256": "30824a14034614d05ffcd3554dd30946a8b011670658ad068c8f67754b593f06"
+  },
+  {
+   "name": "Burning Rangers (USA).cht",
+   "sha256": "7f6a4c43842388137727411986fc5dc379b3a4f8910f1156f57ab7fca4b5fe91"
+  },
+  {
+   "name": "Bust-A-Move 3 (USA).cht",
+   "sha256": "fda8e01a877a76c52deefa0c22a0e5d04e2ef8444fde1d96569cbfb15e8e7eca"
+  },
+  {
+   "name": "Casper (USA).cht",
+   "sha256": "e9707dce8229bebb7ec8c6563cc920bff4306b594eda50116f8815a716c84a1e"
+  },
+  {
+   "name": "Center Ring Boxing (USA).cht",
+   "sha256": "43402a1751f2268f2e69ea8a248952a2cf739b7926eb6c307179ec117829ed05"
+  },
+  {
+   "name": "Christmas Nights into Dreams... (Europe).cht",
+   "sha256": "e568229e1d1c4b6dc881d018a9ca16df91ed0730f207594384845895971709bb"
+  },
+  {
+   "name": "Clockwork Knight - Pepperouchau's Adventure (USA) (7S).cht",
+   "sha256": "99bbb83451cf69bd38e5d446ae15b5976188e52801f73a4de16a580404b0a34f"
+  },
+  {
+   "name": "Clockwork Knight 2 - Pepperouchau's Adventure (USA, Brazil).cht",
+   "sha256": "054f30317729e535316227a42ce6075edcfcf0963096b7d78131a6f6ced8725d"
+  },
+  {
+   "name": "College Slam (USA).cht",
+   "sha256": "016cce68157ce8c7016287b205b8c9801e66f649b0b45daa4d4055dab95a431c"
+  },
+  {
+   "name": "Congo - The Movie - The Lost City of Zinj (USA).cht",
+   "sha256": "b9c9545b3d061aa17f5dda95751350d0b1f7a0dd9ed7ff4f80ff13f103fffd65"
+  },
+  {
+   "name": "Contra - Legacy of War (USA).cht",
+   "sha256": "1b957abc99f81090f919b01b7edd21355bcbd1992497067570ef9bce50eff123"
+  },
+  {
+   "name": "Corpse Killer - Graveyard Edition (USA).cht",
+   "sha256": "573f925a6eb7d20d11be1b1f82d52dac759a66653ac639b5f3aa47d1a3719b6c"
+  },
+  {
+   "name": "Creature Shock - Special Edition (USA).cht",
+   "sha256": "382aa15921df292c5808eb3c4eece77cf59d2da9035c7e363c12ffe5bd9f7545"
+  },
+  {
+   "name": "Crimewave (USA).cht",
+   "sha256": "e2b62121890749ddb22732028349c1004723501eefc67e110ab6119bc1872719"
+  },
+  {
+   "name": "Criticom (USA).cht",
+   "sha256": "39be6e8c22362a837593dc8007353595af2058ae83e7f00f6545df6074c2e3dc"
+  },
+  {
+   "name": "Croc - Legend of the Gobbos (USA).cht",
+   "sha256": "f47eed69fa72b036e5facd7d48861acb681f4a72652381351331a6a1c7933565"
+  },
+  {
+   "name": "Crow, The - City of Angels (USA).cht",
+   "sha256": "ea94e41ec856a4938ee83f5a5b762a8f16e9626fb163c447edc1d8202519a3a2"
+  },
+  {
+   "name": "Crusader - No Remorse (USA).cht",
+   "sha256": "05c659f79911d3664847cbbfaf4106fa8c4aaf697a53bf3cfa86194226167200"
+  },
+  {
+   "name": "Crypt Killer (USA).cht",
+   "sha256": "65deafd4ef378ff2c51939492e562cd702abc66cf4c499ce7db5507e918db4a2"
+  },
+  {
+   "name": "Cyber Speedway (USA).cht",
+   "sha256": "3ab6431d28fc8a2fb7c8101229671c0fb7a0fa84b137782c688c07a85df7c22e"
+  },
+  {
+   "name": "D (USA).cht",
+   "sha256": "47b06945ede2564eb370a5fd89afdfda2e982ff42f1b27b89fda550fa5539b58"
+  },
+  {
+   "name": "Darius Gaiden (USA).cht",
+   "sha256": "ed2242bb80516794ed5315b173373b6c96e5195d3db1ab802417d757d65bed0f"
+  },
+  {
+   "name": "Dark Legend (USA).cht",
+   "sha256": "68235274d0ebc5dc8b2886d4b62700404daba5af0eeabdca1c56f638a6bb62d4"
+  },
+  {
+   "name": "Dark Savior (USA).cht",
+   "sha256": "c56f3dd38ad11e6af4938399d10e3c8de9de283007f37848ba07c3474b0de733"
+  },
+  {
+   "name": "Darklight Conflict (USA).cht",
+   "sha256": "fe8062209e3afd0f6e8ca9d9898819e65151fc4aebabddb5da344b6fda26332f"
+  },
+  {
+   "name": "Daytona USA (USA).cht",
+   "sha256": "770771ab287b8e1f7244061e7823fd5ed090ce9ec3a30c63d93f9925fe64a343"
+  },
+  {
+   "name": "Daytona USA - Championship Circuit Edition (USA).cht",
+   "sha256": "4ff7b5496c6c7d379f271f56bf4fccad2d3929a4d941c9f867831703ad915c13"
+  },
+  {
+   "name": "DecAthlete (USA).cht",
+   "sha256": "1969d948c945dd1a951d9189aebdc452e59ca1b5f363ea21c2a5e02f59ce4ec6"
+  },
+  {
+   "name": "Defcon 5 - Peace Has a Price... (USA).cht",
+   "sha256": "c46cb22cff4a44d021e5eec52bd0791a8d2ab8825a85b10ae0a5b239baebb782"
+  },
+  {
+   "name": "Die Hard Arcade (USA).cht",
+   "sha256": "c2969e2a4c0783f01b9be384462912fc8ad1081017c1e0dadcd3c1e32088a598"
+  },
+  {
+   "name": "Die Hard Trilogy (USA).cht",
+   "sha256": "6d73ad16ae6439c12de6fbd2ee7a3102480bdfa5f0bcf5569f78c764919f3b43"
+  },
+  {
+   "name": "Doom (USA).cht",
+   "sha256": "77e482dc747556babacb8dfbc4ea45eae1cf43c5460cd929a628c1402a4bf9fd"
+  },
+  {
+   "name": "Double Switch (USA).cht",
+   "sha256": "2336b9eec87da0b8bfd3a6122dc4233c88411f4fd2e82917b5d622b5cfab2d7b"
+  },
+  {
+   "name": "DragonHeart - Fire & Steel (USA).cht",
+   "sha256": "1a2f8c8ef08522a5e8ec293938df8dd3a7bc1c01b2c93c8210e98dd58d2655eb"
+  },
+  {
+   "name": "Enemy Zero (USA).cht",
+   "sha256": "f213b71c2d5867f46a26c90d1e951147552fb677cc9d2966631ada6732417f3a"
+  },
+  {
+   "name": "F1 Challenge (USA).cht",
+   "sha256": "86168503e67893804c3b3e251c7882c8431d813db5379a8f226b04845d0adbc1"
+  },
+  {
+   "name": "FIFA - Road to World Cup 98 (USA).cht",
+   "sha256": "be09b2e1e6e89677e6f5d533bcdbc412ecbd2b89519b6a4ce3607e945669a8fb"
+  },
+  {
+   "name": "FIFA Soccer 97 (USA).cht",
+   "sha256": "ddab40d8442b120577f4ff49b5b8d6e65d2e59adbbbe747e8471857c87a9eb07"
+  },
+  {
+   "name": "Fighters Megamix (USA).cht",
+   "sha256": "19099b2b8ff96b5862a8b777efd46171b8a811c9c830d7fa58d6a624dcf4fa0e"
+  },
+  {
+   "name": "Fighting Vipers (USA).cht",
+   "sha256": "ef31814c6db884b8dd135f5f7bee716d607fe90b84b334d3ae5d385acd885d48"
+  },
+  {
+   "name": "Frank Thomas Big Hurt Baseball (USA) (diff).cht",
+   "sha256": "70babe41b66d72fa573ae35d2b3e06d85afa76f49bd41f7c557d546a6e2ca53d"
+  },
+  {
+   "name": "Frank Thomas Big Hurt Baseball (USA).cht",
+   "sha256": "7d6699d4d5d409f618d0f3006185502f90ad76ab534fb87428fc3fcf38c61f02"
+  },
+  {
+   "name": "Galactic Attack (USA).cht",
+   "sha256": "e4aa8744a287b4fb0a7a18af907b1bb23cd0ebd6001d0b1ddfa9944dc989343d"
+  },
+  {
+   "name": "Galaxy Fight (USA).cht",
+   "sha256": "cde8c13e914d4c27cbc07e5b65133d4240ac8842fe8d2c40bc0f81dd4101d255"
+  },
+  {
+   "name": "Gex (USA).cht",
+   "sha256": "b9bdaf60f7317db00b444d47ccb5e064c20ec1bc38883dbeca6262b716a63101"
+  },
+  {
+   "name": "Ghen War (USA).cht",
+   "sha256": "3273b78fe1461aa85158a9a1313f5e48613f46a57c4c6fc567b3fde400084e38"
+  },
+  {
+   "name": "Golden Axe - The Duel (USA).cht",
+   "sha256": "f21ad7ed1af5bf007d378008a815433d13ef5318160d2a190f0c5f4839d1485d"
+  },
+  {
+   "name": "Grid Runner (USA).cht",
+   "sha256": "c5bc9ad20d270f09f9f08c3cf2b87856e194d2a6c2e5e6b591fbea3977f041b4"
+  },
+  {
+   "name": "Guardian Heroes (USA).cht",
+   "sha256": "0f6a24dbf4ba617aa25120c05f4aba5a0553de047a358517325cd628988945c2"
+  },
+  {
+   "name": "Hang-On GP (USA).cht",
+   "sha256": "b82f7876b851df7067eef5a0cb07fee82ecfe94ed36a23e1b69249c3344d8f2b"
+  },
+  {
+   "name": "Heir of Zendor - The Legend and the Land (USA).cht",
+   "sha256": "e438c56b8e315b53946ba9c617e2797aa4108c9ace3a7aa9a7dcdf7c73f6e1c1"
+  },
+  {
+   "name": "Hexen (USA).cht",
+   "sha256": "1f1742f8e2c919a0d82b95afc53ecd42fe4bafa591fbd85e9140074044e6329a"
+  },
+  {
+   "name": "Horde The (USA).cht",
+   "sha256": "d758c787df5e374c8a4c845feab43107fcf6ccdf92a2672b9cec2ae43e47f0db"
+  },
+  {
+   "name": "House of the Dead The (USA).cht",
+   "sha256": "c2afee4afc0d56518a0a98ae4e378d9e1ba9d27e3e18319ce1879f1c444ada45"
+  },
+  {
+   "name": "Hyper 3-D Pinball (USA).cht",
+   "sha256": "14bf1358b8f9fcfd981814cf01a0cba058c33eccc884a1d2944f066fc07a1ef9"
+  },
+  {
+   "name": "Impact Racing (USA).cht",
+   "sha256": "fa9dc402d287c5c2a1477c08f142369861fdc1e5340ab7f47698272da5f30d80"
+  },
+  {
+   "name": "In the Hunt (USA).cht",
+   "sha256": "6def08e8bdc7f1db1b355eb91a3317f8cac6332e5317542872caf2170cfe762e"
+  },
+  {
+   "name": "Incredible Hulk, The - The Pantheon Saga (USA).cht",
+   "sha256": "65700255a5c2520ef5a30b4a164fde1380f390e6710330fb7ebf2f07f48a1668"
+  },
+  {
+   "name": "Iron Man & X-O Manowar in Heavy Metal (USA).cht",
+   "sha256": "c46cb22cff4a44d021e5eec52bd0791a8d2ab8825a85b10ae0a5b239baebb782"
+  },
+  {
+   "name": "Iron Storm (USA).cht",
+   "sha256": "e12cfb584be16c81f8bf24c5211067a32a94ef24712f69f4c205347cf3dadc10"
+  },
+  {
+   "name": "Johnny Bazookatone (USA).cht",
+   "sha256": "9e1dad1c5fa49b3b234e1daafd8d9c680d16c38141df8657a12e008ff4beb875"
+  },
+  {
+   "name": "Langrisser V - The End of Legend (Korea).cht",
+   "sha256": "a48db7458f339d3ca47ad918379f956002a5702c4435d028eaf20ee293f62598"
+  },
+  {
+   "name": "Last Bronx (USA).cht",
+   "sha256": "969f0bcda3523469048b16bbd86eaf73e63a03a6efaafdf99123a555ffa0f96c"
+  },
+  {
+   "name": "Last Gladiators - Digital Pinball (USA) (4S).cht",
+   "sha256": "f6c2c47c06f116fcb9c7c5d1719a5be60f7e3dc89faa63a3efdd98c5e10d00ff"
+  },
+  {
+   "name": "Legend of Oasis The (USA).cht",
+   "sha256": "b50192cb22413bd1959af338942a9ceb258a76ab550a9ae15074cfcaeff60252"
+  },
+  {
+   "name": "Loaded (USA).cht",
+   "sha256": "1112d94c8d3ccec6d60d9d99377d8f627f665fff7084bbaa1639be3905e3c706"
+  },
+  {
+   "name": "Lost World, The - Jurassic Park (USA).cht",
+   "sha256": "ef18296dbeb8850cc329cedb7105eccfcc124589ec41f1c08a61fff47a4b253b"
+  },
+  {
+   "name": "Madden NFL 97 (USA).cht",
+   "sha256": "d2ba63d4549ff9f481e9798391bd62cd09d526bf1927ac2001c82e8c171e895a"
+  },
+  {
+   "name": "Madden NFL 98 (USA).cht",
+   "sha256": "f75b4fee603fa42f8b9eb9066aea8162d9d1f616c02da2e87aa1923ece2876da"
+  },
+  {
+   "name": "Magic Carpet (USA).cht",
+   "sha256": "1926feebfee31157a94dfaaea6483b7eb94c1bfb1694e7d4607c204a1d0e3cad"
+  },
+  {
+   "name": "Magic Knight Rayearth (USA).cht",
+   "sha256": "2f98991ff032ac098e04e97d69e7427d1fdafa90c06e99773b7e6d611a750153"
+  },
+  {
+   "name": "Manx TT SuperBike (USA).cht",
+   "sha256": "9d5ede5e21765e65f547eb5cc8c0feed7d3e49cf76d27f14e4323e3d6b78574a"
+  },
+  {
+   "name": "Marvel Super Heroes (USA).cht",
+   "sha256": "1015ad32c7425aa2d74d281c2e91ca772fa0de6189e1987086b5fe5d41dd43f7"
+  },
+  {
+   "name": "Mass Destruction (USA).cht",
+   "sha256": "1cb24cb492fc571ea387500d8211bc3bc3ec6784d52ae5b9855a0e0870f03cce"
+  },
+  {
+   "name": "Maximum Force (USA).cht",
+   "sha256": "3fe51c977309b07260b3d33750162c62ab9aaa32709f5ab6ca35a1294686cd7c"
+  },
+  {
+   "name": "MechWarrior 2 - 31st Century Combat - Arcade Combat Edition (USA).cht",
+   "sha256": "069a0e688a2cc5ed97db5d7550c21a790eb2a0e4489a50d0fc692d3352e52a4e"
+  },
+  {
+   "name": "Mega Man 8 (USA).cht",
+   "sha256": "53589cd2bdcc9f2f1aaf7d58fa0f536d17650f3bf3c64fdee1ebe2f8c3febd05"
+  },
+  {
+   "name": "Mega Man X4 (USA).cht",
+   "sha256": "5824350aacf8cc9031c8fc2ac54621d8ffb7f26b9549ddef3310b55689775eea"
+  },
+  {
+   "name": "Minnesota Fats - Pool Legend (USA).cht",
+   "sha256": "def38697af55bde7a21a54f8934a7a93231b05ee904f7427318475d5e3134bab"
+  },
+  {
+   "name": "Mortal Kombat II (USA).cht",
+   "sha256": "a0f00354fc732b39fa98b02f85cf302cc756f36cc2e8834d1f4787c7fb470174"
+  },
+  {
+   "name": "Mortal Kombat Trilogy (USA).cht",
+   "sha256": "d4b4a54bd295444a3d33cd3ec53d520fe25526fdd2bf30a6909942b17286e116"
+  },
+  {
+   "name": "Mr. Bones (USA).cht",
+   "sha256": "ab46376d8dfd5d92ef3034ffb64792f78039e66b32611566dc7488c844be6304"
+  },
+  {
+   "name": "NASCAR 98 (USA).cht",
+   "sha256": "9170203581cacb15106cf6833fbc5414a457f3d8c6995d850ecd025fb67f513b"
+  },
+  {
+   "name": "NBA Action 96 98 (USA).cht",
+   "sha256": "3960eb42d94783f669afc5e3f41e78dbb4ac30bcb8e4094b8cb1015155ef8a9b"
+  },
+  {
+   "name": "NBA Jam - Tournament Edition (USA).cht",
+   "sha256": "4a857165f02b01a23da6a4979a73f9fc7c087471cb4d185d6d36d81899f6517a"
+  },
+  {
+   "name": "NBA Jam Extreme (USA).cht",
+   "sha256": "110178a39795505e9124137b8562a14daf07d22fa0da38a71264757293f5588b"
+  },
+  {
+   "name": "NBA Live 97 (USA).cht",
+   "sha256": "457b2c73d5e3bbc0f5261a943b9b589d94bd89bda694c89bf2834511fa01ed3b"
+  },
+  {
+   "name": "NBA Live 98 (USA).cht",
+   "sha256": "2a37943cb5b08e968dab4fb9047f0f6baf45f927a72297424db8f52bf9f04c0b"
+  },
+  {
+   "name": "NFL '97 (USA).cht",
+   "sha256": "3df77b18c5b1f51bf434ddf85919e8ee82c26f06e9a8860ca962d19118b4369c"
+  },
+  {
+   "name": "NFL Quarterback Club '96 (USA).cht",
+   "sha256": "970ae35839d2ca5dbee916b499a5bcc8b599603319489f932b56d21ee8e1d2f7"
+  },
+  {
+   "name": "NHL 97 (USA).cht",
+   "sha256": "f4b7f0fc59eb4a69bfdc9aa0ee559cd5515c7bff84c14d2916bbad44769e95c7"
+  },
+  {
+   "name": "NHL All-Star Hockey (USA).cht",
+   "sha256": "47a024671ac47534bbb0d3cbd55c45933cc528fc64c42f6b9c68458f600dbd20"
+  },
+  {
+   "name": "NHL Powerplay '96 (USA).cht",
+   "sha256": "83f123396323647aab4e3410274d643225e631c00339c5beab6dc8c3e7dc104d"
+  },
+  {
+   "name": "Night Warriors - Darkstalkers' Revenge (USA).cht",
+   "sha256": "b34e4965182fe26a475f1c3966b2a43841ba933a3aecef73f97fc38a5b248569"
+  },
+  {
+   "name": "Nights into Dreams... (USA).cht",
+   "sha256": "90c1815226bf36a47952decbf4bc7616d8b5476b16c817f3daa06b917323e55e"
+  },
+  {
+   "name": "Norse by Norsewest - The Return of the Lost Vikings (USA).cht",
+   "sha256": "c3396e8b782f4d750b9845338a88f389a4ffc776093f3cbc727ccc6147dcd755"
+  },
+  {
+   "name": "Off-World Interceptor Extreme (USA).cht",
+   "sha256": "435d9680c530231573143bcaf0e83a22bbebb8f48f4319cd56e1a2b98a269de8"
+  },
+  {
+   "name": "PGA Tour 97 (USA).cht",
+   "sha256": "c46cb22cff4a44d021e5eec52bd0791a8d2ab8825a85b10ae0a5b239baebb782"
+  },
+  {
+   "name": "Pandemonium! (USA).cht",
+   "sha256": "904b50de9aac64284832848683e2e4c702f2c060431f8ee0d34f0af5d2f98a47"
+  },
+  {
+   "name": "Panzer Dragoon (Japan) (RetroArch).cht",
+   "sha256": "8dbcf51f5ed6ed836f5bbc83f094eb1287f121afd304e7cd5203c61b3d0696ad"
+  },
+  {
+   "name": "Panzer Dragoon (USA).cht",
+   "sha256": "c505b564ca16662e86ab8d88974c3206ddb15f97515db17d0cef46e7e72ce0f5"
+  },
+  {
+   "name": "Panzer Dragoon Demo (Europe).cht",
+   "sha256": "874ca0aeafa35006016031242cb207b6a748d238acee78e30d01762af32d01e3"
+  },
+  {
+   "name": "Panzer Dragoon II Zwei (USA) (RetroArch) (Rumble).cht",
+   "sha256": "91a1ae4c27b1435049956434887d94ff992792ae8c55a487671da845e133bc2b"
+  },
+  {
+   "name": "Panzer Dragoon II Zwei (USA).cht",
+   "sha256": "0b57e268b45a5391d0e6523d1b88b957d7f99ed28f2439591f041f236a37aa52"
+  },
+  {
+   "name": "Powerslave (USA).cht",
+   "sha256": "fa27dc38a93c076f24aad78cf1f53a62d6d4096b20c34f5689de25d92d3e9351"
+  },
+  {
+   "name": "Primal Rage (USA).cht",
+   "sha256": "c84f0c17a174f9c9f51aae66621aa142017fa327fac0c60147af668d3236c942"
+  },
+  {
+   "name": "Quake (USA).cht",
+   "sha256": "bfb68ac877b09c99e6227bbd4264e5f20f36b188eeade8a73dd5c9195676e6f6"
+  },
+  {
+   "name": "Rayman (USA).cht",
+   "sha256": "74936cfc68134dc040328adbea24fe381bba429a2936c13f1b9ee919f9af6a65"
+  },
+  {
+   "name": "Resident Evil (USA).cht",
+   "sha256": "bb3af51304e3ca99a710e79849b18a5751bf3f4777aa42b51caeda4cd2f9d17a"
+  },
+  {
+   "name": "Revolution X - Music Is the Weapon (USA) (2S).cht",
+   "sha256": "943e4b83bfe7fd919205f29ad28437245b3178f5aa3d05a2f69ed4e53338c309"
+  },
+  {
+   "name": "Rise 2 - Resurrection (USA) (En,Fr,De,Es,It).cht",
+   "sha256": "1f12a382a56923a9d597ed29d045f34f83ed8e68cbc454affcc92fec8f8fcc9f"
+  },
+  {
+   "name": "Road & Track Presents - The Need for Speed (USA) (En,De).cht",
+   "sha256": "e53dc0bce897d546ead233a7aedaaf2d7eb5bc9a8e49f64f23e6dd8031e4e2a1"
+  },
+  {
+   "name": "Road Rash (USA).cht",
+   "sha256": "45409dae0a1a4072034e8e5e81a745b00af21e080b1d19bb907a6482a5ac368c"
+  },
+  {
+   "name": "Robo Pit (USA).cht",
+   "sha256": "46c69f4f3539f7001666c7e62f5bf71d23fbcc90b569d0f3d355e6cf7458e7b1"
+  },
+  {
+   "name": "Robotica (USA).cht",
+   "sha256": "de5f803b040beb7e7c42ac84baff49f6613df0e1db8fb215d17c005cd28797e9"
+  },
+  {
+   "name": "Romance of the Three Kingdoms IV - Wall of Fire (USA).cht",
+   "sha256": "8e64d455c1bb218a98d592610bae6307bd4f0e9077f6ee24b7b257b02cd74eff"
+  },
+  {
+   "name": "Saturn Bomberman (Europe).cht",
+   "sha256": "dc62d21c1cc648ae68ce4db42d34fc93e79c6f810d58550d2cca87d471b6d194"
+  },
+  {
+   "name": "Scud - The Disposable Assassin (USA).cht",
+   "sha256": "661eac288523196e54defcdb9e0477e8f7101e539721b98d572813928a6b6557"
+  },
+  {
+   "name": "Sega Ages - OutRun (Japan) (Rev A) (RetroArch).cht",
+   "sha256": "4d885309352b7fdce87d57b93b702ca0758a74771ffbe3b824c4bf38e64796f7"
+  },
+  {
+   "name": "Sega Rally Championship (USA) (RetroArch).cht",
+   "sha256": "da7eb1b16a9fb85d4a5e466f932a6a395a306c91b340897b14620676fad017b8"
+  },
+  {
+   "name": "Sega Rally Championship (USA).cht",
+   "sha256": "c0c8619a509ff588f35c5e76beea0a0438f6fa2f692a3e539d48cacdfa6628e8"
+  },
+  {
+   "name": "Sega Touring Car Championship (USA).cht",
+   "sha256": "daf6c252f849661701e3db79d6a21f64633a55f106d64ea0014f044ad9f60dc2"
+  },
+  {
+   "name": "Shellshock (USA).cht",
+   "sha256": "d820f49c9bc4b6a1cb4d1ba9fd9cb0ed76876816497237588bed4ed8dfcafa45"
+  },
+  {
+   "name": "Shining Wisdom (USA).cht",
+   "sha256": "a6b59da66c8f999a2298a52ed0610a3edc65e07b9d7ead78d6d17769af546a9e"
+  },
+  {
+   "name": "Shining the Holy Ark (USA).cht",
+   "sha256": "cf1f3f616ddab965cb8c147d542fab4dc6e0f9d567ae6b8a72976d6d44afad47"
+  },
+  {
+   "name": "Shinobi Legions (USA).cht",
+   "sha256": "99c8f0d23ffe896d0164c1b06e647d46917c458d7ff176d3d6e85f1473489c24"
+  },
+  {
+   "name": "Shinrei Jusatsushi Taroumaru (Japan) (RetroArch).cht",
+   "sha256": "cab75be9920a8a8e8f399c2e430175184c3ad906c3b6b6c4ea54f3224b7e7760"
+  },
+  {
+   "name": "SimCity 2000 (USA).cht",
+   "sha256": "2177ce898d3f410ceb06e035af7c982a5c868b613cde3825d3b6189ddfa5da1a"
+  },
+  {
+   "name": "Skeleton Warriors (USA).cht",
+   "sha256": "bd9c6e6d121db740322a9c88b75d5a8dea6618e8e90077b6982f169c0fedfd73"
+  },
+  {
+   "name": "Slam 'n Jam '96 featuring Magic & Kareem - Signature Edition (USA).cht",
+   "sha256": "bba0ed7277ac6cdc1160358c2d26b0a6c1fb672b0d143ca442fed78c8dd26e3f"
+  },
+  {
+   "name": "Solar Eclipse (USA).cht",
+   "sha256": "d10d2a0ef18095caee9a5338166d90aafe2d2b793310c84b5fc23a60ac4ab9fd"
+  },
+  {
+   "name": "Sonic 3D Blast (USA).cht",
+   "sha256": "11ab48b58f59c02ec779c5fed744fba9cbd92f89d1b48bbb1fa17d9709f538f3"
+  },
+  {
+   "name": "Sonic Jam (USA).cht",
+   "sha256": "0359939d5debe2ee4f36104fd9013fb5bdb22cf0020a32d1c4c8d721f8b43bfc"
+  },
+  {
+   "name": "Sonic R (USA).cht",
+   "sha256": "e6b854fb188a8106c9b0c0e5c4f44a9490e49e325086e3cc41b8b5bf96580b89"
+  },
+  {
+   "name": "Soviet Strike (USA).cht",
+   "sha256": "818b40fa5fc6abbe4305f33bd80ddaec23f829df1ee6830aa3ecf7f9c4849233"
+  },
+  {
+   "name": "Spot Goes to Hollywood (USA).cht",
+   "sha256": "14dfe2eafb85ef7a35170dcecf15a571abfad6a8f9acc5a34e11de36fc100567"
+  },
+  {
+   "name": "Star Fighter (USA).cht",
+   "sha256": "7d9bcb1672092d779577e0fd73002dd1c43c6543b76494819225dbb44ed5fff2"
+  },
+  {
+   "name": "Steep Slope Sliders (USA).cht",
+   "sha256": "46d4bf9e8641b4520fd519ca4ff0b7208a7c0a085775588ff8b8d8d64f5188e9"
+  },
+  {
+   "name": "Street Fighter - The Movie (USA).cht",
+   "sha256": "de927c68caedc09118345481d820c714042106ecd9883b4ddd53c3814ae23180"
+  },
+  {
+   "name": "Street Fighter Alpha - Warriors' Dreams (USA).cht",
+   "sha256": "cf65684d808b791b3733ac4ce5527159a6aac73cf7c766e04bac9cd20134e561"
+  },
+  {
+   "name": "Street Fighter Alpha 2 (USA).cht",
+   "sha256": "c4b9ba4aabc4f65b7424fb2af0fd1132ef61d1227e684ef56998e142023dd1b8"
+  },
+  {
+   "name": "Street Fighter Collection (USA) (Disc 1).cht",
+   "sha256": "afd5c78f5ae2d8148aa28f97fa1eb346b6378c512b63743aa1e976c54d43f473"
+  },
+  {
+   "name": "Super Puzzle Fighter II Turbo (USA).cht",
+   "sha256": "bebbb347f2a7694f5e2ea8b3df09b4cd50e3a02c043b5b3e3e979db58d16f891"
+  },
+  {
+   "name": "Tempest 2000 (USA).cht",
+   "sha256": "c46cb22cff4a44d021e5eec52bd0791a8d2ab8825a85b10ae0a5b239baebb782"
+  },
+  {
+   "name": "Tetris Plus (USA).cht",
+   "sha256": "ad3653fd895a6aba3f96038f78c8b1315e322b006ee4494a341251f3c1638031"
+  },
+  {
+   "name": "Theme Park (USA).cht",
+   "sha256": "c8d0390518d3267c62541fe2ce7c90d7278a1e42b21fb24cd48cc05d75fead98"
+  },
+  {
+   "name": "Three Dirty Dwarves (USA).cht",
+   "sha256": "8d58f63e675588aa3c62762b5f18231d61c9c2212c442ad9f260a95711a2fd90"
+  },
+  {
+   "name": "Thunder Force V (Japan) (RetroArch).cht",
+   "sha256": "ee73ecfcb6d8ab276fea3bfe5f436cc045c513c12e9084c8188ff37f08f885b9"
+  },
+  {
+   "name": "Tomb Raider (USA).cht",
+   "sha256": "054841d504f51e2e2326fa7c1916bb16929ae03058eb24754820f6314d7e1ab4"
+  },
+  {
+   "name": "Tunnel B1 (USA).cht",
+   "sha256": "a5d564502c0497a0576fc1f96805ebfa08c0687295d7762e068784b8d4c2779d"
+  },
+  {
+   "name": "Ultimate Mortal Kombat 3 (USA) (diff).cht",
+   "sha256": "4758f22016dc193bef28d489442ef8f857955290bdeff759eb1e09c411f66e31"
+  },
+  {
+   "name": "Ultimate Mortal Kombat 3 (USA).cht",
+   "sha256": "21abadc0a1a2c8e51f9943993e0e664a4e37d52680866cfb5986451f78f8f5ff"
+  },
+  {
+   "name": "VR Soccer (USA).cht",
+   "sha256": "ddb37b3ec54f593ad79afadae36ffa4ec570dbcaeadaedc4b1acde72650d9388"
+  },
+  {
+   "name": "Virtua Cop (USA).cht",
+   "sha256": "1dba2f4df30cf2bd152c3c82360c108e2daee67040ca1f99e5ded048fd0c6931"
+  },
+  {
+   "name": "Virtua Cop 2 (USA).cht",
+   "sha256": "8e7e9e07e29c0db2e579c050bdd160f7cf45a8176feb7a0a8bb3c87374340afc"
+  },
+  {
+   "name": "Virtua Fighter (USA).cht",
+   "sha256": "afb452de2c6d04140f6e52deb190741b894916b7efbc2b5d8fc5c0c31202739b"
+  },
+  {
+   "name": "Virtua Fighter 2 (USA).cht",
+   "sha256": "eaebd3e0592cbe55f93e8c87a04f721e2b538e7e5b3ef42c19cd1166548365da"
+  },
+  {
+   "name": "Virtua Fighter Kids (USA).cht",
+   "sha256": "5c2fb02190c249e873410a1466bbe5289e465598f482751f77434e67525377a4"
+  },
+  {
+   "name": "Virtua Fighter Remix (Europe).cht",
+   "sha256": "5ce0f7751b69b4d4463e30d301440dd47147d192d374bc180b991ea6df1fb8e6"
+  },
+  {
+   "name": "Virtua Racing (USA).cht",
+   "sha256": "a1af8c150d09ef9a9d672da7f5f3886b26a9aad2fd3d2e30d6d757e46b748622"
+  },
+  {
+   "name": "Virtual Hydlide (USA).cht",
+   "sha256": "8aedd678d1b55c2d430835c07449d5946a153992b1a4ebd30119466ca2a2d861"
+  },
+  {
+   "name": "Virtual On - Cyber Troopers (USA).cht",
+   "sha256": "e015023be4f54c90244f4bde92901598fee5968a41cc6e98cae0a18eb7e705fa"
+  },
+  {
+   "name": "WWF In Your House (USA).cht",
+   "sha256": "11b7cd5ad052e3f79b725f62a7563e3c4025746721199718cbd4153e53744a4c"
+  },
+  {
+   "name": "WWF WrestleMania - The Arcade Game (USA).cht",
+   "sha256": "1891db26dabf6c9b533cf1f5795351bfa7aa616039d6c0bbdaf515b653560095"
+  },
+  {
+   "name": "WarCraft II - The Dark Saga (USA).cht",
+   "sha256": "80138e289e1005a083f555745461a2d8972977f29a72f459a3312da197dbf405"
+  },
+  {
+   "name": "Whizz (Europe).cht",
+   "sha256": "8e239d1b30c8a88aa73c52392470218ce40040a793c3fc39f9f735d8409d7a4e"
+  },
+  {
+   "name": "Wing Arms (USA).cht",
+   "sha256": "647dc6ebb440a0faa21b91093809639f14b2beeb5ebfdeff6212bc737444a17a"
+  },
+  {
+   "name": "Wipeout (USA).cht",
+   "sha256": "9311868ebcfb3ba11964e4e8647ac96ef11b9ede49b86f046a0315c33d9f7919"
+  },
+  {
+   "name": "World Series Baseball (USA).cht",
+   "sha256": "03203c7e6f7ebf049edb6f201d3675c777f8f05f39b8155dc82cfab042cab384"
+  },
+  {
+   "name": "World Series Baseball 98 (USA).cht",
+   "sha256": "bd0b9cab8f3ba77a37be358cb5eebd0391024d3d64b74b0baff83a0845bdd38a"
+  },
+  {
+   "name": "World Series Baseball II (USA) (2S).cht",
+   "sha256": "f805db601f5219801b625eca45cb378836ea0e5567dc35c9d2dde8e0bbfcfba9"
+  },
+  {
+   "name": "X-Men - Children of the Atom (USA).cht",
+   "sha256": "96f212b3bb61304ab7ad8d2f284303b79543b194fc035b0d275cc1cd2ae0c1e1"
+  }
+ ]
+}

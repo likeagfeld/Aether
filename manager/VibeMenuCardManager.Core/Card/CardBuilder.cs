@@ -22,7 +22,8 @@ public sealed record BuildOptions(
     bool Compat = true, string? LoaderCompatJson = null, string? ControllerCompatJson = null, string? SaveToolsJson = null,
     string? FolderArtBase = null,    // where a relative FolderArt path is read from (default: the current directory); the manifest keeps it as given
     IReadOnlyDictionary<string, string>? ForcedKeys = null,
-    CoverPackData? CoverPack = null)  // the Card Manager's bundled COVERS.PAK: a matched game's cover when the card has none   // "Match to game..." (M-art-pack §3): CardScanner.Scan's forcedKeys
+    CoverPackData? CoverPack = null,  // the Card Manager's bundled COVERS.PAK: a matched game's cover when the card has none   // "Match to game..." (M-art-pack §3): CardScanner.Scan's forcedKeys
+    IReadOnlyList<DiscSetEdit>? DiscSets = null)  // the user's own disc sets (USEREDIT.INI [DISCSETS]), merged into the detected ones
 {
     /// <summary>Tests only: the JP bitmap's rows (16 on every card). An 8-row bitmap makes the corner case of SPEC §5.2
     /// real: kanji too tall even at 10 px.</summary>
@@ -86,8 +87,8 @@ public static class CardBuilder
         var db = GamesDb.Read(o.GamesDb);
         var byKey = db.Records.ToDictionary(r => r.Key);
         bool fallbacks = o.Remote != null;
-        var res = DiscSets.Apply(CardScanner.Scan(new FsSource(card), db.Records.Select(r => r.Key), db.Aliases, date, forcedKeys: o.ForcedKeys),
-                                 date);   // SPEC §5.4: multi-disc sets for the lid swap (tools/omsat/discsets.py)
+        var res = Card.DiscSets.Apply(CardScanner.Scan(new FsSource(card), db.Records.Select(r => r.Key), db.Aliases, date, forcedKeys: o.ForcedKeys),
+                                      date, o.DiscSets);   // SPEC §5.4: multi-disc sets for the lid swap (tools/omsat/discsets.py), plus the user's
         var (gdb, yearsFilled) = GamesDb.FillDates(o.GamesDb, res.Dates);
         int compatApplied = 0;
         var compatNotes = new List<string>();

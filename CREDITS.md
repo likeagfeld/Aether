@@ -18,7 +18,10 @@ Created by Farkus and Claude AI - https://github.com/likeagfeld/Aether/
 | Slinga | Save Game Copier (https://github.com/slinga-homebrew/Save-Game-Copier) | GPL-3.0 |
 | Daniel Hepper | font8x8 (https://github.com/dhepper/font8x8) | public domain |
 | Julieta Ulanovsky and the Montserrat Project Authors | Montserrat typeface, drawn into the Aether logo (https://github.com/JulietaUla/Montserrat) | OFL-1.1 |
-| libretro-database contributors | Sega Saturn DAT, game serials and titles (https://github.com/libretro/libretro-database) | CC-BY-SA-4.0 |
+| libretro-database contributors | Sega Saturn DAT, game serials and titles, and Action Replay cheat lists (https://github.com/libretro/libretro-database) | CC-BY-SA-4.0 |
+| GameHacking.org and its contributors | Sega Saturn Action Replay codes, each code's hacker kept in tools/data/cheats/gh_keymap.json (https://gamehacking.org) | none stated |
+| The erings Authors | Sega Saturn Action Replay cheat lists (https://github.com/user-none/erings) | GPL-3.0-or-later |
+| CMGSCCC.com and its contributors | Sega Saturn Action Replay codes, read from archive.org's copies; each code's contributors kept in tools/data/cheats/cm_keymap.json | none stated |
 | Felinni Marinas | Saturn Rings cover project: cover art and title data | none stated |
 | libretro-thumbnails contributors | Sega Saturn box art (https://github.com/libretro-thumbnails/Sega_-_Saturn) | none stated |
 

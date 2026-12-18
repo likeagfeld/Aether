@@ -7,6 +7,7 @@
 #ifndef OM_JHBOOT_H
 #define OM_JHBOOT_H
 #include <stdint.h>
+#include "chkai.h"
 
 // return codes for boot_disc
 #define BOOT_BAD_HEADER         -1
@@ -32,7 +33,10 @@ typedef struct {
 const om_boot_trace *om_boot_last(void);      /* the last om_boot_disc's trace (the launch error screen) */
 
 const char *om_region_string(uint8_t area_code);
-int om_boot_disc(const char *region_string, om_boot_trace *tr, int igr);   /* igr: arm the in-game reset */
+/* igr: arm the in-game reset. chk (0.2, Task C): an OM_CHS_ARMED plan from om_chk_plan_jhl, or 0; armed through the
+ * same hook (igr.h om_igr_set_cheats). Its status is updated: OM_CHS_NOHOOK when the hook cannot go in (the IP),
+ * OM_CHS_NOTSUP / _ERR from om_chk_arm_jhl. */
+int om_boot_disc(const char *region_string, om_boot_trace *tr, int igr, om_chk_plan *chk);
 const char *om_boot_strerror(int rc);
 /* Supplied by the caller (lseq.c): called once, just before the first loadcd_boot call, to hand the machine to
  * the BIOS (VBR and SR as the official menu leaves them). Until then exceptions still reach the launcher's table. */

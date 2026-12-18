@@ -1,0 +1,8 @@
+{
+ "source": "Aether 0.2 (2026-11-27): games GAMES.DB has no record for, named from the System ID (IP.BIN 0x00-0xFF) of the owner's own disc images; a code goes here only when that disc's maker, product and title say which game it is, and the code is that game's alone.",
+ "schema": "games: product (as the disc carries it), title, area (the IP area symbols the record's region comes from), evidence. omsat.dbextra.add_extra_games adds a record for a product the matcher does not already resolve.",
+ "games": [
+  {"product": "NAUT02R1", "title": "Vigilant Paradise", "area": "U", "evidence": "measured: IP.BIN maker 'PLAYNAUTIC', product 'NAUT02R1', V1.001, 2026-01-15, title 'VIGILANT PARADISE'; its save folder's saves are V.PARADISE"},
+  {"product": "T-042G", "title": "Pseudo Saturn Kai", "area": "J", "evidence": "measured: two discs by cafe-alpha carry product 'T-042G' V6.545 -- 'Satiator Menu Kai Edition' (autoboot.iso) and 'PSEUDOSATURNKAI FLASHER UTILITY V6.545 LITE'; the card's T-042G save folder holds saves other games made under Kai"}
+ ]
+}

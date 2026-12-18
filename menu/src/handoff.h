@@ -30,8 +30,8 @@
  * built with OM_L1_HARNESS (the copy the L1 harness embeds, menu/launcher/out_l1) knows it; om_handoff_check in a
  * release LAUNCHER.BIN refuses a block carrying it, or any other bit outside OM_HO_RELEASE_FLAGS (OM_E_FIELD). */
 #define OM_HO_TEST_BRAM        0x10u
-/* user decision: the Kai/Rings import is optional: no game -- LAUNCHER.BIN runs the copy-only
- * import (pgsbak.h) with its progress and result, then resets to Aether. Settings > Import sets it. */
+/* the Kai/Rings import runs in Manage saves' popup in 0.2 (pop/psave.c): the flag stays only so LAUNCHER.BIN (lseq.c)
+ * refuses an older menu's import request with a message instead of treating it as a launch. Nothing sets it. */
 #define OM_HO_IMPORT           0x20u
 /* Tidy saves is gone in 0.1: the flag stays only so LAUNCHER.BIN (lseq.c) refuses an older menu's Tidy request with a
  * message instead of treating it as a launch. Nothing sets it. */
@@ -42,9 +42,12 @@
 /* Manage saves (Launch Options or Settings): LAUNCHER.BIN's save manager, then a reset to Aether. With a game id
  * (gid) it lists that game's saves only; with none, every save. No disc is booted. */
 #define OM_HO_SAVEMGR          0x100u
+/* l1_orbit only (emulator): a CWX launch that fails at step 9 after wiping High Work RAM as CWX does (lseq.c l1_fail9),
+ * for the step-9 page drawn without .lui. Known only to an OM_L1_HARNESS launcher, as OM_HO_TEST_BRAM. */
+#define OM_HO_TEST_FAIL9       0x200u
 #define OM_HO_RELEASE_FLAGS    (OM_HO_TEST_NO_SATIATOR | OM_HO_TEST_ERRSCREEN | OM_HO_SPIKE | OM_HO_NO_IGR | OM_HO_IMPORT                                 | OM_HO_TIDY | OM_HO_CHEATS | OM_HO_SAVEMGR)
 #ifdef OM_L1_HARNESS
-#define OM_HO_KNOWN_FLAGS      (OM_HO_RELEASE_FLAGS | OM_HO_TEST_BRAM)
+#define OM_HO_KNOWN_FLAGS      (OM_HO_RELEASE_FLAGS | OM_HO_TEST_BRAM | OM_HO_TEST_FAIL9)
 #else
 #define OM_HO_KNOWN_FLAGS      OM_HO_RELEASE_FLAGS
 #endif

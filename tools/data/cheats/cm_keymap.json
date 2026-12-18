@@ -1,0 +1,2579 @@
+{
+ "files": {
+  "sat_1.html": {
+   "title": "Albert Odyssey",
+   "region": "U",
+   "by": "doldridg@achilles.net, Alanlav, radd@lesbois.com, JeffWong@Pacbell.net, gamer@aicom.com, Code Master & Sage",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_10.html": {
+   "title": "Batman Forever-The Arcade Game",
+   "region": "U",
+   "by": "Robb, Code Master & ejcjrj@execpc.com",
+   "key": "T-8140H"
+  },
+  "sat_100.html": {
+   "title": "Mr. Bones",
+   "region": "U",
+   "by": "Code Master",
+   "key": "81016"
+  },
+  "sat_101.html": {
+   "title": "Nascar Racing 98",
+   "region": "U",
+   "by": "Kim",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_102.html": {
+   "title": "NBA Action",
+   "region": "U",
+   "by": "Code Master",
+   "key": "81103"
+  },
+  "sat_103.html": {
+   "title": "NBA Jam Extreme",
+   "region": "U",
+   "by": "Code Master",
+   "key": "T-8120H"
+  },
+  "sat_104.html": {
+   "title": "NBA Jam T.E.",
+   "region": "U",
+   "by": "Code Master",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_105.html": {
+   "title": "NBA Live '97",
+   "region": "U",
+   "by": "Code Master",
+   "key": "T-5015H"
+  },
+  "sat_106.html": {
+   "title": "NBA Live 98",
+   "region": "U",
+   "by": "Kim",
+   "key": "T-5027H"
+  },
+  "sat_107.html": {
+   "title": "NFL '97",
+   "region": "U",
+   "by": "Code Master",
+   "key": "81111"
+  },
+  "sat_108.html": {
+   "title": "NFL Quarterback Club '96",
+   "region": "U",
+   "by": "scott.caney@the-spa.com",
+   "key": "T-8109H"
+  },
+  "sat_109.html": {
+   "title": "NHL '97",
+   "region": "U",
+   "by": "Code Master",
+   "key": "T-5016H"
+  },
+  "sat_11.html": {
+   "title": "Battle Arena Toshinden Remix",
+   "region": "U",
+   "by": "Robb, scott.caney@the-spa.com, lsheppar@mail.llion.org",
+   "key": "81029"
+  },
+  "sat_110.html": {
+   "title": "NHL All-Star Hockey",
+   "region": "U",
+   "by": "Code Master & Sage",
+   "key": "81102"
+  },
+  "sat_111.html": {
+   "title": "NHL Power Play '96",
+   "region": "U",
+   "by": "Code Master",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_112.html": {
+   "title": "Night Warriors",
+   "region": "U",
+   "by": "Code Master",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_113.html": {
+   "title": "Nights-Into Dreams",
+   "region": "U",
+   "by": "Code Master & David Sona",
+   "key": "81020"
+  },
+  "sat_114.html": {
+   "title": "Norse by Norsewest",
+   "region": "U",
+   "by": "Robb",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_115.html": {
+   "title": "Off-World Interceptor",
+   "region": "U",
+   "by": "Code Master",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_116.html": {
+   "title": "Pandemonium",
+   "region": "U",
+   "by": "Robb",
+   "key": "T-15914H"
+  },
+  "sat_117.html": {
+   "title": "Panzer Dragoon 1",
+   "region": "U",
+   "by": "Code Master",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_118.html": {
+   "title": "Panzer Dragoon Demo CD",
+   "region": "U",
+   "by": "76262.3502@CompuServe.COM",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_119.html": {
+   "title": "Panzer Dragoon 2",
+   "region": "U",
+   "by": "scott.caney@the-spa.com, mrsaturn@teleport.com & Code Master",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_12.html": {
+   "title": "Battle Arena Toshinden URA-Ultimate Revenge Attack",
+   "region": "U",
+   "by": "Code Master & Robb",
+   "key": "81054"
+  },
+  "sat_120.html": {
+   "title": "PGA Tour '97",
+   "region": "U",
+   "by": "Code Master",
+   "key": "T-5011H"
+  },
+  "sat_121.html": {
+   "title": "Power Slave",
+   "region": "U",
+   "by": "Robb",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_122.html": {
+   "title": "Primal Rage",
+   "region": "U",
+   "by": "Code Master",
+   "key": "T-4802H"
+  },
+  "sat_123.html": {
+   "title": "Quake",
+   "region": "U",
+   "by": "eternal2@dialnet.net",
+   "key": "81066"
+  },
+  "sat_124.html": {
+   "title": "Rayman",
+   "region": "U",
+   "by": "Code Master",
+   "key": "T-17701H"
+  },
+  "sat_125.html": {
+   "title": "Resident Evil",
+   "region": "U",
+   "by": "superundie@cchono.com, tdcleve@swbell.net, saturnets32@hotmail.com & Kim",
+   "key": "T-1221H"
+  },
+  "sat_126.html": {
+   "title": "Revolution X",
+   "region": "U",
+   "by": "Robb",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_127.html": {
+   "title": "Rise 2-The Resurrection",
+   "region": "U",
+   "by": "dcookie@epix.net",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_128.html": {
+   "title": "Road Rash",
+   "region": "U",
+   "by": "Agatheg@ibm.net",
+   "key": "T-5008H"
+  },
+  "sat_129.html": {
+   "title": "Robo Pit",
+   "region": "U",
+   "by": "Code Master",
+   "key": "T-10002H"
+  },
+  "sat_13.html": {
+   "title": "Battle Monsters",
+   "region": "U",
+   "by": "Code Master & Robb",
+   "key": "T-8137H"
+  },
+  "sat_130.html": {
+   "title": "Robotica",
+   "region": "U",
+   "by": "Code Master",
+   "key": "T-8104H"
+  },
+  "sat_131.html": {
+   "title": "Romance of The 3 Kingdoms IV",
+   "region": "U",
+   "by": "Code Master",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_132.html": {
+   "title": "Scud",
+   "region": "U",
+   "by": "Code Master",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_133.html": {
+   "title": "Sega Rally",
+   "region": "U",
+   "by": "Code Master",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_134.html": {
+   "title": "Sega Touring Car Championship",
+   "region": "U",
+   "by": "Kim",
+   "key": "81216"
+  },
+  "sat_135.html": {
+   "title": "Shell Shock",
+   "region": "U",
+   "by": "Robb",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_136.html": {
+   "title": "Shining Wisdom",
+   "region": "U",
+   "by": "darklord@ns2.emirates.net.ae, MACSJV@igs.net & scott.caney@the-spa.com",
+   "key": "T-12702H"
+  },
+  "sat_137.html": {
+   "title": "Shinning The Holy Ark",
+   "region": "U",
+   "by": "Code Master, Unknown, AVITARS@aol.com & RADD@webtv.net",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_138.html": {
+   "title": "Shinobi-Legends",
+   "region": "U",
+   "by": "Robb",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_139.html": {
+   "title": "Simcity 2000",
+   "region": "U",
+   "by": "Code Master",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_14.html": {
+   "title": "Battle Stations",
+   "region": "U",
+   "by": "Code Master",
+   "key": "T-5021H"
+  },
+  "sat_140.html": {
+   "title": "Skeleton Warriors",
+   "region": "U",
+   "by": "VN101rst@aol.com",
+   "key": "T-13204H"
+  },
+  "sat_141.html": {
+   "title": "Slam `N' Jam '96",
+   "region": "U",
+   "by": "Robb",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_142.html": {
+   "title": "Solar Eclipse",
+   "region": "U",
+   "by": "MPMP@aol.com",
+   "key": "T-15911H"
+  },
+  "sat_143.html": {
+   "title": "Sonic 3D Blast",
+   "region": "U",
+   "by": "Code Master & cplo@hkstar.com",
+   "key": "81062"
+  },
+  "sat_144.html": {
+   "title": "Sonic Jam",
+   "region": "U",
+   "by": "Gulag13@webtv.net",
+   "key": "81079"
+  },
+  "sat_145.html": {
+   "title": "Sonic R",
+   "region": "U",
+   "by": "eternal2@dialnet.net",
+   "key": "81800"
+  },
+  "sat_146.html": {
+   "title": "Soviet Strike",
+   "region": "U",
+   "by": "Robb",
+   "key": "T-5013H"
+  },
+  "sat_147.html": {
+   "title": "Spot Goes To Hollywood",
+   "region": "U",
+   "by": "Robb",
+   "key": "T-7001H"
+  },
+  "sat_148.html": {
+   "title": "Starfighter",
+   "region": "U",
+   "by": "Code Master",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_149.html": {
+   "title": "Steep Slope Sliders",
+   "region": "U",
+   "by": "eternal2@dialnet.net",
+   "key": "81128"
+  },
+  "sat_15.html": {
+   "title": "Black Dawn",
+   "region": "U",
+   "by": "Robb",
+   "key": "T-7027H"
+  },
+  "sat_150.html": {
+   "title": "Street Fighter Alpha-Warriors Dreams",
+   "region": "U",
+   "by": "Kim, fzlegends@hotmail.com, darren@erols.com, PseudoFOD@aol.com & Code Master",
+   "key": "T-1206H"
+  },
+  "sat_151.html": {
+   "title": "Street Fighter Alpha 2",
+   "region": "U",
+   "by": "darrens@erols.com",
+   "key": "T-1213H"
+  },
+  "sat_152.html": {
+   "title": "Street Fighter Collection",
+   "region": "U",
+   "by": "dmeng@concentric.net & mmochel@bitcorp.net",
+   "key": "T-1222H"
+  },
+  "sat_153.html": {
+   "title": "Street Fighter-The Movie",
+   "region": "U",
+   "by": "Code Master",
+   "key": "T-8105H"
+  },
+  "sat_154.html": {
+   "title": "Super Puzzle Fighter 2 Turbo",
+   "region": "U",
+   "by": "Code Master",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_155.html": {
+   "title": "Tempest 2000",
+   "region": "U",
+   "by": "Code Master",
+   "key": "T-12516H"
+  },
+  "sat_156.html": {
+   "title": "Tetris Plus",
+   "region": "U",
+   "by": "Robb",
+   "key": "T-5704H"
+  },
+  "sat_157.html": {
+   "title": "Theme Park",
+   "region": "U",
+   "by": "Code Master",
+   "key": "T-5001H"
+  },
+  "sat_158.html": {
+   "title": "The Horde",
+   "region": "U",
+   "by": "Robb",
+   "key": "T-15909H"
+  },
+  "sat_159.html": {
+   "title": "The Need For Speed",
+   "region": "U",
+   "by": "Code Master",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_16.html": {
+   "title": "Bottom of The 9th",
+   "region": "U",
+   "by": "Robb",
+   "key": "T-9505H"
+  },
+  "sat_160.html": {
+   "title": "Three Dirty Dwarves",
+   "region": "U",
+   "by": "ripi3top@centrin.net.id",
+   "key": "14002"
+  },
+  "sat_161.html": {
+   "title": "Tomb Raider",
+   "region": "U",
+   "by": "darrens@erols.com",
+   "key": "T-7910H"
+  },
+  "sat_162.html": {
+   "title": "Tunnel B1",
+   "region": "U",
+   "by": "Code Master",
+   "key": "T-8144H"
+  },
+  "sat_163.html": {
+   "title": "Ultimate Mortal Kombat 3",
+   "region": "U",
+   "by": "Code Master",
+   "key": "T-9701H"
+  },
+  "sat_164.html": {
+   "title": "Virtua Cop",
+   "region": "U",
+   "by": "Code Master & Robb",
+   "key": "81015"
+  },
+  "sat_165.html": {
+   "title": "Virtua Cop 2",
+   "region": "U",
+   "by": "ripi3top@centrin.net.id",
+   "key": "81043"
+  },
+  "sat_166.html": {
+   "title": "Virtua Fighter Kids",
+   "region": "U",
+   "by": "darrens@erols.com & Code Master",
+   "key": "81049"
+  },
+  "sat_167.html": {
+   "title": "Virtua Fighter",
+   "region": "U",
+   "by": "Code Master",
+   "key": "81005"
+  },
+  "sat_168.html": {
+   "title": "Virtua Fighter Remix",
+   "region": "U",
+   "by": "Code Master",
+   "key": "81027"
+  },
+  "sat_169.html": {
+   "title": "Virtua Fighter 2",
+   "region": "U",
+   "by": "mrsaturn@teleport.com & Code Master",
+   "key": "81014"
+  },
+  "sat_17.html": {
+   "title": "Bubble Bobble",
+   "region": "U",
+   "by": "Robb",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_170.html": {
+   "title": "Virtual Hydlide",
+   "region": "U",
+   "by": "Code Master",
+   "key": "T-14401H"
+  },
+  "sat_171.html": {
+   "title": "Virtual On-Cyber Troopers",
+   "region": "U",
+   "by": "ripi3top@centrin.net.id",
+   "key": "81042"
+  },
+  "sat_172.html": {
+   "title": "Virtua Racing",
+   "region": "U",
+   "by": "Code Master",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_173.html": {
+   "title": "VR Soccer",
+   "region": "U",
+   "by": "Robb",
+   "key": "T-12517H"
+  },
+  "sat_174.html": {
+   "title": "WarCraft 2",
+   "region": "U",
+   "by": "robertsr@oss65.lajes.af.mil",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_175.html": {
+   "title": "Whizz",
+   "region": "U",
+   "by": "Kim",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_176.html": {
+   "title": "Wing Arms",
+   "region": "U",
+   "by": "mrsaturn@teleport.com",
+   "key": "81024"
+  },
+  "sat_177.html": {
+   "title": "Wipeout",
+   "region": "U",
+   "by": "mikeg@panix.com",
+   "key": "81211"
+  },
+  "sat_178.html": {
+   "title": "World Series Baseball '98",
+   "region": "U",
+   "by": "Botchok",
+   "key": "81127"
+  },
+  "sat_179.html": {
+   "title": "World Series Baseball 1",
+   "region": "U",
+   "by": "Code Master",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_18.html": {
+   "title": "Bug",
+   "region": "U",
+   "by": "Code Master & mrsaturn@teleport.com",
+   "key": "81004"
+  },
+  "sat_180.html": {
+   "title": "World Series Baseball 2",
+   "region": "U",
+   "by": "Robb",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_181.html": {
+   "title": "Wrestlemania-The Arcade Game",
+   "region": "U",
+   "by": "Code Master",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_182.html": {
+   "title": "WWF-In Your House",
+   "region": "U",
+   "by": "Robb",
+   "key": "T-8126H"
+  },
+  "sat_183.html": {
+   "title": "X-Men-Children Of The Atom",
+   "region": "U",
+   "by": "Code Master",
+   "key": "T-8108H"
+  },
+  "sat_19.html": {
+   "title": "Bug Too",
+   "region": "U",
+   "by": "Code Master",
+   "key": "81040"
+  },
+  "sat_2.html": {
+   "title": "Alien Trilogy",
+   "region": "U",
+   "by": "Robb",
+   "key": "T-8113H"
+  },
+  "sat_20.html": {
+   "title": "Burning Rangers",
+   "region": "U",
+   "by": "AGSCC",
+   "key": "81803"
+  },
+  "sat_21.html": {
+   "title": "Bust A Move 3",
+   "region": "U",
+   "by": "Code Master",
+   "key": "T-31103H"
+  },
+  "sat_22.html": {
+   "title": "Casper",
+   "region": "U",
+   "by": "Robb",
+   "key": "T-12512H"
+  },
+  "sat_23.html": {
+   "title": "Center Ring Boxing",
+   "region": "U",
+   "by": "darklord@ns2.emirates.net.ae",
+   "key": "T-6005H"
+  },
+  "sat_24.html": {
+   "title": "Christmas Nights-Into Dreams",
+   "region": "U",
+   "by": "ripi3top@centrin.net.id & scottfna@concentric.net",
+   "key": "81067"
+  },
+  "sat_25.html": {
+   "title": "Clockwork Knight 1",
+   "region": "U",
+   "by": "pitt@norfolk.infi.net",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_26.html": {
+   "title": "Clockwork Knight 2",
+   "region": "U",
+   "by": "Code Master",
+   "key": "81036"
+  },
+  "sat_27.html": {
+   "title": "College Slam",
+   "region": "U",
+   "by": "Code Master",
+   "key": "T-8111H"
+  },
+  "sat_28.html": {
+   "title": "Command & Conquer",
+   "region": "U",
+   "by": "pete@axionet.com & westen@magick.net",
+   "key": "T-7028H"
+  },
+  "sat_29.html": {
+   "title": "Congo-The Movie",
+   "region": "U",
+   "by": "Code Master",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_3.html": {
+   "title": "All Star Baseball 97",
+   "region": "U",
+   "by": "kstok@pacific.net.sg",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_30.html": {
+   "title": "Contra-Legacy of War",
+   "region": "U",
+   "by": "Code Master",
+   "key": "T-9507H"
+  },
+  "sat_31.html": {
+   "title": "Corpse Killer",
+   "region": "U",
+   "by": "Code Master",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_32.html": {
+   "title": "Creature Shock-Special Edition",
+   "region": "U",
+   "by": "Code Master",
+   "key": "T-1304H"
+  },
+  "sat_33.html": {
+   "title": "Crime Wave",
+   "region": "U",
+   "by": "Code Master",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_34.html": {
+   "title": "Criticom",
+   "region": "U",
+   "by": "Code Master",
+   "key": "T-2302H"
+  },
+  "sat_35.html": {
+   "title": "Croc",
+   "region": "U",
+   "by": "Kim",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_36.html": {
+   "title": "Crow",
+   "region": "U",
+   "by": "Robb",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_37.html": {
+   "title": "Crypt Keeper",
+   "region": "U",
+   "by": "Robb",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_38.html": {
+   "title": "Crusader-No Remorse",
+   "region": "U",
+   "by": "Code Master",
+   "key": "T-5014H"
+  },
+  "sat_39.html": {
+   "title": "Cyber Speedway",
+   "region": "U",
+   "by": "Code Master",
+   "key": "81205"
+  },
+  "sat_4.html": {
+   "title": "Alone In The Dark Codes",
+   "region": "U",
+   "by": "Robb",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_40.html": {
+   "title": "D",
+   "region": "U",
+   "by": "Robb",
+   "key": "T-8106H"
+  },
+  "sat_41.html": {
+   "title": "Darius Gaiden",
+   "region": "U",
+   "by": "Code Master & darrens@erols.com",
+   "key": "T-8123H"
+  },
+  "sat_42.html": {
+   "title": "Dark Legend",
+   "region": "U",
+   "by": "Code Master",
+   "key": "T-1305H"
+  },
+  "sat_43.html": {
+   "title": "Darklight Conflict",
+   "region": "U",
+   "by": "Robb",
+   "key": "T-5022H"
+  },
+  "sat_44.html": {
+   "title": "Dark Savior",
+   "region": "U",
+   "by": "Code Master",
+   "key": "81304"
+  },
+  "sat_45.html": {
+   "title": "Daytona USA",
+   "region": "U",
+   "by": "mrsaturn@teleport.com",
+   "key": null,
+   "why": "several disc versions: 81200, 81606"
+  },
+  "sat_46.html": {
+   "title": "Daytona USA-Championship Circuit Edition",
+   "region": "U",
+   "by": "darrens@erols.com & Code Master",
+   "key": "81213"
+  },
+  "sat_47.html": {
+   "title": "Decathelete",
+   "region": "U",
+   "by": "Code Master",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_48.html": {
+   "title": "Defcon 5",
+   "region": "U",
+   "by": "Code Master",
+   "key": "T-1301H"
+  },
+  "sat_49.html": {
+   "title": "Diehard Arcade",
+   "region": "U",
+   "by": "subzer0@ix.netcom.com, darrens@erols.com & Code Master",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_5.html": {
+   "title": "Andretti Racing",
+   "region": "U",
+   "by": "Code Master & Robb",
+   "key": "T-5020H"
+  },
+  "sat_50.html": {
+   "title": "Diehard Trilogy",
+   "region": "U",
+   "by": "cplo@hkstar.com & Sage",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_51.html": {
+   "title": "Doom",
+   "region": "U",
+   "by": "Code Master",
+   "key": "T-25405H"
+  },
+  "sat_52.html": {
+   "title": "Double Switch",
+   "region": "U",
+   "by": "Code Master",
+   "key": "T-16207H"
+  },
+  "sat_53.html": {
+   "title": "Dragon Heart-Fire & Steel",
+   "region": "U",
+   "by": "Code Master",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_54.html": {
+   "title": "Earthworm Jim 2",
+   "region": "U",
+   "by": "Code Master",
+   "key": "T-13203H"
+  },
+  "sat_55.html": {
+   "title": "Enemy Zero",
+   "region": "U",
+   "by": "Code Master",
+   "key": "81076"
+  },
+  "sat_56.html": {
+   "title": "F1 Challenge",
+   "region": "U",
+   "by": "Code Master",
+   "key": "MK-81206"
+  },
+  "sat_57.html": {
+   "title": "Fifa '97",
+   "region": "U",
+   "by": "Code Master",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_58.html": {
+   "title": "Fifa: Road to the World Cup '98",
+   "region": "U",
+   "by": "Code Master",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_59.html": {
+   "title": "Fighting Vipers",
+   "region": "U",
+   "by": "Code Master & ripi3top@centrin.net.id",
+   "key": "81041"
+  },
+  "sat_6.html": {
+   "title": "Arcades' Greatest Hits",
+   "region": "U",
+   "by": "Code Master",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_60.html": {
+   "title": "Fighter's Megamix",
+   "region": "U",
+   "by": "Code Master",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_61.html": {
+   "title": "Frank Thomas Big Hurt Baseball",
+   "region": "U",
+   "by": "Robb",
+   "key": "T-8138H"
+  },
+  "sat_62.html": {
+   "title": "Galactic Attack",
+   "region": "U",
+   "by": "mrsaturn@teleport.com, pitt@norfolk.infi.net & as440@freenet.carleton.ca",
+   "key": "T-8116H"
+  },
+  "sat_63.html": {
+   "title": "Galaxy Fight",
+   "region": "U",
+   "by": "Robb",
+   "key": "T-1504H"
+  },
+  "sat_64.html": {
+   "title": "Gex",
+   "region": "U",
+   "by": "Robb",
+   "key": "T-15904H"
+  },
+  "sat_65.html": {
+   "title": "Ghen War",
+   "region": "U",
+   "by": "Robb",
+   "key": "81001"
+  },
+  "sat_66.html": {
+   "title": "Golden Axe-The Duel",
+   "region": "U",
+   "by": "MACSJV@igs.net & Code Master",
+   "key": "81045"
+  },
+  "sat_67.html": {
+   "title": "Grid Runner",
+   "region": "U",
+   "by": "Code Master",
+   "key": "T-7025H"
+  },
+  "sat_68.html": {
+   "title": "Guardian Heroes",
+   "region": "U",
+   "by": "Code Master",
+   "key": "81035"
+  },
+  "sat_69.html": {
+   "title": "Gun Griffon",
+   "region": "U",
+   "by": "Code Master",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_7.html": {
+   "title": "Area 51",
+   "region": "U",
+   "by": "ripi3top@centrin.net.id",
+   "key": "T-9705H"
+  },
+  "sat_70.html": {
+   "title": "Hang on GP",
+   "region": "U",
+   "by": "Robb",
+   "key": "81202"
+  },
+  "sat_71.html": {
+   "title": "Heir of Zendor",
+   "region": "U",
+   "by": "Code Master",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_72.html": {
+   "title": "Hexen",
+   "region": "U",
+   "by": "Code Master",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_73.html": {
+   "title": "House Of The Dead, The",
+   "region": "U",
+   "by": "Code Master",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_74.html": {
+   "title": "Hyper 3D Pinball",
+   "region": "U",
+   "by": "Robb",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_75.html": {
+   "title": "Impact Racing",
+   "region": "U",
+   "by": "Robb",
+   "key": "T-8139H"
+  },
+  "sat_76.html": {
+   "title": "In The Hunt",
+   "region": "U",
+   "by": "Robb",
+   "key": "T-10001H"
+  },
+  "sat_77.html": {
+   "title": "Incredible Hulk",
+   "region": "U",
+   "by": "Code Master",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_78.html": {
+   "title": "Ironman/X-O Manowar in Heavy Metal",
+   "region": "U",
+   "by": "Code Master",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_79.html": {
+   "title": "Johnny Bazookatone",
+   "region": "U",
+   "by": "scott.caney@the-spa.com",
+   "key": "T-7909H"
+  },
+  "sat_8.html": {
+   "title": "Astal",
+   "region": "U",
+   "by": "ejcjrj@execpc.com",
+   "key": "81019"
+  },
+  "sat_80.html": {
+   "title": "Jurassic Park: The Lost World",
+   "region": "U",
+   "by": "patridge@dibbs.net",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_81.html": {
+   "title": "Last Bronx",
+   "region": "U",
+   "by": "Kim",
+   "key": "81078"
+  },
+  "sat_82.html": {
+   "title": "Last Gladiators",
+   "region": "U",
+   "by": "AHOLE9@aol.com",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_83.html": {
+   "title": "Legend of Oasis",
+   "region": "U",
+   "by": "Code Master & ripi3top@centrin.net.id",
+   "key": "81302"
+  },
+  "sat_84.html": {
+   "title": "Loaded",
+   "region": "U",
+   "by": "Code Master",
+   "key": "T-12519H"
+  },
+  "sat_85.html": {
+   "title": "Machine Head",
+   "region": "U",
+   "by": "Robb",
+   "key": "T-7914H"
+  },
+  "sat_86.html": {
+   "title": "Madden '97",
+   "region": "U",
+   "by": "Code Master",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_87.html": {
+   "title": "Madden '98",
+   "region": "U",
+   "by": "Code Master",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_88.html": {
+   "title": "Magic Carpet",
+   "region": "U",
+   "by": "scott.caney@the-spa.com",
+   "key": "T-5006H"
+  },
+  "sat_89.html": {
+   "title": "Magic Knight Rayearth",
+   "region": "U",
+   "by": "madreenrua@hotmail.com",
+   "key": "T-12706H"
+  },
+  "sat_9.html": {
+   "title": "Bases Loaded '96",
+   "region": "U",
+   "by": "Code Master",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_90.html": {
+   "title": "Manx TT",
+   "region": "U",
+   "by": "patridge@dibbs.net",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_91.html": {
+   "title": "Marvel Super Heroes",
+   "region": "U",
+   "by": "Kim",
+   "key": "T-1214H"
+  },
+  "sat_92.html": {
+   "title": "Mass Destruction",
+   "region": "U",
+   "by": "Kim",
+   "key": "T-18007H"
+  },
+  "sat_93.html": {
+   "title": "Maximum Force",
+   "region": "U",
+   "by": "Kim",
+   "key": "T-9707H"
+  },
+  "sat_94.html": {
+   "title": "MechWarrior 2",
+   "region": "U",
+   "by": "Kim",
+   "key": "T-13004H"
+  },
+  "sat_95.html": {
+   "title": "Mega Man 8",
+   "region": "U",
+   "by": "Robb & doug@musictown.mec.edu",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_96.html": {
+   "title": "Mega Man X4",
+   "region": "U",
+   "by": "mmochel@bitcorp.net",
+   "key": "T-1219H"
+  },
+  "sat_97.html": {
+   "title": "MN Fats Pool Legend",
+   "region": "U",
+   "by": "Code Master",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_98.html": {
+   "title": "Mortal Kombat 2",
+   "region": "U",
+   "by": "Code Master",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sat_99.html": {
+   "title": "Mortal Kombat Trilogy",
+   "region": "U",
+   "by": "Code Master",
+   "key": "T-9704H"
+  },
+  "sati_1.html": {
+   "title": "Advanced World War",
+   "region": "J",
+   "by": "Kim",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_10.html": {
+   "title": "Baroque",
+   "region": "J",
+   "by": "Leo",
+   "key": "T-33901G"
+  },
+  "sati_100.html": {
+   "title": "Madoh Monogatari",
+   "region": "J",
+   "by": "Leo",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_101.html": {
+   "title": "Magical Hoppers",
+   "region": "J",
+   "by": "tonykao@tpts5.seed.net.tw",
+   "key": "T-13316G"
+  },
+  "sati_102.html": {
+   "title": "Magic Knight Rayearth",
+   "region": "J",
+   "by": "Kim",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_103.html": {
+   "title": "Manx TT Super Bike",
+   "region": "J",
+   "by": "Botchok",
+   "key": "GS-9102"
+  },
+  "sati_104.html": {
+   "title": "Marvel Super Heroes",
+   "region": "J",
+   "by": "gamer@aicom.com & The Axledental DJ",
+   "key": "T-1215G"
+  },
+  "sati_105.html": {
+   "title": "Marvel Super Heroes Vs Street Fighter",
+   "region": "J",
+   "by": "Chad W. anderson & jackylee@usa.net",
+   "key": "T-1239G"
+  },
+  "sati_106.html": {
+   "title": "Metal Black",
+   "region": "J",
+   "by": "Botchok",
+   "key": "T-19902G"
+  },
+  "sati_107.html": {
+   "title": "Metal Slug",
+   "region": "J",
+   "by": "Kim",
+   "key": "T-3111G"
+  },
+  "sati_108.html": {
+   "title": "Mobile Suit Gundam Side Story 2",
+   "region": "J",
+   "by": "Kim",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_109.html": {
+   "title": "Mobile Suit Gundam Side Story 3",
+   "region": "J",
+   "by": "thecurse@pconline.com",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_11.html": {
+   "title": "Batsugun",
+   "region": "J",
+   "by": "Botchok",
+   "key": "T-20605G"
+  },
+  "sati_110.html": {
+   "title": "Mobile Suit Gundam-Kate's Idea",
+   "region": "J",
+   "by": "Leo",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_111.html": {
+   "title": "Mobile Suit Z Gundam",
+   "region": "J",
+   "by": "Botchok",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_112.html": {
+   "title": "Mortal Kombat II",
+   "region": "J",
+   "by": "Botchok",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_113.html": {
+   "title": "Night Into Dreams",
+   "region": "J",
+   "by": "Kim",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_114.html": {
+   "title": "Panzer Dragoon",
+   "region": "J",
+   "by": "Botchok",
+   "key": "GS-9015"
+  },
+  "sati_115.html": {
+   "title": "Panzer Dragoon II-Zwei",
+   "region": "J",
+   "by": "Botchok",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_116.html": {
+   "title": "Phantasy Star Collection",
+   "region": "J",
+   "by": "Leo",
+   "key": "GS-9186"
+  },
+  "sati_117.html": {
+   "title": "Power Drift",
+   "region": "J",
+   "by": "Leo",
+   "key": "GS-9181"
+  },
+  "sati_118.html": {
+   "title": "Pocket Fighter",
+   "region": "J",
+   "by": "Leo",
+   "key": "T-1230G"
+  },
+  "sati_119.html": {
+   "title": "Pretty Fighter X",
+   "region": "J",
+   "by": "Kim",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_12.html": {
+   "title": "Battle Garegga",
+   "region": "J",
+   "by": "Botchok",
+   "key": "T-10627G"
+  },
+  "sati_120.html": {
+   "title": "Princess Crown",
+   "region": "J",
+   "by": "Leo",
+   "key": "T-14418G"
+  },
+  "sati_121.html": {
+   "title": "Puzzle Bubble 2X",
+   "region": "J",
+   "by": "Kim",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_122.html": {
+   "title": "Puzzle Bubble 3",
+   "region": "J",
+   "by": "Kim",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_123.html": {
+   "title": "Pu.Li.Ru.La",
+   "region": "J",
+   "by": "Kim",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_124.html": {
+   "title": "Rabbit",
+   "region": "J",
+   "by": "Botchok",
+   "key": "T-10610G"
+  },
+  "sati_125.html": {
+   "title": "Radiant Silvergun",
+   "region": "J",
+   "by": "Leo",
+   "key": "T-32902G"
+  },
+  "sati_126.html": {
+   "title": "Ragnagard",
+   "region": "J",
+   "by": "Botchok",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_127.html": {
+   "title": "Real Bout Fatal Fury",
+   "region": "J",
+   "by": "Kim",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_128.html": {
+   "title": "Real Bout Fatal Fury Special",
+   "region": "J",
+   "by": "chocobo_no_1@hotmail.com",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_129.html": {
+   "title": "Riglord Saga",
+   "region": "J",
+   "by": "Kim",
+   "key": "GS-9021"
+  },
+  "sati_13.html": {
+   "title": "Beauty 2 Mahjong Special",
+   "region": "J",
+   "by": "bigfoot@hknet.com",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_130.html": {
+   "title": "Riglord Saga 2",
+   "region": "J",
+   "by": "Kim",
+   "key": "GS-9084"
+  },
+  "sati_131.html": {
+   "title": "Robo Pit",
+   "region": "J",
+   "by": "Kim",
+   "key": "T-16603G"
+  },
+  "sati_132.html": {
+   "title": "Rockman 8",
+   "region": "J",
+   "by": "Botchok & fzlegends@hotmail.com",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_133.html": {
+   "title": "Rockman X3",
+   "region": "J",
+   "by": "Botchok",
+   "key": "T-1210G"
+  },
+  "sati_134.html": {
+   "title": "Rockman X4",
+   "region": "J",
+   "by": "Botchok & fzlegends@hotmail.com",
+   "key": "T-1221G"
+  },
+  "sati_135.html": {
+   "title": "Ronde Codes",
+   "region": "J",
+   "by": "Kim",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_136.html": {
+   "title": "Sakura Wars",
+   "region": "J",
+   "by": "saturnets32@hotmail.com",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_137.html": {
+   "title": "Sakura War 2",
+   "region": "J",
+   "by": "Leo & lacp@hknet.com",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_138.html": {
+   "title": "Salamander",
+   "region": "J",
+   "by": "Kim",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_139.html": {
+   "title": "Salamander Deluxe Pack Plus",
+   "region": "J",
+   "by": "Botchok",
+   "key": "T-9520G"
+  },
+  "sati_14.html": {
+   "title": "Bio Hazard",
+   "region": "J",
+   "by": "Botchok & fzlegends@hotmail.com",
+   "key": "T-1219G"
+  },
+  "sati_140.html": {
+   "title": "Samurai Shodown III",
+   "region": "J",
+   "by": "Kim",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_141.html": {
+   "title": "Samurai Shodown IV: Amakusa's Revenge",
+   "region": "J",
+   "by": "Botchok",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_142.html": {
+   "title": "Samurai Spirits RPG",
+   "region": "J",
+   "by": "tonykao@tpts5.seed.net.tw",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_143.html": {
+   "title": "Savaki",
+   "region": "J",
+   "by": "Leo",
+   "key": "T-5208G"
+  },
+  "sati_144.html": {
+   "title": "SD Gundam G Century S",
+   "region": "J",
+   "by": "Leo",
+   "key": "T-13324G"
+  },
+  "sati_145.html": {
+   "title": "Sega Ages",
+   "region": "J",
+   "by": "Leo",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_146.html": {
+   "title": "Sega Rally Championship",
+   "region": "J",
+   "by": "Botchok",
+   "key": "GS-9047"
+  },
+  "sati_147.html": {
+   "title": "Sega Touring Car Championship",
+   "region": "J",
+   "by": "Kim",
+   "key": "GS-9164"
+  },
+  "sati_148.html": {
+   "title": "Sexy Parodius",
+   "region": "J",
+   "by": "Botchok",
+   "key": "T-9514G"
+  },
+  "sati_149.html": {
+   "title": "Shienryu",
+   "region": "J",
+   "by": "Kim",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_15.html": {
+   "title": "Bio Hazard Dash",
+   "region": "J",
+   "by": "Botchok",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_150.html": {
+   "title": "Shinning The Holy Ark",
+   "region": "J",
+   "by": "thecurse@pconline.com",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_151.html": {
+   "title": "Shining Force III-Scenario 1",
+   "region": "J",
+   "by": "Leo",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_152.html": {
+   "title": "Shining Force III-Scenario 2",
+   "region": "J",
+   "by": "Leo",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_153.html": {
+   "title": "Shining Force III-Scenario 3",
+   "region": "J",
+   "by": "Leo",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_154.html": {
+   "title": "Shinrei Jusatsushi Taromaru",
+   "region": "J",
+   "by": "Botchok",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_155.html": {
+   "title": "Shin Shinobi Den",
+   "region": "J",
+   "by": "Botchok",
+   "key": "GS-9010"
+  },
+  "sati_156.html": {
+   "title": "Silhouette Mirage",
+   "region": "J",
+   "by": "Kim",
+   "key": "T-32901G"
+  },
+  "sati_157.html": {
+   "title": "Sim City 2000",
+   "region": "J",
+   "by": "Kim",
+   "key": "GS-9027"
+  },
+  "sati_158.html": {
+   "title": "Skull Fang",
+   "region": "J",
+   "by": "Kim",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_159.html": {
+   "title": "Slamdunk",
+   "region": "J",
+   "by": "Kim",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_16.html": {
+   "title": "Blast Wind",
+   "region": "J",
+   "by": "Kim",
+   "key": "T-1810G"
+  },
+  "sati_160.html": {
+   "title": "Sokko Seitokai-Sonic Council",
+   "region": "J",
+   "by": "Leo",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_161.html": {
+   "title": "Sul Divide",
+   "region": "J",
+   "by": "ben@hknet.com",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_162.html": {
+   "title": "Solo Crisis",
+   "region": "J",
+   "by": "Leo",
+   "key": "T-23501G"
+  },
+  "sati_163.html": {
+   "title": "Sonic Jam",
+   "region": "J",
+   "by": "Kim",
+   "key": "GS-9147"
+  },
+  "sati_164.html": {
+   "title": "Sonic Wings Special",
+   "region": "J",
+   "by": "Kim",
+   "key": "T-26402G"
+  },
+  "sati_165.html": {
+   "title": "SS Baseball Simulation Game",
+   "region": "J",
+   "by": "Leo",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_166.html": {
+   "title": "Stakes Winner 2",
+   "region": "J",
+   "by": "Kim",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_167.html": {
+   "title": "Steam Heart",
+   "region": "J",
+   "by": "Leo",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_168.html": {
+   "title": "Steep Slope Sliders",
+   "region": "J",
+   "by": "Botchok",
+   "key": "T-9112G"
+  },
+  "sati_169.html": {
+   "title": "Street Fighter Collection",
+   "region": "J",
+   "by": "The Axledental DJ, botchok@geocities.com, over5@concentric.net, fzlegends@hotmail.com & player98@concentric.net",
+   "key": "T-1223G"
+  },
+  "sati_17.html": {
+   "title": "Blue Seed",
+   "region": "J",
+   "by": "Kim",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_170.html": {
+   "title": "Street Fighter Zero 2",
+   "region": "J",
+   "by": "Botchok, fzlegends@hotmail.com & Kim",
+   "key": "T-1212G"
+  },
+  "sati_171.html": {
+   "title": "Strikers 1945",
+   "region": "J",
+   "by": "Kim",
+   "key": "T-14407G"
+  },
+  "sati_172.html": {
+   "title": "Strikers 1945 II",
+   "region": "J",
+   "by": "Leo",
+   "key": "T-20402G"
+  },
+  "sati_173.html": {
+   "title": "Super Adventure Rockman",
+   "region": "J",
+   "by": "Leo",
+   "key": "T-1241G"
+  },
+  "sati_174.html": {
+   "title": "Super Puzzle Fighter 2 X",
+   "region": "J",
+   "by": "fzlegends@hotmail.com",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_175.html": {
+   "title": "Super Robot Wars F",
+   "region": "J",
+   "by": "Leo & Botchok",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_176.html": {
+   "title": "Super Tempo",
+   "region": "J",
+   "by": "Leo",
+   "key": "T-26413G"
+  },
+  "sati_177.html": {
+   "title": "Tamagotchi",
+   "region": "J",
+   "by": "Leo",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_178.html": {
+   "title": "Terracresta 3D",
+   "region": "J",
+   "by": "Kim",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_179.html": {
+   "title": "Terra Phantastica",
+   "region": "J",
+   "by": "tonykao@tpts5.seed.net.tw",
+   "key": "GS-9054"
+  },
+  "sati_18.html": {
+   "title": "Bomberman",
+   "region": "J",
+   "by": "Kim",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_180.html": {
+   "title": "The Convenience Store 2",
+   "region": "J",
+   "by": "Leo",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_181.html": {
+   "title": "The House Of The Dead",
+   "region": "J",
+   "by": "Kim & Botchok",
+   "key": "GS-9173"
+  },
+  "sati_182.html": {
+   "title": "The House Of The Dead (Beta)",
+   "region": "J",
+   "by": "cplo@hkstar.com",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_183.html": {
+   "title": "The White Evil Girl - Heroes Fantasy",
+   "region": "J",
+   "by": "Leo",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_184.html": {
+   "title": "Thunder Force Gold Pack 1",
+   "region": "J",
+   "by": "Kim",
+   "key": "T-1807G"
+  },
+  "sati_185.html": {
+   "title": "Thunder Force Gold Pack 2",
+   "region": "J",
+   "by": "Kim",
+   "key": "T-1808G"
+  },
+  "sati_186.html": {
+   "title": "Thunder Force V",
+   "region": "J",
+   "by": "tonykao@tpts5.seed.net.tw",
+   "key": "T-1811G"
+  },
+  "sati_187.html": {
+   "title": "Toki Meki Memorial Selection",
+   "region": "J",
+   "by": "cplo@hkstar.com",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_188.html": {
+   "title": "Toshinden URA",
+   "region": "J",
+   "by": "cplo@hkstar.com",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_189.html": {
+   "title": "Tour Party",
+   "region": "J",
+   "by": "Leo",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_19.html": {
+   "title": "Bomberman Fight",
+   "region": "J",
+   "by": "Botchok & Kim",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_190.html": {
+   "title": "Vampire Hunter-Darkstalker's Revenge",
+   "region": "J",
+   "by": "Botchok & fzlegends@hotmail.com",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_191.html": {
+   "title": "Vampire Savior",
+   "region": "J",
+   "by": "kchan@hknet.com",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_192.html": {
+   "title": "Vandal Hearts",
+   "region": "J",
+   "by": "Kim",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_193.html": {
+   "title": "Victory Goal",
+   "region": "J",
+   "by": "Kim",
+   "key": "GS-9002"
+  },
+  "sati_194.html": {
+   "title": "Virtua Cop",
+   "region": "J",
+   "by": "seven@vasia.com",
+   "key": "GS-9060"
+  },
+  "sati_195.html": {
+   "title": "Virtua Cop 2",
+   "region": "J",
+   "by": "seven@vasia.com",
+   "key": "GS-9097"
+  },
+  "sati_196.html": {
+   "title": "Virtua Fighter 2",
+   "region": "J",
+   "by": "Kim",
+   "key": "GS-9079"
+  },
+  "sati_197.html": {
+   "title": "Virtua Fighter Kids",
+   "region": "J",
+   "by": "Botchok",
+   "key": "GS-9098"
+  },
+  "sati_198.html": {
+   "title": "Virtua On",
+   "region": "J",
+   "by": "Kim",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_199.html": {
+   "title": "Virus",
+   "region": "J",
+   "by": "Kim",
+   "key": "T-14304G"
+  },
+  "sati_2.html": {
+   "title": "Air Adventure",
+   "region": "J",
+   "by": "Kim",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_20.html": {
+   "title": "Bomberman Wars",
+   "region": "J",
+   "by": "Leo",
+   "key": "T-14320G"
+  },
+  "sati_200.html": {
+   "title": "Waku Waku 7",
+   "region": "J",
+   "by": "Kim",
+   "key": "T-1516G"
+  },
+  "sati_201.html": {
+   "title": "Waku Waku Puyo Dungeon",
+   "region": "J",
+   "by": "Leo",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_202.html": {
+   "title": "Warrior Of Fate",
+   "region": "J",
+   "by": "cplo@hkstar.com",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_203.html": {
+   "title": "Willy Wombat",
+   "region": "J",
+   "by": "tonykao@tpts5.seed.net.tw",
+   "key": "T-14306G"
+  },
+  "sati_204.html": {
+   "title": "Winning Post Final 97",
+   "region": "J",
+   "by": "Kim",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_205.html": {
+   "title": "Winning Post 2",
+   "region": "J",
+   "by": "Kim",
+   "key": "T-7612G"
+  },
+  "sati_206.html": {
+   "title": "Winning Post 3",
+   "region": "J",
+   "by": "Leo",
+   "key": "T-7660G"
+  },
+  "sati_207.html": {
+   "title": "Wolf Fang 2001",
+   "region": "J",
+   "by": "Kim",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_208.html": {
+   "title": "Wonder 3 Arcade Gears",
+   "region": "J",
+   "by": "Leo",
+   "key": "T-26107G"
+  },
+  "sati_209.html": {
+   "title": "World Series Baseball '98",
+   "region": "J",
+   "by": "Botchok",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_21.html": {
+   "title": "Bubble Symphony",
+   "region": "J",
+   "by": "tan_hc@pdx.com.my",
+   "key": "T-19905G"
+  },
+  "sati_210.html": {
+   "title": "X Men: Children Of The Atom",
+   "region": "J",
+   "by": "Botchok, fzlegends@hotmail.com & Kim",
+   "key": "T-1203G"
+  },
+  "sati_211.html": {
+   "title": "X Men Vs Street Fighter",
+   "region": "J",
+   "by": "chocobo_no_1@hotmail.com & nickrox@ix.netcom.com",
+   "key": "T-1227G"
+  },
+  "sati_212.html": {
+   "title": "Yayuken",
+   "region": "J",
+   "by": "Eric",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_213.html": {
+   "title": "Zap! Snowboarding Trix",
+   "region": "J",
+   "by": "Kim",
+   "key": "T-7502G"
+  },
+  "sati_214.html": {
+   "title": "Dragon Master Silk",
+   "region": "J",
+   "by": "Kim",
+   "key": "T-19503G"
+  },
+  "sati_215.html": {
+   "title": "Super Real Mahjong P7",
+   "region": "J",
+   "by": "Leo",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_22.html": {
+   "title": "Bulk Slash",
+   "region": "J",
+   "by": "Kim",
+   "key": "T-14310G"
+  },
+  "sati_23.html": {
+   "title": "Burning Rangers",
+   "region": "J",
+   "by": "Botchok & eternal2@dialnet.net",
+   "key": "GS-9174"
+  },
+  "sati_24.html": {
+   "title": "Bust A Move 2",
+   "region": "J",
+   "by": "aerialrave@hotmail.com",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_25.html": {
+   "title": "Capcom Generations 2",
+   "region": "J",
+   "by": "gcarlini@tin.it",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_26.html": {
+   "title": "Capcom Generations 5",
+   "region": "J",
+   "by": "jackychan@hongkong.com",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_27.html": {
+   "title": "Chaos Seed",
+   "region": "J",
+   "by": "Leo",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_28.html": {
+   "title": "Choro Q Park",
+   "region": "J",
+   "by": "Leo",
+   "key": "T-10314G"
+  },
+  "sati_29.html": {
+   "title": "Clockwork Night 2",
+   "region": "J",
+   "by": "Kim",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_3.html": {
+   "title": "Albert Odyssey",
+   "region": "J",
+   "by": "Kim",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_30.html": {
+   "title": "Code R",
+   "region": "J",
+   "by": "Leo",
+   "key": "T-23502G"
+  },
+  "sati_31.html": {
+   "title": "Contra: Legacy Of War",
+   "region": "J",
+   "by": "",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_32.html": {
+   "title": "Cotton 2",
+   "region": "J",
+   "by": "tan_@pdx.com.my",
+   "key": "T-9904G"
+  },
+  "sati_33.html": {
+   "title": "Courier Crisis",
+   "region": "J",
+   "by": "Leo",
+   "key": "T-18010G"
+  },
+  "sati_34.html": {
+   "title": "Crows-The Battle Action",
+   "region": "J",
+   "by": "Leo",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_35.html": {
+   "title": "Crystal V-Ojyousama Wo Nerae!!",
+   "region": "J",
+   "by": "Leo",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_36.html": {
+   "title": "Cyberbots",
+   "region": "J",
+   "by": "darrens@erols.com",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_37.html": {
+   "title": "Dark Savior",
+   "region": "J",
+   "by": "Kim",
+   "key": "T-22101G"
+  },
+  "sati_38.html": {
+   "title": "Daytona Usa",
+   "region": "J",
+   "by": "Botchok",
+   "key": "GS-9013"
+  },
+  "sati_39.html": {
+   "title": "Dead Or Alive",
+   "region": "J",
+   "by": "seven@vasia.com",
+   "key": "T-3603G"
+  },
+  "sati_4.html": {
+   "title": "All Japan Pro Wrestling Featuring Virtua",
+   "region": "J",
+   "by": "Botchok",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_40.html": {
+   "title": "Deep Fear",
+   "region": "J",
+   "by": "ben@hknet.com & Joker",
+   "key": "GS-9189"
+  },
+  "sati_41.html": {
+   "title": "Densya De Go EX",
+   "region": "J",
+   "by": "Leo",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_42.html": {
+   "title": "Dragon Force",
+   "region": "J",
+   "by": "Kim",
+   "key": "GS-9028"
+  },
+  "sati_43.html": {
+   "title": "Dragon Force 2",
+   "region": "J",
+   "by": "Leo",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_44.html": {
+   "title": "Dodonpachi",
+   "region": "J",
+   "by": "Kim",
+   "key": "T-14419G"
+  },
+  "sati_45.html": {
+   "title": "Dracula X",
+   "region": "J",
+   "by": "ben@hknet.com",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_46.html": {
+   "title": "Dragon Ball Z Legends",
+   "region": "J",
+   "by": "Code Master",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_47.html": {
+   "title": "Dungeons & Dragons Collection",
+   "region": "J",
+   "by": "aerialrave@hotmail.com",
+   "key": "T-1224G"
+  },
+  "sati_48.html": {
+   "title": "Dynamite Deka",
+   "region": "J",
+   "by": "tonykao@tpts5.seed.net.tw",
+   "key": "GS-9122"
+  },
+  "sati_49.html": {
+   "title": "Elevator Action 2 Returns",
+   "region": "J",
+   "by": "Botchok & tonykao@tpts5.seed.net.tw",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_5.html": {
+   "title": "Anarchy In The Nippon",
+   "region": "J",
+   "by": "Kim",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_50.html": {
+   "title": "Enemy Zero",
+   "region": "J",
+   "by": "Kim",
+   "key": "T-30001G"
+  },
+  "sati_51.html": {
+   "title": "Evangelion 2nd Impression",
+   "region": "J",
+   "by": "tonykao@tpts5.seed.net.tw",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_52.html": {
+   "title": "EVE The Lost One",
+   "region": "J",
+   "by": "Leo",
+   "key": "T-15035G"
+  },
+  "sati_53.html": {
+   "title": "Falcolm Classics",
+   "region": "J",
+   "by": "Kim",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_54.html": {
+   "title": "Farland Saga",
+   "region": "J",
+   "by": "Kim",
+   "key": "T-32507G"
+  },
+  "sati_55.html": {
+   "title": "Farland Story",
+   "region": "J",
+   "by": "Botchok",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_56.html": {
+   "title": "Fighters Megamix",
+   "region": "J",
+   "by": "darrens@erols.com",
+   "key": "GS-9126"
+  },
+  "sati_57.html": {
+   "title": "Fighting Vipers",
+   "region": "J",
+   "by": "Botchok",
+   "key": "GS-9101"
+  },
+  "sati_58.html": {
+   "title": "Fire Pro Wrestling 6 Men Scramble",
+   "region": "J",
+   "by": "Botchok",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_59.html": {
+   "title": "G Vector",
+   "region": "J",
+   "by": "Botchok",
+   "key": "T-30603G"
+  },
+  "sati_6.html": {
+   "title": "Arcana Strikes",
+   "region": "J",
+   "by": "Kim",
+   "key": "T-10311G"
+  },
+  "sati_60.html": {
+   "title": "Gal Act Heroism",
+   "region": "J",
+   "by": "lchk@hknet.com",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_61.html": {
+   "title": "Game Paradise",
+   "region": "J",
+   "by": "Botchok",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_62.html": {
+   "title": "Gekirindan",
+   "region": "J",
+   "by": "Botchok",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_63.html": {
+   "title": "Grand Chaser",
+   "region": "J",
+   "by": "Kim",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_64.html": {
+   "title": "Grandia",
+   "region": "J",
+   "by": "Leo",
+   "key": "T-4507G"
+  },
+  "sati_65.html": {
+   "title": "Greatest Nine",
+   "region": "J",
+   "by": "Kim",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_66.html": {
+   "title": "Groove On Fight",
+   "region": "J",
+   "by": "Botchok",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_67.html": {
+   "title": "GT 24",
+   "region": "J",
+   "by": "Botchok",
+   "key": "T-5714G"
+  },
+  "sati_68.html": {
+   "title": "Gun Frontier",
+   "region": "J",
+   "by": "Kim",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_69.html": {
+   "title": "Gunbird",
+   "region": "J",
+   "by": "Botchok",
+   "key": "T-14402G"
+  },
+  "sati_7.html": {
+   "title": "Assault Suit Leynos 2",
+   "region": "J",
+   "by": "Botchok",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_70.html": {
+   "title": "Gungriffon 2",
+   "region": "J",
+   "by": "Leo",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_71.html": {
+   "title": "Hang On GP 95",
+   "region": "J",
+   "by": "Botchok",
+   "key": "GS-9032"
+  },
+  "sati_72.html": {
+   "title": "High School Terra Story",
+   "region": "J",
+   "by": "Leo",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_73.html": {
+   "title": "Himitsu Sentai Metamor Five",
+   "region": "J",
+   "by": "brycc@hknet.com",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_74.html": {
+   "title": "Idol Mahjing Final Romance 4 MahJong",
+   "region": "J",
+   "by": "bigfoot@hknet.com",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_75.html": {
+   "title": "Initial D Racing",
+   "region": "J",
+   "by": "Leo",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_76.html": {
+   "title": "J League 2",
+   "region": "J",
+   "by": "Leo & ta@par.com",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_77.html": {
+   "title": "J-League Coach-World Soccer RPG",
+   "region": "J",
+   "by": "Leo",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_78.html": {
+   "title": "J League Go Go Goal",
+   "region": "J",
+   "by": "Kim",
+   "key": "T-3602G"
+  },
+  "sati_79.html": {
+   "title": "J-League Jikkyou Honoo Nono Striker",
+   "region": "J",
+   "by": "Leo",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_8.html": {
+   "title": "Astal",
+   "region": "J",
+   "by": "Botchok",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_80.html": {
+   "title": "Jikkyo Parodius-Forever With Me",
+   "region": "J",
+   "by": "Botchok",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_81.html": {
+   "title": "Kakyusei",
+   "region": "J",
+   "by": "tonykao@tpts5.seed.net.tw",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_82.html": {
+   "title": "Keio Yugekitai",
+   "region": "J",
+   "by": "Eric",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_83.html": {
+   "title": "King Of Fighters 96",
+   "region": "J",
+   "by": "Botchok",
+   "key": "T-3108G"
+  },
+  "sati_84.html": {
+   "title": "King Of Fighters 97",
+   "region": "J",
+   "by": "Kim",
+   "key": "T-3120G"
+  },
+  "sati_85.html": {
+   "title": "Langrisser 3",
+   "region": "J",
+   "by": "Leo",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_86.html": {
+   "title": "Langrisser IV",
+   "region": "J",
+   "by": "Joker",
+   "key": "T-2506G"
+  },
+  "sati_87.html": {
+   "title": "Langrisser 5-The End of Legend",
+   "region": "J",
+   "by": "ben@hknet.com",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_88.html": {
+   "title": "Langrisser Dramatic Edition",
+   "region": "J",
+   "by": "Leo",
+   "key": "T-2507G"
+  },
+  "sati_89.html": {
+   "title": "Last Bronx",
+   "region": "J",
+   "by": "The Axledental DJ",
+   "key": "GS-9152"
+  },
+  "sati_9.html": {
+   "title": "Asuka 120% Burning Fest Limited",
+   "region": "J",
+   "by": "Eric",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_90.html": {
+   "title": "Layer Section II",
+   "region": "J",
+   "by": "Botchok",
+   "key": "T-26409G"
+  },
+  "sati_91.html": {
+   "title": "Legend of The Swordsmaster",
+   "region": "J",
+   "by": "Kevin Luk",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_92.html": {
+   "title": "Linda 3",
+   "region": "J",
+   "by": "Leo",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_93.html": {
+   "title": "Lost World-Jurassic Park",
+   "region": "J",
+   "by": "Botchok & herbran@flash.net",
+   "key": "GS-9162"
+  },
+  "sati_94.html": {
+   "title": "Love POP 2 In 1",
+   "region": "J",
+   "by": "bigfoot@hknet.com",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_95.html": {
+   "title": "Lunar 2: Eternal Blue",
+   "region": "J",
+   "by": "BYYN & ben@hknet.com",
+   "key": "T-27906G"
+  },
+  "sati_96.html": {
+   "title": "Lunar Magic School",
+   "region": "J",
+   "by": "mmochel@bitcorp.net",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_97.html": {
+   "title": "Lunar: Silver Star Story",
+   "region": "J",
+   "by": "Kim",
+   "key": "T-27901G"
+  },
+  "sati_98.html": {
+   "title": "Lupin The 3rd",
+   "region": "J",
+   "by": "Kim",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  },
+  "sati_99.html": {
+   "title": "Macross",
+   "region": "J",
+   "by": "tonykao@tpts5.seed.net.tw",
+   "key": null,
+   "why": "no GAMES.DB title of that region"
+  }
+ },
+ "counts": {
+  "mapped": 217,
+  "no_title": 180,
+  "several": 1,
+  "no_page": 0
+ }
+}

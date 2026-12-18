@@ -1,9 +1,8 @@
 /* menu/launcher/lorbpage.c -- see lorb.h: the orbiting logo's art (BIGLOGO.BIN, the interstitial's, blended over the
- * eye frame) and the step-9 stash, and the save import's pages on it. .lui (High Work RAM): never after step 9.
+ * eye frame) and the step-9 stash. .lui (High Work RAM): never after step 9.
  * BSD-3-Clause. */
 #include <string.h>
 #include "biglogo.h"
-#include "lgap.h"
 #include "lgfx.h"
 #include "lorb.h"
 #include "lorbpage.h"
@@ -49,9 +48,8 @@ static void vput(uint32_t off, const void *src, uint32_t n)
     for (i = 0; i < n; i += 2) VRAM16[(off + i) / 2u] = (uint16_t)((p[i] << 8) | p[i + 1]);
 }
 
-/* the logo blended over bg, halved (2x2, transparent counted as bg) into the stash; full: also whole into the hidden
- * columns (the import's full-size scene) */
-static int logo(uint16_t bg, int full)
+/* the logo blended over bg, halved (2x2, transparent counted as bg) into the stash */
+static int logo(uint16_t bg)
 {
     const uint8_t *tbl;
     uint32_t tlen, x, y;
@@ -60,8 +58,6 @@ static int logo(uint16_t bg, int full)
     if ((rc = om_biglogo_open(s_blg, (uint32_t)(s_blg_end - s_blg), &tbl, &tlen)) != 0 ||
         (rc = om_biglogo_blend(tbl, tlen, SCRATCH, LW * LH, 0, 0, backdrop, 0, BLEND)) != 0)
         return rc;
-    for (y = 0; full && y < LH; y++)
-        for (x = 0; x < LW; x++) VRAM16[y * 512u + OM_ORB_LOGO_X + x] = BLEND[y * LW + x];
     for (y = 0; y < LH / 2u; y++)
         for (x = 0; x < LW / 2u; x++) {
             uint32_t r = 0, g = 0, b = 0, k, op = 0;
@@ -81,7 +77,7 @@ int om_orbp_stash(uint16_t bg)
     static const int faces[OM_ORB_NFACE] = { OM_FACE_LABEL, OM_FACE_ITEM, OM_FACE_SMALL };
     uint32_t off = ST_FACE + OM_ORB_NFACE * sizeof(om_face), i, k;
     int rc;
-    if ((rc = logo(bg, 0)) != 0) return rc;
+    if ((rc = logo(bg)) != 0) return rc;
     for (i = 0; i < OM_ORB_NFACE; i++) {
         const om_face *f = om_face_get(faces[i]);
         om_face c = *f;
@@ -106,128 +102,4 @@ int om_orbp_stash(uint16_t bg)
         vput(OM_ORB_STASH, h, sizeof h);
     }
     return 0;
-}
-
-/* --- the import ---------------------------------------------------------------------------------------------------- */
-static void bar(int x0, int x1, int y, uint32_t num, uint32_t den)
-{   /* a ~15 % white track, the accent fill, the corners cut */
-    int x, r, fx = x0 + (int)(den ? (uint32_t)(x1 - x0) * (num > den ? den : num) / den : 0);
-    uint16_t tc = om_lg_mix(s_bg, 0xFFFFu, 40);
-    for (r = 0; r < 3; r++)
-        for (x = x0; x <= x1; x++)
-            VRAM16[(y + r) * 512 + x] = (r != 1 && (x == x0 || x == x1)) ? 0 : x <= fx && fx > x0 ? om_lg_c.acc : tc;
-}
-
-#define FL OM_ORB_LABEL
-static const om_face *face(int i)
-{
-    static const int k[OM_ORB_NFACE] = { OM_FACE_LABEL, OM_FACE_ITEM, OM_FACE_SMALL };
-    return om_face_get(k[i]);
-}
-static struct { uint32_t game, saves, kb, bar, at; char name[24], file[20]; uint8_t cancel, on; } s_ip;
-
-static char *dec(char *o, uint32_t v)
-{
-    char d[10];
-    int n = 0;
-    do { d[n++] = (char)('0' + v % 10u); v /= 10u; } while (v);
-    while (n) *o++ = d[--n];
-    *o = 0;
-    return o;
-}
-
-int om_orbp_import_begin(void)
-{   /* the menu's "LOADING YOUR LIBRARY" screen: the logo at its place, the label, two lines, the bar, the hint */
-    uint16_t bg = om_orbp_bg(OM_ORB_FULL);
-    if (logo(bg, 1) != 0) return -1;
-    om_orb_scene(OM_ORB_FULL, bg);
-    om_orb_text(face(FL), 16, 303, 159, "IMPORTING SAVES", om_lg_c.acc2, OM_ORB_CENTER | OM_ORB_TRACK);
-    om_orb_text(face(OM_ORB_SMALL), 16, 303, 214, "Hold B to cancel", om_lg_c.dim, OM_ORB_CENTER | OM_ORB_SOLID);
-    memset(&s_ip, 0xFF, sizeof s_ip);
-    s_ip.name[0] = s_ip.file[0] = 0;
-    s_ip.cancel = 0;
-    s_ip.on = 1;
-    return 0;
-}
-
-void om_orbp_import_prog(const om_pgs_prog *p, int canceling)
-{   /* what changed is drawn again, each line in one pass; the comet moves on every call */
-    char l[64], *o;
-    uint32_t g = p->games_done < p->games_total ? p->games_done + 1u : p->games_done, kb = p->file_done / 1024u, pc;
-    if (!s_ip.on) return;
-    if (g != s_ip.game || strcmp(p->game, s_ip.name)) {
-        o = l;
-        memcpy(o, "Game ", 5); o = dec(o + 5, g);
-        memcpy(o, " of ", 4); o = dec(o + 4, p->games_total);
-        if (p->game[0]) { memcpy(o, "  \xC2\xB7  ", 6); strcpy(o + 6, p->game); }
-        om_orb_text(face(OM_ORB_ITEM), 16, 303, 176, l, om_lg_c.txt, OM_ORB_CENTER | OM_ORB_SOLID);
-        s_ip.game = g;
-        strcpy(s_ip.name, p->game);
-    }
-    if (p->saves_done != s_ip.saves || strcmp(p->file, s_ip.file) ||
-        (kb != s_ip.kb && om_lclock_us() - s_ip.at >= 100000u)) {   /* the KB alone: 10 times a second at most */
-        o = dec(l, p->saves_done);
-        strcpy(o, p->saves_done == 1u ? " save handled" : " saves handled");
-        if (p->file[0]) {
-            o += strlen(o);
-            memcpy(o, "  \xC2\xB7  ", 6); o += 6;
-            strcpy(o, p->file); o += strlen(o);
-            *o++ = ' '; o = dec(o, kb);
-            *o++ = '/'; o = dec(o, (p->file_total + 1023u) / 1024u);
-            strcpy(o, " KB");
-        }
-        om_orb_text(face(OM_ORB_SMALL), 16, 303, 192, l, om_lg_c.dim, OM_ORB_CENTER | OM_ORB_SOLID);
-        s_ip.saves = p->saves_done;
-        s_ip.kb = kb;
-        s_ip.at = om_lclock_us();
-        strcpy(s_ip.file, p->file);
-    }
-    pc = p->games_total ? (p->games_done * 100u + (p->file_total ? p->file_done * 100u / p->file_total : 0u)) /
-                           p->games_total : 0u;
-    if (pc != s_ip.bar) {
-        bar(110, 210, 199, pc, 100);
-        s_ip.bar = pc;
-    }
-    if (canceling && !s_ip.cancel) {
-        om_orb_text(face(OM_ORB_SMALL), 16, 303, 214, "Canceling at the next safe point...", om_lg_c.err,
-                    OM_ORB_CENTER | OM_ORB_SOLID);
-        s_ip.cancel = 1;
-    }
-    om_orb_tick();
-}
-
-void om_orbp_import_result(const om_pgs_imp *r, const char *note, const char *first_skip)
-{   /* a header-size logo, then the counts in one column, as the text screen lists them */
-    static const char *const k_lab[8] = { "Copied from Kai", "Copied from Rings", "Already on the card",
-                                          "Conflicts (yours kept)", "Older copies to quarantine",
-                                          "Skipped (see IMPORT.TXT)", "Cart-only (in CART/)", "Kept as alternates" };
-    uint32_t v[8], i;
-    char n[12];
-    s_ip.on = 0;
-    s_bg = om_orbp_bg(OM_ORB_COMPACT);
-    (void)logo(s_bg, 0);                                       /* the half logo's edges over this scene's background */
-    om_orb_scene(OM_ORB_COMPACT, s_bg);
-    om_orb_text(face(FL), 16, 303, 80, r->canceled ? "IMPORT CANCELED" : r->rc ? "IMPORT STOPPED" : "IMPORT DONE",
-                r->rc && !r->canceled ? om_lg_c.err : om_lg_c.acc2, OM_ORB_CENTER | OM_ORB_TRACK);
-    if (r->canceled)
-        om_orb_text(face(OM_ORB_SMALL), 16, 303, 95, "Copies made are kept: run it again to finish", om_lg_c.dim,
-                    OM_ORB_CENTER);
-    else if (r->rc)
-        om_orb_text(face(OM_ORB_SMALL), 16, 303, 95, note, om_lg_c.err, OM_ORB_CENTER);
-    v[0] = r->kai; v[1] = r->rings; v[2] = r->present; v[3] = r->conflicts;
-    v[4] = r->older; v[5] = r->skipped; v[6] = r->cart; v[7] = r->alternates;
-    for (i = 0; i < 8; i++) {
-        int base = 108 + 11 * (int)i;
-        dec(n, v[i]);
-        om_orb_text(face(OM_ORB_SMALL), 64, 214, base, k_lab[i], v[i] ? om_lg_c.txt : om_lg_c.dim, 0);
-        om_orb_text(face(OM_ORB_SMALL), 215, 255, base, n, v[i] ? om_lg_c.txt : om_lg_c.dim, OM_ORB_RIGHT);
-    }
-    if (r->skipped && first_skip && first_skip[0]) {
-        char l[48];
-        size_t k = strlen(first_skip);
-        strcpy(l, "First skipped: ");
-        strncat(l, k > 28 ? first_skip + k - 28 : first_skip, 28);
-        om_orb_text(face(OM_ORB_SMALL), 16, 303, 199, l, om_lg_c.err, OM_ORB_CENTER);
-    }
-    om_orb_text(face(OM_ORB_SMALL), 16, 303, 213, "Press a button to return to Aether", om_lg_c.txt, OM_ORB_CENTER);
 }

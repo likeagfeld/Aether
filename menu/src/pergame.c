@@ -5,8 +5,8 @@
 #include "om_fmt.h"
 #include "settings.h"
 
-enum { K_TITLE, K_LOADER, K_SAVES, K_SLOT, K_CHEATS, K_IGR, K_COUNT };
-static const char *const k_key[K_COUNT] = { "title", "loader", "saves", "slot", "cheats", "igr" };
+enum { K_TITLE, K_LOADER, K_SAVES, K_SLOT, K_CHEATS, K_IGR, K_DISC, K_TRIP, K_COUNT };
+static const char *const k_key[K_COUNT] = { "title", "loader", "saves", "slot", "cheats", "igr", "disc", "cheat_trip" };
 static const char *const k_pg[3] = { "default", "on", "off" };
 enum { L_OTHER, L_BLANK, L_HEAD, L_KEY };
 
@@ -75,6 +75,11 @@ static void set_key(om_pergame *g, uint8_t k, const char *v)
     } else if (k == K_SLOT) {
         if (v[0] >= '0' && v[0] <= '9' && !v[1]) g->slot = (uint8_t)(v[0] - '0');
         else if (ieq(v, "ask")) g->slot = OM_PG_SLOT_ASK;
+    } else if (k == K_DISC) {                      /* "<1-9>" or "<1-9><a-o>"; anything else: no choice */
+        if (v[0] >= '1' && v[0] <= '9' && (!v[1] || ((v[1] | 32) >= 'a' && (v[1] | 32) <= 'o' && !v[2])))
+            g->disc = (uint8_t)((v[0] - '0') << 4 | (v[1] ? (v[1] | 32) - 'a' + 1 : 0));
+    } else if (k == K_TRIP) {
+        g->cheat_trip = v[0] == '1' && !v[1];
     } else if (k == K_LOADER) {
         for (i = 0; i < OM_LDR_COUNT; i++)
             if (ieq(v, om_loader_key(i))) g->loader = i;
@@ -86,11 +91,18 @@ static void set_key(om_pergame *g, uint8_t k, const char *v)
 }
 
 /* The value the writer puts for key k, or NULL when it is the default (the line is dropped). */
-static const char *val_of(const om_pergame *g, uint8_t k, char digit[2])
+static const char *val_of(const om_pergame *g, uint8_t k, char digit[3])
 {
     uint8_t v;
     switch (k) {
+    case K_DISC:                                   /* disc 1's primary is the default: no line */
+        if (g->disc >> 4 < 1 || g->disc >> 4 > 9 || g->disc == 0x10) return NULL;
+        digit[0] = (char)('0' + (g->disc >> 4));
+        digit[1] = (char)((g->disc & 15u) ? 'a' + (g->disc & 15u) - 1 : 0);
+        digit[2] = 0;
+        return digit;
     case K_TITLE: return g->title[0] ? g->title : NULL;
+    case K_TRIP: return g->cheat_trip ? "1" : NULL;
     case K_LOADER: return g->loader && g->loader < OM_LDR_COUNT ? om_loader_key(g->loader) : NULL;
     case K_SLOT:
         if (g->slot == OM_PG_SLOT_ASK) return "ask";
@@ -192,7 +204,7 @@ int om_pergame_put(const char *old, uint32_t old_len, const om_pergame *g, char 
 {
     sink s;
     line_t l;
-    char d[2];
+    char d[3];
     const char *eol = "\n", *v;
     uint32_t count = 0, blank = 0, blank_end = 0;
     uint8_t in = 0, found = 0, written = 0, k;

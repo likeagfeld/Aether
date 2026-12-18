@@ -1,5 +1,5 @@
-"""User decision: VibeMenu's version is "0.1" and changes ONLY when the user says so. menu/src/version.h is its
-one home; an accidental bump fails here."""
+"""User decision: Aether's version is "0.2" (the user authorized 0.1 -> 0.2 on 2026-11-30) and changes ONLY when the
+user says so. menu/src/version.h is its one home; an accidental bump fails here."""
 import re
 from pathlib import Path
 
@@ -12,8 +12,8 @@ def menu_version() -> str:
     return m.group(1)
 
 
-def test_version_is_0_1():
-    assert menu_version() == "0.1"
+def test_version_is_0_2():
+    assert menu_version() == "0.2"
 
 
 def test_build_string_and_tag_derive_from_the_one_define():

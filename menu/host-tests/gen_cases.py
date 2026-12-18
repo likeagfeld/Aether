@@ -131,6 +131,16 @@ def main(out_path):
     o.append(f"#define LH_BODY_LEN {len(body)}u\n")
     o.append("static const uint8_t LH_HDR[4096] = { " + ", ".join(str(b) for b in hdr) + " };\n")
     bup_cases(o)
+    # 2026-11-27: the Manage Saves popup's folder names (psave.c om_ps_title), over a GAMES.DB of the fixture's keys
+    from omsat.gamesdb import GameRecord, write_gamesdb
+    fn = json.loads((FIX / "folder_names.json").read_text(encoding="utf-8"))
+    db = write_gamesdb([GameRecord(k, t) for k, t in sorted(fn["keys"].items())], ["Action"], fn["aliases"], 20261127)
+    o.append("static const uint8_t FN_DB[] = { " + ", ".join(str(b) for b in db) + " };\n")
+    o.append("static const struct { const char *folder, *expect; } FN_CASES[] = {\n")
+    for x in fn["cases"]:
+        o.append(f"  {{ {c(x['folder'])}, {c(x['expect'])} }},\n")
+    o.append("};\n")
+    o.append(f"#define FN_NCASES {len(fn['cases'])}u\n")
     Path(out_path).write_text("".join(o), encoding="ascii")
 
 

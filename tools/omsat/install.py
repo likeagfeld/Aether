@@ -32,12 +32,17 @@ import json
 import os
 import shutil
 import stat
+import struct
 import sys
 import tempfile
 import time
 from pathlib import Path
 
+from .binfmt import FormatError
 from .lnchhdr import parse_header
+
+TRIP_MARK = "AETHER.TRP"                 # menu/app/sd.h OM_TRIP_MARK, in /aether/trip (OM_TRIP_DIR)
+TRIP_TEXT = b"Aether: the in-game reset leaves the Satiator in this folder when cheats stopped.\r\n"   # pop/ptrip.c
 
 DATA_FILES = ("GAMES.DB", "ART.PAK", "LIBRARY.IDX")
 STAGE_SUFFIX = ".omsat-new"   # transient: a freshly-copied file, not yet renamed into place
@@ -162,6 +167,15 @@ def install(target, iso, launcher, data, stamp=None, loadbg=None, music=None, th
         parse_header(lb[:0x1000], len(lb))
     except ValueError as e:
         raise SystemExit(f"LAUNCHER.BIN rejected: {e}")
+    # only a GAMES.DB the card build filled (compat.filled: loader hints, compat flags, notes): a raw build/db one
+    # makes every disc "CWX (auto)" on the console (2026-11-30, Panzer Dragoon Saga)
+    from .compat import filled
+    try:
+        db_filled = filled((data / "GAMES.DB").read_bytes())
+    except (FormatError, struct.error, UnicodeDecodeError, ValueError) as e:
+        raise SystemExit(f"GAMES.DB does not read ({e}): build it for this card with omsat.cardbuild")
+    if not db_filled:
+        raise SystemExit("GAMES.DB has no loader rules: build it for this card with omsat.cardbuild")
 
     menu = target / "menu.bin"      # never staged, never planned, never renamed -- read-only
     before = _sha(menu)
@@ -286,6 +300,14 @@ def install(target, iso, launcher, data, stamp=None, loadbg=None, music=None, th
         (vm / "SAVES").mkdir(exist_ok=True)
     except OSError as e:
         warnings.append(f"could not make /aether/SAVES: {e}; the menu makes it when it needs it")
+    # 0.2, the cheat trip marker (menu/app/sd.h): the in-game reset leaves the Satiator in /aether/trip after the
+    # cheats stopped, and the menu finds TRIP_MARK there; kept as it is when present
+    try:
+        (vm / "trip").mkdir(exist_ok=True)
+        if not (vm / "trip" / TRIP_MARK).is_file():
+            (vm / "trip" / TRIP_MARK).write_bytes(TRIP_TEXT)
+    except OSError as e:
+        warnings.append(f"could not make /aether/trip/{TRIP_MARK}: {e}; the menu makes it at its next start")
     if any(p.is_file() and p.name.lower() == "autoboot.elf" for p in target.iterdir()):
         warnings.append("/autoboot.elf is on the card: the Satiator menu may start it before /autoboot.iso "
                         "(unverified); it was left as it is")

@@ -15,7 +15,10 @@
  * menu's own om_launch_jump (menu/app/launchj.c: the slave SH-2 stopped first, HWF-78) instead of a copy of it.
  * the first no-button boot since power-on also sets OM_HO_TEST_BRAM: the launcher's step 1 lists the
  * emulator's backup RAM and runs a write / verify / read / delete round trip of one test record (bramtest.c), then
- * the CWX self-boot goes on. Run it only with a scratch Mednafen save directory (filesys.path_sav). */
+ * the CWX self-boot goes on. Run it only with a scratch Mednafen save directory (filesys.path_sav).
+ * 0.2, the JHL cheat location sweep: a runner patches s_sweep in its copy of this disc image (the words after the
+ * "SWCP" mark: l1gate.h OM_L1_SWEEP's two); the harness hands them on, boots nothing by itself, and B (after the
+ * runner's disc swap) runs the JHL boot that arms the sweep's block (menu/launcher/l1sweep.h). Unpatched: off. */
 #include <string.h>
 #include "spk.h"
 #include "handoff.h"
@@ -27,7 +30,11 @@ extern Uint8 om_launcher_bin[], om_launcher_bin_end[];
 extern Uint8 om_loadbg_bin[], om_loadbg_bin_end[];       /* EMBED_LOADBG: the launch's screens (no card here) */
 extern Uint8 om_cover_bin[], om_cover_bin_end[];         /* build/l1_lbtest_cover.raw when made, else a placeholder */
 void om_launch_jump(void);                           /* menu/app/launchj.c, linked by sbuild for EMBED_LAUNCHER */
+/* launchj.c puts the BIOS's exception vectors back (menu/app/hang.c) before the jump; this harness never installed
+ * the menu's, so there is nothing to swap */
+void om_exc_swap(void) {}
 #define COUNTER ((volatile Uint32 *)OM_CT(OM_LW_HANDOFF + 0x800))
+static volatile const Uint32 s_sweep[3] = { 0x53574350u, 0, 0 };   /* "SWCP", then OM_L1_SWEEP's words */
 
 static void go(Uint32 flags, Uint8 loader)
 {
@@ -83,6 +90,8 @@ void ss_main(void)
         for (;;) slSynch();
     }
     spk_line(11, "IGR not armed (BIOS value)");
+    ((volatile Uint32 *)OM_CT(OM_L1_SWEEP))[0] = s_sweep[1];
+    ((volatile Uint32 *)OM_CT(OM_L1_SWEEP))[1] = s_sweep[2];
     if (COUNTER[0] != 0x4C425453u) {                 /* "LBTS": first boot since power-on */
         COUNTER[0] = 0x4C425453u;
         COUNTER[1] = 0;
@@ -96,7 +105,7 @@ void ss_main(void)
         for (;;) slSynch();
     }
     spk_line(6, "A: error screen  B: JHL boot  C: CWX boot");
-    spk_line(7, "(no button for 5 s: C, the CWX self-boot)");
+    spk_line(7, (s_sweep[1] & 1u) ? "SWEEP: swap the disc, then B" : "(no button for 5 s: C, the CWX self-boot)");
     for (f = 0; ; f++) {
         Uint16 p;
         slSynch();
@@ -104,7 +113,7 @@ void ss_main(void)
         if (p & PER_DGT_TA) go(OM_HO_TEST_ERRSCREEN, OM_LDR_JHL);
         if (p & PER_DGT_TB) go(OM_HO_TEST_NO_SATIATOR, OM_LDR_JHL);
         if (p & PER_DGT_TC) go(OM_HO_TEST_NO_SATIATOR, OM_LDR_CWX);
-        if (f == 300)                                /* the first auto boot also runs the BRAM test */
+        if (f == 300 && !(s_sweep[1] & 1u))         /* the first auto boot also runs the BRAM test */
             go(OM_HO_TEST_NO_SATIATOR | (COUNTER[1] ? 0u : OM_HO_TEST_BRAM), OM_LDR_CWX);
     }
 }

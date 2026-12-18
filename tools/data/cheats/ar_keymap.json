@@ -1,0 +1,1318 @@
+{
+ "files": {
+  "Akumajou Dracula X - Gekka no Yasoukyoku (Japan) (2M).cht": {
+   "key": "T-9527G",
+   "serial": "T-9527G",
+   "dat": [
+    "Akumajou Dracula X - Gekka no Yasoukyoku (Japan) (2M)"
+   ]
+  },
+  "Albert Odyssey - Legend of Eldean (USA).cht": {
+   "key": "T-12705H",
+   "serial": "T-12705H",
+   "dat": [
+    "Albert Odyssey - Legend of Eldean (USA)",
+    "Albert Odyssey - Legend of Eldean (USA)"
+   ]
+  },
+  "Alien Trilogy (USA).cht": {
+   "key": "T-8113H",
+   "serial": "T-8113H",
+   "dat": [
+    "Alien Trilogy (USA)"
+   ]
+  },
+  "All-Star Baseball '97 Featuring Frank Thomas (USA).cht": {
+   "key": "T-8150H",
+   "serial": "T-8150H",
+   "dat": [
+    "All-Star Baseball '97 Featuring Frank Thomas (USA)"
+   ]
+  },
+  "Alone in the Dark - One-Eyed Jack's Revenge (USA).cht": {
+   "key": "T-29401H",
+   "serial": "T-29401H",
+   "dat": [
+    "Alone in the Dark - One-Eyed Jack's Revenge (USA)"
+   ]
+  },
+  "Andretti Racing (USA).cht": {
+   "key": "T-5020H",
+   "serial": "T-5020H",
+   "dat": [
+    "Andretti Racing (USA)"
+   ]
+  },
+  "Arcade's Greatest Hits (USA).cht": {
+   "key": "T-9703H",
+   "serial": "T-9703H",
+   "dat": [
+    "Arcade's Greatest Hits (USA)"
+   ]
+  },
+  "Area 51 (USA).cht": {
+   "key": "T-9705H",
+   "serial": "T-9705H",
+   "dat": [
+    "Area 51 (USA)"
+   ]
+  },
+  "Astal (USA).cht": {
+   "key": "81019",
+   "serial": "81019",
+   "dat": [
+    "Astal (USA) (3S)"
+   ]
+  },
+  "Bases Loaded '96 - Double Header (USA).cht": {
+   "key": "T-5703H",
+   "serial": "T-5703H",
+   "dat": [
+    "Bases Loaded '96 - Double Header (USA)"
+   ]
+  },
+  "Battle Arena Toshinden Remix (USA).cht": {
+   "key": "81029",
+   "serial": "81029",
+   "dat": [
+    "Battle Arena Toshinden Remix (USA)"
+   ]
+  },
+  "Battle Arena Toshinden URA - Ultimate Revenge Attack (USA).cht": {
+   "key": "81054",
+   "serial": "81054",
+   "dat": [
+    "Battle Arena Toshinden URA - Ultimate Revenge Attack (USA)"
+   ]
+  },
+  "Battle Monsters (Europe).cht": {
+   "key": "T-8137H-50",
+   "serial": "T-8137H-50",
+   "dat": [
+    "Battle Monsters (Europe)"
+   ]
+  },
+  "Battle Stations (USA).cht": {
+   "key": "T-5021H",
+   "serial": "T-5021H",
+   "dat": [
+    "Battle Stations (USA) (En,Fr,De)"
+   ]
+  },
+  "Black Dawn (USA).cht": {
+   "key": "T-7027H",
+   "serial": "T-7027H",
+   "dat": [
+    "Black Dawn (USA)"
+   ]
+  },
+  "Blam! Machinehead (USA).cht": {
+   "key": null,
+   "why": "no Redump DAT entry of this name and region"
+  },
+  "Bottom of the 9th (USA).cht": {
+   "key": "T-9505H",
+   "serial": "T-9505H",
+   "dat": [
+    "Bottom of the 9th (USA)"
+   ]
+  },
+  "Bubble Bobble also featuring Rainbow Islands (USA).cht": {
+   "key": "T-8131H",
+   "serial": "T-8131H",
+   "dat": [
+    "Bubble Bobble also featuring Rainbow Islands (USA)"
+   ]
+  },
+  "Bug Too! (USA).cht": {
+   "key": "81040",
+   "serial": "81040",
+   "dat": [
+    "Bug Too! (USA)"
+   ]
+  },
+  "Bug! (Europe).cht": {
+   "key": "MK81004-50",
+   "serial": "MK81004-50",
+   "dat": [
+    "Bug! (Europe)"
+   ]
+  },
+  "Bug! (USA).cht": {
+   "key": "81004",
+   "serial": "81004",
+   "dat": [
+    "Bug! (USA)",
+    "Bug! (USA) (R)"
+   ]
+  },
+  "Burning Rangers (USA).cht": {
+   "key": "81803",
+   "serial": "81803",
+   "dat": [
+    "Burning Rangers (USA)"
+   ]
+  },
+  "Bust-A-Move 3 (USA).cht": {
+   "key": "T-31103H",
+   "serial": "T-31103H",
+   "dat": [
+    "Bust-A-Move 3 (USA)"
+   ]
+  },
+  "Casper (USA).cht": {
+   "key": "T-12512H",
+   "serial": "T-12512H",
+   "dat": [
+    "Casper (USA)"
+   ]
+  },
+  "Center Ring Boxing (USA).cht": {
+   "key": "T-6005H",
+   "serial": "T-6005H",
+   "dat": [
+    "Center Ring Boxing (USA)"
+   ]
+  },
+  "Christmas Nights into Dreams... (Europe).cht": {
+   "key": "MK81067-50",
+   "serial": "MK81067-50",
+   "dat": [
+    "Christmas Nights into Dreams... (Europe)"
+   ]
+  },
+  "Clockwork Knight - Pepperouchau's Adventure (USA) (7S).cht": {
+   "key": "81007",
+   "serial": "81007",
+   "dat": [
+    "Clockwork Knight - Pepperouchau's Adventure (USA) (7S)"
+   ]
+  },
+  "Clockwork Knight 2 - Pepperouchau's Adventure (USA, Brazil).cht": {
+   "key": null,
+   "why": "DAT entries of this name and region are different discs: 191X81 (191X81), 81036 (81036)"
+  },
+  "College Slam (USA).cht": {
+   "key": "T-8111H",
+   "serial": "T-8111H",
+   "dat": [
+    "College Slam (USA)"
+   ]
+  },
+  "Congo - The Movie - The Lost City of Zinj (USA).cht": {
+   "key": "81010",
+   "serial": "81010",
+   "dat": [
+    "Congo - The Movie - The Lost City of Zinj (USA)"
+   ]
+  },
+  "Contra - Legacy of War (USA).cht": {
+   "key": "T-9507H",
+   "serial": "T-9507H",
+   "dat": [
+    "Contra - Legacy of War (USA)"
+   ]
+  },
+  "Corpse Killer - Graveyard Edition (USA).cht": {
+   "key": "T-16201H",
+   "serial": "T-16201H",
+   "dat": [
+    "Corpse Killer - Graveyard Edition (USA) (Disc 1) (R)",
+    "Corpse Killer - Graveyard Edition (USA) (Disc 1) (R)"
+   ]
+  },
+  "Creature Shock - Special Edition (USA).cht": {
+   "key": "T-1304H",
+   "serial": "T-1304H",
+   "dat": [
+    "Creature Shock - Special Edition (USA) (Disc 1)",
+    "Creature Shock - Special Edition (USA) (Disc 1)"
+   ]
+  },
+  "Crimewave (USA).cht": {
+   "key": "T-8807H",
+   "serial": "T-8807H",
+   "dat": [
+    "Crimewave (USA)"
+   ]
+  },
+  "Criticom (USA).cht": {
+   "key": "T-2302H",
+   "serial": "T-2302-H",
+   "dat": [
+    "Criticom (USA)"
+   ]
+  },
+  "Croc - Legend of the Gobbos (USA).cht": {
+   "key": "T-16105H",
+   "serial": "T-16105H",
+   "dat": [
+    "Croc - Legend of the Gobbos (USA)"
+   ]
+  },
+  "Crow, The - City of Angels (USA).cht": {
+   "key": "T-8124H",
+   "serial": "T-8124H",
+   "dat": [
+    "Crow, The - City of Angels (USA)"
+   ]
+  },
+  "Crusader - No Remorse (USA).cht": {
+   "key": "T-5014H",
+   "serial": "T-5014H",
+   "dat": [
+    "Crusader - No Remorse (USA)"
+   ]
+  },
+  "Crypt Killer (USA).cht": {
+   "key": "T-9509H",
+   "serial": "T-9509H",
+   "dat": [
+    "Crypt Killer (USA)"
+   ]
+  },
+  "Cyber Speedway (USA).cht": {
+   "key": "81205",
+   "serial": "81205",
+   "dat": [
+    "Cyber Speedway (USA)"
+   ]
+  },
+  "D (USA).cht": {
+   "key": "T-8106H",
+   "serial": "T-8106H",
+   "dat": [
+    "D (USA) (Disc 1)",
+    "D (USA) (Disc 1)"
+   ]
+  },
+  "Darius Gaiden (USA).cht": {
+   "key": "T-8123H",
+   "serial": "T-8123H",
+   "dat": [
+    "Darius Gaiden (USA)"
+   ]
+  },
+  "Dark Legend (USA).cht": {
+   "key": "T-1305H",
+   "serial": "T-1305H",
+   "dat": [
+    "Dark Legend (USA)"
+   ]
+  },
+  "Dark Savior (USA).cht": {
+   "key": "81304",
+   "serial": "81304",
+   "dat": [
+    "Dark Savior (USA)"
+   ]
+  },
+  "Darklight Conflict (USA).cht": {
+   "key": "T-5022H",
+   "serial": "T-5022H",
+   "dat": [
+    "Darklight Conflict (USA) (En,Fr,De,Es,It,Sv)"
+   ]
+  },
+  "Daytona USA (USA).cht": {
+   "key": null,
+   "why": "DAT entries of this name and region are different discs: 81200 (81200), 81606 (81606)"
+  },
+  "Daytona USA - Championship Circuit Edition (USA).cht": {
+   "key": "81213",
+   "serial": "81213",
+   "dat": [
+    "Daytona USA - Championship Circuit Edition (USA)"
+   ]
+  },
+  "DecAthlete (USA).cht": {
+   "key": "81115",
+   "serial": "81115",
+   "dat": [
+    "DecAthlete (USA)"
+   ]
+  },
+  "Defcon 5 - Peace Has a Price... (USA).cht": {
+   "key": "T-1301H",
+   "serial": "T-1301H",
+   "dat": [
+    "Defcon 5 - Peace Has a Price... (USA)"
+   ]
+  },
+  "Die Hard Arcade (USA).cht": {
+   "key": "81057",
+   "serial": "81057",
+   "dat": [
+    "Die Hard Arcade (USA)"
+   ]
+  },
+  "Die Hard Trilogy (USA).cht": {
+   "key": "T-16103H",
+   "serial": "T-16103H",
+   "dat": [
+    "Die Hard Trilogy (USA)"
+   ]
+  },
+  "Doom (USA).cht": {
+   "key": "T-25405H",
+   "serial": "T-25405H",
+   "dat": [
+    "Doom (USA)"
+   ]
+  },
+  "Double Switch (USA).cht": {
+   "key": "T-16207H",
+   "serial": "T-16207H",
+   "dat": [
+    "Double Switch (USA) (Disc 1)",
+    "Double Switch (USA) (Disc 1)"
+   ]
+  },
+  "DragonHeart - Fire & Steel (USA).cht": {
+   "key": "T-8117H",
+   "serial": "T-8117H",
+   "dat": [
+    "DragonHeart - Fire & Steel (USA)"
+   ]
+  },
+  "Enemy Zero (USA).cht": {
+   "key": "81076",
+   "serial": "81076",
+   "dat": [
+    "Enemy Zero (USA) (Disc 1)",
+    "Enemy Zero (USA) (Disc 1)"
+   ]
+  },
+  "F1 Challenge (USA).cht": {
+   "key": "MK-81206",
+   "serial": "MK-81206",
+   "dat": [
+    "F1 Challenge (USA)"
+   ]
+  },
+  "FIFA - Road to World Cup 98 (USA).cht": {
+   "key": "T-5025H",
+   "serial": "T-5025H",
+   "dat": [
+    "FIFA - Road to World Cup 98 (USA) (En,Fr,De,Es,It,Nl,Sv)"
+   ]
+  },
+  "FIFA Soccer 97 (USA).cht": {
+   "key": "T-5017H",
+   "serial": "T-5017H",
+   "dat": [
+    "FIFA Soccer 97 (USA) (En,Fr,De,Es,It,Sv)"
+   ]
+  },
+  "Fighters Megamix (USA).cht": {
+   "key": "81073",
+   "serial": "81073",
+   "dat": [
+    "Fighters Megamix (USA)",
+    "Fighters Megamix (USA)"
+   ]
+  },
+  "Fighting Vipers (USA).cht": {
+   "key": "81041",
+   "serial": "81041",
+   "dat": [
+    "Fighting Vipers (USA) (5S, 6S)"
+   ]
+  },
+  "Frank Thomas Big Hurt Baseball (USA) (diff).cht": {
+   "key": "T-8138H",
+   "serial": "T-8138H",
+   "dat": [
+    "Frank Thomas Big Hurt Baseball (USA)"
+   ]
+  },
+  "Frank Thomas Big Hurt Baseball (USA).cht": {
+   "key": "T-8138H",
+   "serial": "T-8138H",
+   "dat": [
+    "Frank Thomas Big Hurt Baseball (USA)"
+   ]
+  },
+  "Galactic Attack (USA).cht": {
+   "key": "T-8116H",
+   "serial": "T-8116H",
+   "dat": [
+    "Galactic Attack (USA)"
+   ]
+  },
+  "Galaxy Fight (USA).cht": {
+   "key": "T-1504H",
+   "serial": "T-1504H",
+   "dat": [
+    "Galaxy Fight (USA)"
+   ]
+  },
+  "Gex (USA).cht": {
+   "key": "T-15904H",
+   "serial": "T-15904H",
+   "dat": [
+    "Gex (USA)"
+   ]
+  },
+  "Ghen War (USA).cht": {
+   "key": "81001",
+   "serial": "81001",
+   "dat": [
+    "Ghen War (USA)"
+   ]
+  },
+  "Golden Axe - The Duel (USA).cht": {
+   "key": "81045",
+   "serial": "81045",
+   "dat": [
+    "Golden Axe - The Duel (USA)"
+   ]
+  },
+  "Grid Runner (USA).cht": {
+   "key": "T-7025H",
+   "serial": "T-7025H",
+   "dat": [
+    "Grid Runner (USA)"
+   ]
+  },
+  "Guardian Heroes (USA).cht": {
+   "key": "81035",
+   "serial": "81035",
+   "dat": [
+    "Guardian Heroes (USA)"
+   ]
+  },
+  "Hang-On GP (USA).cht": {
+   "key": "81202",
+   "serial": "81202",
+   "dat": [
+    "Hang-On GP (USA)"
+   ]
+  },
+  "Heir of Zendor - The Legend and the Land (USA).cht": {
+   "key": "T-7605H",
+   "serial": "T-7605H",
+   "dat": [
+    "Heir of Zendor - The Legend and the Land (USA)"
+   ]
+  },
+  "Hexen (USA).cht": {
+   "key": "T-25406H",
+   "serial": "T-25406H",
+   "dat": [
+    "Hexen (USA)"
+   ]
+  },
+  "Horde The (USA).cht": {
+   "key": "T-15909H",
+   "serial": "T-15909H",
+   "dat": [
+    "Horde, The (USA)"
+   ]
+  },
+  "House of the Dead The (USA).cht": {
+   "key": "81802",
+   "serial": "81802",
+   "dat": [
+    "House of the Dead, The (USA)"
+   ]
+  },
+  "Hyper 3-D Pinball (USA).cht": {
+   "key": "T-7015H",
+   "serial": "T-7015H",
+   "dat": [
+    "Hyper 3-D Pinball (USA)"
+   ]
+  },
+  "Impact Racing (USA).cht": {
+   "key": "T-8139H",
+   "serial": "T-8139H",
+   "dat": [
+    "Impact Racing (USA)"
+   ]
+  },
+  "In the Hunt (USA).cht": {
+   "key": null,
+   "why": "no Redump DAT entry of this name and region"
+  },
+  "Incredible Hulk, The - The Pantheon Saga (USA).cht": {
+   "key": "T-7905H",
+   "serial": "T-7905H",
+   "dat": [
+    "Incredible Hulk, The - The Pantheon Saga (USA)"
+   ]
+  },
+  "Iron Man & X-O Manowar in Heavy Metal (USA).cht": {
+   "key": "T-8119H",
+   "serial": "T-8119H",
+   "dat": [
+    "Iron Man & X-O Manowar in Heavy Metal (USA)"
+   ]
+  },
+  "Iron Storm (USA).cht": {
+   "key": "T-12701H",
+   "serial": "T-12701H",
+   "dat": [
+    "Iron Storm (USA)"
+   ]
+  },
+  "Johnny Bazookatone (USA).cht": {
+   "key": "T-7909H",
+   "serial": "T-7909H",
+   "dat": [
+    "Johnny Bazookatone (USA)"
+   ]
+  },
+  "Langrisser V - The End of Legend (Korea).cht": {
+   "key": null,
+   "why": "no Redump DAT entry of this name and region"
+  },
+  "Last Bronx (USA).cht": {
+   "key": "81078",
+   "serial": "81078",
+   "dat": [
+    "Last Bronx (USA)"
+   ]
+  },
+  "Last Gladiators - Digital Pinball (USA) (4S).cht": {
+   "key": "T-4804H",
+   "serial": "T-4804H",
+   "dat": [
+    "Last Gladiators - Digital Pinball (USA) (4S)"
+   ]
+  },
+  "Legend of Oasis The (USA).cht": {
+   "key": "81302",
+   "serial": "81302",
+   "dat": [
+    "Legend of Oasis, The (USA)"
+   ]
+  },
+  "Loaded (USA).cht": {
+   "key": "T-12519H",
+   "serial": "T-12519H",
+   "dat": [
+    "Loaded (USA) (En,Fr)"
+   ]
+  },
+  "Lost World, The - Jurassic Park (USA).cht": {
+   "key": "81065",
+   "serial": "81065",
+   "dat": [
+    "Lost World, The - Jurassic Park (USA)"
+   ]
+  },
+  "Madden NFL 97 (USA).cht": {
+   "key": "T-5010H",
+   "serial": "T-5010H",
+   "dat": [
+    "Madden NFL 97 (USA)"
+   ]
+  },
+  "Madden NFL 98 (USA).cht": {
+   "key": "T-5024H",
+   "serial": "T-5024H",
+   "dat": [
+    "Madden NFL 98 (USA)"
+   ]
+  },
+  "Magic Carpet (USA).cht": {
+   "key": "T-5006H",
+   "serial": "T-5006H",
+   "dat": [
+    "Magic Carpet (USA)"
+   ]
+  },
+  "Magic Knight Rayearth (USA).cht": {
+   "key": "T-12706H",
+   "serial": "T-12706H",
+   "dat": [
+    "Magic Knight Rayearth (USA)"
+   ]
+  },
+  "Manx TT SuperBike (USA).cht": {
+   "key": "81210",
+   "serial": "81210",
+   "dat": [
+    "Manx TT SuperBike (USA)"
+   ]
+  },
+  "Marvel Super Heroes (USA).cht": {
+   "key": "T-1214H",
+   "serial": "T-1214H",
+   "dat": [
+    "Marvel Super Heroes (USA)"
+   ]
+  },
+  "Mass Destruction (USA).cht": {
+   "key": "T-18007H",
+   "serial": "T-18007H",
+   "dat": [
+    "Mass Destruction (USA)"
+   ]
+  },
+  "Maximum Force (USA).cht": {
+   "key": "T-9707H",
+   "serial": "T-9707H",
+   "dat": [
+    "Maximum Force (USA)"
+   ]
+  },
+  "MechWarrior 2 - 31st Century Combat - Arcade Combat Edition (USA).cht": {
+   "key": "T-13004H",
+   "serial": "T-13004H",
+   "dat": [
+    "MechWarrior 2 - 31st Century Combat - Arcade Combat Edition (USA)"
+   ]
+  },
+  "Mega Man 8 (USA).cht": {
+   "key": "T-1216H",
+   "serial": "T-1216H",
+   "dat": [
+    "Mega Man 8 (USA)"
+   ]
+  },
+  "Mega Man X4 (USA).cht": {
+   "key": "T-1219H",
+   "serial": "T-1219H",
+   "dat": [
+    "Mega Man X4 (USA)"
+   ]
+  },
+  "Minnesota Fats - Pool Legend (USA).cht": {
+   "key": "T-1302H",
+   "serial": "T-1302H",
+   "dat": [
+    "Minnesota Fats - Pool Legend (USA) (R)"
+   ]
+  },
+  "Mortal Kombat II (USA).cht": {
+   "key": "T-8103H",
+   "serial": "T-8103H",
+   "dat": [
+    "Mortal Kombat II (USA)"
+   ]
+  },
+  "Mortal Kombat Trilogy (USA).cht": {
+   "key": "T-9704H",
+   "serial": "T-9704H",
+   "dat": [
+    "Mortal Kombat Trilogy (USA)"
+   ]
+  },
+  "Mr. Bones (USA).cht": {
+   "key": "81016",
+   "serial": "81016",
+   "dat": [
+    "Mr. Bones (USA) (Disc 1)",
+    "Mr. Bones (USA) (Disc 1)"
+   ]
+  },
+  "NASCAR 98 (USA).cht": {
+   "key": "T-5028H",
+   "serial": "T-5028H",
+   "dat": [
+    "NASCAR 98 (USA)"
+   ]
+  },
+  "NBA Action 96 98 (USA).cht": {
+   "key": null,
+   "why": "no Redump DAT entry of this name and region"
+  },
+  "NBA Jam - Tournament Edition (USA).cht": {
+   "key": "T-8102H",
+   "serial": "T-8102H",
+   "dat": [
+    "NBA Jam - Tournament Edition (USA) (3S)"
+   ]
+  },
+  "NBA Jam Extreme (USA).cht": {
+   "key": "T-8120H",
+   "serial": "T-8120H",
+   "dat": [
+    "NBA Jam Extreme (USA)"
+   ]
+  },
+  "NBA Live 97 (USA).cht": {
+   "key": "T-5015H",
+   "serial": "T-5015H",
+   "dat": [
+    "NBA Live 97 (USA)"
+   ]
+  },
+  "NBA Live 98 (USA).cht": {
+   "key": "T-5027H",
+   "serial": "T-5027H",
+   "dat": [
+    "NBA Live 98 (USA)"
+   ]
+  },
+  "NFL '97 (USA).cht": {
+   "key": "81111",
+   "serial": "81111",
+   "dat": [
+    "NFL '97 (USA)",
+    "NFL '97 (USA) (Rev A)"
+   ]
+  },
+  "NFL Quarterback Club '96 (USA).cht": {
+   "key": "T-8109H",
+   "serial": "T-8109H",
+   "dat": [
+    "NFL Quarterback Club '96 (USA) (5S)"
+   ]
+  },
+  "NHL 97 (USA).cht": {
+   "key": "T-5016H",
+   "serial": "T-5016H",
+   "dat": [
+    "NHL 97 (USA)"
+   ]
+  },
+  "NHL All-Star Hockey (USA).cht": {
+   "key": "81102",
+   "serial": "81102",
+   "dat": [
+    "NHL All-Star Hockey (USA) (2S)"
+   ]
+  },
+  "NHL Powerplay '96 (USA).cht": {
+   "key": "T-7013H",
+   "serial": "T-7013H",
+   "dat": [
+    "NHL Powerplay '96 (USA)"
+   ]
+  },
+  "Night Warriors - Darkstalkers' Revenge (USA).cht": {
+   "key": "T-1208H",
+   "serial": "T-1208H",
+   "dat": [
+    "Night Warriors - Darkstalkers' Revenge (USA)"
+   ]
+  },
+  "Nights into Dreams... (USA).cht": {
+   "key": null,
+   "why": "DAT entries of this name and region are different discs: 193226 (193226), 81020 (81020)"
+  },
+  "Norse by Norsewest - The Return of the Lost Vikings (USA).cht": {
+   "key": "T-12522H",
+   "serial": "T-12522H",
+   "dat": [
+    "Norse by Norsewest - The Return of the Lost Vikings (USA)"
+   ]
+  },
+  "Off-World Interceptor Extreme (USA).cht": {
+   "key": "T-15908H",
+   "serial": "T-15908H",
+   "dat": [
+    "Off-World Interceptor Extreme (USA)"
+   ]
+  },
+  "PGA Tour 97 (USA).cht": {
+   "key": "T-5011H",
+   "serial": "T-5011H",
+   "dat": [
+    "PGA Tour 97 (USA)"
+   ]
+  },
+  "Pandemonium! (USA).cht": {
+   "key": "T-15914H",
+   "serial": "T-15914H",
+   "dat": [
+    "Pandemonium! (USA)"
+   ]
+  },
+  "Panzer Dragoon (Japan) (RetroArch).cht": {
+   "key": null,
+   "why": "DAT entries of this name and region are different discs: GS-9015 (GS-9015), GS-9124 (GS-9124), PD-002 (PD-002), PD-DEMO (PD-DEMO)"
+  },
+  "Panzer Dragoon (USA).cht": {
+   "key": "81009",
+   "serial": "81009",
+   "dat": [
+    "Panzer Dragoon (USA) (5S)"
+   ]
+  },
+  "Panzer Dragoon Demo (Europe).cht": {
+   "key": null,
+   "why": "no Redump DAT entry of this name and region"
+  },
+  "Panzer Dragoon II Zwei (USA) (RetroArch) (Rumble).cht": {
+   "key": "81022",
+   "serial": "81022",
+   "dat": [
+    "Panzer Dragoon II Zwei (USA)"
+   ]
+  },
+  "Panzer Dragoon II Zwei (USA).cht": {
+   "key": "81022",
+   "serial": "81022",
+   "dat": [
+    "Panzer Dragoon II Zwei (USA)"
+   ]
+  },
+  "Powerslave (USA).cht": {
+   "key": "T-13205H",
+   "serial": "T-13205H",
+   "dat": [
+    "Powerslave (USA)"
+   ]
+  },
+  "Primal Rage (USA).cht": {
+   "key": "T-4802H",
+   "serial": "T-4802H",
+   "dat": [
+    "Primal Rage (USA)"
+   ]
+  },
+  "Quake (USA).cht": {
+   "key": "81066",
+   "serial": "81066",
+   "dat": [
+    "Quake (USA)"
+   ]
+  },
+  "Rayman (USA).cht": {
+   "key": "T-17701H",
+   "serial": "T-17701H",
+   "dat": [
+    "Rayman (USA) (R2)"
+   ]
+  },
+  "Resident Evil (USA).cht": {
+   "key": "T-1221H",
+   "serial": "T-1221H",
+   "dat": [
+    "Resident Evil (USA)"
+   ]
+  },
+  "Revolution X - Music Is the Weapon (USA) (2S).cht": {
+   "key": "T-8107H",
+   "serial": "T-8107H",
+   "dat": [
+    "Revolution X - Music Is the Weapon (USA) (2S)"
+   ]
+  },
+  "Rise 2 - Resurrection (USA) (En,Fr,De,Es,It).cht": {
+   "key": "T-8114H",
+   "serial": "T-8114H",
+   "dat": [
+    "Rise 2 - Resurrection (USA) (En,Fr,De,Es,It)"
+   ]
+  },
+  "Road & Track Presents - The Need for Speed (USA) (En,De).cht": {
+   "key": "T-5009H",
+   "serial": "T-5009H",
+   "dat": [
+    "Road & Track Presents - The Need for Speed (USA) (En,De)"
+   ]
+  },
+  "Road Rash (USA).cht": {
+   "key": "T-5008H",
+   "serial": "T-5008H",
+   "dat": [
+    "Road Rash (USA)"
+   ]
+  },
+  "Robo Pit (USA).cht": {
+   "key": "T-10002H",
+   "serial": "T-10002H",
+   "dat": [
+    "Robo Pit (USA)"
+   ]
+  },
+  "Robotica (USA).cht": {
+   "key": "T-8104H",
+   "serial": "T-8104H",
+   "dat": [
+    "Robotica (USA)"
+   ]
+  },
+  "Romance of the Three Kingdoms IV - Wall of Fire (USA).cht": {
+   "key": "T-7601H",
+   "serial": "T-7601H",
+   "dat": [
+    "Romance of the Three Kingdoms IV - Wall of Fire (USA)"
+   ]
+  },
+  "Saturn Bomberman (Europe).cht": {
+   "key": "MK81070-50",
+   "serial": "MK81070-50",
+   "dat": [
+    "Saturn Bomberman (Europe)"
+   ]
+  },
+  "Scud - The Disposable Assassin (USA).cht": {
+   "key": "14003",
+   "serial": "14003",
+   "dat": [
+    "Scud - The Disposable Assassin (USA)"
+   ]
+  },
+  "Sega Ages - OutRun (Japan) (Rev A) (RetroArch).cht": {
+   "key": "GS-9110",
+   "serial": "GS-9110",
+   "dat": [
+    "Sega Ages - OutRun (Japan)",
+    "Sega Ages - OutRun (Japan) (Rev A)"
+   ]
+  },
+  "Sega Rally Championship (USA) (RetroArch).cht": {
+   "key": "81207",
+   "serial": "80012, 81207",
+   "dat": [
+    "Sega Rally Championship (USA)",
+    "Sega Rally Championship (USA)"
+   ]
+  },
+  "Sega Rally Championship (USA).cht": {
+   "key": "81207",
+   "serial": "80012, 81207",
+   "dat": [
+    "Sega Rally Championship (USA)",
+    "Sega Rally Championship (USA)"
+   ]
+  },
+  "Sega Touring Car Championship (USA).cht": {
+   "key": "81216",
+   "serial": "81216",
+   "dat": [
+    "Sega Touring Car Championship (USA)"
+   ]
+  },
+  "Shellshock (USA).cht": {
+   "key": "T-7901H",
+   "serial": "T-7901H",
+   "dat": [
+    "Shellshock (USA)"
+   ]
+  },
+  "Shining Wisdom (USA).cht": {
+   "key": null,
+   "why": "no Redump DAT entry of this name and region"
+  },
+  "Shining the Holy Ark (USA).cht": {
+   "key": "81306",
+   "serial": "81306",
+   "dat": [
+    "Shining the Holy Ark (USA)"
+   ]
+  },
+  "Shinobi Legions (USA).cht": {
+   "key": "T-2301H",
+   "serial": "T-2301H",
+   "dat": [
+    "Shinobi Legions (USA)"
+   ]
+  },
+  "Shinrei Jusatsushi Taroumaru (Japan) (RetroArch).cht": {
+   "key": "T-4804G",
+   "serial": "T-4804G",
+   "dat": [
+    "Shinrei Jusatsushi Taroumaru (Japan)"
+   ]
+  },
+  "SimCity 2000 (USA).cht": {
+   "key": "T-12601H",
+   "serial": "T-12601H",
+   "dat": [
+    "SimCity 2000 (USA)"
+   ]
+  },
+  "Skeleton Warriors (USA).cht": {
+   "key": "T-13204H",
+   "serial": "T-13204-H",
+   "dat": [
+    "Skeleton Warriors (USA)"
+   ]
+  },
+  "Slam 'n Jam '96 featuring Magic & Kareem - Signature Edition (USA).cht": {
+   "key": "T-15902H",
+   "serial": "T-15902H",
+   "dat": [
+    "Slam 'n Jam '96 featuring Magic & Kareem - Signature Edition (USA)"
+   ]
+  },
+  "Solar Eclipse (USA).cht": {
+   "key": "T-15911H",
+   "serial": "T-15911H",
+   "dat": [
+    "Solar Eclipse (USA) (2S)"
+   ]
+  },
+  "Sonic 3D Blast (USA).cht": {
+   "key": "81062",
+   "serial": "81062",
+   "dat": [
+    "Sonic 3D Blast (USA)"
+   ]
+  },
+  "Sonic Jam (USA).cht": {
+   "key": "81079",
+   "serial": "81079",
+   "dat": [
+    "Sonic Jam (USA)"
+   ]
+  },
+  "Sonic R (USA).cht": {
+   "key": null,
+   "why": "DAT entries of this name and region are different discs: 191306 (191306), 81800 (81800)"
+  },
+  "Soviet Strike (USA).cht": {
+   "key": "T-5013H",
+   "serial": "T-5013H",
+   "dat": [
+    "Soviet Strike (USA)"
+   ]
+  },
+  "Spot Goes to Hollywood (USA).cht": {
+   "key": "T-7001H",
+   "serial": "T-7001H",
+   "dat": [
+    "Spot Goes to Hollywood (USA)"
+   ]
+  },
+  "Star Fighter (USA).cht": {
+   "key": "T-8135H",
+   "serial": "T-8135H",
+   "dat": [
+    "Star Fighter (USA)"
+   ]
+  },
+  "Steep Slope Sliders (USA).cht": {
+   "key": "81128",
+   "serial": "81128",
+   "dat": [
+    "Steep Slope Sliders (USA)"
+   ]
+  },
+  "Street Fighter - The Movie (USA).cht": {
+   "key": "T-8105H",
+   "serial": "T-8105H",
+   "dat": [
+    "Street Fighter - The Movie (USA)"
+   ]
+  },
+  "Street Fighter Alpha - Warriors' Dreams (USA).cht": {
+   "key": null,
+   "why": "no Redump DAT entry of this name and region"
+  },
+  "Street Fighter Alpha 2 (USA).cht": {
+   "key": "T-1213H",
+   "serial": "T-1213H",
+   "dat": [
+    "Street Fighter Alpha 2 (USA)"
+   ]
+  },
+  "Street Fighter Collection (USA) (Disc 1).cht": {
+   "key": "T-1222H",
+   "serial": "T-1222H",
+   "dat": [
+    "Street Fighter Collection (USA) (Disc 1)",
+    "Street Fighter Collection (USA) (Disc 1)"
+   ]
+  },
+  "Super Puzzle Fighter II Turbo (USA).cht": {
+   "key": "T-1215H",
+   "serial": "T-1215H",
+   "dat": [
+    "Super Puzzle Fighter II Turbo (USA)"
+   ]
+  },
+  "Tempest 2000 (USA).cht": {
+   "key": "T-12516H",
+   "serial": "T-12516H",
+   "dat": [
+    "Tempest 2000 (USA)"
+   ]
+  },
+  "Tetris Plus (USA).cht": {
+   "key": "T-5704H",
+   "serial": "T-5704H",
+   "dat": [
+    "Tetris Plus (USA)"
+   ]
+  },
+  "Theme Park (USA).cht": {
+   "key": "T-5001H",
+   "serial": "T-5001H",
+   "dat": [
+    "Theme Park (USA)"
+   ]
+  },
+  "Three Dirty Dwarves (USA).cht": {
+   "key": "14002",
+   "serial": "14002",
+   "dat": [
+    "Three Dirty Dwarves (USA)"
+   ]
+  },
+  "Thunder Force V (Japan) (RetroArch).cht": {
+   "key": null,
+   "why": "DAT entries of this name and region are different discs: T-1811G (T-1811G), T-1812G (T-1812G), T-1814G (T-1814G)"
+  },
+  "Tomb Raider (USA).cht": {
+   "key": "T-7910H",
+   "serial": "T-7910H",
+   "dat": [
+    "Tomb Raider (USA) (4S)"
+   ]
+  },
+  "Tunnel B1 (USA).cht": {
+   "key": "T-8144H",
+   "serial": "T-8144H",
+   "dat": [
+    "Tunnel B1 (USA)"
+   ]
+  },
+  "Ultimate Mortal Kombat 3 (USA) (diff).cht": {
+   "key": "T-9701H",
+   "serial": "T-9701H",
+   "dat": [
+    "Ultimate Mortal Kombat 3 (USA)"
+   ]
+  },
+  "Ultimate Mortal Kombat 3 (USA).cht": {
+   "key": "T-9701H",
+   "serial": "T-9701H",
+   "dat": [
+    "Ultimate Mortal Kombat 3 (USA)"
+   ]
+  },
+  "VR Soccer (USA).cht": {
+   "key": "T-12517H",
+   "serial": "T-12517H",
+   "dat": [
+    "VR Soccer (USA)"
+   ]
+  },
+  "Virtua Cop (USA).cht": {
+   "key": null,
+   "why": "DAT entries of this name and region are different discs: 81015 (81015), 81026 (81026), 81606 (81606)"
+  },
+  "Virtua Cop 2 (USA).cht": {
+   "key": null,
+   "why": "DAT entries of this name and region are different discs: 81043 (81043), 81052 (81052)"
+  },
+  "Virtua Fighter (USA).cht": {
+   "key": "81005",
+   "serial": "81005",
+   "dat": [
+    "Virtua Fighter (USA)"
+   ]
+  },
+  "Virtua Fighter 2 (USA).cht": {
+   "key": null,
+   "why": "DAT entries of this name and region are different discs: 81014 (81014), 81606 (81606)"
+  },
+  "Virtua Fighter Kids (USA).cht": {
+   "key": "81049",
+   "serial": "81049",
+   "dat": [
+    "Virtua Fighter Kids (USA)"
+   ]
+  },
+  "Virtua Fighter Remix (Europe).cht": {
+   "key": "MK81083-50",
+   "serial": "MK81083-50",
+   "dat": [
+    "Virtua Fighter Remix (Europe)"
+   ]
+  },
+  "Virtua Racing (USA).cht": {
+   "key": "T-4801H",
+   "serial": "T-4801H",
+   "dat": [
+    "Virtua Racing (USA) (15S)"
+   ]
+  },
+  "Virtual Hydlide (USA).cht": {
+   "key": "T-14401H",
+   "serial": "T-14401H",
+   "dat": [
+    "Virtual Hydlide (USA) (P5H)"
+   ]
+  },
+  "Virtual On - Cyber Troopers (USA).cht": {
+   "key": "81042",
+   "serial": "81042",
+   "dat": [
+    "Virtual On - Cyber Troopers (USA)"
+   ]
+  },
+  "WWF In Your House (USA).cht": {
+   "key": "T-8126H",
+   "serial": "T-8126H",
+   "dat": [
+    "WWF In Your House (USA)"
+   ]
+  },
+  "WWF WrestleMania - The Arcade Game (USA).cht": {
+   "key": "T-8112H",
+   "serial": "T-8112H",
+   "dat": [
+    "WWF WrestleMania - The Arcade Game (USA)"
+   ]
+  },
+  "WarCraft II - The Dark Saga (USA).cht": {
+   "key": "T-5023H",
+   "serial": "T-5023H",
+   "dat": [
+    "WarCraft II - The Dark Saga (USA)"
+   ]
+  },
+  "Whizz (Europe).cht": {
+   "key": "T-9514H-50",
+   "serial": "T-9514H-50",
+   "dat": [
+    "Whizz (Europe)"
+   ]
+  },
+  "Wing Arms (USA).cht": {
+   "key": "81024",
+   "serial": "81024",
+   "dat": [
+    "Wing Arms (USA) (5S)"
+   ]
+  },
+  "Wipeout (USA).cht": {
+   "key": "81211",
+   "serial": "81211",
+   "dat": [
+    "Wipeout (USA)"
+   ]
+  },
+  "World Series Baseball (USA).cht": {
+   "key": "81109",
+   "serial": "81109",
+   "dat": [
+    "World Series Baseball (USA)"
+   ]
+  },
+  "World Series Baseball 98 (USA).cht": {
+   "key": "81127",
+   "serial": "81127",
+   "dat": [
+    "World Series Baseball 98 (USA)"
+   ]
+  },
+  "World Series Baseball II (USA) (2S).cht": {
+   "key": "81113",
+   "serial": "81113",
+   "dat": [
+    "World Series Baseball II (USA) (2S)"
+   ]
+  },
+  "X-Men - Children of the Atom (USA).cht": {
+   "key": "T-8108H",
+   "serial": "T-8108H",
+   "dat": [
+    "X-Men - Children of the Atom (USA)"
+   ]
+  }
+ },
+ "counts": {
+  "mapped": 176,
+  "unmapped": 16
+ }
+}

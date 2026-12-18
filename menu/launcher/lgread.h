@@ -40,7 +40,7 @@ int om_lgr_some(om_lgr *c, uint32_t cap);
  * taken down to a word) is in too. Bytes before w0 are never counted as in once the reads have wrapped. */
 int om_lgr_has(const om_lgr *c, uint32_t head, uint32_t off, uint32_t len);
 
-/* The launch's pacing (hardware 2026-11-27, Aether 0.1: the eye stalled through the save swap, then ran at full speed
+/* The launch's pacing (hardware 2026-11-27: the eye stalled through the save swap, then ran at full speed
  * in the last half second). The launch pumps the eye from its yield hook, between two whole Satiator calls
  * (host-tested in test_lgpace.c). The launch adopts the menu's last frame with nothing of the file after it in RAM,
  * and a 30 fps loop of ~7 KB frames needs ~70% of the card's 296 KB/s, which the swap's own commands also need: so the
@@ -65,4 +65,30 @@ uint32_t om_lgr_ahead(const om_lgr *c, const om_lbg *g, uint32_t frame, uint32_t
 enum { OM_LGR_LATER, OM_LGR_FLIP, OM_LGR_WAIT };
 #define OM_LGR_LATE_US   20000u
 int om_lgr_flip(uint32_t us, uint32_t period, int vblank);
+
+/* 0.2, the full-speed eye (user: the animation's own 30 fps through the save swap, and no added swap time). With the
+ * menu's copy of the file in RAM (loadbg.h om_lbp) the eye reads nothing from the card, and its CPU work moves into
+ * the time the CPU only waits: libsatiator's HIRQ waits call a hook (satiator.h s_wait_fn) and the write gap's
+ * V-blank rest (lseq.c gap_rest) pumps in HOOK mode -- decoding in slices of at most OM_LGR_SLICE_US that stop when
+ * the card answers or the V-blank begins (checked every OM_LGR_BATCH ops), flipping only when it lands in a V-blank,
+ * never waiting for one. The swap's own chances (yield.h, CHANCE) then flip a ready frame in a V-blank and start a
+ * DMA; they decode (and may wait for a V-blank) only a frame already late (OM_LGR_CHANCE_LATE_US, below). Elsewhere (the editors, the steps after the swap: PUMP) as before.
+ * Measured on the model (test_lgpace.c): >= 28 fps through each modelled swap, the swap within its no-eye time. */
+enum { OM_LGR_PUMP, OM_LGR_CHANCE, OM_LGR_HOOK };
+#define OM_LGR_DEC_US    4000u          /* a pump's decoding budget (lgfx.c) */
+#define OM_LGR_SLICE_US  1000u
+#define OM_LGR_BATCH     16u
+/* user, 2026-11-28: no hold either -- a chance decodes a frame that is already OM_LGR_CHANCE_LATE_US past its period
+ * (no card wait came to decode it: the CPU is busy), at a few ms of swap (test_lgpace.c) */
+#define OM_LGR_CHANCE_LATE_US 8000u
+/* ... and flips it: in a V-blank, or by waiting for one that starts within OM_LGR_CHANCE_NEAR_US (from the last V-blank
+ * the pumps saw: om_lgr_vb_left), or, like a pump, once it is OM_LGR_LATE_US late */
+#define OM_LGR_CHANCE_NEAR_US 3000u
+#define OM_LGR_VB_US          16683u     /* a V-blank period (NTSC); the bound only shortens on PAL */
+/* the most us to the next V-blank's start, since_seen us after a pump last saw one under way (~0u: none seen for 0.5 s) */
+uint32_t om_lgr_vb_left(uint32_t since_seen);
+/* the decoding budget of a call in mode, us (0: none now), us_since_flip since the last flip */
+uint32_t om_lgr_dec_budget(int mode, uint32_t us_since_flip, uint32_t period);
+/* the flip of a ready frame in mode (om_lgr_flip's answers; CHANCE and HOOK never WAIT) */
+int om_lgr_flip_in(int mode, uint32_t us, uint32_t period, int vblank, uint32_t vb_left);
 #endif

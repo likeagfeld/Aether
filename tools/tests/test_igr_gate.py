@@ -8,9 +8,9 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import sbuild  # noqa: E402
 
-SYMS = {"___igr_stub_start": 0x06002800, "___igr_stub_end": 0x06002D48, "___igr_hook_start": 0x06009800,
-        "___igr_hook_end": 0x06009858, "_om_igr_entry": 0x06002800, "_om_igr_run": 0x06002AF4,
-        "_om_igr_hook": 0x06009808, "___igr_code_end": 0x06002BC4}
+SYMS = {"___igr_stub_start": 0x06002800, "___igr_stub_end": 0x06002D48, "___igr_hook_start": 0x06009700,
+        "___igr_hook_end": 0x06009758, "_om_igr_entry": 0x06002800, "_om_igr_run": 0x06002AF4,
+        "_om_igr_hook": 0x06009708, "___igr_code_end": 0x06002BC4}
 
 STUB_OK = """
  6002800:\td1 03       \tmov.l\t6002810 <_om_igr_entry+0x10>,r1\t! 6002af4 <_om_igr_run>
@@ -18,16 +18,16 @@ STUB_OK = """
  6002804:\taf fc       \tbra\t6002800 <_om_igr_entry>
 """
 HOOK_OK = """
- 6009808:\td1 0b       \tmov.l\t6009838 <_om_igr_hook+0x30>,r1\t! 6009858 <___igr_hook_end>
- 600980c:\td3 0c       \tmov.l\t6009840 <_om_igr_hook+0x38>,r3\t! f1 <___igr_stub_longs>
- 600982a:\td1 09       \tmov.l\t6009850 <_om_igr_hook+0x48>,r1\t! 6002270
+ 6009708:\td1 0b       \tmov.l\t6009738 <_om_igr_hook+0x30>,r1\t! 6009fa0 <_om_igr_erase>
+ 600970c:\td3 0c       \tmov.l\t6009740 <_om_igr_hook+0x38>,r3\t! f1 <___igr_stub_longs>
+ 600972a:\td1 09       \tmov.l\t6009750 <_om_igr_hook+0x48>,r1\t! 6002270
 """
 
 
 def test_symbol_labelled_literals_are_parsed():
     f = sbuild.igr_facts(STUB_OK)
     assert f["lits"] == [0x06002AF4, 0x25890008]
-    assert sbuild.igr_facts(HOOK_OK)["lits"] == [0x06009858, 0xF1, 0x06002270]
+    assert sbuild.igr_facts(HOOK_OK)["lits"] == [0x06009FA0, 0xF1, 0x06002270]
 
 
 def test_clean_stub_and_hook_pass():
@@ -65,3 +65,33 @@ def test_stub_not_filling_its_home_is_rejected():
         sbuild.check_igr(dict(SYMS, ___igr_code_end=0x06002D48), sbuild.igr_facts(STUB_OK), sbuild.igr_facts(HOOK_OK))
     with pytest.raises(SystemExit, match=r"first byte"):
         sbuild.check_igr(dict(SYMS, _om_igr_entry=0x06002804), sbuild.igr_facts(STUB_OK), sbuild.igr_facts(HOOK_OK))
+
+
+def test_hook_literal_into_itself_is_rejected():
+    """0.2 (large IPs): the hook is staged wherever om_igr_place finds room, so a literal that points into its own
+    linked section (as ___igr_hook_end did) would read the wrong bytes: the hook must be position-free (mova)."""
+    own = HOOK_OK + " 600970e:\td1 0b       \tmov.l\t6009738 <_om_igr_hook+0x30>,r1\t! 6009758 <___igr_hook_end>\n"
+    with pytest.raises(SystemExit, match=r"position-free"):
+        sbuild.check_igr(SYMS, sbuild.igr_facts(STUB_OK), sbuild.igr_facts(own))
+
+
+ERASE_OK = """
+ 6009fa0:\te0 00       \tmov\t#0,r0
+ 6009fa2:\t21 02       \tmov.l\tr0,@r1
+ 6009fa4:\t42 10       \tdt\tr2
+ 6009fa6:\t8f fc       \tbf.s\t6009fa2 <_om_igr_erase+0x2>
+ 6009fa8:\t71 04       \tadd\t#4,r1
+ 6009faa:\td0 02       \tmov.l\t6009fb4 <_om_igr_erase+0x14>,r0\t! 6000284
+"""
+
+
+def test_the_eraser_loads_only_the_bios_read_vector():
+    """0.2 (large IPs): the eraser (.igrerase) zeroes the window and jumps through *(0x06000284), nothing else"""
+    syms = dict(SYMS, ___igr_erase_start=0x06009FA0, ___igr_erase_end=0x06009FB8)
+    sbuild.check_igr(syms, sbuild.igr_facts(STUB_OK), sbuild.igr_facts(HOOK_OK), erase=sbuild.igr_facts(ERASE_OK))
+    leak = ERASE_OK + " 6009fac:\td1 02       \tmov.l\t6009fb8 <_om_igr_erase+0x18>,r1\t! 600026c\n"
+    with pytest.raises(SystemExit, match=r"eraser loads"):
+        sbuild.check_igr(syms, sbuild.igr_facts(STUB_OK), sbuild.igr_facts(HOOK_OK), erase=sbuild.igr_facts(leak))
+    out = ERASE_OK + " 6009fac:\taf fe       \tbra\t6009700 <_om_igr_hook>\n"
+    with pytest.raises(SystemExit, match=r"eraser branches"):
+        sbuild.check_igr(syms, sbuild.igr_facts(STUB_OK), sbuild.igr_facts(HOOK_OK), erase=sbuild.igr_facts(out))

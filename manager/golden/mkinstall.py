@@ -32,11 +32,13 @@ def body(seed: int, n: int) -> bytes:
 
 
 LAUNCHER = make_header(body(1, 300)) + body(1, 300)
+# a card-built GAMES.DB (compat.filled): the install refuses a raw one (2026-11-30)
+GAMES_DB = (REPO / "contract" / "fixtures" / "tiny.games.db").read_bytes()
 
 
 def sources(loadbg=False, music=False, theme=False) -> list[dict]:
     f = [raw("src/autoboot.iso", body(2, 5000)), raw("src/LAUNCHER.BIN", LAUNCHER), raw("src/VRTILES.BIN", body(3, 700)),
-         raw("src/data/GAMES.DB", body(4, 900)), raw("src/data/ART.PAK", body(5, 4096)), raw("src/data/LIBRARY.IDX", body(6, 333))]
+         raw("src/data/GAMES.DB", GAMES_DB), raw("src/data/ART.PAK", body(5, 4096)), raw("src/data/LIBRARY.IDX", body(6, 333))]
     if loadbg:
         f.append(raw("src/LOADBG.BIN", body(7, 1200)))
     if music:

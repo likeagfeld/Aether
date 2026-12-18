@@ -1,0 +1,108 @@
+{
+ "about": "Required cheats (cheatpak.C_REQ): each row ships first in its game's record; the launcher arms it whenever any other cheat of the game is on (menu/launcher/chkai.c), never alone, and the user cannot switch it. drop: the source rows the build leaves out (the same codes as a cheat of their own, or another region's address). The enable codes (2026-11-30): only a source's \"enable code (must be on)\" row, for the key its region names; a standalone AR D line becomes Kai's 0D.",
+ "games": {
+  "81307": {
+   "name": "Required: bypass check",
+   "codes": [["06002EB0", "0009", "01"]],
+   "drop": [["06002ED0", "0009", "01"]],
+   "source": "GameHacking.org game 84339, Panzer Dragoon Saga (USA) MK-81307, Helder: \"Bypass Error Message for USA/PAL Version\" 16002EB0 0009 (the IP's jsr to its cartridge check, 0x06002FC8, a nop: read from the USA disc's IP); \"for JAP Version\" 16002ED0 0009 dropped (a literal in this IP)"
+  },
+  "MK81307-50": {
+   "name": "Required: bypass check",
+   "codes": [["06002EB0", "0009", "01"]],
+   "drop": [["06002ED0", "0009", "01"]],
+   "source": "GameHacking.org game 84339 (USA page), Helder: \"Bypass Error Message for USA/PAL Version\" 16002EB0 0009 (the PAL IP not checked here)"
+  },
+  "GS-9076": {
+   "name": "Required: bypass check",
+   "codes": [["06002ED0", "0009", "01"]],
+   "drop": [["06002EB0", "0009", "01"]],
+   "source": "GameHacking.org game 84339 (USA page), Helder: \"Bypass Error Message for JAP Version\" 16002ED0 0009 (the JP IP not checked here)"
+  },
+  "81035": {
+   "name": "Required: enable code",
+   "codes": [["06033C60", "270F", "0D"]],
+   "source": "Kai 2024 (PSKai v6.545, tools/data/cheats/kai_cheats_2024.txt) \"GUARDIAN HEROES - USA\" \"Enable Code\" 06033C60:270F:0D; GameHacking.org game 84268 (USA) \"Must Be On Code\" D6033C60 270F; CMGSCCC U \"ENABLE CODE (MUST BE ON!)\"; libretro Guardian Heroes (USA)"
+  },
+  "MK81035-50": {
+   "name": "Required: enable code",
+   "codes": [["06033C60", "270F", "0D"]],
+   "source": "GameHacking.org game 83968, Guardian Heroes (Euro), luc-ita: \"ENABLE CODE (MUST BE ON!)\" D6033C60 270F; a standalone Action Replay D code (wait until the word reads the value) as Kai's 0D enable; Kai's own set converts the same rows so: Guardian Heroes 06033C60:270F, NHL 06043888:414E, Off-World 0602A83C:9881, Steam-Heart's 0606AF82:FF7F, Sol Divide 06006000:19D5"
+  },
+  "81102": {
+   "name": "Required: enable code",
+   "codes": [["06043888", "414E", "0D"]],
+   "source": "Kai 2024 (PSKai v6.545, tools/data/cheats/kai_cheats_2024.txt) \"NHL All-Star Hockey\" \"Enable Code\" 06043888:414E:0D; CMGSCCC U, GameHacking.org (USA), libretro (USA) \"Enable Code (Must Be On)\" D6043888 414E"
+  },
+  "MK81102-50": {
+   "name": "Required: enable code",
+   "codes": [["06043888", "414E", "0D"]],
+   "source": "Kai 2024 (PSKai v6.545, tools/data/cheats/kai_cheats_2024.txt) \"NHL All-Star Hockey\" (no region named; the Kai keymap gives this key by title, its CRC not proved by a disc on hand) \"Enable Code\" 06043888:414E:0D"
+  },
+  "T-15908H": {
+   "name": "Required: enable code",
+   "codes": [["0602A83C", "9881", "0D"]],
+   "source": "Kai 2024 (PSKai v6.545, tools/data/cheats/kai_cheats_2024.txt) \"Off-World Interceptor Extreme - USA\" \"Enable Code\" 0602A83C:9881:0D; CMGSCCC U, GameHacking.org (USA), libretro (USA) \"Enable Code (Must Be On)\" D602A83C 9881"
+  },
+  "T-5017H": {
+   "name": "Required: enable code",
+   "codes": [["06010048", "0000", "0D"]],
+   "source": "GameHacking.org game 84256, FIFA Soccer 97 (USA), InterAct: \"Enable Code (Must Be On)\" D6010048 0000 (also CMGSCCC U, libretro (USA)); a standalone Action Replay D code (wait until the word reads the value) as Kai's 0D enable; Kai's own set converts the same rows so: Guardian Heroes 06033C60:270F, NHL 06043888:414E, Off-World 0602A83C:9881, Steam-Heart's 0606AF82:FF7F, Sol Divide 06006000:19D5"
+  },
+  "T-31505G": {
+   "name": "Required: enable code",
+   "codes": [["06020000", "68F6", "0D"]],
+   "source": "GameHacking.org game 82337, Falcom Classics II (Jpn): \"!ENABLE CODE (MUST BE ON!)\" D6020000 68F6; a standalone Action Replay D code (wait until the word reads the value) as Kai's 0D enable; Kai's own set converts the same rows so: Guardian Heroes 06033C60:270F, NHL 06043888:414E, Off-World 0602A83C:9881, Steam-Heart's 0606AF82:FF7F, Sol Divide 06006000:19D5"
+  },
+  "MK81062-50": {
+   "name": "Required: enable code",
+   "codes": [["06040000", "6242", "0D"]],
+   "source": "GameHacking.org game 84084, Sonic 3D - Flickies' Island (Euro), luc-ita: \"ENABLE CODE (MUST BE ON!)\" D6040000 6242; a standalone Action Replay D code (wait until the word reads the value) as Kai's 0D enable; Kai's own set converts the same rows so: Guardian Heroes 06033C60:270F, NHL 06043888:414E, Off-World 0602A83C:9881, Steam-Heart's 0606AF82:FF7F, Sol Divide 06006000:19D5"
+  },
+  "610-6166-25": {
+   "name": "Required: enable code",
+   "codes": [["060FEF58", "0608", "0D"], ["060FEF54", "0000", "03"]],
+   "source": "Kai 2024 (PSKai v6.545, tools/data/cheats/kai_cheats_2024.txt) \"Burning Rangers - Flash SegaSaturn Vol. 25\" \"Enable code (must be on)\" 060FEF58:0608:0D 060FEF54:0000:03"
+  },
+  "MK610-6288G": {
+   "name": "Required: enable code",
+   "codes": [["060FEF5C", "0608", "0D"], ["060FEF58", "0000", "03"]],
+   "source": "Kai 2024 (PSKai v6.545, tools/data/cheats/kai_cheats_2024.txt) \"Burning Rangers - Sega Flash Vol. 7\" \"Enable code (must be on)\" 060FEF5C:0608:0D 060FEF58:0000:03"
+  },
+  "T-14423G": {
+   "name": "Required: enable code",
+   "codes": [["06006000", "19D5", "0D"]],
+   "source": "Kai 2024 (PSKai v6.545, tools/data/cheats/kai_cheats_2024.txt) \"Sol Divide: Sword of Darkness\" \"Enable Code (must be on)\" 06006000:19D5:0D; CMGSCCC J \"Sul Divide\" D6006000 19D5"
+  },
+  "T-32502G": {
+   "name": "Required: enable code",
+   "codes": [["0606AF82", "FF7F", "0D"]],
+   "source": "Kai 2024 (PSKai v6.545, tools/data/cheats/kai_cheats_2024.txt) \"Steam-Heart's\" \"Enable Code (Must be on)\" 0606AF82:FF7F:0D; CMGSCCC J D606AF82 FF7F"
+  },
+  "81105": {
+   "name": "Required: enable code",
+   "codes": [["0600BC4E", "0009", "00"]],
+   "source": "Kai 2024 (PSKai v6.545, tools/data/cheats/kai_cheats_2024.txt) \"Victory Goal\" \"Enable Code (must be on)\" 0600BC4E:0009:00 (a nop, once at boot)"
+  },
+  "GS-9002": {
+   "name": "Required: enable code",
+   "codes": [["0600BC4E", "0009", "00"]],
+   "source": "Kai 2024 (PSKai v6.545, tools/data/cheats/kai_cheats_2024.txt) \"Victory Goal\" \"Enable Code (must be on)\" 0600BC4E:0009:00; CMGSCCC J \"Enable Code\" 0600BC4E 0009"
+  },
+  "MK81024-50": {
+   "name": "Required: enable code",
+   "codes": [["06010004", "DF27", "0D"]],
+   "source": "Kai 2024 (PSKai v6.545, tools/data/cheats/kai_cheats_2024.txt) \"Wing Arms - EUR\" \"ENABLE CODE (MUST BE ON)\" 06010004:DF27:0D"
+  },
+  "GS-9038": {
+   "name": "Required: enable code",
+   "codes": [["06010004", "DF27", "0D"]],
+   "source": "Kai 2024 (PSKai v6.545, tools/data/cheats/kai_cheats_2024.txt) \"Wing Arms - JPN\" \"ENABLE CODE (MUST BE ON)\" 06010004:DF27:0D (also Kai 2016 \"WINGARMS - JAP\")"
+  },
+  "81005": {
+   "name": "Required: enable code",
+   "codes": [["0601EDCE", "0009", "00"]],
+   "source": "Kai 2016 (tools/data/cheats/kai_cheats.txt) \"VIRTUA FIGHTER - USA\" \"ENABLE CODE (MUST BE ON)\" 0601EDCE:0009:00 (a nop, once at boot); CMGSCCC U and libretro Virtua Fighter (USA) \"Enable Code (Must Be On)\" 0601EDCE 0009 (an untyped line the AR import drops)"
+  }
+ }
+}

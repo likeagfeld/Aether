@@ -8,6 +8,9 @@ namespace VibeMenuCardManager.Core.Card;
 
 public static class PreSaveChecks
 {
+    /// <summary>What a new folder may take on the card (one exFAT cluster at its largest common size, rounded up).</summary>
+    public const long DirBytes = 256 * 1024;
+
     /// <summary>A conservative estimate of the bytes this save will add to the card: each staged cover's encoded
     /// size (BOX.TGA / FOLDER.PNG), and the three rebuilt files (when a preview rebuild is given -- the caller runs
     /// CardRebuilder.Run once to get the real sizes, the same bytes Apply() will write).</summary>
@@ -37,6 +40,7 @@ public static class PreSaveChecks
         yield return H("aether/GAMES.DB");
         yield return H("aether/LIBRARY.IDX");
         yield return H("aether/ART.PAK");
+        if (CardEditSession.ChangedCheatKeys(load).Count > 0) yield return H("aether/CHEATS.PAK");
     }
 
     /// <summary>Clear, blocking problems found before any write; empty means it is safe to proceed. `freeBytes`:
@@ -45,10 +49,53 @@ public static class PreSaveChecks
     {
         var problems = new List<string>();
         long needed = EstimateBytesNeeded(load, rebuild);
+
+        // Disc sets: every organize plan checked against the card (names, collisions, path limits), every file it
+        // moves free to move (a file open anywhere stops a rename, a folder's included), room for the folders it makes
+        // and the set covers it writes. Nothing is moved by a save that fails any of these.
+        bool organizing = load.DiscSets.Any(s => s.Organize && !s.Split);
+        if (organizing && load.PendingRecovery != null)
+            problems.Add("an earlier organize was cut off: save once (it puts those files back) before organizing again");
+        else if (organizing && DiscSetOrganizer.ReadJournal(root) != null)
+            problems.Add("an earlier organize was not finished: reopen the card and save once (it puts those files back) before organizing again");
+        else if (organizing)
+            foreach (var plan in CardEditSession.OrganizePlans(root, load))
+            {
+                problems.AddRange(plan.Errors.Select(e => $"organize {plan.SetName}: {e}"));
+                needed += plan.Steps.Count(st => st.Kind == "mkdir") * DirBytes;
+                foreach (var f in DiscSetOrganizer.HostFilesMoved(root, plan))
+                {
+                    // read access is enough to see another program's handle (FileShare.None), and a rename needs no
+                    // write access: a read-only file still moves
+                    try { using (File.Open(f, FileMode.Open, FileAccess.Read, FileShare.None)) { } }
+                    catch (UnauthorizedAccessException) { problems.Add($"{f}: access denied (read-only or permissions), so it cannot be moved"); }
+                    catch (IOException) { problems.Add($"{f} is open in another program, so it cannot be moved: close it, then save again"); }
+                }
+            }
+        if (CardEditSession.ChangedCheatKeys(load).Count > 0 &&
+            load.PendingRestoreRawFiles.Any(f => f.CardPath.Equals("/aether/CHEATS.PAK", StringComparison.OrdinalIgnoreCase)))
+            problems.Add("a restore of CHEATS.PAK and cheat edits are both staged: undo one of them (Ctrl+Z), save, then do the other");
+        if (load.PendingThemes.Count > 0)
+        {
+            string tdir = Path.Combine(root, "aether", "THEMES");
+            int have = Directory.Exists(tdir) ? Directory.GetDirectories(tdir).Count(d => !Path.GetFileName(d).StartsWith('.')) : 0;
+            if (have + load.PendingThemes.Count > Art.ThemeMaker.MaxCardThemes)
+                problems.Add($"the menu lists {Art.ThemeMaker.MaxCardThemes} themes from the card and it has {have}: remove one from /aether/THEMES first, " +
+                             "or the new theme would not show");
+        }
+        foreach (var th in load.PendingThemes)
+        {
+            needed += th.BgBin.Length + th.ThemeIni.Length + DirBytes;
+            if (Directory.Exists(Path.Combine(root, "aether", "THEMES", th.Name)))
+                problems.Add($"a theme called {th.Name} is already on the card: give the new one another name (Ctrl+Z, then make it again)");
+        }
+        foreach (var set in load.DiscSets.Where(s => s.Cover != null && !s.Split))
+            needed += Art.TgaEncoder.Encode(set.Cover!).LongLength * set.Members.Count + Art.CoverEncoder.EncodePng(set.Cover!).LongLength;
         long margin = Math.Max(1_000_000, needed / 20);     // 5%, at least 1 MB headroom
         long required = needed + margin;
         if (freeBytes < required)
-            problems.Add($"not enough free space: this save needs about {required / 1_048_576} MB, {freeBytes / 1_048_576} MB free on the card");
+            problems.Add($"not enough free space: this save needs about {required / 1_048_576} MB, {freeBytes / 1_048_576} MB free on the card. " +
+                         "Make room on the card (move a few games off it to the PC), then save again");
 
         foreach (var path in TargetPaths(root, load).Distinct(StringComparer.OrdinalIgnoreCase))
         {
@@ -58,12 +105,12 @@ public static class PreSaveChecks
             try
             {
                 var attr = File.GetAttributes(path);
-                if ((attr & FileAttributes.ReadOnly) != 0) { problems.Add($"{path} is read-only"); continue; }
+                if ((attr & FileAttributes.ReadOnly) != 0) { problems.Add($"{path} is read-only: clear its Read-only box in its Properties, then save again"); continue; }
                 if (isFile)
                     using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.Read)) { }
             }
-            catch (UnauthorizedAccessException) { problems.Add($"{path}: access denied (read-only or permissions)"); }
-            catch (IOException) { problems.Add($"{path} is open in another program"); }
+            catch (UnauthorizedAccessException) { problems.Add($"{path}: access denied (read-only or permissions): check the card is not write-protected, then save again"); }
+            catch (IOException) { problems.Add($"{path} is open in another program: close it (an emulator, a file preview, a sync or backup tool), then save again"); }
         }
         return problems;
     }

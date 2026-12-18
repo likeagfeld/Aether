@@ -1,6 +1,8 @@
 """M6 Task 27b: a small SH-2 interpreter for Pseudo Saturn Kai's cheat bootstrap and in-RAM handler
 (menu/launcher/kai/*.s, cafe-alpha, GPL-2.0) -- exactly the instructions those two routines use, plus the trapa that
-reaches them and the one-word instructions a master code typically displaces; any other opcode stops the run.
+reaches them, the one-word instructions a master code typically displaces, and (0.2) those the in-game-reset hook uses
+to arm a JHL boot's cheats (igr.c: mov #imm, and, shlr2, jmp; mova, the position-free hook); any other opcode stops the
+run.
 
 Semantics per SH2_Programming.txt (Hitachi SH-2 Programming Manual, the instruction descriptions): big-endian; a
 `mov.w`/`mov.b` load sign-extends; `mov.l @(disp,PC)` reads (PC & ~3) + 4 + 4*disp; `mov.w/b @(disp,Rm),R0` scales
@@ -105,8 +107,14 @@ class Cpu:
             if m != n:
                 self._set(m, r[m] + 4)
             self._set(n, v)
+        elif op >> 12 == 0x9:                                  # mov.w @(disp,PC),Rn
+            self._set(n, _sx(self.m.rd(pc + 4 + 2 * i8, 2), 16))
+        elif op >> 12 == 0x1:                                  # mov.l Rm,@(disp,Rn)
+            self.m.wr(r[n] + 4 * d4, 4, r[m])
         elif op >> 12 == 0xD:                                  # mov.l @(disp,PC),Rn
             self._set(n, self.m.rd((pc & ~3) + 4 + 4 * i8, 4))
+        elif op >> 8 == 0xC7:                                  # mova @(disp,PC),R0
+            self._set(0, (pc & ~3) + 4 + 4 * i8)
         elif op >> 12 == 0x5:                                  # mov.l @(disp,Rm),Rn
             self._set(n, self.m.rd(r[m] + 4 * d4, 4))
         elif op >> 8 == 0x85:                                  # mov.w @(disp,Rm),R0
@@ -129,6 +137,12 @@ class Cpu:
             self._set(n, r[m] & 0xFFFF)
         elif op >> 12 == 0x6 and d4 == 0xC:                    # extu.b
             self._set(n, r[m] & 0xFF)
+        elif op >> 12 == 0xE:                                  # mov #imm,Rn
+            self._set(n, _sx(i8, 8))
+        elif op >> 12 == 0x2 and d4 == 0x9:                    # and Rm,Rn
+            self._set(n, r[n] & r[m])
+        elif op >> 12 == 0x4 and op & 0xFF == 0x09:            # shlr2 Rn
+            self._set(n, r[n] >> 2)
         elif op >> 12 == 0x7:                                  # add #imm,Rn
             self._set(n, r[n] + _sx(i8, 8))
         elif op >> 12 == 0x3 and d4 == 0xC:                    # add Rm,Rn
@@ -152,6 +166,8 @@ class Cpu:
             tgt = pc + 4 + 2 * _sx(op & 0xFFF, 12)
         elif op >> 12 == 0x4 and op & 0xFF == 0x0B:            # jsr @Rm
             tgt, self.pr = r[n], pc + 4
+        elif op >> 12 == 0x4 and op & 0xFF == 0x2B:            # jmp @Rm
+            tgt = r[n]
         elif op == 0x000B:                                     # rts
             tgt = self.pr
         elif op == 0x002B:                                     # rte
@@ -219,4 +235,69 @@ def run_trap(block: bytes, place: int, master: int, opc: int, ram: dict[int, int
     cpu.pc = master
     m.writes.clear()
     cpu.run(master + 2)
+    return cpu, m
+
+
+# The JHL cheat guard (0.2, chkai.c om_chk_guard; hardware + Mednafen 2026-11-29: Burning Rangers and NiGHTS overwrite
+# the block after the arm, and the next trapa ran into game data and the BIOS's dead loop). The trapa's vector points
+# here, in the BIOS VBR table's reserved slots 13-31 (0x06000034, 76 B), never at the block: it sums the block's longs
+# against the sum sealed at the arm; intact -> into the block's bootstrap with every register as the trapa left it;
+# damaged -> the master's own instruction written back over the trapa and the frame's return PC set to it, so the
+# dispatcher runs as the BIOS wrote it and every later interrupt is plain (the cheats inert for good, never a hang).
+GUARD_HOME, GUARD_LEN = 0x06000034, 76
+GUARD_OPS = (0x2F06, 0x2F16, 0x2F26, 0x2F36,      # push r0-r3
+             0xD10D, 0xE300, 0xE000,                # r1 = place; r3 = longs (patched); r0 = 0
+             0x6216, 0x4310, 0x8FFC, 0x302C,        # 1: r2 = @r1+; dt r3; bf.s 1b; r0 += r2
+             0xD10B, 0x3010, 0x8B05,                # r1 = sum; cmp/eq r1,r0; bf bad
+             0x63F6, 0x62F6, 0x61F6,                # pop r3-r1
+             0xD007, 0x402B, 0x60F6,                # r0 = place; jmp @r0; pop r0 (the slot: the target is read first)
+             0xD107, 0x9207, 0x2121, 0x1F14,        # bad: r1 = master; r2 = saved; @r1 = r2 (w); frame PC = master
+             0x63F6, 0x62F6, 0x61F6, 0x60F6,        # pop r3-r0
+             0x002B, 0x0009)                        # rte
+
+
+def guard(place: int, total: int, master: int, saved: int, longs: int) -> bytes:
+    """the guard's 76 bytes for a block of `longs` longs at `place` summing to `total` (mod 2^32)"""
+    if not 1 <= longs <= 127:
+        raise ValueError("longs")
+    ops = list(GUARD_OPS)
+    ops[5] = 0xE300 | longs
+    b = b"".join(o.to_bytes(2, "big") for o in ops)           # 0x00-0x3B
+    b += saved.to_bytes(2, "big") + bytes(2)                    # 0x3C: the saved instruction, then a pad
+    b += place.to_bytes(4, "big") + (total & 0xFFFFFFFF).to_bytes(4, "big") + master.to_bytes(4, "big")
+    assert len(b) == GUARD_LEN
+    return b
+
+
+def block_sum(block: bytes) -> int:
+    return sum(int.from_bytes(block[i:i + 4], "big") for i in range(0, len(block), 4)) & 0xFFFFFFFF
+
+
+def run_guarded(block: bytes, place: int, master: int, opc: int, saved: int, ram: dict[int, int], regs=None,
+                overwrite: bytes | None = None, through_guard: bool = True, until: int | None = None,
+                game_longs: dict[int, int] | None = None):
+    """run_trap with the trapa's vector at the guard (through_guard) or straight at the block (the 0.2 wiring before
+    the guard), the block replaced by `overwrite` after the arm (a game's data), and the dispatcher's own instruction
+    `saved` after the trapa's slot, and `game_longs` (address -> long) written by the game after the arm, as Panzer
+    Dragoon Saga rewrites VBR slot 5. Runs to `until` (default: past the master's instruction)."""
+    m = Mem()
+    m.load(0x06000000, bytes(0x400))
+    m.load(0x06001000, bytes(0x1000))
+    m.load(place, overwrite if overwrite is not None else block)
+    for a, v in ram.items():
+        m.load(a, v.to_bytes(2, "big"))
+    m.load(master, opc.to_bytes(2, "big") + (0x0009).to_bytes(2, "big"))
+    g = guard(place, block_sum(block), master, saved, len(block) // 4)
+    m.load(GUARD_HOME, g)
+    m.load(0x06000000 + 4 * (opc & 15), (GUARD_HOME if through_guard else place).to_bytes(4, "big"))
+    for a, v in (game_longs or {}).items():
+        m.load(a, v.to_bytes(4, "big"))
+    cpu = Cpu(m)
+    for i, v in enumerate(regs or [0x11111111 * k for k in range(15)]):
+        cpu.r[i] = v
+    cpu.r[15] = 0x06002000
+    cpu.pr = 0xCAFEF00D
+    cpu.pc = master
+    m.writes.clear()
+    cpu.run(until if until is not None else master + 2)
     return cpu, m

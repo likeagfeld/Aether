@@ -120,6 +120,25 @@ public class PrepareCardTests
     }
 
     [Fact]
+    public async Task A_card_with_the_0_1_release_is_offered_the_update_to_0_2()
+    {
+        // the v0.1 release's own build string (version 0.2 authorized by the user, 2026-11-30)
+        using var card = new TempCard();
+        Directory.CreateDirectory(Path.Combine(card.Dir, "aether"));
+        File.WriteAllBytes(Path.Combine(card.Dir, "aether", "GAMES.DB"), GamesDb.Write([], [], new Dictionary<string, string>(), 20261124));
+        File.WriteAllBytes(Path.Combine(card.Dir, "autoboot.iso"), AutobootWithBuild("Aether 0.1 98414e0 2026-11-30"));
+        var (enabled, text, tip) = await HeadlessApp.Run(() =>
+        {
+            var w = Window(card.Dir);
+            w.OpenCard(card.Dir);
+            return Task.FromResult((w.PrepareCardButton.IsEnabled, w.PrepareCardButton.Content as string, Avalonia.Controls.ToolTip.GetTip(w.PrepareCardButton) as string));
+        });
+        Assert.True(enabled);
+        Assert.Equal("Update card to 0.2", text);
+        Assert.Equal("Update this card from Aether 0.1 to 0.2", tip);
+    }
+
+    [Fact]
     public async Task Clicking_prepare_installs_the_bundled_release_and_builds_the_card_data()
     {
         using var t = new TempCard();

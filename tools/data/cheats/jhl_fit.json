@@ -1,0 +1,36 @@
+{
+ "version": 1,
+ "about": "Under JHL, the games with a cheat record whose IP leaves no room for both the in-game reset and the cheats (omsat.igrfit, mirroring menu/launcher/igrcheck.c om_igr_place; measured from each disc's IP, a key's worst disc). fit: either = the in-game reset or the cheats, the cheats win when on; cheats = the in-game reset never fits; none = the cheats never arm under JHL. Measured over 842 Saturn images. Every other game: both.",
+ "games": {
+  "81046": {
+   "name": "Gungriffon (USA)",
+   "ip_size": "7C00",
+   "fit": "cheats"
+  },
+  "81105": {
+   "name": "Worldwide Soccer - Sega International Victory Goal Edition (USA) (RE)",
+   "ip_size": "8000",
+   "fit": "none"
+  },
+  "81109": {
+   "name": "World Series Baseball (USA)",
+   "ip_size": "8000",
+   "fit": "none"
+  },
+  "81113": {
+   "name": "World Series Baseball II (USA) (2S)",
+   "ip_size": "8000",
+   "fit": "none"
+  },
+  "T-1207G": {
+   "name": "Tenchi o Kurau II - Sekiheki no Tatakai (Japan)",
+   "ip_size": "8000",
+   "fit": "none"
+  },
+  "T-8114H": {
+   "name": "Rise 2 - Resurrection (USA) (En,Fr,De,Es,It)",
+   "ip_size": "0000",
+   "fit": "none"
+  }
+ }
+}

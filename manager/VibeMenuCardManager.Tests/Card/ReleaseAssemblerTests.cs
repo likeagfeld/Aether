@@ -29,8 +29,8 @@ public class ReleaseAssemblerTests
     static void Iso(string path, string build)
     {
         var b = File.ReadAllBytes(path).ToList();
-        int at = System.Text.Encoding.Latin1.GetString([.. b]).IndexOf("Aether 0.1 test", StringComparison.Ordinal);
-        b.RemoveRange(at, "Aether 0.1 test".Length);
+        int at = System.Text.Encoding.Latin1.GetString([.. b]).IndexOf("Aether 0.2 test", StringComparison.Ordinal);
+        b.RemoveRange(at, "Aether 0.2 test".Length);
         b.InsertRange(at, System.Text.Encoding.ASCII.GetBytes(build));
         File.WriteAllBytes(path, [.. b]);
     }

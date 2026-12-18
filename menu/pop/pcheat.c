@@ -3,8 +3,7 @@
 #include "cheats.h"
 #include "om_fmt.h"
 #include "pcheat.h"
-
-#define FILE_CAP (OM_CP_MAX_FILE + 4u)
+#include "pgeom.h"                                  /* OM_PD_CHEAT_ROWS: the checklist's page */
 
 int om_pc_open(om_pc *c, const char *key, om_ch_file *f, uint8_t *arena, uint32_t cap)
 {
@@ -20,40 +19,24 @@ int om_pc_open(om_pc *c, const char *key, om_ch_file *f, uint8_t *arena, uint32_
     else if (rc == 0 || rc == OM_SDW_NOFILE) { memset(f, 0, sizeof *f); c->state = 1; }   /* a new record */
     else { memset(f, 0, sizeof *f); c->state = 2; }                /* does not read: read only */
     om_ced_open(&c->ed, f, c->state);
+    c->ed.vpage = OM_PD_CHEAT_ROWS;                    /* the checklist's page: the rows the popup shows */
     return c->state;
 }
 
 int om_pc_save(om_pc *c, om_sdw_gap_fn gap, char *msg, uint32_t cap)
 {
-    uint8_t *in = c->arena, *out = in + FILE_CAP, *rec = out + FILE_CAP, *scr = rec + OM_CP_MAX_REC + 4u;
-    uint32_t len = 0, n = 0, ocap;
-    om_ch_file *chk;
-    om_sdw_stats st;
     int rc;
     const char *why = 0;
     if (c->state == 2 || c->ed.ro) why = "Read only: not saved";
     else if (c->cap < OM_PC_ARENA) why = "Not saved: no memory";
-    else if ((rc = om_sdw_read_file(OM_PC_PATH, in, FILE_CAP, &len)) == OM_SDW_NOFILE) len = 0;
-    else if (rc == OM_E_FULL) why = "Not saved: CHEATS.PAK too big";
-    else if (rc) why = "Not saved: the card did not read";
-    if (!why && len) {                                            /* the file must still read before it is rewritten */
-        chk = (om_ch_file *)(void *)out;                          /* out is free until om_cpk_put */
-        if (om_cpk_find(in, len, c->key, chk) < 0) why = "Not saved: CHEATS.PAK does not read";
-    }
     if (why) {
         strncpy(msg, why, cap - 1);
         msg[cap - 1] = 0;
         return OM_E_FIELD;
     }
-    ocap = len + OM_CPK_GROW < OM_CP_MAX_FILE ? len + OM_CPK_GROW : OM_CP_MAX_FILE;
-    if ((rc = om_cpk_put(len ? in : 0, len, c->key, c->f, 20261124u, out, ocap, rec, &n)) < 0) {
-        strncpy(msg, rc == OM_E_FULL ? "Not saved: CHEATS.PAK would be too big" : "Not saved: a bad record", cap - 1);
-        msg[cap - 1] = 0;
-        return rc;
-    }
-    memset(&st, 0, sizeof st);
-    if ((rc = om_sdw_replace(OM_PC_PATH, out, n, scr, gap, &st)) < 0) {
-        strncpy(msg, "Not saved: the card write failed", cap - 1);
+    if ((rc = om_cf_put(c->key, c->f, c->arena, c->cap, gap)) < 0) {
+        strncpy(msg, rc == OM_E_FIELD ? "Not saved: a bad record" : rc == OM_E_CRC ? "Not saved: the card did not "
+                "read back" : "Not saved: the card write failed", cap - 1);
         msg[cap - 1] = 0;
         return rc;
     }

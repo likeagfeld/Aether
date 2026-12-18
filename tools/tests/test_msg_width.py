@@ -43,56 +43,17 @@ def test_status_literals_fit_the_toast_buffer_and_are_measured():
     assert not wide, f"would marquee: {wide}"
 
 
-# B2 (hardware 2026-11-23: text cut off on the import saves screens). The launcher's import screen (lseq.c
-# om_run_import, its progress line pgs_say) is the 40 x 28 VDP2 text layer with no safe area of its own, so every line
-# keeps a one-cell margin each side (x >= 1, x + length <= 39) and stays above the bottom two rows (row <= 25). The
-# menu's picker (folders.c import_pick, import_request) is drawn through the safe-area inset, at most 3 cells
-# (text.c), which leaves 34 columns and rows 0-21: every line fits those.
+# B2 (hardware 2026-11-23: text cut off on the import saves screens). The import (2026-11-27) is a page of the Manage
+# Saves popup: its strings are test_popgeom.c's; the launcher's own import screen is gone (0.2). Its notices
+# (pgsbak.c) keep a one-cell margin each side of the 40-column text layer.
 LSEQ = MENU / "launcher" / "lseq.c"
-FOLD = MENU / "views" / "folders.c"
 STR = r'"((?:[^"\\]|\\.)*)"'
-
-
-def _body(path, head):
-    s = path.read_text(encoding="utf-8")
-    i = s.index(head)
-    j = s.index("\n}\n", i)
-    return s[i:j]
-
-
-def _ival(expr, consts):
-    expr = expr.strip()
-    return int(consts.get(expr, expr), 0)
-
-
-def test_launcher_import_screen_fits_with_a_margin():
-    body = _body(LSEQ, "static int om_run_import(") + _body(LSEQ, "static void pgs_say(")
-    consts = dict(re.findall(r"#define (\w+)\s+(\d+)", LSEQ.read_text(encoding="utf-8")))
-    puts = re.findall(r"om_txt_puts\(\s*([\w ]+),\s*([\w ]+),\s*" + STR, body)
-    counts = re.findall(r"put_(?:count|row)\(\s*(\d+),\s*" + STR, body)   # put_row: label, count at columns 31-35
-    assert len(puts) >= 4 and len(counts) >= 6, "gate would pass vacuously"
-    bad = [(x, y, s) for x, y, s in puts if s.strip() and (_ival(x, consts) < 1 or _ival(x, consts) + len(s) > 39
-                                                           or _ival(y, consts) > 25)]
-    bad += [(1, y, s) for y, s in counts if 1 + len(s) + 5 > 39 or int(y) > 25]
-    assert not bad, f"import screen lines past the margin or the bottom rows: {bad}"
-    assert "om_txt_puts(0," not in _body(LSEQ, "static int om_run_import("), "a line at column 0"
 
 
 def test_launcher_import_notices_fit_with_a_margin():
     s = (MENU / "launcher" / "pgsbak.c").read_text(encoding="utf-8")
     long = [t for t in re.findall(r'strcpy\(notice,\s*' + STR, s) if len(t) > 38]
     assert not long, f"import notices over 38 columns: {long}"
-
-
-def test_menu_import_picker_fits_the_largest_inset():
-    body = _body(FOLD, "static OM_COLD int import_pick(") + _body(FOLD, "static OM_COLD void import_request(")
-    puts = re.findall(r"om_text_put\(\s*(\d+),\s*([\w +()]+?),\s*" + STR, body)
-    assert len(puts) >= 5, "gate would pass vacuously"
-    bad = [(x, y, t) for x, y, t in puts if int(x) + len(t) > 34 or (y.strip().isdigit() and int(y) > 21)]
-    assert not bad, f"picker lines past 34 columns or row 21: {bad}"
-    vis = int(re.search(r"#define PICK_VIS\s+(\d+)", FOLD.read_text(encoding="utf-8")).group(1))
-    assert 4 + vis - 1 < 21, f"PICK_VIS {vis}: the list runs into the footer row or past row 21"
-    assert "k < 24 && title[k]" not in body, "titles cut at 24 characters with room to spare"
 
 
 def test_in_game_reset_is_the_shown_name():   # user decision 2026-11-23: "Soft reset" is shown as "In Game Reset"

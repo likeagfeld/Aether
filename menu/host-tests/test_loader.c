@@ -32,6 +32,21 @@ int main(void)
     CHECK_STR(om_loader_why(&c), "CWX (database: may fail)");
     c = om_loader_pick(9, 7, 5, 1);                                               /* out-of-range bytes: Auto */
     CHECK_INT(c.loader, OM_LDR_CWX); CHECK_INT(c.why, OM_LWHY_DEFAULT);
+    /* 0.2 (2026-11-30): a disc of a multi-disc set (LIBRARY.IDX set id, SPEC §5.4) with no database hint runs JHL --
+     * Playboy Karaoke Collection (T-2305G, 2 discs) and The Sacred Pools (SG0000000, 3 discs) have no GAMES.DB record
+     * (key ""), so the card build's set rule (compat.py decide) cannot reach them; a database CWX/BAD still wins */
+    CHECK_INT(om_loader_set_hint(OM_LH_NONE, 1), OM_LH_SET);
+    CHECK_INT(om_loader_set_hint(OM_LH_NONE, 0), OM_LH_NONE);
+    CHECK_INT(om_loader_set_hint(OM_LH_CWX, 1), OM_LH_CWX);
+    CHECK_INT(om_loader_set_hint(OM_LH_BAD, 1), OM_LH_BAD);
+    CHECK_INT(om_loader_set_hint(OM_LH_JHL, 1), OM_LH_JHL);
+    c = om_loader_pick(OM_LDR_AUTO, OM_LDR_AUTO, om_loader_set_hint(OM_LH_NONE, 1), 1);
+    CHECK_INT(c.loader, OM_LDR_JHL); CHECK_INT(c.why, OM_LWHY_SET);
+    CHECK_STR(om_loader_why(&c), "JHL (multi-disc)");
+    c = om_loader_pick(OM_LDR_CWX, OM_LDR_AUTO, OM_LH_SET, 1);                   /* the user's choice still wins */
+    CHECK_INT(c.loader, OM_LDR_CWX); CHECK_INT(c.why, OM_LWHY_USER);
+    c = om_loader_pick(OM_LDR_AUTO, OM_LDR_CWX, OM_LH_SET, 1);                   /* and a forced Settings loader */
+    CHECK_INT(c.loader, OM_LDR_CWX); CHECK_INT(c.why, OM_LWHY_GLOBAL);
     CHECK_INT(OM_CWX_AVAILABLE, 1);
     {   /* the database half: tiny.games.db's GS-9001 carries hint JHL with region mask U only (test_gamesdb.c) */
         uint32_t n, rec = 99;
@@ -61,6 +76,8 @@ int main(void)
         CHECK_STR(om_loader_panel(OM_LDR_JHL, &a, b, sizeof b), "JHL");
         a = om_loader_pick(OM_LDR_AUTO, OM_LDR_AUTO, OM_LH_JHL, OM_CWX_AVAILABLE);
         CHECK_STR(om_loader_panel(OM_LDR_AUTO, &a, b, sizeof b), "Auto (JHL, database)");
+        a = om_loader_pick(OM_LDR_AUTO, OM_LDR_AUTO, OM_LH_SET, OM_CWX_AVAILABLE);
+        CHECK_STR(om_loader_panel(OM_LDR_AUTO, &a, b, sizeof b), "Auto (JHL, multi-disc)");
         a = om_loader_pick(OM_LDR_AUTO, OM_LDR_JHL, OM_LH_NONE, OM_CWX_AVAILABLE);
         CHECK_STR(om_loader_panel(OM_LDR_AUTO, &a, b, sizeof b), "Auto (JHL, settings)");
         a = om_loader_pick(OM_LDR_AUTO, OM_LDR_AUTO, OM_LH_BAD, OM_CWX_AVAILABLE);

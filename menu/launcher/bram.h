@@ -30,6 +30,7 @@
 #define OM_BRAM_E_NOINIT   -142        /* a call before a successful om_bram_init */
 #define OM_BRAM_E_NOUNIT   -143        /* BupConfig[0] does not report the built-in memory (unit_id 1) */
 #define OM_BRAM_E_SMPC     -144        /* the SMPC never took RESDISA/RESENAB (SF stayed set) */
+#define OM_BRAM_E_FORMATTED -145       /* om_bram_format_blank: the device is formatted, so it is never formatted */
 
 typedef struct { uint32_t totalsize, totalblock, blocksize, freesize, freeblock, datanum; } om_bram_info;   /* BupStat */
 typedef struct { uint16_t unit_id, partition; } om_bram_unit;                                               /* BupConfig */
@@ -47,6 +48,18 @@ int om_bram_info_get(uint32_t datasize, om_bram_info *i);      /* the whole BupS
 int om_bram_read(const char name[12], uint8_t *buf, uint32_t cap, om_bup_dir *d);
 int om_bram_write(const om_bup_dir *d, const uint8_t *data);   /* BUP_Write (owsw OFF: overwrite), then BUP_Verify */
 int om_bram_delete(const char name[12]);
+#ifdef OM_SV_POPUP
+/* Manage saves' Format (POPUP.BIN only, never LAUNCHER.BIN: sbuild check_launcher): BUP_Format(dev) only while
+ * BUP_Stat calls the device unformatted (OM_BUP_UNFORMAT) -- one that is formatted, holding saves or not, is refused
+ * (OM_BRAM_E_FORMATTED) -- with reset disabled around it (HWF-72). dev: 0 the console's memory, 1 a cartridge. */
+int om_bram_format_blank(uint32_t dev);
+/* issue #2: BUP_Stat once called a formatted console unformatted, so neither the offer (svmgr.c) nor
+ * om_bram_format_blank trusts it alone. 1 only when the device's raw header, read twice straight from the bus
+ * (bupfile.h om_bup_raw_blank), has no "BackUpRam Format"; 0 for a signature, an unsteady read, no device or no Init.
+ * The console memory at 0x20180000 (SCU_Manual.txt:629, cache-through), the cartridge at A-bus CS1 0x24000000
+ * (SCU_Manual.txt:547-552 and the cache-through mirror; its data layout unverified, so all three layouts are checked). */
+int om_bram_raw_blank(uint32_t dev);
+#endif
 #ifdef OM_L1_HARNESS
 int om_bram_format(void);                                      /* BUP_Format(0): erases every record. The L1 harness's
                                                                   launcher only; not in LAUNCHER.BIN */

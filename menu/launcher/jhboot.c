@@ -23,6 +23,31 @@
 #include "vdp2txt.h"
 #include "igr.h"
 #include "lgfx.h"
+#include "om_fmt.h"
+
+extern const uint8_t asm_cheat_bootstrap_ihr[], asm_cheatcodes_hdlr_ram[];   /* kai/*.s, verbatim (as cwxboot.c) */
+static uint8_t s_chimg[OM_CHK_STAGE] __attribute__((aligned(4)));             /* until loadcd_boot's hook copies it */
+uint16_t om_chk_bios_rom16(uint32_t a) { return *(volatile uint16_t *)(0x20000000u + a); }   /* cache-through */
+
+/* 0.2 (Task C): a JHL boot's cheats, the IP at 0x06002000 from the read above. Our place is dead security-code bytes
+ * only in the standard security code (cwxboot.c's check); the hook needs the IP the in-game reset needs. */
+static uint32_t jhl_cheats(om_chk_plan *chk)
+{
+   const uint8_t *ip = (const uint8_t *)OM_IGR_IP;
+   uint32_t n;
+   if (!chk || chk->status != OM_CHS_ARMED)
+       return 0;
+   if (om_igr_ip_check(ip, 1) != OM_IGR_OK || om_crc32(0, ip + 0x100, 0xD00) != OM_CHK_SEC_CRC) {
+       chk->status = OM_CHS_NOHOOK;
+       return 0;
+   }
+   n = om_chk_arm_jhl(chk, om_chk_bios_rom16, s_chimg, sizeof s_chimg, asm_cheat_bootstrap_ihr, OM_CHK_BOOT,
+                      asm_cheatcodes_hdlr_ram, OM_CHK_HDLR);
+   if (n)
+       om_igr_set_cheats(s_chimg, n, chk->place, chk->master, chk->opc, chk->vec);   /* n: 64 + 8k + 96, a multiple of
+                                                                                     * 4, and the guard is at img + n */
+   return n;
+}
 
 static struct region_s {
    uint8_t id;
@@ -97,22 +122,28 @@ static int emulate_bios_loadcd_read(const char *region_string, om_boot_trace *tr
    return 0;
 }
 
-/* hardware 2026-11-25 (Daytona USA, MK-81200, IP size 8000H): under JHL the in-game reset cannot be armed for an IP
- * over 7800H (the staging at OM_IGR_STAGE lies inside it) or a non-standard one, and A+B+C+Start then goes to the
- * BIOS CD player. Say so for 2 s before the boot, on the text screen (the eye's screens are gone by step 9); the CD
- * block is left exactly as the read above left it, and the display goes dark again as the caller set it. */
+/* hardware 2026-11-25 (Daytona USA, MK-81200, IP size 8000H): under JHL the in-game reset could not be armed for an
+ * IP over 7700H, and A+B+C+Start then went to the BIOS CD player. 0.2: the hook is staged wherever the IP leaves room
+ * (igr.h om_igr_place), so only an IP with none (or a non-standard one) is left; when the in-game reset and the cheats
+ * do not both fit, the cheats win (user, 2026-11-30). Say so for 2 s before the boot, on the text screen (the eye's
+ * screens are gone by step 9); the CD block is left exactly as the read above left it, and the display goes dark
+ * again as the caller set it. why < 0: the in-game reset is not what is off; nocheat: cheats were on and do not arm. */
 #define IGR_NOTICE_FRAMES 120
-static void igr_off_notice(int why)
+static void igr_off_notice(int why, int nocheat)
 {
-   int t;
+   int t, y = 12;
    if (!om_txt_ready || om_lg_used) {
        om_txt_init();
        om_lg_used = 0;
    }
    om_txt_clear();
-   om_txt_puts(1, 12, "IN GAME RESET IS OFF FOR THIS GAME", 2);
-   om_txt_puts(1, 13, om_igr_strerror(why), 0);
-   om_txt_puts(1, 14, "A+B+C+START GOES TO THE CD PLAYER", 0);
+   if (why >= 0) {
+       om_txt_puts(1, y++, "IN GAME RESET IS OFF FOR THIS GAME", 2);
+       om_txt_puts(1, y++, om_igr_strerror(why), 0);
+       om_txt_puts(1, y++, "A+B+C+START GOES TO THE CD PLAYER", 0);
+   }
+   if (nocheat)
+       om_txt_puts(1, y + (why >= 0), "CHEATS NOT SUPPORTED FOR THIS GAME", 2);   /* user wording, 2026-11-30 */
    om_txt_display(1);
    for (t = 0; t < IGR_NOTICE_FRAMES; t++)
        om_txt_wait_vblank();
@@ -122,9 +153,9 @@ static void igr_off_notice(int why)
 static om_boot_trace s_last_trace;
 const om_boot_trace *om_boot_last(void) { return &s_last_trace; }
 
-static int boot_disc(const char *region_string, om_boot_trace *tr, int igr)
+static int boot_disc(const char *region_string, om_boot_trace *tr, int igr, om_chk_plan *chk)
 {
-   int ret;
+   int ret, cheats;
    int (**bios_loadcd_boot)(void) = (int (**)(void))0x06000288;
    memset(tr, 0, sizeof *tr);
    tr->igr = OM_IGR_E_OFF;
@@ -134,11 +165,19 @@ static int boot_disc(const char *region_string, om_boot_trace *tr, int igr)
    if ((ret = emulate_bios_loadcd_read(region_string, tr)) < 0)
        return ret;
    tr->hirq_in = om_cd_hirq();                    // HWF-55 evidence: DCHG (0x0020) must be clear here
-   if (igr) {
-       tr->igr = om_igr_install();                // IP at 0x06002000 from the read above
-       if (tr->igr != OM_IGR_OK)
-           igr_off_notice(tr->igr);
+   om_igr_set_cheats(0, 0, 0, 0, 0, 0);
+   cheats = jhl_cheats(chk) != 0;
+   if (igr || cheats) {
+       int rc = om_igr_install_mode(igr);        // IP at 0x06002000 from the read above
+       if (rc != OM_IGR_OK && igr && cheats && om_igr_install_mode(0) == OM_IGR_OK)
+           rc = OM_IGR_E_CHEATS;                 // no room for both: the cheats win, no in-game reset this boot
+       if (igr)
+           tr->igr = rc;
+       if (cheats && rc != OM_IGR_OK && rc != OM_IGR_E_CHEATS)
+           chk->status = OM_CHS_NOHOOK;
    }
+   if ((igr && tr->igr != OM_IGR_OK) || (chk && chk->status == OM_CHS_NOHOOK))
+       igr_off_notice(igr && tr->igr != OM_IGR_OK ? tr->igr : -1, chk && chk->status == OM_CHS_NOHOOK);
    om_boot_handover();
    do {
        ret = (*bios_loadcd_boot)();
@@ -152,9 +191,9 @@ static int boot_disc(const char *region_string, om_boot_trace *tr, int igr)
    return ret;
 }
 
-int om_boot_disc(const char *region_string, om_boot_trace *tr, int igr)
+int om_boot_disc(const char *region_string, om_boot_trace *tr, int igr, om_chk_plan *chk)
 {
-   int ret = boot_disc(region_string, tr, igr);
+   int ret = boot_disc(region_string, tr, igr, chk);
    tr->boot_rc = ret;
    tr->hirq = om_cd_hirq();
    tr->peri = om_cd_peri();

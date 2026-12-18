@@ -22,9 +22,11 @@
 # per-run scratch state directory (filesys.path_state in the override file, never the user's own), and copies it to
 # $Dir\<tag>_s<t>.mcs for a register-level reader (tools/omsat/slavegate.py). The key goes to Mednafen's own window
 # (SetForegroundWindow, as the investigation's snap.ps1 did); a time at which no new state file appears says so.
+# NB (Aether 0.2, Task C): -KeyTimes "t:vk:scan" presses a key (keybd_event, as F5 above) in Mednafen's window at t s,
+# e.g. "3:0x62:0x50" = numpad 2, the user's mapping of Saturn pad B (ss.input.port1.gamepad.b keyboard 0x0 90).
 param([string]$Image, [string]$Tag, [double[]]$Times = @(4,8,12,20,35), [string[]]$Extra = @(),
       [string]$Dir = "$env:TEMP\omsat_emu", [string[]]$OvLines = @(), [double[]]$StateTimes = @(),
-      [string]$Mednafen = "")
+      [string]$Mednafen = "", [string[]]$KeyTimes = @())
 $exe = if ($Mednafen) { $Mednafen } elseif (Get-Command mednafen -ErrorAction SilentlyContinue) { (Get-Command mednafen).Source } else {
     "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\MednafenTeam.Mednafen_Microsoft.Winget.Source_8wekyb3d8bbwe\mednafen.exe" }
 if (-not (Test-Path $exe)) { throw "mednafen.exe not found at $exe" }
@@ -62,9 +64,18 @@ $args2 = @("-force_module","ss","-ovconfig",$ovconfig) + $Extra + @("`"$Image`""
 $p = Start-Process -FilePath $exe -ArgumentList $args2 -PassThru -RedirectStandardOutput "$Dir\$Tag.log"
 $t0 = Get-Date
 $events = @(); foreach ($t in $Times) { $events += ,@($t, "shot") }; foreach ($t in $StateTimes) { $events += ,@($t, "state") }
+foreach ($k in $KeyTimes) { $kp = $k.Split(":"); $events += ,@([double]$kp[0], "key", [Convert]::ToByte($kp[1], 16), [Convert]::ToByte($kp[2], 16)) }
 $events = @($events | Sort-Object { $_[0] })
 foreach ($ev in $events) {
   $t = $ev[0]
+  if ($ev[1] -eq "key") {
+    while (((Get-Date)-$t0).TotalSeconds -lt $t) { Start-Sleep -Milliseconds 100 }
+    $p.Refresh(); if ($p.HasExited) { "exited at $t s code $($p.ExitCode)"; break }
+    for ($i = 0; $i -lt 20 -and [K3]::GetForegroundWindow() -ne $p.MainWindowHandle; $i++) { [void][K3]::SetForegroundWindow($p.MainWindowHandle); Start-Sleep -Milliseconds 100 }
+    [K3]::keybd_event($ev[2], $ev[3], 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 150; [K3]::keybd_event($ev[2], $ev[3], 2, [UIntPtr]::Zero)
+    "key $('{0:X2}' -f $ev[2]) at $t s"
+    continue
+  }
   if ($ev[1] -eq "state") {
     while (((Get-Date)-$t0).TotalSeconds -lt $t) { Start-Sleep -Milliseconds 100 }
     $p.Refresh(); if ($p.HasExited) { "exited at $t s code $($p.ExitCode)"; break }

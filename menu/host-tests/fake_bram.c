@@ -20,8 +20,13 @@ static rec s_r[MAXREC], s_other[MAXREC];   /* s_other: the device not selected (
 static int s_n, s_init, s_nother, s_dev;
 int fake_bram_cart;             /* a cartridge is plugged in (device 1) */
 int fake_bram_inits, fake_bram_calls, fake_bram_extra, fake_bram_unformat;
+int fake_bram_cart_unformat, fake_bram_formats;   /* the cartridge unformatted; BUP_Format calls that formatted */
 int fake_bram_lists, fake_bram_reads;   /* the save swap's cost (test_pgscost.c): listings and record reads */
 int fake_bram_writes;           /* BUP_Write + BUP_Delete calls that reached the device (the backup's gate) */
+/* the device's raw header (om_bram_raw_head): by default what BUP_Stat says -- "BackUpRam Format" x4 on the odd bytes
+ * of a formatted device, zeros on an unformatted one. fake_bram_raw_sig[dev] = 1: the signature there even while
+ * BUP_Stat calls the device unformatted (issue #2's false answer); fake_bram_raw_flaky[dev] = 1: two reads differ */
+int fake_bram_raw_sig[2], fake_bram_raw_flaky[2];
 extern int fake_dead;
 int fake_mutate(void);
 
@@ -54,6 +59,9 @@ void fake_bram_reset(void)
     fake_bram_cart = 0;
     s_init = 0;
     fake_bram_inits = fake_bram_calls = fake_bram_extra = fake_bram_unformat = fake_bram_writes = 0;
+    fake_bram_cart_unformat = fake_bram_formats = 0;
+    memset(fake_bram_raw_sig, 0, sizeof fake_bram_raw_sig);
+    memset(fake_bram_raw_flaky, 0, sizeof fake_bram_raw_flaky);
 }
 
 /* test setup: a record put straight in (no fault counting) */
@@ -107,6 +115,42 @@ int om_bram_use(uint32_t dev)
         k = s_n; s_n = s_nother; s_nother = k;
         s_dev = (int)dev;
     }
+    return (dev ? fake_bram_cart_unformat : fake_bram_unformat) ? OM_BUP_UNFORMAT : 0;   /* BUP_Stat's answer */
+}
+
+static void fake_raw(uint32_t dev, uint8_t out[OM_BUP_RAW], int second)
+{   /* the signature on the odd bytes, as the console memory's data bytes sit on the bus */
+    static const char sig[] = "BackUpRam Format";
+    uint32_t i;
+    memset(out, 0, OM_BUP_RAW);
+    if (!(dev ? fake_bram_cart_unformat : fake_bram_unformat) || fake_bram_raw_sig[dev])
+        for (i = 0; i < 64u; i++) out[2u * i + 1u] = (uint8_t)sig[i % 16u];
+    if (second && fake_bram_raw_flaky[dev]) out[100] ^= 0x5Au;
+}
+
+/* bram.h om_bram_raw_blank: the real verdict (bupfile.c) over the fake device's raw header */
+int om_bram_raw_blank(uint32_t dev)
+{
+    uint8_t a[OM_BUP_RAW], b[OM_BUP_RAW];
+    if (!s_init || dev > 1u || (dev && !fake_bram_cart)) return 0;
+    fake_raw(dev, a, 0);
+    fake_raw(dev, b, 1);
+    return om_bup_raw_blank(a, b);
+}
+
+/* bram.h om_bram_format_blank: only an unformatted device is formatted (its records gone, none there anyway), and only
+ * with an unsigned raw header, as bram.c */
+int om_bram_format_blank(uint32_t dev)
+{
+    int rc = om_bram_use(dev), i;
+    if (rc != OM_BUP_UNFORMAT) return rc ? rc : OM_BRAM_E_FORMATTED;
+    if (!om_bram_raw_blank(dev)) return OM_BRAM_E_FORMATTED;
+    if ((rc = fake_mutate()) < 0) return rc;          /* an injected failure: nothing done */
+    if (rc) { fake_dead = 1; return OM_BRAM_E_SMPC; }  /* a power cut */
+    for (i = 0; i < s_n; i++) free(s_r[i].data);
+    s_n = 0;
+    if (dev) fake_bram_cart_unformat = 0; else fake_bram_unformat = 0;
+    fake_bram_formats++;
     return 0;
 }
 

@@ -1,11 +1,13 @@
 // Aether Card Manager, GPL-3.0-or-later.
 // The Card Manager's staged-edit model for an already-built Aether card: every edit (rename, favorite, loader,
-// cover, match override, metadata) changes only this in-memory session until Apply() runs as one transaction. Game
-// and folder file management (adding, removing, moving, creating folders) stays in Explorer -- same as Satiator
-// Rings -- so this never creates, moves or deletes a game file or folder; OpenCard()/Refresh rescans the card so
-// anything the user added or removed in Explorer shows up here. Apply() writes BOX.TGA/FOLDER.PNG/FAVS.TXT/
-// PERGAME.INI/USEREDIT.INI, then rebuilds GAMES.DB/LIBRARY.IDX/ART.PAK (CardRebuilder) from the card as it now
-// stands, so the menu picks up both the staged edits and anything added in Explorer.
+// cover, match override, metadata, disc sets) changes only this in-memory session until Apply() runs as one
+// transaction. Game and folder file management (adding, removing, creating folders) stays in Explorer -- same as
+// Satiator Rings -- with one exception: the disc-set editor's "Organize on card" moves a set's own images into one
+// folder (DiscSetOrganizer: renames on the card, journaled, never a copy, never a delete, undone on any failure).
+// OpenCard()/Refresh rescans the card so anything the user added or removed in Explorer shows up here. Apply() runs
+// those moves first, then writes BOX.TGA/FOLDER.PNG/FAVS.TXT/PERGAME.INI/USEREDIT.INI, then rebuilds GAMES.DB/
+// LIBRARY.IDX/ART.PAK (CardRebuilder) from the card as it now stands, so the menu picks up both the staged edits and
+// anything added in Explorer.
 using System.Text;
 using VibeMenuCardManager.Core.Art;
 using VibeMenuCardManager.Core.Disc;
@@ -14,8 +16,8 @@ using VibeMenuCardManager.Core.Saves;
 
 namespace VibeMenuCardManager.Core.Card;
 
-/// <summary>One LIBRARY.IDX entry (one disc of one game), with its staged edits. `Path` is the SD path as scanned;
-/// games are never moved or renamed on disk by this app, so unlike an earlier design this is not updated in-session.</summary>
+/// <summary>One LIBRARY.IDX entry (one disc of one game), with its staged edits. `Path` is the SD path as scanned; it
+/// is not updated in-session (a disc-set organize moves images only at Save changes, which then reopens the card).</summary>
 public sealed class GameRow
 {
     public required string Path;
@@ -157,11 +159,38 @@ public sealed class CardLoad
     /// <summary>/aether/CHEATS.PAK (or its .NEW, SPEC §5.15's recovery rule), read-only here: each GAMES.DB key's
     /// count of cheats switched on, for the "N cheats on" pill. Empty when the card has none or it does not read.</summary>
     public Dictionary<string, int> CheatsOn = [];
+    /// <summary>The card's CHEATS.PAK as Load() read it (null: none), its records (null: it does not read -- the
+    /// cheat editor is then read only, so a user's file is never replaced by a blank, as on the console) and why.</summary>
+    public byte[]? CheatPakBytes;
+    public Dictionary<string, Formats.CheatRecord>? CheatRecords = [];
+    public string? CheatError;
+    /// <summary>The cheat editor's staged records, by GAMES.DB key (a record with no cheats left loses its row).</summary>
+    public Dictionary<string, Formats.CheatRecord> CheatEdits = [];
+    /// <summary>/aether/SETTINGS.INI as Load() read it ("" when absent), the menu settings it gives, and the Settings
+    /// window's staged settings (null: unchanged). Written with the menu's own merge at Save changes.</summary>
+    public string SettingsText = "";
+    public Formats.MenuSettings Settings = new();
+    public Formats.MenuSettings? SettingsEdit;
+    /// <summary>The per-game options staged in the inspector (saves, cheats, in-game reset, slot), by game id; the
+    /// loader stays on GameRow. Merged into PERGAME.INI at Save changes, every other key kept.</summary>
+    public Dictionary<string, Formats.PerGameEntry> PerGameEdits = [];
+    /// <summary>Themes made with the theme converter, written into /aether/THEMES/&lt;Name&gt;/ at Save changes (a new
+    /// folder only: an existing theme is never written over).</summary>
+    public List<StagedTheme> PendingThemes = [];
     /// <summary>Every image path the card's own /aether/LIBRARY.IDX lists, with its disc count and GAMES.DB key, as
     /// read at Load() (null: the file is missing or does not read). CardEditSession.LibraryDrift compares it with the
     /// fresh scan in Rows.</summary>
     public Dictionary<string, (int DiscTotal, string Key)>? LibraryPaths;
+    /// <summary>The user's disc sets (USEREDIT.INI [DISCSETS], the disc-set editor), live; OriginalDiscSetsText is the
+    /// section as Load() read it, for the dirty check (DiscSetOverrides.Write is canonical).</summary>
+    public List<DiscSetEdit> DiscSets = [];
+    public string OriginalDiscSetsText = "";
+    /// <summary>/aether/DISCSET.JNL's steps when an organize was cut part-way (null: none): the next Save changes puts
+    /// them back (DiscSetOrganizer.Recovery) before anything else.</summary>
+    public List<MoveStep>? PendingRecovery;
 }
+
+public sealed record StagedTheme(string Name, byte[] ThemeIni, byte[] BgBin);
 
 public sealed class ApplyReport
 {
@@ -214,12 +243,17 @@ public static class CardEditSession
         LibraryIndexData? lib = null;
         string libPath = Path.Combine(root, "aether", "LIBRARY.IDX");
         if (File.Exists(libPath)) { try { lib = LibraryIndex.Read(File.ReadAllBytes(libPath)); } catch (Formats.FormatException) { } }
+        // an organize cut off part-way: images sit at their new paths, while FAVS.TXT, USEREDIT.INI and LIBRARY.IDX
+        // still name the old ones -- each row is looked up by the path the recovery puts it back to
+        var journal = DiscSetOrganizer.ReadJournal(root);
+        var recovery = journal != null ? DiscSetOrganizer.Recovery(root, journal) : null;
+        string Was(string p) => recovery?.Remap(p) ?? p;
         var overrideByPath = lib?.Entries.Where(e => e.TitleOverride != "").ToDictionary(e => e.Path, e => e.TitleOverride)
                               ?? new Dictionary<string, string>();
 
         string favsPath = Path.Combine(root, "aether", "FAVS.TXT");
         string favsText = File.Exists(favsPath) ? File.ReadAllText(favsPath, Encoding.ASCII) : "";
-        var known = res.Entries.Select(e => e.Path).ToHashSet();
+        var known = res.Entries.Select(e => Was(e.Path)).ToHashSet();
         var favs = PathList.Parse(favsText, PathList.FavsMax, known).Paths.ToHashSet();
 
         string recentPath = Path.Combine(root, "aether", "RECENT.TXT");
@@ -236,21 +270,30 @@ public static class CardEditSession
         if (artPak != null) { try { artData = Formats.ArtPak.Read(artPak); } catch (Formats.FormatException) { } }
 
         string userEditPath = Path.Combine(root, "aether", "USEREDIT.INI");
-        string userEditText = File.Exists(userEditPath) ? File.ReadAllText(userEditPath, Encoding.ASCII) : "";
+        string userEditText = File.Exists(userEditPath) ? File.ReadAllText(userEditPath, Encoding.UTF8) : "";   // UTF-8: a [MATCH]/[DISCSETS] path may not be ASCII
         var userEdits = Formats.UserEdits.Parse(userEditText);
         var userEditsLive = userEdits.ToDictionary(kv => kv.Key, kv => kv.Value.Clone());
         var userEditsOriginal = userEdits.ToDictionary(kv => kv.Key, kv => kv.Value.Clone());
         var matchByPath = Formats.MatchOverrides.Parse(userEditText);
+        var discSets = Formats.DiscSetOverrides.Parse(userEditText);
+        string settingsPath = Path.Combine(root, "aether", "SETTINGS.INI");
+        string settingsText = File.Exists(settingsPath) ? Encoding.Latin1.GetString(File.ReadAllBytes(settingsPath)) : "";   // one char per byte
+        var cheatPak = Formats.CheatPak.ReadCardCopy(Path.Combine(root, "aether"));
+        Dictionary<string, Formats.CheatRecord>? cheatRecords = [];
+        string? cheatError = null;
+        if (cheatPak != null)
+            try { cheatRecords = Formats.CheatPak.Read(cheatPak); }
+            catch (Exception e) when (e is Formats.FormatException or ArgumentException) { cheatRecords = null; cheatError = e.Message; }
 
         var rows = res.Entries.Select(e =>
         {
             var sid = res.SystemIds.GetValueOrDefault(e.Path);
             string gid = sid != null ? GameId.Ini(sid.ProductField, sid.AreaField) ?? "" : "";
             string loader = gid != "" && perGame.TryGetValue(gid, out var pg) ? pg.Loader : "auto";
-            string ov = overrideByPath.GetValueOrDefault(e.Path, "");
-            bool fav = favs.Contains(e.Path);
+            string ov = overrideByPath.GetValueOrDefault(Was(e.Path), "");
+            bool fav = favs.Contains(Was(e.Path));
             bool hasArt = e.HasBox || Art.CoverLookup.HasCover(artData, e.Key, e.Disc);
-            string match = matchByPath.GetValueOrDefault(e.Path, "");
+            string match = matchByPath.GetValueOrDefault(Was(e.Path), "");
             return new GameRow
             {
                 Path = e.Path, OriginalPath = e.Path, ScanKey = e.Key, Disc = e.Disc, DiscTotal = e.DiscTotal,
@@ -271,8 +314,12 @@ public static class CardEditSession
             Root = root, GamesDbBytes = gdb, Db = db, ArtPak = artPak, ArtData = artData, Rows = rows, Folders = folders,
             UserEdits = userEditsLive, OriginalUserEdits = userEditsOriginal,
             FavsText = favsText, RecentPaths = recentPaths, PerGameText = perGameText, Fingerprint = res.Fingerprint, CueMissing = res.CueMissing,
-            CheatsOn = Formats.CheatPak.OnCounts(Formats.CheatPak.ReadCardCopy(Path.Combine(root, "aether"))),
+            CheatsOn = Formats.CheatPak.OnCounts(cheatPak),
+            CheatPakBytes = cheatPak, CheatRecords = cheatRecords, CheatError = cheatError,
+            SettingsText = settingsText, Settings = Formats.MenuSettings.Parse(settingsText),
             LibraryPaths = lib?.Entries.GroupBy(e => e.Path, StringComparer.Ordinal).ToDictionary(g => g.Key, g => (g.First().DiscTotal, g.First().Key), StringComparer.Ordinal),
+            DiscSets = discSets, OriginalDiscSetsText = Formats.DiscSetOverrides.Write(discSets),
+            PendingRecovery = journal,
         };
     }
 
@@ -346,6 +393,19 @@ public static class CardEditSession
         if (matched > 0) o.Add($"{matched} match override(s) in /aether/USEREDIT.INI, used for this save's GAMES.DB/LIBRARY.IDX/ART.PAK keys");
         int meta = ChangedUserEditKeys(load).Count;
         if (meta > 0) o.Add($"{meta} metadata edit(s) in /aether/USEREDIT.INI, re-applied onto /aether/GAMES.DB (title/genre/year/region/players)");
+        if (load.PendingRecovery != null)
+            o.Add($"finish an organize that was cut off: move {load.PendingRecovery.Count(s => s.Kind == "move")} item(s) back where they were (/aether/DISCSET.JNL)");
+        var organize = load.DiscSets.Where(s => s.Organize && !s.Split).ToList();
+        if (organize.Count > 0)
+            o.Add($"organize {organize.Count} disc set(s) into one folder each ({string.Join(", ", organize.Select(s => s.FolderName))}): " +
+                  "files are MOVED on the card, not copied, nothing is deleted; a PC backup of your saves and settings is taken first");
+        int setCovers = load.DiscSets.Count(s => s.Cover != null);
+        if (setCovers > 0) o.Add($"{setCovers} disc set cover(s) (BOX.TGA in each disc's folder)");
+        if (DiscSetsChanged(load)) o.Add("disc set changes in /aether/USEREDIT.INI, used for LIBRARY.IDX's multi-disc sets (the lid swap)");
+        if (ChangedCheatKeys(load).Count is int ck and > 0) o.Add($"cheat changes for {ck} game(s) in /aether/CHEATS.PAK");
+        if (SettingsChanged(load)) o.Add("the menu's settings in /aether/SETTINGS.INI (other lines kept as they are)");
+        if (load.PendingThemes.Count > 0) o.Add($"{load.PendingThemes.Count} new theme(s) in /aether/THEMES ({string.Join(", ", load.PendingThemes.Select(t => t.Name))})");
+        if (ChangedPerGame(load).Count is int pg and > 0) o.Add($"per-game options for {pg} game(s) in /aether/PERGAME.INI");
         if (load.PendingRestoreFrom is string snap) o.Add($"restoring the PC backup from {snap}" +
             (load.PendingRestoreRawFiles.Count > 0 ? $" ({load.PendingRestoreRawFiles.Count} file(s) written as-is: CHEATS.PAK/saves)" : ""));
         o.Add("then rescan the card and rebuild /aether/GAMES.DB, LIBRARY.IDX and ART.PAK so the menu sees the changes");
@@ -354,24 +414,155 @@ public static class CardEditSession
 
     public static bool HasChanges(CardLoad load) =>
         load.Rows.Any(r => r.Dirty) || load.Folders.Any(f => f.Dirty) || ChangedUserEditKeys(load).Count > 0 ||
-        load.PendingRestoreFrom != null;
+        load.PendingRestoreFrom != null || DiscSetsDirty(load) || ChangedCheatKeys(load).Count > 0 || SettingsChanged(load) ||
+        ChangedPerGame(load).Count > 0 || load.PendingThemes.Count > 0;
 
+    public static bool SettingsChanged(CardLoad load) => load.SettingsEdit != null && !load.SettingsEdit.SameAs(load.Settings);
+
+    /// <summary>A game's per-game options as the inspector shows them: staged, else PERGAME.INI's, else the defaults.</summary>
+    public static PerGameEntry PerGameOf(CardLoad load, string id) =>
+        load.PerGameEdits.GetValueOrDefault(id) ?? PerGameIni.Get(load.PerGameText, id) ?? new PerGameEntry { Id = id };
+
+    public static List<string> ChangedPerGame(CardLoad load) =>
+        [.. load.PerGameEdits.Where(kv =>
+        {
+            var was = PerGameIni.Get(load.PerGameText, kv.Key) ?? new PerGameEntry { Id = kv.Key };
+            return (kv.Value.Saves, kv.Value.Slot, kv.Value.Cheats, kv.Value.Igr) != (was.Saves, was.Slot, was.Cheats, was.Igr);
+        }).Select(kv => kv.Key)];
+
+    /// <summary>The cheat editor's games whose staged record differs from the card's.</summary>
+    public static List<string> ChangedCheatKeys(CardLoad load) =>
+        [.. load.CheatEdits.Where(kv => !SameCheats(kv.Value, load.CheatRecords?.GetValueOrDefault(kv.Key))).Select(kv => kv.Key)];
+
+    static bool SameCheats(Formats.CheatRecord a, Formats.CheatRecord? b) =>
+        b == null ? a.Cheats.Count == 0 : Formats.CheatPak.EncodeRecord(a).AsSpan().SequenceEqual(Formats.CheatPak.EncodeRecord(b));
+
+    /// <summary>A game's cheats as the editor shows them: the staged record, else the card's, else none.</summary>
+    public static Formats.CheatRecord CheatsOf(CardLoad load, string key) =>
+        load.CheatEdits.GetValueOrDefault(key) ?? load.CheatRecords?.GetValueOrDefault(key) ?? Formats.CheatEditor.Empty();
+
+    public static bool DiscSetsChanged(CardLoad load) => Formats.DiscSetOverrides.Write(load.DiscSets) != load.OriginalDiscSetsText;
+
+    /// <summary>A disc-set change, a staged organize or set cover, or an interrupted organize to put back.</summary>
+    public static bool DiscSetsDirty(CardLoad load) =>
+        DiscSetsChanged(load) || load.DiscSets.Any(s => s.HasStagedWork) || load.PendingRecovery != null;
+
+    /// <summary>The organize plans this save runs, each checked against the card and against the others' destinations.</summary>
+    public static List<MovePlan> OrganizePlans(string root, CardLoad load)
+    {
+        var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var o = new List<MovePlan>();
+        foreach (var set in load.DiscSets.Where(s => s.Organize && !s.Split))
+        {
+            var p = DiscSetOrganizer.Plan(root, set, taken);
+            foreach (var st in p.Steps) taken.Add(st.To);
+            o.Add(p);
+        }
+        return o;
+    }
+
+    /// <param name="meter">detailed progress: the moves, the covers and settings, the rebuild. Every step can be
+    /// cancelled: a cancel undoes whatever this save had written.</param>
     public static ApplyReport Apply(Saves.CardFs fs, CardLoad load, uint date, Action<string>? progress, CancellationToken token,
-                                    Art.CoverPackData? coverPack = null)
+                                    Art.CoverPackData? coverPack = null, ProgressMeter? meter = null)
     {
         var report = new ApplyReport();
         var undo = new List<Action>();
+        var plans = new List<MovePlan>();
+        bool journalOurs = false;
+        string Map(string p) { foreach (var pl in plans) p = pl.Remap(p); return p; }
         try
         {
+            // Disc sets first: an interrupted organize put back, or this save's organizes, each a plan of renames on
+            // the card. The journal reaches the card before the first move and goes after the last write, so a cut
+            // anywhere in between leaves it for the next save to undo (DiscSetOrganizer.Recovery).
+            var organize = load.DiscSets.Where(s => s.Organize && !s.Split).ToList();
+            if (load.PendingRecovery != null)
+            {
+                if (organize.Count > 0) throw new IOException("an earlier organize was cut off: save once to put it back, then organize again");
+                var rec = DiscSetOrganizer.Recovery(fs.Root, load.PendingRecovery);
+                plans.Add(rec);
+                meter?.Step("Putting back an interrupted organize", rec.Moves);
+                DiscSetOrganizer.Execute(fs, rec, undo, progress, token, meter);
+                report.Steps.Add($"PUT BACK: {rec.Moves} item(s) an interrupted organize had moved");
+            }
+            else if (organize.Count > 0)
+            {
+                // a journal this session did not read (an earlier save that could not undo every move): never
+                // replaced, it is the only record of those moves -- reopen the card to put them back first
+                if (DiscSetOrganizer.ReadJournal(fs.Root) != null)
+                    throw new IOException($"/{DiscSetOrganizer.Journal} is on the card from an organize that was not finished: reopen the card and save once to put it back");
+                var todo = OrganizePlans(fs.Root, load);
+                if (todo.FirstOrDefault(p => !p.Ok) is MovePlan bad)
+                    throw new IOException($"organize {bad.SetName}: {string.Join("; ", bad.Errors)}");
+                if (todo.Any(p => p.Steps.Count > 0))
+                {
+                    token.ThrowIfCancellationRequested();
+                    fs.Verify();
+                    fs.WriteReplace("/" + DiscSetOrganizer.Journal, Encoding.UTF8.GetBytes(DiscSetOrganizer.JournalText(todo)));
+                    journalOurs = true;
+                }
+                meter?.Step("Moving disc-set files on the card", todo.Sum(p => p.Moves));
+                foreach (var plan in todo)
+                {
+                    plans.Add(plan);
+                    DiscSetOrganizer.Execute(fs, plan, undo, progress, token, meter);
+                    report.Steps.Add($"ORGANIZED: {plan.SetName} in /{plan.SetFolder} ({plan.Moves} move(s))");
+                }
+                // the set's new folder is its row in the menu: with no art of its own and no set cover chosen, it takes
+                // a copy of its first disc's BOX.TGA as FOLDER.TGA (a small file; the discs keep their own covers)
+                foreach (var plan in todo.Where(p => p.Steps.Count > 0 && p.SetFolder != ""))
+                {
+                    var set = organize.FirstOrDefault(s => s.Name == plan.SetName);
+                    if (set == null || set.Cover != null) continue;
+                    string dir = fs.Host("/" + plan.SetFolder);
+                    if (Directory.EnumerateFiles(dir).Any(f => CardBuilder.FolderArtNames.Contains(Path.GetFileName(f).ToUpperInvariant()))) continue;
+                    var lead = set.Members.Where(m => m.Disc >= 1).OrderBy(m => m.Disc).ThenBy(m => m.Alt).FirstOrDefault();
+                    if (lead == null) continue;
+                    string img = Map(lead.Path);
+                    string box = fs.Host("/" + (img.LastIndexOf('/') is int i and >= 0 ? img[..i] + "/" : "") + "BOX.TGA");
+                    string dest = Path.Combine(dir, "FOLDER.TGA");
+                    if (!File.Exists(box) || File.Exists(dest)) continue;
+                    fs.Verify();
+                    File.WriteAllBytes(dest, File.ReadAllBytes(box));
+                    undo.Add(() => { try { File.Delete(dest); } catch (IOException) { } });
+                    report.Steps.Add($"FOLDER ART: /{plan.SetFolder} (its first disc's cover)");
+                }
+            }
+
+            meter?.Step("Writing covers and settings");
+            // A set's one cover: BOX.TGA in each of its discs' own folders (where they are after the moves), and the
+            // organized set folder's FOLDER.PNG (its row in the menu). A disc sharing its folder is skipped, as a
+            // single game's cover is (the UI offers a set cover only when every disc has its own folder).
+            foreach (var set in load.DiscSets.Where(s => s.Cover != null && !s.Split))
+            {
+                token.ThrowIfCancellationRequested();
+                foreach (var m in set.Members)
+                {
+                    string img = Map(m.Path);
+                    if (!File.Exists(fs.Host("/" + img)) || !DiscSetOrganizer.OwnFolder(fs.Root, img)) { report.Steps.Add($"SET COVER skipped: {img} shares its folder"); continue; }
+                    fs.Verify();
+                    string dest = fs.Host("/" + (img.LastIndexOf('/') is int i and >= 0 ? img[..i] + "/" : "") + "BOX.TGA");
+                    byte[]? prev = File.Exists(dest) ? File.ReadAllBytes(dest) : null;
+                    File.WriteAllBytes(dest, TgaEncoder.Encode(set.Cover!));
+                    undo.Add(() => { try { if (prev != null) File.WriteAllBytes(dest, prev); else File.Delete(dest); } catch (IOException) { } });
+                }
+                if (plans.FirstOrDefault(p => p.SetName == set.Name && p.SetFolder != "") is MovePlan sp)
+                    WriteFolderArt(fs, sp.SetFolder, set.Cover!, undo);
+                report.Steps.Add($"SET COVER: {set.Name}");
+                progress?.Invoke($"SET COVER: {set.Name}");
+            }
+
             // Final review I1: never for a loose game (shares its folder with other things, or sits at the card
             // root, so BOX.TGA there belongs to that folder, not to this one game). The UI already gates this at
             // the button (MainWindow.ChooseCover/MissingCoverCandidates); this is the last line of defense against
-            // ever overwriting a shared or root cover from here.
+            // ever overwriting a shared or root cover from here. Map: the folder after this save's moves.
             foreach (var row in load.Rows.Where(r => !r.Removed && r.OwnFolder && (r.PendingCover != null || r.RestoreCoverStaged)))
             {
                 token.ThrowIfCancellationRequested();
                 fs.Verify();
-                string box = (row.Folder == "" ? "" : row.Folder + "/") + "BOX.TGA";
+                string folder = Map(row.Folder);
+                string box = (folder == "" ? "" : folder + "/") + "BOX.TGA";
                 string dest = fs.Host("/" + box);
                 bool existed = File.Exists(dest);
                 byte[]? prev = existed ? File.ReadAllBytes(dest) : null;
@@ -390,7 +581,7 @@ public static class CardEditSession
             {
                 token.ThrowIfCancellationRequested();
                 fs.Verify();
-                string dir = fs.Host("/" + folder.Path);
+                string dir = fs.Host("/" + Map(folder.Path));
                 var existing = Directory.Exists(dir)
                     ? Directory.EnumerateFiles(dir).Where(p => CardBuilder.FolderArtNames.Contains(Path.GetFileName(p).ToUpperInvariant())).ToList()
                     : [];
@@ -419,6 +610,7 @@ public static class CardEditSession
 
             void WriteTracked(string sdPath, byte[] data)
             {
+                meter?.Item(sdPath.TrimStart('/'));
                 string host = fs.Host(sdPath);
                 byte[]? prev = File.Exists(host) ? File.ReadAllBytes(host) : null;
                 fs.WriteReplace(sdPath, data);
@@ -440,33 +632,103 @@ public static class CardEditSession
                 progress?.Invoke($"RESTORED: {cardPath}");
             }
 
+            // the cheat editor: the whole CHEATS.PAK rewritten with the edited games' records (the PC writer's layout,
+            // its build date kept), only when one changed -- as the console's editor saves
+            if (ChangedCheatKeys(load).Count > 0)
+            {
+                if (load.CheatRecords == null) throw new IOException($"/aether/CHEATS.PAK does not read ({load.CheatError}): its cheats are read only");
+                if (load.PendingRestoreRawFiles.Any(f => f.CardPath.Equals("/aether/CHEATS.PAK", StringComparison.OrdinalIgnoreCase)))
+                    throw new IOException("a restore of CHEATS.PAK is staged: save it first, then edit the cheats");
+                token.ThrowIfCancellationRequested();
+                fs.Verify();
+                // the console's own editor may have saved since the card was opened: never write over its edits
+                var now = Formats.CheatPak.ReadCardCopy(Path.Combine(fs.Root, "aether"));
+                if (!(now ?? []).AsSpan().SequenceEqual(load.CheatPakBytes ?? []))
+                    throw new IOException("/aether/CHEATS.PAK changed on the card since it was opened (the console's cheat editor?): refresh the card, then edit the cheats again");
+                var recs = new Dictionary<string, Formats.CheatRecord>(load.CheatRecords);
+                foreach (var (k, r) in load.CheatEdits) recs[k] = r;
+                uint pakDate = load.CheatPakBytes != null ? Formats.CommonHeader.Unpack(load.CheatPakBytes).BuildDate : Formats.CheatPak.PakDate;
+                WriteTracked("/aether/CHEATS.PAK", Formats.CheatPak.Write(recs, pakDate));
+                report.Steps.Add("CHEATS.PAK");
+            }
+
             token.ThrowIfCancellationRequested();
             fs.Verify();
-            var favPaths = load.Rows.Where(r => !r.Removed && r.Favorite).Select(r => r.Path).Distinct();
+            var favPaths = load.Rows.Where(r => !r.Removed && r.Favorite).Select(r => Map(r.Path)).Distinct();
             WriteTracked("/aether/FAVS.TXT", PathList.Write(favPaths, PathList.FavsMax));
             report.Steps.Add("FAVS.TXT");
+            // moved games stay in Recently played (the menu's own file: only the moved lines change)
+            if (plans.Count > 0 && load.RecentPaths.Any(p => Map(p) != p))
+            {
+                WriteTracked("/aether/RECENT.TXT", PathList.Write(load.RecentPaths.Select(Map), PathList.RecentMax));
+                report.Steps.Add("RECENT.TXT");
+            }
 
+            // a change keeps the section's other keys (the menu's title, saves, slot, cheats, in-game reset choices)
             string perGame = load.PerGameText;
             foreach (var row in load.Rows.Where(r => !r.Removed && r.GameIdIni != "" && r.Loader != r.OriginalLoader))
-                perGame = PerGameIni.Put(perGame, new PerGameEntry { Id = row.GameIdIni, Loader = row.Loader });
+            {
+                var g = PerGameIni.Get(perGame, row.GameIdIni) ?? new PerGameEntry { Id = row.GameIdIni };
+                g.Loader = row.Loader;
+                perGame = PerGameIni.Put(perGame, g);
+            }
+            foreach (var id in ChangedPerGame(load))
+            {
+                var e = load.PerGameEdits[id];
+                var g = PerGameIni.Get(perGame, id) ?? new PerGameEntry { Id = id };
+                (g.Saves, g.Slot, g.Cheats, g.Igr) = (e.Saves, e.Slot, e.Cheats, e.Igr);
+                perGame = PerGameIni.Put(perGame, g);
+            }
             if (Encoding.ASCII.GetByteCount(perGame) > PerGameIni.MaxBytes)
                 throw new IOException($"PERGAME.INI would be over {PerGameIni.MaxBytes} B: nothing was written for the loader changes");
             WriteTracked("/aether/PERGAME.INI", Encoding.ASCII.GetBytes(perGame));
             report.Steps.Add("PERGAME.INI");
 
+            foreach (var th in load.PendingThemes)
+            {
+                token.ThrowIfCancellationRequested();
+                fs.Verify();
+                string dir = "/aether/THEMES/" + th.Name;
+                if (!fs.Absent(dir)) throw new IOException($"a theme called {th.Name} is already on the card: give the new one another name");
+                fs.MkDir(dir);
+                undo.Add(() => { try { if (!Directory.EnumerateFileSystemEntries(fs.Host(dir)).Any()) Directory.Delete(fs.Host(dir)); } catch (IOException) { } });
+                WriteTracked(dir + "/BG.BIN", th.BgBin);
+                WriteTracked(dir + "/THEME.INI", th.ThemeIni);
+                report.Steps.Add($"THEME: {th.Name}");
+            }
+
+            if (SettingsChanged(load))
+            {
+                token.ThrowIfCancellationRequested();
+                fs.Verify();
+                // the menu's own merge, over the file as it is now on the card (the console may have saved since)
+                string now = File.Exists(fs.Host("/aether/SETTINGS.INI")) ? Encoding.Latin1.GetString(File.ReadAllBytes(fs.Host("/aether/SETTINGS.INI"))) : "";
+                if (now != load.SettingsText && !Formats.MenuSettings.Parse(now).SameAs(load.Settings))
+                    throw new IOException("the menu's settings changed on the card since it was opened: refresh the card, then change them again");
+                string merged;
+                try { merged = load.SettingsEdit!.Merge(now); }
+                catch (Formats.FormatException e) { throw new IOException(e.Message, e); }
+                WriteTracked("/aether/SETTINGS.INI", Encoding.Latin1.GetBytes(merged));
+                report.Steps.Add("SETTINGS.INI");
+            }
+
             token.ThrowIfCancellationRequested();
             fs.Verify();
-            var matchOverrides = MatchOverrides(load);
-            string userEditText = Formats.UserEdits.Write(load.UserEdits) + Formats.MatchOverrides.Write(matchOverrides);
-            if (Encoding.ASCII.GetByteCount(userEditText) > Formats.UserEdits.CombinedMaxBytes)
-                throw new IOException($"USEREDIT.INI would be over {Formats.UserEdits.CombinedMaxBytes} B: nothing was written for the metadata/match changes");
-            WriteTracked("/aether/USEREDIT.INI", Encoding.ASCII.GetBytes(userEditText));
+            var matchOverrides = MatchOverrides(load).ToDictionary(kv => Map(kv.Key), kv => kv.Value);
+            var discSets = Formats.DiscSetOverrides.Remap(load.DiscSets, Map);
+            string userEditText = Formats.UserEdits.Write(load.UserEdits) + Formats.MatchOverrides.Write(matchOverrides) +
+                                  Formats.DiscSetOverrides.Write(discSets);
+            if (Encoding.UTF8.GetByteCount(userEditText) > Formats.UserEdits.CombinedMaxBytes)
+                throw new IOException($"USEREDIT.INI would be over {Formats.UserEdits.CombinedMaxBytes} B: nothing was written for the metadata/match/disc set changes");
+            WriteTracked("/aether/USEREDIT.INI", Encoding.UTF8.GetBytes(userEditText));
             report.Steps.Add("USEREDIT.INI");
 
             token.ThrowIfCancellationRequested();
             fs.Verify();
-            var overrides = load.Rows.Where(r => !r.Removed).ToDictionary(r => r.Path, r => r.TitleOverride);
-            var rb = CardRebuilder.Run(load.Root, date, load.GamesDbBytes, load.ArtPak, overrides, load.UserEdits, matchOverrides, coverPack);
+            meter?.Step("Rebuilding Aether's game list (GAMES.DB, LIBRARY.IDX, ART.PAK)", 0);
+            var overrides = load.Rows.Where(r => !r.Removed).ToDictionary(r => Map(r.Path), r => r.TitleOverride);
+            var rb = CardRebuilder.Run(load.Root, date, load.GamesDbBytes, load.ArtPak, overrides, load.UserEdits, matchOverrides, coverPack,
+                                       discSets.Count > 0 ? discSets : null);
             WriteTracked("/aether/GAMES.DB", rb.GamesDb);
             token.ThrowIfCancellationRequested();
             WriteTracked("/aether/LIBRARY.IDX", rb.LibraryIdx);
@@ -474,18 +736,49 @@ public static class CardEditSession
             WriteTracked("/aether/ART.PAK", rb.ArtPak);
             report.Steps.Add("GAMES.DB, LIBRARY.IDX, ART.PAK rebuilt");
 
+            // the moves are final: the journal goes last (a failure to remove it undoes the whole save, never leaving
+            // a journal that would move a finished organize back)
+            if (journalOurs || load.PendingRecovery != null) File.Delete(fs.Host("/" + DiscSetOrganizer.Journal));
             return report;
         }
         catch (OperationCanceledException)
         {
             Rollback(undo, report);
+            DropJournal(fs, journalOurs, report);
             throw;
         }
         catch (Exception e)
         {
             Rollback(undo, report);
-            throw new ApplyStoppedException($"Save changes stopped ({e.Message}); every staged edit before the rebuild was undone.", e);
+            DropJournal(fs, journalOurs, report);
+            throw new ApplyStoppedException($"Save changes stopped ({e.Message}); every staged edit before the rebuild was undone." +
+                (report.Stranded.Count > 0 ? $" Could NOT undo: {string.Join("; ", report.Stranded)}" : ""), e);
         }
+    }
+
+    /// <summary>This save's journal goes once every move is back; it stays (for the next save) when one could not be.</summary>
+    static void DropJournal(Saves.CardFs fs, bool ours, ApplyReport report)
+    {
+        if (!ours || report.Stranded.Count > 0) return;
+        try { File.Delete(fs.Host("/" + DiscSetOrganizer.Journal)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { report.Stranded.Add($"/{DiscSetOrganizer.Journal}: {e.Message}"); }
+    }
+
+    /// <summary>FOLDER.PNG for `folder`, any FOLDER.* there backed up and removed first; undone on a failure.</summary>
+    static void WriteFolderArt(Saves.CardFs fs, string folder, Art.RgbaImage img, List<Action> undo)
+    {
+        fs.Verify();
+        string dir = fs.Host("/" + folder);
+        var existing = Directory.EnumerateFiles(dir).Where(p => CardBuilder.FolderArtNames.Contains(Path.GetFileName(p).ToUpperInvariant())).ToList();
+        var backups = existing.Select(p => (Path: p, Bytes: File.ReadAllBytes(p))).ToList();
+        foreach (var p in existing) File.Delete(p);
+        string written = Path.Combine(dir, "FOLDER.PNG");
+        File.WriteAllBytes(written, CoverEncoder.EncodePng(img));
+        undo.Add(() =>
+        {
+            try { if (File.Exists(written)) File.Delete(written); foreach (var (p, b) in backups) File.WriteAllBytes(p, b); }
+            catch (IOException) { }
+        });
     }
 
     static void Rollback(List<Action> undo, ApplyReport report)

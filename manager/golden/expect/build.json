@@ -1,5 +1,5 @@
 {
- "omsat_pin": "f2a7d4b",
+ "omsat_pin": "e8eb496",
  "art_entries": [
   {
    "blob_crc": 2369648234,
@@ -333,7 +333,7 @@
  "date": 20261122,
  "files": {
   "ART.PAK": "e15997a35fa58a802e5576e949433f9ca13626c87c26187cb3bba1f5dc2def9b",
-  "GAMES.DB": "b2cd8879c147f614e56f14bbdd365b94a315a0a68e1c2ccbae2310296a185cc3",
+  "GAMES.DB": "15528c1eda765dd0490838cc15ee24101c1f56f1936dfc13df18ab6dcfac4b6e",
   "LIBRARY.IDX": "3a85f27ca288ecb7131f96a2f0a29a5e43c4654b6b79449903ecb09f300e1a2c",
   "manifest.csv": "f77184b5eee1b5ced4d3ed1284942c5c2e7718ecd1b9f7115a07468782851d9d"
  },

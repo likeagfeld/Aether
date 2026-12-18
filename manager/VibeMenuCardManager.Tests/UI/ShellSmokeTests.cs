@@ -117,8 +117,8 @@ public class ShellSmokeTests
     // "Tidy saves" (RunTidy) is removed for 0.1 (returns post-0.1 with proper UI) -- its own CardWriteGuard/cancel/
     // golden-tidy tests went with it; Core.Saves.SaveTidy's own tests are untouched.
 
-    /// <summary>Final review I-5: a close during Build card waits for the install transaction to finish (the card is a
-    /// whole VibeMenu card), then the window closes by itself.</summary>
+    /// <summary>Final review I-5: a close during Build card never leaves half a card: it cancels the build while that is
+    /// still safe (nothing replaced yet), else waits for the install transaction to finish; then the window closes.</summary>
     [Fact]
     public async Task Closing_during_a_card_write_waits_for_it_to_stop_safely()
     {
@@ -141,10 +141,18 @@ public class ShellSmokeTests
             return (atClose, isClosed, busy);
         });
         Assert.True(busyAtClose);                                  // the close came while the build ran
-        Assert.StartsWith("Built and installed", built);           // the window went only after the build had finished
-        Assert.True(closed);
-        Assert.Equal(File.ReadAllBytes(Path.Combine(card.Dir, "release", "autoboot.iso")), File.ReadAllBytes(Path.Combine(root, "autoboot.iso")));
-        Assert.True(File.Exists(Path.Combine(root, "aether", "ART.PAK")));
+        Assert.True(closed);                                       // the window went only once the build had stopped
+        if (built.StartsWith("Built and installed", StringComparison.Ordinal))
+        {   // past the point where stopping is safe: it finished
+            Assert.Equal(File.ReadAllBytes(Path.Combine(card.Dir, "release", "autoboot.iso")), File.ReadAllBytes(Path.Combine(root, "autoboot.iso")));
+            Assert.True(File.Exists(Path.Combine(root, "aether", "ART.PAK")));
+        }
+        else
+        {   // the close cancelled it while that was still safe (the 0.2 Cancel): nothing on the card was replaced
+            Assert.Contains("cancelled", built);
+            Assert.False(File.Exists(Path.Combine(root, "autoboot.iso")));
+            Assert.Empty(Directory.EnumerateFiles(root, "*.omsat-new", SearchOption.AllDirectories));
+        }
     }
 
     [Fact]

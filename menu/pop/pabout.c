@@ -22,7 +22,14 @@ const om_pa_credit om_pa_credits[] = {
     C("Julieta Ulanovsky and the Montserrat Project Authors",
       "Montserrat typeface, drawn into the Aether logo (https://github.com/JulietaUla/Montserrat)", "OFL-1.1"),
     C("libretro-database contributors",
-      "Sega Saturn DAT, game serials and titles (https://github.com/libretro/libretro-database)", "CC-BY-SA-4.0"),
+      "Sega Saturn DAT, game serials and titles, and Action Replay cheat lists "
+      "(https://github.com/libretro/libretro-database)", "CC-BY-SA-4.0"),
+    C("GameHacking.org and its contributors", "Sega Saturn Action Replay codes, each code's hacker kept in "
+      "tools/data/cheats/gh_keymap.json (https://gamehacking.org)", "none stated"),
+    C("The erings Authors", "Sega Saturn Action Replay cheat lists (https://github.com/user-none/erings)",
+      "GPL-3.0-or-later"),
+    C("CMGSCCC.com and its contributors", "Sega Saturn Action Replay codes, read from archive.org's copies; each "
+      "code's contributors kept in tools/data/cheats/cm_keymap.json", "none stated"),
     C("Felinni Marinas", "Saturn Rings cover project: cover art and title data", "none stated"),
     C("libretro-thumbnails contributors", "Sega Saturn box art (https://github.com/libretro-thumbnails/Sega_-_Saturn)",
       "none stated"),

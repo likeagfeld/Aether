@@ -12,6 +12,7 @@
 #include "satiator.h"
 #include "bupfile.h"
 #include "psave.h"
+#include "cases.inc"
 
 extern int fake_addonly, fake_addonly_violations, fake_nopath, fake_bram_cart;
 void fake_bram_reset(void);
@@ -342,7 +343,8 @@ static void global_view(void)
     CHECK_INT(ps.nfold, 3);
     CHECK_STR(om_ps_folder(&ps, 0), "_GENERAL");
     CHECK_INT(ps.grow, 0);                                         /* row 0: Import from Rings / Kai */
-    CHECK_INT(om_ps_key(&ps, K_A), OM_PS_IMPORT | OM_PS_OK);       /* the popup closes, the menu imports */
+    CHECK_INT(om_ps_key(&ps, K_A), OM_PS_OK);                      /* no import buffers lent: named, stays */
+    CHECK_INT(ps.msgk, OM_PSM_ERR);
     CHECK_INT(ps.page, OM_PS_GAMES);
     om_ps_key(&ps, K_U);                                           /* wraps to the last folder */
     CHECK_INT(ps.grow, 3);
@@ -368,6 +370,368 @@ static void global_view(void)
     CHECK_INT(om_ps_key(&ps, K_B), OM_PS_CLOSE);
 }
 
+/* --- the import, in the popup (2026-11-27) --------------------------------------------------------------------- */
+#define K_S OM_PS_K_S
+static om_ps_iwork iw;
+static int s_pumps, s_stop_at;
+static int pump(void) { return ++s_pumps == s_stop_at || (s_stop_at && s_pumps > s_stop_at); }
+static void put_src(const char *rel_dir, const char *file, const char *name, uint32_t size, uint32_t date)
+{   /* a Kai or Rings save, outside /aether */
+    char p[700];
+    uint8_t h[OM_BUP_HDR], *d = malloc(size);
+    om_bup_dir b;
+    FILE *f;
+    uint32_t i;
+    memset(&b, 0, sizeof b);
+    strncpy(b.name, name, 11);
+    memcpy(b.comment, "SRC", 4);
+    b.language = 1;
+    b.date = date;
+    b.datasize = size;
+    om_bup_encode_hdr(&b, h);
+    for (i = 0; i < size; i++) d[i] = (uint8_t)(i * 5u + date);
+    snprintf(p, sizeof p, "mkdir -p '%s/%s'", root, rel_dir);
+    sh(p);
+    snprintf(p, sizeof p, "%s/%s/%s", root, rel_dir, file);
+    f = fopen(p, "wb");
+    fwrite(h, 1, sizeof h, f);
+    fwrite(d, 1, size, f);
+    fclose(f);
+    free(d);
+}
+static void no_sources(void)
+{
+    char c[700];
+    snprintf(c, sizeof c, "rm -rf %s/SAVES %s/satiator-saves", root, root);
+    sh(c);
+}
+static void lay_sources(void)
+{
+    no_sources();
+    put_src("SAVES/BRAM/T-100[U]", "KAI_A.BUP", "KAI_A", 300, 11);
+    put_src("SAVES/BRAM/T-100[U]/02", "KAI_B.BUP", "KAI_B", 200, 12);
+    put_src("SAVES/BRAM/T-200", "KAI_C.BUP", "KAI_C", 100, 13);
+    put_src("SAVES/LATEST", "GEN_1.BUP", "GEN_1", 90, 14);
+    put_src("satiator-saves/T-100", "RING_A.BUP", "RING_A", 120, 15);
+    put_src("satiator-saves/[SLOT19]/T-300", "HIGH_1.BUP", "HIGH_1", 80, 16);   /* its only saves: slot 0 */
+}
+static int imp_row(const char *key)
+{
+    uint16_t i;
+    for (i = 0; i < ps.in; i++) if (!strcmp(iw.rows[i].key, key)) return i + 1;   /* the picker's row */
+    return -1;
+}
+static int has_folder(const char *f)
+{
+    uint32_t i;
+    for (i = 0; i < ps.nfold; i++) if (!strcmp(ps.fold[i], f)) return 1;
+    return 0;
+}
+static int tree_has(const char *what)
+{   /* a file or folder name anywhere under /aether */
+    char c[800];
+    snprintf(c, sizeof c, "find %s/aether -name '%s' | grep -q .", root, what);
+    return system(c) == 0;
+}
+static int open_imp(void)
+{
+    int rc = open_("", 1);
+    om_ps_import_lend(&ps, &iw, pump, 0);
+    s_pumps = 0;
+    s_stop_at = 0;
+    return rc;
+}
+static void import_page(void)
+{
+    char t[600];
+    FILE *f;
+    int r;
+    wipe();
+    lay_sources();
+    put("SAVES/_GENERAL", "OLD.BUP", "OLD", 20, 3);
+    CHECK_INT(open_imp(), 0);
+    CHECK_INT(ps.nfold, 1);
+    /* row 0: the card is read first ("Reading the card" for a frame), then the picker */
+    CHECK_INT(om_ps_key(&ps, K_A), OM_PS_OK);
+    CHECK_INT(ps.page, OM_PS_IMP);
+    CHECK_INT(ps.ist, OM_PSI_SCAN);
+    CHECK_INT(om_ps_key(&ps, K_A), 0);                             /* nothing while it is pending */
+    run_pending();
+    CHECK_INT(ps.ist, OM_PSI_PICK);
+    CHECK(s_pumps > 0);                                            /* frames while it read */
+    CHECK_INT(iw.ip.games_total, 9);                               /* every folder listed once: 9 listings */
+    CHECK_INT(iw.ip.games_done, 8);                                /* (the last one's progress, before it) */
+    CHECK_INT(ps.in, 4);                                           /* T-100, T-200, _GENERAL, T-300 */
+    CHECK_INT(ps.ipicked, 4);
+    CHECK_INT(ps.isaves, 6);
+    CHECK(imp_row("T-100") > 0 && imp_row("T-300") > 0 && imp_row("_GENERAL") > 0);
+    /* B while it reads: back to the folders, nothing read is kept */
+    CHECK_INT(om_ps_key(&ps, K_B), OM_PS_BACK);
+    om_ps_key(&ps, K_A);
+    s_pumps = 0;
+    s_stop_at = 2;
+    run_pending();
+    s_stop_at = 0;
+    CHECK_INT(ps.page, OM_PS_GAMES);
+    CHECK_INT(ps.msgk, OM_PSM_OK);
+    CHECK_INT(ps.istop, 1);
+    /* the picker's B: back to the folders, nothing written */
+    om_ps_key(&ps, K_A);
+    run_pending();
+    CHECK_INT(ps.ist, OM_PSI_PICK);
+    CHECK_INT(om_ps_key(&ps, K_B), OM_PS_BACK);
+    CHECK_INT(ps.page, OM_PS_GAMES);
+    CHECK(!exists("SAVES/T-100[U]") && !exists("SAVES/IMPORT.TXT"));
+    /* again: T-200 unticked, then Start */
+    om_ps_key(&ps, K_A);
+    run_pending();
+    r = imp_row("T-200");
+    while (ps.irow != r) om_ps_key(&ps, K_D);
+    CHECK_INT(om_ps_key(&ps, K_A), OM_PS_OK);
+    CHECK_INT(iw.rows[r - 1].on, 0);
+    CHECK_INT(ps.ipicked, 3);
+    CHECK_INT(ps.isaves, 5);
+    CHECK_INT(om_ps_key(&ps, K_S), OM_PS_OK);
+    CHECK_INT(ps.ist, OM_PSI_RUN);
+    CHECK_INT(om_ps_key(&ps, K_B), 0);                             /* B is the pump's while it runs */
+    run_pending();
+    CHECK_INT(ps.ist, OM_PSI_DONE);
+    CHECK(s_pumps > 0);                                            /* the frames ran while it worked */
+    CHECK_INT(iw.ir.rc, 0);
+    CHECK_INT(iw.ir.canceled, 0);
+    CHECK_INT(iw.ir.kai + iw.ir.rings, 5);
+    CHECK_INT(iw.ir.present, 0);
+    CHECK_INT(iw.ip.games_total, 3);
+    CHECK_INT(iw.ip.games_done, 3);
+    CHECK_INT(iw.ip.saves_done, ps.isaves);                        /* the bar ends full */
+    CHECK(exists("SAVES/T-100[U]/KAI_A.BUP") && exists("SAVES/T-100[U]/02/KAI_B.BUP"));
+    CHECK(exists("SAVES/T-100[U]/RING_A.BUP"));
+    CHECK(exists("SAVES/T-300/HIGH_1.BUP"));                       /* the 5cbba66 rule: slot 0 */
+    CHECK(exists("SAVES/_GENERAL/GEN_1.BUP") && exists("SAVES/_GENERAL/OLD.BUP"));
+    CHECK(!exists("SAVES/T-200"));                                 /* unticked */
+    CHECK(!exists("SAVES/IMPORT.SEL"));                            /* the list never goes to the card */
+    CHECK(!tree_has("*.IMP"));
+    snprintf(t, sizeof t, "%s/aether/SAVES/IMPORT.TXT", root);
+    CHECK((f = fopen(t, "rb")) != NULL);
+    if (f) {
+        size_t n = fread(t, 1, sizeof t - 1, f);
+        t[n] = 0;
+        fclose(f);
+        CHECK_STR(t, "kai=3 rings=2 present=0 skipped=0 conflicts=0 older=0 cart_only=0 alternates=0\n");
+    }
+    CHECK_INT(ps.nfold, 3);                                        /* read again: the new folders listed */
+    CHECK(has_folder("T-100[U]") && has_folder("T-300") && has_folder("_GENERAL"));
+    CHECK_INT(om_ps_key(&ps, K_A), OM_PS_BACK);                    /* the result, then the folders */
+    CHECK_INT(ps.page, OM_PS_GAMES);
+    /* the console list still reads (the backup library's buffers were never the import's) */
+    while (ps.grow != 1) om_ps_key(&ps, K_D);
+    om_ps_key(&ps, K_A);
+    om_ps_key(&ps, K_L);
+    om_ps_key(&ps, K_L);
+    CHECK_INT(ps.tab, OM_SV_CON);
+    CHECK_INT(ps.list_rc, 0);
+    om_ps_key(&ps, K_B);
+    CHECK_INT(ps.page, OM_PS_GAMES);
+    /* every game again: only T-200 is new, the rest already there */
+    while (ps.grow) om_ps_key(&ps, K_U);
+    om_ps_key(&ps, K_A);
+    run_pending();
+    CHECK_INT(ps.ipicked, 4);
+    om_ps_key(&ps, K_A);                                           /* row 0: import */
+    run_pending();
+    CHECK_INT(iw.ir.kai + iw.ir.rings, 1);
+    CHECK_INT(iw.ir.present, 5);
+    CHECK(exists("SAVES/T-200/KAI_C.BUP"));
+    printf("import page: %d pumps\n", s_pumps);
+    /* a skipped save is named by its folder and file, never cut mid-name (hardware 2026-11-27) */
+    put_src("SAVES/BRAM/_BACKUP", "ASTRA_SS_01.BUP", "ASTRA_SS_01", 40, 17);
+    while (ps.page != OM_PS_GAMES) om_ps_key(&ps, K_B);
+    while (ps.grow) om_ps_key(&ps, K_U);
+    om_ps_key(&ps, K_A);
+    run_pending();
+    om_ps_key(&ps, K_A);
+    run_pending();
+    CHECK_INT(iw.ir.skipped, 1);
+    CHECK_STR(iw.skip,"\xE2\x80\xA6/_BACKUP/ASTRA_SS_01.BUP");
+}
+static void import_cancel_page(void)
+{
+    int k, full, bad = 0, stopped = 0;
+    char c[800];
+    /* a run that is never stopped: how many pumps */
+    wipe();
+    lay_sources();
+    open_imp();
+    om_ps_key(&ps, K_A);
+    run_pending();
+    om_ps_key(&ps, K_S);
+    run_pending();
+    full = s_pumps;
+    CHECK(full > 6);
+    snprintf(c, sizeof c, "cd %s/aether && find . -type f | sort > ../want.txt", root);
+    sh(c);
+    for (k = 1; k <= full; k++) {                                  /* the user's B at each pump */
+        wipe();
+        lay_sources();
+        open_imp();
+        om_ps_key(&ps, K_A);
+        run_pending();
+        s_pumps = 0;
+        s_stop_at = k;
+        om_ps_key(&ps, K_S);
+        run_pending();
+        CHECK_INT(ps.ist, OM_PSI_DONE);
+        if (iw.ir.rc != 0 && !iw.ir.canceled) bad++;
+        if (iw.ir.canceled) {
+            stopped++;
+            if (exists("SAVES/IMPORT.TXT") || tree_has("*.IMP")) bad++;      /* whole files only */
+            if (iw.ir.rc != OM_PGS_E_CANCEL) bad++;
+        }
+        /* again, never stopped: it ends where a run that was never stopped ends */
+        s_pumps = 0;
+        s_stop_at = 0;
+        om_ps_key(&ps, K_A);
+        om_ps_key(&ps, K_A);
+        run_pending();
+        om_ps_key(&ps, K_S);
+        run_pending();
+        if (iw.ir.rc != 0) bad++;
+        snprintf(c, sizeof c, "cd %s/aether && find . -type f | sort | cmp -s - ../want.txt", root);
+        if (system(c)) bad++;
+    }
+    printf("import cancel (popup): %d pumps, %d stopped, %d bad\n", full, stopped, bad);
+    CHECK(stopped > 0);
+    CHECK_INT(bad, 0);
+}
+static void import_refusals(void)
+{
+    /* nothing to import: no rows, row 0 and Start do nothing, B back */
+    wipe();
+    no_sources();
+    open_imp();
+    om_ps_key(&ps, K_A);
+    run_pending();
+    CHECK_INT(ps.in, 0);
+    CHECK_INT(ps.msgk, OM_PSM_NONE);
+    CHECK_INT(om_ps_key(&ps, K_S), 0);
+    CHECK_INT(om_ps_key(&ps, K_A), 0);
+    CHECK_INT(om_ps_key(&ps, K_B), OM_PS_BACK);
+    /* every game unticked: Start says so */
+    wipe();
+    lay_sources();
+    open_imp();
+    om_ps_key(&ps, K_A);
+    run_pending();
+    while (ps.irow < ps.in) { om_ps_key(&ps, K_D); om_ps_key(&ps, K_A); }
+    CHECK_INT(ps.ipicked, 0);
+    CHECK_INT(om_ps_key(&ps, K_S), OM_PS_OK);
+    CHECK_INT(ps.msgk, OM_PSM_ERR);
+    CHECK(!om_ps_pending(&ps));
+    /* a save swap unfinished: nothing imported */
+    wipe();
+    lay_sources();
+    touch("SAVES/JOURNAL.TXT");
+    open_imp();
+    om_ps_key(&ps, K_A);
+    run_pending();
+    CHECK_INT(om_ps_key(&ps, K_S), OM_PS_OK);
+    CHECK_INT(ps.msgk, OM_PSM_ERR);
+    CHECK_STR(ps.msg, om_sv_why(OM_SVR_JOURNAL));
+    CHECK(!om_ps_pending(&ps));
+    CHECK(!exists("SAVES/T-100[U]"));
+    no_sources();
+}
+
+/* 2026-11-27, Format in the popup: an unformatted Console tab says so; A asks, a move disarms, A twice formats it;
+ * the tab then lists it empty. A formatted tab never offers it. */
+extern int fake_bram_unformat, fake_bram_formats;
+static void format_page(void)
+{
+    wipe();
+    fake_bram_unformat = 1;
+    open_("", 0);
+    CHECK_INT(ps.tab, OM_SV_CON);
+    CHECK_INT(ps.nrow, 0);
+    CHECK_INT(ps.list_rc, OM_SVR_NODEV);
+    CHECK_INT(om_ps_key(&ps, K_A), OM_PS_OK);                      /* asks */
+    CHECK_INT(ps.msgk, OM_PSM_ASK);
+    CHECK(!om_ps_pending(&ps));
+    CHECK_INT(om_ps_key(&ps, K_B), OM_PS_BACK);                    /* B disarms, the popup stays */
+    CHECK_INT(ps.armed, 0);
+    om_ps_key(&ps, K_A);
+    om_ps_key(&ps, K_R);                                           /* a move disarms */
+    om_ps_key(&ps, K_L);
+    CHECK_INT(ps.armed, 0);
+    CHECK_INT(om_ps_key(&ps, K_A), OM_PS_OK);
+    CHECK_INT(om_ps_key(&ps, K_A), OM_PS_OK);                      /* again: formats, a frame later */
+    CHECK_INT(fake_bram_formats, 0);
+    run_pending();
+    CHECK_INT(fake_bram_formats, 1);
+    CHECK_INT(ps.msgk, OM_PSM_OK);
+    CHECK_INT(ps.list_rc, 0);
+    CHECK_INT(ps.nrow, 0);                                         /* empty */
+    CHECK_INT(om_ps_key(&ps, K_A), 0);                             /* formatted now: A offers nothing */
+    CHECK_INT(om_ps_key(&ps, K_A), 0);
+    CHECK(!om_ps_pending(&ps));
+    /* a formatted console with saves: A opens the save's options, never Format */
+    wipe();
+    bram("SAVE_A", 100, 5);
+    open_("", 0);
+    CHECK_INT(ps.nrow, 1);
+    CHECK_INT(om_ps_key(&ps, K_A), OM_PS_OK);
+    CHECK_INT(ps.page, OM_PS_ACT);
+    CHECK_INT(fake_bram_formats, 0);
+}
+
+/* 2026-11-27: the folders named as the game list names games (match.h over GAMES.DB: the MK- prefix, -50, aliases,
+ * the area in "[..]"), the user's real codes (contract/fixtures/folder_names.json); one GAMES.DB cannot name reads by
+ * its first save, "DEATHTANK (CD0000001)"; one with no save keeps its code; "_GENERAL" is General saves */
+static char fname[64][OM_PS_TITLE];
+static void folder_names(void)
+{
+    om_gamesdb db;
+    char out[OM_PS_TITLE];
+    uint32_t i;
+    int k;
+    CHECK_INT(om_gamesdb_open(&db, FN_DB, sizeof FN_DB), OM_OK);
+    wipe();
+    open_("", 1);
+    om_ps_names(&ps, &db, fname);
+    for (i = 0; i < FN_NCASES; i++) {
+        int named = om_ps_title(&ps, FN_CASES[i].folder, out);
+        if (FN_CASES[i].expect && strcmp(out, FN_CASES[i].expect)) printf("folder %s: %s\n", FN_CASES[i].folder, out);
+        CHECK_INT(named, FN_CASES[i].expect != NULL);
+        CHECK_STR(out, FN_CASES[i].expect ? FN_CASES[i].expect : FN_CASES[i].folder);
+    }
+    /* on the card: the GAMES page's names */
+    put("SAVES/MK-81020", "NIGHTS.BUP", "NIGHTS", 30, 1);
+    put("SAVES/CD0000001", "_DEATHTANK_.BUP", "_DEATHTANK_", 30, 2);
+    put("SAVES/CD0000001/01", "_DEATHTANK_.BUP", "_DEATHTANK_", 30, 2);
+    put("SAVES/_GENERAL", "GEN.BUP", "GEN", 20, 3);
+    sh("mkdir -p \"$FAKE_SD_ROOT/aether/SAVES/NAUT02R1\"");
+    open_("", 1);
+    memset(fname, 1, sizeof fname);                                /* the canvas is not zeroed: no stale mark counts */
+    om_ps_names(&ps, &db, fname);
+    CHECK_INT(ps.nfold, 4);
+    for (k = 0; k < (int)ps.nfold; k++)                            /* not read yet: its code */
+        if (!strcmp(om_ps_folder(&ps, (uint16_t)k), "CD0000001")) CHECK_STR(om_ps_folder_name(&ps, (uint16_t)k), "CD0000001");
+    CHECK_INT(om_ps_idle(&ps), 1);                                 /* one a frame: CD0000001, then NAUT02R1 */
+    CHECK_INT(om_ps_idle(&ps), 1);
+    CHECK_INT(om_ps_idle(&ps), 0);
+    for (k = 0; k < (int)ps.nfold; k++) {
+        const char *f = om_ps_folder(&ps, (uint16_t)k), *n = om_ps_folder_name(&ps, (uint16_t)k);
+        if (!strcmp(f, "MK-81020")) CHECK_STR(n, "Nights Into Dreams...");
+        else if (!strcmp(f, "CD0000001")) CHECK_STR(n, "DEATHTANK (CD0000001)");
+        else if (!strcmp(f, "_GENERAL")) CHECK_STR(n, "General saves");
+        else CHECK_STR(n, "NAUT02R1");                            /* nothing in it: its code */
+    }
+    /* no GAMES.DB: codes, and the saves' names */
+    om_ps_names(&ps, NULL, fname);
+    while (om_ps_idle(&ps)) ;
+    for (k = 0; k < (int)ps.nfold; k++)
+        if (!strcmp(om_ps_folder(&ps, (uint16_t)k), "MK-81020")) CHECK_STR(om_ps_folder_name(&ps, (uint16_t)k), "NIGHTS (MK-81020)");
+}
+
 int main(void)
 {
     if (!mkdtemp(root)) { printf("FAIL mkdtemp\n"); return 1; }
@@ -386,6 +750,11 @@ int main(void)
     options_and_ops();
     refusals();
     global_view();
+    import_page();
+    import_cancel_page();
+    import_refusals();
+    format_page();
+    folder_names();
     printf("test_psave: %d passed, %d failed\n", th_pass, th_fail);
     return th_fail || !th_pass;
 }

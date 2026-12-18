@@ -10,7 +10,7 @@ void om_overlay_open(om_overlay *o, uint8_t kind, uint16_t theme, uint16_t nthem
     o->kind = kind;
     o->defs = 0;
     o->row = o->top = o->count = 0;
-    o->rcur = o->dirty = 0;
+    o->rcur = o->dirty = o->dn = o->dsel = 0;
     o->page = OM_OVP_MAIN;
     o->theme = theme;
     o->ntheme = ntheme ? ntheme : 1;
@@ -160,7 +160,14 @@ void om_overlay_open_game(om_overlay *o, om_pergame *g)
      * a game with no id (no product code: nothing to remember the other rows by) */
     om_overlay_open(o, OM_OV_GAME, 0, 1, -1, 0);
     o->armed = 0;
-    o->count = g->id[0] ? OM_OGR_COUNT : 1;
+    o->count = g->id[0] ? OM_OGR_COUNT - 1 : 1;
+}
+
+void om_overlay_game_discs(om_overlay *o, const om_pergame *g, uint8_t n, uint8_t sel)
+{
+    o->dn = n >= 2 ? n : 0;
+    o->dsel = o->dn && sel < n ? sel : 0;
+    o->count = g->id[0] ? om_ogr_rows(o) : o->dn ? 2 : 1;
 }
 
 void om_overlay_game_held(om_overlay *o, uint16_t held)
@@ -177,6 +184,7 @@ static uint8_t flip(uint8_t v, unsigned def_on)
 
 int om_overlay_key_game(om_overlay *o, uint16_t k, om_pergame *g)
 {
+    uint16_t r;
     int step = (k & OM_K_RIGHT) ? 1 : (k & OM_K_LEFT) ? -1 : (k & OM_K_A) ? 1 : 0;
     if (o->kind != OM_OV_GAME) return 0;
     if (!o->armed) {                                  /* the opening A (or a read-ahead peek's re-edge of it) */
@@ -194,14 +202,16 @@ int om_overlay_key_game(om_overlay *o, uint16_t k, om_pergame *g)
         o->rcur = 0;                                  /* moving away disarms Reset to defaults */
         return 0;
     }
-    if (o->row == OM_OGR_LAUNCH)                       /* Launch: A starts the game now; Left/Right do nothing */
+    r = om_ogr(o, o->row);
+    if (r == OM_OGR_LAUNCH)                            /* Launch: A starts the game now; Left/Right do nothing */
         return (k & OM_K_A) ? OM_OV_LAUNCH : 0;
-    if (o->row == OM_OGR_CHEATS && (k & OM_K_A))       /* A opens the cheat list; Left/Right cycle */
+    if (r == OM_OGR_CHEATS && (k & OM_K_A))            /* A opens the cheat list; Left/Right cycle */
         return OM_OV_CHEATS;
-    if (o->row == OM_OGR_SAVEMGR)                      /* A opens this game's saves; Left/Right do nothing */
+    if (r == OM_OGR_SAVEMGR)                           /* A opens this game's saves; Left/Right do nothing */
         return (k & OM_K_A) ? OM_OV_SAVEMGR : 0;
     if (!step) return 0;
-    switch (o->row) {
+    switch (r) {
+    case OM_OGR_DISC:   o->dsel = (uint8_t)((o->dsel + o->dn + step) % o->dn); break;   /* A steps forward */
     case OM_OGR_LOADER: g->loader = (uint8_t)((g->loader % OM_LDR_COUNT + OM_LDR_COUNT + step) % OM_LDR_COUNT); break;
     case OM_OGR_SAVES:  g->saves = flip(g->saves, o->defs & OM_OVD_SAVES); break;
     case OM_OGR_CHEATS: g->cheats = flip(g->cheats, o->defs & OM_OVD_CHEATS); break;

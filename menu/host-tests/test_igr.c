@@ -11,6 +11,7 @@
 #define MAXLOG 128
 static struct {
     int satiator;             /* 0: nothing answers (no CMOK ever) */
+    int no_trip_dir;          /* 1: s_chdir("/aether/trip") answers FR_NO_PATH (a card without the folder) */
     int no_flags;             /* 1: CMOK but never the completion flag */
     int gone_after;           /* periodic NODISC after this many CR1 reads in the wait (-1: never) */
     int sr_pending;           /* SMPC SR bit 5 set (a game INTBACK still has data) */
@@ -28,6 +29,7 @@ static struct {
     uint32_t slow[256];       /* frames before an op's completion flag (CMOK at once): a busy Satiator */
     uint16_t flag_pending; uint32_t flag_at; uint8_t flag_op;
     uint32_t cdrom_done;      /* TVSTAT reads when s_mode(s_cdrom)'s MPED was raised (0: never) */
+    uint8_t wram[0xB00];      /* HWRAM 0x06000000-0x06000AFF: the cheat guard's home and the BIOS dispatcher */
 } F;
 
 static void reset_fake(int satiator, int gone_after, int sr_pending)
@@ -48,8 +50,19 @@ static uint16_t tvstat(void)                  /* VBLANK (bit 3) by half frames; 
 }
 static uint32_t frames_now(void) { return F.tv_reads / FRAME; }
 
+#define WRAM 0x06000000u
+static uint16_t wram16(uint32_t a) { return (uint16_t)(F.wram[a - WRAM] << 8 | F.wram[a - WRAM + 1u]); }
+static void wram_put16(uint32_t a, uint16_t v) { F.wram[a - WRAM] = (uint8_t)(v >> 8); F.wram[a - WRAM + 1u] = (uint8_t)v; }
+
+uint32_t igr_t_rd32(uint32_t a)
+{
+    if (a >= WRAM && a + 4u <= WRAM + sizeof F.wram && !(a & 3u)) return (uint32_t)wram16(a) << 16 | wram16(a + 2u);
+    printf("FAIL unexpected rd32 %08x\n", a); exit(2);
+}
+
 uint16_t igr_t_rd16(uint32_t a)
 {
+    if (a >= WRAM && a + 2u <= WRAM + sizeof F.wram && !(a & 1u)) return wram16(a);
     switch (a) {
     case 0x25890008u:
         if (F.flag_pending && F.tv_reads >= F.flag_at) {          /* a slow command completes */
@@ -111,6 +124,8 @@ void igr_t_wr16(uint32_t a, uint16_t v)
                 if (op == 0x93) F.cdrom_done = F.tv_reads;
             }
         }
+        if (op == 0x90 && F.no_trip_dir && F.ncmd >= 2 && F.cmd[F.ncmd - 2][0] == 0xAC00 && F.cmd[F.ncmd - 2][3] == 12)
+            F.cr1_resp = 0x0500u;                               /* -5 FR_NO_PATH */
         if (op == 0x90 && F.ncmd >= 2 && (F.cmd[F.ncmd - 2][0] >> 8) == 0xAD) {
             F.cr1_resp = 0x0600u;                               /* emulate("") -> -6 FR_INVALID_NAME */
             F.periodic = 1;                                     /* then the drive reports on its own */
@@ -172,7 +187,7 @@ static const uint16_t WANT[][5] = {
     { 0x9100, 0, 0, 0, 0xFF7E },                  /* s_emulate(""): buffer_write, len 0, wait EHST */
     { 0xAD00, 0, 0, 0, 0xF7FE },                  /* c_emulate, wait MPED */
     { 0x9000, 0, 0, 0, 0xFFFE },                  /* get status */
-    { 0x9100, 0, 0, 1, 0xFF7E },                  /* s_chdir("/"): buffer_write, len 1 */
+    { 0x9100, 0, 0, 1, 0xFF7E },                  /* s_chdir("/"): buffer_write, len 1 (12 after a cheat trip) */
     { 0xAC00, 0, 0, 1, 0xF7FE },                  /* c_chdir */
     { 0x9000, 0, 0, 0, 0xFFFE },
     { 0x9300, 0x0001, 0, 0, 0xF7FE },             /* s_mode(s_cdrom), wait MPED */
@@ -188,20 +203,42 @@ static void check_cmds(const uint16_t (*w)[5], int from, int n)
     }
 }
 
-static void check_sequence(void)
+static void check_sequence_to(int trip)
 {
     CHECK_INT(F.ncmd, NQUIET + NWANT);
     check_cmds(QUIET, 0, NQUIET);                 /* the CD block is quiesced before any Satiator command */
-    check_cmds(WANT, NQUIET, NWANT);
-    CHECK_INT(F.ndt, 5);                            /* "": two zero words; "/": '/',0,0,0 then two zero words */
+    if (!trip) {
+        check_cmds(WANT, NQUIET, NWANT);
+        CHECK_INT(F.ndt, 5);                        /* "": two zero words; "/": '/',0,0,0 then two zero words */
+        CHECK_INT(F.dt[0], 0); CHECK_INT(F.dt[1], 0);
+        CHECK_INT(F.dt[2], 0x2F000000u); CHECK_INT(F.dt[3], 0); CHECK_INT(F.dt[4], 0);
+        return;
+    }
+    check_cmds(WANT, NQUIET, 6);
+    CHECK_INT(F.cmd[NQUIET + 6][0], 0x9100); CHECK_INT(F.cmd[NQUIET + 6][3], 12);   /* "/aether/trip": 12 bytes */
+    CHECK_INT(F.cmd[NQUIET + 7][0], 0xAC00); CHECK_INT(F.cmd[NQUIET + 7][3], 12);
+    check_cmds(WANT + 8, NQUIET + 8, NWANT - 8);
+    CHECK_INT(F.ndt, 7);                            /* "": two zero words; "/aether/trip": three words, two zero */
     CHECK_INT(F.dt[0], 0); CHECK_INT(F.dt[1], 0);
-    CHECK_INT(F.dt[2], 0x2F000000u); CHECK_INT(F.dt[3], 0); CHECK_INT(F.dt[4], 0);
+    CHECK_INT(F.dt[2], 0x2F616574u); CHECK_INT(F.dt[3], 0x6865722Fu); CHECK_INT(F.dt[4], 0x74726970u);
+    CHECK_INT(F.dt[5], 0); CHECK_INT(F.dt[6], 0);
+}
+static void check_sequence(void) { check_sequence_to(0); }
+
+/* The cheat guard at its home (chkai.c om_chk_guard: 0x2F06 0x2F16 first, the saved word at +0x3C, the master's
+ * address at +0x48) and the master word at 0x06000914: C301 while armed, the saved word after a trip */
+static void put_guard(uint16_t master_now)
+{
+    wram_put16(0x06000034u, 0x2F06); wram_put16(0x06000036u, 0x2F16);
+    wram_put16(0x06000034u + 0x3Cu, 0x2F16);         /* the BIOS dispatcher's own first word (saved) */
+    wram_put16(0x06000034u + 0x48u, 0x0600); wram_put16(0x06000034u + 0x4Au, 0x0914);
+    wram_put16(0x06000914u, master_now);
 }
 
 static void check_screen(int full)
 {
-    static const uint16_t seq[] = { 0x7FFF, 0x001F, 0x03FF, 0x03E0, 0x7FE0, 0x7C00 };
-    int i, n = full ? 6 : 2;
+    static const uint16_t seq[] = { 0x7FFF, 0x001F, 0x03FF, 0x03E0, 0x7C00 };   /* white red yellow green blue */
+    int i, n = full ? 5 : 2;
     CHECK_INT(F.bgon, 0);
     CHECK_INT(F.pris_cleared, 2);                                 /* PRISA-PRISD = 0: no sprites */
     CHECK_INT(F.bktau, 3); CHECK_INT(F.bktal, 0xFFFF);           /* back color at VRAM 0x7FFFE, one color */
@@ -248,9 +285,82 @@ static int count_op(uint8_t op)
     return n;
 }
 
+static void put32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)(v >> 24); p[1] = (uint8_t)(v >> 16); p[2] = (uint8_t)(v >> 8); p[3] = (uint8_t)v; }
+
+/* 0.2 (large IPs under JHL): om_igr_place stages the hook, the stub and guard images and Kai's block in IP bytes that
+ * are zero (the eraser writes zeros back before the BIOS read) or past the IP's end, below the eraser's home; the
+ * eraser itself stays, so it must lie past the IP's end or in a tail no AIP long points into. Shapes from the 81 large
+ * IPs on G: (see the commit). */
+#define HOOKB  0x110u
+#define BOTH   (HOOKB + 0x588u + 476u)
+#define CHONLY (HOOKB + 476u)
+#define IGRONLY (HOOKB + 0x588u)
+static void ip_fill(uint8_t *ip, uint32_t size, uint32_t content_end)
+{
+    uint32_t i;
+    memset(ip, 0, 0x8000);
+    memcpy(ip, "SEGA SEGASATURN ", 16);
+    put32(ip + 0xE0, size);
+    for (i = 0x100; i < content_end; i++)
+        ip[i] = (uint8_t)(0x11 + (i & 0x3F));              /* never zero, never a 0x06xxxxxx long */
+    put32(ip + 0x270, 0x06000284u);
+}
+static void check_place(uint8_t *ip)
+{
+    uint32_t b;
+    /* a small IP: room past its end, the highest window that ends at the eraser */
+    ip_fill(ip, 0x1800, 0x1800);
+    CHECK_INT(om_igr_place(ip, BOTH, 0, 0), OM_IGR_ERASE - BOTH);
+    /* Mr. Bones (MK-81016) shape: IP size 0x8000, content to 0xE4A, the rest zero padding */
+    ip_fill(ip, 0x8000, 0xE4A);
+    CHECK_INT(om_igr_place(ip, BOTH, 0, 0), OM_IGR_ERASE - BOTH);
+    CHECK_INT(om_igr_ip_check(ip, BOTH), OM_IGR_OK);
+    /* ... a long in the AIP pointing into its zero tail: the tail may be the AIP's data, the eraser may not stay there */
+    put32(ip + 0xF40, 0x06009000u);
+    CHECK_INT(om_igr_place(ip, BOTH, 0, 0), 0);
+    CHECK_INT(om_igr_ip_check(ip, BOTH), OM_IGR_E_IPSIZE);
+    put32(ip + 0xF40, 0x26009000u);                        /* its cache-through alias too */
+    CHECK_INT(om_igr_place(ip, BOTH, 0, 0), 0);
+    put32(ip + 0xF40, 0x06003000u);   /* Daytona USA: the AIP's jump to its 1st Read File, far below the eraser: fine */
+    CHECK_INT(om_igr_place(ip, BOTH, 0, 0), OM_IGR_ERASE - BOTH);
+    put32(ip + 0xF40, OM_IGR_ERASE - OM_IGR_NEAR);                    /* within OM_IGR_NEAR of it: refused */
+    CHECK_INT(om_igr_place(ip, BOTH, 0, 0), 0);
+    /* Grandia (T-4507G) shape: IP size 0x7F00, dense but for a zero run 0x4DC0..0x7010 (the AIP's own data, which
+     * the eraser zeroes again): the highest window inside the run; the eraser past the IP's end */
+    ip_fill(ip, 0x7F00, 0x7F00);
+    memset(ip + 0x4DC0, 0, 0x7010 - 0x4DC0);
+    b = om_igr_place(ip, BOTH, 0, 0);
+    CHECK_INT(b, OM_IGR_IP + 0x7010 - BOTH);
+    CHECK_INT(om_igr_ip_check(ip, BOTH), OM_IGR_OK);
+    /* ... the cheat place inside that window: the window moves below it */
+    CHECK(om_igr_place(ip, BOTH, b, b + 4) + BOTH <= b);
+    /* Gungriffon (MK-81046) shape: IP size 0x7C00, dense, a 580 B run: Kai's block fits past the end, the stub does not */
+    ip_fill(ip, 0x7C00, 0x7C00);
+    memset(ip + 0x673C, 0, 580);
+    CHECK_INT(om_igr_place(ip, CHONLY, 0, 0), OM_IGR_ERASE - CHONLY);
+    CHECK_INT(om_igr_place(ip, IGRONLY, 0, 0), 0);
+    CHECK_INT(om_igr_place(ip, BOTH, 0, 0), 0);
+    /* the dense 0x8000 sports IPs (World Series Baseball MK-81109): nowhere */
+    ip_fill(ip, 0x8000, 0x8000);
+    CHECK_INT(om_igr_place(ip, CHONLY, 0, 0), 0);
+    CHECK_INT(om_igr_ip_check(ip, CHONLY), OM_IGR_E_IPSIZE);
+    /* Rise 2 (T-8114H): IP size field 0 */
+    ip_fill(ip, 0, 0xF0A);
+    CHECK_INT(om_igr_place(ip, CHONLY, 0, 0), 0);
+    /* never below the area code group (ST-040-R4 Table 4.1: AIP from 0xF00 at the latest) */
+    ip_fill(ip, 0x7F00, 0x7F00);
+    memset(ip + 0xE20, 0, 0x7000);
+    memset(ip + 0x7E20, 0x22, 0x80);
+    CHECK_INT(om_igr_place(ip, BOTH, 0, 0), OM_IGR_IP + 0x7E20 - BOTH);
+    memset(ip + 0x7E20, 0, 0x80);
+    memset(ip + 0x1000, 0x22, 0x7F00 - 0x1000);
+    CHECK_INT(om_igr_place(ip, 0x100, 0, 0), OM_IGR_IP + OM_IGR_AIP);
+    CHECK_INT(om_igr_place(ip, 0x104, 0, 0), 0);
+}
+
 int main(void)
 {
-    uint8_t ip[0x1000];
+    static uint8_t ip[0x8000];
 
     reset_fake(1, 5, 0);                            /* the hardware case: the disc leaves after 5 status reads */
     om_igr_run();
@@ -258,6 +368,41 @@ int main(void)
     check_screen(1);
     check_sysres(0);
     CHECK(frames_to_sysres() <= 5u);                /* nothing waits to a cap: SYSRES within a few frames */
+
+    /* cheat trip marker: the guard home holds the guard and the master word is the BIOS's own again (the guard wrote
+     * it back): s_chdir("/aether/trip"), so the menu boots there and says so */
+    reset_fake(1, 5, 0);
+    put_guard(0x2F16);
+    om_igr_run();
+    check_sequence_to(1);
+    check_screen(1);
+    check_sysres(0);
+    reset_fake(1, 5, 0);                            /* a trip on a card without /aether/trip: then "/" */
+    put_guard(0x2F16);
+    F.no_trip_dir = 1;
+    om_igr_run();
+    CHECK_INT(F.ncmd, NQUIET + NWANT + 3);
+    CHECK_INT(F.cmd[NQUIET + 7][0], 0xAC00); CHECK_INT(F.cmd[NQUIET + 7][3], 12);
+    check_cmds(WANT + 6, NQUIET + 9, 3);            /* s_chdir("/"): 9100 len 1, AC00 len 1, 9000 */
+    check_cmds(WANT + 9, NQUIET + 12, NWANT - 9);   /* then CD-ROM mode */
+    CHECK_INT(F.ndt, 10);
+    CHECK_INT(F.dt[7], 0x2F000000u); CHECK_INT(F.dt[8], 0); CHECK_INT(F.dt[9], 0);
+    check_sysres(0);
+    check_cdrom_before_sysres();
+    reset_fake(1, 5, 0);                            /* cheats armed and intact (the trapa still there): "/" */
+    put_guard(0xC301);
+    om_igr_run();
+    check_sequence();
+    reset_fake(1, 5, 0);                            /* no guard (cheats off, or CWX): "/" whatever the master word */
+    wram_put16(0x06000914u, 0x2F16);
+    wram_put16(0x06000034u + 0x3Cu, 0x2F16);
+    om_igr_run();
+    check_sequence();
+    reset_fake(1, 5, 0);                            /* half a guard (the game's 0x2F06 there): "/" */
+    put_guard(0x2F16);
+    wram_put16(0x06000036u, 0x0009);
+    om_igr_run();
+    check_sequence();
 
     /* Hulk (2026-11-25, intermittent): a busy Satiator -- the stop's MPED after 200 frames, the disc gone 20 frames
      * later, CD-ROM mode's MPED after 200. Each Satiator step waits for its own answer, with no shared budget cutting
@@ -319,13 +464,15 @@ int main(void)
     ip[0xE0] = 0x00; ip[0xE1] = 0x00; ip[0xE2] = 0x10; ip[0xE3] = 0x00;           /* IP size 0x1000 */
     ip[0x270] = 0x06; ip[0x271] = 0x00; ip[0x272] = 0x02; ip[0x273] = 0x84;       /* security code literal */
     CHECK_INT(om_igr_ip_check(ip, 0x400), OM_IGR_OK);
-    CHECK_INT(om_igr_ip_check(ip, (OM_IGR_STAGE_END - OM_IGR_STAGE) + 1), OM_IGR_E_IPSIZE);
+    CHECK_INT(om_igr_ip_check(ip, (OM_IGR_ERASE - OM_IGR_IP - OM_IGR_AIP) + 4), OM_IGR_E_IPSIZE);   /* no room */
     ip[0xE2] = 0x0D; ip[0xE3] = 0x00;                                             /* 0xD00 < 0xD48: stub outside */
     CHECK_INT(om_igr_ip_check(ip, 0x400), OM_IGR_E_IPSIZE);
-    ip[0xE2] = 0x78; ip[0xE3] = 0x00;                                             /* 0x7800: ends at the staging */
+    ip[0xE2] = 0x77; ip[0xE3] = 0x00;                                             /* 0x7700: ends at the staging */
     CHECK_INT(om_igr_ip_check(ip, 0x400), OM_IGR_OK);
-    ip[0xE2] = 0x80;                                                               /* 0x8000 (the maximum): overlaps */
-    CHECK_INT(om_igr_ip_check(ip, 0x400), OM_IGR_E_IPSIZE);
+    ip[0xE2] = 0x78;              /* 0.2: 0x7800, 0x8000 with a zero tail (the 25 padded IPs, e.g. Mr. Bones): armed */
+    CHECK_INT(om_igr_ip_check(ip, 0x400), OM_IGR_OK);
+    ip[0xE2] = 0x80;
+    CHECK_INT(om_igr_ip_check(ip, 0x400), OM_IGR_OK);
     /* B4 (Girls in Motion Puzzle Vol. 1, IP size 0x8000): CWX stages the image in LWRAM (stage_bytes 0), so only the
      * stub's bounds apply and the in-game reset is armed */
     CHECK_INT(om_igr_ip_check(ip, 0), OM_IGR_OK);
@@ -341,8 +488,10 @@ int main(void)
     ip[0] = 'X';
     CHECK_INT(om_igr_ip_check(ip, 0x400), OM_IGR_E_HEADER);
     CHECK_INT(om_igr_ip_check(0, 0x400), OM_IGR_E_HEADER);
+    check_place(ip);
     CHECK_STR(om_igr_strerror(OM_IGR_OK), "ON");
     CHECK_STR(om_igr_strerror(OM_IGR_E_SECWORD), "OFF (security code)");
+    CHECK_STR(om_igr_strerror(OM_IGR_E_CHEATS), "OFF (cheats on)");
     (void)frames_now;
     return th_done("test_igr");
 }

@@ -109,6 +109,7 @@ static struct {
     uint8_t *bounce;                 /* 2 KB on the way to sound RAM: never the staging buffer, which playback uses */
     int32_t step_us;                 /* the last read step's measured time (an SD read + its sound-RAM copy) */
     int fd, rc;
+    uint32_t at;                     /* where fd is (sd.h om_sd_read_seq): the file is read in order, no seek a piece */
     uint8_t phase;                   /* 0 idle, 1 reading, 2 done, 3 failed */
     uint8_t borrowed;                /* the sound-RAM regions have been borrowed (om_audio_sndram_borrow) */
     uint8_t early;                   /* a panel's read ahead (the HWRAM part only), not yet a launch */
@@ -116,6 +117,8 @@ static struct {
     uint32_t black_vbl;              /* V-blanks the rest of an adopted read took while black (diagnostics) */
     uint32_t lw_sum;                 /* the LW region's bytes so far, hashed as read (lw_hash) */
     uint32_t lw_lost;                /* times a check found them overwritten (diagnostics) */
+    uint32_t mig, mig_sum;           /* 0.2 (loadbg.h om_lbp): LW's bytes copied to OM_LBP_LW so far, hashed as copied */
+    uint8_t mig_bad;                 /* the copy cannot be made (the music region not borrowed): no descriptor */
 } s_pre;
 
 /* the LW region (loadbg.h): OM_LW_LBG, written and checked through the cache-through alias (HWF-12),
@@ -156,6 +159,8 @@ static void lw_rewind(void)
 {   /* the LW bytes are gone: the read goes on from LW's start (the file reopens at the next step) */
     s_pre.got = s_pre.hw + OM_LBG_LW_V0;
     s_pre.lw_sum = LW_BASIS;
+    s_pre.mig = 0;
+    s_pre.mig_sum = LW_BASIS;
     if (s_pre.phase == 2) s_pre.phase = 1;
 }
 
@@ -187,6 +192,9 @@ void om_loading_preload_begin(uint8_t *arena, uint32_t cap)
     if (early_held(arena, cap)) {
         lw_verify();                 /* the LW bytes, unless overwritten since */
         s_pre.early = 0;             /* adopt the panel's read; it goes on from where it stopped */
+        s_pre.mig = 0;               /* LW's copy for the launcher (loadbg.h om_lbp) is made during this launch */
+        s_pre.mig_sum = LW_BASIS;
+        s_pre.mig_bad = 0;
         s_pre.early_got = s_pre.got;
         s_pre.t_vbl0 = om_v2_vblanks();
         return;
@@ -197,6 +205,7 @@ void om_loading_preload_begin(uint8_t *arena, uint32_t cap)
     s_pre.fd = -1;
     s_pre.phase = 1;
     s_pre.lw_sum = LW_BASIS;
+    s_pre.mig_sum = LW_BASIS;
     s_pre.t_vbl0 = om_v2_vblanks();
 }
 
@@ -258,6 +267,7 @@ static void preload_step(int32_t budget_us, uint16_t t0)
     if (s_pre.early && s_pre.size && s_pre.got >= early_end()) return;   /* the early part is in */
     if (s_pre.fd < 0 && s_pre.size) {                          /* a paused read goes on */
         if ((s_pre.fd = om_sd_open(OM_PATH_LOADBG)) < 0) { int rc = s_pre.fd; s_pre.fd = -1; pre_fail(rc); return; }
+        s_pre.at = 0;
     } else if (s_pre.fd < 0) {
         static uint32_t head[20];                               /* 80 B, 4-aligned (om_sd_read_at) */
         const uint8_t *hb = (const uint8_t *)head;
@@ -266,7 +276,8 @@ static void preload_step(int32_t budget_us, uint16_t t0)
         if ((rc = om_sd_size(OM_PATH_LOADBG, &size)) < 0) { pre_fail(rc); return; }
         if (size < 592u) { pre_fail(OM_E_SHORT); return; }
         if ((s_pre.fd = om_sd_open(OM_PATH_LOADBG)) < 0) { rc = s_pre.fd; s_pre.fd = -1; pre_fail(rc); return; }
-        if ((rc = om_sd_read_at(s_pre.fd, 0, head, sizeof head)) != 0) { pre_fail(rc); return; }
+        s_pre.at = 0;
+        if ((rc = om_sd_read_seq(s_pre.fd, &s_pre.at, 0, head, sizeof head)) != 0) { pre_fail(rc); return; }
         s_pre.w = om_be16(hb + 64);
         s_pre.h = om_be16(hb + 66);
         if (!s_pre.w || !s_pre.h || s_pre.w > OM_LBG_MAX_W || s_pre.h > OM_LBG_MAX_H) { pre_fail(OM_LBG_E_INFO); return; }
@@ -312,12 +323,12 @@ static void preload_step(int32_t budget_us, uint16_t t0)
         if (n > CHUNK) n = CHUNK;
         if (s_pre.got < s_pre.hw) {                               /* straight into the HWRAM part */
             if (n > s_pre.hw - s_pre.got) n = s_pre.hw - s_pre.got;
-            if ((rc = om_sd_read_at(s_pre.fd, s_pre.got, s_pre.file + s_pre.got, n)) != 0) { pre_fail(rc); return; }
+            if ((rc = om_sd_read_seq(s_pre.fd, &s_pre.at, s_pre.got, s_pre.file + s_pre.got, n)) != 0) { pre_fail(rc); return; }
         } else if (om_lbg_lw(s_pre.got - s_pre.hw)) {             /* into LWRAM, any time; hashed */
             uint32_t v = s_pre.got - s_pre.hw;
             uint8_t *d = LW_CT + (v - OM_LBG_LW_V0);
             if (n > OM_LBG_SR2_V0 - v) n = OM_LBG_SR2_V0 - v;   /* never across the regions */
-            if ((rc = om_sd_read_at(s_pre.fd, s_pre.got, d, n)) != 0) { pre_fail(rc); return; }
+            if ((rc = om_sd_read_seq(s_pre.fd, &s_pre.at, s_pre.got, d, n)) != 0) { pre_fail(rc); return; }
             s_pre.lw_sum = lw_hash(s_pre.lw_sum, d, n);
         } else {                                                  /* via the staging buffer into sound RAM */
             uint32_t v = s_pre.got - s_pre.hw;
@@ -332,7 +343,7 @@ static void preload_step(int32_t budget_us, uint16_t t0)
                 s_pre.borrowed = 1;
             }
             if (n > om_lbg_region_end(v) - v) n = om_lbg_region_end(v) - v;   /* never across the regions */
-            if ((rc = om_sd_read_at(s_pre.fd, s_pre.got, s_pre.bounce, n)) != 0) { pre_fail(rc); return; }
+            if ((rc = om_sd_read_seq(s_pre.fd, &s_pre.at, s_pre.got, s_pre.bounce, n)) != 0) { pre_fail(rc); return; }
             if (n & 1u) s_pre.bounce[n] = 0;
             sr_put(v, s_pre.bounce, (n + 1u) & ~1u);
         }
@@ -349,6 +360,76 @@ static void preload_step(int32_t budget_us, uint16_t t0)
 }
 
 void om_loading_preload_tick(uint16_t t0, int32_t until_us) { preload_step(until_us, t0); }
+
+/* --- 0.2: the file handed to LAUNCHER.BIN (loadbg.h om_lbp) ---------------------------------------------------------
+ * LAUNCHER.BIN's .bss and stack lie over OM_LW_LBG, so once the whole file is in, LW's bytes are copied to OM_LBP_LW
+ * (the music region, past SR2's bytes: borrowed by then, the music faded), 2 KB a step in the frame's SD time, hashed
+ * as copied; at the hand-off the descriptor says where everything is -- only if that hash is the read's own (lw_sum:
+ * no other tenant wrote LW in between), else it is cleared and LAUNCHER.BIN reads the card as before. */
+static __attribute__((noinline, optimize("Os"))) uint32_t lw_len(void)
+{   /* the file's bytes in the LW region */
+    uint32_t v = s_pre.size > s_pre.hw ? s_pre.size - s_pre.hw : 0u;
+    return v <= OM_LBG_LW_V0 ? 0u : v - OM_LBG_LW_V0 > OM_LBG_LW_LEN ? OM_LBG_LW_LEN : v - OM_LBG_LW_V0;
+}
+
+static __attribute__((noinline, optimize("Os"))) int mig_piece(void)
+{   /* one 2 KB piece of LW to OM_LBP_LW, 16-bit writes (HWF-33); 1 = done with the piece, 0 = cannot now */
+    uint32_t n = lw_len(), c, k;
+    const uint8_t *src;
+    volatile uint16_t *d;
+    if (s_pre.phase != 2 || s_pre.mig_bad || s_pre.mig >= n) return 0;
+    if (s_pre.size - s_pre.hw > OM_LBG_SR2_V0 + OM_LBP_SR2_MAX) {   /* SR2 would reach OM_LBP_LW: never over it */
+        s_pre.mig_bad = 1;
+        return 0;
+    }
+    if (!s_pre.borrowed) {                                    /* SR2 never reached: borrow as the preload would */
+        if (!om_audio_music_faded() && om_v2_vblanks() - s_pre.t_vbl0 < FADE_VBL) return 0;
+        if (om_audio_sndram_borrow() != 0) { s_pre.mig_bad = 1; return 0; }
+        s_pre.borrowed = 1;
+    }
+    c = n - s_pre.mig > CHUNK ? CHUNK : n - s_pre.mig;
+    src = LW_CT + s_pre.mig;
+    d = (volatile uint16_t *)(OM_SNDRAM + OM_LBP_LW + s_pre.mig);
+    s_pre.mig_sum = lw_hash(s_pre.mig_sum, src, c);
+    for (k = 0; k < c; k += 2u) *d++ = (uint16_t)((src[k] << 8) | (k + 1u < c ? src[k + 1u] : 0u));
+    s_pre.mig += c;
+    return 1;
+}
+
+static __attribute__((noinline, optimize("Os"))) void migrate_step(int32_t budget_us, uint16_t t0)
+{   /* a piece starts only if it ends by budget_us on its measured time (floor 1.5 ms) */
+    static int32_t step_us = 1500;
+    for (;;) {
+        uint16_t ts = om_ut_frc();
+        if (us_since(t0) + step_us >= budget_us) return;
+        if (!mig_piece()) return;
+        step_us = us_since(ts);
+        if (step_us < 1500) step_us = 1500;
+    }
+}
+
+static __attribute__((cold, noinline, optimize("Os"))) void lbp_publish(void)
+{   /* at the hand-off: the descriptor at OM_LBP_OFF, valid or cleared (never a stale one) */
+    static om_lbp d;
+    uint32_t i;
+    const uint16_t *w = (const uint16_t *)&d;
+    volatile uint16_t *o = (volatile uint16_t *)(OM_SNDRAM + OM_LBP_OFF);
+    memset(&d, 0, sizeof d);
+    if (s_pre.phase == 2 && s_pre.file && !((uintptr_t)s_pre.file & 3u) && s_pre.size > s_pre.hw &&
+        s_pre.size - s_pre.hw <= OM_LBG_SR2_V0 + OM_LBP_SR2_MAX) {
+        while (mig_piece())                                    /* what the frames left: finish it now (the eye's last */
+            ;                                                  /* frame stays up; LAUNCHER.BIN continues it) */
+        if (!s_pre.mig_bad && s_pre.mig == lw_len() && (!lw_len() || s_pre.mig_sum == s_pre.lw_sum)) {
+            d.size = s_pre.size;
+            d.hw = s_pre.hw;
+            d.file = (uint32_t)(uintptr_t)s_pre.file;
+            d.head_crc = om_crc32(0, s_pre.file, om_lbg_head_bytes(s_pre.file, s_pre.hw));
+            om_lbp_seal(&d);
+        }
+    }
+    if (!s_pre.borrowed && !om_audio_sndram_free_ok()) return;   /* never write sound RAM with the 68000 running */
+    for (i = 0; i < sizeof d / 2u; i++) o[i] = w[i];
+}
 
 void om_loading_preload_tick_vb(uint16_t t0, uint32_t vb0, uint32_t nvbl)   /* every static-panel frame: -O2 */
 {   /* a static panel reads whole 2 KB steps until nvbl V-blanks after its iteration began (t0, vb0);
@@ -1243,6 +1324,7 @@ static void frame(void *ctx)
         preload_step(bg_busy() ? SD_END_US : PRELOAD_US, t0);
     else if (!x->exiting && x->state != ST_FAILED && x->state != ST_DONE)
         work(x, t0);
+    if (s_pre.phase == 2 && !x->exiting) migrate_step(SD_END_US, t0);   /* LW's copy for LAUNCHER.BIN (om_lbp) */
     if (x->state != ST_FAILED) pace(x);
     seg(x, 1, t0);
     if (!x->raster)                                      /* a frame that rasterizes a status pill (~4 ms) skips it */
@@ -1421,4 +1503,5 @@ void om_loading_run(const om_load_game *g, const om_launch_bufs *lb, const om_lo
         out->rc = OM_LBG_E_DMA;
         om_msg_rc(out->msg, sizeof out->msg, "LAUNCH STOPPED: BACKGROUND ", om_strerror(OM_LBG_E_DMA), OM_LBG_E_DMA);
     }
+    if (out->result == OM_LOAD_HANDOFF) lbp_publish();   /* the file for LAUNCHER.BIN (loadbg.h om_lbp), or none */
 }

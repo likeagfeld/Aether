@@ -1,5 +1,6 @@
 // VibeMenu Card Manager, GPL-3.0-or-later.
 using VibeMenuCardManager.Cli;
+using VibeMenuCardManager.Core.Formats;
 
 namespace VibeMenuCardManager.Tests;
 
@@ -16,6 +17,15 @@ public class CliTests
 
     // "import-saves" is removed for 0.1 (the user: needs the same UI sophistication as the in-menu save manager) --
     // its own tests went with it; Core.Saves.SaveImporter's own tests are untouched.
+
+    /// <summary>The 0.1 -> 0.2 rehearsal: the updated 0.2 package's vmcm still said "Aether Card Manager 0.1".</summary>
+    [Fact]
+    public void Usage_names_this_version()
+    {
+        var (rc, _, e) = Run();
+        Assert.Equal(2, rc);
+        Assert.StartsWith($"Aether Card Manager {Core.About.Credits.Version}\n", e);
+    }
 
     [Fact]
     public void Header_prints_the_fields_and_the_game_id()
@@ -91,6 +101,32 @@ public class CliTests
         }
     }
 
+    /// <summary>install.py's rule (2026-11-30): only a GAMES.DB the card build filled (Compat.Filled) is installed -- a
+    /// raw build/db one makes every disc "CWX (auto)" on the console. Nothing on the card changes.</summary>
+    [Fact]
+    public void Install_refuses_a_gamesdb_without_the_card_builds_compat_fill()
+    {
+        var (t, src, target) = Install.InstallCheck.Realize("fresh");
+        using (t)
+        {
+            var gdb = GamesDb.Read(File.ReadAllBytes(Repo.P("contract/fixtures/tiny.games.db")));
+            Assert.True(Compat.Filled(File.ReadAllBytes(Repo.P("contract/fixtures/tiny.games.db"))));
+            foreach (var r in gdb.Records) { r.LoaderHint = 0; r.CompatFlags = 0; r.CompatNote = ""; }
+            byte[] raw = GamesDb.Write(gdb.Records, gdb.Genres, gdb.Aliases, gdb.BuildDate);
+            Assert.False(Compat.Filled(raw));
+            File.WriteAllBytes(Path.Combine(src.DataDir, "GAMES.DB"), raw);
+            string[] args = ["install", target, "--iso", src.Iso, "--launcher", src.Launcher, "--data", src.DataDir, "--vrtiles", src.VrTiles, "--allow-fixed"];
+            var (rc, _, e) = Run(args);
+            Assert.Equal(1, rc);
+            Assert.Contains("GAMES.DB has no loader rules: build it for this card with omsat.cardbuild", e);
+            File.WriteAllBytes(Path.Combine(src.DataDir, "GAMES.DB"), "GAMES.DB"u8.ToArray());
+            (rc, _, e) = Run(args);
+            Assert.Equal(1, rc);
+            Assert.Contains("GAMES.DB does not read", e);
+            Assert.Equal(["menu.bin"], Directory.GetFileSystemEntries(target).Select(Path.GetFileName));
+        }
+    }
+
     [Fact]
     public void Build_makes_a_working_card_and_refuses_the_system_volume()
     {
@@ -112,6 +148,35 @@ public class CliTests
             Assert.Contains("17 images: 16 matched", o.ToString());
             Assert.True(File.Exists(Path.Combine(card, "aether", "ART.PAK")));
             Assert.Equal(2, Program.Run(["build", card], new StringWriter(), new StringWriter(), []));   // --release is required
+        }
+    }
+
+    /// <summary>`vmcm build` (CardPipeline.Run) keeps the user's disc sets: two images whose headers say 1/1, tagged
+    /// discs 1 and 2 in the card's USEREDIT.INI [DISCSETS], come out as one set with the user's disc numbers.</summary>
+    [Fact]
+    public void Build_applies_the_users_disc_sets_from_the_cards_useredit()
+    {
+        var t = new TempCard();
+        using (t)
+        {
+            t.Realize(System.Text.Json.JsonDocument.Parse(File.ReadAllText(Card.BuildCheck.Case("card.json"))).RootElement);
+            string card = Path.Combine(t.Dir, "card"), release = Card.ReleaseFixture.Make(Path.Combine(t.Dir, "release"));
+            foreach (var (dir, n) in new[] { ("Tr A", 1), ("Tr B", 2) })
+            {
+                Directory.CreateDirectory(Path.Combine(card, dir));
+                File.WriteAllBytes(Path.Combine(card, dir, "tr.iso"), [.. VibeMenuCardManager.Core.Disc.SystemIdReader.Make(new Dictionary<string, string>
+                    { ["product"] = "T-77777", ["area"] = "J", ["title"] = "TR", ["device"] = "CD-1/1" }), .. new byte[2048]]);
+            }
+            Directory.CreateDirectory(Path.Combine(card, "aether"));
+            File.WriteAllText(Path.Combine(card, "aether", "USEREDIT.INI"), "[DISCSETS]\nTr B/tr.iso=2 Translation\nTr A/tr.iso=1 Translation\n");
+            var e = new StringWriter();
+            Assert.True(Program.Run(["build", card, "--release", release, "--allow-fixed"], new StringWriter(), e, []) == 0, e.ToString());
+            var lib = VibeMenuCardManager.Core.Formats.LibraryIndex.Read(File.ReadAllBytes(Path.Combine(card, "aether", "LIBRARY.IDX"))).Entries.ToDictionary(x => x.Path);
+            int set = lib["Tr A/tr.iso"].Sets >> 4;
+            Assert.NotEqual(0, set);
+            Assert.Equal(set << 4, lib["Tr B/tr.iso"].Sets);
+            Assert.Equal((1, 2), (lib["Tr A/tr.iso"].Disc, lib["Tr A/tr.iso"].DiscTotal));
+            Assert.Equal((2, 2), (lib["Tr B/tr.iso"].Disc, lib["Tr B/tr.iso"].DiscTotal));
         }
     }
 

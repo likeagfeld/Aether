@@ -36,7 +36,7 @@ extern char font8x8_basic[128][8];      /* vdp2txt.c's (public domain) */
 #define W          320
 #define H          224
 #define CHUNK      2048u
-#define DEC_US     4000                 /* a pump's decoding budget */
+#define FTBL       (OM_LG_TBL + 12u * H)   /* the fetch's 2-entry DMA table: 2,688 B on, a 32-byte boundary (No. 25) */
 
 om_lg_sty om_lg_c;
 volatile uint8_t om_lg_on, om_lg_used, om_lg_disp;
@@ -50,8 +50,15 @@ static struct {
     int32_t credit;                     /* the reads' share of the time (lgread.h om_lgr_credit) */
     uint32_t us, dma_spins;
     uint32_t art_w, art_h;
+    int pre;                            /* the file is the menu's copy (loadbg.h om_lbp): no SD read at all */
+    int busy;                           /* in the pump: the wait hook never re-enters it */
+    uint32_t fe, fe_a, fe_n;            /* a fetch on DMA level 0: its entry + 1 (0: none) and the bytes it writes */
+    uint32_t vb_since;                  /* us since a pump last saw a V-blank under way (lgread.h om_lgr_vb_left) */
 } s;
-enum { PH_IDLE, PH_DEC, PH_DMA, PH_READY };
+/* the menu's copy, once taken (in .lui, High Work RAM: kept across om_lg_start, its source is gone once moved): its size,
+ * its HWRAM part and which entries are in OM_LG_FILE */
+static struct { uint32_t size, hw, have[16]; uint8_t ok; } s_res __attribute__((section(".lui.res")));   /* in .lui: no .bss */
+enum { PH_IDLE, PH_DEC, PH_XFER, PH_DMA, PH_READY };
 
 static uint32_t s_name[76];
 static const char *al(const char *p)
@@ -159,6 +166,118 @@ static void file_close(void)
     s.c.fd = -1;
 }
 
+/* --- the menu's copy (loadbg.h om_lbp) ----------------------------------------------------------------------------- */
+static void purge_lines(const uint8_t *p, uint32_t n)
+{   /* SH7604 8.4.7 associative purge (HWF-50): a longword write to address + 0x40000000 invalidates that 16-byte line */
+    uint32_t a = (uint32_t)(uintptr_t)p & ~15u, e = (uint32_t)(uintptr_t)p + n;
+    for (; a < e; a += 16u)
+        *(volatile uint32_t *)(uintptr_t)((a & 0x1FFFFFFFu) | 0x40000000u) = 0;
+}
+static int have(uint32_t e)
+{
+    if (!s.pre) return entry_in(e);
+    return (int)((s_res.have[e >> 5] >> (e & 31u)) & 1u);
+}
+static void dma_poll(void)
+{   /* a fetch done: its lines purged (the DMA wrote memory under the cache), its entry in */
+    if (!s.fe || dma_busy()) return;
+    purge_lines(FILE8 + s.fe_a, s.fe_n);
+    s_res.have[(s.fe - 1u) >> 5] |= 1u << ((s.fe - 1u) & 31u);
+    s.fe = 0;
+}
+static int fetch(uint32_t e)
+{   /* entry e from sound RAM to its home in OM_LG_FILE, by SCU DMA level 0 (HWF-50: indirect, 0x102 for Work RAM-H,
+     * as loading.c stages its entries): 1 started, 0 the level is busy, < 0 never (an entry the layout cannot hold) */
+    const uint8_t *x = s.g.index + 12u * e;
+    om_lbp_piece pc[2];
+    uint32_t np, k, *t = (uint32_t *)OM_CT(FTBL);
+    if (s.fe || dma_busy()) return 0;
+    np = om_lbp_pieces(s_res.hw, om_be32(x), om_be32(x + 4), pc);
+    if (np < 1u || np > 2u) return -1;
+    for (k = 0; k < np; k++, t += 3) {
+        t[0] = pc[k].n;
+        t[1] = phys(OM_LG_FILE + pc[k].dst);
+        t[2] = (0x05A00000u + pc[k].src) & 0x07FFFFFFu;
+    }
+    t[-1] |= 0x80000000u;
+    s.fe = e + 1u;
+    s.fe_a = pc[0].dst;
+    s.fe_n = pc[np - 1u].dst + pc[np - 1u].n - pc[0].dst;
+    *SCU_D0EN = 0;
+    *SCU_D0W = phys(FTBL);
+    *SCU_D0AD = 0x102u;
+    *SCU_D0MD = 0x01000007u;
+    *SCU_D0EN = 0x101u;
+    return 1;
+}
+static void prefetch(void)
+{   /* the level idle: the next entry not yet in, in play order from the frame after the next */
+    uint32_t k, f = s.p.frame;
+    dma_poll();
+    if (s.fe || dma_busy()) return;
+    for (k = 0; k < s.g.n; k++) {
+        f = f + 1u >= s.g.n ? 0u : f + 1u;
+        if (!have(f + 1u)) { if (fetch(f + 1u) < 0) s.ok = 0; return; }
+    }
+}
+static int fetch_now(uint32_t e)
+{   /* start-up only: entry e in before going on (0, else < 0) */
+    if (have(e)) return 0;
+    dma_wait();
+    dma_poll();
+    if (fetch(e) <= 0) return -1;
+    dma_wait();
+    dma_poll();
+    return have(e) ? 0 : -1;
+}
+/* the menu's copy, if its descriptor holds: the HWRAM part moved to OM_LG_FILE, the head checked; 0, else < 0 (the
+ * card then, as before). A later start in the same run uses what is in OM_LG_FILE (the source was moved over) */
+static int pre_open(void)
+{
+    if (!s_res.ok) {
+        om_lbp d;
+        volatile uint16_t *sr = (volatile uint16_t *)(OM_SNDRAM + OM_LBP_OFF);
+        uint16_t *o = (uint16_t *)&d;
+        uint32_t i, head;
+        for (i = 0; i < sizeof d / 2u; i++) o[i] = sr[i];               /* 16-bit accesses (HWF-33) */
+        for (i = 0; i < 4u; i++) sr[i] = 0;                              /* read once: never a stale one later */
+        if (!om_lbp_ok(&d) || d.size > OM_LG_FILE_MAX - 4u || d.file < OM_LUI_END || d.file + d.hw > OM_LG_PIX)
+            return -1;
+        memmove(FILE8, (const void *)(uintptr_t)d.file, d.hw);         /* down: never over what is still to move */
+        head = om_lbg_head_bytes(FILE8, d.hw);
+        if (head < 64u || head > d.hw || om_crc32(0, FILE8, head) != d.head_crc) return -1;
+        memset(&s_res, 0, sizeof s_res);
+        s_res.size = d.size;
+        s_res.hw = d.hw;
+        s_res.ok = 1;
+    }
+    if (om_lbg_open(&s.g, FILE8, s_res.size, s_res.size) != OM_OK || s.g.w != W || s.g.h != H || s.g.scale != 1u ||
+        s.g.n >= 16u * 32u) {
+        s_res.ok = 0;
+        return -1;
+    }
+    {
+        uint32_t e;
+        for (e = 0; e <= s.g.n; e++) {                                   /* the entries wholly in the HWRAM part */
+            const uint8_t *x = s.g.index + 12u * e;
+            if (om_be32(x) + om_be32(x + 4) <= s_res.hw) s_res.have[e >> 5] |= 1u << (e & 31u);
+        }
+    }
+    s.pre = 1;
+    return 0;
+}
+static int pre_settle(void)
+{   /* the entries under the tools' return block (handoff.h om_retblk at OM_SND_RETURN, written in SR1 on a tool's exit
+     * while the eye may still play) are fetched before it can be written: 0, else < 0 */
+    uint32_t a = (OM_SND_RETURN & 0x7FFFFu) - OM_LBG_SR1_OFF + s_res.hw, b = a + (uint32_t)sizeof(om_retblk), e;
+    for (e = 1; e <= s.g.n; e++) {
+        const uint8_t *x = s.g.index + 12u * e;
+        uint32_t off = om_be32(x), end = off + om_be32(x + 4);
+        if (off < b && end > a && fetch_now(e) < 0) return -1;
+    }
+    return 0;
+}
+
 /* the head (header, palette, index) read at once; 0 ok (else the file is closed) */
 static int file_head(void);
 static int file_open(void)
@@ -218,37 +337,66 @@ static void palette(void)
     for (i = 0; i < 256; i++) CRAM16[256 + i] = om_lbg_color(&s.g, i);
 }
 
-/* the player's phases, as far as they go now: at most one flip, then the next frame's decode (DEC_US a call) and its
- * DMA started. The launch calls this from its yield hook (lseq.c), between two whole Satiator calls, so one call takes
- * every step it can (hardware 2026-11-27: one phase a call took three calls a frame, ~30 ms apart in the swap) */
-static void play(void)
+/* a budget in FRC ticks (the decode loop then compares counters, no division a batch) */
+static uint16_t us_ticks(uint32_t us)
+{
+    static const uint32_t div[4] = { 8, 32, 128, 128 };
+    uint32_t t = us * 3359u / (div[*(volatile uint8_t *)0xFFFFFE16 & 3u] * 125u);
+    return (uint16_t)(t > 0xFFFFu ? 0xFFFFu : t);
+}
+
+/* the player's phases, as far as they go now: at most one flip, then the next frame's decode and its DMA started.
+ * mode (lgread.h): PUMP decodes up to OM_LGR_DEC_US and may wait for a late frame's V-blank; with the menu's copy
+ * (s.pre) the swap's chances (CHANCE) only flip and start DMAs, and the card's waits (HOOK) decode in slices that end
+ * once (*stop & bit) -- the card answered, or the V-blank began -- checked every OM_LGR_BATCH ops. Returns 1 if it
+ * decoded. One call takes every step it can (hardware 2026-11-27: one phase a call took three calls a frame) */
+static int play(int mode, volatile uint16_t *stop, uint16_t bit)
 {
     uint32_t period = s.g.fps == 60u ? 16000u : 32000u;
+    int did = 0;
+    if (mode == OM_LGR_CHANCE && (!s.pre || !s_wait_fn)) mode = OM_LGR_PUMP;   /* reading from the card, or no
+                                                                   * hook in the card's waits (the import): as before */
+    dma_poll();
     for (;;) switch (s.ph) {
     case PH_IDLE: {
         uint32_t nx = om_lbg_next(&s.p, &s.g), off, len;
-        if (!entry_in(nx + 1u)) return;
+        if (!have(nx + 1u)) {
+            if (s.pre && fetch(nx + 1u) < 0) s.ok = 0;              /* the next one first */
+            return did;
+        }
         om_lbg_entry_of(&s.g, nx, &off, &len);
-        if (om_lbg_dec_begin(&s.d, &s.p, &s.g, FILE8 + off, len, 0) != OM_OK) { s.ok = 0; return; }
+        if (om_lbg_dec_begin(&s.d, &s.p, &s.g, FILE8 + off, len, 0) != OM_OK) { s.ok = 0; return did; }
         s.ph = PH_DEC;
     }   /* fall through */
     case PH_DEC: {
-        uint16_t t0 = frc();
+        uint32_t b = om_lgr_dec_budget(mode, s.us, period);
+        uint16_t t0, lim;
         int rc;
-        do rc = om_lbg_dec_run(&s.d, &s.p, &s.g, 64);
-        while (rc == 1 && ticks_us((uint16_t)(frc() - t0)) < DEC_US);
-        if (rc < 0) { s.ok = 0; return; }
-        if (rc == 1) return;
+        if (!b) return did;
+        t0 = frc();
+        lim = us_ticks(b);
+        do rc = om_lbg_dec_run(&s.d, &s.p, &s.g, OM_LGR_BATCH);
+        while (rc == 1 && (uint16_t)(frc() - t0) < lim && !(stop && (*stop & bit)));
+        did = 1;
+        if (rc < 0) { s.ok = 0; return did; }
+        if (rc == 1) return did;
+        s.ph = PH_XFER;
+    }   /* fall through */
+    case PH_XFER:
+        dma_poll();
+        if (s.fe || dma_busy()) return did;                         /* a fetch on the level: next call */
         dma_frame(s.disp ? BMP_B0 : BMP_B1);
         s.ph = PH_DMA;
-    }   /* fall through */
+        /* fall through */
     case PH_DMA:
-        if (dma_busy()) return;
+        if (dma_busy()) return did;
         s.ph = PH_READY;
         /* fall through */
     default:                                                    /* PH_READY */
-        switch (om_lgr_flip(s.us, period, in_vblank())) {
-        case OM_LGR_LATER: return;
+        /* the flip first, then a fetch: a CPU B-bus access (TVSTAT) waits while an SCU DMA holds the bus
+         * (TechBulletins.txt SCU No. 12), so a fetch started before it could hold the flip past its V-blank */
+        switch (om_lgr_flip_in(mode, s.us, period, in_vblank(), om_lgr_vb_left(s.vb_since))) {
+        case OM_LGR_LATER: if (s.pre) prefetch(); return did;
         case OM_LGR_WAIT: wait_vblank(); break;                 /* a late frame: the next V-blank, bounded */
         default: break;
         }
@@ -259,27 +407,40 @@ static void play(void)
     }
 }
 
-static void pump(int reads)
-{   /* reads: 0 none, 1 one 2 KB read (a caller every V-blank: the editors), 2 the launch's share (lgread.h) */
+static int pump(int mode, int reads, volatile uint16_t *stop, uint16_t bit)
+{   /* reads: 0 none, 1 one 2 KB read (a caller every V-blank: the editors), 2 the launch's share (lgread.h); none
+     * at all with the menu's copy */
     uint32_t dt;
-    if (!om_lg_on) return;
+    int did = 0;
+    if (!om_lg_on || s.busy) return 0;
+    s.busy = 1;
     dt = clock_step();
-    if (s.ok) play();                                           /* first: a pump that lands in the V-blank flips in it */
+    s.vb_since = in_vblank() ? 0u : s.vb_since + dt;
+    if (s.ok) did = play(mode, stop, bit);                      /* first: a pump that lands in the V-blank flips in it */
+    if (s.pre) {
+        if (s.ok) prefetch();
+        s.busy = 0;
+        return did;
+    }
     s.credit = om_lgr_credit(s.credit, dt);
-    if (!s.ok || s.c.fd < 0 || !reads) return;
-    if (reads == 1) {
+    if (s.ok && s.c.fd >= 0 && reads == 1) {
         if (read_some() <= 0) file_close();
-        return;
+    } else if (s.ok && s.c.fd >= 0 && reads == 2) {
+        while (s.credit > 0 && om_lgr_ahead(&s.c, &s.g, s.p.frame, OM_LGR_AHEAD) < OM_LGR_AHEAD) {
+            uint16_t t0 = frc();
+            int rc = read_some();
+            s.credit -= (int32_t)ticks_us((uint16_t)(frc() - t0));
+            if (rc <= 0) { file_close(); break; }
+        }
     }
-    while (s.credit > 0 && om_lgr_ahead(&s.c, &s.g, s.p.frame, OM_LGR_AHEAD) < OM_LGR_AHEAD) {
-        uint16_t t0 = frc();
-        int rc = read_some();
-        s.credit -= (int32_t)ticks_us((uint16_t)(frc() - t0));
-        if (rc <= 0) { file_close(); break; }
-    }
+    s.busy = 0;
+    return did;
 }
-void om_lg_pump(int may_read) { pump(may_read ? 1 : 0); }
-void om_lg_pace(void) { pump(2); }
+void om_lg_pump(int may_read) { (void)pump(OM_LGR_PUMP, may_read ? 1 : 0, 0, 0); }
+void om_lg_pace(void) { (void)pump(OM_LGR_CHANCE, 2, 0, 0); }
+int om_lg_busy(volatile uint16_t *stop, uint16_t bit) { return s.ok ? pump(OM_LGR_HOOK, 0, stop, bit) : 0; }
+int om_lg_preloaded(void) { return om_lg_on && s.pre && s.ok; }
+const char *om_lg_src(void) { return !om_lg_on || !s.ok ? "-" : s.pre ? "R" : "C"; }
 
 void om_lg_wait(uint32_t vblanks)
 {
@@ -294,9 +455,10 @@ void om_lg_quiet(void) { file_close(); }
 void om_lg_stop(void)
 {
     if (!om_lg_on) return;
-    dma_wait();
+    s.ok = 0;                                                    /* first: a wait hook in s_close starts nothing */
     file_close();
-    s.ok = 0;
+    dma_wait();
+    dma_poll();
     om_lg_on = 0;
 }
 
@@ -544,6 +706,11 @@ int om_lg_start(const om_handoff *h, int adopt_frame)
                 s.ok = om_lbg_start(&s.p, &s.g, PIX8) == OM_OK;
             }
         }
+    } else if (pre_open() == 0) {                                /* the menu's copy: no SD read at all */
+        s.ok = 1;
+        if (pre_settle() < 0) s.ok = 0;
+        else if (!(adopt_frame && adopt()) && (fetch_now(0) < 0 || om_lbg_start(&s.p, &s.g, PIX8) != OM_OK))
+            s.ok = 0;
     } else if (file_open() == 0) {
         s.ok = 1;
         if (adopt_frame && adopt()) {
@@ -575,6 +742,7 @@ int om_lg_start(const om_handoff *h, int adopt_frame)
     s.ph = PH_IDLE;
     s_frc_last = frc();
     s.credit = OM_LGR_CREDIT_MAX;
+    s.vb_since = 0xFFFFFFu;
     om_lg_on = om_lg_used = 1;
     return 0;
 }

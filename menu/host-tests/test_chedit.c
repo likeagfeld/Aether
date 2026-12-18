@@ -1,9 +1,7 @@
-/* menu/host-tests/test_chedit.c -- the launcher's cheat editor model and the CHEATS.PAK
- * rewrite (menu/launcher/chedit.h): explicit toggles, the cap and its slots line, adding and editing a code with
- * validation and its reason, Kai's cheats read only, deletes asked twice, a corrupt file read only, a missing file
- * started fresh; the whole-file rewrite byte-identical when nothing changed (every key of the fixture and of the
- * shipped CHEATS.PAK, the PC writer's own layout), a shared record split without touching the other key, a new key
- * placed in order, an emptied record removed. BSD-3-Clause. */
+/* menu/host-tests/test_chedit.c -- the launcher's cheat editor model (menu/launcher/chedit.h): explicit toggles, the
+ * cap and its slots line, adding and editing a code with validation and its reason, Kai's cheats read only, deletes
+ * asked twice, a corrupt file read only, a missing file started fresh, a full record (0.2: 255 cheats, 512 codes).
+ * The file side is test_cheatfile.c (0.2: the console appends one record, SPEC §5.15 version 2). BSD-3-Clause. */
 #include "th.h"
 #include "chedit.h"
 #include "chkai.h"
@@ -12,7 +10,27 @@
 
 static om_ch_file f, g;
 static om_ced e;
-static uint8_t out[OM_CP_MAX_FILE], out2[OM_CP_MAX_FILE], rec[OM_CP_MAX_REC];
+static uint32_t stage32[OM_CP_STAGE / 4];
+
+/* a game's record from a whole file in memory, as the card reader finds it (cheatpak.h om_cp_find) */
+static const uint8_t *s_mem;
+static uint32_t s_memn;
+static int memrd(void *ctx, uint32_t off, uint8_t *dst, uint32_t len)
+{
+    (void)ctx;
+    if (off > s_memn || len > s_memn - off) return OM_E_RANGE;
+    memcpy(dst, s_mem + off, len);
+    return OM_OK;
+}
+static int find_mem(const uint8_t *d, uint32_t n, const char *k, om_ch_file *x)
+{
+    om_cp_hit h;
+    int rc;
+    s_mem = d;
+    s_memn = n;
+    if ((rc = om_cp_find(memrd, 0, n, k, (uint8_t *)stage32, &h, 0)) <= 0) return rc;
+    return om_cp_decode((uint8_t *)stage32, h.len, x) < 0 ? -1 : 1;
+}
 
 static int key(uint16_t k) { return om_ced_key(&e, k); }
 static void keys(uint16_t k, int n) { while (n--) key(k); }
@@ -34,8 +52,8 @@ static void fixture_list(void)
 {
     uint32_t n;
     uint8_t *d = th_load(FIX("tiny.cheats.pak"), &n);
-    CHECK_INT(om_cpk_find(d, n, "GS-9001", &f), 1);
-    CHECK_INT(om_cpk_find(d, n, "NOPE", &g), 0);
+    CHECK_INT(find_mem(d, n, "GS-9001", &f), 1);
+    CHECK_INT(find_mem(d, n, "NOPE", &g), 0);
     om_ced_open(&e, &f, 0);
     CHECK_INT(e.f->ncheats, 4);
     CHECK_INT(e.row, 0);
@@ -280,113 +298,15 @@ static void readonly_and_full(void)
     CHECK_INT(e.dirty, 0);
     memset(&f, 0, sizeof f);
     om_chk_default_master(&f);
-    for (i = 0; i < 64; i++) one_code_cheat(&f, "ONE", 0, 0x06070000u);
+    for (i = 0; i < (int)OM_CH_MAX_CHEATS; i++) one_code_cheat(&f, "ONE", 0, 0x06070000u);
     om_ced_open(&e, &f, 0);
     key(OM_CK_X);
     CHECK_INT(e.msg, OM_CEM_FILEFULL);
     CHECK_INT(e.page, OM_CE_LIST);
-    CHECK_INT(f.ncheats, 64);
+    CHECK_INT(f.ncheats, OM_CH_MAX_CHEATS);
     for (i = 0; i < 20; i++) key(OM_CK_D);
     CHECK_INT(e.row, 20);
     CHECK(e.top <= e.row && e.row < e.top + OM_CE_VIS);    /* the window follows */
-}
-
-static int pak_ok(const uint8_t *d, uint32_t n)
-{   /* the reader's checks plus sorted, unique keys */
-    om_cp_hdr h;
-    uint32_t i, off, len;
-    if (om_cp_header(d, &h) || h.data_end != n || om_crc32(0, d + 64, h.count * OM_CP_ROW) != h.table_crc)
-        return 0;
-    for (i = 0; i < h.count; i++) {
-        const uint8_t *r = d + 64 + i * OM_CP_ROW;
-        if (om_cp_row(&h, r, &off, &len) || om_cp_decode(d + off, len, &g))
-            return 0;
-        if (i && memcmp(r - OM_CP_ROW, r, 16) >= 0)
-            return 0;
-    }
-    return 1;
-}
-
-static void pak_rewrite(const char *path, int all)
-{
-    uint32_t n, m, i, k;
-    om_cp_hdr h;
-    uint8_t *d = th_load(path, &n);
-    CHECK_INT(om_cp_header(d, &h), OM_OK);
-    for (i = 0, k = 0; i < h.count; i++) {
-        char key16[17];
-        memcpy(key16, d + 64 + i * OM_CP_ROW, 16);
-        key16[16] = 0;
-        if (!all && i) break;
-        CHECK_INT(om_cpk_find(d, n, key16, &f), 1);
-        CHECK_INT(om_cpk_put(d, n, key16, &f, 0, out, sizeof out, rec, &m), OM_OK);
-        if (m == n && !memcmp(out, d, n)) k++;
-    }
-    CHECK_INT(k, all ? h.count : 1);                       /* a save that changes nothing: the same bytes */
-    printf("%s: %u of %u keys rewritten byte-identical\n", path, k, all ? h.count : 1);
-    free(d);
-}
-
-static void pak_edits(void)
-{
-    uint32_t n, m, m2;
-    uint8_t *d = th_load(FIX("tiny.cheats.pak"), &n);
-    om_ch_file before;
-    /* T-8113H-50 shares GS-9001's record: toggling it gives it its own and leaves GS-9001's bytes */
-    CHECK_INT(om_cpk_find(d, n, "GS-9001", &before), 1);
-    CHECK_INT(om_cpk_find(d, n, "T-8113H-50", &f), 1);
-    f.cheat[1].flags |= OM_CH_ON;
-    CHECK_INT(om_cpk_put(d, n, "T-8113H-50", &f, 0, out, sizeof out, rec, &m), OM_OK);
-    CHECK(pak_ok(out, m));
-    CHECK_INT(m, n + 104);
-    CHECK_INT(om_cpk_find(out, m, "GS-9001", &g), 1);
-    CHECK(!memcmp(&g, &before, sizeof g));
-    CHECK_INT(om_cpk_find(out, m, "T-8113H-50", &g), 1);
-    CHECK_INT(g.cheat[1].flags & OM_CH_ON, OM_CH_ON);
-    CHECK_INT(om_cpk_find(out, m, "T-8113H", &g), 1);
-    CHECK_INT(g.ncheats, 1);
-    CHECK_INT(om_be32(out + 0x20), 20261117u);             /* the build date is kept */
-    /* toggled back: the PC writer stores identical records once, so the file is the original again */
-    f.cheat[1].flags &= (uint8_t)~OM_CH_ON;
-    CHECK_INT(om_cpk_put(out, m, "T-8113H-50", &f, 0, out2, sizeof out2, rec, &m2), OM_OK);
-    CHECK_INT(m2, n);
-    CHECK(!memcmp(out2, d, n));
-    /* a new key goes in order (first and last), an emptied record goes */
-    memset(&f, 0, sizeof f);
-    om_chk_default_master(&f);
-    one_code_cheat(&f, "NEW", 0, 0x06078A5Cu);
-    CHECK_INT(om_cpk_put(d, n, "AAA", &f, 0, out, sizeof out, rec, &m), OM_OK);
-    CHECK(pak_ok(out, m));
-    CHECK(!memcmp(out + 64, "AAA\0", 4));
-    CHECK_INT(om_cpk_find(out, m, "AAA", &g), 1);
-    CHECK_INT(g.master_addr, OM_CHK_DEF_MASTER);
-    CHECK_INT(om_cpk_put(d, n, "ZZZ", &f, 0, out, sizeof out, rec, &m), OM_OK);
-    CHECK(pak_ok(out, m));
-    CHECK(!memcmp(out + 64 + 3 * OM_CP_ROW, "ZZZ\0", 4));
-    f.ncheats = 0;
-    f.ncodes = 0;
-    CHECK_INT(om_cpk_put(out, m, "ZZZ", &f, 0, out2, sizeof out2, rec, &m2), OM_OK);
-    CHECK_INT(m2, n);
-    CHECK(!memcmp(out2, d, n));
-    /* no file yet: a fresh one with the given date */
-    memset(&f, 0, sizeof f);
-    om_chk_default_master(&f);
-    one_code_cheat(&f, "NEW", 1, 0x06078A5Cu);
-    CHECK_INT(om_cpk_put(NULL, 0, "MK-81045", &f, 20261124u, out, sizeof out, rec, &m), OM_OK);
-    CHECK(pak_ok(out, m));
-    CHECK_INT(om_be32(out + 0x20), 20261124u);
-    CHECK_INT(om_cpk_find(out, m, "MK-81045", &g), 1);
-    CHECK_INT(g.cheat[0].flags, OM_CH_ON);
-    /* too small an output, a damaged input */
-    CHECK_INT(om_cpk_put(d, n, "GS-9001", &before, 0, out, n - 1, rec, &m), OM_E_FULL);
-    {
-        uint8_t *b = th_dup(d, n);
-        b[70] ^= 1;                                        /* the index: its CRC fails */
-        CHECK(om_cpk_find(b, n, "GS-9001", &g) < 0);
-        CHECK(om_cpk_put(b, n, "GS-9001", &before, 0, out, sizeof out, rec, &m) < 0);
-        free(b);
-    }
-    free(d);
 }
 
 /* the list wraps on a fresh press (the last row's Down goes to the top, the first row's Up to the bottom); a held
@@ -395,7 +315,7 @@ static void wraps(void)
 {
     uint32_t n;
     uint8_t *d = th_load(FIX("tiny.cheats.pak"), &n);
-    CHECK_INT(om_cpk_find(d, n, "GS-9001", &f), 1);
+    CHECK_INT(find_mem(d, n, "GS-9001", &f), 1);
     om_ced_open(&e, &f, 0);
     key(OM_CK_U);
     CHECK_INT(e.row, 3);                                   /* Up on the first row: the last */
@@ -408,17 +328,160 @@ static void wraps(void)
     CHECK_INT(e.dirty, 0);
 }
 
+/* version 3: the list shows On / Off, a family "N on >"; A opens its checklist: Up/Down move, the triggers a page,
+ * A ticks within the cap, Left/Right the amount of a ticked one, B back; read only refuses changes; saved and kept */
+static void checklist(void)
+{
+    uint32_t n, m, v;
+    char t[OM_CED_ROW], a[OM_CED_ROW];
+    uint8_t *d = th_load(FIX("tiny.cheats.var.pak"), &n);
+    static uint8_t out[OM_CP_MAX_REC];
+    CHECK_INT(find_mem(d, n, "GS-9010", &f), 1);
+    om_ced_open(&e, &f, 0);
+    om_ced_row_state(&e, 1, t, sizeof t);
+    CHECK_STR(t, "1 on \xE2\x80\xBA");
+    om_ced_row_state(&e, 2, t, sizeof t);
+    CHECK_STR(t, "Off");
+    om_ced_row_state(&e, 5, t, sizeof t);
+    CHECK_STR(t, "On");
+    om_ced_row_text(&e, 1, t, sizeof t);
+    CHECK_STR(t, "PLAYER 1 IS");
+    CHECK_INT(om_ced_left(&e), 30 - 6);
+    key(OM_CK_D);
+    CHECK_INT(om_ced_is_var(&e), 1);
+    key(OM_CK_A);                                                   /* opens, changes nothing */
+    CHECK_INT(e.page, OM_CE_VARS);
+    CHECK_INT(e.cheat, 1);
+    CHECK_INT(e.dirty, 0);
+    om_ced_var_text(&e, 0, t, sizeof t, a, sizeof a);
+    CHECK_STR(t, "[ ] RYU");
+    CHECK_STR(a, "");                                               /* no amounts on this one */
+    om_ced_vars_head(&e, t, sizeof t, a, sizeof a);
+    CHECK_STR(t, "1 on \xC2\xB7 24 codes left");
+    CHECK_STR(a, "1 of 3");
+    key(OM_CK_D);
+    key(OM_CK_D);
+    key(OM_CK_A);                                                   /* SAGAT ticked */
+    CHECK_INT(om_ch_nticked(&f, 1), 2);
+    CHECK_INT(e.dirty, 1);
+    key(OM_CK_D);                                                   /* wraps */
+    CHECK_INT(e.crow, 0);
+    key(OM_CK_B);
+    CHECK_INT(e.page, OM_CE_LIST);
+    om_ced_row_state(&e, 1, t, sizeof t);
+    CHECK_STR(t, "2 on \xE2\x80\xBA");
+    CHECK_INT(om_cp_encode(&f, out, sizeof out, &m), OM_OK);
+    CHECK_INT(om_cp_decode(out, m, &g), OM_OK);
+    CHECK_INT(om_ch_nticked(&g, 1), 2);
+    /* amounts: T-0050G's HAVE ITEMS */
+    CHECK_INT(find_mem(d, n, "T-0050G", &f), 1);
+    om_ced_open(&e, &f, 0);
+    key(OM_CK_A);
+    CHECK_INT(e.page, OM_CE_VARS);
+    om_ced_var_text(&e, 0, t, sizeof t, a, sizeof a);
+    CHECK_STR(t, "[ ] ITEM 0");
+    CHECK_STR(a, "-");                                              /* not ticked */
+    key(OM_CK_R);                                                   /* the amount of an unticked one: nothing */
+    CHECK_INT(e.dirty, 0);
+    key(OM_CK_D);
+    om_ced_var_text(&e, 1, t, sizeof t, a, sizeof a);
+    CHECK_STR(a, "< x 50 >");
+    om_ced_var_text(&e, 4, t, sizeof t, a, sizeof a);
+    CHECK_STR(t, "[x] ITEM 4");
+    CHECK_STR(a, "x 99");
+    key(OM_CK_R);
+    om_ced_var_text(&e, 1, t, sizeof t, a, sizeof a);
+    CHECK_STR(a, "< x 99 >");
+    key(OM_CK_L);
+    key(OM_CK_L);
+    om_ced_var_text(&e, 1, t, sizeof t, a, sizeof a);
+    CHECK_STR(a, "< x 10 >");
+    CHECK_INT(om_ch_code_of(&f, 0, 1, 0).value, 10);
+    CHECK_INT(om_ced_active(&e), 3);                                /* an amount costs no slot */
+    /* paging and the cap: T-0300G's CHARACTER A, 150 one-code variants, 2 ticked */
+    CHECK_INT(find_mem(d, n, "T-0300G", &f), 1);
+    om_ced_open(&e, &f, 0);
+    key(OM_CK_A);
+    key(OM_CK_TR);
+    CHECK_INT(e.crow, OM_CE_VIS);
+    CHECK(e.ctop <= e.crow && e.crow < e.ctop + OM_CE_VIS);
+    key(OM_CK_TL);
+    CHECK_INT(e.crow, 0);
+    key(OM_CK_TL);
+    CHECK_INT(e.crow, 0);
+    for (v = 0; v < 20; v++) key(OM_CK_TR);
+    CHECK_INT(e.crow, 149);
+    e.vpage = 5;                                                    /* the launcher shows 5 rows: a page is 5 */
+    key(OM_CK_TL);
+    CHECK_INT(e.crow, 144);
+    e.vpage = 10;                                                   /* the popup 10 */
+    key(OM_CK_TL);
+    CHECK_INT(e.crow, 134);
+    e.vpage = 0;
+    key(OM_CK_U);
+    for (v = 1; v < 149; v++) { if (!om_ch_ticked(&f, 0, e.crow)) key(OM_CK_A); key(OM_CK_U); }
+    CHECK_INT(om_ced_active(&e), OM_CH_MAX_ACTIVE);
+    CHECK_INT(om_ch_nticked(&f, 0), OM_CH_MAX_ACTIVE);
+    while (om_ch_ticked(&f, 0, e.crow)) key(OM_CK_U);
+    key(OM_CK_A);
+    CHECK_INT(e.msg, OM_CEM_FULL);                                  /* the 31st: refused, with the slots line */
+    CHECK_INT(om_ch_nticked(&f, 0), OM_CH_MAX_ACTIVE);
+    om_ced_slots(&e, t, sizeof t);
+    CHECK_STR(t, "30 - 30 = 0 SLOTS LEFT");
+    /* read only: the checklist opens and moves, A and the amounts refused */
+    CHECK_INT(find_mem(d, n, "T-0050G", &f), 1);
+    om_ced_open(&e, &f, 0);
+    e.ro = 1;
+    key(OM_CK_A);
+    CHECK_INT(e.page, OM_CE_VARS);
+    key(OM_CK_D);
+    key(OM_CK_A);
+    CHECK_INT(e.msg, OM_CEM_READONLY);
+    key(OM_CK_R);
+    CHECK_INT(e.msg, OM_CEM_READONLY);
+    CHECK_INT(om_ch_amount_value(&f, 0, 1), 0x32);
+    free(d);
+}
+
+/* 0.2: a required cheat (OM_CH_REQ) is not the user's to switch: A says why and changes nothing; its state reads "Auto";
+ * the Launch Options count leaves it out (a record with only it shows "None") */
+static void required_row(void)
+{
+    static uint8_t out[OM_CP_MAX_REC];
+    uint32_t m, on = 9, n = 9;
+    char st[24];
+    memset(&f, 0, sizeof f);
+    one_code_cheat(&f, "Required: bypass check", 0, 0x06002EB0u);
+    f.cheat[0].flags = OM_CH_REQ;
+    CHECK_INT(om_cp_encode(&f, out, sizeof out, &m), OM_OK);
+    CHECK_INT(om_cp_count(out, m, &on, &n), OM_OK);
+    CHECK_INT(n, 0);
+    CHECK_INT(on, 0);
+    one_code_cheat(&f, "HP", 1, 0x0604A6CCu);
+    CHECK_INT(om_cp_encode(&f, out, sizeof out, &m), OM_OK);
+    CHECK_INT(om_cp_count(out, m, &on, &n), OM_OK);
+    CHECK_INT(n, 1);
+    CHECK_INT(on, 1);
+    om_ced_open(&e, &f, 0);
+    om_ced_row_state(&e, 0, st, sizeof st);
+    CHECK_STR(st, "Auto");
+    key(OM_CK_A);
+    CHECK_INT(e.msg, OM_CEM_REQ);
+    CHECK_INT(f.cheat[0].flags, OM_CH_REQ);
+    CHECK_INT(e.dirty, 0);
+    CHECK_INT(om_ced_active(&e), 2);                       /* it rides with the on cheat */
+}
+
 int main(void)
 {
     fixture_list();
     wraps();
+    checklist();
     cap_limit();
     add_flow();
     add_code_cap();
     readonly_and_full();
-    pak_rewrite(FIX("tiny.cheats.pak"), 1);
-    pak_rewrite("../../tools/data/cheats/CHEATS.PAK", 1);
-    pak_edits();
+    required_row();
     printf("test_chedit: %d passed, %d failed\n", th_pass, th_fail);
     return th_fail || !th_pass;
 }

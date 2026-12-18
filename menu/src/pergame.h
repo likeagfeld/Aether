@@ -1,5 +1,5 @@
 /* menu/src/pergame.h -- PERGAME.INI, the remembered per-game choices (contract/SPEC.md §5.14): one [<game id>]
- * section per game (gameid.h), keys title / loader / saves / slot / cheats / igr, all optional (missing = the global
+ * section per game (gameid.h), keys title / loader / saves / slot / cheats / igr / disc, all optional (missing = the global
  * setting). Pure text transforms: put / del build the whole new file in the caller's buffer and never touch the old
  * text, so a failed call leaves nothing half-written (the SD replace itself is the caller's, Task 21 / Task 18).
  * The same rules are implemented for the PC by tools/omsat/pergame.py. BSD-3-Clause. */
@@ -16,6 +16,12 @@ typedef struct {
     uint8_t loader;               /* OM_LDR_* (settings.h); OM_LDR_AUTO = no choice */
     uint8_t saves, cheats, igr;   /* OM_PG_* */
     uint8_t slot;                 /* 0..9, OM_PG_SLOT_ASK */
+    uint8_t disc;                 /* 2026-11-27, a multi-disc game's disc to start: disc number << 4 | its image
+                                   * (0 the primary, 1.. the others in LIBRARY.IDX order); 0 = no choice (disc 1).
+                                   * disc=<n> or disc=<n><a..o> ("2", "1a") */
+    uint8_t cheat_trip;           /* 0.2, cheat_trip=1: the cheats stopped in the game's last run (the guard found their
+                                   * block overwritten, igrstub.c); Launch Options says so until the cheats are saved
+                                   * again. Absent / 0: none */
 } om_pergame;
 #define OM_PERGAME_MAX_BYTES 16384u   /* Task 15 ruling carried to Task 18: two copies fit OM_LW_STAGE */
 #define OM_PERGAME_MAX_SECTIONS 512u

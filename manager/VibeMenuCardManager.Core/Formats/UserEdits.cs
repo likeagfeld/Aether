@@ -33,7 +33,7 @@ public sealed class UserEditRecord
 public static class UserEdits
 {
     public const int MaxBytes = 16_384;
-    /// <summary>The whole file (this section plus MatchOverrides' [MATCH] section): menu never reads it, so this is
+    /// <summary>The whole file (this section plus MatchOverrides' [MATCH] and DiscSetOverrides' [DISCSETS] sections): menu never reads it, so this is
     /// generous -- about 2,700 "path=key" match-override lines' worth.</summary>
     public const int CombinedMaxBytes = 65_536;
 
@@ -48,7 +48,7 @@ public static class UserEdits
             if (line[0] == '[' && line.EndsWith(']'))
             {
                 string key = line[1..^1].Trim();
-                if (key == "" || key == MatchOverrides.SectionName) { cur = null; continue; }   // [MATCH] is reserved
+                if (key == "" || key == MatchOverrides.SectionName || key == DiscSetOverrides.SectionName) { cur = null; continue; }   // [MATCH], [DISCSETS] are reserved
                 cur = o.TryGetValue(key, out var existing) ? existing : o[key] = new UserEditRecord();
                 continue;
             }
