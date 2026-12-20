@@ -149,5 +149,25 @@ int main(void)
     CHECK_INT(om_cwx_plan_make(ip, sizeof ip, 40, 16, &p), OM_CWX_E_HEADER);
     CHECK_STR(om_cwx_strerror(OM_CWX_E_SIZE), "CWX: program does not fit in work RAM");
     CHECK(om_cwx_strerror(-1) == NULL);
+    {   /* the return's warm entry: SYS_INIT of Aether's own IP (maker, our AIP stub to the 1st Read), no other IP */
+        static uint8_t w[0x1000];
+        static const uint8_t aip[12] = { 0xD0, 0x01, 0x40, 0x2B, 0x00, 0x09, 0x00, 0x09, 0x06, 0x00, 0x40, 0x00 };
+        memset(w, 0, sizeof w);
+        memcpy(w, "SEGA SEGASATURN SEGA TP OMSAT   ", 32);
+        w[0xF0] = 0x06; w[0xF2] = 0x40;
+        w[0xE80] = 0xD7;
+        memcpy(w + 0xF00, aip, sizeof aip);
+        CHECK_INT(om_cwx_warm_entry(w, sizeof w), 0x06002E80);
+        w[0x14] = 'X';                                        /* another maker: a game's IP boots the ordinary way */
+        CHECK_INT(om_cwx_warm_entry(w, sizeof w), 0);
+        w[0x14] = ' ';
+        w[0xF0A] = 0x50;                                      /* the stub does not jump to the 1st Read address */
+        CHECK_INT(om_cwx_warm_entry(w, sizeof w), 0);
+        w[0xF0A] = 0x40;
+        w[0xE80] = 0;                                         /* no SYS_INIT where it should be */
+        CHECK_INT(om_cwx_warm_entry(w, sizeof w), 0);
+        w[0xE80] = 0xD7;
+        CHECK_INT(om_cwx_warm_entry(w, 0xF00), 0);            /* a short read */
+    }
     return th_done("test_cwx");
 }

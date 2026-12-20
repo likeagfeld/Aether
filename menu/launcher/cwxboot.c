@@ -2,6 +2,7 @@
 #include <string.h>
 #include "cdblk.h"
 #include "cwxboot.h"
+#include "omlayout.h"
 #include "cwxplan.h"
 #include "igr.h"
 #include "isodir.h"
@@ -14,7 +15,9 @@ void om_boot_handover(void);                       /* lseq.c */
 extern char __cwx_tail_start[], __cwx_tail_end[], __cwx_tail_lma[], __cwx_img[];
 extern char __igr_stub_start[], __igr_stub_end[], __igr_stub_lma[];
 extern char __igr_guard_start[], __igr_guard_end[], __igr_guard_lma[];
-extern uint32_t __cwx_par[3];
+extern uint32_t __cwx_par[3], __cwx_ip[1];
+int om_cwx_warm;                       /* the return: enter Aether's IP at SYS_INIT, or fail (lseq.c boots through the BIOS) */
+static uint32_t s_entry;
 extern om_cwx_res __cwx_res;
 extern uint32_t __cwx_cell;
 extern uint32_t __cwx_chk[5];                     /* cwxtail.c: {dst, len, sum, master, trapa} */
@@ -130,6 +133,11 @@ static void __attribute__((noreturn)) handoff(const om_cwx_plan *p, int arm, con
     V1(0x0C) = 0;                                               /* ENDR: end any drawing */
     zero16(0x25C80000u, 0x40000u);                              /* VDP1 frame buffer */
     memcpy(__cwx_tail_start, __cwx_tail_lma, (size_t)(__cwx_tail_end - __cwx_tail_start));
+    if (s_entry) {                                              /* the warm return: the entry, and the menu's mark */
+        __cwx_ip[0] = s_entry;
+        *(volatile uint32_t *)OM_WARM_MARK = OM_WARM_MAGIC;
+        *(volatile uint32_t *)(OM_WARM_MARK + 4u) = ~OM_WARM_MAGIC;
+    }
     __cwx_par[0] = p->exec;
     __cwx_par[1] = p->data;
     __cwx_par[2] = (p->size + 3u) & ~3u;
@@ -173,6 +181,11 @@ int om_cwx_boot(om_boot_trace *tr, int igr, om_chk_plan *chk)
     memcpy(tr->head, ip, sizeof tr->head);
     if ((rc = om_cwx_header(ip)) != 0)
         goto out;
+    s_entry = om_cwx_warm ? om_cwx_warm_entry(ip, 16u * SECT) : 0;
+    if (om_cwx_warm && !s_entry) {
+        rc = OM_CWX_E_ADDR;
+        goto out;
+    }
     if ((rc = om_cd_read((uint8_t *)s_sec, 150 + (int32_t)OM_ISO_PVD_LBA, 1)) < 0
         || (rc = om_iso_root((const uint8_t *)s_sec, &rlba, &rsize)) < 0
         || (rc = om_cd_read((uint8_t *)s_sec, 150 + (int32_t)rlba, 1)) < 0

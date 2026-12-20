@@ -153,6 +153,7 @@ static void sd_gap(void)
 #define NL_COMREG (*(volatile uint8_t *)0x2010001Fu)
 #define NL_UART(r) (*(volatile uint8_t *)(0x25895001u + 4u * (r)))   /* saturn-io's window 0x25895001, stride 4 */
 static uint8_t s_nl_kept;                           /* a call a game left up at boot: no intro (om_nl_kept_call) */
+static uint8_t s_warm;                              /* the launcher's warm return: no intro, no folder check, no hold */
 static void netlink_on(void)
 {
     uint32_t i, k, n;
@@ -171,6 +172,11 @@ void ss_main(void)
 {
     char sum[3][41];
     int rc, i;
+    {   /* read once, before the snapshot overwrites it */
+        volatile uint32_t *m = (volatile uint32_t *)OM_WARM_MARK;
+        s_warm = (uint8_t)om_warm_mark(m[0], m[1]);
+        m[0] = 0;
+    }
     snapshot_vdp1();
     netlink_on();
     slInitSystem(TV_320x224, om_tex, 1);
@@ -202,7 +208,7 @@ void ss_main(void)
         om_istl_set_logo((const uint8_t *)OM_CT(OM_LW_BIGLOGO), blg.len, blg.rc);
         om_logo_footer(blg.rc ? NULL : (const uint8_t *)OM_CT(OM_LW_BIGLOGO), blg.len);
         /* the intro's frame counter: the fake build with FAKESCRIPT.DIAG only (Task 13d's toggle) */
-        if (s_nl_kept) om_bootplay_skip();            /* a call kept for the room: on to it (the 4.0 s loading
+        if (s_nl_kept || s_warm) om_bootplay_skip();            /* a call kept for the room: on to it (the 4.0 s loading
                                                        * screen after it is unchanged) */
         om_bootplay((uint8_t *)&s_work, (uint32_t)sizeof s_work, om_boot_diag());
         om_bootplay_fail_line(line);                          /* named, non-fatal: the menu boots without the intro */
@@ -271,8 +277,8 @@ void ss_main(void)
         char b[32];
         uint32_t n;
         int clr;
-        om_card_return = !om_sd_read_all("/aether/ONLINE.INI", b, sizeof b, &n) &&
-                         om_onboot(b, n, 1, 0, &clr) == OM_OB_BACK;
+        om_card_return = s_warm || (!om_sd_read_all("/aether/ONLINE.INI", b, sizeof b, &n) &&
+                                    om_onboot(b, n, 1, 0, &clr) == OM_OB_BACK);
         if (om_card_return) om_istl_quick();
     }
     om_boot_step_begin(OM_BT_LIBRARY);

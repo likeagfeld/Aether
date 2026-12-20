@@ -30,6 +30,11 @@ int om_cwx_header(const uint8_t *ip);                                           
 int om_cwx_first(const uint8_t *dir, uint32_t len, uint32_t *lba, uint32_t *size);    /* 0 or OM_CWX_E_FIRST */
 /* ip: the disc's first ip_len bytes (the launcher reads 16 sectors, 8000H); the IP's used bytes are looked for in the
  * first min(ip_len, IP size) of them */
+/* Aether's own IP (sbuild.py build_ip: SYS_SEC, four area codes, SYS_INIT, our AIP stub): the address of SYS_INIT, where
+ * a return enters past the security code's licence screen; 0 for any other IP (the caller boots it the ordinary way). */
+#define OM_CWX_WARM_INIT 0xE80u
+#define OM_CWX_WARM_AIP  0xF00u
+uint32_t om_cwx_warm_entry(const uint8_t *ip, uint32_t ip_len);
 int om_cwx_plan_make(const uint8_t *ip, uint32_t ip_len, uint32_t lba, uint32_t size, om_cwx_plan *p);
 const char *om_cwx_strerror(int rc);   /* "CWX: ..." for the codes above, NULL for any other */
 #endif

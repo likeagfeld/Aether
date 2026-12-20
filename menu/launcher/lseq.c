@@ -5,6 +5,7 @@
 #include "cdparse.h"
 #include "handoff.h"
 #include "jhboot.h"
+#include "relaunch.h"
 #include "cdblk.h"
 #include "lseq.h"
 #include "lvec.h"
@@ -233,6 +234,8 @@ static int fail(om_lerr *e, int s, int rc, const char *what, const char *detail)
     e->step = s; e->rc = rc; e->what = what; e->detail = detail;
     return rc ? rc : -1;
 }
+
+static void resd_say(const char *what, int rc) { (void)rc; notice(what, 0, 15); }
 
 static int z_held(void)
 {   /* one pad field (up to 3 if a read found no window): the press already held when step 1 appears */
@@ -613,7 +616,15 @@ int om_run_launch(const om_handoff *h, om_lerr *e)
         rc = l1_fail9();
     else
 #endif
-    if (cwx)
+    if (cwx && (h->flags & OM_LSEQ_RETURN)) {                      /* the return: the warm entry, else the BIOS boot */
+        (void)om_ret_boot_resdisa(1, om_ret_resd(), om_smpc_cmd_b, resd_say);
+        om_cwx_warm = 1;
+        (void)om_cwx_boot(&tr, 0, 0);
+        om_cwx_warm = 0;
+        cwx = 0;
+        om_txt_display(0);
+        rc = om_boot_disc(region, &tr, igr, 0, 1);
+    } else if (cwx)
         rc = om_cwx_boot(&tr, igr, s_chk.status == OM_CHS_ARMED ? &s_chk : 0);                                /* returns only on failure (cwxboot.h) */
     else
         rc = om_boot_disc(region, &tr, igr, s_chk.status == OM_CHS_ARMED ? &s_chk : 0,

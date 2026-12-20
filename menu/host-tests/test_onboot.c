@@ -29,5 +29,11 @@ int main(void)
     CHECK_INT(boot("at_start=0\npop_all=0\n", 1, &clear), OM_OB_AUTO);
     CHECK_INT(boot("at_start", 0, &clear), OM_OB_NONE);                        /* short or garbled: nothing */
     CHECK_INT(boot("xxxxxxxxx1\n", 0, &clear), OM_OB_AUTO);                    /* byte 9, as the boot always read it */
+    /* the warm return's mark: the magic and its complement, nothing else (zeroed or 0xFF RAM, half a mark) */
+    CHECK_INT(om_warm_mark(0x4F4D5752u, ~0x4F4D5752u), 1);
+    CHECK_INT(om_warm_mark(0, 0), 0);
+    CHECK_INT(om_warm_mark(0xFFFFFFFFu, 0xFFFFFFFFu), 0);
+    CHECK_INT(om_warm_mark(0x4F4D5752u, 0), 0);
+    CHECK_INT(om_warm_mark(0x4F4D5752u, 0x4F4D5752u), 0);
     return th_done("test_onboot");
 }

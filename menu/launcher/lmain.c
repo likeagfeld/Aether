@@ -206,13 +206,18 @@ static int rl_mode(void) { return s_mode(s_api); }
 static const char s_empty[4] __attribute__((aligned(4))) = "", s_root[4] __attribute__((aligned(4))) = "/";
 static int rl_emu_off(void) { return s_emulate(s_empty); }    /* 4-aligned, as buffer_xfer wants */
 static int rl_chdir(void) { return s_chdir(s_root); }
+#ifndef OM_RET_WARM
+#define OM_RET_WARM 0
+#endif
 static om_handoff s_menu;                                     /* the menu disc's block: exit A's way back */
 static uint32_t s_rl_flags;                                   /* OM_LSEQ_RETURN / _TRIP after an in-game reset */
 static int rl_run(const char *image)
 {
     om_launch_opts o;
     memset(&o, 0, sizeof o);
-    o.loader = OM_LDR_JHL;                                    /* the menu disc: the BIOS boot, as before Task 17 */
+    /* OM_RET_WARM (off): the return enters the menu disc past its licence screen (lseq.c). Off: a direct-boot launch from
+     * a menu entered that way hung on the emulator (see the commit); the BIOS boot, as before. */
+    o.loader = (OM_RET_WARM && (s_rl_flags & OM_LSEQ_RETURN)) ? OM_LDR_CWX : OM_LDR_JHL;
     o.igr = 1;
     om_handoff_fill2(&s_menu, "/", image, s_area, s_rl_flags, &o);
     return om_run_launch(&s_menu, s_rl_err);                    /* returns only on failure */
