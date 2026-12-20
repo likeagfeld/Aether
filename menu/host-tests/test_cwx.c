@@ -169,5 +169,13 @@ int main(void)
         w[0xE80] = 0xD7;
         CHECK_INT(om_cwx_warm_entry(w, 0xF00), 0);            /* a short read */
     }
+    {   /* the warm entry clears the BIOS semaphores and nothing around them */
+        static uint8_t hw[0x1000];
+        uint32_t i, bad = 0;
+        memset(hw, 0x80, sizeof hw);
+        om_cwx_warm_clean(hw);
+        for (i = 0; i < sizeof hw; i++) bad += hw[i] != (i >= 0xB00u && i < 0xC00u ? 0 : 0x80);
+        CHECK_INT(bad, 0);
+    }
     return th_done("test_cwx");
 }

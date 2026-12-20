@@ -35,6 +35,11 @@ int om_cwx_first(const uint8_t *dir, uint32_t len, uint32_t *lba, uint32_t *size
 #define OM_CWX_WARM_INIT 0xE80u
 #define OM_CWX_WARM_AIP  0xF00u
 uint32_t om_cwx_warm_entry(const uint8_t *ip, uint32_t ip_len);
+/* What a BIOS boot resets and the warm entry must: the BIOS semaphores (SYS_TASSEM's bytes at 0x06000B00 + n). The game
+ * we left may hold one, and a game booted directly afterwards then waits on it for ever. hw: High Work RAM's base. */
+#define OM_BIOS_SEM   0xB00u
+#define OM_BIOS_SEM_N 0x100u
+void om_cwx_warm_clean(uint8_t *hw);
 int om_cwx_plan_make(const uint8_t *ip, uint32_t ip_len, uint32_t lba, uint32_t size, om_cwx_plan *p);
 const char *om_cwx_strerror(int rc);   /* "CWX: ..." for the codes above, NULL for any other */
 #endif

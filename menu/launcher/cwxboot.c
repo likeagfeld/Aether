@@ -135,6 +135,7 @@ static void __attribute__((noreturn)) handoff(const om_cwx_plan *p, int arm, con
     memcpy(__cwx_tail_start, __cwx_tail_lma, (size_t)(__cwx_tail_end - __cwx_tail_start));
     if (s_entry) {                                              /* the warm return: the entry, and the menu's mark */
         __cwx_ip[0] = s_entry;
+        om_cwx_warm_clean((uint8_t *)0x06000000u);
         *(volatile uint32_t *)OM_WARM_MARK = OM_WARM_MAGIC;
         *(volatile uint32_t *)(OM_WARM_MARK + 4u) = ~OM_WARM_MAGIC;
     }

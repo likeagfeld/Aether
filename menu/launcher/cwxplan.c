@@ -94,6 +94,11 @@ uint32_t om_cwx_warm_entry(const uint8_t *ip, uint32_t ip_len)
     return OM_CWX_IP + OM_CWX_WARM_INIT;
 }
 
+void om_cwx_warm_clean(uint8_t *hw)
+{
+    memset(hw + OM_BIOS_SEM, 0, OM_BIOS_SEM_N);
+}
+
 const char *om_cwx_strerror(int rc)
 {
     switch (rc) {
