@@ -22,10 +22,10 @@
 #define OM_IGR_GUARD        0x060003C0u
 #define OM_IGR_GUARD_END    0x06000400u
 #define OM_IGR_SEAL         0xFFFFFFA5u   /* not 0 and not -1, so a zero- or 0xFF-filled home never passes */
-/* TEMPORARY diagnostic (R11 #20 2026-12-12, proposal B; remove once the return hang is understood): the stub paints the
- * back screen per stage, so a stuck screen names it. 0 = black throughout, as before. */
+/* Diagnostic build only (-DOM_IGR_STAGE_COLOURS=1, R11 #20 2026-12-12): the stub paints the back screen per stage, so a
+ * stuck screen names it. 0, the default: black throughout. */
 #ifndef OM_IGR_STAGE_COLOURS
-#define OM_IGR_STAGE_COLOURS 1
+#define OM_IGR_STAGE_COLOURS 0
 #endif
 #define OM_IGR_COL_CD       0x001Fu       /* red: the CD block quiesced (from screen()) */
 #define OM_IGR_COL_SAT      0xFF80u       /* light blue: the Satiator commands (auth, emulation stop, disc gone) */

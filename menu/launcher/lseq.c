@@ -165,9 +165,11 @@ static void gap_rest(void)
     om_lgap();
 }
 
+static uint8_t s_quiet;                                           /* the return: no step or timing lines, failures only */
 static void step(int n, const char *what)
 {
     s_step = n;
+    if (s_quiet) return;
     if (om_lg_on) {
         om_ls_line(0, k_say[n < 10 ? n : 9], om_lg_c.txt);
         pace();
@@ -344,7 +346,7 @@ static char *put_dec(char *o, uint32_t v)
 static void swap_time(const om_pgs_result *r)
 {
     char l[48], *o = l;
-    if (!r->t_ms && !r->t_root_us && !r->t_rel_us) return;
+    if (s_quiet || (!r->t_ms && !r->t_root_us && !r->t_rel_us)) return;
     memcpy(o, "SWAP ", 5); o = put_dec(o + 5, r->t_ms);
     memcpy(o, "MS ROOT ", 8); o = put_dec(o + 8, r->t_root_us);
     memcpy(o, "US REL ", 7); o = put_dec(o + 7, r->t_rel_us);
@@ -467,6 +469,7 @@ int om_run_launch(const om_handoff *h, om_lerr *e)
     uint8_t area = h->area_code;
     int rc, test = (h->flags & OM_HO_TEST_NO_SATIATOR) != 0, igr = h->igr != 0, cwx = h->loader == OM_LDR_CWX;
     memset(e, 0, sizeof *e);
+    s_quiet = (h->flags & OM_LSEQ_RETURN) != 0;
     om_orb_armed = 0;
 #ifdef OM_L1_HARNESS
     om_l1g_pre();
@@ -516,7 +519,7 @@ int om_run_launch(const om_handoff *h, om_lerr *e)
             static char l[48];
             om_igrd_record(h, s_desc, s_chk.status == OM_CHS_ARMED, gap_beat, l, sizeof l);
             if (om_lg_on) om_ls_line(3, l, om_lg_c.dim);
-            else om_txt_puts(0, 24, l, 0);
+            else if (!s_quiet) om_txt_puts(0, 24, l, 0);
         }
     }
 #ifdef OM_L1_HARNESS
@@ -601,7 +604,7 @@ int om_run_launch(const om_handoff *h, om_lerr *e)
     om_lui_ok = 0;                                                 /* .lui is gone from here on (lgfx.h) */
     step(9, cwx ? "boot (CWX)" : "boot (JHL)");                    /* M6 Task 17 */
     om_igr_set_area(area);                                         /* the in-game reset's return (igr.h) */
-    if (!om_lg_used)                                               /* else the eye's last frame stays up */
+    if (!om_lg_used && !s_quiet)                                   /* else the eye's last frame stays up */
         om_txt_puts(0, 13, igr ? "IN GAME RESET: ON" : "IN GAME RESET: OFF", igr ? 1 : 0);   /* M6 Task 20a */
     if (!cwx)
         om_txt_display(0);
