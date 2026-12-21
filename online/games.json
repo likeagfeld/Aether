@@ -1,8 +1,8 @@
 {
   "schema": 2,
   "switchboard": {
-    "version": "261214",
-    "commit": "23dca05"
+    "version": "261221",
+    "commit": "66812f9"
   },
   "discs": [
     {
@@ -18,7 +18,7 @@
         "image": "Virtual-On for SegaNet (Japan)",
         "track01_md5": "9a7754533f9ff9fe8715b0e57655a04e"
       },
-      "track01_md5": "a3fb3b75438b7d7bee9129257c3344aa"
+      "track01_md5": "cc04acdd12164262e623cfdae4f14319"
     },
     {
       "disc": "SBDAY",
@@ -48,7 +48,7 @@
         "image": "Puzzle Bobble 3 for SegaNet (Japan)",
         "track01_md5": "bcb5eaa2fa33c83582e711bb05f67b14"
       },
-      "track01_md5": "7c1aad1c5cc70ce4bef8242810e6772f"
+      "track01_md5": "937b504585ef37e77914aa216247327a"
     },
     {
       "disc": "SBWWS",
@@ -63,7 +63,7 @@
         "image": "Sega Worldwide Soccer 98 (Japan)",
         "track01_md5": "764ac185df0074cf9e38235f1a0d7505"
       },
-      "track01_md5": "482a171723fa7eb978c57027e1cf532f"
+      "track01_md5": "7437006df955c8f7e9229e89d5a92b68"
     },
     {
       "disc": "SBTUSK",
@@ -78,7 +78,7 @@
         "image": "Shadows of the Tusk (Japan)",
         "track01_md5": "f474b0c3418a7516a77ad05ab7ee6ba2"
       },
-      "track01_md5": "14ceb38b43fb7e93083b6f2180c3a6ef"
+      "track01_md5": "379e8df06f1e2ddf26a2e85320bf2784"
     },
     {
       "disc": "SBRALJ",
@@ -138,11 +138,11 @@
         "image": "Puyo Puyo Sun for SegaNet (Japan)",
         "track01_md5": "9e6bf1712a802ead8d2d1d87cbe37a5d"
       },
-      "track01_md5": "0b2c7afe39ec75f2f01a7895887bc1fe"
+      "track01_md5": "1b48664981b7173a0f1d5c53e5822dad"
     },
     {
       "disc": "SBBOMB",
-      "match_id": "20EB4DDD",
+      "match_id": "E55E455D",
       "name": "Saturn Bomberman (Aether)",
       "disc_title": "SATURN BOMBERMAN",
       "method": "lockstep",
@@ -153,11 +153,11 @@
         "image": "Saturn Bomberman (USA) (1S), Redump",
         "track01_md5": "b0911243c1b96bdab6ecb5a641e81b4b"
       },
-      "track01_md5": "6c908f887a23256257108b1e5a48ddad"
+      "track01_md5": "27a679243dea54835fd25a321be1582c"
     },
     {
       "disc": "SBGH",
-      "match_id": "E7558C56",
+      "match_id": "DADF336C",
       "name": "Guardian Heroes (Aether)",
       "disc_title": "GUARDIAN HEROES",
       "method": "lockstep",
@@ -168,11 +168,11 @@
         "image": "Guardian Heroes (USA), Redump",
         "track01_md5": "bfd0671f56d4580627f3a607cf1044a8"
       },
-      "track01_md5": "e63914ffc595e8a5a2f34507b96b6656"
+      "track01_md5": "0bdc46e0c22f3c00e3a4262cba7d3dfc"
     },
     {
       "disc": "SBMEGA",
-      "match_id": "99C1ECA1",
+      "match_id": "7F0954BB",
       "name": "Fighters Megamix (Aether)",
       "disc_title": "FIGHTERS MEGAMIX",
       "method": "lockstep",
@@ -183,11 +183,11 @@
         "image": "Fighters Megamix (USA) (RE), Redump",
         "track01_md5": "ce4bfcd83a6efdba045d0ced146b9fa4"
       },
-      "track01_md5": "1fbecd8def62703c2c4ed6d8f91ee6ae"
+      "track01_md5": "7d0a2282c12c91904681d59f13824f37"
     },
     {
       "disc": "SBDHL",
-      "match_id": "FE60B651",
+      "match_id": "A18DD9A0",
       "name": "Die Hard Arcade (Aether)",
       "disc_title": "DIE HARD ARCADE",
       "method": "lockstep",
@@ -198,11 +198,11 @@
         "image": "Die Hard Arcade (USA), retail",
         "track01_md5": "cf92e7e4283e4b00a74855d5ec98a35f"
       },
-      "track01_md5": "c0f64ab179c770ca542786eff5a77306"
+      "track01_md5": "a69129763f3370f16549cbc667b16f38"
     },
     {
       "disc": "SBTANK",
-      "match_id": "F3088D4F",
+      "match_id": "0D4305F8",
       "name": "Death Tank Zwei (Aether)",
       "disc_title": "DEATH TANK ZWEI",
       "method": "lockstep",
@@ -213,11 +213,11 @@
         "image": "Duke Nukem 3D (USA) (Death Tank Zwei)",
         "track01_md5": "653f4d65c053e2f5b44ab1bd09ceb69a"
       },
-      "track01_md5": "a6a42265abdf1c5154853a3df2e1e72d"
+      "track01_md5": "7bcb8c7f72c0acfa30a1547c81f3ac5a"
     },
     {
       "disc": "SBRSG",
-      "match_id": "D9B290D9",
+      "match_id": "2F485194",
       "name": "Radiant Silvergun (Aether)",
       "disc_title": "RADIANT SILVERGUN",
       "method": "lockstep",
@@ -228,11 +228,11 @@
         "image": "Radiant Silvergun (Japan), retail",
         "track01_md5": "86a11ab20e5f78ee4244cadda558cc25"
       },
-      "track01_md5": "6329f65298b71f3b9e47f218723ec94c"
+      "track01_md5": "5cf0a7ce4a45a6f1072cbce175da70f4"
     },
     {
       "disc": "SBWH4",
-      "match_id": "5AD43FB7",
+      "match_id": "7CF192AF",
       "name": "Winter Heat (Aether)",
       "disc_title": "WINTER HEAT",
       "method": "lockstep",
@@ -244,11 +244,11 @@
         "image": "Winter Heat (USA), retail",
         "track01_md5": "3a10f37b8fec880a0981868242809b28"
       },
-      "track01_md5": "c6fecb91bbd2845735db718aedd471ed"
+      "track01_md5": "6a3fc33cde21c25399c148cc03396ff6"
     },
     {
       "disc": "SBKER4",
-      "match_id": "C1D6678E",
+      "match_id": "CBA4B7E8",
       "name": "Keriotosse (Aether)",
       "disc_title": "KERIOTOSSE",
       "method": "lockstep",
@@ -259,11 +259,11 @@
         "image": "Keriotosse! (Japan), Redump",
         "track01_md5": "dbad4a2f0025e096b9b1033c0fe44d8e"
       },
-      "track01_md5": "e74be6efd2de94b6b076580d27327ae1"
+      "track01_md5": "d395c712670ff88843fe968b97026452"
     },
     {
       "disc": "SBGAREG",
-      "match_id": "3E7A892F",
+      "match_id": "68829BD4",
       "name": "Battle Garegga (Aether)",
       "disc_title": "BATTLE GAREGGA",
       "method": "lockstep",
@@ -274,11 +274,11 @@
         "image": "Battle Garegga (Japan), Redump",
         "track01_md5": "b0c6d96fe425ac8468f9ea0eff44143d"
       },
-      "track01_md5": "8b3d1f11cbe425b5e77b2117629a2c28"
+      "track01_md5": "2662732c39d3fb942cb3a5294bf03fb6"
     },
     {
       "disc": "SBGFORCE",
-      "match_id": "0630E1E1",
+      "match_id": "58FBEE40",
       "name": "Guardian Force (Aether)",
       "disc_title": "GUARDIAN FORCE",
       "method": "lockstep",
@@ -289,11 +289,11 @@
         "image": "Guardian Force (Japan), Redump",
         "track01_md5": "bcfc800d2697f324f4092d0f3c0b1286"
       },
-      "track01_md5": "4a864eef3d7a066b1382bd03aca0f379"
+      "track01_md5": "61f4cc762eea3a5ec5229349431211b5"
     },
     {
       "disc": "SBDDP",
-      "match_id": "A278D664",
+      "match_id": "C3526ED5",
       "name": "DoDonPachi (Aether)",
       "disc_title": "DODONPACHI",
       "method": "lockstep",
@@ -304,11 +304,11 @@
         "image": "DoDonPachi (Japan), Redump",
         "track01_md5": "52a1db1f0a2f60b8dc19e96a0ef39203"
       },
-      "track01_md5": "6035df998c0f5eb64ec07d2dfbd6f534"
+      "track01_md5": "d25c55e615b440bc5597c64fcf19fe49"
     },
     {
       "disc": "SBFV",
-      "match_id": "0C542E8C",
+      "match_id": "F9E61558",
       "name": "Fighting Vipers (Aether)",
       "disc_title": "FIGHTING VIPERS",
       "method": "lockstep",
@@ -319,11 +319,11 @@
         "image": "Fighting Vipers (USA) (6S), Redump",
         "track01_md5": "34aa336b0a11b0b29c54ef4e9573c814"
       },
-      "track01_md5": "6695b3f7ecc6257e9ed6d4dbb4641421"
+      "track01_md5": "8c40e5738aab3334aa9b9f3108818528"
     },
     {
       "disc": "SBVF2",
-      "match_id": "6D6A0788",
+      "match_id": "5ADBBDFC",
       "name": "Virtua Fighter 2 (Aether)",
       "disc_title": "VIRTUA FIGHTER 2",
       "method": "lockstep",
@@ -334,11 +334,11 @@
         "image": "Virtua Fighter 2 (USA) (RE), Redump",
         "track01_md5": "59931fdb3d121315268ca2a6348ad8d6"
       },
-      "track01_md5": "2728314e6a969e93bd00505c3addddb2"
+      "track01_md5": "00abdbb1293090004274d03f4978627e"
     },
     {
       "disc": "SBFPS",
-      "match_id": "427EBFAF",
+      "match_id": "80D7C191",
       "name": "Fire Pro Wrestling S (Aether)",
       "disc_title": "FIRE PRO WRESTLING S",
       "method": "lockstep",
@@ -349,11 +349,11 @@
         "image": "Fire Prowrestling S - 6Men Scramble (Japan) (2M), Redump",
         "track01_md5": "737e83c03bb52f42a2d1e734cda1117b"
       },
-      "track01_md5": "391a3c08e4a49b6fd77e79529d034fe0"
+      "track01_md5": "26cd508efec20724915185c51a128a64"
     },
     {
       "disc": "SBTDD3",
-      "match_id": "9CC23CB8",
+      "match_id": "A9F6DEF5",
       "name": "Three Dirty Dwarves (Aether)",
       "disc_title": "THREE DIRTY DWARVES",
       "method": "lockstep",
@@ -364,11 +364,11 @@
         "image": "Three Dirty Dwarves (USA), Redump",
         "track01_md5": "14aad12cee42a5d1119cf3c8560e7d3a"
       },
-      "track01_md5": "dbf35d65411553125d3185bb7c83521b"
+      "track01_md5": "9ea06a701e9a8db8b2bdad7bf39fad2a"
     },
     {
       "disc": "SBOASIS",
-      "match_id": "E4225CD8",
+      "match_id": "6CF78591",
       "name": "The Legend of Oasis (Aether)",
       "disc_title": "THE LEGEND OF OASIS",
       "method": "lockstep",
@@ -379,11 +379,11 @@
         "image": "Legend of Oasis, The (USA), Redump",
         "track01_md5": "eb0ba70a984d74fceec62f35b26e999d"
       },
-      "track01_md5": "24144489fa702eb4cb2457eae0747195"
+      "track01_md5": "04567f6aec892244cfb58f73128e3138"
     },
     {
       "disc": "SBCHO",
-      "match_id": "11659EE9",
+      "match_id": "B859CF10",
       "name": "Cho Aniki (Aether)",
       "disc_title": "CHO ANIKI",
       "method": "lockstep",
@@ -394,11 +394,11 @@
         "image": "Chou Aniki - Kyuukyoku... Otoko no Gyakushuu (Japan), Redump",
         "track01_md5": "4cfc765d24e06db5872f599c05d7d7bd"
       },
-      "track01_md5": "c9e0b442a32467b14a5b0270dae1e171"
+      "track01_md5": "105a148a73fcffb87c7746d3fe8ce740"
     },
     {
       "disc": "SBCOTTON",
-      "match_id": "1CD04323",
+      "match_id": "69DDBB6B",
       "name": "Cotton Boomerang (Aether)",
       "disc_title": "COTTON BOOMERANG",
       "method": "lockstep",
@@ -409,11 +409,11 @@
         "image": "Magical Night Dreams - Cotton Boomerang (Japan), Redump",
         "track01_md5": "b84b0a35d3e4dec786862cb12e7a36bd"
       },
-      "track01_md5": "8fb86e5a390899702be5d664d2003715"
+      "track01_md5": "aea5e332d3add7c0a29f2d23f5c4f425"
     },
     {
       "disc": "SBSFA",
-      "match_id": "E074E35A",
+      "match_id": "771969F1",
       "name": "Street Fighter Alpha (Aether)",
       "disc_title": "STREET FIGHTER ALPHA",
       "method": "lockstep",
@@ -424,11 +424,11 @@
         "image": "Street Fighter Alpha - Warriors' Dreams (USA), Redump",
         "track01_md5": "bdc3ac318f0b249b07399d7a7c4eeea4"
       },
-      "track01_md5": "7c1f37437c97c79ac8c65eb0ea5603f5"
+      "track01_md5": "c34eaab3794577b88dd6a61209c7f913"
     },
     {
       "disc": "SBBLAST",
-      "match_id": "3444CE4A",
+      "match_id": "C77094DA",
       "name": "Blast Chamber (Aether)",
       "disc_title": "BLAST CHAMBER",
       "method": "lockstep",
@@ -439,11 +439,11 @@
         "image": "Blast Chamber (USA), Redump",
         "track01_md5": "7491d990e6160c58d076c9c248aa9214"
       },
-      "track01_md5": "a11eb581ac053dde51cd72f054de3f5e"
+      "track01_md5": "585f8da3968ed60e685d844272a1634a"
     },
     {
       "disc": "SBBR",
-      "match_id": "D3F6BC28",
+      "match_id": "2269DA27",
       "name": "Burning Rangers (Aether)",
       "disc_title": "BURNING RANGERS",
       "method": "lockstep",
@@ -454,11 +454,11 @@
         "image": "Burning Rangers (USA), Redump",
         "track01_md5": "5342ca09437538bcbabf224df5a856d4"
       },
-      "track01_md5": "81f3ab634803f17081f69a183534d3dc"
+      "track01_md5": "60667d69881562536b302f8d62cb34be"
     },
     {
       "disc": "SBWC2",
-      "match_id": "0B92CDD7",
+      "match_id": "8548D934",
       "name": "WarCraft II (Aether)",
       "disc_title": "WARCRAFT II",
       "method": "lockstep",
@@ -469,7 +469,7 @@
         "image": "WarCraft II - The Dark Saga (USA), Redump",
         "track01_md5": "634edb3622c00b75f55bbcf8d377420e"
       },
-      "track01_md5": "2d513fce539dda01df36be745b6f1196"
+      "track01_md5": "2b779f789f35e1ae20782f7a9673e58d"
     },
     {
       "disc": "SBLOBBY",

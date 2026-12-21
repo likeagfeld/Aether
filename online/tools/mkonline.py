@@ -185,13 +185,12 @@ GAMES = {
 
 # The lockstep discs' published match ids (games.json, sbhelper.py ROOM_GAME_IDS): mkdisc.py's default is a CRC over the
 # game's files, hooks included, so a hook rebuild would move the id. Change one only when the lockstep wire changes.
-MATCH_IDS = {"SBBOMB": "20EB4DDD", "SBGH": "E7558C56", "SBMEGA": "99C1ECA1", "SBDHL": "FE60B651", "SBTANK": "F3088D4F",
-             "SBWH4": "5AD43FB7", "SBKER4": "C1D6678E", "SBWC2": "0B92CDD7",
-             "SBGAREG": "3E7A892F", "SBGFORCE": "0630E1E1",
-             "SBDDP": "A278D664",
-             "SBFV": "0C542E8C", "SBVF2": "6D6A0788", "SBRSG": "D9B290D9", "SBFPS": "427EBFAF",
-             "SBTDD3": "9CC23CB8", "SBOASIS": "E4225CD8", "SBCHO": "11659EE9",
-             "SBCOTTON": "1CD04323", "SBSFA": "E074E35A", "SBBLAST": "3444CE4A", "SBBR": "D3F6BC28"}
+MATCH_IDS = {"SBBOMB": "E55E455D", "SBGH": "DADF336C", "SBMEGA": "7F0954BB", "SBDHL": "A18DD9A0",
+             "SBTANK": "0D4305F8", "SBWH4": "7CF192AF", "SBKER4": "CBA4B7E8", "SBWC2": "8548D934",
+             "SBGAREG": "68829BD4", "SBGFORCE": "58FBEE40", "SBDDP": "C3526ED5", "SBFV": "F9E61558",
+             "SBVF2": "5ADBBDFC", "SBRSG": "2F485194", "SBFPS": "80D7C191", "SBTDD3": "A9F6DEF5",
+             "SBOASIS": "6CF78591", "SBCHO": "B859CF10", "SBCOTTON": "69DDBB6B", "SBSFA": "771969F1",
+             "SBBLAST": "C77094DA", "SBBR": "2269DA27"}
 
 # The title players see on the Saturn and in the helper's lists, which the helper also matches the game on
 # (sbhelper.py ROOM_GAMES): the plain retail title, at most 24 characters (TITLE_MAX); mkdisc.py --title.
@@ -250,7 +249,14 @@ def rename_disc(cue, stem):
 UNBUILT = {}
 
 # Retired ports whose match id the helper still lists (ROOM_GAME_IDS) until its next release.
-RETIRED_IDS = {"SBBATS": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3": "9CD26307"}
+RETIRED_IDS = {"SBBATS": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3": "9CD26307", "SBBOMB v0.16": "20EB4DDD",
+               "SBGH v0.11": "E7558C56", "SBMEGA v0.10": "99C1ECA1", "SBDHL v0.11": "FE60B651",
+               "SBTANK v0.11": "F3088D4F", "SBWH4 v0.11": "5AD43FB7", "SBKER4 v0.10": "C1D6678E",
+               "SBWC2 v0.6": "0B92CDD7", "SBGAREG v0.8": "3E7A892F", "SBGFORCE v0.8": "0630E1E1",
+               "SBDDP v0.8": "A278D664", "SBFV v0.9": "0C542E8C", "SBVF2 v0.8": "6D6A0788",
+               "SBRSG v0.10": "D9B290D9", "SBFPS v0.8": "427EBFAF", "SBTDD3 v0.8": "9CC23CB8",
+               "SBOASIS v0.9": "E4225CD8", "SBCHO v0.7": "11659EE9", "SBCOTTON v0.7": "1CD04323",
+               "SBSFA v0.7": "E074E35A", "SBBLAST v0.1": "3444CE4A", "SBBR v0.4": "D3F6BC28"}
 
 # A disc's next wire, pinned before games.json and the feed carry it: mkonline builds the disc with this id. At its
 # release (mkmanifest, mkaether) MATCH_IDS takes it and the id it replaces stays listed in the helper as a retired one,

@@ -2517,6 +2517,7 @@ class Analog(unittest.TestCase):
         self.assertEqual(sb.ls_start_seed(2, self.W), 0x4C530204)
         self.assertEqual(sb.game_seats("BURNING RANGERS", 0x9CD26307), (2, sb.K_LOCKSTEP, self.W, 6))   # the analog disc
         self.assertEqual(sb.game_seats("BURNING RANGERS", 0xD3F6BC28), (2, sb.K_LOCKSTEP, self.W, 6))   # ... and its next
+        self.assertEqual(sb.game_seats("BURNING RANGERS", 0x2269DA27), (2, sb.K_LOCKSTEP, self.W, 6))   # our boot chain's
         self.assertEqual(sb.game_seats("BURNING RANGERS", 0xF1B4D0BA), (2, sb.K_LOCKSTEP, 2, 6))    # today's: as it was
         self.assertEqual(sb.game_seats("BURNING RANGERS"), (2, sb.K_LOCKSTEP, 2, 6))
         self.assertEqual(sb.ROOM_GAME_IDS[0x9CD26307], sb.ROOM_GAME_IDS[0xF1B4D0BA])

@@ -89,13 +89,25 @@ class Schema(unittest.TestCase):
         self.assertEqual(MATCH_IDS, ids)
 
     def test_the_published_id_is_what_mkonline_builds_and_the_retired_one_keeps_its_wire(self):
-        self.assertEqual(mkonline.pinned_id("SBBR"), "D3F6BC28")             # Burning Rangers' analog disc
+        self.assertEqual(mkonline.pinned_id("SBBR"), "2269DA27")             # Burning Rangers on our own boot chain
         self.assertEqual(mkonline.pinned_id("SBGH"), MATCH_IDS["SBGH"])
         self.assertEqual(sb.game_seats(mkonline.TITLES["SBBR"], int(MATCH_IDS["SBBR"], 16))[2], 4)
         old = int(mkonline.RETIRED_IDS["SBBR v0.1"], 16)                      # copies made before still play each other
         self.assertEqual(sb.game_seats(mkonline.TITLES["SBBR"], old)[2], 2)
         v03 = int(mkonline.RETIRED_IDS["SBBR v0.3"], 16)                     # the analog disc before: still 4 bytes
         self.assertEqual(sb.game_seats(mkonline.TITLES["SBBR"], v03)[2], 4)
+        v04 = int(mkonline.RETIRED_IDS["SBBR v0.4"], 16)                     # the old boot chain's last: still 4 bytes
+        self.assertEqual(sb.game_seats(mkonline.TITLES["SBBR"], v04)[2], 4)
+
+    def test_every_disc_made_before_our_boot_chain_still_plays(self):
+        """The remake changes every lockstep disc's id: each id it replaced stays listed with its title, so copies made
+        before still meet each other (never a new disc), and no new id is an old one."""
+        for d, new in MATCH_IDS.items():
+            olds = [int(i, 16) for k, i in mkonline.RETIRED_IDS.items() if k.split()[0] == d]
+            self.assertTrue(olds, d)
+            for o in olds:
+                self.assertEqual(sb.ROOM_GAME_IDS[o], mkonline.TITLES[d], d)
+            self.assertNotIn(new, mkonline.RETIRED_IDS.values(), d)
 
     def test_the_helpers_lockstep_ids_are_the_manifests(self):
         ids = {int(d["match_id"], 16): d["disc_title"] for d in committed()["discs"] if d["method"] == "lockstep"}
@@ -134,6 +146,23 @@ class Generator(unittest.TestCase):
         for a, b in zip(got["discs"], self.m["discs"]):
             b["track01_md5"] = a["track01_md5"]       # the synthetic discs' bytes are not the release's
         self.assertEqual(mkmanifest.dumps(got), mkmanifest.dumps(self.m))
+
+    def test_a_published_disc_with_no_image_here_keeps_its_listed_entry(self):
+        """--keep: a release disc whose retail image is not on this PC (published relay discs) keeps the entry the file
+        lists; every disc that is here is read from its disc as always; without --keep a missing disc stops it."""
+        gone = [d for d in self.m["discs"] if d["disc"] in ("SBDAY", "SBLINK")]
+        for d in gone:
+            shutil.rmtree(os.path.join(self.dir, mkonline.disc_name(d["disc"])))
+        with self.assertRaises(SystemExit):
+            mkmanifest.manifest(self.dir, "abc1234")
+        got = mkmanifest.manifest(self.dir, "abc1234", keep=self.m)
+        self.assertEqual([d["disc"] for d in got["discs"]], [d["disc"] for d in self.m["discs"]])
+        for d in gone:
+            self.assertEqual(next(e for e in got["discs"] if e["disc"] == d["disc"]), d)
+        wh = next(d for d in self.m["discs"] if d["disc"] == "SBWH4")
+        self.disc(wh, match_id=0x7CF192AF)
+        self.assertEqual(next(e for e in mkmanifest.manifest(self.dir, "abc1234", keep=self.m)["discs"]
+                              if e["disc"] == "SBWH4")["match_id"], "7CF192AF")
 
     def test_one_md5_per_disc(self):
         for d in mkmanifest.manifest(self.dir, "abc1234")["discs"]:

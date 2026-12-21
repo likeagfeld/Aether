@@ -473,11 +473,20 @@ ROOM_GAME_IDS = {0x20EB4DDD: "SATURN BOMBERMAN", 0xE7558C56: "GUARDIAN HEROES", 
                  0xE4225CD8: "THE LEGEND OF OASIS",
                  0x11659EE9: "CHO ANIKI", 0x1CD04323: "COTTON BOOMERANG", 0xE074E35A: "STREET FIGHTER ALPHA", 0x3444CE4A: "BLAST CHAMBER",
                  0xF1B4D0BA: "BURNING RANGERS", 0x9CD26307: "BURNING RANGERS",
-                 0xD3F6BC28: "BURNING RANGERS"}
+                 0xD3F6BC28: "BURNING RANGERS",
+                 # our own boot chain's discs (the ids above stay for the copies made before)
+                 0xE55E455D: "SATURN BOMBERMAN", 0xDADF336C: "GUARDIAN HEROES", 0x7F0954BB: "FIGHTERS MEGAMIX",
+                 0xA18DD9A0: "DIE HARD ARCADE", 0x0D4305F8: "DEATH TANK ZWEI", 0x7CF192AF: "WINTER HEAT",
+                 0xCBA4B7E8: "KERIOTOSSE", 0x8548D934: "WARCRAFT II", 0x68829BD4: "BATTLE GAREGGA",
+                 0x58FBEE40: "GUARDIAN FORCE", 0xC3526ED5: "DODONPACHI", 0xF9E61558: "FIGHTING VIPERS",
+                 0x5ADBBDFC: "VIRTUA FIGHTER 2", 0x2F485194: "RADIANT SILVERGUN", 0x80D7C191: "FIRE PRO WRESTLING S",
+                 0xA9F6DEF5: "THREE DIRTY DWARVES", 0x6CF78591: "THE LEGEND OF OASIS", 0xB859CF10: "CHO ANIKI",
+                 0x69DDBB6B: "COTTON BOOMERANG", 0x771969F1: "STREET FIGHTER ALPHA", 0xC77094DA: "BLAST CHAMBER",
+                 0x2269DA27: "BURNING RANGERS"}
 # a disc whose pads are wider than its title's row (the same title, a later wire): by match id. Burning Rangers' analog
-# discs (the button word, then the 3D pad's stick): 9CD26307 (v0.3) and D3F6BC28; F1B4D0BA, the disc before them, keeps
-# its row's 2 bytes
-ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4}
+# discs (the button word, then the 3D pad's stick): 9CD26307 (v0.3), D3F6BC28 (v0.4) and 2269DA27 (our own boot chain);
+# F1B4D0BA, the disc before them, keeps its row's 2 bytes
+ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x2269DA27: 4}
 # titles a relay disc also carries (the classic builds'): these games are known by their match id alone
 ROOM_ID_ONLY = ("DIE HARD ARCADE", "WINTER HEAT", "KERIOTOSSE", "WARCRAFT II", "THREE DIRTY DWARVES")
 REQ_WAIT_S = 30.0           # a seat request the host has not answered is withdrawn and the guest told

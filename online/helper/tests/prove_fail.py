@@ -840,12 +840,20 @@ MUTATIONS = [
     (PY, "ls: analog: no 4-byte width", "LS_WIDTHS = (1, 2, 4, LS_TRANSPORT)", "LS_WIDTHS = (1, 2, LS_TRANSPORT)"),
     (PY, "ls: analog: the width by the title alone", "return seats, kind, ROOM_ID_PAD.get(game, pad), ",
      "return seats, kind, pad, "),
-    (PY, "ls: analog: today's disc gets 4 bytes", "ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4}",
-     "ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0xF1B4D0BA: 4}"),
+    (PY, "ls: analog: today's disc gets 4 bytes", "ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x2269DA27: 4}",
+     "ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x2269DA27: 4, 0xF1B4D0BA: 4}"),
     (PY, "ls: analog: the analog disc not listed", '0xF1B4D0BA: "BURNING RANGERS", 0x9CD26307: "BURNING RANGERS",\n',
      '0xF1B4D0BA: "BURNING RANGERS",\n'),
-    (PY, "ls: analog: v0.4's disc at 2 bytes", "ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4}", "ROOM_ID_PAD = {0x9CD26307: 4}"),
-    (PY, "ls: analog: v0.4's disc not listed", '\n                 0xD3F6BC28: "BURNING RANGERS"}', "}"),
+    (PY, "ls: analog: v0.4's disc at 2 bytes", "ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x2269DA27: 4}",
+     "ROOM_ID_PAD = {0x9CD26307: 4, 0x2269DA27: 4}"),
+    (PY, "ls: analog: v0.4's disc not listed", '\n                 0xD3F6BC28: "BURNING RANGERS",', ","),
+    (PY, "ls: analog: the own boot chain's disc at 2 bytes",
+     "ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x2269DA27: 4}", "ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4}"),
+    (PY, "remake gate: a released menu's room row grows", "                              r.requests.get(h, SEAT_NONE)]) + _pack_str(",
+     "                              r.requests.get(h, SEAT_NONE), 0]) + _pack_str("),
+    (PY, "remake gate: the lobby version raised", "LOBBY_SATURN_VERSION = 5    #", "LOBBY_SATURN_VERSION = 6    #"),
+    (PY, "remake gate: an old disc's id dropped", '0x3E7A892F: "BATTLE GAREGGA"', '0x3E7A892E: "BATTLE GAREGGA"'),
+    (PY, "ls: own boot chain: a rebuilt disc not listed", '0x68829BD4: "BATTLE GAREGGA",', ""),
     (PY, "ls: analog: a sync pad a player could send", "4: 0xFFFFFFFF, LS_TRANSPORT", "4: 0x0FFFFFFF, LS_TRANSPORT"),
     (PY, "ls: analog: absent is sync", "4: 0xFFFFFFFE, LS_TRANSPORT", "4: 0xFFFFFFFF, LS_TRANSPORT"),
     (PY, "ls: analog: the leave in the stick", "4: 0x0F000000}", "4: 0x00000F00}"),
@@ -1167,6 +1175,8 @@ def main():
                 mods = ["test_roster"]
             elif what.startswith("sbc room"):
                 mods = ["test_rooms.RoomsC"]
+            elif what.startswith("remake gate:"):
+                mods = ["test_remake_gate"]
             elif what.startswith("save size:"):
                 mods = ["test_mkonline"]
             elif what.startswith("room rules") or what.startswith("sbc rules"):

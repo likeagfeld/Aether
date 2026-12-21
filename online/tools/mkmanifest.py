@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Write games.json, the release's list of online discs, from the discs mkonline.py and build.sh made.
 
-  mkmanifest.py ONLINE_DIR --commit SHA [-o games.json]
+  mkmanifest.py ONLINE_DIR --commit SHA [-o games.json] [--keep]
   mkmanifest.py --check ONLINE_DIR [-o games.json]
 
 ONLINE_DIR (mkonline.py's OUTDIR/AetherOnlineGames) holds one folder per release disc (mkonline.py's GAMES made from a
@@ -69,9 +69,14 @@ def read(online, disc):
     return e, disc_version(sbhelper.image_blob(str(cue)))
 
 
-def manifest(online, commit, version=None):
+def manifest(online, commit, version=None, keep=None):
+    """keep: a manifest whose entries stand for the discs not in online (published discs whose images are not here)."""
     discs, seen = [], set()
+    kept = {d["disc"]: d for d in keep["discs"]} if keep else {}
     for disc in RELEASE + list(NO_GAME):
+        if disc in kept and not disc_cue(online, disc).is_file():
+            discs.append(kept[disc])
+            continue
         e, v = read(online, disc)
         discs.append(e)
         if disc in GAMES:
@@ -107,6 +112,8 @@ def main():
     ap.add_argument("--commit", help="the switchboard commit the discs were built from")
     ap.add_argument("--version", help="the switchboard version, when the discs' own cannot be read")
     ap.add_argument("--check", action="store_true", help="check ONLINE_DIR's discs against the file instead")
+    ap.add_argument("--keep", action="store_true", help="a disc not in ONLINE_DIR keeps the entry the file lists "
+                    "(a published disc whose retail image is not here)")
     ap.add_argument("-o", "--out", default=str(HERE.parent / "games.json"))
     a = ap.parse_args()
     if a.check:
@@ -116,8 +123,10 @@ def main():
         sys.exit(0 if found and all(ok for _, ok in found) else 1)
     if not a.commit:
         ap.error("--commit is required")
-    text = dumps(manifest(a.online, a.commit, a.version))
-    Path(a.out).write_text(text, encoding="utf-8")
+    keep = json.loads(Path(a.out).read_text(encoding="utf-8")) if a.keep else None
+    text = dumps(manifest(a.online, a.commit, a.version, keep))
+    with open(a.out, "w", encoding="utf-8", newline="\n") as f:     # LF on every OS (the repository's files are)
+        f.write(text)
     print("%s: %d discs" % (a.out, text.count('"disc":')))
 
 
