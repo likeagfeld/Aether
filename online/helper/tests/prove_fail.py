@@ -20,6 +20,7 @@ LTC = os.path.join(SB, "linktest", "lt.c")
 LAB = {n: os.path.join(SB, "linktest", n + ".c") for n in ("lab", "labsd", "labprobe", "labseat", "labwire")}
 SATRET = os.path.join(SB, "satret.c")
 IGRKEEP = os.path.join(SB, "igrkeep.c")
+LSNET = os.path.join(REPO, "patches", "common", "lsnet.h")
 
 MUTATIONS = [
     (PY, "switch: no stop frame", "        self.relay.hold = f if self.relay.hold is None else min(self.relay.hold, f)\n", ""),
@@ -38,6 +39,42 @@ MUTATIONS = [
     (PY, "switch: no switch op on the page", "\"decide\", \"end\", \"kick\", \"lt_set\", \"switch\", \"restart\")",
      "\"decide\", \"end\", \"kick\", \"lt_set\")"),
     (PY, "leave: LEAD's leave bit ignored", "        if lead & LS_LEAD_LEAVE and not self.leaving:", "        if False:"),
+    (LSNET, "active: the parser keeps a bundle it was in when the row is made here",
+     "    S.rx_next++;\n    if (S.st < LS_RESET1)\n        S.st = LS_IDLE;\n", "    S.rx_next++;\n"),
+    (LSNET, "active: a packet carries one run's pad", "        ls_pad p = S.q[(r - i) % LS_QN][S.lseat];",
+     "        ls_pad p = S.q[r % LS_QN][S.lseat];"),
+    (LSNET, "active: nothing sent again from the wait",
+     "                ls_send_local(S.run - 1 - 3 * (again++ & 7), LS_STALL | LS_CAPS);", "                again++;"),
+    (LSNET, "active: a leave pad is played here", "(ls_pad)(S.left ? 0 : S.up_pad)", "(ls_pad)(S.up_pad)"),
+    (LSNET, "active: a LOCAL with a bad check is taken",
+     "            st = LS_IDLE;\n            if (b != c) {\n                S.aux[LS_RX_BAD]++;\n            } else {                        /* `to`",
+     "            st = LS_IDLE;\n            if (0) {\n                S.aux[LS_RX_BAD]++;\n            } else {                        /* `to`"),
+    (LSNET, "active: a turn change waits for a pad change",
+     "    } else if (LS_TURN_SLOT(S.run) && (unsigned char)(LS_TURN) != S.tsent) {", "    } else if (0) {"),
+    (LSNET, "active: the row is made here with a bundle already in", "    if (LS_LOCAL_NOW() && S.rx_next == S.run) {\n        unsigned long v;",
+     "    if (LS_LOCAL_NOW()) {\n        unsigned long v;"),
+    (PY, "active: a stretch ends at the next frame",
+     "            elif l[\"y\"] is None and self.loc_want != (l[\"src\"], l[\"port\"]):\n                l[\"y\"] = l[\"lim\"]",
+     "            elif l[\"y\"] is None and self.loc_want != (l[\"src\"], l[\"port\"]):\n                l[\"y\"] = self.next"),
+    (PY, "active: a pad from the stretch is played again", " or row[s] is None or was and s == self.loc_last[0]:",
+     " or row[s] is None:"),
+    (PY, "active: its own runs' bundles are sent it", "                self.sent = max(self.sent, r + 1)\n", ""),
+    (PY, "active: a waiting START is lost", "            self.latch.setdefault(self.ports.index(src), frame)\n", ""),
+    (PY, "active: a limit the console is past is sent", "self.loc[2] > self.run and self.room(now) >= 6", "self.room(now) >= 6"),
+    (PY, "active: a stop inside the stretch", "            f = self.relay.loc_close()  # past", "            f = self.relay.next  # past"),
+    (PY, "active: a port changes inside the stretch", "        self.ports, self.map_from = ports, self.loc_close()",
+     "        self.ports, self.map_from = ports, self.next"),
+    (PY, "active: a ctl leave idles the pad the hook plays", "self.exact.setdefault(r, 0 if self.hook_left else pad)",
+     "self.exact.setdefault(r, 0 if self.leaving else pad)"),
+    (PY, "active: the stretch of a console that is gone goes on",
+     "            if l[\"src\"] in self.dead and (l[\"y\"] is None or l[\"y\"] > self.next):", "            if False:"),
+    (PY, "active: a skipped run's pad is guessed",
+     "        while run is not None and run in f.exact and len(pads) < 64:\n            pads.append(f.exact[run])",
+     "        while run is not None and run <= f.run and len(pads) < 64:\n            pads.append(f.exact.get(run, f.pad))"),
+    (PY, "active: a wait the limit ended is timed as the line's",
+     "        if self.loc is not None and self.loc[1] <= self.waiting < self.loc[2]:", "        if False:"),
+    (PY, "active: a pad from before the stretch counts", "                    if self.loc is not None and r - k >= self.loc[1]:",
+     "                    if self.loc is not None:"),
     (PY, "keep-line bytes: none logged", "                self._kb_in(c, data, now)", "                pass"),
     (PY, "guard: strikes per IP:port",
      "        e = self.strikes.get(addr[0])\n        return e is not None and now < e[2]\n",
@@ -711,7 +748,8 @@ MUTATIONS = [
     (SBC, "sbc room: round 6: the next host is not read", "out->next = r[off + 4 + r[off + 3]];", "out->next = 0xFF;"),
     (PY, "ls: round 5: a seat's keepalive is played", "            if r < self.run:\n                self.keepalive = True\n            if r <= self.run:",
      "            if r < self.run:\n                self.keepalive = True\n            if r < self.run - 1:"),
-    (PY, "ls: live: a remap changes no port", "        self.ports, self.map_from = ports, self.next", "        self.map_from = self.next"),
+    (PY, "ls: live: a remap changes no port", "        self.ports, self.map_from = ports, self.loc_close()",
+     "        self.map_from = self.loc_close()"),
     (PY, "ls: live: a port unplugged at the start is played", "ports = [None if p in self.absent else s for p, s in enumerate(ports[:self.seats])]",
      "ports = [s for p, s in enumerate(ports[:self.seats])]"),
     (PY, "ls: live: watchers skip sync points", "            gone = [s for s in self._watching() if row[s] is None]", "            gone = []"),
@@ -751,7 +789,8 @@ MUTATIONS = [
      "        if False:\n            self.game_fixed = fixed"),
     (PY, "ls: delay mode: the start's mode, not the room's now", "                return r.dmode\n", "                return self.rcfg.get(\"dmode\", DM_ADAPTIVE)\n"),
     (PY, "ls: a packet ending in A9 not padded", "    return pkt + b\"\\x00\" if pkt[-1] == LS_RESET else pkt", "    return pkt"),
-    (PY, "ls: the parser ignores a stray A9", "6 if b in (LS_SPAN, LS_RATE) else 9 if b == LS_RESET else 0", "6 if b in (LS_SPAN, LS_RATE) else 0"),
+    (PY, "ls: the parser ignores a stray A9", "6 if b in (LS_SPAN, LS_RATE) else 9 if b == LS_RESET else \\\n",
+     "6 if b in (LS_SPAN, LS_RATE) else \\\n"),
     (PY, "ls: the window grows to the largest bundle", "        return LS_FIFO - self.win_bytes",
      "        return max(LS_FIFO, 4 + (self.seats > 8) + self.seats * self.width) - self.win_bytes"),
     (PY, "ls: only a packet over 16 bytes is cut at the window", "(len(pkt) > LS_FIFO or self.width != LS_TRANSPORT)",
@@ -1128,6 +1167,7 @@ LAB_ENV = {LW: "LABWIRE_UNDER_TEST", NLC: "NLC_UNDER_TEST", LTC: "LTC_UNDER_TEST
 LAB_ENV.update({v: "LABC_UNDER_TEST" for v in LAB.values()})
 LAB_ENV[SATRET] = "SATRET_UNDER_TEST"
 LAB_ENV[IGRKEEP] = "IGRKEEP_UNDER_TEST"
+LAB_ENV[LSNET] = "LSNET_UNDER_TEST"
 
 
 def main():
@@ -1149,7 +1189,9 @@ def main():
             env[dict({PY: "SBHELPER_UNDER_TEST", C: "SBFRAME_UNDER_TEST", SBC: "SBC_UNDER_TEST"}, **LAB_ENV)[path]] = dst
             mods = {PY: ["test_sbhelper", "test_lobby", "test_games", "test_links", "test_e2e", "test_lockstep", "test_rooms"],
                     C: ["test_sbhelper"], SBC: ["test_lobby.MenuClientC"]}.get(path, ["test_lab"])
-            if what.startswith("switch:"):
+            if what.startswith("active:"):
+                mods = ["test_active"]
+            elif what.startswith("switch:"):
                 mods = ["test_switch"]
             elif what.startswith("live delay:"):
                 mods = ["test_delay_live"]
