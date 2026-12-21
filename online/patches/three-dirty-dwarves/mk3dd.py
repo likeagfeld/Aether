@@ -82,6 +82,7 @@ SITES = [
     ("0BOOT.DAT", 0x0602E954, 0x0602F4F8, "_tdd_fstep"),
     ("0BOOT.DAT", 0x06029F24, 0x060FFFFC, 0x060FBFFC),      # heap carve (16 KB): the hook lives above it
     ("0BOOT.DAT", 0x06037818, 0x06037AFC, "_tdd_ldexec"),   # the sync read loop (not a val12 site): masked loads
+    ("0BOOT.DAT", 0x0603B520, 0x0603CCE8, "_tdd_cdstat"),   # GFS's CD status poll (not a val12 site): masked waits
     ("LOGO/LOGO.OVL", 0x060619F0, 0x060347FC, "_tdd_load"),
     ("LOGO/LOGO.OVL", 0x06061B0C, 0x060347FC, "_tdd_load"),
     ("LOGO/LOGO.OVL", 0x06061648, 0x060FFFFC, 0x060FBFFC),

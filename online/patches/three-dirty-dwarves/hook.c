@@ -89,6 +89,7 @@ void tdd_boot_sites_apply(void), tdd_duk_sites_apply(void);    /* tdd_sites.h, b
 #define TDD_LOAD_SIZE    0x0605A7ACUL
 #define TDD_BUSY_POOL    0x06021844UL  /* state-3 literal holding 0x0605A7B4 */
 #define TDD_MEM_MALLOC   0x06041F84UL  /* SBL MEM_Malloc(size) */
+#define TDD_CD_STAT      0x0603CCE8UL  /* the CD status read; its one caller is GFS's status poll 0x0603B484 */
 #define TDD_NPADS        3u
 #define TDD_VBL_PER_FRAME 1u           /* the VBL counter moves one per step */
 #define TDD_NWEXEC_MAX_VBL 1800u       /* a CD read stuck 30 s: this console stops (its helper drops the seat) */
@@ -114,6 +115,7 @@ static void (*volatile const g_nwstat)(u32, tl_s32 *, tl_s32 *) = (void (*)(u32,
 static fn0 volatile const g_strstop = (fn0)TDD_STR_STOP;
 static fn0 volatile const g_strserver = (fn0)TDD_STR_SERVER;
 static s32 (*volatile const g_ldexec)(u32) = (s32 (*)(u32))TDD_GFS_NWEXECONE;   /* the sync read loop's call */
+static fn4 volatile const g_cdstat = (fn4)TDD_CD_STAT;
 
 /* Every entry the game (SHC-built) calls saves MACH, MACL and PR, calls the C body with r4-r7 untouched and returns
  * its r0. */
@@ -560,6 +562,16 @@ u32 tdd_ldexec_c(u32 h)
     return (u32)g_ldexec(h);
 }
 
+/* Every pass of every GFS wait loop polls the CD status here: GFS_Init (play_video calls it masked before and after
+ * each video, main at each FS init), a load's open and seek, one long NwExecOne pass. Masked, they had no field clock:
+ * the line went silent past the helper's LS_QUIET_S after a video. Not inside an interrupt over ls_wait. */
+u32 tdd_cdstat_c(u32 a0, u32 a1, u32 a2, u32 a3)
+{
+    if (t_active && !t_in_wait)
+        poll_field();
+    return g_cdstat(a0, a1, a2, a3);
+}
+
 /* The LOGO.OVL load: after the ending video (return PC 0x06028DAC) the game ends for everyone. */
 u32 tdd_logo_load_c(u32 a0, u32 a1, u32 a2, u32 ret_pc)
 {
@@ -792,6 +804,7 @@ TDD_THUNK(tdd_continue, tdd_continue_c);
 TDD_THUNK(tdd_exitreq, tdd_exitreq_c);
 TDD_THUNK(tdd_post_video, tdd_post_video_c);
 TDD_THUNK(tdd_ldexec, tdd_ldexec_c);
+TDD_THUNK(tdd_cdstat, tdd_cdstat_c);
 extern void tdd_softreset(void);
 const u32 tdd_softreset_vec = (u32)tdd_softreset;   /* the game reads *vec */
 /* tdd_logo_load: like TDD_THUNK, plus r7 = the caller's PR (return address) */

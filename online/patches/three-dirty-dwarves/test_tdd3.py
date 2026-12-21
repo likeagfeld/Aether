@@ -284,6 +284,9 @@ SOURCE_RULES = {
                            body(s, "static unsigned long ls_hash(void)"),
     "hash_staged": lambda s: "t_hash = check_word();\n    ls_poll();\n    ls_offer();" in
                              body(s, "static void __attribute__((noinline)) ls_step(void)"),
+    "cdstat_polls": lambda s: "u32 tdd_cdstat_c(u32 a0, u32 a1, u32 a2, u32 a3)" in s and
+                              "if (t_active && !t_in_wait)\n        poll_field();\n    return g_cdstat(a0, a1, a2, a3);"
+                              in body(s, "u32 tdd_cdstat_c(u32 a0, u32 a1, u32 a2, u32 a3)"),
 }
 
 
@@ -503,7 +506,7 @@ class Retail(unittest.TestCase):
         0BOOT.DAT and DUKSEGA.BIN, with the same retail words and the same hook symbols or values."""
         mk = mk3dd()
         want = [(f, a, o, v) for f, a, o, v in mk.SITES if f in mk.RAM_FILES and v is not None]
-        self.assertEqual(len(want), 24)
+        self.assertEqual(len(want), 25)
         self.assertEqual(mk.ram_sites(), want)
 
     def test_tddip_is_the_retail_ip_with_hook_boot(self):
@@ -673,15 +676,29 @@ class Customisations(unittest.TestCase):
         for n in ("_tdd_frame", "_tdd_vbl", "_tdd_parse", "_tdd_fsinit", "_tdd_load", "_tdd_logo_load",
                   "_tdd_duk_load", "_tdd_post_video", "_tdd_pause_tick", "_tdd_continue", "_tdd_exitreq",
                   "_tdd_nwexec_c", "_tdd_strstop_c", "_tdd_fchg", "_tdd_fstep", "_tdd_ldexec", "_tdd_padreset",
-                  "_tdd_softreset_vec", "_tdd_bup_vec", "_tdd_duk_vbl", "_tdd_duk_malloc", "_tdd_duk_calloc"):
+                  "_tdd_softreset_vec", "_tdd_bup_vec", "_tdd_duk_vbl", "_tdd_duk_malloc", "_tdd_duk_calloc",
+                  "_tdd_cdstat"):
             self.assertIn(n, names)
-        self.assertEqual(len(mk.SITES), 46)
+        self.assertEqual(len(mk.SITES), 47)
         t = {(e[0], e[1]): e[2:] for e in mk.SITES}
         self.assertEqual(t[("DUKSEGA.BIN", 0x06061858)], (0x06041F84, "_tdd_duk_malloc"))
         self.assertEqual(t[("DUKSEGA.BIN", 0x060618A0)], (0x06041F84, "_tdd_duk_calloc"))
         self.assertEqual(t[("0BOOT.DAT", 0x06029F24)], (0x060FFFFC, 0x060FBFFC))        # the heap carve, 16 KB
         self.assertEqual(t[("LOGO/LOGO.OVL", 0x06061648)], (0x060FFFFC, 0x060FBFFC))
         self.assertEqual(t[("DUKSEGA.BIN", 0x060600C8)], (0x06100000, 0x060FC000))
+        self.assertEqual(t[("0BOOT.DAT", 0x0603B520)], (0x0603CCE8, "_tdd_cdstat"))     # the masked CD waits
+
+    @unittest.skipUnless(CUE, "needs TDD3_CUE (the retail cue)")
+    def test_every_cd_status_poll_goes_through_one_word(self):
+        """The CD status read 0x0603CCE8 has one caller, GFS's status poll 0x0603B484 (through pool word 0x0603B520),
+        which every GFS wait loop calls each pass: GFS_Init's, a load's open and seek, a NwExecOne pass. They run with
+        SR.I = 15 (no VBL): this one word sees them all, so its hook gives them the field clock."""
+        mk = mk3dd()
+        boot = mk.read_files(CUE, ["0BOOT.DAT"])["0BOOT.DAT"]
+        lits = [mk.EXE + o for o in range(0, len(boot) - 3, 2) if mk.u32(boot, o) == 0x0603CCE8]
+        self.assertEqual(lits, [0x0603B520])
+        self.assertEqual([pc for pc, _, _, nxt in pool_loads(boot, mk.EXE, [(0x0603CCE8, 0x0603CCEC)])], [0x0603B4A2])
+        self.assertEqual(mk.u32(boot, 0x0603B4A4 - mk.EXE) >> 16, 0x400B)                 # jsr @r0
 
     def test_alloc_guard(self):
         src = hook_src()

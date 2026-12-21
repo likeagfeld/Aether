@@ -10,7 +10,7 @@
 void tdd_frame(void), tdd_vbl(void), tdd_parse(void), tdd_fsinit(void), tdd_load(void), tdd_logo_load(void);
 void tdd_duk_load(void), tdd_post_video(void), tdd_pause_tick(void), tdd_continue(void), tdd_exitreq(void);
 void tdd_fchg(void), tdd_fstep(void), tdd_ldexec(void), tdd_duk_vbl(void), tdd_padreset(void);
-void tdd_duk_malloc(void), tdd_duk_calloc(void);
+void tdd_duk_malloc(void), tdd_duk_calloc(void), tdd_cdstat(void);
 
 /* @table tdd_boot_sites 0BOOT.DAT */
 static const struct t3_site tdd_boot_sites[] = {
@@ -33,6 +33,7 @@ static const struct t3_site tdd_boot_sites[] = {
     TS(0x0602E954, 0x0602F4F8, tdd_fstep),
     TS(0x06029F24, 0x060FFFFC, 0x060FBFFC),             /* heap carve (16 KB): the hook lives above it */
     TS(0x06037818, 0x06037AFC, tdd_ldexec),             /* the sync read loop: masked loads */
+    TS(0x0603B520, 0x0603CCE8, tdd_cdstat),             /* GFS's CD status poll: every masked CD wait */
 };
 /* @end */
 
