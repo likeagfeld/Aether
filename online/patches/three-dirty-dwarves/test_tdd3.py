@@ -19,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zlib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -30,6 +31,7 @@ _spec.loader.exec_module(sb)
 W = 2
 SRC = ("host_test.c", "tdd3_logic.h", "tdd_logic.h")
 LSNET = HERE.parent / "common" / "lsnet.h"
+CDBOOT = HERE.parent / "common" / "cdboot.h"
 
 # game bit i -> wire bit (R L D U St A C B | R X Y Z L 0 0 0): Down Up Left Right B A C Start Z Y X R L
 WIRE = (0x2000, 0x1000, 0x4000, 0x8000, 0x0100, 0x0400, 0x0200, 0x0800, 0x0010, 0x0020, 0x0040, 0x0080, 0x0008)
@@ -239,9 +241,22 @@ def case_alloc():
             ("alloc 00200000 1a40 1", "00000000 00000000")]
 
 
+def case_crc():
+    """hook_boot's check of HOOK.BIN (cdboot.h cdb_crc32) is zlib's CRC-32, which mk3dd writes into the IP."""
+    blobs = [b"\x00", b"123456789", bytes((i * 37 + 11) & 0xFF for i in range(300))]
+    return [("crc " + b.hex(), "%08X" % zlib.crc32(b)) for b in blobs]
+
+
+def case_sites():
+    """The RAM sites (t3_sites_apply over the host's three-word table 1/2/3 -> b/c/d): every word must read its retail
+    word or ours, else nothing is written and the first bad address comes back."""
+    return [("sites 1 2 3", "00000000 b c d"), ("sites b 2 d", "00000000 b c d"), ("sites b c d", "00000000 b c d"),
+            ("sites 1 63 3", "00000014 1 63 3"), ("sites 1 2 0", "00000018 1 2 0")]
+
+
 CASES = {"seats": case_seats, "wire": case_wire, "local": case_local, "padmap": case_padmap, "apply": case_apply,
          "clock": case_clock, "uppad": case_uppad, "leave": case_leave, "boot": case_boot, "recfix": case_recfix,
-         "alloc": case_alloc}
+         "alloc": case_alloc, "crc": case_crc, "sites": case_sites}
 
 
 def body(src, head):
@@ -307,6 +322,7 @@ def run_host(script, edits=None):
                 text = text.replace(old, new)
             (tmp / f).write_text(text)
         shutil.copy(str(LSNET), str(tmp / "lsnet.h"))
+        shutil.copy(str(CDBOOT), str(tmp / "cdboot.h"))
         flags = ["-w"] if edits else ["-Wall", "-Wextra", "-Werror"]
         cc = subprocess.run([shutil.which("cc"), "-std=c99", "-O1"] + flags +
                             ["-o", str(tmp / "t"), str(tmp / "host_test.c")], stdout=subprocess.PIPE,
@@ -407,7 +423,7 @@ def fake_sym(mk, tail_len=0x1800, text2_len=0x80):
     s = {e[3]: 0x060FC100 + 4 * i for i, e in enumerate(mk.SITES) if isinstance(e[3], str)}
     s.update({"_hook_start": 0x060FC100, "_image_end": 0x060FC100 + tail_len,
               "_hook_end": 0x060FC100 + tail_len + 0x400, "_text2": mk.TEXT2, "_text2_end": mk.TEXT2 + text2_len,
-              "_hook_boot": mk.TEXT2})
+              "_hook_boot": mk.TEXT2, "_tdd_hookfile": mk.TEXT2 + text2_len - 12})
     return s
 
 
@@ -432,10 +448,13 @@ class Retail(unittest.TestCase):
         for e in mk.SITES:
             f, site, old, what = e
             got = mk.u32(new[f], mk.site_off(f, site))
-            want = sym[what] if isinstance(what, str) else old if what is None else what
+            want = old if f in mk.RAM_FILES or what is None else sym[what] if isinstance(what, str) else what
             self.assertEqual(got, want, "%s %08X" % (f, site))
             written += got != old
-        self.assertEqual(written, 39)       # 46 sites, 7 left at the retail word
+        self.assertEqual(written, 15)       # LOGO.OVL 10, STAGE2/7/10/13/14.OVL 5: the 24 others are put in RAM
+        self.assertEqual(mk.RAM_FILES, ("0BOOT.DAT", "DUKSEGA.BIN"))
+        for f in mk.RAM_FILES:                                  # files the old-bytes scanner flags: never written
+            self.assertEqual(new[f], files[f], f)
         o = mk.SAVE_NAME_AT - mk.OVL
         self.assertEqual(new["LOGO/LOGO.OVL"][o:o + 12], SAVE_NAME.encode() + b"\x00")
         sites = {(e[0], mk.site_off(e[0], e[1])) for e in mk.SITES}
@@ -463,47 +482,58 @@ class Retail(unittest.TestCase):
         with self.assertRaises(SystemExit):
             mk.patch_files(bad, sym)
 
-    def test_0boot_carries_the_image_after_it(self):
+    def test_the_hook_is_its_own_file(self):
+        """HOOK.BIN: the image padded to _image_end; 0BOOT.DAT carries nothing (no boot_image, no IMAGE_SRC)."""
         mk = mk3dd()
+        for gone in ("boot_image", "IMAGE_SRC"):
+            self.assertFalse(hasattr(mk, gone), gone)
         sym = fake_sym(mk)
-        b0 = bytes(mk.BOOT_SIZE)
         tail = bytes(range(1, 0xF1)) * 0x10                     # .data ends unaligned: padded to _image_end
-        new = mk.boot_image(b0, tail, sym)
-        self.assertEqual(new[:mk.BOOT_SIZE], b0)
-        self.assertEqual(new[mk.BOOT_SIZE:], tail + bytes(0x1800 - len(tail)))
-        self.assertEqual(mk.EXE + mk.BOOT_SIZE, mk.IMAGE_SRC)
-        self.assertEqual(mk.IMAGE_SRC, 0x0604B708)
+        self.assertEqual(mk.hook_file(tail, sym), tail + bytes(0x1800 - len(tail)))
+        self.assertEqual(mk.HOOK_NAME, "HOOK.BIN")
         with self.assertRaises(SystemExit):                     # another link address
-            mk.boot_image(b0, tail, dict(sym, _hook_start=0x060FC000))
+            mk.hook_file(tail, dict(sym, _hook_start=0x060FC000))
         with self.assertRaises(SystemExit):                     # past the top of HWRAM
-            mk.boot_image(b0, tail, dict(sym, _hook_end=0x06100004))
-        with self.assertRaises(SystemExit):                     # not 0BOOT's size
-            mk.boot_image(b0 + bytes(4), tail, sym)
+            mk.hook_file(tail, dict(sym, _hook_end=0x06100004))
+        with self.assertRaises(SystemExit):                     # longer than its link map
+            mk.hook_file(tail + bytes(0x1800), sym)
+
+    def test_the_ram_sites_are_mk3dds(self):
+        """tdd_sites.h (what hook_boot and the DUKSEGA load put in RAM) holds exactly mk3dd's written sites of
+        0BOOT.DAT and DUKSEGA.BIN, with the same retail words and the same hook symbols or values."""
+        mk = mk3dd()
+        want = [(f, a, o, v) for f, a, o, v in mk.SITES if f in mk.RAM_FILES and v is not None]
+        self.assertEqual(len(want), 24)
+        self.assertEqual(mk.ram_sites(), want)
 
     def test_tddip_is_the_retail_ip_with_hook_boot(self):
         mk = mk3dd()
         ip = fake_ip()
         sym = fake_sym(mk)
-        t2 = b"\x00\x09" * 0x40
-        k = mk.tdd_ip(ip, t2, sym)
+        t2 = b"\x00\x09" * 0x3A + bytes(12)
+        k = mk.tdd_ip(ip, t2, sym, 80700, 0x1800, 0x89ABCDEF)
         self.assertEqual(len(k), 0x2000)
         self.assertEqual(mk.u32(k, 0xE48), sym["_hook_boot"])
         o = mk.TEXT2 - 0x06002000
         self.assertEqual(o, 0x1400)
-        self.assertEqual(k[o:o + len(t2)], t2)
+        d = sym["_tdd_hookfile"] - 0x06002000
+        self.assertEqual(k[o:d], t2[:d - o])
+        self.assertEqual(struct.unpack(">III", k[d:d + 12]), (80700, 0x1800, 0x89ABCDEF))  # HOOK.BIN: lba, size, crc
         diff = [i for i in range(0x2000) if k[i] != ip[i]]
         self.assertTrue(all(0xE48 <= i < 0xE4C or o <= i < o + len(t2) for i in diff), diff[:8])
+        with self.assertRaises(SystemExit):                     # the descriptor's home is not zero in the build
+            mk.tdd_ip(ip, t2[:-1] + b"\x01", sym, 1, 1, 1)
         for at, v in ((0xE48, 0x06010004), (0xF0, 0x06004000), (0x800, 0x06010000)):    # the AIP, first read, a 2nd
             bad = bytearray(ip)
             struct.pack_into(">I", bad, at, v)
             with self.assertRaises(SystemExit):
-                mk.tdd_ip(bytes(bad), t2, sym)
+                mk.tdd_ip(bytes(bad), t2, sym, 1, 1, 1)
         bad = bytearray(ip)
         bad[0x1500] = 1                                         # the tail is not empty
         with self.assertRaises(SystemExit):
-            mk.tdd_ip(bytes(bad), t2, sym)
+            mk.tdd_ip(bytes(bad), t2, sym, 1, 1, 1)
         with self.assertRaises(SystemExit):                     # .text2 linked elsewhere
-            mk.tdd_ip(ip, t2, dict(sym, _text2=mk.TEXT2 + 0x100))
+            mk.tdd_ip(ip, t2, dict(sym, _text2=mk.TEXT2 + 0x100), 1, 1, 1)
 
     def test_system_ip_boots_every_region_into_the_loader(self):
         """The boot IP: the retail header with area JTUBKAEL, IP size 0x1000, first read 0x00280000 (the
@@ -544,8 +574,8 @@ class Retail(unittest.TestCase):
         sym = syms()
         tail, t2 = mk.split_hook((BUILD / "hook.bin").read_bytes(), sym)
         mk.patch_files(fake_files(mk), sym)
-        mk.boot_image(bytes(mk.BOOT_SIZE), tail, sym)
-        mk.tdd_ip(fake_ip(), t2, sym)
+        hf = mk.hook_file(tail, sym)
+        mk.tdd_ip(fake_ip(), t2, sym, 80700, len(hf), zlib.crc32(hf))
 
     @unittest.skipUnless(CUE, "needs TDD3_CUE (the retail cue)")
     def test_the_retail_cue(self):
@@ -555,20 +585,25 @@ class Retail(unittest.TestCase):
         self.assertEqual((len(f), hashlib.md5(f).hexdigest()), (mk.BOOT_SIZE, mk.BOOT_MD5))
         ip = mk.system_area(CUE)
         self.assertEqual(ip[0x40:0x42], b"UT")
-        mk.tdd_ip(ip, b"\x00\x09" * 8, fake_sym(mk, 0x100, 0x10))
+        mk.tdd_ip(ip, b"\x00\x09" * 2 + bytes(12), fake_sym(mk, 0x100, 0x10), 1, 1, 1)
         mk.system_ip(ip)
 
 
 class Boot(unittest.TestCase):
-    """hook_boot: the retail AIP jumps to it in place of 0BOOT; it copies the hook out of 0BOOT's bss, zeroes (case
-    boot) and enters 0BOOT. Nothing below 0x06004000 is written."""
+    """hook_boot: the retail AIP jumps to it in place of 0BOOT (our launcher loaded the retail 0BOOT.DAT); it reads
+    HOOK.BIN and checks its CRC, zeroes (case boot), puts 0BOOT's sites in RAM and enters 0BOOT. Nothing below
+    0x06004000 is written. The DUKSEGA load puts DUKSEGA's sites in RAM right after each load."""
 
     def test_order(self):
         b = body(hook_src(), "void T2 hook_boot(void)")
-        at = [b.find(x) for x in ("*d++ = *s++;", "t3_zero_range(", "g_boot();")]
+        at = [b.find(x) for x in ("cdb_read(", "cdb_crc32(", "EXECDMP", "t3_zero_range(", "tdd_boot_sites_apply();",
+                                  "g_boot();")]
         self.assertTrue(all(a >= 0 for a in at) and at == sorted(at), at)
-        self.assertIn("XB_CT(TDD_IMAGE_SRC)", b)
-        self.assertIn("#define TDD_IMAGE_SRC    0x0604B708UL", hook_src())
+        self.assertIn('#include "cdboot.h"', hook_src())
+        for f in ("hook.c", "tdd3_logic.h", "mk3dd.py"):
+            self.assertNotIn("IMAGE_SRC", (HERE / f).read_text(), f)
+        d = body(hook_src(), "u32 tdd_duk_load_c(u32 a0, u32 a1, u32 a2, u32 id)")
+        self.assertIn("    r = tdd_load_c(a0, a1, a2, 0);\n    tdd_duk_sites_apply();\n", d)
         self.assertIn("#define T2 __attribute__((section(\".text2\")", hook_src())
         self.assertIn("static inline __attribute__((always_inline)) t3_u32 t3_zero_range(",
                       (HERE / "tdd3_logic.h").read_text())
@@ -579,16 +614,16 @@ class Boot(unittest.TestCase):
         sym = syms()
         self.assertEqual(sym["_text2"], 0x06003400)
         self.assertLessEqual(sym["_text2_end"], 0x06004000)
-        self.assertEqual(sym["_hook_boot"], sym["_text2"])
+        self.assertTrue(sym["_text2"] <= sym["_hook_boot"] < sym["_text2_end"])
         self.assertEqual(sym["_hook_start"], 0x060FC100)
         self.assertLessEqual(sym["_image_end"], sym["_hook_end"])
         self.assertLessEqual(sym["_hook_end"], 0x06100000)
         lst = (BUILD / "hook.lst").read_text().split("<_hook_boot>:", 1)[1].split("\n\n", 1)[0]
-        code = lst.split(".word", 1)[0].rsplit("\n", 1)[0]      # the literal pool follows the code
-        ops = [ln.split("\t")[2].split()[0] for ln in code.splitlines() if ln.count("\t") >= 2]
-        self.assertIn([o for o in ops if o in ("jsr", "jmp", "bsr", "bsrf", "braf", "trapa")], (["jsr"], ["jmp"]))
         self.assertIn("6010000", lst)
-        self.assertIn("2604b708", lst.lower())
+        self.assertNotIn("2604b708", lst.lower())
+        for s in ("_cdb_read", "_cdb_crc32", "_cdb_cmd", "_cdb_wait", "_tdd_hookfile"):     # what runs before the image
+            self.assertTrue(sym["_text2"] <= sym[s] < sym["_text2_end"], s)
+        self.assertEqual(sym["_tdd_hookfile"] + 12, sym["_text2_end"])
 
 
 class Save(unittest.TestCase):
@@ -744,9 +779,8 @@ class Layout(unittest.TestCase):
         self.assertEqual(len(r), 278)                           # 259 files, 19 directories
         self.assertEqual(sum(1 for n in r if "/" not in n and "." not in n), 19)
         self.assertEqual(sorted(n for n in b if n.startswith("TDD/")), sorted("TDD/" + n for n in r))
-        for n in r:
-            if n != "0BOOT.DAT":
-                self.assertEqual(b["TDD/" + n][:2], r[n][:2], n)
+        for n in r:                                             # 0BOOT.DAT included: it no longer moves
+            self.assertEqual(b["TDD/" + n][:2], r[n][:2], n)
         self.assertEqual(self.built["TDD/0BOOT.DAT"][2], 2)     # the game directory's first file (after . and ..)
 
     def test_files_patched_in_place_and_untouched(self):
@@ -756,29 +790,26 @@ class Layout(unittest.TestCase):
         r = mk.read_files(CUE, mk.FILES + names[:40])
         b = mk.read_files(DISC, ["TDD/" + n for n in mk.FILES + names[:40]])
         new = mk.patch_files({n: r[n] for n in mk.FILES}, self.sym)
-        tail, _ = mk.split_hook((BUILD / "hook.bin").read_bytes(), self.sym)
         for n in mk.FILES:
-            want = mk.boot_image(new[n], tail, self.sym) if n == "0BOOT.DAT" else new[n]
-            self.assertEqual(b["TDD/" + n], want, n)
+            self.assertEqual(b["TDD/" + n], new[n], n)
+        for n in mk.RAM_FILES:                                  # flagged by the old-bytes scanner: the retail bytes
+            self.assertEqual(b["TDD/" + n], r[n], n)
         for n in names[:40]:
             self.assertEqual(b["TDD/" + n], r[n], n)
 
     def test_ip_boot_ip_and_gameinfo(self):
         mk = self.mk
-        f = mk.read_files(DISC, ["TDDIP.BIN", "GAMEINFO/GAMEINFO.BIN", "0", "XBMAP.BIN"])
-        _, t2 = mk.split_hook((BUILD / "hook.bin").read_bytes(), self.sym)
+        f = mk.read_files(DISC, ["TDDIP.BIN", mk.HOOK_NAME, "0"])
+        tail, t2 = mk.split_hook((BUILD / "hook.bin").read_bytes(), self.sym)
+        hf = mk.hook_file(tail, self.sym)
+        self.assertEqual(f[mk.HOOK_NAME], hf)
         ip = mk.system_area(CUE)
-        self.assertEqual(f["TDDIP.BIN"], mk.tdd_ip(ip, t2, self.sym))
+        self.assertEqual(f["TDDIP.BIN"], mk.tdd_ip(ip, t2, self.sym, self.built[mk.HOOK_NAME][0], len(hf),
+                                                   zlib.crc32(hf)))
         self.assertEqual(mk.system_area(DISC), mk.system_ip(ip))
-        g = f["GAMEINFO/GAMEINFO.BIN"]
-        self.assertEqual(g[8:8 + 23], b"THREE DIRTY DWARVES" + bytes(4))
-        self.assertEqual(g[0:4], b"\x00\x01\x00\x04")
-        self.assertEqual(g[0x48:0xC8], bytes(0x80))
-        self.assertEqual(g[0xC8:0xD2], b"TDDIP.BIN\x00")
-        self.assertEqual(f["XBMAP.BIN"][4:8], b"TDD\x00")
-        self.assertEqual(hashlib.md5(f["0"]).hexdigest(), "24302e3f9f63a0dcf94ac76704d980e5")    # LOADER.BIN
+        self.assertEqual(f["0"], (REPO / "sb" / "build" / "loader.bin").read_bytes())       # our loader
         root = [n for n in self.built if "/" not in n]
-        self.assertEqual(sorted(root), sorted(["0", "FLD_KNL.BIN", "TDDIP.BIN", "XBMAP.BIN", "GAMEINFO", "XBAND",
+        self.assertEqual(sorted(root), sorted(["0", "AETHER", "AETHER.DSC", "COVER.BIN", "HOOK.BIN", "TDDIP.BIN",
                                                "TDD"]))
         self.assertEqual(self.built["0"][2], 2)
 

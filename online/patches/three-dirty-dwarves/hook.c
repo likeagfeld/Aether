@@ -10,6 +10,7 @@
 #define LS_DROP_RESETS
 #define LS_READ2
 #include "lsnet.h"
+#include "cdboot.h"
 #include "ls_vbl.h"
 
 typedef unsigned char  u8;
@@ -25,13 +26,18 @@ typedef short          s16;
 /* START's seed at 0x060FC0FC, the session seed before it (mkdisc.py --mailbox 060FC0FC), below the hook. */
 #define MAILBOX     ((volatile u32 *)0x060FC0F8UL)
 
-/* hook_boot is linked in .text2 (TDDIP.BIN's tail, 0x06003400), the rest at 0x060FC100: the CD load leaves .text and
- * .data after 0BOOT.DAT, in 0BOOT's own bss. */
+/* hook_boot is linked in .text2 (TDDIP.BIN's tail, 0x06003400), the rest at 0x060FC100: hook_boot reads .text and
+ * .data from HOOK.BIN. */
 #define T2 __attribute__((section(".text2"), noinline, used))
-#define XB_CT(a)         ((a) | 0x20000000UL)   /* cache-through: the CD wrote it */
+#define XB_CT(a)         ((a) | 0x20000000UL)   /* cache-through: memory as a load left it */
 #define TDD_BOOT         0x06010000UL           /* 0BOOT.DAT's entry, where the retail AIP jumps */
-#define TDD_IMAGE_SRC    0x0604B708UL
 extern u32 hook_start[], image_end[];           /* hook.ld _hook_start, _image_end */
+
+/* HOOK.BIN (the image, .text+.data to _image_end): its LBA, size and CRC-32, written by mk3dd.py into TDDIP.BIN. The
+ * last 12 bytes of .text2 (hook.ld). */
+const volatile u32 tdd_hookfile[3] __attribute__((section(".text2.zdesc"), used)) = {0, 0, 0};
+#define EXECDMP_VEC (*(void (*volatile *)(void))0x0600026CUL)
+void tdd_boot_sites_apply(void), tdd_duk_sites_apply(void);    /* tdd_sites.h, below */
 
 #define IER 4                                          /* lsnet.h's 16550, registers 4 bytes apart */
 #define LCR 12
@@ -125,22 +131,25 @@ __asm__("\t.text\n\t.align 2\n"
 
 /* ------------------------------------------------------------- boot ---- */
 
-/* Called by the retail AIP (TDDIP.BIN +0xE48) in place of 0BOOT: copy the hook to 0x060FC100 before 0BOOT's bss clear
- * takes it, zero what val12's stub zeroed and the image's transit (t3_zero_range), enter 0BOOT. No calls before the
- * copy; nothing below 0x06004000 (the IP, Aether's guard and stub) is written. */
+/* Called by the retail AIP (TDDIP.BIN +0xE48) in place of 0BOOT, which our launcher loaded (the retail file): read
+ * HOOK.BIN to 0x060FC100 and check it (only .text2 runs before that; a failed read or CRC goes to *0x0600026C, Aether's
+ * guard or the BIOS, as the launcher's failed read does), zero what val12's stub zeroed (t3_zero_range), put 0BOOT's
+ * sites in RAM (tdd_sites.h) and enter 0BOOT. Nothing below 0x06004000 (the IP, Aether's guard and stub) is
+ * written. */
 void T2 hook_boot(void)
 {
-    const volatile u32 *s = (const volatile u32 *)XB_CT(TDD_IMAGE_SRC);
-    volatile u32 *d = (volatile u32 *)hook_start, *p;
     void (*volatile g_boot)(void) = (void (*)(void))TDD_BOOT;
-    u32 i, lo, hi, sp;
+    volatile u32 *p;
+    u32 i, lo, hi, sp, n = (u32)image_end - (u32)hook_start;
 
-    while (d < (volatile u32 *)image_end)
-        *d++ = *s++;
+    if (tdd_hookfile[1] != n || cdb_read(tdd_hookfile[0], n, (volatile unsigned long *)hook_start) ||
+        cdb_crc32((const volatile unsigned char *)hook_start, n) != tdd_hookfile[2])
+        EXECDMP_VEC();
     __asm__ volatile("mov r15,%0" : "=r"(sp));
     for (i = 0; t3_zero_range(i, (u32)image_end, sp, &lo, &hi); i++)
         for (p = (volatile u32 *)lo; p < (volatile u32 *)hi; p++)
             *p = 0;
+    tdd_boot_sites_apply();
     g_boot();
 }
 
@@ -568,6 +577,7 @@ u32 tdd_duk_load_c(u32 a0, u32 a1, u32 a2, u32 id)
     if (t_active)
         tl_zero_edges(&tl), commit(0);
     r = tdd_load_c(a0, a1, a2, 0);
+    tdd_duk_sites_apply();
     if (t_active) {
         t_in_video = 1;
         if (tl_video_skip(1, id)) {
@@ -794,3 +804,34 @@ __asm__("\t.text\n\t.align 2\n\t.global _tdd_duk_load\n"
         "_tdd_duk_load:\n"
         "\tmov r9,r7\n\tmov.l 1f,r0\n\tbra _tdd_thunk_common\n\tnop\n"
         "\t.align 2\n1:\t.long _tdd_duk_load_c\n");
+
+/* ---------------------------------------------------------- RAM sites ---- */
+#include "tdd_sites.h"
+
+static t3_u32 site_rd(t3_u32 a)
+{
+    return *(volatile u32 *)XB_CT(a);
+}
+
+static void site_wr(t3_u32 a, t3_u32 v)
+{
+    *(volatile u32 *)a = v;
+}
+
+/* A word that is neither the retail one nor ours: not the retail file; stop (every console runs the same disc). */
+static void sites_apply(const struct t3_site *t, u32 n)
+{
+    u32 bad = t3_sites_apply(t, n, site_rd, site_wr);
+    if (bad)
+        fatal(0xD6013DD7UL, bad);
+}
+
+void tdd_boot_sites_apply(void)
+{
+    sites_apply(tdd_boot_sites, sizeof tdd_boot_sites / sizeof tdd_boot_sites[0]);
+}
+
+void tdd_duk_sites_apply(void)
+{
+    sites_apply(tdd_duk_sites, sizeof tdd_duk_sites / sizeof tdd_duk_sites[0]);
+}
