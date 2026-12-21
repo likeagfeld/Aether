@@ -333,6 +333,7 @@ LS_RESEND_S = 0.05
 LS_NAK_S = 0.4              # a bundle sent this long ago and still asked for was lost, not in flight
 LS_NAK_RTTS = 2.5           # ... or this many measured round trips, when that is longer (a modem line)
 LS_DELAY_MARGIN = 3         # frames a seat asks for past its measured round trip, once its Saturn has waited
+LS_MARGIN_S = LS_DELAY_MARGIN / 60.0    # ... as the time the host adds to an ask that came as a time
 
 
 def ls_margin(fps):
@@ -341,13 +342,27 @@ def ls_margin(fps):
     if fps <= 0:
         return LS_DELAY_MARGIN
     return int(math.ceil(LS_DELAY_MARGIN * min(fps, 60.0) / 60.0 - 1e-9))
+
+
+def ls_step_rate(fps):
+    """The step rate a measured runs/s stands for: 60, 30 or 20 a second, the next one up (stalls and loads only read
+    low); 60 while it is unknown."""
+    if fps <= 0:
+        return 60.0
+    return 60.0 / min(3, max(1, int(60.0 / fps + 0.15)))
+
+
+def ls_window(runs, rate):
+    """A window given in runs at 60 a second (LS_LOWER_RUNS, LS_FLOOR_RUNS: 5 s, 30 s), in runs at this step rate."""
+    return max(1, int(round(runs * rate / 60.0)))
 LS_RTT_STALE_S = 10.0       # a wait this long after the last: the round trip restarts from the lower of the two
 LS_SPIKE_X = 1.5            # a wait's round trip past this many times the line's is a spike ...
 LS_SPIKE_S = 1.0            # ... until waits that slow have gone on this long (gaps under it): then the line is slow
 LS_LOOP_RUNS = 600          # a seat's loop: its last this many bundles' times from its pad in to the bundle back ...
 LS_LOOP_Q = 0.95            # ... this share of them, plus its modem's round trip
 LS_DELAY_MIN = 2
-LS_LOWER_RUNS = 300         # runs of every console's LEAD the host watches before it lowers the delay
+LS_LOWER_RUNS = 300         # runs of every console's LEAD the host watches before it lowers the delay, at 60 runs a
+                            # second: 5 s at any step rate (ls_window), as LS_FLOOR_RUNS is 30 s
 LS_LOWER_SPARE = 1          # bundles past the one it plays that the fewest-held console keeps after a lowering
 LS_LOWER_BACKOFF_S = (10.0, 80.0)  # no lowering this long after one was put back; doubles, and resets once one held
 LS_PACE_STALLS = 0.02       # stalled on at most this share of the last LS_LOWER_RUNS runs: the console sets the pace;
@@ -3859,6 +3874,10 @@ class LsFeed:
         self.held_from = None           # the first run LEAD covers
         self.fps_mark = (clock(), 0)
         self.fps = 0.0
+        self.rate = 60.0                # the game's step rate (ls_step_rate of fps, once two seconds agree)
+        self.rate_seen, self.rate_slow = None, False    # the last second's; a wait or a pause in this one
+        self.run_t = None               # when its last new run came
+        self.ask = None                 # the last wait's ask as a time (s): the host counts it in runs at its rate
         self.nak_bad = 0                # its rx error count at the last go-back
 
     def _unwrap(self, fr8):
@@ -3905,6 +3924,7 @@ class LsFeed:
             if r < self.run:
                 self.keepalive = True
                 self.load_t = now               # an old run: the hook keeps the line alive through a load
+            self.rate_slow = self.rate_slow or bool(info & LS_STALL)
             if info & LS_STALL and r >= self.run and self.waiting is None:
                 self.waiting = r
             if r <= self.run:
@@ -3929,9 +3949,13 @@ class LsFeed:
                 for q in range(self.run + 1, r):
                     self._pad_in(q + self.delay, now)
             self.run, self.pad = r, pad
+            self.rate_slow = self.rate_slow or (self.run_t is not None and
+                                                now - self.run_t > 1.0 / LS_LOAD_FPS + LS_LOAD_S)
+            self.run_t = now
             if now - self.fps_mark[0] >= 1.0:
                 self.fps = (r - self.fps_mark[1]) / (now - self.fps_mark[0])
                 self.fps_mark = (now, r)
+                self._rate_in()
             out.append((r + self.delay, pad))
             self._pad_in(r + self.delay, now)
             self.lead_sum += max(0, self.sent - r)
@@ -3951,6 +3975,15 @@ class LsFeed:
                         self.aux[k] += (v - self.aux_raw[k]) & 0x3F
                     self.aux_raw[k] = v
         return out
+
+    def _rate_in(self):
+        """A second's runs/s is in. The step rate follows it once two seconds in a row agree, and never down on a
+        second our Saturn waited or paused in (a wait and a load read slow)."""
+        c = ls_step_rate(self.fps)
+        ok, self.rate_slow = c > self.rate or not self.rate_slow, False
+        if ok and c == self.rate_seen:
+            self.rate = c
+        self.rate_seen = c if ok else None
 
     def _lead_sample(self, r, lead, now):
         """A4: the hook held bundle r + lo - 1 at run r's step and sent this packet right after, so its arrival less
@@ -4020,7 +4053,7 @@ class LsFeed:
         if self.held_from is None:
             self.held_from = run
         self.held.append((run, lead & LS_LEAD_NONE))
-        while self.held and self.held[0][0] < run - LS_LOWER_RUNS:
+        while self.held and self.held[0][0] < run - ls_window(LS_LOWER_RUNS, self.rate):
             self.held.popleft()
 
     def leave_held(self, now):
@@ -4030,15 +4063,16 @@ class LsFeed:
     def spare(self):
         """(fewest bundles its hook held at a step, the first run that covers) over the last LS_LOWER_RUNS runs, or
         None before it has that many."""
-        if not self.held or self.held[-1][0] - self.held_from < LS_LOWER_RUNS:
+        win = ls_window(LS_LOWER_RUNS, self.rate)
+        if not self.held or self.held[-1][0] - self.held_from < win:
             return None
-        return min(h for _, h in self.held), max(self.held_from, self.held[-1][0] - LS_LOWER_RUNS)
+        return min(h for _, h in self.held), max(self.held_from, self.held[-1][0] - win)
 
     def link(self):
         """What the host adapts the delay to: its hook's queue, its ask, waits measured and the last one's run, and
         LEAD (fewest bundles held over the last LS_LOWER_RUNS runs, and the first run that covers; held None: unknown)."""
         sp = self.spare()
-        return dict(queue=self.queue, need=self.need, waits=self.waits, wait_run=self.wait_run,
+        return dict(queue=self.queue, need=self.need, ask=self.ask, waits=self.waits, wait_run=self.wait_run,
                     held=None if sp is None else min(sp[0], 254), held_from=0 if sp is None else sp[1])
 
     def hook_text(self):
@@ -4097,6 +4131,8 @@ class LsFeed:
             # a rare hook's pad reaches us up to LS_UPK - 1 runs after its run: the loop misses that much
             ask = max(self.loop or 0.0, self.rtt)
             self.need = int(math.ceil(ask * max(self.fps, 1.0))) + ls_margin(self.fps) + (LS_UPK - 1) * rare
+            # no rate yet: the count above is all it asks (a first wait spans the start)
+            self.ask = ask + (LS_UPK - 1) * rare / self.fps if self.fps > 0 else None
             self.waits += 1
             self.wait_run = self.waiting
             self.slow_n = self.slow_n + 1 if x > LS_SLOW_RTT else 0
@@ -4912,6 +4948,7 @@ class Lockstep:
         self.stall_hist = {}            # source -> deque of (frame, its hook's stalls) over the last window (host)
         self.paced = None               # the sources the last lowering judged by (host; logged when it changes)
         self.need_hist = {}             # source -> deque of (frame, its ask) over the last window (host)
+        self.delay_time = None          # (step rate, the delay in runs at it, the time it stands for) (host)
         self.last_hist = {}             # source -> deque of (frame, frames its pad was the last in) (host)
         self.dmode = DM_ADAPTIVE        # the delay mode acted on (host)
         self.fixed = None               # fixed: the delay it froze at (host)
@@ -5628,6 +5665,9 @@ class Lockstep:
             if fl & 8 and off + 18 <= len(body):    # then how long ago its Saturn last showed life, 0.1 s
                 quiet = struct.unpack(">H", body[off + 16:off + 18])[0]
                 self.relay.seen_alive(seat, self.L.clock() - quiet / 10.0)
+            if fl & 16 and off + 20 <= len(body):   # then its ask as a time, ms (FFFF: it has not waited)
+                ask = struct.unpack(">H", body[off + 18:off + 20])[0]
+                link["ask"] = None if ask == 0xFFFF else ask / 1000.0
             self.links_of[seat] = link
         if not edge:
             self._emit()
@@ -5651,9 +5691,10 @@ class Lockstep:
         body += struct.pack(">HHHB", f.aux["stalls"] & 0xFFFF, f.aux["drops"] & 0xFFFF, f.aux["rx_bad"] & 0xFFFF,
                             len(hashes)) + b"".join(struct.pack(">IB", fr, h) for fr, h in hashes)
         lk = f.link()
-        body += bytes([int(f.v2) | 14, min(f.need, 255)]) + struct.pack(
-            ">BIBIIH", lk["waits"] & 0xFF, lk["wait_run"], 0xFF if lk["held"] is None else lk["held"], lk["held_from"],
-            f.run & 0xFFFFFFFF, min(int((self.L.clock() - self.alive_at()) * 10), 0xFFFE))
+        body += bytes([int(f.v2) | 30, min(f.need, 255)]) + struct.pack(
+            ">BIBIIHH", lk["waits"] & 0xFF, lk["wait_run"], 0xFF if lk["held"] is None else lk["held"], lk["held_from"],
+            f.run & 0xFFFFFFFF, min(int((self.L.clock() - self.alive_at()) * 10), 0xFFFE),
+            0xFFFF if f.ask is None else min(int(round(f.ask * 1000)), 0xFFFE))
         self.L._send(D_LS_IN, body, p)
         self.next_send = self.L.clock() + LS_RESEND_S
 
@@ -5997,14 +6038,55 @@ class Lockstep:
         if n is None:
             return None
         h = hist.setdefault(s, collections.deque())
+        win = ls_window(LS_LOWER_RUNS, self._step_rate())
         if not h or h[-1][0] != frame:
             h.append((frame, n))
-        while len(h) > 1 and h[1][0] <= frame - LS_LOWER_RUNS:
+        while len(h) > 1 and h[1][0] <= frame - win:
             h.popleft()
         f0, n0 = h[0]
-        if frame - f0 < LS_LOWER_RUNS * 0.9:
+        if frame - f0 < win * 0.9:
             return None
         return ((n - n0) & 0xFFFF) / float(frame - f0)
+
+    def _step_rate(self):
+        """Host: the game's step rate, as our own Saturn's feed measures it (60 while it has none)."""
+        return getattr(self.feed, "rate", 60.0)
+
+    def _need(self, link, margin=True, rate=None):
+        """A console's ask in runs at the host's step rate (or `rate`), with the margin or bare (a link with no time:
+        its own count, in runs at its own rate)."""
+        if link.get("ask") is None:
+            return link["need"] - (0 if margin else ls_margin(self.feed.fps if self.feed is not None else 0.0))
+        return int(math.ceil((link["ask"] + LS_MARGIN_S * margin) * (rate or self._step_rate()) - 1e-9))
+
+    def _hold_time(self, cap, consoles, links):
+        """Host: the delay is held as a time. When the step rate changes (a 60/s menu to a 30/s event) it becomes that
+        time in runs at the new rate, at one frame on every console; the asks and LEAD move the time between. Onto a
+        faster screen it is no more than the consoles' asks there (a raise before the rate was seen counted slow runs)."""
+        r = self.relay
+        rate, have = self._step_rate(), r.delay_now()
+        rate0, runs0, secs = getattr(self, "delay_time", None) or (rate, have, have / rate)
+        if have != runs0:
+            secs = have / rate0
+        if rate != rate0:
+            want = int(math.ceil(secs * rate - 1e-9))
+            if rate > rate0 and all(links[s].get("ask") is not None for s in consoles):
+                want = min(want, max(self._need(links[s]) for s in consoles))
+            want = min(max(want, LS_DELAY_MIN), max(cap, LS_DELAY_MIN))
+            log.info("lockstep %08X: %.0f runs/s -> %.0f: input delay %d -> %d frames at frame %d (%.0f ms)", self.sid,
+                     rate0, rate, have, want, r.next, want * 1000.0 / rate)
+            if want != have:
+                r.add_delay(want - have)
+                if want < have:
+                    r.changed = r.next
+            self.need_hist.clear()
+            self.lowered = None
+            if self.fixed is not None:
+                self.fixed = want
+            if want != int(math.ceil(secs * rate - 1e-9)):
+                secs = want / rate
+            have = want
+        self.delay_time = (rate, have, secs)
 
     def _adapt_delay(self):
         """Host: the input delay every console needs. Raised to the largest new ask (a console waited: its round trip
@@ -6027,6 +6109,7 @@ class Lockstep:
         r.breaks = LS_BREAK_RUNS if mode == DM_BREAKS else 0
         live = getattr(self, "live", None)      # lab_seats' HostModel runs this on its own state
         if live and mode == DM_FIXED and live.get("n") is not None:
+            self.delay_time = None      # the frames the host typed, at any step rate
             return self._hold_live(live["n"])
         if mode == DM_FIXED and self.fixed is None and self.t_first is not None and \
                 now - self.t_first >= LS_FIX_MAX_S:
@@ -6034,11 +6117,12 @@ class Lockstep:
         consoles, links = self._console_links()
         if consoles is None:
             return
+        cap = min(links[s]["queue"] for s in consoles) - 2
+        self._hold_time(cap, consoles, links)
         if self.fixed is not None:
             for s in consoles:
                 self.asked[s] = links[s]["waits"]   # a wait while frozen asks for nothing, now or later
             return
-        cap = min(links[s]["queue"] for s in consoles) - 2
         fresh = [s for s in consoles if links[s]["waits"] is None or links[s]["waits"] != self.asked.get(s)]
         for s in fresh:
             self.asked[s] = links[s]["waits"]
@@ -6052,6 +6136,8 @@ class Lockstep:
         # margin). Its own stalls are the measure: a fixed share of runs would sit between LS_PACE_STALLS and a line
         # that stalls, and is last in, on 3% of them (#34). One counted faster stays so up to LS_PACE_LAST_KEEP of its
         # stalls, so its loop's tail does not flip it to setting the pace (+ the margin) and back
+        rate = self._step_rate()
+        lower_runs = ls_window(LS_LOWER_RUNS, rate)
         share = {s: self._stall_share(s, r.next) for s in consoles}
         last = {s: self._last_share(s, r.next) for s in consoles}
         pace = [s for s in consoles if share[s] is not None and share[s] <= LS_PACE_STALLS]
@@ -6065,7 +6151,7 @@ class Lockstep:
                 log.info("lockstep %08X: the pace is set by %s; %s stalled on %s of the last %d runs (faster than the "
                          "session): its waits and LEAD do not move the delay", self.sid,
                          ", ".join(self._src_name(s) for s in pace), ", ".join(self._src_name(s) for s in fast),
-                         ", ".join("%.0f%%" % (100 * share[s]) for s in fast), LS_LOWER_RUNS)
+                         ", ".join("%.0f%%" % (100 * share[s]) for s in fast), lower_runs)
         # a faster console's waits are mostly the rate's; its round trip still delays its pads, so it asks for that
         # without the margin (its need less LS_DELAY_MARGIN), and that is also its floor under any lowering. Every
         # other console's whole ask (its loop's LS_LOOP_Q x frames/s + the margin) is its floor: LEAD's fewest held
@@ -6075,20 +6161,22 @@ class Lockstep:
         fresh = [s for s in fresh if s in judged]
         for s in consoles:              # each console's highest ask over the last window: the floor does not
             h = self.need_hist.setdefault(s, collections.deque())     # follow a round trip that wobbles by one
-            if links[s]["need"] and r.next - links[s]["wait_run"] < LS_FLOOR_RUNS:
-                h.append((r.next, links[s]["need"]))
-            while h and h[0][0] < r.next - LS_LOWER_RUNS:
+            if links[s]["need"] and r.next - links[s]["wait_run"] < ls_window(LS_FLOOR_RUNS, rate):
+                h.append((r.next, self._need(links[s]), self._need(links[s], False)))
+            while h and h[0][0] < r.next - lower_runs:
                 h.popleft()
-        margin = ls_margin(self.feed.fps if self.feed is not None else 0.0)
-        floor = max([LS_DELAY_MIN] + [max(n for _, n in self.need_hist[s]) - margin * (s not in judged)
+        floor = max([LS_DELAY_MIN] + [max(x[1 if s in judged else 2] for x in self.need_hist[s])
                                      for s in consoles if self.need_hist[s]])
         # a wait that spans a load asks for nothing (LsFeed._waited); no session-rate gate here, it would block a
         # needed raise
         asking = fresh
-        want = min(max([links[s]["need"] for s in asking] +
-                       [links[s]["need"] - margin for s in quick if asking is fresh] or [0]), cap)
-        asks = lambda: ", ".join("%s %d" % (self._src_name(s), links[s]["need"]) for s in consoles)
-        if self.lowered and r.next - self.lowered[0] >= LS_LOWER_RUNS and not any(
+        # a wait in a second that read faster than the rate held: a faster screen has likely begun, and waits for no
+        # second second
+        up = max(rate, ls_step_rate(getattr(self.feed, "fps", 0.0))) if self.feed is not None else rate
+        want = min(max([self._need(links[s], True, up) for s in asking] +
+                       [self._need(links[s], False, up) for s in quick if asking is fresh] or [0]), cap)
+        asks = lambda: ", ".join("%s %d" % (self._src_name(s), self._need(links[s])) for s in consoles)
+        if self.lowered and r.next - self.lowered[0] >= lower_runs and not any(
                 links[s]["waits"] is not None and links[s]["wait_run"] >= self.lowered[0] for s in fresh):
             self.lowered = None         # a whole window with no wait after it: the lowering held (a later wait asks
             self.backoff = LS_LOWER_BACKOFF_S[0]    # for its own need, not this lowering back)
@@ -6117,7 +6205,7 @@ class Lockstep:
             self.lowered = (r.next, k)
             r.changed = r.next
             log.info("lockstep %08X: input delay %d -> %d frames from frame %d (fewest bundles held over %d runs: %s)",
-                     self.sid, have, have - k, r.next, LS_LOWER_RUNS,
+                     self.sid, have, have - k, r.next, lower_runs,
                      ", ".join("%s %s" % (self._src_name(s), links[s]["held"]) for s in judged))
 
     def _hold_live(self, n):
