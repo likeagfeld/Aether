@@ -207,11 +207,15 @@ class OwnBoot(Disc):
         self.assertEqual(old, [])
         self.assertTrue(t)
 
-    def test_keep_retail_names_the_discs_own_library_and_launcher(self):
+    def test_keep_retail_names_the_discs_own_library_and_boots_our_launcher(self):
+        """The user (2026-12-21): a retail disc's own old files stay, unreferenced; nothing boots its old launcher. The
+        library stays named (the game itself calls it), the launcher slot is ours (size 0)."""
         t = self.build("--own-boot", "--keep-retail")
         v, rest = self.payload(t)
         self.assertEqual(rest, b"AOF1" + struct.pack(">6I", self.at["XBIP.BIN"], len(IP), self.at["XBLIB.BIN"], len(LIB),
-                                                     self.at["FLD_KNL.BIN"], len(FLD)))
+                                                     0, 0))
+        d = mkdisc.find(t, *self.root(t), "AETHER.DSC")
+        self.assertIsNone(mkdisc.desc_parse(t.extent(*d[2:4]))["launcher"])
         self.assertEqual(t.extent(self.at["XBLIB.BIN"], len(LIB)), LIB)
         self.assertEqual(t.extent(self.at["FLD_KNL.BIN"], len(FLD)), FLD)
         self.assertEqual(t.extent(self.at["XBAND.DAT"], len(DAT)), DAT)

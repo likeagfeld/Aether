@@ -15,7 +15,7 @@ SBWC2 is made from the Redump image and LikeAGFeld's own classic build RC2 of it
 glue, never committed).
 Every lockstep disc boots on our own chain: our loader (sb/build/loader.bin, or bin/'s) as the root file 0, our
 launcher, no library, AETHER/SB.BIN and AETHER.DSC (mkdisc.py --own-boot); its patch step lays it out with no library
-files; a disc whose retail release ships its own library and launcher (Saturn Bomberman) keeps them. Relay discs keep
+files; a disc whose retail release ships its own library (Saturn Bomberman) keeps it and its files; its old launcher stays unreferenced. Relay discs keep
 the retail disc's own boot files.
 """
 
@@ -182,7 +182,7 @@ GAMES = {
 
 # The lockstep discs' published match ids (games.json, sbhelper.py ROOM_GAME_IDS): mkdisc.py's default is a CRC over the
 # game's files, hooks included, so a hook rebuild would move the id. Change one only when the lockstep wire changes.
-MATCH_IDS = {"SBBOMB": "E55E455D", "SBGH": "DADF336C", "SBMEGA": "7F0954BB", "SBDHL": "A18DD9A0",
+MATCH_IDS = {"SBBOMB": "5BF4342C", "SBGH": "DADF336C", "SBMEGA": "7F0954BB", "SBDHL": "A18DD9A0",
              "SBTANK": "0D4305F8", "SBWH4": "7CF192AF", "SBKER4": "CBA4B7E8", "SBWC2": "8548D934",
              "SBGAREG": "68829BD4", "SBGFORCE": "58FBEE40", "SBDDP": "C3526ED5", "SBFV": "F9E61558",
              "SBVF2": "5ADBBDFC", "SBRSG": "2F485194", "SBFPS": "80D7C191", "SBTDD3": "A9F6DEF5",
@@ -289,7 +289,7 @@ def utility_discs(out):
 UTILITY = ("SBLOBBY", "SBLINK")     # build.sh's discs with no game
 
 
-RETAIL_BOOT = ("bomberman/mkbomb.py",)     # a retail disc that ships its own library and launcher (Hudson's)
+RETAIL_BOOT = ("bomberman/mkbomb.py",)     # a retail disc that ships its own library (Hudson's): kept, the launcher ours
 
 
 def zero_unread(patch):

@@ -9,7 +9,8 @@ Reads the disc's description (AETHER.DSC in the root, else the old XBMAP.BIN and
 (record inputs, library, game IP, launcher) to the switchboard, writes it over the image's extent in a new Track 01
 with fresh EDC/ECC, and points a new cue at the untouched tracks (hard links where possible). Never writes to SRC.
 
---own-boot: the payload names the IP (and a kept library and launcher) on the disc instead of carrying copies; the
+--own-boot: the payload names the IP (and a kept library) on the disc instead of carrying copies, and boots our
+launcher (never the disc's old one, which with --keep-retail stays in the tree, unreferenced); the
 tree becomes own_tree's: XBAND/XBAND.BIN renamed AETHER/SB.BIN, AETHER.DSC in XBMAP.BIN's record and sector, and
 GAMEINFO.BIN, and unless --keep-retail FLD_KNL.BIN, the library, the folder's other files and an emptied info
 directory, gone from the tree and zeroed. The payload's game directory number is counted after that.
@@ -415,7 +416,7 @@ def own_tree(track, desc, old_desc, keep):
         track.write_user(k, bytes(USER))
 
     final = dict(desc, info=desc["info"] if info and info not in drop_dirs else None,
-                 lib=desc["lib"] if keep else None, launcher=desc["launcher"] if keep else None)
+                 lib=desc["lib"] if keep else None, launcher=None)     # the launcher is always ours
     if final["info"] and info == front:
         final["info"] = FRONT
     body = desc_text(final)
@@ -639,7 +640,7 @@ def main():
     ap.add_argument("--loader", help="FILE (sb/build/loader.bin): our loader as root file `0`, in place of the old one")
     ap.add_argument("--own-boot", action="store_true", help="the payload names the disc's files; our launcher, no "
                     "library, AETHER.DSC (see above)")
-    ap.add_argument("--keep-retail", action="store_true", help="--own-boot keeps the disc's own library and launcher")
+    ap.add_argument("--keep-retail", action="store_true", help="--own-boot keeps the disc's own files and library (the launcher is ours)")
     ap.add_argument("--save-default", help="FILE: a BupDir (36 bytes) and data the host shares when it has no save "
                                            "NAME (bup_dir() makes one; needs --save)")
     a = ap.parse_args()
@@ -722,7 +723,7 @@ def main():
         payload += save_tail(a.save, default)
     image = Path(a.image).read_bytes()
     if a.own_boot:
-        kept = (lib_rec, fld_rec) if a.keep_retail else (None, None)
+        kept = (lib_rec if a.keep_retail else None, None)        # never the disc's old launcher: ours
         extents = [v for r in kept for v in (r[2:4] if r else (0, 0))]
         disc_files = b"AOF1" + struct.pack(">6I", ip_rec[2], len(ip), *extents)
         blob = pad4(image) + payload + disc_files
@@ -791,8 +792,7 @@ def main():
         assert check.extent(*lr[2:4]) == Path(a.loader).read_bytes(), "verify failed (loader)"
         print("loader   %s (%d bytes) as 0" % (a.loader, lr[3]))
     if a.own_boot:
-        kept = "the disc's library %s and launcher %s" % (lib_name, fld_name) if a.keep_retail else \
-            "our launcher, no library"
+        kept = "our launcher, the disc's library %s" % lib_name if a.keep_retail else "our launcher, no library"
         print("boot     own: %s, IP %s %d B at lba %d, %s" % (kept, ip_name, len(ip), ip_rec[2], DESC_NAME))
     else:
         print("files    %s %d B, %s %d B, %s %d B" % (lib_name, len(lib), ip_name, len(ip), fld_name, len(fld)))
