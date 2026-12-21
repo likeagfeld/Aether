@@ -98,7 +98,7 @@ def run(a):
                           stdout=open(out / "fakemm.log", "w"), stderr=subprocess.STDOUT, start_new_session=True)
     sfile = out / "session.json"
     probe = "wh,n=%d%s" % (a.presses, "," + a.probe_extra if a.probe_extra else "")
-    if a.event:                         # a scenario far past the session: the helper presses nothing
+    if a.event or a.idle:               # a scenario far past the session: the helper presses nothing
         probe = "wh,first=9000000,n=1,until=%d" % a.until
     hargs = ("--session %s --matchmaker http://127.0.0.1:%d/match_service.php --stun 127.0.0.1:%d --lan-addr 127.0.0.1 "
              "--lan-ports %s --lag-probe %s%s" % (
@@ -112,7 +112,8 @@ def run(a):
         for d, name, p in zip(dirs, NAMES, PORTS):
             subprocess.run(["/usr/bin/python3", str(HERE / "macemu.py"), "start", "--dir", str(d), "--name", name,
                             "--cd", "--online", a.online, "--boot", a.boot, "--helper-args", hargs,
-                            "--ports", ",".join(map(str, p))] + (["--line", a.line] if a.line else []),
+                            "--ports", ",".join(map(str, p))] + (["--line", a.line] if a.line else []) +
+                           (["--helper", a.helper] if a.helper else []),
                            check=True, stdout=open(out / ("macemu-%s.log" % name), "w"), stderr=subprocess.STDOUT,
                            env=env)
         game = wait_log(logs[0], r"HELLO ver \d+ caps \w+ game (\w{8})", 240).group(1)
@@ -127,6 +128,12 @@ def run(a):
                                ([["cur", PAD_HIST, 6]] if a.event else [["cur", CURSOR, 1]])})
         if a.event:
             event(a, rep)
+        elif a.idle:                    # any game: Start on both pads now and then, the helpers' 10 s lines the result
+            end = time.monotonic() + a.idle
+            while time.monotonic() < end:
+                for p in PORTS:
+                    padserver.ctl(p[1], ["hold", "START", "6"], timeout=20)
+                time.sleep(15)
         else:
             wait_log(logs[0], r"lag probe summary (\{.*\})", a.secs)
             wait_log(logs[1], r"lag probe summary (\{.*\})", 60)
@@ -137,7 +144,7 @@ def run(a):
             rep["shot%d" % (i + 1)] = r.stdout.strip()
         for i, lg in enumerate(logs):
             text = lg.read_text(errors="replace")
-            c = dict(summary=None if a.event else json.loads(re.findall(r"lag probe summary (\{.*\})", text)[-1]),
+            c = dict(summary=None if a.event or a.idle else json.loads(re.findall(r"lag probe summary (\{.*\})", text)[-1]),
                      presses=[(int(k), int(s), int(f), w) for k, s, f, w in
                               re.findall(r"lag probe: press (\d+) by seat (\d+) at run (\d+): (.*)", text)],
                      digests=re.findall(r"bundles 0-(\d+) digest (\w+)", text),
@@ -145,7 +152,7 @@ def run(a):
                      desyncs=re.findall(r"desyncs (\d+)", text)[-3:],
                      last_report=(re.findall(r"our Saturn: (run \d+.*?rx errors \d+)", text) or [""])[-1])
             rep["c%d" % (i + 1)] = c
-            say("c%d: %s" % (i + 1, c["last_report"][:160] if a.event else re.findall(r"lag probe \w+: R-F.*", text)[-1]))
+            say("c%d: %s" % (i + 1, c["last_report"][:160] if a.event or a.idle else re.findall(r"lag probe \w+: R-F.*", text)[-1]))
     finally:
         for d, p in zip(dirs, PORTS):
             subprocess.run(["/usr/bin/python3", str(HERE / "macemu.py"), "stop", "--dir", str(d),
@@ -172,6 +179,9 @@ def main():
     ap.add_argument("--presses", type=int, default=60)
     ap.add_argument("--probe-extra", default="", help="more --lag-probe settings, e.g. first=600,gap=60")
     ap.add_argument("--event", action="store_true")
+    ap.add_argument("--idle", type=float, default=0, metavar="SECS",
+                    help="no probe (any game, --boot): Start tapped on both pads every 15 s for SECS")
+    ap.add_argument("--helper", help="another sbhelper.py (a before/after pair)")
     ap.add_argument("--until", type=int, default=3600, help="--event: the helpers' script plays to this run")
     ap.add_argument("--secs", type=float, default=900)
     return run(ap.parse_args())
