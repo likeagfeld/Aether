@@ -394,12 +394,12 @@ static bool msg_feed(uint8_t v, peer_msg_t* out)
     return true;
 }
 
-typedef enum { AGREE_OK, AGREE_TIMEOUT, AGREE_XOS_PEER, AGREE_SAME_ROLE, AGREE_OTHER_GAME,
+typedef enum { AGREE_OK, AGREE_TIMEOUT, AGREE_OLD_PEER, AGREE_SAME_ROLE, AGREE_OTHER_GAME,
                AGREE_NO_CALL, AGREE_CALL_ENDED } agree_t;
 
 static const char* agree_name(agree_t a)
 {
-    return a == AGREE_XOS_PEER ? "they run XBAND OS" : a == AGREE_SAME_ROLE ? "same role" :
+    return a == AGREE_OLD_PEER ? "they run the old front end" : a == AGREE_SAME_ROLE ? "same role" :
            a == AGREE_OTHER_GAME ? "another game" : a == AGREE_CALL_ENDED ? "the call ended" : "no answer";
 }
 
@@ -476,7 +476,7 @@ static agree_t agree(bool* master, bool decide, uint32_t* seed, char peer_name[1
             msg_send(&me);
             next_tx = g_frames + g_fps / 2;
         }
-        if (!before(deadline)) return g_saw_ppp ? AGREE_XOS_PEER : AGREE_TIMEOUT;
+        if (!before(deadline)) return g_saw_ppp ? AGREE_OLD_PEER : AGREE_TIMEOUT;
     }
 }
 

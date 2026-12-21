@@ -13,10 +13,10 @@ The switchboard and hooks come from bin/ (the PATCH-YOUR-OWN kit) or build/ and 
 ./build.sh and patches/*/build.sh). The lockstep discs made from a retail image also need the boot files in lib/
 (--lib, SB_XBAND_LIB); those made from a classic build (no {lib} in their patch step's arguments) take them from it.
 SBWC2 is made from the Redump image and LikeAGFeld's classic build RC2 of it (--rc2, SB_WC2_RC2: RC2's .cue).
---own-boot: each lockstep disc boots through our loader (sb/build/loader.bin, or bin/'s) in place of the old root file 0
-and our launcher, with no library, AETHER/SB.BIN and AETHER.DSC (mkdisc.py --own-boot); its patch step lays it out
-with no lib/ files; a disc that ships its own library and launcher (Saturn Bomberman's retail disc, Gungriffon II's
-source build) keeps them.
+Every lockstep disc boots on our own chain: our loader (sb/build/loader.bin, or bin/'s) as the root file 0, our
+launcher, no library, AETHER/SB.BIN and AETHER.DSC (mkdisc.py --own-boot); its patch step lays it out with no lib/
+files; a disc whose retail release ships its own library and launcher (Saturn Bomberman) keeps them. Relay discs keep
+the retail disc's own boot files.
 """
 
 import argparse
@@ -42,7 +42,6 @@ WC2_RC2 = os.environ.get("SB_WC2_RC2")
 BOOT_FILES = ("LOADER.BIN", "FLD_KNL.BIN", "XBLIBUS.BIN", "XBAND.BIN", "DRAMDB.BIN", "XBAND.DAT", "GAMEINFO.BIN", "XBMAP.BIN")
 IMAGE = HERE / "bin/switchboard.bin" if KIT else ONLINE / "sb/build/switchboard.bin"
 LOADER = str(IMAGE.parent / "loader.bin")
-OWN_BOOT = False            # --own-boot: boot_args, patch_args
 # The images the reference Track 01 md5s below were made with (the 2026-11-27 kit); other builds make other bytes.
 REF_IMAGES = {"switchboard": "281cba7c1f5ab89228aaf2fced65f100", "bomb": "7df04cdd0bc5f8e63510aef2838ef355",
               "gh": "cfc08ea06898aefe768557c14c2fc743", "mega": "e229c352f6a772fe32a57b5558a026bb",
@@ -55,14 +54,14 @@ PROBE = False               # --probe: the lag probe hooks (PROBE=1, patches/*/b
 
 
 def boot_args(name):
-    """mkdisc.py's boot chain arguments for a lockstep disc under --own-boot; a relay disc keeps its own."""
-    if not OWN_BOOT or "--mailbox" not in GAMES[name].args:
+    """mkdisc.py's boot chain arguments: ours for a lockstep disc; a relay disc keeps its own."""
+    if "--mailbox" not in GAMES[name].args:
         return []
     return ["--loader", LOADER, "--own-boot"] + ([] if zero_unread(GAMES[name].patch) else ["--keep-retail"])
 
 
 def patch_args(name):
-    """The patch step's arguments: under --own-boot ours in place of lib/'s (no {lib}), else GAMES' with lib/ and RC2."""
+    """The patch step's arguments: ours in place of lib/'s (no {lib}), else GAMES' (RC2)."""
     extra = GAMES[name].patch[2]
     if boot_args(name) and any("{lib}" in e for e in extra):
         return ["--own-boot", "--loader", LOADER]
@@ -382,14 +381,11 @@ def main():
     ap.add_argument("--force", action="store_true", help="build even if Track 01 is not the tested image")
     ap.add_argument("--lib", help="folder holding the boot files (default: lib/ here, or $SB_XBAND_LIB)")
     ap.add_argument("--rc2", help="WarCraft II: the classic build RC2's .cue (default: $SB_WC2_RC2)")
-    ap.add_argument("--own-boot", action="store_true", help="each lockstep disc boots through our loader and launcher "
-                    "(see above)")
     ap.add_argument("--probe", action="store_true", help="the lag probe hooks (PROBE=1 patches/*/build.sh): a bench "
                     "disc for sbhelper.py --lag-probe, not for games.json")
     a = ap.parse_args()
-    global BOOT_LIB, PROBE, WC2_RC2, OWN_BOOT
+    global BOOT_LIB, PROBE, WC2_RC2
     PROBE = a.probe
-    OWN_BOOT = a.own_boot
     if a.lib:
         BOOT_LIB = Path(a.lib)
     if a.rc2:

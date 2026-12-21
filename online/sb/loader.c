@@ -1,5 +1,5 @@
-/* loader.c - the disc's root file `0`, the IP's first read at 0x00280000: reads the switchboard image (AETHER/SB.BIN,
- * else the old XBAND/XBAND.BIN) to 0x06006000 and calls 0x06006002 with r4 = 0 and the stack at 0x06100000. */
+/* loader.c - the disc's root file `0`, the IP's first read at 0x00280000: reads the switchboard image (AETHER/SB.BIN)
+ * to 0x06006000 and calls 0x06006002 with r4 = 0 and the stack at 0x06100000. */
 #include <stdint.h>
 
 #include "cdread.h"
@@ -19,8 +19,7 @@ static int load(void)
 {
     uint32_t root, root_size, lba, size;
     if (cd_start() || cd_root(&root, &root_size)) return -1;
-    if (find(root, root_size, "AETHER", "SB.BIN", &lba, &size) && find(root, root_size, "XBAND", "XBAND.BIN", &lba, &size))
-        return -1;
+    if (find(root, root_size, "AETHER", "SB.BIN", &lba, &size)) return -1;
     return cd_read(lba, (size + 2047u) / 2048u, (uint32_t *)IMAGE, size);
 }
 

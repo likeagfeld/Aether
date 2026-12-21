@@ -1,4 +1,4 @@
-/* Image replaces XBAND.BIN (loaded at 0x06006000). mkdisc.py appends the
+/* The image is AETHER/SB.BIN (loaded at 0x06006000). mkdisc.py appends the
    payload at __payload; .bss lives apart so it cannot overlap the payload. */
 OUTPUT_FORMAT("elf32-sh")
 OUTPUT_ARCH(sh)

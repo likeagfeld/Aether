@@ -242,35 +242,30 @@ class Unchanged(Disc):
 
 
 class OnlineSwitch(unittest.TestCase):
-    def tearDown(self):
-        mkonline.OWN_BOOT = False
+    """Every lockstep disc mkonline makes boots on our own chain; there is no other build of one."""
+    LOCKSTEP = [n for n, g in mkonline.GAMES.items() if "--mailbox" in g.args]
 
-    def test_off_by_default(self):
-        for name in ("SBBOMB", "SBGAREG", "SBVON"):
-            self.assertEqual(mkonline.boot_args(name), [], name)
+    def test_every_lockstep_disc_boots_with_ours(self):
+        self.assertGreater(len(self.LOCKSTEP), 20)
+        for name in self.LOCKSTEP:
+            self.assertEqual(mkonline.boot_args(name)[:3], ["--loader", mkonline.LOADER, "--own-boot"], name)
 
-    def test_lockstep_discs_laid_out_with_the_old_files_boot_with_ours(self):
-        mkonline.OWN_BOOT = True
-        for name in ("SBGAREG", "SBFV", "SBVF2", "SBGH", "SBBLAST", "SBWC2", "SBRSG"):
+    def test_lockstep_discs_laid_out_with_the_old_files_drop_them(self):
+        for name in ("SBGAREG", "SBFV", "SBVF2", "SBGH", "SBBLAST", "SBBR", "SBWC2", "SBRSG"):
             self.assertEqual(mkonline.boot_args(name), ["--loader", mkonline.LOADER, "--own-boot"], name)
 
-    def test_retail_and_build_libraries_are_kept(self):
-        mkonline.OWN_BOOT = True
-        for name in ("SBBOMB",):
-            self.assertEqual(mkonline.boot_args(name), ["--loader", mkonline.LOADER, "--own-boot", "--keep-retail"],
-                             name)
+    def test_retail_libraries_are_kept(self):
+        self.assertEqual(mkonline.boot_args("SBBOMB"), ["--loader", mkonline.LOADER, "--own-boot", "--keep-retail"])
 
-    def test_patch_steps_take_our_loader_instead_of_lib(self):
-        for own in (False, True):
-            mkonline.OWN_BOOT = own
-            for name in ("SBGAREG", "SBBOMB", "SBRSG"):
-                got = mkonline.patch_args(name)
-                self.assertEqual(got == ["--own-boot", "--loader", mkonline.LOADER], own, (name, got))
-                self.assertEqual(any(str(mkonline.BOOT_LIB) in g for g in got), not own, (name, got))
-            self.assertEqual(mkonline.patch_args("SBWC2"), ["--rc2", str(mkonline.WC2_RC2)])
+    def test_patch_steps_take_our_loader_never_a_library(self):
+        for name in self.LOCKSTEP:
+            got = mkonline.patch_args(name)
+            self.assertFalse(any("{lib}" in g or "LOADER.BIN" in g for g in got), (name, got))
+            if name != "SBWC2":
+                self.assertEqual(got, ["--own-boot", "--loader", mkonline.LOADER], name)
+        self.assertEqual(mkonline.patch_args("SBWC2"), ["--rc2", str(mkonline.WC2_RC2)])
 
     def test_relay_discs_keep_their_own(self):
-        mkonline.OWN_BOOT = True
         for name in ("SBVON", "SBPB3", "SBDAY"):
             self.assertEqual(mkonline.boot_args(name), [], name)
 
