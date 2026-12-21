@@ -4,7 +4,8 @@ oldbytes flags as an old network file in the retail source (a run of the old fil
 
 written_old_files() compares a retail Track 01 with the built one over every "old" run oldbytes finds in the retail
 image (run level: retail programs link the same SDK code, so a file is never judged whole): a run whose bytes changed
-is written, unless its file moved and the run is unchanged in the file's new place. ALLOWED names the discs
+is written, unless its file moved (to another place, or under a folder by its name, as a patch step's game folder
+holds the retail root files) and the run is unchanged at the same place in it. ALLOWED names the discs
 that still break the rule while their re-port is in progress; it is emptied as each lands. With AETHER_SOURCES and
 AETHER_OLD_FILES (never committed) every feed disc is checked (slow)."""
 import json
@@ -23,9 +24,8 @@ from test_no_added_old_bytes import OLD_NAMES  # noqa: E402
 
 # discs built on a retail disc's old network code (2026-12-21): each is re-ported on its offline mode, then removed here
 ALLOWED = {
-    "SBWC2": "re-port in progress: the user's own build's glue rides in the game's old library segment",
-    "SBTDD3": "re-port in progress: built from the user's old network port",
-    "SBKER4": "re-port in progress: built from the user's old network port",
+    "SBWC2": "built on the user's own build whose glue rides in the game's old library segment; WarCraft II has no local "
+             "multiplayer mode to re-port onto: the user decides",
     "SBBOMB": "the hook is appended to Hudson's old network library (H2HLIBUS.BIN), whose init the game still calls: "
               "needs its own re-port (reported 2026-12-21)",
 }
@@ -49,32 +49,45 @@ def written_old_files(src, built, refs, idx, runtime=()):
     is unchanged when its bytes are at the same place, or at the same place in its file if the file moved."""
     out = []
     sfiles = oldbytes.iso_files(src)
-    bfiles = {p.upper(): (s, e) for s, e, p in oldbytes.iso_files(built)}
+    bfiles = oldbytes.iso_files(built)
     for a, b in old_runs(src, refs, idx, list(runtime)):
         if built[a:b] == src[a:b]:
             continue
         f = next(((s, e, p) for s, e, p in sfiles if s <= a and b <= e), None)
-        if f and f[2].upper() in bfiles:
-            bs, be = bfiles[f[2].upper()]
-            if bs + (b - f[0]) <= be and built[bs + a - f[0]:bs + b - f[0]] == src[a:b]:
+        if f:
+            # the file at its path, or moved under a folder (a patch step's game folder) by its name
+            name = f[2].upper().rsplit("/", 1)[-1]
+            same = [(bs, be) for bs, be, bp in bfiles if bp.upper() == f[2].upper() or
+                    bp.upper().rsplit("/", 1)[-1] == name]
+            if any(bs + (b - f[0]) <= be and built[bs + a - f[0]:bs + b - f[0]] == src[a:b] for bs, be in same):
                 continue
-        if f and f[2].upper() not in bfiles and not any(built[a:b]):
-            continue                                        # the file left the tree and its sectors were zeroed
+            if not same and not any(built[a:b]):
+                continue                                    # the file left the tree and its sectors were zeroed
         out.append((f[2] if f else "-", a, b - a))
     return out
 
 
 class Gate(unittest.TestCase):
-    def iso(self, files, size=24):
-        d = bytearray(size * 2048)
-        d[16 * 2048 + 1:16 * 2048 + 6] = b"CD001"
+    @staticmethod
+    def recs(files):
         rec = b""
-        for name, lba, n in files:
+        for name, lba, n, *flags in files:
             nm = name.encode()
             r = bytearray(33 + len(nm) + (len(nm) + 1) % 2)
             r[0], r[2:6], r[10:14], r[32] = len(r), lba.to_bytes(4, "little"), n.to_bytes(4, "little"), len(nm)
+            r[25] = 2 if flags else 0
             r[33:33 + len(nm)] = nm
             rec += bytes(r)
+        return rec
+
+    def iso(self, files, size=24, sub=None):
+        """files: (name, lba, size[, dir]); sub: (lba, files) a directory's records at lba."""
+        d = bytearray(size * 2048)
+        d[16 * 2048 + 1:16 * 2048 + 6] = b"CD001"
+        rec = self.recs(files)
+        if sub:
+            r2 = self.recs(sub[1])
+            d[sub[0] * 2048:sub[0] * 2048 + len(r2)] = r2
         root = bytearray(34)
         root[0], root[2:6], root[10:14], root[25], root[32] = 34, (18).to_bytes(4, "little"), \
             (2048).to_bytes(4, "little"), 2, 1
@@ -109,6 +122,19 @@ class Gate(unittest.TestCase):
         built = bytearray(src)
         built[20 * 2048 + 1520:20 * 2048 + 1524] = b"HOOK"              # a write in its own bytes, not in a run
         self.assertEqual(written_old_files(bytes(src), bytes(built), self.refs, self.idx), [])
+
+    def test_an_old_file_moved_under_the_game_folder_is_followed(self):
+        """A patch step puts our loader in the root's file and the retail one under the game's folder (Keriotosse's
+        /0 -> /KERI/0): the run is found there; a write into it there fails."""
+        src = self.iso([("0", 20, 2048), ("GAME.BIN", 19, 2048)], size=26)
+        src[20 * 2048:21 * 2048] = self.ref[:2048]
+        built = self.iso([("0", 20, 512), ("KERI", 22, 2048, "dir")], size=26,
+                         sub=(22, [("0", 23, 2048), ("GAME.BIN", 19, 2048)]))
+        built[20 * 2048:21 * 2048] = b"LOAD" * 512                     # our loader in the root's 0
+        built[23 * 2048:24 * 2048] = self.ref[:2048]
+        self.assertEqual(written_old_files(bytes(src), bytes(built), self.refs, self.idx), [])
+        built[23 * 2048 + 300:23 * 2048 + 304] = b"HOOK"
+        self.assertEqual([w[0] for w in written_old_files(bytes(src), bytes(built), self.refs, self.idx)], ["/0"])
 
     def test_the_allow_list_only_names_feed_discs(self):
         self.assertLessEqual(set(ALLOWED), set(mkonline.GAMES))
