@@ -351,7 +351,7 @@ CUE, DISC = os.environ.get("TDD3_CUE"), os.environ.get("TDD3_DISC")
 BUILD = HERE / "build"
 
 RETAIL_MD5 = "14aad12cee42a5d1119cf3c8560e7d3a"     # Redump Three Dirty Dwarves (USA) T-30401H V1.011, Track 01
-VAL12_MD5 = "d90aadb743651196713b5780a5bb7639"      # the user's XBAND build val12 (only the source of this port's code)
+VAL12_MD5 = "d90aadb743651196713b5780a5bb7639"      # the user's classic build val12 (only the source of this port's code)
 REGION_MD5 = "80cea1ac7123e43360855da644276bf4"     # a region-patched copy of the retail disc (sectors 0-1 to Japan)
 SAVE_NAME = "3DWARVES_ON"
 
@@ -506,7 +506,7 @@ class Retail(unittest.TestCase):
             mk.tdd_ip(ip, t2, dict(sym, _text2=mk.TEXT2 + 0x100))
 
     def test_system_ip_boots_every_region_into_the_loader(self):
-        """The boot IP: the retail header with area JTUBKAEL, IP size 0x1000, first read 0x00280000 (the XBAND
+        """The boot IP: the retail header with area JTUBKAEL, IP size 0x1000, first read 0x00280000 (the
         LOADER), the retail security code, Sega's eight area blocks, a jump to the LOADER."""
         mk = mk3dd()
         ip = fake_ip()
@@ -630,7 +630,7 @@ class Save(unittest.TestCase):
 
 
 class Customisations(unittest.TestCase):
-    """The user's 3DD XBAND port's rules (val10-val12), on the retail files."""
+    """The user's 3DD classic port's rules (val10-val12), on the retail files."""
 
     def test_the_sites(self):
         mk = mk3dd()
@@ -723,7 +723,7 @@ class Online(unittest.TestCase):
         self.assertIn('("three-dirty-dwarves/mk3dd.py", "tdd3", ["--lib", "{lib}"])', e)
         self.assertIn('"--mailbox", "060FC0FC"', e)
         self.assertNotIn("val12", e)
-        self.assertNotIn("XBAND build", e)
+        self.assertNotIn("classic build", e)
         self.assertTrue(e.rstrip().endswith("None),"), e[-40:])     # a release disc (retail)
 
 
@@ -776,7 +776,7 @@ class Layout(unittest.TestCase):
         self.assertEqual(g[0x48:0xC8], bytes(0x80))
         self.assertEqual(g[0xC8:0xD2], b"TDDIP.BIN\x00")
         self.assertEqual(f["XBMAP.BIN"][4:8], b"TDD\x00")
-        self.assertEqual(hashlib.md5(f["0"]).hexdigest(), "24302e3f9f63a0dcf94ac76704d980e5")    # XBAND LOADER.BIN
+        self.assertEqual(hashlib.md5(f["0"]).hexdigest(), "24302e3f9f63a0dcf94ac76704d980e5")    # LOADER.BIN
         root = [n for n in self.built if "/" not in n]
         self.assertEqual(sorted(root), sorted(["0", "FLD_KNL.BIN", "TDDIP.BIN", "XBMAP.BIN", "GAMEINFO", "XBAND",
                                                "TDD"]))

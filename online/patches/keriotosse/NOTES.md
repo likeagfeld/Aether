@@ -1,10 +1,10 @@
 # Keriotosse! (Japan): four players online, from the retail disc
 
 Four consoles, one player each: console k's pad is P*k*. Made from the **retail Redump image** of Keriotosse! (Japan)
-(T-30306G V1.003, Track 01 md5 `dbad4a2f0025e096b9b1033c0fe44d8e`) and Sega's XBAND files in `lib/`, as Guardian
-Heroes and Death Tank are. The game logic is **LikeAGFeld's Keriotosse XBAND port** (K10a with its atan2(0,0) fix,
+(T-30306G V1.003, Track 01 md5 `dbad4a2f0025e096b9b1033c0fe44d8e`) and the boot files in `lib/`, as Guardian
+Heroes and Death Tank are. The game logic is **LikeAGFeld's Keriotosse classic port** (K10a with its atan2(0,0) fix,
 K11's GAME5 fix, see "GAME5 lightning"), on this repository's lockstep transport (`patches/common/lsnet.h`, `hook.mk`).
-Disc: SBKER4; the two-seat relay disc SBKERIO (XBAND build val6 rc r2) stays as it is.
+Disc: SBKER4; the two-seat relay disc SBKERIO (classic build val6 rc r2) stays as it is.
 
 ## Build
 
@@ -20,7 +20,7 @@ The input is the retail disc only: `mkker4.py` refuses any other Track 01 (K10a,
 included); every track after 01 is the player's own. A TOSEC image whose 2,048-byte sectors equal Redump's rebuilds to
 the same Track 01 (all 36,718 sectors measured). The layout is the user's K10a one, built from the retail files:
 
-- root: `0` = XBAND LOADER.BIN, FLD_KNL.BIN, KERIIP.BIN, XBMAP.BIN, GAMEINFO/{GAMEINFO.BIN, XBLIBNET.BIN},
+- root: `0` = LOADER.BIN, FLD_KNL.BIN, KERIIP.BIN, XBMAP.BIN, GAMEINFO/{GAMEINFO.BIN, XBLIBNET.BIN},
   XBAND/{DRAMDB.BIN, XBAND.BIN, XBAND.DAT}, KERI/;
 - KERI/ (the game directory, in the retail root's own two sectors): the 66 other retail files at their retail LBAs,
   and `0` = the retail kernel with three pool words on the hook, the hook image (.text and .data) after it;
@@ -57,13 +57,13 @@ and clears its magic, and jumps to 0x06004000 as the AIP would have. It touches 
 save's magic: Aether's guard home 0x06000034, SYS_EXECDMP 0x0600026C, guard 0x060003C0-0x060003FF and stub
 0x06002800-0x06002D47 are outside every range (`test_k4p` case boot; `test_igr_ranges` covers this hook and its save).
 
-| K10a (XBAND, 2 consoles) | Here (lockstep, 1-4 consoles) |
+| K10a (classic, 2 consoles) | Here (lockstep, 1-4 consoles) |
 |---|---|
 | network-library exchange, once per hooked slSynch | `ker_step()` once per hooked slSynch: this console's pad up, this run's bundle in (lsnet.h, 2-byte pads, 4 seats) |
 | P1/P3 on the dialling console, P2/P4 on the other | seat k (console k, its first valid pad) is P*k*; seats past the session, or absent at run 0, are CPU players |
 | the dialling console's RNG and flag byte adopted at bring-up | RNG = the helper's session seed; flag byte \|= 0x20 (CHEK sets 0x80 and clears 0x40 on every console: CHEK 0x0601D0D0, unconditional) |
 | load barriers (H9 trampoline) | none: a slower load only makes the others wait at the next step |
-| the XBAND VBL task | V-Blank-IN chained (K10a's synthetic-RTE ISR): reads the UART every field, an old run (info 0) after 30 quiet fields |
+| the classic port's VBL task | V-Blank-IN chained (K10a's synthetic-RTE ISR): reads the UART every field, an old run (info 0) after 30 quiet fields |
 | post-match Main Menu / pause Quit -> the disc's front end | the same exits, back to Aether through its guard (`ls_sysres`; SMPC SYSRES only without the guard); a player's A+B+C+Start is the leave (below) |
 
 - **Transport:** `lsnet.h` with `LS_SEATS 4`, `LS_PADW 2`, `LS_TX_MASKED`, `LS_KEEPALIVE` (info 0) and
@@ -212,6 +212,6 @@ module index = stage + 11).
 
 ## Credits
 
-LikeAGFeld: the Keriotosse XBAND port (val6 rc r2, K10a with the atan2(0,0) fix, K11's GAME5 fix) whose game logic,
+LikeAGFeld: the Keriotosse classic port (val6 rc r2, K10a with the atan2(0,0) fix, K11's GAME5 fix) whose game logic,
 patches, choices and boot IP this disc carries. R11: the switchboard, lsnet.h, hook.mk, mkdisc, mkonline and the
 lockstep hook pattern.

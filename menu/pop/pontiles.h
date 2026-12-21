@@ -1,5 +1,5 @@
 /* menu/pop/pontiles.h -- the Aether Online popup's baked folder tiles (DIAG.BIN): the 64 x 64 tile of each of the Card
- * Manager's three shipped bucket logos (Aether Online Games, XBAND & NetLink, Online Homebrew), made at build time by
+ * Manager's three shipped bucket logos (Aether Online Games, Classic Online, Online Homebrew), made at build time by
  * tools/omsat/pontiles.py from manager/VibeMenuCardManager.Core/Online/Art/ (pontiles.c, generated). A folder whose
  * ART.PAK row is one of these logos (hero alone, 160 x 160, its blob CRC the bake's) is drawn from here at open, with
  * no card read (pon.c). The tile: a palette of RGB555 words (0x0000 transparent) and the 4,096 palette indices in

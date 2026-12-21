@@ -1,5 +1,5 @@
 {
- "about": "The online buckets (tools/omsat/buckets.py, Core/Card/OnlineBuckets.cs): retail codes, the XBAND & NetLink subfolder from a header, folder names, and the Gather list for a card whose discs (path, kind, product or null for no header, area) are empty files. expect: [from, folder, name, target, discs, why] in order.",
+ "about": "The online buckets (tools/omsat/buckets.py, Core/Card/OnlineBuckets.cs): retail codes, the Classic Online subfolder from a header, folder names, and the Gather list for a card whose discs (path, kind, product or null for no header, area) are empty files. expect: [from, folder, name, target, discs, why] in order.",
  "retail": [
   "MK-81071",
   "GS-7114",
@@ -103,25 +103,25 @@
     ],
     [
      "!_NET LINK PATCHED_!/Japan/Decathlete for SegaNet (JP)/DECATHLETE.cue",
-     "xband",
+     "classic",
      "GS-7110",
      "JTUBKAEL"
     ],
     [
      "!_NET LINK PATCHED_!/USA/Duke Nukem (USA)/DUKE.cue",
-     "xband",
+     "classic",
      "MK-81071",
      "U"
     ],
     [
      "!_NET LINK PATCHED_!/USA/BattleCubes/BattleCubes.CUE",
-     "xband",
+     "classic",
      "SG0000000",
      "T"
     ],
     [
      "Games/Duke Nukem 3D (USA)/Duke Nukem 3D (USA).cue",
-     "xband",
+     "classic",
      "MK-81071",
      "U"
     ],
@@ -138,8 +138,8 @@
      "U"
     ],
     [
-     "XBAND & NetLink/USA/Virtual-On/VO.cue",
-     "xband",
+     "Classic Online/USA/Virtual-On/VO.cue",
+     "classic",
      "MK-81072",
      "U"
     ]
@@ -151,7 +151,7 @@
      "Decathlete for SegaNet (JP)",
      "japan",
      1,
-     "XBAND/XBAND.BIN on the disc"
+     "a classic online front end on the disc"
     ],
     [
      "!_NET LINK PATCHED_!/USA/BattleCubes",
@@ -159,7 +159,7 @@
      "BattleCubes",
      "homebrew",
      1,
-     "XBAND/XBAND.BIN on the disc"
+     "a classic online front end on the disc"
     ],
     [
      "!_NET LINK PATCHED_!/USA/Duke Nukem (USA)",
@@ -167,7 +167,7 @@
      "Duke Nukem (USA)",
      "usa",
      1,
-     "XBAND/XBAND.BIN on the disc"
+     "a classic online front end on the disc"
     ],
     [
      "!_NETLINK COUP TEST",
@@ -183,7 +183,7 @@
      "Duke Nukem 3D (USA)",
      "usa",
      1,
-     "XBAND/XBAND.BIN on the disc"
+     "a classic online front end on the disc"
     ],
     [
      "Online Bomb",
@@ -191,7 +191,7 @@
      "Online Bomb",
      "aether_online",
      1,
-     "Aether Online disc (its XBAND.BIN has the Aether payload)"
+     "Aether Online disc (its online front end has the Aether payload)"
     ]
    ]
   },
@@ -241,31 +241,31 @@
    "discs": [
     [
      "!_NET LINK PATCHED_!/USA/Duke Nukem (USA)/DUKE.cue",
-     "xband",
+     "classic",
      "MK-81071",
      "U"
     ],
     [
      "!_NET LINK PATCHED_!/USA/Other/O.cue",
-     "xband",
+     "classic",
      "MK-81072",
      "J"
     ],
     [
      "!_NET LINK PATCHED_! V2/USA/Duke Nukem (USA)/DUKE.cue",
-     "xband",
+     "classic",
      "MK-81071",
      "U"
     ],
     [
      "!_NET LINK PATCHED_! V2/USA/Other/O.cue",
-     "xband",
+     "classic",
      "MK-81072",
      "J"
     ],
     [
      "Sega Rally (NetLink).iso",
-     "xband",
+     "classic",
      "MK-81215",
      "U"
     ],
@@ -289,7 +289,7 @@
      "Duke Nukem (USA)",
      "usa",
      1,
-     "XBAND/XBAND.BIN on the disc"
+     "a classic online front end on the disc"
     ],
     [
      "!_NET LINK PATCHED_!/USA/Other",
@@ -297,7 +297,7 @@
      "Other",
      "japan",
      1,
-     "XBAND/XBAND.BIN on the disc"
+     "a classic online front end on the disc"
     ],
     [
      "!_NET LINK PATCHED_! V2/USA/Duke Nukem (USA)",
@@ -305,7 +305,7 @@
      "Duke Nukem (USA) (2)",
      "usa",
      1,
-     "XBAND/XBAND.BIN on the disc"
+     "a classic online front end on the disc"
     ],
     [
      "!_NET LINK PATCHED_! V2/USA/Other",
@@ -313,7 +313,7 @@
      "Other (2)",
      "japan",
      1,
-     "XBAND/XBAND.BIN on the disc"
+     "a classic online front end on the disc"
     ],
     [
      "Loose/Bomb B6.iso",
@@ -321,7 +321,7 @@
      "Bomb B6",
      "aether_online",
      1,
-     "Aether Online disc (its XBAND.BIN has the Aether payload)"
+     "Aether Online disc (its online front end has the Aether payload)"
     ],
     [
      "Sega Rally (NetLink).iso",
@@ -329,7 +329,7 @@
      "Sega Rally (NetLink)",
      "usa",
      1,
-     "XBAND/XBAND.BIN on the disc"
+     "a classic online front end on the disc"
     ]
    ]
   },
@@ -338,13 +338,13 @@
    "discs": [
     [
      "!_NET DEEP/a/b/c/d/e/f/g.iso",
-     "xband",
+     "classic",
      "MK-81071",
      "U"
     ],
     [
      "!_$NET HIDDEN/h.iso",
-     "xband",
+     "classic",
      "MK-81072",
      "U"
     ]
@@ -356,7 +356,7 @@
      "$NET HIDDEN",
      "leave",
      1,
-     "XBAND/XBAND.BIN on the disc; can't move: \"$NET HIDDEN\" is a name the card scan hides"
+     "a classic online front end on the disc; can't move: \"$NET HIDDEN\" is a name the card scan hides"
     ],
     [
      "!_NET DEEP",
@@ -364,7 +364,7 @@
      "NET DEEP",
      "leave",
      1,
-     "XBAND/XBAND.BIN on the disc; can't move: !_NET DEEP has folders inside it that would end up more than 8 deep in XBAND & NetLink/USA/NET DEEP"
+     "a classic online front end on the disc; can't move: !_NET DEEP has folders inside it that would end up more than 8 deep in Classic Online/USA/NET DEEP"
     ]
    ]
   }

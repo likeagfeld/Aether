@@ -1,5 +1,5 @@
 /* Three Dirty Dwarves (USA), three players online, from the retail disc: the hook sites, game addresses and rules of
- * LikeAGFeld's Three Dirty Dwarves XBAND port (val10-val12, BSD-3-Clause), on the lockstep transport
+ * LikeAGFeld's Three Dirty Dwarves classic port (val10-val12, BSD-3-Clause), on the lockstep transport
  * (patches/common/lsnet.h). Offline it is the stock game with the port's allocation guard. */
 #include "tdd3_logic.h"
 
@@ -41,7 +41,7 @@ extern u32 hook_start[], image_end[];           /* hook.ld _hook_start, _image_e
 #define FRT_FRCL     (*(volatile u8 *)0xFFFFFE13UL)
 #define FRT_TCR      (*(volatile u8 *)0xFFFFFE16UL)    /* CKS1-0: phi/8, /32, /128, external */
 #define FIELD_TICKS8 55983u     /* FRC ticks a field at phi/8: 26.8435 MHz / 8 / 59.94 */
-#define UART_VECTOR  0x5Cu      /* the A-bus vector the XBAND hand-off left set */
+#define UART_VECTOR  0x5Cu      /* the A-bus vector the front end's hand-off left set */
 
 /* ------------------------------------------------------ game addresses (measured on the original disc) --- */
 #define TDD_FRAME_SYNC   0x06040AACUL  /* frame sync, once per frame by 0x0602E830 */

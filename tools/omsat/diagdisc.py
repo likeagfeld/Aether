@@ -47,7 +47,7 @@ def ensure(card: Path, bin_bytes: bytes | None) -> list[str]:
     return steps
 
 
-HELD = True    # as DiagnosticsDisc.Held: the built disc is over linktest's RAM budget (online/sb/Makefile)
+HELD = False   # as DiagnosticsDisc.Held: True while the built disc is over linktest's RAM budget (online/sb/Makefile)
 
 
 def built() -> bytes | None:

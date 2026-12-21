@@ -26,7 +26,7 @@ int main(void)
     CHECK_INT(om_onver_why(card, 4, &room_new), OM_RR_OTHER_VERSION); /* same region, other build */
     CHECK_INT(om_onver_why(card, 4, &room_none), OM_RR_NO_GAME);
     CHECK_STR(om_region_name(OM_RG_JAPAN), "Japan");
-    CHECK_STR(om_type_name(OM_OT_CLASSIC), "Classic NetLink / XBAND");
+    CHECK_STR(om_type_name(OM_OT_CLASSIC), "Classic NetLink");
     CHECK_STR(om_type_name(OM_OT_AETHER), "Aether Online");
     CHECK_STR(om_region_name(9), "");
     return th_done("test_onver");

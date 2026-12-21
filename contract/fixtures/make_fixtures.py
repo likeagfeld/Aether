@@ -271,14 +271,14 @@ FP_CASES = [
     ["Racing", "RPG", "openmenu", "menu.bin", "autoboot.iso", "loose.iso"],
     [],
     ["b", "A", "System Volume Information", ".Trashes", "AutoBoot.cue", "satiator-rings", "Ä"],
-    ["Games", "XBAND", "menu.bin", "REGION.TXT", "ar_backup.bin", "vibemenu"],   # Task 16: = ["Games", "XBAND"]
+    ["Games", "Online", "menu.bin", "REGION.TXT", "ar_backup.bin", "vibemenu"],   # Task 16: = ["Games", "Online"]
     # M6 Task 24c (Card Manager final review C1): a root carrying Kai's save tree must fingerprint as if it
     # were not there, the same as any other hidden root name -- expect == fingerprint(["Game1"]).
     ["SAVES", "Game1"],
     # the Aether rename (2026-11-25): the menu's folder now and before are both hidden, so a card that moved /vibemenu
-    # to /aether keeps its fingerprint -- expect == fingerprint(["Games", "XBAND"]), as the vibemenu case above
-    ["Games", "XBAND", "aether", "VIBEMENU"],
-    ["Games", "XBAND", "Aether"],
+    # to /aether keeps its fingerprint -- expect == fingerprint(["Games", "Online"]), as the vibemenu case above
+    ["Games", "Online", "aether", "VIBEMENU"],
+    ["Games", "Online", "Aether"],
     # 2026-11-24 (the lid swap): LAUNCHER.BIN's out.desc and out1..out9.desc at the root are hidden too -- expect ==
     # fingerprint(["Game1", "out0.desc", "out10.desc"])
     ["Game1", "out.desc", "OUT1.DESC", "out9.desc", "out0.desc", "out10.desc"],

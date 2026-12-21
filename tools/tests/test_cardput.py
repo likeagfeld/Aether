@@ -27,7 +27,7 @@ def _release(tmp_path: Path) -> Path:
 
 def _card(tmp_path: Path) -> Path:
     card = tmp_path / "E"
-    for d in ("Games/Gex (USA)", "XBAND/Touge XBAND H14"):
+    for d in ("Games/Gex (USA)", "Online/Touge H14"):
         (card / d).mkdir(parents=True)
         (card / d / "game.cue").write_bytes(b"cue")
     return card
@@ -82,7 +82,7 @@ def test_foreign_menu_bin_is_never_replaced(tmp_path):
 
 def test_zip_on_card_fails(tmp_path):
     rel, card = _release(tmp_path), _card(tmp_path)
-    (card / "XBAND" / "old.zip").write_bytes(b"PK")
+    (card / "Online" / "old.zip").write_bytes(b"PK")
     with pytest.raises(SystemExit, match="zip"):
         _run(card, rel, tmp_path / "m.txt", hashlib.sha256(b"official v71").hexdigest())
 

@@ -13,7 +13,7 @@ Verdict: feasible, built, not yet run. Everything below is from the disassembly 
 ./build.sh                                                            # build/hook.bin
 HARNESS=1 ./build.sh && VF2_CUE="SRC.cue" /usr/bin/python3 -m unittest -v test_hook   # rig/lsharness.py vf2
 VF2_CUE="SRC.cue" SB_XBAND_LIB=DIR /usr/bin/python3 -m unittest -v test_mkvf2         # host; prove_fail.py likewise
-/usr/bin/python3 -I mkvf2.py "SRC.cue" OUT --name SBVF2 --lib DIR     # Sega's H2H layout + hook, untouched audio
+/usr/bin/python3 -I mkvf2.py "SRC.cue" OUT --name SBVF2 --lib DIR     # the online layout + hook, untouched audio
 /usr/bin/python3 -I ../../mkdisc.py OUT/SBVF2.cue SB --dial '#199#' --wait '#099#' --mailbox 06003FFC \
     --save VFIGHTER_ON:002FC000:2CA8 --zero-unread --game-id 6D6A0788
 ```

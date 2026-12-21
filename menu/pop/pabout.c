@@ -9,37 +9,29 @@ const om_pa_credit om_pa_credits[] = {
     C("Derek Pascarella (ateam)", "openMenu Virtual Folder Bundle, GD MENU Card Manager "
       "(https://github.com/DerekPascarella/openMenu-Virtual-Folder-Bundle)", "BSD-3-Clause / GPL-3.0"),
     C("sonik-br", "GDMENUCardManager (https://github.com/sonik-br/GDMENUCardManager)", "GPL-3.0"),
-    C("abrasive (James Laird-Wah)", "Satiator, satiator-menu, libsatiator, satiator-arpatch (https://github.com/satiator)",
-      "MPL-2.0"),
+    C("abrasive (James Laird-Wah)", "Satiator and its menu and libraries (https://github.com/satiator)", "MPL-2.0"),
     C("retrohead", "Satiator Rings (https://github.com/retrohead/satiator-rings)", "none stated"),
     C("cafe-alpha", "Pseudo Saturn Kai / Satiator Menu Kai (https://ppcenter.webou.net/pskai/)", "GPL-2.0 / WTFPL"),
-    C("Theo Berkau (CyberWarriorX) and the Pseudo Saturn team", "Pseudo Saturn (https://github.com/cyberwarriorx/pseudosaturn)",
-      "GPL-2.0"),
-    C("Israel Jacquez (Yabause)", "code in Pseudo Saturn Kai's cheat bootstrap, kept verbatim (https://yabause.org/)", "MIT"),
+    C("Theo Berkau (CyberWarriorX) and the Pseudo Saturn team", "Pseudo Saturn "
+      "(https://github.com/cyberwarriorx/pseudosaturn)", "GPL-2.0"),
+    C("Israel Jacquez (Yabause)", "Yabause code in Kai's cheat loader (https://yabause.org/)", "MIT"),
     C("tpunix", "SAROO (https://github.com/tpunix/SAROO)", "GPL-3.0"),
     C("Slinga", "Save Game Copier (https://github.com/slinga-homebrew/Save-Game-Copier)", "GPL-3.0"),
     C("Daniel Hepper", "font8x8 (https://github.com/dhepper/font8x8)", "public domain"),
-    C("Julieta Ulanovsky and the Montserrat Project Authors",
-      "Montserrat typeface, drawn into the Aether logo (https://github.com/JulietaUla/Montserrat)", "OFL-1.1"),
-    C("libretro-database contributors",
-      "Sega Saturn DAT, game serials and titles, and Action Replay cheat lists "
+    C("Julieta Ulanovsky and the Montserrat Project Authors", "Montserrat, in the Aether logo "
+      "(https://github.com/JulietaUla/Montserrat)", "OFL-1.1"),
+    C("libretro-database contributors", "Saturn titles, serials and cheats "
       "(https://github.com/libretro/libretro-database)", "CC-BY-SA-4.0"),
-    C("GameHacking.org and its contributors", "Sega Saturn Action Replay codes, each code's hacker kept in "
-      "tools/data/cheats/gh_keymap.json (https://gamehacking.org)", "none stated"),
-    C("The erings Authors", "Sega Saturn Action Replay cheat lists (https://github.com/user-none/erings)",
-      "GPL-3.0-or-later"),
-    C("CMGSCCC.com and its contributors", "Sega Saturn Action Replay codes, read from archive.org's copies; each "
-      "code's contributors kept in tools/data/cheats/cm_keymap.json", "none stated"),
-    C("Rudger", "Aether Online's switchboard, helper and game hooks (online/), and saturn-libs (NetLink I/O)",
+    C("GameHacking.org and its contributors", "Action Replay codes (https://gamehacking.org)", "none stated"),
+    C("The erings Authors", "Action Replay codes (https://github.com/user-none/erings)", "GPL-3.0-or-later"),
+    C("CMGSCCC.com and its contributors", "Action Replay codes", "none stated"),
+    C("Rudger", "Aether Online's switchboard, helper and game hooks; saturn-libs",
       "saturn-libs: MIT; switchboard: BSD-3-Clause"),
-    C("eaudunord", "Discovering the XBAND patching method; the NetLink tunnel "
-      "(netlink.py, https://github.com/eaudunord/Netlink); the matchmaking server", "none stated"),
-    C("LikeAGFeld", "XBAND ports of Three Dirty Dwarves, WarCraft II and Keriotosse, the base of their Aether "
-      "Online discs", "BSD-3-Clause"),
-    C("Catapult Entertainment", "XBAND logo, from Sega's NetLink H2H library (1996), in the XBAND & NetLink folder art",
-      "none stated"),
-    C("Felinni Marinas", "Saturn Rings cover project: cover art and title data", "none stated"),
-    C("libretro-thumbnails contributors", "Sega Saturn box art (https://github.com/libretro-thumbnails/Sega_-_Saturn)",
+    C("Bo Bayles", "Burning Rangers' co-op patch and smooth camera (https://bbayles.com)", "used with permission"),
+    C("eaudunord", "The edge model behind Aether Online; the NetLink tunnel (https://github.com/eaudunord/Netlink) and "
+      "matchmaking server", "none stated"),
+    C("Felinni Marinas", "Saturn Rings cover project", "none stated"),
+    C("libretro-thumbnails contributors", "Saturn box art (https://github.com/libretro-thumbnails/Sega_-_Saturn)",
       "none stated"),
 };
 const uint16_t om_pa_ncredits = sizeof om_pa_credits / sizeof om_pa_credits[0];

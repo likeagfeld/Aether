@@ -134,7 +134,7 @@ EXTRA_test_onnet := ../app/onglue.c ../../online/sbc.c ../../online/sbframe.c
 CFLAGS_test_onnet := -I../../online -I../../online/helper/tests/stub
 # Aether Online (plan Task 7): its turn at the SMPC around saturn-io's real modem power-up (uart.h, the overlay's issue hook)
 CFLAGS_test_onsmpc := -I../lib/saturn-io/include -Wno-unused-variable -Wno-unused-function
-# hardware test 1 (2026-12-02, "No modem found"): saturn-io's XBAND open on a cold modem, the real net.c over a fake A-bus
+# hardware test 1 (2026-12-02, "No modem found"): saturn-io's modem open on a cold modem, the real net.c over a fake A-bus
 EXTRA_test_onmodem := ../lib/saturn-io/src/net.c
 CFLAGS_test_onmodem := -DSATURN_UART_BUS_HOOKS -I../lib/saturn-io/include -I../lib/saturn-io/src -Wno-unused-variable -Wno-unused-function -Wno-unused-parameter
 # 2026-12-02 (the Online chip garbled after a popup or the saver): the real ondraw.c and popup slot layout over a VRAM model

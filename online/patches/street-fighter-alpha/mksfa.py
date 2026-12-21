@@ -5,7 +5,7 @@ T-1206H V1.000 as Redump has it (Track 01 md5 bdc3ac318f0b249b07399d7a7c4eeea4).
   mksfa.py RETAIL.cue OUTDIR --lib DIR [--hook build/hook.bin] [--name SBSFA]   (mkonline.py SBSFA runs it, then
                                                                               mkdisc.py)
 
-The layout is the online-disc layout, as mkcb.py makes it: root `0` = XBAND LOADER.BIN, SFA/, SFAINFO/
+The layout is the online-disc layout, as mkcb.py makes it: root `0` = LOADER.BIN, SFA/, SFAINFO/
 {GAMEINFO.BIN, XBLIBNET.BIN}, SFAIP.BIN, FLD_KNL.BIN, XBAND/{XBAND.BIN, DRAMDB.BIN, XBAND.DAT}, XBMAP.BIN, then the
 game's records (its files and ENDING/). SFA/ (the game directory, in the retail root's own sectors) lists the same
 records, 1STREAD.PRG first (FLD_KNL loads the game directory's first file); ENDING/ keeps its sectors, its parent SFA/.
@@ -99,7 +99,7 @@ def sfaip(ip, sym):
 
 def system_ip(ip):
     """Sectors 0-15: the retail header with area JTUBKAEL, IP size 0x1000 and first read the LOADER's, the retail
-    security code, Sega's eight area codes, a jump to the XBAND LOADER (mk3dd.py's, for a USA-only IP)."""
+    security code, Sega's eight area codes, a jump to LOADER.BIN (mk3dd.py's, for a USA-only IP)."""
     if ip[0xE00:0xE20] != AREAS[0x40:0x60]:
         raise SystemExit("the IP's area code is not the retail USA one")
     s = bytearray(0x8000)
@@ -313,7 +313,7 @@ def main():
     raw[GAME_DIR] = dir_record(GAME_DIR, root_lba, root_size, True, date)
     raw[INFO_DIR] = dir_record(INFO_DIR, info_dir, USER, True, date)
     raw["XBAND"] = dir_record("XBAND", xb_dir, USER, True, date)
-    # `0` first (the BIOS boots the root's first file), then SFA/ (FLD_KNL's directory) and the other XBAND entries,
+    # `0` first (the BIOS boots the root's first file), then SFA/ (FLD_KNL's directory) and the other online-disc entries,
     # in the root's first sector (the LOADER finds XBAND/ there), then the retail records in their stock order; all
     # within the game's GFS table.
     order = ["0", GAME_DIR] + sorted([n for n in raw if n not in stock and n not in ("0", GAME_DIR)],

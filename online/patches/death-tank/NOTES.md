@@ -21,9 +21,9 @@ the hook then plays as the stock game); --no-hook leaves the hook out.
 
 ## The disc
 
-mkdt.py writes a new Track 01 holding only Death Tank, in the XBAND layout of mkdh.py: a one-sector root with `0` (XBAND
+mkdt.py writes a new Track 01 holding only Death Tank, in the online-disc layout of mkdh.py: a one-sector root with `0` (
 LOADER.BIN), FLD_KNL.BIN, TANKIP.BIN, XBMAP.BIN, TANKINFO/ (GAMEINFO.BIN, XBLIBNET.BIN), XBAND/ (XBAND.BIN, DRAMDB.BIN,
-XBAND.DAT, Sega's H2H library) and TANK/ with BONUS.BIN first (FLD_KNL loads the game directory's first file), BONUS.DAT
+XBAND.DAT, the library files) and TANK/ with BONUS.BIN first (FLD_KNL loads the game directory's first file), BONUS.DAT
 and BONUS2.DAT. The game's GFS (SBL, 2.10 or later) reads the boot directory the BIOS records at 0x06000CCC, which a
 lockstep launch sets to TANK/. TANKIP.BIN is Duke's own IP (DUKEIP.BIN, 0xE2C bytes) at 0x2000 bytes, first read
 0x06004000, its jmp literal (0xE28) through hook_boot. Duke's 22 audio tracks stay: a round starts only once CD-DA track

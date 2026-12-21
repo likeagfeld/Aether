@@ -21,6 +21,11 @@ static void find_buckets(om_browse *b)
         for (k = 0; k < OM_BK_COUNT; k++)
             if (t->items[i].kind == 0 && !b->bucket[k] && !strcmp(t->fpath[t->items[i].idx], om_bk_name(k)))
                 b->bucket[k] = t->items[i].idx;
+    for (i = t->start[0]; i < (uint32_t)t->start[0] + t->count[0]; i++)   /* a card not saved since the rename */
+        for (k = 0; k < OM_BK_COUNT; k++)
+            if (t->items[i].kind == 0 && !b->bucket[k] && om_bk_old_name(k)
+                && !strcmp(t->fpath[t->items[i].idx], om_bk_old_name(k)))
+                b->bucket[k] = t->items[i].idx;
 }
 
 static int is_bucket(const om_browse *b, uint16_t x)

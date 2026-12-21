@@ -29,7 +29,7 @@ during play either block or are consumed by blocking reads. The caveats:
 ```sh
 ./build.sh                                                            # build/hook.bin (HARNESS=1: build-harness/)
 /usr/bin/python3 -m unittest -v test_gf && /usr/bin/python3 prove_fail.py            # host cc only
-GF_CUE="SRC.cue" GF_LIB=<Sega's XBAND files> /usr/bin/python3 -m unittest -v test_gf  # + the executables, both discs
+GF_CUE="SRC.cue" GF_LIB=<the boot files> /usr/bin/python3 -m unittest -v test_gf  # + the executables, both discs
 HARNESS=1 ./build.sh && GF_CUE="SRC.cue" /usr/bin/python3 -m unittest -v test_hook   # rig/lsharness.py (Beetle)
 /usr/bin/python3 -I mkgf.py "SRC.cue" OUT --name SBGFORCE --lib DIR   # lockstep layout + hook, untouched audio
 /usr/bin/python3 -I ../../mkdisc.py OUT/SBGFORCE.cue SB --dial '#199#' --wait '#099#' --mailbox 06003FFC \
@@ -99,7 +99,7 @@ IP+0xFB4 -> hook_boot. 0.BIN is stock. KERNEL.BIN is patched in place:
   and the save name, every other executable is stock; both IPs carry the hook and the jsr; GF/ is the stock tree and
   the path table lists it; the audio track is the source's.
 - prove_fail.py: 53 mutations (gf_logic.h, lssave.h, hook.c, hook.ld, mkgf.py), 0 survived.
-- A release-style disc (mkonline.py SBGFORCE with saturn/reference's XBAND files) carries match id 0630E1E1 and title
+- A release-style disc (mkonline.py SBGFORCE with saturn/reference's boot files) carries match id 0630E1E1 and title
   GUARDIAN FORCE 2P (test_manifest.Built OK).
 - test_hook.py (Beetle, rig/lsharness.py game `gf`) and rig/lsroom.py `--game gf`: written, not run.
 

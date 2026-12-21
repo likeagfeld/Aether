@@ -244,7 +244,7 @@ public class TunnelSupervisorTests : IDisposable
     [Fact]
     public async Task An_update_while_the_tunnel_runs_never_restarts_it()
     {
-        // a classic XBAND or NetLink call through the tunnel to another dial code is invisible to the helper's busy()
+        // a classic NetLink call through the tunnel to another dial code is invisible to the helper's busy()
         var l = new FakeLauncher();
         var s = New(l);
         Assert.True(await s.StartAsync());

@@ -152,7 +152,7 @@ public static class FeedbackForms
         new("port2-tap-types", "Port 2: the multitap's controllers", false, false, "e.g. 4 standard pads, 1 3D Control Pad", null, "", new("port2", ["Multitap (6 Player)"]), "Controller ports"),
         new("port2-name", "Port 2: which one", false, false, "e.g. 8BitDo M30 2.4G, Retro-Bit", null, "", new("port2", ["Third-party pad", "USB adapter / other"]), "Controller ports"),
         new("link-cable", "Link cable (Taisen / Communication cable) connected", false, false, "", ["Yes", "No"], "", null, "Link and online"),
-        new("netlink", "Modem", false, false, "", ["None", "JP XBAND Modem", "US NetLink Modem"], "", null, "Link and online"),
+        new("netlink", "Modem", false, false, "", ["None", "US NetLink Modem"], "", null, "Link and online"),
         new("video-cable", "Video cable", false, false, "", ["Composite", "S-Video", "RGB SCART", "Component (via transcoder)", "Other"], "", null, "Video"),
         new("scaler", "Through an upscaler or scaler?", false, false, "", ["None", "RetroTINK", "OSSC", "Framemeister", "Morph", "Other"], "", null, "Video"),
         new("display", "Display", false, false, "", ["CRT", "Flat TV", "Monitor"], "", null, "Video"),

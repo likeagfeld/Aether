@@ -5,7 +5,7 @@ T-2503G V1.000 as Redump has it (Track 01 md5 4cfc765d24e06db5872f599c05d7d7bd).
   mkcho.py RETAIL.cue OUTDIR --lib DIR [--hook build/hook.bin] [--name SBCHO]   (mkonline.py SBCHO runs it, then
                                                                                mkdisc.py)
 
-The layout is the online-disc layout, as mkoasis.py makes it: root `0` = XBAND LOADER.BIN, CHOANIKI/, the
+The layout is the online-disc layout, as mkoasis.py makes it: root `0` = LOADER.BIN, CHOANIKI/, the
 game's files, FLD_KNL.BIN, CHOINFO/{GAMEINFO.BIN, XBLIBNET.BIN}, CHOIP.BIN, XBAND/{XBAND.BIN, DRAMDB.BIN, XBAND.DAT},
 XBMAP.BIN. CHOANIKI/ (the game directory, in the retail root's own sectors) lists the same retail files, 0KRNL.BIN
 first (FLD_KNL loads the game directory's first file). The game opens its files by name through a GFS directory table
@@ -215,7 +215,7 @@ def main():
     raw[INFO_DIR] = dir_record(INFO_DIR, info_dir, USER, True, date)
     raw["XBAND"] = dir_record("XBAND", xb_dir, USER, True, date)
     # `0` first (the BIOS boots the root's first file), then CHOANIKI/ (FLD_KNL's directory), the retail files in their
-    # stock order, the other XBAND entries last; all within the game's 96-record GFS table.
+    # stock order, the other online-disc entries last; all within the game's 96-record GFS table.
     order = ["0", GAME_DIR] + stock + sorted([n for n in raw if n not in stock and n not in ("0", GAME_DIR)],
                                             key=iso_key)
     if len(order) + 2 > GFS_DIR_MAX:

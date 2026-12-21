@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Build Fire Pro Wrestling S (Aether) from the vanilla Fire Prowrestling S - 6Men Scramble (Japan) (2M), laid out as
-an XBAND disc, with kactusken's English translation built in.
+an online disc, with kactusken's English translation built in.
 
   mkfps.py SRC.cue OUTDIR [--hook build/hook.bin] [--name SBFPS] [--lib DIR] [--plain]
 
@@ -8,7 +8,7 @@ SRC is the vanilla Redump image (Track 1 md5 737e83c0..., split tracks; mkonline
 nothing else. Track 1 becomes kactusken's v0.1 "(English) (Real Names) (Unlocked)" Track 1 through his xdelta
 (kactusken-v0.1-real-names-unlocked.xdelta, MIT, decoded by patches/common/vcdiff.py; the result must be his
 release's, CRC32 99059042), then the layout is the online-disc layout, as mkdh.py and mkgh.py lay out their
-retail discs: root `0` = XBAND LOADER.BIN (the IP's first read and its jmp literal 0xE28 now 0x00280000), FLD_KNL.BIN,
+retail discs: root `0` = LOADER.BIN (the IP's first read and its jmp literal 0xE28 now 0x00280000), FLD_KNL.BIN,
 FPSIP.BIN (the game's IP, its 0x1000 bytes of code and header in 0x2000, the hook in its tail from 0x06002E40 and its
 jmp literal on hook_boot), XBMAP.BIN, FPSINFO/{GAMEINFO.BIN, XBLIBNET.BIN}, XBAND/{XBAND.BIN, DRAMDB.BIN, XBAND.DAT}, and FPS/ with the game's files in stock order (1ST.BIN first:
 FLD_KNL loads the game directory's first file). The game opens its files by name (1ST.BIN holds "2ND.BIN",
@@ -243,7 +243,7 @@ def layout(t1, blobs, sysip, fpsip):
         content[lba] = data
         return lba
 
-    root_bytes = USER                               # XBAND LOADER.BIN finds XBAND/ only in the root's first sector
+    root_bytes = USER                               # LOADER.BIN finds XBAND/ only in the root's first sector
     root_new = alloc(root_bytes)
     info_dir = alloc(USER)
     xb_dir = alloc(USER)

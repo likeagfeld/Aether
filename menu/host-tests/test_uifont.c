@@ -25,7 +25,7 @@ int main(void)
         for (g = 1; g < OM_UF_NGLYPH; g++) {
             CHECK(fc->g[g].adv8 > 0);
             if (f == OM_FACE_LABEL8 && (g < 'A' - 32 || g > 'Z' - 32) && (g < '0' - 32 || g > '9' - 32)
-                && g != 'v' - 32 && g != '.' - 32) {   /* upper case only; + "v.0-9" (vertag.c) */
+                && g != 'v' - 32 && g != '.' - 32 && g != '&' - 32) {   /* upper case only; + "v.0-9" (vertag.c), "&" (the startup tag) */
                 CHECK(fc->g[g].w == 0);
                 continue;
             }

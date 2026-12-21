@@ -203,7 +203,7 @@ static void zero(unsigned long *p, unsigned long *end, unsigned long sp)
             *p = 0;
 }
 
-/* In place of the IP's jsr to 0.BIN: zero the RAM the switchboard and the XBAND boot left, as a cold boot does, and
+/* In place of the IP's jsr to 0.BIN: zero the RAM the switchboard and the online-disc boot left, as a cold boot does, and
    take START's seed from the mailbox. */
 void hook_boot(void)
 {

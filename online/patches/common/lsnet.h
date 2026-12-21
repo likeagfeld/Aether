@@ -7,7 +7,9 @@
  * LS_PARTS (it defines ls_part(p) too: the check word's parts 1-3, helper LS_PARTS), LS_FREEZE (its interrupt work
  * asks ls_waiting(); ls_hold() holds a step unmasked), LS_READ2 (its mid-field interrupt calls ls_read2(): the FIFO is
  * read twice a field, and the helper's window shortens), and under HARNESS LS_MB (LS_PADLOG); then ls_hash(), whose low
- * 6 bits go up every 4th run. S.local is active high, Start A C B in bits 3-0 of its first byte. LS_PADW LS_TRANSPORT:
+ * 6 bits go up every 4th run. S.local is active high, Start A C B in bits 3-0 of its first byte. LS_PADW 4: a 3D pad,
+ * high byte first: R L D U St A C B | R X Y Z L + 3 spare | X | Y, the stick quantized by the sending hook (low 2 bits
+ * dropped), Y bit 0 set when there is a stick (X Y 00 00: a digital pad, the helper's idle pad). LS_PADW LS_TRANSPORT:
  * a slot of the game's own bytes, not a pad; the hook defines LS_LEAVE_OF(pad) and sends no hash, and up packets queue
  * for the FIFO (ls_tx). LS_LAG_PROBE (PROBE=1 builds only) with the hook's LS_PROBE, a watched game value: the
  * runs since it last changed (63: 63 or more) go up in the drops slot every other rotation (helper LS_CAP_PROBE). */
@@ -52,6 +54,11 @@ typedef unsigned short ls_pad;
 #define LS_PAD_SYNC   0xFFFF        /* helper LS_SYNC, LS_ABSENT: pads no player can send */
 #define LS_PAD_ABSENT 0xFFFE
 #define LS_LEAVE      0x0F00        /* Start A C B */
+#elif LS_PADW == 4
+typedef unsigned int ls_pad;
+#define LS_PAD_SYNC   0xFFFFFFFFu
+#define LS_PAD_ABSENT 0xFFFFFFFEu
+#define LS_LEAVE      0x0F000000u
 #elif LS_PADW == LS_TRANSPORT
 typedef union { unsigned char b[16]; unsigned int w[4]; } ls_pad;      /* 16 bytes: rows index by shifts */
 #ifndef LS_LEAVE_OF
@@ -88,6 +95,9 @@ static struct {
 #endif
 #if defined(LS_LAG_PROBE) && defined(LS_PROBE)
     unsigned long probe_v, probe_run;
+#endif
+#if LS_PADW == 4
+    unsigned char pb;               /* the pad byte being read */
 #endif
 #if LS_PADW == LS_TRANSPORT
     unsigned char pb, txh, txt, txq[32];    /* the slot byte being read; the up queue (an up packet is 17 bytes) */
@@ -266,11 +276,18 @@ LS_FN void __attribute__((noinline, noreturn)) ls_sysres(void)
     __asm__("" : "+r"(g));
 #ifndef LS_NO_GUARD
     if (LS_R32(g - (LS_IGR_GUARD - LS_IGR_EXECDMP)) == g) {
+#ifdef LS_GUARD_PREP
+        LS_GUARD_PREP();                    /* the hook's own before the guard (a game whose loads overwrite the stub) */
+#endif
         LS_W16(0x25890008, (unsigned short)~0x0020);
         LS_JMP(g);
     }
-    if (LS_R32(g) == LS_LITE_MARK)         /* the mark's second word is not read: hooks with no room (Oasis) */
+    if (LS_R32(g) == LS_LITE_MARK) {       /* the mark's second word is not read: hooks with no room (Oasis) */
+#ifdef LS_LITE_PREP
+        LS_LITE_PREP();                     /* the hook's own before the disc's reboot (a 352 game: the 320 clock) */
+#endif
         LS_JSR(g + 8);
+    }
 #endif
     LS_W32(0x25F800AC, 0x0003FFFF);         /* back screen: one colour, the last word of VDP2 VRAM */
     LS_W16(0x25E7FFFE, LS_STOP_COLOUR);
@@ -364,7 +381,7 @@ LS_FN void LS_RX_ATTR ls_rx_byte(unsigned char b)
         for (i = 0; i < LS_SEATS; i++)
             S.cur[i] = S.last[i];
         S.k = 0;
-#if LS_PADW == LS_TRANSPORT
+#if LS_PADW == LS_TRANSPORT || LS_PADW == 4
         S.pb = 0;
 #endif
         st = S.rem ? LS_PAD_HI : LS_BUNDLE_CHK;
@@ -382,6 +399,14 @@ LS_FN void LS_RX_ATTR ls_rx_byte(unsigned char b)
             st = LS_PAD_LO;
         } else {
             S.cur[k++] |= b;
+            r >>= 1;
+            st = r ? LS_PAD_HI : LS_BUNDLE_CHK;
+        }
+#elif LS_PADW == 4
+        S.cur[k] = S.pb ? S.cur[k] << 8 | b : b;
+        if (++S.pb == 4) {
+            S.pb = 0;
+            k++;
             r >>= 1;
             st = r ? LS_PAD_HI : LS_BUNDLE_CHK;
         }
@@ -562,7 +587,9 @@ LS_FN void ls_send(ls_pad pad, unsigned char info)
         ;
     ls_wr(S.v3 ? LS_UPSYNC3 : S.v2 ? LS_UPSYNC : LS_SYNC);
     c = ls_out(0x5A, (unsigned char)S.run);
-#if LS_PADW == 2
+#if LS_PADW == 4
+    c = ls_out(ls_out(ls_out(c, (unsigned char)(pad >> 24)), (unsigned char)(pad >> 16)), (unsigned char)(pad >> 8));
+#elif LS_PADW == 2
     c = ls_out(c, (unsigned char)(pad >> 8));
 #endif
     c = ls_out(ls_out(c, (unsigned char)pad), info);
@@ -654,7 +681,11 @@ LS_FN void ls_offer(void)
     }
 #endif
 #ifdef LS_PADLOG
+#if LS_PADW == 4
+    ((volatile unsigned short *)(LS_MBP + 0xD0))[S.run & 63] = (unsigned short)(S.local >> 16);  /* the button word */
+#else
     ((volatile unsigned short *)(LS_MBP + 0xD0))[S.run & 63] = S.local;
+#endif
 #endif
 #ifdef LS_EARLY_WAIT
     if (S.v2 && S.up_run == S.run && !LS_PROBE_SLOT(S.run))     /* a wait in the pad read already sent it */
@@ -715,6 +746,9 @@ LS_FN void ls_wait(void)
     ls_send_up(LS_STALL | LS_CAPS);         /* v1: earns the helper's budget for this bundle */
     LS_WAIT_IN();
     for (;;) {
+#ifdef LS_WAIT_SPIN
+        LS_WAIT_SPIN();
+#endif
         ls_rx();
         if (S.rx_next > S.run) {
             LS_WAIT_OUT();

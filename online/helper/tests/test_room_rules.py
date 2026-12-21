@@ -53,7 +53,7 @@ class Aether(test_rooms.Rooms):
 class Games(unittest.TestCase):
     def test_keriotosse_is_a_four_seat_lockstep_game_and_the_relay_disc_of_that_title_keeps_two(self):
         self.assertEqual(sb.game_seats("KERIOTOSSE", 0xC1D6678E), (4, sb.K_LOCKSTEP, 2, 6))
-        self.assertEqual(sb.game_seats("KERIOTOSSE", 0x15899F14)[:2], (2, sb.K_RELAY))     # the XBAND relay disc
+        self.assertEqual(sb.game_seats("KERIOTOSSE", 0x15899F14)[:2], (2, sb.K_RELAY))     # the classic relay disc
 
     def test_warcraft_ii_takes_a_transport_slot_and_the_relay_disc_keeps_the_default(self):
         self.assertEqual(sb.game_seats("WARCRAFT II", 0x0B92CDD7), (2, sb.K_LOCKSTEP, sb.LS_TRANSPORT, 6))
@@ -1090,6 +1090,90 @@ class GameNews(Aether):
         self.assertEqual(c.rooms.news_now()[1], "You don't have %s" % title)
         for l in (a, b):
             self.assertEqual(l.rooms.news_now()[1], "C doesn't have %s" % title, l.name)
+
+
+
+BR2, BR4 = 0xF1B4D0BA, 0x9CD26307   # Burning Rangers (Aether): today's disc (2-byte pads), the analog disc (4-byte pads)
+
+
+class TwoBurningRangers(test_rooms.Rooms):
+    """Both Burning Rangers discs say BURNING RANGERS; the helper keys the pad width by the match id, so a room of
+    today's disc plays as it did (2-byte pads) and a room of the analog disc with 4. A member with only the other disc
+    does not have the room's game: it is never seated in its start."""
+
+    def room(self, game):
+        a, b, c = self.group("A", "B", "C")
+        for l in (a, b):
+            test_rooms.lists(l, {game: "BURNING RANGERS"})
+        test_rooms.lists(c, {(BR2 if game == BR4 else BR4): "BURNING RANGERS"})
+        for l in (a, b, c):
+            l._info_all()
+            for p in l.peers.values():
+                p.games_asked = 0
+        self.advance(sb.GAMES_ASK_S + 2)
+        a.rooms.create()
+        self.advance(2.5)
+        for l in (b, c):
+            l.rooms.join(self.room_of(l, a).rid)
+        self.until(lambda: len(self.room_of(a, a).members) == 3, 5, "both joined")
+        self.assertEqual(a.rooms.set_game(game)[0], 0)
+        self.advance(1.0)
+        return a, b, c
+
+    def check(self, game, pad):
+        a, b, c = self.room(game)
+        self.assertEqual(a.rooms.start(), (0, 2))
+        st = a.rooms.room().start
+        self.assertEqual((st["game"], st["pad"]), (game, pad))
+        self.assertEqual([h for h in st["plays"] if h], [a.hid, b.hid])
+        self.assertNotIn(c.hid, st["watchers"])
+        self.advance(1.0)
+        self.assertEqual(b.rooms.room().start["pad"], pad)        # the guest plays the host's width
+        self.assertEqual(c.rooms.news_now()[1], "You don't have BURNING RANGERS")
+
+    def test_the_analog_disc_starts_with_4_byte_pads_and_never_seats_todays(self):
+        self.check(BR4, 4)
+
+    def test_todays_disc_starts_with_2_byte_pads_as_before_and_never_seats_the_analog_one(self):
+        self.check(BR2, 2)
+
+    def older(self, game):
+        """A, B and C all have the disc; C's helper predates 4-byte pads (its INFO says no X_PADW4)."""
+        a, b, c = self.group("A", "B", "C")
+        c.xcaps = 0
+        for l in (a, b, c):
+            test_rooms.lists(l, {game: "BURNING RANGERS"})
+            l._info_all()
+            for p in l.peers.values():
+                p.games_asked = 0
+        self.advance(sb.GAMES_ASK_S + 2)
+        a.rooms.create()
+        self.advance(2.5)
+        for l in (b, c):
+            l.rooms.join(self.room_of(l, a).rid)
+        self.until(lambda: len(self.room_of(a, a).members) == 3, 5, "both joined")
+        self.assertEqual(a.rooms.set_game(game)[0], 0)
+        self.advance(1.0)
+        return a, b, c
+
+    def test_an_older_helper_is_never_seated_in_a_4_byte_room_and_is_told_it_lacks_the_game(self):
+        a, b, c = self.older(BR4)
+        self.assertTrue(a.peers[b.hid].xflags & sb.X_PADW4)
+        self.assertFalse(a.peers[c.hid].xflags & sb.X_PADW4)
+        self.assertEqual(a.rooms.start(), (0, 2))
+        st = a.rooms.room().start
+        self.assertEqual(([h for h in st["plays"] if h], st["pad"]), ([a.hid, b.hid], 4))
+        self.assertNotIn(c.hid, st["watchers"])
+        self.advance(1.0)
+        for l in (a, b, c):                 # the missing-game line, as for a member without the disc (C's own
+            self.assertEqual(l.rooms.news_now()[1], "C doesn't have BURNING RANGERS", l.name)  # list has it)
+
+    def test_an_older_helper_still_plays_todays_disc(self):
+        a, b, c = self.older(BR2)
+        self.assertEqual(a.rooms.start(), (0, 2))
+        st = a.rooms.room().start
+        self.assertEqual(([h for h in st["plays"] if h], st["pad"]), ([a.hid, b.hid], 2))
+        self.assertIn(c.hid, st["watchers"])                    # two seats: the third with the game watches
 
 
 if __name__ == "__main__":

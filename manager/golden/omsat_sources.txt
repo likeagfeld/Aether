@@ -1,6 +1,6 @@
 # manager/golden/omsat_sources.txt -- SHA-256 (LF line endings) of the tools/omsat sources the behavior
 # goldens come from (pin_omsat.py); checked by SaveImporterGoldenTests against the working tree.
-pinned a25d48f
+pinned 9580bdd
 8ee5a508eb9e3ed2ab6898f453f6ea54daa65bb2bd5dbe58a245e3bf3d6d03b1 tools/omsat/artpak.py
 c94db8130cd947175ea0ad222f24656d163ca9d181129d548396070bec66426d tools/omsat/artsrc.py
 043349e52fdf708adb4f8b30e0ca0d35fbffbf9ba8c0c2e1f492a9292a007ea1 tools/omsat/binfmt.py
@@ -8,7 +8,7 @@ fdcdf6474ec8e31c2fb05392089feff6b20b456928dd471e2d8a5483fdf066d1 tools/omsat/bup
 a27a0c3d72507e586baa281061620d6083a830869a8420e1dfab9f9396977296 tools/omsat/cardbuild.py
 0d78b69ede797d1334ef803934fd9e577b93195caabc4376f7e1f2ed6f609e10 tools/omsat/cardscan.py
 8170714af68a676df2c2f24b4f4580c0159448d9cca76548ad941e4a2e9d2dad tools/omsat/check.py
-fc3ae0fb441a92af158050b431297bfdc8409d170225105ee721ddc9ea35b52e tools/omsat/compat.py
+f5c53bb3c71286024e5226858ae6cace94cc0242f45e3f659c477ff5d603ecfc tools/omsat/compat.py
 8cb8181af08ee8069a9117c969bd04156d4d7ea1ed502621333d43ade331794a tools/omsat/coverzip.py
 a45ce3e90f5b6c8c1b174fcd749f30039d86e7a4a8f4b0be390ed6ed8aa84aa3 tools/omsat/discsets.py
 9232a1c92476d2a6f2798e7b7f806f17798004a7153be197c298a6421ceb7dd3 tools/omsat/gamesdb.py

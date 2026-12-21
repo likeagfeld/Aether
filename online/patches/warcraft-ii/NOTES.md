@@ -2,7 +2,7 @@
 
 Two consoles, one player each; the room's host is DIAL (seat 1), the other console WAIT. Made from the Redump image
 **WarCraft II - The Dark Saga (USA)** (Track 1 md5 `634edb3622c00b75f55bbcf8d377420e`) and **LikeAGFeld's WarCraft II
-XBAND port RC2** of it (xbandpatcher `ba6dc0b`, build id 0x5743320A; Track 1 md5 `5c03a0c3748e338d2cadc5173dd3dbe6`),
+classic port RC2** of it (the classic patcher `ba6dc0b`, build id 0x5743320A; Track 1 md5 `5c03a0c3748e338d2cadc5173dd3dbe6`),
 moved onto this repository's lockstep wire at the helper's transport width (`LS_TRANSPORT`, 12-byte slots;
 `patches/common/lsnet.h`, `hook.mk`). Disc: SBWC2; players see "WarCraft II (Aether)". In games.json and Aether's
 feed (v0.3, untested, AETHER_READY); mkonline.py's MATCH_IDS pins 0B92CDD7, so a library rebuild keeps the id.
@@ -18,7 +18,7 @@ WC2_CUE="Redump.cue" WC2_RC2="RC2.cue" WC2_DISC="OUT/AetherOnlineGames/WarCraft 
 WC2_CUE="Redump.cue" WC2_RC2="RC2.cue" /usr/bin/python3 prove_fail.py          # + mkwc2/mkonline mutations
 ```
 
-RC2 (build-side only, never a player's input; the feed's source is the Redump Track 1): in xbandpatcher at `ba6dc0b`,
+RC2 (build-side only, never a player's input; the feed's source is the Redump Track 1): in the classic patcher at `ba6dc0b`,
 `python -m xbp build games/warcraft2.yaml --orig "<Redump> (Track 1).bin" --out OUT` (template/ from the working tree,
 Docker for the glue) gives Track 1 `5c03a0c3...` byte for byte.
 
@@ -78,7 +78,7 @@ quit included.
 - **A live console's slot is never all zeros, so the seat test and the 600-run bound cannot misfire on one.** Before
   its first packet the library sends a hello: byte 0 the run's low byte (it changes every run), byte 5 kind 0x7E
   (`chan.h` `ch_slot`). After it, byte 5 is the glue packet's kind, which RC2's glue keeps in 0x40-0x5F for its own
-  kinds and 0x60-0x6F for the port's (`struct xb_pkt` and its kinds in xbandpatcher's `glue/lockstep.h`, the glue
+  kinds and 0x60-0x6F for the port's (`struct xb_pkt` and its kinds in the classic patcher's `glue/lockstep.h`, the glue
   RC2 carries). Only the helper's idle pad (zeros) or LS_ABSENT (FF) has no such kind; `ch_kind_ok` takes neither.
 
 ## Leaving
@@ -142,7 +142,7 @@ helper waits at most LS_STOP_S, 8 s, for the stop frame) for the helper's RESET,
 
 ## Credits
 
-LikeAGFeld: the WarCraft II XBAND port RC2 (its glue and game logic, carried byte for byte) and all its customisations
+LikeAGFeld: the WarCraft II classic port RC2 (its glue and game logic, carried byte for byte) and all its customisations
 (Rematch/Quit with sync text, the post-match keepalive, the desync fixes, Hold ignored online, replicated deselects,
 the end-of-match check, the stats screen's 20 s auto-close, a pulled pad not pausing one side, postgap 150, mouse,
 3D Control Pad analog, keyboard and mouse on a 6P tap or in any port, Opponents hidden, the Game speed slider and

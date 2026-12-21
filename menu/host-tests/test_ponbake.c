@@ -166,9 +166,9 @@ int main(void)
     uint32_t t, f;
     int rc;
     s_tree.nfolders = 4;
-    s_tree.fpath[1] = "AetherOnlineGames"; s_tree.fpath[2] = "XBAND & NetLink"; s_tree.fpath[3] = "Online Homebrew";
+    s_tree.fpath[1] = "AetherOnlineGames"; s_tree.fpath[2] = "Classic Online"; s_tree.fpath[3] = "Online Homebrew";
     s_lib_rows[0x10] = 0; s_lib_rows[0x19] = 1;          /* a game in Aether Online Games */
-    s_lib_rows[32 + 0x19] = 2;                            /* one in XBAND & NetLink; Online Homebrew empty */
+    s_lib_rows[32 + 0x19] = 2;                            /* one in Classic Online; Online Homebrew empty */
     s_lib.table = s_lib_rows;
     s_lib.count = 2;
 

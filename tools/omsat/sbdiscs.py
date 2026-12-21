@@ -13,7 +13,7 @@ tools/mkonline.py (the disc) and tools/mkmanifest.py (the disc's games.json entr
     python -m omsat.sbdiscs list
         the discs games.json lists, with the image each needs (mkonline.py list) and its games.json match id
 
---lib: Sega's XBAND files for the lockstep discs made from a retail image;
+--lib: the boot files for the lockstep discs made from a retail image;
 SATURN_LIBS / --saturn-libs: a saturn-libs checkout (github.com/R11/saturn-libs). The Card Manager's patches are the
 feed's (online/aether/games.json, made by tools/mkaether.py from these discs).
 """

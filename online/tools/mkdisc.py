@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a copy of an XBAND disc with the switchboard in place of AETHER/SB.BIN (or the old XBAND/XBAND.BIN).
+"""Build a copy of an online disc with the switchboard in place of AETHER/SB.BIN (or the old front end image).
 
   mkdisc.py SRC.cue OUTDIR [--dial '#123#' --wait '#023#'] [--direct '#127*0*0*1#' ...]
             [--name SATURN-IO] [--game-id HEX] [--image build/switchboard.bin] [--loader build/loader.bin]

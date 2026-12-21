@@ -2,10 +2,10 @@
 #include <string.h>
 #include "ponline.h"
 
-const char *const om_po_folder[OM_PO_NT] = { "AetherOnlineGames", "XBAND & NetLink", "Online Homebrew" };
-const char *const om_po_name[OM_PO_NT] = { "Aether Online Games", "XBAND & NetLink", "Online Homebrew" };
+const char *const om_po_folder[OM_PO_NT] = { "AetherOnlineGames", "Classic Online", "Online Homebrew" };
+const char *const om_po_name[OM_PO_NT] = { "Aether Online Games", "Classic Online", "Online Homebrew" };
 static const char *const k_about[OM_PO_NT] = { "Made for Aether Online: start them from a room",
-                                               "XBAND and NetLink discs, Japan and USA",
+                                               "Classic NetLink discs, Japan and USA",
                                                "NetLink homebrew, ready to play" };
 
 void om_po_open(om_po *p, int online, const uint8_t have[OM_PO_NT], const uint16_t games[OM_PO_NT])

@@ -21,7 +21,7 @@
 #define OM_ON_F_GO     256u
 #define OM_ON_F_CHIP   512u                 /* online in the library: the status chip over the menu's header */
 #define OM_ON_F_PICK   1024u
-#define OM_ON_F_XBAND  2048u
+#define OM_ON_F_CLASSIC  2048u
 #define OM_ON_F_ROOM   4096u
 #define OM_ON_F_RESORT 8192u
 #define OM_ON_KEY_ROW  0x0001u              /* press: A on the library's Online row (SGL's PER_DGT_* leave bit 0 free) */

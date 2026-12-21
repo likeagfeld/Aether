@@ -362,7 +362,7 @@ T2 static void hook_bup_init(long lib, long work, long cfg)
 
 const unsigned long hook_bup_init_ptr = (unsigned long)hook_bup_init;
 
-/* In place of the IP's jsr to the game: zero the RAM the switchboard and the XBAND boot left, as a cold boot does,
+/* In place of the IP's jsr to the game: zero the RAM the switchboard and the online-disc boot left, as a cold boot does,
    and take START's seed from the mailbox. */
 void hook_boot(void)
 {

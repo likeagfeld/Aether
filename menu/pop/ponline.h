@@ -1,7 +1,7 @@
 /* menu/pop/ponline.h -- the Aether Online popup's model (popabi.h OM_POP_ONLINE; user request 2026-12-02): A on the
  * library's Aether Online row opens it in place of connecting at once. Its first item, the default, connects (or, when
  * already online, opens the Online screens): what A on the row did before. Below it, the card's three online folders
- * as tiles, in the user's order: Aether Online Games, XBAND & NetLink, Online Homebrew (browse.h OM_BK_* order, so a
+ * as tiles, in the user's order: Aether Online Games, Classic Online, Online Homebrew (browse.h OM_BK_* order, so a
  * tile's index is its bucket). A folder that is missing or has no games is dimmed: A on it only says so. Pure C,
  * shared by pdraw.c and test_ponline.c. BSD-3-Clause. */
 #ifndef OM_PONLINE_H

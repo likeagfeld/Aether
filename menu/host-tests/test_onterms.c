@@ -28,7 +28,7 @@ int main(void)
     uint8_t i;
     int bad = 0;
     load_file();
-    CHECK_INT(s_size, 1133);                                /* the text that was in the code (Seat now names A) */
+    CHECK_INT(s_size, 1125);                                /* the text that was in the code (Seat now names A) */
     CHECK_INT(om_term_count(), 20);
     CHECK_STR(om_term_at(0)->term, "Lobby");
     CHECK(om_term_at(20) == 0);

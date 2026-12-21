@@ -3,7 +3,7 @@
 
   mkrsg.py SRC.cue OUTDIR [--hook build/hook.bin] [--name SBRSG] [--lib DIR] [--plain]
 
-The layout is mkdh.py's (Sega's H2H library layout): root `0` = LOADER.BIN (the system IP's first read and its jmp
+The layout is mkdh.py's (the online layout): root `0` = LOADER.BIN (the system IP's first read and its jmp
 literal 0xE30 now 0x00280000), XBMAP.BIN, FLD_KNL.BIN, RSIP.BIN, RSGINFO/{GAMEINFO.BIN, XBLIBNET.BIN}, the library's
 own directory, and RSG/ = the stock root (0BIOS.BIN first, FUROKU/, SS/, STV/ and the CD-DA entries).
 RSIP.BIN is the game's IP grown to 0x2000 bytes: hook.bin from 0xE40 (the entry stub in the IP tail, the hook body in

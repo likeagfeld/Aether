@@ -93,7 +93,7 @@ def upstream(ini_path, noauto=False):
                 self.mode, self.dial_string = "netlink_server", raw
             elif raw.startswith("#") and raw.endswith("#"):
                 d = raw.replace("#", "")
-                self.mode = "xband_connect" if len(d.split("*")) == 5 else "netlink"
+                self.mode = "front_end_connect" if len(d.split("*")) == 5 else "netlink"
                 self.dial_string = d
             elif raw:
                 self.mode, self.dial_string = "PPP", raw

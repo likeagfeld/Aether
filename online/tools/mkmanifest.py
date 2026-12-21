@@ -49,7 +49,9 @@ def read(online, disc):
                 "players_per_saturn": None, "source": None, "track01_md5": t1}, None
     if read is None:
         raise SystemExit("%s: no switchboard payload" % cue)
-    g = GAMES[disc]
+    g = GAMES.get(disc)
+    if g is None:
+        raise SystemExit("%s: not a disc mkonline.py makes; a release's discs are made from retail images only" % disc)
     if not g.retail:
         raise SystemExit("%s: made from %s, not a retail release; a release's discs are made from retail images only" %
                          (disc, g.source))

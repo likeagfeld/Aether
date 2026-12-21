@@ -4,7 +4,7 @@
 // transaction. Game and folder file management (adding, removing, creating folders) stays in Explorer -- same as
 // Satiator Rings -- with one exception: the disc-set editor's "Organize on card" moves a set's own images into one
 // folder (DiscSetOrganizer: renames on the card, journaled, never a copy, never a delete, undone on any failure), and
-// the online buckets (OnlineBuckets): games moved into and out of /XBAND & NetLink and /AetherOnlineGames the same way,
+// the online buckets (OnlineBuckets): games moved into and out of /Classic Online and /AetherOnlineGames the same way,
 // and disc images from the PC copied into them (never over an existing name, undone on any failure).
 // OpenCard()/Refresh rescans the card so anything the user added or removed in Explorer shows up here. Apply() runs
 // those moves first, then writes BOX.TGA/FOLDER.PNG/FAVS.TXT/PERGAME.INI/USEREDIT.INI, then rebuilds GAMES.DB/
@@ -341,6 +341,7 @@ public static class CardEditSession
             LibraryPaths = lib?.Entries.GroupBy(e => e.Path, StringComparer.Ordinal).ToDictionary(g => g.Key, g => (g.First().DiscTotal, g.First().Key), StringComparer.Ordinal),
             DiscSets = discSets, OriginalDiscSetsText = Formats.DiscSetOverrides.Write(discSets),
             StaleBucketArt = OnlineBuckets.StaleFolderArt(root),
+            BucketMoves = OnlineBuckets.ClassicRename(root),
             UnlistedOnlineDiscs = OnlineIndex.Unlisted(root),
             OnlineArtMissing = OnlineBuckets.FolderArtMissing(root, OnlineKind.AetherOnline),
             PendingRecovery = journal,
@@ -453,7 +454,7 @@ public static class CardEditSession
         if (load.PendingThemes.Count > 0) o.Add($"{load.PendingThemes.Count} new theme(s) in /aether/THEMES ({string.Join(", ", load.PendingThemes.Select(t => t.Name))})");
         if (ChangedPerGame(load).Count is int pg and > 0) o.Add($"per-game options for {pg} game(s) in /aether/PERGAME.INI");
         if (load.BucketMoves.Count > 0)
-            o.Add($"move {load.BucketMoves.Count} game(s) or folder(s) for the online buckets ({OnlineBuckets.XbandFolder}, Aether Online): " +
+            o.Add($"move {load.BucketMoves.Count} game(s) or folder(s) for the online buckets ({OnlineBuckets.ClassicFolder}, Aether Online): " +
                   "files are MOVED on the card, not copied, nothing is deleted, your saves stay where they are; a PC backup of your saves and settings is taken first");
         var renames = OnlineRenamesToRun(load);
         if (renames.Count > 0)
@@ -696,7 +697,7 @@ public static class CardEditSession
                 }
             }
             // a bucket folder this save filled gets its folder art when it has none yet (made now, or made by hand)
-            foreach (var bucket in new[] { OnlineKind.Xband, OnlineKind.AetherOnline, OnlineKind.Homebrew })
+            foreach (var bucket in new[] { OnlineKind.Classic, OnlineKind.AetherOnline, OnlineKind.Homebrew })
             {
                 string top = OnlineBuckets.RootOf(bucket);
                 bool touched = load.BucketMoves.Any(m => OnlineBuckets.BucketOf(m.To) == bucket || string.Equals(m.To, top, StringComparison.OrdinalIgnoreCase)) || load.PendingAdds.Any(a => OnlineBuckets.BucketOf(a.To) == bucket)

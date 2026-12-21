@@ -169,6 +169,13 @@ static uint32_t bucket_rows(void)
             n += !strcmp(c.lib.pool + om_be32(c.lib.fold + 8 * i), om_bk_name(k));
     return n;
 }
+static int is_bucket_row(uint32_t i)
+{
+    int k;
+    for (k = 0; k < OM_BK_COUNT; k++)
+        if (!strcmp(c.lib.pool + om_be32(c.lib.fold + 8 * i), om_bk_name(k))) return 1;
+    return 0;
+}
 static int boot(const om_card_bufs *b)
 {
     s_nst = 0;
@@ -486,13 +493,13 @@ int main(void)
     op0 = fake_c_opendir;
     CHECK_INT(boot(&b), OM_OK);
     CHECK_INT(c.lib_source, OM_LIB_UPDATED);
-    CHECK_INT(om_lu_last.changed, 3);                         /* XBAND & NetLink/USA, Homebrew, Racing */
+    CHECK_INT(om_lu_last.changed, 3);                         /* Classic Online/USA, Homebrew, Racing */
     CHECK(same_file("aether/LIBRARY.IDX", N2_CM, sizeof N2_CM));
-    CHECK_STR(title_of("XBAND & NetLink/USA/Duke Nukem 3D/duke.iso"), "Duke XBAND");   /* renamed, its folder rescanned */
+    CHECK_STR(title_of("Classic Online/USA/Duke Nukem 3D/duke.iso"), "Duke Classic");   /* renamed, its folder rescanned */
     CHECK_STR(title_of("Homebrew/a.iso"), "Alpha");
     CHECK_STR(title_of("RPG/Grandia/disc1.cue"), "Grandia Remix");                     /* an unchanged folder's */
     CHECK(title_of("Racing/Sega Rally/rally.iso") == NULL);                            /* removed */
-    CHECK(title_of("XBAND & NetLink/USA/Daytona CCE/d.iso") != NULL && title_of("Homebrew/c.iso") != NULL);
+    CHECK(title_of("Classic Online/USA/Daytona CCE/d.iso") != NULL && title_of("Homebrew/c.iso") != NULL);
     printf("test_libupd: inside folders: %u rows listed, %u changed, %u images scanned again, %d folder listings\n",
            (unsigned)om_lu_last.checked, (unsigned)om_lu_last.changed, (unsigned)om_lu_last.scanned,
            fake_c_opendir - op0);
@@ -523,7 +530,7 @@ int main(void)
         CHECK_INT(boot(&b), OM_OK);
         rows = (int)c.lib.nfolders - 1;
         for (boots = 1; boots < 3 * rows; boots++) {
-            CHECK_INT(om_lu_last.checked, 1 + bucket_rows());     /* the buckets (XBAND & NetLink here), then one row */
+            CHECK_INT(om_lu_last.checked, 1 + bucket_rows());     /* the buckets (Classic Online here), then one row */
             CHECK_INT(om_lu_last.cut, 1);
             if (same_file_quiet("aether/LIBRARY.IDX", N2_CM, sizeof N2_CM)) break;
             CHECK_INT(boot(&b), OM_OK);
@@ -546,7 +553,7 @@ int main(void)
      * load it meanwhile ("the Saturn cannot load it"). The online buckets' rows are listed at every start-up, first, the
      * deadline or not; the round robin goes on as before (its cursor moves one row) */
     {
-        uint32_t i, fb = 0, cur[2] = { 0, 0 }, n;
+        uint32_t i, fb = 0, cur[2] = { 0, 0 }, n, nx;
         uint8_t *f;
         card(O1_DIRS, O1_SYS);
         put("aether/LIBRARY.IDX", O1_CM, sizeof O1_CM);
@@ -563,10 +570,12 @@ int main(void)
         om_lu_deadline = 0;
         CHECK_INT(boot(&b), OM_OK);                           /* a late start-up */
         CHECK(same_file("aether/LIBRARY.IDX", O2_CM, sizeof O2_CM));   /* RED before: one round-robin row only */
-        CHECK_INT(bucket_rows(), 2);                          /* AetherOnlineGames, XBAND & NetLink */
+        CHECK_INT(bucket_rows(), 2);                          /* AetherOnlineGames, Classic Online */
         CHECK_INT(om_lu_last.checked, 2 + 1);                 /* the buckets, then one row of the round robin */
+        nx = 0;                                               /* the round robin skips the buckets it checked first */
+        while (is_bucket_row(1 + (fb + nx) % (c.lib.nfolders - 1))) nx++;
         f = get("aether/LIBCHK.BIN", &n);
-        CHECK(f && n == 4 && f[0] == (uint8_t)((fb + 1) % (c.lib.nfolders - 1)));   /* the cursor moved one row */
+        CHECK(f && n == 4 && f[0] == (uint8_t)((fb + nx + 1) % (c.lib.nfolders - 1)));   /* the cursor moved one row */
         free(f);
         om_lu_now = NULL;
         rm("aether/LIBCHK.BIN");

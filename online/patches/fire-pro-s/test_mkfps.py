@@ -129,7 +129,7 @@ class Built(unittest.TestCase):
 
     def need_lib(self):
         if not self.has_lib:
-            self.skipTest("Sega's XBAND files not in %s (SB_XBAND_LIB)" % LIB)
+            self.skipTest("the boot files not in %s (SB_XBAND_LIB)" % LIB)
 
     def test_vanilla_accepted(self):
         mkfps.check_vanilla(self.src.parent / self.src_files[0])
@@ -148,7 +148,7 @@ class Built(unittest.TestCase):
         en, t = Track(self.en), Track(self.cue.parent / parse_cue(self.cue)[0])
         p = t.user(16)
         root = struct.unpack("<I", p[158:162])[0], struct.unpack("<I", p[166:170])[0]
-        self.assertEqual(root[1], 2048, "the XBAND LOADER reads the root's first sector only")
+        self.assertEqual(root[1], 2048, "LOADER.BIN reads the root's first sector only")
         names = [r[1] for r in records(t, *root) if r[1] not in (".", "..")]
         self.assertEqual(names[0], "0")
         self.assertEqual(t.extent(*find(t, *root, "0")[2:4]), (LIB / "LOADER.BIN").read_bytes())

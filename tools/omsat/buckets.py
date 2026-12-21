@@ -10,21 +10,22 @@ from pathlib import Path
 from .cardscan import FsSource, cue_file_names
 from .libidx import is_hidden_name
 
-XBAND_FOLDER = "XBAND & NetLink"
+CLASSIC_FOLDER = "Classic Online"
+OLD_CLASSIC_FOLDER = "XBAND & NetLink"   # before 2026-12-17: still this bucket until renamed
 AETHER_FOLDER = "AetherOnlineGames"
 HOMEBREW_FOLDER = "Online Homebrew"
 JAPAN, USA, HOMEBREW = "Japan", "USA", "Homebrew"
 MAX_DEPTH = 8                                     # CardScanner.MaxDepth
 
 # kinds (OnlineKind) and targets (BucketTarget)
-NONE, XBAND, AETHER_ONLINE = "none", "xband", "aether_online"
+NONE, CLASSIC, AETHER_ONLINE = "none", "classic", "aether_online"
 T_LEAVE, T_JAPAN, T_USA, T_HOMEBREW, T_AETHER, T_ROOT = "leave", "japan", "usa", "homebrew", "aether_online", "root"
 
 _BAD = '<>:"/\\|?*'
 _SYNC = bytes([0x00] + [0xFF] * 10 + [0x00])
 ART_DIRS = (Path(__file__).resolve().parents[1] / "data" / "online_art",                        # a release's tools/
             Path(__file__).resolve().parents[2] / "manager" / "VibeMenuCardManager.Core" / "Online" / "Art")
-ART_NAMES = {XBAND_FOLDER: "xband_folder.png", HOMEBREW_FOLDER: "homebrew_folder.png", AETHER_FOLDER: "aether_online_folder.png"}
+ART_NAMES = {CLASSIC_FOLDER: "classic_folder.png", HOMEBREW_FOLDER: "homebrew_folder.png", AETHER_FOLDER: "aether_online_folder.png"}
 FOLDER_ART_NAMES = ("FOLDER.PNG", "FOLDER.JPG", "FOLDER.TGA")
 
 
@@ -72,11 +73,11 @@ def _data_track(image: Path) -> Path | None:
     return p if p.is_file() else None
 
 
-IMAGES = (("AETHER", "SB.BIN", AETHER_ONLINE), ("XBAND", "XBAND.BIN", XBAND))   # a switchboard disc's (mkdisc.py), the old
+IMAGES = (("AETHER", "SB.BIN", AETHER_ONLINE), ("XBAND", "XBAND.BIN", CLASSIC))   # a switchboard disc's (mkdisc.py), the old
 
 
 def front_image(track: Path) -> str | None:
-    """AETHER_ONLINE when Track 01's ISO9660 root holds AETHER/SB.BIN, XBAND when it holds XBAND/XBAND.BIN, else None."""
+    """AETHER_ONLINE when Track 01's ISO9660 root holds AETHER/SB.BIN, CLASSIC when it holds the old front end's image, else None."""
     try:
         with open(track, "rb") as f:
             head = f.read(16)
@@ -126,7 +127,7 @@ def _find(sector, lba: int, size: int, name: str, is_dir: bool):
 
 
 def detect(image: Path) -> str:
-    """aether_online / xband / none for an image (.cue or .iso). Never raises."""
+    """aether_online / classic / none for an image (.cue or .iso). Never raises."""
     track = _data_track(Path(image))
     kind = front_image(track) if track is not None else None
     if kind is None:
@@ -138,7 +139,7 @@ def detect(image: Path) -> str:
                 return AETHER_ONLINE
         except (OSError, ValueError, struct.error):
             pass
-    return XBAND if kind == XBAND else NONE
+    return CLASSIC if kind == CLASSIC else NONE
 
 
 # ---------------- classification ----------------
@@ -158,7 +159,7 @@ def is_retail_code(product: str | None) -> bool:
 
 
 def region(product: str | None, area: str | None) -> str:
-    """The XBAND & NetLink subfolder (or homebrew) for a disc's header; product None = no header."""
+    """The Classic Online subfolder (or homebrew) for a disc's header; product None = no header."""
     if product is None or not is_retail_code(product):
         return T_HOMEBREW
     a = (area or "").upper()
@@ -180,7 +181,7 @@ def target_for(kind: str, product, area) -> str:
 
 
 def folder_of(t: str) -> str | None:
-    return {T_JAPAN: XBAND_FOLDER + "/" + JAPAN, T_USA: XBAND_FOLDER + "/" + USA, T_HOMEBREW: HOMEBREW_FOLDER,
+    return {T_JAPAN: CLASSIC_FOLDER + "/" + JAPAN, T_USA: CLASSIC_FOLDER + "/" + USA, T_HOMEBREW: HOMEBREW_FOLDER,
             T_AETHER: AETHER_FOLDER, T_ROOT: ""}.get(t)
 
 
@@ -189,7 +190,7 @@ def bucket_of(sd_path: str) -> str:
     if "/" not in p:
         return NONE
     top = p.split("/")[0]
-    return (XBAND if _same(top, XBAND_FOLDER) else AETHER_ONLINE if _same(top, AETHER_FOLDER)
+    return (CLASSIC if _same(top, CLASSIC_FOLDER) or _same(top, OLD_CLASSIC_FOLDER) else AETHER_ONLINE if _same(top, AETHER_FOLDER)
             else "homebrew" if _same(top, HOMEBREW_FOLDER) else NONE)
 
 
@@ -396,9 +397,9 @@ def gather(root: Path, discs: list[Disc]) -> list[GatherItem]:
 
     def why_of(ds):
         if any(d.kind == AETHER_ONLINE for d in ds):
-            return "Aether Online disc (its XBAND.BIN has the Aether payload)"
-        if all(d.kind == XBAND for d in ds):
-            return "XBAND/XBAND.BIN on the disc"
+            return "Aether Online disc (its online front end has the Aether payload)"
+        if all(d.kind == CLASSIC for d in ds):
+            return "a classic online front end on the disc"
         return ("in your NetLink folder; region from its header" if any(is_retail_code(d.product) for d in ds)
                 else "in your NetLink folder; no retail product code (homebrew)")
 
@@ -511,7 +512,7 @@ def execute(root: Path, p: Plan, log: list[str]) -> None:
                 tmp.write_bytes(new.encode("utf-8"))
                 os.replace(tmp, f)
                 log.append(f"paths updated in /aether/{name}")
-    for top in (XBAND_FOLDER, AETHER_FOLDER, HOMEBREW_FOLDER):
+    for top in (CLASSIC_FOLDER, AETHER_FOLDER, HOMEBREW_FOLDER):
         d = root / top
         touched = any(k == "move" and (bucket_of(to) != NONE and _same(to.split("/")[0], top)) for k, _, to in p.steps)
         if not touched or not d.is_dir() or any(n.upper() in FOLDER_ART_NAMES for n in os.listdir(d)):

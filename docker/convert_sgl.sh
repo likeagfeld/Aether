@@ -1,5 +1,5 @@
 #!/bin/sh
-# Convert Sega SGL 3.02 (COFF, Nov-96 DTS) to ELF, the method of SaturnSDK Saturn-SDK-SGL convert.sh @2438c59.
+# Convert Sega SGL 3.02 (COFF) to ELF, the method of SaturnSDK Saturn-SDK-SGL convert.sh @2438c59.
 # Input mounted read-only at /sgl302; output to /work/build/sgl (gitignored; Sega SDK material is never committed).
 set -e
 SRC=/sgl302

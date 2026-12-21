@@ -410,7 +410,7 @@ class TunnelUpdater:
     (the last files that ran: a second update before the tunnel ran the first keeps them). netlink_config.ini is never
     read or written here: netlink.py merges a newer upstream config itself at start-up, and the Card Manager puts dial
     code 7926 back before every tunnel start (OwnTunnel.EnsureDialCode).
-    A running tunnel is never restarted for an update: a classic XBAND or NetLink call through it to another dial code
+    A running tunnel is never restarted for an update: a classic NetLink call through it to another dial code
     does not show in busy(). The files are replaced in place (the running tunnel holds none of them open: Python reads
     its .py files at import, modemClass.py reads dial-tone.wav whole and closes it), and TUNNEL_PENDING tells the Card
     Manager (TunnelSupervisor) that its next start of the tunnel runs new files. When that one stops within its trial

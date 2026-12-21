@@ -24,7 +24,7 @@ COMMANDS = [
     ("rebuild", "after adding, moving or removing games: LIBRARY.IDX, GAMES.DB, ART.PAK and ONLINE.IDX again"),
     ("upgrade-db", "rewrite an old card's /aether/GAMES.DB (format version 1) as version 2, which the menu reads"),
     ("discset", "list, link or split multi-disc sets (USEREDIT.INI [DISCSETS]), then rebuild"),
-    ("gather", "move online discs into their buckets (Aether Online, XBAND & NetLink, Online Homebrew)"),
+    ("gather", "move online discs into their buckets (Aether Online, Classic Online, Online Homebrew)"),
     ("online-discs", "build switchboard's kit at Aether's pin and make its online discs with its own mkonline.py"),
     ("online-idx", "write /aether/ONLINE.IDX from the card's AetherOnlineGames folder"),
     ("online-man", "write the card's ONLINE.MAN (its switchboard discs' Track 01 md5s, for switchboard's lab mode)"),
@@ -295,7 +295,7 @@ def cmd_discset(argv) -> int:
 def cmd_gather(argv) -> int:
     ap = argparse.ArgumentParser(prog="python -m omsat gather", description=(
         "Find the card's online discs that are not in their bucket (an Aether Online disc outside AetherOnlineGames, an "
-        "XBAND or NetLink disc outside XBAND & NetLink, your own \"!_NET...\" folders) and show where each would go. "
+        "classic online disc outside Classic Online, your own \"!_NET...\" folders) and show where each would go. "
         "--apply moves them (folders renamed, never copied; nothing moved onto an existing name), carries your "
         "favourites, recents and edits along, adds the bucket's folder art, and rebuilds the card."))
     ap.add_argument("card")

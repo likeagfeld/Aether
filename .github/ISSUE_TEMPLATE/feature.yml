@@ -338,7 +338,6 @@ body:
       description: "Your setup: link and online."
       options:
         - None
-        - JP XBAND Modem
         - US NetLink Modem
   - type: dropdown
     id: video-cable

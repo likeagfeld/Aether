@@ -1,4 +1,4 @@
-/* Three Dirty Dwarves' pad block and rules as pure logic, from the XBAND build val12's port (xbandpatcher
+/* Three Dirty Dwarves' pad block and rules as pure logic, from the classic build val12's port (the classic patcher
  * glue/ports/three_dirty_dwarves, BSD-3-Clause), trimmed to what this hook calls. Pad word: 1 = pressed, b0 Down b1 Up
  * b2 Left b3 Right b4 B b5 A b6 C b7 Start b8-b12 Z Y X R L; the parser 0x0602EC14 fills slots in discovery order. */
 #ifndef TDD_LOGIC_H

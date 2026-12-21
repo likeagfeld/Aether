@@ -16,11 +16,17 @@ enum { OM_VR_FAVS, OM_VR_RECENT, OM_VR_AZ, OM_VR_GENRE, OM_VR_REGION, OM_VR_COUN
 enum { OM_LOC_CARD, OM_LOC_VROOT, OM_LOC_VSUB, OM_LOC_FILL };   /* FILL: om_browse_open_fill's list */
 /* Not listed at the root: the Aether Online row's popup opens them (om_browse_open_bucket); their games
  * are in A-Z / Genre / Region and Favorites as any */
-enum { OM_BK_AETHER, OM_BK_XBAND, OM_BK_HOMEBREW, OM_BK_COUNT };
+enum { OM_BK_AETHER, OM_BK_CLASSIC, OM_BK_HOMEBREW, OM_BK_COUNT };
 /* their folders at the card's root (the Card Manager's names, exact); libupd.c lists them first at every start-up */
 static inline const char *om_bk_name(int k)
 {
-    return k == OM_BK_AETHER ? "AetherOnlineGames" : k == OM_BK_XBAND ? "XBAND & NetLink" : "Online Homebrew";
+    return k == OM_BK_AETHER ? "AetherOnlineGames" : k == OM_BK_CLASSIC ? "Classic Online" : "Online Homebrew";
+}
+
+/* the classic bucket's folder before 2026-12-17, still found until the Card Manager's next save renames it */
+static inline const char *om_bk_old_name(int k)
+{
+    return k == OM_BK_CLASSIC ? "XBAND & NetLink" : 0;
 }
 #define OM_VIEW_CAP    (OM_MAX_FOLDERS + OM_MAX_ENTRIES + OM_VR_COUNT + 1)
 #define OM_SUB_UNKNOWN 0xFFu

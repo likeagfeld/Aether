@@ -3,7 +3,7 @@
 
   /usr/bin/python3 -m unittest -v test_mkvf2      (from patches/virtua-fighter-2; needs a host cc)
   VF2_CUE="Virtua Fighter 2 (USA) (RE).cue" [SB_XBAND_LIB=DIR] /usr/bin/python3 -m unittest -v test_mkvf2
-VF2_CUE adds the disc tests (mkvf2.py --plain, and the XBAND layout when Sega's XBAND files are in SB_XBAND_LIB or
+VF2_CUE adds the disc tests (mkvf2.py --plain, and the online-disc layout when the boot files are in SB_XBAND_LIB or
 lib/); the hook layout tests need ./build.sh. Neither writes to VF2_CUE's folder."""
 
 import os
@@ -293,8 +293,8 @@ class Disc(unittest.TestCase):
                          mkvf2.symbols(HERE / "build" / "hook.sym")["_hook_boot"])
         self.check_game(t)
 
-    @unittest.skipUnless((LIB / "FLD_KNL.BIN").exists(), "needs Sega's XBAND files (SB_XBAND_LIB or lib/)")
-    def test_the_h2h_layout_lists_the_library_files_first_and_the_game_twice(self):
+    @unittest.skipUnless((LIB / "FLD_KNL.BIN").exists(), "needs the boot files (SB_XBAND_LIB or lib/)")
+    def test_the_online_layout_lists_the_library_files_first_and_the_game_twice(self):
         t = self.build("--lib", str(LIB))
         pvd = t.user(16)
         root = struct.unpack("<I", pvd[158:162])[0], struct.unpack("<I", pvd[166:170])[0]

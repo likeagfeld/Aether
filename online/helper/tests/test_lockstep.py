@@ -607,13 +607,13 @@ class Feed(unittest.TestCase):
         self.assertEqual(sb.game_seats("WINTER HEAT", 0x5AD43FB7), (4, sb.K_LOCKSTEP, 2, d))   # its fixed delay
         self.assertEqual(sb.game_seats("", 0x5AD43FB7), (4, sb.K_LOCKSTEP, 2, d))
         self.assertEqual(sb.game_fixed_delay("", 0x5AD43FB7), d)
-        self.assertEqual(sb.game_seats("WINTER HEAT", 0x3FF25F22), (2, sb.K_RELAY, 1, 0))   # the XBAND build relays
+        self.assertEqual(sb.game_seats("WINTER HEAT", 0x3FF25F22), (2, sb.K_RELAY, 1, 0))   # the classic build relays
         self.assertIsNone(sb.game_fixed_delay("WINTER HEAT", 0x3FF25F22))
         self.assertTrue(any(k in "WINTER HEAT" for k in sb.TITLE_START))
 
     def test_die_hard_lockstep_is_its_match_id(self):
         self.assertEqual(sb.game_seats("DIE HARD ARCADE", 0xFE60B651), (2, sb.K_LOCKSTEP, 2, 6))
-        self.assertEqual(sb.game_seats("DIE HARD ARCADE", 0xA007FED9), (2, sb.K_RELAY, 1, 0))   # the XBAND build
+        self.assertEqual(sb.game_seats("DIE HARD ARCADE", 0xA007FED9), (2, sb.K_RELAY, 1, 0))   # the classic build
 
     def test_aux_counters_unwrap_and_hashes_pass_on(self):
         f = sb.LsFeed(0, 1, 4)
@@ -2418,6 +2418,187 @@ class Transport(unittest.TestCase):
                     json.dump({"game": "%08X" % BOMBERMAN, "seats": ["A", "B"], "pad": pad}, f)
                 ls = sb.Lockstep(types.SimpleNamespace(), path)
                 self.assertEqual(ls.cfg["pad"] if ls.cfg else None, pad if ok else None, "pad %d" % pad)
+
+
+def wire_digest(w, frames=300):
+    """A scripted two-seat session at width w through every wire path (relay bundles, the lsrec file, the feed's down
+    stream as the hook parses it, edge_pack/unpack, START's seed): one digest of all the bytes."""
+    import hashlib
+    import tempfile
+
+    def pad(s, fr):
+        if fr % 97 == 50:
+            return sb.LS_SYNC[w]
+        v = (fr * 2654435761 + s * 40503) & ((1 << 8 * w) - 1)
+        if w == 1:
+            v &= 0x3F
+        return v if (fr // 7 + s) % 3 else 0
+
+    h = hashlib.sha256()
+    clock = Clock()
+    r = sb.LsRelay(2, 4, clock, width=w)
+    r.consoles = {0, 1}
+    fd, path = tempfile.mkstemp()
+    os.close(fd)
+    rec = sb.LsRecorder(path, 2, w, seed=0x1234)
+    for fr in range(4, frames):
+        for s in (0, 1):
+            r.put(s, fr, pad(s, fr))
+        for f in r.emit():
+            h.update(b"B%d:" % f + r.bundles[f])
+            rec.add(f, r.bundles[f])
+    rec.close()
+    with open(path, "rb") as f:
+        h.update(f.read().replace(b"\r\n", b"\n"))         # a text file: CRLF on Windows
+    os.remove(path)
+    f = sb.LsFeed(0, 2, 4, clock, width=w)
+    for fr in range(max(r.bundles) + 1):
+        f.add(fr, r.bundles.get(fr, bytes(2 * w)))
+    down, got = sb.LsDownParser(2, w), []
+    for run in range(frames):
+        for x in f.feed(sb.ls_up(run, pad(0, run), 0, w, v2=True, lead=sb.LS_LEAD_RESET | sb.LS_LEAD_NONE)):
+            h.update(b"F%d:%d" % x)
+        for _ in range(8):
+            clock.t += 0.002
+            data = f.out()
+            h.update(data)
+            got += down.feed(data)
+    h.update(repr(got).encode())
+    m = dict(seat=1, first=77, pads=[pad(1, i) for i in range(9)], have=[5, -1], horizon=88, budget=33, nsched=2,
+             s0=0, sched=[(80, 1, 6)], relay=[(0, 70, [pad(0, i) for i in range(3)])])
+    e = sb.edge_pack(m, w)
+    h.update(e)
+    assert sb.edge_unpack(e, 2, w) == m
+    h.update(b"seed%08X" % sb.ls_start_seed(2, w))
+    return h.hexdigest(), len(got)
+
+
+class WireGolden(unittest.TestCase):
+    """Every wire path's bytes at widths 1, 2 and 12 as they were before width 4 came (sbhelper at 5e8cafd): adding a
+    width changes no other game's bytes."""
+
+    def test_the_older_widths_send_the_same_bytes(self):
+        for w, want in ((1, "cb5b1eae9861d95d2a74e45f68b43911232c8610c0a3fa7b84684a3a0fd87365"),
+                        (2, "c3372cb9d39e30ae423010f5c26aae2b6f724bed9cb21ebf301d32964cde7385"),
+                        (12, "0982ed55c49b6915139781d888be65f172c54f50f2e2d7c02c51865c3f925309")):
+            self.assertEqual(wire_digest(w)[0], want, "width %d" % w)
+
+
+class Analog(unittest.TestCase):
+    """Width 4 (Burning Rangers' 3D pad): the 16-bit button word, then the stick's X and Y. 00 00 for the axes is no
+    stick (a digital pad: the hook gives the game a digital record, centred), so the helper's idle pad, 0, stays an
+    idle digital pad. A wire version of its own: START's seed tells a width-2 hook from it."""
+    W = 4
+
+    def pad(self, fr, s):
+        """A pad a 3D pad sends: buttons, and the stick (never 00 00 when it is analog)."""
+        if (fr + s) % 5 == 0:
+            return ((fr * 0x0110) & 0xF0F0) << 16           # a digital pad: buttons only
+        return ((fr * 0x0110) & 0xF0F0) << 16 | ((fr * 37 + s * 101) & 0xFF) << 8 | (0x80 + fr * 3 + s) & 0xFF | 1
+
+    def test_four_bytes_is_a_wire_version_of_its_own(self):
+        self.assertIn(self.W, sb.LS_WIDTHS)
+        self.assertEqual(sb.ls_start_seed(2, self.W), 0x4C530204)
+        self.assertEqual(sb.game_seats("BURNING RANGERS", 0x9CD26307), (2, sb.K_LOCKSTEP, self.W, 6))   # the analog disc
+        self.assertEqual(sb.game_seats("BURNING RANGERS", 0xD3F6BC28), (2, sb.K_LOCKSTEP, self.W, 6))   # ... and its next
+        self.assertEqual(sb.game_seats("BURNING RANGERS", 0xF1B4D0BA), (2, sb.K_LOCKSTEP, 2, 6))    # today's: as it was
+        self.assertEqual(sb.game_seats("BURNING RANGERS"), (2, sb.K_LOCKSTEP, 2, 6))
+        self.assertEqual(sb.ROOM_GAME_IDS[0x9CD26307], sb.ROOM_GAME_IDS[0xF1B4D0BA])
+        self.assertEqual(sb.ROOM_GAME_IDS[0xD3F6BC28], sb.ROOM_GAME_IDS[0xF1B4D0BA])
+        self.assertEqual(sb.game_seats("GUARDIAN HEROES"), (6, sb.K_LOCKSTEP, 2, 6))     # every other game keeps its own
+        self.assertEqual(sb.game_seats("SATURN BOMBERMAN"), (10, sb.K_LOCKSTEP, 1, 6))
+        self.assertEqual((sb.LS_SYNC[4], sb.LS_ABSENT[4], sb.LS_LEAVE_PAD[4]), (0xFFFFFFFF, 0xFFFFFFFE, 0x0F000000))
+
+    def test_four_byte_up_packets_carry_the_stick(self):
+        p = sb.LsUpParser(self.W)
+        a = sb.ls_up(7, 0x8C401AE5, 0, self.W, v2=True, lead=0x60)
+        b = sb.ls_up(8, 0x0F000080, sb.LS_STALL, self.W, v2=True, lead=0x5F | sb.LS_LEAD_LEAVE)
+        self.assertEqual(len(a), 9)
+        stream = b"\x13\xA4" + a + b[:5] + b
+        self.assertEqual(p.feed(stream[:6]) + p.feed(stream[6:]),
+                         [(7, 0x8C401AE5, 0, 0x60), (8, 0x0F000080, sb.LS_STALL, 0x5F | sb.LS_LEAD_LEAVE)])
+        f = sb.LsFeed(0, 2, 6, Clock(), width=self.W)
+        self.assertEqual(f.feed(a), [(13, 0x8C401AE5)])
+
+    def test_a_four_byte_session_bundles_relays_records_and_replays_byte_exact(self):
+        import tempfile
+        frames, delay = 240, 4
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "br.lsrec")
+            r = sb.LsRelay(2, delay, Clock(), width=self.W)
+            r.consoles = {0, 1}
+            r.record = sb.LsRecorder(path, 2, self.W, seed=7)
+            order = []
+            for fr in range(frames):
+                for s in (0, 1):
+                    r.put(s, fr, self.pad(fr, s) if fr >= delay else 0)
+                order += r.emit()
+            r.record.close()
+            rows = [r.bundles[f] for f in order]
+            for f in order:
+                if f >= delay:
+                    want = b"".join(self.pad(f, s).to_bytes(4, "big") for s in (0, 1))
+                    self.assertEqual(r.bundles[f], want, "frame %d" % f)
+            self.assertEqual(rows[0], bytes(8))                 # before the delay: idle pads, no stick
+            self.assertEqual(sb.ls_rec_load(path), (2, self.W, rows))
+            b = sb.LsRelay(2, delay, Clock(), width=self.W)
+            b.replay = rows
+            again = []
+            for fr in range(len(rows) + 10):
+                for s in (0, 1):
+                    b.put(s, fr, 0x12340000)
+                again += b.emit()
+            self.assertEqual([b.bundles[f] for f in again], rows)
+        # down to the hook: every seat's four bytes, byte exact, as lsnet.h parses them
+        clock = Clock()
+        f = sb.LsFeed(0, 2, delay, clock, width=self.W)
+        for fr, row in enumerate(rows):
+            f.add(fr, row)
+        hook, got = sb.LsDownParser(2, self.W), []
+        for run in range(len(rows)):
+            f.feed(sb.ls_up(run, self.pad(run, 0), 0, self.W, v2=True, lead=sb.LS_LEAD_RESET | sb.LS_LEAD_NONE))
+            for _ in range(8):
+                clock.t += 0.006                                # a run is 3 fields (Burning Rangers' 20 Hz)
+                got += hook.feed(f.out())
+        self.assertEqual(hook.bad, 0)
+        self.assertEqual([row for _, row in got], rows[:len(got)])
+        self.assertGreater(len(got), frames - 20)
+
+    def test_an_idle_seat_is_an_idle_digital_pad(self):
+        r = sb.LsRelay(2, 2, Clock(), width=self.W)
+        r.consoles = {0, 1}
+        r.dead.add(1)                                           # given up on: it plays as an idle pad
+        for fr in range(2, 12):
+            r.put(0, fr, self.pad(fr, 0))
+        r.emit()
+        for fr in range(2, 12):
+            self.assertEqual(r.bundles[fr][4:], bytes(4), "frame %d" % fr)
+        r.put(0, 12, sb.LS_SYNC[self.W])                        # a sync point: the dead seat waits there too
+        r.emit()
+        self.assertEqual(r.bundles[12], b"\xFF" * 8)
+
+    def test_edge_carries_four_byte_pads(self):
+        m = dict(seat=0, first=9, pads=[0x8C401AE5, 0, sb.LS_SYNC[4]], have=[3, 4], horizon=12, budget=None, nsched=0,
+                 s0=0, sched=[], relay=[(1, 5, [0x00000081, 0xFFFFFFFE])])
+        e = sb.edge_pack(m, self.W)
+        self.assertEqual(len(e), 6 + 3 * 4 + 8 + 11 + 1 + 6 + 2 * 4)
+        self.assertEqual(sb.edge_unpack(e, 2, self.W), m)
+        self.assertEqual(sb.EdgeDelay(width=self.W).up_s, 9 / 1440.0)   # an A4 packet: 5 bytes and the pad's 4
+        self.assertEqual(sb.EdgeDelay(width=2).up_s, 7 / 1440.0)
+        self.assertEqual(sb.EdgeDelay(width=1).up_s, 6 / 1440.0)
+
+    def test_the_lag_probe_presses_the_button_word(self):
+        self.assertEqual(sb.LagProbe("wh", self.W).bits(60, 0), 0x08 << 24)     # Start, in the first byte
+        self.assertEqual(sb.LagProbe("wh", 2).bits(60, 0), 0x08 << 8)
+
+    def test_a_remote_pad_lands_in_the_button_word(self):
+        fake = types.SimpleNamespace(L=types.SimpleNamespace(debug_remote=True), feed=types.SimpleNamespace(run=10),
+                                     active=True, sid=1, stop=None, left=False, width=self.W, seat=0, ctl=None)
+        sb.Lockstep.ctl_pad(fake, 0x0800, 3, "x")
+        self.assertEqual(fake.ctl["bits"], 0x0008 << 16)
+        fake.width = 2
+        sb.Lockstep.ctl_pad(fake, 0x0800, 3, "x")
+        self.assertEqual(fake.ctl["bits"], 0x0008)
 
 
 def session_file(d, seats, delay=3, game=BOMBERMAN, pad=None, extra=None):

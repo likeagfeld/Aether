@@ -45,7 +45,7 @@ public class CliParityTests
     static SystemId? Sid(JsonElement product, JsonElement area) => product.ValueKind == JsonValueKind.Null ? null
         : new SystemId("", product.GetString()!, "", "", "", area.GetString() ?? "", "", "", new byte[256]);
 
-    static readonly Dictionary<string, OnlineKind> Kinds = new() { ["none"] = OnlineKind.None, ["xband"] = OnlineKind.Xband, ["aether_online"] = OnlineKind.AetherOnline };
+    static readonly Dictionary<string, OnlineKind> Kinds = new() { ["none"] = OnlineKind.None, ["classic"] = OnlineKind.Classic, ["aether_online"] = OnlineKind.AetherOnline };
     static readonly Dictionary<BucketTarget, string> Targets = new()
     {
         [BucketTarget.Leave] = "leave", [BucketTarget.Japan] = "japan", [BucketTarget.Usa] = "usa", [BucketTarget.Homebrew] = "homebrew",

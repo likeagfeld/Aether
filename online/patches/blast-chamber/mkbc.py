@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Build a copy of Blast Chamber (USA) laid out as an XBAND disc, with the lockstep hook.
+"""Build a copy of Blast Chamber (USA) laid out as an online disc, with the lockstep hook.
 
   mkbc.py SRC.cue OUTDIR [--hook build/hook.bin] [--name SBBLAST] [--lib DIR] [--plain]
 
-mkfm.py's layout on the retail Track 01: a new root, appended, holds `0` = XBAND LOADER.BIN
+mkfm.py's layout on the retail Track 01: a new root, appended, holds `0` = LOADER.BIN
 (the IP's first read and its jsr literal now 0x00280000), BC/, BCINFO/{GAMEINFO.BIN, XBLIBNET.BIN}, BCIP.BIN (the game's IP, 0x2000 bytes,
 the hook in its tail and its jsr to the game through hook_boot), FLD_KNL.BIN, XBAND/{XBAND.BIN, DRAMDB.BIN, XBAND.DAT},
 XBMAP.BIN, then the game's own records as they were (their extents and subdirectories untouched); the old root's
@@ -259,9 +259,9 @@ def main():
     raw[GAME_DIR] = dir_record(GAME_DIR, root_lba, root_size, True, date)
     raw[INFO_DIR] = dir_record(INFO_DIR, info_dir, USER, True, date)
     raw["XBAND"] = dir_record("XBAND", xb_dir, USER, True, date)
-    # XBAND LOADER.BIN finds XBAND/ only in the root's first sector: the new entries come first, after `0`.
+    # LOADER.BIN finds XBAND/ only in the root's first sector: the new entries come first, after `0`.
     # The game's GFS keeps the root's first GFS_DIR_MAX records ('.' and '..' included): `0` (the BIOS boots the
-    # root's first file), then every game record, then ours, then the ISO text files the game never opens. XBAND
+    # root's first file), then every game record, then ours, then the ISO text files the game never opens.
     # LOADER.BIN finds XBAND/ only in the root's first sector.
     game_recs = [x[1] for x in stock_raw if not x[0].endswith(".TXT")]
     text_recs = [x[1] for x in stock_raw if x[0].endswith(".TXT")]

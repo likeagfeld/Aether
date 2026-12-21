@@ -7,6 +7,8 @@
     python3 mkaether.py ready                     every entry's aether_ready, lite and played from AETHER_READY / AETHER_LITE / PLAYED
     python3 mkaether.py names                     every entry's display_name from DISPLAY_NAMES (metadata only: no version bump)
     python3 mkaether.py check                     every entry against its patch, games.json and sbhelper (also a test)
+    python3 mkaether.py scan                      no patch supplies the old boot files (fingerprints.json; also a test)
+    python3 mkaether.py fingerprint --library F --loader F --kernel F [--allow LIB ...]   fingerprints.json from local copies
 
 make: RETAIL.cue is the unmodified Redump dump (split tracks), BUILT.cue the disc mkonline.py made from it. Every track
 after Track 01 must be the retail one byte for byte (the Card Manager copies the user's own), and Track 01 must carry
@@ -25,11 +27,12 @@ games.json's; aether_ready is true exactly for AETHER_READY, lite for AETHER_LIT
 and an entry whose target md5 differs from the committed feed's (git HEAD) has a higher version. So a disc rebuilt without its patch, or a patch for a disc that is no longer published, fails.
 
 The BPS reader is the Aether Card Manager's (Bps.cs); the writer is its tools/omsat/mkpatches.py plus a match of moved
-source bytes (_literal), so the patches stay standard BPS.
+source bytes (_diff_into, _follow), so the patches stay standard BPS.
 """
 from __future__ import annotations
 
 import argparse
+import bisect
 import hashlib
 import json
 import os
@@ -52,9 +55,9 @@ AREAS = "JTUBKAEL"
 
 # The discs the Card Manager offers, by the user's choice; an untested one shows "Not yet played on real Saturns".
 AETHER_READY = frozenset({"SBBOMB", "SBDHL", "SBWH4", "SBGH", "SBKER4", "SBFPS", "SBWC2", "SBTDD3", "SBRSG", "SBTANK", "SBMEGA",
-                          "SBBLAST"})
+                          "SBBLAST", "SBBR"})
 # Lite: the disc shows its own rooms and reboots itself back to them when no Aether guard is installed
-AETHER_LITE = frozenset({"SBBOMB", "SBBLAST"})
+AETHER_LITE = frozenset({"SBBOMB", "SBBLAST", "SBBR"})
 # Played on real Saturns: the date of a clean two-Saturn game; a game-level fact kept across rebuilds (the user, 2026-12-15)
 PLAYED = {"SBMEGA": "2026-12-12", "SBWH4": "2026-12-12", "SBBOMB": "2026-12-12", "SBGH": "2026-12-12", "SBTANK": "2026-12-12",
           "SBFPS": "2026-12-14", "SBRSG": "2026-12-14", "SBKER4": "2026-12-14"}
@@ -62,6 +65,7 @@ DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 # What a person sees: the plain retail title plus " (Aether)", never a player count or tag. Reviewed by the user.
 DISPLAY_NAMES = {
     "SBBLAST": "Blast Chamber (Aether)",
+    "SBBR": "Burning Rangers (Aether)",
     "SBBOMB": "Saturn Bomberman (Aether)",
     "SBDAY": "Daytona USA Circuit Edition (Aether)",
     "SBDEC": "Decathlete (Aether)",
@@ -82,7 +86,6 @@ DISPLAY_NAMES = {
     "SBLOBBY": "Switchboard Lobby (Aether)",
     "SBLINK": "Aether Online Diagnostics Tool",
     "SBRSG": "Radiant Silvergun (Aether)",
-    "SBBATS": "Batsugun (Aether)",
     "SBGAREG": "Battle Garegga (Aether)",
     "SBDDP": "DoDonPachi (Aether)",
     "SBFV": "Fighting Vipers (Aether)",
@@ -148,17 +151,27 @@ def _read_num(p, at: int, end: int) -> tuple[int, int]:
         data += shift
 
 
+def _ubefore(p: int) -> int:
+    """How many user-data bytes a raw track holds before raw offset p."""
+    k, r = divmod(p, SECTOR)
+    return k * USER + min(max(r - 16, 0), USER)
+
+
 class _Ops:
     """Actions in target order, merged where they continue each other: ('S', source offset, n), ('T', target offset,
-    n) and ('L', bytes)."""
+    n) and ('L', bytes). hint: (target, source) user-data offsets where the last source copy ended, so the next
+    sector's part of a moved file is found where it continues."""
 
     def __init__(self):
         self.ops: list = []
         self.o = 0
+        self.hint = None
 
     def source(self, s: int, n: int):
         if n <= 0:
             return
+        if _ubefore(self.o + n) > _ubefore(self.o):         # a run with user data in it (not a header alone)
+            self.hint = (_ubefore(self.o + n), _ubefore(s + n))
         last = self.ops[-1] if self.ops else None
         if last and last[0] == "S" and last[1] + last[2] == s:
             self.ops[-1] = ("S", last[1], last[2] + n)
@@ -175,6 +188,19 @@ class _Ops:
         else:
             self.ops.append(("L", bytearray(b)))
         self.o += len(b)
+
+    def retract(self, x: int):
+        """Drop what the actions write from target offset x on (a longer source copy takes it over)."""
+        while self.o > x:
+            op = self.ops[-1]
+            n = len(op[1]) if op[0] == "L" else op[2]
+            keep = x - (self.o - n)
+            if keep <= 0:
+                self.ops.pop()
+                self.o -= n
+            else:
+                self.ops[-1] = ("L", op[1][:keep]) if op[0] == "L" else (op[0], op[1], keep)
+                self.o = x
 
     def zeros(self, n: int, target_before_zero: bool):
         """n zero bytes: a TargetCopy of the byte before when it is zero, else one literal zero first."""
@@ -195,6 +221,8 @@ class _Ops:
 
 
 BLOCK = 64
+FOLLOW_MIN, FOLLOW_GAP = 8, 4096
+CANDIDATES = 8
 
 
 def _bkey(b) -> bytes:
@@ -202,24 +230,67 @@ def _bkey(b) -> bytes:
 
 
 def _blocks(source) -> dict:
-    """The source's user data in 64-byte blocks at 64-byte offsets, by content (uniform blocks left out)."""
+    """The source's user data in 64-byte blocks at 64-byte offsets, by content (uniform blocks left out): an offset,
+    or a list of up to CANDIDATES offsets for a block the source holds more than once."""
     out: dict = {}
     for k in range(len(source) // SECTOR):
         for at in range(k * SECTOR + 16, k * SECTOR + 16 + USER, BLOCK):
             b = source[at:at + BLOCK]
             if b.count(b[0]) != BLOCK:
-                out.setdefault(_bkey(b), at)
+                key = _bkey(b)
+                have = out.get(key)
+                if have is None:
+                    out[key] = at
+                elif isinstance(have, int):
+                    out[key] = [have, at]
+                elif len(have) < CANDIDATES:
+                    have.append(at)
     return out
 
 
-def _literal(ops: _Ops, t, a: int, b: int, s, blocks):
-    """t[a:b] from the patch, except runs the source holds anywhere (a 64-byte block of it, extended), which are
-    copied: so a file the source has, moved or embedded, is not carried as data."""
+def _plain(ops: _Ops, t, a: int, b: int):
+    """t[a:b] from the patch: zero runs of 16 or more repeated, the rest read."""
     i = lit = a
-    while blocks is not None and i + BLOCK <= b:
-        so = blocks.get(_bkey(t[i:i + BLOCK]))
-        if so is None or s[so:so + BLOCK] != t[i:i + BLOCK]:
+    while i < b:
+        if t[i] != 0:
             i += 1
+            continue
+        j = i
+        while j < b and t[j] == 0:
+            j += 1
+        if j - i >= 16:
+            ops.literal(bytes(t[lit:i]))
+            ops.zeros(j - i, i > 0 and t[i - 1] == 0)
+            lit = j
+        i = j
+    ops.literal(bytes(t[lit:b]))
+
+
+def _follow(ops: _Ops, t, i: int, b: int, s):
+    """(source offset, n) when t[i:] goes on from where the last source copy ended, user byte for user byte (a moved
+    file across its sector boundaries, zero runs and all), else None."""
+    if ops.hint is None:
+        return None
+    k, r = divmod(i, SECTOR)
+    if not 16 <= r < 16 + USER:
+        return None
+    d = k * USER + r - 16 - ops.hint[0]
+    if not 0 <= d <= FOLLOW_GAP:
+        return None
+    sk, sr = divmod(ops.hint[1] + d, USER)
+    sp = sk * SECTOR + 16 + sr
+    m, top = 0, min(b - i, 16 + USER - r, USER - sr, len(s) - sp)
+    while m < top and t[i + m] == s[sp + m]:
+        m += 1
+    return (sp, m) if m >= FOLLOW_MIN else None
+
+
+def _match(t, i: int, lit: int, b: int, s, at):
+    """(x, y, e): t[x:e] == s[y:y+e-x], the longest of the block's source copies (at: an offset, a list or None)
+    holding t[i:i+64], extended back to lit (at most) and on to b; None when none does."""
+    best = None
+    for so in ([at] if isinstance(at, int) else at or ()):
+        if s[so:so + BLOCK] != t[i:i + BLOCK]:
             continue
         x, y = i, so
         while x > lit and y > 0 and t[x - 1] == s[y - 1]:
@@ -227,43 +298,51 @@ def _literal(ops: _Ops, t, a: int, b: int, s, blocks):
         e, z = i + BLOCK, so + BLOCK
         while e < b and z < len(s) and t[e] == s[z]:
             e, z = e + 1, z + 1
-        ops.literal(bytes(t[lit:x]))
-        ops.source(y, e - x)
-        i = lit = e
-    ops.literal(bytes(t[lit:b]))
+        if best is None or e - x > best[2] - best[0]:
+            best = (x, y, e)
+    return best
 
 
-def _diff_into(ops: _Ops, t, t0: int, n: int, s, s0: int | None, tprev_zero: bool, blocks=None):
-    """t[t0:t0+n] against s[s0:s0+n] (None: nothing to compare): equal runs of 8 bytes or more are copied, zero runs of
-    16 or more repeated, the rest read from the patch."""
-    i = 0
-    lit_from = 0
-    while i < n:
-        if s0 is not None and t[t0 + i] == s[s0 + i]:
+def _diff_into(ops: _Ops, t, t0: int, n: int, s, s0: int | None, blocks=None):
+    """t[t0:t0+n] against the source: bytes that go on from the last source copy (_follow), runs of 8 or more equal
+    to s[s0:] (None: nothing to compare) and runs the source holds anywhere (a 64-byte block of it, extended both ways,
+    the longest found within a block of it, back over what is written in this sector part too) are copied, so a file the source has, moved or embedded, is not carried as data; the rest is read from the patch
+    (_plain)."""
+    i = lit = t0
+    b = t0 + n
+    while i < b:
+        f = _follow(ops, t, i, b, s)
+        if f is not None:
+            _plain(ops, t, lit, i)
+            ops.source(f[0], f[1])
+            i = lit = i + f[1]
+            continue
+        if s0 is not None and t[i] == s[s0 + i - t0]:
             j = i
-            while j < n and t[t0 + j] == s[s0 + j]:
+            while j < b and t[j] == s[s0 + j - t0]:
                 j += 1
             if j - i >= 8:
-                _literal(ops, t, t0 + lit_from, t0 + i, s, blocks)
-                ops.source(s0 + i, j - i)
-                i = lit_from = j
+                _plain(ops, t, lit, i)
+                ops.source(s0 + i - t0, j - i)
+                i = lit = j
                 continue
-            i = j
-            continue
-        if t[t0 + i] == 0:
-            j = i
-            while j < n and t[t0 + j] == 0:
-                j += 1
-            if j - i >= 16:
-                _literal(ops, t, t0 + lit_from, t0 + i, s, blocks)
-                before = t[t0 + i - 1] == 0 if t0 + i > 0 else False
-                ops.zeros(j - i, before)
-                i = lit_from = j
+        if blocks is not None and i + BLOCK <= b:
+            got = _match(t, i, t0, b, s, blocks.get(_bkey(t[i:i + BLOCK])))
+            if got is not None:
+                for j in range(i + 1, min(i + BLOCK, b - BLOCK + 1)):     # a longer one starting within a block?
+                    alt = _match(t, j, t0, b, s, blocks.get(_bkey(t[j:j + BLOCK])))
+                    if alt is not None and alt[2] - alt[0] > got[2] - got[0]:
+                        got = alt
+                x, y, e = got
+                if x < lit:                     # it goes back over what is already written: it takes that over
+                    ops.retract(x)
+                else:
+                    _plain(ops, t, lit, x)
+                ops.source(y, e - x)
+                i = lit = e
                 continue
-            i = j
-            continue
         i += 1
-    _literal(ops, t, t0 + lit_from, t0 + n, s, blocks)
+    _plain(ops, t, lit, b)
 
 
 def _key(user) -> bytes:
@@ -291,7 +370,7 @@ def encode(source: bytes, target: bytes, metadata: bytes = b"") -> bytes:
                 k = index.get(_key(target[o + 16:o + 16 + USER]))
                 if k is not None and source[k * SECTOR + 16:k * SECTOR + 16 + USER] == target[o + 16:o + 16 + USER]:
                     ref = k * SECTOR
-            _diff_into(ops, target, o, n, source, ref, o > 0 and target[o - 1] == 0, blocks)
+            _diff_into(ops, target, o, n, source, ref, blocks)
         o += n
     assert ops.o == len(target)
 
@@ -723,6 +802,195 @@ def check(feed=None, patches=None, games=None, compat=None, ready_set=AETHER_REA
     return out
 
 
+# --- the old boot files gate ------------------------------------------------------------------------------------------
+# The old boot chain's library, loader and kernel must never be patch data: a player's disc may hold them (its own
+# copy is fine, copied from the source), the feed may not supply them. fingerprints.json holds only 8-byte hashes of
+# their 32-byte windows at a 16-byte stride (never the files), less the windows the SH toolchain's own libraries hold
+# (libgcc and libc: generic compiler code, in our programs too). scan decodes each patch, follows every TargetCopy
+# back to what the patch supplied, reads that as user data and fails on a run of hits FP_LONG bytes or longer.
+
+FINGERPRINTS = os.path.join(HERE, "fingerprints.json")
+FP_WINDOW, FP_STRIDE, FP_DISTINCT, FP_LONG = 32, 16, 6, 64
+REPORT_ONLY = frozenset({"lockstep"})       # games.json methods whose discs the remake rebuilds: reported, not failed
+# relay patches kept as published (user, 2026-12-18): reported, not failed, only while the feed's patch is this one
+KEPT = {"SBDAY": "41ed7b1232e86a0eb98a73580edc38232417a9ce1a83cc766d4434fe23f94cb4",
+        "SBDEC": "1410b2430f17002a3fd603163027f1828fe2248b139698ddb4403629e5d6e4dd",
+        "SBRALJ": "2587b69534c9fa86739762c468e715b3bb4d672544d0006d44e07f01148f528b",
+        "SBVFR": "7faacdb1c333fbc478b8b3ecff8e6545c0fbb58994384484229347efec2281e2"}
+
+
+def _fpkey(w) -> bytes:
+    return hashlib.blake2b(w, digest_size=8, person=b"aether-old-fp").digest()
+
+
+def fingerprint(files: dict, allow=()) -> dict:
+    """{label: file bytes} -> the fingerprints: per label the hashes of its windows that have FP_DISTINCT byte values or
+    more and are in none of the allow blobs, plus each file's size and sha256 (what the release was checked against)."""
+    out = {"window": FP_WINDOW, "stride": FP_STRIDE, "distinct": FP_DISTINCT, "long": FP_LONG, "sets": {}, "files": {}}
+    for label in sorted(files):
+        f, keys = files[label], set()
+        for o in range(0, len(f) - FP_WINDOW + 1, FP_STRIDE):
+            w = f[o:o + FP_WINDOW]
+            if len(set(w)) < FP_DISTINCT or any(w in a for a in allow):
+                continue
+            keys.add(_fpkey(w).hex())
+        out["sets"][label] = "".join(sorted(keys))
+        out["files"][label] = {"size": len(f), "sha256": sha256(f)}
+    return out
+
+
+def load_fingerprints(path=None) -> dict:
+    with open(path or FINGERPRINTS, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _fpsets(fp) -> dict:
+    return {label: {bytes.fromhex(h[i:i + 16]) for i in range(0, len(h), 16)} for label, h in fp["sets"].items()}
+
+
+def patch_runs(patch: bytes) -> list:
+    """[(target offset, bytes)]: what the patch supplies itself, its TargetReads and every TargetCopy of them, in target
+    order, adjoining runs joined. Source copies are left out (they are the player's own disc)."""
+    h = header(patch)
+    end, at = len(patch) - 12, h["actions_at"]
+    starts: list = []
+    runs: list = []
+
+    def put(off, b):
+        if not b:
+            return
+        if runs and starts[-1] + len(runs[-1]) == off:
+            runs[-1].extend(b)
+        else:
+            starts.append(off)
+            runs.append(bytearray(b))
+
+    def get(a, n):
+        """[(offset, bytes)] of the supplied bytes in target[a:a+n]."""
+        out = []
+        k = max(bisect.bisect_right(starts, a) - 1, 0)
+        while k < len(starts) and starts[k] < a + n:
+            lo, hi = max(starts[k], a), min(starts[k] + len(runs[k]), a + n)
+            if lo < hi:
+                out.append((lo, bytes(runs[k][lo - starts[k]:hi - starts[k]])))
+            k += 1
+        return out
+
+    o = dst_rel = 0
+    while at < end:
+        n, at = _read_num(patch, at, end)
+        ln, cmd = (n >> 2) + 1, n & 3
+        if cmd == 1:
+            put(o, patch[at:at + ln])
+            at += ln
+        elif cmd == 2:
+            _, at = _read_num(patch, at, end)
+        elif cmd == 3:
+            d, at = _read_num(patch, at, end)
+            dst_rel += -(d >> 1) if d & 1 else d >> 1
+            if dst_rel + ln <= o:
+                for off, b in get(dst_rel, ln):
+                    put(o + off - dst_rel, b)
+            else:                                   # overlapping: the last p bytes repeat
+                p = o - dst_rel
+                pat, have = bytearray(p), bytearray(p)
+                for off, b in get(dst_rel, p):
+                    pat[off - dst_rel:off - dst_rel + len(b)] = b
+                    have[off - dst_rel:off - dst_rel + len(b)] = b"\x01" * len(b)
+                if any(have):
+                    reps = ln // p + 1
+                    full, mask = (bytes(pat) * reps)[:ln], (bytes(have) * reps)[:ln]
+                    i = 0
+                    while i < ln:
+                        j = mask.find(b"\x01", i)
+                        if j < 0:
+                            break
+                        e = mask.find(b"\x00", j)
+                        e = ln if e < 0 else e
+                        put(o + j, full[j:e])
+                        i = e
+            dst_rel += ln
+        o += ln
+    return [(s0, bytes(r)) for s0, r in zip(starts, runs)]
+
+
+def _user_runs(runs, size):
+    """The runs as user data of a raw track (2352-byte sectors), joined across sector boundaries; as they are else."""
+    if size % SECTOR:
+        return runs
+    out: list = []
+    for off, b in runs:
+        p, top = off, off + len(b)
+        while p < top:
+            k, r = divmod(p, SECTOR)
+            if r < 16:
+                p = min(top, k * SECTOR + 16)
+                continue
+            if r >= 16 + USER:
+                p = min(top, (k + 1) * SECTOR)
+                continue
+            e = min(top, k * SECTOR + 16 + USER)
+            u, piece = k * USER + r - 16, b[p - off:e - off]
+            if out and out[-1][0] + len(out[-1][1]) == u:
+                out[-1][1].extend(piece)
+            else:
+                out.append((u, bytearray(piece)))
+            p = e
+    return [(u, bytes(b)) for u, b in out]
+
+
+def old_file_hits(patch: bytes, fp: dict, sets=None) -> dict:
+    """{label: {"covered": bytes in runs of hits, "longest": the longest run}} over what the patch supplies itself."""
+    sets = sets if sets is not None else _fpsets(fp)
+    w = fp["window"]
+    spans = {label: [] for label in sets}
+    for u, b in _user_runs(patch_runs(patch), header(patch)["target_size"]):
+        skip = [(m.start(), m.end() - w) for m in re.finditer(b"(.)\\1{%d,}" % (w - 1), b, re.S)]
+        si, p = 0, 0
+        while p + w <= len(b):
+            while si < len(skip) and skip[si][1] < p:
+                si += 1
+            if si < len(skip) and skip[si][0] <= p:
+                p = skip[si][1] + 1                     # windows of one byte value: no fingerprint has one
+                continue
+            k = _fpkey(b[p:p + w])
+            for label, keys in sets.items():
+                if k in keys:
+                    sp = spans[label]
+                    if sp and sp[-1][1] >= u + p:
+                        sp[-1][1] = u + p + w
+                    else:
+                        sp.append([u + p, u + p + w])
+            p += 1
+    return {label: {"covered": sum(e - a for a, e in sp), "longest": max([e - a for a, e in sp] or [0])}
+            for label, sp in spans.items()}
+
+
+def scan_problems(disc, hits, fp, report_only=False) -> list:
+    if report_only:
+        return []
+    return ["%s: the patch supplies %d B of the old boot %s (a run of %d B)" % (disc, h["covered"], label, h["longest"])
+            for label, h in sorted(hits.items()) if h["longest"] >= fp["long"]]
+
+
+def scan(feed=None, patches=None, games=None, fp=None):
+    """(problems, rows): every feed patch against the fingerprints; rows: (disc, method, report only, hits)."""
+    doc = load_feed(feed)
+    games = games if games is not None else sb_games()
+    fp = fp if fp is not None else load_fingerprints()
+    sets = _fpsets(fp)
+    pdir = patches or PATCHES
+    methods = {e["disc"]: e.get("method") for e in games["discs"]}
+    problems, rows = [], []
+    for e in doc["games"]:
+        d = e["disc"]
+        hits = old_file_hits(read(os.path.join(pdir, os.path.basename(e["target"]["bps"]))), fp, sets)
+        ro = methods.get(d) in REPORT_ONLY or KEPT.get(d) == e["target"].get("bps_sha256")
+        problems += scan_problems(d, hits, fp, ro)
+        rows.append((d, methods.get(d), ro, hits))
+    return problems, rows
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd")
@@ -741,6 +1009,11 @@ def main(argv=None):
     sub.add_parser("ready")
     sub.add_parser("names")
     sub.add_parser("check")
+    sub.add_parser("scan")
+    g = sub.add_parser("fingerprint")
+    for label in ("library", "loader", "kernel"):
+        g.add_argument("--" + label, required=True, help="the old boot %s (a local copy, never committed)" % label)
+    g.add_argument("--allow", nargs="*", default=[], help="the toolchain's libraries (libgcc.a, libc.a): left out")
     a = ap.parse_args(argv)
     try:
         if a.cmd == "make":
@@ -765,6 +1038,22 @@ def main(argv=None):
                 print(b)
             print("aether feed: %s" % ("OK" if not bad else "%d problems" % len(bad)))
             return 1 if bad else 0
+        if a.cmd == "scan":
+            bad, rows = scan()
+            for d, method, ro, hits in rows:
+                print("%-9s %-9s %s %s" % (d, method, "report" if ro else "gate  ", "  ".join(
+                    "%s %d B (run %d)" % (k, h["covered"], h["longest"]) for k, h in sorted(hits.items()))))
+            for b in bad:
+                print(b)
+            print("old boot files: %s (fingerprints sha256 %s)" % ("none supplied" if not bad else "%d problems" % len(bad),
+                                                                    sha256(read(FINGERPRINTS))))
+            return 1 if bad else 0
+        if a.cmd == "fingerprint":
+            fp = fingerprint({k: read(getattr(a, k)) for k in ("library", "loader", "kernel")}, [read(x) for x in a.allow])
+            with open(FINGERPRINTS, "w", encoding="utf-8", newline="\n") as f:
+                f.write(json.dumps(fp, indent=1) + "\n")
+            print("fingerprints: %s" % ", ".join("%s %d windows" % (k, len(v) // 16) for k, v in sorted(fp["sets"].items())))
+            return 0
     except PatchError as x:
         print("mkaether: %s" % x, file=sys.stderr)
         return 1

@@ -351,8 +351,9 @@ public class OnlineSetupUiTests
     {
         string path = Path.Combine(Path.GetTempPath(), $"vmcm-uisettings-{Guid.NewGuid():N}.json");
         UiSettings.PathOverrideForTests = path;
+        VibeMenuCardManager.Core.Online.Setup.OwnTunnel.RootOverrideForTests = path + ".tunnel";     // nothing installed
         try { return f(path); }
-        finally { UiSettings.PathOverrideForTests = null; if (File.Exists(path)) File.Delete(path); }
+        finally { UiSettings.PathOverrideForTests = null; VibeMenuCardManager.Core.Online.Setup.OwnTunnel.RootOverrideForTests = null; if (File.Exists(path)) File.Delete(path); }
     }
 
     [Fact]

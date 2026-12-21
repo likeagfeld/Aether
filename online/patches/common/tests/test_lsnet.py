@@ -18,8 +18,9 @@ _spec = importlib.util.spec_from_file_location("sbhelper", os.path.join(REPO, "h
 sb = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(sb)
 
-# (seats the build allows, bytes per pad): the six hooks' builds; the 1-byte one sends LS_PAD_SYNC itself (Bomberman)
-BUILDS = ((10, 1), (2, 2), (4, 2), (6, 2), (7, 2))
+# (seats the build allows, bytes per pad): the hooks' builds; the 1-byte one sends LS_PAD_SYNC itself (Bomberman), the
+# 4-byte one (Burning Rangers: the button word, then the stick's X and Y) too
+BUILDS = ((10, 1), (2, 2), (4, 2), (6, 2), (7, 2), (2, 4))
 
 
 class Hook:
@@ -32,7 +33,7 @@ class Hook:
             exe = os.path.join(tmp, "lsnet-%d-%d-%d-%d-%d-%d" % key[1:])
             subprocess.check_call([shutil.which("cc"), "-std=c99", "-Wall", "-Wextra", "-Werror",
                                    "-DLS_SEATS=%d" % seats_max, "-DLS_PADW=%d" % width, "-o", exe] +
-                                  ["-DLS_SENDS_SYNC"] * (width == 1) + ["-DLS_DROP_RESETS"] * drop +
+                                  ["-DLS_SENDS_SYNC"] * (width in (1, 4)) + ["-DLS_DROP_RESETS"] * drop +
                                   ["-DLS_PARTS", "-DLS_FREEZE"] * safe + ["-DLS_READ2"] * read2 +
                                   ["-DLS_LAG_PROBE", "-DLS_EARLY_WAIT", "-DLS_PARTS"] * probe +
                                   [os.path.join(HERE, "lsnet_host.c")])
@@ -237,10 +238,11 @@ class Transport(unittest.TestCase):
         self.assertEqual((got, st["rx_bad"]), ([(0, b"\x00\x10\x00\x20")], 1))
 
     def test_packets_up_read_back_as_sent(self):
-        for width, (v2, v3) in ((1, (0, 0)), (1, (1, 1)), (2, (0, 0)), (2, (1, 0)), (2, (1, 1))):
+        for width, (v2, v3) in ((1, (0, 0)), (1, (1, 1)), (2, (0, 0)), (2, (1, 0)), (2, (1, 1)), (4, (0, 0)),
+                                (4, (1, 1))):
             with self.subTest(width=width, v=(v2, v3)):
-                pad = 0xC3 if width == 1 else 0xBEE8
-                _, sent, _ = self.hook(10 if width == 1 else 7, width).run(2, ["v %d %d 0" % (v2, v3),
+                pad = {1: 0xC3, 2: 0xBEE8, 4: 0xBEE85A81}[width]
+                _, sent, _ = self.hook({1: 10, 2: 7, 4: 2}[width], width).run(2, ["v %d %d 0" % (v2, v3),
                                                                                "up %x c0" % pad])
                 p = sb.LsUpParser(width)
                 self.assertEqual(p.feed(sent[0]), [(0, pad, 0xC0, (sb.LS_LEAD_NONE | sb.LS_LEAD_RESET) if v3 else None)])
@@ -255,9 +257,25 @@ class Transport(unittest.TestCase):
         _, sent, _ = self.hook(2, 2).run(2, cmds[:1] + ["v 1 1 1"] + ["pad %x" % p for p in pads])
         self.assertEqual(len(sent), len(pads))                # a rate of 1: every run
 
+    def test_a_stick_that_moves_is_a_changed_pad(self):
+        cmds = ["rx " + (sb.ls_down(0, bytes(8), bytes(8), 4) + sb.ls_span(1, 30)).hex(), "v 1 1 0"]
+        pads = [0x10008081] * 3 + [0x10008481] * 3 + [0x10008485]
+        _, sent, _ = self.hook(2, 4).run(2, cmds + ["pad %x" % p for p in pads])
+        got = [p[0][:2] for p in (sb.LsUpParser(4).feed(s) for s in sent)]
+        self.assertEqual(got, [(0, 0x10008081), (3, 0x10008481), (5, 0x10008481), (6, 0x10008485)])
+
+    def test_a_four_byte_pad_cut_by_an_overrun_does_not_shift_the_next_bundle(self):
+        """Two of a pad's four bytes read, then an overrun: the next bundle's pads start at their first byte."""
+        row = bytes.fromhex("12345681a0b0c0d1")
+        data = sb.ls_down(0, bytes(8), row, 4)
+        got, _, st = self.hook(2, 4).run(2, ["rx " + data[:5].hex(), "ov 00", "rx 00", "rx " + data.hex(), "take"])
+        self.assertEqual((got, st["rx_bad"]), ([(0, row)], 1))
+
     def test_a_start_a_b_c_press_says_leaving_in_lead_and_nothing_else_does(self):
         cases = {1: ((0x0F, 1), (0xCF, 1), (0x07, 0), (0x0E, 0), (0x00, 0), (0xFF, 0)),     # FF: Bomberman's sync pad
-                 2: ((0x0F00, 1), (0xCFF8, 1), (0x0700, 0), (0x0E00, 0), (0xF0F8, 0))}
+                 2: ((0x0F00, 1), (0xCFF8, 1), (0x0700, 0), (0x0E00, 0), (0xF0F8, 0)),
+                 4: ((0x0F000000, 1), (0xCFF8FC81, 1), (0x07000F00, 0), (0x0E00FFFF, 0), (0x00000F0F, 0),
+                     (0xFFFFFFFF, 0))}      # FFFFFFFF: Burning Rangers' sync pad
         for width, pads in cases.items():
             for pad, leaving in pads:
                 with self.subTest(width=width, pad=hex(pad)):

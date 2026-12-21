@@ -1,9 +1,9 @@
 /* menu/host-tests/test_userlayout.c -- 2026-11-20 hardware report: Region and Year sort in Games/ disagreed with what
  * the list shows. The values below are the user's own card (build/release/card, made by omsat.cardbuild from E:\ --
- * the same 36 retail discs as G:\Saturn Games plus the XBAND set): per entry the LIBRARY.IDX area bits (from the
+ * the same 36 retail discs as G:\Saturn Games plus the classic online set): per entry the LIBRARY.IDX area bits (from the
  * disc's IP.BIN), the GAMES.DB region bits, and the IP.BIN area string and date the details card reads once the game
  * is selected. Region: the flag the list shows must be the region the sort groups by, before AND after the IP.BIN
- * is loaded (it used to flip to the IP string's first canonical letter: Golden Axe "UTJ" and every XBAND disc
+ * is loaded (it used to flip to the IP string's first canonical letter: Golden Axe "UTJ" and every classic online disc
  * "JTUBKAEL" showed Japan while sorted under USA; Grandia's patched IP "U" showed USA while sorted under Japan).
  * Year: the year the details card shows must be the year the sort uses (GAMES.DB had year 0 everywhere, so the
  * year sort was title order; cardbuild now writes the IP.BIN year into the card's GAMES.DB). BSD-3-Clause. */
@@ -76,7 +76,7 @@ int main(void)
         CHECK(!strncmp(out, yr, 4));
         CHECK_INT(c.key[i].year, atoi(yr));
     }
-    {   /* the flags the user saw, named: Golden Axe and the XBAND Die Hard are USA; Touge (T-14401G) and Grandia
+    {   /* the flags the user saw, named: Golden Axe and the classic Die Hard are USA; Touge (T-14401G) and Grandia
          * (T-4507G, an English patch of the Japanese disc) are Japan; Frankenstein is Europe */
         om_lib_entry e; om_game g; om_sysid ip;
         setup(9, &e, &g, &ip, 1);  CHECK_INT(om_primary_area(&e, &g, &ip), 'U');

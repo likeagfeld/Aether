@@ -318,7 +318,7 @@ T2 int hook_nwfread(void *h, int sectors, void *buf, int bytes)
 }
 
 /* In place of the IP's jsr to 0KRNL.BIN's entry: zero the hook's state, move the session's save out of low RAM, and
-   zero the RAM the switchboard and the XBAND boot left, as a cold boot does, since the game reads some RAM it never
+   zero the RAM the switchboard and the online-disc boot left, as a cold boot does, since the game reads some RAM it never
    writes. The stack may be in low RAM (the LOADER's launch). */
 extern unsigned long bss_start[], bss_end[];        /* hook.ld's _bss_start, _bss_end */
 

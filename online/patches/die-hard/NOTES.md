@@ -1,30 +1,30 @@
 # Die Hard Arcade (USA): two-player co-op online from the retail disc
 
 Disc: Die Hard Arcade (USA) MK-81057 V1.001 (19961101), NAS `mister/Saturn/5_OTHER/Die Hard Arcade (USA)/` (Track 01
-data md5 cf92e7e4283e4b00a74855d5ec98a35f, 42 CD-DA tracks); 0.BIN md5 a61f8d27fcf808efa87812f8c0878ebd. No XBAND
-files on the stock disc. The XBAND build H7 (its relay disc SBDH, retired for this one) is a different disc: its game is
-this 0.BIN with Catapult's own exchange patched in; this patch does not use it.
+data md5 cf92e7e4283e4b00a74855d5ec98a35f, 42 CD-DA tracks); 0.BIN md5 a61f8d27fcf808efa87812f8c0878ebd. No boot
+files on the stock disc. The classic build H7 (its relay disc SBDH, retired for this one) is a different disc: its game is
+this 0.BIN with its own exchange patched in; this patch does not use it.
 
 ## Build
 
 ```sh
 ./build.sh                                                            # build/hook.bin (DIAG=1: the bench dump)
 HARNESS=1 ./build.sh && DH_CUE="SRC.cue" /usr/bin/python3 -m unittest -v test_hook    # rig/lsharness.py
-/usr/bin/python3 -I mkdh.py "SRC.cue" OUT --name SBDHL                # XBAND layout + hook, untouched audio
+/usr/bin/python3 -I mkdh.py "SRC.cue" OUT --name SBDHL                # online-disc layout + hook, untouched audio
 /usr/bin/python3 -I ../../mkdisc.py OUT/SBDHL.cue SB --dial '#199#' --wait '#099#' --mailbox 06003FFC
 ```
 
 The disc's title is DIE HARD ARCADE 2P: the helper's rooms give that title two lockstep seats, 2-byte pads, delay 6
-(helper/sbhelper.py ROOM_GAMES); an old XBAND-build disc, titled DIE HARD ARCADE, still plays through the relay.
+(helper/sbhelper.py ROOM_GAMES); an old classic-build disc, titled DIE HARD ARCADE, still plays through the relay.
 mkdh.py --plain builds a disc that boots as the stock one with the hook in the system IP (no modem: the hook plays as
 the stock game).
 
 ## The disc
 
 mkfm.py's layout (`0` = LOADER.BIN, XBMAP.BIN, FLD_KNL.BIN, DHIP.BIN, DHINFO/, XBAND/) with a one-sector root holding
-only those, as the XBAND build H7's: the game's files are in DH/ alone (0.BIN first: FLD_KNL loads the game
+only those, as the classic build H7's: the game's files are in DH/ alone (0.BIN first: FLD_KNL loads the game
 directory's first file; the game's GFS reads the directory it was booted from), which takes the stock root's 5-sector
-extent. With the game's files in the root as well (mkfm.py's way, a 6-sector root), XBAND LOADER.BIN never found
+extent. With the game's files in the root as well (mkfm.py's way, a 6-sector root), LOADER.BIN never found
 XBAND/: a Satiator boot of the image stopped at the SEGA license screen with 0x06004000 empty. The IP's header says
 0x1000 bytes; DHIP.BIN (and the --plain system IP) say 0x2000, the hook's tail being in the second 4 KB.
 
@@ -112,7 +112,7 @@ every 4th run); digests are SHA-1 over the bundles on each helper; delays are ri
 | 14400,60 | 0 desyncs over the next 21358 runs (10 min); bundles 0-42599 digest b780caf71428b0c3 on both; helper delay 8-17 runs (raised around loads, lowered after); press to pad 17-18 frames (median 17, n=20) on both |
 
 After GO the game sends CKCHG352, MSHON, SNDOFF, SSHOFF, SNDON, SSHON (SMPC 0E 00 07 03 06 02), as Megamix: no
-NetLink power cycle, no UART access. The XBAND build measured 17-18 frames at 14400,15 and 29-30 at 14400,60.
+NetLink power cycle, no UART access. The classic build measured 17-18 frames at 14400,15 and 29-30 at 14400,60.
 
 ## MiSTer and a Satiator player (2026-11-26)
 
@@ -128,7 +128,7 @@ through rig/padd.py), SATEMU = rig/macemu.py --satiator (the Satiator menu in Be
 
 ## Installed (2026-11-26)
 
-- NAS `Saturn/online/SBDHL/` and `device-sdcards/satiator/real-hw-test-20261124/online/SBDHL/`, new (SBDH, the XBAND
+- NAS `Saturn/online/SBDHL/` and `device-sdcards/satiator/real-hw-test-20261124/online/SBDHL/`, new (SBDH, the classic
   build, unchanged): Track 01 ee5c5d0abd1c538b61b19f8c67bd850e, match id 90BFC757, out.desc; the 42 audio tracks hard
   links of `Saturn/5_OTHER/Die Hard Arcade (USA)/`. real-hw-test PATCH-YOUR-OWN and MD5SUMS.txt updated; the old ones
   in `/volume1/games/sb-backup-diehard/` (README.txt there).

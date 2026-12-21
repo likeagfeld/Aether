@@ -51,15 +51,15 @@ def path_entry(lba, parent, name, order):
         (b"\0" if len(name) % 2 else b"")
 
 
-def iso(ip, program, volid, xband=None):
+def iso(ip, program, volid, front_end=None):
     """IP.BIN in the system area, then ISO9660: PVD 16, terminator 17, path tables 18/19, root 20, the program from
-    21; with xband (XBAND.BIN's bytes) the XBAND directory and its file follow the program."""
+    21; with front_end (XBAND.BIN's bytes) the XBAND directory and its file follow the program."""
     root, data = 20, 21
     nfile = (len(program) + USER - 1) // USER
     xdir, xbin = data + nfile, data + nfile + 1
-    total = data + nfile + (2 if xband is not None else 0)
+    total = data + nfile + (2 if front_end is not None else 0)
     recs = record(root, USER, 2, b"\0") + record(root, USER, 2, b"\1") + record(data, len(program), 0, b"0.BIN;1")
-    if xband is not None:
+    if front_end is not None:
         recs += record(xdir, USER, 2, b"XBAND")
     root_dir = recs.ljust(USER, b"\0")
     pvd = bytearray(USER)
@@ -70,8 +70,8 @@ def iso(ip, program, volid, xband=None):
     pvd[120:124] = both16(1)
     pvd[124:128] = both16(1)
     pvd[128:132] = both16(USER)
-    lpath = path_entry(root, 1, b"\0", "<") + (path_entry(xdir, 1, b"XBAND", "<") if xband is not None else b"")
-    mpath = path_entry(root, 1, b"\0", ">") + (path_entry(xdir, 1, b"XBAND", ">") if xband is not None else b"")
+    lpath = path_entry(root, 1, b"\0", "<") + (path_entry(xdir, 1, b"XBAND", "<") if front_end is not None else b"")
+    mpath = path_entry(root, 1, b"\0", ">") + (path_entry(xdir, 1, b"XBAND", ">") if front_end is not None else b"")
     pvd[132:140] = both32(len(lpath))
     struct.pack_into("<I", pvd, 140, 18)
     struct.pack_into(">I", pvd, 148, 19)
@@ -83,10 +83,10 @@ def iso(ip, program, volid, xband=None):
     term = b"\xffCD001\x01".ljust(USER, b"\0")
     image = ip.ljust(16 * USER, b"\0") + bytes(pvd) + term + lpath.ljust(USER, b"\0") + mpath.ljust(USER, b"\0") + \
         root_dir + program.ljust(nfile * USER, b"\0")
-    if xband is not None:
+    if front_end is not None:
         xd = (record(xdir, USER, 2, b"\0") + record(root, USER, 2, b"\1") +
-              record(xbin, len(xband), 0, b"XBAND.BIN;1")).ljust(USER, b"\0")
-        image += xd + xband.ljust(USER, b"\0")
+              record(xbin, len(front_end), 0, b"XBAND.BIN;1")).ljust(USER, b"\0")
+        image += xd + front_end.ljust(USER, b"\0")
     return image
 
 
@@ -105,8 +105,8 @@ def main():
     ap.add_argument("--product", default="SB-LOBBY", help="IP.BIN product number (the helper knows SB-LOBBY)")
     ap.add_argument("--match", help="match id (hex): add XBAND/XBAND.BIN with a payload listing the disc as a game")
     a = ap.parse_args()
-    xband = payload(int(a.match, 16), a.title) if a.match else None
-    image = iso(ip_bin(a.title, a.product), Path(a.program).read_bytes(), a.name, xband)
+    front_end = payload(int(a.match, 16), a.title) if a.match else None
+    image = iso(ip_bin(a.title, a.product), Path(a.program).read_bytes(), a.name, front_end)
     out = Path(a.outdir)
     out.mkdir(parents=True, exist_ok=True)
     with open(out / (a.name + ".bin"), "wb") as f:

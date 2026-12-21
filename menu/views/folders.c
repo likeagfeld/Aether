@@ -2703,10 +2703,10 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
                 om_pad_prime();
             }
             on_pending(c, t, bufs, of);                        /* a launch's question answered */
-            if (of & OM_ON_F_XBAND) {                              /* the Lobby's Classic row: the XBAND & NetLink folder */
-                if (s_b.tree->count[s_b.bucket[OM_BK_XBAND]] && om_browse_open_bucket(&s_b, OM_BK_XBAND))
+            if (of & OM_ON_F_CLASSIC) {                              /* the Lobby's Classic row: the Classic Online folder */
+                if (s_b.tree->count[s_b.bucket[OM_BK_CLASSIC]] && om_browse_open_bucket(&s_b, OM_BK_CLASSIC))
                     list_changed(1);                               /* (bucket 0 = none: the root's count is never 0) */
-                else om_folders_status("No Classic NetLink / XBAND games on this card");
+                else om_folders_status("No classic NetLink games on this card");
             }
             pm = ph_now();                                         /* a link request blocks by design: not charged */
         } else if (om_pop_active()) {

@@ -3,7 +3,7 @@
 ## 0.3 (unreleased)
 
 ### Aether Online (experimental)
-- Lobby and rooms over a NetLink or XBAND modem and a DreamPi or PC (14,400 bps): everyone starts together and returns to the room afterwards.
+- Lobby and rooms over a NetLink modem and a DreamPi or PC (14,400 bps): everyone starts together and returns to the room afterwards.
 - Games: Saturn Bomberman, Winter Heat 4P, Die Hard Arcade 2P, Guardian Heroes (R11's switchboard discs).
 - Play, watch or wait for the next game; public or private rooms; a phone page for seat swaps.
 - No dialling at power-on unless **Go online at start** is on.
@@ -16,7 +16,7 @@
 ### Aether Card Manager
 - **Set up Aether Online** installs and updates the helper on a DreamPi or this computer.
 - **Make Aether Online discs...** makes a game's online disc from your own image, straight onto the SD card, and shows **Update available** when a patch changes.
-- XBAND & NetLink and Online Homebrew folders.
+- Classic Online and Online Homebrew folders.
 
 ## 0.2 (2026-11-30)
 

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """mkker4.py: the Keriotosse 4P online disc from the retail disc, Keriotosse! (Japan) T-30306G V1.003 as Redump has it
-(Track 01 md5 dbad4a2f0025e096b9b1033c0fe44d8e). No XBAND build is needed or taken.
+(Track 01 md5 dbad4a2f0025e096b9b1033c0fe44d8e). No classic build is needed or taken.
 
   mkker4.py RETAIL.cue OUTDIR --lib DIR [--hook build/hook.bin] [--name SBKER4]   (mkonline.py SBKER4 runs it, then
                                                                                   mkdisc.py)
 
-The layout is the user's K10a XBAND port's (Sega's H2H library), from the retail files and lib/'s:
-root `0` = XBAND LOADER.BIN, FLD_KNL.BIN, KERIIP.BIN, XBMAP.BIN, GAMEINFO/{GAMEINFO.BIN, XBLIBNET.BIN},
+The layout is the user's K10a classic port's (the online layout), from the retail files and lib/'s:
+root `0` = LOADER.BIN, FLD_KNL.BIN, KERIIP.BIN, XBMAP.BIN, GAMEINFO/{GAMEINFO.BIN, XBLIBNET.BIN},
 XBAND/{DRAMDB.BIN, XBAND.BIN, XBAND.DAT}, and KERI/ (the game directory, in the retail root's own sectors) with every
 retail file at its retail LBA but `0`: the retail kernel with three hook words, the hook image (.text and .data of
 build/hook.bin) after it. KERIIP.BIN is the retail IP with hook_boot (.text2) in its zero tail and the AIP's jsr
@@ -135,7 +135,7 @@ def keri_ip(ip, text2, sym):
 
 def system_ip(ip):
     """Sectors 0-15, as the user's K10a boot IP: the retail header with area JTUBKAEL, IP size 0x1000 and first read
-    0x00280000, the retail security code, Sega's eight area codes, a jump to the XBAND LOADER."""
+    0x00280000, the retail security code, Sega's eight area codes, a jump to LOADER.BIN."""
     if ip[0xE00:0xE20] != AREAS[:0x20]:
         raise SystemExit("the IP's area code is not the retail JAPAN one")
     s = bytearray(0x8000)

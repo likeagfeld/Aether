@@ -442,6 +442,21 @@
       "track01_md5": "a11eb581ac053dde51cd72f054de3f5e"
     },
     {
+      "disc": "SBBR",
+      "match_id": "D3F6BC28",
+      "name": "Burning Rangers (Aether)",
+      "disc_title": "BURNING RANGERS",
+      "method": "lockstep",
+      "seats": 2,
+      "min_players": 2,
+      "players_per_saturn": 1,
+      "source": {
+        "image": "Burning Rangers (USA), Redump",
+        "track01_md5": "5342ca09437538bcbabf224df5a856d4"
+      },
+      "track01_md5": "81f3ab634803f17081f69a183534d3dc"
+    },
+    {
       "disc": "SBWC2",
       "match_id": "0B92CDD7",
       "name": "WarCraft II (Aether)",

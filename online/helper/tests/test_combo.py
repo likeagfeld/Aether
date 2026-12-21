@@ -24,7 +24,7 @@ class Combo(unittest.TestCase):
             raise unittest.SkipTest("no host cc")
         cls.tmp = tempfile.TemporaryDirectory()
         cls.exe = os.path.join(cls.tmp.name, "ccombo")
-        subprocess.check_call([cc, "-std=c99", "-Wall", "-Werror", "-Wno-int-to-pointer-cast",
+        subprocess.check_call([cc, "-std=c99", "-Wall", "-Werror", "-D_POSIX_C_SOURCE=200809L", "-Wno-int-to-pointer-cast",
                                "-I", os.path.join(HERE, "stub"), "-I", SB, "-o", cls.exe,
                                "-include", os.path.join(HERE, "stub", "host_smpc.h"),
                                "-DREG8(a)=host_smpc[(a) - 0x20100000u]",
@@ -96,7 +96,9 @@ class Wired(unittest.TestCase):
 
     def test_each_disc_says_it_takes_the_remote_pad(self):
         self.assertRegex(self.src("sbc.h"), r"#define SB_CAPS +\(.*\| SB_CAP_DEBUG\)")
-        for path in ("main.c", "lobby/main.c", "linktest/main.c"):
+        self.assertRegex(self.src("main.c"), r"sb_hello_caps\(", "main.c")
+        self.assertIn("SB_CAPS |", self.src("look.h"))
+        for path in ("lobby/main.c", "linktest/main.c"):
             self.assertRegex(self.src(path), r"SB_CAPS \|", path)
         self.assertIn("else if (h[0] == LTC_PAD) sbc_pad_in(h + 1, hl - 1);", self.src("linktest/main.c"))
 

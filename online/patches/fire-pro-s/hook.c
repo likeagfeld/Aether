@@ -132,7 +132,7 @@ static void zero(unsigned long *p, unsigned long *end, unsigned long sp)
             *p = 0;
 }
 
-/* In place of the IP's jmp to 1ST.BIN (FPSIP.BIN's literal 0xE28): zero what the switchboard and the XBAND boot left
+/* In place of the IP's jmp to 1ST.BIN (FPSIP.BIN's literal 0xE28): zero what the switchboard and the online-disc boot left
    above 1ST.BIN and in LWRAM, as a cold boot leaves it, and the match monitor (the hook's bss); take START's seed. */
 void hook_boot(void)
 {

@@ -259,7 +259,7 @@ public sealed class MakeOnlineWindow : Window
 
     /// <summary>"SATURN BOMBERMAN" -> "Saturn Bomberman"; a build tag (H8, W17, 4P, II) kept as it is.</summary>
     public static string Pretty(string t) => string.Join(' ', t.Split(' ').Select(w =>
-        w.Length <= 3 && w.Any(char.IsAsciiDigit) || w is "II" or "III" or "XBAND" ? w : w.Length == 0 ? w : w[0] + w[1..].ToLowerInvariant()));
+        w.Length <= 3 && w.Any(char.IsAsciiDigit) || w is "II" or "III" ? w : w.Length == 0 ? w : w[0] + w[1..].ToLowerInvariant()));
 
     Bitmap? CoverOf(OnlineGame g) => _covers.TryGetValue(g, out var b) ? b : _covers[g] = _art(g);
 

@@ -30,13 +30,13 @@
     {
       "names": [
         "Games",
-        "XBAND",
+        "Online",
         "menu.bin",
         "REGION.TXT",
         "ar_backup.bin",
         "vibemenu"
       ],
-      "expect": 3028346747
+      "expect": 845826433
     },
     {
       "names": [
@@ -48,19 +48,19 @@
     {
       "names": [
         "Games",
-        "XBAND",
+        "Online",
         "aether",
         "VIBEMENU"
       ],
-      "expect": 3028346747
+      "expect": 845826433
     },
     {
       "names": [
         "Games",
-        "XBAND",
+        "Online",
         "Aether"
       ],
-      "expect": 3028346747
+      "expect": 845826433
     },
     {
       "names": [

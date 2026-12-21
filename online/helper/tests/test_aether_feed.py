@@ -8,6 +8,7 @@ import json
 import os
 import random
 import shutil
+import struct
 import sys
 import tempfile
 import unittest
@@ -46,6 +47,38 @@ class Committed(unittest.TestCase):
                                      "SBGH": "2026-12-12", "SBTANK": "2026-12-12", "SBFPS": "2026-12-14",
                                      "SBRSG": "2026-12-14", "SBKER4": "2026-12-14"})
 
+    def test_no_patch_carries_the_old_boot_files(self):
+        # the gate: every patch decoded (TargetCopy followed) against the committed fingerprints; the lockstep patches
+        # are reported only, until the remake replaces them
+        problems, rows = mk.scan(os.path.join(REPO, "aether", "games.json"), os.path.join(REPO, "aether", "patches"),
+                                 mk.sb_games(os.path.join(REPO, "games.json")))
+        self.assertEqual(problems, [])
+        self.assertEqual(len(rows), len(mk.load_feed(os.path.join(REPO, "aether", "games.json"))["games"]))
+        fp = mk.load_fingerprints()
+        for disc, method, report_only, hits in rows:
+            if method not in mk.REPORT_ONLY and disc not in mk.KEPT:
+                self.assertEqual(sum(h["covered"] for h in hits.values()), 0, disc)
+
+    def test_a_kept_patch_is_spared_only_as_published(self):
+        with open(os.path.join(REPO, "aether", "games.json"), encoding="utf-8") as f:
+            doc = json.load(f)
+        e = next(g for g in doc["games"] if g["disc"] == "SBDAY")
+        self.assertEqual(e["target"]["bps_sha256"], mk.KEPT["SBDAY"])
+        e["target"]["bps_sha256"] = "0" * 64                    # a remade patch is no longer the one kept
+        with tempfile.TemporaryDirectory() as d:
+            feed = os.path.join(d, "games.json")
+            with open(feed, "w", encoding="utf-8") as f:
+                json.dump(doc, f)
+            problems, _ = mk.scan(feed, os.path.join(REPO, "aether", "patches"), mk.sb_games(os.path.join(REPO, "games.json")))
+        self.assertTrue(any("SBDAY" in p for p in problems), problems)
+
+    def test_the_fingerprints_carry_no_file_content(self):
+        fp = mk.load_fingerprints()
+        self.assertEqual(set(fp["sets"]), {"library", "loader", "kernel"})
+        for label, hexes in fp["sets"].items():
+            self.assertEqual(len(hexes) % 16, 0)                        # 8-byte window hashes, nothing else
+            self.assertEqual(set(fp["files"][label]), {"size", "sha256"})
+
 
 IP = b"SEGA SEGASATURN ".ljust(0x20) + b"T-99999G  ".ljust(0x20) + b"JU".ljust(16)
 
@@ -53,6 +86,30 @@ IP = b"SEGA SEGASATURN ".ljust(0x20) + b"T-99999G  ".ljust(0x20) + b"JU".ljust(1
 def sector(lba, rnd):
     user = bytes(rnd.getrandbits(8) for _ in range(2048))
     return bytes(16) + (IP + user[len(IP):] if lba == 0 else user) + bytes(288)
+
+
+def patch_origin(patch):
+    """Per target byte: 1 when it comes from the patch (a TargetRead, or a TargetCopy of such a byte), 0 from the source."""
+    h = mk.header(patch)
+    end, at = len(patch) - 12, h["actions_at"]
+    out = bytearray(h["target_size"])
+    o = dst_rel = 0
+    while at < end:
+        n, at = mk._read_num(patch, at, end)
+        ln, cmd = (n >> 2) + 1, n & 3
+        if cmd == 1:
+            out[o:o + ln] = b"\x01" * ln
+            at += ln
+        elif cmd == 2:
+            _, at = mk._read_num(patch, at, end)
+        elif cmd == 3:
+            d, at = mk._read_num(patch, at, end)
+            dst_rel += -(d >> 1) if d & 1 else d >> 1
+            for k in range(ln):
+                out[o + k] = out[dst_rel + k]
+            dst_rel += ln
+        o += ln
+    return out
 
 
 class Discs(unittest.TestCase):
@@ -209,6 +266,81 @@ class Make(Discs):
         self.assertEqual(mk.apply(self.t1, p), bytes(built))
         self.assertNotIn(self.t1[2352 * 5 + 300:2352 * 5 + 364], p)
 
+    def test_a_moved_file_with_zero_runs_comes_wholly_from_the_source(self):
+        # a file the source holds sector-aligned, moved to another sector phase: its short pieces between zero runs
+        # and the zero runs themselves are SourceCopy too, never patch data (literal or a TargetCopy of it)
+        rnd = random.Random(11)
+        f = b"".join(bytes(rnd.getrandbits(8) | 1 for _ in range(n)) + bytes(z) for n, z in
+                     ((13, 16), (21, 44), (13, 24), (136, 584), (8, 40), (1149, 0)))
+        self.assertEqual(len(f), 2048)
+        src = bytearray(self.t1)
+        src[2352 * 5 + 16:2352 * 5 + 16 + 2048] = f
+        built = bytearray(src)
+        built[2352 * 30 + 16 + 1784:2352 * 30 + 16 + 2048] = f[:264]
+        built[2352 * 31 + 16:2352 * 31 + 16 + 1784] = f[264:]
+        src, built = bytes(src), bytes(built)
+        p = mk.encode(src, built)
+        self.assertEqual(mk.apply(src, p), built)
+        origin = patch_origin(p)
+        moved = list(range(2352 * 30 + 16 + 1784, 2352 * 30 + 16 + 2048)) + list(range(2352 * 31 + 16, 2352 * 31 + 16 + 1784))
+        self.assertEqual([o for o in moved if origin[o]], [])
+
+    def test_a_moved_file_is_copied_from_its_own_copy_not_an_earlier_partial_match(self):
+        # an earlier source sector holds the file's first 200 bytes (block-aligned alike): the copy comes from where the file goes on longest
+        rnd = random.Random(12)
+        f = bytes(rnd.getrandbits(8) for _ in range(2048))
+        src = bytearray(self.t1)
+        src[2352 * 2 + 16 + 320:2352 * 2 + 16 + 520] = f[:200]
+        src[2352 * 5 + 16:2352 * 5 + 16 + 2048] = f
+        built = bytearray(src)
+        built[2352 * 30 + 16 + 1784:2352 * 30 + 16 + 2048] = f[:264]
+        built[2352 * 31 + 16:2352 * 31 + 16 + 1784] = f[264:]
+        src, built = bytes(src), bytes(built)
+        p = mk.encode(src, built)
+        self.assertEqual(mk.apply(src, p), built)
+        origin = patch_origin(p)
+        moved = list(range(2352 * 30 + 16 + 1784, 2352 * 30 + 16 + 2048)) + list(range(2352 * 31 + 16, 2352 * 31 + 16 + 1784))
+        self.assertEqual([o for o in moved if origin[o]], [])
+
+    def test_a_shorter_match_off_the_file_s_block_grid_does_not_win(self):
+        # the file's first 4 bytes are edited; an earlier source sector holds f[4:200] block-aligned, so the first block
+        # found is that partial copy, while the file's own copy, found a few bytes later, goes on to the sector's end
+        rnd = random.Random(13)
+        f = bytes(rnd.getrandbits(8) for _ in range(2048))
+        src = bytearray(self.t1)
+        src[2352 * 2 + 16 + 64:2352 * 2 + 16 + 260] = f[4:200]
+        src[2352 * 5 + 16:2352 * 5 + 16 + 2048] = f
+        built = bytearray(src)
+        at = 2352 * 30 + 16 + 1784
+        built[at:at + 264] = bytes(x ^ 0xFF for x in f[:4]) + f[4:264]
+        built[2352 * 31 + 16:2352 * 31 + 16 + 1784] = f[264:]
+        src, built = bytes(src), bytes(built)
+        p = mk.encode(src, built)
+        self.assertEqual(mk.apply(src, p), built)
+        origin = patch_origin(p)
+        moved = list(range(at + 4, at + 264)) + list(range(2352 * 31 + 16, 2352 * 31 + 16 + 1784))
+        self.assertEqual([o for o in moved if origin[o]], [])
+
+    def test_the_file_s_own_copy_replaces_a_partial_one_before_its_first_block(self):
+        # the file opens with 4 bytes and 252 zeros (uniform blocks, never looked up); a source sector holds f[2:4] and
+        # 100 zeros block-aligned, found first (the copy before the file runs into it): the file's own copy, found at +256, takes over back to its start
+        rnd = random.Random(14)
+        f = bytes(rnd.getrandbits(8) | 1 for _ in range(4)) + bytes(252) + bytes(rnd.getrandbits(8) for _ in range(1792))
+        src = bytearray(self.t1)
+        src[2352 * 2 + 16 + 64:2352 * 2 + 16 + 166] = f[2:4] + bytes(100)
+        src[2352 * 5 + 16:2352 * 5 + 16 + 2048] = f
+        src[2352 * 8 + 16 + 200] = f[0]                         # what the target has before the file runs one byte into it
+        built = bytearray(src)
+        at = 2352 * 30 + 16 + 1000
+        built[at - 200:at] = src[2352 * 8 + 16:2352 * 8 + 16 + 200]
+        built[at:at + 1048] = f[:1048]
+        built[2352 * 31 + 16:2352 * 31 + 16 + 1000] = f[1048:]
+        src, built = bytes(src), bytes(built)
+        p = mk.encode(src, built)
+        self.assertEqual(mk.apply(src, p), built)
+        origin = patch_origin(p)
+        self.assertEqual([o for o in range(at, at + 1048) if origin[o]], [])
+
     def test_deterministic_and_replaced_not_duplicated(self):
         self.make()
         with open(self.feed, "rb") as f:
@@ -307,7 +439,7 @@ def _rec(name, lba, size, is_dir):
     return bytes(r)
 
 
-def iso_track(xband_dat, n=40):
+def iso_track(front_end_dat, n=40):
     """A Track 01 with ISO 9660: root (LBA 20) -> XBAND/ (21) -> XBAND.DAT (LBA 22, 2 sectors), GAME.BIN (24)."""
     user = [bytearray(2048) for _ in range(n)]
     user[0][:len(IP)] = IP
@@ -319,8 +451,8 @@ def iso_track(xband_dat, n=40):
                    _rec(b"GAME.BIN;1", 24, 2048, False)).ljust(2048, b"\x00")
     user[21][:] = (_rec(b"\x00", 21, 2048, True) + _rec(b"\x01", 20, 2048, True) +
                    _rec(b"XBAND.DAT;1", 22, 4096, False)).ljust(2048, b"\x00")
-    user[22][:] = xband_dat[:2048]
-    user[23][:] = xband_dat[2048:4096]
+    user[22][:] = front_end_dat[:2048]
+    user[23][:] = front_end_dat[2048:4096]
     user[24][:] = b"G" * 2048
     return b"".join(mode1_sector(i, bytes(u)) for i, u in enumerate(user))
 
@@ -359,6 +491,73 @@ class LibraryData(Discs):
             self.assertEqual(mk.apply(self.t1, f.read()), bytes(zeroed))
         self.assertEqual(e["target"]["track01_md5"], hashlib.md5(zeroed).hexdigest())
         self.assertEqual(self.check(), [])
+
+
+class OldFiles(Discs):
+    """The gate (mkaether.py scan): an old boot file's bytes in what a patch supplies itself fail, wherever they land."""
+
+    def setUp(self):
+        super().setUp()
+        rnd = random.Random(21)
+        self.old = bytes(rnd.getrandbits(8) for _ in range(3000))
+        self.fp = mk.fingerprint({"library": self.old})
+
+    def planted(self, at, data):
+        built = bytearray(self.t1)
+        built[at:at + len(data)] = data
+        return bytes(built)
+
+    def test_a_planted_copy_fails(self):
+        p = mk.encode(self.t1, self.planted(2352 * 30 + 16 + 100, self.old[:1500]))
+        hits = mk.old_file_hits(p, self.fp)
+        self.assertGreaterEqual(hits["library"]["longest"], 1400)
+        self.assertTrue(mk.scan_problems("SBGAME", hits, self.fp))
+
+    def test_a_copy_across_a_sector_boundary_is_one_run(self):
+        # read as user data, so the sector's header and error codes between the two halves do not split it
+        built = bytearray(self.t1)
+        built[2352 * 30 + 16 + 1848:2352 * 30 + 16 + 2048] = self.old[:200]
+        built[2352 * 31 + 16:2352 * 31 + 16 + 200] = self.old[200:400]
+        p = mk.encode(self.t1, bytes(built))
+        self.assertGreaterEqual(mk.old_file_hits(p, self.fp)["library"]["longest"], 350)
+
+    def test_a_clean_patch_passes(self):
+        p = mk.encode(self.t1, self.built1)
+        hits = mk.old_file_hits(p, self.fp)
+        self.assertEqual(hits["library"]["covered"], 0)
+        self.assertEqual(mk.scan_problems("SBGAME", hits, self.fp), [])
+
+    def test_a_copy_made_by_target_copy_is_followed(self):
+        lit = self.old[:600]
+        tgt = lit + bytes(range(256)) * 2 + lit
+        patch = bytearray(b"BPS1") + mk._num(0) + mk._num(len(tgt)) + mk._num(0)
+        patch += mk._num(((len(lit) + 512 - 1) << 2) | 1) + lit + bytes(range(256)) * 2
+        patch += mk._num(((len(lit) - 1) << 2) | 3) + mk._num(0)                    # TargetCopy from offset 0
+        patch += struct.pack("<II", mk.crc32(b""), mk.crc32(tgt))
+        patch += struct.pack("<I", mk.crc32(bytes(patch)))
+        self.assertEqual(mk.apply(b"", bytes(patch)), tgt)
+        self.assertEqual(mk.patch_runs(bytes(patch)), [(0, tgt)])
+        hits = mk.old_file_hits(bytes(patch), self.fp)
+        self.assertGreaterEqual(hits["library"]["covered"], 2 * 600 - 64)
+
+    def test_the_old_file_s_bytes_from_the_source_are_not_counted(self):
+        src = self.planted(2352 * 5 + 16, self.old[:2048])
+        built = bytearray(src)
+        built[2352 * 30 + 16 + 1000:2352 * 30 + 16 + 2048] = self.old[:1048]
+        built[2352 * 31 + 16:2352 * 31 + 16 + 1000] = self.old[1048:2048]
+        p = mk.encode(src, bytes(built))
+        self.assertEqual(mk.old_file_hits(p, self.fp)["library"]["covered"], 0)
+
+    def test_windows_the_toolchain_also_holds_are_left_out(self):
+        fp = mk.fingerprint({"library": self.old}, allow=[b"xx" + self.old[100:900] + b"yy"])
+        p = mk.encode(self.t1, self.planted(2352 * 30 + 16 + 100, self.old[100:900]))
+        self.assertLess(mk.old_file_hits(p, fp)["library"]["longest"], fp["long"])
+        self.assertEqual(mk.scan_problems("SBGAME", mk.old_file_hits(p, fp), fp), [])
+
+    def test_report_only_entries_are_reported_not_failed(self):
+        p = mk.encode(self.t1, self.planted(2352 * 30 + 16 + 100, self.old[:1500]))
+        hits = mk.old_file_hits(p, self.fp)
+        self.assertEqual(mk.scan_problems("SBGAME", hits, self.fp, report_only=True), [])
 
 
 if __name__ == "__main__":

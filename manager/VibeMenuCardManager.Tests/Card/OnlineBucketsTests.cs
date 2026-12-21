@@ -1,5 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The online buckets (Core/Card/OnlineBuckets.cs): the detector on the three kinds (an Aether Online disc, an XBAND /
+// The online buckets (Core/Card/OnlineBuckets.cs): the detector on the three kinds (an Aether Online disc, a classic /
 // NetLink disc, a plain disc), as a .cue (MODE1/2352) and as a .iso; the subfolder from the header (area codes, then the
 // product code; Dragon's Dream's real header, GS-7114 with a blank or a "J" area, lands in Japan); membership by path,
 // never by key (a retail and a patched copy of one key land in different places); the Gather wizard's grouping; and
@@ -33,8 +33,8 @@ public class OnlineBucketsTests
         return r;
     }
 
-    /// <summary>A 2048-byte-sector .iso: the System ID at sector 0, a PVD, and /XBAND/XBAND.BIN when `xband`.</summary>
-    static string Iso(string folder, string name, byte[] ip, bool xband)
+    /// <summary>A 2048-byte-sector .iso: the System ID at sector 0, a PVD, and /XBAND/XBAND.BIN when `frontEnd`.</summary>
+    static string Iso(string folder, string name, byte[] ip, bool frontEnd)
     {
         Directory.CreateDirectory(folder);
         var s = new byte[24 * 2048];
@@ -43,10 +43,10 @@ public class OnlineBucketsTests
         pvd[0] = 1; "CD001"u8.CopyTo(pvd[1..]); pvd[6] = 1;
         Rec("\0", 18, 2048, true).CopyTo(pvd[156..]);
         byte[] root = [.. Rec("\0", 18, 2048, true), .. Rec("\u0001", 18, 2048, true),
-                       .. (xband ? Rec("XBAND", 19, 2048, true) : Rec("GAME.BIN;1", 20, 4, false))];
+                       .. (frontEnd ? Rec("XBAND", 19, 2048, true) : Rec("GAME.BIN;1", 20, 4, false))];
         root.CopyTo(s, 18 * 2048);
         byte[] xdir = [.. Rec("\0", 19, 2048, true), .. Rec("\u0001", 18, 2048, true), .. Rec("XBAND.BIN;1", 20, 4, false)];
-        if (xband) xdir.CopyTo(s, 19 * 2048);
+        if (frontEnd) xdir.CopyTo(s, 19 * 2048);
         string p = Path.Combine(folder, name);
         File.WriteAllBytes(p, s);
         return p;
@@ -80,9 +80,9 @@ public class OnlineBucketsTests
     {
         using var t = new TempCard();
         Assert.Equal(OnlineKind.AetherOnline, OnlineBuckets.Detect(Cue(Path.Combine(t.Dir, "a"), "Bomb", payload: true)));
-        Assert.Equal(OnlineKind.Xband, OnlineBuckets.Detect(Cue(Path.Combine(t.Dir, "b"), "Bomb", payload: false)));
-        Assert.Equal(OnlineKind.Xband, OnlineBuckets.Detect(Iso(Path.Combine(t.Dir, "c"), "duke.iso", Ip("MK-81071", "U"), xband: true)));
-        Assert.Equal(OnlineKind.None, OnlineBuckets.Detect(Iso(Path.Combine(t.Dir, "d"), "plain.iso", Ip("MK-81071", "U"), xband: false)));
+        Assert.Equal(OnlineKind.Classic, OnlineBuckets.Detect(Cue(Path.Combine(t.Dir, "b"), "Bomb", payload: false)));
+        Assert.Equal(OnlineKind.Classic, OnlineBuckets.Detect(Iso(Path.Combine(t.Dir, "c"), "duke.iso", Ip("MK-81071", "U"), frontEnd: true)));
+        Assert.Equal(OnlineKind.None, OnlineBuckets.Detect(Iso(Path.Combine(t.Dir, "d"), "plain.iso", Ip("MK-81071", "U"), frontEnd: false)));
         Assert.Equal(OnlineKind.None, OnlineBuckets.Detect(Path.Combine(t.Dir, "missing.cue")));
         File.WriteAllBytes(Path.Combine(t.Dir, "junk.iso"), new byte[100]);
         Assert.Equal(OnlineKind.None, OnlineBuckets.Detect(Path.Combine(t.Dir, "junk.iso")));
@@ -136,16 +136,16 @@ public class OnlineBucketsTests
     [Fact]
     public void A_bucket_is_its_path_never_its_key()
     {
-        Assert.Equal(OnlineKind.Xband, OnlineBuckets.BucketOf("XBAND & NetLink/USA/Duke/Duke.cue"));
-        Assert.Equal(OnlineKind.Xband, OnlineBuckets.BucketOf("xband & netlink/USA/Duke/Duke.cue"));
+        Assert.Equal(OnlineKind.Classic, OnlineBuckets.BucketOf("Classic Online/USA/Duke/Duke.cue"));
+        Assert.Equal(OnlineKind.Classic, OnlineBuckets.BucketOf(OnlineBuckets.OldClassicFolder.ToLowerInvariant() + "/USA/Duke/Duke.cue"));
         Assert.Equal(OnlineKind.AetherOnline, OnlineBuckets.BucketOf("AetherOnlineGames/Bomb/Bomb.cue"));
         Assert.Equal(OnlineKind.None, OnlineBuckets.BucketOf("Saturn Bomberman (USA)/Saturn Bomberman (USA).cue"));
         Assert.Equal(OnlineKind.Homebrew, OnlineBuckets.BucketOf("Online Homebrew/Coup/game.cue"));
         Assert.Equal("Online Homebrew", OnlineBuckets.FolderOf(BucketTarget.Homebrew));
-        Assert.Equal(OnlineKind.None, OnlineBuckets.BucketOf("XBAND & NetLink"));     // a loose file of that name at the root
+        Assert.Equal(OnlineKind.None, OnlineBuckets.BucketOf("Classic Online"));     // a loose file of that name at the root
         // the same key (a patched and a retail copy share MK-81070), two places: a card's rows sort by path
-        var rows = new[] { "XBAND & NetLink/USA/Saturn Bomberman B6/SB.cue", "Saturn Bomberman (USA)/SB.cue" };
-        Assert.Equal(1, rows.Count(p => OnlineBuckets.BucketOf(p) == OnlineKind.Xband));
+        var rows = new[] { "Classic Online/USA/Saturn Bomberman B6/SB.cue", "Saturn Bomberman (USA)/SB.cue" };
+        Assert.Equal(1, rows.Count(p => OnlineBuckets.BucketOf(p) == OnlineKind.Classic));
     }
 
     [Fact]
@@ -156,18 +156,18 @@ public class OnlineBucketsTests
         {
             new("!_NETLINK COUP TEST/Coup 1.0/COUP.cue", OnlineKind.None, Sid("", "U")),
             new("!_NETLINK COUP TEST/Coup 2.0/game.cue", OnlineKind.None, Sid("", "JTUE")),
-            new("!_NET LINK PATCHED_!/Japan/Decathlete for SegaNet (JP)/DECATHLETE.cue", OnlineKind.Xband, Sid("GS-7110", "JTUBKAEL")),
-            new("!_NET LINK PATCHED_!/USA/Duke Nukem (USA)/DUKE.cue", OnlineKind.Xband, Sid("MK-81071", "U")),
-            new("!_NET LINK PATCHED_!/USA/BattleCubes/BattleCubes.CUE", OnlineKind.Xband, Sid("SG0000000", "T")),
-            new("Games/Duke Nukem 3D (USA)/Duke Nukem 3D (USA).cue", OnlineKind.Xband, Sid("MK-81071", "U")),
+            new("!_NET LINK PATCHED_!/Japan/Decathlete for SegaNet (JP)/DECATHLETE.cue", OnlineKind.Classic, Sid("GS-7110", "JTUBKAEL")),
+            new("!_NET LINK PATCHED_!/USA/Duke Nukem (USA)/DUKE.cue", OnlineKind.Classic, Sid("MK-81071", "U")),
+            new("!_NET LINK PATCHED_!/USA/BattleCubes/BattleCubes.CUE", OnlineKind.Classic, Sid("SG0000000", "T")),
+            new("Games/Duke Nukem 3D (USA)/Duke Nukem 3D (USA).cue", OnlineKind.Classic, Sid("MK-81071", "U")),
             new("Games/Daytona USA (USA)/Daytona USA (USA).cue", OnlineKind.None, Sid("MK-81200", "U")),
             new("Online Bomb/Bomb.cue", OnlineKind.AetherOnline, Sid("MK-81070", "U")),
-            new("XBAND & NetLink/USA/Virtual-On/VO.cue", OnlineKind.Xband, Sid("MK-81072", "U")),   // in its bucket already
+            new("Classic Online/USA/Virtual-On/VO.cue", OnlineKind.Classic, Sid("MK-81072", "U")),   // in its bucket already
         };
         foreach (var d in discs) Directory.CreateDirectory(Path.Combine(t.Dir, Path.GetDirectoryName(d.Path)!));
         var items = OnlineBuckets.Gather(t.Dir, discs);
         Assert.Contains(items, i => i.From == "!_NETLINK COUP TEST" && i.Folder && i.Name == "NETLINK COUP TEST" && i.Target == BucketTarget.Homebrew && i.Discs == 2);
-        // "Japan" would land as XBAND & NetLink/Japan/Japan: its game moves instead
+        // "Japan" would land as Classic Online/Japan/Japan: its game moves instead
         Assert.Contains(items, i => i.From == "!_NET LINK PATCHED_!/Japan/Decathlete for SegaNet (JP)" && i.Target == BucketTarget.Japan);
         Assert.Contains(items, i => i.From == "!_NET LINK PATCHED_!/USA/Duke Nukem (USA)" && i.Target == BucketTarget.Usa);
         Assert.Contains(items, i => i.From == "!_NET LINK PATCHED_!/USA/BattleCubes" && i.Target == BucketTarget.Homebrew);
@@ -175,7 +175,7 @@ public class OnlineBucketsTests
         Assert.Contains(items, i => i.From == "Games/Duke Nukem 3D (USA)" && i.Target == BucketTarget.Usa);
         Assert.DoesNotContain(items, i => i.From.StartsWith("Games/Daytona", StringComparison.Ordinal) || i.From == "Games");
         Assert.Contains(items, i => i.From == "Online Bomb" && i.Target == BucketTarget.AetherOnline);
-        Assert.DoesNotContain(items, i => i.From.StartsWith("XBAND & NetLink", StringComparison.Ordinal));
+        Assert.DoesNotContain(items, i => i.From.StartsWith("Classic Online", StringComparison.Ordinal));
         Assert.Equal(6, items.Count);
     }
 
@@ -185,8 +185,8 @@ public class OnlineBucketsTests
         using var t = new TempCard();
         var discs = new List<OnlineBuckets.Disc>
         {
-            new("!_NET LINK PATCHED_!/USA/Duke Nukem (USA)/DUKE.cue", OnlineKind.Xband, Sid("MK-81071", "U")),
-            new("!_NET LINK PATCHED_!/USA/Virtual-On/VO.cue", OnlineKind.Xband, Sid("MK-81072", "U")),
+            new("!_NET LINK PATCHED_!/USA/Duke Nukem (USA)/DUKE.cue", OnlineKind.Classic, Sid("MK-81071", "U")),
+            new("!_NET LINK PATCHED_!/USA/Virtual-On/VO.cue", OnlineKind.Classic, Sid("MK-81072", "U")),
         };
         foreach (var d in discs) Directory.CreateDirectory(Path.Combine(t.Dir, Path.GetDirectoryName(d.Path)!));
         var items = OnlineBuckets.Gather(t.Dir, discs);
@@ -199,10 +199,10 @@ public class OnlineBucketsTests
         using var t = new TempCard();
         var discs = new List<OnlineBuckets.Disc>
         {
-            new("!_NET LINK PATCHED_!/USA/Duke Nukem (USA)/DUKE.cue", OnlineKind.Xband, Sid("MK-81071", "U")),
-            new("!_NET LINK PATCHED_!/USA/Other/O.cue", OnlineKind.Xband, Sid("MK-81072", "J")),
-            new("!_NET LINK PATCHED_! V2/USA/Duke Nukem (USA)/DUKE.cue", OnlineKind.Xband, Sid("MK-81071", "U")),
-            new("!_NET LINK PATCHED_! V2/USA/Other/O.cue", OnlineKind.Xband, Sid("MK-81072", "J")),
+            new("!_NET LINK PATCHED_!/USA/Duke Nukem (USA)/DUKE.cue", OnlineKind.Classic, Sid("MK-81071", "U")),
+            new("!_NET LINK PATCHED_!/USA/Other/O.cue", OnlineKind.Classic, Sid("MK-81072", "J")),
+            new("!_NET LINK PATCHED_! V2/USA/Duke Nukem (USA)/DUKE.cue", OnlineKind.Classic, Sid("MK-81071", "U")),
+            new("!_NET LINK PATCHED_! V2/USA/Other/O.cue", OnlineKind.Classic, Sid("MK-81072", "J")),
         };
         foreach (var d in discs) Directory.CreateDirectory(Path.Combine(t.Dir, Path.GetDirectoryName(d.Path)!));
         var items = OnlineBuckets.Gather(t.Dir, discs).Where(i => i.From.EndsWith("Duke Nukem (USA)", StringComparison.Ordinal)).ToList();
@@ -214,12 +214,28 @@ public class OnlineBucketsTests
     {
         var moves = new List<BucketMove>
         {
-            new("!_NETLINK COUP TEST", "XBAND & NetLink/Homebrew/NETLINK COUP TEST", true),
-            new("Loose/Duke.cue", "XBAND & NetLink/USA/Duke", false),
+            new("!_NETLINK COUP TEST", "Classic Online/Homebrew/NETLINK COUP TEST", true),
+            new("Loose/Duke.cue", "Classic Online/USA/Duke", false),
         };
-        Assert.Equal("XBAND & NetLink/Homebrew/NETLINK COUP TEST/Coup 1.0/COUP.cue", OnlineBuckets.Planned("!_NETLINK COUP TEST/Coup 1.0/COUP.cue", moves));
-        Assert.Equal("XBAND & NetLink/USA/Duke/Duke.cue", OnlineBuckets.Planned("Loose/Duke.cue", moves));
+        Assert.Equal("Classic Online/Homebrew/NETLINK COUP TEST/Coup 1.0/COUP.cue", OnlineBuckets.Planned("!_NETLINK COUP TEST/Coup 1.0/COUP.cue", moves));
+        Assert.Equal("Classic Online/USA/Duke/Duke.cue", OnlineBuckets.Planned("Loose/Duke.cue", moves));
         Assert.Equal("Loose/Other.cue", OnlineBuckets.Planned("Loose/Other.cue", moves));
+    }
+
+    [Fact]
+    public void A_card_with_the_old_classic_folder_name_is_renamed_to_Classic_Online_at_save()
+    {
+        using var t = new TempCard();
+        string root = NewCard(t);
+        Cue(Path.Combine(root, OnlineBuckets.OldClassicFolder, "USA", "Duke"), "Duke", payload: false, ip: Ip("MK-81071", "U"));
+        var load = CardEditSession.Load(root, 20261217);
+        Assert.Contains(new BucketMove(OnlineBuckets.OldClassicFolder, OnlineBuckets.ClassicFolder, true), load.BucketMoves);   // staged at Load
+        Assert.True(Directory.Exists(Path.Combine(root, OnlineBuckets.OldClassicFolder)));                                      // nothing moved yet
+        CardEditSession.Apply(new CardFs(root), load, 20261217, null, CancellationToken.None);
+        Assert.True(File.Exists(Path.Combine(root, "Classic Online", "USA", "Duke", "Duke.cue")));
+        Assert.False(Directory.Exists(Path.Combine(root, OnlineBuckets.OldClassicFolder)));
+        Assert.Equal(OnlineBuckets.FolderArt(OnlineKind.Classic), File.ReadAllBytes(Path.Combine(root, "Classic Online", "FOLDER.PNG")));
+        Assert.DoesNotContain(CardEditSession.Load(root, 20261217).BucketMoves, m => m.From == OnlineBuckets.OldClassicFolder);   // done once
     }
 
     static string NewCard(TempCard t)
@@ -234,11 +250,11 @@ public class OnlineBucketsTests
     {
         using var t = new TempCard();
         string root = NewCard(t);
-        Iso(Path.Combine(root, "!_NETLINK COUP TEST", "Coup 1.0"), "COUP.iso", Ip("", "U", maker: "JO-ENGINE"), xband: false);
-        Iso(Path.Combine(root, "!_NETLINK COUP TEST", "Coup 2.0"), "game.iso", Ip("", "JTUE", maker: "JO-ENGINE"), xband: false);
+        Iso(Path.Combine(root, "!_NETLINK COUP TEST", "Coup 1.0"), "COUP.iso", Ip("", "U", maker: "JO-ENGINE"), frontEnd: false);
+        Iso(Path.Combine(root, "!_NETLINK COUP TEST", "Coup 2.0"), "game.iso", Ip("", "JTUE", maker: "JO-ENGINE"), frontEnd: false);
         Cue(Path.Combine(root, "Duke"), "Duke", payload: false, ip: Ip("MK-81071", "U"));
         Cue(Path.Combine(root, "Games", "Bomb"), "Bomb", payload: true, ip: Ip("MK-81070", "U"));
-        Iso(Path.Combine(root, "Games", "Daytona"), "Daytona.iso", Ip("MK-81200", "U"), xband: false);
+        Iso(Path.Combine(root, "Games", "Daytona"), "Daytona.iso", Ip("MK-81200", "U"), frontEnd: false);
         File.WriteAllText(Path.Combine(root, "aether", "FAVS.TXT"), "Duke/Duke.cue\n");
 
         var load = CardEditSession.Load(root, 20261202);
@@ -258,17 +274,17 @@ public class OnlineBucketsTests
         Assert.Contains(report.Steps, s => s.StartsWith("MOVED:", StringComparison.Ordinal));
         Assert.True(File.Exists(Path.Combine(root, "Online Homebrew", "NETLINK COUP TEST", "Coup 1.0", "COUP.iso")));
         Assert.Equal(OnlineBuckets.FolderArt(OnlineKind.Homebrew), File.ReadAllBytes(Path.Combine(root, "Online Homebrew", "FOLDER.PNG")));
-        Assert.True(File.Exists(Path.Combine(root, "XBAND & NetLink", "USA", "Duke", "Duke.cue")));
+        Assert.True(File.Exists(Path.Combine(root, "Classic Online", "USA", "Duke", "Duke.cue")));
         Assert.True(File.Exists(Path.Combine(root, "AetherOnlineGames", "Bomb", "Bomb.cue")));
         Assert.True(File.Exists(Path.Combine(root, "Games", "Daytona", "Daytona.iso")));          // not online: left alone
         Assert.False(Directory.Exists(Path.Combine(root, "!_NETLINK COUP TEST")));
-        Assert.Equal(OnlineBuckets.FolderArt(OnlineKind.Xband), File.ReadAllBytes(Path.Combine(root, "XBAND & NetLink", "FOLDER.PNG")));
+        Assert.Equal(OnlineBuckets.FolderArt(OnlineKind.Classic), File.ReadAllBytes(Path.Combine(root, "Classic Online", "FOLDER.PNG")));
         Assert.Equal(OnlineBuckets.FolderArt(OnlineKind.AetherOnline), File.ReadAllBytes(Path.Combine(root, "AetherOnlineGames", "FOLDER.PNG")));
         Assert.False(File.Exists(Path.Combine(root, DiscSetOrganizer.Journal)));
-        Assert.Equal("XBAND & NetLink/USA/Duke/Duke.cue\n", File.ReadAllText(Path.Combine(root, "aether", "FAVS.TXT")));  // the favorite followed
+        Assert.Equal("Classic Online/USA/Duke/Duke.cue\n", File.ReadAllText(Path.Combine(root, "aether", "FAVS.TXT")));  // the favorite followed
         Assert.Contains("AetherOnlineGames/Bomb/", File.ReadAllText(Path.Combine(root, "aether", OnlineIndex.Name)));
         var again = CardEditSession.Load(root, 20261202);
-        Assert.Contains(again.Rows, r => r.Path == "XBAND & NetLink/USA/Duke/Duke.cue" && r.Favorite);
+        Assert.Contains(again.Rows, r => r.Path == "Classic Online/USA/Duke/Duke.cue" && r.Favorite);
     }
 
     [Fact]
@@ -278,34 +294,34 @@ public class OnlineBucketsTests
         using var pc = new TempCard();
         string root = NewCard(t);
         Cue(Path.Combine(root, "Duke"), "Duke", payload: false, ip: Ip("MK-81071", "U"));
-        string src = Cue(Path.Combine(pc.Dir, "Winter Heat XBAND W17"), "Winter Heat XBAND W17", payload: false, ip: Ip("MK-81129", "JTUBKAEL"));
-        string homebrew = Iso(Path.Combine(pc.Dir, "Coup"), "game.iso", Ip("", "U"), xband: false);
+        string src = Cue(Path.Combine(pc.Dir, "Winter Heat W17"), "Winter Heat W17", payload: false, ip: Ip("MK-81129", "JTUBKAEL"));
+        string homebrew = Iso(Path.Combine(pc.Dir, "Coup"), "game.iso", Ip("", "U"), frontEnd: false);
 
         var load = CardEditSession.Load(root, 20261202);
         var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var add = OnlineBuckets.MakeAdd(root, src, null, taken, out var why);
         Assert.Null(why);
-        Assert.Equal("XBAND & NetLink/USA/Winter Heat XBAND W17", add!.To);
-        Assert.Equal(OnlineKind.Xband, add.Kind);
+        Assert.Equal("Classic Online/USA/Winter Heat W17", add!.To);
+        Assert.Equal(OnlineKind.Classic, add.Kind);
         var add2 = OnlineBuckets.MakeAdd(root, homebrew, null, taken, out _);
         Assert.Equal("Online Homebrew/Coup", add2!.To);
         Assert.Null(OnlineBuckets.MakeAdd(root, Path.Combine(pc.Dir, "x.bin"), null, taken, out var no));
         Assert.NotNull(no);
 
         // a failure: the second add's source goes before the save, so its copy fails after the move and the first add
-        load.BucketMoves.Add(OnlineBuckets.MoveFor("Duke/Duke.cue", true, "XBAND & NetLink/USA"));
+        load.BucketMoves.Add(OnlineBuckets.MoveFor("Duke/Duke.cue", true, "Classic Online/USA"));
         load.PendingAdds.Add(add);
         load.PendingAdds.Add(add2 with { Source = Path.Combine(pc.Dir, "gone.iso") });
         Assert.Throws<ApplyStoppedException>(() => CardEditSession.Apply(new CardFs(root), load, 20261202, null, CancellationToken.None));
         Assert.True(File.Exists(Path.Combine(root, "Duke", "Duke.cue")));
-        Assert.False(Directory.Exists(Path.Combine(root, "XBAND & NetLink")));
+        Assert.False(Directory.Exists(Path.Combine(root, "Classic Online")));
         Assert.False(File.Exists(Path.Combine(root, DiscSetOrganizer.Journal)));
 
         load.PendingAdds.RemoveAt(1);
         CardEditSession.Apply(new CardFs(root), load, 20261202, null, CancellationToken.None);
         foreach (var f in Directory.GetFiles(Path.GetDirectoryName(src)!))
-            Assert.Equal(File.ReadAllBytes(f), File.ReadAllBytes(Path.Combine(root, "XBAND & NetLink", "USA", "Winter Heat XBAND W17", Path.GetFileName(f))));
-        Assert.True(File.Exists(Path.Combine(root, "XBAND & NetLink", "USA", "Duke", "Duke.cue")));
+            Assert.Equal(File.ReadAllBytes(f), File.ReadAllBytes(Path.Combine(root, "Classic Online", "USA", "Winter Heat W17", Path.GetFileName(f))));
+        Assert.True(File.Exists(Path.Combine(root, "Classic Online", "USA", "Duke", "Duke.cue")));
         Assert.True(File.Exists(src));                                                           // a copy: the PC keeps it
     }
 
@@ -315,9 +331,9 @@ public class OnlineBucketsTests
         using var t = new TempCard();
         string root = NewCard(t);
         Cue(Path.Combine(root, "Duke"), "Duke", payload: false, ip: Ip("MK-81071", "U"));
-        Directory.CreateDirectory(Path.Combine(root, "XBAND & NetLink", "USA", "Duke"));
+        Directory.CreateDirectory(Path.Combine(root, "Classic Online", "USA", "Duke"));
         var load = CardEditSession.Load(root, 20261202);
-        load.BucketMoves.Add(new BucketMove("Duke", "XBAND & NetLink/USA/Duke", true));
+        load.BucketMoves.Add(new BucketMove("Duke", "Classic Online/USA/Duke", true));
         var problems = Core.Card.PreSaveChecks.Run(root, load, null, long.MaxValue);
         Assert.Contains(problems, p => p.Contains("already exists", StringComparison.Ordinal));
         var plan = OnlineBuckets.Plan(root, [new BucketMove("Duke", "A/B/C/D/E/F/G/H/Duke", true)]);
@@ -333,8 +349,8 @@ public class OnlineBucketsTests
         var load = CardEditSession.Load(root, 20261202);
         var h = new EditHistory();
         h.Push(load);
-        load.BucketMoves.Add(new BucketMove("Duke", "XBAND & NetLink/USA/Duke", true));
-        load.PendingAdds.Add(new PendingAdd("C:/x.iso", "XBAND & NetLink/USA/X", "X", OnlineKind.Xband, 1));
+        load.BucketMoves.Add(new BucketMove("Duke", "Classic Online/USA/Duke", true));
+        load.PendingAdds.Add(new PendingAdd("C:/x.iso", "Classic Online/USA/X", "X", OnlineKind.Classic, 1));
         Assert.True(h.Undo(load));
         Assert.Empty(load.BucketMoves);
         Assert.Empty(load.PendingAdds);
@@ -346,7 +362,7 @@ public class OnlineBucketsTests
     [Fact]
     public void The_folder_art_is_embedded_and_square()
     {
-        foreach (var k in new[] { OnlineKind.Xband, OnlineKind.AetherOnline, OnlineKind.Homebrew })
+        foreach (var k in new[] { OnlineKind.Classic, OnlineKind.AetherOnline, OnlineKind.Homebrew })
         {
             var png = OnlineBuckets.FolderArt(k);
             Assert.Equal(0x89, png[0]);
@@ -366,15 +382,15 @@ public class OnlineBucketsTests
         using var t = new TempCard();
         string root = NewCard(t);
         Assert.Empty(OnlineBuckets.MigrationMoves(root));
-        Iso(Path.Combine(root, "XBAND & NetLink", "Homebrew", "Coup"), "game.iso", Ip("", "U"), xband: false);
-        Iso(Path.Combine(root, "XBAND & NetLink", "Homebrew"), "loose.iso", Ip("", "U"), xband: false);
-        Assert.Equal([new BucketMove("XBAND & NetLink/Homebrew", "Online Homebrew", true)], OnlineBuckets.MigrationMoves(root));
+        Iso(Path.Combine(root, OnlineBuckets.OldClassicFolder, "Homebrew", "Coup"), "game.iso", Ip("", "U"), frontEnd: false);
+        Iso(Path.Combine(root, OnlineBuckets.OldClassicFolder, "Homebrew"), "loose.iso", Ip("", "U"), frontEnd: false);
+        Assert.Equal([new BucketMove(OnlineBuckets.OldClassicFolder + "/Homebrew", "Online Homebrew", true)], OnlineBuckets.MigrationMoves(root));
 
         // Online Homebrew there already (with a Coup of its own): each thing moves in beside it
-        Iso(Path.Combine(root, "Online Homebrew", "Coup"), "game.iso", Ip("", "U"), xband: false);
+        Iso(Path.Combine(root, "Online Homebrew", "Coup"), "game.iso", Ip("", "U"), frontEnd: false);
         var moves = OnlineBuckets.MigrationMoves(root);
-        Assert.Equal([new BucketMove("XBAND & NetLink/Homebrew/Coup", "Online Homebrew/Coup (2)", true),
-                      new BucketMove("XBAND & NetLink/Homebrew/loose.iso", "Online Homebrew/loose", false)], moves);
+        Assert.Equal([new BucketMove(OnlineBuckets.OldClassicFolder + "/Homebrew/Coup", "Online Homebrew/Coup (2)", true),
+                      new BucketMove(OnlineBuckets.OldClassicFolder + "/Homebrew/loose.iso", "Online Homebrew/loose", false)], moves);
         var load = CardEditSession.Load(root, 20261203);
         load.BucketMoves.AddRange(moves);
         Assert.Empty(Core.Card.PreSaveChecks.Run(root, load, null, long.MaxValue));
@@ -382,20 +398,7 @@ public class OnlineBucketsTests
         Assert.True(File.Exists(Path.Combine(root, "Online Homebrew", "Coup (2)", "game.iso")));
         Assert.True(File.Exists(Path.Combine(root, "Online Homebrew", "loose", "loose.iso")));
         Assert.True(File.Exists(Path.Combine(root, "Online Homebrew", "FOLDER.PNG")));
-        Assert.Empty(Directory.EnumerateFiles(Path.Combine(root, "XBAND & NetLink", "Homebrew"), "*", SearchOption.AllDirectories));
-    }
-
-    /// <summary>A file as an earlier commit had it (the art we shipped then), from this checkout's git.</summary>
-    static byte[] Old(string commit, string path)
-    {
-        var psi = new System.Diagnostics.ProcessStartInfo("git", ["-C", Repo.Root, "show", $"{commit}:{path}"])
-            { RedirectStandardOutput = true, UseShellExecute = false };
-        using var p = System.Diagnostics.Process.Start(psi)!;
-        using var m = new MemoryStream();
-        p.StandardOutput.BaseStream.CopyTo(m);
-        p.WaitForExit();
-        Assert.Equal(0, p.ExitCode);
-        return m.ToArray();
+        Assert.Empty(Directory.EnumerateFiles(Path.Combine(root, OnlineBuckets.OldClassicFolder, "Homebrew"), "*", SearchOption.AllDirectories));
     }
 
     [Fact]
@@ -403,25 +406,35 @@ public class OnlineBucketsTests
     {
         using var t = new TempCard();
         string root = NewCard(t);
-        byte[] oldX = Old("771cc6d", "manager/VibeMenuCardManager.Core/Online/Art/xband_folder.png");
-        byte[] oldH = Old("18d426e", "manager/VibeMenuCardManager.Core/Online/Art/homebrew_folder.png");
-        Assert.Contains(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(oldX)), OnlineBuckets.OldFolderArt[OnlineKind.Xband]);
+        // two logos we "shipped earlier", registered as old art for this test only (no git history needed)
+        byte[] oldX = [0x89, (byte)'P', (byte)'N', (byte)'G', 1, 2, 3], oldH = [0x89, (byte)'P', (byte)'N', (byte)'G', 4, 5, 6];
+        static string Sha(byte[] b) => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(b));
+        var keepX = OnlineBuckets.OldFolderArt[OnlineKind.Classic];
+        var keepH = OnlineBuckets.OldFolderArt[OnlineKind.Homebrew];
+        OnlineBuckets.OldFolderArt[OnlineKind.Classic] = [.. keepX, Sha(oldX)];
+        OnlineBuckets.OldFolderArt[OnlineKind.Homebrew] = [.. keepH, Sha(oldH)];
+        try { Check(root, oldX, oldH); }
+        finally { OnlineBuckets.OldFolderArt[OnlineKind.Classic] = keepX; OnlineBuckets.OldFolderArt[OnlineKind.Homebrew] = keepH; }
+    }
+
+    static void Check(string root, byte[] oldX, byte[] oldH)
+    {
         byte[] mine = [.. oldH, 1];                                          // the user's own (one byte off ours)
-        Directory.CreateDirectory(Path.Combine(root, "XBAND & NetLink"));
+        Directory.CreateDirectory(Path.Combine(root, "Classic Online"));
         Directory.CreateDirectory(Path.Combine(root, "Online Homebrew"));
         Directory.CreateDirectory(Path.Combine(root, "AetherOnlineGames"));
-        File.WriteAllBytes(Path.Combine(root, "XBAND & NetLink", "FOLDER.PNG"), oldX);
+        File.WriteAllBytes(Path.Combine(root, "Classic Online", "FOLDER.PNG"), oldX);
         File.WriteAllBytes(Path.Combine(root, "Online Homebrew", "FOLDER.PNG"), mine);
         File.WriteAllBytes(Path.Combine(root, "AetherOnlineGames", "FOLDER.PNG"), OnlineBuckets.FolderArt(OnlineKind.AetherOnline));   // current
 
         var load = CardEditSession.Load(root, 20261203);
-        Assert.Equal([OnlineKind.Xband], load.StaleBucketArt);
+        Assert.Equal([OnlineKind.Classic], load.StaleBucketArt);
         Assert.True(CardEditSession.HasChanges(load));                       // staged: Save changes writes it
-        Assert.Contains(CardEditSession.Describe(load), d => d.Contains("/XBAND & NetLink", StringComparison.Ordinal) && d.Contains("FOLDER.PNG", StringComparison.Ordinal));
-        Assert.Equal(oldX, File.ReadAllBytes(Path.Combine(root, "XBAND & NetLink", "FOLDER.PNG")));   // nothing written yet
+        Assert.Contains(CardEditSession.Describe(load), d => d.Contains("/Classic Online", StringComparison.Ordinal) && d.Contains("FOLDER.PNG", StringComparison.Ordinal));
+        Assert.Equal(oldX, File.ReadAllBytes(Path.Combine(root, "Classic Online", "FOLDER.PNG")));   // nothing written yet
         var report = CardEditSession.Apply(new CardFs(root), load, 20261203, null, CancellationToken.None);
-        Assert.Contains("FOLDER ART: /XBAND & NetLink (updated)", report.Steps);
-        Assert.Equal(OnlineBuckets.FolderArt(OnlineKind.Xband), File.ReadAllBytes(Path.Combine(root, "XBAND & NetLink", "FOLDER.PNG")));
+        Assert.Contains("FOLDER ART: /Classic Online (updated)", report.Steps);
+        Assert.Equal(OnlineBuckets.FolderArt(OnlineKind.Classic), File.ReadAllBytes(Path.Combine(root, "Classic Online", "FOLDER.PNG")));
         Assert.Equal(mine, File.ReadAllBytes(Path.Combine(root, "Online Homebrew", "FOLDER.PNG")));
         Assert.Empty(CardEditSession.Load(root, 20261203).StaleBucketArt);
 

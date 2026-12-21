@@ -1,8 +1,8 @@
 # Winter Heat (USA): two to four players online from the multitap mode
 
 Disc: Winter Heat (USA) MK-81129 V1.001 (19980105), NAS `mister/Saturn/Winter Heat (USA)/` (Track 01 md5
-3a10f37b8fec880a0981868242809b28, 30 CD-DA tracks); 00EXEC.EXE md5 402ec3902a283e084ac6f04398f57fb5. The XBAND build
-(`7_XBAND/Winter Heat XBAND W16 rate2`, two consoles through the relay) was the retired disc SBWHEAT.
+3a10f37b8fec880a0981868242809b28, 30 CD-DA tracks); 00EXEC.EXE md5 402ec3902a283e084ac6f04398f57fb5. The classic build
+(the W16 rate2 build, two consoles through the relay) was the retired disc SBWHEAT.
 
 ## Build
 
@@ -12,7 +12,7 @@ HARNESS=1 ./build.sh && WH_CUE="SRC.cue" /usr/bin/python3 -m unittest -v test_ho
 $RIG/.venv/bin/python ../../rig/whphase.py LSH.cue OUT [--spin 300000]          # the phase test (HARNESS=1)
 ../../rig/whphase-8257e3d.sh "SRC.cue" OUT                            # its failing half: 8257e3d's hook
 ../../rig/whwipe.sh "SRC.cue" OUT [--runs 12000]                      # the frame work in FRT ticks, wipes
-/usr/bin/python3 -I mkwh.py "SRC.cue" OUT --name SBWH4                # XBAND layout + hook, untouched audio
+/usr/bin/python3 -I mkwh.py "SRC.cue" OUT --name SBWH4                # online-disc layout + hook, untouched audio
 /usr/bin/python3 -I ../../mkdisc.py OUT/SBWH4.cue SB --dial '#199#' --wait '#099#' --mailbox 06003FFC \
     --save WINTERHT_ON:002FC000:8C8
 ```
@@ -26,7 +26,7 @@ hook.bin is two pieces: WHIP.BIN's tail (to `_hook_end`), then `.text2` for 00EX
 ## The disc
 
 Every stock sector of Track 01 stays where it was. The stock root (1215 records, 29 sectors) becomes the game
-directory WH/; after the last data sector come a one-sector root (`0` = XBAND LOADER.BIN, FLD_KNL.BIN, WHIP.BIN,
+directory WH/; after the last data sector come a one-sector root (`0` = LOADER.BIN, FLD_KNL.BIN, WHIP.BIN,
 XBMAP.BIN, WH/, WHINFO/, XBAND/), the path tables (STAFF/ under WH/), WHINFO/ and XBAND/. Track 01 grows by 1109
 sectors, so the audio tracks move by as many, and the 30 WH/ records that point past Track 01 (BGM*, the event themes
 `aerial` ... `speedski`, CONT, END, NAME, Over) move with them. The game's GFS (SBL 2.14) reads the boot directory, so

@@ -1,7 +1,7 @@
 # Guardian Heroes (USA): six players online from the offline multitap read
 
 Disc: Guardian Heroes (USA) MK-81035 V1.002 (19960328), NAS `roms/sega/saturn/Guardian Heroes/` (Track 01 data, 23
-CD-DA tracks). No XBAND files on the stock disc. Final online disc: NAS `Saturn/online/SBGH/SBGH.cue` (match id
+CD-DA tracks). No boot files on the stock disc. Final online disc: NAS `Saturn/online/SBGH/SBGH.cue` (match id
 A06F0BFF, Track 01 md5 2aa9b1f2a79adbaa73ebd2c7440c623a), MiSTer MGL `/media/fat/netlink-mgl/sb-gh.mgl`.
 
 ## Build
@@ -9,7 +9,7 @@ A06F0BFF, Track 01 md5 2aa9b1f2a79adbaa73ebd2c7440c623a), MiSTer MGL `/media/fat
 ```sh
 ./build.sh                                                            # build/hook.bin (lobby-saturn-build image)
 HARNESS=1 ./build.sh && GH_CUE="SRC.cue" /usr/bin/python3 -m unittest -v test_hook    # the hook in Beetle (rig/lsharness.py)
-/usr/bin/python3 -I mkgh.py "SRC.cue" OUT --name SBGH                 # XBAND layout + hook, untouched audio
+/usr/bin/python3 -I mkgh.py "SRC.cue" OUT --name SBGH                 # online-disc layout + hook, untouched audio
                                                                       # --plain: stock boot + hook, for one-console probes
 /usr/bin/python3 -I ../../mkdisc.py OUT/SBGH.cue SB --dial '#199#' --wait '#099#' --mailbox 06003FFC \
     --save GUARDIAN_ON:002FC000:488
@@ -21,7 +21,7 @@ A session file names the disc's match id, the seats and `"pad": 2`:
 
 ## The disc
 
-The online-disc layout, as on the XBAND discs the switchboard already runs from: root `0` =
+The online-disc layout, as on the online discs the switchboard already runs from: root `0` =
 LOADER.BIN (the system IP's first read and its AIP's jsr literal 0xF98 now 0x00280000), XBMAP.BIN, FLD_KNL.BIN,
 GHIP.BIN (the game's own 0x2000-byte IP with the hook in its tail), GHINFO/{GAMEINFO.BIN, XBLIBNET.BIN},
 XBAND/{XBAND.BIN = the switchboard, DRAMDB.BIN, XBAND.DAT}. With a modem the LOADER boots the switchboard; a
@@ -29,8 +29,8 @@ lockstep START launches GHIP.BIN, FLD_KNL.BIN loads GH/0KRNL.BIN and GHIP.BIN's 
 
 - The game's files stay in the root: its GFS (1996-03) reads the root, not the boot-directory field 0x06000CCC that
   FLD's manual says needs GFS 2.10 (files moved into GH/ sat at the license screen). GH/ holds 0KRNL.BIN alone.
-- The XBAND entries come first in the root, out of ISO order: the CD block reads 254 records at a time and the
-  LOADER looked for XBAND in the first batch only (sorted, it was record 490 and never started). The game finds its
+- The online-disc entries come first in the root, out of ISO order: the CD block reads 254 records at a time and the
+  LOADER looked for XBAND/ in the first batch only (sorted, it was record 490 and never started). The game finds its
   files by name.
 
 ## The hook (GHIP.BIN tail 0x06003320-; mailbox 0x06003FF8/0x06003FFC; save and bss in the IP's security code)
@@ -330,4 +330,4 @@ access.
 - Real Saturn: not run (the v3 wire: the rig's line model only). What the SCU holds across a masked wait (one vblank-in
   and one vblank-out, delivered when the wait ends, the vblank-in first), VDP1 scaling and CD timing are measured only
   on Beetle and the MiSTer core.
-- Ten-minute idle: a relayed (two-player XBAND) game still drops its other lobby links after ten minutes.
+- Ten-minute idle: a relayed (two-player classic) game still drops its other lobby links after ten minutes.

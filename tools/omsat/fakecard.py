@@ -166,7 +166,7 @@ def online_files(folder_id: int) -> tuple[list, list, list, dict[str, bytes]]:
 # The pad: A on the root's Aether Online row (row 0) opens the popup, B two frames later closes it, again
 # every 25 frames -- a capture that shows the popup shows it at most 3 frames after it opened.
 SOAKS["ponline"] = [("", 1, 20), ("A", 1, 3), ("B", 1, 2)]
-PONLINE_BUCKETS = ("AetherOnlineGames", "XBAND & NetLink", "Online Homebrew")
+PONLINE_BUCKETS = ("AetherOnlineGames", "Classic Online", "Online Homebrew")
 
 
 def ponline_files(folder_id: int) -> tuple[list, list, dict[str, bytes]]:

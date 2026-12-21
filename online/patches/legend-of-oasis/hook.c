@@ -324,7 +324,7 @@ void (*const hook_bup_init_ptr)(long, long, unsigned short *) = hook_bup_init;
 extern unsigned long bss_start[], bss_end[], text2[], text2_end[];      /* hook.ld */
 
 /* In place of the IP's jmp to 0TH2.BIN: zero the hook's state; in a session take START's seed, the host's save (or
-   an empty one: no console reads its own), zero the RAM the switchboard and the XBAND boot left (as a cold boot), arm
+   an empty one: no console reads its own), zero the RAM the switchboard and the online-disc boot left (as a cold boot), arm
    the line, patch 0TH2.BIN's poll loops and enter the game. */
 void hook_boot(void)
 {

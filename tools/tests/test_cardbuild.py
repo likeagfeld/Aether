@@ -335,17 +335,17 @@ def test_a_folders_only_loose_game_takes_its_box_tga_first(tmp_path, monkeypatch
     _iso(card / "Racing" / "Andretti Racing" / "andretti.iso", "T-8113H", "CD-1/1", "U")
     Image.new("RGB", (60, 60), (1, 2, 3)).save(card / "Racing" / "Andretti Racing" / "BOX.TGA")
     _iso(card / "Racing" / "Andretti Racing" / "Nested Game" / "nested.iso", "GS-7103", "CD-1/1", "J")
-    _iso(card / "XBAND" / "Keriotosse" / "keriotosse.iso", "GS-9001", "CD-1/1", "JTUE")
-    Image.new("RGB", (60, 60), (4, 5, 6)).save(card / "XBAND" / "Keriotosse" / "BOX.TGA")
-    (card / "XBAND" / "Keriotosse" / "_glue").mkdir()
-    (card / "XBAND" / "Keriotosse" / "_glue" / "patch.bin").write_bytes(b"x")
+    _iso(card / "Online" / "Keriotosse" / "keriotosse.iso", "GS-9001", "CD-1/1", "JTUE")
+    Image.new("RGB", (60, 60), (4, 5, 6)).save(card / "Online" / "Keriotosse" / "BOX.TGA")
+    (card / "Online" / "Keriotosse" / "_glue").mkdir()
+    (card / "Online" / "Keriotosse" / "_glue" / "patch.bin").write_bytes(b"x")
     z = _zip_with(tmp_path, "Andretti Racing", "Keriotosse")
     monkeypatch.setattr(cardbuild, "ensure_font", lambda path, download: (None, "no font needed"))
     out = tmp_path / "o"
     cardbuild.build(card, (FIX / "tiny.games.db").read_bytes(), {}, z, None, False, out, 20261117, cheats=False)
     rows = {r.split(",")[1]: r for r in (out / "manifest.csv").read_text().splitlines()[1:] if ",0," in r}
     assert rows["T-8113H"].endswith(",user,Racing/Andretti Racing/BOX.TGA,fit+letterbox RGB555"), rows["T-8113H"]
-    assert rows["GS-9001"].endswith(",user,XBAND/Keriotosse/BOX.TGA,fit+letterbox RGB555"), rows["GS-9001"]
+    assert rows["GS-9001"].endswith(",user,Online/Keriotosse/BOX.TGA,fit+letterbox RGB555"), rows["GS-9001"]
 
 
 def test_a_box_tga_shared_by_several_loose_games_stays_a_fallback(tmp_path, monkeypatch):

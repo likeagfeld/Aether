@@ -1,4 +1,4 @@
-/* WarCraft II (USA) for two Saturns: an XBAND game library in RC2's XBLIBNET slot (0x002D0200). The glue reaches the
+/* WarCraft II (USA) for two Saturns: a game library in RC2's XBLIBNET slot (0x002D0200). The glue reaches the
  * network only through the dispatch table at lib + 0x80; each data exchange goes up as one transport slot. */
 typedef unsigned char  u8;
 typedef unsigned short u16;

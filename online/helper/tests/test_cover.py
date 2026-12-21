@@ -54,7 +54,7 @@ class Built(unittest.TestCase):
         self.cue = mkonline.disc_cue(out / "AetherOnlineGames", "SBTEST")
         self.t1 = mkonline.first_file(self.cue)
 
-    def test_the_root_names_a_zero_cover_at_the_end_of_xband_bins_old_extent(self):
+    def test_the_root_names_a_zero_cover_at_the_end_of_front_end_bins_old_extent(self):
         tr, recs = root_records(self.t1.read_bytes())
         cover = next(r for r in recs if r[1] == "COVER.BIN")
         self.assertEqual(recs[-1], cover)                       # appended: every other file keeps its id

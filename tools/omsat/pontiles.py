@@ -21,7 +21,7 @@ import zlib
 from pathlib import Path
 
 ART = Path(__file__).resolve().parents[2] / "manager" / "VibeMenuCardManager.Core" / "Online" / "Art"
-NAMES = ("aether_online", "xband", "homebrew")   # browse.h OM_BK_* order (the match is by CRC, not by place)
+NAMES = ("aether_online", "classic", "homebrew")   # browse.h OM_BK_* order (the match is by CRC, not by place)
 HERO = 160
 TILE = 64                                         # ponline.h OM_PO_ART
 

@@ -1,4 +1,4 @@
-/* Keriotosse! (Japan) for four Saturns, from the retail disc: the game logic of LikeAGFeld's Keriotosse XBAND port
+/* Keriotosse! (Japan) for four Saturns, from the retail disc: the game logic of LikeAGFeld's Keriotosse classic port
  * (K10a, with K11's GAME5 fix) with the transport replaced by lockstep (patches/common/lsnet.h), one step per hooked
  * slSynch. Offline (no START seed) it is that port's game played locally. */
 #include "keriotosse.h"
@@ -38,7 +38,7 @@ extern u32 hook_start[], image_end[];          /* hook.ld _hook_start, _image_en
 #define MCR 16
 #define BIOS_SETUINT (*(void (*volatile *)(u32, void *))0x06000300UL)
 #define VEC_VBLANK_IN 0x40u
-#define UART_VECTOR   0x5Cu     /* the A-bus vector the XBAND hand-off left set */
+#define UART_VECTOR   0x5Cu     /* the A-bus vector the front end's hand-off left set */
 
 /* ------------------------------------------------------------ state ---- */
 

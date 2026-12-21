@@ -59,7 +59,7 @@ typedef struct om_onui {
     uint8_t mv;                            /* the host's "Move to a seat": member + 1, the next A on an open seat */
     uint8_t count;                         /* OM_DL_COUNT: the start's seconds left (onglue.c from the helper's start) */
     uint8_t ret;                           /* back from a room's game, before the modem: B is "Stay offline" (onglue.c) */
-    uint8_t xband;
+    uint8_t classic;
     const char *news;                      /* the room's news on its head (ondraw.c) while news_n frames are left */
     uint16_t news_n;
 } om_onui;

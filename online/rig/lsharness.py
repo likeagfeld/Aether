@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """One console's lockstep session in Beetle, in process, for the 2-byte-pad hooks (Guardian Heroes, Fighters Megamix,
-Die Hard Arcade, Death Tank Zwei, Winter Heat, Batsugun, Battle Garegga, Guardian Force, DoDonPachi,
+Die Hard Arcade, Death Tank Zwei, Winter Heat, Battle Garegga, Guardian Force, DoDonPachi,
 Fighting Vipers, Virtua Fighter 2, Cotton Boomerang, Street Fighter Alpha, Cho Aniki: rig/chobench.py drives it):
 a --plain disc built with the HARNESS=1 hook (a RAM mailbox at 0x06002800 in place of the UART), the helper's own host
 relay and feed (helper/sbhelper.py) in place of the call. Seat 1 is this console (Beetle pad 1, scripted); the other
 seats are bots (Death Tank: --seats, 2-7).
 
-  RIG=<kit> $RIG/.venv/bin/python lsharness.py gh|mega|dh|dt|wh|bats|bgg|gf|ddp|fv|vf2|cb|sfa PLAIN.cue OUT [--delay 6] [--runs 3000] [--jitter 0.2]
+  RIG=<kit> $RIG/.venv/bin/python lsharness.py gh|mega|dh|dt|wh|bgg|gf|ddp|fv|vf2|cb|sfa PLAIN.cue OUT [--delay 6] [--runs 3000] [--jitter 0.2]
                                                                   [--window 2] [--rare] [--save FILE]
 
 --jitter: the fraction of fields the Saturn is sent nothing; --window: the helper's queue for it (a small one makes it
@@ -17,8 +17,10 @@ differs from the pad the hook took (the hook logs it, HARNESS only).
 """
 
 import argparse
+import ctypes
 import json
 import random
+import re
 import struct
 import sys
 from pathlib import Path
@@ -41,8 +43,6 @@ GAMES = {
                 save=0x002FC000),
     "wh": dict(dir="winter-heat", hook_base=0x06003640, mailbox=0x06003FF8, boot=(), mk="mkwh.py", mb=0x06003E00,
                save=0x002FC000),
-    "bats": dict(dir="batsugun", hook_base=0x06003200, mailbox=0x06003FF8, boot=("start",), mk="mkbats.py",
-                 save=0x002FC000),
     "bgg": dict(dir="battle-garegga", hook_base=0x06003200, mailbox=0x06003FF8, boot=("start",), mk="mkbgg.py",
                 save=0x002FC000),     # hook_base: the image; the body runs from 0x002FE000
     "gf": dict(dir="guardian-force", hook_base=0x06003310, mailbox=0x06003FF8, boot=("start",), mk="mkgf.py",
@@ -60,6 +60,10 @@ GAMES = {
     "cho": dict(dir="cho-aniki", hook_base=0x06003200, mailbox=0x06003FF8, boot=(), mk="mkcho.py"),
     "bc": dict(dir="blast-chamber", hook_base=0x06003480, mailbox=0x06003FF8, boot=("start",), mk="mkbc.py",
                mb=0x06001400, save=0x060FE000, late_save=True),
+    "br": dict(dir="burning-rangers", hook_base=0x06003800, mailbox=0x06003FF8, boot=("start",), mk="mkbr.py",
+               mb=0x060CFE00, late_arm=True, save=0x060FE000, late_save=True, width=4),   # mb: the top of the hook's home (its NOTES.md, Code space);
+               # late_arm: the game's CD buffer (0x06002000-0x06003FFF) takes the START mailbox before it arms;
+               # width 4: the button word, then a 3D pad's stick (lsnet LS_PADW 4)
     "oasis": dict(dir="legend-of-oasis", hook_base=0x06003000, mailbox=0x06003FF8, boot=(), mk="mkoasis.py",
                   save=0x002FF000),
 }
@@ -266,31 +270,6 @@ def rsg_lives(h):
             h.s.poke(a, b"\x02")
 
 
-BATS_PERIOD = 1500
-
-
-def bats_bits(run, seat):
-    """Batsugun, both seats by run (2-byte pad): seat 1 presses Start at the title twice, seat 2 joins with Start, and
-    both again every period (a continue or a new game); between, each ship moves its own way, fires (A, every other
-    run) and bombs (B) now and then."""
-    k = run % BATS_PERIOD
-    if (not seat and k in range(200, 204) or k in range(400, 404)) or (seat and k in range(450, 454)):
-        return 0x0800
-    if k < 500:
-        return 0
-    d = (0x1000, 0x8000, 0, 0x2000, 0x4000, 0)[((run + 97 * seat) // (20 + 7 * seat)) % 6]
-    return d | (0x0400 if (run + seat) & 1 else 0) | (0x0100 if (k + 50 * seat) % 400 < 2 else 0)
-
-
-def bats_local(run):
-    v = bats_bits(run, 0)
-    return [n for n, b in PAD_BITS.items() if v & b]
-
-
-def bats_bot(frame, seat=1):
-    return bats_bits(frame, seat)
-
-
 BGG_PERIOD = 1800
 
 
@@ -464,12 +443,123 @@ def bc_local(run):
     return [n for n, b in PAD_BITS.items() if v & b]
 
 
+def br_bot_past(now, due, own):
+    """The bot's voice bit (its line ended / passed the point) at run NOW: from DUE on, unless this console's own came
+    later (or has not come yet): then from the next multiple of BR_VOICE_Q after the console's own run."""
+    if own is not None and own < due:
+        return now >= due
+    if own is None:                 # the console's own still runs: never ahead of it
+        return False
+    return now >= (own // BR_VOICE_Q + 1) * BR_VOICE_Q
+
+
 def bc_bot(frame, seat=1):
     return bc_bits(frame, seat)
 
 
-SCRIPTS = {"bc": (bc_local, bc_bot), "dh": (dh_local, dh_bot), "dt": (dt_local, dt_bot), "wh": (wh_local, wh_bot), "rsg": (rsg_local, rsg_bot),
-           "bats": (bats_local, bats_bot), "bgg": (bgg_local, bgg_bot), "gf": (gf_local, gf_bot),
+BR_MENU = 510                   # Burning Rangers: by this run seat 1's Starts have taken the title, NEW GAME and the
+BR_PROBE = 32                   # mission's start; the first runs carry each console's seat probe (hook.c G.nonce)
+BR_VOICE_RUNS = 200             # the bot ends each voice line this many runs after the console started it
+BR_VOICE_Q = 64                 # ... or, when the console's own line ends (or passes its point) later than that, at the
+                                # next multiple of this after the console's own (a partner never ahead of either console of
+                                # a seat pair: each pair run's console ends a long line at its own CD's run, 4488 vs 4490)
+                                # still a model: two consoles' own ends that straddle a multiple split the pair by Q runs
+BR_TELEPORT = ()                # --br-teleport SEAT,RUN[;SEAT,RUN...]: that seat holds L+R for 40 runs from RUN
+BR_START = ()                   # --br-start SEAT,RUN[;SEAT,RUN...]: that seat presses Start (2 runs) at RUN (a movie skip)
+BR_PRESS = ()                   # --br-press SEAT,RUN,HEX[;...]: that seat's wire pad HEX for 2 runs at RUN
+BR_ANALOG = ()                  # --br-analog SEAT[,SEAT]: that seat plays a 3D pad in analog mode (this console's: Beetle's)
+BR_STICK = 16384                # the stick's push for a D-pad step (libretro)
+BR_STICK_BYTE = {0: 0x80, BR_STICK: 0xBF, -BR_STICK: 0x40}     # ... as Beetle's 3D pad gives it to the parser (measured)
+BR_QUIET = ()                   # --br-quiet LO:HI[,...]: both seats press nothing in those runs (but --br-press/-start)
+BR_MOVIE_END = ()               # --br-movie-end RUN[,RUN...]: the bot's movie (each in turn) is over from RUN (it sends SYNC from there until this
+                                # console has left its movie): the same partner in the A and C runs of an A/B
+
+
+def br_script(run, seat):
+    """Burning Rangers, both seats by run from the title (lockstep starts there), as (buttons, D-pad) in the wire's
+    button word: seat 1 presses Start every 50 runs until BR_MENU (the title, the menus, NEW GAME, the mission's start;
+    no Start after it: a pause); then each ranger walks its own way, jumps (A) and fires (B) now and then. Never L or R
+    (the camera turns, the teleport) except --br-teleport's hold."""
+    if any(seat == ts and tr <= run < tr + 40 for ts, tr in BR_TELEPORT):
+        return 0x0088, 0
+    if any(seat == ts and tr <= run < tr + 2 for ts, tr in BR_START):
+        return 0x0800, 0
+    for ps, pr, pv in BR_PRESS:
+        if seat == ps and pr <= run < pr + 2:
+            return pv & 0x0FFF, pv & 0xF000
+    if any(lo <= run < hi for lo, hi in BR_QUIET):
+        return 0, 0
+    if run < BR_MENU:
+        return (0x0800 if not seat and run % 50 < 2 and run >= 20 else 0), 0
+    d = (0x1000, 0x9000, 0x8000, 0, 0x2000, 0x4000, 0x5000, 0x1000)[((run + 37 * seat) // (45 + 14 * seat)) % 8]
+    return (0x0400 if (run + 11 * seat) % 37 < 3 else 0) | (0x0100 if ((run + 5 * seat) // 11) % 5 == 0 else 0), d
+
+
+def br_bits(run, seat):
+    """A seat's button word by run (br_script): an --br-analog seat walks with its stick (br_dir_stick), not its D-pad."""
+    b, d = br_script(run, seat)
+    return b if seat in BR_ANALOG else b | d
+
+
+def br_dir_stick(d):
+    """The 3D pad's stick (libretro x, y) for the D-pad bits d: right/down +BR_STICK, left/up -BR_STICK."""
+    return ((BR_STICK if d & 0x8000 else -BR_STICK if d & 0x4000 else 0),
+            (BR_STICK if d & 0x2000 else -BR_STICK if d & 0x1000 else 0))
+
+
+def br_stick(run, seat):
+    """A seat's stick on the wire by run (hook.c br_stick of the parser's bytes): an --br-analog seat's from its
+    script's D-pad (centred when it walks nowhere), 0 for a digital seat."""
+    if seat not in BR_ANALOG:
+        return 0
+    x, y = (BR_STICK_BYTE[v] for v in br_dir_stick(br_script(run, seat)[1]))
+    return (x & 0xFC) << 8 | (y & 0xFC) | 1
+
+
+def br_wide(run, seat):
+    """A seat's 4-byte pad by run: the button word, then the stick."""
+    return br_bits(run, seat) << 16 | br_stick(run, seat)
+
+
+def br_local(run):
+    v = br_bits(run, BR_SEAT)
+    return [n for n, b in PAD_BITS.items() if v & b]
+
+
+def br_bot(frame, seat=1):
+    return br_wide(frame, seat)
+
+
+BR_SEAT = 0                     # --as-seat: the seat this console plays (the bot takes the other)
+BR_TRACE = None                 # --br-trace LO:HI: print the bundles of those frames
+# --plant stub: 0x152 longs at 0x06002800 summing to OM_IGR_SEAL 0xFFFFFFA5, and at 0x060003C0 a guard that sums them as
+# menu/launcher/igrguard.c does, stores the sum at 0x060003FC and "STUB" (sealed: the stub's path) or "SRES" (its SYSRES
+# fallback) at 0x060003F8, then spins
+IGR_HOME = b"".join(struct.pack(">I", (0x49470000 + i * 0x01010101) & 0xFFFFFFFF) for i in range(0x151))
+IGR_HOME += struct.pack(">I", (0xFFFFFFA5 - sum(struct.unpack(">337I", IGR_HOME))) & 0xFFFFFFFF)
+
+
+def igr_seal(img):
+    """menu/launcher/igrcheck.c om_igr_seal: the image's last long makes its 0x152 longs sum to 0xFFFFFFA5."""
+    w = list(struct.unpack(">338I", img[:0x548]))
+    w[-1] = (0xFFFFFFA5 - sum(w[:-1])) & 0xFFFFFFFF
+    return struct.pack(">338I", *w)
+
+
+IGR_CHECK = bytes.fromhex("d108930de000621643108ffc302cd1061101d20688a58900d2052122affe000901520009"
+                          "06002800060003f85354554253524553")   # no PC-relative load in a delay slot (Beetle reads the wrong word)
+CANARY = None                   # --canary LO:HI: laid at seed() (the IP with the hook in RAM), read back at the end
+
+
+def canary_pattern(lo, hi):
+    return b"".join(struct.pack(">I", ((a * 0x9E3779B1) ^ 0x5AC3) & 0xFFFFFFFF) for a in range(lo, hi, 4))
+
+
+PLANT = None                    # --plant lite|guard: what sits at 0x060003C0 before the hook boots (the three launches)
+LITE_STUB = bytes.fromhex("d10c411ee603c463c8018bfcc461c8208901e040c001c463c8018ffce001c063"
+                          "e00dc01fe340432843108bfd46108bea000b000920100000")    # sb/igrkeep.c igr_lite_stub, 56 B
+SCRIPTS = {"br": (br_local, br_bot), "bc": (bc_local, bc_bot), "dh": (dh_local, dh_bot), "dt": (dt_local, dt_bot), "wh": (wh_local, wh_bot), "rsg": (rsg_local, rsg_bot),
+           "bgg": (bgg_local, bgg_bot), "gf": (gf_local, gf_bot),
            "ddp": (ddp_local, ddp_bot), "cb": (cb_local, cb_bot), "sfa": (sfa_local, sfa_bot)}
 SCRIPTED_ONLY = {"gh": (gh_local, gh_bot)}     # only with --scripted: the game's other runs keep the default walk
 # Die Hard's game state for an A/B: its data and objects, and the malloc heap. DH_NOISE is each console's own timing,
@@ -499,11 +589,6 @@ RSG_LOGIC = ((0x06003000, 0x06100000), (0x00200000, 0x00300000))
 RSG_NOISE = ((0x06003C40, 0x06004000), (0x0601AE18, 0x0601AE1C), (0x0601AE40, 0x0601AE58), (0x0601D560, 0x0601D564), (0x0601D920, 0x0601D9A0), (0x060162F4, 0x06016300), (0x06018410, 0x06018414), (0x06076714, 0x0607693C), (0x0601CDD0, 0x0601CDD4), (0x0601D54C, 0x0601D550), (0x06041988, 0x0604198C),
              (0x06041994, 0x06041998), (0x060FE000, 0x060FFC00), (0x060FFC20, 0x060FFC24), (0x060FFC34, 0x060FFC38), (0x060FFCB0, 0x060FFCD0), (0x060C0000, 0x060FE000),
              (0x002FC000, 0x002FC778), (0x060B9000, 0x060C0000), (0x06042264, 0x0604226C), (0x060FFF90, 0x060FFFA0))
-# Batsugun: the emulated arcade work RAM (below the GFS directory table at 0x060B7000) and the shell's variables.
-# BATS_NOISE is each console's own timing: the SCU mask copy and DMA-end flags, the vblank wait's armed flag, CD-DA
-# and sound state, the VDP1 mode copies.
-BATS_LOGIC = ((0x060B0000, 0x060B7000), (0x06020B90, 0x06020E00))
-BATS_NOISE = ((0x06020B9C, 0x06020BA8), (0x06020BC8, 0x06020BCC), (0x06020C68, 0x06020C84))
 # Battle Garegga: the 68000 register file and arcade work RAM, the shell's variables (the random pool among them) and
 # the save image. BGG_NOISE is each console's own timing: the SCU mask copy and DMA-end flags, the vblank wait's armed
 # flag and spin count, GFS's work area, the CD-DA step's countdowns and the VDP1 mode copies.
@@ -536,11 +621,197 @@ BC_NOISE = ((0x0600C5C8, 0x0600C5F0), (0x0600C7DC, 0x0600C9F4), (0x060576A4, 0x0
             (0x0606AAB0, 0x0606AAB8), (0x06044590, 0x060445A0), (0x060576B0, 0x060576D0), (0x0605A818, 0x0605A81C),
             (0x0606A79C, 0x0606A7A0), (0x0606A7CC, 0x0606A7D0), (0x0606AECC, 0x0606AFBC), (0x0606B7F4, 0x0606B7FC),
             (0x0021AEA0, 0x0021AEA2), (0x0021DB38, 0x0021DB3C))
-LOGIC = {"bc": (BC_LOGIC, BC_NOISE), "dh": (DH_LOGIC, DH_NOISE), "dt": (DT_LOGIC, DT_NOISE), "wh": (WH_LOGIC, WH_NOISE), "gh": (GH_LOGIC, ()),
-         "rsg": (RSG_LOGIC, RSG_NOISE), "bats": (BATS_LOGIC, BATS_NOISE), "bgg": (BGG_LOGIC, BGG_NOISE),
+# Burning Rangers: 0.BIN, its data and the work RAM above it (not the hook's home), low RAM. BR_NOISE: see its NOTES.md.
+BR_LOGIC = ((0x06004000, 0x060D0000), (0x060D3800, 0x06100000), (0x00200000, 0x00300000))
+BR_NOISE = (   # its NOTES.md, Desync audit: each range's writer and why no step reads it
+    (0x06000000, 0x06002000),   # BIOS work and the stack
+    (0x06008D6C, 0x06009200),   # the matrix stack: the view matrix the local camera leaves (hook_cam)
+    (0x06013B80, 0x06014C00),   # the drawing's matrix copies and the drawing code that patches its own instructions
+                                # for the view (0x06013C78, 0x06014946: literals 0x06013FC0, 0x06014920, 0x06014A34)
+    (0x06032E54, 0x06032E60),   # the camera's map cell (0x06037690 from GBR+0xB0-0xB8): which map blocks are drawn
+    (0x06009CA0, 0x06009EA0),   # the lit vertices' shades (0x06009F5C from GBR+0x94's view matrix, 0x06009FCC; literals
+                                # 0x0600A004 (the writer's two loads) and 0x06033D20/0x060346F4/0x060347FC, the model
+                                # draws' reads; the next literal 0x06009EA0): seat pair y0/y1, runs 3000-4000
+    (0x00249C86, 0x00249C87),   # node 0x060DB420's (handler 0x06039F98) shading table, freed and no longer pointed
+    (0x00249CA1, 0x00249CA2),   # at (br_dyn_noise misses it), rewritten from each console's view by its owner's draw
+    (0x0024BA86, 0x0024BA87),   # only: table 0x00249BD4 at the mission's first load, 0x0024B9D4 after the game over's
+    (0x0024BAA1, 0x0024BAA2),   # reload (NOTES.md, Mission 1's end: seat pair m1c/m1d; y0/y1 runs 1520-3500)
+    (0x06009A80, 0x06009B80),   # the projection's scratch (to 0x06009B7F: write watch w13c, PC 0x06009F14): 0x060099C4 (the camera's angles) and the vertex transforms
+                                # 0x06009EA0/0x06009F5C (GBR+0x94's matrix) write it, the model draws read it
+                                # (0x060314F8, 0x06033C94, 0x060346F8, 0x0603477C)
+    (0x0600F17C, 0x0600F57C),   # the sound slots (0x200 words, cleared by 0x0600F57C): 0x0600F6CE's volume is the
+                                # distance to the local camera (0x0600F782); none of its 98 calls reads the result
+    (0x06033C14, 0x06033C40),   # the model draw's scratch: 0x06033C20 = the drawn object's +0x40 (0x060341E0),
+                                # read by 0x060336B8/0x0603440C; 0x06033C14/34/3C by 0x06033660/0x060337A4/0x06033954
+    (0x0603491C, 0x06034950),   # the map draw's view matrix (0x060348CC copies 12 longs from GBR+0x94's matrix; read
+                                # by 0x06037690 only) and the bucket walk's scratch (0x060349xx: the map's drawing)
+    (0x06035000, 0x06036100),   # the drawing's shade table
+    (0x06036100, 0x0603634C),   # the rest of the map's cell grid 0x0603574C (0x40 bytes a row): 0x06037690 clears and
+                                # fills it each frame from the local camera; read by 0x060349F0 and 0x06035644 (whose
+                                # one call, in the drawing's 0x06014CC6, takes only its T flag)
+    (0x0605B000, 0x0605BD30),   # the CD and stream library's work and sector buffer (not the clock's copy at
+    (0x0605BD40, 0x0605F000),   # 0x0605BD30: the hook makes it the session's)
+    (0x0606A000, 0x0606C200),   # the sound driver's state
+    (0x060AA000, 0x060AC000),   # the drawing's double-buffered lists (0x06011E14: literals 0x06011EA4-0x06012230)
+    (0x060A5000, 0x060AA000),   # gouraud/colour tables, as below
+    (0x060B0000, 0x060C7000),   # gouraud/colour tables (RGB555 words, bit 15 set) written through computed pointers:
+                                # differ with timing, never with the seat (writer not identified: NOTES.md)
+    (0x060F8510, 0x060F8520),   # the checkpoint record's camera part (0x060232C8 from *0x060FB09C; restored only into
+                                # the camera object, 0x060233E0, where each camera keeps its own motion)
+    (0x060C7000, 0x060C9000),   # the drawing's command lists 0x060C7000/0x060C8000 (0x06011E14, 0x0601207C)
+    (0x060CB700, 0x060D0000),   # the map's polygon pool (0x06037690, rebuilt each frame from the local camera; read
+                                # only by the bucket walks to VDP1, 0x06034A3C, 0x06035184), capped by the hook
+    (0x060E2000, 0x060F3000),   # VBlank-In's and the drawing's buffers
+    (0x060F8000, 0x060F8010),
+    (0x060F9000, 0x060FA000),
+    (0x060FE8C0, 0x060FE900),   # a stack's top (the drawing's return addresses and saved registers at a held run;
+                                # lowest byte used 0x060FE8F8 over 75 dumps; no literal into 0x060FE000-0x060FE8FF)
+    (0x060FE900, 0x060FEF00),   # the sound commands (positions from the local camera) and their queue
+    (0x060FEFC2, 0x060FEFE6),   # the parser's raw pad words (this console's pads; the session's go to 0x060FEF92)
+    (0x060FEF62, 0x060FEF7A),   # ... and its other tables of this console's pads (a 3D pad's: the inverted word, the
+    (0x060FF06A, 0x060FF076),   # stick's third byte, each port's type): written by the parser 0x060071CC and the pad
+    (0x060FF08E, 0x060FF090),   # init 0x06006F94 only, read by the parser only (0 literals in the 15 overlays)
+    (0x060FFC03, 0x060FFC04),   # the frame countdown (each console's pacing)
+    (0x060FFC22, 0x060FFC24),   # VBlank-Out's field byte
+    (0x060FFC26, 0x060FFC27),   # the map draw's zone index (the slave's 0x060349F0 from P1's position, PC 0x06034A60):
+    (0x06034C93, 0x06034C95),   # and its zone pair (PC 0x06034A58/5C); on a slowed console the slave's first draw after a
+                                # load can run before the round's set-up (A/B runs 1573, 3468); 0 loads of GBR+0x26 over
+                                # runs 1560-3479 (read watch tbA/tbB; its one static reader 0x060250C8 never ran)
+    (0x06026514, 0x0602651C),   # the results camera's stream clock (camera mode 0x06023F08: 0x0604BEA6's CD stream position,
+                                # each console's own) and its last value; read only by 0x06023F10 and the camera's cue walk
+                                # 0x06024028 (the camera object and statics): read watch tcA/tcB/tcC, runs 2360-2439
+    (0x060FFC2E, 0x060FFC30),   # the camera's (hook_cam keeps it per seat)
+    (0x060FFC41, 0x060FFC42),   # VBlank's "drawing handed to VDP1" flag (set 0x0600667C, cleared 0x06006BBE; read only
+                                # in the interrupt handlers, 0x06006638 and 0x06006AD0)
+    (0x060FFC44, 0x060FFC47),   # the sound queue's indices
+    (0x060FFC6C, 0x060FFC70),   # the slave's four draw-job flags (GBR+0x6C-0x6F): a model draw (0x0601241A, 0x06013E66)
+                                # posts a job (0x06006F30: 0xFF) or draws itself when all four are busy; the slave's loop
+                                # (0x06006E38) draws it and clears the flag when it gets to it. Read watch pr0/pr1 (runs
+                                # 3600-4799): loaded only there; A/B run 3683 one flag 0xFF vs 0, equal the next run
+    (0x060FFD74, 0x060FFD78),   # the hook's view copies of this console's camera (VIEW_C0, VIEW_C4, VIEW_B0: read
+    (0x060FFDC4, 0x060FFDC8),   # only by the view readers patched to them, hook.c sess16)
+    (0x060FFF64, 0x060FFF70),
+    (0x060FFC54, 0x060FFC58),
+    (0x060FFC72, 0x060FFC84),   # the drawing's buffer pointers
+    (0x060FFC84, 0x060FFC88),   # the drawing's counters (GBR+0x84/0x86: 0x0601327E, 0x060136B0, 0x060138A2, 0x06014CC6)
+    (0x060FFC93, 0x060FFC94),
+    (0x060FFD50, 0x060FFD58),   # the sky's scroll (GBR+0x150/0x154: written by the camera-following object 0x060102F0)
+    (0x060FFEEC, 0x060FFEF8),   # the drawing's state (GBR+0x2EC-0x2F7: 0x060136B0, 0x060138A2, 0x06014CC6)
+    (0x060FFCB0, 0x060FFCBE),   # the camera block (this console's camera)
+    (0x060FFCC0, 0x060FFCD8),
+    (0x060FFECC, 0x060FFED0),   # the view-dependent accumulator
+    (0x060FFF28, 0x060FFF30),   # the drawing's list pointers (GBR+0x328-0x32F: VBlank-Out, 0x06011E14-0x06012600)
+    (0x060AD000, 0x060AD800),   # the BIOS BUP library's work (BUP_Init's, 3 literals; the next user 0x060AD800): the
+                                # host's own write-back of the session's save runs there, read by the BIOS's BUP only
+    (0x060F8806, 0x060F8808),   # the session's save's "own" (lssave.h): the host's 1, read only by ls_bup's write-back
+)
+
+def br_dyn_noise(rd):
+    """Burning Rangers' noise that moves (rd(addr, n) -> bytes): the camera object (its +0x00-0x4F, hook_cam's per-seat
+    copy), the sky (0x060102F0: its +0x18-0x3B follow the camera object, +0x18 its angle), the camera's statics."""
+    out = []
+    for node in range(0x060D3800, 0x060E7300, 0x10):
+        hd = int.from_bytes(rd(node + 12, 4), "big")
+        if hd == 0x060102F0:
+            out.append((node + 0x10 + 0x18, node + 0x10 + 0x3C))
+        elif hd == 0xFFFFFFFF and all(0x060D3800 <= v < 0x060E7300 or 0x060FFF00 <= v < 0x06100000
+                                      for v in (int.from_bytes(rd(node + k, 4), "big") for k in (0, 4))):
+            out.append((node + 0x10 + 0x18, node + 0x10 + 0x3C))    # ... and a freed node's stale copy of it until a
+            # new owner's init (the sky freed at a round change: chain pair d5a/d5b run 8483, node 0x060D8D20, rewritten
+            # by the next owner at 8484)
+    cam = int.from_bytes(rd(0x060FB09C, 4), "big")
+    if 0x06000000 <= cam < 0x06100000:
+        out.append((cam, cam + 0x50))
+    for lo, n in ((0x0602370C, 0x14), (0x060237AC, 0x0C), (0x060237B8, 0x10), (0x06023CC8, 0x18), (0x060245B8, 0x14),
+                  (0x06026420, 0x14), (0x060264D8, 0x10), (0x060FB0C8, 0x18)):   # hook.c cam_spans
+        out.append((lo, lo + n))
+    # The models' shading tables in low RAM: each drawn object's at its +0x40 (body; node+0x50: 0x060341E0 makes it
+    # the low-RAM allocator 0x00200004 for the draw), rewritten whole at each draw from the view's lighting
+    # (0x06034696/0x060346C8/0x06034804, the projection's 0x06009AA0) and read only by that draw; so is the allocator's
+    # free space above its top (a destroyed object's stale table: a new owner's draw rewrites it before reading it).
+    # Measured with the write watch (probe/beetle-watch.patch): every store into 0x0024CE44-0x0024F944 over round 01.
+    tabs = set()
+    for node in range(0x060D3800, 0x060E7300, 0x10):
+        nx, pv, hd = (int.from_bytes(rd(node + k, 4), "big") for k in (0, 4, 12))
+        linked = all(0x060D3800 <= v < 0x060E7300 or 0x060FFF00 <= v < 0x06100000 for v in (nx, pv))  # a node (its
+        live = linked and 0x06004000 <= hd < 0x060A0000     # links: nodes or the list heads 0x060FFFxx), not other data
+        # whose +12 reads -1 on one console only (p13c/d run 4096: 0x060E42A0, view data, gave B a table A lacked)
+        if live or (linked and hd == 0xFFFFFFFF):   # ... or a freed node's (handler -1) stale table, read by no one until a
+            t = int.from_bytes(rd(node + 0x50, 4), "big")   # new owner's draw rewrites it (Mission 1, run m1c 1050)
+            if 0x00240000 <= t < 0x00300000:
+                tabs.add(t)
+    top = int.from_bytes(rd(0x00200004, 4), "big")
+    tabs = sorted(tabs)
+    for i, t in enumerate(tabs):
+        out.append((t, min(t + 0x800, tabs[i + 1] if i + 1 < len(tabs) else t + 0x800)))
+    if 0x00240000 <= top < 0x00300000:
+        out.append((top, min(top + 0x2000, 0x00300000)))
+    # The opening movie's leftovers (MOV.BIN at 0x06078000: its Cinepak frames 0x80RRGGBB from 0x060819C8-0x06081C94,
+    # PR 0x06080CA8, its decoder state 0x060810E4/0x06080040, its stream sectors by SH-2 DMA) from each console's own boot
+    # (before arming: a slowed console decodes fewer frames); untouched while the title program PRGTTL is resident until
+    # the first round load: 0 loads from them over runs 1-853 and 2700-3465 (read watch tpA/tpB).
+    if rd(0x06078000, 8) == bytes.fromhex("06078040060780fc"):
+        out += [(0x06082290, 0x06082E60), (0x06084180, 0x06087210), (0x0608D020, 0x060A5000), (0x060AC000, 0x060AD000),
+                (0x060AD800, 0x060B0000), (0x060C9000, 0x060C9024)]
+        # ... and the movie task's wait count (its node +0x10, handler 0x060782C0, PC 0x060782D4, counted by each console's
+        # own timing), left in its node after the movie until the title frees it (0x0600E95C): 0 loads after the movie
+        # (read watch td2A/td2B, runs 2728-2765)
+        for node in range(0x060D3800, 0x060E7300, 0x10):
+            if int.from_bytes(rd(node + 12, 4), "big") == 0x060782C0:
+                out.append((node + 0x10, node + 0x12))
+    if rd(0x06078000, 8) == bytes.fromhex("060780044f22d045"):   # the staff credits' PRGSTF after the ending movie:
+        out.append((0x06082290, 0x06082E60))    # MOV's decoder state as the ending movie left it on each console (its
+        # 0x06082290 read only by MOV itself, PC 0x06080024: 0 loads of 0x06082290-0x06082E5F over the credits, runs
+        # 13600-27658 of chain pair c6a/c6b, the first at 27659 in the next opening movie)
+    # Mission 3's star field (PRG31, handler 0x0607AFA4): its +0x30/+0x34 are rewritten every frame from the sky's
+    # scroll (GBR+0x150/0x154, this console's camera) and read only by its draw 0x0601327E (write watch w13b); a freed
+    # star's node (handler -1, its +0x2C still the star's sprite list 0x0604ECD2) keeps them until a new owner's init.
+    star = rd(0x0607AFB6, 4) == bytes.fromhex("c654581f")
+    for node in range(0x060D3800, 0x060E7300, 0x10):
+        hd = int.from_bytes(rd(node + 12, 4), "big")
+        linked = all(0x060D3800 <= v < 0x060E7300 or 0x060FFF00 <= v < 0x06100000
+                     for v in (int.from_bytes(rd(node + k, 4), "big") for k in (0, 4)))
+        if linked and ((star and hd == 0x0607AFA4) or (hd == 0xFFFFFFFF and rd(node + 0x2C + 0x10, 4) == bytes.fromhex("0604ecd2"))):
+            out.append((node + 0x10 + 0x30, node + 0x10 + 0x38))
+    return out
+
+
+LOGIC = {"br": (BR_LOGIC, BR_NOISE), "bc": (BC_LOGIC, BC_NOISE), "dh": (DH_LOGIC, DH_NOISE), "dt": (DT_LOGIC, DT_NOISE), "wh": (WH_LOGIC, WH_NOISE), "gh": (GH_LOGIC, ()),
+         "rsg": (RSG_LOGIC, RSG_NOISE), "bgg": (BGG_LOGIC, BGG_NOISE),
          "gf": (GF_LOGIC, GF_NOISE), "ddp": (DDP_LOGIC, DDP_NOISE),
          "cb": (CB_LOGIC, CB_NOISE), "sfa": (SFA_LOGIC, SFA_NOISE)}
-HELD_FIX = {"rsg": rsg_lives}
+BR_ROUNDS = {}                  # --br-rounds RUN:ROUND,...: Burning Rangers' round advance taken at those runs (in play)
+
+
+BR_POKES = {}                   # --br-poke RUN:ADDR:HEX,...: bytes written at that held run (crystal counts)
+BR_HURT = {}                    # --br-hurt RUN:SEAT,...: the hook's test hit (HARNESS: MB+0x170 = seat + 1)
+
+
+def br_addr(h, a):
+    """A poke address: HEX, P1/P2 (that player's object), or [EXPR] (the long at EXPR), each with an optional +OFF or
+    -OFF (hex): [060FB094]-4 is the boss object's handler slot, [[060FB094]]+2 a byte of its first pointer's block."""
+    a = a.replace("P1", "[060FB064]").replace("P2", "[060FB068]")
+    m = re.fullmatch(r"(.*?)([+-][0-9A-Fa-f]+)?", a)
+    base, off = m.group(1), int(m.group(2), 16) if m.group(2) else 0
+    if base.startswith("[") and base.endswith("]"):
+        return int.from_bytes(h.s.peek(br_addr(h, base[1:-1]), 4), "big") + off
+    return int(base, 16) + off
+
+
+def br_rounds(h):
+    """At a held step, the same run on every console: in play (scene 7), the game's own round advance to that round;
+    the test pokes and hits."""
+    r = h.state()["run"]
+    for a, v in BR_POKES.get(r, ()):
+        h.s.poke(br_addr(h, a), v)
+    if r in BR_HURT:
+        h.s.poke(MB + 0x170, bytes([BR_HURT[r] + 1]))
+    if r in BR_ROUNDS and h.s.peek(0x060FFC00, 1)[0] == 7:
+        h.s.poke(0x060FFC15, bytes([BR_ROUNDS[r]]))
+        h.s.poke(0x060FFC00, b"")
+
+
+HELD_FIX = {"rsg": rsg_lives, "br": br_rounds}
 PAD_BITS = {"right": 0x8000, "left": 0x4000, "down": 0x2000, "up": 0x1000, "start": 0x0800, "a": 0x0400,
             "c": 0x0200, "b": 0x0100, "r": 0x0080, "x": 0x0040, "y": 0x0020, "z": 0x0010, "l": 0x0008}
 
@@ -575,9 +846,10 @@ class Harness:
         self.fields = 0
         self.sub = 0.0                  # seconds into the field: the helper's pump wakes within it (pump)
         self.ring_max = 0               # the most bytes the rx ring held for the hook
-        self.relay = sb.LsRelay(seats, delay, clock=lambda: 0.0, width=2)
+        self.width = self.g.get("width", 2)        # bytes per pad (lsnet LS_PADW)
+        self.relay = sb.LsRelay(seats, delay, clock=lambda: 0.0, width=self.width)
         self.relay.consoles = {0}
-        self.feed = sb.LsFeed(0, seats, delay, clock=lambda: self.fields * sb.LS_FIELD_S + self.sub, width=2)
+        self.feed = sb.LsFeed(0, seats, delay, clock=lambda: self.fields * sb.LS_FIELD_S + self.sub, width=self.width)
         if window:
             self.feed.queue = self.feed.queue_v2 = window
         if rare:
@@ -594,7 +866,10 @@ class Harness:
         self.taken = {}             # run -> the pad the hook took (its log)
         self.rebuilt = {}           # run -> the pad the helper rebuilt from the packets
         self.last_run = 0
-        self.up = sb.LsUpParser(2)
+        self.up = sb.LsUpParser(self.width)
+        self.up_bytes = self.down_bytes = 0     # the line's bytes each way (up: the hook's, down: the helper's)
+        self.stick_up = self.stick_match = 0    # runs whose up pad had a stick; ... equal to the script's (by run)
+        self.stick_runs = []
         self.stall_run, self.wait_ends = None, 0     # wait_ends: a packet for the run just waited on, without STALL
         self.snap = None                # every run's work RAM hashed while the hook holds
         self.dump_at = set()            # runs whose whole work RAM is written beside the screenshots
@@ -602,6 +877,10 @@ class Harness:
         self.hold_at, self.held = set(), {}
         self.late_save = None           # a save the plain boot's BIOS first-read call would clear: kept until hook_boot
         self.mortal = False             # HELD_FIX's lives hold off: game over and continue
+        self.as_seat = 0                # the seat this console's pad plays (--as-seat)
+        self.br_voice, self.br_voice_at = 1, -10000     # Burning Rangers: the console's voice bits, its line's start
+        self.br_own_end = self.br_own_pos = None        # ... and when this console's own line ended / passed its point
+        self.watch = None
 
     def u32(self, a):
         return int.from_bytes(self.s.peek(a, 4), "big")
@@ -615,10 +894,24 @@ class Harness:
         if self.seeded or self.s.peek(self.g["hook_base"], 16) != self.hook[:16]:
             return
         mb = self.g["mailbox"]
-        self.s.poke(mb, (0x1234567).to_bytes(4, "big") + sb.ls_start_seed(self.seats, 2).to_bytes(4, "big"))
+        self.s.poke(mb, (0x1234567).to_bytes(4, "big") + sb.ls_start_seed(self.seats, self.width).to_bytes(4, "big"))
         if save:
             self.s.poke(SAVE_ADDR, save)
             self.late_save = save if self.g.get("late_save") else None
+        if PLANT == "lite":             # sb/igrkeep.c igr_lite_mark: no Aether guard, the switchboard's mark and stub
+            self.s.poke(0x060003C0, struct.pack(">II", 0x4C495445, 0xB3B6ABBA) + LITE_STUB)
+        elif PLANT == "guard":          # an Aether guard stand-in: SYS_EXECDMP's cell at it; it marks GUAR and stops
+            self.s.poke(0x060003C0, bytes.fromhex("d103d0042102affe0009000900000000") +
+                        struct.pack(">II", 0x060003F8, 0x47554152))
+            self.s.poke(0x0600026C, struct.pack(">I", 0x060003C0))
+        elif PLANT == "stub":           # Aether's sealed stub home (menu/launcher/igr.h) and a guard that checks the seal as
+            self.s.poke(0x06002800, IGR_HOME)   # igrguard.c does; it marks STUB (sealed) or SRES (its SYSRES fallback)
+            self.s.poke(0x060003C0, IGR_CHECK)
+            self.s.poke(0x0600026C, struct.pack(">I", 0x060003C0))
+            print("stub planted at field %d" % self.fields, flush=True)
+        if CANARY:                      # --canary: an address pattern from here to the end (canary_pattern)
+            self.s.poke(CANARY[0], canary_pattern(*CANARY))
+            print("canary laid at field %d" % self.fields, flush=True)
         self.s.poke(MB, bytes(0x152))
         if self.game == "wh":
             self.s.poke(MB + 0x1F0, bytes(4))     # hook.c: the phase test's late-step spin (rig/whphase.py)
@@ -641,25 +934,67 @@ class Harness:
         while self.tx != head:
             data += self.s.peek(MB + 0x90 + self.tx, 1)
             self.tx = (self.tx + 1) & 0x3F
+        self.up_bytes += len(data)
         for fr8, _, info, _ in self.up.feed(data):
             if info & sb.LS_STALL:
                 self.stall_run = fr8
             elif fr8 == self.stall_run:
                 self.wait_ends += 1
                 self.stall_run = None
+        sync, absent = sb.LS_SYNC[self.width], sb.LS_ABSENT[self.width]
+        sh = 16 if self.width == 4 else 0           # the button word's place in a pad
         for frame, pad in self.feed.feed(data):
             self.rebuilt[frame - self.feed.delay] = pad
-            self.relay.put(0, frame, self.local(frame - self.feed.delay) if self.local and pad != 0xFFFF else pad)
+            me = self.as_seat
+            probe = self.game == "br" and frame - self.feed.delay < BR_PROBE     # the console's own probe goes up
+            voice = 0
+            if self.game == "br" and pad < absent and not probe:
+                voice = pad >> sh & 7               # the hook's voice bits ride the spare bits: kept under a script
+                if sh and pad & 0xFFFF:             # the console's own stick went up (its 3D pad, analog)
+                    self.stick_up += 1
+                    if len(self.stick_runs) < 12:   # which runs, and the pads the script gives both seats there
+                        r = frame - self.feed.delay
+                        self.stick_runs.append(["%d" % r, "%08x" % pad] + ["%08x" % br_wide(r, k) for k in (0, 1)])
+                    self.stick_match += (pad & 0xFFFF) == br_stick(frame - self.feed.delay, me)
+                if (voice ^ self.br_voice) & 2:
+                    self.br_voice_at = frame        # a new line: the bot (a slower partner) ends it BR_VOICE_RUNS on
+                    self.br_own_end = self.br_own_pos = None
+                if voice & 1 and self.br_own_end is None:
+                    self.br_own_end = frame
+                if voice & 4 and self.br_own_pos is None:
+                    self.br_own_pos = frame
+                self.br_voice = voice
+            self.relay.put(me, frame, self.local(frame - self.feed.delay) | voice << sh if self.local and pad != sync
+                           and not probe else pad)
             while self.bot_next <= frame:
-                for seat in range(1, self.seats):
-                    if self.game == "bc" and pad == 0xFFFF and self.bot_next == frame:
-                        self.relay.put(seat, frame, 0xFFFF)     # Blast Chamber: their movies end with this one's
-                        continue
-                    self.relay.put(seat, self.bot_next, self.bot(self.bot_next) if seat == 1 and self.seats == 2
-                                   else self.bot(self.bot_next, seat))
+                for seat in (s for s in range(self.seats) if s != me):
+                    if self.game == "br" and BR_MOVIE_END:
+                        k = getattr(self, "br_movie_k", 0)
+                        if pad == sync:
+                            self.br_synced = True
+                        elif getattr(self, "br_synced", False):
+                            self.br_synced = False          # this console has left its movie: the next one's end
+                            self.br_movie_k = k = k + 1
+                        if k < len(BR_MOVIE_END) and self.bot_next >= BR_MOVIE_END[k]:
+                            self.relay.put(seat, self.bot_next, sync)       # the partner's movie is over
+                            continue
+                        if k >= len(BR_MOVIE_END) and pad == sync and self.bot_next == frame:
+                            self.relay.put(seat, frame, sync)       # past the listed ends: it ends with this one's
+                            continue
+                    elif self.game in ("bc", "br") and pad == sync and self.bot_next == frame:
+                        self.relay.put(seat, frame, sync)       # Blast Chamber, Burning Rangers: their movies end
+                        continue                                # with this one's
+                    at = self.bot_next - (self.feed.delay if self.game == "br" else 0)   # br: by run, as the local
+                    v = self.bot(at) if seat == 1 and self.seats == 2 else self.bot(at, seat)
+                    if self.game == "br" and at >= BR_PROBE:
+                        v |= (self.br_voice & 2 | (1 if br_bot_past(self.bot_next, self.br_voice_at + BR_VOICE_RUNS,
+                                                                    self.br_own_end) else 0) |                             (4 if br_bot_past(self.bot_next, self.br_voice_at + BR_VOICE_RUNS // 2, self.br_own_pos) else 0)) << sh
+                    self.relay.put(seat, self.bot_next, v)
                 self.bot_next += 1
         for f in self.relay.emit():
             self.feed.add(f, self.relay.bundles[f])
+            if BR_TRACE and BR_TRACE[0] <= f < BR_TRACE[1]:     # --br-trace LO:HI: each bundle in that window
+                print("bundle %d %s" % (f, self.relay.bundles[f]), flush=True)
         if self.jitter and self.rng.random() < self.jitter:
             return st
         f = self.feed
@@ -676,6 +1011,7 @@ class Harness:
         return st
 
     def send(self, out):
+        self.down_bytes += len(out)
         rh, rt = self.s.peek(MB, 2)
         room = (rt - rh - 1) & 0x7F
         assert len(out) <= room, "rx ring full"
@@ -686,11 +1022,18 @@ class Harness:
         self.ring_max = max(self.ring_max, (rh - rt) & 0x7F)
 
     def logic_hash(self):
-        """The game's state at a held step: its LOGIC ranges of work RAM, its NOISE bytes zeroed."""
+        """The game's state at a held step: its LOGIC ranges of work RAM, its NOISE bytes zeroed. Beetle holds work RAM
+        as byte-swapped 16-bit words: the hash takes it in the guest's order, so an odd noise bound masks its byte."""
         import hashlib
-        ram = C_ram(self.s)
+        raw = C_ram(self.s)
+        ram = bytearray(len(raw))
+        ram[0::2], ram[1::2] = raw[1::2], raw[0::2]
         h = hashlib.blake2b(digest_size=8)
         logic, noise = LOGIC[self.game]
+        if self.game == "br":
+            def at(x):
+                return 0x100000 + x - 0x06000000 if x >= 0x06000000 else x - 0x00200000
+            noise = tuple(noise) + tuple(br_dyn_noise(lambda x, n: bytes(ram[at(x):at(x) + n])))
         for lo, hi in logic:
             base = 0x100000 - 0x06000000 if lo >= 0x06000000 else -0x00200000
             b = bytearray(ram[lo + base:hi + base])
@@ -782,6 +1125,7 @@ def main():
     ap.add_argument("--snap", help="write every run's work RAM hashes here (HARNESS hooks that hold, e.g. dh)")
     ap.add_argument("--logic", action="store_true", help="each held step's DH_LOGIC hash, in the summary")
     ap.add_argument("--dump-at", type=int, action="append", default=[], help="with --snap or --logic: work RAM at this run")
+    ap.add_argument("--state-at", type=int, action="append", default=[], help="Beetle's savestate at this run (stateRUN.state)")
     ap.add_argument("--scripted", action="store_true", help="seat 1 plays the script by run, not the console's pad")
     ap.add_argument("--idle", action="store_true", help="no seat presses anything (not even a game's script)")
     ap.add_argument("--boot-every", type=int, default=120, help="fields between boot presses (each console's own boot)")
@@ -805,14 +1149,46 @@ def main():
     ap.add_argument("--mortal", action="store_true", help="no HELD_FIX (Radiant Silvergun's lives hold): a game over")
     ap.add_argument("--hold-at", type=int, action="append", default=[], help="hash the game's state held at this run "
                     "only (HARNESS hooks that hold), in the summary's held")
+    ap.add_argument("--as-seat", type=int, default=0, help="the seat this console plays (Burning Rangers: 0 or 1)")
+    ap.add_argument("--watch", type=lambda v: int(v, 16), help="ADDR: print the run whenever this byte changes")
+    ap.add_argument("--watch-write", help="LO:HI (hex): every SH-2 store into [LO, HI) with its PC, from RUN_FROM on "
+                    "(a Beetle core built with patches/burning-rangers/probe/beetle-watch.patch), to OUT/watch.json")
+    ap.add_argument("--watch-read", help="LO:HI (hex): every SH-2 data load from [LO, HI) (a core with the read watch, "
+                    "probe/beetle-watch.patch), grouped per run by CPU, PC and PR, to OUT/rwatch.json")
+    ap.add_argument("--rwatch-from", type=int, default=0, help="the first run the read watch logs")
+    ap.add_argument("--watch-from", type=int, default=0, help="the first run the write watch logs (-1: from power on, the boot's stores as run -1)")
+    ap.add_argument("--bdir", help="the HARNESS build the disc's hook came from (default: the game's build-harness)")
+    ap.add_argument("--br-teleport", help="SEAT,RUN: Burning Rangers' script holds L+R for that seat from RUN")
+    ap.add_argument("--plant", choices=("lite", "guard", "stub"), help="0x060003C0 before the hook boots: the Lite mark and "
+                    "stub (booted without Aether) or an Aether guard stand-in (SYS_EXECDMP's cell at it)")
+    ap.add_argument("--br-zone", action="store_true", help="Burning Rangers: each run's scene, both players' y, the map "
+                    "draw's zone GBR+0x26 and its table 0x06034C8E, MODE SELECT's cap/cursor/row, to OUT/zone.json")
+    ap.add_argument("--stub-image", help="with --plant stub: Aether's stub image (launcher.elf's .igrstub, 1,352 B), "
+                    "sealed as arming seals it, in place of the pattern")
+    ap.add_argument("--canary", help="LO:HI (hex): an address pattern laid there with START's seed, the changed 256-byte "
+                    "blocks in the summary")
+    ap.add_argument("--br-press", help="SEAT,RUN,HEX[;...]: Burning Rangers' script: that wire pad for 2 runs at RUN")
+    ap.add_argument("--br-analog", help="SEAT[,SEAT]: Burning Rangers: that seat plays a 3D pad in analog mode, its "
+                    "script's D-pad steps on the stick (this console's seat: Beetle's 3D pad)")
+    ap.add_argument("--br-pos", type=int, help="N: every N runs print the line's bytes each way, the bundles ahead and "
+                    "both rangers' positions")
+    ap.add_argument("--br-quiet", help="LO:HI[,...]: Burning Rangers' script presses nothing for both seats in those runs")
+    ap.add_argument("--br-menu", type=int, help="Burning Rangers' script: the run its title Starts stop (default 510)")
+    ap.add_argument("--br-trace", help="LO:HI: print each bundle of frames LO-HI (Burning Rangers' A/B debugging)")
+    ap.add_argument("--br-movie-end", help="RUN[,RUN...]: Burning Rangers: the bot's movie (each in turn) is over from "
+                    "that run (SYNC until this console has left it)")
+    ap.add_argument("--br-start", help="SEAT,RUN[;SEAT,RUN...]: Burning Rangers' script presses Start for that seat at RUN")
+    ap.add_argument("--br-rounds", help="RUN:ROUND,...: Burning Rangers' round advance at those runs")
+    ap.add_argument("--br-poke", help="RUN[-RUN]:ADDR:HEX,...: bytes written at those held runs (ADDR: hex, P1/P2 or [ADDR], +OFF/-OFF)")
+    ap.add_argument("--br-hurt", help="RUN:SEAT,...: the hook's test hit on that seat's ranger (HARNESS)")
     a = ap.parse_args()
-    h = Harness(a.game, a.cue, a.out, a.delay, a.jitter, a.window, a.rare, a.seed, a.cache, a.seats)
+    h = Harness(a.game, a.cue, a.out, a.delay, a.jitter, a.window, a.rare, a.seed, a.cache, a.seats, bdir=a.bdir)
     if a.abcs_at is not None:
         bot = h.bot
         h.bot = lambda f, seat=1: a.abcs_pad if seat == 1 and a.abcs_at <= f < a.abcs_at + 240 else bot(f, seat)
     if a.scripted:
         local, bot = {**SCRIPTS, **SCRIPTED_ONLY}[a.game]
-        h.local = lambda r: dh_pad(local(r))
+        h.local = (lambda r: br_wide(r, BR_SEAT)) if a.game == "br" else lambda r: dh_pad(local(r))
         if a.game in SCRIPTED_ONLY:
             h.bot = bot
     if a.idle:
@@ -822,6 +1198,42 @@ def main():
         h.snap = open(a.snap, "wb")
     h.hold_at = set(a.hold_at)
     h.mortal = a.mortal
+    global BR_SEAT, BR_TELEPORT, BR_START, BR_MOVIE_END, PLANT, BR_TRACE, BR_PRESS, BR_MENU, BR_QUIET, BR_ANALOG
+    BR_ANALOG = tuple(int(x) for x in a.br_analog.split(",")) if a.br_analog else ()
+    BR_QUIET = tuple(tuple(int(v) for v in x.split(":")) for x in a.br_quiet.split(",")) if a.br_quiet else ()
+    BR_PRESS = tuple((int(x.split(",")[0]), int(x.split(",")[1]), int(x.split(",")[2], 16))
+                     for x in a.br_press.split(";")) if a.br_press else ()
+    BR_MENU = a.br_menu if a.br_menu is not None else BR_MENU
+    BR_TRACE = tuple(int(x) for x in a.br_trace.split(":")) if a.br_trace else None
+    PLANT = a.plant
+    if a.stub_image:
+        global IGR_HOME
+        IGR_HOME = igr_seal(Path(a.stub_image).read_bytes())
+    if a.canary:
+        global CANARY
+        CANARY = tuple(int(x, 16) for x in a.canary.split(":"))
+    BR_MOVIE_END = tuple(int(x) for x in a.br_movie_end.split(",")) if a.br_movie_end else ()
+    h.as_seat = BR_SEAT = a.as_seat
+    if a.game == "br" and BR_SEAT in BR_ANALOG:
+        from beetle import PAD_3D
+        h.s.set_device(0, PAD_3D)       # this console's seat plays a 3D pad (analog at power on)
+    h.relay.consoles = {a.as_seat}
+    if BR_MOVIE_END:                    # the partner is a console (not a bench seat the helper syncs with this one)
+        h.relay.consoles = {0, 1}
+    h.watch = a.watch
+    for x in (a.br_poke.split(",") if a.br_poke else []):
+        r, ad, v = x.split(":")
+        lo, hi = (int(n) for n in r.split("-")) if "-" in r else (int(r), int(r))
+        for k in range(lo, hi + 1):     # LO-HI: every run in that span
+            BR_POKES.setdefault(k, []).append((ad, bytes.fromhex(v)))
+    for x in (a.br_hurt.split(",") if a.br_hurt else []):
+        BR_HURT[int(x.split(":")[0])] = int(x.split(":")[1])
+    if a.br_rounds:
+        BR_ROUNDS.update((int(x.split(":")[0]), int(x.split(":")[1], 16)) for x in a.br_rounds.split(","))
+    if a.br_teleport:
+        BR_TELEPORT = tuple(tuple(int(x) for x in t.split(",")) for t in a.br_teleport.split(";"))
+    if a.br_start:
+        BR_START = tuple(tuple(int(x) for x in t.split(",")) for t in a.br_start.split(";"))
     global RSG_MENU, SFA_SCRIPT
     SFA_SCRIPT = SFA_BACKUP if a.sfa_backup else SFA_MENU
     RSG_MENU = RSG_ARC_MENU if a.rsg_arcade else rsg_stage_menu(a.rsg_stage) if a.rsg_stage else None
@@ -844,15 +1256,49 @@ def main():
                                                                          int(p.split(":")[1])).hex()) for p in a.peek)))
         return
     k = 0
+    bootlog = []
+    if a.watch_write and a.watch_from < 0:      # --watch-from -1: the console's own boot too (run -1, its field)
+        wlo, whi = (int(x, 16) for x in a.watch_write.split(":"))
+        h.s.core.watch_log.restype = ctypes.c_void_p
+        h.s.core.watch_count.restype = ctypes.c_uint32
+        h.s.core.watch_set(ctypes.c_uint32(wlo), ctypes.c_uint32(whi))
     while not h.armed:                          # each console's own boot: GH's save prompt (A) and movie (Start)
         boot = h.g["boot"]
         btn = boot[(k // a.boot_every) % len(boot)] if boot and a.boot_every and k % a.boot_every < 4 else None
         h.field({0: [btn]} if btn else None, save)
+        if a.watch_write and a.watch_from < 0:
+            n = h.s.core.watch_count()
+            raw = ctypes.string_at(h.s.core.watch_log(), n * 28) if n else b""
+            for i in range(n):
+                pc, pr, wa, wv, cpu, sz, fr = struct.unpack_from("<7I", raw, i * 28)
+                bootlog.append(dict(run=-1, field=k, pc="%08X" % pc, pr="%08X" % pr, a="%08X" % wa, v="%X" % wv,
+                                    cpu=cpu, sz=sz))
+            h.s.core.watch_set(ctypes.c_uint32(wlo), ctypes.c_uint32(whi))
         k += 1
         if k > 20000:
-            raise SystemExit("never armed")
+            h.s.shot("never_armed.png")
+            (h.s.out / "never_armed.bin").write_bytes(C_ram(h.s))
+            if hasattr(h.s.core, "watch_pc"):     # the write-watch core: where each CPU is, sampled over 60 fields
+                import collections
+                h.s.core.watch_pc.restype = ctypes.c_uint32
+                seen = collections.Counter()
+                for _ in range(60):
+                    h.s.run(1)
+                    seen[tuple("%08X" % h.s.core.watch_pc(c, w) for c in (0, 1) for w in (0, 1))] += 1
+                print("PC/PR master, slave:", seen.most_common(6), flush=True)
+            raise SystemExit("never armed (scene %02X, round %02X)%s" % (
+                h.s.peek(0x060FFC00, 1)[0], h.s.peek(0x060FFC14, 1)[0],
+                " (is the disc's hook build-harness's? the rig reads the hook's S from it: --bdir for another build)"))
     armed_at = h.fields
     shot_at = None
+    wlog = bootlog
+    rlog = {}
+    zlog = []
+    if a.watch_write:
+        wlo, whi = (int(x, 16) for x in a.watch_write.split(":"))
+        h.s.core.watch_log.restype = ctypes.c_void_p
+        h.s.core.watch_count.restype = ctypes.c_uint32
+        h.s.core.watch_set(ctypes.c_uint32(0), ctypes.c_uint32(0))
     print("armed at field %d" % armed_at, flush=True)
     while h.state()["run"] < (a.reset_at or a.runs):
         st = h.state()
@@ -867,14 +1313,74 @@ def main():
             break
         if a.idle:
             h.field(None)
+        elif a.game == "br" and a.local_abcs_at is not None and a.local_abcs_at <= st["run"] < a.local_abcs_at + 30:
+            h.field({0: ["start", "a", "b", "c"]})      # this console's player leaves (A+B+C+Start), any scene
         elif a.game in SCRIPTS:
             btn = SCRIPTS[a.game][0](st["run"])
+            if a.game == "br" and BR_SEAT in BR_ANALOG:
+                h.s.sticks[0] = br_dir_stick(br_script(st["run"], BR_SEAT)[1])
             h.field({0: btn} if btn else None)
         elif a.local_abcs_at is not None and a.local_abcs_at <= st["run"] < a.local_abcs_at + 30:
             h.field({0: ["start", "a", "b", "c"]})
         else:
             d = DIRS[(st["run"] // 16) % len(DIRS)] if st["run"] % 400 < 300 else None     # then 100 runs idle
             h.field({0: [d]} if d else None)
+        if a.br_zone:                   # the map draw's zone (GBR+0x26) and each player's height, once a run
+            o1, o2 = h.u32(0x060FB064), h.u32(0x060FB068)
+            y = [h.u32(o + 0x34) if 0x06000000 <= o < 0x06100000 else None for o in (o1, o2)]
+            menu, n = None, h.u32(0x060FFFA8)      # MODE SELECT's task (PRGTTL 0x06079F80): its cap, cursor, row drawn
+            for _ in range(64 if h.s.peek(0x060FFC00, 1)[0] == 1 else 0):
+                if not 0x06000000 <= n < 0x06100000:
+                    break
+                if h.u32(n + 12) == 0x06079F80:
+                    menu = h.s.peek(n + 16, 3).hex()
+                    break
+                n = h.u32(n)
+            zlog.append((st["run"], h.s.peek(0x060FFC00, 1)[0], y[0], y[1], o1 == o2, h.s.peek(0x060FFC26, 1)[0],
+                         h.s.peek(0x06034C8E, 10).hex(), menu))
+        if a.br_pos and st["run"] % a.br_pos == 0 and st["run"] != getattr(h, "pos_run", None):
+            h.pos_run = st["run"]
+            pos = []
+            for o in (0x060FB064, 0x060FB068):
+                ob = h.u32(o)
+                pos.append([int.from_bytes(h.s.peek(ob + k, 4), "big", signed=True) >> 16 for k in (0x30, 0x34, 0x38)]
+                           if 0x06000000 <= ob < 0x06100000 else None)
+            print(json.dumps(dict(pos=st["run"], field=h.fields, scene=h.s.peek(0x060FFC00, 1)[0], up=h.up_bytes,
+                                  down=h.down_bytes, ahead=h.feed.have - st["run"], waits=h.feed.waits,
+                                  wait_ends=h.wait_ends, p1=pos[0], p2=pos[1],
+                                  pads=["%08x" % br_wide(st["run"], k) for k in (0, 1)])), flush=True)
+        if a.watch_write:
+            n = h.s.core.watch_count()
+            if n:
+                raw = ctypes.string_at(h.s.core.watch_log(), n * 28)
+                for i in range(n):
+                    pc, pr, wa, wv, cpu, sz, fr = struct.unpack_from("<7I", raw, i * 28)
+                    wlog.append(dict(run=st["run"], pc="%08X" % pc, pr="%08X" % pr, a="%08X" % wa, v="%X" % wv, cpu=cpu, sz=sz))
+                h.s.core.watch_set(ctypes.c_uint32(wlo if st["run"] >= a.watch_from else 0), ctypes.c_uint32(whi if st["run"] >= a.watch_from else 0))
+            elif st["run"] >= a.watch_from:
+                h.s.core.watch_set(ctypes.c_uint32(wlo), ctypes.c_uint32(whi))
+        if a.watch_read:
+            rlo, rhi = (int(x, 16) for x in a.watch_read.split(":"))
+            h.s.core.watch_rlog.restype = ctypes.c_void_p
+            h.s.core.watch_rcount.restype = ctypes.c_uint32
+            n = h.s.core.watch_rcount()
+            raw = ctypes.string_at(h.s.core.watch_rlog(), n * 28) if n else b""
+            for i in range(n):
+                pc, pr, ra, _, cpu, sz, _ = struct.unpack_from("<7I", raw, i * 28)
+                g = rlog.setdefault((st["run"], cpu, pc, pr), [0, ra, ra])
+                g[0] += 1
+                g[1], g[2] = min(g[1], ra), max(g[2], ra)
+            on = st["run"] >= a.rwatch_from
+            h.s.core.watch_rset(ctypes.c_uint32(rlo if on else 0), ctypes.c_uint32(rhi if on else 0))
+        if h.watch is not None:
+            v = h.s.peek(h.watch, 1)[0]
+            if v != getattr(h, "watch_v", None):
+                h.watch_v = v
+                print("watch run %d field %d: %02X" % (st["run"], h.fields, v), flush=True)
+                h.s.shot("watch%06d_%02X.png" % (st["run"], v))
+        if st["run"] in a.state_at and st["run"] not in getattr(h, "states", set()):
+            h.states = getattr(h, "states", set()) | {st["run"]}
+            h.s.save("state%06d.state" % st["run"])
         if a.shots and st["run"] and st["run"] % a.shots == 0 and st["run"] != shot_at:
             shot_at = st["run"]
             h.s.shot("run%06d.png" % st["run"])
@@ -886,6 +1392,7 @@ def main():
             print("stuck: no step for %d fields from run %d" % (a.stuck, st["run"]), flush=True)
             h.s.shot("stuck.png")
             (h.s.out / "stuck.bin").write_bytes(C_ram(h.s))
+            h.s.save("stuck.state")
             break
         if watch is not None and st["run"] > watch:              # the held pad stopped the steps: say so, stop
             if st["run"] != getattr(h, "last_seen", None):
@@ -915,13 +1422,14 @@ def main():
     h.s.shot("end.png")
     (Path(a.out) / "bup-after.bin").write_bytes(h.s.bup())
     runs = [r for r in sorted(h.rebuilt) if r in h.taken and r < st["run"] - 2]
-    bad = [r for r in runs if h.rebuilt[r] != h.taken[r]]
+    bad = [r for r in runs if h.rebuilt[r] >> (16 if h.width == 4 else 0) != h.taken[r]]    # the log: the button word
     f = h.feed
     out = dict(st, fields=h.fields - armed_at, packets=f.packets, up_bad=f.parser.bad, v2=f.v2, v3=f.v3,
                every=f.every, spare=f.spare(), rtt=f.rtt, waits=f.waits, queue=f.queue, aux=f.aux, naks=f.naks,
                bundles=f.have, wait_ends=h.wait_ends, pads_checked=len(runs), pad_bad=len(bad), first_bad=bad[:3],
                changed=sum(1 for r in runs if r and h.taken.get(r - 1) is not None and h.taken[r] != h.taken[r - 1]),
-               leaving=getattr(f, "leaving", None), ring_max=h.ring_max)
+               leaving=getattr(f, "leaving", None), ring_max=h.ring_max, up_bytes=h.up_bytes,
+               down_bytes=h.down_bytes, stick_up=h.stick_up, stick_match=h.stick_match, stick_runs=h.stick_runs)
     if h.logic is not None:
         out.update(logic=h.logic, logic_at=h.logic_at, logic_runs=len(h.logic))
     if h.held:
@@ -929,6 +1437,26 @@ def main():
     for p in a.peek:
         ad, n = p.split(":")
         out["peek_" + ad.lower()] = h.s.peek(int(ad, 16), int(n)).hex()
+    if CANARY:                          # 256-byte blocks whose canary changed, as spans
+        lo, hi = CANARY
+        got, want = h.s.peek(lo, hi - lo), canary_pattern(lo, hi)
+        bad = [lo + k for k in range(0, hi - lo, 256) if got[k:k + 256] != want[k:k + 256]]
+        spans = []
+        for b in bad:
+            if spans and spans[-1][1] == b:
+                spans[-1][1] = b + 256
+            else:
+                spans.append([b, b + 256])
+        out["canary_changed"] = ["%08X-%08X" % (x, y - 1) for x, y in spans]
+        out["canary_blocks"] = "%d of %d" % (len(bad), (hi - lo) // 256)
+    if a.br_zone:
+        (h.s.out / "zone.json").write_text(json.dumps(zlog))
+    if a.watch_write:
+        (h.s.out / "watch.json").write_text(json.dumps(wlog))
+    if a.watch_read:
+        (h.s.out / "rwatch.json").write_text(json.dumps([dict(run=k[0], cpu=k[1], pc="%08X" % k[2], pr="%08X" % k[3],
+                                                             n=v[0], lo="%08X" % v[1], hi="%08X" % v[2])
+                                                        for k, v in sorted(rlog.items())]))
     print(json.dumps(out), flush=True)
 
 

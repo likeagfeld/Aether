@@ -581,8 +581,8 @@ void om_onui_press(om_onui *u, uint16_t pk)
         else if (pk & OM_PK_ST) to(u, OM_SC_SETTINGS, 0);           /* Online settings (F1.b6) */
         else if (!(pk & OM_PK_A)) return;
         else if (u->hl.kind == OM_HL_PEER) open_card(u, OM_SC_LOBBY);
-        else if (u->hl.kind == OM_HL_CLASSIC) { to_library(u); u->xband = 1; }   /* the library's XBAND & NetLink
-                                                            * folder (onnet.c OM_ON_F_XBAND; the Classic list is gone) */
+        else if (u->hl.kind == OM_HL_CLASSIC) { to_library(u); u->classic = 1; }   /* the library's Classic Online
+                                                            * folder (onnet.c OM_ON_F_CLASSIC; the Classic list is gone) */
         else if (u->hl.kind == OM_HL_ROOM) dialog(u, OM_DL_JOINQ, "", "");   /* Play, Watch or Cancel */
         else { u->inv_after = 0; new_room(u); }                     /* New room: open now, its game picked inside */
         return;

@@ -1,0 +1,154 @@
+Write and read watches for the rig (lsharness.py --watch-write, --watch-read): libretro/beetle-saturn-libretro eaf2679f;
+apply with git apply --ignore-whitespace (upstream files are CRLF), build make WANT_JIT=0 (the JIT loads through MRFP
+directly: a JIT build logs no reads), the .so as the kit's core.
+
+diff --git a/link.T b/link.T
+index b0c262d..df036ff 100644
+--- a/link.T
++++ b/link.T
+@@ -1,5 +1,4 @@
+ {
+-   global: retro_*;
++   global: retro_*; watch_*;
+    local: *;
+ };
+-
+diff --git a/mednafen/ss/sh7095.inc b/mednafen/ss/sh7095.inc
+index ab2b3ee..65971e5 100644
+--- a/mednafen/ss/sh7095.inc
++++ b/mednafen/ss/sh7095.inc
+@@ -1,3 +1,13 @@
++/* rig write watch (BR gate 2): every SH-2 store into [ss_watch_lo, ss_watch_hi) is logged with the PC */
++#ifndef SS_WATCH_DECL
++#define SS_WATCH_DECL
++extern uint32_t ss_watch_lo, ss_watch_hi;
++void ss_watch_hit(const void *cpu, uint32_t pc, uint32_t pr, uint32_t a, uint32_t v, int sz);
++extern uint32_t ss_rwatch_lo, ss_rwatch_hi;
++void ss_rwatch_hit(const void *cpu, uint32_t pc, uint32_t pr, uint32_t a, int sz);
++#define SS_RWATCH(z, A, sz) do { uint32_t ra_ = (uint32_t)(A) & 0x07FFFFFF; if (ra_ < ss_rwatch_hi && ra_ + (sz) > ss_rwatch_lo) ss_rwatch_hit((z), (z)->PC, (z)->PR, (uint32_t)(A), (sz)); } while(0)
++#define SS_WATCH(z, A, V, sz) do { uint32_t wa_ = (uint32_t)(A) & 0x07FFFFFF; if (wa_ < ss_watch_hi && wa_ + (sz) > ss_watch_lo) ss_watch_hit((z), (z)->PC, (z)->PR, (uint32_t)(A), (uint32_t)(V), (sz)); } while(0)
++#endif
+ /******************************************************************************/
+ /* Mednafen Sega Saturn Emulation Module                                      */
+ /******************************************************************************/
+@@ -635,7 +645,7 @@ static INLINE void SH7095_DMA_DoTransfer(SH7095* z, unsigned ch)
+ 	 if(sci_enabled && (dar & 0xFFFFFFF8) == 0xFFFFFE00 && (dar & 7) < 6)
+ 	  SH7095_SCI_DMAWrite(z, dar & 7, buffer);
+ 	 else
+-	  SH7095_BSC_BusWrite_u8(z, dar & 0x07FFFFFF, buffer, false, &z->DMA_Timestamp);
++	  do { uint32_t wa_ = (dar & 0x07FFFFFF) & 0x07FFFFFF; if (wa_ < ss_watch_hi && wa_ + 1 > ss_watch_lo) ss_watch_hit(z, 0xDA000000 | ch, sar, wa_, (uint32_t)(buffer), 1); } while(0); SH7095_BSC_BusWrite_u8(z, dar & 0x07FFFFFF, buffer, false, &z->DMA_Timestamp);
+ 
+ 	 sar += ainc[0][sm];
+  	 dar += ainc[0][dm];
+@@ -648,7 +658,7 @@ static INLINE void SH7095_DMA_DoTransfer(SH7095* z, unsigned ch)
+ 	 uint16_t buffer;
+ 
+ 	 buffer = SH7095_BSC_BusRead_u16(z, sar & 0x07FFFFFE, false, &z->DMA_Timestamp);
+-	 SH7095_BSC_BusWrite_u16(z, dar & 0x07FFFFFE, buffer, false, &z->DMA_Timestamp);
++	 do { uint32_t wa_ = (dar & 0x07FFFFFE) & 0x07FFFFFF; if (wa_ < ss_watch_hi && wa_ + 2 > ss_watch_lo) ss_watch_hit(z, 0xDA000000 | ch, sar, wa_, (uint32_t)(buffer), 2); } while(0); SH7095_BSC_BusWrite_u16(z, dar & 0x07FFFFFE, buffer, false, &z->DMA_Timestamp);
+ 
+ 	 if(MDFN_UNLIKELY((sar | dar) & 0x1))
+ 	 {
+@@ -669,7 +679,7 @@ static INLINE void SH7095_DMA_DoTransfer(SH7095* z, unsigned ch)
+ 	 uint32_t buffer;
+ 
+ 	 buffer = SH7095_BSC_BusRead_u32(z, sar & 0x07FFFFFC, false, &z->DMA_Timestamp);
+-	 SH7095_BSC_BusWrite_u32(z, dar & 0x07FFFFFC, buffer, false, &z->DMA_Timestamp);
++	 do { uint32_t wa_ = (dar & 0x07FFFFFC) & 0x07FFFFFF; if (wa_ < ss_watch_hi && wa_ + 4 > ss_watch_lo) ss_watch_hit(z, 0xDA000000 | ch, sar, wa_, (uint32_t)(buffer), 4); } while(0); SH7095_BSC_BusWrite_u32(z, dar & 0x07FFFFFC, buffer, false, &z->DMA_Timestamp);
+ 
+ 	 if(MDFN_UNLIKELY((sar | dar) & 0x3))
+ 	 {
+@@ -706,7 +716,7 @@ static INLINE void SH7095_DMA_DoTransfer(SH7095* z, unsigned ch)
+ 
+ 	 for(unsigned i = 0; i < 4; i++)
+ 	 {
+-	  SH7095_BSC_BusWrite_u32(z, dar & 0x07FFFFFC, buffer[i], false, &z->DMA_Timestamp);
++	  do { uint32_t wa_ = (dar & 0x07FFFFFC) & 0x07FFFFFF; if (wa_ < ss_watch_hi && wa_ + 4 > ss_watch_lo) ss_watch_hit(z, 0xDA000000 | ch, (sar - 0x10 + (i << 2)), wa_, (uint32_t)(buffer[i]), 4); } while(0); SH7095_BSC_BusWrite_u32(z, dar & 0x07FFFFFC, buffer[i], false, &z->DMA_Timestamp);
+ 	  dar += ainc[2][dm];
+ 	  tcr = (tcr - 1) & 0xFFFFFF;
+ 	  if(MDFN_UNLIKELY(!tcr))
+@@ -5007,15 +5017,15 @@ SH7095_DEFINE_MEMREAD_CACHEHIT(uint32_t, 32)
+ #endif
+ 
+ #define MemReadInstr(A, outval) { outval = (z->MRFPI[(A) >> 29](A)); }
+-#define MemRead8(A, outval) { const uint32_t mr_a_ = (A); uint8_t mr_v_; if(SH7095_MEMREAD_HIT(8, mr_a_, &mr_v_)) outval = mr_v_; else outval = (z->MRFP8[mr_a_ >> 29](mr_a_)); }
+-#define MemRead16(A, outval) { const uint32_t mr_a_ = (A); uint16_t mr_v_; if(SH7095_MEMREAD_HIT(16, mr_a_, &mr_v_)) outval = mr_v_; else outval = (z->MRFP16[mr_a_ >> 29](mr_a_)); }
+-#define MemRead32(A, outval) { const uint32_t mr_a_ = (A); uint32_t mr_v_; if(SH7095_MEMREAD_HIT(32, mr_a_, &mr_v_)) outval = mr_v_; else outval = (z->MRFP32[mr_a_ >> 29](mr_a_)); }
++#define MemRead8(A, outval) { const uint32_t mr_a_ = (A); SS_RWATCH(z, mr_a_, 1); uint8_t mr_v_; if(SH7095_MEMREAD_HIT(8, mr_a_, &mr_v_)) outval = mr_v_; else outval = (z->MRFP8[mr_a_ >> 29](mr_a_)); }
++#define MemRead16(A, outval) { const uint32_t mr_a_ = (A); SS_RWATCH(z, mr_a_, 2); uint16_t mr_v_; if(SH7095_MEMREAD_HIT(16, mr_a_, &mr_v_)) outval = mr_v_; else outval = (z->MRFP16[mr_a_ >> 29](mr_a_)); }
++#define MemRead32(A, outval) { const uint32_t mr_a_ = (A); SS_RWATCH(z, mr_a_, 4); uint32_t mr_v_; if(SH7095_MEMREAD_HIT(32, mr_a_, &mr_v_)) outval = mr_v_; else outval = (z->MRFP32[mr_a_ >> 29](mr_a_)); }
+ #define MemRead16_I(A, outval) { const uint32_t mr_a_ = (A); uint16_t mr_v_; if(SH7095_MEMREAD_HIT(16, mr_a_, &mr_v_)) outval = mr_v_; else outval = (z->MRFP16_I[mr_a_ >> 29](mr_a_)); }
+ #define MemRead32_I(A, outval) { const uint32_t mr_a_ = (A); uint32_t mr_v_; if(SH7095_MEMREAD_HIT(32, mr_a_, &mr_v_)) outval = mr_v_; else outval = (z->MRFP32_I[mr_a_ >> 29](mr_a_)); }
+ 
+-#define MemWrite8(A, V) z->MWFP8[(A) >> 29]((A), (V));
+-#define MemWrite16(A, V) z->MWFP16[(A) >> 29]((A), (V));
+-#define MemWrite32(A, V) z->MWFP32[(A) >> 29]((A), (V));
++#define MemWrite8(A, V) do { SS_WATCH(z, (A), (V), 1); z->MWFP8[(A) >> 29]((A), (V)); } while(0)
++#define MemWrite16(A, V) do { SS_WATCH(z, (A), (V), 2); z->MWFP16[(A) >> 29]((A), (V)); } while(0)
++#define MemWrite32(A, V) do { SS_WATCH(z, (A), (V), 4); z->MWFP32[(A) >> 29]((A), (V)); } while(0)
+ #define CHECK_EXIT_RESUME() { if(EmulateICache && !which) { SH7095_RunSlaveUntil(&CPU[1], z->timestamp); } }
+ #define CONST_VAR(T, n) const T n
+ #define RESUME_VAR(T, n) T n
+@@ -5341,15 +5351,15 @@ do {                                                    \
+ } while(0)
+ 
+ #define MemReadInstr(A, outval) MemRead(true,  uint32_t, ((A) >> 29), (z->CCR & SH7095_CCR_CE), (A), outval, /**/ z->Resume_uint32_A, z->Resume_unmasked_A, z->Resume_set, z->Resume_way_match)
+-#define MemRead8(A, outval)	MemRead(false, uint8_t,  ((A) >> 29), (z->CCR & SH7095_CCR_CE), (A), outval, /**/ z->Resume_uint8_A,  z->Resume_unmasked_A, z->Resume_set, z->Resume_way_match)
+-#define MemRead16(A, outval)	MemRead(false, uint16_t, ((A) >> 29), (z->CCR & SH7095_CCR_CE), (A), outval, /**/ z->Resume_uint16_A, z->Resume_unmasked_A, z->Resume_set, z->Resume_way_match)
+-#define MemRead32(A, outval)	MemRead(false, uint32_t, ((A) >> 29), (z->CCR & SH7095_CCR_CE), (A), outval, /**/ z->Resume_uint32_A, z->Resume_unmasked_A, z->Resume_set, z->Resume_way_match)
++#define MemRead8(A, outval)	SS_RWATCH(z, (A), 1); MemRead(false, uint8_t,  ((A) >> 29), (z->CCR & SH7095_CCR_CE), (A), outval, /**/ z->Resume_uint8_A,  z->Resume_unmasked_A, z->Resume_set, z->Resume_way_match)
++#define MemRead16(A, outval)	SS_RWATCH(z, (A), 2); MemRead(false, uint16_t, ((A) >> 29), (z->CCR & SH7095_CCR_CE), (A), outval, /**/ z->Resume_uint16_A, z->Resume_unmasked_A, z->Resume_set, z->Resume_way_match)
++#define MemRead32(A, outval)	SS_RWATCH(z, (A), 4); MemRead(false, uint32_t, ((A) >> 29), (z->CCR & SH7095_CCR_CE), (A), outval, /**/ z->Resume_uint32_A, z->Resume_unmasked_A, z->Resume_set, z->Resume_way_match)
+ #define MemRead16_I(A, outval)	MemRead(-1,    uint16_t, ((A) >> 29), (z->CCR & SH7095_CCR_CE), (A), outval, /**/ z->Resume_uint16_A, z->Resume_unmasked_A, z->Resume_set, z->Resume_way_match)
+ #define MemRead32_I(A, outval)	MemRead(-1,    uint32_t, ((A) >> 29), (z->CCR & SH7095_CCR_CE), (A), outval, /**/ z->Resume_uint32_A, z->Resume_unmasked_A, z->Resume_set, z->Resume_way_match)
+ 
+-#define MemWrite8(A, V)  MemWrite(uint8_t,  ((A) >> 29), (z->CCR & SH7095_CCR_CE), (A), (V), /**/ z->Resume_uint8_A,  z->Resume_unmasked_A, z->Resume_uint8_V)
+-#define MemWrite16(A, V) MemWrite(uint16_t, ((A) >> 29), (z->CCR & SH7095_CCR_CE), (A), (V), /**/ z->Resume_uint16_A, z->Resume_unmasked_A, z->Resume_uint16_V)
+-#define MemWrite32(A, V) MemWrite(uint32_t, ((A) >> 29), (z->CCR & SH7095_CCR_CE), (A), (V), /**/ z->Resume_uint32_A, z->Resume_unmasked_A, z->Resume_uint32_V)
++#define MemWrite8(A, V) do { SS_WATCH(z, (A), (V), 1); MemWrite(uint8_t,  ((A) >> 29), (z->CCR & SH7095_CCR_CE), (A), (V), /**/ z->Resume_uint8_A,  z->Resume_unmasked_A, z->Resume_uint8_V); } while(0)
++#define MemWrite16(A, V) do { SS_WATCH(z, (A), (V), 2); MemWrite(uint16_t, ((A) >> 29), (z->CCR & SH7095_CCR_CE), (A), (V), /**/ z->Resume_uint16_A, z->Resume_unmasked_A, z->Resume_uint16_V); } while(0)
++#define MemWrite32(A, V) do { SS_WATCH(z, (A), (V), 4); MemWrite(uint32_t, ((A) >> 29), (z->CCR & SH7095_CCR_CE), (A), (V), /**/ z->Resume_uint32_A, z->Resume_unmasked_A, z->Resume_uint32_V); } while(0)
+ 
+ #define CHECK_EXIT_RESUME__(n)		\
+ 	{					\
+diff --git a/mednafen/ss/ss.c b/mednafen/ss/ss.c
+index df8e65e..f445c9e 100644
+--- a/mednafen/ss/ss.c
++++ b/mednafen/ss/ss.c
+@@ -1020,6 +1020,36 @@ static INLINE void BusRW_DB_CS3_u32_W1(const uint32_t A, uint32_t* DB)
+ //
+ //
+ 
++
++/* rig write watch */
++uint32_t ss_watch_lo = 0, ss_watch_hi = 0;
++static struct { uint32_t pc, pr, a, v, cpu, sz, frame; } ss_watch_log[65536];
++static uint32_t ss_watch_n = 0, ss_watch_frame = 0;
++void ss_watch_hit(const void *cpu, uint32_t pc, uint32_t pr, uint32_t a, uint32_t v, int sz)
++{
++ if (ss_watch_n >= 65536) return;
++ ss_watch_log[ss_watch_n].pc = pc; ss_watch_log[ss_watch_n].pr = pr; ss_watch_log[ss_watch_n].a = a;
++ ss_watch_log[ss_watch_n].v = v; ss_watch_log[ss_watch_n].cpu = (cpu == (const void*)&CPU[1]);
++ ss_watch_log[ss_watch_n].sz = sz; ss_watch_log[ss_watch_n].frame = ss_watch_frame; ss_watch_n++;
++}
++__attribute__((visibility("default"))) void watch_set(uint32_t lo, uint32_t hi) { ss_watch_lo = lo & 0x07FFFFFF; ss_watch_hi = hi & 0x07FFFFFF; ss_watch_n = 0; }
++__attribute__((visibility("default"))) void watch_frame(uint32_t f) { ss_watch_frame = f; }
++__attribute__((visibility("default"))) uint32_t watch_count(void) { return ss_watch_n; }
++__attribute__((visibility("default"))) void *watch_log(void) { return ss_watch_log; }
++uint32_t ss_rwatch_lo = 0, ss_rwatch_hi = 0;
++static struct { uint32_t pc, pr, a, v, cpu, sz, frame; } ss_rwatch_log[65536];
++static uint32_t ss_rwatch_n = 0;
++void ss_rwatch_hit(const void *cpu, uint32_t pc, uint32_t pr, uint32_t a, int sz)
++{
++ if (ss_rwatch_n >= 65536) return;
++ ss_rwatch_log[ss_rwatch_n].pc = pc; ss_rwatch_log[ss_rwatch_n].pr = pr; ss_rwatch_log[ss_rwatch_n].a = a;
++ ss_rwatch_log[ss_rwatch_n].v = 0; ss_rwatch_log[ss_rwatch_n].cpu = (cpu == (const void*)&CPU[1]);
++ ss_rwatch_log[ss_rwatch_n].sz = sz; ss_rwatch_log[ss_rwatch_n].frame = ss_watch_frame; ss_rwatch_n++;
++}
++__attribute__((visibility("default"))) void watch_rset(uint32_t lo, uint32_t hi) { ss_rwatch_lo = lo & 0x07FFFFFF; ss_rwatch_hi = hi & 0x07FFFFFF; ss_rwatch_n = 0; }
++__attribute__((visibility("default"))) uint32_t watch_rcount(void) { return ss_rwatch_n; }
++__attribute__((visibility("default"))) void *watch_rlog(void) { return ss_rwatch_log; }
++__attribute__((visibility("default"))) uint32_t watch_pc(int cpu, int which) { return which == 0 ? CPU[cpu].PC : which == 1 ? CPU[cpu].PR : CPU[cpu].R[15]; }
+ #include "sh7095.inc"
+ #include <stdint.h>
+ #include <stddef.h>

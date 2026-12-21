@@ -5,7 +5,7 @@ Redump has it (Track 01 md5 eb0ba70a984d74fceec62f35b26e999d). No other image is
   mkoasis.py RETAIL.cue OUTDIR --lib DIR [--hook build/hook.bin] [--name SBOASIS]   (mkonline.py SBOASIS runs it,
                                                                                   then mkdisc.py)
 
-The layout is the online-disc layout the switchboard runs from: root `0` = XBAND
+The layout is the online-disc layout the switchboard runs from: root `0` =
 LOADER.BIN, OASIS/, the game's files, FLD_KNL.BIN, OASINFO/{GAMEINFO.BIN, XBLIBNET.BIN}, OASIP.BIN, XBAND/{XBAND.BIN,
 DRAMDB.BIN, XBAND.DAT}, XBMAP.BIN (the game's GFS keeps the root's first 40 records). OASIS/ (the game directory, in
 the retail root's own sector) lists the same retail files, 0TH2.BIN first (FLD_KNL loads the game directory's first
@@ -280,7 +280,7 @@ def main():
     raw[INFO_DIR] = dir_record(INFO_DIR, info_dir, USER, True, date)
     raw["XBAND"] = dir_record("XBAND", xb_dir, USER, True, date)
     # `0` first (the BIOS boots the root's first file), then OASIS/ (FLD_KNL's directory, fid 3), the retail files in
-    # their stock order, the other XBAND entries last: the game's GFS (GFS_Init at 0x0600A0E4) reads the root into a
+    # their stock order, the other online-disc entries last: the game's GFS (GFS_Init at 0x0600A0E4) reads the root into a
     # table of GFS_DIR_MAX 40 records, so its 35 files must be within the first 40 (they are 4-38). The LOADER sees
     # all 44 in its first batch.
     order = ["0", GAME_DIR] + stock + sorted([n for n in raw if n not in stock and n not in ("0", GAME_DIR)],

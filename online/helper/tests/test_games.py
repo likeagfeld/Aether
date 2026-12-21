@@ -36,7 +36,7 @@ def _rec(name, lba, size, is_dir):
     return bytes(r)
 
 
-def make_disc(folder, stem, match_id=None, title="DIE HARD ARCADE", payload=True, xband_dir=True, bad_size=False,
+def make_disc(folder, stem, match_id=None, title="DIE HARD ARCADE", payload=True, front_end_dir=True, bad_size=False,
               track_mode="MODE1/2352", mailbox=None, image=None, save=None, default=None, default_len=None, cover=None):
     """A Track 01 + cue shaped like mkdisc.py's output: ISO9660 with XBAND/XBAND.BIN = image + FDP2 payload."""
     os.makedirs(folder, exist_ok=True)
@@ -58,7 +58,7 @@ def make_disc(folder, stem, match_id=None, title="DIE HARD ARCADE", payload=True
     sectors = {}
     data_lba = 20
     root = _rec("\0", 18, 2048, True) + _rec("\1", 18, 2048, True)
-    if xband_dir:
+    if front_end_dir:
         root += _rec("XBAND", 19, 2048, True)
     root += _rec("FLD_KNL.BIN;1", data_lba, 77, False)
     xdir = _rec("\0", 19, 2048, True) + _rec("\1", 18, 2048, True) + _rec("XBAND.BIN;1", data_lba, len(blob), False)
@@ -84,7 +84,7 @@ def make_disc(folder, stem, match_id=None, title="DIE HARD ARCADE", payload=True
 
 
 def make_lobby_disc(folder, stem="SBLOBBY", product=b"SB-LOBBY  "):
-    """A Track 01 + cue shaped like lobby/mkdisc.py's: IP.BIN with the lobby product number, an ISO with no XBAND."""
+    """A Track 01 + cue shaped like lobby/mkdisc.py's: IP.BIN with the lobby product number, an ISO with no online front end."""
     os.makedirs(folder, exist_ok=True)
     ip = bytearray(2048)
     ip[0:16], ip[0x20:0x2A], ip[0x60:0x6D] = b"SEGA SEGASATURN ", product, b"SATURN ONLINE"
@@ -145,7 +145,7 @@ class ReadDisc(unittest.TestCase):
 
     def test_not_a_switchboard_disc(self):
         self.assertIsNone(sb.read_disc(make_disc(os.path.join(self.dir, "a"), "X", payload=False)))
-        self.assertIsNone(sb.read_disc(make_disc(os.path.join(self.dir, "b"), "X", OTHER, xband_dir=False)))
+        self.assertIsNone(sb.read_disc(make_disc(os.path.join(self.dir, "b"), "X", OTHER, front_end_dir=False)))
         self.assertIsNone(sb.read_disc(make_disc(os.path.join(self.dir, "c"), "X", OTHER, bad_size=True)))
         self.assertIsNone(sb.read_disc(make_disc(os.path.join(self.dir, "d"), "X", OTHER, track_mode="AUDIO")))
         self.assertIsNone(sb.read_disc(os.path.join(self.dir, "missing.cue")))
@@ -167,8 +167,8 @@ class Shelf(unittest.TestCase):
     def test_only_the_online_folder_of_each_location_any_case(self):
         usb = os.path.join(self.dir, "usb0", "games", "Saturn")
         make_disc(os.path.join(self.root, "Online", "SBLB"), "SBLB", LAST_BRONX, "LAST BRONX USA")
-        make_disc(os.path.join(usb, "ONLINE", "SBDH"), "SBDH", DIE_HARD, "DIE HARD XBAND H7")
-        make_disc(os.path.join(self.root, "Online", "7_XBAND", "Mine"), "MINE", OTHER, "my test game")
+        make_disc(os.path.join(usb, "ONLINE", "SBDH"), "SBDH", DIE_HARD, "DIE HARD H7")
+        make_disc(os.path.join(self.root, "Online", "7_CLASSIC", "Mine"), "MINE", OTHER, "my test game")
         make_disc(os.path.join(self.root, "Online", "Stock"), "STOCK", payload=False)
         make_disc(os.path.join(self.root, "Online", ".hidden", "SBX"), "SBX", 0x0BADF00D, "HIDDEN")
         make_disc(os.path.join(self.root, "netlink-tests", "SBX"), "SBX", 0x0BADF00E, "NOT ONLINE")
@@ -177,7 +177,7 @@ class Shelf(unittest.TestCase):
         got = [(g["id"], g["title"]) for g in shelf.scan()]
         self.assertEqual(shelf.searched(), [os.path.join(self.root, "Online"), os.path.join(usb, "ONLINE")])
         self.assertFalse(shelf.plain())
-        self.assertEqual(got, [(DIE_HARD, "DIE HARD XBAND H7"), (LAST_BRONX, "LAST BRONX USA"), (OTHER, "MY TEST GAME")])
+        self.assertEqual(got, [(DIE_HARD, "DIE HARD H7"), (LAST_BRONX, "LAST BRONX USA"), (OTHER, "MY TEST GAME")])
         self.assertEqual(shelf.mgl_path(shelf.find(LAST_BRONX)["cue"]), "Online/SBLB/SBLB.cue")
         self.assertEqual(shelf.mgl_path(shelf.find(DIE_HARD)["cue"]), "ONLINE/SBDH/SBDH.cue")
         self.assertIsNone(shelf.find(0x0BADF00D))
@@ -185,7 +185,7 @@ class Shelf(unittest.TestCase):
 
     def test_the_aether_online_games_folder_is_read_as_online(self):
         make_disc(os.path.join(self.root, "AetherOnlineGames", "Last Bronx (Aether)"), "LB", LAST_BRONX, "LAST BRONX")
-        make_disc(os.path.join(self.root, "online", "SBDH"), "SBDH", DIE_HARD, "DIE HARD XBAND H7")
+        make_disc(os.path.join(self.root, "online", "SBDH"), "SBDH", DIE_HARD, "DIE HARD H7")
         shelf = sb.GameShelf(roots=[self.root])
         self.assertEqual(sorted(g["id"] for g in shelf.scan()), sorted([LAST_BRONX, DIE_HARD]))
         self.assertEqual(shelf.mgl_path(shelf.find(LAST_BRONX)["cue"]), "AetherOnlineGames/Last Bronx (Aether)/LB.cue")

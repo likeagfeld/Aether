@@ -653,7 +653,7 @@ class Online(unittest.TestCase):
         self.assertEqual(g.md5, mkwc2.RETAIL_MD5)
         self.assertEqual(g.md5, "634edb3622c00b75f55bbcf8d377420e")
         self.assertTrue(g.retail)
-        self.assertNotIn("XBAND build", g.source)
+        self.assertNotIn("classic build", g.source)
         self.assertIn("--rc2", g.patch[2])
         self.assertEqual(mkwc2.RC2_MD5, "5c03a0c3748e338d2cadc5173dd3dbe6")
 
@@ -663,7 +663,7 @@ class Online(unittest.TestCase):
         self.assertTrue(mkonline.zero_unread(mkonline.GAMES["SBWH4"].patch))
         self.assertTrue(mkonline.zero_unread(mkonline.GAMES["SBKER4"].patch))     # retail, laid out with lib/'s files
         self.assertTrue(mkonline.zero_unread(mkonline.GAMES["SBTDD3"].patch))     # the same since 5b778ac
-        for n in ("SBBOMB", "SBGG2", "SBVON"):
+        for n in ("SBBOMB", "SBVON"):
             self.assertFalse(mkonline.zero_unread(mkonline.GAMES[n].patch), n)
 
 

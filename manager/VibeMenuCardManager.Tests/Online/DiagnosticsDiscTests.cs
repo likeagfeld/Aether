@@ -4,6 +4,8 @@
 // replace a stale one, and remove an older copy under another folder name (found by its match id) once the new one is
 // written. A build without the bundled disc writes nothing. Synthetic data only.
 using System.Security.Cryptography;
+using System.Text;
+using VibeMenuCardManager.Core.Card;
 using VibeMenuCardManager.Core.Online;
 using VibeMenuCardManager.Core.Saves;
 using VibeMenuCardManager.Tests.Card;
@@ -24,19 +26,6 @@ public class DiagnosticsDiscTests
         var b = File.ReadAllBytes(Path.Combine(Path.GetDirectoryName(cue)!, "SBLINK SWITCHBOARD (Track 01).bin"));
         Directory.Delete(Path.GetDirectoryName(cue)!, true);
         return b;
-    }
-
-    [Fact]
-    public void Held_while_its_disc_is_over_its_RAM_budget_no_card_gets_it()
-    {
-        Assert.True(DiagnosticsDisc.Held);
-        var was = DiagnosticsDisc.Source;
-        try
-        {
-            DiagnosticsDisc.Source = () => [1, 2, 3];
-            Assert.Null(DiagnosticsDisc.Current());
-        }
-        finally { DiagnosticsDisc.Source = was; }
     }
 
     [Fact]
@@ -120,5 +109,37 @@ public class DiagnosticsDiscTests
         var writes = new List<string>();
         DiagnosticsDisc.Ensure(fs, bin, (p, d) => { writes.Add(p); fs.WriteReplace(p, d); });
         Assert.Equal([$"/AetherOnlineGames/{Name}/{Name} (Track 1).bin", $"/AetherOnlineGames/{Name}/{Name}.cue"], writes);
+    }
+}
+
+[CollectionDefinition("DiagnosticsDisc.Source (static)", DisableParallelization = true)]
+public class DiagnosticsDiscSourceCollection { }
+
+/// <summary>Not held (its disc fits linktest's RAM budget again): Save changes with no disc of its own passed puts the
+/// bundled one (DiagnosticsDisc.Current) on the card. Sets the static Source, so it runs alone.</summary>
+[Collection("DiagnosticsDisc.Source (static)")]
+public class DiagnosticsDiscAtSaveTests
+{
+    [Fact]
+    public void A_card_gets_the_bundled_Diagnostics_Tool_at_Save()
+    {
+        using var t = new TempCard();
+        OnlineSaveTests.BuildCard(t.Dir);
+        string tmp = Path.Combine(t.Dir, ".diag");
+        OnlineDiscFixture.Make(tmp, "SBLINK", DiagnosticsDisc.MatchId, "AETHER ONLINE DIAGNOSTICS TOOL");
+        byte[] bin = File.ReadAllBytes(Path.Combine(tmp, "SBLINK SWITCHBOARD (Track 01).bin"));
+        Directory.Delete(tmp, true);
+        var was = DiagnosticsDisc.Source;
+        try
+        {
+            DiagnosticsDisc.Source = () => bin;
+            var load = CardEditSession.Load(t.Dir, 20261218);
+            load.Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite ^= true;
+            var r = CardEditSession.Apply(new CardFs(t.Dir), load, 20261218, null, CancellationToken.None);
+            string name = DiagnosticsDisc.Name;
+            Assert.Equal(bin, File.ReadAllBytes(Path.Combine(t.Dir, "AetherOnlineGames", name, name + " (Track 1).bin")));
+            Assert.Contains($"{name}: written", r.Steps);
+        }
+        finally { DiagnosticsDisc.Source = was; }
     }
 }

@@ -256,7 +256,7 @@ class OnlineSwitch(unittest.TestCase):
 
     def test_retail_and_build_libraries_are_kept(self):
         mkonline.OWN_BOOT = True
-        for name in ("SBBOMB", "SBGG2"):
+        for name in ("SBBOMB",):
             self.assertEqual(mkonline.boot_args(name), ["--loader", mkonline.LOADER, "--own-boot", "--keep-retail"],
                              name)
 
@@ -266,12 +266,12 @@ class OnlineSwitch(unittest.TestCase):
             for name in ("SBGAREG", "SBBOMB", "SBRSG"):
                 got = mkonline.patch_args(name)
                 self.assertEqual(got == ["--own-boot", "--loader", mkonline.LOADER], own, (name, got))
-                self.assertEqual(any(str(mkonline.H2H_LIB) in g for g in got), not own, (name, got))
+                self.assertEqual(any(str(mkonline.BOOT_LIB) in g for g in got), not own, (name, got))
             self.assertEqual(mkonline.patch_args("SBWC2"), ["--rc2", str(mkonline.WC2_RC2)])
 
     def test_relay_discs_keep_their_own(self):
         mkonline.OWN_BOOT = True
-        for name in ("SBVON", "SBLB", "SBDAY"):
+        for name in ("SBVON", "SBPB3", "SBDAY"):
             self.assertEqual(mkonline.boot_args(name), [], name)
 
 

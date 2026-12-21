@@ -27,7 +27,7 @@ class FromTheFile(unittest.TestCase):
         self.dir = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.dir)
 
-    def test_the_files_id_starts_at_the_payload_and_the_build_id_covers_all_of_xband_bin(self):
+    def test_the_files_id_starts_at_the_payload_and_the_build_id_covers_all_of_the_front_end_bin(self):
         cue = test_games.make_disc(self.dir, "GH", 0x6EEC79CC, "GUARDIAN HEROES", mailbox=0x060033FC)
         blob = sb.image_blob(cue)
         at = blob.index(b"FDP3")

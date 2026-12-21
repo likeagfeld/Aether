@@ -39,7 +39,7 @@ if [ -n "$CARD" ]; then
         echo "m3_release: $CARD is labeled '$LABEL', not VIBEMENU or AETHER -- refusing to write" >&2
         exit 1
     fi
-    for d in Games XBAND; do
+    for d in Games; do
         [ -d "$CARD/$d" ] || { echo "m3_release: $CARD/$d missing -- is this the prepared card?" >&2; exit 1; }
     done
     SRC="$CARD/"
@@ -69,7 +69,7 @@ fi
 ( cd tools && python -c "
 from omsat.artsrc import folder_card
 from omsat.cardbuild import _card_font
-for n in ('Games', 'XBAND'):
+for n in ('Games',):
     folder_card(n.upper(), _card_font()).save('../$REL/folder_' + n.lower() + '.png')
 " )
 if [ ! -f "$REL/menu.bin" ]; then
@@ -83,7 +83,7 @@ echo "$MENU_BIN_SHA *$REL/menu.bin" | sha256sum -c -
 rm -rf "$REL/card"
 ( cd tools && python -m omsat.cardbuild "$SRC" --gamesdb ../build/db/GAMES.DB --jp-titles ../build/db/jp_titles.json \
     --covers-zip "$ZIP" --art-cache "../$REL/art_cache" --title-cards \
-    --folder-art "Games=../$REL/folder_games.png" --folder-art "XBAND=../$REL/folder_xband.png" \
+    --folder-art "Games=../$REL/folder_games.png" \
     --art-prefer "T-12518H=libretro" \
     --out "../$REL/card" > "../$REL/card_report.json" )
 # T-12518H (VR Golf '97): libretro-thumbnails' 512x862 cover over retrohead's 64x100 one, above.

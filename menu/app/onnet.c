@@ -304,7 +304,7 @@ static void fk_cover(void)
     cover_set(0);
 }
 #else
-/* the real link (onglue.c) over saturn-io: the XBAND profile, polled (no interrupt: SGL keeps its vectors) */
+/* the real link (onglue.c) over saturn-io: its modem profile, polled (no interrupt: SGL keeps its vectors) */
 #include <saturn_io/net.h>
 #include "onglue.h"
 #include <saturn_io/uart.h>
@@ -422,7 +422,7 @@ int om_nh_dial_begin(void)
     }
     if (r == OM_ATS_WAIT) return 0;
     s_ats_on = 0;
-    saturn_io_session_begin(0);             /* the XBAND init line, then the dial */
+    saturn_io_session_begin(0);             /* the modem's init line, then the dial */
     return 1;
 }
 
@@ -983,7 +983,7 @@ static uint32_t n_press(uint16_t press, uint16_t rep)
     prefs_due();
     if (pk & OM_PK_B) sfx = OM_ON_F_BACK;
     else if (pk & (OM_PK_A | OM_PK_ST)) sfx = OM_ON_F_OK;
-    if (s_u.xband) { s_u.xband = 0; sfx |= OM_ON_F_XBAND; }   /* the library's XBAND & NetLink folder, once */
+    if (s_u.classic) { s_u.classic = 0; sfx |= OM_ON_F_CLASSIC; }   /* the library's Classic Online folder, once */
     return exit_hook(flags()) | sfx;
 }
 

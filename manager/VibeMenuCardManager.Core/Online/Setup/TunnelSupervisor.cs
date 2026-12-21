@@ -3,7 +3,7 @@
 // processes of the Card Manager; every line they print goes to an in-memory ring (the live log panel) and to
 // <root>\logs\aether-netlink.log (rotated to .1 at 5 MB). A child that exits on its own is restarted once; a second
 // exit stops both and says why. Stop ends both. Only our own children are ever stopped.
-// A running child is never restarted because its files changed (the tunnel may carry a classic XBAND or NetLink call
+// A running child is never restarted because its files changed (the tunnel may carry a classic NetLink call
 // the helper cannot see). A child with a TrialMarker (the tunnel: the helper service put new files in place) takes that
 // file at its next launch, and that launch is on trial: when it exits within the trial window, the supervisor writes
 // the FailedMarker; the service puts the previous files back and deletes it, and the supervisor then starts the child

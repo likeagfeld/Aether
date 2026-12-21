@@ -1,10 +1,10 @@
 # Three Dirty Dwarves (USA): three players online, from the retail disc
 
 Three consoles, one player each: console k's pad is P*k*. Made from the **retail Redump image** of Three Dirty Dwarves
-(USA) (T-30401H V1.011, Track 01 md5 `14aad12cee42a5d1119cf3c8560e7d3a`) and Sega's XBAND files in `lib/`, as
-Keriotosse and Guardian Heroes are. The game logic is **LikeAGFeld's Three Dirty Dwarves XBAND port** (val10-val12:
+(USA) (T-30401H V1.011, Track 01 md5 `14aad12cee42a5d1119cf3c8560e7d3a`) and the boot files in `lib/`, as
+Keriotosse and Guardian Heroes are. The game logic is **LikeAGFeld's Three Dirty Dwarves classic port** (val10-val12:
 its hook sites, game addresses, pad logic `tdd_logic.h` and online rules), on this repository's lockstep transport
-(`patches/common/lsnet.h`, `hook.mk`). Disc: SBTDD3 ("Three Dirty Dwarves (Aether)"); val12 itself stays an XBAND
+(`patches/common/lsnet.h`, `hook.mk`). Disc: SBTDD3 ("Three Dirty Dwarves (Aether)"); val12 itself stays a classic
 build, not an input.
 
 ## Build
@@ -25,9 +25,9 @@ The input is the retail disc only: `mk3dd.py` refuses any other Track 01 (val12,
 with sectors 0-1 set to Japan, md5 `80cea1ac...`, and every other build); every track after 01 is the player's own.
 All 80,823 Track 01 sectors rebuild from their 2,048-byte user data to the Redump md5, so a TOSEC image of the same disc
 normalises to it. The 1,230 new sectors go after the last retail file (80,673) with a fresh postgap. The layout is
-Sega's H2H one, built from the retail files:
+the online one, built from the retail files:
 
-- root: `0` = XBAND LOADER.BIN, FLD_KNL.BIN, TDDIP.BIN, XBMAP.BIN, GAMEINFO/{GAMEINFO.BIN, XBLIBNET.BIN},
+- root: `0` = LOADER.BIN, FLD_KNL.BIN, TDDIP.BIN, XBMAP.BIN, GAMEINFO/{GAMEINFO.BIN, XBLIBNET.BIN},
   XBAND/{DRAMDB.BIN, XBAND.BIN, XBAND.DAT}, TDD/;
 - TDD/ (the game directory, in the retail root's own two sectors, LBA 20): the 19 retail directories and every
   retail file at its retail LBA (259 files) but `0BOOT.DAT`, which moves past the last file and carries the hook image
@@ -36,11 +36,11 @@ Sega's H2H one, built from the retail files:
 - TDDIP.BIN: the retail IP (0x2000 bytes) with `hook_boot` (.text2) at 0x06003400 in its zero tail and the AIP's jmp
   literal IP+0xE48 (the AIP at +0xE40, `mov.l; nop; jmp @r1; nop`) on it. 0x06010000 is in the IP only there and at
   the header's first read (+0xF0); mk3dd refuses another;
-- the boot IP (sectors 0-15), as the user's XBAND ports have it: the retail header with area JTUBKAEL, IP size
+- the boot IP (sectors 0-15), as the user's classic ports have it: the retail header with area JTUBKAEL, IP size
   0x1000, first read 0x00280000, the retail security code, Sega's eight area blocks (U and T equal the retail ones)
   and a jump to the LOADER: every region boots;
 - GAMEINFO: game id 00010004 (val12's), title `THREE DIRTY DWARVES 3P` (the helper's `ROOM_GAMES` has
-  `("THREE DIRTY DWARVES 3P", 3, K_LOCKSTEP, 2, 6)`), the XBAND description cleared, IP TDDIP.BIN.
+  `("THREE DIRTY DWARVES 3P", 3, K_LOCKSTEP, 2, 6)`), the front end's description cleared, IP TDDIP.BIN.
 
 mkonline runs mkdisc with `--mailbox 060FC0FC --save 3DWARVES_ON:060FC000:10 --zero-unread`. This hook (hook.bin md5
 `7a507dcf0b5f6a4ffb27e373a781836e`, code+data+bss 7,268 of 16,128 bytes at 0x060FC100, the image 6,876 bytes, .text2
@@ -89,12 +89,12 @@ copy table, not measured); on this disc nothing writes there after the IP copy. 
 literals in Aether's windows are 29 of 0x0600026C, each read by the next instruction (`test_tdd3` Guard, with the
 retail cue).
 
-| val12 (XBAND, 2 consoles) | here (lockstep, 1-3 consoles) |
+| val12 (classic, 2 consoles) | here (lockstep, 1-3 consoles) |
 |---|---|
 | XBLIBNET exchange per frame, DIAL port 1 = P1, WAIT ports 1/2 = P2/P3 | `ls_step()` per frame: this console's pad (port 1, else port 2) up, the run's bundle in (lsnet.h, 2-byte pads); seat k is P*k*; a seat absent at run 0 or past the session is an unplugged pad |
 | DIAL's RNG, counter, BUP record adopted at bring-up | RNG = the helper's session seed, VBL counter = 0, pads reset, on every console; the BUP record is the host's from the first read (below) |
 | load / name / CD-outcome barriers, video long ops | none: a slower load only makes the others wait at the next step; the CD poll still completes inside the step (cdgate) |
-| quit to XBAND (ending, CONTINUE No) | the same exits (every console does SMPC SYSRES at that run); a player's A+B+C+Start is R11's leave |
+| quit to the front end (ending, CONTINUE No) | the same exits (every console does SMPC SYSRES at that run); a player's A+B+C+Start is R11's leave |
 
 - **lsnet.h:** `LS_SEATS 3`, `LS_PADW 2`, `LS_TX_MASKED`, `LS_KEEPALIVE` (info 0; `load_note()` sends STALLs),
   `LS_DROP_RESETS`, `LS_READ2`. `fatal()` (a CD read stuck 30 s, an unreachable BUP entry, the allocation guard)
@@ -168,7 +168,7 @@ retail cue).
 
 ## Credits
 
-LikeAGFeld: the Three Dirty Dwarves XBAND port (val10-val12: its hook sites, pad logic `tdd_logic.h`, the cdgate and
+LikeAGFeld: the Three Dirty Dwarves classic port (val10-val12: its hook sites, pad logic `tdd_logic.h`, the cdgate and
 STAGE9 fade fixes, the heap carve, the allocation guard, the all-region boot IP, and its online rules: INTRO skip,
 CONTINUE and ending exits, inert exit request and soft reset), which this disc carries. R11: the switchboard, lsnet.h,
 lssave.h, hook.mk, mkdisc, mkonline and the lockstep hook pattern.

@@ -1,8 +1,8 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The online buckets in the window (headless): the sidebar's Aether Online and XBAND & NetLink rows with their logos
+// The online buckets in the window (headless): the sidebar's Aether Online and Classic Online rows with their logos
 // and counts, CHECK's "Online games outside their bucket" (after the background read of the discs), each bucket's list
 // and toolbar, Move to / Remove / Leave it here, the Gather wizard (answered here), adds from the PC (a plain disc
-// dropped on Aether Online is offered XBAND & NetLink instead), one Ctrl+Z for each, and Save changes writing it all
+// dropped on Aether Online is offered Classic Online instead), one Ctrl+Z for each, and Save changes writing it all
 // after the PC backup -- nothing on the card changes before Save changes.
 using VibeMenuCardManager.Core.Backup;
 using VibeMenuCardManager.Core.Card;
@@ -32,13 +32,13 @@ public class OnlineBucketsUiTests
         File.WriteAllBytes(Path.Combine(folder, name), [.. Ip(product, area), .. new byte[2048 * 20]]);
     }
 
-    /// <summary>A card with: an XBAND disc in the bucket, one outside it, an Aether Online disc outside its bucket, the
+    /// <summary>A card with: an online disc in the bucket, one outside it, an Aether Online disc outside its bucket, the
     /// user's homebrew NetLink folder and a plain game.</summary>
     static void MakeCard(string root)
     {
         Directory.CreateDirectory(Path.Combine(root, "aether"));
         File.WriteAllBytes(Path.Combine(root, "aether", "GAMES.DB"), GamesDb.Write([], [], new Dictionary<string, string>(), 20261202));
-        Cue(Path.Combine(root, "XBAND & NetLink", "USA", "Virtual-On"), "VO", payload: false, "MK-81072", "U");
+        Cue(Path.Combine(root, "Classic Online", "USA", "Virtual-On"), "VO", payload: false, "MK-81072", "U");
         Cue(Path.Combine(root, "Duke Nukem 3D (USA)"), "Duke", payload: false, "MK-81071", "U");
         Cue(Path.Combine(root, "Bomb Online"), "Bomb", payload: true, "MK-81070", "U");
         PlainIso(Path.Combine(root, "!_NETLINK COUP TEST", "Coup 1.0"), "game.iso", "", "U");
@@ -69,13 +69,13 @@ public class OnlineBucketsUiTests
                 w.Show();
                 w.OpenCard(card.Dir);
                 await w.OnlineScanTaskForTests!;
-                Assert.Equal(1, Count(w, MainWindow.LibraryView.XbandBucket));
+                Assert.Equal(1, Count(w, MainWindow.LibraryView.ClassicBucket));
                 Assert.Equal(0, Count(w, MainWindow.LibraryView.AetherBucket));
                 Assert.Equal(2, Count(w, MainWindow.LibraryView.OutsideBucket));     // Duke, the Aether disc; never Coup or Daytona
                 var items = ((IEnumerable<object>)w.ViewsList.ItemsSource!).OfType<MainWindow.NavViewItem>().ToList();
-                Assert.NotNull(items.Single(i => i.Kind == MainWindow.LibraryView.XbandBucket).Logo);
+                Assert.NotNull(items.Single(i => i.Kind == MainWindow.LibraryView.ClassicBucket).Logo);
 
-                w.SelectViewForTests(MainWindow.LibraryView.XbandBucket);
+                w.SelectViewForTests(MainWindow.LibraryView.ClassicBucket);
                 Assert.True(w.BucketAddButton.IsVisible);
                 Assert.False(w.BucketSetupOnlineButton.IsVisible);                 // only in Aether Online's own view
                 w.SelectViewForTests(MainWindow.LibraryView.AetherBucket);
@@ -83,10 +83,10 @@ public class OnlineBucketsUiTests
                 var setup = ((IEnumerable<object>)w.ViewsList.ItemsSource!).ToList();
                 var homebrew = setup.OfType<MainWindow.NavViewItem>().Single(i => i.Kind == MainWindow.LibraryView.HomebrewBucket);
                 Assert.Equal(MainWindow.LibraryView.OnlineSetup, ((MainWindow.NavViewItem)setup[setup.IndexOf(homebrew) + 1]).Kind);   // right after the buckets
-                w.SelectViewForTests(MainWindow.LibraryView.XbandBucket);
-                Assert.Equal("XBAND & NetLink", w.LibraryTitle.Text);
-                Assert.Equal("XBAND & NetLink/USA", Assert.IsType<MainWindow.FolderListRow>(w.LibraryItemsForTests[0]).Folder.Path);   // its subfolders
-                Assert.Equal("XBAND & NetLink/USA/Virtual-On/VO.cue", Assert.Single(w.LibraryItemsForTests.OfType<GameRow>()).Path);
+                w.SelectViewForTests(MainWindow.LibraryView.ClassicBucket);
+                Assert.Equal("Classic Online", w.LibraryTitle.Text);
+                Assert.Equal("Classic Online/USA", Assert.IsType<MainWindow.FolderListRow>(w.LibraryItemsForTests[0]).Folder.Path);   // its subfolders
+                Assert.Equal("Classic Online/USA/Virtual-On/VO.cue", Assert.Single(w.LibraryItemsForTests.OfType<GameRow>()).Path);
 
                 // CHECK: move each to its own bucket, one Ctrl+Z
                 w.SelectViewForTests(MainWindow.LibraryView.OutsideBucket);
@@ -94,7 +94,7 @@ public class OnlineBucketsUiTests
                 foreach (var i in w.LibraryItemsForTests) w.GameList.SelectedItems!.Add(i);
                 w.MoveSelectedToOwnBucket();
                 Assert.Equal(0, Count(w, MainWindow.LibraryView.OutsideBucket));
-                Assert.Equal(2, Count(w, MainWindow.LibraryView.XbandBucket));
+                Assert.Equal(2, Count(w, MainWindow.LibraryView.ClassicBucket));
                 Assert.Equal(1, Count(w, MainWindow.LibraryView.AetherBucket));
                 Assert.Contains(w.Load!.BucketMoves, m => m.From == "Bomb Online" && m.To == "AetherOnlineGames/Bomb Online" && m.Folder);
                 Assert.True(Directory.Exists(Path.Combine(card.Dir, "Duke Nukem 3D (USA)")));      // nothing moved yet
@@ -151,21 +151,21 @@ public class OnlineBucketsUiTests
                 Assert.Contains(offered!, i => i.From == "!_NETLINK COUP TEST" && i.Target == BucketTarget.Homebrew && i.Name == "NETLINK COUP TEST");
                 Assert.Contains(offered!, i => i.From == "Duke Nukem 3D (USA)" && i.Target == BucketTarget.Usa);
                 Assert.Contains(offered!, i => i.From == "Bomb Online" && i.Target == BucketTarget.AetherOnline);
-                Assert.DoesNotContain(offered!, i => i.From.StartsWith("Daytona", StringComparison.Ordinal) || i.From.StartsWith("XBAND", StringComparison.Ordinal));
+                Assert.DoesNotContain(offered!, i => i.From.StartsWith("Daytona", StringComparison.Ordinal) || i.From.StartsWith("Classic Online", StringComparison.Ordinal));
                 Assert.Equal(2, w.Load!.BucketMoves.Count);
                 Assert.True(Directory.Exists(Path.Combine(card.Dir, "!_NETLINK COUP TEST")));
 
-                // a plain disc dropped on Aether Online: no patch for it, the user says XBAND & NetLink instead
+                // a plain disc dropped on Aether Online: no patch for it, the user says Classic Online instead
                 w.SelectViewForTests(MainWindow.LibraryView.AetherBucket);
                 var asked = new List<string>();
                 w.YesNoPrompt = (_, title, _) => { asked.Add(title); return Task.FromResult(true); };
                 w.AddGamesPrompt = _ => Task.FromResult<IReadOnlyList<string>?>([plainOnPc]);
                 await w.AddGames();
-                Assert.Equal(["Put it in XBAND & NetLink?"], asked);
+                Assert.Equal(["Put it in Classic Online?"], asked);
                 var add = Assert.Single(w.Load.PendingAdds);
-                Assert.Equal("XBAND & NetLink/Japan/Sega Rally Plus", add.To);
+                Assert.Equal("Classic Online/Japan/Sega Rally Plus", add.To);
                 // Remove drops the staged add again; Ctrl+Z brings it back
-                w.SelectViewForTests(MainWindow.LibraryView.XbandBucket);
+                w.SelectViewForTests(MainWindow.LibraryView.ClassicBucket);
                 w.GameList.SelectedItem = w.LibraryItemsForTests.OfType<MainWindow.PendingAddRow>().Single();
                 w.RemoveSelectedFromBucket();
                 Assert.Empty(w.Load.PendingAdds);
@@ -178,7 +178,7 @@ public class OnlineBucketsUiTests
             });
             Assert.StartsWith("Saved:", status);
             Assert.NotEmpty(Directory.GetDirectories(backups.Dir));                         // the PC backup came first
-            string x = Path.Combine(card.Dir, "XBAND & NetLink");
+            string x = Path.Combine(card.Dir, "Classic Online");
             Assert.True(File.Exists(Path.Combine(card.Dir, "Online Homebrew", "NETLINK COUP TEST", "Coup 1.0", "game.iso")));
             Assert.True(File.Exists(Path.Combine(card.Dir, "Online Homebrew", "FOLDER.PNG")));
             Assert.True(File.Exists(Path.Combine(x, "USA", "Duke Nukem 3D (USA)", "Duke.cue")));
@@ -188,8 +188,8 @@ public class OnlineBucketsUiTests
             Assert.True(Directory.Exists(Path.Combine(card.Dir, "Bomb Online")));        // left where it is
             Assert.False(Directory.Exists(Path.Combine(card.Dir, "!_NETLINK COUP TEST")));
             var lib = LibraryIndex.Read(File.ReadAllBytes(Path.Combine(card.Dir, "aether", "LIBRARY.IDX"))).Entries.Select(e => e.Path).ToList();
-            Assert.Contains("XBAND & NetLink/USA/Duke Nukem 3D (USA)/Duke.cue", lib);
-            Assert.Contains("XBAND & NetLink/Japan/Sega Rally Plus/Rally.cue", lib);
+            Assert.Contains("Classic Online/USA/Duke Nukem 3D (USA)/Duke.cue", lib);
+            Assert.Contains("Classic Online/Japan/Sega Rally Plus/Rally.cue", lib);
         }
         finally { CardBackup.RootOverrideForTests = null; MainWindow.LeavePathOverrideForTests = null; }
     }
@@ -366,7 +366,7 @@ public class OnlineBucketNamesAndWorkTests
                 [.. SystemIdReader.Make(new Dictionary<string, string> { ["product"] = product, ["area"] = "U", ["title"] = "X", ["device"] = "CD-1/1" }), .. new byte[2048 * 20]]);
         }
         Iso("AetherOnlineGames/SBBOMB", "T-00001");
-        Iso("XBAND & NetLink/USA/Daytona CCE Net Link Ed", "T-00002");
+        Iso("Classic Online/USA/Daytona CCE Net Link Ed", "T-00002");
         Iso("Panzer (my copy)", "T-00003");
         await HeadlessApp.Run(async () =>
         {
@@ -377,11 +377,11 @@ public class OnlineBucketNamesAndWorkTests
             GameRow Row(string start) => w.Load!.Rows.Single(r => r.Path.StartsWith(start, StringComparison.Ordinal));
             w.SelectViewForTests(MainWindow.LibraryView.AetherBucket);
             Assert.Equal("Saturn Bomberman", w.ListTitleForTests(Row("AetherOnlineGames")));
-            w.SelectViewForTests(MainWindow.LibraryView.XbandBucket);
-            Assert.Equal("Daytona USA", w.ListTitleForTests(Row("XBAND")));
+            w.SelectViewForTests(MainWindow.LibraryView.ClassicBucket);
+            Assert.Equal("Daytona USA", w.ListTitleForTests(Row("Classic Online")));
             // the user's own rename still wins; outside the buckets the library's rule (the folder's name) is unchanged
-            Row("XBAND").TitleOverride = "My Daytona";
-            Assert.Equal("My Daytona", w.ListTitleForTests(Row("XBAND")));
+            Row("Classic Online").TitleOverride = "My Daytona";
+            Assert.Equal("My Daytona", w.ListTitleForTests(Row("Classic Online")));
             w.SelectViewForTests(MainWindow.LibraryView.All);
             Assert.Equal("SBBOMB", w.ListTitleForTests(Row("AetherOnlineGames")));
             Assert.Equal("Panzer (my copy)", w.ListTitleForTests(Row("Panzer")));
@@ -419,7 +419,7 @@ public class OnlineBucketNamesAndWorkTests
         using var backups = new TempCard();
         Directory.CreateDirectory(Path.Combine(card.Dir, "aether"));
         File.WriteAllBytes(Path.Combine(card.Dir, "aether", "GAMES.DB"), GamesDb.Write([], [], new Dictionary<string, string>(), 20261203));
-        string old = Path.Combine(card.Dir, "XBAND & NetLink", "Homebrew", "Coup");
+        string old = Path.Combine(card.Dir, OnlineBuckets.OldClassicFolder, "Homebrew", "Coup");
         Directory.CreateDirectory(old);
         File.WriteAllBytes(Path.Combine(old, "game.iso"), [.. SystemIdReader.Make(new Dictionary<string, string> { ["area"] = "U", ["title"] = "COUP" }), .. new byte[2048 * 20]]);
         MainWindow.LeavePathOverrideForTests = Path.Combine(backups.Dir, "leave.json");
@@ -449,7 +449,7 @@ public class OnlineBucketNamesAndWorkTests
                 w.OpenCard(card.Dir);
                 await w.OnlineScanTaskForTests!;
                 await w.OfferHomebrewMigration();
-                Assert.Equal([new BucketMove("XBAND & NetLink/Homebrew", "Online Homebrew", true)], w.Load!.BucketMoves);
+                Assert.Equal([new BucketMove(OnlineBuckets.OldClassicFolder + "/Homebrew", "Online Homebrew", true)], w.Load!.BucketMoves);
                 Assert.True(Directory.Exists(old));        // staged only
                 w.SelectViewForTests(MainWindow.LibraryView.HomebrewBucket);
                 Assert.Single(w.LibraryItemsForTests.OfType<GameRow>());

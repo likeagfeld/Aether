@@ -124,6 +124,9 @@ public sealed class OnlineHelperBar : StackPanel
 
     void OnChanged() => Dispatcher.UIThread.Post(Render);
 
+    /// <summary>After each Render (the helper's state changed): the main window's setup badge follows it.</summary>
+    public event Action? Rendered;
+
     void Save() => (_d.SaveSettings ?? (s => s.Save()))(_d.Settings);
 
     void FillPorts()
@@ -171,6 +174,7 @@ public sealed class OnlineHelperBar : StackPanel
         }
         PillText.Text = text;
         PillColor = color;
+        Rendered?.Invoke();
         PillDot.Fill(color);
         ToolTip.SetTip(Pill, tip);
     }

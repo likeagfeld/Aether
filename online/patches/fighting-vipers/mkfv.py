@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Build a copy of Fighting Vipers (USA) laid out the way Sega's H2H library boots a game, with the network pad hook.
+"""Build a copy of Fighting Vipers (USA) laid out the way the boot files boot a game, with the network pad hook.
 
   mkfv.py SRC.cue OUTDIR [--hook build/hook.bin] [--name SBFV] [--lib DIR] [--plain]
 
-mkfm.py's layout: root `0` = XBAND LOADER.BIN (the IP's first read and its jmp literal 0xE28
+mkfm.py's layout: root `0` = LOADER.BIN (the IP's first read and its jmp literal 0xE28
 now 0x00280000), XBMAP.BIN, FLD_KNL.BIN, FVIP.BIN (the game's IP, its first 0x2000 bytes, with the hook in its tail
 and its jmp to AAFV.BIN through hook_boot), FVINFO/{GAMEINFO.BIN, XBLIBNET.BIN}, XBAND/{XBAND.BIN, DRAMDB.BIN,
 XBAND.DAT}; the game's 180 files stay in the root and are listed again in FV/ (the stock root's sectors, AAFV.BIN

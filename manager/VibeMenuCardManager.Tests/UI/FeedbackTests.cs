@@ -266,13 +266,13 @@ public class FeedbackTests
     }
 
     [Fact]
-    public void Your_setup_asks_which_modem_from_exactly_none_XBAND_or_NetLink()
+    public void Your_setup_asks_which_modem_from_exactly_none_or_NetLink()
     {
         foreach (var f in FeedbackForms.All)
         {
             var modem = f.All.Single(x => x.Id == "netlink");
             Assert.Equal("Modem", modem.Label);
-            Assert.Equal(["None", "JP XBAND Modem", "US NetLink Modem"], modem.Choices!);
+            Assert.Equal(["None", "US NetLink Modem"], modem.Choices!);
         }
     }
 

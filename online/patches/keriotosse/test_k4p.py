@@ -443,7 +443,7 @@ def fake_sym(mk, tail_len=0x100, text2_len=0x40):
 
 
 class Retail(unittest.TestCase):
-    """mkker4.py makes the disc from the vanilla Redump Track 01 only, never from K10a or any XBAND build."""
+    """mkker4.py makes the disc from the vanilla Redump Track 01 only, never from K10a or any classic build."""
 
     def test_only_the_redump_track01(self):
         mk = mkker4()
@@ -742,7 +742,7 @@ class Layout(unittest.TestCase):
         self.assertEqual(mk.system_area(DISC), mk.system_ip(ip))
         self.assertEqual(f["GAMEINFO/GAMEINFO.BIN"][8:8 + 11], b"KERIOTOSSE" + bytes(1))
         self.assertEqual(f["GAMEINFO/GAMEINFO.BIN"][0xC8:0xD3], b"KERIIP.BIN\x00")
-        self.assertEqual(hashlib.md5(f["0"]).hexdigest(), "24302e3f9f63a0dcf94ac76704d980e5")    # XBAND LOADER.BIN
+        self.assertEqual(hashlib.md5(f["0"]).hexdigest(), "24302e3f9f63a0dcf94ac76704d980e5")    # LOADER.BIN
         self.assertEqual(self.built["KERI/0"][2], 2)          # the game directory's first file (after . and ..)
 
     def test_audio_tracks_untouched(self):

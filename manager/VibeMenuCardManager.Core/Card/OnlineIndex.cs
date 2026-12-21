@@ -54,7 +54,7 @@ public static partial class OnlineIndex
         "Leave\tAnyone else's A+B+C+Start leaves. The game goes on.\n" +
         "Idle\tA dropped player's character stands still.\n" +
         "Online version\tA game patched for online play.\n" +
-        "Classic games\tPatched NetLink / XBAND games, for players not on Aether.\n");
+        "Classic games\tPatched NetLink games, for players not on Aether.\n");
 
     /// <summary>The card's folder of online discs (any case).</summary>
     public const string Folder = "AetherOnlineGames";
@@ -64,7 +64,7 @@ public static partial class OnlineIndex
     public static readonly (string Key, int Seats, int Min, int Per)[] Rules =
     [
         ("WARCRAFT II 2P", 2, 2, 1),        // R11's lockstep discs, two consoles (Die Hard and Winter Heat go by their
-        ("GUNGRIFFON II 2P", 2, 2, 1),      // base game's key; the XBAND relay rows are gone)
+        ("GUNGRIFFON II 2P", 2, 2, 1),      // base game's key; the classic relay rows are gone)
         ("BOMBERMAN", 10, 2, 1),       // Saturn Bomberman: 2-10 players, one a Saturn (the user, 2026-12-11: R11's feed)
         ("GUARDIAN HEROES", 6, 2, 1),
         ("FIGHTERS MEGAMIX", 2, 2, 1),
@@ -76,7 +76,7 @@ public static partial class OnlineIndex
                                        // 2-console relay disc) takes the default
     ];
 
-    /// <summary>Aether's four lockstep ports made from XBAND builds, out of Aether Online until they are re-ported onto
+    /// <summary>Aether's four lockstep ports made from classic builds, out of Aether Online until they are re-ported onto
     /// retail discs (Aether Online games are switchboard-made copies of retail images only; R11/switchboard#8). By payload
     /// title, which every build of them kept (their match ids changed). Their patches are kept off the repo for the
     /// re-port; take a title out of here when its retail disc is listed again (online_idx.py WITHDRAWN the same).</summary>

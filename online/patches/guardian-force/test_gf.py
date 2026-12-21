@@ -3,7 +3,7 @@
 session save (lssave.h), hook.c's rules, and the built discs.
 
   /usr/bin/python3 -m unittest -v test_gf        (from patches/guardian-force; needs a host cc)
-  GF_CUE="Guardian Force (Japan).cue" GF_LIB=<Sega's XBAND files> ./build.sh && /usr/bin/python3 -m unittest -v test_gf
+  GF_CUE="Guardian Force (Japan).cue" GF_LIB=<the boot files> ./build.sh && /usr/bin/python3 -m unittest -v test_gf
                                                   (+ the stock executables and both discs mkgf.py makes)
   /usr/bin/python3 prove_fail.py                  (every mutation must fail its case)
 

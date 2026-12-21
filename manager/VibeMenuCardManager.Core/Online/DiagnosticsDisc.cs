@@ -21,8 +21,8 @@ public static class DiagnosticsDisc
     internal static Func<byte[]?> Source = Bundled;
     public static byte[]? Current() => Held ? null : Source();
     /// <summary>Held (no card gets it) while the built disc is over linktest's RAM budget (online/sb/Makefile: RAM ends
-    /// below 0x06070000); false again once the disc that games.json lists fits.</summary>
-    public const bool Held = true;
+    /// below 0x06070000); false: the disc that games.json lists fits.</summary>
+    public const bool Held = false;
 
     /// <summary>The bundled disc's Track 01, or null in a build without it (a dev checkout with no online/sb build).</summary>
     public static byte[]? Bundled()

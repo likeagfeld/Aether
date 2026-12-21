@@ -35,5 +35,5 @@ const char *om_region_name(uint8_t region)
 
 const char *om_type_name(uint8_t type)
 {
-    return type == OM_OT_AETHER ? "Aether Online" : type == OM_OT_CLASSIC ? "Classic NetLink / XBAND" : "";
+    return type == OM_OT_AETHER ? "Aether Online" : type == OM_OT_CLASSIC ? "Classic NetLink" : "";
 }

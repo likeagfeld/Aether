@@ -17,11 +17,13 @@ def _disc(tmp: Path, title="AETHER ONLINE DIAGNOSTICS TOOL") -> bytes:
     return b
 
 
-def test_held_while_its_disc_is_over_its_ram_budget(tmp_path, monkeypatch):
-    assert diagdisc.HELD
+def test_not_held_a_card_gets_the_built_disc(tmp_path, monkeypatch):
     monkeypatch.setattr(diagdisc, "BUILT", tmp_path / "SBLINK.bin")
     (tmp_path / "SBLINK.bin").write_bytes(b"x")
-    assert diagdisc.built() is None
+    assert diagdisc.built() == b"x"
+    card = tmp_path / "card"
+    assert diagdisc.ensure(card, diagdisc.built()) == [f"{NAME}: written"]
+    assert (card / "AetherOnlineGames" / NAME / f"{NAME} (Track 1).bin").read_bytes() == b"x"
 
 
 def test_its_name_is_games_jsons():

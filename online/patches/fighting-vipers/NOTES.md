@@ -13,7 +13,7 @@ Verdict: feasible, built, not yet run. Everything below is from the disassembly 
 ./build.sh                                                            # build/hook.bin
 HARNESS=1 ./build.sh && FV_CUE="SRC.cue" /usr/bin/python3 -m unittest -v test_hook    # rig/lsharness.py fv
 FV_CUE="SRC.cue" SB_XBAND_LIB=DIR /usr/bin/python3 -m unittest -v test_mkfv          # host; prove_fail.py likewise
-/usr/bin/python3 -I mkfv.py "SRC.cue" OUT --name SBFV --lib DIR       # Sega's H2H layout + hook, untouched audio
+/usr/bin/python3 -I mkfv.py "SRC.cue" OUT --name SBFV --lib DIR       # the online layout + hook, untouched audio
 /usr/bin/python3 -I ../../mkdisc.py OUT/SBFV.cue SB --dial '#199#' --wait '#099#' --mailbox 06003FFC \
     --save FVIPER_ON:002FC000:C10 --zero-unread --game-id 0C542E8C
 ```

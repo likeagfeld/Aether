@@ -191,7 +191,7 @@ def _fold(got: dict[str, CompatRow], src: list[LoaderRow], d: Disc, report: list
     if t is None:
         t = got[d.key] = CompatRow(regions=d.area_flags)
     t.hint = hint
-    # a disc with no area letters (a patched header: debug menus, XBAND builds) passes the menu's gate only with mask 0
+    # a disc with no area letters (a patched header: debug menus, classic online builds) passes the menu's gate only with mask 0
     t.regions = t.regions | d.area_flags if t.regions and d.area_flags else 0
     if report is not None:
         report.append(f"{d.path}: multi-disc set → JHL, disc area {d.area or '-'}" if how == "set" else

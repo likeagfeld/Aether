@@ -836,7 +836,29 @@ MUTATIONS = [
     (PY, "status: a game reads as a call", "            s = \"in game\"", "            s = \"in call\""),
     (PY, 'room rules: host quiet: never noticed', 'the seats go back to the room\n                self.stop = ',
      'the seats go back to the room\n                return\n                self.stop = '),
-    (PY, "ls: transport: no such width", "LS_WIDTHS = (1, 2, LS_TRANSPORT)", "LS_WIDTHS = (1, 2)"),
+    (PY, "ls: transport: no such width", "LS_WIDTHS = (1, 2, 4, LS_TRANSPORT)", "LS_WIDTHS = (1, 2, 4)"),
+    (PY, "ls: analog: no 4-byte width", "LS_WIDTHS = (1, 2, 4, LS_TRANSPORT)", "LS_WIDTHS = (1, 2, LS_TRANSPORT)"),
+    (PY, "ls: analog: the width by the title alone", "return seats, kind, ROOM_ID_PAD.get(game, pad), ",
+     "return seats, kind, pad, "),
+    (PY, "ls: analog: today's disc gets 4 bytes", "ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4}",
+     "ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0xF1B4D0BA: 4}"),
+    (PY, "ls: analog: the analog disc not listed", '0xF1B4D0BA: "BURNING RANGERS", 0x9CD26307: "BURNING RANGERS",\n',
+     '0xF1B4D0BA: "BURNING RANGERS",\n'),
+    (PY, "ls: analog: v0.4's disc at 2 bytes", "ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4}", "ROOM_ID_PAD = {0x9CD26307: 4}"),
+    (PY, "ls: analog: v0.4's disc not listed", '\n                 0xD3F6BC28: "BURNING RANGERS"}', "}"),
+    (PY, "ls: analog: a sync pad a player could send", "4: 0xFFFFFFFF, LS_TRANSPORT", "4: 0x0FFFFFFF, LS_TRANSPORT"),
+    (PY, "ls: analog: absent is sync", "4: 0xFFFFFFFE, LS_TRANSPORT", "4: 0xFFFFFFFF, LS_TRANSPORT"),
+    (PY, "ls: analog: the leave in the stick", "4: 0x0F000000}", "4: 0x00000F00}"),
+    (PY, "ls: analog: edge's up packet a width-2 one", "{1: 6, 4: 9}.get(width, 7)", "{1: 6}.get(width, 7)"),
+    (PY, "ls: analog: the lag probe presses the stick", "shift = {2: 8, 4: 24}.get(width, 0)", "shift = {2: 8}.get(width, 0)"),
+    (PY, "ls: analog: a remote pad in the stick", "            bits <<= 16", "            bits <<= 0"),
+    (PY, "room rules: analog: an older helper seated in a 4-byte room",
+     "        if ROOM_ID_PAD.get(game) == 4 and not p.xflags & X_PADW4:\n            return False", "        pass"),
+    (PY, "room rules: analog: 4-byte pads never announced", "        self.xcaps = X_PADW4 ", "        self.xcaps = 0 "),
+    (PY, "room rules: analog: the capability asked in every game", "        if ROOM_ID_PAD.get(game) == 4 and not p.xflags",
+     "        if not p.xflags"),
+    (PY, "room rules: analog: the room's width by title", "return seats, kind, ROOM_ID_PAD.get(game, pad), ",
+     "return seats, kind, pad, "),
     (PY, "ls: transport: a slot cut to two bytes", "    if width >= 2:\n        return b & ((1 << 8 * width) - 1)", "    if width >= 2:\n        return b & 0xFFFF"),
     (PY, "ls: transport: a slot read for P1's START", "self.have >= self.delay and b and self.width != LS_TRANSPORT and", "self.have >= self.delay and b and"),
     (PY, "ls: transport: our own slot sent back", "own = self.seat * self.width if self.width == LS_TRANSPORT and self.seat < self.seats else None", "own = None"),
@@ -1073,6 +1095,32 @@ MUTATIONS = [
      "                    (self.sat_menu or caps & CAP_LOADS_DISCS):\n",
      "            if L and L.returning and self.game and not self.return_sent:\n"),
     (SATRET, "satret: the wrong cell", "#define IGR_EXECDMP REG32(0x0600026Cu)", "#define IGR_EXECDMP REG32(0x06000270u)"),
+    (PY, "live delay: Per player plays host-bundled", "        per = c.get(\"dmode\") == DM_EDGE\n",
+     "        per = False\n"),
+    (PY, "live delay: a seat's helper refuses a Per player start",
+     "(self.L.sync == \"edge\" or bool(self.L.xcaps & X_LIVE))", "self.L.sync == \"edge\""),
+    (PY, "live delay: Per player on the old estimator", "            v2 = EDGE_V2 if self.edge_v2 else None\n",
+     "            v2 = None\n"),
+    (PY, "live delay: the old sample window", "window=v2[\"edge_window\"] if v2 else EDGE_WINDOW_S",
+     "window=EDGE_WINDOW_S"),
+    (PY, "live delay: first evaluation a minute in", "(EDGE_FIRST_S if v2 else EDGE_WINDOW_S)", "EDGE_WINDOW_S"),
+    (PY, "live delay: no ask cap", "min(EdgeDelay.fields(b, self.field_s), self.v2[\"edge_cap\"])",
+     "EdgeDelay.fields(b, self.field_s)"),
+    (PY, "live delay: the upper median", "known[(len(known) - 1) // 2] + self.cap", "known[len(known) // 2] + self.cap"),
+    (PY, "live delay: no hold before a lowering", "if now - self.below[s] >= self.v2[\"edge_hold\"]:", "if True:"),
+    (PY, "live delay: no start at the last path", "        self._edge_start(c[\"delay\"])\n", ""),
+    (PY, "live delay: a Saturn reads mode 3", "r.dmode if r.dmode < DM_SATURN else DM_ADAPTIVE", "r.dmode"),
+    (PY, "live delay: no X_LIVE announced", "X_PADW4 | X_LIVE   #", "X_PADW4   #"),
+    (PY, "live delay: no gate", "        return all(h == self.L.hid or (h in peers and bool(peers[h].xflags & X_LIVE)) for h in r.members)",
+     "        return True"),
+    (PY, "live delay: no fallback news", "if kind == K_LOCKSTEP and r.dmode == DM_EDGE and not self.live_ok(r):",
+     "if False:"),
+    (PY, "live delay: fixed N not held", "            return self._hold_live(live[\"n\"])\n", "            pass\n"),
+    (PY, "live delay: no method op", "\"restart\", \"delay\", \"method\")", "\"restart\", \"delay\")"),
+    (PY, "live delay: Per player mid-game moves the running game",
+     "ls.sid is not None and ls.edge is None and mode == DM_EDGE:", "False:"),
+    (PY, "live delay: a room mode leaves the live method on", "            ls.live = None              # the room's mode",
+     "            pass              # the room's mode"),
 ]
 
 LAB_ENV = {LW: "LABWIRE_UNDER_TEST", NLC: "NLC_UNDER_TEST", LTC: "LTC_UNDER_TEST"}
@@ -1102,6 +1150,8 @@ def main():
                     C: ["test_sbhelper"], SBC: ["test_lobby.MenuClientC"]}.get(path, ["test_lab"])
             if what.startswith("switch:"):
                 mods = ["test_switch"]
+            elif what.startswith("live delay:"):
+                mods = ["test_delay_live"]
             elif what.startswith("ls:"):
                 mods = ["test_lockstep"]
             elif what.startswith("lt:"):

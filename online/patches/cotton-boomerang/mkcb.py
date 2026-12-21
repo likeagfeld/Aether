@@ -5,7 +5,7 @@ T-9906G V1.001 as Redump has it (Track 01 md5 b84b0a35d3e4dec786862cb12e7a36bd).
   mkcb.py RETAIL.cue OUTDIR --lib DIR [--hook build/hook.bin] [--name SBCOTTON]   (mkonline.py SBCOTTON runs it, then
                                                                                 mkdisc.py)
 
-The layout is the online-disc layout, as mkcho.py makes it: root `0` = XBAND LOADER.BIN, COTTON/,
+The layout is the online-disc layout, as mkcho.py makes it: root `0` = LOADER.BIN, COTTON/,
 CBINFO/{GAMEINFO.BIN, XBLIBNET.BIN}, CBIP.BIN, FLD_KNL.BIN, XBAND/{XBAND.BIN, DRAMDB.BIN, XBAND.DAT}, XBMAP.BIN, then
 the game's files.
 COTTON/ (the game directory, in the retail root's own sectors) lists the same retail files, A00.BIN first (FLD_KNL loads
@@ -267,7 +267,7 @@ def main():
     raw[GAME_DIR] = dir_record(GAME_DIR, root_lba, root_size, True, date)
     raw[INFO_DIR] = dir_record(INFO_DIR, info_dir, USER, True, date)
     raw["XBAND"] = dir_record("XBAND", xb_dir, USER, True, date)
-    # `0` first (the BIOS boots the root's first file), then COTTON/ (FLD_KNL's directory) and the other XBAND entries,
+    # `0` first (the BIOS boots the root's first file), then COTTON/ (FLD_KNL's directory) and the other online-disc entries,
     # in the root's first sector (the LOADER finds XBAND/ there, not past the 224 retail files), then the retail files
     # in their stock order; all within the game's GFS table.
     order = ["0", GAME_DIR] + sorted([n for n in raw if n not in stock and n not in ("0", GAME_DIR)],

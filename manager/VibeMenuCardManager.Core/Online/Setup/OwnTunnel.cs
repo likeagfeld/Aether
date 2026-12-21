@@ -35,7 +35,9 @@ public static class OwnTunnel
     /// <summary>The tunnel's files, written into &lt;root&gt;\tunnel as they are.</summary>
     public static readonly IReadOnlyList<string> FileNames = ["netlink.py", "tunnel.py", "modemClass.py", "dial-tone.wav"];
 
-    public static string DefaultRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "aether-netlink");
+    public static string DefaultRoot => RootOverrideForTests ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "aether-netlink");
+    /// <summary>Tests: a folder in place of this PC's own (a test never sees the real install).</summary>
+    public static string? RootOverrideForTests;
     public static string TunnelDir(string root) => Path.Combine(root, "tunnel");
 
     /// <summary>git's blob id of `b`: sha1 of "blob &lt;length&gt;\0" + the bytes.</summary>

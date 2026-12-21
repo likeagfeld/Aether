@@ -21,7 +21,7 @@ Aether Card Manager is its PC app (Windows, macOS, Linux). It sets up the SD car
 
 ## Features
 
-- **New in 0.3: Aether Online (experimental).** Lobbies and rooms over a NetLink or XBAND modem and a DreamPi. Everyone in a room starts the game together and comes back to the room after. See [Aether Online](#aether-online-experimental).
+- **New in 0.3: Aether Online (experimental).** Lobbies and rooms over a NetLink modem and a DreamPi. Everyone in a room starts the game together and comes back to the room after. See [Aether Online](#aether-online-experimental).
 - **New in 0.3: Aether Online Lite.** Online discs also play from a burned CD-R or another drive, in the same rooms. See [Aether Online Lite](#playing-without-a-satiator-aether-online-lite).
 - **New in 0.3:** an online helper for your DreamPi or PC that the Card Manager installs and that keeps itself up to date.
 - **New in 0.3:** the console keeps its game list up to date by itself. Games you add or remove, also inside folders, show up at the next start-up, with no slow rescan.
@@ -41,7 +41,7 @@ Aether Card Manager is its PC app (Windows, macOS, Linux). It sets up the SD car
 
 ## Getting started
 
-1. Download Aether Card Manager for your PC from the [Releases page](https://github.com/likeagfeld/Aether/releases).
+1. Download Aether Card Manager for your PC from the [Releases page](https://github.com/likeagfeld/Aether/releases). The current build is 0.3 beta 6: **AetherCardManager-0.3-beta6-win-x64.zip** for Windows, **-osx-arm64.zip** for a Mac with Apple silicon (**-osx-x64.zip** for Intel) and **-linux-x64.tar.gz** for Linux. ARM PCs use the `win-arm64` or `linux-arm64` file.
 2. Format the SD card as FAT32 or exFAT, and copy your games onto it (see [Putting games on the card](#putting-games-on-the-card)).
 3. Open the Card Manager, pick the SD card and click **Prepare SD Card for Aether**.
 4. Put the card in the Satiator and power on.
@@ -72,7 +72,7 @@ SD card
 ├── Panzer Dragoon Saga (USA) (Disc 2)/
 │   └── ...
 ├── AetherOnlineGames/                  online games (made by the Card Manager, see Aether Online)
-├── XBAND & NetLink/                    XBAND and NetLink discs, in Japan/ and USA/
+├── Classic Online/                     classic online discs, in Japan/ and USA/
 ├── Online Homebrew/                    NetLink homebrew
 └── aether/                             made by the Card Manager: Aether itself, saves, covers (leave it alone)
 ```
@@ -97,7 +97,7 @@ SD card
 
 ![Aether Online in action](docs/images/online-demo.gif)
 
-Play Saturn games online in lobbies and rooms, over a NetLink or XBAND modem.
+Play Saturn games online in lobbies and rooms, over a NetLink modem. Aether Online runs on the edge model designed by **eaudunord**.
 
 **Getting online**
 
@@ -107,7 +107,7 @@ Play Saturn games online in lobbies and rooms, over a NetLink or XBAND modem.
 
 ### What you need
 
-- A NetLink or XBAND modem, and a Satiator with Aether.
+- A NetLink modem, and a Satiator with Aether.
 - A DreamPi, or a PC running eaudunord's NetLink tunnel, with the Aether helper on it.
 - Your own disc image of each game you want to play online.
 - Most routers need nothing. If other players can't link to you, forward UDP port 20011 to your DreamPi or PC. Forward nothing else, and give the DreamPi SSH keys or a new password.
@@ -149,7 +149,7 @@ Open your SD card in the Card Manager, click **Make Aether Online discs...**, pi
 
 ### Playing
 
-Press A on **Aether Online** at the top of the game list. **Connect** goes online; the folders below it hold your online games, XBAND & NetLink discs and NetLink homebrew.
+Press A on **Aether Online** at the top of the game list. **Connect** goes online; the folders below it hold your online games, classic online discs and NetLink homebrew.
 
 <img src="docs/images/online-popup.webp" width="480" alt="The Aether Online popup">
 
@@ -183,10 +183,11 @@ Press A on **Aether Online** at the top of the game list. **Connect** goes onlin
 | Death Tank Zwei | 2 to 7 (1 on each Saturn) |  | ✓ |
 | Fighters Megamix | 2 |  | ✓ |
 | Blast Chamber | 2 to 4 | ✓ |  |
+| Burning Rangers | 2 | ✓ |  |
 
 **Played on real Saturns** means we've played a clean game of it on two real Saturns. It isn't a promise that every mode works. **Lite** games also play without a Satiator (see [below](#playing-without-a-satiator-aether-online-lite)). Everyone in a room needs the same online disc, watchers too. Guardian Heroes needs the US Redump dump (TOSEC only has the European release).
 
-Aether Online is by FARKUS & Rudger. Thanks to eaudunord for discovering the XBAND patching method, and for the NetLink tunnel and the matchmaking server; LikeAGFeld made the Three Dirty Dwarves, WarCraft II and Keriotosse ports. More in [CREDITS.md](CREDITS.md).
+Aether Online is by FARKUS & Rudger, on eaudunord's edge model, NetLink tunnel and matchmaking server. Burning Rangers' two-player mode builds on Bo Bayles' restored co-op patch and smooth camera. More in [CREDITS.md](CREDITS.md).
 
 ### Playing without a Satiator (Aether Online Lite)
 
@@ -232,7 +233,7 @@ These are the words the online screens use; press R on one in the menu to see it
 | Leave | Anyone else's A+B+C+Start leaves; the game goes on for the others. |
 | Idle | A dropped player's character stands still. |
 | Online version | A game patched for online play. |
-| Classic games | NetLink and XBAND games patched for online play outside Aether's rooms. |
+| Classic games | NetLink games patched for online play outside Aether's rooms. |
 
 ## Controls
 
@@ -263,7 +264,7 @@ You can remap the buttons in Settings > Controls: press A or Right on an action,
 
 ## Command line
 
-Everything the Card Manager does to a card can also be done from a terminal, for scripts or a computer without a desktop. Download **Aether-0.3-release-files.zip** from the [Releases page](https://github.com/likeagfeld/Aether/releases) and unzip it: `release/` holds Aether's files and `tools/` the commands. You need Python 3.10 or later with Pillow (`pip install Pillow`). Run the commands from the `tools` folder. `python -m omsat --help` lists them all, and `python -m omsat <command> --help` explains one. In the examples the SD card is `E:`; on a Mac or Linux use its folder, such as `/media/you/SATIATOR`.
+Everything the Card Manager does to a card can also be done from a terminal, for scripts or a computer without a desktop. Download **Aether-0.3-beta6-release-files.zip** from the [Releases page](https://github.com/likeagfeld/Aether/releases) and unzip it: `release/` holds Aether's files and `tools/` the commands. You need Python 3.10 or later with Pillow (`pip install Pillow`). Run the commands from the `tools` folder. `python -m omsat --help` lists them all, and `python -m omsat <command> --help` explains one. In the examples the SD card is `E:`; on a Mac or Linux use its folder, such as `/media/you/SATIATOR`.
 
 **Prepare a card, or update Aether on it.** This builds the game list and covers, then installs the menu, like **Prepare SD Card for Aether**. On a card that has Aether already, your settings, saves, favourites, edits, disc sets and covers are kept. Add `--covers-zip <the Rings cover zip>` or `--art-cache <a folder>` (looks covers up online) to give new games covers.
 
@@ -280,7 +281,7 @@ python -m omsat discset E: link "Policenauts" "Policenauts/Disc 1.cue=1" "Police
 python -m omsat covers E: set "Shooters/Batsugun (Japan)/Batsugun (Japan).iso" cover.png
 ```
 
-**Aether Online.** Make online discs with the Card Manager (see [Making online discs](#making-online-discs)). `online-idx` updates the card's list of online games (`--no-feed` works offline). `gather` shows where your XBAND and NetLink discs belong, and `--apply` moves them. To build the online discs yourself, see [online/README.md](online/README.md).
+**Aether Online.** Make online discs with the Card Manager (see [Making online discs](#making-online-discs)). `online-idx` updates the card's list of online games (`--no-feed` works offline). `gather` shows where your classic online discs belong, and `--apply` moves them. To build the online discs yourself, see [online/README.md](online/README.md).
 
 ```
 python -m omsat online-idx E:
@@ -358,18 +359,18 @@ Keep all its discs on the card, then click **Save changes**. Aether shows the ga
 
 <img src="docs/images/multi-disc.webp" width="480" alt="A multi-disc game"> <img src="docs/images/cm-disc-sets.webp" width="640" alt="Disc sets in the Card Manager">
 
-**11. Adding XBAND, NetLink and online homebrew games**
+**11. Adding classic online and online homebrew games**
 
 They go in these folders on the SD card and show under the **Aether Online** row on the console.
 
 | Kind | Folder | Example |
 |---|---|---|
-| The XBAND menu disc (Japan) and retail NetLink games | `XBAND & NetLink/Japan` or `XBAND & NetLink/USA` | `XBAND & NetLink/USA/Daytona USA CCE NetLink Edition/` |
-| Classic games patched for XBAND or NetLink (such as Winter Heat W17 and Die Hard Arcade H8) | `XBAND & NetLink/Japan` or `XBAND & NetLink/USA` | `XBAND & NetLink/USA/Winter Heat W17/` |
+| Retail NetLink games | `Classic Online/Japan` or `Classic Online/USA` | `Classic Online/USA/Daytona USA CCE NetLink Edition/` |
+| Classic games patched for online play (such as Winter Heat W17 and Die Hard Arcade H8) | `Classic Online/Japan` or `Classic Online/USA` | `Classic Online/USA/Winter Heat W17/` |
 | Online homebrew | `Online Homebrew` | `Online Homebrew/Coup/` |
 | Aether Online games | `AetherOnlineGames` (made by the Card Manager only) | `AetherOnlineGames/Saturn Bomberman (Aether)/` |
 
-**In the Card Manager:** click **XBAND & NetLink** or **Online Homebrew**, then **Add games...** (or drag them in) and **Save changes**. XBAND and NetLink discs are sorted into Japan or USA for you.
+**In the Card Manager:** click **Classic Online** or **Online Homebrew**, then **Add games...** (or drag them in) and **Save changes**. Classic online discs are sorted into Japan or USA for you. A card from an older version has its old folder for these renamed to `Classic Online` at the next **Save changes**.
 
 **By hand:** copy the game's folder into the right folder above.
 
@@ -464,9 +465,9 @@ Hold L+R and press Start in the game list. It shows your firmware, BIOS, region 
 
 Yes. Aether detects the cartridge. A cartridge with save memory appears in Manage saves.
 
-**28. Do NetLink and XBAND games work?**
+**28. Do classic NetLink games work?**
 
-They launch like any other game, from the XBAND & NetLink and Online Homebrew folders in the Aether Online popup. They connect the way they always have, outside Aether's rooms. Per-game NetLink settings aren't in this version.
+They launch like any other game, from the Classic Online and Online Homebrew folders in the Aether Online popup. They connect the way they always have, outside Aether's rooms. Per-game NetLink settings aren't in this version.
 
 **29. Why does the console ask me to set the clock?**
 
@@ -476,7 +477,7 @@ The console's internal battery is flat. Replace it (a CR2032 coin cell) and the 
 
 **30. What do I need to play online?**
 
-A NetLink or XBAND modem, a DreamPi or PC with the helper, and online discs made from your own images. See [What you need](#what-you-need).
+A NetLink modem, a DreamPi or PC with the helper, and online discs made from your own images. See [What you need](#what-you-need).
 
 **31. Why does the Card Manager make the discs instead of offering them to download?**
 

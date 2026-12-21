@@ -12,12 +12,12 @@ players, each console's pad 1 is its seat and the hook fills the tap's other con
 ./build.sh                                                            # build/hook.bin (tail + .text2)
 HARNESS=1 ./build.sh && BC_CUE="SRC.cue" /usr/bin/python3 -m unittest -v test_bc      # host, source and retail rules
 /usr/bin/python3 prove_fail.py                                        # every mutation fails its case
-/usr/bin/python3 -I ../../tools/mkonline.py SBBLAST SRC.cue OUT --lib H2H_LIBRARY  # mkbc.py + mkdisc.py, pinned id
+/usr/bin/python3 -I ../../tools/mkonline.py SBBLAST SRC.cue OUT --lib BOOT_FILES_DIR  # mkbc.py + mkdisc.py, pinned id
 RIG=<kit> python3 ../../rig/lsharness.py bc PLAIN.cue OUT --seats 4 --scripted --logic     # a session in Beetle
 ```
 
 mkbc.py --plain boots the game from the system IP with the hook (no modem; offline it plays as the stock game): for
-single-console probes and the rig only. The release disc is the XBAND layout.
+single-console probes and the rig only. The release disc is the online-disc layout.
 
 ## The disc
 
@@ -29,16 +29,16 @@ system IP's first read and its own last jsr (IP+0xFE0) both go to LOADER.BIN (0x
 
 The root's order is the game's: its GFS keeps only the first 40 records of the root (the table 0x06058118 ->
 0x060649C0, '.' and '..' included). `0` comes first (the BIOS boots the root's first file), then the game's 35 records,
-then BC/, BCINFO/, BCIP.BIN, FLD_KNL.BIN, XBAND/, XBMAP.BIN (XBAND LOADER.BIN finds XBAND/ only in the root's first
+then BC/, BCINFO/, BCIP.BIN, FLD_KNL.BIN, XBAND/, XBMAP.BIN (LOADER.BIN finds XBAND/ only in the root's first
 sector: the whole root is one sector's worth, 1986 bytes), then the three ISO text files the game never opens. The
-first build put the XBAND entries first: SOUND fell out of GFS's table, `sound\cube_2nd` could not be sized, its LOW_MEM
+first build put the online-disc entries first: SOUND fell out of GFS's table, `sound\cube_2nd` could not be sized, its LOW_MEM
 load failed and the debug print overran its stack (found in the one-Beetle run, below).
 
 Released disc (feed v0.1): match id 3444CE4A (pinned, mkonline MATCH_IDS), source Track 01
 7491d990e6160c58d076c9c248aa9214 (the Redump DAT's), target Track 01 a11eb581ac053dde51cd72f054de3f5e. The target's
 root holds `0` (Sega's LOADER.BIN, 44976 bytes), FLD_KNL.BIN (4984) and XBAND/ (XBAND.BIN with the switchboard,
 DRAMDB.BIN, XBAND.DAT), all carried by the feed's BPS: Release vmcm make-online, in an offline Linux container with
-no SB_XBAND_LIB and no DTS folder, made it from the vanilla Redump split with Track 01 = the target md5 (2026-12-16; the
+no SB_XBAND_LIB and no boot files folder, made it from the vanilla Redump split with Track 01 = the target md5 (2026-12-16; the
 fixture's feed copy had the entry ready, the repo's does not).
 
 ## The hook

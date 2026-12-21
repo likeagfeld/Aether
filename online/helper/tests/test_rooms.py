@@ -876,7 +876,7 @@ class Start(Rooms):
     def test_aethers_display_title_starts_the_lockstep_disc_by_its_match_id(self):
         self.assertEqual(self.started_kind(DHL, "DIE HARD ARCADE"), sb.K_LOCKSTEP)
 
-    def test_the_same_title_on_the_xband_disc_still_relays(self):
+    def test_the_same_title_on_the_classic_disc_still_relays(self):
         self.assertEqual(self.started_kind(DH, "DIE HARD ARCADE"), sb.K_RELAY)
 
 

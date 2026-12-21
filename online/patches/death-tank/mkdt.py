@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Build Death Tank Zwei (DUKE/BONUS.BIN on Duke Nukem 3D (USA)) as its own XBAND disc, with the lockstep hook.
+"""Build Death Tank Zwei (DUKE/BONUS.BIN on Duke Nukem 3D (USA)) as its own online disc, with the lockstep hook.
 
   mkdt.py SRC.cue OUTDIR [--hook build/hook.bin] [--name SBTANK] [--lib DIR] [--plain] [--no-hook]
 
-A new, small Track 01 (ISO9660) holds only Death Tank: root `0` = XBAND LOADER.BIN (the IP's first read and its jsr
+A new, small Track 01 (ISO9660) holds only Death Tank: root `0` = LOADER.BIN (the IP's first read and its jsr
 literal 0xE28 now 0x00280000), FLD_KNL.BIN, TANKIP.BIN (Duke's IP, 0x2000 bytes, first read 0x06004000, the hook in
 its tail and its jsr through hook_boot), XBMAP.BIN, TANKINFO/{GAMEINFO.BIN, XBLIBNET.BIN}, XBAND/{XBAND.BIN,
 DRAMDB.BIN, XBAND.DAT} and TANK/{BONUS.BIN, BONUS.DAT, BONUS2.DAT} (BONUS.BIN first: FLD_KNL loads the game
@@ -177,7 +177,7 @@ def main():
     img = Image()
     img.next = 18
     lpt, mpt = img.alloc(USER), img.alloc(USER)
-    root_lba = img.alloc(USER)                      # XBAND LOADER.BIN finds XBAND/ only in the root's first sector
+    root_lba = img.alloc(USER)                      # LOADER.BIN finds XBAND/ only in the root's first sector
     where = {}
 
     def place(name, data):
@@ -263,7 +263,7 @@ def main():
             print("BONUS.BIN    literal %08X: %08X -> %08X (%s)" % (addr, stock, sym[name], name[1:]))
         print("BONUS.BIN    frame wait %08X -> %08X" % (WAIT, sym["_hook_wait"]))
     print("save         %s (retail %s)" % (SAVE_NAME.decode(), RETAIL_SAVE.decode()))
-    print("layout       %s, %d sectors" % ("plain" if a.plain else "XBAND", end + POSTGAP))
+    print("layout       %s, %d sectors" % ("plain" if a.plain else "online", end + POSTGAP))
     print("wrote        %s" % (out / ("%s.cue" % a.name)))
     print("track01      md5 %s" % hashlib.md5(data).hexdigest())
 

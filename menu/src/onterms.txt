@@ -17,4 +17,4 @@ End for all	Host's A+B+C+Start ends the game for everyone.
 Leave	Anyone else's A+B+C+Start leaves. The game goes on.
 Idle	A dropped player's character stands still.
 Online version	A game patched for online play.
-Classic games	Patched NetLink / XBAND games, for players not on Aether.
+Classic games	Patched NetLink games, for players not on Aether.

@@ -32,7 +32,7 @@ probe disc.
 
 Root: `0` (LOADER.BIN), COTTON/ (the retail root's own sectors, A00.BIN first for FLD_KNL), CBINFO/, CBIP.BIN,
 FLD_KNL.BIN, XBAND/, XBMAP.BIN, then the 224 retail files in stock order: 233 records, inside the game's GFS table of
-240 (0x06007204). The game opens files by name (0x06007B98 through GFS's name lookup). The XBAND entries sit in the
+240 (0x06007204). The game opens files by name (0x06007B98 through GFS's name lookup). The online-disc entries sit in the
 root's first sector: listed after the retail files (its seventh), the LOADER never found XBAND/ and the disc stayed on
 the license screen in Beetle. A00.BIN moves to new sectors after the last file: the retail file with the
 save name COTTONBMDAT -> COTTONBM_ON, init's call of the fresh save (pool word 0x06004300) on hook_fresh, and the

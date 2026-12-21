@@ -6,7 +6,9 @@
   s.run(60, {0: ["start"]}); s.shot("a.png"); s.peek(0x0600B400, 16)
 
 Run with the kit's venv python (needs PIL).  Pads are libretro ports: with a tap on port 1, ports 0-5 are its
-slots and port 6 is Saturn port 2.
+slots and port 6 is Saturn port 2.  s.set_device(0, PAD_3D) makes port 0 a 3D Control Pad (analog mode at power on);
+s.sticks[0] = (x, y) is its stick (libretro, -32767..32767; Beetle gives the parser 0x80 for 0, 0xBF for 16384, 0x40
+for -16384).
 """
 
 import ctypes as C
@@ -20,6 +22,7 @@ KIT = Path(os.environ.get("RIG", "/Users/r11/Projects/retro/mister/cores/Saturn_
                                  "receive-calls/netlink/beetle-modem"))
 BTN = {"a": 0, "x": 1, "start": 3, "up": 4, "down": 5, "left": 6, "right": 7, "b": 8, "y": 9, "z": 10,
        "c": 11, "l": 12, "r": 13}   # Saturn button -> libretro id (Beetle's input descriptors)
+PAD_3D = 0x105                      # the core's "3D Control Pad" device (RETRO_DEVICE_SUBCLASS(ANALOG, 0))
 
 
 class Var(C.Structure):
@@ -48,6 +51,7 @@ class Saturn:
         self.frame = None
         self.fmt = 1
         self.pads = {}
+        self.sticks = {}                # port -> (x, y): a 3D pad's stick (set_device)
         self.labels = []
         self.count = 0
         self._cbs = self._make_callbacks()
@@ -134,9 +138,16 @@ class Saturn:
 
         @C.CFUNCTYPE(C.c_int16, C.c_uint, C.c_uint, C.c_uint, C.c_uint)
         def inp(port, device, index, key):
+            if device == 5:             # a 3D pad's stick (index 0) and its triggers L, R (index 2)
+                if index == 0:
+                    return me.sticks.get(port, (0, 0))[key] if key in (0, 1) else 0
+                return 0x7FFF if key in me.pads.get(port, ()) else 0
             return int(key in me.pads.get(port, ()))
 
         return env, video, audio, batch, poll, inp
+
+    def set_device(self, port, device):
+        self.core.retro_set_controller_port_device(port, device)
 
     def run(self, frames, pads=None):
         """Step frames with pads {port: [button names]} held."""

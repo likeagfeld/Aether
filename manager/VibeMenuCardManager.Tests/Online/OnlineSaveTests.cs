@@ -15,7 +15,7 @@ public class OnlineSaveTests
 {
     static string Idx(string card) => Path.Combine(card, "aether", "ONLINE.IDX");
 
-    static void BuildCard(string root)
+    internal static void BuildCard(string root)
     {
         Directory.CreateDirectory(Path.Combine(root, "aether"));
         var db = new List<GameRecord> { new() { Key = "T-00001", TitleEn = "Alpha Game", DiscCount = 1, Year = 1996 } };

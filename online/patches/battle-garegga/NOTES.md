@@ -39,7 +39,7 @@ Caveats:
 ```sh
 ./build.sh                                                            # build/hook.bin (HARNESS=1: build-harness/)
 /usr/bin/python3 -m unittest -v test_bgg && /usr/bin/python3 prove_fail.py            # host cc only
-BGG_CUE="SRC.cue" BGG_LIB=<Sega's XBAND files> /usr/bin/python3 -m unittest -v test_bgg    # + both discs
+BGG_CUE="SRC.cue" BGG_LIB=<the boot files> /usr/bin/python3 -m unittest -v test_bgg    # + both discs
 HARNESS=1 ./build.sh && BGG_CUE="SRC.cue" /usr/bin/python3 -m unittest -v test_hook    # rig/lsharness.py (Beetle)
 /usr/bin/python3 -I mkbgg.py "SRC.cue" OUT --name SBGAREG --lib DIR   # lockstep layout + hook, untouched audio
 /usr/bin/python3 -I ../../mkdisc.py OUT/SBGAREG.cue SB --dial '#199#' --wait '#099#' --mailbox 06003FFC \

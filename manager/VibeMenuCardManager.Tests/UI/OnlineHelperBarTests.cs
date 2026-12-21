@@ -336,6 +336,47 @@ public class OnlineHelperBarTests
         return (w, r);
     }
 
+    static string SetupBadge(MainWindow w) => ((IEnumerable<object>)w.ViewsList.ItemsSource!).OfType<MainWindow.NavViewItem>()
+        .Single(i => i.Kind == MainWindow.LibraryView.OnlineSetup).Badge!;
+
+    [Fact]
+    public async Task The_setup_badge_and_the_welcome_card_follow_this_PCs_helper_not_a_stale_saved_state()
+    {
+        await HeadlessApp.Run(async () =>
+        {
+            string path = Path.Combine(Path.GetTempPath(), $"vmcm-uisettings-{Guid.NewGuid():N}.json");
+            UiSettings.PathOverrideForTests = path;
+            try
+            {
+                foreach (var saved in new string?[] { null, "attention" })      // set up elsewhere, or a test that failed once
+                {
+                    var s = UiSettings.Load();
+                    s.OnlineSetupState = saved;
+                    s.OnlineWelcomeDismissed = false;
+                    s.Save();
+                    var (w, r) = MainWithHelper(running: true);
+                    using (r)
+                    {
+                        Assert.Equal("Ready", SetupBadge(w));
+                        Assert.False(w.OnlineWelcomeCard.IsVisible);
+                        w.Close();
+                    }
+                }
+                var (w2, r2) = MainWithHelper(running: false);                  // installed, its port held by another program
+                using (r2)
+                {
+                    r2.Ports["COM4"] = PortState.Busy;
+                    await r2.Ctl.StartAsync("COM4");
+                    Pump();
+                    Assert.Equal("Needs attention", SetupBadge(w2));
+                    w2.Close();
+                }
+            }
+            finally { UiSettings.PathOverrideForTests = null; if (File.Exists(path)) File.Delete(path); }
+            return 0;
+        });
+    }
+
     [Fact]
     public async Task The_pill_and_gear_sit_next_to_Save_changes_on_every_screen()
     {

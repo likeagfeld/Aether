@@ -1,5 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The online buckets in the Card Manager (Core/Card/OnlineBuckets.cs): the sidebar's Aether Online and XBAND & NetLink
+// The online buckets in the Card Manager (Core/Card/OnlineBuckets.cs): the sidebar's Aether Online and Classic Online
 // views with their logos and counts, CHECK's "Online games outside their bucket", each bucket's toolbar (Add games...,
 // Make Aether Online discs..., Move to..., Remove, Gather from my folders...), the row menu's moves, drag and drop
 // (files from Explorer onto a bucket = add, a copy; rows onto a bucket = move), and the Gather wizard. Everything is
@@ -220,7 +220,7 @@ public sealed partial class MainWindow
     }
 
     /// <summary>Tests: the bar drives this controller (fake processes and ports) instead of the real tunnel.</summary>
-    public void UseOnlineHelperForTests(OnlineHelperController ctl) => OnlineBar.Use(ctl);
+    public void UseOnlineHelperForTests(OnlineHelperController ctl) { OnlineBar.Use(ctl); RefreshViewsList(); RefreshOnlineWelcome(); }
 
     /// <summary>Opens Set up Aether Online at Manage for this computer and runs `act` there (the bar already asked
     /// for any confirmation, so the window does not ask again); the window stays open to show the result.</summary>
@@ -291,7 +291,17 @@ public sealed partial class MainWindow
         _ => ("Not set up", "Muted"),
     };
 
-    public string? OnlineSetupState => _settings.OnlineSetupState;
+    /// <summary>The setup's state for the sidebar and the welcome card: this PC's own tunnel as it is now when it is installed
+    /// (running: ready; failed or its port busy: attention; stopped: the setup window's last word, else ready), else what the
+    /// setup window last found (a DreamPi or another computer is not checked from here).</summary>
+    public string? OnlineSetupState => OnlineBar?.Controller is { Installed: true } c
+        ? c.State switch
+        {
+            HelperState.Running => "ready",
+            HelperState.Failed or HelperState.Busy => "attention",
+            _ => _settings.OnlineSetupState ?? "ready",
+        }
+        : _settings.OnlineSetupState;
     bool _onlineSetupOpen;
 
     // ---------------- the one-time welcome card ("Play online?") ----------------
@@ -325,11 +335,11 @@ public sealed partial class MainWindow
         return OnlineWelcomeCard;
     }
 
-    void RefreshOnlineWelcome() => OnlineWelcomeCard.IsVisible = !_settings.OnlineWelcomeDismissed && _settings.OnlineSetupState == null;
+    void RefreshOnlineWelcome() => OnlineWelcomeCard.IsVisible = !_settings.OnlineWelcomeDismissed && OnlineSetupState == null;
 
     /// <summary>The setup's own row in the sidebar, after the online buckets (and alone under ONLINE with no card open).</summary>
     NavViewItem OnlineSetupItem() =>
-        new("◎", "Set up Aether Online", LibraryView.OnlineSetup, 0, false) { Logo = AetherOnlineLogo.Value, Badge = OnlineSetupBadge(_settings.OnlineSetupState).Text };
+        new("◎", "Set up Aether Online", LibraryView.OnlineSetup, 0, false) { Logo = AetherOnlineLogo.Value, Badge = OnlineSetupBadge(OnlineSetupState).Text };
 
     /// <summary>A games-list game's name as the library shows its base disc: GAMES.DB's title for its product code
     /// ("Saturn Bomberman", "Keriotosse!"), else (a coming-soon disc from switchboard's manifest) its manifest name, else
@@ -413,7 +423,7 @@ public sealed partial class MainWindow
     /// <summary>Tests answer a yes/no question (a plain disc dropped on Aether Online).</summary>
     public Func<MainWindow, string, string, Task<bool>>? YesNoPrompt;
 
-    static readonly Lazy<Bitmap?> XbandLogo = new(() => LogoOf(OnlineKind.Xband));
+    static readonly Lazy<Bitmap?> ClassicLogo = new(() => LogoOf(OnlineKind.Classic));
     static readonly Lazy<Bitmap?> AetherOnlineLogo = new(() => LogoOf(OnlineKind.AetherOnline));
     static readonly Lazy<Bitmap?> HomebrewLogo = new(() => LogoOf(OnlineKind.Homebrew));
     static Bitmap? LogoOf(OnlineKind k)
@@ -422,10 +432,10 @@ public sealed partial class MainWindow
         catch (Exception e) when (e is InvalidOperationException or IOException or ArgumentException or NotSupportedException) { return null; }
     }
 
-    static bool IsBucketView(LibraryView v) => v is LibraryView.AetherBucket or LibraryView.XbandBucket or LibraryView.HomebrewBucket or LibraryView.OutsideBucket;
+    static bool IsBucketView(LibraryView v) => v is LibraryView.AetherBucket or LibraryView.ClassicBucket or LibraryView.HomebrewBucket or LibraryView.OutsideBucket;
     static OnlineKind BucketOfView(LibraryView v) => v switch
     {
-        LibraryView.XbandBucket => OnlineKind.Xband, LibraryView.AetherBucket => OnlineKind.AetherOnline, LibraryView.HomebrewBucket => OnlineKind.Homebrew,
+        LibraryView.ClassicBucket => OnlineKind.Classic, LibraryView.AetherBucket => OnlineKind.AetherOnline, LibraryView.HomebrewBucket => OnlineKind.Homebrew,
         _ => OnlineKind.None,
     };
 
@@ -513,8 +523,8 @@ public sealed partial class MainWindow
     {
         if (Load == null) return [];
         var leave = LeaveSet();
-        // an online disc in no bucket, or an Aether Online one outside Aether Online (an XBAND disc with no retail code is
-        // at home in XBAND & NetLink or Online Homebrew alike)
+        // an online disc in no bucket, or an Aether Online one outside Aether Online (a classic disc with no retail code is
+        // at home in Classic Online or Online Homebrew alike)
         return [.. Load.Rows.Where(r => !r.Removed && KindOf(r) != OnlineKind.None && !leave.Contains(r.Path)
                                         && OnlineBuckets.BucketOf(PlannedPath(r)) is var b
                                         && (b == OnlineKind.None || (KindOf(r) == OnlineKind.AetherOnline) != (b == OnlineKind.AetherOnline)))];
@@ -533,7 +543,7 @@ public sealed partial class MainWindow
             int updates = OnlineUpdateCount();
             items.Add(new NavViewItem("◎", "Aether Online", LibraryView.AetherBucket, BucketCount(OnlineKind.AetherOnline), false)
                 { Logo = AetherOnlineLogo.Value, Badge = updates > 0 ? $"{updates} update{(updates == 1 ? "" : "s")}" : null, BadgeColor = updates > 0 ? "Warn" : null });
-            items.Add(new NavViewItem("◎", "XBAND & NetLink", LibraryView.XbandBucket, BucketCount(OnlineKind.Xband), false) { Logo = XbandLogo.Value });
+            items.Add(new NavViewItem("◎", OnlineBuckets.ClassicFolder, LibraryView.ClassicBucket, BucketCount(OnlineKind.Classic), false) { Logo = ClassicLogo.Value });
             items.Add(new NavViewItem("◎", "Online Homebrew", LibraryView.HomebrewBucket, BucketCount(OnlineKind.Homebrew), false) { Logo = HomebrewLogo.Value });
             items.Add(OnlineSetupItem());
         }
@@ -549,14 +559,14 @@ public sealed partial class MainWindow
         var bucket = BucketOfView(_activeView);
         var rows = Load.Rows.Where(r => !r.Removed && OnlineBuckets.BucketOf(PlannedPath(r)) == bucket).ToList();
         var adds = Load.PendingAdds.Where(a => OnlineBuckets.BucketOf(a.To) == bucket).ToList();
-        if (bucket != OnlineKind.Xband)
+        if (bucket != OnlineKind.Classic)
         {
             var o = SortGames(rows, db).Cast<object>().ToList();
             o.AddRange(adds.Select(a => (object)new PendingAddRow(a)));
             if (bucket == OnlineKind.AetherOnline) o.AddRange(Load.PendingOnlineDiscs.Select(d => (object)new PendingOnlineRow(d)));
             return o;
         }
-        // XBAND & NetLink: its subfolders (Japan, USA, then any other), each a folder row with its games
+        // Classic Online: its subfolders (Japan, USA, then any other), each a folder row with its games
         // under it (collapsible as in All games)
         static string Sub(string planned) => planned.Split('/') is { Length: > 2 } p ? p[1] : "";
         var subs = rows.Select(r => Sub(PlannedPath(r))).Concat(adds.Select(a => Sub(a.To + "/x")))
@@ -569,7 +579,7 @@ public sealed partial class MainWindow
             var mine = rows.Where(r => string.Equals(Sub(PlannedPath(r)), sub, StringComparison.OrdinalIgnoreCase)).ToList();
             var myAdds = adds.Where(a => string.Equals(Sub(a.To + "/x"), sub, StringComparison.OrdinalIgnoreCase)).ToList();
             if (sub == "") { foreach (var g in SortGames(mine, db)) list.Add(g); list.AddRange(myAdds.Select(a => (object)new PendingAddRow(a))); continue; }
-            string path = OnlineBuckets.XbandFolder + "/" + sub;
+            string path = OnlineBuckets.ClassicFolder + "/" + sub;
             var folder = Load.Folders.FirstOrDefault(f => string.Equals(f.Path, path, StringComparison.OrdinalIgnoreCase)) ?? new FolderRow { Path = path, IsNew = true };
             list.Add(new FolderListRow(folder, mine.Count + myAdds.Count, 0));
             if (_collapsed.Contains(folder.Path)) continue;
@@ -594,7 +604,7 @@ public sealed partial class MainWindow
 
     string BucketTitle() => _activeView switch
     {
-        LibraryView.AetherBucket => "Aether Online", LibraryView.XbandBucket => "XBAND & NetLink", LibraryView.HomebrewBucket => "Online Homebrew",
+        LibraryView.AetherBucket => "Aether Online", LibraryView.ClassicBucket => OnlineBuckets.ClassicFolder, LibraryView.HomebrewBucket => "Online Homebrew",
         _ => "Online games outside their bucket",
     };
 
@@ -605,9 +615,9 @@ public sealed partial class MainWindow
         return _activeView switch
         {
             LibraryView.AetherBucket => s + " · /" + OnlineBuckets.AetherFolder,
-            LibraryView.XbandBucket => s + " · /" + OnlineBuckets.XbandFolder + " (Japan, USA)",
+            LibraryView.ClassicBucket => s + " · /" + OnlineBuckets.ClassicFolder + " (Japan, USA)",
             LibraryView.HomebrewBucket => s + " · /" + OnlineBuckets.HomebrewFolder,
-            _ => s + " · found by their disc (XBAND/XBAND.BIN)",
+            _ => s + " · found by their disc's online front end",
         };
     }
 
@@ -669,14 +679,14 @@ public sealed partial class MainWindow
         _onlineCard.IsVisible = true;
         _onlineCardTitle.Text = bucket switch
         {
-            OnlineKind.Xband => "Bucket: XBAND & NetLink", OnlineKind.AetherOnline => "Bucket: Aether Online", OnlineKind.Homebrew => "Bucket: Online Homebrew",
-            _ => kind == OnlineKind.AetherOnline ? "Aether Online disc, outside its bucket" : "XBAND / NetLink disc, outside its bucket",
+            OnlineKind.Classic => "Bucket: " + OnlineBuckets.ClassicFolder, OnlineKind.AetherOnline => "Bucket: Aether Online", OnlineKind.Homebrew => "Bucket: Online Homebrew",
+            _ => kind == OnlineKind.AetherOnline ? "Aether Online disc, outside its bucket" : "Classic online disc, outside its bucket",
         };
         string found = kind switch
         {
-            OnlineKind.AetherOnline => "Found: XBAND/XBAND.BIN with the Aether Online payload",
-            OnlineKind.Xband => "Found: XBAND/XBAND.BIN on the disc",
-            _ => "Placed by you (no XBAND/XBAND.BIN on the disc)",
+            OnlineKind.AetherOnline => "Found: the online front end with the Aether Online payload",
+            OnlineKind.Classic => "Found: a classic online front end on the disc",
+            _ => "Placed by you (no online front end on the disc)",
         };
         _onlineCardText.Text = found + "\nPath: /" + planned + (planned != row.Path ? "  (moves at Save changes)" : "");
     }
@@ -687,7 +697,7 @@ public sealed partial class MainWindow
         if (!IsBucketView(_activeView)) return;
         var kind = KindOf(row);
         if (kind == OnlineKind.AetherOnline) panel.Children.Add(StatusPill("Aether Online", "Green"));
-        else if (kind == OnlineKind.Xband) panel.Children.Add(StatusPill("XBAND found", "Green"));
+        else if (kind == OnlineKind.Classic) panel.Children.Add(StatusPill("Online disc", "Green"));
         else panel.Children.Add(StatusPill("Added by you", "Acc2"));
         if (PlannedPath(row) != row.Path) panel.Children.Add(StatusPill("Moves at save", "Acc2"));
     }
@@ -707,7 +717,7 @@ public sealed partial class MainWindow
         } };
         ToolTip.SetTip(title, tip ?? $"{p.Add.Source}\ncopied to /{p.Add.To} at Save changes");
         var status = new WrapPanel { VerticalAlignment = VerticalAlignment.Center, Children = { StatusPill("Copies at save", "Acc2") } };
-        if (p.Add.Kind == OnlineKind.Xband) status.Children.Add(StatusPill("XBAND found", "Green"));
+        if (p.Add.Kind == OnlineKind.Classic) status.Children.Add(StatusPill("Online disc", "Green"));
         if (p.Add.Kind == OnlineKind.AetherOnline) status.Children.Add(StatusPill("Aether Online", "Green"));
         Grid.SetColumn(cover, 0); Grid.SetColumn(title, 1); Grid.SetColumn(status, 5);
         grid.Children.Add(cover); grid.Children.Add(title); grid.Children.Add(status);
@@ -769,13 +779,13 @@ public sealed partial class MainWindow
 
     static readonly BucketTarget[] AllTargets = [BucketTarget.Japan, BucketTarget.Usa, BucketTarget.AetherOnline, BucketTarget.Homebrew, BucketTarget.Root];
 
-    /// <summary>Put in XBAND &amp; NetLink by hand: its region's folder (a disc with no retail code: USA, its own choice).</summary>
-    static BucketTarget XbandRegionOf(Core.Disc.SystemId? sid) =>
+    /// <summary>Put in Classic Online by hand: its region's folder (a disc with no retail code: USA, its own choice).</summary>
+    static BucketTarget ClassicRegionOf(Core.Disc.SystemId? sid) =>
         OnlineBuckets.Region(sid) == BucketTarget.Japan ? BucketTarget.Japan : BucketTarget.Usa;
 
-    static BucketTarget XbandRegion(GameRow r) => XbandRegionOf(r.Sid);
+    static BucketTarget ClassicRegion(GameRow r) => ClassicRegionOf(r.Sid);
 
-    /// <summary>A card with the old XBAND &amp; NetLink/Homebrew folder: asks once (yes stages the move into Online
+    /// <summary>A card with the old classic folder's Homebrew subfolder: asks once (yes stages the move into Online
     /// Homebrew; no is remembered for this card on this PC). Nothing moves before Save changes.</summary>
     public async Task OfferHomebrewMigration()
     {
@@ -890,7 +900,7 @@ public sealed partial class MainWindow
 
     /// <summary>Stages copies of images from the PC (.cue/.iso, or folders searched for them) into `bucket` (None: where
     /// each disc's header puts it). A plain disc dropped on Aether Online is offered "Make an Aether Online disc" when a
-    /// listed patch is for it, else XBAND &amp; NetLink instead.</summary>
+    /// listed patch is for it, else Classic Online instead.</summary>
     public async Task StageAdds(IEnumerable<string> paths, OnlineKind bucket)
     {
         if (Load is not { Problem: null }) { Status.Text = "Open an Aether card first."; return; }
@@ -911,7 +921,7 @@ public sealed partial class MainWindow
         taken.UnionWith(Load.PendingAdds.Select(a => a.To));
         var adds = new List<PendingAdd>();
         var refused = new List<string>();
-        bool askedAether = false, toXband = false;
+        bool askedAether = false, toClassic = false;
         foreach (var img in images)
         {
             var kind = await Task.Run(() => OnlineBuckets.Detect(img));
@@ -926,17 +936,17 @@ public sealed partial class MainWindow
                     catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
                     if (patch && await Ask2("Make an Aether Online disc?", $"{Path.GetFileName(img)} is not an Aether Online disc, but an Aether Online patch is for it. Make an Aether Online disc from it now?"))
                     { await MakeOnlineDiscs(Path.GetDirectoryName(img)); return; }
-                    toXband = await Ask2("Put it in XBAND & NetLink?", "Aether Online holds only Aether Online discs. Put the other disc(s) in XBAND & NetLink instead?");
+                    toClassic = await Ask2($"Put it in {OnlineBuckets.ClassicFolder}?", $"Aether Online holds only Aether Online discs. Put the other disc(s) in {OnlineBuckets.ClassicFolder} instead?");
                 }
-                if (!toXband) { refused.Add($"{Path.GetFileName(img)}: not an Aether Online disc"); continue; }
+                if (!toClassic) { refused.Add($"{Path.GetFileName(img)}: not an Aether Online disc"); continue; }
             }
             else if (bucket == OnlineKind.AetherOnline) target = BucketTarget.AetherOnline;
             else if (bucket == OnlineKind.Homebrew) target = BucketTarget.Homebrew;
-            else if (bucket == OnlineKind.Xband)
+            else if (bucket == OnlineKind.Classic)
             {
                 Core.Disc.SystemId? sid = null;
                 try { sid = Core.Disc.SystemIdReader.ReadImage(img); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-                target = XbandRegionOf(sid);
+                target = ClassicRegionOf(sid);
             }
             if (OnlineBuckets.MakeAdd(Load.Root, img, target, taken, out var why) is PendingAdd a) adds.Add(a);
             else refused.Add(why ?? img);
@@ -1054,9 +1064,9 @@ public sealed partial class MainWindow
         MenuItem Item(string text, Func<Task> act) { var m = new MenuItem { Header = text }; m.Click += async (_, _) => await act(); return m; }
         yield return new Separator();
         yield return Item("Move to Aether Online", () => { StageMove(SelectedRows(), BucketTarget.AetherOnline); return Task.CompletedTask; });
-        yield return Item("Move to XBAND & NetLink (by its region)", () =>
+        yield return Item($"Move to {OnlineBuckets.ClassicFolder} (by its region)", () =>
         {
-            StageMove(SelectedRows(), XbandRegion, stage: true);
+            StageMove(SelectedRows(), ClassicRegion, stage: true);
             return Task.CompletedTask;
         });
         yield return Item("Move to the library root", () => { StageMove(SelectedRows(), BucketTarget.Root); return Task.CompletedTask; });
@@ -1129,12 +1139,12 @@ public sealed partial class MainWindow
             await StageAdds([.. items.Select(i => i.TryGetLocalPath()).OfType<string>()], bucket);
     }
 
-    /// <summary>Rows dropped on a bucket: Aether Online as such; XBAND &amp; NetLink into each disc's own subfolder.</summary>
+    /// <summary>Rows dropped on a bucket: Aether Online as such; Classic Online into each disc's own subfolder.</summary>
     public Task DropRows(IReadOnlyList<GameRow> rows, OnlineKind bucket)
     {
         if (bucket == OnlineKind.AetherOnline) StageMove(rows, BucketTarget.AetherOnline);
         else if (bucket == OnlineKind.Homebrew) StageMove(rows, BucketTarget.Homebrew);
-        else StageMove(rows, XbandRegion, stage: true);
+        else StageMove(rows, ClassicRegion, stage: true);
         return Task.CompletedTask;
     }
 }

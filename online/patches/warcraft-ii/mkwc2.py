@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """mkwc2.py: the WarCraft II 2P online disc for the Redump image (Track 01 md5 634edb3622c00b75f55bbcf8d377420e), from
-LikeAGFeld's XBAND build RC2 of it (xbandpatcher ba6dc0b against that image, Track 01 md5 5c03a0c3...).
+LikeAGFeld's classic build RC2 of it (the classic patcher ba6dc0b against that image, Track 01 md5 5c03a0c3...).
 
   mkwc2.py REDUMP.cue OUTDIR --rc2 RC2.cue [--hook build/hook.bin] [--name SBWC2]   (mkonline.py SBWC2, then mkdisc.py)
 
@@ -9,7 +9,7 @@ LikeAGFeld's XBAND build RC2 of it (xbandpatcher ba6dc0b against that image, Tra
 2. The stub's zero entry for the LWRAM tail above the glue (0x002E5DB0, 0x1A250) starts 16 bytes later, so the front
    end's mailbox (0x002E5DB8/BC) survives the stub; the library's bss lies above it, still zeroed.
 3. GAMEINFO's title becomes WARCRAFT II and its text drops
-   XBAND's dialing.
+   the classic build's dialing.
 4. The system IP is the Redump one with the first read and the AIP's jump literal at LOADER (0x00280000).
 Writes OUTDIR/NAME.cue (RC2's Track 1 changed, the Redump image's other tracks linked or copied). mkdisc.py then puts the switchboard in
 XBAND/XBAND.BIN with --mailbox 002E5DBC. Every word it changes is checked against RC2's first; every changed sector

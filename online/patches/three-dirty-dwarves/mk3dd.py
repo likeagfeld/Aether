@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """mk3dd.py: the Three Dirty Dwarves 3P online disc from the retail disc, Three Dirty Dwarves (USA) T-30401H V1.011 as
-Redump has it (Track 01 md5 14aad12cee42a5d1119cf3c8560e7d3a). No XBAND build is needed or taken.
+Redump has it (Track 01 md5 14aad12cee42a5d1119cf3c8560e7d3a). No classic build is needed or taken.
 
   mk3dd.py RETAIL.cue OUTDIR --lib DIR [--hook build/hook.bin] [--name SBTDD3]   (mkonline.py SBTDD3 runs it, then
                                                                                 mkdisc.py)
 
-The game's code changes are the user's Three Dirty Dwarves XBAND port's (val12) hook sites, on the retail files: 46
+The game's code changes are the user's Three Dirty Dwarves classic port's (val12) hook sites, on the retail files: 46
 pool words (SITES) of 0BOOT.DAT, LOGO.OVL, DUKSEGA.BIN and STAGE2/7/10/13/14.OVL, each checked against its retail
-word, and the online save's name in LOGO.OVL (3DWARVES_ON). The layout is Sega's H2H one, from the retail files and
-lib/'s: root `0` = XBAND LOADER.BIN, FLD_KNL.BIN, TDDIP.BIN, XBMAP.BIN, GAMEINFO/{GAMEINFO.BIN, XBLIBNET.BIN},
+word, and the online save's name in LOGO.OVL (3DWARVES_ON). The layout is the online one, from the retail files and
+lib/'s: root `0` = LOADER.BIN, FLD_KNL.BIN, TDDIP.BIN, XBMAP.BIN, GAMEINFO/{GAMEINFO.BIN, XBLIBNET.BIN},
 XBAND/{DRAMDB.BIN, XBAND.BIN, XBAND.DAT}, and TDD/ (the game directory: the retail root's own sectors, with its 19
 directories and every retail file at its retail LBA but 0BOOT.DAT, which moves past the last file and carries the hook
 image (.text and .data of build/hook.bin) after it). The seven other patched files keep their LBAs and sizes.
@@ -105,7 +105,7 @@ SITES = [
     ("DUKSEGA.BIN", 0x060618A0, 0x06041F84, "_tdd_duk_calloc"),
 ]
 FILES = sorted({e[0] for e in SITES})
-# Sega's eight area code blocks, JTUBKAEL, as the user's XBAND ports' boot IPs carry them (U and T are the retail ones)
+# Sega's eight area code blocks, JTUBKAEL, as the user's classic ports' boot IPs carry them (U and T are the retail ones)
 AREAS = bytes.fromhex(
     "a00e0009466f72204a4150414e2e202020202020202020202020202020202020"
     "a00e0009466f722054414957414e20616e64205048494c4950494e45532e2020"
@@ -208,8 +208,8 @@ def tdd_ip(ip, text2, sym):
 
 
 def system_ip(ip):
-    """Sectors 0-15, as the user's XBAND ports' boot IPs: the retail header with area JTUBKAEL, IP size 0x1000 and
-    first read 0x00280000, the retail security code, Sega's eight area codes, a jump to the XBAND LOADER."""
+    """Sectors 0-15, as the user's classic ports' boot IPs: the retail header with area JTUBKAEL, IP size 0x1000 and
+    first read 0x00280000, the retail security code, Sega's eight area codes, a jump to LOADER.BIN."""
     if ip[0xE00:0xE20] != AREAS[0x40:0x60] or ip[0xE20:0xE40] != AREAS[0x20:0x40]:
         raise SystemExit("the IP's area codes are not the retail USA and TAIWAN ones")
     s = bytearray(0x8000)

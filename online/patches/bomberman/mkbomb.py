@@ -7,7 +7,7 @@ Appends build/hook.bin to XBAND/H2HLIBUS.BIN (loaded at 0x06002F00; the hook lin
 file to the extent of XBAND/THEME00/XBANDSET.BMP (a screen the switchboard never shows: H2HLIBUS's own
 5 sectors end at 0x06005700), writes the hook's .text2 over 0KRNL.BIN's network-mode round sync (never run in a local game), and points two 0KRNL.BIN literals at it: SBL's per-get in the vblank pad
 read, and the input task's per-frame copy; H2HLIBUS's modem power cycle and UART init go through the hook too. The root's first file `0` (the US disc's NetLink launcher) becomes the
-XBAND LOADER.BIN of Sega's H2H library, and the IP's first-read address its 0x00280000, as on the other XBAND discs:
+LOADER.BIN of the boot files, and the IP's first-read address its 0x00280000, as on the other online discs:
 with a modem the LOADER boots XBAND/XBAND.BIN (the switchboard after mkdisc.py), without one the game runs locally.
 New Track 01 with fresh EDC/ECC, new cue beside the untouched tracks. Never writes to SRC.
 """

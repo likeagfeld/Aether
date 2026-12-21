@@ -223,7 +223,7 @@ void hook_title_init(void)
     TITLE_INIT();
 }
 
-/* In place of the IP's jmp to AAAVF2.BIN: zero the RAM the switchboard and the XBAND boot left, as a cold boot does,
+/* In place of the IP's jmp to AAAVF2.BIN: zero the RAM the switchboard and the online-disc boot left, as a cold boot does,
    take START's seed from the mailbox and the session's save from low RAM. The stack may be in either RAM. */
 void hook_boot(void)
 {

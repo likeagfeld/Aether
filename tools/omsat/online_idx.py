@@ -44,7 +44,7 @@ FOLDER = "AetherOnlineGames"   # the card's online discs (any case)
 
 RULES = {
     "WARCRAFT II 2P": (2, 2, 1),
-    "GUNGRIFFON II 2P": (2, 2, 1),      # base game's key; the XBAND relay rows are gone)
+    "GUNGRIFFON II 2P": (2, 2, 1),      # base game's key; the old relay rows are gone)
     "BOMBERMAN": (10, 2, 1),      # Saturn Bomberman: 2-10 players, one a Saturn (the user, 2026-12-11: R11's feed)
     "GUARDIAN HEROES": (6, 2, 1),
     "FIGHTERS MEGAMIX": (2, 2, 1),

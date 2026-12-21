@@ -79,14 +79,14 @@ and the save name at 0x06022DB0, DODONPACHIS -> DODONPAC_ON. 01ABCDEF.BIN (the v
   index at arming, the session patches agree with mkddp.py, hook_poll repeats the poll, hook_main zeroes only in a
   session, mkddp.py's stock targets are hook.c's, Verify's entry, the save layout across hook.c, hook.ld, mkddp.py and
   mkonline.py.
-- test_ddp.py Disc (retail image; the XBAND files a stand-in unless DDP_LIB): every pool word holding 0x06005718 at
+- test_ddp.py Disc (retail image; the boot files a stand-in unless DDP_LIB): every pool word holding 0x06005718 at
   0x06010000 or above in the stock 01AAAAAA.BIN is in PER_LITS, and the one below is SGL's own writer; each literal is
   the pool word its call site loads; no pool word in 00AAAAAA, 01AAAAAA or 01ABCDEF points into the hook homes; the ZBGM
   records keep their offset into their tracks; DD/ is the stock tree and the path table lists it; 01AAAAAA.BIN differs
   only at the literals and the save name, 00AAAAAA.BIN only at the save name; 01ABCDEF.BIN and 01ATLUS.CPK are stock;
   the IP carries the hook and the jsr, the rest stock.
 - prove_fail.py: 34 mutations, 0 survived.
-- A release-style disc (mkonline.py SBDDP with saturn/reference's XBAND files, Track 01 6448cc4dd63bacac5a451878f35337cd)
+- A release-style disc (mkonline.py SBDDP with saturn/reference's boot files, Track 01 6448cc4dd63bacac5a451878f35337cd)
   carries match id A278D664 and title DODONPACHI 2P (test_manifest.Built OK).
 - test_hook.py (Beetle, rig/lsharness.py game `ddp`) and rig/lsroom.py `--game ddp`: written, not run.
 

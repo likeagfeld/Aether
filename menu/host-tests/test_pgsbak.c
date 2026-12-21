@@ -1117,7 +1117,7 @@ static void sim_b(void)
     }
 }
 
-/* user decision 2026-11-23: Rings' [SLOT10]..[SLOT19] (NetLink / XBAND games keep their saves there --
+/* user decision 2026-11-23: Rings' [SLOT10]..[SLOT19] (NetLink games keep their saves there --
  * 102 of them on the user's card) go into the game's lowest empty VibeMenu slot, 1-9 then 0; with every slot full, the
  * save is kept as an alternate (ALT/), never skipped. A run again copies nothing. RED before: skipped. */
 static void rings_high_slots(void)

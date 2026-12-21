@@ -324,7 +324,7 @@ T2 static void zero(unsigned long *p, unsigned long *end, unsigned long sp)
 }
 
 /* In place of the AIP's jsr to 00EXEC.EXE: take START's seed, move the shared save out of low RAM, zero the RAM the
-   switchboard and the XBAND boot left (the game clears none of it), enter the game. */
+   switchboard and the online-disc boot left (the game clears none of it), enter the game. */
 T2 void hook_boot(void)
 {
     unsigned long sp;

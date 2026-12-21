@@ -68,7 +68,7 @@ kept current by the service too: every 15 minutes it asks GitHub for eaudunord's
 it moved), and a new `netlink.py`, `tunnel.py`, `modemClass.py` or `dial-tone.wav` is used only when all four match
 their git blob SHAs at that commit and the scripts compile. They are swapped while the helper is idle (the old ones kept
 as `*.prev`) and used from the tunnel's next start (`AETHER_PENDING`): a running tunnel is never restarted for an
-update, since a classic XBAND or NetLink call through it to another dial code is not visible to the helper. A tunnel
+update, since a classic NetLink call through it to another dial code is not visible to the helper. A tunnel
 that stops within 30 s of starting on new files is answered with `AETHER_FAILED`: the previous files go back, the
 tunnel starts again on them, and those files are not tried again (`AETHER_REFUSED`).
 `netlink_config.ini` is never touched by it: `netlink.py` merges eaudunord's newer settings itself, and the Card Manager

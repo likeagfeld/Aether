@@ -3,7 +3,7 @@
 its data kept apart (lssave.h), hook.c's rules, and the built discs.
 
   /usr/bin/python3 -m unittest -v test_bgg        (from patches/battle-garegga; needs a host cc)
-  BGG_CUE="Battle Garegga (Japan).cue" BGG_LIB=<Sega's XBAND files> ./build.sh && /usr/bin/python3 -m unittest -v test_bgg
+  BGG_CUE="Battle Garegga (Japan).cue" BGG_LIB=<the boot files> ./build.sh && /usr/bin/python3 -m unittest -v test_bgg
                                                    (+ both discs mkbgg.py makes)
   /usr/bin/python3 prove_fail.py                   (every mutation must fail its case)
 

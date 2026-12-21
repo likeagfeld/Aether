@@ -192,7 +192,7 @@ public static class Compat
         }
         if (t == null) got[d.Key] = t = new CompatRow { Regions = d.AreaFlags };
         t.Hint = hint;
-        // a disc with no area letters (a patched header: debug menus, XBAND builds) passes the menu's gate only with mask 0
+        // a disc with no area letters (a patched header: debug menus, classic builds) passes the menu's gate only with mask 0
         t.Regions = t.Regions != 0 && d.AreaFlags != 0 ? t.Regions | d.AreaFlags : 0;
         string area = d.Area != "" ? d.Area : "-";
         report?.Add(how == "set" ? $"{d.Path}: multi-disc set → JHL, disc area {area}"

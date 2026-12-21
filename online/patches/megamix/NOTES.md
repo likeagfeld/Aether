@@ -1,14 +1,14 @@
 # Fighters Megamix (USA): two-player versus online, with the host's online save
 
 Disc: Fighters Megamix (USA) MK-81073 V1.004 (19970418), NAS `roms/sega/saturn/1_FIGHTING/Fighters Megamix/` (Track
-01 data, 41 CD-DA tracks); 1ST_READ.DAT md5 4daea65694c29511d9bef8af5ef8cbb9. No XBAND files on the stock disc.
+01 data, 41 CD-DA tracks); 1ST_READ.DAT md5 4daea65694c29511d9bef8af5ef8cbb9. No boot files on the stock disc.
 
 ## Build
 
 ```sh
 ./build.sh                                                            # build/hook.bin (DIAG=1: the bench dump)
 HARNESS=1 ./build.sh && FM_CUE="SRC.cue" [FM_SAV=vf.sav] /usr/bin/python3 -m unittest -v test_hook   # rig/lsharness.py
-/usr/bin/python3 -I mkfm.py "SRC.cue" OUT --name SBMEGA               # XBAND layout + hook, untouched audio
+/usr/bin/python3 -I mkfm.py "SRC.cue" OUT --name SBMEGA               # online-disc layout + hook, untouched audio
 /usr/bin/python3 -I ../../mkdisc.py OUT/SBMEGA.cue SB --dial '#199#' --wait '#099#' --mailbox 06003FFC \
     --save FIGHTERS_ON:06003A58:574
 ```
@@ -22,7 +22,7 @@ match id, the seats and `"pad": 2`; rooms give FIGHTERS MEGAMIX two lockstep sea
 
 mkgh.py's layout (`0` = LOADER.BIN, XBMAP.BIN, FLD_KNL.BIN, FMIP.BIN, FMINFO/, XBAND/), with one difference: the game's
 GFS_Init (0x060481C4 from 0x0602DDBE) reads at most 12 records of the root (its directory table 0x06094620), so the root
-lists `0`, then the 8 game files, then the XBAND entries. With the XBAND entries first its open of FMM_DATA.DAT failed
+lists `0`, then the 8 game files, then the online-disc entries. With the online-disc entries first its open of FMM_DATA.DAT failed
 and the game went back to the CD player (error 2 through the BIOS's 0x0600026C). FM/ lists the game files again,
 1ST_READ.DAT first (FLD_KNL loads the game directory's first file).
 

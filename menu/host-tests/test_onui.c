@@ -579,10 +579,10 @@ static void screens(void)
     u.sel = 5; om_onui_press(&u, OM_PK_A);
     CHECK_INT(u.dl, OM_DL_DISCONNECT); CHECK_INT(u.dl_sel, 1);
     om_onui_press(&u, OM_PK_B); om_onui_press(&u, OM_PK_B); CHECK_INT(u.sc, OM_SC_LOBBY);
-    /* the classic link: the library's XBAND & NetLink folder (no list of its own), still online */
+    /* the classic link: the library's Classic Online folder (no list of its own), still online */
     u.sel = 9; hl(&u, OM_HL_CLASSIC, 0, 0, "");
     om_onui_press(&u, OM_PK_R); CHECK_STR(u.dl_title, "Classic games"); om_onui_press(&u, OM_PK_R);
-    om_onui_press(&u, OM_PK_A); CHECK_INT(u.sc, OM_SC_LIBRARY); CHECK_INT(u.xband, 1);
+    om_onui_press(&u, OM_PK_A); CHECK_INT(u.sc, OM_SC_LIBRARY); CHECK_INT(u.classic, 1);
     CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sess.st, OM_SS_ONLINE);
 }
 

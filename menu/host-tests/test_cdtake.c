@@ -80,7 +80,7 @@ static long stream_file(long latency, long every, int32_t n, int32_t *err)
 
 /* Step-9 return hang (2026-12-10, launcher stuck in loadcd_boot after a room's game): om_cd_auth took ANY non-zero
  * GET_AUTH status as done. After a game that left CD buffers held, AUTH can finish on a stale sector as disc type 2 (not
- * a Saturn disc: saturn-xband-patcher return-to-frontend.md §5a, C2, emulator-measured) and the BIOS boot then never
+ * a Saturn disc: the patcher skill's return-to-frontend notes §5a, C2, emulator-measured) and the BIOS boot then never
  * completes. A Saturn disc is type 4 (measured on hardware, HWF-55: auth 0x0004 on every Satiator launch); 0 is "not
  * yet". Type 4 is required; any other final type is its own error at once. */
 static void auth_type(void)

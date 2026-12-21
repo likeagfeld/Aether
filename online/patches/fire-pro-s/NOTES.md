@@ -24,7 +24,7 @@ cd ../common/tests && FPS_T1=".../(Track 1).bin" python3 -m unittest -v test_vcd
    pure-Python VCDIFF decoder (no xdelta3 in the build image). The result must be kactusken's release: CRC32
    `99059042`, md5 `bc7fe293ff37a072a1a4074ac614c472` (measured: 59 windows, 1.8 s). The translation changes only
    1ST.BIN, 2ND.BIN and FPS.SBL, in place: every LBA and size stays.
-2. **Layout** (mkdh.py's and mkgh.py's, the online-disc layout): root `0` = XBAND LOADER.BIN (the system IP's first
+2. **Layout** (mkdh.py's and mkgh.py's, the online-disc layout): root `0` = LOADER.BIN (the system IP's first
    read and its jmp literal 0xE28 now 0x00280000), FLD_KNL.BIN, FPSIP.BIN (the game's IP: its header and code end at
    0xFFF, the header's 0x8000 becomes 0x2000; the hook in its tail), XBMAP.BIN, FPSINFO/{GAMEINFO.BIN (id 0x00465036,
    title `FIRE PRO WRESTLING S`), XBLIBNET.BIN}, XBAND/{XBAND.BIN, DRAMDB.BIN, XBAND.DAT}, and FPS/ with the game's
@@ -74,7 +74,7 @@ Pure logic in `fps_logic.h`, tested on the host.
   0x0608A2B0), so they end on the same run on every console. Skipping them (0x060C9774 nonzero) left the title black:
   its graphics load only in the intros or after a demo (Mednafen, dropped).
 
-## Port plan (saturn-xband-patcher slots; evidence in the investigation ledger, 2026-12-13)
+## Port plan (port-plan slots; evidence in the investigation ledger, 2026-12-13)
 
 | Slot | Status |
 |---|---|

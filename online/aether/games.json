@@ -322,6 +322,43 @@
    "changes": "A Lite disc launched from Aether shows Aether's screens too."
   },
   {
+   "disc": "SBBR",
+   "title": "BURNING RANGERS",
+   "display_name": "Burning Rangers (Aether)",
+   "match_id": "D3F6BC28",
+   "seats": 2,
+   "min_players": 2,
+   "players_per_saturn": 1,
+   "aether_ready": true,
+   "lite": true,
+   "aether_compat": 1,
+   "source": {
+    "release": "Burning Rangers (USA)",
+    "product": "MK-81803",
+    "region": "U",
+    "tracks": [
+     {
+      "track": 1,
+      "md5": "5342ca09437538bcbabf224df5a856d4",
+      "size": 373121280
+     },
+     {
+      "track": 2,
+      "md5": "60f322c80faa1a2303a0e7e66fbf6119",
+      "size": 2267328
+     }
+    ]
+   },
+   "target": {
+    "track01_md5": "81f3ab634803f17081f69a183534d3dc",
+    "bps": "patches/SBBR.bps",
+    "bps_sha256": "5814f109566fcb5b1341d1ea686fcdf448294fb7ec5851dea524de48af71836e"
+   },
+   "hardware": "untested",
+   "version": "v0.4",
+   "changes": "Fixes the black flicker of the whole screen when the other player's input is late."
+  },
+  {
    "disc": "SBCHO",
    "title": "CHO ANIKI",
    "display_name": "Cho Aniki (Aether)",
@@ -2414,7 +2451,7 @@
    "target": {
     "track01_md5": "7c1aad1c5cc70ce4bef8242810e6772f",
     "bps": "patches/SBPB3.bps",
-    "bps_sha256": "290fe093b4ce7672aeaad0bcc24be50cf2298dd0bdb160cfa136624e046dc434"
+    "bps_sha256": "11fb0047a2293399b9ea0bfb8881b2bfecbae835d76a2c535f48253c97ac0d56"
    },
    "hardware": "untested",
    "version": "v0.10",
@@ -2451,7 +2488,7 @@
    "target": {
     "track01_md5": "0b2c7afe39ec75f2f01a7895887bc1fe",
     "bps": "patches/SBPUYO.bps",
-    "bps_sha256": "1b82241b1504c158854d9d089c5fc7add54f2e1cb9fea9541d088af0f487e31e"
+    "bps_sha256": "5faf0ee7667633252899e3d14b8e83652f8be8831dcb1da6f8cce94249f69af4"
    },
    "hardware": "untested",
    "version": "v0.10",
@@ -3215,7 +3252,7 @@
    "target": {
     "track01_md5": "14ceb38b43fb7e93083b6f2180c3a6ef",
     "bps": "patches/SBTUSK.bps",
-    "bps_sha256": "5479769b209007719fe0625753d5649e37eb598e5d163f9a2d3a28236f844dd2"
+    "bps_sha256": "8c875fa130eb66c75078749cb9b58c54c3d184b81def1fe1e81b54029a6780dc"
    },
    "hardware": "untested",
    "version": "v0.10",
@@ -3696,7 +3733,7 @@
    "target": {
     "track01_md5": "a3fb3b75438b7d7bee9129257c3344aa",
     "bps": "patches/SBVON.bps",
-    "bps_sha256": "e882c07b7cae1ed7e8fd1ee59f9ca1ed37b7245ffe63e06ce8c84812bbdd4cab"
+    "bps_sha256": "f476cfbc5c51e4b8777dc5f70b0bd239d4f98cb03eb240c896cffa4ba778f4c8"
    },
    "hardware": "untested",
    "version": "v0.10",
@@ -3973,7 +4010,7 @@
    "target": {
     "track01_md5": "482a171723fa7eb978c57027e1cf532f",
     "bps": "patches/SBWWS.bps",
-    "bps_sha256": "7c47165be9d53c34651625d25715930ee9a2547a003798ec8535a36f0f405389"
+    "bps_sha256": "f4dcf55916eb06551471d6061729e1e57cfdb2f4cdbf4f03bc6c63a6eec57b60"
    },
    "hardware": "untested",
    "version": "v0.10",

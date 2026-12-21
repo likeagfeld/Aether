@@ -76,7 +76,7 @@ public static class DiscInfo
     static readonly string[] Flags =
     [
         "The 3D Control Pad breaks its boot", "Needs the standard Control Pad", "Has a multitap issue",
-        "Has an analog or mission stick issue", "Uses NetLink / XBAND settings", "The in-game reset is known bad",
+        "Has an analog or mission stick issue", "Uses NetLink settings", "The in-game reset is known bad",
         "Cheats are known bad", "A save tool: no per-game saves",
     ];
 

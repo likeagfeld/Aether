@@ -14,7 +14,12 @@ from pathlib import Path
 from .cheatpak import merged_for
 from .install import install
 
-GAME_DIRS = ("Games", "XBAND")
+NOT_GAME_DIRS = {"aether", "System Volume Information"}   # the menu's own folder and Windows' own
+
+
+def game_dirs(card: Path) -> list[str]:
+    """Every folder at the card root but the menu's and Windows': the game folders this run must leave alone."""
+    return sorted(p.name for p in card.iterdir() if p.is_dir() and p.name not in NOT_GAME_DIRS)
 
 # Anything else in them, or a SETTINGS.INI that selects them, stops the run for a person to look.
 RETIRED = {"aether/THEMES/BRIGHTTEST":
@@ -97,10 +102,10 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     card, rel = Path(a.card + ("/" if a.card.endswith(":") else "")), Path(a.release)
     t0 = time.time()
-    for d in GAME_DIRS:
-        if not (card / d).is_dir():
-            raise SystemExit(f"cardput: {card / d} missing")
-    games_before = {d: tree(card / d) for d in GAME_DIRS}
+    if not (card / "Games").is_dir():
+        raise SystemExit(f"cardput: {card / 'Games'} missing")
+    dirs = game_dirs(card)
+    games_before = {d: tree(card / d) for d in dirs}
     log: list[str] = []
     written: list[tuple[str, str, str]] = []           # (card path, sha on card, sha of the source)
 
@@ -166,7 +171,7 @@ def main(argv=None) -> int:
         written.append(("aether/CHEATS.PAK", on_card, want_cheats))
 
     # 3. nothing else changed
-    games_after = {d: tree(card / d) for d in GAME_DIRS}
+    games_after = {d: tree(card / d) for d in game_dirs(card)}
     if games_after != games_before:
         raise SystemExit("cardput: the game folders changed during the run -- STOP and check the card")
     full = tree(card)
@@ -182,7 +187,7 @@ def main(argv=None) -> int:
     lines += [f"Files written by this task ({len(written)}), SHA-256 read back from the card = release file:"]
     lines += [f"  {s}  {'OK' if s == w else 'MISMATCH'}  {p}" for p, s, w in written] + [""]
     summary = []
-    for d in GAME_DIRS:
+    for d in dirs:
         folders = len({p.split("/")[0] for p, _ in games_after[d]})
         summary.append(f"{d}: {folders} folders, {len(games_after[d])} files, {sum(s for _, s in games_after[d]):,} B")
     lines += [f"Game folders: unchanged by this run ({'; '.join(summary)})", "No .zip files on the card.", "",

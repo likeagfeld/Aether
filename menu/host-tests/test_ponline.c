@@ -26,10 +26,10 @@ static void model(void)
     char c[16];
     /* the order: the user's (2026-12-02), and the card folders' names exact (OnlineBuckets.cs) */
     CHECK_STR(om_po_name[0], "Aether Online Games");
-    CHECK_STR(om_po_name[1], "XBAND & NetLink");
+    CHECK_STR(om_po_name[1], "Classic Online");
     CHECK_STR(om_po_name[2], "Online Homebrew");
     CHECK_STR(om_po_folder[0], "AetherOnlineGames");
-    CHECK_STR(om_po_folder[1], "XBAND & NetLink");
+    CHECK_STR(om_po_folder[1], "Classic Online");
     CHECK_STR(om_po_folder[2], "Online Homebrew");
     om_po_open(&p, 0, have, games);
     CHECK_INT(p.sel, 0);                                      /* Connect, the default */
@@ -107,7 +107,7 @@ static void row(uint8_t *t, uint32_t i, uint8_t disc, uint16_t folder)
 
 static void counts(void)
 {
-    /* folders: 0 root, 1 AetherOnlineGames, 2 XBAND & NetLink, 3 its Japan, 4 its USA, 5 Racing, 6 Online Homebrew,
+    /* folders: 0 root, 1 AetherOnlineGames, 2 Classic Online, 3 its Japan, 4 its USA, 5 Racing, 6 Online Homebrew,
      * 300 a deep one under USA (big-endian folder numbers above 255) */
     static uint16_t parent[301];
     static uint8_t t[32 * 12];
@@ -115,10 +115,10 @@ static void counts(void)
     row(t, 0, 0, 1);                                          /* Aether: a single disc */
     row(t, 1, 1, 1);                                          /* Aether: a set's disc 1 ... */
     row(t, 2, 2, 1);                                          /* ... and its disc 2, not counted again */
-    row(t, 3, 0, 3);                                          /* XBAND/Japan */
-    row(t, 4, 0, 4);                                          /* XBAND/USA */
-    row(t, 5, 0, 300);                                        /* XBAND/USA/deep */
-    row(t, 6, 0, 2);                                          /* XBAND's own root */
+    row(t, 3, 0, 3);                                          /* Classic Online/Japan */
+    row(t, 4, 0, 4);                                          /* Classic Online/USA */
+    row(t, 5, 0, 300);                                        /* Classic Online/USA/deep */
+    row(t, 6, 0, 2);                                          /* Classic Online's own root */
     row(t, 7, 0, 5);                                          /* Racing: none of them */
     row(t, 8, 0, 0);                                          /* the card root */
     row(t, 9, 0, 999);                                        /* a folder past the tree: ignored */
@@ -140,7 +140,7 @@ static void layout(void)
     static const char *const notes[] = { "Go online: the Lobby, rooms and invites",
                                          "You are online: back to the Lobby and your rooms",
                                          "Made for Aether Online: start them from a room",
-                                         "XBAND and NetLink discs, Japan and USA", "NetLink homebrew, ready to play",
+                                         "Classic NetLink discs, Japan and USA", "NetLink homebrew, ready to play",
                                          OM_PO_EMPTY_NOTE };
     int t, i, hs = om_uf_height(&om_face_small), ht = om_uf_height(&om_face_title);
     /* the header: inside PB_HDR, the logo, the mark and the pill apart */

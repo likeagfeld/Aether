@@ -22,7 +22,7 @@
     <!-- design spec §10: the About dialog shows the repository's CREDITS.md, embedded so it cannot drift -->
     <EmbeddedResource Include="..\..\CREDITS.md" LogicalName="CREDITS.md" Link="CREDITS.md" />
     <!-- the online buckets' folder art (Card/OnlineBuckets.cs FolderArt): written as FOLDER.PNG into the bucket folders -->
-    <EmbeddedResource Include="Online\Art\xband_folder.png" LogicalName="xband_folder.png" />
+    <EmbeddedResource Include="Online\Art\classic_folder.png" LogicalName="classic_folder.png" />
     <EmbeddedResource Include="Online\Art\aether_online_folder.png" LogicalName="aether_online_folder.png" />
     <EmbeddedResource Include="Online\Art\homebrew_folder.png" LogicalName="homebrew_folder.png" />
     <!-- the switchboard's games manifest (online/games.json; Online/SwitchboardManifest.cs): seats and coming-soon discs -->

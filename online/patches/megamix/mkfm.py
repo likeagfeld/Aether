@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Build a copy of Fighters Megamix (USA) laid out as an XBAND disc, with the network pad hook.
+"""Build a copy of Fighters Megamix (USA) laid out as an online disc, with the network pad hook.
 
   mkfm.py SRC.cue OUTDIR [--hook build/hook.bin] [--name SBMEGA] [--lib DIR] [--plain]
 
-The layout is the one mkgh.py builds for Guardian Heroes: root `0` = XBAND LOADER.BIN (the
+The layout is the one mkgh.py builds for Guardian Heroes: root `0` = LOADER.BIN (the
 IP's first read and its jmp literal 0xE28 now 0x00280000), XBMAP.BIN, FLD_KNL.BIN, FMIP.BIN (the game's IP, its
 first 0x2000 bytes, with the hook in its tail and its jmp to 1ST_READ.DAT through hook_boot), FMINFO/{GAMEINFO.BIN,
 XBLIBNET.BIN}, XBAND/{XBAND.BIN, DRAMDB.BIN, XBAND.DAT}; the game's files stay in the root and are listed again in
@@ -218,7 +218,7 @@ def main():
     raw[INFO_DIR] = dir_record(INFO_DIR, info_dir, USER, True, date)
     raw["XBAND"] = dir_record("XBAND", xb_dir, USER, True, date)
     # The game's GFS reads at most 12 records of the root (its GFS_Init table), so its files follow `0` (which the
-    # BIOS boots: the root's first file) and the XBAND entries come after them; the root fits one CD-block batch.
+    # BIOS boots: the root's first file) and the online-disc entries come after them; the root fits one CD-block batch.
     order = ["0"] + stock + sorted([n for n in raw if n not in stock and n != "0"], key=iso_key)
     root_bytes = root_secs * USER
     content[root_new] = pack(root_new, root_bytes, root_new, root_bytes, [raw[n] for n in order])

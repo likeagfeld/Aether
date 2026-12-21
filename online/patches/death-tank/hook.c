@@ -222,7 +222,7 @@ static void zero(unsigned long *p, unsigned long *end, unsigned long sp)
             *p = 0;
 }
 
-/* In place of the IP's jmp to BONUS.BIN: zero the RAM the switchboard and the XBAND boot left, as a cold boot does
+/* In place of the IP's jmp to BONUS.BIN: zero the RAM the switchboard and the online-disc boot left, as a cold boot does
    (the game clears only its bss), and take START's seed from the mailbox. */
 void hook_boot(void)
 {

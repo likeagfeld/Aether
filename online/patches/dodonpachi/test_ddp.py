@@ -5,7 +5,7 @@ stock executable's pool words, and the built discs.
   /usr/bin/python3 -m unittest -v test_ddp        (from patches/dodonpachi; needs a host cc)
   DDP_CUE="DoDonPachi (Japan).cue" ./build.sh && /usr/bin/python3 -m unittest -v test_ddp
                                                    (+ the stock executables and both discs mkddp.py makes; DDP_LIB:
-                                                   Sega's XBAND files, else a stand-in lib for the layout)
+                                                   the boot files, else a stand-in lib for the layout)
   /usr/bin/python3 prove_fail.py                   (every mutation must fail its case)
 
 host_test.c is built from ddp_logic.h and ../common/lsnet.h with the host cc and fed one script per case. The record

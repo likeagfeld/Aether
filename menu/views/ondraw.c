@@ -470,7 +470,7 @@ static void lobby(const om_onui *u, const om_odlobby *l)
         pen(c[C_TXT], lf);
         i = tx(K_M, "Opponent not on Aether?", 20, 188);
         pen(c[C_LIT], lf);
-        tx(K_M, "XBAND & NetLink", 28 + i, 188);
+        tx(K_M, "Classic Online", 28 + i, 188);
         pen(c[C_ACC2], lf);
         s_al = 1;
         tx(K_M, "Open folder " ARR, 300, 188);

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Build a copy of Guardian Heroes (USA) laid out as an XBAND disc, with the network pad hook.
+"""Build a copy of Guardian Heroes (USA) laid out as an online disc, with the network pad hook.
 
   mkgh.py SRC.cue OUTDIR [--hook build/hook.bin] [--name GH6] [--lib DIR] [--plain]
 
-The layout is the online-disc layout, as on the XBAND discs the switchboard already runs from:
-root `0` = XBAND LOADER.BIN (the IP's first read, 0x00280000), XBMAP.BIN, FLD_KNL.BIN, GHIP.BIN (the game's own IP
+The layout is the online-disc layout, as on the online discs the switchboard already runs from:
+root `0` = LOADER.BIN (the IP's first read, 0x00280000), XBMAP.BIN, FLD_KNL.BIN, GHIP.BIN (the game's own IP
 with the hook in its tail and its jsr to 0KRNL.BIN through the hook's RAM clear), GHINFO/{GAMEINFO.BIN, XBLIBNET.BIN},
 XBAND/{XBAND.BIN, DRAMDB.BIN, XBAND.DAT} and the game's files, still in the root (its GFS reads the root); GH/ holds
 0KRNL.BIN alone (FLD_KNL loads the game directory's first file). mkdisc.py --mailbox 06003FFC --save
@@ -29,7 +29,7 @@ from mkbomb import rewrite_file, symbols  # noqa: E402
 import onlinesave  # noqa: E402
 import front  # noqa: E402
 
-LIB = HERE.parent.parent / "lib"     # Sega's XBAND H2H library files; never committed
+LIB = HERE.parent.parent / "lib"     # the boot files; never committed
 LIB_MD5 = {"LOADER.BIN": "24302e3f9f63a0dcf94ac76704d980e5"}
 IP_BASE = 0x06002000
 IP_SIZE = 0x2000
@@ -286,8 +286,8 @@ def main():
     raw[GAME_DIR] = dir_record(GAME_DIR, root_lba, USER, True, date)
     raw[INFO_DIR] = dir_record(INFO_DIR, info_dir, USER, True, date)
     raw["XBAND"] = dir_record("XBAND", xb_dir, USER, True, date)
-    # The XBAND entries go first, out of ISO order: the CD block's directory reads see 254 records at a time and the
-    # LOADER looks for XBAND in the first batch only. Game files keep their stock order behind them.
+    # The online-disc entries go first, out of ISO order: the CD block's directory reads see 254 records at a time and the
+    # LOADER looks for XBAND/ in the first batch only. Game files keep their stock order behind them.
     stock = [r[1] for r in recs if r[1] not in (".", "..")]
     order = sorted([n for n in raw if n not in stock], key=iso_key) + stock
     root_bytes = root_secs * USER

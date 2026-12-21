@@ -3,7 +3,7 @@
 #include "ondte.h"
 
 /* ATI0 answers of a SEGA NetLink (relayed by R11, #20 7587204468; unverified on our hardware). A new firmware's string
- * is one more line here; anything else, our Japanese XBAND modem included, stays at div 8 */
+ * is one more line here; anything else, our Japanese modem included, stays at div 8 */
 static const char *const k_fast[] = { "SEGA NetLink Adapter MP1.00" };
 
 int om_dte_is_netlink(const char *ati)

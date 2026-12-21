@@ -37,8 +37,8 @@ def _rec(name, lba, size, is_dir):
     return bytes(r)
 
 
-def xband_track01():
-    """A stock XBAND disc's Track 01 as mkdisc.py reads it: XBMAP.BIN, XBINFO/GAMEINFO.BIN + XBLIB.BIN, XBIP.BIN,
+def classic_track01():
+    """A stock online disc's Track 01 as mkdisc.py reads it: XBMAP.BIN, XBINFO/GAMEINFO.BIN + XBLIB.BIN, XBIP.BIN,
     FLD_KNL.BIN, GAME/0.BIN and XBAND/XBAND.BIN, every sector MODE1 with EDC/ECC."""
     files = {}
     xbmap = bytearray(64)
@@ -84,7 +84,7 @@ def msf(n):
 def make_sets(root, stem="Test Game (USA)"):
     """The same disc twice: root/single (one .bin) and root/redump (one .bin per track, Redump's names and cue)."""
     rnd = random.Random(14)
-    t1 = xband_track01()
+    t1 = classic_track01()
     tracks = [t1] + [bytes(rnd.getrandbits(8) for _ in range(((pre or 0) + n) * SECTOR)) for pre, n in AUDIO]
     single, redump = Path(root, "single"), Path(root, "redump")
     single.mkdir(parents=True)
@@ -252,6 +252,31 @@ class DiagnosticsTool(unittest.TestCase):
         with open(os.path.join(REPO, "games.json"), encoding="utf-8") as f:
             d = next(x for x in json.load(f)["discs"] if x["disc"] == "SBLINK")
         self.assertEqual((d["name"], d["disc_title"]), ("Aether Online Diagnostics Tool", "AETHER ONLINE DIAGNOSTICS TOOL"))
+
+
+class Retired(unittest.TestCase):
+    RETIRED = ("SBLB", "SBTOUGE", "SBHERC", "SBKERIO", "SBGG2", "SBBATS")
+
+    def test_the_retired_discs_are_not_offered(self):
+        out = io.StringIO()
+        argv, sys.argv = sys.argv, ["mkonline.py", "list"]
+        try:
+            with contextlib.redirect_stdout(out):
+                mkonline.main()
+        finally:
+            sys.argv = argv
+        for disc in self.RETIRED:
+            self.assertNotIn(disc, mkonline.GAMES)
+            self.assertNotIn(disc, mkonline.TITLES)
+            self.assertNotRegex(out.getvalue(), r"\b%s\b" % disc)
+
+    def test_every_disc_is_made_from_a_retail_image(self):
+        for disc, g in mkonline.GAMES.items():
+            self.assertNotIn("classic build", g.source, disc)
+
+    def test_the_retired_ports_build_folders_are_gone(self):
+        for d in ("batsugun", "gungriffon-ii"):
+            self.assertFalse(Path(REPO, "patches", d).exists(), d)
 
 
 class ReleaseNames(unittest.TestCase):

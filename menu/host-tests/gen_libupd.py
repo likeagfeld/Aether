@@ -24,7 +24,7 @@ from omsat.libidx import write_libidx  # noqa: E402
 FIX = ROOT / "contract" / "fixtures"
 TITLES = {"Racing/Sega Rally/rally.iso": "My Rally", "RPG/Grandia/disc1.cue": "Grandia Remix",
           "RPG/Grandia/disc2.cue": "Grandia Remix", "Homebrew/a.iso": "Alpha",
-          "XBAND & NetLink/USA/Duke Nukem 3D/duke.iso": "Duke XBAND"}
+          "Classic Online/USA/Duke Nukem 3D/duke.iso": "Duke Classic"}
 
 
 def c(s):
@@ -82,23 +82,23 @@ def variants():
     # games added and removed inside folders the index lists (no root name changes): a nested online bucket, Homebrew
     # (a renamed game in it), Racing (one game gone)
     n1 = copy.deepcopy(base)
-    n1["tree"][""]["dirs"] += ["XBAND & NetLink"]
-    n1["tree"]["XBAND & NetLink"] = {"dirs": ["Japan", "USA"], "files": []}
-    n1["tree"]["XBAND & NetLink/Japan"] = {"dirs": ["Keriotosse"], "files": []}
-    n1["tree"]["XBAND & NetLink/Japan/Keriotosse"] = {"dirs": [], "files": ["k.iso"]}
-    n1["tree"]["XBAND & NetLink/USA"] = {"dirs": ["Saturn Bomberman", "Duke Nukem 3D"], "files": []}
-    n1["tree"]["XBAND & NetLink/USA/Saturn Bomberman"] = {"dirs": [], "files": ["sb.iso"]}
-    n1["tree"]["XBAND & NetLink/USA/Duke Nukem 3D"] = {"dirs": [], "files": ["duke.iso"]}
-    n1["sysids"]["XBAND & NetLink/Japan/Keriotosse/k.iso"] = {"product": "T-30306G", "area": "J", "device": "CD-1/1",
+    n1["tree"][""]["dirs"] += ["Classic Online"]
+    n1["tree"]["Classic Online"] = {"dirs": ["Japan", "USA"], "files": []}
+    n1["tree"]["Classic Online/Japan"] = {"dirs": ["Keriotosse"], "files": []}
+    n1["tree"]["Classic Online/Japan/Keriotosse"] = {"dirs": [], "files": ["k.iso"]}
+    n1["tree"]["Classic Online/USA"] = {"dirs": ["Saturn Bomberman", "Duke Nukem 3D"], "files": []}
+    n1["tree"]["Classic Online/USA/Saturn Bomberman"] = {"dirs": [], "files": ["sb.iso"]}
+    n1["tree"]["Classic Online/USA/Duke Nukem 3D"] = {"dirs": [], "files": ["duke.iso"]}
+    n1["sysids"]["Classic Online/Japan/Keriotosse/k.iso"] = {"product": "T-30306G", "area": "J", "device": "CD-1/1",
                                                               "title": "KERIOTOSSE"}
-    n1["sysids"]["XBAND & NetLink/USA/Saturn Bomberman/sb.iso"] = {"product": "MK-81070", "area": "U",
+    n1["sysids"]["Classic Online/USA/Saturn Bomberman/sb.iso"] = {"product": "MK-81070", "area": "U",
                                                                    "device": "CD-1/1", "title": "BOMBERMAN"}
-    n1["sysids"]["XBAND & NetLink/USA/Duke Nukem 3D/duke.iso"] = {"product": "T-12520H", "area": "U",
+    n1["sysids"]["Classic Online/USA/Duke Nukem 3D/duke.iso"] = {"product": "T-12520H", "area": "U",
                                                                   "device": "CD-1/1", "title": "DUKE"}
     n2 = copy.deepcopy(n1)
-    n2["tree"]["XBAND & NetLink/USA"]["dirs"].append("Daytona CCE")
-    n2["tree"]["XBAND & NetLink/USA/Daytona CCE"] = {"dirs": [], "files": ["d.iso"]}
-    n2["sysids"]["XBAND & NetLink/USA/Daytona CCE/d.iso"] = {"product": "MK-81024", "area": "U", "device": "CD-1/1",
+    n2["tree"]["Classic Online/USA"]["dirs"].append("Daytona CCE")
+    n2["tree"]["Classic Online/USA/Daytona CCE"] = {"dirs": [], "files": ["d.iso"]}
+    n2["sysids"]["Classic Online/USA/Daytona CCE/d.iso"] = {"product": "MK-81024", "area": "U", "device": "CD-1/1",
                                                              "title": "DAYTONA CCE"}
     n2["tree"]["Homebrew"]["files"].append("c.iso")
     n2["sysids"]["Homebrew/c.iso"] = {"product": "HB-0010", "area": "JTUE", "device": "CD-1/1", "title": "C"}

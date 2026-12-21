@@ -68,7 +68,7 @@ def test_decoder_matches_pillow_on_every_filter_and_alpha():
 
 
 def test_a_changed_logo_changes_the_crc_and_a_wrong_size_fails():
-    png = (pontiles.ART / "xband_folder.png").read_bytes()
+    png = (pontiles.ART / "classic_folder.png").read_bytes()
     img = Image.open(io.BytesIO(png)).convert("RGB")
     img.putpixel((80, 80), (255, 0, 255))
     assert pontiles.bake(_png(img))["crc"] != pontiles.bake(png)["crc"]

@@ -196,14 +196,14 @@ def test_gather_moves_and_carries_paths(tmp_path, monkeypatch):
     assert p.ok, p.errors
     log = []
     buckets.execute(card, p, log)
-    assert (card / "XBAND & NetLink" / "USA" / "Duke" / "duke.iso").is_file()
+    assert (card / "Classic Online" / "USA" / "Duke" / "duke.iso").is_file()
     assert (card / "Online Homebrew" / "Coup" / "coup.iso").is_file()
-    assert (card / "aether" / "FAVS.TXT").read_text(encoding="utf-8") == "XBAND & NetLink/USA/Duke/duke.iso\nGames/Daytona/d.iso\n"
+    assert (card / "aether" / "FAVS.TXT").read_text(encoding="utf-8") == "Classic Online/USA/Duke/duke.iso\nGames/Daytona/d.iso\n"
     assert "Online Homebrew/Coup/coup.iso=GS-9001" in (card / "aether" / "USEREDIT.INI").read_text(encoding="utf-8")
-    assert (card / "XBAND & NetLink" / "FOLDER.PNG").is_file() and (card / "Online Homebrew" / "FOLDER.PNG").is_file()
+    assert (card / "Classic Online" / "FOLDER.PNG").is_file() and (card / "Online Homebrew" / "FOLDER.PNG").is_file()
     # nothing is ever moved onto a name
     _iso(card / "Elsewhere" / "Duke" / "duke.iso", "MK-81071", "CD-1/1", "U")
-    bad = buckets.plan(card, [("Elsewhere/Duke", "XBAND & NetLink/USA/Duke", True)])
+    bad = buckets.plan(card, [("Elsewhere/Duke", "Classic Online/USA/Duke", True)])
     assert not bad.ok and "already exists" in bad.errors[0]
 
 

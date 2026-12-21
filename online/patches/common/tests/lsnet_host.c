@@ -139,7 +139,7 @@ static void consume(unsigned long to)
             for (k = 0; k < LS_PADW; k++)
                 printf("%02x", ls_pad_of(i).b[k]);
 #else
-            printf(LS_PADW == 2 ? "%04x" : "%02x", ls_pad_of(i));
+            printf(LS_PADW == 4 ? "%08x" : LS_PADW == 2 ? "%04x" : "%02x", (unsigned int)ls_pad_of(i));
 #endif
         }
         printf("\n");

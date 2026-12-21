@@ -1,4 +1,4 @@
-/* keriotosse.h: Keriotosse! (Japan) addresses and the hook's entry points; the addresses are the user's K10a XBAND
+/* keriotosse.h: Keriotosse! (Japan) addresses and the hook's entry points; the addresses are the user's K10a classic
  * port's, measured from the retail disc (whose files K10a carries unchanged). */
 #ifndef KER_KERIOTOSSE_H
 #define KER_KERIOTOSSE_H

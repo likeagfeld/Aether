@@ -2,7 +2,7 @@
 // The per-game save file (contract/SPEC.md §5.16): one backup-RAM record as a Pseudo Saturn Kai ".BUP" file, a 64-byte
 // big-endian "Vmem" header then the record's data. The layout is Kai's vmem_bup_header_t (cafe-alpha, Pseudo Saturn Kai,
 // pseudosat_kai/vmem/vmem_defs.h:82-135, GPL-2.0); the directory fields are the BIOS backup library's BupDir
-// (per NOV96_DTS EXAMPLES/BACKRAM/GNU/SEGA_BUP.H BupDir: filename[12], comment[11], language, date, datasize, blocksize).
+// (per the BIOS backup library's SEGA_BUP.H BupDir: filename[12], comment[11], language, date, datasize, blocksize).
 // A port of menu/src/bupfile.c (decode, name rules, prefer); tools/omsat/bupfile.py implements the same rules.
 namespace VibeMenuCardManager.Core.Saves;
 

@@ -141,7 +141,7 @@ def test_a_disc_keyed_to_another_game_keeps_its_own_title(tmp_path):
     (card / "aether").mkdir(parents=True)
     on = card / "AetherOnlineGames"
     make_disc(on / "SBTANK", "SBTANK", 0x543DEA01, "DEATH TANK ZWEI", b"DUKE NUKEM 3D")
-    make_disc(on / "SBTOUGE", "SBTOUGE", 0xACDC7656, "TOUGE H2H XBAND H11", b"SEGA RALLY CHAMPIONSHIP PLUS")
+    make_disc(on / "SBTOUGE", "SBTOUGE", 0xACDC7656, "TOUGE KING H11", b"SEGA RALLY CHAMPIONSHIP PLUS")
     make_disc(on / "SBZ", "SBZ", 0x9, "")
     (card / "aether" / "GAMES.DB").write_bytes(write_gamesdb(
         [GameRecord("GS-9116", "Sega Rally Championship Plus"), GameRecord("T-6001H", "Duke Nukem 3D"),
@@ -155,7 +155,7 @@ def test_a_disc_keyed_to_another_game_keeps_its_own_title(tmp_path):
                                        "aetheronlinegames/sbz/sbz.cue": "Touge King The Spirits"}   # each its own entry's
     assert online_idx.entries(card, games_list(tmp_path, {})) == [
         "543DEA01 7 2 1 AetherOnlineGames/SBTANK/\tDEATH TANK ZWEI\n",
-        "ACDC7656 2 2 1 AetherOnlineGames/SBTOUGE/\tTOUGE H2H XBAND H11\n",
+        "ACDC7656 2 2 1 AetherOnlineGames/SBTOUGE/\tTOUGE KING H11\n",
         "00000009 2 2 1 AetherOnlineGames/SBZ/\tTouge King The Spirits\n"]
 
 
