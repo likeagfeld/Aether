@@ -110,7 +110,13 @@ hook's is in 0x06002800-0x06002D47: Aether's in-game-reset stub, which the switc
   per-field history 0x0606D4B4 (6 bytes a player, 0x0604C774) the events' mash speed (0x0604C8FE) counts edges in.
 - Main menu: 11 EVENT HEAT, ARCADE MODE, INDIVIDUAL MATCH, CUSTOM HEAT, OPTIONS. Character select: players join with
   START on their pad. Events seen with four players: speed skiing (two at a time, 1P/2P then 3P/4P heats), ski jumping,
-  downhill and skeleton (one at a time), short track (all four at once), slalom (two at a time), aerial.
+  downhill and skeleton (one at a time), short track (all four at once), slalom (two at a time), aerial (one at a
+  time: only its first turn was reached). The events after aerial are not classified.
+- Whose turn: a byte per player, 1 while that player competes, at 0x060601F9 (1P), 0x060601FA (2P), 0x060601FB (3P);
+  4P's is 0x060601FC by the pattern (not watched). Two are set in a two-at-a-time heat, all in short track, none
+  between events. They change on the black screen between turns: in ski jumping about 68 runs before the next GO.
+  The player-to-record map 0x060631A8 does not change with turns. rig/lsharness.py's --dump-at files hold each
+  16-bit word byte-swapped (these bytes show there at 0x060601F8, FB, FA); peeks and --watch are in memory order.
 - A+B+C held with a START edge on any player's pad (0x06025228, every main loop frame) goes back to the title.
 - Fields per frame (gbr+18): 1 in menus, 2 in the events.
 - The save (0x0602613C at boot): read into 0x06060D0C, copied to the image 0x06060230 (0x8C8 bytes: CRC-16 at +0, the
