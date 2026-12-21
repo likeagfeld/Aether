@@ -1,6 +1,6 @@
-/* .text/.data/.bss at 0x060FC100-0x06100000, above the 16 KB heap carve (hook_boot copies .text+.data from 0BOOT.DAT's
-   tail, 0x0604B708); the session's save 0x060FC000 and the mailbox 0x060FC0F0 below it. .text2 (hook_boot) in
-   TDDIP.BIN's tail 0x06003400-0x06004000. See NOTES.md. */
+/* .text/.data/.bss at 0x060FC100-0x06100000, above the 16 KB heap carve (hook_boot reads .text+.data from HOOK.BIN);
+   the session's save 0x060FC000 and the mailbox 0x060FC0F0 below it. .text2 (hook_boot, cdboot.h, then tdd_hookfile,
+   HOOK.BIN's LBA, size and CRC, last) in TDDIP.BIN's tail 0x06003400-0x06004000. See NOTES.md. */
 ENTRY(_hook_boot)
 SECTIONS
 {
@@ -13,7 +13,7 @@ SECTIONS
     .bss : { *(.bss*) *(COMMON) }
     . = ALIGN(4);
     _hook_end = .;
-    .text2 0x06003400 : { _text2 = .; *(.text2*) _text2_end = .; }
+    .text2 0x06003400 : { _text2 = .; *(.text2) . = ALIGN(4); *(.text2.zdesc) _text2_end = .; }
     /DISCARD/ : { *(.comment) *(.eh_frame*) }
 }
 _hook_max = 0x06100000;         /* the top of HWRAM: the retail heaps ended here, the carve moved them down 16 KB */

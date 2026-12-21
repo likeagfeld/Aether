@@ -17,7 +17,6 @@ static const struct ker_patch ker_chek_splash_skip[] = {
 #define KV_PERPTR  ((u32)&ker_per_ptr)
 #define KV_PC1     ((u32)&ker_pc1)
 #define KV_ZERO8   ((u32)&ker_zero8)
-#define KV_LOAD    ((u32)ker_load_wrap)
 #define KV_SLINIT  ((u32)ker_slinit_wrap)
 #define KV_MENUBUP ((u32)ker_menu_bup_wrap)
 #define KV_BUPNOOP ((u32)ker_bup_msg_noop)
@@ -29,13 +28,17 @@ static const struct ker_patch ker_chek_splash_skip[] = {
 #define KV_G5RAND  ((u32)ker_g5_rand)
 #define KV_SAVEWRAP ((u32)ker_menu_save_wrap)
 
-/* H9: K10a's load barrier trampoline on the kernel load routine (not applied in lockstep); ker_load_orig replays the
- * displaced pushes. */
-/* @table ker_boot /0 0x06004000 */
-static const struct ker_patch ker_boot[] = {
-    KP(0x06004BF0, 4, 0x2FE64F22, KV_LOAD),      /* literal: ker_load_wrap */
-    KP(0x06004BEC, 4, 0x2FA62FB6, 0x00090009),   /* nop (jmp delay slot); nop */
-    KP(0x06004BE8, 4, 0x2F862F96, 0xD001402B),   /* mov.l @(0x06004BF0),r0; jmp @r0 */
+#define KV_EARLY    ((u32)ker_early_init)
+#define KV_MAINTOP  ((u32)ker_main_top)
+#define KV_DISPATCH ((u32)ker_dispatch)
+
+/* The kernel's three hook words (K10a's sites), put in RAM by hook_boot before the kernel runs: /0 stays the retail
+ * file on the disc. */
+/* @table ker_kernel_boot /0 0x06004000 */
+static const struct ker_patch ker_kernel_boot[] = {
+    KP(0x060040A4, 4, 0x0600B024, KV_EARLY),     /* the kernel's first call */
+    KP(0x060042E0, 4, 0x06012570, KV_MAINTOP),   /* the main loop's slIntFunction */
+    KP(0x060042FC, 4, 0x0601D000, KV_DISPATCH),  /* the module dispatch */
 };
 /* @end */
 

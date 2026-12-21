@@ -15,6 +15,7 @@
 #define LS_READ2
 #include "lsnet.h"
 #include "ls_vbl.h"
+#include "cdboot.h"
 
 /* The switchboard leaves START's seed at 0x060F3BFC and the session seed before it (hook_boot keeps 0x060F3BF0-FF). */
 #define MAILBOX     ((volatile u32 *)0x060F3BF8UL)
@@ -32,6 +33,14 @@ struct shared_save {
 /* hook_boot is linked in .text2 (KERIIP.BIN's tail, 0x06003400), the rest at 0x060F6000. */
 #define T2 __attribute__((section(".text2"), noinline, used))
 extern u32 hook_start[], image_end[];          /* hook.ld _hook_start, _image_end */
+
+/* HOOK.BIN (the image, .text+.data to _image_end): its LBA, size and CRC-32, written by mkker4.py into KERIIP.BIN. The
+ * last 12 bytes of .text2 (hook.ld). */
+const volatile u32 ker_hookfile[3] __attribute__((section(".text2.zdesc"), used)) = {0, 0, 0};
+#define EXECDMP_VEC (*(void (*volatile *)(void))0x0600026CUL)
+
+static void ker_apply(const struct ker_patch *t, u32 n);       /* the patch engine, below */
+#define APPLY(t) ker_apply((t), KER_N(t))
 
 #define IER 4
 #define LCR 12
@@ -95,22 +104,25 @@ static inline __attribute__((always_inline)) void ker_take_save(void)
     b->magic = 0;
 }
 
-/* Called by the AIP in place of the kernel: copy the hook to 0x060F6000, zero (k4_zero_range), take the save, enter
- * the kernel. No calls before the copy. */
+/* Called by the AIP in place of the kernel (which our launcher loaded, the retail /0): read HOOK.BIN to 0x060F6000
+ * and check it (only .text2 runs before that; a failed read or CRC goes to *0x0600026C, Aether's guard or the BIOS,
+ * as the launcher's failed read does), zero (k4_zero_range), take the save, put the kernel's three hook words in RAM
+ * (ker_kernel_boot) and enter the kernel. */
 void T2 hook_boot(void)
 {
-    const volatile u32 *s = (const volatile u32 *)XB_CT(KER_IMAGE_SRC);
-    volatile u32 *d = (volatile u32 *)hook_start, *p;
     void (*volatile g_kernel)(void) = (void (*)(void))KER_KERNEL;
-    u32 i, lo, hi, sp;
+    volatile u32 *p;
+    u32 i, lo, hi, sp, n = (u32)image_end - (u32)hook_start;
 
-    while (d < (volatile u32 *)image_end)
-        *d++ = *s++;
+    if (ker_hookfile[1] != n || cdb_read(ker_hookfile[0], n, (volatile unsigned long *)hook_start) ||
+        cdb_crc32((const volatile unsigned char *)hook_start, n) != ker_hookfile[2])
+        EXECDMP_VEC();
     __asm__ volatile("mov r15,%0" : "=r"(sp));
     for (i = 0; k4_zero_range(i, (u32)image_end, sp, &lo, &hi); i++)
         for (p = (volatile u32 *)lo; p < (volatile u32 *)hi; p++)
             *p = 0;
     ker_take_save();
+    APPLY(ker_kernel_boot);
     g_kernel();
 }
 
@@ -264,8 +276,6 @@ static void ker_apply(const struct ker_patch *t, u32 n)
     if (bad)
         fatal(0xD6014B01UL, bad);
 }
-
-#define APPLY(t) ker_apply((t), KER_N(t))
 
 /* --------------------------------------------------------------- pads -- */
 
@@ -571,10 +581,4 @@ u32 ker_cdstat_wrap(u32 buf)
     *(volatile u8 *)buf = (u8)ker_cdda_state(&ker_cd);
     KER_MAC_RESTORE;
     return 0;
-}
-
-/* ker_patches.h's ker_boot (K10a's load barrier trampoline) is not applied: lockstep needs no load barrier. */
-u32 ker_load_wrap(u32 a0, u32 a1, u32 a2, u32 a3)
-{
-    return ker_load_orig(a0, a1, a2, a3);
 }

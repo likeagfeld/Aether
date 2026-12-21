@@ -5,25 +5,28 @@ Redump has it (Track 01 md5 14aad12cee42a5d1119cf3c8560e7d3a). No classic build 
   mk3dd.py RETAIL.cue OUTDIR --lib DIR [--hook build/hook.bin] [--name SBTDD3]   (mkonline.py SBTDD3 runs it, then
                                                                                 mkdisc.py)
 
-The game's code changes are the user's Three Dirty Dwarves classic port's (val12) hook sites, on the retail files: 46
-pool words (SITES) of 0BOOT.DAT, LOGO.OVL, DUKSEGA.BIN and STAGE2/7/10/13/14.OVL, each checked against its retail
-word, and the online save's name in LOGO.OVL (3DWARVES_ON). The layout is the online one, from the retail files and
-lib/'s: root `0` = LOADER.BIN, FLD_KNL.BIN, TDDIP.BIN, XBMAP.BIN, GAMEINFO/{GAMEINFO.BIN, XBLIBNET.BIN},
-XBAND/{DRAMDB.BIN, XBAND.BIN, XBAND.DAT}, and TDD/ (the game directory: the retail root's own sectors, with its 19
-directories and every retail file at its retail LBA but 0BOOT.DAT, which moves past the last file and carries the hook
-image (.text and .data of build/hook.bin) after it). The seven other patched files keep their LBAs and sizes.
-TDDIP.BIN is the retail IP with hook_boot (.text2) in its zero tail and the AIP's jmp literal (IP+0xE48) on it:
-hook_boot copies the image to 0x060FC100, zeroes the RAM val12's stub left zero and enters 0BOOT. The boot IP
-(sectors 0-15): the retail header with area JTUBKAEL and a jump to the LOADER (every region boots). GAMEINFO's title
-is THREE DIRTY DWARVES. mkdisc.py then puts the switchboard in
-XBAND/XBAND.BIN (--mailbox 060FC0FC --save 3DWARVES_ON:060FC000:10). New sectors go after the last retail file, with a
-fresh postgap. Every changed sector gets fresh EDC/ECC; the audio tracks are linked or copied. Never writes to the
-source."""
+The game's code changes are the user's Three Dirty Dwarves port's (val12) hook sites, on the retail files: 46 pool
+words (SITES) of 0BOOT.DAT, LOGO.OVL, DUKSEGA.BIN and STAGE2/7/10/13/14.OVL, each checked against its retail word,
+and the online save's name in LOGO.OVL (3DWARVES_ON). 0BOOT.DAT and DUKSEGA.BIN are never written (RAM_FILES: the
+old-bytes scanner flags both for the SDK code they share with the old boot files): their sites are tdd_sites.h's,
+which the hook puts in RAM. The layout: our loader as root `0`, TDDIP.BIN, HOOK.BIN, the slots front.blobs gives
+(mkdisc.py's own_tree turns them into AETHER/SB.BIN and AETHER.DSC), and TDD/ (the game directory: the retail root's
+own sectors and records, with its 19 directories and every retail file at its retail LBA). LOGO.OVL and the five
+STAGE overlays are patched in place (same LBAs and sizes). HOOK.BIN is the hook image (.text and .data of
+build/hook.bin, to _image_end). TDDIP.BIN is the retail IP with hook_boot (.text2) in its zero tail, the AIP's jmp
+literal (IP+0xE48) on it and HOOK.BIN's LBA, size and CRC-32 in .text2's last 12 bytes (tdd_hookfile): hook_boot reads
+HOOK.BIN to 0x060FC100 and checks it, zeroes the RAM val12's stub left zero, puts 0BOOT's sites in RAM and enters
+0BOOT. The boot IP (sectors 0-15): the retail header with area JTUBKAEL and a jump to our loader (every region boots).
+mkdisc.py then puts the switchboard in place (--mailbox 060FC0FC --save 3DWARVES_ON:060FC000:10). New sectors go
+after the last retail file, with a fresh postgap. Every changed sector gets fresh EDC/ECC; the audio tracks are linked
+or copied. Never writes to the source."""
 
 import argparse
 import hashlib
+import re
 import struct
 import sys
+import zlib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -40,7 +43,6 @@ RETAIL_MD5 = "14aad12cee42a5d1119cf3c8560e7d3a"     # Redump Three Dirty Dwarves
 BOOT_MD5 = "77b65382a708c5f6814fda1a4f608041"       # its /0BOOT.DAT
 EXE, BOOT_SIZE = 0x06010000, 243464                 # 0BOOT.DAT's load address and size
 OVL = 0x06060000                                    # DUKSEGA.BIN and every .OVL
-IMAGE_SRC = EXE + BOOT_SIZE                         # where the CD load leaves the hook image (hook.c TDD_IMAGE_SRC)
 HOOK_BASE, HOOK_MAX = 0x060FC100, 0x06100000
 IP_BASE, IP_FILE = 0x06002000, 0x2000
 IP_FIRST_READ, IP_JUMP_LIT, IP_TAIL = 0xF0, 0xE48, 0xE4C    # the header's first read; the AIP's jmp literal
@@ -50,6 +52,8 @@ SAVE_NAME_AT, RETAIL_SAVE, SAVE_NAME = 0x060632D4, b"THREE_DIRTY", b"3DWARVES_ON
 LOADER_ADDR = 0x00280000
 POSTGAP = 150
 GAME_DIR, INFO_DIR, IP_NAME = "TDD", "GAMEINFO", "TDDIP.BIN"
+HOOK_NAME = "HOOK.BIN"                              # the hook image hook_boot reads (hook.c tdd_hookfile)
+RAM_FILES = ("0BOOT.DAT", "DUKSEGA.BIN")            # never written: their sites go in RAM (tdd_sites.h)
 GAME_ID = 0x00010004                                # val12's GAMEINFO
 TITLE = b"THREE DIRTY DWARVES"
 
@@ -149,9 +153,19 @@ def new_word(entry, sym):
     return sym[new] if isinstance(new, str) else old if new is None else new
 
 
+def ram_sites(path=None):
+    """tdd_sites.h's tables as SITES entries: [(file, pool word, retail word, "_symbol" or a value)]."""
+    out = []
+    src = Path(path or HERE / "tdd_sites.h").read_text()
+    for m in re.finditer(r"/\* @table \w+ (\S+) \*/(.*?)/\* @end \*/", src, re.S):
+        for a, o, v in re.findall(r"TS\((0x[0-9A-Fa-f]+), (0x[0-9A-Fa-f]+), (\w+)\)", m.group(2)):
+            out.append((m.group(1), int(a, 16), int(o, 16), int(v, 16) if v.startswith("0x") else "_" + v))
+    return out
+
+
 def patch_files(files, sym):
-    """The retail files (name -> bytes) -> ours: every site checked against its retail word first, then written; the
-    online save's name. Refuses anything that is not the retail files."""
+    """The retail files (name -> bytes) -> ours: every site checked against its retail word first, then those outside
+    RAM_FILES written; the online save's name. Refuses anything that is not the retail files."""
     if len(files["0BOOT.DAT"]) != BOOT_SIZE:
         raise SystemExit("0BOOT.DAT is %d bytes, not the retail %d" % (len(files["0BOOT.DAT"]), BOOT_SIZE))
     out = {k: bytearray(v) for k, v in files.items()}
@@ -160,7 +174,8 @@ def patch_files(files, sym):
             raise SystemExit("not the retail %s: %08X holds %08X, not %08X" % (
                 f, site, u32(out[f], site_off(f, site)), old))
     for e in SITES:
-        put32(out[e[0]], site_off(e[0], e[1]), new_word(e, sym))
+        if e[0] not in RAM_FILES:
+            put32(out[e[0]], site_off(e[0], e[1]), new_word(e, sym))
     onlinesave.rename(out["LOGO/LOGO.OVL"], SAVE_NAME_AT - OVL, RETAIL_SAVE, SAVE_NAME)
     return {k: bytes(v) for k, v in out.items()}
 
@@ -175,21 +190,19 @@ def split_hook(hook, sym):
     return tail, hook[len(hook) - n2:]
 
 
-def boot_image(b0, tail, sym):
-    """The patched 0BOOT.DAT with the hook image (padded to _image_end) after it, where hook_boot copies it from."""
-    if len(b0) != BOOT_SIZE:
-        raise SystemExit("0BOOT.DAT is %d bytes, not the retail %d" % (len(b0), BOOT_SIZE))
+def hook_file(tail, sym):
+    """HOOK.BIN: the hook image (.text and .data), padded to _image_end, as hook_boot reads it to 0x060FC100."""
     if sym["_hook_start"] != HOOK_BASE or sym["_hook_end"] > HOOK_MAX:
         raise SystemExit("hook.bin is not linked for %08X..%08X" % (HOOK_BASE, HOOK_MAX))
     n = sym["_image_end"] - HOOK_BASE
     if len(tail) > n:
         raise SystemExit("hook image longer than its link map")
-    return bytes(b0) + tail + bytes(n - len(tail))
+    return tail + bytes(n - len(tail))
 
 
-def tdd_ip(ip, text2, sym):
+def tdd_ip(ip, text2, sym, hook_lba, hook_size, hook_crc):
     """The retail IP (0x2000 bytes) the switchboard copies to 0x06002000: hook_boot in its zero tail, the AIP's jmp
-    literal on hook_boot."""
+    literal on hook_boot, HOOK.BIN's LBA, size and CRC-32 in tdd_hookfile (.text2's last 12 bytes)."""
     k = bytearray(ip[:IP_FILE])
     if u32(k, IP_FIRST_READ) != EXE or u32(k, IP_JUMP_LIT) != EXE:
         raise SystemExit("IP first read / AIP jmp literal are not the retail ones (%08X)" % EXE)
@@ -201,14 +214,18 @@ def tdd_ip(ip, text2, sym):
         raise SystemExit("hook .text2 is not linked for %08X..%08X" % (TEXT2, IP_BASE + IP_FILE))
     if any(k[IP_TAIL:]):
         raise SystemExit("the IP tail from %08X is not empty" % (IP_BASE + IP_TAIL))
+    d = sym["_tdd_hookfile"] - IP_BASE
+    if sym["_tdd_hookfile"] + 12 != sym["_text2_end"] or any(text2[d - (TEXT2 - IP_BASE):]):
+        raise SystemExit("tdd_hookfile is not .text2's last 12 bytes, zero in the build")
     k[TEXT2 - IP_BASE:TEXT2 - IP_BASE + len(text2)] = text2
+    struct.pack_into(">III", k, d, hook_lba, hook_size, hook_crc)
     put32(k, IP_JUMP_LIT, sym["_hook_boot"])
     return bytes(k)
 
 
 def system_ip(ip):
     """Sectors 0-15, as the user's classic ports' boot IPs: the retail header with area JTUBKAEL, IP size 0x1000 and
-    first read 0x00280000, the retail security code, Sega's eight area codes, a jump to LOADER.BIN."""
+    first read 0x00280000, the retail security code, Sega's eight area codes, a jump to our loader (root `0`)."""
     if ip[0xE00:0xE20] != AREAS[0x40:0x60] or ip[0xE20:0xE40] != AREAS[0x20:0x40]:
         raise SystemExit("the IP's area codes are not the retail USA and TAIWAN ones")
     s = bytearray(0x8000)
@@ -301,9 +318,8 @@ def main():
     tail, text2 = split_hook(hook, sym)
     paths = {f: rec(t1, f) for f in FILES}
     new = patch_files({f: t1.extent(*r[2:4]) for f, r in paths.items()}, sym)
-    new0 = boot_image(new["0BOOT.DAT"], tail, sym)
+    hf = hook_file(tail, sym)
     sysip = b"".join(t1.user(n) for n in range(16))
-    kip = tdd_ip(sysip, text2, sym)
     boot = system_ip(sysip)
 
     blobs = front.blobs(a)
@@ -342,6 +358,8 @@ def main():
     root_new = alloc(USER)
     info_dir = alloc(USER)
     xb_dir = alloc(USER)
+    hook_lba = put(hf)
+    kip = tdd_ip(sysip, text2, sym, hook_lba, len(hf), zlib.crc32(hf))
     files_root = [("0", blobs["LOADER.BIN"]), ("FLD_KNL.BIN", blobs["FLD_KNL.BIN"]), (IP_NAME, kip),
                   ("XBMAP.BIN", bytes(xbmap))]
     files_info = [("GAMEINFO.BIN", bytes(info)), ("XBLIBNET.BIN", blobs["XBLIBUS.BIN"])]
@@ -349,7 +367,7 @@ def main():
     where = {}
     for name, data in files_root + files_info + files_xb:
         where[name] = (put(data), len(data))
-    b0_lba = put(new0)
+    where[HOOK_NAME] = (hook_lba, len(hf))
 
     def pack(self_lba, size, parent_lba, parent_size, raws):
         """Directory records in sectors (none straddles a boundary), `.` and `..` first."""
@@ -362,20 +380,16 @@ def main():
             raise SystemExit("directory needs %d bytes, has %d" % (len(out), size))
         return bytes(out) + bytes(size - len(out))
 
-    # TDD/: the retail root's records in its own sectors, 0BOOT.DAT on the new extent; the game reads them by its boot
-    # directory (the switchboard's dir_fid), its 19 directories through their own ".." (the retail root's LBA).
+    # TDD/: the retail root's records, unchanged, in its own sectors; the game reads them by its boot directory (the
+    # switchboard's dir_fid), its 19 directories through their own ".." (the retail root's LBA).
     tdd = []
     for r in recs:
         if r[1] in (".", ".."):
             continue
         sec = t1.user(r[5])
-        raw = bytearray(sec[r[6]:r[6] + sec[r[6]]])
-        if r[1] == "0BOOT.DAT":
-            raw[2:10] = struct.pack("<I", b0_lba) + struct.pack(">I", b0_lba)
-            raw[10:18] = struct.pack("<I", len(new0)) + struct.pack(">I", len(new0))
-        tdd.append(bytes(raw))
+        tdd.append(bytes(sec[r[6]:r[6] + sec[r[6]]]))
     content_tdd = pack(root_lba, root_size, root_new, USER, tdd)
-    raws = {n: dir_record(n, where[n][0], where[n][1], False, date) for n, _ in files_root}
+    raws = {n: dir_record(n, where[n][0], where[n][1], False, date) for n in [f for f, _ in files_root] + [HOOK_NAME]}
     raws[GAME_DIR] = dir_record(GAME_DIR, root_lba, root_size, True, date)
     raws[INFO_DIR] = dir_record(INFO_DIR, info_dir, USER, True, date)
     raws["XBAND"] = dir_record("XBAND", xb_dir, USER, True, date)
@@ -396,7 +410,7 @@ def main():
     if len(ptl) > USER or struct.unpack("<I", pvd[132:136])[0] > USER or any(pvd[144:148]) or any(pvd[152:156]):
         raise SystemExit("path table does not fit one sector, or the disc has optional path tables")
 
-    # The patched game files in place (same LBA, same size; the last sector's tail kept), 0BOOT.DAT on its new extent.
+    # The patched game files in place (same LBA, same size; the last sector's tail kept); RAM_FILES are not written.
     def write_file(lba, data):
         tail_ = t1.extent(lba, len(data) + (-len(data) % USER))[len(data):]
         padded = data + tail_
@@ -404,7 +418,7 @@ def main():
             t1.write_user(lba + k, padded[k * USER:(k + 1) * USER])
 
     for f in FILES:
-        if f != "0BOOT.DAT":
+        if f not in RAM_FILES:
             if len(new[f]) != paths[f][3]:
                 raise SystemExit("%s changed size" % f)
             write_file(paths[f][2], new[f])
@@ -446,16 +460,21 @@ def main():
     assert first[1] == "0" and check.extent(*first[2:4]) == blobs["LOADER.BIN"], "verify failed (LOADER first)"
     td = mkdisc.find(check, *croot, GAME_DIR)
     tfirst = next(r for r in records(check, td[2], td[3]) if r[1] not in (".", ".."))
-    assert tfirst[1] == "0BOOT.DAT" and check.extent(*tfirst[2:4]) == new0, "verify failed (TDD/0BOOT.DAT)"
+    assert tfirst[1] == "0BOOT.DAT" and tfirst[2:4] == brec[2:4] and check.extent(*tfirst[2:4]) == b0, \
+        "verify failed (TDD/0BOOT.DAT is not the retail file at its LBA)"
     assert check.extent(*mkdisc.find(check, *croot, IP_NAME)[2:4]) == kip, "verify failed (TDDIP.BIN)"
+    hrec = mkdisc.find(check, *croot, HOOK_NAME)
+    assert hrec[2] == hook_lba and check.extent(*hrec[2:4]) == hf, "verify failed (HOOK.BIN)"
     for f in FILES:
-        assert check.extent(*rec(check, GAME_DIR + "/" + f)[2:4]) == (new0 if f == "0BOOT.DAT" else new[f]), f
+        assert rec(check, GAME_DIR + "/" + f)[2:4] == paths[f][2:4], f + " moved"
+        assert check.extent(*rec(check, GAME_DIR + "/" + f)[2:4]) == new[f], f
     print("TDDIP.BIN    hook_boot %d bytes at %08X, AIP jmp %08X -> %08X" % (
         len(text2), TEXT2, EXE, sym["_hook_boot"]))
-    print("0BOOT.DAT    retail + hook image %d bytes (to %08X at %08X); lba %d" % (
-        len(new0) - BOOT_SIZE, sym["_image_end"], HOOK_BASE, b0_lba))
-    print("sites        %d of %d written in %d files; save name %s" % (
-        sum(1 for e in SITES if new_word(e, sym) != e[2]), len(SITES), len(FILES), SAVE_NAME.decode()))
+    print("HOOK.BIN     hook image %d bytes (to %08X at %08X), lba %d, crc32 %08X" % (
+        len(hf), sym["_image_end"], HOOK_BASE, hook_lba, zlib.crc32(hf)))
+    print("sites        %d of %d on the disc in %d files, %d in RAM (0BOOT.DAT, DUKSEGA.BIN unchanged); save name %s" % (
+        sum(1 for e in SITES if e[0] not in RAM_FILES and new_word(e, sym) != e[2]), len(SITES),
+        len(FILES) - len(RAM_FILES), len(ram_sites()), SAVE_NAME.decode()))
     print("layout       root at %d, %d new sectors from %d, track %d -> %d sectors" % (
         root_new, end - last, last, old_end, end + POSTGAP))
     print("wrote        %s" % (out / (a.name + ".cue")))

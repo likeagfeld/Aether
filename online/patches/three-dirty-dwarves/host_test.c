@@ -4,6 +4,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include "tdd3_logic.h"
+#include "cdboot.h"
 
 #define LS_HOST
 #define LS_SEATS 3
@@ -60,6 +61,18 @@ static void read_row(const char *line, unsigned *a, t3_u16 *row)
     a[0] = v[0];
     for (i = 0; i < 4; i++)
         row[i] = (t3_u16)v[1 + i];
+}
+
+static t3_u32 site_mem[3];                 /* words 0x10, 0x14, 0x18 */
+
+static t3_u32 site_rd(t3_u32 a)
+{
+    return site_mem[(a - 0x10) / 4];
+}
+
+static void site_wr(t3_u32 a, t3_u32 v)
+{
+    site_mem[(a - 0x10) / 4] = v;
 }
 
 int main(void)
@@ -201,6 +214,24 @@ int main(void)
             sscanf(line, "%*s %x %x %x", &a[0], &a[1], &a[2]);
             code = t3_alloc_fault(a[0], a[1], a[2], &detail);
             printf("%08x %08x\n", code, code ? detail : 0);
+        } else if (!strcmp(cmd, "sites")) {     /* sites <w0> <w1> <w2>: t3_sites_apply over 1/2/3 -> b/c/d */
+            static const struct t3_site t[3] = {{0x10, 1, 0xB}, {0x14, 2, 0xC}, {0x18, 3, 0xD}};
+            t3_u32 bad;
+            sscanf(line, "%*s %x %x %x", &a[0], &a[1], &a[2]);
+            for (i = 0; i < 3; i++)
+                site_mem[i] = a[i];
+            bad = t3_sites_apply(t, 3, site_rd, site_wr);
+            printf("%08x %x %x %x\n", bad, site_mem[0], site_mem[1], site_mem[2]);
+        } else if (!strcmp(cmd, "crc")) {      /* crc <hex>: cdboot.h's CRC-32 of those bytes */
+            static unsigned char buf[2048];
+            const char *h = line + 4;
+            unsigned long len = 0;
+            unsigned v;
+            while (len < sizeof buf && sscanf(h, "%2x", &v) == 1) {
+                buf[len++] = (unsigned char)v;
+                h += 2;
+            }
+            printf("%08lX\n", cdb_crc32(buf, len));
         } else {
             printf("? %s\n", cmd);
         }
