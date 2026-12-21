@@ -4212,12 +4212,15 @@ class LsFeed:
         return data
 
 
+EDGE_RUN_FPS_MIN = 10.0     # a stall-dipped rate must not blow up a path's count in runs
+
+
 def edge_run_s(fps):
-    """A run's length (s) for turning a path into runs: the measured rate (floored at LS_LOAD_FPS, never above a
+    """A run's length (s) for turning a path into runs: the measured rate (floored at EDGE_RUN_FPS_MIN, never above a
     field's), a field's while the rate is unknown."""
     if not fps or fps <= 0:
         return EDGE_FIELD_S
-    return 1.0 / min(max(fps, LS_LOAD_FPS), 1.0 / EDGE_FIELD_S)
+    return 1.0 / min(max(fps, EDGE_RUN_FPS_MIN), 1.0 / EDGE_FIELD_S)
 
 
 class EdgeDelay:

@@ -78,10 +78,13 @@ class EdgeRate(unittest.TestCase):
         full = sb.EdgeDelay.fields(b, sb.edge_run_s(60.0))
         slow = sb.EdgeDelay.fields(b, sb.edge_run_s(17.0))
         self.assertEqual(sb.edge_run_s(0.0), sb.EDGE_FIELD_S)
-        self.assertEqual(sb.edge_run_s(5.0), 1 / sb.LS_LOAD_FPS)           # the floor
+        self.assertEqual(sb.edge_run_s(5.0), 1 / sb.EDGE_RUN_FPS_MIN)     # the floor
+        self.assertEqual(sb.edge_run_s(17.0), 1 / 17.0)
         self.assertEqual(full, 25)
-        self.assertEqual(slow, 9)                                           # 17 runs a second reads as the 20 floor
+        self.assertEqual(slow, 8)
+        self.assertEqual(sb.EdgeDelay.fields(0.28, sb.edge_run_s(17.0)), 6)
         self.assertEqual(sb.EdgeDelay.fields(b, sb.edge_run_s(30.0)), 13)
+        self.assertAlmostEqual(sb.edge_run_s(60.0) / sb.edge_run_s(17.0), 17 / 59.825 * 1.0, places=2)
 
     def test_the_host_asks_in_runs_at_the_rate(self):
         e = sb.EdgeSeats(1, 0.0, v2=sb.EDGE_V2)
@@ -93,6 +96,28 @@ class EdgeRate(unittest.TestCase):
         e = sb.EdgeSeats(1, 0.0, v2=sb.EDGE_V2)
         self.assertEqual(e.evaluate(0.5, 0, [4.2], [6], None, True), [])
         self.assertEqual(e.evaluate(1.5, 0, [4.2], [6]), [(0, 20)])        # the same sample once playing
+
+    def measure(self, idle_loading, step_ago):
+        import collections
+        import types
+        f = types.SimpleNamespace(read2=False, loading=idle_loading, step_t=10.0 - step_ago, fps=17.0,
+                                  rtt_samples=collections.deque([(9.9, 4.2)]), lead_samples=collections.deque([(9.9, 4.2)]),
+                                  fifo_samples=collections.deque([(9.9, 4.2)]))
+        p = types.SimpleNamespace(rtt_samples=collections.deque([(9.9, 4.2)]))
+        e = types.SimpleNamespace(seat=0, nsrc=1, horizon=0, budget=None, delay_at=lambda h, s: 6)
+        ed = sb.EdgeDelay()
+        me = types.SimpleNamespace(edge=e, edge_delay=ed, feed=f, edge_budget_t=0.0, host=False,
+                                   _edge_peers=lambda: [p])
+        sb.Lockstep._edge_measure(me, 10.0)
+        return ed, f
+
+    def test_samples_taken_while_loading_or_idle_are_dropped(self):
+        for loading, ago in ((True, 0.1), (False, 1.5)):
+            ed, f = self.measure(loading, ago)
+            self.assertEqual([len(d) for d in ed.legs.values()], [0, 0, 0, 0])
+            self.assertEqual(len(f.rtt_samples), 0)                         # still drained
+        ed, f = self.measure(False, 0.1)
+        self.assertEqual([len(d) for d in ed.legs.values()], [1, 1, 1, 1])
 
 
 class Live(test_web.Page):
