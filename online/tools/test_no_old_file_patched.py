@@ -60,8 +60,9 @@ def written_old_files(src, built, refs, idx, runtime=()):
                     bp.upper().rsplit("/", 1)[-1] == name]
             if any(bs + (b - f[0]) <= be and built[bs + a - f[0]:bs + b - f[0]] == src[a:b] for bs, be in same):
                 continue
-            if not same and not any(built[a:b]):
-                continue                                    # the file left the tree and its sectors were zeroed
+            if not same:
+                continue                                    # the file left the tree: nothing runs it (gate 1 checks
+                                                            # what new files in its sectors hold)
         out.append((f[2] if f else "-", a, b - a))
     return out
 
@@ -120,6 +121,15 @@ class Gate(unittest.TestCase):
         src[20 * 2048 + 1500:20 * 2048 + 1600] = bytes(100)             # a retail file: SDK code and its own bytes
         built = bytearray(src)
         built[20 * 2048 + 1520:20 * 2048 + 1524] = b"HOOK"              # a write in its own bytes, not in a run
+        self.assertEqual(written_old_files(bytes(src), bytes(built), self.refs, self.idx), [])
+
+    def test_a_dropped_file_whose_sectors_are_reused_is_not_written(self):
+        """Death Tank's disc drops Duke Nukem 3D's program from the tree and reuses its sectors: nothing runs it, so
+        its runs are not written; what the new file holds is gate 1's (no old bytes added)."""
+        src = self.iso([("GAME.BIN", 19, 2048), ("NET.BIN", 20, 2048)])
+        src[20 * 2048:21 * 2048] = self.ref[:2048]
+        built = self.iso([("GAME.BIN", 19, 2048), ("OURS.BIN", 20, 2048)])
+        built[20 * 2048:21 * 2048] = b"OURS" * 512
         self.assertEqual(written_old_files(bytes(src), bytes(built), self.refs, self.idx), [])
 
     def test_an_old_file_moved_under_the_game_folder_is_followed(self):
