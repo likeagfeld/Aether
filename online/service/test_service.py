@@ -1170,12 +1170,21 @@ class R11Source(unittest.TestCase):
         self.assertIsInstance(svc.updater_for(svc.configured_source(self.dir), self.dir), svc.ChannelUpdater)
         self.assertNotIsInstance(svc.updater_for("aether", self.dir), svc.R11Updater)
         self.assertEqual(svc.CHECK_S, 900)          # 4 checks an hour: 12 of GitHub's 60 unauthenticated requests
-        for word, want in ((b"r11\n", "r11"), (b"AETHER", "aether"), (b"channel", "channel"), (b"someone-else", "channel")):
+        for word, want in ((b"AETHER", "aether"), (b"channel", "channel"), (b"someone-else", "channel")):
             with open(os.path.join(self.dir, svc.SOURCE_FILE), "wb") as f:
                 f.write(word)
             self.assertEqual(svc.configured_source(self.dir), want)
-        self.assertEqual(svc.configured_source(self.dir, "r11"), "r11")
-        self.assertIsInstance(svc.updater_for("r11", self.dir), svc.R11Updater)
+
+    def test_an_r11_install_moves_to_the_channel(self):
+        """Rudger's switchboard repository is archived (2026-12-17): an install on the r11 source follows the channel
+        from now on, and its update_source file says so."""
+        with open(os.path.join(self.dir, svc.SOURCE_FILE), "wb") as f:
+            f.write(b"r11\n")
+        self.assertEqual(svc.configured_source(self.dir), "channel")
+        with open(os.path.join(self.dir, svc.SOURCE_FILE), "rb") as f:
+            self.assertEqual(f.read().strip(), b"channel")
+        self.assertEqual(svc.configured_source(self.dir, "r11"), "channel")
+        self.assertIsInstance(svc.updater_for("r11", self.dir), svc.ChannelUpdater)
 
     def test_no_text_says_updates_follow_aethers_pin_by_default_or_hourly(self):
         """c79e58f8 made R11's main the default, checked every 15 minutes: what the service and its installers say."""
