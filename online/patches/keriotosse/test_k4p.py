@@ -719,7 +719,7 @@ class Online(unittest.TestCase):
         self.assertIn('"--mailbox", "060F3BFC"', e)
         self.assertNotIn("K10a", e)
         self.assertIn("None),", e)              # in the release (retail)
-        self.assertIn('"SBKER4": "CBA4B7E8"', src.split("MATCH_IDS = {", 1)[1].split("}", 1)[0])
+        self.assertIn('"SBKER4": "E788512B"', src.split("MATCH_IDS = {", 1)[1].split("}", 1)[0])
 
 
 @unittest.skipUnless(DISC and CUE and (BUILD / "hook.sym").exists(),

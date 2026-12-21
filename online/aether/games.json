@@ -1671,7 +1671,7 @@
    "disc": "SBKER4",
    "title": "KERIOTOSSE",
    "display_name": "Keriotosse (Aether)",
-   "match_id": "CBA4B7E8",
+   "match_id": "E788512B",
    "seats": 4,
    "min_players": 2,
    "players_per_saturn": 1,
@@ -2067,13 +2067,13 @@
     ]
    },
    "target": {
-    "track01_md5": "d395c712670ff88843fe968b97026452",
+    "track01_md5": "6af072576bcaf1f925108c36fbf445ca",
     "bps": "patches/SBKER4.bps",
-    "bps_sha256": "781c69b76b2da77f1fec27529a3fafac6c60b8b371b2cf0f3c7baf30e4a3d625"
+    "bps_sha256": "3ac98f0514fedc0548a2ae4c233d5c42f2b45cf1ae55a55101eb4410829774a1"
    },
    "hardware": "untested",
-   "version": "v0.11",
-   "changes": "Rebuilt on Aether's own boot chain."
+   "version": "v0.12",
+   "changes": "Built on the retail game alone: no file of the game is changed, and the online code is a file of its own."
   },
   {
    "disc": "SBMEGA",
@@ -3153,7 +3153,7 @@
    "disc": "SBTDD3",
    "title": "THREE DIRTY DWARVES",
    "display_name": "Three Dirty Dwarves (Aether)",
-   "match_id": "A9F6DEF5",
+   "match_id": "F90BDF8B",
    "seats": 3,
    "min_players": 2,
    "players_per_saturn": 1,
@@ -3213,13 +3213,13 @@
     ]
    },
    "target": {
-    "track01_md5": "9ea06a701e9a8db8b2bdad7bf39fad2a",
+    "track01_md5": "6aacc152126a3d039f42dec111336a84",
     "bps": "patches/SBTDD3.bps",
-    "bps_sha256": "7ce3148e6c44304f092b468ba85250e915744720a537619dc98636252bbbbc86"
+    "bps_sha256": "774c015f29586430e0f53130ba0e888278e9abfb574333ba7c7974de5144843e"
    },
    "hardware": "untested",
-   "version": "v0.9",
-   "changes": "Rebuilt on Aether's own boot chain."
+   "version": "v0.10",
+   "changes": "Built on the retail game alone: its main program and video player are no longer changed, and the online code is a file of its own."
   },
   {
    "disc": "SBTUSK",
