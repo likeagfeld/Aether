@@ -272,7 +272,7 @@ def main():
     ap.add_argument("cue", help="the retail disc's .cue (Redump)")
     ap.add_argument("outdir")
     ap.add_argument("--hook", default=str(HERE / "build" / "hook.bin"), help="the hook (hook.sym beside it)")
-    front.args(ap, None, required=True)
+    front.args(ap, None)
     ap.add_argument("--name", default="SBTDD3")
     a = ap.parse_args()
 
