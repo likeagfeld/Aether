@@ -632,6 +632,8 @@ BR_NOISE = (   # its NOTES.md, Desync audit: each range's writer and why no step
     (0x06009CA0, 0x06009EA0),   # the lit vertices' shades (0x06009F5C from GBR+0x94's view matrix, 0x06009FCC; literals
                                 # 0x0600A004 (the writer's two loads) and 0x06033D20/0x060346F4/0x060347FC, the model
                                 # draws' reads; the next literal 0x06009EA0): seat pair y0/y1, runs 3000-4000
+    (0x060F8F70, 0x060F9000),   # the hook's own variables past the session's save (hook.ld .savetail): this console's
+                                # view pointers view_ptr and zone_obj, and the hook's scratch (cam_regs, near_cell)
     (0x00249C86, 0x00249C87),   # node 0x060DB420's (handler 0x06039F98) shading table, freed and no longer pointed
     (0x00249CA1, 0x00249CA2),   # at (br_dyn_noise misses it), rewritten from each console's view by its owner's draw
     (0x0024BA86, 0x0024BA87),   # only: table 0x00249BD4 at the mission's first load, 0x0024B9D4 after the game over's

@@ -629,6 +629,38 @@ class Source(unittest.TestCase):
         self.assertIn("W32(p1 + 0x30 + 4 * i) = W32(p2 + 0x30 + 4 * i);", lb)
         self.assertIn("warp_before();", lb)
 
+    def test_either_player_works_a_switch_and_a_console(self):
+        # a shutter's switch (row 3, 0x0603BD80) and its hold (0x0603BB60) box-test P1 alone (0x0603C192 through their
+        # sole literals 0x0603BDE0, 0x0603BBE8): box_either tries P2 too, as the doors' second kind does
+        s = self.src()
+        for lit in ("0x0603BDE0", "0x0603BBE8"):
+            self.assertIn("{%s, 0x0603C192, (unsigned long)box_either}," % lit, s)
+        # a console (state table 0x0603B1E0 by obj+1): state 1 opens on the touch test (either) and then P1's heading,
+        # state and B edge (GBR+0x5E) only: it reads the toucher the touch test leaves in r9 (kept in r12 over the atan2)
+        # and its control block's edge (+0x10); states 2, 3 and 10 walk P1 to it and give P1 its control back: in a
+        # session the player nearer it when the walk starts (state 2) is walked (P2: cam_swap around the stock state)
+        for w in ("{0x0603AD10, 0xD207, 0x6293},", "{0x0603AD12, 0x6222, 0x0009},", "{0x0603AD74, 0xD21F, 0x6293},", "{0x0603AD76, 0x6222, 0x6C93},", "{0x0603ADAC, 0xD411, 0x64C3},",
+                  "{0x0603ADAE, 0x6442, 0x0009},"):
+            self.assertIn(w, s[s.index("static const patch16 bo[] = {"):s.index("#define NBO")])
+        for lit, stock in (("0x0603B1E4", "0x0603AD34"), ("0x0603B1E8", "0x0603AF34"), ("0x0603B1EC", "0x0603B17C"),
+                           ("0x0603B208", "0x0603B070")):
+            self.assertIn("{%s, %s, (unsigned long)con_entry}," % (lit, stock), s)
+        c = re.search(r"void hook_con\(unsigned long obj\)\n\{(.*?)\n\}", s, re.S).group(1)
+        self.assertIn("int two = near_on && p2 >> 20 == 0x060 && p2 != p1, swap, words;", c)
+        self.assertIn("con_p2 = two && !G.down[1] && con_dist(obj, p2) < con_dist(obj, p1) ? obj : 0;", c)
+        # its B test reads P1's edge GBR+0x5E (a toucher's control-block copy is cleared once its byte +14 is set):
+        # P2 in reach plays it with the pad words exchanged
+        self.assertIn("words = s == 1 && two && con_dist(obj, p2) < 64 * 64;", c)
+        self.assertLess(c.index("con_words();"), c.index("cam_call(con_stock["))
+        self.assertNotIn("0x0603ADB8", s)
+        self.assertIn("swap = s != 1 && two && con_p2 == obj;", c)
+        self.assertLess(c.index("cam_swap();"), c.index("cam_call(con_stock["))
+        # both players' "at a console" byte (state 0 sets the toucher's: its B is the console's) clears when nobody
+        # touches it and at state 10, or a P2 that touched one never gets its B back
+        self.assertIn("if (two && ((s == 1 && *st == 0) || s == 10))", c)
+        self.assertIn("*(volatile unsigned char *)(p1 + 14) = *(volatile unsigned char *)(p2 + 14) = 0;", c)
+        self.assertIn("1: .long _hook_con", s)
+
     def test_versus_counts_each_hit_and_sends_both_to_mode_select_after_the_winner(self):
         s = self.src()
         self.assertIn("{0x0602FD94, 0xD407, 0xD007},", s)
@@ -880,6 +912,18 @@ class Source(unittest.TestCase):
         wait = re.search(r"LS_FN void ls_wait\(void\)\n\{(.*?)\n\}", ls, re.S).group(1)
         self.assertIn("for (;;) {\n#ifdef LS_WAIT_SPIN\n        LS_WAIT_SPIN();\n#endif\n        ls_rx();", wait)
 
+    def test_a_session_skips_the_boot_intro_on_every_console(self):
+        # before the title arms the session each console boots alone: a skip on one Saturn left it waiting on a black
+        # title for the other's ~85 s intro (rig i0: armed at field 6,952 with no press, 1,861 with), past the
+        # helper's 90 s no-show. In a session's boot (START's seed taken: S.seats) the logos' timer (PRGTTL
+        # 0x0607849C) goes to the title (scene 3) instead of the movie (0x0F), on every console
+        s = self.src()
+        self.assertIn("{0x060784AE, 0xE70F, 0xE703},", s)
+        w = re.search(r"void hook_wait\(unsigned long ret\)\n\{(.*?)\n\}", s, re.S).group(1)
+        boot = "if (!S.armed && OVL_TTL)\n            (void)apply16(boot16, 1, 1);"
+        self.assertIn(boot, w)
+        self.assertLess(w.index("if (S.seats) {"), w.index(boot))
+
     def test_the_attract_is_held_in_a_session(self):
         s = self.src()
         self.assertIn("{0x06079AB2, 0x8B02, 0xA002}", s)
@@ -934,7 +978,8 @@ class Retail(unittest.TestCase):
         """The words a session writes into an overlay each time it loads (MOV.BIN, PRGTTL.BIN at 0x06078000), and
         the entry words that name each overlay."""
         for name, tab, entry in (("MOV.BIN", "mov16", (0x06078008, 0x06078120)),
-                                 ("PRGTTL.BIN", "ttl16", (0x06078040, 0x060780FC))):
+                                 ("PRGTTL.BIN", "ttl16", (0x06078040, 0x060780FC)),
+                                 ("PRGTTL.BIN", "boot16", (0x06078040, 0x060780FC))):
             ov = self.overlay(name)
             self.assertEqual(struct.unpack(">II", ov[:8]), entry, name)
             for a, stock, _ in table(tab):
