@@ -12,7 +12,9 @@
  * dropped), Y bit 0 set when there is a stick (X Y 00 00: a digital pad, the helper's idle pad). LS_PADW LS_TRANSPORT:
  * a slot of the game's own bytes, not a pad; the hook defines LS_LEAVE_OF(pad) and sends no hash, and up packets queue
  * for the FIFO (ls_tx). LS_LAG_PROBE (PROBE=1 builds only) with the hook's LS_PROBE, a watched game value: the
- * runs since it last changed (63: 63 or more) go up in the drops slot every other rotation (helper LS_CAP_PROBE). */
+ * runs since it last changed (63: 63 or more) go up in the drops slot every other rotation (helper LS_CAP_PROBE).
+ * LS_ACTIVE with the hook's LS_TURN (a mask of the players competing now, in the drops slot): while the helper's
+ * LS_LOCAL covers a run, this console plays its own pad at once and idle pads for the rest (helper LsRelay.loc). */
 
 #ifndef LS_QN
 #define LS_QN 32
@@ -37,6 +39,8 @@
 #define LS_RATE     0xA8            /* how often we send (down): A8 | frame | runs (1 or LS_UPK) | chk */
 #define LS_RESET    0xA9            /* the helper: reset the console (A9 52 53 9E) */
 #define LS_UPSYNC3  0xA4            /* our packets once a RATE came (v3): LEAD before the check */
+#define LS_LOCAL    0xAA            /* down: AA | to & FF | n | seat | chk: runs [to - n, to) play that seat's own pad */
+#define LS_UPLOCAL  0xA3            /* up, a run played alone: A3 | run | its pad, the two before | info | LEAD | chk */
 #define LS_NONE     31              /* LEAD: fewest bundles held at a step since our last packet (NONE: no step) */
 #define LS_EVERY    0x20            /* LEAD: we send every run */
 #define LS_RESETS   0x40            /* LEAD: we take RESET */
@@ -46,6 +50,7 @@
 #define LS_CAP_PARTS 0x01           /* info without LS_VALID (a wait's packets): the check is in parts (helper LS_CAP_PARTS) */
 #define LS_CAP_READ2 0x02           /* ... the FIFO is read twice a field (helper LS_CAP_READ2: a shorter window) */
 #define LS_CAP_PROBE 0x04           /* ... and run & 7 == 6 carries the probe's age, not drops (helper LS_CAP_PROBE) */
+#define LS_CAP_TURN 0x08            /* ... and the drops slot carries LS_TURN (helper LS_CAP_TURN) */
 #define LS_UPK      5               /* an unchanged pad goes up every LS_UPK runs (helper LS_UPK) */
 #define LS_STALLS   1               /* S.aux indexes, as helper LS_AUX */
 #define LS_DROPS    2
@@ -83,7 +88,7 @@ typedef unsigned char ls_mask;
 #endif
 
 enum { LS_IDLE, LS_GOT_SYNC, LS_GOT_SPAN, LS_MASK_LO, LS_MASK_HI, LS_PAD_HI, LS_PAD_LO, LS_BUNDLE_CHK, LS_COUNT,
-       LS_SPAN_CHK, LS_RESET1 };
+       LS_SPAN_CHK, LS_RESET1, LS_LOC0 = LS_RESET1 + 4, LS_LOC1, LS_LOC2, LS_LOC3 };
 
 /* run first and armed at +5: rig scripts read them. Byte fields at +4..+15: SH-2 reaches bytes only there. */
 static struct {
@@ -111,6 +116,10 @@ static struct {
     unsigned char rxing;            /* the main context is in ls_rx: ls_read2() leaves the FIFO to it */
     unsigned char r2;               /* a second read has run (or the hook reads more often): LS_CAP_READ2 */
 #endif
+#ifdef LS_ACTIVE
+    unsigned char lb[3], lseat, left, tsent;    /* a LOCAL's bytes, its seat; LEAD said we leave; LS_TURN as last sent */
+    unsigned long lfrom, lto;       /* runs [lfrom, lto) are ours to play alone */
+#endif
 } S LS_S_ATTR;
 
 #if LS_PADW != LS_TRANSPORT
@@ -131,10 +140,19 @@ LS_FN unsigned long ls_fold(unsigned long v)
 #else
 #define LS_CAP_R2 0
 #endif
+#ifdef LS_ACTIVE
+#define LS_TURN_CAP LS_CAP_TURN
+#define LS_TURN_SLOT(r) (((r) & 7) == 2)
+#define LS_AUX_RAW(r) (LS_TURN_SLOT(r) ? (unsigned long)(S.tsent = (unsigned char)(LS_TURN)) : S.aux[(r) & 3])
+#define LS_LOCAL_NOW() (S.run - S.lfrom < S.lto - S.lfrom)
+#else
+#define LS_TURN_CAP 0
+#define LS_AUX_RAW(r) S.aux[(r) & 3]
+#endif
 #if defined(LS_LAG_PROBE) && defined(LS_PROBE)
 #define LS_PROBE_CAP LS_CAP_PROBE
 #define LS_PROBE_SLOT(r) (((r) & 7) == 6)
-#define LS_AUX_OF(r) (LS_PROBE_SLOT(r) ? ls_probe_age() : S.aux[(r) & 3])
+#define LS_AUX_OF(r) (LS_PROBE_SLOT(r) ? ls_probe_age() : LS_AUX_RAW(r))
 /* Saturated, not wrapped: a change the helper never saw reads as old, never as a later one. */
 LS_FN unsigned long ls_probe_age(void)
 {
@@ -145,10 +163,10 @@ LS_FN unsigned long ls_probe_age(void)
 #else
 #define LS_PROBE_CAP 0
 #define LS_PROBE_SLOT(r) 0
-#define LS_AUX_OF(r) S.aux[(r) & 3]
+#define LS_AUX_OF(r) LS_AUX_RAW(r)
 #endif
 #ifdef LS_PARTS
-#define LS_CAPS (LS_CAP_PARTS | LS_CAP_R2 | LS_PROBE_CAP)
+#define LS_CAPS (LS_CAP_PARTS | LS_CAP_R2 | LS_PROBE_CAP | LS_TURN_CAP)
 LS_FN unsigned long ls_part(int p);
 /* The check at run & 3 == 0 is part (run >> 2) & 3: 0 ls_hash(), 1 fields per frame, 2 a field count, 3 the CD status. */
 LS_FN unsigned long ls_check(void)
@@ -158,7 +176,7 @@ LS_FN unsigned long ls_check(void)
     return p ? ls_fold(ls_part(p)) : ls_hash();
 }
 #else
-#define LS_CAPS (LS_CAP_R2 | LS_PROBE_CAP)
+#define LS_CAPS (LS_CAP_R2 | LS_PROBE_CAP | LS_TURN_CAP)
 #define ls_check ls_hash
 #endif
 
@@ -345,15 +363,37 @@ LS_FN void LS_RX_ATTR ls_rx_byte(unsigned char b)
     unsigned long n;
     unsigned char c = S.c;
 
+#ifdef LS_ACTIVE
+    S.c = ls_chk(st <= LS_GOT_SPAN || st == LS_LOC0 ? 0x5A : c, b);
+#else
     S.c = ls_chk(st <= LS_GOT_SPAN ? 0x5A : c, b);     /* dead in the states that take no check */
+#endif
     if (st <= LS_GOT_SPAN) {
         if (st && b == (unsigned char)S.rx_next && S.rx_next - S.run < LS_QN) {
             st = st == LS_GOT_SYNC ? LS_MASK_LO : LS_COUNT;
         } else {
             st = b == LS_SYNC ? LS_GOT_SYNC : b == LS_SPAN || b == LS_RATE ? LS_GOT_SPAN :
+#ifdef LS_ACTIVE
+                 b == LS_LOCAL ? LS_LOC0 :
+#endif
                  b == LS_RESET ? LS_RESET1 : LS_IDLE;
             S.rate = b == LS_RATE;
         }
+#ifdef LS_ACTIVE
+    } else if (st >= LS_LOC0) {
+        if (st < LS_LOC3) {
+            S.lb[st++ - LS_LOC0] = b;
+        } else {
+            st = LS_IDLE;
+            if (b != c) {
+                S.aux[LS_RX_BAD]++;
+            } else {                        /* `to` is within 128 runs of ours */
+                S.lto = S.run + (signed char)(S.lb[0] - (unsigned char)S.run);
+                S.lfrom = S.lto - S.lb[1];
+                S.lseat = S.lb[2];
+            }
+        }
+#endif
     } else if (st >= LS_RESET1) {
         st = b == (st == LS_RESET1 ? 0x52 : st == LS_RESET1 + 1 ? 0x53 : 0x9E) ? st + 1 : LS_IDLE;
         if (st == LS_RESET1 + 3)
@@ -603,6 +643,10 @@ LS_FN void ls_send(ls_pad pad, unsigned char info)
 #endif
                                                                     ? LS_LEAVING : 0));
         S.lo = LS_NONE;
+#ifdef LS_ACTIVE
+        if ((pad & LS_LEAVE) == LS_LEAVE)
+            S.left = 1;
+#endif
     }
     ls_wr(c);
 #ifdef LS_TX_MASKED
@@ -611,6 +655,46 @@ LS_FN void ls_send(ls_pad pad, unsigned char info)
 #ifdef LS_KEEPALIVE
     S.quiet = 0;
 #endif
+}
+#endif
+
+#ifdef LS_ACTIVE
+#if LS_PADW != 2 || defined(LS_SENDS_SYNC) || defined(LS_KEEPALIVE) || defined(LS_EARLY_WAIT) || defined(LS_TX_MASKED)
+#error "LS_ACTIVE: two-byte pads, and none of LS_SENDS_SYNC, LS_KEEPALIVE, LS_EARLY_WAIT, LS_TX_MASKED"
+#endif
+/* The pads this console played at runs r, r - 1, r - 2: the helper must know each exactly, so each goes three times. */
+LS_FN void __attribute__((noinline)) ls_send_local(unsigned long r, unsigned char info)
+{
+    unsigned char c;
+    int i;
+
+    for (i = 20000; i && !(ls_lsr() & 0x20); i--)
+        ;
+    ls_wr(LS_UPLOCAL);
+    c = ls_out(0x5A, (unsigned char)r);
+    for (i = 0; i < 3; i++) {
+        ls_pad p = S.q[(r - i) % LS_QN][S.lseat];
+
+        c = ls_out(ls_out(c, (unsigned char)(p >> 8)), (unsigned char)p);
+    }
+    c = ls_out(ls_out(c, info), LS_NONE | LS_EVERY | LS_RESETS |
+               ((S.up_pad & LS_LEAVE) == LS_LEAVE ? LS_LEAVING : 0));
+    ls_wr(c);
+}
+
+/* This run's row made here, where a bundle would have put it: our pad as it went up (idle once LEAD said we leave),
+   idle pads for the rest. The parser drops any bundle it was in the middle of: that one is this run's. */
+LS_FN void __attribute__((noinline)) ls_local_row(void)
+{
+    ls_pad *q = S.q[S.run % LS_QN];
+    int i;
+
+    for (i = 0; i < LS_SEATS; i++)
+        S.last[i] = q[i] = i == S.lseat ? (ls_pad)(S.left ? 0 : S.up_pad) :
+                           S.last[i] == LS_PAD_ABSENT ? LS_PAD_ABSENT : 0;
+    S.rx_next++;
+    if (S.st < LS_RESET1)
+        S.st = LS_IDLE;
 }
 #endif
 
@@ -695,6 +779,23 @@ LS_FN void ls_offer(void)
         ;
     else
 #endif
+#ifdef LS_ACTIVE
+    if (LS_LOCAL_NOW() && S.rx_next == S.run) {
+        unsigned long v;
+
+        S.up_run = S.run;
+        S.up_pad = S.local;
+        S.waited = 0;
+        S.lo = LS_NONE;
+        if ((S.local & LS_LEAVE) == LS_LEAVE)
+            S.left = 1;
+        ls_local_row();
+        v = S.run & 3 ? LS_AUX_OF(S.run) : ls_check();
+        ls_send_local(S.run, LS_VALID | (v & 0x3F));
+    } else if (LS_TURN_SLOT(S.run) && (unsigned char)(LS_TURN) != S.tsent) {
+        ls_send_up(0);                      /* a turn change goes up at its next slot, pad changed or not */
+    } else
+#endif
 #if LS_PADW == LS_TRANSPORT
     if (!S.v2 || S.every || !S.upk || ls_pad_ne(&S.local, &S.up_pad) || S.waited || S.rx_next <= S.run)
 #else
@@ -735,6 +836,9 @@ LS_FN void ls_wait(void)
 {
     unsigned short spins = 0;
     unsigned char reps = 0;
+#ifdef LS_ACTIVE
+    unsigned char again = 0;
+#endif
 #ifdef LS_DROP_RESETS
     unsigned char low = 0;
 #endif
@@ -753,6 +857,10 @@ LS_FN void ls_wait(void)
         LS_WAIT_SPIN();
 #endif
         ls_rx();
+#ifdef LS_ACTIVE
+        if (LS_LOCAL_NOW() && S.rx_next == S.run)
+            ls_local_row();                 /* the LOCAL came while we waited for this run's bundle */
+#endif
         if (S.rx_next > S.run) {
             LS_WAIT_OUT();
             if (S.v2)
@@ -777,6 +885,11 @@ LS_FN void ls_wait(void)
 #endif
         if (++spins == 0x2000) {            /* about 30 ms of A-bus polls */
             spins = 0;
+#ifdef LS_ACTIVE
+            /* at or past a local span's end the helper may lack a pad we played: the last 24 runs' again, in turn */
+            if (S.lto != S.lfrom && S.run - S.lfrom <= S.lto - S.lfrom && S.run >= 3)
+                ls_send_local(S.run - 1 - 3 * (again++ & 7), LS_STALL | LS_CAPS);
+#endif
             if (!S.v2 || !(++reps & 15))    /* v2: every ~0.5 s, as every packet queues on a modem line */
                 ls_send_up(LS_STALL | LS_CAPS);
 #ifdef DIAG
