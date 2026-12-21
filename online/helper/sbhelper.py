@@ -4212,6 +4212,14 @@ class LsFeed:
         return data
 
 
+def edge_run_s(fps):
+    """A run's length (s) for turning a path into runs: the measured rate (floored at LS_LOAD_FPS, never above a
+    field's), a field's while the rate is unknown."""
+    if not fps or fps <= 0:
+        return EDGE_FIELD_S
+    return 1.0 / min(max(fps, LS_LOAD_FPS), 1.0 / EDGE_FIELD_S)
+
+
 class EdgeDelay:
     """--sync edge's path budget for one seat (#20 B1 point 1; aether-sim edge_model path_budget). The EDGE_Q quantile
     of the seat's whole path over the last EDGE_WINDOW_S: up packet + modem round trip + half the helper-to-helper
@@ -4260,7 +4268,7 @@ class EdgeDelay:
         t0 = now - self.window
         return sum(1 for t, _ in self.legs[leg] if t0 <= t <= now)
 
-    def budget(self, now, delay=None):
+    def budget(self, now, delay=None, run_s=None):
         """This seat's path budget (s) over [now - EDGE_WINDOW_S, now]; None (unknown) with fewer than
         EDGE_MIN_SAMPLES modem round trips in it. delay: the seat's now, which it asks no less than with fewer than
         EDGE_LOWER_SAMPLES."""
@@ -4280,7 +4288,7 @@ class EdgeDelay:
         h = self._conv(h, self._hist("fifo", t0, now))
         b = self._quantile(h)
         if delay is not None and delay != EDGE_DROP and nw + nl < EDGE_LOWER_SAMPLES:
-            b = max(b, (delay - 0.5) * self.field_s - EDGE_BIN_S)
+            b = max(b, (delay - 0.5) * (run_s or self.field_s) - EDGE_BIN_S)
         return b
 
     def _quantile(self, h):
@@ -4316,10 +4324,10 @@ class EdgeSeats:
         self.last_raise = [-EDGE_LOWER_QUIET] * seats
         self.below = [None] * seats         # v2: since when each seat's ask has sat 2 or more under its delay
 
-    def capped(self, budgets, delays):
+    def capped(self, budgets, delays, run_s=None):
         """v2: each seat's ask (None: unknown or not playing), at most edge_cap and the lower median known ask + cap."""
         want = [None if b is None or delays[s] in (None, EDGE_DROP) else
-                min(EdgeDelay.fields(b, self.field_s), self.v2["edge_cap"]) for s, b in enumerate(budgets)]
+                min(EdgeDelay.fields(b, run_s or self.field_s), self.v2["edge_cap"]) for s, b in enumerate(budgets)]
         known = sorted(w for w in want if w is not None)
         if not known:
             return want
@@ -4342,15 +4350,15 @@ class EdgeSeats:
             return d - 1
         return d
 
-    def evaluate(self, now, run, budgets, delays):
+    def evaluate(self, now, run, budgets, delays, run_s=None, loading=False):
         """[(seat, new delay)] once every EDGE_WINDOW_S (v2: EDGE_V2_STEP_S). budgets: each seat's (s; None unknown:
         kept), delays: each seat's now (None or EDGE_DROP: not a playing seat)."""
-        if now < self.next_t:
+        if now < self.next_t or (loading and self.v2):
             return []
         if self.v2:
             self.next_t = now + EDGE_V2_STEP_S
             out = []
-            for s, w in enumerate(self.capped(budgets, delays)):
+            for s, w in enumerate(self.capped(budgets, delays, run_s)):
                 to = d = delays[s]
                 if w is not None:
                     to = self._v2_next(now, s, d, w)
@@ -5754,10 +5762,13 @@ class Lockstep:
         last = [self.L.edge_paths.get(self.srcs[s]) if s < len(self.srcs) else None for s in range(self.seats)]
         budgets = [b if b is not None and now - t <= EDGE_PATH_KEEP_S else None for t, b in (x or (0, None)
                                                                                                 for x in last)]
-        for s, w in enumerate(self.edge_seats.capped(budgets, [delay] * self.seats)):
+        for s, w in enumerate(self.edge_seats.capped(budgets, [delay] * self.seats, self._run_s())):
             if w is not None and w > delay and self.edge.start(s, w):
                 log.info("lockstep %08X: Per player: seat %d starts at delay %d (its last path %.0f ms)", self.sid,
                          s + 1, w, budgets[s] * 1000)
+
+    def _run_s(self):
+        return edge_run_s(self.feed.fps if self.feed is not None else 0.0)
 
     def _edge_budgets(self):
         e = self.edge
@@ -5772,25 +5783,29 @@ class Lockstep:
         top = max([d for d in now if d != EDGE_DROP] or [self.delay])
         want = [None] * e.nsrc
         if self.edge_v2 and self.game_fixed is None and self.delay_mode() == DM_ADAPTIVE:
-            want = self.edge_seats.capped(self._edge_budgets(), [top if s in new else d for s, d in enumerate(now)])
+            want = self.edge_seats.capped(self._edge_budgets(), [top if s in new else d for s, d in enumerate(now)],
+                                             self._run_s())
         return {s: top if want[s] is None else want[s] for s in new}
 
     def _edge_measure(self, now):
         """Our seat's legs into its EdgeDelay; the host's per-seat delays every EDGE_WINDOW_S and its drops."""
         e, ed, f = self.edge, self.edge_delay, self.feed
         ed.reads = 2 if f.read2 else 1
-        while f.rtt_samples:
-            ed.modem(*f.rtt_samples.popleft())
-        while f.lead_samples:
-            ed.lead(*f.lead_samples.popleft())
-        while f.fifo_samples:
-            ed.fifo(*f.fifo_samples.popleft())
+        idle = f.loading or (f.step_t is not None and now - f.step_t > 1.0)     # no runs moving: a sample is no path
+        run_s = edge_run_s(f.fps)
+        for q, add in ((f.rtt_samples, ed.modem), (f.lead_samples, ed.lead), (f.fifo_samples, ed.fifo)):
+            while q:
+                x = q.popleft()
+                if not idle:
+                    add(*x)
         for p in self._edge_peers():
             while p.rtt_samples:
-                ed.internet(*p.rtt_samples.popleft())
+                x = p.rtt_samples.popleft()
+                if not idle:
+                    ed.internet(*x)
         if now - self.edge_budget_t >= 1.0:
             self.edge_budget_t = now
-            e.budget = ed.budget(now, e.delay_at(e.horizon, e.seat)) if e.seat < e.nsrc else None
+            e.budget = ed.budget(now, e.delay_at(e.horizon, e.seat), run_s) if e.seat < e.nsrc else None
         if not self.host:
             return
         if self.game_fixed is None and self.delay_mode() == DM_ADAPTIVE:
@@ -5800,7 +5815,7 @@ class Lockstep:
                     if b is not None and s < len(self.srcs) and self.srcs[s]:
                         self.L.edge_paths[self.srcs[s]] = (now, b)
             for s, d in self.edge_seats.evaluate(now, e.own_next, budgets,
-                                                 [e.delay_at(e.horizon, s) for s in range(e.nsrc)]):
+                                                 [e.delay_at(e.horizon, s) for s in range(e.nsrc)], run_s, idle):
                 log.info("lockstep %08X: --sync edge: seat %d's delay %d -> %d from frame %d (its path %s)", self.sid,
                          s + 1, e.delay_at(e.horizon, s), d, e.schedule(e.horizon, s, d),
                          "unknown" if budgets[s] is None else "%.0f ms" % (budgets[s] * 1000))

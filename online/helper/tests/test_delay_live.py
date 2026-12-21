@@ -70,6 +70,31 @@ class EdgeV2(unittest.TestCase):
         self.assertEqual(e.evaluate(t + hold + 1, 0, [self.b(30)], [13]), [(0, 20)])   # a raise at once
 
 
+class EdgeRate(unittest.TestCase):
+    """Per player counts its delay in runs at the measured run rate, and a path taken while loading is no path."""
+
+    def test_a_budget_is_fewer_runs_at_17_runs_a_second(self):
+        b = 0.4
+        full = sb.EdgeDelay.fields(b, sb.edge_run_s(60.0))
+        slow = sb.EdgeDelay.fields(b, sb.edge_run_s(17.0))
+        self.assertEqual(sb.edge_run_s(0.0), sb.EDGE_FIELD_S)
+        self.assertEqual(sb.edge_run_s(5.0), 1 / sb.LS_LOAD_FPS)           # the floor
+        self.assertEqual(full, 25)
+        self.assertEqual(slow, 9)                                           # 17 runs a second reads as the 20 floor
+        self.assertEqual(sb.EdgeDelay.fields(b, sb.edge_run_s(30.0)), 13)
+
+    def test_the_host_asks_in_runs_at_the_rate(self):
+        e = sb.EdgeSeats(1, 0.0, v2=sb.EDGE_V2)
+        self.assertEqual(e.evaluate(0.5, 0, [0.4], [4], sb.edge_run_s(60.0)), [(0, 20)])
+        e = sb.EdgeSeats(1, 0.0, v2=sb.EDGE_V2)
+        self.assertEqual(e.evaluate(0.5, 0, [0.4], [4], sb.edge_run_s(20.0)), [(0, 9)])
+
+    def test_a_loading_spike_does_not_raise_the_delay(self):
+        e = sb.EdgeSeats(1, 0.0, v2=sb.EDGE_V2)
+        self.assertEqual(e.evaluate(0.5, 0, [4.2], [6], None, True), [])
+        self.assertEqual(e.evaluate(1.5, 0, [4.2], [6]), [(0, 20)])        # the same sample once playing
+
+
 class Live(test_web.Page):
     """Full helpers on the simulated internet, three consoles in a Bomberman room driven from the host's page."""
 
