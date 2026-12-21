@@ -333,6 +333,14 @@ LS_RESEND_S = 0.05
 LS_NAK_S = 0.4              # a bundle sent this long ago and still asked for was lost, not in flight
 LS_NAK_RTTS = 2.5           # ... or this many measured round trips, when that is longer (a modem line)
 LS_DELAY_MARGIN = 3         # frames a seat asks for past its measured round trip, once its Saturn has waited
+
+
+def ls_margin(fps):
+    """LS_DELAY_MARGIN's 50 ms at 60 runs a second, in whole runs at this rate (a 17-run game: 1, not 3 x 59 ms);
+    3 while the rate is unknown."""
+    if fps <= 0:
+        return LS_DELAY_MARGIN
+    return int(math.ceil(LS_DELAY_MARGIN * min(fps, 60.0) / 60.0 - 1e-9))
 LS_RTT_STALE_S = 10.0       # a wait this long after the last: the round trip restarts from the lower of the two
 LS_SPIKE_X = 1.5            # a wait's round trip past this many times the line's is a spike ...
 LS_SPIKE_S = 1.0            # ... until waits that slow have gone on this long (gaps under it): then the line is slow
@@ -4087,7 +4095,7 @@ class LsFeed:
             rare = self.v2 and not self.every
             # a rare hook's pad reaches us up to LS_UPK - 1 runs after its run: the loop misses that much
             ask = max(self.loop or 0.0, self.rtt)
-            self.need = int(math.ceil(ask * max(self.fps, 1.0))) + LS_DELAY_MARGIN + (LS_UPK - 1) * rare
+            self.need = int(math.ceil(ask * max(self.fps, 1.0))) + ls_margin(self.fps) + (LS_UPK - 1) * rare
             self.waits += 1
             self.wait_run = self.waiting
             self.slow_n = self.slow_n + 1 if x > LS_SLOW_RTT else 0
@@ -6052,13 +6060,14 @@ class Lockstep:
                 h.append((r.next, links[s]["need"]))
             while h and h[0][0] < r.next - LS_LOWER_RUNS:
                 h.popleft()
-        floor = max([LS_DELAY_MIN] + [max(n for _, n in self.need_hist[s]) - LS_DELAY_MARGIN * (s not in judged)
+        margin = ls_margin(self.feed.fps if self.feed is not None else 0.0)
+        floor = max([LS_DELAY_MIN] + [max(n for _, n in self.need_hist[s]) - margin * (s not in judged)
                                      for s in consoles if self.need_hist[s]])
         # a wait that spans a load asks for nothing (LsFeed._waited); no session-rate gate here, it would block a
         # needed raise
         asking = fresh
         want = min(max([links[s]["need"] for s in asking] +
-                       [links[s]["need"] - LS_DELAY_MARGIN for s in quick if asking is fresh] or [0]), cap)
+                       [links[s]["need"] - margin for s in quick if asking is fresh] or [0]), cap)
         asks = lambda: ", ".join("%s %d" % (self._src_name(s), links[s]["need"]) for s in consoles)
         if self.lowered and r.next - self.lowered[0] >= LS_LOWER_RUNS and not any(
                 links[s]["waits"] is not None and links[s]["wait_run"] >= self.lowered[0] for s in fresh):

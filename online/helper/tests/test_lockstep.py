@@ -982,7 +982,7 @@ class FeedV3(unittest.TestCase):
         clock.t += 0.1
         self.feed(f, 2, held=sb.LS_LEAD_NONE)           # ... a 100 ms round trip
         self.assertEqual(f.waits, 1)
-        self.assertEqual(f.need, int(-(-0.1 * max(f.fps, 1.0) // 1)) + sb.LS_DELAY_MARGIN + sb.LS_UPK - 1)
+        self.assertEqual(f.need, int(-(-0.1 * max(f.fps, 1.0) // 1)) + sb.ls_margin(f.fps) + sb.LS_UPK - 1)
         clock.t += sb.LS_RATE_S
         self.assertEqual(self.rates(f.out()), [1])
         self.feed(f, 3, held=4, every=True)
@@ -992,7 +992,7 @@ class FeedV3(unittest.TestCase):
         f.sent_at[4] = clock.t
         clock.t += 0.1
         self.feed(f, 4, every=True)
-        self.assertEqual(f.need, int(-(-f.rtt * max(f.fps, 1.0) // 1)) + sb.LS_DELAY_MARGIN)   # no unchanged-pad wait
+        self.assertEqual(f.need, int(-(-f.rtt * max(f.fps, 1.0) // 1)) + sb.ls_margin(f.fps))   # no unchanged-pad wait
 
     def test_a_round_trip_that_fills_the_line_goes_back_to_rare_for_the_session(self):
         clock = Clock()
@@ -1435,6 +1435,22 @@ class DelayLoop(unittest.TestCase):
         self.assertAlmostEqual(f.nak_after(), sb.LS_NAK_S)
         # 0.205 s x 60 = 12.3 frames: 13 + 3. Timed from the send alone: 0.055 x 60 = 3.3: 4 + 3
         self.assertEqual(f.need, 13 + sb.LS_DELAY_MARGIN)
+
+    def test_a_slow_game_asks_for_the_margin_in_time_not_frames(self):
+        f, clock = self.seat()
+        t_pad = clock.t
+        self.run_to_wait(f, clock)
+        f.fps = 17.0                                    # Burning Rangers online: ~17 runs a second, 59 ms a run
+        clock.t = t_pad + 0.150
+        f.add(4, bytes([0, 0x10]), 4, 0.0)
+        f.out()
+        self.end_wait(f, clock, 0.055)
+        # 0.205 s x 17 = 3.5 frames: 4, and the 50 ms margin is one 59 ms run (three runs would be 176 ms)
+        self.assertEqual(sb.ls_margin(17.0), 1)
+        self.assertEqual(f.need, 4 + 1)
+
+    def test_the_margin_is_three_frames_at_60_and_scales_down_with_the_rate(self):
+        self.assertEqual([sb.ls_margin(x) for x in (60.0, 59.94, 50.0, 30.0, 20.0, 17.0, 0.0)], [3, 3, 3, 2, 1, 1, 3])
 
     def test_its_lead_on_the_session_is_not_in_the_ask(self):
         f, clock = self.seat()
