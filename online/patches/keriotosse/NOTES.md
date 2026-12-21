@@ -151,12 +151,19 @@ module index = stage + 11).
 
 ## Evidence
 
-- The re-port with no retail file written (2026-12-21, emulator tier at most): `test_k4p` 43 tests with `KER4_CUE` and
+- The re-port with no retail file written (2026-12-21; host tests, the built disc and one emulator run below): `test_k4p` 43 tests with `KER4_CUE` and
   `KER4_DISC` (none skipped): `crc` (cdboot.h's CRC-32 against zlib), Retail (the kernel table, HOOK.BIN, the IP's
   `ker_hookfile`), Boot (read, check, zero, save, kernel words, kernel, in that order; `cdb_*` and `ker_hookfile` in
   .text2), Layout (all 67 retail files byte for byte at their LBAs, HOOK.BIN, KERIIP.BIN, our loader). `prove_fail.py`
   58 mutations, 0 survived. On the built disc: `oldbytes.py scan --source` (libgcc/libc as runtime) 0 B added; no
   retail file changed (a per-file diff: 5 new files only); of the 29 retail files the scanner flags, 0 written.
+- Two Beetle modem-kit consoles (2026-12-21, emulator tier; the disc E788512B booted alone, as a Lite disc, each
+  console's own helper of this tree, a local matchmaker): a room of 2 of 4 seats, the host's save; Start: both consoles
+  read HOOK.BIN, went straight to the VS select with the 60 s timer and showed the same four fighters picked and
+  CPU-filled; the match ran with 0 desyncs and the same bundle digest on both helpers to bundles 0-1799, 0 go-backs,
+  0 bad packets. The guest's A+B+C+Start: it left (the helper plays its seat as an idle pad), its console rebooted the
+  disc and was back in the room; the host played on. The host's A+B+C+Start ended the game: both back in the room. Not
+  run: the launch from Aether (the guard), four consoles, a return through the guard.
 - `test_k4p.py` (42 tests; 10 need `KER4_CUE`/`KER4_DISC` or build/): eight logic cases over a host build of `lsnet.h` configured
   as `hook.c` (`host_test.c`): seats, local pad, pad map, step pad, and the leave read back with the helper's
   `LsUpParser` (LEAD 0x80 exactly from a field holding St A C B; never from presses in different fields, three of the
@@ -174,7 +181,8 @@ module index = stage + 11).
   ranges); Retail (only the Redump Track 01; the kernel's three words and the image after it; KERIIP.BIN and the boot
   IP); Boot (hook_boot's order, cache-through read, one jump out, its link); Save; Customisations (every @table entry
   reads its orig on the retail files, over 150); Guard; Online (mkonline's retail entry); Layout (the built disc: the 66
-  files at their retail LBAs, KERI/0, KERIIP.BIN, the boot IP, the title, LOADER first, the audio tracks untouched).
+  files at their retail LBAs, KERI/0, KERIIP.BIN, the boot IP, the title, the old loader first, the audio tracks
+  untouched; that layout is gone, see the re-port above).
 - `prove_fail.py`: 53 mutations, each fails its case or test class (against an unchanged copy that passes).
 - Mednafen 1.32.1 (`ss.cart none`, offline, a probe of the built disc with KERIIP.BIN as the system IP and the root on
   KERI/): `hook_boot` copied the hook and entered the kernel; Masudaya logo, title menu, VS character select with every

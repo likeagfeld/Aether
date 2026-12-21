@@ -140,7 +140,8 @@ retail cue).
 
 ## Evidence
 
-- The re-port with 0BOOT.DAT and DUKSEGA.BIN never written (2026-12-21, emulator tier at most): `test_tdd3` 45 tests
+- The re-port with 0BOOT.DAT and DUKSEGA.BIN never written (2026-12-21; host tests, the built disc and one emulator
+  run below): `test_tdd3` 45 tests
   with `TDD3_CUE` and `TDD3_DISC` (none skipped): `crc` (cdboot.h against zlib), `sites` (t3_sites_apply: retail or
   ours, else nothing written), Retail (15 sites on the disc, the RAM files untouched, `tdd_sites.h` = mk3dd's 24 RAM
   sites, HOOK.BIN, the IP's `tdd_hookfile`), Boot (read, check, zero, 0BOOT's sites, 0BOOT; DUKSEGA's sites right
@@ -148,6 +149,13 @@ retail cue).
   bytes; HOOK.BIN; TDDIP.BIN; our loader). On the built disc: `oldbytes.py scan --source` (libgcc/libc as runtime)
   0 B added; per-file diff: only LOGO.OVL and STAGE2/7/10/13/14.OVL changed, 6 new files; of the 70 retail files the
   scanner flags, 0 written. `prove_fail.py` (with `TDD3_CUE`) 89 mutations, 0 survived.
+- Two Beetle modem-kit consoles (2026-12-21, emulator tier; the disc F90BDF8B booted alone, as a Lite disc, each
+  console's own helper of this tree, a local matchmaker): a room of 2 of 3 seats, the host's save; Start: both consoles
+  read HOOK.BIN and reached the title. Read back during the DUKSEGA load: 0x060600C8 060FC000, 0x060605EC tdd_duk_vbl,
+  0x060605F4 tdd_padreset, 0x06061858 tdd_duk_malloc, so its sites are in RAM. START GAME: STAGE1 played with scripted
+  pads on both, both reached CONTINUE together, 0 desyncs and the same bundle digest on both helpers to bundles
+  0-2999; CONTINUE's exit reset both consoles at the same run (3093). The guest's A+B+C+Start: it left, the helper
+  played its seat as an idle pad; the host's ended the game: both back in the room.
 - `test_tdd3` (host cc; 42 tests, none skipped with `TDD3_CUE` and `TDD3_DISC`): 11 logic cases against
   `helper/sbhelper.py`'s encoders (seats, wire, local, padmap, apply, clock, uppad, leave, boot, recfix, alloc), 10
   source rules on hook.c; Retail (only the Redump Track 01; every site and the save name and nothing else; a file that
@@ -173,6 +181,11 @@ retail cue).
   build before lsnet.h; the game logic is the same, the boot, the save and the allocation guard are not. Not re-run.
 
 ## Open
+
+- Found in the run above, and the same on the disc before the re-port (A9F6DEF5, the own-boot build): when a DUKSEGA
+  video starts in a session (the title left idle until its INTRO, run 1112, three times; once at run 1996), the host's
+  Saturn sends nothing for 1.5 s and the helper ends the game for every seat. The video's VBL entry is in place (read
+  back above), so the silence comes from elsewhere; it needs its own debugging.
 
 - This disc: not run on the rig, MiSTer or hardware. Measure there: the switchboard launch to the first run on every
   console, the host's save written and read back on every console, every return through Aether's guard as host and as
