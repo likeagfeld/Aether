@@ -9,9 +9,12 @@ def entry(disc, ready=True, compat=1):
 
 
 def test_ready_games_at_our_compat_are_offered_and_never_a_relay_disc(tmp_path):
-    doc = {"format": 1, "games": [entry("SBWH4"), entry("SBA", ready=False), entry("SBB", compat=2), entry("SBLB"), entry("SBNEW")]}
+    doc = {"format": 1, "games": [entry("SBWH4"), entry("SBA", ready=False), entry("SBB", compat=3), entry("SBLB"), entry("SBNEW"),
+                                  entry("SBOWN", compat=2)]}
     methods = {"SBWH4": "lockstep", "SBLB": "relay"}          # SBNEW not in the vendored games.json yet: offered
-    assert [g["disc"] for g in aetherfeed.offered(doc, methods)] == ["SBWH4", "SBNEW"]
+    # compat 1: the old boot chain's discs, 2: our own (the Card Manager's FeedCompat, mkaether's FEED_COMPAT)
+    assert [g["disc"] for g in aetherfeed.offered(doc, methods)] == ["SBWH4", "SBNEW", "SBOWN"]
+    assert aetherfeed.offered(dict(doc, min_card_manager=aetherfeed.FEED_COMPAT + 1), methods) == []
     p = tmp_path / "games.json"
     p.write_text(json.dumps(doc))
     assert aetherfeed.load(p) == doc
@@ -70,3 +73,10 @@ def test_in_a_checkout_the_feed_is_the_repositorys(monkeypatch):
     monkeypatch.setattr(aetherfeed, "_fetch", lambda url, timeout: (_ for _ in ()).throw(AssertionError("fetched " + url)))
     monkeypatch.setattr(aetherfeed, "in_checkout", lambda: True)
     assert aetherfeed.load() == json.loads((ROOT / "online" / "aether" / "games.json").read_text(encoding="utf-8"))
+
+
+def test_our_feed_compat_is_mkaethers():
+    import re
+    from pathlib import Path
+    src = (Path(__file__).resolve().parents[2] / "online" / "tools" / "mkaether.py").read_text(encoding="utf-8")
+    assert int(re.search(r"(?m)^FEED_COMPAT = (\d+)", src).group(1)) == aetherfeed.FEED_COMPAT

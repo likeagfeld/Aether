@@ -89,7 +89,7 @@ def main(argv=None) -> int:
     except SchemaError as e:
         print("PROBLEM: %s" % e)
         return 1
-    offered = [g for g in doc["games"] if g.get("aether_ready") is True and g.get("aether_compat") == aetherfeed.AETHER_COMPAT]
+    offered = [g for g in doc["games"] if g.get("aether_ready") is True and aetherfeed.compatible(g)]
     problems = check(offered, manifest)
     for p in problems:
         print("PROBLEM: " + p)
