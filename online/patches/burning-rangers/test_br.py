@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Burning Rangers tests: br_pad.h on the host (host_pad.c), hook.c's tables and rules, and against the retail disc.
-BR_CUE = the vanilla Redump cue (split tracks); without it the disc tests skip. BR_LIB (or SB_XBAND_LIB) = Sega's H2H
-library for the online-disc layout's build. The team rules (br_logic.h) are test_br_logic.py's.
+BR_CUE = the vanilla Redump cue (split tracks); without it the disc tests skip. The team rules (br_logic.h) are
+test_br_logic.py's.
 
   BR_CUE="SRC.cue" python -m unittest -v test_br test_br_logic
 """
@@ -24,7 +24,6 @@ import mkbr  # noqa: E402
 from mkdisc import Track, find, parse_cue  # noqa: E402
 
 CUE = os.environ.get("BR_CUE")
-LIB = os.environ.get("BR_LIB") or os.environ.get("SB_XBAND_LIB")
 CC = shutil.which(os.environ.get("CC", "cc"))
 HOOK_SRC = None                     # prove_fail.py: a mutated hook.c
 PAD_SRC = None                      # prove_fail.py: a mutated br_pad.h
@@ -1064,10 +1063,9 @@ class Retail(unittest.TestCase):
         self.assertEqual(struct.unpack(">I", ip[mkbr.IP_JSR_LIT:mkbr.IP_JSR_LIT + 4])[0],
                          mkbr.symbols(HERE / "build" / "hook.sym")["_hook_boot"])
 
-    @unittest.skipUnless(LIB, "BR_LIB / SB_XBAND_LIB not set")
     def test_online_build_boots_loader_and_keeps_the_game(self):
         with tempfile.TemporaryDirectory() as d:
-            r = subprocess.run([sys.executable, str(HERE / "mkbr.py"), CUE, d, "--lib", LIB, "--name", "T"],
+            r = subprocess.run([sys.executable, str(HERE / "mkbr.py"), CUE, d, "--name", "T"],
                                capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             t1 = Track(Path(d) / "T (Track 01).bin")

@@ -3,7 +3,7 @@
 session save (lssave.h), hook.c's rules, and the built discs.
 
   /usr/bin/python3 -m unittest -v test_gf        (from patches/guardian-force; needs a host cc)
-  GF_CUE="Guardian Force (Japan).cue" GF_LIB=<the boot files> ./build.sh && /usr/bin/python3 -m unittest -v test_gf
+  GF_CUE="Guardian Force (Japan).cue" ./build.sh && /usr/bin/python3 -m unittest -v test_gf
                                                   (+ the stock executables and both discs mkgf.py makes)
   /usr/bin/python3 prove_fail.py                  (every mutation must fail its case)
 
@@ -31,7 +31,6 @@ import sbhelper as sb  # noqa: E402
 
 W = 2
 CUE = os.environ.get("GF_CUE")
-LIB = os.environ.get("GF_LIB")
 SAVE = 0x1D0
 LATCH_CODE = "d552d653d753e800e4026083025d036d7802017d223a213a221b622d6137212962272239212b0615d14b011d384707158feb0515"
 
@@ -381,7 +380,7 @@ def words(blob, base, want):
     return [base + o for o in range(0, len(blob) - 3, 4) if struct.unpack(">I", blob[o:o + 4])[0] in want]
 
 
-@unittest.skipUnless(CUE and (HERE / "build" / "hook.bin").exists(), "needs GF_CUE and ./build.sh (GF_LIB: the full disc)")
+@unittest.skipUnless(CUE and (HERE / "build" / "hook.bin").exists(), "needs GF_CUE and ./build.sh")
 class Disc(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -389,13 +388,13 @@ class Disc(unittest.TestCase):
         import mkgf
         cls.mkdisc, cls.mkgf = mkdisc, mkgf
         cls.out = Path(tempfile.mkdtemp(prefix="gf-disc-"))
-        builds = [("PLAIN", ["--plain"])] + ([("FULL", ["--lib", LIB])] if LIB else [])
+        builds = [("PLAIN", ["--plain"]), ("FULL", [])]
         for name, extra in builds:
             subprocess.run(["/usr/bin/python3", "-I", str(HERE / "mkgf.py"), CUE, str(cls.out / name), "--name", name]
                            + extra, check=True, stdout=subprocess.DEVNULL)
         cls.src = mkdisc.Track(Path(CUE).parent / mkdisc.parse_cue(Path(CUE))[0])
         cls.plain = mkdisc.Track(cls.out / "PLAIN" / "PLAIN (Track 01).bin")
-        cls.full = mkdisc.Track(cls.out / "FULL" / "FULL (Track 01).bin") if LIB else None
+        cls.full = mkdisc.Track(cls.out / "FULL" / "FULL (Track 01).bin")
         cls.sym = {l.split()[2]: int(l.split()[0], 16) for l in (HERE / "build" / "hook.sym").read_text().splitlines()
                    if len(l.split()) == 3}
         r = cls.root(cls.src)
@@ -502,12 +501,11 @@ class Disc(unittest.TestCase):
             sysip = b"".join(self.full.user(n) for n in range(4))
             self.assertEqual(struct.unpack(">I", sysip[0xF0:0xF4])[0], mk.LOADER_ADDR)
 
-    @unittest.skipUnless(LIB, "GF_LIB")
     def test_the_game_directory_is_the_stock_tree_and_the_path_table_lists_it(self):
         root = self.root(self.full)
         names = [r[1] for r in self.mkdisc.records(self.full, *root)]
         self.assertEqual(names[:3], [".", "..", "0"])
-        self.assertEqual(sorted(names[3:]), sorted(["GF", "GFINFO", "GFIP.BIN", "FLD_KNL.BIN", "XBAND", "XBMAP.BIN"]))
+        self.assertEqual(sorted(names[3:]), sorted(["GF", "GFIP.BIN", "AETHER", "AETHER.DSC"]))   # our boot chain's
         gf = self.mkdisc.find(self.full, *root, "GF")
         self.assertEqual((gf[2], gf[3]), self.root(self.src))
         dots = list(self.mkdisc.records(self.full, gf[2], gf[3]))[:3]
@@ -528,7 +526,6 @@ class Disc(unittest.TestCase):
         out_files = {r[1]: (r[2], r[3]) for r in self.mkdisc.records(self.full, gf[2], gf[3]) if not r[4]}
         self.assertEqual(out_files, src_files)
 
-    @unittest.skipUnless(LIB, "GF_LIB")
     def test_the_audio_track_is_the_source_track(self):
         for d in ("FULL", "PLAIN"):
             f = self.mkdisc.parse_cue(Path(CUE))[1]

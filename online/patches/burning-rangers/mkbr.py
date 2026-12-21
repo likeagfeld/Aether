@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build a copy of Burning Rangers (USA) with the lockstep hook, laid out as an online disc.
 
-  mkbr.py SRC.cue OUTDIR [--hook build/hook.bin] [--name SBBR] [--lib DIR] [--plain]
+  mkbr.py SRC.cue OUTDIR [--hook build/hook.bin] [--name SBBR] [--plain]
   mkbr.py SRC.cue OUTDIR --probe [--smooth] [--name BRPROBE]
 
 The hook: BRIP.BIN is the retail IP at 0x2000 bytes with hook_boot in its tail and its last jsr (IP+0xF78) through
@@ -195,7 +195,7 @@ def main():
     ap.add_argument("outdir")
     ap.add_argument("--hook", default=str(HERE / "build" / "hook.bin"))
     ap.add_argument("--name")
-    front.args(ap, None)
+    front.args(ap)
     ap.add_argument("--plain", action="store_true", help="stock boot with the hook, no online-disc layout")
     ap.add_argument("--probe", action="store_true", help="Bo's words in 0.BIN, no hook")
     ap.add_argument("--smooth", action="store_true", help="--probe: also Bo's smooth camera, no Up/Down tilt")
@@ -264,8 +264,8 @@ def main():
 
     if not a.plain:
         import mkbc
-        from mkgh import LIB_MD5, dir_record, iso_key, path_table
-        blobs = front.blobs(a, LIB_MD5)
+        from mkgh import dir_record, iso_key, path_table
+        blobs = front.blobs(a)
         xbmap = bytearray(68)
         xbmap[0:4] = blobs["XBMAP.BIN"][0:4]
         for k, s in enumerate((GAME_DIR, INFO_DIR, "GAMEINFO.BIN")):

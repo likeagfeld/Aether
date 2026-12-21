@@ -3,7 +3,7 @@
 its data kept apart (lssave.h), hook.c's rules, and the built discs.
 
   /usr/bin/python3 -m unittest -v test_bgg        (from patches/battle-garegga; needs a host cc)
-  BGG_CUE="Battle Garegga (Japan).cue" BGG_LIB=<the boot files> ./build.sh && /usr/bin/python3 -m unittest -v test_bgg
+  BGG_CUE="Battle Garegga (Japan).cue" ./build.sh && /usr/bin/python3 -m unittest -v test_bgg
                                                    (+ both discs mkbgg.py makes)
   /usr/bin/python3 prove_fail.py                   (every mutation must fail its case)
 
@@ -31,7 +31,6 @@ import sbhelper as sb  # noqa: E402
 
 W = 2
 CUE = os.environ.get("BGG_CUE")
-LIB = os.environ.get("BGG_LIB")
 SAVE = 0x14D0
 
 
@@ -414,14 +413,14 @@ def sb_files(cue):
     return out
 
 
-@unittest.skipUnless(CUE and LIB and (HERE / "build" / "hook.bin").exists(), "needs BGG_CUE, BGG_LIB and ./build.sh")
+@unittest.skipUnless(CUE and (HERE / "build" / "hook.bin").exists(), "needs BGG_CUE and ./build.sh")
 class Disc(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         import mkdisc
         cls.mkdisc = mkdisc
         cls.out = Path(tempfile.mkdtemp(prefix="bgg-disc-"))
-        for name, extra in (("FULL", ["--lib", LIB]), ("PLAIN", ["--plain"])):
+        for name, extra in (("FULL", []), ("PLAIN", ["--plain"])):
             subprocess.run(["/usr/bin/python3", "-I", str(HERE / "mkbgg.py"), CUE, str(cls.out / name), "--name", name]
                            + extra, check=True, stdout=subprocess.DEVNULL)
         cls.src = mkdisc.Track(Path(CUE).parent / mkdisc.parse_cue(Path(CUE))[0])
@@ -479,7 +478,7 @@ class Disc(unittest.TestCase):
         root = self.root(self.full)
         names = [r[1] for r in self.mkdisc.records(self.full, *root)]
         self.assertEqual(names[:3], [".", "..", "0"])
-        self.assertEqual(sorted(names[3:]), sorted(["GR", "GRINFO", "GRIP.BIN", "FLD_KNL.BIN", "XBAND", "XBMAP.BIN"]))
+        self.assertEqual(sorted(names[3:]), sorted(["GR", "GRIP.BIN", "AETHER", "AETHER.DSC"]))   # our boot chain's
         gr = self.mkdisc.find(self.full, *root, "GR")
         self.assertEqual((gr[2], gr[3]), self.root(self.src))
         dots = list(self.mkdisc.records(self.full, gr[2], gr[3]))[:3]

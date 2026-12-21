@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build Winter Heat (USA) as an online disc with the lockstep hook (2-4 players from the multitap mode).
 
-  mkwh.py SRC.cue OUTDIR [--hook build/hook.bin] [--name SBWH4] [--lib DIR] [--plain]
+  mkwh.py SRC.cue OUTDIR [--hook build/hook.bin] [--name SBWH4] [--plain]
 
 Track 01 keeps every stock sector in place; the stock root (1215 entries) becomes the game directory WH/, and after
 the last data sector come a one-sector root (`0` = LOADER.BIN, FLD_KNL.BIN, WHIP.BIN, XBMAP.BIN, WH/, WHINFO/,
@@ -27,7 +27,7 @@ sys.path.insert(0, str(HERE.parent / "common"))
 from mkdisc import SECTOR, USER, Track, find, link_or_copy, parse_cue, records  # noqa: E402
 from mkcue import mode1_sector  # noqa: E402
 from mkbomb import symbols  # noqa: E402
-from mkgh import LIB, LIB_MD5, dir_record, iso_key, path_table  # noqa: E402
+from mkgh import dir_record, iso_key, path_table  # noqa: E402
 import onlinesave  # noqa: E402
 import front  # noqa: E402
 
@@ -100,7 +100,7 @@ def main():
     ap.add_argument("outdir")
     ap.add_argument("--hook", default=str(HERE / "build" / "hook.bin"))
     ap.add_argument("--name", default="SBWH4")
-    front.args(ap, LIB)
+    front.args(ap)
     ap.add_argument("--plain", action="store_true", help="the stock layout, the hook in the system IP")
     a = ap.parse_args()
 
@@ -161,7 +161,7 @@ def main():
     if a.plain:
         end = old_track
     else:
-        blobs = front.blobs(a, LIB_MD5)
+        blobs = front.blobs(a)
         xbmap = bytearray(68)
         xbmap[0:4] = blobs["XBMAP.BIN"][0:4]
         for k, s in enumerate((GAME_DIR, INFO_DIR, "GAMEINFO.BIN")):

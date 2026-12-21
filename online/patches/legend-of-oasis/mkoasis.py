@@ -30,7 +30,7 @@ sys.path.insert(0, str(HERE.parent / "keriotosse"))
 sys.path.insert(0, str(HERE.parent / "common"))
 sys.path.insert(0, str(HERE.parent / "bomberman"))
 from mkdisc import SECTOR, USER, Track, find, link_or_copy, parse_cue, records, track01_md5  # noqa: E402
-from mkgh import LIB, LIB_MD5, dir_record, iso_key, path_table  # noqa: E402
+from mkgh import dir_record, iso_key, path_table  # noqa: E402
 from mkker4 import system_ip  # noqa: E402
 import onlinesave  # noqa: E402
 import front  # noqa: E402
@@ -163,7 +163,7 @@ def main():
     ap.add_argument("outdir")
     ap.add_argument("--hook", default=str(HERE / "build" / "hook.bin"))
     ap.add_argument("--name", default="SBOASIS")
-    front.args(ap, LIB)
+    front.args(ap)
     ap.add_argument("--plain", action="store_true", help="the stock boot and layout with OASIP.BIN as the system IP "
                     "(IP size 0x2000): an offline probe disc, never a release disc")
     a = ap.parse_args()
@@ -210,7 +210,7 @@ def main():
                                                                                sym["_hook_boot"]))
         return
 
-    blobs = front.blobs(a, LIB_MD5)
+    blobs = front.blobs(a)
     xbmap = bytearray(68)
     for k, s in enumerate((GAME_DIR, INFO_DIR, "GAMEINFO.BIN")):
         xbmap[4 + 16 * k:4 + 16 * k + len(s)] = s.encode()

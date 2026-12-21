@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Break hook.c, vf2save.h and mkvf2.py one way at a time, in a copy, and check test_mkvf2.py fails each time.
 
-  /usr/bin/python3 prove_fail.py      (after ./build.sh; VF2_CUE and SB_XBAND_LIB as for test_mkvf2 add the disc ones)"""
+  /usr/bin/python3 prove_fail.py      (after ./build.sh; VF2_CUE as for test_mkvf2 add the disc ones)"""
 
 import os
 import shutil

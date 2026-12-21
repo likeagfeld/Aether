@@ -38,7 +38,7 @@ Released disc (feed v0.1): match id 3444CE4A (pinned, mkonline MATCH_IDS), sourc
 7491d990e6160c58d076c9c248aa9214 (the Redump DAT's), target Track 01 a11eb581ac053dde51cd72f054de3f5e. The target's
 root holds `0` (Sega's LOADER.BIN, 44976 bytes), FLD_KNL.BIN (4984) and XBAND/ (XBAND.BIN with the switchboard,
 DRAMDB.BIN, XBAND.DAT), all carried by the feed's BPS: Release vmcm make-online, in an offline Linux container with
-no SB_XBAND_LIB and no boot files folder, made it from the vanilla Redump split with Track 01 = the target md5 (2026-12-16; the
+no boot files folder, made it from the vanilla Redump split with Track 01 = the target md5 (2026-12-16; the
 fixture's feed copy had the entry ready, the repo's does not).
 
 ## The hook

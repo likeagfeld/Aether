@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build Death Tank Zwei (DUKE/BONUS.BIN on Duke Nukem 3D (USA)) as its own online disc, with the lockstep hook.
 
-  mkdt.py SRC.cue OUTDIR [--hook build/hook.bin] [--name SBTANK] [--lib DIR] [--plain] [--no-hook]
+  mkdt.py SRC.cue OUTDIR [--hook build/hook.bin] [--name SBTANK] [--plain] [--no-hook]
 
 A new, small Track 01 (ISO9660) holds only Death Tank: root `0` = LOADER.BIN (the IP's first read and its jsr
 literal 0xE28 now 0x00280000), FLD_KNL.BIN, TANKIP.BIN (Duke's IP, 0x2000 bytes, first read 0x06004000, the hook in
@@ -27,7 +27,7 @@ sys.path.insert(0, str(HERE.parent / "common"))
 from mkdisc import SECTOR, USER, Track, find, link_or_copy, parse_cue, records  # noqa: E402
 from mkcue import mode1_sector  # noqa: E402
 from mkbomb import symbols  # noqa: E402
-from mkgh import LIB, LIB_MD5, dir_record, iso_key, path_table  # noqa: E402
+from mkgh import dir_record, iso_key, path_table  # noqa: E402
 import onlinesave  # noqa: E402
 import front  # noqa: E402
 
@@ -103,7 +103,7 @@ def main():
     ap.add_argument("outdir")
     ap.add_argument("--hook", default=str(HERE / "build" / "hook.bin"))
     ap.add_argument("--name", default="SBTANK")
-    front.args(ap, LIB)
+    front.args(ap)
     ap.add_argument("--plain", action="store_true", help="the game boots from the system IP, no XBAND layout")
     ap.add_argument("--no-hook", action="store_true", help="the IP enters the game directly (no hook)")
     a = ap.parse_args()
@@ -162,7 +162,7 @@ def main():
 
     blobs = {}
     if not a.plain:
-        blobs = front.blobs(a, LIB_MD5)
+        blobs = front.blobs(a)
         xbmap = bytearray(68)
         xbmap[0:4] = blobs["XBMAP.BIN"][0:4]
         for k, s in enumerate((GAME_DIR, INFO_DIR, "GAMEINFO.BIN")):

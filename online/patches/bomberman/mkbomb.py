@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Build a copy of Saturn Bomberman (USA) with the network pad hook.
 
-  mkbomb.py SRC.cue OUTDIR [--hook build/hook.bin] [--name BM8] [--loader LOADER.BIN]
+  mkbomb.py SRC.cue OUTDIR [--hook build/hook.bin] [--name BM8] [--loader build/loader.bin]
 
 Appends build/hook.bin to XBAND/H2HLIBUS.BIN (loaded at 0x06002F00; the hook links at 0x06005194) and moves the
 file to the extent of XBAND/THEME00/XBANDSET.BMP (a screen the switchboard never shows: H2HLIBUS's own
 5 sectors end at 0x06005700), writes the hook's .text2 over 0KRNL.BIN's network-mode round sync (never run in a local game), and points two 0KRNL.BIN literals at it: SBL's per-get in the vblank pad
-read, and the input task's per-frame copy; H2HLIBUS's modem power cycle and UART init go through the hook too. The root's first file `0` (the US disc's NetLink launcher) becomes the
-LOADER.BIN of the boot files, and the IP's first-read address its 0x00280000, as on the other online discs:
-with a modem the LOADER boots XBAND/XBAND.BIN (the switchboard after mkdisc.py), without one the game runs locally.
+read, and the input task's per-frame copy; H2HLIBUS's modem power cycle and UART init go through the hook too. The root's first file `0` (the US disc's NetLink launcher) becomes
+our loader (sb/build/loader.bin), and the IP's first-read address its 0x00280000, as on the other online discs: the
+loader boots the switchboard (AETHER/SB.BIN after mkdisc.py --own-boot --keep-retail).
 New Track 01 with fresh EDC/ECC, new cue beside the untouched tracks. Never writes to SRC.
 """
 
@@ -40,8 +40,6 @@ SAVE_NAMES = (b"BOMBERSS_", b"BOMBERSO_")
 POWER_CYCLE, UART_INIT = 0x060038C4, 0x06004880
 LIB_LITS = ((0x06004B1C, POWER_CYCLE, "_hook_power_cycle"), (0x06004B58, POWER_CYCLE, "_hook_power_cycle"),
             (0x06004634, UART_INIT, "_hook_uart_init"), (0x06004C10, UART_INIT, "_hook_uart_init"))
-LOADER = HERE.parent.parent / "lib" / "LOADER.BIN"
-LOADER_MD5 = "24302e3f9f63a0dcf94ac76704d980e5"
 LOADER_ADDR = 0x00280000
 IP_FIRST_READ = 0xF0
 IP_JUMP_LIT = 0xE28              # the IP's own code is `jmp` to this literal (the launcher's address)
@@ -75,12 +73,8 @@ def main():
     ap.add_argument("outdir")
     ap.add_argument("--hook", default=str(HERE / "build" / "hook.bin"))
     ap.add_argument("--name", default="BM8")
-    ap.add_argument("--loader", default=None, help="the old LOADER.BIN (default lib/'s), or with --own-boot ours "
-                    "(default sb/build/loader.bin)")
-    ap.add_argument("--own-boot", action="store_true", help="our loader in `0` and the tree mkdisc.py --own-boot "
-                    "--keep-retail leaves (AETHER/SB.BIN, AETHER.DSC)")
+    front.args(ap)                  # --loader: ours; the tree mkdisc.py --own-boot --keep-retail leaves
     a = ap.parse_args()
-    a.loader = a.loader or str(front.LOADER if a.own_boot else LOADER)
 
     src_cue = Path(a.cue).resolve()
     files = parse_cue(src_cue)
@@ -142,14 +136,12 @@ def main():
     krnl[off:off + 9] = SAVE_NAMES[1]
     rewrite_file(t1, krec, bytes(krnl))
 
-    loader = Path(a.loader).read_bytes()
-    if not a.own_boot and hashlib.md5(loader).hexdigest() != LOADER_MD5:
-        raise SystemExit("%s is not the XBAND LOADER.BIN this was tested with" % a.loader)
+    loader = front.blobs(a)["LOADER.BIN"]
     zrec = find(t1, *root, "0")
     rewrite_file(t1, zrec, loader)
-    if a.own_boot:          # the retail launcher's tail and the moved library's first home: no file names them now
-        for k in list(range(zrec[2] + -(-len(loader) // USER), zrec[2] + -(-zrec[3] // USER))) + list(old_lib):
-            t1.write_user(k, bytes(USER))
+    # the retail launcher's tail and the moved library's first home: no file names them now
+    for k in list(range(zrec[2] + -(-len(loader) // USER), zrec[2] + -(-zrec[3] // USER))) + list(old_lib):
+        t1.write_user(k, bytes(USER))
     ip = bytearray(t1.user(0) + t1.user(1))
     if struct.unpack(">I", ip[IP_FIRST_READ:IP_FIRST_READ + 4])[0] != 0x06010000:
         raise SystemExit("IP first-read address is not the launcher's 06010000")
@@ -179,8 +171,7 @@ def main():
     print("0KRNL.BIN    literals %08X -> %08X, %08X -> %08X" % (GETPER_LIT, HOOK_BASE, STEP_LIT, sym["_hook_step"]))
     print("0KRNL.BIN    .text2 %d bytes at %08X" % (len(text2), TEXT2))
     print("0KRNL.BIN    save files %s01.. (retail: %s01..)" % (SAVE_NAMES[1].decode(), SAVE_NAMES[0].decode()))
-    print("0            %s (%d bytes), IP first read %08X" % ("our loader" if a.own_boot else "XBAND LOADER.BIN",
-                                                              len(loader), LOADER_ADDR))
+    print("0            our loader (%d bytes), IP first read %08X" % (len(loader), LOADER_ADDR))
     print("wrote        %s" % (out / ("%s.cue" % a.name)))
     print("track01      md5 %s" % hashlib.md5(t1.data).hexdigest())
 

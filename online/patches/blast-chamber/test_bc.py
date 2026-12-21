@@ -252,13 +252,12 @@ class Retail(unittest.TestCase):
     def test_the_release_boot_enters_the_loader(self):
         """The online-disc layout's system IP: the BIOS's first read and the IP's own last jsr both go to LOADER.BIN (the
         first build left the jsr on the game's entry: a SEGA logo forever)."""
-        lib = os.environ.get("BC_LIB", str(REPO / "lib"))
-        if not (HERE / "build" / "hook.bin").exists() or not Path(lib, "LOADER.BIN").exists():
-            self.skipTest("no build/hook.bin or boot files")
+        if not (HERE / "build" / "hook.bin").exists():
+            self.skipTest("no build/hook.bin")
         from mkdisc import Track, parse_cue
         out = tempfile.mkdtemp(prefix="bc-")
         try:
-            subprocess.run([sys.executable, str(HERE / "mkbc.py"), CUE, out, "--name", "T", "--lib", lib], check=True,
+            subprocess.run([sys.executable, str(HERE / "mkbc.py"), CUE, out, "--name", "T"], check=True,
                            stdout=subprocess.DEVNULL)
             cue = Path(out, "T.cue")
             t = Track(cue.parent / parse_cue(cue)[0])
@@ -279,9 +278,7 @@ class Retail(unittest.TestCase):
     def test_mkbc_builds_both_layouts(self):
         if not (HERE / "build" / "hook.bin").exists():
             self.skipTest("no build/hook.bin")
-        lib = os.environ.get("BC_LIB", str(REPO / "lib"))     # the boot files: never committed
-        for extra in ([], ["--plain"]) if Path(lib, "LOADER.BIN").exists() else (["--plain"],):
-            extra = extra + ["--lib", lib]
+        for extra in ([], ["--plain"]):
             out = tempfile.mkdtemp(prefix="bc-")
             r = subprocess.run([sys.executable, str(HERE / "mkbc.py"), CUE, out] + extra, stdout=subprocess.PIPE,
                                stderr=subprocess.STDOUT, universal_newlines=True)

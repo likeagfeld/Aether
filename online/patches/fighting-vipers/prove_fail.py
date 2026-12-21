@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Break hook.c, fvsave.h and mkfv.py one way at a time, in a copy, and check test_mkfv.py fails each time.
 
-  /usr/bin/python3 prove_fail.py      (after ./build.sh; FV_CUE and SB_XBAND_LIB as for test_mkfv add the disc ones)"""
+  /usr/bin/python3 prove_fail.py      (after ./build.sh; FV_CUE as for test_mkfv add the disc ones)"""
 
 import os
 import shutil

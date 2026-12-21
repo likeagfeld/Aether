@@ -10,11 +10,11 @@ SOURCE and OUTDIR share a drive, else copies; an image with one .bin for every t
 one file per track), and out.desc: the Satiator's description of the image, which a disc's
 switchboard mounts to start another game (the Satiator menu writes the same bytes when it boots one). Never writes to SOURCE. Runs mkdisc.py and patches/*/mk*.py.
 The switchboard and hooks come from bin/ (the PATCH-YOUR-OWN kit) or build/ and patches/*/build/ (a checkout, after
-./build.sh and patches/*/build.sh). The lockstep discs made from a retail image also need the boot files in lib/
-(--lib, SB_XBAND_LIB); those made from a classic build (no {lib} in their patch step's arguments) take them from it.
-SBWC2 is made from the Redump image and LikeAGFeld's classic build RC2 of it (--rc2, SB_WC2_RC2: RC2's .cue).
+./build.sh and patches/*/build.sh). Nothing else: no library or boot files of anyone else's.
+SBWC2 is made from the Redump image and LikeAGFeld's own classic build RC2 of it (--rc2, SB_WC2_RC2: RC2's .cue; his
+glue, never committed).
 Every lockstep disc boots on our own chain: our loader (sb/build/loader.bin, or bin/'s) as the root file 0, our
-launcher, no library, AETHER/SB.BIN and AETHER.DSC (mkdisc.py --own-boot); its patch step lays it out with no lib/
+launcher, no library, AETHER/SB.BIN and AETHER.DSC (mkdisc.py --own-boot); its patch step lays it out with no library
 files; a disc whose retail release ships its own library and launcher (Saturn Bomberman) keeps them. Relay discs keep
 the retail disc's own boot files.
 """
@@ -37,9 +37,7 @@ from mkdesc import desc  # noqa: E402
 from mkdisc import cue_sheet, needs_split, split_cue, track01_md5  # noqa: E402
 from mkaether import DISPLAY_NAMES  # noqa: E402
 KIT = (HERE / "bin").is_dir()
-BOOT_LIB = Path(os.environ.get("SB_XBAND_LIB", str(ONLINE / "lib")))
 WC2_RC2 = os.environ.get("SB_WC2_RC2")
-BOOT_FILES = ("LOADER.BIN", "FLD_KNL.BIN", "XBLIBUS.BIN", "XBAND.BIN", "DRAMDB.BIN", "XBAND.DAT", "GAMEINFO.BIN", "XBMAP.BIN")
 IMAGE = HERE / "bin/switchboard.bin" if KIT else ONLINE / "sb/build/switchboard.bin"
 LOADER = str(IMAGE.parent / "loader.bin")
 # The images the reference Track 01 md5s below were made with (the 2026-11-27 kit); other builds make other bytes.
@@ -61,11 +59,10 @@ def boot_args(name):
 
 
 def patch_args(name):
-    """The patch step's arguments: ours in place of lib/'s (no {lib}), else GAMES' (RC2)."""
+    """The patch step's arguments: our loader for the steps that lay out the boot files, then GAMES' (RC2)."""
     extra = GAMES[name].patch[2]
-    if boot_args(name) and any("{lib}" in e for e in extra):
-        return ["--own-boot", "--loader", LOADER]
-    return [e.format(lib=BOOT_LIB, rc2=WC2_RC2) for e in extra]
+    ours = [] if any("{rc2}" in e for e in extra) else ["--loader", LOADER]
+    return ours + [e.format(rc2=WC2_RC2) for e in extra]
 
 
 def hook(patch, short):
@@ -106,76 +103,76 @@ GAMES = {
                    "9e6bf1712a802ead8d2d1d87cbe37a5d", None, ["--dial", "#168#", "--wait", "#068#"],
                    "e40f6b1ddaaa5563d407ec0fa1b9a055"),
     "SBBOMB": Game(DISPLAY_NAMES["SBBOMB"], "Saturn Bomberman (USA) (1S), Redump",
-                   "b0911243c1b96bdab6ecb5a641e81b4b", ("bomberman/mkbomb.py", "bomb", ["--loader", "{lib}/LOADER.BIN"]),
+                   "b0911243c1b96bdab6ecb5a641e81b4b", ("bomberman/mkbomb.py", "bomb", []),
                    SB + ["--mailbox", "06005FFC", "--save", "BOMBERSO_01:06002EB0:C"], "b8de9ac86991163daf07eea43262c1dd"),
     "SBGH": Game(DISPLAY_NAMES["SBGH"], "Guardian Heroes (USA), Redump",
-                 "bfd0671f56d4580627f3a607cf1044a8", ("guardian-heroes/mkgh.py", "gh", ["--lib", "{lib}"]),
+                 "bfd0671f56d4580627f3a607cf1044a8", ("guardian-heroes/mkgh.py", "gh", []),
                  SB + ["--mailbox", "06003FFC", "--save", "GUARDIAN_ON:002FC000:488"], "1dc88c5ed25b6b072da9f8b9679d532b"),
     "SBMEGA": Game(DISPLAY_NAMES["SBMEGA"], "Fighters Megamix (USA) (RE), Redump",
-                   "ce4bfcd83a6efdba045d0ced146b9fa4", ("megamix/mkfm.py", "mega", ["--lib", "{lib}"]),
+                   "ce4bfcd83a6efdba045d0ced146b9fa4", ("megamix/mkfm.py", "mega", []),
                    SB + ["--mailbox", "06003FFC", "--save", "FIGHTERS_ON:06003A58:574"],
                    "f9c708683842f5dfb04b9dcd68e8ad26"),
     "SBDHL": Game(DISPLAY_NAMES["SBDHL"], "Die Hard Arcade (USA), retail",
-                  "cf92e7e4283e4b00a74855d5ec98a35f", ("die-hard/mkdh.py", "dh", ["--lib", "{lib}"]),
+                  "cf92e7e4283e4b00a74855d5ec98a35f", ("die-hard/mkdh.py", "dh", []),
                   SB + ["--mailbox", "06003FFC"], "b59904a89be2a0316114afa704f4ec81"),
     "SBTANK": Game(DISPLAY_NAMES["SBTANK"], "Duke Nukem 3D (USA) (Death Tank Zwei)",
-                   "653f4d65c053e2f5b44ab1bd09ceb69a", ("death-tank/mkdt.py", "dt", ["--lib", "{lib}"]),
+                   "653f4d65c053e2f5b44ab1bd09ceb69a", ("death-tank/mkdt.py", "dt", []),
                    SB + ["--mailbox", "06003FFC", "--save", "DEATHTNK_ON:060FE000:C80"],
                    "c667e8aa83e754a06e874ce24fe14ec5"),
     "SBRSG": Game(DISPLAY_NAMES["SBRSG"], "Radiant Silvergun (Japan), retail",
-                  "86a11ab20e5f78ee4244cadda558cc25", ("radiant-silvergun/mkrsg.py", "rsg", ["--lib", "{lib}"]),
+                  "86a11ab20e5f78ee4244cadda558cc25", ("radiant-silvergun/mkrsg.py", "rsg", []),
                   SB + ["--mailbox", "06002FFC", "--save", "RADIANT_ON:002FC000:74C"], None),
     "SBWH4": Game(DISPLAY_NAMES["SBWH4"], "Winter Heat (USA), retail",
-                  "3a10f37b8fec880a0981868242809b28", ("winter-heat/mkwh.py", "wh", ["--lib", "{lib}"]),
+                  "3a10f37b8fec880a0981868242809b28", ("winter-heat/mkwh.py", "wh", []),
                   SB + ["--mailbox", "06003FFC", "--save", "WINTERHT_ON:002FC000:8C8"],
                   "a26a1f757988adc0390744990379535d"),
     "SBKER4": Game(DISPLAY_NAMES["SBKER4"], "Keriotosse! (Japan), Redump",
-                   "dbad4a2f0025e096b9b1033c0fe44d8e", ("keriotosse/mkker4.py", "ker4", ["--lib", "{lib}"]),
+                   "dbad4a2f0025e096b9b1033c0fe44d8e", ("keriotosse/mkker4.py", "ker4", []),
                    SB + ["--mailbox", "060F3BFC", "--save", "KERIOTOSSO0:06003300:5C"], None),
     "SBGAREG": Game(DISPLAY_NAMES["SBGAREG"], "Battle Garegga (Japan), Redump",
-                    "b0c6d96fe425ac8468f9ea0eff44143d", ("battle-garegga/mkbgg.py", "bgg", ["--lib", "{lib}"]),
+                    "b0c6d96fe425ac8468f9ea0eff44143d", ("battle-garegga/mkbgg.py", "bgg", []),
                     SB + ["--mailbox", "06003FFC", "--save", "GAREGGA_ON:002FC000:14D0"], None),
     "SBGFORCE": Game(DISPLAY_NAMES["SBGFORCE"], "Guardian Force (Japan), Redump",
-                     "bcfc800d2697f324f4092d0f3c0b1286", ("guardian-force/mkgf.py", "gf", ["--lib", "{lib}"]),
+                     "bcfc800d2697f324f4092d0f3c0b1286", ("guardian-force/mkgf.py", "gf", []),
                      SB + ["--mailbox", "06003FFC", "--save", "GUARDF_ON:002FC000:1D0"], None),
     "SBDDP": Game(DISPLAY_NAMES["SBDDP"], "DoDonPachi (Japan), Redump",
-                  "52a1db1f0a2f60b8dc19e96a0ef39203", ("dodonpachi/mkddp.py", "ddp", ["--lib", "{lib}"]),
+                  "52a1db1f0a2f60b8dc19e96a0ef39203", ("dodonpachi/mkddp.py", "ddp", []),
                   SB + ["--mailbox", "06003FFC", "--save", "DODONPAC_ON:002FC000:1C0"], None),
     "SBFV": Game(DISPLAY_NAMES["SBFV"], "Fighting Vipers (USA) (6S), Redump",
-                 "34aa336b0a11b0b29c54ef4e9573c814", ("fighting-vipers/mkfv.py", "fv", ["--lib", "{lib}"]),
+                 "34aa336b0a11b0b29c54ef4e9573c814", ("fighting-vipers/mkfv.py", "fv", []),
                  SB + ["--mailbox", "06003FFC", "--save", "FVIPER_ON:002FC000:C10"], None),
     "SBVF2": Game(DISPLAY_NAMES["SBVF2"], "Virtua Fighter 2 (USA) (RE), Redump",
-                  "59931fdb3d121315268ca2a6348ad8d6", ("virtua-fighter-2/mkvf2.py", "vf2", ["--lib", "{lib}"]),
+                  "59931fdb3d121315268ca2a6348ad8d6", ("virtua-fighter-2/mkvf2.py", "vf2", []),
                   SB + ["--mailbox", "06003FFC", "--save", "VFIGHTER_ON:002FC000:2CA8"], None),
     "SBFPS": Game(DISPLAY_NAMES["SBFPS"], "Fire Prowrestling S - 6Men Scramble (Japan) (2M), Redump",
-                  "737e83c03bb52f42a2d1e734cda1117b", ("fire-pro-s/mkfps.py", "fps", ["--lib", "{lib}"]),
+                  "737e83c03bb52f42a2d1e734cda1117b", ("fire-pro-s/mkfps.py", "fps", []),
                   SB + ["--mailbox", "06003FFC"], None),
     "SBTDD3": Game(DISPLAY_NAMES["SBTDD3"], "Three Dirty Dwarves (USA), Redump",
-                   "14aad12cee42a5d1119cf3c8560e7d3a", ("three-dirty-dwarves/mk3dd.py", "tdd3", ["--lib", "{lib}"]),
+                   "14aad12cee42a5d1119cf3c8560e7d3a", ("three-dirty-dwarves/mk3dd.py", "tdd3", []),
                    SB + ["--mailbox", "060FC0FC", "--save", "3DWARVES_ON:060FC000:10"], None),
     "SBOASIS": Game(DISPLAY_NAMES["SBOASIS"], "Legend of Oasis, The (USA), Redump",
-                    "eb0ba70a984d74fceec62f35b26e999d", ("legend-of-oasis/mkoasis.py", "oasis", ["--lib", "{lib}"]),
+                    "eb0ba70a984d74fceec62f35b26e999d", ("legend-of-oasis/mkoasis.py", "oasis", []),
                     SB + ["--mailbox", "06003FFC", "--save", "OASIS2ONSV0:002FF000:2B8"], None),
     # the game's own two-player co-op (Idaten and Benten); no save
     "SBCHO": Game(DISPLAY_NAMES["SBCHO"], "Chou Aniki - Kyuukyoku... Otoko no Gyakushuu (Japan), Redump",
-                  "4cfc765d24e06db5872f599c05d7d7bd", ("cho-aniki/mkcho.py", "cho", ["--lib", "{lib}"]),
+                  "4cfc765d24e06db5872f599c05d7d7bd", ("cho-aniki/mkcho.py", "cho", []),
                   SB + ["--mailbox", "06003FFC"], None),
     # the game's own two-player co-op (seat 2 joins in play with Start); the hook rides on A00.BIN
     "SBCOTTON": Game(DISPLAY_NAMES["SBCOTTON"], "Magical Night Dreams - Cotton Boomerang (Japan), Redump",
-                     "b84b0a35d3e4dec786862cb12e7a36bd", ("cotton-boomerang/mkcb.py", "cb", ["--lib", "{lib}"]),
+                     "b84b0a35d3e4dec786862cb12e7a36bd", ("cotton-boomerang/mkcb.py", "cb", []),
                      SB + ["--mailbox", "06003FFC", "--save", "COTTONBM_ON:002FC000:658"], None),
     # two-player versus; the hook rides on 1STREAD.PRG and BACKUP.Z carries its save name and unlocks
     "SBSFA": Game(DISPLAY_NAMES["SBSFA"], "Street Fighter Alpha - Warriors' Dreams (USA), Redump",
-                  "bdc3ac318f0b249b07399d7a7c4eeea4", ("street-fighter-alpha/mksfa.py", "sfa", ["--lib", "{lib}"]),
+                  "bdc3ac318f0b249b07399d7a7c4eeea4", ("street-fighter-alpha/mksfa.py", "sfa", []),
                   SB + ["--mailbox", "06003FFC", "--save", "SF_ALPHA_ON:002FC000:7D4"], None),
     # the four-player tap, one player per console; the hook rides in the IP and 1STPROG.BIN's last sector
     "SBBLAST": Game(DISPLAY_NAMES["SBBLAST"], "Blast Chamber (USA), Redump",
-                    "7491d990e6160c58d076c9c248aa9214", ("blast-chamber/mkbc.py", "bc", ["--lib", "{lib}"]),
+                    "7491d990e6160c58d076c9c248aa9214", ("blast-chamber/mkbc.py", "bc", []),
                     SB + ["--mailbox", "06003FFC", "--save", "BLASTCH_ON:060FE000:390"], None),
     # two players, one per console: co-op on Bo Bayles' restored patch, and the game's own two-player Versus; the hook
     # rides past 0.BIN in its file and in BRIP.BIN's tail
     "SBBR": Game(DISPLAY_NAMES["SBBR"], "Burning Rangers (USA), Redump",
-                 "5342ca09437538bcbabf224df5a856d4", ("burning-rangers/mkbr.py", "br", ["--lib", "{lib}"]),
+                 "5342ca09437538bcbabf224df5a856d4", ("burning-rangers/mkbr.py", "br", []),
                  SB + ["--mailbox", "06003FFC", "--save", "B_RANGERS__:060FE000:740"], None),
     # from the Redump image, with LikeAGFeld's classic build RC2 of it as a build-side input (--rc2)
     "SBWC2": Game(DISPLAY_NAMES["SBWC2"], "WarCraft II - The Dark Saga (USA), Redump",
@@ -292,9 +289,13 @@ def utility_discs(out):
 UTILITY = ("SBLOBBY", "SBLINK")     # build.sh's discs with no game
 
 
+RETAIL_BOOT = ("bomberman/mkbomb.py",)     # a retail disc that ships its own library and launcher (Hudson's)
+
+
 def zero_unread(patch):
-    """mkdisc.py --zero-unread for a disc laid out with library files the retail disc lacks (lib/'s, or RC2's)."""
-    return bool(patch) and any(k in patch[2] for k in ("--lib", "--rc2"))
+    """mkdisc.py --zero-unread for a disc whose patch step lays out the boot slots (every lockstep disc but one whose
+    retail release ships its own library and launcher), and RC2's."""
+    return bool(patch) and patch[0] not in RETAIL_BOOT
 
 
 def md5(path):
@@ -337,8 +338,6 @@ def make(name, cue, out, force=False):
         h = hook(script.split("/")[0], short)
         ref &= need(h, "run %spatches/%s/build.sh" % ("PROBE=1 " if PROBE else "", script.split("/")[0])) == \
             REF_IMAGES.get(short)
-        for f in BOOT_FILES if any("{lib}" in e for e in extra) and "--own-boot" not in patch_args(name) else ():
-            need(BOOT_LIB / f, "the boot files go in %s (or --lib DIR); see docs/patch-your-own.md" % BOOT_LIB)
         if any("{rc2}" in e for e in extra):
             need(WC2_RC2 or "", "the WarCraft II classic build RC2's .cue: --rc2 or SB_WC2_RC2 (patches/warcraft-ii)")
     got = track01_md5(cue)
@@ -385,15 +384,12 @@ def main():
     ap.add_argument("source", nargs="?", help="the game's .cue, or for 'all' a folder searched for .cue files")
     ap.add_argument("outdir", nargs="?")
     ap.add_argument("--force", action="store_true", help="build even if Track 01 is not the tested image")
-    ap.add_argument("--lib", help="folder holding the boot files (default: lib/ here, or $SB_XBAND_LIB)")
     ap.add_argument("--rc2", help="WarCraft II: the classic build RC2's .cue (default: $SB_WC2_RC2)")
     ap.add_argument("--probe", action="store_true", help="the lag probe hooks (PROBE=1 patches/*/build.sh): a bench "
                     "disc for sbhelper.py --lag-probe, not for games.json")
     a = ap.parse_args()
-    global BOOT_LIB, PROBE, WC2_RC2
+    global PROBE, WC2_RC2
     PROBE = a.probe
-    if a.lib:
-        BOOT_LIB = Path(a.lib)
     if a.rc2:
         WC2_RC2 = a.rc2
     g = a.game.upper()

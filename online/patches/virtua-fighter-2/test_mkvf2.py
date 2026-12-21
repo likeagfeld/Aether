@@ -2,9 +2,8 @@
 """hook.c, vf2save.h and mkvf2.py against each other and against the disc, on the host.
 
   /usr/bin/python3 -m unittest -v test_mkvf2      (from patches/virtua-fighter-2; needs a host cc)
-  VF2_CUE="Virtua Fighter 2 (USA) (RE).cue" [SB_XBAND_LIB=DIR] /usr/bin/python3 -m unittest -v test_mkvf2
-VF2_CUE adds the disc tests (mkvf2.py --plain, and the online-disc layout when the boot files are in SB_XBAND_LIB or
-lib/); the hook layout tests need ./build.sh. Neither writes to VF2_CUE's folder."""
+  VF2_CUE="Virtua Fighter 2 (USA) (RE).cue" /usr/bin/python3 -m unittest -v test_mkvf2
+VF2_CUE adds the disc tests (mkvf2.py --plain, and the online-disc layout); the hook layout tests need ./build.sh. Neither writes to VF2_CUE's folder."""
 
 import os
 import re
@@ -25,7 +24,6 @@ import mkdisc  # noqa: E402
 from mkonline import GAMES, MATCH_IDS  # noqa: E402
 
 CUE = os.environ.get("VF2_CUE")
-LIB = Path(os.environ.get("SB_XBAND_LIB", str(REPO / "lib")))
 SRC = (HERE / "hook.c").read_text()
 SAVE_H = (HERE / "vf2save.h").read_text()
 
@@ -154,7 +152,7 @@ class Save(unittest.TestCase):
         self.assertLessEqual(at, 0x060C8000)                                  # the boot's probe Read buffer
 
     def test_mkonline_pins_the_match_id(self):
-        self.assertEqual(MATCH_IDS["SBVF2"], "6D6A0788")
+        self.assertEqual(MATCH_IDS["SBVF2"], "5ADBBDFC")
         self.assertIsNone(GAMES["SBVF2"].ref)
         self.assertTrue(GAMES["SBVF2"].retail)
 
@@ -293,19 +291,18 @@ class Disc(unittest.TestCase):
                          mkvf2.symbols(HERE / "build" / "hook.sym")["_hook_boot"])
         self.check_game(t)
 
-    @unittest.skipUnless((LIB / "FLD_KNL.BIN").exists(), "needs the boot files (SB_XBAND_LIB or lib/)")
-    def test_the_online_layout_lists_the_library_files_first_and_the_game_twice(self):
-        t = self.build("--lib", str(LIB))
+    def test_the_online_layout_lists_our_boot_files_first_and_the_game_twice(self):
+        t = self.build()
         pvd = t.user(16)
         root = struct.unpack("<I", pvd[158:162])[0], struct.unpack("<I", pvd[166:170])[0]
         names = [r[1] for r in mkdisc.records(t, *root) if r[1] not in (".", "..")]
         stock_pvd = self.src.user(16)
         sroot = struct.unpack("<I", stock_pvd[158:162])[0], struct.unpack("<I", stock_pvd[166:170])[0]
         stock = [r[1] for r in mkdisc.records(self.src, *sroot) if r[1] not in (".", "..")]
-        self.assertEqual(names, ["0", "FLD_KNL.BIN", "VF", "VF2IP.BIN", "VFINFO", "XBAND", "XBMAP.BIN"] + stock)
+        self.assertEqual(names, ["0", "VF", "VF2IP.BIN", "AETHER", "AETHER.DSC"] + stock)   # our boot chain's tree
         self.assertLessEqual(len(names) + 2, mkvf2.GFS_DIR_MAX)              # the game's directory table
         vf = mkdisc.find(t, *root, "VF")
-        self.assertEqual(vf[0], 4)                                            # FLD_KNL's game directory fid
+        self.assertEqual(vf[0], 3)                                            # the game directory's record (our launcher)
         self.assertEqual([r[1] for r in mkdisc.records(t, vf[2], vf[3]) if r[1] not in (".", "..")], stock)
         self.assertEqual(disc_file(t, "AAAVF2.BIN", "VF"), disc_file(t, "AAAVF2.BIN"))
         self.check_game(t)

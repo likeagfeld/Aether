@@ -45,7 +45,6 @@ POSTGAP = 150
 GAME_DIR, INFO_DIR, IP_NAME = "KERI", "GAMEINFO", "KERIIP.BIN"
 GAME_ID = 0x004B4534
 TITLE = b"KERIOTOSSE"
-LIB_MD5 = {"LOADER.BIN": "24302e3f9f63a0dcf94ac76704d980e5"}
 # kernel pool words -> retail value, hook symbol (the user's K10a yaml ptr_swap sites)
 HOOKS = [(0x060040A4, 0x0600B024, "_ker_early_init"), (0x060042E0, 0x06012570, "_ker_main_top"),
          (0x060042FC, 0x0601D000, "_ker_dispatch")]
@@ -198,7 +197,7 @@ def main():
     ap.add_argument("cue", help="the retail disc's .cue (Redump)")
     ap.add_argument("outdir")
     ap.add_argument("--hook", default=str(HERE / "build" / "hook.bin"), help="the hook (hook.sym beside it)")
-    front.args(ap, None)
+    front.args(ap)
     ap.add_argument("--name", default="SBKER4")
     a = ap.parse_args()
 
@@ -228,7 +227,7 @@ def main():
     kip = keri_ip(sysip, text2, sym)
     boot = system_ip(sysip)
 
-    blobs = front.blobs(a, LIB_MD5)
+    blobs = front.blobs(a)
     xbmap = bytearray(68)
     xbmap[0:4] = blobs["XBMAP.BIN"][0:4]
     for k, s in enumerate((GAME_DIR, INFO_DIR, "GAMEINFO.BIN")):

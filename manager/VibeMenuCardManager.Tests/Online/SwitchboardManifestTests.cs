@@ -29,9 +29,9 @@ public class SwitchboardManifestTests
 
     /// <summary>The three games the feed offers (switchboard main's aether/games.json), as OnlineGames.</summary>
     static OnlineGames Feed3() => ListFixture.Parse("""
-        {"games":[{"match_id":"20EB4DDD","title":"SATURN BOMBERMAN","seats":10,"min_players":2,"per_saturn":1,"folder":"SBBOMB"},
-                  {"match_id":"FE60B651","title":"DIE HARD ARCADE 2P","seats":2,"min_players":2,"per_saturn":1,"folder":"SBDHL"},
-                  {"match_id":"5AD43FB7","title":"WINTER HEAT 4P","seats":4,"min_players":2,"per_saturn":1,"folder":"SBWH4"}]}
+        {"games":[{"match_id":"E55E455D","title":"SATURN BOMBERMAN","seats":10,"min_players":2,"per_saturn":1,"folder":"SBBOMB"},
+                  {"match_id":"A18DD9A0","title":"DIE HARD ARCADE 2P","seats":2,"min_players":2,"per_saturn":1,"folder":"SBDHL"},
+                  {"match_id":"7CF192AF","title":"WINTER HEAT 4P","seats":4,"min_players":2,"per_saturn":1,"folder":"SBWH4"}]}
         """)!;
 
     [Fact]
@@ -53,11 +53,11 @@ public class SwitchboardManifestTests
 
         // a manifest whose seats differ wins; one with min players over seats is not a game
         string json = """
-            {"schema":1,"discs":[{"disc":"SBDHL","match_id":"FE60B651","name":"Die Hard","disc_title":"D","method":"lockstep","seats":3,"min_players":3,"players_per_saturn":2},
+            {"schema":1,"discs":[{"disc":"SBDHL","match_id":"A18DD9A0","name":"Die Hard","disc_title":"D","method":"lockstep","seats":3,"min_players":3,"players_per_saturn":2},
                                  {"disc":"SBBAD","match_id":"00000009","name":"Bad","disc_title":"BAD","method":"relay","seats":1,"min_players":2,"players_per_saturn":1}]}
             """;
         var j2 = feed.WithSwitchboard(SwitchboardManifest.Parse(json));
-        var dh = j2.Games.Single(g => g.MatchId == 0xFE60B651);
+        var dh = j2.Games.Single(g => g.MatchId == 0xA18DD9A0);
         Assert.Equal((3, 3, 2), (dh.Seats, dh.MinPlayers, dh.PerSaturn));
         Assert.DoesNotContain(j2.Games, g => g.MatchId == 9);
         Assert.Equal(feed.Games.Count, j2.Games.Count);
@@ -79,7 +79,7 @@ public class SwitchboardManifestTests
         // the pin's file: one build of every disc, all built at its commit
         var e = SwitchboardManifest.Embedded;
         Assert.Equal(2, e.Schema);
-        Assert.Equal("23dca05", e.BuiltFrom);                                              // ONLINE.MAN's switchboard_commit
+        Assert.Equal("66812f9", e.BuiltFrom);                                              // ONLINE.MAN's switchboard_commit
         Assert.All(e.Discs, x => Assert.Matches("^[0-9a-f]{32}$", x.Track01Md5!));
         Assert.DoesNotContain("track01_md5_aether", File.ReadAllText(Repo.P("online/games.json")));
     }

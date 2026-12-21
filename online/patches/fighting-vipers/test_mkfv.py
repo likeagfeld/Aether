@@ -2,8 +2,8 @@
 """hook.c, fvsave.h and mkfv.py against each other and against the disc, on the host.
 
   /usr/bin/python3 -m unittest -v test_mkfv      (from patches/fighting-vipers; needs a host cc)
-  FV_CUE="Fighting Vipers (USA) (6S).cue" [SB_XBAND_LIB=DIR] /usr/bin/python3 -m unittest -v test_mkfv
-FV_CUE adds the disc tests (mkfv.py --plain, and the online-disc layout when the boot files are in SB_XBAND_LIB or lib/);
+  FV_CUE="Fighting Vipers (USA) (6S).cue" /usr/bin/python3 -m unittest -v test_mkfv
+FV_CUE adds the disc tests (mkfv.py --plain, and the online-disc layout);
 the hook layout tests need ./build.sh. Neither writes to FV_CUE's folder."""
 
 import os
@@ -25,7 +25,6 @@ import mkdisc  # noqa: E402
 from mkonline import GAMES, MATCH_IDS  # noqa: E402
 
 CUE = os.environ.get("FV_CUE")
-LIB = Path(os.environ.get("SB_XBAND_LIB", str(REPO / "lib")))
 SRC = (HERE / "hook.c").read_text()
 SAVE_H = (HERE / "fvsave.h").read_text()
 
@@ -127,7 +126,7 @@ class Save(unittest.TestCase):
         self.assertLessEqual(at + end, 0x060A4000)                            # its first buffer (the staff roll)
 
     def test_mkonline_pins_the_match_id(self):
-        self.assertEqual(MATCH_IDS["SBFV"], "0C542E8C")
+        self.assertEqual(MATCH_IDS["SBFV"], "F9E61558")
         self.assertIsNone(GAMES["SBFV"].ref)
         self.assertTrue(GAMES["SBFV"].retail)
 
@@ -250,16 +249,15 @@ class Disc(unittest.TestCase):
                          mkfv.symbols(HERE / "build" / "hook.sym")["_hook_boot"])
         self.check_game(t)
 
-    @unittest.skipUnless((LIB / "FLD_KNL.BIN").exists(), "needs the boot files (SB_XBAND_LIB or lib/)")
-    def test_the_online_layout_lists_the_library_files_first_and_the_game_twice(self):
-        t = self.build("--lib", str(LIB))
+    def test_the_online_layout_lists_our_boot_files_first_and_the_game_twice(self):
+        t = self.build()
         pvd = t.user(16)
         root = struct.unpack("<I", pvd[158:162])[0], struct.unpack("<I", pvd[166:170])[0]
         names = [r[1] for r in mkdisc.records(t, *root) if r[1] not in (".", "..")]
         stock_pvd = self.src.user(16)
         sroot = struct.unpack("<I", stock_pvd[158:162])[0], struct.unpack("<I", stock_pvd[166:170])[0]
         stock = [r[1] for r in mkdisc.records(self.src, *sroot) if r[1] not in (".", "..")]
-        self.assertEqual(names, ["0", "FLD_KNL.BIN", "FV", "FVINFO", "FVIP.BIN", "XBAND", "XBMAP.BIN"] + stock)
+        self.assertEqual(names, ["0", "FV", "FVIP.BIN", "AETHER", "AETHER.DSC"] + stock)   # our boot chain's tree
         self.assertLessEqual(len(names) + 2, 256)                             # the game's GFS_Init table
         fv = mkdisc.find(t, *root, "FV")
         self.assertEqual([r[1] for r in mkdisc.records(t, fv[2], fv[3]) if r[1] not in (".", "..")], stock)

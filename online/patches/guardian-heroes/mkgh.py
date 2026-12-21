@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build a copy of Guardian Heroes (USA) laid out as an online disc, with the network pad hook.
 
-  mkgh.py SRC.cue OUTDIR [--hook build/hook.bin] [--name GH6] [--lib DIR] [--plain]
+  mkgh.py SRC.cue OUTDIR [--hook build/hook.bin] [--name GH6] [--plain]
 
 The layout is the online-disc layout, as on the online discs the switchboard already runs from:
 root `0` = LOADER.BIN (the IP's first read, 0x00280000), XBMAP.BIN, FLD_KNL.BIN, GHIP.BIN (the game's own IP
@@ -29,8 +29,6 @@ from mkbomb import rewrite_file, symbols  # noqa: E402
 import onlinesave  # noqa: E402
 import front  # noqa: E402
 
-LIB = HERE.parent.parent / "lib"     # the boot files; never committed
-LIB_MD5 = {"LOADER.BIN": "24302e3f9f63a0dcf94ac76704d980e5"}
 IP_BASE = 0x06002000
 IP_SIZE = 0x2000
 MAILBOX = 0x06003FF8              # session seed + START seed, written by the switchboard after it copies GHIP.BIN
@@ -119,7 +117,7 @@ def main():
     ap.add_argument("outdir")
     ap.add_argument("--hook", default=str(HERE / "build" / "hook.bin"))
     ap.add_argument("--name", default="GH6")
-    front.args(ap, LIB)
+    front.args(ap)
     ap.add_argument("--plain", action="store_true", help="stock boot with the hook, no XBAND layout")
     a = ap.parse_args()
 
@@ -220,7 +218,7 @@ def main():
         print("plain        hook %d bytes at %08X in the system IP, jsr -> %08X" % (len(hook), HOOK_BASE, sym["_hook_boot"]))
         return
 
-    blobs = front.blobs(a, LIB_MD5)
+    blobs = front.blobs(a)
     xbmap = bytearray(68)
     for k, s in enumerate((GAME_DIR, INFO_DIR, "GAMEINFO.BIN")):
         xbmap[4 + 16 * k:4 + 16 * k + len(s)] = s.encode()

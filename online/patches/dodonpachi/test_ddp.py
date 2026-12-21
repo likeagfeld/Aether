@@ -4,8 +4,7 @@ stock executable's pool words, and the built discs.
 
   /usr/bin/python3 -m unittest -v test_ddp        (from patches/dodonpachi; needs a host cc)
   DDP_CUE="DoDonPachi (Japan).cue" ./build.sh && /usr/bin/python3 -m unittest -v test_ddp
-                                                   (+ the stock executables and both discs mkddp.py makes; DDP_LIB:
-                                                   the boot files, else a stand-in lib for the layout)
+                                                   (+ the stock executables and both discs mkddp.py makes)
   /usr/bin/python3 prove_fail.py                   (every mutation must fail its case)
 
 host_test.c is built from ddp_logic.h and ../common/lsnet.h with the host cc and fed one script per case. The record
@@ -32,7 +31,6 @@ import sbhelper as sb  # noqa: E402
 
 W = 2
 CUE = os.environ.get("DDP_CUE")
-LIB = os.environ.get("DDP_LIB")
 
 
 def sgl_update(old, new):
@@ -360,23 +358,8 @@ class Disc(unittest.TestCase):
         import mkddp
         cls.mkdisc, cls.mk = mkdisc, mkddp
         cls.out = Path(tempfile.mkdtemp(prefix="ddp-disc-"))
-        lib = LIB
-        if not lib:
-            lib = cls.out / "lib"
-            lib.mkdir()
-            r = random.Random(1)
-            for f in ("LOADER.BIN", "FLD_KNL.BIN", "XBLIBUS.BIN", "XBAND.BIN", "DRAMDB.BIN", "XBAND.DAT"):
-                (lib / f).write_bytes(bytes(r.randrange(256) for _ in range(9000)))
-            (lib / "GAMEINFO.BIN").write_bytes(bytes(256))
-            (lib / "XBMAP.BIN").write_bytes(b"XBMP" + bytes(64))
-        saved = dict(mkddp.LIB_MD5)
-        if not LIB:
-            mkddp.LIB_MD5.clear()
-        try:
-            for name, extra in (("FULL", ["--lib", str(lib)]), ("PLAIN", ["--plain"])):
-                mkddp.main([CUE, str(cls.out / name), "--name", name] + extra)
-        finally:
-            mkddp.LIB_MD5.update(saved)
+        for name, extra in (("FULL", []), ("PLAIN", ["--plain"])):
+            mkddp.main([CUE, str(cls.out / name), "--name", name] + extra)
         cls.src = mkdisc.Track(Path(CUE).parent / mkdisc.parse_cue(Path(CUE))[0])
         cls.full = mkdisc.Track(cls.out / "FULL" / "FULL (Track 01).bin")
         cls.plain = mkdisc.Track(cls.out / "PLAIN" / "PLAIN (Track 01).bin")
@@ -463,7 +446,7 @@ class Disc(unittest.TestCase):
         root = self.root(self.full)
         names = [r[1] for r in self.mkdisc.records(self.full, *root)]
         self.assertEqual(names[:3], [".", "..", "0"])
-        self.assertEqual(sorted(names[3:]), sorted(["DD", "DDINFO", "DDIP.BIN", "FLD_KNL.BIN", "XBAND", "XBMAP.BIN"]))
+        self.assertEqual(sorted(names[3:]), sorted(["DD", "DDIP.BIN", "AETHER", "AETHER.DSC"]))   # our boot chain's
         dd = self.mkdisc.find(self.full, *root, "DD")
         self.assertEqual((dd[2], dd[3]), self.root(self.src))
         dots = list(self.mkdisc.records(self.full, dd[2], dd[3]))[:4]

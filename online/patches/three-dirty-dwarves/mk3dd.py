@@ -52,7 +52,6 @@ POSTGAP = 150
 GAME_DIR, INFO_DIR, IP_NAME = "TDD", "GAMEINFO", "TDDIP.BIN"
 GAME_ID = 0x00010004                                # val12's GAMEINFO
 TITLE = b"THREE DIRTY DWARVES"
-LIB_MD5 = {"LOADER.BIN": "24302e3f9f63a0dcf94ac76704d980e5"}
 
 # (file, pool word, retail word, new: a hook symbol, a value, or None to leave it): the user's val12 ptr_swap sites
 # (all 45 of them, each sole loader in the user's NOTES) and the sync read loop's (0x06037818, not a val12 site).
@@ -272,7 +271,7 @@ def main():
     ap.add_argument("cue", help="the retail disc's .cue (Redump)")
     ap.add_argument("outdir")
     ap.add_argument("--hook", default=str(HERE / "build" / "hook.bin"), help="the hook (hook.sym beside it)")
-    front.args(ap, None)
+    front.args(ap)
     ap.add_argument("--name", default="SBTDD3")
     a = ap.parse_args()
 
@@ -307,7 +306,7 @@ def main():
     kip = tdd_ip(sysip, text2, sym)
     boot = system_ip(sysip)
 
-    blobs = front.blobs(a, LIB_MD5)
+    blobs = front.blobs(a)
     xbmap = bytearray(68)
     xbmap[0:4] = blobs["XBMAP.BIN"][0:4]
     for k, s in enumerate((GAME_DIR, INFO_DIR, "GAMEINFO.BIN")):

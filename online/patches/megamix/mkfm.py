@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build a copy of Fighters Megamix (USA) laid out as an online disc, with the network pad hook.
 
-  mkfm.py SRC.cue OUTDIR [--hook build/hook.bin] [--name SBMEGA] [--lib DIR] [--plain]
+  mkfm.py SRC.cue OUTDIR [--hook build/hook.bin] [--name SBMEGA] [--plain]
 
 The layout is the one mkgh.py builds for Guardian Heroes: root `0` = LOADER.BIN (the
 IP's first read and its jmp literal 0xE28 now 0x00280000), XBMAP.BIN, FLD_KNL.BIN, FMIP.BIN (the game's IP, its
@@ -27,7 +27,7 @@ sys.path.insert(0, str(HERE.parent / "guardian-heroes"))
 sys.path.insert(0, str(HERE.parent / "common"))
 from mkdisc import SECTOR, USER, Track, find, link_or_copy, mode1_sector, parse_cue, records  # noqa: E402
 from mkbomb import rewrite_file, symbols  # noqa: E402
-from mkgh import LIB, LIB_MD5, dir_record, iso_key, path_table  # noqa: E402
+from mkgh import dir_record, iso_key, path_table  # noqa: E402
 import onlinesave  # noqa: E402
 import front  # noqa: E402
 
@@ -86,7 +86,7 @@ def main():
     ap.add_argument("outdir")
     ap.add_argument("--hook", default=str(HERE / "build" / "hook.bin"))
     ap.add_argument("--name", default="SBMEGA")
-    front.args(ap, LIB)
+    front.args(ap)
     ap.add_argument("--plain", action="store_true", help="stock boot with the hook, no XBAND layout")
     a = ap.parse_args()
 
@@ -151,7 +151,7 @@ def main():
                                                                                     sym["_hook_boot"]))
         return
 
-    blobs = front.blobs(a, LIB_MD5)
+    blobs = front.blobs(a)
     xbmap = bytearray(68)
     for k, s in enumerate((GAME_DIR, INFO_DIR, "GAMEINFO.BIN")):
         xbmap[4 + 16 * k:4 + 16 * k + len(s)] = s.encode()

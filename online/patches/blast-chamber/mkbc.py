@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build a copy of Blast Chamber (USA) laid out as an online disc, with the lockstep hook.
 
-  mkbc.py SRC.cue OUTDIR [--hook build/hook.bin] [--name SBBLAST] [--lib DIR] [--plain]
+  mkbc.py SRC.cue OUTDIR [--hook build/hook.bin] [--name SBBLAST] [--plain]
 
 mkfm.py's layout on the retail Track 01: a new root, appended, holds `0` = LOADER.BIN
 (the IP's first read and its jsr literal now 0x00280000), BC/, BCINFO/{GAMEINFO.BIN, XBLIBNET.BIN}, BCIP.BIN (the game's IP, 0x2000 bytes,
@@ -25,7 +25,7 @@ sys.path.insert(0, str(HERE.parent / "bomberman"))
 sys.path.insert(0, str(HERE.parent / "guardian-heroes"))
 from mkdisc import SECTOR, USER, Track, find, link_or_copy, mode1_sector, parse_cue, records  # noqa: E402
 from mkbomb import rewrite_file, symbols  # noqa: E402
-from mkgh import LIB, LIB_MD5, dir_record, iso_key, path_table  # noqa: E402
+from mkgh import dir_record, iso_key, path_table  # noqa: E402
 import front  # noqa: E402
 
 IP_BASE = 0x06002000
@@ -131,7 +131,7 @@ def main():
     ap.add_argument("outdir")
     ap.add_argument("--hook", default=str(HERE / "build" / "hook.bin"))
     ap.add_argument("--name", default="SBBLAST")
-    front.args(ap, LIB)
+    front.args(ap)
     ap.add_argument("--plain", action="store_true", help="stock boot with the hook, no XBAND layout")
     a = ap.parse_args()
 
@@ -203,7 +203,7 @@ def main():
         print("track01      md5 %s" % hashlib.md5(t1.data).hexdigest())
         return
 
-    blobs = front.blobs(a, LIB_MD5)
+    blobs = front.blobs(a)
     xbmap = bytearray(68)
     xbmap[0:4] = blobs["XBMAP.BIN"][0:4]
     for k, s in enumerate((GAME_DIR, INFO_DIR, "GAMEINFO.BIN")):

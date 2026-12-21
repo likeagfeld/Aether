@@ -262,7 +262,7 @@ class OnlineSwitch(unittest.TestCase):
             got = mkonline.patch_args(name)
             self.assertFalse(any("{lib}" in g or "LOADER.BIN" in g for g in got), (name, got))
             if name != "SBWC2":
-                self.assertEqual(got, ["--own-boot", "--loader", mkonline.LOADER], name)
+                self.assertEqual(got, ["--loader", mkonline.LOADER], name)
         self.assertEqual(mkonline.patch_args("SBWC2"), ["--rc2", str(mkonline.WC2_RC2)])
 
     def test_relay_discs_keep_their_own(self):

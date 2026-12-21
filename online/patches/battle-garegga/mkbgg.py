@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build Battle Garegga (Japan) as a lockstep disc with the co-op hook (two players, the shell's pad decode).
 
-  mkbgg.py SRC.cue OUTDIR [--hook build/hook.bin] [--name SBGAREG] [--lib DIR] [--plain]
+  mkbgg.py SRC.cue OUTDIR [--hook build/hook.bin] [--name SBGAREG] [--plain]
 
 Track 01 keeps every stock sector in place; the stock root becomes the game directory GR/ (its CG/, OMAKE/, REP/ and
 SND/ stay under it), and after the last data sector come the path tables, a one-sector root (`0` = LOADER.BIN,
@@ -27,7 +27,7 @@ sys.path.insert(0, str(HERE.parent / "common"))
 from mkdisc import SECTOR, USER, Track, find, link_or_copy, parse_cue, records  # noqa: E402
 from mkcue import mode1_sector  # noqa: E402
 from mkbomb import symbols  # noqa: E402
-from mkgh import LIB, LIB_MD5, dir_record, iso_key, path_table  # noqa: E402
+from mkgh import dir_record, iso_key, path_table  # noqa: E402
 import onlinesave  # noqa: E402
 import front  # noqa: E402
 
@@ -199,7 +199,7 @@ def main():
     ap.add_argument("outdir")
     ap.add_argument("--hook", default=str(HERE / "build" / "hook.bin"))
     ap.add_argument("--name", default="SBGAREG")
-    front.args(ap, LIB)
+    front.args(ap)
     ap.add_argument("--plain", action="store_true", help="the stock layout, the grown IP as the system IP")
     a = ap.parse_args()
 
@@ -246,7 +246,7 @@ def main():
     if a.plain:
         end = old_track
     else:
-        blobs = front.blobs(a, LIB_MD5)
+        blobs = front.blobs(a)
         xbmap = bytearray(68)
         xbmap[0:4] = blobs["XBMAP.BIN"][0:4]
         for k, s in enumerate((GAME_DIR, INFO_DIR, "GAMEINFO.BIN")):

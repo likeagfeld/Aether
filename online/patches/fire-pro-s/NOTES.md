@@ -15,7 +15,7 @@ The disc is online only.
 python3 -m unittest -v test_fps                   # the hook's logic and source rules (host cc)
 python3 prove_fail.py                             # every mutation fails its case
 python3 ../../mkonline.py SBFPS "Fire Prowrestling S - 6Men Scramble (Japan) (2M).cue" OUT --lib LIB
-FPS_CUE="...(Japan) (2M).cue" SB_XBAND_LIB=LIB python3 -m unittest -v test_mkfps
+FPS_CUE="...(Japan) (2M).cue" python3 -m unittest -v test_mkfps
 cd ../common/tests && FPS_T1=".../(Track 1).bin" python3 -m unittest -v test_vcdiff
 ```
 

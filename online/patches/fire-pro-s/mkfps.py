@@ -2,7 +2,7 @@
 """Build Fire Pro Wrestling S (Aether) from the vanilla Fire Prowrestling S - 6Men Scramble (Japan) (2M), laid out as
 an online disc, with kactusken's English translation built in.
 
-  mkfps.py SRC.cue OUTDIR [--hook build/hook.bin] [--name SBFPS] [--lib DIR] [--plain]
+  mkfps.py SRC.cue OUTDIR [--hook build/hook.bin] [--name SBFPS] [--plain]
 
 SRC is the vanilla Redump image (Track 1 md5 737e83c0..., split tracks; mkonline.py cuts a one-.bin image first) and
 nothing else. Track 1 becomes kactusken's v0.1 "(English) (Real Names) (Unlocked)" Track 1 through his xdelta
@@ -38,7 +38,7 @@ sys.path.insert(0, str(HERE.parent / "common"))
 sys.path.insert(0, str(HERE.parent / "bomberman"))
 sys.path.insert(0, str(HERE.parent / "guardian-heroes"))
 from mkdisc import SECTOR, USER, Track, find, link_or_copy, mode1_sector, parse_cue, records  # noqa: E402
-from mkgh import LIB, LIB_MD5, dir_record, iso_key, path_table  # noqa: E402
+from mkgh import dir_record, iso_key, path_table  # noqa: E402
 import front  # noqa: E402
 import vcdiff  # noqa: E402
 
@@ -323,7 +323,7 @@ def main():
     ap.add_argument("outdir")
     ap.add_argument("--hook", help="build/hook.bin (its .sym beside it); without it no hook and no code change")
     ap.add_argument("--name", default="SBFPS")
-    front.args(ap, LIB)
+    front.args(ap)
     ap.add_argument("--plain", action="store_true", help="the stock layout and boot (the hook in the system IP)")
     a = ap.parse_args()
     hook = sym = None
@@ -354,7 +354,7 @@ def main():
         print("track01      md5 %s (plain: stock layout and boot%s)" % (hashlib.md5(t1.data).hexdigest(),
                                                                        ", the hook in the system IP" if hook else ""))
         return
-    loader, fpsip, stock = layout(t1, front.blobs(a, LIB_MD5, PatchError), sysip, fpsip)
+    loader, fpsip, stock = layout(t1, front.blobs(a, PatchError), sysip, fpsip)
     t1_path = write_out(t1, src_cue, files, out, a.name)
     front.finish(a, t1_path)
 

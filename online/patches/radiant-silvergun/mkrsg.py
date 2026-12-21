@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build a copy of Radiant Silvergun (Japan) laid out for the switchboard's online boot, with the network pad hook.
 
-  mkrsg.py SRC.cue OUTDIR [--hook build/hook.bin] [--name SBRSG] [--lib DIR] [--plain]
+  mkrsg.py SRC.cue OUTDIR [--hook build/hook.bin] [--name SBRSG] [--plain]
 
 The layout is mkdh.py's (the online layout): root `0` = LOADER.BIN (the system IP's first read and its jmp
 literal 0xE30 now 0x00280000), XBMAP.BIN, FLD_KNL.BIN, RSIP.BIN, RSGINFO/{GAMEINFO.BIN, XBLIBNET.BIN}, the library's
@@ -28,7 +28,7 @@ sys.path.insert(0, str(HERE.parent / "guardian-heroes"))
 sys.path.insert(0, str(HERE.parent / "common"))
 from mkdisc import SECTOR, USER, Track, find, link_or_copy, mode1_sector, parse_cue, records  # noqa: E402
 from mkbomb import symbols  # noqa: E402
-from mkgh import LIB, LIB_MD5, dir_record, iso_key, path_table  # noqa: E402
+from mkgh import dir_record, iso_key, path_table  # noqa: E402
 import onlinesave  # noqa: E402
 import front  # noqa: E402
 
@@ -71,7 +71,7 @@ def main():
     ap.add_argument("outdir")
     ap.add_argument("--hook", default=str(HERE / "build" / "hook.bin"))
     ap.add_argument("--name", default="SBRSG")
-    front.args(ap, LIB)
+    front.args(ap)
     ap.add_argument("--plain", action="store_true", help="stock boot with the hook as the system IP")
     a = ap.parse_args()
 
@@ -153,7 +153,7 @@ def main():
             len(hook), IP_BASE + HOOK_OFF, sym["_hook_entry"], FLD_TEMP))
         return
 
-    blobs = front.blobs(a, LIB_MD5)
+    blobs = front.blobs(a)
     xbmap = bytearray(68)
     for k, s in enumerate((GAME_DIR, INFO_DIR, "GAMEINFO.BIN")):
         xbmap[4 + 16 * k:4 + 16 * k + len(s)] = s.encode()

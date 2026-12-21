@@ -1286,7 +1286,7 @@ stated; "the A/B" is gate 2 below (Mission 1, three rounds).
 
 ## Tests (this run)
 
-- `test_br.py` + `test_br_logic.py`: **52 tests, OK** (BR_CUE = the clean copy, BR_LIB = the boot library; run in
+- `test_br.py` + `test_br_logic.py`: **52 tests, OK** (BR_CUE = the clean copy; run in
   the py312cc container, which has the host cc). This session added: the death hook, the team step and pool, near
   either camera, seen from either camera, the area window's P1 copy, a cell outside the map is a wall, the talking
   model's clock, no PC-relative load in a branch's delay slot (a scan of hook.lst: the line-of-sight thunk's hang at

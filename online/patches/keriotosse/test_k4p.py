@@ -704,11 +704,11 @@ class Online(unittest.TestCase):
         src = (REPO / "tools" / "mkonline.py").read_text()
         e = src.split('"SBKER4": Game(', 1)[1].split('\n    "', 1)[0]
         self.assertIn('"%s"' % RETAIL_MD5, e)
-        self.assertIn('("keriotosse/mkker4.py", "ker4", ["--lib", "{lib}"])', e)
+        self.assertIn('("keriotosse/mkker4.py", "ker4", [])', e)
         self.assertIn('"--mailbox", "060F3BFC"', e)
         self.assertNotIn("K10a", e)
         self.assertIn("None),", e)              # in the release (retail)
-        self.assertIn('"SBKER4": "C1D6678E"', src.split("MATCH_IDS = {", 1)[1].split("}", 1)[0])
+        self.assertIn('"SBKER4": "CBA4B7E8"', src.split("MATCH_IDS = {", 1)[1].split("}", 1)[0])
 
 
 @unittest.skipUnless(DISC and CUE and (BUILD / "hook.sym").exists(),

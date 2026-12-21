@@ -29,7 +29,7 @@ during play either block or are consumed by blocking reads. The caveats:
 ```sh
 ./build.sh                                                            # build/hook.bin (HARNESS=1: build-harness/)
 /usr/bin/python3 -m unittest -v test_gf && /usr/bin/python3 prove_fail.py            # host cc only
-GF_CUE="SRC.cue" GF_LIB=<the boot files> /usr/bin/python3 -m unittest -v test_gf  # + the executables, both discs
+GF_CUE="SRC.cue" /usr/bin/python3 -m unittest -v test_gf  # + the executables, both discs
 HARNESS=1 ./build.sh && GF_CUE="SRC.cue" /usr/bin/python3 -m unittest -v test_hook   # rig/lsharness.py (Beetle)
 /usr/bin/python3 -I mkgf.py "SRC.cue" OUT --name SBGFORCE --lib DIR   # lockstep layout + hook, untouched audio
 /usr/bin/python3 -I ../../mkdisc.py OUT/SBGFORCE.cue SB --dial '#199#' --wait '#099#' --mailbox 06003FFC \
