@@ -5,9 +5,12 @@ oldbytes flags as an old network file in the retail source (a run of the old fil
 written_old_files() compares a retail Track 01 with the built one over every "old" run oldbytes finds in the retail
 image (run level: retail programs link the same SDK code, so a file is never judged whole): a run whose bytes changed
 is written, unless its file moved (to another place, or under a folder by its name, as a patch step's game folder
-holds the retail root files) and the run is unchanged at the same place in it. ALLOWED names the discs
-that still break the rule while their re-port is in progress; it is emptied as each lands. With AETHER_SOURCES and
-AETHER_OLD_FILES (never committed) every feed disc is checked (slow)."""
+holds the retail root files) and the run is unchanged at the same place in it. It also checks by NAME: the retail
+tree's old network files (oldnet.old_network_paths: the old description, the files it names, the front-end folder,
+oldnet.EXTRA) may not change, whatever their bytes match; and every RAM site a hook writes (oldnet.ram_sites) may not
+land in such a file or in an old run. oldnet.EXCEPTIONS is the one list of discs allowed to break the rule. With
+AETHER_SOURCES and AETHER_OLD_FILES (never committed) every feed disc is checked (slow); AETHER_GATE=1 (the release
+gate) makes their absence a failure, not a skip."""
 import json
 import os
 import sys
@@ -21,14 +24,10 @@ sys.path.insert(0, str(HERE))
 import oldbytes  # noqa: E402
 import mkonline  # noqa: E402
 from test_no_added_old_bytes import OLD_NAMES  # noqa: E402
+import oldnet  # noqa: E402
 
-# discs built on a retail disc's old network code (2026-12-21): each is re-ported on its offline mode, then removed here
-ALLOWED = {
-    "SBWC2": "built on the user's own build whose glue rides in the game's old library segment; WarCraft II has no local "
-             "multiplayer mode to re-port onto: the user decides",
-    "SBBOMB": "the hook is appended to Hudson's old network library (H2HLIBUS.BIN), whose init the game still calls: "
-              "needs its own re-port (reported 2026-12-21)",
-}
+ALLOWED = oldnet.EXCEPTIONS             # the one list (relay discs named, WarCraft II, Saturn Bomberman pending)
+GAME_OF = {g.patch[0].split("/")[0]: d for d, g in mkonline.GAMES.items() if g.patch}
 
 
 def old_runs(stream, refs, idx, runtime):
@@ -139,29 +138,87 @@ class Gate(unittest.TestCase):
     def test_the_allow_list_only_names_feed_discs(self):
         self.assertLessEqual(set(ALLOWED), set(mkonline.GAMES))
 
+    def test_one_list_names_every_relay_disc_and_the_kept_patches(self):
+        relay = {d for d, g in mkonline.GAMES.items() if "--mailbox" not in g.args}
+        self.assertLessEqual(relay, set(ALLOWED))
+        self.assertLessEqual(set(oldnet.KEPT_PATCHES), relay)
+        import mkaether
+        self.assertIs(mkaether.KEPT, oldnet.KEPT_PATCHES)
+        self.assertNotIn("SBKER4", ALLOWED)
+        self.assertNotIn("SBTDD3", ALLOWED)
 
-@unittest.skipUnless(os.environ.get("AETHER_SOURCES") and os.environ.get("AETHER_OLD_FILES"),
-                     "AETHER_SOURCES and AETHER_OLD_FILES: the retail images and the old files to compare with")
+    def test_a_named_old_network_file_is_checked_whatever_its_bytes(self):
+        """Another publisher's library shares no bytes with the US kit's: it is found by its path in the retail tree."""
+        files = [(19 * 2048, 20 * 2048, "/GAME.BIN"), (21 * 2048, 22 * 2048, "/XBAND/H2HLIBUS.BIN"),
+                 (22 * 2048, 22 * 2048 + 68, "/XBMAP.BIN")]
+        named = oldnet.old_network_paths(files, "SBBOMB")
+        self.assertEqual(named, {"/XBAND/H2HLIBUS.BIN", "/XBMAP.BIN"})
+        src = bytes(range(256)) * 8 * 24
+        built = bytearray(src)
+        self.assertEqual(oldnet.written_named(src, bytes(built), files, files, named), [])
+        built[21 * 2048 + 10:21 * 2048 + 14] = b"HOOK"                 # a hook appended into the library
+        self.assertEqual(oldnet.written_named(src, bytes(built), files, files, named),
+                         [("/XBAND/H2HLIBUS.BIN", "bytes changed")])
+        self.assertEqual(oldnet.written_named(src, bytes(built), files, files[:1], named), [])   # dropped: unused
+
+    def test_a_ram_site_in_an_old_network_file_or_run_fails(self):
+        files = [(19 * 2048, 21 * 2048, "/GAME.BIN"), (21 * 2048, 22 * 2048, "/XBAND/LIB.BIN")]
+        named = {"/XBAND/LIB.BIN"}
+        runs = [(19 * 2048 + 1000, 19 * 2048 + 1100)]
+        site = lambda f, a: [("g", f, 0x06010000, a, 4)]
+        self.assertEqual(oldnet.site_violations(site("GAME.BIN", 0x06010010), b"", files, named, runs), [])
+        self.assertEqual(oldnet.site_violations(site("GAME.BIN", 0x06010000 + 1040), b"", files, named, runs),
+                         [("GAME.BIN", 0x06010000 + 1040, "in an old network run")])
+        self.assertEqual(oldnet.site_violations(site("LIB.BIN", 0x06010010), b"", files, named, runs),
+                         [("LIB.BIN", 0x06010010, "in an old network file")])
+
+    def test_every_hook_site_table_has_a_load_address(self):
+        sites = oldnet.ram_sites()
+        self.assertGreater(len(sites), 50)                           # Keriotosse's and Three Dirty Dwarves' tables
+        self.assertEqual([s for s in sites if s[2] is None], [])
+
+
+def need_sources(case):
+    """The whole-feed check needs the retail images and the old files: skipped without them, failed in the gate run."""
+    if not (os.environ.get("AETHER_SOURCES") and os.environ.get("AETHER_OLD_FILES")):
+        if os.environ.get("AETHER_GATE"):
+            case.fail("AETHER_GATE: AETHER_SOURCES and AETHER_OLD_FILES are needed")
+        case.skipTest("AETHER_SOURCES and AETHER_OLD_FILES: the retail images and the old files to compare with")
+
+
+def check_disc(e, cue, refs, idx, runtime, sites):
+    """Gate 3's findings for one feed disc: runs, named files, RAM sites."""
+    t1 = Path(cue).parent / mkonline.cue_sheet(Path(cue))[1][0]["name"]
+    src = oldbytes.streams(str(t1))[0][1]
+    with tempfile.TemporaryDirectory() as t:
+        out = Path(t, "t1.bin")
+        out.write_bytes(oldbytes.bps_apply(t1.read_bytes(), (ONLINE / "aether" / e["target"]["bps"]).read_bytes()))
+        built = oldbytes.streams(str(out))[0][1]
+    sf, bf = oldbytes.iso_files(src), oldbytes.iso_files(built)
+    named = oldnet.old_network_paths(sf, e["disc"])
+    found = written_old_files(src, built, refs, idx, runtime) + oldnet.written_named(src, built, sf, bf, named)
+    mine = [s for s in sites if GAME_OF.get(s[0]) == e["disc"]]
+    found += oldnet.site_violations(mine, src, sf, named, old_runs(src, refs, idx, runtime))
+    return found
+
+
 class EveryFeedDisc(unittest.TestCase):
     def test_no_feed_disc_writes_an_old_network_file(self):
+        need_sources(self)
         sources = json.loads(Path(os.environ["AETHER_SOURCES"]).read_text())
         refs = {n: (Path(os.environ["AETHER_OLD_FILES"]) / n).read_bytes() for n in OLD_NAMES}
         idx = oldbytes.index_refs(refs)
         runtime = [Path(p).read_bytes() for p in os.environ.get("AETHER_RUNTIME", "").split(os.pathsep) if p]
-        bad = {}
+        sites = oldnet.ram_sites()
+        bad, done = {}, 0
         for e in json.loads((ONLINE / "aether" / "games.json").read_text())["games"]:
-            cue = sources.get(e["disc"])
-            if not cue:
+            if e["disc"] not in sources:
                 continue
-            t1 = Path(cue).parent / mkonline.cue_sheet(Path(cue))[1][0]["name"]
-            src = oldbytes.streams(str(t1))[0][1]
-            with tempfile.TemporaryDirectory() as t:
-                out = Path(t, "t1.bin")
-                out.write_bytes(oldbytes.bps_apply(t1.read_bytes(), (ONLINE / "aether" / e["target"]["bps"]).read_bytes()))
-                built = oldbytes.streams(str(out))[0][1]
-            w = written_old_files(src, built, refs, idx, runtime)
+            w = check_disc(e, sources[e["disc"]], refs, idx, runtime, sites)
             if w:
                 bad[e["disc"]] = w
+            done += 1
+        self.assertGreater(done, 0)
         self.assertEqual({d: w for d, w in bad.items() if d not in ALLOWED}, {})
 
 

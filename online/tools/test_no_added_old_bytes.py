@@ -135,10 +135,12 @@ class Rule(unittest.TestCase):
             self.assertEqual(violations(res, retail_paths(pc)), [])
 
 
-@unittest.skipUnless(os.environ.get("AETHER_SOURCES") and os.environ.get("AETHER_OLD_FILES"),
-                     "AETHER_SOURCES and AETHER_OLD_FILES: the retail images and the old files to compare with")
 class EveryFeedDisc(unittest.TestCase):
     def test_no_feed_disc_gains_old_bytes(self):
+        if not (os.environ.get("AETHER_SOURCES") and os.environ.get("AETHER_OLD_FILES")):
+            if os.environ.get("AETHER_GATE"):           # the release gate: never a silent skip
+                self.fail("AETHER_GATE: AETHER_SOURCES and AETHER_OLD_FILES are needed")
+            self.skipTest("AETHER_SOURCES and AETHER_OLD_FILES: the retail images and the old files to compare with")
         sources = json.loads(Path(os.environ["AETHER_SOURCES"]).read_text())
         refs = {n: (Path(os.environ["AETHER_OLD_FILES"]) / n).read_bytes() for n in OLD_NAMES}
         idx = oldbytes.index_refs(refs)

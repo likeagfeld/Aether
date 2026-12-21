@@ -834,11 +834,9 @@ def check(feed=None, patches=None, games=None, compat=None, ready_set=AETHER_REA
 FINGERPRINTS = os.path.join(HERE, "fingerprints.json")
 FP_WINDOW, FP_STRIDE, FP_DISTINCT, FP_LONG = 32, 16, 6, 64
 REPORT_ONLY = frozenset()       # games.json methods reported, not failed (none since the remake onto our boot chain)
-# relay patches kept as published (user, 2026-12-18): reported, not failed, only while the feed's patch is this one
-KEPT = {"SBDAY": "41ed7b1232e86a0eb98a73580edc38232417a9ce1a83cc766d4434fe23f94cb4",
-        "SBDEC": "1410b2430f17002a3fd603163027f1828fe2248b139698ddb4403629e5d6e4dd",
-        "SBRALJ": "2587b69534c9fa86739762c468e715b3bb4d672544d0006d44e07f01148f528b",
-        "SBVFR": "7faacdb1c333fbc478b8b3ecff8e6545c0fbb58994384484229347efec2281e2"}
+# relay patches kept as published (user, 2026-12-18): reported, not failed, only while the feed's patch is this one; the
+# one exception list is oldnet.py's
+from oldnet import KEPT_PATCHES as KEPT  # noqa: E402
 
 
 def _fpkey(w) -> bytes:
