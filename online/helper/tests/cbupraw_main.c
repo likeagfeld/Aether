@@ -1,9 +1,32 @@
 /* Host build of bupraw.c for test_bupraw.py: reads a 32 KB logical image from stdin, prints the save as hex.
- * Args: NAME [MAX [DEFAULT_HEX]]: with DEFAULT_HEX, what bupraw_share offers a session instead. */
+ * Args: NAME [MAX [DEFAULT_HEX]]: with DEFAULT_HEX, what bupraw_share offers a session instead.
+ * Args: --session NAME MAX GOT OWN [SAVE_HEX]: the save's length (GOT -1: none), then bupraw_block's block written
+ * over an earlier session's (a 16-byte save, own). */
 #include <stdio.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
 #include "bupraw.h"
+
+static int session(char** a, int argc)
+{
+    static uint8_t save[16384], block[16384 + 64];
+    int max = atoi(a[1]), got = atoi(a[2]), own = atoi(a[3]), k = 0;
+    for (const char* h = argc > 4 ? a[4] : ""; h[0] && h[1] && k < (int)sizeof(save); h += 2) {
+        unsigned v;
+        if (sscanf(h, "%2x", &v) != 1) return 2;
+        save[k++] = (uint8_t)v;
+    }
+    memset(block, 0xEE, sizeof(block));
+    memcpy(block, "SAV1\0\x10\0\1", 8);
+    int n = got < 0 ? 0 : got;
+    (void)max;
+    int len = bupraw_block(block, save, n, own);
+    printf("%d ", n);
+    for (int i = 0; i < len; i++) printf("%02x", block[i]);
+    printf("\n");
+    return 0;
+}
 
 static uint8_t img[32768];
 static uint8_t rd(uint32_t i) { return img[i % sizeof(img)]; }
@@ -11,6 +34,7 @@ static uint8_t rd(uint32_t i) { return img[i % sizeof(img)]; }
 int main(int argc, char** argv)
 {
     static uint8_t out[8192];
+    if (argc > 5 && !strcmp(argv[1], "--session")) return session(argv + 2, argc - 2);
     if (fread(img, 1, sizeof(img), stdin) != sizeof(img)) return 2;
     static uint8_t def[8192];
     int max = argc > 2 ? atoi(argv[2]) : (int)sizeof(out), deflen = 0;

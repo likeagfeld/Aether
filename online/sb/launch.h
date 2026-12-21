@@ -50,8 +50,8 @@ typedef struct {
     uint32_t    mailbox;                       /* lockstep: seed here, session_seed at mailbox - 4 */
     uint32_t    session_seed;
     uint32_t    save_addr;                     /* lockstep: the shared save block for the hook (0: none) */
-    const uint8_t* save;                       /* BupDir then data; NULL: this session has no shared save */
-    int         save_len;
+    const uint8_t* save;                       /* BupDir then data */
+    int         save_len;                      /* 0: this session has no shared save */
     bool        save_own;                      /* the save is this console's own: the host's, which its game writes */
 } launch_t;
 

@@ -17,6 +17,55 @@ import test_lobby
 HERE = os.path.dirname(os.path.abspath(__file__))
 SB = test_lobby.SB
 sb = test_lobby.sb
+NAME, MAX = "GAREGGA_ON", 0x14D0
+STALE = b"SAV1" + struct.pack(">HH", 16, 1)     # cbupraw_main.c's earlier session: a 16-byte save, own
+
+
+def save(name=b"GAREGGA_ON", data=b"\x5a" * 200, size=None):
+    return (name.ljust(12, b"\0") + b"comment".ljust(11, b"\0") + b"\1" + struct.pack(">II", 0x01785B03,
+            len(data) if size is None else size) + bytes(4) + data)
+
+
+class Session(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cc = shutil.which("cc")
+        if not cc:
+            raise unittest.SkipTest("no host cc")
+        cls.tmp = tempfile.mkdtemp()
+        cls.exe = os.path.join(cls.tmp, "bupraw")
+        subprocess.check_call([cc, "-std=c99", "-Wall", "-Werror", "-I", SB, "-o", cls.exe,
+                               os.path.join(HERE, "cbupraw_main.c"),
+                               os.environ.get("BUPRAW_UNDER_TEST") or os.path.join(SB, "bupraw.c")])
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def take(self, blob, got=None, own=0, name=NAME, cap=36 + MAX):
+        """(the save's length, the block the hook finds) for a save of got bytes (-1: the helper had none)."""
+        got = len(blob) if got is None else got
+        out = subprocess.run([self.exe, "--session", name, str(cap), str(got), str(own), blob.hex()],
+                             stdout=subprocess.PIPE, check=True).stdout.split()
+        return int(out[0]), bytes.fromhex(out[1].decode())
+
+    def none(self, own=0):
+        return (0, b"SAV1" + struct.pack(">HH", 0, own))
+
+    def test_the_hosts_save_is_staged_whole(self):
+        s = save()
+        self.assertEqual(self.take(s), (len(s), b"SAV1" + struct.pack(">HH", 200, 0) + s))
+        self.assertEqual(self.take(s, own=1), (len(s), b"SAV1" + struct.pack(">HH", 200, 1) + s))
+        full = save(data=b"\x33" * MAX)
+        self.assertEqual(self.take(full)[0], 36 + MAX)
+
+    def test_no_save_still_arms_the_hook_and_an_earlier_block_is_gone(self):
+        """S6: with no block the hook's backup RAM calls are the console's own; an earlier session's stays armed."""
+        self.assertEqual(self.take(b"", got=-1), self.none())
+        self.assertNotEqual(self.take(b"", got=-1)[1][:8], STALE)
+        self.assertEqual(self.take(b"", got=0, own=1), self.none(own=1))      # a host with none still writes its own
+        self.assertEqual(self.take(save(data=b""))[1], self.none()[1])        # a BupDir alone: no file
+
 
 class Pieces(unittest.TestCase):
     """sbc_save_get against SAVE frames of our own making."""

@@ -34,6 +34,7 @@ void launch_record(const launch_t* p, uint8_t rec[REC_SIZE], uint32_t redial_add
 
 #ifndef LAUNCH_HOST
 #include "cdread.h"
+#include "bupraw.h"
 #include "igrkeep.h"
 
 #define U8(a)  (*(volatile uint8_t*)(a))
@@ -120,13 +121,8 @@ void launch_game(const launch_t* p)
     if (p->lockstep) {                      /* after the IP: a mailbox may sit in its tail */
         U32(p->mailbox) = p->seed;
         U32(p->mailbox - 4) = p->session_seed;
-        if (p->save_addr && p->save) {      /* the hook's layout: magic, data length, own, BupDir, data */
-            int n = p->save_len > 36 ? p->save_len - 36 : 0;
-            U32(p->save_addr) = 0x53415631u;
-            U16(p->save_addr + 4) = (uint16_t)n;
-            U16(p->save_addr + 6) = p->save_own;
-            memcpy((void*)(p->save_addr + 8), p->save, (size_t)(n ? p->save_len : 0));
-        }
+        /* always: with no block the hook's backup RAM calls would be the console's own */
+        if (p->save_addr) (void)bupraw_block((uint8_t*)p->save_addr, p->save, p->save_len, p->save_own);
     }
     memcpy((void*)BIOS_IP_COPY, (const void*)IP_ADDR, 0x100);
     memcpy((void*)BIOS_IP_PARAMS, (const void*)(IP_ADDR + 0xE0), 0x20);

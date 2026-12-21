@@ -17,6 +17,10 @@ int bupraw_find(uint8_t (*rd)(uint32_t i), const char* name, uint8_t* out, int m
  * deflen bytes), copied to save. Returns the length, 0 for none. */
 int bupraw_share(uint8_t* save, int n, int max, const uint8_t* def, int deflen);
 
+/* The hook's block for a session (lssave.h's struct ls_save) at out: always the magic, then the data length, own,
+ * and the save's n bytes (0: none). Returns its length. */
+int bupraw_block(uint8_t* out, const uint8_t* save, int n, int own);
+
 /* The internal backup RAM at 0x00180000. */
 uint8_t bupraw_internal(uint32_t i);
 

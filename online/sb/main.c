@@ -65,7 +65,7 @@ static char     g_save_name[12];
 static uint32_t g_save_addr;
 static uint16_t g_save_max;
 static uint8_t  g_save[BUPRAW_DIR + 0x3000];      /* Virtua Fighter 2's is 0x2CA8 (helper SAVE_MAX) */
-static int      g_save_len = -1;
+static int      g_save_len;
 static bool     g_save_own;
 static const uint8_t* g_save_def;
 static int      g_save_deflen;
@@ -531,9 +531,9 @@ static void launch(bool master, const char* number, uint32_t seed, const char* p
         .mailbox = g_mailbox,
         .session_seed = g_session_seed,
         .save_addr = g_save_addr,
-        .save = g_save_len >= 0 ? g_save : 0,
+        .save = g_save,
         .save_len = g_save_len,
-        .save_own = g_save_len >= 0 && g_save_own,
+        .save_own = g_save_own,
     };
     if (online && saturn_io_handover() != SATURN_IO_OK) { set_result("The handover failed", 0); return; }
     screen_off();
@@ -777,9 +777,11 @@ static bool to_satiator(void)
 static void helper_start(const sb_start_t* s)
 {
     const char* why = 0;
-    g_save_len = -1;
+    g_save_len = 0;
+    g_save_own = false;
     if (s->game == P->match_id && s->master == SB_LOCKSTEP && g_save_addr && (sbc_helper_caps & SB_CAP_SAVE))
         g_save_len = sbc_save_get(g_save, BUPRAW_DIR + g_save_max, &g_save_own);
+    if (g_save_len < 0) g_save_len = 0;
     if (s->game != P->match_id) why = "another game";
     else if (!sbc_go(s->idx, s->game)) why = sbc_error == SB_E_NO_MATCH ? "it was cancelled" : "no answer";
     else if (s->master == SB_LOCKSTEP) {

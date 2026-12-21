@@ -83,3 +83,15 @@ int bupraw_share(uint8_t* save, int n, int max, const uint8_t* def, int deflen)
     memcpy(save, def, (size_t)deflen);
     return deflen;
 }
+
+int bupraw_block(uint8_t* out, const uint8_t* save, int n, int own)
+{
+    int data = n > BUPRAW_DIR ? n - BUPRAW_DIR : 0;
+
+    memcpy(out, "SAV1", 4);
+    out[4] = (uint8_t)(data >> 8); out[5] = (uint8_t)data;
+    out[6] = 0; out[7] = own != 0;
+    if (!data) return 8;
+    memcpy(out + 8, save, (size_t)n);
+    return 8 + n;
+}
