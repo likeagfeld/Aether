@@ -2,8 +2,9 @@
 as patch space a retail disc's old network program, library or kernel. Gate 3: no feed patch writes into a file that
 oldbytes flags as an old network file in the retail source (a run of the old files' bytes, kind "old").
 
-written_old_files() compares a retail Track 01 with the built one over every file oldbytes flags in the retail image,
-by the file's path: a flagged file whose bytes (or extent) changed, or that moved, is written. ALLOWED names the discs
+written_old_files() compares a retail Track 01 with the built one over every "old" run oldbytes finds in the retail
+image (run level: retail programs link the same SDK code, so a file is never judged whole): a run whose bytes changed
+is written, unless its file moved and the run is unchanged in the file's new place. ALLOWED names the discs
 that still break the rule while their re-port is in progress; it is emptied as each lands. With AETHER_SOURCES and
 AETHER_OLD_FILES (never committed) every feed disc is checked (slow)."""
 import json
@@ -30,32 +31,36 @@ ALLOWED = {
 }
 
 
-def old_files(stream, refs, idx, runtime):
-    """{path: (start, end)} of the files in a user-data stream holding an "old" run of the old files."""
-    files = oldbytes.iso_files(stream)
-    out = {}
-    for ds, ref, rs, n in oldbytes.find_runs(stream, refs, idx):
-        if oldbytes.classify(stream[ds:ds + n], runtime) != "old":
-            continue
-        for s, e, p in files:
-            if s < ds + n and ds < e:
-                out[p.upper()] = (s, e)
+def old_runs(stream, refs, idx, runtime):
+    """[(start, end)] of the "old" runs (oldbytes) in a user-data stream, overlapping ones joined."""
+    out = []
+    for a, b in sorted((ds, ds + n) for ds, ref, rs, n in oldbytes.find_runs(stream, refs, idx)
+                       if oldbytes.classify(stream[ds:ds + n], runtime) == "old"):
+        if out and a <= out[-1][1]:
+            out[-1] = (out[-1][0], max(out[-1][1], b))
+        else:
+            out.append((a, b))
     return out
 
 
 def written_old_files(src, built, refs, idx, runtime=()):
-    """The retail image's old network files (oldbytes) that the built image changed: [(path, why)]."""
+    """The retail image's old runs (oldbytes) that the built image changed: [(path, offset, length)]. Run level: a
+    retail program that merely links the same SDK code is not written unless a write lands inside such a run. A run
+    is unchanged when its bytes are at the same place, or at the same place in its file if the file moved."""
     out = []
-    flagged = old_files(src, refs, idx, list(runtime))
-    built_files = {p.upper(): (s, e) for s, e, p in oldbytes.iso_files(built)}
-    for p, (s, e) in sorted(flagged.items()):
-        if p not in built_files:
-            continue                                        # dropped from the tree: not used, not written
-        bs, be = built_files[p]
-        if (bs, be) != (s, e):
-            out.append((p, "moved or resized"))
-        elif built[bs:be] != src[s:e]:
-            out.append((p, "bytes changed"))
+    sfiles = oldbytes.iso_files(src)
+    bfiles = {p.upper(): (s, e) for s, e, p in oldbytes.iso_files(built)}
+    for a, b in old_runs(src, refs, idx, list(runtime)):
+        if built[a:b] == src[a:b]:
+            continue
+        f = next(((s, e, p) for s, e, p in sfiles if s <= a and b <= e), None)
+        if f and f[2].upper() in bfiles:
+            bs, be = bfiles[f[2].upper()]
+            if bs + (b - f[0]) <= be and built[bs + a - f[0]:bs + b - f[0]] == src[a:b]:
+                continue
+        if f and f[2].upper() not in bfiles and not any(built[a:b]):
+            continue                                        # the file left the tree and its sectors were zeroed
+        out.append((f[2] if f else "-", a, b - a))
     return out
 
 
@@ -93,13 +98,17 @@ class Gate(unittest.TestCase):
         built = bytearray(self.src)
         built[20 * 2048 + 100:20 * 2048 + 104] = b"HOOK"
         self.assertEqual(written_old_files(bytes(self.src), bytes(built), self.refs, self.idx),
-                         [("/NET.BIN", "bytes changed")])
+                         [("/NET.BIN", 20 * 2048, 2048)])
 
-    def test_a_grown_old_file_fails(self):
-        built = self.iso([("GAME.BIN", 19, 2048), ("NET.BIN", 20, 3000)])
-        built[20 * 2048:21 * 2048] = self.ref[:2048]
-        self.assertEqual(written_old_files(bytes(self.src), bytes(built), self.refs, self.idx),
-                         [("/NET.BIN", "moved or resized")])
+    def test_a_moved_old_file_unchanged_passes_and_a_write_outside_the_runs_passes(self):
+        built = self.iso([("GAME.BIN", 19, 2048), ("NET.BIN", 21, 2048)], size=24)
+        built[21 * 2048:22 * 2048] = self.ref[:2048]                   # moved whole, bytes as they were
+        self.assertEqual(written_old_files(bytes(self.src), bytes(built), self.refs, self.idx), [])
+        src = bytearray(self.src)
+        src[20 * 2048 + 1500:20 * 2048 + 1600] = bytes(100)             # a retail file: SDK code and its own bytes
+        built = bytearray(src)
+        built[20 * 2048 + 1520:20 * 2048 + 1524] = b"HOOK"              # a write in its own bytes, not in a run
+        self.assertEqual(written_old_files(bytes(src), bytes(built), self.refs, self.idx), [])
 
     def test_the_allow_list_only_names_feed_discs(self):
         self.assertLessEqual(set(ALLOWED), set(mkonline.GAMES))
