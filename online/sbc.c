@@ -322,8 +322,9 @@ int sbc_save_get(uint8_t* out, int max)
         q[0] = (uint8_t)(off >> 8); q[1] = (uint8_t)off;
         int n = request(SB_T_SAVE_Q, q, 2, SB_T_SAVE, r, sizeof(r), 3);
         if (n < 5 || !r[0]) return -1;
+        if (off && (r[1] << 8 | r[2]) != total) return -1;
         total = r[1] << 8 | r[2];
-        if (total > max || (r[3] << 8 | r[4]) != off || (total && n == 5)) return -1;
+        if (total > max || (r[3] << 8 | r[4]) != off || (total && n == 5) || n - 5 > total - off) return -1;
         memcpy(out + off, r + 5, (size_t)(n - 5));
         off += n - 5;
     } while (off < total);

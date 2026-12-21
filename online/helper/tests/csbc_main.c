@@ -16,7 +16,8 @@
  *   step Y -> sets sbc_step (one try a call)
  *   pollall -> every page as the panel reads them: "1 POLLS N" or "0 ERR" | rows -> "N|idx:name:where|..."
  *   rgen -> "ROSTER_GEN PASS_GEN" | bytes -> "TX RX" on the UART since the last bytes | forget -> a zeroed state
- *   rpad -> "FRAME HELD" (the remote pad now) | rpad_at FRAME -> HELD | padin HEX -> sbc_pad_in(bytes), then HELD */
+ *   rpad -> "FRAME HELD" (the remote pad now) | rpad_at FRAME -> HELD | padin HEX -> sbc_pad_in(bytes), then HELD
+ *   saveget MAX -> "R OWN PAST HEX": sbc_save_get's answer, bytes it wrote past MAX, and the save */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -190,6 +191,17 @@ int main(int argc, char** argv)
             sscanf(rest, "%lu", &a);
             sbc_step = a != 0;
             printf("%d\n", sbc_step);
+        } else if (strcmp(cmd, "saveget") == 0) {
+            static uint8_t out[0x4000];
+            bool own = false;
+            int past = 0;
+            sscanf(rest, "%lu", &a);
+            memset(out, 0xEE, sizeof(out));
+            int r = sbc_save_get(out, (int)a, &own);
+            for (unsigned long i = a; i < sizeof(out); i++) past += out[i] != 0xEE;
+            printf("%d %d %d ", r, own, past);
+            for (int i = 0; i < r; i++) printf("%02x", out[i]);
+            printf("\n");
         } else if (strcmp(cmd, "rpad") == 0) {
             printf("%u %x\n", (unsigned)g_frames, sbc_remote_pad(g_frames));
         } else if (strcmp(cmd, "rpad_at") == 0) {
