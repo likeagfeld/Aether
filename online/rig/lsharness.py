@@ -1151,6 +1151,7 @@ def main():
                     "only (HARNESS hooks that hold), in the summary's held")
     ap.add_argument("--as-seat", type=int, default=0, help="the seat this console plays (Burning Rangers: 0 or 1)")
     ap.add_argument("--watch", type=lambda v: int(v, 16), help="ADDR: print the run whenever this byte changes")
+    ap.add_argument("--watch-n", type=int, default=1, help="--watch: this many bytes from ADDR")
     ap.add_argument("--watch-write", help="LO:HI (hex): every SH-2 store into [LO, HI) with its PC, from RUN_FROM on "
                     "(a Beetle core built with patches/burning-rangers/probe/beetle-watch.patch), to OUT/watch.json")
     ap.add_argument("--watch-read", help="LO:HI (hex): every SH-2 data load from [LO, HI) (a core with the read watch, "
@@ -1373,11 +1374,11 @@ def main():
             on = st["run"] >= a.rwatch_from
             h.s.core.watch_rset(ctypes.c_uint32(rlo if on else 0), ctypes.c_uint32(rhi if on else 0))
         if h.watch is not None:
-            v = h.s.peek(h.watch, 1)[0]
+            v = bytes(h.s.peek(h.watch, a.watch_n)).hex().upper()
             if v != getattr(h, "watch_v", None):
                 h.watch_v = v
-                print("watch run %d field %d: %02X" % (st["run"], h.fields, v), flush=True)
-                h.s.shot("watch%06d_%02X.png" % (st["run"], v))
+                print("watch run %d field %d: %s" % (st["run"], h.fields, v), flush=True)
+                h.s.shot("watch%06d_%s.png" % (st["run"], v))
         if st["run"] in a.state_at and st["run"] not in getattr(h, "states", set()):
             h.states = getattr(h, "states", set()) | {st["run"]}
             h.s.save("state%06d.state" % st["run"])

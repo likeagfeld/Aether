@@ -4625,8 +4625,8 @@ class EdgeSession:
                     break
 
     def _live(self, now):
-        return [s for s in self.peer_have if s != self.seat and not self.gone(s) and
-                now - self.heard.get(s, -1e9) < LS_LOST_S]
+        # a dropped seat whose helper still talks (an idled seat, experiment) is served like any other
+        return [s for s in self.peer_have if s != self.seat and now - self.heard.get(s, -1e9) < LS_LOST_S]
 
     # -- the internet leg
     def send(self, now):
@@ -4741,10 +4741,20 @@ class EdgeSession:
 
 LP_KEYS = {"right": 0x80, "left": 0x40, "down": 0x20, "up": 0x10, "start": 0x08, "a": 0x04, "c": 0x02, "b": 0x01}
 LP_PRESETS = {      # runs from lockstep's start: seat 1's way into the menu (RUN, or RUN:KEY; START by default), then the presses
-    "wh": dict(start="60", first=400, n=200, gap=60, hold=3, keys="down/up", seats="1"),
+    "wh": dict(start="60", first=400, n=200, gap=60, hold=3, keys="down/up", seats="1", until=0),
     # Bomberman: START, GAME MODE, down to BATTLE GAME, A: the presses move BOMBER STADIUM's Which Mode? cursor
     "bomb": dict(start="1300/1500:a/1700:down/1730:a", first=2400, n=200, gap=60, hold=3, keys="down/up", seats="1"),
 }
+
+
+def lp_wh_script(run, seat):
+    """Experiment: rig/lsharness.py wh_bits, every seat's way through the title, joins and events by run."""
+    if run < 400:
+        if not seat and run in (60, 61, 62, 63, 260, 261, 262, 263):
+            return 0x0800 if run < 200 else 0x0400
+        return 0x0800 if seat and run in range(330 + 8 * seat, 334 + 8 * seat) else 0
+    k = (run + 13 * seat) % 600
+    return 0 if k < 60 else (0x0400 if (run // (1 + seat % 2)) % 2 else 0) | (0x0100 if k % 97 < 2 else 0)
 
 
 class LagProbe:
@@ -4782,7 +4792,7 @@ class LagProbe:
 
     def bits(self, run, seat):
         """What the scenario holds on this seat's pad at this run."""
-        v = 0
+        v = lp_wh_script(run, seat) if run < self.o.get("until", 0) else 0     # experiment: wh,until=RUN
         for s, b in self.starts if seat == 0 else ():
             if s <= run < s + self.o["hold"]:
                 v |= b
@@ -5003,9 +5013,11 @@ class Lockstep:
                    "seed": int(str(raw["seed"]), 16) if raw.get("seed") is not None else None,
                    "pin": bool(raw.get("pin")),
                    "edge_sched": [(int(f), int(x) - 1, int(d)) for f, x, d in raw.get("edge_sched", ())]}
-            if any(not 0 <= x < len(seats) or not LS_DELAY_MIN <= d <= EDGE_DELAY_MAX for _, x, d in cfg["edge_sched"]):
-                raise ValueError("edge_sched: [frame, seat 1-%d, delay %d-%d], ..." % (len(seats), LS_DELAY_MIN,
-                                                                                    EDGE_DELAY_MAX))
+            # experiment (game-feel audit): a delay under LS_DELAY_MIN, and EDGE_DROP (255: the seat idles), are taken
+            if any(not 0 <= x < len(seats) or not (0 <= d <= EDGE_DELAY_MAX or d == EDGE_DROP)
+                   for _, x, d in cfg["edge_sched"]):
+                raise ValueError("edge_sched: [frame, seat 1-%d, delay 0-%d or %d], ..." % (len(seats), EDGE_DELAY_MAX,
+                                                                                          EDGE_DROP))
             if not 1 <= len(seats) <= LS_SEATS_MAX or len(set(seats)) != len(seats) or not 1 <= cfg["delay"] <= 60:
                 raise ValueError("1-8 distinct seats and a delay of 1-60 frames")
             if cfg["pad"] not in LS_WIDTHS:
@@ -5128,8 +5140,10 @@ class Lockstep:
             if self.host:
                 self.edge_seats = EdgeSeats(self.edge.nsrc, now, v2=v2)
                 for f, x, d in (self.cfg or {}).get("edge_sched", ()) if not self.rcfg else ():
+                    f = max(f, self.edge.horizon, self.edge._timeline(x)[-1][0] + 1)
+                    self.edge.sched.append((f, x, d))       # not schedule(): it clamps to LS_DELAY_MIN
                     log.info("lockstep %08X: --sync edge: seat %d at delay %d from frame %d (the session file)", sid,
-                             x + 1, d, self.edge.schedule(f, x, d))
+                             x + 1, d, f)
             log.info("lockstep %08X: --sync edge: every helper decides its own seat's pads; no host bundles", sid)
         self.game_seed = self._replay_seed(sid) or ls_session_seed(sid)
         if not self.rcfg and self.cfg:
