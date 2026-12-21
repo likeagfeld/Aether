@@ -84,6 +84,16 @@ int bupraw_share(uint8_t* save, int n, int max, const uint8_t* def, int deflen)
     return deflen;
 }
 
+int bupraw_session(const uint8_t* save, int got, const char* name, int max)
+{
+    size_t len = strnlen(name, 11);
+
+    if (got < BUPRAW_DIR || got > max || memcmp(save, name, len) || (len < 11 && save[len]))
+        return 0;
+    uint32_t size = (uint32_t)save[28] << 24 | (uint32_t)save[29] << 16 | (uint32_t)save[30] << 8 | save[31];
+    return size == (uint32_t)(got - BUPRAW_DIR) ? got : 0;
+}
+
 int bupraw_block(uint8_t* out, const uint8_t* save, int n, int own)
 {
     int data = n > BUPRAW_DIR ? n - BUPRAW_DIR : 0;

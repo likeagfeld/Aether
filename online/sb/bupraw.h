@@ -17,8 +17,12 @@ int bupraw_find(uint8_t (*rd)(uint32_t i), const char* name, uint8_t* out, int m
  * deflen bytes), copied to save. Returns the length, 0 for none. */
 int bupraw_share(uint8_t* save, int n, int max, const uint8_t* def, int deflen);
 
+/* What a session uses of the save its helper gave (got bytes, -1: none): got when it is this disc's own (the name,
+ * the BupDir's data size its own, at most max), else 0, no save. */
+int bupraw_session(const uint8_t* save, int got, const char* name, int max);
+
 /* The hook's block for a session (lssave.h's struct ls_save) at out: always the magic, then the data length, own,
- * and the save's n bytes (0: none). Returns its length. */
+ * and the n bytes bupraw_session passed. Returns its length. */
 int bupraw_block(uint8_t* out, const uint8_t* save, int n, int own);
 
 /* The internal backup RAM at 0x00180000. */

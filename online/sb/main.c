@@ -780,8 +780,8 @@ static void helper_start(const sb_start_t* s)
     g_save_len = 0;
     g_save_own = false;
     if (s->game == P->match_id && s->master == SB_LOCKSTEP && g_save_addr && (sbc_helper_caps & SB_CAP_SAVE))
-        g_save_len = sbc_save_get(g_save, BUPRAW_DIR + g_save_max, &g_save_own);
-    if (g_save_len < 0) g_save_len = 0;
+        g_save_len = bupraw_session(g_save, sbc_save_get(g_save, BUPRAW_DIR + g_save_max, &g_save_own), g_save_name,
+                                    BUPRAW_DIR + g_save_max);
     if (s->game != P->match_id) why = "another game";
     else if (!sbc_go(s->idx, s->game)) why = sbc_error == SB_E_NO_MATCH ? "it was cancelled" : "no answer";
     else if (s->master == SB_LOCKSTEP) {

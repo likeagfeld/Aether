@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""What a console takes of a session's save: sbc_save_get (csbc_main.c) against a helper that sends whatever it
-likes.
+"""What a console takes of a session's save: bupraw_session / bupraw_block (cbupraw_main.c) and sbc_save_get
+(csbc_main.c) against a helper that sends whatever it likes.
 
   /usr/bin/python3 -m unittest -v test_save_trust      (from helper/tests; needs a host cc)"""
 
@@ -43,7 +43,7 @@ class Session(unittest.TestCase):
         shutil.rmtree(cls.tmp, ignore_errors=True)
 
     def take(self, blob, got=None, own=0, name=NAME, cap=36 + MAX):
-        """(the save's length, the block the hook finds) for a save of got bytes (-1: the helper had none)."""
+        """(bupraw_session's answer, the block the hook finds) for a save of got bytes (-1: the helper had none)."""
         got = len(blob) if got is None else got
         out = subprocess.run([self.exe, "--session", name, str(cap), str(got), str(own), blob.hex()],
                              stdout=subprocess.PIPE, check=True).stdout.split()
@@ -65,6 +65,22 @@ class Session(unittest.TestCase):
         self.assertNotEqual(self.take(b"", got=-1)[1][:8], STALE)
         self.assertEqual(self.take(b"", got=0, own=1), self.none(own=1))      # a host with none still writes its own
         self.assertEqual(self.take(save(data=b""))[1], self.none()[1])        # a BupDir alone: no file
+
+    def test_a_save_of_another_name_is_no_save(self):
+        """S5: the retail game's name, a longer one, a shorter one."""
+        for name in (b"B_GAREGGA__", b"GAREGGA_ONX", b"GAREGGA_O", b"garegga_on", b""):
+            self.assertEqual(self.take(save(name=name)), self.none(), name)
+        self.assertEqual(self.take(save(name=b"VFIGHTER_ON"), name="VFIGHTER_ON")[0], 236)      # 11 characters
+
+    def test_a_save_whose_sizes_disagree_is_no_save(self):
+        """S5: the BupDir's data size against the bytes that came, and those against the disc's own size."""
+        self.assertEqual(self.take(save(size=199)), self.none())
+        self.assertEqual(self.take(save(size=201)), self.none())
+        self.assertEqual(self.take(save(size=0x10000 + 200)), self.none())
+        self.assertEqual(self.take(save(data=b"\x33" * (MAX + 1))), self.none())
+        self.assertEqual(self.take(save()[:35]), self.none())
+        self.assertEqual(self.take(save(), own=1), (236, b"SAV1" + struct.pack(">HH", 200, 1) + save()))
+        self.assertEqual(self.take(save(size=199), own=1), self.none(own=1))
 
 
 class Pieces(unittest.TestCase):

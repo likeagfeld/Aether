@@ -1,7 +1,7 @@
 /* Host build of bupraw.c for test_bupraw.py: reads a 32 KB logical image from stdin, prints the save as hex.
  * Args: NAME [MAX [DEFAULT_HEX]]: with DEFAULT_HEX, what bupraw_share offers a session instead.
- * Args: --session NAME MAX GOT OWN [SAVE_HEX]: the save's length (GOT -1: none), then bupraw_block's block written
- * over an earlier session's (a 16-byte save, own). */
+ * Args: --session NAME MAX GOT OWN [SAVE_HEX]: bupraw_session's answer, then bupraw_block's block written over an
+ * earlier session's (a 16-byte save, own). */
 #include <stdio.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -19,8 +19,7 @@ static int session(char** a, int argc)
     }
     memset(block, 0xEE, sizeof(block));
     memcpy(block, "SAV1\0\x10\0\1", 8);
-    int n = got < 0 ? 0 : got;
-    (void)max;
+    int n = bupraw_session(save, got, a[0], max);
     int len = bupraw_block(block, save, n, own);
     printf("%d ", n);
     for (int i = 0; i < len; i++) printf("%02x", block[i]);
