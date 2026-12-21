@@ -1927,7 +1927,15 @@ static void test_delay_mode(void)
     CHECK(panel_poll(&P) == 1, "poll");
     fake.log[0] = '\0';
     choose("Delay: At breaks");
+    CHECK(strstr(fake.log, "do 16 3 0;") != 0, "then Per player: %s", fake.log);
+    fake.room.dmode = SB_DM_EDGE;
+    fake_rooms_changed();
+    CHECK(panel_poll(&P) == 1, "poll");
+    CHECK(row_of("Delay: Per player") == at && row_of("  Each player has their own") == at + 1, "Per player");
+    fake.log[0] = '\0';
+    choose("Delay: Per player");
     CHECK(strstr(fake.log, "do 16 0 0;") != 0, "and round to Adaptive: %s", fake.log);
+    fake.room.dmode = SB_DM_BREAKS;
     fake.room.flags = SB_RF_MINE;
     fake.room.host = 1;
     fake_rooms_changed();
@@ -2244,6 +2252,19 @@ static void test_lite_host(void)
     fake.log[0] = '\0';
     press(PANEL_A);
     CHECK(!strcmp(fake.log, "do 16 1 0;"), "DELAY: %s", fake.log);
+    fake.room.dmode = SB_DM_BREAKS;
+    fake_rooms_changed();
+    (void)panel_poll(&P);
+    fake.log[0] = '\0';
+    choose("DELAY At breaks");
+    CHECK(!strcmp(fake.log, "do 16 3 0;"), "from At breaks, Per player: %s", fake.log);
+    fake.room.dmode = SB_DM_EDGE;
+    fake_rooms_changed();
+    (void)panel_poll(&P);
+    CHECK(row_of("DELAY Per player") >= 0, "Per player is named");
+    fake.log[0] = '\0';
+    choose("DELAY Per player");
+    CHECK(!strcmp(fake.log, "do 16 0 0;"), "from Per player, Adaptive: %s", fake.log);
     lite_go(PANEL_DOWN, "P1  R11");
 
     start("lite: A on another player opens the host's popup: move, watch, remove, card");

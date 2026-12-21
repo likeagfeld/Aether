@@ -44,7 +44,8 @@ discs made with it. netlink.py rebuilds `netlink_config.ini` from its upstream c
 DreamPi, `aether-routes.path` puts our blocks back after every change to the file and at boot, and leaves every
 other section as it is (`aether_service.py ensure-routes`). `aether-routes.timer` runs the same check every 15
 minutes and restarts DreamPi only when it put a route back and no call is up; each check is written to
-`~/aether-sbhelper/routes_status.json`.
+`/var/lib/aether-online/routes_status.json` (`aether_service.py status` shows it). These jobs run as root, from root's
+own copy in `/usr/local/lib/aether-online/`; they run and write nothing in `~/aether-sbhelper/`, the helper's folder.
 
 ## The PC tunnel
 

@@ -1338,6 +1338,36 @@ class RoomsC(Rooms):
         self.assertEqual(c("hello 25F 4 0 SATURN ONLINE")[:4], "ok " + l.name[0])
         return h, c
 
+    def test_per_player_reaches_the_saturn(self):
+        a, b = self.group("A", "B")
+        a.rooms.create()
+        a.rooms.set_game(BM)
+        self.advance(2.5)
+        hb, c = self.client(b)
+        self.assertEqual(c("poll")[0], "1")
+        self.assertTrue(c("do %d 1 0" % sb.RO_JOIN).startswith("0"))
+        self.until(lambda: len(a.rooms.room().members) == 2, 5, "B in")
+        r = a.rooms.room()
+        r.dmode = sb.DM_EDGE
+        a.rooms._changed(r, "input delay edge")
+        self.until(lambda: b.rooms.room().dmode == sb.DM_EDGE, 5, "B's helper has Per player")
+        self.assertEqual(c("poll")[0], "1")
+        self.assertEqual(c("dmode"), str(sb.DM_EDGE))
+
+    def test_the_hosts_saturn_steps_the_delay_row_through_every_method_per_player_too(self):
+        a, b = self.group("A", "B")
+        ha, c = self.client(a)
+        a.rooms.create()
+        a.rooms.set_game(BM)
+        self.advance(2.5)
+        b.rooms.join(a.rooms.room().rid)
+        self.until(lambda: b.rooms.room() is not None, 5, "B in")
+        for m in (sb.DM_FIXED, sb.DM_BREAKS, sb.DM_EDGE, sb.DM_ADAPTIVE, sb.DM_EDGE):
+            self.assertEqual(c("do %d %d 0" % (sb.RO_DELAY, m)), str(m))
+            self.assertEqual(c("dmode"), str(m))
+            self.until(lambda: b.rooms.room().dmode == m, 5, "B's copy of the room")
+        self.assertEqual(c("do %d %d 0" % (sb.RO_DELAY, len(sb.DELAY_MODES))), "-1")
+
     def test_rooms_and_a_long_room_come_in_every_page(self):
         a, b = self.group("A", "B")
         hb, c = self.client(b)

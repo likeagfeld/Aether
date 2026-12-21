@@ -14,8 +14,10 @@
 #   - aether-routes.service + aether-routes.path (root): put our blocks back at boot (before DreamPi) and whenever
 #     the file changes, since netlink.py rebuilds it from upstream's copy when upstream's version is newer;
 #   - aether-routes.timer (root): the same check every 15 minutes (aether-routes-check.service), which also restarts
-#     DreamPi when it put a route back and no call is up. Each check writes ~/aether-sbhelper/routes_status.json
+#     DreamPi when it put a route back and no call is up. Each check writes /var/lib/aether-online/routes_status.json
 #     (the last check, the last time a route was put back), which the Card Manager's Aether Online setup shows.
+#     These root jobs run /usr/local/lib/aether-online/aether_service.py, root's own copy: nothing in
+#     ~/aether-sbhelper/ (the helper's folder, which the helper can write) is run or written by root.
 # Our helper also serves the companion page (room seats, live swaps) on http://<this Pi>:7926/, on its home-network
 # address only. DreamPi is restarted only when its routes changed and no call is up. uninstall.sh undoes all of it.
 set -euo pipefail
@@ -30,6 +32,8 @@ U=${AETHER_USER:-${SUDO_USER:-pi}}
 HOME_U=${AETHER_HOME:-$(getent passwd "$U" | cut -d: -f6)}
 DREAMPI=${AETHER_DREAMPI:-$HOME_U/dreampi}
 DEST=$HOME_U/aether-sbhelper
+ROOTLIB=${AETHER_ROOTLIB:-/usr/local/lib/aether-online}     # root-owned: the one copy the root jobs run
+ROOTSTATE=${AETHER_ROOTSTATE:-/var/lib/aether-online}       # root-owned: where they write (aether_service.py reads it)
 UNITDIR=${AETHER_UNITDIR:-/etc/systemd/system}
 UNIT=$UNITDIR/aether-sbhelper.service
 RUNIT=$UNITDIR/aether-routes.service
@@ -45,6 +49,12 @@ fi
 
 say() { echo "aether-install: $*"; }
 do_() { if [ "$DRY" = 1 ]; then say "would: $*"; else "$@"; fi; }
+# $DEST is the helper's to write: root never writes there itself, so a link planted in it cannot aim a root write
+as_user() { if command -v runuser >/dev/null 2>&1; then runuser -u "$U" -- "$@"; else sudo -u "$U" -- "$@"; fi; }
+put() {    # put SRC DST: root reads SRC, $U writes DST
+    if [ "$DRY" = 1 ]; then say "would: install -m 0644 $1 $2"; return; fi
+    as_user sh -c 'umask 022 && cat > "$1.new" && mv -f "$1.new" "$1"' _ "$2" < "$1"
+}
 
 # Rudger's sandbox for the helper (a drop-in): nothing outside $DEST is writable, no privilege can be gained. Kept only
 # when the running helper shows NoNewPrivs 1; otherwise it is removed and the helper restarted without it.
@@ -115,12 +125,25 @@ SHARED=0
 if [ "$SHARED" = 1 ]; then say "the household's helper on 7926 is already there: it is reused (ours is not run)"
 else say "our helper answers 7926 on 127.0.0.1:$PORT, lobby room -1"; fi
 
-# 1. our files (aether_service.py keeps the routes; sbhelper.py only when ours runs)
-do_ mkdir -p "$DEST"
-do_ install -m 0644 "$SVC" "$DEST/aether_service.py"
-[ "$SHARED" = 1 ] || do_ install -m 0644 "$SB" "$DEST/sbhelper.py"
-if [ "$SHARED" != 1 ] && [ -f "$THEME" ]; then do_ mkdir -p "$DEST/themes"; do_ install -m 0644 "$THEME" "$DEST/themes/aether.json"; fi
-[ "$DRY" = 1 ] || chown -R "$U:$U" "$DEST"
+# 1. our files: root's copy of aether_service.py keeps the routes; the helper's folder holds the user's copy (the
+#    helper's runner, the Card Manager's status) and sbhelper.py, only when ours runs
+do_ mkdir -p "$ROOTLIB" "$ROOTSTATE"
+do_ install -m 0644 "$SVC" "$ROOTLIB/aether_service.py"
+if [ "$DRY" = 0 ]; then
+    chown -R root:root "$ROOTLIB" "$ROOTSTATE"
+    chmod 0755 "$ROOTLIB" "$ROOTSTATE"
+    [ ! -e "$DEST" ] || chown -hR "$U:$U" "$DEST"
+    as_user mkdir -p "$DEST"
+    as_user rm -f "$DEST/routes_status.json"     # an earlier install's: root's is in $ROOTSTATE now
+else
+    say "would: mkdir -p $DEST"
+fi
+put "$SVC" "$DEST/aether_service.py"
+[ "$SHARED" = 1 ] || put "$SB" "$DEST/sbhelper.py"
+if [ "$SHARED" != 1 ] && [ -f "$THEME" ]; then
+    if [ "$DRY" = 1 ]; then say "would: mkdir -p $DEST/themes"; else as_user mkdir -p "$DEST/themes"; fi
+    put "$THEME" "$DEST/themes/aether.json"
+fi
 
 # 2. our helper's service, or none beside the shared one
 if [ "$SHARED" = 1 ]; then
@@ -165,7 +188,7 @@ After=local-fs.target
 [Service]
 Type=oneshot
 TimeoutStartSec=30
-ExecStart=$PY $DEST/aether_service.py ensure-routes $CONFIG --backup$OLDFLAG --status $DEST/routes_status.json
+ExecStart=$PY $ROOTLIB/aether_service.py ensure-routes $CONFIG --backup$OLDFLAG --status $ROOTSTATE/routes_status.json
 
 [Install]
 WantedBy=multi-user.target
@@ -188,7 +211,7 @@ Description=Aether Online: check the dial-code routes in $CONFIG
 [Service]
 Type=oneshot
 TimeoutStartSec=60
-ExecStart=$PY $DEST/aether_service.py ensure-routes $CONFIG --backup$OLDFLAG --status $DEST/routes_status.json --restart-if-idle
+ExecStart=$PY $ROOTLIB/aether_service.py ensure-routes $CONFIG --backup$OLDFLAG --status $ROOTSTATE/routes_status.json --restart-if-idle
 "
 TUNIT_TEXT="[Unit]
 Description=Aether Online: check the dial-code routes every 15 minutes
@@ -215,7 +238,9 @@ echo "$PLAN" | grep -q '^would: ' && CHANGED=1
 if [ "$DRY" = 1 ]; then
     [ "$CHANGED" = 1 ] && say "would change $CONFIG as above (backup .bak-aether-<date> first)"
 else
-    "$PY" "$DEST/aether_service.py" ensure-routes "$CONFIG" --backup$OLDFLAG | sed 's/^/aether-install: routes: /'
+    "$PY" "$ROOTLIB/aether_service.py" ensure-routes "$CONFIG" --backup$OLDFLAG | sed 's/^/aether-install: routes: /'
+    # a first check, so the status is there from now (an update's old one went with the helper's folder copy)
+    "$PY" "$ROOTLIB/aether_service.py" ensure-routes "$CONFIG"$OLDFLAG --status "$ROOTSTATE/routes_status.json" >/dev/null || true
 fi
 
 # 5. start it; DreamPi reads its routes only when it starts, so it is restarted when they changed and it is idle

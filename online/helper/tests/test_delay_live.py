@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The room's Per player delay (edge v2, no stall raise), the host's live method switch from its page, and the X_LIVE
-gate that keeps both away from a room with an older helper in it.  /usr/bin/python3 -m unittest -v test_delay_live"""
+"""The room's Per player delay (edge v2, no stall raise) and the host's live method switch from its page.
+/usr/bin/python3 -m unittest -v test_delay_live"""
 
 import json
 import os
@@ -16,7 +16,6 @@ import test_web  # noqa: E402
 sb = test_web.sb
 BM = test_web.BM
 BM_DELAY = test_web.BM_DELAY
-OLD_XCAPS = sb.X_PADW4          # what a 5f9eed1 helper announces
 
 
 def render_health(health):
@@ -74,13 +73,8 @@ class EdgeV2(unittest.TestCase):
 class Live(test_web.Page):
     """Full helpers on the simulated internet, three consoles in a Bomberman room driven from the host's page."""
 
-    def room(self, names, mode=None, old=(), late=()):
+    def room(self, names, mode=None):
         ls, ws = self.pages(*names)
-        for l in ls:
-            if l.name in old:
-                l.xcaps = OLD_XCAPS
-            l._info_all()
-        self.advance(1.0)
         self.out = {}
         for l in ls:
             l.ls = sb.Lockstep(l)
@@ -92,10 +86,9 @@ class Live(test_web.Page):
         self.advance(2.5)
         rid = self.get(ws[1])["rooms"][0]["id"]
         for l, w in zip(ls[1:], ws[1:]):
-            if l.name not in late:
-                self.do(w, op="join", room=rid)
-                self.advance(0.5)
-        self.until(lambda: len(a.rooms.room().members) == len(ls) - len(late), 5, "joined")
+            self.do(w, op="join", room=rid)
+            self.advance(0.5)
+        self.until(lambda: len(a.rooms.room().members) == len(ls), 5, "joined")
         if mode:
             self.assertEqual(self.do(wa, op="delay", mode=mode)[0], 200)
         return ls, ws
@@ -121,13 +114,13 @@ class Live(test_web.Page):
 
 
 class PerPlayer(Live):
-    def test_per_player_plays_edge_v2_on_every_helper_with_no_sync_flag_and_saturns_read_adaptive(self):
+    def test_per_player_plays_edge_v2_on_every_helper_with_no_sync_flag_and_saturns_read_it(self):
         ls, ws = self.room(("A", "B", "C"), mode="edge")
         a = ls[0]
         for l in ls:
             self.assertEqual(l.sync, "host", l.name)
             self.until(lambda: l.rooms.room().dmode == sb.DM_EDGE, 5, "every copy of the room says Per player")
-            self.assertEqual(l.rooms.room_tail()[-1], sb.DM_ADAPTIVE, l.name)    # what its Saturn's ROOM reads
+            self.assertEqual(l.rooms.room_tail()[-1], sb.DM_EDGE, l.name)        # what its Saturn's ROOM reads
         self.assertEqual(self.get(ws[0])["room"]["delay_mode"], "edge")
         self.start(ls, ws)
         for l in ls:
@@ -173,49 +166,10 @@ class PerPlayer(Live):
         self.assertIsNone(ls[0].ls.edge_seats.v2)
 
 
-class Gate(Live):
-    def test_an_older_helper_in_the_room_greys_out_per_player_and_the_live_switch(self):
-        ls, ws = self.room(("A", "B", "C"), old=("C",))
-        a, wa = ls[0], ws[0]
-        self.assertFalse(a.rooms.live_ok())
-        self.assertFalse(self.get(wa)["room"]["live_ok"])
-        st, rep = self.do(wa, op="delay", mode="edge")
-        self.assertEqual((st, rep["error"]), (409, sb.Companion.NEEDS_LIVE))
-        self.assertEqual(a.rooms.set_delay_mode(sb.DM_EDGE), (sb.E_BAD_BODY, 0))   # a Saturn's ROOM_DO too
-        self.assertEqual(a.rooms.room().dmode, sb.DM_ADAPTIVE)
-        self.start(ls, ws)
-        self.runs(40)
-        self.assertEqual(self.do(wa, op="method", mode="fixed", n=12)[0], 409)
-        self.assertFalse(self.get(wa)["health"]["method"]["live_ok"])
-        self.assertIsNone(a.ls.live)
-        if test_web.NODE:
-            self.assertIn("<button disabled>Per player</button>", test_web.render_room(self.get(wa)))
-            self.assertIn('<button class="fit" disabled>Fixed</button>', render_health(self.get(wa)["health"]))
-
-    def test_an_older_helper_that_joins_after_per_player_gets_the_adaptive_game_and_the_news(self):
-        ls, ws = self.room(("A", "B", "C"), mode="edge", old=("C",), late=("C",))
-        a, wa, c = ls[0], ws[0], ls[2]
-        self.do(ws[2], op="join", room="%08x" % a.rooms.room().rid)
-        self.until(lambda: len(a.rooms.room().members) == 3, 5, "C joined")
-        self.until(lambda: c.rooms.room() is not None, 5, "C has the room")
-        self.assertEqual(a.rooms.room().dmode, sb.DM_EDGE)
-        self.assertFalse(self.get(wa)["room"]["live_ok"])
-        with self.assertLogs(sb.log, "INFO") as logs:
-            self.start(ls, ws)
-        self.assertTrue(any("can't play Per player delay: Adaptive instead" in m and "C" in m for m in logs.output),
-                        [m for m in logs.output if "Per player" in m])
-        for l in ls:
-            self.assertIsNone(l.ls.edge, l.name)                          # the host bundles, as ever
-            self.assertEqual(l.ls.delay_mode(), sb.DM_ADAPTIVE, l.name)
-        self.runs(80)
-        self.same(ls, 3)
-
-
 class Switch(Live):
     def test_the_host_switches_adaptive_and_fixed_while_playing_at_one_frame_everywhere_logged(self):
         ls, ws = self.room(("A", "B", "C"))
         a, wa, wb = ls[0], ws[0], ws[1]
-        self.assertTrue(self.get(wa)["room"]["live_ok"])
         self.start(ls, ws)
         self.runs(40)
         st, rep = self.do(wa, op="method", mode="fixed", n=12)
@@ -255,6 +209,11 @@ class Switch(Live):
         self.assertEqual((a.ls.delay_mode(), a.ls.relay.delay + a.ls.relay.shift), (sb.DM_FIXED, 10))
         self.assertEqual(self.do(wa, op="delay", mode="breaks")[0], 200)     # the room's mode again: it plays
         self.assertEqual(a.ls.delay_mode(), sb.DM_BREAKS)
+        self.assertEqual(a.rooms.set_delay_mode(sb.DM_EDGE), (0, sb.DM_EDGE))    # a Saturn's ROOM_DO: as the page's
+        self.runs(20)
+        self.assertEqual((a.rooms.room().dmode, a.ls.delay_mode()), (sb.DM_EDGE, sb.DM_BREAKS))
+        self.assertIsNone(a.ls.edge)
+        self.same(ls, 2)
 
 
 if __name__ == "__main__":

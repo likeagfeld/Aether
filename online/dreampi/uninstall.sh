@@ -1,6 +1,7 @@
 #!/bin/bash
 # online/dreampi/uninstall.sh -- removes what install.sh added (sudo bash uninstall.sh [--dry-run]): our services
-# (aether-sbhelper, aether-routes and its 15-minute timer), ~/aether-sbhelper/ and our [server:7926] /
+# (aether-sbhelper, aether-routes and its 15-minute timer), ~/aether-sbhelper/, root's own copy and status
+# (/usr/local/lib/aether-online, /var/lib/aether-online) and our [server:7926] /
 # [server:199469] blocks (a dated backup of netlink_config.ini is kept). A 7926 route or helper that is not ours (R11's switchboard) is left as it is.
 # DreamPi is restarted only when its routes changed and no call is up.
 set -euo pipefail
@@ -22,7 +23,10 @@ if [ -z "$CONFIG" ]; then
     CONFIG="$DREAMPI/netlink_config.ini"
     [ -f /boot/netlink_config.ini ] && CONFIG=/boot/netlink_config.ini
 fi
-SVC=$DEST/aether_service.py
+ROOTLIB=${AETHER_ROOTLIB:-/usr/local/lib/aether-online}
+ROOTSTATE=${AETHER_ROOTSTATE:-/var/lib/aether-online}
+# root's copy, else the kit's: never the one in $DEST, which the helper can rewrite
+SVC=$ROOTLIB/aether_service.py
 [ -f "$SVC" ] || SVC=$HERE/aether_service.py
 [ -f "$SVC" ] || SVC=$HERE/../service/aether_service.py
 
@@ -52,7 +56,7 @@ if [ -f "$CONFIG" ] && [ -f "$SVC" ]; then
         case "$OUT" in removed*) CHANGED=1 ;; esac
     fi
 fi
-do_ rm -rf "$DEST"
+do_ rm -rf "$DEST" "$ROOTLIB" "$ROOTSTATE"
 
 dreampi_busy() {
     pgrep -x pppd >/dev/null 2>&1 && return 0

@@ -1194,7 +1194,7 @@ static void end_lroom(void)
 {
     const panel_lroom_t* r = &s_lr;
     static const char* const k_grp[3] = { "NEXT UP", "WATCHING", "INVITED" };
-    static const char* const k_dm[3] = { "Adaptive", "Fixed", "At breaks" };
+    static const char* const k_dm[4] = { "Adaptive", "Fixed", "At breaks", "Per player" };
     char t[48], in[12];
     int seats = r->seats, cols = seats > 5 ? 2 : 1, rows = (seats + cols - 1) / cols, pitch, cw, n[3] = { 0, 0, 0 }, wr[3];
     list_begin();
@@ -1219,7 +1219,7 @@ static void end_lroom(void)
     chiplet("IN ROOM", in, &cx, 65);
     if (r->in_room > 1) chiplet("SAVE", "Host's", &cx, 65);
     setting(r, PANEL_LC_PRIV, "ROOM", r->priv ? "Private" : "Public", 65);
-    if (r->dmode < 3) setting(r, PANEL_LC_DELAY, "DELAY", k_dm[r->dmode], 81);
+    if (r->dmode < 4) setting(r, PANEL_LC_DELAY, "DELAY", k_dm[r->dmode], 81);
     if (r->news[0]) {
         s_clip = 146;
         tx(F_SMALL, r->news, 50, 93, C_AMB, bgat(88));

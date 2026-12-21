@@ -730,10 +730,12 @@ static void room_rows(panel_t* p)
     line(p, R_INFO, 0, r->flags & SB_RF_PRIVATE ? "  Only invited players join" : "  Anyone in the lobby can join");
     grey_last(p);
     if (r->dmode < SB_DM_COUNT) {
-        static const char* const name[SB_DM_COUNT] = { "Delay: Adaptive", "Delay: Fixed", "Delay: At breaks" };
+        static const char* const name[SB_DM_COUNT] = { "Delay: Adaptive", "Delay: Fixed", "Delay: At breaks",
+                                                       "Delay: Per player" };
         static const char* const help[SB_DM_COUNT] = { "  Follows the line up and down",
                                                        "  Set at start; may slow down",
-                                                       "  Changes only in pauses" };
+                                                       "  Changes only in pauses",
+                                                       "  Each player has their own" };
         line(p, host ? R_RDELAY : R_INFO, 0, name[r->dmode]);
         if (!host) grey_last(p);
         line(p, R_INFO, 0, help[r->dmode]);
@@ -916,7 +918,8 @@ static void lite_room_rows(panel_t* p)
     if (i_host(p)) {
         line(p, R_RPRIV, 0, r->flags & SB_RF_PRIVATE ? "ROOM Private" : "ROOM Public");
         if (r->dmode < SB_DM_COUNT) {
-            static const char* const name[SB_DM_COUNT] = { "DELAY Adaptive", "DELAY Fixed", "DELAY At breaks" };
+            static const char* const name[SB_DM_COUNT] = { "DELAY Adaptive", "DELAY Fixed", "DELAY At breaks",
+                                                           "DELAY Per player" };
             line(p, R_RDELAY, 0, name[r->dmode]);
         }
     }

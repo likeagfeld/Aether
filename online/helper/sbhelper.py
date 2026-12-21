@@ -42,7 +42,7 @@ import types
 import unicodedata
 import zlib
 
-VERSION = 7
+VERSION = 8                 # 8: Per player's port and watcher entries, the ROOM's Per player mode
 AETHER_COMPAT = 1           # Aether's Card Manager requires this; bump when a change Aether must follow lands
 MIN_SATURN_VERSION = 1
 PICK_SATURN_VERSION = 4     # understands W_SWITCHING in STATE
@@ -96,6 +96,7 @@ E_OTHER_GAME, E_BUSY, E_NO_MATCH, E_LAUNCH, E_NOT_PARTNER, E_NOT_PLAYABLE = 9, 1
 E_NOT_HOST, E_NO_ROOM, E_PRIVATE, E_PLAYING, E_NO_GAME, E_NOBODY, E_SEAT = 15, 16, 17, 18, 19, 20, 21
 E_STARTING = 22             # the room's game is starting: cancel the start first
 E_NOT_IN_GAME, E_PORT_OFF = 23, 24     # live seating: that player does not run this game; no pad in that port
+E_RESTARTED = 27            # ROOM's note, from our own helper: it started again and the room we were in did not come with it
 
 # STATE flags: a find in progress, and how the last one ended
 F_FINDING, F_ROOM_BUSY, F_FIND_NONE, F_FIND_ERROR, F_FIND_KNOWN, F_FIND_FOUND = 0x01, 0x02, 0x04, 0x08, 0x10, 0x20
@@ -139,7 +140,6 @@ ABSENT_NEVER = 0xFFFF       # INFO absent seconds: its Saturn has not been on th
 X_RETURNING = 0x01          # INFO's last byte: its Saturn left a game for the room (it also says L_LOADING)
 X_EDGE = 0x04               # ... it takes --sync edge (#20): a lockstep host may then start an edge session
 X_PADW4 = 0x08              # ... it plays 4-byte pads (ROOM_ID_PAD): a host seats no other helper in such a game
-X_LIVE = 0x10               # ... it plays a Per player (DM_EDGE) session whatever its --sync, and takes a live switch
 X_RECONNECTING = 0x02       # ... its Saturn's call dropped without a BYE while in a room: room and seat held LOAD_HOLD_S
 HELLO_REPLY, HELLO_FIRST, HELLO_LAN = 0x01, 0x02, 0x04    # LAN: a lobby member announcing itself on the LAN
 GO_REPLY = 0x01
@@ -153,6 +153,7 @@ TAG_LEN = 8                 # every datagram but HELLO: HMAC-SHA256 under the li
 REPLAY_WINDOW = 64
 INTRO_WINDOW_S = 30.0       # the helper a find reached may introduce us to its players for this long
 VOUCH_S = 30.0
+INTROS_PER_PEER = 19        # introductions taken from one peer per VOUCH_S (a full lobby's members); the rest are dropped
 PENDING_S = 30.0
 # RFC 3526 group 14: first contact agrees the pair's token without sending it
 DH_P = int("FFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD129024E088A67CC74020BBEA63B139B22514A08798E3404DDEF9519B3CD"
@@ -169,6 +170,7 @@ STRIKE_ADDRS_MAX = 4096     # IPs tracked at once; full: down to 3/4 in one pass
 # a refused HELLO's log line is held per (reason, IP) for REFUSED_LOG_S (an introduction's, INTRO_LOG_S); at most
 # REFUSED_LOG_MAX held at once: full, the expired go first, then the least recently logged down to three quarters full
 REFUSED_LOG_MAX, REFUSED_LOG_S, INTRO_LOG_S = 4096, 10.0, 300.0
+TICK_ERROR_LOG_S = 60.0     # a tick that keeps raising is logged this often
 DGRAM_ERROR_LOG_S = 10.0    # a datagram that raises is logged with its traceback at most this often
 
 DEFAULT_UDP_PORT = 20011
@@ -278,6 +280,7 @@ LAN_HELLO_TARGETS = 2       # introductions sending it at once
 LAN_HELLO_MAX = 15          # rounds per public port until one of its introductions links (carrier NAT, isolation)
 GAMES_ASK_S = 3.0
 GAMES_ROWS = 40             # entries per D_GAMES datagram
+GAMES_ANSWER_S = 1.0        # a peer's D_GAMES_Q is answered this often (it asks every GAMES_ASK_S at most)
 
 # lockstep sessions (patches/bomberman): every console is fed the same pads each frame
 LS_MAGIC = 0x4C53           # START's seed is LS_MAGIC << 16 | seats << 8 | wire when master is LS_MASTER
@@ -359,7 +362,6 @@ LS_SLOW_SAMPLES = 3         # round trips in a row past LS_SLOW_RTT before a lin
 LS_FAST_SAMPLES = 5         # ... and in a row under LS_FAST_RTT before it counts as fast again
 DM_ADAPTIVE, DM_FIXED, DM_BREAKS, DM_EDGE = 0, 1, 2, 3   # the room's input delay mode (the lockstep host acts on it)
 DELAY_MODES = ("adaptive", "fixed", "breaks", "edge")
-DM_SATURN = 3               # a Saturn's ROOM knows modes under this: DM_EDGE reaches it as DM_ADAPTIVE
 LIVE_FIXED_MAX = LS_QUEUE2 - 2   # the page's live fixed N, at most (a v2 hook's queue less 2)
 LS_FIX_MIN_S, LS_FIX_MAX_S = 10.0, 60.0     # fixed: measured at least / at most this long from bundle 0, then frozen
 LS_BREAK_RUNS = 60          # breaks: a change waits for this many bundles in a row equal to the last, or a sync point
@@ -381,7 +383,11 @@ EDGE_MIN_SAMPLES = 30       # ... a seat's budget is unknown (its delay kept) wi
 EDGE_LOWER_SAMPLES = 200    # ... and asks no lowering with fewer than this (1 / (1 - EDGE_Q): a thinner tail understates)
 EDGE_DELAY_MAX = 60         # ... a schedule entry's delay, at most (a session file's cap)
 EDGE_DROP = 0xFF            # ... a schedule entry's delay: its seat plays as an idle pad from the entry's frame
+EDGE_PORT = 0x80            # ... a schedule entry's seat byte with this bit: its port plays source `delay` from the frame
+EDGE_NO_SRC = 0xFF          # ... such an entry's source: the port plays an idle pad
 EDGE_NO_BUDGET = 0xFFFF     # ... D_LS_EDGE's budget: not known
+EDGE_FAR = 600              # ... a pad this many frames past our horizon is not kept (its sender repeats what we lack)
+EDGE_SCHED_MAX = 0xFFFF     # ... schedule entries a helper holds: as many as D_LS_EDGE's 16-bit count can name
 EDGE_FIRST_S = 0.5          # Per player (edge v2): the first evaluation this soon, then every EDGE_V2_STEP_S
 EDGE_V2_STEP_S = 1.0
 EDGE_PATH_KEEP_S = 600.0    # ... a seat's last budget starts its next session (as host) within this long
@@ -421,9 +427,12 @@ LS_NO_SAVE = 0xFFFF         # LS_START: this host has no shared save for the ses
 ROOM_S = 2.0
 ROOM_LOST_S = 10.0          # a room not heard of this long: its host is gone (members choose the next one)
 ROOM_MEMBERS = 16
+ROOMS_PER_HOST = 4          # rooms we keep per host (it hosts one; the rest are ones whose close we missed)
 ROOM_SEATS_MAX = 12         # every room: two six-player multitaps; seats past the game's count sit out
 ROOM_OVER_S = 2.0           # a room's lockstep host seen out of its session this long: the game is over
 ROOM_NOTE_S = 10.0
+ROOM_KEEP_S = 300.0         # in a room, the state file says so again this often (a restart tells its player it left one)
+RESTART_SAY_S = 900.0       # ... and a helper that starts within this long of that says so
 NEWS_S = 15.0               # what just happened in our room ("R11 left - BOT6 is host now") shows this long
 NEWS_MAX = 40
 ROOM_PAGE = 6               # ROOM rows per frame
@@ -646,8 +655,22 @@ def _ascii(raw):
     return raw.decode("ascii", "replace")
 
 
+def _shown(raw):
+    """A peer's text (a name, a title, news): printable ASCII, a ? for anything else. It is shown and logged."""
+    return "".join(chr(c) if 0x20 <= c <= 0x7E else "?" for c in raw)
+
+
 def _mac(key, *parts):
     return hmac.new(key, b"".join(parts), hashlib.sha256).digest()
+
+
+def _helper_addr(addr):
+    """False for an address no helper answers at: port 0, multicast, broadcast, unspecified."""
+    try:
+        ip = ipaddress.ip_address(addr[0])
+    except ValueError:
+        return False
+    return 0 < addr[1] < 65536 and not (ip.is_multicast or ip.is_unspecified or ip.is_reserved)
 
 
 def _private(ip):
@@ -695,6 +718,15 @@ def stun_parse(data):
 
 # ---- matchmaker clients: saturn.dreampipe.net through netlink.py, or a URL speaking the same API ----
 
+def _mm_opp(ip, port):
+    """A matchmaker row's opponent, or None when its port is not one a datagram can be sent to."""
+    try:
+        port = int(port)
+    except (TypeError, ValueError):
+        return None
+    return (ip, port) if 0 < port < 65536 else None
+
+
 class NetlinkMatchmaker:
     """Calls the installed netlink.py's own register/get_status/get_match/timed_out."""
 
@@ -712,11 +744,11 @@ class NetlinkMatchmaker:
 
     def status(self, room, ip):
         ok, opp = self.N.get_status(self.shim, room, ip12(ip))
-        return opp if ok else None
+        return _mm_opp(*opp) if ok else None
 
     def match(self, room, ip, port):
         ok, opp = self.N.get_match(self.shim, room, ip12(ip), port)
-        return opp if ok else None
+        return _mm_opp(*opp) if ok else None
 
     def timeout(self, room, ip):
         self.N.timed_out(self.shim, room, ip12(ip))
@@ -746,7 +778,7 @@ class HttpMatchmaker:
         if r.get("status") != want:
             return None
         addr, port = r["opponent ip_address"]
-        return ip_from12(addr), int(port)
+        return _mm_opp(ip_from12(addr), port)
 
     def wait(self, room, ip, port):
         r = self._get(action="wait", gameID=room, client_ip=ip12(ip), port=port)
@@ -808,6 +840,8 @@ class Peer:
         self.games_gen = self.games_have = None
         self.games_part = {}
         self.games_asked = 0.0
+        self.games_answered = -1e9      # when we last sent it our list
+        self.intros = []                # when each introduction we took from it came, the last VOUCH_S
         self.declined_until = 0.0       # it declined our ask: shown this long
         self.hide_ask = False           # we declined its ask: not shown again until it asks anew
         self.rtt = None                 # the round trip to its helper, s, smoothed; None: not measured
@@ -901,6 +935,7 @@ class Links:
         self.port = self.udp.getsockname()[1]
         self.state_file = state_file
         self.recent = {}                # helper id -> {"addr", "name", "seen" (wall clock), "token", "played"}
+        self.was_in_room = None         # when the state file last said we were in a room (wall clock)
         self.hid = self._load_state()
         self.dh_x = int.from_bytes(os.urandom(32), "big")
         self.dh_pub = pow(2, self.dh_x, DH_P).to_bytes(DH_LEN, "big")
@@ -955,7 +990,9 @@ class Links:
         self.idle_left = self.gone_left = False
         self.loading = False            # we sent a load_core; the next HELLO ends it
         self.returning = False          # our Saturn left its game for the room: held as loading, shown returning
-        self.xcaps = X_PADW4 | X_LIVE   # INFO's capability bits we always announce
+        self.xcaps = X_PADW4            # INFO's capability bits we always announce
+        self.version = VERSION          # the helper version our HELLO announces
+        self.old_told = set()           # the helpers out_of_date() has named to our player
         self.edge_paths = {}            # Per player, as lockstep host: a seat's helper -> (when, its last budget)
         self.sync = "host"              # --sync: "edge" starts a lockstep session edge-decided when every helper can
         self.returning_until = None
@@ -1018,6 +1055,7 @@ class Links:
         self.roster_client = False      # our Saturn says CAP_ROSTER: STATE's roster gen, pings in PING_STEPS
         self.roster_gens = Generations()
         self.rooms = Rooms(self)
+        self.rooms.restarted(self.was_in_room)
         self.disc = None                # (game, (files, whole) our Saturn sent, (files, whole) of its file here)
         self.discs = DiscCheck(self)
 
@@ -1038,6 +1076,9 @@ class Links:
                                                  "name": str(v.get("name", "")), "seen": float(v["seen"]),
                                                  "token": token, "played": bool(v.get("played"))}
             log.info("identity %s from %s; %d recent peers", hid.hex(), self.state_file, len(self.recent))
+            room = d.get("room")
+            if isinstance(room, dict) and isinstance(room.get("t"), (int, float)):
+                self.was_in_room = float(room["t"])
             return hid
         except (OSError, TypeError, ValueError, KeyError, IndexError) as e:
             hid = os.urandom(8)
@@ -1047,7 +1088,7 @@ class Links:
             self._save_state()
             return hid
 
-    def _save_state(self):
+    def _save_state(self, in_room=None):
         now = self.wall()
         for p in self.peers.values() if hasattr(self, "peers") else ():
             if p.state == "linked":
@@ -1060,6 +1101,10 @@ class Links:
         d = {"id": self.hid.hex(), "peers": {k.hex(): {"addr": list(v["addr"]), "name": v["name"], "seen": v["seen"],
                                                        "token": v["token"].hex(), "played": v["played"]}
                                              for k, v in self.recent.items()}}
+        if in_room is None:
+            in_room = getattr(self, "rooms", None) is not None and self.rooms.room() is not None
+        if in_room:
+            d["room"] = {"t": now}
         tmp = self.state_file + ".tmp"
         try:
             with open(tmp, "w") as f:
@@ -1151,7 +1196,7 @@ class Links:
     def _hello(self, addr, n, echo=NO_NONCE, key=None, first=False, reply=False, target=0, lan=False):
         ext = self.ext[1] if self.ext else 0
         flags = (HELLO_REPLY if reply else 0) | (HELLO_FIRST if first else 0) | (HELLO_LAN if lan else 0)
-        head = struct.pack(">BBHH", VERSION, flags, target, ext) + n + echo + (self.dh_pub if first else b"")
+        head = struct.pack(">BBHH", self.version, flags, target, ext) + n + echo + (self.dh_pub if first else b"")
         mac = _mac(key, b"hello", self.hid, head)[:HELLO_MAC] if key else bytes(HELLO_MAC)
         self._sendto(DGRAM + bytes([D_HELLO]) + self.hid + head + mac, addr)
         self.stats["hello_tx"] += 1
@@ -1318,6 +1363,22 @@ class Links:
         if (p.hid not in self.suffixes and base and 2 <= len(sfx) <= 6 and len(sfx) % 2 == 0 and
                 sfx == p.hid[:len(sfx) // 2].hex().upper() and _suffixed(name, sfx) == shown):
             self.suffixes[p.hid], p.name = sfx, name
+
+    def out_of_date(self):
+        """[(helper, line for our player)]: each shown player whose helper announces an older version than ours, and
+        ours when a newer one is there. It is only said: nothing is refused or played differently."""
+        ps = [p for p in self.shown() if p.state == "linked" and p.name]
+        out = [(p.hid, "%s's helper is out of date" % self.shown_name(p)) for p in ps if p.ver < self.version]
+        if any(p.ver > self.version for p in ps):
+            out.append((self.hid, "Your helper is out of date"))
+        return out
+
+    def _warn_out_of_date(self):
+        for h, text in self.out_of_date():
+            if h not in self.old_told:
+                self.old_told.add(h)
+                log.warning("%s (ours is version %d)", text, self.version)
+                self.rooms._tell(text)
 
     def shown(self):
         """The peers a player sees: not one that left the lobby and kept only the household link."""
@@ -1580,8 +1641,9 @@ class Links:
         if self.find:
             self.find.stop.set()
         self.end_patch("helper stopping")
+        in_room = self.rooms.room() is not None
         self.rooms.leave_all("helper stopping")
-        self._save_state()
+        self._save_state(in_room)       # the next start tells its player the room did not come with it
         for p in self.peers.values():
             if p.state != "gone":
                 self._bye(p, BYE_STOPPING)
@@ -2171,26 +2233,42 @@ class Links:
         name, _ = _lenstr(body, 46, 12)
         if name is None or any(v.token == token for v in self.vouched):
             return
+        if not _helper_addr(addr) or addr in (tuple(self.ext or ()), self._bound()):
+            if self._log_once(("intro to", addr), now, INTRO_LOG_S):
+                log.info("introduction from %s to %s:%d ignored: no helper's address", p.label(), addr[0], addr[1])
+            return
         owner = next((q for q in self.peers.values() if q.addr == addr and q.state == "linked"), None)
         if owner is not None:
-            key = ("intro of " + _ascii(name), addr)        # two helpers behind one public address on one port
-            shown = _ascii(name).upper()
+            key = ("intro of " + _shown(name), addr)        # two helpers behind one public address on one port
+            shown = _shown(name).upper()
             same = owner.name and (shown == owner.name.upper() or shown.startswith(owner.name.upper() + "-"))
             if not same and self._log_once(key, now, INTRO_LOG_S):               # re-sent: once
                 log.info("introduction of %s at %s:%d ignored: that address is already %s's (two helpers behind one "
                          "public address on one UDP port? give one its own --udp-port and forward it)",
-                         _ascii(name), addr[0], addr[1], owner.label())
+                         _shown(name), addr[0], addr[1], owner.label())
             return
         if self.full():
-            log.info("introduction from %s to %s ignored: %d peers already", p.label(), _ascii(name), MAX_PEERS)
+            log.info("introduction from %s to %s ignored: %d peers already", p.label(), _shown(name), MAX_PEERS)
             return
+        p.intros = [t for t in p.intros if now - t < VOUCH_S]
+        if len(p.intros) >= INTROS_PER_PEER:
+            if self._log_once(("intros from", p.hid), now, INTRO_LOG_S):
+                log.info("introductions from %s ignored: %d in %.0f s", p.label(), INTROS_PER_PEER, VOUCH_S)
+            return
+        p.intros.append(now)
         self.stats["intro_rx"] += 1
         self.vouched = [v for v in self.vouched if now < v.until][-(MAX_PEERS - 1):] + [
-            Vouch(token, addr, _ascii(name), p.hid, now)]
-        log.info("%s introduced %s at %s:%d", p.label(), _ascii(name), addr[0], addr[1])
+            Vouch(token, addr, _shown(name), p.hid, now)]
+        log.info("%s introduced %s at %s:%d", p.label(), _shown(name), addr[0], addr[1])
         self.cands = [c for c in self.cands if not (c.lobby and c.addr == addr)]
         if self.phase == "look" and self.look_cand == addr:
             self.look_cand, self.look_next = None, now      # a member after all: the look goes on past it
+
+    def _bound(self):
+        try:
+            return tuple(self.udp.getsockname()[:2])
+        except OSError:
+            return None
 
     def _new_idx(self):
         used = {p.idx for p in self.peers.values()}
@@ -2248,7 +2326,7 @@ class Links:
         if p.ask != self.hid:
             p.hide_ask = False
         self.stats["info_rx"] += 1
-        name, title = _ascii(name), _ascii(title)
+        name, title = _shown(name), _shown(title)
         they = self.hid in ready
         if (name, where, game, title, partner, they, pick) != (p.name, p.where, p.game, p.title, p.partner,
                                                                self.hid in p.ready_for, p.pick):
@@ -2285,6 +2363,9 @@ class Links:
     # -- game lists between peers: the online folder's, asked for when INFO shows a new one --
 
     def _on_games_q(self, p, body):
+        if self.clock() - p.games_answered < GAMES_ANSWER_S:
+            return
+        p.games_answered = self.clock()
         gen, games, plain = self.games_source()
         games = [] if plain else list(games)
         for start in range(0, max(1, len(games)), GAMES_ROWS):
@@ -2304,7 +2385,7 @@ class Links:
             t, off = _lenstr(body, off + 4, TITLE_MAX)
             if t is None:
                 return
-            part.append((g, _ascii(t)))
+            part.append((g, _shown(t)))
         if p.games_part.get("gen") != gen:
             p.games_part = {"gen": gen}
         p.games_part[start] = part
@@ -2661,6 +2742,7 @@ class Links:
         self._lobby_tick(now)
         self._mesh(now)
         self.rooms.tick(now)
+        self._warn_out_of_date()
         self._try_match()
         if self.ls:
             self.ls.tick()
@@ -3897,7 +3979,7 @@ class LsFeed:
     def add(self, frame, row, pframe=None, lead=None):
         """Bundle `frame`, which plays pad frame `pframe`; our pad for it waited `lead` s at the host for the last one
         in (None: not known; its first copy says)."""
-        if frame >= self.have:
+        if self.have <= frame < self.have + LS_KEEP:    # a frame past this comes again: the host re-sends from `have`
             self.bundles[frame] = bytes(row)
             if self.sent <= frame < self.run + self.queue and self.run >= 0 and not self.loading:
                 self.ready_t.setdefault(frame, self.clock())
@@ -4344,14 +4426,18 @@ class EdgeSession:
     seat's pad for frame f from its console's run sample(f) and sends it to every other helper (D_LS_EDGE); a frame is
     released once every seat's pad for it is in and it is under the lockstep host's horizon (its run + EDGE_AHEAD).
     The host alone adds schedule entries (frame, seat, delay): a change lands at or past its horizon; EDGE_DROP plays
-    the seat as an idle pad from the frame; a later delay entry for it is its join."""
+    the seat as an idle pad from the frame; a later delay entry for it is its join. A port entry (EDGE_PORT | port,
+    source) changes whose pad the port plays from its frame: a seat decides its own pads whatever port plays them.
+    Sources seats..nsrc-1 are the watching consoles: dropped from frame 0 until a port takes one."""
 
-    def __init__(self, seat, seats, delay, host=False, host_seat=0, width=1, now=0.0):
+    def __init__(self, seat, seats, delay, host=False, host_seat=0, width=1, now=0.0, nsrc=None):
         self.seat, self.seats, self.is_host, self.host_seat, self.width = seat, seats, host, host_seat, width
+        self.nsrc = min(EDGE_PORT - 1, max(seats, nsrc or 0))   # sources that may decide pads: D_LS_EDGE's `have` count
+        self.base = delay
         self.sched = [(0, s, delay) for s in range(seats)]
         self._tl, self._tl_n = None, -1
-        self.pads = [{} for _ in range(seats)]      # seat -> frame -> decided pad
-        self.have = [-1] * seats                    # the highest frame held of each seat with every one before it
+        self.pads = [{} for _ in range(self.nsrc)]  # source -> frame -> decided pad
+        self.have = [-1] * self.nsrc                # the highest frame held of each source with every one before it
         self.peer_have = {}                         # helper seat -> its have list
         self.peer_nsched = {}                       # helper seat -> schedule entries it holds
         self.heard = {}                             # helper seat -> when its last D_LS_EDGE came
@@ -4372,16 +4458,43 @@ class EdgeSession:
     def _timeline(self, s):
         """Seat s's [(frame, delay)] in frame order: a drop cuts every entry at or past its frame."""
         if self._tl_n != len(self.sched):
-            tl = [[] for _ in range(self.seats)]
+            tl = [[] if s < self.seats else [(0, EDGE_DROP)] for s in range(self.nsrc)]
+            pm = [[(0, p)] for p in range(self.seats)]
             for g, x, d in self.sched:
-                if x >= self.seats:
+                if x & EDGE_PORT and x & ~EDGE_PORT < self.seats:
+                    pm[x & ~EDGE_PORT].append((g, d if d < self.nsrc else None))
+                if x >= self.nsrc:
                     continue
                 if d == EDGE_DROP:
                     while tl[x] and tl[x][-1][0] >= g:
                         tl[x].pop()
                 tl[x].append((g, d))
-            self._tl, self._tl_n = tl, len(self.sched)
+            self._tl, self._pm, self._tl_n = tl, pm, len(self.sched)
         return self._tl[s]
+
+    def ports_at(self, f=None):
+        """The source each port plays at frame f (None: an idle pad); f None: by the last entry we hold."""
+        self._timeline(0)
+        return [[s for g, s in m if f is None or g <= f][-1] for m in self._pm]
+
+    def remap(self, ports, delays=None):
+        """The lockstep host: port p plays source ports[p] (None: an idle pad), every changed port from one frame at
+        or past its horizon. A watching source that never decided a pad joins at that frame, at delays[source] (else
+        the session's). That frame; None when nothing changes or the session is stopping."""
+        ports = [s if s is not None and s < self.nsrc else None for s in ports[:self.seats]]
+        ports += [None] * (self.seats - len(ports))
+        now = self.ports_at()
+        if ports == now or self.cap is not None:
+            return None
+        new = [s for s in ports if s is not None and self.watching(s)]
+        frame = max([self.horizon] + [m[-1][0] + 1 for m in self._pm])
+        for s in new:
+            d = (delays or {}).get(s, self.base)
+            self.sched.append((frame, s, min(EDGE_DELAY_MAX, max(LS_DELAY_MIN, d))))
+        for p, s in enumerate(ports):
+            if s != now[p]:
+                self.sched.append((frame, EDGE_PORT | p, EDGE_NO_SRC if s is None else s))
+        return frame
 
     def _at(self, f, s):
         tl = self._timeline(s)
@@ -4438,20 +4551,27 @@ class EdgeSession:
         self.heard[seat] = now
         return self.schedule(self.horizon, seat, delay)
 
+    def watching(self, s):
+        """A watching console's source no port has taken yet: its helper is there, it decides no pad."""
+        return self.seats <= s < self.nsrc and self._timeline(s) == [(0, EDGE_DROP)]
+
     def gone(self, s):
-        return s < self.seats and self.dropped(max(self.horizon, self.next_rel), s)
+        return s < self.nsrc and self.dropped(max(self.horizon, self.next_rel), s) and not self.watching(s)
 
     # -- our console
     def own(self, run, pad):
-        if self.seat >= self.seats:     # a watcher: its pad is never played
-            return
-        self.mine[run] = pad
         self.own_next = max(self.own_next, run + 1)
-        if self.is_host:
+        if self.is_host:                # whether or not a port plays the host's console
             self.horizon = max(self.horizon, self.own_next + EDGE_AHEAD)
             if self.cap is not None:
                 self.horizon = min(self.horizon, self.cap)
             self._fill()
+        if self.seat >= self.nsrc:      # a watcher that is no source: its pad is never played
+            return
+        self.mine[run] = pad
+        if len(self.mine) > 4 * EDGE_DELAY_MAX:     # a watching source's: a join samples no run this far back
+            for k in [k for k in self.mine if k < run - 2 * EDGE_DELAY_MAX]:
+                del self.mine[k]
         self._decide()
 
     def hold(self, frame):
@@ -4461,7 +4581,7 @@ class EdgeSession:
 
     def _decide(self):
         """Our seat's pad for every frame under the horizon whose sample our console has sent."""
-        while self.seat < self.seats and self.decided + 1 < self.horizon:
+        while self.seat < self.nsrc and self.decided + 1 < self.horizon:
             f = self.decided + 1
             r = self.sample(f)
             if r is None:               # dropped: every helper plays it idle
@@ -4478,13 +4598,13 @@ class EdgeSession:
         self._fill()
 
     def _put(self, s, f, pad):
-        if f > self.have[s]:
+        if self.have[s] < f < max(self.horizon, self.next_rel) + EDGE_FAR:
             self.pads[s].setdefault(f, pad)
 
     def _fill(self):
         """Advance what we hold of each seat: its pads, and a dropped seat's frames under the horizon."""
         lim = max(self.horizon, self.next_rel)
-        for s in range(self.seats):
+        for s in range(self.nsrc):
             while True:
                 f = self.have[s] + 1
                 if f in self.pads[s] or (f < lim and self.dropped(f, s)):
@@ -4500,13 +4620,13 @@ class EdgeSession:
     def send(self, now):
         """D_LS_EDGE's body for every other helper, or None: our pads from the lowest frame one of them lacks."""
         live = self._live(now)
-        first = min(self.peer_have[s][self.seat] for s in live) + 1 if live and self.seat < self.seats else 0
+        first = min(self.peer_have[s][self.seat] for s in live) + 1 if live and self.seat < self.nsrc else 0
         fresh = self.decided > self.sent_upto or len(self.sched) != self.sent_sched
         if not fresh and now - self.sent_t < LS_RESEND_S:
             return None
         first = max(0, min(first, self.decided + 1))
         pads = []
-        if self.seat < self.seats:      # a watcher sends what it holds, so every seat resends what it lacks
+        if self.seat < self.nsrc:       # a watcher sends what it holds, so every seat resends what it lacks
             while first <= self.decided and first not in self.pads[self.seat]:
                 first += 1              # our dropped frames: every helper plays them idle
             f = first
@@ -4518,7 +4638,7 @@ class EdgeSession:
             s0 = min([self.peer_nsched.get(s, 0) for s in live] or [len(self.sched)])
         sched = self.sched[s0:s0 + 64] if self.is_host else []
         relay = []
-        for s in range(self.seats):     # a dropped seat's last pads, to whoever lacks them
+        for s in range(self.nsrc):      # a dropped seat's last pads, to whoever lacks them
             if s == self.seat or not self.gone(s):
                 continue
             x = self._timeline(s)[-1][0]
@@ -4536,28 +4656,31 @@ class EdgeSession:
                               s0=s0, sched=sched, relay=relay), self.width)
 
     def receive(self, data, now):
-        m = edge_unpack(data, self.seats, self.width)
+        """A D_LS_EDGE of the helper seated at its `seat` byte: Lockstep._on_edge has checked who sent it."""
+        m = edge_unpack(data, self.nsrc, self.width)
         s = m["seat"]
         self.heard[s] = now
         self.rx_size[s] = len(data)
-        for i, p in enumerate(m["pads"] if s < self.seats else ()):
-            self._put(s, m["first"] + i, p)
-        for rs, rf, rp in m["relay"]:
-            if rs < self.seats and rs != self.seat:
-                for i, p in enumerate(rp):
-                    self._put(rs, rf + i, p)
-        old = self.peer_have.get(s, [-1] * self.seats)
+        old = self.peer_have.get(s, [-1] * self.nsrc)
         self.peer_have[s] = [max(a, b) for a, b in zip(old, m["have"])]
         self.peer_nsched[s] = max(self.peer_nsched.get(s, 0), m["nsched"])
-        if s < self.seats:
+        if s < self.nsrc:
             self.budgets[s] = None if m["budget"] is None else m["budget"] / 1000.0
         if s == self.host_seat and not self.is_host and m["s0"] <= len(self.sched):
             for i, e in enumerate(m["sched"]):
-                if m["s0"] + i >= len(self.sched):
+                if m["s0"] + i >= len(self.sched) and len(self.sched) < EDGE_SCHED_MAX:
                     self.sched.append(tuple(e))
             # the horizon only with every entry the host had: none of them can land under it
             if len(self.sched) >= m["nsched"] and m["horizon"] > self.horizon:
                 self.horizon = m["horizon"]
+        # after the schedule and horizon; of another seat only a dropped one's pads, under its drop frame, are relayed
+        for i, p in enumerate(m["pads"] if s < self.nsrc and s != self.seat else ()):
+            self._put(s, m["first"] + i, p)
+        for rs, rf, rp in m["relay"]:
+            if rs < self.nsrc and rs != self.seat:
+                x = max([g for g, d in self._timeline(rs) if d == EDGE_DROP] or [0])
+                for i, p in enumerate(rp[:max(0, x - rf)]):
+                    self._put(rs, rf + i, p)
         self._decide()
 
     def waiting(self):
@@ -4566,7 +4689,7 @@ class EdgeSession:
         lim = self.horizon if self.cap is None else min(self.horizon, self.cap)
         if f >= lim:
             return f, None
-        return f, [s for s in range(self.seats) if not self.dropped(f, s) and f not in self.pads[s]]
+        return f, [s for s in range(self.nsrc) if not self.dropped(f, s) and f not in self.pads[s]]
 
     # -- our Saturn
     def release(self):
@@ -4575,19 +4698,25 @@ class EdgeSession:
         sync = LS_SYNC[self.width]
         while self.next_rel < self.horizon and (self.cap is None or self.next_rel < self.cap):
             f = self.next_rel
-            row = []
-            for s in range(self.seats):
+            src = []
+            for s in range(self.nsrc):
                 if self.dropped(f, s):
-                    row.append(None)
+                    src.append(None)
                 elif f in self.pads[s]:
-                    row.append(self.pads[s][f])
+                    src.append(self.pads[s][f])
                 else:
                     break
-            if len(row) < self.seats:
+            if len(src) < self.nsrc:
                 break
-            # a dropped seat waits at a sync point with the rest (as LsRelay's dead seats), else it is idle
+            ports = self.ports_at(f)
+            row = [None if s is None else src[s] for s in ports]
+            # a port with no console waits at a sync point with the rest (as LsRelay's dead seats), else it is idle
             idle = sync if any(p == sync for p in row) else 0
-            out.append((f, tuple(idle if p is None else p for p in row)))
+            row = [idle if p is None else p for p in row]
+            if idle and all(p == sync for p in row) and \
+                    any(p not in (None, sync) for s, p in enumerate(src) if s not in ports):
+                row[0] = 0              # a console that plays no port is not there yet: the wait goes on (as LsRelay)
+            out.append((f, tuple(row)))
             self.next_rel += 1
         # keep what a live peer may still ask for (it says what it holds) and LS_KEEP frames for the rest
         live = [s for s in self.peer_have if not self.gone(s)]
@@ -4810,6 +4939,11 @@ class Lockstep:
             return struct.pack(">HI", LS_NO_SAVE, 0)
         return struct.pack(">HI", len(self.shared), zlib.crc32(self.shared) & 0xFFFFFFFF)
 
+    def _start_srcs(self):
+        """The LS_START tail after it: the watching consoles' helpers in source order (an edge session's)."""
+        w = self.srcs[self.seats:] if self.edge is not None and self.edge.nsrc > self.seats else []
+        return bytes([len(w)]) + b"".join(w) if w else b""
+
     def _send_save(self, p):
         for off in range(0, len(self.shared or b""), LS_SAVE_PIECE):
             self.L._send(D_LS_SAVE, struct.pack(">IHH", self.sid, len(self.shared), off) +
@@ -4959,7 +5093,7 @@ class Lockstep:
                 return p
         return None
 
-    def _begin(self, sid, game, seats, delay, src, host_hid, width=1, srcs=(), edge=False, host_seat=0):
+    def _begin(self, sid, game, seats, delay, src, host_hid, width=1, srcs=(), edge=False, host_seat=0, nsrc=None):
         self._reset()
         self.sid, self.game, self.seats, self.delay, self.src, self.width = sid, game, seats, delay, src, width
         self.srcs, self.ports = list(srcs), list(range(seats))
@@ -4976,10 +5110,11 @@ class Lockstep:
             now = self.L.clock()
             self.edge_v2 = self.room and self.rcfg.get("dmode") == DM_EDGE
             v2 = EDGE_V2 if self.edge_v2 else None
-            self.edge = EdgeSession(src, seats, delay, host=self.host, host_seat=host_seat, width=width, now=now)
+            self.edge = EdgeSession(src, seats, delay, host=self.host, host_seat=host_seat, width=width, now=now,
+                                    nsrc=nsrc)
             self.edge_delay = EdgeDelay(width=width, window=v2["edge_window"] if v2 else EDGE_WINDOW_S)
             if self.host:
-                self.edge_seats = EdgeSeats(seats, now, v2=v2)
+                self.edge_seats = EdgeSeats(self.edge.nsrc, now, v2=v2)
                 for f, x, d in (self.cfg or {}).get("edge_sched", ()) if not self.rcfg else ():
                     log.info("lockstep %08X: --sync edge: seat %d at delay %d from frame %d (the session file)", sid,
                              x + 1, d, self.edge.schedule(f, x, d))
@@ -5557,8 +5692,8 @@ class Lockstep:
             return
         sid, game, seats, delay, seat = struct.unpack(">IIBBB", body[:11])
         width = body[11] & 0x7F if len(body) > 11 else 1
-        edge = len(body) > 11 and bool(body[11] & 0x80) and (self.L.sync == "edge" or bool(self.L.xcaps & X_LIVE))
-        srcs = ()
+        edge = len(body) > 11 and bool(body[11] & 0x80)
+        srcs, nsrc = (), None
         if self.rcfg:
             c, mine = self.rcfg, self.my_seat()
             # a watcher takes the source the host gave it: the watchers' order may still be settling here
@@ -5569,6 +5704,13 @@ class Lockstep:
                     log.info("lockstep: START from %s does not match our room's start; ignored", p.label())
                 return
             srcs = c["plays"] + list(c["watchers"])
+            # the lockstep host's own list of the watching sources, the one every helper judges senders by
+            k = body[18] if edge and len(body) > 18 else 0
+            if k and len(body) >= 19 + 8 * k:
+                srcs = c["plays"] + _hids(body, 19, k)[0]
+                if self.L.hid not in srcs or srcs.index(self.L.hid) != seat:
+                    return
+                nsrc = len(srcs)
         elif p.name.upper() != self.cfg["seats"][0] or seat != self.my_seat() or seats != len(self.cfg["seats"]) or \
                 width != self.cfg["pad"]:
             log.info("lockstep: START from %s does not match our session file; ignored", p.label())
@@ -5580,7 +5722,7 @@ class Lockstep:
                 self.end("a new session", tell=False)
             hs = srcs.index(p.hid) if srcs and p.hid in srcs else 0
             self._begin(sid, game, seats, delay, seat, p.hid, width, srcs or self.cfg["seats"], edge=edge,
-                        host_seat=hs)
+                        host_seat=hs, nsrc=nsrc)
             if len(body) >= 18:
                 total, crc = struct.unpack(">HI", body[12:18])
                 if total == 0:
@@ -5617,6 +5759,22 @@ class Lockstep:
                 log.info("lockstep %08X: Per player: seat %d starts at delay %d (its last path %.0f ms)", self.sid,
                          s + 1, w, budgets[s] * 1000)
 
+    def _edge_budgets(self):
+        e = self.edge
+        return [e.budget if s == e.seat else e.budgets.get(s) for s in range(e.nsrc)]
+
+    def _edge_join_delays(self, ports):
+        """Host: the delay each watching source in `ports` starts deciding at. Per player: what its own path asks, as a
+        seat's (EdgeSeats' cap); its path unknown, or the delay not ours to move: the highest a playing seat has."""
+        e = self.edge
+        new = [s for s in ports if s is not None and e.watching(s)]
+        now = [e.delay_at(e.horizon, s) for s in range(e.nsrc)]
+        top = max([d for d in now if d != EDGE_DROP] or [self.delay])
+        want = [None] * e.nsrc
+        if self.edge_v2 and self.game_fixed is None and self.delay_mode() == DM_ADAPTIVE:
+            want = self.edge_seats.capped(self._edge_budgets(), [top if s in new else d for s, d in enumerate(now)])
+        return {s: top if want[s] is None else want[s] for s in new}
+
     def _edge_measure(self, now):
         """Our seat's legs into its EdgeDelay; the host's per-seat delays every EDGE_WINDOW_S and its drops."""
         e, ed, f = self.edge, self.edge_delay, self.feed
@@ -5632,23 +5790,24 @@ class Lockstep:
                 ed.internet(*p.rtt_samples.popleft())
         if now - self.edge_budget_t >= 1.0:
             self.edge_budget_t = now
-            e.budget = ed.budget(now, e.delay_at(e.horizon, e.seat)) if e.seat < e.seats else None
+            e.budget = ed.budget(now, e.delay_at(e.horizon, e.seat)) if e.seat < e.nsrc else None
         if not self.host:
             return
         if self.game_fixed is None and self.delay_mode() == DM_ADAPTIVE:
-            budgets = [e.budget if s == e.seat else e.budgets.get(s) for s in range(e.seats)]
+            budgets = self._edge_budgets()
             if self.edge_v2 and e.cap is None and f.fps >= 30:    # a path only while the game runs
                 for s, b in enumerate(budgets):
                     if b is not None and s < len(self.srcs) and self.srcs[s]:
                         self.L.edge_paths[self.srcs[s]] = (now, b)
             for s, d in self.edge_seats.evaluate(now, e.own_next, budgets,
-                                                 [e.delay_at(e.horizon, s) for s in range(e.seats)]):
+                                                 [e.delay_at(e.horizon, s) for s in range(e.nsrc)]):
                 log.info("lockstep %08X: --sync edge: seat %d's delay %d -> %d from frame %d (its path %s)", self.sid,
                          s + 1, e.delay_at(e.horizon, s), d, e.schedule(e.horizon, s, d),
                          "unknown" if budgets[s] is None else "%.0f ms" % (budgets[s] * 1000))
-        for s in range(e.seats):
+        for s in range(e.nsrc):
             heard = e.heard.get(s)
-            if s == e.seat or e.gone(s) or now - (e.t0 + LS_NO_SHOW_S if heard is None else heard) < LS_LOST_S:
+            if s == e.seat or e.gone(s) or e.watching(s) or \
+                    now - (e.t0 + LS_NO_SHOW_S if heard is None else heard) < LS_LOST_S:
                 continue
             x = e.drop(s)
             name = self._src_name(s)
@@ -5666,6 +5825,10 @@ class Lockstep:
                 self.L._send(D_LS_EDGE, struct.pack(">I", self.sid) + body, p)
         for f, row in e.release():
             self.feed.add(f, ls_row(list(row), self.width), f)
+        if not self.host and e.ports_at() != self.ports:
+            self.ports = e.ports_at()
+            log.info("lockstep %08X: the host's ports: %s", self.sid,
+                     " ".join("-" if s is None else str(s) for s in self.ports))
         self.pump()
         self._edge_watch(now)
         if now >= self.next_edge_report:
@@ -5721,8 +5884,24 @@ class Lockstep:
         log.info("lockstep %08X: dropped a D_LS_EDGE from %s: %s %s (%d B, first %s)%s", self.sid, name,
                  type(err).__name__, err, len(body) - 4, body[4:20].hex(), more)
 
+    def _edge_from(self, p, s):
+        """Is s the source this session gave linked helper p? p's id is the link's; s is only what its datagram says.
+        The sources (srcs, recv) are fixed at START: a live swap moves ports, never a helper's source."""
+        if self.host:
+            return self.recv.get(p.hid) == s
+        mine = [i for i, h in enumerate(self.srcs)
+                if i != self.src and (h == p.hid or (isinstance(h, str) and self._peer(h) is p))]
+        if s < self.seats or s == self.edge.host_seat or self.edge.nsrc > self.seats:
+            return s in mine
+        # a watcher: its place in our list may not be the host's (the list was still settling at START)
+        return not any(i < self.seats for i in mine) and \
+            (bool(mine) or (self.rcfg is not None and p.hid in self.rcfg["watchers"]))
+
     def _on_edge(self, p, body):
         if self.edge is None or len(body) < 4 or struct.unpack(">I", body[:4])[0] != self.sid:
+            return
+        if len(body) > 4 and not self._edge_from(p, body[4]):
+            self._edge_dropped(p, body, ValueError("its helper is not seat %d's" % (body[4] + 1)))
             return
         if self.host:
             self.acked.add(p.hid)       # it took our START
@@ -5965,11 +6144,11 @@ class Lockstep:
     def method_view(self):
         """Host: the method in play, each seat's delay and the switches, for the page."""
         e = self.edge
-        seats = [e.delay_at(e.horizon, s) for s in range(e.seats)] if e is not None else \
+        seats = [EDGE_DROP if s is None else e.delay_at(e.horizon, s) for s in e.ports_at()] if e is not None else \
             [self.relay.delay_now()] * self.seats if self.relay is not None else []
         lv = self.live or {}
         return dict(mode="edge" if e is not None else DELAY_MODES[self.delay_mode()], n=lv.get("n", self.fixed),
-                    game_fixed=self.game_fixed, switches=self.switches[-10:], live_ok=self.L.rooms.live_ok(),
+                    game_fixed=self.game_fixed, switches=self.switches[-10:],
                     seat_delays=[None if d == EDGE_DROP else d for d in seats])
 
     def _console_links(self):
@@ -6060,11 +6239,26 @@ class Lockstep:
         r = self.relay
         if r is None:
             return None
+        if self.edge is not None and self.edge.cap is not None:
+            log.info("lockstep %08X: Per player: the ports stay as they are (the game is stopping)", self.sid)
+            return None
         f = r.remap([self.srcs.index(h) if h is not None and h in self.srcs else None for h in hids])
         if f is None:
             return None
+        if self.edge is not None:       # edge: the schedule carries the ports, and names the frame every console takes
+            delays = self._edge_join_delays(r.ports)
+            f = self.edge.remap(r.ports, delays)
+            if f is None:
+                return None
+            r.map_from = f
+            for s, d in sorted(delays.items()):
+                log.info("lockstep %08X: Per player: %s, watching until now, decides its pads from frame %d at delay "
+                         "%d", self.sid, self._src_name(s), f, d)
         log.info("lockstep %08X: ports from frame %d: %s", self.sid, f, ", ".join(
             "P%d %s" % (p + 1, "-" if s is None else self._src_name(s)) for p, s in enumerate(r.ports) if p not in r.absent))
+        if self.edge is not None:
+            self._edge_tick(self.L.clock())
+            return f
         for _ in range(3):
             self._send_map()
         self._emit()
@@ -6079,7 +6273,7 @@ class Lockstep:
                 self.L._send(D_LS_MAP, body, p)
 
     def _on_map(self, p, body):
-        if self.host or p.hid != self.host_hid or len(body) < 9:
+        if self.host or p.hid != self.host_hid or len(body) < 9 or self.edge is not None:
             return
         sid, frame, n = struct.unpack(">IIB", body[:9])
         if sid != self.sid or n != self.seats or len(body) < 9 + n:
@@ -6139,12 +6333,11 @@ class Lockstep:
                      ", ".join(L.rooms.name_of(h) for h in waiting))
         r = L.rooms.room()
         fixed = game_fixed_delay(r.title if r is not None and r.game == c["game"] else "", c["game"])
-        # --sync edge or Per player: only when every console's helper takes it and every seat is there (an empty seat
-        # never decides a pad); else the host bundles, as ever
+        # Per player, or --sync edge when every console's helper runs it: only when every seat is there (an empty
+        # seat never decides a pad); else the host bundles, as ever
         per = c.get("dmode") == DM_EDGE
-        flag = X_LIVE if per else X_EDGE
-        edge = (per or L.sync == "edge") and not waiting and all(h is not None for h in c["plays"]) and \
-            all(bool(L.peers[h].xflags & flag) for h in ready)
+        plain = [] if per else [L.rooms.name_of(h) for h in ready if not L.peers[h].xflags & X_EDGE]
+        edge = (per or L.sync == "edge") and not waiting and all(h is not None for h in c["plays"]) and not plain
         if (per or L.sync == "edge") and not edge:    # say why
             why = []
             if waiting:
@@ -6152,13 +6345,12 @@ class Lockstep:
             empty = [str(i + 1) for i, h in enumerate(c["plays"]) if h is None]
             if empty:
                 why.append("empty seat " + ", ".join(empty))
-            plain = [L.rooms.name_of(h) for h in ready if not L.peers[h].xflags & flag]
             if plain:
-                why.append(("no Per player on " if per else "no --sync edge on ") + ", ".join(plain))
+                why.append("no --sync edge on " + ", ".join(plain))
             log.info("lockstep: room session %08X %s off (%s): the host bundles", c["sid"],
                      "Per player" if per else "--sync edge", "; ".join(why))
         self._begin(c["sid"], c["game"], len(c["plays"]), c["delay"], self.my_src(), L.hid, c["pad"], srcs,
-                    edge=edge, host_seat=self.my_src())
+                    edge=edge, host_seat=self.my_src(), nsrc=len(srcs) if edge else None)
         self.recv = ready
         if fixed is not None:
             self.game_fixed = fixed
@@ -6240,7 +6432,7 @@ class Lockstep:
                     p = self.L.peers.get(hid)
                     if hid not in self.acked and p and p.sess:
                         wb = self.width | (0x80 if self.edge is not None else 0)     # 0x80: --sync edge
-                        self.L._send(D_LS_START, body + bytes([seat, wb]) + self.save_start(), p)
+                        self.L._send(D_LS_START, body + bytes([seat, wb]) + self.save_start() + self._start_srcs(), p)
                         self._send_save(p)
             if self.edge is not None:
                 self._edge_tick(now)
@@ -6554,8 +6746,10 @@ def room_unpack(body, now):
         t, off = _lenstr(body, 21, TITLE_MAX)
         if t is None:
             return None
-        r.title = _ascii(t)
+        r.title = _shown(t)
         n, off = body[off], off + 1
+        if n > ROOM_SEATS_MAX:
+            return None
         r.seats = []
         for _ in range(n):
             h = bytes(body[off:off + 8])
@@ -6569,7 +6763,7 @@ def room_unpack(body, now):
             nm, off = _lenstr(body, off + 10, 12)
             if nm is None:
                 return None
-            r.names[h] = _ascii(nm)
+            r.names[h] = _shown(nm)
         n = body[off]
         r.invites, off = _hids(body, off + 1, n)
         n, off = body[off], off + 1
@@ -6585,13 +6779,15 @@ def room_unpack(body, now):
             lshost = bytes(body[off + 15:off + 23])
             plays, off = _hids(body, off + 24, body[off + 23])
             watchers, off = _hids(body, off + 1, body[off])
-            if len(lshost) != 8 or off > len(body):
+            if len(lshost) != 8 or off > len(body) or len(plays) > LS_SEATS_MAX:
                 return None
             r.start = dict(stamp=stamp, sid=sid, game=game, kind=kind, delay=delay, pad=pad, lshost=lshost,
                            plays=[h if h != NO_HID else None for h in plays], watchers=watchers, go=False)
         else:
             off += 4
         if off + 6 <= len(body):
+            if body[off] > PH_PLAYING:
+                return None
             r.phase = body[off]
             dl, ex = struct.unpack(">HH", body[off + 1:off + 5])
             r.deadline, r.expires = (None if dl == 0xFFFF else now + dl), (None if ex == 0xFFFF else now + ex)
@@ -6600,7 +6796,7 @@ def room_unpack(body, now):
             if off + 11 <= len(body):
                 seq, r.ended = struct.unpack(">BI", body[off + 6:off + 11])
                 t, end = _lenstr(body, off + 11, NEWS_MAX)
-                r.news = (seq, _ascii(t) if t is not None else "")
+                r.news = (seq, _shown(t) if t is not None else "")
                 if t is not None and end < len(body) and body[end] < len(DELAY_MODES):
                     r.dmode = body[end]
                 if t is not None and end + 1 < len(body):
@@ -6642,6 +6838,9 @@ class Rooms:
         self.switching = None           # (rid, game): we host it and every console is leaving its game for this one
         self.next_send = 0.0
         self.asked = None               # [rid, seat, when, seen in the host's copy]: our seat request
+        self.joining = None             # (rid, until): the room we asked to join; no other room may take us in
+        self.req_to = {}                # helper id -> until when its D_ROOM_NO answers a request of ours
+        self.kept = (False, 0.0)        # (the state file says we are in a room, when it last said so)
         self.gen = Generations()
         self.on_start = lambda game: None
         self.on_unstart = lambda game: None
@@ -6693,11 +6892,26 @@ class Rooms:
     def handle(self, rid):
         if rid not in self.handles:
             used = set(self.handles.values())
+            if len(used) >= 254:
+                return 0                # none left: 0 is no room's handle
             while self.next_handle in used or self.next_handle in (0, 0xFF):
                 self.next_handle = self.next_handle % 254 + 1
             self.handles[rid] = self.next_handle
             self.next_handle = self.next_handle % 254 + 1
         return self.handles[rid]
+
+    def _forget(self, rid):
+        """The room is gone from our list: its handle and the start we acted on go with it."""
+        self.rooms.pop(rid, None)
+        self.handles.pop(rid, None)
+        self.done.pop(rid, None)
+
+    def _cap(self, hid, rid):
+        """Before rid becomes hid's room here: hid's rooms heard longest ago go, down to ROOMS_PER_HOST with it."""
+        keep = (rid, self.mine, self.joining[0] if self.joining else None)
+        theirs = sorted((r for r in self.rooms.values() if r.host == hid and r.rid not in keep), key=lambda r: r.heard)
+        for r in theirs[:max(0, len(theirs) - (ROOMS_PER_HOST - 1))]:
+            self._forget(r.rid)
 
     def by_handle(self, h):
         return next((rid for rid, x in self.handles.items() if x == h and rid in self.rooms), None)
@@ -7116,7 +7330,7 @@ class Rooms:
         if r.closed:
             for _ in range(2):
                 self._send_room(r)
-            self.rooms.pop(r.rid, None)
+            self._forget(r.rid)
 
     def _move(self, r, hid, seat):
         """Host: put hid in seat (swapping with whoever is there), or make it watch (seat None)."""
@@ -7271,6 +7485,9 @@ class Rooms:
             return E_NO_PEER
         for _ in range(3):
             self.L._send(D_ROOM_REQ, struct.pack(">IBB", r.rid, op, a), p)
+        now = self.L.clock()
+        self.req_to = {h: t for h, t in self.req_to.items() if t > now}
+        self.req_to[p.hid] = now + ROOM_NOTE_S
         return 0
 
     def _on_room(self, p, body):
@@ -7279,14 +7496,21 @@ class Rooms:
         if r is None:
             return
         old = self.rooms.get(r.rid)
+        me = self.L.hid
         if r.host != p.hid and (old is None or old.host != p.hid):
             return                      # only the host sends its room (or hands it on)
-        if old is not None and p.hid != old.host and r.ver <= old.ver:
+        if old is not None and p.hid != old.host and (r.ver <= old.ver or not self._follows(old, p.hid, now)):
             return
         if old is not None and r.host == old.host and r.ver < old.ver:
             old.heard = now             # an older copy that arrived late (a switch sends several at once)
             return
-        me = self.L.hid
+        if r.host != p.hid and not r.closed and not (r.host in r.members and r.host in old.members and
+                                                     self._linked(r.host)):
+            return                      # handed on only to a member we could hear it from
+        if r.host == me and self.mine != r.rid:
+            return
+        if me in r.members and self.mine != r.rid and not self._asked_in(r.rid, now):
+            self._not_in(r, p, old)
         if self.mine == r.rid and old is not None:
             if r.news[0] != old.news[0] and r.news[1]:
                 self._tell(r.news[1])
@@ -7298,7 +7522,7 @@ class Rooms:
         if old is not None and old.host == me and p.hid != me:
             log.info("room %08X: %s holds it now", r.rid, p.label())
         if r.closed:
-            self.rooms.pop(r.rid, None)
+            self._forget(r.rid)
             if self.mine == r.rid:
                 self.mine = None
                 self.note = (E_NO_ROOM, now + ROOM_NOTE_S)
@@ -7311,6 +7535,8 @@ class Rooms:
             r.start_t = old.start_t if old.stamp == r.stamp else now
         elif r.start:
             r.start_t = now
+        if old is None or old.host != r.host:
+            self._cap(r.host, r.rid)
         self.rooms[r.rid] = r
         if me not in r.invites:
             self.declined.discard(r.rid)
@@ -7319,7 +7545,7 @@ class Rooms:
                 self.leave()
             if self.mine != r.rid:
                 log.info("in room %08X (host %s)", r.rid, p.label())
-            self.mine = r.rid
+            self.mine, self.joining = r.rid, None
         elif self.mine == r.rid:
             self.mine = None
             log.info("no longer in room %08X", r.rid)
@@ -7335,9 +7561,37 @@ class Rooms:
                 self._sync_ls(st)
         self._maybe_start(r)
 
+    def _follows(self, old, hid, now):
+        """hid may say it hosts old now: old's host is gone for us too (as tick judges it) and hid is next in line."""
+        hp = self.L.peers.get(old.host)
+        here = old.host == self.L.hid or (now - old.heard < ROOM_LOST_S and hp is not None and hp.state == "linked")
+        return not here and self.next_host(old) == hid
+
+    def _asked_in(self, rid, now):
+        return self.joining is not None and self.joining[0] == rid and now < self.joining[1]
+
+    def _not_in(self, r, p, old):
+        """A room that lists us though we never asked: it is kept for the list without us, and its host is told."""
+        me = self.L.hid
+        r.members = [h for h in r.members if h != me]
+        r.seats = [s if not s or s[0] != me else None for s in r.seats]
+        r.line = [h for h in r.line if h != me]
+        r.ready = [h for h in r.ready if h != me]
+        r.requests.pop(me, None)
+        for d in (r.names, r.mflags, r.pads):
+            d.pop(me, None)
+        if r.start:
+            r.start["plays"] = [h if h != me else None for h in r.start["plays"]]
+            r.start["watchers"] = [h for h in r.start["watchers"] if h != me]
+        if r.host == p.hid and (old is None or old.ver != r.ver):
+            self.L._send(D_ROOM_REQ, struct.pack(">IBB", r.rid, RQ_LEAVE, 0), p)
+
     def _on_no(self, p, body):
-        if len(body) >= 6:
+        if len(body) >= 6 and self.L.clock() < self.req_to.get(p.hid, 0.0):
             rid, op, code = struct.unpack(">IBB", body[:6])
+            r = self.rooms.get(rid)
+            if op == RQ_JOIN and self.joining and self.joining[0] == rid and r is not None and r.host == p.hid:
+                self.joining = None
             self.note = (code, self.L.clock() + ROOM_NOTE_S)
             log.info("room %08X: %s refused request %d (error %d)", rid, p.label(), op, code)
 
@@ -7416,11 +7670,11 @@ class Rooms:
             if now - r.heard < ROOM_LOST_S and hp is not None and hp.state == "linked":
                 continue
             if r.rid != self.mine:
-                self.rooms.pop(r.rid, None)
+                self._forget(r.rid)
                 continue
             nxt = self.next_host(r)
             if nxt is None:
-                self.rooms.pop(r.rid, None)
+                self._forget(r.rid)
                 self.mine = None
                 if self.cur and self.cur[0] == r.rid:
                     self._unstart("the room's host is gone")
@@ -7456,6 +7710,21 @@ class Rooms:
             self.mate = None
         if self.asked:
             self._watch_ask(now)
+        kept, t = self.kept
+        if (self.room() is not None) != kept or (kept and self.L.wall() - t >= ROOM_KEEP_S):
+            self.kept = (self.room() is not None, self.L.wall())
+            self.L._save_state()
+
+    def restarted(self, was):
+        """This helper started while its state file says its player was in a room: the room did not come with it
+        (234599a69). They are told on the page, by the room program's news and by the menu's note."""
+        if was is None or not 0 <= self.L.wall() - was <= RESTART_SAY_S:
+            return
+        self.kept = (True, was)         # the next tick writes the file without the room
+        self.news_held = True
+        self.note = (E_RESTARTED, float("inf"))
+        self._tell("This helper restarted, so you are no longer in your room. Join it again from the rooms list.",
+                   "Helper restarted: join the room again")
 
     # -- this helper's player's actions --
 
@@ -7469,7 +7738,7 @@ class Rooms:
         r = Room(rid, self.L.hid, now)
         r.private = private
         self.rooms[rid] = r
-        self.mine = rid
+        self.mine, self.joining = rid, None
         self._add(r, self.L.hid)
         self._changed(r, "created (%s)" % ("private" if private else "public"))
         return 0, self.handle(rid)
@@ -7488,10 +7757,12 @@ class Rooms:
             self.leave()
         self.declined.discard(rid)
         log.info("room %08X: asking %s to join", rid, self.name_of(r.host, r))
+        self.joining = (rid, self.L.clock() + ROOM_LOST_S)
         return self._req(r, RQ_JOIN, int(watch)), 0
 
     def leave(self):
         r = self.room()
+        self.joining = None
         if r is None:
             return E_NO_ROOM, 0
         self._unstart("we left the room")
@@ -7571,7 +7842,7 @@ class Rooms:
         r, err = self._host_room()
         if err:
             return err, 0
-        if not 0 <= mode < len(DELAY_MODES) or (mode == DM_EDGE and not self.live_ok(r)):
+        if not 0 <= mode < len(DELAY_MODES):
             return E_BAD_BODY, 0
         ls = self.L.ls
         if ls is not None and ls.host and ls.sid is not None and ls.edge is None and mode == DM_EDGE:
@@ -7582,14 +7853,6 @@ class Rooms:
             r.dmode = mode
             self._changed(r, "input delay %s" % DELAY_MODES[mode])
         return 0, mode
-
-    def live_ok(self, r=None):
-        """Every member's helper takes Per player and a live switch (X_LIVE), ours included."""
-        r = r or self.room()
-        if r is None or not self.L.xcaps & X_LIVE:
-            return False
-        peers = self.L.peers
-        return all(h == self.L.hid or (h in peers and bool(peers[h].xflags & X_LIVE)) for h in r.members)
 
     def set_private(self, private):
         r, err = self._host_room()
@@ -7715,7 +7978,7 @@ class Rooms:
         r.stamp += 1
         r.start = dict(stamp=r.stamp, sid=struct.unpack(">I", os.urandom(4))[0] | 1, game=r.game, kind=kind,
                        delay=delay, pad=pad, lshost=me if me in plays or me in watchers else players[0],
-                       plays=plays, watchers=watchers, go=False)
+                       plays=plays, watchers=watchers, go=False, dmode=r.dmode)
         now = self.L.clock()
         r.phase, r.playing, r.start_t, r.over_since = PH_LOADING, True, now, None
         r.ready = []                    # said for this game: the next one is asked afresh
@@ -7725,10 +7988,6 @@ class Rooms:
         if lack:
             self._say(r, "%s %s have %s" % (", ".join(lack), "doesn't" if len(lack) == 1 else "don't",
                                             r.title or "the game"))
-        if kind == K_LOCKSTEP and r.dmode == DM_EDGE and not self.live_ok(r):
-            plain = [self.name_of(h, r) for h in players + watchers if h != me and
-                     not (h in self.L.peers and self.L.peers[h].xflags & X_LIVE)]
-            self._say(r, "%s can't play Per player delay: Adaptive instead" % ", ".join(plain or ["A helper"]))
         self._changed(r, "start %08X %s: %d playing, %d watching%s" % (
             r.game, r.title, len(players), len(watchers),
             "; left out: " + ", ".join(self.name_of(h, r) for h in left) if left else ""))
@@ -8035,8 +8294,7 @@ class Rooms:
                            0xFF if host is None else host, code)
 
     def room_tail(self):
-        """After the rows: the start's phase, the seats the game uses, the news, the next host and the delay mode (an
-        older Saturn stops before them)."""
+        """After the rows: the start's phase, the seats the game uses, the news, the next host and the delay mode."""
         r = self.room()
         seq, text = self.news_now(short=True)
         news = bytes([seq]) + _pack_str(text, NEWS_MAX)
@@ -8045,7 +8303,7 @@ class Rooms:
         nxt = self.next_host(r)
         nxt = self._idx(nxt) if nxt is not None else None
         tail = (bytes([r.phase, self.used(r) if r.game else ROOM_SEATS_MAX]) + news +
-                bytes([0xFF if nxt is None else nxt, r.dmode if r.dmode < DM_SATURN else DM_ADAPTIVE]))
+                bytes([0xFF if nxt is None else nxt, r.dmode]))
         if not r.line and not r.ready and not self.L.pings_client:
             return tail
         # then each member row's place in the wait line, 0: not waiting, in the rows' order (an older client stops
@@ -8071,6 +8329,8 @@ class Rooms:
         self.news_held = False
         if self.news[2] == float("inf"):
             self.news = self.news[:2] + (self.L.clock() + NEWS_S,) + self.news[3:]
+        if self.note[1] == float("inf"):
+            self.note = (self.note[0], self.L.clock() + ROOM_NOTE_S)
         if start:
             tail = tail[:2]
         room = MAX_LEN - 2 - 1 - len(head) - 3 - len(tail)
@@ -8926,6 +9186,8 @@ class LinkTest:
         if kind >= 0x10:  # lab mode hook (helper/lab_mode.py): lab helpers' datagrams (an older helper ignores them)
             if self.agent_notes and self.agent_notes.on_datagram(p, body):
                 return
+            if agent_note_msg(body) is not None:    # no --agent-notes: dropped, and never the lab's
+                return
             if self.lab:
                 self.lab.on_datagram(p, body)
             return
@@ -9234,6 +9496,7 @@ AGENT_NOTE_WATCH_S = 1.0
 AGENT_NOTE_SEEN = 256
 AGENT_NOTE_BURST, AGENT_NOTE_RATE = 20, 2.0     # per sender; a note over it is not acked, so it comes again
 AGENT_NOTE_IN, AGENT_NOTE_OUT = "note.in", "note.out"
+AGENT_NOTE_IN_MAX = 1 << 20     # bytes of note.in; a note past it starts a new file, the full one kept as note.in.1
 
 
 def agent_note_text(s):
@@ -9244,10 +9507,21 @@ def agent_note_text(s):
     return s if s and len(s.encode("utf-8")) <= AGENT_NOTE_MAX else None
 
 
+def agent_note_msg(body):
+    """The {"op": "note"} or {"op": "note_ack"} in a D_LT body of kind LTD_LAB_SYNC, else None."""
+    if body[:1] != bytes([LTD_LAB_SYNC]) or b'"note' not in body:
+        return None
+    try:
+        m = json.loads(body[1:].decode("utf-8"))
+    except ValueError:
+        return None
+    return m if isinstance(m, dict) and m.get("op") in ("note", "note_ack") else None
+
+
 class AgentNotes:
-    """Text between the agents driving two helpers: `ctl note TEXT` or a line appended to note.out goes to the lab
-    peer (else every linked peer) as an LTD_LAB_SYNC {"op": "note"}, resent until acked; one received is appended to
-    note.in and acked."""
+    """Text between the agents driving two helpers (--agent-notes; off otherwise): `ctl note TEXT` or a line appended
+    to note.out goes to the lab peer (else every linked peer) as an LTD_LAB_SYNC {"op": "note"}, resent until acked;
+    one received is appended to note.in as "time, the sender's helper id, the name it gave, text" and acked."""
 
     def __init__(self, links, state_dir, lab=lambda: None):
         self.L, self.lab, self.clock = links, lab, links.clock
@@ -9355,13 +9629,8 @@ class AgentNotes:
 
     def on_datagram(self, p, body):
         """True if body was a note or its ack (LinkTest's D_LT kinds >= 0x10, before the lab's)."""
-        if body[:1] != bytes([LTD_LAB_SYNC]) or b'"note' not in body:
-            return False
-        try:
-            m = json.loads(body[1:].decode("utf-8"))
-        except ValueError:
-            return False
-        if not isinstance(m, dict) or m.get("op") not in ("note", "note_ack"):
+        m = agent_note_msg(body)
+        if m is None:
             return False
         nid = m.get("id")
         if not isinstance(nid, int) or isinstance(nid, bool):
@@ -9381,8 +9650,13 @@ class AgentNotes:
             if not self._allow(p.hid, self.clock()):
                 return True
             frm = re.sub(r"\s+", "_", agent_note_text(m.get("from")) or "") or p.name or p.hid.hex()[:8]
-            line = "%s %s %s\n" % (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(self.L.wall())), frm, text)
+            # p.hid is the link's (every datagram is MAC'd under its session); frm is only what the note says
+            line = "%s %s %s %s\n" % (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(self.L.wall())), p.hid.hex(),
+                                      frm, text)
             try:
+                if os.path.exists(self.in_path) and \
+                        os.path.getsize(self.in_path) + len(line.encode("utf-8")) > AGENT_NOTE_IN_MAX:
+                    os.replace(self.in_path, self.in_path + ".1")
                 with open(self.in_path, "a", encoding="utf-8") as f:
                     f.write(line)
             except OSError as e:
@@ -10368,7 +10642,6 @@ class Companion:
     OPS = ("create", "join", "leave", "answer", "invite", "game", "private", "seat", "request", "grant", "start",
            "decide", "end", "kick", "lt_set", "switch", "restart", "delay", "method")
     HOST_OPS = ("game", "private", "grant", "start", "decide", "end", "kick", "switch", "restart", "delay")
-    NEEDS_LIVE = "Every player's helper must be updated first."
     DECIDE = {"go": DEC_GO, "wait": DEC_WAIT, "cancel": DEC_CANCEL}
 
     def __init__(self, helper):
@@ -10452,7 +10725,7 @@ class Companion:
                 seats[-1]["port"] = "now" if i < live[1] and i not in live[2] else "off" if i < live[1] else "out"
         out = {"id": "%08x" % r.rid, "host": self._who(r.host, r), "i_host": host, "game": "%08x" % r.game,
                "title": r.title, "private": r.private, "playing": r.playing, "seats": seats,
-               "delay_mode": DELAY_MODES[r.dmode], "live_ok": bool(host and R.live_ok(r)),
+               "delay_mode": DELAY_MODES[r.dmode],
                "watching": [self._member(r, h) for h in r.members if r.seat_of(h) is None],
                "invited": [self._who(h, r) for h in r.invites],
                "requests": [dict(self._who(h, r), seat=s + 1) for h, s in r.requests.items()],
@@ -10551,11 +10824,12 @@ class Companion:
         st = {"me": dict(self._who(me), status=players[0]["status"]), "lobby": L.lobby_state(), "players": players,
               "prompt": prompt,
               "mister": bool(self.H.launcher and self.H.launcher.available()),
-              "where": where, "news": R.news_now()[1] or None,
+              "where": where, "news": R.news_now()[1] or None, "out_of_date": [t for _, t in L.out_of_date()],
               "rooms": rooms, "room": self._room(mine) if mine else None, "health": health,
               "todo": self.H.manual_step(),
               "linktest": self.H.lt.view(),
-              "note": WEB_ERRORS.get(code, "Refused (error %d)." % code) if code and L.clock() < until else None}
+              "note": WEB_ERRORS.get(code, "Refused (error %d)." % code)
+              if code not in (0, E_RESTARTED) and L.clock() < until else None}
         st.update(L.notes.view())
         self.cost_s += time.perf_counter() - t0
         self.builds += 1
@@ -10569,8 +10843,6 @@ class Companion:
         r, ls = R.room(), L.ls
         if r is None or r.host != L.hid:
             return 403, {"ok": False, "error": WEB_ERRORS[E_NOT_HOST]}
-        if not R.live_ok(r):
-            return 409, {"ok": False, "error": self.NEEDS_LIVE}
         mode, n = req.get("mode"), req.get("n")
         try:
             n = None if n is None else int(n)
@@ -10603,9 +10875,6 @@ class Companion:
             return self.H.lt.set_from_page(req)
         if op == "method":
             return self.method(req)
-        if op == "delay" and req.get("mode") == "edge" and R.room() is not None and R.room().host == me and \
-                not R.live_ok():
-            return 409, {"ok": False, "error": self.NEEDS_LIVE}
         try:
             kw = {}
             if op in ("invite", "seat", "grant", "kick"):
@@ -11062,7 +11331,7 @@ const DELAY_HELP = {
   adaptive: "The delay goes up when the line slows down and comes back down after.",
   fixed: "Measured in the first minute of the game, then kept: on a slow line the game slows down instead.",
   breaks: "Like Adaptive, but it only changes in a pause: no pad changes for a second, or a loading wait.",
-  edge: "Each player's own delay, from their own line, from the next game's start. Players' Saturn menus show Adaptive."};
+  edge: "Each player's own delay, from their own line, from the next game's start."};
 
 function renderRoom(r) {
   const me = S.me.id, host = r.i_host, counting = r.phase === "idle" && r.secs != null;
@@ -11134,8 +11403,7 @@ function renderRoom(r) {
   if (r.invited.length) h += `<div class="sub" style="margin-top:8px">Invited: ${r.invited.map((x) => esc(x.name)).join(", ")}</div>`;
   if (r.delay_mode) {
     h += `<div class="row"><div class="main"><div class="sub">Input delay</div><div class="name">${DELAY_NAME[r.delay_mode]}</div><div class="sub">${DELAY_HELP[r.delay_mode]}</div></div></div>`;
-    if (host) h += `<div class="bar">` + ["adaptive", "fixed", "breaks"].map((m) => btn(DELAY_NAME[m], {op: "delay", mode: m}, m === r.delay_mode ? "pri" : "")).join("") +
-      (r.live_ok ? btn(DELAY_NAME.edge, {op: "delay", mode: "edge"}, r.delay_mode === "edge" ? "pri" : "") : `<button disabled>${DELAY_NAME.edge}</button><span class="sub">Every player's helper must be updated first.</span>`) + `</div>`;
+    if (host) h += `<div class="bar">` + ["adaptive", "fixed", "breaks", "edge"].map((m) => btn(DELAY_NAME[m], {op: "delay", mode: m}, m === r.delay_mode ? "pri" : "")).join("") + `</div>`;
   }
   if (host && !r.playing) {
     h += `<div class="bar">` + btn(r.private ? "Make it public" : "Make it private", {op: "private", private: !r.private}, "fit") + `<span class="sub">${r.private ? "Private: only players you invite can join." : "Public: anyone in the lobby can join."}</span></div>`;
@@ -11162,7 +11430,6 @@ function renderHealth(x, live) {
     const cur = (k, n) => m.mode === k && (n == null || m.n === n) ? "pri fit" : "fit";
     if (m.mode === "edge") h += `<div class="sub">Per player can't be switched while it plays: pick the room's Input delay for the next game.</div>`;
     else if (m.game_fixed != null) h += `<div class="sub">This game keeps its own delay.</div>`;
-    else if (!m.live_ok) h += `<div class="bar"><button class="fit" disabled>Adaptive</button><button class="fit" disabled>Fixed</button><span class="sub">Every player's helper must be updated first.</span></div>`;
     else h += `<div class="bar">` + btn("Adaptive", {op: "method", mode: "adaptive"}, cur("adaptive")) + [6, 8, 10, 12, 14, 16, 20].map((n) => btn("Fixed " + n, {op: "method", mode: "fixed", n: n}, cur("fixed", n))).join("") + `</div>`;
   }
   const rep = x.report;
@@ -11228,6 +11495,7 @@ function renderLinkTest(x) {
   return t + `</section>`;
 }
 
+function outOfDate(st) { return (st.out_of_date || []).map((t) => `<div class="news prompt">${esc(t)}</div>`).join(""); }
 function render(live) {
   const st = S;
   renderNotes(st);
@@ -11236,6 +11504,7 @@ function render(live) {
   let h = "";
   if (st.prompt) h += `<div class="news prompt">${esc(st.prompt)}</div>`;
   if (st.news) h += `<div class="news">${esc(st.news)}</div>`;
+  h += outOfDate(st);
   if (st.todo) h += `<div class="news prompt">${esc(st.todo)}</div>`;
   if (st.note) h += `<section style="border-color:var(--warn)">${esc(st.note)}</section>`;
   const inv = st.rooms.filter((r) => r.invited);
@@ -11583,6 +11852,8 @@ class DebugRemote:
 
     def note(self, text):
         notes = self.h.agent_notes
+        if notes is None and self.h.links:
+            return "error: agent notes are off: start this helper with --agent-notes (or SBHELPER_AGENT_NOTES=1)"
         if notes is None:
             return "error: this helper has no links: nobody to send a note to"
         ok, what = notes.send(text)
@@ -11866,6 +12137,8 @@ class Server:
         self.lingering = {}             # socket -> when it closes anyway
         self.ncall = 0
         self.status_file, self.status = None, None     # STATUS_FILE's path (main), what it says
+        self.keep_running = False       # main: a tick that raises is logged, not the end of the process
+        self.tick_errors = {}           # part -> (logged again from, failures since the last log)
         self._keep_line_s = 0.0         # --keep-line: after LOADING or a return keep the call this long (0: off)
         self.keep_line_bytes = False    # --debug-keep-line-bytes: log our Saturn's bytes during a keep-line wait
         self.debug = None               # --debug-remote: a DebugRemote
@@ -12299,19 +12572,31 @@ class Server:
             due = max(0.0, c["kb"]["line"][0] + KEEP_BYTES_WIN_S - self.clock())
             timeout = due if timeout is None else min(timeout, due)
         for key, mask in self.sel.select(timeout):
-            if key.data and key.data[0] == "linger":
-                self._linger_read(key.fileobj)
-            elif key.data and key.data[0] == "web":
-                self.web.on_event(key, mask)
-            elif key.data and key.data[0] == "ctl":
-                self.debug.on_event(key)
+            self._tick("handler", self._handle, key, mask)
+        self._tick("line upkeep", self._line_chores)
+        if self.links:
+            self._tick("links tick", self.links.tick)
+        self._tick("helper tick", self.helper.tick)
+        if self.web:
+            self._tick("web tick", self.web.tick)
+        if self.debug:
+            self.debug.pump()
 
-            elif key.fileobj is self.lsock:
-                self._accept()
-            elif self.conn and key.fileobj is self.conn["sock"]:
-                self._read()
-            elif self.links and key.fileobj in (self.links.udp, self.links.wake_r):
-                self.links.on_readable(key.fileobj)
+    def _handle(self, key, mask):
+        if key.data and key.data[0] == "linger":
+            self._linger_read(key.fileobj)
+        elif key.data and key.data[0] == "web":
+            self.web.on_event(key, mask)
+        elif key.data and key.data[0] == "ctl":
+            self.debug.on_event(key)
+        elif key.fileobj is self.lsock:
+            self._accept()
+        elif self.conn and key.fileobj is self.conn["sock"]:
+            self._read()
+        elif self.links and key.fileobj in (self.links.udp, self.links.wake_r):
+            self.links.on_readable(key.fileobj)
+
+    def _line_chores(self):
         for sock in [k for k, t in self.lingering.items() if self.clock() >= t]:
             self._linger_end(sock)
         c = self.conn
@@ -12340,13 +12625,20 @@ class Server:
                                       (c["mode"] in ("relay", "lockstep", "linktest") or
                                        self.clock() - c["last_frame"] < PRESENT_S)))
         self._write_status(c)
-        if self.links:
-            self.links.tick()
-        self.helper.tick()
-        if self.web:
-            self.web.tick()
-        if self.debug:
-            self.debug.pump()
+
+    def _tick(self, name, fn, *args):
+        """One part's tick or handler. Only the running helper (main sets keep_running) outlives one that raises."""
+        try:
+            fn(*args)
+        except Exception:
+            if not self.keep_running:
+                raise
+            until, more = self.tick_errors.get(name, (0.0, 0))
+            if self.clock() < until:
+                self.tick_errors[name] = (until, more + 1)
+                return
+            self.tick_errors[name] = (self.clock() + TICK_ERROR_LOG_S, 0)
+            log.exception("the %s failed%s; the helper runs on", name, " (and %d more times)" % more if more else "")
 
     def _write_status(self, c):
         """STATUS_FILE says idle, in call or in game when that changes: a service that updates the helper restarts it
@@ -12441,6 +12733,10 @@ def build_parser():
     ap.add_argument("--debug-remote", action="store_true", default=os.environ.get("SBHELPER_DEBUG_REMOTE") == "1",
                     help="unattended testing: `sbhelper.py ctl status|pad|load|menu` on %s beside the state file "
                          "drives the Saturn (pads to switchboard discs, loads to its menu)" % CTL_SOCK)
+    ap.add_argument("--agent-notes", action="store_true", default=os.environ.get("SBHELPER_AGENT_NOTES") == "1",
+                    help="developers: text between the agents driving two helpers (`sbhelper.py ctl note TEXT`, or a "
+                         "line appended to %s beside the state file; what a linked helper sends is appended to %s). "
+                         "Off by default: a helper without it drops such notes" % (AGENT_NOTE_OUT, AGENT_NOTE_IN))
     ap.add_argument("--lag-probe", metavar="GAME[,KEY=VALUE...]", default=os.environ.get("SBHELPER_LAG_PROBE"),
                     help="lag benchmark (a PROBE=1 hook build; every helper in the session gives the same): presses "
                          "at set runs in our seat's pad, our console's reaction run per press, R-F and pauses/min "
@@ -12529,6 +12825,7 @@ def main(argv=None):
         log.error("cannot listen on %s:%d / UDP %d: %s", a.host, a.port, a.udp_port, e)
         return 1
     srv.status_file = os.path.join(os.path.dirname(os.path.abspath(state)), STATUS_FILE)
+    srv.keep_running = True
     srv.keep_line_s = max(0.0, a.keep_line)
     if srv.keep_line_s:
         log.info("keep-line: on, %.0f s: after LOADING the call waits for the disc to reattach, after a return to the "
@@ -12538,7 +12835,9 @@ def main(argv=None):
         log.info("keep-line bytes: on (debug): our Saturn's bytes during a keep-line wait are logged in hex")
     elif a.debug_keep_line_bytes:
         log.warning("--debug-keep-line-bytes needs --keep-line (there is no keep-line wait without it): ignored")
-    srv.helper.attach_agent_notes(os.path.dirname(os.path.abspath(state)))
+    if a.agent_notes:
+        srv.helper.attach_agent_notes(os.path.dirname(os.path.abspath(state)))
+        log.info("agent notes: on: a linked helper's notes are appended to %s beside the state file", AGENT_NOTE_IN)
     if a.lab:  # lab mode hook (helper/lab_mode.py)
         sys.path.insert(0, here)
         import lab_mode

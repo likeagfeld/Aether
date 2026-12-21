@@ -685,6 +685,7 @@ static void translate(void)
     CHECK_INT(r.m[0].ping, 24);                                    /* the helper's ping for the row */
     s.dmode = SB_DM_NONE; om_glue_room_of(&s, &r); CHECK_INT(r.dmode, OM_DM_ADAPTIVE);   /* an older helper's: adaptive */
     s.dmode = SB_DM_FIXED; om_glue_room_of(&s, &r); CHECK_INT(r.dmode, OM_DM_FIXED);
+    s.dmode = SB_DM_EDGE; om_glue_room_of(&s, &r); CHECK_INT(r.dmode, OM_DM_EDGE);   /* Per player, as the page's */
     s.seats = 12; s.used = 10; om_glue_room_of(&s, &r);           /* hardware 2026-12-02: a Bomberman room is 12, */
     CHECK_INT(r.g.seats, 10);                                      /* its game 10 seats (the rest watch or wait) */
     {   /* hardware 2026-12-02 (Bomberman, room 716E48A3): EMUSAT hosted, our room screen said "GARY's room". The head's

@@ -132,7 +132,7 @@ enum { SB_RO_CREATE = 1, SB_RO_JOIN = 2, SB_RO_LEAVE = 3, SB_RO_INVITE = 4, SB_R
        SB_RO_END = 13, SB_RO_KICK = 14, SB_RO_DELAY = 16, SB_RO_WAIT = 17, SB_RO_UNWAIT = 18,
        SB_RO_READY = 19, SB_RO_UNREADY = 20 };   /* (Aether) Ready shows only: Start does not wait for it */
 /* The room's input delay mode (ROOM's tail; SB_RO_DELAY's a). */
-enum { SB_DM_ADAPTIVE = 0, SB_DM_FIXED = 1, SB_DM_BREAKS = 2, SB_DM_COUNT = 3, SB_DM_NONE = 0xFF };
+enum { SB_DM_ADAPTIVE = 0, SB_DM_FIXED = 1, SB_DM_BREAKS = 2, SB_DM_EDGE = 3, SB_DM_COUNT = 4, SB_DM_NONE = 0xFF };
 /* SB_RO_DECIDE's a, while the start waits for consoles that did not load. */
 enum { SB_DEC_GO = 1, SB_DEC_WAIT = 2, SB_DEC_CANCEL = 3 };
 

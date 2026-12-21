@@ -822,15 +822,14 @@ static void terms_tick(void)
 /* an invite while the library shows: its toast (the Online row's badge says it too) */
 static void announce(void)
 {
-    char t[40];
+    char t[OM_INVITE_TOAST];
     if (s_u.badge > s_seen && s_u.sc == OM_SC_LIBRARY && s_u.dl == OM_DL_NONE && s_u.pop_all) {
         s_u.dl = OM_DL_INVITE;                             /* Online settings' "Invites pop up": everywhere */
         s_u.dl_sel = 0;
         s_u.dl_title = "Invite";
         s_u.dl_line = s_u.inv;
     } else if (s_u.badge > s_seen && s_u.sc == OM_SC_LIBRARY && s_u.dl == OM_DL_NONE) {
-        strcpy(t, s_u.inv);
-        strcat(t, " invites you \xC2\xB7 Aether Online");
+        om_onui_invite_toast(&s_u, t, sizeof t);
         om_folders_status_soft(t);
     }
     s_seen = s_u.badge;

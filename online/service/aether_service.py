@@ -60,6 +60,7 @@ STATUS_FILE = "sbhelper_status.json"     # written by sbhelper.py beside its sta
 REFUSED = "sbhelper.refused"             # the SHA-256 of a release that was rolled back
 SERVICE_STATUS = "aether_service_status.json"    # the last update check (the Card Manager's setup reads it)
 ROUTES_STATUS = "routes_status.json"     # ensure-routes --status: the last check, the last route put back
+ROOT_ROUTES_STATUS = "/var/lib/aether-online/" + ROUTES_STATUS   # a DreamPi's root jobs write it (install.sh's ROOTSTATE)
 SOURCE_FILE = "update_source"            # one word beside this file: channel (default), r11 or aether
 SOURCES = ("channel", "aether", "r11")
 # the default (the user, 2026-12-14): R11's main, through incompatible(), so a helper fix reaches every install without
@@ -1050,7 +1051,7 @@ def service_status(folder):
     return {"helper_version": int(v.group(1)) if v else None,
             "helper": read_json(os.path.join(folder, STATUS_FILE)),
             "service": read_json(os.path.join(folder, SERVICE_STATUS)),
-            "routes": read_json(os.path.join(folder, ROUTES_STATUS)),
+            "routes": read_json(ROOT_ROUTES_STATUS) or read_json(os.path.join(folder, ROUTES_STATUS)),
             "source": configured_source(folder)}
 
 

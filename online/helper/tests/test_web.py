@@ -662,6 +662,52 @@ class DelayModePage(Page):
         for m in sb.DELAY_MODES:
             self.assertIn("%s:" % m, page)                                   # a name and one line for each
 
+class OutOfDate(Page):
+    def test_an_older_helper_is_named_once_to_every_player_and_told_its_own_is_old_and_nothing_else_changes(self):
+        make, tells, tails = self.make, {}, {}
+
+        def made(n, *a, **k):
+            l = make(n, *a, **k)
+            if n == "C":
+                l.version = sb.VERSION - 1
+            tell = l.rooms._tell
+
+            def told(text, short=None):
+                tell(text, short)
+                tells.setdefault(n, []).append(text)
+                tails[n] = l.rooms.room_tail()          # what our Saturn's ROOM carries just then
+            l.rooms._tell = told
+            return l
+        self.make = made
+        with self.assertLogs(sb.log, "WARNING") as logs:
+            (a, b, c), (wa, wb, wc) = ls, ws = self.pages("A", "B", "C")
+        self.assertEqual(tells, {"A": ["C's helper is out of date"], "B": ["C's helper is out of date"],
+                                 "C": ["Your helper is out of date"]})
+        self.assertIn(b"C's helper is out of date", tails["A"])
+        self.assertIn(b"Your helper is out of date", tails["C"])
+        said = [m for m in logs.output if "out of date" in m]
+        self.assertEqual(len(said), 3, said)                                    # once per peer, on each helper
+        self.assertEqual([self.get(w)["out_of_date"] for w in ws],
+                         [["C's helper is out of date"], ["C's helper is out of date"], ["Your helper is out of date"]])
+        if NODE:
+            self.assertIn('<div class="news prompt">C&#39;s helper is out of date</div>',
+                          render_room(self.get(wa), "outOfDate(S)"))
+        self.assertEqual(self.do(wa, op="create")[0], 200)                      # and that is all: it plays as any other
+        self.assertEqual(self.do(wa, op="game", game="%08x" % BM)[0], 200)
+        self.advance(2.5)
+        self.assertEqual(self.do(wc, op="join", room=self.get(wc)["rooms"][0]["id"])[0], 200)
+        self.until(lambda: len(a.rooms.room().members) == 2, 5, "C in")
+        self.assertEqual(self.do(wa, op="delay", mode="edge")[0], 200)
+        self.until(lambda: c.rooms.room().dmode == sb.DM_EDGE, 5, "Per player with the older helper in the room")
+        self.advance(sb.NEWS_S + 30)
+        self.assertEqual(sorted(t for v in tells.values() for t in v if "out of date" in t),
+                         ["C's helper is out of date"] * 2 + ["Your helper is out of date"])    # never said again
+
+    def test_helpers_of_one_version_say_nothing(self):
+        (a, b), (wa, wb) = self.pages("A", "B")
+        self.assertEqual((a.out_of_date(), self.get(wa)["out_of_date"], self.get(wb)["out_of_date"]), ([], [], []))
+
+
 class Others(Page):
     def setUp(self):
         super().setUp()
@@ -847,13 +893,13 @@ class Live(test_e2e.LobbyE2E):
         self.assertEqual(seen["h2"][0]["you"]["seat"], 3)
 
 
-def render_room(state):
-    """The page's own renderRoom() run by node on a state the helper served: the room's HTML."""
+def render_room(state, call="renderRoom(S.room)"):
+    """The page's own renderRoom() (or another of its functions) run by node on a state the helper served: its HTML."""
     page = sb.COMPANION_HTML
     js = page[page.index("<script>") + 8:page.rindex("</script>")]
     stub = ("const document = {getElementById: () => ({addEventListener() {}}), addEventListener() {}};" + chr(10) +
             "const window = {scrollTo() {}}; const fetch = () => new Promise(() => {});" + chr(10))
-    run = chr(10) + "S = %s; process.stdout.write(renderRoom(S.room));" % json.dumps(state) + chr(10)
+    run = chr(10) + "S = %s; process.stdout.write(%s);" % (json.dumps(state), call) + chr(10)
     d = tempfile.mkdtemp()
     try:
         f = os.path.join(d, "page.js")
@@ -1062,6 +1108,89 @@ class Theme(Page):
     def test_the_option(self):
         self.assertIsNone(sb.build_parser().parse_args([]).page_theme)
         self.assertEqual(sb.build_parser().parse_args(["--page-theme", "aether"]).page_theme, "aether")
+
+
+class Restarted(Page):
+    """A helper that starts again while its player was in a room: the room does not come with it, and they are told."""
+
+    LONG, SHORT = "This helper restarted, so you are no longer in your room.", b"Helper restarted: join the room again"
+
+    def in_a_room(self):
+        (a, b), (wa, wb) = self.pages("A", "B")
+        a.state_file = os.path.join(self.dir, "A-state.json")
+        self.do(wb, op="create")
+        self.advance(2.5)
+        self.assertEqual(self.do(wa, op="join", room=self.get(wa)["rooms"][0]["id"])[0], 200)
+        self.until(lambda: self.seat_names(wb)[:2] == ["B", "A"], 5, "A in B's room")
+        self.advance(1.0)
+        return a, b, wa, wb
+
+    def kept(self, l):
+        with open(l.state_file) as f:
+            return "room" in json.load(f)
+
+    def again(self, old):
+        """old's helper as a new process on the same state file and address."""
+        self.all.remove(old)
+        l = sb.Links(port=20011, clock=self.clock, wall=self.wall, broadcast_ports=(20011, 20012, 20013), lobby=True,
+                     udp=old.sock, mm_sync=True, matchmaker=self.mm, stun=None, state_file=old.state_file)
+        l.stun_host, l.ext, l.sock, l.name = None, old.ext, old.sock, old.name
+        self.assertEqual(l.hid, old.hid)
+        l.set_local(name=old.name, game=0, title="SATURN ONLINE", where=sb.W_SWITCHBOARD)
+        self.all.append(l)
+        return l, self.page(l)
+
+    def test_the_page_the_room_program_and_the_menu_are_told_once_the_saturn_is_back(self):
+        a, b, wa, wb = self.in_a_room()
+        self.assertTrue(self.kept(a))
+        n, wn = self.again(a)
+        self.advance(60.0)                      # its Saturn is still dialling: what it must hear waits for it
+        st = self.get(wn)
+        self.assertTrue(st["news"].startswith(self.LONG), st["news"])
+        self.assertEqual((st["room"], st["note"]), (None, None))
+        self.assertEqual(n.rooms.room_head()[-1], sb.E_RESTARTED)          # the menu: "You're no longer in the room"
+        self.assertIn(self.SHORT, n.rooms.room_tail())                    # the room program's news rows
+        n.set_present(True)
+        n.rooms.room_body(0)                    # the Saturn's first ROOM?
+        self.advance(sb.ROOM_NOTE_S - 2)
+        self.assertEqual(n.rooms.room_head()[-1], sb.E_RESTARTED)
+        self.assertIn(self.SHORT, n.rooms.room_tail())
+        self.advance(sb.NEWS_S)
+        self.assertEqual((n.rooms.room_head()[-1], self.get(wn)["news"]), (0, None))
+        self.assertNotIn(self.SHORT, n.rooms.room_tail())
+        self.assertFalse(self.kept(n))          # said once: the next start says nothing
+        self.assertEqual(self.seat_names(wb)[:2], ["B", None])
+        n2, wn2 = self.again(n)
+        self.assertEqual((self.get(wn2)["news"], n2.rooms.room_head()[-1]), (None, 0))
+
+    def test_a_helper_stopped_in_the_usual_way_tells_its_player_too(self):
+        a, b, wa, wb = self.in_a_room()
+        a.shutdown()                            # SIGTERM: it leaves its room and says goodbye
+        self.assertTrue(self.kept(a))
+        n, wn = self.again(a)
+        self.assertTrue(self.get(wn)["news"].startswith(self.LONG))
+        self.assertEqual(n.rooms.room_head()[-1], sb.E_RESTARTED)
+
+    def test_a_helper_whose_player_left_the_room_says_nothing(self):
+        a, b, wa, wb = self.in_a_room()
+        self.assertEqual(self.do(wa, op="leave")[0], 200)
+        self.advance(1.0)
+        self.assertFalse(self.kept(a))
+        a.shutdown()
+        self.assertFalse(self.kept(a))
+        n, wn = self.again(a)
+        self.assertEqual((self.get(wn)["news"], n.rooms.room_head()[-1]), (None, 0))
+
+    def test_a_helper_started_long_after_says_nothing(self):
+        a, b, wa, wb = self.in_a_room()
+        self.advance(sb.ROOM_KEEP_S + 5, dt=5.0)        # the file is kept current while the room lasts
+        with open(a.state_file) as f:
+            self.assertGreater(json.load(f)["room"]["t"], self.wall() - 10)
+        self.all.remove(a)                               # the helper stops; nothing starts it for a long time
+        self.advance(sb.RESTART_SAY_S + 5, dt=5.0)
+        self.all.append(a)
+        n, wn = self.again(a)
+        self.assertEqual((self.get(wn)["news"], n.rooms.room_head()[-1]), (None, 0))
 
 
 if __name__ == "__main__":

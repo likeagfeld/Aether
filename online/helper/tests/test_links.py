@@ -9,6 +9,7 @@ import socket
 import struct
 import tempfile
 import time
+import types
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -642,20 +643,13 @@ def as_v5(l):
         off += 1 + body[off]
         off += 1 + 8 * body[off]
         return body[:off + 12]
-    real_send, real_info, real_hello = l._send, l._on_info, l._hello
+    real_send, real_info = l._send, l._on_info
 
     def send(t, body, p):
         if t in (sb.D_DECLINE, sb.D_GAMES_Q, sb.D_GAMES):
             return
         real_send(t, v5(body) if t == sb.D_INFO else body, p)
-
-    def hello(*a, **k):
-        old, sb.VERSION = sb.VERSION, 5
-        try:
-            real_hello(*a, **k)
-        finally:
-            sb.VERSION = old
-    l._send, l._hello = send, hello
+    l._send, l.version = send, 5
     l._on_info = lambda p, body: real_info(p, v5(body))
     l._mesh = lambda now: None
     return l
@@ -825,7 +819,8 @@ class Intro(LinkTest):
         sb.Links._send_intro(old, old.peers[a.hid], old.peers[a.hid], token)    # never played with A: ignored
         self.pump()
         self.assertEqual(a.stats["intro_rx"], 0)
-        x._send_intro(x.peers[a.hid], x.peers[a.hid], os.urandom(sb.TOKEN_LEN))  # a lobby helper: accepted
+        ghost = types.SimpleNamespace(addr=("127.0.0.1", 9), name="GHOST", hid=b"g" * 8, ext_port=9, state="linked")
+        x._send_intro(x.peers[a.hid], ghost, os.urandom(sb.TOKEN_LEN))          # a lobby helper: accepted
         self.pump()
         self.assertEqual(a.stats["intro_rx"], 1)
 

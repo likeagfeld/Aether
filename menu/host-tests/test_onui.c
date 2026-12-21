@@ -103,6 +103,25 @@ static void rooms(void)
     CHECK_INT(u.sc, OM_SC_LOBBY); CHECK_INT(u.sess.in_room, 0);
 }
 
+/* the invite toast: a 12-character name fits whole (40 bytes took 11 and 12 a byte or two past the end) */
+static void invite_toast(void)
+{
+    om_onui u;
+    char t[OM_INVITE_TOAST + 4];
+    om_onui_init(&u, "GARY");
+    strcpy(u.inv, "ABCDEFGHIJKL");
+    memset(t, 0x55, sizeof t);
+    om_onui_invite_toast(&u, t, OM_INVITE_TOAST);
+    CHECK_STR(t, "ABCDEFGHIJKL invites you \xC2\xB7 Aether Online");
+    CHECK_INT(t[OM_INVITE_TOAST], 0x55);
+    memset(t, 0x55, sizeof t);
+    om_onui_invite_toast(&u, t, 40);                               /* the old buffer: cut, never past it */
+    CHECK_INT(strlen(t), 39); CHECK_INT(t[40], 0x55);
+    memset(u.inv, 'Z', sizeof u.inv);                              /* no terminator: the name's 12 only */
+    om_onui_invite_toast(&u, t, OM_INVITE_TOAST);
+    CHECK_INT(strlen(t), OM_NAME_MAX + 29);
+}
+
 static void events(void)
 {
     om_onui u;
@@ -337,10 +356,14 @@ static void editor(void)
     u.sel = 0; u.hl.kind = OM_HL_CREATE; om_onui_press(&u, OM_PK_A);   /* New room */
     CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.is_host, 1);
     u.sel = OM_RROW_DELAY;                                         /* the Delay row: A cycles, Left goes back */
-    om_onui_press(&u, OM_PK_A); CHECK_INT(u.room.dmode, OM_DM_FIXED);   /* Adaptive -> Fixed -> At breaks -> Adaptive */
+    om_onui_press(&u, OM_PK_A); CHECK_INT(u.room.dmode, OM_DM_FIXED);   /* Adaptive, Fixed, At breaks, Per player, round */
     om_onui_press(&u, OM_PK_A); CHECK_INT(u.room.dmode, OM_DM_BREAKS);
     CHECK_STR(om_onui_dmode_name(u.room.dmode), "At breaks");
+    om_onui_press(&u, OM_PK_A); CHECK_INT(u.room.dmode, OM_DM_EDGE); act_is(&u, OM_LA_DELAY, OM_DM_EDGE, 0);
+    CHECK_STR(om_onui_dmode_name(u.room.dmode), "Per player"); CHECK_STR(om_onui_term(&u), "Input delay");
     om_onui_press(&u, OM_PK_A); CHECK_INT(u.room.dmode, OM_DM_ADAPTIVE); CHECK_INT(u.dl, OM_DL_NONE);
+    act_is(&u, OM_LA_DELAY, OM_DM_ADAPTIVE, 0);
+    om_onui_press(&u, OM_PK_LEFT); CHECK_INT(u.room.dmode, OM_DM_EDGE); act_is(&u, OM_LA_DELAY, OM_DM_EDGE, 0);
     om_onui_press(&u, OM_PK_LEFT); CHECK_INT(u.room.dmode, OM_DM_BREAKS);
     act_is(&u, OM_LA_DELAY, OM_DM_BREAKS, 0);
     CHECK_STR(om_onui_term(&u), "Delay at breaks");               /* R on it: its mode's term */
@@ -749,6 +772,7 @@ static void list_step(void)
 
 int main(void)
 {
+    invite_toast();
     host_online();
     no_ready();
     list_step();

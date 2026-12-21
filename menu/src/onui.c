@@ -139,9 +139,20 @@ static void invite(om_onui *u, const om_onhl *p)
 }
 
 static const char *const k_dm[OM_DM_COUNT][2] = { { "Adaptive", "Adaptive delay" }, { "Fixed", "Fixed delay" },
-                                                     { "At breaks", "Delay at breaks" } };
+                                                     { "At breaks", "Delay at breaks" },
+                                                     { "Per player", "Input delay" } };
 const char *om_onui_dmode_name(uint8_t dmode) { return k_dm[dmode < OM_DM_COUNT ? dmode : 0][0]; }
 const char *om_onui_dmode_term(uint8_t dmode) { return k_dm[dmode < OM_DM_COUNT ? dmode : 0][1]; }
+
+void om_onui_invite_toast(const om_onui *u, char *out, unsigned cap)
+{
+    static const char tail[] = " invites you \xC2\xB7 Aether Online";
+    unsigned n = 0, i;
+    if (!cap) return;
+    for (i = 0; u->inv[i] && i < OM_NAME_MAX && n + 1 < cap; i++) out[n++] = u->inv[i];
+    for (i = 0; tail[i] && n + 1 < cap; i++) out[n++] = tail[i];
+    out[n] = 0;
+}
 
 const char *om_onui_term(const om_onui *u)
 {

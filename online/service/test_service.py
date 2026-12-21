@@ -639,6 +639,7 @@ STUBS = {
     "launchctl": 'echo "launchctl $*" >> "$STUBLOG"\n',
     "chown": 'echo "chown $*" >> "$STUBLOG"\n',
     "id": '[ "$1" = -u ] && { echo "${STUB_UID:-0}"; exit 0; }\nexec /usr/bin/id "$@"\n',
+    "runuser": 'echo "runuser $1 $2 $4" >> "$STUBLOG"\n[ "$1" = -u ] && shift 2\n[ "$1" = -- ] && shift\nexec "$@"\n',
     "sleep": 'exit 0\n',
     "uname": 'echo "${STUB_UNAME:-Linux}"\n',
     "pgrep": 'exit ${STUB_PPPD:-1}\n',
@@ -657,10 +658,13 @@ class Installers(unittest.TestCase):
         for name, body in STUBS.items():
             with open(os.path.join(self.bin, name), "w", newline="\n") as f:
                 f.write("#!/bin/bash\n" + body)
+            os.chmod(os.path.join(self.bin, name), 0o755)
         self.home = os.path.join(self.root, "home")
         self.units = os.path.join(self.root, "units")
         self.log = os.path.join(self.root, "stub.log")
         self.proc = os.path.join(self.root, "proc")
+        self.rootlib = os.path.join(self.root, "rootlib")        # the root-owned copy the root jobs run
+        self.rootstate = os.path.join(self.root, "rootstate")    # where they write routes_status.json
         for d in (self.home, self.units):
             os.makedirs(d)
         self.no_new_privs(1)
@@ -676,7 +680,8 @@ class Installers(unittest.TestCase):
 
     def run_sh(self, script, *args, **env):
         e = dict(os.environ, AETHER_HOME=posix(self.home), AETHER_USER="pi", AETHER_UNITDIR=posix(self.units),
-                 STUBLOG=posix(self.log), AETHER_PYTHON=posix(sys.executable), AETHER_PROC=posix(self.proc))
+                 STUBLOG=posix(self.log), AETHER_PYTHON=posix(sys.executable), AETHER_PROC=posix(self.proc),
+                 AETHER_ROOTLIB=posix(self.rootlib), AETHER_ROOTSTATE=posix(self.rootstate))
         e.update(env)
         cmd = 'export PATH="%s:$PATH"; exec bash "%s" "$@"' % (posix(self.bin), posix(script))
         p = subprocess.run([BASH, "-c", cmd, "_"] + list(args), env=e, stdout=subprocess.PIPE,
@@ -741,8 +746,13 @@ class Installers(unittest.TestCase):
         self.assertIn("aether_service.py run -- --host 127.0.0.1 --port 20011 --udp-port 20011 --room -1 "
                       "--web-port 7926 --web-host auto --keep-line 60", unit)
         self.assertIn("User=pi", unit)
-        status = posix(os.path.join(dest, "routes_status.json"))
-        self.assertIn("ensure-routes %s --backup --status %s\n" % (posix(ini), status), self.unit("aether-routes.service"))
+        status = posix(os.path.join(self.rootstate, "routes_status.json"))
+        root_svc = posix(os.path.join(self.rootlib, "aether_service.py"))
+        self.assertTrue(os.path.isfile(root_svc))
+        for u in ("aether-routes.service", "aether-routes-check.service"):      # root runs nothing in the helper's folder
+            self.assertIn(" %s ensure-routes %s --backup --status %s" % (root_svc, posix(ini), status), self.unit(u))
+            self.assertNotIn(posix(dest), self.unit(u))
+        self.assertIn("runuser -u pi sh", self.calls())                         # the helper's folder: written as its user
         self.assertIn("Before=dreampi.service", self.unit("aether-routes.service"))
         self.assertIn("PathChanged=%s" % posix(ini), self.unit("aether-routes.path"))
         self.assertIn("enable --now aether-routes.path", self.calls())
@@ -771,6 +781,48 @@ class Installers(unittest.TestCase):
             self.assertEqual(f.read(), INI)
         self.assertFalse(os.path.exists(dest))
         self.assertEqual(os.listdir(self.units), [])
+        self.assertFalse(os.path.exists(self.rootlib) or os.path.exists(self.rootstate))
+
+    def test_dreampi_root_runs_only_the_root_copy(self):
+        """A helper that rewrote its own aether_service.py: the root jobs, an update and uninstall never run that file,
+        links it planted at routes_status.json(.tmp) are not written through, and the old status file goes."""
+        ini = self.dreampi()
+        dest = os.path.join(self.home, "aether-sbhelper")
+        mark, victim = os.path.join(self.root, "ran-as-root"), os.path.join(self.root, "victim")
+        rc, out = self.run_sh(os.path.join(DREAMPI, "install.sh"))
+        self.assertEqual(rc, 0, out)
+
+        def plant():
+            with open(os.path.join(dest, "aether_service.py"), "w") as f:
+                f.write("open(%r, 'w').close()\n" % mark)
+            with open(victim, "w") as f:
+                f.write("untouched\n")
+            for n in ("routes_status.json", "routes_status.json.tmp"):      # .tmp: what the writer opens first
+                if os.path.lexists(os.path.join(dest, n)):
+                    os.remove(os.path.join(dest, n))
+                if os.name != "nt":
+                    os.symlink(victim, os.path.join(dest, n))
+        for planted in (False, True):            # the links alone (the real script would write through them), then both
+            plant()
+            if not planted:
+                shutil.copy(os.path.join(HERE, "aether_service.py"), os.path.join(dest, "aether_service.py"))
+            for u in ("aether-routes.service", "aether-routes-check.service"):
+                cmd = [ln for ln in self.unit(u).splitlines() if ln.startswith("ExecStart=")][0][len("ExecStart="):]
+                self.assertEqual(self.run_cmd(cmd)[0], 0)
+            with open(victim) as f:
+                self.assertEqual(f.read(), "untouched\n")
+            self.assertFalse(os.path.exists(mark))
+        rc, out = self.run_sh(os.path.join(DREAMPI, "install.sh"))               # an update over it
+        self.assertEqual(rc, 0, out)
+        self.assertFalse(os.path.lexists(os.path.join(dest, "routes_status.json")))
+        plant()
+        rc, out = self.run_sh(os.path.join(DREAMPI, "uninstall.sh"))
+        self.assertEqual(rc, 0, out)
+        self.assertFalse(os.path.exists(mark))
+        with open(victim) as f:
+            self.assertEqual(f.read(), "untouched\n")
+        with open(ini, "rb") as f:
+            self.assertEqual(f.read(), INI)
 
     SANDBOX = ("NoNewPrivileges=yes", "ProtectSystem=strict", "PrivateTmp=yes", "ProtectKernelTunables=yes",
                "ProtectKernelModules=yes", "ProtectControlGroups=yes", "RestrictSUIDSGID=yes", "LockPersonality=yes")
@@ -842,11 +894,13 @@ class Installers(unittest.TestCase):
         ini = self.dreampi()
         rc, out = self.run_sh(os.path.join(DREAMPI, "install.sh"))
         self.assertEqual(rc, 0, out)
-        dest = os.path.join(self.home, "aether-sbhelper")
-        status = os.path.join(dest, "routes_status.json")
+        status = os.path.join(self.rootstate, "routes_status.json")
         check = [ln for ln in self.unit("aether-routes-check.service").splitlines() if ln.startswith("ExecStart=")][0]
         cmd = check[len("ExecStart="):]
-        self.assertFalse(os.path.exists(status))
+        with open(status) as f:                                      # the install's own check: in place, none put back
+            st = json.load(f)
+        self.assertEqual((st["ok"], "last_restore" in st), (True, False))
+        os.remove(status)
         rc, out = self.run_cmd(cmd)                                   # nothing to do: a check, no restore
         self.assertEqual(rc, 0, out)
         with open(status) as f:
@@ -977,7 +1031,7 @@ class Installers(unittest.TestCase):
     KEPT = {"netlink_player.txt": b"Gary\n", "sbhelper_state.json": b'{"room": 3}\n',
             "aether_service_status.json": b'{"result": "current"}\n', "routes_status.json": b'{"ok": true}\n'}
 
-    def update_over_an_older_install(self, install):
+    def update_over_an_older_install(self, install, moved=()):
         """Update helper over an install from before (the user, 2026-12-14): this build's aether_service.py goes in and
         the service is restarted with it; no update_source is written (the service's default, R11's main, applies), one
         written by hand stays; the player's name and the helper's state stay."""
@@ -996,6 +1050,9 @@ class Installers(unittest.TestCase):
         self.assertIn("restart aether-sbhelper.service", self.calls())
         self.assertFalse(os.path.exists(os.path.join(dest, svc.SOURCE_FILE)))
         for n, b in self.KEPT.items():
+            if n in moved:
+                self.assertFalse(os.path.exists(os.path.join(dest, n)), n)
+                continue
             with open(os.path.join(dest, n), "rb") as f:
                 self.assertEqual(f.read(), b, n)
         with open(os.path.join(dest, svc.SOURCE_FILE), "wb") as f:
@@ -1007,7 +1064,10 @@ class Installers(unittest.TestCase):
 
     def test_dreampi_update_over_an_older_install(self):
         self.dreampi()
-        self.update_over_an_older_install(lambda: self.run_sh(os.path.join(DREAMPI, "install.sh")))
+        self.update_over_an_older_install(lambda: self.run_sh(os.path.join(DREAMPI, "install.sh")),
+                                          moved=("routes_status.json",))     # root's own file now, outside the folder
+        with open(os.path.join(self.rootstate, "routes_status.json")) as f:
+            self.assertTrue(json.load(f)["ok"])
 
     def test_linux_pc_update_over_an_older_install(self):
         nl = os.path.join(self.root, "tunnel")
@@ -1436,6 +1496,12 @@ class ServiceStatus(unittest.TestCase):
         self.assertEqual(st["source"], "channel")          # the configured default (no update_source file)
         out = subprocess.check_output([sys.executable, os.path.join(HERE, "aether_service.py"), "status", "--dir", d])
         self.assertEqual(json.loads(out.decode())["helper_version"], 7)
+        root = os.path.join(d, "root_routes.json")         # a DreamPi's root jobs write theirs outside the folder
+        with open(root, "w") as f:
+            json.dump({"ok": True, "last_check": 8.0}, f)
+        self.addCleanup(setattr, svc, "ROOT_ROUTES_STATUS", svc.ROOT_ROUTES_STATUS)
+        svc.ROOT_ROUTES_STATUS = root
+        self.assertEqual(svc.service_status(d)["routes"]["last_check"], 8.0)
 
 
 TUNNEL_OLD = {"netlink.py": b"#netlink_version=1\n", "tunnel.py": b"#tunnel_version=1\n",

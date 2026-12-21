@@ -5,7 +5,7 @@
 #include <saturn_io/net.h>                 /* saturn_io_write_raw: the re-attach marker */
 
 typedef char dm_agree[(int)SB_DM_ADAPTIVE == (int)OM_DM_ADAPTIVE && (int)SB_DM_FIXED == (int)OM_DM_FIXED &&
-                      (int)SB_DM_BREAKS == (int)OM_DM_BREAKS ? 1 : -1];   /* the helper's delay modes */
+                      (int)SB_DM_BREAKS == (int)OM_DM_BREAKS && (int)SB_DM_EDGE == (int)OM_DM_EDGE ? 1 : -1];   /* the helper's delay modes */
 
 void om_glue_init(om_glue *g) { memset(g, 0, sizeof *g); }
 

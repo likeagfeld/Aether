@@ -84,7 +84,10 @@ void om_onui_set_card(const om_ongame *games, uint8_t n);
 const om_ongame *om_onui_card(uint8_t *n);   /* what om_onui_set_card gave (NULL, 0: none) */
 /* a player's card rows (OM_PR_*): how many */
 uint8_t om_onui_card_rows(const om_onui *u, uint8_t out[3]);
-/* an input delay mode's name (Adaptive, Fixed, At breaks) and its term (onterms.c) */
+/* the library's toast for the invite waiting (u->inv), cut to fit out[cap] */
+#define OM_INVITE_TOAST 48u
+void om_onui_invite_toast(const om_onui *u, char *out, unsigned cap);
+/* an input delay mode's name (Adaptive, Fixed, At breaks, Per player) and its term (onterms.c) */
 const char *om_onui_dmode_name(uint8_t dmode);
 const char *om_onui_dmode_term(uint8_t dmode);
 /* the term R explains on the highlighted item (onterms.c), NULL: none there */

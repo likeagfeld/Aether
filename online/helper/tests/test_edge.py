@@ -306,13 +306,15 @@ class Mesh(unittest.TestCase):
     T = sb.EDGE_FIELD_S
 
     def mesh(self, n, frames, delay=8, loss=0.0, seed=1, lat=0.010, cut=None, pause=None, die=None, revive=None,
-             plan=(), watchers=0, pads=None, drop_lost=True, width=1, limit_s=None):
+             plan=(), watchers=0, pads=None, drop_lost=True, width=1, limit_s=None, jitter=0.0, seatable=False):
         rng = random.Random(seed)
         T = self.T
-        hs = [sb.EdgeSession(s, n, delay, host=(s == 0), width=width) for s in range(n + watchers)]
+        # seatable: the watchers are sources too (their consoles send pads; a port may take one mid-game)
+        m = n + watchers if seatable else n
+        hs = [sb.EdgeSession(s, n, delay, host=(s == 0), width=width, nsrc=m) for s in range(n + watchers)]
         if pads is None:
-            pads = [[0] * (frames + 2000) for _ in range(n)]
-            for s in range(n):
+            pads = [[0] * (frames + 2000) for _ in range(m)]
+            for s in range(m):
                 p = 0
                 for r in range(len(pads[s])):
                     if rng.random() < 0.08:
@@ -321,8 +323,8 @@ class Mesh(unittest.TestCase):
         pause, die, revive = pause or {}, die or {}, revive or {}
         plan = sorted(plan, key=lambda x: x[0])
         released = [[] for _ in hs]
-        cur, step_t = [0] * n, [0.0] * n
-        for s in range(n):
+        cur, step_t = [0] * m, [0.0] * m
+        for s in range(m):
             hs[s].own(0, pads[s][0])
         dead, revived = set(), set()
         wire = []                           # (arrival, from, to, bytes)
@@ -348,7 +350,7 @@ class Mesh(unittest.TestCase):
                 for f, row in h.release():
                     self.assertLess(f, h.horizon)
                     released[s].append((f, row))
-                if s < n and not (s in pause and pause[s][0] <= t < pause[s][1]):
+                if s < m and not (s in pause and pause[s][0] <= t < pause[s][1]):
                     if released[s] and released[s][-1][0] >= cur[s] and t >= step_t[s] + T:
                         cur[s] += 1
                         step_t[s] = t
@@ -359,7 +361,7 @@ class Mesh(unittest.TestCase):
                 for o in range(len(hs)):
                     if o == s or rng.random() < loss or (cut and cut(t, s, o)):
                         continue
-                    wire.append((t + lat, s, o, data))
+                    wire.append((t + lat + (rng.random() * jitter if jitter else 0.0), s, o, data))
             if drop_lost:
                 host = hs[0]
                 for s in range(1, n):
@@ -474,6 +476,58 @@ class Mesh(unittest.TestCase):
         self.played(rows, pads, hs[0], range(3), sync=sync)
         self.assertTrue(any(row == (sync, sync, sync) for _, row in rows))
 
+    def ported(self, rows, pads, host, n):
+        """Port p of every row is the pad of the source the host's map gives it at that frame (None: idle)."""
+        for f, row in rows:
+            for p, s in enumerate(host.ports_at(f)):
+                r = None if s is None else host.sample(f, s)
+                self.assertEqual(row[p], 0 if r is None or r < 0 else pads[s][r], "frame %d port %d" % (f, p))
+
+    def test_a_port_swap_lands_at_one_frame_on_every_console_through_loss_and_reordering(self):
+        def to(ports):
+            return lambda hs, t: self.at.append((hs[0].remap(ports), ports))
+        self.at = []
+        plan = [(3.0, to([1, 0, 2])), (6.0, to([1, None, 0])), (9.0, to([0, 1, 2]))]
+        rel, pads, hs, _ = self.mesh(3, 1200, loss=0.15, jitter=0.08, seed=5, plan=plan, watchers=1, drop_lost=False)
+        rows = self.same(rel, range(4), 1200)           # the watcher's console too
+        self.ported(rows, pads, hs[0], 3)
+        self.assertEqual(len(self.at), 3)
+        was = [0, 1, 2]
+        for f, ports in self.at:
+            self.assertTrue(0 < f < 1200)
+            for h in hs:                                # every helper: the old ports up to f - 1, the new from f
+                self.assertEqual((h.ports_at(f - 1), h.ports_at(f)), (was, ports))
+            was = ports
+        f = self.at[0][0]                               # the swap is in the pads played, not only in the table
+        self.assertTrue(any(row[0] != pads[0][hs[0].sample(g, 0)] for g, row in rows if f <= g < f + 300))
+        self.assertTrue(all(row[1] == 0 for g, row in rows if self.at[1][0] <= g < self.at[2][0]))
+
+    def test_a_helper_without_the_new_ports_releases_no_frame_they_start_at(self):
+        host = sb.EdgeSession(0, 2, 8, host=True)
+        peer = sb.EdgeSession(1, 2, 8, host_seat=0)
+        for r in range(100):
+            host.own(r, 1)
+            peer.own(r, 2)
+        peer.receive(host.send(0.0), 0.0)
+        host.receive(peer.send(0.0), 0.0)
+        f = host.remap([1, 0])
+        self.assertEqual(f, host.horizon)
+        self.assertIsNone(host.remap([1, 0]))               # nothing changes: no entry
+        late = host.send(1.0)
+        for r in range(100, 200):
+            host.own(r, 1)
+            peer.own(r, 2)
+        m = sb.edge_unpack(host.send(2.0), 2, 1)
+        m["sched"], m["s0"] = [], len(peer.sched)           # the entries lost: only the count and the horizon came
+        peer.receive(sb.edge_pack(m, 1), 2.0)
+        self.assertEqual([g for g, _ in peer.release()][-1], f - 1)
+        self.assertEqual(peer.horizon, f)
+        peer.receive(late, 2.1)                             # out of order: the entries, with an older horizon
+        host.receive(peer.send(2.2), 2.2)
+        peer.receive(host.send(3.3), 3.3)
+        rows = dict(peer.release())
+        self.assertEqual((rows[f], peer.ports_at(f - 1), peer.ports_at(f)), ((2, 1), [0, 1], [1, 0]))
+
     def test_a_helper_that_missed_entries_takes_no_horizon_until_it_holds_them_all(self):
         host = sb.EdgeSession(0, 2, 8, host=True)
         peer = sb.EdgeSession(1, 2, 8, host_seat=0)
@@ -490,6 +544,95 @@ class Mesh(unittest.TestCase):
         peer.receive(host.send(1.2), 1.2)
         self.assertEqual(peer.sched, host.sched)
         self.assertEqual(peer.horizon, host.horizon)
+
+    def test_a_watcher_takes_a_port_mid_game_and_gives_it_back_through_loss_and_reordering(self):
+        def to(ports, delays=None):
+            return lambda hs, t: self.at.append((hs[0].remap(ports, delays), ports))
+        self.at = []
+        # W (source 3) for P2, P2 back, W for P1 with P2 out, then as at first
+        plan = [(3.0, to([0, 3, 2], {3: 11})), (7.0, to([0, 1, 2])), (10.0, to([3, None, 2])), (13.0, to([0, 1, 2]))]
+        rel, pads, hs, _ = self.mesh(3, 1500, loss=0.15, jitter=0.08, seed=7, plan=plan, watchers=2, drop_lost=False,
+                                     seatable=True)
+        rows = self.same(rel, range(5), 1500)           # both watchers' consoles too
+        self.ported(rows, pads, hs[0], 3)
+        self.assertEqual(len(self.at), 4)
+        was = [0, 1, 2]
+        for f, ports in self.at:
+            self.assertTrue(0 < f < 1500)
+            for h in hs:
+                self.assertEqual((h.ports_at(f - 1), h.ports_at(f)), (was, ports))
+            was = ports
+        for h in hs[1:]:
+            self.assertEqual(h.sched, hs[0].sched)
+        f, g = self.at[0][0], self.at[1][0]
+        for h in hs:                                    # it decides from the change frame, at its own delay
+            self.assertEqual((h.sample(f - 1, 3), h.sample(f, 3), h.delay_at(f, 3)), (None, f - 11, 11))
+            self.assertIsNone(h.sample(1499, 4))        # the other watcher never does
+        # port 2 plays the watcher's presses from f to g - 1, and not the displaced console's
+        self.assertEqual([row[1] for x, row in rows[f:g]], [pads[3][x - 11] for x in range(f, g)])
+        self.assertNotEqual([row[1] for x, row in rows[f:g]], [pads[1][hs[0].sample(x, 1)] for x in range(f, g)])
+        h = self.at[2][0]
+        self.assertGreater(h - g, 100)
+        self.assertEqual([row[1] for x, row in rows[g:h]], [pads[1][hs[0].sample(x, 1)] for x in range(g, h)])
+        f, g = self.at[2][0], self.at[3][0]
+        self.assertEqual([row[0] for x, row in rows[f:g]], [pads[3][hs[0].sample(x, 3)] for x in range(f, g)])
+        self.assertTrue(all(row[1] == 0 for x, row in rows[f:g]))
+
+    def test_a_watching_helper_without_the_join_releases_no_frame_it_starts_at(self):
+        host = sb.EdgeSession(0, 2, 8, host=True, nsrc=3)
+        peer = sb.EdgeSession(1, 2, 8, host_seat=0, nsrc=3)
+        w = sb.EdgeSession(2, 2, 8, host_seat=0, nsrc=3)
+        hs = [host, peer, w]
+
+        def play(a, b, t, lose=()):
+            for r in range(a, b):
+                for s, h in enumerate(hs):
+                    h.own(r, s + 1)
+            for x in hs:
+                d = x.send(t)
+                for y in hs:
+                    if y is not x and d is not None and (x, y) not in lose:
+                        y.receive(d, t)
+        play(0, 100, 0.0)
+        play(100, 110, 1.0)
+        f = host.remap([0, 2], {2: 9})
+        self.assertEqual(f, host.horizon)
+        play(110, 300, 2.0, lose=[(host, w)])               # the watcher misses the entries: it holds at its horizon
+        play(300, 310, 3.0, lose=[(host, w)])
+        self.assertLessEqual(w.horizon, f)
+        self.assertEqual(w.decided, w.horizon - 1)
+        self.assertNotIn(f, w.pads[2])
+        for h in (host, peer):                              # nobody plays frame f without its pad
+            h.release()
+            self.assertLessEqual(h.next_rel, f)
+        play(310, 320, 4.0)
+        play(320, 330, 5.0)
+        rows = [dict(h.release()) for h in hs]
+        self.assertEqual([r[f] for r in rows], [(1, 3)] * 3)
+        self.assertEqual(rows[2][f - 1], (1, 2))
+
+    def test_a_session_without_watcher_sources_is_on_the_wire_as_it_was(self):
+        old = sb.EdgeSession(0, 2, 8, host=True)
+        self.assertEqual((old.nsrc, len(old.have)), (2, 2))
+        w = sb.EdgeSession(2, 2, 8, host_seat=0)             # a watcher there decides no pads
+        w.own(0, 5)
+        self.assertEqual(w.mine, {})
+        self.assertEqual(len(sb.edge_unpack(w.send(0.0), 2, 1)["have"]), 2)
+        old.remap([0, 2])
+        self.assertEqual(old.ports_at(), [0, None])          # a source it has not: an idle pad, never an index error
+
+    def test_a_watching_consoles_unplayed_pads_are_not_kept_without_bound(self):
+        w = sb.EdgeSession(2, 2, 8, host_seat=0, nsrc=3)
+        for r in range(5000):
+            w.own(r, r & 0xFF)
+        self.assertLessEqual(len(w.mine), 4 * sb.EDGE_DELAY_MAX)
+
+    def test_a_lockstep_host_that_watches_moves_the_horizon(self):
+        for nsrc in (3, None):          # None: a session with no watching sources
+            host = sb.EdgeSession(2, 2, 8, host=True, host_seat=2, nsrc=nsrc)
+            for r in range(50):
+                host.own(r, 0)
+            self.assertEqual(host.horizon, 50 + sb.EDGE_AHEAD)
 
 
 if __name__ == "__main__":

@@ -4,8 +4,10 @@ acked, deduplicated, capped. Simulated internet (test_lobby's Net, fake clock).
 /usr/bin/python3 -m unittest -v test_agent_notes"""
 
 import json
+import logging
 import os
 import shutil
+import signal
 import tempfile
 import threading
 import types
@@ -66,12 +68,16 @@ class Notes(test_lobby.Lobby):
         for h in getattr(self, "helpers", ()):
             h.tick()
 
-    def inbox(self, h):
+    def lines(self, h, name=None):
+        """note.in's lines as [time, the sender's helper id, the name it gave, text]."""
         try:
-            with open(os.path.join(h.dir, sb.AGENT_NOTE_IN), encoding="utf-8") as f:
-                return [line.rstrip("\n").split(" ", 2) for line in f]
+            with open(os.path.join(h.dir, name or sb.AGENT_NOTE_IN), encoding="utf-8") as f:
+                return [line.rstrip("\n").split(" ", 3) for line in f]
         except FileNotFoundError:
             return []
+
+    def inbox(self, h):
+        return [[t, frm, text] for t, _, frm, text in self.lines(h)]
 
     def texts(self, h):
         return [t for _, _, t in self.inbox(h)]
@@ -212,6 +218,105 @@ class Cap(Notes):
             self.raw(a, b, {"op": "note", "id": 100 + i, "from": "A", "text": "f%d" % i})
         self.advance(0.25)
         self.assertEqual(len(self.texts(hb)), sb.AGENT_NOTE_BURST)
+
+
+class OffByDefault(Notes):
+    """The channel is a developer's: off unless the helper is started with --agent-notes / SBHELPER_AGENT_NOTES=1."""
+
+    def run_main(self, *extra, **env):
+        d = tempfile.mkdtemp(dir=self.dir)
+        got = {}
+        saved = (sb.Server.serve_forever, logging.basicConfig, signal.getsignal(signal.SIGTERM), dict(os.environ))
+        sb.Server.serve_forever = lambda srv: got.update(srv=srv, notes=srv.helper.agent_notes)
+        logging.basicConfig = lambda **kw: None
+        os.environ.update(env)
+        try:
+            rc = sb.main(["--port", "0", "--udp-port", "0", "--udp-host", "127.0.0.1", "--lan-addr", "127.0.0.1",
+                          "--player-file", os.path.join(d, "p.txt"), "--games", d, "--web-port", "0", "--lobby", "off",
+                          "--matchmaker", "http://127.0.0.1:9/none", "--stun", "127.0.0.1:9"] + list(extra))
+        finally:
+            sb.Server.serve_forever, logging.basicConfig = saved[0], saved[1]
+            signal.signal(signal.SIGTERM, saved[2])
+            os.environ.clear()
+            os.environ.update(saved[3])
+        self.assertEqual(rc, 0)
+        return got["notes"], d
+
+    def test_the_helper_starts_without_the_channel(self):
+        notes, d = self.run_main()
+        self.assertIsNone(notes)
+
+    def test_the_flag_or_its_env_twin_turns_it_on(self):
+        for extra, env in ((["--agent-notes"], {}), ([], {"SBHELPER_AGENT_NOTES": "1"})):
+            notes, d = self.run_main(*extra, **env)
+            self.assertIsNotNone(notes, (extra, env))
+            self.assertEqual(notes.in_path, os.path.join(d, sb.AGENT_NOTE_IN))
+        self.assertIsNone(self.run_main(SBHELPER_AGENT_NOTES="0")[0])
+
+    def test_off_a_note_is_dropped_nothing_is_written_and_it_is_not_acked(self):
+        (a, b), (ha, hb) = self.pair("A", "B", notes=False)
+        ha.attach_agent_notes(ha.dir)
+        lab = []
+        hb.lab = hb.lt.lab = types.SimpleNamespace(peer=lambda: None, label="B", next_due=lambda: None,
+                                                   tick=lambda: None, on_datagram=lambda p, body: lab.append(body))
+        ha.agent_notes.send("to a helper that did not ask for notes")
+        self.advance(3.0)
+        self.assertEqual((os.listdir(hb.dir), lab), (["p.txt"], []))     # no note.in; not the lab's either
+        self.assertEqual(len(ha.agent_notes.pending), 1)                   # no ack: A keeps trying, then gives up
+
+    def test_ctl_note_says_how_to_turn_it_on(self):
+        (a, b), (ha, hb) = self.pair("A", "B", notes=False)
+        text = sb.DebugRemote.note(types.SimpleNamespace(h=ha), "hello")
+        self.assertTrue(text.startswith("error: agent notes are off"), text)
+        self.assertIn("--agent-notes", text)
+        self.assertIn("SBHELPER_AGENT_NOTES=1", text)
+
+
+class Stamp(Notes):
+    """Each line carries the helper id the link authenticated, whatever name the note claims."""
+
+    def test_a_line_has_the_senders_helper_id_before_the_name_it_gave(self):
+        (a, b), (ha, hb) = self.pair("A", "B")
+        ha.agent_notes.send("hi")
+        self.advance(1.0)
+        self.assertEqual([x[1:] for x in self.lines(hb)], [[a.hid.hex(), "A", "hi"]])
+
+    def test_a_claimed_name_or_a_crafted_text_cannot_move_or_fake_the_id(self):
+        (a, b, c), (ha, hb, hc) = self.pair("A", "B", "C")
+        fake = "2026-01-01T00:00:00Z %s B " % b.hid.hex()
+        self.raw(c, b, {"op": "note", "id": 1, "from": "A", "text": "as A"})
+        self.raw(c, b, {"op": "note", "id": 2, "from": "%s A" % a.hid.hex(), "text": "id in the name"})
+        self.raw(c, b, {"op": "note", "id": 3, "from": "C", "text": "x\n" + fake + "a second line"})
+        self.raw(c, b, {"op": "note", "id": 4, "from": "C\u2028" + fake, "text": "y"})
+        self.advance(0.5)
+        got = self.lines(hb)
+        self.assertEqual(len(got), 4)
+        self.assertEqual([x[1] for x in got], [c.hid.hex()] * 4)
+        self.assertEqual(got[0][2:], ["A", "as A"])                 # the name it gave is shown, after the real id
+        for x in got:
+            self.assertRegex(x[0], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+            self.assertNotIn(" ", x[2])
+
+
+class InboxCap(Notes):
+    def test_note_in_rotates_at_its_cap_and_one_older_file_is_kept(self):
+        (a, b), (ha, hb) = self.pair("A", "B")
+        self.addCleanup(setattr, sb, "AGENT_NOTE_IN_MAX", sb.AGENT_NOTE_IN_MAX)
+        self.assertLessEqual(sb.AGENT_NOTE_IN_MAX, 4 << 20)
+        sb.AGENT_NOTE_IN_MAX = 4096
+        sent = 0
+        for _ in range(40):                                         # 40 x ~1 KB through the per-sender rate limit
+            ha.agent_notes.send("%04d " % sent + "x" * 1000)
+            sent += 1
+            self.advance(1.0)
+        cur, old = os.path.join(hb.dir, sb.AGENT_NOTE_IN), os.path.join(hb.dir, sb.AGENT_NOTE_IN + ".1")
+        self.assertLessEqual(os.path.getsize(cur), 4096)
+        self.assertLessEqual(os.path.getsize(old), 4096)
+        self.assertEqual(sorted(n for n in os.listdir(hb.dir) if n.startswith(sb.AGENT_NOTE_IN)),
+                         [sb.AGENT_NOTE_IN, sb.AGENT_NOTE_IN + ".1"])
+        kept = [x[3][:4] for x in self.lines(hb, sb.AGENT_NOTE_IN + ".1") + self.lines(hb)]
+        self.assertEqual(kept, ["%04d" % i for i in range(sent - len(kept), sent)])     # the newest, in order
+        self.assertEqual(ha.agent_notes.pending, {})                # a rotated note is still acked
 
 
 class Watcher(Notes):
