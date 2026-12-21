@@ -22,14 +22,19 @@ import mkonline  # noqa: E402
 OLD_NAMES = ("LOADER.BIN", "FLD_KNL.BIN", "XBLIBUS.BIN", "XBAND.BIN", "XBAND.DAT", "DRAMDB.BIN")
 
 
-def violations(res, retail_paths):
+def violations(res, retail_paths, src=None, built=None):
     """Why a scanned image breaks the rule: old bytes the source does not hold, or an old run in a file the retail tree
-    lacks (a file of ours carrying the retail disc's own old bytes counts too). [] when it keeps it."""
+    lacks (a file of ours carrying the retail disc's own old bytes counts too), unless the run is the retail disc's own
+    bytes at their own place (src and built: the two user-data streams), a retail file under a second name. [] when it
+    keeps it."""
     out = []
     if res["added"]:
         out.append("%d B of old files not in the retail image" % res["added"])
     for r in res["runs"]:
         if r["kind"] != "old" or r["file"] == "-":
+            continue
+        o, n = r["offset"], r["length"]
+        if src is not None and built is not None and src[o:o + n] == built[o:o + n]:
             continue
         for p in r["file"].split(","):
             if p.upper() not in retail_paths:
@@ -43,7 +48,7 @@ def retail_paths(cue):
 
 class Rule(unittest.TestCase):
     def run_(self, **kw):
-        r = {"kind": "old", "file": "/GAME/X.BIN", "length": 64, "ref": "LIB"}
+        r = {"kind": "old", "file": "/GAME/X.BIN", "length": 64, "ref": "LIB", "offset": 0}
         r.update(kw)
         return r
 
@@ -54,9 +59,13 @@ class Rule(unittest.TestCase):
 
     def test_added_bytes_or_a_new_file_with_old_bytes_break_it(self):
         self.assertTrue(violations({"added": 32, "runs": []}, set()))
-        res = {"added": 0, "runs": [self.run_(file="/AETHER/SB.BIN")]}        # the retail disc's own, in a file of ours
+        res = {"added": 0, "runs": [self.run_(file="/AETHER/SB.BIN", offset=4096)]}   # the retail disc's own, in ours
         self.assertEqual(violations(res, {"/GAME/X.BIN"}), ["64 B of LIB in /AETHER/SB.BIN, a file the retail disc "
                                                             "does not have"])
+        src = bytes(range(256)) * 32
+        self.assertEqual(violations(res, {"/GAME/X.BIN"}, src, src), [])     # in place: a retail file's second name
+        moved = src[:4096] + bytes(64) + src[4160:]
+        self.assertTrue(violations(res, {"/GAME/X.BIN"}, moved, src))
 
     def test_a_planted_copy_is_found_and_the_untouched_image_is_not(self):
         """oldbytes on two synthetic ISO images: one copies an old file's bytes into a new file, one does not."""
@@ -114,7 +123,9 @@ class EveryFeedDisc(unittest.TestCase):
                 out = Path(t, "t1.bin")
                 out.write_bytes(oldbytes.bps_apply(src_t1.read_bytes(), (ONLINE / "aether" / e["target"]["bps"]).read_bytes()))
                 res = oldbytes.scan_image(str(out), refs, idx, runtime, source=str(src_t1))
-                self.assertEqual(violations(res, retail_paths(src_t1)), [], e["disc"])
+                v = violations(res, retail_paths(src_t1), oldbytes.streams(str(src_t1))[0][1],
+                               oldbytes.streams(str(out))[0][1])
+                self.assertEqual(v, [], e["disc"])
             done += 1
         self.assertGreater(done, 0)
 
