@@ -1,30 +1,32 @@
 #!/usr/bin/env python3
-"""EXPERIMENT (game-feel audit): the active player's input delay in Winter Heat. Two Beetle consoles (rig/macemu.py
---cd, each call on emu/dlink.py's line model) on a PROBE=1 disc, a session file, rig/fakemm.py for the links, the
-helper's --lag-probe on both. Seat 1's helper hosts.
+"""Winter Heat's active player on the Mac rig: two or three Beetle consoles (rig/macemu.py --cd, each call on
+emu/dlink.py's line model), a session file, rig/fakemm.py for the links. Seat 1's helper hosts. Every press is a
+console's own pad (emu/padserver.py): a pad the helper adds is not played while a console plays alone.
 
-  /usr/bin/python3 rig/whactive.py OUT --online DIR [--boot "Winter Heat (Aether)"] [--line 14400,15]
-        [--mode fixed|adaptive] [--delay 7] [--edge] [--plan "FRAME:SEAT:DELAY;..."] [--presses 60]
-        [--probe-extra first=600]
+  /usr/bin/python3 rig/whactive.py OUT --online DIR [--boot "Winter Heat (Aether)"] [--line 14400,15] [--seats 2]
+        [--mode fixed|adaptive] [--delay 7] [--presses 90] [--helper OTHER/sbhelper.py] [--start-test N]
+  /usr/bin/python3 rig/whactive.py OUT --online DIR --boot "Die Hard Arcade (Aether)" --idle 240    (any game)
 
---edge: both helpers --sync edge (Per player's machinery) with the delay pinned, so only --plan moves a seat.
---plan: the session file's edge_sched: from FRAME seat SEAT (1-based) plays at DELAY runs (255: an idle pad).
---event: both helpers play rig/lsharness.py's Winter Heat script for their seat (--lag-probe wh,until=RUN) to ski
-jumping's first turn, then go still and seat 1's real pad (emu/padserver.py) taps A --presses times about a
-second apart: the press is the frame
-watch.log shows the button held, the reaction the frame the game's pad history (0x0606D4B4) changes.
-OUT/report.json: per press (F, R-F on each console), stalls and digests.
-OUT/c1|c2/current/mac/watch.log: each console's run, hook stall count and menu cursor by emulator frame (dlink)."""
+The script: seat 1 takes the title, moves the main menu's cursor --menu times and picks 11 EVENT HEAT, the others join
+with START, everyone mashes A into the first event. While two or more compete, seat 1 stops now and then for --pair
+single taps; while one competes (each console by its own game's turn bytes) only that console taps A, about every
+--gap s; between turns every console does. It ends after --presses taps by a competing player, or --secs.
+--start-test N: at seat 1's N-th tap in a turn of its own, seat 2 taps START twice 4 s apart (a pause?), with shots.
+--idle SECS: no script (any game, --boot): START tapped on every pad each 15 s for SECS; the helpers' 10 s lines are
+the result.
+--helper: another sbhelper.py for every console (one that predates the active player: the same disc as before).
+OUT/report.json, OUT/cN/current/mac/watch.log (each frame's time, held buttons, and the run, stalls, turn bytes and
+pad histories as they change), sbhelper.log. rig/whactive_report.py OUT prints the tables."""
 
 import argparse
 import json
-import random
 import os
 import re
 import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -32,10 +34,12 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "emu"))
 import padserver  # noqa: E402
 MM_HTTP, MM_STUN = 18879, 18878
-PORTS = ((18991, 18992, 22191, 18993, 22192), (18981, 18982, 22181, 18983, 22182))    # DL, CTL, UDP, WEB, CALL
-NAMES = ("WHA1", "WHA2")
-S_RUN, S_STALLS, CURSOR = "06002100", "06002114", "06061E37"    # hook.sym _S (+20: aux[LS_STALLS]); hook.c LS_PROBE
-TURN, PAD_HIST = "060601F8", "0606D4B4"     # a byte per player, 1 while it competes; player 1's per-field pad history
+PORTS = ((18991, 18992, 22191, 18993, 22192), (18981, 18982, 22181, 18983, 22182),
+         (18971, 18972, 22171, 18973, 22172))                                          # DL, CTL, UDP, WEB, CALL
+NAMES = ("WHA1", "WHA2", "WHA3")
+S_RUN, S_STALLS = "06002100", "06002114"    # hook.sym _S (+20: aux[LS_STALLS])
+TURN, PAD_HIST = "060601F9", 0x0606D4B4     # a byte per player, 1 while it competes; 6 bytes of pad history a player
+CURSOR = "06061E37"                         # the main menu's cursor
 
 
 def say(m):
@@ -61,55 +65,122 @@ def dl(port, req):
         return json.loads(c.makefile().readline())
 
 
-def turn_of(ctl):
-    r = padserver.ctl(ctl, ["peek", TURN, "4"], timeout=20)
-    m = re.search(r'"%s": *"([0-9a-fA-F]{8})"' % TURN, r or "")
+def peek(ctl, addr, n):
+    r = padserver.ctl(ctl, ["peek", addr, str(n)], timeout=20)
+    m = re.search(r'"%s": *"([0-9a-fA-F]{%d})"' % (addr, 2 * n), r or "")
     return m.group(1).lower() if m else None
 
 
-def event(a, rep):
-    """The helpers' script (--lag-probe wh,until=RUN) plays both seats to ski jumping's first turn; then seat 1's taps."""
-    ctls = [p[1] for p in PORTS]
-    t0 = time.monotonic()
-    while True:
-        r = padserver.ctl(ctls[0], ["peek", S_RUN, "4"], timeout=20)
-        m = re.search(r'"%s": *"([0-9a-fA-F]{8})"' % S_RUN, r or "")
-        run_now = int(m.group(1), 16) if m else 0
-        if a.until + 60 <= run_now < 1 << 24:   # the hook's bss before it boots is not a run
-            break
-        if time.monotonic() - t0 > a.secs:
-            raise SystemExit("run %d, not %d, in %.0f s" % (run_now, a.until + 60, a.secs))
-        time.sleep(2)
-    rep["turn_start"] = turn_of(ctls[0])
-    say("run %d, turn bytes %s: seat 1's taps begin" % (run_now, rep["turn_start"]))
-    rng = random.Random(1)
-    for n in range(a.presses):
-        padserver.ctl(ctls[0], ["hold", "A", "6"], timeout=20)      # the history showed A only (not UP/DOWN, not B)
-        time.sleep(0.9 + 0.4 * rng.random())
-    rep["turn_end"] = turn_of(ctls[0])
+class Player(threading.Thread):
+    """One console's player, by what its own game shows."""
+
+    def __init__(self, seat, ctl, a, rig):
+        super().__init__(daemon=True)
+        self.seat, self.ctl, self.a, self.rig = seat, ctl, a, rig
+        self.taps = self.own = self.pair = 0
+
+    def hold(self, key, frames=6):
+        padserver.ctl(self.ctl, ["hold", key, str(frames)], timeout=30)
+
+    def turn(self):
+        t = peek(self.ctl, TURN, 4)
+        return None if t is None else [k for k in range(4) if t[2 * k:2 * k + 2] == "01"]
+
+    def run_now(self):
+        r = peek(self.ctl, S_RUN, 4)
+        r = int(r, 16) if r else 0
+        return r if r < 1 << 24 else 0  # the hook's bss before it boots is not a run
+
+    def run(self):
+        a, rig = self.a, self.rig
+        while self.run_now() < 60:
+            time.sleep(0.5)
+        if self.seat == 0:
+            self.hold("START", 8)
+            at = self.run_now() + 300
+            while self.run_now() < at:
+                time.sleep(0.5)
+            first = peek(self.ctl, CURSOR, 1)
+            for k in range(a.menu):     # the main menu, 60 runs a second: down and back up
+                self.hold("DOWN" if k % 2 == 0 else "UP", 4)
+                time.sleep(0.9)
+            for _ in range(8):          # back on 11 EVENT HEAT, whatever a press that was not taken did
+                if peek(self.ctl, CURSOR, 1) == first:
+                    break
+                self.hold("UP", 4)
+                time.sleep(0.9)
+            self.hold("A", 8)
+            rig["picked"] = self.run_now()
+        while "picked" not in rig:
+            time.sleep(0.2)
+        # character select, by runs (the menus stall at a low delay): the others join 90 runs after the pick, and
+        # nobody's A confirms it before 200
+        while self.run_now() < rig["picked"] + (90 + 10 * self.seat if self.seat else 200):
+            time.sleep(0.1)
+        if self.seat:
+            self.hold("START", 8)
+            while self.run_now() < rig["picked"] + 200:
+                time.sleep(0.1)
+        still = time.monotonic() + 20
+        while not rig["stop"].is_set():
+            t = self.turn()
+            rig["events"] = rig["events"] or bool(t)
+            if t is None:
+                time.sleep(0.5)
+            elif len(t) > 1 or not t and not rig["events"]:     # a heat, or the menus before the first event
+                if len(t) > 1 and self.seat == 0 and time.monotonic() > still and self.pair < a.pair:
+                    time.sleep(1.0)
+                    for _ in range(4):
+                        self.hold("A", 6)
+                        self.pair += 1
+                        time.sleep(1.0)
+                    still = time.monotonic() + 6
+                else:
+                    self.hold("A", 4)
+                    time.sleep(0.08 + 0.03 * self.seat)
+            elif t == [self.seat] or not t:
+                self.hold("A", 6)
+                self.taps += 1
+                if t:
+                    self.own += 1
+                    rig["own"] += 1
+                    if self.seat == 0 and self.own == a.start_test:
+                        threading.Thread(target=start_test, args=(rig,), daemon=True).start()
+                time.sleep(a.gap + 0.05 * self.seat)
+            else:
+                time.sleep(0.25)
+
+
+def start_test(rig):
+    """Seat 2, waiting its turn, taps START; 4 s later again."""
+    for k in range(2):
+        say("seat 2 taps START (%d)" % (k + 1))
+        rig["players"][1].hold("START", 6)
+        time.sleep(2.5)
+        for i, p in enumerate(rig["players"]):
+            rig["shots"].append(padserver.ctl(p.ctl, ["shot", "start%d_c%d" % (k + 1, i + 1)], timeout=30))
+        time.sleep(1.5)
 
 
 def run(a):
     out = Path(a.out).resolve()
     out.mkdir(parents=True)
+    n = a.seats
+    ports = PORTS[:n]
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1",
-               SBHELPER_LAN_PORTS="%d,%d" % (PORTS[0][2], PORTS[1][2]))
+               SBHELPER_LAN_PORTS=",".join(str(p[2]) for p in ports))
     mm = subprocess.Popen(["/usr/bin/python3", str(HERE / "fakemm.py"), "--http", str(MM_HTTP), "--stun", str(MM_STUN)],
                           stdout=open(out / "fakemm.log", "w"), stderr=subprocess.STDOUT, start_new_session=True)
     sfile = out / "session.json"
-    probe = "wh,n=%d%s" % (a.presses, "," + a.probe_extra if a.probe_extra else "")
-    if a.event or a.idle:               # a scenario far past the session: the helper presses nothing
-        probe = "wh,first=9000000,n=1,until=%d" % a.until
     hargs = ("--session %s --matchmaker http://127.0.0.1:%d/match_service.php --stun 127.0.0.1:%d --lan-addr 127.0.0.1 "
-             "--lan-ports %s --lag-probe %s%s" % (
-                 sfile, MM_HTTP, MM_STUN, env["SBHELPER_LAN_PORTS"], probe, " --sync edge" if a.edge else ""))
-    plan = [[int(x) for x in step.split(":")] for step in filter(None, (a.plan or "").split(";"))]
-    rep = dict(line=a.line, mode=a.mode, delay=a.delay, edge=a.edge, plan=a.plan, probe=probe, event=a.event)
-    dirs = [out / "c1", out / "c2"]
+             "--lan-ports %s" % (sfile, MM_HTTP, MM_STUN, env["SBHELPER_LAN_PORTS"]))
+    rep = dict(line=a.line, mode=a.mode, delay=a.delay, seats=n, helper=a.helper, start_test=a.start_test)
+    dirs = [out / ("c%d" % (i + 1)) for i in range(n)]
     logs = [d / "current" / "mac" / "sbhelper.log" for d in dirs]
+    rig = dict(stop=threading.Event(), events=False, own=0, shots=[])
     try:
         time.sleep(1)
-        for d, name, p in zip(dirs, NAMES, PORTS):
+        for d, name, p in zip(dirs, NAMES, ports):
             subprocess.run(["/usr/bin/python3", str(HERE / "macemu.py"), "start", "--dir", str(d), "--name", name,
                             "--cd", "--online", a.online, "--boot", a.boot, "--helper-args", hargs,
                             "--ports", ",".join(map(str, p))] + (["--line", a.line] if a.line else []) +
@@ -117,44 +188,49 @@ def run(a):
                            check=True, stdout=open(out / ("macemu-%s.log" % name), "w"), stderr=subprocess.STDOUT,
                            env=env)
         game = wait_log(logs[0], r"HELLO ver \d+ caps \w+ game (\w{8})", 240).group(1)
-        wait_log(logs[1], r"HELLO ver \d+ caps \w+ game (\w{8})", 240)
-        sfile.write_text(json.dumps(dict(seats=list(NAMES), delay=a.delay, pad=2, mode=a.mode, pin=a.pin or a.edge,
-                                         game=game, edge_sched=plan)))
+        for lg in logs[1:]:
+            wait_log(lg, r"HELLO ver \d+ caps \w+ game (\w{8})", 240)
+        sfile.write_text(json.dumps(dict(seats=list(NAMES[:n]), delay=a.delay, pad=2, mode=a.mode, pin=a.pin,
+                                         game=game)))
         for lg in logs:
             wait_log(lg, r"our Saturn said GO", 300)
         say("lockstep started (game %s)" % game)
-        for p in PORTS:
-            dl(p[0], {"watch": [["run", S_RUN, 4], ["stalls", S_STALLS, 2], ["turn", TURN, 4]] +
-                               ([["cur", PAD_HIST, 6]] if a.event else [["cur", CURSOR, 1]])})
-        if a.event:
-            event(a, rep)
-        elif a.idle:                    # any game: Start on both pads now and then, the helpers' 10 s lines the result
-            end = time.monotonic() + a.idle
-            while time.monotonic() < end:
-                for p in PORTS:
-                    padserver.ctl(p[1], ["hold", "START", "6"], timeout=20)
-                time.sleep(15)
-        else:
-            wait_log(logs[0], r"lag probe summary (\{.*\})", a.secs)
-            wait_log(logs[1], r"lag probe summary (\{.*\})", 60)
+        for p in ports:
+            dl(p[0], {"watch": [["run", S_RUN, 4], ["stalls", S_STALLS, 2], ["turn", TURN, 4], ["cur", CURSOR, 1]] +
+                               [["h%d" % (k + 1), "%08X" % (PAD_HIST + 6 * k), 6] for k in range(n)]})
+        rig["players"] = [Player(i, p[1], a, rig) for i, p in enumerate(ports)]
+        end = time.monotonic() + (a.idle or a.secs)
+        for p in rig["players"] if not a.idle else ():
+            p.start()
+        while a.idle and time.monotonic() < end:
+            for p in rig["players"]:
+                p.hold("START", 6)
+            time.sleep(15)
+        while time.monotonic() < end and rig["own"] < a.presses:
+            time.sleep(5)
+            if a.worse and rig["own"] >= a.presses // 2 and "worse" not in rep:
+                rep["worse"] = a.worse      # the second half of the session on another line
+                for p in ports:
+                    dl(p[0], {"line": a.worse})
+                say("line -> %s" % a.worse)
+        rig["stop"].set()
+        say("%d taps by a competing player (%s)" % (rig["own"], ", ".join("seat %d: %d" % (p.seat + 1, p.own)
+                                                                         for p in rig["players"])))
         time.sleep(12)                  # one more 10 s report line and digest on each helper
-        for i, (d, p) in enumerate(zip(dirs, PORTS)):
-            r = subprocess.run(["/usr/bin/python3", str(HERE / "macemu.py"), "ctl", "shot", "end", "--dir", str(d),
-                                "--ports", ",".join(map(str, p))], capture_output=True, text=True)
-            rep["shot%d" % (i + 1)] = r.stdout.strip()
+        rep["shots"] = rig["shots"] + [padserver.ctl(p[1], ["shot", "end"], timeout=30) for p in ports]
         for i, lg in enumerate(logs):
             text = lg.read_text(errors="replace")
-            c = dict(summary=None if a.event or a.idle else json.loads(re.findall(r"lag probe summary (\{.*\})", text)[-1]),
-                     presses=[(int(k), int(s), int(f), w) for k, s, f, w in
-                              re.findall(r"lag probe: press (\d+) by seat (\d+) at run (\d+): (.*)", text)],
-                     digests=re.findall(r"bundles 0-(\d+) digest (\w+)", text),
-                     delays=re.findall(r"\d\d:\d\d:\d\d.*?((?:input delay|seat \d+'s delay|seat \d+ at delay).*)", text),
-                     desyncs=re.findall(r"desyncs (\d+)", text)[-3:],
-                     last_report=(re.findall(r"our Saturn: (run \d+.*?rx errors \d+)", text) or [""])[-1])
-            rep["c%d" % (i + 1)] = c
-            say("c%d: %s" % (i + 1, c["last_report"][:160] if a.event or a.idle else re.findall(r"lag probe \w+: R-F.*", text)[-1]))
+            rep["c%d" % (i + 1)] = dict(
+                digests=re.findall(r"bundles 0-(\d+) digest (\w+)", text),
+                local=re.findall(r"seat (\d+) \(\w+\) played its own pad for frames (\d+)-(\d+) \(([^)]*)\)", text),
+                began=re.findall(r"seat (\d+) \(\w+\) plays its own pad at once from frame (\d+)", text),
+                delays=re.findall(r"\d\d:\d\d:\d\d.*?(input delay.*)", text),
+                desyncs=re.findall(r"desyncs (\d+)", text)[-3:],
+                last_report=(re.findall(r"our Saturn: (run \d+.*?rx errors \d+)", text) or [""])[-1])
+            say("c%d: %s" % (i + 1, rep["c%d" % (i + 1)]["last_report"][:200]))
     finally:
-        for d, p in zip(dirs, PORTS):
+        rig["stop"].set()
+        for d, p in zip(dirs, ports):
             subprocess.run(["/usr/bin/python3", str(HERE / "macemu.py"), "stop", "--dir", str(d),
                             "--ports", ",".join(map(str, p))], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
@@ -168,21 +244,22 @@ def run(a):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("out")
-    ap.add_argument("--online", required=True, help="the folder holding the PROBE=1 disc folder (mkonline.py --probe)")
+    ap.add_argument("--online", required=True, help="the folder holding the disc's folder (tools/mkonline.py's OUTDIR/"
+                    "AetherOnlineGames)")
     ap.add_argument("--boot", default="Winter Heat (Aether)")
     ap.add_argument("--line", default="14400,15", metavar="BPS,MS")
+    ap.add_argument("--worse", metavar="BPS,MS", help="this line model from half the presses on")
+    ap.add_argument("--seats", type=int, default=2, choices=(2, 3))
     ap.add_argument("--mode", default="fixed", choices=("fixed", "adaptive"))
     ap.add_argument("--delay", type=int, default=7)
     ap.add_argument("--pin", action="store_true", help="the session file pins the delay")
-    ap.add_argument("--edge", action="store_true")
-    ap.add_argument("--plan")
-    ap.add_argument("--presses", type=int, default=60)
-    ap.add_argument("--probe-extra", default="", help="more --lag-probe settings, e.g. first=600,gap=60")
-    ap.add_argument("--event", action="store_true")
-    ap.add_argument("--idle", type=float, default=0, metavar="SECS",
-                    help="no probe (any game, --boot): Start tapped on both pads every 15 s for SECS")
+    ap.add_argument("--presses", type=int, default=90)
+    ap.add_argument("--menu", type=int, default=12, help="cursor moves on the main menu")
+    ap.add_argument("--pair", type=int, default=12, help="seat 1's single taps while two or more compete")
+    ap.add_argument("--gap", type=float, default=0.7)
+    ap.add_argument("--start-test", type=int, default=0, metavar="N")
     ap.add_argument("--helper", help="another sbhelper.py (a before/after pair)")
-    ap.add_argument("--until", type=int, default=3600, help="--event: the helpers' script plays to this run")
+    ap.add_argument("--idle", type=float, default=0, metavar="SECS")
     ap.add_argument("--secs", type=float, default=900)
     return run(ap.parse_args())
 
