@@ -21,7 +21,7 @@ MUTATIONS = [
     ("leave", "ker4_logic.h", "if ((pad & K4_LEAVE) == K4_LEAVE)", "if (pad & K4_LEAVE)"),
     ("leave", "ker4_logic.h", "return acc | pad;", "return pad;"),
     ("leave", "lsnet.h", "? LS_LEAVING : 0));", "? 0 : 0));"),
-    ("leave", "lsnet.h", "#define LS_LEAVE      0x0F00", "#define LS_LEAVE      0x0700"),
+    ("leave", "lsnet.h", "#define LS_LEAVE      0x0F00        /* Start A C B */", "#define LS_LEAVE      0x0700"),
     ("keepalive", "host_test.c", "#define LS_DROP_RESETS", "#define LS_DROP_RESETS\n#define LS_KEEPALIVE_INFO LS_STALL"),
     ("keepalive", "lsnet.h", "++S.quiet >= (S.v2 ? 30 : 8)", "++S.quiet >= 8"),
     ("steppad", "ker4_logic.h", "        p &= ~K4_LEAVE;", ""),
@@ -42,6 +42,8 @@ MUTATIONS = [
     ("boot", "ker4_logic.h", "*lo = K4_KERNEL_END;", "*lo = 0x06017000u;"),       # zeroes the kernel's end
     ("boot", "ker4_logic.h", "*hi = K4_LWRAM_END;", "*hi = 0x00280000u;"),         # leaves LWRAM
     ("boot", "ker4_logic.h", "if (*lo < sp && cut < *hi)", "if (0)"),              # zeroes the stack it runs on
+    ("crc", "cdboot.h", "c ^= *p++;", "c ^= *p++ & 0x7F;"),                         # a CRC mkker4's zlib disagrees with
+    ("crc", "cdboot.h", "0xEDB88320UL", "0x04C11DB7UL"),
 ]
 
 # Source rules, checked by a test_k4p class on a copy of this folder: (class, what, file, old text, new text)
@@ -63,15 +65,21 @@ SOURCE_MUTATIONS = [
      "HOOK_ASFLAGS = -DKER_ATAN2_FIX"),
     ("Retail", "K10a taken too", "mkker4.py", "    if md5 != RETAIL_MD5:",
      '    if md5 not in (RETAIL_MD5, "d0fc4bbcf3741c69739ef2a160dfa4fd"):'),
-    ("Retail", "a kernel word not checked", "mkker4.py", "        if u32(b, site - KERNEL_BASE) != old:", "        if 0:"),
-    ("Retail", "the image not appended", "mkker4.py", "    return bytes(b) + tail + bytes(n - len(tail))",
-     "    return bytes(b)"),
+    ("Retail", "the kernel written again", "ker_patches.h", "/* @table ker_kernel_boot /0 0x06004000 */",
+     "/* @table ker_kernel_boot /0 0x06004000 */\n/* @table ker_boot /0 0x06004000 */"),
+    ("Retail", "a kernel hook word dropped", "ker_patches.h", "    KP(0x060042E0, 4, 0x06012570, KV_MAINTOP),", ""),
+    ("Retail", "the image not padded", "mkker4.py", "    return tail + bytes(n - len(tail))",
+     "    return tail"),
+    ("Retail", "HOOK.BIN's place not in the IP", "mkker4.py",
+     '    struct.pack_into(">III", k, d, hook_lba, hook_size, hook_crc)\n', ""),
     ("Retail", "the link base not checked", "mkker4.py", 'if sym["_hook_start"] != HOOK_BASE or', "if"),
     ("Retail", "the AIP jsr left on the kernel", "mkker4.py", '    put32(k, IP_JUMP_LIT, sym["_hook_boot"])\n', ""),
     ("Retail", "the IP tail not checked", "mkker4.py", "    if any(k[SAVE_ADDR - IP_BASE:]):", "    if 0:"),
     ("Retail", "the boot IP left area J", "mkker4.py", '    s[0x40:0x50] = b"JTUBKAEL".ljust(16)\n', ""),
     ("Retail", "the boot IP on the kernel", "mkker4.py", "    put32(s, IP_FIRST_READ, LOADER_ADDR)\n", ""),
-    ("Boot", "the image read through the cache", "hook.c", "XB_CT(KER_IMAGE_SRC)", "(KER_IMAGE_SRC)"),
+    ("Boot", "the CRC not checked", "hook.c", "cdb_crc32((const volatile unsigned char *)hook_start, n) != ker_hookfile[2]",
+     "0"),
+    ("Boot", "the kernel's hook words not put in RAM", "hook.c", "    APPLY(ker_kernel_boot);\n", ""),
     ("Boot", "the save taken before the zero pass", "hook.c", "            *p = 0;\n    ker_take_save();\n",
      "            *p = 0;\n"),
     ("Save", "every console writes", "hook.c", "    else if (ker_save_own) {", "    else {"),

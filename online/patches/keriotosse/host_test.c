@@ -4,6 +4,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include "ker4_logic.h"
+#include "cdboot.h"
 
 #define LS_HOST
 #define LS_SEATS K4_NP
@@ -150,6 +151,16 @@ int main(void)
                 if (lo < hi)
                     printf("%s%08X-%08X", n++ ? " " : "", lo, hi);
             printf("%s\n", n ? "" : "-");
+        } else if (!strcmp(cmd, "crc")) {      /* crc <hex>: cdboot.h's CRC-32 of those bytes */
+            static unsigned char buf[2048];
+            const char *h = line + 4;
+            unsigned long len = 0;
+            unsigned v;
+            while (len < sizeof buf && sscanf(h, "%2x", &v) == 1) {
+                buf[len++] = (unsigned char)v;
+                h += 2;
+            }
+            printf("%08lX\n", cdb_crc32(buf, len));
         } else {
             printf("? %s\n", cmd);
         }

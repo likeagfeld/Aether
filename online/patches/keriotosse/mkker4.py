@@ -5,22 +5,24 @@
   mkker4.py RETAIL.cue OUTDIR --lib DIR [--hook build/hook.bin] [--name SBKER4]   (mkonline.py SBKER4 runs it, then
                                                                                   mkdisc.py)
 
-The layout is the user's K10a classic port's (the online layout), from the retail files and lib/'s:
-root `0` = LOADER.BIN, FLD_KNL.BIN, KERIIP.BIN, XBMAP.BIN, GAMEINFO/{GAMEINFO.BIN, XBLIBNET.BIN},
-XBAND/{DRAMDB.BIN, XBAND.BIN, XBAND.DAT}, and KERI/ (the game directory, in the retail root's own sectors) with every
-retail file at its retail LBA but `0`: the retail kernel with three hook words, the hook image (.text and .data of
-build/hook.bin) after it. KERIIP.BIN is the retail IP with hook_boot (.text2) in its zero tail and the AIP's jsr
-literal (IP+0xFB4) on it: hook_boot copies the image to 0x060F6000, zeroes the RAM K10a's stub left zero, takes the
-shared save (0x06003300) and enters the kernel. The boot IP (sectors 0-15) is K10a's kind: area JTUBKAEL, a jump to
-the LOADER. GAMEINFO's title is KERIOTOSSE. mkdisc.py then puts
-the switchboard in XBAND/XBAND.BIN (--mailbox 060F3BFC --save KERIOTOSSO0:06003300:5C). New sectors go after the last
-retail file, with a fresh postgap. Every changed sector gets fresh EDC/ECC; the audio tracks are linked or copied.
-Never writes to the source."""
+The layout: our loader as root `0`, KERIIP.BIN, HOOK.BIN, the slots front.blobs gives (mkdisc.py's own_tree turns
+them into AETHER/SB.BIN and AETHER.DSC), and KERI/ (the game directory, in the retail root's own sectors) with every
+retail file, the kernel `0` included, unchanged at its retail LBA: no retail file is written (the old-bytes scanner
+flags /0 and the modules for the SDK code they share with the old boot files). HOOK.BIN is the hook image (.text and
+.data of build/hook.bin, to _image_end). KERIIP.BIN is the retail IP with hook_boot (.text2) in its zero tail, the
+AIP's jsr literal (IP+0xFB4) on it and HOOK.BIN's LBA, size and CRC-32 in .text2's last 12 bytes (ker_hookfile):
+hook_boot reads HOOK.BIN to 0x060F6000 and checks it, zeroes the RAM K10a's stub left zero, takes the shared save
+(0x06003300), puts the kernel's three hook words in RAM (ker_patches.h ker_kernel_boot) and enters the kernel. The
+boot IP (sectors 0-15) is K10a's kind: area JTUBKAEL, a jump to our loader. mkdisc.py then puts the switchboard in
+place (--mailbox 060F3BFC --save KERIOTOSSO0:06003300:5C). New sectors go after the last retail file, with a fresh
+postgap. Every changed sector gets fresh EDC/ECC; the audio tracks are linked or copied. Never writes to the
+source."""
 
 import argparse
 import hashlib
 import struct
 import sys
+import zlib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -34,7 +36,6 @@ import front  # noqa: E402
 RETAIL_MD5 = "dbad4a2f0025e096b9b1033c0fe44d8e"     # Redump Keriotosse! (Japan), Track 01
 KERNEL_MD5 = "daaacf2be6ed894e2746f0a4333a477f"     # its /0 (78,056 bytes)
 KERNEL_BASE, KERNEL_SIZE = 0x06004000, 0x130E8
-IMAGE_SRC = KERNEL_BASE + KERNEL_SIZE               # where the CD load leaves the hook image (hook.c KER_IMAGE_SRC)
 HOOK_BASE, HOOK_MAX = 0x060F6000, 0x060FB790
 IP_BASE, IP_FILE = 0x06002000, 0x2000
 IP_FIRST_READ, IP_JUMP_LIT = 0xF0, 0xFB4            # the header's first read; the AIP's jsr literal (0x06002F56)
@@ -43,11 +44,9 @@ SAVE_ADDR, SAVE_MAX = 0x06003300, 0x5C              # the shared save (mkonline.
 LOADER_ADDR = 0x00280000
 POSTGAP = 150
 GAME_DIR, INFO_DIR, IP_NAME = "KERI", "GAMEINFO", "KERIIP.BIN"
+HOOK_NAME = "HOOK.BIN"                              # the hook image hook_boot reads (hook.c ker_hookfile)
 GAME_ID = 0x004B4534
 TITLE = b"KERIOTOSSE"
-# kernel pool words -> retail value, hook symbol (the user's K10a yaml ptr_swap sites)
-HOOKS = [(0x060040A4, 0x0600B024, "_ker_early_init"), (0x060042E0, 0x06012570, "_ker_main_top"),
-         (0x060042FC, 0x0601D000, "_ker_dispatch")]
 # Sega's eight area code blocks, JTUBKAEL, as the boot IP of the user's K10a carries them (J is the retail one)
 AREAS = bytes.fromhex(
     "a00e0009466f72204a4150414e2e202020202020202020202020202020202020"
@@ -94,27 +93,20 @@ def split_hook(hook, sym):
     return tail, hook[len(hook) - n2:]
 
 
-def patch_kernel(k0, tail, sym):
-    """The retail /0 -> /KERI/0: three pool words on the hook, the hook image (padded to _image_end) after it."""
-    if len(k0) != KERNEL_SIZE:
-        raise SystemExit("/0 is %d bytes, not the retail kernel's %d" % (len(k0), KERNEL_SIZE))
+def hook_file(tail, sym):
+    """HOOK.BIN: the hook image (.text and .data), padded to _image_end, as hook_boot reads it to 0x060F6000."""
     if sym["_hook_start"] != HOOK_BASE or sym["_hook_end"] > HOOK_MAX:
         raise SystemExit("hook.bin is not linked for %08X..%08X" % (HOOK_BASE, HOOK_MAX))
     n = sym["_image_end"] - HOOK_BASE
     if len(tail) > n:
         raise SystemExit("hook image longer than its link map")
-    b = bytearray(k0)
-    for site, old, name in HOOKS:
-        if u32(b, site - KERNEL_BASE) != old:
-            raise SystemExit("not the retail kernel: %08X holds %08X, not %08X" % (
-                site, u32(b, site - KERNEL_BASE), old))
-        put32(b, site - KERNEL_BASE, sym[name])
-    return bytes(b) + tail + bytes(n - len(tail))
+    return tail + bytes(n - len(tail))
 
 
-def keri_ip(ip, text2, sym):
+def keri_ip(ip, text2, sym, hook_lba, hook_size, hook_crc):
     """The retail IP (0x2000 bytes) the switchboard copies to 0x06002000: hook_boot in its zero tail, the AIP's jsr to
-    hook_boot. The shared save's home 0x06003300 stays zero."""
+    hook_boot, HOOK.BIN's LBA, size and CRC-32 in ker_hookfile (.text2's last 12 bytes). The shared save's home
+    0x06003300 stays zero."""
     k = bytearray(ip[:IP_FILE])
     if u32(k, IP_FIRST_READ) != KERNEL_BASE or u32(k, IP_JUMP_LIT) != KERNEL_BASE:
         raise SystemExit("IP first read / AIP jsr literal are not the retail ones (%08X)" % KERNEL_BASE)
@@ -127,14 +119,18 @@ def keri_ip(ip, text2, sym):
         raise SystemExit("hook .text2 is not linked for %08X..%08X" % (TEXT2, KERNEL_BASE))
     if any(k[SAVE_ADDR - IP_BASE:]):
         raise SystemExit("the IP tail from %08X is not empty" % SAVE_ADDR)
+    d = sym["_ker_hookfile"] - IP_BASE
+    if sym["_ker_hookfile"] + 12 != sym["_text2_end"] or any(text2[d - (TEXT2 - IP_BASE):]):
+        raise SystemExit("ker_hookfile is not .text2's last 12 bytes, zero in the build")
     k[TEXT2 - IP_BASE:TEXT2 - IP_BASE + len(text2)] = text2
+    struct.pack_into(">III", k, d, hook_lba, hook_size, hook_crc)
     put32(k, IP_JUMP_LIT, sym["_hook_boot"])
     return bytes(k)
 
 
 def system_ip(ip):
     """Sectors 0-15, as the user's K10a boot IP: the retail header with area JTUBKAEL, IP size 0x1000 and first read
-    0x00280000, the retail security code, Sega's eight area codes, a jump to LOADER.BIN."""
+    0x00280000, the retail security code, Sega's eight area codes, a jump to our loader (root `0`)."""
     if ip[0xE00:0xE20] != AREAS[:0x20]:
         raise SystemExit("the IP's area code is not the retail JAPAN one")
     s = bytearray(0x8000)
@@ -222,9 +218,8 @@ def main():
     hook = Path(a.hook).read_bytes()
     sym = symbols(Path(a.hook).with_suffix(".sym"))
     tail, text2 = split_hook(hook, sym)
-    new0 = patch_kernel(k0, tail, sym)
+    hf = hook_file(tail, sym)
     sysip = b"".join(t1.user(n) for n in range(16))
-    kip = keri_ip(sysip, text2, sym)
     boot = system_ip(sysip)
 
     blobs = front.blobs(a)
@@ -260,6 +255,8 @@ def main():
     root_new = alloc(USER)
     info_dir = alloc(USER)
     xb_dir = alloc(USER)
+    hook_lba = put(hf)
+    kip = keri_ip(sysip, text2, sym, hook_lba, len(hf), zlib.crc32(hf))
     files_root = [("0", blobs["LOADER.BIN"]), ("FLD_KNL.BIN", blobs["FLD_KNL.BIN"]), (IP_NAME, kip),
                   ("XBMAP.BIN", bytes(xbmap))]
     files_info = [("GAMEINFO.BIN", bytes(info)), ("XBLIBNET.BIN", blobs["XBLIBUS.BIN"])]
@@ -267,7 +264,7 @@ def main():
     where = {}
     for name, data in files_root + files_info + files_xb:
         where[name] = (put(data), len(data))
-    k0_lba = put(new0)
+    where[HOOK_NAME] = (hook_lba, len(hf))
 
     def pack(self_lba, size, parent_lba, parent_size, raws):
         """Directory records in sectors (none straddles a boundary), `.` and `..` first."""
@@ -280,20 +277,16 @@ def main():
             raise SystemExit("directory needs %d bytes, has %d" % (len(out), size))
         return bytes(out) + bytes(size - len(out))
 
-    # KERI/: the retail root's records in its own sectors, `0` on the new kernel; the game reads them by its boot
-    # directory (the switchboard's dir_fid).
+    # KERI/: the retail root's records, unchanged, in its own sectors; the game reads them by its boot directory (the
+    # switchboard's dir_fid).
     keri = []
     for r in recs:
         if r[1] in (".", ".."):
             continue
         sec = t1.user(r[5])
-        raw = bytearray(sec[r[6]:r[6] + sec[r[6]]])
-        if r[1] == "0":
-            raw[2:10] = struct.pack("<I", k0_lba) + struct.pack(">I", k0_lba)
-            raw[10:18] = struct.pack("<I", len(new0)) + struct.pack(">I", len(new0))
-        keri.append(bytes(raw))
+        keri.append(bytes(sec[r[6]:r[6] + sec[r[6]]]))
     content_keri = pack(root_lba, root_size, root_new, USER, keri)
-    raws = {n: dir_record(n, where[n][0], where[n][1], False, date) for n, _ in files_root}
+    raws = {n: dir_record(n, where[n][0], where[n][1], False, date) for n in [f for f, _ in files_root] + [HOOK_NAME]}
     raws[GAME_DIR] = dir_record(GAME_DIR, root_lba, root_size, True, date)
     raws[INFO_DIR] = dir_record(INFO_DIR, info_dir, USER, True, date)
     raws["XBAND"] = dir_record("XBAND", xb_dir, USER, True, date)
@@ -348,14 +341,15 @@ def main():
     assert first[1] == "0" and check.extent(*first[2:4]) == blobs["LOADER.BIN"], "verify failed (LOADER first)"
     kd = mkdisc.find(check, *croot, GAME_DIR)
     kfirst = next(r for r in records(check, kd[2], kd[3]) if r[1] not in (".", ".."))
-    assert kfirst[1] == "0" and check.extent(*kfirst[2:4]) == new0, "verify failed (KERI/0)"
+    assert kfirst[1] == "0" and check.extent(*kfirst[2:4]) == k0, "verify failed (KERI/0 is not the retail kernel)"
     assert check.extent(*mkdisc.find(check, *croot, IP_NAME)[2:4]) == kip, "verify failed (KERIIP.BIN)"
+    hrec = mkdisc.find(check, *croot, HOOK_NAME)
+    assert hrec[2] == hook_lba and check.extent(*hrec[2:4]) == hf, "verify failed (HOOK.BIN)"
     print("KERIIP.BIN   hook_boot %d bytes at %08X, AIP jsr %08X -> %08X; shared save %08X" % (
         len(text2), TEXT2, KERNEL_BASE, sym["_hook_boot"], SAVE_ADDR))
-    print("KERI/0       retail kernel + hook image %d bytes (to %08X at %08X); lba %d" % (
-        len(new0) - KERNEL_SIZE, sym["_image_end"], HOOK_BASE, k0_lba))
-    for site, old, name in HOOKS:
-        print("KERI/0       pool %08X: %08X -> %08X (%s)" % (site, old, sym[name], name[1:]))
+    print("HOOK.BIN     hook image %d bytes (to %08X at %08X), lba %d, crc32 %08X" % (
+        len(hf), sym["_image_end"], HOOK_BASE, hook_lba, zlib.crc32(hf)))
+    print("KERI/0       the retail kernel, unchanged (lba %d)" % krec[2])
     print("layout       root at %d, %d new sectors from %d, track %d -> %d sectors" % (
         root_new, end - last, last, old_end, end + POSTGAP))
     print("wrote        %s" % (out / (a.name + ".cue")))

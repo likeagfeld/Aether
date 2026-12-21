@@ -35,7 +35,6 @@ typedef unsigned int   u32;
 #define KER_SHL          0x0600BB88UL  /* kernel: r4 << r5 */
 #define KER_MENU_WRITER  0x06021924UL  /* MENU: the record writer (BUP_Write of KERIOTOSSE0; skips on flag 0x20) */
 #define KER_KERNEL       0x06004000UL  /* the kernel /0's load address and entry (the retail IP's first read) */
-#define KER_IMAGE_SRC    0x060170E8UL  /* /KERI/0 past the retail kernel (78,056 bytes): the hook image */
 
 #define KER_FLAG_NOSAVE  0x20u
 
@@ -58,13 +57,11 @@ void hook_boot(void);
 void ker_bup_msg_noop(u32 kind);
 u32  ker_cdstat_wrap(u32 buf);
 u32  ker_cdplay_wrap(u32 ply);
-u32  ker_load_orig(u32 id, u32 ofs, u32 buf, u32 size);   /* ker_asm.S */
 void ker_sel_synch(void);                                  /* ker_asm.S */
 void ker_atan2_thunk(void);                                /* ker_asm.S: K10a atan2(0,0) fix */
 u32  ker_g5_rand(void);                                   /* ker_asm.S: K11 R1, GAME5 VBL hook's private slRandom */
 void ker_sel_frame(kl_u32 *loc);
 u32  ker_select_wrap(void);
-u32  ker_load_wrap(u32 a0, u32 a1, u32 a2, u32 a3);
 
 extern void *ker_per_ptr;
 extern u8 ker_pc1;
