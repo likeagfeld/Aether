@@ -8,10 +8,11 @@ game's own three-player mode. Disc: SBTDD3 ("Three Dirty Dwarves (Aether)"); val
 
 **0BOOT.DAT and DUKSEGA.BIN are never written (2026-12-21, the X1 rule).** The old-bytes scanner (`tools/oldbytes.py
 --source`) flags both (and 68 data files) for runs they share with the old boot files: Sega's SDK library and sound
-driver, the same runs as in Battle Garegga's program. No patch may write such a file, so their 24 sites
+driver, the same runs as in Battle Garegga's program. No patch may write such a file, so their 25 sites
 (`tdd_sites.h`) are put in RAM by the hook, the hook is a file of its own (HOOK.BIN), and 0BOOT.DAT no longer moves.
 No site lies inside a flagged run (0BOOT's runs 0x06036EB0-0x060465A8, DUKSEGA's 0x060622B4-0x06067C24); GFS_NwExecOne
-0x06037AFC, inside one, is a function the hook calls, as the game does.
+0x06037AFC, inside one, is a function the hook calls, as the game does; so is the CD status read 0x0603CCE8
+(outside every run).
 
 ## Build
 
@@ -55,11 +56,11 @@ switchboard.bin 9e2f4dcd (another switchboard build gives another Track 01, the 
 ## What it hooks, and why
 
 val12 changed 45 words of the original game (measured: a byte diff of all 18 code images, retail vs val12); every one
-reads its retail word on this disc. mk3dd checks all 46 sites (`SITES`: val12's 45 and the sync read loop's
-0x06037818) against the retail word before it writes any. 39 change: 15 on the disc (LOGO.OVL, STAGE2/7/10/13/14.OVL)
-and 24 in RAM (`tdd_sites.h`: 19 of 0BOOT.DAT, put in place by hook_boot, 5 of DUKSEGA.BIN, put in place right after
+reads its retail word on this disc. mk3dd checks all 47 sites (`SITES`: val12's 45, the sync read loop's
+0x06037818 and GFS's CD status poll 0x0603B520) against the retail word before it writes any. 40 change: 15 on the disc
+(LOGO.OVL, STAGE2/7/10/13/14.OVL) and 25 in RAM (`tdd_sites.h`: 20 of 0BOOT.DAT, put in place by hook_boot, 5 of DUKSEGA.BIN, put in place right after
 each DUKSEGA load by `tdd_duk_load_c`; each checked against its retail word first, a mismatch stops with D6013DD7,
-DETAIL = the address; `test_tdd3` checks the header equals mk3dd's list); 36 point at this hook's entries, three are
+DETAIL = the address; `test_tdd3` checks the header equals mk3dd's list); 37 point at this hook's entries, three are
 the heap-end words of the carve. Seven stay retail (val12's name barriers and video keepalives: no barriers or foreground keepalives
 in lockstep). LOGO.OVL's save name `THREE_DIRTY` (0x060632D4, its one string for Stat, Read and Write) becomes
 `3DWARVES_ON`.
@@ -69,6 +70,7 @@ in lockstep). LOGO.OVL's save name `THREE_DIRTY` (0x060632D4, its one string for
 | frame sync 0x0602E8F4, VBL-IN 0x0602904C, SMPC parser 0x0602EC0C, FS init 0x06028E54 | bring-up at the first frame, one `ls_step` per frame, the VBL reads the UART and sends lsnet's keepalive, the parser puts the exchanged block back |
 | 11 load-by-name words, LOGO load 0x06028E7C, DUKSEGA load/post-video | one old-run STALL before each load; the ending quit; the INTRO skip |
 | 0x06037818, GFS_NwExecOne in the sync read loop 0x060377B4 (every GFS_Load/Fread, all with SR.I = 15) | the masked-field clock: the FIFO read and lsnet's keepalive however long the load |
+| 0x0603B520, the CD status read 0x0603CCE8 in GFS's status poll 0x0603B484 (its one caller; every pass of every GFS wait loop) | the same clock in the masked CD waits outside the sync read loop: GFS_Init (play_video's two, main's), a load's open and seek, one long NwExecOne pass (below) |
 | pause loops, CONTINUE, exit request, LOGO soft reset, pad resets, cdgate (0BOOT + STAGE14), R1 fade (0x0602E950/54) | the user's rules, unchanged |
 | LOGO's 5 BUP words | the host's save online (below) |
 | DUKSEGA VBL 0x060605EC | the VBL's UART work during videos |
@@ -82,7 +84,7 @@ enters the IP; our launcher loads TDD/0BOOT.DAT (the retail file) to 0x06010000;
 *0x0600026C (Aether's guard, else the BIOS), as our launcher's failed read does; only .text2 runs before that check.
 It zeroes LWRAM (TDDLO's reload is checksum-gated on LWRAM: every console starts it zero), 0x06004000-0x06010000,
 0x0604B708-0x060FC000, 0x060FC040-0x060FC0F0 and the hook's bss to 0x06100000 (what val12's stub zeroed; a range
-holding the stack pointer stops 1 KB below it: `t3_zero_range`, case boot), puts 0BOOT's 19 sites in RAM and jumps to
+holding the stack pointer stops 1 KB below it: `t3_zero_range`, case boot), puts 0BOOT's 20 sites in RAM and jumps to
 0x06010000. It keeps the save (0x060FC000-0x060FC03F) and the mailbox (0x060FC0F0-0x060FC0FF) and writes nothing below
 0x06004000: Aether's guard home 0x06000034, SYS_EXECDMP 0x0600026C, guard 0x060003C0-0x060003FF and stub
 0x06002800-0x06002D47 are outside every range (`test_tdd3` case boot; `test_igr_ranges` covers this hook and its
@@ -116,7 +118,8 @@ retail cue).
   without a step. St, A, C and B go up all four only when one parse held them together.
 - **Keepalive:** lsnet's, every 30 fields while nothing else went up; each load-by-name first sends one old-run STALL.
   The game reads files with SR.I = 15, so the sync read loop's GFS_NwExecOne polls the SH-2 FRC (0xFFFFFE12/13, TCR
-  0xFFFFFE16's clock, 55,983 ticks a field at phi/8) and does the VBL's work for each whole field that went by.
+  0xFFFFFE16's clock, 55,983 ticks a field at phi/8) and does the VBL's work for each whole field that went by. So
+  does GFS's CD status poll (`tdd_cdstat`, every pass of every GFS wait loop), for the masked waits outside that loop.
 - **Hash:** the step's check word (the RNG; once the counter is lockstepped also the counter, both fade counters, the
   pause flag and the exit timer), folded into lsnet's 6 bits.
 - **Saves (notes/design.md, Online saves; as SBBOMB and SBKER4):** the disc's own save is `3DWARVES_ON` (9 bytes),
@@ -140,6 +143,15 @@ retail cue).
 
 ## Evidence
 
+- The masked CD waits (2026-12-21; host tests, the built disc, emulator runs): `test_tdd3` 46 tests with `TDD3_CUE`
+  and `TDD3_DISC` (the pinned build, F90BDF8B), none skipped; `prove_fail.py` 94 mutations, 0 survived. Two Beetle
+  consoles, the unpinned build DE9B4EDB booted alone, the title left idle each time: four sessions, each through the
+  INTRO with no hole in the field count; three past run 1112 and run 2013 (the same bundle digests on both helpers to
+  bundles 0-1799, 0 desyncs); the guest's A+B+C+Start left (an idle pad, the console back in its seat), the host's
+  ended the game for both. Two sessions ended on the helper's 1.5 s rule with no hole and `S.quiet` under 30, Beetle
+  at 10-26 fields/s on a host at 92-100% CPU (one at run 1112, one at run 2067): the rig's clock, above. Before the
+  fix, same rig: three sessions, two or three holes per INTRO (0.2-0.8 s each), one ended at run 1112 at about 42
+  fields/s.
 - The re-port with 0BOOT.DAT and DUKSEGA.BIN never written (2026-12-21; host tests, the built disc and one emulator
   run below): `test_tdd3` 45 tests
   with `TDD3_CUE` and `TDD3_DISC` (none skipped): `crc` (cdboot.h against zlib), `sites` (t3_sites_apply: retail or
@@ -180,12 +192,37 @@ retail cue).
   op, CONTINUE Yes and countdown, the ending, two consoles, the leave as host and as guest) were of the val12-based
   build before lsnet.h; the game logic is the same, the boot, the save and the allocation guard are not. Not re-run.
 
+## The session that ended at a video (2026-12-21, fixed)
+
+- **Symptom** (two Beetle consoles, the disc F90BDF8B and the one before it, A9F6DEF5): the title left idle until its
+  INTRO (run 1112); the helper: "our Saturn silent 1.5 s at run 1112 (reset?); the game ends for every seat".
+- **Measured** (the same rig, both consoles' `t_fields`, `t_in_video`, lsnet's `S.quiet`, PC, SR, PR and the stack read
+  every 0.1-0.2 s; the helper logging every gap over 0.6 s): the INTRO is skipped as designed (`t_in_video` set about
+  1.3 s) and the VBL keeps the line during it. The silence is in play_video's masked stretches, where `t_fields` stood
+  still 0.2-0.8 s each, two or three per INTRO: GFS_Init (0x06034624 -> 0x06036ED0) called at 0x06028A60 before and 0x06028B52
+  after the video with SR.I = 15 (0x06028FDC masks and leaves it so), then main's FS init (0x06028CE2), then a long
+  NwExecOne pass of the LOGO load (stacks 0x0603463C <- 0x06028A66 / 0x06028B58 / 0x06028CE8; PCs in GFS's status
+  poll 0x0603B484 -> the CD status read 0x0603CCE8). No VBL and no masked poll there: no keepalive and no FIFO read.
+  At the failure: 26 counted fields since the last keepalive plus about 27 in those holes (about 0.9 s of Saturn
+  time), with Beetle at about 35 fields/s: 1.5 s of wall clock for the helper.
+- **Fix:** pool word 0x0603B520, the CD status read's only caller (GFS's status poll, which every GFS wait loop calls
+  each pass), goes to `tdd_cdstat`: `poll_field()` (the sync read loop's FRC field clock) unless in `ls_wait`, then the
+  read. `test_tdd3`: the site (Customisations, Retail: `tdd_sites.h` = mk3dd's 25), the one-caller proof on the retail
+  0BOOT.DAT (with `TDD3_CUE`), source rule `cdstat_polls`; prove_fail: 5 more mutations, each caught.
+- **After** (the disc DE9B4EDB, built unpinned from this hook; same rig): `t_fields` counts through every GFS wait of
+  play_video and the LOGO load: no hole at run 1113 in four sessions (before: two or three per INTRO, in each of three). See
+  Evidence for the runs.
+- **The rig's clock:** the helper's quiet rule is wall clock and lsnet's keepalive goes every 30 counted fields. With
+  Beetle starved to 18-26 fields/s (the host at 92% CPU), 30 fields took 1.5 s and the fixed disc's session also ended
+  once at run 1112, with no hole (`S.quiet` cycling 0-29). A rig verdict needs Beetle near full speed (rig.log
+  "emulator N frames/s").
+
 ## Open
 
-- Found in the run above, and the same on the disc before the re-port (A9F6DEF5, the own-boot build): when a DUKSEGA
-  video starts in a session (the title left idle until its INTRO, run 1112, three times; once at run 1996), the host's
-  Saturn sends nothing for 1.5 s and the helper ends the game for every seat. The video's VBL entry is in place (read
-  back above), so the silence comes from elsewhere; it needs its own debugging.
+- A masked hole the fix does not reach: a stage load's sound-RAM copy (0x06040F50 waits on the sound driver's command
+  word 0x0604B7F4, then the byte copy 0x06046878 via 0x06041DB4; from 0x06035382), run 2013 after the attract load,
+  0.2-0.8 s of wall clock (about 10-22 fields), before and after the fix. Not a CD wait; with the 30-field keepalive at
+  most about 0.9 s of Saturn time on hardware. Not seen to end a session.
 
 - This disc: not run on the rig, MiSTer or hardware. Measure there: the switchboard launch to the first run on every
   console, the host's save written and read back on every console, every return through Aether's guard as host and as
