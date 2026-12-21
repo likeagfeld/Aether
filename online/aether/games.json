@@ -3213,13 +3213,13 @@
     ]
    },
    "target": {
-    "track01_md5": "6aacc152126a3d039f42dec111336a84",
+    "track01_md5": "6b2b27ceeeedc6c561f2d56f10cc4ca5",
     "bps": "patches/SBTDD3.bps",
-    "bps_sha256": "774c015f29586430e0f53130ba0e888278e9abfb574333ba7c7974de5144843e"
+    "bps_sha256": "65f54fa1a22571bc6aad94b4b5f1a0ea69e1e6a486c2ef0ba33d769ee2b47d5f"
    },
    "hardware": "untested",
-   "version": "v0.10",
-   "changes": "Built on the retail game alone: its main program and video player are no longer changed, and the online code is a file of its own."
+   "version": "v0.11",
+   "changes": "Keeps the call up through the waits around a video."
   },
   {
    "disc": "SBTUSK",
