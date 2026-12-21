@@ -49,7 +49,10 @@ hook's is in 0x06002800-0x06002D47: Aether's in-game-reset stub, which the switc
   zeroes the field counts and the pad history.
 - The step is slSynch (0x06010796, every frame of every loop in 00EXEC.EXE and the six event overlays; its first 10
   bytes jump to `hook_synch`): this console's port 1 goes up, the hook waits for the run's bundle and fills SGL's pad
-  records from it: seats 1-4 on a six-player tap's first four connectors, the other 26 records empty. Every game read of
+  records from it: seats 1-4 on a six-player tap's first four connectors, the other 26 records empty. While one player
+  competes (the whose-turn bytes below, sent up as lsnet's LS_TURN) the host's helper lets that player's console make
+  the run's row itself, at once: its own pad, every other pad idle (lsnet.h LS_ACTIVE, sbhelper.py LsRelay.loc); the
+  other consoles get the same rows as bundles a moment later. Every game read of
   SGL's records (five literals of 0x0600FA6C, Smpc_Peripheral) goes through `hook_per`, which is SGL's own table outside
   a session.
 - The game's SGL vblank callback (0x060277EC, registered through the literal 0x0602559C, now `hook_vbl`) does per-field

@@ -41,6 +41,19 @@
 #define LS_READ2                    /* says LS_CAP_READ2: hook_idle reads the FIFO through each field (no ls_read2 call) */
 #define LS_IGR_DIAG                 /* ls_sysres reports Aether's guard and stub to the helper first (igrdiag.h) */
 #define LS_PROBE   B(0x26061E37)    /* the main menu's cursor (rig/lagbench.py); used by PROBE=1 builds only */
+#define LS_ACTIVE                   /* the one player competing plays its own pad at once (lsnet.h) */
+#define LS_TURN    turn()
+
+/* A bit per player competing now (NOTES.md, Whose turn). */
+T2 static unsigned long __attribute__((noinline)) turn(void)
+{
+    unsigned long m = 0;
+    int i;
+
+    for (i = PLAYERS - 1; i >= 0; i--)
+        m = m << 1 | (B(0x060601F9 + i) == 1);
+    return m;
+}
 #ifdef HARNESS
 #define LS_MB      0x26003E00       /* rig/lsharness.py's mailbox, past the hook in the IP tail */
 #define LS_PADLOG
