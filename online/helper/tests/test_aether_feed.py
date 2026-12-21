@@ -31,6 +31,19 @@ class Committed(unittest.TestCase):
                                   mk.sb_games(os.path.join(REPO, "games.json")),
                                   mk.aether_compat(os.path.join(REPO, "helper", "sbhelper.py"))), [])
 
+    def test_an_older_card_manager_makes_none_of_our_own_boot_chains_discs(self):
+        """Gate item 1: every lockstep disc is on our own boot chain (AETHER/SB.BIN), which a Card Manager before it
+        cannot list. Beta 5/6 offer an entry only at aether_compat 1, so they leave these out with "needs another Card
+        Manager" (their self-update offers the new one); the feed says which Card Manager it needs."""
+        doc = mk.load_feed(os.path.join(REPO, "aether", "games.json"))
+        lock = {d["disc"] for d in mk.sb_games(os.path.join(REPO, "games.json"))["discs"] if d["method"] == "lockstep"}
+        feed = {e["disc"]: e for e in doc["games"]}
+        self.assertTrue(lock and lock <= set(feed))
+        self.assertGreater(mk.FEED_COMPAT, 1)
+        for d in lock:
+            self.assertEqual(feed[d]["aether_compat"], mk.FEED_COMPAT, d)
+        self.assertEqual(doc.get("min_card_manager"), mk.FEED_COMPAT)
+
     def test_only_the_ready_list_is_ready(self):
         feed = mk.load_feed(os.path.join(REPO, "aether", "games.json"))["games"]
         self.assertEqual({e["disc"] for e in feed if e["aether_ready"] is not False}, set(mk.AETHER_READY))
@@ -48,8 +61,9 @@ class Committed(unittest.TestCase):
                                      "SBRSG": "2026-12-14", "SBKER4": "2026-12-14"})
 
     def test_no_patch_carries_the_old_boot_files(self):
-        # the gate: every patch decoded (TargetCopy followed) against the committed fingerprints; the lockstep patches
-        # are reported only, until the remake replaces them
+        # the gate: every patch decoded (TargetCopy followed) against the committed fingerprints; since the remake onto
+        # our own boot chain no method is reported only: only the relay patches kept as published are spared
+        self.assertEqual(mk.REPORT_ONLY, frozenset())
         problems, rows = mk.scan(os.path.join(REPO, "aether", "games.json"), os.path.join(REPO, "aether", "patches"),
                                  mk.sb_games(os.path.join(REPO, "games.json")))
         self.assertEqual(problems, [])

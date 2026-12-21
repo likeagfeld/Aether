@@ -15,14 +15,14 @@ after Track 01 must be the retail one byte for byte (the Card Manager copies the
 none of Sega's library data the retail disc lacks (mkdisc.py --zero-unread zeroed it). Track 01's BPS against the
 Redump Track 01 goes to aether/patches/<DISC>.bps, applied back and compared before it is kept, and the entry to
 aether/games.json (replaced if there): disc, title, display_name (DISPLAY_NAMES: "<plain retail title> (Aether)", no player-count tag), match_id, seats, min_players, players_per_saturn (games.json's),
-aether_ready (AETHER_READY), lite (AETHER_LITE), played (PLAYED: its date, only for a game played on real Saturns), aether_compat (helper/sbhelper.py AETHER_COMPAT), source {release (games.json's source
+aether_ready (AETHER_READY), lite (AETHER_LITE), played (PLAYED: its date, only for a game played on real Saturns), aether_compat (FEED_COMPAT for a disc on our own boot chain, else helper/sbhelper.py AETHER_COMPAT), source {release (games.json's source
 image), product and region (the retail IP.BIN's product number and area codes), tracks: [{track, md5, size}]}, target {track01_md5 (the built disc's), bps, bps_sha256}, hardware (proven | untested), notes, version and changes (mandatory: a new entry is v0.1,
 "Initial Release"; a changed disc needs a higher version and what changed).
 Deterministic: the same discs make the same files.
 
 check: for each entry, the patch is there with its sha256 and its BPS header says the listed source Track 01 size;
 the source Track 01 md5 is games.json's for that disc; the target Track 01 md5 is one games.json lists for it
-(track01_md5 or track01_md5_probe); aether_compat is sbhelper's; the match id and seats are
+(track01_md5 or track01_md5_probe); aether_compat is sbhelper's or FEED_COMPAT, and min_card_manager the highest; the match id and seats are
 games.json's; aether_ready is true exactly for AETHER_READY, lite for AETHER_LITE and played is PLAYED's date; source.product and source.region are there; version and changes are there,
 and an entry whose target md5 differs from the committed feed's (git HEAD) has a higher version. So a disc rebuilt without its patch, or a patch for a disc that is no longer published, fails.
 
@@ -44,6 +44,7 @@ import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mkdisc import unread_sectors  # noqa: E402
+import mkdisc  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ONLINE = os.path.dirname(HERE)          # Aether's online/: aether/ (the feed), games.json, helper/
@@ -51,6 +52,10 @@ FEED = os.path.join(ONLINE, "aether", "games.json")
 PATCHES = os.path.join(ONLINE, "aether", "patches")
 SECTOR, USER = 2352, 2048
 FORMAT = 1
+# An entry's aether_compat is the disc layout a Card Manager must read to list the disc it makes (the Card Manager's
+# AetherFeed.FeedCompat): 1 the old boot chain's (XBAND/ folder; sbhelper's AETHER_COMPAT, which Beta 5/6 require),
+# FEED_COMPAT our own boot chain's (AETHER/SB.BIN). The feed's min_card_manager is the highest one it carries.
+FEED_COMPAT = 2
 AREAS = "JTUBKAEL"
 
 # The discs the Card Manager offers, by the user's choice; an untested one shows "Not yet played on real Saturns".
@@ -554,8 +559,23 @@ def load_feed(path=None):
         return json.load(f)
 
 
+def own_boot(track1: bytes) -> bool:
+    """The Track 01 is laid out on our own boot chain: its root holds AETHER/SB.BIN."""
+    t = mkdisc.Track.__new__(mkdisc.Track)
+    t.data = bytearray(track1)
+    try:
+        return mkdisc.front_image(t)[1][1] == "SB.BIN"
+    except (SystemExit, Exception):
+        return False
+
+
 def save_feed(doc, path=None):
     doc["games"].sort(key=lambda e: e["disc"])
+    top = max([e.get("aether_compat", 1) for e in doc["games"]] or [1])
+    if top > 1:
+        doc["min_card_manager"] = top
+    else:
+        doc.pop("min_card_manager", None)
     data = json.dumps(doc, indent=1, sort_keys=False) + "\n"
     with open(path or FEED, "w", encoding="utf-8", newline="\n") as f:
         f.write(data)
@@ -620,9 +640,11 @@ def make(disc, retail, built, hardware, ready=None, notes="", games=None, feed=N
     os.makedirs(pdir, exist_ok=True)
     with open(os.path.join(pdir, disc + ".bps"), "wb") as f:
         f.write(patch)
+    if compat is None:
+        compat = FEED_COMPAT if own_boot(built1) else aether_compat()
     entry = {"disc": disc, "title": pub["disc_title"], "display_name": display_name, "match_id": pub["match_id"], "seats": pub["seats"],
              "min_players": pub["min_players"], "players_per_saturn": pub["players_per_saturn"],
-             "aether_ready": disc in ready_set if ready is None else bool(ready), "lite": disc in lite_set, "aether_compat": compat if compat is not None else aether_compat(),
+             "aether_ready": disc in ready_set if ready is None else bool(ready), "lite": disc in lite_set, "aether_compat": compat,
              "source": {"release": release(pub), "product": product, "region": region, "tracks": tracks},
              "target": {"track01_md5": md5(target), "bps": "patches/%s.bps" % disc, "bps_sha256": sha256(patch)},
              "hardware": hardware}
@@ -749,7 +771,7 @@ def check(feed=None, patches=None, games=None, compat=None, ready_set=AETHER_REA
         for k in ("match_id", "seats", "min_players", "players_per_saturn"):
             if e.get(k) != pub.get(k):
                 out.append("%s: %s %r is not games.json's %r" % (d, k, e.get(k), pub.get(k)))
-        if e.get("aether_compat") != compat:
+        if e.get("aether_compat") not in (compat, FEED_COMPAT):
             out.append("%s: aether_compat %r is not sbhelper's %d" % (d, e.get("aether_compat"), compat))
         bad = name_problem(e.get("display_name"))
         if bad:
@@ -811,7 +833,7 @@ def check(feed=None, patches=None, games=None, compat=None, ready_set=AETHER_REA
 
 FINGERPRINTS = os.path.join(HERE, "fingerprints.json")
 FP_WINDOW, FP_STRIDE, FP_DISTINCT, FP_LONG = 32, 16, 6, 64
-REPORT_ONLY = frozenset({"lockstep"})       # games.json methods whose discs the remake rebuilds: reported, not failed
+REPORT_ONLY = frozenset()       # games.json methods reported, not failed (none since the remake onto our boot chain)
 # relay patches kept as published (user, 2026-12-18): reported, not failed, only while the feed's patch is this one
 KEPT = {"SBDAY": "41ed7b1232e86a0eb98a73580edc38232417a9ce1a83cc766d4434fe23f94cb4",
         "SBDEC": "1410b2430f17002a3fd603163027f1828fe2248b139698ddb4403629e5d6e4dd",
