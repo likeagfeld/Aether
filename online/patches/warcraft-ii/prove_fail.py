@@ -58,6 +58,7 @@ SOURCE_MUTATIONS = (
     ("Boot", W + "boot.c", "    link_mailbox[1] = seed;\n", ""),
     ("Boot", W + "boot.c", "        if (*(volatile u32 *)t[i].addr != t[i].orig)\n            return 0;\n", ""),
     ("Boot", W + "boot.c", "    if (!wc2_apply(wc2_sites_2bin, WC2_NSITES(wc2_sites_2bin)))\n        EXECDMP_VEC();\n", ""),
+    ("Boot", W + "boot.c", "#define LWRAM_HI      0x00300000UL", "#define LWRAM_HI      0x06100000UL"),
     ("Sites", W + "sites.h", "    TS(0x0604B298, 0x06041EA0, wc2_bin2_close),", ""),
     ("Sites", W + "sites.h", "TS(0x06023A40, 0x060D57A8, 0x060EAD05)", "TS(0x06023A40, 0x060D57A8, 0x060D57A9)"),
     ("Sites", W + "sites.h", "/* @table wc2_sites_2bin 2.BIN 0x00200000 */", "/* @table wc2_sites_2bin 2.BIN 0x06004000 */"),
@@ -79,7 +80,7 @@ GLUE_MUTATIONS = (
 )
 REPO_FILES = ("tools/mkdisc.py", "tools/mkcue.py", "tools/mkdesc.py", "tools/mkonline.py", "tools/mkaether.py",
               "tools/oldnet.py", "helper/sbhelper.py", "patches/common", "patches/guardian-heroes/mkgh.py",
-              "patches/bomberman/mkbomb.py",
+              "patches/bomberman/mkbomb.py", "sb/launch.c",
               "patches/warcraft-ii")
 
 

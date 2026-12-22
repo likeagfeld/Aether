@@ -38,9 +38,11 @@ WC2_CUE="Redump.cue" WC2_DISC="OUT/AetherOnlineGames/WarCraft II (Aether)/WarCra
   `hook_boot` takes the mailbox, zeroes low RAM, reads HOOK.BIN to 0x002D0100 (`cdboot.h`), checks its CRC, puts
   1.BIN's words in RAM and enters 1.BIN; a bad read, CRC or retail word goes to `*0x0600026C` (Aether's guard, else
   the BIOS). The boot IP (sectors 0-15): the retail header with area JTUBKAEL and a jump to our loader.
-  hook_boot zeroes all of low RAM (0x00200000-0x00300000) while it runs on the stack the AIP was entered with: it boots
-  in Beetle, so that stack is not in low RAM there (the IP's stack fields are 0, the BIOS default); not read, and
-  unverified on hardware.
+  hook_boot zeroes all of low RAM (0x00200000-0x00300000) while it runs on the stack the AIP was entered with, which
+  is our launcher's own: `launch.c` `enter_ip` sets r15 to 0x06002000 before it calls the IP's code (no BIOS default
+  is involved). Measured on the rig (both consoles, the disc booted alone): hook_boot's frame (0x06004000 and
+  wc2_boot_apply's address) at 0x06001FE4, so SP 0x06002000 at its entry, in high RAM; the same on a probe disc the
+  BIOS boots straight into hook_boot. `test_wc2.Boot` checks the range against launch.c's SP.
 - **2.BIN.** 1.BIN's own loader (0x0604B124) reads 2.BIN (1 MB) to 0x00200000 in 0x8000-byte chunks while the
   remaining count `*0x060D3188` (set by its fopen) is not 0. `wc2_bin2_open` (the fopen's pool 0x0604B27C, sole loader
   0x0604B19E) caps that count at 0xD0000, so the load ends at 0x002D0000 (2.BIN is zero from +0xB0720), below the
@@ -157,28 +159,48 @@ meta_game_loop's call (pool 0x060063CC), game_loop -> game_unit_loop (the tick) 
 - **CD at the return:** the drive can be streaming (Track 1 plays under the intro and title); Aether's return stops
   it (`rl_cd_stop`). Not measured at a return.
 - **Delay:** the room's (6); none fixed. Not measured on a line.
-- **GAMES.DB / cover:** product code T-5023H (the retail IP's, kept), in build/db/GAMES.DB; COVERS.PAK not checked
-  here (the same code as the feed's earlier WarCraft II entries).
+- **GAMES.DB / cover:** product code T-5023H (the built disc's IP at 0x20, the retail one) is in build/db/GAMES.DB,
+  and build/coverpack/COVERS.PAK has four covers for it (coverproject 43,321 B, retrohead2d, retrohead3d, libretro;
+  the coverproject one is the US box, 302x512).
 - **Lite:** the rig's launch is the Lite one (the disc booted alone): every leave went through `ls_sysres`, the disc
-  rebooted and the console came back to its room and seat. The feed keeps `lite: false` until the launches from Aether
-  (In Game Reset on and off) are run.
+  rebooted and the console came back to its room and seat. The feed keeps `lite: false` (the Card Manager's choice).
+- **Launched from Aether (the guard planted on the rig, 2026-12-22):** from power-on each console had SYS_EXECDMP
+  (0x0600026C) pointing at a guard at 0x060003C0 and a stub at 0x06002800, sealed (In Game Reset on) or not (off), as
+  Aether's launcher leaves them; the guard is a probe that notes where it was entered. The helper logged `execdmp=
+  060003C0 (guard) ... -> kept` (on) and `... the seal is broken` (off); both consoles showed Aether's lobby, played a
+  match (digests equal), and in play the cell and the guard were intact and the kept stub's sum still the seal. Every
+  leave (the guest's A+B+C+Start, the host's, in two runs with on and off swapped) entered the guard: the probe's mark
+  set, PC in the guard (0x060003DA), the sealed stub's sum intact. What Aether's own guard does from there (back to
+  Aether, or a reset with the seal broken) is Aether's, not this disc's.
 
-- **Latency gate:** not measured. Where the frames go (from the code, not a measurement): menus, the cursor and the
-  selection box are the game's own local UI (no hook in their path but the port's device rewrite in the same field);
-  an order goes into the game's own network turn (the port sets packet speed index 4), the glue exchanges at most
-  every 2 fields, and an exchange's pair comes back 8 exchanges later (link.c LIB_Q, which has to cover the wire's
-  delay of 6 runs plus a margin: a smaller queue would make every exchange wait). So an order shows about 16 fields
-  later than offline, plus the game's own turn; each part still to be measured, stock against a session at two
-  delays. LIB_Q is the earlier library's value, kept. The instrument: LikeAGFeld's order fixture (his classic
-  patcher's `sim/probes/wc2/order_fixture.py`: a RAM call of `upacket_select_units` 0x06024BC8 for the local player),
-  fields from its call to the unit's state change, offline and in sessions at two fixed delays; cursor presses
-  are not repeatable (his notes: stateful UI, a hit window of about 8 px).
+- **Latency gate** (2026-12-22): fields from an order to its effect, the same action on every tier: LikeAGFeld's
+  order fixture method (a RAM call of the game's own `upacket_select_units` 0x06024BC8 for the local player from
+  meta_game_loop's per-iteration call, pool 0x060063D0; never on a disc), counted by the game's VBL counter from the
+  call to the change of gSelected[local][0] (0x060F60D8 + 64 x player). The draw of the selection follows one frame
+  later on every tier.
+
+  | tier | packet speed index | fields, mean (min-max) | samples |
+  |---|---|---|---|
+  | vanilla disc, offline | 0 (the game's own offline value) | 1.96 (1-3) | 24 phases |
+  | this disc, offline (hook not armed) | 0 | 1.75 (1-3) | 24 phases |
+  | vanilla disc, offline, packet speed 4 written as the port does online | 4 | 18.5 (13-24) | 24 phases |
+  | session, fixed delay 2 | 4 | 25.3 (18-33) | 12 |
+  | session, fixed delay 6 (the room's default) | 4 | 25.0 (15-35) | 24 |
+  | session, fixed delay 12 | 4 | 28.4 (17-39) | 12 |
+
+  So against the vanilla disc offline (2 fields) a session order shows about 23 fields later. Of those about 16.5
+  are the game's own turn at the packet speed index the port sets online (4: 12 game loops a turn, LikeAGFeld's
+  choice on his classic disc, game/wc2_session.h), measured on the vanilla disc. The rest, about 6.5
+  fields at delays 2 and 6 and 10 at delay 12, is the transport: the queue of 8 exchanges (link.c LIB_Q, the earlier
+  library's value, kept) is 8 x 2.33 = 18.6 fields (measured: 371 exchanges in 863 fields), mostly hidden behind the
+  game's own turn; delays up to 8 runs cost no more than 2 (the queue bounds them), 12 costs about 3 more. The
+  session ran with equal digests and 0 desyncs through every trial.
 
 ## Open
 
-- The latency gate above; the Rematch prompt on the rig (needs a finished match; LikeAGFeld's rematch host tests
-  pass); the launches from Aether with In Game Reset on and off (the rig has no Aether menu; the leave is lsnet's
-  `ls_sysres`, as every hook's); victory/defeat and stats rates; real hardware.
+- The Rematch prompt on the rig: it follows a finished match (victory or defeat); online the pause menu's End
+  Scenario is the exchanged quit (port.c `wc2_dialog_hook`), so no quick surrender reaches it, and a scripted match
+  to a win was not run. LikeAGFeld's rematch host tests pass. Victory/defeat and stats rates; real hardware.
 - The room's host on seat 2 (after a rejoin) waits for seat 1 to pick the map: the master is seat 1, as before.
 
 ## Credits

@@ -750,6 +750,19 @@ class Boot(unittest.TestCase):
         a = body(src, "static u32 wc2_apply(const struct wc2_site *t, u32 n)")
         self.assertTrue(0 <= a.find("!= t[i].orig") < a.find("= t[i].val"), a)    # every word checked, then written
 
+    def test_the_zeroed_low_ram_never_holds_the_launch_stack(self):
+        """hook_boot zeroes low RAM on the stack the AIP was entered with: our launcher's (launch.c enter_ip sets r15 to
+        0x06002000 before the IP's code; measured on the rig: hook_boot's frame at 0x06001FE4, SP 0x06002000 at entry).
+        Its frame and calls stay below that in high RAM, never inside the zeroed range."""
+        src = (HERE / "boot.c").read_text()
+        lo = int(re.search(r"#define LWRAM_LO\s+(0x[0-9A-Fa-f]+)", src).group(1), 16)
+        hi = int(re.search(r"#define LWRAM_HI\s+(0x[0-9A-Fa-f]+)", src).group(1), 16)
+        enter = (REPO / "sb" / "launch.c").read_text().split("enter_ip(void)", 1)[1].split("\n}\n", 1)[0]
+        self.assertIn('"mov.l  1f, r15', enter)
+        sp = int(re.search(r'"1: \.long (0x[0-9A-Fa-f]+)', enter).group(1), 16)
+        self.assertEqual((lo, hi, sp), (0x00200000, 0x00300000, 0x06002000))
+        self.assertFalse(lo <= sp - 0x400 < hi or lo < sp <= hi, hex(sp))    # 1 KB below the SP: hook_boot's depth
+
     @unittest.skipUnless((BUILD / "hook.lst").exists(), "needs build/ (build.sh)")
     def test_built(self):
         sym = syms()
