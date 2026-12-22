@@ -494,7 +494,7 @@ public sealed partial class MainWindow
         int gen = ++_onlineScanGen;
         var paths = load.Rows.Select(r => r.Path).ToList();
         string root = load.Root;
-        var done = new TaskCompletionSource();
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);   // the offers below start first
         OnlineScanTaskForTests = done.Task;
         Task.Run(() => paths.Select(p => (p, OnlineBuckets.Detect(Path.Combine(root, p.Replace('/', Path.DirectorySeparatorChar))))).ToList())
             .ContinueWith(t => Dispatcher.UIThread.Post(() =>
@@ -820,12 +820,25 @@ public sealed partial class MainWindow
     public Task OfferOnlineRenames() =>
         _renameOffer is { IsCompleted: false } running ? running : (_renameOffer = OfferOnlineRenamesNow());
 
+    Task? _renamePlan;
+
+    /// <summary>The reads of the card's discs that opening it started (the scan, then the renames' plan), ended: a folder with
+    /// a file open cannot be renamed on Windows, so a save that moves or replaces one waits for them.</summary>
+    async Task CardReadsDone()
+    {
+        if (OnlineScanTaskForTests is { } scan) await scan;
+        if (_renamePlan is { } plan)
+            try { await plan; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
     async Task OfferOnlineRenamesNow()
     {
         if (Load is not { Problem: null } load || LeaveSet().Contains(NoOnlineRenames)) return;
         var feed = OnlineList;
         IReadOnlyList<Core.Online.OnlineRenameItem> plan;
-        try { plan = await Task.Run(() => Core.Online.OnlineRename.Plan(load.Root, feed)); }
+        var reads = Task.Run(() => Core.Online.OnlineRename.Plan(load.Root, feed));
+        _renamePlan = reads;
+        try { plan = await reads; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return; }
         if (!ReferenceEquals(Load, load)) return;                                   // another card since
         var renames = plan.Where(i => i.Skip == null && !load.OnlineRenames.Any(s => string.Equals(s.OldFolder, i.OldFolder, StringComparison.OrdinalIgnoreCase))).ToList();

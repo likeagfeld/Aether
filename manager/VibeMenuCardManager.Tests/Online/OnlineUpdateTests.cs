@@ -514,7 +514,7 @@ public class OnlineUpdateTests
                 await w.SaveChanges();
                 return (made, w.Status.Text ?? "");
             });
-            Assert.StartsWith("Saved", saved);
+            Assert.True(saved.StartsWith("Saved", StringComparison.Ordinal), saved);
             Assert.Equal(s.Target, File.ReadAllBytes(Path.Combine(s.Card, "AetherOnlineGames", New, New + " (Track 01).bin")));
         }
         finally { CardBackup.RootOverrideForTests = null; UiSettings.PathOverrideForTests = null; }
@@ -777,7 +777,7 @@ public class OnlineUpdateTests
                 await w.SaveChanges();
                 return w.Status.Text ?? "";
             });
-            Assert.StartsWith("Saved", saved);
+            Assert.True(saved.StartsWith("Saved", StringComparison.Ordinal), saved);
         }
         finally { CardBackup.RootOverrideForTests = null; UiSettings.PathOverrideForTests = null; }
         Assert.Equal(new[] { "My other build", New }.Order(StringComparer.Ordinal), Directory.GetDirectories(online).Select(Path.GetFileName).Order(StringComparer.Ordinal)!);
@@ -812,5 +812,67 @@ public class OnlineUpdateTests
             Assert.Contains(Convert.ToUInt32(m.Groups[2].Value, 16), OnlineRetired.Table[m.Groups[1].Value]);
         Assert.Contains(0xD3F6BC28u, OnlineRetired.For("SBBR", 0x91E8401E, new Dictionary<string, List<uint>>()));      // the card of 2026-12-22
         Assert.DoesNotContain(0x91E8401Eu, OnlineRetired.For("SBBR", 0x91E8401E, new Dictionary<string, List<uint>>()));
+    }
+
+    // Windows refuses to rename a folder while a file in it is open ("Access to the path ... is denied"): the save tries again.
+    [SkippableFact]
+    public async Task A_disc_folder_something_reads_for_a_moment_is_still_replaced()
+    {
+        Skip.IfNot(OperatingSystem.IsWindows(), "only Windows refuses the rename");
+        using var card = new TempCard();
+        using var pc = new TempCard();
+        using var work = new TempCard();
+        var s = Make(card, pc);
+        string online = Path.Combine(s.Card, "AetherOnlineGames");
+        var found = Assert.Single(OnlinePatcher.Find(s.List, Path.GetDirectoryName(s.Cue)!));
+        var d = await OnlinePatcher.PrepareAsync(new HttpClient(s.Http), found, work.Dir) with { Replaces = "AetherOnlineGames/" + Old };
+        var hold = File.OpenRead(Directory.GetFiles(Path.Combine(online, Old), "*(Track 01).bin").Single());
+        var free = Task.Run(async () =>
+        {
+            string making = Path.Combine(online, OnlinePatcher.MakingPrefix + New, New + ".cue");
+            while (!File.Exists(making)) await Task.Delay(5);           // the new disc is written: the rename is next
+            await Task.Delay(700);
+            hold.Dispose();
+        });
+        OnlinePatcher.WriteDisc(new CardFs(s.Card), d, []);
+        await free;
+        Assert.Equal(s.Target, File.ReadAllBytes(Path.Combine(online, New, New + " (Track 01).bin")));
+    }
+
+    // The card is still being looked through (its discs read, off the UI thread) as Save starts: a folder being read cannot
+    // be set aside, and the save stopped now and then with "Access to the path ... is denied".
+    [Fact]
+    public async Task Save_waits_for_the_cards_own_scan_before_it_replaces_a_disc()
+    {
+        using var card = new TempCard();
+        using var pc = new TempCard();
+        using var work = new TempCard();
+        using var backups = new TempCard();
+        using var settings = new TempCard();
+        var s = Make(card, pc);
+        CardBackup.RootOverrideForTests = backups.Dir;
+        UiSettings.PathOverrideForTests = Path.Combine(settings.Dir, "ui-settings.json");
+        try
+        {
+            var (early, status) = await HeadlessApp.Run(async () =>
+            {
+                var w = Win(s, work);
+                w.Show();
+                w.OpenCard(s.Card);
+                w.RememberImage(s.List.Games[0], s.Cue);
+                w.MakeOnlinePrompt = async (_, m) => { m.SelectGame("SATURN BOMBERMAN"); await m.UpdateNow(); };
+                await w.MakeOnlineDiscs();
+                var scan = new TaskCompletionSource();
+                w.OnlineScanTaskForTests = scan.Task;
+                var save = w.SaveChanges();
+                bool done = await Task.WhenAny(save, Task.Delay(4000)) == save;
+                scan.SetResult();
+                await save;
+                return (done, w.Status.Text ?? "");
+            });
+            Assert.False(early, "saved while the card was still being read");
+            Assert.True(status.StartsWith("Saved", StringComparison.Ordinal), status);
+        }
+        finally { CardBackup.RootOverrideForTests = null; UiSettings.PathOverrideForTests = null; }
     }
 }

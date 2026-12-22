@@ -153,15 +153,15 @@ public static partial class OnlinePatcher
             if (there)
             {
                 if (Directory.Exists(aside)) Directory.Delete(aside, recursive: true);
-                Directory.Move(final, aside);               // the old disc kept until the new one has its name
-                try { Directory.Move(making, final); }
-                catch { Directory.Move(aside, final); throw; }
+                MoveFolder(final, aside);               // the old disc kept until the new one has its name
+                try { MoveFolder(making, final); }
+                catch { MoveFolder(aside, final); throw; }
                 try { Directory.Delete(aside, recursive: true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             }
             else
             {
                 if (Directory.Exists(final) || File.Exists(final)) throw new OnlinePatchException($"{folder} already has {name}: replace it, or choose another folder.");
-                Directory.Move(making, final);
+                MoveFolder(making, final);
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or OnlinePatchException or OperationCanceledException)
@@ -224,7 +224,7 @@ public static partial class OnlinePatcher
             // the finished Track 01 read back, its cover in it: the feed's target, else nothing is named
             ReadBack(new OnlineFolderDisc(d.Game, making, Path.Combine(making, cue), files), cover, token);
             if (Directory.Exists(final) || File.Exists(final)) throw new OnlinePatchException($"{final} is already there: nothing was written");
-            Directory.Move(making, final);
+            MoveFolder(making, final);
             return new OnlineFolderDisc(d.Game, final, Path.Combine(final, cue), files);
         }
         catch

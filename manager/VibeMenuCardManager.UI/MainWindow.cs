@@ -4048,6 +4048,8 @@ public sealed partial class MainWindow : Window
         string? refused = await CardWriteGuard.Check(this, target, "Save changes", writes, Ask);
         if (refused != null) { Status.Text = refused; return; }
 
+        if (CardEditSession.Moves(Load) || Load.PendingOnlineDiscs.Any(d => d.Replaces != null)) await CardReadsDone();
+
         // an organize moves games on the card: a fresh PC backup of the saves and settings first, or nothing moves
         if (CardEditSession.Moves(Load))
         {
