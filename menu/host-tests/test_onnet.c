@@ -1390,6 +1390,35 @@ static void library_launch(void)
     CHECK_INT(g.load.game, 0);
 }
 
+/* the same while the helper has us in a room (joined on its web page: the menu's own screens leave it first): off to
+ * another game is out of the room, told before LOADING; the room's own game keeps the seat */
+static void library_launch_in_a_room(void)
+{
+    static const struct { uint32_t id; int leaves; } k[] = { { 0xCAFEF00Du, 1 }, { 0xAABBCCDDu, 0 }, { 0, 0 } };
+    unsigned i;
+    for (i = 0; i < sizeof k / sizeof k[0]; i++) {
+        int n;
+        reset("GARY");
+        go_online();
+        s_in_room = 1; s_room_gen++;
+        frames(120);
+        CHECK_INT(g.rhandle, 5);
+        g.rgame = 0xAABBCCDDu;
+        n = s_dos;
+        CHECK_INT(om_glue_launch_kind(&g, OM_LK_NORMAL, k[i].id), k[i].id ? OM_LK_ROOM : OM_LK_NORMAL);
+        CHECK_INT(s_dos - n, k[i].leaves);                         /* a classic disc asks first: its Disconnect leaves */
+        if (k[i].leaves) CHECK_INT(s_do[n][0], SB_RO_LEAVE);
+        CHECK_INT(s_loadings, 0);
+    }
+    reset("GARY");                                                 /* the room's start: the helper's LOAD, no leave */
+    go_online();
+    s_in_room = 1; s_room_gen++;
+    s_load = 1;
+    frames(120);
+    CHECK_INT(om_glue_launch_kind(&g, OM_LK_ROOM, 0xCAFEF00Du), OM_LK_ROOM);
+    CHECK_INT(s_dos, 0);
+}
+
 /* the menu's way out while online: a helper with CAP_KEEP_LINE gets BYE 2, no ATH0, the call left up; the next boot
  * finds it (DCD) and re-attaches with no dial. An older helper: nothing sent, as before */
 static void keep_on_exit(void)
@@ -1750,6 +1779,7 @@ int main(void)
     back_to_room();
     room_news();
     library_launch();
+    library_launch_in_a_room();
     keep_on_exit();
     load_outside_room();
     pick_lobby_outside_room();
