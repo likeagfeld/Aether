@@ -62,6 +62,9 @@ AETHER_LITE = frozenset({"SBBOMB", "SBBLAST", "SBBR"})
 PLAYED = {"SBMEGA": "2026-12-12", "SBWH4": "2026-12-12", "SBBOMB": "2026-12-12", "SBGH": "2026-12-12", "SBTANK": "2026-12-12",
           "SBFPS": "2026-12-14", "SBRSG": "2026-12-14", "SBKER4": "2026-12-14"}
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+# make says this when a played game's disc changes: the date stays unless the change affects play (the user's rule)
+PLAYED_NOTE = ("%s: played on real Saturns %s is kept, and its disc changed. If the change affects play, take it out of "
+               "PLAYED and run mkaether.py ready until it is played again.")
 # What a person sees: the plain retail title plus " (Aether)", never a player count or tag. Reviewed by the user.
 DISPLAY_NAMES = {
     "SBBLAST": "Blast Chamber (Aether)",
@@ -583,10 +586,12 @@ def name_problem(name):
 
 
 def make(disc, retail, built, hardware, ready=None, notes="", games=None, feed=None, patches=None, compat=None,
-         ready_set=AETHER_READY, version=None, changes=None, ask=_tty_ask, display_name=None, lite_set=AETHER_LITE, played=None):
+         ready_set=AETHER_READY, version=None, changes=None, ask=_tty_ask, display_name=None, lite_set=AETHER_LITE, played=None,
+         note=None):
     """The entry and patch for one disc; returns the entry. ready None: in ready_set. A new entry is FIRST_VERSION /
     FIRST_CHANGES (unless given); an entry whose target md5 changes needs a higher version and its changes: given, or
-    asked (ask(prompt), on a terminal), else PatchError; an unchanged one keeps its own."""
+    asked (ask(prompt), on a terminal), else PatchError; an unchanged one keeps its own. A played game keeps its date
+    through a changed disc; note(text) then says when to take it off."""
     if hardware not in ("proven", "untested"):
         raise PatchError("hardware is proven or untested")
     games = games if games is not None else sb_games()
@@ -650,6 +655,8 @@ def make(disc, retail, built, hardware, ready=None, notes="", games=None, feed=N
     entry["version"], entry["changes"] = version, changes
     if notes:
         entry["notes"] = notes
+    if note and old is not None and entry.get("played") and old["target"]["track01_md5"] != entry["target"]["track01_md5"]:
+        note(PLAYED_NOTE % (disc, entry["played"]))
     doc["games"] = [e for e in doc["games"] if e["disc"] != disc] + [entry]
     save_feed(doc, feed)
     return entry
@@ -1018,7 +1025,7 @@ def main(argv=None):
     try:
         if a.cmd == "make":
             e = make(a.disc, a.retail, a.built, a.hardware, False if a.not_ready else None, a.notes,
-                     version=a.version, changes=a.changes)
+                     version=a.version, changes=a.changes, note=lambda s: print(s, file=sys.stderr))
             print("%s: %s -> %s, %s" % (e["disc"], e["source"]["tracks"][0]["md5"], e["target"]["track01_md5"],
                                        e["target"]["bps"]))
             return 0
