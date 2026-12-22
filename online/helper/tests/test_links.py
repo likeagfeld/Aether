@@ -1607,20 +1607,99 @@ class PortRewrite(Security):
         self.assertTrue(any(m.startswith("FIND reached ALICE") and "already linked" in m for m in lines), lines)
         self.assertEqual(list(b.peers.values()), [p])
 
-    def test_a_linked_players_false_address_ends_a_find_and_no_more(self):
+    def claim(self, liar, addr, net, secs=3.0):
+        """liar's INFO says its public address is addr from now on, as its helper would after such a STUN answer."""
+        liar.ext = addr
+        self.run_hairpin(net, secs)
+
+    def test_a_linked_players_false_address_does_not_end_a_find_for_it(self):
         a, b, net = self.hairpin_pair(rewrite=(0,))
-        p, sent = b.peers[a.hid], []
-        token, addr = p.token, p.addr
-        p.ext_ip, p.ext_port = self.IP, 40001                              # a lie: it is another player's address
-        b._sendto = lambda data, to: sent.append(to)
-        b.start_find(None, sb.ROLE_DIRECT, (self.IP, 40001))
-        self.assertEqual((b.find, b.flags & sb.F_RESULTS), (None, sb.F_FIND_KNOWN))
-        self.assertEqual((sent, list(b.peers.values()), p.token, p.addr), ([], [p], token, addr))
-        b.start_find(None, sb.ROLE_DIRECT, (self.IP, 40002))               # any other address is looked for
-        self.assertEqual([c.addr for c in b.cands], [(self.IP, 40002)])
+        p = b.peers[a.hid]
+        self.claim(a, (self.IP, 40001), net)                               # a lie: it is another player's address
+        self.assertEqual((p.addr, p.state, p.ext_ip, p.ext_port), (net.src[a], "linked", None, 40001))
+        lines = self.logged(lambda: b.start_find(None, sb.ROLE_DIRECT, (self.IP, 40001)))
+        self.assertIsNotNone(b.find)
+        self.assertEqual(([c.addr for c in b.cands], b.flags & sb.F_FIND_KNOWN), ([(self.IP, 40001)], 0))
+        self.assertFalse(any("already linked" in m for m in lines), lines)
+
+    def test_a_linked_players_false_address_leaves_the_lobby_trying_it(self):
+        a, b, net = self.hairpin_pair(rewrite=(0,))
+        self.claim(a, (self.IP, 40001), net)                               # another lobby's door, by its entry
+        self.assertTrue(b._lobby_cand((self.IP, 40001)))
+        self.assertEqual([(c.addr, c.lobby) for c in b.cands], [((self.IP, 40001), True)])
+        self.assertFalse(b._lobby_cand(net.src[a]))                        # the liar itself, where we see it
+        self.assertEqual(len(b.cands), 1)
+
+    def test_an_outsider_claiming_our_public_ip_is_not_of_our_household(self):
+        b, c = self.make("BOB"), self.make("CAROL")
+        net = Outside(self.PUB, (b,), c)
+        for x, y in ((b, c), (c, b)):
+            self.finding(x)
+            x._add_candidate(y.ext)
+        self.run_hairpin(net)
+        p = b.peers[c.hid]
+        self.assertEqual((p.addr, p.ext_ip, b._household_peer(p), b._house_ok()),
+                         (Outside.OUT, Outside.OUT[0], False, True))
+        c.set_present(True)
+        c.set_present(False)                                               # a household member so would hold us back
+        lines = self.logged(lambda: self.claim(c, (self.PUB, 20012), net))
+        self.assertEqual((p.state, p.lflags & sb.L_PRESENT, p.absent < sb.HOUSE_BLOCK_S), ("linked", 0, True))
+        self.assertEqual((p.ext_ip, b._household_peer(p), b._house_ok(), b._house_blocked(), b.house_paths()),
+                         (None, False, True, False, ""))
+        self.assertFalse(any("household link" in m for m in lines), lines)
+
+    def test_a_claim_that_is_the_address_we_see_is_kept(self):
+        a, b, net = self.hairpin_pair(rewrite=(0,))
+        p = b.peers[a.hid]
+        self.assertEqual((p.addr[0], p.ext_ip, p.ext_port, b._household_peer(p)), (self.PUB, self.PUB, a.ext[1], True))
+        b.start_find(None, sb.ROLE_DIRECT, (self.PUB, 40002))              # another port on its IP is looked for
+        self.assertEqual([c.addr for c in b.cands], [(self.PUB, 40002)])
         p.state = "gone"                                                   # its claim ends with its link
-        b.start_find(None, sb.ROLE_DIRECT, (self.IP, 40001))
-        self.assertEqual([c.addr for c in b.cands], [(self.IP, 40001)])
+        b.start_find(None, sb.ROLE_DIRECT, a.ext)
+        self.assertEqual([c.addr for c in b.cands], [a.ext])
+
+    def test_a_lan_peers_claim_is_kept(self):
+        a, b = self.make("ALICE"), self.make("BOB")
+        net = House(self.PUB, (a, b), hairpin=False)
+        for x, y in ((a, b), (b, a)):
+            self.finding(x)
+            x._add_candidate((self.PUB, y.ext[1]), lan_target=y.ext[1])
+        lines = self.logged(lambda: self.run_hairpin(net, sb.CANDIDATE_S + 1))
+        p = b.peers[a.hid]
+        self.assertEqual((p.addr, p.state, p.ext_ip, b._household_peer(p)), (net.lan[a], "linked", self.PUB, True))
+        self.assertTrue(any(m.startswith("household link to ") and m.endswith(" over lan") for m in lines), lines)
+
+    def test_a_claim_seen_from_a_carriers_shared_address_is_kept(self):
+        """Two players behind one carrier's NAT see each other at 100.64.x.x: neither private nor global."""
+        cg = "100.64.0.5"
+        a, b = self.make("ALICE"), self.make("BOB")
+        net = Hairpin(cg, (a, b))
+        for x, y in ((a, b), (b, a)):
+            self.finding(x)
+            x._add_candidate(y.ext)
+        for x in (a, b):
+            x.ext = (self.PUB, x.ext[1])                                   # as its STUN saw it: the carrier's public IP
+        self.run_hairpin(net)
+        p = b.peers[a.hid]
+        self.assertEqual((p.addr, p.state, p.ext_ip, b._household_peer(p)), ((cg, 20011), "linked", self.PUB, True))
+        self.finding(b)
+        b._add_candidate((self.PUB, 20011))                                # so the matchmaker's answer for it is known
+        self.assertEqual((b.find, b.cands), (None, []))
+
+    def test_an_address_that_is_no_ip_keeps_the_claim_and_does_not_raise(self):
+        a, b, net = self.hairpin_pair(rewrite=(0,))
+        p, got, on_info = b.peers[a.hid], [], b._on_info
+        b._on_info = lambda q, body: (got.append(body), on_info(q, body))
+        self.run_hairpin(net, 2.0)
+        b._on_info = on_info
+        for seen in ("no address", "", "11.0.0", "fe80::1%eth0"):
+            p.addr, p.ext_ip = (seen, 1266), None
+            b._on_info(p, got[-1])
+            self.assertEqual(p.ext_ip, self.PUB, seen)                     # nothing to hold the claim against
+        p.addr = net.src[a]
+        a.ext = None                                                       # no STUN answer yet: 0.0.0.0, no claim
+        self.run_hairpin(net, 2.0)
+        self.assertEqual((p.state, p.ext_ip, p.ext_port), ("linked", None, 20011))
 
     def saved_pair(self, rewrite):
         return self.hairpin_pair(rewrite, make=lambda name: self.make_s(name, name))

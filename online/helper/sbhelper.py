@@ -726,6 +726,14 @@ def _private(ip):
         return False
 
 
+def _global(ip):
+    """True for an address of the internet itself: not a LAN's, and not a carrier's shared one (100.64.0.0/10)."""
+    try:
+        return ipaddress.ip_address(ip).is_global
+    except ValueError:
+        return False
+
+
 def ip12(ip):
     """The matchmaker's address form: 10.0.0.22 -> 010000000022."""
     return "".join(x.zfill(3) for x in ip.split("."))
@@ -2430,6 +2438,8 @@ class Links:
             p.ext_port = ext_port or p.ext_port
             p.lflags, p.absent = lflags, absent
             p.ext_ip = ext_ip if ext_ip != "0.0.0.0" else None
+            if p.ext_ip != p.addr[0] and _global(p.addr[0]):
+                p.ext_ip = None         # only a claim: from outside it is the address we see, or nobody's
             if not house and self._household_peer(p):
                 log.info("household link to %s over %s", p.label(), self.house_path(p))
             p.ask = ask if ask != NO_HID else None
