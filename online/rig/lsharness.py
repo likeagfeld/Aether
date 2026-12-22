@@ -66,6 +66,7 @@ GAMES = {
                # width 4: the button word, then a 3D pad's stick (lsnet LS_PADW 4)
     "oasis": dict(dir="legend-of-oasis", hook_base=0x06003000, mailbox=0x06003FF8, boot=(), mk="mkoasis.py",
                   save=0x002FF000),
+    "fps": dict(dir="fire-pro-s", hook_base=0x06002E40, mailbox=0x06003FF8, boot=("start",), mk="mkfps.py"),
 }
 
 
@@ -548,6 +549,91 @@ def igr_seal(img):
 
 IGR_CHECK = bytes.fromhex("d108930de000621643108ffc302cd1061101d20688a58900d2052122affe000901520009"
                           "06002800060003f85354554253524553")   # no PC-relative load in a delay slot (Beetle reads the wrong word)
+IGR_WATCH = (0x06002800, 0x06002D48)
+IGR_GUARD_PAD = b"GRD!" * 14            # the guard's bytes past IGR_CHECK, to its marks (0x060003F8)
+
+
+class Uart(ctypes.Structure):
+    """The core's 16550 at 0x25895001 (rig/beetle-uart.patch): rx is the line to the Saturn, tx from it."""
+    _fields_ = [("rxh", ctypes.c_uint32), ("rxt", ctypes.c_uint32), ("txh", ctypes.c_uint32), ("on", ctypes.c_uint32),
+                ("rx", ctypes.c_uint8 * 4096), ("tx", ctypes.c_uint8 * 4096)]
+
+
+class Home:
+    """--home: the planted stub home and guard compared with RAM after every field; the write watch names who wrote."""
+
+    def __init__(self, h):
+        c = h.s.core
+        c.watch_log.restype = ctypes.c_void_p
+        c.watch_count.restype = ctypes.c_uint32
+        self.h, self.planted, self.first_break, self.breaks, self.who = h, False, None, 0, {}
+        self.left = None
+
+    def plant(self):
+        s = self.h.s
+        s.poke(0x060003C0, (IGR_CHECK + IGR_GUARD_PAD)[:0x38] + bytes(8))
+        self.guard = s.peek(0x060003C0, 0x38)
+        self.planted = True
+        self.arm()
+
+    def arm(self):
+        self.h.s.core.watch_set(ctypes.c_uint32(IGR_WATCH[0]), ctypes.c_uint32(IGR_WATCH[1]))
+
+    def tick(self):
+        if not self.planted or self.left:
+            return
+        h, c = self.h, self.h.s.core
+        run = h.state()["run"] if h.armed else -1
+        n = c.watch_count()
+        if n:
+            raw = ctypes.string_at(c.watch_log(), n * 28)
+            for i in range(n):
+                pc, pr, wa, _, cpu, sz, _ = struct.unpack_from("<7I", raw, i * 28)
+                k = (cpu, pc, pr if pc >> 24 not in (0xDA, 0x5C) else 0)    # a DMA's PR is its source: one entry
+                w = self.who.setdefault(k, dict(run=run, field=h.fields, n=0, lo=wa, hi=wa, src=pr))
+                w["n"] += 1
+                w["lo"], w["hi"] = min(w["lo"], wa), max(w["hi"], wa + sz - 1)
+            self.arm()
+        if h.s.peek(IGR_WATCH[0], len(IGR_HOME)) != IGR_HOME:
+            self.breaks += 1
+            if self.first_break is None:
+                self.first_break = dict(run=run, field=h.fields)
+                print("home broken at run %d field %d" % (run, h.fields), flush=True)
+        if h.s.peek(0x060003F8, 4) in (b"STUB", b"SRES"):
+            self.left = dict(run=run, field=h.fields)
+
+    def report(self):
+        s = self.h.s
+        mark = s.peek(0x060003F8, 4)
+        w = struct.unpack(">338I", s.peek(IGR_WATCH[0], 0x548))
+        return dict(planted=self.planted, mark=mark.decode() if mark in (b"STUB", b"SRES") else None,
+                    sum="%08X" % (sum(w) & 0xFFFFFFFF), intact=s.peek(IGR_WATCH[0], 0x548) == IGR_HOME,
+                    guard_ok=self.planted and s.peek(0x060003C0, 0x38) == self.guard,
+                    cell_ok=s.peek(0x0600026C, 4) == bytes.fromhex("060003c0"), first_break=self.first_break,
+                    broken_fields=self.breaks, left_run=self.left and self.left["run"],
+                    left_field=self.left and self.left["field"],
+                    writers=[dict(cpu=k[0], pc="%08X" % k[1], pr="%08X" % v["src"], run=v["run"], field=v["field"], n=v["n"],
+                                  lo="%08X" % v["lo"], hi="%08X" % v["hi"])
+                             for k, v in sorted(self.who.items(), key=lambda x: x[1]["field"])])
+
+
+def mash_bits(run, seat):
+    """--mash, any game: Start twice (menus; a pause and its end in play) and A twice every 400 runs, seat 2 40 runs
+    after seat 1; between them a direction and a button in turn. It reaches what mashing reaches: see the shots."""
+    k = (run - 40 * seat) % 400
+    if run >= 100 and (k < 4 or 60 <= k < 64):
+        return 0x0800
+    if k < 160:
+        return 0x0400 if k in range(100, 104) or k in range(130, 134) else 0
+    d = (0x8000, 0x8000, 0x2000, 0x4000, 0x1000, 0)[((run + 97 * seat) // (24 + 5 * seat)) % 6]
+    return d | ((0x0400, 0x0100, 0x0200, 0)[((run + 31 * seat) // 9) % 4] if run % 9 < 4 else 0)
+
+
+def mash_local(run):
+    v = mash_bits(run, 0)
+    return [n for n, b in PAD_BITS.items() if v & b]
+
+
 CANARY = None                   # --canary LO:HI: laid at seed() (the IP with the hook in RAM), read back at the end
 
 
@@ -832,7 +918,7 @@ DIRS = ("right", "right", None, "left", "down", None, None, "up")
 
 class Harness:
     def __init__(self, game, cue, out, delay, jitter=0.0, window=None, rare=False, seed=1, cache="full", seats=2,
-                 bdir=None):
+                 bdir=None, uart=False, home=False):
         from beetle import Saturn       # the kit's venv (PIL); the tests only call run()
         global MB, SAVE_ADDR
         self.g = GAMES[game]
@@ -845,6 +931,12 @@ class Harness:
                    if len(l.split()) == 3)
         self.hook = (bdir / "hook.bin").read_bytes()
         self.S = sym["_S"]
+        self.uart = None
+        if uart:                        # the release hook: the core's UART in the mailbox's place
+            self.s.core.watch_uart.restype = ctypes.c_void_p
+            self.uart = Uart.from_address(self.s.core.watch_uart())
+            self.uart.on = 1
+        self.home = Home(self) if home else None
         self.fields = 0
         self.sub = 0.0                  # seconds into the field: the helper's pump wakes within it (pump)
         self.ring_max = 0               # the most bytes the rx ring held for the hook
@@ -910,12 +1002,15 @@ class Harness:
             self.s.poke(0x06002800, IGR_HOME)   # igrguard.c does; it marks STUB (sealed) or SRES (its SYSRES fallback)
             self.s.poke(0x060003C0, IGR_CHECK)
             self.s.poke(0x0600026C, struct.pack(">I", 0x060003C0))
+            if self.home:
+                self.home.plant()
             print("stub planted at field %d" % self.fields, flush=True)
         if CANARY:                      # --canary: an address pattern from here to the end (canary_pattern)
             self.s.poke(CANARY[0], canary_pattern(*CANARY))
             print("canary laid at field %d" % self.fields, flush=True)
-        self.s.poke(MB, bytes(0x152))
-        if self.game == "wh":
+        if not self.uart:
+            self.s.poke(MB, bytes(0x152))
+        if self.game == "wh" and not self.uart:
             self.s.poke(MB + 0x1F0, bytes(4))     # hook.c: the phase test's late-step spin (rig/whphase.py)
         self.seeded = True
 
@@ -926,13 +1021,17 @@ class Harness:
                     (self.g.get("late_arm") or not self.u32(self.g["mailbox"] + 4))):
                 return st
         self.armed = True
-        log = self.s.peek(MB + 0xD0, 128)
-        for r in range(max(self.last_run, st["run"] - 63), st["run"] + 1):     # the log holds 64 runs
+        log = self.s.peek(MB + 0xD0, 128) if not self.uart else b""
+        for r in () if self.uart else range(max(self.last_run, st["run"] - 63), st["run"] + 1):     # the log holds 64 runs
             k = (r & 63) * 2
             self.taken[r] = int.from_bytes(log[k:k + 2], "big")
         self.last_run = max(self.last_run, st["run"] - 1)
-        head = self.s.peek(MB + 2, 1)[0]
+        head = self.s.peek(MB + 2, 1)[0] if not self.uart else self.tx
         data = b""
+        if self.uart:
+            while self.tx != self.uart.txh:
+                data += bytes([self.uart.tx[self.tx & 4095]])
+                self.tx = head = (self.tx + 1) & 0xFFFFFFFF
         while self.tx != head:
             data += self.s.peek(MB + 0x90 + self.tx, 1)
             self.tx = (self.tx + 1) & 0x3F
@@ -1014,6 +1113,13 @@ class Harness:
 
     def send(self, out):
         self.down_bytes += len(out)
+        if self.uart:
+            assert self.uart.rxh - self.uart.rxt + len(out) < 128, "the hook left %d bytes unread" % (self.uart.rxh - self.uart.rxt)
+            for b in out:
+                self.uart.rx[self.uart.rxh & 4095] = b
+                self.uart.rxh += 1
+            self.ring_max = max(self.ring_max, self.uart.rxh - self.uart.rxt)
+            return
         rh, rt = self.s.peek(MB, 2)
         room = (rt - rh - 1) & 0x7F
         assert len(out) <= room, "rx ring full"
@@ -1100,6 +1206,8 @@ class Harness:
         st = self.pump()
         self.s.run(1, pads)
         self.fields += 1
+        if self.home:
+            self.home.tick()
         return st
 
 
@@ -1183,8 +1291,21 @@ def main():
     ap.add_argument("--br-rounds", help="RUN:ROUND,...: Burning Rangers' round advance at those runs")
     ap.add_argument("--br-poke", help="RUN[-RUN]:ADDR:HEX,...: bytes written at those held runs (ADDR: hex, P1/P2 or [ADDR], +OFF/-OFF)")
     ap.add_argument("--br-hurt", help="RUN:SEAT,...: the hook's test hit on that seat's ranger (HARNESS)")
+    ap.add_argument("--uart", action="store_true", help="the release hook (--bdir its build/), its line the core's UART "
+                    "(a kit core with rig/beetle-uart.patch), not a HARNESS mailbox; no --snap, --logic or --hold-at")
+    ap.add_argument("--mash", action="store_true", help="both seats by mash_bits, not the game's own script")
+    ap.add_argument("--home", action="store_true", help="--plant stub, and whether the stub's home still holds it each "
+                    "field and at the leave, with every writer (rig/returncheck.py judges it)")
     a = ap.parse_args()
-    h = Harness(a.game, a.cue, a.out, a.delay, a.jitter, a.window, a.rare, a.seed, a.cache, a.seats, bdir=a.bdir)
+    if a.home:
+        a.plant = "stub"
+    if a.uart:
+        assert a.bdir, "--uart needs --bdir (the release build)"
+    h = Harness(a.game, a.cue, a.out, a.delay, a.jitter, a.window, a.rare, a.seed, a.cache, a.seats, bdir=a.bdir,
+                uart=a.uart, home=a.home)
+    if a.mash:
+        SCRIPTS[a.game] = (mash_local, mash_bits)
+        h.bot = mash_bits
     if a.abcs_at is not None:
         bot = h.bot
         h.bot = lambda f, seat=1: a.abcs_pad if seat == 1 and a.abcs_at <= f < a.abcs_at + 240 else bot(f, seat)
@@ -1302,7 +1423,8 @@ def main():
         h.s.core.watch_count.restype = ctypes.c_uint32
         h.s.core.watch_set(ctypes.c_uint32(0), ctypes.c_uint32(0))
     print("armed at field %d" % armed_at, flush=True)
-    while h.state()["run"] < (a.reset_at or a.runs):
+    while h.state()["run"] < (a.reset_at or a.runs) or h.home and not h.home.left and a.local_abcs_at is not None and \
+            h.fields - armed_at <= a.runs * 8:
         st = h.state()
         if a.trap and st["run"] >= a.abcs_at - 20 and not getattr(h, "trapped", False):
             h.s.poke(0x06002A00, bytes.fromhex("012ad0022012affe00090009") + (0x06002A10).to_bytes(4, "big") + bytes(4))
@@ -1317,6 +1439,8 @@ def main():
             h.field(None)
         elif a.game == "br" and a.local_abcs_at is not None and a.local_abcs_at <= st["run"] < a.local_abcs_at + 30:
             h.field({0: ["start", "a", "b", "c"]})      # this console's player leaves (A+B+C+Start), any scene
+        elif a.home and a.local_abcs_at is not None and st["run"] >= a.local_abcs_at:
+            h.field({0: ["start", "a", "b", "c"]})      # ... held until the guard is entered, whatever the game's script
         elif a.game in SCRIPTS:
             btn = SCRIPTS[a.game][0](st["run"])
             if a.game == "br" and BR_SEAT in BR_ANALOG:
@@ -1327,6 +1451,9 @@ def main():
         else:
             d = DIRS[(st["run"] // 16) % len(DIRS)] if st["run"] % 400 < 300 else None     # then 100 runs idle
             h.field({0: [d]} if d else None)
+        if h.home and h.home.left:
+            print("left at run %d" % st["run"], flush=True)
+            break
         if a.br_zone:                   # the map draw's zone (GBR+0x26) and each player's height, once a run
             o1, o2 = h.u32(0x060FB064), h.u32(0x060FB068)
             y = [h.u32(o + 0x34) if 0x06000000 <= o < 0x06100000 else None for o in (o1, o2)]
@@ -1432,6 +1559,8 @@ def main():
                changed=sum(1 for r in runs if r and h.taken.get(r - 1) is not None and h.taken[r] != h.taken[r - 1]),
                leaving=getattr(f, "leaving", None), ring_max=h.ring_max, up_bytes=h.up_bytes,
                down_bytes=h.down_bytes, stick_up=h.stick_up, stick_match=h.stick_match, stick_runs=h.stick_runs)
+    if h.home:
+        out["home"] = h.home.report()
     if h.logic is not None:
         out.update(logic=h.logic, logic_at=h.logic_at, logic_runs=len(h.logic))
     if h.held:
