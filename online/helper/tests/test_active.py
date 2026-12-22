@@ -96,6 +96,7 @@ class Session(test_rooms.Rooms):
     LAT = 0.055             # one way on a modem line, s
     turns = ()              # (first run, a bit per player competing from there on), in order
     press = {}              # (seat, run) -> a pad that console's player holds at that run, over mash()
+    up_lose = None          # (seat, packet) -> True: that up packet is lost on the line
 
     @classmethod
     def setUpClass(cls):
@@ -196,6 +197,12 @@ class Session(test_rooms.Rooms):
                 for pkt in c.sent:
                     if (i, len(c.rows)) in self.up_drop and pkt[0] in (sb.LS_UPLOCAL, sb.LS_UPSYNC3):
                         continue                # lost on the line, whole
+                    if self.up_lose is not None:        # what one step sent, packet by packet
+                        size, parts = {sb.LS_UPSYNC3: 7, sb.LS_UPLOCAL: 11, 0xA5: 6, 0xA6: 6}, []
+                        while pkt:
+                            parts.append(pkt[:size[pkt[0]]])
+                            pkt = pkt[len(parts[-1]):]
+                        pkt = b"".join(x for x in parts if not self.up_lose(i, x))
                     self.up[i].put(now, pkt)
                 c.sent = []
 
@@ -226,8 +233,9 @@ class Stretch(Session):
         self.assertEqual([s for s, _, _ in spans], [0, 1])              # none while both compete, or in the menus
         (_, x0, y0), (_, x1, y1) = spans
         self.assertLess(x0, 300 + 40)
-        self.assertEqual(x1, y0 + 1)                                    # the next skier takes over at one frame
-        self.assertLess(y1, 900 + 40)
+        self.assertIn(y0, (599, 600))                                   # where its own game ended the turn, not the limit
+        self.assertLess(x1, 600 + 12)                                   # ... and the next skier's once the host knows
+        self.assertIn(y1, (899, 900))
         for seat, x, y in spans:
             for f in range(x, y + 1):                                   # its pad of that very run; the other pad idle
                 self.assertEqual(rows[f], [self.mash(0, f), 0] if seat == 0 else [0, self.mash(1, f)], "frame %d" % f)
@@ -350,6 +358,28 @@ class Faults(Session):
 
     def test_a_waiting_players_start_on_a_slow_line_whose_pad_frames_the_stretch_has_passed(self):
         self.test_a_waiting_players_start_ends_the_stretch_and_is_played_once(lat=0.13)
+
+    def test_a_turn_that_ends_and_comes_back_inside_the_old_limit_is_a_new_stretch(self):
+        self.turns = ((300, 1), (600, 0), (604, 1), (900, 0))
+        self.start(2)
+        self.play(40)
+        rows = self.same(950)
+        (_, x0, y0), (_, x1, y1) = self.spans()
+        self.assertIn(y0, (599, 600))
+        self.assertGreaterEqual(x1, 604)
+        for x, y in ((x0, y0), (x1, y1)):
+            for f in range(x, y + 1):
+                self.assertEqual(rows[f], [self.mash(0, f), 0], "frame %d" % f)
+
+    def test_the_word_that_the_turn_ended_lost_on_the_line_the_stretch_ends_at_its_limit(self):
+        self.turns = ((300, 1), (600, 0))
+        self.start(2)
+        ended = lambda pkt: pkt[0] == sb.LS_UPSYNC3 and not pkt[4] & sb.LS_VALID and pkt[4] & sb.LS_CAP_ENDED  # noqa: E731
+        self.up_lose = lambda i, pkt: bool(ended(pkt))
+        self.play(35)
+        self.same(900)
+        (_, x, y), = self.spans()
+        self.assertGreater(y, 600)
 
     def test_the_skiers_console_gone_the_others_play_on(self):
         self.turns = ((300, 2), (2000, 0))                              # B's turn; then its call drops
@@ -512,12 +542,12 @@ class Hook(unittest.TestCase):
         c, prev = self.console([[1, 2], [3, 4], [5, 6]])
         c.cmd("rx " + sb.ls_local(10, 7, 0).hex())                      # runs 3-9 are this console's own
         for _ in range(3):
-            c.cmd("step 0 0")
+            c.cmd("step 0 1")
         late = sb.ls_down(3, prev, sb.ls_row([0x8000, 0x0010], 2), 2)   # the helper's copy of run 3, for a wait
         c.cmd("rx " + late[:3].hex())
-        c.cmd("step 400 0")
+        c.cmd("step 400 1")
         c.cmd("rx " + late[3:].hex())
-        c.cmd("step 100 0")
+        c.cmd("step 100 1")
         self.assertFalse(c.waiting)
         self.assertEqual(c.rows, ["00010002", "00030004", "00050006", "04000000", "01000000"])
 
@@ -525,8 +555,34 @@ class Hook(unittest.TestCase):
         c, _ = self.console([[1, 2], [3, 4], [5, 6], [7, 8]])
         c.cmd("rx " + sb.ls_local(8, 6, 0).hex())                       # runs 2-7, and bundles 2 and 3 are in
         for _ in range(6):
-            c.cmd("step 400 0")
+            c.cmd("step 400 1")
         self.assertEqual(c.rows, ["00010002", "00030004", "00050006", "00070008", "04000000", "04000000"])
+
+    def test_a_run_inside_the_limit_is_not_played_alone_once_its_game_ends_its_turn_and_the_wait_says_so(self):
+        c, _ = self.console([[1, 2]])
+        c.cmd("rx " + sb.ls_local(10, 9, 0).hex())                      # runs 1-9
+        for _ in range(3):
+            c.cmd("step 400 1")
+        c.sent = []
+        c.cmd("step 400 0")                                             # run 3: the game says nobody competes
+        self.assertEqual((c.waiting, len(c.rows)), (True, 3))
+        ups = [(up[0], up[2]) for pkt in c.sent for up in sb.LsUpParser(2).feed(pkt) if not up[2] & sb.LS_VALID]
+        self.assertTrue(ups and all(r == 3 and info & sb.LS_CAP_ENDED for r, info in ups), ups)
+        row = sb.ls_row([0x0400, 0], 2)
+        c.cmd("rx " + sb.ls_down(3, row, row, 2).hex())
+        c.cmd("rx " + sb.ls_local(12, 11, 0).hex())                     # that stretch's limit again, late
+        c.cmd("step 400 1")                                             # run 4: its turn again, says the game
+        self.assertEqual((c.waiting, len(c.rows)), (True, 4))           # ... but that LOCAL ended at run 3
+        c.cmd("rx " + (sb.ls_down(4, row, row, 2) + sb.ls_local(12, 7, 0)).hex())       # a later stretch, runs 5-11
+        c.cmd("step 400 1")
+        self.assertEqual((c.waiting, len(c.rows)), (False, 6))
+
+    def test_a_menus_turn_is_any_granted_consoles(self):
+        c, _ = self.console([[1, 2]])
+        c.cmd("rx " + sb.ls_local(10, 9, 1).hex())
+        for _ in range(4):
+            c.cmd("step 400 %x" % sb.LS_TURN_MENU)
+        self.assertEqual((c.waiting, c.rows[1:]), (False, ["00000400"] * 3))
 
     def test_a_local_with_a_bad_check_is_not_taken(self):
         c, _ = self.console([[1, 2]])
@@ -545,14 +601,14 @@ class Hook(unittest.TestCase):
             c.cmd("step 0 %x" % (2 if run >= 12 else 0))
         ups = [(r, info) for pkt in c.sent for r, _, info, _ in sb.LsUpParser(2).feed(pkt) if info & sb.LS_VALID]
         self.assertLess(len(ups), 16)                                   # a rare sender
-        self.assertIn((18, sb.LS_VALID | 2), ups)                       # 18: the first slot (run % 8 == 2) past 12
-        self.assertEqual([i & 0x3F for r, i in ups if r % 8 == 2 and r < 12], [0])
+        self.assertIn((14, sb.LS_VALID | 2), ups)                       # 14: the first slot (run % 4 == 2) past 12
+        self.assertEqual([i & 0x3F for r, i in ups if r % 4 == 2 and r < 12], [0])
 
     def test_a_wait_at_the_limit_sends_the_last_runs_again(self):
         c, _ = self.console([[0, 0], [0, 0], [0, 0]])
         c.cmd("rx " + sb.ls_local(7, 4, 1).hex())
         for run in range(8):
-            c.cmd("step %x 0" % (0x100 + run))
+            c.cmd("step %x 2" % (0x100 + run))
         self.assertTrue(c.waiting)
         c.sent = []
         for _ in range(4):
@@ -585,6 +641,22 @@ class Feed(unittest.TestCase):
         f = sb.LsFeed(0, 4, 6, clock, 2)
         f.feed(sb.ls_up(0, 0, width=2, lead=sb.LS_LEAD_NONE))
         return f, clock
+
+    def test_the_turn_comes_every_fourth_run_and_the_drops_with_the_bad_bytes_slot(self):
+        f, _ = self.feed()
+        f.turns = True
+        for r, v in ((1, 0), (2, 1), (3, 0), (5, 0), (6, 2), (7, 5), (11, 0), (15, 9)):
+            f.feed(sb.ls_up(r, 0, info=sb.LS_VALID | v, width=2, lead=sb.LS_LEAD_NONE))
+        self.assertEqual((f.turn, f.aux["drops"], f.aux["rx_bad"]), ((6, 2), 4, 0))
+
+    def test_a_wait_that_says_the_game_ended_the_turn_names_its_run(self):
+        f, _ = self.feed()
+        f.turns = True
+        f.feed(sb.ls_up(1, 0, info=sb.LS_STALL | sb.LS_CAP_ENDED, width=2, lead=sb.LS_LEAD_NONE))
+        self.assertIsNone(f.ended)                                      # no LOCAL: nothing of ours to end
+        f.local(0, 2, 12)
+        f.feed(sb.ls_up(2, 0, info=sb.LS_STALL | sb.LS_CAP_TURN | sb.LS_CAP_ENDED, width=2, lead=sb.LS_LEAD_NONE))
+        self.assertEqual(f.ended, 2)
 
     def test_a_pad_is_exact_only_from_a_packet_that_carried_it(self):
         f, _ = self.feed()

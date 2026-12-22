@@ -154,8 +154,21 @@ class Player(threading.Thread):
             while self.run_now() < rig["picked"] + 200:
                 time.sleep(0.1)
         still = time.monotonic() + 20
+        was = None
         while not rig["stop"].is_set():
             t = self.turn()
+            if a.eager and t == [self.seat] and was != t:   # our turn has just shown: taps from its first moment
+                for _ in range(int(a.eager / 0.2)):
+                    self.hold("A", 4)
+                    time.sleep(0.2)
+            if a.early and t and len(t) > 1 and not (was and len(was) > 1):     # a heat has just begun
+                if self.seat == 0:
+                    for _ in range(int(a.early / 0.7)):     # single taps, far enough apart to be measured
+                        self.hold("A", 4)
+                        time.sleep(0.63)
+                else:
+                    time.sleep(a.early)
+            was = t
             rig["events"] = rig["events"] or bool(t)
             if t is None:
                 time.sleep(0.5)
@@ -295,6 +308,10 @@ def main():
     ap.add_argument("--pair", type=int, default=12, help="seat 1's single taps while two or more compete")
     ap.add_argument("--gap", type=float, default=0.7)
     ap.add_argument("--start-test", type=int, default=0, metavar="N")
+    ap.add_argument("--early", type=float, default=0, metavar="SECS", help="when a heat of two or more begins, seat 1 "
+                    "taps A singly for this long and the others press nothing")
+    ap.add_argument("--eager", type=float, default=0, metavar="SECS", help="a console taps A five times a second for "
+                    "this long from the moment its own turn shows")
     ap.add_argument("--helper", help="another sbhelper.py (a before/after pair)")
     ap.add_argument("--idle", type=float, default=0, metavar="SECS")
     ap.add_argument("--secs", type=float, default=900)

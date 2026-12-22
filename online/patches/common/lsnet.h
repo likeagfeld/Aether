@@ -13,8 +13,9 @@
  * a slot of the game's own bytes, not a pad; the hook defines LS_LEAVE_OF(pad) and sends no hash, and up packets queue
  * for the FIFO (ls_tx). LS_LAG_PROBE (PROBE=1 builds only) with the hook's LS_PROBE, a watched game value: the
  * runs since it last changed (63: 63 or more) go up in the drops slot every other rotation (helper LS_CAP_PROBE).
- * LS_ACTIVE with the hook's LS_TURN (a mask of the players competing now, in the drops slot): while the helper's
- * LS_LOCAL covers a run, this console plays its own pad at once and idle pads for the rest (helper LsRelay.loc). */
+ * LS_ACTIVE with the hook's LS_TURN (a mask of the players competing now, at run & 3 == 2): while the helper's
+ * LS_LOCAL covers a run and LS_TURN still names its seat, this console plays its own pad at once and idle pads for
+ * the rest (helper LsRelay.loc). */
 
 #ifndef LS_QN
 #define LS_QN 32
@@ -47,7 +48,9 @@
 #define LS_CAP_PARTS 0x01           /* info without LS_VALID (a wait's packets): the check is in parts (helper LS_CAP_PARTS) */
 #define LS_CAP_READ2 0x02           /* ... the FIFO is read twice a field (helper LS_CAP_READ2: a shorter window) */
 #define LS_CAP_PROBE 0x04           /* ... and run & 7 == 6 carries the probe's age, not drops (helper LS_CAP_PROBE) */
-#define LS_CAP_TURN 0x08            /* ... and the drops slot carries LS_TURN (helper LS_CAP_TURN) */
+#define LS_CAP_TURN 0x08            /* ... and run & 3 == 2 carries LS_TURN, run & 7 == 7 the drops (helper LS_CAP_TURN) */
+#define LS_CAP_ENDED 0x10           /* ... and at this run our game ended our turn inside a LOCAL: none played alone from it */
+#define LS_TURN_MENU 0x10           /* LS_TURN: a menu any pad moves, not a player's turn (helper LS_TURN_MENU) */
 #define LS_UPK      5               /* an unchanged pad goes up every LS_UPK runs (helper LS_UPK) */
 #define LS_STALLS   1               /* S.aux indexes, as helper LS_AUX */
 #define LS_DROPS    2
@@ -115,7 +118,8 @@ static struct {
 #endif
 #ifdef LS_ACTIVE
     unsigned char lb[3], lseat, left, tsent;    /* a LOCAL's bytes, its seat; LEAD said we leave; LS_TURN as last sent */
-    unsigned long lfrom, lto;       /* runs [lfrom, lto) are ours to play alone */
+    unsigned long lfrom, lto;       /* runs [lfrom, lto) are ours to play alone ... */
+    unsigned long lcut;             /* ... under this run: where our game ended the turn (~0: it has not) */
 #endif
 } S;
 
@@ -139,11 +143,15 @@ LS_FN unsigned long ls_fold(unsigned long v)
 #endif
 #ifdef LS_ACTIVE
 #define LS_TURN_CAP LS_CAP_TURN
-#define LS_TURN_SLOT(r) (((r) & 7) == 2)
-#define LS_AUX_RAW(r) (LS_TURN_SLOT(r) ? (unsigned long)(S.tsent = (unsigned char)(LS_TURN)) : S.aux[(r) & 3])
-#define LS_LOCAL_NOW() (S.run - S.lfrom < S.lto - S.lfrom)
+#define LS_TURN_SLOT(r) (((r) & 3) == 2)
+#define LS_AUX_RAW(r) (LS_TURN_SLOT(r) ? (unsigned long)(S.tsent = (unsigned char)(LS_TURN)) : \
+                       S.aux[((r) & 7) == 7 ? LS_DROPS : (r) & 3])
+#define LS_LOCAL_NOW() ls_local_now()
+#define LS_END_CAP (S.lcut == S.run ? LS_CAP_ENDED : 0)
+LS_FN int ls_local_now(void);
 #else
 #define LS_TURN_CAP 0
+#define LS_END_CAP 0
 #define LS_AUX_RAW(r) S.aux[(r) & 3]
 #endif
 #if defined(LS_LAG_PROBE) && defined(LS_PROBE)
@@ -163,7 +171,7 @@ LS_FN unsigned long ls_probe_age(void)
 #define LS_AUX_OF(r) LS_AUX_RAW(r)
 #endif
 #ifdef LS_PARTS
-#define LS_CAPS (LS_CAP_PARTS | LS_CAP_R2 | LS_PROBE_CAP | LS_TURN_CAP)
+#define LS_CAPS (LS_CAP_PARTS | LS_CAP_R2 | LS_PROBE_CAP | LS_TURN_CAP | LS_END_CAP)
 LS_FN unsigned long ls_part(int p);
 /* The check at run & 3 == 0 is part (run >> 2) & 3: 0 ls_hash(), 1 fields per frame, 2 a field count, 3 the CD status. */
 LS_FN unsigned long ls_check(void)
@@ -173,7 +181,7 @@ LS_FN unsigned long ls_check(void)
     return p ? ls_fold(ls_part(p)) : ls_hash();
 }
 #else
-#define LS_CAPS (LS_CAP_R2 | LS_PROBE_CAP | LS_TURN_CAP)
+#define LS_CAPS (LS_CAP_R2 | LS_PROBE_CAP | LS_TURN_CAP | LS_END_CAP)
 #define ls_check ls_hash
 #endif
 
@@ -385,9 +393,13 @@ LS_FN void LS_RX_ATTR ls_rx_byte(unsigned char b)
             if (b != c) {
                 S.aux[LS_RX_BAD]++;
             } else {                        /* `to` is within 128 runs of ours */
-                S.lto = S.run + (signed char)(S.lb[0] - (unsigned char)S.run);
-                S.lfrom = S.lto - S.lb[1];
-                S.lseat = S.lb[2];
+                n = S.run + (signed char)(S.lb[0] - (unsigned char)S.run);
+                if (S.lcut == ~0UL || n - S.lb[1] > S.lcut) {   /* not the stretch our game has ended */
+                    S.lto = n;
+                    S.lfrom = n - S.lb[1];
+                    S.lseat = S.lb[2];
+                    S.lcut = ~0UL;
+                }
             }
         }
 #endif
@@ -659,6 +671,21 @@ LS_FN void ls_send(ls_pad pad, unsigned char info)
 #if LS_PADW != 2 || defined(LS_SENDS_SYNC) || defined(LS_KEEPALIVE) || defined(LS_EARLY_WAIT) || defined(LS_TX_MASKED)
 #error "LS_ACTIVE: two-byte pads, and none of LS_SENDS_SYNC, LS_KEEPALIVE, LS_EARLY_WAIT, LS_TX_MASKED"
 #endif
+/* This run is ours to play alone: inside the LOCAL, and our game still says the turn is ours alone (or a menu). The
+   first run it does not ends the LOCAL for good: the wait there says so (LS_CAP_ENDED), and the host ends the stretch. */
+LS_FN int __attribute__((noinline)) ls_local_now(void)
+{
+    unsigned long t;
+
+    if (S.run - S.lfrom >= S.lto - S.lfrom || S.run >= S.lcut)
+        return 0;
+    t = (unsigned long)(LS_TURN);
+    if (t == 1UL << S.lseat || t == LS_TURN_MENU)
+        return 1;
+    S.lcut = S.run;
+    return 0;
+}
+
 /* The pads this console played at runs r, r - 1, r - 2: the helper must know each exactly, so each goes three times. */
 LS_FN void __attribute__((noinline)) ls_send_local(unsigned long r, unsigned char info)
 {

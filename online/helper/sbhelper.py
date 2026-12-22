@@ -423,7 +423,8 @@ LS_CAP_PARTS = 0x01         # info without LS_VALID (a wait's packets): the hook
 LS_CAP_READ2 = 0x02         # ... the hook reads its FIFO twice a field (lsnet LS_READ2): its window is LS_FIFO_WIN2_S
 LS_PARTS = ("state", "fpf", "fields", "cd")     # ... the check at run r is part (r >> 2) & 3
 LS_CAP_PROBE = 0x04         # ... and run % 8 == 6 carries its lag probe's age, not drops (lsnet LS_LAG_PROBE builds)
-LS_CAP_TURN = 0x08          # ... and run % 8 == 2 carries a bit per player competing now (lsnet LS_ACTIVE, LS_TURN)
+LS_CAP_TURN = 0x08          # ... and run % 4 == 2 carries a bit per player competing now, run % 8 == 7 the drops
+LS_CAP_ENDED = 0x10         # ... and at this run its game ended its turn inside a LOCAL: it plays none alone from it
 LS_HINTS = ("cd",)          # parts that may differ in a game that has not split: counted apart, never a desync
 # a pad no D-pad can press: the console waits at one of its game's sync points (a transport hook sends none)
 LS_SYNC = {1: 0xFF, 2: 0xFFFF, 4: 0xFFFFFFFF, LS_TRANSPORT: (1 << 96) - 1}
@@ -3621,6 +3622,7 @@ class LsRelay:
         self.lpads = {}                 # run -> the stretch source's pad as its console played it
         self.latch = {}                 # port -> the pad frame of a START pressed in the stretch (its pads are idle)
         self.loc_events = []            # (what, source, port, x, frame, why) for the log
+        self.loc_ended = {}             # source -> the last run its game ended its own turn at, inside a stretch
         self.loc_any = False            # a menu: any button of another pad ends the stretch, and the next is that pad's
         self.loc_owner = None           # the port of the pad last pressed in a menu
 
@@ -3642,6 +3644,17 @@ class LsRelay:
         if l["y"] is None:
             l["y"] = l["lim"]
         return max(l["y"], self.next)
+
+    def lend(self, src, run):
+        """The stretch's console says its game ended the turn at this run: it played none from it on alone, so the
+        stretch ends there and not at the limit."""
+        l = self.loc
+        if l is not None and src == l["src"] and run >= l["x"] and (l["y"] is None or run < l["y"]):
+            l["y"] = max(run, self.next)
+            l.setdefault("why", "its game ended the turn")
+            self.loc_ended[src] = run
+            if self.loc_want == (src, l["port"]):
+                self.loc_want = None
 
     def lput(self, src, run, pad):
         """The stretch's console played this pad at this run."""
@@ -4029,6 +4042,7 @@ class LsFeed:
         self.nak_bad = 0                # its rx error count at the last go-back
         self.turns = False              # its hook says who competes (LS_CAP_TURN)
         self.turn = None                # (run, a bit per player competing then), its latest
+        self.ended = None               # the run its game last ended its own turn at, inside a LOCAL
         self.exact = collections.OrderedDict()  # run -> the pad its hook plays there if it plays the run alone
         self.hook_left = False          # its hook's LEAD has said its player leaves: its own pad is idle to it since
         self.loc = None                 # (row place, first run, limit): the runs it may play alone, as the host says
@@ -4070,6 +4084,9 @@ class LsFeed:
             if not self.v2:
                 self.credit = min(self.credit + self.burst, self.burst_max)
             r = fr8 if self.run < 0 else self._unwrap(fr8)
+            if info & LS_CAP_ENDED and not info & LS_VALID and up.hist is None and self.loc is not None and \
+                    r >= self.loc[1]:
+                self.ended = r
             if up.hist is not None:
                 # a run it played alone, or its last runs again from a wait: bundles up to r are no use to it
                 for k, x in enumerate((pad,) + up.hist):
@@ -4138,10 +4155,10 @@ class LsFeed:
                         self.hash_log.write("%d %02x\n" % (r, v))
                 elif self.probe and r % 8 == 6:
                     self._probe_age(r, v)
-                elif self.turns and r % 8 == 2:
+                elif self.turns and kind == 2:
                     self.turn = (r, v)
                 else:
-                    k = LS_AUX[kind]
+                    k = LS_AUX[2 if self.turns and r % 8 == 7 else kind]
                     if k in self.aux_raw:
                         self.aux[k] += (v - self.aux_raw[k]) & 0x3F
                     self.aux_raw[k] = v
@@ -5095,7 +5112,7 @@ class Lockstep:
     live = None                         # the method set while playing (_reset clears it per session)
     edge_v2 = False                     # a Per player session (_reset sets it per session)
     turns = None                        # who competes, per console (_reset sets it per session)
-    loc_told = loc_need = turn_sent = None
+    loc_told = loc_need = turn_sent = ended_sent = None
     loc_seen = 0
 
     def __init__(self, links, path=None):
@@ -5179,6 +5196,7 @@ class Lockstep:
         self.loc_told = None            # host: (source, port, x, lim) of the local stretch its console was last told
         self.loc_void = 0               # host: a wait at a run under this one was a stretch's, and asks for nothing
         self.late_sent = {}             # a seat: pad frame the host is past -> times its button went up all the same
+        self.ended_sent = None          # a seat: our feed's `ended` as the host was last told
         self.loc_need = None            # a seat in a stretch: the first run whose pad the host still lacks
         self.loc_seen = 0               # ... the newest D_LS_LOCAL taken (the host's next frame: it only grows)
         self.turn_sent = None           # a seat: the turn report last sent the host
@@ -5718,7 +5736,8 @@ class Lockstep:
                 self._solo()
             elif new:
                 self._send_in()
-            if not self.solo and (self.loc_need is not None or f.turn != self.turn_sent):
+            if not self.solo and (self.loc_need is not None or f.turn != self.turn_sent or
+                                  f.ended != self.ended_sent):
                 self._send_act()
         self.pump()
 
@@ -5811,18 +5830,19 @@ class Lockstep:
         if not self.turns or self.stop is not None or (_room_game(self.L.title_for(self.game), self.game) or
                                                        (None,))[0] not in ROOM_ACTIVE:
             return None
-        _, mask = max(self.turns.values())
+        trun, mask = max(self.turns.values())
         r.loc_any = mask == LS_TURN_MENU
         if r.loc_any:
             live = [p for p, s in enumerate(r.ports) if s is not None and s in self.turns and s not in r.dead and
                     p not in r.absent]
             port = r.loc_owner if r.loc_owner in live else live[0] if live else None
-            return None if port is None else (r.ports[port], port)
-        port = mask.bit_length() - 1
-        if port < 0 or mask & (mask - 1) or port >= r.seats:
-            return None
-        s = r.ports[port]
-        return (s, port) if s is not None and s in self.turns else None
+        else:
+            port = mask.bit_length() - 1
+            if port < 0 or mask & (mask - 1) or port >= r.seats:
+                return None
+        s = None if port is None else r.ports[port]
+        # a console whose own game has ended its turn since that report plays nothing alone on the report's word
+        return (s, port) if s is not None and s in self.turns and r.loc_ended.get(s, -1) < trun else None
 
     def _local_own(self):
         """Host, our own console in a stretch: the pads it played alone go to the relay."""
@@ -5832,6 +5852,8 @@ class Lockstep:
             while run in f.exact:
                 self.relay.lput(self.src, run, f.exact[run])
                 run += 1
+            if f.ended is not None:
+                self.relay.lend(self.src, f.ended)
 
     def _local_tell(self, resend=False):
         """Host: the stretch's console learns how far it may play (ours at once, a seat's by D_LS_LOCAL), and the
@@ -5888,22 +5910,24 @@ class Lockstep:
         while run is not None and run in f.exact and len(pads) < 64:
             pads.append(f.exact[run])
             run += 1
-        self.turn_sent = f.turn
+        self.turn_sent, self.ended_sent = f.turn, f.ended
         t = f.turn or (0xFFFFFFFF, 0)
-        self.L._send(D_LS_ACT, struct.pack(">IBIBIB", self.sid, self.src, t[0], t[1], self.loc_need or 0, len(pads)) +
-                     ls_row(pads, self.width), p)
+        self.L._send(D_LS_ACT, struct.pack(">IBIBIBI", self.sid, self.src, t[0], t[1], self.loc_need or 0, len(pads),
+                                           0xFFFFFFFF if f.ended is None else f.ended) + ls_row(pads, self.width), p)
 
     def _on_act(self, p, body):
-        if not self.host or len(body) < 15 or self.relay is None:
+        if not self.host or len(body) < 19 or self.relay is None:
             return
-        sid, src, trun, mask, first, n = struct.unpack(">IBIBIB", body[:15])
-        if sid != self.sid or self.recv.get(p.hid) != src or len(body) < 15 + n * self.width:
+        sid, src, trun, mask, first, n, ended = struct.unpack(">IBIBIBI", body[:19])
+        if sid != self.sid or self.recv.get(p.hid) != src or len(body) < 19 + n * self.width:
             return
         if trun != 0xFFFFFFFF and trun >= self.turns.get(src, (-1, 0))[0]:
             self.turns[src] = (trun, mask)
         w = self.width
         for i in range(n):
-            self.relay.lput(src, first + i, int.from_bytes(body[15 + i * w:15 + (i + 1) * w], "big"))
+            self.relay.lput(src, first + i, int.from_bytes(body[19 + i * w:19 + (i + 1) * w], "big"))
+        if ended != 0xFFFFFFFF:
+            self.relay.lend(src, ended)
         l = self.relay.loc
         if n and (l is None or l["src"] != src) and p.sess:   # it missed the word that its stretch is over
             self.L._send(D_LS_LOCAL, struct.pack(">IBBIII", self.sid, src, 0, 0, 0, self.relay.next), p)
