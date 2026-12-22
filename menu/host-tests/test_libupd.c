@@ -32,7 +32,8 @@ extern uint32_t om_lu_deadline;
 static uint32_t clock_frames(void) { return 1000u; }
 extern int fake_c_stat, fake_paths, fake_c_opendir, fake_c_write, fake_c_open, fake_mut_n, fake_mut_cut;
 void fake_reboot(void);
-static uint8_t gdb[300000], art[140000], lib[220000] __attribute__((aligned(4))), vrt[16384];
+/* lib: the console's size (main.c OM_LIBBUF), not a rounder one: the large cases have the room the Saturn has */
+static uint8_t gdb[300000], art[140000], lib[208u * 1024u] __attribute__((aligned(4))), vrt[16384];
 static om_scan_work work;
 static char root[] = "/tmp/omsat_libupd_XXXXXX";
 static om_card c;
@@ -476,6 +477,35 @@ static void letters(const om_card_bufs *b)
     CHECK(boots <= 27);
     om_lu_now = NULL;
     rm("aether/LIBCHK.BIN");
+}
+
+/* 2026-12-22: USEREDIT.INI is on the card and does not read at an update (games added, the index kept): the user's sets
+ * are not known, so the new list is shown and LIBRARY.IDX is left as it is (saved, it would have the new games with no
+ * sets and keys of the user's, and the next start-up would take that index as right); the start-up that reads it saves */
+static void update_no_useredit(const om_card_bufs *b)
+{
+    char p[700];
+    snprintf(p, sizeof p, "%s/aether/USEREDIT.INI", root);
+    card(U1_DIRS, U1_SYS);
+    put("aether/USEREDIT.INI", U1_UE, (uint32_t)strlen(U1_UE));
+    put("aether/LIBRARY.IDX", U1_CM, sizeof U1_CM);
+    CHECK_INT(boot(b), OM_OK);
+    CHECK_INT(c.lib_source, OM_LIB_FROM_IDX);
+    card(U2_DIRS, U2_SYS);
+    rm("aether/USEREDIT.INI");
+    mkdir(p, 0755);                                           /* a folder of that name: there, and no file to read */
+    CHECK_INT(boot(b), OM_OK);
+    CHECK_INT(om_lu_last.fallback, 0);                        /* the update, not a whole scan */
+    CHECK_INT(om_lu_last.scanned, 2);                         /* the new games are in the list shown */
+    CHECK_INT(om_lu_last.wrote, 0);
+    CHECK(same_file("aether/LIBRARY.IDX", U1_CM, sizeof U1_CM));
+    rmdir(p);
+    put("aether/USEREDIT.INI", U1_UE, (uint32_t)strlen(U1_UE));
+    CHECK_INT(boot(b), OM_OK);                                /* it reads again: the index with the user's sets, saved */
+    CHECK_INT(om_lu_last.wrote, 1);
+    CHECK(same_file("aether/LIBRARY.IDX", U2_CM, sizeof U2_CM));
+    rm("aether/USEREDIT.INI");
+    printf("test_libupd: an update with USEREDIT.INI unreadable: shown, not saved; saved once it reads\n");
 }
 
 static const char *s_extra;                 /* one more titled game for set_titles, as a card builder could list it */
@@ -978,6 +1008,7 @@ int main(void)
     sweep(&b);
     big_card(&b);
     letters(&b);
+    update_no_useredit(&b);
     whole_scan(&b);
     many_added(&b);
     return th_done("test_libupd");
