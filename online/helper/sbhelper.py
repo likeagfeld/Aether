@@ -347,6 +347,9 @@ def ls_margin(fps):
 LS_RATE_FPS = (15.0, 60.0)     # a step rate is within these (Burning Rangers' ~17 runs a second counts at 17)
 LS_RATE_SNAP = 0.08            # a runs/s this near 60, 30 or 20 is that rate
 LS_RATE_NEAR = 0.15            # two seconds this near agree; a rate held moves only to one further off than this
+LS_RATE_BIG = 1.4              # a change this many times over (60/30, 30/20) moves after two seconds that agree ...
+LS_RATE_HOLD = 10              # ... any other once this many seconds in a row have read off to one side, to their mean
+LS_RATE_CLEAN_S = 0.25         # a second is read from its runs with no wait or pause, when they cover this much of it
 
 
 def ls_step_rate(fps):
@@ -362,6 +365,10 @@ def ls_step_rate(fps):
 
 def ls_rate_near(a, b):
     return abs(a - b) <= LS_RATE_NEAR * max(a, b)
+
+
+def ls_rate_big(a, b):
+    return max(a, b) >= LS_RATE_BIG * min(a, b) - 1e-9
 
 
 def ls_rate_up(fps):
@@ -3900,6 +3907,10 @@ class LsFeed:
         self.rate = 60.0                # the game's step rate (ls_step_rate of fps, once two seconds agree)
         self.rate_seen, self.rate_slow = None, False    # the last second's; a wait or a pause in this one
         self.run_t = None               # when its last new run came
+        self.run_waited = False         # it has waited since
+        self.clean_runs, self.clean_s = 0, 0.0      # this second's runs with no wait or pause in them, and their time
+        self.rate_off = []              # (runs, s) of each second in a row read off to one side of the rate held
+        self.rate_next = 0.0            # the much faster screen's rate the last second may be part of (0: none)
         self.ask = None                 # the last wait's ask as a time (s): the host counts it in runs at its rate
         self.nak_bad = 0                # its rx error count at the last go-back
 
@@ -3948,6 +3959,8 @@ class LsFeed:
                 self.keepalive = True
                 self.load_t = now               # an old run: the hook keeps the line alive through a load
             self.rate_slow = self.rate_slow or bool(info & LS_STALL)
+            if r < self.run or r == self.run and info & LS_STALL:
+                self.run_waited = True
             if info & LS_STALL and r >= self.run and self.waiting is None:
                 self.waiting = r
             if r <= self.run:
@@ -3971,9 +3984,13 @@ class LsFeed:
                 out += [(q + self.delay, self.pad) for q in range(self.run + 1, r)]
                 for q in range(self.run + 1, r):
                     self._pad_in(q + self.delay, now)
-            self.run, self.pad = r, pad
+            new, self.run, self.pad = r - self.run, r, pad
             self.rate_slow = self.rate_slow or (self.run_t is not None and
                                                 now - self.run_t > 1.0 / LS_LOAD_FPS + LS_LOAD_S)
+            if self.run_t is not None and not self.run_waited and \
+                    now - self.run_t <= new / LS_LOAD_FPS + LS_LOAD_S:
+                self.clean_runs, self.clean_s = self.clean_runs + new, self.clean_s + now - self.run_t
+            self.run_waited = bool(info & LS_STALL)
             self.run_t = now
             if now - self.fps_mark[0] >= 1.0:
                 self.fps = (r - self.fps_mark[1]) / (now - self.fps_mark[0])
@@ -4000,20 +4017,50 @@ class LsFeed:
         return out
 
     def _rate_in(self):
-        """A second's runs/s is in. The step rate follows it once two seconds in a row agree, and never down on a
-        second our Saturn waited or paused in (a wait and a load read slow)."""
+        """A second's runs/s is in. A step rate LS_RATE_BIG off the one held is taken once two seconds in a row agree,
+        and never down on a second our Saturn waited or paused in; any other goes through _rate_drift."""
         c = ls_step_rate(self.fps)
-        if self.rate_slow and c > self.rate:
-            c = ls_rate_up(self.fps)        # a faster second that held a wait read low: the next of 60, 30, 20 up
-        ok, self.rate_slow = c > self.rate or not self.rate_slow, False
-        seen = self.rate_seen
+        waited, x, off = self.rate_slow, self.fps, None
+        clean = self.clean_runs / self.clean_s if self.clean_s >= LS_RATE_CLEAN_S else 0.0
+        if clean:
+            off = (self.clean_runs, self.clean_s)
+            if waited and c > self.rate:
+                x, c = clean, ls_step_rate(clean)
+            self.clean_runs, self.clean_s = 0, 0.0
+        else:                               # too few: kept for the next second
+            # as it read; a waited second is at least that: it counts only if faster, and as the next of 60, 30, 20 up
+            # when that is a much faster screen
+            if not waited or c > self.rate and not ls_rate_near(c, self.rate):
+                off = (self.fps, 1.0)
+            if waited and c > self.rate:
+                c = x = ls_rate_up(self.fps)
+        ok, self.rate_slow = c > self.rate or not waited, False
+        seen, self.rate_seen = self.rate_seen, c if ok else None
+        big = ls_rate_big(min(max(x, LS_RATE_FPS[0]), LS_RATE_FPS[1]), self.rate)     # (as read: 15 to 21 is, to 20 is not)
+        up = ls_rate_up(x)
+        self.rate_next = up if x > self.rate and not ls_rate_near(x, self.rate) and ls_rate_big(up, self.rate) else 0.0
         # two seconds agree when near each other, or when both read faster than the rate held (the first of a faster
         # screen's seconds is part the slower one's)
         agree = seen is not None and (ls_rate_near(c, seen) or
                                       min(c, seen) > self.rate and not ls_rate_near(seen, self.rate))
-        if ok and agree and not ls_rate_near(c, self.rate):
-            self.rate = c
-        self.rate_seen = c if ok else None
+        if ok and agree and big:
+            self.rate, self.rate_off = c, []
+        elif off:
+            self._rate_drift(*off)
+
+    def _rate_drift(self, runs, secs):
+        """LS_RATE_HOLD seconds in a row off to one side of the rate held move it to their mean; one near it starts
+        the count again, one that says nothing is not counted."""
+        x = min(max(runs / secs, LS_RATE_FPS[0]), LS_RATE_FPS[1])
+        if ls_rate_near(x, self.rate):
+            self.rate_off = []
+            return
+        if self.rate_off and (x > self.rate) != (self.rate_off[0][0] / self.rate_off[0][1] > self.rate):
+            self.rate_off = []
+        self.rate_off.append((runs, secs))
+        if len(self.rate_off) >= LS_RATE_HOLD:
+            mean = sum(n for n, _ in self.rate_off) / sum(t for _, t in self.rate_off)
+            self.rate, self.rate_off = min(max(mean, LS_RATE_FPS[0]), LS_RATE_FPS[1]), []
 
     def _lead_sample(self, r, lead, now):
         """A4: the hook held bundle r + lo - 1 at run r's step and sent this packet right after, so its arrival less
@@ -6092,7 +6139,8 @@ class Lockstep:
 
     def _hold_time(self, cap, consoles, links):
         """Host: the delay is held as a time. When the step rate changes (a 60/s menu to a 30/s event) it becomes that
-        time in runs at the new rate, at one frame on every console; the asks and LEAD move the time between. Onto a
+        time in runs at the new rate, at one frame on every console; the asks and LEAD move the time between, and a
+        change that leaves the count as it is touches neither it nor their evidence. Onto a
         faster screen it is no more than the consoles' asks there (a raise before the rate was seen counted slow runs)."""
         r = self.relay
         rate, have = self._step_rate(), r.delay_now()
@@ -6104,18 +6152,17 @@ class Lockstep:
             if rate > rate0 and all(links[s].get("ask") is not None for s in consoles):
                 want = min(want, max(self._need(links[s]) for s in consoles))
             want = min(max(want, LS_DELAY_MIN), max(cap, LS_DELAY_MIN))
-            log.info("lockstep %08X: %.0f runs/s -> %.0f: input delay %d -> %d frames at frame %d (%.0f ms)", self.sid,
-                     rate0, rate, have, want, r.next, want * 1000.0 / rate)
             if want != have:
+                log.info("lockstep %08X: %.1f runs/s -> %.1f: input delay %d -> %d frames at frame %d (%.0f ms)", self.sid,
+                         rate0, rate, have, want, r.next, want * 1000.0 / rate)
                 r.add_delay(want - have)
                 if want < have:
                     r.changed = r.next
-            self.need_hist.clear()
-            self.lowered = None
-            if self.fixed is not None:
-                self.fixed = want
-            if want != int(math.ceil(secs * rate - 1e-9)):
-                secs = want / rate
+                self.need_hist.clear()
+                self.lowered = None
+                if self.fixed is not None:
+                    self.fixed = want
+            secs = min(secs, want / rate)   # less only when the asks or the cap held it: rounding up is no more time
             have = want
         self.delay_time = (rate, have, secs)
 
@@ -6202,9 +6249,9 @@ class Lockstep:
         # needed raise
         asking = fresh
         # a wait in a second that read faster than the rate held: a faster screen has likely begun, and waits for no
-        # second second
+        # second second (LsFeed.rate_next: not one a little faster, which may be the game's drift)
         fps = getattr(self.feed, "fps", 0.0)
-        up = max(rate, ls_rate_up(fps)) if fps > rate * (1 + LS_RATE_SNAP) else rate
+        up = max(rate, getattr(self.feed, "rate_next", 0.0)) if fps > rate * (1 + LS_RATE_SNAP) else rate
         want = min(max([self._need(links[s], True, up) for s in asking] +
                        [self._need(links[s], False, up) for s in quick if asking is fresh] or [0]), cap)
         asks = lambda: ", ".join("%s %d" % (self._src_name(s), self._need(links[s])) for s in consoles)

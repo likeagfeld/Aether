@@ -3,7 +3,9 @@
 /usr/bin/python3 -m unittest -v test_delay_live"""
 
 import json
+import math
 import os
+import random
 import shutil
 import subprocess
 import sys
@@ -12,7 +14,9 @@ import types
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import delay_trace  # noqa: E402
 import test_web  # noqa: E402
+import trace_92fc9ed5  # noqa: E402
 
 sb = test_web.sb
 BM = test_web.BM
@@ -389,6 +393,181 @@ class Pause(unittest.TestCase):
             g.f.feed(sb.ls_up(g.run - 1, 0, sb.LS_STALL, 2, v2=True, lead=2))
             g.play(40, 40, 2)
         self.assertEqual(set(g.rates), {60.0})
+
+
+def clumped(rates, seed):
+    """Rows for delay_trace: waits come in clumps, 30% of runs over all, so some seconds have none."""
+    rnd, waits, w = random.Random(seed), [], 0.0
+    while len(waits) < len(rates):
+        w = 0.0 if w else 0.75
+        waits += [w] * (rnd.randint(1, 3) if w else rnd.randint(2, 4))
+    return list(zip(rates, waits))
+
+
+def drift(seed, secs=250):
+    """15 to 20 runs a second by scene: each holds 3 to 12 s, its seconds within 0.7 of it."""
+    rnd, out = random.Random(seed), []
+    while len(out) < secs:
+        v = rnd.uniform(15, 20)
+        out += [min(max(v + rnd.uniform(-0.7, 0.7), 15.0), 20.0) for _ in range(rnd.randint(3, 12))]
+    return out[:secs]
+
+
+class Drift(unittest.TestCase):
+    """A game whose step rate drifts with its scenes: real packets into LsFeed, the host's own delay (delay_trace)."""
+
+    def play(self, rows, seed=1, delay=6, net=0.100):
+        return delay_trace.Console(sb, delay, net, seed).play(rows)
+
+    def settled(self, rate, waits=0.0, secs=25):
+        """At `rate` for a while, off the 60 a second a session starts at; the index of the next second."""
+        return self.play([(rate, 0.0)] * 5 + [(rate, waits)] * (secs - 5))
+
+    def moved(self, c, rows):
+        """(seconds from now to the first change of rate held, the rate) as these rows play, or None."""
+        t, n = c.t, len(c.rates)
+        c.play(rows)
+        return None if len(c.rates) == n else (c.rates[n][0] - t, c.rates[n][2])
+
+    def test_a_drift_between_15_and_20_with_waits_makes_few_delay_changes(self):
+        for seed in range(4):
+            for name, rows in (("clumps", clumped(drift(seed), seed)), ("spread", [(x, 0.3) for x in drift(seed)])):
+                c = self.play(rows, seed)
+                self.assertGreater(c.waits, 0.2 * c.run)
+                self.assertLessEqual(len(c.changes), 5, (seed, name, c.changes))
+                self.assertLessEqual(c.seconds[-1][2], 20.0, (seed, name))      # not left at the start's 60
+
+    def test_a_slow_sine_and_a_random_walk_between_15_and_20(self):
+        rnd, v, walk = random.Random(3), 17.5, []
+        for _ in range(250):
+            v = min(max(v + rnd.uniform(-0.8, 0.8), 15.0), 20.0)
+            walk.append(v)
+        sine = [17.5 + 2.5 * math.sin(2 * math.pi * k / 120.0) for k in range(250)]
+        for name, rates, most in (("sine", sine, 7), ("walk", walk, 5)):
+            c = self.play(clumped(rates, 5), 5)
+            self.assertLessEqual(len(c.changes), most, (name, c.changes))
+            for (t0, _, _), (t1, _, _) in zip(c.rates, c.rates[1:]):
+                self.assertGreater(t1 - t0, 9.9, name)
+
+    def test_60_to_30_to_17_to_60_is_followed_in_about_two_seconds(self):
+        for waits in (0.0, 0.05):
+            c = self.play([(60, waits)] * 15)
+            for rate, w in ((30, 0.0), (17, 0.0), (60, waits)):
+                t, to = self.moved(c, [(rate, w)] * 15)
+                self.assertLessEqual(t, 3.4, rate)
+                self.assertAlmostEqual(to, rate, delta=0.01)
+
+    def test_a_lasting_small_change_is_followed_in_10_to_12_s_to_its_mean_either_way_waits_or_not(self):
+        for a, b in ((20, 15), (15, 20), (17, 21.5), (30, 24)):
+            for waits, most in ((0.0, 12.3), (0.3, 12.3), (0.6, 20.0)):
+                c = self.settled(a, waits)
+                self.assertAlmostEqual(c.f.rate, a, delta=0.35)
+                t, to = self.moved(c, [(b, waits)] * 20)
+                self.assertTrue(9.5 < t < most, (a, b, waits, t))
+                self.assertAlmostEqual(to, b, delta=0.4, msg=str((a, b, waits)))
+
+    def test_a_small_change_that_goes_back_within_10_s_moves_nothing(self):
+        c = self.settled(20)
+        self.assertIsNone(self.moved(c, ([(15.5, 0.2)] * 8 + [(19.5, 0.2)] * 2) * 6))
+
+    def test_a_rate_at_each_boundary(self):
+        near, big = 1 - sb.LS_RATE_NEAR, sb.LS_RATE_BIG
+        for a, b, took in ((20, 20 * near + 0.05, None), (20, 20 * near - 0.05, 10), (15, 15 / near - 0.05, None),
+                           (15, 15 / near + 0.05, 10), (15, 15 * big - 0.05, 10), (15, 15 * big + 0.05, 2),
+                           (26.5, 26.5 / big + 0.05, 10), (26.5, 26.5 / big - 0.05, 2), (20, 14.0, 10)):
+            c = self.settled(a)
+            self.assertAlmostEqual(c.f.rate, a, delta=0.01)
+            got = self.moved(c, [(b, 0.0)] * 14)
+            if took is None:
+                self.assertIsNone(got, (a, b))
+            else:
+                self.assertTrue((1.0 if took == 2 else 9.5) < got[0] < took + 2.3, (a, b, got))
+        for b in (20 * near, 15 / near, 15 * big, 20 * (1 + sb.LS_RATE_SNAP), 20 * (1 - sb.LS_RATE_SNAP)):
+            c = self.play(clumped([b] * 250, 2))        # sitting on one, waits or not
+            self.assertLessEqual(len(c.rates), 2, (b, c.rates))
+            self.assertLessEqual(len(c.changes), 5, (b, c.changes))
+
+    def test_pauses_and_waits_never_lower_the_rate_however_long_they_go_on(self):
+        c = self.play([(60, 0.0)] * 5)
+        c.play([(60, 0.1, 0.3), (60, 0.0, 1.5), (60, 0.4), (60, 0.0, 3.0)] * 10)
+        self.assertEqual((c.rates, c.f.rate), ([], 60.0))
+        c = self.play([(60, 0.0)] * 5 + [(60, 0.0, 0.5)] * 30)     # half a second lost in each: 40 a second read
+        self.assertEqual((c.rates, c.f.rate), ([], 60.0))
+        c = self.settled(20)
+        c.play([(20, 0.5), (20, 0.2, 0.4)] * 15 + [(20, 1.0)] * 15)
+        self.assertGreaterEqual(c.f.rate, 19.6)
+        self.assertEqual(len(c.rates), 1)
+
+    def test_a_60_screen_with_a_wait_every_second_still_gives_way_to_a_slower_game(self):
+        c = self.play([(60, 0.0)] * 5)
+        t, to = self.moved(c, [(17, 0.3)] * 20)
+        self.assertLess(t, 13.0)
+        self.assertAlmostEqual(to, 17, delta=1.5)
+
+    def test_session_92fc9ed5(self):
+        rows = trace_92fc9ed5.seconds()
+        logged = [t for t, _, _ in trace_92fc9ed5.conversions()]
+        self.assertEqual(len(logged), 13)
+        for seed in range(6):
+            c = self.play([(20, 0.0)] * 4, seed, 4, 0.030)
+            t0, n = c.t, len(c.rates)
+            c.play(rows)
+            self.assertLessEqual(len(c.rates) - n, 5, (seed, c.rates))
+            self.assertLessEqual(len(c.driven()), 4, (seed, c.changes))
+            for t in (117.2, 185.9):    # 15:13:45 and 15:14:53: 4 -> 3 there, and put back by the waits after
+                self.assertGreaterEqual(min(s[3] for s in c.seconds if t - 4 < s[0] - t0 < t + 12), 4, (seed, t))
+
+    def test_an_ask_in_a_second_a_little_faster_is_sized_at_the_rate_held(self):
+        t = [0.0]
+        f = sb.LsFeed(0, 2, 6, lambda: t[0], 2)
+        for held, fps, clean, up in ((15.0, 19.0, 0, 0.0), (15.0, 19.0, 12, 0.0), (20.0, 23.0, 12, 0.0),
+                                     (20.0, 24.0, 0, 30.0), (30.0, 32.0, 0, 0.0), (30.0, 34.0, 0, 60.0), (30.0, 45.0, 0, 60.0),
+                                     (17.0, 24.0, 12, 30.0), (60.0, 60.0, 0, 0.0)):
+            f.rate, f.rate_seen, f.rate_off, f.fps, f.rate_slow = held, None, [], fps, True
+            f.clean_runs, f.clean_s = clean, clean / fps
+            f._rate_in()
+            self.assertEqual((f.rate, f.rate_next), (held, up), (held, fps, clean))
+        ls, r = self.host(15.0, 4, 4 / 15.0)            # ... and the host does not raise 4 to 5 for it (20 a second)
+        ls.feed.fps, ls.feed.rate_next = 19.0, 0.0
+        ls.links_of = {s: dict(DelayAsTime().link(4, 1), ask=0.190) for s in (0, 1)}
+        ls._adapt_delay()
+        self.assertEqual(r.delay_now(), 4)
+
+    def host(self, rate, delay, secs):
+        d = DelayAsTime()
+        ls, r = d.host(rate, delay)
+        ls.src, ls.delay_time = None, (rate, delay, secs)
+        ls.links_of = {0: d.link(), 1: d.link()}
+        return ls, r
+
+    def test_a_change_of_rate_that_keeps_the_count_keeps_the_evidence_and_the_time(self):
+        ls, r = self.host(20.0, 4, 0.2)
+        r.next = 500
+        hist = ls.need_hist = {0: sb.collections.deque([(450, 4, 3)]), 1: sb.collections.deque()}
+        want = {s: list(h) for s, h in hist.items()}
+        ls.lowered, r.changed = (480, 1), 480
+        for rate in (17.0, 15.5, 19.0, 15.1, 18.0, 16.0) * 20:
+            ls.feed.rate = rate
+            ls._hold_time(30, [0, 1], ls.links_of)
+            self.assertEqual((r.delay_now(), r.changed, ls.lowered), (4, 480, (480, 1)))
+            self.assertEqual({s: list(h) for s, h in ls.need_hist.items()}, want)
+        self.assertAlmostEqual(ls.delay_time[2], 0.2)
+        ls.feed.rate = 60.0
+        ls._hold_time(30, [0, 1], ls.links_of)          # 200 ms still, not 4 runs of the last rate
+        self.assertEqual((r.delay_now(), ls.lowered, dict(ls.need_hist)), (12, None, {}))
+
+    def test_the_least_delay_on_a_slow_screen_is_no_more_time_on_a_fast_one(self):
+        ls, r = self.host(30.0, 2, 2 / 30.0)            # 67 ms: 2 runs at 30, and 2, the least, at 15
+        for rate, n in ((15.0, 2), (30.0, 2), (15.0, 2), (60.0, 4)):
+            ls.feed.rate = rate
+            ls._hold_time(30, [0, 1], ls.links_of)
+            self.assertEqual(r.delay_now(), n, rate)
+
+    def test_a_trace_file_is_read_a_second_a_line(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".txt") as fh:
+            fh.write("# runs/s waited pause\n17.2 0.31\n15,0,3\n\n20\n")
+            fh.flush()
+            self.assertEqual(delay_trace.read_trace(fh.name), [(17.2, 0.31, 0.0), (15.0, 0.0, 3.0), (20.0, 0.0, 0.0)])
 
 
 class Carried(unittest.TestCase):
