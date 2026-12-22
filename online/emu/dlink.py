@@ -18,7 +18,8 @@ a Satiator image boot drops the Saturn's call, while the far end holds the dead 
 off (SMPC NETLINKOFF 0x0B, seen with a rig/smpccore.sh core in SIM_CORE), DTR low under &D2 (the power-on default; our
 init sets &D0), or +++ with 1 s guard times then ATH; and a UART divisor changed mid-call garbles every byte. The far end
 notices such a hang-up after --hangup-notice seconds.
---line BPS,MS: the call as a modem pair (emu/modemline.py): LAPM frames of what each modem holds when its side of the
+--line BPS,MS[,ERR,SEED]: the call as a modem pair (emu/modemline.py; ERR: the percentage of frames that arrive
+damaged and are sent again, drawn from SEED): LAPM frames of what each modem holds when its side of the
 line goes idle, at BPS, then MS one way. A real NetLink behind the DreamPi fits 60 ms one way at most (14400,60): its
 measured 106-129 ms round trips include the DreamPi's and the helper's time, so 60 ms is an upper bound, not a match.
 The Saturn's modem then hands each byte to the UART one character after the last at the UART's own divisor (14400: 1440
@@ -409,10 +410,11 @@ class Rig:
             if a.drop_on_boot is not None else None
         self.line = None
         if a.line:
-            bps, _, ms = a.line.partition(",")
-            self.line = ModemLine(float(bps), float(ms or 0) / 1000.0)
-            self.say("line: %s bps, %s ms one way, LAPM frames of up to %d B + %d" % (
-                bps, ms or 0, ModemLine.N401, ModemLine.H))
+            bps, ms, err, seed = (a.line.split(",") + ["0", "0", "1"])[:4] if "," in a.line else (a.line, "0", "0", "1")
+            self.line = ModemLine(float(bps), float(ms or 0) / 1000.0, float(err) / 100.0, int(seed))
+            self.say("line: %s bps, %s ms one way, LAPM frames of up to %d B + %d%s" % (
+                bps, ms or 0, ModemLine.N401, ModemLine.H,
+                ", %s%% of frames sent again (seed %s)" % (err, seed) if float(err) else ""))
             if self.hold:
                 self.line.hold["down"] = self.ring
                 self.wire.full = self.path_full
@@ -685,9 +687,11 @@ class Rig:
                 sys.exit(0)
             elif "line" in req:
                 if self.line:
-                    bps, _, ms = str(req["line"]).partition(",")
+                    bps, ms, err = (str(req["line"]).split(",") + ["0", ""])[:3]
                     with self.line.lock:
                         self.line.bps, self.line.owd = float(bps), float(ms or 0) / 1000.0
+                        if err:
+                            self.line.err = float(err) / 100.0
                     self.say("line: now %s bps, %s ms one way" % (bps, ms or 0))
                 box.update(line=bool(self.line))
                 done.set()

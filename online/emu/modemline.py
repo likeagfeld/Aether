@@ -11,6 +11,7 @@ and the sender is slowed. Nothing is dropped. "drop" is the old model: no flow c
 
 import collections
 import os
+import random
 import re
 import threading
 
@@ -35,11 +36,15 @@ class ModemLine:
     the modem holds when the line goes idle (up to N401 bytes, H bytes of HDLC each), at BPS, then OWD one way.
     hold[d]: the receiving modem's ring in bytes (None: unbounded, the old line); a frame goes only while the ring has
     room for it beside what is in the air, what is delivered but not taken, and ext[d] (what the receiving modem
-    still holds after a take; the consumer sets it)."""
+    still holds after a take; the consumer sets it).
+    err, seed: that share of frames arrives damaged, by a seeded draw. An error-correcting line loses no byte: the
+    frame is sent again once the far modem has refused it (a round trip and the frame's time later), and what follows
+    waits behind it, in order. So a bad line shows as late bytes, in bursts."""
     N401, H = 128, 7
 
-    def __init__(self, bps, owd):
+    def __init__(self, bps, owd, err=0.0, seed=1):
         self.bps, self.owd = bps, owd
+        self.err, self.rng, self.again = err, random.Random(seed), {"up": 0, "down": 0}
         self.lock = threading.Lock()
         self.dirs = {"up": self._dir(), "down": self._dir()}
         self.sent = {"up": [0, 0], "down": [0, 0]}      # bytes, frames
@@ -96,8 +101,14 @@ class ModemLine:
                 while d["buf"] and n < most and d["buf"][0][0] <= start:
                     frame.append(d["buf"].popleft()[1])
                     n += 1
-                d["busy"] = start + (n + self.H) * 8.0 / self.bps
-                d["air"].append((d["busy"] + self.owd, bytes(frame)))
+                took = (n + self.H) * 8.0 / self.bps
+                d["busy"] = start + took
+                at = d["busy"] + self.owd
+                if self.err and self.rng.random() < self.err:
+                    at += 2 * self.owd + took
+                    d["busy"] += took
+                    self.again[name] += 1
+                d["air"].append((at, bytes(frame)))     # taken from the head only: what follows a late frame waits
                 self.sent[name][0] += n
                 self.sent[name][1] += 1
 
