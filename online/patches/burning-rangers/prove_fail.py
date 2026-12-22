@@ -320,7 +320,7 @@ SOURCE_MUTATIONS = [   # (test_br.Source case, old text in hook.c, new text)
      "    {0x06060B8C, 0x0600026C, (unsigned long)&exit_vec},\n", ""),
     ("test_every_game_exit_is_a_leave_in_a_session", "{\n    ls_sysres();\n}", "{\n    LS_JSR(0x0600026C);\n}"),
     ("test_the_lite_path_sets_the_320_clock_first", "0x06000320))(0)", "0x06000320))(1)"),
-    ("test_the_attract_is_held_in_a_session", "        if (S.armed)\n            hold_attract();\n", ""),
+    ("test_the_attract_is_held_in_a_session", "            hold_attract();\n", ""),
     ("test_a_leave_puts_aethers_stub_back_for_the_guard", "#define LS_GUARD_PREP() igr_put()",
      "#define LS_GUARD_PREP() (void)0"),
     ("test_a_leave_puts_aethers_stub_back_for_the_guard",
@@ -344,10 +344,35 @@ NEAR_MUTATIONS = (  # (test_br case, the index of mkbr.NEAR's word, None: back t
     [("Table.test_a_vertex_near_the_camera_is_clamped_not_dropped", i, None) for i in range(14)] +
     [("Retail.test_the_near_clamp_depths", i, 0) for i in (0, 5, 7, 12)])
 SOURCE_MUTATIONS += [
+    ("Save.test_the_switchboard_stages_the_online_save", "#define SAVE_FROM     0x060FE000", "#define SAVE_FROM     0x060FD000"),
     ("test_the_frame_waits_tail_runs_before_the_step", "  mov.b r0,@(35,gbr)\\n", ""),
-    ("test_the_frame_waits_tail_runs_before_the_step", "            step();\n        if (S.armed)\n",
-     "            ;\n        if (S.armed)\n"),
+    ("test_the_frame_waits_tail_runs_before_the_step", "            step();\n        if (S.armed) {\n",
+     "            ;\n        if (S.armed) {\n"),
     ("test_the_frame_waits_tail_runs_before_the_step", "#define LS_WAIT_SPIN() (G8(0x22) = 0)\n", ""),
+    ("test_either_player_works_a_switch_and_a_console",
+     "    {0x0603BDE0, 0x0603C192, (unsigned long)box_either},", ""),
+    ("test_either_player_works_a_switch_and_a_console",
+     "    {0x0603BBE8, 0x0603C192, (unsigned long)box_either},", ""),
+    ("test_either_player_works_a_switch_and_a_console", "    {0x0603AD76, 0x6222, 0x6C93},\n", ""),
+    ("test_either_player_works_a_switch_and_a_console", "words = s == 1 && two && con_dist(obj, p2) < 64 * 64;",
+     "words = 0;"),
+    ("test_either_player_works_a_switch_and_a_console", "    {0x0603B208, 0x0603B070, (unsigned long)con_entry},\n",
+     ""),
+    ("test_either_player_works_a_switch_and_a_console", "    swap = s != 1 && two && con_p2 == obj;", "    swap = 0;"),
+    ("test_either_player_works_a_switch_and_a_console", "if (two && ((s == 1 && *st == 0) || s == 10))",
+     "if (two && s == 10)"),
+    ("test_either_player_works_a_switch_and_a_console", "    {0x0603AD12, 0x6222, 0x0009},", ""),
+    ("test_either_player_works_a_switch_and_a_console", "con_dist(obj, p2) < con_dist(obj, p1) ? obj : 0;",
+     "con_dist(obj, p2) > con_dist(obj, p1) ? obj : 0;"),
+    ("test_a_session_skips_the_boot_intro_on_every_console", "    {0x060784AE, 0xE70F, 0xE703},", ""),
+    ("test_round_13s_debris_bursts_alike_on_every_console", "{0x0607C35E, 0x7708, 0xE77F}, ", ""),
+    ("test_round_13s_debris_bursts_alike_on_every_console", "            hold_debris();\n", ""),
+    ("Retail.test_the_hook_fits_its_home", '#define POOL_CAP "0x060CFBE8"', '#define POOL_CAP "0x060CFFE8"'),
+    ("Retail.test_the_hook_fits_its_home", 'unsigned int igr_h[BR_IGR_LONGS - IGR_T - IGR_M] __attribute__((section(".hbss")));',
+     'unsigned int igr_h[BR_IGR_LONGS - IGR_T - IGR_M];'),
+    ("test_a_session_skips_the_boot_intro_on_every_console",
+     "        if (!S.armed && OVL_TTL)\n            (void)apply16(boot16, 1, 1);",
+     "        if (S.armed && OVL_TTL)\n            (void)apply16(boot16, 1, 1);"),
 ]
 LD_MUTATIONS = [   # (test_br.Source case, old text in hook.ld, new text)
     ("test_a_mission_end_keeps_the_hooks_low_ram", "_keep = .; *(.rodata.sess16)",
@@ -374,6 +399,14 @@ IGR_MUTATIONS = [   # (test_br_igr.Igr case, old text in br_igr.h, new text)
     ("test_the_parts_go_back_in_order_whatever_their_sizes", "            *home++ = pt[k].p[i];",
      "            *home++ = pt[0].p[i];"),
     ("test_no_copy_kept_puts_nothing_back", "    unsigned int i, k, s = 0;", "    unsigned int i, k, s = BR_IGR_SEAL;"),
+]
+SAVE_MUTATIONS = [   # (test_br.Save case, "mkonline": old text in tools/mkonline.py, new | "mkbr": attribute, value)
+    ("test_the_switchboard_stages_the_online_save", "mkonline", '"BRANGERS_ON:060FE000:740"', '"B_RANGERS__:060FE000:740"'),
+    ("test_the_switchboard_stages_the_online_save", "mkonline", '"BRANGERS_ON:060FE000:740"', '"BRANGERS_ON:060FD000:740"'),
+    ("test_the_switchboard_stages_the_online_save", "mkonline", '"BRANGERS_ON:060FE000:740"', '"BRANGERS_ON:060FE000:76C"'),
+    ("test_the_online_save_has_its_own_name", "mkbr", "SAVE_NAME", b"B_RANGERS__"),
+    ("test_the_online_save_has_its_own_name", "mkbr", "SAVE_NAME", b""),
+    ("test_the_online_save_has_its_own_name", "mkbr", "SAVE_NAME_AT", 0x060560EE),
 ]
 
 
@@ -466,9 +499,24 @@ def main():
         if r.wasSuccessful():
             survived.append((name, old, new))
     ti.SRC = None
+    mk = (HERE.parent.parent / "tools" / "mkonline.py").read_text().replace("\r\n", "\n")
+    for name, kind, old, new in SAVE_MUTATIONS:
+        if kind == "mkonline":
+            assert mk.count(old) == 1, (name, old)
+            t.MKONLINE_SRC = mk.replace(old, new)
+        else:
+            keep = getattr(t.mkbr, old)
+            setattr(t.mkbr, old, new)
+        r = unittest.TextTestRunner(stream=null, verbosity=0).run(loader.loadTestsFromName("test_br.Save." + name))
+        if kind == "mkonline":
+            t.MKONLINE_SRC = None
+        else:
+            setattr(t.mkbr, old, keep)
+        if r.wasSuccessful():
+            survived.append((name, old, new))
     survived += logic_survivors()
     n = (len(PAD_MUTATIONS) + len(SOURCE_MUTATIONS) + len(NO_TILT_MUTATIONS) + len(LD_MUTATIONS) + len(LOGIC_MUTANTS) +
-         len(LSNET_MUTATIONS) + len(IGR_MUTATIONS) + len(NEAR_MUTATIONS))
+         len(LSNET_MUTATIONS) + len(IGR_MUTATIONS) + len(NEAR_MUTATIONS) + len(SAVE_MUTATIONS))
     print("%d mutations, %d survived" % (n, len(survived)))
     for s in survived:
         print("  survived:", s)

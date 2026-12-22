@@ -1210,6 +1210,25 @@ to one was found within this run. Gate open: the tests are source checks + mutat
 - Campaign B: the host's image (SAV1 + BupDir + the 1,856 bytes the game itself wrote in run k00's backup RAM) on seat
   0 (own 1) and seat 1 (own 0): at run 140 both consoles' save buffer 0x060EE230 equals the save's data (1,856 of
   1,856 bytes); LS_SAVE at 0x060F8800 holds SAV1, len 1,856; the pair equal (above).
+- **Its own online save (v0.5, Rudger's finding on #15).** The disc used the retail file name, so a session read
+  the host's B_RANGERS__ and wrote it back. mkbr.py now renames 0.BIN's one BUP name (0x060560EC, `B_RANGERS__` ->
+  `BRANGERS_ON`, onlinesave.rename; its 4 literals 0x0600782C/0x06007920/0x06007A48/0x06007C74 are all in 0.BIN's save
+  routines; 0 in the 15 unpacked overlays and every other file of the disc) in every hook build, and the switchboard
+  stages the host's BRANGERS_ON (`--save BRANGERS_ON:060FE000:740`). A session never reads or writes B_RANGERS__; the
+  host's save at results goes to its BRANGERS_ON, a seat's backup RAM is never written; a host with no BRANGERS_ON
+  starts a fresh save (first game Mission 1, above). The disc keeps its own save offline too. Tests: test_br Save,
+  Retail (the hook build's 0.BIN differs from retail only in those 11 bytes); prove_fail SAVE_MUTATIONS.
+  Rig (emulator tier, kitpc core, seat pair rl0/rl1, 3,652 runs: Mission 1, its end and results' save, MODE SELECT,
+  VS MODE, the arena, a test hit, A+B+C+Start): the host (own 1) and seat (own 0) given BRANGERS_ON images and backup
+  RAM holding a retail B_RANGERS__ and a BRANGERS_ON each. Host: BRANGERS_ON rewritten by the game's save (data md5
+  3b03d41a -> ec095a5b), its B_RANGERS__ unchanged (ee08ee29); seat: backup RAM byte for byte as before (md5
+  ba0bcc72). Logic hashes equal at 3,535 of 3,535 runs.
+- **The release layout's pair (Rudger's request on 6c4f4f1).** The rig build rl is the HARNESS hook with the
+  release's POOL_CAP 0x060CFBE8 and .hbss 0x060CFC00-0x060CFED7 (igr_h, S at 0x060CFD98, as the release hook.sym), the
+  rig's mailbox moved to 0x06001400-0x0600157F (zero in all 155 dumps of 29 earlier rig runs; LS_MB from the hook's
+  own `_ls_rig_mb`); the home's other addresses move with the rig's code as in every HARNESS build. Run rl0/rl1
+  (above): 0 of 3,535 runs differ; pool thunks 321,524 / 335,398 entries tried, 0 dropped; the highest entry end tried
+  0x060CE080 (seat 0) / 0x060CDFA8 (seat 1), 7 KB under the cap; pads_checked 3,650, up_bad 0, naks 0 on both.
 
 ### Leaves and the three launches (single runs, seat 0)
 
@@ -2440,3 +2459,222 @@ of whole rows is itself a character: CMDSRCA moved by rows, CMDSIZE's height cut
 limit clamped, at the cost of extra commands per crossing face; (2) and (3) need a few hundred bytes the ledger does
 not have: a runtime census of 0x060EE900-0x060EFFFF through mail, the base ship and saves, or the user's decision on
 the floor or the polygon pool cap. The clamp words stay until one of them replaces them.
+
+## Hardware test 2026-12-21: the freeze, consoles and switches, the intro, a hung Saturn in the helper's log
+
+Two Saturns (P1 the host, P2), feed v0.4 (match D3F6BC28). Emulator tier below (Linux Beetle in brrig, the kitpc core),
+HARNESS discs from the clean Redump image.
+
+### The freeze (P1 idle at Mission 1's first console, P2 at the start): set aside, not reproduced
+
+- Hardware: P1's Saturn sent nothing from run 5,637 (about 6 min 50 s after the session's start) while P2's went on
+  waiting; no desync, no loss before it.
+- Rig, 2x2 (runs fA-fD, 9,000 runs each, P1 poked onto the round's one console (type 0x4F, record 107,
+  1BA0/6EE0/64A0) at run 1250 and both idle from 1150, crystals poked to 50 so no game over ends the test, dumps every
+  1,000 runs): no freeze and no stuck run. fA (v0.4, players apart, this console slowed: 40 % of fields with
+  nothing from the helper, a 2-bundle window) to run 5,750; fB (v0.3, the same) 6,000; fC (v0.4, P2 beside P1) 5,750;
+  fD (v0.4 apart, no slowing) 6,250; stopped there for the host's load. A hit pushed P1 into the console's reach at
+  about run 4,000 in all four (console state 1, P1's byte +14 set), so P1 stood at the console for ~2,000 runs. The
+  hardware freeze came at run 5,637 from the session's start (the rig's runs count from the title too), so the rig
+  covered about the same span; not the same CD, pads or line.
+- Object pool (0x060D8000, 427 nodes of 0x60 B; free list 0x060FFFE0, live count 0x060FFFE4): 116 live at every dump
+  of the players-apart runs (106 together); no growth. Its allocation failure returns 0x0600E97C (0.BIN code, T set),
+  which a caller that does not test T writes into: an open lead (D17), not seen.
+- A first 2x2 at a corridor spot (P1 at 1600/6EDA/6900, no crystals poked) ended in the game's own game over at about
+  run 2,750 (LIMIT 34 %, P1 hurt by fire with 0 crystals) and MISSION RESULT: no freeze there either.
+
+### Reading a silent Saturn in the helper's log (sbhelper, its own commit)
+
+The hook waits for a late bundle in lsnet's ls_wait, which sends a STALL packet for the run it waits on when it starts
+and every ~0.5 s after (16 x 0x2000 polls), and leaves at once when the carrier drops (S.seats = 0, offline play). A
+BR console that waits is therefore never silent. It sends nothing during a load (no step) and VBlank-In runs the pad
+step (hook_parse) only when GBR+3 == 0 (0x060065D0), never during a load or a long wait: a keepalive from hook_parse
+would stop exactly there, so the hook has none (no LS_KEEPALIVE). The helper's lines, from the moment our Saturn is
+silent LS_SILENT_LOG_S (3 s) mid-game:
+
+- `our Saturn (seat N) silent 3.0 s; last packet: run R, a step | a wait's STALL for run R; bundles to it: next B, the
+  last sent T s ago; X B sent it since its last packet; bad packets, naks, its rx errors; keepalive no; the other
+  seats ...`, then `still silent` every 10 s with the bytes sent it, then either `is back after S s silent` or the give
+  up: `our Saturn (seat N) silent 60.0 s at run R (hung: its hook sends no keepalive and it is not waiting); the game
+  ends for every seat` (host) / `we leave the game` (seat). ROOM_HUNG_S gives Burning Rangers 60 s: its longest silence
+  mid-game in the rig is a mission load, 576 fields (9.6 s), over Missions 1-4, the ending and the credits (run c7a,
+  61 scene changes). Every other game with no keepalive is never given up on, as before. **Not in v0.5:** this
+  helper rule (commit d8dbc9a) waits for a hardware measurement of the longest silence (Rudger, #15).
+- How to read it: last packet `a step` and silence = the console stopped between two steps (a hang in the game or
+  the hook, or a load that never ends). Last packet `a wait's STALL` and silence = it stopped inside a wait, where it
+  sends every ~0.5 s: its line up is dead (the DreamPi's modem or serial path) or it hung inside the wait. `X B sent it
+  since` growing = the line down still takes bytes. `bad packets` / `naks` / `rx errors` rising before = a noisy line.
+  The other seats' lines show whether they wait too (their helpers heard, their consoles' life).
+
+### Consoles and switches: either player (the user's report: doors need both players)
+
+- A console (type 0x4F's family, init 0x0603AA60, its state by obj+1 through the table 0x0603B1E0; one per round 00,
+  record 107): state 0 (0x0603ACF6) runs the touch test (both players since GBR+0x18 = 1) and sets P1's byte +14;
+  state 1 (0x0603AD34) opens it when the touch test finds a player and then P1's heading faces it (0x06008B1C), P1's
+  state is 0 and P1's B edge (GBR+0x5E & 0x10) is set: P1's only (static, this session). So P2 alone at a console
+  never opens it, and P1 alone does: "it takes both" was P1. States 2, 3 and 10 (0x0603AF34, 0x0603B17C, 0x0603B070)
+  walk P1 to it (0x06030208 / 0x060301F0 / 0x060301D8, all *0x060FB064) and give P1 its control back.
+- Fix: bo[] (always on; in one player the toucher is P1, as stock): state 0 marks the toucher's byte +14
+  (0x0603AD10 `mov r9,r2`), state 1 reads the toucher's heading and state (0x0603AD74 `mov r9,r2; mov r9,r12`, r12
+  kept over the atan2, which writes r9; 0x0603ADAC `mov r12,r4`). The B test stays GBR+0x5E: a player's control-block
+  copy of its edge (+0x10) is cleared once its byte +14 is set (rig kw2: GBR+0x62 held B at run 1407, P2's +0x10
+  stayed 0), so in a session state 1 runs with P1's and P2's pad words exchanged when P2 is within the touch test's
+  64-unit sphere (con_entry -> hook_con). States 2, 3 and 10: the player nearer the console when the walk starts (state
+  2) is the one walked (P2: P1's and P2's objects and pad words swapped around the stock state, as cam_swap does);
+  both players' bytes +14 clear when nobody touches it (1 -> 0) and at state 10. With both in reach the touch test
+  finds P2 first, so P2 works it (P1 alone works it as before).
+- A shutter's switch (row 3 of the 0x0603B4DC family, 0x0603BD80) and a shutter's hold-open (0x0603BB60, every row)
+  box-test P1 alone (0x0603C192 through their sole literals 0x0603BDE0, 0x0603BBE8): both now go through box_either.
+- Rig: HARNESS disc h3, P2 poked to 1BA0/6EDA/64B0 (42 units from the console, facing it), P1 at the
+  start, B for P2 at run 1400 (bundle 1406): console state 1 -> 4 by 1420 -> 7 -> 9, its flag -2 -> 1 -> -1, GBR+0x43
+  1 (the door's scripted camera), on seat 0 (k1f) and seat 1 (k2f). v0.4 with P1 there instead (k0p) opens it the same
+  way (the method's control); v0.4 and the earlier builds with P2 there (k1d, k1e) never did. Seat pair k1f/k2f:
+  logicdiff equal at all 6 dumps (1395-1640) once the hook's .savetail is named noise (it held the only 6 differing
+  bytes, this console's view pointers); on the masked rig the pair again (k1g/k2g): firstdiff 0 of 1,649 runs differ, both
+  consoles' console in state 7 at run 1450.
+
+### The intro movie in a session's boot
+
+Before the title arms the session each console boots alone: a skip on one Saturn left it on the title waiting for the
+other's intro, and the intro (about 85 s) ran past the helper's 90 s no-show in the rig with the logos. In a session's
+boot (START's seed taken) the logos' timer (PRGTTL 0x0607849C, `mov #15,r7` at 0x060784AE: scene 0x0F, the movie)
+goes to the title (scene 3, its next scene already) on every console (boot16, applied at the boot's frame waits while
+PRGTTL is in and the session not armed). Rig: no boot presses, v0.4 armed at field 6,952 (i0), this build at 1,775
+(i1); with the rig's boot presses 1,861 (v0.4) and 1,679 (k1, k2).
+
+### Rescues by P2
+
+Not reproduced and not root-caused (static only, no rig run finished). The rescue test (0x06039274) is run for P2
+as P1 by hook_rescue; its own conditions are within 128 units, the survivor 0-192 units below, the player's state 0
+and 5 crystals in P1's block (the pool keeps it equal); the survivor's handler 0x060389A0 runs it only while near_a.
+The code around a rescue that is still P1's alone: 0x060393A0 pushes only P1 out of a survivor's body (P2 can stand in
+it), and the console's own byte +14 (above). The hardware report needs the survivor (which mission, where) and whether
+P2 had 5 crystals, to rerun it on that one.
+
+### The home
+
+The fixes need room the home did not have (v0.4: 404 B free, the user's floor 400 B). No-init variables (cam_regs,
+near_cell, warp_p, win2_last, con_p2: 116 B) moved to .savetail at 0x060F8F70, past the session's save (0x76C bytes
+from 0x060F8800) in its 2 KB home, which the game's own clear zeroes after hook_boot (canary-clean, census8). HARNESS
+builds keep the stub copy's home part under the rig's mailbox (.hbss 0x060CFC00, their pool cap 0x060CFBE8; the
+highest pool entry seen 0x060CF910). Release home free: 4 B (floor 400: NOT met; a decision for the user).
+
+### Input delay: the pipeline (static) and the Beetle timing (runs lat0, lat4, lat2, nat_van, nat_hoff)
+
+Per 3-field game frame (FFC02 = 2): the frame wait sets FFC03 = 2; VBlank-Out decrements it and, when it reads 0,
+asks SMPC for a command (0x06006784 -> 0x06007164: IREG and SF writes; INTBACK by its use, unverified); VBlank-In runs the pad step (0x06006C26, the parser through
+hook_parse) only when FFC03 == 0 (0x060065D0). Stock: the pad sampled by the INTBACK at frame f's end is parsed in
+frame f+1's last field and read by frame f+2's input step (0x0601E0A8). In a session hook_parse keeps that parse's word
+(G.local), the step at frame f+1's end sends it as run f+1, and bundle f+1+D carries it; take() writes it into the
+pad tables and GBR+0x64.. at frame f+1+D's end, read by frame f+2+D's input step: D frames over stock, no extra
+pipeline frame, one exchange per game frame (D26), the 4-byte pad in the same packet. After a step that waited, the
+next frame has no parse of its own (FFC03 ran down during the wait: the parse and INTBACK happened inside it), so
+the run after a wait sends a pad sampled before that frame ran: up to one frame older, as the stock game's own slow
+frames do. At 20-50 % of runs stalled that is about 0.2-0.5 frame on average; at ~17 runs/s a frame is ~59 ms, so
+delay 4 is ~235 ms over stock.
+
+Measured (Beetle, kitpc core): stock offline (the probe disc, Bo's words, no hook; lat0), A (jump: P1's control-block
+state 0 -> 1) from the first field the pad holds it: 4-6 fields, mean 4.8 over 11 presses (B never changes the state).
+Session (HARNESS h2, this console seat 0, the rig's fixed delay, A held from a run's first field; lat4, lat2): delay 4:
+the state changes in run R+5 every time, 16-17 fields (mean 16.3, 6 presses); delay 2: run R+3, 9-10 fields (mean 9.7).
+At 3.2 fields a run there: delay 4 = 11.5 fields (3.6 runs) over stock, delay 2 = 4.9 fields (1.5 runs): N runs and
+nothing more (the 0.4-0.5 run short of N is where in the frame the press lands: the session's presses start at a run's
+first field, the parse is in its last). No stall in those runs: the stale pad after a wait is not in them.
+
+Native rate (one console, no session, frames counted completion to completion as executions of the game's per-frame
+input copies 0x0601E09C / 0x0601E0A8, per 30 fields): vanilla Redump disc (nat_van): menus (scene 01) 3.21 fields a
+frame (18.7/s), the attract demo (04) 3.08 (19.5/s), play (07, the training round) 3.16 (19.0/s); our disc unarmed
+(nat_hoff, Bo's two players, Mission 1) 3.40 (17.7/s), menus 3.21. Sessions (rig): play 3.00-3.34 fields a run
+(18-20/s), menus 3.01-3.03, credits 2.00, movies 1.01 (one run a field). The game is a 20 Hz game in menus and play
+(FFC02 = 2); the session does not slow it below its own rate. (The title's scene 03 and movies call the copy several
+times a frame: not a frame count there.)
+
+### The adaptive delay (report only, no change)
+
+The hardware log: "input delay 6 -> 8 frames at frame 7 (asks: FARKUS 8, FARKUS2 8)" at the title, then 8 -> 4 over
+~3.5 min. sbhelper's Adaptive (DM_ADAPTIVE) counts in runs: a console's ask is its loop (LS_LOOP_Q of its last 600
+bundles' round trips) x its measured runs/s + ls_margin, taken from its first wait; LS_FLOOR_RUNS (1,800 runs) keeps
+that ask as a floor after the wait that measured it, and each lowering needs LS_LOWER_RUNS (300 runs) of every console
+holding more than it needs. At 17 runs/s that is ~106 s before the first lowering can pass the first ask and ~18 s a
+step after it: 106 + 4 x 18 = ~3 min for 8 -> 4, as seen. The first ask came from the session's first seconds (the
+title, the line's warm-up). Proposal (shared helper, Rudger's review): count LS_FLOOR_RUNS and LS_LOWER_RUNS in time
+at the measured rate (30 s and 5 s, as 1,800 and 300 runs are at 60/s), and keep the title's and loads' waits out of
+the first ask (Per player has the latter since accd08d). BR's rate itself is ~20 runs/s in menus and play alike (above),
+so a menu-sized ask is not a rate mismatch here; movies (60 runs/s) and the credits (30/s) are the phases where the
+same delay in runs is a third or two thirds of the time.
+
+### The pool cap: 0x060CFBE8 in every build (the user, 2026-12-21: room for the home, never a dropped polygon)
+
+The release home had 4 B free after the fixes above. The map's polygon pool cap (hook.c POOL_CAP) is now 0x060CFBE8 in
+every build (release was 0x060CFFE8; HARNESS builds already had it), and the part of Aether's stub copy that lived in
+the home's bss (igr_h, 408 B) sits above the cap at 0x060CFC00 (.hbss) in every build: release home free 412 B.
+
+The cap is the only place a map polygon can be dropped (the stock pool has no bound; past the cap the thunk skips the
+entry as the game skips a hidden one). Proof, Beetle (kitpc core), HARNESS disc h4 = the release cap and layout plus a
+HARNESS-only probe in the thunk that keeps the highest entry end tried at MB+0x178 (the rig's WATCH2), and the per-PC
+counter on the thunks (entries tried: their heads; dropped: their skip labels), both seats:
+
+| Route (runs, each seat) | Scenes | Dropped | Highest entry end tried (seat 0 / seat 1) |
+|---|---|---|---|
+| chain (11,500): Mission 1 rounds 00-02 and its boss, Mission 2 rounds 05-09 and its boss, Mission 3 to its boss, Mission 4 round 0F, round 11's boss, the Cardio-Core flight (scenes 16/17), rounds 12 and 13 (a game over at 9,033), the menus | 07, 0A, 0C, 0F/10, 16/17, 0B | 0 | 0x060CEA10 / 0x060CDFA8 |
+| vs (3,700): Mission 1 to its end, results, logos, the opening movie, MODE SELECT, the Versus arena | 07, 0F/10, 03, 01, 05 | 0 | 0x060CE080 / 0x060CDFA8 |
+| lim (2,300): Mission 1, LIMIT poked to 90 % every 40 runs (fires and explosions), crystals held, P2 beside P1 | 07 | 0 | 0x060CEFB0 / 0x060CEE00 |
+| a first pass without --logic (pokes off: Mission 1 round 00 only, 3,700 and 11,500 runs) | 07 | 0 | 0x060CF838 / 0x060CECB0 |
+
+3,191,755 entries tried over 13,724 runs that drew the map (the --logic routes), 0 dropped. Highest end seen
+0x060CF838: 944 B (39 entries) under the cap. The NOTES' older dump census (every rig dump through v0.2) saw 0x060CF910:
+728 B (30 entries) under it. The per-run counts reach 790 entries (more than the cap's 768) without a drop: the pool is
+reset more than once a frame (0x060376CC, 0x0603776C), so the end tried, not the run's count, is the measure.
+Screens: the vs route on h4 and on the same build with the cap at 0x060CFDE8, a shot every 10 runs: 357 of 357 equal
+(and 365 of 365 in the first pass).
+
+Seat pairs on the release layout: Mission 1 to its end and Versus (pv0/pv1, 3,700 runs) 0 of 3,535 runs differ;
+Mission 1's console with P2 (k1g/k2g) 0 of 1,649.
+
+### Round 13's debris: a register left over from a crystal's draw (the Missions 1-4 pair's split at run 8,578)
+
+- Symptom (rig): the Missions 1-4 chain seat pair split in round 13 (Mission 4's last round) at run 8,578, on v0.4's
+  disc (qo0/qo1) and v0.5's (qc0/qc1) alike: logicdiff 0 bytes at 8,577, then the object pool and low RAM.
+- Not the instrument: the two runs' bundles over 8,540-8,599 are equal (t0/t1, --br-trace, 60 of 60), so both
+  consoles took the same pads and voice bits.
+- At 8,577 both consoles' round script (PRG43's table 0x06079F9C, step 0x0607A250: a sound, the camera's place)
+  creates two debris emitters (handler 0x0607C350, list 0x060FFFB0, after a crystal 0x0603CC74). At 8,578 seat 0's
+  have emitted their whole scripts (34 and 36 pieces, handler 0x0607C47C) and freed themselves; seat 1's emitted 12
+  and 8 and still run. The emitters (0x0607C302, 0x0607C350, 0x0607C3A0) count `add #8,r7` from r7 as the list runner
+  (0x0600EA58) leaves it: the previous object's handler's leftover, here the crystal's, whose last act is its draw
+  (0x0603C838 -> 0x06012416, the model draw and its slave draw-job slots), so r7 is this console's view and timing
+  (static, PRG43 and 0.BIN; the counts from the dumps). A stock-game bug, harmless with one console.
+- Why 2026-12-17's chain pair stayed equal through 27,574 runs: no named commit; which object precedes the emitters
+  and what its draw leaves depend on the route's timing, which every hook change since moves. Not bisected: the
+  mechanism above names the read.
+- Fix: in a session each emitter starts from r7 = 127 (`mov #127,r7` for its `add #8,r7`; its scripts hold at most
+  36 pieces, so it emits them all in its first frame, as seat 0 did), applied at every wait while PRG43 is in
+  (its emit literal 0x0607C340 = 0x0607C47C, the three stock words 0x7708 checked), undone at disarm.
+  Test test_round_13s_debris_bursts_alike_on_every_console + 2 mutations. Rig: the same chain pair on the fix (HARNESS h5, v0/v1, 11,500
+  runs to the ending movie): **firstdiff 0 of 9,464 held runs differ (1-9,654)**; logicdiff 0 bytes at 8,578 and
+  9,000; the three words read E77F in both consoles' RAM at 8,578 and both emitters had finished.
+- Other uninitialised-register reads of this kind are not audited (0 of the other overlays searched).
+
+### Room for it
+
+The fix cost 108 B of the home (412 -> 304 B free). lsnet's S (320 B) now sits above the pool cap with Aether's stub
+part (lsnet.h's new opt-in LS_S_ATTR; .hbss, zeroed by hook_boot): release .hbss 0x060CFC00-0x060CFED7 under the
+same cap 0x060CFBE8 (the proof above stands: it measured the entries tried, 0x060CF838 at most); home free 624 B.
+HARNESS builds put .hbss at 0x060CFA00 under the rig's mailbox and cap the pool at 0x060CF9E8 (test builds only;
+432 B over the highest end seen).
+
+### Each console's frame time in a session (the rig, Mission 1, both seats over the same 1,376 runs)
+
+Fields a run, seat 0 / seat 1: 3 on 1,155 / 1,132 runs, 4 on 219 / 239, 5-6 on 2 / 5 (means 3.16 / 3.18); the two
+differ on 239 runs (17 %); the pair's pace (the slower each run) 3.26. Versus: 3.00 / 3.01. So each console's view
+costs it a 4th field on about one run in six, at different runs per seat, and lockstep runs at the slower one: the
+faster console waits about one field on those runs (the stall share the hardware log shows, from its own line on
+top). A fixed cadence both always meet would be 4 fields (15 runs/s, 33 % longer per run for every frame of delay)
+or 3 with the overruns still there: no gain; not built.
+
+### v0.5 (the feed, untested)
+
+Match id 91E8401E (mkdisc's own CRC: built unpinned, read off the disc, then pinned; the same Track 01 both ways),
+Track 01 24f65e94724e54615046c9907096905f from the Redump Burning Rangers (USA). The helper lists it with 4-byte pads;
+D3F6BC28 (v0.4) stays listed as retired. Changes: the console and door switch for P2, no boot intro in a session,
+round 13's debris (Mission 4), the disc's own online save.

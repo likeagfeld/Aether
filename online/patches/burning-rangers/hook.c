@@ -25,8 +25,8 @@
 #define VOICE_DONE 0x0604BDE2                       /* "has the voice line ended?" (22 literals over 0.BIN, PRGTTL, MAIL, MOV, PRG41) */
 #define RNG_STATE  W32(0x06023720)                  /* x = 5x + 0x3537 (0x06024334) */
 #define POOL_BUCKETS 0x060CB700                     /* the map's polygon pool: 64 depth buckets, then 0x18-byte entries */
-#define POOL_LAST  0x060CFFE8                       /* from 0x060CB800, bumped per frame with no bound of its own: the
-                                                       last entry the cap allows, below the hook's home */
+#define POOL_LAST  0x060CFBE8                       /* from 0x060CB800, bumped per frame with no bound of its own: the
+                                                       last entry the cap allows (POOL_CAP) */
 #define RNG2       0x060FFEE4                       /* the second generator (0x06008A96, 53 literals): state, step */
 #define RNG3       W32(0x0604A340)                  /* the third (0x0604A2D0, 0x0604A300), seeded from RNG2 per round */
 #define RTC        ((volatile unsigned char *)0x0605BD30)   /* the parser's copy of SMPC's clock (0x06007200): RNG2's
@@ -90,6 +90,9 @@ void igr_put(void);
 unsigned char ls_rig_mb[0x180] __attribute__((section(".mbox"), used));     /* hook.ld (its last byte used: 0x173) */
 #define LS_PADLOG
 #endif
+/* lsnet's S above the polygon pool's cap with Aether's stub part (hook.ld .hbss; hook_boot zeroes it): the home is
+   full (NOTES.md, The pool cap) */
+#define LS_S_ATTR __attribute__((section(".hbss")))
 #include "lsnet.h"
 #include "br_logic.h"
 #include "br_pad.h"
@@ -102,7 +105,8 @@ unsigned char ls_rig_mb[0x180] __attribute__((section(".mbox"), used));     /* h
 #define IGR_M 128
 unsigned int igr_t[IGR_T] __attribute__((section(".igrt")));
 unsigned int igr_m[IGR_M] __attribute__((section(".igrm")));
-unsigned int igr_h[BR_IGR_LONGS - IGR_T - IGR_M];
+/* above the polygon pool's cap (hook.ld .hbss: 0x060CFC00, HARNESS builds 0x060CFA00 under the rig's mailbox) */
+unsigned int igr_h[BR_IGR_LONGS - IGR_T - IGR_M] __attribute__((section(".hbss")));
 static const br_igr_part igr_parts[BR_IGR_PARTS] __attribute__((section(".igrp"), used)) = {
     {igr_t, IGR_T}, {igr_m, IGR_M}, {igr_h, BR_IGR_LONGS - IGR_T - IGR_M}};
 
@@ -213,6 +217,15 @@ static const patch16 bo[] = {
        its facing check then read P1's (*0x060FB064) heading: it reads the touching player's (P2 opens doors) */
     {0x0603B3A0, 0xD413, 0x6493},
     {0x0603B3A2, 0x6442, 0x0009},
+    /* a console's state 1 (0x0603AD48): the touch test (both players) leaves the toucher's object in r9; its facing
+       and state tests then read P1's object (*0x060FB064): they read the toucher's (kept in r12 over the atan2
+       0x06008B1C, which writes r9); its B test reads GBR+0x5E, the toucher's in a session (hook_con) */
+    {0x0603AD10, 0xD207, 0x6293},   /* state 0: the toucher's "at a console" byte +14 (its B is the console's) */
+    {0x0603AD12, 0x6222, 0x0009},
+    {0x0603AD74, 0xD21F, 0x6293},
+    {0x0603AD76, 0x6222, 0x6C93},
+    {0x0603ADAC, 0xD411, 0x64C3},
+    {0x0603ADAE, 0x6442, 0x0009},
     /* the frame wait 0x060068A4: push r0 (stock), then jump to hook_wait_entry through the literal below */
     {0x060068A6, 0x4F22, 0xD001},
     {0x060068A8, 0x2F76, 0x402B},
@@ -220,7 +233,7 @@ static const patch16 bo[] = {
 };
 #define NBO (sizeof bo / sizeof bo[0])
 
-extern void box_either(void), lift_a(void), hurt_hook(void), hurt_hook2(void);
+extern void box_either(void), lift_a(void), hurt_hook(void), hurt_hook2(void), con_entry(void);
 extern unsigned long hook_bup_tbl;
 extern const unsigned long hook_bup_init_ptr;
 extern void hook_wait_entry(void), hook_cam_entry(void), hook_player_entry(void), hook_rts(void), pool_a(void),
@@ -260,6 +273,12 @@ static const patch32 lits[] = {
     {0x06039128, LOS_CAM, (unsigned long)los_a},
     {0x0603ACBC, LOS_CAM, (unsigned long)los_a},  /* the hit with no crystals: game over (sole loader) */
     {0x0603B434, 0x0603C192, (unsigned long)box_either},       /* a door's box test of P1 (its second kind) */
+    {0x0603BDE0, 0x0603C192, (unsigned long)box_either},       /* a shutter's switch (row 3, 0x0603BD80) */
+    {0x0603BBE8, 0x0603C192, (unsigned long)box_either},       /* ... and its hold open (0x0603BB60) */
+    {0x0603B1E4, 0x0603AD34, (unsigned long)con_entry},        /* a console's states 1, 2, 3, 10 (its table */
+    {0x0603B1E8, 0x0603AF34, (unsigned long)con_entry},        /* 0x0603B1E0 by obj+1): hook_con */
+    {0x0603B1EC, 0x0603B17C, (unsigned long)con_entry},
+    {0x0603B208, 0x0603B070, (unsigned long)con_entry},
     {0x0603B298, 0x0603A92C, (unsigned long)lift_a},           /* the lift (a door of kind 3, its third step):
                                                                    it moves itself, P1 and the camera */
     {0x060616B4, 0x06000354, (unsigned long)&hook_bup_tbl},    /* BUP_VECTOR: the 11 BUP wrappers' one literal */
@@ -316,8 +335,8 @@ static const patch16 touch16[] = {
 
 /* In a session only (arm, disarm): VBlank-In's per-field RNG step and field counts (both move per step instead), and
    the debug teleport on P2's A (the session's is L+R). */
-unsigned long view_ptr;               /* the camera object the view readers see: this console's camera's image */
-unsigned long zone_obj;               /* the player whose zone the map is drawn for: this console's, never swapped */
+unsigned long view_ptr __attribute__((section(".savetail")));  /* the camera object the view readers see: this console's camera's image */
+unsigned long zone_obj __attribute__((section(".savetail")));  /* the player whose zone the map is drawn for: this console's, never swapped */
 void hook_movie(void);
 unsigned long movie_vec = (unsigned long)hook_movie;           /* scene 0x10's stub jumps through this word */
 /* The game's exits through SYS_EXECDMP (its cell 0x0600026C, lsnet LS_IGR_EXECDMP: 5 literals in 0.BIN, 0 in the 15
@@ -398,6 +417,11 @@ static const patch16 ttl16[] = {
                                        whatever the mode; Bo's words then send it to Mission 1), and the store of
                                        GBR+0x1F2, which nothing reads (0 reads over 0.BIN and the 15 overlays) */
 };
+/* A session's boot (START's seed taken, before the title arms it): the logos' timer (PRGTTL 0x0607849C) goes to the
+   title (scene 3, its next scene already) instead of the intro movie (scene 0x0F), on every console. */
+static const patch16 boot16[] = {
+    {0x060784AE, 0xE70F, 0xE703},
+};
 #define NMOV (sizeof mov16 / sizeof mov16[0])
 #define NTTL (sizeof ttl16 / sizeof ttl16[0])
 #define OVL_MOV (OVL[0] == 0x06078008 && OVL[1] == MOV_FRAME)
@@ -414,9 +438,9 @@ static const unsigned long sites_ttl[] = { 0x06078054, 0x0607810A, 0x06078EA0 };
 static const unsigned long sites_ship[] = { 0x06078016, 0x06080A8C };            /* BSHIP.BIN */
 #define SITE_STF 0x06078012                                                         /* PRGSTF.BIN */
 
-unsigned long near_cell[4];          /* each seat's camera copy (its object bytes: position at +0x30), then P1's and
+unsigned long near_cell[4] __attribute__((section(".savetail")));          /* each seat's camera copy (its object bytes: position at +0x30), then P1's and
                                         P2's objects: near_a */
-unsigned char near_on;
+unsigned char near_on __attribute__((section(".savetail")));
 
 /* ---- the cameras' state: what the camera handler keeps from frame to frame (NOTES.md, Two cameras) ---- */
 
@@ -563,7 +587,7 @@ static void cam_merge(void)
 }
 
 /* The player views swapped for P2's camera pass: the controller reads P1's object and pad directly. */
-static void cam_swap(void)
+static __attribute__((noinline)) void cam_swap(void)
 {
     unsigned long p = P1_OBJ;
     unsigned long w = G32(0x5C);
@@ -760,8 +784,8 @@ __asm__(".text\n.global _hook_ref\n_hook_ref:\n"
    P2's camera copy, else P2) and its own last position, then the stock keep/drop. */
 extern void win_a(void);
 extern void win_call(unsigned long fn, long x, long z);
-static unsigned long win2_last[3];
-static unsigned char win2_ok;
+static unsigned long win2_last[3] __attribute__((section(".savetail")));
+static unsigned char win2_ok __attribute__((section(".savetail")));
 
 static unsigned long win2_ref(void)
 {
@@ -1104,7 +1128,7 @@ static void drop_in(int seat)
    in one player, the camera (by P1's move); its two-player mode (FFC1F == 2, never set here) puts P2 at P1 instead of
    moving the camera. In a session both: P2 (not down) comes along to P1's new place, and each camera's copy moves by
    its own player's move (the stock's camera write lands in the agreed copy only, which cam_merge would not take). */
-static unsigned long warp_p[2][3];
+static unsigned long warp_p[2][3] __attribute__((section(".savetail")));
 void warp_before(void)
 {
     unsigned long p[2] = {P1_OBJ, P2_OBJ};
@@ -1195,6 +1219,70 @@ __asm__(".text\n.global _lift_a\n_lift_a:\n"
         "  mov.l @r15+,r7\n  mov.l @r15+,r6\n  mov.l @r15+,r5\n  mov.l @r15+,r4\n  mov.l @r15+,r3\n"
         "  mov.l @r15+,r2\n  mov.l @r15+,r1\n  mov.l @r15+,r0\n  lds.l @r15+,pr\n  rts\n  nop\n"
         "  .align 2\n2: .long _lift_before\n4: .long 0x0603A92C\n5: .long _warp_after\n");
+
+/* A console (type 0x4F's family, handler 0x0603AA60; its state by obj+1 through the table 0x0603B1E0): state 0 marks
+   the toucher's byte +14 (its B is the console's, not its own action, which then also clears its control block's
+   copy: 0x0602AEB8) and state 1 opens it for the toucher (bo[]: its heading and state; the touch test tries P2 first)
+   on P1's B edge GBR+0x5E; states 2, 3 and 10 (0x0603AF34, 0x0603B17C, 0x0603B070) walk P1 to it and give P1 its
+   control back, and clear P1's byte. In a session: with P2 in reach (the touch test's 64-unit sphere) state 1 runs
+   with P1's and P2's pad words exchanged (P2's B edge at GBR+0x5E); the player nearer the console when the walk starts
+   (state 2) is the one walked (P2: P1's and P2's objects and pad words swapped around the stock state, as cam_swap
+   does); both players' bytes clear when nobody touches it (1 -> 0) and at state 10. Offline, the stock. */
+static const unsigned long con_stock[4] = {0x0603AD34, 0x0603AF34, 0x0603B17C, 0x0603B070};
+unsigned long con_p2 __attribute__((section(".savetail")));     /* the console whose walk is P2's */
+
+/* A player's squared distance to the console in whole units, 1 << 20 past 64 units on an axis (out of reach). */
+static __attribute__((noinline)) long con_dist(unsigned long obj, unsigned long p)
+{
+    long d, n = 0;
+    int i;
+
+    for (i = 0; i < 3; i++) {
+        d = (long)(W32(p + 0x30 + 4 * i) - W32(obj + 0x30 + 4 * i)) >> 16;
+        if (d <= -64 || d >= 64)
+            return 1 << 20;
+        n += d * d;
+    }
+    return n;
+}
+
+static __attribute__((noinline)) void con_words(void)
+{
+    unsigned long w = G32(0x5C);
+
+    G32(0x5C) = G32(0x60);
+    G32(0x60) = w;
+}
+
+void hook_con(unsigned long obj)
+{
+    volatile unsigned char *st = (volatile unsigned char *)(obj + 1);
+    unsigned int s = *st;
+    unsigned long p1 = P1_OBJ, p2 = P2_OBJ;
+    int two = near_on && p2 >> 20 == 0x060 && p2 != p1, swap, words;
+
+    if (s == 2)
+        con_p2 = two && !G.down[1] && con_dist(obj, p2) < con_dist(obj, p1) ? obj : 0;
+    swap = s != 1 && two && con_p2 == obj;
+    words = s == 1 && two && con_dist(obj, p2) < 64 * 64;
+    if (swap)
+        cam_swap();
+    if (words)
+        con_words();
+    cam_call(con_stock[s == 1 ? 0 : s == 2 ? 1 : s == 3 ? 2 : 3], obj);
+    if (words)
+        con_words();
+    if (swap)
+        cam_swap();
+    if (two && ((s == 1 && *st == 0) || s == 10))
+        *(volatile unsigned char *)(p1 + 14) = *(volatile unsigned char *)(p2 + 14) = 0;
+}
+
+/* The console's states through con_entry (r1 = the console): hook_con, r1 kept; the states clobber the rest. */
+__asm__(".text\n.global _con_entry\n_con_entry:\n"
+        "  sts.l pr,@-r15\n  mov.l r1,@-r15\n  sts.l mach,@-r15\n  sts.l macl,@-r15\n  mov.l 1f,r0\n  jsr @r0\n"
+        "  mov r1,r4\n  lds.l @r15+,macl\n  lds.l @r15+,mach\n  mov.l @r15+,r1\n  lds.l @r15+,pr\n  rts\n  nop\n"
+        "  .align 2\n1: .long _hook_con\n");
 
 /* A door's box test of P1 (0x0603C192: r2 the player, r4-r6 the point, r7-r9 the half sizes; r0 0 inside, -1 not),
    called through the open test's literal 0x0603B434 for the doors of its second kind: in a session (near_on) P2 is
@@ -1313,8 +1401,8 @@ static void test_scene(void)
 #endif
 
 /* ---- the session's save (patches/common/lssave.h; NOTES.md, The host's save) ----
-   The switchboard leaves the host's B_RANGERS__ at SAVE_FROM (mkdisc --save B_RANGERS__:060FE000:76C, as Blast
-   Chamber's); the game's entry clears 0x060DC000-0x060FFFFF after hook_boot, so hook_boot stages it in the top of
+   The switchboard leaves the host's BRANGERS_ON (the disc's own save: mkbr.py renames 0.BIN's B_RANGERS__) at
+   SAVE_FROM (mkdisc --save BRANGERS_ON:060FE000:740, as Blast Chamber's); the game's entry clears 0x060DC000-0x060FFFFF after hook_boot, so hook_boot stages it in the top of
    the map's polygon pool (rebuilt only in play) and the first BUP init (the boot's check, before the title) moves it
    to its home, 0x060F8800-0x060F8F6B (zero and unwritten from the clear through every phase measured). In a session
    every console's BUP calls see one internal device with that save alone, and a write also goes to the host's own
@@ -1325,11 +1413,11 @@ static void test_scene(void)
 #define SAVE_STAGE    0x060CF000
 typedef long (*bup4)(long, long, long, long);
 #define LS_SAVE_AT   0x060F8800
-#define LS_SAVE_MAX  0x740                          /* the game's one file, B_RANGERS__ (0x060079CA: 0x740 bytes) */
+#define LS_SAVE_MAX  0x740                          /* the game's one file (0x060079CA: 0x740 bytes) */
 #define LS_SAVE_ON() (S.seats && LS_SAVE->magic == LS_SAVE_MAGIC)
 #define LS_SAVE_REAL(op, a, b, c, d) ((bup4)((unsigned long *)BIOS_BUP_TBL)[op])(a, b, c, d)
 #include "lssave.h"
-_Static_assert(LS_SAVE_AT + sizeof(struct ls_save) <= 0x060F9000, "the save fits 0x060F8800-0x060F8FFF");
+_Static_assert(LS_SAVE_AT + sizeof(struct ls_save) <= 0x060F8F70, "the save fits 0x060F8800-0x060F8F6F (hook.ld .savetail)");
 
 extern const unsigned long bup_fake[11];
 
@@ -1345,7 +1433,7 @@ __asm__(".text\n"
         ".global _bup_fake\n"
         "_bup_fake: .long _bup_e0,_bup_e0,_bup_e0,_bup_e3,_bup_e4,_bup_e5,_bup_e6,_bup_e7,_bup_e0,_bup_e0,_bup_e10\n");
 
-unsigned long hook_bup_tbl;                 /* the game's literal for 0x06000354 points here: set by every init */
+unsigned long hook_bup_tbl __attribute__((section(".savetail")));  /* the game's literal for 0x06000354 points here: set by every init */
 
 /* In place of BUP_Init: the staged save to its home once, the BIOS's own init (its table serves the host's
    write-back), then the session's table or the BIOS's. */
@@ -1546,6 +1634,20 @@ __attribute__((noinline)) static void versus(void)
 
 /* ---- the session ---- */
 
+/* Round 13's debris emitters (PRG43 0x0607C302, 0x0607C350, 0x0607C3A0) emit r7 + 8 pieces a frame with r7 left over
+   from the previous object's handler (a crystal's draw: each console's own view and draw-job timing), so the two
+   consoles' bursts split (Missions 1-4 seat pair, run 8,578: 34 pieces on one, 12 on the other). In a session each
+   emits its whole script (34 or 36 pieces) in its first frame on every console: mov #127,r7. Checked at every wait
+   while PRG43 is in (its emit routine's literal), since the overlay loads afresh. */
+static const patch16 debris16[] = {
+    {0x0607C310, 0x7708, 0xE77F}, {0x0607C35E, 0x7708, 0xE77F}, {0x0607C3AE, 0x7708, 0xE77F},
+};
+static void hold_debris(void)
+{
+    if (W32(0x0607C340) == 0x0607C47C && W16(debris16[0].addr) == debris16[0].stock)
+        (void)apply16(debris16, 3, 1);
+}
+
 static void disarm(void)
 {
     if (S.armed) {
@@ -1555,6 +1657,8 @@ static void disarm(void)
             apply16(mov16, NMOV, 0);
         if (OVL_TTL)
             apply16(ttl16, NTTL, 0);
+        if (W32(0x0607C340) == 0x0607C47C)
+            apply16(debris16, 3, 0);
     }
     S.armed = 0;
     S.seats = 0;
@@ -1768,19 +1872,23 @@ void hook_wait(unsigned long ret)
     __asm__ volatile("mov #0,r0\n  mov.w r0,@(146,gbr)\n  mov.b @(2,gbr),r0\n  mov.b r0,@(3,gbr)\n"
                      "  mov #0,r0\n  mov.b r0,@(35,gbr)\n  mov.b r0,@(74,gbr)" : : : "r0", "memory");
     if (S.seats) {
+        if (!S.armed && OVL_TTL)
+            (void)apply16(boot16, 1, 1);    /* patched once: a patched word fails the stock check after */
         k = site(ret);
         if (k == 2 && !S.armed)
             arm();
         if (k && S.armed)
             step();
-        if (S.armed)
+        if (S.armed) {
             hold_attract();
+            hold_debris();
+        }
     }
 }
 
 /* ---- boot ---- */
 
-extern unsigned long bss_start[], bss_end[], body_lma[], cold[], cold_end[], cold_lma[], slow[], slow_end[],
+extern unsigned long hbss_start[], hbss_end[], bss_start[], bss_end[], body_lma[], cold[], cold_end[], cold_lma[], slow[], slow_end[],
     slow_lma[], text2[], text2_end[], text2_lma[];
 
 /* One section from past 0.BIN's end (the body's load addresses start at body_lma) to its home. */
@@ -1798,6 +1906,8 @@ __attribute__((section(".boot"))) void hook_boot(void)
     BOOT_COPY(cold);
     BOOT_COPY(slow);
     BOOT_COPY(text2);
+    for (to = hbss_start; to < hbss_end; )
+        *to++ = 0;
     for (to = bss_start; to < bss_end; )
         *to++ = 0;
     br_igr_keep((const volatile unsigned int *)BR_IGR_STUB, igr_parts);    /* before the game's first load */
@@ -1880,16 +1990,29 @@ __asm__(".text\n.global _cam_call\n_cam_call:\n"
    own camera) ran it past 0x060CF800 (NOTES.md, Code space). Each bump site jumps here: the stock instructions it
    replaced, then the entry is added only if it ends below the hook's home, else skipped as a hidden one is. */
 #ifdef HARNESS
-#define POOL_CAP "0x060CFDE8"       /* the rig's mailbox from 0x060CFE00 (test builds only) */
+#define POOL_CAP "0x060CF9E8"       /* test builds: their .hbss (0x060CFA00) and the rig's mailbox (0x060CFE00) above it */
+#define HBSS_AT "0x060CFA00"
 #else
-#define POOL_CAP "0x060CFFE8"       /* POOL_LAST */
+#define POOL_CAP "0x060CFBE8"       /* .hbss (Aether's stub part, lsnet's S) from 0x060CFC00; never reached: NOTES.md,
+                                       The pool cap */
+#define HBSS_AT "0x060CFC00"
+#endif
+__asm__(".global _hbss_at\n.set _hbss_at, " HBSS_AT "\n");    /* hook.ld places .hbss there */
+#ifdef HARNESS
+/* The rig's measure of the pool (HARNESS only): the highest entry end tried since power on, at MB+0x178 */
+#define POOL_HIGH "  mov.l r11,@-r15\n  mov.l 6f,r12\n  mov.l @r12,r11\n  cmp/hi r11,r9\n  bf 7f\n  mov.l r9,@r12\n" \
+                  "7: mov.l @r15+,r11\n"
+#define POOL_HIGH_LIT "6: .long 0x260CFF78\n"
+#else
+#define POOL_HIGH ""
+#define POOL_HIGH_LIT ""
 #endif
 #define POOL_THUNK(name, back, skip) \
     __asm__(".text\n.global _" name "\n_" name ":\n" \
             "  mov.l 1f,r8\n  swap.w r3,r0\n  shlr2 r0\n  and #0xfc,r0\n  mov.l @(r0,r8),r7\n" \
-            "  mov.l @(0x34,r15),r9\n  mov.l r12,@-r15\n  mov.l 2f,r12\n  cmp/hi r12,r9\n  bt 5f\n" \
+            "  mov.l @(0x34,r15),r9\n  mov.l r12,@-r15\n" POOL_HIGH "  mov.l 2f,r12\n  cmp/hi r12,r9\n  bt 5f\n" \
             "  mov.l 3f,r12\n  jmp @r12\n  mov.l @r15+,r12\n5: mov.l 4f,r12\n  jmp @r12\n  mov.l @r15+,r12\n" \
-            "  .align 2\n1: .long 0x060CB700\n2: .long " POOL_CAP "\n3: .long " back "\n4: .long " skip "\n")
+            "  .align 2\n1: .long 0x060CB700\n2: .long " POOL_CAP "\n3: .long " back "\n4: .long " skip "\n" POOL_HIGH_LIT)
 POOL_THUNK("pool_a", "0x0603787C", "0x0603789E");
 POOL_THUNK("pool_b", "0x060379C2", "0x060379E4");
 
@@ -1938,4 +2061,4 @@ __asm__(".text\n.global _stash_out_a\n_stash_out_a:\n"
 /* VBlank-In's RNG call in a session. */
 __asm__(".text\n.global _hook_rts\n_hook_rts:\n  rts\n  nop\n");
 
-unsigned long cam_regs[15];
+unsigned long cam_regs[15] __attribute__((section(".savetail")));

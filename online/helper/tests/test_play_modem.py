@@ -32,6 +32,9 @@ class Ctl(unittest.TestCase):
         self.assertEqual(play_modem.ctl("v34", 1)["answer_at"], ["AT+MR=2", "AT+MS=V34"])
         self.assertEqual(play_modem.ctl("v34_ecoff", 1)["answer_at"], ["AT+MR=2", "AT+MS=V34", "AT\\N0"])
         self.assertEqual(play_modem.ctl("v34_only", 1)["answer_at"], ["AT+MR=2", "AT+MS=V34,0"])
+        self.assertEqual(play_modem.ctl("v32", 1)["answer_at"], ["AT+MR=2", "AT+MS=V32"])
+        self.assertEqual(play_modem.ctl("v22b", 1)["answer_at"], ["AT+MR=2", "AT+MS=V22B"])
+        self.assertEqual(play_modem.ctl("direct", 1)["answer_at"], ["AT+MR=2", "AT\\N1"])
 
     def test_every_setting_is_one_the_wrapper_takes(self):
         now = time.time()

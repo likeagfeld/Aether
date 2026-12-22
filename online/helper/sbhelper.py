@@ -324,6 +324,8 @@ LS_QUIET_S = 1.5            # our Saturn, whose hook says it is alive every few 
 LS_HELD_UP_S = 1.0          # a tick this long after the last: this process was held up (a loaded machine), and no
                             # silence is counted over that time (our Saturn's, the seats' helpers')
 LS_QUIET_WAIT_S = 6.0       # ... unless its last packet said it waits for a bundle (it repeats that only every ~2 s)
+LS_SILENT_LOG_S = 3.0       # our Saturn silent this long mid-game: one line says what it last sent and what we sent it
+LS_SILENT_EVERY_S = 10.0    # ... then a short line this often until it sends again (a line too)
 LS_START_BIT = 0x08         # START in a pad's first byte (1 byte: the game's high byte; 2 bytes: R L D U St A C B)
 TITLE_START = ("SATURN BOMBERMAN", "FIGHTERS MEGAMIX", "DIE HARD ARCADE", "DEATH TANK ZWEI",   # title waits for START
                "WINTER HEAT", "RADIANT SILVERGUN",
@@ -473,7 +475,7 @@ ROOM_GAME_IDS = {0x20EB4DDD: "SATURN BOMBERMAN", 0xE7558C56: "GUARDIAN HEROES", 
                  0xE4225CD8: "THE LEGEND OF OASIS",
                  0x11659EE9: "CHO ANIKI", 0x1CD04323: "COTTON BOOMERANG", 0xE074E35A: "STREET FIGHTER ALPHA", 0x3444CE4A: "BLAST CHAMBER",
                  0xF1B4D0BA: "BURNING RANGERS", 0x9CD26307: "BURNING RANGERS",
-                 0xD3F6BC28: "BURNING RANGERS",
+                 0xD3F6BC28: "BURNING RANGERS", 0x91E8401E: "BURNING RANGERS",
                  # our own boot chain's discs (the ids above stay for the copies made before)
                  0x5BF4342C: "SATURN BOMBERMAN", 0xDADF336C: "GUARDIAN HEROES", 0x7F0954BB: "FIGHTERS MEGAMIX",
                  0xA18DD9A0: "DIE HARD ARCADE", 0x0D4305F8: "DEATH TANK ZWEI", 0x7CF192AF: "WINTER HEAT",
@@ -490,9 +492,9 @@ ROOM_GAME_IDS = {0x20EB4DDD: "SATURN BOMBERMAN", 0xE7558C56: "GUARDIAN HEROES", 
                  # the retail disc, its library neither patched nor loaded
                  0x3C247F6C: "SATURN BOMBERMAN"}
 # a disc whose pads are wider than its title's row (the same title, a later wire): by match id. Burning Rangers' analog
-# discs (the button word, then the 3D pad's stick): 9CD26307 (v0.3), D3F6BC28 (v0.4) and 2269DA27 (our own boot chain);
-# F1B4D0BA, the disc before them, keeps its row's 2 bytes
-ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x2269DA27: 4}
+# discs (the button word, then the 3D pad's stick): 9CD26307 (v0.3), D3F6BC28 (v0.4), 91E8401E (v0.5) and 2269DA27 (our own
+# boot chain); F1B4D0BA, the disc before them, keeps its row's 2 bytes
+ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x91E8401E: 4, 0x2269DA27: 4}
 # titles a relay disc also carries (the classic builds'): these games are known by their match id alone
 ROOM_ID_ONLY = ("DIE HARD ARCADE", "WINTER HEAT", "KERIOTOSSE", "WARCRAFT II", "THREE DIRTY DWARVES")
 REQ_WAIT_S = 30.0           # a seat request the host has not answered is withdrawn and the guest told
@@ -934,6 +936,7 @@ class Vouch:
 class Links:
     """Peer links on one UDP socket; driven by the Server's loop (tick + on_readable)."""
 
+    silence_log = True                  # --silence-log: a Saturn silent mid-game is logged (Lockstep._silence_watch)
     debug_remote = False                # --debug-remote: ctl may hold our Saturn's pad in a lockstep game
 
     def __init__(self, port=DEFAULT_UDP_PORT, host="0.0.0.0", room=DEFAULT_ROOM, matchmaker=None,
@@ -3838,6 +3841,7 @@ class LsFeed:
         self.digests = []               # (frames, hex) at each LS_DIGEST_EVERY
         self.hash_log = None            # a bench's file: "run hash" for each state hash our console sent
         self.last_rx = clock()
+        self.down_rx = 0                # bytes sent it when its last bytes came (a silence's "sent it since")
         self.keepalive = False          # its hook sends an old run when it has sent nothing for a few fields
         self.max_quiet = 0.0            # the longest silence from our Saturn since its first keepalive
         self.p1_start = None            # the first frame P1's pad holds START
@@ -3890,7 +3894,7 @@ class LsFeed:
         now = self.clock()
         if self.keepalive:
             self.max_quiet = max(self.max_quiet, now - self.last_rx)
-        self.last_rx = now
+        self.last_rx, self.down_rx = now, self.down_bytes
         out = []
         for fr8, pad, info, lead in self.parser.feed(data):
             self.packets += 1
@@ -5121,6 +5125,7 @@ class Lockstep:
 
     def _begin(self, sid, game, seats, delay, src, host_hid, width=1, srcs=(), edge=False, host_seat=0, nsrc=None):
         self._reset()
+        self.silent = None              # our Saturn's silence being logged: [since, bytes sent it then, next line]
         self.sid, self.game, self.seats, self.delay, self.src, self.width = sid, game, seats, delay, src, width
         self.srcs, self.ports = list(srcs), list(range(seats))
         self.host = host_hid == self.L.hid
@@ -6560,10 +6565,64 @@ class Lockstep:
         self.L.set_local(where=W_AWAY, partner=NO_HID)
         self.L.drop_line("our Saturn was reset: its line is free for its next call")
 
+    def _seat_no(self):
+        s = self.seat
+        return s + 1 if s is not None else "-"
+
+    def _silence_watch(self, now):
+        """Our Saturn silent mid-game (it played a run): one line at LS_SILENT_LOG_S with what it last sent (a step, or
+        a wait's STALL and the run it waits for: a hook in a wait sends one every ~0.5 s), the bundles we sent it since
+        (still going out: the line down is alive), the line's errors and the other seats; a short line every
+        LS_SILENT_EVERY_S; and a line when it sends again. A hang, a wait and a lost line read apart there.
+        It only logs: nobody is given up on here. Off with --silence-log off."""
+        f = self.feed
+        if not self.L.silence_log or not self.active or f is None or f.run < 0:
+            return
+        quiet = now - f.last_rx
+        if getattr(self, "silent", None) is not None and quiet < LS_SILENT_LOG_S:
+            log.info("lockstep %08X: our Saturn (seat %s) is back after %.1f s silent: run %d, %s", self.sid,
+                     self._seat_no(), now - self.silent[0] - quiet, f.run, self._last_packet())
+            self.silent = None
+            return
+        if quiet < LS_SILENT_LOG_S:
+            return
+        if getattr(self, "silent", None) is None:
+            self.silent = [f.last_rx, f.down_bytes, now + LS_SILENT_EVERY_S]
+            sent = max(f.sent_at.values()) if f.sent_at else None
+            log.info("lockstep %08X: our Saturn (seat %s) silent %.1f s; last packet: run %d, %s; bundles to it: next %d, "
+                     "the last sent %s; %d B sent it since its last packet; %d bad packets, %d naks, its rx errors %d, "
+                     "keepalive %s; %s", self.sid, self._seat_no(), quiet, f.run, self._last_packet(), f.sent,
+                     "%.1f s ago" % (now - sent) if sent is not None else "never", f.down_bytes - f.down_rx,
+                     f.parser.bad, f.naks, f.aux["rx_bad"],
+                     "yes" if f.keepalive else "no", self._others_text(now))
+        elif now >= self.silent[2]:
+            self.silent[2] = now + LS_SILENT_EVERY_S
+            log.info("lockstep %08X: our Saturn (seat %s) still silent %.0f s at run %d; %d B sent it since", self.sid,
+                     self._seat_no(), quiet, f.run, f.down_bytes - self.silent[1])
+
+    def _last_packet(self):
+        f = self.feed
+        return "a wait's STALL for run %d" % f.waiting if f.stalled and f.waiting is not None else "a step"
+
+    def _others_text(self, now):
+        r = self.relay
+        if r is not None and isinstance(r.heard, list):
+            return "the other seats: " + (", ".join(
+                "%s heard %.1f s ago, console %.1f s ago%s" % (self._src_name(s), now - r.heard[s], now - r.alive[s],
+                                                              " (given up)" if s in r.dead else "")
+                for s in range(r.nsrc) if s != self.src) or "none")
+        host = self.L.peers.get(self.host_hid)
+        return "the host's helper %s, its frame %d" % (host.state if host else "gone", self.host_next)
+
     def _saturn_quiet(self, now):
         """Our Saturn (its hook keeps alive) silent LS_QUIET_S, or LS_QUIET_WAIT_S while it waits for a bundle; what came
         while this process was held up is read first, since it is no silence."""
         f = self.feed
+        try:
+            self._silence_watch(now)
+        except Exception as e:          # a log line never costs anybody the game
+            self.L.silence_log = False
+            log.warning("lockstep %08X: the silence log failed and is off until the helper restarts: %r", self.sid, e)
         quiet = lambda: self.active and f.keepalive and now - f.last_rx >= (LS_QUIET_WAIT_S if f.stalled else LS_QUIET_S)
         if quiet():
             self.L.drain_saturn()
@@ -12766,6 +12825,9 @@ def build_parser():
     ap.add_argument("--debug-remote", action="store_true", default=os.environ.get("SBHELPER_DEBUG_REMOTE") == "1",
                     help="unattended testing: `sbhelper.py ctl status|pad|load|menu` on %s beside the state file "
                          "drives the Saturn (pads to switchboard discs, loads to its menu)" % CTL_SOCK)
+    ap.add_argument("--silence-log", choices=("on", "off"), default=os.environ.get("SBHELPER_SILENCE_LOG", "on"),
+                    help="log what our Saturn last sent when it goes silent for %.0f s in a game (default on; it only "
+                         "logs)" % LS_SILENT_LOG_S)
     ap.add_argument("--agent-notes", action="store_true", default=os.environ.get("SBHELPER_AGENT_NOTES") == "1",
                     help="developers: text between the agents driving two helpers (`sbhelper.py ctl note TEXT`, or a "
                          "line appended to %s beside the state file; what a linked helper sends is appended to %s). "
@@ -12788,7 +12850,8 @@ def build_parser():
                     help="where END copies the session's logs, and where recordings/ is (default: lab/ beside the "
                          "state file)")
     ap.add_argument("--lab-plan", default=os.environ.get("SBHELPER_LAB_PLAN", "full"),
-                    help="full, short, modem (the 14400 question: the NetLink's own answers, then dials), or a JSON "
+                    help="full, short, modem (the 14400 question: the NetLink's own answers, then dials), xband or netlink "
+                         "(every modem setting, one console; netlink adds the V.34 rows), or a JSON "
                          "list of step names to keep")
     ap.add_argument("--lab-games-json", default=os.environ.get("SBHELPER_LAB_GAMES_JSON"),
                     help="the pinned games.json the S0 gate checks against (default: games.json beside this script, "
@@ -12839,6 +12902,7 @@ def main(argv=None):
         links = Links(port=a.udp_port, host=a.udp_host, room=a.room, matchmaker=mm, stun=(sh, int(sp)),
                       state_file=state, lobby=a.lobby == "on")
         links.lan_ports = parse_ports(a.lan_ports)
+        links.silence_log = a.silence_log == "on"
         if a.lag_probe:
             try:
                 LagProbe(a.lag_probe, 2)

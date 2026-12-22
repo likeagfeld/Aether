@@ -169,7 +169,7 @@ GAMES = {
     # rides past 0.BIN in its file and in BRIP.BIN's tail
     "SBBR": Game(DISPLAY_NAMES["SBBR"], "Burning Rangers (USA), Redump",
                  "5342ca09437538bcbabf224df5a856d4", ("burning-rangers/mkbr.py", "br", []),
-                 SB + ["--mailbox", "06003FFC", "--save", "B_RANGERS__:060FE000:740"], None),
+                 SB + ["--mailbox", "06003FFC", "--save", "BRANGERS_ON:060FE000:740"], None),
     # two players, one per console: the game's own network mode on LikeAGFeld's glue; the hook is its own file, its
     # sites go in RAM (no retail file written)
     "SBWC2": Game(DISPLAY_NAMES["SBWC2"], "WarCraft II - The Dark Saga (USA), Redump",
@@ -250,7 +250,7 @@ RETIRED_IDS = {"SBBATS": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3": "9CD2
                "SBDDP v0.8": "A278D664", "SBFV v0.9": "0C542E8C", "SBVF2 v0.8": "6D6A0788",
                "SBRSG v0.10": "D9B290D9", "SBFPS v0.8": "427EBFAF", "SBTDD3 v0.8": "9CC23CB8",
                "SBOASIS v0.9": "E4225CD8", "SBCHO v0.7": "11659EE9", "SBCOTTON v0.7": "1CD04323",
-               "SBSFA v0.7": "E074E35A", "SBBLAST v0.1": "3444CE4A", "SBBR v0.4": "D3F6BC28",
+               "SBSFA v0.7": "E074E35A", "SBBLAST v0.1": "3444CE4A", "SBBR v0.4": "D3F6BC28", "SBBR v0.5": "91E8401E",
                "SBKER4 v0.11": "CBA4B7E8", "SBTDD3 v0.9": "A9F6DEF5",
                "SBBOMB v0.17": "5BF4342C", "SBWC2 v0.7": "8548D934"}
 

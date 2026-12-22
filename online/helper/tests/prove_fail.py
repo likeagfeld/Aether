@@ -667,6 +667,13 @@ MUTATIONS = [
     (PY, "web: round 5: a reset Saturn is never noticed",
      "            if not self.solo and self._saturn_quiet(now):\n                log.info(", "            if 0:\n                log.info("),
     (PY, "web: round 5: any silence is a reset", "self.active and f.keepalive and now - f.last_rx", "self.active and now - f.last_rx"),
+    (PY, "web: a silent Saturn is never logged", "            self._silence_watch(now)\n", "            pass\n"),
+    (PY, "web: a Saturn back from a silence is never logged",
+     'if getattr(self, "silent", None) is not None and quiet < LS_SILENT_LOG_S:', "if False:"),
+    (PY, "web: --silence-log off still logs", "if not self.L.silence_log or not self.active", "if not self.active"),
+    (PY, "agent notes: --silence-log is not read", 'links.silence_log = a.silence_log == "on"', "pass"),
+    (PY, "web: an error in the silence log ends the helper", "        except Exception as e:          # a log line",
+     "        except ZeroDivisionError as e:  # a log line"),
     (PY, "web: a waiting Saturn is taken for reset", "now - f.last_rx >= (LS_QUIET_WAIT_S if f.stalled else LS_QUIET_S)", "now - f.last_rx >= LS_QUIET_S"),
     (PY, "web: a waiting Saturn is never taken for reset", "now - f.last_rx >= (LS_QUIET_WAIT_S if f.stalled else LS_QUIET_S)", "now - f.last_rx >= (1e9 if f.stalled else LS_QUIET_S)"),
     (PY, "ls: a hook that missed the quick asks is never asked again",
@@ -840,15 +847,19 @@ MUTATIONS = [
     (PY, "ls: analog: no 4-byte width", "LS_WIDTHS = (1, 2, 4, LS_TRANSPORT)", "LS_WIDTHS = (1, 2, LS_TRANSPORT)"),
     (PY, "ls: analog: the width by the title alone", "return seats, kind, ROOM_ID_PAD.get(game, pad), ",
      "return seats, kind, pad, "),
-    (PY, "ls: analog: today's disc gets 4 bytes", "ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x2269DA27: 4}",
-     "ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x2269DA27: 4, 0xF1B4D0BA: 4}"),
+    (PY, "ls: analog: today's disc gets 4 bytes", "ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x91E8401E: 4, 0x2269DA27: 4}",
+     "ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x91E8401E: 4, 0x2269DA27: 4, 0xF1B4D0BA: 4}"),
     (PY, "ls: analog: the analog disc not listed", '0xF1B4D0BA: "BURNING RANGERS", 0x9CD26307: "BURNING RANGERS",\n',
      '0xF1B4D0BA: "BURNING RANGERS",\n'),
-    (PY, "ls: analog: v0.4's disc at 2 bytes", "ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x2269DA27: 4}",
-     "ROOM_ID_PAD = {0x9CD26307: 4, 0x2269DA27: 4}"),
-    (PY, "ls: analog: v0.4's disc not listed", '\n                 0xD3F6BC28: "BURNING RANGERS",', ","),
+    (PY, "ls: analog: v0.4's disc at 2 bytes", "ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x91E8401E: 4, 0x2269DA27: 4}",
+     "ROOM_ID_PAD = {0x9CD26307: 4, 0x91E8401E: 4, 0x2269DA27: 4}"),
+    (PY, "ls: analog: v0.4's disc not listed", '\n                 0xD3F6BC28: "BURNING RANGERS", 0x91E8401E',
+     '\n                 0x91E8401E'),
+    (PY, "ls: analog: v0.5's disc at 2 bytes", "ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x91E8401E: 4, 0x2269DA27: 4}",
+     "ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x2269DA27: 4}"),
+    (PY, "ls: analog: v0.5's disc not listed", ', 0x91E8401E: "BURNING RANGERS",\n', ",\n"),
     (PY, "ls: analog: the own boot chain's disc at 2 bytes",
-     "ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x2269DA27: 4}", "ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4}"),
+     "ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x91E8401E: 4, 0x2269DA27: 4}", "ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x91E8401E: 4}"),
     (PY, "remake gate: a released menu's room row grows", "                              r.requests.get(h, SEAT_NONE)]) + _pack_str(",
      "                              r.requests.get(h, SEAT_NONE), 0]) + _pack_str("),
     (PY, "remake gate: the lobby version raised", "LOBBY_SATURN_VERSION = 5    #", "LOBBY_SATURN_VERSION = 6    #"),
@@ -1144,6 +1155,7 @@ PROVE_TIMEOUT_S = int(os.environ.get("PROVE_TIMEOUT_S", "300"))
 def main():
     caught, timeouts = 0, []
     tmp = tempfile.mkdtemp()
+    shutil.copytree(os.path.join(os.path.dirname(PY), "themes"), os.path.join(tmp, "themes"))    # the helper reads them
     try:
         only = os.environ.get("PROVE_ONLY")          # e.g. PROVE_ONLY="peer cap" to rerun a few
         for path, what, old, new in MUTATIONS:

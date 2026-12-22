@@ -96,8 +96,10 @@ class Schema(unittest.TestCase):
         self.assertEqual(sb.game_seats(mkonline.TITLES["SBBR"], old)[2], 2)
         v03 = int(mkonline.RETIRED_IDS["SBBR v0.3"], 16)                     # the analog disc before: still 4 bytes
         self.assertEqual(sb.game_seats(mkonline.TITLES["SBBR"], v03)[2], 4)
-        v04 = int(mkonline.RETIRED_IDS["SBBR v0.4"], 16)                     # the old boot chain's last: still 4 bytes
+        v04 = int(mkonline.RETIRED_IDS["SBBR v0.4"], 16)                     # ... and v0.4's: 4 bytes too
         self.assertEqual(sb.game_seats(mkonline.TITLES["SBBR"], v04)[2], 4)
+        v05 = int(mkonline.RETIRED_IDS["SBBR v0.5"], 16)                     # the old boot chain's last
+        self.assertEqual(sb.game_seats(mkonline.TITLES["SBBR"], v05)[2], 4)
 
     def test_every_disc_made_before_our_boot_chain_still_plays(self):
         """The remake changes every lockstep disc's id: each id it replaced stays listed with its title, so copies made

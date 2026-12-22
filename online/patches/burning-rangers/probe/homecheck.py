@@ -4,7 +4,7 @@ pointer) stays at or below the cap."""
 import struct
 import sys
 
-HOME, CAP = 0x060D0000, 0x060CFFE8
+HOME, CAP = 0x060D0000, 0x060CFBE8
 import os  # noqa: E402
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import mkbr  # noqa: E402
