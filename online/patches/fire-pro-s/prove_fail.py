@@ -41,6 +41,11 @@ SOURCE_MUTATIONS = [
     ("fake_out", "    *ports = G.ports;\n", ""),
     ("step_waits_masked", "    sr = ls_mask_irq();\n    ls_next();", "    sr = 0;\n    ls_next();"),
     ("restart_off", "        W16(ABCS_TST) = 0x0018;\n", ""),                                      # restart left on
+    ("disp_on_clears_first", "    *(volatile unsigned char *)FRAME_DUE = 0;\n", ""),
+    ("disp_on_clears_first", "    *(volatile unsigned char *)FRAME_DUE = 0;\n    *(volatile unsigned char *)DISP_ON = 1;\n",
+     "    *(volatile unsigned char *)DISP_ON = 1;\n    *(volatile unsigned char *)FRAME_DUE = 0;\n"),
+    ("disp_on_hooked", "        L(BACK_LIT) = (unsigned long)hook_disp_on;\n", ""),
+    ("disp_on_hooked", "        W16(DISP_ON_ST) = 0x0009;\n", ""),
     ("bup_online", "        L(BUP_DEVICE) = BUP_NONE;\n", ""),
     ("seeded", "    L(RESEED) = r;\n", ""),
     ("lsnet_knobs", "#define LS_DROP_RESETS\n", ""),

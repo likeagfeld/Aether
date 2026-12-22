@@ -15,6 +15,11 @@
 #define BUP_DEVICE 0x060682E4
 #define BUP_NONE   16                   /* the game's own no-save device: its writers return 16, its loader skips */
 #define ABCS_TST   0x06004558           /* tst r2,r2 before bt/s past the A+B+C+START restart: sett skips it */
+#define DISP_ON    0x0605E9B6           /* the display is on: the vblanks commit frames and step the pads */
+#define FRAME_DUE  0x0605E9C4           /* a frame waits for its vblank-out, which steps the pads and clears it */
+#define DISP_ON_ST 0x060043C4           /* mov.b r11,@r2 in the display-on 0x060043A8: DISP_ON = 1 */
+#define BACK_LIT   0x06004420           /* ... and its next call's literal, the back screen's colour 0x06022880 */
+#define BACK_COL   ((void (*)(unsigned long, unsigned long))0x06022880)
 #define MAILBOX    ((volatile unsigned long *)0x06003FF8)   /* [0] session seed, [1] START seed 4C53 <seats> 02 */
 #define MONITOR    0x06016398           /* 1ST's unused match monitor, to 0x06016E80: the hook's bss */
 #define MONITOR_END 0x06016E80
@@ -26,8 +31,9 @@
 #define LS_DROP_RESETS
 #define LS_READ2                        /* ls_vbl.h's; the vblank-in reads the FIFO itself (ls_vbl_core) */
 #ifdef HARNESS
-volatile unsigned char mb[0xD0] __attribute__((aligned(4)));    /* rig/lsharness.py's mailbox, in the monitor's bss */
+volatile unsigned char mb[0x160] __attribute__((aligned(4)));   /* rig/lsharness.py's mailbox, in the monitor's bss */
 #define LS_MB    ((unsigned long)mb | 0x20000000)
+#define LS_PADLOG
 #endif
 #include "lsnet.h"
 #include "ls_vbl.h"
@@ -65,6 +71,15 @@ void ls_vbl_core(void)
     ls_unmask_irq(sr);
 }
 
+/* The display-on's own store, after clearing FRAME_DUE. A frame() with the display off leaves it set, and a display-on
+   in the vblank (each console's CD time says where it falls) then stepped the pads once with no frame. */
+void hook_disp_on(unsigned long at, unsigned long colour)
+{
+    *(volatile unsigned char *)FRAME_DUE = 0;
+    *(volatile unsigned char *)DISP_ON = 1;
+    BACK_COL(at, colour);
+}
+
 /* A session starts in the boot's BUP call, after 1ST's init and before the first frame: the game's random state from
    the session seed, its own A+B+C+START restart off (a player leaves by lsnet's leave). */
 static void arm(void)
@@ -77,6 +92,10 @@ static void arm(void)
     L(RAND) = x;
     if (W16(ABCS_TST) == 0x2228)
         W16(ABCS_TST) = 0x0018;
+    if (W16(DISP_ON_ST) == 0x22B0 && L(BACK_LIT) == (unsigned long)BACK_COL) {
+        L(BACK_LIT) = (unsigned long)hook_disp_on;
+        W16(DISP_ON_ST) = 0x0009;
+    }
     ls_vbl_chain(LS_VEC_VBLANK_IN);
     ls_arm();
 }
@@ -111,6 +130,7 @@ int hook_getper(unsigned char **recs, unsigned char **ports)
     ls_leave_watch((S.local & LS_LEAVE) == LS_LEAVE);
     sr = ls_mask_irq();
     ls_next();
+    LS_SNAP();
     ls_unmask_irq(sr);
     for (i = 0; i < FPS_SEATS; i++)
         G.row[i] = ls_pad_of(i);
