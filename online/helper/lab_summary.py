@@ -72,8 +72,12 @@ def connect_rows(lab):
         ans = [e for e in (r.helper.get("wrapper") or []) if e.get("ev") in ("answer", "answered")]
         a = next((e["t"] for e in ans if e["ev"] == "answer"), None)
         b = next((e["t"] for e in ans if e["ev"] == "answered" and e.get("connect")), None)
+        mod = next((x.group(1) for e in ans if e["ev"] == "answered" for ln in e.get("lines") or []
+                    for x in [re.search(r"\+MCR:\s*(\S+)", ln)] if x), None)
+        rate = int(m.group(1)) if m else None
+        dte = r.step.meta.get("direct")
         out.append(dict(step=r.step.name, setup=r.step.meta.get("setup"), connect=res.get("connect"),
-                        rate=int(m.group(1)) if m else None,
+                        rate=rate, trained=mod, direct_matched=None if not dte else rate == dte,
                         atd_s=None if res.get("atd_fields") is None else round(res["atd_fields"] * FIELD_S, 2),
                         answer_s=round(b - a, 2) if a is not None and b is not None else None,
                         fallback=res.get("fallback")))

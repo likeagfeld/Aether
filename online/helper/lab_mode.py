@@ -833,7 +833,7 @@ class Lab:
         if self.label != "A":
             return None
         p = self.opts.plan
-        if p is None or p in ("full", "short", "modem"):
+        if p is None or p in ("full", "short") + tuple(lab_matrix.PLANS):
             return p or "full"
         if isinstance(p, str):
             with open(p, encoding="utf-8") as fh:

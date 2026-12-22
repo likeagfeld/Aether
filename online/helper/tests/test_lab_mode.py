@@ -192,6 +192,12 @@ class Session(LabCase):
         self.assertEqual(seen[2]["answer_at"], ["AT+MR=2", "AT+MS=V34"])
         self.assertEqual(b.lab._plan_spec(), "modem")
 
+    def test_the_xband_plan_runs_alone_and_names_itself_to_the_peer(self):
+        b = self.bench(plan="xband", scale=0.02)
+        self.assertTrue(self.run_until(ended(b), 1500), b.outcomes())
+        self.assertEqual([x for x in b.outcomes() if x[2] != "done"], [])
+        self.assertEqual(b.lab._plan_spec(), "xband")
+
     def test_lab_messages_wait_for_ident_and_a_step_is_resent_until_its_ack(self):
         b = self.bench(cfg=disc_cfg(ack_delay_s=2.5))
         self.run_until(lambda: b.lab.session and b.lab.session.history, 60)
@@ -3188,6 +3194,44 @@ class Pieces(unittest.TestCase):
         self.assertEqual((v34.params["mod"], v34.params["ec"]), (4, 0))     # the disc's +MS=V34 (or +MS=11) too
         lines = [s for s in steps if s.probe == lw.P_LINE]
         self.assertEqual([s.lead for s in lines], dials)
+
+    def test_the_xband_and_netlink_plans_run_every_modem_setting_and_each_asks_the_modem_what_it_trained(self):
+        self.assertEqual(lab_matrix.XBAND_PLAN, ("default", "v32b", "v32", "v22b", "ec_comp_off", "direct",
+                                                 "direct_v32b", "direct_v32", "default"))
+        self.assertEqual(lab_matrix.NETLINK_PLAN, ("default", "v34", "v34_only", "v34_ecoff") + lab_matrix.XBAND_PLAN[1:])
+        for name, rows in (("xband", lab_matrix.XBAND_PLAN), ("netlink", lab_matrix.NETLINK_PLAN)):
+            steps = lab_matrix.plan(None, name, SES)
+            dials = [s for s in steps[2:] if s.probe == lw.P_DIAL]
+            self.assertEqual([d.meta["knob"] for d in dials], list(rows))
+            for d in dials:
+                self.assertEqual(d.meta["answer_at"][0], "AT+MR=2", d.name)
+                self.assertLessEqual(len(d.params["cmds"]), 16)
+                self.assertFalse(any(lw.dial_refused(c) for _, c in d.params["cmds"]))
+        d = {x.meta["knob"]: x for x in lab_matrix.plan(None, "xband", SES) if x.probe == lw.P_DIAL}
+        self.assertEqual(d["v32"].params["mod"], 2)
+        self.assertEqual(d["v22b"].params["mod"], 1)
+        self.assertEqual(d["v32b"].meta["answer_at"], ["AT+MR=2", "AT+MS=V32B"])
+        self.assertEqual(d["default"].meta["answer_at"], ["AT+MR=2"])
+        self.assertEqual([c for f, c in d["direct_v32b"].params["cmds"] if f == 1], ["AT\\N1"])
+        self.assertEqual((d["direct_v32b"].params["mod"], d["direct_v32b"].meta["direct"]), (3, 14400))
+        self.assertEqual(d["direct_v32b"].meta["answer_at"], ["AT+MR=2", "AT+MS=V32B", "AT\\N1"])
+        self.assertNotIn("direct", d["v32b"].meta)
+
+    def test_a_direct_row_says_whether_the_connect_rate_is_the_serial_rate(self):
+        import types
+        import lab_summary
+
+        def run(setup, connect, direct):
+            step = types.SimpleNamespace(probe=lw.P_DIAL, name=setup, meta=dict(setup=setup, direct=14400) if direct
+                                         else dict(setup=setup))
+            wrap = [dict(ev="answered", connect=True, t=2.0, lines=["+MCR: V32B", "CONNECT 14400"]),
+                    dict(ev="answer", t=1.0)]
+            return types.SimpleNamespace(step=step, result=dict(connect=connect), helper=dict(wrapper=wrap))
+        lab = types.SimpleNamespace(session=types.SimpleNamespace(history=[
+            run("a", "CONNECT 14400", True), run("b", "CONNECT 9600", True), run("c", "CONNECT 9600", False)]))
+        rows = lab_summary.connect_rows(lab)
+        self.assertEqual([r["direct_matched"] for r in rows], [True, False, None])
+        self.assertEqual(rows[0]["trained"], "V32B")
 
     def test_the_full_plan_matches_the_agreed_session(self):
         steps = lab_matrix.plan(None, "full", SES)
