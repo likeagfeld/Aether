@@ -736,6 +736,7 @@ static void link_tick(void)
     lobby_of();
     s_l.room_ok = s_room_ok;
     s_l.checking = s_checking;
+    if (s_go == 1 && !s_g.load.game) s_go = 0;             /* its start was cancelled before the launch went */
     rows_lib();
     cover_set((uint8_t)!om_glue_quiet(&s_g));
     om_audio_hold = (uint8_t)om_glue_sd_hold(&s_g);        /* the music's refill waits for the reply (audio.h) */

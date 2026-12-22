@@ -140,7 +140,7 @@ ABSENT_NEVER = 0xFFFF       # INFO absent seconds: its Saturn has not been on th
 X_RETURNING = 0x01          # INFO's last byte: its Saturn left a game for the room (it also says L_LOADING)
 X_EDGE = 0x04               # ... it takes --sync edge (#20): a lockstep host may then start an edge session
 X_PADW4 = 0x08              # ... it plays 4-byte pads (ROOM_ID_PAD): a host seats no other helper in such a game
-X_RECONNECTING = 0x02       # ... its Saturn's call dropped without a BYE while in a room: room and seat held LOAD_HOLD_S
+X_RECONNECTING = 0x02       # ... its Saturn's call dropped without a BYE while in a room: held away_hold_s()
 HELLO_REPLY, HELLO_FIRST, HELLO_LAN = 0x01, 0x02, 0x04    # LAN: a lobby member announcing itself on the LAN
 GO_REPLY = 0x01
 BYE_HANGUP, BYE_STOPPING = 0, 1     # stopping: the helper means to come back, so keep it as a recent peer
@@ -260,14 +260,14 @@ DOOR_QUIET_S = 4.0          # a door candidate unheard this long (INFO comes eve
 DOOR_SETTLE_S = 5.0         # ... and a new one counts after this: the old door stands down once the new one waits
 IDLE_S = 120.0
 IDLE_LEAVE_S = 600.0
-GONE_LEAVE_S = 120.0        # the Saturn has not been back on the helper call for this long
+GONE_LEAVE_S = 120.0        # the Saturn has not been back on the helper call for this long (a dropped call too)
 PRESENT_S = 4.0             # a Saturn in control mode that sends nothing for this long is not in the switchboard
 BYE_LINGER_S = 5.0          # after the Saturn's BYE its hang-up, not our close, ends a DreamPi's session
 LOADING_DROP_S = 3.0        # silent this long after LOADING: it is booting the disc, and a real modem's line is gone
 KEEP_BYTES_WIN_S = 0.1      # --debug-keep-line-bytes: bytes this close to a line's first share its log line
 KEEP_BYTES_LINE = 64        # bytes shown in hex per line
 KEEP_BYTES_MAX = 4096       # bytes shown in hex per keep-line wait; the rest are counted
-LOAD_HOLD_S = 240.0         # a Saturn that said LOADING keeps its room, seat and start this long while it calls back in
+LOAD_HOLD_S = 240.0         # a Saturn loading, leaving a game or rebooting keeps its room, seat and start this long
 RECONNECT_SAY_S = 8.0       # a held Saturn is said to be reconnecting only once silent this long (PRESENT_S and a margin)
 HOUSE_BLOCK_S = 150.0       # a household member whose Saturn left this recently may be in a stock wait (120 s)
 WANT_S = 300.0              # a picked game waits this long for both systems to load it
@@ -465,7 +465,9 @@ LS_NO_SAVE = 0xFFFF         # LS_START: this host has no shared save for the ses
 
 # rooms (notes/design.md, Rooms): the host's helper holds the room and sends it to every linked peer
 ROOM_S = 2.0
+LEAVE_AGAIN_S = 1.0         # a host that still lists us after we left hears so again this often at most
 ROOM_LOST_S = 10.0          # a room not heard of this long: its host is gone (members choose the next one)
+HOST_TRIES = 2              # ... and a member taken for the host this often in vain is passed over
 ROOM_MEMBERS = 16
 ROOMS_PER_HOST = 4          # rooms we keep per host (it hosts one; the rest are ones whose close we missed)
 ROOM_SEATS_MAX = 12         # every room: two six-player multitaps; seats past the game's count sit out
@@ -853,7 +855,8 @@ class Peer:
         self.token = token              # the pair's secret: agreed at first contact or vouched for in an introduction
         self.sess = None                # this link's key, from the token and both HELLO nonces
         self.sess_nonces = None         # (theirs, mine) of the handshake that made it
-        self.tx_ctr = self.rx_max = self.rx_mask = 0
+        self.tx_ctr = self.rx_max = self.rx_mask = self.rx_ctr = 0      # rx_ctr: of the datagram being handled
+        self.room_ctr = None            # (rid, rx_ctr) of its newest join or leave of our room on this link
         self.played = False             # a game has run between us (both chose, both relayed)
         self.found = False              # first contact through our find: may introduce, and be introduced
         self.intro_due = False
@@ -1040,6 +1043,7 @@ class Links:
         self.returning_until = None
         self.reconnecting = False       # our Saturn went away unexpectedly while in a room (no BYE, LOADING or leave)
         self.saturn_bye = False         # our Saturn said BYE on this call: its going away is deliberate
+        self.slow_back = False          # it is in a game (its GO), or on a disc with no menu: a reset there says nothing
         self.hold_said = False
         self.phase = None               # "look" or "listen" while in the lobby
         self.look_kind = None           # "join", "heal" (once, if the join look found nobody) or "refresh"
@@ -1910,7 +1914,8 @@ class Links:
                 self.stats["bad_tag"] += 1
                 self._strike(addr, now, "a datagram whose tag does not match")
             return
-        if not self._fresh(p, struct.unpack(">I", data[13:17])[0]):
+        p.rx_ctr = struct.unpack(">I", data[13:17])[0]
+        if not self._fresh(p, p.rx_ctr):
             self.stats["replayed"] += 1
             return
         body = bytes(data[17:-TAG_LEN])
@@ -2205,7 +2210,8 @@ class Links:
                 log.info("relinked to recent peer %s (helper ver %d%s)", p.label(), ver,
                          "; played with before" if p.played else "")
         p.sess, p.sess_nonces, p.ver = sess, (theirs, mine), ver
-        p.tx_ctr = p.rx_max = p.rx_mask = 0
+        p.tx_ctr = p.rx_max = p.rx_mask = p.rx_ctr = 0
+        p.room_ctr = None
         p.addr, p.last_rx, p.ext_port = addr, now, ext_port
         self.hs[hid] = Handshake(h.key)  # a fresh nonce: a replay of this exchange proves nothing
         self._save_state()
@@ -2870,6 +2876,10 @@ class Links:
         """Our Saturn's call dropped unexpectedly and we are still in its room: held for it to call back."""
         return self.reconnecting and not self.present and self.rooms.mine is not None
 
+    def away_hold_s(self):
+        """How long our away Saturn keeps its room, seat and place in the lobby."""
+        return LOAD_HOLD_S if self.loading or self.returning or (self.held_away() and self.slow_back) else GONE_LEAVE_S
+
     def away_said(self):
         """Held away and silent past RECONNECT_SAY_S: told to peers, left out of starts and of the host's place."""
         return (self.held_away() and self.absent_since is not None and
@@ -3155,10 +3165,9 @@ class Links:
                 # a room member waiting for friends stays: idleness shows, it never drops a seat from a start
                 why, self.idle_left = "idle for %.0f minutes" % (IDLE_LEAVE_S / 60), True
             elif (not self.present and not self._playing() and self.absent_since is not None and
-                  now - self.absent_since >= (LOAD_HOLD_S if self.loading or self.returning or self.held_away()
-                                              else GONE_LEAVE_S)):
+                  now - self.absent_since >= self.away_hold_s()):
                 why, self.gone_left = "our Saturn has been away %.0f minutes" % ((now - self.absent_since) // 60), True
-            elif (not self.present and (self.loading or self.returning or self.held_away()) and
+            elif (not self.present and self.away_hold_s() > GONE_LEAVE_S and
                   self.absent_since is not None and
                   not self.hold_said and
                   now - self.absent_since >= GONE_LEAVE_S):
@@ -6882,6 +6891,8 @@ class Room:
         self.over_since = None
         self.heard = now
         self.host_lost = False
+        self.passed = {}                # member -> how often we took it for the host and heard no room from it
+        self.told_out = None            # when we last told its host, which lists us, that we are not in it
         self.news = (0, "")             # (seq, text): what the host last told the room happened
         self.ended = 0                  # the start stamp the host ended by hand
         self.line = []                  # the wait line, longest waiting first: the next game's free seats go to it
@@ -7048,7 +7059,7 @@ class Rooms:
         self.switching = None           # (rid, game): we host it and every console is leaving its game for this one
         self.next_send = 0.0
         self.asked = None               # [rid, seat, when, seen in the host's copy]: our seat request
-        self.joining = None             # (rid, until): the room we asked to join; no other room may take us in
+        self.joining = None             # (rid, until): the room we asked to join or just joined; no other may take us
         self.req_to = {}                # helper id -> until when its D_ROOM_NO answers a request of ours
         self.kept = (False, 0.0)        # (the state file says we are in a room, when it last said so)
         self.gen = Generations()
@@ -7139,8 +7150,8 @@ class Rooms:
 
     def next_host(self, r):
         """Who takes the room if its host leaves: the first member after it in join order that is still linked, one
-        whose Saturn is reconnecting only when nobody else is."""
-        linked = [h for h in r.members if h != r.host and self._linked(h)]
+        whose Saturn is reconnecting only when nobody else is. One passed over HOST_TRIES times is not in the room."""
+        linked = [h for h in r.members if h != r.host and self._linked(h) and r.passed.get(h, 0) < HOST_TRIES]
         return next((h for h in linked if not self.reconnecting(h)), linked[0] if linked else None)
 
     def _can_play(self, h):
@@ -7630,6 +7641,10 @@ class Rooms:
             if op != RQ_LEAVE:
                 self._no(p, rid, op, E_NO_ROOM)
             return
+        if op in (RQ_JOIN, RQ_LEAVE):
+            if p.room_ctr is not None and p.room_ctr[0] == rid and p.rx_ctr < p.room_ctr[1]:
+                return                  # sent before the join or leave we already took: what its player did last stands
+            p.room_ctr = (rid, p.rx_ctr)
         member = p.hid in r.members
         if op == RQ_JOIN:
             if member:
@@ -7755,7 +7770,7 @@ class Rooms:
                 self.leave()
             if self.mine != r.rid:
                 log.info("in room %08X (host %s)", r.rid, p.label())
-            self.mine, self.joining = r.rid, None
+            self.mine = r.rid           # joining stands: ROOMs from before the join may still say we are out
         elif self.mine == r.rid:
             self.mine = None
             log.info("no longer in room %08X", r.rid)
@@ -7793,7 +7808,10 @@ class Rooms:
         if r.start:
             r.start["plays"] = [h if h != me else None for h in r.start["plays"]]
             r.start["watchers"] = [h for h in r.start["watchers"] if h != me]
-        if r.host == p.hid and (old is None or old.ver != r.ver):
+        now = self.L.clock()
+        r.told_out = old.told_out if old is not None else None
+        if r.host == p.hid and (r.told_out is None or now - r.told_out >= LEAVE_AGAIN_S):
+            r.told_out = now            # every ROOM that lists us is answered: a leave has no other acknowledgement
             self.L._send(D_ROOM_REQ, struct.pack(">IBB", r.rid, RQ_LEAVE, 0), p)
 
     def _on_no(self, p, body):
@@ -7882,6 +7900,7 @@ class Rooms:
             if r.rid != self.mine:
                 self._forget(r.rid)
                 continue
+            r.passed[r.host] = r.passed.get(r.host, 0) + 1
             nxt = self.next_host(r)
             if nxt is None:
                 self._forget(r.rid)
@@ -7896,6 +7915,7 @@ class Rooms:
                                                          self.name_of(r.host, r) + " is"))
             if r.host == me:
                 log.info("room %08X: the host %s is gone; we are the host now", r.rid, self.name_of(old, r))
+                r.passed = {}
                 r.members = [h for h in r.members if h != old]
                 r.seats = [s if not s or s[0] != old else None for s in r.seats]
                 r.requests.pop(old, None)
@@ -10341,6 +10361,14 @@ class Helper:
                      "".join("\n  %08X %s" % kv for kv in sorted(self.client_games.items())))
         return encode(T_OK, seq, bytes([0, min(got, 255)]))
 
+    def _hung_up(self, call, body):
+        """A BYE nobody calls back from: the menu's plain one. A disc's, or any without --keep-line, may be on its way
+        back to the menu, whose own call then wants the seat."""
+        L = self.links
+        return (self.keep_line and body[:1] != bytes([BYE_KEEP]) and call.get("hello_game") == 0 and
+                bool(call["caps"] & CAP_LOADS_DISCS) and
+                not (call.get("loading") or call.get("returning") or L.loading or L.returning))
+
     def _loading(self, call, seq, body):
         if len(body) < 5:
             return self._error(seq, E_BAD_BODY)
@@ -10478,6 +10506,7 @@ class Helper:
                 self.links.rooms_client = bool(caps & CAP_ROOMS)
                 self.links.pings_client = bool(caps & CAP_PINGS) or self.title == AETHER_TITLE
                 self.links.roster_client = bool(caps & CAP_ROSTER) and ver >= LOBBY_SATURN_VERSION
+                self.links.slow_back = bool(self.game) and not caps & (CAP_MENU_RETURN | CAP_LOADS_DISCS)
             was = call.pop("relay_game", 0)
             name = self.player.load()
             returning = self.launch_lobby if self.launch_at is not None else 0
@@ -10609,6 +10638,8 @@ class Helper:
             log.info("BYE reason %d", body[0] if body else 0)
             if self.links:
                 self.links.saturn_bye = True
+                if self._hung_up(call, body):
+                    self.links.rooms.leave_all("our player hung up")
             call["close"] = "BYE: the Saturn hangs up"
             call["linger"] = True
             call["keep"] = body[:1] == bytes([BYE_KEEP])
@@ -10677,13 +10708,14 @@ class Helper:
             if self.links.ls and self.links.ls.pending:
                 if not self.links.ls.go(game):
                     return self._error(seq, E_NO_MATCH)
-                call["ls_go"] = True
+                call["ls_go"] = self.links.slow_back = True
                 return encode(T_GO_ACK, seq)
             if not self.links.go(idx, game):
                 log.info("GO %d %08X refused: no such start pending", idx, game)
                 return self._error(seq, E_NO_MATCH)
             call["go"] = True
             call["relay_game"] = game
+            self.links.slow_back = True
             return encode(T_GO_ACK, seq)
         if not body:
             return self._error(seq, E_BAD_BODY)
