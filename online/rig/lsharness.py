@@ -937,7 +937,7 @@ class Harness:
             self.uart = Uart.from_address(self.s.core.watch_uart())
             self.uart.on = 1
         self.home = Home(self) if home else None
-        self.fields = 0
+        self.fields = self.leave_at = 0
         self.sub = 0.0                  # seconds into the field: the helper's pump wakes within it (pump)
         self.ring_max = 0               # the most bytes the rx ring held for the hook
         self.width = self.g.get("width", 2)        # bytes per pad (lsnet LS_PADW)
@@ -1440,7 +1440,15 @@ def main():
         elif a.game == "br" and a.local_abcs_at is not None and a.local_abcs_at <= st["run"] < a.local_abcs_at + 30:
             h.field({0: ["start", "a", "b", "c"]})      # this console's player leaves (A+B+C+Start), any scene
         elif a.home and a.local_abcs_at is not None and st["run"] >= a.local_abcs_at:
-            h.field({0: ["start", "a", "b", "c"]})      # ... held until the guard is entered, whatever the game's script
+            if not h.feed.leaving:                      # ... held until the guard is entered, whatever the game's script
+                h.leave_at = h.fields
+            if h.fields - h.leave_at < 120:
+                h.field({0: ["start", "a", "b", "c"]})
+            else:                                       # no vblank watch (Megamix): let go, and the helper's RESET
+                if h.fields - h.leave_at == 121:
+                    h.send(sb.ls_reset())
+                    print("the helper's RESET at run %d" % st["run"], flush=True)
+                h.field(None)
         elif a.game in SCRIPTS:
             btn = SCRIPTS[a.game][0](st["run"])
             if a.game == "br" and BR_SEAT in BR_ANALOG:
