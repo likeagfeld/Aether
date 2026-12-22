@@ -1761,6 +1761,78 @@ static void ordinary_traffic(void)
     CHECK(s_cnt[SB_T_POLL] >= 33 && s_cnt[SB_T_POLL] <= 36);
 }
 
+/* --- a LOAD for a room we do not hold (#15, 2026-12-22) ------------------------------------------------------ */
+/* The call's first ROOM answer is lost (both tries) and the room's load stands before the next POLL: the helper then
+ * answers every POLL with LOAD, never a STATE whose room gen would have ROOM read again. RED before: the LOAD was
+ * dropped for 3,600 frames (no room held) and the game never loaded. Now the LOAD itself has the ROOM read */
+static void load_without_room(void)
+{
+    int k, q, p;
+    reset("GARY");
+    s_in_room = 1; s_room_gen++; s_phase = SB_PH_LOADING;
+    s_drop_room = 2;
+    go_online();
+    CHECK_INT(u.sess.in_room, 0); CHECK_INT(s_drop_room, 1);
+    s_load = s_load_sticky = 1;
+    q = s_cnt[SB_T_ROOM_Q]; p = s_cnt[SB_T_POLL];
+    for (k = 0; k < 3600 && !g.load.game; k++) frames(1);
+    CHECK_INT(g.load.game, 0x12345678u); CHECK_INT(g.load_out, 0);   /* RED: 0 */
+    CHECK_INT(u.sess.in_room, 1); CHECK_INT(g.rhandle, 5);
+    CHECK(k < 300);
+    CHECK_INT(s_cnt[SB_T_ROOM_Q] - q, 2);                          /* the lost one and the one that came: one a POLL */
+    CHECK_INT(s_cnt[SB_T_POLL] - p, 2);
+    frames(600);
+    CHECK_INT(s_cnt[SB_T_ROOM_Q] - q, 2);                          /* held now: no more reads */
+    s_load = s_load_sticky = 0; s_phase = SB_PH_IDLE;
+    /* no room there either (a stray room LOAD in the lobby): one ROOM read a POLL, nothing loaded, nothing shown */
+    reset("GARY");
+    go_online();
+    s_load = s_load_sticky = 1;
+    q = s_cnt[SB_T_ROOM_Q]; p = s_cnt[SB_T_POLL];
+    frames(600);
+    CHECK_INT(g.load.game, 0); CHECK_INT(u.sess.in_room, 0); CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sc, OM_SC_LOBBY);
+    CHECK_INT(s_cnt[SB_T_ROOM_Q] - q, s_cnt[SB_T_POLL] - p);
+    s_load = s_load_sticky = 0;
+}
+
+/* Both in one session, the helper's side the same each time (us in the room there, LOAD on every POLL): what tells
+ * them apart is our own leave. First the leaver, whose LEAVE is lost: never loaded, no ROOM read for the LOAD. Then,
+ * out of it and 10 s on, the same player asks to join the room again; the JOIN is taken, its ROOM answer is lost and
+ * the room starts: loaded */
+static void leaver_and_lost_room(void)
+{
+    int k, q;
+    in_rudgers_room();
+    s_invited = 1; s_rooms_gen++;                                  /* (the room in the list, for Ask to join) */
+    frames(120);
+    om_onui_press(&u, OM_PK_B);                                    /* (its invite: declined) */
+    frames(1);
+    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.sess.in_room, 1);
+    s_drop_do = 1000;
+    press_leave();
+    s_phase = SB_PH_LOADING; s_room_gen++; s_load = s_load_sticky = 1;
+    q = s_cnt[SB_T_ROOM_Q];
+    frames(900);
+    CHECK_INT(g.load.game, 0); CHECK_INT(u.sess.in_room, 0); CHECK_INT(u.dl, OM_DL_NONE);   /* RED with fix 2 alone: loaded */
+    CHECK_INT(s_cnt[SB_T_ROOM_Q], q);
+    s_drop_do = 0;
+    frames(100);
+    CHECK_INT(s_in_room, 0); CHECK_INT(leaves(), 1);               /* out on the helper's side */
+    s_load = s_load_sticky = 0; s_phase = SB_PH_IDLE;
+    frames((int)(g_fps * (OM_GLUE_LEFT_S + 2u)));
+    CHECK_INT(g.load.game, 0); CHECK_INT(u.sess.in_room, 0);
+    u.act.kind = OM_LA_ASKJOIN; u.act.b = 3;                       /* RUDGER's room, by its host */
+    frames(1);
+    CHECK_INT(s_do[s_dos - 1][0], SB_RO_JOIN); CHECK_INT(leaves(), 1);
+    s_in_room = 1; s_room_gen++;                                   /* in it there; the ROOM that says so is lost, */
+    s_drop_room = 1;
+    s_phase = SB_PH_LOADING; s_load = s_load_sticky = 1;           /* and the room starts */
+    for (k = 0; k < 3600 && !g.load.game; k++) frames(1);
+    CHECK_INT(g.load.game, 0x12345678u); CHECK_INT(u.sess.in_room, 1);   /* RED before: never */
+    CHECK(k < 300);
+    s_load = s_load_sticky = 0; s_phase = SB_PH_IDLE;
+}
+
 /* --- the lobby roster gen (SB_CAP_ROSTER, switchboard 02e3bc9) --------------------------------------------- */
 static const uint16_t k_steps[8] = { 50, 120, 250, 500, 1000, 2000, 65534, 50 };
 
@@ -1921,6 +1993,8 @@ int main(void)
     leave_unanswered_then_redial();
     leave_unanswered_then_join();
     ordinary_traffic();
+    load_without_room();
+    leaver_and_lost_room();
     roster_held();
     roster_old_helper();
     roster_pages();

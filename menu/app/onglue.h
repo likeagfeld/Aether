@@ -21,6 +21,7 @@
                                              * helper's REATTACH_QUIET_S 1.0 (a relay call forwards a HELLO after less to
                                              * the peer as game data; R11 #20 2026-12-11), as before 4b4b2e65 */
 #define OM_GLUE_LOAD_OWN 1u                 /* LOAD's why: our own pick (a room's start is 2, the partner's) */
+#define OM_GLUE_LOAD_ROOM 2u
 #define OM_GLUE_LEFT_S 10u                  /* after we leave a room, no LOAD outside one is taken for this long, s */
 #define OM_GLUE_LEFT_DUE 2u                 /* om_glue.left: our own LEAVE has had no answer yet -- the helper may still
                                              * have us in the room. Until it answers (OK, or its "no room") or a ROOM

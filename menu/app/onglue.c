@@ -353,6 +353,32 @@ static void our_room(om_glue *g, om_onui *u, const sb_room_t *s, uint32_t frame)
     emit(u, OM_LE_ROOM, 0, 0);
 }
 
+/* our ROOM, read and kept (our_room): 0 unanswered */
+static int room_read(om_glue *g, om_onui *u, uint32_t frame)
+{
+    sb_room_t room;                                        /* read here, only what our_room keeps of it stays */
+    if (!sbc_room(&room)) return 0;
+    g->have |= 2;
+    g->room_gen = sbc_room_gen;
+    our_room(g, u, &room, frame);
+    return 1;
+}
+
+/* the call's first room read is in: onui's held presses go on from it (om_onui_returned) */
+static void first_read(om_glue *g, om_onui *u)
+{
+    if (g->back && u->dl != OM_DL_NONE) om_onui_news(u, g->news, (uint16_t)(g_fps * OM_GLUE_NEWS_S));   /* not lost */
+    if (!g->rhandle && u->sess.in_room) {                  /* held on screen through a lost call (F9.b2), and the new
+                                                            * call's helper has no room for us: it went with the old call
+                                                            * -- out of it quietly, no "no longer in the room" */
+        u->sess.in_room = 0;
+        u->is_host = 0;
+    }
+    om_onui_returned(u, g->back, g->news);
+    g->first = g->back = 0;
+    if (g->have & 1) invites(g, u);                        /* the ROOMS held back while first */
+}
+
 /* our LEAVE, left unanswered (OM_GLUE_LEFT_DUE): 1 once the helper has answered it -- OK, or an error (its "no room":
  * it had the first one) */
 static int leave_again(om_glue *g, uint32_t frame)
@@ -388,12 +414,18 @@ static void poll_reads(om_glue *g, om_onui *u, uint32_t frame)
     g->next_poll = frame + (next ? 1u : OM_GLUE_POLL);    /* the rest of the players' pages next frame */
     if (r == 3) {                                          /* LOAD: the room's game, to be mounted (plan Task 7) */
         if (!u->sess.in_room) {                            /* a room's (why 2) is sent until the helper has our LEAVE */
-            if (load.why != OM_GLUE_LOAD_OWN || load.game == SB_PICK_LOBBY ||
-                (g->left && frame - g->left_at < g_fps * OM_GLUE_LEFT_S))
+            if (load.game == SB_PICK_LOBBY || (g->left && frame - g->left_at < g_fps * OM_GLUE_LEFT_S)) return;
+            if (load.why == OM_GLUE_LOAD_OWN) {
+                g->load = load;                            /* ours (`sbhelper.py ctl load`): no room, no count */
+                g->load_out = 1;
                 return;
-            g->load = load;                                /* ours (`sbhelper.py ctl load`): no room, no count */
-            g->load_out = 1;
-            return;
+            }
+            /* a room's LOAD and no room of ours: the ROOM that would have told us was lost, and while its load stands
+             * the helper sends no STATE to have it read again. Read now -- never for a room we left ourselves (the
+             * helper cannot tell the two apart: our own leave does) */
+            if (load.why != OM_GLUE_LOAD_ROOM || g->left == OM_GLUE_LEFT_DUE || !room_read(g, u, frame)) return;
+            if (g->first) first_read(g, u);
+            if (!u->sess.in_room) return;
         }
         g->load = load;
         g->load_out = 0;
@@ -414,26 +446,8 @@ static void poll_reads(om_glue *g, om_onui *u, uint32_t frame)
         g->rooms_gen = sbc_rooms_gen;
         if (!g->first) invites(g, u);
     }
-    if (!(g->have & 2) || sbc_room_gen != g->room_gen) {
-        sb_room_t room;                                    /* read here, only what our_room keeps of it stays */
-        if (sbc_room(&room)) {
-            g->have |= 2;
-            g->room_gen = sbc_room_gen;
-            our_room(g, u, &room, frame);
-        }
-    }
-    if (g->first && (g->have & 2)) {
-        if (g->back && u->dl != OM_DL_NONE) om_onui_news(u, g->news, (uint16_t)(g_fps * OM_GLUE_NEWS_S));   /* not lost */
-        if (!g->rhandle && u->sess.in_room) {              /* held on screen through a lost call (F9.b2), and the new
-                                                            * call's helper has no room for us: it went with the old call
-                                                            * -- out of it quietly, no "no longer in the room" */
-            u->sess.in_room = 0;
-            u->is_host = 0;
-        }
-        om_onui_returned(u, g->back, g->news);
-        g->first = g->back = 0;
-        if (g->have & 1) invites(g, u);                    /* the ROOMS held back while first */
-    }
+    if (!(g->have & 2) || sbc_room_gen != g->room_gen) room_read(g, u, frame);
+    if (g->first && (g->have & 2)) first_read(g, u);
 }
 
 /* the lobby's reads one try a call (sbc_step): the screen goes on drawing while the helper is silent; a ROOMS or ROOM
