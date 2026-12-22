@@ -728,7 +728,7 @@ static void whole_scan(const om_card_bufs *b)
     CHECK(same_file("aether/LIBRARY.IDX", favs, fn));         /* the titles are still on the card */
     CHECK_STR(title_of(T_PATH[0]), T_TITLE[0]);               /* and shown */
     om_card_summary(&c, sum);
-    CHECK_STR(sum[2], "SCAN NOT SAVED: SOME FILES DID NOT READ");
+    CHECK_STR(sum[2], "NOT SAVED, UNREAD: Duo (Disc 2)/d.iso");   /* the game to look at, by name */
     game("Duo (Disc 2)/d.iso", "T-0003X", "CD-2/2");
     start(&small, "whole scan, the game reads again", 2);
     CHECK_INT(om_lu_last.wrote, 1);
@@ -743,6 +743,24 @@ static void whole_scan(const om_card_bufs *b)
     start(&small, "whole scan, USEREDIT.INI does not read", 1);
     CHECK_INT(om_lu_last.wrote, 0);
     CHECK(same_file("aether/LIBRARY.IDX", favs, fn));
+    om_card_summary(&c, sum);
+    CHECK_STR(sum[2], "NOT SAVED, UNREAD: aether/USEREDIT.INI");
+    {   /* the line is 40 columns: a longer path shows its end (the image's name); a folder that did not list has no
+         * name kept, so the line is the general one */
+        om_card u;
+        memset(&u, 0, sizeof u);
+        u.lib_source = OM_LIB_SCAN_UNREAD;
+        u.unread = "Classic Online/USA/Daytona USA CCE (USA)/Daytona USA CCE (USA).cue";
+        om_card_summary(&u, sum);
+        CHECK_STR(sum[2], "NOT SAVED, UNREAD: ..a USA CCE (USA).cue");
+        CHECK_INT((int)strlen(sum[2]), 40);
+        u.unread = "A Folder Name/gam.iso";                   /* 21 characters: whole */
+        om_card_summary(&u, sum);
+        CHECK_STR(sum[2], "NOT SAVED, UNREAD: A Folder Name/gam.iso");
+        u.unread = NULL;
+        om_card_summary(&u, sum);
+        CHECK_STR(sum[2], "SCAN NOT SAVED: SOME FILES DID NOT READ");
+    }
     free(favs);
     { char p[700]; snprintf(p, sizeof p, "%s/aether/USEREDIT.INI", root); rmdir(p); }
 
