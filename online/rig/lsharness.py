@@ -57,6 +57,8 @@ GAMES = {
     "sfa": dict(dir="street-fighter-alpha", hook_base=0x060567E0, mailbox=0x06003FF8, boot=(), mk="mksfa.py",
                 save=0x002FC000, mb=0x06057600, late_arm=True),     # late_arm: it arms at the intro, after the
                 # game's BUP library has taken the mailbox's RAM
+    "fps": dict(dir="fire-pro-s", hook_base=0x06002E40, mailbox=0x06003FF8, boot=(), mk="mkfps.py", mb="_mb",
+                save=0x002FC000),      # mb: the hook's own symbol, in its bss
     "cho": dict(dir="cho-aniki", hook_base=0x06003200, mailbox=0x06003FF8, boot=(), mk="mkcho.py"),
     "bc": dict(dir="blast-chamber", hook_base=0x06003480, mailbox=0x06003FF8, boot=("start",), mk="mkbc.py",
                mb=0x06001400, save=0x060FE000, late_save=True),
@@ -778,7 +780,9 @@ def br_dyn_noise(rd):
     return out
 
 
-LOGIC = {"br": (BR_LOGIC, BR_NOISE), "bc": (BC_LOGIC, BC_NOISE), "dh": (DH_LOGIC, DH_NOISE), "dt": (DT_LOGIC, DT_NOISE), "wh": (WH_LOGIC, WH_NOISE), "gh": (GH_LOGIC, ()),
+# Fire Pro Wrestling S: the rand state and the frame counter, which the wire's hash covers (--logic on more: FPS_LOGIC).
+FPS_LOGIC = ((0x06056250, 0x06056254), (0x0605E538, 0x0605E53C))
+LOGIC = {"fps": (FPS_LOGIC, ()), "br": (BR_LOGIC, BR_NOISE), "bc": (BC_LOGIC, BC_NOISE), "dh": (DH_LOGIC, DH_NOISE), "dt": (DT_LOGIC, DT_NOISE), "wh": (WH_LOGIC, WH_NOISE), "gh": (GH_LOGIC, ()),
          "rsg": (RSG_LOGIC, RSG_NOISE), "bgg": (BGG_LOGIC, BGG_NOISE),
          "gf": (GF_LOGIC, GF_NOISE), "ddp": (DDP_LOGIC, DDP_NOISE),
          "cb": (CB_LOGIC, CB_NOISE), "sfa": (SFA_LOGIC, SFA_NOISE)}
@@ -843,6 +847,7 @@ class Harness:
         bdir = Path(bdir) if bdir else SWB / "patches" / self.g["dir"] / "build-harness"
         sym = dict((l.split()[2], int(l.split()[0], 16)) for l in (bdir / "hook.sym").read_text().splitlines()
                    if len(l.split()) == 3)
+        MB = sym.get(MB, MB)
         self.hook = (bdir / "hook.bin").read_bytes()
         self.S = sym["_S"]
         self.fields = 0
@@ -1103,6 +1108,15 @@ class Harness:
         return st
 
 
+def cd_delay(s, spec):
+    """MS[:RND[:SEED]]: every CD seek of this console takes MS ms longer, and a pseudo-random part up to RND ms (the
+    kit's core built with rig/cd-delay.patch). Its loads, movies and music then end later than another console's."""
+    v = [int(x) for x in spec.split(":")] + [0, 1]
+    if not hasattr(s.core, "cd_delay_set"):
+        raise SystemExit("--cd-delay: the kit's core has no cd_delay_set (rig/cd-delay.patch)")
+    s.core.cd_delay_set(ctypes.c_uint32(v[0]), ctypes.c_uint32(v[1]), ctypes.c_uint32(v[2] if len(v) > 4 else 1))
+
+
 def C_ram(s):
     """Work RAM low then high, as the emulator holds them (byte-swapped pairs: equal either way)."""
     import ctypes
@@ -1135,6 +1149,7 @@ def main():
     ap.add_argument("--stuck", type=int, default=3600, help="stop (stuck.png, stuck.bin) after this many fields with no "
                     "step; 0: never")
     ap.add_argument("--cache", default="full", help="Beetle's CPU cache emulation (full, data_only, fast): CPU timing")
+    ap.add_argument("--cd-delay", help="MS[:RND[:SEED]]: this console's every CD seek takes that much longer (cd_delay)")
     ap.add_argument("--reset-at", type=int, help="at this run the helper sends LS_RESET: the console must boot again")
     ap.add_argument("--seats", type=int, default=2, help="the session's seats (Death Tank: 2-7)")
     ap.add_argument("--abcs-at", type=int, help="seat 2 holds START A C B for 240 frames from this one (a soft reset)")
@@ -1185,6 +1200,8 @@ def main():
     ap.add_argument("--br-hurt", help="RUN:SEAT,...: the hook's test hit on that seat's ranger (HARNESS)")
     a = ap.parse_args()
     h = Harness(a.game, a.cue, a.out, a.delay, a.jitter, a.window, a.rare, a.seed, a.cache, a.seats, bdir=a.bdir)
+    if a.cd_delay:
+        cd_delay(h.s, a.cd_delay)
     if a.abcs_at is not None:
         bot = h.bot
         h.bot = lambda f, seat=1: a.abcs_pad if seat == 1 and a.abcs_at <= f < a.abcs_at + 240 else bot(f, seat)
