@@ -22,6 +22,7 @@ From what the steps and the clocks already gave, nothing measured here:
 
 import re
 
+import lab_ec
 import labwire as lw
 
 FIELD_S = 1001 / 60000.0        # NTSC
@@ -58,7 +59,11 @@ def line_rows(lab):
         res, fields = r.result, _fields(r)
         q = res.get("rtt256") or {}
         up = res.get("up_packets")
+        com, hl = (r.whole or {}).get("common") or {}, r.helper.get("line") or {}
         out.append(dict(step=r.step.name, outcome=r.outcome, rtt_ms={k: _ms256(q.get(k)) for k in q},
+                        lost=res.get("lost"), resent=res.get("resent"), not_sent=res.get("not_sent"),
+                        sat_bad=com.get("bad"), sat_uart_overruns=com.get("overruns"),
+                        sat_uart_framing=com.get("framing"), helper_bad=hl.get("bad_in"), helper_gaps=hl.get("gaps"),
                         loss=round(res.get("lost", 0) / float(up), 4) if up else None,
                         up_Bps=_rate(res.get("up_bytes"), fields), down_Bps=_rate(res.get("down_bytes"), fields)))
     return out
@@ -76,8 +81,15 @@ def connect_rows(lab):
                     for x in [re.search(r"\+MCR:\s*(\S+)", ln)] if x), None)
         rate = int(m.group(1)) if m else None
         dte = r.step.meta.get("direct")
+        ec = lab_ec.read(r.helper.get("wrapper") or [], res.get("connect"))
+        prm = getattr(r, "params", None) or {}
+        want = lab_ec.asked([c for _, c in prm.get("cmds", [])] + list(r.step.meta.get("answer_at") or []),
+                            prm.get("ec", 0))
         out.append(dict(step=r.step.name, setup=r.step.meta.get("setup"), connect=res.get("connect"),
-                        rate=rate, trained=mod, direct_matched=None if not dte else rate == dte,
+                        rate=rate, trained=mod, ec=ec["ec"], ec_on=ec["ec_on"], ec_from=ec["ec_from"],
+                        ec_raw=ec["ec_raw"], ec_sources=ec["ec_sources"], ec_asked=want,
+                        ec_mismatch=lab_ec.mismatch(want, ec["ec_on"]), comp=ec["comp"], comp_raw=ec["comp_raw"],
+                        ec_report=ec["report"], direct_matched=None if not dte else rate == dte,
                         atd_s=None if res.get("atd_fields") is None else round(res["atd_fields"] * FIELD_S, 2),
                         answer_s=round(b - a, 2) if a is not None and b is not None else None,
                         fallback=res.get("fallback")))

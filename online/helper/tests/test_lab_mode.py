@@ -189,7 +189,7 @@ class Session(LabCase):
         self.assertEqual([x for x in b.outcomes() if x[2] != "done"], [])
         self.assertEqual([c["setup"] for c in seen], ["M-ident"] + ["M-%s-%d" % (s, k) for k, s in
                                                                     enumerate(lab_matrix.MODEM_PLAN, 1)])
-        self.assertEqual(seen[2]["answer_at"], ["AT+MR=2", "AT+MS=V34"])
+        self.assertEqual(seen[2]["answer_at"], ["AT+MR=2", "AT+ER=1", "AT+DR=1", "AT\\V1", "AT+MS=V34"])
         self.assertEqual(b.lab._plan_spec(), "modem")
 
     def test_the_xband_plan_runs_alone_and_names_itself_to_the_peer(self):
@@ -3210,11 +3210,11 @@ class Pieces(unittest.TestCase):
         d = {x.meta["knob"]: x for x in lab_matrix.plan(None, "xband", SES) if x.probe == lw.P_DIAL}
         self.assertEqual(d["v32"].params["mod"], 2)
         self.assertEqual(d["v22b"].params["mod"], 1)
-        self.assertEqual(d["v32b"].meta["answer_at"], ["AT+MR=2", "AT+MS=V32B"])
-        self.assertEqual(d["default"].meta["answer_at"], ["AT+MR=2"])
+        self.assertEqual(d["v32b"].meta["answer_at"], ["AT+MR=2", "AT+ER=1", "AT+DR=1", "AT\\V1", "AT+MS=V32B"])
+        self.assertEqual(d["default"].meta["answer_at"], ["AT+MR=2", "AT+ER=1", "AT+DR=1", "AT\\V1"])
         self.assertEqual([c for f, c in d["direct_v32b"].params["cmds"] if f == 1], ["AT\\N1"])
         self.assertEqual((d["direct_v32b"].params["mod"], d["direct_v32b"].meta["direct"]), (3, 14400))
-        self.assertEqual(d["direct_v32b"].meta["answer_at"], ["AT+MR=2", "AT+MS=V32B", "AT\\N1"])
+        self.assertEqual(d["direct_v32b"].meta["answer_at"], ["AT+MR=2", "AT+ER=1", "AT+DR=1", "AT\\V1", "AT+MS=V32B", "AT\\N1"])
         self.assertNotIn("direct", d["v32b"].meta)
 
     def test_a_direct_row_says_whether_the_connect_rate_is_the_serial_rate(self):

@@ -52,6 +52,9 @@ SETUPS = {
 DIRECT = ("direct", "direct_v32b", "direct_v32")
 DTE_BPS = 14400
 REPORT_AT = "AT+MR=2"
+# a plan row's answering modem also reports error control (+ER:), compression (+DR:) and extended CONNECT text (\V1:
+# CONNECT 14400/LAPM); the Saturn's modem gets none of it (its disc has never read the extended CONNECT)
+EC_REPORT_AT = [REPORT_AT, "AT+ER=1", "AT+DR=1", "AT\\V1"]
 MATRIX = ("default", "ec_off", "comp_off", "ec_comp_off", "v32b")
 STATS_AT = ["AT&V", "AT&V1", "AT%L", "AT%Q"]       # L7: settings, line level, EQM
 ANSWER_STATS_AT = STATS_AT + ["AT+MS?", "AT#UD"]   # the answering modem only: its +MS as set, its call diagnostics
@@ -199,7 +202,8 @@ def modem_plan(f, rows=MODEM_PLAN):
     """--lab-plan modem (xband, netlink): the 14400 question on one console. IDENT; a DIAL whose queries ask the
     NetLink what it is (before it dials, on the call IDENT came in on); then each row's dial and a 60 s LINE (its
     round trips: the lag at that rate), the default first and last as the A/A pair; END. Every row's answering
-    modem reports what it trained (+MR=2), a setup that does not say so gets it added."""
+    modem reports what it trained (+MR=2) and its error control and compression (EC_REPORT_AT), added to a setup that
+    lacks them."""
     steps = [ls.Step("S0 IDENT", 0, lw.P_IDENT, budget=300)]
     d = _dial("M netlink ident", 2, "report", "M-ident", "wrapper")
     d.params["cmds"] = [(DIAL_QUERY, c) for c in NETLINK_IDENT_AT]
@@ -208,7 +212,7 @@ def modem_plan(f, rows=MODEM_PLAN):
         label = "M-%s-%d" % (setup, k)
         ans = SETUPS[setup][2]
         d = _dial("M dial %s #%d" % (setup, k), 2, setup, label, "wrapper",
-                  meta=None if REPORT_AT in ans else dict(answer_at=[REPORT_AT] + ans))
+                  meta=dict(answer_at=EC_REPORT_AT + [c for c in ans if c != REPORT_AT]))
         steps += [d, _line("M line %s #%d" % (setup, k), 2, f(MATRIX_FIELDS), meta=dict(setup=label, knob=setup),
                            lead=d)]
     steps.append(ls.Step("S8 END", 8, lw.P_END, budget=60, retry=False))

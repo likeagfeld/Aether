@@ -64,9 +64,14 @@ class Stamps:
         self.line = dict(seq=run.seq, ups=0, echoes=0, fwd=0, peer_in=0, peer_out=0, rx=0, rx_peer=0, gaps=0, last=None,
                          size=run.params.get("size", 16), dir=run.params.get("dir", 2),
                          stamped=run.params.get("stamped", 1))
+        p = getattr(getattr(self.lab, "lt", None), "parser", None)
+        self.parser0 = (p, p.bad) if p is not None and hasattr(p, "bad") else None
 
     def on_result(self, run, session):
         if self.line and self.line["seq"] == run.seq:
+            p0 = getattr(self, "parser0", None)
+            p = getattr(getattr(self.lab, "lt", None), "parser", None)
+            self.line["bad_in"] = p.bad - p0[1] if p0 and p is p0[0] else None     # None: the parser was replaced
             run.helper["line"] = dict(self.line)
         self.line = None
         med = ((run.result or {}).get("rtt256") or {}).get("median")
