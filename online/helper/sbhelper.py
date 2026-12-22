@@ -429,6 +429,7 @@ LS_NO_SAVE = 0xFFFF         # LS_START: this host has no shared save for the ses
 ROOM_S = 2.0
 LEAVE_AGAIN_S = 1.0         # a host that still lists us after we left hears so again this often at most
 ROOM_LOST_S = 10.0          # a room not heard of this long: its host is gone (members choose the next one)
+HOST_TRIES = 2              # ... and a member taken for the host this often in vain is passed over
 ROOM_MEMBERS = 16
 ROOMS_PER_HOST = 4          # rooms we keep per host (it hosts one; the rest are ones whose close we missed)
 ROOM_SEATS_MAX = 12         # every room: two six-player multitaps; seats past the game's count sit out
@@ -6753,6 +6754,7 @@ class Room:
         self.over_since = None
         self.heard = now
         self.host_lost = False
+        self.passed = {}                # member -> how often we took it for the host and heard no room from it
         self.told_out = None            # when we last told its host, which lists us, that we are not in it
         self.news = (0, "")             # (seq, text): what the host last told the room happened
         self.ended = 0                  # the start stamp the host ended by hand
@@ -7011,8 +7013,8 @@ class Rooms:
 
     def next_host(self, r):
         """Who takes the room if its host leaves: the first member after it in join order that is still linked, one
-        whose Saturn is reconnecting only when nobody else is."""
-        linked = [h for h in r.members if h != r.host and self._linked(h)]
+        whose Saturn is reconnecting only when nobody else is. One passed over HOST_TRIES times is not in the room."""
+        linked = [h for h in r.members if h != r.host and self._linked(h) and r.passed.get(h, 0) < HOST_TRIES]
         return next((h for h in linked if not self.reconnecting(h)), linked[0] if linked else None)
 
     def _can_play(self, h):
@@ -7761,6 +7763,7 @@ class Rooms:
             if r.rid != self.mine:
                 self._forget(r.rid)
                 continue
+            r.passed[r.host] = r.passed.get(r.host, 0) + 1
             nxt = self.next_host(r)
             if nxt is None:
                 self._forget(r.rid)
@@ -7775,6 +7778,7 @@ class Rooms:
                                                          self.name_of(r.host, r) + " is"))
             if r.host == me:
                 log.info("room %08X: the host %s is gone; we are the host now", r.rid, self.name_of(old, r))
+                r.passed = {}
                 r.members = [h for h in r.members if h != old]
                 r.seats = [s if not s or s[0] != old else None for s in r.seats]
                 r.requests.pop(old, None)

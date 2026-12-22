@@ -760,6 +760,31 @@ class Ghosts(Rooms):
         self.out(a, b)
         self.assertIsNone(b.rooms.mine)
 
+    def test_the_hosts_helper_restarting_leaves_nobody_listed(self):
+        a, b, c = self.pair("A", "B", "C")
+        self.hold(b, sb.D_ROOM_REQ)
+        b.rooms.leave()
+        a2 = self.restart(a)
+        self.free(b)
+        self.until(lambda: c.rooms.hosting(), 5 * sb.ROOM_LOST_S, "C hosts what is left of the room")
+        self.until(lambda: c.rooms.room().members == [c.hid], 60, "alone")
+        self.assertEqual((a2.rooms.mine, b.rooms.mine), (None, None))
+
+    def test_a_member_that_lost_only_the_host_follows_it_when_it_is_heard_again(self):
+        """C alone stops hearing A for 25 s: C makes B its host, then A again, and never a room of its own."""
+        a, b, c = self.pair("A", "B", "C")
+        rid = a.rooms.mine
+        self.hold(a, sb.D_ROOM)
+        real = a._sendto
+        a._sendto = lambda data, addr: real(data, addr) if addr == c.sock.lan or addr == (c.sock.pub, c.sock.ext) \
+            else sb.Links._sendto(a, data, addr)
+        self.advance(25.0)
+        self.assertFalse(c.rooms.hosting())
+        self.free(a)
+        self.until(lambda: c.rooms.room() is not None and c.rooms.room().host == a.hid, 25, "C follows A again")
+        self.advance(15.0)
+        self.assertEqual([(l.rooms.mine, l.rooms.room().host) for l in (a, b, c)], [(rid, a.hid)] * 3)
+
     def test_a_player_who_left_is_not_made_host(self):
         a, b, c = self.pair("A", "B", "C")
         self.hold(b, sb.D_ROOM_REQ)

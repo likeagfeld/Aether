@@ -1142,6 +1142,8 @@ MUTATIONS = [
     (PY, "rooms: ghosts: a new link is judged by the old one's count",
      "        p.tx_ctr = p.rx_max = p.rx_mask = p.rx_ctr = 0\n        p.room_ctr = None\n",
      "        p.tx_ctr = p.rx_max = p.rx_mask = p.rx_ctr = 0\n"),
+    (PY, "rooms: ghosts: players who are gone take turns as the host", " and r.passed.get(h, 0) < HOST_TRIES]", "]"),
+    (PY, "rooms: ghosts: a host lost for a moment is passed over", "HOST_TRIES = 2 ", "HOST_TRIES = 1 "),
     (PY, "rooms: ghosts: joining ends at the first ROOM that lists us", "            self.mine = r.rid           # joining",
      "            self.mine, self.joining = r.rid, None      # joining"),
     (PY, "live delay: a room mode leaves the live method on", "            ls.live = None              # the room's mode",
