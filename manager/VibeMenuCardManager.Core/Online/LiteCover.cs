@@ -56,6 +56,36 @@ public static class LiteCover
             f.Write(Mode1Sector.Build((int)lba + k, cover.AsSpan(k * Mode1Sector.User, Mode1Sector.User)));
     }
 
+    /// <summary>A disc's Track 01 read whole through its cue: Written its md5 as it is; AsListed with the cover's slot as
+    /// the feed has it; Slot the slot's bytes (empty: the disc has none).</summary>
+    public static (string Written, string AsListed, byte[] Slot) Md5s(SourceImage img, CancellationToken token = default)
+    {
+        using var written = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.MD5);
+        using var listed = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.MD5);
+        uint? slot = img.Track1.Iso || img.Track1.Offset != 0 ? null : Slot(img.Track1.File, img.Track1.Length);
+        var raw = slot != null ? new byte[Sectors * Mode1Sector.Size] : [];
+        long at = 0;
+        img.ReadTrack1(b =>
+        {
+            written.AppendData(b);
+            if (slot is uint s && Overlaps(at, b.Length, s))
+            {
+                long a = s * (long)Mode1Sector.Size, from = Math.Max(a, at), to = Math.Min(a + raw.Length, at + b.Length);
+                b[(int)(from - at)..(int)(to - at)].CopyTo(raw.AsSpan((int)(from - a)));
+                var c = b.ToArray();
+                Mask(c, at, s);
+                listed.AppendData(c);
+            }
+            else listed.AppendData(b);
+            at += b.Length;
+        }, token);
+        return (Convert.ToHexStringLower(written.GetHashAndReset()), Convert.ToHexStringLower(listed.GetHashAndReset()), raw);
+    }
+
+    /// <summary>The slot's raw sectors as Write makes them for `cover`.</summary>
+    public static byte[] Raw(uint lba, byte[] cover) =>
+        [.. Enumerable.Range(0, Sectors).SelectMany(k => Mode1Sector.Build((int)lba + k, cover.AsSpan(k * Mode1Sector.User, Mode1Sector.User)))];
+
     /// <summary>Whether bytes [at, at + n) of Track 01 touch the slot at `lba`.</summary>
     public static bool Overlaps(long at, int n, uint lba)
     {
