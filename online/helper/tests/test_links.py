@@ -822,7 +822,7 @@ class Intro(LinkTest):
         sb.Links._send_intro(old, old.peers[a.hid], old.peers[a.hid], token)    # never played with A: ignored
         self.pump()
         self.assertEqual(a.stats["intro_rx"], 0)
-        ghost = types.SimpleNamespace(addr=("127.0.0.1", 9), name="GHOST", hid=b"g" * 8, ext_port=9, state="linked")
+        ghost = types.SimpleNamespace(addr=("127.0.0.1", 9), name="GHOST", hid=b"g" * 8, ext_port=9, ext_ip=None, state="linked")
         x._send_intro(x.peers[a.hid], ghost, os.urandom(sb.TOKEN_LEN))          # a lobby helper: accepted
         self.pump()
         self.assertEqual(a.stats["intro_rx"], 1)
@@ -1555,6 +1555,40 @@ class PortRewrite(Security):
         lines = self.logged(lambda: self.advance(sb.CANDIDATE_S + 1, a))
         self.assertTrue(any(m.startswith("FIND ended") for m in lines), lines)
 
+    def test_an_outsider_is_introduced_to_the_forwarded_port(self):
+        a, b, c = self.make("ALICE"), self.make("BOB"), self.make("CAROL")
+        net = Outside(self.PUB, (a, b), c, rewrite=(a,))
+        for x, y in ((a, b), (b, a), (b, c), (c, b)):
+            x.cands.append(sb.Candidate(y.ext, self.clock(), lobby=True))
+        lines = self.logged(lambda: self.run_hairpin(net, 12.0))
+        self.assertEqual(b.peers[a.hid].addr, net.src[a])                  # BOB has her on the rewritten port
+        self.assertTrue(any("introduced ALICE at %s:%d" % a.ext in m for m in lines), lines)
+        self.assertTrue(self.linked_to(c, a) and self.linked_to(a, c))
+
+    def test_an_introduction_takes_only_the_port_from_the_peers_claim(self):
+        a, b, net = self.hairpin_pair(rewrite=(0,))
+        to = sb.Peer(9, b"C" * 8, Outside.OUT, self.clock(), os.urandom(sb.TOKEN_LEN))
+        p = b.peers[a.hid]
+        for ip, port, want in ((self.PUB, 40001, (self.PUB, 40001)),       # a lie: another port on its own IP
+                               ("12.0.0.77", 40001, net.src[a]),           # somebody else's IP: nothing changes
+                               (self.PUB, 0, net.src[a]), (None, 40001, net.src[a])):       # not said
+            p.ext_ip, p.ext_port = ip, port
+            self.assertEqual(b._intro_addr(to, p), want, (ip, port))
+
+    def test_a_false_port_introduced_reaches_only_a_helper_that_refuses_it(self):
+        """The most it gains: a stranger's helper on its own IP strikes the introduced one. A find still links them."""
+        b, c = self.make("BOB"), self.make("CAROL")
+        net = Outside(self.PUB, (b,), c)
+        c.vouched.append(sb.Vouch(os.urandom(sb.TOKEN_LEN), b.ext, "ALICE", b"A" * 8, self.clock()))
+        self.run_hairpin(net, 10.0)
+        self.assertEqual((b.peers, c.peers), ({}, {}))
+        self.assertTrue(b._blocked(c.ext, self.clock()))
+        for x, y in ((b, c), (c, b)):
+            self.finding(x)
+            x._add_candidate(y.ext)
+        self.run_hairpin(net)
+        self.assertTrue(self.linked_to(b, c) and self.linked_to(c, b))
+
     def test_a_household_link_logs_its_path(self):
         got = []
         lines = self.logged(lambda: got.extend(self.hairpin_pair(rewrite=(0,))))
@@ -1564,6 +1598,31 @@ class PortRewrite(Security):
         ls = sb.Lockstep(b)
         lines = self.logged(lambda: ls._begin(0x1234, GAME_A, 2, 4, 1, a.hid))
         self.assertTrue(any("START waits" in m and "household link ALICE public" in m for m in lines), lines)
+
+
+class Outside(Hairpin):
+    """Hairpin's helpers and out, a player elsewhere whose router lets in only addresses out has sent to. The
+    rewritten ports are the hairpin's own mappings: from outside only the forwarded ports get in."""
+
+    OUT = ("12.0.0.9", 20011)
+
+    def __init__(self, pub, nodes, out, rewrite=()):
+        super().__init__(pub, nodes, rewrite)
+        self.out, self.sent = out, set()
+        out.ext, out.lan_addr = self.OUT, "127.0.0.1"
+        out._sendto = lambda data, addr: self.send(out, data, addr)
+
+    def send(self, l, data, addr):
+        if l is self.out:
+            self.sent.add(addr)
+            to = self.at.get(addr[1]) if addr[0] == self.pub else None
+            if to is not None and to.ext == addr:
+                self.q.append((to, bytes(data), self.OUT))
+        elif addr == self.OUT:
+            if l.ext in self.sent:
+                self.q.append((self.out, bytes(data), l.ext))
+        else:
+            super().send(l, data, addr)
 
 
 class House(Hairpin):

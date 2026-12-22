@@ -2294,6 +2294,8 @@ class Links:
             if not (self.ext and about.ext_port):
                 return None
             addr = (self.ext[0], about.ext_port)    # a helper on our LAN, as the outside reaches it
+        elif about.ext_port and addr[0] == about.ext_ip:
+            addr = (addr[0], about.ext_port)        # not the port its router gave its packets to us; its claim: port only
         return addr
 
     def _intro_pair(self, a, b):
