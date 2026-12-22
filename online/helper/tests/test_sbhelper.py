@@ -640,6 +640,47 @@ class LeaveReturn(unittest.TestCase):
         self.assertEqual(self.resets(), 0)
         self.assertNotIn("resets the console", "\n".join(logs.output))
 
+    def alive(self):
+        """Its hook keeps alive (Saturn Bomberman's): an old run, as in a load. Silent LS_QUIET_S is then a reset."""
+        self.s.sendall(sb.ls_up(18, 0, 0, 2, v2=True, lead=self.LEAD))
+        self.advance(0.05)
+        self.assertTrue(self.links.ls.feed.keepalive)
+
+    def test_a_keepalive_hook_that_pressed_and_went_quiet_keeps_its_call_and_gets_no_reset(self):
+        self.alive()
+        self.up(20, leave=True)
+        self.advance(sb.LS_LEAVE_GONE_S - 0.25)                         # the quiet end's 1.5 s, not the leave's 2 s
+        self.assertIsNone(self.links.ls.sid)
+        self.advance(3.0)
+        self.assertEqual((self.srv.conn["mode"], self.resets()), ("control", 0))
+        self.advance(6.0)
+        self.up(21)                                                     # it was only loading, and its buttons are up
+        self.advance(0.5)
+        self.assertEqual(self.resets(), 3)
+
+    def test_a_keepalive_hook_that_pressed_and_went_quiet_is_not_hung_up_on_while_the_combo_may_be_held(self):
+        """Without --keep-line the quiet end hung up at once, on which a waiting hook resets its console."""
+        self.srv.keep_line_s = 0.0
+        self.alive()
+        self.up(20, leave=True)
+        self.advance(sb.LS_LEAVE_HOLD_S - 0.5)
+        self.assertIsNone(self.links.ls.sid)
+        self.assertIsNotNone(self.srv.conn)
+        self.assertEqual(self.resets(), 0)
+        self.advance(1.0)
+        self.assertIsNone(self.srv.conn)                                # its line is free for its redial
+
+    def test_a_keepalive_hook_that_went_quiet_without_the_leave_bit_is_reset_and_hung_up_on_as_before(self):
+        self.srv.keep_line_s = 0.0
+        self.alive()
+        self.up(20)
+        self.advance(sb.LS_QUIET_S + 0.25)
+        self.assertIsNone(self.links.ls.sid)
+        self.assertEqual(self.resets(), 3)
+        self.assertIsNotNone(self.srv.conn)                             # the RESET has LS_QUIET_S to go out
+        self.advance(sb.LS_QUIET_S + 0.5)
+        self.assertIsNone(self.srv.conn)
+
     def test_without_keep_line_the_call_is_not_dropped_while_the_combo_may_be_held(self):
         """A dropped call makes a waiting hook reset its console: not before today's bound."""
         self.srv.keep_line_s = 0.0

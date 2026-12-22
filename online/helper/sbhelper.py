@@ -5369,7 +5369,7 @@ class Lockstep:
             return
         if stop["game"] == LOBBY_PICK:
             self.L.set_returning(True)
-        if f.leave_gone(now):
+        if f.leave_gone(now) or stop.get("gone"):
             log.info("lockstep %08X: our Saturn silent %.1f s since its player's leave at run %d: its hook reset it; no "
                      "RESET is sent unless it is heard again", self.sid, now - f.last_rx, f.run)
             self.leaver = dict(feed=f, stop=stop, sid=self.sid, t=now, load=True)
@@ -6724,18 +6724,23 @@ class Lockstep:
         f = self.feed
         log.info("lockstep %08X: our Saturn silent %.1f s at run %d (reset?); the game ends for every seat",
                  self.sid, now - f.last_rx, f.run)      # the host's console is gone: the seats go back to the room
-        self.stop = dict(frame=None, game=LOBBY_PICK, t=now, done=None, sent=0.0)
-        self.end("our Saturn went quiet", over=False)
-        self.L.set_local(where=W_AWAY, partner=NO_HID)
-        self.L.drop_line("our Saturn was reset: its line is free for its next call")
+        self.stop = dict(frame=None, game=LOBBY_PICK, t=now, done=None, sent=0.0, gone=f.leave_hook)
+        self.end("our Saturn went quiet", over=False)   # gone: it pressed A+B+C+Start, so no RESET (_leave_for)
+        self._quiet_away()
 
     def _seat_quiet_end(self, now):
         f = self.feed
         log.info("lockstep %08X: our Saturn silent %.1f s at run %d (reset?); we leave the game", self.sid,
                  now - f.last_rx, f.run)
+        if f.leave_hook:                # it pressed A+B+C+Start: watched as a console that has gone (_leave_for)
+            self.stop = dict(self.stop or dict(frame=None, game=LOBBY_PICK, t=now, own=True), gone=True)
         self.end("our Saturn went quiet", over=False)
+        self._quiet_away()
+
+    def _quiet_away(self):
         self.L.set_local(where=W_AWAY, partner=NO_HID)
-        self.L.drop_line("our Saturn was reset: its line is free for its next call")
+        if self.leaver is None:         # a leaver's line: a hang-up resets a waiting hook, so the Server ends it by
+            self.L.drop_line("our Saturn was reset: its line is free for its next call")    # itself, its hold over
 
     def _seat_no(self):
         s = self.seat
