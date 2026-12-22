@@ -2525,6 +2525,8 @@ class Analog(unittest.TestCase):
         self.assertEqual(sb.ROOM_GAME_IDS[0x9CD26307], sb.ROOM_GAME_IDS[0xF1B4D0BA])
         self.assertEqual(sb.ROOM_GAME_IDS[0xD3F6BC28], sb.ROOM_GAME_IDS[0xF1B4D0BA])
         self.assertEqual(sb.ROOM_GAME_IDS[0x91E8401E], sb.ROOM_GAME_IDS[0xF1B4D0BA])
+        for i in (0x2269DA27, 0xFAEFA57E):               # our own boot chain's discs, v0.6 the published one
+            self.assertEqual(sb.ROOM_GAME_IDS.get(i), "BURNING RANGERS", "%08X" % i)
         self.assertEqual(sb.game_seats("GUARDIAN HEROES"), (6, sb.K_LOCKSTEP, 2, 6))     # every other game keeps its own
         self.assertEqual(sb.game_seats("SATURN BOMBERMAN"), (10, sb.K_LOCKSTEP, 1, 6))
         self.assertEqual((sb.LS_SYNC[4], sb.LS_ABSENT[4], sb.LS_LEAVE_PAD[4]), (0xFFFFFFFF, 0xFFFFFFFE, 0x0F000000))
