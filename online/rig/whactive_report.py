@@ -85,11 +85,13 @@ def med(v, fmt="%.0f"):
 
 
 def gap(cons, i, lo, hi):
-    """Console i's longest step in runs [lo, hi) past the shortest any console took for that run, ms, or None."""
+    """Console i's longest step in runs [lo, hi) past the shortest any console took for that run or a neighbour (the
+    watch can put a load one run off between two consoles), ms, or None."""
     step = lambda c, r: c[0][r + 1] - c[0][r] if r in c[0] and r + 1 in c[0] else None      # noqa: E731
-    g = [step(cons[i], r) - min(step(c, r) for c in cons) for r in range(lo, hi)
+    near = lambda c, r: max(step(c, q) or 0.0 for q in (r - 1, r, r + 1))                   # noqa: E731
+    g = [step(cons[i], r) - min(near(c, r) for c in cons) for r in range(lo, hi)
          if all(step(c, r) is not None for c in cons)]
-    return max(g) * 1000 if len(g) > 3 else None
+    return max(max(g), 0.0) * 1000 if len(g) > 3 else None
 
 
 def bucket(fps):
@@ -202,16 +204,32 @@ def main():
             runs &= set(q)
         at = lambda key: key[0] if k == n else key      # noqa: E731
         last = min(max(map(at, q), default=0) for q in seqs)
-        odd = [(q, o, key) for q in seqs[1:] for a_, o in ((seqs[0], q), (q, seqs[0])) for key in set(a_) - set(o)
-               if at(key) <= last]
-        # a console waiting at its next step shows a change one run sooner than one that steps on in the same frame
-        near = [1 for q, o, key in odd if k == n and any(
-            o.get((key[0] + d, key[1])) == (seqs[0] if o is q else q)[key] for d in (-1, 1))]
-        diff = len(odd) - len(near) + sum(1 for q in seqs[1:] for run in runs if q[run] != seqs[0][run])
-        print("%s: %d changes at the same run with the same value on every console, %d that differ%s"
-              % ("player %d's pad history" % (k + 1) if k < n else "the menus' cursors and screen",
-                 sum(1 for run in runs if all(q[run] == seqs[0][run] for q in seqs)), diff,
-                 ", %d read one run apart beside a wait" % (len(near) // 2) if near else ""))
+        # The watch reads once a video frame: a console waiting at its next step shows a change one run sooner than
+        # one that steps on in the same frame, and one that steps twice in a frame shows only the second change. So
+        # where two consoles' readouts differ, the runs around it are compared as two lists of values: equal once the
+        # values one console never showed are left out is the readout's doing; each showing a value the other lacks
+        # is more than this readout can decide (the bundles' digests and the check words are what decide sync).
+        sub = lambda x, y: all(v in it for it in [iter(y)] for v in x)     # noqa: E731
+        skipped = undecided = 0
+        raw = [[(run, v) for _, run, v in c[2][k % n] if v.startswith("cur") == (k == n)] for c in cons]
+        for j, q in enumerate(seqs[1:], 1):
+            odd = sorted(at(key) for key in set(seqs[0]) | set(q) if at(key) <= last and seqs[0].get(key) != q.get(key))
+            groups = []
+            for r in odd:
+                if groups and r - groups[-1][-1] <= 3:
+                    groups[-1].append(r)
+                else:
+                    groups.append([r])
+            for g in groups:
+                va, vb = ([v for run, v in x if g[0] - 2 <= run <= g[-1] + 2] for x in (raw[0], raw[j]))
+                if sub(va, vb) or sub(vb, va):
+                    skipped += 1
+                else:
+                    undecided += 1
+        print("%s: %d changes at the same run with the same value on every console; differing spots: %d where one "
+              "console's values are the other's with some passed inside a video frame or a run apart, %d this readout "
+              "cannot decide" % ("player %d's pad history" % (k + 1) if k < n else "the menus' cursors and screen",
+                                 sum(1 for run in runs if all(q[run] == seqs[0][run] for q in seqs)), skipped, undecided))
     for i in range(n):
         print("c%d: %s" % (i + 1, rep["c%d" % (i + 1)]["last_report"]))
     return 0
