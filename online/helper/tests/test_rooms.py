@@ -900,6 +900,118 @@ class Ghosts(Rooms):
         self.assertEqual(self.seats(a)[:3], ["A", "B", "C"])
 
 
+class HangUp(Rooms):
+    """The menu's plain BYE (Disconnect, "Disconnect to play this?") on a helper with --keep-line: nobody comes back
+    on that call, so the room is left at once. Every other BYE keeps the seat for the call back."""
+
+    MENU = 0x5F | sb.CAP_ROOMS | sb.CAP_LOADS_DISCS
+
+    def call(self, l, caps=MENU, game=0, keep=True):
+        pf = os.path.join(self.dir, l.name + ".txt")
+        with open(pf, "w") as f:
+            f.write(l.name + "\n")
+        h = sb.Helper(pf, links=l, clock=self.clock)
+        h.client_games = {DH: "DIE HARD ARCADE", BM: "SATURN BOMBERMAN"}
+        h.keep_line = keep
+        call = h.new_call()
+        hello = bytes([5]) + struct.pack(">II", caps, game) + b"\x06AETHER"
+        self.assertEqual(sb.Decoder().feed(h.handle(call, sb.T_HELLO, 1, hello))[0][0], sb.T_WELCOME)
+        return h, call
+
+    def bye(self, h, call, reason=0):
+        self.assertEqual(sb.Decoder().feed(h.handle(call, sb.T_BYE, 9, bytes([reason])))[0][0], sb.T_OK)
+        h.call_ended(call)
+        h.links.set_present(False)
+
+    def kept(self, a, b, secs=100.0):
+        """b's seat is there all along, and b calls back into it."""
+        end = self.clock() + secs
+        while self.clock() < end:
+            self.step()
+            self.assertIn(b.hid, a.rooms.room().members)
+        self.call(b)
+        self.advance(5.0)
+        self.assertEqual((b.rooms.mine, self.seats(a)[:3]), (a.rooms.mine, ["A", "B", "C"]))
+
+    def test_a_guest_who_disconnects_is_out_at_once(self):
+        a, b, c = Grace.room3(self)
+        self.bye(*self.call(b))
+        self.until(lambda: b.hid not in a.rooms.room().members, 2, "B is out")
+        self.until(lambda: b.hid not in c.rooms.room().members, 2, "for C too")
+        self.assertIsNone(b.rooms.mine)
+        self.assertTrue(b.in_lobby)                                             # the lobby's own two minutes
+
+    def test_a_host_who_disconnects_hands_the_room_on_at_once(self):
+        a, b, c = Grace.room3(self)
+        rid = a.rooms.mine
+        self.bye(*self.call(a))
+        self.until(lambda: b.rooms.hosting(), 2, "B hosts")
+        self.until(lambda: c.rooms.room().members == [b.hid, c.hid], 2, "C sees it")
+        self.assertEqual((a.rooms.mine, b.rooms.mine, c.rooms.mine), (None, rid, rid))
+
+    def test_a_host_alone_who_disconnects_closes_the_room_at_once(self):
+        a, b = self.group("A", "B")
+        a.rooms.create()
+        self.advance(2.5)
+        self.assertIsNotNone(self.room_of(b, a))
+        self.bye(*self.call(a))
+        self.until(lambda: self.room_of(b, a) is None, 2, "B lists it no more")
+
+    def test_a_disconnect_ends_our_part_in_the_start(self):
+        a, b, c = Grace.room3(self)
+        hb, cb = self.call(b)
+        a.rooms.start()
+        self.advance(1.0)
+        self.bye(hb, cb)
+        self.until(lambda: b.hid not in a.rooms.room().start["plays"], 2, "not waited for")
+        self.assertEqual((b.want, b.rooms.cur), (0, None))
+
+    def test_without_keep_line_the_seat_is_held_two_minutes(self):
+        a, b, c = Grace.room3(self)
+        self.bye(*self.call(b, keep=False))
+        self.kept(a, b)
+        self.bye(*self.call(b, keep=False))
+        self.until(lambda: b.hid not in a.rooms.room().members, sb.GONE_LEAVE_S + 5, "B is out")
+
+    def test_a_bye_that_keeps_the_call_keeps_the_seat(self):
+        a, b, c = Grace.room3(self)
+        self.bye(*self.call(b), reason=sb.BYE_KEEP)
+        self.kept(a, b)
+
+    def test_a_disc_going_back_to_the_menu_keeps_the_seat(self):
+        """Our own front end says a plain BYE on every helper, and the menu calls back."""
+        a, b, c = Grace.room3(self)
+        self.bye(*self.call(b, caps=0x5F | sb.CAP_ROOMS | sb.CAP_LOADS_DISCS, game=BM))
+        self.kept(a, b)
+
+    def test_the_lobby_disc_keeps_the_seat(self):
+        a, b, c = Grace.room3(self)
+        self.bye(*self.call(b, caps=0x5F | sb.CAP_ROOMS))
+        self.kept(a, b)
+
+    def test_a_saturn_returning_from_its_game_keeps_the_seat(self):
+        a, b, c = Grace.room3(self)
+        hb, cb = self.call(b)
+        b.set_returning(True)
+        self.bye(hb, cb)
+        self.kept(a, b)
+
+    def test_a_saturn_that_said_it_goes_back_to_its_menu_keeps_the_seat(self):
+        a, b, c = Grace.room3(self)
+        hb, cb = self.call(b)
+        hb.handle(cb, sb.T_LOADING, 8, struct.pack(">IB", sb.LOBBY_PICK, 0))
+        self.assertFalse(b.returning)                                           # only its call knows
+        self.bye(hb, cb)
+        self.kept(a, b)
+
+    def test_a_saturn_loading_keeps_the_seat(self):
+        a, b, c = Grace.room3(self)
+        hb, cb = self.call(b)
+        hb.handle(cb, sb.T_LOADING, 8, struct.pack(">IB", BM, 0))
+        self.bye(hb, cb)
+        self.kept(a, b)
+
+
 class Start(Rooms):
     def test_a_relay_room_starts_both_seats_through_the_relay(self):
         a, b, c = self.group("A", "B", "C")

@@ -10224,6 +10224,14 @@ class Helper:
                      "".join("\n  %08X %s" % kv for kv in sorted(self.client_games.items())))
         return encode(T_OK, seq, bytes([0, min(got, 255)]))
 
+    def _hung_up(self, call, body):
+        """A BYE nobody calls back from: the menu's plain one. A disc's, or any without --keep-line, may be on its way
+        back to the menu, whose own call then wants the seat."""
+        L = self.links
+        return (self.keep_line and body[:1] != bytes([BYE_KEEP]) and call.get("hello_game") == 0 and
+                bool(call["caps"] & CAP_LOADS_DISCS) and
+                not (call.get("loading") or call.get("returning") or L.loading or L.returning))
+
     def _loading(self, call, seq, body):
         if len(body) < 5:
             return self._error(seq, E_BAD_BODY)
@@ -10492,6 +10500,8 @@ class Helper:
             log.info("BYE reason %d", body[0] if body else 0)
             if self.links:
                 self.links.saturn_bye = True
+                if self._hung_up(call, body):
+                    self.links.rooms.leave_all("our player hung up")
             call["close"] = "BYE: the Saturn hangs up"
             call["linger"] = True
             call["keep"] = body[:1] == bytes([BYE_KEEP])
