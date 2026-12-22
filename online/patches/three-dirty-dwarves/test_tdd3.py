@@ -13,6 +13,7 @@ import hashlib
 import importlib.util
 import os
 import random
+import runpy
 import shutil
 import struct
 import subprocess
@@ -692,8 +693,8 @@ class Guard(unittest.TestCase):
         self.assertIn("ls_sysres();", body(hook_src(), "static void __attribute__((noreturn)) t_end(void)"))
 
     def test_igr_ranges_covers_this_hook(self):
-        t = (REPO / "patches" / "common" / "tests" / "test_igr_ranges.py").read_text()
-        self.assertIn('"three-dirty-dwarves"', t.split("GAMES = ", 1)[1].split(")", 1)[0])
+        t = REPO / "patches" / "common" / "tests" / "test_igr_ranges.py"
+        self.assertIn("three-dirty-dwarves", runpy.run_path(str(t))["GAMES"])
 
     @unittest.skipUnless((BUILD / "hook.lst").exists(), "needs build/")
     def test_built(self):

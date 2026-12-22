@@ -45,8 +45,10 @@ fixture's feed copy had the entry ready, the repo's does not).
 
 Homes: the IP tail 0x06003480-0x06003FF8 (the IP's code ends at 0x060033FB, its boot variables at 0x0600345F; the
 mailbox is the last 8 bytes); `.text2` rides past 1STPROG.BIN's 340704 bytes in its last sector (1312 bytes of slack)
-and hook_boot copies it into the IP's security code, dead once the IP has run: the session save 0x06002000, .text2
-0x060023C0, bss 0x060028E0-0x06002D60 (the IP writes 0x06002D70- at boot). No game literal points into
+and hook_boot copies it over the IP's own code, dead by then (the IP takes its two interrupt handlers out, then calls
+hook_boot, which never returns): the session save 0x06002000, bss 0x060023C0, .text2 0x06002D50. Aether's in-game-reset
+stub 0x06002800-0x06002D47 lies between and is never written: up to the v0.1 disc .text2 and bss lay over it, so every
+leave found it broken, its guard fell back to SYSRES and the call was lost. No game literal points into
 0x06002000-0x06003FFF (the only one near is the slave stack top 0x06001E00). The rig's mailbox is 0x06001400, in the
 BIOS work's unused 0x06001000-0x06001BFF.
 

@@ -11,6 +11,7 @@ import hashlib
 import importlib.util
 import os
 import re
+import runpy
 import shutil
 import struct
 import subprocess
@@ -253,7 +254,8 @@ class Source(unittest.TestCase):
         self.assertLessEqual(0x06059000 + 8 + 36 + 0x658, 0x0605A000)
 
     def test_igr_ranges_covers_this_hook(self):
-        self.assertIn('"cotton-boomerang"', (REPO / "patches" / "common" / "tests" / "test_igr_ranges.py").read_text())
+        t = REPO / "patches" / "common" / "tests" / "test_igr_ranges.py"
+        self.assertIn("cotton-boomerang", runpy.run_path(str(t))["GAMES"])
 
 
 def retail_root(cue):

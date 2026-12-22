@@ -46,7 +46,7 @@
 #include "lsnet.h"
 #include "bc_logic.h"
 
-/* .text2: game-time code, copied into the IP's security code by hook_boot (hook.ld). */
+/* .text2: game-time code, copied into the IP's dead code by hook_boot (hook.ld). */
 #define T2 __attribute__((section(".text2"), noinline))
 #define GAME_SIZE  340704                           /* 1STPROG.BIN as retail: .text2 follows it in the file */
 
@@ -60,7 +60,7 @@ static const unsigned long per_lit[NPER] = {
 /* The menus' clock start (0x0020AB6E sets NOW from the vblank count): in a session it reads G.clock. */
 #define CLOCK_LIT 0x0020AB98
 
-/* bss lies in the IP's security code (hook.ld), zeroed by hook_boot. */
+/* bss lies in the IP's dead code (hook.ld), zeroed by hook_boot. */
 static struct {
     unsigned long seed;
     long clock;                                         /* the session's NOW, by frames: the same on every console */
@@ -327,7 +327,7 @@ static void zero(unsigned long *p, unsigned long *end, unsigned long sp)
 }
 
 /* The session's save (patches/common/lssave.h): the switchboard leaves the host's BLASTCH_ON at SAVE_FROM and
-   hook_boot moves it into the IP's security code; the game's BUP calls reach ls_bup through bup_fake. */
+   hook_boot moves it into the IP's dead code; the game's BUP calls reach ls_bup through bup_fake. */
 typedef long (*bup4)(long, long, long, long);
 #define LS_SAVE_AT   0x06002000
 #define LS_SAVE_MAX  0x390

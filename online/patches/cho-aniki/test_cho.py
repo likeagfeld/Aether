@@ -11,6 +11,7 @@ import hashlib
 import importlib.util
 import os
 import re
+import runpy
 import shutil
 import struct
 import subprocess
@@ -280,8 +281,8 @@ class Source(unittest.TestCase):
                 self.assertTrue(hi <= a_lo or lo >= a_hi)
 
     def test_igr_ranges_covers_this_hook(self):
-        t = (REPO / "patches" / "common" / "tests" / "test_igr_ranges.py").read_text()
-        self.assertIn('"cho-aniki"', t)
+        t = REPO / "patches" / "common" / "tests" / "test_igr_ranges.py"
+        self.assertIn("cho-aniki", runpy.run_path(str(t))["GAMES"])
 
 
 def retail_root(cue):
