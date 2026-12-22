@@ -207,22 +207,20 @@ class OwnBoot(Disc):
         self.assertEqual(old, [])
         self.assertTrue(t)
 
-    def test_keep_retail_names_the_discs_own_library_and_boots_our_launcher(self):
-        """The user (2026-12-21): a retail disc's own old files stay, unreferenced; nothing boots its old launcher. The
-        library stays named (the game itself calls it), the launcher slot is ours (size 0)."""
+    def test_keep_retail_keeps_the_discs_own_files_unreferenced(self):
+        """The user (2026-12-21): a retail disc's own old files stay on the disc, untouched and unreferenced: nothing
+        loads its library or boots its old launcher (rule 1). The launcher slot is ours (size 0), the library none."""
         t = self.build("--own-boot", "--keep-retail")
         v, rest = self.payload(t)
-        self.assertEqual(rest, b"AOF1" + struct.pack(">6I", self.at["XBIP.BIN"], len(IP), self.at["XBLIB.BIN"], len(LIB),
-                                                     0, 0))
+        self.assertEqual(rest, b"AOF1" + struct.pack(">6I", self.at["XBIP.BIN"], len(IP), 0, 0, 0, 0))
         d = mkdisc.find(t, *self.root(t), "AETHER.DSC")
         self.assertIsNone(mkdisc.desc_parse(t.extent(*d[2:4]))["launcher"])
+        self.assertIsNone(mkdisc.desc_parse(t.extent(*d[2:4]))["lib"])
         self.assertEqual(t.extent(self.at["XBLIB.BIN"], len(LIB)), LIB)
         self.assertEqual(t.extent(self.at["FLD_KNL.BIN"], len(FLD)), FLD)
         self.assertEqual(t.extent(self.at["XBAND.DAT"], len(DAT)), DAT)
         self.assertEqual(self.names(t, "XBINFO"), [".", "..", "XBLIB.BIN"])
         self.assertEqual(self.names(t, "AETHER"), [".", "..", "SB.BIN", "XBAND.DAT"])
-        d = mkdisc.find(t, *self.root(t), "AETHER.DSC")
-        self.assertEqual(mkdisc.desc_parse(t.extent(*d[2:4]))["lib"], "XBLIB.BIN")
 
 
 class Described(Disc):
@@ -258,7 +256,7 @@ class OnlineSwitch(unittest.TestCase):
         for name in ("SBGAREG", "SBFV", "SBVF2", "SBGH", "SBBLAST", "SBBR", "SBWC2", "SBRSG"):
             self.assertEqual(mkonline.boot_args(name), ["--loader", mkonline.LOADER, "--own-boot"], name)
 
-    def test_retail_libraries_are_kept(self):
+    def test_retail_files_are_kept(self):
         self.assertEqual(mkonline.boot_args("SBBOMB"), ["--loader", mkonline.LOADER, "--own-boot", "--keep-retail"])
 
     def test_patch_steps_take_our_loader_never_a_library(self):
