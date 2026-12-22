@@ -63,9 +63,37 @@ MUTATIONS = [
      "itertools.chain(live, old, blocked)"),
     (PY, "guard: strike table trimmed by one", "len(self.strikes) - (STRIKE_ADDRS_MAX - STRIKE_ADDRS_MAX // 4))",
      "len(self.strikes) - (STRIKE_ADDRS_MAX - 1))"),
-    (PY, "guard: a bad key by lan_target not struck", "self._strike(addr, now, \"a bad first-contact key\")", "None"),
+    (PY, "guard: a bad key by lan_target not struck", "self._strike(addr, now, \"a bad first-contact key\", ext_port)", "None"),
     (PY, "guard: a mismatched reply by lan_target not struck",
-     "self._strike(addr, now, \"a first-contact reply that does not match\")", "None"),
+     "self._strike(addr, now, \"a first-contact reply that does not match\", ext_port)", "None"),
+    (PY, "port rewrite: no loose match", "        return hits[0] if len(hits) == 1 else None", "        return None"),
+    (PY, "port rewrite: several loose matches, one taken", "        return hits[0] if len(hits) == 1 else None",
+     "        return hits[0] if hits else None"),
+    (PY, "port rewrite: loose match from a private address", "        if _private(addr[0]):\n            return None\n"
+     "        hits", "        hits"),
+    (PY, "port rewrite: loose before exact",
+     "            loose = None if cand is not None else self._loose_candidate(addr, ext_port)\n            cand = cand or loose",
+     "            loose = self._loose_candidate(addr, ext_port)\n            cand = loose or cand"),
+    (PY, "port rewrite: an unauthenticated loose HELLO ends a find",
+     "            cand = self._first_candidate(addr, ext_port)\n            if live is not None:",
+     "            cand = self._first_candidate(addr, ext_port) or self._loose_candidate(addr, ext_port)\n"
+     "            if live is not None:"),
+    (PY, "port rewrite: a loose match struck", " or (ext_port and self._loose_candidate(addr, ext_port)):", ":"),
+    (PY, "port rewrite: a bad key on a loose match struck", "\"a bad first-contact key\", ext_port)",
+     "\"a bad first-contact key\")"),
+    (PY, "port rewrite: no token on a loose match struck", "\"a HELLO with no token of ours\", ext_port)",
+     "\"a HELLO with no token of ours\")"),
+    (PY, "port rewrite: a proven loose HELLO leaves the find running",
+     "(self._first_candidate(addr, ext_port) or self._loose_candidate(addr, ext_port))",
+     "self._first_candidate(addr, ext_port)"),
+    (PY, "port rewrite: the peer's port unknown at its link",
+     "            p.ext_port = ext_port       # _lobby_linked compares it\n", ""),
+    (PY, "port rewrite: a linked lobby candidate kept", "c.addr in (p.addr, (p.addr[0], p.ext_port))",
+     "c.addr == p.addr"),
+    (PY, "port rewrite: refusals without the claimed port", "        if ext_port is None:\n            log.info(\"HELLO from",
+     "        if True:\n            log.info(\"HELLO from"),
+    (PY, "port rewrite: household path not on the session line", "        house = self.L.house_paths()\n",
+     "        house = \"\"\n"),
     (PY, "guard: refusal lines held per IP:port", "        key = (why, addr[0])\n", "        key = (why, addr)\n"),
     (PY, "guard: refusal lines uncapped", "        if w[1] >= REFUSED_LINES_MAX:", "        if False:"),
     (PY, "guard: refusals not logged never counted aloud", "            if w[2]:\n                log.info(",
@@ -1182,6 +1210,8 @@ def main():
                 mods = ["test_sbhelper.KeepLine"]
             elif what.startswith("keep-line bytes:"):
                 mods = ["test_sbhelper.KeepLineBytes", "test_sbhelper.KeepReturn"]
+            elif what.startswith("port rewrite:"):
+                mods = ["test_links.PortRewrite"]
             elif what.startswith("guard:"):
                 mods = ["test_links.FirstContactGuard"]
             elif what.startswith("igrkeep:"):

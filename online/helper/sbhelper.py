@@ -1137,7 +1137,7 @@ class Links:
             out.append(h.key)
         return out
 
-    def _refuse(self, why, addr):
+    def _refuse(self, why, addr, ext_port=None):
         self.stats["refused"] += 1
         now = self.clock()
         key = (why, addr[0])
@@ -1149,7 +1149,13 @@ class Links:
             return
         w[1] += 1
         self._log_once(key, now, REFUSED_LOG_S)
-        log.info("HELLO from %s:%d ignored: %s", addr[0], addr[1], why)
+        if ext_port is None:
+            log.info("HELLO from %s:%d ignored: %s", addr[0], addr[1], why)
+            return
+        pend = ", ".join("%s:%d" % c.addr for c in self.cands[:4]) + (
+            " and %d more" % (len(self.cands) - 4) if len(self.cands) > 4 else "")
+        log.info("HELLO from %s:%d ignored: %s (it claims port %d; pending: %s)", addr[0], addr[1], why, ext_port,
+                 pend or "none")
 
     def _refused_window(self, now):
         """[ends, lines, not logged] for refused-HELLO lines this REFUSED_LOG_S; a new window logs the last count."""
@@ -1631,8 +1637,7 @@ class Links:
     def cancel_find(self, quiet=False):
         if self.find:
             self.find.stop.set()
-            if not quiet:
-                log.info("FIND cancelled")
+            log.info("FIND cancelled%s", " (a new one replaces it)" if quiet else "")
         self.find = None
         self.cands = []
         self.flags &= ~F_FINDING
@@ -1961,8 +1966,8 @@ class Links:
         self.stats["blocked"] += 1
         return True
 
-    def _strike(self, addr, now, why):
-        if self._known(addr):
+    def _strike(self, addr, now, why, ext_port=None):
+        if self._known(addr) or (ext_port and self._loose_candidate(addr, ext_port)):
             return
         ip = addr[0]
         e = self.strikes.get(ip)
@@ -2015,6 +2020,13 @@ class Links:
                 return c        # the matchmaker's answer, or that helper on our own LAN (one NAT, no hairpin)
         return None
 
+    def _loose_candidate(self, addr, ext_port):
+        """A public address whose router rewrote the source port: the one candidate at its IP and claimed port."""
+        if _private(addr[0]):
+            return None
+        hits = [c for c in self.cands if c.addr == (addr[0], ext_port)]
+        return hits[0] if len(hits) == 1 else None
+
     def _pair_key(self, pub, hid):
         shared = pow(pub, self.dh_x, DH_P).to_bytes(DH_LEN, "big")
         return hashlib.sha256(b"sbl2 pair" + shared + min(hid, self.hid) + max(hid, self.hid)).digest()
@@ -2042,7 +2054,7 @@ class Links:
         off = 22 + (DH_LEN if first else 0)
         if len(body) != off + HELLO_MAC or n == NO_NONCE:
             if not self._ignoring(addr, now):
-                self._strike(addr, now, "a malformed HELLO")
+                self._strike(addr, now, "a malformed HELLO", ext_port)
             return
         head, mac = body[:off], body[off:]
         p = self.peers.get(hid)
@@ -2058,62 +2070,67 @@ class Links:
                 if cand is not None:
                     self._resolve(live)     # the find reached a player already linked: no second link
                 return
+            loose = None if cand is not None else self._loose_candidate(addr, ext_port)
+            cand = cand or loose
             if cand is None and self._ignoring(addr, now):
                 return                      # struck out; a find of ours to it still gets through (cand)
             if cand is None and self._lan_ok(addr, flags, echo):
                 if not self._lan_cand_ok(addr, now):
                     self.stats["lan_capped"] += 1
-                    self._refuse("LAN first contacts arriving too fast", addr)
+                    self._refuse("LAN first contacts arriving too fast", addr, ext_port)
                     return
                 cand = Candidate(addr, now, lobby=True)
                 if echo == self.lan_n:
                     cand.n = self.lan_n         # an answer to our announce: it echoes the announce's nonce
                 self.cands.append(cand)
             if cand is None:
-                self._refuse("first contact, but not from the player our find is reaching", addr)
+                self._refuse("first contact, but not from the player our find is reaching", addr, ext_port)
                 return
             pub = int.from_bytes(body[22:22 + DH_LEN], "big")
             if not 1 < pub < DH_P - 1:
-                self._refuse("bad first-contact key", addr)
-                self._strike(addr, now, "a bad first-contact key")     # struck only from a LAN address (lan_target)
+                self._refuse("bad first-contact key", addr, ext_port)
+                self._strike(addr, now, "a bad first-contact key", ext_port)     # struck only from a LAN address
                 return
             if h is None or h.pub != pub:
                 if not self._dh_ok(addr, now):
                     self.stats["dh_capped"] += 1
-                    self._refuse("first contacts arriving too fast", addr)
+                    self._refuse("first contacts arriving too fast", addr, ext_port)
                     return
                 h = self.hs[hid] = Handshake(self._pair_key(pub, hid), cand.n, pub=pub, until=now + PENDING_S)
-                h.lan = cand.addr != addr
+                h.lan = cand.addr != addr and loose is None
+                if loose is not None:
+                    log.info("HELLO from %s:%d answers our find's %s:%d (its router rewrote the port)", addr[0],
+                             addr[1], cand.addr[0], cand.addr[1])
             key = h.key
             authed = self._verify_hello(key, hid, head, mac)
             if echo != NO_NONCE and not authed:
-                self._refuse("first-contact reply that does not match", addr)
-                self._strike(addr, now, "a first-contact reply that does not match")   # as above: lan_target only
+                self._refuse("first-contact reply that does not match", addr, ext_port)
+                self._strike(addr, now, "a first-contact reply that does not match", ext_port)   # as above
                 return
         elif not authed and key is None:
             v = self._vouch_for(hid, head, mac)
             if v is None:
                 if not self._ignoring(addr, now):
-                    self._refuse("no token we issued or were vouched", addr)
-                    self._strike(addr, now, "a HELLO with no token of ours")
+                    self._refuse("no token we issued or were vouched", addr, ext_port)
+                    self._strike(addr, now, "a HELLO with no token of ours", ext_port)
                 return
             if self.clock() < self.hung_up.get(hid, 0):
-                self._refuse("introduced, but we hung up on it", addr)
+                self._refuse("introduced, but we hung up on it", addr, ext_port)
                 return
             authed, key, v.hid = True, v.token, hid
             if h is None or h.key != key:
                 h = self.hs[hid] = Handshake(key, v.n, vouch=v, until=v.until)
         elif not authed:
             if not self._ignoring(addr, now):
-                self._refuse("wrong token for %s" % hid.hex()[:8], addr)
-                self._strike(addr, now, "a HELLO with the wrong token")
+                self._refuse("wrong token for %s" % hid.hex()[:8], addr, ext_port)
+                self._strike(addr, now, "a HELLO with the wrong token", ext_port)
             return
         if h is None or h.key != key:
             h = self.hs[hid] = Handshake(key)
         if live is not None and authed and live.sess_nonces == (n, echo):
             if not reply:               # its copy of our session's HELLO went missing
                 self._hello(addr, echo, n, key, reply=True)
-            if self.find and self._first_candidate(addr, ext_port):
+            if self.find and (self._first_candidate(addr, ext_port) or self._loose_candidate(addr, ext_port)):
                 self._resolve(live)
             return
         if authed and echo == h.n:
@@ -2139,6 +2156,7 @@ class Links:
             if p is not None:
                 del self.peers[hid]
             p = self.peers[hid] = Peer(self._new_idx(), hid, addr, now, h.key)
+            p.ext_port = ext_port       # _lobby_linked compares it
             r = self.recent.get(hid)
             if h.pub is not None:
                 p.found = p.intro_due = True
@@ -2302,6 +2320,7 @@ class Links:
             m = body[off + 24]
             if off + 25 + 8 * m > len(body):
                 return
+            house = self._household_peer(p)
             p.members = {bytes(body[off + 25 + 8 * i:off + 33 + 8 * i]) for i in range(m)}
             at = off + 25 + 8 * m
             if at + 10 <= len(body):    # its stamp, our echoed one and its hold: a round trip
@@ -2317,6 +2336,8 @@ class Links:
             p.ext_port = ext_port or p.ext_port
             p.lflags, p.absent = lflags, absent
             p.ext_ip = ext_ip if ext_ip != "0.0.0.0" else None
+            if not house and self._household_peer(p):
+                log.info("household link to %s over %s", p.label(), self.house_path(p))
             p.ask = ask if ask != NO_HID else None
             p.want, p.want_t, p.games_gen = want, want_t, ggen
         else:                           # an older helper: its ready_for is its READY in its own game
@@ -2684,6 +2705,7 @@ class Links:
                 if self.find and not self.cands:
                     f = self.find
                     self.find = None
+                    log.info("FIND ended: nobody answered")
                     self.flags = (self.flags & ~(F_FINDING | F_RESULTS)) | F_FIND_NONE
                     if f.role != ROLE_DIRECT and self.ext:
                         threading.Thread(target=self._deregister, args=(f.room, self.ext[0]), daemon=True).start()
@@ -2916,6 +2938,14 @@ class Links:
         for port in sorted(set(self.lan_ports) | {self.port}):
             self._hello((self.lan_addr, port), self.lan_n, first=True, lan=True)
 
+    @staticmethod
+    def house_path(p):
+        return "lan" if _private(p.addr[0]) else "public"
+
+    def house_paths(self):
+        return ", ".join("household link %s %s" % (p.name, self.house_path(p)) for p in self.peers.values()
+                         if self._household_peer(p))
+
     def _household_peer(self, p):
         return (p.members is not None and p.ext_ip is not None and self.ext is not None and p.ext_ip == self.ext[0]
                 and p.state == "linked")
@@ -3094,8 +3124,8 @@ class Links:
         return True
 
     def _lobby_linked(self, p):
-        self.cands = [c for c in self.cands if not (c.lobby and (c.addr == p.addr or (c.lan_target and
-                                                                                      c.lan_target == p.ext_port)))]
+        self.cands = [c for c in self.cands if not (c.lobby and (c.addr in (p.addr, (p.addr[0], p.ext_port)) or (
+            c.lan_target and c.lan_target == p.ext_port)))]
         if self.phase == "look" and self.look_cand is not None:
             self.look_out = True
             self._end_look()
@@ -5139,9 +5169,10 @@ class Lockstep:
             bytes(12 - len(nm)) + struct.pack(">I", self.game_seed)
         self.start_body = self.pending
         self.t0 = self.alive_t = self.L.clock()
+        house = self.L.house_paths()
         log.info("lockstep %08X: %s of %d, delay %d, game %08X, %d-byte pads; %s; START waits for our Saturn's "
-                 "POLL", sid, "seat %d" % (src + 1) if src < seats else "watching", seats, delay, game, width,
-                 "we are the host" if self.host else "host %s" % host_hid.hex()[:8])
+                 "POLL%s", sid, "seat %d" % (src + 1) if src < seats else "watching", seats, delay, game, width,
+                 "we are the host" if self.host else "host %s" % host_hid.hex()[:8], "; " + house if house else "")
 
     def _replay_seed(self, sid):
         """A bench session plays again with the recording's game seed, not one from its own session id: a game that
