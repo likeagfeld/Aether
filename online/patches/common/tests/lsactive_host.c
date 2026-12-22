@@ -107,6 +107,7 @@ int main(void)
         if (sscanf(line, "seats %u", &a) == 1) {
             ls_take_seed((unsigned long)LS_MAGIC << 16 | a << 8 | LS_PADW);
             ls_arm();
+            S.lrace = 0UL - LS_RACE_RUNS;   /* the tests play alone from run 1: a console's first 32 runs never are */
         } else if (sscanf(line, "rx %8191s", arg) == 1) {
             hex_in(arg);
             ls_rx();

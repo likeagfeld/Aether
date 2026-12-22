@@ -379,15 +379,20 @@ class Faults(Session):
             for f in range(x, y + 1):
                 self.assertEqual(rows[f], [self.mash(0, f), 0], "frame %d" % f)
 
-    def test_the_word_that_the_turn_ended_lost_on_the_line_the_stretch_ends_at_its_limit(self):
-        self.turns = ((300, 1), (600, 0))
+    def test_the_word_that_the_turn_ended_lost_on_the_line_no_frame_is_bundled_alone_until_it_comes(self):
+        self.turns = ((300, 1), (600, 3), (900, 0))                     # a heat of two from the run the turn ends at
+        self.press = {(1, r): A | 0x0100 for r in range(600, 640, 4)}
         self.start(2)
         ended = lambda pkt: pkt[0] == sb.LS_UPSYNC3 and not pkt[4] & sb.LS_VALID and pkt[4] & sb.LS_CAP_ENDED  # noqa: E731
-        self.up_lose = lambda i, pkt: bool(ended(pkt))
-        self.play(35)
-        self.same(900)
+        lost = []
+        self.up_lose = lambda i, pkt: bool(ended(pkt)) and len(lost) < 2 and not lost.append(1)   # the first two
+        self.play(38)
+        rows = self.same(950)
         (_, x, y), = self.spans()
-        self.assertGreater(y, 600)
+        self.assertEqual((len(lost), y), (2, 599))                      # not at the limit: no frame of the heat alone
+        a = self.cons[0]
+        self.assertLess(a.times[600] - a.times[599], 1.5)               # one wait, for the word sent again
+        self.assertEqual(len([f for f in range(600, 700) if rows[f][1] & 0x0100]), 10)   # every tap of the racer's
 
     def test_the_skiers_console_gone_the_others_play_on(self):
         self.turns = ((300, 2), (2000, 0))                              # B's turn; then its call drops
@@ -448,6 +453,182 @@ class Faults(Session):
         self.assertEqual((self.relay.loc["src"], [e[0] for e in self.events]), (0, ["begin"]))
         for f in range(480, 700):
             self.assertEqual(rows[f], [self.mash(0, f), 0, 0])
+
+
+class Concurrent(Session):
+    """A wrong grant while two or more race costs a racing player's input: there is none. By the game's own turn at
+    each run (what every console's game says there): a frame is one console's alone only where exactly that player
+    competes, and every pad a player samples while two or more compete is played."""
+    TAG = 0x0100            # a button mash() never holds: one run of it is one tap
+
+    def many(self, run):
+        m = self.turn(run, 0) & 0x0F
+        return bool(m & (m - 1))
+
+    def taps(self, runs, seats=(0, 1)):
+        """Each seat's player taps TAG for one run at each of these of its console's runs."""
+        self.press = dict(self.press)
+        for k, r in enumerate(runs):
+            self.press[(seats[k % len(seats)], r)] = A | self.TAG
+
+    def start(self, n, names="ABCD"):
+        """As Session.start; self.begun: at each stretch's begin, (its port, the latest turn the host had been told)."""
+        ls = super().start(n, names)
+        self.begun, host, tell = [], ls[0].ls, ls[0].ls._local_tell
+
+        def told(resend=False):
+            self.begun += [(e[2], max(host.turns.values())[1] & ~sb.LS_TURN_HALF)
+                           for e in host.relay.loc_events if e[0] == "begin"]
+            return tell(resend)
+        host._local_tell = told
+        return ls
+
+    def check(self, rows, who=None):
+        """Returns the stretches. No stretch begun on a report of two or more, no frame alone outside its player's
+        own turn (or a menu), and no tap a racing player made lost."""
+        for port, mask in self.begun:
+            self.assertIn(mask, (1 << port, sb.LS_TURN_MENU), "a stretch begun on turn %02X" % mask)
+        for seat, x, y in self.spans():
+            for f in range(x, y + 1):
+                self.assertIn(self.turn(f, 0), (1 << seat, sb.LS_TURN_MENU), "frame %d played alone" % f)
+        for seat in who if who is not None else self.live:
+            runs = sorted(r for (s, r), pad in self.press.items()
+                          if s == seat and pad & self.TAG and self.many(r) and r < len(rows) - 40)
+            frames = [f for f in range(len(rows)) if rows[f][seat] & self.TAG]
+            for r in runs:                                              # each has a frame of its own, in order
+                frames = [f for f in frames if f >= r]
+                self.assertTrue(frames and frames[0] < r + 40, "seat %d's tap at its run %d was not played (%s)" % (
+                    seat + 1, r, frames[:3]))
+                frames.pop(0)
+        return self.spans()
+
+    def test_a_one_at_a_time_event_then_a_heat_of_two_and_back(self):
+        self.turns = ((300, 1), (500, 2), (700, 3), (1000, 1), (1200, 0))
+        self.taps(list(range(700, 760, 3)) + list(range(800, 1000, 7)))
+        self.start(2)
+        self.play(50)
+        spans = self.check(self.same(1250))
+        self.assertEqual([s for s, _, _ in spans], [0, 1, 0])
+        self.assertEqual(spans[1][2], 699)                              # the stretch open at the change ends on its run
+        self.assertGreaterEqual(spans[2][1], 1000)
+
+    def test_two_turn_bytes_set_for_one_run_end_the_stretch_there_and_that_runs_pads_are_played(self):
+        self.turns = ((300, 1), (650, 3), (651, 1), (900, 0))
+        self.taps([650], seats=(1,))
+        self.taps([650 + 2], seats=(0,))
+        self.start(2)
+        self.play(40)
+        rows = self.same(950)
+        spans = self.check(rows)
+        self.assertEqual([(s, y) for s, _, y in spans][0], (0, 649))
+        self.assertTrue(any(rows[f][1] & self.TAG for f in range(650, 690)))
+        refused = [x for _, x, y in spans[1:] if y < x]                 # begun on a report that missed the run of two
+        self.assertLessEqual(len(refused), 1)
+        (_, x, y), = [sp for sp in spans[1:] if sp[2] >= sp[1]]
+        self.assertGreaterEqual(x, 650 + sb.LS_RACE_RUNS)               # and then none until its pads are all played
+        self.assertEqual(y, 899)
+
+    def staggered(self, lag):
+        """A heat whose turn bytes are set one after another: player 1's `lag` runs before player 2's."""
+        self.turns = ((600, 1), (600 + lag, 3), (900, 0))
+        self.taps(range(600 + lag, 600 + lag + 40, 2))                  # both race from the heat's first run
+        self.start(2)
+        self.play(38)
+        rows = self.same(950)
+        for seat, x, y in self.check(rows):
+            self.assertLess(y, max(x, 600 + lag))                       # (y < x: begun on the old report, no frame of it)
+        for seat in (0, 1):                                             # and as ever through the heat
+            for f in range(700, 890):
+                self.assertIn(rows[f][seat], [self.mash(seat, f - k) for k in range(1, 20)], "frame %d" % f)
+
+    def test_a_heat_whose_turn_bytes_are_set_a_run_apart(self):
+        self.staggered(1)
+
+    def test_a_heat_whose_turn_bytes_are_set_3_runs_apart(self):
+        self.staggered(3)
+
+    def test_a_heat_whose_turn_bytes_are_set_6_runs_apart(self):
+        self.staggered(6)
+
+    def test_a_heat_whose_turn_bytes_are_set_14_runs_apart(self):
+        self.staggered(14)
+
+    def test_a_heat_run_again_and_a_turn_taken_again(self):
+        self.turns = ((300, 3), (450, 0), (470, 3), (650, 0), (670, 1), (800, 0), (815, 1), (950, 3), (1100, 0))
+        self.taps(list(range(300, 450, 9)) + list(range(470, 650, 9)) + list(range(950, 1100, 5)))
+        self.start(2)
+        self.play(48)
+        spans = self.check(self.same(1150))
+        self.assertEqual([s for s, _, _ in spans], [0, 0])
+        self.assertEqual([y for _, _, y in spans], [799, 949])
+
+    def test_a_seat_leaves_in_a_heat_and_no_console_plays_alone_after_it(self):
+        self.turns = ((300, 7), (800, 4), (950, 3), (1150, 0))           # then the turn of the one who left
+        self.taps(range(320, 760, 11), seats=(0, 1, 2))
+        self.taps(range(960, 1140, 7))
+        self.start(3)
+        self.play(18)
+        self.assertEqual(self.events, [])
+        self.live.remove(2)
+        self.ls[2].ls.end("our Saturn went quiet", over=False)
+        self.play(45)
+        self.assertEqual(self.check(self.same(1200, who=(0, 1)), who=(0, 1)), [])
+        self.assertEqual(self.events, [])
+
+    def test_ports_swapped_in_a_heat_the_next_turn_is_the_console_now_on_that_port(self):
+        self.turns = ((300, 3), (700, 1), (900, 3), (1100, 0))
+        self.start(2)
+        a, b = self.ls
+        self.play(17)
+        self.assertEqual(self.events, [])
+        at = a.ls.seat_ports([b.hid, a.hid])                            # B's console plays port 1 from here
+        self.assertIsNotNone(at)
+        self.play(33)
+        rows = self.same(1150)
+        (port, x, y), = self.spans()
+        self.assertEqual((port, self.relay.ports, y), (0, [1, 0], 899))
+        for f in range(x, y + 1):
+            self.assertEqual(rows[f], [self.mash(1, f), 0], "frame %d" % f)
+        for f in range(920, 1090):                                      # the heat after it: both pads, swapped
+            self.assertIn(rows[f][0], [self.mash(1, f - k) for k in range(1, 20)], "frame %d" % f)
+            self.assertIn(rows[f][1], [self.mash(0, f - k) for k in range(1, 20)], "frame %d" % f)
+
+    def test_a_seat_taken_off_its_port_in_its_own_turn_ends_the_stretch_and_none_follows(self):
+        self.turns = ((300, 2), (2000, 0))
+        self.start(3)
+        a, b, c = self.ls
+        self.play(15)
+        self.assertEqual(self.relay.loc["src"], 1)
+        at = a.ls.seat_ports([a.hid, None, c.hid])
+        self.assertGreaterEqual(at, self.relay.next)
+        self.play(15)
+        rows = self.same(800)
+        (port, x, y), = self.spans()
+        self.assertEqual((port, y), (1, at - 1))
+        self.assertIsNone(self.relay.loc)
+        self.assertEqual({r[1] for r in rows[at:]}, {0})
+
+    def shuffled(self, seed):
+        """Menus, turns and heats in a seeded order, some a run long, both players tapping through every heat."""
+        rnd = random.Random(seed)
+        run, turns = 250, []
+        while run < 1150:
+            turns.append((run, rnd.choice((0, 1, 2, 3, 3, 1, 2, sb.LS_TURN_MENU))))
+            run += rnd.choice((1, 1, 2, 3, 5, 12, 40, 90, 160))
+        self.turns = tuple(turns) + ((1150, 0),)
+        self.taps([r for r in range(250, 1150) if self.many(r) and rnd.random() < 0.3])
+        self.start(2)
+        self.play(60)
+        self.check(self.same(1200))
+
+    def test_turns_in_any_order_1(self):
+        self.shuffled(1)
+
+    def test_turns_in_any_order_2(self):
+        self.shuffled(2)
+
+    def test_turns_in_any_order_3(self):
+        self.shuffled(3)
 
 
 class Menu(Session):
@@ -617,6 +798,50 @@ class Hook(unittest.TestCase):
         c.cmd("step 400 1")
         self.assertEqual((c.waiting, len(c.rows)), (False, 6))
 
+    def test_a_local_that_comes_while_two_compete_gives_no_run_alone_then_or_for_the_race_window_after(self):
+        c, _ = self.console([[1, 2]])
+        row = sb.ls_row([0x0400, 0], 2)
+        prev = sb.ls_row([1, 2], 2)
+
+        def step(run, turn):                                            # a run: is it played before its bundle is in?
+            c.cmd("step 400 %x" % turn)
+            alone = not c.waiting
+            if c.waiting:
+                c.cmd("rx " + sb.ls_down(run, prev if run == 1 else row, row, 2).hex())
+            self.assertEqual((c.waiting, len(c.rows)), (False, run + 1), run)
+            return alone
+        c.cmd("step 0 0")                                               # run 0, from its bundle
+        c.cmd("rx " + sb.ls_local(60, 59, 0).hex())                     # runs 1-59, says the host
+        c.sent = []
+        self.assertFalse(step(1, 3))                                    # two compete: not this console's alone
+        ups = [(up[0], up[2]) for pkt in c.sent for up in sb.LsUpParser(2).feed(pkt) if not up[2] & sb.LS_VALID]
+        self.assertTrue(ups and all(r == 1 and info & sb.LS_CAP_ENDED for r, info in ups), ups)
+        self.assertFalse(step(2, 3))
+        last = 2                                                        # the last run two competed at
+        for run in range(3, last + sb.LS_RACE_RUNS + 6):
+            if run == 8:
+                c.cmd("rx " + sb.ls_local(70, 62, 0).hex())             # a new stretch, runs 8-69: its turn, says the game
+            alone = step(run, 1)
+            self.assertEqual(alone, run >= max(8, last + sb.LS_RACE_RUNS), run)
+            if not alone and run >= 8:                                  # each refusal ends that LOCAL: the host's next
+                c.cmd("rx " + sb.ls_local(70, 70 - run - 1, 0).hex())
+
+    def test_two_compete_for_one_run_outside_any_local_and_the_window_holds_all_the_same(self):
+        c, _ = self.console([[1, 2]])
+        row, prev = sb.ls_row([0, 0], 2), sb.ls_row([1, 2], 2)
+        c.cmd("step 0 0")
+        for run in range(1, 5):                                         # run 3: two bytes set, this once
+            c.cmd("step 0 %x" % (3 if run == 3 else 0))
+            c.cmd("rx " + sb.ls_down(run, prev if run == 1 else row, row, 2).hex())
+        c.cmd("rx " + sb.ls_local(60, 55, 0).hex())                     # runs 5-59
+        for run in range(5, 3 + sb.LS_RACE_RUNS + 3):
+            c.cmd("step 400 1")
+            if c.waiting:
+                self.assertLess(run, 3 + sb.LS_RACE_RUNS, run)
+                c.cmd("rx " + (sb.ls_down(run, row, row, 2) + sb.ls_local(60, 60 - run - 1, 0)).hex())
+            else:
+                self.assertGreaterEqual(run, 3 + sb.LS_RACE_RUNS, run)
+
     def test_a_menus_turn_is_any_granted_consoles(self):
         c, _ = self.console([[1, 2]])
         c.cmd("rx " + sb.ls_local(10, 9, 1).hex())
@@ -715,7 +940,11 @@ class Feed(unittest.TestCase):
         f, _ = self.feed()
         f.feed(sb.ls_up(1, 0x0400, width=2, lead=sb.LS_LEAD_NONE))
         f.feed(sb.ls_up(4, 0x0100, width=2, lead=sb.LS_LEAD_NONE))       # runs 2 and 3: not sent, or lost
-        self.assertEqual(dict(f.exact), {0: 0, 1: 0x0400, 4: 0x0100})
+        self.assertEqual(dict(f.exact), {0: 0, 1: 0x0400})              # run 4's is not known to be played yet
+        f.feed(sb.ls_up(4, 0x0100, info=sb.LS_STALL | sb.LS_CAP_TURN, width=2, lead=sb.LS_LEAD_NONE))
+        self.assertNotIn(4, f.exact)                                    # it waits there
+        f.feed(sb.ls_up(4, 0x0100, info=sb.LS_CAP_TURN, width=2, lead=sb.LS_LEAD_NONE))
+        self.assertEqual(dict(f.exact), {0: 0, 1: 0x0400, 4: 0x0100})   # the wait is over: played
         f.local(1, 5, 20)                                               # runs before 5 were rows it was sent
         f.feed(sb.ls_up_local(6, [1, 2, 3]))
         self.assertEqual({r: f.exact.get(r) for r in range(2, 7)}, {2: None, 3: None, 4: None, 5: 2, 6: 1})
@@ -765,7 +994,21 @@ class Feed(unittest.TestCase):
         f.feed(sb.ls_up(1, 0x0400, width=2, lead=sb.LS_LEAD_NONE))
         f.feed(sb.ls_up(2, 0x0F00, width=2, lead=sb.LS_LEAD_NONE | sb.LS_LEAD_LEAVE))
         f.feed(sb.ls_up(3, 0x0400, width=2, lead=sb.LS_LEAD_NONE))
+        f.feed(sb.ls_up(4, 0x0400, width=2, lead=sb.LS_LEAD_NONE))
         self.assertEqual([f.exact[r] for r in (1, 2, 3)], [0x0400, 0, 0])
+
+    def test_the_pad_of_the_run_its_game_ends_the_turn_at_is_never_one_it_played_alone(self):
+        f, _ = self.feed()
+        f.local(0, 1, 20)
+        f.feed(sb.ls_up_local(3, [0x0400, 0x0400, 0]))
+        f.feed(sb.ls_up(4, 0x0100, info=sb.LS_VALID | 5, width=2, lead=sb.LS_LEAD_NONE))   # run 4's first packet
+        self.assertEqual(sorted(f.exact), [0, 1, 2, 3])                 # ... says nothing yet of who plays run 4
+        f.feed(sb.ls_up(4, 0x0100, info=sb.LS_STALL | sb.LS_CAP_TURN | sb.LS_CAP_ENDED, width=2,
+                        lead=sb.LS_LEAD_NONE))
+        self.assertEqual((f.ended, sorted(f.exact)), (4, [0, 1, 2, 3]))
+        f.feed(sb.ls_up(4, 0x0100, info=sb.LS_CAP_TURN | sb.LS_CAP_ENDED, width=2, lead=sb.LS_LEAD_NONE))
+        f.feed(sb.ls_up(5, 0x0100, width=2, lead=sb.LS_LEAD_NONE))       # played from its bundle, and on
+        self.assertEqual(sorted(f.exact), [0, 1, 2, 3])
 
 
 class Relay(unittest.TestCase):
@@ -858,6 +1101,73 @@ class Relay(unittest.TestCase):
         y = n + 8
         self.assertEqual([r.bundles[f][:2] for f in range(y, y + d)], [bytes(2)] * d)
         self.assertEqual(r.bundles[y + d][:2], b"\x04\x00")
+
+
+    def test_a_stretch_that_ends_at_its_first_run_idles_no_pad_and_none_begins_for_the_race_window(self):
+        r = self.relay()
+        n = r.next
+        for f in range(n, n + 10):                                      # seat 1's pads as ever, sampled before it
+            r.put(0, f, 0x0400)
+            r.put(1, f, 0x10)
+        r.loc_want, r.loc_w = (0, 0), 8
+        r.emit()
+        self.assertEqual(r.loc["x"], n)
+        r.lend(0, n)                                                    # its game says two compete at that very run
+        r.loc_want = (0, 0)                                             # (the reports have not caught up)
+        r.emit()
+        self.assertIsNone(r.loc)
+        self.assertEqual((r.next, r.loc_from), (n + 10, n + sb.LS_RACE_RUNS))
+        self.assertEqual([r.bundles[f][:2] for f in range(n, n + 4)], [b"\x04\x00"] * 4)     # none of its pads idled
+
+    def test_after_a_stretch_shorter_than_the_delay_only_the_pads_sampled_in_it_are_idle(self):
+        r = self.relay(6)
+        n, d = r.next, r.delay
+        for f in range(n, n + 20):
+            r.put(0, f, 0x0400)
+            r.put(1, f, 0x10)
+        r.loc_want, r.loc_w = (0, 0), 8
+        r.emit()
+        for run in range(n, n + 3):
+            r.lput(0, run, 0x0100)
+        r.lend(0, n + 3)
+        r.emit()
+        got = [r.bundles[f][:2] for f in range(n + 3, n + 12)]
+        self.assertEqual(got, [b"\x04\x00"] * 3 + [bytes(2)] * 3 + [b"\x04\x00"] * 3)   # runs n-3..n-1, n..n+2, then on
+
+    def test_no_stretch_begins_before_the_frame_the_host_names(self):
+        r = self.relay()
+        n = r.next
+        r.loc_want, r.loc_w, r.loc_from = (0, 0), 8, n + 5
+        for f in range(r.delay + 40, r.delay + 60):
+            for s in (0, 1):
+                r.put(s, f, 0x10 + s)
+        r.emit()
+        self.assertEqual((r.loc["x"], r.next), (n + 5, n + 5))
+
+
+class Want(unittest.TestCase):
+    """Lockstep._local_want alone: what the host does with a turn report."""
+
+    def host(self, mask, run=500):
+        ls = sb.Lockstep.__new__(sb.Lockstep)
+        ls.relay = sb.LsRelay(2, 6, test_rooms.test_lobby.Clock(), 2)
+        ls.turns, ls.stop, ls.game, ls.raced = {0: (run, mask), 1: (run - 4, 0)}, None, WH4, -sb.LS_RACE_RUNS
+        ls.L = type("L", (), {"title_for": staticmethod(lambda game: "WINTER HEAT")})()
+        return ls
+
+    def test_one_player_competing_is_wanted_and_two_or_a_mixed_report_never(self):
+        for mask, want in ((1, (0, 0)), (2, (1, 1)), (sb.LS_TURN_MENU, (0, 0)), (0, None), (3, None), (4, None),
+                           (sb.LS_TURN_MENU | 1, None), (1 | sb.LS_TURN_HALF, (0, 0)), (3 | sb.LS_TURN_HALF, None)):
+            ls = self.host(mask)
+            self.assertEqual(ls._local_want(), want, "turn %02X" % mask)
+            self.assertEqual(ls.relay.loc_from, 500 + 3 + sb.LS_RACE_RUNS if mask & 3 == 3 else 0, "turn %02X" % mask)
+
+    def test_after_a_report_of_two_none_begins_for_the_race_window_past_the_next_report(self):
+        ls = self.host(3, 500)
+        self.assertIsNone(ls._local_want())
+        ls.turns[0] = (504, 1)                                          # the heat ended at run 501, 502 or 503
+        self.assertEqual(ls._local_want(), (0, 0))                      # wanted, and the relay holds it back:
+        self.assertEqual(ls.relay.loc_from, 503 + sb.LS_RACE_RUNS)      # no console plays alone before (lsnet.h)
 
 
 if __name__ == "__main__":

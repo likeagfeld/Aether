@@ -55,6 +55,7 @@
 #define LS_CAP_ENDED 0x10           /* ... and at this run our game ended our turn inside a LOCAL: none played alone from it */
 #define LS_TURN_MENU 0x10           /* LS_TURN: a menu any pad moves, not a player's turn (helper LS_TURN_MENU) */
 #define LS_TURN_HALF 0x20           /* LS_TURN: the game steps every other field now (helper LS_TURN_HALF) */
+#define LS_RACE_RUNS 32             /* none plays alone this long after two or more competed: over any delay's frames */
 #define LS_UPK      5               /* an unchanged pad goes up every LS_UPK runs (helper LS_UPK) */
 #define LS_STALLS   1               /* S.aux indexes, as helper LS_AUX */
 #define LS_DROPS    2
@@ -124,6 +125,7 @@ static struct {
     unsigned char lb[3], lseat, left, tsent;    /* a LOCAL's bytes, its seat; LEAD said we leave; LS_TURN as last sent */
     unsigned long lfrom, lto;       /* runs [lfrom, lto) are ours to play alone ... */
     unsigned long lcut;             /* ... under this run: where our game ended the turn (~0: it has not) */
+    unsigned long lrace;            /* the last run two or more competed at */
 #endif
 } S LS_S_ATTR;
 
@@ -684,7 +686,7 @@ LS_FN int __attribute__((noinline)) ls_local_now(void)
     if (S.run - S.lfrom >= S.lto - S.lfrom || S.run >= S.lcut)
         return 0;
     t = (unsigned long)(LS_TURN) & (LS_TURN_HALF - 1);
-    if (t == 1UL << S.lseat || t == LS_TURN_MENU)
+    if ((t == 1UL << S.lseat || t == LS_TURN_MENU) && S.run - S.lrace >= LS_RACE_RUNS)
         return 1;
     S.lcut = S.run;
     return 0;
@@ -787,6 +789,12 @@ LS_FN void ls_poll(void)
    one; else the helper plays the pad of the run before). */
 LS_FN void ls_offer(void)
 {
+#ifdef LS_ACTIVE
+    unsigned long rt = (unsigned long)(LS_TURN) & (LS_TURN_MENU - 1);
+
+    if (rt & (rt - 1))
+        S.lrace = S.run;                    /* a pad sampled here is played as ever: its frame is no console's alone */
+#endif
 #if defined(LS_LAG_PROBE) && defined(LS_PROBE)
     unsigned long pv = (unsigned long)(LS_PROBE);
 
