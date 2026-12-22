@@ -273,7 +273,7 @@ class Swap(Edge):
         self.assertEqual(ls._edge_join_delays([0, w, 2]), {w: ls.delay})      # not Per player: the playing seats' delay
         ls.edge_v2, ls.edge_seats.v2 = True, sb.EDGE_V2                       # Per player
         self.assertEqual(ls._edge_join_delays([0, w, 2]), {w: ls.delay})      # its path unknown
-        ask = lambda s: sb.EdgeDelay.fields(s)      # noqa: E731
+        ask = lambda s: sb.EdgeDelay.fields(s, ls._run_s())      # noqa: E731   (in runs at the game's step rate)
         e.budget = 0.100
         e.budgets.update({1: 0.100, 2: 0.100, w: 0.130})
         self.assertGreater(ask(0.130), ask(0.100))
