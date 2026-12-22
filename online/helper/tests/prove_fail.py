@@ -868,7 +868,7 @@ MUTATIONS = [
      "                              r.requests.get(h, SEAT_NONE), 0]) + _pack_str("),
     (PY, "remake gate: the lobby version raised", "LOBBY_SATURN_VERSION = 5    #", "LOBBY_SATURN_VERSION = 6    #"),
     (PY, "remake gate: an old disc's id dropped", '0x3E7A892F: "BATTLE GAREGGA"', '0x3E7A892E: "BATTLE GAREGGA"'),
-    (PY, "ls: own boot chain: a rebuilt disc not listed", '0x68829BD4: "BATTLE GAREGGA",', ""),
+    (PY, "remake gate: own boot chain: a rebuilt disc not listed", '0x68829BD4: "BATTLE GAREGGA",', ""),
     (PY, "ls: analog: a sync pad a player could send", "4: 0xFFFFFFFF, LS_TRANSPORT", "4: 0x0FFFFFFF, LS_TRANSPORT"),
     (PY, "ls: analog: absent is sync", "4: 0xFFFFFFFE, LS_TRANSPORT", "4: 0xFFFFFFFF, LS_TRANSPORT"),
     (PY, "ls: analog: the leave in the stick", "4: 0x0F000000}", "4: 0x00000F00}"),
