@@ -30,7 +30,7 @@ extern int om_lu_fail_load;
 extern uint32_t (*om_lu_now)(void);
 extern uint32_t om_lu_deadline;
 static uint32_t clock_frames(void) { return 1000u; }
-extern int fake_paths, fake_c_opendir, fake_c_write, fake_c_open, fake_mut_n, fake_mut_cut;
+extern int fake_c_stat, fake_paths, fake_c_opendir, fake_c_write, fake_c_open, fake_mut_n, fake_mut_cut;
 void fake_reboot(void);
 static uint8_t gdb[300000], art[140000], lib[220000] __attribute__((aligned(4))), vrt[16384];
 static om_scan_work work;
@@ -478,6 +478,265 @@ static void letters(const om_card_bufs *b)
     rm("aether/LIBCHK.BIN");
 }
 
+static const char *s_extra;                 /* one more titled game for set_titles, as a card builder could list it */
+static void set_titles(const char *const *path, const char *const *title, uint32_t n, uint32_t cap)
+{   /* the index on the card, with these titles (the Card Manager's) */
+    static om_lib_entry ent[2048];
+    static uint16_t ord[2048];
+    static om_lib_folder fold[1024];
+    static char pool[300000];
+    static uint8_t idx[300000];
+    om_libw w;
+    uint32_t i, k, len;
+    CHECK(c.lib.fingerprint == c.card_fp);
+    om_libw_init(&w, ent, 2048, ord, fold, 1024, pool, sizeof pool);
+    for (i = 0; i < c.lib.nfolders; i++) { om_lib_folder f; om_libidx_folder(&c.lib, i, &f); om_libw_folder(&w, f.path, f.parent); }
+    for (i = 0; i < c.lib.count; i++) {
+        om_lib_entry e;
+        om_libidx_entry(&c.lib, i, &e);
+        for (k = 0; k < n; k++) if (!strcmp(e.path, path[k])) { e.title = title[k]; e.flags |= OM_LIB_TITLE; }
+        CHECK_INT(om_libw_entry(&w, &e), OM_OK);
+    }
+    if (s_extra) {
+        om_lib_entry e;
+        memset(&e, 0, sizeof e);
+        e.path = s_extra; e.title = "My Deep One"; e.flags = OM_LIB_TITLE; e.image_type = 2; e.disc = e.disc_total = 1;
+        CHECK_INT(om_libw_entry(&w, &e), OM_OK);
+    }
+    CHECK_INT(om_libw_finish(&w, 1, c.card_fp, 0, idx, cap, &len), OM_OK);
+    put("aether/LIBRARY.IDX", idx, len);
+}
+
+static void many(const char *dir, const char *tag, int n)
+{   /* n games of one folder each in dir, with long names */
+    char p[200];
+    int i;
+    for (i = 0; i < n; i++) {
+        snprintf(p, sizeof p, "%s%s%s %03d a rather long game name/%s %03d a rather long game name.iso", dir, *dir ? "/" : "",
+                 tag, i, tag, i);
+        game(p, "T-0000X", "CD-1/1");
+    }
+}
+
+static int s_lists, s_reads, s_stats;
+static void start(const om_card_bufs *b, const char *what, int k)
+{   /* one start-up and what it costs */
+    int l0 = fake_c_opendir, r0 = fake_c_open, t0 = fake_c_stat;
+    uint64_t u0 = fake_us;
+    CHECK_INT(boot(b), OM_OK);
+    s_lists = fake_c_opendir - l0; s_reads = fake_c_open - r0; s_stats = fake_c_stat - t0;
+    printf("test_libupd: %s, start-up %d: %d folder listings, %d files opened, %d stats, %.1f s model, source %d, saved %d, "
+           "%u games\n", what, k, s_lists, s_reads, s_stats, (double)(fake_us - u0) / 1e6, c.lib_source, om_lu_last.wrote,
+           (unsigned)c.lib.count);
+}
+static void quick(const om_card_bufs *b, const char *what, int k)
+{   /* a start-up with nothing left to do */
+    start(b, what, k);
+    CHECK_INT(c.lib_source, OM_LIB_FROM_IDX);
+    CHECK_INT(s_lists, 1 + (int)om_lu_last.checked);
+    CHECK_INT(s_reads, 3);                                    /* GAMES.DB, ART.PAK, LIBRARY.IDX */
+    CHECK_INT(om_lu_last.wrote, 0);
+}
+
+static void rmdir_rel(const char *rel) { char p[700]; snprintf(p, sizeof p, "%s/%s", root, rel); rmtree(p); }
+
+static const char *const T_PATH[] = { "Keep/Alpha.iso", "Duo (Disc 1)/d.iso" }, *const T_TITLE[] = { "My Alpha", "Duo Remix" };
+static uint16_t flags_of(const char *path)
+{
+    uint32_t i;
+    om_lib_entry e;
+    for (i = 0; i < c.lib.count; i++) { om_libidx_entry(&c.lib, i, &e); if (!strcmp(e.path, path)) return e.flags; }
+    return 0;
+}
+
+static void whole_base(const om_card_bufs *b)
+{   /* titles, IP.BIN's disc set, the user's own set; then 480 games gone and 480 others copied on by hand */
+    static const char ue[] = "[DISCSETS]\nKeep/Alpha.iso=1 Pair\nKeep/Beta.iso=2 Pair\n";
+    empty_card();
+    game("Keep/Alpha.iso", "T-0001X", "CD-1/1");
+    game("Keep/Beta.iso", "T-0002X", "CD-1/1");
+    game("Duo (Disc 1)/d.iso", "T-0003X", "CD-1/2");
+    game("Duo (Disc 2)/d.iso", "T-0003X", "CD-2/2");
+    many("Was", "Old", 480);
+    put("aether/USEREDIT.INI", ue, sizeof ue - 1);
+    CHECK_INT(boot(b), OM_OK);
+    CHECK_INT(c.lib.count, 484);
+    set_titles(T_PATH, T_TITLE, 2, 300000);
+    CHECK_INT(boot(b), OM_OK);
+    CHECK_INT(c.lib_source, OM_LIB_FROM_IDX);
+    CHECK_STR(title_of(T_PATH[0]), T_TITLE[0]);
+    rmdir_rel("Was");
+    many("All", "New", 480);
+}
+
+/* 2026-12-22: the update cannot take in the change (FALLBACK) and the whole card is scanned: saved too, with every title
+ * and disc set, so the next start-up is quick (before: "user data" in the old index kept it from being saved, and every
+ * start-up scanned it all again; any card with a two-disc game has some) */
+static void whole_scan(const om_card_bufs *b)
+{
+    om_card_bufs small = *b;
+    uint8_t *want, *favs;
+    uint32_t wn, fn;
+    char sum[3][41];
+    static const char fav[] = "Keep/Alpha.iso\n";
+    small.lib_cap = 90000;                                    /* no room for the old index and the new games' together */
+    put("aether/FAVS.TXT", fav, sizeof fav - 1);
+    whole_base(b);
+    start(b, "480 games replaced, room enough", 1);
+    CHECK_INT(c.lib_source, OM_LIB_UPDATED);
+    CHECK_INT(om_lu_last.fallback, 0);
+    want = get("aether/LIBRARY.IDX", &wn);
+    whole_base(b);
+    start(&small, "480 games replaced, whole scan", 1);
+    CHECK_INT(om_lu_last.fallback, 1);
+    CHECK_INT(om_lu_last.wrote, 1);
+    CHECK_INT(c.lib.count, 484);
+    CHECK_STR(title_of(T_PATH[0]), T_TITLE[0]);
+    CHECK_STR(title_of(T_PATH[1]), T_TITLE[1]);
+    CHECK(flags_of("Keep/Alpha.iso") >> 4 && flags_of("Keep/Alpha.iso") >> 4 == flags_of("Keep/Beta.iso") >> 4);
+    CHECK(flags_of("Duo (Disc 1)/d.iso") >> 4 && flags_of("Duo (Disc 1)/d.iso") >> 4 == flags_of("Duo (Disc 2)/d.iso") >> 4);
+    CHECK(same_file("aether/LIBRARY.IDX", want, wn));         /* byte for byte the update's */
+    quick(&small, "480 games replaced, whole scan", 2);
+    CHECK_STR(title_of(T_PATH[0]), T_TITLE[0]);
+    favs = get("aether/FAVS.TXT", &fn);
+    CHECK(favs && fn == sizeof fav - 1 && !memcmp(favs, fav, fn));
+    free(favs);
+
+    /* a game the old index knows does not read this time: its set would be lost, so nothing is saved and it is said */
+    whole_base(b);
+    favs = get("aether/LIBRARY.IDX", &fn);
+    put("Duo (Disc 2)/d.iso", "x", 1);
+    start(&small, "whole scan, a game that does not read", 1);
+    CHECK_INT(om_lu_last.wrote, 0);
+    CHECK(same_file("aether/LIBRARY.IDX", favs, fn));         /* the titles are still on the card */
+    CHECK_STR(title_of(T_PATH[0]), T_TITLE[0]);               /* and shown */
+    om_card_summary(&c, sum);
+    CHECK_STR(sum[2], "SCAN NOT SAVED: SOME FILES DID NOT READ");
+    game("Duo (Disc 2)/d.iso", "T-0003X", "CD-2/2");
+    start(&small, "whole scan, the game reads again", 2);
+    CHECK_INT(om_lu_last.wrote, 1);
+    CHECK(same_file("aether/LIBRARY.IDX", want, wn));
+    free(favs);
+
+    /* USEREDIT.INI does not read: the user's sets are not known, nothing saved */
+    whole_base(b);
+    favs = get("aether/LIBRARY.IDX", &fn);
+    rm("aether/USEREDIT.INI");
+    { char p[700]; snprintf(p, sizeof p, "%s/aether/USEREDIT.INI", root); mkdir(p, 0755); }
+    start(&small, "whole scan, USEREDIT.INI does not read", 1);
+    CHECK_INT(om_lu_last.wrote, 0);
+    CHECK(same_file("aether/LIBRARY.IDX", favs, fn));
+    free(favs);
+    { char p[700]; snprintf(p, sizeof p, "%s/aether/USEREDIT.INI", root); rmdir(p); }
+
+    /* a titled game in a folder too deep for the scan: it would be lost, nothing saved */
+    whole_base(b);
+    game("Deep/2/3/4/5/6/7/8/9/a.iso", "T-0000X", "CD-1/1");
+    game("Deep/2/3/4/5/6/7/8/9/b.iso", "T-0000X", "CD-1/1");
+    s_extra = "Deep/2/3/4/5/6/7/8/9/a.iso";
+    set_titles(T_PATH, T_TITLE, 2, 300000);
+    s_extra = NULL;
+    favs = get("aether/LIBRARY.IDX", &fn);
+    start(&small, "whole scan, a titled game too deep for it", 1);
+    CHECK_INT(om_lu_last.fallback, 1);
+    CHECK(c.scan.skipped_folders == 1);
+    CHECK_INT(om_lu_last.wrote, 0);
+    CHECK(same_file("aether/LIBRARY.IDX", favs, fn));
+    om_card_summary(&c, sum);
+    CHECK_STR(sum[2], "SCAN NOT SAVED: SAVE THIS CARD ON THE PC");
+    free(favs);
+    /* the same folder with no title in it: nothing to lose, saved */
+    whole_base(b);
+    game("Deep/2/3/4/5/6/7/8/9/a.iso", "T-0000X", "CD-1/1");
+    game("Deep/2/3/4/5/6/7/8/9/b.iso", "T-0000X", "CD-1/1");
+    start(&small, "whole scan, a folder too deep for it", 1);
+    CHECK_INT(om_lu_last.fallback, 1);
+    CHECK_INT(om_lu_last.wrote, 1);
+    quick(&small, "whole scan, a folder too deep for it", 2);
+
+    /* more titles than the room for them: nothing saved, the player told what to do */
+    {
+        static char tp[480][90], tt[480][160];
+        static const char *pp[480], *pt[480];
+        om_card_bufs mid = *b;
+        int i;
+        whole_base(b);
+        rmdir_rel("All");
+        many("Was", "Old", 480);
+        CHECK_INT(boot(b), OM_OK);
+        for (i = 0; i < 480; i++) {
+            snprintf(tp[i], sizeof tp[i], "Was/Old %03d a rather long game name/Old %03d a rather long game name.iso", i, i);
+            memset(tt[i], 'T', 150); tt[i][150] = 0;
+            pp[i] = tp[i]; pt[i] = tt[i];
+        }
+        set_titles(pp, pt, 480, 300000);
+        favs = get("aether/LIBRARY.IDX", &fn);
+        mid.lib_cap = fn + 1000;
+        many("All", "New", 480);
+        start(&mid, "whole scan, 72,000 B of titles", 1);
+        CHECK_INT(om_lu_last.fallback, 1);
+        CHECK_INT(om_lu_last.wrote, 0);
+        CHECK(same_file("aether/LIBRARY.IDX", favs, fn));
+        om_card_summary(&c, sum);
+        CHECK_STR(sum[2], "SCAN NOT SAVED: SAVE THIS CARD ON THE PC");
+        free(favs);
+    }
+    rm("aether/FAVS.TXT");
+    rm("aether/USEREDIT.INI");
+    free(want);
+}
+
+static void root700(const om_card_bufs *b)
+{   /* a root of 700 names: more than a scan's listing holds (512), so such a card can only be updated */
+    static const char *const tp[] = { "Game 0001/g.iso" }, *const tt[] = { "My First" };
+    char p[60];
+    int i;
+    empty_card();
+    for (i = 0; i < 700; i++) {
+        if (i == 480) CHECK_INT(boot(b), OM_OK);
+        snprintf(p, sizeof p, "Game %04d/g.iso", i);
+        game(p, "T-0000X", "CD-1/1");
+    }
+    game("Imports/a.iso", "T-0000X", "CD-1/1");
+    game("Imports/b.iso", "T-0000X", "CD-1/1");
+    CHECK_INT(boot(b), OM_OK);
+    CHECK_INT(c.lib.count, 702);
+    set_titles(tp, tt, 1, 300000);
+    quick(b, "a card of 700 root folders", 0);
+}
+
+/* 2026-12-22: many games copied on by hand at once, on a card whose root a whole scan cannot hold: taken in, saved, and the
+ * next start-up quick (before: "stale", the new games not shown, the same work again at every start-up) */
+static void many_added(const om_card_bufs *b)
+{
+    root700(b);
+    many("", "Added", 600);                                   /* in the root: more new names than one listing holds */
+    start(b, "600 folders added to a root of 700", 1);
+    CHECK_INT(c.lib_source, OM_LIB_UPDATED);
+    CHECK_INT(om_lu_last.wrote, 1);
+    CHECK_INT(om_lu_last.scanned, 600);
+    CHECK_INT(c.lib.count, 1302);
+    CHECK_STR(title_of("Game 0001/g.iso"), "My First");
+    quick(b, "600 folders added to a root of 700", 2);
+    CHECK_STR(title_of("Game 0001/g.iso"), "My First");
+
+    root700(b);
+    many("Shelf", "Added", 480);                              /* in one new folder: a large index of its own */
+    start(b, "a new folder of 480 games", 1);
+    CHECK_INT(c.lib_source, OM_LIB_UPDATED);
+    CHECK_INT(c.lib.count, 1182);
+    CHECK_STR(title_of("Game 0001/g.iso"), "My First");
+    quick(b, "a new folder of 480 games", 2);
+
+    root700(b);
+    many("Imports", "Added", 470);                            /* in a folder the index has: no root name changes */
+    start(b, "470 games added in a folder", 1);
+    CHECK_INT(c.lib_source, OM_LIB_UPDATED);
+    CHECK_INT(c.lib.count, 1172);
+    CHECK_STR(title_of("Game 0001/g.iso"), "My First");
+    quick(b, "470 games added in a folder", 2);
+}
+
 int main(void)
 {
     om_card_bufs b = { gdb, sizeof gdb, art, sizeof art, lib, sizeof lib, &work, vrt, sizeof vrt };
@@ -719,5 +978,7 @@ int main(void)
     sweep(&b);
     big_card(&b);
     letters(&b);
+    whole_scan(&b);
+    many_added(&b);
     return th_done("test_libupd");
 }

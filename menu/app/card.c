@@ -124,6 +124,11 @@ void om_card_summary(const om_card *c, char out[3][41])
             app(out[2], 0, "STALE LIBRARY.IDX: REBUILD IT ON THE PC");
         return;
     }
+    if (c->lib_source == OM_LIB_SCAN_PC || c->lib_source == OM_LIB_SCAN_UNREAD) {
+        app(out[2], 0, c->lib_source == OM_LIB_SCAN_PC ? "SCAN NOT SAVED: SAVE THIS CARD ON THE PC"
+                                                       : "SCAN NOT SAVED: SOME FILES DID NOT READ");
+        return;
+    }
     o = app(out[2], 0, c->lib_source == OM_LIB_FROM_IDX ? "LIBRARY.IDX: " :
                        c->lib_source == OM_LIB_UPDATED ? "INDEX UPDATED: " :
                        c->lib_source == OM_LIB_SCAN_STALE ? "SCAN (index stale): " : "SCAN (no index): ");
