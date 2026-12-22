@@ -11,6 +11,8 @@
 #define OM_LIB_SCAN_STALE   2
 #define OM_LIB_IDX_KEPT     3     /* stale, but the card is too big to rescan on the console: the index is kept */
 #define OM_LIB_UPDATED      4     /* stale: brought up to date and saved (libupd.h): the new root names scanned only */
+#define OM_LIB_SCAN_PC      5     /* stale: scanned whole, not saved: titles or disc sets past the room for them */
+#define OM_LIB_SCAN_UNREAD  6     /* stale: scanned whole, not saved: a read error would lose a game's data */
 
 typedef struct {
     uint8_t *gamesdb; uint32_t gamesdb_cap;
