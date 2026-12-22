@@ -225,7 +225,7 @@ class Source(unittest.TestCase):
         self.assertNotIn("ls_next", b)
         self.assertNotIn("ls_wait", b)
         self.assertLess(b.index("    if (G.stopped || now == G.field)\n        return 0;\n"), b.index("    take();\n"))
-        i = b.index("    if (!MOVIE_HAVE()) {\n")
+        i = b.index("    if (!ls_have()) {\n")
         self.assertIn("\n        return 0;\n    }\n", b[i:b.index("    take();\n")])
 
     def test_a_sessions_boot_movies_are_skipped(self):
@@ -238,22 +238,9 @@ class Source(unittest.TestCase):
     def test_a_movie_says_it_waits(self):
         """With no bundle for its run it sends STALL, at once in each run and again every half second."""
         b = body(hook_src(), "static long movie_pad(long (*stock)(void))")
-        i = b.index("    if (!MOVIE_HAVE()) {\n        if (!G.asked || now - G.asked >= 30) {\n            G.asked = now;\n"
+        i = b.index("    if (!ls_have()) {\n        if (!G.asked || now - G.asked >= 30) {\n            G.asked = now;\n"
                     "            ls_send_up(LS_STALL | LS_CAPS);\n")
         self.assertIn("        G.asked = 0;\n", b[:i])
-
-    def test_a_movie_reads_the_line_every_field(self):
-        """Its poll comes once a video frame (four fields) and the FIFO holds under two: the vblank reads the line."""
-        src = hook_src()
-        self.assertIn("    if (G.movie)", body(src, "void hook_vbl(void)"))
-        self.assertIn("        ls_rx();\n", body(src, "void hook_vbl(void)"))
-        b = body(src, "long hook_movie(long a")
-        self.assertLess(b.index("    G.movie = S.armed;\n"), b.index("MOVIE_PLAY(a"))
-        self.assertLess(b.index("MOVIE_PLAY(a"), b.index("    G.movie = 0;\n"))
-        self.assertLess(b.index("    G.movie = 0;\n"), b.index("ls_next();"))
-        m = body(src, "static long movie_pad(long (*stock)(void))")
-        self.assertNotIn("ls_poll", m)              # two readers of one FIFO would break a bundle
-        self.assertNotIn("ls_rx", m)
 
     def test_a_movie_ends_together(self):
         b = body(hook_src(), "long hook_movie(long a")

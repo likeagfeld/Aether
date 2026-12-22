@@ -70,7 +70,6 @@ static struct {
     long field;                                         /* the vblank count at the movie's last run */
     long asked;                                         /* the vblank count at a movie's last STALL; 0: not waiting */
     unsigned char stopped;                              /* this movie was told to stop */
-    volatile unsigned char movie;                       /* a movie plays: the vblank reads the line, not its poll */
     unsigned char fake[BC_RECS * BC_REC] __attribute__((aligned(4)));  /* the game reads its words: never odd */
 } G;
 
@@ -147,13 +146,13 @@ static void step(void)
    its own speed; the stock poll then reads every seat's pad from the table, so either player's Start skips on every
    console at the same run. Without its bundle it says so, now and every half second: only a STALL makes the helper go
    back on a bundle lost on the way or end the hold it puts on a silent console, and until then no run came again. */
-#define MOVIE_HAVE() (*(volatile unsigned long *)&S.rx_next > S.run)
 T2 static long movie_pad(long (*stock)(void))
 {
     long now, r;
 
     if (!S.armed)
         return S.seats ? BC_START : stock();    /* a session's boot movies: each skipped at its first poll */
+    ls_poll();
     if (G.offered != S.run + 1) {
         S.local = local_pad();
         ls_offer();
@@ -163,7 +162,7 @@ T2 static long movie_pad(long (*stock)(void))
     now = VBLANKS;
     if (G.stopped || now == G.field)
         return 0;
-    if (!MOVIE_HAVE()) {
+    if (!ls_have()) {
         if (!G.asked || now - G.asked >= 30) {
             G.asked = now;
             ls_send_up(LS_STALL | LS_CAPS);
@@ -198,9 +197,7 @@ T2 long hook_movie(long a, long b, long c, long d, long e, long f, long g)
     G.offered = 0;
     G.stopped = 0;
     G.field = VBLANKS;
-    G.movie = S.armed;
     r = MOVIE_PLAY(a, b, c, d, e, f, g);
-    G.movie = 0;
     if (!S.armed)
         return r;
     do {
@@ -317,8 +314,6 @@ T2 void hook_limit_menu(void)
 void hook_vbl(void)
 {
     GAME_VBL();
-    if (G.movie)                            /* the helper counts on a FIFO read every field; a video frame is four */
-        ls_rx();
     ls_leave_watch((local_pad() & BC_ABCS) == BC_ABCS);
 }
 
