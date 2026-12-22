@@ -2671,3 +2671,10 @@ costs it a 4th field on about one run in six, at different runs per seat, and lo
 faster console waits about one field on those runs (the stall share the hardware log shows, from its own line on
 top). A fixed cadence both always meet would be 4 fields (15 runs/s, 33 % longer per run for every frame of delay)
 or 3 with the overruns still there: no gain; not built.
+
+### v0.5 (the feed, untested)
+
+Match id 91E8401E (mkdisc's own CRC: built unpinned, read off the disc, then pinned; the same Track 01 both ways),
+Track 01 24f65e94724e54615046c9907096905f from the Redump Burning Rangers (USA). The helper lists it with 4-byte pads;
+D3F6BC28 (v0.4) stays listed as retired. Changes: the console and door switch for P2, no boot intro in a session,
+round 13's debris (Mission 4), the disc's own online save.

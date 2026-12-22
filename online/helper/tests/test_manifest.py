@@ -89,13 +89,15 @@ class Schema(unittest.TestCase):
         self.assertEqual(MATCH_IDS, ids)
 
     def test_the_published_id_is_what_mkonline_builds_and_the_retired_one_keeps_its_wire(self):
-        self.assertEqual(mkonline.pinned_id("SBBR"), "D3F6BC28")             # Burning Rangers' analog disc
+        self.assertEqual(mkonline.pinned_id("SBBR"), "91E8401E")             # Burning Rangers' analog disc
         self.assertEqual(mkonline.pinned_id("SBGH"), MATCH_IDS["SBGH"])
         self.assertEqual(sb.game_seats(mkonline.TITLES["SBBR"], int(MATCH_IDS["SBBR"], 16))[2], 4)
         old = int(mkonline.RETIRED_IDS["SBBR v0.1"], 16)                      # copies made before still play each other
         self.assertEqual(sb.game_seats(mkonline.TITLES["SBBR"], old)[2], 2)
         v03 = int(mkonline.RETIRED_IDS["SBBR v0.3"], 16)                     # the analog disc before: still 4 bytes
         self.assertEqual(sb.game_seats(mkonline.TITLES["SBBR"], v03)[2], 4)
+        v04 = int(mkonline.RETIRED_IDS["SBBR v0.4"], 16)                     # ... and v0.4's: 4 bytes too
+        self.assertEqual(sb.game_seats(mkonline.TITLES["SBBR"], v04)[2], 4)
 
     def test_the_helpers_lockstep_ids_are_the_manifests(self):
         ids = {int(d["match_id"], 16): d["disc_title"] for d in committed()["discs"] if d["method"] == "lockstep"}

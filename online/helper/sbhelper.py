@@ -473,11 +473,11 @@ ROOM_GAME_IDS = {0x20EB4DDD: "SATURN BOMBERMAN", 0xE7558C56: "GUARDIAN HEROES", 
                  0xE4225CD8: "THE LEGEND OF OASIS",
                  0x11659EE9: "CHO ANIKI", 0x1CD04323: "COTTON BOOMERANG", 0xE074E35A: "STREET FIGHTER ALPHA", 0x3444CE4A: "BLAST CHAMBER",
                  0xF1B4D0BA: "BURNING RANGERS", 0x9CD26307: "BURNING RANGERS",
-                 0xD3F6BC28: "BURNING RANGERS"}
+                 0xD3F6BC28: "BURNING RANGERS", 0x91E8401E: "BURNING RANGERS"}
 # a disc whose pads are wider than its title's row (the same title, a later wire): by match id. Burning Rangers' analog
-# discs (the button word, then the 3D pad's stick): 9CD26307 (v0.3) and D3F6BC28; F1B4D0BA, the disc before them, keeps
+# discs (the button word, then the 3D pad's stick): 9CD26307 (v0.3), D3F6BC28 (v0.4) and 91E8401E; F1B4D0BA, the disc before them, keeps
 # its row's 2 bytes
-ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4}
+ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x91E8401E: 4}
 # titles a relay disc also carries (the classic builds'): these games are known by their match id alone
 ROOM_ID_ONLY = ("DIE HARD ARCADE", "WINTER HEAT", "KERIOTOSSE", "WARCRAFT II", "THREE DIRTY DWARVES")
 REQ_WAIT_S = 30.0           # a seat request the host has not answered is withdrawn and the guest told

@@ -2517,10 +2517,12 @@ class Analog(unittest.TestCase):
         self.assertEqual(sb.ls_start_seed(2, self.W), 0x4C530204)
         self.assertEqual(sb.game_seats("BURNING RANGERS", 0x9CD26307), (2, sb.K_LOCKSTEP, self.W, 6))   # the analog disc
         self.assertEqual(sb.game_seats("BURNING RANGERS", 0xD3F6BC28), (2, sb.K_LOCKSTEP, self.W, 6))   # ... and its next
+        self.assertEqual(sb.game_seats("BURNING RANGERS", 0x91E8401E), (2, sb.K_LOCKSTEP, self.W, 6))   # ... and v0.5
         self.assertEqual(sb.game_seats("BURNING RANGERS", 0xF1B4D0BA), (2, sb.K_LOCKSTEP, 2, 6))    # today's: as it was
         self.assertEqual(sb.game_seats("BURNING RANGERS"), (2, sb.K_LOCKSTEP, 2, 6))
         self.assertEqual(sb.ROOM_GAME_IDS[0x9CD26307], sb.ROOM_GAME_IDS[0xF1B4D0BA])
         self.assertEqual(sb.ROOM_GAME_IDS[0xD3F6BC28], sb.ROOM_GAME_IDS[0xF1B4D0BA])
+        self.assertEqual(sb.ROOM_GAME_IDS[0x91E8401E], sb.ROOM_GAME_IDS[0xF1B4D0BA])
         self.assertEqual(sb.game_seats("GUARDIAN HEROES"), (6, sb.K_LOCKSTEP, 2, 6))     # every other game keeps its own
         self.assertEqual(sb.game_seats("SATURN BOMBERMAN"), (10, sb.K_LOCKSTEP, 1, 6))
         self.assertEqual((sb.LS_SYNC[4], sb.LS_ABSENT[4], sb.LS_LEAVE_PAD[4]), (0xFFFFFFFF, 0xFFFFFFFE, 0x0F000000))

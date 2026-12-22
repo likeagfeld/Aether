@@ -325,7 +325,7 @@
    "disc": "SBBR",
    "title": "BURNING RANGERS",
    "display_name": "Burning Rangers (Aether)",
-   "match_id": "D3F6BC28",
+   "match_id": "91E8401E",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
@@ -350,13 +350,13 @@
     ]
    },
    "target": {
-    "track01_md5": "81f3ab634803f17081f69a183534d3dc",
+    "track01_md5": "24f65e94724e54615046c9907096905f",
     "bps": "patches/SBBR.bps",
-    "bps_sha256": "5814f109566fcb5b1341d1ea686fcdf448294fb7ec5851dea524de48af71836e"
+    "bps_sha256": "4a89bee2388be22f76b91009e2c3d79a7012a71cb6484d7de9f15e95001274c7"
    },
    "hardware": "untested",
-   "version": "v0.4",
-   "changes": "Fixes the black flicker of the whole screen when the other player's input is late."
+   "version": "v0.5",
+   "changes": "P2 can work a console and a door switch alone. A session no longer plays the intro movie before the title. Fixes a desync in Mission 4's last round. Online play keeps its own save: your Burning Rangers save is never read or changed online."
   },
   {
    "disc": "SBCHO",
