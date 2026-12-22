@@ -131,6 +131,7 @@ public static partial class AetherFeed
         var channel = http is null ? Channel.Kept(dir) ?? Channel.Default : await Channel.LoadAsync(http, dir, token).ConfigureAwait(false);
         byte[]? body = http is null ? null : await Get(http, channel.FeedUrl, token).ConfigureAwait(false);
         AetherFeedList? list = body is null ? null : Parse(System.Text.Encoding.UTF8.GetString(body));
+        var seen = OnlineRetired.Seen(dir);
         if (list is null)
         {
             origin = "cache";
@@ -138,7 +139,14 @@ public static partial class AetherFeed
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { list = null; }
             if (list is null) return new OnlineGames { Games = [], Origin = "none" };
         }
-        else Keep(kept, body!);
+        else
+        {
+            // the feed kept until now had the ids of the discs made with it: noted before it is replaced
+            try { if (File.Exists(kept) && Parse(File.ReadAllText(kept)) is { } before) OnlineRetired.Note(dir, seen, before.Offered); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            OnlineRetired.Note(dir, seen, list.Offered);
+            Keep(kept, body!);
+        }
         var games = new List<OnlineGame>();
         var notes = new List<string>(list.Notes);
         var methods = SwitchboardManifest.Embedded.Discs.GroupBy(d => d.Disc).ToDictionary(x => x.Key, x => x.First().Method);
@@ -166,7 +174,8 @@ public static partial class AetherFeed
             var patch = new OnlinePatch(channel.FeedBase + g.Bps, h.PatchCrc, h.SourceCrc, h.SourceSize, h.TargetCrc, h.TargetSize, file);
             games.Add(new OnlineGame(g.MatchId, g.Title, [g.Title], g.Seats, g.MinPlayers, g.PerSaturn, "lockstep", g.Release,
                                      [new OnlineBase(g.Product ?? g.Disc, g.Region ?? "", "", g.Release, null, g.Tracks[0].Size, h.SourceCrc)], [patch],
-                                     g.Release, false, g.Hardware, g.TargetMd5, g.Tracks, g.BpsSha256, g.Disc, g.Version, g.Changes, g.DisplayName, g.Lite, g.Played));
+                                     g.Release, false, g.Hardware, g.TargetMd5, g.Tracks, g.BpsSha256, g.Disc, g.Version, g.Changes, g.DisplayName, g.Lite, g.Played,
+                                     OnlineRetired.For(g.Disc, g.MatchId, seen)));
         }
         return new OnlineGames { Games = games, Origin = origin, Notes = notes };
     }
