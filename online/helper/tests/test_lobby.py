@@ -680,7 +680,7 @@ class OneNat(Lobby):
 
     def ghost_intro(self, by, to, port):
         """by introduces to a helper at our household's public address that never answers."""
-        about = types.SimpleNamespace(addr=(self.HOME, port), name="GHOST", hid=b"\x77" * 8, ext_port=port,
+        about = types.SimpleNamespace(addr=(self.HOME, port), name="GHOST", hid=b"\x77" * 8, ext_port=port, ext_ip=None,
                                       state="linked")
         by._send_intro(by.peers[to.hid], about, os.urandom(sb.TOKEN_LEN))
 
@@ -706,7 +706,7 @@ class OneNat(Lobby):
         x = self.make("X", hid=1, pub="73.12.4.9", lan="192.168.1.5")
         self.until(lambda: self.meshed([v, x]), 40, "V and X linked")
         taken = v.peers[x.hid].addr                 # X's address as V has it linked
-        about = types.SimpleNamespace(addr=taken, name="FARKUS2", hid=b"w" * 8, ext_port=taken[1], state="linked")
+        about = types.SimpleNamespace(addr=taken, name="FARKUS2", hid=b"w" * 8, ext_port=taken[1], ext_ip=None, state="linked")
         with self.assertLogs(sb.log, "INFO") as got:
             x._send_intro(x.peers[v.hid], about, os.urandom(sb.TOKEN_LEN))
             self.advance(1.0)
@@ -724,7 +724,7 @@ class OneNat(Lobby):
         self.until(lambda: self.meshed([v, x]), 40, "V and X linked")
         taken = v.peers[x.hid].addr
         for shown in ("X", "X-01"):
-            about = types.SimpleNamespace(addr=taken, name=shown, hid=x.hid, ext_port=taken[1], state="linked")
+            about = types.SimpleNamespace(addr=taken, name=shown, hid=x.hid, ext_port=taken[1], ext_ip=None, state="linked")
             with self.assertLogs(sb.log, "INFO") as got:
                 x._send_intro(x.peers[v.hid], about, os.urandom(sb.TOKEN_LEN))
                 self.advance(1.0)
