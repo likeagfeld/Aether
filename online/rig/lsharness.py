@@ -551,6 +551,7 @@ IGR_CHECK = bytes.fromhex("d108930de000621643108ffc302cd1061101d20688a58900d2052
                           "06002800060003f85354554253524553")   # no PC-relative load in a delay slot (Beetle reads the wrong word)
 IGR_WATCH = (0x06002800, 0x06002D48)
 IGR_GUARD_PAD = b"GRD!" * 14            # the guard's bytes past IGR_CHECK, to its marks (0x060003F8)
+HOME_AFTER = 30                         # fields run after the guard is entered (--home)
 
 
 class Uart(ctypes.Structure):
@@ -560,14 +561,16 @@ class Uart(ctypes.Structure):
 
 
 class Home:
-    """--home: the planted stub home and guard compared with RAM after every field; the write watch names who wrote."""
+    """--home: the planted stub home and guard compared with RAM after every field; the write watch names who wrote
+    (each writer's first and last field). After the guard is entered the console runs HOME_AFTER fields more: the real
+    stub runs from the home, so a second CPU still writing there then is a failure too."""
 
     def __init__(self, h):
         c = h.s.core
         c.watch_log.restype = ctypes.c_void_p
         c.watch_count.restype = ctypes.c_uint32
         self.h, self.planted, self.first_break, self.breaks, self.who = h, False, None, 0, {}
-        self.left = None
+        self.left, self.after, self.after_broken = None, 0, 0
 
     def plant(self):
         s = self.h.s
@@ -580,7 +583,7 @@ class Home:
         self.h.s.core.watch_set(ctypes.c_uint32(IGR_WATCH[0]), ctypes.c_uint32(IGR_WATCH[1]))
 
     def tick(self):
-        if not self.planted or self.left:
+        if not self.planted:
             return
         h, c = self.h, self.h.s.core
         run = h.state()["run"] if h.armed else -1
@@ -592,8 +595,13 @@ class Home:
                 k = (cpu, pc, pr if pc >> 24 not in (0xDA, 0x5C) else 0)    # a DMA's PR is its source: one entry
                 w = self.who.setdefault(k, dict(run=run, field=h.fields, n=0, lo=wa, hi=wa, src=pr))
                 w["n"] += 1
+                w["last"] = h.fields
                 w["lo"], w["hi"] = min(w["lo"], wa), max(w["hi"], wa + sz - 1)
             self.arm()
+        if self.left:
+            self.after += 1
+            self.after_broken += h.s.peek(IGR_WATCH[0], len(IGR_HOME)) != IGR_HOME
+            return
         if h.s.peek(IGR_WATCH[0], len(IGR_HOME)) != IGR_HOME:
             self.breaks += 1
             if self.first_break is None:
@@ -611,9 +619,9 @@ class Home:
                     guard_ok=self.planted and s.peek(0x060003C0, 0x38) == self.guard,
                     cell_ok=s.peek(0x0600026C, 4) == bytes.fromhex("060003c0"), first_break=self.first_break,
                     broken_fields=self.breaks, left_run=self.left and self.left["run"],
-                    left_field=self.left and self.left["field"],
+                    left_field=self.left and self.left["field"], after=self.after, after_broken=self.after_broken,
                     writers=[dict(cpu=k[0], pc="%08X" % k[1], pr="%08X" % v["src"], run=v["run"], field=v["field"], n=v["n"],
-                                  lo="%08X" % v["lo"], hi="%08X" % v["hi"])
+                                  last=v["last"], lo="%08X" % v["lo"], hi="%08X" % v["hi"])
                              for k, v in sorted(self.who.items(), key=lambda x: x[1]["field"])])
 
 
@@ -1461,6 +1469,10 @@ def main():
             h.field({0: [d]} if d else None)
         if h.home and h.home.left:
             print("left at run %d" % st["run"], flush=True)
+            for _ in range(HOME_AFTER):         # the guard spins; nothing is sent
+                h.s.run(1)
+                h.fields += 1
+                h.home.tick()
             break
         if a.br_zone:                   # the map draw's zone (GBR+0x26) and each player's height, once a run
             o1, o2 = h.u32(0x060FB064), h.u32(0x060FB068)

@@ -26,6 +26,7 @@ sb = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(sb)
 
 SRC = {"host_test.c": HERE, "sfa_logic.h": HERE}
+IGR_FREE = (0x002FF0CC, 0x002FFC00)     # low work RAM no program file names (Retail), for hook.c's IGR_COPY
 START, ABCS = 0x0800, 0x0F00
 EXE_BASE, BACKUP_BASE = 0x06008000, 0x06070000
 
@@ -210,7 +211,7 @@ class Source(unittest.TestCase):
                 "COOK": 0x0600F704, "PER_DATA": 0x06039298, "PER_INFO": 0x0603929C, "BLOCK": 0x06039498,
                 "FRAMES": 0x06036120, "SCENE": 0x06056630, "SCENE_RUN": 8, "RNG": 0x0603613C,
                 "CDDA_BUSY": 0x06055E6C, "UNLOCK_MODE": 0x0600CC35, "UNLOCK_CHARS": 0x0600CC3C,
-                "FRESH_NEXT": 0x0601507C, "LS_SAVE_AT": 0x06057800}
+                "FRESH_NEXT": 0x0601507C, "LS_SAVE_AT": 0x06057800, "IGR_COPY": 0x002FF400, "SLAVE_JOB": 0x2603E2D0}
         for k, v in want.items():
             m = re.search(r"#define %s\s+(0x[0-9A-F]+|\d+)\b" % k, src)
             self.assertEqual(int(m.group(1), 0), v, k)
@@ -235,6 +236,35 @@ class Source(unittest.TestCase):
         if not lst.exists():
             self.skipTest("no build/hook.lst (./build.sh)")
         self.assertIn("jmp", lst.read_text().split("<_ls_sysres>:")[1].split("\n\n")[0])
+
+    def test_a_leave_puts_aethers_stub_back_for_the_guard(self):
+        """The game works in the stub's home (sfa_igr.h, test_sfa_igr.py): in a session hook_boot keeps a copy, once
+        the RAM that holds it is zeroed; ls_sysres's LS_GUARD_PREP waits for the second CPU, then puts it back."""
+        src = hook_src()
+        self.assertEqual(src.count("#define LS_GUARD_PREP() igr_put()"), 1)
+        self.assertLess(src.index("#define LS_GUARD_PREP() igr_put()"), src.index('#include "lsnet.h"'))
+        put = body(src, "__attribute__((noinline)) void igr_put(void)")
+        self.assertIn("(void)sfa_igr_leave((volatile unsigned int *)SFA_IGR_STUB, (const unsigned int *)IGR_COPY,\n"
+                      "                        (const volatile unsigned int *)SLAVE_JOB, IGR_SPINS);", put)
+        self.assertGreaterEqual(int(re.search(r"#define IGR_SPINS (0x[0-9A-F]+)UL", src).group(1), 16), 0x100000)
+        boot = body(src, "void hook_boot(void)")
+        self.assertEqual(src.count("sfa_igr_keep("), 1)
+        at = [boot.find(x) for x in ("if (S.seats) {", "zero((unsigned long *)0x06058000",
+                                     "zero((unsigned long *)0x00200000, (unsigned long *)0x00300000, sp);",
+                                     "sfa_igr_keep((const volatile unsigned int *)IGR_HOME_RD, (unsigned int *)IGR_COPY);",
+                                     "    }\n    LS_JMP(GAME_ENTRY)")]
+        self.assertTrue(all(a >= 0 for a in at) and at == sorted(at), at)
+        self.assertIn("#define IGR_HOME_RD (SFA_IGR_STUB | 0x20000000UL)", src)    # cache-through: see NOTES.md
+        igr = (HERE / "sfa_igr.h").read_text()
+        self.assertIn("#define SFA_IGR_STUB  0x06002800UL", igr)
+        self.assertIn("#define SFA_IGR_LONGS 0x152", igr)
+        self.assertIn("#define SFA_IGR_SEAL  0xFFFFFFA5u", igr)
+        copy = define(src, "IGR_COPY")          # above DEMO.Z's last word, 0x400 clear of the top (hook_boot's zero)
+        self.assertTrue(IGR_FREE[0] <= copy and copy + 4 * 0x152 <= IGR_FREE[1], hex(copy))
+        lst = HERE / "build" / "hook.lst"
+        if lst.exists():                        # the built hook: ls_sysres calls igr_put before its jump to the guard
+            sysres = lst.read_text().split("<_ls_sysres>:")[1].split("\n\n")[0]
+            self.assertLess(sysres.index("<_igr_put>"), sysres.index("jmp"))
 
     def test_hook_home(self):
         ld = (HERE / "hook.ld").read_text()
@@ -290,6 +320,34 @@ class Retail(unittest.TestCase):
         self.assertEqual(u16(k, EXE_BASE, 0x0600D000), 0xD002)              # the entry's mov.l (stack 0x06008800)
         self.assertEqual(u16(k, EXE_BASE, 0x06017B8E), 0x856A)              # the RNG reads its word at +0x14 ...
         self.assertEqual(u32(k, EXE_BASE, 0x06017BBC), 0x06036128)          # ... of 0x06036128
+
+    def test_the_second_cpus_job_word(self):
+        """Its loop (0x0600FF12): on the main CPU's trigger it loads the job from 0x2603E2D0, calls it, then stores 0
+        in the word: hook.c's SLAVE_JOB reads 0 once the job is over."""
+        k = self.k
+        self.assertEqual([u16(k, EXE_BASE, a) for a in (0x0600FEEE, 0x0600FEF0, 0x0600FEF6)], [0xDA18, 0xDB18, 0xEE00])
+        self.assertEqual(u32(k, EXE_BASE, 0x0600FF50), 0x0603E2D0)          # r10, and the load's base
+        self.assertEqual(u32(k, EXE_BASE, 0x0600FF54), 0x20000000)          # r11: cache-through
+        self.assertEqual([u16(k, EXE_BASE, a) for a in (0x0600FF1E, 0x0600FF20, 0x0600FF22, 0x0600FF24, 0x0600FF28,
+                                                        0x0600FF2A)], [0xD30C, 0x33BC, 0x6232, 0x420B, 0x2AE2, 0xAFF2])
+        self.assertEqual(u32(k, EXE_BASE, 0x06011E6C), 0x060116F8)          # the unpacker, posted at 0x06011E06
+        self.assertEqual(u32(k, EXE_BASE, 0x06011E70), 0x0603E2D0)
+
+    def test_no_program_names_the_stub_copys_ram(self):
+        """No word of 1STREAD.PRG or an overlay (the .Z files are plain SH-2 programs) is an address in IGR_FREE; the
+        last below it is DEMO.Z's 0x002FF0C8."""
+        seen, below = 0, 0
+        for name, b in self.files.items():
+            if not name.split(";")[0].endswith((".Z", ".PRG")):
+                continue
+            seen += 1
+            for o in range(0, len(b) - 3, 2):
+                w = struct.unpack_from(">I", b, o)[0] & 0xDFFFFFFF
+                self.assertFalse(IGR_FREE[0] <= w < IGR_FREE[1], "%s +%X: %08X" % (name, o, w))
+                if 0x002FF000 <= w < IGR_FREE[0]:
+                    below = max(below, w)
+        self.assertEqual(seen, 37)
+        self.assertEqual(below, 0x002FF0C8)
 
     def test_each_word_has_one_reader(self):
         """LOOP_LIT is read only by the main loop's call; the scene's table is the boot task's."""
