@@ -305,6 +305,7 @@ LS_LOCAL_RUNS = (8, 24)     # ... in runs at the step rate, within these (the ho
 LS_LOCAL_COOL_S = 2.0       # after a waiting player's START ended a stretch, none begins for this long
 LS_LOCAL_MENU_S = 0.13      # ... and in a menu this far: the next pad to press there waits for the limit
 LS_LOCAL_SETTLE_S = 1.0     # a wait in a stretch or this long after one is the change of console's, not a line's
+LS_TURN_HALF = 0x20         # LS_TURN: its game steps every other field now (30 runs/s): the step rate, said at once
 LS_TURN_MENU = 0x10         # LS_TURN: nobody competes and a menu any pad moves is up (the stretch follows the pad pressed)
 LS_LEAD_RESET = 0x40        # LEAD: the hook takes LS_RESET
 LS_LEAD_LEAVE = 0x80        # LEAD: this packet's pad is A+B+C+Start: our player leaves the game (we idle the pad)
@@ -3643,7 +3644,7 @@ class LsRelay:
         self.loc_cool = 0               # ... the frame that allows
         self.loc_last = None            # (source, y) of the last stretch: its pads from runs before y were played in it
         self.lpads = {}                 # run -> the stretch source's pad as its console played it
-        self.latch = {}                 # port -> the pad frame of a START pressed in the stretch (its pads are idle)
+        self.latch = {}                 # port -> (pad frame, bits, in a menu) of a press kept in the stretch
         self.loc_events = []            # (what, source, port, x, frame, why) for the log
         self.loc_ended = {}             # source -> the last run its game ended its own turn at, inside a stretch
         self.loc_any = False            # a menu: any button of another pad ends the stretch, and the next is that pad's
@@ -3723,7 +3724,7 @@ class LsRelay:
             # in a menu any button is kept so, and the next stretch is that pad's console's. Its console trails the
             # stretch's, so the pad may be for a frame already passed: any from p0 on was played by nobody
             port = self.ports.index(src)
-            self.latch.setdefault(port, (frame, ls_pad(pad, self.width) if self.loc_any else start))
+            self.latch.setdefault(port, (frame, ls_pad(pad, self.width) if self.loc_any else start, self.loc_any))
             l["y"] = l["lim"]
             if self.loc_any:
                 l["why"], self.loc_cool = "another pad in the menu", l["y"] + 1
@@ -3849,7 +3850,8 @@ class LsRelay:
                     pads.append(LS_ABSENT[self.width])
                 elif f < self.delay or s is None or s in self.dead or row[s] is None or was and s == self.loc_last[0]:
                     pads.append(0)
-                elif self.latch.get(p, (f,))[0] < f and row[s] != sync:
+                elif p in self.latch and (self.latch[p][0] < f or self.latch[p][2]) and row[s] != sync:
+                    # a menu's press even when its own pad frame is ahead: the next stretch drops that frame
                     pads.append(row[s] | self.latch[p][1])
                 else:
                     pads.append(row[s])
@@ -4060,6 +4062,7 @@ class LsFeed:
         self.fps = 0.0
         self.rate = 60.0                # the game's step rate (ls_step_rate of fps, once two seconds agree)
         self.rate_seen, self.rate_slow = None, False    # the last second's; a wait or a pause in this one
+        self.rate_said = False          # its hook says the step rate with LS_TURN: the runs/s measured does not move it
         self.run_t = None               # when its last new run came
         self.ask = None                 # the last wait's ask as a time (s): the host counts it in runs at its rate
         self.nak_bad = 0                # its rx error count at the last go-back
@@ -4180,6 +4183,7 @@ class LsFeed:
                     self._probe_age(r, v)
                 elif self.turns and kind == 2:
                     self.turn = (r, v)
+                    self.rate, self.rate_said = 30.0 if v & LS_TURN_HALF else 60.0, True
                 else:
                     k = LS_AUX[2 if self.turns and r % 8 == 7 else kind]
                     if k in self.aux_raw:
@@ -4190,6 +4194,8 @@ class LsFeed:
     def _rate_in(self):
         """A second's runs/s is in. The step rate follows it once two seconds in a row agree, and never down on a
         second our Saturn waited or paused in (a wait and a load read slow)."""
+        if self.rate_said:
+            return
         c = ls_step_rate(self.fps)
         if self.rate_slow and c > self.rate:
             c = ls_rate_up(self.fps)        # a faster second that held a wait read low: the next of 60, 30, 20 up
@@ -5862,6 +5868,7 @@ class Lockstep:
                                                        (None,))[0] not in ROOM_ACTIVE:
             return None
         trun, mask = max(self.turns.values())
+        mask &= ~LS_TURN_HALF
         r.loc_any = mask == LS_TURN_MENU
         if r.loc_any:
             live = [p for p, s in enumerate(r.ports) if s is not None and s in self.turns and s not in r.dead and
@@ -6480,7 +6487,7 @@ class Lockstep:
             have = want
         self.delay_time = (rate, have, secs)
 
-    def _adapt_delay(self):
+    def _adapt_delay(self, rate_only=False):
         """Host: the input delay every console needs. Raised to the largest new ask (a console waited: its round trip
         in frames and a margin), within what every console's hook holds; put back after a lowering that a console
         then waited on; lowered when every console's hook held more bundles than it needed for LS_LOWER_S of runs.
@@ -6504,13 +6511,15 @@ class Lockstep:
             self.delay_time = None      # the frames the host typed, at any step rate
             return self._hold_live(live["n"])
         if mode == DM_FIXED and self.fixed is None and self.t_first is not None and \
-                now - self.t_first >= LS_FIX_MAX_S:
+                now - self.t_first >= LS_FIX_MAX_S and not rate_only:
             self._fix(now)
         consoles, links = self._console_links()
         if consoles is None:
             return
         cap = min(links[s]["queue"] for s in consoles) - 2
         self._hold_time(cap, consoles, links)
+        if rate_only:
+            return
         if self.fixed is not None:
             for s in consoles:
                 self.asked[s] = links[s]["waits"]   # a wait while frozen asks for nothing, now or later
@@ -6965,8 +6974,9 @@ class Lockstep:
                 log.info("lockstep %08X: %s has no first run %.0f s in, but its console showed life %.0f s ago: still "
                          "booting, waited for", self.sid, self._src_name(src), now - self.relay.t_start,
                          now - self.relay.alive[src])
-            if self.relay.loc is None:  # in a stretch no console's waits or LEAD measure its line
-                self._adapt_delay()
+            # in a stretch no console's waits or LEAD measure its line; a change of step rate is still made at once,
+            # for the frames after it
+            self._adapt_delay(rate_only=self.relay.loc is not None)
             self._emit()
             if now >= self.next_health:
                 self._report_health(now)

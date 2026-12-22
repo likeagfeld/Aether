@@ -54,6 +54,7 @@
 #define LS_CAP_TURN 0x08            /* ... and run & 3 == 2 carries LS_TURN, run & 7 == 7 the drops (helper LS_CAP_TURN) */
 #define LS_CAP_ENDED 0x10           /* ... and at this run our game ended our turn inside a LOCAL: none played alone from it */
 #define LS_TURN_MENU 0x10           /* LS_TURN: a menu any pad moves, not a player's turn (helper LS_TURN_MENU) */
+#define LS_TURN_HALF 0x20           /* LS_TURN: the game steps every other field now (helper LS_TURN_HALF) */
 #define LS_UPK      5               /* an unchanged pad goes up every LS_UPK runs (helper LS_UPK) */
 #define LS_STALLS   1               /* S.aux indexes, as helper LS_AUX */
 #define LS_DROPS    2
@@ -682,7 +683,7 @@ LS_FN int __attribute__((noinline)) ls_local_now(void)
 
     if (S.run - S.lfrom >= S.lto - S.lfrom || S.run >= S.lcut)
         return 0;
-    t = (unsigned long)(LS_TURN);
+    t = (unsigned long)(LS_TURN) & (LS_TURN_HALF - 1);
     if (t == 1UL << S.lseat || t == LS_TURN_MENU)
         return 1;
     S.lcut = S.run;
