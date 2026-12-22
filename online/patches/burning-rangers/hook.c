@@ -25,8 +25,8 @@
 #define VOICE_DONE 0x0604BDE2                       /* "has the voice line ended?" (22 literals over 0.BIN, PRGTTL, MAIL, MOV, PRG41) */
 #define RNG_STATE  W32(0x06023720)                  /* x = 5x + 0x3537 (0x06024334) */
 #define POOL_BUCKETS 0x060CB700                     /* the map's polygon pool: 64 depth buckets, then 0x18-byte entries */
-#define POOL_LAST  0x060CFFE8                       /* from 0x060CB800, bumped per frame with no bound of its own: the
-                                                       last entry the cap allows, below the hook's home */
+#define POOL_LAST  0x060CFBE8                       /* from 0x060CB800, bumped per frame with no bound of its own: the
+                                                       last entry the cap allows (POOL_CAP) */
 #define RNG2       0x060FFEE4                       /* the second generator (0x06008A96, 53 literals): state, step */
 #define RNG3       W32(0x0604A340)                  /* the third (0x0604A2D0, 0x0604A300), seeded from RNG2 per round */
 #define RTC        ((volatile unsigned char *)0x0605BD30)   /* the parser's copy of SMPC's clock (0x06007200): RNG2's
@@ -102,12 +102,8 @@ unsigned char ls_rig_mb[0x180] __attribute__((section(".mbox"), used));     /* h
 #define IGR_M 128
 unsigned int igr_t[IGR_T] __attribute__((section(".igrt")));
 unsigned int igr_m[IGR_M] __attribute__((section(".igrm")));
-#ifdef HARNESS
-/* HARNESS builds: this part under the rig's mailbox (hook.ld .hbss, above their lower pool cap): the home is full */
+/* above the polygon pool's cap (hook.ld .hbss 0x060CFC00; the rig's mailbox above it in HARNESS builds) */
 unsigned int igr_h[BR_IGR_LONGS - IGR_T - IGR_M] __attribute__((section(".hbss")));
-#else
-unsigned int igr_h[BR_IGR_LONGS - IGR_T - IGR_M];
-#endif
 static const br_igr_part igr_parts[BR_IGR_PARTS] __attribute__((section(".igrp"), used)) = {
     {igr_t, IGR_T}, {igr_m, IGR_M}, {igr_h, BR_IGR_LONGS - IGR_T - IGR_M}};
 
@@ -1970,18 +1966,23 @@ __asm__(".text\n.global _cam_call\n_cam_call:\n"
 /* The map renderer's polygon pool (0x06037690) has no bound: a camera close to the level's geometry (a teleport, P2's
    own camera) ran it past 0x060CF800 (NOTES.md, Code space). Each bump site jumps here: the stock instructions it
    replaced, then the entry is added only if it ends below the hook's home, else skipped as a hidden one is. */
+#define POOL_CAP "0x060CFBE8"       /* the stub copy's home part from 0x060CFC00 (and the rig's mailbox from 0x060CFE00
+                                       in HARNESS builds); never reached: NOTES.md, The pool cap */
 #ifdef HARNESS
-#define POOL_CAP "0x060CFBE8"       /* the stub copy's home part from 0x060CFC00 and the rig's mailbox from 0x060CFE00
-                                       (test builds only; the highest entry seen 0x060CF910) */
+/* The rig's measure of the pool (HARNESS only): the highest entry end tried since power on, at MB+0x178 */
+#define POOL_HIGH "  mov.l r11,@-r15\n  mov.l 6f,r12\n  mov.l @r12,r11\n  cmp/hi r11,r9\n  bf 7f\n  mov.l r9,@r12\n" \
+                  "7: mov.l @r15+,r11\n"
+#define POOL_HIGH_LIT "6: .long 0x260CFF78\n"
 #else
-#define POOL_CAP "0x060CFFE8"       /* POOL_LAST */
+#define POOL_HIGH ""
+#define POOL_HIGH_LIT ""
 #endif
 #define POOL_THUNK(name, back, skip) \
     __asm__(".text\n.global _" name "\n_" name ":\n" \
             "  mov.l 1f,r8\n  swap.w r3,r0\n  shlr2 r0\n  and #0xfc,r0\n  mov.l @(r0,r8),r7\n" \
-            "  mov.l @(0x34,r15),r9\n  mov.l r12,@-r15\n  mov.l 2f,r12\n  cmp/hi r12,r9\n  bt 5f\n" \
+            "  mov.l @(0x34,r15),r9\n  mov.l r12,@-r15\n" POOL_HIGH "  mov.l 2f,r12\n  cmp/hi r12,r9\n  bt 5f\n" \
             "  mov.l 3f,r12\n  jmp @r12\n  mov.l @r15+,r12\n5: mov.l 4f,r12\n  jmp @r12\n  mov.l @r15+,r12\n" \
-            "  .align 2\n1: .long 0x060CB700\n2: .long " POOL_CAP "\n3: .long " back "\n4: .long " skip "\n")
+            "  .align 2\n1: .long 0x060CB700\n2: .long " POOL_CAP "\n3: .long " back "\n4: .long " skip "\n" POOL_HIGH_LIT)
 POOL_THUNK("pool_a", "0x0603787C", "0x0603789E");
 POOL_THUNK("pool_b", "0x060379C2", "0x060379E4");
 

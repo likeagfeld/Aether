@@ -2510,8 +2510,8 @@ silent LS_SILENT_LOG_S (3 s) mid-game:
   1 (the door's scripted camera), on seat 0 (k1f) and seat 1 (k2f). v0.4 with P1 there instead (k0p) opens it the same
   way (the method's control); v0.4 and the earlier builds with P2 there (k1d, k1e) never did. Seat pair k1f/k2f:
   logicdiff equal at all 6 dumps (1395-1640) once the hook's .savetail is named noise (it held the only 6 differing
-  bytes, this console's view pointers); firstdiff on the logged hashes predates that mask (794 of 1,649 runs, all from
-  the mission's start, all those bytes): the pair needs one rerun on the masked rig.
+  bytes, this console's view pointers); on the masked rig the pair again (k1g/k2g): firstdiff 0 of 1,649 runs differ, both
+  consoles' console in state 7 at run 1450.
 
 ### The intro movie in a session's boot
 
@@ -2582,3 +2582,45 @@ at the measured rate (30 s and 5 s, as 1,800 and 300 runs are at 60/s), and keep
 the first ask (Per player has the latter since accd08d). BR's rate itself is ~20 runs/s in menus and play alike (above),
 so a menu-sized ask is not a rate mismatch here; movies (60 runs/s) and the credits (30/s) are the phases where the
 same delay in runs is a third or two thirds of the time.
+
+### The pool cap: 0x060CFBE8 in every build (the user, 2026-12-21: room for the home, never a dropped polygon)
+
+The release home had 4 B free after the fixes above. The map's polygon pool cap (hook.c POOL_CAP) is now 0x060CFBE8 in
+every build (release was 0x060CFFE8; HARNESS builds already had it), and the part of Aether's stub copy that lived in
+the home's bss (igr_h, 408 B) sits above the cap at 0x060CFC00 (.hbss) in every build: release home free 412 B.
+
+The cap is the only place a map polygon can be dropped (the stock pool has no bound; past the cap the thunk skips the
+entry as the game skips a hidden one). Proof, Beetle (kitpc core), HARNESS disc h4 = the release cap and layout plus a
+HARNESS-only probe in the thunk that keeps the highest entry end tried at MB+0x178 (the rig's WATCH2), and the per-PC
+counter on the thunks (entries tried: their heads; dropped: their skip labels), both seats:
+
+| Route (runs, each seat) | Scenes | Dropped | Highest entry end tried (seat 0 / seat 1) |
+|---|---|---|---|
+| chain (11,500): Mission 1 rounds 00-02 and its boss, Mission 2 rounds 05-09 and its boss, Mission 3 to its boss, Mission 4 round 0F, round 11's boss, the Cardio-Core flight (scenes 16/17), rounds 12 and 13 (a game over at 9,033), the menus | 07, 0A, 0C, 0F/10, 16/17, 0B | 0 | 0x060CEA10 / 0x060CDFA8 |
+| vs (3,700): Mission 1 to its end, results, logos, the opening movie, MODE SELECT, the Versus arena | 07, 0F/10, 03, 01, 05 | 0 | 0x060CE080 / 0x060CDFA8 |
+| lim (2,300): Mission 1, LIMIT poked to 90 % every 40 runs (fires and explosions), crystals held, P2 beside P1 | 07 | 0 | 0x060CEFB0 / 0x060CEE00 |
+| a first pass without --logic (pokes off: Mission 1 round 00 only, 3,700 and 11,500 runs) | 07 | 0 | 0x060CF838 / 0x060CECB0 |
+
+3,191,755 entries tried over 13,724 runs that drew the map (the --logic routes), 0 dropped. Highest end seen
+0x060CF838: 944 B (39 entries) under the cap. The NOTES' older dump census (every rig dump through v0.2) saw 0x060CF910:
+728 B (30 entries) under it. The per-run counts reach 790 entries (more than the cap's 768) without a drop: the pool is
+reset more than once a frame (0x060376CC, 0x0603776C), so the end tried, not the run's count, is the measure.
+Screens: the vs route on h4 and on the same build with the cap at 0x060CFDE8, a shot every 10 runs: 357 of 357 equal
+(and 365 of 365 in the first pass).
+
+Seat pairs on the release layout: Mission 1 to its end and Versus (pv0/pv1, 3,700 runs) 0 of 3,535 runs differ;
+Mission 1's console with P2 (k1g/k2g) 0 of 1,649. **Open, not this release's: the Missions 1-4 chain pair splits in
+round 13 (Mission 4's last round) at run 8,578**, on v0.4's own disc (D3F6BC28's hook, h0: qo0/qo1) exactly as on
+v0.5's (qc0/qc1): logicdiff 0 bytes at 8,300, 8,500 and 8,570, then 153 ranges at 8,578 (low RAM from 0x00283CD4, the
+object pool 0x060D8xxx-0x060D9xxx, 0x060AD96B-0x060ADE92), the same bytes on both builds. The final chain pair of
+2026-12-17 (hook cdf30a18) was equal through 27,574 runs, so a change between it and v0.4 lets round 13 split by seat:
+to find with a dump every run 8,570-8,578 and a write watch on 0x00283CD4.
+
+### Each console's frame time in a session (the rig, Mission 1, both seats over the same 1,376 runs)
+
+Fields a run, seat 0 / seat 1: 3 on 1,155 / 1,132 runs, 4 on 219 / 239, 5-6 on 2 / 5 (means 3.16 / 3.18); the two
+differ on 239 runs (17 %); the pair's pace (the slower each run) 3.26. Versus: 3.00 / 3.01. So each console's view
+costs it a 4th field on about one run in six, at different runs per seat, and lockstep runs at the slower one: the
+faster console waits about one field on those runs (the stall share the hardware log shows, from its own line on
+top). A fixed cadence both always meet would be 4 fields (15 runs/s, 33 % longer per run for every frame of delay)
+or 3 with the overruns still there: no gain; not built.

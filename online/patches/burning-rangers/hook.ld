@@ -36,7 +36,7 @@ SECTIONS
     _tail_lma = LOADADDR(.tail); _cold_lma = LOADADDR(.cold); _slow_lma = LOADADDR(.slow); _text2_lma = LOADADDR(.text2);
     .bss _text2_end (NOLOAD) : { _bss_start = .; *(.bss*) *(COMMON) . = ALIGN(4);
         _stash = .; . += _cold_end - _keep; _bss_end = .; }   /* the hook's bytes over a mission end's stash */
-    .hbss 0x060CFC00 (NOLOAD) : { *(.hbss) _hbss_end = .; }     /* HARNESS builds only: under the mailbox */
+    .hbss 0x060CFC00 (NOLOAD) : { *(.hbss) _hbss_end = .; }     /* above the pool's cap (hook.c POOL_CAP) */
     .mbox 0x060CFE00 (NOLOAD) : { *(.mbox) }   /* the rig's mailbox: HARNESS builds only (LS_MB), above their lower
                                                   polygon pool cap (hook.c POOL_CAP) */
     /* the margin under the object pool 0x060D3800 holds only part of Aether's stub copy (br_igr.h: a damaged copy is
@@ -54,7 +54,7 @@ ASSERT(_hook_end <= _hook_max, "hook_boot runs into the START mailbox")
 ASSERT(_text2_end <= _text2_max, "the resident hook does not fit its home")
 ASSERT(_bss_end <= _bss_max, "the hook's bss runs into the margin")
 ASSERT(SIZEOF(.mbox) == 0 || ADDR(.mbox) >= 0x060CFE00, "the rig's mailbox is inside the polygon pool")
-ASSERT(SIZEOF(.hbss) == 0 || _hbss_end <= 0x060CFE00, "the HARNESS stub part runs into the rig's mailbox")
+ASSERT(_hbss_end <= 0x060CFE00, "the stub part above the pool cap runs into the rig's mailbox")
 ASSERT(_savetail_end <= 0x060F9000, "the save home's tail runs past 0x060F8FFF")
 ASSERT(_igrm_end <= 0x060D3800, "the stub copy's margin part runs into the object pool")
 ASSERT(_tail_end <= 0x0606D400, "the tail code does not fit 0x0606CCA0-0x0606D3FF (the character models from 0x0606D400)")

@@ -29,7 +29,7 @@ CC = shutil.which(os.environ.get("CC", "cc"))
 HOOK_SRC = None                     # prove_fail.py: a mutated hook.c
 PAD_SRC = None                      # prove_fail.py: a mutated br_pad.h
 CLEAN = (0x060D0000, 0x060D3800)    # NOTES.md, Code space: the polygon pool capped below, the canary-clean span
-POOL_END = 0x060CFFE8 + 0x18        # the capped pool's end
+POOL_END = 0x060CFBE8 + 0x18        # the capped pool's end
 
 
 def hook_src():
@@ -1062,7 +1062,12 @@ class Retail(unittest.TestCase):
         sym = mkbr.symbols(HERE / "build" / "hook.sym")
         self.assertEqual(sym["_text2"], mkbr.HOME)
         self.assertGreaterEqual(mkbr.HOME, POOL_END)                # the capped pool never reaches it
-        self.assertIn('#else' + chr(10) + '#define POOL_CAP "0x060CFFE8"', hook_src())   # release; HARNESS 0x060CFDE8
+        # one cap for every build, 0x060CFBE8 (the user, 2026-12-21; its high-water proof: NOTES.md, The pool cap),
+        # with Aether's stub copy's home part above it (.hbss 0x060CFC00), not in the home's bss
+        self.assertIn('#define POOL_CAP "0x060CFBE8"', hook_src())
+        self.assertNotIn('#define POOL_CAP "0x060CFFE8"', hook_src())
+        self.assertIn('unsigned int igr_h[BR_IGR_LONGS - IGR_T - IGR_M] __attribute__((section(".hbss")));', hook_src())
+        self.assertEqual(sym["igr_h" if "igr_h" in sym else "_igr_h"], 0x060CFC00)
         self.assertIn('2: .long " POOL_CAP "', hook_src())
         self.assertLessEqual(sym["_bss_end"], sym["_bss_max"])
         self.assertLessEqual(sym["_bss_max"] + 0x200, CLEAN[1])          # 512 B of margin to the object pool
