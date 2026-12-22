@@ -242,6 +242,14 @@ class Source(unittest.TestCase):
                     "            ls_send_up(LS_STALL | LS_CAPS);\n")
         self.assertIn("        G.asked = 0;\n", b[:i])
 
+    def test_a_movie_says_the_wait_ended(self):
+        """The poll that finds the bundle after a STALL sends the packet ls_wait does, before it takes the run: else the
+        helper times the wait to the next run's pad, up to two video frames late."""
+        b = body(hook_src(), "static long movie_pad(long (*stock)(void))")
+        i = b.index("    if (G.asked && S.v2)\n        ls_send(S.up_pad, LS_CAPS);\n")
+        self.assertLess(b.index("ls_send_up(LS_STALL | LS_CAPS);"), i)
+        self.assertLess(i, b.index("    take();\n"))
+
     def test_a_movie_ends_together(self):
         b = body(hook_src(), "long hook_movie(long a")
         self.assertIn("S.local = LS_PAD_SYNC;", b)

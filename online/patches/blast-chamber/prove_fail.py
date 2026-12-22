@@ -56,6 +56,8 @@ SOURCE_MUTATIONS = [
     ("test_a_movie_says_it_waits", "            ls_send_up(LS_STALL | LS_CAPS);\n", ""),
     ("test_a_movie_says_it_waits", "            ls_send_up(LS_STALL | LS_CAPS);\n", "            ls_send_up(LS_CAPS);\n"),
     ("test_a_movie_says_it_waits", "        G.asked = 0;\n", ""),
+    ("test_a_movie_says_the_wait_ended", "    if (G.asked && S.v2)\n", "    if (S.v2)\n"),
+    ("test_a_movie_says_the_wait_ended", "        ls_send(S.up_pad, LS_CAPS);\n", "        ls_send(S.up_pad, 0);\n"),
     ("test_a_movie_ends_together", "more |= ls_pad_of(k) < LS_PAD_ABSENT;", "more |= 0;"),
     ("test_a_movie_ends_together", "        S.local = LS_PAD_SYNC;\n", "        S.local = local_pad();\n"),
     ("test_a_movie_ends_together", "#define LS_SENDS_SYNC ", "#define LS_SENDS_NOTHING "),

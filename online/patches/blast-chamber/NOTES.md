@@ -85,6 +85,8 @@ BIOS work's unused 0x06001000-0x06001BFF.
   A poll without its bundle sends STALL, at once and every half second: bundles are lost in the load before a movie (the
   UART's FIFO holds 16 bytes and nothing reads it), and with no STALL the helper never sent them again (rig: both
   consoles stood at one run until the movie's own end). Reading the line in the vblank as well changed nothing.
+  The poll that finds the bundle after a STALL sends the closing packet: on a 133 ms line (rig, 7 fields) the helper's
+  waits in the movie read 167 ms (median) with it and 233 without, its round trip and ask rose to 166 and not to 244.
 - **Leaving**: A+B+C+Start on this console's pad, held two fields, leaves from any scene (the game's vblank callback,
   loads and movies included): lsnet's ls_sysres, back to Aether through its guard, or the Lite room. A bundle's
   A+B+C+Start drops Start, so a leaving player never pauses anyone. Every exit the game takes through SYS_EXECDMP (all

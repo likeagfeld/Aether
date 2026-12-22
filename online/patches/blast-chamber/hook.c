@@ -145,7 +145,8 @@ static void step(void)
 /* A movie's pad poll: at most one run a field, and only once its bundle is in (never a wait), so the movie plays at
    its own speed; the stock poll then reads every seat's pad from the table, so either player's Start skips on every
    console at the same run. Without its bundle it says so, now and every half second: only a STALL makes the helper go
-   back on a bundle lost on the way or end the hold it puts on a silent console, and until then no run came again. */
+   back on a bundle lost on the way or end the hold it puts on a silent console, and until then no run came again. The
+   poll that finds the bundle after one says so too: the helper times its round trip to that packet. */
 T2 static long movie_pad(long (*stock)(void))
 {
     long now, r;
@@ -169,6 +170,8 @@ T2 static long movie_pad(long (*stock)(void))
         }
         return 0;
     }
+    if (G.asked && S.v2)
+        ls_send(S.up_pad, LS_CAPS);
     G.field = now;
     take();
     r = stock();
@@ -289,7 +292,7 @@ T2 static void limit(long fields)
 }
 
 /* In place of the match frame wait 0x060122AC (its caller's literal 0x06014C80). */
-T2 void hook_limit_play(void)
+void hook_limit_play(void)
 {
     if (!S.armed) {
         LIMIT_PLAY();
