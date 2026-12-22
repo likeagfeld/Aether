@@ -617,7 +617,7 @@ class Home:
                              for k, v in sorted(self.who.items(), key=lambda x: x[1]["field"])])
 
 
-def mash_bits(run, seat):
+def mash_bits(run, seat=1):
     """--mash, any game: Start twice (menus; a pause and its end in play) and A twice every 400 runs, seat 2 40 runs
     after seat 1; between them a direction and a button in turn. It reaches what mashing reaches: see the shots."""
     k = (run - 40 * seat) % 400
