@@ -671,7 +671,7 @@ MUTATIONS = [
     (PY, "web: a Saturn back from a silence is never logged",
      'if getattr(self, "silent", None) is not None and quiet < LS_SILENT_LOG_S:', "if False:"),
     (PY, "web: --silence-log off still logs", "if not self.L.silence_log or not self.active", "if not self.active"),
-    (PY, "web: --silence-log is not read", 'links.silence_log = a.silence_log == "on"', "pass"),
+    (PY, "agent notes: --silence-log is not read", 'links.silence_log = a.silence_log == "on"', "pass"),
     (PY, "web: an error in the silence log ends the helper", "        except Exception as e:          # a log line",
      "        except ZeroDivisionError as e:  # a log line"),
     (PY, "web: a waiting Saturn is taken for reset", "now - f.last_rx >= (LS_QUIET_WAIT_S if f.stalled else LS_QUIET_S)", "now - f.last_rx >= LS_QUIET_S"),
@@ -1145,6 +1145,7 @@ LAB_ENV[IGRKEEP] = "IGRKEEP_UNDER_TEST"
 def main():
     caught = 0
     tmp = tempfile.mkdtemp()
+    shutil.copytree(os.path.join(os.path.dirname(PY), "themes"), os.path.join(tmp, "themes"))    # the helper reads them
     try:
         only = os.environ.get("PROVE_ONLY")          # e.g. PROVE_ONLY="peer cap" to rerun a few
         for path, what, old, new in MUTATIONS:
