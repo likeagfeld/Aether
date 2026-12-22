@@ -723,6 +723,13 @@ MUTATIONS = [
     (PY, "web: round 5: a reset Saturn is never noticed",
      "            if not self.solo and self._saturn_quiet(now):\n                log.info(", "            if 0:\n                log.info("),
     (PY, "web: round 5: any silence is a reset", "self.active and f.keepalive and now - f.last_rx", "self.active and now - f.last_rx"),
+    (PY, "web: a silent Saturn is never logged", "            self._silence_watch(now)\n", "            pass\n"),
+    (PY, "web: a Saturn back from a silence is never logged",
+     'if getattr(self, "silent", None) is not None and quiet < LS_SILENT_LOG_S:', "if False:"),
+    (PY, "web: --silence-log off still logs", "if not self.L.silence_log or not self.active", "if not self.active"),
+    (PY, "agent notes: --silence-log is not read", 'links.silence_log = a.silence_log == "on"', "pass"),
+    (PY, "web: an error in the silence log ends the helper", "        except Exception as e:          # a log line",
+     "        except ZeroDivisionError as e:  # a log line"),
     (PY, "web: a waiting Saturn is taken for reset", "now - f.last_rx >= (LS_QUIET_WAIT_S if f.stalled else LS_QUIET_S)", "now - f.last_rx >= LS_QUIET_S"),
     (PY, "web: a waiting Saturn is never taken for reset", "now - f.last_rx >= (LS_QUIET_WAIT_S if f.stalled else LS_QUIET_S)", "now - f.last_rx >= (1e9 if f.stalled else LS_QUIET_S)"),
     (PY, "ls: a hook that missed the quick asks is never asked again",
@@ -968,7 +975,27 @@ MUTATIONS = [
     (PY, 'ls: delay: every floor less the margin', '- margin * (s not in judged)', '- margin'),
     (PY, 'ls: margin: three runs at any rate', '+ ls_margin(self.fps) + (LS_UPK - 1) * rare', '+ LS_DELAY_MARGIN + (LS_UPK - 1) * rare'),
     (PY, 'ls: margin: not scaled to the rate', 'LS_DELAY_MARGIN * min(fps, 60.0) / 60.0 - 1e-9', 'LS_DELAY_MARGIN - 1e-9'),
-    (PY, 'ls: delay: an ask is a floor for ever', ' and r.next - links[s]["wait_run"] < LS_FLOOR_RUNS:', ':'),
+    (PY, 'ls: delay: an ask is a floor for ever', ' and r.next - links[s]["wait_run"] < ls_runs(LS_FLOOR_S, rate):', ':'),
+    (PY, 'live delay: time: the rate is each second\'s own (a pause lowers it)',
+     '        if ok and agree and not ls_rate_near(c, self.rate):', '        if True:'),
+    (PY, 'live delay: time: a faster screen waits for two whole seconds of it',
+     ' or\n                                      min(c, seen) > self.rate and not ls_rate_near(seen, self.rate))', ')'),
+    (PY, 'live delay: time: a second with a wait or a pause lowers the rate',
+     '        ok, self.rate_slow = c > self.rate or not self.rate_slow, False', '        ok, self.rate_slow = True, False'),
+    (PY, 'live delay: time: a faster second that held waits is taken as it read',
+     '            c = ls_rate_up(self.fps)        # a faster second', '            pass        # a faster second'),
+    (PY, 'live delay: time: a rate held follows every wobble', ' and not ls_rate_near(c, self.rate):', ':'),
+    (PY, 'live delay: time: the rate is rounded up to 60, 30 or 20',
+     '    return min(max(fps, LS_RATE_FPS[0]), LS_RATE_FPS[1])', '    return ls_rate_up(fps)'),
+    (PY, 'live delay: time: the rate is not clamped', '    return min(max(fps, LS_RATE_FPS[0]), LS_RATE_FPS[1])', '    return fps'),
+    (PY, 'live delay: time: the ask is a quantile of every loop kept',
+     'sorted(list(self.loops)[-ls_runs(LS_LOOP_S, self.rate):])', 'sorted(self.loops)'),
+    (PY, 'live delay: time: LEAD window as of its last trim', 'for r, h in self.held if r >= lo)', 'for r, h in self.held)'),
+    (PY, 'live delay: time: the floor window in runs', '< ls_runs(LS_FLOOR_S, rate):', '< LS_FLOOR_RUNS:'),
+    (PY, 'live delay: time: the lowering window in runs', '        lower_runs = ls_runs(LS_LOWER_S, rate)',
+     '        lower_runs = LS_LOWER_RUNS'),
+    (PY, 'live delay: time: the host does not recount at a change of rate', '        if rate != rate0:', '        if False:'),
+    (PY, 'live delay: time: an ask is counted as the seat counted it', '        if link.get("ask") is None:', '        if True:'),
     (PY, 'ls: delay: a lowering that held is put back', 'self.lowered = None         # a whole window', 'pass  # a whole window'),
     (PY, 'room rules: drain: never reads before the silence', '        if quiet():\n            self.L.drain_saturn()', '        if quiet():\n            pass'),
     (PY, 'room rules: drain: the server reads nothing', '            if not ready:\n                return\n            self._read()', '            if not ready:\n                return\n            return'),
@@ -1194,6 +1221,7 @@ LAB_ENV[IGRKEEP] = "IGRKEEP_UNDER_TEST"
 def main():
     caught = 0
     tmp = tempfile.mkdtemp()
+    shutil.copytree(os.path.join(os.path.dirname(PY), "themes"), os.path.join(tmp, "themes"))    # the helper reads them
     try:
         only = os.environ.get("PROVE_ONLY")          # e.g. PROVE_ONLY="peer cap" to rerun a few
         for path, what, old, new in MUTATIONS:
