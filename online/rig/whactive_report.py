@@ -22,9 +22,10 @@ from pathlib import Path
 
 
 def watch(path, seats):
-    """run -> first time seen; presses [(time, run, turn)]; per player the history's changes [(time, run, value)];
-    the hook's stall count at each change [(run, count)]."""
+    """run -> first time seen; presses [(time, run, turn, menu)]; per player the history's changes [(time, run,
+    value)]; the hook's stall count at each change [(run, count)]."""
     t_run, presses, hist, run, turn, held, stalls = {}, [], [[] for _ in range(seats)], None, None, False, []
+    st = scr = None                     # the game's state word (0: the front end) and the screen there
     up_t, flips = 0.0, []               # when the pad was last let go; (run, who competes) at each change
     for line in path.read_text(errors="replace").splitlines():
         w = line.split()
@@ -44,14 +45,21 @@ def watch(path, seats):
         for k in range(seats):
             if "h%d" % (k + 1) in kv and run is not None:
                 hist[k].append((t, run, kv["h%d" % (k + 1)]))
-        if "cur" in kv and run is not None:     # the main menu's cursor is seat 1's: the history holds no direction
-            hist[0].append((t, run, "cur" + kv["cur"]))
+        st, scr = kv.get("st", st), kv.get("scr", scr)
+        for k in ("cur", "opt", "scr", "st"):         # a menu's cursor is any pad's: the history holds no direction
+            if k in kv and run is not None:
+                for h in hist:
+                    h.append((t, run, "cur" + k + kv[k]))
         if b and not held and run is not None and turn is not None and t - up_t >= 0.5:    # not a mash's
-            presses.append((t, run, [k for k in range(4) if turn[2 * k:2 * k + 2] == "01"]))
+            presses.append((t, run, [k for k in range(4) if turn[2 * k:2 * k + 2] == "01"],
+                            MENUS.get(scr, "front end") if st == "0000" else None))
         if held and not b:
             up_t = t
         held = bool(b)
     return t_run, presses, hist, stalls, flips
+
+
+MENUS = {"0012": "main menu", "0014": "option menu"}
 
 
 def stalled(stalls, x, y):
@@ -102,11 +110,11 @@ def main():
     groups = {}
     lost, own = {}, {}                  # per stretch: the skier's unanswered taps; its answered ones' (runs, ms)
     for i, (t_run, presses, hist, _, _) in enumerate(cons):
-        for t, run, turn in presses:
+        for t, run, turn, menu in presses:
             r = next(((ht, hr) for ht, hr, _ in hist[i] if ht >= t), None)
             alone = next((k for k, (s, x, y, _) in enumerate(spans) if s == i and x <= run <= y), None)
             fps = rate(t_run, run)
-            what = "one competing" if len(turn) == 1 else "two or more" if turn else "none competing"
+            what = "one competing" if len(turn) == 1 else "two or more" if turn else menu or "none competing"
             if len(turn) == 1 and turn != [i]:
                 continue                # a tap outside its own turn: the script makes none; a start test's
             key = (what, "alone" if alone is not None else "as ever", bucket(fps))
@@ -131,7 +139,7 @@ def main():
           "stood still at its start, "
           "after its end (ms) | others behind the skier (ms med/max) | stalls in it")
     for k, (s, x, y, why) in enumerate(spans):
-        taps = sum(1 for t, run, turn in cons[s][1] if x <= run <= y and bucket(rate(cons[s][0], run)) != "load")
+        taps = sum(1 for t, run, *_ in cons[s][1] if x <= run <= y and bucket(rate(cons[s][0], run)) != "load")
         still = ["c%d %s, %s" % (i + 1, *("?" if v is None else "%.0f" % v for v in (
             gap(cons, i, x - 20, x + 30), gap(cons, i, y - 5, y + 40)))) for i, c in enumerate(cons)]
         behind = ["c%d %s" % (i + 1, med([(c[0][r] - cons[s][0][r]) * 1000 for r in range(x + 30, y - 5)
@@ -147,16 +155,24 @@ def main():
         if f:
             print("seat %d's turn showed at its run %d: it played alone from %d, %d runs on" % (s + 1, f[-1], x, x - f[-1]))
     print()
-    for k in range(n):
-        seqs = [{run: v for _, run, v in c[2][k] if not v.startswith("cur")} for c in cons]
+    for k in range(n + 1):              # k == n: the menus' cursors and screen
+        seqs = [{(run, v[:6]) if k == n else run: v for _, run, v in c[2][k % n] if v.startswith("cur") == (k == n)}
+                for c in cons]
         runs = set(seqs[0])
         for q in seqs[1:]:
             runs &= set(q)
-        last = min(max(q, default=0) for q in seqs)
-        diff = sum(1 for q in seqs[1:] for run in set(seqs[0]) ^ set(q) if run <= last) + \
-            sum(1 for q in seqs[1:] for run in runs if q[run] != seqs[0][run])
-        print("player %d's pad history: %d changes at the same run with the same value on every console, %d that differ"
-              % (k + 1, sum(1 for run in runs if all(q[run] == seqs[0][run] for q in seqs)), diff))
+        at = lambda key: key[0] if k == n else key      # noqa: E731
+        last = min(max(map(at, q), default=0) for q in seqs)
+        odd = [(q, o, key) for q in seqs[1:] for a_, o in ((seqs[0], q), (q, seqs[0])) for key in set(a_) - set(o)
+               if at(key) <= last]
+        # a console waiting at its next step shows a change one run sooner than one that steps on in the same frame
+        near = [1 for q, o, key in odd if k == n and any(
+            o.get((key[0] + d, key[1])) == (seqs[0] if o is q else q)[key] for d in (-1, 1))]
+        diff = len(odd) - len(near) + sum(1 for q in seqs[1:] for run in runs if q[run] != seqs[0][run])
+        print("%s: %d changes at the same run with the same value on every console, %d that differ%s"
+              % ("player %d's pad history" % (k + 1) if k < n else "the menus' cursors and screen",
+                 sum(1 for run in runs if all(q[run] == seqs[0][run] for q in seqs)), diff,
+                 ", %d read one run apart beside a wait" % (len(near) // 2) if near else ""))
     for i in range(n):
         print("c%d: %s" % (i + 1, rep["c%d" % (i + 1)]["last_report"]))
     return 0
