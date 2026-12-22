@@ -159,22 +159,23 @@ static void card(const lu_dir *dirs, const lu_sys *sys)
 }
 
 static int boot(const om_card_bufs *b);
-/* the index's online bucket rows (om_bk_name at the root): listed at every start-up, before the round robin */
+/* the index's online bucket rows (om_bk_name at the root) and their direct subfolders: listed at every start-up, before
+ * the round robin */
+static int is_bucket_row(uint32_t i)
+{
+    const char *p = c.lib.pool + om_be32(c.lib.fold + 8 * i);
+    int k;
+    for (k = 0; k < OM_BK_COUNT; k++) {
+        size_t n = strlen(om_bk_name(k));
+        if (!strncmp(p, om_bk_name(k), n) && (!p[n] || (p[n] == '/' && !strchr(p + n + 1, '/')))) return 1;
+    }
+    return 0;
+}
 static uint32_t bucket_rows(void)
 {
     uint32_t i, n = 0;
-    int k;
-    for (i = 1; i < c.lib.nfolders; i++)
-        for (k = 0; k < OM_BK_COUNT; k++)
-            n += !strcmp(c.lib.pool + om_be32(c.lib.fold + 8 * i), om_bk_name(k));
+    for (i = 1; i < c.lib.nfolders; i++) n += (uint32_t)is_bucket_row(i);
     return n;
-}
-static int is_bucket_row(uint32_t i)
-{
-    int k;
-    for (k = 0; k < OM_BK_COUNT; k++)
-        if (!strcmp(c.lib.pool + om_be32(c.lib.fold + 8 * i), om_bk_name(k))) return 1;
-    return 0;
 }
 static int boot(const om_card_bufs *b)
 {
@@ -530,7 +531,7 @@ int main(void)
         CHECK_INT(boot(&b), OM_OK);
         rows = (int)c.lib.nfolders - 1;
         for (boots = 1; boots < 3 * rows; boots++) {
-            CHECK_INT(om_lu_last.checked, 1 + bucket_rows());     /* the buckets (Classic Online here), then one row */
+            CHECK_INT(om_lu_last.checked, 1 + bucket_rows());     /* the buckets and their subfolders, then one row */
             CHECK_INT(om_lu_last.cut, 1);
             if (same_file_quiet("aether/LIBRARY.IDX", N2_CM, sizeof N2_CM)) break;
             CHECK_INT(boot(&b), OM_OK);
@@ -570,14 +571,46 @@ int main(void)
         om_lu_deadline = 0;
         CHECK_INT(boot(&b), OM_OK);                           /* a late start-up */
         CHECK(same_file("aether/LIBRARY.IDX", O2_CM, sizeof O2_CM));   /* RED before: one round-robin row only */
-        CHECK_INT(bucket_rows(), 2);                          /* AetherOnlineGames, Classic Online */
-        CHECK_INT(om_lu_last.checked, 2 + 1);                 /* the buckets, then one row of the round robin */
+        CHECK_INT(bucket_rows(), 4);                          /* AetherOnlineGames, Classic Online, its Japan and USA */
+        CHECK_INT(om_lu_last.checked, 4 + 1);                 /* the buckets, then one row of the round robin */
         nx = 0;                                               /* the round robin skips the buckets it checked first */
         while (is_bucket_row(1 + (fb + nx) % (c.lib.nfolders - 1))) nx++;
         f = get("aether/LIBCHK.BIN", &n);
         CHECK(f && n == 4 && f[0] == (uint8_t)((fb + nx + 1) % (c.lib.nfolders - 1)));   /* the cursor moved one row */
         free(f);
         om_lu_now = NULL;
+        rm("aether/LIBCHK.BIN");
+    }
+    /* 2026-12-18: a disc added by hand to a subfolder of a bucket (Classic Online/USA) is found by a late start-up too, not
+     * when the round robin reaches that row */
+    {
+        uint32_t i, fu = 0, cur[2] = { 0, 0 };
+        uint64_t t0;
+        card(O1_DIRS, O1_SYS);
+        put("aether/LIBRARY.IDX", O1_CM, sizeof O1_CM);
+        rm("aether/LIBCHK.BIN");
+        CHECK_INT(boot(&b), OM_OK);
+        for (i = 1; i < c.lib.nfolders; i++)
+            if (!strcmp(c.lib.pool + om_be32(c.lib.fold + 8 * i), "Classic Online/USA")) fu = i;
+        CHECK(fu != 0);
+        om_lu_now = clock_frames;
+        om_lu_deadline = 0;
+        cur[0] = fu;                                          /* the round robin has just passed it */
+        put("aether/LIBCHK.BIN", cur, 4);
+        t0 = fake_us;
+        CHECK_INT(boot(&b), OM_OK);                           /* a late start-up with no change: what it costs */
+        printf("test_libupd: a late start-up, no change: %u rows listed (%u of them buckets and their subfolders), card load "
+               "%.1f ms model\n", (unsigned)om_lu_last.checked, (unsigned)bucket_rows(), (double)(fake_us - t0) / 1000.0);
+        card(O3_DIRS, O3_SYS);
+        put("aether/LIBCHK.BIN", cur, 4);
+        CHECK_INT(boot(&b), OM_OK);
+        CHECK(same_file("aether/LIBRARY.IDX", O3_CM, sizeof O3_CM));
+        om_lu_now = NULL;
+        t0 = fake_us;
+        CHECK_INT(boot(&b), OM_OK);                           /* in time: every row listed once, as before */
+        CHECK_INT(om_lu_last.checked, c.lib.nfolders - 1);
+        printf("test_libupd: a start-up in time, no change: %u rows listed, card load %.1f ms model\n",
+               (unsigned)om_lu_last.checked, (double)(fake_us - t0) / 1000.0);
         rm("aether/LIBCHK.BIN");
     }
     /* the update's status line */

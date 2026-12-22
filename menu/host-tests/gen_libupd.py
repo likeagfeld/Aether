@@ -118,8 +118,14 @@ def variants():
     o2["tree"]["AetherOnlineGames/SBLINK"] = {"dirs": [], "files": ["SBLINK.iso"]}
     o2["sysids"]["AetherOnlineGames/SBLINK/SBLINK.iso"] = {"product": "SB-LINK", "area": "JTUE", "device": "CD-1/1",
                                                           "title": "LINK TEST"}
+    # 2026-12-18: a disc added by hand to a subfolder of a bucket waited for that row's turn just the same; O3 is O1 with it
+    o3 = copy.deepcopy(o1)
+    o3["tree"]["Classic Online/USA"]["dirs"].append("Daytona CCE")
+    o3["tree"]["Classic Online/USA/Daytona CCE"] = {"dirs": [], "files": ["d.iso"]}
+    o3["sysids"]["Classic Online/USA/Daytona CCE/d.iso"] = {"product": "MK-81024", "area": "U", "device": "CD-1/1",
+                                                             "title": "DAYTONA CCE"}
     return [("BASE", base), ("ADD", add), ("REM", rem), ("BOTH", both), ("J1", j1), ("J2", j2), ("U1", u1), ("U2", u2),
-            ("N1", n1), ("N2", n2), ("O1", o1), ("O2", o2)]
+            ("N1", n1), ("N2", n2), ("O1", o1), ("O2", o2), ("O3", o3)]
 
 
 USEREDIT = """[GS-9047]
