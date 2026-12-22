@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""Break mkbomb.py / bomb_sites.h / mkdisc.py one way at a time (rule 1) and check test_mkbomb fails each time.
+
+  BOMB_CUE="Saturn Bomberman (USA) (1S).cue" /usr/bin/python3 prove_fail.py      (after ./build.sh; a few minutes)
+"""
+
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ONLINE = HERE.parent.parent
+
+MUTATIONS = [
+    ("patches/bomberman/mkbomb.py", "the loader written over the retail launcher",
+     '            for r, raw in mkdisc.raw_records(t1, *root) if r[1] not in (".", "..")]',
+     '            for r, raw in mkdisc.raw_records(t1, *root) if r[1] not in (".", "..")]\n'
+     '    for k in range(len(blobs["LOADER.BIN"]) // USER + 1):\n'
+     '        t1.write_user(names["0"][2] + k, (blobs["LOADER.BIN"] + bytes(USER))[k * USER:(k + 1) * USER])'),
+    ("patches/bomberman/mkbomb.py", "the retail launcher dropped from the tree",
+     "    content[old_dir] = pack(old_dir, root_new, [raw0])", "    content[old_dir] = pack(old_dir, root_new, [])"),
+    ("patches/bomberman/mkbomb.py", "a root file id moves",
+     "    content[root_new] = pack(root_new, root_new, kept + ours)",
+     "    content[root_new] = pack(root_new, root_new, ours + kept)"),
+    ("patches/bomberman/mkbomb.py", "HOOK.BIN's CRC not in BOMBIP.BIN",
+     "    struct.pack_into(\">III\", k, t2 - IP_BASE + d, hook_lba, hook_size, hook_crc)",
+     "    struct.pack_into(\">III\", k, t2 - IP_BASE + d, hook_lba, hook_size, 0)"),
+    ("patches/bomberman/bomb_sites.h", "a library literal left naming the old table",
+     "    KP(0x06058E6C, 4, 0x06002F3C, LIB(0x3C)),\n", ""),
+    ("patches/bomberman/bomb_sites.h", "a site's retail value wrong",
+     "    KP(0x060070D0, 4, 0x06029364, hook_step),", "    KP(0x060070D0, 4, 0x06029366, hook_step),"),
+    # mkbomb.py names no library and mkdisc.py never loads one: each layer alone is test_mkdisc_ownboot's
+    ("tools/mkdisc.py", "mkdisc names the kept library again",
+     '                 lib=None, launcher=None)     # no library is loaded; the launcher is always ours',
+     '                 lib=desc["lib"] if keep else None, launcher=None)', "../../tools/test_mkdisc_ownboot.py"),
+    ("tools/mkdisc.py", "mkdisc loads the kept library again",
+     "        disc_files = b\"AOF1\" + struct.pack(\">6I\", ip_rec[2], len(ip), 0, 0, 0, 0)",
+     "        disc_files = b\"AOF1\" + struct.pack(\">6I\", ip_rec[2], len(ip), *(lib_rec[2:4] if lib_rec and a.keep_retail else (0, 0)), 0, 0)",
+     "../../tools/test_mkdisc_ownboot.py"),
+]
+
+
+def main():
+    bad = 0
+    for path, name, old, new, *test in MUTATIONS:
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t) / "online"
+            shutil.copytree(str(ONLINE / "tools"), str(root / "tools"), ignore=shutil.ignore_patterns("__pycache__"))
+            shutil.copytree(str(ONLINE / "patches"), str(root / "patches"), ignore=shutil.ignore_patterns("__pycache__"))
+            shutil.copytree(str(ONLINE / "helper"), str(root / "helper"), ignore=shutil.ignore_patterns("__pycache__"))
+            shutil.copytree(str(ONLINE / "sb" / "build"), str(root / "sb" / "build"))
+            f = root / path
+            src = f.read_text()
+            if src.count(old) != 1:
+                print("STALE   %s (%s)" % (name, path))
+                bad += 1
+                continue
+            f.write_text(src.replace(old, new))
+            r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-x", (test or ["test_mkbomb.py"])[0]],
+                               cwd=str(root / "patches" / "bomberman"), stdout=subprocess.PIPE,
+                               stderr=subprocess.STDOUT, universal_newlines=True, env=dict(os.environ))
+            print("%-7s %s" % ("caught" if r.returncode else "MISSED", name), flush=True)
+            bad += not r.returncode
+    print("%d of %d mutations caught" % (len(MUTATIONS) - bad, len(MUTATIONS)))
+    sys.exit(1 if bad else 0)
+
+
+if __name__ == "__main__":
+    main()

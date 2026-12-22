@@ -26,7 +26,7 @@ import mkonline  # noqa: E402
 from test_no_added_old_bytes import OLD_NAMES  # noqa: E402
 import oldnet  # noqa: E402
 
-ALLOWED = oldnet.EXCEPTIONS             # the one list (relay discs named, WarCraft II, Saturn Bomberman pending)
+ALLOWED = oldnet.EXCEPTIONS             # the one list (relay discs named, WarCraft II)
 GAME_OF = {g.patch[0].split("/")[0]: d for d, g in mkonline.GAMES.items() if g.patch}
 
 
@@ -169,6 +169,7 @@ class Gate(unittest.TestCase):
         self.assertIs(mkaether.KEPT, oldnet.KEPT_PATCHES)
         self.assertNotIn("SBKER4", ALLOWED)
         self.assertNotIn("SBTDD3", ALLOWED)
+        self.assertNotIn("SBBOMB", ALLOWED)                          # re-ported: its own hook file and RAM sites
 
     def test_a_named_old_network_file_is_checked_whatever_its_bytes(self):
         """Another publisher's library shares no bytes with the US kit's: it is found by its path in the retail tree."""

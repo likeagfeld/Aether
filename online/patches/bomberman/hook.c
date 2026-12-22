@@ -1,5 +1,6 @@
 /* Saturn Bomberman (USA) MK-81070 V1.003: online play from the offline multitap battle (NOTES.md).
- * The lockstep transport is patches/common/lsnet.h. */
+ * The lockstep transport is patches/common/lsnet.h. The hook is its own file (HOOK.BIN), read by hook_boot (BOMBIP.BIN's
+ * tail) to its own RAM; no retail file is written and Hudson's network library is never loaded (bomb_sites.h). */
 
 typedef struct {
     unsigned char id, size;
@@ -10,7 +11,8 @@ typedef int (*getper_fn)(per_rec **recs, unsigned char **ports);
 #define SBL_GETPER ((getper_fn)0x06098EA4)
 #define GAME_STEP  ((void (*)(void))0x06029364)     /* input task: raw pad tables -> the logical set */
 
-#define SEED       (*(volatile unsigned long *)0x06005FFC)   /* START's seed, left by the switchboard (launch.h LOCAL_SEED) */
+extern volatile unsigned long bomb_seed;     /* hook.ld: START's seed, left by the switchboard (mkdisc --mailbox) */
+#define SEED       bomb_seed
 #define LOGICAL    ((volatile unsigned short *)0x26006070)   /* 12 pads, active high */
 #define TICKS      (*(volatile unsigned long *)0x26006038)   /* the vblank pad read's count, the scheduler's clock */
 #define LAST_TICK  (*(volatile unsigned long *)0x260BD050)   /* TICKS when the scheduler last counted sleeps down */
@@ -22,34 +24,14 @@ typedef int (*getper_fn)(per_rec **recs, unsigned char **ports);
 #define BATTLE_STEP (*(volatile unsigned short *)0x060C0630) /* counts the battle's steps */
 #define BATTLE_CLK  (*(volatile unsigned short *)0x060C1002)
 #define STM_STATE   (*(volatile unsigned char *)0x060B2E84)   /* the stream task's state: differs by drive, a hint */
-/* Code a session changes: waits on the clock or the CD drive would split the consoles. */
-#define NPATCH     10
-static const unsigned short *const patch_at[NPATCH] = {
-    (const unsigned short *)0x0600B494,     /* the movie player: mov.l @(MOVIE_LIT),r0; jmp @r0; nop */
-    (const unsigned short *)0x0600B496,
-    (const unsigned short *)0x0600B498,
-    (const unsigned short *)0x06052058,     /* the CD-DA start's poll of the drive: mov #0,r0 (not playing) */
-    (const unsigned short *)0x06009F02,     /* the wait for a stream: mov.l @(4,pc),r0 */
-    (const unsigned short *)0x06009F04,     /* jmp @r0 */
-    (const unsigned short *)0x06009F06,     /* nop, then the literal (STREAM_LIT) */
-    (const unsigned short *)0x06052EB6,     /* the title's countdown to the attract demo: nop */
-    (const unsigned short *)0x060071EE,     /* the vblank pad read's A+B+C+Start reset (literal): an rts */
-    (const unsigned short *)0x0600627C,     /* the main loop's A+B+C+Start soft reset: tst r0,r0 -> sett */
-};
-static const unsigned short patch_val[NPATCH] = { 0xD034, 0x402B, 0x0009, 0xE000, 0xD001, 0x402B, 0x0009, 0x0009, 0x9380, 0x0018 };
-/* Literals a session points at the hook: the call before the title's logo fly-in, the title loop's edge pointer, the
-   game's BUP_Init vector. */
+/* What the session's sites (bomb_sites.h) point at: the title, the movie player, BUP_Init. */
 #define LIT_FLYIN   (*(volatile unsigned long *)0x060522E4)
 #define LIT_EDGES   (*(volatile unsigned long *)0x06052F78)
 #define LIT_BUPINIT (*(volatile unsigned long *)0x060390CC)
 #define MOVIE_LIT   (*(volatile unsigned long *)0x0600B568)  /* the player's held-pad pointer; only 0x0600B498 reads it */
-/* The title loop reads its edges through the pointer at 0x06052F78: in a session, jsr to it instead (r4 = edges). */
-#define TITLE_READ  ((volatile unsigned long *)0x06052E9C)
-#define TITLE_JSR   0x440B0009      /* jsr @r4; nop */
 #define FLYIN       ((void (*)(void))0x06053C60)
 #define P1_EDGES    (*(volatile unsigned short *)0x260060B0)
 #define START_BIT   0x08
-#define STREAM_LIT  (*(volatile unsigned long *)0x06009F08)
 #define STREAM_BUSY ((int (*)(void))0x06009EDA)
 #define STM_HANDLE  (*(volatile unsigned long *)0x060BF4E4)
 #define STM_SERVER  ((void (*)(unsigned long))0x060A476C)
@@ -76,8 +58,8 @@ volatile unsigned char mb[0xD0] __attribute__((aligned(4)));    /* harness.py's 
 #endif
 #include "lsnet.h"
 
-/* .text2 is written by mkbomb.py into 0KRNL.BIN's network-mode code (0x060295F4), dead in a local game. */
-#define T2 __attribute__((section(".text2"), noinline))
+/* .text2 is hook_boot's: BOMBIP.BIN's tail (hook.ld), run once before the image is in RAM. */
+#define T2 __attribute__((section(".text2"), noinline, used))
 
 /* Loaded with the file, so 0 at boot; the bss is not (hook.ld) and start() clears it. */
 static unsigned char started __attribute__((section(".data")));
@@ -121,11 +103,41 @@ static void set_rec(int i, int pad)
     G.recs[i].data = pad ? 0xFFFF : 0;
 }
 
+int hook_getper(per_rec **r, unsigned char **p);
+void hook_step(void);
 static void hook_streamwait(void);
 void hook_movie(long file, long mask);
 extern void (*const hook_bup_init_ptr)(long, long, unsigned short *);
 void hook_title(void);
 void hook_title_stub(void);
+extern void (*const bomb_lib[32])(void);
+#include "bomb_sites.h"
+
+/* The sites of a table: each must read its retail value or ours; then ours everywhere. 0, or how many did not. */
+static int bomb_apply(const struct bomb_patch *t, unsigned n)
+{
+    unsigned i;
+    int bad = 0;
+
+#pragma GCC unroll 1
+    for (i = 0; i < n; i++) {
+        unsigned long v = t[i].width == 4 ? *(volatile unsigned long *)t[i].addr :
+                          t[i].width == 2 ? *(volatile unsigned short *)t[i].addr : *(volatile unsigned char *)t[i].addr;
+        bad += v != t[i].retail && v != t[i].ours;
+    }
+    if (bad)
+        return bad;
+#pragma GCC unroll 1
+    for (i = 0; i < n; i++) {
+        if (t[i].width == 4)
+            *(volatile unsigned long *)t[i].addr = t[i].ours;
+        else if (t[i].width == 2)
+            *(volatile unsigned short *)t[i].addr = (unsigned short)t[i].ours;
+        else
+            *(volatile unsigned char *)t[i].addr = (unsigned char)t[i].ours;
+    }
+    return 0;
+}
 
 /* What the stream task does each pass (0x060098D8): the hold must not starve the stream it waits for. Done as
    STREAM_BUSY says (status 5, finished as the task would, or -1). */
@@ -240,28 +252,6 @@ static void hook_bup_init(long lib, long work, unsigned short *cfg)
 }
 void (*const hook_bup_init_ptr)(long, long, unsigned short *) = hook_bup_init;
 
-/* Long words a session changes: where, and the value. */
-static const unsigned long lit_patch[6][2] = {
-    { (unsigned long)&STREAM_LIT, (unsigned long)hook_streamwait },
-    { (unsigned long)&LIT_FLYIN, (unsigned long)hook_title },
-    { (unsigned long)&LIT_EDGES, (unsigned long)hook_title_stub },
-    { (unsigned long)&LIT_BUPINIT, (unsigned long)&hook_bup_init_ptr },
-    { (unsigned long)TITLE_READ, TITLE_JSR },
-    { (unsigned long)&MOVIE_LIT, (unsigned long)hook_movie },
-};
-
-static void patch(void)
-{
-    int i;
-
-#pragma GCC unroll 1
-    for (i = 0; i < NPATCH; i++)
-        *(volatile unsigned short *)patch_at[i] = patch_val[i];
-#pragma GCC unroll 1
-    for (i = 0; i < 6; i++)
-        *(volatile unsigned long *)lit_patch[i][0] = lit_patch[i][1];
-}
-
 static void start(void)
 {
     unsigned long seed = SEED;
@@ -289,7 +279,10 @@ static void start(void)
         }
     }
     G.vbin_off = VBIN - TICKS;
-    patch();
+    if (bomb_apply(bomb_session, BOMB_N(bomb_session))) {      /* not the kernel these sites are for: stock play */
+        S.seats = 0;
+        return;
+    }
     for (i = 0; i < 12; i++)
         set_rec(i, i < S.seats);
     G.ports[0] = G.ports[2] = TAP6;
@@ -312,29 +305,23 @@ static int tick_wanted(void)
     return 1;
 }
 
-/* H2HLIBUS's modem power cycle (SMPC NETLINKOFF, NETLINKON) and UART init (28800 bps) end a session's call: the game's
- * library init runs both, so in a session they do nothing. */
-#define LIB_POWER_CYCLE ((void (*)(void))0x060038C4)
-#define LIB_UART_INIT   ((void (*)(void))0x06004880)
-
-static int in_session(void)
-{
-    unsigned long s = SEED;
-
-    return started ? S.seats != 0 : ls_seed_seats(s) != 0;
-}
-
-void hook_power_cycle(void)
-{
-    if (!in_session())
-        LIB_POWER_CYCLE();
-}
-
-void hook_uart_init(void)
-{
-    if (!in_session())
-        LIB_UART_INIT();
-}
+/* In place of Hudson's library, which is never loaded: every slot of its table as a local game with no modem finds it
+ * (NOTES.md). 0KRNL calls slots 0x04 (init), 0x24 (the session type: 0, local) and 0x5C (each field) in a local game;
+ * the rest only behind a network mode (0x060C0AA8 1 or 2, which only 0x24's answer sets), except 0x78 through
+ * 0x06058D96, which with no modem returns 0. Every slot returns 0. */
+__asm__(".text\n"
+        "  .align 2\n"
+        "_bomb_lib_local:\n"
+        "  rts\n"
+        "  mov #0,r0\n");
+extern void bomb_lib_local(void);
+void (*const bomb_lib[32])(void) = {
+    bomb_lib_local, bomb_lib_local, bomb_lib_local, bomb_lib_local, bomb_lib_local, bomb_lib_local, bomb_lib_local,
+    bomb_lib_local, bomb_lib_local, bomb_lib_local, bomb_lib_local, bomb_lib_local, bomb_lib_local, bomb_lib_local,
+    bomb_lib_local, bomb_lib_local, bomb_lib_local, bomb_lib_local, bomb_lib_local, bomb_lib_local, bomb_lib_local,
+    bomb_lib_local, bomb_lib_local, bomb_lib_local, bomb_lib_local, bomb_lib_local, bomb_lib_local, bomb_lib_local,
+    bomb_lib_local, bomb_lib_local, bomb_lib_local, bomb_lib_local,
+};
 
 /* Called in place of SBL's per-get from the game's vblank-out pad read (0x06007454). */
 int hook_getper(per_rec **r, unsigned char **p)
@@ -433,7 +420,8 @@ static void hook_streamwait(void)
 
 /* The movie player past its first two instructions, with its skip test on G.skipw. */
 void movie_body(long file, long mask, volatile unsigned short *skip);
-__asm__(".section .text2,\"ax\"\n"
+__asm__(".text\n"
+        "  .align 2\n"
         "_movie_body:\n"
         "  mov.l r14,@-r15\n"
         "  mov r5,r0\n"
@@ -445,7 +433,7 @@ __asm__(".section .text2,\"ax\"\n"
 
 /* In place of the movie player: it plays at its own pace, stepping each run whose bundle is in, and any seat's
  * button skips it on every console; then the stream wait holds every console until the slowest one's movie ended. */
-T2 void hook_movie(long file, long mask)
+void __attribute__((noinline)) hook_movie(long file, long mask)
 {
     G.skipw = 0;
     G.movie = 1;
@@ -456,14 +444,14 @@ T2 void hook_movie(long file, long mask)
 
 /* In place of the call just before the title and its logo fly-in (which reads START only to skip itself): the title
  * counts P1's STARTs from here. */
-T2 void hook_title(void)
+void __attribute__((noinline)) hook_title(void)
 {
     G.latch = 0;
     FLYIN();
 }
 
 /* The title loop's edges, plus a START P1 pressed since hook_title. */
-T2 unsigned long hook_title_poll(void)
+unsigned long __attribute__((noinline)) hook_title_poll(void)
 {
     unsigned long e = P1_EDGES;
 
@@ -475,7 +463,8 @@ T2 unsigned long hook_title_poll(void)
 }
 
 /* Called by the title loop with jsr @r4 in place of mov.w @r4,r4: the edges come back in r4. */
-__asm__(".section .text2,\"ax\"\n"
+__asm__(".text\n"
+        "  .align 2\n"
         ".global _hook_title_stub\n"
         "_hook_title_stub:\n"
         "  sts.l pr,@-r15\n"
@@ -487,3 +476,33 @@ __asm__(".section .text2,\"ax\"\n"
         "  mov r0,r4\n"
         "  .align 2\n"
         "1: .long _hook_title_poll\n");
+
+/* ------------------------------------------------------------- boot ---- */
+
+#include "cdboot.h"
+extern unsigned long hook_start[], image_end[], hook_end[];     /* hook.ld */
+#define EXECDMP_VEC (*(void (*volatile *)(void))0x0600026CUL)
+
+/* HOOK.BIN (the image, .text+.data to _image_end): its LBA, size and CRC-32, written by mkbomb.py into BOMBIP.BIN. The
+ * last 12 bytes of .text2 (hook.ld). */
+const volatile unsigned long bomb_hookfile[3] __attribute__((section(".text2.zdesc"), used)) = {0, 0, 0};
+
+/* Called by the IP's last jump in place of the kernel (which our launcher loaded, the retail 0KRNL.BIN): read HOOK.BIN
+ * to its home and check it (only .text2 runs before that; a failed read, CRC or site goes to *0x0600026C, Aether's
+ * guard or the BIOS, as the launcher's failed read does), zero the state, put the kernel's words in RAM (bomb_boot)
+ * and enter the kernel. */
+void T2 hook_boot(void)
+{
+    void (*volatile kernel)(void) = (void (*)(void))0x06006000;
+    unsigned long n = (unsigned long)image_end - (unsigned long)hook_start;
+    volatile unsigned long *p;
+
+    if (bomb_hookfile[1] != n || cdb_read(bomb_hookfile[0], n, (volatile unsigned long *)hook_start) ||
+        cdb_crc32((const volatile unsigned char *)hook_start, n) != bomb_hookfile[2])
+        EXECDMP_VEC();
+    for (p = (volatile unsigned long *)image_end; p < (volatile unsigned long *)hook_end; p++)
+        *p = 0;
+    if (bomb_apply(bomb_boot, BOMB_N(bomb_boot)))
+        EXECDMP_VEC();
+    kernel();
+}

@@ -15,6 +15,7 @@ while its drive reads on (a faster drive); --snap: dump work RAM high while wait
 import argparse
 import json
 import random
+import re
 import sys
 from pathlib import Path
 
@@ -24,13 +25,28 @@ sys.path.insert(0, str(HERE.parent.parent / "helper"))
 import sbhelper as sb  # noqa: E402
 from beetle import Saturn  # noqa: E402
 
-HOOK_BASE = 0x06005194
 GETPER, GETPER_LIT = 0x06098EA4, 0x06007514
 STEP, STEP_LIT = 0x06029364, 0x060070D0
-TEXT2_STOCK = bytes.fromhex("4d0b0009")   # 0KRNL.BIN's first word at hook.ld's .text2
-SEED = 0x06005FFC
 SAVE = 0x06002EB0                   # the switchboard's shared save block (mkdisc --save BOMBERSO_01:06002EB0:C)
-SAVE_PREFIX = 0x060B6B58            # mkbomb.py's rename of every save file: BOMBERSS_ -> BOMBERSO_
+SITE = re.compile(r"KP\((0x[0-9A-Fa-f]+), (\d), ([^,]+), (.+?)\),")
+
+
+def boot_sites(sym, table="bomb_boot"):
+    """bomb_sites.h's table as [(addr, width, retail, ours)], ours resolved with hook.sym: what hook_boot writes."""
+    src = (HERE / "bomb_sites.h").read_text()
+    body = src[src.index("static const struct bomb_patch %s[]" % table):]
+    body = body[:body.index("};")]
+
+    def val(e):
+        e = e.strip()
+        if e.startswith("'"):
+            return ord(e[1])
+        if e.startswith("LIB("):
+            return sym["_bomb_lib"] + int(e[4:-1], 16)
+        if e.startswith("&"):
+            e = e[1:]
+        return int(e, 16) if e.startswith("0x") else sym["_" + e]
+    return [(int(a, 16), int(w), val(o), val(v)) for a, w, o, v in SITE.findall(body)]
 TICKS = 0x06006038
 COUNT, TYPES = 0x0600606E, 0x06006062
 DIRS = (0x80, 0x20, 0x40, 0x10)     # R D L U in the game's high byte
@@ -87,10 +103,12 @@ class Harness:
         hook = Path(hook or HERE / "build-harness" / "hook.bin")
         sym = dict((l.split()[2], int(l.split()[0], 16)) for l in (hook.with_suffix(".sym")).read_text().splitlines()
                    if len(l.split()) == 3)
-        assert sym["_hook_getper"] == HOOK_BASE
-        self.hook, self.step, self.S, self.G = hook.read_bytes(), sym["_hook_step"], sym["_S"], sym["_G"]
-        n = sym["_hook_end"] - HOOK_BASE
-        self.hook, self.text2, self.T2 = self.hook[:n], self.hook[n:], sym["_text2"]
+        self.base, self.getper = sym["_hook_start"], sym["_hook_getper"]
+        self.S, self.G, self.seed = sym["_S"], sym["_G"], sym["_bomb_seed"]
+        n = sym["_image_end"] - self.base
+        self.hook = hook.read_bytes()[:n]                       # HOOK.BIN's bytes (the rest is hook_boot's .text2)
+        self.bss = bytes(sym["_hook_end"] - sym["_image_end"])
+        self.sites = boot_sites(sym)
         self.MB, self.started = sym["_mb"], sym["_started"]
         self.RX, self.TX = self.MB + 0x10, self.MB + 0x90
         self.armed = False
@@ -110,27 +128,24 @@ class Harness:
         return int.from_bytes(self.s.peek(a, 4), "big")
 
     def arm(self):
-        """Once 0KRNL.BIN is in: the hook, the switchboard's START seed and save, then the two literals. The mailbox is
-        in the IP's security code, which may still be running: the hook clears it as it starts."""
-        if self.u32(GETPER_LIT) != GETPER or self.u32(STEP_LIT) != STEP:
+        """Once 0KRNL.BIN is in: what hook_boot does (the image, its state zeroed, bomb_sites.h bomb_boot's words), and
+        the switchboard's START seed and save. The rig's mailbox is in the image: the hook clears it as it starts."""
+        if self.u32(GETPER_LIT) != GETPER or self.u32(STEP_LIT) != STEP or                 self.s.peek(0x060B6B58, 9) != b"BOMBERSS_":    # the last site's sector of 0KRNL.BIN is in too
             return
-        self.s.poke(HOOK_BASE, self.hook)
-        self.s.poke(SEED, sb.ls_start_seed(self.seats).to_bytes(4, "big"))
+        self.s.poke(self.base, self.hook + self.bss)
+        for a, w, old, new in self.sites:
+            assert int.from_bytes(self.s.peek(a, w), "big") == old, hex(a)
+            self.s.poke(a, new.to_bytes(w, "big"))
+        self.s.poke(self.seed, sb.ls_start_seed(self.seats).to_bytes(4, "big"))
         if self.save is not None:
             n = max(0, len(self.save) - 36)
             self.s.poke(SAVE, b"SAV1" + n.to_bytes(2, "big") + int(self.own).to_bytes(2, "big") + (self.save if n else b""))
-        self.s.poke(GETPER_LIT, HOOK_BASE.to_bytes(4, "big"))
-        self.s.poke(STEP_LIT, self.step.to_bytes(4, "big"))
         self.armed = True
 
     def pump(self):
         if not self.armed:
             self.arm()
             return
-        if self.s.peek(SAVE_PREFIX, 9) == b"BOMBERSS_":     # once that sector of 0KRNL.BIN is in
-            self.s.poke(SAVE_PREFIX, b"BOMBERSO_")
-        if self.s.peek(self.T2, 4) == TEXT2_STOCK:          # mkbomb.py writes .text2 into 0KRNL.BIN
-            self.s.poke(self.T2, self.text2)
         if not self.s.peek(self.started, 1)[0]:    # nothing to read or send yet; the jitter draws as for a field
             if self.jitter:
                 self.rng.random()
@@ -338,7 +353,7 @@ def main():
             for i in ([int(seat) - 1] if seat else range(1, a.seats)):
                 h.modes[i] = mode
         elif k == "reset":              # the helper's LS_RESET: the disc must boot again (0KRNL's literal back to stock)
-            assert h.u32(GETPER_LIT) == HOOK_BASE
+            assert h.u32(GETPER_LIT) == h.getper
             rh = h.s.peek(h.MB, 1)[0]
             for b in sb.ls_reset():
                 h.s.poke(h.RX + rh, bytes([b]))
@@ -365,7 +380,7 @@ def main():
               bundles=h.feed.have, digest=h.feed.digest.hexdigest()[:16], up_bad=h.feed.parser.bad,
               ready_stalls=h.ready_stalls, ready_bad=h.ready_bad, hashes=h.hashes, hash_split=h.hash_split,
               v3=h.feed.v3, every=h.feed.every, spare=h.feed.spare(), rtt=h.feed.rtt, packets=h.feed.packets,
-              leaving=h.feed.leaving, hooked=h.u32(GETPER_LIT) == HOOK_BASE)
+              leaving=h.feed.leaving, hooked=h.u32(GETPER_LIT) == h.getper)
     print(json.dumps(st), flush=True)
 
 

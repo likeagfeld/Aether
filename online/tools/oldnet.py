@@ -18,8 +18,6 @@ RELAY = "relay disc: its own built-in network mode, a named exception until it m
 EXCEPTIONS = {
     "SBWC2": "lockstep built on the user's own build whose glue rides in the game's old library segment; the game has "
              "no local multiplayer mode to re-port onto: the user decides",
-    "SBBOMB": "the hook is appended to Hudson's old network library (XBAND/H2HLIBUS.BIN), whose init the game runs; "
-              "its re-port (own hook file, RAM sites, the init not run) is pending",
     "SBVON": RELAY, "SBDAY": RELAY, "SBPB3": RELAY, "SBWWS": RELAY, "SBTUSK": RELAY, "SBRALJ": RELAY, "SBVFR": RELAY,
     "SBDEC": RELAY, "SBPUYO": RELAY,
 }
