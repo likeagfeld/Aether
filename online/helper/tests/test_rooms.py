@@ -369,7 +369,7 @@ class Host(Rooms):
 
 
 class Grace(Rooms):
-    """A Saturn whose call drops unexpectedly (power cycle, reset, line loss) keeps its room and seat LOAD_HOLD_S;
+    """A Saturn whose call drops unexpectedly (power cycle, reset, line loss) keeps its room and seat GONE_LEAVE_S;
     a deliberate leave (B Leave, the host's end, a BYE) does not."""
 
     def room3(self):
@@ -402,7 +402,7 @@ class Grace(Rooms):
         self.assertEqual(b.rooms.news_now()[1], "A is reconnecting...")
         self.assertEqual(b._row_where(b.peers[a.hid], True, True), (sb.W_RECONNECTING, 0))
         self.assertEqual(self.row(b, "A")[0][0], sb.W_RETURNING)             # a Saturn knows "Returning"
-        self.advance(sb.GONE_LEAVE_S + 10)                                     # past the old two minutes
+        self.advance(sb.GONE_LEAVE_S - sb.RECONNECT_SAY_S - 10)
         self.assertTrue(a.in_lobby)
         self.assertEqual((a.rooms.mine, a.rooms.hosting()), (rid, True))
         self.assertEqual(self.room_of(b, a).rid, rid)
@@ -418,7 +418,7 @@ class Grace(Rooms):
         a, b, c = self.room3()
         rid = a.rooms.mine
         self.off(a)
-        self.advance(sb.LOAD_HOLD_S - 5)
+        self.advance(sb.GONE_LEAVE_S - 5)
         self.assertTrue(a.rooms.hosting())
         self.advance(10)
         self.until(lambda: b.rooms.hosting() and c.rooms.room() and c.rooms.room().host == b.hid, 5, "B hosts")
@@ -430,7 +430,7 @@ class Grace(Rooms):
         self.off(b)
         self.advance(sb.RECONNECT_SAY_S + 1)
         self.assertEqual((a.rooms.news_now()[1], c.rooms.news_now()[1]), ("B is reconnecting...", "B is reconnecting..."))
-        self.advance(sb.GONE_LEAVE_S + 10)
+        self.advance(sb.GONE_LEAVE_S - sb.RECONNECT_SAY_S - 10)
         self.assertEqual(self.seats(a)[:3], ["A", "B", "C"])
         self.on(b)
         self.advance(1.0)
@@ -535,7 +535,7 @@ class Grace(Rooms):
         a, b, c = self.room3()
         rid = a.rooms.mine
         self.off(b)
-        self.advance(130.0)
+        self.advance(100.0)
         a.rooms.leave()                                                         # host A presses Leave
         self.until(lambda: c.rooms.hosting(), 5, "C hosts")
         r = c.rooms.room()
@@ -549,7 +549,7 @@ class Grace(Rooms):
         self.off(a)
         self.advance(20.0)
         self.off(b)
-        self.advance(sb.LOAD_HOLD_S - 25)
+        self.advance(sb.GONE_LEAVE_S - 25)
         self.assertTrue(a.rooms.hosting())
         self.until(lambda: c.rooms.hosting(), 15, "C hosts when A's grace ends")
         self.assertTrue(b.held_away())                                          # B's own grace still runs
@@ -1010,6 +1010,86 @@ class HangUp(Rooms):
         hb.handle(cb, sb.T_LOADING, 8, struct.pack(">IB", BM, 0))
         self.bye(hb, cb)
         self.kept(a, b)
+
+
+class Dropped(Rooms):
+    """A call that drops with no BYE: from the menu, or a disc's room screen, the seat waits GONE_LEAVE_S. A console on
+    its way out of a game, or a disc with no menu (its reset is a reboot), says nothing either and is slower back: it
+    has LOAD_HOLD_S."""
+
+    MENU, call, kept = HangUp.MENU, HangUp.call, HangUp.kept
+    ROOMS5 = 0x5F | sb.CAP_ROOMS
+    DISC = ROOMS5 | sb.CAP_MENU_RETURN | sb.CAP_LOADS_DISCS
+
+    def drop(self, h, call):
+        h.call_ended(call)
+        h.links.set_present(False)
+
+    def held(self, a, b, secs):
+        """b is in a's room for secs from now, and out of it just after."""
+        self.advance(secs - 5)
+        self.assertIn(b.hid, a.rooms.room().members)
+        self.advance(10)
+        self.assertNotIn(b.hid, a.rooms.room().members)
+
+    def in_game(self, a, b):
+        """The room's game started and b's disc said GO."""
+        hb, cb = self.call(b, caps=self.DISC, game=BM)
+        self.assertEqual(a.rooms.start()[0], 0)
+        self.advance(1.0)
+        for l in self.all:
+            l.set_local(game=BM, where=sb.W_SWITCHBOARD, title="SATURN BOMBERMAN")
+        for _ in range(20):
+            self.advance(0.5)
+            t, _, body = sb.Decoder().feed(hb.handle(cb, sb.T_POLL, 2, b"\0\0"))[0]
+            if t == sb.T_START:
+                break
+        self.assertEqual(t, sb.T_START)
+        self.assertEqual(sb.Decoder().feed(hb.handle(cb, sb.T_GO, 3, body[:1] + struct.pack(">I", BM)))[0][0],
+                         sb.T_GO_ACK)
+        return hb, cb
+
+    def test_from_the_menu_two_minutes(self):
+        a, b, c = Grace.room3(self)
+        self.drop(*self.call(b))
+        self.held(a, b, sb.GONE_LEAVE_S)
+
+    def test_from_a_discs_room_screen_two_minutes(self):
+        a, b, c = Grace.room3(self)
+        self.drop(*self.call(b, caps=self.DISC, game=BM))
+        self.held(a, b, sb.GONE_LEAVE_S)
+
+    def test_back_within_two_minutes_it_has_its_seat(self):
+        a, b, c = Grace.room3(self)
+        self.drop(*self.call(b))
+        self.kept(a, b, sb.GONE_LEAVE_S - 10)
+
+    def test_a_disc_with_no_menu_that_reboots_has_the_load_hold(self):
+        a, b, c = Grace.room3(self)
+        self.drop(*self.call(b, caps=self.ROOMS5, game=BM))
+        self.held(a, b, sb.LOAD_HOLD_S)
+
+    def test_reset_in_a_game_has_the_load_hold(self):
+        a, b, c = Grace.room3(self)
+        self.drop(*self.in_game(a, b))
+        self.assertFalse(b.returning or b.loading)                              # no word of it: only its GO is known
+        self.held(a, b, sb.LOAD_HOLD_S)
+
+    def test_reset_in_a_relayed_game_has_the_load_hold(self):
+        a, b, c = Grace.room3(self)
+        hb, cb = self.call(b, caps=self.DISC, game=BM)
+        b.go = lambda idx, game: True                                           # the relay itself: test_links
+        go = hb.handle(cb, sb.T_GO, 3, b"\0" + struct.pack(">I", BM))
+        self.assertEqual(sb.Decoder().feed(go)[0][0], sb.T_GO_ACK)
+        self.drop(hb, cb)
+        self.held(a, b, sb.LOAD_HOLD_S)
+
+    def test_back_in_the_menu_after_a_game_two_minutes_again(self):
+        a, b, c = Grace.room3(self)
+        self.drop(*self.in_game(a, b))
+        self.advance(40.0)
+        self.drop(*self.call(b))
+        self.held(a, b, sb.GONE_LEAVE_S)
 
 
 class Start(Rooms):

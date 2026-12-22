@@ -140,7 +140,7 @@ ABSENT_NEVER = 0xFFFF       # INFO absent seconds: its Saturn has not been on th
 X_RETURNING = 0x01          # INFO's last byte: its Saturn left a game for the room (it also says L_LOADING)
 X_EDGE = 0x04               # ... it takes --sync edge (#20): a lockstep host may then start an edge session
 X_PADW4 = 0x08              # ... it plays 4-byte pads (ROOM_ID_PAD): a host seats no other helper in such a game
-X_RECONNECTING = 0x02       # ... its Saturn's call dropped without a BYE while in a room: room and seat held LOAD_HOLD_S
+X_RECONNECTING = 0x02       # ... its Saturn's call dropped without a BYE while in a room: held away_hold_s()
 HELLO_REPLY, HELLO_FIRST, HELLO_LAN = 0x01, 0x02, 0x04    # LAN: a lobby member announcing itself on the LAN
 GO_REPLY = 0x01
 BYE_HANGUP, BYE_STOPPING = 0, 1     # stopping: the helper means to come back, so keep it as a recent peer
@@ -260,14 +260,14 @@ DOOR_QUIET_S = 4.0          # a door candidate unheard this long (INFO comes eve
 DOOR_SETTLE_S = 5.0         # ... and a new one counts after this: the old door stands down once the new one waits
 IDLE_S = 120.0
 IDLE_LEAVE_S = 600.0
-GONE_LEAVE_S = 120.0        # the Saturn has not been back on the helper call for this long
+GONE_LEAVE_S = 120.0        # the Saturn has not been back on the helper call for this long (a dropped call too)
 PRESENT_S = 4.0             # a Saturn in control mode that sends nothing for this long is not in the switchboard
 BYE_LINGER_S = 5.0          # after the Saturn's BYE its hang-up, not our close, ends a DreamPi's session
 LOADING_DROP_S = 3.0        # silent this long after LOADING: it is booting the disc, and a real modem's line is gone
 KEEP_BYTES_WIN_S = 0.1      # --debug-keep-line-bytes: bytes this close to a line's first share its log line
 KEEP_BYTES_LINE = 64        # bytes shown in hex per line
 KEEP_BYTES_MAX = 4096       # bytes shown in hex per keep-line wait; the rest are counted
-LOAD_HOLD_S = 240.0         # a Saturn that said LOADING keeps its room, seat and start this long while it calls back in
+LOAD_HOLD_S = 240.0         # a Saturn loading, leaving a game or rebooting keeps its room, seat and start this long
 RECONNECT_SAY_S = 8.0       # a held Saturn is said to be reconnecting only once silent this long (PRESENT_S and a margin)
 HOUSE_BLOCK_S = 150.0       # a household member whose Saturn left this recently may be in a stock wait (120 s)
 WANT_S = 300.0              # a picked game waits this long for both systems to load it
@@ -1004,6 +1004,7 @@ class Links:
         self.returning_until = None
         self.reconnecting = False       # our Saturn went away unexpectedly while in a room (no BYE, LOADING or leave)
         self.saturn_bye = False         # our Saturn said BYE on this call: its going away is deliberate
+        self.slow_back = False          # it is in a game (its GO), or on a disc with no menu: a reset there says nothing
         self.hold_said = False
         self.phase = None               # "look" or "listen" while in the lobby
         self.look_kind = None           # "join", "heal" (once, if the join look found nobody) or "refresh"
@@ -2836,6 +2837,10 @@ class Links:
         """Our Saturn's call dropped unexpectedly and we are still in its room: held for it to call back."""
         return self.reconnecting and not self.present and self.rooms.mine is not None
 
+    def away_hold_s(self):
+        """How long our away Saturn keeps its room, seat and place in the lobby."""
+        return LOAD_HOLD_S if self.loading or self.returning or (self.held_away() and self.slow_back) else GONE_LEAVE_S
+
     def away_said(self):
         """Held away and silent past RECONNECT_SAY_S: told to peers, left out of starts and of the host's place."""
         return (self.held_away() and self.absent_since is not None and
@@ -3121,10 +3126,9 @@ class Links:
                 # a room member waiting for friends stays: idleness shows, it never drops a seat from a start
                 why, self.idle_left = "idle for %.0f minutes" % (IDLE_LEAVE_S / 60), True
             elif (not self.present and not self._playing() and self.absent_since is not None and
-                  now - self.absent_since >= (LOAD_HOLD_S if self.loading or self.returning or self.held_away()
-                                              else GONE_LEAVE_S)):
+                  now - self.absent_since >= self.away_hold_s()):
                 why, self.gone_left = "our Saturn has been away %.0f minutes" % ((now - self.absent_since) // 60), True
-            elif (not self.present and (self.loading or self.returning or self.held_away()) and
+            elif (not self.present and self.away_hold_s() > GONE_LEAVE_S and
                   self.absent_since is not None and
                   not self.hold_said and
                   now - self.absent_since >= GONE_LEAVE_S):
@@ -10369,6 +10373,7 @@ class Helper:
                 self.links.rooms_client = bool(caps & CAP_ROOMS)
                 self.links.pings_client = bool(caps & CAP_PINGS) or self.title == AETHER_TITLE
                 self.links.roster_client = bool(caps & CAP_ROSTER) and ver >= LOBBY_SATURN_VERSION
+                self.links.slow_back = bool(self.game) and not caps & (CAP_MENU_RETURN | CAP_LOADS_DISCS)
             was = call.pop("relay_game", 0)
             name = self.player.load()
             returning = self.launch_lobby if self.launch_at is not None else 0
@@ -10570,13 +10575,14 @@ class Helper:
             if self.links.ls and self.links.ls.pending:
                 if not self.links.ls.go(game):
                     return self._error(seq, E_NO_MATCH)
-                call["ls_go"] = True
+                call["ls_go"] = self.links.slow_back = True
                 return encode(T_GO_ACK, seq)
             if not self.links.go(idx, game):
                 log.info("GO %d %08X refused: no such start pending", idx, game)
                 return self._error(seq, E_NO_MATCH)
             call["go"] = True
             call["relay_game"] = game
+            self.links.slow_back = True
             return encode(T_GO_ACK, seq)
         if not body:
             return self._error(seq, E_BAD_BODY)
