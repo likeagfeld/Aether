@@ -25,6 +25,7 @@ def watch(path, seats):
     """run -> first time seen; presses [(time, run, turn, menu)]; per player the history's changes [(time, run,
     value)]; the hook's stall count at each change [(run, count)]."""
     t_run, presses, hist, run, turn, held, stalls = {}, [], [[] for _ in range(seats)], None, None, False, []
+    downs = []                          # the run of every press, a mash's too
     st = scr = None                     # the game's state word (0: the front end) and the screen there
     up_t, flips = 0.0, []               # when the pad was last let go; (run, who competes) at each change
     for line in path.read_text(errors="replace").splitlines():
@@ -53,10 +54,12 @@ def watch(path, seats):
         if b and not held and run is not None and turn is not None and t - up_t >= 0.5:    # not a mash's
             presses.append((t, run, [k for k in range(4) if turn[2 * k:2 * k + 2] == "01"],
                             MENUS.get(scr, "front end") if st == "0000" else None))
+        if b and not held and run is not None:
+            downs.append(run)
         if held and not b:
             up_t = t
         held = bool(b)
-    return t_run, presses, hist, stalls, flips
+    return t_run, presses, hist, stalls, flips, downs
 
 
 MENUS = {"0012": "main menu", "0014": "option menu"}
@@ -109,7 +112,7 @@ def main():
         [d for d in rep["c1"]["delays"] if "->" in d][-8:]))
     groups = {}
     lost, own = {}, {}                  # per stretch: the skier's unanswered taps; its answered ones' (runs, ms)
-    for i, (t_run, presses, hist, _, _) in enumerate(cons):
+    for i, (t_run, presses, hist, _, _, _) in enumerate(cons):
         for t, run, turn, menu in presses:
             r = next(((ht, hr) for ht, hr, _ in hist[i] if ht >= t), None)
             alone = next((k for k, (s, x, y, _) in enumerate(spans) if s == i and x <= run <= y), None)
@@ -154,6 +157,38 @@ def main():
         f = [run for run, who in cons[s][4] if who == [s] and run <= x + 5]
         if f:
             print("seat %d's turn showed at its run %d: it played alone from %d, %d runs on" % (s + 1, f[-1], x, x - f[-1]))
+    # each turn's first two seconds on the skier's own console: its presses, and the presses its game played (the
+    # newest word of its pad history going from no button to one)
+    tot = [0, 0]
+    for i, c in enumerate(cons):
+        for f in [run for k, (run, who) in enumerate(c[4]) if who == [i] and (k == 0 or c[4][k - 1][1] != [i])]:
+            fps = rate(c[0], f + 30) or 30.0
+            w = int(2 * fps)
+            down = [r - f for r in c[5] if f <= r < f + w]
+            words = [(r, v[:4]) for _, r, v in c[2][i] if not v.startswith("cur")]
+            played = [r - f for (r, v), (_, u) in zip(words[1:], words) if v != "0000" and u == "0000" and
+                      f <= r < f + w + 12]
+            alone = next((x for s, x, y, _ in spans if s == i and f - 5 <= x <= f + 90), None)
+            down = sorted(set(down))    # a load holds the run: its presses are one
+            got = []                    # a press it played alone shows within 4 runs, one through the host within 12
+            for p in down:
+                q = next((q for q in played if p <= q < p + (4 if alone is not None and p >= alone - f else 12)), None)
+                if q is not None:
+                    got.append(p)
+                    played.remove(q)
+            tot[0] += len(down)
+            tot[1] += len(got)
+            print("seat %d's turn showed at run %d: alone from +%s; pressed at +%s; not played: +%s" % (
+                i + 1, f, "?" if alone is None else alone - f, down, [p for p in down if p not in got]))
+    print("presses in a turn's first 2 s: %d made, %d played" % tuple(tot))
+    # a heat of two or more: seat 1's measured presses in its first 3 s (by seat 1's own console)
+    c = cons[0]
+    for k, (f, who) in enumerate(c[4]):
+        if len(who) > 1 and (k == 0 or len(c[4][k - 1][1]) < 2) and f in c[0]:
+            ms = [(next((ht for ht, hr, _ in c[2][0] if ht >= t), t + 9) - t) * 1000 for t, run, turn, _ in c[1]
+                  if f <= run and t - c[0][f] <= 3.0 and len(turn) > 1]
+            print("a heat of %d began at run %d: seat 1's presses in its first 3 s, ms: %s" % (
+                len(who), f, ", ".join("%.0f" % v for v in ms) or "none"))
     print()
     for k in range(n + 1):              # k == n: the menus' cursors and screen
         seqs = [{(run, v[:6]) if k == n else run: v for _, run, v in c[2][k % n] if v.startswith("cur") == (k == n)}
