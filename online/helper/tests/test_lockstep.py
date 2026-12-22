@@ -16,6 +16,7 @@ import threading
 import time
 import types
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_e2e  # noqa: E402
@@ -603,13 +604,26 @@ class Feed(unittest.TestCase):
         self.assertTrue(any(k in "VIRTUA FIGHTER 2" for k in sb.TITLE_START))
 
     def test_winter_heat_is_a_four_seat_lockstep_game_by_its_match_id(self):
-        d = sb.ROOM_FIXED_DELAY["WINTER HEAT"]          # the table, not a copy of it (10 -> 8 -> 7 broke the copies)
-        self.assertEqual(sb.game_seats("WINTER HEAT", 0x5AD43FB7), (4, sb.K_LOCKSTEP, 2, d))   # its fixed delay
-        self.assertEqual(sb.game_seats("", 0x5AD43FB7), (4, sb.K_LOCKSTEP, 2, d))
-        self.assertEqual(sb.game_fixed_delay("", 0x5AD43FB7), d)
-        self.assertEqual(sb.game_seats("WINTER HEAT", 0x3FF25F22), (2, sb.K_RELAY, 1, 0))   # the classic build relays
-        self.assertIsNone(sb.game_fixed_delay("WINTER HEAT", 0x3FF25F22))
+        with mock.patch.dict(sb.ROOM_FIXED_DELAY):
+            sb.game_delay()
+            d = sb.GAME_FIXED_DELAY["WINTER HEAT"]      # the table, not a copy of it (10 -> 8 -> 7 broke the copies)
+            self.assertEqual(sb.game_seats("WINTER HEAT", 0x5AD43FB7), (4, sb.K_LOCKSTEP, 2, d))   # its fixed delay
+            self.assertEqual(sb.game_seats("", 0x5AD43FB7), (4, sb.K_LOCKSTEP, 2, d))
+            self.assertEqual(sb.game_fixed_delay("", 0x5AD43FB7), d)
+            self.assertEqual(sb.game_seats("WINTER HEAT", 0x3FF25F22), (2, sb.K_RELAY, 1, 0))   # the classic build relays
+            self.assertIsNone(sb.game_fixed_delay("WINTER HEAT", 0x3FF25F22))
         self.assertTrue(any(k in "WINTER HEAT" for k in sb.TITLE_START))
+
+    def test_winter_heat_follows_the_room_unless_game_delay(self):
+        self.assertFalse(sb.build_parser().parse_args([]).game_delay)
+        self.assertTrue(sb.build_parser().parse_args(["--game-delay"]).game_delay)
+        self.assertTrue(sb.build_parser().parse_args(["--no-game-delay"]).no_game_delay)    # still taken
+        self.assertIsNone(sb.game_fixed_delay("", 0x5AD43FB7))
+        self.assertNotEqual(sb.game_seats("", 0x5AD43FB7)[3], 7)
+        with mock.patch.dict(sb.ROOM_FIXED_DELAY):
+            sb.game_delay()
+            self.assertEqual(sb.game_fixed_delay("", 0x5AD43FB7), 7)
+        self.assertIsNone(sb.game_fixed_delay("", 0x5AD43FB7))
 
     def test_die_hard_lockstep_is_its_match_id(self):
         self.assertEqual(sb.game_seats("DIE HARD ARCADE", 0xFE60B651), (2, sb.K_LOCKSTEP, 2, 6))
@@ -1765,7 +1779,9 @@ class LoopSim:
         ls = self.ls = mod.Lockstep.__new__(mod.Lockstep)
         ls.L, ls.sid, ls.delay, ls.src, ls.seats = type("L", (), {"clock": clock})(), 1, delay, None, n
         ls.srcs = ["MAC", "MISTER", "C", "D"][:n]
-        ls.relay, ls.feed = mod.LsRelay(n, delay, clock), None
+        ls.relay = mod.LsRelay(n, delay, clock)
+        fps0 = consoles[0].get("fps", 60.0)
+        ls.feed = types.SimpleNamespace(fps=fps0, rate=fps0)  # the host console's rate (no feed here)
         ls.relay.consoles, ls.relay.lined_up = set(range(n)), True
         ls.links_of, ls.asked, ls.lowered = {}, {}, None
         ls.lower_after, ls.backoff = 0.0, mod.LS_LOWER_BACKOFF_S[0]
@@ -1785,7 +1801,8 @@ class LoopSim:
         self.feeds = []
         for i in range(n):
             f = mod.LsFeed(i, n, delay, clock)
-            f.every, f.fps, f.v2, f.queue = True, 60.0, True, mod.LS_QUEUE2
+            f.every, f.fps, f.v2, f.queue = True, consoles[i].get("fps", 60.0), True, mod.LS_QUEUE2
+            f.rate = f.fps
             self.feeds.append(f)
         self.run, self.blocked, self.stalls, self.left = [0] * n, [False] * n, [0] * n, [0] * n
         self.up_now, self.load_stalls = [0.0] * n, [0.0] * n
@@ -2052,6 +2069,7 @@ class LowerRule(AdaptDelay):
         self.assertLessEqual(sim.trace[-1][0], before + 1)  # its ask lapsed (LS_FLOOR_RUNS) and LEAD brought it down
         self.assertLessEqual(sim.stalls[0] - stalls, 5)
 
+    @mock.patch.dict(sb.ROOM_FIXED_DELAY, sb.GAME_FIXED_DELAY)     # --game-delay
     def test_a_game_with_its_own_delay_holds_it_through_spikes_a_slow_spell_and_a_short_path(self):
         """#19 with #34: a fixed-delay game (Winter Heat 4P at 10) never takes the spike rule's round trip, the
         floor, the pace-setter's share or LEAD's lowering: through spikes, a 300 ms spell and a LAN pair it stays at
@@ -2202,6 +2220,7 @@ class DelayModes(AdaptDelay):
     def wait(self, ls, s, need, run):
         ls.links_of[s].update(waits=ls.links_of[s]["waits"] + 1, wait_run=run, need=need)
 
+    @mock.patch.dict(sb.ROOM_FIXED_DELAY, sb.GAME_FIXED_DELAY)     # --game-delay
     def test_a_game_with_its_own_delay_plays_at_it_from_frame_0_and_nothing_moves_it(self):
         for m in (sb.DM_ADAPTIVE, sb.DM_FIXED, sb.DM_BREAKS):
             ls, clock = self.ls(sb.game_seats("", 0x5AD43FB7)[3])
@@ -3221,3 +3240,132 @@ class SharedSave(SessionBase):
 
 if __name__ == "__main__":
     unittest.main()
+class DelaySeconds(unittest.TestCase):
+    """Every adaptive window and limit is in seconds, converted at the game's measured run rate (#15, plan A): a
+    Burning Rangers session (~17 runs a second) held an ask of 8 for 1,800 runs (~106 s) and lowered once per 300
+    runs (~18 s), so it took ~3.5 min to come down from 8 to 4."""
+
+    RATE = 17.0
+    ls, link = AdaptDelay.ls, AdaptDelay.link
+
+    def runs(self, seconds, fps=RATE):
+        return int(round(seconds * fps))
+
+    def slow_feed(self):
+        clock = Clock()
+        f = sb.LsFeed(0, 1, 2, clock)
+        f.fps, f.rate, f.fps_mark = self.RATE, self.RATE, (clock.t + 1e6, 0)     # held at 17 runs a second
+        return f, clock
+
+    def test_lead_covers_the_last_5_s_of_runs_at_the_games_rate(self):
+        f, clock = self.slow_feed()
+        w = self.runs(sb.LS_LOWER_S)
+        lead = lambda r, held: f.feed(sb.ls_up(r, 0, 0, v2=True, lead=held))  # noqa: E731
+        lead(0, 9)
+        for r in range(1, w):
+            lead(r, 7 if r == 10 else 9)
+        self.assertIsNone(f.spare())                    # not yet 5 s of runs
+        lead(w, 9)
+        self.assertEqual(f.spare(), (7, 0))
+        for r in range(w + 1, w + 20):
+            lead(r, 9)
+        self.assertEqual(f.spare(), (9, 19))            # the 7 at run 10 is more than 5 s old
+
+    def test_a_rate_unknown_is_60_and_one_measured_across_a_load_is_clamped(self):
+        self.assertEqual(sb.ls_runs(sb.LS_LOWER_S, sb.ls_step_rate(0.0)), sb.LS_LOWER_RUNS)
+        self.assertEqual(sb.ls_runs(sb.LS_LOWER_S, sb.ls_step_rate(2.0)), self.runs(sb.LS_LOWER_S, sb.LS_RATE_FPS[0]))
+        self.assertEqual(sb.ls_runs(sb.LS_LOWER_S, sb.ls_step_rate(75.0)), sb.LS_LOWER_RUNS)
+
+    def test_a_slower_phase_shortens_the_lead_window_at_once(self):
+        f, clock = self.slow_feed()
+        f.fps = f.rate = 60.0                           # a 60-run movie: a 300-run window
+        lead = lambda r, held: f.feed(sb.ls_up(r, 0, 0, v2=True, lead=held))  # noqa: E731
+        for r in range(400):
+            lead(r, 3 if r == 250 else 9)
+        self.assertEqual(f.spare()[0], 3)
+        f.fps = f.rate = self.RATE                      # play at 17: the last 5 s are the last 85 runs
+        self.assertEqual(f.spare(), (9, 399 - self.runs(sb.LS_LOWER_S)))
+
+    def test_the_ask_is_a_quantile_of_the_last_10_s_of_loops(self):
+        f, clock = self.slow_feed()
+        for k in range(600):                            # 35 s of runs: a slow spell, then 10 s of a quick loop
+            f.loops.append(0.5 if k < 600 - self.runs(sb.LS_LOOP_S) else 0.05)
+        f.sent_at[5], f.waiting = clock.t, 5
+        clock.t += 0.1
+        f._waited(clock.t)
+        self.assertAlmostEqual(f.loop, 0.05 + f.rtt)
+
+    def host(self, delay=12):
+        ls, clock = self.ls(delay)
+        ls.feed = types.SimpleNamespace(fps=self.RATE, rate=self.RATE)  # the host's own console runs 17 a second
+        return ls, clock
+
+    def test_an_ask_is_a_floor_for_30_s_of_runs(self):
+        ls, clock = self.host()
+        r = ls.relay
+        floor = self.runs(sb.LS_FLOOR_S)
+        r.next = r.pnext = 200
+        ls.links_of = {0: self.link(10, 1, wait_run=150, held=9, held_from=100), 1: self.link(0, held=9, held_from=100)}
+        ls._adapt_delay()
+        self.assertEqual(r.delay_now(), 10)
+        r.lower, r.shift, r.changed = 0, -2, 0
+        ls.links_of[0]["held_from"] = ls.links_of[1]["held_from"] = 300
+        r.next = r.pnext = 150 + floor - 1             # still inside 30 s of the wait: its ask holds
+        ls._adapt_delay()
+        self.assertEqual(r.delay_now(), 10)
+        r.next = r.pnext = 150 + floor + self.runs(sb.LS_LOWER_S)   # 30 s and a window on: it lapsed
+        ls._adapt_delay()
+        self.assertEqual(r.delay_now(), 10 - (9 - 1 - sb.LS_LOWER_SPARE))
+
+    def test_the_host_judges_stall_shares_over_5_s_of_runs(self):
+        ls, clock = self.host()
+        w = self.runs(sb.LS_LOWER_S)
+        ls.stats = {1: {"stalls": 0}}
+        self.assertIsNone(ls._stall_share(1, 10))
+        ls.stats = {1: {"stalls": w // 2}}
+        self.assertEqual(ls._stall_share(1, 10 + w), (w // 2) / float(w))
+
+    def test_a_lowering_held_for_5_s_of_runs_is_not_put_back(self):
+        ls, clock = self.host(10)
+        r = ls.relay
+        r.next = r.pnext = 500
+        ls.links_of = {0: self.link(2, 1, held=8, held_from=600), 1: self.link(2, 1, held=8, held_from=600)}
+        ls._adapt_delay()
+        self.assertEqual((r.delay_now(), ls.lowered), (4, (500, 6)))
+        r.lower, r.shift, r.changed = 0, -6, 505
+        for x in (0, 1):
+            ls.links_of[x].update(held=2)
+        r.next = r.pnext = 500 + self.runs(sb.LS_LOWER_S)   # 5 s, no wait: it held
+        ls._adapt_delay()
+        self.assertIsNone(ls.lowered)
+
+    @staticmethod
+    def slow_start(seed, period):
+        """A ~110 ms modem line (two consoles at home, a LAN between the helpers) whose first 3 s are a 400 ms spell
+        (the waits of a session's first seconds), then steady."""
+        rnd = random.Random(seed)
+
+        def line(n):
+            x = 0.100 + rnd.expovariate(1 / 0.008)
+            return max(x, 0.400) if n * period < 3.0 else min(x, 0.140)
+        return line
+
+    def settle_s(self, period):
+        cons = [dict(line=self.slow_start(1, period), net=0.0, period=period, up=0.5, fps=1 / period),
+                dict(line=self.slow_start(2, period), net=0.002, period=period, up=0.5, fps=1 / period)]
+        sim = LoopSim(cons, delay=4).go(240)
+        trace = [d for d, _, _ in sim.trace]
+        steady = trace[-1]
+        top = max(range(len(trace)), key=lambda i: (trace[i], -i))
+        last = max(i for i, d in enumerate(trace) if d != steady)
+        return (last + 1) / 60.0, steady, trace[top], sim
+
+    def test_a_17_run_game_settles_as_fast_as_a_60_run_one(self):
+        slow, n17, top17, sim = self.settle_s(1 / self.RATE)
+        fast, n60, top60, _ = self.settle_s(1 / 60.0)
+        self.assertGreaterEqual(top17, 6, (top17, n17))     # the spell's ask raised it
+        self.assertLess(n17, top17)
+        self.assertLessEqual(slow, 60.0, (slow, n17, fast, n60))   # main: ~110 s at 17 a second
+        self.assertLessEqual(slow, fast + 15.0, (slow, fast))
+
+
