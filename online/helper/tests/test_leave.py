@@ -380,6 +380,42 @@ class LeaveSilent(test_rooms.Rooms):
         self.assertTrue(self.resets("B"))
         self.assertGreaterEqual(self.clock() - t0, sb.LS_LEAVE_HOLD_S)
 
+    def reset_after_heard_again(self, every, limit=58.0):
+        """B pressed, was silent 5 s (counted as gone), and is then in a wait with the combo held, its STALL for the
+        same run heard every `every` s (lsnet's own is 0.5 s; a bad line or a slow wait makes it longer). When its
+        RESET goes out, counted from the first of those packets; None if none does within limit."""
+        a, b, c = ls = self.room3()
+        self.play(ls, 40)
+        self.load(b, 5.0)
+        r, t0, n = self.runs["B"] - 1, self.clock(), 0
+        while self.clock() - t0 < limit:
+            if self.clock() - t0 >= n * every - 1e-6:
+                n += 1
+                b.ls.from_saturn(sb.ls_up(r, 0x0F, sb.LS_STALL, v2=True, lead=LEAVE))
+            if self.resets("B"):
+                return self.clock() - t0
+            self.advance(0.1, dt=0.1)
+        return None
+
+    def hold_restarts_once(self, every):
+        t = self.reset_after_heard_again(every)
+        self.assertIsNotNone(t, "a console heard every %.1f s is never reset" % every)
+        self.assertGreaterEqual(t, sb.LS_LEAVE_HOLD_S - 0.05)
+        self.assertLessEqual(t, sb.LS_LEAVE_HOLD_S + every + 0.3)
+
+    def test_a_wait_heard_every_500_ms_is_reset_8_s_after_it_is_heard_again(self):
+        self.hold_restarts_once(0.5)
+
+    def test_a_wait_heard_every_1900_ms_is_reset_8_s_after_it_is_heard_again(self):
+        self.hold_restarts_once(1.9)
+
+    def test_a_wait_heard_every_2200_ms_is_reset_8_s_after_it_is_heard_again(self):
+        """Each gap of LS_LEAVE_GONE_S or more counted it as gone again: the hold restarts once a leave, not a gap."""
+        self.hold_restarts_once(2.2)
+
+    def test_a_wait_heard_every_3_s_is_reset_8_s_after_it_is_heard_again(self):
+        self.hold_restarts_once(3.0)
+
     def test_a_console_heard_once_that_then_resets_itself_is_never_sent_a_reset(self):
         a, b, c = ls = self.room3()
         self.play(ls, 40)

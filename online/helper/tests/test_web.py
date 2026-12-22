@@ -281,7 +281,7 @@ class Round5(Page):
         (a, b, c), (wa, wb, wc) = self.playing()
         self.runs((a, b, c), 0, 30)
         c.ls.from_saturn(sb.ls_up(29 - 2, 0))                   # C's hook sends keepalives
-        c.ls.from_saturn(sb.ls_up(30, 0, sb.LS_STALL))          # then waits for bundle 30, repeating every ~2 s
+        c.ls.from_saturn(sb.ls_up(30, 0, sb.LS_STALL))          # then waits for bundle 30 (its repeats do not arrive)
         self.advance(2.5)
         self.assertIsNotNone(c.ls.sid, "a stall is not a reset")
         c.ls.from_saturn(sb.ls_up(30, 0, sb.LS_STALL))

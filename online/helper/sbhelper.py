@@ -326,7 +326,7 @@ LS_LOST_S = 3.0             # a seat's helper silent this long on the session pl
 LS_QUIET_S = 1.5            # our Saturn, whose hook says it is alive every few fields, silent this long: it was reset
 LS_HELD_UP_S = 1.0          # a tick this long after the last: this process was held up (a loaded machine), and no
                             # silence is counted over that time (our Saturn's, the seats' helpers')
-LS_QUIET_WAIT_S = 6.0       # ... unless its last packet said it waits for a bundle (it repeats that only every ~2 s)
+LS_QUIET_WAIT_S = 6.0       # ... unless its last packet said it waits for a bundle (it repeats that every ~0.5 s)
 LS_SILENT_LOG_S = 3.0       # our Saturn silent this long mid-game: one line says what it last sent and what we sent it
 LS_SILENT_EVERY_S = 10.0    # ... then a short line this often until it sends again (a line too)
 LS_START_BIT = 0x08         # START in a pad's first byte (1 byte: the game's high byte; 2 bytes: R L D U St A C B)
@@ -3898,6 +3898,7 @@ class LsFeed:
         self.leave_down = False         # LEAD's leave bit in its latest packet for a current run
         self.leave_hook = False         # LEAD said it, not ctl: this hook resets its console itself (ls_leave_watch)
         self.leave_back = False         # it was silent LS_LEAVE_GONE_S after that, and its next packet is not in yet
+        self.leave_again = False        # ... and that packet came: the hold counted again from it, once a leave
         self.lead_t = None              # when its last packet with a LEAD came
         self.fast = False               # its round trip was short once: every run from then on, unless ...
         self.slow_line = False          # ... sending every run filled its line: rare until it is fast again
@@ -4092,8 +4093,10 @@ class LsFeed:
             self.leave_down = bool(lead & LS_LEAD_LEAVE)
         self.leave_hook = self.leave_hook or bool(lead & LS_LEAD_LEAVE)
         self.lead_t = now
-        if self.leave_back:             # counted as gone, but it was in a load: its hold counts again from here
-            self.leave_back, self.leave_t = False, now
+        if self.leave_back:             # counted as gone, but it was in a load: its hold counts again from here,
+            self.leave_back = False     # once (a wait heard only every LS_LEAVE_GONE_S would never end it)
+            if not self.leave_again:
+                self.leave_again, self.leave_t = True, now
         if lead & LS_LEAD_NONE == LS_LEAD_NONE:
             return
         if self.held_from is None:
