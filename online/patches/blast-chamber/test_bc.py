@@ -191,13 +191,12 @@ class Source(unittest.TestCase):
         lits = re.search(r"per_lit\[NPER\] = \{([^}]*)\}", src).group(1)
         self.assertEqual([int(x, 16) for x in re.findall(r"0x[0-9A-F]+", lits)],
                          [0x060237C0, 0x060328D0, 0x06041114, 0x0020B0A0, 0x002107C4, 0x00210828, 0x00210868])
-        self.assertIn("per_point((unsigned long)&G.per);", body(src, "static void arm(void)"))
+        self.assertIn("per_point((unsigned long)&G.per);", body(src, "static void __attribute__((noinline)) arm(void)"))
         self.assertIn("per_point(SGL_PER);", body(src, "static void disarm(void)"))
 
     def test_a_run_is_after_slsynch(self):
         b = body(src := hook_src(), "void hook_synch(void)")
         self.assertLess(b.index("SYNCH();"), b.index("step();"))
-        self.assertIn("if (S.seats && !S.armed)\n        arm();", b)
 
     def test_the_clock_moves_by_frames(self):
         """In a session NOW advances by the frame's nominal fields, never by the vblank count."""
@@ -208,7 +207,7 @@ class Source(unittest.TestCase):
         self.assertIn("limit(1 - MENU_ADJ);", body(hook_src(), "void hook_limit_menu(void)"))
 
     def test_arm_starts_the_clock_at_zero_and_seeds_rand(self):
-        b = body(hook_src(), "static void arm(void)")
+        b = body(hook_src(), "static void __attribute__((noinline)) arm(void)")
         self.assertIn("G.clock = NOW = PREV = IDLE_STAMP = 0;", b)
         self.assertIn("*(volatile unsigned long *)(RAND_REENT + 48) = G.seed;", b)
         self.assertIn("*(volatile unsigned long *)CLOCK_LIT = (unsigned long)&G.clock;", b)
@@ -227,12 +226,23 @@ class Source(unittest.TestCase):
         i = b.index("    if (G.stopped || now == G.field || !ls_ask(now))\n        return 0;\n")
         self.assertLess(i, b.index("    take();\n"))
 
-    def test_a_sessions_boot_movies_are_skipped(self):
-        """Before arming a session's movie poll answers as Start does (the stock polls return its bit); only a disc
-        with no session plays them."""
-        b = body(hook_src(), "static long movie_pad(long (*stock)(void))")
-        self.assertIn("    if (!S.armed)\n        return S.seats ? BC_START : stock();", b)
-        self.assertIn("#define BC_START  0x0800", (HERE / "bc_logic.h").read_text())
+    def test_a_session_arms_before_its_first_movie(self):
+        """The boot movies are the first thing the game shows: bundles exist from the first one's first poll, so either
+        player's Start skips it on every console. Nothing else arms, and with no session every movie is the stock one."""
+        src = hook_src()
+        self.assertEqual(src.count("        arm();"), 1)
+        b = body(src, "long hook_movie(long a")
+        self.assertLess(b.index("    if (S.seats && !S.armed)\n        arm();\n"), b.index("MOVIE_PLAY("))
+        self.assertIn("    if (!S.armed)\n        return stock();\n", body(src, "static long movie_pad(long (*stock)(void))"))
+
+    def test_a_skip_is_every_consoles(self):
+        """The game asks after a boot movie whether Start was down at its last poll (then no more of them): every console
+        answers from the session's pads, also one whose own movie had ended before the press."""
+        b = body(hook_src(), "long hook_movie(long a")
+        loop = b[b.index("    do {\n"):b.index("    } while (more);\n")]
+        self.assertLess(loop.index("step_with(LS_PAD_SYNC);"), loop.index("        G.stopped |= POLL_A();\n"))
+        self.assertIn("    MOVIE_PADS[0] = G.stopped;\n", b[b.index("    } while (more);\n"):])
+        self.assertIn("    return G.stopped = stock();", body(hook_src(), "static long movie_pad(long (*stock)(void))"))
 
     def test_a_movie_asks_for_its_bundle(self):
         """ls_ask (test_lsnet's MovieAsk) after the run's pad is offered, on a clock that counts while the run is held."""
@@ -242,8 +252,8 @@ class Source(unittest.TestCase):
 
     def test_a_movie_ends_together(self):
         b = body(hook_src(), "long hook_movie(long a")
-        self.assertIn("S.local = LS_PAD_SYNC;", b)
-        self.assertIn("more |= ls_pad_of(k) < LS_PAD_ABSENT;", b)
+        self.assertIn("step_with(LS_PAD_SYNC);", b)
+        self.assertIn("more |= S.q[(S.run - 1) % LS_QN][k] < LS_PAD_ABSENT;", b)
         self.assertIn("} while (more);", b)
         self.assertIn("#define LS_SENDS_SYNC", hook_src())
 

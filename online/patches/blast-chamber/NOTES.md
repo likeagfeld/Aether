@@ -65,9 +65,8 @@ BIOS work's unused 0x06001000-0x06001BFF.
   instead (2NDPROG literals 0x00217AD0, 0x00217C40); the menus' frameless release wait 0x0020B0A4 (four callers),
   which takes the next run for every pass that still sees a button; and the pause menu's pad read (literal
   0x060231E0): its loop passes with no frame while nothing on screen changes, so every pass is a run. The loads' own slSynch calls (0x0603492C,
-  0x06049FA0, 0x0020AAF0, 0x0020F968) stay stock: their count is each console's CD time. Lockstep arms at the title's
-  first menu frame; before it each console boots on its own (logo, intro movies). In a session those movies (62.6 s)
-  are each skipped at their first poll, with no press: the first run on the rig comes 27 s after power-on, not 95 s.
+  0x06049FA0, 0x0020AAF0, 0x0020F968) stay stock: their count is each console's CD time. Lockstep arms
+  at the first boot movie, the first thing the game shows: 12.5 s after power-on on the rig (field 752).
 - **The clock**: NOW (0x0606A074) is what every game timer and the match clock read. Stock, each frame wait sets it from
   the vblank count, so a console whose frame ran long moved its clock ahead (the A/B's first real split, run ~1050). In
   a session the waits keep the stock pacing on the real count, and NOW moves by the frame's nominal fields: 3 +
@@ -82,6 +81,9 @@ BIOS work's unused 0x06001000-0x06001BFF.
   step at most one run a field and only once its bundle is in (never a wait), so either player's skip ends it on every
   console at the same run; the dispatcher's call of the movie program then steps with LS_PAD_SYNC until every seat is
   SYNC, so every console leaves the movie at one run.
+  The three boot movies too (62.6 s in all): one Start from any player and every console goes on to the title, as
+  the retail disc does. The game asks for that Start after the movie (0x0020E090 reads the poll's pads), so hook_movie
+  leaves it there on every console, also one whose own movie had ended before the press.
   A poll without its bundle sends STALL, at once and every half second: bundles are lost in the load before a movie (the
   UART's FIFO holds 16 bytes and nothing reads it), and with no STALL the helper never sent them again (rig: both
   consoles stood at one run until the movie's own end). Reading the line in the vblank as well changed nothing.
@@ -114,7 +116,7 @@ BIOS work's unused 0x06001000-0x06001BFF.
 | D13 | fixed | attract demo, score table held off (idle stamp) |
 | D14 | safe | loads are by scene, the same files on every console |
 | D15 | fixed | the host's save through ls_bup; nothing is decoded from it at boot |
-| D18 | arm at the title | intro movies before it, each console's own |
+| D18 | arm at the first boot movie | nothing before it reads a pad |
 | D19 | fixed | movies: shared skip, SYNC end |
 | D20 | covered | every SYS_EXECDMP exit is a leave |
 | D21 | covered | players join by pressing A on their own seat's connector; empty seats show no pad |
@@ -124,8 +126,8 @@ BIOS work's unused 0x06001000-0x06001BFF.
 ## Gates
 
 1. Clock: 320 (slInitSystem(1) at 0x06012C3C; SGL's SYS_CHGSYSCK runs at init only): no 352 phase.
-2. Intro vs no-show: the first run is at the title, ~21 s after power-on with the logos skipped (rig, field 1238); in
-   the one-Beetle run the switchboard's GO to the first run took ~25 s of emulated time: far below LS_NO_SHOW_S (90 s).
+2. Intro vs no-show: the first run is the first boot movie's first poll, 12.5 s after power-on (rig, field 752), however
+   long the movies play: far below LS_NO_SHOW_S (90 s), which counts to the first run only.
 3. Return path: every leave is ls_sysres (Aether's guard, the Lite mark's reboot, else the stop colour); the hook uses
    no SYSRES of its own and no LS_NO_GUARD.
 4. CD state at return: a leave can come mid-load or mid-movie (CD streaming); the guard's return handles a busy drive

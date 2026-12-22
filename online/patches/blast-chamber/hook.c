@@ -69,7 +69,7 @@ static struct {
     volatile unsigned char *per;                        /* what the game reads as SGL's table pointer */
     unsigned long offered;                              /* the run whose pad went up from a movie, plus 1 */
     long field;                                         /* the vblank count at the movie's last run */
-    unsigned char stopped;                              /* this movie was told to stop */
+    unsigned short stopped;                             /* the Start that stopped this movie, on every console; or 0 */
     unsigned char fake[BC_RECS * BC_REC] __attribute__((aligned(4)));  /* the game reads its words: never odd */
 } G;
 
@@ -98,7 +98,7 @@ static void disarm(void)
     *(volatile unsigned long *)CLOCK_LIT = (unsigned long)&VBLANKS;
 }
 
-static void arm(void)
+static void __attribute__((noinline)) arm(void)
 {
     int k;
 
@@ -107,7 +107,7 @@ static void arm(void)
     G.per = G.fake;
     per_point((unsigned long)&G.per);
     *(volatile unsigned long *)CLOCK_LIT = (unsigned long)&G.clock;
-    G.clock = NOW = PREV = IDLE_STAMP = 0;          /* the title's clock: each console booted in its own time */
+    G.clock = NOW = PREV = IDLE_STAMP = 0;          /* each console booted in its own time */
     G.real = VBLANKS;
     *(volatile unsigned long *)(RAND_REENT + 48) = G.seed;
     ls_arm();
@@ -130,16 +130,20 @@ static void take(void)
     S.run++;
 }
 
-/* A run: this console's pad goes up, then the run's bundle is taken. */
+/* A run: PAD goes up, then the run's bundle is taken. */
+static void __attribute__((noinline)) step_with(ls_pad pad)
+{
+    S.local = pad;
+    ls_next();
+    if (S.seats)
+        take();
+    else
+        disarm();
+}
+
 static void step(void)
 {
-    S.local = local_pad();
-    ls_next();
-    if (!S.seats) {
-        disarm();
-        return;
-    }
-    take();
+    step_with(local_pad());
 }
 
 /* A movie's pad poll: at most one run a field, and only once its bundle is in (never a wait), so the movie plays at
@@ -147,10 +151,10 @@ static void step(void)
    console at the same run. The vblank count is ls_ask's clock: it goes on while the movie holds its run. */
 T2 static long movie_pad(long (*stock)(void))
 {
-    long now, r;
+    long now;
 
     if (!S.armed)
-        return S.seats ? BC_START : stock();    /* a session's boot movies: each skipped at its first poll */
+        return stock();
     ls_poll();
     if (G.offered != S.run + 1) {
         S.local = local_pad();
@@ -162,10 +166,7 @@ T2 static long movie_pad(long (*stock)(void))
         return 0;
     G.field = now;
     take();
-    r = stock();
-    if (r)
-        G.stopped = 1;
-    return r;
+    return G.stopped = stock();
 }
 
 long hook_poll_a(void)
@@ -179,12 +180,16 @@ long hook_poll_b(void)
 }
 
 /* In place of the movie dispatcher's call of the movie program (literal 0x0020AB34): then every console steps on with
-   LS_PAD_SYNC up until the run whose bundle says every seat's movie is over, so all leave it at one run. */
+   LS_PAD_SYNC up until the run whose bundle says every seat's movie is over, so all leave it at one run. A session arms
+   here, before the first boot movie. After one of those the game asks whether Start was down (then the title, no more
+   movies): the same answer on every console, whichever run its own movie ended at. */
 T2 long hook_movie(long a, long b, long c, long d, long e, long f, long g)
 {
     long r;
     int k, more;
 
+    if (S.seats && !S.armed)
+        arm();
     G.offered = 0;
     G.stopped = 0;
     G.field = VBLANKS;
@@ -192,18 +197,12 @@ T2 long hook_movie(long a, long b, long c, long d, long e, long f, long g)
     if (!S.armed)
         return r;
     do {
-        S.local = LS_PAD_SYNC;
-        ls_next();
-        if (!S.seats) {
-            disarm();
-            return r;
-        }
+        step_with(LS_PAD_SYNC);
         for (more = k = 0; k < S.seats; k++)
-            more |= ls_pad_of(k) < LS_PAD_ABSENT;
-        take();
+            more |= S.q[(S.run - 1) % LS_QN][k] < LS_PAD_ABSENT;    /* the run just taken */
+        G.stopped |= POLL_A();
     } while (more);
-    for (k = 0; k < 12; k++)                /* what the poll writes from an all-SYNC run */
-        MOVIE_PADS[k] = 0;
+    MOVIE_PADS[0] = G.stopped;
     return r;
 }
 
@@ -212,8 +211,6 @@ T2 long hook_movie(long a, long b, long c, long d, long e, long f, long g)
 void hook_synch(void)
 {
     SYNCH();
-    if (S.seats && !S.armed)
-        arm();
     if (S.armed)
         step();
 }
