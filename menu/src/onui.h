@@ -106,6 +106,10 @@ int om_onui_launch(om_onui *u, uint8_t kind);       /* OM_LK_*: 1 = may launch n
 #define OM_ON_COUNTDOWN 1
 #endif
 void om_onui_count(om_onui *u, uint8_t n);
+/* the call's first room read is in. back 0, a redial: in a room the helper held, "Rejoin?" (Leave it: then a held New
+ * room). OM_RET_BACK, the boot after the room's own game: the room, and its news as a notice. OM_RET_STARTING (2026-12-22,
+ * the user): a redial whose held room's game is already starting -- no question, the room; the load follows from it */
+enum { OM_RET_BACK = 1, OM_RET_STARTING = 2 };
 void om_onui_returned(om_onui *u, int back, const char *news);
 /* the room's news changed while we are in it (host changed, start cancelled, someone left): on the room's head for
  * frames frames (the glue counts them down), never a dialog */

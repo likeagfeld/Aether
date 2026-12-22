@@ -1833,6 +1833,92 @@ static void leaver_and_lost_room(void)
     s_load = s_load_sticky = 0; s_phase = SB_PH_IDLE;
 }
 
+/* --- "Rejoin?" (the user, 2026-12-22; #15) ------------------------------------------------------------------- */
+/* a redial finds us in a room the helper held. Its game already starting (the ROOM's phase loading or waiting, or a
+ * LOAD standing): no question, the room, then the load. RED before: "Rejoin?" over the lobby while the load began
+ * under it. No game starting: asked, as before */
+static void redial(int phase, int ms)
+{
+    reset("GARY");
+    s_in_room = 1; s_room_gen++; s_phase = phase;
+    s_ready_tail = ms >= 0; s_ms = ms;
+    go_online();
+    frames(10);
+    CHECK_INT(u.sess.in_room, 1);
+}
+static void rejoin_only_when_idle(void)
+{
+    static const om_ongame card[] = { { "Sega Rally Plus", 1, { 2, 2, 1 }, { 0 } } };
+    static const uint32_t ids[] = { 0x12345678u };
+    int k;
+    redial(SB_PH_LOADING, 0);                                      /* loading, the helper's count over */
+    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sc, OM_SC_ROOM);      /* RED: OM_DL_REJOIN, OM_SC_LOBBY */
+    CHECK_INT(g.load.game, 0);
+    s_load = s_load_sticky = 1;
+    frames(100);
+    CHECK_INT(g.load.game, 0x12345678u); CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sc, OM_SC_ROOM);
+    CHECK_INT(u.count, 0);
+    redial(SB_PH_WAITING, 0);                                      /* loaded by some, the host deciding */
+    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sc, OM_SC_ROOM);
+    redial(SB_PH_IDLE, 3000);                                      /* the host's Start counting: its count, the room */
+    CHECK_INT(u.dl, OM_DL_COUNT); CHECK_INT(u.sc, OM_SC_ROOM);
+    redial(SB_PH_LOADING, -1);                                     /* an older helper (no ms): our own count */
+    CHECK_INT(u.dl, OM_DL_COUNT); CHECK_INT(u.sc, OM_SC_ROOM);
+    redial(SB_PH_IDLE, 0);                                         /* nothing starting: asked */
+    CHECK_INT(u.dl, OM_DL_REJOIN); CHECK_INT(u.sc, OM_SC_LOBBY);
+    redial(SB_PH_IDLE, -1);
+    CHECK_INT(u.dl, OM_DL_REJOIN); CHECK_INT(u.sc, OM_SC_LOBBY);
+    redial(SB_PH_PLAYING, 0);                                      /* already in play: asked */
+    CHECK_INT(u.dl, OM_DL_REJOIN); CHECK_INT(u.sc, OM_SC_LOBBY);
+    om_onui_press(&u, OM_PK_RIGHT); om_onui_press(&u, OM_PK_A);     /* "Leave it" still leaves */
+    frames(1);
+    CHECK_INT(s_do[s_dos - 1][0], SB_RO_LEAVE); CHECK_INT(u.sess.in_room, 0);
+    /* the first ROOM answer lost and the LOAD standing (load_without_room): the room, the load, no question */
+    reset("GARY");
+    s_in_room = 1; s_room_gen++; s_phase = SB_PH_LOADING; s_ready_tail = 1; s_ms = 0;
+    s_drop_room = 2;
+    go_online();
+    s_load = s_load_sticky = 1;
+    for (k = 0; k < 600 && !g.load.game; k++) frames(1);
+    CHECK_INT(g.load.game, 0x12345678u); CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sc, OM_SC_ROOM);   /* RED: REJOIN */
+    CHECK_INT(u.sync, 0); CHECK_INT(g.first, 0);
+    /* a Leave that did not get through wins: the starting room held for us is not ours -- no room, no load */
+    in_rudgers_room();
+    s_ready_tail = 1; s_ms = 0;
+    s_silent = 1;
+    press_leave();
+    for (k = 0; k < 2000 && g.st == OM_GS_ONLINE; k++) frames(1);
+    s_silent = 0;
+    s_drop_do = 1000;
+    s_phase = SB_PH_LOADING; s_room_gen++;
+    for (k = 0; k < 2000 && g.st != OM_GS_ONLINE; k++) frames(1);
+    frames(30);
+    CHECK_INT(u.sess.in_room, 0); CHECK_INT(u.sc, OM_SC_LOBBY); CHECK(u.dl != OM_DL_REJOIN);
+    s_load = s_load_sticky = 1;
+    frames(600);
+    CHECK_INT(u.sess.in_room, 0); CHECK_INT(u.sc, OM_SC_LOBBY); CHECK_INT(g.load.game, 0); CHECK_INT(u.count, 0);
+    s_load = s_load_sticky = 0; s_phase = SB_PH_IDLE;
+    /* ... and is no room at all to onui: a New room held through that redial is made (the LEAVE first), as from the
+     * lobby -- not dropped as it is for a room that is starting with us in it */
+    in_rudgers_room();
+    om_onui_set_card(card, 1);
+    om_glue_set_games(&g, ids, 1);
+    s_silent = 1;
+    press_leave();
+    for (k = 0; k < 2000 && u.sess.st != OM_SS_RECONNECTING; k++) frames(1);
+    CHECK_INT(u.sess.st, OM_SS_RECONNECTING);
+    u.sc = OM_SC_LIBRARY;
+    om_onui_host(&u, 0);                                           /* Launch Options' Aether Online, held */
+    s_silent = 0;
+    s_drop_do = 1;                                                 /* the new call's first LEAVE lost as well */
+    s_phase = SB_PH_LOADING; s_room_gen++;
+    frames(200);
+    CHECK_INT(u.sess.st, OM_SS_ONLINE); CHECK(u.dl != OM_DL_REJOIN);
+    CHECK_INT(s_dos, 3); CHECK_INT(s_do[0][0], SB_RO_LEAVE); CHECK_INT(s_do[1][0], SB_RO_CREATE);       /* (and its game) */
+    CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.is_host, 1); CHECK_INT(g.load.game, 0);
+    s_phase = SB_PH_IDLE; s_ready_tail = 0; s_ms = -1;
+}
+
 /* --- the lobby roster gen (SB_CAP_ROSTER, switchboard 02e3bc9) --------------------------------------------- */
 static const uint16_t k_steps[8] = { 50, 120, 250, 500, 1000, 2000, 65534, 50 };
 
@@ -1995,6 +2081,7 @@ int main(void)
     ordinary_traffic();
     load_without_room();
     leaver_and_lost_room();
+    rejoin_only_when_idle();
     roster_held();
     roster_old_helper();
     roster_pages();

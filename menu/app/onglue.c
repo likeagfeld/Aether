@@ -353,7 +353,8 @@ static void our_room(om_glue *g, om_onui *u, const sb_room_t *s, uint32_t frame)
     emit(u, OM_LE_ROOM, 0, 0);
 }
 
-/* our ROOM, read and kept (our_room): 0 unanswered */
+/* our ROOM, read and kept (our_room): 0 unanswered, 1 read, 2 read and its game is starting (the host's Start
+ * counting, or the load begun: loading, or waiting for the host to decide) */
 static int room_read(om_glue *g, om_onui *u, uint32_t frame)
 {
     sb_room_t room;                                        /* read here, only what our_room keeps of it stays */
@@ -361,11 +362,13 @@ static int room_read(om_glue *g, om_onui *u, uint32_t frame)
     g->have |= 2;
     g->room_gen = sbc_room_gen;
     our_room(g, u, &room, frame);
-    return 1;
+    return room.handle && (room.phase == SB_PH_LOADING || room.phase == SB_PH_WAITING ||
+                           (room.has_start_ms && room.start_ms)) ? 2 : 1;
 }
 
-/* the call's first room read is in: onui's held presses go on from it (om_onui_returned) */
-static void first_read(om_glue *g, om_onui *u)
+/* the call's first room read is in: onui's held presses go on from it (om_onui_returned). starting: our room's game
+ * is (a ROOM that says so, or its LOAD standing) -- a redial then asks no "Rejoin?": the room, and on to the load */
+static void first_read(om_glue *g, om_onui *u, int starting)
 {
     if (g->back && u->dl != OM_DL_NONE) om_onui_news(u, g->news, (uint16_t)(g_fps * OM_GLUE_NEWS_S));   /* not lost */
     if (!g->rhandle && u->sess.in_room) {                  /* held on screen through a lost call (F9.b2), and the new
@@ -374,7 +377,7 @@ static void first_read(om_glue *g, om_onui *u)
         u->sess.in_room = 0;
         u->is_host = 0;
     }
-    om_onui_returned(u, g->back, g->news);
+    om_onui_returned(u, g->back ? OM_RET_BACK : starting && u->sess.in_room ? OM_RET_STARTING : 0, g->news);
     g->first = g->back = 0;
     if (g->have & 1) invites(g, u);                        /* the ROOMS held back while first */
 }
@@ -424,7 +427,7 @@ static void poll_reads(om_glue *g, om_onui *u, uint32_t frame)
              * the helper sends no STATE to have it read again. Read now -- never for a room we left ourselves (the
              * helper cannot tell the two apart: our own leave does) */
             if (load.why != OM_GLUE_LOAD_ROOM || g->left == OM_GLUE_LEFT_DUE || !room_read(g, u, frame)) return;
-            if (g->first) first_read(g, u);
+            if (g->first) first_read(g, u, 1);
             if (!u->sess.in_room) return;
         }
         g->load = load;
@@ -446,8 +449,8 @@ static void poll_reads(om_glue *g, om_onui *u, uint32_t frame)
         g->rooms_gen = sbc_rooms_gen;
         if (!g->first) invites(g, u);
     }
-    if (!(g->have & 2) || sbc_room_gen != g->room_gen) room_read(g, u, frame);
-    if (g->first && (g->have & 2)) first_read(g, u);
+    if (!(g->have & 2) || sbc_room_gen != g->room_gen) r = room_read(g, u, frame);
+    if (g->first && (g->have & 2)) first_read(g, u, r == 2);
 }
 
 /* the lobby's reads one try a call (sbc_step): the screen goes on drawing while the helper is silent; a ROOMS or ROOM
