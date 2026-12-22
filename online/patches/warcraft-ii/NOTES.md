@@ -4,7 +4,7 @@ Two consoles, one player each; seat 1 (normally the room's host) is the master a
 Made from the Redump image **WarCraft II - The Dark Saga (USA)** (Track 1 md5 `634edb3622c00b75f55bbcf8d377420e`)
 alone: no classic build is an input, no retail file is written. Disc SBWC2; players see "WarCraft II (Aether)". Match
 id 09B28CF7 (mkonline.py MATCH_IDS; the classic-build discs' 8548D934 and 0B92CDD7 stay in the helper's ROOM_GAME_IDS),
-Track 01 `c084a3b22e8419d7686174ab8fe97a22` with switchboard 9e2f4dcd and hook.bin 4b4690cb.
+Track 01 `3091c7bfba7bf8d4161f5553cd02d5ec` with switchboard 7eef3852 and hook.bin 433e4814.
 
 WarCraft II has no local multiplayer mode (its menu is New Game / Load Game / Enter Password / Options; forcing two
 players ends in Defeat after one tick). It has a compiled-in network mode: the PC game's session layer (8 slots, one

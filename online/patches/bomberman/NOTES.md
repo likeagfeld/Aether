@@ -118,6 +118,12 @@ points in common, all equal; the host's 48 status lines say desyncs 0. hostile_p
 5BF4342C and the older ids stay listed. The same rig on the previous build (LWRAM home, 079733BF): two runs, the same
 results (49 digest points equal, desyncs 0).
 
+v0.19, Track 01 15aeedeea866d723dc69910bbb389bfe, switchboard 7eef3852: v0.18 went back to the menu at every start on two
+real Saturns (its first CD read failed). The hook's sources are the same but for cdboot.h; HOOK.BIN's home moved 0x400
+up for the longer hook_boot. The same rig with Aether's guard and stub planted: both start and play, bundles 0-599 equal
+(c3812f2105099071, as v0.18); with the game IP's LBA poked past the disc's end both report the failed read and call the
+guard.
+
 ## One game on every console
 
 Lockstep gives every console the same pads at the same input step; the game must then do the same with them. The

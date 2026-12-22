@@ -325,7 +325,8 @@ def run_host(script, edits=None):
                 text = text.replace(old, new)
             (tmp / f).write_text(text)
         shutil.copy(str(LSNET), str(tmp / "lsnet.h"))
-        shutil.copy(str(CDBOOT), str(tmp / "cdboot.h"))
+        for f in (CDBOOT, CDBOOT.with_name("cdfail.h")):
+            shutil.copy(str(f), str(tmp / f.name))
         flags = ["-w"] if edits else ["-Wall", "-Wextra", "-Werror"]
         cc = subprocess.run([shutil.which("cc"), "-std=c99", "-O1"] + flags +
                             ["-o", str(tmp / "t"), str(tmp / "host_test.c")], stdout=subprocess.PIPE,
@@ -624,7 +625,7 @@ class Boot(unittest.TestCase):
         lst = (BUILD / "hook.lst").read_text().split("<_hook_boot>:", 1)[1].split("\n\n", 1)[0]
         self.assertIn("6010000", lst)
         self.assertNotIn("2604b708", lst.lower())
-        for s in ("_cdb_read", "_cdb_crc32", "_cdb_cmd", "_cdb_wait", "_tdd_hookfile"):     # what runs before the image
+        for s in ("_cdb_read", "_cdb_crc32", "_cdb_cmd", "_cdb_wait", "_cdf_line", "_tdd_hookfile"):     # what runs before the image
             self.assertTrue(sym["_text2"] <= sym[s] < sym["_text2_end"], s)
         self.assertEqual(sym["_tdd_hookfile"] + 12, sym["_text2_end"])
 

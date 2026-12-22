@@ -27,7 +27,7 @@ _spec.loader.exec_module(sb)
 
 W = 2
 SRC = {"host_test.c": HERE, "ker4_logic.h": HERE, "lsnet.h": REPO / "patches" / "common",
-       "cdboot.h": REPO / "patches" / "common"}
+       "cdboot.h": REPO / "patches" / "common", "cdfail.h": REPO / "patches" / "common"}
 
 
 def h(b):
@@ -575,7 +575,7 @@ class Boot(unittest.TestCase):
         ops = [ln.split("\t")[2].split()[0] for ln in lst.splitlines() if ln.count("\t") >= 2]
         self.assertIn("6004000", lst)
         self.assertNotIn("260170e8", lst.lower())
-        for s in ("_cdb_read", "_cdb_crc32", "_cdb_cmd", "_cdb_wait", "_ker_hookfile"):     # what runs before the image
+        for s in ("_cdb_read", "_cdb_crc32", "_cdb_cmd", "_cdb_wait", "_cdf_line", "_ker_hookfile"):     # what runs before the image
             self.assertTrue(sym["_text2"] <= sym[s] < sym["_text2_end"], s)
         self.assertEqual(sym["_ker_hookfile"] + 12, sym["_text2_end"])
 

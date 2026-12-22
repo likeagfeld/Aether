@@ -773,7 +773,7 @@ class Boot(unittest.TestCase):
         self.assertLessEqual(sym["_lib_end"], 0x002D2600)
         self.assertLessEqual(sym["_image_end"], sym["_hook_end"])
         self.assertLessEqual(sym["_hook_end"], 0x002FF000)
-        for s in ("_cdb_read", "_cdb_crc32", "_cdb_cmd", "_cdb_wait", "_wc2_hookfile"):     # what runs before the image
+        for s in ("_cdb_read", "_cdb_crc32", "_cdb_cmd", "_cdb_wait", "_cdf_line", "_wc2_hookfile"):     # what runs before the image
             self.assertTrue(sym["_text2"] <= sym[s] < sym["_text2_end"], s)
         self.assertEqual(sym["_wc2_hookfile"] + 12, sym["_text2_end"])
         for s in ("_xb_exchange", "_xb_get_info", "_xb_vbl_task", "_xb_init_net"):          # link.c's span

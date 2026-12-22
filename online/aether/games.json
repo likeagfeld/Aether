@@ -313,13 +313,13 @@
     ]
    },
    "target": {
-    "track01_md5": "1ab071f60d4e82ee3aea7316f9a394b4",
+    "track01_md5": "15aeedeea866d723dc69910bbb389bfe",
     "bps": "patches/SBBOMB.bps",
-    "bps_sha256": "cd326497e7755400e34ec62764e12808041ae96e5c0ea92ad23f010448ace8b0"
+    "bps_sha256": "e650c9d62f40bc94d427ec6b3197c455a88dd0d075affe696a20b0f569c6ea4c"
    },
    "hardware": "untested",
-   "version": "v0.18",
-   "changes": "Saturn Bomberman now runs entirely on Aether's own code: the disc's old network files are left untouched and never loaded. A button pressed while waiting for the other players now reaches them on time."
+   "version": "v0.19",
+   "changes": "Saturn Bomberman now runs entirely on Aether's own code: the disc's old network files are left untouched and never loaded. A button pressed while waiting for the other players now reaches them on time. A launch waits for the CD drive's answer."
   },
   {
    "disc": "SBBR",
@@ -350,13 +350,13 @@
     ]
    },
    "target": {
-    "track01_md5": "db4617140bc4ac6b8cc888de998d2497",
+    "track01_md5": "b23602cf6e5a00b31e301a4ad7f35bb4",
     "bps": "patches/SBBR.bps",
-    "bps_sha256": "43b8b35ae757e8dcad0a1fe4a7f9e2c19d425db626b0a08b5fe1093c830a46cd"
+    "bps_sha256": "cf080a6b5c3c9d4c9a7c0bbdb5787cd54d86b28d42baa4a6ea1fe8885eb139a5"
    },
    "hardware": "untested",
-   "version": "v0.6",
-   "changes": "Rebuilt on Aether's own boot chain, with v0.5's fixes: P2 can work a console and a door switch alone, no intro movie before the title in a session, the desync in Mission 4's last round, and online play keeps its own save."
+   "version": "v0.7",
+   "changes": "Rebuilt on Aether's own boot chain, with v0.5's fixes: P2 can work a console and a door switch alone, no intro movie before the title in a session, the desync in Mission 4's last round, and online play keeps its own save. A launch waits for the CD drive's answer."
   },
   {
    "disc": "SBCHO",
@@ -1474,13 +1474,13 @@
     ]
    },
    "target": {
-    "track01_md5": "2662732c39d3fb942cb3a5294bf03fb6",
+    "track01_md5": "2aaf12c702e989572293f0a08add507f",
     "bps": "patches/SBGAREG.bps",
-    "bps_sha256": "2a86b7b9974a9a1fff33cf23043d955c39ff5519394691b9d8353c66d9796f3e"
+    "bps_sha256": "38dd34ea264221a9b511d13989229aadffe8382a854fa419bfadd819b5c97854"
    },
    "hardware": "untested",
-   "version": "v0.9",
-   "changes": "Rebuilt on Aether's own boot chain."
+   "version": "v0.10",
+   "changes": "Rebuilt on Aether's own boot chain. A launch waits for the CD drive's answer."
   },
   {
    "disc": "SBGFORCE",
@@ -2721,13 +2721,13 @@
     ]
    },
    "target": {
-    "track01_md5": "5cf0a7ce4a45a6f1072cbce175da70f4",
+    "track01_md5": "73f84b7d6334be96d6f799b57b266628",
     "bps": "patches/SBRSG.bps",
-    "bps_sha256": "b69924ab87d1cbef1956fdab125d27a147d1f14cdc7af965ae0865ade7ae6ff1"
+    "bps_sha256": "2c9d330ca68af7f4acc9da249db719a447a55f340a48b4181ea2d068f4e08def"
    },
    "hardware": "untested",
-   "version": "v0.11",
-   "changes": "Rebuilt on Aether's own boot chain."
+   "version": "v0.12",
+   "changes": "Rebuilt on Aether's own boot chain. A launch waits for the CD drive's answer."
   },
   {
    "disc": "SBSFA",
@@ -3768,13 +3768,13 @@
     ]
    },
    "target": {
-    "track01_md5": "c084a3b22e8419d7686174ab8fe97a22",
+    "track01_md5": "3091c7bfba7bf8d4161f5553cd02d5ec",
     "bps": "patches/SBWC2.bps",
-    "bps_sha256": "2906a5c582f85dd77463586d8bf7c649732fb435b6024a237f0d67235a4f0a66"
+    "bps_sha256": "9c505de081333d007c7b725beffa130e51edafa0d74bc922141a3e6226d7b672"
    },
    "hardware": "untested",
-   "version": "v0.8",
-   "changes": "Made from the retail disc alone: the game's own network mode on LikeAGFeld's glue, no classic build, no retail file written"
+   "version": "v0.9",
+   "changes": "Made from the retail disc alone: the game's own network mode on LikeAGFeld's glue, no classic build, no retail file written. A launch waits for the CD drive's answer."
   },
   {
    "disc": "SBWH4",
