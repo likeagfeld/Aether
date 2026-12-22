@@ -714,6 +714,11 @@ def _helper_addr(addr):
     return 0 < addr[1] < 65536 and not (ip.is_multicast or ip.is_unspecified or ip.is_reserved)
 
 
+def _port(v):
+    """A UDP port as a state file has it, or 0 (none, or no port)."""
+    return v if type(v) is int and 0 < v < 65536 else 0
+
+
 def _private(ip):
     try:
         return ipaddress.ip_address(ip).is_private
@@ -1124,7 +1129,8 @@ class Links:
                     continue            # a version 3 entry: no token, so it can never link again
                 self.recent[bytes.fromhex(k)] = {"addr": (str(v["addr"][0]), int(v["addr"][1])),
                                                  "name": str(v.get("name", "")), "seen": float(v["seen"]),
-                                                 "token": token, "played": bool(v.get("played"))}
+                                                 "token": token, "played": bool(v.get("played")),
+                                                 "ext_port": _port(v.get("ext_port"))}
             log.info("identity %s from %s; %d recent peers", hid.hex(), self.state_file, len(self.recent))
             if d.get("house") in list(HOUSE_MODES):
                 self.house, self.house_ip = d["house"], d.get("house_ip")
@@ -1145,13 +1151,14 @@ class Links:
         for p in self.peers.values() if hasattr(self, "peers") else ():
             if p.state == "linked":
                 self.recent[p.hid] = {"addr": p.addr, "name": p.name, "seen": now, "token": p.token,
-                                      "played": p.played}
+                                      "played": p.played, "ext_port": p.ext_port}
         keep = sorted(self.recent.items(), key=lambda kv: -kv[1]["seen"])[:RECENT_MAX]
         self.recent = dict(keep)
         if not self.state_file:
             return
         d = {"id": self.hid.hex(), "peers": {k.hex(): {"addr": list(v["addr"]), "name": v["name"], "seen": v["seen"],
-                                                       "token": v["token"].hex(), "played": v["played"]}
+                                                       "token": v["token"].hex(), "played": v["played"],
+                                                       "ext_port": v.get("ext_port", 0)}
                                              for k, v in self.recent.items()}}
         if in_room is None:
             in_room = getattr(self, "rooms", None) is not None and self.rooms.room() is not None
@@ -2892,12 +2899,16 @@ class Links:
         if self.full():
             return
         held = {p.addr: p for p in self.peers.values() if p.state == "linked"}
+        taken = set(held) | {(a[0], p.ext_port) for a, p in held.items()}
         for hid, r in list(self.recent.items()):
             p = self.peers.get(hid)
             if (p is not None and p.state == "linked") or not self._is_recent(hid):
                 continue
             addr = p.addr if p is not None else r["addr"]
-            if addr in held:
+            real = (addr[0], p.ext_port if p is not None else r.get("ext_port", 0))
+            if not real[1] or real == addr or real in taken or _private(addr[0]):
+                real = None             # else its forwarded port: its router may have dropped the one it rewrote to
+            if addr in held and real is None:
                 log.info("recent peer %s forgotten: %s holds its address %s:%d now", hid.hex()[:8],
                          held[addr].label(), addr[0], addr[1])
                 self._forget_recent(hid)
@@ -2911,7 +2922,13 @@ class Links:
             h = self.hs.get(hid)
             if h is None or h.key != r["token"]:
                 h = self.hs[hid] = Handshake(r["token"])
-            self._hello(addr, h.n, key=h.key)
+            if addr not in held:
+                self._hello(addr, h.n, key=h.key)
+            if real:
+                self._hello(real, h.n, key=h.key)
+                if self._log_once(("relink", hid), now, INTRO_LOG_S):
+                    log.info("recent peer %s at %s:%d is called at %s:%d too (its forwarded port)",
+                             hid.hex()[:8], addr[0], addr[1], real[0], real[1])
 
     def _deregister(self, room, ip):
         try:

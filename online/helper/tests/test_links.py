@@ -1403,6 +1403,16 @@ class Hairpin:
             to, data, src = self.q.pop(0)
             to._datagram(data, src)
 
+    def restart(self, old, new, port=None):
+        """new takes old's place: its forwarded port stays; port: its rewritten one was dropped, and is now this."""
+        new.ext, new.lan_addr = old.ext, old.lan_addr
+        src = self.src.pop(old)
+        if port is not None and src != old.ext:
+            del self.at[src[1]]
+            src = (self.pub, port)
+        self.src[new], self.at[new.ext[1]], self.at[src[1]] = src, new, new
+        new._sendto = lambda data, addr: self.send(new, data, addr)
+
 
 class PortRewrite(Security):
     """A router that rewrites the source port on the way: a first HELLO takes a pending candidate when its IP is
@@ -1420,8 +1430,8 @@ class PortRewrite(Security):
                 l.tick()
                 net.drain()
 
-    def hairpin_pair(self, rewrite):
-        a, b = self.make("ALICE"), self.make("BOB")
+    def hairpin_pair(self, rewrite, make=None):
+        a, b = (make or self.make)("ALICE"), (make or self.make)("BOB")
         net = Hairpin(self.PUB, (a, b), rewrite=[(a, b)[i] for i in rewrite])
         self.finding(a)
         self.finding(b)
@@ -1611,6 +1621,114 @@ class PortRewrite(Security):
         p.state = "gone"                                                   # its claim ends with its link
         b.start_find(None, sb.ROLE_DIRECT, (self.IP, 40001))
         self.assertEqual([c.addr for c in b.cands], [(self.IP, 40001)])
+
+    def saved_pair(self, rewrite):
+        return self.hairpin_pair(rewrite, make=lambda name: self.make_s(name, name))
+
+    def restart_both(self, net, *ls, ports=(None, None)):
+        """Both helpers killed and started again from their state files; ports: their new rewritten ones."""
+        out = []
+        for l, port in zip(ls, ports):
+            l.close()
+            self.all.remove(l)
+            out.append(self.make_s(l.local["name"], l.local["name"]))
+            net.restart(l, out[-1], port)
+        return out
+
+    def test_a_restart_relinks_while_the_rewritten_ports_last(self):
+        a, b, net = self.saved_pair(rewrite=(0, 1))
+        a, b = self.restart_both(net, a, b)
+        self.run_hairpin(net)
+        self.assertTrue(self.linked_to(a, b) and self.linked_to(b, a))
+
+    def test_a_restart_relinks_when_one_rewritten_port_is_gone(self):
+        a, b, net = self.saved_pair(rewrite=(0,))
+        a, b = self.restart_both(net, a, b, ports=(1300, None))
+        self.run_hairpin(net)
+        self.assertTrue(self.linked_to(a, b) and self.linked_to(b, a))
+
+    def test_a_restart_relinks_when_both_rewritten_ports_are_gone(self):
+        a, b, net = self.saved_pair(rewrite=(0, 1))
+        a, b = self.restart_both(net, a, b, ports=(1300, 1301))
+        self.run_hairpin(net, sb.RELINK_FAST_FOR + 2 * sb.RELINK_SLOW_S)
+        self.assertTrue(self.linked_to(a, b) and self.linked_to(b, a))
+
+    def recent(self, a, addr, ext_port):
+        hid = os.urandom(8)
+        a.recent[hid] = {"addr": addr, "name": "R", "seen": a.wall(), "token": os.urandom(sb.TOKEN_LEN),
+                         "played": True, "ext_port": ext_port}
+        return hid
+
+    def called(self, a):
+        """The addresses one round of relinks says HELLO to."""
+        sent = []
+        a._sendto = lambda data, addr: sent.append(addr)
+        a.relink_next.clear()
+        a._relink(self.clock())
+        return sent
+
+    def test_a_recent_peer_is_called_at_both_its_ports(self):
+        a = self.make("ALICE")
+        self.recent(a, (self.IP, 1266), 40001)
+        lines = self.logged(lambda: self.assertEqual(self.called(a), [(self.IP, 1266), (self.IP, 40001)]))
+        self.assertTrue(any("%s:40001 too" % self.IP in m for m in lines), lines)
+        self.assertEqual(self.logged(lambda: self.called(a)), [])          # said once
+        for addr, port in (((self.IP, 1266), 1266), ((self.IP, 1266), 0), (("192.168.1.5", 20011), 40001)):
+            a.recent.clear()
+            self.recent(a, addr, port)
+            self.assertEqual(self.called(a), [addr])
+
+    def test_a_lost_peer_is_called_at_both_its_ports(self):
+        a, b, net = self.hairpin_pair(rewrite=(0,))
+        b.peers[a.hid].state = "lost"
+        self.assertEqual(self.called(b), [net.src[a], a.ext])
+
+    def test_a_recent_peers_port_that_a_linked_player_has_is_not_called(self):
+        a, b, net = self.hairpin_pair(rewrite=(0,))                        # b has a at :1266, forwarded :20011
+        hid = self.recent(b, (self.PUB, 1290), 1266)                       # a false port: where the linked one is
+        self.assertEqual(self.called(b), [(self.PUB, 1290)])
+        b.recent[hid]["ext_port"] = a.ext[1]                               # its forwarded one
+        self.assertEqual(self.called(b), [(self.PUB, 1290)])
+        self.assertIn(hid, b.recent)
+        b.recent[hid].update(addr=(self.PUB, 1266), ext_port=40009)        # its old mapping is another's now
+        self.assertEqual(self.called(b), [(self.PUB, 40009)])
+        b.recent[hid]["ext_port"] = 0
+        self.assertEqual(self.called(b), [])
+        self.assertNotIn(hid, b.recent)
+
+    def test_a_false_port_in_recent_reaches_only_a_helper_that_refuses_it(self):
+        """The most it gains: a stranger's helper on its own IP strikes ours. A find between the two still links."""
+        a, b = self.make("ALICE"), self.make("BOB")
+        net = Hairpin(self.PUB, (a, b))
+        self.recent(a, (self.PUB, 1290), b.ext[1])
+        self.run_hairpin(net, 20.0)
+        self.assertEqual((a.peers, b.peers), ({}, {}))
+        self.assertTrue(b._blocked(a.ext, self.clock()))
+        for x, y in ((a, b), (b, a)):
+            self.finding(x)
+            x._add_candidate(y.ext)
+        self.run_hairpin(net)
+        self.assertTrue(self.linked_to(a, b) and self.linked_to(b, a))
+
+    def test_the_state_file_keeps_the_forwarded_port_and_older_files_load(self):
+        a, b, net = self.saved_pair(rewrite=(0, 1))
+        with open(b.state_file) as f:
+            d = json.load(f)
+        v = d["peers"][a.hid.hex()]
+        self.assertEqual((v["addr"], v["ext_port"]), (list(net.src[a]), a.ext[1]))      # addr: what older helpers read
+        for port, want in ((a.ext[1], a.ext[1]), (None, 0), ("x", 0), (-1, 0), (70000, 0), (True, 0), ([1], 0)):
+            v["ext_port"] = port
+            if port is None:
+                del v["ext_port"]                                          # written by an older helper
+            with open(b.state_file, "w") as f:
+                json.dump(d, f)
+            c = self.make_s("BOB", "BOB")
+            r = c.recent[a.hid]
+            self.assertEqual((c.hid, r["addr"], r["token"], r["ext_port"]),
+                             (b.hid, net.src[a], b.peers[a.hid].token, want), port)
+            c._save_state()                                                # and it stays through a save
+            with open(b.state_file) as f:
+                self.assertEqual(json.load(f)["peers"][a.hid.hex()]["ext_port"], want)
 
     def test_a_household_link_logs_its_path(self):
         got = []
