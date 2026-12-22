@@ -467,6 +467,8 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
 {
     om_lact a = u->act;
     const char *b_name = (a.kind == OM_LA_MOVE || a.kind == OM_LA_KICK) && a.b < u->room.n ? u->room.m[a.b].name : 0;
+    int in = -1;                                           /* a room asked for (onui shows it at once): 1 the helper
+                                                            * took it, 0 it did not (refused, or no answer) */
     memset(&u->act, 0, sizeof u->act);
     if (a.kind == OM_LA_CONNECT) {
         if (g->st != OM_GS_OFF) hang_up(g);
@@ -482,9 +484,10 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
     }
     if (g->st < OM_GS_NAME) return;
     if (g->left == OM_GLUE_LEFT_DUE && (a.kind == OM_LA_CREATE || a.kind == OM_LA_JOIN || a.kind == OM_LA_ASKJOIN ||
-                                        a.kind == OM_LA_INVITE || (a.kind == OM_LA_ANSWER && a.b)) && !leave_again(g, frame))
-        g->left = 1;                                       /* a new room asked for: the old one's LEAVE first, and the
-                                                            * helper's ROOM is ours again whatever became of it */
+                                        a.kind == OM_LA_INVITE || (a.kind == OM_LA_ANSWER && a.b)))
+        leave_again(g, frame);                             /* a new room asked for: the old one's LEAVE first. Still
+                                                            * unanswered: owed on, unless the helper takes the new room
+                                                            * (below) -- it leaves the old one for it */
     sbc_error = 0;
     switch (a.kind) {
     case OM_LA_NAME:
@@ -497,7 +500,7 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
             g->first = g->back = u->sync = 0;
             if (g->have & 1) invites(g, u);
         }
-        if (sbc_room_do(SB_RO_CREATE, a.a, 0) >= 0) {
+        if ((in = sbc_room_do(SB_RO_CREATE, a.a, 0) >= 0) != 0) {
             if (g->ids && a.b < g->n_ids) sbc_room_do(SB_RO_GAME, 0, g->ids[a.b]);   /* none: the host picks it */
             if (u->inv_after) { a.b = (uint8_t)(u->inv_after - 1u); a.kind = OM_LA_INVITE; }   /* B6: then the invite */
         }
@@ -514,17 +517,21 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
         for (i = 0; i < g->rooms.n; i++)
             if (g->rooms.room[i].host == (uint8_t)a.b || (g->rooms.room[i].n_idx && g->rooms.room[i].idx[0] == (uint8_t)a.b))
                 break;
-        if (i < g->rooms.n) sbc_room_do(SB_RO_JOIN, g->rooms.room[i].handle, 0);
+        if (i < g->rooms.n) in = sbc_room_do(SB_RO_JOIN, g->rooms.room[i].handle, 0) >= 0;
         else emit(u, OM_LE_LEFT, SB_E_NO_ROOM, 0);
         break;
     }
-    case OM_LA_ANSWER: sbc_room_do(SB_RO_ANSWER, g->inv_handle, a.b); break;
+    case OM_LA_ANSWER: {
+        int rc = sbc_room_do(SB_RO_ANSWER, g->inv_handle, a.b);
+        if (a.b) in = rc >= 0;                             /* a yes: the inviting room */
+        break;
+    }
     case OM_LA_LEAVE:                                      /* a start counting: not ours now */
         g->left = sbc_room_do(SB_RO_LEAVE, 0, 0) < 0 && sbc_error >= SB_E_NO_ANSWER ? OM_GLUE_LEFT_DUE : 1;
         count_off(g, u);
         g->left_at = frame;
         break;
-    case OM_LA_JOIN: sbc_room_do(SB_RO_JOIN, a.a, a.b ? 1u : 0u); break;
+    case OM_LA_JOIN: in = sbc_room_do(SB_RO_JOIN, a.a, a.b ? 1u : 0u) >= 0; break;
     case OM_LA_SEAT: sbc_room_do(SB_RO_SEAT, a.a, 0); break;   /* b's low byte: the peer, 0 = this Saturn */
     case OM_LA_MOVE:                                       /* the host's: member b to seat a (none: watching) */
     case OM_LA_KICK: {
@@ -568,9 +575,14 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
     case OM_LA_UNWAIT: sbc_room_wait(false); break;
     default: return;
     }
-    if (sbc_error > 0 && sbc_error < SB_E_NO_ANSWER) {    /* the helper refused it: said, and the room read again
-                                                            * (a Start shown at once comes back) -- audit B3 */
-        emit(u, OM_LE_REFUSED, (uint8_t)sbc_error, 0);
+    if (in > 0 && g->left == OM_GLUE_LEFT_DUE) { g->left = 1; g->left_at = frame; }
+    if (!in && (!g->rhandle || g->left == OM_GLUE_LEFT_DUE)) emit(u, OM_LE_LEFT, 0, 0);   /* not in the room onui showed: the lobby (a room
+                                                            * we do hold: the read below shows it again) */
+    if (sbc_error > 0 && (sbc_error < SB_E_NO_ANSWER || !in)) {   /* the helper refused it: said, and the room read
+                                                            * again (a Start shown at once comes back) -- audit B3.
+                                                            * A room asked for and no answer: said too, and the read
+                                                            * tells what the helper made of it */
+        emit(u, OM_LE_REFUSED, sbc_error < SB_E_NO_ANSWER ? (uint8_t)sbc_error : 0, 0);
         g->have &= (uint8_t)~2u;
     }
     g->next_poll = frame;
