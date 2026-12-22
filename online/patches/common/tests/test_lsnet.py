@@ -27,15 +27,16 @@ class Hook:
     """One host build of lsnet.h; run() feeds it commands (see lsnet_host.c)."""
     _exe = {}
 
-    def __init__(self, tmp, seats_max, width, drop=False, safe=False, read2=False, probe=False):
-        key = (tmp, seats_max, width, int(drop), int(safe), int(read2), int(probe))
+    def __init__(self, tmp, seats_max, width, drop=False, safe=False, read2=False, probe=False, gone=0):
+        key = (tmp, seats_max, width, int(drop), int(safe), int(read2), int(probe), gone)
         if key not in Hook._exe:
-            exe = os.path.join(tmp, "lsnet-%d-%d-%d-%d-%d-%d" % key[1:])
+            exe = os.path.join(tmp, "lsnet-%d-%d-%d-%d-%d-%d-%d" % key[1:])
             subprocess.check_call([shutil.which("cc"), "-std=c99", "-Wall", "-Wextra", "-Werror",
                                    "-DLS_SEATS=%d" % seats_max, "-DLS_PADW=%d" % width, "-o", exe] +
                                   ["-DLS_SENDS_SYNC"] * (width in (1, 4)) + ["-DLS_DROP_RESETS"] * drop +
                                   ["-DLS_PARTS", "-DLS_FREEZE"] * safe + ["-DLS_READ2"] * read2 +
                                   ["-DLS_LAG_PROBE", "-DLS_EARLY_WAIT", "-DLS_PARTS"] * probe +
+                                  ["-DLS_LSR_GONE=%d" % gone] * (gone > 0) +
                                   [os.path.join(HERE, "lsnet_host.c")])
             Hook._exe[key] = exe
         self.exe, self.width = Hook._exe[key], width
@@ -295,6 +296,30 @@ class Transport(unittest.TestCase):
                 self.assertEqual((st["resets"], st["seats"]), (resets, 0))
                 _, _, st = self.hook(10, 1, drop).run(10, [first, "dcd 0", "wait"])
                 self.assertEqual((st["resets"], st["seats"]), (0, 10))
+
+    def test_a_uart_that_reads_ff_never_hangs_a_read_and_ends_a_wait_as_a_lost_call(self):
+        """LS_LSR_GONE 8: every register reads 0xFF from now on (no modem answers). Arming, a step and a packet up
+        return, and a wait ends the session; with LS_DROP_RESETS it resets the console."""
+        for drop, resets in ((False, 0), (True, 1)):
+            with self.subTest(drop=drop):
+                h = Hook(self.tmp, 10, 1, drop, gone=8)
+                _, _, st = h.run(10, ["lsr ff 0", "arm", "read", "up 0 0", "wait"])
+                self.assertEqual((st["resets"], st["seats"]), (resets, 0))
+
+    def test_a_few_lsr_reads_of_ff_cost_nothing(self):
+        """7 in a row, then the modem answers: the bundle is taken, every seat kept; 7, one good read, 7: the same."""
+        first = sb.ls_down(0, bytes(10), bytes(10), 1).hex()
+        h = Hook(self.tmp, 10, 1, gone=8)
+        for cmds in (["lsr ff 7", "rx " + first, "wait"],
+                     ["lsr ff 7 4", "dcdseq 1111 " + first, "wait"]):      # inside the wait, 4 times 7
+            with self.subTest(cmds=len(cmds)):
+                rows, _, st = h.run(10, cmds + ["take"])
+                self.assertEqual((len(rows), st["resets"], st["seats"], st["rx_bad"]), (1, 0, 10, 0))
+
+    def test_an_overrun_that_never_clears_ends_its_drain(self):
+        """LSR stuck at 0x63 (data and overrun, never 0xFF): one read and an arm return; the overruns are counted."""
+        _, _, st = Hook(self.tmp, 10, 1, gone=8).run(10, ["lsr 63 0", "arm", "read"])
+        self.assertEqual((st["rx_bad"], st["seats"]), (1, 10))
 
     def test_with_ls_drop_resets_the_carrier_must_read_low_twice_in_a_row_before_the_reset(self):
         """A carrier low on one read, then the bundle: Bomberman's build plays on (no reset, every seat kept), also

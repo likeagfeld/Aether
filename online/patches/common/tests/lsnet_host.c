@@ -16,6 +16,9 @@
  *   r2 HEX         (-DLS_READ2) those bytes in the FIFO, then ls_read2(): the second read in a field
  *   busy HEX       (-DLS_READ2) those bytes in the FIFO, then ls_read2() as if it interrupted the main context's ls_rx
  *   read           ls_rx() with nothing new in the FIFO
+ *   lsr HEX N [K]  the next N UART reads of LSR give HEX (N 0: every one from now on); with FF, MSR and RBR read FF too;
+ *                  K: only from the K-th read after this, then again after one good read, 4 times
+ *   arm            ls_arm()
  *   mark N         prints "M N" (where a field ends, among the bundles)
  *   probe HEX      (-DLS_LAG_PROBE) the hook's watched value from now on
  *   hold N         (-DLS_FREEZE) ls_hold() until its N-th ask; prints "H asks waiting io run rx_next" (waiting: the
@@ -37,10 +40,39 @@ static int ntx;
 static void hex_in(const char *h);
 static int waiting_now(void);
 static int in_wait, io;
+static int stuck_lsr = -1, stuck_n, stuck_k, stuck_len, stuck_reps;
+
+/* The planted LSR for this read, or -1; a read of another register does not use one up. */
+static int planted(int r)
+{
+    int v = stuck_lsr;
+
+    if (v < 0 || (r != 20 && v != 0xFF))
+        return -1;
+    if (stuck_k) {
+        stuck_k -= r == 20;
+        return -1;
+    }
+    if (r == 20 && stuck_n && !--stuck_n) {
+        stuck_n = stuck_len;
+        stuck_k = 1;
+        if (!stuck_reps--)
+            stuck_lsr = -1;
+    }
+    return v;
+}
 
 static unsigned char ls_rd(int r)
 {
+    int v = planted(r);
+
     io++;
+    if (io > 50000000) {
+        printf("HUNG\n");
+        exit(3);
+    }
+    if (v >= 0)
+        return (unsigned char)v;
     if (r == 20) {
         r = overrun;
         overrun = 0;
@@ -233,6 +265,16 @@ int main(void)
         } else if (!strncmp(line, "tx", 2)) {
             ls_tx();
 #endif
+        } else if (sscanf(line, "lsr %x %u", &a, &b) == 2) {
+            stuck_lsr = (int)a;
+            stuck_n = stuck_len = (int)b;
+            stuck_k = stuck_reps = 0;
+            if (sscanf(line, "lsr %*x %*u %u", &c) == 1) {
+                stuck_k = (int)c;
+                stuck_reps = 3;
+            }
+        } else if (!strncmp(line, "arm", 3)) {
+            ls_arm();
         } else if (sscanf(line, "dcd %u", &a) == 1) {
             dcd = (int)a;
         } else if (!strncmp(line, "wait", 4)) {

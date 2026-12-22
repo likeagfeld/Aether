@@ -75,6 +75,7 @@
 
 #define LS_SEATS 2
 #define LS_PADW  4
+#define LS_LSR_GONE 8               /* a UART that reads 0xFF this often in a row: the call is lost */
 #define LS_FREEZE                   /* hook_vbl asks whether the main loop is in ls_wait */
 #define LS_SENDS_SYNC               /* a console whose movie is over steps on with LS_PAD_SYNC until every seat's is */
 /* The Lite path's reboot: the game runs at the 352 clock (NOTES.md, Gate 1), so the 320 clock first, as Aether's

@@ -2703,3 +2703,11 @@ Not covered: a hang with interrupts masked or in the BIOS's exception loop (no v
 
 Room: G's camera images are their own array in the home's bss, the rest of G and three small functions (.hcode, copied
 at boot) sit above the pool cap, in what .hbss leaves. The cap is unchanged. Release home 624 -> 544 B free.
+
+### A modem that reads 0xFF (LS_LSR_GONE)
+
+ls_lsr and ls_arm emptied the FIFO with no bound: a UART whose every register reads 0xFF (nothing answers on the
+cartridge bus) held the main loop there for good. Measured with this release hook on a rig with a 16550: every step
+stops at once, no STALL goes up, the combo does nothing. Now a drain ends after 64 reads, an LSR of 0xFF is no data, and
+8 of them in a row are a lost call: the game goes on offline, as after a dropped carrier (rig, from run 1300 on).
+Opt-in in lsnet.h; the other games' release hooks keep their bytes (all 21 built both ways). Home 544 -> 520 B free.

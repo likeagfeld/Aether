@@ -111,7 +111,19 @@ static struct {
     unsigned char rxing;            /* the main context is in ls_rx: ls_read2() leaves the FIFO to it */
     unsigned char r2;               /* a second read has run (or the hook reads more often): LS_CAP_READ2 */
 #endif
+#ifdef LS_LSR_GONE
+    unsigned char gone;             /* LSR reads of 0xFF in a row (stops at LS_LSR_GONE) */
+#endif
 } S LS_S_ATTR;
+
+/* LS_LSR_GONE n: a UART that reads 0xFF (no modem answers) never hangs a read loop, and n such LSR reads in a row are
+   a lost call, as the carrier's loss is. */
+#ifdef LS_LSR_GONE
+#define LS_GONE() (S.gone == LS_LSR_GONE)
+#define LS_DRAIN 64                 /* reads per drain: the FIFO holds 16 */
+#else
+#define LS_GONE() 0
+#endif
 
 #if LS_PADW != LS_TRANSPORT
 LS_FN unsigned long ls_hash(void);
@@ -460,18 +472,37 @@ out:
 }
 
 /* LSR. An overrun lost bytes after those the FIFO holds: they go too, and the parser resyncs after the gap. */
+#ifdef LS_LSR_GONE
+LS_FN void ls_drain(void)
+{
+    unsigned char n = LS_DRAIN;
+
+    while ((ls_rd(LS_LSR) & 1) && n--)
+        (void)ls_rd(LS_RBR);
+}
+#else                               /* a macro: the hooks without LS_LSR_GONE keep their bytes */
+#define ls_drain() while (ls_rd(LS_LSR) & 1) (void)ls_rd(LS_RBR)
+#endif
+
 LS_FN unsigned char __attribute__((noinline)) ls_lsr(void)
 {
     unsigned char s = ls_rd(LS_LSR);
 
+#ifdef LS_LSR_GONE
+    if (s == 0xFF) {
+        if (!LS_GONE())
+            S.gone++;
+        return 0;
+    }
+    S.gone = 0;
+#endif
     if (s & 2) {
         S.aux[LS_RX_BAD]++;
 #if LS_PADW == LS_TRANSPORT
         S.ovr++;
 #endif
         S.st = LS_IDLE;
-        while (ls_rd(LS_LSR) & 1)
-            (void)ls_rd(LS_RBR);
+        ls_drain();
         s &= ~1;
     }
     return s;
@@ -760,7 +791,7 @@ LS_FN void ls_wait(void)
             return;
         }
 #ifdef LS_DROP_RESETS
-        if (ls_rd(LS_MSR) & 0x80) {
+        if (!LS_GONE() && (ls_rd(LS_MSR) & 0x80)) {
             low = 0;
         } else if (++low == 2) {            /* low on two reads in a row: a one-read glitch is not a lost call */
             ls_sysres();
@@ -769,7 +800,7 @@ LS_FN void ls_wait(void)
             return;
         }
 #else
-        if (!(ls_rd(LS_MSR) & 0x80)) {
+        if (LS_GONE() || !(ls_rd(LS_MSR) & 0x80)) {
             S.seats = 0;
             LS_WAIT_OUT();
             return;
@@ -799,8 +830,7 @@ LS_FN void ls_next(void)
 /* Lockstep starts: bytes from before it are dropped. */
 LS_FN void ls_arm(void)
 {
-    while (ls_rd(LS_LSR) & 1)
-        (void)ls_rd(LS_RBR);
+    ls_drain();
     S.up_run = ~0UL;
     S.lo = LS_NONE;
     S.armed = 1;
