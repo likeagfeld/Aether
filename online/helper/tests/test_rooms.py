@@ -1196,6 +1196,7 @@ class Saturn(Rooms):
         ha._partner_pick = lambda g, what="": launched.append(("A", g, what))
         a.rooms.on_start = lambda g: ha._partner_pick(g, "the room's start")
         cb["caps"] = hb.saturn_caps = 0x5F | sb.CAP_LOADS_DISCS | sb.CAP_ROOMS     # B is a Satiator menu
+        self.assertEqual(sb.Decoder().feed(hb.handle(cb, sb.T_POLL, 6, b"\0\0"))[0][0], sb.T_STATE)
         a.rooms.create()
         a.rooms.set_game(DH)
         self.advance(2.5)
@@ -1221,6 +1222,7 @@ class SlowCallBack(Rooms):
         h.call = h.new_call()
         hello = bytes([5]) + struct.pack(">II", 0x5F | sb.CAP_LOADS_DISCS | sb.CAP_ROOMS, 0) + b"\x0dSATIATOR MENU"
         self.assertEqual(sb.Decoder().feed(h.handle(h.call, sb.T_HELLO, 1, hello))[0][0], sb.T_WELCOME)
+        self.assertEqual(sb.Decoder().feed(h.handle(h.call, sb.T_POLL, 1, b"\0\0"))[0][0], sb.T_STATE)
         return h
 
     def run_for(self, h, secs, dt=0.5):
@@ -1312,6 +1314,110 @@ class SlowCallBack(Rooms):
         self.run_for(ha, 15)
         self.assertEqual((a.lobby_state(), a.rooms.room(), a.loading), (sb.LB_GONE_LEFT, None, False))
         self.until(lambda: b.rooms.room() is None or b.rooms.room().host == b.hid, 15, "B's room goes on without A")
+
+    # a menu that has just booted knows no room, and takes a room's LOAD only while it knows one (menu/app/onglue.c)
+
+    def menu_calls(self, h, kept=False):
+        """h's Saturn is reset and its menu calls in: a new call (kept: the line stayed up), HELLO, and what the menu
+        knows of its room."""
+        if not kept:
+            h.call_ended(h.call)
+            h.call = h.new_call()
+        hello = bytes([5]) + struct.pack(">II", 0x5F | sb.CAP_LOADS_DISCS | sb.CAP_ROOMS, 0) + b"\x06AETHER"
+        self.assertEqual(sb.Decoder().feed(h.handle(h.call, sb.T_HELLO, 1, hello))[0][0], sb.T_WELCOME)
+        return {"gen": None, "in_room": False, "got": []}
+
+    def menu_polls(self, h, m, n, lose_room=0):
+        """n POLLs answered as onglue.c's poll_reads takes them: the game it loads, or None. m["got"]: each answer.
+        lose_room: this many ROOM answers do not arrive."""
+        for _ in range(n):
+            self.step(1.5)
+            t, _, body = sb.Decoder().feed(h.handle(h.call, sb.T_POLL, 2, b"\0\0"))[0]
+            m["got"].append(t)
+            if t == sb.T_LOAD:
+                if m["in_room"]:
+                    return struct.unpack(">I", body[:4])[0]
+                continue
+            self.assertEqual(t, sb.T_STATE)
+            gen = h.links.rooms.gens()[1]
+            if gen != m["gen"]:
+                t, _, body = sb.Decoder().feed(h.handle(h.call, sb.T_ROOM_Q, 3, b"\0"))[0]
+                self.assertEqual(t, sb.T_ROOM)
+                if lose_room:
+                    lose_room -= 1
+                    continue
+                m["gen"], m["in_room"] = gen, body[1] != 0
+        return None
+
+    def room_starting(self):
+        a, b = self.group("A", "B")
+        ha = self.satiator(a)
+        a.rooms.create()
+        a.rooms.set_game(DH)
+        self.advance(2.5)
+        b.rooms.join(self.room_of(b, a).rid)
+        self.until(lambda: len(a.rooms.room().members) == 2, 5, "joined")
+        self.assertEqual(a.rooms.start()[0], 0)
+        self.advance(1.0)
+        return a, b, ha
+
+    def test_a_menu_redialling_while_its_rooms_game_loads_is_shown_the_room_then_loads_it(self):
+        a, b, ha = self.room_starting()
+        m = self.menu_calls(ha)
+        self.assertEqual(self.menu_polls(ha, m, 40), DH, m["got"])      # a minute of POLLs
+        self.assertEqual(m["got"], [sb.T_STATE, sb.T_LOAD])             # and no later than its second
+
+    def test_a_menu_reset_with_its_call_left_up_is_shown_the_room_again(self):
+        a, b, ha = self.room_starting()
+        m = self.menu_calls(ha, kept=True)                  # satiator(): this call was answered STATE before
+        self.assertEqual(self.menu_polls(ha, m, 40), DH, m["got"])
+
+    def test_a_redialled_menu_whose_room_answer_is_lost_still_loads(self):
+        a, b, ha = self.room_starting()
+        m = self.menu_calls(ha)
+        self.assertEqual(self.menu_polls(ha, m, 40, lose_room=2), DH, m["got"])
+        self.assertLessEqual(len(m["got"]), 8)
+
+    def test_a_start_before_the_menus_first_poll_is_loaded_too(self):
+        a, b = self.group("A", "B")
+        ha = self.satiator(a)
+        a.rooms.create()
+        a.rooms.set_game(DH)
+        self.advance(2.5)
+        b.rooms.join(self.room_of(b, a).rid)
+        self.until(lambda: len(a.rooms.room().members) == 2, 5, "joined")
+        m = self.menu_calls(ha)
+        self.assertEqual(a.rooms.start()[0], 0)                         # while it sends its games, before a POLL
+        self.advance(1.0)
+        self.assertEqual(self.menu_polls(ha, m, 40), DH, m["got"])
+
+    def test_a_menu_already_shown_its_room_gets_load_at_once_and_no_state_again(self):
+        a, b = self.group("A", "B")
+        ha = self.satiator(a)
+        a.rooms.create()
+        a.rooms.set_game(DH)
+        self.advance(2.5)
+        b.rooms.join(self.room_of(b, a).rid)
+        self.until(lambda: len(a.rooms.room().members) == 2, 5, "joined")
+        m = self.menu_calls(ha)
+        self.assertIsNone(self.menu_polls(ha, m, 2))
+        self.assertEqual(a.rooms.start()[0], 0)
+        self.advance(1.0)
+        m["in_room"] = False                                # its player left and that LEAVE is not here yet
+        self.assertIsNone(self.menu_polls(ha, m, 20))
+        self.assertEqual(m["got"][2:], [sb.T_LOAD] * 20)    # nothing here puts it back in the room
+
+    def test_a_redialled_menu_that_left_the_room_gets_no_load(self):
+        a, b, ha = self.room_starting()
+        m = self.menu_calls(ha)
+        self.assertIsNone(self.menu_polls(ha, m, 1))
+        t, _, _ = sb.Decoder().feed(ha.handle(ha.call, sb.T_ROOM_DO, 4, bytes([sb.RO_LEAVE, 0]) + bytes(4)))[0]
+        self.assertEqual(t, sb.T_OK)
+        self.assertIsNone(self.menu_polls(ha, m, 20))
+        self.assertNotIn(sb.T_LOAD, m["got"])
+        m = self.menu_calls(ha)                             # nor on its next call
+        self.assertIsNone(self.menu_polls(ha, m, 20))
+        self.assertNotIn(sb.T_LOAD, m["got"])
 
     def test_the_lobby_bounds_a_load_by_itself(self):
         a, b = self.group("A", "B")

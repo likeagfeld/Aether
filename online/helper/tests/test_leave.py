@@ -590,6 +590,7 @@ class NoShow(test_rooms.Rooms):
         self.assertEqual(c.ls.sid, sid)                                 # the session waits for it
         call = h.new_call()
         self.hello_game(h, call, 0, MENU)                               # the Satiator menu calls back
+        self.assertEqual(self.poll(h, call)[0], sb.T_STATE)             # it reads its room first
         t, _, body = self.poll(h, call)
         self.assertEqual((t, struct.unpack(">I", body[:4])[0]), (sb.T_LOAD, BM))
         h.handle(call, sb.T_LOADING, 5, struct.pack(">IB", BM, 0))
@@ -636,6 +637,7 @@ class NoShow(test_rooms.Rooms):
         self.assertEqual(c.ls.sid, sid)
         call = h.new_call()
         self.hello_game(h, call, 0, MENU)
+        self.assertEqual(self.poll(h, call)[0], sb.T_STATE)             # it reads its room first
         t, _, body = self.poll(h, call)
         self.assertEqual((t, struct.unpack(">I", body[:4])[0]), (sb.T_LOAD, BM))
 
@@ -833,6 +835,7 @@ class NoShow(test_rooms.Rooms):
         self.wait(40, h)                                                # its player resets: the menu boots
         call = h.new_call()
         self.hello_game(h, call, 0, MENU)                               # ~72 s in: its menu calls back
+        self.assertEqual(self.poll(h, call)[0], sb.T_STATE)             # it reads its room first
         self.assertEqual(self.poll(h, call)[0], sb.T_LOAD)
         h.handle(call, sb.T_LOADING, 5, struct.pack(">IB", BM, 0))
         h.call_ended(call)
