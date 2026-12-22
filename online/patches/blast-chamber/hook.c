@@ -153,7 +153,7 @@ T2 static long movie_pad(long (*stock)(void))
     long now, r;
 
     if (!S.armed)
-        return stock();
+        return S.seats ? BC_START : stock();    /* a session's boot movies: each skipped at its first poll */
     if (G.offered != S.run + 1) {
         S.local = local_pad();
         ls_offer();

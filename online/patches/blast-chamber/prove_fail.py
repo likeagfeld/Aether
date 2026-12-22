@@ -51,6 +51,8 @@ SOURCE_MUTATIONS = [
     ("test_no_attract_online", "    if (NOW - IDLE_STAMP > IDLE_MAX)", "    if (0)"),
     ("test_a_movie_never_waits", "    if (G.stopped || now == G.field)", "    if (G.stopped)"),
     ("test_a_movie_never_waits", "    if (!MOVIE_HAVE()) {", "    if (0) {"),
+    ("test_a_sessions_boot_movies_are_skipped", "return S.seats ? BC_START : stock();", "return stock();"),
+    ("test_a_sessions_boot_movies_are_skipped", "return S.seats ? BC_START : stock();", "return BC_START;"),
     ("test_a_movie_says_it_waits", "            ls_send_up(LS_STALL | LS_CAPS);\n", ""),
     ("test_a_movie_says_it_waits", "            ls_send_up(LS_STALL | LS_CAPS);\n", "            ls_send_up(LS_CAPS);\n"),
     ("test_a_movie_says_it_waits", "        G.asked = 0;\n", ""),

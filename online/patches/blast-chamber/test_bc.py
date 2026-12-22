@@ -228,6 +228,13 @@ class Source(unittest.TestCase):
         i = b.index("    if (!MOVIE_HAVE()) {\n")
         self.assertIn("\n        return 0;\n    }\n", b[i:b.index("    take();\n")])
 
+    def test_a_sessions_boot_movies_are_skipped(self):
+        """Before arming a session's movie poll answers as Start does (the stock polls return its bit); only a disc
+        with no session plays them."""
+        b = body(hook_src(), "static long movie_pad(long (*stock)(void))")
+        self.assertIn("    if (!S.armed)\n        return S.seats ? BC_START : stock();", b)
+        self.assertIn("#define BC_START  0x0800", (HERE / "bc_logic.h").read_text())
+
     def test_a_movie_says_it_waits(self):
         """With no bundle for its run it sends STALL, at once in each run and again every half second."""
         b = body(hook_src(), "static long movie_pad(long (*stock)(void))")

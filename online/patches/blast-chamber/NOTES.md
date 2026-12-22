@@ -66,7 +66,8 @@ BIOS work's unused 0x06001000-0x06001BFF.
   which takes the next run for every pass that still sees a button; and the pause menu's pad read (literal
   0x060231E0): its loop passes with no frame while nothing on screen changes, so every pass is a run. The loads' own slSynch calls (0x0603492C,
   0x06049FA0, 0x0020AAF0, 0x0020F968) stay stock: their count is each console's CD time. Lockstep arms at the title's
-  first menu frame; before it each console boots on its own (logo, intro movies).
+  first menu frame; before it each console boots on its own (logo, intro movies). In a session those movies (62.6 s)
+  are each skipped at their first poll, with no press: the first run on the rig comes 27 s after power-on, not 95 s.
 - **The clock**: NOW (0x0606A074) is what every game timer and the match clock read. Stock, each frame wait sets it from
   the vblank count, so a console whose frame ran long moved its clock ahead (the A/B's first real split, run ~1050). In
   a session the waits keep the stock pacing on the real count, and NOW moves by the frame's nominal fields: 3 +
