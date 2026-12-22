@@ -120,12 +120,11 @@ hook's is in 0x06002800-0x06002D47: Aether's in-game-reset stub, which the switc
   (the screen in 0x06061630: 0x05 title, 0x12 main menu, 0x14 option menu, 0x1A sound test; cursors 0x06061E37 main,
   0x06061E3B option) and 1 in a mode, whose step is the word 0x060601B6: 0-2 character select, 6 the event's card,
   7-9 how to play, 0x0A the event, 0x0C name entry, 0x0E the results. Character select: players join with
-  START on their pad. Events seen with four players: speed skiing (two at a time, 1P/2P then 3P/4P heats), ski jumping,
-  downhill and skeleton (one at a time), short track (all four at once), slalom (two at a time), aerial (one at a
-  time: only its first turn was reached). The events after aerial are not classified.
+  START on their pad. The eleven events, by who competes: the table under "Who competes, event by event".
 - Whose turn: a byte per player, 1 while that player competes, at 0x060601F9 (1P), 0x060601FA (2P), 0x060601FB (3P);
-  4P's is 0x060601FC (seen in a four-seat rig/lsharness.py session). Two are set in a two-at-a-time heat, all in short track, none
-  between events. They change on the black screen between turns: in ski jumping about 68 runs before the next GO.
+  4P's is 0x060601FC (seen in a four-seat rig/lsharness.py session). Two are set in a two-at-a-time heat, all in short track. The
+  game leaves the last ones set through name entry, the results, the next event's card and its first 1-18 runs, and
+  in the front end after the last event: they mean something only in step 0x0A once they have changed there (turn.h). They change on the black screen between turns: in ski jumping about 68 runs before the next GO.
   The player-to-record map 0x060631A8 does not change with turns. rig/lsharness.py's --dump-at files hold each
   16-bit word byte-swapped (these bytes show there at 0x060601F8, FB, FA); peeks and --watch are in memory order.
 - A+B+C held with a START edge on any player's pad (0x06025228, every main loop frame) goes back to the title.
@@ -137,6 +136,32 @@ hook's is in 0x06002800-0x06002D47: Aether's in-game-reset stub, which the switc
   zeros, the magic, options 29/1/2/1/4, the records from tables at 0x06056D14 and 0x06052104, dated by SGL's RTC).
   Either way the boot then writes the save (0x060260C2 -> 0x0602659C), as do options and new records (four more
   callers). Flag +0xC bit 1 is SGL's status word bit 0x200 at +16 (0x0600FFCC).
+
+## Who competes, event by event
+
+Read from the whose-turn bytes and the step word in each console's RAM once a video frame (rig/whactive.py, printed by
+rig/whturns.py), two Beetle consoles, 11 EVENT HEAT start to finish, 39 min, 69,786 runs, 2026-12-22; the event's name
+is from its picture. "Alone": frames the helper's log says one console played alone. Four seats: rig/lsharness.py or
+the four-console session, first seven events only.
+
+| event | bytes set in it, two seats | so | runs | alone | four seats |
+|---|---|---|---|---|---|
+| 1 speed skiing | 1P+2P | concurrent | 1852-3925 | 0 | 1P+2P, then 3P+4P |
+| 2 ski jumping | 1P, 2P, 1P, 2P | one at a time | 4572-8034 | 3,427 | one at a time |
+| 3 downhill | 1P, 2P | one at a time | 8664-13354 | 4,678 | one at a time |
+| 4 short track | 1P+2P | concurrent | 14064-16699 | 0 | all four |
+| 5 skeleton | 1P, 2P | one at a time | 17330-23345 | 5,982 | one at a time |
+| 6 slalom | 1P+2P | concurrent | 24047-26812 | 0 | two at a time |
+| 7 aerial | 1P, 2P, 1P, 2P | one at a time | 27449-30826 | 3,334 | first turn only: one |
+| 8 bobsled | 1P, 2P | one at a time | 31462-36636 | 5,163 | not seen |
+| 9 speed skating | 1P+2P | concurrent | 37348-40041 | 0 | not seen |
+| 10 snowboard | 1P, 2P | one at a time | 40767-46883 | 6,073 | not seen |
+| 11 cross-country | 1P+2P | concurrent | 47550-53763 | 0 | not seen |
+| character select, card, how to play, name entry, results | left over from the event before | nobody's | between | 0 | |
+| front end menus | none, or left over | the pad that pressed last | to 1141, from 61160 | 8,461 | |
+
+Both racers' bytes cleared together at the end of every heat, never one before the other. With three players the last
+speed skiing heat has one racer: its byte alone is set and it plays alone.
 
 ## Beetle (no cartridge), one console, rig/lsharness.py
 

@@ -44,18 +44,7 @@
 #define LS_ACTIVE                   /* the one player competing plays its own pad at once (lsnet.h) */
 #define LS_TURN    turn()
 
-/* A bit per player competing now and 0x20 at two fields a frame, or 0x10 in the front end's menus (NOTES.md). */
-T2 static unsigned long __attribute__((noinline)) turn(void)
-{
-    unsigned long m = 0;
-    int i;
-
-    if (!W(0x060601B4))
-        return 0x10;
-    for (i = PLAYERS - 1; i >= 0; i--)
-        m = m << 1 | (B(0x060601F9 + i) == 1);
-    return m | (B(0x060FFC12) == 2) << 5;
-}
+#include "turn.h"
 #ifdef HARNESS
 #define LS_MB      0x26003E00       /* rig/lsharness.py's mailbox, past the hook in the IP tail */
 #define LS_PADLOG

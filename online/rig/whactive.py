@@ -41,6 +41,7 @@ NAMES = ("WHA1", "WHA2", "WHA3", "WHA4")
 S_RUN, S_STALLS = "06002100", "06002114"    # hook.sym _S (+20: aux[LS_STALLS])
 TURN, PAD_HIST = "060601F9", 0x0606D4B4     # a byte per player, 1 while it competes; 6 bytes of pad history a player
 CURSOR, OPT = "06061E37", "06061E3B"        # the main menu's cursor, the option menu's
+STEP = "060601B6"           # in a mode: 0x0A the event, 6 its card, 7-9 how to play, 0x0C name entry, 0x0E the results
 STATE, SCREEN = "060601B4", "06061630"      # 0 in the front end's menus; the screen there (0x12 main, 0x14 option menu)
 SYM = (HERE.parent / "patches/winter-heat/build/hook.sym").read_text()
 # seat 1's pad word in the records the hook fills from each run's row (hook.c G.tab[1].data): the pad the game reads
@@ -262,7 +263,7 @@ def run(a):
         say("lockstep started (game %s)" % game)
         for p in ports:
             dl(p[0], {"watch": [["run", S_RUN, 4], ["stalls", S_STALLS, 2], ["turn", TURN, 4], ["cur", CURSOR, 1],
-                               ["opt", OPT, 1], ["st", STATE, 2], ["scr", SCREEN, 2], ["p1", PAD1, 2]] +
+                               ["opt", OPT, 1], ["st", STATE, 2], ["step", STEP, 2], ["scr", SCREEN, 2], ["p1", PAD1, 2]] +
                                [["h%d" % (k + 1), "%08X" % (PAD_HIST + 6 * k), 6] for k in range(n)]})
         rig["players"] = [Player(i, p[1], a, rig) for i, p in enumerate(ports)]
         end = time.monotonic() + (a.idle or a.secs)

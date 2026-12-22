@@ -280,10 +280,13 @@ class Stretch(Session):
                 l[1] = dict(l[1], need=19, ask=0.3, waits=(l[1]["waits"] or 0) ^ 0x80, wait_run=at)
             return cons, l
         a._console_links = waited
-        self.play(30)
+        most = 0
+        for _ in range(60):                                             # (a raise would come down again by the end)
+            self.play(0.5)
+            most = max(most, self.relay.delay_now())
         self.same(1150)
         self.assertEqual(len(self.spans()), 2)
-        self.assertLessEqual(self.relay.delay_now(), before)
+        self.assertLessEqual(most, before)
 
     def test_three_and_four_seats(self):
         for n in (3, 4):
