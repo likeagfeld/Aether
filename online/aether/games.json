@@ -3743,7 +3743,7 @@
    "disc": "SBWC2",
    "title": "WARCRAFT II",
    "display_name": "WarCraft II (Aether)",
-   "match_id": "8548D934",
+   "match_id": "09B28CF7",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
@@ -3768,13 +3768,13 @@
     ]
    },
    "target": {
-    "track01_md5": "2b779f789f35e1ae20782f7a9673e58d",
+    "track01_md5": "c084a3b22e8419d7686174ab8fe97a22",
     "bps": "patches/SBWC2.bps",
-    "bps_sha256": "463e5619f2b632ef5b131621a472cfebd27b8ff55831c545a2630a5984a3ee5e"
+    "bps_sha256": "2906a5c582f85dd77463586d8bf7c649732fb435b6024a237f0d67235a4f0a66"
    },
    "hardware": "untested",
-   "version": "v0.7",
-   "changes": "Rebuilt on Aether's own boot chain."
+   "version": "v0.8",
+   "changes": "Made from the retail disc alone: the game's own network mode on LikeAGFeld's glue, no classic build, no retail file written"
   },
   {
    "disc": "SBWH4",
