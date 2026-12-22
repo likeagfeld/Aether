@@ -53,17 +53,20 @@ def written_old_files(src, built, refs, idx, runtime=()):
         if built[a:b] == src[a:b]:
             continue
         f = next(((s, e, p) for s, e, p in sfiles if s <= a and b <= e), None)
-        if f:
-            # the file at its path, or moved under a folder (a patch step's game folder) by its name
-            name = f[2].upper().rsplit("/", 1)[-1]
-            same = [(bs, be) for bs, be, bp in bfiles if bp.upper() == f[2].upper() or
-                    bp.upper().rsplit("/", 1)[-1] == name]
-            if any(bs + (b - f[0]) <= be and built[bs + a - f[0]:bs + b - f[0]] == src[a:b] for bs, be in same):
-                continue
-            if not same:
-                continue                                    # the file left the tree: nothing runs it (gate 1 checks
+        if not f:
+            continue                                        # in no retail file: nothing runs it (gate 1 checks what
+                                                            # new files there hold)
+        # the file at its path, or moved under a folder (a patch step's game folder): by its name and a size at least
+        # the retail one (a patch step may append a hook; a smaller file of ours that only shares the name, as our
+        # loader `0` shares Duke Nukem 3D's /DUKE/0's, is not it)
+        name = f[2].upper().rsplit("/", 1)[-1]
+        same = [(bs, be) for bs, be, bp in bfiles if bp.upper().rsplit("/", 1)[-1] == name and be - bs >= f[1] - f[0]]
+        if any(bs + (b - f[0]) <= be and built[bs + a - f[0]:bs + b - f[0]] == src[a:b] for bs, be in same):
+            continue
+        if not same:
+            continue                                        # the file left the tree: nothing runs it (gate 1 checks
                                                             # what new files in its sectors hold)
-        out.append((f[2] if f else "-", a, b - a))
+        out.append((f[2], a, b - a))
     return out
 
 
@@ -130,6 +133,16 @@ class Gate(unittest.TestCase):
         src[20 * 2048:21 * 2048] = self.ref[:2048]
         built = self.iso([("GAME.BIN", 19, 2048), ("OURS.BIN", 20, 2048)])
         built[20 * 2048:21 * 2048] = b"OURS" * 512
+        self.assertEqual(written_old_files(bytes(src), bytes(built), self.refs, self.idx), [])
+
+    def test_a_dropped_file_named_like_our_loader_and_bytes_in_no_file_are_not_written(self):
+        """Death Tank drops Duke Nukem 3D's /DUKE/0 while the root's /0 is our loader (same name, another file), and
+        reuses sectors no retail file named: neither is a retail old network file that runs."""
+        src = self.iso([("GAME.BIN", 19, 2048), ("0", 20, 2048)], size=26)
+        src[20 * 2048:21 * 2048] = self.ref[:2048]
+        src[23 * 2048:24 * 2048] = self.ref[2048:4096]                  # old bytes in no file of the retail tree
+        built = self.iso([("GAME.BIN", 19, 2048), ("0", 21, 512)], size=26)
+        built[21 * 2048:21 * 2048 + 512] = b"LOAD" * 128
         self.assertEqual(written_old_files(bytes(src), bytes(built), self.refs, self.idx), [])
 
     def test_an_old_file_moved_under_the_game_folder_is_followed(self):
