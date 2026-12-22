@@ -3,6 +3,7 @@
 #ifndef CDWAIT_H
 #define CDWAIT_H
 #include <stdint.h>
+#include "cdread.h"
 
 #ifdef CDREAD_HOST
 #include "cdread_host.h"
@@ -37,9 +38,7 @@
 /* = 0: satboot.o keeps them in .data, its .low copy */
 static uint32_t s_fields = 0;
 static int s_vb = 0;
-/* The last command's answer (CR1-CR4) and its CR1 and CR2 as they read at CMOK; the last play's CR1 and CR2; how many
- * commands answered zeros at CMOK and something after the settle, how many WAIT. For the launch's report. */
-static struct { uint32_t op, early_n, busy_n; uint16_t ans[4], early[2], play[2]; } s_cd = { 0, 0, 0, { 0 }, { 0 }, { 0 } };
+static cd_said_t s_cd = { .magic = 0 };
 
 static uint32_t fields(void)
 {
@@ -74,6 +73,36 @@ static int wait_bits(uint16_t bits, uint32_t limit)
     return -1;
 }
 
+static void copy4(uint16_t *to, const uint16_t *from)
+{
+    for (int i = 0; i < 4; i++) to[i] = from[i];
+}
+
+/* A stage begins: what the CD block holds before the stage's first command. CR1's bit 13 set: its periodic report, so
+ * the drive as it is; clear: the answer to a command whose CR4 nobody read. */
+static void stage_start(void)
+{
+    s_cd.magic = CD_SAID;
+    s_cd.op = s_cd.tries = s_cd.early_n = s_cd.busy_n = s_cd.slow = 0;
+    s_cd.first.step = s_cd.last.step = 0;
+    s_cd.ready = s_cd.play[0] = s_cd.play[1] = s_cd.play[2] = s_cd.play[3] = 0;
+    s_cd.pre[0] = HIRQ_R();
+    for (int i = 0; i < 4; i++) s_cd.pre[1 + i] = CR_R(i);
+}
+
+/* The step that failed, with its command's raw answer. */
+static int failed(uint32_t step, uint32_t left)
+{
+    cd_fail_t *f = s_cd.first.step ? &s_cd.last : &s_cd.first;
+    f->step = step;
+    f->op = s_cd.op;
+    f->left = left;
+    f->tries = s_cd.tries;
+    f->hirq = HIRQ_R();
+    copy4(f->cr, s_cd.ans);
+    return -1;
+}
+
 static void answer_early(void)
 {
     s_cd.early[0] = CR_R(0);
@@ -88,7 +117,8 @@ static void answer_take(void)
 }
 
 /* Issues a command with `clear` cleared in HIRQ first; 0 once the CD block took it. The answer is read SETTLE turns
- * after CMOK: at once it can still be zeros, so a sector count stays 0 and a WAIT answer looks taken. All zeros is an
+ * after CMOK: on a MiSTer it was zeros at once (waiting did not cure its failed starts; a Saturn is not measured), and a
+ * WAIT answer read as zeros looks taken. All zeros is an
  * answer only to 0x51 (busy, no sector) and 0x06 (busy, nothing moved); the others send the CD report, with the track
  * of the disc in the drive, so zeros there are not a command taken: -1, not sent again (0x63 would drop a sector).
  * A busy (WAIT) answer is sent again until FIELDS_CMD. */
@@ -110,7 +140,11 @@ static int cmd(uint16_t a, uint16_t b, uint16_t c, uint16_t d, uint16_t clear)
         if (r) return -1;
         uint32_t s = s_cd.ans[0], more = s_cd.ans[1] | s_cd.ans[2] | s_cd.ans[3];
         if (!(s_cd.early[0] | s_cd.early[1]) && (s | s_cd.ans[1])) s_cd.early_n++;
-        if (s_cd.op == 0x10) { s_cd.play[0] = s_cd.ans[0]; s_cd.play[1] = s_cd.ans[1]; }
+        if (!s_cd.first.step) {
+            if (s_cd.op == 0x75) copy4(s_cd.abort, s_cd.ans);
+            else if (s_cd.op == 0x10) copy4(s_cd.play, s_cd.ans);
+            else if (a == 0x48FC) copy4(s_cd.reset, s_cd.ans);
+        }
         if (!(s | more)) return s_cd.op == 0x51 || s_cd.op == 0x06 ? 0 : -1;
         s >>= 8;
         if (s == 0xFF) return -1;
@@ -130,9 +164,12 @@ static int sectors_in(uint32_t n)
 {
     wait_t w;
     wait_start(&w, FIELDS_SECTOR, POLLS_SECTOR);
+    int r = 0;
     while (cmd(0x5100, 0, 0, 0, 0) || s_cd.ans[3] < n)
-        if (!waiting(&w)) return -1;
-    return 0;
+        if (!waiting(&w)) { r = -1; break; }
+    uint32_t f = fields() - w.start;
+    if (f > s_cd.slow) s_cd.slow = f;
+    return r;
 }
 
 #endif

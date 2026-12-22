@@ -120,7 +120,9 @@ results (49 digest points equal, desyncs 0).
 
 v0.19, Track 01 15aeedeea866d723dc69910bbb389bfe, switchboard 7eef3852: v0.18 went back to the menu at every start on two
 real Saturns (its first CD read failed). The hook's sources are the same but for cdboot.h; HOOK.BIN's home moved 0x400
-up for the longer hook_boot. The same rig with Aether's guard and stub planted: both start and play, bundles 0-599 equal
+up for the longer hook_boot. Why the first read failed is open: v0.20 is the same with cdfail.h's lines (the drive
+before each stage's first command, every failed try), Track 01 caa0808930ec5927b6ba5ab315e36d7f, switchboard
+b5176c47. On v0.19 the same rig with Aether's guard and stub planted: both start and play, bundles 0-599 equal
 (c3812f2105099071, as v0.18); with the game IP's LBA poked past the disc's end both report the failed read and call the
 guard.
 

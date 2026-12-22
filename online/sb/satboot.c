@@ -10,8 +10,11 @@
 #define FIELDS_AUTH 1800u
 #ifdef CDREAD_HOST
 static uint32_t IPBUF[IP_SECTORS * 512u];
+static cd_said_t host_said;
+#define SAID (&host_said)
 #else
 #define IPBUF ((uint32_t *)0x002E0000u)
+#define SAID SAT_SAID
 #endif
 
 static int read_ip_once(void)
@@ -32,8 +35,14 @@ static int read_ip_once(void)
 /* A failed read is played again from a cleared partition: a play the drive dropped is sent again. */
 static int read_ip(void)
 {
+    static const uint8_t steps[] = { CD_STEP_EMPTY, CD_STEP_DEVICE, CD_STEP_FILTER, CD_STEP_PLAY, CD_STEP_SECTOR,
+                                     CD_STEP_GET, CD_STEP_END };
     int r = -10;
-    for (uint32_t t = 0; t < READ_TRIES && r; t++) r = read_ip_once();
+    for (uint32_t t = 0; t < READ_TRIES && r; t++) {
+        s_cd.tries = t + 1u;
+        r = read_ip_once();
+        if (r) (void)failed(steps[-r - 10], 0);
+    }
     return r;
 }
 
@@ -73,10 +82,19 @@ static void region(uint8_t* ip, uint8_t area)
     f[j] = '.';
 }
 
+/* The stage's record where the next disc's switchboard finds it (cdread.h). */
+static void said(void)
+{
+    const uint32_t* s = (const uint32_t*)&s_cd;
+    volatile uint32_t* d = (volatile uint32_t*)SAID;
+    for (uint32_t k = 0; k < sizeof s_cd / 4u; k++) d[k] = s[k];
+}
+
 /* The disc authenticated and its IP read, fitted to `area` and put back for the BIOS boot. */
 static int disc_ip(uint32_t area)
 {
     int r;
+    stage_start();
     (void)cmd(0x7500, 0, 0, 0, EFLS);                                   /* abort file */
     (void)cmd(0x0600, 0, 0, 0, 0);                                      /* end transfer */
     HIRQ_W(~DRDY);
@@ -88,7 +106,10 @@ static int disc_ip(uint32_t area)
         wait_start(&w, FIELDS_SECTOR, POLLS_SECTOR);
         while ((cmd(0x0000, 0, 0, 0, 0) || (s_cd.ans[0] >> 8 & 0x0F) != 0x01) && waiting(&w)) {}
     }
-    if ((r = read_ip())) return r;
+    r = read_ip();
+    s_cd.ready = HIRQ_R();
+    said();
+    if (r) return r;
     region((uint8_t*)IPBUF, (uint8_t)area);
     return put_ip();
 }

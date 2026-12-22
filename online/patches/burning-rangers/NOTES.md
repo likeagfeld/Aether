@@ -2688,4 +2688,5 @@ v0.5's source, unchanged (its files load with the game's, so it does not use cdb
 never in the published feed) stay listed as retired, with 4-byte pads.
 
 v0.7 is the same hook and match id with switchboard.bin 7eef3852 (cdwait.h: the CD answer read after a settle): Track 01
-b23602cf6e5a00b31e301a4ad7f35bb4. v0.6 went back to the menu at every start on two real Saturns.
+b23602cf6e5a00b31e301a4ad7f35bb4. v0.6 went back to the menu at every start on two real Saturns; why is open. v0.8 is v0.7
+with cdfail.h's lines in switchboard.bin b5176c47: Track 01 1860502d3b2ef8f141d0f928ae9f06aa.

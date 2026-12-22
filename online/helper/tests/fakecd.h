@@ -8,6 +8,7 @@
  * a command code (not 0) whose answer is always zeros. */
 extern uint32_t spinup_ms, wait_plays, drop_plays, sectors_on, clock_on, late_ns, zero_op;
 extern uint64_t now_ns;
+extern uint32_t trace;               /* a hash of every command's registers and every HIRQ write, in order */
 extern uint32_t put_words, put_sum;
 void fake_args(int argc, char** argv);
 /* The word fakecd.c serves at sector `fad`, word k. */

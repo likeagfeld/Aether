@@ -18,6 +18,7 @@
 #include "sbc.h"
 #include "smpcpad.h"
 #include "launch.h"
+#include "cdread.h"
 #include "bupraw.h"
 #include "satret.h"
 #include "igrkeep.h"
@@ -503,10 +504,13 @@ static void set_result(const char* a, const char* b)
     lout(&l, g_result, sizeof(g_result));
 }
 
+static cd_said_t g_loader_said;          /* loader.c's reads, for a lockstep launch's lines */
+
 /* Returns only if the handover failed. */
 static void launch(bool master, const char* number, uint32_t seed, const char* peer_name, bool online,
                    bool keep_call, bool lockstep)
 {
+    cd_unlatch();                           /* two fields before launch.c looks at the drive */
     wait_frames(2);
     if (master) {
         cat3(g_init, SATURN_IO_AT_DIAL_INIT, "", "");
@@ -534,6 +538,7 @@ static void launch(bool master, const char* number, uint32_t seed, const char* p
         .save = g_save,
         .save_len = g_save_len,
         .save_own = g_save_own,
+        .loader_said = g_loader_said.magic == CD_SAID ? &g_loader_said : 0,
     };
     if (online && saturn_io_handover() != SATURN_IO_OK) { set_result("The handover failed", 0); return; }
     screen_off();
@@ -1018,10 +1023,13 @@ static void __attribute__((noreturn)) panel_ui(void)
     }
 }
 
-int main(void)
+/* said: loader.c's record in low RAM; another loader passes something else. */
+int main(uint32_t said)
 {
     disc_ids();
     (void)igr_keep();                       /* Aether's stub, before a launch copies the game's IP over it */
+    if (said >= 0x00280000u && said < 0x00290000u && !(said & 3u) && ((const cd_said_t*)said)->magic == CD_SAID)
+        g_loader_said = *(const cd_said_t*)said;
     g_fps = (TVSTAT & 0x0001) ? 50 : 60;
     {
         line_t l = { .n = 0 };

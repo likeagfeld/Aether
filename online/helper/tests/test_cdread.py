@@ -31,11 +31,23 @@ def build(tmp, src, main, link_src=True):
     return exe
 
 
+def tags(report):
+    return [l[0] for l in report]
+
+
+def line(report, kind):
+    """The one line of a kind (CA, CB, CC, CD, CE): its three values, eight digits each."""
+    found = [l[1:] for l in report if l[0].startswith(kind)]
+    assert len(found) == 1, (kind, report)
+    return found[0]
+
+
 def run(exe, spinup_ms=0, wait_plays=0, drop_plays=0, sectors=1, late_ns=0, zero_op=0, report=None):
-    out = subprocess.run([exe, str(spinup_ms), str(wait_plays), str(drop_plays), str(sectors), "1", str(late_ns), str(zero_op)],
-                         stdout=subprocess.PIPE, universal_newlines=True, check=True, timeout=120).stdout.split()
+    out, *lines = subprocess.run([exe, str(spinup_ms), str(wait_plays), str(drop_plays), str(sectors), "1", str(late_ns), str(zero_op)],
+                         stdout=subprocess.PIPE, universal_newlines=True, check=True, timeout=120).stdout.splitlines()
+    out = out.split()
     if report is not None:
-        report[:] = out[4:]                  # step, command, its answer, the play's, early answers, WAIT answers
+        report[:] = [l.split() for l in lines]           # cdfail.h's lines
     return int(out[1]), out[2], float(out[3])
 
 
@@ -77,24 +89,49 @@ class Read(unittest.TestCase):
         r, data, secs = self.read(sectors=0, report=said)
         self.assertEqual(r, -1)
         self.assertLess(secs, 60.0)
-        self.assertEqual(said[:4], ["7", "51", "0300000000000000", "01004101"])
+        self.assertEqual(tags(said), ["CA375103", "CB375103", "CC375103", "CD375101", "CD375103", "CE375103"])
+        for l in said[3:5]:
+            self.assertEqual(l[1][4:] + l[2] + l[3], "0300" + "00000000" + "00000003")
+        self.assertEqual(said[2][1:3], ["02004101", "01000096"])               # the first try's play was taken
+        self.assertGreaterEqual(int(said[2][3], 16), 600)
 
     def test_zeros_are_no_success_where_the_command_reports_the_drive(self):
         for op, step in ((0x10, "6"), (0x48, "1"), (0x60, "2"), (0x30, "3"), (0x46, "4"), (0x63, "8")):
             said = []
             r, data, secs = self.read(zero_op=op, report=said)
-            self.assertEqual((r, said[:3]), (-1, [step, "%02X" % op, "0" * 16]))
+            self.assertEqual(r, -1)
+            fails = [l for l in said if l[0].startswith("CD")]
+            self.assertEqual(fails[0][0][:6], "CD3%s%02X" % (step, op))
+            self.assertEqual(fails[0][1][4:] + fails[0][2] + fails[0][3][:4], "0" * 16)
             self.assertLess(secs, 60.0)
 
     def test_the_report_tells_wait_and_early_zeros_apart(self):
         said = []
         self.assertEqual(self.read(wait_plays=1 << 30, report=said)[0], -1)
-        self.assertEqual((said[:2], said[2][0]), (["6", "10"], "8"))
-        self.assertGreater(int(said[5]), 0)
+        self.assertEqual((said[3][0], said[3][1][4]), ("CD361001", "8"))
+        self.assertGreater(int(line(said, "CE")[2][4:], 16), 0)
         self.assertEqual(self.read(late_ns=10000, report=said)[0], 0)
-        self.assertGreater(int(said[4]), 0)
+        self.assertGreater(int(line(said, "CE")[2][:4], 16), 0)
         self.assertEqual(self.read(report=said)[0], 0)
-        self.assertEqual(said[4:], ["0", "0"])
+        self.assertEqual(line(said, "CE")[2], "0" * 8)
+
+    def test_a_good_stage_tells_the_drive_before_its_first_command(self):
+        said = []
+        self.assertEqual(self.read(report=said)[0], 0)
+        self.assertEqual(tags(said), ["CA300601", "CB300601", "CC300601", "CE300601"])
+        self.assertEqual(line(said, "CA"), ["00012100", "41010100", "00A602C1"])    # periodic, FAD 166; EFLS came
+        self.assertEqual(line(said, "CB"), ["02000100", "00960200", "01000096"])
+        self.assertEqual(line(said, "CC")[:2], ["02004101", "01000096"])
+
+    def test_a_try_that_failed_before_a_good_one_is_told(self):
+        said = []
+        self.assertEqual(self.read(drop_plays=1, report=said)[0], 0)
+        self.assertEqual(tags(said), ["CA300602", "CB300602", "CC300602", "CD375101", "CE300602"])
+
+    def test_the_first_sectors_wait_is_told_in_fields(self):
+        said = []
+        self.assertEqual(self.read(spinup_ms=3000, report=said)[0], 0)
+        self.assertAlmostEqual(int(line(said, "CC")[2], 16), 180, delta=3)
 
 
 if __name__ == "__main__":

@@ -6,6 +6,13 @@
 #include "fakecd.h"
 #include "satboot.c"
 
+static void cdf_line(unsigned long a, unsigned long b, unsigned long c, unsigned long d)
+{
+    printf("%08lX %08lX %08lX %08lX\n", a & 0xFFFFFFFFul, b & 0xFFFFFFFFul, c & 0xFFFFFFFFul, d & 0xFFFFFFFFul);
+}
+#define CDF_HOST
+#include "cdsay.h"
+
 int main(int argc, char** argv)
 {
     fake_args(argc, argv);
@@ -17,6 +24,7 @@ int main(int argc, char** argv)
         sum = sum * 31u + IPBUF[k];
     }
     good &= put_words == IP_SECTORS * 512u && put_sum == sum;
-    printf("ret %d %s %.1f\n", r, good ? "ok" : "bad", (double)now_ns / 1e9);
+    printf("ret %d %s %.1f %08X\n", r, good ? "ok" : "bad", (double)now_ns / 1e9, (unsigned)trace);
+    if (host_said.magic == CD_SAID) cd_say(CDF_SATBOOT, &host_said);
     return 0;
 }

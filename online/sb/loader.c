@@ -1,5 +1,5 @@
 /* loader.c - the disc's root file `0`, the IP's first read at 0x00280000: reads the switchboard image (AETHER/SB.BIN)
- * to 0x06006000 and calls 0x06006002 with r4 = 0 and the stack at 0x06100000. */
+ * to 0x06006000 and calls 0x06006002 with r4 = its reads' record and the stack at 0x06100000. */
 #include <stdint.h>
 
 #include "cdread.h"
@@ -26,7 +26,7 @@ static int load(void)
 void loader_main(void)
 {
     ASR0 = 0x00000021u;                                                 /* the A-bus as the modem needs it */
-    if (!load()) ((void (*)(uint32_t))(IMAGE + 2u))(0);
+    if (!load()) ((void (*)(const cd_said_t *))(IMAGE + 2u))(cd_said());
     EXECDMP();
     for (;;) {}
 }

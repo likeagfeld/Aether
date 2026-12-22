@@ -36,7 +36,7 @@ void launch_record(const launch_t* p, uint8_t rec[REC_SIZE], uint32_t redial_add
 #include "cdread.h"
 #include "bupraw.h"
 #include "igrkeep.h"
-#include "patches/common/cdfail.h"
+#include "cdsay.h"
 
 #define U8(a)  (*(volatile uint8_t*)(a))
 #define U16(a) (*(volatile uint16_t*)(a))
@@ -71,15 +71,15 @@ static void put_str(uint32_t addr, const char* s)
     U8(addr + n + 1) = 0;
 }
 
-/* The read's lines to the helper (cdfail.h). */
-static void say_read(uint32_t file, int failed)
+static const cd_said_t* s_loader;
+
+/* The stages before this one, which had no line to the helper. */
+static void say_before(void)
 {
-    const cd_report_t* r = &cd_report;
-    uint32_t what = file << 20 | (failed ? r->step : 0) << 16 | r->op << 8 | r->tries;
-    if (failed) cdf_line(0xCD000000u | what, (uint32_t)r->hirq << 16 | r->cr[0], (uint32_t)r->cr[1] << 16 | r->cr[2],
-                         (uint32_t)r->cr[3] << 16 | (r->left & 0xFFFFu));
-    cdf_line(0xCE000000u | what, (uint32_t)r->early[0] << 16 | r->early[1], (uint32_t)r->play[0] << 16 | r->play[1],
-             r->early_n << 16 | (r->busy_n & 0xFFFFu));
+    if (s_loader) cd_say(CDF_LOADER, s_loader);
+    s_loader = 0;
+    if (SAT_SAID->magic == CD_SAID) cd_say(CDF_SATBOOT, (const cd_said_t*)SAT_SAID);
+    SAT_SAID->magic = 0;
 }
 
 /* f to addr; none (size 0) leaves addr untouched. A disc read that fails ends the launch; `file` (CDF_*, 0: say
@@ -90,7 +90,10 @@ static void put_file(uint32_t addr, const launch_file_t* f, uint32_t file)
     if (!f->size) return;
     if (f->mem) { memcpy((void*)addr, f->mem, f->size); return; }
     r = cd_start() || cd_read(f->lba, (f->size + 2047u) / 2048u, (uint32_t*)addr, f->size);
-    if (file) say_read(file, r);
+    if (file) {
+        cd_say(file, cd_said());
+        say_before();
+    }
     if (r) EXECDMP();
 }
 
@@ -115,6 +118,7 @@ void launch_game(const launch_t* p)
 {
     uint8_t rec[REC_SIZE];
 
+    s_loader = p->loader_said;
     __asm__ volatile("ldc %0,sr" : : "r"(0xF0u) : "memory");
 
     put_str(INIT_STR_ADDR, p->init_cmd);

@@ -7,7 +7,7 @@ import os
 import tempfile
 import unittest
 
-from test_cdread import SB, build, run
+from test_cdread import SB, build, line, run, tags
 
 SATBOOT = os.environ.get("SATBOOT_UNDER_TEST") or os.path.join(SB, "satboot.c")
 
@@ -28,6 +28,12 @@ class Boot(unittest.TestCase):
     def test_a_spinning_drive_reads_the_ip_at_once(self):
         self.assertEqual(self.boot()[:2], (0, "ok"))
 
+    def test_a_good_boot_leaves_its_record(self):
+        said = []
+        self.assertEqual(self.boot(report=said)[0], 0)
+        self.assertEqual(tags(said), ["CA600601", "CB600601", "CC600601", "CE600601"])
+        self.assertEqual(line(said, "CA")[:2], ["00012100", "41010100"])
+
     def test_a_drive_in_standby_spins_up_first(self):
         for ms in (3000, 8000, 20000):
             r, data, secs = self.boot(spinup_ms=ms)
@@ -44,7 +50,9 @@ class Boot(unittest.TestCase):
         self.assertEqual(self.boot(late_ns=10000, wait_plays=3)[:2], (0, "ok"))
 
     def test_no_sector_ever_fails_in_bounded_time(self):
-        r, data, secs = self.boot(sectors=0)
+        said = []
+        r, data, secs = self.boot(sectors=0, report=said)
+        self.assertEqual(tags(said), ["CA675103", "CB675103", "CC675103", "CD675101", "CD675103", "CE675103"])
         self.assertEqual(r, -14)
         self.assertLess(secs, 90.0)
 

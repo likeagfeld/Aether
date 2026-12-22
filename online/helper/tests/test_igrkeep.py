@@ -140,7 +140,7 @@ class Wiring(unittest.TestCase):
 
     def test_the_switchboard_keeps_the_stub_first_and_every_launch_asks_for_the_read_cell(self):
         main = self.src("main.c")
-        body = main[main.index("int main(void)\n{"):]
+        body = main[main.index("int main(uint32_t said)\n{"):]
         first = [x.strip().split(";")[0] for x in body.split("\n")[2:4]]
         self.assertEqual(first, ["disc_ids()", "(void)igr_keep()"])     # disc_ids only reads, before .data changes
         launch = self.src("launch.c")

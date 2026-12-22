@@ -7,26 +7,11 @@
 
 static uint32_t buf[SECTOR / 4];
 
-cd_report_t cd_report;
+const cd_said_t* cd_said(void) { return &s_cd; }
 
-static void note(void)
-{
-    cd_report.op = s_cd.op;
-    for (int i = 0; i < 4; i++) cd_report.cr[i] = s_cd.ans[i];
-    for (int i = 0; i < 2; i++) { cd_report.early[i] = s_cd.early[i]; cd_report.play[i] = s_cd.play[i]; }
-}
+void cd_unlatch(void) { (void)CR_R(3); }
 
-/* The step that failed, with its command's raw answer. */
-static int failed(uint32_t step, uint32_t left)
-{
-    cd_report.step = step;
-    cd_report.left = left;
-    cd_report.hirq = HIRQ_R();
-    note();
-    return -1;
-}
-
-int cd_start(void)
+static int start(void)
 {
     (void)cmd(0x7500, 0, 0, 0, EFLS);                                   /* abort any file read */
     (void)cmd(0x0600, 0, 0, 0, 0);
@@ -34,7 +19,15 @@ int cd_start(void)
     if (cmd_wait(0x48FC, 0, 0, 0, ESEL)) return failed(CD_STEP_RESET, 0);       /* every selector */
     if (cmd_wait(0x6000, 0, 0, 0, ESEL)) return failed(CD_STEP_LENGTH, 0);      /* 2048 B */
     if (cmd_wait(0x3000, 0, 0, 0, ESEL)) return failed(CD_STEP_DEVICE, 0);
-    return cmd_wait(0x4601, 0, 0, 0, ESEL) ? failed(CD_STEP_FILTER, 0) : 0;
+    if (cmd_wait(0x4601, 0, 0, 0, ESEL)) return failed(CD_STEP_FILTER, 0);
+    if (!s_cd.first.step) s_cd.ready = HIRQ_R();
+    return 0;
+}
+
+int cd_start(void)
+{
+    stage_start();
+    return start();
 }
 
 static int read_once(uint32_t lba, uint32_t n, uint32_t *dst, uint32_t bytes)
@@ -58,18 +51,15 @@ static int read_once(uint32_t lba, uint32_t n, uint32_t *dst, uint32_t bytes)
     return 0;
 }
 
-/* A failed read starts over from cd_start: a play the drive dropped is sent again. */
+/* A failed read starts over from the abort: a play the drive dropped is sent again. */
 int cd_read(uint32_t lba, uint32_t n, uint32_t *dst, uint32_t bytes)
 {
     int r = -1;
     for (uint32_t t = 0; t < READ_TRIES && r; t++) {
-        cd_report.tries = t + 1u;
-        if (t) (void)cd_start();
+        s_cd.tries = t + 1u;
+        if (t) (void)start();
         r = read_once(lba, n, dst, bytes);
     }
-    if (!r) note();
-    cd_report.early_n = s_cd.early_n;
-    cd_report.busy_n = s_cd.busy_n;
     return r;
 }
 

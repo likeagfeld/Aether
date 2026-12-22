@@ -3,8 +3,7 @@
  * sb/cdread.c (Rudger's), in the hook's .text2 so it runs before the image is in RAM. Include after the hook's types.
  *
  * cdb_read(lba, bytes, dst): 0 once `bytes` bytes from `lba` (2,048-byte sectors) are at dst (whole words; the last
- * sector's tail dropped), else -1, after up to CDB_TRIES tries and two lines to the helper (cdfail.h) that say where it
- * stopped. cdb_crc32: zlib's CRC-32 (no table, no multiply). */
+ * sector's tail dropped), else -1, after up to CDB_TRIES tries; either way its lines to the helper (cdfail.h) follow. cdb_crc32: zlib's CRC-32 (no table, no multiply). */
 #ifndef CDBOOT_H
 #define CDBOOT_H
 
@@ -12,6 +11,8 @@
 #ifdef CDB_HOST
 #include "cdread_host.h"
 #define CDB_REPORT(a, b, c, d) host_report(a, b, c, d)
+#define CDF_HOST
+#include "cdfail.h"
 #else
 #define HIRQ_R()      (*(volatile unsigned short *)0x25890008UL)
 #define HIRQ_W(v)     (*(volatile unsigned short *)0x25890008UL = (unsigned short)(v))
@@ -37,8 +38,14 @@
 #define CDB_TRIES         3UL
 
 struct cdb_clock { unsigned long fields, vb, polls; };
-/* cdwait.h's s_cd: the last command's code and answer, its CR1:CR2 at CMOK, the last play's; early and WAIT answers. */
-struct cdb_said { unsigned long op, early_n, busy_n, early, play, a12, a34; };
+struct cdb_pairs { unsigned long a, b; };           /* CR1:CR2, CR3:CR4 */
+struct cdb_fail { unsigned long what, left; struct cdb_pairs cr; unsigned long hirq; };
+/* sb/cdread.h's cd_said_t. */
+struct cdb_said {
+    unsigned long op, early_n, busy_n, slow, early, hirq, ready;
+    struct cdb_pairs ans, pre, abort, reset, play;
+    struct cdb_fail first, last;
+};
 
 static void CDB_T2 cdb_from_now(struct cdb_clock *k)
 {
@@ -96,17 +103,23 @@ static int CDB_T2 cdb_cmd(struct cdb_said *y, unsigned long ab, unsigned long cd
         y->early = cdb_pair(0);
         for (k = CDB_SETTLE; k; k--)
             SETTLE_TURN();
-        y->a12 = cdb_pair(0);
-        y->a34 = cdb_pair(2);
+        y->ans.a = cdb_pair(0);
+        y->ans.b = cdb_pair(2);
         if (r)
             return -1;
-        if (!y->early && y->a12)
+        if (!y->early && y->ans.a)
             y->early_n++;
-        if (y->op == 0x10)
-            y->play = y->a12;
-        if (!(y->a12 | y->a34))
+        if (!y->first.what) {
+            if (y->op == 0x75)
+                y->abort = y->ans;
+            else if (y->op == 0x10)
+                y->play = y->ans;
+            else if (ab == 0x48FC0000UL)
+                y->reset = y->ans;
+        }
+        if (!(y->ans.a | y->ans.b))
             return y->op == 0x51 || y->op == 0x06 ? 0 : -1;
-        s = y->a12 >> 24;
+        s = y->ans.a >> 24;
         if (s == 0xFF)
             return -1;
         if (!(s & CDB_WAIT))
@@ -141,15 +154,21 @@ static int CDB_T2 cdb_try(struct cdb_said *y, unsigned long fad, unsigned long n
         return 3;
     if (cdb_cmd_wait(y, 0x46010000UL))
         return 4;
+    if (!y->first.what)
+        y->ready = HIRQ_R();
     if (cdb_cmd_wait(y, 0x48000000UL))
         return 5;
     if (cdb_cmd(y, 0x10800000UL | fad, 0x00800000UL | n, 0))
         return 6;
     for (; n; n--, *left = n) {
         cdb_from_now(&c);
-        while (cdb_cmd(y, 0x51000000UL, 0, 0) || !(y->a34 & 0xFFFFUL))     /* sectors in partition 0 */
-            if (cdb_late(&c, CDB_FIELDS_SECTOR))
+        while (cdb_cmd(y, 0x51000000UL, 0, 0) || !(y->ans.b & 0xFFFFUL))   /* sectors in partition 0 */
+            if (cdb_late(&c, CDB_FIELDS_SECTOR)) {
+                y->slow = c.fields;
                 return 7;
+            }
+        if (c.fields > y->slow)
+            y->slow = c.fields;
         if (cdb_cmd(y, 0x63000000UL, 1, CDB_DRDY | CDB_EHST) || cdb_wait(CDB_DRDY))   /* get then delete one */
             return 8;
         for (k = 0; k < 2048UL / 4UL; k++) {
@@ -167,23 +186,50 @@ static int CDB_T2 cdb_try(struct cdb_said *y, unsigned long fad, unsigned long n
     return 0;
 }
 
+static void CDB_T2 cdb_say_fail(const struct cdb_fail *f)
+{
+    CDB_REPORT(0xCD000000UL | f->what, f->hirq << 16 | f->cr.a >> 16, f->cr.a << 16 | f->cr.b >> 16,
+               f->cr.b << 16 | (f->left & 0xFFFFUL));
+}
+
+static void CDB_T2 cdb_say(const struct cdb_said *y, unsigned long what)
+{
+    CDB_REPORT(0xCA000000UL | what, y->hirq << 16 | y->pre.a >> 16, y->pre.a << 16 | y->pre.b >> 16,
+               y->pre.b << 16 | y->ready);
+    CDB_REPORT(0xCB000000UL | what, (y->abort.a & 0xFFFF0000UL) | y->abort.b >> 16, y->abort.b << 16 | y->reset.a >> 16,
+               y->reset.b);
+    CDB_REPORT(0xCC000000UL | what, y->play.a, y->play.b, y->slow);
+    if (y->first.what)
+        cdb_say_fail(&y->first);
+    if (y->last.what)
+        cdb_say_fail(&y->last);
+    CDB_REPORT(0xCE000000UL | what, y->early, y->ans.a, y->early_n << 16 | (y->busy_n & 0xFFFFUL));
+}
+
 static int CDB_T2 cdb_read(unsigned long lba, unsigned long bytes, volatile unsigned long *dst)
 {
     struct cdb_said y;
-    unsigned long t, left, what;
-    int step = 0;
+    struct cdb_fail *f;
+    unsigned long t, left;
+    int step = -1;
 
-    y.early_n = y.busy_n = y.play = 0;
-    for (t = 1; t <= CDB_TRIES; t++) {
+    y.early_n = y.busy_n = y.slow = y.first.what = y.last.what = y.play.a = y.play.b = y.ready = 0;
+    y.hirq = HIRQ_R();
+    y.pre.a = cdb_pair(0);
+    y.pre.b = cdb_pair(2);
+    for (t = 0; t < CDB_TRIES && step;) {
+        t++;
         step = cdb_try(&y, lba + 150UL, (bytes + 2047UL) / 2048UL, (bytes + 3UL) / 4UL, dst, &left);
-        if (!step)
-            return 0;
+        if (step) {
+            f = y.first.what ? &y.last : &y.first;
+            f->what = CDF_HOOK << 20 | (unsigned long)step << 16 | y.op << 8 | t;
+            f->left = left;
+            f->cr = y.ans;
+            f->hirq = HIRQ_R();
+        }
     }
-    what = 0x00400000UL | (unsigned long)step << 16 | y.op << 8 | CDB_TRIES;        /* CDF_HOOK */
-    CDB_REPORT(0xCD000000UL | what, (unsigned long)HIRQ_R() << 16 | y.a12 >> 16, y.a12 << 16 | y.a34 >> 16,
-               y.a34 << 16 | (left & 0xFFFFUL));
-    CDB_REPORT(0xCE000000UL | what, y.early, y.play, y.early_n << 16 | (y.busy_n & 0xFFFFUL));
-    return -1;
+    cdb_say(&y, CDF_HOOK << 20 | (y.last.what & 0x000F0000UL) | y.op << 8 | t);
+    return step ? -1 : 0;
 }
 
 static unsigned long CDB_T2 cdb_crc32(const volatile unsigned char *p, unsigned long n)

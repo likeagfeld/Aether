@@ -12,11 +12,12 @@
 #define VBL_NS    1400000ull
 #define SECTOR_NS 3333333ull
 
+uint32_t trace = 2166136261u;
 uint32_t spinup_ms, wait_plays, drop_plays, sectors_on = 1, clock_on = 1, late_ns, zero_op;
 uint64_t now_ns;
 uint32_t put_words, put_sum;
-static uint64_t cmok_at, answer_at, done_at, ready_at, play_at, auth_until;
-static uint16_t hirq = 0x0001, done_bits, cr[4], resp[4];
+static uint64_t cmok_at, answer_at, done_at[16], ready_at, play_at, auth_until;
+static uint16_t hirq = 0x0001, cr[4], resp[4];
 static uint32_t motor, play_fad, play_n, taken, data_word, data_fad;
 
 uint32_t fake_word(uint32_t fad, uint32_t k) { return fad << 12 | k; }
@@ -30,6 +31,7 @@ void fake_args(int argc, char** argv)
     if (argc > 5) clock_on = (uint32_t)atoi(argv[5]);
     if (argc > 6) late_ns = (uint32_t)atoi(argv[6]);
     if (argc > 7) zero_op = (uint32_t)atoi(argv[7]);
+    cr[0] = 0x2100; cr[1] = 0x4101; cr[2] = 0x0100; cr[3] = 0x00A6;    /* a periodic report: paused at FAD 166 */
 }
 
 static uint32_t available(void)
@@ -53,9 +55,9 @@ static void tick(void)
         for (int i = 0; i < 4; i++) cr[i] = resp[i];
         answer_at = 0;
     }
-    if (done_at && now_ns >= done_at) {
-        hirq |= done_bits;
-        done_at = 0;
+    for (int i = 0; i < 16; i++) if (done_at[i] && now_ns >= done_at[i]) {
+        hirq |= (uint16_t)(1u << i);
+        done_at[i] = 0;
     }
 }
 
@@ -66,7 +68,7 @@ static void answer(uint8_t status, uint16_t done, uint64_t after)
     resp[2] = 0x0100;
     resp[3] = 150;
     cmok_at = now_ns + CMD_NS;
-    if (done) { done_bits = done; done_at = now_ns + after; }
+    for (int i = 0; i < 16; i++) if (done >> i & 1) done_at[i] = now_ns + after;
 }
 
 static void spin_up(void)
@@ -124,15 +126,18 @@ static void run_command(void)
 }
 
 void host_turn(void) { now_ns += TURN_NS; }
+static void seen(uint32_t v) { trace = (trace ^ v) * 16777619u; }
+
 static void command(void)
 {
+    for (int i = 0; i < 4; i++) seen(cr[i]);
     uint32_t op = cr[0] >> 8;
     run_command();
     if (op == zero_op) resp[0] = resp[1] = resp[2] = resp[3] = 0;
 }
 
 uint16_t host_hirq(void) { tick(); return hirq; }
-void host_hirq_w(uint16_t v) { tick(); hirq &= v; }
+void host_hirq_w(uint16_t v) { tick(); seen(0x10000u | v); hirq &= v; }
 uint16_t host_cr(int n) { tick(); return cr[n]; }
 void host_cr_w(int n, uint16_t v) { tick(); answer_at = 0; cr[n] = v; if (n == 3) command(); }
 uint32_t host_data(void)
