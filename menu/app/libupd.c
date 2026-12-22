@@ -643,6 +643,14 @@ static void check_rows(om_card *c, const om_card_bufs *b, const uint8_t *keep)
         order[f] = 1;
         check_row(l, f, li, ch, ci, lo, seen, cue);
     }
+    for (f = 1; f < nf; f++) {                               /* then their direct subfolders (2026-12-18: a disc put by hand
+                                                              * in one waited for its row's turn): in time they are only
+                                                              * listed earlier, late each costs its own listing */
+        uint16_t par = om_be16(l->fold + 8 * f + 4);
+        if (par >= nf || order[par] != 1 || order[f] || !keep[ne + f] || s_ninc >= INC_MAX || s_ngone >= INC_MAX) continue;
+        order[f] = 2;
+        check_row(l, f, li, ch, ci, lo, seen, cue);
+    }
     for (j = 0; j < nf - 1 && s_ninc < INC_MAX && s_ngone < INC_MAX; j++) {
         f = 1 + (start + j) % (nf - 1);                      /* every other row in turn */
         if (order[f] || !keep[ne + f]) continue;
