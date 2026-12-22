@@ -12,7 +12,7 @@
  *   wait           ls_wait() for the current run's bundle: only with the bundle in or the carrier lost (else it spins)
  *   leave N        (-DLS_PADW=12) LS_LEAVE_OF from now on: 1 our player leaves, 0 not
  *   tx             ls_tx(): the up queue's next FIFO window (-DLS_PADW=12; a pad or slot is HEX of its bytes)
- *   part P HEX     (-DLS_PARTS) ls_part(P) from now on
+ *   part P HEX     (-DLS_PARTS, -DLS_PARTS_AT: a table with no part 2) ls_part(P) from now on
  *   r2 HEX         (-DLS_READ2) those bytes in the FIFO, then ls_read2(): the second read in a field
  *   busy HEX       (-DLS_READ2) those bytes in the FIFO, then ls_read2() as if it interrupted the main context's ls_rx
  *   read           ls_rx() with nothing new in the FIFO
@@ -84,10 +84,14 @@ static unsigned long ls_hash(void)
 #ifdef LS_PARTS
 static unsigned long parts[4];
 
+#ifdef LS_PARTS_AT
+static const unsigned long ls_part_at[3] = { (unsigned long)&parts[1], 0, (unsigned long)&parts[3] };
+#else
 static unsigned long ls_part(int p)
 {
     return parts[p];
 }
+#endif
 #endif
 
 #ifdef LS_FREEZE

@@ -27,14 +27,15 @@ class Hook:
     """One host build of lsnet.h; run() feeds it commands (see lsnet_host.c)."""
     _exe = {}
 
-    def __init__(self, tmp, seats_max, width, drop=False, safe=False, read2=False, probe=False):
-        key = (tmp, seats_max, width, int(drop), int(safe), int(read2), int(probe))
+    def __init__(self, tmp, seats_max, width, drop=False, safe=False, read2=False, probe=False,
+                 table=False):
+        key = (tmp, seats_max, width, int(drop), int(safe), int(read2), int(probe), int(table))
         if key not in Hook._exe:
-            exe = os.path.join(tmp, "lsnet-%d-%d-%d-%d-%d-%d" % key[1:])
+            exe = os.path.join(tmp, "lsnet-%d-%d-%d-%d-%d-%d-%d" % key[1:])
             subprocess.check_call([shutil.which("cc"), "-std=c99", "-Wall", "-Wextra", "-Werror",
                                    "-DLS_SEATS=%d" % seats_max, "-DLS_PADW=%d" % width, "-o", exe] +
                                   ["-DLS_SENDS_SYNC"] * (width in (1, 4)) + ["-DLS_DROP_RESETS"] * drop +
-                                  ["-DLS_PARTS", "-DLS_FREEZE"] * safe + ["-DLS_READ2"] * read2 +
+                                  ["-DLS_PARTS", "-DLS_FREEZE"] * safe + ["-DLS_PARTS_AT"] * table + ["-DLS_READ2"] * read2 +
                                   ["-DLS_LAG_PROBE", "-DLS_EARLY_WAIT", "-DLS_PARTS"] * probe +
                                   [os.path.join(HERE, "lsnet_host.c")])
             Hook._exe[key] = exe
@@ -333,10 +334,10 @@ class Safeguards(unittest.TestCase):
 
     PARTS = (None, 0x02, 0x12345678, 0x13)
 
-    def checks(self, safe):
-        h = Hook(self.tmp, 2, 2, safe=safe)
+    def checks(self, safe, table=False):
+        h = Hook(self.tmp, 2, 2, safe=safe and not table, table=table)
         rows = [bytes(4)] * 17
-        cmds = ["part %d %x" % (p, v) for p, v in enumerate(self.PARTS) if v is not None] * safe
+        cmds = ["part %d %x" % (p, v) for p, v in enumerate(self.PARTS) if v is not None] * (safe or table)
         data = stream(rows, 2)
         cmds += ["v 1 1 1"] + ["rx " + data[i:i + 16].hex() for i in range(0, len(data), 16)] + ["pad 0000"] * 17
         _, sent, _ = h.run(2, cmds)
@@ -347,6 +348,10 @@ class Safeguards(unittest.TestCase):
     def test_the_check_comes_in_parts_by_run(self):
         self.assertEqual(self.checks(True), {0: 0x2A, 4: 0x02, 8: fold(0x12345678), 12: 0x13, 16: 0x2A})
         self.assertEqual(self.checks(False), dict((r, 0x2A) for r in range(0, 17, 4)))
+
+    def test_a_table_names_the_parts(self):
+        """LS_PARTS_AT: parts 1-3 are the longs the hook's table points at; an empty entry (2 here) is always 0."""
+        self.assertEqual(self.checks(False, table=True), {0: 0x2A, 4: 0x02, 8: 0, 12: 0x13, 16: 0x2A})
 
     def waits(self, safe):
         h = Hook(self.tmp, 2, 2, safe=safe)

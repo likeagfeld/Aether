@@ -149,10 +149,9 @@ SOURCE_RULES = {
     "disp_on_clears_first": lambda s: "    *(volatile unsigned char *)FRAME_DUE = 0;\n"
                                       "    *(volatile unsigned char *)DISP_ON = 1;\n    BACK_COL(at, colour);" in
                                       body(s, "void hook_disp_on(unsigned long at, unsigned long colour)"),
-    "parts_apart": lambda s: "#define LS_PARTS " in s and
+    "parts_apart": lambda s: "#define LS_PARTS_AT " in s and
                              "return ls_fold(L(RAND));" in body(s, "static unsigned long ls_hash(void)") and
-                             "return p == 1 ? L(FRAMES) : p == 2 ? G.due : G.due_vbl;" in
-                             body(s, "static unsigned long ls_part(int p)"),
+                             "ls_part_at[3] = { FRAMES, (unsigned long)&G.due, (unsigned long)&G.due_vbl };" in s,
     "disp_on_hooked": lambda s: all(w in body(s, "static void arm(void)") for w in
                                     ("L(BACK_LIT) = (unsigned long)hook_disp_on;", "W16(DISP_ON_ST) = 0x0009;")),
     "bup_online": lambda s: "if (S.seats) {\n        L(BUP_DEVICE) = BUP_NONE;\n        return;\n    }" in

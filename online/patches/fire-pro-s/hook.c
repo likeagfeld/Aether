@@ -31,7 +31,7 @@
 #define LS_KEEPALIVE
 #define LS_DROP_RESETS
 #define LS_READ2                        /* ls_vbl.h's; the vblank-in reads the FIFO itself (ls_vbl_core) */
-#define LS_PARTS                        /* until the desync is explained on hardware: the RNG and the clock apart */
+#define LS_PARTS_AT                     /* until the desync is explained on hardware: the RNG and the clock apart */
 #ifdef HARNESS
 volatile unsigned char mb[0x160] __attribute__((aligned(4)));   /* rig/lsharness.py's mailbox, in the monitor's bss */
 #define LS_MB    ((unsigned long)mb | 0x20000000)
@@ -60,10 +60,7 @@ static unsigned long ls_hash(void)
 
 /* 1: the frame counter. 2: the display-ons that found a frame due, the same on every console. 3, a hint: how many fell
    in the vblank, by each console's CD time. */
-static unsigned long ls_part(int p)
-{
-    return p == 1 ? L(FRAMES) : p == 2 ? G.due : G.due_vbl;
-}
+static const unsigned long ls_part_at[3] = { FRAMES, (unsigned long)&G.due, (unsigned long)&G.due_vbl };
 
 /* The vblank-in, before the game's: every field the FIFO is read and, while the game loads, a keepalive goes. */
 void ls_vbl_core(void)

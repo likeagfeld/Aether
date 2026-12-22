@@ -4,7 +4,8 @@
  * LS_EARLY_WAIT (it may wait in its pad read, before the step), LS_RX_ATTR,
  * LS_IO_INLINE, LS_SENDS_SYNC (S.local may be LS_PAD_SYNC), LS_DROP_RESETS (a call lost in a wait resets the console),
  * LS_NO_GUARD (no return to Aether and no Lite reboot: ls_sysres stops the console),
- * LS_PARTS (it defines ls_part(p) too: the check word's parts 1-3, helper LS_PARTS), LS_FREEZE (its interrupt work
+ * LS_PARTS (it defines ls_part(p) too: the check word's parts 1-3, helper LS_PARTS) or LS_PARTS_AT (instead of the
+ * function a table, ls_part_at[3]: the aligned long each part samples, 0 for none), LS_FREEZE (its interrupt work
  * asks ls_waiting(); ls_hold() holds a step unmasked), LS_READ2 (its mid-field interrupt calls ls_read2(): the FIFO is
  * read twice a field, and the helper's window shortens), and under HARNESS LS_MB (LS_PADLOG); then ls_hash(), whose low
  * 6 bits go up every 4th run. S.local is active high, Start A C B in bits 3-0 of its first byte. LS_PADW 4: a 3D pad,
@@ -147,9 +148,22 @@ LS_FN unsigned long ls_probe_age(void)
 #define LS_PROBE_SLOT(r) 0
 #define LS_AUX_OF(r) S.aux[(r) & 3]
 #endif
+#ifdef LS_PARTS_AT
+#define LS_PARTS
+#endif
 #ifdef LS_PARTS
 #define LS_CAPS (LS_CAP_PARTS | LS_CAP_R2 | LS_PROBE_CAP)
+#ifdef LS_PARTS_AT
+static const unsigned long ls_part_at[3];
+LS_FN unsigned long ls_part(int p)
+{
+    unsigned long at = ls_part_at[p - 1];
+
+    return at ? *(volatile unsigned long *)at : 0;
+}
+#else
 LS_FN unsigned long ls_part(int p);
+#endif
 /* The check at run & 3 == 0 is part (run >> 2) & 3: 0 ls_hash(), 1 fields per frame, 2 a field count, 3 the CD status. */
 LS_FN unsigned long ls_check(void)
 {
