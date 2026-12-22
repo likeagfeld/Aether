@@ -1138,8 +1138,11 @@ LAB_ENV[SATRET] = "SATRET_UNDER_TEST"
 LAB_ENV[IGRKEEP] = "IGRKEEP_UNDER_TEST"
 
 
+PROVE_TIMEOUT_S = int(os.environ.get("PROVE_TIMEOUT_S", "300"))
+
+
 def main():
-    caught = 0
+    caught, timeouts = 0, []
     tmp = tempfile.mkdtemp()
     try:
         only = os.environ.get("PROVE_ONLY")          # e.g. PROVE_ONLY="peer cap" to rerun a few
@@ -1215,15 +1218,20 @@ def main():
                 mods = ["test_lobby"]
             elif what.startswith("lobby return"):
                 mods = ["test_games", "test_e2e.Play.test_a_game_over_takes_both_misters_back_to_the_lobby_disc"]
-            r = subprocess.run([sys.executable, "-m", "unittest", "-f"] + mods, cwd=HERE, env=env,
-                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=300)
+            try:
+                r = subprocess.run([sys.executable, "-m", "unittest", "-f"] + mods, cwd=HERE, env=env,
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=PROVE_TIMEOUT_S)
+            except subprocess.TimeoutExpired:       # neither caught nor missed: a test that hangs proves nothing
+                timeouts.append(what)
+                print("TIMEOUT %s" % what, flush=True)
+                continue
             ok = r.returncode != 0
             caught += ok
-            print("%s  %s" % ("caught" if ok else "MISSED", what))
+            print("%s  %s" % ("caught" if ok else "MISSED", what), flush=True)
     finally:
         shutil.rmtree(tmp)
     total = sum(1 for m in MUTATIONS if not only or any(o in m[1] for o in only.split(",")))
-    print("%d of %d mutations caught" % (caught, total))
+    print("%d of %d mutations caught, %d timed out (%d s each)" % (caught, total, len(timeouts), PROVE_TIMEOUT_S))
     return 0 if caught == total else 1
 
 
