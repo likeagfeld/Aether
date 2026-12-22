@@ -263,6 +263,7 @@ IDLE_LEAVE_S = 600.0
 GONE_LEAVE_S = 120.0        # the Saturn has not been back on the helper call for this long
 PRESENT_S = 4.0             # a Saturn in control mode that sends nothing for this long is not in the switchboard
 BYE_LINGER_S = 5.0          # after the Saturn's BYE its hang-up, not our close, ends a DreamPi's session
+STOP_STUCK_S = 2.0          # a SIGTERM's step still going after this long is broken into (Server.stop_soon)
 LOADING_DROP_S = 3.0        # silent this long after LOADING: it is booting the disc, and a real modem's line is gone
 KEEP_BYTES_WIN_S = 0.1      # --debug-keep-line-bytes: bytes this close to a line's first share its log line
 KEEP_BYTES_LINE = 64        # bytes shown in hex per line
@@ -1017,6 +1018,7 @@ class Links:
         self.events = queue.Queue()
         self.wake_r, self.wake_w = socket.socketpair()
         self.wake_r.setblocking(False)
+        self.wake_w.setblocking(False)
         self.stun_wait = {}
         self.notes = Notes(self)
         self.stats = dict(tx=0, rx=0, info_tx=0, info_rx=0, hello_tx=0, bye_tx=0, ignored=0, go_tx=0, data_tx=0,
@@ -12404,6 +12406,7 @@ class Server:
         self.lingering = {}             # socket -> when it closes anyway
         self.ncall = 0
         self.status_file, self.status = None, None     # STATUS_FILE's path (main), what it says
+        self.stopping = False           # stop_soon: serve_forever returns after this step
         self.keep_running = False       # main: a tick that raises is logged, not the end of the process
         self.tick_errors = {}           # part -> (logged again from, failures since the last log)
         self._keep_line_s = 0.0         # --keep-line: after LOADING or a return keep the call this long (0: off)
@@ -12936,8 +12939,20 @@ class Server:
             log.warning("status file %s: %s", self.status_file, e)
 
     def serve_forever(self):
-        while True:
+        while not self.stopping:
             self.step()
+        log.info("SIGTERM: stopping")
+
+    def stop_soon(self, *_):
+        """SIGTERM: a flag and a wake-up, not a SystemExit, which Python drops in a weakref callback or a __del__. A step
+        blocked in a send would sit through the flag, so main's SIGALRM breaks into one still going STOP_STUCK_S later."""
+        self.stopping = True
+        try:
+            self.links.wake_w.send(b"x")
+        except OSError:                 # full: the select has bytes to wake on
+            pass
+        if hasattr(signal, "setitimer"):
+            signal.setitimer(signal.ITIMER_REAL, STOP_STUCK_S, STOP_STUCK_S)
 
     def close(self):
         self._close("helper stopping")
@@ -13149,12 +13164,16 @@ def main(argv=None):
              "discs load through %s" % a.mister_cmd if launcher.available() else "no %s: the player swaps discs" %
              a.mister_cmd)
     shelf.scan_async()
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    if hasattr(signal, "SIGALRM"):
+        signal.signal(signal.SIGALRM, lambda *_: sys.exit(0))
+    signal.signal(signal.SIGTERM, srv.stop_soon)
     try:
         srv.serve_forever()
     except (KeyboardInterrupt, SystemExit):
         pass
     finally:
+        if hasattr(signal, "setitimer"):
+            signal.setitimer(signal.ITIMER_REAL, 0)
         srv.close()
     return 0
 

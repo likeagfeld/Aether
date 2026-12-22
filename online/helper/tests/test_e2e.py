@@ -165,8 +165,12 @@ def free_port(kind=socket.SOCK_STREAM):
 
 
 class HelperProc:
-    def __init__(self, tag, d, mm, stun, name, args=(), udp=None):
+    prog = [SUT]
+    STOP_S = 5
+
+    def __init__(self, tag, d, mm, stun, name, args=(), udp=None, prog=None):
         self.tag, self.args = tag, list(args)
+        self.prog = prog or self.prog
         self.port, self.udp = free_port(), udp or free_port(socket.SOCK_DGRAM)
         self.pf = os.path.join(d, tag + ".txt")
         with open(self.pf, "w") as f:
@@ -178,13 +182,14 @@ class HelperProc:
 
     def start(self):
         env = dict(os.environ, SBHELPER_HOST="127.0.0.1", SBHELPER_PORT=str(self.port), SBHELPER_PLAYER_FILE=self.pf,
-                   SBHELPER_UDP_PORT=str(self.udp), SBHELPER_STATE_FILE=self.state, PYTHONDONTWRITEBYTECODE="1")
+                   SBHELPER_UDP_PORT=str(self.udp), SBHELPER_STATE_FILE=self.state, PYTHONDONTWRITEBYTECODE="1",
+                   PYTHONFAULTHANDLER="1")      # SIGABRT writes every thread's stack to its log (stop)
         if "--web-port" not in self.args:
             env["SBHELPER_WEB_PORT"] = "0"
         if "--udp-host" not in self.args:       # off the real LAN: links and announces on loopback
             env.update(SBHELPER_UDP_HOST="127.0.0.1", SBHELPER_LAN_ADDR="127.0.0.1")
         with open(self.log_path, "a") as out:
-            self.p = subprocess.Popen([sys.executable, SUT, "--matchmaker", self.mm.url, "--stun",
+            self.p = subprocess.Popen([sys.executable] + self.prog + ["--matchmaker", self.mm.url, "--stun",
                                        "127.0.0.1:%d" % self.stun.port] + self.args, env=env, stdout=out,
                                       stderr=subprocess.STDOUT)
 
@@ -203,7 +208,26 @@ class HelperProc:
     def stop(self, sig=signal.SIGTERM):
         if self.p.poll() is None:
             self.p.send_signal(sig)
+            try:
+                self.p.wait(self.STOP_S)
+            except subprocess.TimeoutExpired:
+                raise AssertionError(self._stuck(sig)) from None
+
+    def _stuck(self, sig):
+        """It outlived the signal: its stacks (SIGABRT, faulthandler) go into its log, which is kept and shown."""
+        self.p.send_signal(signal.SIGABRT)
+        try:
             self.p.wait(5)
+        except subprocess.TimeoutExpired:
+            self.p.kill()
+            self.p.wait(5)
+        text = self.log()
+        fd, kept = tempfile.mkstemp(prefix="sbhelper-stuck-%s-" % self.tag, suffix=".log",
+                                    dir=os.environ.get("SB_KEEP_LOGS") or None)
+        with os.fdopen(fd, "w") as f:
+            f.write(text)
+        return "%s's helper still ran %g s after signal %d; its log and stacks, kept in %s, end:\n%s" % (
+            self.tag, self.STOP_S, sig, kept, "\n".join(text.splitlines()[-150:]))
 
 
 class Saturn:
@@ -384,6 +408,154 @@ class E2E(unittest.TestCase):
         s = Saturn(h, game, title, ver=ver)
         self.saturns.append(s)
         return h, s
+
+
+STOP_WRAP = """
+import importlib.util, os, signal, socket, sys, time, weakref
+sut, how, flag = sys.argv[1:4]
+spec = importlib.util.spec_from_file_location("sbhelper", sut)
+sb = sys.modules["sbhelper"] = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(sb)
+step, serve = sb.Server.step, sb.Server.serve_forever
+
+
+class Thing:
+    def __del__(self):
+        if how == "del":
+            term()
+
+
+def term(*_):
+    os.kill(os.getpid(), signal.SIGTERM)
+    for _ in range(10000):              # the signal is handled in here
+        pass
+
+
+def stepped(self, timeout=None):
+    if os.path.exists(flag):
+        os.unlink(flag)
+        x = Thing()
+        if how == "weakref":
+            r = weakref.ref(x, term)
+        del x
+        if how == "blocked":
+            print("BLOCKED", flush=True)
+            s, _keep = socket.socketpair()
+            s.sendall(bytes(1 << 26))   # nobody reads it, as a Saturn's call whose far end stopped
+    step(self, timeout)
+
+
+def served(self):
+    if how == "early":
+        term()
+    if how == "deaf":
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    serve(self)
+
+
+sb.Server.step, sb.Server.serve_forever = stepped, served
+sys.exit(sb.main(sys.argv[4:]))
+"""
+
+
+class Stop(E2E):
+    """One SIGTERM stops the helper wherever it lands: its handler only sets a flag, so no exception can be lost in a
+    weakref callback or a __del__ (Python prints "Exception ignored" there and goes on)."""
+
+    def helper(self, how, tag="a", name="ALICE"):
+        wrap = os.path.join(self.dir, "wrap.py")
+        with open(wrap, "w") as f:
+            f.write(STOP_WRAP)
+        self.flag = os.path.join(self.dir, "now")
+        h = HelperProc(tag, self.dir, self.mm, self.stun, name, ["--lobby", "off"], prog=[wrap, SUT, how, self.flag])
+        self.helpers.append(h)
+        return h
+
+    def up(self, h):
+        end = time.monotonic() + 20
+        while "listening on" not in h.log():
+            self.assertLess(time.monotonic(), end, h.log())
+            time.sleep(0.02)
+
+    def go(self, h):
+        """The next step sends the signal."""
+        open(self.flag, "w").close()
+        socket.create_connection(("127.0.0.1", h.port), timeout=3).close()      # wakes its select
+
+    def gone(self, h, secs=5):
+        t0 = time.monotonic()
+        try:
+            rc = h.p.wait(secs)
+        except subprocess.TimeoutExpired:
+            self.fail(h._stuck(signal.SIGTERM))
+        self.assertEqual(rc, 0, h.log())
+        self.assertIn("links closed", h.log())
+        return time.monotonic() - t0
+
+    def test_a_sigterm_inside_a_weakref_callback_still_stops_it_with_its_bye(self):
+        ha = self.helper("weakref")
+        a = Saturn(ha, DIE_HARD, b"DIE HARD ARCADE")
+        self.saturns.append(a)
+        hb, b = self.player("b", "BOB")
+        a.find(sb.ROLE_WAIT)
+        time.sleep(1.0)
+        b.find(sb.ROLE_JOIN)
+        b.until(lambda f, r: r.get("ALICE", (0, 0))[1] == sb.W_SWITCHBOARD, 10, "B sees ALICE")
+        open(self.flag, "w").close()
+        a.poll()
+        self.gone(ha)
+        b.until(lambda f, r: r["ALICE"][1] == sb.W_LOST, 1.5, "A's BYE reaches B")     # silence takes LOSS_S
+
+    def test_a_sigterm_inside_a_del_still_stops_it(self):
+        h = self.helper("del")
+        self.up(h)
+        self.go(h)
+        self.gone(h)
+
+    def test_a_sigterm_just_before_the_loop_stops_it_at_once(self):
+        h = self.helper("early")
+        self.up(h)
+        self.assertLess(self.gone(h), 2)
+
+    def test_a_sigterm_while_it_sleeps_with_nothing_due_stops_it_at_once(self):
+        h = self.helper("none")
+        self.up(h)
+        time.sleep(1.0)
+        h.p.send_signal(signal.SIGTERM)
+        self.assertLess(self.gone(h), 2)
+        self.assertIn("SIGTERM: stopping", h.log())
+
+    def test_a_sigterm_while_a_send_blocks_still_stops_it(self):
+        h = self.helper("blocked")
+        self.up(h)
+        self.go(h)
+        while "BLOCKED" not in h.log():
+            time.sleep(0.02)
+        time.sleep(0.5)
+        h.p.send_signal(signal.SIGTERM)
+        self.assertLess(self.gone(h), 4)
+
+    def test_sigint_still_stops_it(self):
+        h = self.helper("none")
+        self.up(h)
+        time.sleep(0.5)
+        h.p.send_signal(signal.SIGINT)
+        self.assertLess(self.gone(h), 2)
+
+    def test_a_helper_that_will_not_stop_leaves_its_log_and_stacks(self):
+        h = self.helper("deaf")
+        self.up(h)
+        time.sleep(0.5)
+        h.STOP_S = 1
+        with self.assertRaises(AssertionError) as e:
+            h.stop()
+        text = str(e.exception)
+        self.assertIn("listening on", text)
+        self.assertRegex(text, r"File .*sbhelper.*\.py\", line \d+ in step")
+        kept = re.search(r"kept in (\S+), end", text).group(1)
+        with open(kept) as f:
+            self.assertIn("listening on", f.read())
+        os.unlink(kept)
 
 
 class Group(E2E):

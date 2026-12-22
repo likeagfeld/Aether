@@ -92,6 +92,18 @@ MUTATIONS = [
     (PY, "leave: a call without keep-line dropped at once",
      "        if not self.keep_line_s and self.links and self.links.ls and self.links.ls.leaver_may_hold():\n",
      "        if False:\n"),
+    (PY, "stop: SIGTERM raises again",
+     "    signal.signal(signal.SIGTERM, srv.stop_soon)\n",
+     "    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))\n"),
+    (PY, "stop: the flag is not looked at",
+     "        while not self.stopping:\n",
+     "        while True:\n"),
+    (PY, "stop: the select is not woken",
+     "            self.links.wake_w.send(b\"x\")\n        except OSError:                 # full",
+     "            pass\n        except OSError:                 # full"),
+    (PY, "stop: a blocked send is not broken into",
+     "            signal.setitimer(signal.ITIMER_REAL, STOP_STUCK_S, STOP_STUCK_S)\n",
+     "            pass\n"),
     (PY, "keep-line bytes: none logged", "                self._kb_in(c, data, now)", "                pass"),
     (PY, "guard: strikes per IP:port",
      "        e = self.strikes.get(addr[0])\n        return e is not None and now < e[2]\n",
@@ -1275,6 +1287,8 @@ def main():
                 mods = ["test_lite"]
             elif what.startswith("leave:"):
                 mods = ["test_leave", "test_sbhelper.LeaveReturn"]
+            elif what.startswith("stop:"):
+                mods = ["test_e2e.Stop"]
             elif what.startswith("notes:"):
                 mods = ["test_notes"]
             elif what.startswith("agent notes:"):
