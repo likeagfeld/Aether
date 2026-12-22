@@ -427,6 +427,7 @@ LS_NO_SAVE = 0xFFFF         # LS_START: this host has no shared save for the ses
 
 # rooms (notes/design.md, Rooms): the host's helper holds the room and sends it to every linked peer
 ROOM_S = 2.0
+LEAVE_AGAIN_S = 1.0         # a host that still lists us after we left hears so again this often at most
 ROOM_LOST_S = 10.0          # a room not heard of this long: its host is gone (members choose the next one)
 ROOM_MEMBERS = 16
 ROOMS_PER_HOST = 4          # rooms we keep per host (it hosts one; the rest are ones whose close we missed)
@@ -814,7 +815,8 @@ class Peer:
         self.token = token              # the pair's secret: agreed at first contact or vouched for in an introduction
         self.sess = None                # this link's key, from the token and both HELLO nonces
         self.sess_nonces = None         # (theirs, mine) of the handshake that made it
-        self.tx_ctr = self.rx_max = self.rx_mask = 0
+        self.tx_ctr = self.rx_max = self.rx_mask = self.rx_ctr = 0      # rx_ctr: of the datagram being handled
+        self.room_ctr = None            # (rid, rx_ctr) of its newest join or leave of our room on this link
         self.played = False             # a game has run between us (both chose, both relayed)
         self.found = False              # first contact through our find: may introduce, and be introduced
         self.intro_due = False
@@ -1871,7 +1873,8 @@ class Links:
                 self.stats["bad_tag"] += 1
                 self._strike(addr, now, "a datagram whose tag does not match")
             return
-        if not self._fresh(p, struct.unpack(">I", data[13:17])[0]):
+        p.rx_ctr = struct.unpack(">I", data[13:17])[0]
+        if not self._fresh(p, p.rx_ctr):
             self.stats["replayed"] += 1
             return
         body = bytes(data[17:-TAG_LEN])
@@ -2166,7 +2169,8 @@ class Links:
                 log.info("relinked to recent peer %s (helper ver %d%s)", p.label(), ver,
                          "; played with before" if p.played else "")
         p.sess, p.sess_nonces, p.ver = sess, (theirs, mine), ver
-        p.tx_ctr = p.rx_max = p.rx_mask = 0
+        p.tx_ctr = p.rx_max = p.rx_mask = p.rx_ctr = 0
+        p.room_ctr = None
         p.addr, p.last_rx, p.ext_port = addr, now, ext_port
         self.hs[hid] = Handshake(h.key)  # a fresh nonce: a replay of this exchange proves nothing
         self._save_state()
@@ -6749,6 +6753,7 @@ class Room:
         self.over_since = None
         self.heard = now
         self.host_lost = False
+        self.told_out = None            # when we last told its host, which lists us, that we are not in it
         self.news = (0, "")             # (seq, text): what the host last told the room happened
         self.ended = 0                  # the start stamp the host ended by hand
         self.line = []                  # the wait line, longest waiting first: the next game's free seats go to it
@@ -6915,7 +6920,7 @@ class Rooms:
         self.switching = None           # (rid, game): we host it and every console is leaving its game for this one
         self.next_send = 0.0
         self.asked = None               # [rid, seat, when, seen in the host's copy]: our seat request
-        self.joining = None             # (rid, until): the room we asked to join; no other room may take us in
+        self.joining = None             # (rid, until): the room we asked to join or just joined; no other may take us
         self.req_to = {}                # helper id -> until when its D_ROOM_NO answers a request of ours
         self.kept = (False, 0.0)        # (the state file says we are in a room, when it last said so)
         self.gen = Generations()
@@ -7497,6 +7502,10 @@ class Rooms:
             if op != RQ_LEAVE:
                 self._no(p, rid, op, E_NO_ROOM)
             return
+        if op in (RQ_JOIN, RQ_LEAVE):
+            if p.room_ctr is not None and p.room_ctr[0] == rid and p.rx_ctr < p.room_ctr[1]:
+                return                  # sent before the join or leave we already took: what its player did last stands
+            p.room_ctr = (rid, p.rx_ctr)
         member = p.hid in r.members
         if op == RQ_JOIN:
             if member:
@@ -7622,7 +7631,7 @@ class Rooms:
                 self.leave()
             if self.mine != r.rid:
                 log.info("in room %08X (host %s)", r.rid, p.label())
-            self.mine, self.joining = r.rid, None
+            self.mine = r.rid           # joining stands: ROOMs from before the join may still say we are out
         elif self.mine == r.rid:
             self.mine = None
             log.info("no longer in room %08X", r.rid)
@@ -7660,7 +7669,10 @@ class Rooms:
         if r.start:
             r.start["plays"] = [h if h != me else None for h in r.start["plays"]]
             r.start["watchers"] = [h for h in r.start["watchers"] if h != me]
-        if r.host == p.hid and (old is None or old.ver != r.ver):
+        now = self.L.clock()
+        r.told_out = old.told_out if old is not None else None
+        if r.host == p.hid and (r.told_out is None or now - r.told_out >= LEAVE_AGAIN_S):
+            r.told_out = now            # every ROOM that lists us is answered: a leave has no other acknowledgement
             self.L._send(D_ROOM_REQ, struct.pack(">IBB", r.rid, RQ_LEAVE, 0), p)
 
     def _on_no(self, p, body):

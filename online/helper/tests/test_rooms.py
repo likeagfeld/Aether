@@ -605,6 +605,276 @@ class Grace(Rooms):
         self.assertIn(c.hid, r.members)
 
 
+class Ghosts(Rooms):
+    """A player who left a room is not listed in it: a leave the internet lost is said again while the host lists us,
+    and a leave (or a join) that arrives late never undoes what its player did after it."""
+
+    GONE_S = 2 * sb.ROOM_S + 1          # the host's next ROOM, our answer, and one of either lost
+
+    def pair(self, *names):
+        ls = self.group(*(names or ("A", "B")))
+        ls[0].rooms.create()
+        ls[0].rooms.set_game(BM)
+        self.advance(2.5)
+        for l in ls[1:]:
+            l.rooms.join(self.room_of(l, ls[0]).rid)
+            self.until(lambda: l.rooms.room() is not None, 5, "%s in the room" % l.name)
+        self.advance(1.0)
+        return ls
+
+    def hold(self, l, *types):
+        """l's datagrams of these types stay on the way, in the order sent: a list of (bytes, address)."""
+        held, real = [], l._sendto
+
+        def sendto(data, addr):
+            if data[:4] == sb.DGRAM and data[4] in types:
+                held.append((data, addr))
+            else:
+                real(data, addr)
+        l._sendto = sendto
+        return held
+
+    @staticmethod
+    def free(l):
+        l.__dict__.pop("_sendto", None)
+
+    def arrive(self, l, held):
+        for data, addr in held:
+            sb.Links._sendto(l, data, addr)
+
+    def leave_lost(self, l):
+        self.hold(l, sb.D_ROOM_REQ)
+        l.rooms.leave()
+        self.advance(0.5)
+        self.free(l)
+
+    def out(self, a, l, secs=None):
+        self.until(lambda: a.rooms.room() is not None and l.hid not in a.rooms.room().members, secs or self.GONE_S,
+                   "%s is out of %s's room" % (l.name, a.name))
+        self.assertNotIn(l.hid, [s[0] for s in a.rooms.room().seats if s])
+
+    def restart(self, l):
+        """l's helper starts again: its rooms and links are gone; its id, its address and (from its state file) the
+        peers it held a link to are the same."""
+        self.all.remove(l)
+        l.sock.close()
+        new = self.make(l.name, pub=l.sock.pub, lan=l.sock.lan[0], port=l.port, hid=l.hid, stagger=0)
+        new.recent = {h: dict(r) for h, r in l.recent.items()}
+        lists(new, {DH: "DIE HARD ARCADE", BM: "SATURN BOMBERMAN"})
+        new.rooms_client = True
+        return new
+
+    # -- a leave that was lost --
+
+    def test_a_lost_leave_is_said_again(self):
+        a, b, c = self.pair("A", "B", "C")
+        self.leave_lost(b)
+        self.assertIn(b.hid, a.rooms.room().members)                            # the burst took all three
+        self.out(a, b)
+        self.assertEqual((b.rooms.mine, self.seats(a)[:3]), (None, ["A", None, "C"]))
+        self.until(lambda: b.hid not in c.rooms.room().members, 5, "and out of C's list")
+
+    def test_a_leave_lost_again_and_again_is_said_until_the_host_has_it(self):
+        a, b = self.pair()
+        lost = self.hold(b, sb.D_ROOM_REQ)
+        b.rooms.leave()
+        self.advance(30.0)
+        self.assertIn(b.hid, a.rooms.room().members)
+        self.assertGreater(len(lost), 3 + 10)                                   # one for each ROOM that lists B
+        self.free(b)
+        self.out(a, b)
+
+    def test_a_host_that_repeats_its_room_fast_gets_one_leave_a_second(self):
+        a, b = self.pair()
+        lost = self.hold(b, sb.D_ROOM_REQ)
+        b.rooms.leave()
+        n = len(lost)
+        for _ in range(40):                                                     # 10 s, four ROOMs a second
+            a.rooms._send_room(a.rooms.room())
+            self.step()
+        self.assertLessEqual(len(lost) - n, 11)
+
+    def test_the_host_not_listing_us_hears_no_more_leaves(self):
+        a, b = self.pair()
+        self.leave_lost(b)
+        self.out(a, b)
+        self.advance(1.0)
+        sent = self.hold(b, sb.D_ROOM_REQ)
+        self.advance(20.0)
+        self.assertEqual(sent, [])
+
+    def test_a_lost_leave_then_a_room_of_our_own(self):
+        a, b = self.pair()
+        self.leave_lost(b)
+        b.rooms.create()
+        mine = b.rooms.mine
+        self.out(a, b)
+        self.assertEqual((b.rooms.mine, b.rooms.hosting()), (mine, True))
+
+    def test_a_lost_leave_then_another_players_room(self):
+        a, b, c = self.group("A", "B", "C")
+        a.rooms.create()
+        c.rooms.create()
+        self.advance(2.5)
+        b.rooms.join(a.rooms.mine)
+        self.until(lambda: b.rooms.room() is not None, 5, "B in A's room")
+        self.hold(b, sb.D_ROOM_REQ)
+        b.rooms.leave()
+        self.free(b)
+        b.rooms.join(c.rooms.mine)
+        self.out(a, b)
+        self.until(lambda: b.rooms.mine == c.rooms.mine, 5, "B in C's room")
+        self.advance(5.0)
+        self.assertIn(b.hid, c.rooms.room().members)
+
+    def test_a_leave_lost_while_the_start_loads(self):
+        a, b, c = self.pair("A", "B", "C")
+        a.rooms.start()
+        self.advance(1.0)
+        self.assertIn(b.hid, a.rooms.room().start["plays"])
+        self.leave_lost(b)
+        self.out(a, b)
+        self.assertNotIn(b.hid, a.rooms.room().start["plays"])                  # nor waited for
+        self.assertEqual((b.want, b.rooms.cur), (0, None))                      # B's console is not told to load it
+
+    def test_a_leave_lost_while_the_game_plays(self):
+        a, b, c = self.pair("A", "B", "C")
+        a.rooms.start()
+        self.advance(1.0)
+        a.rooms._live = lambda r: True
+        self.until(lambda: a.rooms.room().phase == sb.PH_PLAYING, 5, "it plays")
+        self.leave_lost(b)
+        self.out(a, b)
+        self.assertEqual((a.rooms.room().phase, b.rooms.mine, b.rooms.cur), (sb.PH_PLAYING, None, None))
+
+    # -- restarts and the hand-over --
+
+    def test_a_player_whose_helper_restarted_is_taken_out(self):
+        a, b = self.pair()
+        b = self.restart(b)
+        self.hold(b, sb.D_ROOM_REQ)
+        self.until(lambda: self.room_of(b, a) is not None, 60, "B lists A's room again")
+        self.advance(3.0)                                                       # its first answer is lost
+        self.assertIn(b.hid, a.rooms.room().members)
+        self.free(b)
+        self.out(a, b)
+        self.assertIsNone(b.rooms.mine)
+
+    def test_a_player_who_left_is_not_made_host(self):
+        a, b, c = self.pair("A", "B", "C")
+        self.hold(b, sb.D_ROOM_REQ)
+        b.rooms.leave()                                                         # next in line, and gone
+        a.rooms.leave()
+        self.free(b)
+        self.until(lambda: c.rooms.hosting(), 2 * sb.ROOM_LOST_S, "C hosts")
+        self.until(lambda: c.rooms.room().members == [c.hid], self.GONE_S, "alone")
+        self.assertIsNone(b.rooms.mine)
+
+    def test_a_leave_that_reaches_a_host_which_just_handed_over_is_said_to_the_next(self):
+        a, c, b = self.pair("A", "C", "B")
+        late = self.hold(b, sb.D_ROOM_REQ)
+        b.rooms.leave()
+        a.rooms.leave()
+        self.free(b)
+        self.arrive(b, late)
+        self.until(lambda: c.rooms.hosting(), 5, "C hosts")
+        self.out(c, b)
+
+    # -- an old leave or join arriving late --
+
+    def test_a_late_leave_does_not_take_out_a_player_who_came_back(self):
+        """The host never had the leave: to it B was in all along."""
+        a, b = self.pair()
+        rid = a.rooms.mine
+        late = self.hold(b, sb.D_ROOM_REQ)
+        b.rooms.leave()
+        self.free(b)
+        b.rooms.join(rid)
+        self.until(lambda: b.rooms.mine == rid, 5, "B is back")
+        self.arrive(b, late)
+        for _ in range(40):
+            self.step()
+            self.assertEqual((b.hid in a.rooms.room().members, b.rooms.mine), (True, rid))
+
+    def test_a_late_copy_of_a_leave_does_not_take_out_a_player_who_joined_again(self):
+        a, b = self.pair()
+        rid = a.rooms.mine
+        late = self.hold(b, sb.D_ROOM_REQ)
+        b.rooms.leave()
+        self.free(b)
+        first, rest = late[:1], late[1:]
+        self.arrive(b, first)
+        self.until(lambda: b.hid not in a.rooms.room().members, 5, "B left")
+        b.rooms.join(rid)
+        self.until(lambda: b.rooms.mine == rid, 5, "B is back")
+        self.arrive(b, rest)
+        for _ in range(40):
+            self.step()
+            self.assertEqual((b.hid in a.rooms.room().members, b.rooms.mine), (True, rid))
+
+    def test_a_late_join_does_not_bring_back_a_player_who_left(self):
+        a, b = self.pair()
+        rid = a.rooms.mine
+        b.rooms.leave()
+        self.until(lambda: b.hid not in a.rooms.room().members, 5, "B left")
+        late = self.hold(b, sb.D_ROOM_REQ)
+        b.rooms.join(rid)
+        self.free(b)
+        self.arrive(b, late[:1])
+        self.until(lambda: b.rooms.mine == rid, 5, "B is back")
+        b.rooms.leave()
+        self.until(lambda: b.hid not in a.rooms.room().members, 5, "B left again")
+        self.arrive(b, late[1:])
+        for _ in range(20):
+            self.step()
+            self.assertNotIn(b.hid, a.rooms.room().members)
+
+    def test_a_leave_after_the_link_was_made_again_counts(self):
+        a, b = self.pair()
+        b.rooms.leave()
+        self.until(lambda: b.hid not in a.rooms.room().members, 5, "B left")
+        for _ in range(50):
+            b._send(sb.D_NOTE, b"", b.peers[a.hid])                             # the old link's count is far on
+        b.rooms.join(a.rooms.mine)
+        self.until(lambda: b.rooms.room() is not None, 5, "B joined")
+        b = self.restart(b)                                                     # the new link counts from 1
+        self.until(lambda: self.room_of(b, a) is not None, 60, "B lists A's room again")
+        self.out(a, b)
+
+    def test_a_rooms_older_copy_does_not_put_out_a_player_joining_again(self):
+        """B joins again while the host's ROOMs from before are still on the way: listed, not listed, listed."""
+        a, b = self.pair()
+        rid = a.rooms.mine
+        late = self.hold(a, sb.D_ROOM)
+        a.rooms._send_room(a.rooms.room())                                      # lists B as it was
+        b.rooms.leave()
+        self.step()
+        self.step()
+        self.assertNotIn(b.hid, a.rooms.room().members)
+        b.rooms.join(rid)
+        self.step()
+        self.step()
+        self.free(a)
+        self.assertIn(b.hid, a.rooms.room().members)
+        for one in late:
+            self.arrive(a, [one])
+            self.step(0.05)
+        for _ in range(40):
+            self.step()
+            self.assertEqual((b.hid in a.rooms.room().members, b.rooms.mine), (True, rid))
+
+    # -- a player still in the room --
+
+    def test_a_member_that_stays_says_no_leave(self):
+        a, b, c = self.pair("A", "B", "C")
+        sent = [self.hold(l, sb.D_ROOM_REQ) for l in (b, c)]
+        for n in range(4):
+            a.rooms.set_private(bool(n % 2))
+            self.advance(3.0)
+        self.assertEqual(sent, [[], []])
+        self.assertEqual(self.seats(a)[:3], ["A", "B", "C"])
+
+
 class Start(Rooms):
     def test_a_relay_room_starts_both_seats_through_the_relay(self):
         a, b, c = self.group("A", "B", "C")
