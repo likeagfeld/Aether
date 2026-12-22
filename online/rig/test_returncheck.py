@@ -8,7 +8,7 @@ LS_GUARD_PREP puts the stub back at the leave; the same hooks without it fail.
       python3 -m unittest -v test_returncheck
 
 RC_BR_NOPREP, RC_SFA_NOPREP: a copy of the game's patches/ directory whose LS_GUARD_PREP() is (void)0, built, and its
---plain disc."""
+--plain disc. RC_BOMB=STOCK.cue:build-harness/hook.bin: Saturn Bomberman on its own harness (it has no --plain disc)."""
 import copy
 import os
 import subprocess
@@ -121,6 +121,21 @@ class StreetFighterAlpha(InBeetle):
         r = self.check("RC_SFA_NOPREP")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn("plain reset, the call lost", r.stdout)
+
+
+class SaturnBomberman(unittest.TestCase):
+    """No --plain disc: patches/bomberman/homecheck.py, on that game's own harness (the stock disc, its HARNESS=1 hook)."""
+
+    def test_the_home_is_whole_at_a_leave_in_a_battle(self):
+        if not os.environ.get("RC_BOMB") or not os.environ.get("RIG"):
+            self.skipTest("NOT RUN: set RIG and RC_BOMB=STOCK.cue:build-harness/hook.bin")
+        cue, hook = os.environ["RC_BOMB"].rsplit(":", 1)
+        out = os.path.join(os.environ.get("RC_OUT", "/tmp"), "rc_bomb")
+        r = subprocess.run([sys.executable, str(HERE.parent / "patches" / "bomberman" / "homecheck.py"), cue, out,
+                            "--hook", hook], capture_output=True, text=True)
+        print(r.stdout[-300:], file=sys.stderr)
+        self.assertEqual(r.returncode, 0, r.stdout[-1500:] + r.stderr[-1500:])
+        self.assertIn("sealed, and whole 30 fields after", r.stdout)
 
 
 if __name__ == "__main__":
