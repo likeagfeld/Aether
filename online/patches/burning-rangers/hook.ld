@@ -30,14 +30,16 @@ SECTIONS
         *(.text.hook_box) *(.text.hook_rescue) *(.text.hook_death) *(.text.ls_sysres) *(.text.ls_bup) *(.text.hook_bup_init)
         *(.text.vs_hurt)
         . = ALIGN(4); _cold_end = .; }
-    .text2 0x060D0000 : AT(LOADADDR(.cold) + SIZEOF(.cold)) {
+    .hbss _hbss_at (NOLOAD) : { _hbss_start = .; *(.hbss) *(.hbss2) . = ALIGN(4); _hbss_end = .; }   /* above the pool's cap
+                                                  (hook.c POOL_CAP, HBSS_AT): Aether's stub part, lsnet's S */
+    .hcode _hbss_end : AT(LOADADDR(.cold) + SIZEOF(.cold)) {      /* small functions in what .hbss leaves */
+        _hcode = .; *(.hcode) *(.text.leave_watch) *(.text.ls_drain) *(.text.ls_rd) . = ALIGN(4); _hcode_end = .; }
+    .text2 0x060D0000 : AT(LOADADDR(.hcode) + SIZEOF(.hcode)) {
         _text2 = .; _body_start = .; *(.text*) *(.rodata*) *(.data*) . = ALIGN(4); _body_end = .; _text2_end = .; }
-    _body_lma_end = LOADADDR(.text2) + SIZEOF(.text2);
+    _body_lma_end = LOADADDR(.text2) + SIZEOF(.text2); _hcode_lma = LOADADDR(.hcode);
     _tail_lma = LOADADDR(.tail); _cold_lma = LOADADDR(.cold); _slow_lma = LOADADDR(.slow); _text2_lma = LOADADDR(.text2);
     .bss _text2_end (NOLOAD) : { _bss_start = .; *(.bss*) *(COMMON) . = ALIGN(4);
         _stash = .; . += _cold_end - _keep; _bss_end = .; }   /* the hook's bytes over a mission end's stash */
-    .hbss _hbss_at (NOLOAD) : { _hbss_start = .; *(.hbss) . = ALIGN(4); _hbss_end = .; }   /* above the pool's cap
-                                                  (hook.c POOL_CAP, HBSS_AT): Aether's stub part, lsnet's S */
     .mbox 0x060CFE00 (NOLOAD) : { *(.mbox) }   /* the rig's mailbox: HARNESS builds only (LS_MB), above their lower
                                                   polygon pool cap (hook.c POOL_CAP) */
     /* the margin under the object pool 0x060D3800 holds only part of Aether's stub copy (br_igr.h: a damaged copy is
@@ -55,7 +57,7 @@ ASSERT(_hook_end <= _hook_max, "hook_boot runs into the START mailbox")
 ASSERT(_text2_end <= _text2_max, "the resident hook does not fit its home")
 ASSERT(_bss_end <= _bss_max, "the hook's bss runs into the margin")
 ASSERT(SIZEOF(.mbox) == 0 || ADDR(.mbox) >= 0x060CFE00, "the rig's mailbox is inside the polygon pool")
-ASSERT(SIZEOF(.mbox) == 0 ? _hbss_end <= 0x060D0000 : _hbss_end <= 0x060CFE00, ".hbss runs into the home or the rig's mailbox")
+ASSERT(SIZEOF(.mbox) == 0 ? _hcode_end <= 0x060D0000 : _hcode_end <= 0x060CFE00, ".hbss or .hcode runs into the home or the rig's mailbox")
 ASSERT(_savetail_end <= 0x060F9000, "the save home's tail runs past 0x060F8FFF")
 ASSERT(_igrm_end <= 0x060D3800, "the stub copy's margin part runs into the object pool")
 ASSERT(_tail_end <= 0x0606D400, "the tail code does not fit 0x0606CCA0-0x0606D3FF (the character models from 0x0606D400)")

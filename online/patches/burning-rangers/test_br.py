@@ -240,9 +240,20 @@ class Source(unittest.TestCase):
 
     def test_vblank_steps_neither_rng_nor_field_counts_in_a_session(self):
         s = self.src()
-        self.assertIn("{0x0600657C, 0x06024334, (unsigned long)hook_rts}", s)
+        self.assertRegex(s, r"\{0x0600657C, 0x06024334, \(unsigned long\)hook_vbl(_entry)?\}")
+        self.assertNotIn("0x06024334)", re.search(r"\nvoid hook_vbl\(.*?\n\}", s, re.S).group(0))     # the RNG is not called
         self.assertIn("{0x06006558, 0x7001, 0x7000}", s)
         self.assertIn("{0x0600655E, 0x7001, 0x7000}", s)
+
+    def test_each_pad_step_restarts_the_vblank_leaves_count(self):
+        # without it hook_vbl reads the SMPC in play, 12 s after the last wait
+        self.assertRegex(self.src(), r"CALL\(PARSE\)\(\);\n    vb\.quiet = 0;\n")
+
+    def test_the_code_above_the_pool_cap_is_copied_at_boot(self):
+        self.assertIn("    BOOT_COPY(hcode);\n", self.src())
+        sym = mkbr.symbols(HERE / "build" / "hook.sym")
+        self.assertEqual((sym["_hcode"], sym["_hcode_lma"]), (sym["_hbss_end"], sym["_text2_lma"] - sym["_hcode_end"] + sym["_hcode"]))
+        self.assertLessEqual(sym["_hcode_end"], mkbr.HOME)
 
     def test_each_step_moves_the_rng_once_and_the_counts_by_the_frame(self):
         take = re.search(r"static void take\(void\)\n\{(.*?)\n\}", self.src(), re.S).group(1)
@@ -276,7 +287,7 @@ class Source(unittest.TestCase):
         self.assertIn("{0x06029F68, PLAYER, (unsigned long)hook_player_entry}", s)
         self.assertIn("{0x0602AA44, PLAYER, (unsigned long)hook_player_entry}", s)
         pl = re.search(r"void hook_player\(unsigned long obj\)\n\{(.*?)\n\}", s, re.S).group(1)
-        self.assertIn("G.cam[*(volatile unsigned char *)(W32(obj + 4) + 2) & 0x80 ? 1 : 0] + CAM_GBR", pl)
+        self.assertIn("cam_img[*(volatile unsigned char *)(W32(obj + 4) + 2) & 0x80 ? 1 : 0] + CAM_GBR", pl)
         call = pl.index("cam_call(PLAYER, obj);\n    for")
         self.assertLess(pl.index("= mine[i];"), call)
         self.assertIn("= keep[i];", pl[call:])
@@ -286,8 +297,8 @@ class Source(unittest.TestCase):
         # slot 4: 0x060FB068); P2's pass swaps those cells (cam_swap), so slot 0 is P2 there and slot 4 would be P1
         # (NOTES.md, seat 1's console draws P1's camera)
         cam = re.search(r"void hook_cam\(unsigned long obj\)\n\{(.*?)\n\}", self.src(), re.S).group(1)
-        self.assertIn("G.cam[s][CAM_TARGET] = G.target ? G.target : 0;", cam)
-        self.assertLess(cam.index("G.cam[s][CAM_TARGET]"), cam.index("cam_swap();"))
+        self.assertIn("cam_img[s][CAM_TARGET] = G.target ? G.target : 0;", cam)
+        self.assertLess(cam.index("cam_img[s][CAM_TARGET]"), cam.index("cam_swap();"))
 
     def test_the_cameras_are_left_after_both_ran(self):
         cam = re.search(r"void hook_cam\(unsigned long obj\)\n\{(.*?)\n\}", self.src(), re.S).group(1)
@@ -329,8 +340,8 @@ class Source(unittest.TestCase):
         self.assertIn("{0x06016940, 0x060FB064, (unsigned long)warp_b}", s)
         w = re.search(r"void warp_after\(void\)\n\{(.*?)\n\}", s, re.S).group(1)
         self.assertIn("W32(p2 + 0x30 + 4 * i) = W32(p1 + 0x30 + 4 * i);", w)
-        self.assertIn("cam_shift(G.cam[0], d1);", w)
-        self.assertIn("cam_shift(G.cam[1], d2);", w)
+        self.assertIn("cam_shift(cam_img[0], d1);", w)
+        self.assertIn("cam_shift(cam_img[1], d2);", w)
 
     def test_no_nonce_reaches_the_game_after_the_probe(self):
         s = self.src()
@@ -368,8 +379,8 @@ class Source(unittest.TestCase):
         p = self.parse()
         self.assertIn("    if (S.armed)\n        PAD_TYPE[0] = BR_NO_PARSE;\n    CALL(PARSE)();", p)
         guard = p[p.index("    if (PAD_TYPE[0] != BR_NO_PARSE) {"):]
-        self.assertLess(guard.index("G.local = 0;"), guard.index("    }\n    ls_leave_watch"))
-        self.assertIn("G.stick = PAD_TYPE[i] == 7", guard[:guard.index("    }\n    ls_leave_watch")])
+        self.assertLess(guard.index("G.local = 0;"), guard.index("    }\n    leave_watch"))
+        self.assertIn("G.stick = PAD_TYPE[i] == 7", guard[:guard.index("    }\n    leave_watch")])
         self.assertIn("#define BR_NO_PARSE 0xFF", self.src())     # no connector type the parser writes
 
     def test_the_stick_goes_up_with_the_button_word(self):
@@ -417,7 +428,7 @@ class Source(unittest.TestCase):
 
     def test_a_teleport_brings_its_camera(self):
         tp = re.search(r"static void teleport\(int seat\)\n\{(.*?)\n\}", self.src(), re.S).group(1)
-        self.assertIn("G.cam[seat][i] = G.cam[!seat][i];", tp)
+        self.assertIn("cam_img[seat][i] = cam_img[!seat][i];", tp)
         self.assertIn("cam_leave();", tp)
 
     def test_the_position_poll_is_the_sessions(self):
@@ -488,7 +499,7 @@ class Source(unittest.TestCase):
         for lit in ("0x06038A00", "0x060390C0", "0x0603A048", "0x0603B6AC", "0x0603BFDC", "0x0603C064"):
             self.assertIn("{%s, NEAR_A, (unsigned long)near_a}" % lit, s)
         self.assertIn("{0x06039FEC, NEAR_B, (unsigned long)near_b}", s)
-        self.assertIn("near_cell[1] = (unsigned long)G.cam[1];", s)
+        self.assertIn("near_cell[1] = (unsigned long)cam_img[1];", s)
         self.assertIn("add #4,r9", s)
         # ... or near either player (a room camera, mode 3, holds both cameras in P1's room: a survivor near P2 alone)
         self.assertIn("near_cell[2] = P1_OBJ;", s)
@@ -532,7 +543,7 @@ class Source(unittest.TestCase):
         for lit in ("0x0600F7E8", "0x0601039C", "0x06034AAC"):
             self.assertIn("{%s, 0x060FB09C, (unsigned long)&view_ptr}" % lit
                           if lit == "0x0600F7E8" else "{%s, 0x060FB0A0, (unsigned long)&view_ptr}" % lit, s)
-        self.assertIn("view_ptr = (unsigned long)G.cam[br_view_seat(G.seat)];", s)
+        self.assertIn("view_ptr = (unsigned long)cam_img[br_view_seat(G.seat)];", s)
 
     def test_the_map_is_drawn_for_this_consoles_players_zone(self):
         # the slave's zone lookup 0x060349F0 (the map renderer's, 0x060376CE) reads its player through its sole
@@ -552,8 +563,8 @@ class Source(unittest.TestCase):
 
     def test_the_simulation_keeps_the_agreed_camera(self):
         s = self.src()
-        self.assertIn("    cam_load(G.cam[0]);                     /* the agreed camera for the simulation */", s)
-        self.assertIn("view_matrix(G.cam[br_view_seat(G.seat)]);", s)
+        self.assertIn("    cam_load(cam_img[0]);                     /* the agreed camera for the simulation */", s)
+        self.assertIn("view_matrix(cam_img[br_view_seat(G.seat)]);", s)
 
     def movie(self):
         return re.search(r"void hook_movie\(void\)\n\{(.*?)\n\}", self.src(), re.S).group(1)
@@ -723,8 +734,8 @@ class Source(unittest.TestCase):
 
     def test_each_console_follows_its_own_player_in_the_arena(self):
         cam = re.search(r"void hook_cam\(unsigned long obj\)\n\{(.*?)\n\}", self.src(), re.S).group(1)
-        self.assertIn("if (G.vs_on)\n            G.cam[s][0] = CAM_FOLLOW;", cam)
-        self.assertLess(cam.index("G.cam[s][0] = CAM_FOLLOW;"), cam.index("cam_load(G.cam[s]);"))
+        self.assertIn("if (G.vs_on)\n            cam_img[s][0] = CAM_FOLLOW;", cam)
+        self.assertLess(cam.index("cam_img[s][0] = CAM_FOLLOW;"), cam.index("cam_load(cam_img[s]);"))
 
     def test_each_arena_camera_stays_inside_the_map(self):
         # the camera handler's mode 0 (table 0x06023B24, read by its two dispatchers 0x06023A7E/0x06023F80) runs the
@@ -850,9 +861,10 @@ class Source(unittest.TestCase):
     def test_every_scene_leaves_on_abc_start(self):
         s = self.src()
         p = re.search(r"long hook_parse\(void\)\n\{(.*?)\n\}", s, re.S).group(1)
-        self.assertIn("ls_leave_watch((G.local & (BR_ABC | BR_START)) == (BR_ABC | BR_START));", p)
-        self.assertLess(p.index("ls_leave_watch("), p.index("if (S.armed)" + chr(10) + "        feed_tables();"))   # in every scene, armed or not
-        self.assertNotIn("if (S.armed)" + chr(10) + "        ls_leave_watch", p)
+        self.assertIn("leave_watch((G.local & (BR_ABC | BR_START)) == (BR_ABC | BR_START));", p)
+        self.assertIn("void leave_watch(int held)\n{\n    ls_leave_watch(held);\n}", self.src())
+        self.assertLess(p.index("    leave_watch("), p.index("if (S.armed)" + chr(10) + "        feed_tables();"))   # in every scene, armed or not
+        self.assertNotIn("if (S.armed)" + chr(10) + "        leave_watch", p)
         self.assertIn("{0x06006C5C, PARSE, (unsigned long)hook_parse},", s)       # the pad step's (and the movie's)
 
     def test_every_game_exit_is_a_leave_in_a_session(self):

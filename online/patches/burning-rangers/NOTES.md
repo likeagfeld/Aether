@@ -2678,3 +2678,28 @@ Match id 91E8401E (mkdisc's own CRC: built unpinned, read off the disc, then pin
 Track 01 24f65e94724e54615046c9907096905f from the Redump Burning Rangers (USA). The helper lists it with 4-byte pads;
 D3F6BC28 (v0.4) stays listed as retired. Changes: the console and door switch for P2, no boot intro in a session,
 round 13's debris (Mission 4), the disc's own online save.
+
+## The leave while no pad step runs (2026-12-22)
+
+A+B+C+Start was read in hook_parse only, the pad step's parser call. That step needs the main loop: measured on the rig
+with the hook as it was, a planted main-loop hang gave one step per ~40 fields and then none (GBR+3 wrapped), and a long
+ls_wait gives none at all (LS_WAIT_SPIN keeps the frame counter at 0). The combo held for 1,300 and 900 fields did
+nothing (runs red1, red2).
+
+hook_vbl now sits on VBlank-In's first call (0x06006562, literal 0x0600657C: the RNG step a session does without), which
+runs every field before any of the game's gates. After 60 fields without a pad step in ls_wait, or 720 anywhere (12 s;
+the longest load on the rig is 9.6 s, on two Saturns 8.1 s), it asks the SMPC for the pads every 4th field with the
+game's own routine (0x06007164) and reads Start+A+B+C itself, once an answer. Never in play: 0 asks in 1,300 runs with
+their loads.
+
+What keeps it off a command of the game's own: SF set, or a clock read wanted or under way (0x060560E0/E4), and it
+does nothing; every other SMPC user is main-loop code that finishes in microseconds, and a main loop that has not
+stepped for 12 s (or is in ls_wait) is not in one unless it hangs there, with SF set. INTBACK's timing (300 us after
+V-BLANK-IN; SMPC User's Manual §2.3, §3) is kept by a delay loop. The rig logs every SF, COMREG and IREG0 write: 0 over
+a command in progress in every run. Beetle does not show what a real SMPC does with one: not tested on hardware.
+
+Not covered: a hang with interrupts masked or in the BIOS's exception loop (no vblank runs), and one inside a movie
+(MOV.BIN has its own vblank handlers, 0x060785AC / 0x06078660).
+
+Room: G's camera images are their own array in the home's bss, the rest of G and three small functions (.hcode, copied
+at boot) sit above the pool cap, in what .hbss leaves. The cap is unchanged. Release home 624 -> 544 B free.
