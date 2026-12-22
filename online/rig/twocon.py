@@ -61,6 +61,10 @@ class Console(L.Harness):
         self.adds = [(int(p[0]), int(p[1], 16), int(p[2], 0)) for p in (p.split(":") for p in a.add or [])
                      if len(p) < 4 or int(p[3]) == seat]
         self.fifo, self.line, self.dropped, self.drop_runs = a.fifo, collections.deque(), 0, []
+        # --line: a modem line of that round trip, split over the two ways in whole fields (the odd one up)
+        n = int(round((a.line or 0) / 1000.0 / sb.LS_FIELD_S))
+        self.half, self.half_up = n // 2, n - n // 2
+        self.up_q, self.down_q, self.rtts, self.rtt_seen = collections.deque(), collections.deque(), [], 0
         self.hold = a.hold
         self.hold_from = a.hold_from
 
@@ -75,6 +79,11 @@ class Console(L.Harness):
     def send(self, out):
         """--fifo: the line hands the UART 24 bytes a field and its FIFO holds 16: a byte past them is lost, as on
         hardware when the hook does not read in time. Off: the harness's 127-byte ring."""
+        if self.half:
+            self.down_q.append((self.fields + self.half, out))
+            out = b""
+            while self.down_q and self.down_q[0][0] <= self.fields:
+                out += self.down_q.popleft()[1]
         if not self.fifo:
             return super().send(out)
         self.down_bytes += len(out)
@@ -105,6 +114,11 @@ class Console(L.Harness):
             data += self.s.peek(L.MB + 0x90 + self.tx, 1)
             self.tx = (self.tx + 1) & 0x3F
         self.up_bytes += len(data)
+        if self.half_up:
+            self.up_q.append((self.fields + self.half_up, data))
+            data = b""
+            while self.up_q and self.up_q[0][0] <= self.fields:
+                data += self.up_q.popleft()[1]
         sync = sb.LS_SYNC[self.width]
         for frame, pad in self.feed.feed(data):
             if pad != sync:
@@ -119,6 +133,11 @@ class Console(L.Harness):
             self.relay.put_hash(self.as_seat, frame, h)
             self.out_msgs.append(("hash", frame, h))
         self.feed.hashes = []
+        f = self.feed
+        if f.waits != self.rtt_seen:
+            self.rtt_seen = f.waits
+            self.rtts.append([self.fields, f.wait_run, round(f.rtt_samples[-1][1] * 1000), round(f.rtt * 1000),
+                              round(f.ask * 1000) if f.ask is not None else None, f.need, round(f.fps, 1)])
         for f in self.relay.emit():
             self.feed.add(f, self.relay.bundles[f])
         if self.jitter and self.rng.random() < self.jitter:
@@ -309,6 +328,8 @@ def run_console(a, seat, pipe, q):
     (out / "steps.json").write_text(json.dumps(steps))
     if h.silences:
         (out / "silences.json").write_text(json.dumps(h.silences))
+    if h.rtts:
+        (out / "rtt.json").write_text(json.dumps(h.rtts))
     if h.ftrace:
         (out / "ftrace.json").write_text(json.dumps(h.ftrace))
     if h.trace:
@@ -349,6 +370,8 @@ def main():
     ap.add_argument("--cd-delay", help="SEAT:MS[:RND[:SEED]]: that console's every CD seek takes MS (and up to RND) ms longer")
     ap.add_argument("--fifo", action="store_true", help="the UART's 16-byte FIFO at the line's rate: unread bytes past "
                     "16 are lost (off: a 127-byte ring that never loses one)")
+    ap.add_argument("--line", type=float, help="MS: each console's modem line, that round trip in whole fields; every wait "
+                    "the helper timed goes to OUT/seatK/rtt.json (field, run, ms, held ms, ask ms, need in runs, runs/s)")
     ap.add_argument("--skew", help="SEAT:N: that console's boot presses start N fields later")
     ap.add_argument("--window", type=int)
     ap.add_argument("--rare", action="store_true")
