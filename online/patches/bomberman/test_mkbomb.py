@@ -26,7 +26,7 @@ from harness import boot_sites  # noqa: E402
 
 CUE = os.environ.get("BOMB_CUE")
 BUILD = HERE / "build"
-LIB_LO, LIB_HI = 0x06002F00, 0x06006000      # where Hudson's library and its tail were: never the hook's home now
+LIB_LO, LIB_HI = 0x06002F00, 0x06006000      # where the retail disc keeps Hudson's library: nothing loads it now
 KRNL = 0x06006000
 
 
@@ -62,19 +62,23 @@ class Sites(unittest.TestCase):
             for a, w, old, new in boot_sites(sym, table):
                 self.assertEqual(int.from_bytes(k[a - KRNL:a - KRNL + w], "big"), old, "%s %08X" % (table, a))
 
-    def test_no_word_names_the_old_library_region(self):
+    def test_no_word_names_the_old_librarys_table(self):
         sym = symbols()
         for table in ("bomb_boot", "bomb_session"):
             for a, w, old, new in boot_sites(sym, table):
-                self.assertFalse(LIB_LO <= new < LIB_HI, "%s %08X -> %08X" % (table, a, new))
+                self.assertFalse(LIB_LO <= new < LIB_LO + 0x80, "%s %08X -> %08X" % (table, a, new))
+                self.assertTrue(new < LIB_LO or sym["_hook_start"] <= new < sym["_image_end"] or new >= LIB_HI,
+                                "%s %08X -> %08X" % (table, a, new))
 
 
 @unittest.skipUnless((BUILD / "hook.sym").is_file(), "build/hook.bin")
 class Home(unittest.TestCase):
-    def test_the_hook_lives_outside_the_old_library_region(self):
+    def test_the_hook_lives_in_ram_the_game_never_writes(self):
+        """Where the retail disc keeps the library the game calls every field (so the game never writes there): not
+        the LWRAM a game over's load fills (test_hook's save case), and clear of hook_boot, which runs while it reads."""
         sym = symbols()
-        for lo, hi in ((sym["_hook_start"], sym["_hook_end"]), (sym["_bomb_seed"], sym["_bomb_seed"] + 4)):
-            self.assertTrue(hi <= LIB_LO or lo >= LIB_HI, "%08X-%08X" % (lo, hi))
+        self.assertTrue(LIB_LO <= sym["_text2"] < sym["_text2_end"] <= sym["_hook_start"] < sym["_hook_end"] <=
+                        sym["_bomb_seed"] - 4 < LIB_HI)
         self.assertEqual(mkonline.GAMES["SBBOMB"].args[mkonline.GAMES["SBBOMB"].args.index("--mailbox") + 1],
                          "%08X" % sym["_bomb_seed"])
 

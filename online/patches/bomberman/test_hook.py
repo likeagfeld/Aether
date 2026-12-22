@@ -23,7 +23,7 @@ import sbhelper as sb  # noqa: E402
 CUE = os.environ.get("BOMB_CUE")
 PROG_BATTLE = next(ast.literal_eval(n.value) for n in ast.parse((HERE / "harness.py").read_text()).body
                    if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "PROG")   # the title to a battle
-PY = kit() / ".venv" / "bin" / "python"
+PY = Path(os.environ.get("BOMB_PY") or kit() / ".venv" / "bin" / "python")     # BOMB_PY: any Python with PIL
 SETUP = 0x060C1235          # setup screen, players 9-12 at 2 bits each (1: MAN); harness.py peeks it there
 PAD_TYPES = "00" * 10 + "f0f0"
 # work RAM high offsets: game clocks a round started at another run would move, and the RNG
