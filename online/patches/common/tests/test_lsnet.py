@@ -28,16 +28,17 @@ class Hook:
     _exe = {}
 
     def __init__(self, tmp, seats_max, width, drop=False, safe=False, read2=False, probe=False, gone=0,
-                 wleave=False):
-        key = (tmp, seats_max, width, int(drop), int(safe), int(read2), int(probe), gone, int(wleave))
+                 wleave=False, stuck=False):
+        key = (tmp, seats_max, width, int(drop), int(safe), int(read2), int(probe), gone, int(wleave), int(stuck))
         if key not in Hook._exe:
-            exe = os.path.join(tmp, "lsnet-%d-%d-%d-%d-%d-%d-%d-%d" % key[1:])
+            exe = os.path.join(tmp, "lsnet-%d-%d-%d-%d-%d-%d-%d-%d-%d" % key[1:])
             subprocess.check_call([shutil.which("cc"), "-std=c99", "-Wall", "-Wextra", "-Werror",
                                    "-DLS_SEATS=%d" % seats_max, "-DLS_PADW=%d" % width, "-o", exe] +
                                   ["-DLS_SENDS_SYNC"] * (width in (1, 4)) + ["-DLS_DROP_RESETS"] * drop +
                                   ["-DLS_PARTS", "-DLS_FREEZE"] * safe + ["-DLS_READ2"] * read2 +
                                   ["-DLS_LAG_PROBE", "-DLS_EARLY_WAIT", "-DLS_PARTS"] * probe +
                                   ["-DLS_LSR_GONE=%d" % gone] * (gone > 0) + ["-DLS_WAIT_LEAVE="] * wleave +
+                                  ["-DLS_FREEZE" if stuck else "-DLS_NO_STUCK"] +
                                   [os.path.join(HERE, "lsnet_host.c")])
             Hook._exe[key] = exe
         self.exe, self.width = Hook._exe[key], width
@@ -50,6 +51,7 @@ class Hook:
                       if l.startswith("M ")]
         self.left = [[int(x) for x in l.split()[1:]] for l in out if l.startswith("W ")]
         sent = [bytes.fromhex(l.split()[1]) for l in out if l.startswith("T ")]
+        self.vbl = [(int(l.split()[1]), bytes.fromhex(l.split()[2])) for l in out if l.startswith("V ")]
         end = [int(x) for x in next(l for l in out if l.startswith("E ")).split()[1:]]
         return rows, sent, dict(zip(("rx_bad", "resets", "v2", "v3", "every", "seats", "in_wait", "after"), end))
 
@@ -322,6 +324,60 @@ class Transport(unittest.TestCase):
         """LSR stuck at 0x63 (data and overrun, never 0xFF): one read and an arm return; the overruns are counted."""
         _, _, st = Hook(self.tmp, 10, 1, gone=8).run(10, ["lsr 63 0", "arm", "read"])
         self.assertEqual((st["rx_bad"], st["seats"]), (1, 10))
+
+    VALUES = "06034964 00000001 06034962 EA00FF01"
+
+    def stuck(self, *cmds):
+        """The bytes ls_stuck sent, [(field, bytes)]; ten seats, run 1 played."""
+        h = Hook(self.tmp, 10, 1, gone=8, stuck=True)
+        h.run(10, ["rx " + sb.ls_down(0, bytes(10), bytes(10), 1).hex(), "take"] + list(cmds))
+        return h.vbl
+
+    def reports(self, vbl):
+        """[(field of its first byte, values)] of every whole report, as the helper reads them."""
+        r, out, at = sb.StuckReport(), [], None
+        for f, b in vbl:
+            at = f if not r.buf else at
+            self.assertTrue(r.take(b), (f, b))
+            out += [(at, v) for v in r.seen]
+            r.seen = []
+        return out
+
+    def test_a_stopped_main_loop_is_reported_after_15_s_six_times_then_once_a_minute(self):
+        vbl = self.stuck("stuck 16000 " + self.VALUES)
+        got = self.reports(vbl)
+        self.assertEqual(set(v for _, v in got), {(1, 0x06034964, 1, 0x06034962, 0xEA00FF01)})
+        at = [f for f, _ in got]
+        self.assertEqual(at[0], 901)          # the first of them saw the run move
+        self.assertEqual([b - a for a, b in zip(at, at[1:])], [600 + 54] * 5 + [3600 + 54] * 3)
+        self.assertLessEqual(max(len(b) for _, b in vbl), 16)
+
+    def test_a_report_stops_where_it_is_once_the_main_loop_runs(self):
+        down = "rx " + sb.ls_down(1, bytes(10), bytes(10), 1).hex()
+        for cut in (1, 5, 30, 53):
+            vbl = self.stuck("stuck %d " % (901 + cut) + self.VALUES, down, "take", "stuck 899 " + self.VALUES)
+            self.assertEqual((sum(len(b) for _, b in vbl), self.reports(vbl)), (cut, []), cut)
+
+    def test_nothing_is_reported_in_a_wait_or_from_inside_a_send_or_before_a_session(self):
+        self.assertEqual(self.stuck("sending 1", "stuck 5000 " + self.VALUES), [])
+        self.assertEqual(self.stuck("waited 2", "stuck 5000 " + self.VALUES), [])
+        h = Hook(self.tmp, 10, 1, gone=8, stuck=True)
+        h.run(0, ["stuck 5000 " + self.VALUES])
+        self.assertEqual(h.vbl, [])
+
+    def test_a_send_inside_a_report_ends_it(self):
+        vbl = self.stuck("stuck 921 " + self.VALUES, "sending 1", "stuck 1 " + self.VALUES, "sending 0",
+                         "stuck 899 " + self.VALUES)
+        self.assertEqual(sum(len(b) for _, b in vbl), 20)
+
+    def test_a_uart_with_no_room_or_none_at_all_is_not_written_or_waited_on(self):
+        self.assertEqual(self.stuck("lsr 0 0", "stuck 5000 " + self.VALUES), [])
+
+    def test_every_byte_of_a_send_is_under_the_sending_mark(self):
+        self.assertEqual(self.stuck("up 1 0", "up 2 0", "marked"), [(0, b"\0")])
+
+    def test_a_send_leaves_the_sending_mark_clear(self):
+        self.assertEqual(self.reports(self.stuck("up 1 0", "stuck 1000 " + self.VALUES))[0][0], 901)
 
     def test_with_ls_drop_resets_the_carrier_must_read_low_twice_in_a_row_before_the_reset(self):
         """A carrier low on one read, then the bundle: Bomberman's build plays on (no reset, every seat kept), also

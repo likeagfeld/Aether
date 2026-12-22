@@ -2711,3 +2711,39 @@ cartridge bus) held the main loop there for good. Measured with this release hoo
 stops at once, no STALL goes up, the combo does nothing. Now a drain ends after 64 reads, an LSR of 0xFF is no data, and
 8 of them in a row are a lost call: the game goes on offline, as after a dropped carrier (rig, from run 1300 on).
 Opt-in in lsnet.h; the other games' release hooks keep their bytes (all 21 built both ways). Home 544 -> 520 B free.
+
+### The freeze report (LS_STUCK)
+
+On by default in common/lsnet.h; LS_NO_STUCK opts a hook out (all but this one, for now). Here hook_vbl calls
+ls_stuck once no pad step has run for 1 s: S.run not moved for 15 s more in a session, not in ls_wait and not in
+ls_send, sends "IGR4 run pc sr pr word cc" (igrdiag.h's line, 54 bytes, one a field when the FIFO is empty), six times
+10 s apart, then once a minute, and stops where it is once a step runs. PC, SR and PR are what the vblank interrupted:
+longs 30, 31 and 20 from r15 at the handler's first call. The word: the scene, the slave's map job done (0x0603494F), the
+slave's queue bytes (GBR+0x3C/3D). It only reports. The line is out
+17.6 s after the last step (rig: the 1 s, a last parser call at ~40 fields, 15 s, 54 bytes): the longest load is 9.6 s on
+the rig, 8.1 s on two Saturns.
+The helper logs a report only in a session, from its own Saturn; its bytes are no sign of life, so the silence log goes
+on, and says whether it saw a report and what the last packet was.
+
+Silent by design: a wait (its STALLs say so), interrupts masked, the BIOS exception loop, a movie, a UART that is gone, a
+hang in which the pad parser still runs more often than once a second (it restarts the count).
+
+Cost in play: none in the vblank. hook_vbl_entry is the same ten instructions with the report compiled out (LS_NO_STUCK,
+built and compared), and it returns before ls_stuck. Outside the vblank: a byte stored before and after each packet and
+wait. Measured on Beetle (--cache full, the master's own cycle count from the call to its return; Mission 1, one run a
+row, the same script; no Saturn has measured it):
+
+| VBlank-In's call | mean cycles a field in play (max) | fields for runs 1000-1798 |
+|---|---|---|
+| the hook before the leave (36f0979e) | not timed | 2,797 |
+| the leave as first written, no report | 72 (167) | 2,795 |
+| the report called every field (dropped) | 287 (600) | 2,805 |
+| this hook | 35 (64) | 2,796 |
+
+The dropped one's 8-10 fields more were measured once and are more than its cycles explain: cause unconfirmed. Stopped
+(no step runs): 161 cycles a field, and 0.44 ms every 4th field from 12 s on, 11,438 of its 11,686 cycles the leave's own
+wait for the pads.
+
+Room: release home 492 B free without the report, 100 B with it, under the user's 400 B floor: test_the_hook_fits_its_home fails on purpose until
+the user waives the floor or lowers the pool cap. HARNESS builds keep ls_stuck above a lower cap of their own
+(0x060CF8A8).

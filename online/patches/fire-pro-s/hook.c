@@ -29,6 +29,7 @@
 volatile unsigned char mb[0xD0] __attribute__((aligned(4)));    /* rig/lsharness.py's mailbox, in the monitor's bss */
 #define LS_MB    ((unsigned long)mb | 0x20000000)
 #endif
+#define LS_NO_STUCK                 /* the freeze report: no vblank call yet (common/lsnet.h) */
 #include "lsnet.h"
 #include "ls_vbl.h"
 

@@ -13,8 +13,13 @@
  * dropped), Y bit 0 set when there is a stick (X Y 00 00: a digital pad, the helper's idle pad). LS_PADW LS_TRANSPORT:
  * a slot of the game's own bytes, not a pad; the hook defines LS_LEAVE_OF(pad) and sends no hash, and up packets queue
  * for the FIFO (ls_tx). LS_LAG_PROBE (PROBE=1 builds only) with the hook's LS_PROBE, a watched game value: the
- * runs since it last changed (63: 63 or more) go up in the drops slot every other rotation (helper LS_CAP_PROBE). */
+ * runs since it last changed (63: 63 or more) go up in the drops slot every other rotation (helper LS_CAP_PROBE).
+ * The freeze report is on: a vblank calls ls_stuck() each field once no step has run for about 1 s, so that play pays
+ * nothing for it. LS_NO_STUCK turns it off, for a hook with no such call or no room. */
 
+#ifndef LS_NO_STUCK
+#define LS_STUCK
+#endif
 #ifndef LS_QN
 #define LS_QN 32
 #endif
@@ -112,11 +117,19 @@ static struct {
     unsigned char rxing;            /* the main context is in ls_rx: ls_read2() leaves the FIFO to it */
     unsigned char r2;               /* a second read has run (or the hook reads more often): LS_CAP_READ2 */
 #endif
+#ifdef LS_STUCK
+    unsigned char sending;          /* the main context is in ls_send: ls_stuck() keeps off the UART */
+#endif
 #ifdef LS_LSR_GONE
     unsigned char gone;             /* LSR reads of 0xFF in a row (stops at LS_LSR_GONE) */
 #endif
 } S LS_S_ATTR;
 
+#ifdef LS_STUCK
+#define LS_SENDING(v) (*(volatile unsigned char *)&S.sending = (v))
+#else
+#define LS_SENDING(v)
+#endif
 /* LS_LSR_GONE n: a UART that reads 0xFF (no modem answers) never hangs a read loop, and n such LSR reads in a row are
    a lost call, as the carrier's loss is. */
 #ifdef LS_LSR_GONE
@@ -623,6 +636,7 @@ LS_FN void ls_send(ls_pad pad, unsigned char info)
     unsigned long sr = ls_mask_irq();
 #endif
 
+    LS_SENDING(1);
     for (i = 20000; i && !(ls_lsr() & 0x20); i--)
         ;
     ls_wr(S.v3 ? LS_UPSYNC3 : S.v2 ? LS_UPSYNC : LS_SYNC);
@@ -642,6 +656,7 @@ LS_FN void ls_send(ls_pad pad, unsigned char info)
         S.lo = LS_NONE;
     }
     ls_wr(c);
+    LS_SENDING(0);
 #ifdef LS_TX_MASKED
     ls_unmask_irq(sr);
 #endif
@@ -742,7 +757,7 @@ LS_FN void ls_offer(void)
         S.upk = 0;
 }
 
-#ifdef LS_FREEZE
+#if defined(LS_FREEZE) || defined(LS_STUCK)
 #define LS_WAITED (*(volatile unsigned char *)&S.waited)     /* an interrupt reads it */
 #define LS_WAIT_IN() (LS_WAITED = 2)
 #define LS_WAIT_OUT() (LS_WAITED = 1)
@@ -823,7 +838,11 @@ LS_WAIT_DONE_ATTR static void __attribute__((noinline)) ls_wait_done(void)
     ls_wl.n = 0;
 }
 #undef LS_WAIT_OUT
+#ifdef LS_STUCK
+#define LS_WAIT_OUT() (ls_wait_done(), LS_WAITED = 1)
+#else
 #define LS_WAIT_OUT() ls_wait_done()
+#endif
 #endif
 
 /* Until this run's bundle is in, or the call is gone: S.seats 0 (play on as the stock disc), or with LS_DROP_RESETS
@@ -897,6 +916,68 @@ LS_FN void ls_next(void)
 }
 
 /* Lockstep starts: bytes from before it are dropped. */
+#ifdef LS_STUCK
+#ifndef LS_STUCK_ATTR
+#define LS_STUCK_ATTR
+#endif
+#ifndef LS_STUCK_FN
+#define LS_STUCK_FN
+#endif
+#define LS_STUCK_END 54
+static struct {                     /* words: SH-2 code for them is the shortest */
+    unsigned long run;
+    int due, n;                     /* fields to the next report; reports made */
+    unsigned int at, w, sum, *next; /* the line's next byte; the value going out, its next digit on top; the check */
+    int k;                          /* digits left in w */
+    unsigned int v[5];
+} ls_sk LS_STUCK_ATTR;
+
+/* From a real vblank, each field after about 1 s without a step: S.run has not moved for 15 s outside a wait, so say
+   where the main loop is, six times 10 s apart, then once a minute. Returns the 4 values to fill in when a report starts
+   (the pc, sr and pr the vblank interrupted, 0 if the hook cannot tell, and a word of its own), else 0. The line is
+   igrdiag.h's, "IGR4 run pc sr pr word", a byte a field; it stops where it is once the main loop runs. */
+LS_FN LS_STUCK_FN unsigned int *__attribute__((noinline)) ls_stuck(void)
+{
+    unsigned int c, i = ls_sk.at, w = ls_sk.w;
+
+    if (ls_sk.run != S.run || !S.seats || LS_WAITED == 2 || *(volatile unsigned char *)&S.sending) {
+        ls_sk.run = S.run;
+        ls_sk.n = 0;
+        ls_sk.due = 900;
+        ls_sk.at = LS_STUCK_END;
+    } else if (i < LS_STUCK_END) {
+        if (!(ls_rd(LS_LSR) & 0x20))
+            return 0;
+        if (i < 4) {
+            c = w >> 24;
+            w <<= 8;
+        } else if (i >= 52) {
+            c = 169 - 3 * i;                /* CR, LF */
+        } else if (--ls_sk.k >= 0) {
+            c = w >> 28;
+            w <<= 4;
+            c += c < 10 ? '0' : 'A' - 10;
+        } else {
+            ls_sk.k = 8;
+            c = ' ';
+            w = i == 49 ? ls_sk.sum << 24 : *ls_sk.next++;
+        }
+        ls_sk.w = w;
+        ls_sk.sum += c;
+        ls_sk.at++;
+        ls_wr((unsigned char)c);
+    } else if (!--ls_sk.due) {
+        ls_sk.due = ++ls_sk.n < 6 ? 600 : 3600;
+        ls_sk.at = ls_sk.sum = ls_sk.k = 0;
+        ls_sk.w = 0x49475234;               /* "IGR4" */
+        ls_sk.next = ls_sk.v;
+        ls_sk.v[0] = (unsigned int)S.run;
+        return ls_sk.v + 1;
+    }
+    return 0;
+}
+#endif
+
 LS_FN void ls_arm(void)
 {
     ls_drain();

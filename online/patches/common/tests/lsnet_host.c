@@ -19,6 +19,8 @@
  *   lsr HEX N [K]  the next N UART reads of LSR give HEX (N 0: every one from now on); with FF, MSR and RBR read FF too;
  *                  K: only from the K-th read after this, then again after one good read, 4 times
  *   arm            ls_arm()
+ *   stuck N PC SR PR WORD   N vblanks of ls_stuck() (LS_STUCK), hex values given to each report; prints "V <field>
+ *                  <bytes>" for each field that sent some
  *   mark N         prints "M N" (where a field ends, among the bundles)
  *   probe HEX      (-DLS_LAG_PROBE) the hook's watched value from now on
  *   hold N         (-DLS_FREEZE) ls_hold() until its N-th ask; prints "H asks waiting io run rx_next" (waiting: the
@@ -93,9 +95,24 @@ static unsigned char ls_rd(int r)
     return fifo_head != fifo_tail ? fifo[fifo_tail++] : 0;
 }
 
+#ifndef LS_NO_STUCK
+static unsigned char vbyte[64];
+static unsigned int nvb, field, sv[4];
+static int in_vbl;
+static int unmarked;                    /* bytes the main context sent without its mark */
+static int sending_now(void);
+#endif
+
 static void ls_wr(unsigned char v)
 {
     io++;
+#ifndef LS_NO_STUCK
+    if (in_vbl) {
+        vbyte[nvb++ & 63] = v;
+        return;
+    }
+    unmarked += !sending_now();
+#endif
     tx[ntx++] = v;
 }
 
@@ -151,6 +168,13 @@ static unsigned long probe_val;
 #endif
 
 #include "../lsnet.h"
+
+#ifndef LS_NO_STUCK
+static int sending_now(void)
+{
+    return S.sending;
+}
+#endif
 
 #if LS_PADW != LS_TRANSPORT
 static unsigned long ls_hash(void)
@@ -323,6 +347,30 @@ int main(void)
                 stuck_k = (int)c;
                 stuck_reps = 3;
             }
+#ifndef LS_NO_STUCK
+        } else if (sscanf(line, "stuck %u %x %x %x %x", &a, &sv[0], &sv[1], &sv[2], &sv[3]) == 5) {
+            for (b = 0; b < a; b++, field++) {
+                unsigned int *v;
+                in_vbl = 1;
+                v = ls_stuck();
+                in_vbl = 0;
+                if (v)
+                    memcpy(v, sv, sizeof sv);
+                if (nvb) {
+                    printf("V %u ", field);
+                    for (c = 0; c < nvb; c++)
+                        printf("%02x", vbyte[c]);
+                    printf("\n");
+                    nvb = 0;
+                }
+            }
+        } else if (!strncmp(line, "marked", 6)) {
+            printf("V 0 %02x\n", unmarked);
+        } else if (sscanf(line, "waited %u", &a) == 1) {
+            S.waited = (unsigned char)a;
+        } else if (sscanf(line, "sending %u", &a) == 1) {
+            S.sending = (unsigned char)a;
+#endif
         } else if (!strncmp(line, "arm", 3)) {
             ls_arm();
         } else if (sscanf(line, "dcd %u", &a) == 1) {

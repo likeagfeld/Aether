@@ -76,6 +76,10 @@
 #define LS_SEATS 2
 #define LS_PADW  4
 #define LS_LSR_GONE 8               /* a UART that reads 0xFF this often in a row: the call is lost */
+#define LS_STUCK_ATTR __attribute__((section(".hbss2")))
+#ifdef HARNESS
+#define LS_STUCK_FN __attribute__((section(".hcode")))       /* the test build's home has no room for it */
+#endif
 #define LS_FREEZE                   /* hook_vbl asks whether the main loop is in ls_wait */
 #define LS_SENDS_SYNC               /* a console whose movie is over steps on with LS_PAD_SYNC until every seat's is */
 /* The Lite path's reboot: the game runs at the 352 clock (NOTES.md, Gate 1), so the 320 clock first, as Aether's
@@ -238,7 +242,7 @@ static const patch16 bo[] = {
 extern void box_either(void), lift_a(void), hurt_hook(void), hurt_hook2(void), con_entry(void);
 extern unsigned long hook_bup_tbl;
 extern const unsigned long hook_bup_init_ptr;
-extern void hook_wait_entry(void), hook_cam_entry(void), hook_player_entry(void), hook_vbl(void), pool_a(void),
+extern void hook_wait_entry(void), hook_cam_entry(void), hook_player_entry(void), hook_vbl_entry(void), pool_a(void),
     pool_b(void), warp_a(void), warp_b(void), hook_death_entry(void), hook_fall_entry(void), hook_box_entry(void), hook_rescue_entry(void), near_a(void), near_b(void), los_a(void), hook_ref(void), win_first(void),
     cell_q(void), cam_box_a(void), stash_out_a(void), stash_back_a(void), hurt_touch(void);
 long hook_parse(void), hook_voice(void), hook_voice_pos(long at), hook_voice_now(void);
@@ -357,7 +361,7 @@ static const patch32 sess32[] = {
     {0x06006054, 0x0600026C, (unsigned long)&exit_vec},
     {0x06060A7C, 0x0600026C, (unsigned long)&exit_vec},
     {0x06060B8C, 0x0600026C, (unsigned long)&exit_vec},
-    {0x0600657C, 0x06024334, (unsigned long)hook_vbl},          /* VBlank-In's RNG call (off): every field, first */
+    {0x0600657C, 0x06024334, (unsigned long)hook_vbl_entry},    /* VBlank-In's RNG call (off): every field, first */
     {0x06023B24, 0x06024350, (unsigned long)cam_box_a},        /* the camera's mode 0 (the play camera), its table
                                                                    entry: then the arena's box (vs_cam_box) */
     {0x06048EB8, 0x06078004, (unsigned long)&movie_vec},       /* scene 0x10's stub 0x06048EB0: its sole literal (the
@@ -953,16 +957,37 @@ static __attribute__((noinline)) void leave_watch(int held)
 #define PAD_ASKED  (*(volatile unsigned char *)0x060FF09C)
 #define PAD_CLOCK  ((volatile unsigned long *)0x060560E0)       /* a clock read wanted; one in the SMPC, for the parser */
 #define VB_WAIT    60
+#define VB_STR(n) VB_STR_(n)
+#define VB_STR_(n) #n
 #define VB_HUNG    720
 static struct { unsigned short quiet; unsigned char asked; } vb __attribute__((section(".hbss2")));
 
-void hook_vbl(void)
+#ifdef LS_STUCK
+/* Longs from r15 at VBlank-In's first call to what it interrupted (past its own and the BIOS dispatcher's pushes). */
+#define VB_PR 20
+#define VB_PC 30
+#define VB_SR 31
+#define MAP_DONE (*(volatile unsigned char *)0x2603494F)     /* the slave's map job has ended */
+#endif
+
+void hook_vbl(const unsigned int *sp)
 {
     volatile unsigned char *o = OREG;
     int i, id;
+#ifdef LS_STUCK
+    unsigned int *v = ls_stuck();
 
-    i = ++vb.quiet;
-    if (i < VB_WAIT || (i < VB_HUNG && LS_WAITED != 2) || SMPC[SMPC_SF] & 1)
+    if (v) {
+        v[0] = sp[VB_PC];
+        v[1] = sp[VB_SR];
+        v[2] = sp[VB_PR];
+        v[3] = (unsigned int)G8(0) << 24 | MAP_DONE << 16 | W16(0x060FFC3C);
+    }
+#else
+    (void)sp;
+#endif
+
+    if ((vb.quiet < VB_HUNG && LS_WAITED != 2) || SMPC[SMPC_SF] & 1)
         return;
     if (vb.asked) {
         vb.asked = 0;
@@ -2041,8 +2066,8 @@ __asm__(".text\n.global _cam_call\n_cam_call:\n"
    own camera) ran it past 0x060CF800 (NOTES.md, Code space). Each bump site jumps here: the stock instructions it
    replaced, then the entry is added only if it ends below the hook's home, else skipped as a hidden one is. */
 #ifdef HARNESS
-#define POOL_CAP "0x060CF9E8"       /* test builds: their .hbss (0x060CFA00) and the rig's mailbox (0x060CFE00) above it */
-#define HBSS_AT "0x060CFA00"
+#define POOL_CAP "0x060CF8A8"       /* test builds: their .hbss, ls_stuck and the rig's mailbox (0x060CFE00) above it */
+#define HBSS_AT "0x060CF8C0"
 #else
 #define POOL_CAP "0x060CFBE8"       /* .hbss (Aether's stub part, lsnet's S) from 0x060CFC00; never reached: NOTES.md,
                                        The pool cap */
@@ -2108,5 +2133,11 @@ __asm__(".text\n.global _stash_out_a\n_stash_out_a:\n"
         "  bf.s st_swap\n  add #4,r3\n  rts\n  nop\n"
         "5: .word 0x0800\n  .align 2\n1: .long _keep\n2: .long _stash\n3: .long 0x06080000\n4: .long 0x002FE000\n"
         "6: .long _cold_end\n");
+
+/* VBlank-In's RNG call in a session: ++vb.quiet, and from VB_WAIT on hook_vbl(r15). In play this is all that runs (NOTES.md,
+   The freeze report: its cost). */
+__asm__(".text\n.global _hook_vbl_entry\n_hook_vbl_entry:\n  mov.l 2f,r1\n  mov.w @r1,r0\n  add #1,r0\n"
+        "  mov.w r0,@r1\n  extu.w r0,r0\n  mov #" VB_STR(VB_WAIT) ",r1\n  cmp/hs r1,r0\n  bt 3f\n  rts\n  nop\n"
+        "3: mov.l 1f,r0\n  jmp @r0\n  mov r15,r4\n  .align 2\n1: .long _hook_vbl\n2: .long _vb\n");
 
 unsigned long cam_regs[15] __attribute__((section(".savetail")));

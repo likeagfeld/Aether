@@ -28,6 +28,7 @@
 #define LS_PADLOG
 #endif
 #define LS_READ2
+#define LS_NO_STUCK                 /* the freeze report: no vblank call yet (common/lsnet.h) */
 #include "lsnet.h"
 
 static volatile unsigned char in_step;  /* the main context is in step(): the vblank-out leaves the UART alone */

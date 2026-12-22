@@ -44,6 +44,7 @@ typedef int (*load_fn)(const char *name, void *addr);
 #define LS_MB     0x26002800        /* rig/lsharness.py's mailbox, in IP code nothing runs after boot */
 #define LS_PADLOG
 #endif
+#define LS_NO_STUCK                 /* the freeze report: no vblank call yet (common/lsnet.h) */
 #include "lsnet.h"
 
 /* .text2 runs from the AIP's dead code 0x06002E00, copied from BUP_CHK.BIN's tail before the overlay first runs. */

@@ -9,6 +9,7 @@
 #define LS_KEEPALIVE
 #define LS_DROP_RESETS
 #define LS_READ2
+#define LS_NO_STUCK                 /* the freeze report: no vblank call yet (common/lsnet.h) */
 #include "lsnet.h"
 #include "ls_vbl.h"
 

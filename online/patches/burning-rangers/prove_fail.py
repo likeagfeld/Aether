@@ -95,7 +95,7 @@ PAD_MUTATIONS = [   # (test_br.Pad case, old, new)
 
 SOURCE_MUTATIONS = [   # (test_br.Source case, old text in hook.c, new text)
     ("test_vblank_steps_neither_rng_nor_field_counts_in_a_session",
-     "    {0x0600657C, 0x06024334, (unsigned long)hook_vbl},          /* VBlank-In's RNG call (off): every field, first */\n", ""),
+     "    {0x0600657C, 0x06024334, (unsigned long)hook_vbl_entry},    /* VBlank-In's RNG call (off): every field, first */\n", ""),
     ("test_each_pad_step_restarts_the_vblank_leaves_count", "    vb.quiet = 0;\n", ""),
     ("test_the_code_above_the_pool_cap_is_copied_at_boot", "    BOOT_COPY(hcode);\n", ""),
     ("test_vblank_steps_neither_rng_nor_field_counts_in_a_session",
@@ -372,14 +372,18 @@ SOURCE_MUTATIONS += [
     ("Retail.test_the_hook_fits_its_home", '#define POOL_CAP "0x060CFBE8"', '#define POOL_CAP "0x060CFFE8"'),
     ("Retail.test_the_hook_fits_its_home", 'unsigned int igr_h[BR_IGR_LONGS - IGR_T - IGR_M] __attribute__((section(".hbss")));',
      'unsigned int igr_h[BR_IGR_LONGS - IGR_T - IGR_M];'),
+    ("test_play_costs_the_vblank_only_a_count", "  bt 3f\\n  rts\\n  nop\\n", ""),
+    ("test_play_costs_the_vblank_only_a_count", "  extu.w r0,r0\\n", ""),
+    ("test_play_costs_the_vblank_only_a_count", "{ unsigned short quiet; unsigned char asked; }",
+     "{ unsigned char asked; unsigned short quiet; }"),
     ("test_a_session_skips_the_boot_intro_on_every_console",
      "        if (!S.armed && OVL_TTL)\n            (void)apply16(boot16, 1, 1);",
      "        if (S.armed && OVL_TTL)\n            (void)apply16(boot16, 1, 1);"),
 ]
 VBL_MUTATIONS = [   # (test_br_vbl.Vbl case, old text in hook.c, new text)
     ("test_a_hung_main_loop_asks_after_12_s_and_a_wait_after_1_s", "#define VB_HUNG    720", "#define VB_HUNG    300"),
-    ("test_a_hung_main_loop_asks_after_12_s_and_a_wait_after_1_s", "(i < VB_HUNG && LS_WAITED != 2)", "i < VB_HUNG"),
-    ("test_a_hung_main_loop_asks_after_12_s_and_a_wait_after_1_s", "(i < VB_HUNG && LS_WAITED != 2)", "0"),
+    ("test_a_hung_main_loop_asks_after_12_s_and_a_wait_after_1_s", "(vb.quiet < VB_HUNG && LS_WAITED != 2)", "vb.quiet < VB_HUNG"),
+    ("test_a_hung_main_loop_asks_after_12_s_and_a_wait_after_1_s", "(vb.quiet < VB_HUNG && LS_WAITED != 2)", "0"),
     ("test_the_combo_is_seen_once_an_answer_and_every_4th_field", "        vb.asked = 0;\n", ""),
     ("test_the_combo_is_seen_once_an_answer_and_every_4th_field", "    if (vb.quiet & 3 || ", "    if ("),
     ("test_the_combo_is_seen_once_an_answer_and_every_4th_field", "    PAD_ASKED = 0;\n", ""),

@@ -40,7 +40,8 @@ int main(void)
         if (sscanf(line, "f %u", &n) == 1) {
             while (n--) {
                 ireg0 = 0;
-                hook_vbl(0);
+                if (++vb.quiet >= VB_WAIT)       /* hook_vbl_entry */
+                    hook_vbl(0);
                 if (ireg0)
                     printf("break %02X ", ireg0);
                 printf("\n");

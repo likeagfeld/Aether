@@ -44,6 +44,7 @@ __attribute__((section(".text2"), noinline)) static void ls_poll(void);     /* t
 __attribute__((section(".text2"), noinline)) static void ls_save_copy(volatile unsigned char *, const volatile unsigned char *,
                                                                      int);
 #endif
+#define LS_NO_STUCK                 /* the freeze report: no vblank call yet (common/lsnet.h) */
 #include "lsnet.h"
 
 /* .text2 runs at 0x060024CC (the IP's dead security code, above the bss), copied by hook_boot from 0TH2.BIN's tail. */

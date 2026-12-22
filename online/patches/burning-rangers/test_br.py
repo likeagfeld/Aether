@@ -245,6 +245,16 @@ class Source(unittest.TestCase):
         self.assertIn("{0x06006558, 0x7001, 0x7000}", s)
         self.assertIn("{0x0600655E, 0x7001, 0x7000}", s)
 
+    def test_play_costs_the_vblank_only_a_count(self):
+        # hook_vbl_entry is assembly (host_vbl.c stands in for it): ++vb.quiet, and hook_vbl(r15) only from VB_WAIT on
+        entry = re.search(r'_hook_vbl_entry:\\n(.*?)1: \.long _hook_vbl\\n2: \.long _vb\\n"\);', self.src(), re.S).group(1)
+        ops = [" ".join(x.split()) for x in re.sub(r'"\s*"', "", entry).split("\\n")]
+        self.assertEqual(ops[:11], ["mov.l 2f,r1", "mov.w @r1,r0", "add #1,r0", "mov.w r0,@r1", "extu.w r0,r0",
+                                    'mov #" VB_STR(VB_WAIT) ",r1', "cmp/hs r1,r0", "bt 3f", "rts", "nop",
+                                    "3: mov.l 1f,r0"])
+        self.assertEqual(ops[11:13], ["jmp @r0", "mov r15,r4"])
+        self.assertIn("static struct { unsigned short quiet;", self.src())      # the word at vb+0
+
     def test_each_pad_step_restarts_the_vblank_leaves_count(self):
         # without it hook_vbl reads the SMPC in play, 12 s after the last wait
         self.assertRegex(self.src(), r"CALL\(PARSE\)\(\);\n    vb\.quiet = 0;\n")
