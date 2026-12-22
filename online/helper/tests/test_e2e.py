@@ -585,6 +585,54 @@ class Stop(E2E):
         h.p.send_signal(signal.SIGINT)
         self.assertLess(self.gone(h), 2)
 
+    def main_here(self, close=None):
+        """main() run in this process, as some suites do, with its 6 s guard 0.3 s long. -> what was left of the alarm
+        when it came back, whether the alarm went off in the 0.6 s after, what main returned or raised."""
+        import logging
+        saved = (sb.Server.serve_forever, sb.Server.close, logging.basicConfig, sb.STOP_CLOSE_S,
+                 signal.getsignal(signal.SIGTERM), signal.getsignal(signal.SIGALRM))
+        sb.Server.serve_forever, logging.basicConfig, sb.STOP_CLOSE_S = lambda srv: None, lambda **kw: None, 0.3
+        left, fired, out, shut = None, False, None, {}
+        if close:
+            sb.Server.close = lambda srv: close(lambda: shut.pop(srv, None) and saved[1](srv), shut.update({srv: 1}))
+        try:
+            try:
+                out = sb.main(["--port", "0", "--udp-port", "0", "--udp-host", "127.0.0.1", "--lan-addr", "127.0.0.1",
+                               "--player-file", os.path.join(self.dir, "p.txt"), "--games", self.dir, "--web-port", "0",
+                               "--lobby", "off", "--matchmaker", "http://127.0.0.1:9/none", "--stun", "127.0.0.1:9"])
+            except RuntimeError as e:
+                out = e
+            left = signal.getitimer(signal.ITIMER_REAL)[0]
+            end = time.monotonic() + 0.6
+            while time.monotonic() < end:
+                time.sleep(0.05)
+        except SystemExit:
+            fired = True
+        finally:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+            sb.Server.serve_forever, sb.Server.close, logging.basicConfig, sb.STOP_CLOSE_S = saved[:4]
+            signal.signal(signal.SIGTERM, saved[4])
+            signal.signal(signal.SIGALRM, saved[5])
+            for srv in shut:                # the close this test kept from running
+                saved[1](srv)
+        return left, fired, out
+
+    @unittest.skipUnless(hasattr(signal, "setitimer"), "no interval timer here")
+    def test_a_main_that_came_back_leaves_no_alarm_to_go_off_later(self):
+        self.assertEqual(self.main_here(), (0, False, 0))
+
+    @unittest.skipUnless(hasattr(signal, "setitimer"), "no interval timer here")
+    def test_a_close_that_raises_leaves_no_alarm_either(self):
+        def close(real, _):
+            real()
+            raise RuntimeError("the close broke")
+        left, fired, out = self.main_here(close)
+        self.assertEqual((left, fired, str(out)), (0, False, "the close broke"))
+
+    @unittest.skipUnless(hasattr(signal, "setitimer"), "no interval timer here")
+    def test_a_close_that_returns_early_leaves_no_alarm_either(self):
+        self.assertEqual(self.main_here(lambda real, _: None), (0, False, 0))
+
     def test_a_helper_that_will_not_stop_leaves_its_log_and_stacks(self):
         h = self.helper("deaf")
         self.up(h)

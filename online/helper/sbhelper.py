@@ -13184,8 +13184,12 @@ def main(argv=None):
         signal.signal(signal.SIGTERM, signal.SIG_IGN)   # a second one is normal (systemd's to the group, the service's
         if hasattr(signal, "setitimer"):                # terminate()): it must not arm the alarm again in the close
             signal.setitimer(signal.ITIMER_REAL, STOP_CLOSE_S)
-        srv.close()
-    return 0
+        try:
+            srv.close()
+        finally:
+            if hasattr(signal, "setitimer"):
+                signal.setitimer(signal.ITIMER_REAL, 0)     # closed: a main() called in a process that lives on
+    return 0                                                # (a test's) must leave no alarm to go off in it later
 
 
 if __name__ == "__main__":
