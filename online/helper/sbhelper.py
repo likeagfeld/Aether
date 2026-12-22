@@ -299,6 +299,8 @@ LS_RESET = 0xA9             # the hook resets the console (SMPC SYSRES): A9, 52,
 LS_LEAD_RESET = 0x40        # LEAD: the hook takes LS_RESET
 LS_LEAD_LEAVE = 0x80        # LEAD: this packet's pad is A+B+C+Start: our player leaves the game (we idle the pad)
 LS_LEAVE_HOLD_S = 8.0       # a leave acts on its release, or this long after the press (a console in a wait shows none)
+LS_LEAVE_GONE_S = 2.0       # the leave bit seen, then our Saturn silent this long: its hook reset it, and no packet shows
+                            # the release (a hook in a wait sends a STALL every 0.5 s)
 LS_END_SWITCH = 2           # LS_END reason: the host switches the room's game; every console leaves at the stop frame
 LS_STOP_S = 8.0             # the host waits this long for every console to reach the stop frame, then ends anyway
 LS_RATE_S = 0.5             # ... sent this often until the hook's LEAD says it took it
@@ -3892,6 +3894,9 @@ class LsFeed:
         self.leaving = False            # its player pressed A+B+C+Start: its pad is idle from that run on
         self.leave_t = None             # when it was pressed
         self.leave_down = False         # LEAD's leave bit in its latest packet for a current run
+        self.leave_hook = False         # LEAD said it, not ctl: this hook resets its console itself (ls_leave_watch)
+        self.leave_back = False         # it was silent LS_LEAVE_GONE_S after that, and its next packet is not in yet
+        self.lead_t = None              # when its last packet with a LEAD came
         self.fast = False               # its round trip was short once: every run from then on, unless ...
         self.slow_line = False          # ... sending every run filled its line: rare until it is fast again
         self.slow_n = self.fast_n = 0   # round trips in a row past LS_SLOW_RTT / under LS_FAST_RTT
@@ -3922,6 +3927,7 @@ class LsFeed:
         now = self.clock()
         if self.keepalive:
             self.max_quiet = max(self.max_quiet, now - self.last_rx)
+        self.leave_back = self.leave_back or self.leave_gone(now)
         self.last_rx, self.down_rx = now, self.down_bytes
         out = []
         for fr8, pad, info, lead in self.parser.feed(data):
@@ -4082,6 +4088,10 @@ class LsFeed:
             log.info("lockstep: our player pressed A+B+C+Start at run %d: leaving the game", run)
         if current:                     # a keepalive's old run carries pad 0, not a release
             self.leave_down = bool(lead & LS_LEAD_LEAVE)
+        self.leave_hook = self.leave_hook or bool(lead & LS_LEAD_LEAVE)
+        self.lead_t = now
+        if self.leave_back:             # counted as gone, but it was in a load: its hold counts again from here
+            self.leave_back, self.leave_t = False, now
         if lead & LS_LEAD_NONE == LS_LEAD_NONE:
             return
         if self.held_from is None:
@@ -4091,8 +4101,17 @@ class LsFeed:
             self.held.popleft()
 
     def leave_held(self, now):
-        """Its player still holds A+B+C+Start, at most LS_LEAVE_HOLD_S from the press."""
+        """Its player still holds A+B+C+Start, at most LS_LEAVE_HOLD_S from the press; not once it has gone."""
+        return self.leave_may_hold(now) and not self.leave_gone(now)
+
+    def leave_may_hold(self, now):
+        """As leave_held, for a console that has gone too: no packet showed the release."""
         return self.leave_down and self.leave_t is not None and now - self.leave_t < LS_LEAVE_HOLD_S
+
+    def leave_gone(self, now):
+        """Its hook said A+B+C+Start, then nothing for LS_LEAVE_GONE_S: it reset its console. Not a transport game's
+        (WarCraft II), which says it leaves and stays, silent through a load, until our RESET."""
+        return self.leave_hook and self.width != LS_TRANSPORT and now - self.last_rx >= LS_LEAVE_GONE_S
 
     def spare(self):
         """(fewest bundles its hook held at a step, the first run that covers) over the last LS_LOWER_S of runs, or
@@ -4941,6 +4960,7 @@ class Lockstep:
         self.rcfg = None                # a room's start: it replaces the session file while it stands
         self.last_tick = None           # when tick last ran (LS_HELD_UP_S)
         self.deliver = lambda data: False
+        self.leaver = None              # our Saturn, gone by its own reset as its session ended (_leaver_tick)
         self._reset()
         self.reload()
 
@@ -5179,6 +5199,7 @@ class Lockstep:
 
     def _begin(self, sid, game, seats, delay, src, host_hid, width=1, srcs=(), edge=False, host_seat=0, nsrc=None):
         self._reset()
+        self.leaver = None
         self.silent = None              # our Saturn's silence being logged: [since, bytes sent it then, next line]
         self.sid, self.game, self.seats, self.delay, self.src, self.width = sid, game, seats, delay, src, width
         self.srcs, self.ports = list(srcs), list(range(seats))
@@ -5337,24 +5358,58 @@ class Lockstep:
     def _leave_for(self, stop):
         """The session ends for a switch, or back to the room (game LOBBY_PICK): a hook that can reset its console does
         so when this helper does not load the next disc (or the lobby disc) itself (a launcher)."""
-        f = self.feed
+        f, now = self.feed, self.L.clock()
         if not (self.active and f is not None):
             return
-        back = stop["game"] == LOBBY_PICK
-        if back:
+        if stop["game"] == LOBBY_PICK:
             self.L.set_returning(True)
+        if f.leave_gone(now):
+            log.info("lockstep %08X: our Saturn silent %.1f s since its player's leave at run %d: its hook reset it; no "
+                     "RESET is sent unless it is heard again", self.sid, now - f.last_rx, f.run)
+            self.leaver = dict(feed=f, stop=stop, sid=self.sid, t=now, load=True)
+            return
+        self._send_away(f, stop, self.sid)
+
+    def _send_away(self, f, stop, sid, reset=True):
+        """_leave_for's last step. reset False: only a launcher's load. Returns whether it was done."""
+        back = stop["game"] == LOBBY_PICK
         if self.L.leave_to_room() if back else not self.L.hook_reset(stop["game"]):
-            log.info("lockstep %08X: our Saturn leaves at run %d (stop frame %s); the launcher loads the %s", self.sid,
+            log.info("lockstep %08X: our Saturn leaves at run %d (stop frame %s); the launcher loads the %s", sid,
                      f.run, stop["frame"], "lobby disc" if back else "next disc")
+        elif not reset:
+            return False
         elif f.can_reset:
-            log.info("lockstep %08X: our Saturn's hook resets the console at run %d (stop frame %s)", self.sid, f.run,
+            log.info("lockstep %08X: our Saturn's hook resets the console at run %d (stop frame %s)", sid, f.run,
                      stop["frame"])
             for _ in range(3):
                 self.deliver(ls_reset())
         else:
             self.L.reset_needed = True          # nothing here can reset it: its player must
-            log.info("lockstep %08X: our Saturn leaves at run %d (stop frame %s); its hook cannot reset it", self.sid,
+            log.info("lockstep %08X: our Saturn leaves at run %d (stop frame %s); its hook cannot reset it", sid,
                      f.run, stop["frame"])
+        return True
+
+    def leaver_in(self, data):
+        """Our Saturn's bytes after a session that counted it as gone: its game's packets say it is still there."""
+        if self.leaver is not None:
+            self.leaver["feed"].feed(data)
+            self._leaver_tick(self.L.clock())
+
+    def leaver_may_hold(self):
+        """A console counted as gone whose combo may still be held, were it only loading."""
+        return self.leaver is not None and self.leaver["feed"].leave_may_hold(self.L.clock())
+
+    def _leaver_tick(self, now):
+        """A console counted as gone is sent away only once its combo cannot be held any more: a launcher loads its
+        disc then; a RESET goes only to one heard again, and still talking."""
+        w = self.leaver
+        if w is None or self.leaver_may_hold():
+            return
+        f = w["feed"]
+        alive = f.lead_t > w["t"] and now - f.last_rx < LS_LEAVE_GONE_S
+        load, w["load"] = w["load"], False
+        if (alive or load) and self._send_away(f, w["stop"], w["sid"], reset=alive):
+            self.leaver = None
 
     def back_to_room(self):
         """The game ends with no stop frame: our console goes back to the room when the session ends."""
@@ -5377,7 +5432,8 @@ class Lockstep:
     def our_player_left(self):
         """Our player pressed A+B+C+Start (the hook's LEAD): the host (the room's host whenever it plays) ends the game
         for everyone at one frame, back to the room; anyone else leaves alone and its port plays on as an idle pad."""
-        if self.left or not self.active or self.stop is not None:
+        gone = not self.host and self.feed.leave_gone(self.L.clock())   # the host's stop waits for our run: say so
+        if self.left or not self.active or self.stop is not None and not gone:
             return
         self.left = True
         if self.host and self.relay is not None:
@@ -5385,7 +5441,8 @@ class Lockstep:
             self.stop_all(LOBBY_PICK, None)
             return
         log.info("lockstep %08X: our player leaves; the others play on with an idle pad in our port", self.sid)
-        self.stop = dict(frame=None, game=LOBBY_PICK, t=self.L.clock(), own=True)
+        if self.stop is None:
+            self.stop = dict(frame=None, game=LOBBY_PICK, t=self.L.clock(), own=True)
         self.end("our player left the game")
 
     def stop_all(self, game, done):
@@ -5416,7 +5473,8 @@ class Lockstep:
         heard = {self.recv[h] for h in self.acked if h in self.recv}
         out = []
         for s in range(len(self.srcs)):
-            if s in r.dead or (s != self.src and s not in heard) or (s == self.src and not self.active):
+            if s in r.dead or (s != self.src and s not in heard) or \
+                    (s == self.src and (not self.active or self.feed.leave_gone(self.L.clock()))):
                 continue
             run = self.feed.run if s == self.src else self.runs.get(s, -1)
             if 0 <= run < st["frame"] or (run < 0 and s != self.src and s not in self.runs):
@@ -5516,6 +5574,7 @@ class Lockstep:
     def from_saturn(self, data):
         f = self.feed
         if not f:
+            self.leaver_in(data)
             return
         new = f.feed(data)
         if self.ctl is not None:
@@ -6552,6 +6611,7 @@ class Lockstep:
             self.reload()
             self._read_hold()
         self._try_start(now)
+        self._leaver_tick(now)
         if self.sid is None:
             return
         # After the boot retry the console reloads or is reset and calls back: wait as long as the host's no-show rule.
@@ -12517,8 +12577,11 @@ class Server:
         return max(0.0, due - now)
 
     def _after_game(self, c):
-        """A lockstep call whose session is over, on a line a reset drops: the game waits on, alive, until reset."""
+        """A lockstep call whose session is over, on a line a reset drops: the game waits on, alive, until reset. Without
+        --keep-line that is a hang-up, on which a waiting hook resets its console: not while the combo may be held."""
         launcher = self.helper.launcher
+        if not self.keep_line_s and self.links and self.links.ls and self.links.ls.leaver_may_hold():
+            return False
         return bool(c and c["mode"] == "lockstep" and not (self.links and self.links.ls and self.links.ls.active) and
                     not (launcher and launcher.available()))
 
@@ -12586,6 +12649,9 @@ class Server:
         c = self.conn
         if c and c["mode"] == "lockstep" and data == ls_reset():
             c["reset_t"] = self.clock()
+        if c and "keep_t" in c and c.get("keep_return") and data == ls_reset():     # counted as gone, it was loading
+            c["keep_t"] = self.clock()          # it goes back to its menu only now
+            return self._send(c, data)
         return bool(c and c["mode"] == "lockstep" and self._send(c, data))
 
     def _lt_to_saturn(self, data):
@@ -12639,6 +12705,8 @@ class Server:
                          now - c["keep_t"], now - c["last_rx"])
             c["last_rx"] = now
             self._control_in(c, data)
+            if self.conn is c and c.get("keep_return") and "keep_t" in c and self.links and self.links.ls:
+                self.links.ls.leaver_in(data)   # no HELLO yet: a console counted as gone may be in its game still
 
     def _control_in(self, c, data):
         for i in range(len(data)):

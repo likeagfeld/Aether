@@ -538,6 +538,119 @@ class KeepReturn(unittest.TestCase):
         self.assertNotIn("keep-line bytes", text)
 
 
+class LeaveReturn(unittest.TestCase):
+    """A game left with A+B+C+Start whose hook reset the console itself, over a real call: the session ends without a
+    RESET and the call is kept for the menu; a console that was only loading is still heard, and reset once released."""
+    KEEP = 60.0
+    LEAD = sb.LS_LEAD_RESET | sb.LS_LEAD_NONE
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.t = 1000.0
+        clock = lambda: self.t      # noqa: E731
+        links = sb.Links(port=0, host="127.0.0.1", clock=clock, lobby=False)
+        links.ls = sb.Lockstep(links)
+        self.links = links
+        self.srv = sb.Server(sb.Helper(os.path.join(self.dir, "p.txt"), links, clock=clock), "127.0.0.1", 0, clock=clock)
+        self.srv.keep_line_s = self.KEEP
+        self.s = socket.create_connection(self.srv.addr, timeout=2)
+        self.s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)    # Nagle holds a packet 40 ms; the clock is ours
+        self.d = sb.Decoder()
+        KeepReturn.hello(self, self.s, self.d)
+        links.ls._begin(0x1234, GAME, 1, 2, 0, links.hid, 2, ["P"])
+        self.assertTrue(links.ls.go(GAME))
+        self.srv.conn.update(mode="lockstep", ls_dec=sb.Decoder())
+        self.got = b""
+        for r in range(20):
+            self.up(r)
+            self.advance(0.05)
+
+    def tearDown(self):
+        self.s.close()
+        self.srv.close()
+        shutil.rmtree(self.dir)
+
+    frame = KeepLine.frame
+
+    def advance(self, secs, dt=0.25):
+        end = self.t + secs
+        while self.t < end - 1e-6:
+            self.t = min(end, self.t + dt)
+            for _ in range(2):
+                self.srv.step(0.002)
+            self.s.setblocking(False)
+            try:
+                self.got += self.s.recv(4096)
+            except (BlockingIOError, OSError):
+                pass
+
+    def up(self, r, leave=False, stall=0):
+        self.s.sendall(sb.ls_up(r, 0x0F00 if leave else 0, stall, 2, v2=True,
+                                lead=self.LEAD | (sb.LS_LEAD_LEAVE if leave else 0)))
+
+    def resets(self):
+        return self.got.count(sb.ls_reset())
+
+    def test_the_call_is_kept_and_a_menu_back_34_s_later_reattaches(self):
+        with self.assertLogs(sb.log, "INFO") as logs:
+            self.up(20, leave=True)
+            self.advance(3.0)
+            self.assertIsNone(self.links.ls.sid)
+            self.assertEqual(self.srv.conn["mode"], "control")          # its 60 s run from here
+            self.advance(34.4 - 3.0)
+            KeepReturn.hello(self, self.s, self.d, 3)
+        self.assertIn("reattached after 3", "\n".join(logs.output))
+        self.assertEqual(self.resets(), 0)
+        self.advance(120)
+        self.assertIsNotNone(self.srv.conn)
+        self.assertEqual(self.resets(), 0)
+
+    def test_a_load_released_is_reset_on_the_kept_call_and_its_60_s_start_there(self):
+        self.up(20, leave=True)
+        self.advance(9.6)
+        self.assertEqual((self.srv.conn["mode"], self.resets()), ("control", 0))
+        self.up(21)
+        self.advance(0.5)
+        self.assertEqual(self.resets(), 3)
+        self.advance(self.KEEP - 2)
+        self.assertIsNotNone(self.srv.conn)
+        KeepReturn.hello(self, self.s, self.d, 3)
+        self.advance(5)
+        self.assertEqual(self.resets(), 3)
+
+    def test_a_load_still_held_is_not_reset_on_the_kept_call(self):
+        self.up(20, leave=True)
+        self.advance(9.6)
+        for _ in range(4):
+            self.up(21, leave=True, stall=sb.LS_STALL)
+            self.advance(0.5)
+        self.assertEqual(self.resets(), 0)
+        self.up(21)
+        self.advance(0.5)
+        self.assertEqual(self.resets(), 3)
+
+    def test_a_menu_back_on_the_call_ends_the_watch(self):
+        self.up(20, leave=True)
+        self.advance(5.0)
+        KeepReturn.hello(self, self.s, self.d, 3)
+        with self.assertLogs(sb.log, "INFO") as logs:
+            sb.log.info("back")
+            self.up(21)                                                 # stray bytes: the menu is never sent a RESET
+            self.advance(3.0)
+        self.assertEqual(self.resets(), 0)
+        self.assertNotIn("resets the console", "\n".join(logs.output))
+
+    def test_without_keep_line_the_call_is_not_dropped_while_the_combo_may_be_held(self):
+        """A dropped call makes a waiting hook reset its console: not before today's bound."""
+        self.srv.keep_line_s = 0.0
+        self.up(20, leave=True)
+        self.advance(sb.LS_LEAVE_HOLD_S - 0.5)
+        self.assertIsNone(self.links.ls.sid)
+        self.assertIsNotNone(self.srv.conn)
+        self.advance(1.0)
+        self.assertIsNone(self.srv.conn)                                # its line is free for its redial
+
+
 class KeepLineBytes(unittest.TestCase):
     """--debug-keep-line-bytes: every byte from our Saturn during a keep-line wait, in hex, and a summary at its end."""
     step, frame, advance, loading = KeepLine.step, KeepLine.frame, KeepLine.advance, KeepLine.loading
