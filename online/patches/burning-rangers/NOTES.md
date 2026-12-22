@@ -2609,12 +2609,39 @@ Screens: the vs route on h4 and on the same build with the cap at 0x060CFDE8, a 
 (and 365 of 365 in the first pass).
 
 Seat pairs on the release layout: Mission 1 to its end and Versus (pv0/pv1, 3,700 runs) 0 of 3,535 runs differ;
-Mission 1's console with P2 (k1g/k2g) 0 of 1,649. **Open, not this release's: the Missions 1-4 chain pair splits in
-round 13 (Mission 4's last round) at run 8,578**, on v0.4's own disc (D3F6BC28's hook, h0: qo0/qo1) exactly as on
-v0.5's (qc0/qc1): logicdiff 0 bytes at 8,300, 8,500 and 8,570, then 153 ranges at 8,578 (low RAM from 0x00283CD4, the
-object pool 0x060D8xxx-0x060D9xxx, 0x060AD96B-0x060ADE92), the same bytes on both builds. The final chain pair of
-2026-12-17 (hook cdf30a18) was equal through 27,574 runs, so a change between it and v0.4 lets round 13 split by seat:
-to find with a dump every run 8,570-8,578 and a write watch on 0x00283CD4.
+Mission 1's console with P2 (k1g/k2g) 0 of 1,649.
+
+### Round 13's debris: a register left over from a crystal's draw (the Missions 1-4 pair's split at run 8,578)
+
+- Symptom (rig): the Missions 1-4 chain seat pair split in round 13 (Mission 4's last round) at run 8,578, on v0.4's
+  disc (qo0/qo1) and v0.5's (qc0/qc1) alike: logicdiff 0 bytes at 8,577, then the object pool and low RAM.
+- Not the instrument: the two runs' bundles over 8,540-8,599 are equal (t0/t1, --br-trace, 60 of 60), so both
+  consoles took the same pads and voice bits.
+- At 8,577 both consoles' round script (PRG43's table 0x06079F9C, step 0x0607A250: a sound, the camera's place)
+  creates two debris emitters (handler 0x0607C350, list 0x060FFFB0, after a crystal 0x0603CC74). At 8,578 seat 0's
+  have emitted their whole scripts (34 and 36 pieces, handler 0x0607C47C) and freed themselves; seat 1's emitted 12
+  and 8 and still run. The emitters (0x0607C302, 0x0607C350, 0x0607C3A0) count `add #8,r7` from r7 as the list runner
+  (0x0600EA58) leaves it: the previous object's handler's leftover, here the crystal's, whose last act is its draw
+  (0x0603C838 -> 0x06012416, the model draw and its slave draw-job slots), so r7 is this console's view and timing
+  (static, PRG43 and 0.BIN; the counts from the dumps). A stock-game bug, harmless with one console.
+- Why 2026-12-17's chain pair stayed equal through 27,574 runs: no named commit; which object precedes the emitters
+  and what its draw leaves depend on the route's timing, which every hook change since moves. Not bisected: the
+  mechanism above names the read.
+- Fix: in a session each emitter starts from r7 = 127 (`mov #127,r7` for its `add #8,r7`; its scripts hold at most
+  36 pieces, so it emits them all in its first frame, as seat 0 did), applied at every wait while PRG43 is in
+  (its emit literal 0x0607C340 = 0x0607C47C, the three stock words 0x7708 checked), undone at disarm.
+  Test test_round_13s_debris_bursts_alike_on_every_console + 2 mutations. Rig: the same chain pair on the fix (HARNESS h5, v0/v1, 11,500
+  runs to the ending movie): **firstdiff 0 of 9,464 held runs differ (1-9,654)**; logicdiff 0 bytes at 8,578 and
+  9,000; the three words read E77F in both consoles' RAM at 8,578 and both emitters had finished.
+- Other uninitialised-register reads of this kind are not audited (0 of the other overlays searched).
+
+### Room for it
+
+The fix cost 108 B of the home (412 -> 304 B free). lsnet's S (320 B) now sits above the pool cap with Aether's stub
+part (lsnet.h's new opt-in LS_S_ATTR; .hbss, zeroed by hook_boot): release .hbss 0x060CFC00-0x060CFED7 under the
+same cap 0x060CFBE8 (the proof above stands: it measured the entries tried, 0x060CF838 at most); home free 624 B.
+HARNESS builds put .hbss at 0x060CFA00 under the rig's mailbox and cap the pool at 0x060CF9E8 (test builds only;
+432 B over the highest end seen).
 
 ### Each console's frame time in a session (the rig, Mission 1, both seats over the same 1,376 runs)
 

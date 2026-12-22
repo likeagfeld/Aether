@@ -924,6 +924,18 @@ class Source(unittest.TestCase):
         self.assertIn(boot, w)
         self.assertLess(w.index("if (S.seats) {"), w.index(boot))
 
+    def test_round_13s_debris_bursts_alike_on_every_console(self):
+        # PRG43's debris emitters (0x0607C302, 0x0607C350, 0x0607C3A0) emit r7 + 8 pieces a frame with r7 left over
+        # from the previous object's handler (a crystal's draw: each console's own view and draw-job timing): the
+        # Missions 1-4 seat pair split at run 8,578 (seat 0 emitted all 34, seat 1 12). In a session each emits its
+        # whole script in its first frame on every console (mov #127,r7; the scripts hold 34 and 36 pieces)
+        s = self.src()
+        for a in ("0x0607C310", "0x0607C35E", "0x0607C3AE"):
+            self.assertIn("{%s, 0x7708, 0xE77F}," % a, s)
+        w = re.search(r"void hook_wait\(unsigned long ret\)\n\{(.*?)\n\}", s, re.S).group(1)
+        self.assertIn("hold_debris();", w)
+        self.assertIn("W32(0x0607C340) == 0x0607C47C", s)
+
     def test_the_attract_is_held_in_a_session(self):
         s = self.src()
         self.assertIn("{0x06079AB2, 0x8B02, 0xA002}", s)

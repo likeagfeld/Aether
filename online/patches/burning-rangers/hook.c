@@ -90,6 +90,9 @@ void igr_put(void);
 unsigned char ls_rig_mb[0x180] __attribute__((section(".mbox"), used));     /* hook.ld (its last byte used: 0x173) */
 #define LS_PADLOG
 #endif
+/* lsnet's S above the polygon pool's cap with Aether's stub part (hook.ld .hbss; hook_boot zeroes it): the home is
+   full (NOTES.md, The pool cap) */
+#define LS_S_ATTR __attribute__((section(".hbss")))
 #include "lsnet.h"
 #include "br_logic.h"
 #include "br_pad.h"
@@ -102,7 +105,7 @@ unsigned char ls_rig_mb[0x180] __attribute__((section(".mbox"), used));     /* h
 #define IGR_M 128
 unsigned int igr_t[IGR_T] __attribute__((section(".igrt")));
 unsigned int igr_m[IGR_M] __attribute__((section(".igrm")));
-/* above the polygon pool's cap (hook.ld .hbss 0x060CFC00; the rig's mailbox above it in HARNESS builds) */
+/* above the polygon pool's cap (hook.ld .hbss: 0x060CFC00, HARNESS builds 0x060CFA00 under the rig's mailbox) */
 unsigned int igr_h[BR_IGR_LONGS - IGR_T - IGR_M] __attribute__((section(".hbss")));
 static const br_igr_part igr_parts[BR_IGR_PARTS] __attribute__((section(".igrp"), used)) = {
     {igr_t, IGR_T}, {igr_m, IGR_M}, {igr_h, BR_IGR_LONGS - IGR_T - IGR_M}};
@@ -1631,6 +1634,20 @@ __attribute__((noinline)) static void versus(void)
 
 /* ---- the session ---- */
 
+/* Round 13's debris emitters (PRG43 0x0607C302, 0x0607C350, 0x0607C3A0) emit r7 + 8 pieces a frame with r7 left over
+   from the previous object's handler (a crystal's draw: each console's own view and draw-job timing), so the two
+   consoles' bursts split (Missions 1-4 seat pair, run 8,578: 34 pieces on one, 12 on the other). In a session each
+   emits its whole script (34 or 36 pieces) in its first frame on every console: mov #127,r7. Checked at every wait
+   while PRG43 is in (its emit routine's literal), since the overlay loads afresh. */
+static const patch16 debris16[] = {
+    {0x0607C310, 0x7708, 0xE77F}, {0x0607C35E, 0x7708, 0xE77F}, {0x0607C3AE, 0x7708, 0xE77F},
+};
+static void hold_debris(void)
+{
+    if (W32(0x0607C340) == 0x0607C47C && W16(debris16[0].addr) == debris16[0].stock)
+        (void)apply16(debris16, 3, 1);
+}
+
 static void disarm(void)
 {
     if (S.armed) {
@@ -1640,6 +1657,8 @@ static void disarm(void)
             apply16(mov16, NMOV, 0);
         if (OVL_TTL)
             apply16(ttl16, NTTL, 0);
+        if (W32(0x0607C340) == 0x0607C47C)
+            apply16(debris16, 3, 0);
     }
     S.armed = 0;
     S.seats = 0;
@@ -1860,14 +1879,16 @@ void hook_wait(unsigned long ret)
             arm();
         if (k && S.armed)
             step();
-        if (S.armed)
+        if (S.armed) {
             hold_attract();
+            hold_debris();
+        }
     }
 }
 
 /* ---- boot ---- */
 
-extern unsigned long bss_start[], bss_end[], body_lma[], cold[], cold_end[], cold_lma[], slow[], slow_end[],
+extern unsigned long hbss_start[], hbss_end[], bss_start[], bss_end[], body_lma[], cold[], cold_end[], cold_lma[], slow[], slow_end[],
     slow_lma[], text2[], text2_end[], text2_lma[];
 
 /* One section from past 0.BIN's end (the body's load addresses start at body_lma) to its home. */
@@ -1885,6 +1906,8 @@ __attribute__((section(".boot"))) void hook_boot(void)
     BOOT_COPY(cold);
     BOOT_COPY(slow);
     BOOT_COPY(text2);
+    for (to = hbss_start; to < hbss_end; )
+        *to++ = 0;
     for (to = bss_start; to < bss_end; )
         *to++ = 0;
     br_igr_keep((const volatile unsigned int *)BR_IGR_STUB, igr_parts);    /* before the game's first load */
@@ -1966,8 +1989,15 @@ __asm__(".text\n.global _cam_call\n_cam_call:\n"
 /* The map renderer's polygon pool (0x06037690) has no bound: a camera close to the level's geometry (a teleport, P2's
    own camera) ran it past 0x060CF800 (NOTES.md, Code space). Each bump site jumps here: the stock instructions it
    replaced, then the entry is added only if it ends below the hook's home, else skipped as a hidden one is. */
-#define POOL_CAP "0x060CFBE8"       /* the stub copy's home part from 0x060CFC00 (and the rig's mailbox from 0x060CFE00
-                                       in HARNESS builds); never reached: NOTES.md, The pool cap */
+#ifdef HARNESS
+#define POOL_CAP "0x060CF9E8"       /* test builds: their .hbss (0x060CFA00) and the rig's mailbox (0x060CFE00) above it */
+#define HBSS_AT "0x060CFA00"
+#else
+#define POOL_CAP "0x060CFBE8"       /* .hbss (Aether's stub part, lsnet's S) from 0x060CFC00; never reached: NOTES.md,
+                                       The pool cap */
+#define HBSS_AT "0x060CFC00"
+#endif
+__asm__(".global _hbss_at\n.set _hbss_at, " HBSS_AT "\n");    /* hook.ld places .hbss there */
 #ifdef HARNESS
 /* The rig's measure of the pool (HARNESS only): the highest entry end tried since power on, at MB+0x178 */
 #define POOL_HIGH "  mov.l r11,@-r15\n  mov.l 6f,r12\n  mov.l @r12,r11\n  cmp/hi r11,r9\n  bf 7f\n  mov.l r9,@r12\n" \

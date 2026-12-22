@@ -21,6 +21,9 @@
 #define LS_RX_ATTR
 #endif
 #define LS_FN static __attribute__((unused))
+#ifndef LS_S_ATTR
+#define LS_S_ATTR                   /* a hook may place S (e.g. a section of its own, which it zeroes itself) */
+#endif
 #ifdef LS_IO_INLINE
 #define LS_IO
 #else
@@ -108,7 +111,7 @@ static struct {
     unsigned char rxing;            /* the main context is in ls_rx: ls_read2() leaves the FIFO to it */
     unsigned char r2;               /* a second read has run (or the hook reads more often): LS_CAP_READ2 */
 #endif
-} S;
+} S LS_S_ATTR;
 
 #if LS_PADW != LS_TRANSPORT
 LS_FN unsigned long ls_hash(void);

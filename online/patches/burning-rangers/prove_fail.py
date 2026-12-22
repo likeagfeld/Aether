@@ -320,7 +320,7 @@ SOURCE_MUTATIONS = [   # (test_br.Source case, old text in hook.c, new text)
      "    {0x06060B8C, 0x0600026C, (unsigned long)&exit_vec},\n", ""),
     ("test_every_game_exit_is_a_leave_in_a_session", "{\n    ls_sysres();\n}", "{\n    LS_JSR(0x0600026C);\n}"),
     ("test_the_lite_path_sets_the_320_clock_first", "0x06000320))(0)", "0x06000320))(1)"),
-    ("test_the_attract_is_held_in_a_session", "        if (S.armed)\n            hold_attract();\n", ""),
+    ("test_the_attract_is_held_in_a_session", "            hold_attract();\n", ""),
     ("test_a_leave_puts_aethers_stub_back_for_the_guard", "#define LS_GUARD_PREP() igr_put()",
      "#define LS_GUARD_PREP() (void)0"),
     ("test_a_leave_puts_aethers_stub_back_for_the_guard",
@@ -345,8 +345,8 @@ NEAR_MUTATIONS = (  # (test_br case, the index of mkbr.NEAR's word, None: back t
     [("Retail.test_the_near_clamp_depths", i, 0) for i in (0, 5, 7, 12)])
 SOURCE_MUTATIONS += [
     ("test_the_frame_waits_tail_runs_before_the_step", "  mov.b r0,@(35,gbr)\\n", ""),
-    ("test_the_frame_waits_tail_runs_before_the_step", "            step();\n        if (S.armed)\n",
-     "            ;\n        if (S.armed)\n"),
+    ("test_the_frame_waits_tail_runs_before_the_step", "            step();\n        if (S.armed) {\n",
+     "            ;\n        if (S.armed) {\n"),
     ("test_the_frame_waits_tail_runs_before_the_step", "#define LS_WAIT_SPIN() (G8(0x22) = 0)\n", ""),
     ("test_either_player_works_a_switch_and_a_console",
      "    {0x0603BDE0, 0x0603C192, (unsigned long)box_either},", ""),
@@ -364,6 +364,8 @@ SOURCE_MUTATIONS += [
     ("test_either_player_works_a_switch_and_a_console", "con_dist(obj, p2) < con_dist(obj, p1) ? obj : 0;",
      "con_dist(obj, p2) > con_dist(obj, p1) ? obj : 0;"),
     ("test_a_session_skips_the_boot_intro_on_every_console", "    {0x060784AE, 0xE70F, 0xE703},", ""),
+    ("test_round_13s_debris_bursts_alike_on_every_console", "{0x0607C35E, 0x7708, 0xE77F}, ", ""),
+    ("test_round_13s_debris_bursts_alike_on_every_console", "            hold_debris();\n", ""),
     ("Retail.test_the_hook_fits_its_home", '#define POOL_CAP "0x060CFBE8"', '#define POOL_CAP "0x060CFFE8"'),
     ("Retail.test_the_hook_fits_its_home", 'unsigned int igr_h[BR_IGR_LONGS - IGR_T - IGR_M] __attribute__((section(".hbss")));',
      'unsigned int igr_h[BR_IGR_LONGS - IGR_T - IGR_M];'),
