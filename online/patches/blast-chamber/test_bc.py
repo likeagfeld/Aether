@@ -130,6 +130,40 @@ class Wire(unittest.TestCase):
         self.assertIn("#define BC_ABCS   0x0F00", (HERE / "bc_logic.h").read_text())
 
 
+    def test_only_a_stall_brings_a_lost_bundle_back(self):
+        """The helper's own feed: bundle 20 is lost on the way. Pads for run 20 bring nothing for ten seconds; one
+        STALL brings bundle 20 again."""
+        sys.path.insert(0, str(REPO / "helper"))
+        import sbhelper as sb
+        t = [100.0]
+        f = sb.LsFeed(0, 2, 8, clock=lambda: t[0], width=2)
+
+        def up(run, info):
+            b = [0xA4, run & 0xFF, 0, 0, info, 0x60]
+            c = 0x5A
+            for x in b[1:]:
+                c = ((c << 1 | c >> 7) & 0xFF) ^ x
+            f.feed(bytes(b + [c]))
+
+        up(0, sb.LS_STALL)
+        for run in range(21):
+            f.add(run, bytes([0, run & 1, 0, 0]))   # every pad changes, so every bundle is its own packet
+        for run in range(21):
+            t[0] += 0.05
+            up(run, 0)
+            f.out()
+        self.assertEqual(f.sent, 21)
+        for _ in range(150):
+            t[0] += 4 / 60.0
+            up(20, 0)
+            f.out()                             # its rate packet at most
+            self.assertEqual((f.sent, f.resent), (21, 0))
+        up(20, sb.LS_STALL)
+        self.assertEqual((f.sent, f.resent), (20, 1))
+        f.out()
+        self.assertEqual(f.sent, 21)
+
+
 HOOK_SRC = None                     # prove_fail.py's mutated hook.c
 
 
@@ -190,7 +224,29 @@ class Source(unittest.TestCase):
         b = body(hook_src(), "static long movie_pad(long (*stock)(void))")
         self.assertNotIn("ls_next", b)
         self.assertNotIn("ls_wait", b)
-        self.assertIn("if (!ls_have() || G.stopped || VBLANKS == G.field)", b)
+        self.assertLess(b.index("    if (G.stopped || now == G.field)\n        return 0;\n"), b.index("    take();\n"))
+        i = b.index("    if (!MOVIE_HAVE()) {\n")
+        self.assertIn("\n        return 0;\n    }\n", b[i:b.index("    take();\n")])
+
+    def test_a_movie_says_it_waits(self):
+        """With no bundle for its run it sends STALL, at once in each run and again every half second."""
+        b = body(hook_src(), "static long movie_pad(long (*stock)(void))")
+        i = b.index("    if (!MOVIE_HAVE()) {\n        if (!G.asked || now - G.asked >= 30) {\n            G.asked = now;\n"
+                    "            ls_send_up(LS_STALL | LS_CAPS);\n")
+        self.assertIn("        G.asked = 0;\n", b[:i])
+
+    def test_a_movie_reads_the_line_every_field(self):
+        """Its poll comes once a video frame (four fields) and the FIFO holds under two: the vblank reads the line."""
+        src = hook_src()
+        self.assertIn("    if (G.movie)", body(src, "void hook_vbl(void)"))
+        self.assertIn("        ls_rx();\n", body(src, "void hook_vbl(void)"))
+        b = body(src, "long hook_movie(long a")
+        self.assertLess(b.index("    G.movie = S.armed;\n"), b.index("MOVIE_PLAY(a"))
+        self.assertLess(b.index("MOVIE_PLAY(a"), b.index("    G.movie = 0;\n"))
+        self.assertLess(b.index("    G.movie = 0;\n"), b.index("ls_next();"))
+        m = body(src, "static long movie_pad(long (*stock)(void))")
+        self.assertNotIn("ls_poll", m)              # two readers of one FIFO would break a bundle
+        self.assertNotIn("ls_rx", m)
 
     def test_a_movie_ends_together(self):
         b = body(hook_src(), "long hook_movie(long a")

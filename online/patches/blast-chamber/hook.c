@@ -68,7 +68,9 @@ static struct {
     volatile unsigned char *per;                        /* what the game reads as SGL's table pointer */
     unsigned long offered;                              /* the run whose pad went up from a movie, plus 1 */
     long field;                                         /* the vblank count at the movie's last run */
+    long asked;                                         /* the vblank count at a movie's last STALL; 0: not waiting */
     unsigned char stopped;                              /* this movie was told to stop */
+    volatile unsigned char movie;                       /* a movie plays: the vblank reads the line, not its poll */
     unsigned char fake[BC_RECS * BC_REC] __attribute__((aligned(4)));  /* the game reads its words: never odd */
 } G;
 
@@ -143,22 +145,32 @@ static void step(void)
 
 /* A movie's pad poll: at most one run a field, and only once its bundle is in (never a wait), so the movie plays at
    its own speed; the stock poll then reads every seat's pad from the table, so either player's Start skips on every
-   console at the same run. */
+   console at the same run. Without its bundle it says so, now and every half second: only a STALL makes the helper go
+   back on a bundle lost on the way or end the hold it puts on a silent console, and until then no run came again. */
+#define MOVIE_HAVE() (*(volatile unsigned long *)&S.rx_next > S.run)
 T2 static long movie_pad(long (*stock)(void))
 {
-    long r;
+    long now, r;
 
     if (!S.armed)
         return stock();
-    ls_poll();
     if (G.offered != S.run + 1) {
         S.local = local_pad();
         ls_offer();
         G.offered = S.run + 1;
+        G.asked = 0;
     }
-    if (!ls_have() || G.stopped || VBLANKS == G.field)
+    now = VBLANKS;
+    if (G.stopped || now == G.field)
         return 0;
-    G.field = VBLANKS;
+    if (!MOVIE_HAVE()) {
+        if (!G.asked || now - G.asked >= 30) {
+            G.asked = now;
+            ls_send_up(LS_STALL | LS_CAPS);
+        }
+        return 0;
+    }
+    G.field = now;
     take();
     r = stock();
     if (r)
@@ -186,7 +198,9 @@ T2 long hook_movie(long a, long b, long c, long d, long e, long f, long g)
     G.offered = 0;
     G.stopped = 0;
     G.field = VBLANKS;
+    G.movie = S.armed;
     r = MOVIE_PLAY(a, b, c, d, e, f, g);
+    G.movie = 0;
     if (!S.armed)
         return r;
     do {
@@ -303,6 +317,8 @@ T2 void hook_limit_menu(void)
 void hook_vbl(void)
 {
     GAME_VBL();
+    if (G.movie)                            /* the helper counts on a FIFO read every field; a video frame is four */
+        ls_rx();
     ls_leave_watch((local_pad() & BC_ABCS) == BC_ABCS);
 }
 

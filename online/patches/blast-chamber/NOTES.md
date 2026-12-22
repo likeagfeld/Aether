@@ -81,6 +81,10 @@ BIOS work's unused 0x06001000-0x06001BFF.
   step at most one run a field and only once its bundle is in (never a wait), so either player's skip ends it on every
   console at the same run; the dispatcher's call of the movie program then steps with LS_PAD_SYNC until every seat is
   SYNC, so every console leaves the movie at one run.
+  A poll without its bundle sends STALL, at once and every half second, and the vblank reads the line while a movie
+  plays: its poll comes once a video frame (four fields) and the UART's FIFO holds under two fields of bytes, so
+  bundles were lost, and with no STALL the helper never sent them again (rig: both consoles stood at one run until the
+  movie's own end).
 - **Leaving**: A+B+C+Start on this console's pad, held two fields, leaves from any scene (the game's vblank callback,
   loads and movies included): lsnet's ls_sysres, back to Aether through its guard, or the Lite room. A bundle's
   A+B+C+Start drops Start, so a leaving player never pauses anyone. Every exit the game takes through SYS_EXECDMP (all
