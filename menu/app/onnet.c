@@ -554,7 +554,15 @@ static int cache_one(const om_idx_line *l, void *ctx)
     if (s_cn < OM_GLUE_PICK && (e = lib_dir(l->dir)) != 0xFFFFu) { s_cid[s_cn] = l->id; s_clib[s_cn++] = e; }
     return 0;
 }
-static void cache_read(void) { s_cn = 0; idx_scan(cache_one, 0); s_cok = 1; }
+static void cache_read(void)
+{
+    uint32_t t = s_diag.tmo;                               /* satiator.h: the card's unanswered commands so far */
+    s_cn = 0;
+    idx_scan(cache_one, 0);
+    s_cok = s_diag.tmo == t;                               /* read once the card answered all of it (no file is an
+                                                            * answer: no games). A command it did not answer (2026-12-22):
+                                                            * not read, so a card that answers again is read again */
+}
 static uint16_t lib_cached(uint32_t id)
 {
     uint8_t k;
