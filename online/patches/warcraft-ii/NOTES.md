@@ -38,6 +38,8 @@ WC2_CUE="Redump.cue" WC2_DISC="OUT/AetherOnlineGames/WarCraft II (Aether)/WarCra
   `hook_boot` takes the mailbox, zeroes low RAM, reads HOOK.BIN to 0x002D0100 (`cdboot.h`), checks its CRC, puts
   1.BIN's words in RAM and enters 1.BIN; a bad read, CRC or retail word goes to `*0x0600026C` (Aether's guard, else
   the BIOS). The boot IP (sectors 0-15): the retail header with area JTUBKAEL and a jump to our loader.
+  hook_boot zeroes all of low RAM (0x00200000-0x00300000) while it runs on the stack the AIP was entered with: in
+  Beetle that stack is in high RAM (the IP's stack fields are 0, the BIOS default); unverified on hardware.
 - **2.BIN.** 1.BIN's own loader (0x0604B124) reads 2.BIN (1 MB) to 0x00200000 in 0x8000-byte chunks while the
   remaining count `*0x060D3188` (set by its fopen) is not 0. `wc2_bin2_open` (the fopen's pool 0x0604B27C, sole loader
   0x0604B19E) caps that count at 0xD0000, so the load ends at 0x002D0000 (2.BIN is zero from +0xB0720), below the
@@ -103,8 +105,9 @@ characters, as the classic text it replaces); the halter's title row reads "WARC
 ## Evidence
 
 - `test_glue.py`: LikeAGFeld's own host tests (desync, guard, input, kbd, net unit + stream, rematch, setup, session,
-  pump, the two-console shim in four scenarios, the drain), 15 runs, every one RESULT PASS; `prove_fail.py` breaks his
-  setup, rematch, desync, guard, input, keyboard and provider code once each and each is caught.
+  pump, the two-console shim in four scenarios, the drain, the barrier pacing in his five builds), 20 runs, every one
+  RESULT PASS; `prove_fail.py` breaks his setup, rematch, desync, guard, input, keyboard, provider and pacing code
+  once each and each is caught. Not carried: his `kbd_port_test.c` (it reads the game's 1.BIN and DATA files).
 - `test_wc2.py`: link.c's logic against the helper's own code (320-exchange sessions, lost up packets, delay changes,
   lost down bytes, the other console gone, both leaves, the close's leave); the three leave paths; the boot order; the
   built layout (`.text2` at 0x06003000 below the mailbox, cdboot in .text2, link.c in its span); the site tables (50,
@@ -153,7 +156,11 @@ meta_game_loop's call (pool 0x060063CC), game_loop -> game_unit_loop (the tick) 
 - **CD at the return:** the drive can be streaming (Track 1 plays under the intro and title); Aether's return stops
   it (`rl_cd_stop`). Not measured at a return.
 - **Delay:** the room's (6); none fixed. Not measured on a line.
-- **GAMES.DB / cover:** product code T-5023H (the retail IP's, kept).
+- **GAMES.DB / cover:** product code T-5023H (the retail IP's, kept), in build/db/GAMES.DB; COVERS.PAK not checked
+  here (the same code as the feed's earlier WarCraft II entries).
+- **Lite:** the rig's launch is the Lite one (the disc booted alone): every leave went through `ls_sysres`, the disc
+  rebooted and the console came back to its room and seat. The feed keeps `lite: false` until the launches from Aether
+  (In Game Reset on and off) are run.
 
 - **Latency gate:** not measured. Where the frames go (from the code, not a measurement): menus, the cursor and the
   selection box are the game's own local UI (no hook in their path but the port's device rewrite in the same field);
@@ -161,7 +168,10 @@ meta_game_loop's call (pool 0x060063CC), game_loop -> game_unit_loop (the tick) 
   every 2 fields, and an exchange's pair comes back 8 exchanges later (link.c LIB_Q, which has to cover the wire's
   delay of 6 runs plus a margin: a smaller queue would make every exchange wait). So an order shows about 16 fields
   later than offline, plus the game's own turn; each part still to be measured, stock against a session at two
-  delays.
+  delays. LIB_Q is the earlier library's value, kept. The instrument: LikeAGFeld's order fixture (his classic
+  patcher's `sim/probes/wc2/order_fixture.py`: a RAM call of `upacket_select_units` 0x06024BC8 for the local player),
+  fields from its call to the unit's state change, offline and in sessions at two fixed delays; cursor presses
+  are not repeatable (his notes: stateful UI, a hit window of about 8 px).
 
 ## Open
 

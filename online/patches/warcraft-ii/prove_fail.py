@@ -74,6 +74,8 @@ GLUE_MUTATIONS = (
     ("game/wc2_input.h", "        return (s32)mag - 256;", "        return (s32)mag - 255;"),
     ("game/wc2_kbd.h", "            k += 1u + n_;", "            k += 5u;"),
     ("game/wc2_net.c", "    peer = xb_g.role ? &xb_g.s : &xb_g.m;", "    peer = xb_g.role ? &xb_g.m : &xb_g.s;"),
+    ("glue/barrier.c", "while (xb_g.vbl - xb_pace_last < pace)", "while (xb_g.vbl - xb_pace_last + 1u < pace)"),
+    ("glue/barrier.c", "#define XB_PACE_STAMP() (xb_pace_last = xb_g.vbl)", "#define XB_PACE_STAMP() ((void)0)"),
 )
 REPO_FILES = ("tools/mkdisc.py", "tools/mkcue.py", "tools/mkdesc.py", "tools/mkonline.py", "tools/mkaether.py",
               "tools/oldnet.py", "helper/sbhelper.py", "patches/common", "patches/guardian-heroes/mkgh.py",

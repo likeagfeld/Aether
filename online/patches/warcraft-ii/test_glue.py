@@ -29,6 +29,12 @@ SHIM_NAMES = ["wc2_n", "wc2_net_vtable", "wc2_net_begin", "wc2_net_start_match",
               "wc2_net_enter", "wc2_net_set_pkt_speed", "wc2_net_peer_address", "xb_g", "xb_exchange_checked",
               "xb_fatal", "xb_is_barrier_kind", "wc2_net_fault", "wc2_q_count", "wc2_xh", "wc2_xvbl", "wc2_net_obs"]
 SHIM_RUNS = ["roundtrip", "leave_bound", "foreign", "exit"]
+# glue/host_test/pace_test.c (barrier.c against fakes, a SIGALRM V-Blank): LikeAGFeld's builds, (defines, the pace
+# the trace must keep). This disc ships -DXB_BARRIER_PACE with XB_PORT.barrier_pace = 2 (flag_pace2).
+PACE = {"release": ([], 0), "flag_pace0": (["-DXB_BARRIER_PACE", "-DTEST_PACE=0"], 0),
+        "flag_pace2": (["-DXB_BARRIER_PACE", "-DTEST_PACE=2"], 2),
+        "flag_pace3": (["-DXB_BARRIER_PACE", "-DTEST_PACE=3"], 3),
+        "force2": (["-DXB_BARRIER_PACE", "-DXB_BARRIER_PACE_FORCE=2"], 2)}
 
 
 def cc(*args):
@@ -75,6 +81,12 @@ def results(out=None):
             got["shim " + s] = run(os.path.join(out, "shim"), s)
         cc(*CC, "-o", os.path.join(out, "drain"), str(HERE / "glue/host_test/drain_test.c"))
         got["drain"] = run(os.path.join(out, "drain"))
+        for name, (defs, pace) in sorted(PACE.items()):
+            exe = os.path.join(out, "pace_" + name)
+            cc("-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror", "-Wno-pointer-to-int-cast", "-Wno-int-to-pointer-cast",
+               "-Wno-missing-field-initializers", *defs, "-DEXPECT_PACE=%d" % pace, "-o", exe,
+               str(HERE / "glue/host_test/pace_test.c"))
+            got["pace " + name] = run(exe, "all")
     except AssertionError as e:
         got["build"] = (-1, str(e))
     return got
@@ -95,7 +107,7 @@ def failures(got):
 class HostTests(unittest.TestCase):
     def test_every_host_test_passes(self):
         got = results()
-        self.assertEqual(len(got), 15, sorted(got))
+        self.assertEqual(len(got), 20, sorted(got))
         self.assertEqual(failures(got), [])
 
     def test_a_failing_run_is_seen(self):
