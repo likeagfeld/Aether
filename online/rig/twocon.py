@@ -295,6 +295,7 @@ def run_console(a, seat, pipe, q):
     r = dict(run=last, fields=h.fields, armed_at=armed_at, stuck_for=h.fields - at, stuck=bool(stuck),
              waits=h.feed.waits, dropped=h.dropped, drop_runs=sorted(set(h.drop_runs))[:40], naks=h.feed.naks, syncs=getattr(h, "syncs", 0), seats=h.state()["seats"], split=h.split,
              held=len(h.logic_of), pads=h.relay.next, bundles=h.feed.have, marks=marks)
+    r["up_bytes"] = h.up_bytes
     if hasattr(h.s.core, "cd_seeks"):
         r["cd_seeks"] = h.s.core.cd_seeks()
     both = sorted(set(h.hashlog) & set(h.peer_hash))
