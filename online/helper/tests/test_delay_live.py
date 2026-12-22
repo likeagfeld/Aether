@@ -210,10 +210,12 @@ class DelayAsTime(unittest.TestCase):
         self.assertLessEqual(max(x[3] for x in rows), s.PATH + self.OVER_S)     # 6 runs are 300 ms
         self.assertLessEqual(s.waits, 6)
 
-    def test_the_step_rate_is_60_30_or_20_and_follows_two_seconds_that_agree(self):
-        self.assertEqual([sb.ls_step_rate(x) for x in (0, 59.9, 52.7, 34.3, 31.0, 30.0, 23.0, 20.4, 17.0, 5.0)],
-                         [60, 60, 60, 60, 30, 30, 30, 20, 20, 20])
-        self.assertEqual([sb.ls_window(sb.LS_LOWER_RUNS, x) for x in (60, 30, 20)], [300, 150, 100])
+    def test_the_step_rate_is_the_runs_a_second_within_15_to_60_and_follows_two_seconds_that_agree(self):
+        self.assertEqual([sb.ls_step_rate(x) for x in (0, 75.0, 59.9, 52.7, 34.3, 31.0, 28.5, 23.0, 20.4, 17.0, 5.0)],
+                         [60, 60, 60, 52.7, 34.3, 30, 30, 23, 20, 17, 15])
+        self.assertEqual([sb.ls_runs(sb.LS_LOWER_S, x) for x in (60, 30, 20, 17)], [300, 150, 100, 85])
+        self.assertEqual((sb.ls_runs(sb.LS_LOWER_S, 60), sb.ls_runs(sb.LS_FLOOR_S, 60), sb.ls_runs(sb.LS_LOOP_S, 60)),
+                         (sb.LS_LOWER_RUNS, sb.LS_FLOOR_RUNS, sb.LS_LOOP_RUNS))
         f = sb.LsFeed(0, 2, 6, lambda: 0.0, 2)
         f.fps = 30.0
         f._rate_in()
@@ -225,11 +227,35 @@ class DelayAsTime(unittest.TestCase):
         f.rate_slow = True
         f._rate_in()
         self.assertEqual(f.rate, 30)
-        f.fps, f.rate_slow = 45.0, True                 # a faster one is taken, waits or not
+        f.fps = 45.0                                    # a faster one is taken as it read ...
+        f._rate_in()
+        f._rate_in()
+        self.assertEqual(f.rate, 45)
+        f.rate, f.rate_seen, f.fps = 30.0, None, 45.0   # a faster screen's first second is part the slower one's:
+        f._rate_in()
+        f.fps = 60.0                                    # its second second is enough
+        f._rate_in()
+        self.assertEqual(f.rate, 60)
+        f.rate, f.fps, f.rate_slow = 30.0, 45.0, True   # ... and with waits in it (they read low) as the next one up
         f._rate_in()
         f.rate_slow = True
         f._rate_in()
         self.assertEqual(f.rate, 60)
+
+    def test_a_rate_held_does_not_follow_seconds_that_wobble_about_it(self):
+        f = sb.LsFeed(0, 2, 6, lambda: 0.0, 2)
+        for fps in (17.0, 17.0):
+            f.fps = fps
+            f._rate_in()
+        self.assertEqual(f.rate, 17)
+        for fps in (16.0, 18.0, 16.2, 18.4, 17.5, 19.0):    # each change of rate is a change of delay on every console
+            f.fps = fps
+            f._rate_in()
+            self.assertEqual(f.rate, 17, fps)
+        for fps in (24.0, 24.5):
+            f.fps = fps
+            f._rate_in()
+        self.assertEqual(f.rate, 24.5)
 
     def test_a_load_between_runs_marks_its_second_slow(self):
         t = [0.0]
@@ -275,10 +301,10 @@ class DelayAsTime(unittest.TestCase):
         ls.src = None
         ls.delay_time = (20.0, 6, 0.3)
         ls.links_of = {0: self.link(6, 1, held=5, held_from=100), 1: self.link(6, 1, held=5, held_from=100)}
-        r.next = r.pnext = sb.ls_window(sb.LS_FLOOR_RUNS, 20.0) - 1
+        r.next = r.pnext = sb.ls_runs(sb.LS_FLOOR_S, 20.0) - 1
         ls._adapt_delay()
         self.assertEqual(r.delay_now(), 6)              # 30 s since the waits the asks were measured on: not yet
-        r.next = r.pnext = sb.ls_window(sb.LS_FLOOR_RUNS, 20.0) + sb.ls_window(sb.LS_LOWER_RUNS, 20.0) + 1
+        r.next = r.pnext = sb.ls_runs(sb.LS_FLOOR_S, 20.0) + sb.ls_runs(sb.LS_LOWER_S, 20.0) + 1
         self.assertLess(r.next, sb.LS_FLOOR_RUNS)       # 35 s at 20 a second, not the 90 s that 1,800 runs are
         ls._adapt_delay()
         self.assertEqual(r.delay_now(), 6 - (5 - 1 - sb.LS_LOWER_SPARE))
@@ -307,6 +333,96 @@ class DelayAsTime(unittest.TestCase):
         ls.feed.rate = 60.0
         ls._adapt_delay()
         self.assertEqual(r.delay_now(), 14)
+
+
+class Fed:
+    """A real LsFeed fed its Saturn's own packets on a clock, under the host's own _adapt_delay (both consoles' links
+    are this feed's)."""
+
+    def __init__(self, delay=6):
+        self.s = Session(delay)
+        self.ls, self.r = self.s.ls, self.s.ls.relay
+        self.f = self.ls.feed = sb.LsFeed(0, 2, delay, lambda: self.s.t, 2)
+        self.f.queue = sb.LS_QUEUE2
+        self.run, self.delays, self.rates, self.fps = 0, [], [], []
+
+    def play(self, rate, runs, held=9):
+        """`runs` runs at `rate` a second; held: the bundles the hook holds at each step (a number, or run -> one)."""
+        for _ in range(runs):
+            self.s.t += 1.0 / rate
+            h = held(self.run) if callable(held) else held
+            self.f.feed(sb.ls_up(self.run, 0, 0, 2, v2=True, lead=h))
+            self.run += 1
+            self.r.next = self.r.pnext = self.run
+            self.ls.links_of = {1: self.f.link()}
+            self.ls._adapt_delay()
+            if self.r.repeat or self.r.lower:
+                self.r.shift, self.r.repeat, self.r.lower = self.r.shift + self.r.repeat - self.r.lower, 0, 0
+                self.r.changed = self.r.next
+            self.delays.append(self.s.delay())
+            self.rates.append(self.f.rate)
+            self.fps.append(self.f.fps)
+
+    def pause(self, secs):
+        self.s.t += secs
+
+
+class Pause(unittest.TestCase):
+    """A load or a stall reads as a slow second. The rate every window and the delay are counted at must not follow
+    it: at the raw runs/s each window shrinks for about a second after a pause, and what it then forgets is gone."""
+
+    def test_a_pause_does_not_let_a_60_a_second_game_lower_its_delay_on_a_second_of_evidence(self):
+        g = Fed(6)
+        g.play(60, 600, lambda n: 2 if n % 200 == 0 or n == 540 else 9)   # run 540: one step held only 2 bundles
+        self.assertEqual((set(g.delays), g.f.rate, g.f.spare()[0]), ({6}, 60.0, 2))
+        g.pause(3.0)                                    # a second later, a real pause: no run for 3 s
+        g.play(60, 100)
+        self.assertLess(min(g.fps[600:]), 20.0)         # the second across the pause did read slow (raw runs/s)
+        self.assertEqual(set(g.rates), {60.0})
+        self.assertEqual(g.f.spare()[0], 2)             # run 540 is 2.7 s of runs ago: still inside the 5 s
+        self.assertEqual(set(g.delays), {6})            # (at the raw rate: 6 -> 2 here, on 1.25 s of runs)
+
+    def test_a_second_that_held_a_wait_does_not_lower_the_rate(self):
+        g = Fed(6)
+        g.play(60, 300, 2)
+        for k in range(3):                              # three seconds at 40 runs a second, each with a wait in it
+            g.f.feed(sb.ls_up(g.run - 1, 0, sb.LS_STALL, 2, v2=True, lead=2))
+            g.play(40, 40, 2)
+        self.assertEqual(set(g.rates), {60.0})
+
+
+class Carried(unittest.TestCase):
+    """The loop window (LS_LOOP_S), LEAD's window as the rate is now, and a rate that is not 60, 30 or 20."""
+
+    def test_a_17_runs_a_second_game_is_counted_at_17(self):
+        g = Fed(6)
+        g.play(17, 17 * 4, 2)
+        self.assertAlmostEqual(g.f.rate, 17.0, places=3)
+        lk = dict(g.f.link(), need=9, ask=0.240)
+        self.assertEqual(g.ls._need(lk), 5)             # (240 + 50) ms at 17 a second; 6 at 20
+        self.assertEqual(g.delays[-1], 2)               # the 100 ms start: 2 runs
+        self.assertEqual(sb.ls_runs(sb.LS_FLOOR_S, g.ls._step_rate()), 510)
+
+    def test_the_ask_is_a_quantile_of_the_last_10_s_of_loops_at_the_step_rate(self):
+        t = [100.0]
+        f = sb.LsFeed(0, 2, 6, lambda: t[0], 2)
+        f.rate = 30.0
+        for k in range(600):                            # 20 s of runs: a slow spell, then 10 s of a quick loop
+            f.loops.append(0.5 if k < 600 - sb.ls_runs(sb.LS_LOOP_S, 30.0) else 0.05)
+        f.sent_at[5], f.waiting = t[0], 5
+        t[0] += 0.1
+        f._waited(t[0])
+        self.assertAlmostEqual(f.loop, 0.05 + f.rtt)
+
+    def test_a_slower_screen_shortens_leads_window_at_once(self):
+        t = [0.0]
+        f = sb.LsFeed(0, 2, 6, lambda: t[0], 2)
+        f.fps_mark = (1e9, 0)                           # no measured second moves the rate here
+        for r in range(400):                            # a 60 a second menu: a 300-run window
+            f.feed(sb.ls_up(r, 0, 0, 2, v2=True, lead=3 if r == 150 else 9))
+        self.assertEqual(f.spare(), (3, 99))
+        f.rate = 30.0                                   # the event: the last 5 s are the last 150 runs
+        self.assertEqual(f.spare(), (9, 399 - 150))
 
 
 class Live(test_web.Page):
