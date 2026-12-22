@@ -142,8 +142,8 @@ static const char *kept_title(const char *path)
     return NULL;
 }
 
-/* a game that did not read has less in the new index than in the stale one */
-static int lost_some(const om_libidx *l)
+/* a game that did not read has less in the new index than in the stale one: its path there, NULL when there is none */
+static const char *lost_some(const om_libidx *l)
 {
     uint32_t i, j;
     for (i = 0; i < s_nknew; i++) {
@@ -152,10 +152,10 @@ static int lost_some(const om_libidx *l)
             const uint8_t *r = l->table + 32 * j;
             const char *path = l->pool + om_be32(r + 0x14);
             if ((om_crc32(0, path, (uint32_t)strlen(path)) & ~KN_BITS) != (s_knew[i] & ~KN_BITS)) continue;
-            if (s_knew[i] & (KN_KEY | KN_SET | KN_DISCS) & ~knew_of(r)) return 1;
+            if (s_knew[i] & (KN_KEY | KN_SET | KN_DISCS) & ~knew_of(r)) return path;
         }
     }
-    return 0;
+    return NULL;
 }
 
 /* a titled game the new index does not have */
@@ -936,6 +936,7 @@ static int full(om_card *c, const om_card_bufs *b, om_status_fn st, void *ctx, i
 {
     uint32_t len;
     int rc, same, all = 1;
+    const char *lost;
     wctx w;
     om_scan_fs fs;
     om_libidx nw;
@@ -970,9 +971,12 @@ static int full(om_card *c, const om_card_bufs *b, om_status_fn st, void *ctx, i
     if ((c->scan.skipped_folders || c->scan.truncated) && title_gone(&c->lib)) all = 0;   /* maybe in what it left out */
     if (user && (!all || om_lu_last.user_full))              /* saved: titles or sets lost. The PC has the room */
         c->lib_source = OM_LIB_SCAN_PC;
-    else if (user && (c->db_rc || c->scan.list_errors || s_ue_bad || lost_some(&c->lib)))
+    else if (user && (lost = lost_some(&c->lib), c->db_rc || c->scan.list_errors || s_ue_bad || lost)) {
         c->lib_source = OM_LIB_SCAN_UNREAD;                  /* tried again at the next start-up */
-    else if (all)
+        c->ue_unread = s_ue_bad;                             /* named in the status line (card.c: the menu's own text,
+                                                              * this image is gone by then) */
+        c->unread = lost;
+    } else if (all)
         save(c, b, st, ctx, len);
     return OM_OK;
 }

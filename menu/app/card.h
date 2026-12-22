@@ -30,6 +30,8 @@ typedef struct {
     om_scan_report scan;
     const uint8_t *vrt; uint32_t vrt_len; int vrt_rc;   /* the virtual root tiles' table, NULL if vrt_rc */
     int idx_wr_rc;                                      /* LIBRARY.IDX's save after a scan or update (libupd.h) */
+    const char *unread; int ue_unread;                  /* OM_LIB_SCAN_UNREAD: a game that did not read (its path in
+                                                         * lib, or NULL), USEREDIT.INI did not */
 } om_card;
 
 /* set before om_card_load: the return to a room (onboot.h om_boot_quick); a fresh index skips its folder check */
