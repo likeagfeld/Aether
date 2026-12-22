@@ -93,6 +93,7 @@ static int s_drop_do, s_drop_room, s_leave_real;
 /* s_drop_op: only that op's ROOM_DOs are lost (0: any); s_mute_do: the next ones reach the helper, their answers are
  * lost; s_refuse_op: only that op is refused (0: any) */
 static int s_drop_op, s_mute_do, s_refuse_op;
+static int s_leave_polls;                                     /* the POLLs that had come when the last LEAVE did */
 static int s_cnt[256];
 
 static void reply(uint8_t type, uint8_t seq, const uint8_t *body, int n)
@@ -229,6 +230,7 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
     case SB_T_ROOM_DO:
         if (s_drop_do && (!s_drop_op || b[0] == s_drop_op)) { s_drop_do--; s_cnt[type]--; break; }
         if (s_dos < 32) memcpy(s_do[s_dos++], b, 6);
+        if (b[0] == SB_RO_LEAVE) s_leave_polls = s_cnt[SB_T_POLL];
         if (s_leave_real && b[0] == SB_RO_LEAVE) {
             if (!s_in_room) { r[0] = SB_E_NO_ROOM; reply(SB_T_ERROR, seq, r, 2); break; }
             s_in_room = 0; s_room_gen++;
@@ -1978,6 +1980,30 @@ static void rejoin_within_window(void)
     s_load = s_load_sticky = 0;
 }
 
+/* The line dies as Leave is pressed: nothing is answered from then on. From the press to giving the call up (the
+ * redial) takes what it took before the LEAVE was sent again -- 546 frames; RED: 666, a LEAVE try (1 s) before each
+ * of the POLLs that count the misses. It is sent again only while POLLs are answered; and on the new call at once,
+ * before its first POLL (RED: after it -- the old call's misses still stood) */
+static void dead_line_redial(void)
+{
+    int k, p;
+    uint32_t f0;
+    in_rudgers_room();
+    s_silent = 1;
+    f0 = g_frames;
+    press_leave();
+    for (k = 1; k < 3000 && g.st == OM_GS_ONLINE; k++) frames(1);
+    printf("DBG Leave on a dead line: the call given up %u frames after the press\n", (unsigned)(g_frames - f0));
+    CHECK_INT((int)(g_frames - f0), 546);                                             /* RED: 666 */
+    s_silent = 0;
+    p = s_cnt[SB_T_POLL];
+    for (k = 0; k < 3000 && !leaves(); k++) frames(1);
+    CHECK_INT(leaves(), 1); CHECK_INT(s_leave_polls - p, 0);       /* RED: 1 */
+    CHECK_INT(s_in_room, 0);
+    frames(300);
+    CHECK_INT(leaves(), 1); CHECK_INT(u.sess.in_room, 0); CHECK(u.dl != OM_DL_REJOIN);
+}
+
 /* what the fixes add to the line: nothing on an ordinary connect, room visit and answered Leave */
 static void ordinary_traffic(void)
 {
@@ -2319,6 +2345,7 @@ int main(void)
     left_then_join_answered();
     join_unanswered();
     rejoin_within_window();
+    dead_line_redial();
     ordinary_traffic();
     load_without_room();
     leaver_and_lost_room();

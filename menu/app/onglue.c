@@ -212,7 +212,7 @@ static void lost(om_glue *g, om_onui *u)
     if (g->left != OM_GLUE_LEFT_DUE) g->left = 0;          /* a LEAVE still unanswered goes out on the next call */
     emit(u, OM_LE_LINK_LOST, 0, 0);
     g->again = 1;
-    g->tries = g->no_reattach = 0;
+    g->tries = g->no_reattach = g->misses = 0;             /* (misses: the new call's own -- an owed LEAVE is its first) */
     g->st = OM_GS_MODEM;
 }
 
@@ -399,8 +399,10 @@ static void poll_reads(om_glue *g, om_onui *u, uint32_t frame)
     uint8_t next = 0;
     uint32_t f0 = frame;
     int r;
-    if (g->left == OM_GLUE_LEFT_DUE && !g->due && frame != g->left_at)   /* one try before a new POLL (never between a
-                                                            * POLL's own tries: sbc would forget the POLL's seq) */
+    if (g->left == OM_GLUE_LEFT_DUE && !g->due && !g->misses && frame != g->left_at)   /* one try before a new POLL
+                                                            * (never between a POLL's own tries: sbc would forget the
+                                                            * POLL's seq), and only while POLLs are answered: on a dead
+                                                            * line each try would put the redial off by a second */
         leave_again(g, frame);
     r = sbc_poll_menu(&g->state, &start, &load, g->page, g->touched != 0, &next);
     g->due = !r && sbc_error == SB_E_PENDING;
