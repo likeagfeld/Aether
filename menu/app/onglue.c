@@ -680,7 +680,7 @@ int om_glue_prelaunch(om_glue *g, uint32_t *game)
 {
     int up = 0;
     g->load_out = 0;
-    *game = g->load.game ? g->load.game : g->rhandle ? g->rgame : 0;
+    *game = g->load.game;                                  /* never the room's own: nobody would come back from it */
     if (g->st >= OM_GS_NAME && *game) sbc_loading(*game, false);
     if (g->st >= OM_GS_HELLO) up = om_nh_handover();
     g->st = OM_GS_OFF;

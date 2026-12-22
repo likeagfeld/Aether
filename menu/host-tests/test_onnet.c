@@ -488,8 +488,9 @@ static void stepping(void)
     s_silent = 0;
 }
 
-/* plan Task 7: before LAUNCHER.BIN's body is read, LOADING names the game starting -- the helper's LOAD, else our
- * room's, none: no LOADING (never game 0) -- and only then is the UART let go with the call up; the link is off */
+/* plan Task 7: before LAUNCHER.BIN's body is read, LOADING names the game starting -- the helper's LOAD, or the disc
+ * launched from the library; none: no LOADING (the room's game alone is no load: the helper would hold our seat for a
+ * game nobody loads) -- and only then is the UART let go with the call up; the link is off */
 static uint32_t loading_game(void)
 {
     return (uint32_t)s_loading[0] << 24 | (uint32_t)s_loading[1] << 16 | (uint32_t)s_loading[2] << 8 | s_loading[3];
@@ -506,7 +507,7 @@ static void prelaunch(void)
     CHECK_INT(s_hangups, 0);                                       /* the call is the game's now */
     frames(300);
     CHECK_INT(s_polls, 1);                                         /* the link is off: no POLL after it */
-    /* in a room: its game */
+    /* in a room, no LOAD: its game is not loading */
     reset("GARY");
     go_online();
     s_in_room = 1; s_room_gen++;
@@ -514,9 +515,7 @@ static void prelaunch(void)
     CHECK_INT(g.rhandle, 5);
     g.rgame = 0xAABBCCDDu;
     CHECK_INT(om_glue_prelaunch(&g, &game), 1);
-    CHECK_INT(game, 0xAABBCCDDu); CHECK_INT(s_loadings, 1); CHECK_INT(loading_game(), 0xAABBCCDDu);
-    CHECK_INT(s_loading[4], 0);                                    /* loading, not failed */
-    CHECK_INT(s_loadings_at_handover, 1);                          /* LOADING went out before the UART was let go */
+    CHECK_INT(game, 0); CHECK_INT(s_loadings, 0); CHECK_INT(s_handovers, 1);
     /* the helper's LOAD wins over the room's game */
     reset("GARY");
     go_online();
@@ -527,7 +526,9 @@ static void prelaunch(void)
     frames(120);
     CHECK_INT(g.load.game, 0x12345678u);
     CHECK_INT(om_glue_prelaunch(&g, &game), 1);
-    CHECK_INT(game, 0x12345678u); CHECK_INT(loading_game(), 0x12345678u); CHECK_INT(s_loadings_at_handover, 1);
+    CHECK_INT(game, 0x12345678u); CHECK_INT(loading_game(), 0x12345678u);
+    CHECK_INT(s_loading[4], 0);                                    /* loading, not failed */
+    CHECK_INT(s_loadings_at_handover, 1);                          /* LOADING went out before the UART was let go */
     /* offline: nothing sent, nothing to hand over */
     reset("GARY");
     CHECK_INT(om_glue_prelaunch(&g, &game), 0);
