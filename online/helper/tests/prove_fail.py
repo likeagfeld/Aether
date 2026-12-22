@@ -94,6 +94,31 @@ MUTATIONS = [
      "        if True:\n            log.info(\"HELLO from"),
     (PY, "port rewrite: household path not on the session line", "        house = self.L.house_paths()\n",
      "        house = \"\"\n"),
+    (PY, "house: an incoming HELLO taken on any path",
+     "        if self._path_blocked(addr) and not (live and", "        if False and not (live and"),
+    (PY, "house: a rekey on the link's own address refused",
+     " and not (live and live.state == \"linked\" and live.addr == addr):", ":"),
+    (PY, "house: a lost peer comes back on any path", "live.state == \"linked\" and live.addr == addr", "live.addr == addr"),
+    (PY, "house: a refusal not logged", "                self._refuse(HOUSE_WHY[self.house_mode()], addr, ext_port)\n",
+     "                pass\n"),
+    (PY, "house: relink on any path", "            if self._path_blocked(addr):\n                continue\n", ""),
+    (PY, "house: a candidate reached on any path", "                if not self._path_blocked(c.addr):", "                if True:"),
+    (PY, "house: internet only broadcasts for a candidate", "if c.lan_target and self.house_mode() != \"internet\":",
+     "if c.lan_target:"),
+    (PY, "house: a LAN introduction taken over the internet only",
+     "        if self.house_mode() == \"internet\" and _private(addr[0]):", "        if False:"),
+    (PY, "house: an introduction reached on any path", "                if not self._path_blocked(v.addr):", "                if True:"),
+    (PY, "house: internet only broadcasts for an introduction",
+     "v.addr[0] == self.ext[0] and self.house_mode() != \"internet\":", "v.addr[0] == self.ext[0]:"),
+    (PY, "house: internet only announces on the LAN", "now < self.lan_next or self.house_mode() == \"internet\":",
+     "now < self.lan_next:"),
+    (PY, "house: our public IP not kept", "return ext[0] if ext else self.house_ip", "return ext[0] if ext else None"),
+    (PY, "house: Automatic written to the state file", "        if self.house != \"auto\":\n            d[", "        if True:\n            d["),
+    (PY, "house: any value read from the state file", "            if d.get(\"house\") in list(HOUSE_MODES):",
+     "            if d.get(\"house\"):"),
+    (PY, "house: --lan-addr does not override", "return \"auto\" if self.house_forced else self.house", "return self.house"),
+    (PY, "house: a timeout does not say why", "                         why or \"not a switchboard\")",
+     "                         \"not a switchboard\")"),
     (PY, "guard: refusal lines held per IP:port", "        key = (why, addr[0])\n", "        key = (why, addr)\n"),
     (PY, "guard: refusal lines uncapped", "        if w[1] >= REFUSED_LINES_MAX:", "        if False:"),
     (PY, "guard: refusals not logged never counted aloud", "            if w[2]:\n                log.info(",
@@ -1210,6 +1235,8 @@ def main():
                 mods = ["test_sbhelper.KeepLine"]
             elif what.startswith("keep-line bytes:"):
                 mods = ["test_sbhelper.KeepLineBytes", "test_sbhelper.KeepReturn"]
+            elif what.startswith("house:"):
+                mods = ["test_links.HouseSetting"]
             elif what.startswith("port rewrite:"):
                 mods = ["test_links.PortRewrite"]
             elif what.startswith("guard:"):

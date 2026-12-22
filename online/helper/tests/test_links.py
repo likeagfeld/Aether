@@ -2,9 +2,12 @@
 """sbhelper peer links on localhost sockets with a fake clock.  /usr/bin/python3 -m unittest -v test_links"""
 
 import importlib.util
+import json
+import logging
 import os
 import random
 import shutil
+import signal
 import socket
 import struct
 import tempfile
@@ -1561,6 +1564,235 @@ class PortRewrite(Security):
         ls = sb.Lockstep(b)
         lines = self.logged(lambda: ls._begin(0x1234, GAME_A, 2, 4, 1, a.hid))
         self.assertTrue(any("START waits" in m and "household link ALICE public" in m for m in lines), lines)
+
+
+class House(Hairpin):
+    """Hairpin's helpers on one LAN too: 192.168.1.10, .11...; a LAN broadcast reaches the helper on that port."""
+
+    def __init__(self, pub, nodes, hairpin=True):
+        super().__init__(pub, nodes)
+        self.hairpin, self.lan = hairpin, {}
+        for i, l in enumerate(nodes):
+            l.lan_addr, l.lan_ports = "255.255.255.255", (20011, 20012)
+            self.lan[l] = ("192.168.1.%d" % (10 + i), 20011 + i)
+
+    def send(self, l, data, addr):
+        for to, at in self.lan.items():
+            if to is not l and (addr == at or addr == ("255.255.255.255", at[1])):
+                self.q.append((to, bytes(data), self.lan[l]))
+        if self.hairpin:
+            super().send(l, data, addr)
+
+
+class HouseSetting(Security):
+    """"Saturns in this house link over": Automatic, Internet only or Home network only (#15)."""
+
+    PUB, OUT = "11.0.0.50", ("12.0.0.9", 20011)
+    LAN, HAIR = ("192.168.1.11", 20012), ("11.0.0.50", 20012)
+    ALLOWED = {"auto": {LAN, HAIR, OUT}, "internet": {HAIR, OUT}, "home": {LAN, OUT}}
+    SAYS = {"internet": "over the internet only", "home": "over the home network only"}
+    logged, run_hairpin, linked_to = FirstContactGuard.logged, PortRewrite.run_hairpin, PortRewrite.linked_to
+
+    def at_home(self, mode, tag="a"):
+        a = self.make_s("ALICE", tag)
+        a.ext = (self.PUB, 20011)
+        a.sent = []
+        a._sendto = lambda data, addr: a.sent.append((bytes(data), addr))
+        a.set_house(mode)
+        return a
+
+    def reached(self, a, secs=3.0):
+        """The addresses a says HELLO to in the next secs."""
+        del a.sent[:]
+        end = self.clock.t + secs
+        while self.clock.t < end:
+            self.clock.t += 0.5
+            a.tick()
+        return {addr for data, addr in a.sent if data[4] == sb.D_HELLO}
+
+    def recent(self, a, addr):
+        hid, token = os.urandom(8), os.urandom(sb.TOKEN_LEN)
+        a.recent[hid] = {"addr": addr, "name": "R", "seen": a.wall(), "token": token, "played": True}
+        return hid, token
+
+    def token_hello(self, hid, token, n=None):
+        head = struct.pack(">BBHH", sb.VERSION, 0, 0, 20012) + (n or os.urandom(8)) + sb.NO_NONCE
+        return sb.DGRAM + bytes([sb.D_HELLO]) + hid + head + sb._mac(token, b"hello", hid, head)[:sb.HELLO_MAC]
+
+    def pair_up(self, ma, mb, hairpin=True):
+        a, b = self.make("ALICE"), self.make("BOB")
+        net = House(self.PUB, (a, b), hairpin)
+        for l, m, o in ((a, ma, b), (b, mb, a)):
+            l.set_house(m)
+            self.finding(l)
+            l._add_candidate((self.PUB, o.ext[1]), lan_target=o.ext[1])
+        self.run_hairpin(net, sb.CANDIDATE_S + 1)
+        return a, b, net
+
+    def test_one_side_set_decides_the_path(self):
+        for ma, mb, path in (("internet", "auto", "public"), ("auto", "internet", "public"), ("home", "auto", "lan"),
+                             ("auto", "home", "lan"), ("internet", "internet", "public"), ("home", "home", "lan")):
+            with self.subTest(a=ma, b=mb):
+                a, b, net = self.pair_up(ma, mb)
+                self.assertTrue(self.linked_to(a, b) and self.linked_to(b, a))
+                self.assertEqual((a.house_path(a.peers[b.hid]), b.house_path(b.peers[a.hid])), (path, path))
+                for l in (a, b):
+                    self.all.remove(l)
+                    l.close()
+
+    def test_opposite_settings_never_link_and_each_side_says_why(self):
+        for hairpin in (True, False):
+            got = []
+            lines = self.logged(lambda: got.extend(self.pair_up("internet", "home", hairpin)))
+            self.assertEqual((got[0].peers, got[1].peers), ({}, {}))
+            self.assertTrue(any(m.startswith("HELLO from 192.168.1.11:20012 ignored") and self.SAYS["internet"] in m
+                                for m in lines), lines)
+            if hairpin:
+                self.assertTrue(any(m.startswith("HELLO from 11.0.0.50:20011 ignored") and self.SAYS["home"] in m
+                                    for m in lines), lines)
+            self.assertTrue(any("11.0.0.50:20011 did not answer" in m and self.SAYS["home"] in m for m in lines), lines)
+
+    def test_relink_in_each_mode(self):
+        for mode, allowed in self.ALLOWED.items():
+            a = self.at_home(mode, mode)
+            for addr in (self.LAN, self.HAIR, self.OUT):
+                self.recent(a, addr)
+            self.assertEqual(self.reached(a), allowed, mode)
+
+    def test_home_only_knows_its_public_ip_before_stun_answers(self):
+        a = self.at_home("home")
+        self.recent(a, self.HAIR)
+        self.recent(a, self.OUT)
+        a._save_state()
+        b = self.make_s("ALICE", "a")                                  # restarted: no STUN answer yet
+        b.sent = []
+        b._sendto = lambda data, addr: b.sent.append((bytes(data), addr))
+        self.assertEqual(self.reached(b), {self.OUT})
+
+    def test_incoming_hellos_in_each_mode(self):
+        for mode, allowed in self.ALLOWED.items():
+            for addr in (self.LAN, self.HAIR, self.OUT):
+                a = self.at_home(mode, "%s%d" % (mode, len(self.all)))
+                a.in_lobby = True
+                a.cands = [sb.Candidate(self.HAIR, self.clock(), 20012), sb.Candidate(self.OUT, self.clock())]
+                pub = pow(2, 99991, sb.DH_P).to_bytes(sb.DH_LEN, "big")
+                first = FirstContactGuard.lan_target_first(self, pub, ext_port=20012)
+                hid, token = self.recent(a, addr)
+                v = sb.Vouch(os.urandom(sb.TOKEN_LEN), addr, "V", os.urandom(8), self.clock())
+                a.vouched.append(v)
+                for what, d in (("first", first), ("token", self.token_hello(hid, token)),
+                                ("introduced", self.token_hello(os.urandom(8), v.token))):
+                    with self.subTest(mode=mode, addr=addr, what=what):
+                        del a.sent[:]
+                        a.refused.clear()
+                        lines = self.logged(lambda: a._datagram(d, addr))
+                        self.assertEqual([x[1] for x in a.sent], [addr] if addr in allowed else [])
+                        said = any(self.SAYS.get(mode, "-") in m for m in lines)
+                        self.assertEqual(said, addr not in allowed, lines)
+                self.assertEqual(a.strikes, {})
+
+    def test_introductions_in_each_mode(self):
+        for mode, want in (("auto", {self.LAN, self.HAIR, self.OUT, "lan"}), ("internet", {self.HAIR, self.OUT}),
+                           ("home", {self.LAN, self.OUT, "lan"})):
+            a = self.at_home(mode, "i" + mode)
+            p = a.peers[b"P" * 8] = sb.Peer(1, b"P" * 8, ("12.0.0.1", 20011), self.clock(), os.urandom(sb.TOKEN_LEN))
+            p.sess, p.played = os.urandom(32), True
+
+            def intro(addr):
+                salt, token = os.urandom(8), os.urandom(32)
+                pad = sb._mac(p.sess, b"intro", salt)
+                a._on_intro(p, salt + bytes(x ^ y for x, y in zip(token, pad)) + socket.inet_aton(addr[0]) +
+                            struct.pack(">H", addr[1]) + b"\x01V", self.clock())
+            lines = self.logged(lambda: [intro(x) for x in (self.LAN, self.HAIR, self.OUT)])
+            sent = {"lan" if x[0] == a.lan_addr else x for x in self.reached(a)}
+            self.assertEqual(sent - {p.addr}, want, mode)
+            self.assertEqual(any("introduction from" in m and self.SAYS["internet"] in m for m in lines),
+                             mode == "internet", lines)
+
+    def test_a_find_says_hello_in_each_mode(self):
+        for mode, want in (("auto", {self.HAIR, self.OUT, "lan"}), ("internet", {self.HAIR, self.OUT}),
+                           ("home", {self.OUT, "lan"})):
+            a = self.at_home(mode, "f" + mode)
+            a.cands = [sb.Candidate(self.HAIR, self.clock(), 20012), sb.Candidate(self.OUT, self.clock())]
+            self.assertEqual({"lan" if x[0] == a.lan_addr else x for x in self.reached(a)}, want, mode)
+
+    def test_no_lan_announce_over_the_internet_only(self):
+        for mode, n in (("auto", True), ("internet", False), ("home", True)):
+            a = self.at_home(mode, "l" + mode)
+            a._lan_announce(self.clock())
+            self.assertEqual(bool(a.sent), n, mode)
+
+    def test_a_change_keeps_the_link_there_is(self):
+        a, b, net = self.pair_up("home", "auto")
+        a.set_house("internet")
+        self.run_hairpin(net, 30.0)
+        self.assertTrue(self.linked_to(a, b) and self.linked_to(b, a))
+        p = a.peers[b.hid]
+        self.assertEqual(p.addr, net.lan[b])
+        was = p.sess
+        h = b.hs[a.hid]                                                # a rekey on the link's own address
+        b._hello(net.lan[a], h.n, key=h.key)
+        net.drain()
+        self.assertNotEqual(p.sess, was)
+        p.state = "lost"                                               # lost: the next link follows the setting
+        del net.q[:]
+        b._hello(net.lan[a], b.hs[a.hid].n, key=h.key)
+        net.drain()
+        self.assertEqual(p.state, "lost")
+
+    def test_the_state_file_round_trip_and_the_logged_change(self):
+        a = self.make_s("ALICE", "a")
+        path = os.path.join(self.dir, "a.json")
+
+        def saved():
+            with open(path) as f:
+                return json.load(f)
+        self.assertEqual((a.house, sorted(saved())), ("auto", ["id", "peers"]))
+        lines = self.logged(lambda: a.set_house("internet"))
+        self.assertTrue(any("Automatic -> Internet only" in m for m in lines), lines)
+        self.assertEqual(self.logged(lambda: a.set_house("internet")), [])
+        b = self.make_s("ALICE", "a")
+        self.assertEqual((b.house, b.hid), ("internet", a.hid))
+        b.set_house("auto")
+        self.assertEqual(sorted(saved()), ["id", "peers"])             # Automatic leaves the file as it always was
+        d = dict(saved(), house=["nonsense"])
+        with open(path, "w") as f:
+            json.dump(d, f)
+        self.assertEqual((self.make_s("ALICE", "a").house, self.all[-1].hid), ("auto", a.hid))
+        with self.assertRaises(ValueError):
+            a.set_house("both")
+
+    def test_the_lan_addr_flag_or_its_env_twin_overrides_the_state(self):
+        for args, env, forced in (([], {}, False), (["--lan-addr", "127.0.0.1"], {}, True),
+                                  (["--lan-addr", "255.255.255.255"], {}, True),
+                                  ([], {"SBHELPER_LAN_ADDR": "127.0.0.1"}, True)):
+            with self.subTest(args=args, env=env):
+                d = tempfile.mkdtemp(dir=self.dir)
+                with open(os.path.join(d, "sbhelper_state.json"), "w") as f:
+                    json.dump({"id": "01" * 8, "peers": {}, "house": "internet"}, f)
+                L = self.main_links(d, args, env)
+                self.assertEqual((L.house, L.house_forced, L.house_mode()),
+                                 ("internet", forced, "auto" if forced else "internet"))
+                self.assertEqual(L.lan_addr, "127.0.0.1" if "127.0.0.1" in args or env else "255.255.255.255")
+
+    def main_links(self, d, args, env):
+        got = []
+        saved = (sb.Server.serve_forever, logging.basicConfig, signal.getsignal(signal.SIGTERM), dict(os.environ))
+        sb.Server.serve_forever = lambda srv: got.append(srv.helper.links)
+        logging.basicConfig = lambda **kw: None
+        os.environ.pop("SBHELPER_LAN_ADDR", None)
+        os.environ.update(env)
+        try:
+            rc = sb.main(["--port", "0", "--udp-port", "0", "--udp-host", "127.0.0.1", "--player-file",
+                          os.path.join(d, "p.txt"), "--games", d, "--web-port", "0", "--lobby", "off", "--matchmaker",
+                          "http://127.0.0.1:9/none", "--stun", "127.0.0.1:9"] + args)
+        finally:
+            sb.Server.serve_forever, logging.basicConfig = saved[0], saved[1]
+            signal.signal(signal.SIGTERM, saved[2])
+            os.environ.clear()
+            os.environ.update(saved[3])
+        self.assertEqual(rc, 0)
+        return got[0]
 
 
 class Wire(unittest.TestCase):

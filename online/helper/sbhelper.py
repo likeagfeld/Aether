@@ -907,6 +907,11 @@ class Handshake:
         return self.pub is not None or self.vouch is not None
 
 
+HOUSE_MODES = {"auto": "Automatic", "internet": "Internet only", "home": "Home network only"}
+HOUSE_WHY = {"auto": "", "internet": "this helper links Saturns in this house over the internet only (its setting)",
+             "home": "this helper links Saturns in this house over the home network only (its setting)"}
+
+
 class Vouch:
     """An introduction: a helper we trust says the holder of token will HELLO us (and we it, at addr)."""
 
@@ -936,6 +941,9 @@ class Links:
         self.state_file = state_file
         self.recent = {}                # helper id -> {"addr", "name", "seen" (wall clock), "token", "played"}
         self.was_in_room = None         # when the state file last said we were in a room (wall clock)
+        self.house = "auto"             # HOUSE_MODES: "Saturns in this house link over"
+        self.house_ip = None            # the public IP the state file had: "home" needs it before STUN answers
+        self.house_forced = False       # --lan-addr was given: Automatic, whatever house says
         self.hid = self._load_state()
         self.dh_x = int.from_bytes(os.urandom(32), "big")
         self.dh_pub = pow(2, self.dh_x, DH_P).to_bytes(DH_LEN, "big")
@@ -1076,6 +1084,8 @@ class Links:
                                                  "name": str(v.get("name", "")), "seen": float(v["seen"]),
                                                  "token": token, "played": bool(v.get("played"))}
             log.info("identity %s from %s; %d recent peers", hid.hex(), self.state_file, len(self.recent))
+            if d.get("house") in list(HOUSE_MODES):
+                self.house, self.house_ip = d["house"], d.get("house_ip")
             room = d.get("room")
             if isinstance(room, dict) and isinstance(room.get("t"), (int, float)):
                 self.was_in_room = float(room["t"])
@@ -1105,6 +1115,8 @@ class Links:
             in_room = getattr(self, "rooms", None) is not None and self.rooms.room() is not None
         if in_room:
             d["room"] = {"t": now}
+        if self.house != "auto":
+            d["house"], d["house_ip"] = self.house, self._house_ip()
         tmp = self.state_file + ".tmp"
         try:
             with open(tmp, "w") as f:
@@ -1114,6 +1126,28 @@ class Links:
             os.replace(tmp, self.state_file)
         except OSError as e:
             log.warning("cannot write %s: %s", self.state_file, e)
+
+    # -- "Saturns in this house link over": which new links may be made; one that is up stays --
+
+    def set_house(self, mode):
+        if mode not in list(HOUSE_MODES):
+            raise ValueError(mode)
+        if mode != self.house:
+            log.info("Saturns in this house link over: %s -> %s", HOUSE_MODES[self.house], HOUSE_MODES[mode])
+            self.house = mode
+            self._save_state()
+
+    def house_mode(self):
+        return "auto" if self.house_forced else self.house
+
+    def _house_ip(self):
+        ext = getattr(self, "ext", None)
+        return ext[0] if ext else self.house_ip
+
+    def _path_blocked(self, addr):
+        """The setting forbids a new link at addr: a LAN address, or (home) our own public one."""
+        mode = self.house_mode()
+        return _private(addr[0]) if mode == "internet" else mode == "home" and addr[0] == self._house_ip()
 
     def _is_recent(self, hid):
         r = self.recent.get(hid)
@@ -2059,6 +2093,10 @@ class Links:
         head, mac = body[:off], body[off:]
         p = self.peers.get(hid)
         live = p if p is not None and p.state != "gone" else None
+        if self._path_blocked(addr) and not (live and live.state == "linked" and live.addr == addr):
+            if live is None or live.state != "linked":
+                self._refuse(HOUSE_WHY[self.house_mode()], addr, ext_port)
+            return
         h = self.hs.get(hid)
         keys = self._tokens(hid)
         key = next((k for k in keys if self._verify_hello(k, hid, head, mac)), None)
@@ -2254,6 +2292,11 @@ class Links:
         if not _helper_addr(addr) or addr in (tuple(self.ext or ()), self._bound()):
             if self._log_once(("intro to", addr), now, INTRO_LOG_S):
                 log.info("introduction from %s to %s:%d ignored: no helper's address", p.label(), addr[0], addr[1])
+            return
+        if self.house_mode() == "internet" and _private(addr[0]):
+            if self._log_once(("intro to", addr), now, INTRO_LOG_S):
+                log.info("introduction from %s to %s:%d ignored: %s", p.label(), addr[0], addr[1],
+                         HOUSE_WHY["internet"])
             return
         owner = next((q for q in self.peers.values() if q.addr == addr and q.state == "linked"), None)
         if owner is not None:
@@ -2696,8 +2739,9 @@ class Links:
         for c in list(self.cands):
             if now >= c.deadline:
                 self.cands.remove(c)
-                log.info("candidate %s:%d did not answer HELLO in %.0fs: not a switchboard", c.addr[0], c.addr[1],
-                         CANDIDATE_S)
+                why = HOUSE_WHY[self.house_mode()] if c.lan_target or self._path_blocked(c.addr) else ""
+                log.info("candidate %s:%d did not answer HELLO in %.0fs: %s", c.addr[0], c.addr[1], CANDIDATE_S,
+                         why or "not a switchboard")
                 if c.lobby:
                     if self.look_cand == c.addr:
                         self.look_cand = None   # a dead helper's entry: look again
@@ -2712,8 +2756,9 @@ class Links:
                 continue
             if now >= c.next_hello:
                 c.next_hello = now + HELLO_S
-                self._hello(c.addr, c.n, first=True)
-                if c.lan_target:
+                if not self._path_blocked(c.addr):
+                    self._hello(c.addr, c.n, first=True)
+                if c.lan_target and self.house_mode() != "internet":
                     self._lan_hello(c.lan_target, c.n, first=True)
         for v in list(self.vouched):
             if now >= v.until:
@@ -2721,8 +2766,9 @@ class Links:
                 log.info("introduction to %s at %s:%d ended: no link in %.0fs", v.name, v.addr[0], v.addr[1], VOUCH_S)
             elif now >= v.next_hello and v.hid is None:
                 v.next_hello = now + HELLO_S
-                self._hello(v.addr, v.n, key=v.token)
-                if self.ext and v.addr[0] == self.ext[0]:
+                if not self._path_blocked(v.addr):
+                    self._hello(v.addr, v.n, key=v.token)
+                if self.ext and v.addr[0] == self.ext[0] and self.house_mode() != "internet":
                     self._vouch_lan(v, now)     # one household: our router may not hairpin
         for hid, h in list(self.hs.items()):
             if h.until is not None and now >= h.until:
@@ -2811,6 +2857,8 @@ class Links:
                 log.info("recent peer %s forgotten: %s holds its address %s:%d now", hid.hex()[:8],
                          held[addr].label(), addr[0], addr[1])
                 self._forget_recent(hid)
+                continue
+            if self._path_blocked(addr):
                 continue
             if now < self.relink_next.get(hid, 0):
                 continue
@@ -2931,7 +2979,7 @@ class Links:
                 (flags & HELLO_LAN or (echo == self.lan_n and echo != NO_NONCE)))
 
     def _lan_announce(self, now):
-        if now < self.lan_next:
+        if now < self.lan_next or self.house_mode() == "internet":
             return
         fast = now - self.lan_since < LAN_FAST_FOR
         self.lan_next = now + (LAN_FAST_S if fast else LAN_SLOW_S)
@@ -12739,8 +12787,9 @@ def build_parser():
     ap.add_argument("--udp-host", default=os.environ.get("SBHELPER_UDP_HOST", "0.0.0.0"), help="peer link address")
     ap.add_argument("--lan-ports", default=os.environ.get("SBHELPER_LAN_PORTS", "%d-%d" % (LAN_PORTS[0], LAN_PORTS[-1])),
                     help="UDP ports a lobby announce is broadcast to on the LAN (A-B or a,b,c)")
-    ap.add_argument("--lan-addr", default=os.environ.get("SBHELPER_LAN_ADDR", "255.255.255.255"),
-                    help="where LAN announces are sent (127.0.0.1: helpers on this host only)")
+    ap.add_argument("--lan-addr", default=os.environ.get("SBHELPER_LAN_ADDR"),
+                    help="where LAN announces are sent (default 255.255.255.255; 127.0.0.1: helpers on this host "
+                         "only); given, it overrides the page's \"Saturns in this house link over\"")
     ap.add_argument("--lobby", choices=("on", "off"), default=os.environ.get("SBHELPER_LOBBY", "on"),
                     help="on: join the lobby while the Saturn is online; off: only FIND makes links")
     ap.add_argument("--room", default=DEFAULT_ROOM, help="matchmaker room: -1, or two digits (rooms games use)")
@@ -12861,7 +12910,11 @@ def main(argv=None):
                 return 2
             links.lag_probe = a.lag_probe
             log.info("lag probe: %s", a.lag_probe)
-        links.lan_addr = a.lan_addr
+        links.house_forced = bool(a.lan_addr)
+        links.lan_addr = a.lan_addr or links.lan_addr
+        if links.house != "auto":
+            log.info("Saturns in this house link over: %s%s", HOUSE_MODES[links.house],
+                     " (not used: --lan-addr is given)" if links.house_forced else "")
         links.sync = a.sync
         links.ls = Lockstep(links, a.session or os.path.join(os.path.dirname(os.path.abspath(state)),
                                                              LS_SESSION_FILE))
