@@ -5,7 +5,7 @@
    switchboard's START seed is the home's last word (mkdisc --mailbox). .text2 (hook_boot, cdboot.h, then bomb_hookfile:
    HOOK.BIN's LBA, size and CRC, last) is BOMBIP.BIN's tail after SAMPLEIP.BIN's 0xF00 bytes, run once at boot. */
 ENTRY(_hook_boot)
-HOME = 0x06003400;
+HOME = 0x06003800;
 HOME_END = 0x06006000;
 SECTIONS
 {

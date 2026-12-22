@@ -14,6 +14,7 @@
 #define DATA_R()     (*(volatile uint32_t *)0x25818000u)
 #define DATA_W(v)    (*(volatile uint32_t *)0x25818000u = (uint32_t)(v))
 #define TVSTAT_R()   (*(volatile uint16_t *)0x25F80004u)
+#define SETTLE_TURN() __asm__ volatile("nop")
 #endif
 
 #define CMOK 0x0001
@@ -29,11 +30,16 @@
 #define FIELDS_CMD    180u
 #define FIELDS_SECTOR 600u
 #define READ_TRIES    3u
+#define SETTLE        256u          /* loop turns between CMOK and reading the answer */
 #define POLLS_BIT     0x01000000u
 #define POLLS_SECTOR  0x00400000u
 
-static uint32_t s_fields = 0;                    /* = 0: satboot.o keeps it in .data, its .low copy */
+/* = 0: satboot.o keeps them in .data, its .low copy */
+static uint32_t s_fields = 0;
 static int s_vb = 0;
+/* The last command's answer (CR1-CR4) and its CR1 and CR2 as they read at CMOK; the last play's CR1 and CR2; how many
+ * commands answered zeros at CMOK and something after the settle, how many WAIT. For the launch's report. */
+static struct { uint32_t op, early_n, busy_n; uint16_t ans[4], early[2], play[2]; } s_cd = { 0, 0, 0, { 0 }, { 0 }, { 0 } };
 
 static uint32_t fields(void)
 {
@@ -68,20 +74,48 @@ static int wait_bits(uint16_t bits, uint32_t limit)
     return -1;
 }
 
-/* Issues a command with `clear` cleared in HIRQ first; 0 once the CD block took it. A busy (WAIT) answer is sent
- * again until FIELDS_CMD. */
+static void answer_early(void)
+{
+    s_cd.early[0] = CR_R(0);
+    s_cd.early[1] = CR_R(1);
+}
+
+/* CR4 last: reading it lets the CD block put its periodic report over the answer. */
+static void answer_take(void)
+{
+    for (uint32_t k = SETTLE; k; k--) SETTLE_TURN();
+    for (int i = 0; i < 4; i++) s_cd.ans[i] = CR_R(i);
+}
+
+/* Issues a command with `clear` cleared in HIRQ first; 0 once the CD block took it. The answer is read SETTLE turns
+ * after CMOK: at once it can still be zeros, so a sector count stays 0 and a WAIT answer looks taken. All zeros is an
+ * answer only to 0x51 (busy, no sector) and 0x06 (busy, nothing moved); the others send the CD report, with the track
+ * of the disc in the drive, so zeros there are not a command taken: -1, not sent again (0x63 would drop a sector).
+ * A busy (WAIT) answer is sent again until FIELDS_CMD. */
 static int cmd(uint16_t a, uint16_t b, uint16_t c, uint16_t d, uint16_t clear)
 {
     wait_t w;
+    int r;
+    s_cd.op = (uint32_t)a >> 8;
     wait_start(&w, FIELDS_CMD, POLLS_SECTOR);
     for (;;) {
-        if (wait_bits(CMOK, FIELDS_CMD)) return -1;
-        HIRQ_W(~(CMOK | clear));
-        CR_W(0, a); CR_W(1, b); CR_W(2, c); CR_W(3, d);
-        if (wait_bits(CMOK, FIELDS_CMD)) return -1;
-        uint16_t s = (uint16_t)(CR_R(0) >> 8);
+        r = wait_bits(CMOK, FIELDS_CMD);
+        if (!r) {
+            HIRQ_W(~(CMOK | clear));
+            CR_W(0, a); CR_W(1, b); CR_W(2, c); CR_W(3, d);
+            r = wait_bits(CMOK, FIELDS_CMD);
+        }
+        answer_early();
+        answer_take();
+        if (r) return -1;
+        uint32_t s = s_cd.ans[0], more = s_cd.ans[1] | s_cd.ans[2] | s_cd.ans[3];
+        if (!(s_cd.early[0] | s_cd.early[1]) && (s | s_cd.ans[1])) s_cd.early_n++;
+        if (s_cd.op == 0x10) { s_cd.play[0] = s_cd.ans[0]; s_cd.play[1] = s_cd.ans[1]; }
+        if (!(s | more)) return s_cd.op == 0x51 || s_cd.op == 0x06 ? 0 : -1;
+        s >>= 8;
         if (s == 0xFF) return -1;
         if (!(s & ST_WAIT)) return 0;
+        s_cd.busy_n++;
         if (!waiting(&w)) return -1;
     }
 }
@@ -96,7 +130,7 @@ static int sectors_in(uint32_t n)
 {
     wait_t w;
     wait_start(&w, FIELDS_SECTOR, POLLS_SECTOR);
-    while (cmd(0x5100, 0, 0, 0, 0) || CR_R(3) < n)
+    while (cmd(0x5100, 0, 0, 0, 0) || s_cd.ans[3] < n)
         if (!waiting(&w)) return -1;
     return 0;
 }

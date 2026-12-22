@@ -23,6 +23,7 @@ IGRKEEP = os.path.join(SB, "igrkeep.c")
 CDREAD = os.path.join(SB, "cdread.c")
 CDWAIT = os.path.join(SB, "cdwait.h")
 SATBOOT = os.path.join(SB, "satboot.c")
+CDBOOT = os.path.join(REPO, "patches", "common", "cdboot.h")
 
 MUTATIONS = [
     (PY, "switch: no stop frame", "        self.relay.hold = f if self.relay.hold is None else min(self.relay.hold, f)\n", ""),
@@ -1143,9 +1144,18 @@ MUTATIONS = [
      "                    (self.sat_menu or caps & CAP_LOADS_DISCS):\n",
      "            if L and L.returning and self.game and not self.return_sent:\n"),
     (CDWAIT, "cdwait: a WAIT answer taken as done", "        if (!(s & ST_WAIT)) return 0;", "        return 0;"),
+    (CDWAIT, "cdwait: the answer read at CMOK", "#define SETTLE        256u", "#define SETTLE        0u"),
+    (CDWAIT, "cdwait: zeros taken as an answer", "return s_cd.op == 0x51 || s_cd.op == 0x06 ? 0 : -1;", "return 0;"),
+    (CDWAIT, "cdwait: early zeros not counted", "s_cd.early_n++;", ";"),
+    (CDBOOT, "cdboot: the answer read at CMOK", "#define CDB_SETTLE 256UL", "#define CDB_SETTLE 0UL"),
+    (CDBOOT, "cdboot: zeros taken as an answer", "return y->op == 0x51 || y->op == 0x06 ? 0 : -1;", "return 0;"),
+    (CDBOOT, "cdboot: a WAIT answer taken as done", "        if (!(s & CDB_WAIT))\n            return 0;", "        return 0;"),
+    (CDBOOT, "cdboot: one try", "#define CDB_TRIES         3UL", "#define CDB_TRIES         1UL"),
+    (CDBOOT, "cdboot: a second for a sector", "#define CDB_FIELDS_SECTOR 600UL", "#define CDB_FIELDS_SECTOR 60UL"),
+    (CDBOOT, "cdboot: a failed read not told", "    CDB_REPORT(0xCD000000UL", "    if (0) CDB_REPORT(0xCD000000UL"),
     (CDWAIT, "cdwait: one try", "#define READ_TRIES    3u", "#define READ_TRIES    1u"),
     (CDWAIT, "cdwait: a second for the first sector", "#define FIELDS_SECTOR 600u", "#define FIELDS_SECTOR 60u"),
-    (CDREAD, "cdread: no retry", "        if (!read_once(lba, n, dst, bytes)) return 0;", "        return read_once(lba, n, dst, bytes);"),
+    (CDREAD, "cdread: no retry", "for (uint32_t t = 0; t < READ_TRIES && r; t++)", "for (uint32_t t = 0; t < 1u && r; t++)"),
     (SATBOOT, "satboot: one try", "for (uint32_t t = 0; t < READ_TRIES && r; t++)", "for (uint32_t t = 0; t < 1u && r; t++)"),
     (SATBOOT, "satboot: three seconds to authenticate", "#define FIELDS_AUTH 1800u", "#define FIELDS_AUTH 180u"),
     (SATRET, "satret: the wrong cell", "#define IGR_EXECDMP REG32(0x0600026Cu)", "#define IGR_EXECDMP REG32(0x06000270u)"),
@@ -1182,6 +1192,7 @@ LAB_ENV[SATRET] = "SATRET_UNDER_TEST"
 LAB_ENV[IGRKEEP] = "IGRKEEP_UNDER_TEST"
 LAB_ENV[CDREAD] = "CDREAD_UNDER_TEST"
 LAB_ENV[CDWAIT] = "CDWAIT_UNDER_TEST"
+LAB_ENV[CDBOOT] = "CDBOOT_UNDER_TEST"
 LAB_ENV[SATBOOT] = "SATBOOT_UNDER_TEST"
 
 
@@ -1246,6 +1257,8 @@ def main():
                 mods = ["test_satret"]
             elif what.startswith("cdread:"):
                 mods = ["test_cdread"]
+            elif what.startswith("cdboot:"):
+                mods = ["test_cdboot"]
             elif what.startswith("cdwait:") or what.startswith("satboot:"):
                 mods = ["test_cdread", "test_satboot"]
             elif what.startswith("lite:"):

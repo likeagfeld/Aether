@@ -40,6 +40,9 @@ class Boot(unittest.TestCase):
     def test_a_dropped_play_is_sent_again(self):
         self.assertEqual(self.boot(drop_plays=2)[:2], (0, "ok"))
 
+    def test_an_answer_that_follows_cmok_late_is_read_whole(self):
+        self.assertEqual(self.boot(late_ns=10000, wait_plays=3)[:2], (0, "ok"))
+
     def test_no_sector_ever_fails_in_bounded_time(self):
         r, data, secs = self.boot(sectors=0)
         self.assertEqual(r, -14)

@@ -4,8 +4,9 @@
 #include <stdint.h>
 
 /* spin-up ms (the drive in standby), Play commands answered WAIT, Play commands taken and then dropped, sectors
- * (0: none ever come), field clock (0: stopped). */
-extern uint32_t spinup_ms, wait_plays, drop_plays, sectors_on, clock_on;
+ * (0: none ever come), field clock (0: stopped), ns from CMOK until the answer registers hold the answer (zeros before),
+ * a command code (not 0) whose answer is always zeros. */
+extern uint32_t spinup_ms, wait_plays, drop_plays, sectors_on, clock_on, late_ns, zero_op;
 extern uint64_t now_ns;
 extern uint32_t put_words, put_sum;
 void fake_args(int argc, char** argv);

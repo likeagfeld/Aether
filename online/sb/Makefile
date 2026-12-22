@@ -59,7 +59,7 @@ $(BUILDDIR):
 
 $(BUILDDIR)/crt0.o: crt0.S | $(BUILDDIR)
 	$(CC) -m2 -c $< -o $@
-$(BUILDDIR)/%.o: %.c launch.h cdread.h cdwait.h igrkeep.h ../patches/common/igrdiag.h bupraw.h nlc.h sbc.h sbframe.h smpcpad.h satret.h satcmd.h satlaunch.h panel/panel.h lobby/screen.h | $(BUILDDIR)
+$(BUILDDIR)/%.o: %.c launch.h cdread.h cdwait.h igrkeep.h ../patches/common/igrdiag.h ../patches/common/cdfail.h bupraw.h nlc.h sbc.h sbframe.h smpcpad.h satret.h satcmd.h satlaunch.h panel/panel.h lobby/screen.h | $(BUILDDIR)
 	$(CC) $(CFLAGS) -DLOBBY_VERSION='"$(LOBBY_VERSION)"' -c $< -o $@
 # satboot.o runs from low RAM alone (switchboard.ld .low): no calls out, no library memset, no .bss (the boot overwrites it).
 $(BUILDDIR)/satboot.o: satboot.c satlaunch.h cdwait.h | $(BUILDDIR)
@@ -139,7 +139,7 @@ $(BUILDDIR)/$(NAME).bin: $(BUILDDIR)/$(NAME).elf
 
 # Root file `0` (mkdisc.py --loader) and the launcher launch.c puts at 0x00200000: no library, only their own code.
 SMALL_CFLAGS = -m2 -Os -ffreestanding -fno-tree-loop-distribute-patterns -fno-common -Wall -Wextra
-$(BUILDDIR)/small/%.o: %.c cdread.h cdwait.h | $(BUILDDIR)
+$(BUILDDIR)/small/%.o: %.c cdread.h cdwait.h ../patches/common/cdfail.h | $(BUILDDIR)
 	@mkdir -p $(dir $@)
 	$(CC) $(SMALL_CFLAGS) -c $< -o $@
 $(BUILDDIR)/loader.elf: $(BUILDDIR)/small/loader.o $(BUILDDIR)/small/cdread.o loader.ld

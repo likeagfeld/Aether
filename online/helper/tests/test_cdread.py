@@ -31,9 +31,11 @@ def build(tmp, src, main, link_src=True):
     return exe
 
 
-def run(exe, spinup_ms=0, wait_plays=0, drop_plays=0, sectors=1):
-    out = subprocess.run([exe, str(spinup_ms), str(wait_plays), str(drop_plays), str(sectors)],
+def run(exe, spinup_ms=0, wait_plays=0, drop_plays=0, sectors=1, late_ns=0, zero_op=0, report=None):
+    out = subprocess.run([exe, str(spinup_ms), str(wait_plays), str(drop_plays), str(sectors), "1", str(late_ns), str(zero_op)],
                          stdout=subprocess.PIPE, universal_newlines=True, check=True, timeout=120).stdout.split()
+    if report is not None:
+        report[:] = out[4:]                  # step, command, its answer, the play's, early answers, WAIT answers
     return int(out[1]), out[2], float(out[3])
 
 
@@ -65,10 +67,34 @@ class Read(unittest.TestCase):
     def test_a_dropped_play_is_sent_again(self):
         self.assertEqual(self.read(drop_plays=2)[:2], (0, "ok"))
 
+    def test_an_answer_that_follows_cmok_late_is_read_whole(self):
+        """The answer registers read zeros for a while after CMOK (seen on the MiSTer's CD block): a count of sectors read too early is 0 for ever, a WAIT answer read too early looks taken."""
+        self.assertEqual(self.read(late_ns=10000)[:2], (0, "ok"))
+        self.assertEqual(self.read(late_ns=10000, wait_plays=3)[:2], (0, "ok"))
+
     def test_no_sector_ever_fails_in_bounded_time(self):
-        r, data, secs = self.read(sectors=0)
+        said = []
+        r, data, secs = self.read(sectors=0, report=said)
         self.assertEqual(r, -1)
         self.assertLess(secs, 60.0)
+        self.assertEqual(said[:4], ["7", "51", "0300000000000000", "01004101"])
+
+    def test_zeros_are_no_success_where_the_command_reports_the_drive(self):
+        for op, step in ((0x10, "6"), (0x48, "1"), (0x60, "2"), (0x30, "3"), (0x46, "4"), (0x63, "8")):
+            said = []
+            r, data, secs = self.read(zero_op=op, report=said)
+            self.assertEqual((r, said[:3]), (-1, [step, "%02X" % op, "0" * 16]))
+            self.assertLess(secs, 60.0)
+
+    def test_the_report_tells_wait_and_early_zeros_apart(self):
+        said = []
+        self.assertEqual(self.read(wait_plays=1 << 30, report=said)[0], -1)
+        self.assertEqual((said[:2], said[2][0]), (["6", "10"], "8"))
+        self.assertGreater(int(said[5]), 0)
+        self.assertEqual(self.read(late_ns=10000, report=said)[0], 0)
+        self.assertGreater(int(said[4]), 0)
+        self.assertEqual(self.read(report=said)[0], 0)
+        self.assertEqual(said[4:], ["0", "0"])
 
 
 if __name__ == "__main__":

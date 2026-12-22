@@ -86,7 +86,7 @@ static int disc_ip(uint32_t area)
     if (!cmd(0xE000, 0, 0, 0, EFLS) && !wait_bits(EFLS, FIELDS_AUTH)) { /* authenticate the disc, let it settle */
         wait_t w;
         wait_start(&w, FIELDS_SECTOR, POLLS_SECTOR);
-        while ((cmd(0x0000, 0, 0, 0, 0) || (CR_R(0) >> 8 & 0x0F) != 0x01) && waiting(&w)) {}
+        while ((cmd(0x0000, 0, 0, 0, 0) || (s_cd.ans[0] >> 8 & 0x0F) != 0x01) && waiting(&w)) {}
     }
     if ((r = read_ip())) return r;
     region((uint8_t*)IPBUF, (uint8_t)area);

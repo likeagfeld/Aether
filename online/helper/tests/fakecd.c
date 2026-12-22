@@ -4,6 +4,7 @@
 #include "fakecd.h"
 
 #define ACCESS_NS 500ull
+#define TURN_NS   100ull
 #define CMD_NS    40000ull
 #define DONE_NS   100000ull
 #define AUTH_NS   2000000000ull
@@ -11,10 +12,10 @@
 #define VBL_NS    1400000ull
 #define SECTOR_NS 3333333ull
 
-uint32_t spinup_ms, wait_plays, drop_plays, sectors_on = 1, clock_on = 1;
+uint32_t spinup_ms, wait_plays, drop_plays, sectors_on = 1, clock_on = 1, late_ns, zero_op;
 uint64_t now_ns;
 uint32_t put_words, put_sum;
-static uint64_t cmok_at, done_at, ready_at, play_at, auth_until;
+static uint64_t cmok_at, answer_at, done_at, ready_at, play_at, auth_until;
 static uint16_t hirq = 0x0001, done_bits, cr[4], resp[4];
 static uint32_t motor, play_fad, play_n, taken, data_word, data_fad;
 
@@ -27,6 +28,8 @@ void fake_args(int argc, char** argv)
     if (argc > 3) drop_plays = (uint32_t)atoi(argv[3]);
     if (argc > 4) sectors_on = (uint32_t)atoi(argv[4]);
     if (argc > 5) clock_on = (uint32_t)atoi(argv[5]);
+    if (argc > 6) late_ns = (uint32_t)atoi(argv[6]);
+    if (argc > 7) zero_op = (uint32_t)atoi(argv[7]);
 }
 
 static uint32_t available(void)
@@ -41,9 +44,14 @@ static void tick(void)
 {
     now_ns += ACCESS_NS;
     if (cmok_at && now_ns >= cmok_at) {
-        for (int i = 0; i < 4; i++) cr[i] = resp[i];
+        for (int i = 0; i < 4; i++) cr[i] = 0;
+        answer_at = cmok_at + late_ns;
         hirq |= 0x0001;
         cmok_at = 0;
+    }
+    if (answer_at && now_ns >= answer_at) {
+        for (int i = 0; i < 4; i++) cr[i] = resp[i];
+        answer_at = 0;
     }
     if (done_at && now_ns >= done_at) {
         hirq |= done_bits;
@@ -53,8 +61,10 @@ static void tick(void)
 
 static void answer(uint8_t status, uint16_t done, uint64_t after)
 {
-    resp[0] = (uint16_t)(status << 8);
-    resp[1] = resp[2] = resp[3] = 0;
+    resp[0] = (uint16_t)(status << 8);                      /* the CD report: status, CTRL/ADR and track, index, FAD */
+    resp[1] = 0x4101;
+    resp[2] = 0x0100;
+    resp[3] = 150;
     cmok_at = now_ns + CMD_NS;
     if (done) { done_bits = done; done_at = now_ns + after; }
 }
@@ -64,7 +74,7 @@ static void spin_up(void)
     if (!motor) { motor = 1; ready_at = now_ns + spinup_ms * 1000000ull; }
 }
 
-static void command(void)
+static void run_command(void)
 {
     uint8_t op = (uint8_t)(cr[0] >> 8);
     uint8_t drive = motor && now_ns < ready_at ? 0x00 : play_n ? 0x03 : (motor ? 0x01 : 0x02);
@@ -87,6 +97,7 @@ static void command(void)
         return;
     case 0x51:
         answer(drive, 0, 0);
+        resp[1] = resp[2] = 0;
         resp[3] = (uint16_t)available();
         return;
     case 0x63:
@@ -112,10 +123,18 @@ static void command(void)
     }
 }
 
+void host_turn(void) { now_ns += TURN_NS; }
+static void command(void)
+{
+    uint32_t op = cr[0] >> 8;
+    run_command();
+    if (op == zero_op) resp[0] = resp[1] = resp[2] = resp[3] = 0;
+}
+
 uint16_t host_hirq(void) { tick(); return hirq; }
 void host_hirq_w(uint16_t v) { tick(); hirq &= v; }
 uint16_t host_cr(int n) { tick(); return cr[n]; }
-void host_cr_w(int n, uint16_t v) { tick(); cr[n] = v; if (n == 3) command(); }
+void host_cr_w(int n, uint16_t v) { tick(); answer_at = 0; cr[n] = v; if (n == 3) command(); }
 uint32_t host_data(void)
 {
     tick();

@@ -14,6 +14,9 @@ int main(int argc, char** argv)
     if (!r) r = cd_read(100, 3, out, sizeof out);
     int good = 1;
     for (uint32_t k = 0; k < 3 * 512; k++) good &= out[k] == fake_word(250u + k / 512, k % 512);
-    printf("ret %d %s %.1f\n", r, good ? "ok" : "bad", (double)now_ns / 1e9);
+    const cd_report_t* p = &cd_report;
+    printf("ret %d %s %.1f %u %02X %04X%04X%04X%04X %04X%04X %u %u\n", r, good ? "ok" : "bad", (double)now_ns / 1e9,
+           (unsigned)p->step, (unsigned)p->op, p->cr[0], p->cr[1], p->cr[2], p->cr[3], p->play[0], p->play[1],
+           (unsigned)p->early_n, (unsigned)p->busy_n);
     return 0;
 }

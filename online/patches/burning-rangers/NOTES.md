@@ -2683,6 +2683,6 @@ round 13's debris (Mission 4), the disc's own online save.
 
 Match id FAEFA57E (mkdisc's own CRC: built unpinned, read off the disc, then pinned; the same Track 01 both ways),
 Track 01 db4617140bc4ac6b8cc888de998d2497 from the Redump Burning Rangers (USA), switchboard.bin 9e2f4dcd. The hook is
-v0.5's source over the boot chain's cdboot.h: hook_boot 1,876 of 2,032 B (156 free), the home's bss end 0x060D3390
+v0.5's source, unchanged (its files load with the game's, so it does not use cdboot.h): hook_boot 1,876 of 2,032 B (156 free), the home's bss end 0x060D3390
 (624 B free), .hbss 0x060CFC00-0x060CFED7 as in v0.5. 91E8401E (v0.5) and 2269DA27 (v0.4's hook on our boot chain,
 never in the published feed) stay listed as retired, with 4-byte pads.

@@ -37,7 +37,7 @@ library is never loaded:
   XBMAP.BIN and XBAND/GAMEINFO.BIN stay as they were, unread. mkdisc --own-boot --keep-retail names no library, so
   the switchboard loads none (the AOF1 block's library extent is 0, 0).
 - Boot: the switchboard loads BOMBIP.BIN to 0x06002000 (SAMPLEIP.BIN's 0xF00 bytes, then hook_boot, `.text2`, at
-  0x06002F00-0x06003230: run once, dead after) and our launcher loads 0KRNL.BIN. The
+  0x06002F00-0x06003548: run once, dead after) and our launcher loads 0KRNL.BIN. The
   IP's last jump (literal IP+0xEA8) is hook_boot's: it reads HOOK.BIN (patches/common/cdboot.h) to its home, checks
   its size and CRC-32 against BOMBIP.BIN's bomb_hookfile, zeroes its state, puts bomb_sites.h bomb_boot's 29 words in
   RAM (each checked against its retail value) and enters the kernel at 0x06006000. A failed read, CRC or site goes to
@@ -53,7 +53,7 @@ library is never loaded:
   library's 0x78 waits on 0x06003085, which its init sets: the disc before this one could hang there). So the modem
   is never power-cycled and the UART never re-initialised, in a session or not, and no old network code runs.
 - The home (RAM): HOOK.BIN (.text, .data: 0x11A4 bytes) and its state (.bss: S, G, 0x1E0 bytes) at
-  0x06003400-0x06004784, the switchboard's START seed at 0x06005FFC and the session seed before it (mkdisc --mailbox
+  0x06003800-0x06004B84, the switchboard's START seed at 0x06005FFC and the session seed before it (mkdisc --mailbox
   06005FFC). On the retail disc this is Hudson's library (0x06002F00-0x06005192), which the game calls every field:
   none of the game's own data goes there, and nothing loads the library now, so it is the one stretch of work RAM the
   game is known never to write. Measured first (bomb2/ledger.py, vanilla, one console, a word used if nonzero at the
@@ -62,7 +62,7 @@ library is never loaded:
   there failed: at a Normal Game over the game's load writes tile tables over 0x002F7000-0x002F8100 (test_hook's
   default-save case hung at NOW LOADING; 0x002F7000 read 002112CB...), and a home at 0x060F7000 hung the same case.
   Canary fills could not be used (a fill at the kernel's load or first tick stops the boot). hook_boot (.text2,
-  0x06002F00-0x06003230) runs before the home is read and is dead after. The session's save stays in the IP's zero
+  0x06002F00-0x06003548) runs before the home is read and is dead after. The session's save stays in the IP's zero
   tail, 0x06002EB0-0x06002EE7 (SAMPLEIP.BIN's code ends at 0x06002EAB).
 - The kernel's words, all in RAM (bomb_sites.h; online/tools/oldnet.py reads its @table markers for gate 3):
   - 0x06007514, SBL's per-get, called from the vblank-out pad read 0x06007454 (installed as vector 0x41 at

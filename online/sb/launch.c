@@ -36,6 +36,7 @@ void launch_record(const launch_t* p, uint8_t rec[REC_SIZE], uint32_t redial_add
 #include "cdread.h"
 #include "bupraw.h"
 #include "igrkeep.h"
+#include "patches/common/cdfail.h"
 
 #define U8(a)  (*(volatile uint8_t*)(a))
 #define U16(a) (*(volatile uint16_t*)(a))
@@ -70,12 +71,27 @@ static void put_str(uint32_t addr, const char* s)
     U8(addr + n + 1) = 0;
 }
 
-/* f to addr; none (size 0) leaves addr untouched. A disc read that fails ends the launch. */
-static void put_file(uint32_t addr, const launch_file_t* f)
+/* The read's lines to the helper (cdfail.h). */
+static void say_read(uint32_t file, int failed)
 {
+    const cd_report_t* r = &cd_report;
+    uint32_t what = file << 20 | (failed ? r->step : 0) << 16 | r->op << 8 | r->tries;
+    if (failed) cdf_line(0xCD000000u | what, (uint32_t)r->hirq << 16 | r->cr[0], (uint32_t)r->cr[1] << 16 | r->cr[2],
+                         (uint32_t)r->cr[3] << 16 | (r->left & 0xFFFFu));
+    cdf_line(0xCE000000u | what, (uint32_t)r->early[0] << 16 | r->early[1], (uint32_t)r->play[0] << 16 | r->play[1],
+             r->early_n << 16 | (r->busy_n & 0xFFFFu));
+}
+
+/* f to addr; none (size 0) leaves addr untouched. A disc read that fails ends the launch; `file` (CDF_*, 0: say
+ * nothing) names it to the helper. */
+static void put_file(uint32_t addr, const launch_file_t* f, uint32_t file)
+{
+    int r;
     if (!f->size) return;
     if (f->mem) { memcpy((void*)addr, f->mem, f->size); return; }
-    if (cd_start() || cd_read(f->lba, (f->size + 2047u) / 2048u, (uint32_t*)addr, f->size)) EXECDMP();
+    r = cd_start() || cd_read(f->lba, (f->size + 2047u) / 2048u, (uint32_t*)addr, f->size);
+    if (file) say_read(file, r);
+    if (r) EXECDMP();
 }
 
 static void __attribute__((noreturn)) enter_ip(void)
@@ -104,7 +120,7 @@ void launch_game(const launch_t* p)
     put_str(INIT_STR_ADDR, p->init_cmd);
     if (p->redial_cmd) put_str(REDIAL_STR_ADDR, p->redial_cmd);
 
-    put_file(LIB_ADDR, &p->lib);
+    put_file(LIB_ADDR, &p->lib, p->lockstep ? CDF_LAUNCH_LIB : 0);
     if (p->lib.size && !p->lockstep) {
         launch_record(p, rec, REDIAL_STR_ADDR, INIT_STR_ADDR);
         memcpy((void*)LIB_ADDR, rec, REC_SIZE);
@@ -117,7 +133,7 @@ void launch_game(const launch_t* p)
     BIOS_SLOT_300(0x42, 0); BIOS_SLOT_300(0x4D, 0);
     for (uint32_t n = 4; n <= 31; n++) BIOS_SLOT_310(n, 0);
 
-    put_file(IP_ADDR, &p->ip);
+    put_file(IP_ADDR, &p->ip, p->lockstep ? CDF_LAUNCH_IP : 0);    /* a relayed call would pass the line to the peer */
     if (p->lockstep) {                      /* after the IP: a mailbox may sit in its tail */
         U32(p->mailbox) = p->seed;
         U32(p->mailbox - 4) = p->session_seed;
@@ -130,9 +146,10 @@ void launch_game(const launch_t* p)
     U8(BIOS_BOOT_DIR + 1) = p->track;
     U16(BIOS_BOOT_DIR + 2) = p->dir_fid;
     if (p->launcher.size) {
-        put_file(LAUNCHER_ADDR, &p->launcher);
+        put_file(LAUNCHER_ADDR, &p->launcher, 0);
     } else {
         memcpy((void*)LAUNCHER_ADDR, launcher_image, (size_t)(launcher_image_end - launcher_image));
+        U32(LAUNCHER_ADDR + 4u) = p->lockstep;                  /* launcher.c: say why a read failed */
     }
     U32(IP_HOOK) = igr_read_vector(LAUNCHER_ADDR);
     if (p->lockstep) igr_diag_launch();     /* the helper is in lockstep mode: a relayed call would pass it to the peer */
