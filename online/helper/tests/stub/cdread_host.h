@@ -1,4 +1,4 @@
-/* cdread.c on the host (test_cdread): registers are ccdread_main.c's fake CD block and VDP2 field clock. */
+/* cdwait.h on the host (test_cdread, test_satboot): registers are fakecd.c's CD block and VDP2 field clock. */
 #include <stdint.h>
 uint16_t host_hirq(void);
 void host_hirq_w(uint16_t v);
@@ -13,3 +13,5 @@ uint16_t host_tvstat(void);
 #define CR_W(n, v) host_cr_w((n), (uint16_t)(v))
 #define DATA_R()   host_data()
 #define TVSTAT_R() host_tvstat()
+void host_data_w(uint32_t v);
+#define DATA_W(v)  host_data_w((uint32_t)(v))

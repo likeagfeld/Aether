@@ -4,68 +4,47 @@
  * the user's own ownhw/cdb.c (satiator-menu, MIT). Nothing here may call code outside .low. */
 #include <stdint.h>
 #include "satlaunch.h"
+#include "cdwait.h"
 
-#define HIRQ    (*(volatile uint16_t *)0x25890008u)
-#define CR(n)   (*(volatile uint16_t *)(0x25890018u + 4u * (n)))
-#define DATA    (*(volatile uint32_t *)0x25818000u)
-#define CMOK 0x0001
-#define DRDY 0x0002
-#define PEND 0x0010
-#define DCHG 0x0020
-#define ESEL 0x0040
-#define EHST 0x0080
-#define EFLS 0x0200
-#define SPINS 0x00400000u
-#define LONG  0x01000000u
+#define IP_SECTORS 16u
+#define FIELDS_AUTH 1800u
+#ifdef CDREAD_HOST
+static uint32_t IPBUF[IP_SECTORS * 512u];
+#else
 #define IPBUF ((uint32_t *)0x002E0000u)
+#endif
 
-static int wait_bits(uint16_t bits, uint32_t spins)
-{
-    while (spins--)
-        if (HIRQ & bits) return 0;
-    return -1;
-}
-
-static int cmd(uint16_t a, uint16_t b, uint16_t c, uint16_t d, uint16_t clear)
-{
-    if (wait_bits(CMOK, SPINS)) return -1;
-    HIRQ = (uint16_t)~(CMOK | clear);
-    CR(0) = a; CR(1) = b; CR(2) = c; CR(3) = d;
-    if (wait_bits(CMOK, SPINS)) return -1;
-    return (CR(0) >> 8) == 0xFF ? -2 : 0;
-}
-
-static int cmd_wait(uint16_t a, uint16_t b, uint16_t c, uint16_t d, uint16_t done)
-{
-    return cmd(a, b, c, d, done) ? -1 : wait_bits(done, SPINS);
-}
-
-static int read_ip(void)
+static int read_ip_once(void)
 {
     uint32_t* p = IPBUF;
     if (cmd_wait(0x4800, 0, 0, 0, ESEL)) return -10;                     /* clear partition 0 */
     if (cmd_wait(0x3000, 0, 0, 0, ESEL)) return -11;                     /* CD device to filter 0 */
     if (cmd_wait(0x4601, 0, 0, 0, ESEL)) return -12;                     /* filter 0 to partition 0 */
-    if (cmd(0x1080, 150, 0x0080, 16, PEND)) return -13;                  /* play FAD 150, 16 sectors */
-    for (uint32_t t = 0;; t++) {
-        if (t > 0x40000u) return -14;
-        if (!cmd(0x5100, 0, 0, 0, 0) && CR(3) >= 16) break;
-    }
-    if (cmd(0x6300, 0, 0, 16, DRDY | EHST) || wait_bits(DRDY, SPINS)) return -15;
-    for (uint32_t n = 16u * 512u; n; n--) *p++ = DATA;
+    if (cmd(0x1080, 150, 0x0080, IP_SECTORS, PEND)) return -13;          /* play FAD 150, 16 sectors */
+    if (sectors_in(IP_SECTORS)) return -14;
+    if (cmd(0x6300, 0, 0, IP_SECTORS, DRDY | EHST) || wait_bits(DRDY, FIELDS_CMD)) return -15;
+    for (uint32_t n = IP_SECTORS * 512u; n; n--) *p++ = DATA_R();
     (void)cmd(0x0600, 0, 0, 0, 0);
-    HIRQ = (uint16_t)~DRDY;
-    return wait_bits(EHST, SPINS) ? -16 : 0;
+    HIRQ_W(~DRDY);
+    return wait_bits(EHST, FIELDS_CMD) ? -16 : 0;
+}
+
+/* A failed read is played again from a cleared partition: a play the drive dropped is sent again. */
+static int read_ip(void)
+{
+    int r = -10;
+    for (uint32_t t = 0; t < READ_TRIES && r; t++) r = read_ip_once();
+    return r;
 }
 
 static int put_ip(void)
 {
     const uint32_t* p = IPBUF;
-    if (cmd(0x6400, 0, 0, 16, DRDY | EHST) || wait_bits(DRDY, SPINS)) return -20;
-    for (uint32_t n = 16u * 512u; n; n--) DATA = *p++;
+    if (cmd(0x6400, 0, 0, IP_SECTORS, DRDY | EHST) || wait_bits(DRDY, FIELDS_CMD)) return -20;
+    for (uint32_t n = IP_SECTORS * 512u; n; n--) DATA_W(*p++);
     (void)cmd(0x0600, 0, 0, 0, 0);
-    HIRQ = (uint16_t)~DRDY;
-    return wait_bits(EHST, SPINS) ? -21 : 0;
+    HIRQ_W(~DRDY);
+    return wait_bits(EHST, FIELDS_CMD) ? -21 : 0;
 }
 
 /* The IP's area letters and the area sector's text for this console's area, when the image lacks its letter. */
@@ -94,24 +73,33 @@ static void region(uint8_t* ip, uint8_t area)
     f[j] = '.';
 }
 
+/* The disc authenticated and its IP read, fitted to `area` and put back for the BIOS boot. */
+static int disc_ip(uint32_t area)
+{
+    int r;
+    (void)cmd(0x7500, 0, 0, 0, EFLS);                                   /* abort file */
+    (void)cmd(0x0600, 0, 0, 0, 0);                                      /* end transfer */
+    HIRQ_W(~DRDY);
+    (void)cmd_wait(0x48FC, 0, 0, 0, ESEL);                              /* reset every selector */
+    (void)cmd_wait(0x6000, 0, 0, 0, ESEL);                              /* 2048-byte sectors both ways */
+    HIRQ_W(~(DCHG | EFLS));
+    if (!cmd(0xE000, 0, 0, 0, EFLS) && !wait_bits(EFLS, FIELDS_AUTH)) { /* authenticate the disc, let it settle */
+        wait_t w;
+        wait_start(&w, FIELDS_SECTOR, POLLS_SECTOR);
+        while ((cmd(0x0000, 0, 0, 0, 0) || (CR_R(0) >> 8 & 0x0F) != 0x01) && waiting(&w)) {}
+    }
+    if ((r = read_ip())) return r;
+    region((uint8_t*)IPBUF, (uint8_t)area);
+    return put_ip();
+}
+
+#ifndef CDREAD_HOST
 int sat_boot(uint32_t area)
 {
     int r;
     *(volatile uint32_t *)0x06000278u = 0;
     *(volatile uint32_t *)0x0600027Cu = 0;
-    (void)cmd(0x7500, 0, 0, 0, EFLS);                                   /* abort file */
-    (void)cmd(0x0600, 0, 0, 0, 0);                                      /* end transfer */
-    HIRQ = (uint16_t)~DRDY;
-    (void)cmd_wait(0x48FC, 0, 0, 0, ESEL);                              /* reset every selector */
-    (void)cmd_wait(0x6000, 0, 0, 0, ESEL);                              /* 2048-byte sectors both ways */
-    HIRQ = (uint16_t)~(DCHG | EFLS);
-    if (!cmd(0xE000, 0, 0, 0, EFLS) && !wait_bits(EFLS, LONG)) {        /* authenticate the disc, let it settle */
-        for (uint32_t t = 0; t < 0x10000u; t++)
-            if (!cmd(0x0000, 0, 0, 0, 0) && (CR(0) >> 8 & 0x0F) == 0x01) break;
-    }
-    if ((r = read_ip())) return r;
-    region((uint8_t*)IPBUF, (uint8_t)area);
-    if ((r = put_ip())) return r;
+    if ((r = disc_ip(area))) return r;
     if (*(uint16_t**)0x2174u == (uint16_t*)0x06000380u) *(volatile uint16_t*)0x06000380u = 1;
     else if (*(uint16_t**)0x2A04u == (uint16_t*)0x060003A0u) *(volatile uint16_t*)0x060003A0u = 1;
     else return -30;                                                    /* a BIOS we do not know */
@@ -120,3 +108,4 @@ int sat_boot(uint32_t area)
     } while (r == 1);
     return -40;
 }
+#endif

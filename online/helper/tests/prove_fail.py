@@ -21,6 +21,8 @@ LAB = {n: os.path.join(SB, "linktest", n + ".c") for n in ("lab", "labsd", "labp
 SATRET = os.path.join(SB, "satret.c")
 IGRKEEP = os.path.join(SB, "igrkeep.c")
 CDREAD = os.path.join(SB, "cdread.c")
+CDWAIT = os.path.join(SB, "cdwait.h")
+SATBOOT = os.path.join(SB, "satboot.c")
 
 MUTATIONS = [
     (PY, "switch: no stop frame", "        self.relay.hold = f if self.relay.hold is None else min(self.relay.hold, f)\n", ""),
@@ -1140,9 +1142,12 @@ MUTATIONS = [
      "            if L and L.returning and self.game and caps & CAP_MENU_RETURN and not self.return_sent and \\\n"
      "                    (self.sat_menu or caps & CAP_LOADS_DISCS):\n",
      "            if L and L.returning and self.game and not self.return_sent:\n"),
-    (CDREAD, "cdread: a WAIT answer taken as done", "        if (!(s & ST_WAIT)) return 0;", "        return 0;"),
-    (CDREAD, "cdread: one try", "#define READ_TRIES    3u", "#define READ_TRIES    1u"),
-    (CDREAD, "cdread: a second for the first sector", "#define FIELDS_SECTOR 600u", "#define FIELDS_SECTOR 60u"),
+    (CDWAIT, "cdwait: a WAIT answer taken as done", "        if (!(s & ST_WAIT)) return 0;", "        return 0;"),
+    (CDWAIT, "cdwait: one try", "#define READ_TRIES    3u", "#define READ_TRIES    1u"),
+    (CDWAIT, "cdwait: a second for the first sector", "#define FIELDS_SECTOR 600u", "#define FIELDS_SECTOR 60u"),
+    (CDREAD, "cdread: no retry", "        if (!read_once(lba, n, dst, bytes)) return 0;", "        return read_once(lba, n, dst, bytes);"),
+    (SATBOOT, "satboot: one try", "for (uint32_t t = 0; t < READ_TRIES && r; t++)", "for (uint32_t t = 0; t < 1u && r; t++)"),
+    (SATBOOT, "satboot: three seconds to authenticate", "#define FIELDS_AUTH 1800u", "#define FIELDS_AUTH 180u"),
     (SATRET, "satret: the wrong cell", "#define IGR_EXECDMP REG32(0x0600026Cu)", "#define IGR_EXECDMP REG32(0x06000270u)"),
     (PY, "live delay: Per player plays host-bundled", "        per = c.get(\"dmode\") == DM_EDGE\n",
      "        per = False\n"),
@@ -1176,6 +1181,8 @@ LAB_ENV.update({v: "LABC_UNDER_TEST" for v in LAB.values()})
 LAB_ENV[SATRET] = "SATRET_UNDER_TEST"
 LAB_ENV[IGRKEEP] = "IGRKEEP_UNDER_TEST"
 LAB_ENV[CDREAD] = "CDREAD_UNDER_TEST"
+LAB_ENV[CDWAIT] = "CDWAIT_UNDER_TEST"
+LAB_ENV[SATBOOT] = "SATBOOT_UNDER_TEST"
 
 
 PROVE_TIMEOUT_S = int(os.environ.get("PROVE_TIMEOUT_S", "300"))
@@ -1239,6 +1246,8 @@ def main():
                 mods = ["test_satret"]
             elif what.startswith("cdread:"):
                 mods = ["test_cdread"]
+            elif what.startswith("cdwait:") or what.startswith("satboot:"):
+                mods = ["test_cdread", "test_satboot"]
             elif what.startswith("lite:"):
                 mods = ["test_lite"]
             elif what.startswith("leave:"):

@@ -8,7 +8,7 @@
 - Play, watch or wait for the next game; public or private rooms; a phone page for seat swaps.
 - No dialling at power-on unless **Go online at start** is on.
 - The lobby keeps one waiting entry on the community matchmaker instead of one per player; when that player leaves, the next takes over within seconds.
-- Online discs boot through Aether's own loader and launcher; a launch waits for a CD drive that has spun down after minutes in a room.
+- Online discs boot through Aether's own loader and launcher; a launch, from the disc or from the Satiator, waits for a CD drive that has spun down after minutes in a room.
 
 ### On the console
 - The game list updates itself at start-up, including games inside folders.

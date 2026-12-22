@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""satboot.c (the Satiator path's BIOS boot: authenticate, read the IP, put it back) on the host against fakecd.c's CD
+block: a drive spinning up from standby, a Play answered WAIT, a Play taken and dropped, a disc that never gives a sector.
+/usr/bin/python3 -m unittest -v test_satboot"""
+
+import os
+import tempfile
+import unittest
+
+from test_cdread import SB, build, run
+
+SATBOOT = os.environ.get("SATBOOT_UNDER_TEST") or os.path.join(SB, "satboot.c")
+
+
+class Boot(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.exe = build(cls.tmp.name, SATBOOT, "csatboot_main.c", link_src=False)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def boot(self, **kw):
+        return run(self.exe, **kw)
+
+    def test_a_spinning_drive_reads_the_ip_at_once(self):
+        self.assertEqual(self.boot()[:2], (0, "ok"))
+
+    def test_a_drive_in_standby_spins_up_first(self):
+        for ms in (3000, 8000, 20000):
+            r, data, secs = self.boot(spinup_ms=ms)
+            self.assertEqual((r, data), (0, "ok"), ms)
+            self.assertGreaterEqual(secs, ms / 1000.0)
+
+    def test_a_play_answered_wait_is_sent_again(self):
+        self.assertEqual(self.boot(wait_plays=3)[:2], (0, "ok"))
+
+    def test_a_dropped_play_is_sent_again(self):
+        self.assertEqual(self.boot(drop_plays=2)[:2], (0, "ok"))
+
+    def test_no_sector_ever_fails_in_bounded_time(self):
+        r, data, secs = self.boot(sectors=0)
+        self.assertEqual(r, -14)
+        self.assertLess(secs, 90.0)
+
+
+if __name__ == "__main__":
+    unittest.main()

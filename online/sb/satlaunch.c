@@ -258,16 +258,21 @@ static int present_disc(void)
     return st != 0x00 && st != 0x06 && st != 0x07;
 }
 
+/* The emulated lid opens, then shuts on the new image: each wait up to 10 s at 60 Hz; the poll cap only ends a wait
+ * whose field clock never moves. */
+#define LID_FIELDS 600u
+#define LID_POLLS  0x01000000u
+
 int sat_mount(const char* dir)
 {
-    uint32_t i;
+    uint32_t i, f;
     int r;
     if (!api()) return -1;
     (void)satc_cmd(0x0400, 0x0001, 0x0000, 0x040F, 0, SATC_SPINS);          /* stop the emulated drive */
     if ((r = satc_str_call(0xAC, dir, 0, 0))) { satc_cd_mode(); return -2; }
     if ((r = satc_str_call(0xAD, "out.desc", 0, 0))) { satc_cd_mode(); return -3; }
-    for (i = 0; i < 100000u && present_disc(); i++) {}          /* the emulated lid opens ... */
-    for (i = 0; i < 100000u && !present_disc(); i++) {}         /* ... and shuts on the new image */
+    for (i = 0, f = satc_fields(); i < LID_POLLS && satc_fields() - f < LID_FIELDS && present_disc(); i++) {}
+    for (i = 0, f = satc_fields(); i < LID_POLLS && satc_fields() - f < LID_FIELDS && !present_disc(); i++) {}
     if (!present_disc()) { satc_cd_mode(); return -4; }
     if (satc_cmd(0x9300, 0x0001, 0, 0, SATC_MPED, SATC_SPINS)) return -5;
     return 0;
