@@ -147,7 +147,7 @@
    "disc": "SBBOMB",
    "title": "SATURN BOMBERMAN",
    "display_name": "Saturn Bomberman (Aether)",
-   "match_id": "5BF4342C",
+   "match_id": "3C247F6C",
    "seats": 10,
    "min_players": 2,
    "players_per_saturn": 1,
@@ -313,13 +313,13 @@
     ]
    },
    "target": {
-    "track01_md5": "90fd72a162157add6af7886c859efcc5",
+    "track01_md5": "1ab071f60d4e82ee3aea7316f9a394b4",
     "bps": "patches/SBBOMB.bps",
-    "bps_sha256": "14cbea4bc88c112e8529f35cb5de083b0f0183cc0fc77293f57abd5d7c789c4f"
+    "bps_sha256": "cd326497e7755400e34ec62764e12808041ae96e5c0ea92ad23f010448ace8b0"
    },
    "hardware": "untested",
-   "version": "v0.17",
-   "changes": "Rebuilt on Aether's own boot chain."
+   "version": "v0.18",
+   "changes": "Saturn Bomberman now runs entirely on Aether's own code: the disc's old network files are left untouched and never loaded. A button pressed while waiting for the other players now reaches them on time."
   },
   {
    "disc": "SBBR",

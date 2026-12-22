@@ -23,7 +23,7 @@ import time
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-BOMBERMAN = 0x20EB4DDD
+BOMBERMAN = 0x3C247F6C
 
 
 class OnlyTo:

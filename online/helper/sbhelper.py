@@ -484,7 +484,7 @@ ROOM_GAME_IDS = {0x20EB4DDD: "SATURN BOMBERMAN", 0xE7558C56: "GUARDIAN HEROES", 
                  0x69DDBB6B: "COTTON BOOMERANG", 0x771969F1: "STREET FIGHTER ALPHA", 0xC77094DA: "BLAST CHAMBER",
                  0x2269DA27: "BURNING RANGERS",
                  # rebuilt so that no retail file the old-bytes scanner flags is written (the ids above stay listed)
-                 0xE788512B: "KERIOTOSSE", 0xF90BDF8B: "THREE DIRTY DWARVES"}
+                 0xE788512B: "KERIOTOSSE", 0xF90BDF8B: "THREE DIRTY DWARVES", 0x3C247F6C: "SATURN BOMBERMAN"}
 # a disc whose pads are wider than its title's row (the same title, a later wire): by match id. Burning Rangers' analog
 # discs (the button word, then the 3D pad's stick): 9CD26307 (v0.3), D3F6BC28 (v0.4) and 2269DA27 (our own boot chain);
 # F1B4D0BA, the disc before them, keeps its row's 2 bytes

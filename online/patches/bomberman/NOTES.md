@@ -8,7 +8,7 @@ has a modified XBAND/XBAND.BIN; its 0KRNL.BIN is the same file.
 ```sh
 ./build.sh                                                  # build/hook.bin (the switchboard-build image)
 /usr/bin/python3 -I mkbomb.py "SRC.cue" OUT                 # OUT/BM8.cue: HOOK.BIN, BOMBIP.BIN, our loader, a new root
-/usr/bin/python3 -I ../../tools/mkdisc.py OUT/BM8.cue SB --dial '#199#' --wait '#099#' --mailbox 002F8FFC \
+/usr/bin/python3 -I ../../tools/mkdisc.py OUT/BM8.cue SB --dial '#199#' --wait '#099#' --mailbox 06005FFC \
     --save BOMBERSO_01:06002EB0:C --own-boot --keep-retail --loader ../../sb/build/loader.bin   # (mkonline.py SBBOMB)
 BOMB_CUE=SRC.cue /usr/bin/python3 -m unittest test_mkbomb   # rule 1: the layout, the sites, the home (prove_fail.py)
 HARNESS=1 ./build.sh && BOMB_CUE=SRC.cue /usr/bin/python3 -m unittest test_hook          # the hook in Beetle, no switchboard
@@ -37,7 +37,7 @@ library is never loaded:
   XBMAP.BIN and XBAND/GAMEINFO.BIN stay as they were, unread. mkdisc --own-boot --keep-retail names no library, so
   the switchboard loads none (the AOF1 block's library extent is 0, 0).
 - Boot: the switchboard loads BOMBIP.BIN to 0x06002000 (SAMPLEIP.BIN's 0xF00 bytes, then hook_boot, `.text2`, at
-  0x06002F00-0x06003230, inside the IP's own size 0x1800: run once, dead after) and our launcher loads 0KRNL.BIN. The
+  0x06002F00-0x06003230: run once, dead after) and our launcher loads 0KRNL.BIN. The
   IP's last jump (literal IP+0xEA8) is hook_boot's: it reads HOOK.BIN (patches/common/cdboot.h) to its home, checks
   its size and CRC-32 against BOMBIP.BIN's bomb_hookfile, zeroes its state, puts bomb_sites.h bomb_boot's 29 words in
   RAM (each checked against its retail value) and enters the kernel at 0x06006000. A failed read, CRC or site goes to
@@ -52,16 +52,18 @@ library is never loaded:
   except 0x78 through 0x06059750's else branch (0x06058D96), which with no modem returns 0 (with a NetLink the
   library's 0x78 waits on 0x06003085, which its init sets: the disc before this one could hang there). So the modem
   is never power-cycled and the UART never re-initialised, in a session or not, and no old network code runs.
-- The home (RAM): HOOK.BIN (.text, .data: 0xF38 bytes) and its state (.bss: S, G, 0x1E0 bytes) at
-  0x002F7000-0x002F8118, the switchboard's START seed at 0x002F8FFC and the session seed before it (mkdisc --mailbox
-  002F8FFC). Measured on the vanilla disc in Beetle (bomb2/ledger.py, one console; a word is used if it was nonzero at
-  the kernel's load or first tick or differed between any two fields after; every field compared): LWRAM
-  0x002F4056-0x002FB000 was never used in either run (battle: boot movie, title, menus, a Wide 5-bomber battle 1200
-  fields; normal: boot movie, title, menus, stage 1-1 load and 1200 fields of play), 28,586 bytes; the home sits in
-  its middle. Not run: later stages, bosses, the ending, Master Game, a 10-bomber battle (canaries could not be used:
-  a fill at the kernel's load or first tick stops the boot). The session's save stays in the IP's zero tail,
-  0x06002EB0-0x06002EE7 (SAMPLEIP.BIN's code ends at 0x06002EAB); nothing of the hook is in 0x06002F00-0x06005FFF but
-  hook_boot, gone once the kernel runs.
+- The home (RAM): HOOK.BIN (.text, .data: 0x11A4 bytes) and its state (.bss: S, G, 0x1E0 bytes) at
+  0x06003400-0x06004784, the switchboard's START seed at 0x06005FFC and the session seed before it (mkdisc --mailbox
+  06005FFC). On the retail disc this is Hudson's library (0x06002F00-0x06005192), which the game calls every field:
+  none of the game's own data goes there, and nothing loads the library now, so it is the one stretch of work RAM the
+  game is known never to write. Measured first (bomb2/ledger.py, vanilla, one console, a word used if nonzero at the
+  kernel's load or first tick or changed between any two fields): LWRAM 0x002F4056-0x002FB000 and parts of work RAM
+  high 0x060F4000-0x060FA8B8 stayed untouched through a Wide battle and stage 1-1 of Normal Game (two runs), but a hook
+  there failed: at a Normal Game over the game's load writes tile tables over 0x002F7000-0x002F8100 (test_hook's
+  default-save case hung at NOW LOADING; 0x002F7000 read 002112CB...), and a home at 0x060F7000 hung the same case.
+  Canary fills could not be used (a fill at the kernel's load or first tick stops the boot). hook_boot (.text2,
+  0x06002F00-0x06003230) runs before the home is read and is dead after. The session's save stays in the IP's zero
+  tail, 0x06002EB0-0x06002EE7 (SAMPLEIP.BIN's code ends at 0x06002EAB).
 - The kernel's words, all in RAM (bomb_sites.h; online/tools/oldnet.py reads its @table markers for gate 3):
   - 0x06007514, SBL's per-get, called from the vblank-out pad read 0x06007454 (installed as vector 0x41 at
     0x06006486). The hook reads the real pad (this console's), drains the UART into its parser, and reports a
@@ -78,11 +80,43 @@ library is never loaded:
   in the field whose pad read then waits): before, 0 of 10 waited runs carried it (it went with the next run each
   time); after, 10 of 10 (and 3 of 3 in the harness test). A press made and released while the console is frozen
   is never read: nothing reads the pads in a masked wait.
-- Without a seed at 0x002F8FFC (the switchboard's lockstep START leaves `4C53 <seats> 01` there) the hook passes
+- Without a seed at 0x06005FFC (the switchboard's lockstep START leaves `4C53 <seats> 01` there) the hook passes
   the stock per-get through and plays exactly as the stock disc. It clears the seed when it takes it.
 - If the call drops while it waits (the carrier low on two reads in a row; one low read is taken for a glitch), it
   resets the console (SMPC SYSRES, as on the helper's RESET; lsnet.h LS_DROP_RESETS): on a Satiator, back to the
   menu that launched the disc, so the player is not left in a game nobody else plays.
+
+## Native rate (port gate)
+
+Fields per game frame (input-task runs, 0x06006144's count), Beetle in process, one console, offline, judged over each
+phase (bomb2/rate.py, 2026-12-21; screenshots checked for every phase):
+
+| Phase | Vanilla Redump disc | Our disc offline (HOOK.BIN and hook_boot's words in, no seed) |
+|---|---|---|
+| boot movie (2,208 fields) | 2.16-2.18 | 2.19 |
+| title, idle (600) | 1.0 | 1.0 |
+| menus to a battle, loads included (5,376) | 1.11 | 1.11 |
+| Battle, Wide stage, P1 + 4 COM (1,200) | 1.0 | 1.0 |
+| menus to Normal Game (482) | 1.32-1.34 | 1.32 |
+| Normal Game stage 1-1 load and intro (900) | 1.60 | 1.60 |
+| Normal Game stage 1-1 play, P1 walking (1,200) | 1.0 | 1.0 |
+
+In a session the game steps at the same 1 field per run in play (harness.py, ten seats, a Wide battle: 600 runs in 600
+fields), and the two-console emulator rig ran at 33-44 runs a second (the rig's own pace, not the game's). Not
+measured: later stages, bosses, the ending, Master Game, credits.
+
+## The re-ported disc on two consoles (2026-12-22)
+
+Match id 3C247F6C, Track 01 1ab071f60d4e82ee3aea7316f9a394b4, from the vanilla Redump image (mkonline.py, switchboard
+9e2f4dcd). Two Beetle consoles with the NetLink modem model and a local matchmaker, each booted from the disc (the Lite
+path), helpers from this tree. Run 1 (session 4BBA6393): lobby, BOMB1 makes a room, BOMB2 joins as P2, START; the
+intro movie, the title, GAME MODE, BATTLE GAME, a Normal stage, one round of 1:00 with 3 COM: both consoles showed the
+same screens throughout and the same 1 WIN MATCH result; A+B+C+START on the guest, then on the host: both back in the
+room, P1 and P2 as before. Run 2 (session 1BF7F5F9): START again, the guest's Start skipped the movie on both, the
+title on both; the host left first, then the guest: both back in the same seats. Bundle digests on both helpers: 24
+points in common, all equal; the host's 48 status lines say desyncs 0. hostile_peer.py and the helper know 3C247F6C;
+5BF4342C and the older ids stay listed. The same rig on the previous build (LWRAM home, 079733BF): two runs, the same
+results (49 digest points equal, desyncs 0).
 
 ## One game on every console
 
