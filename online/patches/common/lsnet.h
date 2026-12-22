@@ -3,6 +3,7 @@
  * in an interrupt), LS_KEEPALIVE (LS_KEEPALIVE_INFO LS_STALL: the helper then allows a load's masked VBL a while),
  * LS_EARLY_WAIT (it may wait in its pad read, before the step), LS_RX_ATTR,
  * LS_IO_INLINE, LS_SENDS_SYNC (S.local may be LS_PAD_SYNC), LS_DROP_RESETS (a call lost in a wait resets the console),
+ * LS_WAIT_LEAVE (a section attribute: ls_wait runs with interrupts masked, so it reads A+B+C+Start itself),
  * LS_NO_GUARD (no return to Aether and no Lite reboot: ls_sysres stops the console),
  * LS_PARTS (it defines ls_part(p) too: the check word's parts 1-3, helper LS_PARTS), LS_FREEZE (its interrupt work
  * asks ls_waiting(); ls_hold() holds a step unmasked), LS_READ2 (its mid-field interrupt calls ls_read2(): the FIFO is
@@ -313,16 +314,21 @@ LS_FN void __attribute__((noinline, noreturn)) ls_sysres(void)
     LS_HALT();
 }
 
+#endif
+
 static unsigned char ls_lv;
 /* From a vblank, A+B+C+Start held or not: held two fields in a row in a session leaves at once (no sync). */
+#ifdef LS_WAIT_LEAVE
+LS_FN void __attribute__((noinline)) ls_leave_watch(int held)
+#else
 LS_FN void ls_leave_watch(int held)
+#endif
 {
     if (!held || !S.seats)
         ls_lv = 0;
     else if (++ls_lv >= 2)
         ls_sysres();
 }
-#endif
 
 LS_FN unsigned char __attribute__((noinline)) ls_chk(unsigned char a, unsigned char b)
 {
@@ -760,6 +766,66 @@ LS_FN void ls_hold(int (*done)(void))
 #define LS_WAIT_OUT()
 #endif
 
+#ifdef LS_WAIT_LEAVE
+#ifndef LS_HOST
+#define LS_SMPC ((volatile unsigned char *)0x20100001)
+#define LS_VBLANK() (*(volatile unsigned short *)0x25F80004 & 8)
+#define LS_IST (*(volatile unsigned long *)0x25FE00A4)
+#endif
+#define LS_IST_SMPC 0x80UL
+#ifndef LS_WAIT_DONE_ATTR
+#define LS_WAIT_DONE_ATTR LS_WAIT_LEAVE
+#endif
+static struct { unsigned long theirs; int n, vb; } ls_wl;       /* n: this wait's vblanks */
+
+/* Each pass of a masked wait: vblanks are polled, and from the 60th every 4th asks for the pads (SMPC User's Manual:
+   INTBACK from 300 us after V-BLANK-IN), the next one takes the answer. A running command holds the count. */
+LS_WAIT_LEAVE static void __attribute__((noinline)) ls_wait_leave(void)
+{
+    volatile unsigned char *p = LS_SMPC;                /* every other byte: IREG0 +0, OREG0 +0x20, SR +0x60, SF +0x62 */
+    int vb = LS_VBLANK(), i;
+
+    __asm__("" : "+r"(p));                              /* one address, not five */
+    if (vb == ls_wl.vb)
+        return;
+    ls_wl.vb = vb;
+    if (!vb || p[0x62] & 1 || ++ls_wl.n < 60)
+        return;
+    if (ls_wl.n == 60)
+        ls_wl.theirs = LS_IST & LS_IST_SMPC;            /* the game's own answer is still to be taken */
+    i = ls_wl.n & 3;
+    if (i == 1) {
+        for (p += 0x20, i = 6; p += 2, --i && *p == 0xFF; )     /* a multitap's empty sockets */
+            ;
+        ls_leave_watch(*p < 0x20 && !(p[2] & 0x0F));    /* a pad; no pad: port 2's status, 0xF0 up, is here */
+    } else if (!i) {
+        if (p[0x60] & 0x20)
+            *p = 0x40;                                  /* more data waits: drop it */
+        for (i = 3000; i; i--)
+            __asm__ __volatile__("");
+        p[0x62] = 1;
+        *p = 0;
+        p[2] = 0x0A;
+        p[4] = 0xF0;
+        p[0x1E] = 0x10;
+    }
+}
+
+/* The wait is over: our last answer is let in and its interrupt taken back, unless the game had one of its own due. */
+LS_WAIT_DONE_ATTR static void __attribute__((noinline)) ls_wait_done(void)
+{
+    if (ls_wl.n >= 60) {
+        while (LS_SMPC[0x62] & 1)
+            ;
+        if (!ls_wl.theirs)
+            LS_IST = ~LS_IST_SMPC;
+    }
+    ls_wl.n = 0;
+}
+#undef LS_WAIT_OUT
+#define LS_WAIT_OUT() ls_wait_done()
+#endif
+
 /* Until this run's bundle is in, or the call is gone: S.seats 0 (play on as the stock disc), or with LS_DROP_RESETS
  * SMPC SYSRES once the carrier reads low twice in a row. */
 LS_FN void ls_wait(void)
@@ -782,6 +848,9 @@ LS_FN void ls_wait(void)
     for (;;) {
 #ifdef LS_WAIT_SPIN
         LS_WAIT_SPIN();
+#endif
+#ifdef LS_WAIT_LEAVE
+        ls_wait_leave();
 #endif
         ls_rx();
         if (S.rx_next > S.run) {

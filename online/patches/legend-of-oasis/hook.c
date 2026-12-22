@@ -31,14 +31,22 @@ typedef void (*fn0)(void);
 #define LS_SEATS OS_SEATS
 #define LS_PADW  2
 #define LS_DROP_RESETS              /* a call lost in a wait: back to Aether (the step has no offline way on) */
+#define LS_WAIT_LEAVE __attribute__((section(".text2")))     /* ls_wait masks the pad read out: it watches itself */
 #define LS_SENDS_SYNC               /* at the movie's end every console waits with LS_PAD_SYNC */
 #ifdef HARNESS
+#define LS_NO_GUARD                 /* no room beside the mailbox code; the rig has no Aether */
+#define LS_WAIT_DONE_ATTR
 #define LS_MB     0x26002800        /* rig/lsharness.py's mailbox, in Aether's stub home (no Aether in the rig) */
 #define LS_PADLOG
 #endif
+__attribute__((section(".text2"), noinline)) static void ls_poll(void);     /* there is room for it there */
+#ifdef HARNESS
+__attribute__((section(".text2"), noinline)) static void ls_save_copy(volatile unsigned char *, const volatile unsigned char *,
+                                                                     int);
+#endif
 #include "lsnet.h"
 
-/* .text2 runs at 0x06002500 (the IP's dead security code, above the bss), copied by hook_boot from 0TH2.BIN's tail. */
+/* .text2 runs at 0x060024CC (the IP's dead security code, above the bss), copied by hook_boot from 0TH2.BIN's tail. */
 #define T2 __attribute__((section(".text2"), noinline))
 #define TEXT2_SRC ((unsigned long *)0x06086C00)       /* mkoasis.py appends .text2 to 0TH2.BIN (0x82C00 bytes) */
 
@@ -66,6 +74,15 @@ static os_u32 get_vbr(void)
 }
 #define TRAP_VECTOR (*(volatile unsigned long *)(get_vbr() + 4 * OS_TRAP_VEC))
 
+#ifdef HARNESS
+__attribute__((noinline))
+#endif
+static void run_done(void)
+{
+    LS_SNAP();
+    S.run++;
+}
+
 /* After the movie, before the next step: every console steps on, LS_PAD_SYNC up, until the run whose bundle says
    every seat's movie is over, so all leave it at one run. Movie and wait runs never reach the records. */
 T2 static void movie_end(void)
@@ -78,8 +95,7 @@ T2 static void movie_end(void)
         ls_next();
         for (more = i = 0; i < S.seats; i++)
             more |= ls_pad_of(i) < LS_PAD_ABSENT;
-        LS_SNAP();
-        S.run++;
+        run_done();
     } while (more);
 }
 
@@ -102,8 +118,7 @@ static void step(void)
     PAD_STEP();
     PER_TABLE = t;
     PER_STAT = st;
-    LS_SNAP();
-    S.run++;
+    run_done();
 }
 
 /* A step at the vblank-in that commits a finished frame: main waits for it (every frame loop with the frame flag:
@@ -144,8 +159,7 @@ T2 static void movie_step(void)
     for (i = 0; i < S.seats; i++)
         if (os_movie_skip(ls_pad_of(i)))
             MOVIE_SKIP = 1;
-    LS_SNAP();
-    S.run++;
+    run_done();
 }
 
 /* In place of the vblank-in handler (its registration literal): a session's frame step before the stock commit. */

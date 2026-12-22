@@ -27,16 +27,17 @@ class Hook:
     """One host build of lsnet.h; run() feeds it commands (see lsnet_host.c)."""
     _exe = {}
 
-    def __init__(self, tmp, seats_max, width, drop=False, safe=False, read2=False, probe=False, gone=0):
-        key = (tmp, seats_max, width, int(drop), int(safe), int(read2), int(probe), gone)
+    def __init__(self, tmp, seats_max, width, drop=False, safe=False, read2=False, probe=False, gone=0,
+                 wleave=False):
+        key = (tmp, seats_max, width, int(drop), int(safe), int(read2), int(probe), gone, int(wleave))
         if key not in Hook._exe:
-            exe = os.path.join(tmp, "lsnet-%d-%d-%d-%d-%d-%d-%d" % key[1:])
+            exe = os.path.join(tmp, "lsnet-%d-%d-%d-%d-%d-%d-%d-%d" % key[1:])
             subprocess.check_call([shutil.which("cc"), "-std=c99", "-Wall", "-Wextra", "-Werror",
                                    "-DLS_SEATS=%d" % seats_max, "-DLS_PADW=%d" % width, "-o", exe] +
                                   ["-DLS_SENDS_SYNC"] * (width in (1, 4)) + ["-DLS_DROP_RESETS"] * drop +
                                   ["-DLS_PARTS", "-DLS_FREEZE"] * safe + ["-DLS_READ2"] * read2 +
                                   ["-DLS_LAG_PROBE", "-DLS_EARLY_WAIT", "-DLS_PARTS"] * probe +
-                                  ["-DLS_LSR_GONE=%d" % gone] * (gone > 0) +
+                                  ["-DLS_LSR_GONE=%d" % gone] * (gone > 0) + ["-DLS_WAIT_LEAVE="] * wleave +
                                   [os.path.join(HERE, "lsnet_host.c")])
             Hook._exe[key] = exe
         self.exe, self.width = Hook._exe[key], width
@@ -47,6 +48,7 @@ class Hook:
         rows = [(int(l.split()[1]), bytes.fromhex(l.split()[2])) for l in out if l.startswith("B ")]
         self.marks = [(int(l.split()[1]), sum(1 for x in out[:i] if x.startswith("B "))) for i, l in enumerate(out)
                       if l.startswith("M ")]
+        self.left = [[int(x) for x in l.split()[1:]] for l in out if l.startswith("W ")]
         sent = [bytes.fromhex(l.split()[1]) for l in out if l.startswith("T ")]
         end = [int(x) for x in next(l for l in out if l.startswith("E ")).split()[1:]]
         return rows, sent, dict(zip(("rx_bad", "resets", "v2", "v3", "every", "seats", "in_wait", "after"), end))
@@ -413,6 +415,69 @@ class Safeguards(unittest.TestCase):
                 self.assertEqual(hold, [n, n, 0, 0, 2])
                 self.assertEqual([l for l in out if l.startswith("B ")], ["B 0 ffffffff", "B 1 12340000"])
                 self.assertEqual(next(l for l in out if l.startswith("E ")).split()[-1], "0")
+
+
+HELD, IDLE = "02f0ff", "02ffff"         # a digital pad's three OREGs: A+B+C+Start down, nothing down
+
+
+class WaitLeave(unittest.TestCase):
+    """LS_WAIT_LEAVE: a wait with interrupts masked reads A+B+C+Start itself (a modelled SMPC, 20 passes a field)."""
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.mkdtemp()
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp)
+
+    def wait(self, held="f1" + HELD + "f0", idle="f1" + IDLE + "f0", down=(0, 9999), end=400, game=0):
+        h = Hook(self.tmp, 2, 2, wleave=True)
+        row = b"\x12\x34\x56\x78"
+        cmds = ["wleave %s %s %d %d %d %d %s" % (held, idle, *down, end, game, sb.ls_down(0, bytes(4), row, 2).hex()), "take"]
+        rows, _, e = h.run(2, cmds)
+        return h.left[0], rows, e
+
+    def test_the_combo_held_while_the_partner_is_gone_leaves(self):
+        for name, (left, asks, over, _), in ((n, self.wait(down=d)[0]) for n, d in (("from the start", (0, 9999)),
+                                                                                    ("from vblank 200", (200, 9999)))):
+            self.assertTrue(left, name)
+            self.assertLessEqual(left, 72 if name == "from the start" else 212, name)
+            self.assertEqual(over, 0, name)
+
+    def test_a_short_wait_never_touches_the_smpc(self):
+        (left, asks, _, cleared), rows, _ = self.wait(end=50)
+        self.assertEqual((left, asks, cleared, len(rows)), (0, 0, 0, 1))
+
+    def test_short_waits_do_not_add_up(self):
+        h, row = Hook(self.tmp, 2, 2, wleave=True), b"\x12\x34\x56\x78"
+        cmds = []
+        for r in range(3):
+            cmds += ["wleave f1%sf0 f1%sf0 0 9999 40 0 %s" % (HELD, IDLE, sb.ls_down(r, row if r else bytes(4), row, 2).hex()), "take"]
+        rows, _, _ = h.run(2, cmds)
+        self.assertEqual((len(rows), [x[:2] for x in h.left]), (3, [[0, 0]] * 3))
+
+    def test_no_leave_without_the_whole_combo_or_a_pad(self):
+        for name, oreg in (("idle", "f1" + IDLE + "f0"), ("no C", "f1" + "02f2ff" + "f0"), ("no B", "f1" + "02f1ff" + "f0"), ("no pads", "f0f0"),
+                           ("no pads, an old combo behind", "f0" * 8), ("a mouse", "f1" + "e3f0f0f0" + "f0"),
+                           ("the partner's port", "f0f1" + HELD), ("an empty multitap", "16" + "ff" * 6 + "f0")):
+            (left, asks, _, _), rows, e = self.wait(held=oreg)
+            self.assertEqual((left, e["resets"], e["seats"], len(rows)), (0, 0, 2, 1), name)
+            self.assertGreater(asks, 50, name)
+
+    def test_one_reading_of_the_combo_is_no_leave(self):
+        self.assertEqual(self.wait(down=(100, 104))[0][0], 0)
+
+    def test_the_first_pad_of_a_multitap_leaves(self):
+        self.assertTrue(self.wait(held="16" + "ffff" + HELD + "ff" * 3 + "f0")[0][0])
+
+    def test_a_command_of_the_games_own_is_never_written_over(self):
+        (left, _, over, _), _, _ = self.wait(game=90)
+        self.assertEqual(over, 0)
+        self.assertGreater(left, 90)
+
+    def test_our_answers_interrupt_is_taken_back_and_the_games_own_kept(self):
+        self.assertEqual(self.wait(held="f1" + IDLE + "f0")[0][3], 1)
+        self.assertEqual(self.wait(held="f1" + IDLE + "f0", game=-1)[0][3], 0)
 
 
 class LagProbe(unittest.TestCase):

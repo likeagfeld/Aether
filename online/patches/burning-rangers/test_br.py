@@ -923,7 +923,7 @@ class Source(unittest.TestCase):
         self.assertLess(s.index("#define LS_WAIT_SPIN()"), s.index('#include "lsnet.h"'))
         ls = LSNET_SRC or (HERE.parent / "common" / "lsnet.h").read_text().replace("\r\n", "\n")
         wait = re.search(r"LS_FN void ls_wait\(void\)\n\{(.*?)\n\}", ls, re.S).group(1)
-        self.assertIn("for (;;) {\n#ifdef LS_WAIT_SPIN\n        LS_WAIT_SPIN();\n#endif\n        ls_rx();", wait)
+        self.assertIn("for (;;) {\n#ifdef LS_WAIT_SPIN\n        LS_WAIT_SPIN();\n#endif\n", wait)
 
     def test_a_session_skips_the_boot_intro_on_every_console(self):
         # before the title arms the session each console boots alone: a skip on one Saturn left it waiting on a black

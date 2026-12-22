@@ -23,6 +23,9 @@
  *   probe HEX      (-DLS_LAG_PROBE) the hook's watched value from now on
  *   hold N         (-DLS_FREEZE) ls_hold() until its N-th ask; prints "H asks waiting io run rx_next" (waiting: the
  *                  asks ls_waiting() said yes to; io: UART reads and writes meanwhile)
+ *   wleave HELD IDLE FROM TO END GAME HEX   (-DLS_WAIT_LEAVE) ls_wait(), the bundle HEX at vblank END: the pads answer HELD (OREGs,
+ *                  hex) from vblank FROM to TO, else IDLE; the game's own SMPC command runs until vblank GAME (0: none), and
+ *                  GAME < 0: its answer's interrupt is still due. Prints "W left_at asks over cleared"
  * stdout: "B run pads" per bundle consumed, "T bytes" per command that sent, then
  * "E rx_bad resets v2 v3 every seats in_wait after": in_wait the MSR reads ls_waiting() said yes to, after its answer at
  * the end (-1 -1 without -DLS_FREEZE). -DLS_DROP_RESETS builds it as a hook that resets on a lost call. */
@@ -98,6 +101,49 @@ static void ls_wr(unsigned char v)
 
 static void ls_sysres(void);
 static int leave;
+#ifdef LS_WAIT_LEAVE
+#define WL_FIELD 20                 /* the model's passes a field, 3 of them in vblank */
+static volatile unsigned char smpc[0x80];
+static unsigned char wl_pad[2][32];
+static int wl_t, wl_vb, wl_from, wl_to, wl_end, wl_game, wl_asks, wl_over, wl_left;
+static unsigned long wl_ist;
+
+/* A pass of time: at a vblank-in the SMPC answers the INTBACK that runs; the last one brings the bundle. */
+static void wl_tick(void)
+{
+    int i;
+
+    if (smpc[0x1E] == 0x10) {           /* a new command */
+        wl_asks++;
+        wl_over += wl_vb < wl_game || smpc[2] != 0x0A || smpc[4] != 0xF0;
+        smpc[0x1E] = 1;
+    }
+    if (++wl_t % WL_FIELD)
+        return;
+    wl_vb++;
+    if (smpc[0x1E] == 1) {
+        smpc[0x1E] = 0;
+        for (i = 0; i < 32; i++)
+            smpc[0x20 + 2 * i] = wl_pad[!(wl_vb >= wl_from && wl_vb < wl_to)][i];
+        smpc[0x62] = 0;
+        wl_ist |= 0x80;
+    }
+    if (wl_game > 0 && wl_vb == wl_game)
+        smpc[0x62] = 0;
+    if (wl_vb == wl_end)
+        hex_in(later);
+}
+
+static volatile unsigned char *wl_smpc(void)
+{
+    if (smpc[0x62] & 1)
+        wl_tick();
+    return smpc;
+}
+#define LS_SMPC wl_smpc()
+#define LS_VBLANK() (wl_tick(), wl_t % WL_FIELD < 3)
+#define LS_IST wl_ist
+#endif
 #define LS_LEAVE_OF(pad) leave
 #ifdef LS_LAG_PROBE
 static unsigned long probe_val;
@@ -145,6 +191,10 @@ static int waiting_now(void)
 
 static void ls_sysres(void)
 {
+#ifdef LS_WAIT_LEAVE
+    wl_left = wl_vb;
+    dcd = 0;                            /* the console is gone: end the wait */
+#endif
     resets++;
     S.st = LS_IDLE;
 }
@@ -279,6 +329,25 @@ int main(void)
             dcd = (int)a;
         } else if (!strncmp(line, "wait", 4)) {
             ls_wait();
+#ifdef LS_WAIT_LEAVE
+        } else if (!strncmp(line, "wleave ", 7)) {
+            char hex[2][65];
+
+            sscanf(line, "wleave %64s %64s %d %d %d %d %8191s", hex[0], hex[1], &wl_from, &wl_to, &wl_end, &wl_game,
+                   later);
+            for (a = 0; a < 2; a++)
+                for (b = 0; b < strlen(hex[a]) / 2; b++) {
+                    unsigned int v;
+
+                    sscanf(hex[a] + 2 * b, "%2x", &v);
+                    wl_pad[a][b] = (unsigned char)v;
+                }
+            wl_t = wl_vb = wl_asks = wl_over = wl_left = 0;
+            smpc[0x62] = wl_game > 0;
+            wl_ist = wl_game < 0 ? 0x80 : 0;
+            ls_wait();
+            printf("W %d %d %d %d\n", wl_left, wl_asks, wl_over, wl_ist == ~0x80UL);
+#endif
 #ifdef LS_FREEZE
         } else if (sscanf(line, "hold %u", &a) == 1) {
             hold_left = (int)a;

@@ -48,8 +48,8 @@ boots every region (JTUBKAEL, as mkker4.py's).
 
 ## The hook
 
-OASIP.BIN tail 0x06003000- (4060 of 4088 bytes), bss 0x060023E8- (216 of 280), the shared save 0x06002100-0x060023E3,
-the mailbox 0x06003FF8. .text2 (the movie's steps and the BUP routing, 528 bytes) runs at 0x06002500, in the IP's dead
+OASIP.BIN tail 0x06003000- (4084 of 4088 bytes), bss 0x060023E8- (228 of 228), the shared save 0x06002100-0x060023E3,
+the mailbox 0x06003FF8. .text2 (the movie's steps, the BUP routing and the wait's pad read, 812 of 820 bytes) runs at 0x060024CC, in the IP's dead
 security code: mkoasis.py appends it to 0TH2.BIN (0x82C00 bytes; its last sector has 1 KB spare) and hook_boot copies
 it there, then zeroes the copy's source above 0TH2.BIN. hook.bin md5 1146601f56eb48c1cec4ca9725a59b24, match id **E4225CD8**
 (pinned by mkonline.py) and, with a switchboard.bin built on main 6008eb4 (a34aa92e65feba659ee35080c252084a), Track 01
@@ -93,6 +93,10 @@ md5 47bcd64db85395f4a1f86944240f5541. Both md5s move with any hook or switchboar
 - **Leave**: A+B+C+Start held two fields on this console's pad (read in every vblank-out, movie and loads' fields
   included) leaves at once through lsnet's ls_sysres (Aether's guard; none: the console stops on orange); one field
   of it at a step is lsnet's LEAD 0x80 as before. A lost call resets (LS_DROP_RESETS), back to Aether the same way.
+  While the step waits for a partner who has gone, the vblank-out cannot run: ls_wait asks the SMPC for the pads itself
+  from its 60th vblank on (LS_WAIT_LEAVE). Beetle, HARNESS, bundles stopped at run 2000, the combo 120 fields later: the
+  hook before it had not left after 600 fields, this one leaves in 5. With the display off the vblanks do not show
+  (TVSTAT) and the wait cannot leave. Not run on a Saturn.
 - **Offline** (no START seed): the stock pad step, vblank-in and seed, no RAM patch, no trap vector.
 
 ## Gates (measured before the build, Mednafen 1.32.1 and static; scratch FINDINGS.md / GATES.md)

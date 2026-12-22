@@ -406,7 +406,10 @@ class Source(unittest.TestCase):
     def test_config_is_the_host_builds(self):
         def knobs(text):
             return sorted(set(re.findall(r"^#define (LS_\w+)(?:[ \t]+([^/\n]*?))?\s*(?:/\*.*)?$", text, re.M)) -
-                          {("LS_HOST", ""), ("LS_TX_MASKED", ""), ("LS_MB", "0x26002800"), ("LS_PADLOG", "")} -
+                          {("LS_HOST", ""), ("LS_TX_MASKED", ""), ("LS_MB", "0x26002800"), ("LS_PADLOG", ""),
+                           ("LS_NO_GUARD", ""), ("LS_WAIT_DONE_ATTR", ""),     # the rig's build
+                           # the SMPC side of ls_wait: common/tests/test_lsnet.py's WaitLeave
+                           ("LS_WAIT_LEAVE", '__attribute__((section(".text2")))')} -
                           set(re.findall(r"^#define (LS_SAVE\w*)(?:[ \t]+([^/\n]*?))?\s*(?:/\*.*)?$", text, re.M)))
         host = (HERE / "host_test.c").read_text().replace("\r\n", "\n")
         self.assertEqual(knobs(hook_src()), knobs(host))
@@ -472,7 +475,8 @@ class Source(unittest.TestCase):
 
     def test_step_writes_the_records_through_the_game(self):
         step = body(hook_src(), "static void step(void)")
-        at = [step.find(x) for x in ("ls_next();", "os_fill(", "PER_TABLE =", "PAD_STEP();", "S.run++;")]
+        at = [step.find(x) for x in ("ls_next();", "os_fill(", "PER_TABLE =", "PAD_STEP();", "run_done();")]
+        self.assertIn("S.run++;", body(hook_src(), "static void run_done(void)"))
         self.assertTrue(all(a >= 0 for a in at) and at == sorted(at), at)
         self.assertNotIn("sysres", step)
 

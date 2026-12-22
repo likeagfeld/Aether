@@ -37,6 +37,7 @@ typedef int (*load_fn)(const char *name, void *addr);
 #define LS_PADW  2
 #define LS_TX_MASKED
 #define LS_IO_INLINE
+#define LS_WAIT_LEAVE __attribute__((section(".text2")))     /* ls_wait masks the pad read out: it watches itself */
 #define LS_SENDS_SYNC               /* at a movie's end every console waits with LS_PAD_SYNC */
 #ifdef HARNESS
 #define LS_NO_GUARD                 /* no room beside the mailbox code; the rig has no Aether */

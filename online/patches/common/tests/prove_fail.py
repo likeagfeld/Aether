@@ -96,6 +96,15 @@ MUTATIONS = [
     ("lite: the mark called, not the stub", "        LS_JSR(g + 8);", "        LS_JSR(g);"),
     ("lite: no colour stop when the reset did not take", "        LS_JSR(g + 8);\n    }\n#endif",
      "        LS_HALT();\n    }\n#endif"),
+    ("wait leave: never looked", "        ls_wait_leave();\n", ""),
+    ("wait leave: asks at once", "++ls_wl.n < 60)", "++ls_wl.n < 4)"),
+    ("wait leave: over a running command", "if (!vb || p[0x62] & 1 || ", "if (!vb || "),
+    ("wait leave: every combo of ids", "ls_leave_watch(*p < 0x20 && ", "ls_leave_watch("),
+    ("wait leave: three buttons do", "!(p[2] & 0x0F));    /* a pad;", "!(p[2] & 0x0E));    /* a pad;"),
+    ("wait leave: a multitap's empty sockets stop it", "p += 2, --i && *p == 0xFF; )", "p += 2, 0; )"),
+    ("wait leave: its interrupt left", "        if (!ls_wl.theirs)\n            LS_IST = ~LS_IST_SMPC;", "        ;"),
+    ("wait leave: the game's interrupt taken", "if (!ls_wl.theirs)", "if (1)"),
+    ("wait leave: the count kept for the next wait", "    ls_wl.n = 0;\n", ""),
 ]
 
 SAVE_MUTATIONS = [
