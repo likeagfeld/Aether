@@ -428,6 +428,56 @@ static void big_card(const om_card_bufs *b)
     }
 }
 
+static void empty_card(void)
+{
+    static const lu_dir none[] = { { NULL, NULL, NULL } };
+    static const lu_sys no[] = { { NULL, NULL, NULL, NULL, NULL, NULL } };
+    card(none, no);
+    rm("aether/LIBRARY.IDX"); rm("aether/LIBCHK.BIN"); rm("aether/USEREDIT.INI");
+}
+
+static void game(const char *rel, const char *product, const char *device)
+{   /* the image rel, its folders made */
+    char p[1200];
+    char *q;
+    lu_sys s = { "", NULL, "U", NULL, "GAME", NULL };
+    s.product = product; s.device = device;
+    snprintf(p, sizeof p, "%s/%s", root, rel);
+    for (q = p + strlen(root) + 1; (q = strchr(q, '/')) != NULL; *q++ = '/') { *q = 0; mkdir(p, 0755); }
+    sysid_file(rel, &s);
+}
+
+/* 2026-12-22: discs sorted into a folder a letter in a bucket: a late start-up lists the bucket and 8 of them, no more;
+ * the round robin still reaches every one, and a start-up in time lists every row */
+static void letters(const om_card_bufs *b)
+{
+    char p[100];
+    int i, boots;
+    empty_card();
+    for (i = 0; i < 52; i++) {
+        snprintf(p, sizeof p, "Classic Online/%c/Game %d/game.iso", 'A' + i / 2, i);
+        game(p, "T-0000X", "CD-1/1");
+    }
+    CHECK_INT(boot(b), OM_OK);
+    CHECK_INT(c.lib.nfolders, 1 + 1 + 26);
+    CHECK_INT(boot(b), OM_OK);
+    CHECK_INT(om_lu_last.checked, 27);                        /* in time: every row */
+    om_lu_now = clock_frames;
+    om_lu_deadline = 0;
+    CHECK_INT(boot(b), OM_OK);
+    printf("test_libupd: 26 letter folders in a bucket: a late start-up lists %u rows\n", (unsigned)om_lu_last.checked);
+    CHECK_INT(om_lu_last.checked, 1 + 8 + 1);                 /* the bucket, 8 of its folders, one of the round robin */
+    game("Classic Online/Z/New/game.iso", "T-0000X", "CD-1/1");
+    for (boots = 1; boots <= 27; boots++) {
+        CHECK_INT(boot(b), OM_OK);
+        CHECK(om_lu_last.checked <= 1 + 8 + 1);
+        if (title_of("Classic Online/Z/New/game.iso")) break;
+    }
+    CHECK(boots <= 27);
+    om_lu_now = NULL;
+    rm("aether/LIBCHK.BIN");
+}
+
 int main(void)
 {
     om_card_bufs b = { gdb, sizeof gdb, art, sizeof art, lib, sizeof lib, &work, vrt, sizeof vrt };
@@ -668,5 +718,6 @@ int main(void)
 
     sweep(&b);
     big_card(&b);
+    letters(&b);
     return th_done("test_libupd");
 }
