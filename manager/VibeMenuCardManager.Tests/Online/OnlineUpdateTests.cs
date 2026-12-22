@@ -875,4 +875,31 @@ public class OnlineUpdateTests
         }
         finally { CardBackup.RootOverrideForTests = null; UiSettings.PathOverrideForTests = null; }
     }
+
+    // The card of 2026-12-22 as Save left it: Burning Rangers v0.4, an ONLINE.MAN written by this app (which leaves out an id
+    // its own list no longer has) and v0.5 in the feed. With an even older version beside it, only the newest is replaced.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Burning_Rangers_of_an_older_version_is_found_with_the_ONLINE_MAN_a_save_wrote(bool older)
+    {
+        using var card = new TempCard();
+        using var pc = new TempCard();
+        var s = Make(card, pc, manifest: false);
+        string online = Path.Combine(s.Card, "AetherOnlineGames");
+        OnlineDiscFixture.Make(Path.Combine(online, "Burning Rangers (Aether)"), "Burning Rangers (Aether)", 0xD3F6BC28, "BURNING RANGERS");
+        if (older) OnlineDiscFixture.Make(Path.Combine(online, "A first one"), "A first one", 0xF1B4D0BA, "BURNING RANGERS");
+        // the app's list: the discs it was built with, Burning Rangers under another id than the card's
+        Directory.Delete(Path.Combine(online, Old), true);
+        OnlineDiscFixture.Make(Path.Combine(online, "Known"), "Known", 0x77, "KNOWN");
+        string md5 = Md5(File.ReadAllBytes(Directory.GetFiles(Path.Combine(online, "Known"), "*(Track 01).bin").Single()));
+        var list = new SwitchboardManifest { Schema = 2, BuiltFrom = "abcdef1", Discs = [
+            new SwitchboardDisc("KNOWN", 0x77, "Known", "KNOWN", "lockstep", 2, 2, 1, md5),
+            new SwitchboardDisc("SBBR", 0x91E8401E, "Burning Rangers", "BURNING RANGERS", "lockstep", 2, 2, 1, new string('a', 32))] };
+        var man = OnlineManifest.Write(s.Card, manifest: list);
+        Assert.NotNull(man);
+        Assert.Contains(OnlineManifest.Records(man!)!, r => r.Track01!.Contains("/Known/"));
+        var g = s.List.Games[0] with { Disc = "SBBR", MatchId = 0x91E8401E, RetiredIds = OnlineRetired.For("SBBR", 0x91E8401E, new Dictionary<string, List<uint>>()) };
+        Assert.Equal("AetherOnlineGames/Burning Rangers (Aether)", OnlineUpdates.Check(g, s.Card).Update?.Folder);
+    }
 }
