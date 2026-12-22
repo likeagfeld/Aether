@@ -15,7 +15,7 @@ SECTIONS
     . = ALIGN(4);
     __xbp_data_end = .;
     _image_end = .;
-    .bss (NOLOAD) : { _bss_start = .; *(.bss) *(.bss.*) *(COMMON) . = ALIGN(4); }
+    .bss (NOLOAD) : { _bss_start = .; *(.bss) *(.bss.*) *(COMMON) . = ALIGN(4); _bss_end = .; }
     _end = .;
     _hook_end = .;
     .text2 0x06003000 : { _text2 = .; *(.text2) . = ALIGN(4); *(.text2.zdesc) _text2_end = .; }

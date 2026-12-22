@@ -13,7 +13,7 @@ PATCHES = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file
 GAMES = ("winter-heat", "bomberman", "die-hard", "guardian-heroes", "megamix", "death-tank", "keriotosse",
          "radiant-silvergun", "guardian-force",
          "fighting-vipers", "virtua-fighter-2", "three-dirty-dwarves",
-         "legend-of-oasis", "cho-aniki", "cotton-boomerang", "street-fighter-alpha")
+         "legend-of-oasis", "cho-aniki", "cotton-boomerang", "street-fighter-alpha", "warcraft-ii")
 AETHER = ((0x06002800, 0x06002D48), (0x060003C0, 0x06000400))
 REGIONS = (("_hook_start", "_hook_end"), ("_bss_start", "_bss_end"), ("_text2", "_text2_end"), ("_tail", "_tail_end"))
 
@@ -25,8 +25,8 @@ def ranges(game, build):
     with open(path) as f:
         sym = dict((w[2], int(w[0], 16)) for w in (l.split() for l in f) if len(w) == 3)
     out = [(s, e, sym[s], sym[e]) for s, e in REGIONS if s in sym and e in sym]
-    with open(os.path.join(PATCHES, game, "hook.c")) as f:
-        src = f.read()
+    hook_c = os.path.join(PATCHES, game, "hook.c")        # WarCraft II's hook is link.c and boot.c: no save
+    src = open(hook_c).read() if os.path.exists(hook_c) else ""
     for at, size in ((r"#define SAVE \(\(struct shared_save \*\)(0x[0-9A-Fa-f]+)\)", r"#define SAVE_MAX\s+(\w+)"),
                      (r"#define LS_SAVE_AT\s+(0x[0-9A-Fa-f]+)", r"#define LS_SAVE_MAX\s+(\w+)")):     # lssave.h
         save = re.search(at, src)

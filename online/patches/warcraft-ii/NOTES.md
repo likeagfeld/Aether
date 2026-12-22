@@ -1,8 +1,10 @@
 # WarCraft II (USA): two players online, on the retail disc
 
-Two consoles, one player each; the room's host is the master (seat 1, it hosts the map), the other console the slave.
+Two consoles, one player each; seat 1 (normally the room's host) is the master and hosts the map, the other console the slave.
 Made from the Redump image **WarCraft II - The Dark Saga (USA)** (Track 1 md5 `634edb3622c00b75f55bbcf8d377420e`)
-alone: no classic build is an input, no retail file is written. Disc SBWC2; players see "WarCraft II (Aether)".
+alone: no classic build is an input, no retail file is written. Disc SBWC2; players see "WarCraft II (Aether)". Match
+id 09B28CF7 (mkonline.py MATCH_IDS; the classic-build discs' 8548D934 and 0B92CDD7 stay in the helper's ROOM_GAME_IDS),
+Track 01 `c084a3b22e8419d7686174ab8fe97a22` with switchboard 9e2f4dcd and hook.bin 4b4690cb.
 
 WarCraft II has no local multiplayer mode (its menu is New Game / Load Game / Enter Password / Options; forcing two
 players ends in Defeat after one tick). It has a compiled-in network mode: the PC game's session layer (8 slots, one
@@ -112,6 +114,16 @@ characters, as the classic text it replaces); the halter's title row reads "WARC
 - Gates 1 and 3 on the built Track 01 against the Redump one (oldbytes with the six old boot files as references and
   libgcc/libc as runtime, as `run_all.py`): 0 bytes added, no violation; 595 old runs (65,143 B: SDK and sound driver
   code) in the retail image, 0 written; no named old-network file in the retail tree; 50 RAM sites, 0 inside a run.
+- Two-console Beetle rig (two modem kits, each with its own helper on 127.0.0.1 only and a local matchmaker; the disc
+  booted alone, the Lite launch), 2026-12-22, seven matches: the session comes up at boot, both consoles go straight
+  to Custom Scenario, the waiting one shows "Waiting for host to start...", Opponents is hidden in Custom Settings, the
+  host's Start Game with no scenario resolves one from the seed, "SYNCHRONIZING WITH OPPONENT..." at the load, both
+  play the match; the helpers' bundle digests are equal on both consoles in every report (to bundles 0-6599), no
+  desync. Every leave brought both consoles back to the room in the same seats: the guest's A+B+C+Start (the glue's
+  exchanged quit), the host's, End Scenario from the pause menu (the glue's quit: the guest closes first, the host
+  follows after 30 idle slots), the guest's console switched off in the session's menus, the host's switched off in
+  play (the guest back alone, keeping its seat). The final disc (09B28CF7): digests equal to bundles 0-2999, the
+  guest's leave back to the room.
 - Beetle (the modem kit's core, one console, no session), a probe disc whose system IP is WC2IP.BIN (so the BIOS
   loads 1.BIN and enters hook_boot, as our launcher does): hook_boot read HOOK.BIN and put 1.BIN's words in, the 2.BIN
   load stopped at 0x002D0000 (0x002D0000 still zero, the hook's first word intact after it), 2.BIN's words went in;
@@ -126,10 +138,10 @@ meta_game_loop's call (pool 0x060063CC), game_loop -> game_unit_loop (the tick) 
 
 | phase | vanilla, offline | this disc, offline (hook not armed) | in a session |
 |---|---|---|---|
-| language screen, main menu, Custom Scenario, Select Scenario | 1.00 | (menus reached at the same frames) | not measured yet |
+| language screen, main menu, Custom Scenario, Select Scenario | 1.00 | (menus reached at the same frames) | 1.00 / 1.045 (the two consoles; a lobby exchange every 2.09 fields) |
 | loads (2.BIN, maps), title picture, copyright | static screens | | |
 | logos, intro and attract movies | the movie player owns the interrupts (not measured); online the intro never runs | | |
-| play, speed option 6 (the default), 3vs3 map with three AI players, 36,000 fields | loop 1.00-1.017, tick 1.003, turn = tick | loop 1.00, tick 1.00 (6,000 fields) | not measured yet |
+| play, speed option 6 (the default), 3vs3 map with three AI players, 36,000 fields | loop 1.00-1.017, tick 1.003, turn = tick | loop 1.00, tick 1.00 (6,000 fields) | loop 1.008 / 1.012 (~600 fields, both consoles; the game's own 1v1 at speed 6) |
 | play, speed option 0..6 | tick 6.0 / 5.0 / 4.0 / 3.008 / 2.003 / 2.003 / 1.003 | | |
 | victory, defeat, stats | not measured yet | | |
 
@@ -143,10 +155,20 @@ meta_game_loop's call (pool 0x060063CC), game_loop -> game_unit_loop (the tick) 
 - **Delay:** the room's (6); none fixed. Not measured on a line.
 - **GAMES.DB / cover:** product code T-5023H (the retail IP's, kept).
 
+- **Latency gate:** not measured. Where the frames go (from the code, not a measurement): menus, the cursor and the
+  selection box are the game's own local UI (no hook in their path but the port's device rewrite in the same field);
+  an order goes into the game's own network turn (the port sets packet speed index 4), the glue exchanges at most
+  every 2 fields, and an exchange's pair comes back 8 exchanges later (link.c LIB_Q, which has to cover the wire's
+  delay of 6 runs plus a margin: a smaller queue would make every exchange wait). So an order shows about 16 fields
+  later than offline, plus the game's own turn; each part still to be measured, stock against a session at two
+  delays.
+
 ## Open
 
-- The two-console emulator run of this disc (session, setup, a match, desync digests, every leave from both seats),
-  the session rate and latency rows above, the Lite launches, and real hardware.
+- The latency gate above; the Rematch prompt on the rig (needs a finished match; LikeAGFeld's rematch host tests
+  pass); the launches from Aether with In Game Reset on and off (the rig has no Aether menu; the leave is lsnet's
+  `ls_sysres`, as every hook's); victory/defeat and stats rates; real hardware.
+- The room's host on seat 2 (after a rejoin) waits for seat 1 to pick the map: the master is seat 1, as before.
 
 ## Credits
 

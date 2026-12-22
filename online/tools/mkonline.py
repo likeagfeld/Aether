@@ -179,7 +179,7 @@ GAMES = {
 # The lockstep discs' published match ids (games.json, sbhelper.py ROOM_GAME_IDS): mkdisc.py's default is a CRC over the
 # game's files, hooks included, so a hook rebuild would move the id. Change one only when the lockstep wire changes.
 MATCH_IDS = {"SBBOMB": "5BF4342C", "SBGH": "DADF336C", "SBMEGA": "7F0954BB", "SBDHL": "A18DD9A0",
-             "SBTANK": "0D4305F8", "SBWH4": "7CF192AF", "SBKER4": "E788512B", "SBWC2": "8548D934",
+             "SBTANK": "0D4305F8", "SBWH4": "7CF192AF", "SBKER4": "E788512B", "SBWC2": "09B28CF7",
              "SBGAREG": "68829BD4", "SBGFORCE": "58FBEE40", "SBDDP": "C3526ED5", "SBFV": "F9E61558",
              "SBVF2": "5ADBBDFC", "SBRSG": "2F485194", "SBFPS": "80D7C191", "SBTDD3": "F90BDF8B",
              "SBOASIS": "6CF78591", "SBCHO": "B859CF10", "SBCOTTON": "69DDBB6B", "SBSFA": "771969F1",
@@ -250,7 +250,7 @@ RETIRED_IDS = {"SBBATS": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3": "9CD2
                "SBRSG v0.10": "D9B290D9", "SBFPS v0.8": "427EBFAF", "SBTDD3 v0.8": "9CC23CB8",
                "SBOASIS v0.9": "E4225CD8", "SBCHO v0.7": "11659EE9", "SBCOTTON v0.7": "1CD04323",
                "SBSFA v0.7": "E074E35A", "SBBLAST v0.1": "3444CE4A", "SBBR v0.4": "D3F6BC28",
-               "SBKER4 v0.11": "CBA4B7E8", "SBTDD3 v0.9": "A9F6DEF5"}
+               "SBKER4 v0.11": "CBA4B7E8", "SBTDD3 v0.9": "A9F6DEF5", "SBWC2 v0.7": "8548D934"}
 
 # A disc's next wire, pinned before games.json and the feed carry it: mkonline builds the disc with this id. At its
 # release (mkmanifest, mkaether) MATCH_IDS takes it and the id it replaces stays listed in the helper as a retired one,
