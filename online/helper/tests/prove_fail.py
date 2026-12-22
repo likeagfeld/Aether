@@ -846,7 +846,7 @@ MUTATIONS = [
      '0xF1B4D0BA: "BURNING RANGERS",\n'),
     (PY, "ls: analog: v0.4's disc at 2 bytes", "ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x2269DA27: 4}",
      "ROOM_ID_PAD = {0x9CD26307: 4, 0x2269DA27: 4}"),
-    (PY, "ls: analog: v0.4's disc not listed", '\n                 0xD3F6BC28: "BURNING RANGERS",', ","),
+    (PY, "ls: analog: v0.4's disc not listed", '\n                 0xD3F6BC28: "BURNING RANGERS",', ""),
     (PY, "ls: analog: the own boot chain's disc at 2 bytes",
      "ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x2269DA27: 4}", "ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4}"),
     (PY, "remake gate: a released menu's room row grows", "                              r.requests.get(h, SEAT_NONE)]) + _pack_str(",
