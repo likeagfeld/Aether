@@ -325,7 +325,7 @@
    "disc": "SBBR",
    "title": "BURNING RANGERS",
    "display_name": "Burning Rangers (Aether)",
-   "match_id": "2269DA27",
+   "match_id": "FAEFA57E",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
@@ -350,13 +350,13 @@
     ]
    },
    "target": {
-    "track01_md5": "60667d69881562536b302f8d62cb34be",
+    "track01_md5": "db4617140bc4ac6b8cc888de998d2497",
     "bps": "patches/SBBR.bps",
-    "bps_sha256": "f53825e4c7b94284f3338fd3e1608e43e80ed4bd3ce165e5077c04036f9919bc"
+    "bps_sha256": "43b8b35ae757e8dcad0a1fe4a7f9e2c19d425db626b0a08b5fe1093c830a46cd"
    },
    "hardware": "untested",
-   "version": "v0.5",
-   "changes": "Rebuilt on Aether's own boot chain."
+   "version": "v0.6",
+   "changes": "Rebuilt on Aether's own boot chain, with v0.5's fixes: P2 can work a console and a door switch alone, no intro movie before the title in a session, the desync in Mission 4's last round, and online play keeps its own save."
   },
   {
    "disc": "SBCHO",

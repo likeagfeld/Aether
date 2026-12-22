@@ -184,7 +184,7 @@ MATCH_IDS = {"SBBOMB": "3C247F6C", "SBGH": "DADF336C", "SBMEGA": "7F0954BB", "SB
              "SBGAREG": "68829BD4", "SBGFORCE": "58FBEE40", "SBDDP": "C3526ED5", "SBFV": "F9E61558",
              "SBVF2": "5ADBBDFC", "SBRSG": "2F485194", "SBFPS": "80D7C191", "SBTDD3": "F90BDF8B",
              "SBOASIS": "6CF78591", "SBCHO": "B859CF10", "SBCOTTON": "69DDBB6B", "SBSFA": "771969F1",
-             "SBBLAST": "C77094DA", "SBBR": "2269DA27"}
+             "SBBLAST": "C77094DA", "SBBR": "FAEFA57E"}
 
 # The title players see on the Saturn and in the helper's lists, which the helper also matches the game on
 # (sbhelper.py ROOM_GAMES): the plain retail title, at most 24 characters (TITLE_MAX); mkdisc.py --title.
@@ -251,6 +251,7 @@ RETIRED_IDS = {"SBBATS": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3": "9CD2
                "SBRSG v0.10": "D9B290D9", "SBFPS v0.8": "427EBFAF", "SBTDD3 v0.8": "9CC23CB8",
                "SBOASIS v0.9": "E4225CD8", "SBCHO v0.7": "11659EE9", "SBCOTTON v0.7": "1CD04323",
                "SBSFA v0.7": "E074E35A", "SBBLAST v0.1": "3444CE4A", "SBBR v0.4": "D3F6BC28", "SBBR v0.5": "91E8401E",
+               "SBBR v0.5 own boot": "2269DA27",
                "SBKER4 v0.11": "CBA4B7E8", "SBTDD3 v0.9": "A9F6DEF5",
                "SBBOMB v0.17": "5BF4342C", "SBWC2 v0.7": "8548D934"}
 

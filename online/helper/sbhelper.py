@@ -490,11 +490,13 @@ ROOM_GAME_IDS = {0x20EB4DDD: "SATURN BOMBERMAN", 0xE7558C56: "GUARDIAN HEROES", 
                  # the retail disc, its own network mode on LikeAGFeld's glue (no classic build, no retail file written)
                  0x09B28CF7: "WARCRAFT II",
                  # the retail disc, its library neither patched nor loaded
-                 0x3C247F6C: "SATURN BOMBERMAN"}
+                 0x3C247F6C: "SATURN BOMBERMAN",
+                 # v0.6: v0.5's fixes (91E8401E) on our own boot chain (2269DA27)
+                 0xFAEFA57E: "BURNING RANGERS"}
 # a disc whose pads are wider than its title's row (the same title, a later wire): by match id. Burning Rangers' analog
-# discs (the button word, then the 3D pad's stick): 9CD26307 (v0.3), D3F6BC28 (v0.4), 91E8401E (v0.5) and 2269DA27 (our own
-# boot chain); F1B4D0BA, the disc before them, keeps its row's 2 bytes
-ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x91E8401E: 4, 0x2269DA27: 4}
+# discs (the button word, then the 3D pad's stick): 9CD26307 (v0.3), D3F6BC28 (v0.4), 91E8401E (v0.5), 2269DA27 (our own
+# boot chain) and FAEFA57E (v0.6); F1B4D0BA, the disc before them, keeps its row's 2 bytes
+ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x91E8401E: 4, 0x2269DA27: 4, 0xFAEFA57E: 4}
 # titles a relay disc also carries (the classic builds'): these games are known by their match id alone
 ROOM_ID_ONLY = ("DIE HARD ARCADE", "WINTER HEAT", "KERIOTOSSE", "WARCRAFT II", "THREE DIRTY DWARVES")
 REQ_WAIT_S = 30.0           # a seat request the host has not answered is withdrawn and the guest told
