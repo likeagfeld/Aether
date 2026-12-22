@@ -20,6 +20,7 @@
 #define DISP_ON_ST 0x060043C4           /* mov.b r11,@r2 in the display-on 0x060043A8: DISP_ON = 1 */
 #define BACK_LIT   0x06004420           /* ... and its next call's literal, the back screen's colour 0x06022880 */
 #define BACK_COL   ((void (*)(unsigned long, unsigned long))0x06022880)
+#define TVSTAT     0x25F80004           /* VDP2: bit 3 is up in the vblank */
 #define MAILBOX    ((volatile unsigned long *)0x06003FF8)   /* [0] session seed, [1] START seed 4C53 <seats> 02 */
 #define MONITOR    0x06016398           /* 1ST's unused match monitor, to 0x06016E80: the hook's bss */
 #define MONITOR_END 0x06016E80
@@ -30,6 +31,7 @@
 #define LS_KEEPALIVE
 #define LS_DROP_RESETS
 #define LS_READ2                        /* ls_vbl.h's; the vblank-in reads the FIFO itself (ls_vbl_core) */
+#define LS_PARTS                        /* until the desync is explained on hardware: the RNG and the clock apart */
 #ifdef HARNESS
 volatile unsigned char mb[0x160] __attribute__((aligned(4)));   /* rig/lsharness.py's mailbox, in the monitor's bss */
 #define LS_MB    ((unsigned long)mb | 0x20000000)
@@ -43,6 +45,8 @@ static volatile unsigned char in_step;  /* the step is running: the vblank-in le
 /* bss is in the match monitor (hook.ld), zeroed by hook_boot. */
 static struct {
     unsigned long seed;
+    unsigned long due;                  /* display-ons that found a frame due (check part 2) */
+    unsigned long due_vbl;              /* ... of them in the vblank: each was a run too many before (part 3) */
     fps_u16 absent;
     fps_u16 row[FPS_SEATS];
     unsigned char ports[4];
@@ -51,11 +55,14 @@ static struct {
 
 static unsigned long ls_hash(void)
 {
-    unsigned long v = L(RAND) ^ L(FRAMES);
+    return ls_fold(L(RAND));
+}
 
-    v ^= v >> 16;
-    v ^= v >> 8;
-    return v ^ v >> 6;
+/* 1: the frame counter. 2: the display-ons that found a frame due, the same on every console. 3, a hint: how many fell
+   in the vblank, by each console's CD time. */
+static unsigned long ls_part(int p)
+{
+    return p == 1 ? L(FRAMES) : p == 2 ? G.due : G.due_vbl;
 }
 
 /* The vblank-in, before the game's: every field the FIFO is read and, while the game loads, a keepalive goes. */
@@ -75,6 +82,11 @@ void ls_vbl_core(void)
    in the vblank (each console's CD time says where it falls) then stepped the pads once with no frame. */
 void hook_disp_on(unsigned long at, unsigned long colour)
 {
+    if (*(volatile unsigned char *)FRAME_DUE) {
+        G.due++;
+        if (W16(TVSTAT) & 8)
+            G.due_vbl++;
+    }
     *(volatile unsigned char *)FRAME_DUE = 0;
     *(volatile unsigned char *)DISP_ON = 1;
     BACK_COL(at, colour);

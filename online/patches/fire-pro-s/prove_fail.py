@@ -44,6 +44,8 @@ SOURCE_MUTATIONS = [
     ("disp_on_clears_first", "    *(volatile unsigned char *)FRAME_DUE = 0;\n", ""),
     ("disp_on_clears_first", "    *(volatile unsigned char *)FRAME_DUE = 0;\n    *(volatile unsigned char *)DISP_ON = 1;\n",
      "    *(volatile unsigned char *)DISP_ON = 1;\n    *(volatile unsigned char *)FRAME_DUE = 0;\n"),
+    ("parts_apart", "    return ls_fold(L(RAND));\n", "    return ls_fold(L(RAND) ^ L(FRAMES));\n"),
+    ("parts_apart", "p == 1 ? L(FRAMES) : p == 2 ? G.due : G.due_vbl", "p == 1 ? G.due_vbl : p == 2 ? G.due : L(FRAMES)"),
     ("disp_on_hooked", "        L(BACK_LIT) = (unsigned long)hook_disp_on;\n", ""),
     ("disp_on_hooked", "        W16(DISP_ON_ST) = 0x0009;\n", ""),
     ("bup_online", "        L(BUP_DEVICE) = BUP_NONE;\n", ""),
