@@ -72,6 +72,12 @@ library is never loaded:
     byte in the high byte).
 - The wait for a missing bundle happens in the vblank-out pad read, before the field is counted, with every
   interrupt masked: the console's game is frozen, interrupt work included, so a stall costs no game time.
+  That field's read is taken into the run's pad before the wait, so the wait's packet (the run's first, the one the
+  helper keeps) carries it. Until 2026-12-21 it went up without it, and a press read in that field reached the wire
+  with the run after: one run (a field) late. Measured in Beetle (#15 plan C; harness.py `wpress:2:left`, a press read
+  in the field whose pad read then waits): before, 0 of 10 waited runs carried it (it went with the next run each
+  time); after, 10 of 10 (and 3 of 3 in the harness test). A press made and released while the console is frozen
+  is never read: nothing reads the pads in a masked wait.
 - Without a seed at 0x002F8FFC (the switchboard's lockstep START leaves `4C53 <seats> 01` there) the hook passes
   the stock per-get through and plays exactly as the stock disc. It clears the seed when it takes it.
 - If the call drops while it waits (the carrier low on two reads in a row; one low read is taken for a glitch), it

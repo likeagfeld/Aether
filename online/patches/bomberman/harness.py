@@ -6,7 +6,7 @@ place of the UART. Seat 1 is this console (Beetle pad 1, scripted); the other se
   RIG=<kit> $RIG/.venv/bin/python harness.py STOCK.cue OUT [--seats 10] [--delay 4] [--prog "..."] [--absent 3,4]
 
 --prog: words run in order: p:BTN (seat 1 presses, + for chords), w:N (fields), s:NAME (screenshot), m:MODE (every bot:
-idle, select, play, start: Start now and then, abcs: holds A+B+C+START), m:MODE@SEAT, run:N (fields until the hook's run reaches N), skip (Start through the movie), until:ADDR:HEX (fields until those bytes read HEX), peek:ADDR:N, add:ADDR:N (to a 16-bit word). The default program
+idle, select, play, start: Start now and then, abcs: holds A+B+C+START), m:MODE@SEAT, run:N (fields until the hook's run reaches N), skip (Start through the movie), until:ADDR:HEX (fields until those bytes read HEX), peek:ADDR:N, add:ADDR:N (to a 16-bit word), wpress:J:BTN (nothing sent from now: BTN goes down J fields later and is held 20 fields; the summary's "wpress" says, per word, whether the run whose pad read then waited sent BTN). The default program
 plays from the title to a Wide-stage battle and prints a JSON summary line last. --record/--replay: write the bundles
 sent, or play recorded ones as a watcher; --stall-wait/--stall-every: freeze the console in the round's stream wait
 while its drive reads on (a faster drive); --snap: dump work RAM high while waiting for those runs' bundles.
@@ -51,6 +51,7 @@ TICKS = 0x06006038
 COUNT, TYPES = 0x0600606E, 0x06006062
 DIRS = (0x80, 0x20, 0x40, 0x10)     # R D L U in the game's high byte
 PAD_B, PAD_C, PAD_A, START_BIT = 0x01, 0x02, 0x04, 0x08
+BTN_BITS = dict(right=0x80, down=0x20, left=0x40, up=0x10, start=START_BIT, a=PAD_A, c=PAD_C, b=PAD_B)
 
 # The intro movie skipped, then from the title (the hook's title waits for START) through GAME MODE and BATTLE GAME to a Wide-stage battle.
 PROG = ("skip w:300 s:title p:start w:200 p:a w:200 p:down w:30 p:a w:700 s:stadium p:a w:150 p:a w:120 p:right w:30 s:players peek:060C1235:1 p:a w:60 p:a w:60 "
@@ -123,6 +124,8 @@ class Harness:
         self.checks = {}                # run: the 6-bit check the helper took
         self.pending, self.next_rp, self.stuck, self.sent_one = [], 0, 0, False
         self.locals, self.local_play, self.bot_at = {}, None, []
+        self.stalled = []               # (field, run) of every STALL packet
+        self.wpress = []                # wpress: per word, the waited run's pad carried the button
 
     def u32(self, a):
         return int.from_bytes(self.s.peek(a, 4), "big")
@@ -168,6 +171,8 @@ class Harness:
                     self.hash_split += (self.first.pop(r) & 0x3F) != (info & 0x3F)
             for k in [k for k in self.first if k < r - 64]:
                 del self.first[k]
+            if info & sb.LS_STALL:
+                self.stalled.append((self.fields, r))
             if info & sb.LS_STALL and ready and self.ready:
                 self.ready_stalls += 1
                 self.ready_bad += pad != sb.LS_SYNC[1]
@@ -366,6 +371,16 @@ def main():
             ad, n = v.split(":")
             w = int.from_bytes(h.s.peek(int(ad, 16), 2), "big") + int(n)
             h.s.poke(int(ad, 16), (w & 0xFFFF).to_bytes(2, "big"))
+        elif k == "wpress":             # a press read in the field whose pad read waits (LS_EARLY_WAIT)
+            j, btn = v.split(":")
+            h.withhold, x = 10 ** 6, h.fields
+            h.wait(int(j))
+            h.wait(20, {0: [btn]})
+            h.withhold = 0
+            h.wait(30)
+            r = next((r for f, r in h.stalled if f > x), None)
+            pad = h.locals.get(r + h.delay) if r is not None else None
+            h.wpress.append(None if pad is None else bool(pad & BTN_BITS[btn]))
         elif k == "peek":
             ad, n = v.split(":")
             print(ad, h.s.peek(int(ad, 16), int(n)).hex(), flush=True)
@@ -380,7 +395,7 @@ def main():
               bundles=h.feed.have, digest=h.feed.digest.hexdigest()[:16], up_bad=h.feed.parser.bad,
               ready_stalls=h.ready_stalls, ready_bad=h.ready_bad, hashes=h.hashes, hash_split=h.hash_split,
               v3=h.feed.v3, every=h.feed.every, spare=h.feed.spare(), rtt=h.feed.rtt, packets=h.feed.packets,
-              leaving=h.feed.leaving, hooked=h.u32(GETPER_LIT) == h.getper)
+              leaving=h.feed.leaving, hooked=h.u32(GETPER_LIT) == h.getper, wpress=h.wpress)
     print(json.dumps(st), flush=True)
 
 

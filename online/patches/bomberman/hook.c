@@ -339,19 +339,19 @@ int hook_getper(per_rec **r, unsigned char **p)
         TICKS--;                            /* counted when we return */
     }
     VBIN = TICKS + G.vbin_off;
+    b = *r && (*r)[0].size ? (unsigned char)~((*r)[0].data >> 8) : 0;     /* no read this field: the game */
+    G.now = (b & 0xF0) == 0xF0 ? b & 0x3F : b;                           /* still gets every pad */
+    G.local |= G.now;
+    if ((G.local & 0xF0) == 0xF0)
+        G.local &= 0x3F;
     if (!ls_have() && !G.movie) {           /* before this field is counted: a stall costs no game time */
         unsigned long sr = ls_mask_irq();
-        S.local = G.ready ? LS_PAD_SYNC : G.local;     /* this run's pad, before its step */
+        S.local = G.ready ? LS_PAD_SYNC : G.local;     /* this run's pad with this field's read, as its step has it */
         ls_wait();                          /* only masked: the game, interrupt work included, is frozen */
         ls_unmask_irq(sr);
     }
     ls_keepalive();                         /* alive while it loads */
-    b = *r && (*r)[0].size ? (unsigned char)~((*r)[0].data >> 8) : 0;     /* no read this field: the game */
-    G.now = (b & 0xF0) == 0xF0 ? b & 0x3F : b;                           /* still gets every pad */
     ls_leave_watch((b & LS_LEAVE) == LS_LEAVE);
-    G.local |= G.now;
-    if ((G.local & 0xF0) == 0xF0)
-        G.local &= 0x3F;
     *r = G.recs;
     *p = G.ports;
     return ret;
