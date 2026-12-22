@@ -265,9 +265,7 @@ class OnlineSwitch(unittest.TestCase):
         for name in self.LOCKSTEP:
             got = mkonline.patch_args(name)
             self.assertFalse(any("{lib}" in g or "LOADER.BIN" in g for g in got), (name, got))
-            if name != "SBWC2":
-                self.assertEqual(got, ["--loader", mkonline.LOADER], name)
-        self.assertEqual(mkonline.patch_args("SBWC2"), ["--rc2", str(mkonline.WC2_RC2)])
+            self.assertEqual(got, ["--loader", mkonline.LOADER], name)
 
     def test_relay_discs_keep_their_own(self):
         for name in ("SBVON", "SBPB3", "SBDAY"):

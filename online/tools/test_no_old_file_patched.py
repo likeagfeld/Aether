@@ -26,7 +26,7 @@ import mkonline  # noqa: E402
 from test_no_added_old_bytes import OLD_NAMES  # noqa: E402
 import oldnet  # noqa: E402
 
-ALLOWED = oldnet.EXCEPTIONS             # the one list (relay discs named, WarCraft II, Saturn Bomberman pending)
+ALLOWED = oldnet.EXCEPTIONS             # the one list (relay discs named, Saturn Bomberman pending)
 GAME_OF = {g.patch[0].split("/")[0]: d for d, g in mkonline.GAMES.items() if g.patch}
 
 
