@@ -510,6 +510,7 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
     case OM_LA_INVITE: {                                   /* b: the player's peer idx; what the helper did, said */
         int rc = sbc_room_do(SB_RO_INVITE, (uint8_t)a.b, 0);
         if (rc >= 0) emit(u, OM_LE_INVITED, (uint8_t)(rc == 1), 0);
+        if (rc >= 0 && g->left != OM_GLUE_LEFT_DUE) g->left = 0;   /* (from no room: the helper makes ours for it) */
         break;
     }
     case OM_LA_ASKJOIN: {                                  /* B6: the player's room, by its host (else its member) */
@@ -575,7 +576,9 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
     case OM_LA_UNWAIT: sbc_room_wait(false); break;
     default: return;
     }
-    if (in > 0 && g->left == OM_GLUE_LEFT_DUE) { g->left = 1; g->left_at = frame; }
+    if (in > 0) g->left = 0;                               /* the helper took it: our LEAVE is behind it there (answered
+                                                            * before, or made by its join / create), so the room it has
+                                                            * us in is ours and its LOAD is not a left room's */
     if (!in && (!g->rhandle || g->left == OM_GLUE_LEFT_DUE)) emit(u, OM_LE_LEFT, 0, 0);   /* not in the room onui showed: the lobby (a room
                                                             * we do hold: the read below shows it again) */
     if (sbc_error > 0 && (sbc_error < SB_E_NO_ANSWER || !in)) {   /* the helper refused it: said, and the room read

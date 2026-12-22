@@ -1926,6 +1926,58 @@ static void join_unanswered(void)
     CHECK_INT(u.sess.in_room, 1); CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.dl, OM_DL_NONE);
 }
 
+/* Out of a room (the LEAVE answered) and into it again within the 10 s a left room's LOAD is ignored, the ROOM answer
+ * that would show us in it lost, and its game starts. RED before: the LOAD was dropped until the 10 s were up. The
+ * helper's answer to the JOIN ends the wait: it has had our LEAVE by then (Rudger, #15 2026-12-22) */
+static int rejoin_load_frames(int kind)
+{
+    int k;
+    uint32_t f0;
+    in_rudgers_room();
+    press_leave();
+    CHECK_INT(leaves(), 1); CHECK_INT(s_in_room, 0);
+    frames(30);
+    CHECK_INT(u.sess.in_room, 0); CHECK_INT(g.left, 1);
+    if (kind == OM_LA_JOIN) press_join(5, "RUDGER");
+    else {
+        if (kind == OM_LA_ASKJOIN) { s_invited = 1; s_rooms_gen++; frames(120); om_onui_press(&u, OM_PK_B); frames(1); }   /* the room listed (its invite: declined) */
+        u.act.kind = (uint8_t)kind;
+        u.act.a = 0; u.act.b = kind == OM_LA_ANSWER ? 1 : 3;
+        if (kind == OM_LA_CREATE || kind == OM_LA_ANSWER) u.sess.in_room = 1;   /* onui: in at once */
+        frames(1);
+    }
+    s_in_room = 1; s_room_gen++;                                   /* in it there; the ROOM that says so is lost, */
+    s_drop_room = 1;
+    s_phase = SB_PH_LOADING; s_load = s_load_sticky = 1;           /* and the room starts */
+    f0 = g_frames;
+    for (k = 0; k < 3600 && !g.load.game; k++) frames(1);
+    CHECK_INT(g.load.game, 0x12345678u); CHECK_INT(u.sess.in_room, 1);
+    s_load = s_load_sticky = 0; s_phase = SB_PH_IDLE;
+    return (int)(g_frames - f0);
+}
+static void rejoin_within_window(void)
+{
+    static const uint8_t kinds[5] = { OM_LA_ASKJOIN, OM_LA_JOIN, OM_LA_CREATE, OM_LA_ANSWER, OM_LA_INVITE };
+    int i, k;
+    for (i = 0; i < 5; i++) {                                      /* (an INVITE from no room: the helper makes ours) */
+        k = rejoin_load_frames(kinds[i]);
+        printf("DBG rejoin within 10 s (request %d), the ROOM answer lost: loaded %d frames after the LOAD stood\n", kinds[i], k);
+        CHECK(k < 300);                                            /* RED: Ask to join 541, the invite 721 (the 10 s out); now 181 */
+    }
+    /* a refused JOIN ends nothing: the left room's LOAD is still ignored for its 10 s */
+    in_rudgers_room();
+    press_leave();
+    frames(30);
+    s_refuse = SB_E_PRIVATE;
+    press_join(5, "RUDGER");
+    s_refuse = 0;
+    CHECK_INT(g.left, 1);
+    s_load = s_load_sticky = 1;
+    frames(300);
+    CHECK_INT(g.load.game, 0); CHECK_INT(u.sess.in_room, 0);
+    s_load = s_load_sticky = 0;
+}
+
 /* what the fixes add to the line: nothing on an ordinary connect, room visit and answered Leave */
 static void ordinary_traffic(void)
 {
@@ -2266,6 +2318,7 @@ int main(void)
     left_then_lost_create();
     left_then_join_answered();
     join_unanswered();
+    rejoin_within_window();
     ordinary_traffic();
     load_without_room();
     leaver_and_lost_room();
