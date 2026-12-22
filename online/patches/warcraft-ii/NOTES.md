@@ -38,8 +38,9 @@ WC2_CUE="Redump.cue" WC2_DISC="OUT/AetherOnlineGames/WarCraft II (Aether)/WarCra
   `hook_boot` takes the mailbox, zeroes low RAM, reads HOOK.BIN to 0x002D0100 (`cdboot.h`), checks its CRC, puts
   1.BIN's words in RAM and enters 1.BIN; a bad read, CRC or retail word goes to `*0x0600026C` (Aether's guard, else
   the BIOS). The boot IP (sectors 0-15): the retail header with area JTUBKAEL and a jump to our loader.
-  hook_boot zeroes all of low RAM (0x00200000-0x00300000) while it runs on the stack the AIP was entered with: in
-  Beetle that stack is in high RAM (the IP's stack fields are 0, the BIOS default); unverified on hardware.
+  hook_boot zeroes all of low RAM (0x00200000-0x00300000) while it runs on the stack the AIP was entered with: it boots
+  in Beetle, so that stack is not in low RAM there (the IP's stack fields are 0, the BIOS default); not read, and
+  unverified on hardware.
 - **2.BIN.** 1.BIN's own loader (0x0604B124) reads 2.BIN (1 MB) to 0x00200000 in 0x8000-byte chunks while the
   remaining count `*0x060D3188` (set by its fopen) is not 0. `wc2_bin2_open` (the fopen's pool 0x0604B27C, sole loader
   0x0604B19E) caps that count at 0xD0000, so the load ends at 0x002D0000 (2.BIN is zero from +0xB0720), below the
