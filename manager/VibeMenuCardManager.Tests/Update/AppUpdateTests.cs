@@ -281,4 +281,37 @@ public class AppUpdateTests
         WaitFor(Path.Combine(t.Dir, "restarted.txt"));
         Assert.NotNull(AppUpdate.TakeFailure(Path.Combine(t.Dir, "failed.txt")));
     }
+
+    // The Mac and Linux updater: a second rename that fails half way leaves a partial folder in the app's place. It is taken
+    // away before the old version goes back there, but never when the old version is not where it was put.
+    [SkippableTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_sh_updater_puts_the_old_version_back_over_a_partial_new_one(bool oldThere)
+    {
+        string sh = OperatingSystem.IsWindows() ? @"C:\Program Files\Git\bin\sh.exe" : "/bin/sh";
+        Skip.IfNot(File.Exists(sh), "no sh here");
+        using var t = new TempCard();
+        static string U(string p) => p.Replace('\\', '/');
+        string app = App(t.Dir, "0.1"), staged = Path.Combine(t.Dir, "VibeMenuCardManager.update"), bin = Path.Combine(t.Dir, "bin");
+        Directory.Move(App(Path.Combine(t.Dir, "s"), "0.2"), staged);
+        Directory.CreateDirectory(bin);
+        // the rename of the new version: a folder with half of it, then a failure
+        File.WriteAllText(Path.Combine(bin, "mv"), "#!/bin/sh\ncase \"$1\" in *.update) mkdir \"$2\"; echo half >\"$2/half.txt\"; " +
+                          (oldThere ? "" : "rm -rf \"$2.old\"; ") + "exit 1;; esac\nexec /bin/mv \"$@\"\n");
+        string script = Path.Combine(t.Dir, "update.sh"), exe = Path.Combine(app, "run");
+        File.WriteAllText(exe, "#!/bin/sh\n");
+        AppUpdate.WriteScript(script, AppUpdate.Script(false, 99999999, U(app), U(staged), U(exe), U(Path.Combine(t.Dir, "update.log")), U(Path.Combine(t.Dir, "failed.txt"))), windows: false);
+        var start = new System.Diagnostics.ProcessStartInfo(sh) { UseShellExecute = false, CreateNoWindow = true };
+        foreach (string a in new[] { "-c", "chmod +x \"$1/mv\"; PATH=\"$(cd \"$1\" && pwd):$PATH\" sh \"$2\"", "sh", U(bin), U(script) }) start.ArgumentList.Add(a);
+        using (var p = System.Diagnostics.Process.Start(start)!) { Assert.True(p.WaitForExit(60000)); Assert.Equal(1, p.ExitCode); }
+        if (oldThere)
+        {
+            Assert.Equal("0.1", File.ReadAllText(Path.Combine(app, "version.txt")));
+            Assert.False(File.Exists(Path.Combine(app, "half.txt")));
+            Assert.False(Directory.Exists(Path.Combine(app, Path.GetFileName(app) + ".old")));
+            Assert.False(Directory.Exists(app + ".old"));
+        }
+        else Assert.True(File.Exists(Path.Combine(app, "half.txt")), "the app's folder was deleted with no old version to put back");
+    }
 }

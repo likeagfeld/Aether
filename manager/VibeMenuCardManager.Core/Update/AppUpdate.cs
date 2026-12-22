@@ -346,7 +346,11 @@ public static class AppUpdate
               rm -rf "$old" || return 1
               mv "$app" "$old" || return 1
               mv "$new" "$app" && return 0
-              mv "$old" "$app" || exe="$old${exe#"$app"}"
+              # a partial new one is taken away first, only with the old version there to put back
+              if [ -d "$old" ] && [ -n "$app" ] && [ "$old" = "$app.old" ]; then
+                rm -rf "$app"
+                mv "$old" "$app" || exe="$old${exe#"$app"}"
+              fi
               return 1
             }
             if swap 2>>"$log"; then echo "updated $app" >>"$log"
