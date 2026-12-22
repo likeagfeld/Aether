@@ -31,7 +31,7 @@
 #define LS_KEEPALIVE
 #define LS_DROP_RESETS
 #define LS_READ2                        /* ls_vbl.h's; the vblank-in reads the FIFO itself (ls_vbl_core) */
-#define LS_PARTS_AT                     /* until the desync is explained on hardware: the RNG and the clock apart */
+#define LS_PARTS_AT                     /* the first check that differs says which part split: RNG, clock, late frames */
 #ifdef HARNESS
 volatile unsigned char mb[0x160] __attribute__((aligned(4)));   /* rig/lsharness.py's mailbox, in the monitor's bss */
 #define LS_MB    ((unsigned long)mb | 0x20000000)

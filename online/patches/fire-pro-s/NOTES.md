@@ -72,7 +72,7 @@ Pure logic in `fps_logic.h`, tested on the host.
   frame() then leaves it set. A display-on landing in the vblank then took one step with no frame: a run more than the
   other console, by each console's CD time. The hook clears it before the display goes on. Two consoles on the rig,
   up to 90 ms of random extra seek time on one: 2 of 3 seeds split at run 5 before, 0 of 3 since.
-- **Check in parts** (`LS_PARTS`, to come out once the desync is explained on hardware): `state` the rand word, `fpf` the
+- **Check in parts** (`LS_PARTS_AT`): `state` the rand word, `fpf` the
   frame counter, `fields` the display-ons that found a frame due, and the hint `cd` how many of those fell in the
   vblank (it may differ: each console's CD time; each was a run too many before the display-on hook). Rig, one word
   changed on one console at run 120: the rand word showed as `state` alone, the counter as `fpf` alone.
