@@ -344,6 +344,7 @@ NEAR_MUTATIONS = (  # (test_br case, the index of mkbr.NEAR's word, None: back t
     [("Table.test_a_vertex_near_the_camera_is_clamped_not_dropped", i, None) for i in range(14)] +
     [("Retail.test_the_near_clamp_depths", i, 0) for i in (0, 5, 7, 12)])
 SOURCE_MUTATIONS += [
+    ("Save.test_the_switchboard_stages_the_online_save", "#define SAVE_FROM     0x060FE000", "#define SAVE_FROM     0x060FD000"),
     ("test_the_frame_waits_tail_runs_before_the_step", "  mov.b r0,@(35,gbr)\\n", ""),
     ("test_the_frame_waits_tail_runs_before_the_step", "            step();\n        if (S.armed) {\n",
      "            ;\n        if (S.armed) {\n"),
@@ -398,6 +399,14 @@ IGR_MUTATIONS = [   # (test_br_igr.Igr case, old text in br_igr.h, new text)
     ("test_the_parts_go_back_in_order_whatever_their_sizes", "            *home++ = pt[k].p[i];",
      "            *home++ = pt[0].p[i];"),
     ("test_no_copy_kept_puts_nothing_back", "    unsigned int i, k, s = 0;", "    unsigned int i, k, s = BR_IGR_SEAL;"),
+]
+SAVE_MUTATIONS = [   # (test_br.Save case, "mkonline": old text in tools/mkonline.py, new | "mkbr": attribute, value)
+    ("test_the_switchboard_stages_the_online_save", "mkonline", '"BRANGERS_ON:060FE000:740"', '"B_RANGERS__:060FE000:740"'),
+    ("test_the_switchboard_stages_the_online_save", "mkonline", '"BRANGERS_ON:060FE000:740"', '"BRANGERS_ON:060FD000:740"'),
+    ("test_the_switchboard_stages_the_online_save", "mkonline", '"BRANGERS_ON:060FE000:740"', '"BRANGERS_ON:060FE000:76C"'),
+    ("test_the_online_save_has_its_own_name", "mkbr", "SAVE_NAME", b"B_RANGERS__"),
+    ("test_the_online_save_has_its_own_name", "mkbr", "SAVE_NAME", b""),
+    ("test_the_online_save_has_its_own_name", "mkbr", "SAVE_NAME_AT", 0x060560EE),
 ]
 
 
@@ -490,9 +499,24 @@ def main():
         if r.wasSuccessful():
             survived.append((name, old, new))
     ti.SRC = None
+    mk = (HERE.parent.parent / "tools" / "mkonline.py").read_text().replace("\r\n", "\n")
+    for name, kind, old, new in SAVE_MUTATIONS:
+        if kind == "mkonline":
+            assert mk.count(old) == 1, (name, old)
+            t.MKONLINE_SRC = mk.replace(old, new)
+        else:
+            keep = getattr(t.mkbr, old)
+            setattr(t.mkbr, old, new)
+        r = unittest.TextTestRunner(stream=null, verbosity=0).run(loader.loadTestsFromName("test_br.Save." + name))
+        if kind == "mkonline":
+            t.MKONLINE_SRC = None
+        else:
+            setattr(t.mkbr, old, keep)
+        if r.wasSuccessful():
+            survived.append((name, old, new))
     survived += logic_survivors()
     n = (len(PAD_MUTATIONS) + len(SOURCE_MUTATIONS) + len(NO_TILT_MUTATIONS) + len(LD_MUTATIONS) + len(LOGIC_MUTANTS) +
-         len(LSNET_MUTATIONS) + len(IGR_MUTATIONS) + len(NEAR_MUTATIONS))
+         len(LSNET_MUTATIONS) + len(IGR_MUTATIONS) + len(NEAR_MUTATIONS) + len(SAVE_MUTATIONS))
     print("%d mutations, %d survived" % (n, len(survived)))
     for s in survived:
         print("  survived:", s)

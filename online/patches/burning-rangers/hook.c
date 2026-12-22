@@ -1401,8 +1401,8 @@ static void test_scene(void)
 #endif
 
 /* ---- the session's save (patches/common/lssave.h; NOTES.md, The host's save) ----
-   The switchboard leaves the host's B_RANGERS__ at SAVE_FROM (mkdisc --save B_RANGERS__:060FE000:76C, as Blast
-   Chamber's); the game's entry clears 0x060DC000-0x060FFFFF after hook_boot, so hook_boot stages it in the top of
+   The switchboard leaves the host's BRANGERS_ON (the disc's own save: mkbr.py renames 0.BIN's B_RANGERS__) at
+   SAVE_FROM (mkdisc --save BRANGERS_ON:060FE000:740, as Blast Chamber's); the game's entry clears 0x060DC000-0x060FFFFF after hook_boot, so hook_boot stages it in the top of
    the map's polygon pool (rebuilt only in play) and the first BUP init (the boot's check, before the title) moves it
    to its home, 0x060F8800-0x060F8F6B (zero and unwritten from the clear through every phase measured). In a session
    every console's BUP calls see one internal device with that save alone, and a write also goes to the host's own
@@ -1413,7 +1413,7 @@ static void test_scene(void)
 #define SAVE_STAGE    0x060CF000
 typedef long (*bup4)(long, long, long, long);
 #define LS_SAVE_AT   0x060F8800
-#define LS_SAVE_MAX  0x740                          /* the game's one file, B_RANGERS__ (0x060079CA: 0x740 bytes) */
+#define LS_SAVE_MAX  0x740                          /* the game's one file (0x060079CA: 0x740 bytes) */
 #define LS_SAVE_ON() (S.seats && LS_SAVE->magic == LS_SAVE_MAGIC)
 #define LS_SAVE_REAL(op, a, b, c, d) ((bup4)((unsigned long *)BIOS_BUP_TBL)[op])(a, b, c, d)
 #include "lssave.h"

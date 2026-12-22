@@ -1210,6 +1210,25 @@ to one was found within this run. Gate open: the tests are source checks + mutat
 - Campaign B: the host's image (SAV1 + BupDir + the 1,856 bytes the game itself wrote in run k00's backup RAM) on seat
   0 (own 1) and seat 1 (own 0): at run 140 both consoles' save buffer 0x060EE230 equals the save's data (1,856 of
   1,856 bytes); LS_SAVE at 0x060F8800 holds SAV1, len 1,856; the pair equal (above).
+- **Its own online save (v0.5, Rudger's finding on #15).** The disc used the retail file name, so a session read
+  the host's B_RANGERS__ and wrote it back. mkbr.py now renames 0.BIN's one BUP name (0x060560EC, `B_RANGERS__` ->
+  `BRANGERS_ON`, onlinesave.rename; its 4 literals 0x0600782C/0x06007920/0x06007A48/0x06007C74 are all in 0.BIN's save
+  routines; 0 in the 15 unpacked overlays and every other file of the disc) in every hook build, and the switchboard
+  stages the host's BRANGERS_ON (`--save BRANGERS_ON:060FE000:740`). A session never reads or writes B_RANGERS__; the
+  host's save at results goes to its BRANGERS_ON, a seat's backup RAM is never written; a host with no BRANGERS_ON
+  starts a fresh save (first game Mission 1, above). The disc keeps its own save offline too. Tests: test_br Save,
+  Retail (the hook build's 0.BIN differs from retail only in those 11 bytes); prove_fail SAVE_MUTATIONS.
+  Rig (emulator tier, kitpc core, seat pair rl0/rl1, 3,652 runs: Mission 1, its end and results' save, MODE SELECT,
+  VS MODE, the arena, a test hit, A+B+C+Start): the host (own 1) and seat (own 0) given BRANGERS_ON images and backup
+  RAM holding a retail B_RANGERS__ and a BRANGERS_ON each. Host: BRANGERS_ON rewritten by the game's save (data md5
+  3b03d41a -> ec095a5b), its B_RANGERS__ unchanged (ee08ee29); seat: backup RAM byte for byte as before (md5
+  ba0bcc72). Logic hashes equal at 3,535 of 3,535 runs.
+- **The release layout's pair (Rudger's request on 6c4f4f1).** The rig build rl is the HARNESS hook with the
+  release's POOL_CAP 0x060CFBE8 and .hbss 0x060CFC00-0x060CFED7 (igr_h, S at 0x060CFD98, as the release hook.sym), the
+  rig's mailbox moved to 0x06001400-0x0600157F (zero in all 155 dumps of 29 earlier rig runs; LS_MB from the hook's
+  own `_ls_rig_mb`); the home's other addresses move with the rig's code as in every HARNESS build. Run rl0/rl1
+  (above): 0 of 3,535 runs differ; pool thunks 321,524 / 335,398 entries tried, 0 dropped; the highest entry end tried
+  0x060CE080 (seat 0) / 0x060CDFA8 (seat 1), 7 KB under the cap; pads_checked 3,650, up_bad 0, naks 0 on both.
 
 ### Leaves and the three launches (single runs, seat 0)
 
@@ -2479,7 +2498,8 @@ silent LS_SILENT_LOG_S (3 s) mid-game:
   up: `our Saturn (seat N) silent 60.0 s at run R (hung: its hook sends no keepalive and it is not waiting); the game
   ends for every seat` (host) / `we leave the game` (seat). ROOM_HUNG_S gives Burning Rangers 60 s: its longest silence
   mid-game in the rig is a mission load, 576 fields (9.6 s), over Missions 1-4, the ending and the credits (run c7a,
-  61 scene changes). Every other game with no keepalive is never given up on, as before.
+  61 scene changes). Every other game with no keepalive is never given up on, as before. **Not in v0.5:** this
+  helper rule (commit d8dbc9a) waits for a hardware measurement of the longest silence (Rudger, #15).
 - How to read it: last packet `a step` and silence = the console stopped between two steps (a hang in the game or
   the hook, or a load that never ends). Last packet `a wait's STALL` and silence = it stopped inside a wait, where it
   sends every ~0.5 s: its line up is dead (the DreamPi's modem or serial path) or it hung inside the wait. `X B sent it

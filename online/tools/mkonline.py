@@ -156,7 +156,7 @@ GAMES = {
     # rides past 0.BIN in its file and in BRIP.BIN's tail
     "SBBR": Game(DISPLAY_NAMES["SBBR"], "Burning Rangers (USA), Redump",
                  "5342ca09437538bcbabf224df5a856d4", ("burning-rangers/mkbr.py", "br", ["--lib", "{lib}"]),
-                 SB + ["--mailbox", "06003FFC", "--save", "B_RANGERS__:060FE000:740"], None),
+                 SB + ["--mailbox", "06003FFC", "--save", "BRANGERS_ON:060FE000:740"], None),
     # from the Redump image, with LikeAGFeld's classic build RC2 of it as a build-side input (--rc2)
     "SBWC2": Game(DISPLAY_NAMES["SBWC2"], "WarCraft II - The Dark Saga (USA), Redump",
                   "634edb3622c00b75f55bbcf8d377420e", ("warcraft-ii/mkwc2.py", "wc2", ["--rc2", "{rc2}"]),

@@ -48,6 +48,8 @@ GAME_DIR, INFO_DIR, IP_NAME = "BR", "BRINFO", "BRIP.BIN"
 GAME_ID = 0x00425201
 TITLE = "BURNING RANGERS"
 CDDA_NAME = "CAUTION.DA"
+SAVE_NAME, RETAIL_SAVE = b"BRANGERS_ON", b"B_RANGERS__"    # mkonline.py --save BRANGERS_ON:060FE000:740
+SAVE_NAME_AT = 0x060560EC         # the one name string (4 literals, all in 0.BIN's save routines; none in the overlays)
 
 # Bo Bayles' co-op patch (32bits.substack.com/p/burning-rangers-co-op-mod): (address, stock, new). hook.c's bo[] holds
 # the same words (test_br checks they agree).
@@ -255,6 +257,10 @@ def main():
         nxt[0] += max(1, -(-nbytes // USER))
         return lba
 
+    sys.path.insert(0, str(HERE.parent / "common"))
+    import onlinesave
+    blob = bytearray(blob)
+    onlinesave.rename(blob, SAVE_NAME_AT - GAME_BASE, RETAIL_SAVE, SAVE_NAME)    # the online disc's own save
     game_new = bytes(blob) + body
     glba = alloc(len(game_new))
     content[glba] = game_new

@@ -37,6 +37,7 @@ def hook_src():
 
 
 LD_SRC = None                       # prove_fail.py: a mutated hook.ld
+MKONLINE_SRC = None                 # prove_fail.py: a mutated tools/mkonline.py
 LSNET_SRC = None                    # prove_fail.py: a mutated common/lsnet.h
 
 
@@ -943,6 +944,26 @@ class Source(unittest.TestCase):
         self.assertIn("hold_attract();", w)
 
 
+class Save(unittest.TestCase):
+    """The online disc's own save (notes/design.md, Online saves): 0.BIN's one BUP name, the switchboard's --save."""
+
+    def test_the_online_save_has_its_own_name(self):
+        self.assertEqual(mkbr.RETAIL_SAVE, b"B_RANGERS__")
+        self.assertNotEqual(mkbr.SAVE_NAME, mkbr.RETAIL_SAVE)
+        self.assertTrue(0 < len(mkbr.SAVE_NAME) <= len(mkbr.RETAIL_SAVE))
+        self.assertEqual(mkbr.SAVE_NAME_AT, 0x060560EC)     # the one name: 4 literals, all in 0.BIN's save routines
+
+    def test_the_switchboard_stages_the_online_save(self):
+        mk = MKONLINE_SRC if MKONLINE_SRC is not None else \
+            (HERE.parent.parent / "tools" / "mkonline.py").read_text().replace("\r\n", "\n")
+        entry = re.search(r'"SBBR": Game\(.*?\n    \S', mk, re.S).group(0)
+        save = re.search(r'"--save", "(\w+):([0-9A-F]+):([0-9A-F]+)"', entry)
+        self.assertEqual(save.group(1).encode(), mkbr.SAVE_NAME)
+        s = hook_src()
+        self.assertEqual(int(save.group(2), 16), int(re.search(r"#define SAVE_FROM\s+(0x\w+)", s).group(1), 16))
+        self.assertEqual(int(save.group(3), 16), int(re.search(r"#define LS_SAVE_MAX\s+(0x\w+)", s).group(1), 16))
+
+
 @unittest.skipUnless(CUE, "BR_CUE not set")
 class Retail(unittest.TestCase):
     @classmethod
@@ -954,6 +975,27 @@ class Retail(unittest.TestCase):
 
     def test_game_file_is_retail(self):
         self.assertEqual(hashlib.md5(self.blob).hexdigest(), mkbr.GAME_MD5)
+
+    def online(self):
+        """0.BIN as a hook build has it: retail but for its save name."""
+        o = mkbr.SAVE_NAME_AT - mkbr.GAME_BASE
+        return self.blob[:o] + mkbr.SAVE_NAME.ljust(len(mkbr.RETAIL_SAVE), b"\0") + self.blob[o + len(mkbr.RETAIL_SAVE):]
+
+    def test_the_retail_save_name_is_there_once(self):
+        o = mkbr.SAVE_NAME_AT - mkbr.GAME_BASE
+        self.assertEqual(self.blob[o:o + 12], mkbr.RETAIL_SAVE + b"\0")
+        self.assertEqual(self.blob.count(mkbr.RETAIL_SAVE), 1)
+        self.assertEqual(self.blob.count(struct.pack(">I", mkbr.SAVE_NAME_AT)), 4)
+
+    def test_a_hook_build_names_only_the_online_save(self):
+        with tempfile.TemporaryDirectory() as d:
+            subprocess.run([sys.executable, str(HERE / "mkbr.py"), CUE, d, "--plain", "--name", "T"], check=True,
+                           stdout=subprocess.DEVNULL)
+            got = game_file(Path(d) / "T.cue")[:len(self.blob)]
+        self.assertEqual(got.count(mkbr.RETAIL_SAVE), 0)
+        o = mkbr.SAVE_NAME_AT - mkbr.GAME_BASE
+        self.assertEqual(got[o:o + 12], mkbr.SAVE_NAME.ljust(12, b"\0"))
+        self.assertEqual({i for i in range(len(got)) if got[i] != self.blob[i]} - set(range(o, o + 11)), set())
 
     def test_every_stock_word_matches_retail(self):
         bo_new = {a: int(w, 16) for a, _, w in table("bo")}
@@ -1122,7 +1164,7 @@ class Retail(unittest.TestCase):
             ip = b"".join(t1.user(n) for n in range(4))
         sym = mkbr.symbols(HERE / "build" / "hook.sym")
         body = (HERE / "build" / "hook.bin").read_bytes()[sym["_hook_end"] - mkbr.BOOT_BASE:]
-        self.assertEqual(got, self.blob + body)
+        self.assertEqual(got, self.online() + body)
         self.assertEqual(struct.unpack(">I", ip[mkbr.IP_JSR_LIT:mkbr.IP_JSR_LIT + 4])[0],
                          mkbr.symbols(HERE / "build" / "hook.sym")["_hook_boot"])
 
@@ -1137,7 +1179,7 @@ class Retail(unittest.TestCase):
             pvd = t1.user(16)
             root = struct.unpack("<I", pvd[158:162])[0], struct.unpack("<I", pvd[166:170])[0]
             gd = find(t1, *root, mkbr.GAME_DIR)
-            self.assertEqual(t1.extent(*find(t1, gd[2], gd[3], mkbr.GAME_FILE)[2:4])[:len(self.blob)], self.blob)
+            self.assertEqual(t1.extent(*find(t1, gd[2], gd[3], mkbr.GAME_FILE)[2:4])[:len(self.blob)], self.online())
             cdda = find(t1, *root, mkbr.CDDA_NAME)
             self.assertEqual(cdda[2], len(t1.data) // 2352 + 150)  # still the CD-DA track's start
             brip = find(t1, *root, mkbr.IP_NAME)
