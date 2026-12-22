@@ -1840,7 +1840,7 @@ class Links:
     def _add_candidate(self, addr, lan_target=0):
         now = self.clock()
         for p in self.active():
-            if p.addr == addr:
+            if p.addr == addr or (p.ext_ip == addr[0] and p.ext_port == addr[1]):    # as _lobby_cand
                 self._resolve(p)
                 return
         self.cands.append(Candidate(addr, now, lan_target))

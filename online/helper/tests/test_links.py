@@ -1589,6 +1589,29 @@ class PortRewrite(Security):
         self.run_hairpin(net)
         self.assertTrue(self.linked_to(b, c) and self.linked_to(c, b))
 
+    def test_finding_a_player_linked_on_a_rewritten_port_ends_at_once(self):
+        a, b, net = self.hairpin_pair(rewrite=(0,))
+        p = b.peers[a.hid]
+        lines = self.logged(lambda: b.start_find(None, sb.ROLE_DIRECT, a.ext))
+        self.assertEqual((b.find, b.cands, b.flags & sb.F_RESULTS), (None, [], sb.F_FIND_KNOWN), lines)
+        self.assertTrue(any(m.startswith("FIND reached ALICE") and "already linked" in m for m in lines), lines)
+        self.assertEqual(list(b.peers.values()), [p])
+
+    def test_a_linked_players_false_address_ends_a_find_and_no_more(self):
+        a, b, net = self.hairpin_pair(rewrite=(0,))
+        p, sent = b.peers[a.hid], []
+        token, addr = p.token, p.addr
+        p.ext_ip, p.ext_port = self.IP, 40001                              # a lie: it is another player's address
+        b._sendto = lambda data, to: sent.append(to)
+        b.start_find(None, sb.ROLE_DIRECT, (self.IP, 40001))
+        self.assertEqual((b.find, b.flags & sb.F_RESULTS), (None, sb.F_FIND_KNOWN))
+        self.assertEqual((sent, list(b.peers.values()), p.token, p.addr), ([], [p], token, addr))
+        b.start_find(None, sb.ROLE_DIRECT, (self.IP, 40002))               # any other address is looked for
+        self.assertEqual([c.addr for c in b.cands], [(self.IP, 40002)])
+        p.state = "gone"                                                   # its claim ends with its link
+        b.start_find(None, sb.ROLE_DIRECT, (self.IP, 40001))
+        self.assertEqual([c.addr for c in b.cands], [(self.IP, 40001)])
+
     def test_a_household_link_logs_its_path(self):
         got = []
         lines = self.logged(lambda: got.extend(self.hairpin_pair(rewrite=(0,))))
