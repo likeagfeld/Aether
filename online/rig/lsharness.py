@@ -427,11 +427,28 @@ BC_MENU = ((100, 0, 0x0800), (220, 0, 0x0800), (340, 0, 0x0400), (380, 1, 0x0400
 BC_GO = 900
 
 
+BC_AT = {}                      # start: a Start has gone down in a boot movie; title: the first run after that movie
+
+
+def bc_seen(run, bundle):
+    """Each bundle, in order: Blast Chamber's lockstep starts at the first boot movie, a Start there skips to the title,
+    and every console leaves the movie at the first bundle with SYNC in every seat."""
+    pads = [int.from_bytes(bundle[i:i + 2], "big") for i in range(0, len(bundle), 2)]
+    if "title" not in BC_AT:
+        if any(p & 0x0800 and p < 0xFFFE for p in pads):
+            BC_AT["start"] = run
+        elif "start" in BC_AT and all(p == 0xFFFF for p in pads):
+            BC_AT["title"] = run + 1
+
+
 def bc_bits(run, seat):
-    """Blast Chamber, every seat by run (2-byte pad) from the title (lockstep starts there): seat 1 takes the title and
-    the main menu's PLAY, every seat joins the player select, seat 1 starts; from BC_GO each player walks the chamber and
+    """Blast Chamber, every seat by run (2-byte pad): seat 1 skips the boot movies; then, by run from the title, seat 1
+    takes the title and the main menu's PLAY, every seat joins the player select, seat 1 starts; from BC_GO each player walks the chamber and
     presses A now and then; every 600 runs all let go for 80 and press A once (the score screens). Never Start in a
     match (a pause)."""
+    if "title" not in BC_AT:
+        return 0x0800 if not seat and 60 <= run < 64 else 0
+    run -= BC_AT["title"]
     if run < BC_GO:
         return next((v for at, who, v in BC_MENU if who == seat and at <= run < at + 4), 0)
     if run % 600 >= 520:                # every seat lets go together now and then: the score screens wait for it
@@ -622,7 +639,12 @@ BC_LOGIC = ((0x06004000, 0x060FF000), (0x00200000, 0x00300000))
 BC_NOISE = ((0x0600C5C8, 0x0600C5F0), (0x0600C7DC, 0x0600C9F4), (0x060576A4, 0x060576A8), (0x0605A930, 0x0605A940),
             (0x0606AAB0, 0x0606AAB8), (0x06044590, 0x060445A0), (0x060576B0, 0x060576D0), (0x0605A818, 0x0605A81C),
             (0x0606A79C, 0x0606A7A0), (0x0606A7CC, 0x0606A7D0), (0x0606AECC, 0x0606AFBC), (0x0606B7F4, 0x0606B7FC),
-            (0x0021AEA0, 0x0021AEA2), (0x0021DB38, 0x0021DB3C))
+            (0x0021AEA0, 0x0021AEA2), (0x0021DB38, 0x0021DB3C),
+            # the movie program's own (its only literals: 0x06034654-0x06035860; the decoder's table 0x06004330), as a
+            # boot movie skipped at a different frame of each console's leaves them
+            (0x06004330, 0x06004370), (0x06054E9C, 0x06054EA0), (0x0605851C, 0x06058524), (0x0605A1D8, 0x0605A1DC),
+            (0x0605B578, 0x0605B5A0), (0x06062D84, 0x06062D8C), (0x06063344, 0x06063348), (0x06064998, 0x0606499C),
+            (0x0606A050, 0x0606A054), (0x0606A060, 0x0606A064), (0x0606A70C, 0x0606A710), (0x0606B7CC, 0x0606B7D0))
 # Burning Rangers: 0.BIN, its data and the work RAM above it (not the hook's home), low RAM. BR_NOISE: see its NOTES.md.
 BR_LOGIC = ((0x06004000, 0x060D0000), (0x060D3800, 0x06100000), (0x00200000, 0x00300000))
 BR_NOISE = (   # its NOTES.md, Desync audit: each range's writer and why no step reads it
@@ -1000,6 +1022,8 @@ class Harness:
                 self.bot_next += 1
         for f in self.relay.emit():
             self.feed.add(f, self.relay.bundles[f])
+            if self.game == "bc":
+                bc_seen(f, self.relay.bundles[f])
             if BR_TRACE and BR_TRACE[0] <= f < BR_TRACE[1]:     # --br-trace LO:HI: each bundle in that window
                 print("bundle %d %s" % (f, self.relay.bundles[f]), flush=True)
         if self.jitter and self.rng.random() < self.jitter:

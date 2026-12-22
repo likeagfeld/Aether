@@ -65,6 +65,8 @@ class Console(L.Harness):
         n = int(round((a.line or 0) / 1000.0 / sb.LS_FIELD_S))
         self.half, self.half_up = n // 2, n - n // 2
         self.up_q, self.down_q, self.rtts, self.rtt_seen = collections.deque(), collections.deque(), [], 0
+        self.lose, self.lost = [int(r) for s, r in (p.split(":") for p in a.lose or []) if int(s) == seat], []
+        self.ends, self.sync_at = [], []
         self.hold = a.hold
         self.hold_from = a.hold_from
 
@@ -84,6 +86,9 @@ class Console(L.Harness):
             out = b""
             while self.down_q and self.down_q[0][0] <= self.fields:
                 out += self.down_q.popleft()[1]
+        if out and self.lose and self.state()["run"] >= self.lose[0]:
+            self.lost.append((self.lose.pop(0), len(out)))
+            return
         if not self.fifo:
             return super().send(out)
         self.down_bytes += len(out)
@@ -125,6 +130,7 @@ class Console(L.Harness):
                 pad = self.pad_at(frame - self.feed.delay)
             else:
                 self.syncs = getattr(self, "syncs", 0) + 1
+                self.sync_at.append(frame)
             self.relay.put(self.as_seat, frame, pad)
             self.out_msgs.append(("pad", frame, pad))
         for frame, h in self.feed.hashes:
@@ -140,6 +146,10 @@ class Console(L.Harness):
                               round(f.ask * 1000) if f.ask is not None else None, f.need, round(f.fps, 1)])
         for f in self.relay.emit():
             self.feed.add(f, self.relay.bundles[f])
+            if self.relay.bundles[f] == sync.to_bytes(self.width, "big") * self.seats:
+                self.ends.append(f)
+            if self.game == "bc":
+                L.bc_seen(f, self.relay.bundles[f])
         if self.jitter and self.rng.random() < self.jitter:
             return st
         self.send(self.feed.out())
@@ -299,8 +309,8 @@ def run_console(a, seat, pipe, q):
             h.out_msgs.append(("stop", 0, 0))
             end = h.fields + h.latency
             stuck = h.armed and h.fields - at > a.stuck
-        if end is None and getattr(h, "peer_stop", False):
-            end = h.fields
+        if getattr(h, "peer_stop", False) and (end is None or end > h.fields):
+            end = h.fields              # also when this one was done too, at a later field
         if end is not None and h.fields >= end:
             break
         btn = None
@@ -315,6 +325,7 @@ def run_console(a, seat, pipe, q):
              waits=h.feed.waits, dropped=h.dropped, drop_runs=sorted(set(h.drop_runs))[:40], naks=h.feed.naks, syncs=getattr(h, "syncs", 0), seats=h.state()["seats"], split=h.split,
              held=len(h.logic_of), pads=h.relay.next, bundles=h.feed.have, marks=marks)
     r["up_bytes"] = h.up_bytes
+    r.update(ends=h.ends[:20], sync_from=[f for f in h.sync_at if f - 1 not in h.sync_at][:20], lost=h.lost)
     if hasattr(h.s.core, "cd_seeks"):
         r["cd_seeks"] = h.s.core.cd_seeks()
     both = sorted(set(h.hashlog) & set(h.peer_hash))
@@ -372,6 +383,7 @@ def main():
                     "16 are lost (off: a 127-byte ring that never loses one)")
     ap.add_argument("--line", type=float, help="MS: each console's modem line, that round trip in whole fields; every wait "
                     "the helper timed goes to OUT/seatK/rtt.json (field, run, ms, held ms, ask ms, need in runs, runs/s)")
+    ap.add_argument("--lose", action="append", help="SEAT:RUN: what that console is next sent from RUN on is lost on the way")
     ap.add_argument("--skew", help="SEAT:N: that console's boot presses start N fields later")
     ap.add_argument("--window", type=int)
     ap.add_argument("--rare", action="store_true")
