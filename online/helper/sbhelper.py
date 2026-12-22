@@ -264,6 +264,7 @@ GONE_LEAVE_S = 120.0        # the Saturn has not been back on the helper call fo
 PRESENT_S = 4.0             # a Saturn in control mode that sends nothing for this long is not in the switchboard
 BYE_LINGER_S = 5.0          # after the Saturn's BYE its hang-up, not our close, ends a DreamPi's session
 STOP_STUCK_S = 2.0          # a SIGTERM's step still going after this long is broken into (Server.stop_soon)
+STOP_CLOSE_S = 6.0          # ... and the close after it may take this long (a slow deregister); the updater kills at 10
 LOADING_DROP_S = 3.0        # silent this long after LOADING: it is booting the disc, and a real modem's line is gone
 KEEP_BYTES_WIN_S = 0.1      # --debug-keep-line-bytes: bytes this close to a line's first share its log line
 KEEP_BYTES_LINE = 64        # bytes shown in hex per line
@@ -13175,8 +13176,9 @@ def main(argv=None):
     except (KeyboardInterrupt, SystemExit):
         pass
     finally:
-        if hasattr(signal, "setitimer"):
-            signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)   # a second one is normal (systemd's to the group, the service's
+        if hasattr(signal, "setitimer"):                # terminate()): it must not arm the alarm again in the close
+            signal.setitimer(signal.ITIMER_REAL, STOP_CLOSE_S)
         srv.close()
     return 0
 

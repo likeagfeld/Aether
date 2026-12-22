@@ -416,7 +416,7 @@ sut, how, flag = sys.argv[1:4]
 spec = importlib.util.spec_from_file_location("sbhelper", sut)
 sb = sys.modules["sbhelper"] = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sb)
-step, serve = sb.Server.step, sb.Server.serve_forever
+step, serve, shutdown = sb.Server.step, sb.Server.serve_forever, sb.Links.shutdown
 
 
 class Thing:
@@ -453,7 +453,18 @@ def served(self):
     serve(self)
 
 
-sb.Server.step, sb.Server.serve_forever = stepped, served
+def shut(self):
+    if how == "slow":                   # as a slow matchmaker's deregister
+        print("CLOSING", flush=True)
+        end = time.monotonic() + 3
+        while time.monotonic() < end:
+            time.sleep(0.05)
+    while how == "stuck":
+        time.sleep(0.05)
+    shutdown(self)
+
+
+sb.Server.step, sb.Server.serve_forever, sb.Links.shutdown = stepped, served, shut
 sys.exit(sb.main(sys.argv[4:]))
 """
 
@@ -480,7 +491,10 @@ class Stop(E2E):
     def go(self, h):
         """The next step sends the signal."""
         open(self.flag, "w").close()
-        socket.create_connection(("127.0.0.1", h.port), timeout=3).close()      # wakes its select
+        try:
+            socket.create_connection(("127.0.0.1", h.port), timeout=3).close()  # wakes its select
+        except OSError:                 # a step of its own took the flag first and it has stopped listening
+            self.assertFalse(os.path.exists(self.flag))
 
     def gone(self, h, secs=5):
         t0 = time.monotonic()
@@ -534,6 +548,35 @@ class Stop(E2E):
         time.sleep(0.5)
         h.p.send_signal(signal.SIGTERM)
         self.assertLess(self.gone(h), 4)
+
+    def test_a_second_sigterm_during_a_slow_shutdown_does_not_cut_it_short(self):
+        """systemctl stop signals the group and aether_service.py calls terminate() too: two are normal."""
+        h = self.helper("slow")
+        self.up(h)
+        time.sleep(0.5)
+        h.p.send_signal(signal.SIGTERM)
+        end = time.monotonic() + 10
+        while "CLOSING" not in h.log():
+            self.assertLess(time.monotonic(), end, h.log())
+            time.sleep(0.02)
+        time.sleep(0.3)
+        h.p.send_signal(signal.SIGTERM)
+        self.gone(h, 15)                                    # rc 0 and "links closed"
+        self.assertIn("SIGTERM: stopping", h.log())
+
+    def test_a_shutdown_that_never_ends_is_cut_at_about_6_s_before_the_updaters_kill(self):
+        h = self.helper("stuck")
+        self.up(h)
+        time.sleep(0.5)
+        h.p.send_signal(signal.SIGTERM)
+        t0 = time.monotonic()
+        try:
+            rc = h.p.wait(9.5)                              # the updater kills at 10
+        except subprocess.TimeoutExpired:
+            self.fail(h._stuck(signal.SIGTERM))
+        self.assertEqual(rc, 0, h.log())
+        self.assertGreaterEqual(time.monotonic() - t0, sb.STOP_CLOSE_S - 0.5)
+        self.assertNotIn("links closed", h.log())
 
     def test_sigint_still_stops_it(self):
         h = self.helper("none")
