@@ -152,12 +152,13 @@ class Session(test_rooms.Rooms):
         self.net.deliver, self.net_deliver = lossy, deliver
         return ls
 
-    def turn(self, run):
+    def turn(self, run, half=sb.LS_TURN_HALF):
+        """The hook's LS_TURN at a run: who competes, and that these consoles step 30 times a second."""
         v = 0
         for first, mask in self.turns:
             if run >= first:
                 v = mask
-        return v
+        return v | half
 
     def mash(self, seat, run):
         """What seat's player holds when its console is at `run`: A in bursts, a direction now and then."""
@@ -205,6 +206,14 @@ class Session(test_rooms.Rooms):
                         pkt = b"".join(x for x in parts if not self.up_lose(i, x))
                     self.up[i].put(now, pkt)
                 c.sent = []
+
+    def once(self, frames, after):
+        """One press: the frame after the stretch, or (a delay longer than the limit: its own pad frames were still
+        ahead) the tap's own three frames, within the delay of it."""
+        self.assertTrue(frames and frames == list(range(frames[0], frames[-1] + 1)) and len(frames) <= 3, frames)
+        self.assertLess(after, frames[0])
+        self.assertLessEqual(frames[0], after + 1 + (self.relay.delay_now() if len(frames) > 1 else 0))
+        return frames[-1]
 
     def same(self, least, who=None):
         """Every console played the same row at every run both have reached; returns those rows, per seat."""
@@ -352,8 +361,7 @@ class Faults(Session):
         first = self.spans()[0]
         self.assertEqual(self.events[1][5], "a waiting player's START")
         self.assertLess(first[2], 560 + (20 if lat else 0))
-        starts = [f for f in range(400, 900) if rows[f][1] & START]
-        self.assertEqual(starts, [first[2] + 1])                        # one frame, the first after the stretch
+        self.once([f for f in range(400, 900) if rows[f][1] & START], first[2])
         self.assertEqual(len(self.spans()), 2)                          # and the skier plays alone again after it
 
     def test_a_waiting_players_start_on_a_slow_line_whose_pad_frames_the_stretch_has_passed(self):
@@ -465,9 +473,9 @@ class Menu(Session):
         self.assertLess(x0, 200 + 40)
         self.assertEqual(self.events[1][5], "another pad in the menu")
         self.assertLess(y0, 560)
-        self.assertEqual(x1, y0 + 2)                                    # one frame as ever between them: the tap's
-        self.assertEqual([f for f in range(x0, x1) if rows[f][1]], [y0 + 1])
-        self.assertEqual(rows[y0 + 1][1], self.DOWN)
+        last = self.once([f for f in range(x0, x1) if rows[f][1]], y0)
+        self.assertEqual(x1, last + 1)                                  # frames as ever between them: the tap's
+        self.assertEqual(rows[last][1], self.DOWN)
         for seat, x, y in spans:
             for f in range(x, y + 1):
                 self.assertEqual(rows[f], [self.mash(0, f), 0] if seat == 0 else [0, self.mash(1, f)], "frame %d" % f)
@@ -491,8 +499,7 @@ class Menu(Session):
         self.play(40)
         rows = self.same(1050)
         (_, x0, y0), (_, x1, y1) = self.spans()
-        self.assertEqual([f for f in range(400, 900) if rows[f][1] & START], [y0 + 1])
-        self.assertEqual(x1, y0 + 2)
+        self.assertEqual(x1, self.once([f for f in range(400, 900) if rows[f][1] & START], y0) + 1)
 
 
     def test_a_seat_sends_a_button_for_a_pad_frame_the_host_has_passed_twice(self):
@@ -514,6 +521,39 @@ class Menu(Session):
 class MenuSlowLine(Menu):
     """The same on lines slow enough that a trailing console's pad frames are behind the host's when they arrive."""
     LAT = 0.13
+
+
+class Rate(Session):
+    """The hook says the step rate with the turn (LS_TURN_HALF): the delay is that time in runs at the new rate from
+    the report on, not two measured seconds later, and in a stretch too."""
+    HALF = sb.LS_TURN_HALF
+    turns = ((300, 1 | HALF), (700, 3 | HALF), (1000, 0))
+
+    def turn(self, run):
+        return super().turn(run, 0)     # a 60 runs/s screen, says the hook, until run 300 and from 1000
+
+    def test_the_delay_is_counted_at_the_rate_the_hook_says_from_its_report_and_the_skier_plays_alone(self):
+        self.start(2)
+        a = self.ls[0].ls
+        self.play(9.5)
+        self.assertEqual((a.feed.rate, a._step_rate()), (60.0, 60.0))   # as the hook says, whatever a second measured
+        before = self.relay.delay_now()
+        self.play(1.5)                                                  # run 300 is a second ago
+        self.assertEqual(self.relay.loc["src"], 0)                      # LS_TURN_HALF is no player's bit
+        self.assertEqual(a._step_rate(), 30.0)
+        self.assertLessEqual(self.relay.delay_now(), (before + 1) // 2)     # in the stretch: for the frames after it
+        self.play(28)
+        rows = self.same(1050)
+        (_, x, y), = self.spans()
+        self.assertIn(y, (699, 700))
+        c = self.cons[0]
+        self.assertLess(max(c.times[f + 1] - c.times[f] for f in range(x + 5, y - 1)), 2.5 * FRAME)
+        for f in range(x, y + 1):
+            self.assertEqual(rows[f], [self.mash(0, f), 0])
+        d = self.relay.delay_now()
+        for f in range(720 + 2 * d, 990):                               # the heat of two: both pads, the new delay late
+            for seat in (0, 1):
+                self.assertIn(rows[f][seat], [self.mash(seat, f - k) for k in range(1, d + 3)], "frame %d" % f)
 
 
 class Hook(unittest.TestCase):
@@ -641,6 +681,19 @@ class Feed(unittest.TestCase):
         f = sb.LsFeed(0, 4, 6, clock, 2)
         f.feed(sb.ls_up(0, 0, width=2, lead=sb.LS_LEAD_NONE))
         return f, clock
+
+    def test_a_turn_report_says_the_step_rate_and_a_measured_second_does_not_move_it(self):
+        f, clock = self.feed()
+        f.turns = True
+        f.feed(sb.ls_up(2, 0, info=sb.LS_VALID | sb.LS_TURN_HALF | 1, width=2, lead=sb.LS_LEAD_NONE))
+        self.assertEqual((f.rate, f.turn), (30.0, (2, sb.LS_TURN_HALF | 1)))
+        for r in range(3, 200):                                         # three seconds at 60 runs a second
+            clock.t += 1 / 60.0
+            f.feed(sb.ls_up(r, 0, info=sb.LS_VALID if r % 4 != 2 else sb.LS_VALID | sb.LS_TURN_HALF, width=2,
+                            lead=sb.LS_LEAD_NONE))
+            self.assertEqual(f.rate, 30.0, r)                           # not for one run: a change moves the delay
+        f.feed(sb.ls_up(202, 0, info=sb.LS_VALID | sb.LS_TURN_MENU, width=2, lead=sb.LS_LEAD_NONE))
+        self.assertEqual(f.rate, 60.0)
 
     def test_the_turn_comes_every_fourth_run_and_the_drops_with_the_bad_bytes_slot(self):
         f, _ = self.feed()

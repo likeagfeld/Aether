@@ -26,6 +26,7 @@ def watch(path, seats):
     value)]; the hook's stall count at each change [(run, count)]."""
     t_run, presses, hist, run, turn, held, stalls = {}, [], [[] for _ in range(seats)], None, None, False, []
     downs = []                          # the run of every press, a mash's too
+    p1 = []                             # when seat 1's pad word in SGL's record changed (the hook fills it each step)
     st = scr = None                     # the game's state word (0: the front end) and the screen there
     up_t, flips = 0.0, []               # when the pad was last let go; (run, who competes) at each change
     for line in path.read_text(errors="replace").splitlines():
@@ -47,6 +48,8 @@ def watch(path, seats):
             if "h%d" % (k + 1) in kv and run is not None:
                 hist[k].append((t, run, kv["h%d" % (k + 1)]))
         st, scr = kv.get("st", st), kv.get("scr", scr)
+        if "p1" in kv:
+            p1.append(t)
         for k in ("cur", "opt", "scr", "st"):         # a menu's cursor is any pad's: the history holds no direction
             if k in kv and run is not None:
                 for h in hist:
@@ -59,7 +62,7 @@ def watch(path, seats):
         if held and not b:
             up_t = t
         held = bool(b)
-    return t_run, presses, hist, stalls, flips, downs
+    return t_run, presses, hist, stalls, flips, downs, p1
 
 
 MENUS = {"0012": "main menu", "0014": "option menu"}
@@ -112,7 +115,7 @@ def main():
         [d for d in rep["c1"]["delays"] if "->" in d][-8:]))
     groups = {}
     lost, own = {}, {}                  # per stretch: the skier's unanswered taps; its answered ones' (runs, ms)
-    for i, (t_run, presses, hist, _, _, _) in enumerate(cons):
+    for i, (t_run, presses, hist, *_) in enumerate(cons):
         for t, run, turn, menu in presses:
             r = next(((ht, hr) for ht, hr, _ in hist[i] if ht >= t), None)
             alone = next((k for k, (s, x, y, _) in enumerate(spans) if s == i and x <= run <= y), None)
@@ -185,10 +188,11 @@ def main():
     c = cons[0]
     for k, (f, who) in enumerate(c[4]):
         if len(who) > 1 and (k == 0 or len(c[4][k - 1][1]) < 2) and f in c[0]:
-            ms = [(next((ht for ht, hr, _ in c[2][0] if ht >= t), t + 9) - t) * 1000 for t, run, turn, _ in c[1]
-                  if f <= run and t - c[0][f] <= 3.0 and len(turn) > 1]
-            print("a heat of %d began at run %d: seat 1's presses in its first 3 s, ms: %s" % (
-                len(who), f, ", ".join("%.0f" % v for v in ms) or "none"))
+            end = next((r for r, w in c[4][k + 1:] if len(w) < 2), 1 << 30)
+            ms = [(next((pt for pt in c[6] if pt >= t), t + 9) - t) * 1000 for t, run, turn, _ in c[1]
+                  if f <= run < end and len(turn) > 1 and bucket(rate(c[0], run)) != "load"][:5]
+            print("a heat of %d began at run %d: seat 1's first presses once it stepped, to its pad in the row the "
+                  "game reads, ms: %s" % (len(who), f, ", ".join("%.0f" % v for v in ms) or "none"))
     print()
     for k in range(n + 1):              # k == n: the menus' cursors and screen
         seqs = [{(run, v[:6]) if k == n else run: v for _, run, v in c[2][k % n] if v.startswith("cur") == (k == n)}

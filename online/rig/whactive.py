@@ -36,12 +36,15 @@ sys.path.insert(0, str(HERE.parent / "emu"))
 import padserver  # noqa: E402
 MM_HTTP, MM_STUN = 18879, 18878
 PORTS = ((18991, 18992, 22191, 18993, 22192), (18981, 18982, 22181, 18983, 22182),
-         (18971, 18972, 22171, 18973, 22172))                                          # DL, CTL, UDP, WEB, CALL
-NAMES = ("WHA1", "WHA2", "WHA3")
+         (18971, 18972, 22171, 18973, 22172), (18961, 18962, 22161, 18963, 22162))     # DL, CTL, UDP, WEB, CALL
+NAMES = ("WHA1", "WHA2", "WHA3", "WHA4")
 S_RUN, S_STALLS = "06002100", "06002114"    # hook.sym _S (+20: aux[LS_STALLS])
 TURN, PAD_HIST = "060601F9", 0x0606D4B4     # a byte per player, 1 while it competes; 6 bytes of pad history a player
 CURSOR, OPT = "06061E37", "06061E3B"        # the main menu's cursor, the option menu's
 STATE, SCREEN = "060601B4", "06061630"      # 0 in the front end's menus; the screen there (0x12 main, 0x14 option menu)
+SYM = (HERE.parent / "patches/winter-heat/build/hook.sym").read_text()
+# seat 1's pad word in the records the hook fills from each run's row (hook.c G.tab[1].data): the pad the game reads
+PAD1 = "%08X" % (int(re.search(r"^(\w+) \w _G$", SYM, re.M).group(1), 16) + 50)
 
 
 def say(m):
@@ -162,10 +165,19 @@ class Player(threading.Thread):
                     self.hold("A", 4)
                     time.sleep(0.2)
             if a.early and t and len(t) > 1 and not (was and len(was) > 1):     # a heat has just begun
+                r0 = self.run_now()
+                while self.seat == 0 and not rig["stop"].is_set():     # ... once its load is over: runs come again
+                    time.sleep(0.25)
+                    r0, r1 = self.run_now(), r0
+                    if r0 - r1 >= 5:
+                        break
                 if self.seat == 0:
                     for _ in range(int(a.early / 0.7)):     # single taps, far enough apart to be measured
                         self.hold("A", 4)
                         time.sleep(0.63)
+                    rig["heats"] = rig.get("heats", 0) + 1
+                    if rig["heats"] == a.heats:
+                        rig["end"] = time.monotonic() + 5
                 else:
                     time.sleep(a.early)
             was = t
@@ -191,6 +203,12 @@ class Player(threading.Thread):
                     rig["own"] += 1
                     if self.seat == 0 and self.own == a.start_test:
                         threading.Thread(target=start_test, args=(rig,), daemon=True).start()
+                    if a.leave and self.seat == a.leave[3] - 1 and self.own == a.leave[1] and "left" not in rig:
+                        rig["left"] = self.run_now()
+                        say("seat %d holds A+B+C+START at the skier's (seat %d's) run %d" % (
+                            a.leave[0], a.leave[3], rig["left"]))
+                        rig["players"][a.leave[0] - 1].hold("A+B+C+START", 60)
+                        rig["end"] = time.monotonic() + a.leave[2]
                 time.sleep(a.gap + 0.05 * self.seat)
             else:
                 time.sleep(0.25)
@@ -219,16 +237,18 @@ def run(a):
     sfile = out / "session.json"
     hargs = ("--session %s --matchmaker http://127.0.0.1:%d/match_service.php --stun 127.0.0.1:%d --lan-addr 127.0.0.1 "
              "--lan-ports %s" % (sfile, MM_HTTP, MM_STUN, env["SBHELPER_LAN_PORTS"]))
-    rep = dict(line=a.line, mode=a.mode, delay=a.delay, seats=n, helper=a.helper, start_test=a.start_test)
+    rep = dict(line=a.line, mode=a.mode, delay=a.delay, seats=n, helper=a.helper, start_test=a.start_test,
+               loss=a.loss, leave=a.leave)
     dirs = [out / ("c%d" % (i + 1)) for i in range(n)]
     logs = [d / "current" / "mac" / "sbhelper.log" for d in dirs]
     rig = dict(stop=threading.Event(), events=False, own=0, shots=[])
     try:
         time.sleep(1)
-        for d, name, p in zip(dirs, NAMES, ports):
+        for k, (d, name, p) in enumerate(zip(dirs, NAMES, ports)):
+            line = a.line + (",%s,%d" % (a.loss[0], a.loss[1] + k) if a.loss and a.line else "")    # a draw a console
             subprocess.run(["/usr/bin/python3", str(HERE / "macemu.py"), "start", "--dir", str(d), "--name", name,
                             "--cd", "--online", a.online, "--boot", a.boot, "--helper-args", hargs,
-                            "--ports", ",".join(map(str, p))] + (["--line", a.line] if a.line else []) +
+                            "--ports", ",".join(map(str, p))] + (["--line", line] if a.line else []) +
                            (["--helper", a.helper] if a.helper else []),
                            check=True, stdout=open(out / ("macemu-%s.log" % name), "w"), stderr=subprocess.STDOUT,
                            env=env)
@@ -242,7 +262,7 @@ def run(a):
         say("lockstep started (game %s)" % game)
         for p in ports:
             dl(p[0], {"watch": [["run", S_RUN, 4], ["stalls", S_STALLS, 2], ["turn", TURN, 4], ["cur", CURSOR, 1],
-                               ["opt", OPT, 1], ["st", STATE, 2], ["scr", SCREEN, 2]] +
+                               ["opt", OPT, 1], ["st", STATE, 2], ["scr", SCREEN, 2], ["p1", PAD1, 2]] +
                                [["h%d" % (k + 1), "%08X" % (PAD_HIST + 6 * k), 6] for k in range(n)]})
         rig["players"] = [Player(i, p[1], a, rig) for i, p in enumerate(ports)]
         end = time.monotonic() + (a.idle or a.secs)
@@ -272,6 +292,9 @@ def run(a):
                 began=re.findall(r"seat (\d+) \(\w+\) plays its own pad at once from frame (\d+)", text),
                 delays=re.findall(r"\d\d:\d\d:\d\d.*?(input delay.*)", text),
                 desyncs=re.findall(r"desyncs (\d+)", text)[-3:],
+                left=re.findall(r"(our player pressed A\+B\+C\+Start[^\n]*|seat \d+ \(\w+\) left[^\n]*|"
+                                r"\w+ left the game[^\n]*)", text)[:6],
+                frames=(re.findall(r"lockstep \w+: (\d+) frames/s", text) or ["?"])[-3:],
                 last_report=(re.findall(r"our Saturn: (run \d+.*?rx errors \d+)", text) or [""])[-1])
             say("c%d: %s" % (i + 1, rep["c%d" % (i + 1)]["last_report"][:200]))
     finally:
@@ -295,7 +318,11 @@ def main():
     ap.add_argument("--boot", default="Winter Heat (Aether)")
     ap.add_argument("--line", default="14400,15", metavar="BPS,MS")
     ap.add_argument("--worse", metavar="BPS,MS", help="this line model from half the presses on")
-    ap.add_argument("--seats", type=int, default=2, choices=(2, 3))
+    ap.add_argument("--seats", type=int, default=2, choices=(2, 3, 4))
+    ap.add_argument("--loss", type=lambda v: (v.split(",")[0], int((v.split(",") + ["1"])[1])), metavar="PCT[,SEED]",
+                    help="that share of each line's frames arrives damaged and is sent again (emu/modemline.py)")
+    ap.add_argument("--leave", type=lambda v: tuple(int(x) for x in v.split(",")), metavar="SEAT,N,SECS,SKIER",
+                    help="at SKIER's N-th tap in a turn of its own SEAT holds A+B+C+START; the session ends SECS later")
     ap.add_argument("--mode", default="fixed", choices=("fixed", "adaptive"))
     ap.add_argument("--delay", type=int, default=7)
     ap.add_argument("--pin", action="store_true", help="the session file pins the delay")
@@ -310,6 +337,7 @@ def main():
     ap.add_argument("--start-test", type=int, default=0, metavar="N")
     ap.add_argument("--early", type=float, default=0, metavar="SECS", help="when a heat of two or more begins, seat 1 "
                     "taps A singly for this long and the others press nothing")
+    ap.add_argument("--heats", type=int, default=0, metavar="N", help="with --early: end after the N-th such heat's taps")
     ap.add_argument("--eager", type=float, default=0, metavar="SECS", help="a console taps A five times a second for "
                     "this long from the moment its own turn shows")
     ap.add_argument("--helper", help="another sbhelper.py (a before/after pair)")
