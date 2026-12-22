@@ -412,6 +412,7 @@ static int find_top(const char *const *nm, const uint16_t *idx, uint32_t n, cons
  * index kept as it is. */
 #define OM_PATH_LIBCHK "/aether/LIBCHK.BIN"
 #define INC_MAX 64u
+#define SUB_LATE 8u                         /* the buckets' subfolders a late start-up lists */
 static const char *s_inc[INC_MAX];          /* rows scanned again (they changed), and rows gone from the card */
 static const char *s_gone[INC_MAX];
 static uint32_t s_ninc, s_ngone;
@@ -585,7 +586,7 @@ static void check_row(const om_libidx *l, uint32_t f, om_listing *li, child *ch,
 static void check_rows(om_card *c, const om_card_bufs *b, const uint8_t *keep)
 {
     const om_libidx *l = &c->lib;
-    uint32_t nf = l->nfolders, ne = l->count, n = 0, i, j, f, start = 0, done = 0;
+    uint32_t nf = l->nfolders, ne = l->count, n = 0, i, j, f, start = 0, done = 0, late = 0;
     uint8_t *pool = (uint8_t *)b->work->pool, *p = pool;
     child *ch = (child *)(void *)p;
     uint16_t *ci, *tmp, *lo;
@@ -645,9 +646,11 @@ static void check_rows(om_card *c, const om_card_bufs *b, const uint8_t *keep)
     }
     for (f = 1; f < nf; f++) {                               /* then their direct subfolders (2026-12-18: a disc put by hand
                                                               * in one waited for its row's turn): in time they are only
-                                                              * listed earlier, late each costs its own listing */
+                                                              * listed earlier; late each costs its own listing: at
+                                                              * most SUB_LATE, the round robin has the others */
         uint16_t par = om_be16(l->fold + 8 * f + 4);
         if (par >= nf || order[par] != 1 || order[f] || !keep[ne + f] || s_ninc >= INC_MAX || s_ngone >= INC_MAX) continue;
+        if (lu_late() && late++ == SUB_LATE) break;
         order[f] = 2;
         check_row(l, f, li, ch, ci, lo, seen, cue);
     }
