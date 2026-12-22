@@ -224,9 +224,8 @@ class Source(unittest.TestCase):
         b = body(hook_src(), "static long movie_pad(long (*stock)(void))")
         self.assertNotIn("ls_next", b)
         self.assertNotIn("ls_wait", b)
-        self.assertLess(b.index("    if (G.stopped || now == G.field)\n        return 0;\n"), b.index("    take();\n"))
-        i = b.index("    if (!ls_have()) {\n")
-        self.assertIn("\n        return 0;\n    }\n", b[i:b.index("    take();\n")])
+        i = b.index("    if (G.stopped || now == G.field || !ls_ask(now))\n        return 0;\n")
+        self.assertLess(i, b.index("    take();\n"))
 
     def test_a_sessions_boot_movies_are_skipped(self):
         """Before arming a session's movie poll answers as Start does (the stock polls return its bit); only a disc
@@ -235,20 +234,11 @@ class Source(unittest.TestCase):
         self.assertIn("    if (!S.armed)\n        return S.seats ? BC_START : stock();", b)
         self.assertIn("#define BC_START  0x0800", (HERE / "bc_logic.h").read_text())
 
-    def test_a_movie_says_it_waits(self):
-        """With no bundle for its run it sends STALL, at once in each run and again every half second."""
+    def test_a_movie_asks_for_its_bundle(self):
+        """ls_ask (test_lsnet's MovieAsk) after the run's pad is offered, on a clock that counts while the run is held."""
         b = body(hook_src(), "static long movie_pad(long (*stock)(void))")
-        i = b.index("    if (!ls_have()) {\n        if (!G.asked || now - G.asked >= 30) {\n            G.asked = now;\n"
-                    "            ls_send_up(LS_STALL | LS_CAPS);\n")
-        self.assertIn("        G.asked = 0;\n", b[:i])
-
-    def test_a_movie_says_the_wait_ended(self):
-        """The poll that finds the bundle after a STALL sends the packet ls_wait does, before it takes the run: else the
-        helper times the wait to the next run's pad, up to two video frames late."""
-        b = body(hook_src(), "static long movie_pad(long (*stock)(void))")
-        i = b.index("    if (G.asked && S.v2)\n        ls_send(S.up_pad, LS_CAPS);\n")
-        self.assertLess(b.index("ls_send_up(LS_STALL | LS_CAPS);"), i)
-        self.assertLess(i, b.index("    take();\n"))
+        self.assertLess(b.index("        ls_offer();\n"), b.index("ls_ask(now)"))
+        self.assertLess(b.index("    now = VBLANKS;\n"), b.index("ls_ask(now)"))
 
     def test_a_movie_ends_together(self):
         b = body(hook_src(), "long hook_movie(long a")

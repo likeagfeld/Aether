@@ -37,6 +37,7 @@
 #define PLAYERS 4
 #define LS_SENDS_SYNC               /* a console whose movie ended waits for the others' with LS_PAD_SYNC */
 
+#define LS_MOVIE
 #define LS_SEATS PLAYERS
 #define LS_PADW  2
 #ifdef HARNESS
@@ -68,7 +69,6 @@ static struct {
     volatile unsigned char *per;                        /* what the game reads as SGL's table pointer */
     unsigned long offered;                              /* the run whose pad went up from a movie, plus 1 */
     long field;                                         /* the vblank count at the movie's last run */
-    long asked;                                         /* the vblank count at a movie's last STALL; 0: not waiting */
     unsigned char stopped;                              /* this movie was told to stop */
     unsigned char fake[BC_RECS * BC_REC] __attribute__((aligned(4)));  /* the game reads its words: never odd */
 } G;
@@ -144,9 +144,7 @@ static void step(void)
 
 /* A movie's pad poll: at most one run a field, and only once its bundle is in (never a wait), so the movie plays at
    its own speed; the stock poll then reads every seat's pad from the table, so either player's Start skips on every
-   console at the same run. Without its bundle it says so, now and every half second: only a STALL makes the helper go
-   back on a bundle lost on the way or end the hold it puts on a silent console, and until then no run came again. The
-   poll that finds the bundle after one says so too: the helper times its round trip to that packet. */
+   console at the same run. The vblank count is ls_ask's clock: it goes on while the movie holds its run. */
 T2 static long movie_pad(long (*stock)(void))
 {
     long now, r;
@@ -158,20 +156,10 @@ T2 static long movie_pad(long (*stock)(void))
         S.local = local_pad();
         ls_offer();
         G.offered = S.run + 1;
-        G.asked = 0;
     }
     now = VBLANKS;
-    if (G.stopped || now == G.field)
+    if (G.stopped || now == G.field || !ls_ask(now))
         return 0;
-    if (!ls_have()) {
-        if (!G.asked || now - G.asked >= 30) {
-            G.asked = now;
-            ls_send_up(LS_STALL | LS_CAPS);
-        }
-        return 0;
-    }
-    if (G.asked && S.v2)
-        ls_send(S.up_pad, LS_CAPS);
     G.field = now;
     take();
     r = stock();

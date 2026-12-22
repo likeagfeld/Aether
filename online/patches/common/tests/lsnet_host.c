@@ -16,6 +16,7 @@
  *   r2 HEX         (-DLS_READ2) those bytes in the FIFO, then ls_read2(): the second read in a field
  *   busy HEX       (-DLS_READ2) those bytes in the FIFO, then ls_read2() as if it interrupted the main context's ls_rx
  *   read           ls_rx() with nothing new in the FIFO
+ *   ask N          (-DLS_MOVIE) ls_ask(N), N the field count; prints "A answer"
  *   mark N         prints "M N" (where a field ends, among the bundles)
  *   probe HEX      (-DLS_LAG_PROBE) the hook's watched value from now on
  *   hold N         (-DLS_FREEZE) ls_hold() until its N-th ask; prints "H asks waiting io run rx_next" (waiting: the
@@ -204,6 +205,10 @@ int main(void)
             LS_RXING = 1;
             ls_read2();
             LS_RXING = 0;
+#endif
+#ifdef LS_MOVIE
+        } else if (sscanf(line, "ask %u", &a) == 1) {
+            printf("A %d\n", ls_ask(a));
 #endif
         } else if (!strncmp(line, "read", 4)) {
             ls_rx();
