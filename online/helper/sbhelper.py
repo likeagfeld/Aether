@@ -10734,7 +10734,7 @@ class Companion:
     """What the page shows and does: every action is this helper's player's, under the same rules as its Saturn."""
 
     OPS = ("create", "join", "leave", "answer", "invite", "game", "private", "seat", "request", "grant", "start",
-           "decide", "end", "kick", "lt_set", "switch", "restart", "delay", "method")
+           "decide", "end", "kick", "lt_set", "switch", "restart", "delay", "method", "house")
     HOST_OPS = ("game", "private", "grant", "start", "decide", "end", "kick", "switch", "restart", "delay")
     DECIDE = {"go": DEC_GO, "wait": DEC_WAIT, "cancel": DEC_CANCEL}
 
@@ -10921,7 +10921,7 @@ class Companion:
               "where": where, "news": R.news_now()[1] or None, "out_of_date": [t for _, t in L.out_of_date()],
               "rooms": rooms, "room": self._room(mine) if mine else None, "health": health,
               "todo": self.H.manual_step(),
-              "linktest": self.H.lt.view(),
+              "linktest": self.H.lt.view(), "house": {"mode": L.house_mode(), "forced": L.house_forced},
               "note": WEB_ERRORS.get(code, "Refused (error %d)." % code)
               if code not in (0, E_RESTARTED) and L.clock() < until else None}
         st.update(L.notes.view())
@@ -10969,6 +10969,13 @@ class Companion:
             return self.H.lt.set_from_page(req)
         if op == "method":
             return self.method(req)
+        if op == "house":
+            if req.get("value") not in list(HOUSE_MODES):
+                return 400, {"ok": False, "error": "Bad request."}
+            if L.house_forced:
+                return 409, {"ok": False, "error": "This helper was started with --lan-addr, which decides it."}
+            L.set_house(req["value"])
+            return 200, {"ok": True}
         try:
             kw = {}
             if op in ("invite", "seat", "grant", "kick"):
@@ -11328,7 +11335,7 @@ footer{color:var(--dim);font-size:13px;margin-top:16px}
 </main>
 <script>
 "use strict";
-let S = null, V = "", sel = null, picking = false, busy = false, toastT = 0, ask = null, showOpen = false;
+let S = null, V = "", sel = null, picking = false, busy = false, toastT = 0, ask = null, showOpen = false, advanced = false;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
 const chip = (t, k) => `<span class="chip ${k || ""}">${esc(t)}</span>`;
@@ -11590,6 +11597,11 @@ function renderLinkTest(x) {
 }
 
 function outOfDate(st) { return (st.out_of_date || []).map((t) => `<div class="news prompt">${esc(t)}</div>`).join(""); }
+function renderAdvanced(x) {
+  const row = [["Automatic", "auto"], ["Internet only", "internet"], ["Home network only", "home"]];
+  return `<section><details ontoggle="advanced=this.open"${advanced ? " open" : ""}><summary>Advanced</summary><div class="sub">Saturns in this house link over${x.forced ? " (set by --lan-addr)" : ""}</div>` +
+    (x.forced ? "" : `<div class="bar">` + row.map(([t, v]) => btn(t, {op: "house", value: v}, (v === x.mode ? "pri " : "") + "fit")).join("") + `</div>`) + `</details></section>`;
+}
 function render(live) {
   const st = S;
   renderNotes(st);
@@ -11625,7 +11637,7 @@ function render(live) {
   for (const p of st.players) {
     h += `<div class="row"><div class="main"><div class="name">${esc(p.name)}${p.me ? " (you)" : ""}</div><div class="sub">${statusChip(p.status)}${p.invited ? chip("INVITED", "acc") : ""}</div></div><div class="btns">${p.invite ? btn("Invite", {op: "invite", player: p.id}) : ""}</div></div>`;
   }
-  h += `</section>`;
+  h += `</section>` + renderAdvanced(st.house);
   $("app").innerHTML = h;
 }
 
