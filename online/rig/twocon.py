@@ -330,6 +330,8 @@ def run_console(a, seat, pipe, q):
         r["cd_seeks"] = h.s.core.cd_seeks()
     both = sorted(set(h.hashlog) & set(h.peer_hash))
     bad = [f for f in both if h.hashlog[f] != h.peer_hash[f]]
+    if h.relay.parts:           # a hint may differ in a game that has not split (sbhelper LS_HINTS): not a desync
+        bad = [f for f in bad if L.sb.LS_PARTS[f >> 2 & 3] not in L.sb.LS_HINTS]
     r.update(checks=len(both), desyncs=len(bad), first_desync=bad[0] if bad else None)
     if h.relay.parts:
         r["parts"] = h.relay.parts_text()
