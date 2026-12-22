@@ -1,8 +1,8 @@
-/* WarCraft II (USA) for two Saturns: a game library in RC2's XBLIBNET slot (0x002D0200). The glue reaches the
- * network only through the dispatch table at lib + 0x80; each data exchange goes up as one transport slot. */
-typedef unsigned char  u8;
-typedef unsigned short u16;
-typedef unsigned int   u32;
+/* link.c - WarCraft II's network calls (glue/net_api.h) over Aether's lockstep wire: each data exchange goes up as one
+ * transport slot (LS_TRANSPORT, 12 bytes), numbered and acknowledged by chan.h, carried by lsnet.h. The glue calls
+ * these functions directly; xb_get_info's record and the receive counts the glue's masked-load drain reads lie in
+ * this file's span at XB_LIB_BASE (wc2.ld). */
+#include "net_api.h"
 
 static volatile u8 t_leave;        /* our player leaves: every packet says LEAD LS_LEAVING */
 
@@ -19,9 +19,10 @@ static volatile u8 t_leave;        /* our player leaves: every packet says LEAD 
 #define REG16(a) (*(volatile u16 *)(a))
 #define TVSTAT   0x25F80004UL          /* VDP2: bit 3 VBLANK */
 
-/* The front end leaves the session seed at MAILBOX[0] and START's seed at MAILBOX[1] (mkdisc.py --mailbox 002E5DBC),
- * above the glue's _end in RC2's LWRAM free tail; mkwc2.py cuts them out of the stub's zero pass. */
-#define MAILBOX      ((volatile u32 *)0x002E5DB8UL)
+/* The front end leaves the session seed and START's seed in WC2IP.BIN's tail (mkdisc.py --mailbox, boot.c MAILBOX);
+ * hook_boot copies them here before 1.BIN runs: link_mailbox[0] the session seed, [1] START's seed. */
+volatile u32 link_mailbox[2];
+#define MAILBOX      link_mailbox
 #define START_SEED   ((u32)LS_MAGIC << 16 | 2u << 8 | LS_TRANSPORT)
 #define WC2_PAD      0x060FCFBCUL      /* port 1, active high (Start A C B = 0x0F00), written every field */
 #define LIB_Q        8u                /* stats.queue: the pair of exchange k comes back at exchange k + LIB_Q */
@@ -31,12 +32,11 @@ static volatile u8 t_leave;        /* our player leaves: every packet says LEAD 
 #define GONE_RUNS    30u               /* runs in a row with the other console's slot idle: it left */
 #define LEAVE_FIELDS 720u              /* leaving: the helper's RESET within 12 s (LS_STOP_S is 8 s), else SYSRES */
 
-/* the library's call table */
+/* results and game types (net_api.h) */
 #define LIB_NETWORK_GAME     2
 #define LIB_LOCAL_GAME       0
 #define LIB_SESSION_CLOSED   (-405)
 #define LIB_MISMATCHED_SIZES (-713)
-#define LIB_ENTRIES          32
 
 /* The glue reads these 32 bytes in this order: ten u16 counters, then three u32. */
 struct lib_stats {
@@ -88,11 +88,6 @@ static void __attribute__((noinline)) run_once(void)
     t_gone = run_peer_idle(&Seat, t_peer) ? t_gone + 1 : 0;
     if (t_gone >= GONE_RUNS)
         leave_start();
-}
-
-static u32 x_nop(void)
-{
-    return 0;
 }
 
 /* the library's init call: a network game when the front end left a 2-seat transport START; the seat comes from the bundles. */
@@ -147,7 +142,7 @@ static u32 x_open(u32 size, u32 rate)
 }
 
 /* the data exchange call: our packet k goes in, the pair of exchange k - LIB_Q comes back (before that, the pair of
- * exchange 0: XBLIBNET primes its queue with each side's first packet). Blocks until the other's packet is here. */
+ * exchange 0: the old library primed its queue with each side's first packet). Blocks until the other's packet is here. */
 static u32 x_exchange(u32 local, u32 m, u32 s)
 {
     u32 k = C.count;
@@ -260,25 +255,67 @@ static u32 x_hangup(void)
     return 0;
 }
 
-static u32 x_seed(void)
+/* The glue's calls (net_api.h): results are `short`, sign-extended here as the glue expects. */
+volatile u32 xb_lib_depth;
+u8 xb_frontend_names[XB_FRONTEND_NAMES_SIZE] __attribute__((aligned(4), section(".data.xb_frontend_names")));
+
+#define CALL(e) ({ u32 r_; xb_lib_depth++; r_ = (e); xb_lib_depth--; r_; })
+
+s32 xb_init_net(void)
 {
-    return t_sseed;
+    return (s32)(CALL(x_init()) & 0xFFu);
 }
 
-static const char lib_name[] = "AETHER";
-
-static u32 x_name(void)
+s32 xb_local_is_master(void)
 {
-    return (u32)lib_name;
+    return CALL(x_master()) != 0;
 }
 
-/* lib + 0x80 (hook.ld), the library's call indices. */
-__attribute__((section(".table"))) u32 (*const lib_table[LIB_ENTRIES])() = {
-    [0] = x_nop, [1] = x_nop, [2] = x_nop, [3] = x_nop, [4] = x_nop, [5] = x_nop, [6] = x_nop,
-    [7] = (u32 (*)())x_exchange, [8] = x_info, [9] = x_init,
-    [10] = x_name, [11] = x_name, [12] = x_name, [13] = x_name,
-    [14] = x_master, [15] = x_close, [16] = x_seed, [17] = x_nop, [18] = x_nop,
-    [19] = (u32 (*)())x_errcb, [20] = x_nop, [21] = x_nop, [22] = x_nop, [23] = x_vbl, [24] = x_nop,
-    [25] = x_nop, [26] = x_nop, [27] = x_nop, [28] = (u32 (*)())x_open, [29] = x_hangup, [30] = x_hangup,
-    [31] = x_nop,
-};
+s32 xb_open_session(s32 size, s32 rate)
+{
+    return (s32)(s16)CALL(x_open((u32)size, (u32)rate));
+}
+
+s32 xb_exchange(const void *local, void *out_master, void *out_slave)
+{
+    return (s32)(s16)CALL(x_exchange((u32)local, (u32)out_master, (u32)out_slave));
+}
+
+s32 xb_close_session(void)
+{
+    return (s32)(s16)CALL(x_close());
+}
+
+const struct xb_info *xb_get_info(void)
+{
+    return (const struct xb_info *)CALL(x_info());
+}
+
+void xb_set_error_callback(xb_error_callback cb)
+{
+    (void)CALL(x_errcb((u32)cb));
+}
+
+void xb_vbl_task(void)
+{
+    (void)CALL(x_vbl());
+}
+
+void xb_hangup_modem(void)
+{
+    (void)CALL(x_hangup());
+}
+
+void xb_ready_to_exit(void)
+{
+    (void)CALL(x_hangup());
+}
+
+s32 xb_ptr_in_lib(const void *p, u32 len)
+{
+    u32 a = (u32)p, lo = (u32)XB_LIB_BASE;
+
+    if (len > XB_LIB_SPAN || a < lo)
+        return 0;
+    return (a - lo) <= (XB_LIB_SPAN - len);
+}

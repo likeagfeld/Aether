@@ -11,8 +11,6 @@ one file per track), and out.desc: the Satiator's description of the image, whic
 switchboard mounts to start another game (the Satiator menu writes the same bytes when it boots one). Never writes to SOURCE. Runs mkdisc.py and patches/*/mk*.py.
 The switchboard and hooks come from bin/ (the PATCH-YOUR-OWN kit) or build/ and patches/*/build/ (a checkout, after
 ./build.sh and patches/*/build.sh). Nothing else: no library or boot files of anyone else's.
-SBWC2 is made from the Redump image and LikeAGFeld's own classic build RC2 of it (--rc2, SB_WC2_RC2: RC2's .cue; his
-glue, never committed).
 Every lockstep disc boots on our own chain: our loader (sb/build/loader.bin, or bin/'s) as the root file 0, our
 launcher, no library, AETHER/SB.BIN and AETHER.DSC (mkdisc.py --own-boot); its patch step lays it out with no library
 files; a disc whose retail release ships its own library (Saturn Bomberman) keeps its files untouched and unreferenced
@@ -38,7 +36,6 @@ from mkdesc import desc  # noqa: E402
 from mkdisc import cue_sheet, needs_split, split_cue, track01_md5  # noqa: E402
 from mkaether import DISPLAY_NAMES  # noqa: E402
 KIT = (HERE / "bin").is_dir()
-WC2_RC2 = os.environ.get("SB_WC2_RC2")
 IMAGE = HERE / "bin/switchboard.bin" if KIT else ONLINE / "sb/build/switchboard.bin"
 LOADER = str(IMAGE.parent / "loader.bin")
 # The images the reference Track 01 md5s below were made with (the 2026-11-27 kit); other builds make other bytes.
@@ -60,10 +57,8 @@ def boot_args(name):
 
 
 def patch_args(name):
-    """The patch step's arguments: our loader for the steps that lay out the boot files, then GAMES' (RC2)."""
-    extra = GAMES[name].patch[2]
-    ours = [] if any("{rc2}" in e for e in extra) else ["--loader", LOADER]
-    return ours + [e.format(rc2=WC2_RC2) for e in extra]
+    """The patch step's arguments: our loader, then GAMES'."""
+    return ["--loader", LOADER] + GAMES[name].patch[2]
 
 
 def hook(patch, short):
@@ -175,16 +170,17 @@ GAMES = {
     "SBBR": Game(DISPLAY_NAMES["SBBR"], "Burning Rangers (USA), Redump",
                  "5342ca09437538bcbabf224df5a856d4", ("burning-rangers/mkbr.py", "br", []),
                  SB + ["--mailbox", "06003FFC", "--save", "B_RANGERS__:060FE000:740"], None),
-    # from the Redump image, with LikeAGFeld's classic build RC2 of it as a build-side input (--rc2)
+    # two players, one per console: the game's own network mode on LikeAGFeld's glue; the hook is its own file, its
+    # sites go in RAM (no retail file written)
     "SBWC2": Game(DISPLAY_NAMES["SBWC2"], "WarCraft II - The Dark Saga (USA), Redump",
-                  "634edb3622c00b75f55bbcf8d377420e", ("warcraft-ii/mkwc2.py", "wc2", ["--rc2", "{rc2}"]),
-                  SB + ["--mailbox", "002E5DBC"], None),
+                  "634edb3622c00b75f55bbcf8d377420e", ("warcraft-ii/mkwc2.py", "wc2", []),
+                  SB + ["--mailbox", "06003FFC"], None),
 }
 
 # The lockstep discs' published match ids (games.json, sbhelper.py ROOM_GAME_IDS): mkdisc.py's default is a CRC over the
 # game's files, hooks included, so a hook rebuild would move the id. Change one only when the lockstep wire changes.
 MATCH_IDS = {"SBBOMB": "3C247F6C", "SBGH": "DADF336C", "SBMEGA": "7F0954BB", "SBDHL": "A18DD9A0",
-             "SBTANK": "0D4305F8", "SBWH4": "7CF192AF", "SBKER4": "E788512B", "SBWC2": "8548D934",
+             "SBTANK": "0D4305F8", "SBWH4": "7CF192AF", "SBKER4": "E788512B", "SBWC2": "09B28CF7",
              "SBGAREG": "68829BD4", "SBGFORCE": "58FBEE40", "SBDDP": "C3526ED5", "SBFV": "F9E61558",
              "SBVF2": "5ADBBDFC", "SBRSG": "2F485194", "SBFPS": "80D7C191", "SBTDD3": "F90BDF8B",
              "SBOASIS": "6CF78591", "SBCHO": "B859CF10", "SBCOTTON": "69DDBB6B", "SBSFA": "771969F1",
@@ -256,7 +252,7 @@ RETIRED_IDS = {"SBBATS": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3": "9CD2
                "SBOASIS v0.9": "E4225CD8", "SBCHO v0.7": "11659EE9", "SBCOTTON v0.7": "1CD04323",
                "SBSFA v0.7": "E074E35A", "SBBLAST v0.1": "3444CE4A", "SBBR v0.4": "D3F6BC28",
                "SBKER4 v0.11": "CBA4B7E8", "SBTDD3 v0.9": "A9F6DEF5",
-               "SBBOMB v0.17": "5BF4342C"}
+               "SBBOMB v0.17": "5BF4342C", "SBWC2 v0.7": "8548D934"}
 
 # A disc's next wire, pinned before games.json and the feed carry it: mkonline builds the disc with this id. At its
 # release (mkmanifest, mkaether) MATCH_IDS takes it and the id it replaces stays listed in the helper as a retired one,
@@ -297,7 +293,7 @@ RETAIL_BOOT = ("bomberman/mkbomb.py",)     # a retail disc that ships its own li
 
 def zero_unread(patch):
     """mkdisc.py --zero-unread for a disc whose patch step lays out the boot slots (every lockstep disc but one whose
-    retail release ships its own library and launcher), and RC2's."""
+    retail release ships its own library and launcher)."""
     return bool(patch) and patch[0] not in RETAIL_BOOT
 
 
@@ -337,12 +333,10 @@ def make(name, cue, out, force=False):
     if boot_args(name):
         need(LOADER, "run ./build.sh")
     if patch:
-        script, short, extra = patch
+        script, short, _ = patch
         h = hook(script.split("/")[0], short)
         ref &= need(h, "run %spatches/%s/build.sh" % ("PROBE=1 " if PROBE else "", script.split("/")[0])) == \
             REF_IMAGES.get(short)
-        if any("{rc2}" in e for e in extra):
-            need(WC2_RC2 or "", "the WarCraft II classic build RC2's .cue: --rc2 or SB_WC2_RC2 (patches/warcraft-ii)")
     got = track01_md5(cue)
     if got != want_in:
         msg = "%s: Track 01 md5 %s, not %s (%s)" % (cue, got, want_in, title)
@@ -387,14 +381,11 @@ def main():
     ap.add_argument("source", nargs="?", help="the game's .cue, or for 'all' a folder searched for .cue files")
     ap.add_argument("outdir", nargs="?")
     ap.add_argument("--force", action="store_true", help="build even if Track 01 is not the tested image")
-    ap.add_argument("--rc2", help="WarCraft II: the classic build RC2's .cue (default: $SB_WC2_RC2)")
     ap.add_argument("--probe", action="store_true", help="the lag probe hooks (PROBE=1 patches/*/build.sh): a bench "
                     "disc for sbhelper.py --lag-probe, not for games.json")
     a = ap.parse_args()
-    global PROBE, WC2_RC2
+    global PROBE
     PROBE = a.probe
-    if a.rc2:
-        WC2_RC2 = a.rc2
     g = a.game.upper()
     if g == "LIST" or not a.source or not a.outdir:
         for n, v in GAMES.items():

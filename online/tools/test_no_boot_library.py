@@ -58,17 +58,12 @@ class EveryLockstepDiscIsTheFeeds(unittest.TestCase):
         sources = json.loads(Path(os.environ["AETHER_SOURCES"]).read_text())
         feed = {g["disc"]: g for g in json.loads((ONLINE / "aether" / "games.json").read_text())["games"]}
         env = dict(os.environ, **{OLD_VAR: str(Path(tempfile.gettempdir()) / "no-such-library")})
-        env.pop("SB_WC2_RC2", None)
         built = 0
         for name in LOCKSTEP:
             if name not in sources or name not in feed:
                 continue
             with tempfile.TemporaryDirectory() as out:
                 args = [sys.executable, str(HERE / "mkonline.py"), name, sources[name], out]
-                if name == "SBWC2":
-                    if "SBWC2_RC2" not in sources:
-                        continue
-                    args += ["--rc2", sources["SBWC2_RC2"]]
                 r = subprocess.run(args, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
                 self.assertEqual(r.returncode, 0, (name, r.stdout.decode()[-2000:]))
                 cue = mkonline.disc_cue(Path(out) / mkonline.CARD_DIR, name)

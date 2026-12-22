@@ -16,8 +16,6 @@ PATCHES = HERE.parent / "patches"
 
 RELAY = "relay disc: its own built-in network mode, a named exception until it moves to our networking (ruling)"
 EXCEPTIONS = {
-    "SBWC2": "lockstep built on the user's own build whose glue rides in the game's old library segment; the game has "
-             "no local multiplayer mode to re-port onto: the user decides",
     "SBVON": RELAY, "SBDAY": RELAY, "SBPB3": RELAY, "SBWWS": RELAY, "SBTUSK": RELAY, "SBRALJ": RELAY, "SBVFR": RELAY,
     "SBDEC": RELAY, "SBPUYO": RELAY,
 }
