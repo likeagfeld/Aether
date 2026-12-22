@@ -95,21 +95,25 @@ public static class OnlineBuckets
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return OnlineKind.None; }
         var key = (Path.GetFullPath(image), fi.Length, fi.LastWriteTimeUtc);
         if (Cache.TryGetValue(key, out var k)) return k;
-        var front = FrontImage(track);
-        k = front == OnlineKind.None ? OnlineKind.None
-            : image.EndsWith(".cue", StringComparison.OrdinalIgnoreCase) && OnlineIndex.ReadDisc(image) != null ? OnlineKind.AetherOnline
-            : front == OnlineKind.Classic ? OnlineKind.Classic : OnlineKind.None;
+        // our own boot files hold a payload or are no online disc; the older layout without one is a classic disc
+        k = HasFrontEndBin(track) ? (image.EndsWith(".cue", StringComparison.OrdinalIgnoreCase) && OnlineIndex.ReadDisc(image) != null
+                                     ? OnlineKind.AetherOnline : OnlineKind.Classic)
+            : HasOwnBoot(track) && image.EndsWith(".cue", StringComparison.OrdinalIgnoreCase) && OnlineIndex.ReadDisc(image) != null
+                ? OnlineKind.AetherOnline : OnlineKind.None;
         Cache[key] = k;
         return k;
     }
 
-    /// <summary>A switchboard disc's image (mkdisc.py), then the old names: AETHER/SB.BIN, XBAND/XBAND.BIN.</summary>
-    internal static readonly (string Dir, string File, OnlineKind Kind)[] Images =
-        [("AETHER", "SB.BIN", OnlineKind.AetherOnline), ("XBAND", "XBAND.BIN", OnlineKind.Classic)];
+    /// <summary>The ISO9660 root of the track holds a directory XBAND with a file XBAND.BIN.</summary>
+    public static bool HasFrontEndBin(string track) => HasImage(track, own: false);
 
-    /// <summary>AetherOnline when the track's ISO9660 root holds AETHER/SB.BIN, Classic when it holds the old front end's image,
-    /// else None.</summary>
-    public static OnlineKind FrontImage(string track)
+    /// <summary>The folder and file of an online disc's image with our own boot files (online/tools/mkdisc.py).</summary>
+    internal const string OwnDir = "AETHER", OwnFile = "SB.BIN";
+
+    /// <summary>The ISO9660 root of the track holds AETHER/SB.BIN.</summary>
+    static bool HasOwnBoot(string track) => HasImage(track, own: true);
+
+    static bool HasImage(string track, bool own)
     {
         try
         {
@@ -128,14 +132,13 @@ public static class OnlineBuckets
                 return b;
             }
             var pvd = Sector(16);
-            if (pvd.Length < 170 || !pvd.AsSpan(1, 5).SequenceEqual("CD001"u8)) return OnlineKind.None;
+            if (pvd.Length < 170 || !pvd.AsSpan(1, 5).SequenceEqual("CD001"u8)) return false;
             uint rootLba = BinaryPrimitives.ReadUInt32LittleEndian(pvd.AsSpan(158)), rootSize = BinaryPrimitives.ReadUInt32LittleEndian(pvd.AsSpan(166));
-            foreach (var (dir, file, kind) in Images)
-                if (Find(Sector, rootLba, rootSize, dir, dir: true) is { } d && Find(Sector, d.Lba, d.Size, file, dir: false) != null)
-                    return kind;
-            return OnlineKind.None;
+            if (own) return Find(Sector, rootLba, rootSize, OwnDir, dir: true) is { } o && Find(Sector, o.Lba, o.Size, OwnFile, dir: false) != null;
+            var xb = Find(Sector, rootLba, rootSize, "XBAND", dir: true);
+            return xb is { } x && Find(Sector, x.Lba, x.Size, "XBAND.BIN", dir: false) != null;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or IndexOutOfRangeException) { return OnlineKind.None; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or IndexOutOfRangeException) { return false; }
     }
 
     static (uint Lba, uint Size)? Find(Func<long, byte[]> sector, uint lba, uint size, string name, bool dir)

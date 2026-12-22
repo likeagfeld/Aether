@@ -567,7 +567,19 @@ public static class CardEditSession
         var plans = new List<MovePlan>();
         bool journalOurs = false;
         // a plan's own record of where an image goes wins (a renamed disc's .cue: its old file is set aside as .cue.bak)
-        string Map(string p) { foreach (var pl in plans) p = pl.Images.TryGetValue(p, out var q) ? q : pl.Remap(p); return p; }
+        string Map(string p) { foreach (var pl in plans) p = pl.Images.TryGetValue(p, out var q) ? q : pl.Remap(p); return Updated(p); }
+        // an updated online disc takes the place of the one it replaces: its title, favourite and place in Recently played
+        string Updated(string p)
+        {
+            foreach (var d in load.PendingOnlineDiscs)
+                if (d.Replaces?.Trim('/') is { Length: > 0 } was && p.StartsWith(was, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (p.Length == was.Length) return d.To;
+                    if (p[was.Length] == '/' && p.IndexOf('/', was.Length + 1) < 0 && p.EndsWith(".cue", StringComparison.OrdinalIgnoreCase))
+                        return d.To + "/" + Path.GetFileName(d.To) + ".cue";
+                }
+            return p;
+        }
         try
         {
             // Disc sets first: an interrupted organize put back, or this save's organizes, each a plan of renames on
@@ -853,7 +865,7 @@ public static class CardEditSession
             WriteTracked("/aether/FAVS.TXT", PathList.Write(favPaths, PathList.FavsMax));
             report.Steps.Add("FAVS.TXT");
             // moved games stay in Recently played (the menu's own file: only the moved lines change)
-            if (plans.Count > 0 && load.RecentPaths.Any(p => Map(p) != p))
+            if (load.RecentPaths.Any(p => Map(p) != p))
             {
                 WriteTracked("/aether/RECENT.TXT", PathList.Write(load.RecentPaths.Select(Map), PathList.RecentMax));
                 report.Steps.Add("RECENT.TXT");

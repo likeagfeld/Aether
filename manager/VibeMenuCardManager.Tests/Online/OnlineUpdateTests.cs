@@ -514,7 +514,7 @@ public class OnlineUpdateTests
                 await w.SaveChanges();
                 return (made, w.Status.Text ?? "");
             });
-            Assert.StartsWith("Saved", saved);
+            Assert.True(saved.StartsWith("Saved", StringComparison.Ordinal), saved);
             Assert.Equal(s.Target, File.ReadAllBytes(Path.Combine(s.Card, "AetherOnlineGames", New, New + " (Track 01).bin")));
         }
         finally { CardBackup.RootOverrideForTests = null; UiSettings.PathOverrideForTests = null; }
@@ -729,5 +729,177 @@ public class OnlineUpdateTests
     {
         Directory.CreateDirectory(to);
         foreach (var f in Directory.GetFiles(from)) File.Copy(f, Path.Combine(to, Path.GetFileName(f)));
+    }
+
+    // 2026-12-22: Burning Rangers v0.5 (a new match id) was written beside the card's v0.4 as "Burning Rangers (Aether) (2)".
+    const uint OldId = 0x12345678;
+
+    static Setup Rebuilt(TempCard card, TempCard pc, string oldName)
+    {
+        var s = Make(card, pc, manifest: false, oldName: oldName);
+        string dir = Path.Combine(s.Card, "AetherOnlineGames", oldName);
+        Directory.Delete(dir, true);
+        OnlineDiscFixture.Make(dir, oldName, OldId, "SATURN BOMBERMAN", ip: Ip(Product));
+        return s with { List = new OnlineGames { Games = [s.List.Games[0] with { RetiredIds = [0x0BADF00D, OldId] }], Origin = "test" } };
+    }
+
+    [Theory]
+    [InlineData(New)]       // the game's own name: updated in its folder
+    [InlineData(Old)]       // the player's name for it: the title they gave it, its favourite and its cover come along
+    public async Task A_disc_with_an_older_match_id_is_updated_in_place_never_added_as_a_second_one(string oldName)
+    {
+        using var card = new TempCard();
+        using var pc = new TempCard();
+        using var work = new TempCard();
+        using var backups = new TempCard();
+        using var settings = new TempCard();
+        var s = Rebuilt(card, pc, oldName);
+        string online = Path.Combine(s.Card, "AetherOnlineGames"), was = $"AetherOnlineGames/{oldName}/{oldName}.cue", now = $"AetherOnlineGames/{New}/{New}.cue";
+        File.WriteAllBytes(Path.Combine(online, oldName, "BOX.TGA"), TempCard.DataBytes(4, 128));
+        OnlineDiscFixture.Make(Path.Combine(online, "My other build"), "My other build", 0x99999999, "SATURN BOMBERMAN");  // the same title, no id of ours
+        var other = Snapshot(Path.Combine(online, "My other build"));
+        File.WriteAllText(Path.Combine(s.Card, "aether", "RECENT.TXT"), was + "\n");
+        Assert.Equal("AetherOnlineGames/" + oldName, Assert.Single(OnlineUpdates.Find(s.List, s.Card)).Folder);
+        CardBackup.RootOverrideForTests = backups.Dir;
+        UiSettings.PathOverrideForTests = Path.Combine(settings.Dir, "ui-settings.json");
+        try
+        {
+            var saved = await HeadlessApp.Run(async () =>
+            {
+                var w = Win(s, work);
+                w.Show();
+                w.OpenCard(s.Card);
+                var row = w.Load!.Rows.Single(r => r.Path == was);
+                row.TitleOverride = "My Bomberman";
+                row.Favorite = true;
+                w.MakeOnlinePrompt = async (_, m) => { m.SelectGame("SATURN BOMBERMAN"); await m.CheckImage(s.Cue); await m.Make(); };
+                await w.MakeOnlineDiscs();
+                await w.SaveChanges();
+                return w.Status.Text ?? "";
+            });
+            Assert.True(saved.StartsWith("Saved", StringComparison.Ordinal), saved);
+        }
+        finally { CardBackup.RootOverrideForTests = null; UiSettings.PathOverrideForTests = null; }
+        Assert.Equal(new[] { "My other build", New }.Order(StringComparer.Ordinal), Directory.GetDirectories(online).Select(Path.GetFileName).Order(StringComparer.Ordinal)!);
+        Assert.Equal(s.Target, File.ReadAllBytes(Path.Combine(online, New, New + " (Track 01).bin")));
+        Assert.Equal(TempCard.DataBytes(4, 128), File.ReadAllBytes(Path.Combine(online, New, "BOX.TGA")));
+        Assert.Equal(other, Snapshot(Path.Combine(online, "My other build")));
+        Assert.Equal(now + "\n", File.ReadAllText(Path.Combine(s.Card, "aether", "FAVS.TXT")));
+        Assert.Equal(now + "\n", File.ReadAllText(Path.Combine(s.Card, "aether", "RECENT.TXT")));
+        Assert.Equal("My Bomberman", LibraryIndex.Read(File.ReadAllBytes(Path.Combine(s.Card, "aether", "LIBRARY.IDX"))).Entries.Single(e => e.Path == now).TitleOverride);
+    }
+
+    [Fact]
+    public void With_the_newest_disc_on_the_card_too_an_older_one_is_left_alone()
+    {
+        using var card = new TempCard();
+        using var pc = new TempCard();
+        var s = Rebuilt(card, pc, Old);
+        string t1 = Path.Combine(s.Card, "AetherOnlineGames", New);
+        OnlineDiscFixture.Make(t1, New, 0x20EB4DDD, "SATURN BOMBERMAN");
+        var g = s.List.Games[0] with { TargetMd5 = Md5(File.ReadAllBytes(Directory.GetFiles(t1, "*(Track 01).bin").Single())) };
+        Assert.Equal((null, true), OnlineUpdates.Check(g, s.Card));
+    }
+
+    [Fact]
+    public void Every_id_mkonline_lists_as_retired_is_one_of_the_discs_older_ids()
+    {
+        string py = File.ReadAllText(Repo.P("online/tools/mkonline.py"));
+        string dict = System.Text.RegularExpressions.Regex.Match(py, "(?ms)^RETIRED_IDS = \\{(.*?)\\}").Groups[1].Value;
+        var ids = System.Text.RegularExpressions.Regex.Matches(dict, "\"(\\w+)[^\"]*\": \"([0-9A-F]{8})\"").ToList();
+        Assert.NotEmpty(ids);
+        foreach (var m in ids)
+            Assert.Contains(Convert.ToUInt32(m.Groups[2].Value, 16), OnlineRetired.Table[m.Groups[1].Value]);
+        Assert.Contains(0xD3F6BC28u, OnlineRetired.For("SBBR", 0x91E8401E, new Dictionary<string, List<uint>>()));      // the card of 2026-12-22
+        Assert.DoesNotContain(0x91E8401Eu, OnlineRetired.For("SBBR", 0x91E8401E, new Dictionary<string, List<uint>>()));
+    }
+
+    // Windows refuses to rename a folder while a file in it is open ("Access to the path ... is denied"): the save tries again.
+    [SkippableFact]
+    public async Task A_disc_folder_something_reads_for_a_moment_is_still_replaced()
+    {
+        Skip.IfNot(OperatingSystem.IsWindows(), "only Windows refuses the rename");
+        using var card = new TempCard();
+        using var pc = new TempCard();
+        using var work = new TempCard();
+        var s = Make(card, pc);
+        string online = Path.Combine(s.Card, "AetherOnlineGames");
+        var found = Assert.Single(OnlinePatcher.Find(s.List, Path.GetDirectoryName(s.Cue)!));
+        var d = await OnlinePatcher.PrepareAsync(new HttpClient(s.Http), found, work.Dir) with { Replaces = "AetherOnlineGames/" + Old };
+        var hold = File.OpenRead(Directory.GetFiles(Path.Combine(online, Old), "*(Track 01).bin").Single());
+        var free = Task.Run(async () =>
+        {
+            string making = Path.Combine(online, OnlinePatcher.MakingPrefix + New, New + ".cue");
+            while (!File.Exists(making)) await Task.Delay(5);           // the new disc is written: the rename is next
+            await Task.Delay(700);
+            hold.Dispose();
+        });
+        OnlinePatcher.WriteDisc(new CardFs(s.Card), d, []);
+        await free;
+        Assert.Equal(s.Target, File.ReadAllBytes(Path.Combine(online, New, New + " (Track 01).bin")));
+    }
+
+    // The card is still being looked through (its discs read, off the UI thread) as Save starts: a folder being read cannot
+    // be set aside, and the save stopped now and then with "Access to the path ... is denied".
+    [Fact]
+    public async Task Save_waits_for_the_cards_own_scan_before_it_replaces_a_disc()
+    {
+        using var card = new TempCard();
+        using var pc = new TempCard();
+        using var work = new TempCard();
+        using var backups = new TempCard();
+        using var settings = new TempCard();
+        var s = Make(card, pc);
+        CardBackup.RootOverrideForTests = backups.Dir;
+        UiSettings.PathOverrideForTests = Path.Combine(settings.Dir, "ui-settings.json");
+        try
+        {
+            var (early, status) = await HeadlessApp.Run(async () =>
+            {
+                var w = Win(s, work);
+                w.Show();
+                w.OpenCard(s.Card);
+                w.RememberImage(s.List.Games[0], s.Cue);
+                w.MakeOnlinePrompt = async (_, m) => { m.SelectGame("SATURN BOMBERMAN"); await m.UpdateNow(); };
+                await w.MakeOnlineDiscs();
+                var scan = new TaskCompletionSource();
+                w.OnlineScanTaskForTests = scan.Task;
+                var save = w.SaveChanges();
+                bool done = await Task.WhenAny(save, Task.Delay(4000)) == save;
+                scan.SetResult();
+                await save;
+                return (done, w.Status.Text ?? "");
+            });
+            Assert.False(early, "saved while the card was still being read");
+            Assert.True(status.StartsWith("Saved", StringComparison.Ordinal), status);
+        }
+        finally { CardBackup.RootOverrideForTests = null; UiSettings.PathOverrideForTests = null; }
+    }
+
+    // The card of 2026-12-22 as Save left it: Burning Rangers v0.4, an ONLINE.MAN written by this app (which leaves out an id
+    // its own list no longer has) and v0.5 in the feed. With an even older version beside it, only the newest is replaced.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Burning_Rangers_of_an_older_version_is_found_with_the_ONLINE_MAN_a_save_wrote(bool older)
+    {
+        using var card = new TempCard();
+        using var pc = new TempCard();
+        var s = Make(card, pc, manifest: false);
+        string online = Path.Combine(s.Card, "AetherOnlineGames");
+        OnlineDiscFixture.Make(Path.Combine(online, "Burning Rangers (Aether)"), "Burning Rangers (Aether)", 0xD3F6BC28, "BURNING RANGERS");
+        if (older) OnlineDiscFixture.Make(Path.Combine(online, "A first one"), "A first one", 0xF1B4D0BA, "BURNING RANGERS");
+        // the app's list: the discs it was built with, Burning Rangers under another id than the card's
+        Directory.Delete(Path.Combine(online, Old), true);
+        OnlineDiscFixture.Make(Path.Combine(online, "Known"), "Known", 0x77, "KNOWN");
+        string md5 = Md5(File.ReadAllBytes(Directory.GetFiles(Path.Combine(online, "Known"), "*(Track 01).bin").Single()));
+        var list = new SwitchboardManifest { Schema = 2, BuiltFrom = "abcdef1", Discs = [
+            new SwitchboardDisc("KNOWN", 0x77, "Known", "KNOWN", "lockstep", 2, 2, 1, md5),
+            new SwitchboardDisc("SBBR", 0x91E8401E, "Burning Rangers", "BURNING RANGERS", "lockstep", 2, 2, 1, new string('a', 32))] };
+        var man = OnlineManifest.Write(s.Card, manifest: list);
+        Assert.NotNull(man);
+        Assert.Contains(OnlineManifest.Records(man!)!, r => r.Track01!.Contains("/Known/"));
+        var g = s.List.Games[0] with { Disc = "SBBR", MatchId = 0x91E8401E, RetiredIds = OnlineRetired.For("SBBR", 0x91E8401E, new Dictionary<string, List<uint>>()) };
+        Assert.Equal("AetherOnlineGames/Burning Rangers (Aether)", OnlineUpdates.Check(g, s.Card).Update?.Folder);
     }
 }

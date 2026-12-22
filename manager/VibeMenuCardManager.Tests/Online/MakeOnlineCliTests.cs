@@ -11,11 +11,13 @@ public class MakeOnlineCliTests
 {
     const string Name = LiteImage.Name;
 
-    static (int Rc, string Out, string Err) Run(LiteImage? s, Update.FakeHttp? http, params string[] a)
+    static (int Rc, string Out, string Err) Run(LiteImage? s, Update.FakeHttp? http, params string[] a) => Run(s, http, null, a);
+
+    static (int Rc, string Out, string Err) Run(LiteImage? s, Update.FakeHttp? http, LiteCovers? covers, string[] a)
     {
         var o = new StringWriter();
         var e = new StringWriter();
-        int rc = Program.MakeOnlineVerb(a, o, e, s?.List, http);
+        int rc = Program.MakeOnlineVerb(a, o, e, s?.List, http, covers);
         return (rc, o.ToString(), e.ToString());
     }
 
@@ -72,8 +74,31 @@ public class MakeOnlineCliTests
         Assert.True(rc == 0, e);
         string dir = Path.Combine(outDir, Name);
         Assert.Contains($"Made {Name}: {Path.Combine(dir, Name + ".cue")}", o);
-        Assert.Contains($"Track 01 md5 {s.Game.TargetMd5} (the feed's target)", o);
+        Assert.Contains($"Track 01 read back: md5 {s.Game.TargetMd5}, the games list's.", o);
         Assert.Equal(s.Game.TargetMd5, LiteImage.Md5(File.ReadAllBytes(Path.Combine(dir, Name + " (Track 01).bin"))));
+    }
+
+    // 2026-12-21: a Burning Rangers disc whose Track 01 was cb46991c (its cover in COVER.BIN) was announced as 81f3ab63,
+    // the feed's text and not the file's md5, so a good disc read as a broken one.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_md5_printed_is_the_written_files_and_a_cover_is_named_as_the_one_difference(bool singleBin)
+    {
+        using var t = new TempCard();
+        var s = LiteImage.Make(Path.Combine(t.Dir, "images"), cover: true);
+        string outDir = Path.Combine(t.Dir, "out");
+        var (covers, pack) = LiteCoverTests.Covers();
+        using (pack)
+        {
+            string[] a = ["make-online", s.Cue, "--out", outDir];
+            var (rc, o, e) = Run(s, s.Serve(), covers, singleBin ? [.. a, "--single-bin"] : a);
+            Assert.True(rc == 0, e);
+            string bin = Path.Combine(outDir, Name, singleBin ? Name + ".bin" : Name + " (Track 01).bin");
+            string written = LiteImage.Md5(File.ReadAllBytes(bin)[..s.Target.Length]);
+            Assert.NotEqual(s.Game.TargetMd5, written);
+            Assert.Contains($"Track 01 read back: md5 {written}. It holds the game's cover; without it the md5 is {s.Game.TargetMd5}, the games list's.", o);
+        }
     }
 
     [Fact]
