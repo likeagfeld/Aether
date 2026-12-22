@@ -7,6 +7,7 @@ every run, whatever is lost on the way.   /usr/bin/python3 -m unittest -v test_a
 import os
 import random
 import shutil
+import struct
 import subprocess
 import tempfile
 import unittest
@@ -249,6 +250,24 @@ class Stretch(Session):
         self.assertLess(max(gap(a, f) for f in range(y0, y0 + 3)), 0.6)                # ... then once, for the next
         self.assertLess(max(gap(b, f) for f in range(x1 - 3, y1 - 1)), 2.5 * FRAME)
 
+    def test_a_wait_in_a_stretch_asks_for_no_delay(self):
+        self.start(2)
+        self.play(15)
+        a, at = self.ls[0].ls, self.relay.next
+        self.assertEqual(self.relay.loc["src"], 0)
+        before, links = self.relay.delay_now(), a._console_links
+
+        def waited():                   # B stood still 0.3 s when A's stretch began, and its helper timed that
+            cons, l = links()
+            if cons is not None:
+                l[1] = dict(l[1], need=19, ask=0.3, waits=(l[1]["waits"] or 0) ^ 0x80, wait_run=at)
+            return cons, l
+        a._console_links = waited
+        self.play(30)
+        self.same(1150)
+        self.assertEqual(len(self.spans()), 2)
+        self.assertLessEqual(self.relay.delay_now(), before)
+
     def test_three_and_four_seats(self):
         for n in (3, 4):
             with self.subTest(seats=n):
@@ -315,18 +334,22 @@ class Faults(Session):
         self.assertTrue(any(self.mash(1, f) for f in range(x, y)))      # B was pressing all along
         self.assertEqual({rows[f][1] for f in range(x, y + 1)}, {0})    # ... and nobody played it
 
-    def test_a_waiting_players_start_ends_the_stretch_and_is_played_once(self):
+    def test_a_waiting_players_start_ends_the_stretch_and_is_played_once(self, lat=None):
         self.turns = ((300, 1), (900, 0))
         self.press = {(1, r): START for r in range(500, 503)}           # a tap
+        self.LAT = lat or self.LAT
         self.start(2)
         self.play(40)
         rows = self.same(950)
         first = self.spans()[0]
         self.assertEqual(self.events[1][5], "a waiting player's START")
-        self.assertLess(first[2], 560)
+        self.assertLess(first[2], 560 + (20 if lat else 0))
         starts = [f for f in range(400, 900) if rows[f][1] & START]
         self.assertEqual(starts, [first[2] + 1])                        # one frame, the first after the stretch
         self.assertEqual(len(self.spans()), 2)                          # and the skier plays alone again after it
+
+    def test_a_waiting_players_start_on_a_slow_line_whose_pad_frames_the_stretch_has_passed(self):
+        self.test_a_waiting_players_start_ends_the_stretch_and_is_played_once(lat=0.13)
 
     def test_the_skiers_console_gone_the_others_play_on(self):
         self.turns = ((300, 2), (2000, 0))                              # B's turn; then its call drops
@@ -387,6 +410,80 @@ class Faults(Session):
         self.assertEqual((self.relay.loc["src"], [e[0] for e in self.events]), (0, ["begin"]))
         for f in range(480, 700):
             self.assertEqual(rows[f], [self.mash(0, f), 0, 0])
+
+
+class Menu(Session):
+    """A menu any pad moves (LS_TURN_MENU): the console of the pad last pressed plays alone; another pad's button
+    ends that, is played once, and takes the next stretch."""
+    turns = ((200, sb.LS_TURN_MENU), (1000, 0))
+    DOWN = 0x2000
+    alone = False           # only seat 1's player presses
+
+    def mash(self, seat, run):
+        """Seat 1's player moves the cursor until 520; seat 2's taps once at its run 500 and moves it from 560."""
+        mine = (run < 520 or self.alone) if seat == 0 else run >= 560 and seat == 1 and not self.alone
+        return self.press.get((seat, run), self.DOWN if mine and run % 20 < 3 else 0)
+
+    def test_the_last_pad_pressed_plays_its_own_pad_at_once_and_another_pads_button_is_played_once(self):
+        self.press = {(1, r): self.DOWN for r in range(500, 503)}
+        self.start(2)
+        self.play(40)
+        rows = self.same(1050)
+        spans = self.spans()
+        self.assertEqual([s for s, _, _ in spans], [0, 1])
+        (_, x0, y0), (_, x1, y1) = spans
+        self.assertLess(x0, 200 + 40)
+        self.assertEqual(self.events[1][5], "another pad in the menu")
+        self.assertLess(y0, 560)
+        self.assertEqual(x1, y0 + 2)                                    # one frame as ever between them: the tap's
+        self.assertEqual([f for f in range(x0, x1) if rows[f][1]], [y0 + 1])
+        self.assertEqual(rows[y0 + 1][1], self.DOWN)
+        for seat, x, y in spans:
+            for f in range(x, y + 1):
+                self.assertEqual(rows[f], [self.mash(0, f), 0] if seat == 0 else [0, self.mash(1, f)], "frame %d" % f)
+        a = self.cons[0]
+        self.assertLess(max(a.times[f + 1] - a.times[f] for f in range(x0 + 5, y0 - 30)), 2.5 * FRAME)
+
+    def test_a_menu_nobody_else_presses_in_stays_the_first_seats_and_four_seats_play_the_same_rows(self):
+        self.alone = True
+        self.start(4)
+        self.play(40)
+        rows = self.same(1050)
+        (seat, x, y), = self.spans()
+        self.assertEqual(seat, 0)
+        self.assertGreater(y, 990)
+        for f in range(x, y + 1):
+            self.assertEqual(rows[f], [self.mash(0, f), 0, 0, 0])
+
+    def test_the_other_pads_start_in_a_menu_is_played_once_and_no_two_seconds_pass_before_the_next_stretch(self):
+        self.press = {(1, r): START for r in range(500, 503)}
+        self.start(2)
+        self.play(40)
+        rows = self.same(1050)
+        (_, x0, y0), (_, x1, y1) = self.spans()
+        self.assertEqual([f for f in range(400, 900) if rows[f][1] & START], [y0 + 1])
+        self.assertEqual(x1, y0 + 2)
+
+
+    def test_a_seat_sends_a_button_for_a_pad_frame_the_host_has_passed_twice(self):
+        self.alone = True
+        self.start(2)
+        self.play(12)
+        b, sent = self.ls[1].ls, []
+        send = b.L._send
+        b.L._send = lambda t, body, p: (sent.append(body) if t == sb.D_LS_IN else None, send(t, body, p))[1]
+        done = b.host_next if b.host_pnext is None else b.host_pnext
+        b.inputs.clear()
+        b.inputs.update({done - 3: 0, done - 2: self.DOWN, done - 1: 0, done: 0})
+        for _ in range(3):
+            b._send_in()
+        firsts = [struct.unpack(">IBIIB", body[:14])[3:] for body in sent[-3:]]
+        self.assertEqual(firsts, [(done - 2, 3), (done - 2, 3), (done, 1)])     # the idle one before it never
+
+
+class MenuSlowLine(Menu):
+    """The same on lines slow enough that a trailing console's pad frames are behind the host's when they arrive."""
+    LAT = 0.13
 
 
 class Hook(unittest.TestCase):
@@ -577,6 +674,49 @@ class Relay(unittest.TestCase):
         r.emit()
         self.assertEqual(r.bundles[n + 16], sb.ls_row([0x0400 + n + 16, 0], 2))
         self.assertEqual(r.bundles[n + 17], sb.ls_row([0x11, 0], 2))    # the ports swapped there, and not before
+
+    def test_in_a_menu_another_pads_button_ends_the_stretch_and_only_there(self):
+        for menu in (False, True):
+            r = self.relay()
+            n, d = r.next, r.delay
+            r.loc_want, r.loc_w, r.loc_any = (0, 0), 8, menu
+            r.emit()
+            r.put(1, n + d + 2, 0x2000)
+            if not menu:
+                self.assertIsNone(r.loc["y"])                           # an event: only START does
+                continue
+            self.assertEqual((r.loc["y"], r.loc_want, r.loc_owner), (n + 8, (1, 1), 1))
+            for run in range(n, n + 8):
+                r.lput(0, run, 0x0400)
+            for f in range(n + d + 3, n + d + 40):
+                for s in (0, 1):
+                    r.put(s, f, 0)
+            r.put(0, n + d + 2, 0)
+            r.emit()
+            y = n + 8
+            self.assertEqual(r.bundles[y], sb.ls_row([0, 0x2000], 2))   # the frame after the stretch plays it
+            self.assertEqual((r.loc["src"], r.loc["x"]), (1, y + 1))    # ... and the next stretch is that pad's
+
+    def test_a_start_that_comes_for_a_frame_the_stretch_has_passed_is_still_played_once(self):
+        r = self.relay()
+        n = r.next
+        r.loc_want, r.loc_w, r.loc_cool_n = (0, 0), 8, 60
+        r.emit()
+        for run in range(n, n + 6):
+            r.lput(0, run, 0x0400)
+        r.emit()
+        self.assertEqual(r.pnext, n + 6)
+        r.put(1, n - 1, 0x0800)                                         # a pad from before the stretch, sent again
+        self.assertIsNone(r.loc["y"])
+        r.put(1, n + 2, 0x0800)                                         # B trails A: its pad frame is behind already
+        self.assertEqual(r.loc["y"], n + 14)
+        for run in range(n + 6, n + 14):
+            r.lput(0, run, 0x0400)
+        for f in range(n + 6, n + 40):
+            for s in (0, 1):
+                r.put(s, f, 0)
+        r.emit()
+        self.assertEqual([f for f in range(n, r.next) if r.bundles[f][2] & 0x08], [n + 14])
 
     def test_a_pad_sampled_in_the_stretch_is_played_there_and_never_again(self):
         r = self.relay()
