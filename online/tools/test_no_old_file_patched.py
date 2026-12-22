@@ -22,6 +22,7 @@ HERE = Path(__file__).resolve().parent
 ONLINE = HERE.parent
 sys.path.insert(0, str(HERE))
 import oldbytes  # noqa: E402
+import mkdisc  # noqa: E402
 import mkonline  # noqa: E402
 from test_no_added_old_bytes import OLD_NAMES  # noqa: E402
 import oldnet  # noqa: E402
@@ -45,7 +46,8 @@ def old_runs(stream, refs, idx, runtime):
 def written_old_files(src, built, refs, idx, runtime=()):
     """The retail image's old runs (oldbytes) that the built image changed: [(path, offset, length)]. Run level: a
     retail program that merely links the same SDK code is not written unless a write lands inside such a run. A run
-    is unchanged when its bytes are at the same place, or at the same place in its file if the file moved."""
+    is unchanged when its bytes are at the same place, or at the same place in its file if the file moved. A file renamed
+    in place, or named at its path with another size, is still that file (oldnet.judged)."""
     out = []
     sfiles = oldbytes.iso_files(src)
     bfiles = oldbytes.iso_files(built)
@@ -56,16 +58,15 @@ def written_old_files(src, built, refs, idx, runtime=()):
         if not f:
             continue                                        # in no retail file: nothing runs it (gate 1 checks what
                                                             # new files there hold)
-        # the file at its path, or moved under a folder (a patch step's game folder): by its name and a size at least
-        # the retail one (a patch step may append a hook; a smaller file of ours that only shares the name, as our
-        # loader `0` shares Duke Nukem 3D's /DUKE/0's, is not it)
-        name = f[2].upper().rsplit("/", 1)[-1]
-        same = [(bs, be) for bs, be, bp in bfiles if bp.upper().rsplit("/", 1)[-1] == name and be - bs >= f[1] - f[0]]
-        if any(bs + (b - f[0]) <= be and built[bs + a - f[0]:bs + b - f[0]] == src[a:b] for bs, be in same):
-            continue
-        if not same:
-            continue                                        # the file left the tree: nothing runs it (gate 1 checks
-                                                            # what new files in its sectors hold)
+        # the file where the disc still names it, or moved under a folder (a patch step's game folder): by its name and
+        # a size at least the retail one (a patch step may append a hook; a smaller file of ours that only shares the
+        # name, as our loader `0` shares Duke Nukem 3D's /DUKE/0's, is not it)
+        at, must = oldnet.judged(src, built, f, bfiles)
+        at = [(bs, be) for bs, be in at if must or be - bs >= f[1] - f[0]]
+        same = [bs + (b - f[0]) <= be and built[bs + a - f[0]:bs + b - f[0]] == src[a:b] for bs, be in at]
+        if not at or (all(same) if must else any(same)):
+            continue                                        # unchanged; or it left the tree: nothing runs it (gate 1
+                                                            # checks what new files in its sectors hold)
         out.append((f[2], a, b - a))
     return out
 
@@ -158,6 +159,45 @@ class Gate(unittest.TestCase):
         built[23 * 2048 + 300:23 * 2048 + 304] = b"HOOK"
         self.assertEqual([w[0] for w in written_old_files(bytes(src), bytes(built), self.refs, self.idx)], ["/0"])
 
+    def both(self, src, built, name):
+        """(by runs, by name) for one old file: the paths each check reports."""
+        src, built = bytes(src), bytes(built)
+        sf, bf = oldbytes.iso_files(src), oldbytes.iso_files(built)
+        return ([w[0] for w in written_old_files(src, built, self.refs, self.idx)],
+                [w[0] for w in oldnet.written_named(src, built, sf, bf, {name})])
+
+    def test_a_hook_in_an_old_file_renamed_in_place_fails(self):
+        built = self.iso([("GAME.BIN", 19, 2048), ("OURS.BIN", 20, 2048)])
+        built[20 * 2048:21 * 2048] = self.ref[:2048]
+        self.assertEqual(self.both(self.src, built, "/NET.BIN"), ([], []))      # renamed, its bytes as they were
+        built[20 * 2048 + 100:20 * 2048 + 104] = b"HOOK"
+        self.assertEqual(self.both(self.src, built, "/NET.BIN"), (["/NET.BIN"], ["/NET.BIN"]))
+
+    def test_a_hook_in_an_old_file_with_a_smaller_directory_size_fails(self):
+        built = self.iso([("GAME.BIN", 19, 2048), ("NET.BIN", 20, 2044)])
+        built[20 * 2048:21 * 2048] = self.ref[:2048]
+        built[20 * 2048 + 100:20 * 2048 + 104] = b"HOOK"
+        self.assertEqual(self.both(self.src, built, "/NET.BIN"), (["/NET.BIN"], ["/NET.BIN"]))
+
+    def test_a_hooked_old_file_is_not_excused_by_a_clean_copy_elsewhere(self):
+        built = self.iso([("NET.BIN", 20, 2048), ("COPY", 22, 2048, "dir")], size=26, sub=(22, [("NET.BIN", 23, 2048)]))
+        built[20 * 2048:21 * 2048] = built[23 * 2048:24 * 2048] = self.ref[:2048]
+        self.assertEqual(self.both(self.src, built, "/NET.BIN"), ([], []))
+        built[20 * 2048 + 100:20 * 2048 + 104] = b"HOOK"
+        self.assertEqual(self.both(self.src, built, "/NET.BIN"), (["/NET.BIN"], ["/NET.BIN"]))
+
+    def test_our_loader_over_the_old_first_file_passes(self):
+        """The root's `0` is our loader's place (mkdisc.put_loader): other bytes at the old path are not a hook in it;
+        the old `0` with a hook in it is."""
+        src = self.iso([("0", 20, 2048)])
+        src[20 * 2048:21 * 2048] = self.ref[:2048]
+        built = self.iso([("0", 20, 512)])
+        built[20 * 2048:21 * 2048] = (b"LOAD" * 128).ljust(2048, b"\0")
+        self.assertEqual(self.both(src, built, "/0"), ([], []))
+        built = bytearray(src)
+        built[20 * 2048 + 100:20 * 2048 + 104] = b"HOOK"
+        self.assertEqual(self.both(src, built, "/0"), (["/0"], ["/0"]))
+
     def test_the_allow_list_only_names_feed_discs(self):
         self.assertLessEqual(set(ALLOWED), set(mkonline.GAMES))
 
@@ -211,16 +251,17 @@ def need_sources(case):
 
 
 def check_disc(e, cue, refs, idx, runtime, sites):
-    """Gate 3's findings for one feed disc: runs, named files, RAM sites."""
+    """Gate 3's findings for one feed disc: runs, named files, RAM sites; a lockstep disc names no library."""
     t1 = Path(cue).parent / mkonline.cue_sheet(Path(cue))[1][0]["name"]
     src = oldbytes.streams(str(t1))[0][1]
     with tempfile.TemporaryDirectory() as t:
         out = Path(t, "t1.bin")
         out.write_bytes(oldbytes.bps_apply(t1.read_bytes(), (ONLINE / "aether" / e["target"]["bps"]).read_bytes()))
         built = oldbytes.streams(str(out))[0][1]
+        lib = oldnet.names_a_library(mkdisc.Track(out)) if "--mailbox" in mkonline.GAMES[e["disc"]].args else []
     sf, bf = oldbytes.iso_files(src), oldbytes.iso_files(built)
     named = oldnet.old_network_paths(sf, e["disc"])
-    found = written_old_files(src, built, refs, idx, runtime) + oldnet.written_named(src, built, sf, bf, named)
+    found = lib + written_old_files(src, built, refs, idx, runtime) + oldnet.written_named(src, built, sf, bf, named)
     mine = [s for s in sites if GAME_OF.get(s[0]) == e["disc"]]
     found += oldnet.site_violations(mine, src, sf, named, old_runs(src, refs, idx, runtime))
     return found

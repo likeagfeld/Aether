@@ -52,9 +52,36 @@ def old_network_paths(files, disc=None):
     return out & paths
 
 
-def _same_name(files, path):
+BLOCK = 16
+
+
+def mostly(src, built, s, e):
+    """True when most of src[s:e] is still at its place in `built`: whole blocks, those of one repeated byte left out."""
+    same = n = 0
+    for o in range(s, e - BLOCK + 1, BLOCK):
+        x = src[o:o + BLOCK]
+        if x != x[:1] * BLOCK:
+            n += 1
+            same += built[o:o + BLOCK] == x
+    return n > 0 and 2 * same > n
+
+
+def judged(src, built, old, built_files):
+    """Where the built disc still has the retail file `old` (start, end, path): ([(start, end)], must). must: the
+    disc still names its sectors (under any name) or its path, so every place listed has to be unchanged; else the
+    places are files of its name elsewhere (a patch step's game folder), and one unchanged is enough.
+    The root's `0` is our loader's place (mkdisc.put_loader): with other bytes in it, it is not the old file."""
+    s, e, path = old
+    must = [(bs, be) for bs, be, bp in built_files if bp.upper() == path.upper()
+            and (path != "/0" or mostly(src, built, s, e) and bs == s)]
+    for bs, be, _ in built_files:
+        if bs < e and s < be and (s, be) not in must and mostly(src, built, max(s, bs), min(e, be)):
+            must.append((s, be))
+    if must:
+        return must, True
     name = path.upper().rsplit("/", 1)[-1]
-    return [(s, e) for s, e, p in files if p.upper() == path.upper() or p.upper().rsplit("/", 1)[-1] == name]
+    return [(bs, be) for bs, be, bp in built_files if bp.upper().rsplit("/", 1)[-1] == name
+            and not bp.upper() == path.upper() == "/0"], False
 
 
 def written_named(src, built, src_files, built_files, named):
@@ -64,13 +91,37 @@ def written_named(src, built, src_files, built_files, named):
     for s, e, p in src_files:
         if p.upper() not in named:
             continue
-        cands = _same_name(built_files, p)
-        if not cands:
-            continue                                        # gone from the tree: unused, not written
-        if any(be - bs == e - s and built[bs:be] == src[s:e] for bs, be in cands):
-            continue
-        out.append((p, "bytes changed"))
+        at, must = judged(src, built, (s, e, p), built_files)
+        same = [be - bs == e - s and built[bs:be] == src[s:e] for bs, be in at]
+        if at and not (all(same) if must else any(same)):
+            out.append((p, "bytes changed"))
     return out
+
+
+# --- what a built disc names ----------------------------------------------------------------------------------------
+def names_a_library(track):
+    """Why a lockstep disc (an mkdisc.Track) could still load an old library or launcher: [] when neither AETHER.DSC nor
+    the AOF1 block at the end of our image names one."""
+    import mkdisc
+    out = []
+    root = mkdisc.root_of(track)
+    d = mkdisc.disc_desc(track, root)[0]
+    names = {r[1].upper() for r in mkdisc.records(track, *root)}
+    if mkdisc.DESC_NAME not in names:
+        out.append("no " + mkdisc.DESC_NAME)
+    out += ["%s names %s %s" % (mkdisc.DESC_NAME, k, d[k]) for k in ("lib", "launcher") if d[k]]
+    end = track.extent(*mkdisc.front_image(track)[1][2:4])[-mkdisc.FILES_SIZE:]
+    if end[:4] != b"AOF1":
+        return out + ["no AOF1 block: the image carries its own copies"]
+    lib_lba, lib, fld_lba, fld = struct.unpack(">4I", end[12:28])
+    return out + ["the AOF1 block has a " + n for n, v in (("library", lib_lba | lib), ("launcher", fld_lba | fld)) if v]
+
+
+def named_ip(track):
+    """The IP our launcher runs: the root file the disc's description names."""
+    import mkdisc
+    root = mkdisc.root_of(track)
+    return track.extent(*mkdisc.find(track, *root, mkdisc.disc_desc(track, root)[0]["ip"])[2:4])
 
 
 # --- RAM sites: the words a hook writes into a retail file once it is loaded ---------------------------------------

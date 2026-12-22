@@ -5,13 +5,15 @@ before its last jump. Measured on the two-console emulator rig (Saturn Bomberman
 cell 0x06000A00 reads 0x060022E4 (the security code's step), then 0x00200004 (vblank_in) through the logo and the
 launcher's read, then 0x0600083C (the BIOS default) with the CPU already past the security code, then the game's own
 0x060073F8. Rudger's finding 6 (a game that loads over 0x00200000 and enables interrupts first) cannot happen while every
-game IP we launch carries that call; this test holds every retail disc's IP to it (AETHER_SOURCES: the retail images,
+game IP we launch carries that call; this test holds every built disc's IP to it, the one its
+description names (AETHER_SOURCES: the retail images,
 json {disc: cue}; AETHER_GATE=1 fails without them) and holds the launcher to the counter and step it relies on."""
 import json
 import os
 import re
 import struct
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -19,6 +21,8 @@ HERE = Path(__file__).resolve().parent
 ONLINE = HERE.parent
 sys.path.insert(0, str(HERE))
 import mkdisc  # noqa: E402
+import oldbytes  # noqa: E402
+import oldnet  # noqa: E402
 
 # the security code (IP+0x100..) as every retail disc carries it: the logo wait, then SYS_SETSINT(0x40, 0)
 WAIT = bytes.fromhex("d013" "6002" "2008" "8bf9")          # 0x0600221A: mov.l @(0x06002D80),r0; mov.l @r0,r0; tst; bf
@@ -53,17 +57,26 @@ class Launcher(unittest.TestCase):
 
 
 class EveryDisc(unittest.TestCase):
-    def test_every_retail_ip_takes_vblank_in_back_after_its_logo(self):
+    def test_every_built_discs_named_ip_takes_vblank_in_back_after_its_logo(self):
+        """The IP our launcher runs is the one the built disc's description names (BRIP.BIN), not the boot sectors."""
         if not os.environ.get("AETHER_SOURCES"):
             if os.environ.get("AETHER_GATE"):
                 self.fail("AETHER_GATE: AETHER_SOURCES (the retail images) is needed")
             self.skipTest("AETHER_SOURCES: the retail images")
         sources = json.loads(Path(os.environ["AETHER_SOURCES"]).read_text())
-        done = []
-        for disc, cue in sorted(sources.items()):
-            t = mkdisc.Track(Path(cue).parent / mkdisc.parse_cue(Path(cue))[0])
-            self.assertTrue(clears_vblank_in(t.user(0) + t.user(1)), disc)
-            done.append(disc)
+        done, bad = [], []
+        for g in json.loads((ONLINE / "aether" / "games.json").read_text())["games"]:
+            if g["disc"] not in sources:
+                continue
+            cue = Path(sources[g["disc"]])
+            with tempfile.TemporaryDirectory() as d:
+                out = Path(d, "t1.bin")
+                out.write_bytes(oldbytes.bps_apply((cue.parent / mkdisc.parse_cue(cue)[0]).read_bytes(),
+                                                   (ONLINE / "aether" / g["target"]["bps"]).read_bytes()))
+                ok = clears_vblank_in(oldnet.named_ip(mkdisc.Track(out)))
+            (done if ok else bad).append(g["disc"])
+        print("named IPs checked: %d (%s)" % (len(done), " ".join(done)))
+        self.assertEqual(bad, [])
         self.assertGreater(len(done), 20)
 
 

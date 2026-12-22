@@ -16,6 +16,7 @@ REPO = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(REPO, "helper"))
 import mkdisc  # noqa: E402
+import oldnet  # noqa: E402
 import mkonline  # noqa: E402
 import sbhelper  # noqa: E402
 from mkcue import mode1_sector  # noqa: E402
@@ -206,6 +207,34 @@ class OwnBoot(Disc):
         self.assertEqual(bytes(tree.data), before)
         self.assertEqual(old, [])
         self.assertTrue(t)
+
+    def test_a_library_named_in_the_description_or_the_file_block_is_found(self):
+        """oldnet.names_a_library, gate 3's check of every lockstep disc in the feed."""
+        t = self.build("--own-boot")
+        self.assertEqual(oldnet.names_a_library(t), [])
+        d = mkdisc.find(t, *self.root(t), "AETHER.DSC")
+        sb = mkdisc.front_image(t)[1]
+        for rec, old, new, why in ((d, b"lib -", b"lib X", "AETHER.DSC names lib X"),
+                                   (d, b"launcher -", b"launcher X", "AETHER.DSC names launcher X")):
+            keep = t.user(rec[2])
+            t.write_user(rec[2], keep.replace(old, new))
+            self.assertEqual(oldnet.names_a_library(t), [why])
+            t.write_user(rec[2], keep)
+        end = sb[3] - 28
+        for k, why in ((12, "the AOF1 block has a library"), (20, "the AOF1 block has a launcher")):
+            lba, off = sb[2] + (end + k) // USER, (end + k) % USER
+            keep = t.user(lba)
+            t.write_user(lba, keep[:off] + b"\0\0\0\1" + keep[off + 4:])
+            self.assertEqual(oldnet.names_a_library(t), [why])
+            t.write_user(lba, keep)
+        lba, off = sb[2] + end // USER, end % USER
+        t.write_user(lba, t.user(lba)[:off] + b"XXXX" + t.user(lba)[off + 4:])
+        self.assertEqual(oldnet.names_a_library(t), ["no AOF1 block: the image carries its own copies"])
+
+    def test_the_named_ip_is_the_descriptions_not_the_boot_sectors(self):
+        t = self.build("--own-boot")
+        self.assertEqual(oldnet.named_ip(t), IP)
+        self.assertNotEqual(t.user(0)[:64], IP[:64])
 
     def test_keep_retail_keeps_the_discs_own_files_unreferenced(self):
         """The user (2026-12-21): a retail disc's own old files stay on the disc, untouched and unreferenced: nothing
