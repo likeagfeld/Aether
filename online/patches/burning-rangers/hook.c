@@ -74,6 +74,7 @@
 #define MOV_FC_ADD 0x0607812A                       /* ... its add #1 to the frame count GBR+0x0C, once per call */
 
 #define LS_SEATS 2
+#define LS_MOVIE
 #define LS_PADW  4
 #define LS_LSR_GONE 120             /* a UART that reads 0xFF this often in a row: the call is lost (under 0.5 ms of a wait) */
 #define LS_STUCK_ATTR __attribute__((section(".hbss2")))
@@ -1873,7 +1874,7 @@ void hook_movie(void)
             ls_offer();
             G.offered = S.run + 1;
         }
-        if (ls_have())
+        if (ls_ask(G.mfield))               /* a lost bundle is asked for; the byte's wrap asks once more, no harm */
             movie_take();
     }
     cam_call(MOV_FRAME, 0);

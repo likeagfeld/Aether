@@ -2766,3 +2766,11 @@ the release layout's pair above. test_the_rigs_build_has_the_releases_pool_cap p
 The thunks' HARNESS probe counts the entries each fill of the pool wanted, refused ones too, at MB+0x174, and the most any
 fill wanted at MB+0x178 (it was the highest address, which stops at the cap). Over 725 is a refusal. rig/lsharness.py
 prints both for every run (pool_line): the most wanted, and the entries refused.
+
+### A lost bundle in a movie
+
+hook_movie asks through ls_ask: a movie's run whose bundle has not come sends STALL at once and every half second, so the
+helper sends a lost one again (it did not before; the movie then stood at that run). Its clock is the byte G.mfield: the
+wrap asks once more. The home keeps 412 B free (floor 400). One console and the bot, each seat (rig/lsharness.py, the
+vs route: Mission 1, the results, the opening movie skipped by seat 1, MODE SELECT, the Versus arena): 3,700 runs, 0 of
+3,583 compared runs differ between the seats. Not run: a bundle lost in one of its movies, two consoles, a Saturn.

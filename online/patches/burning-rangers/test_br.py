@@ -628,7 +628,7 @@ class Source(unittest.TestCase):
         run = m[at:m.index("cam_call(MOV_FRAME, 0);", at)]
         self.assertIn("ls_poll();", run)
         self.assertIn("ls_offer();", run)
-        self.assertIn("if (ls_have())", run)
+        self.assertIn("if (ls_ask(G.mfield))", run)
         self.assertNotIn("ls_next", run)
         self.assertNotIn("ls_wait", run)
         parse = re.search(r"long hook_parse\(void\)\n\{(.*?)\n\}", self.src(), re.S).group(1)
