@@ -72,7 +72,7 @@ class Logic(unittest.TestCase):
 
     def test_a_valid_staged_block_keeps_its_header_and_its_data_in_place(self):
         self.assertEqual(self.run_("stage %d 0 1" % MAX), ["keep %d data 44" % (44 + MAX)])
-        self.assertEqual(self.run_("stage 0 1 1"), ["keep %d data 44" % (44 + MAX)])      # a host with no save
+        self.assertEqual(self.run_("stage 0 1 1"), ["keep %d data -1" % (44 + MAX)])      # a host with no save
 
     def test_a_block_is_taken_once(self):
         self.assertEqual(self.run_("stage %d 0 1" % MAX, "retake 1"), ["keep %d data 44" % (44 + MAX), "keep 0"])
@@ -87,11 +87,9 @@ class Logic(unittest.TestCase):
         out = self.run_("stage %d 0 1" % MAX, "read 0 RADIANT_ON", "has", "read 0 RADIANT_ON")
         self.assertEqual(out[1:], ["= 0 %s" % self.staged_sum(), "data 0", "= 5 %s" % self.staged_sum(0)])
 
-    def test_a_read_of_another_file_or_device_finds_nothing_and_still_lets_go(self):
-        out = self.run_("stage %d 0 1" % MAX, "read 0 RADIANT_S_G", "has")
-        self.assertEqual(out[1:], ["= 5 %s" % self.staged_sum(0), "data 0"])
-        out = self.run_("stage %d 0 1" % MAX, "read 1 RADIANT_ON")
-        self.assertEqual(out[1], "= 1 %s" % self.staged_sum(0))
+    def test_a_read_of_another_file_or_device_finds_nothing_and_lets_nothing_go(self):
+        out = self.run_("stage %d 0 1" % MAX, "read 0 RADIANT_S_G", "read 1 RADIANT_ON", "read 0 RADIANT_ON")
+        self.assertEqual(out[1:], ["= 5 %s" % self.staged_sum(0), "= 1 %s" % self.staged_sum(0), "= 0 %s" % self.staged_sum()])
 
     def test_only_the_hosts_console_writes_back_and_every_console_answers_alike(self):
         for own in (0, 1):
