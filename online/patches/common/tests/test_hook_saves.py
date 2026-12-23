@@ -80,12 +80,12 @@ class HookSaves(unittest.TestCase):
         k.files = {k.name: k.mine}
         k.boot(2, k.host, 0)
         told = k.read(), k.stat(), k.call(hooksave.SETDATE, hooksave.NAME)
-        self.assertEqual(told[0], (0, k.host))
         k.drop()
         k.init()
-        self.assertEqual((k.stat(), k.call(hooksave.SETDATE, hooksave.NAME)), told[1:])
-        self.assertEqual(k.write(k.new), 0)
-        self.assertEqual((k.writes, k.files), ([], {k.name: k.mine}))
+        after = k.stat(), k.call(hooksave.SETDATE, hooksave.NAME)
+        answer = k.write(k.new)
+        self.assertEqual((k.files, k.writes), ({k.name: k.mine}, []))      # first: what the player loses
+        self.assertEqual((answer, told[0], after), (0, (0, k.host), told[1:]))
         self.assertIn(k.read(), ((0, k.new), (5, bytes(k.max))))    # 5: its data went after the boot's Read
 
     @each(KEPT)
@@ -95,7 +95,63 @@ class HookSaves(unittest.TestCase):
         self.assertEqual(k.read(), (0, k.host))
         k.drop()
         self.assertEqual(k.write(k.new), 0)
-        self.assertEqual((k.writes, k.files), ([k.name], {k.name: k.new}))
+        self.assertEqual((k.writes, k.files), ([(0, k.name)], {k.name: k.new}))
+
+    @each(KEPT)
+    def test_a_delete_reaches_no_file_of_the_consoles_own(self, k):
+        """Guest or host, in the session and after the call: the game then finds no save, and the host's file stays until
+        the game writes the next one over it. A file kept can still be deleted later; one deleted is gone."""
+        for own, start in ((0, k.mine), (1, k.host)):
+            for dropped in (False, True):
+                k.files, k.writes = {k.name: start}, []
+                k.boot(2, k.host, own)
+                k.read()
+                if dropped:
+                    k.drop()
+                    k.init()
+                answer = k.delete()
+                self.assertEqual((k.files, k.writes), ({k.name: start}, []), (own, dropped))
+                self.assertEqual((answer, k.read()[0]), (0, 5), (own, dropped))
+                self.assertEqual(k.write(k.new), 0)
+                self.assertEqual(k.files, {k.name: k.new if own else start}, (own, dropped))
+
+    @each(KEPT)
+    def test_a_cartridge_is_not_there_in_a_session_and_its_file_stays(self, k):
+        """This console's cartridge holds a save of its own under the same name: with no session it answers."""
+        cart = pattern(k.max, 11)
+        k.cart, k.files = {k.name: cart}, {k.name: k.mine}
+        k.boot(0)
+        self.assertEqual(k.read(dev=1), (0, cart))
+        for own in (0, 1):
+            k.files, k.writes = {k.name: k.mine}, []
+            k.boot(2, k.host, own)
+            for dropped in (False, True):
+                if dropped:
+                    k.drop()
+                    k.init()
+                answers = k.read(dev=1)[0], k.write(k.new, dev=1), k.delete(dev=1)
+                self.assertEqual((k.cart, k.files, k.writes), ({k.name: cart}, {k.name: k.mine}, []), (own, dropped))
+                self.assertEqual(answers, (1, 1, 1), (own, dropped))
+            self.assertEqual(k.read(), (0, k.host), own)
+
+    @each(KEPT)
+    def test_a_host_with_no_save_gets_its_fresh_one_and_every_later_one(self, k):
+        """The boot's fresh save, what the game does next with it, a later save, the call lost, one more; a guest's
+        console gets none of them."""
+        for own in (1, 0):
+            k.files, k.writes = {}, []
+            k.boot(2, b"", own)
+            self.assertEqual(k.read()[0], 5)
+            self.assertEqual(k.write(k.host), 0)
+            self.assertEqual(k.files, {k.name: k.host} if own else {})
+            if k.game in ("radiant-silvergun", "battle-garegga"):   # they keep no copy to read back, and never read one
+                self.assertEqual(k.call(hooksave.VERIFY, 0, hooksave.NAME, hooksave.BUF), 0)
+            else:
+                self.assertEqual(k.read(), (0, k.host))
+            for later in (k.new, k.mine):
+                self.assertEqual(k.write(later), 0)
+                self.assertEqual(k.files, {k.name: later} if own else {}, own)
+                k.drop()
 
     @each(KEPT)
     def test_a_read_of_another_device_or_name_changes_nothing(self, k):
@@ -108,7 +164,7 @@ class HookSaves(unittest.TestCase):
             self.assertEqual(k.read(), (0, k.host), other)
             self.assertNotEqual(k.read(**other)[0], 0, other)
             self.assertEqual(k.write(k.new), 0, other)
-            self.assertEqual((k.writes, k.files), ([k.name], {k.name: k.new}), other)
+            self.assertEqual((k.writes, k.files), ([(0, k.name)], {k.name: k.new}), other)
 
     @each(("radiant-silvergun", "battle-garegga"))
     def test_with_no_save_nothing_is_written_where_the_game_loads(self, k):
@@ -127,24 +183,27 @@ class HookSaves(unittest.TestCase):
         k.read()
         k.drop()
         if k.read()[0]:
-            k.call(hooksave.DELETE, 0, hooksave.NAME)
+            k.delete()
             k.write(k.new)
             self.assertEqual((k.writes, k.files), ([], {k.name: k.host}))
 
     @each(KEPT)
     def test_with_no_session_the_save_is_the_consoles_own(self, k):
-        """And nothing of an earlier session is taken for one: a warm reset leaves its block in RAM."""
+        """And nothing of an earlier session is taken for one: a warm reset leaves its block in RAM, where the
+        switchboard staged it and at its home."""
         for before in (False, True):
             k.files = {k.name: k.host}
             if before:
                 k.boot(2, k.host, 0)
-                k.cpu.put(k.stage, b"SAV1" + (len(k.host)).to_bytes(2, "big") + b"\0\0" + hooksave.bupdir(k.name, k.max) + k.host)
+                block = b"SAV1" + len(k.host).to_bytes(2, "big") + b"\0\0" + hooksave.bupdir(k.name, k.max) + k.host
+                k.cpu.put(k.stage, block)
+                k.cpu.put(k.home, block[:44])
             k.files, k.writes = {k.name: k.mine}, []
             k.boot(0)
             self.assertEqual(k.read(), (0, k.mine), before)
             self.assertEqual(k.call(hooksave.SETDATE, hooksave.NAME), 0x777, before)
             self.assertEqual(k.write(k.new), 0)
-            self.assertEqual((k.writes, k.files), ([k.name], {k.name: k.new}), before)
+            self.assertEqual((k.writes, k.files), ([(0, k.name)], {k.name: k.new}), before)
 
 
 if __name__ == "__main__":

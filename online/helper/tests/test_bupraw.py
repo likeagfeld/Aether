@@ -99,7 +99,7 @@ class BupRaw(unittest.TestCase):
         broken[2 * 64 + 34:2 * 64 + 36] = struct.pack(">H", 600)
         mine = self.find(whole, "FIGHTERS_ON")[0]
         self.assertEqual(self.own(mine, 236), 1)
-        self.assertEqual([self.own(mine, got) for got in (0, -1, 235)], [0, 0, 0])
+        self.assertEqual([self.own(mine, got) for got in (0, -1, 235, 237)], [0, 0, 0, 0])
         for img, cap in ((bytes(broken), None), (whole, 36 + 199), (bytes(32768), None)):
             mine = self.find(img, "FIGHTERS_ON", cap)[0]
             self.assertEqual([self.own(mine, got) for got in (0, 86, 236, -1)], [0, 0, 0, 0])

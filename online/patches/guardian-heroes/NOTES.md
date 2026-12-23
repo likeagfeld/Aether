@@ -120,6 +120,11 @@ are sent; measured 240-285 B/s down.
   0x06009E68/74, 0x06009FD0/E4) and in BUP_CHK.BIN (+0x168/+0x178) at hook_bup_init_ptr and hook_bup_tbl. The BIOS's
   Init still runs; in a session the game then sees one internal device (its config 1 1 0 0 0 0) and a table into
   ls_bup, so BUP_CHK.BIN's checks, prompts and Read come out alike on every console.
+  hook_boot moves the block with no seat check, and hook_srand clears it when START's seed names no session: the boot
+  calls srand at 0x06004098, its one literal, before 0x0600443C loads BUP_CHK.BIN, the first backup RAM call.
+  After a lost call the shared save lasts to the reset, so a guest's
+  saves still answer 0 ("saved") and are kept nowhere; the host's reach its own file.
+  The game saves by itself on A+B+C+Start: 0x06004A5A calls the Write 0x06009E40 before it leaves (below).
 - Soft reset: A+B+C+START on any seat's pad makes the running overlay return -1; 0KRNL then calls 0x06004A5A (from
   0x06004A46 or 0x06004830), which goes back to the title when 0x0601D7C8 or 0x0601D6C4 is set and else jumps through
   SYS_EXECDMP (Beetle, rig/lsharness.py --trap: PR 0x06004A4A at the title). It is not patched out: the overlays' own
