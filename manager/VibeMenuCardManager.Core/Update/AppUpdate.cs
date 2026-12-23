@@ -956,7 +956,13 @@ public static class AppUpdate
               other=$(cat "$work/lock.d/pid" 2>/dev/null)
               if [ -n "$other" ] && kill -0 "$other" 2>/dev/null && { [ ! -r "/proc/$other/cmdline" ] || grep -qa {{S(ScriptName(false))}} "/proc/$other/cmdline"; }; then step "another updater is at work in $work: nothing done"; exit 0; fi
             fi
-            echo $$ >"$work/lock.d/pid"
+            { echo $$ >"$work/lock.d/pid"; } 2>/dev/null
+            # the other updater finished and cleared the folder while this one waited for its lock: nothing is left to
+            # do, and nothing is wrong (the lists are gone because the update is in, not because a power cut took them)
+            if [ ! -f "$work/swap.txt" ] && [ -z "$(aside | head -n 1)" ] && [ ! -f "$work/done" ] && [ ! -f "$work/clear" ]; then
+              step "nothing to install in $work: another updater finished it"
+              rm -rf "$work/lock.d"; rmdir "$work" 2>/dev/null; exit 0
+            fi
             # ended while it cleared its folder: nothing in it is needed any more
             if [ -f "$work/clear" ]; then wipe; step "cleared $work"; [ -z "$mode" ] || start_app; exit 0; fi
             # Nothing is touched unless the plan is whole: every list with its end line, and every file that is aside
