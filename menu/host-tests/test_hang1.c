@@ -29,6 +29,7 @@ static int g_dir;                                 /* 0 none, 1 write (9100), 2 r
 static uint16_t g_res[4];
 static uint32_t g_ncmd;
 static uint32_t g_dead_at;                        /* the command number from which nothing answers */
+static uint32_t g_dead_to = 0xFFFFFFFFu;          /* ... up to this one (not itself): answered again from it */
 static int g_no_drdy;                             /* 1: commands answer, an upload's DRDY never comes */
 static int g_read_err;                            /* 1: a read is answered with a disk error */
 /* the V-blank's watchdog, as test_sattimeout.c runs it: at its HANG (OM_STALL_SHOW) the newest trace row is copied,
@@ -80,7 +81,7 @@ static void command(void)
     int i, k;
     xfer_end();
     g_ncmd++;
-    if (g_ncmd >= g_dead_at) { g_cr[0] = 0x00FF; return; }   /* taken off the register, never answered */
+    if (g_ncmd >= g_dead_at && g_ncmd < g_dead_to) { g_cr[0] = 0x00FF; return; }   /* taken off the register, never answered */
     switch (op) {
     case 0x91: g_dir = 1; g_up_n = 0;
         g_true |= 0x0001u | 0x0080u; if (!g_no_drdy) g_true |= 2u; else g_true &= (uint16_t)~2u;
@@ -148,7 +149,7 @@ static void model_reset(void)
     int i;
     for (i = 0; i < MAXF; i++) g_fd[i].file = -1;
     g_hirq = g_hirq_out = g_true = 0; memset(g_cr, 0, sizeof g_cr); g_dir = 0; g_ncmd = 0;
-    g_dead_at = 0xFFFFFFFFu; g_no_drdy = g_read_err = 0;
+    g_dead_at = g_dead_to = 0xFFFFFFFFu; g_no_drdy = g_read_err = 0;
     memset((void *)&s_diag, 0, sizeof s_diag); memset((void *)&s_cmdlog, 0, sizeof s_cmdlog);
     memset(&g_st, 0, sizeof g_st); g_polls = g_show = g_vb = g_show_vb = 0; g_show_cmd = 0;
     memset(g_show_path, 0, sizeof g_show_path);
@@ -420,6 +421,22 @@ int main(void)
     g_dead_at = 0xFFFFFFFFu;
     fd = om_sd_open("/aether/ART.PAK");
     s_close(fd);
+    g_frames += OM_IDX_GAP_S * g_fps;
+    frames_titles(3, 2);
+    CHECK_STR(title_of(0xA0070004u, 0), "Charlie"); CHECK_STR(title_of(0xA0070002u, 0), "Bravo");
+    CHECK_INT(s_diag.tmo, 1);
+    /* one read of the titles' unanswered, and the card answers the very next command (the file's close): the titles
+     * are still asked for again. RED: "" for good (the answered close made the card look fine, the blanks stayed) */
+    model_reset();
+    s_cok = 0; s_iwait = 0; s_itries = 0; g_frames = 0;
+    cache_tick();
+    memset(&s_g, 0, sizeof s_g);
+    s_g.rooms.n = 1; s_g.rooms.room[0].game = 0xA0070002u;
+    s_rt_miss = 1; titles();
+    g_dead_at = g_ncmd + 8u; g_dead_to = g_dead_at + 1u;       /* (the 8th: the first read, as in the list's case) */
+    s_g.rooms.n = 2; s_g.rooms.room[1].game = 0xA0070004u;
+    frames_titles(100, 2);
+    CHECK_INT(s_diag.tmo, 1); CHECK_STR(title_of(0xA0070004u, 0), "");
     g_frames += OM_IDX_GAP_S * g_fps;
     frames_titles(3, 2);
     CHECK_STR(title_of(0xA0070004u, 0), "Charlie"); CHECK_STR(title_of(0xA0070002u, 0), "Bravo");
