@@ -8,12 +8,17 @@
 #define CD_CR2  (*(volatile uint16_t *)0x2589001Cu)
 #define CD_CR3  (*(volatile uint16_t *)0x25890020u)
 #define CD_CR4  (*(volatile uint16_t *)0x25890024u)
+#define CD_SETTLE_TURN() __asm__ volatile("nop")       /* a loop turn the compiler cannot remove */
 #endif
 #include "cdblk.h"
 #include "vbwait.h"
 #define CD_RST_ALL 0xFC                                  /* reset mode, every "initialise" bit (HWF-17) */
 #define SPINS 20000000u                                  /* register-poll cap (iterations) */
 #define FRAMES 600                                       /* om_txt_wait_vblank cap: 10 s at 60 Hz (HWF-11) */
+#define SETTLE 256u                                      /* loop turns between CMOK and reading a raw command's answer:
+                                                          * the CD block sets CMOK before CR1-CR4 hold it (a MiSTer,
+                                                          * 2026-12-23, a disc's own reader: 0 of 8 starts with about
+                                                          * 5 instructions between, 5 of 5 with 256 turns) */
 
 static int32_t s_last;                                   /* step * 100 - CDC error of the last failure (0 = none) */
 static uint32_t s_spins = SPINS;                         /* cap of the cmok()/ended() polls (om_cd_spin_cap) */
@@ -109,6 +114,7 @@ static int auth_once(uint16_t *status)
     if (rc) return rc;
     for (i = 0; i < FRAMES; i++) {
         if ((rc = raw_cmd(0xE100, 0x0000, 0x0000, 0x0000, 0))) return rc;
+        { uint32_t k; for (k = 0; k < SETTLE; k++) CD_SETTLE_TURN(); }
         *status = CD_CR2;
         if (*status == 4) return 0;                      /* a Saturn disc (measured 0x0004 on every Satiator launch, HWF-55) */
         if (*status) return OM_CD_E_AUTHTYPE;            /* another type: a stale sector (held buffers after a game,

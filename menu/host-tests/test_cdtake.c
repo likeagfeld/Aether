@@ -105,6 +105,23 @@ static void auth_type(void)
 
 /* R11 #20 2026-12-11 08:47Z: a stale type is retried (AUTH again, then GET_AUTH) a few times before it fails: the held
  * buffers clear, the next AUTH reads the Saturn disc. OM_CD_AUTH_TRIES in all; a type 4 on any try is a pass. */
+/* The CD block sets CMOK before its answer is in CR1-CR4 (measured on a MiSTer 2026-12-23 with a disc's own reader: 0
+ * of 8 starts when CR1 was read about 5 instructions after CMOK, 5 of 5 with 256 loop turns between). GET_AUTH's type
+ * was read from CR2 straight after CMOK: a late answer left the last periodic report's CR2 there, taken as a stale
+ * disc type. 256 turns of a loop the compiler cannot remove come first now */
+static void auth_late(void)
+{
+    uint16_t st = 0;
+    fk_reset(FK_NEVER, 0);
+    fk_auth_late(200, 0x4101u);                                /* the answer 200 turns after CMOK */
+    CHECK_INT(om_cd_auth(&st), 0);                             /* RED before: OM_CD_E_AUTHTYPE */
+    CHECK_INT(st, 4);
+    CHECK_INT(fk_auth_starts(), 1);                            /* RED before: OM_CD_AUTH_TRIES, each a reset and AUTH */
+    fk_reset(FK_NEVER, 0);
+    fk_auth_late(300, 0x4101u);                                /* (later than the wait: still refused, never booted on) */
+    CHECK_INT(om_cd_auth(&st), OM_CD_E_AUTHTYPE);
+}
+
 static void auth_retry(void)
 {
     static const uint16_t later[] = { 2, 0, 4 }, stale[] = { 2, 2, 2, 2, 4 };
@@ -129,6 +146,7 @@ int main(void)
     long r;
     auth_type();
     auth_retry();
+    auth_late();
 
     /* Mednafen-like: EHST rises with DataEnd. Back-to-back takes work -- why the emulator passed. */
     CHECK_INT(two_takes(0, &err), 0);
