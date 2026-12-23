@@ -622,6 +622,8 @@ static void link_close(void)
     g_open = false;
 }
 
+static const char* own_game(int i, uint32_t* id) { (void)i; *id = P->match_id; return my_title(); }
+
 static uint32_t hello_caps(void)
 {
     return sb_hello_caps(no_guard(), g_sat > 0, g_save_addr != 0);
@@ -649,6 +651,7 @@ static bool helper_hello(void)
     memcpy(g_me, name, sizeof(name));
     g_named = true;
     (void)sbc_my_game(P->match_id, my_title());
+    if (lite() && (sbc_helper_caps & SB_CAP_MENU)) (void)sbc_my_games(1, 1, own_game);  /* Lite: this disc is the library */
     if (g_save_addr && (sbc_helper_caps & SB_CAP_SAVE)) {
         int n = bupraw_find(bupraw_internal, g_save_name, g_save, BUPRAW_DIR + g_save_max);
         n = bupraw_share(g_save, n, BUPRAW_DIR + g_save_max, g_save_def, g_save_deflen);   /* a broken one: the default */
