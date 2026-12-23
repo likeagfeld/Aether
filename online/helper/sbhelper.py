@@ -8789,6 +8789,8 @@ class Rooms:
         if none and none != self.no_games_told:
             self._tell(NO_GAMES)
         self.no_games_told = none
+        live = {(r.rid, r.start["stamp"]) for r in self.rooms.values() if r.start and r.phase != PH_IDLE}
+        self.L.played = {k for k in self.L.played if k[:2] in live}
         if self.mate and not self.L.want:
             self.mate = None
         if self.asked:

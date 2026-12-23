@@ -171,6 +171,34 @@ class Status(People):
         self.assertEqual(c.rooms.room().phase, sb.PH_PLAYING)
         self.assertEqual(self.seen(c, b), (sb.W_IN_ROOM, sb.W_IN_ROOM))         # on its menu, the others playing
 
+    def test_our_own_row_says_loading_returning_and_a_member_we_are_not_linked_to_reads_offline(self):
+        a, b, c = self.group("A", "B", "C")
+        self.room(a, b, c)
+        own = lambda: self.seen(b, b)[1]
+        self.assertEqual(own(), sb.W_IN_ROOM)
+        b.loading, b.want = True, BM
+        self.assertEqual((own(), b.status_of(b.hid)), (sb.W_LOADING, (sb.W_LOADING, BM)))
+        b.loading = False
+        b.set_returning(True)
+        self.assertEqual((own(), b.status_of(b.hid)), (sb.W_RETURNING, (sb.W_RETURNING, 0)))
+        b.set_returning(False)
+        del a.peers[c.hid]
+        self.assertEqual(self.seen(a, c), (None, sb.W_OFFLINE))
+
+    def test_who_played_is_forgotten_once_that_start_or_room_is_over(self):
+        a, b, c = ls = self.room3()
+        self.play(ls, 40)
+        self.advance(1.0)
+        self.assertEqual({k[2] for k in a.played}, {a.hid, b.hid, c.hid})
+        self.assertEqual({k[2] for k in c.played}, {a.hid, b.hid, c.hid})
+        self.assertEqual(a.rooms.end_game(), (0, 0))
+        self.advance(1.5)
+        for l in ls:
+            self.assertEqual(l.played, set(), l.name)
+        c.played = {(1, 1, b.hid)}                                              # a room that is gone
+        self.advance(1.0)
+        self.assertEqual(c.played, set())
+
     def test_a_player_who_hangs_up_from_the_menu_is_out_of_the_room_at_once(self):
         a, b, c = self.group("A", "B", "C")
         self.room(a, b, c)
@@ -376,6 +404,37 @@ class Lists(People):
         self.advance(1.5)
         for l in (a, b):
             self.assertEqual([l.rooms.has_game(x.hid, g) for x in (a, b) for g in (0, BM)], [False] * 4, l.name)
+
+    def test_a_seated_player_who_is_reconnecting_is_not_asked_at_start(self):
+        a, b, c = self.group("A", "B", "C")
+        a.rooms.create()
+        self.assertEqual(a.rooms.set_game(BM), (0, 0))
+        self.advance(2.5)
+        for l in (b, c):
+            l.rooms.join(self.room_of(l, a).rid)
+            self.advance(0.5)
+        b.games_source = lambda: (9, [(DH, GAMES[DH])], False)                  # another card, and then its call drops
+        b._info_all()
+        self.until(lambda: not a.rooms.has_game(b.hid, BM), 8, "A knows")
+        self.assertEqual(a.rooms.start(), (sb.E_NOT_IN_GAME, 1))
+        b.set_present(False)
+        self.advance(sb.RECONNECT_SAY_S + 1.5)
+        self.assertEqual(a.rooms.start(), (0, 2))
+        self.assertEqual(a.rooms.room().start["plays"], [a.hid, None, c.hid])
+
+    def test_two_discs_with_no_list_share_the_game_both_announced(self):
+        """The room's rows and a pair's pick list, on helpers with no folder."""
+        a, b = self.group("A", "B")
+        ha, _ = self.menu(a, ver=5, caps=LITE, game=BM, title=b"SATURN BOMBERMAN", games=None)
+        self.menu(b, ver=5, caps=LITE, game=BM, title=b"SATURN BOMBERMAN", games=None)
+        self.advance(1.5)
+        a.partner_peer = lambda: a.peers[b.hid]
+        self.assertEqual(ha.pick_list()[0], [(BM, sb.GAME_HERE | sb.GAME_THEIRS | sb.GAME_PLAYABLE, "SATURN BOMBERMAN")])
+        a.rooms.create()
+        self.advance(2.5)
+        b.rooms.join(self.room_of(b, a).rid)
+        self.until(lambda: len(a.rooms.room().members) == 2, 5, "joined")
+        self.assertEqual(ha.pick_list()[0], [(BM, sb.GAME_HERE | sb.GAME_THEIRS | sb.GAME_PLAYABLE, "SATURN BOMBERMAN")])
 
     def test_a_disc_with_no_list_is_offered_its_own_game_in_its_room(self):
         """A version 5 Lite disc on a DreamPi sends no list: its room's GAMES row for its game is HERE and PLAYABLE."""
