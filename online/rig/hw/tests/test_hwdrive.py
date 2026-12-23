@@ -554,6 +554,34 @@ class HoldsThatLand(unittest.TestCase):
             hd.Table.load(p)
 
 
+class JoinStart(Loop):
+    """A game where the idle second seat joins a running game with START: one row of its own kind, once."""
+
+    T = {"play_from": 110, "play_buttons": ["A"], "join": {"seat": 2, "run": 300},
+         "seats": {"1": [[40, "START", 20], [120, "A", 20]], "2": [[340, "A", 20]]}}
+
+    def test_the_join_is_one_start_of_that_seat_held_20_runs_and_every_other_start_in_play_is_still_refused(self):
+        t = hd.Table.from_dict(self.T, "t", strict=True)
+        self.assertEqual([(r.run, r.buttons, r.fields) for r in t.seats[2]], [(300, "START", 20), (340, "A", 20)])
+        for bad in (dict(self.T, seats={"1": [[40, "START", 20], [200, "START", 20]], "2": []}),
+                    dict(self.T, join={"seat": 2, "run": 60}),              # before play: an ordinary menu row
+                    dict(self.T, join={"seat": 1, "run": 300}),             # the seat that started the game
+                    dict(self.T, join={"seat": 2, "run": 330}),             # into its own next row
+                    dict(self.T, join=[{"seat": 2, "run": 300}, {"seat": 2, "run": 500}])):
+            with self.assertRaises(ValueError, msg=bad.get("join")):
+                hd.Table.from_dict(bad, "t", strict=True)
+
+    def test_the_join_is_pressed_in_play_once_and_does_not_stop_the_driver(self):
+        t = hd.Table.from_dict(self.T, "t")
+        self.drivers([{"id": "%08X" % BM, "table": "bm", "play_s": 12}], tables={"bm": t}, passes=1)
+        self.assertTrue(self.go(300, until=lambda: self.da.phase == "done" and self.db.phase == "done"))
+        self.assertEqual([(r["buttons"], r["run"]) for r in self.results("BRAVO", "press")], [("START", 300), ("A", 340)])
+        self.assertEqual(self.results("BRAVO", "press")[0]["join"], True)
+        self.assertEqual(self.results("BRAVO", "press_refused"), [])
+        self.assertEqual((self.da.phase, self.db.phase), ("done", "done"))
+        self.assertTrue(self.results("BRAVO")[0]["ok"])
+
+
 class GuestTiming(Loop):
     def test_a_guest_times_each_load_from_that_games_own_start_so_its_second_table_is_not_skipped(self):
         t = hd.Table.from_dict({"play_from": 200, "play_buttons": ["A"], "launch_s": [0, 30],

@@ -85,8 +85,9 @@ class Table:
     """One game's presses: per seat, rows of (first run, buttons, runs held), in order, never overlapping.
     play_from: the run play begins at; no row may hold Start at or past it. end: the run after the last press."""
 
-    def __init__(self, seats, play_from=None, name="", play_bits=0, launch_s=None):
+    def __init__(self, seats, play_from=None, name="", play_bits=0, launch_s=None, join=None):
         self.seats, self.play_from, self.name = seats, play_from, name
+        self.join = join        # (seat, run): the one START with which an idle seat joins a running game, or None
         self.play_bits, self.launch_s = play_bits, launch_s     # the buttons a row in play may hold; the load's window
         self.end = max([r.run + r.fields for rows in seats.values() for r in rows] or [0])
 
@@ -94,7 +95,7 @@ class Table:
     def from_dict(cls, d, name="", strict=False):
         if not isinstance(d, dict) or not isinstance(d.get("seats"), dict):
             raise ValueError("%s: a table is {\"play_from\": RUN, \"seats\": {\"1\": [[RUN, BUTTONS, FIELDS], ...]}}" % name)
-        extra = set(d) - {"play_from", "seats", "note", "game", "play_buttons", "launch_s"}
+        extra = set(d) - {"play_from", "seats", "note", "game", "play_buttons", "launch_s", "join"}
         if extra:
             raise ValueError("%s: unknown key %s" % (name, ", ".join(sorted(extra))))
         play_from = d.get("play_from")
@@ -109,6 +110,14 @@ class Table:
         if window is not None and not (isinstance(window, list) and len(window) == 2 and all(
                 isinstance(x, (int, float)) for x in window) and 0 <= window[0] < window[1]):
             raise ValueError("%s: launch_s is [LEAST, MOST] seconds from the room's start to the first step" % name)
+        join = d.get("join")        # {"seat": N, "run": R}: only for a game where that START was shown to join
+        if join is not None:
+            if not (isinstance(join, dict) and set(join) == {"seat", "run"} and isinstance(join["run"], int) and
+                    isinstance(join["seat"], int) and 2 <= join["seat"] <= 12):
+                raise ValueError("%s: join is {\"seat\": 2 or more, \"run\": RUN}, one of it" % name)
+            if play_from is None or join["run"] < play_from:
+                raise ValueError("%s: join: a START before play begins is an ordinary row" % name)
+            join = (join["seat"], join["run"])
         seats = {}
         for key, rows in d["seats"].items():
             if not re.fullmatch(r"[1-9]|1[0-2]", str(key)):
@@ -142,6 +151,10 @@ class Table:
                                      "play_buttons may be" % (name, key, run, str(buttons).strip().upper(), play_from))
                 free = run + fields
                 out.append(Row(run, str(buttons).strip().upper(), bits, fields))
+            if join and int(key) == join[0]:        # the join: its own row, START held MIN_HOLD runs, once
+                if any(r.run < join[1] + MIN_HOLD and join[1] < r.run + r.fields for r in out):
+                    raise ValueError("%s: seat %s: the join at run %d runs into another row" % (name, key, join[1]))
+                out = sorted(out + [Row(join[1], "START", START, MIN_HOLD)])
             for i, r in enumerate(out if strict else ()):
                 # the driver looks every 15 runs or so and a short row can be over before it looks: a press that
                 # must land is held MIN_HOLD runs, or the table has it again close by (as a mashed button has)
@@ -152,7 +165,9 @@ class Table:
                                      "more%s" % (name, key, r.run, r.buttons, r.fields, MIN_HOLD, "" if r.bits & START
                                                  else ", or is in the table again within %d runs" % TWICE_RUNS))
             seats[int(key)] = out
-        return cls(seats, play_from, name, play_bits, tuple(window) if window else None)
+        if join and join[0] not in seats:
+            raise ValueError("%s: join: seat %d has no rows in the table" % (name, join[0]))
+        return cls(seats, play_from, name, play_bits, tuple(window) if window else None, join)
 
     @classmethod
     def load(cls, path):
@@ -165,8 +180,13 @@ class Feeder:
 
     def __init__(self, table, seat):
         self.table = table
+        self.seat = seat
         self.rows = list(table.seats.get(seat, ())) if table is not None else []
         self.next = 0
+
+    def is_join(self, row):
+        j = self.table.join
+        return bool(j) and j[0] == self.seat and row.run == j[1] and row.bits == START
 
     def due(self, runs):
         """(send, missed, refused) for a console at run `runs`."""
@@ -177,6 +197,8 @@ class Feeder:
             play = self.table.play_from
             if row.bits & LEAVE == LEAVE:
                 refused.append((row, "the leave combo at run %d" % row.run))
+            elif self.is_join(row):             # the one START that joins a running game: sent in play
+                (missed if row.run + row.fields <= runs else send).append(row)
             elif row.bits & START and (play is None or max(runs, row.run + row.fields - 1) >= play):
                 refused.append((row, "START at run %d: play began at run %s" % (row.run, play)))
             elif row.bits & START and max(runs, row.run) + row.fields + START_SLIP > play:
@@ -632,10 +654,12 @@ class Driver:
                 ans = "error: %s" % e
             got = runs_of(ans)
             self.cur["presses"] += 1 if got else 0
+            join = self.feed.is_join(row)
             self.note("press", run=row.run, buttons=row.buttons, fields=row.fields, first=got[0] if got else None,
-                      last=got[1] if got else None, answer=ans.splitlines()[0] if ans else "")
+                      last=got[1] if got else None, answer=ans.splitlines()[0] if ans else "",
+                      **({"join": True} if join else {}))
             play = self.feed.table.play_from
-            if row.bits & START and got and (play is None or got[1] >= play):
+            if row.bits & START and not join and got and (play is None or got[1] >= play):
                 self.stop("START was held to run %d and play begins at run %s: the helper's answer was %r" % (
                     got[1], play, ans.splitlines()[0]))
                 return True
