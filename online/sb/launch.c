@@ -36,7 +36,7 @@ void launch_record(const launch_t* p, uint8_t rec[REC_SIZE], uint32_t redial_add
 #include "cdread.h"
 #include "bupraw.h"
 #include "igrkeep.h"
-#include "cdsay.h"
+#include "aether/coversay.h"
 
 #define U8(a)  (*(volatile uint8_t*)(a))
 #define U16(a) (*(volatile uint16_t*)(a))
@@ -72,12 +72,15 @@ static void put_str(uint32_t addr, const char* s)
 }
 
 static const cd_said_t* s_loader;
+static const cover_said_t* s_cover;
 
 /* The stages before this one, which had no line to the helper. */
 static void say_before(void)
 {
     if (s_loader) cd_say(CDF_LOADER, s_loader);
     s_loader = 0;
+    if (s_cover) cd_say_cover(s_cover);
+    s_cover = 0;
     if (SAT_SAID->magic == CD_SAID) cd_say(CDF_SATBOOT, (const cd_said_t*)SAT_SAID);
     SAT_SAID->magic = 0;
 }
@@ -119,6 +122,7 @@ void launch_game(const launch_t* p)
     uint8_t rec[REC_SIZE];
 
     s_loader = p->loader_said;
+    s_cover = p->cover_said;
     __asm__ volatile("ldc %0,sr" : : "r"(0xF0u) : "memory");
 
     put_str(INIT_STR_ADDR, p->init_cmd);

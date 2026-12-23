@@ -97,6 +97,7 @@ static void run_command(void)
         play_at = (ready_at > now_ns ? ready_at : now_ns) + SECTOR_NS;
         taken = 0;
         return;
+    case 0x11: play_n = 0; answer(0x00, 0, 0); return;              /* FAD 0xFFFFFF: pause */
     case 0x51:
         answer(drive, 0, 0);
         resp[1] = resp[2] = 0;
@@ -133,7 +134,7 @@ static void command(void)
     for (int i = 0; i < 4; i++) seen(cr[i]);
     uint32_t op = cr[0] >> 8;
     run_command();
-    if (op == zero_op) resp[0] = resp[1] = resp[2] = resp[3] = 0;
+    if (zero_op && op == zero_op) resp[0] = resp[1] = resp[2] = resp[3] = 0;
 }
 
 uint16_t host_hirq(void) { tick(); return hirq; }

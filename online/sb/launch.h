@@ -53,6 +53,7 @@ typedef struct {
     const uint8_t* save;                       /* BupDir then data, as bupraw_session passed them */
     int         save_len;                      /* 0: this session has no shared save */
     const void* loader_said;                   /* lockstep: loader.c's cd_said_t (0: none) */
+    const void* cover_said;                    /* lockstep: cover.h's cover_said_t */
     bool        save_own;                      /* the save is this console's own: the host's, which its game writes */
 } launch_t;
 
