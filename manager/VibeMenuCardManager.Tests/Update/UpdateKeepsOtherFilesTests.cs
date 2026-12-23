@@ -734,8 +734,8 @@ public class UpdateKeepsOtherFilesTests
         Assert.True(recovered >= (steps - 3) / stride, $"only {recovered} of {steps} cuts needed the recovery");
     }
 
-    // Cut off between the two moves of the program itself, the app cannot start to finish the update (the real-package
-    // run: 2 of its 27 steps). The file the updater leaves in the folder for that moment finishes it when started by hand.
+    // Cut off between the two moves of a file the program needs to start, the app cannot start to finish the update (the real-package
+    // run on Windows: 3 of its 31 steps). The file the updater leaves in the folder for that moment finishes it when started by hand.
     [SkippableTheory]
     [InlineData(true)]
     [InlineData(false)]
