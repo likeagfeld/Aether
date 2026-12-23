@@ -1758,17 +1758,20 @@ def active_mods():
 
 
 def main():
-    caught, timeouts = 0, []
+    caught, timeouts, total, stale, nobuild = 0, [], 0, 0, 0
     tmp = tempfile.mkdtemp()
     shutil.copytree(os.path.join(os.path.dirname(PY), "themes"), os.path.join(tmp, "themes"))    # the helper reads them
     try:
         only = os.environ.get("PROVE_ONLY")          # e.g. PROVE_ONLY="peer cap" to rerun a few
-        for path, what, old, new in MUTATIONS:
-            if only and not any(o in what for o in only.split(",")):
+        part, parts = [int(x) for x in os.environ.get("PROVE_SHARD", "0/1").split("/")]   # "2/8": every 8th, from the 3rd
+        for i, (path, what, old, new) in enumerate(MUTATIONS):
+            if i % parts != part or (only and not any(o in what for o in only.split(","))):
                 continue
+            total += 1
             src = open(path).read()
             if src.count(old) != 1:
-                print("STALE  %s: pattern found %d times" % (what, src.count(old)))
+                stale += 1
+                print("STALE  %s: pattern found %d times" % (what, src.count(old)), flush=True)
                 continue
             dst = os.path.join(tmp, os.path.basename(path))
             with open(dst, "w") as f:
@@ -1867,6 +1870,7 @@ def main():
                 print("TIMEOUT %s" % what, flush=True)
                 continue
             if r.returncode and NOT_BUILT.search(r.stdout):     # the tests' own C did not compile: they never ran
+                nobuild += 1
                 print("NOBUILD %s" % what, flush=True)
                 continue
             ok = r.returncode != 0
@@ -1874,8 +1878,9 @@ def main():
             print("%s  %s" % ("caught" if ok else "MISSED", what), flush=True)
     finally:
         shutil.rmtree(tmp)
-    total = sum(1 for m in MUTATIONS if not only or any(o in m[1] for o in only.split(",")))
-    print("%d of %d mutations caught, %d timed out (%d s each)" % (caught, total, len(timeouts), PROVE_TIMEOUT_S))
+    print("%d of %d mutations caught, %d missed, %d stale, %d not built, %d timed out (%d s each)"
+          % (caught, total, total - caught - stale - nobuild - len(timeouts), stale, nobuild, len(timeouts),
+             PROVE_TIMEOUT_S))
     return 0 if caught == total else 1
 
 
