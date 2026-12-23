@@ -76,6 +76,12 @@ Pure logic in `fps_logic.h`, tested on the host.
   frame counter, `fields` the display-ons that found a frame due, and the hint `cd` how many of those fell in the
   vblank (it may differ: each console's CD time; each was a run too many before the display-on hook). Rig, one word
   changed on one console at run 120: the rand word showed as `state` alone, the counter as `fpf` alone.
+- **If `fields` splits first** (check part 2), look at the display-off 0x0600443C: a vblank-in between frame()'s return
+  and its DISP_ON = 0, with a handler that runs past the vblank-out, gives that console one extra step. Only the 2nd
+  display-off of the boot (run 5) is open to it: the frame interval 0x060543CC is 0 there, so frame() returns with
+  FRAME_DUE still set (1 of 14 display-offs, boot to match). Rig: a vblank-in forced there ended at line 228 of a vblank
+  that lasts to line 262, no extra step; about 35 lines more would give one. Forced on one console: `fields` differs
+  from the next check (run 8), `fpf` from run 20, `state` and `cd` stay equal. Not seen by itself, so not fixed.
 - **Leave**: lsnet's leave (St A C B on this console's own pad: LEAD 0x80); the game's restart is off online.
 - **2ND.BIN** (on the disc): the title's countdown to the attract demo never runs out (0x0608A642 `dt r9` -> `clrt`)
   and starts at 0x510 (0x0608A506, 0x0608A6B0) so PRESS START shows steadily. The boot intros stay: they run by
