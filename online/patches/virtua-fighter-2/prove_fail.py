@@ -87,6 +87,23 @@ MUTATIONS = [   # (name, file, old, new, needs the disc)
      'order = ["0"] + stock + sorted([n for n in raw if n not in stock and n != "0"], key=iso_key)', True),
     ("mkvf2: VF/ one sector long", "mkvf2.py", "        t1.write_user(root_lba + k, fm_dir[k * USER:(k + 1) * USER])",
      "        t1.write_user(root_lba + k, fm_dir[:USER] if k == 0 else bytes(USER))", True),
+    ("leave: the first vblank list entry keeps the play-time callback", "mkvf2.py",
+     '    (0x0600457C, 0x06037830, "_hook_vbl"),          # the vblank list entries: the play-time callback\n', "", False),
+    ("leave: the second vblank list entry keeps it", "mkvf2.py", '    (0x06029C34, 0x06037830, "_hook_vbl"),\n', "", False),
+    ("leave: hook_vbl watches outside a session", "hook.c", "    if (S.armed)\n        ls_leave_field(", "    ls_leave_field(", False),
+    ("leave: hook_vbl reads the step's pad", "hook.c", "ls_leave_field((local_pad() & LS_LEAVE) == LS_LEAVE);",
+     "ls_leave_field((S.local & LS_LEAVE) == LS_LEAVE);", False),
+    ("leave: the play time dropped", "hook.c", "        ls_leave_field((local_pad() & LS_LEAVE) == LS_LEAVE);\n    PLAY_TIME();",
+     "        ls_leave_field((local_pad() & LS_LEAVE) == LS_LEAVE);", False),
+    ("leave: the play time only in a session", "hook.c", "    if (S.armed)\n        ls_leave_field((local_pad() & LS_LEAVE) == LS_LEAVE);\n    PLAY_TIME();",
+     "    if (S.armed) {\n        ls_leave_field((local_pad() & LS_LEAVE) == LS_LEAVE);\n    PLAY_TIME(); }", False),
+    ("leave: the step does not start the quiet fields", "hook.c", "    ls_leave_step((S.local & LS_LEAVE) == LS_LEAVE);",
+     "    ls_leave_watch((S.local & LS_LEAVE) == LS_LEAVE);", False),
+    ("leave: the step does not watch", "hook.c", "    ls_leave_step((S.local & LS_LEAVE) == LS_LEAVE);\n", "", False),
+    ("leave: quiet fields past a short press", "hook.c", "#define LS_LEAVE_QUIET 20 ", "#define LS_LEAVE_QUIET 60 ", False),
+    ("leave: quiet fields inside a slow frame", "hook.c", "#define LS_LEAVE_QUIET 20 ", "#define LS_LEAVE_QUIET 17 ", False),
+    ("leave: local_pad reads the session's record", "hook.c", "    const volatile unsigned char *r = SGL_PER;",
+     "    const volatile unsigned char *r = fake_per;", False),
 ]
 
 

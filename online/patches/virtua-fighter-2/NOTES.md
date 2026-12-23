@@ -138,6 +138,25 @@ show there is no race; the read watch by CPU does. Characters so far: Pai, Jeffr
 The rig hook is the harness build over rig/twocon.py's tree; vf2_rand's 72 bytes are the release build's. Not run:
 the online layout, a MiSTer, a real Saturn (where the two SH-2s' real timing and caches decide).
 
+## A+B+C+Start during a load (Beetle rig, 2026-12-22)
+
+As Fighting Vipers: the step runs once a main-loop pass, a load makes none (29 to 364 fields with no step; a step
+every 17 fields at most in play), SGL's record stays live and the vblank list runs every field. `hook_vbl` takes the
+play-time callback's place in that list (its two registrations, the pool words 0x0600457C and 0x06029C34: no other
+on the disc, 176 of 178 files scanned; one call a field measured) and gives lsnet's `ls_leave_field` this console's
+real record; the step calls `ls_leave_step` (LS_LEAVE_QUIET 20). No SMPC or UART access before the leave.
+
+- Before: a 60-field press 30 fields into the 364-field load: not left.
+- After: 60 fields (30 in) and 30 fields (120 in): the guard 3 fields after the press began; a press from the load's
+  third field: 21 fields after; on the guest's seat, a 30-field press with a step right after it began: 22. In play
+  (run 400) as before: run 402. The release build on the UART core with the launcher's real stub and guard (30
+  fields, 60 in): 3 fields, the stub whole.
+- 2,000 runs against the hook before, the same pads: 0 bad pads of 1,998, 3,022 fields against 3,023, and the random
+  state's sample (0x060FFF34), the countdown and the mode equal at every run. (Before the slave's own random state,
+  the sample differed from run 520 on: the callback's place moved, and the state followed each console's timing.)
+  On time against 563 stalled fields: this hook and the one before equal in the random sample at 1,972 of 1,972
+  runs, one countdown sample apart (run 323).
+
 ## Open
 
 - A+B+C+Start during a load does nothing: hook_pad calls ls_leave_watch once per main-loop pass and a load (about
