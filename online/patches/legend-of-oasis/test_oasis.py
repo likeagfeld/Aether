@@ -457,13 +457,15 @@ class Source(unittest.TestCase):
         first waits in LS_PAD_SYNC until every seat's movie is over."""
         src = hook_src()
         mv = body(src, "T2 static void movie_step(void)")
-        self.assertIn("if (!ls_have())\n        return;", mv)
+        self.assertNotIn("ls_have", mv)
+        self.assertLess(mv.index("ls_offer();"), mv.index("if (!ls_ask(VBLANKS))\n        return;"))   # this run's pad
+        self.assertIn("#define VBLANKS    L(0x06096530) ", src)         # the vblank-in's own count: it never waits
         self.assertNotIn("ls_next", mv)
         self.assertIn("if (os_movie_skip(ls_pad_of(i)))\n            MOVIE_SKIP = 1;", mv)
         self.assertLess(body(src, "void hook_vbi(void)").index("movie_step();"),
                         body(src, "void hook_vbi(void)").index("step_commit();"))
         self.assertIn("{\n    unsigned char *t, *st;\n\n    if (G.movie)\n        movie_end();", body(src, "static void step(void)"))
-        end = body(src, "T2 static void movie_end(void)")
+        end = body(src, "static void __attribute__((noinline)) movie_end(void)")
         self.assertIn("S.local = LS_PAD_SYNC;", end)
         self.assertIn("more |= ls_pad_of(i) < LS_PAD_ABSENT;", end)
         self.assertEqual(src.count("MOVIE_SKIP = 1;"), 1)

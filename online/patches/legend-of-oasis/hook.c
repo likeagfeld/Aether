@@ -32,6 +32,8 @@ typedef void (*fn0)(void);
 #define LS_PADW  2
 #define LS_DROP_RESETS              /* a call lost in a wait: back to Aether (the step has no offline way on) */
 #define LS_WAIT_LEAVE __attribute__((section(".text2")))     /* ls_wait masks the pad read out: it watches itself */
+#define LS_LSR_GONE 120             /* a UART that reads 0xFF this often in a row: the call is lost */
+#define LS_MOVIE
 #define LS_SENDS_SYNC               /* at the movie's end every console waits with LS_PAD_SYNC */
 #ifdef HARNESS
 #define LS_NO_GUARD                 /* no room beside the mailbox code; the rig has no Aether */
@@ -39,7 +41,6 @@ typedef void (*fn0)(void);
 #define LS_MB     0x26002800        /* rig/lsharness.py's mailbox, in Aether's stub home (no Aether in the rig) */
 #define LS_PADLOG
 #endif
-__attribute__((section(".text2"), noinline)) static void ls_poll(void);     /* there is room for it there */
 #ifdef HARNESS
 __attribute__((section(".text2"), noinline)) static void ls_save_copy(volatile unsigned char *, const volatile unsigned char *,
                                                                      int);
@@ -47,7 +48,7 @@ __attribute__((section(".text2"), noinline)) static void ls_save_copy(volatile u
 #define LS_NO_STUCK                 /* the freeze report: no vblank call yet (common/lsnet.h) */
 #include "lsnet.h"
 
-/* .text2 runs at 0x060024CC (the IP's dead security code, above the bss), copied by hook_boot from 0TH2.BIN's tail. */
+/* .text2 runs at 0x060024E0 (the IP's dead security code, above the bss), copied by hook_boot from 0TH2.BIN's tail. */
 #define T2 __attribute__((section(".text2"), noinline))
 #define TEXT2_SRC ((unsigned long *)0x06086C00)       /* mkoasis.py appends .text2 to 0TH2.BIN (0x82C00 bytes) */
 
@@ -86,7 +87,7 @@ static void run_done(void)
 
 /* After the movie, before the next step: every console steps on, LS_PAD_SYNC up, until the run whose bundle says
    every seat's movie is over, so all leave it at one run. Movie and wait runs never reach the records. */
-T2 static void movie_end(void)
+static void __attribute__((noinline)) movie_end(void)
 {
     int i, more;
 
@@ -142,7 +143,8 @@ static void step_main(void)
 }
 
 /* While the attract movie's callback is set (CD-timed, no frame flag): at most one run a field, only once its bundle
-   is in (never a wait); either seat's Start ends it on every console at that run. */
+   is in (never a wait: ls_ask, by the game's count of vblank-ins); either seat's Start ends it on every console at
+   that run. */
 T2 static void movie_step(void)
 {
     int i;
@@ -155,7 +157,7 @@ T2 static void movie_step(void)
         ls_offer();
         G.offered = S.run + 1;
     }
-    if (!ls_have())
+    if (!ls_ask(VBLANKS))
         return;
     for (i = 0; i < S.seats; i++)
         if (os_movie_skip(ls_pad_of(i)))
