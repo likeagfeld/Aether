@@ -1015,6 +1015,120 @@ for _n in [n for n in dir(WhyNot) if n.startswith("test_") and n not in vars(Why
     setattr(WhyNot, _n, None)
 
 
+class NeedsPlayers(Lists):
+    """A player alone in a room with a game picked reads why nothing starts."""
+
+    LINE = "SATURN BOMBERMAN needs 2 players"
+
+    def alone(self):
+        a, b = self.group("A", "B")
+        a.rooms.create()
+        self.assertEqual(a.rooms.set_game(BM), (0, 0))
+        self.advance(2.5)
+        return a, b
+
+    def test_the_line_stays_with_one_sequence_while_it_is_true(self):
+        a, b = self.alone()
+        seq, text = a.rooms.news_now()
+        self.assertEqual(text, self.LINE)
+        self.assertEqual(a.rooms.news_now(short=True), (seq, self.LINE))
+        self.assertEqual(sb.NEWS_S, 15.0)
+        for _ in range(12):
+            self.advance(5.0)
+            self.assertEqual(a.rooms.news_now(), (seq, self.LINE))
+
+    def test_a_second_player_removes_it_and_leaving_brings_it_back(self):
+        a, b = self.alone()
+        seq = a.rooms.news_now()[0]
+        b.rooms.join(self.room_of(b, a).rid)
+        self.until(lambda: len(a.rooms.room().members) == 2, 5, "joined")
+        self.advance(sb.NEWS_S + 1)
+        self.assertEqual(a.rooms.news_now(), (0, ""))
+        b.rooms.leave()
+        self.until(lambda: len(a.rooms.room().members) == 1, 5, "left")
+        self.advance(sb.NEWS_S + 1)
+        again = a.rooms.news_now()
+        self.assertEqual(again[1], self.LINE)
+        self.assertNotEqual(again[0], seq)
+
+    def test_other_news_shows_first_and_the_line_returns_once(self):
+        a, b = self.alone()
+        seq = a.rooms.news_now()[0]
+        a.rooms._tell("Something happened")
+        news = a.rooms.news_now()
+        self.assertEqual(news[1], "Something happened")
+        self.advance(sb.NEWS_S - 1.0)
+        self.assertEqual(a.rooms.news_now(), news)
+        self.advance(2.0)
+        back = a.rooms.news_now()
+        self.assertEqual(back[1], self.LINE)
+        self.assertNotIn(back[0], (seq, news[0]))
+        for _ in range(5):
+            self.advance(7.0)
+            self.assertEqual(a.rooms.news_now(), back)
+        a.rooms._tell("And again")
+        self.assertEqual(a.rooms.news_now()[1], "And again")
+
+    def test_no_game_picked_no_line_and_unpicking_removes_it(self):
+        a, b = self.alone()
+        self.assertEqual(a.rooms.set_game(0)[0], 0)
+        self.assertEqual(a.rooms.news_now(), (0, ""))
+        a.rooms.set_game(BM)
+        self.assertEqual(a.rooms.news_now()[1], self.LINE)
+        a.rooms.set_game(DH)
+        self.assertEqual(a.rooms.news_now()[1], "DIE HARD ARCADE needs 2 players")
+        a.rooms.leave()
+        self.assertEqual(a.rooms.news_now(), (0, ""))
+
+    def test_none_for_a_player_with_no_games_of_their_own(self):
+        a, b = self.alone()
+        a.games_source = lambda: (0, [], False)
+        a.local["game"] = 0
+        self.assertTrue(a.no_games(a.hid))
+        self.assertEqual(a.rooms.news_now(), (0, ""))
+
+    def test_none_while_the_start_counts_down_or_the_game_plays(self):
+        a, b = self.alone()
+        self.assertEqual(a.rooms.news_now()[1], self.LINE)
+        a.rooms.room().count_end = self.clock() + 5
+        self.assertEqual(a.rooms.news_now(), (0, ""))
+        a.rooms.room().count_end = None
+        a.rooms.room().playing, a.rooms.room().phase = True, sb.PH_PLAYING
+        self.assertEqual(a.rooms.news_now(), (0, ""))
+
+    def test_enough_people_who_cannot_play_get_the_lines_that_say_so(self):
+        a, b = self.unread()
+        self.assertEqual(a.rooms.start()[0], sb.E_NOT_IN_GAME)
+        self.assertEqual(a.rooms.news_now()[1], "B's games are not read yet")
+        self.advance(sb.NEWS_S + 1)
+        self.assertEqual(a.rooms.news_now(), (0, ""))
+
+    def test_a_title_too_long_reads_needs_2_players(self):
+        a, b = self.alone()
+        a.rooms.room().title = "A GAME WITH A VERY LONG TITLE INDEED"
+        self.assertEqual(a.rooms.news_now(short=True)[1], "Needs 2 players")
+        self.assertEqual(a.rooms.news_now()[1], "A GAME WITH A VERY LONG TITLE INDEED needs 2 players")
+
+    def test_a_watcher_alone_with_us_does_not_count(self):
+        a, b = self.alone()
+        b.rooms.join(self.room_of(b, a).rid, watch=True)
+        self.until(lambda: len(a.rooms.room().members) == 2, 5, "joined")
+        self.advance(sb.NEWS_S + 1)
+        self.assertEqual(a.rooms.news_now()[1], self.LINE)
+
+    def test_the_page_shows_it(self):
+        a, b = self.alone()
+        pf = os.path.join(self.dir, "A.txt")
+        with open(pf, "w") as f:
+            f.write("A\n")
+        h = sb.Helper(pf, links=a, shelf=sb.GameShelf(folders=[]), clock=self.clock)
+        self.assertEqual(sb.Companion(h).state()[0]["news"], self.LINE)
+
+
+for _n in [n for n in dir(NeedsPlayers) if n.startswith("test_") and n not in vars(NeedsPlayers)]:
+    setattr(NeedsPlayers, _n, None)
+
+
 class OlderMenuBytes(People):
     """WELCOME, STATE, ROOMS and ROOM to a version 5 menu and a version 5 Lite disc through one evening: byte for byte
     what the helper before the status codes sent."""

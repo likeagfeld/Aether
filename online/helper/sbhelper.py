@@ -490,6 +490,7 @@ ROOM_KEEP_S = 300.0         # in a room, the state file says so again this often
 RESTART_SAY_S = 900.0       # ... and a helper that starts within this long of that says so
 NEWS_S = 15.0               # what just happened in our room ("R11 left - BOT6 is host now") shows this long
 NEWS_MAX = 40
+MIN_PLAYERS = 2             # a lockstep or relay game never starts with fewer (the start's E_NOBODY)
 OUT_NONE, OUT_CARD, OUT_UNREAD = 1, 2, 3    # why a player is not counted: no games, its card did not answer, no list yet
 OUT_ME = {OUT_NONE: "No online games on your card", OUT_CARD: "The SD card isn't answering",
           OUT_UNREAD: "Your games are not read yet"}
@@ -7355,6 +7356,7 @@ class Rooms:
         self.no_games_told = None       # (room, its game, why) when our player was last told why it sits out
         self.note = (0, 0.0)            # (code, until): the last refusal a host sent us
         self.news = (0, "", 0.0, "")    # (seq, text, until, short): what just happened in our room, for our player
+        self.need = None                # (text, seq): the "needs 2 players" line as it last appeared
         self.news_held = False          # our Saturn is going back to its menu: news waits for the menu's ROOM?
         self.mate = None                # the other seat of a relay game this room started
         self.cur = None                 # (rid, stamp, game, sid): the start we are in, until it ends here
@@ -7599,9 +7601,28 @@ class Rooms:
             self._changed(r)
         self._tell(text, short)
 
+    def _needs(self):
+        """(text, short) while our player waits alone for others in a room with a game picked, else None."""
+        r = self.room()
+        if r is None or not r.game or r.playing or r.phase != PH_IDLE or r.count_end or self.L.no_games(self.L.hid):
+            return None
+        if sum(1 for h in self.counted(r) if not r.detached(h)) >= MIN_PLAYERS:
+            return None
+        text = "%s needs %d players" % (r.title, MIN_PLAYERS)
+        return text, text if len(text) <= NEWS_MAX else "Needs %d players" % MIN_PLAYERS
+
     def news_now(self, short=False):
         seq, text, until, brief = self.news
-        return (seq, brief if short else text) if seq and self.L.clock() < until else (0, "")
+        if seq and self.L.clock() < until:
+            return seq, brief if short else text
+        need = self._needs()
+        if need is None:
+            self.need = None
+            return 0, ""
+        if self.need is None or self.need[0] != need or self.need[1] != seq:
+            seq = self.news[0] % 255 + 1        # one sequence per appearance, from the same counter as the news
+            self.news, self.need = (seq, "", 0.0, ""), (need, seq)
+        return seq, need[1 if short else 0]
 
     def hold_news(self):
         """Our Saturn goes back to its menu: what just happened waits for the menu's first ROOM?, then NEWS_S more."""
