@@ -1008,7 +1008,7 @@ def check_igr(syms: dict, stub: dict, hook: dict, l1: bool = False, erase: dict 
           f"position-free, {len(stub['lits'])}+{len(hook['lits'])} literals and every branch inside", flush=True)
 
 
-CWX_TAIL, CWX_TAIL_END = 0x002FF000, 0x00300000   # menu/launcher/cwxplan.h OM_CWX_TAIL / _END
+CWX_TAIL, CWX_TAIL_END = 0x002FF000, 0x002FFFF8   # menu/launcher/cwxplan.h OM_CWX_TAIL / _END: OM_WARM_MARK after it
 CHK_MAX = 400                                     # menu/launcher/chkai.h OM_CHK_MAX: Kai's block, staged after the stub
 CHK_GUARD = 76                                    # OM_CHK_GUARD: a JHL boot's cheat guard, staged after the block
 CWX_HW = frozenset({0x06002000, 0x00200000, 0x06000290, 0x060002B0, 0x06000344, 0xFFFFFE92, 0x06002100, 0x0600026C,
@@ -1025,7 +1025,7 @@ def check_cwx(syms: dict, tail: dict) -> None:
     need(t0 == CWX_TAIL and t1 + (s1 - s0) + CHK_MAX <= CWX_TAIL_END,
          f"tail {t0:#x}..{t1:#x} + staged stub {s1 - s0} B + cheat block {CHK_MAX} B not inside "
          f"{CWX_TAIL:#x}..{CWX_TAIL_END:#x}")
-    for name in ("_om_cwx_go", "_om_cwx_hook", "___cwx_cell", "___cwx_par", "___cwx_res", "___cwx_chk"):
+    for name in ("_om_cwx_go", "_om_cwx_hook", "___cwx_cell", "___cwx_par", "___cwx_res", "___cwx_chk", "___cwx_ip"):
         need(t0 <= syms.get(name, 0) < t1, f"{name} not inside .cwxtail")
     need(syms.get("___cwx_chimg") == t1 + (s1 - s0), "the staged cheat block (___cwx_chimg) is not right after the stub")
     own = (t0, t1 + (s1 - s0) + 1)                    # the hook reads the staged images from ___cwx_img = tail end

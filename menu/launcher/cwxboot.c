@@ -32,6 +32,7 @@ void om_cwx_go(void) __attribute__((noreturn));
 #define V2(o)       (*(volatile uint16_t *)(0x25F80000u + (o)))
 #define V1(o)       (*(volatile uint16_t *)(0x25D00000u + (o)))
 
+_Static_assert(OM_CWX_TAIL_END == OM_WARM_MARK, "the staged tail would run into the warm return's mark");
 static uint32_t s_sec[SECT / 4];                   /* PVD, directory and the bounce sector (4-aligned for om_cd_take) */
 static om_boot_trace s_last;
 static char s_msg[64];

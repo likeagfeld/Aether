@@ -10,7 +10,7 @@
 #define OM_CWX_HW_END    0x06100000u
 #define OM_CWX_LW_LO     0x00200000u
 #define OM_CWX_TAIL      0x002FF000u   /* .cwxtail (launcher.ld): the hand-off code, the hook, the staged image */
-#define OM_CWX_TAIL_END  0x00300000u   /* LWRAM end */
+#define OM_CWX_TAIL_END  0x002FFFF8u   /* the warm return's mark, then LWRAM's end (omlayout.h OM_WARM_MARK) */
 
 #define OM_CWX_E_HEADER  -90           /* neither header */
 #define OM_CWX_E_IPSIZE  -91           /* IP + 0xE0 is 0, over 8000H or not long-word aligned */
