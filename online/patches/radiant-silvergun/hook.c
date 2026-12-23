@@ -47,6 +47,8 @@
 #define LS_MB     0x26002800        /* rig/lsharness.py's mailbox, in Aether's stub home (no Aether in the rig) */
 #define LS_PADLOG
 #endif
+#define LS_LEAVE        0x0870      /* X+Y+Z+Start: A+B+C is the sword, Start the pause */
+#define LS_LEAVE_FIELDS 30          /* 0.5 s */
 #include "lsnet.h"
 
 struct per {                        /* SGL PerDigital, 0x18 bytes */

@@ -25,6 +25,7 @@
 #define LS_MB     0x26002800        /* rig/lsharness.py's mailbox, in IP code nothing runs after boot */
 #define LS_PADLOG
 #endif
+#define LS_NO_WATCH                 /* no room for ls_leave_watch: hook_pad counts */
 #include "lsnet.h"
 
 /* Code a session changes (row 0) and restores (row 1). */
@@ -176,7 +177,6 @@ void hook_pad(void)
         return;
     }
     S.local = local_pad();
-    /* no room for ls_leave_watch: the helper's RESET does the leave */
     ls_lv = (S.local & LS_LEAVE) == LS_LEAVE ? ls_lv + 1 : LS_LEAVE_NOT;
     ls_next();
     if (!S.seats) {

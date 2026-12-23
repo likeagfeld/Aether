@@ -4,8 +4,8 @@
  * LS_EARLY_WAIT (it may wait in its pad read, before the step), LS_RX_ATTR,
  * LS_IO_INLINE, LS_SENDS_SYNC (S.local may be LS_PAD_SYNC), LS_DROP_RESETS (a call lost in a wait resets the console),
  * LS_NO_GUARD (no return to Aether and no Lite reboot: ls_sysres stops the console),
- * LS_LEAVE_FIELDS (how long A+B+C+Start is held before it leaves: 2 calls of ls_leave_watch; one that calls it from its
- * step and from a wait counts a field twice),
+ * LS_LEAVE (LS_PADW 2: the buttons that leave, A+B+C+Start) and LS_LEAVE_FIELDS (how many calls of ls_leave_watch in a
+ * row they are held for, 2), LS_NO_WATCH (it counts them in ls_lv itself; the helper's RESET does the leave),
  * LS_PARTS (it defines ls_part(p) too: the check word's parts 1-3, helper LS_PARTS), LS_FREEZE (its interrupt work
  * asks ls_waiting(); ls_hold() holds a step unmasked), LS_READ2 (its mid-field interrupt calls ls_read2(): the FIFO is
  * read twice a field, and the helper's window shortens), and under HARNESS LS_MB (LS_PADLOG); then ls_hash(), whose low
@@ -58,7 +58,11 @@
 typedef unsigned short ls_pad;
 #define LS_PAD_SYNC   0xFFFF        /* helper LS_SYNC, LS_ABSENT: pads no player can send */
 #define LS_PAD_ABSENT 0xFFFE
+#ifdef LS_LEAVE
+#define LS_LEAVE_OWN                /* the game has A+B+C+Start for itself */
+#else
 #define LS_LEAVE      0x0F00        /* Start A C B */
+#endif
 #elif LS_PADW == 4
 typedef unsigned int ls_pad;
 #define LS_PAD_SYNC   0xFFFFFFFFu
@@ -235,7 +239,7 @@ LS_FN void ls_unmask_irq(unsigned long sr)
 #ifndef LS_LEAVE_FIELDS
 #define LS_LEAVE_FIELDS 2
 #endif
-#define LS_LEAVE_SAY 16
+#define LS_LEAVE_SAY 64             /* a power of 2 */
 #define LS_LEAVE_NOT (LS_LEAVING - LS_LEAVE_FIELDS)
 static unsigned char ls_lv;         /* LS_LEAVE_NOT + the calls in a row A+B+C+Start is held: LS_LEAVING, it leaves */
 #endif
@@ -310,11 +314,12 @@ LS_FN void __attribute__((noinline, noreturn)) ls_sysres(void)
     LS_W16(0x25F800EC, 0);                  /* CCCTL */
     LS_HALT();
 }
+#endif
 
-/* From a vblank, A+B+C+Start held or not: held LS_LEAVE_FIELDS calls in a row in a session leaves, let go or not. The
- * packets say so from there on (ls_send) and the reset comes LS_LEAVE_SAY calls later (no sync), so the helper's leave
- * and the console's are one: an unchanged pad may go up only every LS_UPK runs. */
-#if LS_PADW != LS_TRANSPORT
+/* From a vblank, LS_LEAVE held or not: held LS_LEAVE_FIELDS calls in a row in a session leaves, let go or not (no sync).
+ * The reset comes 4 calls after a packet has said so (ls_send), or at LS_LEAVE_SAY if none can go up: the helper's leave
+ * and the console's are one. */
+#if LS_PADW != LS_TRANSPORT && (!defined(LS_HOST) || defined(LS_HOST_SYSRES) || defined(LS_HOST_WATCH))
 LS_FN void ls_leave_watch(int held)
 {
     if (!S.seats || (!held && !(ls_lv & LS_LEAVING)))
@@ -322,7 +327,6 @@ LS_FN void ls_leave_watch(int held)
     else if (++ls_lv == LS_LEAVING + LS_LEAVE_SAY)
         ls_sysres();
 }
-#endif
 #endif
 
 LS_FN unsigned char __attribute__((noinline)) ls_chk(unsigned char a, unsigned char b)
@@ -591,7 +595,7 @@ LS_FN unsigned char __attribute__((noinline)) ls_out(unsigned char c, unsigned c
 }
 
 /* An up packet: sync | run & FF | pad, high byte first | info | (v3) LEAD | chk. A pad with A+B+C+Start goes without
-   its Start: no game sees all four (many reset on them), and LEAD says a leave only once ls_leave_watch has one. */
+   its Start (not LS_LEAVE_OWN): no game sees all four, many reset on them. LEAD says a leave once ls_leave_watch has. */
 LS_FN void ls_send(ls_pad pad, unsigned char info)
 {
     unsigned char c, b = (unsigned char)(pad >> (8 * LS_PADW - 8));
@@ -600,12 +604,14 @@ LS_FN void ls_send(ls_pad pad, unsigned char info)
     unsigned long sr = ls_mask_irq();
 #endif
 
+#ifndef LS_LEAVE_OWN
     if ((b & 0x0F) == 0x0F
 #ifdef LS_SENDS_SYNC
         && b != 0xFF                                /* LS_PAD_SYNC */
 #endif
         )
         b -= 0x08;
+#endif
     for (i = 20000; i && !(ls_lsr() & 0x20); i--)
         ;
     ls_wr(S.v3 ? LS_UPSYNC3 : S.v2 ? LS_UPSYNC : LS_SYNC);
@@ -620,6 +626,10 @@ LS_FN void ls_send(ls_pad pad, unsigned char info)
     c = ls_out(c, info);
     if (S.v3) {
         c = ls_out(c, S.lo | (S.every ? LS_EVERY : 0) | LS_RESETS | (ls_lv & LS_LEAVING));
+#ifndef LS_NO_WATCH
+        if (LS_LEAVE_FIELDS <= 4 || ls_lv & LS_LEAVING)     /* 4: 7C-7F have these bits already */
+            ls_lv |= LS_LEAVE_SAY - 4;
+#endif
         S.lo = LS_NONE;
     }
     ls_wr(c);
