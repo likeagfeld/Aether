@@ -809,6 +809,8 @@ MUTATIONS = [
     (PY, "no games: they count for a pick", "        return [h for h in r.members if not self.L.no_games(h)]\n",
      "        return list(r.members)\n"),
     (PY, "no games: they hold a seat the game uses", "if s and s[0] in out]\n", "if False]\n"),
+    (PY, "no games: seated in the first ROOM of a new game", "        self._sit_out(r)\n        self._changed(r, \"game", "        self._changed(r, \"game"),
+    (PY, "no games: moved while the room loads", "        if not r.game or r.playing:\n            return False\n        used, out", "        if not r.game:\n            return False\n        used, out"),
     (PY, "no games: nobody else gets their seat, nor they one again", "return bool(self._seat_owners(r) if moved or back else ())",
      "return bool(())"),
     (PY, "no games: an empty list is no answer", "        return OUT_NONE if p is not None and not p.game and not p.games else 0\n", "        return 0\n"),
