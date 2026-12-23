@@ -189,6 +189,29 @@ no new file: the game's writes went to the shared save in RAM. R11 had no WINTER
 - MACEMU (/tmp/macemu): this helper (/tmp/macemu/sbhelper-wh4.py), SBWH4 in its online folder (/tmp/sbonline-wh4),
   left in the lobby.
 
+## The 352 clock at a leave (2026-12-22)
+
+The game runs at the 352 clock from GO on (below: CKCHG352 after GO). Every leave goes through lsnet's `ls_sysres` (the vblank's leave watch, hook.c:278, and lsnet's own for the helper's RESET and a lost call):
+
+| Path | Who sets the 320 clock |
+|---|---|
+| Aether's guard, stub home whole | Aether's launcher on its return: `ret_clock`, SYS_CHGSYSCK(0), first of all (menu/launcher/lmain.c, relaunch.c om_return) |
+| Aether's guard, stub home not whole | nobody: the guard sends SMPC SYSRES itself (menu/launcher/igrguard.c) |
+| No guard, the Lite mark | the hook, since this change: `LS_LITE_PREP` = SYS_CHGSYSCK(0) (*0x06000320), then the stub's SYSRES (sb/igrkeep.c, which sets no clock) |
+| No guard, no mark | nobody: the console stops on a colour |
+
+A cancelled start and a host ending the game before GO are the switchboard's, still at the 320 clock. Whether SMPC
+SYSRES alone leaves a real console at the 352 clock is not known: the SMPC manual (ST-169-R1) does not say, Beetle
+sets 320 on every SYSRES (so the rig cannot show the fault), and the boot ROM sent no clock change in a logged
+power-on boot. Burning Rangers has the same line. `common/tests/test_clock352.py` builds lsnet's ls_sysres with this
+hook's line: the call comes once, after the mark is read and before the stub, and on no other path; prove_fail.py
+breaks the line and the call.
+Rig (Beetle, the SMPC log core, the rig build, A+B+C+Start at run 500): CKCHG352 at field 1311. With the Lite mark
+and without this line: SYSRES from the stub at field 2092, no clock command before it, none from the boot ROM after
+it. With the line: RESDISA and CKCHG320 from the boot ROM's routine at field 2092, the stub's SYSRES at field 2095,
+the boot ROM's start at 2096. With a guard at 0x060003C0, both builds: the guard entered at field 2092, no clock
+command. The other seats were the rig's bots.
+
 ## Open
 
 - The MiSTer's game stopped on a black screen twice in a load between heats (ski jumping, downhill), both a few runs
