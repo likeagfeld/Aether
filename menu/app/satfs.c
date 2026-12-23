@@ -114,6 +114,13 @@ int om_satfs_sysid(const char *path, om_sysid *out)
  * 2,048 bytes. A command the card does not answer ends the read there -- the file's close would be a second timeout
  * (satiator.h) -- and the file is closed by the next call, which onnet.c makes only once the card has answered. */
 static int s_sfd = -1;
+/* the stamp's file let go; a close the card does not answer is owed too (rc: what the read came to) */
+static int stamp_close(int fd, int rc)
+{
+    if (rc != OM_SD_TIMEOUT && s_close(fd) != SAT_ETIMEDOUT) return rc;
+    s_sfd = fd;
+    return rc;
+}
 /* one seek and one read into s_io32, no size asked first: a file that ends before len bytes is OM_E_SHORT (sd.c's
  * om_sd_read_seq would read on, into an address that is no longer 4-aligned) */
 static int stamp_rd(int fd, uint32_t off, uint32_t len)
@@ -133,15 +140,15 @@ int om_satfs_stamp(const char *path, uint8_t *out)
     if (s_sfd >= 0) {
         fd = s_sfd;
         s_sfd = -1;
-        if (s_close(fd) == SAT_ETIMEDOUT) return OM_SD_TIMEOUT;
+        if (s_close(fd) == SAT_ETIMEDOUT) { s_sfd = fd; return OM_SD_TIMEOUT; }
     }
     if (is_cue(path)) {
         if ((fd = om_sd_open(img)) < 0) return fd;
         om_yield();
         rc = s_read(fd, s_io32, S_MAXBUF);
-        if (rc == SAT_ETIMEDOUT) { s_sfd = fd; return OM_SD_TIMEOUT; }
-        s_close(fd);
-        if (rc < 0) return om_sd_err(rc);
+        rc = stamp_close(fd, rc < 0 ? om_sd_err(rc) : rc);
+        if (s_sfd >= 0) return OM_SD_TIMEOUT;              /* the read or the close unanswered: nothing more is sent */
+        if (rc < 0) return rc;
         if ((rc = cue_track(path, (uint32_t)rc)) < 0) return rc;
         img = s_track;
     }
@@ -153,9 +160,7 @@ int om_satfs_stamp(const char *path, uint8_t *out)
         rc = stamp_rd(fd, OM_STAMP_LBA * 2048u + OM_STAMP_AT, OM_STAMP_SIZE);
         if (rc == OM_OK) memcpy(out, b, OM_STAMP_SIZE);
     }
-    if (rc == OM_SD_TIMEOUT) s_sfd = fd;
-    else s_close(fd);
-    return rc;
+    return stamp_close(fd, rc);
 }
 
 static int sat_sysid(void *ctx, const char *path, om_sysid *out) { (void)ctx; return om_satfs_sysid(path, out); }

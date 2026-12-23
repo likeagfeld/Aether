@@ -506,7 +506,8 @@ ONLINE_MSRC = frozenset({"onui.c", "onhint.c", "onver.c", "onsess.c", "onterms.c
 # menu functions only the overlay calls (--just-symbols): the menu keeps them (a new call that is not listed fails
 # ONLINE.BIN's link, it never runs stale)
 ON_MENU_KEEP = ("_om_browse_add", "_om_browse_in_aether", "_om_sort_entries", "_om_sort_set",
-                "_om_discset_row")   # Change game's list (onpick.c): the browser, the sort and the disc sets
+                "_om_discset_row",   # Change game's list (onpick.c): the browser, the sort and the disc sets
+                "_om_satfs_stamp")   # a disc's stamp for the helper (onnet.c disc_stamp)
 ONLINE_APP = frozenset({"onnet.c", "onglue.c"})   # the entry, and the link glue (host-tested: test_onnet)
 ONLINE_VIEWS = frozenset({"ondraw.c"})             # the screens drawn (VDP1, the menu's text and quads)
 
