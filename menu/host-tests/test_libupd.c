@@ -30,9 +30,17 @@ extern int om_lu_fail_load;
 extern uint32_t (*om_lu_now)(void);
 extern uint32_t om_lu_deadline;
 static uint32_t clock_frames(void) { return 1000u; }
-extern int fake_c_stat, fake_paths, fake_c_opendir, fake_c_write, fake_c_open, fake_mut_n, fake_mut_cut;
+static uint32_t s_ticks, s_late_at;         /* a clock that is late from its s_late_at-th reading on */
+static uint32_t clock_ticks(void) { return ++s_ticks >= s_late_at ? 1000u : 0u; }
+/* a late start-up that finds nothing changed, as measured before the 8 moved (78895100): GAMES.DB, ART.PAK, LIBRARY.IDX
+ * and LIBCHK.BIN read and written; one write */
+#define LATE_OPENS  5
+#define LATE_WRITES 1
+#define LATE_STATS  5
+extern int fake_c_stat, fake_paths, fake_c_opendir, fake_c_write, fake_c_open, fake_c_rename, fake_c_unlink, fake_mut_n, fake_mut_cut;
 void fake_reboot(void);
-static uint8_t gdb[300000], art[140000], lib[220000] __attribute__((aligned(4))), vrt[16384];
+/* lib: the console's size (main.c OM_LIBBUF), not a rounder one: the large cases have the room the Saturn has */
+static uint8_t gdb[300000], art[140000], lib[208u * 1024u] __attribute__((aligned(4))), vrt[16384];
 static om_scan_work work;
 static char root[] = "/tmp/omsat_libupd_XXXXXX";
 static om_card c;
@@ -452,7 +460,7 @@ static void game(const char *rel, const char *product, const char *device)
 static void letters(const om_card_bufs *b)
 {
     char p[100];
-    int i, boots;
+    int i, boots, worst = 0;
     empty_card();
     for (i = 0; i < 52; i++) {
         snprintf(p, sizeof p, "Classic Online/%c/Game %d/game.iso", 'A' + i / 2, i);
@@ -467,15 +475,124 @@ static void letters(const om_card_bufs *b)
     CHECK_INT(boot(b), OM_OK);
     printf("test_libupd: 26 letter folders in a bucket: a late start-up lists %u rows\n", (unsigned)om_lu_last.checked);
     CHECK_INT(om_lu_last.checked, 1 + 8 + 1);                 /* the bucket, 8 of its folders, one of the round robin */
-    game("Classic Online/Z/New/game.iso", "T-0000X", "CD-1/1");
-    for (boots = 1; boots <= 27; boots++) {
-        CHECK_INT(boot(b), OM_OK);
-        CHECK(om_lu_last.checked <= 1 + 8 + 1);
-        if (title_of("Classic Online/Z/New/game.iso")) break;
+    /* the 8 are not the same 8 each time: they go on from where the last late start-up stopped (LIBCHK.BIN's second
+     * word), so a game put in any letter's folder, the last one too, is found within 4 late start-ups (26 / 8, rounded
+     * up), each of at most the same 10 listings (before: always A to H, and Z waited for the round robin: 18 more) */
+    for (i = 25; i >= 0; i--) {
+        snprintf(p, sizeof p, "Classic Online/%c/New/game.iso", 'A' + i);
+        game(p, "T-0000X", "CD-1/1");
+        for (boots = 1; boots <= 4; boots++) {
+            CHECK_INT(boot(b), OM_OK);
+            CHECK(om_lu_last.checked <= 1 + 8 + 1);
+            if (title_of(p)) break;
+        }
+        if (boots > worst) worst = boots;
+        if (boots > 4) printf("test_libupd: the new game in %c is not found in 4 late start-ups\n", 'A' + i);
+        CHECK(boots <= 4);
+        for (; boots <= 27 && !title_of(p); boots++) CHECK_INT(boot(b), OM_OK);   /* (found, for the next letter) */
     }
-    CHECK(boots <= 27);
+    printf("test_libupd: a game added in each letter's folder in turn: found within %d late start-ups\n", worst);
+    {   /* a late start-up that finds nothing changed: the listings, and LIBCHK.BIN written once (8 B: the round
+         * robin's row and the 8's), as it was before the 8 moved (4 B); nothing else opened, nothing renamed */
+        int l0 = fake_c_opendir, r0 = fake_c_open, w0 = fake_c_write, t0 = fake_c_stat, n0 = fake_c_rename, u0 = fake_c_unlink;
+        uint32_t n;
+        uint8_t *f;
+        CHECK_INT(boot(b), OM_OK);
+        printf("test_libupd: a late start-up, nothing changed: %d folder listings, %d files opened, %d writes, %d stats, "
+               "%d renames, %d unlinks\n", fake_c_opendir - l0, fake_c_open - r0, fake_c_write - w0, fake_c_stat - t0,
+               fake_c_rename - n0, fake_c_unlink - u0);
+        CHECK_INT(c.lib_source, OM_LIB_FROM_IDX);
+        CHECK_INT(om_lu_last.wrote, 0);
+        CHECK_INT(fake_c_opendir - l0, 1 + 10);               /* the root, then the 10 rows */
+        CHECK_INT(fake_c_open - r0, LATE_OPENS);
+        CHECK_INT(fake_c_write - w0, LATE_WRITES);
+        CHECK_INT(fake_c_stat - t0, LATE_STATS);
+        CHECK_INT(fake_c_rename - n0, 0);
+        CHECK_INT(fake_c_unlink - u0, 0);
+        f = get("aether/LIBCHK.BIN", &n);
+        CHECK(f && n == 8);
+        free(f);
+    }
+    /* the clock passes the deadline in the middle: the folders listed in time, then 8 more, and the next start-up goes
+     * on after them */
+    {
+        uint32_t cur[2] = { 0, 0 }, n, first;
+        uint8_t *f;
+        put("aether/LIBCHK.BIN", cur, 8);
+        s_ticks = 0; s_late_at = 6;                           /* the 6th look at the clock is late: A to E in time */
+        om_lu_now = clock_ticks;
+        om_lu_deadline = 500;
+        CHECK_INT(boot(b), OM_OK);
+        CHECK_INT(om_lu_last.checked, 1 + 5 + 8 + 1);         /* the bucket, A to E, F to M, one of the round robin */
+        f = get("aether/LIBCHK.BIN", &n);
+        CHECK(f && n == 8);
+        memcpy(cur, f, 8);
+        free(f);
+        first = 1 + cur[1] % (c.lib.nfolders - 1);
+        CHECK_STR(c.lib.pool + om_be32(c.lib.fold + 8 * first), "Classic Online/N");   /* the next 8 begin at N */
+        om_lu_now = clock_frames;
+        om_lu_deadline = 0;
+    }
+    /* in time every row is listed whatever the place kept, and the index is the same bytes: games added in three
+     * letters' folders with the 8's place in the middle, and with no LIBCHK.BIN */
+    {
+        uint32_t cur[2] = { 0, 14 }, wn, k;
+        uint8_t *before;
+        static const char *const add[] = { "Classic Online/B/In time/game.iso", "Classic Online/Q/In time/game.iso",
+                                           "Classic Online/Y/In time/game.iso" };
+        om_lu_now = NULL;
+        for (k = 0; k < 3; k++) game(add[k], "T-0000X", "CD-1/1");
+        rm("aether/LIBCHK.BIN");
+        before = get("aether/LIBRARY.IDX", &wn);
+        CHECK_INT(boot(b), OM_OK);
+        CHECK_INT(om_lu_last.checked, 27);
+        CHECK_INT(om_lu_last.changed, 3);
+        CHECK_INT(om_lu_last.wrote, 1);
+        {
+            uint32_t gn;
+            uint8_t *got = get("aether/LIBRARY.IDX", &gn);
+            put("aether/LIBRARY.IDX", before, wn);              /* the same change again, the place kept at 14 */
+            put("aether/LIBCHK.BIN", cur, 8);
+            CHECK_INT(boot(b), OM_OK);
+            CHECK_INT(om_lu_last.checked, 27);
+            CHECK_INT(om_lu_last.changed, 3);
+            CHECK(same_file("aether/LIBRARY.IDX", got, gn));
+            CHECK(same_file("aether/LIBCHK.BIN", (const uint8_t *)cur, 8));   /* in time: not written */
+            free(got);
+        }
+        free(before);
+    }
     om_lu_now = NULL;
     rm("aether/LIBCHK.BIN");
+}
+
+/* 2026-12-22: USEREDIT.INI is on the card and does not read at an update (games added, the index kept): the user's sets
+ * are not known, so the new list is shown and LIBRARY.IDX is left as it is (saved, it would have the new games with no
+ * sets and keys of the user's, and the next start-up would take that index as right); the start-up that reads it saves */
+static void update_no_useredit(const om_card_bufs *b)
+{
+    char p[700];
+    snprintf(p, sizeof p, "%s/aether/USEREDIT.INI", root);
+    card(U1_DIRS, U1_SYS);
+    put("aether/USEREDIT.INI", U1_UE, (uint32_t)strlen(U1_UE));
+    put("aether/LIBRARY.IDX", U1_CM, sizeof U1_CM);
+    CHECK_INT(boot(b), OM_OK);
+    CHECK_INT(c.lib_source, OM_LIB_FROM_IDX);
+    card(U2_DIRS, U2_SYS);
+    rm("aether/USEREDIT.INI");
+    mkdir(p, 0755);                                           /* a folder of that name: there, and no file to read */
+    CHECK_INT(boot(b), OM_OK);
+    CHECK_INT(om_lu_last.fallback, 0);                        /* the update, not a whole scan */
+    CHECK_INT(om_lu_last.scanned, 2);                         /* the new games are in the list shown */
+    CHECK_INT(om_lu_last.wrote, 0);
+    CHECK(same_file("aether/LIBRARY.IDX", U1_CM, sizeof U1_CM));
+    rmdir(p);
+    put("aether/USEREDIT.INI", U1_UE, (uint32_t)strlen(U1_UE));
+    CHECK_INT(boot(b), OM_OK);                                /* it reads again: the index with the user's sets, saved */
+    CHECK_INT(om_lu_last.wrote, 1);
+    CHECK(same_file("aether/LIBRARY.IDX", U2_CM, sizeof U2_CM));
+    rm("aether/USEREDIT.INI");
+    printf("test_libupd: an update with USEREDIT.INI unreadable: shown, not saved; saved once it reads\n");
 }
 
 static const char *s_extra;                 /* one more titled game for set_titles, as a card builder could list it */
@@ -611,7 +728,7 @@ static void whole_scan(const om_card_bufs *b)
     CHECK(same_file("aether/LIBRARY.IDX", favs, fn));         /* the titles are still on the card */
     CHECK_STR(title_of(T_PATH[0]), T_TITLE[0]);               /* and shown */
     om_card_summary(&c, sum);
-    CHECK_STR(sum[2], "SCAN NOT SAVED: SOME FILES DID NOT READ");
+    CHECK_STR(sum[2], "NOT SAVED, UNREAD: Duo (Disc 2)/d.iso");   /* the game to look at, by name */
     game("Duo (Disc 2)/d.iso", "T-0003X", "CD-2/2");
     start(&small, "whole scan, the game reads again", 2);
     CHECK_INT(om_lu_last.wrote, 1);
@@ -626,6 +743,24 @@ static void whole_scan(const om_card_bufs *b)
     start(&small, "whole scan, USEREDIT.INI does not read", 1);
     CHECK_INT(om_lu_last.wrote, 0);
     CHECK(same_file("aether/LIBRARY.IDX", favs, fn));
+    om_card_summary(&c, sum);
+    CHECK_STR(sum[2], "NOT SAVED, UNREAD: aether/USEREDIT.INI");
+    {   /* the line is 40 columns: a longer path shows its end (the image's name); a folder that did not list has no
+         * name kept, so the line is the general one */
+        om_card u;
+        memset(&u, 0, sizeof u);
+        u.lib_source = OM_LIB_SCAN_UNREAD;
+        u.unread = "Classic Online/USA/Daytona USA CCE (USA)/Daytona USA CCE (USA).cue";
+        om_card_summary(&u, sum);
+        CHECK_STR(sum[2], "NOT SAVED, UNREAD: ..a USA CCE (USA).cue");
+        CHECK_INT((int)strlen(sum[2]), 40);
+        u.unread = "A Folder Name/gam.iso";                   /* 21 characters: whole */
+        om_card_summary(&u, sum);
+        CHECK_STR(sum[2], "NOT SAVED, UNREAD: A Folder Name/gam.iso");
+        u.unread = NULL;
+        om_card_summary(&u, sum);
+        CHECK_STR(sum[2], "SCAN NOT SAVED: SOME FILES DID NOT READ");
+    }
     free(favs);
     { char p[700]; snprintf(p, sizeof p, "%s/aether/USEREDIT.INI", root); rmdir(p); }
 
@@ -850,7 +985,7 @@ int main(void)
         {
             uint32_t n;
             uint8_t *f = get("aether/LIBCHK.BIN", &n);
-            CHECK(f && n == 4);
+            CHECK(f && n == 8);                               /* the round robin's next row, the buckets' subfolders' */
             free(f);
         }
         printf("test_libupd: one row a start-up (the clock past the deadline): the 3 changes indexed after %d start-ups "
@@ -885,7 +1020,7 @@ int main(void)
         nx = 0;                                               /* the round robin skips the buckets it checked first */
         while (is_bucket_row(1 + (fb + nx) % (c.lib.nfolders - 1))) nx++;
         f = get("aether/LIBCHK.BIN", &n);
-        CHECK(f && n == 4 && f[0] == (uint8_t)((fb + nx + 1) % (c.lib.nfolders - 1)));   /* the cursor moved one row */
+        CHECK(f && n == 8 && f[0] == (uint8_t)((fb + nx + 1) % (c.lib.nfolders - 1)));   /* the cursor moved one row */
         free(f);
         om_lu_now = NULL;
         rm("aether/LIBCHK.BIN");
@@ -978,6 +1113,7 @@ int main(void)
     sweep(&b);
     big_card(&b);
     letters(&b);
+    update_no_useredit(&b);
     whole_scan(&b);
     many_added(&b);
     return th_done("test_libupd");

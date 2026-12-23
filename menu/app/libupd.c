@@ -142,8 +142,8 @@ static const char *kept_title(const char *path)
     return NULL;
 }
 
-/* a game that did not read has less in the new index than in the stale one */
-static int lost_some(const om_libidx *l)
+/* a game that did not read has less in the new index than in the stale one: its path there, NULL when there is none */
+static const char *lost_some(const om_libidx *l)
 {
     uint32_t i, j;
     for (i = 0; i < s_nknew; i++) {
@@ -152,10 +152,10 @@ static int lost_some(const om_libidx *l)
             const uint8_t *r = l->table + 32 * j;
             const char *path = l->pool + om_be32(r + 0x14);
             if ((om_crc32(0, path, (uint32_t)strlen(path)) & ~KN_BITS) != (s_knew[i] & ~KN_BITS)) continue;
-            if (s_knew[i] & (KN_KEY | KN_SET | KN_DISCS) & ~knew_of(r)) return 1;
+            if (s_knew[i] & (KN_KEY | KN_SET | KN_DISCS) & ~knew_of(r)) return path;
         }
     }
-    return 0;
+    return NULL;
 }
 
 /* a titled game the new index does not have */
@@ -508,7 +508,8 @@ static int find_top(const char *const *nm, const uint16_t *idx, uint32_t n, cons
  * index kept as it is. */
 #define OM_PATH_LIBCHK "/aether/LIBCHK.BIN"
 #define INC_MAX 64u
-#define SUB_LATE 8u                         /* the buckets' subfolders a late start-up lists */
+#define SUB_LATE 8u                         /* the buckets' subfolders a late start-up lists: 8, from where the last
+                                             * late one stopped (LIBCHK.BIN's second word) */
 static const char *s_inc[INC_MAX];          /* rows scanned again (they changed), and rows gone from the card */
 static const char *s_gone[INC_MAX];
 static uint32_t s_ninc, s_ngone;
@@ -689,7 +690,8 @@ static void check_rows(om_card *c, const om_card_bufs *b, const uint8_t *keep)
     uint8_t *seen, *order;
     char *cue;
     om_listing *li = &b->work->b;
-    uint32_t cur[2] = { 0, 0 }, len;
+    uint32_t cur[3] = { 0, 0, 0 }, len, sub0;   /* LIBCHK.BIN: the round robin's next row, the buckets' subfolders' (8 B;
+                                                 * 4 B from an older menu: the second 0); 12: om_sd_read_all's room */
     ch_ctx cc;
     s_ninc = s_ngone = 0;
     s_iused = 0;
@@ -728,6 +730,7 @@ static void check_rows(om_card *c, const om_card_bufs *b, const uint8_t *keep)
         lo[i] = (uint16_t)j;
     }
     if (om_sd_read_all(OM_PATH_LIBCHK, cur, sizeof cur, &len) == 0 && len >= 4) start = cur[0] % (nf - 1);
+    sub0 = cur[1] % (nf - 1);
     memset(order, 0, nf);
     for (f = 1; f < nf; f++) {                               /* the online buckets first, the deadline or not (2026-12-10:
                                                               * SBLINK waited ~32 late start-ups for its row's turn, and
@@ -740,13 +743,17 @@ static void check_rows(om_card *c, const om_card_bufs *b, const uint8_t *keep)
         order[f] = 1;
         check_row(l, f, li, ch, ci, lo, seen, cue);
     }
-    for (f = 1; f < nf; f++) {                               /* then their direct subfolders (2026-12-18: a disc put by hand
+    for (j = 0; j < nf - 1; j++) {                           /* then their direct subfolders (2026-12-18: a disc put by hand
                                                               * in one waited for its row's turn): in time they are only
                                                               * listed earlier; late each costs its own listing: at
-                                                              * most SUB_LATE, the round robin has the others */
-        uint16_t par = om_be16(l->fold + 8 * f + 4);
+                                                              * most SUB_LATE, and the next late start-up goes on with
+                                                              * the one this stopped at (2026-12-22: always the first 8
+                                                              * left a 26th folder to the round robin, 27 start-ups) */
+        uint16_t par;
+        f = 1 + (sub0 + j) % (nf - 1);
+        par = om_be16(l->fold + 8 * f + 4);
         if (par >= nf || order[par] != 1 || order[f] || !keep[ne + f] || s_ninc >= INC_MAX || s_ngone >= INC_MAX) continue;
-        if (lu_late() && late++ == SUB_LATE) break;
+        if (lu_late() && late++ == SUB_LATE) { cur[1] = f - 1; break; }
         order[f] = 2;
         check_row(l, f, li, ch, ci, lo, seen, cue);
     }
@@ -759,9 +766,12 @@ static void check_rows(om_card *c, const om_card_bufs *b, const uint8_t *keep)
         check_row(l, f, li, ch, ci, lo, seen, cue);
         done++;
     }
-    if (om_lu_last.cut) {                                    /* the rest at the next start-up, from here */
+    if (om_lu_last.cut) {                                    /* the rest at the next start-up, from here: the one write
+                                                              * a late start-up made before, now with both places (rows
+                                                              * left unlisted mean a cut, so the 8's place is never lost;
+                                                              * no cut: every row was listed, nothing to keep) */
         om_lu_last.next = cur[0];
-        om_sd_write_buf(OM_PATH_LIBCHK, cur, 4);
+        om_sd_write_buf(OM_PATH_LIBCHK, cur, 8);
     }
     om_lu_last.changed = s_ninc;
     om_lu_last.gone = s_ngone;
@@ -926,6 +936,7 @@ static int full(om_card *c, const om_card_bufs *b, om_status_fn st, void *ctx, i
 {
     uint32_t len;
     int rc, same, all = 1;
+    const char *lost;
     wctx w;
     om_scan_fs fs;
     om_libidx nw;
@@ -960,9 +971,12 @@ static int full(om_card *c, const om_card_bufs *b, om_status_fn st, void *ctx, i
     if ((c->scan.skipped_folders || c->scan.truncated) && title_gone(&c->lib)) all = 0;   /* maybe in what it left out */
     if (user && (!all || om_lu_last.user_full))              /* saved: titles or sets lost. The PC has the room */
         c->lib_source = OM_LIB_SCAN_PC;
-    else if (user && (c->db_rc || c->scan.list_errors || s_ue_bad || lost_some(&c->lib)))
+    else if (user && (lost = lost_some(&c->lib), c->db_rc || c->scan.list_errors || s_ue_bad || lost)) {
         c->lib_source = OM_LIB_SCAN_UNREAD;                  /* tried again at the next start-up */
-    else if (all)
+        c->ue_unread = s_ue_bad;                             /* named in the status line (card.c: the menu's own text,
+                                                              * this image is gone by then) */
+        c->unread = lost;
+    } else if (all)
         save(c, b, st, ctx, len);
     return OM_OK;
 }
