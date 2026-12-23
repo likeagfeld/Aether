@@ -186,6 +186,48 @@ class Longest(unittest.TestCase):
             self.assertNotIn("longest", [m for m in lines if "--sync edge: seat 2's delay" in m][-1])
 
 
+class Odd(unittest.TestCase):
+    """One sample far above the rest of its leg is an accident; more are the line."""
+
+    def game(self, leg, n, secs=4.7):
+        def hook(s, t):
+            k = getattr(s, "odd", 0)
+            if k < n and t >= s.t0 + 20 + 0.7 * k:
+                s.odd = k + 1
+                for ls in s.ls:
+                    getattr(ls.edge_delay, leg)(t, secs)
+        s = pp.Sim(shape=[("run", 2100, 60.0)], hook=hook).play()
+        was = [d for t, d in s.delays if t < s.t0 + 20][-1]
+        return max(x - y for t, d in s.delays if t >= s.t0 + 20 for x, y in zip(d, was)) if s.delays[-1][0] > s.t0 + 20 else 0
+
+    def test_one_late_echo_between_the_helpers_moves_nothing_and_two_do(self):
+        self.assertEqual(self.game("internet", 1), 0)
+        self.assertGreater(self.game("internet", 2), 5)
+
+    def test_one_long_round_trip_at_the_start_moves_nothing(self):
+        for leg in ("lead", "modem"):
+            e = sb.EdgeDelay(reads=2, width=2, window=20.0)
+            for i in range(40):
+                getattr(e, leg)(i * 0.03, 0.170)
+            b = e.budget(1.2, 6, F)
+            getattr(e, leg)(1.2, 2.5)
+            self.assertAlmostEqual(e.budget(1.21, 6, F), b, delta=0.002)
+            getattr(e, leg)(1.22, 2.5)
+            e.floor = None
+            self.assertGreater(e.budget(1.23, 6, F), 2.0)
+
+    def test_a_wait_for_the_input_buffer_that_spans_a_load_is_no_sample(self):
+        """pieces() with these pads left one of 5.9 s, its console's load."""
+        taps = lambda s: lambda r: pp.A if (r + 3 * s) % 9 < 2 else 0       # noqa: E731
+        s, seen = pp.Sim(shape=pp.pieces(), pads=taps), []
+        for ls in s.ls:
+            real = ls.edge_delay.fifo
+            ls.edge_delay.fifo = lambda t, x, real=real: (seen.append(x), real(t, x))
+        s.play()
+        self.assertGreater(len(seen), 5000)
+        self.assertLess(max(seen), 0.5)
+
+
 class OwnPath(unittest.TestCase):
     def test_a_long_path_beside_a_short_one_does_not_make_everyone_wait(self):
         """Seat 2's line is 130 ms, the host's 55: held to the host's ask + 2 it was late at every other run."""

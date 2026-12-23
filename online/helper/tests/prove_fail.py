@@ -1675,6 +1675,10 @@ MUTATIONS = [
      "min(EdgeDelay.fields(b, run_s or self.field_s), self.v2[\"edge_cap\"]) for s, b in",
      "min(EdgeDelay.fields(b, run_s or self.field_s), 2 + min(EdgeDelay.fields(x, run_s or self.field_s)\n"
      "                    for x in budgets if x is not None), self.v2[\"edge_cap\"]) for s, b in"),
+    (PY, "per player: one odd sample is the line", "            if top > 1.5 * second + EDGE_ODD_S:", "            if False:"),
+    (PY, "per player: two odd samples are left out", "            top, second = heapq.nlargest(2, xs)\n",
+     "            xs.remove(max(xs))\n            top, second = heapq.nlargest(2, xs)\n"),
+    (PY, "per player: a load is a wait for the input buffer", "ready > max(self.load_t, self.load_end)):", "ready > self.load_t):"),
     (PY, "per player: a dropped seat is converted", "            if self.held[s] is None:\n                continue\n            d, secs = self.held[s]\n",
      "            d, secs = self.held[s] or (delays[s], 0.2)\n"),
     (PY, "per player: a hold past the caps", "    return min(max(want, LS_DELAY_MIN), max(cap, LS_DELAY_MIN))\n\n\nLS_RTT_STALE_S", "    return want\n\n\nLS_RTT_STALE_S"),

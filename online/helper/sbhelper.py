@@ -20,6 +20,7 @@ import argparse
 import collections
 import errno
 import hashlib
+import heapq
 import hmac
 import ipaddress
 import itertools
@@ -459,6 +460,7 @@ EDGE_AHEAD = 60             # ... a change lands this many runs past the run it 
 EDGE_RATE_STEP = 1.25       # ... a speed this many times another is another screen's; less is a steady one's wobble
 EDGE_LEND_REST_S = (30.0, 240.0)    # ... a raise for a fast second that was taken back: no other for this long; twice
                             # as long each time, until the speed does change
+EDGE_ODD_S = 0.05           # ... a leg's one sample this far past 1.5 times the next longest is left out of its path
 EDGE_CATCH_RUNS = 60        # ... a lowering skips only pads equal to the one before, for at most this many frames
 EDGE_LOWER_QUIET = 300      # ... a lowering, one field at a time, only this many runs after the last raise
 EDGE_BIN_S = 0.001          # ... the path's legs are summed as histograms this fine
@@ -4458,6 +4460,7 @@ class LsFeed:
         self.fast = False               # its round trip was short once: every run from then on, unless ...
         self.slow_line = False          # ... sending every run filled its line: rare until it is fast again
         self.slow_n = self.fast_n = 0   # round trips in a row past LS_SLOW_RTT / under LS_FAST_RTT
+        self.load_end = 0.0             # ... and when its first packet after one came
         self.load_t = None              # when our Saturn last showed it was loading: a go-back or an old-run keepalive
         self.rate_t, self.rate_tries = None, 0
         self.held = collections.deque()     # (run, fewest bundles its hook held at a step up to that run)
@@ -4552,6 +4555,8 @@ class LsFeed:
             if r > self.run >= 0 and self.v3 and lead is not None and not info & LS_STALL:
                 self._lead_sample(r, lead, now)
             if r >= self.run:
+                if self.loading:
+                    self.load_end = now
                 self.step_t, self.since_step, self.loading = now, 0, False
             if lead is not None:
                 self._lead(max(r, self.run), lead, now, r >= self.run)
@@ -4941,7 +4946,7 @@ class LsFeed:
                     self.resent_fr.add(fr)
                 ready = self.ready_t.pop(fr, None)
                 if ready is not None and fr not in self.resent_fr and not self.loading and \
-                        (self.load_t is None or ready > self.load_t):
+                        (self.load_t is None or ready > max(self.load_t, self.load_end)):
                     self.fifo_samples.append((now, now - ready))
                 self.sent_at[fr] = now
                 self.sent_at.pop(fr - self.queue, None)
@@ -4997,7 +5002,12 @@ class EdgeDelay:
         self._add("fifo", t, wait)
 
     def _hist(self, leg, t0, t1, scale=1.0):
-        h = collections.Counter(int(round(x * scale / EDGE_BIN_S)) for t, x in self.legs[leg] if t0 <= t <= t1)
+        xs = [x for t, x in self.legs[leg] if t0 <= t <= t1]
+        if len(xs) > 2:
+            top, second = heapq.nlargest(2, xs)
+            if top > 1.5 * second + EDGE_ODD_S:     # one far above all the rest is an accident, two are the line
+                xs.remove(top)
+        h = collections.Counter(int(round(x * scale / EDGE_BIN_S)) for x in xs)
         n = float(sum(h.values()))
         return {k: v / n for k, v in h.items()} if n else {0: 1.0}
 
