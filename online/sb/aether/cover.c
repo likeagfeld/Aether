@@ -37,9 +37,19 @@ int cover_ok(const uint8_t* h, uint16_t* w, uint16_t* ht)
 }
 
 #ifndef COVER_HOST
-#define HIRQ    (*(volatile uint16_t *)0x25890008u)
-#define CR(n)   (*(volatile uint16_t *)(0x25890018u + 4u * (n)))
-#define DATA    (*(volatile uint32_t *)0x25818000u)
+#ifdef CDREAD_HOST
+#include "cdread_host.h"
+extern uint32_t host_vram[];
+#define VRAM(at) (host_vram + (at) / 4u)
+#else
+#define HIRQ_R()    (*(volatile uint16_t *)0x25890008u)
+#define HIRQ_W(v)   (*(volatile uint16_t *)0x25890008u = (uint16_t)(v))
+#define CR_R(n)     (*(volatile uint16_t *)(0x25890018u + 4u * (n)))
+#define CR_W(n, v)  (*(volatile uint16_t *)(0x25890018u + 4u * (n)) = (uint16_t)(v))
+#define DATA_R()    (*(volatile uint32_t *)0x25818000u)
+#define SETTLE_TURN() __asm__ volatile("nop")
+#define VRAM(at)    ((volatile uint32_t*)(0x25C00000u + (at)))
+#endif
 #define CMOK 0x0001
 #define DRDY 0x0002
 #define PEND 0x0010
@@ -47,22 +57,32 @@ int cover_ok(const uint8_t* h, uint16_t* w, uint16_t* ht)
 #define EHST 0x0080
 #define EFLS 0x0200
 #define SPINS 0x00400000u
-#define VDP1_VRAM 0x25C00000u
+
+cover_said_t cover_said;
+
+/* What the CD block says once the reads are over, long after the last command. Nothing is counted inside the reads: more
+ * code there would move the moment each answer is read. */
+static void say(void)
+{
+    for (uint32_t k = 256; k; k--) SETTLE_TURN();
+    cover_said.hirq = HIRQ_R();
+    for (int i = 0; i < 4; i++) cover_said.cr[i] = CR_R(i);
+}
 
 static int wait_bits(uint16_t bits, uint32_t spins)
 {
     while (spins--)
-        if (HIRQ & bits) return 0;
+        if (HIRQ_R() & bits) return 0;
     return -1;
 }
 
 static int cmd(uint16_t a, uint16_t b, uint16_t c, uint16_t d, uint16_t clear)
 {
     if (wait_bits(CMOK, SPINS)) return -1;
-    HIRQ = (uint16_t)~(CMOK | clear);
-    CR(0) = a; CR(1) = b; CR(2) = c; CR(3) = d;
+    HIRQ_W(~(CMOK | clear));
+    CR_W(0, a); CR_W(1, b); CR_W(2, c); CR_W(3, d);
     if (wait_bits(CMOK, SPINS)) return -1;
-    return (CR(0) >> 8) == 0xFF ? -2 : 0;
+    return (CR_R(0) >> 8) == 0xFF ? -2 : 0;
 }
 
 static int cmd_wait(uint16_t a, uint16_t b, uint16_t c, uint16_t d, uint16_t done)
@@ -80,13 +100,22 @@ static int read_sectors(uint32_t lba, uint32_t n, volatile uint32_t* dst)
     if (cmd((uint16_t)(0x1080u | ((fad >> 16) & 0x7Fu)), (uint16_t)fad, 0x0080, (uint16_t)n, PEND)) return -4;
     for (uint32_t t = 0;; t++) {
         if (t > 0x100000u) return -5;
-        if (!cmd(0x5100, 0, 0, 0, 0) && CR(3) >= n) break;
+        if (!cmd(0x5100, 0, 0, 0, 0) && CR_R(3) >= n) break;
     }
     if (cmd(0x6300, 0, 0, (uint16_t)n, DRDY | EHST) || wait_bits(DRDY, SPINS)) return -6;
-    for (uint32_t k = n * 512u; k; k--) *dst++ = DATA;
+    for (uint32_t k = n * 512u; k; k--) *dst++ = DATA_R();
     (void)cmd(0x0600, 0, 0, 0, 0);
-    HIRQ = (uint16_t)~DRDY;
+    HIRQ_W(~DRDY);
     return wait_bits(EHST, SPINS) ? -7 : 0;
+}
+
+/* The first read that fails is the one told. */
+static int read_told(uint32_t lba, uint32_t n, volatile uint32_t* dst)
+{
+    int r = read_sectors(lba, n, dst);
+    if (!r) cover_said.reads++;
+    else if (!cover_said.step) cover_said.step = (uint32_t)-r;
+    return r;
 }
 
 int cover_load(uint32_t vram, uint16_t* w, uint16_t* ht)
@@ -94,21 +123,25 @@ int cover_load(uint32_t vram, uint16_t* w, uint16_t* ht)
     uint32_t sec[512], lba = 0, size = 0, rl, rs, found = 0;
     uint8_t h[16];
     const uint8_t* b = (const uint8_t*)sec;
+    cover_said.tried = 1;
+    cover_said.frames = COVER_NO_CLOCK;
     (void)cmd(0x7500, 0, 0, 0, EFLS);                                   /* abort file */
     (void)cmd(0x0600, 0, 0, 0, 0);                                      /* end transfer */
-    HIRQ = (uint16_t)~DRDY;
+    HIRQ_W(~DRDY);
     (void)cmd_wait(0x48FC, 0, 0, 0, ESEL);                              /* reset every selector */
     (void)cmd_wait(0x6000, 0, 0, 0, ESEL);                              /* 2048-byte sectors both ways */
-    if (!read_sectors(16, 1, sec) && b[1] == 'C' && b[2] == 'D' && b[3] == '0' && b[4] == '0' && b[5] == '1') {
+    if (!read_told(16, 1, sec) && b[1] == 'C' && b[2] == 'D' && b[3] == '0' && b[4] == '0' && b[5] == '1') {
         rl = le32(b + 158);
         rs = le32(b + 166);
         for (uint32_t k = 0; !found && k < (rs + 2047u) / 2048u && k < 8u; k++)
-            found = !read_sectors(rl + k, 1, sec) && cover_find(b, 2048, &lba, &size);
+            found = !read_told(rl + k, 1, sec) && cover_find(b, 2048, &lba, &size);
     }
-    if (found) found = !read_sectors(lba, COVER_SLOT / 2048u, (volatile uint32_t*)(VDP1_VRAM + vram));
+    if (found) found = !read_told(lba, COVER_SLOT / 2048u, VRAM(vram));
+    if (!found && !cover_said.step) cover_said.step = COVER_STEP_NONE;
+    say();
     (void)cmd_wait(0x48FC, 0, 0, 0, ESEL);                              /* the selectors as a fresh GFS finds them */
     if (!found) return 0;
-    for (int k = 0; k < 16; k++) h[k] = *(volatile uint8_t*)(VDP1_VRAM + vram + (uint32_t)k);
-    return cover_ok(h, w, ht);
+    for (int k = 0; k < 16; k++) h[k] = ((volatile uint8_t*)VRAM(vram))[k];
+    return (int)(cover_said.drawn = (uint32_t)cover_ok(h, w, ht));
 }
 #endif

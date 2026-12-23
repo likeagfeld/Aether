@@ -16,4 +16,16 @@ int cover_ok(const uint8_t* h, uint16_t* w, uint16_t* ht);
  * 1 with its size when it holds a cover. Only for a disc booted from a drive (no Satiator API, no game running). */
 int cover_load(uint32_t vram, uint16_t* w, uint16_t* ht);
 
+
+/* How cover_load's reads went, for the helper (cdfail.h, C9). step: read_sectors' failing step (1-7), COVER_STEP_NONE
+ * (the reads worked, no cover file); 0: the slot was read. hirq, cr: the CD block after the reads.
+ * frames: the whole read, by the caller's frame clock; COVER_NO_CLOCK: it has none. */
+#define COVER_NO_CLOCK 0xFFFFu
+#define COVER_STEP_NONE 8u
+typedef struct {
+    uint32_t tried, step, reads, drawn, frames;
+    uint16_t hirq, cr[4];
+} cover_said_t;
+extern cover_said_t cover_said;
+
 #endif

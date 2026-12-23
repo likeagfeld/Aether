@@ -19,6 +19,7 @@
 #include "smpcpad.h"
 #include "launch.h"
 #include "cdread.h"
+#include "aether/cover.h"
 #include "bupraw.h"
 #include "satret.h"
 #include "igrkeep.h"
@@ -539,6 +540,7 @@ static void launch(bool master, const char* number, uint32_t seed, const char* p
         .save_len = g_save_len,
         .save_own = g_save_own,
         .loader_said = g_loader_said.magic == CD_SAID ? &g_loader_said : 0,
+        .cover_said = &cover_said,
     };
     if (online && saturn_io_handover() != SATURN_IO_OK) { set_result("The handover failed", 0); return; }
     screen_off();
