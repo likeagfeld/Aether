@@ -5074,6 +5074,7 @@ class EdgeSeats:
         self.below = [None] * seats         # v2: since when each seat's ask has sat 2 or more under its delay
         self.rate = None                    # v2: the step rate the delays are counted at ...
         self.held = [None] * seats          # ... and each seat's (delay, the time it stands for)
+        self.lent = {}                      # v2: seat -> its delay before a raise for one faster second
 
     def capped(self, budgets, delays, run_s=None):
         """v2: each seat's ask (None: unknown or not playing), at most edge_cap and the lower median known ask + cap."""
@@ -5124,21 +5125,42 @@ class EdgeSeats:
             return d - 1
         return d
 
-    def evaluate(self, now, run, budgets, delays, run_s=None, loading=False):
+    def _lend(self, budgets, delays, run_s, up_s):
+        """v2: [(seat, new delay)] for a second that read faster than the step rate (up_s: a run's length there, else
+        None): raised at once, and put back at the first second that did not, had the rate not followed."""
+        if not up_s and not self.lent:
+            return []
+        out = []
+        for s, w in enumerate(self.capped(budgets, delays, up_s or run_s)):
+            d = delays[s]
+            if w is not None and up_s and w > d:
+                self.lent.setdefault(s, d)
+                out.append((s, w))
+            elif not up_s and s in self.lent:
+                was, self.below[s] = self.lent.pop(s), None
+                if d not in (None, EDGE_DROP) and d != max(was, w or 0):
+                    out.append((s, max(was, w or 0)))
+        return out
+
+    def evaluate(self, now, run, budgets, delays, run_s=None, loading=False, up_s=None):
         """[(seat, new delay)] once every EDGE_WINDOW_S (v2: EDGE_V2_STEP_S). budgets: each seat's (s; None unknown:
-        kept), delays: each seat's now (None or EDGE_DROP: not a playing seat)."""
+        kept), delays: each seat's now (None or EDGE_DROP: not a playing seat). up_s: a run's length at a faster rate
+        that only the last second read (v2; raises only)."""
         if self.v2:
             out = self._convert(budgets, delays, run_s or self.field_s)
+            if out or loading:
+                return out
+            out = self._lend(budgets, delays, run_s or self.field_s, up_s)
             if out:
                 return out
-        if now < self.next_t or (loading and self.v2):
+        if now < self.next_t:
             return []
         if self.v2:
             self.next_t = now + EDGE_V2_STEP_S
             out = []
             for s, w in enumerate(self.capped(budgets, delays, run_s)):
                 to = d = delays[s]
-                if w is not None:
+                if w is not None and s not in self.lent:
                     to = self._v2_next(now, s, d, w)
                 if to != d:
                     out.append((s, to))
@@ -6839,13 +6861,14 @@ class Lockstep:
         if not self.host:
             return
         if self.game_fixed is None and self.delay_mode() == DM_ADAPTIVE:
-            budgets = self._edge_budgets()
+            budgets, up = self._edge_budgets(), self._up_rate(f.rate)
             if self.edge_v2 and e.cap is None and f.fps >= 30:    # a path only while the game runs
                 for s, b in enumerate(budgets):
                     if b is not None and s < len(self.srcs) and self.srcs[s]:
                         self.L.edge_paths[self.srcs[s]] = (now, b)
             for s, d in self.edge_seats.evaluate(now, e.own_next, budgets,
-                                                 [e.delay_at(e.horizon, s) for s in range(e.nsrc)], run_s, idle):
+                                                 [e.delay_at(e.horizon, s) for s in range(e.nsrc)], run_s, idle,
+                                                 edge_run_s(up) if up > f.rate else None):
                 log.info("lockstep %08X: --sync edge: seat %d's delay %d -> %d from frame %d (its path %s, %.0f runs/s)",
                          self.sid, s + 1, e.delay_at(e.horizon, s), d, e.schedule(e.horizon, s, d),
                          "unknown" if budgets[s] is None else "%.0f ms" % (budgets[s] * 1000), 1 / run_s)
@@ -7103,6 +7126,12 @@ class Lockstep:
         """Host: the game's step rate, as our own Saturn's feed measures it (60 while it has none)."""
         return getattr(self.feed, "rate", 60.0)
 
+    def _up_rate(self, rate):
+        """Host: the step rate, or the faster one the last second alone reads as (a raise does not wait for a second)."""
+        fps = getattr(self.feed, "fps", 0.0)
+        up = max(rate, ls_rate_up(fps)) if fps > rate * (1 + LS_RATE_SNAP) else rate
+        return min(up, getattr(self.feed, "cap", None) or up)   # the seconds before the hook's word were a faster screen's
+
     def _need(self, link, margin=True, rate=None):
         """A console's ask in runs at the host's step rate (or `rate`), with the margin or bare (a link with no time:
         its own count, in runs at its own rate)."""
@@ -7229,9 +7258,7 @@ class Lockstep:
         asking = fresh
         # a wait in a second that read faster than the rate held: a faster screen has likely begun, and waits for no
         # second second
-        fps = getattr(self.feed, "fps", 0.0)
-        up = max(rate, ls_rate_up(fps)) if fps > rate * (1 + LS_RATE_SNAP) else rate
-        up = min(up, getattr(self.feed, "cap", None) or up)     # the seconds before the hook's word were a faster screen's
+        up = self._up_rate(rate)
         want = min(max([self._need(links[s], True, up) for s in asking] +
                        [self._need(links[s], False, up) for s in quick if asking is fresh] or [0]), cap)
         asks = lambda: ", ".join("%s %d" % (self._src_name(s), self._need(links[s])) for s in consoles)

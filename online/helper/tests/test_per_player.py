@@ -65,8 +65,8 @@ class Rate(unittest.TestCase):
         s = pp.Sim(shape=[("run", 900, 60.0), ("load", 4.7), ("run", 600, 30.0)])
         seats, seen = s.ls[0].edge_seats, []
         real = seats.evaluate
-        seats.evaluate = lambda now, run, b, d, run_s=None, loading=False: (
-            seen.append(round(run_s, 5)), real(now, run, b, d, run_s, loading))[1]
+        seats.evaluate = lambda now, run, b, d, run_s=None, *more: (
+            seen.append(round(run_s, 5)), real(now, run, b, d, run_s, *more))[1]
         s.play()
         self.assertEqual(set(seen), {round(F, 5), round(1 / 30.0, 5)})
 
@@ -218,6 +218,40 @@ class Convert(unittest.TestCase):
         self.assertLess(max(x[1] for x in w), 0.06)
         self.assertLess(max(x[0] for x in w), back + 4.0)
         self.assertGreaterEqual(s.delays[-1][1][0], was[0] - 1)
+
+    def test_a_raise_does_not_wait_for_a_second_fast_second(self):
+        e = self.seats([6], 0.175)
+        e.evaluate(0.6, 0, [0.175], [6], 1 / 30.0)
+        self.assertEqual(e.evaluate(2.0, 0, [0.175], [6], 1 / 30.0, False, F), [(0, 11)])
+        self.assertEqual(e.evaluate(3.0, 0, [0.175], [11], 1 / 30.0, False, F), [])
+        self.assertEqual(e.evaluate(4.0, 0, [0.175], [11], F), [])                  # the rate follows: it stands
+        self.assertEqual(e.evaluate(5.0, 0, [0.100], [11], F), [])      # ... and is lowered as any other
+
+    def test_a_fast_second_the_rate_does_not_follow_is_put_back_at_once(self):
+        e = self.seats([6], 0.175)
+        e.evaluate(0.6, 0, [0.175], [6], 1 / 30.0)
+        self.assertEqual(e.evaluate(2.0, 0, [0.175], [6], 1 / 30.0, False, F), [(0, 11)])
+        self.assertEqual(e.evaluate(3.0, 0, [0.175], [11], 1 / 30.0), [(0, 6)])
+        self.assertEqual(e.evaluate(4.0, 0, [0.175], [6], 1 / 30.0), [])
+        self.assertEqual(e.evaluate(5.0, 0, [0.175], [6], 1 / 30.0, False, F), [(0, 11)])
+        self.assertEqual(e.evaluate(6.0, 0, [0.300], [11], 1 / 30.0), [(0, 10)])    # no lower than its path asks
+
+    def test_a_console_that_runs_fast_for_a_moment_after_a_pause(self):
+        """45 runs at 60 a second in a 30 runs/s event: how high the delay goes, and for how long."""
+        s = pp.Sim(shape=[("run", 900, 30.0), ("load", 1.0), ("run", 45, 60.0), ("run", 900, 30.0)]).play()
+        self.assertTrue(s.same()[1])
+        t = s.cons[0].stepped
+        was = s.delay_of(0, 890)[0]
+        high = [f for f in range(901, 1800) if s.delay_of(0, f)[0] > was + 1]
+        if high:
+            self.assertLess(t[high[-1]] - t[high[0]], 4.0)
+            self.assertLessEqual(max(s.delay_of(0, f)[0] for f in high), 13)
+        self.assertLessEqual(s.delays[-1][1][0], was + 1)
+
+    def test_a_faster_screen_costs_under_half_a_second_of_waits(self):
+        s = pp.Sim(shape=[("run", 1200, 60.0), ("load", 4.7), ("run", 1200, 30.0), ("run", 900, 60.0)]).play()
+        up = s.cons[0].stepped[2400]
+        self.assertLess(max(sum(w[1] for w in c.waits if w[0] > up) for c in s.cons), 0.5)      # 0.62 before
 
     def test_a_faster_screen_is_covered_again_within_5_s(self):
         s = pp.Sim(shape=[("run", 900, 30.0), ("run", 1200, 60.0)]).play()
