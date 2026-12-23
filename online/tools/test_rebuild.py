@@ -33,7 +33,7 @@ class CoverCheck(Disc):
         t, ip = self.fresh()
         root = mkdisc.root_of(t)
         at = mkdisc.find(t, *root, mkdisc.disc_desc(t, root)[0]["ip"])[2]
-        t.write_user(at, ip.replace(b"U    ", b"JTUBKAEL"[:5]).ljust(2048, b"\0"))
+        t.write_user(at, ip.replace(b"U    ", b"J    ").ljust(2048, b"\0"))
         self.assertIn("launched IP", " ".join(rebuild.cover_problems(t, ip)))
 
     def fresh(self):
