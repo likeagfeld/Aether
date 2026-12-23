@@ -44,7 +44,7 @@ STAT_RE = re.compile(r"lockstep ([0-9A-F]{8})(?: ended \((.*?)\))?: .*?frame (-?
                      r".*?(\d+) go-backs \((\d+) bundles resent\), (\d+) runs filled, (\d+) bad packets, "
                      r".*?its counts: stalls (\d+), drops (\d+), rx errors (\d+)(.*)$")
 ENDED_RE = re.compile(r"lockstep ([0-9A-F]{8}) ended \((.*?)\)(?::|$)")       # any end line, whatever follows it
-LEFT_STALL_RE = re.compile(r"lockstep ([0-9A-F]{8}): --sync edge: seat (\d+): its helper silent ([\d.]+) s; "
+LEFT_STALL_RE = re.compile(r"lockstep ([0-9A-F]{8}): --sync edge: seat (\d+)(?: \([^)]*\))?: its helper silent ([\d.]+) s; "
                            r"an idle pad")
 DESYNC_RE = re.compile(r"; desyncs (\d+|unknown)(?: \(first at frame (\d+):)?")
 COMPARED_RE = re.compile(r"; checks compared: (?:(\d+) runs|none)")   # a helper that says what it compared

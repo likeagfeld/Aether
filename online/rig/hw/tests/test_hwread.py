@@ -477,7 +477,7 @@ class PerPlayerSeatEnd(PerPlayer):
 
     def test_the_freeze_of_the_console_that_stays_is_printed_for_a_per_player_row(self):
         a = self.edge(self.a, extra=["lockstep %s: release stalled at frame 2649 waiting on seat 2 (BRAVO) for 2.0 s" % SID,
-                                     "lockstep %s: --sync edge: seat 2: its helper silent 3 s; an idle pad from frame "
+                                     "lockstep %s: --sync edge: seat 2 (BRAVO): its helper silent 3 s; an idle pad from frame "
                                      "2649" % SID])
         r = self.one(a, self.edge(self.b))
         self.assertEqual(r["leave_stall_s"], 3.0)
