@@ -297,6 +297,14 @@ class Convert(unittest.TestCase):
                 self.assertTrue(s.same()[1])
                 self.assertLessEqual(max(s.busiest(0), s.busiest(1)), 2, (mean, seed, s.delays))
 
+    def test_a_wobbling_speed_is_counted_at_its_fastest(self):
+        """50 runs/s, then 42: no conversion, no slow lowering, and no raise to a 60 it is near anyway."""
+        e = sb.EdgeSeats(1, 0.0, v2=sb.EDGE_V2)
+        self.assertEqual(e.evaluate(1.0, 0, [0.175], [6], 1 / 50.0), [(0, 10)])
+        for t in range(2, 40):
+            self.assertEqual(e.evaluate(float(t), 0, [0.175], [10], 1 / 42.0, False, F if t % 7 == 0 else None), [], t)
+        self.assertEqual(e.evaluate(41.0, 0, [0.175], [10], 1 / 30.0), [(0, 6)])
+
     def test_the_seconds_of_the_real_run_it_flipped_in(self):
         """2026-12-23 13:35, a busy Mac: 8, 12, 8, 12 ... with the path unchanged."""
         v = [37, 37.6, 34.9, 36.2, 11.8, 41.8, 35.3, 39.4, 37.9, 38, 39.9, 42.3, 39.8, 38.5, 39.3, 11, 18.9, 35.4, 38.6,
