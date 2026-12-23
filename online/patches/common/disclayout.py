@@ -159,8 +159,11 @@ class Disc:
         self.old_end = self.sectors()
 
     def dir(self, name):
-        """(lba, size) of a folder in the root; the root itself for None."""
-        return find(self.t1, *self.root, name)[2:4] if name else self.root
+        """(lba, size) of a folder, by its path; the root for None."""
+        d = self.root
+        for part in name.split("/") if name else ():
+            d = find(self.t1, *d, part)[2:4]
+        return d
 
     def record(self, name, folder=None):
         return find(self.t1, *self.dir(folder), name)
