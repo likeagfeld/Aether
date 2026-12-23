@@ -638,7 +638,8 @@ static void hello(om_glue *g, om_onui *u)
         return;
     }
     if (!u->me[0] && name[0]) strncpy(u->me, name, OM_NAME_MAX);   /* the name the helper keeps for us */
-    if ((sbc_helper_caps & SB_CAP_MENU) && g->my_at && g->my_n)
+    /* an empty list too: the helper waits for one. Not to a MiSTer's: it has its own folder's games */
+    if ((sbc_helper_caps & SB_CAP_MENU) && g->my_at && (g->my_n || !(sbc_helper_caps & SB_CAP_LAUNCH)))
         (void)sbc_my_games(1, g->my_n, g->my_at);
     g->have = 0;
     g->first = u->sync = 1;                                /* onui holds New room / Host online until the first read */

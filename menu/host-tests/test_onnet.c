@@ -850,6 +850,16 @@ static void my_games(void)
     go_online();
     CHECK_INT(g.st, OM_GS_ONLINE);
     CHECK_INT(s_mg_total, IDX_N); CHECK_INT(s_mg_n, IDX_N); CHECK_INT(s_mg_bad, 0);
+    CHECK_INT(s_cnt[SB_T_MY_GAMES] > 1, 1);
+    for (int k = 0; k < 3; k++) {                                  /* a card with no online games: said too, in one */
+        reset("ANNA");                                             /* empty list -- not to a MiSTer's helper */
+        s_mg_total = -1; s_mg_n = s_mg_bad = 0;
+        om_glue_set_my_games(&g, 0, k == 1 ? 0 : mg_at);           /* 1: no list to send at all */
+        if (k == 2) s_caps |= SB_CAP_LAUNCH;
+        go_online();
+        CHECK_INT(s_cnt[SB_T_MY_GAMES], k == 0); CHECK_INT(s_mg_total, k == 0 ? 0 : -1); CHECK_INT(s_mg_n + s_mg_bad, 0);
+        CHECK_INT(g.st, OM_GS_ONLINE);
+    }
     for (i = 0; i < IDX_N; i++) bad += s_mg_id[i] != 0x10000u + (uint32_t)i || strncmp(s_mg_title[i], s_title[i], 24);
     CHECK_INT(bad, 0);
     om_glue_set_my_games(&g, 0, 0);
