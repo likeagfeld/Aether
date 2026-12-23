@@ -1,0 +1,46 @@
+/* menu/app/drive.c -- see drive.h. BSD-3-Clause. */
+#include <string.h>
+#include "drive.h"
+#include "launch.h"
+#include "satiator.h"
+#include "sd.h"
+
+static int sat_find(void) { return s_mode(s_api); }
+
+const om_drive om_drive_sat = { "Satiator", OM_DRV_READS | OM_DRV_WRITES | OM_DRV_STARTS, sat_find, s_get_fw_version,
+                                om_card_load, om_launch_jump };
+
+static int none_find(void) { return 0; }
+
+static int none_games(om_card *c, const om_card_bufs *b, om_status_fn st, void *ctx)
+{
+    static const uint8_t root[8] = { 0, 0, 0, 0, 0xFF, 0xFF, 0, 0 };   /* LIBRARY.IDX's folder row: "", no parent */
+    (void)b; (void)st; (void)ctx;
+    memset(c, 0, sizeof *c);
+    c->db_rc = c->art_rc = c->vrt_rc = c->idx_rc = OM_SD_NOFILE;
+    c->lib.table = c->lib.fold = root;
+    c->lib.nfolders = 1;
+    c->lib.pool = "";
+    c->lib.pool_size = 1;
+    return OM_OK;
+}
+
+const om_drive om_drive_none = { "No drive", 0, none_find, 0, none_games, 0 };
+
+const om_drive *om_drive_now = &om_drive_sat;
+
+int om_drive_find(void)
+{
+    uint32_t t = s_diag.tmo;
+    int rc = om_drive_now->find();
+    if (rc == OM_DRV_NONE && s_diag.tmo == t) {   /* a Satiator that stops answering half way is "not detected" too */
+        om_drive_now = &om_drive_none;
+        s_absent = 1;
+    }
+    return rc;
+}
+
+const char *om_drive_error(int rc)
+{
+    return rc == SAT_ETIMEDOUT ? "SATIATOR: NO RESPONSE (s_mode)" : "Satiator API mode failed (s_mode)";
+}

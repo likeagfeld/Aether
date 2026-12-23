@@ -34,6 +34,9 @@ CFLAGS_test_sattimeout := -DSAT_HOST_TEST
 # ONLINE.BIN's entry: it does not build for the host)
 EXTRA_test_hang1 := ../lib/satiator/satiator.c ../app/sd.c $(SRC)/sdwrite.c ../app/onglue.c
 CFLAGS_test_hang1 := -DSAT_HOST_TEST -ffunction-sections -fdata-sections -Wl,--gc-sections -I../../online -I../../online/helper/tests/stub
+# the start-up's card work through the drive table (app/drive.h), over the real satiator.c: with a Satiator, and with none
+EXTRA_test_drive := ../lib/satiator/satiator.c $(SDW) ../app/sd.c ../app/satfs.c ../app/card.c ../app/libupd.c ../app/persist.c ../app/drive.c
+CFLAGS_test_drive := -DSAT_HOST_TEST
 EXTRA_test_launch := $(SDW) ../app/sd.c ../app/satfs.c ../app/info.c ../app/launch.c fake_satiator.c
 EXTRA_test_artjob := $(SDW) ../app/sd.c ../app/artjob.c fake_satiator.c
 # Aether Online's cover through the menu's art loader (ui/art.c: om_art_want_lib, om_art_hold), the art job faked

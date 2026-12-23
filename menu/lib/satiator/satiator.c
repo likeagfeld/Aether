@@ -111,6 +111,9 @@ typedef uint16_t cmd_t[4];
 // generous, pending S3's measured SD/HIRQ timings) and why it is visible outside this file.
 volatile s_diag_t s_diag;
 volatile s_cmdlog_t s_cmdlog;   // satiator.h: the last commands and the files open (local change)
+#ifndef SAT_INITIAL_MODE
+uint8_t s_absent;               // menu/app/drive.h (local change, UPSTREAM.md)
+#endif
 void (*s_wait_fn)(volatile uint16_t *hirq, uint16_t bit);   // satiator.h (local change, UPSTREAM.md)
 static int tmo(const uint16_t *cr) {   // a timed-out wait, counted for the hang watchdog (satiator.h s_diag)
     s_diag.tmo++;
@@ -121,6 +124,9 @@ static int tmo(const uint16_t *cr) {   // a timed-out wait, counted for the hang
 static int exec_cmd(cmd_t cr, uint16_t wait) {
     // mask all irqs
     uint32_t sr = 0, n, used;
+#ifndef SAT_INITIAL_MODE         // LAUNCHER.BIN is only entered from a card
+    if (s_absent) return -FR_NO_FILE;
+#endif
     SAT_IRQ_SAVE(sr);
     SAT_IRQ_MASK(sr);
 

@@ -37,7 +37,7 @@ HEADROOM_FLOOR = 0x10000
 # Chosen by measurement (ledger "M6 memory plan"); never per-frame code (HOT).
 COLD_OS = frozenset({
     "menu/views/diag.c", "menu/app/launch.c",
-    "menu/app/themes.c", "menu/app/card.c", "menu/src/scan.c", "menu/src/ini.c",
+    "menu/app/themes.c", "menu/app/drive.c", "menu/app/card.c", "menu/src/scan.c", "menu/src/ini.c",
     "menu/src/settings.c", "menu/src/theme.c", "menu/src/plist.c", "menu/src/isodir.c", "menu/src/match.c",
     "menu/src/sysid.c", "menu/src/libidx.c", "menu/src/gamesdb.c", "menu/src/libsort.c",
     "menu/app/fwcheck.c",   # once at boot; -O2 1,116 B vs -Os 1,036 B text (docs/ledger.md)
