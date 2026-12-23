@@ -5,6 +5,8 @@
  * LS_IO_INLINE, LS_SENDS_SYNC (S.local may be LS_PAD_SYNC), LS_DROP_RESETS (a call lost in a wait resets the console),
  * LS_WAIT_LEAVE (a section attribute: ls_wait runs with interrupts masked, so it reads A+B+C+Start itself),
  * LS_NO_GUARD (no return to Aether and no Lite reboot: ls_sysres stops the console),
+ * LS_LEAVE_QUIET (fields with no step before its vblank's ls_leave_field() watches A+B+C+Start: a leave during a load
+ * or a wait),
  * LS_PARTS (it defines ls_part(p) too: the check word's parts 1-3, helper LS_PARTS) or LS_PARTS_AT (instead of the
  * function a table, ls_part_at[3]: the aligned long each part samples, 0 for none), LS_FREEZE (its interrupt work
  * asks ls_waiting(); ls_hold() holds a step unmasked), LS_MOVIE (ls_ask(), a movie's pad poll: its bundle asked for,
@@ -386,6 +388,34 @@ LS_FN void ls_leave_watch(int held)
     else if (++ls_lv >= 2)
         ls_sysres();
 }
+
+#ifdef LS_LEAVE_QUIET
+static unsigned char ls_lq, ls_lb;
+/* For a hook whose steps stop for a while (a load, a wait for the other console): its step calls ls_leave_step() in
+ * ls_leave_watch()'s place and its vblank ls_leave_field(), once a field, each with this console's own A+B+C+Start
+ * held or not. While steps run only they count, so a leave in play comes at the run it always did; after
+ * LS_LEAVE_QUIET fields with no step the fields count instead, two held in a row. The field's call makes no SMPC or
+ * UART access of its own before the leave. A hook may read ls_lq (the quiet fields so far) and zero it where its own
+ * loop shows a pass has begun. LS_LEAVE_HOLD(1) to (0), around a call that must not be cut short (lssave.h: the
+ * console's own backup RAM): no field leaves between them, and the quiet fields do not count; one held through the
+ * call leaves once it is over. */
+#define LS_LEAVE_HOLD(v) (*(volatile unsigned char *)&ls_lb = (v))
+LS_FN void ls_leave_step(int held)
+{
+    ls_lq = 0;
+    ls_leave_watch(held);
+}
+
+LS_FN void ls_leave_field(int held)
+{
+    if (ls_lb)
+        return;
+    if (ls_lq < LS_LEAVE_QUIET)
+        ls_lq++;
+    else
+        ls_leave_watch(held);
+}
+#endif
 
 LS_FN unsigned char __attribute__((noinline)) ls_chk(unsigned char a, unsigned char b)
 {

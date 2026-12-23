@@ -5,6 +5,7 @@
 #define TITLE_INIT ((void (*)(void))0x0602EEF0)
 #define GAME_ENTRY ((void (*)(void))0x06004000)
 #define RNG_NEXT   ((unsigned long (*)(void))0x0604D3A0)
+#define PLAY_TIME  ((void (*)(void))0x06037830)    /* the vblank list's play-time callback (rts in a session) */
 
 #define SGL_PER    (*(const volatile unsigned char *volatile *)0x060F9C5C)   /* port 1's record; port 2's at +0x168 */
 #define RNG_STATE  (*(volatile unsigned long *)0x060FFF34)
@@ -27,6 +28,7 @@
 
 #define LS_SEATS PLAYERS
 #define LS_PADW  2
+#define LS_LEAVE_QUIET 20           /* fields with no main-loop pass (a load) before hook_vbl watches A+B+C+Start */
 #ifdef HARNESS
 #define LS_MB     0x26002800        /* rig/lsharness.py's mailbox, in IP code nothing runs after boot */
 #define LS_PADLOG
@@ -200,6 +202,9 @@ static unsigned long save_head[11];
 #define LS_SAVE_ON() (S.seats && LS_SAVE->magic == LS_SAVE_MAGIC)
 #define LS_SAVE_REAL(op, a, b, c, d) ((bup4)((unsigned long *)BIOS_BUP_TBL)[op])(a, b, c, d)
 #define VF2_DATA_AT  0x060C8000
+#ifdef HARNESS
+#define LS_SAVE_RIG 0x060AECD0, 0x0023C000       /* the game's own BupDir (set by its boot write) and image */
+#endif
 #include "vf2save.h"
 #define SAVE_STAGE ((volatile struct ls_save *)0x002FC000)
 
@@ -221,10 +226,19 @@ unsigned long hook_bup_tbl;                 /* the game's literals for 0x0600035
 static void hook_bup_init(long lib, long work, long cfg)
 {
     BIOS_BUP_INIT(lib, work, cfg);
-    hook_bup_tbl = LS_SAVE_ON() ? (unsigned long)bup_fake : BIOS_BUP_TBL;
+    hook_bup_tbl = S.seats ? (unsigned long)bup_fake : BIOS_BUP_TBL;     /* a session's every call: ls_save_real */
 }
 
 const unsigned long hook_bup_init_ptr = (unsigned long)hook_bup_init;
+
+/* In the play-time callback's place in the game's vblank list (the literals 0x0600457C and 0x06029C34, mkvf2.py),
+   every field, loads included: there the main loop makes no pass, so the leave is watched here on SGL's own record. */
+void hook_vbl(void)
+{
+    if (S.armed)
+        ls_leave_field((local_pad() & LS_LEAVE) == LS_LEAVE);
+    PLAY_TIME();
+}
 
 /* In place of the main loop's pad update 0x0603385C (literal 0x0600410C), once per main-loop pass. */
 void hook_pad(void)
@@ -236,8 +250,11 @@ void hook_pad(void)
         PAD_UPDATE();
         return;
     }
+#ifdef HARNESS
+    ls_save_rig();
+#endif
     S.local = local_pad();
-    ls_leave_watch((S.local & LS_LEAVE) == LS_LEAVE);
+    ls_leave_step((S.local & LS_LEAVE) == LS_LEAVE);
     ls_next();
     if (!S.seats) {
         disarm();

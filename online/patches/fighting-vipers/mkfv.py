@@ -40,6 +40,7 @@ LITS = (                          # (literal, stock value, hook symbol), in AAFV
     (0x060226B8, 0x0602BA24, "_hook_pad"),          # the main loop's pad update
     (0x0605F3B0, 0x06028D08, "_hook_title_init"),   # the state table: the title's init
     (0x06030570, 0x06000358, "_hook_bup_init_ptr"),  # BUP_Init, at boot
+    (0x06022B90, 0x0603109C, "_hook_vbl"),          # the boot's vblank list entry: the play-time callback
 ) + tuple((a, 0x06000354, "_hook_bup_tbl") for a in (   # the BIOS backup RAM table, in the save module and a menu
     0x060306D4, 0x060308B8, 0x06030A7C, 0x06030DA8, 0x06030E10, 0x06030E6C, 0x06030F7C, 0x06030FE8, 0x06031044,
     0x06031098, 0x06031730, 0x0603DBD0))

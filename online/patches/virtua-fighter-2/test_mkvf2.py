@@ -378,6 +378,62 @@ class Random(unittest.TestCase):
         self.assertEqual(len(re.findall(r"_vf2_slave_rng", text)), 1)
 
 
+class LeaveInLoads(unittest.TestCase):
+    """A+B+C+Start during a load (no main-loop pass, so no step): the game's own vblank list calls hook_vbl in the
+    play-time callback's place, every field, and lsnet's ls_leave_field watches this console's real record once the
+    steps have stopped."""
+
+    def body(self, name):
+        return SRC.split("void %s(void)\n{" % name)[1].split("\n}\n")[0]
+
+    def test_the_vblank_list_gets_hook_vbl_in_the_play_time_callbacks_place(self):
+        for lit in (0x0600457C, 0x06029C34):                        # both registrations of the callback
+            self.assertIn((lit, 0x06037830, "_hook_vbl"), mkvf2.LITS)
+        self.assertIn("#define PLAY_TIME  ((void (*)(void))0x06037830)", SRC)
+        self.assertIn((0x06037830, 0xD10B), mkvf2.SESSION_WORDS)    # still rts in a session: hook_vbl calls it
+
+    def test_a_sessions_every_backup_ram_call_goes_through_the_hold(self):
+        """The vblank can leave between steps, so never inside a backup RAM write: in a session the game's table is
+        always bup_fake (with no shared save too: ls_bup passes each call on through ls_save_real, which holds the
+        leave off; patches/common/tests/test_lssave.py LeaveHeldOff)."""
+        self.assertIn("    hook_bup_tbl = S.seats ? (unsigned long)bup_fake : BIOS_BUP_TBL;", SRC)
+        self.assertEqual(SRC.count("BIOS_BUP_TBL;"), 1)
+        self.assertIn('_bup_fake: .long _bup_e1,_bup_e1,_bup_e2,_bup_e3,_bup_e4,_bup_e5,_bup_e6,_bup_e7,_bup_e8,_bup_e9,'
+                      '_bup_e10\\n', SRC)
+        self.assertLess(SRC.index('#include "lsnet.h"'), SRC.index('#include "vf2save.h"'))
+
+    def test_hook_vbl_watches_the_real_record_in_a_session_and_always_runs_the_play_time(self):
+        v = self.body("hook_vbl")
+        self.assertIn("    if (S.armed)\n        ls_leave_field((local_pad() & LS_LEAVE) == LS_LEAVE);\n", v)
+        self.assertTrue(v.rstrip().endswith("PLAY_TIME();"), v)
+        self.assertNotIn("if", v.split("ls_leave_field")[1])       # the play time is not inside the session test
+        pad = SRC.split("static unsigned short local_pad(void)\n{")[1].split("\n}\n")[0]
+        self.assertIn("*r = SGL_PER;", pad)                         # SGL's own record, never the session's fake one
+        self.assertNotIn("fake", pad)
+        self.assertEqual(define("SGL_PER"), 0x060F9C5C)
+
+    def test_the_step_counts_as_before_and_starts_the_quiet_fields_again(self):
+        p = self.body("hook_pad")
+        self.assertIn("    ls_leave_step((S.local & LS_LEAVE) == LS_LEAVE);\n    ls_next();", p)
+        self.assertEqual(SRC.count("ls_leave_watch("), 0)
+        self.assertEqual(SRC.count("ls_leave_step("), 1)
+        self.assertEqual(SRC.count("ls_leave_field("), 1)
+
+    def test_the_quiet_fields_are_longer_than_a_slow_frame_and_shorter_than_a_short_press(self):
+        q = int(re.search(r"#define LS_LEAVE_QUIET\s+(\d+)", SRC).group(1))
+        self.assertLess(SRC.index("#define LS_LEAVE_QUIET"), SRC.index('#include "lsnet.h"'))
+        self.assertGreaterEqual(q, 18)          # a step every 17 fields was seen in a session (NOTES.md)
+        self.assertLessEqual(q + 2, 30)         # a half-second press wholly inside a load still has two watched fields
+
+    def test_hook_vbl_touches_no_smpc_or_uart_register(self):
+        lst = HERE / "build" / "hook.lst"
+        if not lst.exists():
+            self.skipTest("no build/hook.lst (./build.sh)")
+        lst = lst.read_text().split("<_hook_vbl>:")[1].split("\n\n")[0]
+        self.assertNotRegex(lst, r"(?i)\b(20100|25895|25825)[0-9a-f]{3}\b")
+        self.assertIn("6037830", lst.lower())
+
+
 class Save(unittest.TestCase):
     """One name, address and size for the session's save, everywhere it is written down."""
 

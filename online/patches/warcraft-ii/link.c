@@ -9,6 +9,9 @@ static volatile u8 t_leave;        /* our player leaves: every packet says LEAD 
 #define LS_SEATS 2
 #define LS_PADW  12                 /* LS_TRANSPORT */
 #define LS_DROP_RESETS
+/* The Lite path's reboot: the game runs at the 352 clock (NOTES.md), so the 320 clock first, as Aether's launcher
+   does on its return (menu/launcher/lmain.c: SYS_CHGSYSCK(0); its entry is *0x06000320). */
+#define LS_LITE_PREP() ((void (*)(long))(*(volatile unsigned long *)0x06000320))(0)
 #define LS_LEAVE_OF(pad) t_leave
 #define LS_READ2
 #define LS_VBL_NO_MAC               /* test_wc2: nothing here touches MACH/MACL */

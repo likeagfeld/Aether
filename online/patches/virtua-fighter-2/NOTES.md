@@ -138,11 +138,46 @@ show there is no race; the read watch by CPU does. Characters so far: Pai, Jeffr
 The rig hook is the harness build over rig/twocon.py's tree; vf2_rand's 72 bytes are the release build's. Not run:
 the online layout, a MiSTer, a real Saturn (where the two SH-2s' real timing and caches decide).
 
+## A+B+C+Start during a load (Beetle rig, 2026-12-22)
+
+As Fighting Vipers: the step runs once a main-loop pass, a load makes none (29 to 364 fields with no step; a step
+every 17 fields at most in play), SGL's record stays live and the vblank list runs every field. `hook_vbl` takes the
+play-time callback's place in that list (its two registrations, the pool words 0x0600457C and 0x06029C34: no other
+on the disc, 176 of 178 files scanned; one call a field measured) and gives lsnet's `ls_leave_field` this console's
+real record; the step calls `ls_leave_step` (LS_LEAVE_QUIET 20). No SMPC or UART access before the leave.
+
+- Before: a 60-field press 30 fields into the 364-field load: not left.
+- After: 60 fields (30 in) and 30 fields (120 in): the guard 3 fields after the press began; a press from the load's
+  third field: 21 fields after; on the guest's seat, a 30-field press with a step right after it began: 22. In play
+  (run 400) as before: run 402. The release build on the UART core with the launcher's real stub and guard (30
+  fields, 60 in): 3 fields, the stub whole.
+- 2,000 runs against the hook before, the same pads: 0 bad pads of 1,998, 3,022 fields against 3,023, and the random
+  state's sample (0x060FFF34), the countdown and the mode equal at every run. (Before the slave's own random state,
+  the sample differed from run 520 on: the callback's place moved, and the state followed each console's timing.)
+  On time against 563 stalled fields: this hook and the one before equal in the random sample at 1,972 of 1,972
+  runs, one countdown sample apart (run 323).
+- A wait on the other console runs no step either: after the 20 fields it counts as quiet and the field's watch
+  leaves there too (read from the code; the rig has no partner that goes quiet).
+- A backup RAM call is never cut short. In a session the game's table is always bup_fake (with no shared save
+  ls_bup passes each call on), and lssave.h's ls_save_real holds the field's leave off around ls_bup's BIOS calls
+  (LS_LEAVE_HOLD); GetDate alone goes straight to the BIOS (vf2_bup), outside it. 4 bytes. The boot's write of the
+  11,432-byte file: 12,672 stores to backup RAM over two rig fields (12,569 and 103; internal memory, the rig has no
+  cartridge). The BIOS's library (8 KB at 0x060C2000) has no instruction that touches SR; the game's own calls
+  around a write (0x060572D4 with 12 before, 11 after) are SGL's SMPC request, by its numbering the reset button
+  off and on. So nothing found masks the vblank in a write; a vblank inside one was not caught in the act.
+  A forced long write with no shared save (rig --bup-slow 600:80: 80 spins in the held call, then the BIOS's write
+  of the image; test_hook.py's test, its checks made by hand on this run) with A+B+C+Start held from 9 fields in:
+  the call over by its 59th field, the guard entered one field later (the step's watch or the field's: not told
+  apart), the file in backup RAM the image whole. With the hold taken out: the guard 12 fields after the press
+  began, inside the call, nothing written. The host's write-back with a shared save staged: host tests only.
+- Room: code 3,872 of 4,536 bytes (664 free; the rig's build 3,988).
+
 ## Open
 
-- A+B+C+Start during a load does nothing: hook_pad calls ls_leave_watch once per main-loop pass and a load (about
-  10 s into a fight) has none. It needs a caller at vblank level; the play-time callback 0x06037830 (rts in a session)
-  is a candidate, not measured.
+- A host's save staged (Beetle, this hook and AO's alike): the boot reads the save into its image twice (0x06004522
+  and 0x0600460C, both through 0x06037194); vf2save.h drops the data at the first good Read, so the second answers
+  5, and the game shows "The Virtua Fighter 2 game data could not be read correctly. New data will be created." and
+  waits for Start (the result word 0x0609F888: 0 at field 1045, 5 at field 1050; never armed). Not fixed here.
 - vf2_rand is checked on one match (Akira and Lion, one stage). Other slave callers of slRandom would also take the
   slave's state, by the entry patch; other master/slave shared state than slRandom is not looked for.
 - 0x060C8000 as the data's home is static reasoning (BUP's documented 8 KB work area ends there; no literal writes it

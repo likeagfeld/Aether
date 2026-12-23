@@ -196,6 +196,25 @@ meta_game_loop's call (pool 0x060063CC), game_loop -> game_unit_loop (the tick) 
   game's own turn; delays up to 8 runs cost no more than 2 (the queue bounds them), 12 costs about 3 more. The
   session ran with equal digests and 0 desyncs through every trial.
 
+## The 352 clock at a leave (2026-12-22)
+
+The game runs at the 352 clock (Port gates below). Every leave goes through lsnet's `ls_sysres` (hook.c:121, 215 and 238, and lsnet's own):
+
+| Path | Who sets the 320 clock |
+|---|---|
+| Aether's guard, stub home whole | Aether's launcher on its return: `ret_clock`, SYS_CHGSYSCK(0), first of all (menu/launcher/lmain.c, relaunch.c om_return) |
+| Aether's guard, stub home not whole | nobody: the guard sends SMPC SYSRES itself (menu/launcher/igrguard.c) |
+| No guard, the Lite mark | the hook, since this change: `LS_LITE_PREP` = SYS_CHGSYSCK(0) (*0x06000320), then the stub's SYSRES (sb/igrkeep.c, which sets no clock) |
+| No guard, no mark | nobody: the console stops on a colour |
+
+A cancelled start and a host ending the game before GO are the switchboard's, still at the 320 clock. Whether SMPC
+SYSRES alone leaves a real console at the 352 clock is not known: the SMPC manual (ST-169-R1) does not say, Beetle
+sets 320 on every SYSRES (so the rig cannot show the fault), and the boot ROM sent no clock change in a logged
+power-on boot. Burning Rangers has the same line. `common/tests/test_clock352.py` builds lsnet's ls_sysres with this
+hook's line: the call comes once, after the mark is read and before the stub, and on no other path; prove_fail.py
+breaks the line and the call.
+Not run on the rig (it has no WarCraft II entry): host tests only.
+
 ## Open
 
 - The Rematch prompt on the rig: it follows a finished match (victory or defeat); online the pause menu's End
