@@ -1,0 +1,43 @@
+{
+  "disc": "SBFV",
+  "name": "Fighting Vipers (Aether)",
+  "title": "FIGHTING VIPERS",
+  "seats": 2,
+  "min_players": 2,
+  "players_per_console": 1,
+  "pad_bytes": 2,
+  "match_id": "F9E61558",
+  "retired_ids": [{"id": "0C542E8C", "version": "v0.9"}],
+  "retail": {
+    "image": "Fighting Vipers (USA) (6S), Redump",
+    "product": "MK-81041",
+    "region": "U",
+    "tracks": [
+      ["34aa336b0a11b0b29c54ef4e9573c814", 74857104],
+      ["0b8afda86c2654bc7ee92ce469725395", 26243616],
+      ["077dff64cefe597e2bf156e4fd049d36", 3864336],
+      ["43ee0e70e22f2a0680b07a7058a5327b", 1079568],
+      ["4b634541a7ede440d2034263e902f2c0", 8366064],
+      ["a5e9d4134838e5ffa6018af7dee49531", 16113552],
+      ["24d4a44dcebc7bd23c998deb934c3707", 25077024],
+      ["796488c1c4c5e891385b811eba5661e6", 31145184],
+      ["580ef01d353a08448cadf10e06001c7f", 27614832],
+      ["e09ae5a67b8135dc790eb7519bf864fa", 30027984],
+      ["4c33e6bdffcde9cf9ff4d5ff975c8d4b", 25037040],
+      ["30b5da43e7fba7336a2d39275003ed2b", 20836368],
+      ["e0ac6a92afdd58cd82c14abbf5cd969e", 22816752],
+      ["d4d47451a85d827ca54db14e639f431c", 26196576],
+      ["647a8c1ecaceb616b1eb179bbd31703d", 25044096],
+      ["66f0e84ee5eae92b45d51e1a24886a86", 14431872],
+      ["b3298871f878c2d0b92e28fcd355e5ce", 15290352]
+    ]
+  },
+  "program": {"file": "AAFV.BIN", "address": "06004000", "md5": "748be22aa0b78ca23ef05ff3da6a93da", "where": "disc"},
+  "ip": {"file": "FVIP.BIN", "jump": "E28"},
+  "hook": {"home": "06002E40", "limit": "06003FF8"},
+  "mailbox": "06003FFC",
+  "save": {"name": "FVIPER_ON", "address": "002FC000", "size": "C10"},
+  "script": "mkfv.py",
+  "kit_hook": "fv",
+  "start_at_title": true
+}

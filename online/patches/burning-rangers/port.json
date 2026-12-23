@@ -1,0 +1,35 @@
+{
+  "disc": "SBBR",
+  "name": "Burning Rangers (Aether)",
+  "title": "BURNING RANGERS",
+  "seats": 2,
+  "min_players": 2,
+  "players_per_console": 1,
+  "pad_bytes": 4,
+  "match_id": "FAEFA57E",
+  "retired_ids": [
+    {"id": "F1B4D0BA", "version": "v0.1", "pad_bytes": 2},
+    {"id": "9CD26307", "version": "v0.3"},
+    {"id": "D3F6BC28", "version": "v0.4"},
+    {"id": "91E8401E", "version": "v0.5"},
+    {"id": "2269DA27", "version": "v0.5 own boot"}
+  ],
+  "retail": {
+    "image": "Burning Rangers (USA), Redump",
+    "product": "MK-81803",
+    "region": "U",
+    "tracks": [
+      ["5342ca09437538bcbabf224df5a856d4", 373121280],
+      ["60f322c80faa1a2303a0e7e66fbf6119", 2267328]
+    ]
+  },
+  "program": {"file": "0.BIN", "address": "06004000", "md5": "7f7021fb11e0d5e6a7cc13f1f7101f07", "where": "disc"},
+  "ip": {"file": "BRIP.BIN", "jump": "F78"},
+  "hook": {"home": "060D0000", "limit": "060D3600"},
+  "mailbox": "06003FFC",
+  "save": {"name": "BRANGERS_ON", "address": "060FE000", "size": "740"},
+  "script": "mkbr.py",
+  "kit_hook": "br",
+  "aether_ready": true,
+  "lite": true
+}

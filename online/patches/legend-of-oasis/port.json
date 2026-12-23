@@ -1,0 +1,27 @@
+{
+  "disc": "SBOASIS",
+  "name": "The Legend of Oasis (Aether)",
+  "title": "THE LEGEND OF OASIS",
+  "seats": 2,
+  "min_players": 2,
+  "players_per_console": 1,
+  "pad_bytes": 2,
+  "match_id": "6CF78591",
+  "retired_ids": [{"id": "E4225CD8", "version": "v0.9"}],
+  "retail": {
+    "image": "Legend of Oasis, The (USA), Redump",
+    "product": "MK-81302",
+    "region": "JTU",
+    "tracks": [
+      ["eb0ba70a984d74fceec62f35b26e999d", 81986016],
+      ["32c4e767dae54b54df39ea5002c0993f", 1058400]
+    ]
+  },
+  "program": {"file": "0TH2.BIN", "address": "06004000", "md5": "f66eed9285d076cc3828bd8c35085510", "where": "disc"},
+  "ip": {"file": "OASIP.BIN", "jump": "EE8"},
+  "hook": {"home": "06003000", "limit": "06003FF8"},
+  "mailbox": "06003FFC",
+  "save": {"name": "OASIS2ONSV0", "address": "002FF000", "size": "2B8"},
+  "script": "mkoasis.py",
+  "kit_hook": "oasis"
+}

@@ -1,0 +1,27 @@
+{
+  "disc": "SBGFORCE",
+  "name": "Guardian Force (Aether)",
+  "title": "GUARDIAN FORCE",
+  "seats": 2,
+  "min_players": 2,
+  "players_per_console": 1,
+  "pad_bytes": 2,
+  "match_id": "58FBEE40",
+  "retired_ids": [{"id": "0630E1E1", "version": "v0.8"}],
+  "retail": {
+    "image": "Guardian Force (Japan), Redump",
+    "product": "T-9905G",
+    "region": "J",
+    "tracks": [
+      ["bcfc800d2697f324f4092d0f3c0b1286", 21076272],
+      ["d97dfba2f4a1e0d1272ca1f54eaea63d", 1764000]
+    ]
+  },
+  "program": {"file": "KERNEL.BIN", "address": "06016000", "md5": "86247608642fc284b45d8140386500d6", "where": "disc"},
+  "ip": {"file": "GFIP.BIN", "jump": "FB4"},
+  "hook": {"home": "06003310", "limit": "06003FF8"},
+  "mailbox": "06003FFC",
+  "save": {"name": "GUARDF_ON", "address": "002FC000", "size": "1D0"},
+  "script": "mkgf.py",
+  "kit_hook": "gf"
+}

@@ -1,0 +1,38 @@
+{
+  "disc": "SBDDP",
+  "name": "DoDonPachi (Aether)",
+  "title": "DODONPACHI",
+  "seats": 2,
+  "min_players": 2,
+  "players_per_console": 1,
+  "pad_bytes": 2,
+  "match_id": "C3526ED5",
+  "retired_ids": [{"id": "A278D664", "version": "v0.8"}],
+  "retail": {
+    "image": "DoDonPachi (Japan), Redump",
+    "product": "T-14419G",
+    "region": "J",
+    "tracks": [
+      ["52a1db1f0a2f60b8dc19e96a0ef39203", 27254976],
+      ["9ea5da3f5355ba5fab21d8585a7d6621", 9723168],
+      ["6976ecfddf36198c62de0af67ea228eb", 63529872],
+      ["c583e99cc715f05e90232f729a526759", 75139344],
+      ["6bb6d549a550ddeb4a834515773b2e2f", 65028096],
+      ["0dfaad6f33868d09068f69627c7cffe0", 66385200],
+      ["02d89b574bf0261378f89d88ab60f326", 69859104],
+      ["ad7e243f55b7945c6a145ef7c2f07df0", 69144096],
+      ["39788c56f8f31ff16364e0d36b014adf", 16005360],
+      ["50ea32372d82349865bbcec803fc7c3f", 16231152],
+      ["6eea2f429c79a57471545b1397526c49", 24265584],
+      ["65893b90fd50ca3a8183debbec17cdda", 10847424],
+      ["59b57004536dd64fc58b08cf64a76307", 17124912]
+    ]
+  },
+  "program": {"file": "01AAAAAA.BIN", "address": "06004000", "md5": "9186e76b2056fd7a690a47c1a9952031", "where": "disc"},
+  "ip": {"file": "DDIP.BIN", "jump": "FB4"},
+  "hook": {"home": "06003300", "limit": "06003FF8"},
+  "mailbox": "06003FFC",
+  "save": {"name": "DODONPAC_ON", "address": "002FC000", "size": "1C0"},
+  "script": "mkddp.py",
+  "kit_hook": "ddp"
+}

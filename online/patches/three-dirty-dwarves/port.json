@@ -1,0 +1,39 @@
+{
+  "disc": "SBTDD3",
+  "name": "Three Dirty Dwarves (Aether)",
+  "title": "THREE DIRTY DWARVES",
+  "seats": 3,
+  "min_players": 2,
+  "players_per_console": 1,
+  "pad_bytes": 2,
+  "match_id": "F90BDF8B",
+  "retired_ids": [
+    {"id": "9CC23CB8", "version": "v0.8"},
+    {"id": "A9F6DEF5", "version": "v0.9"}
+  ],
+  "retail": {
+    "image": "Three Dirty Dwarves (USA), Redump",
+    "product": "T-30401H",
+    "region": "UT",
+    "tracks": [
+      ["14aad12cee42a5d1119cf3c8560e7d3a", 190095696],
+      ["e84a37c3467a8b0665460a6a99a43c71", 38556336],
+      ["42d156f563b4ded0891339c2c56ab74e", 33193776],
+      ["c8d942b2afa3ccfd64cd9030e118911b", 34398000],
+      ["5d2a68ff6bfba3e4e319cf5b144600d7", 29959776],
+      ["d118f105b35c129a15c57efb8b8af500", 32163600],
+      ["e91a8d8c2496f0d198916e99e754b8d1", 28400400],
+      ["aca0227a167dbafa35d2d8046aaa8260", 38718624],
+      ["0517b1c5d27c157d4fe9d2dc497846b3", 31295712]
+    ]
+  },
+  "program": {"file": "0BOOT.DAT", "address": "06010000", "md5": "77b65382a708c5f6814fda1a4f608041", "where": "ram"},
+  "ip": {"file": "TDDIP.BIN", "jump": "E48"},
+  "hook": {"home": "060FC100", "limit": "06100000", "own_file": true},
+  "mailbox": "060FC0FC",
+  "save": {"name": "3DWARVES_ON", "address": "060FC000", "size": "10"},
+  "script": "mk3dd.py",
+  "kit_hook": "tdd3",
+  "aether_ready": true,
+  "id_only": true
+}

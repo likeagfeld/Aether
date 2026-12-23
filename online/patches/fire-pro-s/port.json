@@ -1,0 +1,28 @@
+{
+  "disc": "SBFPS",
+  "name": "Fire Pro Wrestling S (Aether)",
+  "title": "FIRE PRO WRESTLING S",
+  "seats": 6,
+  "min_players": 2,
+  "players_per_console": 1,
+  "pad_bytes": 2,
+  "match_id": "80D7C191",
+  "retired_ids": [{"id": "427EBFAF", "version": "v0.8"}],
+  "retail": {
+    "image": "Fire Prowrestling S - 6Men Scramble (Japan) (2M), Redump",
+    "product": "T-4308G",
+    "region": "J",
+    "tracks": [
+      ["737e83c03bb52f42a2d1e734cda1117b", 488802048],
+      ["ee75a0501ddb1992f6308399d93ef753", 1625232]
+    ]
+  },
+  "program": {"file": "1ST.BIN", "address": "06004000", "where": "disc"},
+  "ip": {"file": "FPSIP.BIN", "jump": "E28"},
+  "hook": {"home": "06002E40", "limit": "06003FF8"},
+  "mailbox": "06003FFC",
+  "script": "mkfps.py",
+  "kit_hook": "fps",
+  "aether_ready": true,
+  "played": "2026-12-14"
+}

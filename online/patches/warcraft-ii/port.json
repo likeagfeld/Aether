@@ -1,0 +1,31 @@
+{
+  "disc": "SBWC2",
+  "name": "WarCraft II (Aether)",
+  "title": "WARCRAFT II",
+  "seats": 2,
+  "min_players": 2,
+  "players_per_console": 1,
+  "pad_bytes": 12,
+  "match_id": "09B28CF7",
+  "retired_ids": [
+    {"id": "0B92CDD7", "version": "v0.6"},
+    {"id": "8548D934", "version": "v0.7"}
+  ],
+  "retail": {
+    "image": "WarCraft II - The Dark Saga (USA), Redump",
+    "product": "T-5023H",
+    "region": "U",
+    "tracks": [
+      ["634edb3622c00b75f55bbcf8d377420e", 617084832],
+      ["b86c588e28c5498a85ac20701315d704", 17282496]
+    ]
+  },
+  "program": {"file": "1.BIN", "address": "06004000", "md5": "af588710fba103857dd3feb0d800135d", "where": "ram"},
+  "ip": {"file": "WC2IP.BIN", "jump": "E28"},
+  "hook": {"home": "002D0100", "limit": "002FF000", "own_file": true},
+  "mailbox": "06003FFC",
+  "script": "mkwc2.py",
+  "kit_hook": "wc2",
+  "aether_ready": true,
+  "id_only": true
+}

@@ -1,0 +1,323 @@
+{
+  "relay": [
+    {
+      "disc": "SBVON",
+      "name": "Virtual-On (Aether)",
+      "title": "VIRTUAL-ON",
+      "seats": 2,
+      "min_players": 2,
+      "players_per_console": 1,
+      "match_id": "EFE3800B",
+      "dial": "#160#",
+      "wait": "#060#",
+      "retail": {
+        "image": "Virtual-On for SegaNet (Japan)",
+        "product": "GS-7106",
+        "region": "JTUBKAEL",
+        "tracks": [
+          ["9a7754533f9ff9fe8715b0e57655a04e", 41345808],
+          ["a26c1038873da39b1a78ad026f824e67", 21523152],
+          ["544832947dc5953c1e9b74688a1e75f8", 21523152],
+          ["cae9a099fc351a625e17d1cf97549a30", 21523152],
+          ["d4f10cfb647ac2485ffbb091ecc1d105", 21523152],
+          ["8653b51f8d8b4e9f11077ba6d8352462", 21523152],
+          ["9c5620755f37a07d760ab39457dbdb02", 21523152],
+          ["ad27084b3ba6d339ac9a24af8eb2b023", 21523152],
+          ["b4d54ea134ffd347ac2ff82fa8fb93d3", 21523152],
+          ["f2a4de54a1b66705b98b194fa2d6c9f0", 21523152],
+          ["9db0d93a3580b0277a37bd3dcbf3d677", 21523152],
+          ["f857858e3220366b7bb418629d67f010", 1058400],
+          ["e89e80d2539b2eb0b270def168fc7f51", 1060752],
+          ["a180cd00e2e50038b8a53635ec3e0654", 1060752],
+          ["c53f02d9aa0e737d98334e2b4ff4357e", 10057152],
+          ["4167572e29f07c44c66e8aab7c94e869", 15701952],
+          ["66dc84b44013b80a5c7225e75b32a122", 16760352],
+          ["bf623831e2e5ebfc9adf2f95e51b9d35", 16583952],
+          ["6e7a53e13d9e7d96efe4b3f0ddceb84a", 4412352],
+          ["cb718acea4f43bdf1bbffc2a0ef83245", 8293152],
+          ["5246d392b899817673391f868b12f228", 4059552],
+          ["9ede777e68119b45a9cd85b293d183f4", 4765152],
+          ["2cf3a6e4bfe93593a30a9c5b747fd2c3", 1766352],
+          ["b6f5fa8998da9de3007143620b510ed2", 5470752],
+          ["211b3a1a13b01aa20677d87eafa21dc7", 9175152],
+          ["777af65d8b9ac07155338036775d3eeb", 1237152],
+          ["35aa3d10d1bbd43545055dc43422c35a", 1237152]
+        ]
+      }
+    },
+    {
+      "disc": "SBDAY",
+      "name": "Daytona USA Circuit Edition (Aether)",
+      "title": "DAYTONA USA CE",
+      "seats": 2,
+      "min_players": 2,
+      "players_per_console": 1,
+      "match_id": "3E91E365",
+      "dial": "#161#",
+      "wait": "#061#",
+      "retail": {
+        "image": "Daytona USA Circuit Edition (Japan)",
+        "product": "GS-9100",
+        "region": "JTUBKAEL",
+        "tracks": [
+          ["e6809cf3f2feb49d7ca59a2a5ee651e4", 29395296],
+          ["b202c6adf76e2ad6513b20420e83e09b", 50492736],
+          ["32684eab13cc0f44b33f81149cf43d82", 44236416],
+          ["5b2a63ffe86601bf31f4894aa54ab167", 55994064],
+          ["0d130d01f61b540ea1dda07ce91d57c8", 48655824],
+          ["3fb948853001ba8152d37a20856d6859", 54437040],
+          ["1f58f82560471e53e4b21ed13fb4d32f", 64388352],
+          ["a240def7166c29d958b3a093e0dc6e65", 1942752],
+          ["a6004db793f3e2b6afbe94548ba48f48", 2086224],
+          ["d70cf88ec72bfe28a1410719fe61f7d2", 1477056],
+          ["1d19b9070b7c34ce335c08cc9b0f4430", 1735776],
+          ["2f2f4282f0121047daaef1e4841c00c5", 2295552],
+          ["3f3e1e40b0b65504eac20f81a3891ee6", 7117152],
+          ["f688019435c4575e39ccd91857e1b1ae", 6352752],
+          ["262a367d6a5021467dbe29f7fb5631ea", 6077568],
+          ["ded42aa4f8c0469be0cfe9d9cdd2be7a", 5854128],
+          ["e908cb4bdcc821cf07645f5462bae267", 6867840],
+          ["02830b3a2fbbdcc0f9e9db5065fc3168", 16607472],
+          ["5635a544f443ee16fdeb773fcf4f90fb", 48629952],
+          ["5fb3ac4adab65ab518c36935a205ebf1", 1714608],
+          ["847b1b9996fbee203570e56ea00ca023", 11571840],
+          ["808de83a04ee3e966bbaed45cec62046", 19112352],
+          ["57947d3fcda75049312025557469065a", 47983152],
+          ["aeefc5ca1288f794ad98ca87890a1699", 45337152],
+          ["d44894cd62fb1ebeef6c7123dc12cd88", 47717376],
+          ["41b246d9edd122bbf25e5259d5a69059", 1726368],
+          ["9f11ba36b1a03b432395248cbca696f6", 1940400],
+          ["5fc1fad606d41814676e5cc0c87ceaa9", 1766352],
+          ["fa143e805672c36d2eb7b2c33219e78d", 6174000],
+          ["6cd5cfa4bf4c3020c07f10b783a31063", 6176352],
+          ["09e29c1e363df54259f86733ce08e83b", 6108144],
+          ["03a1cdc567e45e9c5165163711ba7d39", 44222304],
+          ["a30e9badd0af6c30ebbc205ffb76f731", 64374240]
+        ]
+      }
+    },
+    {
+      "disc": "SBPB3",
+      "name": "Puzzle Bobble 3 (Aether)",
+      "title": "PUZZLE BOBBLE 3",
+      "seats": 2,
+      "min_players": 2,
+      "players_per_console": 1,
+      "match_id": "F32C55BD",
+      "dial": "#162#",
+      "wait": "#062#",
+      "retail": {
+        "image": "Puzzle Bobble 3 for SegaNet (Japan)",
+        "product": "GS-7113",
+        "region": "JTUBKAEL",
+        "tracks": [
+          ["bcb5eaa2fa33c83582e711bb05f67b14", 27386688],
+          ["8b735dd362597f288697ab818e494329", 1058400],
+          ["421b775df4faf40d5257b3b6b11aecac", 13013616],
+          ["d825d6a67665b9285720ec6a293724ae", 16238208],
+          ["57865a455ad15b24e2dc2710bcba14a9", 16261728],
+          ["39ceafd5aba5da3897fa6e4dd8ae48df", 5026224],
+          ["345b66c0ea8d8a35e1496b437649a545", 8295504],
+          ["6cb81efb20ac62872655fe3a4b40bce2", 46249728],
+          ["16587842b549b2176eea55c61ceed24a", 48298320],
+          ["c5eec32f43a5f50a333426e3bafc318e", 46781280],
+          ["bc5820f9d47bc6601e830aad3f95c356", 45878112],
+          ["eab05e23b3e3c17f2b8091373d6b1ff8", 1578192],
+          ["70c15b550b7160dabbe49a82523f634a", 9212784],
+          ["c3cd83596c44828016d3a12905d002ec", 1234800],
+          ["df7abc680072467c193dfc1cc3b7133d", 1778112],
+          ["a1799a7c4f4fff752463775321c7527e", 24961776]
+        ]
+      }
+    },
+    {
+      "disc": "SBWWS",
+      "name": "Sega Worldwide Soccer 98 (Aether)",
+      "title": "SEGA WORLDWIDE SOCCER 98",
+      "seats": 2,
+      "min_players": 2,
+      "players_per_console": 1,
+      "match_id": "A456ABB8",
+      "dial": "#163#",
+      "wait": "#063#",
+      "retail": {
+        "image": "Sega Worldwide Soccer 98 (Japan)",
+        "product": "GS-9187",
+        "region": "JTUBKAEL",
+        "tracks": [
+          ["764ac185df0074cf9e38235f1a0d7505", 266112336],
+          ["2c17326a8263c3eec83193a424949c16", 35665728],
+          ["7894afbe0a853e824b630f79e5ba20b3", 33224352],
+          ["c5222c02101fec3b3258c022b0acd83a", 52223808],
+          ["a63fe92d8cedbf418f9d87f7dc73ec3e", 17407152],
+          ["ce8d79e4875693e6934a8cbabe204b3f", 3440976]
+        ]
+      }
+    },
+    {
+      "disc": "SBTUSK",
+      "name": "Shadows of the Tusk (Aether)",
+      "title": "SHADOWS OF THE TUSK",
+      "seats": 2,
+      "min_players": 2,
+      "players_per_console": 1,
+      "match_id": "708F32FA",
+      "dial": "#164#",
+      "wait": "#064#",
+      "retail": {
+        "image": "Shadows of the Tusk (Japan)",
+        "product": "T-14319G",
+        "region": "JTUBKAEL",
+        "tracks": [
+          ["f474b0c3418a7516a77ad05ab7ee6ba2", 66561600],
+          ["e206cde27e2f4d67f3552b53658a4090", 25573296]
+        ]
+      }
+    },
+    {
+      "disc": "SBRALJ",
+      "name": "Sega Rally Championship Plus (Aether)",
+      "title": "SEGA RALLY CHAMP. PLUS",
+      "seats": 2,
+      "min_players": 2,
+      "players_per_console": 1,
+      "match_id": "F78CFE65",
+      "dial": "#165#",
+      "wait": "#065#",
+      "retail": {
+        "image": "Sega Rally Championship Plus (Japan)",
+        "product": "GS-9116",
+        "region": "JT",
+        "tracks": [
+          ["18ef32c494da9957aea796ce04e2abf5", 32643408],
+          ["8b07d6dfb82fe38554f3b870193b4a84", 9847824],
+          ["36c4f4f7c0a0e9ace0cdc39c1f3a64fc", 40821312],
+          ["8d60d3d84b00817a2eb0b7bb5a343f86", 35214144],
+          ["975ab74d143c08942bcc81ef0114f547", 26953920],
+          ["2e1dd47d1284a53e5a8c6e113a7064e4", 31928400],
+          ["598565f20d3bc803feb65265a2a54ec1", 27995856],
+          ["0fb60a090727a065d5a9be66b7c89d51", 47705616],
+          ["e12c2131105b7600f7c45714559f2e1d", 44339904],
+          ["9f326ef2c85c01e5e9e6ae95696a6026", 49883568],
+          ["476678413757228720ca3013313973ca", 52578960],
+          ["28de29b514c6813163bb0b306ef0523e", 45243072],
+          ["95a6961999ddb2ede0e1fdc18d8e268b", 11136720],
+          ["20ac93e3c8c9a5edc7e97dab90b733fa", 1778112],
+          ["585338a12714e2f12f6f2c14fb09cbce", 1862784],
+          ["9f54837b8862242fa5293e8a3fdfc0f4", 1639344],
+          ["dc370c03381691320326d8683ea93d82", 2300256]
+        ]
+      }
+    },
+    {
+      "disc": "SBVFR",
+      "name": "Virtua Fighter Remix (Aether)",
+      "title": "VIRTUA FIGHTER REMIX",
+      "seats": 2,
+      "min_players": 2,
+      "players_per_console": 1,
+      "match_id": "267FF9B3",
+      "dial": "#166#",
+      "wait": "#066#",
+      "retail": {
+        "image": "Virtua Fighter Remix for SegaNet (Japan)",
+        "product": "SG-7103",
+        "region": "JT",
+        "tracks": [
+          ["f205e50169703a8a00adc8d54717f73c", 16097088],
+          ["34491c9b795c17e58df517a4a47fda36", 1970976],
+          ["1f230c5ff766b12a0174e9a78fe2deb4", 1698144],
+          ["5e2dc8ad39e7175969fd8f0ee1aeb903", 1237152],
+          ["b892c69303c4e17129653813e207e9dd", 3539760],
+          ["befe00179e11857b71bb56622c7728d3", 54051312],
+          ["6d2c105471e7fa98257f1676ee7bb3be", 55095600],
+          ["f9e769efb7080f09b14e2fe5fa29a47b", 54103056],
+          ["0745c43853d30e3c13c8aed45a031e4e", 54905088],
+          ["aa5ba71cdd1e65b45804ba137a4da0c6", 54413520],
+          ["ac04472eb4cc9f936136b8c2efe911df", 54444096],
+          ["a1288388e9465c641bed9580f66a473c", 52320240],
+          ["35feca1b28e3267806faec51a6fda215", 55232016],
+          ["60d35cfbe86dca918c9e441be0591aa6", 55403712],
+          ["befe00179e11857b71bb56622c7728d3", 54051312],
+          ["aa19fd9f44c61d83d1630dd73ee45f32", 9102240],
+          ["8ee16cc3f6384c463f4e854ec7d24917", 1994496],
+          ["4f2985a9c6d7362c93f393f19c40294c", 1940400],
+          ["910f293600cd26d0ac9ef4bc5b948db8", 2542512]
+        ]
+      }
+    },
+    {
+      "disc": "SBDEC",
+      "name": "Decathlete (Aether)",
+      "title": "DECATHLETE",
+      "seats": 2,
+      "min_players": 2,
+      "players_per_console": 1,
+      "match_id": "1A0BE2FF",
+      "dial": "#167#",
+      "wait": "#067#",
+      "retail": {
+        "image": "Decathlete for SegaNet (Japan)",
+        "product": "GS-7110",
+        "region": "J",
+        "tracks": [
+          ["1a0b6e9a5e8214b6b3b390fda106e06a", 37810752],
+          ["c50ce7f502124d21fa1d77b396efa39f", 10097136],
+          ["f7fe3f9c45e998d7c2e7634c41b45b12", 46061568],
+          ["5f8135034af502906594710037f2efcc", 1648752],
+          ["241e79aa29adbf64b84bdde002636bd1", 1862784],
+          ["79d1840e366beed9836472264849561c", 2116800],
+          ["8de212636e45cab6aa4181c29efb3e92", 15191568],
+          ["351f983b163a2be8a0f5ade8a92fc537", 985488],
+          ["ebfb780706bae48db2b2aa605f5fd3cd", 1150128],
+          ["2b83535cbc0225a2e6da3e0d92b269ee", 1048992],
+          ["7fccb1b7a2214c4b1f3759f9bdb65495", 29193024]
+        ]
+      }
+    },
+    {
+      "disc": "SBPUYO",
+      "name": "Puyo Puyo Sun (Aether)",
+      "title": "PUYO PUYO SUN",
+      "seats": 2,
+      "min_players": 2,
+      "players_per_console": 1,
+      "match_id": "871472C4",
+      "dial": "#168#",
+      "wait": "#068#",
+      "retail": {
+        "image": "Puyo Puyo Sun for SegaNet (Japan)",
+        "product": "GS-7111",
+        "region": "J",
+        "tracks": [
+          ["9e6bf1712a802ead8d2d1d87cbe37a5d", 467615232],
+          ["f03beaa40fae873db474a2712013943a", 5774160]
+        ]
+      }
+    }
+  ],
+  "utility": [
+    {"disc": "SBLOBBY", "name": "Switchboard Lobby (Aether)"},
+    {
+      "disc": "SBLINK",
+      "name": "Aether Online Diagnostics Tool",
+      "title": "AETHER ONLINE DIAGNOSTICS TOOL",
+      "match_id": "4C4E4B54"
+    }
+  ],
+  "withdrawn": [
+    {
+      "title": "BATSUGUN",
+      "disc": "SBBATS",
+      "seats": 2,
+      "pad_bytes": 2,
+      "retired_ids": [{"id": "402C9A54"}]
+    },
+    {
+      "title": "GUNGRIFFON II 2P",
+      "seats": 2,
+      "pad_bytes": 2,
+      "retired_ids": []
+    }
+  ]
+}

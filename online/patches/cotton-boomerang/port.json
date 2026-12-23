@@ -1,0 +1,27 @@
+{
+  "disc": "SBCOTTON",
+  "name": "Cotton Boomerang (Aether)",
+  "title": "COTTON BOOMERANG",
+  "seats": 2,
+  "min_players": 2,
+  "players_per_console": 1,
+  "pad_bytes": 2,
+  "match_id": "69DDBB6B",
+  "retired_ids": [{"id": "1CD04323", "version": "v0.7"}],
+  "retail": {
+    "image": "Magical Night Dreams - Cotton Boomerang (Japan), Redump",
+    "product": "T-9906G",
+    "region": "J",
+    "tracks": [
+      ["b84b0a35d3e4dec786862cb12e7a36bd", 34948368],
+      ["a0504ac125aabae3312a9f61d0becd00", 3880800]
+    ]
+  },
+  "program": {"file": "A00.BIN", "address": "06004000", "md5": "b6a730d87a8aa516704f275189890154", "where": "disc"},
+  "ip": {"file": "CBIP.BIN", "jump": "FAC"},
+  "hook": {"home": "0604F750", "limit": "06058000"},
+  "mailbox": "06003FFC",
+  "save": {"name": "COTTONBM_ON", "address": "002FC000", "size": "658"},
+  "script": "mkcb.py",
+  "kit_hook": "cb"
+}
