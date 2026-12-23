@@ -159,7 +159,9 @@ jobs:
           bad=
           for f in $(git ls-files 'online/**/prove_fail*.py' | grep -v '^online/helper/' | grep -e "$ONLY"); do
             echo "::group::$f"
-            rc=0; (cd "$(dirname "$f")" && python -u "$(basename "$f")") || rc=$?
+            args=
+            case "$f" in */bomberman/*) args=host ;; esac    # its other mutations need the built disc and the image
+            rc=0; (cd "$(dirname "$f")" && python -u "$(basename "$f")" $args) || rc=$?
             echo "::endgroup::"
             echo "== $f: exit $rc"
             test $rc = 0 || bad="$bad $f"
