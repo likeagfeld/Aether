@@ -851,6 +851,33 @@ public class UpdateKeepsOtherFilesTests
         }
     }
 
+    // Seen on the Linux runner (2026-12-23): the second of two updaters waited for the first one's lock, the first
+    // finished and cleared the folder meanwhile, and the second took the missing lists for a power cut's damage:
+    // "cannot be taken up again", exit 1, a failure note and a second start of the app, after a good update. Here
+    // the other updater runs to its end exactly between this one's first look and its lock (a stand-in mkdir).
+    [SkippableFact]
+    public void An_sh_updater_that_finds_the_other_one_finished_meanwhile_does_nothing_and_reports_no_failure()
+    {
+        Skips(false);
+        using var t = new TempCard();
+        var (app, mine) = Folder(t.Dir, "0.2");
+        Prepare(t.Dir, app, false, Package(t.Dir, "0.3"));
+        string bin = Path.Combine(t.Dir, "bin");
+        Directory.CreateDirectory(bin);
+        File.WriteAllText(Path.Combine(bin, "mkdir"), "#!/bin/sh\nfor a; do last=$a; done\nran=\"$(dirname \"$0\")/ran\"\n" +
+            "case \"$last\" in */lock.d) if [ ! -e \"$ran\" ]; then : >\"$ran\"; /bin/sh \"${last%/lock.d}/" + AppUpdate.ScriptName(false) + "\" 0; fi;; esac\n" +
+            "exec /bin/mkdir \"$@\"\n");
+        int exit = RunUpdater(app, false, path: bin);
+        Assert.True(File.Exists(Path.Combine(bin, "ran")), "the other updater never ran: nothing was tested");
+        Assert.True(exit == 0, "exit " + exit + "\n" + LogOf(t.Dir));
+        Assert.False(File.Exists(Path.Combine(t.Dir, "failed.txt")), LogOf(t.Dir));
+        IsVersion(app, "0.3");
+        InPlace(app, mine, "after the other updater finished meanwhile");
+        WaitFor(Path.Combine(t.Dir, "restarted.txt"));
+        Thread.Sleep(300);
+        Assert.Single(File.ReadAllLines(Path.Combine(t.Dir, "restarted.txt")));              // started once, by the one that updated
+    }
+
     [SkippableFact]
     public void An_updater_does_nothing_while_another_holds_the_folder()
     {
