@@ -1671,6 +1671,10 @@ MUTATIONS = [
     (PY, "per player: put back under what its path asks", "                    out.append((s, max(was, w or 0)))", "                    out.append((s, was))"),
     (PY, "per player: the hook's word at the start", "self.L.active_player and not edge\n", "self.L.active_player\n"),
     (PY, "per player: the hook's word after", "self.L.active_player and self.edge is None\n", "self.L.active_player\n"),
+    (PY, "per player: a long path is held to the shortest's ask + 2",
+     "min(EdgeDelay.fields(b, run_s or self.field_s), self.v2[\"edge_cap\"]) for s, b in",
+     "min(EdgeDelay.fields(b, run_s or self.field_s), 2 + min(EdgeDelay.fields(x, run_s or self.field_s)\n"
+     "                    for x in budgets if x is not None), self.v2[\"edge_cap\"]) for s, b in"),
     (PY, "per player: a dropped seat is converted", "            if self.held[s] is None:\n                continue\n            d, secs = self.held[s]\n",
      "            d, secs = self.held[s] or (delays[s], 0.2)\n"),
     (PY, "per player: a hold past the caps", "    return min(max(want, LS_DELAY_MIN), max(cap, LS_DELAY_MIN))\n\n\nLS_RTT_STALE_S", "    return want\n\n\nLS_RTT_STALE_S"),
@@ -1721,7 +1725,6 @@ MUTATIONS = [
     (PY, "live delay: first evaluation a minute in", "(EDGE_FIRST_S if v2 else EDGE_WINDOW_S)", "EDGE_WINDOW_S"),
     (PY, "live delay: no ask cap", "min(EdgeDelay.fields(b, self.field_s), self.v2[\"edge_cap\"])",
      "EdgeDelay.fields(b, self.field_s)"),
-    (PY, "live delay: the upper median", "known[(len(known) - 1) // 2] + self.cap", "known[len(known) // 2] + self.cap"),
     (PY, "live delay: no hold before a lowering", "if now - self.below[s] >= self.v2[\"edge_hold\"]:", "if True:"),
     (PY, "live delay: no start at the last path", "        self._edge_start(c[\"delay\"])\n", ""),
     (PY, "live delay: a Saturn reads Adaptive for Per player", "bytes([0xFF if nxt is None else nxt, r.dmode]))",

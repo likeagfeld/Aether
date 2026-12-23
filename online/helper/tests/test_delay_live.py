@@ -53,9 +53,11 @@ class EdgeV2(unittest.TestCase):
         v1 = sb.EdgeSeats(2, 0.0)
         self.assertEqual(v1.evaluate(0.5, 0, [self.b(9), self.b(9)], [4, 4]), [])     # v1: still a minute
 
-    def test_asks_are_capped_at_20_and_at_the_lower_median_plus_two(self):
+    def test_a_seat_gets_what_its_own_path_asks_up_to_20_whatever_the_others_ask(self):
         e = self.seats()
-        self.assertEqual(e.evaluate(0.5, 0, [self.b(8), self.b(45)], [4, 4]), [(0, 8), (1, 10)])
+        self.assertEqual(e.evaluate(0.5, 0, [self.b(8), self.b(15)], [4, 4]), [(0, 8), (1, 15)])
+        e = self.seats()
+        self.assertEqual(e.evaluate(0.5, 0, [self.b(8), self.b(45)], [4, 4]), [(0, 8), (1, 20)])
         e = self.seats(3)
         self.assertEqual(e.evaluate(0.5, 0, [self.b(30), self.b(40), self.b(50)], [4, 4, 4]),
                          [(0, 20), (1, 20), (2, 20)])

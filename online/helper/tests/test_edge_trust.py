@@ -278,8 +278,8 @@ class Swap(Edge):
         e.budgets.update({1: 0.100, 2: 0.100, w: 0.130})
         self.assertGreater(ask(0.130), ask(0.100))
         self.assertEqual(ls._edge_join_delays([0, w, 2]), {w: ask(0.130)})
-        e.budgets[w] = 0.900                                                  # a bad line: the median seat's ask + 2
-        self.assertEqual(ls._edge_join_delays([0, w, 2]), {w: ask(0.100) + sb.EDGE_SEAT_CAP})
+        e.budgets[w] = 0.900                                                  # a bad line: its own ask, up to the cap
+        self.assertEqual(ls._edge_join_delays([0, w, 2]), {w: min(ask(0.900), sb.EDGE_V2["edge_cap"])})
         self.assertEqual(ls._edge_join_delays([0, 1, 2]), {})                 # no watcher among them
 
     def test_a_host_that_watches_seats_itself_mid_game(self):

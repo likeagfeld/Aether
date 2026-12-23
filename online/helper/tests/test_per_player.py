@@ -186,6 +186,15 @@ class Longest(unittest.TestCase):
             self.assertNotIn("longest", [m for m in lines if "--sync edge: seat 2's delay" in m][-1])
 
 
+class OwnPath(unittest.TestCase):
+    def test_a_long_path_beside_a_short_one_does_not_make_everyone_wait(self):
+        """Seat 2's line is 130 ms, the host's 55: held to the host's ask + 2 it was late at every other run."""
+        s = pp.Sim(shape=[("run", 1800, 60.0)], line=lambda t, s: 0.130 if s else 0.055).play()
+        self.assertTrue(s.same()[1])
+        self.assertLess(max(sum(w[1] for w in c.waits if w[0] > s.t0 + 6.0) for c in s.cons), 0.3)
+        self.assertGreater(s.delays[-1][1][1], s.delays[-1][1][0] + 2)
+
+
 class Word(unittest.TestCase):
     def test_a_hook_that_says_30_on_a_60_screen_costs_no_waits(self):
         """The hook's word is for the active player, which a Per player game has not: the measured rate stands."""

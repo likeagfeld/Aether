@@ -5098,14 +5098,10 @@ class EdgeSeats:
         self.lend_t, self.lend_rest = 0.0, EDGE_LEND_REST_S[0]      # ... no such raise before this; the next rest
 
     def capped(self, budgets, delays, run_s=None):
-        """v2: each seat's ask (None: unknown or not playing), at most edge_cap and the lower median known ask + cap."""
-        want = [None if b is None or delays[s] in (None, EDGE_DROP) else
+        """v2: each seat's ask (None: unknown or not playing), at most edge_cap. Its own path's alone: a seat held under
+        what its path needs makes every console wait for its pads."""
+        return [None if b is None or delays[s] in (None, EDGE_DROP) else
                 min(EdgeDelay.fields(b, run_s or self.field_s), self.v2["edge_cap"]) for s, b in enumerate(budgets)]
-        known = sorted(w for w in want if w is not None)
-        if not known:
-            return want
-        top = known[(len(known) - 1) // 2] + self.cap
-        return [None if w is None else min(w, top) for w in want]
 
     def _convert(self, budgets, delays, run_s):
         """v2: [(seat, new delay)] when the step rate changed by EDGE_RATE_STEP: each seat's delay stays the time it was.
