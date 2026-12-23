@@ -275,10 +275,12 @@ class Saturn:
     def ask(self, t, body=b""):
         self.seq = (self.seq + 1) & 0xFF
         self.s.sendall(sb.encode(t, self.seq, body))
-        while True:
+        end = time.monotonic() + 30             # a helper that sends on and never answers fails the test, not hangs it
+        while time.monotonic() < end:
             for f in self.dec.feed(self.s.recv(4096)):
                 if f[1] == self.seq:
                     return f
+        raise AssertionError("no answer to frame 0x%02X in 30 s" % t)
 
     def poll(self):
         t, _, b = self.ask(sb.T_POLL)
@@ -346,8 +348,9 @@ class Saturn:
         """What the switchboard does after a game: 1.2 s quiet, 8 x A5, HELLO."""
         time.sleep(1.2)
         self.s.settimeout(0.1)
+        end = time.monotonic() + 3              # ... nor is one that never goes quiet drained for ever
         try:
-            while self.s.recv(65536):
+            while time.monotonic() < end and self.s.recv(65536):
                 pass
         except (socket.timeout, OSError):
             pass
