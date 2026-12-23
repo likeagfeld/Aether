@@ -288,9 +288,10 @@ int saturn_io_write_raw(const uint8_t *buf, int len)
 static om_glue g;
 static om_onui u;
 
+static int s_connects;                         /* frames that began with onui's CONNECT request (a player's press) */
 static void frames(int n)
 {
-    while (n-- > 0) { g_frames++; om_glue_step(&g, &u, g_frames); }
+    while (n-- > 0) { g_frames++; s_connects += u.act.kind == OM_LA_CONNECT; om_glue_step(&g, &u, g_frames); }
 }
 
 static void reset(const char *name)
@@ -446,9 +447,12 @@ static void rooms(void)
 
 static void link_lost(void)
 {
-    int k;
+    int k, c;
     reset("GARY");
+    c = s_connects;
     go_online();
+    CHECK_INT(s_connects - c, 1);                                  /* the press: onui's one CONNECT request */
+    c = s_connects;
     s_silent = 1;                                                  /* OM_GLUE_MISSES POLLs go unanswered */
     for (k = 0; k < 2000 && u.sess.st != OM_SS_RECONNECTING; k++) frames(1);
     CHECK_INT(u.sess.st, OM_SS_RECONNECTING); CHECK_INT(u.sc, OM_SC_LOBBY);   /* the screen is kept */
@@ -466,6 +470,9 @@ static void link_lost(void)
     frames(300);
     CHECK_INT(s_dials, k);                                         /* no more redials */
     CHECK_INT(k, 2 + OM_RECONNECT_TRIES);
+    CHECK_INT(s_connects - c, 0);                                  /* ... and none of them a CONNECT request: onnet.c
+                                                                    * (my_connect) gives the card's one free try and
+                                                                    * the recount to a connect the player started */
 }
 
 /* plan Task 7: a silent helper holds the menu's frame for one try (g_fps frames) at most, not the request's every try;

@@ -72,25 +72,41 @@ static uint32_t s_at;                       /* where s_fd is (om_sd_read_seq) */
  * a cover): s_diag.ok moved. A silent card costs one timeout (and the open file's close), whoever asks next.
  * The reads nobody asked for (the games' list, the rooms' titles, a cover's game: quiet frames, idx_hold) wait
  * longer: a card that answers reads but stalls on a path (the live stall of 2026-12-03) would cost a timeout for
- * every read of the music's it answers. So OM_IDX_TRIES unanswered commands in all (a session online), and the next
- * read not within OM_IDX_GAP_S of the one before, then twice that: the menu is the player's in between */
+ * every read of the music's it answers. So OM_IDX_TRIES unanswered commands of theirs in all (a session online), and
+ * the next read not within OM_IDX_GAP_S of the one before, then twice that: the menu is the player's in between.
+ * A read the player asked for (a press, a room's start, a connect they began: idx_ask) gets one try whatever the
+ * card did before -- with the music off and the covers cached nothing else asks, and one hiccup would refuse a
+ * room's LOAD on a card that works (Rudger, #15 2026-12-23). Unanswered, the rest of that ask is refused: one
+ * timeout a press (and an open file's close). It cannot repeat by itself, so it is not one of the OM_IDX_TRIES; it
+ * still starts the silence and the gap. Answered, the count starts again: the card reads that file */
 #define OM_IDX_TRIES 3u
 #define OM_IDX_GAP_S 120u
+#define OM_IDX_ONCE_S 60u                   /* idx_scan_once: the helper's START_LOAD_S, a room's wait for its LOAD */
 static uint32_t s_iwait;                    /* a command the card did not answer: its answered ones by then
                                              * (s_diag.ok), + 1 */
 static uint32_t s_inext;                    /* the frame from which the next unasked read may come */
-static uint8_t s_itries;                    /* commands unanswered */
+static uint8_t s_itries;                    /* commands unanswered, of the reads nobody asked for */
+static uint8_t s_iplayer;                   /* a read the player asked for is under way (idx_ask) */
+static uint32_t s_it;                       /* ... s_diag.tmo at its start */
 static int idx_silent(void) { return s_iwait == s_diag.ok + 1u; }
 static int idx_hold(void)
 {
-    return s_itries >= OM_IDX_TRIES || idx_silent() || (s_itries && (int32_t)(g_frames - s_inext) < 0);
+    return s_itries >= OM_IDX_TRIES || idx_silent() || (s_iwait && (int32_t)(g_frames - s_inext) < 0);
 }
 static void idx_asked(uint32_t t)           /* t: s_diag.tmo before the command (the card's unanswered ones so far) */
 {
     if (s_diag.tmo == t) return;
     s_iwait = s_diag.ok + 1u;
-    if (s_itries < OM_IDX_TRIES) s_itries++;
-    s_inext = g_frames + s_itries * OM_IDX_GAP_S * g_fps;
+    if (!s_iplayer && s_itries < OM_IDX_TRIES) s_itries++;
+    s_inext = g_frames + (s_itries ? s_itries : 1u) * OM_IDX_GAP_S * g_fps;
+}
+static void idx_ask(void) { s_iwait = 0; s_iplayer = 1; s_it = s_diag.tmo; }
+static int idx_ask_end(void)                /* 1: the card answered all of it */
+{
+    s_iplayer = 0;
+    if (s_diag.tmo != s_it) return 0;
+    s_itries = 0;
+    return 1;
 }
 static int idx_rd(uint32_t off, void *dst, uint32_t len)
 {
@@ -127,6 +143,24 @@ static int idx_scan(int (*each)(const om_idx_line *l, void *ctx), void *ctx)
     r = s_isize ? om_idx_scan(idx_rd, s_isize, 0, 0, each, ctx) : 0;
     idx_close();
     return r;
+}
+static int idx_ask_scan(int (*each)(const om_idx_line *l, void *ctx), void *ctx)
+{
+    int r;
+    idx_ask();
+    r = idx_scan(each, ctx);
+    idx_ask_end();
+    return r;
+}
+/* ... one such try for a thing asked more than once (a room's LOAD: the helper sends it again while the start
+ * stands, up to its START_EXPIRE_S): the same key again within OM_IDX_ONCE_S of the last time is not a new ask */
+static uint32_t s_once_key, s_once_end;
+static int idx_scan_once(uint32_t key, int (*each)(const om_idx_line *l, void *ctx), void *ctx)
+{
+    int again = key == s_once_key && (int32_t)(g_frames - s_once_end) < 0;
+    s_once_key = key;
+    s_once_end = g_frames + OM_IDX_ONCE_S * g_fps;
+    return again ? idx_scan(each, ctx) : idx_ask_scan(each, ctx);
 }
 /* a disc's library entry, by its folder (0xFFFF: not in the library) */
 static uint16_t lib_dir(const char *dir)
@@ -507,9 +541,14 @@ static int count_one(const om_idx_line *l, void *ctx)
     if (s_ngames < 255u) s_ngames++;
     return 0;
 }
+static uint8_t s_mg_free;                   /* MY_GAMES' next read is the player's (my_connect) */
 static const char *my_at(int i, uint32_t *id)
 {
-    if (!i) { idx_size(); om_idx_cur_init(&s_mgc, idx_rd, s_isize); }
+    if (!i) {
+        if (s_mg_free) { s_mg_free = 0; idx_ask(); }       /* (link_tick ends it: the list is read over the HELLO's step) */
+        idx_size();
+        om_idx_cur_init(&s_mgc, idx_rd, s_isize);
+    }
     return om_idx_at(&s_mgc, i, id);
 }
 static void games_load(void)
@@ -519,6 +558,9 @@ static void games_load(void)
     om_idx_cur_init(&s_mgc, idx_rd, s_isize);
     om_glue_set_my_games(&s_g, s_ngames, my_at);
 }
+/* a connect the player started: MY_GAMES' read gets its one try. The redials the menu makes by itself (onglue.c
+ * lost) do not: on a dead card that would go round -- connect, a timeout, the call lost, redial */
+static void my_connect(void) { s_mg_free = 1; }
 /* the helper's LOAD (onglue.c keeps it in s_g.load): its game's library entry; none: LOADING "not here" */
 static int load_one(const om_idx_line *l, void *ctx)
 {
@@ -534,7 +576,7 @@ static void load_check(void)
 {
     if (!s_u.sess.in_room && !s_g.load_out) s_g.load.game = 0;   /* left (B in the count, removed): never launched */
     if (s_go || !s_g.load.game || s_u.count) return;     /* the start's countdown first (onglue.c, OM_DL_COUNT) */
-    idx_scan(load_one, 0);
+    idx_scan_once(s_g.load.game, load_one, 0);
     if (s_go) return;
     sbc_loading(s_g.load.game, true);                      /* not on this card: the helper tells the room, onui us */
     s_g.load.game = 0;
@@ -562,7 +604,7 @@ static int host_one(const om_idx_line *l, void *ctx)
 static void host_now(uint16_t at)
 {   /* no ONLINE.IDX line for it: the Online row's way (Go online?, or the Lobby) */
     s_win_id = 0;
-    if (at < g_card.lib.count) idx_scan(host_one, &at);
+    if (at < g_card.lib.count) idx_ask_scan(host_one, &at);
     if (s_win_id) {
         om_onui_set_card(&s_win, 1);
         om_glue_set_games(&s_g, &s_win_id, 1);
@@ -604,8 +646,13 @@ static void cache_tick(void)
 {
     if (!s_cok && !idx_hold()) cache_read();
 }
-/* the games were not read and are not being asked for now: Change game has no list to show (om_onui_no_card) */
-static int card_gone(void) { return !s_cok && idx_hold(); }
+/* Change game with the games not read: one read for the press, whatever went before (after OM_IDX_TRIES too, or
+ * nothing would ever ask again). 0: not answered, no list to show (om_onui_no_card) */
+static int change_read(void)
+{
+    if (!s_cok) { idx_ask(); cache_read(); idx_ask_end(); }
+    return s_cok;
+}
 static uint16_t lib_cached(uint32_t id)
 {
     uint8_t k;
@@ -642,8 +689,9 @@ static void room_list(void)
 static void change_list(void)
 {   /* Change game's list: the card's games, once read; a card that is not answering: said, and back on the room */
     if (s_u.sc != OM_SC_CHANGE_GAME || s_room_ok) return;
-    if (s_cok) room_list();
-    else if (card_gone()) om_onui_no_card(&s_u);
+    if (!s_cok && !om_glue_quiet(&s_g)) return;            /* its read: between POLLs */
+    if (change_read()) room_list();
+    else om_onui_no_card(&s_u);
 }
 static void missing(uint16_t at)
 {   /* A on a game not everyone has: who, as far as the helper's flags tell (onglue.c om_glue_missing) */
@@ -773,8 +821,14 @@ static void link_tick(void)
 {
     if (s_u.sc != OM_SC_CHANGE_GAME) s_room_ok = s_checking = s_gq = 0;
     if (s_gq && !--s_gq && s_u.act.kind == OM_LA_NONE) s_u.act.kind = OM_LA_GAMES;   /* the list drawn first */
+    {   /* a connect the player started, once for each */
+        static uint8_t seen;
+        if (s_u.act.kind != OM_LA_CONNECT) seen = 0;
+        else if (!seen) { seen = 1; my_connect(); }
+    }
     om_glue_step(&s_g, &s_u, g_frames);
     idx_close();                                           /* MY_GAMES' file, if HELLO's step left it open */
+    s_iplayer = 0;                                         /* ... and its read, if it was the player's (my_at) */
     s_players = om_glue_players(&s_g);
     if (s_room_ok && s_g.games_gen != s_ggen) {            /* the helper's answer: who has what, re-sorted */
         s_ggen = s_g.games_gen;
@@ -854,7 +908,7 @@ static uint8_t link_kind(uint8_t kind, uint16_t at)
     s_fid = 0;
     for (k = 0; s_cok && k < s_cn && !s_fid; k++)
         if (s_clib[k] == at) s_fid = s_cid[k];
-    if (!s_fid && at < g_card.lib.count && om_glue_quiet(&s_g)) idx_scan(id_one, &at);
+    if (!s_fid && at < g_card.lib.count && om_glue_quiet(&s_g)) idx_ask_scan(id_one, &at);
     return om_glue_launch_kind(&s_g, kind, s_fid);
 }
 static void link_pad(void)
@@ -946,7 +1000,15 @@ static void online_ret_mark(void)
 static void prefs_due(void)
 {
     uint32_t t = s_diag.tmo;
-    if (s_prefs && sd_free() && !idx_silent()) { s_prefs = 0; prefs_save(); idx_asked(t); }   /* (idx_rd's rule) */
+    if (!s_prefs || !sd_free() || idx_silent() || (s_iwait && (int32_t)(g_frames - s_inext) < 0)) return;   /* (idx_rd's
+                                                            * rule, and the gap: a change not taken is tried again) */
+    s_iplayer = 1;                                         /* the player's change: not one of the OM_IDX_TRIES */
+    prefs_save();
+    if (s_diag.tmo == t) s_prefs = 0;
+    else s_prefs--;                                        /* not answered: due once more (it was dropped), no more:
+                                                            * each try on a card that stalls stops the menu */
+    idx_asked(t);
+    s_iplayer = 0;
 }
 static void prefs_load(void)
 {
@@ -965,6 +1027,7 @@ static void prefs_load(void)
 static int n_init(void)
 {
     om_onui_init(&s_u, "");                 /* the name: the helper's stored one, or the name step */
+    idx_ask();                              /* entering Online: one ask, the settings and the games' count */
     prefs_load();
     if (om_online_keep.up) { om_online_keep.up = 0; link_drop(); }
 #ifndef OMSAT_FAKECARD
@@ -974,6 +1037,7 @@ static int n_init(void)
     om_onui_set_card(k_card, sizeof k_card / sizeof k_card[0]);
 #endif
     games_load();                           /* the card's online discs (/aether/ONLINE.IDX) */
+    idx_ask_end();
     exit_hook(0);                           /* read again (a launch came back): main.c's hook */
     g_frames = om_v2_vblanks();
     return 0;
@@ -1043,7 +1107,7 @@ static uint32_t n_press(uint16_t press, uint16_t rep)
     {   /* Online settings' choices kept in /aether/ONLINE.INI (main loop reads at_start at boot: folders.c) */
         uint8_t at = s_u.at_start, pop = s_u.pop_all, rs = (uint8_t)(s_u.room.priv | s_u.room.dmode << 1);
         om_onui_press(&s_u, pk);
-        if (at != s_u.at_start || pop != s_u.pop_all) s_prefs = 1;
+        if (at != s_u.at_start || pop != s_u.pop_all) s_prefs = 2;   /* (prefs_due: two tries) */
         if (rs != (uint8_t)(s_u.room.priv | s_u.room.dmode << 1)) sfx = OM_ON_F_MOVE;   /* a room setting's Left / Right */
     }
     game_list();
@@ -1095,7 +1159,11 @@ static void n_shutdown(void)
     strcpy(me, s_u.me);
     link_shutdown();
     prefs_due();                                           /* hung up: a change still waiting is written first */
-    om_onui_init(&s_u, me);
-    prefs_load();
+    {   /* ... and one the card did not take stays ours, and due */
+        uint8_t a = s_u.at_start, p = s_u.pop_all;
+        om_onui_init(&s_u, me);
+        prefs_load();
+        if (s_prefs) { s_u.at_start = a; s_u.pop_all = p; }
+    }
     exit_hook(0);
 }
