@@ -29,7 +29,8 @@ CC = shutil.which(os.environ.get("CC", "cc"))
 HOOK_SRC = None                     # prove_fail.py: a mutated hook.c
 PAD_SRC = None                      # prove_fail.py: a mutated br_pad.h
 CLEAN = (0x060D0000, 0x060D3800)    # NOTES.md, Code space: the canary-clean span (the pool now takes its first 1 KB)
-POOL_END = 0x060D03E8 + 0x18        # the capped pool's end: 810 entries (NOTES.md, The pool cap)
+POOL_END = 0x060D03E8 + 0x18        # the pool's first area ends: 810 entries (NOTES.md, The pool cap)
+POOL_MORE = (0x0029DC20, 0x0029F000)    # its second area: 212 entries (NOTES.md, The pool's second area)
 
 
 def hook_src():
@@ -278,7 +279,7 @@ class Source(unittest.TestCase):
     def test_the_rig_counts_the_pools_refusals(self):
         sys.path.insert(0, str(HERE / "../../rig"))
         import lsharness
-        self.assertEqual(lsharness.POOL_HOLDS, (POOL_END - 0x060CB800) // 0x18)
+        self.assertEqual(lsharness.POOL_HOLDS, (POOL_END - 0x060CB800) // 0x18 + (POOL_MORE[1] - POOL_MORE[0]) // 0x18)
         p = {}
         n = lsharness.POOL_HOLDS
         for run, wanted in ((1, 0), (2, n), (3, n + 15), (4, n + 1), (5, 300)):
@@ -361,9 +362,29 @@ class Source(unittest.TestCase):
         s = self.src()
         self.assertIn("{0x06037930, POOL_BUCKETS, (unsigned long)pool_a}", s)
         self.assertIn("{0x06037A9C, POOL_BUCKETS, (unsigned long)pool_b}", s)
-        self.assertIn('cmp/hi r12,r9' + chr(92) + 'n  bt 5f', s)
+        self.assertIn('cmp/hi r12,r9' + chr(92) + 'n  bt 20f', s)        # past the first area: never written there
         self.assertIn('POOL_THUNK("pool_a", "0x0603787C", "0x0603789E");', s)
         self.assertIn('POOL_THUNK("pool_b", "0x060379C2", "0x060379E4");', s)
+
+    def test_a_full_polygon_pool_goes_on_in_its_second_area(self):
+        # 825 entries were wanted at one view (NOTES.md): a full first area links on, and only a full second one drops
+        s = self.src()
+        lo, hi = POOL_MORE
+        self.assertEqual((hi - lo) % 0x18, 0)               # the pointer lands on the end, so one compare finds it
+        self.assertEqual(re.findall(r'#define POOL_MORE "(\w+)"', s), ["0x%08X" % lo])
+        self.assertEqual(re.findall(r'#define POOL_MORE_END "(\w+)"', s), ["0x%08X" % hi])
+        t = re.search(r"#define POOL_THUNK(.*?)\nPOOL_THUNK", s, re.S).group(1)
+        full, more = t.index("cmp/eq r12,r9" + chr(92) + "n  bt 5f"), t.index("20: mov.l 23f,r9")
+        self.assertLess(full, t.index("cmp/hi r12,r9"))     # a full second area is refused before the entry is added
+        self.assertLess(t.index("cmp/hi r12,r9"), more)
+        self.assertIn('23: .long " POOL_MORE "', t)
+        self.assertIn('22: .long " POOL_MORE_END "', t)
+        # each console's own picture: the rig's seat comparisons leave both areas out
+        sys.path.insert(0, str(HERE / "../../rig"))
+        import lsharness
+        for a in ((0x060CB700, 0x060D0000), POOL_MORE):
+            self.assertTrue(any(x <= a[0] and a[1] <= y for x, y in lsharness.BR_NOISE), "%08X" % a[0])
+        self.assertRegex(t, r'20: mov\.l 23f,r9\\n  bra 21b\\n')      # the moved entry is added like any other
 
     def test_p2_joins_when_p1_has_landed(self):
         s = self.src()

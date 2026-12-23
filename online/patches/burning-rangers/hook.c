@@ -2059,8 +2059,12 @@ __asm__(".text\n.global _cam_call\n_cam_call:\n"
 
 /* The map renderer's polygon pool (0x06037690) has no bound: a camera close to the level's geometry (a teleport, P2's
    own camera) ran it past 0x060CF800 (NOTES.md, Code space). Each bump site jumps here: the stock instructions it
-   replaced, then the entry is added only if it ends below the hook's home, else skipped as a hidden one is. */
-#define POOL_CAP "0x060D03E8"       /* every build: 810 entries; the most a run wanted is 725 (NOTES.md, The pool cap) */
+   replaced, then the entry is added below the hook's home, past that in POOL_MORE, past that skipped as a hidden one is. */
+#define POOL_CAP "0x060D03E8"       /* every build: 810 entries (NOTES.md, The pool cap) */
+/* A full pool goes on here: 212 entries more. The game reads an entry only through the link that leads to it, and fills the
+   pool again for every frame it draws; the movies' buffer owns these bytes when no map is drawn (NOTES.md, The pool's second area). */
+#define POOL_MORE "0x0029DC20"
+#define POOL_MORE_END "0x0029F000"
 #define HBSS_AT "0x060D0400"        /* .hbss: Aether's stub part, lsnet's S, small state; then .hcode */
 __asm__(".global _hbss_at\n.set _hbss_at, " HBSS_AT "\n");    /* hook.ld places .hbss there */
 #ifdef HARNESS
@@ -2077,9 +2081,11 @@ __asm__(".global _hbss_at\n.set _hbss_at, " HBSS_AT "\n");    /* hook.ld places 
 #define POOL_THUNK(name, back, skip) \
     __asm__(".text\n.global _" name "\n_" name ":\n" \
             "  mov.l 1f,r8\n  swap.w r3,r0\n  shlr2 r0\n  and #0xfc,r0\n  mov.l @(r0,r8),r7\n" \
-            "  mov.l @(0x34,r15),r9\n  mov.l r12,@-r15\n" POOL_COUNT "  mov.l 2f,r12\n  cmp/hi r12,r9\n  bt 5f\n" \
-            "  mov.l 3f,r12\n  jmp @r12\n  mov.l @r15+,r12\n5: mov.l 4f,r12\n  jmp @r12\n  mov.l @r15+,r12\n" \
-            "  .align 2\n1: .long 0x060CB700\n2: .long " POOL_CAP "\n3: .long " back "\n4: .long " skip "\n" POOL_COUNT_LIT)
+            "  mov.l @(0x34,r15),r9\n  mov.l r12,@-r15\n" POOL_COUNT "  mov.l 22f,r12\n  cmp/eq r12,r9\n  bt 5f\n" \
+            "  mov.l 2f,r12\n  cmp/hi r12,r9\n  bt 20f\n21: mov.l 3f,r12\n  jmp @r12\n  mov.l @r15+,r12\n" \
+            "20: mov.l 23f,r9\n  bra 21b\n  nop\n5: mov.l 4f,r12\n  jmp @r12\n  mov.l @r15+,r12\n" \
+            "  .align 2\n1: .long 0x060CB700\n2: .long " POOL_CAP "\n3: .long " back "\n4: .long " skip "\n" \
+            "22: .long " POOL_MORE_END "\n23: .long " POOL_MORE "\n" POOL_COUNT_LIT)
 POOL_THUNK("pool_a", "0x0603787C", "0x0603789E");
 POOL_THUNK("pool_b", "0x060379C2", "0x060379E4");
 
