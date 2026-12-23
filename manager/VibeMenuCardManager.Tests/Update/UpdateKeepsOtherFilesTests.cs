@@ -151,7 +151,12 @@ public class UpdateKeepsOtherFilesTests
             Assert.Equal(["NOTICE.txt"], Directory.GetFiles(old, "NOTICE.txt").Select(Path.GetFileName));
             Assert.Null(AppUpdate.TakeFailure(Path.Combine(t.Dir, "failed.txt")));
             WaitFor(Path.Combine(t.Dir, "restarted.txt"));
-            File.Delete(Path.Combine(t.Dir, "restarted.txt"));
+            // the stand-in app may still be writing its note: deleted once it lets go
+            for (int i = 0; ; i++)
+            {
+                try { File.Delete(Path.Combine(t.Dir, "restarted.txt")); break; }
+                catch (IOException) when (i < 100) { Thread.Sleep(100); }
+            }
         }
         // the usual case, no file of the old version to remove (0.2 and 0.3 beta 6 differ in none): the same again
         Assert.Empty(AppUpdate.Plan(app, AppUpdate.Stage(Package(Path.Combine(t.Dir, "again"), "0.4"), app)).Drop);
