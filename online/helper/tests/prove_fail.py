@@ -720,8 +720,8 @@ MUTATIONS = [
     (PY, "idle never leaves", "elif self.touch_counts and now - self.last_touch >= IDLE_LEAVE_S and", "elif False and"),
     (PY, "rooms: an idle member leaves its room", "now - self.last_touch >= IDLE_LEAVE_S and self.rooms.room() is None:",
      "now - self.last_touch >= IDLE_LEAVE_S:"),
-    (PY, "away never leaves", "now - self.absent_since >= GONE_LEAVE_S):", "now - self.absent_since >= 10 * "
-     "GONE_LEAVE_S):"),
+    (PY, "away never leaves", "now - self.absent_since >= self.away_hold_s()):",
+     "now - self.absent_since >= 10 * self.away_hold_s()):"),
     (PY, "OFF not shown", "if self.lobby_on and where == W_SWITCHBOARD and not self.present:", "if False:"),
     (PY, "a silent Saturn still present",
      "(c[\"mode\"] in (\"relay\", \"lockstep\", \"linktest\") or\n                                       self.clock() - c[\"last_frame\"] < PRESENT_S)",
@@ -1918,11 +1918,12 @@ def main():
             elif what.startswith("lobby return"):
                 mods = ["test_games", "test_e2e.Play.test_a_game_over_takes_both_misters_back_to_the_lobby_disc"]
             try:
-                r = subprocess.run([sys.executable, "-m", "unittest", "-f"] + mods, cwd=HERE, env=env,
+                r = subprocess.run([sys.executable, "-m", "unittest", "-f", "-v"] + mods, cwd=HERE, env=env,
                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=PROVE_TIMEOUT_S)
-            except subprocess.TimeoutExpired:       # neither caught nor missed: a test that hangs proves nothing
+            except subprocess.TimeoutExpired as e:  # neither caught nor missed: a test that hangs proves nothing
                 timeouts.append(what)
-                print("TIMEOUT %s" % what, flush=True)
+                print("TIMEOUT %s (in: %s)" % (what, b" | ".join((e.stdout or b"").splitlines()[-2:]).decode(
+                    "utf-8", "replace")), flush=True)
                 continue
             if r.returncode and NOT_BUILT.search(r.stdout):     # the tests' own C did not compile: they never ran
                 nobuild += 1
