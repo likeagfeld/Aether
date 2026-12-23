@@ -1798,7 +1798,8 @@ LAB_ENV[SATBOOT] = "SATBOOT_UNDER_TEST"
 
 
 NOT_BUILT = re.compile(rb"CalledProcessError: Command '\['[^']*/cc',")
-PROVE_TIMEOUT_S = int(os.environ.get("PROVE_TIMEOUT_S", "300"))
+# 900: the lists run 5 to 8 minutes unmutated on a hosted runner (test_active's classes 347 s), and a miss runs them whole
+PROVE_TIMEOUT_S = int(os.environ.get("PROVE_TIMEOUT_S") or "900")
 LAB_ENV[LSNET] = "LSNET_UNDER_TEST"
 
 

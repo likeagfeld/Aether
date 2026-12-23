@@ -22,7 +22,7 @@ on:
       timeout_s:
         description: "The helper's script: seconds one mutation's tests may take"
         type: string
-        default: "300"
+        default: "900"
 
 permissions:
   contents: read
