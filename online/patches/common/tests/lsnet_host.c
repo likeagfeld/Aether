@@ -12,7 +12,7 @@
  *   wait           ls_wait() for the current run's bundle: only with the bundle in or the carrier lost (else it spins)
  *   leave N        (-DLS_PADW=12) LS_LEAVE_OF from now on: 1 our player leaves, 0 not
  *   tx             ls_tx(): the up queue's next FIFO window (-DLS_PADW=12; a pad or slot is HEX of its bytes)
- *   part P HEX     (-DLS_PARTS) ls_part(P) from now on
+ *   part P HEX     (-DLS_PARTS, -DLS_PARTS_AT: a table with no part 2) ls_part(P) from now on
  *   r2 HEX         (-DLS_READ2) those bytes in the FIFO, then ls_read2(): the second read in a field
  *   busy HEX       (-DLS_READ2) those bytes in the FIFO, then ls_read2() as if it interrupted the main context's ls_rx
  *   read           ls_rx() with nothing new in the FIFO
@@ -21,6 +21,7 @@
  *   arm            ls_arm()
  *   stuck N PC SR PR WORD   N vblanks of ls_stuck() (LS_STUCK), hex values given to each report; prints "V <field>
  *                  <bytes>" for each field that sent some
+ *   ask N          (-DLS_MOVIE) ls_ask(N), N the field count; prints "A answer"
  *   mark N         prints "M N" (where a field ends, among the bundles)
  *   probe HEX      (-DLS_LAG_PROBE) the hook's watched value from now on
  *   hold N         (-DLS_FREEZE) ls_hold() until its N-th ask; prints "H asks waiting io run rx_next" (waiting: the
@@ -186,10 +187,14 @@ static unsigned long ls_hash(void)
 #ifdef LS_PARTS
 static unsigned long parts[4];
 
+#ifdef LS_PARTS_AT
+static const unsigned long ls_part_at[3] = { (unsigned long)&parts[1], 0, (unsigned long)&parts[3] };
+#else
 static unsigned long ls_part(int p)
 {
     return parts[p];
 }
+#endif
 #endif
 
 #ifdef LS_FREEZE
@@ -306,6 +311,10 @@ int main(void)
             LS_RXING = 1;
             ls_read2();
             LS_RXING = 0;
+#endif
+#ifdef LS_MOVIE
+        } else if (sscanf(line, "ask %u", &a) == 1) {
+            printf("A %d\n", ls_ask(a));
 #endif
         } else if (!strncmp(line, "read", 4)) {
             ls_rx();

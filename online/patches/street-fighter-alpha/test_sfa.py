@@ -11,6 +11,7 @@ import hashlib
 import importlib.util
 import os
 import re
+import runpy
 import shutil
 import struct
 import subprocess
@@ -244,8 +245,8 @@ class Source(unittest.TestCase):
         self.assertEqual(0x06057800 + 8 + 36 + 0x7D4, 0x06058000)     # GMAIN.Z's base
 
     def test_igr_ranges_covers_this_hook(self):
-        self.assertIn('"street-fighter-alpha"', (REPO / "patches" / "common" / "tests" / "test_igr_ranges.py")
-                      .read_text())
+        t = REPO / "patches" / "common" / "tests" / "test_igr_ranges.py"
+        self.assertIn("street-fighter-alpha", runpy.run_path(str(t))["GAMES"])
 
 
 def retail_root(cue):

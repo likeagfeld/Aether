@@ -11,6 +11,7 @@ import hashlib
 import importlib.util
 import os
 import re
+import runpy
 import shutil
 import struct
 import subprocess
@@ -486,8 +487,8 @@ class Source(unittest.TestCase):
         self.assertEqual(pad.count("PAD_STEP();"), 1)    # only the offline branch
 
     def test_igr_ranges_covers_this_hook(self):
-        t = (REPO / "patches" / "common" / "tests" / "test_igr_ranges.py").read_text()
-        self.assertIn('"legend-of-oasis"', t)
+        t = REPO / "patches" / "common" / "tests" / "test_igr_ranges.py"
+        self.assertIn("legend-of-oasis", runpy.run_path(str(t))["GAMES"])
 
 
 def oasis_files(cue):

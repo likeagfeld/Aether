@@ -764,9 +764,9 @@ class NoShow(test_rooms.Rooms):
         send = c._send
 
         def old(dtype, body, p):                                        # LS_IN without the life trailer (flags 08)
-            if dtype == sb.D_LS_IN:
-                body = bytearray(body[:-2])
-                body[-16] &= ~8
+            if dtype == sb.D_LS_IN:                                     # and the ask's time after it (flags 10)
+                body = bytearray(body[:-4])
+                body[-16] &= ~0x18
             return send(dtype, bytes(body), p)
         c._send = old
         self.booting(c, sb.LS_NO_SHOW_S + 5, others=(a, b))

@@ -10,6 +10,7 @@ import hashlib
 import importlib.util
 import os
 import re
+import runpy
 import shutil
 import struct
 import subprocess
@@ -690,8 +691,8 @@ class Guard(unittest.TestCase):
         self.assertIn("ls_sysres();", body(hook_src(), "static void __attribute__((noreturn)) ker_end(void)"))
 
     def test_igr_ranges_covers_this_hook(self):
-        t = (REPO / "patches" / "common" / "tests" / "test_igr_ranges.py").read_text()
-        self.assertIn('"keriotosse"', t.split("GAMES = ", 1)[1].split("\n", 1)[0])
+        t = REPO / "patches" / "common" / "tests" / "test_igr_ranges.py"
+        self.assertIn("keriotosse", runpy.run_path(str(t))["GAMES"])
 
     @unittest.skipUnless((BUILD / "hook.lst").exists(), "needs build/")
     def test_built(self):
