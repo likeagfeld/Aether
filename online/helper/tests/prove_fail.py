@@ -626,7 +626,7 @@ MUTATIONS = [
      "            if info & LS_CAP_PARTS and not info & LS_VALID:\n                pass"),
     (PY, "ls: a check's value taken for parts", "            if info & LS_CAP_PARTS and not info & LS_VALID:",
      "            if info & LS_CAP_PARTS:"),
-    (PY, "ls: the host never checks in parts", "            self.relay.parts = self.relay.parts or f.parts", "            pass"),
+    (PY, "ls: the host never checks in parts", "        self.relay.parts = self.relay.parts or f.parts", "            pass"),
     (PY, "ls: parts by the wrong runs", "        part = LS_PARTS[frame >> 2 & 3] if self.parts else None",
      "        part = LS_PARTS[frame & 3] if self.parts else None"),
     (PY, "ls: a CD hint counted as a desync", "            if part in LS_HINTS:\n                self.hints += 1", "            if False:\n                self.hints += 1"),
@@ -1350,6 +1350,39 @@ MUTATIONS = [
     (PY, "live delay: a seat's helper refuses a Per player start",
      "        edge = len(body) > 11 and bool(body[11] & 0x80)\n",
      "        edge = len(body) > 11 and bool(body[11] & 0x80) and self.L.sync == \"edge\"\n"),
+    (PY, "edge checks: the host's own are not compared", "            self._own_checks()\n            self._edge_tick(self.L.clock())\n",
+     "            self._edge_tick(self.L.clock())\n"),
+    (PY, "edge checks: a seat's are not sent", "+ body + self._checks_tail(p, now), p)", "+ body, p)"),
+    (PY, "edge checks: a seat's are not taken", "        self._on_checks(p, body[4], tail or b\"\")\n", ""),
+    (PY, "edge checks: sent once, never again", "now - self.check_sent[1] < EDGE_CHECKS_S:", "True:"),
+    (PY, "edge checks: only the newest goes", "        k, vals = h[0][0] >> 2, bytearray()\n",
+     "        h = h[-1:]\n        k, vals = h[0][0] >> 2, bytearray()\n"),
+    (PY, "edge checks: never acknowledged", "        self.check_due.add(src)\n", ""),
+    (PY, "edge checks: compared one check off", "                r.put_hash(src, 4 * i, tail[6 + i - k])\n",
+     "                r.put_hash(src, 4 * i + 4, tail[6 + i - k])\n"),
+    (PY, "edge checks: a run with none sent reads as a check", "if tail[6 + i - k] != 0xFF and", "if True and"),
+    (PY, "edge checks: trimmed by the relay's own frame", "            self.relay.at = e.next_rel\n", ""),
+    (PY, "edge checks: a check any way ahead is kept", "4 * i < r.frame_now() + LS_KEEP and", "True and"),
+    (PY, "edge checks: a dropped seat's own pads are a split", "(x is None or 4 * i < x)", "True"),
+    (PY, "edge checks: the parts flag is not taken", "        self.relay.parts = self.relay.parts or f.parts     # every",
+     "        self.relay.parts = False     # every"),
+    (PY, "edge checks: a feed keeps every check", "                    del self.hashes[:-LS_CHECKS_KEEP]\n", ""),
+    (PY, "edge checks: sent to an old host for ever", "        if self.check_ack is None and len(h) >= LS_CHECKS_KEEP:",
+     "        if False:"),
+    (PY, "edge checks: 0 desyncs with nothing compared", "self.desync if self.checked_n else \"unknown\"", "self.desync"),
+    (PY, "edge checks: the page's 0 with nothing compared", "if ls.relay and ls.relay.checked_n else None", "if ls.relay else None"),
+    (PY, "edge checks: a console with none is not named", "                out[s] = \"no checks from %s\" if sent is None else",
+     "                out[s] = \"\" if sent is None else"),
+    (PY, "edge checks: checks that stopped are not named", "            if last is None or last < now - LS_KEEP:",
+     "            if last is None:"),
+    (PY, "edge checks: not compared is said every report", "        self.check_told = set(no)\n", ""),
+    (PY, "edge checks: a repeated check counts again", "        if src not in row:\n            others", "        if True:\n            others"),
+    (PY, "edge checks: an old helper is let into Per player", "self.L.peers[h].ver < PER_PLAYER_VERSION]", "False]"),
+    (PY, "edge checks: a watcher's old helper is let in", "for h in players + watchers if h in", "for h in players if h in"),
+    (PY, "edge checks: the refusal in every mode", "        if kind == K_LOCKSTEP and r.dmode == DM_EDGE:\n            old",
+     "        if kind == K_LOCKSTEP:\n            old"),
+    (PY, "edge checks: a dropped seat waits for ever", "                elif self.active and self.edge.cut_off(now):", "                elif False:"),
+    (PY, "edge checks: a seat back in time leaves", "self.cut_t is not None and now - self.cut_t >= LS_LOST_S and", "self.cut_t is not None and"),
     (PY, "live delay: Per player on the old estimator", "            v2 = EDGE_V2 if self.edge_v2 else None\n",
      "            v2 = None\n"),
     (PY, "live delay: the old sample window", "window=v2[\"edge_window\"] if v2 else EDGE_WINDOW_S",
@@ -1423,6 +1456,8 @@ def main():
                     C: ["test_sbhelper"], SBC: ["test_lobby.MenuClientC"]}.get(path, ["test_lab"])
             if what.startswith("switch:"):
                 mods = ["test_switch"]
+            elif what.startswith("edge checks:"):
+                mods = ["test_edge_checks"]
             elif what.startswith("live delay:"):
                 mods = ["test_delay_live"]
             elif what.startswith("ls:"):
