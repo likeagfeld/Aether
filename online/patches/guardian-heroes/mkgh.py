@@ -24,7 +24,7 @@ import front  # noqa: E402
 import onlinesave  # noqa: E402
 from disclayout import (IP_FIRST_READ, LOADER_ADDR, USER, Disc, dir_record, finish, iso_key, md5,  # noqa: E402,F401
                         pack_dir, parse_args, patch_lits, print_lits, put32, put_hook, raw_records, rewrite_file,
-                        symbols, u32, write_at)     # other patch steps take dir_record and iso_key from here
+                        sectors, symbols, u32, write_at)     # other patch steps take dir_record and iso_key from here
 
 IP_BASE = 0x06002000
 IP_SIZE = 0x2000
@@ -85,6 +85,15 @@ def path_table(entries, big):       # for the patch steps common/disclayout.py d
     return bytes(out)
 
 
+def move_file(disc, rec, data):
+    """Write data after the last file and point rec's directory record there: a file grown past its own sectors."""
+    lba = max(r[2] + sectors(r[3]) for r in disc.entries())
+    if lba + sectors(len(data)) > disc.sectors() - 2:
+        raise SystemExit("%s needs %d bytes: no room after the last file in Track 01" % (rec[1], len(data)))
+    disc.set_extent(rec, lba, len(data))
+    write_at(disc.t1, lba, data)
+
+
 def main():
     a = parse_args(HERE / "build" / "hook.bin", "GH6", "stock boot with the hook, no XBAND layout")
     disc = Disc(a.cue)
@@ -141,7 +150,10 @@ def main():
     bupchk += text2
     patch_lits(retail("DEMO.BIN", DEMO_MD5), 0, DEMO_LITS, sym, "DEMO.BIN +%X is not %08X")
     for rec, data in files.values():
-        rewrite_file(disc.t1, rec, data)
+        if sectors(len(data)) > sectors(rec[3]):        # .text2 is past BUP_CHK.BIN's last sector
+            move_file(disc, rec, data)
+        else:
+            rewrite_file(disc.t1, rec, data)
     if a.plain:
         disc.write(a.outdir, a.name)
         print("plain        hook %d bytes at %08X in the system IP, jsr -> %08X" % (len(hook), HOOK_BASE, sym["_hook_boot"]))

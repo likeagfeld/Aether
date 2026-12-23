@@ -53,8 +53,8 @@ lockstep START launches GHIP.BIN, FLD_KNL.BIN loads GH/0KRNL.BIN and GHIP.BIN's 
   Beetle, HARNESS, bundles stopped at run 2000, the combo 120 fields later: not left after 600 fields before it, 5 with
   it. With the display off (TVSTAT) the wait cannot leave. Not run on a Saturn.
 - .text2 (the movie code, the save's BUP_Init and the background read's wait) runs from the AIP's dead code at
-  0x06002E00: mkgh.py appends it to BUP_CHK.BIN (0x1508 bytes, in its last sector) and hook_ovl copies it when that
-  file loads, before it runs. That sector's 760 bytes are its limit, not the RAM (1,196): 4 B free, 12 B in the tail.
+  0x06002E00: mkgh.py appends it to BUP_CHK.BIN (0x1508 bytes; past the last sector the file moves after the last file)
+  and hook_ovl copies it when that file loads, before it runs. Its limit is the RAM, 1,196 bytes.
   LS_LSR_GONE (the bound on a UART that reads 0xFF, 64 B) does not fit and is left out.
   Rig, two consoles (rig/twocon.py, Beetle; modelled timing): the intro skipped by either seat, also with a bundle lost
   on each console, a 150 ms CD delay and 90 fields of skew: left at one run on both. 6,001 runs to the first fight, 1,500
