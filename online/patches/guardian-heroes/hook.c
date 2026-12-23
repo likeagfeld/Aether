@@ -34,14 +34,20 @@ typedef int (*load_fn)(const char *name, void *addr);
 #define PLAYERS 6
 
 #define LS_SEATS PLAYERS
+#define LS_MOVIE
 #define LS_PADW  2
 #define LS_TX_MASKED
 #define LS_IO_INLINE
+#define LS_WAIT_LEAVE __attribute__((section(".text2")))     /* ls_wait masks the pad read out: it watches itself */
 #define LS_SENDS_SYNC               /* at a movie's end every console waits with LS_PAD_SYNC */
 #ifdef HARNESS
 #define LS_NO_GUARD                 /* no room beside the mailbox code; the rig has no Aether */
 #define LS_MB     0x26002800        /* rig/lsharness.py's mailbox, in IP code nothing runs after boot */
 #define LS_PADLOG
+#endif
+#define LS_NO_STUCK                 /* the freeze report: no vblank call yet (common/lsnet.h) */
+#ifndef HARNESS                     /* the pad log fills .text2 there */
+__attribute__((section(".text2"), noinline)) static unsigned char ls_chk(unsigned char a, unsigned char b);
 #endif
 #include "lsnet.h"
 
@@ -53,6 +59,7 @@ static struct {
     unsigned char framed;                               /* a main-loop frame completed since the last step */
     unsigned char in_vbo;
     unsigned char movie;                                /* DEMO.BIN runs: steps only when their bundle is in */
+    unsigned long fields;                               /* DEMO.BIN's vblank-ins: ls_ask's clock */
     unsigned long sent;                                 /* runs whose pad was considered for sending */
     const char *last_ovl;
     per_rec recs[12];
@@ -195,7 +202,8 @@ T2 static void apply_run(void)
 }
 
 /* In place of the pad step 0x0600731A, called from the gameplay vblank-in once per game step (never during loads),
-   and from DEMO.BIN's vblank-in, where a run is taken only once its bundle is in (never a wait). */
+   and from DEMO.BIN's vblank-in, where a run is taken only once its bundle is in (never a wait:
+   ls_ask has a lost one sent again). */
 void hook_step(void)
 {
     int i;
@@ -205,7 +213,7 @@ void hook_step(void)
         return;
     }
     if (G.movie) {
-        if (!ls_have())
+        if (!ls_ask(++G.fields))
             return;
     } else {
         if (!G.framed)                      /* a vblank-in latched while a stall had interrupts masked: no game frame */

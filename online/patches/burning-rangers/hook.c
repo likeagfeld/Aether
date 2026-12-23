@@ -74,7 +74,14 @@
 #define MOV_FC_ADD 0x0607812A                       /* ... its add #1 to the frame count GBR+0x0C, once per call */
 
 #define LS_SEATS 2
+#define LS_MOVIE
 #define LS_PADW  4
+#define LS_LSR_GONE 120             /* a UART that reads 0xFF this often in a row: the call is lost (under 0.5 ms of a wait) */
+#define LS_STUCK_ATTR __attribute__((section(".hbss2")))
+#ifndef STUCK
+#define LS_NO_STUCK                 /* the freeze report: it would take the room under the home's 400 B floor (NOTES.md) */
+#endif
+#define LS_FREEZE                   /* hook_vbl asks whether the main loop is in ls_wait */
 #define LS_SENDS_SYNC               /* a console whose movie is over steps on with LS_PAD_SYNC until every seat's is */
 /* The Lite path's reboot: the game runs at the 352 clock (NOTES.md, Gate 1), so the 320 clock first, as Aether's
    launcher does on its return (menu/launcher/lmain.c: SYS_CHGSYSCK(0); its entry is *0x06000320, relaunch.h). */
@@ -85,9 +92,8 @@ void igr_put(void);
 /* While a step waits: VBlank-In's field count GBR+0x22 under 40 (its forced flip for a slow frame) */
 #define LS_WAIT_SPIN() (G8(0x22) = 0)
 #ifdef HARNESS
-#define LS_MB     0x260CFE00        /* rig/lsharness.py's mailbox: above the polygon pool, capped lower in HARNESS builds
-                                       (POOL_CAP; the home is full: NOTES.md, The merged build) */
-unsigned char ls_rig_mb[0x180] __attribute__((section(".mbox"), used));     /* hook.ld (its last byte used: 0x173) */
+#define LS_MB     0x26001400        /* rig/lsharness.py's mailbox: in the BIOS's work area (hook.ld .mbox) */
+unsigned char ls_rig_mb[0x180] __attribute__((section(".mbox"), used));     /* hook.ld (its last byte used: 0x17B) */
 #define LS_PADLOG
 #endif
 /* lsnet's S above the polygon pool's cap with Aether's stub part (hook.ld .hbss; hook_boot zeroes it): the home is
@@ -105,7 +111,7 @@ unsigned char ls_rig_mb[0x180] __attribute__((section(".mbox"), used));     /* h
 #define IGR_M 128
 unsigned int igr_t[IGR_T] __attribute__((section(".igrt")));
 unsigned int igr_m[IGR_M] __attribute__((section(".igrm")));
-/* above the polygon pool's cap (hook.ld .hbss: 0x060CFC00, HARNESS builds 0x060CFA00 under the rig's mailbox) */
+/* above the polygon pool's cap (hook.ld .hbss: 0x060CFC00) */
 unsigned int igr_h[BR_IGR_LONGS - IGR_T - IGR_M] __attribute__((section(".hbss")));
 static const br_igr_part igr_parts[BR_IGR_PARTS] __attribute__((section(".igrp"), used)) = {
     {igr_t, IGR_T}, {igr_m, IGR_M}, {igr_h, BR_IGR_LONGS - IGR_T - IGR_M}};
@@ -236,7 +242,7 @@ static const patch16 bo[] = {
 extern void box_either(void), lift_a(void), hurt_hook(void), hurt_hook2(void), con_entry(void);
 extern unsigned long hook_bup_tbl;
 extern const unsigned long hook_bup_init_ptr;
-extern void hook_wait_entry(void), hook_cam_entry(void), hook_player_entry(void), hook_rts(void), pool_a(void),
+extern void hook_wait_entry(void), hook_cam_entry(void), hook_player_entry(void), hook_vbl_entry(void), pool_a(void),
     pool_b(void), warp_a(void), warp_b(void), hook_death_entry(void), hook_fall_entry(void), hook_box_entry(void), hook_rescue_entry(void), near_a(void), near_b(void), los_a(void), hook_ref(void), win_first(void),
     cell_q(void), cam_box_a(void), stash_out_a(void), stash_back_a(void), hurt_touch(void);
 long hook_parse(void), hook_voice(void), hook_voice_pos(long at), hook_voice_now(void);
@@ -355,7 +361,7 @@ static const patch32 sess32[] = {
     {0x06006054, 0x0600026C, (unsigned long)&exit_vec},
     {0x06060A7C, 0x0600026C, (unsigned long)&exit_vec},
     {0x06060B8C, 0x0600026C, (unsigned long)&exit_vec},
-    {0x0600657C, 0x06024334, (unsigned long)hook_rts},          /* VBlank-In's RNG call */
+    {0x0600657C, 0x06024334, (unsigned long)hook_vbl_entry},    /* VBlank-In's RNG call (off): every field, first */
     {0x06023B24, 0x06024350, (unsigned long)cam_box_a},        /* the camera's mode 0 (the play camera), its table
                                                                    entry: then the arena's box (vs_cam_box) */
     {0x06048EB8, 0x06078004, (unsigned long)&movie_vec},       /* scene 0x10's stub 0x06048EB0: its sole literal (the
@@ -500,8 +506,8 @@ static struct {
     unsigned char in_movie;         /* the runs of a movie (the rig takes no snapshot there: its hold would pace the
                                        movie's frame calls to one a field, HARNESS only) */
     unsigned long offered;          /* the movie's run whose pad went up, plus 1 */
-    unsigned char cam[2][CAM_BYTES] __attribute__((aligned(4)));
-} G;
+} G __attribute__((section(".hbss2")));
+static unsigned char cam_img[2][CAM_BYTES] __attribute__((aligned(4)));
 
 
 static unsigned long ls_hash(void)
@@ -572,7 +578,7 @@ static void cam_load(const unsigned char *from)
 static void cam_merge(void)
 {
     unsigned int k, i, n = 0;
-    unsigned char v, *a = G.cam[0], *b = G.cam[1];
+    unsigned char v, *a = cam_img[0], *b = cam_img[1];
 
     for (k = 0; k < NSPANS; k++)
         for (i = 0; i < cam_spans[k].len; i++, n++) {
@@ -640,12 +646,12 @@ static void view_matrix(const unsigned char *from)
    reader that is not a view reader; the view matrix and the view readers' copies are this console's camera. */
 static void cam_leave(void)
 {
-    const unsigned char *mine = G.cam[br_view_seat(G.seat)];
+    const unsigned char *mine = cam_img[br_view_seat(G.seat)];
     unsigned long p2 = P2_OBJ;
 
-    cam_load(G.cam[0]);                     /* the agreed camera for the simulation */
-    view_matrix(G.cam[br_view_seat(G.seat)]);
-    view_ptr = (unsigned long)G.cam[br_view_seat(G.seat)];
+    cam_load(cam_img[0]);                     /* the agreed camera for the simulation */
+    view_matrix(cam_img[br_view_seat(G.seat)]);
+    view_ptr = (unsigned long)cam_img[br_view_seat(G.seat)];
     view_set(mine + CAM_GBR, mine + CAM_GBR + 0x0E, view_ptr);
     zone_obj = br_view_seat(G.seat) && p2 >= 0x06000000 && p2 < 0x06100000 && p2 != P1_OBJ ? p2 : P1_OBJ;
 }
@@ -668,7 +674,7 @@ void hook_cam(unsigned long obj)
 
     if (!S.armed || G.seat < 0) {
         if (G.cam_on) {                     /* the session ended: P1's camera, as the stock game has it */
-            cam_load(G.cam[0]);
+            cam_load(cam_img[0]);
             G.cam_on = near_on = 0;
         }
         CAM_TRACE(1);
@@ -681,30 +687,30 @@ void hook_cam(unsigned long obj)
     }
     if (!G.cam_on || G.cam_obj != obj) {    /* a new camera object (a round's start): both from it */
         G.cam_obj = obj;
-        cam_save(G.cam[0]);
-        cam_save(G.cam[1]);
-        G.target = G.cam[0][CAM_TARGET];
+        cam_save(cam_img[0]);
+        cam_save(cam_img[1]);
+        G.target = cam_img[0][CAM_TARGET];
         G.cam_on = 1;
     } else {
         cam_merge();
     }
     for (s = 0; s < 2; s++) {
-        G.cam[s][CAM_TARGET] = G.target ? G.target : 0;   /* slot 0: 0x060FB064, P2 in its pass */
+        cam_img[s][CAM_TARGET] = G.target ? G.target : 0;   /* slot 0: 0x060FB064, P2 in its pass */
         if (G.vs_on)
-            G.cam[s][0] = CAM_FOLLOW;       /* the arena's fixed two-player framing (mode 0x0C) -> each its player */
-        cam_load(G.cam[s]);
+            cam_img[s][0] = CAM_FOLLOW;       /* the arena's fixed two-player framing (mode 0x0C) -> each its player */
+        cam_load(cam_img[s]);
         if (s)
             cam_swap();
         cam_call(CAM, obj);
         if (s)
             cam_swap();
-        cam_save(G.cam[s]);
+        cam_save(cam_img[s]);
     }
     cam_leave();
     G.cam_ran = 1;
     *(volatile unsigned char *)(obj + CAM_TARGET) = G.target;
-    near_cell[0] = (unsigned long)G.cam[0];
-    near_cell[1] = (unsigned long)G.cam[1];
+    near_cell[0] = (unsigned long)cam_img[0];
+    near_cell[1] = (unsigned long)cam_img[1];
     near_cell[2] = P1_OBJ;
     near_cell[3] = P2_OBJ >= 0x06000000 && P2_OBJ < 0x06100000 ? P2_OBJ : P1_OBJ;
     near_on = 1;
@@ -722,7 +728,7 @@ void hook_player(unsigned long obj)
         cam_call(PLAYER, obj);
         return;
     }
-    mine = G.cam[*(volatile unsigned char *)(W32(obj + 4) + 2) & 0x80 ? 1 : 0] + CAM_GBR;
+    mine = cam_img[*(volatile unsigned char *)(W32(obj + 4) + 2) & 0x80 ? 1 : 0] + CAM_GBR;
     for (i = 0; i < 0x26; i++) {
         keep[i] = G8(i < 0x0E ? 0xB0 + i : 0xC0 + i - 0x0E);
         G8(i < 0x0E ? 0xB0 + i : 0xC0 + i - 0x0E) = mine[i];
@@ -933,6 +939,74 @@ static void rtc(void)
     RTC[6] = bcd(G.seed >> 16, 60);
 }
 
+static __attribute__((noinline)) void leave_watch(int held)
+{
+    ls_leave_watch(held);
+}
+
+/* The leave while no pad step runs: ls_wait holds it off, and a hung main loop gets one per ~40 fields, then none for
+   minutes. After VB_WAIT fields in ls_wait or VB_HUNG anywhere (longer than any load, so the main loop is not inside
+   an SMPC command of its own), hook_vbl asks for the pads every 4th field with the game's own routine and reads
+   Start+A+B+C from the SMPC, once per answer. */
+#define SMPC       ((volatile unsigned char *)0x20100060)
+#define SMPC_SR    1
+#define SMPC_SF    3
+#define SMPC_IREG0 (*(volatile unsigned char *)0x20100001)
+#define OREG       ((volatile unsigned char *)0x20100021)       /* every other byte */
+#define PAD_ASK    0x06007164                       /* the game's INTBACK for pads (skipped while PAD_ASKED) */
+#define PAD_ASKED  (*(volatile unsigned char *)0x060FF09C)
+#define PAD_CLOCK  ((volatile unsigned long *)0x060560E0)       /* a clock read wanted; one in the SMPC, for the parser */
+#define VB_WAIT    60
+#define VB_STR(n) VB_STR_(n)
+#define VB_STR_(n) #n
+#define VB_HUNG    720
+static struct { unsigned short quiet; unsigned char asked; } vb __attribute__((section(".hbss2")));
+
+#ifdef LS_STUCK
+/* Longs from r15 at VBlank-In's first call to what it interrupted (past its own and the BIOS dispatcher's pushes). */
+#define VB_PR 20
+#define VB_PC 30
+#define VB_SR 31
+#define MAP_DONE (*(volatile unsigned char *)0x2603494F)     /* the slave's map job has ended */
+#endif
+
+void hook_vbl(const unsigned int *sp)
+{
+    volatile unsigned char *o = OREG;
+    int i, id;
+#ifdef LS_STUCK
+    unsigned int *v = ls_stuck();
+
+    if (v) {
+        v[0] = sp[VB_PC];
+        v[1] = sp[VB_SR];
+        v[2] = sp[VB_PR];
+        v[3] = (unsigned int)G8(0) << 24 | MAP_DONE << 16 | W16(0x060FFC3C);
+    }
+#else
+    (void)sp;
+#endif
+
+    if ((vb.quiet < VB_HUNG && LS_WAITED != 2) || SMPC[SMPC_SF] & 1)
+        return;
+    if (vb.asked) {
+        vb.asked = 0;
+        id = *o;
+        for (i = 6; o += 2, --i && *o == 0xFF; )        /* a multitap's empty sockets */
+            ;
+        leave_watch((id == 0xF1 || id == 0x16) && *o < 0x20 && !(o[2] & 0x0F));
+    }
+    if (vb.quiet & 3 || PAD_CLOCK[0] | PAD_CLOCK[1])
+        return;
+    if (SMPC[SMPC_SR] & 0x20)
+        SMPC_IREG0 = 0x40;                              /* more data waits: drop it */
+    for (i = 1300; i; i--)                              /* with PAD_ASK's own wait, 300 us from V-BLANK-IN */
+        __asm__ volatile("");
+    PAD_ASKED = 0;
+    CALL(PAD_ASK)();
+    vb.asked = 1;
+}
+
 /* In place of the pad step's parser call (VBlank-In once a frame; MOV.BIN's own polls): the stock parser, then this
    console's word and stick (the first pad on port 1, as the game takes P1; kept when the call parses no pads: the
    clock, a part, none ready, and the tables hold the run's pads), A+B+C+Start's leave, and in a session the run's
@@ -944,6 +1018,7 @@ long hook_parse(void)
     if (S.armed)
         PAD_TYPE[0] = BR_NO_PARSE;
     CALL(PARSE)();
+    vb.quiet = 0;
     G.mfield++;
     if (PAD_TYPE[0] != BR_NO_PARSE) {
         G.local = 0;
@@ -955,7 +1030,7 @@ long hook_parse(void)
                 break;
             }
     }
-    ls_leave_watch((G.local & (BR_ABC | BR_START)) == (BR_ABC | BR_START));
+    leave_watch((G.local & (BR_ABC | BR_START)) == (BR_ABC | BR_START));
     if (S.armed)
         feed_tables();
     if (S.armed)
@@ -1105,7 +1180,7 @@ static void teleport(int seat)
     *(volatile unsigned char *)(W32(me + 4) + 1) = 0;
     if (G.cam_on) {                         /* its camera lands behind it: the partner's, the same on every console */
         for (i = 0; i < CAM_BYTES; i++)
-            G.cam[seat][i] = G.cam[!seat][i];
+            cam_img[seat][i] = cam_img[!seat][i];
         cam_leave();                        /* what hook_cam compares the game's writes against */
     }
 }
@@ -1165,8 +1240,8 @@ void warp_after(void)
         d2[i] = p2 >= 0x06000000 && p2 < 0x06100000 ? (long)(W32(p2 + 0x30 + 4 * i) - warp_p[1][i]) : 0;
     }
     if (G.cam_on) {
-        cam_shift(G.cam[0], d1);
-        cam_shift(G.cam[1], d2);
+        cam_shift(cam_img[0], d1);
+        cam_shift(cam_img[1], d2);
     }
 }
 
@@ -1199,7 +1274,7 @@ void lift_before(unsigned long lift)
                 W32(p1 + 0x30 + 4 * i) = W32(p2 + 0x30 + 4 * i);
             }
             if (G.cam_on)
-                cam_shift(G.cam[0], d);
+                cam_shift(cam_img[0], d);
         }
     }
     warp_before();
@@ -1799,7 +1874,7 @@ void hook_movie(void)
             ls_offer();
             G.offered = S.run + 1;
         }
-        if (ls_have())
+        if (ls_ask(G.mfield))               /* a lost bundle is asked for; the byte's wrap asks once more, no harm */
             movie_take();
     }
     cam_call(MOV_FRAME, 0);
@@ -1889,7 +1964,7 @@ void hook_wait(unsigned long ret)
 /* ---- boot ---- */
 
 extern unsigned long hbss_start[], hbss_end[], bss_start[], bss_end[], body_lma[], cold[], cold_end[], cold_lma[], slow[], slow_end[],
-    slow_lma[], text2[], text2_end[], text2_lma[];
+    slow_lma[], text2[], text2_end[], text2_lma[], hcode[], hcode_end[], hcode_lma[];
 
 /* One section from past 0.BIN's end (the body's load addresses start at body_lma) to its home. */
 #define BOOT_COPY(sec)     for (to = sec, from = (unsigned long *)(0x06004000 + GAME_SIZE + ((unsigned long)sec##_lma -                                                                         (unsigned long)body_lma)); to < sec##_end; )         *to++ = *from++
@@ -1906,6 +1981,7 @@ __attribute__((section(".boot"))) void hook_boot(void)
     BOOT_COPY(cold);
     BOOT_COPY(slow);
     BOOT_COPY(text2);
+    BOOT_COPY(hcode);
     for (to = hbss_start; to < hbss_end; )
         *to++ = 0;
     for (to = bss_start; to < bss_end; )
@@ -1989,30 +2065,26 @@ __asm__(".text\n.global _cam_call\n_cam_call:\n"
 /* The map renderer's polygon pool (0x06037690) has no bound: a camera close to the level's geometry (a teleport, P2's
    own camera) ran it past 0x060CF800 (NOTES.md, Code space). Each bump site jumps here: the stock instructions it
    replaced, then the entry is added only if it ends below the hook's home, else skipped as a hidden one is. */
-#ifdef HARNESS
-#define POOL_CAP "0x060CF9E8"       /* test builds: their .hbss (0x060CFA00) and the rig's mailbox (0x060CFE00) above it */
-#define HBSS_AT "0x060CFA00"
-#else
-#define POOL_CAP "0x060CFBE8"       /* .hbss (Aether's stub part, lsnet's S) from 0x060CFC00; never reached: NOTES.md,
-                                       The pool cap */
-#define HBSS_AT "0x060CFC00"
-#endif
+#define POOL_CAP "0x060CFBE8"       /* every build: 725 entries, and one walk wanted all of them (NOTES.md, The pool cap) */
+#define HBSS_AT "0x060CFC00"        /* .hbss: Aether's stub part, lsnet's S, small state; then .hcode */
 __asm__(".global _hbss_at\n.set _hbss_at, " HBSS_AT "\n");    /* hook.ld places .hbss there */
 #ifdef HARNESS
-/* The rig's measure of the pool (HARNESS only): the highest entry end tried since power on, at MB+0x178 */
-#define POOL_HIGH "  mov.l r11,@-r15\n  mov.l 6f,r12\n  mov.l @r12,r11\n  cmp/hi r11,r9\n  bf 7f\n  mov.l r9,@r12\n" \
-                  "7: mov.l @r15+,r11\n"
-#define POOL_HIGH_LIT "6: .long 0x260CFF78\n"
+/* The rig's measure of the pool (HARNESS only): the entries this fill of the pool wanted, drawn or refused, at MB+0x174 and
+   the most any fill wanted at MB+0x178. A fill starts at the pool's first entry; the address alone stops at the cap. */
+#define POOL_COUNT "  mov.l r11,@-r15\n  mov.l r10,@-r15\n  mov.l 6f,r12\n  mov.l 8f,r11\n  mov.l @r12,r10\n" \
+                   "  cmp/eq r11,r9\n  bf 7f\n  mov #0,r10\n7: add #1,r10\n  mov.l r10,@r12\n  mov.l @(4,r12),r11\n" \
+                   "  cmp/hi r11,r10\n  bf 9f\n  mov.l r10,@(4,r12)\n9: mov.l @r15+,r10\n  mov.l @r15+,r11\n"
+#define POOL_COUNT_LIT "6: .long 0x26001574\n8: .long 0x060CB800\n"
 #else
-#define POOL_HIGH ""
-#define POOL_HIGH_LIT ""
+#define POOL_COUNT ""
+#define POOL_COUNT_LIT ""
 #endif
 #define POOL_THUNK(name, back, skip) \
     __asm__(".text\n.global _" name "\n_" name ":\n" \
             "  mov.l 1f,r8\n  swap.w r3,r0\n  shlr2 r0\n  and #0xfc,r0\n  mov.l @(r0,r8),r7\n" \
-            "  mov.l @(0x34,r15),r9\n  mov.l r12,@-r15\n" POOL_HIGH "  mov.l 2f,r12\n  cmp/hi r12,r9\n  bt 5f\n" \
+            "  mov.l @(0x34,r15),r9\n  mov.l r12,@-r15\n" POOL_COUNT "  mov.l 2f,r12\n  cmp/hi r12,r9\n  bt 5f\n" \
             "  mov.l 3f,r12\n  jmp @r12\n  mov.l @r15+,r12\n5: mov.l 4f,r12\n  jmp @r12\n  mov.l @r15+,r12\n" \
-            "  .align 2\n1: .long 0x060CB700\n2: .long " POOL_CAP "\n3: .long " back "\n4: .long " skip "\n" POOL_HIGH_LIT)
+            "  .align 2\n1: .long 0x060CB700\n2: .long " POOL_CAP "\n3: .long " back "\n4: .long " skip "\n" POOL_COUNT_LIT)
 POOL_THUNK("pool_a", "0x0603787C", "0x0603789E");
 POOL_THUNK("pool_b", "0x060379C2", "0x060379E4");
 
@@ -2058,7 +2130,10 @@ __asm__(".text\n.global _stash_out_a\n_stash_out_a:\n"
         "5: .word 0x0800\n  .align 2\n1: .long _keep\n2: .long _stash\n3: .long 0x06080000\n4: .long 0x002FE000\n"
         "6: .long _cold_end\n");
 
-/* VBlank-In's RNG call in a session. */
-__asm__(".text\n.global _hook_rts\n_hook_rts:\n  rts\n  nop\n");
+/* VBlank-In's RNG call in a session: ++vb.quiet, and from VB_WAIT on hook_vbl(r15). In play this is all that runs (NOTES.md,
+   The freeze report: its cost). */
+__asm__(".text\n.global _hook_vbl_entry\n_hook_vbl_entry:\n  mov.l 2f,r1\n  mov.w @r1,r0\n  add #1,r0\n"
+        "  mov.w r0,@r1\n  extu.w r0,r0\n  mov #" VB_STR(VB_WAIT) ",r1\n  cmp/hs r1,r0\n  bt 3f\n  rts\n  nop\n"
+        "3: mov.l 1f,r0\n  jmp @r0\n  mov r15,r4\n  .align 2\n1: .long _hook_vbl\n2: .long _vb\n");
 
 unsigned long cam_regs[15] __attribute__((section(".savetail")));

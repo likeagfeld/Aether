@@ -5,6 +5,7 @@ __pycache__/
 build/
 build-harness/
 build-probe/
+build-stuck/
 build-harness-probe/
 *.o
 *.elf

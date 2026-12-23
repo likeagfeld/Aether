@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Break mkbomb.py / bomb_sites.h / mkdisc.py one way at a time (rule 1) and check test_mkbomb fails each time.
+"""Break mkbomb.py / bomb_sites.h / mkdisc.py one way at a time (rule 1) and check test_mkbomb fails each time; and
+hook.c's movie, its run's pad and the lost UART one way at a time (test_host).
 
   BOMB_CUE="Saturn Bomberman (USA) (1S).cue" /usr/bin/python3 prove_fail.py      (after ./build.sh; a few minutes)
+  /usr/bin/python3 prove_fail.py host                                            (test_host's alone: a host cc is enough)
 """
 
 import os
@@ -38,16 +40,34 @@ MUTATIONS = [
      "../../tools/test_mkdisc_ownboot.py"),
 ]
 
+HOST = [
+    ("a movie's lost bundle not asked for", "        G.asking = held = !ls_ask(G.field);", "        G.asking = held = !ls_have();"),
+    ("the ask's clock stands still in a hold", "    G.field++;\n", "    if (!G.asking)\n        G.field++;\n"),
+    ("the ask goes on after its bundle", "(G.asking || !ls_have());", "1;"),
+    ("the closing packet never sent", "(G.asking || !ls_have());", "!ls_have();"),
+    ("a held field counts a tick", "!tick_wanted() || held) {", "!tick_wanted()) {"),
+    ("a press in a hold lost", "    if (S.up_run != S.run) {\n        S.local =", "    {\n        S.local ="),
+    ("a press sent twice", "        G.local = G.now;\n    }\n}", "    }\n}"),
+    ("the pad taken after the ask", "        run_pad();\n        G.asking", "        G.asking"),
+    ("a wait in the pad read sends an older pad", "        run_pad();                          /*", "        /*"),
+    ("a UART that reads 0xFF not a lost call", "#define LS_LSR_GONE 120 ", "/* */"),
+]
+MUTATIONS += [("patches/bomberman/hook.c", n, a, b, "test_host.py") for n, a, b in HOST]
+
 
 def main():
+    global MUTATIONS
     bad = 0
+    if sys.argv[1:] == ["host"]:
+        MUTATIONS = MUTATIONS[-len(HOST):]
     for path, name, old, new, *test in MUTATIONS:
         with tempfile.TemporaryDirectory() as t:
             root = Path(t) / "online"
             shutil.copytree(str(ONLINE / "tools"), str(root / "tools"), ignore=shutil.ignore_patterns("__pycache__"))
             shutil.copytree(str(ONLINE / "patches"), str(root / "patches"), ignore=shutil.ignore_patterns("__pycache__"))
             shutil.copytree(str(ONLINE / "helper"), str(root / "helper"), ignore=shutil.ignore_patterns("__pycache__"))
-            shutil.copytree(str(ONLINE / "sb" / "build"), str(root / "sb" / "build"))
+            if sys.argv[1:] != ["host"]:
+                shutil.copytree(str(ONLINE / "sb" / "build"), str(root / "sb" / "build"))
             f = root / path
             src = f.read_text()
             if src.count(old) != 1:
@@ -55,7 +75,8 @@ def main():
                 bad += 1
                 continue
             f.write_text(src.replace(old, new))
-            r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-x", (test or ["test_mkbomb.py"])[0]],
+            r = subprocess.run([sys.executable, "-m"] + (["unittest", "test_host"] if test == ["test_host.py"] else
+                                ["pytest", "-q", "-x", (test or ["test_mkbomb.py"])[0]]),
                                cwd=str(root / "patches" / "bomberman"), stdout=subprocess.PIPE,
                                stderr=subprocess.STDOUT, universal_newlines=True, env=dict(os.environ))
             print("%-7s %s" % ("caught" if r.returncode else "MISSED", name), flush=True)

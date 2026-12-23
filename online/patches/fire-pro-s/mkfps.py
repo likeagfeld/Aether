@@ -70,6 +70,12 @@ HOOK_LITS = (
     (0x06005844, 0x0602DB24, "_hook_getper"),   # SBL per-get, from the pad step 0x060055F8 (vblank-out), jsr 0x06005614
     (0x06024EB8, 0x0601A9B8, "_hook_bup_boot"), # BUP init + device choice, from main 0x06024DE0
 )
+# 1ST.BIN's stock values at the sites the hook patches in RAM (arm() skips a site that differs without a word):
+STOCK_1ST = (
+    (0x06004558, ">H", 0x2228),         # ABCS_TST: the A+B+C+START restart's test
+    (0x060043C4, ">H", 0x22B0),         # DISP_ON_ST: the display-on's store
+    (0x06004420, ">I", 0x06022880),     # BACK_LIT: the call after it
+)
 # 2ND.BIN code words (address, stock, new). The boot intros (0x06089CE0, 0x06089DB0, 0x0608A010, 0x0608A094) stay:
 # they run by frame counts (no stream or CD status call among their 43 resolved calls; 1 unresolved), so they end on
 # the same run everywhere. (Skipping them through 0x060C9774 left the title black: its graphics, resources 6-9, load
@@ -167,6 +173,16 @@ def game_ip(t1, hook=None, sym=None):
     return sysip, fpsip
 
 
+def check_first(b):
+    """1ST.BIN's bytes hold the stock value at every site the build or the hook's arm() changes, or no disc."""
+    for lit, old, _ in HOOK_LITS:
+        if u32(b, lit - GAME_BASE) != old:
+            raise PatchError("1ST.BIN literal %08X is not %08X" % (lit, old))
+    for at, fmt, old in STOCK_1ST:
+        if struct.unpack_from(fmt, b, at - GAME_BASE)[0] != old:
+            raise PatchError("1ST.BIN %08X is not %X" % (at, old))
+
+
 def patch_game(t1, sym):
     """HOOK_LITS into 1ST.BIN and PATCH_2ND into 2ND.BIN, in place (same sizes); returns both files' new bytes."""
     pvd = t1.user(16)
@@ -176,9 +192,8 @@ def patch_game(t1, sym):
         rec = find(t1, *root, name)
         b = bytearray(t1.extent(*rec[2:4]))
         if name == GAME_FILE:
+            check_first(b)
             for lit, old, s in HOOK_LITS:
-                if u32(b, lit - base) != old:
-                    raise PatchError("1ST.BIN literal %08X is not %08X" % (lit, old))
                 b[lit - base:lit - base + 4] = struct.pack(">I", sym[s])
         else:
             for at, old, new in PATCH_2ND:

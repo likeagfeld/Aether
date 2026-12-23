@@ -41,8 +41,8 @@ hook.bin md5 772768f4c702061468b94e783b0010cf gives match id **11659EE9** and, w
 
 ## The hook
 
-CHOIP.BIN tail 0x06003200-0x06003A54 (2132 of 3576 bytes), mailbox 0x06003FF8, bss 0x0600A000-0x0600A0B0 (176 of
-4096).
+CHOIP.BIN tail 0x06003200-0x06003FEC (3564 of 3576 bytes), mailbox 0x06003FF8, bss 0x0600A000-0x0600A0CC (204 of
+4096). No room for LS_LSR_GONE, the bound on a UART that reads 0xFF: it is left out.
 
 - **Boot** (IP+0xF64): zeroes its bss, takes START's seed. In a session it checks, then patches 0KRNL.BIN in RAM:
   the decode 0x06013B18 starts `mov.l @(1,pc),r0; jmp @r0` to hook_pad_entry, and the movie program's two pad readers
@@ -59,7 +59,7 @@ CHOIP.BIN tail 0x06003200-0x06003A54 (2132 of 3576 bytes), mailbox 0x06003FF8, b
   press during one counts once the next scene reads pads. A lost call leaves the same way (LS_DROP_RESETS).
 - **Movies** (25 CPK; the opening, the prologue, stage clears, continue, game over, ending) play in their own program
   0x0604FBEC. Online its first pad reader 0x0604FB10 jumps to hook_movie_pad and the second is `rts`: at most one
-  run a field, only when its bundle is in (never a wait), and both seats' reads (cho_movie_seat, the game's
+  run a field, only when its bundle is in (never a wait: ls_ask, which has a lost bundle sent again), and both seats' reads (cho_movie_seat, the game's
   0x0604F8C0 / 0x0604F9F4 rules) run on the bundle's pads, so either player's Start (or B in movie 5) skips on every
   console at the same run. The program's one call (pool word 0x06010C28) goes to hook_movie, which then steps with
   LS_PAD_SYNC until a bundle where every seat is SYNC: every console leaves the movie at one run, and a skip a seat
@@ -87,12 +87,15 @@ prologue, stage 1, its boss, a game over and the continue movie; the stack reach
   against the retail files (stock words, the decode's seven callers, no save, the IP); the builder and mkonline entry;
   the built disc (CHOIP.BIN = the retail IP + hook + jmp + size, the boot IP, every game file stock in both
   directories, audio untouched, the helper reads CHO ANIKI with 2 seats).
-- `prove_fail.py`: 32 mutations, 0 survived.
+- `prove_fail.py`: 49 mutations, 0 survived.
 - Mednafen 1.32.1 (ss.cart none, per-run override config): the --plain disc boots through CHOIP's code and hook_boot
   to the title, two players, the prologue and stage 1 with Benten scoring; 0KRNL.BIN unpatched in RAM offline. The
   release disc boots the LOADER into the switchboard ("No helper answered").
-- Not yet: the rig, MiSTer, two Saturns; a session; a join, a continue, a movie at two speeds, a boss, stages 2-6, the
-  ending; returns on every console as host and guest; the Card Manager on Redump and TOSEC images.
+- Rig, two consoles (rig/twocon.py, Beetle; modelled timing): the prologue's movies, skipped by either seat, also with
+  a bundle lost on each console, a 150 ms CD delay and 90 fields of skew: every movie left at one run on both. 4,203 runs
+  with about 2,600 of stage 1 played by both: 1,050 checks, 0 desyncs, and, since the check word holds little of the game,
+  the two screens compared every 100 runs: 43 of 43 pairs equal.
+- Not yet: MiSTer, two Saturns; a continue, a movie at two speeds, a boss, stages 2-6, the ending; returns on every console as host and guest; the Card Manager on Redump and TOSEC images.
 
 Also not exercised: the release layout's hop FLD_KNL -> CHOIP.BIN -> 0KRNL.BIN and the game's GFS over the 73-record
 root (the emulator stops at the switchboard menu with no helper), and hook_boot's patch of 0KRNL.BIN (offline never

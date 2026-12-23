@@ -13,6 +13,7 @@
 #define LS_KEEPALIVE                /* info 0: an LS_STALL one can open a wait in the helper */
 #define LS_DROP_RESETS
 #define LS_READ2
+#define LS_NO_STUCK                 /* the freeze report: no vblank call yet (common/lsnet.h) */
 #include "lsnet.h"
 #include "ls_vbl.h"
 #include "cdboot.h"

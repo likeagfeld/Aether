@@ -3,17 +3,25 @@
  * in an interrupt), LS_KEEPALIVE (LS_KEEPALIVE_INFO LS_STALL: the helper then allows a load's masked VBL a while),
  * LS_EARLY_WAIT (it may wait in its pad read, before the step), LS_RX_ATTR,
  * LS_IO_INLINE, LS_SENDS_SYNC (S.local may be LS_PAD_SYNC), LS_DROP_RESETS (a call lost in a wait resets the console),
+ * LS_WAIT_LEAVE (a section attribute: ls_wait runs with interrupts masked, so it reads A+B+C+Start itself),
  * LS_NO_GUARD (no return to Aether and no Lite reboot: ls_sysres stops the console),
- * LS_PARTS (it defines ls_part(p) too: the check word's parts 1-3, helper LS_PARTS), LS_FREEZE (its interrupt work
- * asks ls_waiting(); ls_hold() holds a step unmasked), LS_READ2 (its mid-field interrupt calls ls_read2(): the FIFO is
+ * LS_PARTS (it defines ls_part(p) too: the check word's parts 1-3, helper LS_PARTS) or LS_PARTS_AT (instead of the
+ * function a table, ls_part_at[3]: the aligned long each part samples, 0 for none), LS_FREEZE (its interrupt work
+ * asks ls_waiting(); ls_hold() holds a step unmasked), LS_MOVIE (ls_ask(), a movie's pad poll: its bundle asked for,
+ * never waited for), LS_READ2 (its mid-field interrupt calls ls_read2(): the FIFO is
  * read twice a field, and the helper's window shortens), and under HARNESS LS_MB (LS_PADLOG); then ls_hash(), whose low
  * 6 bits go up every 4th run. S.local is active high, Start A C B in bits 3-0 of its first byte. LS_PADW 4: a 3D pad,
  * high byte first: R L D U St A C B | R X Y Z L + 3 spare | X | Y, the stick quantized by the sending hook (low 2 bits
  * dropped), Y bit 0 set when there is a stick (X Y 00 00: a digital pad, the helper's idle pad). LS_PADW LS_TRANSPORT:
  * a slot of the game's own bytes, not a pad; the hook defines LS_LEAVE_OF(pad) and sends no hash, and up packets queue
  * for the FIFO (ls_tx). LS_LAG_PROBE (PROBE=1 builds only) with the hook's LS_PROBE, a watched game value: the
- * runs since it last changed (63: 63 or more) go up in the drops slot every other rotation (helper LS_CAP_PROBE). */
+ * runs since it last changed (63: 63 or more) go up in the drops slot every other rotation (helper LS_CAP_PROBE).
+ * The freeze report is on: a vblank calls ls_stuck() each field once no step has run for about 1 s, so that play pays
+ * nothing for it. LS_NO_STUCK turns it off, for a hook with no such call or no room. */
 
+#ifndef LS_NO_STUCK
+#define LS_STUCK
+#endif
 #ifndef LS_QN
 #define LS_QN 32
 #endif
@@ -111,7 +119,27 @@ static struct {
     unsigned char rxing;            /* the main context is in ls_rx: ls_read2() leaves the FIFO to it */
     unsigned char r2;               /* a second read has run (or the hook reads more often): LS_CAP_READ2 */
 #endif
+#ifdef LS_STUCK
+    unsigned char sending;          /* the main context is in ls_send: ls_stuck() keeps off the UART */
+#endif
+#ifdef LS_LSR_GONE
+    unsigned char gone;             /* LSR reads of 0xFF in a row (stops at LS_LSR_GONE) */
+#endif
 } S LS_S_ATTR;
+
+#ifdef LS_STUCK
+#define LS_SENDING(v) (*(volatile unsigned char *)&S.sending = (v))
+#else
+#define LS_SENDING(v)
+#endif
+/* LS_LSR_GONE n: a UART that reads 0xFF (no modem answers) never hangs a read loop, and n such LSR reads in a row are
+   a lost call, as the carrier's loss is. */
+#ifdef LS_LSR_GONE
+#define LS_GONE() (S.gone == LS_LSR_GONE)
+#define LS_DRAIN 64                 /* reads per drain: the FIFO holds 16 */
+#else
+#define LS_GONE() 0
+#endif
 
 #if LS_PADW != LS_TRANSPORT
 LS_FN unsigned long ls_hash(void);
@@ -147,9 +175,22 @@ LS_FN unsigned long ls_probe_age(void)
 #define LS_PROBE_SLOT(r) 0
 #define LS_AUX_OF(r) S.aux[(r) & 3]
 #endif
+#ifdef LS_PARTS_AT
+#define LS_PARTS
+#endif
 #ifdef LS_PARTS
 #define LS_CAPS (LS_CAP_PARTS | LS_CAP_R2 | LS_PROBE_CAP)
+#ifdef LS_PARTS_AT
+static const unsigned long ls_part_at[3];
+LS_FN unsigned long ls_part(int p)
+{
+    unsigned long at = ls_part_at[p - 1];
+
+    return at ? *(volatile unsigned long *)at : 0;
+}
+#else
 LS_FN unsigned long ls_part(int p);
+#endif
 /* The check at run & 3 == 0 is part (run >> 2) & 3: 0 ls_hash(), 1 fields per frame, 2 a field count, 3 the CD status. */
 LS_FN unsigned long ls_check(void)
 {
@@ -301,16 +342,21 @@ LS_FN void __attribute__((noinline, noreturn)) ls_sysres(void)
     LS_HALT();
 }
 
+#endif
+
 static unsigned char ls_lv;
 /* From a vblank, A+B+C+Start held or not: held two fields in a row in a session leaves at once (no sync). */
+#ifdef LS_WAIT_LEAVE
+LS_FN void __attribute__((noinline)) ls_leave_watch(int held)
+#else
 LS_FN void ls_leave_watch(int held)
+#endif
 {
     if (!held || !S.seats)
         ls_lv = 0;
     else if (++ls_lv >= 2)
         ls_sysres();
 }
-#endif
 
 LS_FN unsigned char __attribute__((noinline)) ls_chk(unsigned char a, unsigned char b)
 {
@@ -460,18 +506,37 @@ out:
 }
 
 /* LSR. An overrun lost bytes after those the FIFO holds: they go too, and the parser resyncs after the gap. */
+#ifdef LS_LSR_GONE
+LS_FN void ls_drain(void)
+{
+    unsigned char n = LS_DRAIN;
+
+    while ((ls_rd(LS_LSR) & 1) && n--)
+        (void)ls_rd(LS_RBR);
+}
+#else                               /* a macro: the hooks without LS_LSR_GONE keep their bytes */
+#define ls_drain() while (ls_rd(LS_LSR) & 1) (void)ls_rd(LS_RBR)
+#endif
+
 LS_FN unsigned char __attribute__((noinline)) ls_lsr(void)
 {
     unsigned char s = ls_rd(LS_LSR);
 
+#ifdef LS_LSR_GONE
+    if (s == 0xFF) {
+        if (!LS_GONE())
+            S.gone++;
+        return 0;
+    }
+    S.gone = 0;
+#endif
     if (s & 2) {
         S.aux[LS_RX_BAD]++;
 #if LS_PADW == LS_TRANSPORT
         S.ovr++;
 #endif
         S.st = LS_IDLE;
-        while (ls_rd(LS_LSR) & 1)
-            (void)ls_rd(LS_RBR);
+        ls_drain();
         s &= ~1;
     }
     return s;
@@ -586,6 +651,7 @@ LS_FN void ls_send(ls_pad pad, unsigned char info)
     unsigned long sr = ls_mask_irq();
 #endif
 
+    LS_SENDING(1);
     for (i = 20000; i && !(ls_lsr() & 0x20); i--)
         ;
     ls_wr(S.v3 ? LS_UPSYNC3 : S.v2 ? LS_UPSYNC : LS_SYNC);
@@ -605,6 +671,7 @@ LS_FN void ls_send(ls_pad pad, unsigned char info)
         S.lo = LS_NONE;
     }
     ls_wr(c);
+    LS_SENDING(0);
 #ifdef LS_TX_MASKED
     ls_unmask_irq(sr);
 #endif
@@ -705,7 +772,7 @@ LS_FN void ls_offer(void)
         S.upk = 0;
 }
 
-#ifdef LS_FREEZE
+#if defined(LS_FREEZE) || defined(LS_STUCK)
 #define LS_WAITED (*(volatile unsigned char *)&S.waited)     /* an interrupt reads it */
 #define LS_WAIT_IN() (LS_WAITED = 2)
 #define LS_WAIT_OUT() (LS_WAITED = 1)
@@ -727,6 +794,70 @@ LS_FN void ls_hold(int (*done)(void))
 #else
 #define LS_WAIT_IN() (S.waited = 1)
 #define LS_WAIT_OUT()
+#endif
+
+#ifdef LS_WAIT_LEAVE
+#ifndef LS_HOST
+#define LS_SMPC ((volatile unsigned char *)0x20100001)
+#define LS_VBLANK() (*(volatile unsigned short *)0x25F80004 & 8)
+#define LS_IST (*(volatile unsigned long *)0x25FE00A4)
+#endif
+#define LS_IST_SMPC 0x80UL
+#ifndef LS_WAIT_DONE_ATTR
+#define LS_WAIT_DONE_ATTR LS_WAIT_LEAVE
+#endif
+static struct { unsigned long theirs; int n, vb; } ls_wl;       /* n: this wait's vblanks */
+
+/* Each pass of a masked wait: vblanks are polled, and from the 60th every 4th asks for the pads (SMPC User's Manual:
+   INTBACK from 300 us after V-BLANK-IN), the next one takes the answer. A running command holds the count. */
+LS_WAIT_LEAVE static void __attribute__((noinline)) ls_wait_leave(void)
+{
+    volatile unsigned char *p = LS_SMPC;                /* every other byte: IREG0 +0, OREG0 +0x20, SR +0x60, SF +0x62 */
+    int vb = LS_VBLANK(), i;
+
+    __asm__("" : "+r"(p));                              /* one address, not five */
+    if (vb == ls_wl.vb)
+        return;
+    ls_wl.vb = vb;
+    if (!vb || p[0x62] & 1 || ++ls_wl.n < 60)
+        return;
+    if (ls_wl.n == 60)
+        ls_wl.theirs = LS_IST & LS_IST_SMPC;            /* the game's own answer is still to be taken */
+    i = ls_wl.n & 3;
+    if (i == 1) {
+        for (p += 0x20, i = 6; p += 2, --i && *p == 0xFF; )     /* a multitap's empty sockets */
+            ;
+        ls_leave_watch(*p < 0x20 && !(p[2] & 0x0F));    /* a pad; no pad: port 2's status, 0xF0 up, is here */
+    } else if (!i) {
+        if (p[0x60] & 0x20)
+            *p = 0x40;                                  /* more data waits: drop it */
+        for (i = 3000; i; i--)
+            __asm__ __volatile__("");
+        p[0x62] = 1;
+        *p = 0;
+        p[2] = 0x0A;
+        p[4] = 0xF0;
+        p[0x1E] = 0x10;
+    }
+}
+
+/* The wait is over: our last answer is let in and its interrupt taken back, unless the game had one of its own due. */
+LS_WAIT_DONE_ATTR static void __attribute__((noinline)) ls_wait_done(void)
+{
+    if (ls_wl.n >= 60) {
+        while (LS_SMPC[0x62] & 1)
+            ;
+        if (!ls_wl.theirs)
+            LS_IST = ~LS_IST_SMPC;
+    }
+    ls_wl.n = 0;
+}
+#undef LS_WAIT_OUT
+#ifdef LS_STUCK
+#define LS_WAIT_OUT() (ls_wait_done(), LS_WAITED = 1)
+#else
+#define LS_WAIT_OUT() ls_wait_done()
+#endif
 #endif
 
 /* Until this run's bundle is in, or the call is gone: S.seats 0 (play on as the stock disc), or with LS_DROP_RESETS
@@ -752,6 +883,9 @@ LS_FN void ls_wait(void)
 #ifdef LS_WAIT_SPIN
         LS_WAIT_SPIN();
 #endif
+#ifdef LS_WAIT_LEAVE
+        ls_wait_leave();
+#endif
         ls_rx();
         if (S.rx_next > S.run) {
             LS_WAIT_OUT();
@@ -760,7 +894,7 @@ LS_FN void ls_wait(void)
             return;
         }
 #ifdef LS_DROP_RESETS
-        if (ls_rd(LS_MSR) & 0x80) {
+        if (!LS_GONE() && (ls_rd(LS_MSR) & 0x80)) {
             low = 0;
         } else if (++low == 2) {            /* low on two reads in a row: a one-read glitch is not a lost call */
             ls_sysres();
@@ -769,7 +903,7 @@ LS_FN void ls_wait(void)
             return;
         }
 #else
-        if (!(ls_rd(LS_MSR) & 0x80)) {
+        if (LS_GONE() || !(ls_rd(LS_MSR) & 0x80)) {
             S.seats = 0;
             LS_WAIT_OUT();
             return;
@@ -796,11 +930,97 @@ LS_FN void ls_next(void)
         ls_wait();
 }
 
+#ifdef LS_MOVIE
+static struct {
+    unsigned long run, at;          /* the run a STALL last went for, plus 1, and when */
+} ls_asked;
+/* A movie's pad poll, its run's pad offered: is the bundle in (never a wait)? If not it says so, at once and every half
+   second: only a STALL makes the helper send a lost bundle again. After one, the packet ls_wait ends with, once it is
+   in. NOW: real video fields, counted while the movie holds its run too. */
+LS_FN int ls_ask(unsigned long now)
+{
+    unsigned long r = S.run + 1;
+
+    if (ls_have()) {
+        if (ls_asked.run == r && S.v2)
+            ls_send(S.up_pad, LS_CAPS);
+        return 1;
+    }
+    if (ls_asked.run != r || now - ls_asked.at >= 30) {
+        ls_asked.run = r;
+        ls_asked.at = now;
+        ls_send_up(LS_STALL | LS_CAPS);
+    }
+    return 0;
+}
+#endif
+
 /* Lockstep starts: bytes from before it are dropped. */
+#ifdef LS_STUCK
+#ifndef LS_STUCK_ATTR
+#define LS_STUCK_ATTR
+#endif
+#ifndef LS_STUCK_FN
+#define LS_STUCK_FN
+#endif
+#define LS_STUCK_END 54
+static struct {                     /* words: SH-2 code for them is the shortest */
+    unsigned long run;
+    int due, n;                     /* fields to the next report; reports made */
+    unsigned int at, w, sum, *next; /* the line's next byte; the value going out, its next digit on top; the check */
+    int k;                          /* digits left in w */
+    unsigned int v[5];
+} ls_sk LS_STUCK_ATTR;
+
+/* From a real vblank, each field after about 1 s without a step: S.run has not moved for 15 s outside a wait, so say
+   where the main loop is, six times 10 s apart, then once a minute. Returns the 4 values to fill in when a report starts
+   (the pc, sr and pr the vblank interrupted, 0 if the hook cannot tell, and a word of its own), else 0. The line is
+   igrdiag.h's, "IGR4 run pc sr pr word", a byte a field; it stops where it is once the main loop runs. */
+LS_FN LS_STUCK_FN unsigned int *__attribute__((noinline)) ls_stuck(void)
+{
+    unsigned int c, i = ls_sk.at, w = ls_sk.w;
+
+    if (ls_sk.run != S.run || !S.seats || LS_WAITED == 2 || *(volatile unsigned char *)&S.sending) {
+        ls_sk.run = S.run;
+        ls_sk.n = 0;
+        ls_sk.due = 900;
+        ls_sk.at = LS_STUCK_END;
+    } else if (i < LS_STUCK_END) {
+        if (!(ls_rd(LS_LSR) & 0x20))
+            return 0;
+        if (i < 4) {
+            c = w >> 24;
+            w <<= 8;
+        } else if (i >= 52) {
+            c = 169 - 3 * i;                /* CR, LF */
+        } else if (--ls_sk.k >= 0) {
+            c = w >> 28;
+            w <<= 4;
+            c += c < 10 ? '0' : 'A' - 10;
+        } else {
+            ls_sk.k = 8;
+            c = ' ';
+            w = i == 49 ? ls_sk.sum << 24 : *ls_sk.next++;
+        }
+        ls_sk.w = w;
+        ls_sk.sum += c;
+        ls_sk.at++;
+        ls_wr((unsigned char)c);
+    } else if (!--ls_sk.due) {
+        ls_sk.due = ++ls_sk.n < 6 ? 600 : 3600;
+        ls_sk.at = ls_sk.sum = ls_sk.k = 0;
+        ls_sk.w = 0x49475234;               /* "IGR4" */
+        ls_sk.next = ls_sk.v;
+        ls_sk.v[0] = (unsigned int)S.run;
+        return ls_sk.v + 1;
+    }
+    return 0;
+}
+#endif
+
 LS_FN void ls_arm(void)
 {
-    while (ls_rd(LS_LSR) & 1)
-        (void)ls_rd(LS_RBR);
+    ls_drain();
     S.up_run = ~0UL;
     S.lo = LS_NONE;
     S.armed = 1;

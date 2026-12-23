@@ -1,0 +1,54 @@
+A rig option, never on a disc: one console's every CD seek takes longer, so its loads, movies and music end later than
+the other console's (rig/twocon.py --cd-delay SEAT:MS[:RND[:SEED]], rig/lsharness.py --cd-delay MS[:RND[:SEED]]).
+Off (never called, or 0 ms) the core runs as without this patch: work RAM hashed every 60 fields for 3,000 fields was
+the same on both cores (beetle_saturn_autortc off, else the PC's time goes into RAM and no two runs match).
+
+Build (the kit's core):
+  git clone -c core.autocrlf=false https://github.com/libretro/beetle-saturn-libretro && cd beetle-saturn-libretro
+  git checkout eaf2679
+  git apply .../patches/burning-rangers/probe/beetle-watch.patch
+  git apply .../rig/cd-delay.patch
+  find . -name '*.o' -delete && make -j4       (Linux, gcc: the python:3.11 image will do)
+  cp mednafen_saturn_libretro.so $RIG/core-source/mednafen_saturn_libretro.dylib      (the name the kit loads)
+
+diff --git a/link.T b/link.T
+index df036ff..982ff04 100644
+--- a/link.T
++++ b/link.T
+@@ -1,4 +1,4 @@
+ {
+-   global: retro_*; watch_*;
++   global: retro_*; watch_*; cd_delay_set; cd_seeks;
+    local: *;
+ };
+diff --git a/mednafen/ss/cdb.c b/mednafen/ss/cdb.c
+index 029fadc..4761555 100644
+--- a/mednafen/ss/cdb.c
++++ b/mednafen/ss/cdb.c
+@@ -392,6 +392,18 @@ static uint8_t RetryCount;
+ 
+ static bool ResultsRead;
+ 
++/* rig: this console's own extra time per seek, ms: a fixed part and a pseudo-random part up to rnd */
++static uint32_t cd_x_ms, cd_x_rnd, cd_x_seed = 1, cd_x_seeks;
++__attribute__((visibility("default"))) void cd_delay_set(uint32_t ms, uint32_t rnd, uint32_t seed) { cd_x_ms = ms; cd_x_rnd = rnd; cd_x_seed = seed | 1; }
++__attribute__((visibility("default"))) uint32_t cd_seeks(void) { return cd_x_seeks; }
++static int32_t cd_extra_ticks(void)
++{
++ uint32_t ms = cd_x_ms;
++ cd_x_seeks++;
++ cd_x_seed = cd_x_seed * 1103515245u + 12345u;
++ if (cd_x_rnd) ms += (cd_x_seed >> 16) % cd_x_rnd;
++ return (int32_t)(ms * ((44100 * 256) / 1000));
++}
+ static int32_t SeekIndexPhase;
+ static uint32_t CurSector;
+ static int32_t DrivePhase;
+@@ -2119,6 +2131,7 @@ static void Drive_Run(int64_t clocks)
+ 
+ 	 CurPosInfo.status = STATUS_SEEK;
+ 	 DrivePhase = DRIVEPHASE_SEEK;
++	 seek_time += cd_extra_ticks();
+ 	 DriveCounter += (int64_t)seek_time << 32;
+ 	 CurSector = CurPosInfo.fad;
+ 	 SubQBuf_Safe_Valid = false;

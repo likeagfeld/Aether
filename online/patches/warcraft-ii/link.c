@@ -12,6 +12,7 @@ static volatile u8 t_leave;        /* our player leaves: every packet says LEAD 
 #define LS_LEAVE_OF(pad) t_leave
 #define LS_READ2
 #define LS_VBL_NO_MAC               /* test_wc2: nothing here touches MACH/MACL */
+#define LS_NO_STUCK                 /* the freeze report: no vblank call yet (common/lsnet.h) */
 #include "lsnet.h"
 #include "ls_vbl.h"
 #include "run.h"

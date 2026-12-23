@@ -2628,6 +2628,13 @@ reset more than once a frame (0x060376CC, 0x0603776C), so the end tried, not the
 Screens: the vs route on h4 and on the same build with the cap at 0x060CFDE8, a shot every 10 runs: 357 of 357 equal
 (and 365 of 365 in the first pass).
 
+**2026-12-22: the margins above are too good.** The scripted walk in Mission 1 round 00 (no pokes, no held steps, seat 0) on
+a test build with the cap at 0x060CFA80 wanted 725 entries at run 1581: 15 refused there, 40 over runs 1578-1611 (7 runs;
+counted at the thunks' skip labels). A refused entry does not move the pool, so the "highest end tried" stops at the cap
+and hides the rest: count refusals. This cap, 0x060CFBE8, holds exactly 725 (the last at 0x060CFBE0): nothing to spare.
+v0.5's test build on the same script (the players part from the other run at run 784): 0 refused in three runs (6,397
+counted runs, both seats), highest 0x060CF868. So 0x060CFA80 drops polygons; this cap has not been seen to.
+
 Seat pairs on the release layout: Mission 1 to its end and Versus (pv0/pv1, 3,700 runs) 0 of 3,535 runs differ;
 Mission 1's console with P2 (k1g/k2g) 0 of 1,649.
 
@@ -2690,3 +2697,92 @@ never in the published feed) stay listed as retired, with 4-byte pads.
 v0.7 is the same hook and match id with switchboard.bin 7eef3852 (cdwait.h: the CD answer read after a settle): Track 01
 b23602cf6e5a00b31e301a4ad7f35bb4. v0.6 went back to the menu at every start on two real Saturns; why is open. v0.8 is v0.7
 with cdfail.h's lines in switchboard.bin b5176c47: Track 01 1860502d3b2ef8f141d0f928ae9f06aa.
+
+## The leave while no pad step runs (2026-12-22)
+
+A+B+C+Start was read in hook_parse only, the pad step's parser call. That step needs the main loop: measured on the rig
+with the hook as it was, a planted main-loop hang gave one step per ~40 fields and then none (GBR+3 wrapped), and a long
+ls_wait gives none at all (LS_WAIT_SPIN keeps the frame counter at 0). The combo held for 1,300 and 900 fields did
+nothing (runs red1, red2).
+
+hook_vbl now sits on VBlank-In's first call (0x06006562, literal 0x0600657C: the RNG step a session does without), which
+runs every field before any of the game's gates. After 60 fields without a pad step in ls_wait, or 720 anywhere (12 s;
+the longest load on the rig is 9.6 s, on two Saturns 8.1 s), it asks the SMPC for the pads every 4th field with the
+game's own routine (0x06007164) and reads Start+A+B+C itself, once an answer. Never in play: 0 asks in 1,300 runs with
+their loads.
+
+What keeps it off a command of the game's own: SF set, or a clock read wanted or under way (0x060560E0/E4), and it
+does nothing; every other SMPC user is main-loop code that finishes in microseconds, and a main loop that has not
+stepped for 12 s (or is in ls_wait) is not in one unless it hangs there, with SF set. INTBACK's timing (300 us after
+V-BLANK-IN; SMPC User's Manual §2.3, §3) is kept by a delay loop. The rig logs every SF, COMREG and IREG0 write: 0 over
+a command in progress in every run. Beetle does not show what a real SMPC does with one: not tested on hardware.
+
+Not covered: a hang with interrupts masked or in the BIOS's exception loop (no vblank runs), and one inside a movie
+(MOV.BIN has its own vblank handlers, 0x060785AC / 0x06078660).
+
+Room: G's camera images are their own array in the home's bss, the rest of G and three small functions (.hcode, copied
+at boot) sit above the pool cap, in what .hbss leaves. The cap is unchanged. Release home 624 -> 544 B free.
+
+### A modem that reads 0xFF (LS_LSR_GONE)
+
+ls_lsr and ls_arm emptied the FIFO with no bound: a UART whose every register reads 0xFF (nothing answers on the
+cartridge bus) held the main loop there for good. Measured with this release hook on a rig with a 16550: every step
+stops at once, no STALL goes up, the combo does nothing. Now a drain ends after 64 reads, an LSR of 0xFF is no data, and
+120 of them in a row are a lost call: the game goes on offline, as after a dropped carrier (rig, from run 1300 on, with the
+first bound, 8). A read in a wait is about 4 us, so 8 was a 30 us glitch (Rudger); 120 is under half a millisecond.
+Opt-in in lsnet.h; the other games' release hooks keep their bytes (all 21 built both ways). Home 544 -> 520 B free.
+
+### The freeze report (LS_STUCK)
+
+On by default in common/lsnet.h; LS_NO_STUCK opts a hook out (every one, for now). Here, with STUCK=1, hook_vbl calls
+ls_stuck once no pad step has run for 1 s: S.run not moved for 15 s more in a session, not in ls_wait and not in
+ls_send, sends "IGR4 run pc sr pr word cc" (igrdiag.h's line, 54 bytes, one a field when the FIFO is empty), six times
+10 s apart, then once a minute, and stops where it is once a step runs. PC, SR and PR are what the vblank interrupted:
+longs 30, 31 and 20 from r15 at the handler's first call. The word: the scene, the slave's map job done (0x0603494F), the
+slave's queue bytes (GBR+0x3C/3D). It only reports. The line is out
+17.6 s after the last step (rig: the 1 s, a last parser call at ~40 fields, 15 s, 54 bytes): the longest load is 9.6 s on
+the rig, 8.1 s on two Saturns.
+The helper logs a report only in a session, from its own Saturn; its bytes are no sign of life, so the silence log goes
+on, and says whether it saw a report and what the last packet was.
+
+Silent by design: a wait (its STALLs say so), interrupts masked, the BIOS exception loop, a movie, a UART that is gone, a
+hang in which the pad parser still runs more often than once a second (it restarts the count).
+
+Cost in play: none in the vblank. hook_vbl_entry is the same ten instructions with the report compiled out (LS_NO_STUCK,
+built and compared), and it returns before ls_stuck. Outside the vblank: a byte stored before and after each packet and
+wait. Measured on Beetle (--cache full, the master's own cycle count from the call to its return; Mission 1, one run a
+row, the same script; no Saturn has measured it):
+
+| VBlank-In's call | mean cycles a field in play (max) | fields for runs 1000-1798 |
+|---|---|---|
+| the hook before the leave (36f0979e) | not timed | 2,797 |
+| the leave as first written, no report | 72 (167) | 2,795 |
+| the report called every field (dropped) | 287 (600) | 2,805 |
+| this hook | 35 (64) | 2,796 |
+
+The dropped one's 8-10 fields more were measured once and are more than its cycles explain: cause unconfirmed. Stopped
+(no step runs): 161 cycles a field, and 0.44 ms every 4th field from 12 s on, 11,438 of its 11,686 cycles the leave's own
+wait for the pads.
+
+Room: **the report is off in this game's release** (LS_NO_STUCK, 2026-12-22): release home 492 B free without it, 100 B
+with it, under the user's 400 B floor, and the room is not to come from the pool (a cap of 0x060CFA80 gave 404 B free
+and drops map polygons: The pool cap, 2026-12-22). It comes back only in a home that is neither. `make STUCK=1
+B=build-stuck` builds the release with it, for a rig with a 16550; HARNESS=1 has no room for it.
+
+### The rig's build draws what the release draws (2026-12-22)
+
+HARNESS builds had a pool cap of their own, 0x060CF8A8 (690 entries), to make room for ls_stuck and the rig's mailbox under
+0x060D0000. At 690 the walk of The pool cap, which wants 725, loses polygons the release draws. Now every build has the
+one cap and the one .hbss, and the rig's mailbox is 0x06001400-0x0600157F (hook.ld .mbox, rig/lsharness.py's mb), as in
+the release layout's pair above. test_the_rigs_build_has_the_releases_pool_cap pins the three places.
+The thunks' HARNESS probe counts the entries each fill of the pool wanted, refused ones too, at MB+0x174, and the most any
+fill wanted at MB+0x178 (it was the highest address, which stops at the cap). Over 725 is a refusal. rig/lsharness.py
+prints both for every run (pool_line): the most wanted, and the entries refused.
+
+### A lost bundle in a movie
+
+hook_movie asks through ls_ask: a movie's run whose bundle has not come sends STALL at once and every half second, so the
+helper sends a lost one again (it did not before; the movie then stood at that run). Its clock is the byte G.mfield: the
+wrap asks once more. The home keeps 412 B free (floor 400). One console and the bot, each seat (rig/lsharness.py, the
+vs route: Mission 1, the results, the opening movie skipped by seat 1, MODE SELECT, the Versus arena): 3,700 runs, 0 of
+3,583 compared runs differ between the seats. Not run: a bundle lost in one of its movies, two consoles, a Saturn.

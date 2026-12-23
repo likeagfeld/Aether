@@ -45,6 +45,7 @@
 #define LS_MB      0x26003E00       /* rig/lsharness.py's mailbox, past the hook in the IP tail */
 #define LS_PADLOG
 #endif
+#define LS_NO_STUCK                 /* the freeze report: no vblank call yet (common/lsnet.h) */
 #include "lsnet.h"
 
 struct per {                        /* SGL PerDigital */

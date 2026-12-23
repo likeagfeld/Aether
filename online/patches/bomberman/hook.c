@@ -50,12 +50,15 @@ extern volatile unsigned long bomb_seed;     /* hook.ld: START's seed, left by t
 #define LS_DROP_RESETS              /* the call lost in a wait: SMPC SYSRES, not a game nobody else plays */
 #define LS_FREEZE                   /* hook_getper counts no tick while hook_step holds (ls_hold) */
 #define LS_PARTS                    /* the RNG alone cannot see a console out of step: the clocks are parts 1-2 */
+#define LS_MOVIE                    /* ls_ask: a movie's held run asks for its bundle */
+#define LS_LSR_GONE 120             /* a UART that reads 0xFF this often in a row: the call is lost */
 #define LS_PROBE (*(volatile unsigned char *)0x260C122C)    /* Which Mode?'s cursor (rig/lagbench.py); PROBE=1 only */
 #ifdef HARNESS
 volatile unsigned char mb[0xD0] __attribute__((aligned(4)));    /* harness.py's mailbox: it finds _mb in hook.sym */
 #define LS_MB    ((unsigned long)mb | 0x20000000)
 #define LS_QN    8                  /* harness.py's feed holds 8 too */
 #endif
+#define LS_NO_STUCK                 /* the freeze report: no vblank call yet (common/lsnet.h) */
 #include "lsnet.h"
 
 /* .text2 is hook_boot's: BOMBIP.BIN's tail (hook.ld), run once before the image is in RAM. */
@@ -71,6 +74,8 @@ static struct {
     unsigned short absent;          /* seats whose tap port is empty for the session */
     unsigned short skipw;           /* every seat's buttons since the movie began: the player's skip test reads it */
     unsigned char movie;            /* in the movie player: a field steps only once its bundle is in, never waits */
+    unsigned char asking;           /* a movie's run is held: its STALL went, its bundle is not in yet */
+    unsigned char field;            /* every vblank, held ones too: ls_ask's clock (its wrap asks once more) */
     unsigned long vbin_off;
     per_rec recs[12];
     unsigned char ports[4];
@@ -323,30 +328,45 @@ void (*const bomb_lib[32])(void) = {
     bomb_lib_local, bomb_lib_local, bomb_lib_local, bomb_lib_local,
 };
 
+/* This run's pad, taken once: a wait or a movie's ask may have sent it before the step. Later presses are the next's. */
+static void run_pad(void)
+{
+    if (S.up_run != S.run) {
+        S.local = G.ready ? LS_PAD_SYNC : G.local;
+        G.local = G.now;
+    }
+}
+
 /* Called in place of SBL's per-get from the game's vblank-out pad read (0x06007454). */
 int hook_getper(per_rec **r, unsigned char **p)
 {
     int ret = SBL_GETPER(r, p);
-    unsigned char b;
+    unsigned char b, held;
 
     if (!started)
         start();
     if (!S.seats)
         return ret;
     ls_rx();
-    if (ls_waiting() || !tick_wanted() || (G.movie && !ls_have())) {
-        S.aux[LS_DROPS]++;
-        TICKS--;                            /* counted when we return */
-    }
-    VBIN = TICKS + G.vbin_off;
+    G.field++;
     b = *r && (*r)[0].size ? (unsigned char)~((*r)[0].data >> 8) : 0;     /* no read this field: the game */
     G.now = (b & 0xF0) == 0xF0 ? b & 0x3F : b;                           /* still gets every pad */
     G.local |= G.now;
     if ((G.local & 0xF0) == 0xF0)
         G.local &= 0x3F;
+    held = G.movie && !ls_waiting() && (G.asking || !ls_have());
+    if (held) {
+        run_pad();
+        G.asking = held = !ls_ask(G.field);
+    }
+    if (ls_waiting() || !tick_wanted() || held) {
+        S.aux[LS_DROPS]++;
+        TICKS--;                            /* counted when we return */
+    }
+    VBIN = TICKS + G.vbin_off;
     if (!ls_have() && !G.movie) {           /* before this field is counted: a stall costs no game time */
         unsigned long sr = ls_mask_irq();
-        S.local = G.ready ? LS_PAD_SYNC : G.local;     /* this run's pad with this field's read, as its step has it */
+        run_pad();                          /* with this field's read, as its step has it */
         ls_wait();                          /* only masked: the game, interrupt work included, is frozen */
         ls_unmask_irq(sr);
     }
@@ -369,10 +389,9 @@ void hook_step(void)
     if (!S.seats)
         return;
     sr = ls_mask_irq();
-    S.local = G.ready ? LS_PAD_SYNC : G.local;
+    run_pad();
     ls_poll();
     ls_offer();                             /* the helper plays a run we skip with the pad of the run before it */
-    G.local = G.now;
     if (!ls_have())
         ls_wait();                          /* a lost call resets the console there (LS_DROP_RESETS) */
     ls_unmask_irq(sr);
@@ -436,6 +455,7 @@ __asm__(".text\n"
 void __attribute__((noinline)) hook_movie(long file, long mask)
 {
     G.skipw = 0;
+    G.asking = 0;
     G.movie = 1;
     movie_body(file, mask, &G.skipw);
     G.movie = 0;

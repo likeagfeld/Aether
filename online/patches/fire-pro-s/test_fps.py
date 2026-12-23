@@ -143,9 +143,17 @@ SOURCE_RULES = {
                             body(s, "int hook_getper(unsigned char **recs, unsigned char **ports)"),
     "fake_out": lambda s: "*recs = G.recs;\n    *ports = G.ports;" in
                           body(s, "int hook_getper(unsigned char **recs, unsigned char **ports)"),
-    "step_waits_masked": lambda s: "sr = ls_mask_irq();\n    ls_next();\n    ls_unmask_irq(sr);" in
+    "step_waits_masked": lambda s: "sr = ls_mask_irq();\n    ls_next();\n    LS_SNAP();\n    ls_unmask_irq(sr);" in
                                    body(s, "int hook_getper(unsigned char **recs, unsigned char **ports)"),
     "restart_off": lambda s: "W16(ABCS_TST) = 0x0018;" in body(s, "static void arm(void)"),
+    "disp_on_clears_first": lambda s: "    *(volatile unsigned char *)FRAME_DUE = 0;\n"
+                                      "    *(volatile unsigned char *)DISP_ON = 1;\n    BACK_COL(at, colour);" in
+                                      body(s, "void hook_disp_on(unsigned long at, unsigned long colour)"),
+    "parts_apart": lambda s: "#define LS_PARTS_AT " in s and
+                             "return ls_fold(L(RAND));" in body(s, "static unsigned long ls_hash(void)") and
+                             "ls_part_at[3] = { FRAMES, (unsigned long)&G.due, (unsigned long)&G.due_vbl };" in s,
+    "disp_on_hooked": lambda s: all(w in body(s, "static void arm(void)") for w in
+                                    ("L(BACK_LIT) = (unsigned long)hook_disp_on;", "W16(DISP_ON_ST) = 0x0009;")),
     "bup_online": lambda s: "if (S.seats) {\n        L(BUP_DEVICE) = BUP_NONE;\n        return;\n    }" in
                             body(s, "void hook_bup_boot(void)"),
     "seeded": lambda s: all(w in body(s, "static void arm(void)") for w in

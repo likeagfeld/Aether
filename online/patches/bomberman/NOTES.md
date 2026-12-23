@@ -11,6 +11,7 @@ has a modified XBAND/XBAND.BIN; its 0KRNL.BIN is the same file.
 /usr/bin/python3 -I ../../tools/mkdisc.py OUT/BM8.cue SB --dial '#199#' --wait '#099#' --mailbox 06005FFC \
     --save BOMBERSO_01:06002EB0:C --own-boot --keep-retail --loader ../../sb/build/loader.bin   # (mkonline.py SBBOMB)
 BOMB_CUE=SRC.cue /usr/bin/python3 -m unittest test_mkbomb   # rule 1: the layout, the sites, the home (prove_fail.py)
+/usr/bin/python3 -m unittest test_host                      # hook.c on the host: a movie's lost bundle, the run's pad
 HARNESS=1 ./build.sh && BOMB_CUE=SRC.cue /usr/bin/python3 -m unittest test_hook          # the hook in Beetle, no switchboard
 ```
 
@@ -52,8 +53,8 @@ library is never loaded:
   except 0x78 through 0x06059750's else branch (0x06058D96), which with no modem returns 0 (with a NetLink the
   library's 0x78 waits on 0x06003085, which its init sets: the disc before this one could hang there). So the modem
   is never power-cycled and the UART never re-initialised, in a session or not, and no old network code runs.
-- The home (RAM): HOOK.BIN (.text, .data: 0x11A4 bytes) and its state (.bss: S, G, 0x1E0 bytes) at
-  0x06003800-0x06004B84, the switchboard's START seed at 0x06005FFC and the session seed before it (mkdisc --mailbox
+- The home (RAM): HOOK.BIN (.text, .data: 0x12A0 bytes) and its state (.bss: S, G, 0x1E8 bytes) at
+  0x06003800-0x06004C88, the switchboard's START seed at 0x06005FFC and the session seed before it (mkdisc --mailbox
   06005FFC). On the retail disc this is Hudson's library (0x06002F00-0x06005192), which the game calls every field:
   none of the game's own data goes there, and nothing loads the library now, so it is the one stretch of work RAM the
   game is known never to write. Measured first (bomb2/ledger.py, vanilla, one console, a word used if nonzero at the
@@ -197,6 +198,32 @@ frames 1116 and 4772 in round 1; RAM dumps of both, held at the same run, locali
   mid-round is only a new byte in the bundle and the game keeps reading it. A port unplugged at the start stays so
   (the hook latches 0xFE at run 0 only; 0xFE later in a plugged port would read as every button but B), so the
   helper never puts 0xFE in mid-game: a player put out leaves an idle pad there (a bomber that stands still).
+
+### The movies: a lost bundle, and what the rig ran (2026-12-22)
+
+One boot movie (about 6,200 fields, vanilla 2.0-2.2 fields a run), then the title at 1.0; the story, the ending and the
+title's attract use the same player. The session starts at the first pad read, about 300 fields before the movie, so the
+helper's no-show counts to there. The attract stays off in a session.
+
+A movie's run whose bundle had not come was held but never asked for, so a lost bundle held it for the rest of the
+movie: nobody could skip it. hook_getper now asks (lsnet.h ls_ask, clock G.field: every vblank, held ones too), at once
+and every half second. The run's pad is taken once (run_pad), with its first packet: a hold lasts many fields, and a
+press made after the STALL goes up with the next run. LS_LSR_GONE 120: a UART that reads 0xFF is a lost call.
+Not covered: a console whose own call drops in a movie sees it to its end (A+B+C+Start leaves), then resets.
+
+Two Beetle consoles (the retail disc, the HARNESS hook put in RAM as harness.py does, the FIFO model, a 110 ms line, the
+delay fixed at 7), emulator only:
+
+| Run | Movie left at run | Runs | Checks, desyncs |
+|---|---|---|---|
+| the first seat's Start at run 150; a bundle lost on each console (60, 90); one console's CD 150 ms slower | 165, both | 703 | 111, 0 |
+| the second seat's Start at run 100 (then the menus and the world map) | 115, both | 6,002 | 948, 0 |
+| nobody presses; a bundle lost on each (900, 500); the other console's CD 150-250 ms slower | 2,485, both | 3,505 | 564, 0 |
+| the second seat's Start at run 100, then a two-player normal game: the story movie, Stage 1-1, both playing, to a game over | 115, both; the story movie 1,950, both | 4,502 | 560, 0 |
+
+The partner gone in the movie, then A+B+C+Start: the console reset within 30 fields. The UART reading 0xFF at the title:
+reset within 20 fields. In the last run the screens, every 100 runs, are equal: 45 of 45.
+Not run: the ending movie, more than two consoles, a Saturn.
 
 ## Game facts (stock disc)
 

@@ -97,8 +97,37 @@ class Inputs(unittest.TestCase):
 
     def test_sites(self):
         self.assertEqual([x[:2] for x in mkfps.HOOK_LITS], [(0x06005844, 0x0602DB24), (0x06024EB8, 0x0601A9B8)])
+        self.assertEqual(mkfps.STOCK_1ST, ((0x06004558, ">H", 0x2228), (0x060043C4, ">H", 0x22B0),
+                                           (0x06004420, ">I", 0x06022880)))
         self.assertEqual(mkfps.PATCH_2ND, ((0x0608A642, 0x4910, 0x0008), (0x0608A506, 0x0530, 0x0510),
                                            (0x0608A6B0, 0x0530, 0x0510)))
+
+
+    def test_refuses_a_disc_arm_would_not_patch(self):
+        """What the hook's arm() compares before it writes: it would skip a site that differs without a word."""
+        good = bytearray(0x32000)
+        for lit, old, _ in mkfps.HOOK_LITS:
+            struct.pack_into(">I", good, lit - mkfps.GAME_BASE, old)
+        for at, fmt, old in ((0x06004558, ">H", 0x2228), (0x060043C4, ">H", 0x22B0), (0x06004420, ">I", 0x06022880)):
+            struct.pack_into(fmt, good, at - mkfps.GAME_BASE, old)
+        mkfps.check_first(good)
+        for at in (0x06005844, 0x06024EB8, 0x06004558, 0x060043C4, 0x06004420):
+            with self.subTest(at="%08X" % at):
+                bad = bytearray(good)
+                bad[at + 1 - mkfps.GAME_BASE] ^= 1
+                with self.assertRaises(mkfps.PatchError) as cm:
+                    mkfps.check_first(bad)
+                self.assertIn("%08X" % at, str(cm.exception))
+        with open(mkfps.__file__) as f:
+            self.assertIn("            check_first(b)\n", f.read().split("def patch_game(")[1])
+
+    def test_arm_compares_what_the_build_checked(self):
+        src = (HERE / "hook.c").read_text()
+        for name, (at, _, old) in zip(("ABCS_TST", "DISP_ON_ST", "BACK_LIT"), mkfps.STOCK_1ST):
+            self.assertRegex(src, r"#define %s +0x%08X\b" % (name, at))
+        for text in ("W16(ABCS_TST) == 0x2228", "W16(DISP_ON_ST) == 0x22B0", "L(BACK_LIT) == (unsigned long)BACK_COL"):
+            self.assertIn(text, src)
+        self.assertRegex(src, r"#define BACK_COL +.*0x06022880")
 
 
 @unittest.skipUnless(CUE and Path(CUE).is_file(), "FPS_CUE (the vanilla Redump image's cue) not set")
