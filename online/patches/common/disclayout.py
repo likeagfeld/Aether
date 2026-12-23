@@ -1,9 +1,9 @@
 """What the games' mk*.py share: read a retail Track 01, check and edit its files, lay it out as an online disc, write
 it beside the untouched audio tracks and check what was written. A mk*.py keeps its game's facts and edits.
 
-The layout: new sectors after the last retail file, a fresh postgap after them, every retail file at its own sectors.
-A new root holds our boot files (front.py) and the game's folder, which is the retail root in its own sectors; records
-of audio files past Track 01 move by as much as it grows."""
+The layout (cut, append what the game adds, lay_out): new sectors after the last retail file, a fresh postgap after
+them, every retail file at its own sectors. A new root holds our boot files (front.py) and the game's folder, which is
+the retail root in its own sectors; records of audio files past Track 01 move by as much as it grows."""
 
 import argparse
 import hashlib
@@ -36,7 +36,7 @@ def both(v):
     return struct.pack("<I", v) + struct.pack(">I", v)
 
 
-def parse_args(hook, name, plain):
+def parse_args(hook, name, plain, argv=None):
     """A patch step's command line; hook: its default hook.bin, name: the output's, plain: what --plain makes."""
     ap = argparse.ArgumentParser()
     ap.add_argument("cue")
@@ -45,7 +45,7 @@ def parse_args(hook, name, plain):
     ap.add_argument("--name", default=name)
     front.args(ap)
     ap.add_argument("--plain", action="store_true", help=plain)
-    return ap.parse_args()
+    return ap.parse_args(argv)
 
 
 def md5(data):
@@ -202,79 +202,76 @@ class Disc:
     def sectors(self):
         return len(self.t1.data) // SECTOR
 
-    def lay_out(self, blobs, game_dir, info_dir, ip_file, ip, game_id, title, stock_in_root=None,
-                game_dir_size=None, new_tables=False):
-        """The online-disc layout, in place. blobs: front.blobs; ip: the game's IP with the hook, as the file ip_file.
-        stock_in_root: the retail records are listed in the new root as well, "first" (after `0`) or "last" (after our
-        entries), and it takes as many sectors as the retail root and ours need. game_dir_size: the game folder's size
-        when it is not the retail root's. new_tables: the path tables go in new sectors, before the root, instead of
-        over the retail ones. Sets root, last, end, delta (the sectors Track 01 grows by) and moved."""
-        t1, date, old_end = self.t1, self.date, self.old_end
+    def cut(self, full="sectors after the last file are not empty", runout=0):
+        """Drops what follows the last retail file, which must be empty (full: the error if not), so that append()
+        puts new sectors there. runout: sectors at the very end that may hold data, the drive's run-out blocks."""
+        self.last = self.end = max(r[2] + sectors(r[3]) for d in self.tree() for r in records(self.t1, *d)
+                                   if r[2] < self.old_end)
+        if any(any(self.t1.user(n)) for n in range(self.last, self.old_end - runout)):
+            raise SystemExit(full)
+        self.t1.data = self.t1.data[:self.last * SECTOR]
+
+    def append(self, data):
+        """data in new sectors; the first one."""
+        lba, self.end = self.end, self.end + sectors(len(data))
+        self.t1.data += bytes((self.end - lba) * SECTOR)
+        write_at(self.t1, lba, data or bytes(1))
+        return lba
+
+    def set_extent(self, rec, lba, size):
+        """The place and size in a directory record, where it stands."""
+        sec = bytearray(self.t1.user(rec[5]))
+        sec[rec[6] + 2:rec[6] + 18] = both(lba) + both(size)
+        self.t1.write_user(rec[5], bytes(sec))
+
+    def close(self):
+        """The postgap after the last append(), the volume's new size, and the records of audio past Track 01 moved
+        (moved of them) by the sectors it grew (delta)."""
+        self.delta = self.end + POSTGAP - self.old_end
+        self.t1.data += bytes(POSTGAP * SECTOR)
+        write_at(self.t1, self.end, bytes(POSTGAP * USER))
+        past = [r for d in self.tree() for r in records(self.t1, *d) if not r[4] and r[2] >= self.old_end]
+        for r in past:
+            self.set_extent(r, r[2] + self.delta, r[3])
+        self.moved = len(past)
+        pvd = bytearray(self.t1.user(16))
+        pvd[80:88] = both(struct.unpack_from("<I", pvd, 80)[0] + self.delta)
+        self.t1.write_user(16, bytes(pvd))
+
+    def lay_out(self, blobs, game_dir, info_dir, ip_file, ip, game_id, title, order=None, extra=(), new_tables=False):
+        """The online-disc layout, in place, after cut(). blobs: front.blobs; ip: the game's IP with the hook, as the
+        file ip_file; extra: more files for the root, (name, data) each. The root is one sector: `0`, then our other
+        entries. order(ours, stock) names its entries instead, given ours (sorted, without `0`) and the retail files,
+        and it takes as many sectors as both need. new_tables: the path tables go in new sectors, before the root,
+        instead of over the retail ones."""
+        t1, date = self.t1, self.date
         stock_lba, stock_size = self.root
-        last = 0
-        for d in self.tree():
-            for r in records(t1, *d):
-                if r[2] < old_end:
-                    last = max(last, r[2] + sectors(r[3]))
-        if any(any(t1.user(n)) for n in range(last, old_end)):
-            raise SystemExit("Track 01 has data after its last file" if new_tables else
-                             "sectors after the last file are not empty")
-        nxt = last
-        content = {}
 
-        def alloc(nbytes):
-            nonlocal nxt
-            nxt += sectors(nbytes)
-            return nxt - sectors(nbytes)
+        def files(named):
+            return {n: dir_record(n, self.append(data), len(data), False, date) for n, data in named}
 
-        def put_files(names):
-            """The files' directory records, each file's data in the next free sectors."""
-            raws = {}
-            for n, data in names:
-                lba = alloc(len(data))
-                content[lba] = data
-                raws[n] = dir_record(n, lba, len(data), False, date)
-            return raws
-
-        root_size = USER if stock_in_root is None else -(-(stock_size + 8 * 48) // USER) * USER
-        tables = (alloc(USER), alloc(USER)) if new_tables else None
-        root_new, info_lba, front_lba = alloc(root_size), alloc(USER), alloc(USER)
+        size = -(-(stock_size + 8 * 48) // USER) * USER if order else USER
+        tables = (self.append(bytes(1)), self.append(bytes(1))) if new_tables else None
+        root = self.append(bytes(size)), size
+        info_lba, front_lba = self.append(bytes(1)), self.append(bytes(1))
         xbmap, info = boot_info(blobs, game_dir, info_dir, ip_file, game_id, title)
-        ours = put_files([("0", blobs["LOADER.BIN"]), ("FLD_KNL.BIN", blobs["FLD_KNL.BIN"]), (ip_file, bytes(ip)),
-                          ("XBMAP.BIN", xbmap)])
-        in_info = put_files([("GAMEINFO.BIN", info), ("XBLIBNET.BIN", blobs["XBLIBUS.BIN"])])
-        in_front = put_files([(n, blobs[n]) for n in ("DRAMDB.BIN", "XBAND.BIN", "XBAND.DAT")])
-        end = nxt
-        delta = end + POSTGAP - old_end
+        ours = files(list(extra) + [("0", blobs["LOADER.BIN"]), ("FLD_KNL.BIN", blobs["FLD_KNL.BIN"]), (ip_file, ip),
+                                    ("XBMAP.BIN", xbmap)])
+        in_info = files([("GAMEINFO.BIN", info), ("XBLIBNET.BIN", blobs["XBLIBUS.BIN"])])
+        in_front = files([(n, blobs[n]) for n in ("DRAMDB.BIN", "XBAND.BIN", "XBAND.DAT")])
+        self.close()
 
-        moved = 0
-        for lba, size in list(self.tree()):
-            for r in records(t1, lba, size):
-                if not r[4] and r[2] >= old_end:
-                    sec = bytearray(t1.user(r[5]))
-                    sec[r[6] + 2:r[6] + 10] = both(r[2] + delta)
-                    t1.write_user(r[5], bytes(sec))
-                    moved += 1
-        stock = [raw for r, raw in raw_records(t1, *self.root) if r[1] not in (".", "..")]
+        stock = {r[1]: raw for r, raw in raw_records(t1, *self.root) if r[1] not in (".", "..")}
+        for n, lba, nbytes in ((game_dir, stock_lba, stock_size), (info_dir, info_lba, USER), ("XBAND", front_lba, USER)):
+            ours[n] = dir_record(n, lba, nbytes, True, date)
+        names = sorted((n for n in ours if n != "0"), key=iso_key)
+        names = order(names, list(stock)) if order else ["0"] + names
+        for place, raws in ((root, [ours.get(n) or stock[n] for n in names]), ((info_lba, USER), in_info.values()),
+                            ((front_lba, USER), in_front.values()), (self.root, stock.values())):
+            write_at(t1, place[0], pack_dir(*place, *root, list(raws), date))
 
-        game_size = game_dir_size or stock_size
-        ours.update({n: dir_record(n, lba, size, True, date) for n, lba, size in (
-            (game_dir, stock_lba, game_size), (info_dir, info_lba, USER), ("XBAND", front_lba, USER))})
-        rest = [ours[n] for n in sorted((n for n in ours if n != "0"), key=iso_key)]
-        root_raws = [ours["0"]] + {None: rest, "first": stock + rest, "last": rest + stock}[stock_in_root]
-        content[root_new] = pack_dir(root_new, root_size, root_new, root_size, root_raws, date)
-        content[info_lba] = pack_dir(info_lba, USER, root_new, root_size, list(in_info.values()), date)
-        content[front_lba] = pack_dir(front_lba, USER, root_new, root_size, list(in_front.values()), date)
-        game = pack_dir(stock_lba, game_size, root_new, root_size, stock, date)
-        content[stock_lba] = game + bytes(max(0, stock_size - game_size))
-
-        t1.data = bytearray(t1.data[:last * SECTOR]) + bytearray((end + POSTGAP - last) * SECTOR)
-        for lba, data in content.items():
-            write_at(t1, lba, data)
-        write_at(t1, end, bytes(POSTGAP * USER))
         pvd = bytearray(t1.user(16))
-        pvd[80:88] = both(struct.unpack_from("<I", pvd, 80)[0] + delta)
-        pvd[156:190] = dir_record("\x00", root_new, root_size, True, date)
+        pvd[156:190] = dir_record("\x00", *root, True, date)
         if new_tables:
             pvd[132:156] = both(USER) + struct.pack("<II", tables[0], 0) + struct.pack(">II", tables[1], 0)
         t1.write_user(16, bytes(pvd))
@@ -284,7 +281,7 @@ class Disc:
             fits = False
         if not fits:
             raise SystemExit("path table does not fit one sector")
-        self.root, self.last, self.end, self.delta, self.moved = (root_new, root_size), last, end, delta, moved
+        self.root = root
 
     def print_layout(self):
         print("layout       root at %d, %d new sectors from %d, track %d -> %d sectors" % (
@@ -300,7 +297,8 @@ class Disc:
             if not (out / f).exists():
                 link_or_copy(self.cue.parent / f, out / f)
         cue = out / ("%s.cue" % name)
-        cue.write_text(self.cue.read_text().replace('"%s"' % self.files[0], '"%s"' % t1_name, 1))
+        with open(str(cue), "w", newline="\n") as f:
+            f.write(self.cue.read_text().replace('"%s"' % self.files[0], '"%s"' % t1_name, 1))
         return cue
 
 

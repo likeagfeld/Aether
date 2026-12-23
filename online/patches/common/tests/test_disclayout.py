@@ -71,6 +71,7 @@ class Case(unittest.TestCase):
         return dl.Disc(self.tmp / "src.cue")
 
     def lay_out(self, d, **kw):
+        d.cut()
         d.lay_out(self.blobs, "GAME", "GAMEINF", "GIP.BIN", self.ip, 0x47414D01, "A GAME", **kw)
         return d
 
@@ -136,10 +137,10 @@ class Layout(Case):
         self.assertEqual(u32le(d.t1.user(16), 140), 18)
 
     def test_the_retail_files_in_the_root_after_ours_or_before(self):
-        d = self.lay_out(self.disc(), stock_in_root="last")
+        d = self.lay_out(self.disc(), order=lambda ours, stock: ["0"] + ours + stock)
         self.check(d, ["0"] + self.OURS + self.STOCK)
         self.assertEqual(d.root[1], 2 * USER)
-        d = self.lay_out(self.disc(), stock_in_root="first")
+        d = self.lay_out(self.disc(), order=lambda ours, stock: ["0"] + stock + ours)
         self.check(d, ["0"] + self.STOCK + self.OURS)
         self.check_tables(d)
 
@@ -153,13 +154,32 @@ class Layout(Case):
                           (("<I", 140), ("<I", 144), (">I", 148), (">I", 152))], [32, 0, 33, 0])
         self.check_tables(d, sorted(subdirs))
 
-    def test_a_shorter_game_folder(self):
+    def test_the_games_own_new_files(self):
+        """A program grown into new sectors before the layout's, and one more file in the root."""
         d = self.disc()
-        d.root = (ROOT, 2 * USER)                       # a retail root of two sectors
-        d.t1.write_user(ROOT + 1, bytes(100) + b"old" + bytes(USER - 103))
-        self.lay_out(d, game_dir_size=USER)
-        self.assertEqual(d.dir("GAME"), (ROOT, USER))
-        self.assertFalse(any(d.t1.user(ROOT + 1)))
+        d.cut()
+        big = b"GAME" * 1000
+        rec = d.record("0GAME.BIN")
+        d.set_extent(rec, d.append(big), len(big))
+        d.lay_out(self.blobs, "GAME", "GAMEINF", "GIP.BIN", self.ip, 1, "A GAME", extra=[("HOOK.BIN", b"HOOK")])
+        self.assertEqual(d.names(), ["0", "FLD_KNL.BIN", "GAME", "GAMEINF", "GIP.BIN", "HOOK.BIN", "XBAND", "XBMAP.BIN"])
+        got, data = d.file("0GAME.BIN", "GAME")
+        self.assertEqual((got[2], got[3], data), (27, 4000, big))
+        self.assertEqual((d.root[0], d.record("HOOK.BIN")[2], d.record("0")[2]), (29, 32, 33))
+        self.assertEqual(d.names("GAME"), self.STOCK)
+
+    def test_new_sectors_in_the_retail_layout(self):
+        """append and close alone: the retail root as it was, the audio record moved with the track."""
+        d = self.disc()
+        d.cut()
+        self.assertEqual((d.append(b"X" * 2049), d.append(b""), d.append(b"Y")), (27, 29, 30))
+        d.close()
+        self.assertEqual((d.end, d.delta, d.sectors()), (31, 141, 181))
+        self.assertEqual((d.root, d.names()), ((ROOT, USER), self.STOCK))
+        self.assertEqual(d.record("BGM.DA")[2:4], (AUDIO[1] + 141, AUDIO[2]))
+        self.assertEqual(u32le(d.t1.user(16), 80), TRACK + 150 + 141)
+        for n in range(d.sectors()):
+            d.check_ecc(n)
 
     def test_finish_leaves_our_tree_and_reads_the_disc_back(self):
         d = self.lay_out(self.disc())
@@ -185,11 +205,16 @@ class Checks(Case):
                    self.disc(track01([("SUB", 30)])).check_flat)
 
     def test_data_after_the_last_file(self):
-        for new, message in ((False, "sectors after the last file are not empty"),
-                             (True, "Track 01 has data after its last file")):
+        for lba, kw, message in ((TRACK - 1, {}, "sectors after the last file are not empty"),
+                                 (27, {"full": "another"}, "another"), (TRACK - 3, {"runout": 2},
+                                                                        "sectors after the last file are not empty")):
             d = self.disc()
-            d.t1.write_user(TRACK - 1, b"\1" + bytes(USER - 1))
-            self.fails(message, self.lay_out, d, new_tables=new)
+            d.t1.write_user(lba, b"\1" + bytes(USER - 1))
+            self.fails(message, d.cut, **kw)
+        d = self.disc()
+        d.t1.write_user(TRACK - 2, b"\1" + bytes(USER - 1))
+        d.cut(runout=2)
+        self.assertEqual((d.last, d.sectors()), (27, 27))
 
     def test_a_folder_too_small_for_its_records(self):
         raws = [dl.dir_record("F%d.BIN" % k, 24, 4, False, DATE) for k in range(60)]

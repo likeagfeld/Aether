@@ -37,9 +37,9 @@ MUTATIONS = [   # (name, file, old, new, needs the disc)
     ("mkfv: the retail save name kept", "mkfv.py",
      "    onlinesave.rename(game, SAVE_NAME_AT - GAME_BASE, RETAIL_SAVE, SAVE_NAME)\n", "", True),
     ("mkfv: the game's files before the library's entries", "mkfv.py",
-     'stock_in_root="last"', 'stock_in_root="first"', True),
-    ("mkfv: FV/ one sector long", "../common/disclayout.py", "        content[stock_lba] = game + bytes(",
-     "        content[stock_lba] = game[:USER] + bytes(stock_size - USER) + bytes(", True),
+     '["0"] + ours + stock', '["0"] + stock + ours', True),
+    ("mkfv: FV/ one sector long", "../common/disclayout.py", "        self.root = root\n",
+     "        self.root = root\n        write_at(t1, stock_lba + 1, bytes(stock_size - USER))\n", True),
 ]
 
 

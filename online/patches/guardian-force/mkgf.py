@@ -157,6 +157,7 @@ def main():
 
     if not a.plain:
         blobs = front.blobs(a)
+        disc.cut("Track 01 has data after its last file")
         disc.lay_out(blobs, GAME_DIR, INFO_DIR, IP_FILE, gfip, GAME_ID, TITLE, new_tables=True)
     cue = disc.write(a.outdir, a.name)
     if a.plain:

@@ -21,7 +21,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "common"))
 import front  # noqa: E402
 import onlinesave  # noqa: E402
-from disclayout import (IP_FIRST_READ, LOADER_ADDR, USER, Disc, finish, md5, parse_args,  # noqa: E402
+from disclayout import (IP_FIRST_READ, LOADER_ADDR, Disc, finish, md5, parse_args,  # noqa: E402
                         patch_lits, print_lits, put32, put_hook, rewrite_file, symbols, u32)
 
 IP_BASE = 0x06002000
@@ -114,7 +114,9 @@ def main():
         raise SystemExit("1ST_READ.DAT is not the root's first file")
     # The game's files before the library's entries: its GFS reads at most 12 records of the root (its GFS_Init table).
     blobs = front.blobs(a)
-    disc.lay_out(blobs, GAME_DIR, INFO_DIR, IP_FILE, fmip, GAME_ID, TITLE, stock_in_root="first", game_dir_size=USER)
+    disc.cut()
+    disc.lay_out(blobs, GAME_DIR, INFO_DIR, IP_FILE, fmip, GAME_ID, TITLE,
+                 order=lambda ours, stock: ["0"] + stock + ours)
     cue = disc.write(a.outdir, a.name)
     print("wrote        %s" % cue)
     check = finish(a, cue, blobs, IP_FILE, fmip, GAME_DIR, GAME_FILE)

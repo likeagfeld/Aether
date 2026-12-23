@@ -123,7 +123,9 @@ def main():
     # The library's entries before the game's files: FLD_KNL opens FV/ by fid; the game's GFS_Init table holds 256
     # records of the 187 here.
     blobs = front.blobs(a)
-    disc.lay_out(blobs, GAME_DIR, INFO_DIR, IP_FILE, fvip, GAME_ID, TITLE, stock_in_root="last")
+    disc.cut()
+    disc.lay_out(blobs, GAME_DIR, INFO_DIR, IP_FILE, fvip, GAME_ID, TITLE,
+                 order=lambda ours, stock: ["0"] + ours + stock)
     cue = disc.write(a.outdir, a.name)
     print("wrote        %s" % cue)
     check = finish(a, cue, blobs, IP_FILE, fvip, GAME_DIR, GAME_FILE)
