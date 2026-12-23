@@ -60,8 +60,21 @@ public sealed class App : Application
 public static class Program
 {
     [STAThread]
-    public static int Main(string[] args) =>
-        BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+    public static int Main(string[] args)
+    {
+        if (RecoversUpdate()) return 0;
+        return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+    }
+
+    /// <summary>Before anything else is loaded: an update that was cut off (the updater killed, the PC switched off) is
+    /// finished or undone by its own updater, which starts the app again; this process just exits. Whatever goes wrong
+    /// here, the app starts as usual (and says what it found).</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static bool RecoversUpdate()
+    {
+        try { return Core.Update.AppUpdate.Recover(AppContext.BaseDirectory, Environment.ProcessId, s => System.Diagnostics.Process.Start(s)?.Dispose()); }
+        catch (Exception) { return false; }
+    }
 
     public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>().UsePlatformDetect().LogToTrace();
 }

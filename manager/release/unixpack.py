@@ -7,13 +7,14 @@ owned by root:root (uid/gid 0), entries in sorted order.
   python unixpack.py tar <folder> <out.tar.gz>    the folder itself is the archive's top level (<rid>/...)
   python unixpack.py zip <Name.app> <out.zip>     the .app bundle itself is the archive's top level
   python unixpack.py zip <folder> <out.zip> <Name>  the folder's files under one top-level folder <Name> (the Windows zip)
-  python unixpack.py manifest <folder>            writes <folder>/aether-files.txt: every file of the package, one
-                                                  path a line (the list the Card Manager's update goes by)
+  python unixpack.py manifest <folder>            writes <folder>/aether-files.txt: every file of the package, a line
+                                                  each, "<sha256>  <path>" (the list the Card Manager's update goes by)
   python unixpack.py icns <icon.png> <out.icns>   the .app's icon: PNG-coded 128-1024 px entries (Pillow resizes)
   python unixpack.py list <archive>               mode and path of every entry (to check an archive)
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import stat
 import sys
@@ -84,10 +85,18 @@ def make_zip(top: Path, out: Path, top_name: str | None = None) -> None:
 MANIFEST = "aether-files.txt"    # Core/Update/AppUpdate.cs ManifestName
 
 
+def _sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
 def make_manifest(top: Path) -> None:
-    """Every file under `top` (the list itself too), '/'-separated, sorted, one a line, LF."""
-    names = {p.relative_to(top).as_posix() for p in _walk(top) if p.is_file()} | {MANIFEST}
-    (top / MANIFEST).write_bytes("".join(n + "\n" for n in sorted(names)).encode("utf-8"))
+    """Every file under `top` but the list itself: "<sha256>  <path>" ('/'-separated), sorted by path, LF."""
+    names = sorted(p.relative_to(top).as_posix() for p in _walk(top) if p.is_file())
+    (top / MANIFEST).write_bytes("".join("%s  %s\n" % (_sha256(top / n), n) for n in names if n != MANIFEST).encode("utf-8"))
 
 
 # ICNS types that hold PNG data (macOS 10.7+): 128, 256, 512 and 1024 px

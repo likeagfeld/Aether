@@ -84,7 +84,7 @@ public class UpdateCheckTests
         string app = Path.Combine(root, "app");
         Directory.CreateDirectory(Path.Combine(app, "release"));
         File.WriteAllText(Path.Combine(app, "NOTICE.txt"), "notice");
-        File.WriteAllText(Path.Combine(app, "aether-files.txt"), "NOTICE.txt\naether-files.txt\n");
+        File.WriteAllText(Path.Combine(app, "aether-files.txt"), VibeMenuCardManager.Core.Update.AppUpdate.Sha(Path.Combine(app, "NOTICE.txt")) + "  NOTICE.txt\n");
         return app;
     }
 
@@ -133,21 +133,9 @@ public class UpdateCheckTests
         bool listed = what != "no list";
         Skip.If(OperatingSystem.IsMacOS(), "macOS opens the release page");
         using var t = new TempCard();
-        string app = PackagedApp(t.Dir), rid = System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier;
+        var (app, http) = AppAndRelease(t.Dir);
         if (!listed) File.Delete(Path.Combine(app, "aether-files.txt"));
         File.WriteAllText(Path.Combine(app, "my disc.cue"), "mine");
-        string name = UpdateAssetName("9.9", rid), src = Path.Combine(t.Dir, "src", "AetherCardManager"), pkg = Path.Combine(t.Dir, name);
-        Directory.CreateDirectory(src);
-        File.WriteAllText(Path.Combine(src, "NOTICE.txt"), "notice 9.9");
-        if (name.EndsWith(".zip", StringComparison.Ordinal)) System.IO.Compression.ZipFile.CreateFromDirectory(src, pkg, System.IO.Compression.CompressionLevel.Fastest, includeBaseDirectory: true);
-        else
-        {
-            using var gz = new System.IO.Compression.GZipStream(File.Create(pkg), System.IO.Compression.CompressionLevel.Fastest);
-            System.Formats.Tar.TarFile.CreateFromDirectory(src, gz, includeBaseDirectory: true);
-        }
-        byte[] bytes = File.ReadAllBytes(pkg);
-        string json = $$"""{"tag_name":"v9.9","body":"","html_url":"https://github.com/likeagfeld/Aether/releases/tag/v9.9","assets":[{"name":"{{name}}","browser_download_url":"https://dl.example/{{name}}","size":{{bytes.Length}}}]}""";
-        var http = new FakeHttp(q => q.RequestUri!.Host == "dl.example" ? new(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) } : new(HttpStatusCode.OK) { Content = new StringContent(json) });
         System.Diagnostics.ProcessStartInfo? started = null;
         var (status, closed) = await HeadlessApp.Run(async () =>
         {
@@ -170,15 +158,19 @@ public class UpdateCheckTests
         }
         else if (what == "no start")
         {
-            Assert.False(closed);
-            Assert.Contains("The update was not installed: no shell here", status);
+            // the window has closed by then: the next start of the app says it (the failure file), nothing is left staged
+            Assert.True(closed, status);
+            Assert.Contains("the updater could not be started (no shell here)", VibeMenuCardManager.Core.Update.AppUpdate.TakeFailure(Path.Combine(VibeMenuCardManager.Core.Backup.AppDataDir.Get(), VibeMenuCardManager.Core.Update.AppUpdate.FailedName)));
             Assert.False(Directory.Exists(work));
         }
         else if (listed)
         {
             Assert.True(closed, status);
-            Assert.Contains(started!.ArgumentList, a => a.EndsWith(OperatingSystem.IsWindows() ? "update.ps1" : "update.sh", StringComparison.Ordinal));
-            Assert.Equal("NOTICE.txt\naether-files.txt\n", File.ReadAllText(Path.Combine(work, "put.txt")));
+            string script = Path.Combine(work, OperatingSystem.IsWindows() ? "update.ps1" : "update.sh");
+            Assert.Contains(script, started!.ArgumentList);
+            Assert.Equal(Environment.ProcessId.ToString(), started.ArgumentList[^1]);       // it waits for the app to exit
+            Assert.True(File.Exists(script));
+            Assert.Equal("aether-files.txt\nNOTICE.txt\n", File.ReadAllText(Path.Combine(work, "swap.txt")));
             Assert.Equal("notice 9.9", File.ReadAllText(Path.Combine(work, "new", "NOTICE.txt")));
         }
         else
@@ -222,6 +214,115 @@ public class UpdateCheckTests
         Assert.Contains("for example my disc.cue", first);
         Assert.False(again);
         Assert.Equal("mine", File.ReadAllText(Path.Combine(old, "my disc.cue")));
+    }
+
+    // Rudger's review (2026-12-23): the window's close can be cancelled (unsaved changes, "stop the online helper?", a
+    // card write) when the updater is already waiting for the app to exit, and a second click started a second
+    // updater: both ran at exit and moved each other's files (19 of his 20 runs broke the folder). The updater is
+    // started when the window has really closed, and once.
+    [SkippableFact]
+    public async Task A_cancelled_close_and_a_second_click_start_one_updater_when_the_window_really_closes()
+    {
+        Skip.If(OperatingSystem.IsMacOS(), "macOS opens the release page");
+        using var t = new TempCard();
+        var (app, http) = AppAndRelease(t.Dir);
+        var starts = new List<string>();
+        var (atCancel, atSecond, atClose, downloads) = await HeadlessApp.Run(async () =>
+        {
+            var w = new MainWindow(removableDriveListForTests: () => []) { UpdateHttpForTests = http, AppDirForTests = app, StartUpdaterForTests = s => starts.Add(s.FileName) };
+            bool refuse = true, closed = false;
+            w.Closing += (_, e) => e.Cancel = refuse;                       // "you have unsaved changes": Cancel
+            w.Closed += (_, _) => closed = true;
+            await w.CheckForUpdates(manual: true);
+            await w.InstallUpdate(w.AvailableUpdate!);
+            int atCancel = closed ? -1 : starts.Count;
+            await w.InstallUpdate(w.AvailableUpdate!);                      // the button again
+            int atSecond = closed ? -1 : starts.Count;
+            refuse = false;
+            w.Close();
+            return (atCancel, atSecond, starts.Count, http.Asked.Count(a => a.Contains("dl.example", StringComparison.Ordinal)));
+        });
+        Assert.Equal((0, 0, 1), (atCancel, atSecond, atClose));
+        Assert.Equal(1, downloads);
+    }
+
+    // Rudger's review (3): an update that was cut off is said at the start (when the one try to finish it there did not
+    // get it done), and the Update button finishes it with its own updater before anything new is downloaded.
+    [SkippableFact]
+    public async Task An_update_that_was_cut_off_is_said_at_the_start_and_finished_by_the_update_button()
+    {
+        Skip.If(OperatingSystem.IsMacOS(), "macOS opens the release page");
+        using var t = new TempCard();
+        var (app, http) = AppAndRelease(t.Dir);
+        string work = Path.Combine(app, VibeMenuCardManager.Core.Update.AppUpdate.WorkName);
+        Directory.CreateDirectory(Path.Combine(work, "old"));
+        File.WriteAllText(Path.Combine(work, "old", "NOTICE.txt"), "the installed version's only copy");
+        File.WriteAllText(Path.Combine(work, "swap.txt"), "NOTICE.txt\n");
+        File.WriteAllText(Path.Combine(work, VibeMenuCardManager.Core.Update.AppUpdate.ScriptName(OperatingSystem.IsWindows())), "");
+        File.WriteAllText(Path.Combine(work, "resumed"), "");
+        static string Text(Control c) => string.Join("\n", Avalonia.LogicalTree.LogicalExtensions.GetSelfAndLogicalDescendants(c).OfType<TextBlock>().Select(b => b.Text));
+        System.Diagnostics.ProcessStartInfo? started = null;
+        var (banner, closed) = await HeadlessApp.Run(async () =>
+        {
+            var w = new MainWindow(removableDriveListForTests: () => []) { UpdateHttpForTests = http, AppDirForTests = app, StartUpdaterForTests = s => started = s };
+            bool closed = false;
+            w.Closed += (_, _) => closed = true;
+            w.ShowUpdateFailure();
+            string banner = w.UpdateBanner.IsVisible ? Text(w.UpdateBanner.Child!) : "";
+            await w.CheckForUpdates(manual: true);
+            await w.InstallUpdate(w.AvailableUpdate!);
+            return (banner, closed);
+        });
+        Assert.Contains("An update was cut off and is not finished", banner);
+        Assert.Contains(VibeMenuCardManager.Core.Update.AppUpdate.FinishName(OperatingSystem.IsWindows()), banner);
+        Assert.True(closed);
+        Assert.Equal("resume", started!.ArgumentList[^1]);
+        Assert.DoesNotContain(http.Asked, a => a.Contains("dl.example", StringComparison.Ordinal));
+        Assert.Equal("the installed version's only copy", File.ReadAllText(Path.Combine(work, "old", "NOTICE.txt")));
+    }
+
+    [Fact]
+    public async Task What_the_updater_kept_or_finished_is_said_at_the_next_start_once()
+    {
+        using var t = new TempCard();
+        string note = Path.Combine(VibeMenuCardManager.Core.Backup.AppDataDir.Get(), VibeMenuCardManager.Core.Update.AppUpdate.FinishedName);
+        File.WriteAllText(note, "resumed\nrelease/BGM.MUS\trelease/BGM (your changed copy).MUS\n");
+        static string Text(Control c) => string.Join("\n", Avalonia.LogicalTree.LogicalExtensions.GetSelfAndLogicalDescendants(c).OfType<TextBlock>().Select(b => b.Text));
+        var (first, again) = await HeadlessApp.Run(async () =>
+        {
+            var w = new MainWindow(removableDriveListForTests: () => []) { AppDirForTests = t.Dir };
+            w.ShowUpdateFailure();
+            string first = w.UpdateBanner.IsVisible ? Text(w.UpdateBanner.Child!) : "";
+            w.Close();
+            var next = new MainWindow(removableDriveListForTests: () => []) { AppDirForTests = t.Dir };
+            next.ShowUpdateFailure();
+            await next.OldFolderNoticeTask;
+            bool again = next.UpdateBanner.IsVisible;
+            next.Close();
+            return (first, again);
+        });
+        Assert.Contains("An update that was cut off has now been finished", first);
+        Assert.Contains("yours is release/BGM (your changed copy).MUS", first);
+        Assert.False(again);
+    }
+
+    /// <summary>A packaged app folder and a (fake) release 9.9 with this platform's package: one file, NOTICE.txt.</summary>
+    static (string App, FakeHttp Http) AppAndRelease(string root)
+    {
+        string app = PackagedApp(root), rid = System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier;
+        string name = UpdateAssetName("9.9", rid), src = Path.Combine(root, "src", "AetherCardManager"), pkg = Path.Combine(root, name);
+        Directory.CreateDirectory(src);
+        File.WriteAllText(Path.Combine(src, "NOTICE.txt"), "notice 9.9");
+        File.WriteAllText(Path.Combine(src, "aether-files.txt"), VibeMenuCardManager.Core.Update.AppUpdate.Sha(Path.Combine(src, "NOTICE.txt")) + "  NOTICE.txt\n");
+        if (name.EndsWith(".zip", StringComparison.Ordinal)) System.IO.Compression.ZipFile.CreateFromDirectory(src, pkg, System.IO.Compression.CompressionLevel.Fastest, includeBaseDirectory: true);
+        else
+        {
+            using var gz = new System.IO.Compression.GZipStream(File.Create(pkg), System.IO.Compression.CompressionLevel.Fastest);
+            System.Formats.Tar.TarFile.CreateFromDirectory(src, gz, includeBaseDirectory: true);
+        }
+        byte[] bytes = File.ReadAllBytes(pkg);
+        string json = $$"""{"tag_name":"v9.9","body":"","html_url":"https://github.com/likeagfeld/Aether/releases/tag/v9.9","assets":[{"name":"{{name}}","browser_download_url":"https://dl.example/{{name}}","size":{{bytes.Length}}}]}""";
+        return (app, new FakeHttp(q => q.RequestUri!.Host == "dl.example" ? new(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) } : new(HttpStatusCode.OK) { Content = new StringContent(json) }));
     }
 
     [Fact]

@@ -231,7 +231,14 @@ def test_every_package_lists_its_own_files(tmp_path):
     assert up.main(["manifest", str(top)]) == 0
     raw = (top / "aether-files.txt").read_bytes()
     assert b"\r" not in raw and raw.endswith(b"\n")
-    assert raw.decode("utf-8").splitlines() == ["AetherCardManager.exe", "aether-files.txt", "release/BGM.MUS", "release/THEMES/a b.txt"]
+    # sha256sum's format ("<sha256>  <path>"; `sha256sum -c aether-files.txt` checks a folder): by the hash the update
+    # sees that a player changed a shipped file (their own music under BGM.MUS) and keeps their copy. The list is not
+    # in itself.
+    import hashlib
+    sha = lambda b: hashlib.sha256(b).hexdigest()
+    assert raw.decode("utf-8").splitlines() == [sha(b"MZ") + "  AetherCardManager.exe", sha(b"m") + "  release/BGM.MUS",
+                                                sha(b"t") + "  release/THEMES/a b.txt"]
+    assert up.main(["manifest", str(top)]) == 0 and (top / "aether-files.txt").read_bytes() == raw     # made again: the same
     t = _text()
     assert t.count('UnixPack @("manifest", $pkg)') == 1, "package.ps1 does not write the packages' file list"
     assert t.index('UnixPack @("manifest", $pkg)') < t.index("if ($tgtWin) {"), "the file list is written after the packages are made"

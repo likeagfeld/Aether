@@ -373,12 +373,15 @@ public static class AppUpdate
         }
     }
 
-    /// <summary>The package's own list of its files, at its top: one path a line, '/' between folders, LF
-    /// (manager/release/unixpack.py writes it). An installed copy keeps it, so the next update knows which files in
-    /// the folder are the Card Manager's; everything else there is the player's and is never touched.</summary>
+    /// <summary>The package's own list of its files, at its top: a line a file, "&lt;sha256&gt;  &lt;path&gt;" ('/' between
+    /// folders, LF, sha256sum's format; the list itself is not in it; manager/release/unixpack.py writes it). An
+    /// installed copy keeps it, so the next update knows which files in the folder are the Card Manager's and whether
+    /// the player has changed one; everything else there is the player's and is never touched.</summary>
     public const string ManifestName = "aether-files.txt";
     /// <summary>The updater's own folder inside the app's folder: the new version is unpacked into its "new", the old
-    /// version's files step aside into its "old" while the new ones go in. The one folder the updater deletes whole.</summary>
+    /// version's files step aside into its "old" as the new ones go in, and the plan and the updater script are in it,
+    /// so a cut-off update can be finished from there. The one folder the updater deletes whole, and only when it no
+    /// longer holds the only copy of an old file.</summary>
     public const string WorkName = ".aether-update";
 
     /// <summary>File names as the file system here tells them apart.</summary>
@@ -395,27 +398,70 @@ public static class AppUpdate
         [.. Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(dir, f).Replace(Path.DirectorySeparatorChar, '/'))
                      .Order(StringComparer.Ordinal)];
 
-    /// <summary>`dir`'s list of the Card Manager's own files, else null (none, unreadable, or a line the updater may
-    /// not act on: then nothing in the folder can be told from the player's files).</summary>
-    public static HashSet<string>? Manifest(string dir)
+    /// <summary>A file's SHA-256, lower-case hex.</summary>
+    public static string Sha(string file)
+    {
+        using var f = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20);
+        return Convert.ToHexStringLower(SHA256.HashData(f));
+    }
+
+    /// <summary>`dir`'s list of the Card Manager's own files, each with its SHA-256; null when there is none, it cannot
+    /// be read, or a line is not "&lt;sha256&gt;  &lt;path&gt;" with a path the updater may act on: then nothing in the
+    /// folder can be told from the player's files.</summary>
+    public static Dictionary<string, string>? Manifest(string dir)
     {
         try
         {
             string file = Path.Combine(dir, ManifestName);
             if (!File.Exists(file)) return null;
-            var lines = File.ReadAllText(file).Replace("\r", "").Split('\n', StringSplitOptions.RemoveEmptyEntries);
-            return lines.Length > 0 && lines.All(Listable) ? new HashSet<string>(lines, Names) : null;
+            var list = new Dictionary<string, string>(Names);
+            foreach (string line in File.ReadAllText(file).Replace("\r", "").Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (line.Length < 67 || line[64] != ' ' || line[65] != ' ' || !line.AsSpan(0, 64).ToString().All(char.IsAsciiHexDigit) || !Listable(line[66..])) return null;
+                list[line[66..]] = line[..64].ToLowerInvariant();
+            }
+            return list.Count > 0 ? list : null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
+    static string Work(string appDir) => Path.Combine(appDir.TrimEnd(Path.DirectorySeparatorChar, '/'), WorkName);
+
+    /// <summary>Why the updater's folder in `appDir` may not be cleared, else null: an updater script is at work in it
+    /// right now, or an update was cut off and its "old" holds the only copy of files of the installed version.</summary>
+    public static string? Blocked(string appDir)
+    {
+        string work = Work(appDir), old = Path.Combine(work, "old");
+        try
+        {
+            // the Windows script holds "lock" open; the sh one keeps its process id in lock.d
+            if (File.Exists(Path.Combine(work, "lock")))
+                try { using var probe = new FileStream(Path.Combine(work, "lock"), FileMode.Open, FileAccess.ReadWrite, FileShare.None); }
+                catch (IOException) { return "an update is being installed right now"; }
+            if (File.Exists(Path.Combine(work, "lock.d", "pid")) && int.TryParse(File.ReadAllText(Path.Combine(work, "lock.d", "pid")).Trim(), out int pid))
+                try
+                {
+                    // (after a power cut that number can be any process's: only an updater script counts)
+                    using var p = System.Diagnostics.Process.GetProcessById(pid);
+                    string line = $"/proc/{pid}/cmdline";
+                    if (!p.HasExited && (!File.Exists(line) || File.ReadAllText(line).Contains(ScriptName(false), StringComparison.Ordinal))) return "an update is being installed right now";
+                }
+                catch (Exception e) when (e is ArgumentException or InvalidOperationException or IOException or UnauthorizedAccessException) { }
+            if (Directory.Exists(old) && Directory.EnumerateFiles(old, "*", SearchOption.AllDirectories).Any())
+                return $"an earlier update was cut off half way, and files of the installed version are in {old}. Update again: that finishes it or puts them back first";
+            return null;
+        }
+        catch (UnauthorizedAccessException e) { return e.Message; }
+    }
+
     /// <summary>Unpacks a verified package into the updater's folder inside the app's (same volume: each file then
-    /// goes in with one rename), a single top folder in the package lifted away, and lists its files in its
-    /// ManifestName. Returns that folder.</summary>
+    /// goes in with one rename), a single top folder in the package lifted away, and checks that the package's list
+    /// names exactly its files. Returns that folder. Refused (Blocked) while the updater's folder may not be cleared.</summary>
     public static string Stage(string package, string appDir)
     {
-        string work = Path.Combine(appDir.TrimEnd(Path.DirectorySeparatorChar, '/'), WorkName), staged = Path.Combine(work, "new");
-        if (Directory.Exists(work)) Directory.Delete(work, recursive: true);
+        string work = Work(appDir), staged = Path.Combine(work, "new");
+        if (Blocked(appDir) is string why) throw new UpdateException(why);
+        Clear(appDir.TrimEnd(Path.DirectorySeparatorChar, '/'));
         Directory.CreateDirectory(staged);
         if (package.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) ZipFile.ExtractToDirectory(package, staged);
         else if (package.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase))
@@ -433,67 +479,112 @@ public static class AppUpdate
             Directory.Delete(staged);
             Directory.Move(lifted, staged);
         }
-        File.WriteAllText(Path.Combine(staged, ManifestName), "");
-        var files = Files(staged);
-        if (files.FirstOrDefault(f => !Listable(f)) is string odd) throw new UpdateException($"the package holds a file this updater does not install: {odd}");
-        File.WriteAllText(Path.Combine(staged, ManifestName), string.Concat(files.Select(f => f + "\n")));
+        if (Manifest(staged) is not { } list) throw new UpdateException($"the package has no list of its files ({ManifestName}): not installed");
+        var files = Files(staged).Where(f => !Names.Equals(f, ManifestName)).ToList();
+        if (files.FirstOrDefault(f => !list.ContainsKey(f)) is string extra) throw new UpdateException($"the package holds a file its list does not name ({extra}): not installed");
+        if (list.Keys.FirstOrDefault(f => !File.Exists(Path.Combine(staged, f.Replace('/', Path.DirectorySeparatorChar)))) is string missing)
+            throw new UpdateException($"the package's list names a file it does not hold ({missing}): not installed");
         return staged;
     }
 
-    /// <summary>Removes the updater's own folder from the app's (a staged version that will not be installed).</summary>
+    /// <summary>Removes the updater's own folder from the app's (a staged version that will not be installed); left
+    /// alone while it may not be cleared (Blocked).</summary>
     public static void Unstage(string appDir)
     {
-        try { string work = Path.Combine(appDir, WorkName); if (Directory.Exists(work)) Directory.Delete(work, recursive: true); }
+        try { if (Blocked(appDir) == null) Clear(appDir.TrimEnd(Path.DirectorySeparatorChar, '/')); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     /// <summary>The installed version's list of its own files. An UpdateException when the folder has none, or when
     /// the updater's own folder cannot be made in it (an AppImage's read-only mount, a folder the player may not write
     /// to): the update is refused before anything is downloaded.</summary>
-    public static HashSet<string> Installed(string appDir)
+    public static Dictionary<string, string> Installed(string appDir)
     {
         const string page = "Download the new version from the release page and unpack it into a new, empty folder";
         var mine = Manifest(appDir) ?? throw new UpdateException($"this copy has no list of its own files ({ManifestName}), so they cannot be told from other files in {appDir}. {page}");
-        string work = Path.Combine(appDir, WorkName);
+        string work = Work(appDir);
         if (Directory.Exists(work)) return mine;
         try { Directory.CreateDirectory(work); Directory.Delete(work); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new UpdateException($"{appDir} cannot be written to ({e.Message.TrimEnd('.')}). {page}"); }
         return mine;
     }
 
-    /// <param name="Put">the staged version's files: each replaces the app's file of that name.</param>
+    /// <param name="Swap">files both versions have, with other contents: the installed one steps aside, the new one goes in.</param>
+    /// <param name="Put">files only the new version has.</param>
     /// <param name="Drop">files of the installed version that the new one no longer has: removed.</param>
-    public sealed record UpdatePlan(IReadOnlyList<string> Put, IReadOnlyList<string> Drop);
+    /// <param name="Keep">files of the installed version the player has changed (not the bytes its list names) that the
+    /// new version replaces: the player's copy is kept in the folder under `Kept`.</param>
+    /// <param name="Same">files that are the same in both versions: not touched at all.</param>
+    public sealed record UpdatePlan(IReadOnlyList<string> Swap, IReadOnlyList<string> Put, IReadOnlyList<string> Drop,
+                                    IReadOnlyList<(string Path, string Kept)> Keep, int Same);
+
+    /// <summary>The order files go in: the program itself last (and back first when an update is undone), so the app
+    /// that is there starts, and can finish or undo a cut-off update, for as much of the update as possible.</summary>
+    static int Rank(string rel) =>
+        rel.Contains('/') || !rel.StartsWith("AetherCardManager", StringComparison.OrdinalIgnoreCase) ? 0
+        : rel.Equals("AetherCardManager", StringComparison.OrdinalIgnoreCase) || rel.Equals("AetherCardManager.exe", StringComparison.OrdinalIgnoreCase) ? 2 : 1;
 
     /// <summary>What installing the staged version does to the app's folder, file by file, written to the updater's
-    /// folder for the script (put.txt, drop.txt). Only files in the installed version's list or the new one's are in
-    /// it: the folder itself is never renamed or deleted, and a file that is in neither list is never moved,
-    /// replaced or removed. Where that cannot be kept the update is refused (UpdateException) with nothing changed:
-    /// no list of the installed version's files, or a file or folder of the player's with the name of a new file.</summary>
+    /// folder for the script (swap.txt, put.txt, drop.txt, keep.txt). Only files in the installed version's list or
+    /// the new one's are in it: the folder itself is never renamed or deleted, and a file that is in neither list is
+    /// never moved, replaced or removed. A file both lists name with the same SHA-256 is not touched (so a file the
+    /// player changed stays as it is while the shipped one does not change); one the player changed and the new version
+    /// replaces is kept beside it under another name; one they changed and the new version drops stays where it is.
+    /// Where a player's file would be touched the update is refused (UpdateException) with nothing changed: no list of
+    /// the installed version's files, or a file or folder of the player's with the name of a new file.</summary>
     public static UpdatePlan Plan(string appDir, string staged)
     {
         appDir = appDir.TrimEnd(Path.DirectorySeparatorChar, '/');
         const string elsewhere = "Move it somewhere else and update again, or download the new version from the release page into a new, empty folder";
         var mine = Installed(appDir);
-        var put = Files(staged);
-        var theirs = new HashSet<string>(put, Names);
+        var theirs = Manifest(staged) ?? throw new UpdateException($"the package has no list of its files ({ManifestName}): not installed");
         string At(string rel) => Path.Combine(appDir, rel.Replace('/', Path.DirectorySeparatorChar));
-        foreach (string rel in put)
+        var swap = new List<string>();
+        var put = new List<string>();
+        var keep = new List<(string Path, string Kept)>();
+        int same = 0;
+        var taken = new HashSet<string>(theirs.Keys, Names) { ManifestName };
+        foreach (var (rel, sha) in theirs.OrderBy(f => Rank(f.Key)).ThenBy(f => f.Key, StringComparer.Ordinal))
         {
-            if (!Listable(rel)) throw new UpdateException($"the package holds a file this updater does not install: {rel}");
             if (Directory.Exists(At(rel)))
                 throw new UpdateException($"{At(rel)} is a folder, and the new version has a file of that name. {elsewhere}");
-            if (File.Exists(At(rel)) && !mine.Contains(rel))
+            if (File.Exists(At(rel)) && !mine.ContainsKey(rel))
                 throw new UpdateException($"{At(rel)} is not a file the Card Manager put there, and the new version has a file of that name. {elsewhere}");
             for (int i = rel.IndexOf('/'); i >= 0; i = rel.IndexOf('/', i + 1))
-                if (File.Exists(At(rel[..i])) && !(mine.Contains(rel[..i]) && !theirs.Contains(rel[..i])))
+                if (File.Exists(At(rel[..i])) && !(mine.ContainsKey(rel[..i]) && !theirs.ContainsKey(rel[..i])))
                     throw new UpdateException($"{At(rel[..i])} is a file, and the new version has a folder of that name. {elsewhere}");
+            if (!File.Exists(At(rel))) { put.Add(rel); continue; }
+            if (mine[rel] == sha) { same++; continue; }             // the shipped file did not change: whatever is there stays
+            string have = Sha(At(rel));
+            if (have == sha) { same++; continue; }
+            swap.Add(rel);
+            if (have != mine[rel]) keep.Add((rel, KeptName(appDir, rel, taken)));
         }
-        var drop = mine.Where(rel => !theirs.Contains(rel) && File.Exists(At(rel))).Order(StringComparer.Ordinal).ToList();
+        // the list goes in first: from then on the folder says which version's files it is getting
+        if (Sha(At(ManifestName)) != Sha(Path.Combine(staged, ManifestName))) swap.Insert(0, ManifestName);
+        // a dropped file the player changed is theirs now: it stays (it is in no list any more)
+        var drop = mine.Keys.Where(rel => !theirs.ContainsKey(rel) && File.Exists(At(rel)) && Sha(At(rel)) == mine[rel]).Order(StringComparer.Ordinal).ToList();
         string work = Path.GetDirectoryName(staged)!;
-        File.WriteAllText(Path.Combine(work, "put.txt"), string.Concat(put.Select(f => f + "\n")));
-        File.WriteAllText(Path.Combine(work, "drop.txt"), string.Concat(drop.Select(f => f + "\n")));
-        return new UpdatePlan(put, drop);
+        static string Lines(IEnumerable<string> l) => string.Concat(l.Select(f => f + "\n"));
+        File.WriteAllText(Path.Combine(work, "put.txt"), Lines(put));
+        File.WriteAllText(Path.Combine(work, "drop.txt"), Lines(drop));
+        File.WriteAllText(Path.Combine(work, "keep.txt"), Lines(keep.Select(k => k.Path + "\t" + k.Kept)));
+        File.WriteAllText(Path.Combine(work, "swap.txt"), Lines(swap));     // last: the script does nothing without it
+        return new UpdatePlan(swap, put, drop, keep, same);
+    }
+
+    /// <summary>The name a player's changed copy of a shipped file is kept under, beside it: "BGM (your changed
+    /// copy).MUS", with a number when that is taken.</summary>
+    static string KeptName(string appDir, string rel, HashSet<string> taken)
+    {
+        string dir = rel.Contains('/') ? rel[..(rel.LastIndexOf('/') + 1)] : "", name = rel[dir.Length..];
+        string ext = Path.GetExtension(name), stem = name[..(name.Length - ext.Length)];
+        for (int i = 1; ; i++)
+        {
+            string kept = $"{dir}{stem} (your changed copy{(i == 1 ? "" : " " + i)}){ext}";
+            string full = Path.Combine(appDir, kept.Replace('/', Path.DirectorySeparatorChar));
+            if (!File.Exists(full) && !Directory.Exists(full) && taken.Add(kept)) return kept;
+        }
     }
 
     /// <summary>What to tell the player about a &lt;folder&gt;.old beside the app's folder, else null (none there, or
@@ -507,7 +598,7 @@ public static class AppUpdate
             appDir = appDir.TrimEnd(Path.DirectorySeparatorChar, '/');
             string old = appDir + ".old";
             if (!Directory.Exists(Path.Combine(old, "release")) || !File.Exists(Path.Combine(old, "NOTICE.txt")) || Manifest(appDir) is not { } mine) return null;
-            var others = Files(old).Where(f => !mine.Contains(f)).ToList();
+            var others = Files(old).Where(f => !mine.ContainsKey(f) && !Names.Equals(f, ManifestName)).ToList();
             if (others.Count == 0)
                 return $"An earlier update left the previous version in {old}. It holds only the Card Manager's own files: you can delete that folder.";
             return $"An earlier update moved everything that was in this folder to {old}. {others.Count} " + (others.Count == 1 ? "file there is" : "files there are") +
@@ -520,32 +611,113 @@ public static class AppUpdate
     /// <summary>The waits between the tries of a file's rename: a scan or an indexer lets go of a file in seconds.</summary>
     static readonly int[] Waits = [250, 500, 1000, 2000, 4000, 8000];
 
-    /// <summary>The updater script for this OS: waits for `pid` to exit, then carries out Plan's lists in `appDir`'s
-    /// updater folder. Each of the old version's listed files steps aside into that folder, each new file goes in
-    /// (every rename tried again while something holds the file); when one cannot, the new files that went in are
-    /// taken out and the old ones put back. Then it removes its own folder and starts `exe` again, updated or not.
-    /// It renames and deletes nothing that is not in the lists, and never the app's folder. Each failure goes to
-    /// `log` and writes `failed` (TakeFailure) for the app it starts. PowerShell on Windows, sh elsewhere. The script
-    /// leaves the app's folder first (it inherits the app's working folder).</summary>
-    public static string Script(bool windows, int pid, string appDir, string exe, string log, string failed, int[]? waits = null)
+    /// <summary>The file the updater puts into the app's folder while it is between two versions (and takes away at
+    /// the end): started by hand, it finishes the update when the app itself no longer starts.</summary>
+    const string FinishMark = "An update of the Aether Card Manager was cut off.";
+
+    /// <summary>The updater's folder and its finish file (told from a file of the player's by its own first words)
+    /// removed from the app's folder.</summary>
+    static void Clear(string appDir)
+    {
+        foreach (string finish in new[] { FinishName(true), FinishName(false) }.Select(n => Path.Combine(appDir, n)))
+            if (File.Exists(finish) && new FileInfo(finish).Length < 4096 && File.ReadAllText(finish).Contains(FinishMark)) File.Delete(finish);
+        if (Directory.Exists(Work(appDir))) Directory.Delete(Work(appDir), recursive: true);
+    }
+
+    public static string FinishName(bool windows) => windows ? "Finish the Card Manager update.cmd" : "finish-the-card-manager-update.sh";
+
+    /// <summary>An update was cut off in `appDir` (the updater was killed, the PC went off): files of the installed
+    /// version are in the updater's "old", or its last tidying is not done.</summary>
+    public static bool CutOff(string appDir, bool? windows = null)
+    {
+        try
+        {
+            string work = Work(appDir), old = Path.Combine(work, "old");
+            return File.Exists(Path.Combine(work, "swap.txt")) && File.Exists(Path.Combine(work, ScriptName(windows ?? OperatingSystem.IsWindows()))) &&
+                   (File.Exists(Path.Combine(work, "done")) || (Directory.Exists(old) && Directory.EnumerateFiles(old, "*", SearchOption.AllDirectories).Any()));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    /// <summary>At the app's start, before anything else: when an update was cut off in `appDir` and no updater is at
+    /// work there, the updater script is started again (it finishes the update, or puts the old version back, and
+    /// starts the app) and true is returned: the caller exits at once. Once only on its own: a second cut-off start
+    /// leaves it to the player (the Update button, or the finish file in the folder), so a start can never loop.
+    /// `windows`: tests, the other OS's script (else this OS's).</summary>
+    public static bool Recover(string appDir, int pid, Action<System.Diagnostics.ProcessStartInfo> start, bool? windows = null)
+    {
+        try
+        {
+            appDir = appDir.TrimEnd(Path.DirectorySeparatorChar, '/');
+            if (!CutOff(appDir, windows)) return false;
+            string tried = Path.Combine(Work(appDir), "resumed");
+            if (File.Exists(tried) || Blocked(appDir) == "an update is being installed right now") return false;
+            File.WriteAllText(tried, "");
+            start(StartInfo(windows ?? OperatingSystem.IsWindows(), appDir, pid, resume: true));
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException) { return false; }
+    }
+
+    /// <summary>The updater script's name in the updater's folder.</summary>
+    public static string ScriptName(bool windows) => windows ? "update.ps1" : "update.sh";
+
+    /// <summary>How the updater script in `appDir`'s updater folder is started: it waits for process `pid` to exit
+    /// first. Never in the app's working folder (that is the app's own folder when Explorer started it).</summary>
+    public static System.Diagnostics.ProcessStartInfo StartInfo(bool windows, string appDir, int pid, bool resume = false)
+    {
+        string script = Path.Combine(Work(appDir), ScriptName(windows));
+        var start = windows ? new System.Diagnostics.ProcessStartInfo("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script, pid.ToString()])
+                            : new System.Diagnostics.ProcessStartInfo("/bin/sh", [script, pid.ToString()]);
+        if (resume) start.ArgumentList.Add("resume");
+        start.UseShellExecute = false;
+        start.CreateNoWindow = true;
+        start.WorkingDirectory = Path.GetTempPath();
+        return start;
+    }
+
+    /// <summary>The updater script for this OS. It lives in the updater's folder (it finds the app's folder from its own
+    /// place) and carries out Plan's lists there once the process whose id it is given has exited:
+    /// - one updater at a time (a lock in the folder); nothing to do without swap.txt;
+    /// - a file with the name of a new-only file that is there now, though it was not when the plan was made: refused;
+    /// - each changed file: the installed one into "old", the new one in, the program itself last; new-only files in;
+    ///   dropped files into "old"; then "done" is written. Every rename is tried again while something holds the file;
+    /// - when one cannot be done, all of it is undone by moves alone (new files back into "new", old ones back in, the
+    ///   program first), so nothing is deleted before the end and an undo can be cut off and run again too;
+    /// - after "done": the player's changed copies go to their kept names, emptied folders and the package go, a note
+    ///   for the app is written when the update was resumed or kept a file, and the updater's folder is deleted;
+    /// - then `exe` is started again, updated or not. A failure goes to `log` and `failed` (TakeFailure).
+    /// Run again with "resume" (the app does at its start when it finds a half-done update), it goes on from whatever
+    /// state the files are in. It renames nothing that is not in the lists and never the app's folder. PowerShell on
+    /// Windows, sh elsewhere.</summary>
+    public static string Script(bool windows, string appDir, string exe, string log, string failed, string finished, string package, int[]? waits = null)
     {
         appDir = appDir.TrimEnd('\\', '/');
-        string work = appDir + (windows ? "\\" : "/") + WorkName;
         waits ??= Waits;
+        // inside the app's folder the program is named from there: the folder may have moved since
+        if (exe.StartsWith(appDir + (windows ? "\\" : "/"), windows ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)) exe = exe[(appDir.Length + 1)..];
         if (windows)
         {
             static string Q(string s) => "'" + s.Replace("'", "''") + "'";
             return $$"""
+                param([int]$AppPid = 0, [string]$Mode = '')
                 $ErrorActionPreference = 'Stop'
+                $work = $PSScriptRoot; $app = [IO.Path]::GetDirectoryName($work)
                 [Environment]::CurrentDirectory = [IO.Path]::GetTempPath()
                 Set-Location -LiteralPath ([IO.Path]::GetTempPath())
-                $app = {{Q(appDir)}}; $work = {{Q(work)}}; $exe = {{Q(exe)}}
-                $log = {{Q(log)}}; $failed = {{Q(failed)}}; $waits = @({{string.Join(", ", waits)}})
-                $new = [IO.Path]::Combine($work, 'new'); $old = [IO.Path]::Combine($work, 'old')
+                $exe = {{Q(exe)}}; if (-not [IO.Path]::IsPathRooted($exe)) { $exe = [IO.Path]::Combine($app, $exe) }
+                $log = {{Q(log)}}; $failed = {{Q(failed)}}; $finished = {{Q(finished)}}; $pkg = {{Q(package)}}; $waits = @({{string.Join(", ", waits)}})
+                $new = [IO.Path]::Combine($work, 'new'); $old = [IO.Path]::Combine($work, 'old'); $done = [IO.Path]::Combine($work, 'done')
                 function Write-Step($text) { try { [IO.File]::AppendAllText($log, (Get-Date -Format s) + ' ' + $text + "`r`n") } catch { } }
-                function Get-Names($file) { @([IO.File]::ReadAllLines([IO.Path]::Combine($work, $file), [Text.Encoding]::UTF8) | Where-Object { $_ }) }
+                function Get-Names($file) {
+                  $f = [IO.Path]::Combine($work, $file)
+                  if (-not [IO.File]::Exists($f)) { return @() }
+                  @([IO.File]::ReadAllLines($f, [Text.Encoding]::UTF8) | Where-Object { $_ })
+                }
                 function Join-Name($root, $name) { [IO.Path]::Combine($root, $name.Replace('/', '\')) }
-                function Move-Tries($from, $to) {
+                function Test-File($path) { [IO.File]::Exists($path) }
+                function Test-Any($path) { [IO.File]::Exists($path) -or [IO.Directory]::Exists($path) }
+                function Move-File($from, $to) {
                   [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($to))
                   for ($i = 0; ; $i++) {
                     try { [IO.File]::Move($from, $to); return }
@@ -556,50 +728,109 @@ public static class AppUpdate
                     }
                   }
                 }
-                # the folders a removed file leaves empty, up to the app's own (never one that holds anything)
+                # the folders a moved file leaves empty, up to the app's own (never one that holds anything)
                 function Remove-Empty($file) {
                   $d = [IO.Path]::GetDirectoryName($file)
                   while ($d.Length -gt $app.Length) { try { [IO.Directory]::Delete($d) } catch { break }; $d = [IO.Path]::GetDirectoryName($d) }
                 }
-                try { Wait-Process -Id {{pid}} -ErrorAction SilentlyContinue } catch { }
-                $code = 0; $left = 0
-                try {
-                  $put = Get-Names 'put.txt'; $drop = Get-Names 'drop.txt'
+                function Start-App {
                   try {
-                    foreach ($n in @($put) + @($drop)) { $f = Join-Name $app $n; if ([IO.File]::Exists($f)) { Move-Tries $f (Join-Name $old $n) } }
-                    foreach ($n in $put) { Move-Tries (Join-Name $new $n) (Join-Name $app $n) }
-                  }
-                  catch {
-                    $why = $_
-                    foreach ($n in @($put) + @($drop)) {
-                      $f = Join-Name $app $n; $o = Join-Name $old $n
-                      try {
-                        if ([IO.File]::Exists($o)) { if ([IO.File]::Exists($f)) { [IO.File]::Delete($f) }; [IO.File]::Move($o, $f) }
-                        elseif (($put -contains $n) -and [IO.File]::Exists($f) -and -not [IO.File]::Exists((Join-Name $new $n))) { [IO.File]::Delete($f); Remove-Empty $f }
+                    $start = New-Object Diagnostics.ProcessStartInfo $exe
+                    $start.WorkingDirectory = [IO.Path]::GetDirectoryName($exe)
+                    [void][Diagnostics.Process]::Start($start)
+                    Write-Step "started $exe"
+                  } catch { Write-Step "could not start $exe`: $($_.Exception.GetBaseException().Message)"; $script:code = 1 }
+                }
+                if ($AppPid -gt 0) { try { Wait-Process -Id $AppPid -ErrorAction SilentlyContinue } catch { } }
+                $code = 0; $left = $false; $lock = $null
+                if (-not (Test-File ([IO.Path]::Combine($work, 'swap.txt')))) { Write-Step "nothing to install in $work"; if ($Mode) { Start-App }; exit $code }
+                try { $lock = [IO.File]::Open([IO.Path]::Combine($work, 'lock'), 'OpenOrCreate', 'ReadWrite', 'None') }
+                catch { Write-Step "another updater is at work in $work`: nothing done"; exit 0 }
+                # while the folder is between two versions, a file in it says how to finish should the app not start
+                $finish = [IO.Path]::Combine($app, {{Q(FinishName(true))}})
+                try {
+                  $swap = Get-Names 'swap.txt'; $put = Get-Names 'put.txt'; $drop = Get-Names 'drop.txt'
+                  if (-not (Test-File $done)) {
+                    try {
+                      foreach ($n in $put) {
+                        if ((Test-File (Join-Name $new $n)) -and (Test-Any (Join-Name $app $n))) { throw "$(Join-Name $app $n) appeared after the update was prepared, and the new version has a file of that name. Move it somewhere else and update again" }
                       }
-                      catch { $left++; Write-Step "put back $n`: $($_.Exception.GetBaseException().Message)" }
+                      if (-not (Test-Any $finish)) {
+                        [IO.File]::WriteAllText($finish, "@echo off`r`nrem {{FinishMark}} This finishes it, or puts the old version back.`r`npowershell.exe -NoProfile -ExecutionPolicy Bypass -File `"%~dp0{{WorkName}}\{{ScriptName(true)}}`" 0 resume`r`n", [Text.Encoding]::ASCII)
+                      }
+                      foreach ($n in $swap) {
+                        $f = Join-Name $app $n; $s = Join-Name $new $n; $o = Join-Name $old $n
+                        if (Test-File $s) {
+                          if (Test-File $f) { if (Test-File $o) { throw "$f is there twice: it was moved aside already" }; Move-File $f $o }
+                          Move-File $s $f
+                        }
+                      }
+                      foreach ($n in $put) { $s = Join-Name $new $n; if (Test-File $s) { Move-File $s (Join-Name $app $n) } }
+                      foreach ($n in $drop) { $f = Join-Name $app $n; $o = Join-Name $old $n; if ((Test-File $f) -and -not (Test-File $o)) { Move-File $f $o } }
+                      foreach ($n in @($swap) + @($put)) { if (-not (Test-File (Join-Name $app $n))) { throw "$n is not in place" } }
+                      [IO.File]::WriteAllText($done, '')
                     }
-                    throw $why
+                    catch {
+                      $why = $_
+                      Write-Step "undoing: $($_.Exception.GetBaseException().Message)"
+                      # back to the old version, the program first, by moves alone: an undo that is cut off can be run again
+                      $back = @($put); [array]::Reverse($back)
+                      foreach ($n in $back) {
+                        $f = Join-Name $app $n
+                        try { if ((Test-File $f) -and -not (Test-File (Join-Name $new $n))) { Move-File $f (Join-Name $new $n); Remove-Empty $f } }
+                        catch { Write-Step "take out $n`: $($_.Exception.GetBaseException().Message)" }
+                      }
+                      $back = @($swap); [array]::Reverse($back)
+                      foreach ($n in $back) {
+                        $f = Join-Name $app $n; $s = Join-Name $new $n; $o = Join-Name $old $n
+                        try {
+                          if (Test-File $o) {
+                            if ((Test-File $f) -and -not (Test-File $s)) { Move-File $f $s }
+                            if (-not (Test-File $f)) { Move-File $o $f }
+                          }
+                        }
+                        catch { Write-Step "put back $n`: $($_.Exception.GetBaseException().Message)" }
+                      }
+                      foreach ($n in $drop) {
+                        $f = Join-Name $app $n; $o = Join-Name $old $n
+                        try { if ((Test-File $o) -and -not (Test-File $f)) { Move-File $o $f } } catch { Write-Step "put back $n`: $($_.Exception.GetBaseException().Message)" }
+                      }
+                      if ([IO.Directory]::Exists($old)) { $left = @([IO.Directory]::EnumerateFiles($old, '*', 'AllDirectories')).Count -gt 0 }
+                      throw $why
+                    }
                   }
-                  Write-Step "updated $app`: $($put.Count) files put in, $($drop.Count) of the old version's removed"
+                  # done: the old version's files in "old" are no longer needed; only the tidying is left
+                  foreach ($line in (Get-Names 'keep.txt')) {
+                    $n, $k = $line.Split("`t")
+                    $o = Join-Name $old $n
+                    if (Test-File $o) {
+                      # never over a file that has taken that name since
+                      $to = $k; for ($i = 2; Test-Any (Join-Name $app $to); $i++) { $to = "$k.$i" }
+                      Move-File $o (Join-Name $app $to)
+                      [IO.File]::AppendAllText([IO.Path]::Combine($work, 'kept.txt'), "$n`t$to`n")
+                    }
+                  }
+                  $kept = @(Get-Names 'kept.txt')
                   foreach ($n in $drop) { Remove-Empty (Join-Name $app $n) }
+                  Write-Step "updated $app`: $($swap.Count) files replaced, $($put.Count) new, $($drop.Count) of the old version's removed, $($kept.Count) changed by you kept"
+                  if ($Mode -or $kept.Count) { try { [IO.File]::WriteAllText($finished, (@($(if ($Mode) { 'resumed' } else { 'updated' })) + $kept -join "`n") + "`n") } catch { } }
+                  try { if ($pkg -and (Test-File $pkg)) { [IO.File]::Delete($pkg) } } catch { }
                 }
                 catch {
                   $code = 1
                   $text = $_.Exception.GetBaseException().Message -replace '\s+', ' '
-                  if ($left) { $text += " ($left of the old version's files could not be put back: they are in $old)" }
+                  if ($left) { $text += " (some of the old version's files could not be put back: they are in $old)" }
                   $users = ''
                   try { $users = @(Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($app + '\', 'OrdinalIgnoreCase') } | ForEach-Object { $_.ProcessName } | Sort-Object -Unique) -join ', ' } catch { }
                   Write-Step "not updated: $text (running from the folder: $users)"
                   try { [IO.File]::WriteAllText($failed, "$app`n$text`n$users`n$log`n") } catch { }
                 }
-                if (-not $left) { try { [IO.Directory]::Delete($work, $true) } catch { Write-Step "remove $work`: $($_.Exception.GetBaseException().Message)" } }
-                try {
-                  $start = New-Object Diagnostics.ProcessStartInfo $exe
-                  $start.WorkingDirectory = [IO.Path]::GetDirectoryName($exe)
-                  [void][Diagnostics.Process]::Start($start)
-                  Write-Step "started $exe"
-                } catch { Write-Step "could not start $exe`: $($_.Exception.GetBaseException().Message)"; $code = 1 }
+                $lock.Dispose()
+                if (-not $left) {
+                  try { if ((Test-File $finish) -and [IO.File]::ReadAllText($finish).Contains({{Q(FinishMark)}})) { [IO.File]::Delete($finish) } } catch { }
+                  try { [IO.Directory]::Delete($work, $true) } catch { Write-Step "remove $work`: $($_.Exception.GetBaseException().Message)" }
+                }
+                Start-App
                 exit $code
 
                 """.ReplaceLineEndings("\r\n");
@@ -607,52 +838,143 @@ public static class AppUpdate
         static string S(string s) => "'" + s.Replace("'", "'\\''") + "'";
         return $$"""
             #!/bin/sh
+            work=$(cd "$(dirname "$0")" && pwd); app=$(dirname "$work")
             cd /
-            while kill -0 {{pid}} 2>/dev/null; do sleep 0.5; done
-            app={{S(appDir)}}; work={{S(work)}}; exe={{S(exe)}}; log={{S(log)}}; failed={{S(failed)}}; code=0
+            pid=${1:-0}; mode=${2:-}
+            if [ "$pid" -gt 0 ] 2>/dev/null; then while kill -0 "$pid" 2>/dev/null; do sleep 0.5; done; fi
+            exe={{S(exe)}}; case "$exe" in /*|?:/*) ;; *) exe="$app/$exe";; esac
+            log={{S(log)}}; failed={{S(failed)}}; finished={{S(finished)}}; pkg={{S(package)}}; code=0
             new="$work/new"; old="$work/old"
+            tab=$(printf '\t')
+            step() { echo "$(date '+%Y-%m-%dT%H:%M:%S') $*" >>"$log"; }
+            start_app() { "$exe" >/dev/null 2>&1 & }
+            there() { [ -e "$1" ] || [ -L "$1" ]; }
             move() { mkdir -p "$(dirname "$2")" && mv -f "$1" "$2"; }
-            # the folders a removed file leaves empty, up to the app's own (never one that holds anything)
+            # the folders a moved file leaves empty, up to the app's own (never one that holds anything)
             emptied() { d=$(dirname "$1"); [ "$d" = . ] || (cd "$app" && rmdir -p "$d" 2>/dev/null); }
-            install() {
-              cat "$work/put.txt" "$work/drop.txt" | while IFS= read -r n; do
-                [ -n "$n" ] || continue
-                if [ -f "$app/$n" ]; then move "$app/$n" "$old/$n" || exit 1; fi
-              done || return 1
+            finish="$app/"{{S(FinishName(false))}}
+            clean() { if grep -q {{S(FinishMark)}} "$finish" 2>/dev/null; then rm -f "$finish"; fi; case "$work" in */{{WorkName}}) rm -rf "$work";; esac; }
+            if [ ! -f "$work/swap.txt" ]; then step "nothing to install in $work"; [ -z "$mode" ] || start_app; exit 0; fi
+            # one updater at a time; a lock whose updater is gone is taken over (after a power cut its number can be
+            # any process's: only an updater script counts)
+            if ! mkdir "$work/lock.d" 2>/dev/null; then
+              i=0; while [ ! -s "$work/lock.d/pid" ] && [ $i -lt 20 ]; do sleep 0.1; i=$((i + 1)); done     # the other is just writing it
+              other=$(cat "$work/lock.d/pid" 2>/dev/null)
+              if [ -n "$other" ] && kill -0 "$other" 2>/dev/null && { [ ! -r "/proc/$other/cmdline" ] || grep -qa {{S(ScriptName(false))}} "/proc/$other/cmdline"; }; then step "another updater is at work in $work: nothing done"; exit 0; fi
+            fi
+            echo $$ >"$work/lock.d/pid"
+            forward() {
               while IFS= read -r n; do
                 [ -n "$n" ] || continue
-                move "$new/$n" "$app/$n" || return 1
+                if [ -f "$new/$n" ] && there "$app/$n"; then
+                  echo "$app/$n appeared after the update was prepared, and the new version has a file of that name. Move it somewhere else and update again" >&2; return 1
+                fi
               done <"$work/put.txt"
-            }
-            # back to the old version: each new file that went in is taken out, each old file put back
-            restore() {
-              left=0
+              # while the folder is between two versions, a file in it says how to finish should the app not start
+              if ! there "$finish"; then
+                printf '%s\n' '#!/bin/sh' '# {{FinishMark}} This finishes it, or puts the old version back.' 'exec /bin/sh "$(dirname "$0")/{{WorkName}}/{{ScriptName(false)}}" 0 resume' >"$finish"
+                chmod +x "$finish"
+              fi
               while IFS= read -r n; do
                 [ -n "$n" ] || continue
-                if [ -f "$old/$n" ]; then mv -f "$old/$n" "$app/$n" || left=1
-                elif [ -f "$app/$n" ] && [ ! -e "$new/$n" ]; then rm -f "$app/$n"; emptied "$n"; fi
+                if [ -f "$new/$n" ]; then
+                  if [ -f "$app/$n" ]; then
+                    if [ -f "$old/$n" ]; then echo "$app/$n is there twice: it was moved aside already" >&2; return 1; fi
+                    move "$app/$n" "$old/$n" || return 1
+                  fi
+                  move "$new/$n" "$app/$n" || return 1
+                fi
+              done <"$work/swap.txt"
+              while IFS= read -r n; do
+                [ -n "$n" ] || continue
+                if [ -f "$new/$n" ]; then move "$new/$n" "$app/$n" || return 1; fi
               done <"$work/put.txt"
               while IFS= read -r n; do
                 [ -n "$n" ] || continue
-                if [ -f "$old/$n" ]; then move "$old/$n" "$app/$n" || left=1; fi
+                if [ -f "$app/$n" ] && [ ! -f "$old/$n" ]; then move "$app/$n" "$old/$n" || return 1; fi
               done <"$work/drop.txt"
-              return $left
+              for list in swap put; do
+                while IFS= read -r n; do
+                  [ -n "$n" ] || continue
+                  [ -f "$app/$n" ] || { echo "$n is not in place" >&2; return 1; }
+                done <"$work/$list.txt"
+              done
+              : >"$work/done"
             }
-            clean() { case "$work" in */{{WorkName}}) rm -rf "$work";; esac; }
-            if install 2>>"$log"; then
-              echo "updated $app" >>"$log"
+            # back to the old version, the program first, by moves alone: an undo that is cut off can be run again
+            undo() {
+              sed '1!G;h;$!d' "$work/put.txt" >"$work/back-put.txt"
+              sed '1!G;h;$!d' "$work/swap.txt" >"$work/back-swap.txt"
+              while IFS= read -r n; do
+                [ -n "$n" ] || continue
+                if [ -f "$app/$n" ] && [ ! -f "$new/$n" ]; then move "$app/$n" "$new/$n" && emptied "$n"; fi
+              done <"$work/back-put.txt"
+              while IFS= read -r n; do
+                [ -n "$n" ] || continue
+                if [ -f "$old/$n" ]; then
+                  if [ -f "$app/$n" ] && [ ! -f "$new/$n" ]; then move "$app/$n" "$new/$n"; fi
+                  [ -f "$app/$n" ] || move "$old/$n" "$app/$n"
+                fi
+              done <"$work/back-swap.txt"
+              while IFS= read -r n; do
+                [ -n "$n" ] || continue
+                if [ -f "$old/$n" ] && [ ! -f "$app/$n" ]; then move "$old/$n" "$app/$n"; fi
+              done <"$work/drop.txt"
+              [ -z "$(find "$old" -type f 2>/dev/null | head -n 1)" ]
+            }
+            if [ -f "$work/done" ] || forward 2>>"$log"; then
+              # done: the old version's files in "old" are no longer needed; only the tidying is left
+              while IFS="$tab" read -r n k; do
+                [ -n "$n" ] || continue
+                if [ -f "$old/$n" ]; then
+                  # never over a file that has taken that name since
+                  to=$k; i=2; while there "$app/$to"; do to="$k.$i"; i=$((i + 1)); done
+                  move "$old/$n" "$app/$to" && printf '%s\t%s\n' "$n" "$to" >>"$work/kept.txt"
+                fi
+              done <"$work/keep.txt"
               while IFS= read -r n; do emptied "$n"; done <"$work/drop.txt"
+              step "updated $app"
+              if [ -n "$mode" ] || [ -s "$work/kept.txt" ]; then
+                { if [ -n "$mode" ]; then echo resumed; else echo updated; fi; cat "$work/kept.txt" 2>/dev/null; } >"$finished"
+              fi
+              [ -z "$pkg" ] || rm -f "$pkg"
               clean
             else
               code=1; why=$(tail -n 1 "$log" 2>/dev/null)
-              if restore 2>>"$log"; then clean; else why="$why (some of the old version's files could not be put back: they are in $old)"; fi
-              echo "not updated: $app" >>"$log"
+              step "undoing: $why"
+              if undo 2>>"$log"; then clean
+              else why="$why (some of the old version's files could not be put back: they are in $old)"; rm -rf "$work/lock.d"; fi
+              step "not updated: $app"
               printf '%s\n%s\n\n%s\n' "$app" "$why" "$log" >"$failed"
             fi
-            "$exe" &
+            start_app
             exit $code
 
             """.ReplaceLineEndings("\n");
+    }
+
+    /// <summary>The name of the finished-update note in the app-data folder.</summary>
+    public const string FinishedName = "update-finished.txt";
+
+    /// <summary>What the updater's note says for the user (null: nothing to say); the file is removed, so it is said
+    /// once. The updater writes it when it finished an update that had been cut off, or kept a file the player had
+    /// changed ("&lt;path&gt;&lt;tab&gt;&lt;kept path&gt;" lines after the first).</summary>
+    public static string? TakeFinished(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return null;
+            var l = File.ReadAllText(path).Replace("\r", "").Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            File.Delete(path);
+            var kept = l.Skip(1).Select(x => x.Split('\t')).Where(x => x.Length == 2).ToList();
+            string said = l.Length > 0 && l[0] == "resumed" ? "An update that was cut off has now been finished: this is the new version. " : "";
+            if (kept.Count > 0)
+                said += (kept.Count == 1 ? "You had changed a file the update replaces. Your copy was kept: "
+                                         : $"You had changed {kept.Count} files the update replaces. Your copies were kept: ") +
+                        string.Join("; ", kept.Select(k => $"{k[0]} is now the new version's, yours is {k[1]}")) + ".";
+            return said == "" ? null : said.Trim();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
     /// <summary>The updater script written to `path`: with a byte order mark on Windows (Windows PowerShell reads a file
