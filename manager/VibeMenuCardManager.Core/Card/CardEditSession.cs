@@ -974,6 +974,11 @@ public static class CardEditSession
             var md5s = OnlineManifest.LoadCache(fs);
             try { man = OnlineManifest.Build(fs.Root, DateTime.UtcNow, cache: md5s); }
             catch (OnlineManifestException e) { manRefused = e.Message; }
+            // refused, or no disc this build's games list knows (a rebuild's ids are new): an older file that still
+            // describes the card is kept (OnlineManifest.Write, onlineman.py the same). Looked at before ONLINE.MD5 is
+            // written, so the md5s this reads are kept for the next save
+            bool keep = man == null && !fs.Absent(OnlineManifest.SdPath) &&
+                        OnlineManifest.Describes(fs.Root, fs.ReadAll(OnlineManifest.SdPath), md5s);
             try { OnlineManifest.SaveCache(fs, md5s); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             { report.Steps.Add($"{OnlineManifest.CacheName} not written: {e.Message}"); }
@@ -988,9 +993,6 @@ public static class CardEditSession
             }
             else
             {
-                // a refusal keeps an older file that still describes the card (OnlineManifest.Write, onlineman.py the same)
-                bool keep = manRefused != null && !fs.Absent(OnlineManifest.SdPath) &&
-                            OnlineManifest.Describes(fs.Root, fs.ReadAll(OnlineManifest.SdPath), md5s);
                 if (!keep && !fs.Absent(OnlineManifest.SdPath))
                 {
                     string host = fs.Host(OnlineManifest.SdPath);

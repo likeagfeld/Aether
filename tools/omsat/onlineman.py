@@ -29,8 +29,8 @@ A disc whose Track 01 is not games.json's (sbmanifest.at_pin) still goes in, wit
 disc's is the pin's is refused (its discs were made at another pin).
 
 Refused (ManifestError, nothing written): no disc at the pin, a path that is not printable ASCII, or a header or record
-that does not fit its block (a Track 01 path of about 280 characters or more). A refusal, or a card with no such discs,
-removes an older ONLINE.MAN, so the lab never checks md5s of discs no longer there (it then says the manifest is
+that does not fit its block (a Track 01 path of about 280 characters or more). A refusal, or a card with no disc the
+games list knows, removes an older ONLINE.MAN, so the lab never checks md5s of discs no longer there (it then says the manifest is
 missing), unless that ONLINE.MAN still describes the card exactly: its discs are every switchboard disc on the card
 (any match id), by Track 01 path and md5. That is a card whose discs did not change, written by a writer at another pin (2026-12-10); the
 lab's gate still compares its switchboard_commit and md5s with the lab's own pin.
@@ -384,11 +384,14 @@ def write(card: Path, now: datetime | None = None, manifest: dict | None = None,
         if out.is_file() and not keep:
             out.unlink()
         raise
-    save_cache(card, cache)
     if data is None:
-        if out.is_file():
+        # no disc this games list knows (a rebuild's ids are new to an older list): one that still describes the card stays
+        keep = describes(card, _read(out), cache)
+        save_cache(card, cache)
+        if out.is_file() and not keep:
             out.unlink()
         return None
+    save_cache(card, cache)
     if force or not same(_read(out), data):
         _replace(out, data)
     elif log:

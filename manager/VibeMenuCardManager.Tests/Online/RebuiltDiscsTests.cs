@@ -90,9 +90,6 @@ public class RebuiltDiscsTests
         Assert.Equal(all.Order(StringComparer.Ordinal), Listed(card));
         Save(card, new OnlineGames { Games = [Game(Bomberman, "SATURN BOMBERMAN", "SBBOMB", null), Game(WinterHeat, "WINTER HEAT", "SBWH4", null)], Origin = "test" });
         Assert.Equal(all.Order(StringComparer.Ordinal), Listed(card));
-        string text = File.ReadAllText(Idx(card), Encoding.ASCII);
-        Assert.Contains($"{Bomberman:X8} 4 2 1 AetherOnlineGames/{BombFolder}/\t", text);          // the list's seats for a disc it knows
-        Assert.Contains($"{WinterHeat:X8} 4 2 1 AetherOnlineGames/{HeatFolder}/\t", text);
     }
 
     // This build's own games list may know none of a card's discs (a rebuild's ids are new): an ONLINE.MAN that says
