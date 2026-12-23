@@ -632,6 +632,28 @@ class Guard(unittest.TestCase):
         self.assertFalse([p for p in mine if p in t and not t[p][2]])
         self.assertIsNone(other.poll())
 
+    def test_kill_tree_with_commands_that_end_all_the_time(self):
+        """Linux: a short command was listed, ended before its SIGSTOP took, and the kill then found it gone."""
+        for _ in range(15):
+            root = self.child("/bin/sh", "-c", "while :; do /bin/echo a | /bin/cat >/dev/null; "
+                                               "(/bin/echo b) >/dev/null; x=$(/bin/echo c); done & while :; do /bin/echo d >/dev/null; done")
+            time.sleep(0.05)
+            t = fake_systemd.table()
+            mine = [p for p in t if root.pid in fake_systemd.line_of(t, p)]
+            fake_systemd.kill_tree(root)
+            self.assertEqual(root.wait(5), -9)
+            time.sleep(0.05)
+            t = fake_systemd.table()
+            self.assertFalse([p for p in mine if p in t and not t[p][2] and t[p][0] == 1])
+
+    def test_an_orphan_is_never_signalled_blindly(self):
+        root, other = self.child("/bin/sleep", "60"), self.child("/bin/sleep", "60")
+        real, start = fake_systemd.table, fake_systemd.table()[other.pid][1]
+        with self.assertRaises(fake_systemd.NotOurs):           # alive, same start time, not under root
+            fake_systemd.stop(other.pid, root, start)
+        self.assertFalse(real()[other.pid][3])
+        self.assertTrue(fake_systemd.ended(real(), other.pid, "another start"))
+
     def test_where_no_pid_can_be_proven_nothing_is_killed_and_it_says_so(self):
         root = self.child("/bin/sleep", "60")
         with mock.patch.object(fake_systemd.os.path, "exists", lambda p: False):       # no /proc, no ps

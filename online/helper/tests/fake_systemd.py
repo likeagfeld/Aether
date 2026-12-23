@@ -186,7 +186,8 @@ class NotOurs(Exception):
 
 
 def table():
-    """{pid: (ppid, start time, zombie)} from /proc or ps; raises if it does not show this very process rightly."""
+    """{pid: (ppid, start time, zombie, stopped)} from /proc or ps; raises if it does not show this very
+    process rightly."""
     t = {}
     if os.path.exists("/proc/self/stat"):
         for p in os.listdir("/proc"):
@@ -194,7 +195,7 @@ def table():
                 try:
                     with open("/proc/%s/stat" % p) as f:
                         x = f.read().rsplit(")", 1)[1].split()
-                    t[int(p)] = (int(x[1]), x[19], x[0] in "ZX")
+                    t[int(p)] = (int(x[1]), x[19], x[0] in "ZX", x[0] == "T")
                 except (OSError, IndexError):
                     pass
     elif os.path.exists("/bin/ps"):
@@ -203,7 +204,7 @@ def table():
         for ln in out.splitlines():
             x = ln.split(None, 3)
             if len(x) == 4:
-                t[int(x[0])] = (int(x[1]), x[3], x[2].startswith("Z"))
+                t[int(x[0])] = (int(x[1]), x[3], x[2].startswith("Z"), x[2].startswith("T"))
     if t.get(os.getpid(), (None,))[0] != os.getppid():
         raise RuntimeError("no /proc and no usable ps here: a pid cannot be proven ours, so nothing is killed and "
                            "these tests cannot run")
@@ -237,27 +238,50 @@ def signal_ours(pid, root, sig, start=None):
     os.kill(pid, sig)
 
 
+def ended(t, pid, start):
+    """pid has ended by itself: gone, a zombie, or another process by now."""
+    return pid not in t or t[pid][2] or t[pid][1] != start
+
+
+def stop(pid, root, start, most=10):
+    """SIGSTOP, and the wait until it has taken: True once pid is stopped, False if it ended first."""
+    end = time.time() + most
+    try:
+        signal_ours(pid, root, signal.SIGSTOP, start)
+    except (NotOurs, ProcessLookupError):
+        if ended(table(), pid, start):
+            return False
+        raise
+    while time.time() < end:
+        t = table()
+        if ended(t, pid, start):
+            return False
+        if t[pid][3]:
+            return True
+        time.sleep(0.005)
+    raise RuntimeError("pid %d did not stop" % pid)
+
+
 def kill_tree(root):
-    """kill -9 of root (a Popen of ours) and all it started: stopped from the top down until no new one appears, then
-    killed one by one from the bottom up, so that each is still proven by its parents."""
-    held, signalled = {}, [root.pid]
-    signal_ours(root.pid, root, signal.SIGSTOP)
+    """kill -9 of root (a Popen of ours) and all it started: a process's children are looked at only once it has
+    stopped, so none of them can start or lose its parent; then killed one by one from the bottom up."""
+    if type(root.pid) is not int or root.poll() is not None:
+        raise NotOurs("the script under test has ended")
+    held, done = [(root.pid, table()[root.pid][1])], {root.pid}
+    if not stop(root.pid, root, held[0][1]):
+        raise NotOurs("the script under test ended by itself")
     while True:
         t = table()
-        new = sorted((len(line_of(t, p)), p) for p in t
-                     if root.pid in line_of(t, p) and p not in signalled and not t[p][2])
+        new = [p for p in t if t[p][0] in [h for h, _ in held] and p not in done]
         if not new:
             break
-        for _, p in new:
-            try:
-                signal_ours(p, root, signal.SIGSTOP, t[p][1])
-                held[p] = t[p][1]
-                signalled.append(p)
-            except (NotOurs, ProcessLookupError):       # it ended by itself in between
-                signalled.append(p)
-    for p in reversed(signalled[1:]):
-        if p in held:
-            signal_ours(p, root, signal.SIGKILL, held[p])
+        for p in new:
+            done.add(p)
+            if not t[p][2] and stop(p, root, t[p][1]):
+                held.append((p, t[p][1]))
+    for p, start in reversed(held[1:]):
+        if not ended(table(), p, start):
+            signal_ours(p, root, signal.SIGKILL, start)
     root.kill()
 
 
