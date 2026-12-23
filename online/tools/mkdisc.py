@@ -660,6 +660,8 @@ def main():
         sys.exit(roomdisc.update(a.room, a.cue, a.outdir))
     if len(a.direct) > 4:
         raise SystemExit("at most four --direct numbers")
+    if len(a.direct) > 3 and a.own_boot and a.mailbox:
+        raise SystemExit("at most three --direct numbers on a lockstep disc: the fourth's place holds its build id")
 
     src_cue = Path(a.cue).resolve()
     files = parse_cue(src_cue)
@@ -774,6 +776,12 @@ def main():
                 t1.write_user(lba, bytes(USER))
                 zeroed += 1
 
+    body = None
+    if a.own_boot and a.mailbox:        # after the last write outside the image: the ids are of the disc as it leaves
+        import roomdisc
+        body = roomdisc.write_ids(t1)
+        blob = t1.extent(xb_lba, len(blob))
+
     out = Path(a.outdir)
     out.mkdir(parents=True, exist_ok=True)
     stem = src_cue.stem + " SWITCHBOARD"
@@ -790,6 +798,7 @@ def main():
     check = Track(out / t1_name)
     got = front_image(check)[1]
     assert got[3] == len(blob) and check.extent(got[2], got[3]) == blob, "verify failed"
+    assert not body or (roomdisc.read_stamp(check) and roomdisc.check_disc(check) == (body, True)), "verify failed (build id)"
     cv = find(check, root_lba, root_size, "COVER.BIN")
     assert cv[2:4] == (xb_lba + cover // USER, COVER_SIZE) and not any(check.extent(*cv[2:4])), "verify failed (COVER.BIN)"
     print("game     %s (id %08X), dir %s fid %d, track %d" % (title, game_id, game_dir, dir_fid, track_no))
@@ -812,6 +821,8 @@ def main():
                                                                        xb_lba + cover // USER))
     if a.zero_unread or a.own_boot:
         print("zeroed   %d sectors nothing reads" % zeroed)
+    if body:
+        print("body     md5 %s, in the game's data and with the disc's ids in sector 16" % body)
     print("wrote    %s" % (out / (stem + ".cue")))
     print("track01  md5 %s" % hashlib.md5(t1.data).hexdigest())
 

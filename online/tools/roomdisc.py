@@ -8,8 +8,25 @@ written. The audio tracks are linked or copied, and out.desc copied when there i
 
 AETHER/SB.BIN on such a disc is the room program, zero-filled to a multiple of 4, then the game's own data (mkdisc.py's
 payload: FDP3-FDP5, its mailbox and save, and the 28-byte AOF1 block, which ends the file). The room area runs from
-SB.BIN's first sector to COVER.BIN's; past SB.BIN's end it is zeros. The update writes the area and SB.BIN's size in its
-folder record, nothing else.
+SB.BIN's first sector to COVER.BIN's; past SB.BIN's end it is zeros. The update writes the area, SB.BIN's size in its
+folder record and, on a disc that has one, the stamp; nothing else.
+
+The build id: the payload's last direct-call slot (bytes 168-191 from its FDPn magic) holds "BODY", the 16 bytes of
+body_md5 as the disc was built, and 4 zeros (reserved). A lockstep disc has no direct calls and the room program reads
+only the slots n_direct counts, so it passes the field by; the CRC a disc sends of its game data differs per build. The
+id goes through an update as it is, and a disc that no longer matches it is refused; one with no id is not checked.
+
+The stamp: 64 bytes at user-data byte 1024 of sector 16 (the volume descriptor's application use area; byte 38672 of
+Track 01's file), the disc's ids for one sector read. Big-endian:
+   0  4  "AOID"                      16  4  the second CRC the disc sends: all of SB.BIN
+   4  2  version, 1                  20  4  room_id
+   6  2  60, the bytes byte 60 sums  24 16  body_md5, raw
+   8  4  the match id                40 20  zeros
+  12  4  the first CRC the disc      60  4  zlib's CRC-32 of bytes 0-59
+         sends: SB.BIN's game data
+Both CRCs are sbc.c sbc_disc_id's: zlib's CRC-32, with 0 sent as 1 (room_id and byte 60 have no such rule). An update
+writes it anew; parse_stamp says how to read one. A disc whose stamp is not its own ids is refused, and one with 64
+zeros there gets none.
 
 Exit codes: 0 written; 1 refused, with one line why and nothing written; 3 (SAME) the disc already has this program,
 nothing written."""
@@ -28,6 +45,11 @@ SAME = 3
 BSS_AT, BSS = 0x2C, 0x06080000          # crt0.S's __bss_start word, and switchboard.ld's: the other programs' differ
 HEAD = struct.calcsize(mkdisc.PAYLOAD_FMT)
 
+ID_AT, ID_TAG, ID_SIZE = 168, b"BODY", 24
+STAMP_LBA, STAMP_AT, STAMP_SIZE, STAMP_FMT = 16, 1024, 64, ">4sHHIIII16s20x"
+STAMP_NAMES = ("tag", "version", "length", "match id", "game data CRC", "whole CRC", "room program id", "body md5")
+
+Ids = namedtuple("Ids", "match_id data_crc whole_crc room_id body_md5")
 Room = namedtuple("Room", "lba area rec_sector rec_off program data")
 
 
@@ -127,6 +149,10 @@ def _size_field(sector, off, size):
     return bytes(sec)
 
 
+def _with_stamp(sector, field):
+    return sector[:STAMP_AT] + field + sector[STAMP_AT + STAMP_SIZE:]
+
+
 def program_id(program):
     """zlib's CRC-32 of a room program, zero-filled to a multiple of 4 as mkdisc.py puts it on a disc (switchboard.ld
     makes that length itself, so for a built program this is the file's own CRC-32)."""
@@ -145,13 +171,16 @@ def body_md5(track):
       1. every sector from AETHER/SB.BIN's first up to COVER.BIN's last (the room area and the 26-sector cover slot
          after it) replaced by mode1_sector(lba, 2048 zeros);
       2. the sector of the AETHER folder that holds SB.BIN's record replaced by mode1_sector(lba, its user data with
-         that record's 8 bytes of data length, offset 10 (little then big endian), as zeros).
+         that record's 8 bytes of data length, offset 10 (little then big endian), as zeros);
+      3. sector 16 replaced by mode1_sector(16, its user data with bytes 1024-1087, the stamp's place, as zeros), on
+         every disc, stamped or not.
     lba counts from Track 01's first sector. mode1_sector is the whole sector: sync, header (MSF of lba + 150, mode 1),
-    data, EDC, 8 zero bytes, ECC; so nothing stored in those sectors counts but the folder sector's other user data.
+    data, EDC, 8 zero bytes, ECC; so nothing stored in those sectors counts but the other user data of 2 and 3.
     The game's data lies in the area: it is not in this sum, nor in room_id (data_md5 is its own)."""
     room, h, at = read_room(track), hashlib.md5(), 0
     masked = {room.lba + k: mode1_sector(room.lba + k, bytes(USER)) for k in range((room.area + COVER_SIZE) // USER)}
     masked[room.rec_sector] = mode1_sector(room.rec_sector, _size_field(track.user(room.rec_sector), room.rec_off, 0))
+    masked[STAMP_LBA] = mode1_sector(STAMP_LBA, _with_stamp(track.user(STAMP_LBA), bytes(STAMP_SIZE)))
     data = memoryview(track.data)
     for lba in sorted(masked):
         h.update(data[at * SECTOR:lba * SECTOR])
@@ -166,20 +195,96 @@ def data_md5(track):
     return hashlib.md5(read_room(track).data).hexdigest()
 
 
+def build_id(data):
+    """The body_md5 a disc's game data says it was built with, or None."""
+    field = data[ID_AT:ID_AT + ID_SIZE]
+    return field[4:20].hex() if field[:4] == ID_TAG else None
+
+
+def read_stamp(track):
+    """The 64 bytes at the stamp's place, or None when they are zeros."""
+    field = track.user(STAMP_LBA)[STAMP_AT:STAMP_AT + STAMP_SIZE]
+    return field if any(field) else None
+
+
+def parse_stamp(field):
+    """The Ids in a stamp's 64 bytes (body_md5 as lower-case hex), or None: what the ids are is unknown. None for each of
+      - fewer than 64 bytes, or no stamp (64 zeros);
+      - bytes 0-3 other than "AOID"; a version other than 1; a length other than 60;
+      - bytes 60-63 other than zlib's CRC-32 of bytes 0-59;
+      - a match id or a sent CRC of 0, which no disc has.
+    Every reader (the menu, the Card Manager) must take all of these the same way, as a disc whose ids it does not know:
+    never as ids of 0, never some of the fields. Bytes 40-59 are not looked at (zeros today). A good stamp is what the
+    disc said of itself when it was written; only check_disc compares it with the disc."""
+    if len(field) != STAMP_SIZE or struct.unpack_from(">4sHH", field) != (b"AOID", 1, 60) or \
+            struct.unpack_from(">I", field, 60)[0] != zlib.crc32(field[:60]):
+        return None
+    ids = struct.unpack_from(">4I16s", field, 8)
+    return Ids(*ids[:4], ids[4].hex()) if all(ids[:3]) else None
+
+
+def make_stamp(room, body):
+    """The stamp of a disc with this Room and body_md5."""
+    crc = [zlib.crc32(b) or 1 for b in (room.data, room.program + room.data)]
+    field = struct.pack(STAMP_FMT, b"AOID", 1, 60, struct.unpack_from(">I", room.data, 8)[0], *crc,
+                        program_id(room.program), bytes.fromhex(body))
+    return field + struct.pack(">I", zlib.crc32(field))
+
+
+def write_ids(track):
+    """The build id and the stamp of a newly built disc, in track's memory; its body_md5. After the last other write to
+    Track 01. SystemExit when the stamp's place is not empty."""
+    if read_stamp(track):
+        raise SystemExit("sector 16 has data at bytes 1024-1087, the ids' place: nothing written")
+    room, body = read_room(track), body_md5(track)
+    field = ID_TAG + bytes.fromhex(body)
+    at = len(room.program) + ID_AT
+    blob = bytearray(room.program + room.data)
+    blob[at:at + ID_SIZE] = field.ljust(ID_SIZE, b"\0")
+    blob += bytes(-len(blob) % USER)
+    for k in range(at // USER, (at + ID_SIZE - 1) // USER + 1):
+        track.write_user(room.lba + k, bytes(blob[k * USER:(k + 1) * USER]))
+    track.write_user(STAMP_LBA, _with_stamp(track.user(STAMP_LBA), make_stamp(read_room(track), body)))
+    return body
+
+
+def check_disc(track):
+    """(body_md5, whether a build id was there to check it with); SystemExit when the build id or the stamp is not the
+    disc's own."""
+    room, body, field = read_room(track), body_md5(track), read_stamp(track)
+    want = build_id(room.data)
+    if want not in (None, body):
+        raise SystemExit("this disc was changed outside its room program since it was built (body md5 %s, built as "
+                         "%s): make it again from the game's own disc" % (body, want))
+    own = make_stamp(room, body)
+    if field not in (None, own):
+        got, now = (struct.unpack_from(STAMP_FMT, f) for f in (field, own))
+        wrong = [n for n, a, b in zip(STAMP_NAMES, got, now) if a != b]
+        raise SystemExit("the ids in sector 16 are not this disc's (%s): it was changed by hand, or an update was cut "
+                         "off; make it again from the game's own disc" % (
+                             ", ".join(wrong) or "reserved bytes or checksum"))
+    return body, want is not None
+
+
 def put_program(track, program):
-    """program in place of the disc's, in track's memory; SystemExit, with track as it was, when it cannot be."""
+    """program in place of the disc's, in track's memory, and the stamp of a disc that has one, with the body_md5 in it:
+    check_disc first. SystemExit, with track as it was, when it cannot be."""
     room, blob = read_room(track), pad4(program)
     blob += room.data
     if len(blob) > room.area:
         raise SystemExit("the room program is too big for this disc: %d bytes with the game's data, room for %d" % (
             len(blob), room.area))
-    for lba in [room.rec_sector] + list(range(room.lba, room.lba + room.area // USER)):
+    stamp = read_stamp(track)
+    for lba in [STAMP_LBA] * bool(stamp) + [room.rec_sector] + list(range(room.lba, room.lba + room.area // USER)):
         if mode1_sector(lba, track.user(lba)) != track.data[lba * SECTOR:(lba + 1) * SECTOR]:
             raise SystemExit("sector %d is damaged (its EDC/ECC does not match its data); nothing changed" % lba)
     size, blob = len(blob), blob + bytes(room.area - len(blob))
     for k in range(room.area // USER):
         track.write_user(room.lba + k, blob[k * USER:(k + 1) * USER])
     track.write_user(room.rec_sector, _size_field(track.user(room.rec_sector), room.rec_off, size))
+    if stamp:
+        new = make_stamp(read_room(track), stamp[24:40].hex())
+        track.write_user(STAMP_LBA, _with_stamp(track.user(STAMP_LBA), new))
 
 
 def update(program_file, cue, outdir):
@@ -192,10 +297,10 @@ def update(program_file, cue, outdir):
     files = parse_cue(cue)
     track = Track(cue.parent / files[0])
     old = read_room(track)
+    body, checked = check_disc(track)
     if pad4(program) == old.program:
         print("same     the disc already has this room program (%08X); nothing written" % room_id(track))
         return SAME
-    body = body_md5(track)
     put_program(track, program)
     for name in (files[0], cue.name):
         if (out / name).exists():
@@ -211,12 +316,15 @@ def update(program_file, cue, outdir):
     shutil.copyfile(str(cue), str(out / cue.name))
     check = Track(out / files[0])
     new = read_room(check)
-    assert new.program == pad4(program) and new.data == old.data and body_md5(check) == body, "verify failed"
+    assert (new.program, new.data) == (pad4(program), old.data), "verify failed"
+    assert check_disc(check) == (body, checked), "verify failed (ids)"
     print("room     %08X %d bytes -> %08X %d bytes, %d of %d free" % (
         program_id(old.program), len(old.program), room_id(check), len(new.program),
         new.area - len(new.program) - len(new.data), new.area))
     print("data     %d bytes kept, md5 %s" % (len(new.data), data_md5(check)))
-    print("body     md5 %s" % body)
+    print("body     md5 %s, %s" % (body, "as the disc was built" if checked else
+                                   "not checked: the disc has no build id"))
+    print("ids      %s" % ("written anew in sector 16" if read_stamp(check) else "none in sector 16, none written"))
     print("wrote    %s" % (out / cue.name))
     print("track01  md5 %s" % hashlib.md5(check.data).hexdigest())
     return 0
