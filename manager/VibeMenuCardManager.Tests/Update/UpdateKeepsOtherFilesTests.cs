@@ -890,10 +890,12 @@ public class UpdateKeepsOtherFilesTests
             InPlace(app, mine, after);
             string kept = Path.Combine(app, "release", "BGM (your changed copy).MUS");
             Assert.Contains("my own music", new[] { Path.Combine(app, "release", "BGM.MUS"), Path.Combine(work, "old", "release", "BGM.MUS"), kept }.Where(File.Exists).Select(File.ReadAllText));
+            // (once the script has noted "clear" the folder holds one whole version and nothing in the updater's is needed)
+            bool clearing = File.Exists(Path.Combine(work, "clear"));
             foreach (string v in new[] { "0.2", "0.3" })
                 foreach (string rel in new[] { "version.txt", "NOTICE.txt", "release/autoboot.iso", "AetherCardManager.dll", $"lib/only-{v}.dll", $"retired-{v}/data.bin" })
                     Assert.True(new[] { app, Path.Combine(work, "old"), Path.Combine(work, "new") }.Any(d => File.Exists(Path.Combine(d, rel)) && File.ReadAllText(Path.Combine(d, rel)).Contains(v)) ||
-                                (v == "0.2" && (File.Exists(Path.Combine(work, "done")) || !Directory.Exists(work))), $"{after}: {v}'s {rel} is nowhere");
+                                (v == "0.2" && (File.Exists(Path.Combine(work, "done")) || !Directory.Exists(work))) || File.Exists(Path.Combine(work, "clear")), $"{after}: {v}'s {rel} is nowhere");
             // the program is the last to go in: while it is the new one, everything else already is
             // (between its two moves it is in neither place: the finish file in the folder is for that moment)
             string program = Path.Combine(app, "AetherCardManager.dll");
@@ -902,6 +904,15 @@ public class UpdateKeepsOtherFilesTests
                 foreach (string rel in Swap03.Where(f => f is not (AppUpdate.ManifestName or "release/BGM.MUS")))
                     Assert.Contains("0.3", File.ReadAllText(Path.Combine(app, rel)));
 
+            if (clearing)
+            {
+                // cut off inside the clearing (the update was in, or undone): the next start clears the rest, and that is all
+                recovered++;
+                int cleared = -1;
+                Assert.True(AppUpdate.Recover(app, 0, s => cleared = Run(s), powershell));
+                Assert.True(cleared == 0 && !Directory.Exists(work), $"{after}: exit {cleared}\n{LogOf(root)}");
+                WaitFor(Path.Combine(root, "restarted.txt"));
+            }
             if (!AppUpdate.CutOff(app, powershell))
             {
                 // cut off before the first move or after the last tidying: one whole version, and the next update goes through
@@ -987,7 +998,7 @@ public class UpdateKeepsOtherFilesTests
         var (app, _) = Folder(t.Dir, "0.2");
         string package = Package(t.Dir, "0.3"), work = Path.Combine(app, AppUpdate.WorkName), only = Path.Combine(work, "old", "version.txt");
         AppUpdate.Plan(app, AppUpdate.Stage(package, app));
-        File.WriteAllText(Path.Combine(work, AppUpdate.ScriptName(OperatingSystem.IsWindows())), "");
+        AppUpdate.WriteScript(Path.Combine(work, AppUpdate.ScriptName(OperatingSystem.IsWindows())), AppUpdate.Script(OperatingSystem.IsWindows(), app, "app", "log", "failed", "finished", ""), OperatingSystem.IsWindows());
         Assert.False(AppUpdate.CutOff(app));                                    // prepared, nothing moved: not cut off
         Assert.False(AppUpdate.Recover(app, 1, _ => Assert.Fail("nothing to recover")));
         Directory.CreateDirectory(Path.GetDirectoryName(only)!);
