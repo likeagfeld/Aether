@@ -399,6 +399,24 @@ static void lobby_cursor(void)
     press(PANEL_LEFT);
     CHECK(at(PANEL_LL_ROOM, N("MIKA")), "LEFT: our room");
 
+    for (int k = 0; k < 4; k++) {                      /* called again, or back from the Satiator's row; with a room or none */
+        world("the helper answers after all");
+        people();
+        if (k & 2) room(1, BM, 10, 1);
+        panel_init(&P, &host);
+        panel_set_online(&P, 0, "Your DreamPi or PC didn't answer", 0);
+        if (k & 1) to("Back to");
+        CHECK(panel_input(&P, PANEL_A) == (k & 1 ? PANEL_EV_EXIT : PANEL_EV_CALL), "the row");
+        panel_busy(&P, "Calling your DreamPi or PC\x80");
+        panel_busy(&P, 0);
+        panel_set_online(&P, 1, 0, N("MIKA"));
+        (void)poll();
+        if (k & 2) press(PANEL_C);
+        CHECK(P.screen == PANEL_S_LOBBY && (k & 2 ? at(PANEL_LL_ROOM, N("MIKA")) : at(PANEL_LL_NEW, "")), "%d: the cursor on %d", k, s_ll.cur);
+        panel_set_online(&P, 0, "The call to the helper ended", 0);
+        CHECK(!strcmp(P.row[P.sel].text, "Call the helper again"), "lost again: '%s'", P.row[P.sel].text);
+    }
+
     world("an empty lobby's columns");
     online();
     press(PANEL_RIGHT);

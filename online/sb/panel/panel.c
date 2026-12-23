@@ -1322,6 +1322,9 @@ static void build(panel_t* p)
         {
             int was = p->sel;
             p->sel = -1;
+#ifdef SB_LOBBY_DISC
+            if (p->online && (p->want_kind == R_CALL || p->want_kind == R_EXIT)) p->want_kind = R_CREATE;   /* rows without a call */
+#endif
             for (int i = 0; i < p->n && p->sel < 0; i++)
                 if (p->row[i].kind == p->want_kind &&
                     (p->row[i].arg == p->want_arg || (p->want_kind == R_GAME && !p->want_arg)))

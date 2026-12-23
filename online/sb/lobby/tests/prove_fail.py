@@ -64,6 +64,8 @@ MUTANTS = [
     ("the join question counts the room's 12 seats", PANEL, 'else ps(&s, "  Takes a seat if one is open");', 'else { ps(&s, "  Takes an open seat - "); pnum(&s, (unsigned)(e->seats - e->taken)); }'),
     ("the seats beside the host's name", ROWS, "    pnum(&s, e->members ? e->members : e->n_idx);", "    pnum(&s, e->seats);"),
     ("a way back only a MiSTer has", PANEL, 'return "To come back: A+B+C+Start";     /*', 'return "To come back: OSD > Reset";     /*'),
+    ("called again: the players box", PANEL, "(p->want_kind == R_CALL || p->want_kind == R_EXIT)", "p->want_kind == R_EXIT"),
+    ("back from the Satiator's row: the players box", PANEL, "(p->want_kind == R_CALL || p->want_kind == R_EXIT)", "p->want_kind == R_CALL"),
     ("RIGHT goes to More again", PANEL, "    pressed = lobby_columns(p, pressed);", ""),
     ("LEFT forgets the room", ROWS, "        p->left_arg = r->arg;", "        p->left_arg = 0;"),
     ("LEFT is stuck once the room closed", ROWS, "        if (to < 0) to = find_row(p, R_CREATE);", ""),
