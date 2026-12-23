@@ -303,7 +303,7 @@ class Source(unittest.TestCase):
 
     def test_mkrsg_points_backchk_at_the_hooks_table(self):
         self.assertEqual(mkrsg.CHK_BUP_LITS, (0x06043D08, 0x06043E30, 0x06043F90))
-        self.assertIn('struct.pack(">I", sym["_hook_bup_tbl"])', src("mkrsg.py"))
+        self.assertIn('[(lit, 0x06000354, "_hook_bup_tbl") for lit in CHK_BUP_LITS]', src("mkrsg.py"))
 
 
 @unittest.skipUnless(CUE, "needs RSG_CUE (the retail disc)")
