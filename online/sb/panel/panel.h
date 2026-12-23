@@ -32,7 +32,11 @@ enum { PANEL_INK = 0, PANEL_GREY = 1, PANEL_CAPTION = 2 };
 #else                                 /* the switchboard image: the window inside a TV's title-safe area (x 16..303, y 12..211) */
 #define PANEL_LIST_X   36
 #define PANEL_LIST_Y   34
+#ifndef SB_LOBBY_DISC
 #define PANEL_LIST_ROWS 18
+#else
+#define PANEL_LIST_ROWS 6             /* the lobby disc's pages (lobby/pages.h) */
+#endif
 #define PANEL_LIST_PITCH 9            /* the 8x8 font and a line between rows */
 #define PANEL_WIN_X    16
 #define PANEL_WIN_Y    14
@@ -147,6 +151,9 @@ typedef struct {
     void (*lroom)(void* u, const panel_lroom_t* r);            /* a Lite disc's room, the whole screen; NULL: the list */
     void (*lname)(void* u, const panel_lname_t* n);            /* the name keyboard; NULL: the list */
     void (*llobby)(void* u, const panel_llobby_t* l);          /* a Lite disc's lobby, the whole screen; NULL: the list */
+#ifdef SB_LOBBY_DISC
+    void (*lpage)(void* u, const panel_lpage_t* v);            /* every other page, the whole screen; NULL: the list */
+#endif
 #endif
 } panel_draw_t;
 

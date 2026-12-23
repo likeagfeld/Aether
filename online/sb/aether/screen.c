@@ -1525,6 +1525,9 @@ static void d_lname(void* u, const panel_lname_t* n) { (void)u; s_ln = *n; s_lna
 static void d_end(void* u)
 {
     (void)u;
+#ifdef SB_LOBBY_DISC
+    if (s_lpage) { s_lpage = 0; end_lpage(); return; }
+#endif
     if (s_has_card) end_card();
     else if (s_lroom) end_lroom();
     else if (s_llobby) end_llobby();
@@ -1534,4 +1537,8 @@ static void d_end(void* u)
 }
 
 const panel_draw_t screen_ops = { 0, d_begin, d_window, d_text, d_list, d_end, d_card, d_room, d_lroom, d_lname,
-                                   d_llobby };
+                                   d_llobby,
+#ifdef SB_LOBBY_DISC
+                                   d_lpage,
+#endif
+};

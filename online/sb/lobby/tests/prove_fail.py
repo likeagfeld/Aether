@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""prove_fail.py: each mutation of the lobby disc's code must make lobby/tests/run.sh fail. PROVE_ONLY: names to run."""
+import os, shutil, subprocess, sys, tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+SB = HERE.parent.parent
+ROWS, PAGES, MAIN, PANEL, SCREEN = "lobby/rows.h", "lobby/pages.h", "lobby/main.c", "panel/panel.c", "aether/screen.c"
+
+MUTANTS = [
+    ("New room sets a game", PANEL, "static int one_game(const panel_t* p) { return p->host->only_game != 0; }", "static int one_game(const panel_t* p) { (void)p; return 1; }"),
+    ("Y does nothing", ROWS, "    if (pk & PANEL_Y) {", "    if (0) {"),
+    ("Y never ends a game", ROWS, "r.kind = room_playing(p) ? R_END : R_RGAME;", "r.kind = R_RGAME;"),
+    ("Start without a game says nothing", ROWS, "if ((pk & PANEL_START) && !p->room.game) {", "if (0) {"),
+    ("the start is not shown", ROWS, "    if (starting(p) && !leaving(p)) { start_view(p, v); return; }", ""),
+    ("the host cannot cancel a start", ROWS, "if ((pk & PANEL_B) && host) {", "if (0) {"),
+    ("no choices again while it waits", ROWS, "prompt(p, PANEL_P_STUCK, 0);", "(void)0;"),
+    ("a waiting player is not told to put the disc in", ROWS, "    if (waiting && put_in) {", "    if (waiting && put_in && !host && host) {"),
+    ("news hidden by a game", ROWS, "if (room_playing(p) && news_up(p) && !p->lmove)", "if (0)"),
+    ("a guest's leave question hidden by the count", PANEL, "#define leaving(p) ((p)->ldl == PANEL_LDL_LEAVE)", "#define leaving(p) 0"),
+    ("rooms show the wrong game", ROWS, "e->game ? panel_title(p, e->game) : PANEL_NO_GAME, 0);\n        }", "panel_title(p, BMX), 0);\n        }".replace("BMX", "p->rooms.room[0].game")),
+    ("the join choice's lines are lost", ROWS, "        if (selectable(p, i)) opt++;", "        if (selectable(p, i)) opt = -1;"),
+    ("why a room is closed is not said", ROWS, "        else if (opt < 0 && (my_room(p)", "        else if (0 && (my_room(p)"),
+    ("the cursor's row scrolls away", ROWS, "        if (used <= room || top >= cur) break;", "        if (1) break;"),
+    ("tags lost", ROWS, 'set_text(o->tag, sizeof(o->tag), "FREE", 0);', "(void)0;"),
+    ("the games are not under More", PANEL, "    if (p->online && p->rooms_on && !lobby_off(p)) games_links(p);", ""),
+    ("no question before a warning", ROWS, "p->prompt == PANEL_P_INVITE && my_room(p);", "0;"),
+    ("titles stay in capitals", PANEL, "p->host->nice && i < p->games.n; i++)", "p->host->nice && i < 0; i++)"),
+    ("the old window for the pages", SCREEN, "    if (s_lpage) { s_lpage = 0; end_lpage(); return; }", ""),
+    ("a long row runs on", PAGES, "        s_clip = right - ax;\n        tx(F_BODY, r->a,", "        tx(F_BODY, r->a,"),
+    ("a long second line runs on", PAGES, "        s_clip = right - ax;\n        tx(F_SMALL, r->b,", "        tx(F_SMALL, r->b,"),
+    ("a dialog's title is cut", PAGES, "face = tw(F_TITLE, v->title, 0) <= 200 ? F_TITLE : F_BODY,", "face = F_TITLE,"),
+    ("a dialog's line runs on", PAGES, "        s_clip = 200;\n        tx(F_SMALL, v->line[i], 60,", "        tx(F_SMALL, v->line[i], 60,"),
+    ("choices never stack", PAGES, "    column = tot > 200;", "    column = tot > 2000;"),
+    ("the join choice's title runs on", PAGES, "    s_clip = 176;\n    tx(F_TITLE, l->dl_title,", "    tx(F_TITLE, l->dl_title,"),
+    ("the start's title runs on", PAGES, "    s_clip = 200;\n    tx(F_TITLE, r->game, 60, 80,", "    tx(F_TITLE, r->game, 60, 80,"),
+    ("the news loses its end", PAGES, "if (k[-1] != ' ' || tw(F_SMALL, k, 0) > w) continue;", "if (k[-1] != ' ') continue;"),
+    ("four actions in a box for three", SCREEN, "57 + 32 + 16 * r->n_opt, f, edge);     /*", "57 + 26 + 16 * r->n_opt, f, edge);     /*"),
+    ("rows too close", "lobby/page.h", "#define LP_SHORT 16", "#define LP_SHORT 9"),
+    ("the title is Aether's menu's", MAIN, '#define TITLE   "AETHER ONLINE"', '#define TITLE   "AETHER"'),
+    ("no pings", MAIN, "(SB_CAPS | PANEL_CAPS | SB_CAP_PINGS)", "(SB_CAPS | PANEL_CAPS)"),
+    ("it says it loads discs", MAIN, "(SB_CAPS | PANEL_CAPS | SB_CAP_PINGS)", "(SB_CAPS | PANEL_CAPS | SB_CAP_PINGS | SB_CAP_LOADS_DISCS)"),
+    ("the row back without a Satiator", MAIN, "    if (!satc_api()) return;", "    (void)satc_api();"),
+    ("asked every time", MAIN, "    g_sat_asked = true;\n    if (!satc_api())", "    if (!satc_api())"),
+    ("never asked after a call left up", MAIN, "    ask_satiator();\n    panel_busy", "    panel_busy"),
+]
+
+
+def run(sb):
+    env = dict(os.environ, SB=str(sb), OUT=str(sb / "out"))
+    return subprocess.run(["sh", str(HERE / "run.sh")], env=env, capture_output=True, text=True, errors="replace")
+
+
+def main():
+    only, missed, ran = os.environ.get("PROVE_ONLY"), 0, 0
+    with tempfile.TemporaryDirectory() as d:
+        sb = Path(d) / "sb"
+        shutil.copytree(SB, sb, ignore=shutil.ignore_patterns("build"))
+        r = run(sb)
+        if r.returncode:
+            sys.exit("the unmutated lobby fails:\n" + r.stdout + r.stderr)
+        for name, path, old, new in MUTANTS:
+            if only and not any(o in name for o in only.split(",")):
+                continue
+            src = (SB / path).read_text()
+            if src.count(old) != 1:
+                sys.exit("mutation '%s': %d matches" % (name, src.count(old)))
+            (sb / path).write_text(src.replace(old, new))
+            r = run(sb)
+            (sb / path).write_text(src)
+            last = (r.stdout.strip().splitlines() or ["(build failed)"])[-1]
+            caught = r.returncode != 0 and "checks," in last and ", 0 failed" not in last    # one that does not build is no catch
+            missed, ran = missed + (not caught), ran + 1
+            print("%s  %s  (%s)" % ("caught" if caught else "MISSED", name, last))
+    print("%d mutations, %d missed" % (ran, missed))
+    sys.exit(1 if missed else 0)
+
+
+if __name__ == "__main__":
+    main()

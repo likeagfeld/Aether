@@ -2817,6 +2817,12 @@ void panel_draw(panel_t* p, const panel_draw_t* d)
         panel_lname_t v;
         name_view(p, &v);
         d->lname(d->user, &v);
+#ifdef SB_LOBBY_DISC
+    } else if (d->lpage && p->screen != PANEL_S_MESSAGE && p->screen != PANEL_S_BUSY) {
+        static panel_lpage_t v;
+        lobby_page(p, &v);
+        d->lpage(d->user, &v);
+#endif
 #endif
     } else if (p->screen == PANEL_S_MESSAGE) {
         draw_message(p, d);
