@@ -53,6 +53,7 @@ static void wait_watch(void);
 #define LS_PADLOG
 #endif
 #define LS_NO_STUCK                 /* the freeze report: no vblank call yet (common/lsnet.h) */
+#define LS_ABCS_PLAY                /* A+B+C is the sword, Start the pause */
 #include "lsnet.h"
 
 struct per {                        /* SGL PerDigital, 0x18 bytes */

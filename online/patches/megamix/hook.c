@@ -26,6 +26,7 @@
 #define LS_PADLOG
 #endif
 #define LS_NO_STUCK                 /* the freeze report: no vblank call yet (common/lsnet.h) */
+#define LS_NO_WATCH                 /* no room for ls_leave_watch: hook_pad counts */
 #include "lsnet.h"
 
 /* Code a session changes (row 0) and restores (row 1). */
@@ -176,6 +177,7 @@ void hook_pad(void)
         return;
     }
     S.local = local_pad();
+    ls_lv = (S.local & LS_LEAVE) == LS_LEAVE ? ls_lv + 1 : LS_LEAVE_NOT;
     ls_next();
     if (!S.seats) {
         disarm();
@@ -255,15 +257,15 @@ void hook_title_init(void)
     TITLE_INIT();
 }
 
+extern unsigned long bss_start[], bss_end[];    /* hook.ld */
+
 /* In place of the IP's jmp to 1ST_READ.DAT: zero the RAM the switchboard and the online-disc boot left, as a cold boot
    does, and take START's seed from the mailbox. The stack may be in low RAM (the LOADER's launch). */
 void hook_boot(void)
 {
     unsigned long *p, *top = (unsigned long *)0x00300000, sp;
 
-    for (p = (unsigned long *)&S; p < (unsigned long *)(&S + 1); p++)
-        *p = 0;
-    for (p = (unsigned long *)&G; p < (unsigned long *)(&G + 1); p++)
+    for (p = bss_start; p < bss_end; p++)
         *p = 0;
     if (ls_take_seed(MAILBOX[1]))
         G.seed = MAILBOX[0];

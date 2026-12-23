@@ -5,8 +5,10 @@
   /usr/bin/python3 -m unittest -v test_lsnet      (from patches/common/tests; needs a host cc)"""
 
 import importlib.util
+import glob
 import os
 import random
+import re
 import shutil
 import subprocess
 import tempfile
@@ -31,16 +33,16 @@ class Hook:
     _exe = {}
 
     def __init__(self, tmp, seats_max, width, drop=False, safe=False, read2=False, probe=False, gone=0,
-                 wleave=False, stuck=False, table=False, movie=False):
+                 wleave=False, stuck=False, table=False, movie=False, own=False):
         key = (tmp, seats_max, width, int(drop), int(safe), int(read2), int(probe), gone, int(wleave), int(stuck),
-               int(table), int(movie))
+               int(table), int(movie), int(own))
         if key not in Hook._exe:
-            exe = os.path.join(tmp, "lsnet-%d-%d-%d-%d-%d-%d-%d-%d-%d-%d-%d" % key[1:])
+            exe = os.path.join(tmp, "lsnet-%d-%d-%d-%d-%d-%d-%d-%d-%d-%d-%d-%d" % key[1:])
             subprocess.check_call([shutil.which("cc"), "-std=c99", "-Wall", "-Wextra", "-Werror",
                                    "-DLS_SEATS=%d" % seats_max, "-DLS_PADW=%d" % width, "-o", exe] +
                                   ["-DLS_SENDS_SYNC"] * (width in (1, 4)) + ["-DLS_DROP_RESETS"] * drop +
                                   ["-DLS_PARTS", "-DLS_FREEZE"] * safe + ["-DLS_PARTS_AT"] * table + ["-DLS_READ2"] * read2 +
-                                  ["-DLS_MOVIE"] * movie +
+                                  ["-DLS_MOVIE"] * movie + (["-DLS_ABCS_PLAY", "-DLS_LEAVE_SET=1"] if own == 1 else ["-DLS_LEAVE_SET=2"] * bool(own)) +
                                   ["-DLS_LAG_PROBE", "-DLS_EARLY_WAIT", "-DLS_PARTS"] * probe +
                                   ["-DLS_LSR_GONE=%d" % gone] * (gone > 0) + ["-DLS_WAIT_LEAVE="] * wleave +
                                   ["-DLS_FREEZE" if stuck else "-DLS_NO_STUCK"] +
@@ -282,18 +284,52 @@ class Transport(unittest.TestCase):
         got, _, st = self.hook(2, 4).run(2, ["rx " + data[:5].hex(), "ov 00", "rx 00", "rx " + data.hex(), "take"])
         self.assertEqual((got, st["rx_bad"]), ([(0, row)], 1))
 
-    def test_a_start_a_b_c_press_says_leaving_in_lead_and_nothing_else_does(self):
-        cases = {1: ((0x0F, 1), (0xCF, 1), (0x07, 0), (0x0E, 0), (0x00, 0), (0xFF, 0)),     # FF: Bomberman's sync pad
-                 2: ((0x0F00, 1), (0xCFF8, 1), (0x0700, 0), (0x0E00, 0), (0xF0F8, 0)),
-                 4: ((0x0F000000, 1), (0xCFF8FC81, 1), (0x07000F00, 0), (0x0E00FFFF, 0), (0x00000F0F, 0),
-                     (0xFFFFFFFF, 0))}      # FFFFFFFF: Burning Rangers' sync pad
+    def test_all_four_buttons_in_a_pad_go_up_without_start_and_say_nothing(self):
+        """One step's pad is no leave: the helper would take it as final while the console plays on. No game is shown
+        all four either (many reset on them)."""
+        cases = {1: ((0x0F, 0x07), (0xCF, 0xC7), (0x07, 0x07), (0x0E, 0x0E), (0, 0), (0xFF, 0xFF)),  # FF: a sync pad
+                 2: ((0x0F00, 0x0700), (0xCFF8, 0xC7F8), (0x0700, 0x0700), (0x0E00, 0x0E00), (0xF0F8, 0xF0F8)),
+                 4: ((0x0F000000, 0x07000000), (0xCFF8FC81, 0xC7F8FC81), (0x07000F00, 0x07000F00),
+                     (0x0E00FFFF, 0x0E00FFFF), (0x00000F0F, 0x00000F0F), (0xFFFFFFFF, 0xFFFFFFFF))}
         for width, pads in cases.items():
-            for pad, leaving in pads:
+            for pad, up in pads:
                 with self.subTest(width=width, pad=hex(pad)):
-                    _, sent, _ = self.hook(10 if width == 1 else 2, width).run(2, ["v 1 1 0", "up %x 0" % pad])
+                    _, sent, _ = self.hook(10 if width == 1 else 2, width).run(2, ["v 1 1 0", "pad %x" % pad])
                     (got,) = sb.LsUpParser(width).feed(sent[0])
-                    self.assertEqual(got[1], pad)                       # the pad itself goes up: the helper idles it
-                    self.assertEqual(bool(got[3] & sb.LS_LEAD_LEAVE), bool(leaving))
+                    self.assertEqual((got[1], got[3] & sb.LS_LEAD_LEAVE), (up, 0))
+
+    def test_a_hook_with_its_own_leave_buttons_shows_the_game_all_four(self):
+        for pad in (0x0F00, 0x8F08, 0x0870, 0x0F70):
+            _, sent, _ = Hook(self.tmp, 2, 2, own=True).run(2, ["v 1 1 0", "pad %x" % pad])
+            (got,) = sb.LsUpParser(2).feed(sent[0])
+            self.assertEqual((got[1], got[3] & sb.LS_LEAD_LEAVE), (pad, 0))
+
+    def test_leaving_is_said_from_the_hold_on_whatever_the_pad(self):
+        for width in (1, 2, 4):
+            for held, pad, says in ((0, 0, 0), (1, 0xF << 8 * width - 8, 0), (2, 0xF << 8 * width - 8, 1), (2, 0, 1), (9, 0, 1)):
+                with self.subTest(width=width, held=held, pad=hex(pad)):
+                    _, sent, _ = self.hook(10 if width == 1 else 2, width).run(2, ["v 1 1 0", "held %d" % held,
+                                                                                   "up %x 0" % pad])
+                    (got,) = sb.LsUpParser(width).feed(sent[0])
+                    self.assertEqual(bool(got[3] & sb.LS_LEAD_LEAVE), bool(says))
+
+    def test_the_console_resets_only_once_a_packet_has_said_so(self):
+        """A held pass or an unchanged pad sends nothing for up to 30 fields, and some hooks watch at the vblank."""
+        for width in (1, 2, 4):
+            go = lambda *cmds: self.hook(10 if width == 1 else 2, width).run(2, ["v 1 1 0", "watch 1 0"] + list(cmds))
+            leads = lambda sent: [bool(l & sb.LS_LEAD_LEAVE) for _, _, _, l in sb.LsUpParser(width).feed(b"".join(sent))]
+            for held in (1, 0):             # held on, or let go once it is settled
+                with self.subTest(width=width, held=held):
+                    settle = ["watch 2 1", "watch 40 %d" % held]
+                    self.assertEqual(go(*settle)[2]["resets"], 0)
+                    _, sent, st = go(*settle, "up 0 0", "watch 3 %d" % held)      # 3 calls: the FIFO empties
+                    for n in range(4):          # wherever the count is when it goes up
+                        self.assertEqual(go(settle[0], "watch %d %d" % (n, held), "up 0 0", "watch 3 %d" % held)[2]["resets"], 0)
+                    self.assertEqual((leads(sent), st["resets"]), ([True], 0))
+                    self.assertEqual(go(*settle, "up 0 0", "watch 7 %d" % held)[2]["resets"] > 0, True)
+                    self.assertEqual(go(*(settle[:1] + ["up 0 0", "watch 1 %d" % held] * 7))[2]["resets"] > 0, True)
+                    self.assertEqual(go("watch 2 1", "watch 66 %d" % held)[2]["resets"], 0)
+                    self.assertEqual(go("watch 2 1", "watch 67 %d" % held)[2]["resets"] > 0, True)     # nothing can go up
 
     def test_a_call_lost_in_a_wait_ends_the_session_and_with_ls_drop_resets_resets_the_console(self):
         """The carrier lost while the hook waits for a bundle: S.seats 0 (the hook plays on as the stock disc); with
@@ -505,10 +541,10 @@ class WaitLeave(unittest.TestCase):
     def tearDownClass(cls):
         shutil.rmtree(cls.tmp)
 
-    def wait(self, held="f1" + HELD + "f0", idle="f1" + IDLE + "f0", down=(0, 9999), end=400, game=0):
-        h = Hook(self.tmp, 2, 2, wleave=True)
+    def wait(self, held="f1" + HELD + "f0", idle="f1" + IDLE + "f0", down=(0, 9999), end=600, game=0, own=0):
+        h = Hook(self.tmp, 2, 2, wleave=True, own=own)
         row = b"\x12\x34\x56\x78"
-        cmds = ["wleave %s %s %d %d %d %d %s" % (held, idle, *down, end, game, sb.ls_down(0, bytes(4), row, 2).hex()), "take"]
+        cmds = ["held 0", "wleave %s %s %d %d %d %d %s" % (held, idle, *down, end, game, sb.ls_down(0, bytes(4), row, 2).hex()), "take"]
         rows, _, e = h.run(2, cmds)
         return h.left[0], rows, e
 
@@ -516,8 +552,18 @@ class WaitLeave(unittest.TestCase):
         for name, (left, asks, over, _), in ((n, self.wait(down=d)[0]) for n, d in (("from the start", (0, 9999)),
                                                                                     ("from vblank 200", (200, 9999)))):
             self.assertTrue(left, name)
-            self.assertLessEqual(left, 72 if name == "from the start" else 212, name)
+            self.assertLessEqual(left, 340 if name == "from the start" else 480, name)
             self.assertEqual(over, 0, name)
+
+    def test_x_y_z_start_leaves_there_too_where_it_is_the_leave_and_after_as_long_a_hold(self):
+        xyz = "f1" + "02f78f" + "f0"
+        left = self.wait(held=xyz, own=2)[0][0]
+        self.assertTrue(153 <= left <= 165, left)       # asked from vblank 60, 30 fields held, 67 with nothing sent
+        self.assertEqual(self.wait(own=2)[0][0], 0)                             # A+B+C+Start
+        self.assertEqual(self.wait(held="f1" + "02ff8f" + "f0", own=2)[0][0], 0)        # no Start
+        self.assertEqual(self.wait(held="f1" + "02f79f" + "f0", own=2)[0][0], 0)        # no X
+        self.assertEqual(self.wait(held=xyz, down=(100, 124), own=2)[0][0], 0)
+        self.assertEqual(self.wait(held=xyz)[0][0], 0)
 
     def test_a_short_wait_never_touches_the_smpc(self):
         (left, asks, _, cleared), rows, _ = self.wait(end=50)
@@ -700,7 +746,7 @@ class Sysres(unittest.TestCase):
             raise unittest.SkipTest("no host cc")
         cls.tmp = tempfile.mkdtemp()
         cls.exe = {}
-        for flag in ("", "-DLS_NO_GUARD", "-DLS_IGR_DIAG", "-DLS_LEAVE_QUIET=3"):
+        for flag in ("", "-DLS_NO_GUARD", "-DLS_IGR_DIAG", "-DLS_LEAVE_QUIET=3", "-DLS_LEAVE_SET=2"):
             exe = os.path.join(cls.tmp, "sysres" + flag)
             subprocess.check_call([shutil.which("cc"), "-std=gnu99", "-Wall", "-Wextra", "-Werror", "-o", exe] +
                                   [flag] * bool(flag) + [os.path.join(HERE, "sysres_host.c")])
@@ -757,29 +803,55 @@ class Sysres(unittest.TestCase):
             self.assertEqual(sb.LsUpParser(2).feed(line), [])
             self.assertEqual(sb.Decoder().feed(line), [])
 
+    SAY = 67                                # lsnet.h LS_LEAVE_LAST
+
     def leave(self, fields, *more, flag=""):
         out = subprocess.run([self.exe[flag], "060003c0", "sealed", fields] + list(more), stdout=subprocess.PIPE,
                              universal_newlines=True, check=True, timeout=10).stdout
         return out.strip().split("\n")
 
-    def test_leave_watch_leaves_on_the_second_field_held(self):
-        self.assertEqual(self.leave("0101100")[-6:], ["field 3", "field 4", "mask", "r32 0600026c",
-                                                       "w16 25890008 ffdf", "jmp 060003c0"])
+    def leaves_at(self, fields, flag=""):
+        """The field its console resets at, or None."""
+        out = self.leave(fields, flag=flag)
+        if out[-1] != "jmp 060003c0":
+            return None
+        self.assertEqual(out[-4:-1], ["mask", "r32 0600026c", "w16 25890008 ffdf"])
+        return int(out[-5].split()[1])
+
+    def test_leave_watch_settles_on_the_second_field_held_and_resets_once_that_is_said(self):
+        for after in ("1", "0"):                # held on, or let go; nothing is sent here, so at the latest
+            self.assertEqual(self.leaves_at("01011" + after * 80), 4 + self.SAY)
+
+    def test_leave_watch_with_a_longer_hold(self):
+        long = "-DLS_LEAVE_SET=2"
+        self.assertIsNone(self.leaves_at("0" + "1" * 29 + "0" * 60, long))
+        self.assertIsNone(self.leaves_at("0" + ("1" * 29 + "0") * 4, long))
+        self.assertEqual(self.leaves_at("0" + "1" * 30 + "0" * 80, long), 30 + self.SAY)
+
+    @unittest.skipIf("LSNET_REPO" in os.environ, "prove_fail.py's copy has no hooks")
+    def test_every_hook_says_a_leave_from_a_count_of_its_own(self):
+        """Never from the pad it sends: some add up a step's presses, and no step alone is a leave."""
+        hooks = [p for p in glob.glob(os.path.join(HERE, "..", "..", "*", "hook.c"))]
+        self.assertGreater(len(hooks), 20)
+        for p in hooks:
+            with open(p) as f:
+                self.assertRegex(f.read(), r"ls_leave_(?:watch|step)\(|ls_lv \+ 1|define LS_LEAVE_OF\(", p)
 
     def test_leave_watch_one_field_or_no_session_stays(self):
-        self.assertFalse([l for l in self.leave("0101010") if not l.startswith("field")])
-        self.assertFalse([l for l in self.leave("1111", "off") if not l.startswith("field")])
+        self.assertFalse([l for l in self.leave("0101010" * 9) if not l.startswith("field")])
+        self.assertFalse([l for l in self.leave("0" + "1" * 90, "off") if not l.startswith("field")])
 
     QUIET = "-DLS_LEAVE_QUIET=3"
     LEFT = ["mask", "r32 0600026c", "w16 25890008 ffdf", "jmp 060003c0"]
 
     def quiet(self, calls, *more):
-        """The index of the call that left (None: none did), ls_leave_step s/S and ls_leave_field f/F in turn."""
-        out = self.leave(calls, *more, flag=self.QUIET)
+        """The index of the call that settled the leave (None: none did), ls_leave_step s/S and ls_leave_field f/F in
+        turn after one step let go; nothing is sent here, so its console resets SAY steps later."""
+        out = self.leave("s" + calls + "s" * self.SAY, *more, flag=self.QUIET)
         if out[-len(self.LEFT):] != self.LEFT:
             self.assertFalse([l for l in out if not l.startswith("field")], out)
             return None
-        return int(out[-len(self.LEFT) - 1].split()[1])
+        return int(out[-len(self.LEFT) - 1].split()[1]) - self.SAY - 1
 
     def test_leave_field_watches_only_after_the_quiet_fields_with_no_step(self):
         self.assertEqual(self.quiet("FFFFFFF"), 4)          # 3 quiet fields, then two held in a row

@@ -112,8 +112,8 @@ static struct {
 void ls_vbl_core(void)
 {
     M.field++;
-    ls_leave_watch((cho_local(B(PORT1), B(PORT1 + 1), B(PORT1 + 2), B(PORT1 + 3)) & CHO_ABCS) == CHO_ABCS ||
-                   (W(MOVIE_HELD) & CHO_ABCS) == CHO_ABCS);
+    ls_leave_watch((cho_local(B(PORT1), B(PORT1 + 1), B(PORT1 + 2), B(PORT1 + 3)) & LS_LEAVE) == LS_LEAVE ||
+                   (W(MOVIE_HELD) & LS_LEAVE) == LS_LEAVE);
 }
 
 /* One run in or after a movie: both seats' reads on the bundle's pads, the same on every console; h 0: this console's

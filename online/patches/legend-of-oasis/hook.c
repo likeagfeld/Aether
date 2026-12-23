@@ -191,7 +191,7 @@ void hook_pad(void)
     if (n > 12)
         n = 12;
     G.acc = (unsigned short)os_field(&G.leave, G.acc, G.now = os_local(PER_TABLE, n));
-    ls_leave_watch((G.now & OS_LEAVE) == OS_LEAVE);
+    ls_leave_watch((G.now & LS_LEAVE) == LS_LEAVE);
 }
 
 static os_u16 rd16(os_u32 a)

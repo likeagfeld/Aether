@@ -36,10 +36,7 @@ def local_of(idb, hi, lo):
 def game_of(pad):
     if pad in (0xFFFF, 0xFFFE):
         return 0
-    pad &= 0xFFF8
-    if pad & ABCS == ABCS:
-        pad &= ~START & 0xFFFF
-    return pad
+    return pad & 0xFFF8
 
 
 def record_of(k, seats, pad):
@@ -126,8 +123,7 @@ class Wire(unittest.TestCase):
 
     def test_leave_is_lsnets(self):
         text = (REPO / "patches" / "common" / "lsnet.h").read_text()
-        self.assertIn("#define LS_LEAVE      0x0F00", text)
-        self.assertIn("#define BC_ABCS   0x0F00", (HERE / "bc_logic.h").read_text())
+        self.assertIn("#define LS_ABCS       0x0F00", text)
 
 
     def test_only_a_stall_brings_a_lost_bundle_back(self):
@@ -261,10 +257,19 @@ class Source(unittest.TestCase):
         self.assertIn("} while (more);", b)
         self.assertIn("#define LS_SENDS_SYNC", hook_src())
 
+    def test_no_bundle_has_all_four_buttons(self):
+        """bc_game has no filter for them: ls_send drops the Start of every seat's pad (test_lsnet), unless the game keeps
+        the four or plays alone (the helper then puts a kept Start back)."""
+        for o in ("LS_ABCS_PLAY", "LS_ACTIVE", "LS_LEAVE_OWN"):
+            self.assertNotIn(o, hook_src())
+        text = (HERE.parent / "common" / "lsnet.h").read_text()
+        self.assertIn("#if !defined(LS_LEAVE_OWN) && !defined(LS_ACTIVE)\n    if ((b & 0x0F) == 0x0F\n"
+                      "#ifdef LS_SENDS_SYNC\n        && b != 0xFF ", text)     # FF: all four directions too, no pad's
+
     def test_resets_leave_in_a_session(self):
         b = body(hook_src(), "static void hook_reset(void)")
         self.assertIn("if (S.seats)\n        ls_sysres();", b)
-        self.assertIn("ls_leave_watch((local_pad() & BC_ABCS) == BC_ABCS);", body(hook_src(), "void hook_vbl(void)"))
+        self.assertIn("ls_leave_watch((local_pad() & LS_LEAVE) == LS_LEAVE);", body(hook_src(), "void hook_vbl(void)"))
 
     def test_boot_moves_save_and_text2_before_zeroing(self):
         b = body(hook_src(), "void hook_boot(void)")

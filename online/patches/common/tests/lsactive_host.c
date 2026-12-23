@@ -2,9 +2,9 @@
  * stdin, one command per line; every command ends with a "." line:
  *   seats N        START's seed for an N-seat room; lockstep armed
  *   rx HEX         those bytes in the FIFO, then one ls_rx() read (the idle callback's)
- *   step PAD TURN  one input step: S.local, LS_TURN, ls_next(), the run played
+ *   step PAD TURN  one input step: ls_leave_watch once (its vblank), S.local, LS_TURN, ls_next(), the run played
  * In a step's wait with the FIFO empty it prints "W run" and reads one line: "rx HEX", "tick" (30 ms of waiting went
- * by: the wait's repeats), or "dcd" (the carrier is lost).
+ * by: a vblank, the wait's repeats), or "dcd" (the carrier is lost).
  * stdout: "T bytes" for what it sent, "B run pads" for a run played, "D" when the call dropped. Each run's check is a
  * hash of every row played before it, so consoles that played different rows say so to the helper. */
 #include <stdio.h>
@@ -18,9 +18,11 @@
 #define LS_ACTIVE
 #endif
 #define LS_NO_STUCK
+#define LS_HOST_WATCH
 static unsigned char fifo[8192], tx[4096];
 static int fifo_head, fifo_tail, ntx, dcd = 1;
 static unsigned long turn_val, rows_hash = 1;
+static int held;
 
 static unsigned char ls_rd(int r)
 {
@@ -94,9 +96,10 @@ static void spin(unsigned short *spins)
         exit(0);
     if (sscanf(line, "rx %8191s", arg) == 1)
         hex_in(arg);
-    else if (!strncmp(line, "tick", 4))
+    else if (!strncmp(line, "tick", 4)) {
         *spins = 0x1FFF;
-    else if (!strncmp(line, "dcd", 3))
+        ls_leave_watch(held);
+    } else if (!strncmp(line, "dcd", 3))
         dcd = 0;
 }
 
@@ -117,6 +120,8 @@ int main(void)
             hex_in(arg);
             ls_rx();
         } else if (sscanf(line, "step %x %x", &a, &b) == 2) {
+            held = (a & LS_LEAVE) == LS_LEAVE;
+            ls_leave_watch(held);
             S.local = (ls_pad)a;
             turn_val = b;
             ls_next();

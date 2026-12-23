@@ -69,6 +69,10 @@ static volatile u32 t_busy;        /* the main context is inside lsnet: the VBL 
 volatile u32 t_fields;             /* VBL task calls */
 static void (*t_errcb)(u32);
 
+#ifdef LS_LEAVE_XYZ
+static u32 t_let_go;                /* the last run's field X+Y+Z+Start was not held */
+#endif
+
 static void leave_start(void)
 {
     if (!t_leave) {
@@ -81,8 +85,16 @@ static void leave_start(void)
  * or the other console gone (its slot idle), is a leave: the helper then ends the game and resets the console. */
 static void __attribute__((noinline)) run_once(void)
 {
-    if ((REG16(WC2_PAD) & 0x0F00) == 0x0F00)
+    if ((REG16(WC2_PAD) & LS_LEAVE) == LS_LEAVE) {
+#ifdef LS_LEAVE_XYZ
+        if (t_fields - t_let_go >= LS_LEAVE_FIELDS)
+#endif
         leave_start();
+    }
+#ifdef LS_LEAVE_XYZ
+    else
+        t_let_go = t_fields;
+#endif
     BUSY(1);
     run_begin(&C);
     if (!ls_have())

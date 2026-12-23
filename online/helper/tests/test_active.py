@@ -469,9 +469,37 @@ class Faults(Session):
         for f in range(480, 502):
             self.assertEqual(self.cons[1].rows[f], self.cons[0].rows[f], "run %d" % f)
         rows = self.same(700, who=(0, 2))
-        self.assertEqual({r[1] for r in rows[500:]}, {0})
+        self.assertEqual((rows[500][1], {r[1] for r in rows[501:]}), (0x0700, {0}))     # held one field yet, without Start
         self.assertEqual(self.events[-1][5], "its console is gone")
 
+
+    def test_all_four_for_one_field_alone_is_no_leave_and_every_console_plays_what_went_up(self):
+        self.turns = ((300, 2), (2000, 0))
+        self.press = {(1, 500): 0x0F00}
+        self.start(3)
+        self.play(30)
+        self.assertFalse(self.ls[1].ls.sid is None)
+        rows = self.same(700)
+        self.assertEqual([r[1] for r in rows[500:503]], [0x0700, self.mash(1, 501), self.mash(1, 502)])
+
+    def test_every_packet_of_a_run_says_the_same_leave(self):
+        """The leave can settle in a vblank between a run's packets: that run's pad has gone up already."""
+        c = Console(self.exe, 2, 0)
+        self.cons = [c]
+        c.cmd("rx " + sb.ls_rate(0, 1).hex())
+        c.cmd("step 0 0")
+        c.cmd("rx " + sb.ls_down(0, bytes(4), bytes(4), 2).hex())
+        c.sent = []
+        c.cmd("step 0f00 0")
+        for _ in range(40):
+            c.cmd("tick")
+        got = [(r, bool(lead & sb.LS_LEAD_LEAVE)) for r, _, _, lead in sb.LsUpParser(2).feed(b"".join(c.sent))]
+        self.assertGreater(len(got), 1)
+        self.assertEqual(set(got), {(1, False)})
+        c.cmd("rx " + sb.ls_span(1, 1).hex())
+        c.sent = []
+        c.cmd("step 0f00 0")
+        self.assertEqual([bool(p[3] & sb.LS_LEAD_LEAVE) for p in sb.LsUpParser(2).feed(b"".join(c.sent))][:1], [True])
 
     def test_a_waiting_players_leave_combo_leaves_and_the_skier_plays_on_alone(self):
         self.turns = ((300, 1), (2000, 0))

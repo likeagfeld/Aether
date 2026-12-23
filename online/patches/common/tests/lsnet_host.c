@@ -10,6 +10,8 @@
  *   dcdseq BITS HEX the carrier on the next MSR reads, one per character (0 low, 1 up), then dcd's again; HEX
  *                  in the FIFO with the last of them
  *   wait           ls_wait() for the current run's bundle: only with the bundle in or the carrier lost (else it spins)
+ *   held N         ls_leave_watch has seen A+B+C+Start N fields in a row
+ *   watch N H      ls_leave_watch N times, A+B+C+Start held (1) or not (0)
  *   leave N        (-DLS_PADW=12) LS_LEAVE_OF from now on: 1 our player leaves, 0 not
  *   tx             ls_tx(): the up queue's next FIFO window (-DLS_PADW=12; a pad or slot is HEX of its bytes)
  *   part P HEX     (-DLS_PARTS, -DLS_PARTS_AT: a table with no part 2) ls_part(P) from now on
@@ -118,6 +120,7 @@ static void ls_wr(unsigned char v)
 }
 
 static void ls_sysres(void);
+#define LS_HOST_WATCH
 static int leave;
 #ifdef LS_WAIT_LEAVE
 #define WL_FIELD 20                 /* the model's passes a field, 3 of them in vblank */
@@ -341,6 +344,15 @@ int main(void)
 #ifdef LS_LAG_PROBE
         } else if (sscanf(line, "probe %x", &a) == 1) {
             probe_val = a;
+#endif
+#if LS_PADW != LS_TRANSPORT
+        } else if (sscanf(line, "held %u", &a) == 1) {
+            ls_lv = (unsigned char)(LS_LEAVE_NOT + a);
+#endif
+#if LS_PADW != LS_TRANSPORT
+        } else if (sscanf(line, "watch %u %u", &a, &b) == 2) {
+            while (a--)
+                ls_leave_watch((int)b);
 #endif
         } else if (sscanf(line, "leave %u", &a) == 1) {
             leave = (int)a;

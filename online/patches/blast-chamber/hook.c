@@ -150,7 +150,7 @@ static void __attribute__((noinline)) step_with(ls_pad pad)
         disarm();
 }
 
-static void step(void)
+T2 static void step(void)
 {
     step_with(local_pad());
 }
@@ -311,7 +311,7 @@ T2_RELEASE void hook_limit_menu(void)
 void hook_vbl(void)
 {
     GAME_VBL();
-    ls_leave_watch((local_pad() & BC_ABCS) == BC_ABCS);
+    ls_leave_watch((local_pad() & LS_LEAVE) == LS_LEAVE);
 }
 
 /* Every exit the game takes through SYS_EXECDMP (all players' A+B+C+Start, the quit entries, file and load errors, an

@@ -36,6 +36,7 @@
 #define LS_SEATS   PLAYERS
 #define LS_PADW    2
 #define LS_RX_ATTR T2 __attribute__((noinline))
+#define LS_RUN_ATTR T2
 #define LS_PARTS
 #define LS_FREEZE
 #define LS_READ2                    /* says LS_CAP_READ2: hook_idle reads the FIFO through each field (no ls_read2 call) */

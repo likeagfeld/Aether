@@ -53,7 +53,7 @@ static inline cho_u32 cho_check(cho_u16 mode, cho_u16 sub, cho_u32 s1, cho_u32 s
 /* One seat's movie pad read (seat 0: 0x0604F8C0, seat 1: 0x0604F9F4) on the game's movie words: pressed and held
    active high, b2 the movie, mine 0x060557B6 / 0x060557B8, cnt the word at 0x06016B12. Returns 1 when the movie
    stops (the game's stop call and 0x060622FC = 2 are the caller's). */
-static inline int cho_movie_seat(int seat, cho_u16 pressed, cho_u16 held, cho_u16 b2, cho_u16 mine, cho_u16 cnt,
+static inline int cho_movie_seat(int seat, cho_u32 pressed, cho_u16 held, cho_u16 b2, cho_u16 mine, cho_u16 cnt,
                                  cho_u16 *a4, cho_u16 *b4, cho_u16 *a8)
 {
     int stop = 0;

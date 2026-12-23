@@ -989,7 +989,8 @@ void hook_vbl(const unsigned int *sp)
         id = *o;
         for (i = 6; o += 2, --i && *o == 0xFF; )        /* a multitap's empty sockets */
             ;
-        leave_watch((id == 0xF1 || id == 0x16) && *o < 0x20 && !(o[2] & 0x0F));
+        id = (id == 0xF1 || id == 0x16) && *o < 0x20 && LS_LEAVE_RAW(o[2], o[4]);
+        LS_LEAVE_4(leave_watch, id);
     }
     if (vb.quiet & 3 || PAD_CLOCK[0] | PAD_CLOCK[1])
         return;
@@ -1025,7 +1026,7 @@ long hook_parse(void)
                 break;
             }
     }
-    leave_watch((G.local & (BR_ABC | BR_START)) == (BR_ABC | BR_START));
+    leave_watch((G.local & BR_LEAVE) == BR_LEAVE);
     if (S.armed)
         feed_tables();
     if (S.armed)
