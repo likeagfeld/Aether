@@ -169,6 +169,7 @@ CLOCK_MUTATIONS = [
 ]
 CLOCK_PREP = "#define LS_LITE_PREP() ((void (*)(long))(*(volatile unsigned long *)0x06000320))(0)\n"
 CLOCK_GAMES = ("burning-rangers", "warcraft-ii", "winter-heat")
+CLOCK_FILES = {"warcraft-ii": "link.c"}         # as test_clock352's FILES
 CLOCK_GAME_MUTATIONS = [(g, old, new) for g in CLOCK_GAMES for old, new in (
     (CLOCK_PREP, ""),
     (CLOCK_PREP, CLOCK_PREP.replace("))(0)", "))(1)")),
@@ -184,7 +185,7 @@ def prove(header, mutations, test, only, survived, games=()):
         game = name if name in games else None
         if game:
             name = "clock 352: %s: %s" % (game, " ".join(new.split())[-34:] or "no line")
-            src = open(os.path.join(patches, game, "hook.c")).read()
+            src = open(os.path.join(patches, game, CLOCK_FILES.get(game, "hook.c"))).read()
         if only and not any(o in name for o in only.split(",")):
             continue
         assert src.count(old) == 1, name
@@ -195,9 +196,9 @@ def prove(header, mutations, test, only, survived, games=()):
                 shutil.copy(os.path.join(os.path.dirname(HERE), h), tmp)
             for g in games:
                 os.makedirs(os.path.join(tmp, "p", g))
-                shutil.copy(os.path.join(patches, g, "hook.c"), os.path.join(tmp, "p", g))
-            with open(os.path.join(tmp, "p", game, "hook.c") if game else os.path.join(tmp, os.path.basename(header)),
-                      "w") as f:
+                shutil.copy(os.path.join(patches, g, CLOCK_FILES.get(g, "hook.c")), os.path.join(tmp, "p", g))
+            with open(os.path.join(tmp, "p", game, CLOCK_FILES.get(game, "hook.c")) if game else
+                      os.path.join(tmp, os.path.basename(header)), "w") as f:
                 f.write(src.replace(old, new))
             helper = os.path.join(tmp, "helper")
             os.symlink(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(HERE))), "helper"), helper)

@@ -18,10 +18,11 @@ PATCHES = os.environ.get("CLOCK352_PATCHES") or os.path.dirname(os.path.dirname(
 GAMES = ("burning-rangers", "warcraft-ii", "winter-heat")       # each one's NOTES.md has the clock's measurement
 PREP = "#define LS_LITE_PREP() ((void (*)(long))(*(volatile unsigned long *)0x06000320))(0)"
 SLOT = "(*(volatile unsigned long *)0x06000320)"
+FILES = {"warcraft-ii": "link.c"}       # the file with a game's lsnet settings, where it is not hook.c
 
 
 def src(game):
-    with open(os.path.join(PATCHES, game, "hook.c")) as f:
+    with open(os.path.join(PATCHES, game, FILES.get(game, "hook.c"))) as f:
         return f.read()
 
 
