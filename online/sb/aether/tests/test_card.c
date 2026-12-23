@@ -445,8 +445,8 @@ static void test_lite_browse(void)
 {
     start("card: C in a Lite room shows this disc's rooms, ours kept; another room asks to leave first; B goes back");
     lite_room(0);
-    fake_room(2, 0, BM, 10, "PETE", 4);
-    fake_peer(4, "PETE", SB_W_IN_ROOM, 2);
+    fake_room(2, 0, BM, 10, "ANNA", 4);
+    fake_peer(4, "ANNA", SB_W_IN_ROOM, 2);
     fake_rooms_changed();
     CHECK(panel_poll(&P) == 1, "poll");
     fake.log[0] = '\0';
@@ -457,11 +457,11 @@ static void test_lite_browse(void)
     int b = 0;
     for (int i = 0; i < shot.ll.n_hint; i++) b |= shot.ll.hint[i].key == PANEL_KEY_B && !strcmp(shot.ll.hint[i].label, "My room");
     CHECK(b, "B My room");
-    for (int k = 0; k < 6 && !(shot.ll.cur == PANEL_LL_ROOM && !strcmp(shot.ll.room[shot.ll.cur_arg].host, "PETE")); k++) {
+    for (int k = 0; k < 6 && !(shot.ll.cur == PANEL_LL_ROOM && !strcmp(shot.ll.room[shot.ll.cur_arg].host, "ANNA")); k++) {
         (void)panel_input(&P, PANEL_DOWN);
         panel_draw(&P, &with_card);
     }
-    CHECK(shot.ll.cur == PANEL_LL_ROOM && !strcmp(shot.ll.room[shot.ll.cur_arg].host, "PETE"), "on PETE's room");
+    CHECK(shot.ll.cur == PANEL_LL_ROOM && !strcmp(shot.ll.room[shot.ll.cur_arg].host, "ANNA"), "on ANNA's room");
     (void)panel_input(&P, PANEL_A);
     panel_draw(&P, &with_card);
     int play = 0;
@@ -476,7 +476,7 @@ static void test_lite_browse(void)
         (void)panel_input(&P, PANEL_C);
         panel_draw(&P, &with_card);
         for (int k = 0; join && k < 6 && P.screen == PANEL_S_LOBBY; k++) {
-            if (shot.ll.cur == PANEL_LL_ROOM && !strcmp(shot.ll.room[shot.ll.cur_arg].host, "PETE")) (void)panel_input(&P, PANEL_A);
+            if (shot.ll.cur == PANEL_LL_ROOM && !strcmp(shot.ll.room[shot.ll.cur_arg].host, "ANNA")) (void)panel_input(&P, PANEL_A);
             else (void)panel_input(&P, PANEL_DOWN);
             panel_draw(&P, &with_card);
         }

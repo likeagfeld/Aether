@@ -194,6 +194,32 @@ static void test_status_words(void)
     snprintf(t2, sizeof(t2), "%-*s%s", PANEL_ROW_W - 7, " P3 PEER", "OFFLINE");
     CHECK(row_of(t1) >= 0 && row_of(t2) >= 0, "the marks");
     if (row_of(t1) < 0) dump();
+
+    start("the invite list leaves out a player who is offline, not one who is reconnecting");
+    host_room();
+    fake.st.n = 0;
+    fake_peer(1, "ANNA", SB_W_OFFLINE, 0);
+    fake_peer(2, "BEN", SB_W_RECONNECTING, 0);
+    CHECK(panel_poll(&P) == 1, "poll");
+    choose("Invite a player");
+    static const char* const inv[] = { "Invite a player", " BEN          Reconnecting...", "Back" };
+    expect_rows(inv, 3);
+
+    start("a room whose players share no game says so: the Game row's list and Games");
+    host_room();
+    fake.games.n = 0;
+    fake_game(DH, SB_GAME_HERE, "DIE HARD ARCADE");
+    fake_game(BM, SB_GAME_THEIRS, "SATURN BOMBERMAN");
+    CHECK(panel_poll(&P) == 1, "poll");
+    choose("Game: none yet");
+    static const char* const g1[] = { "The room's game", " No game everyone here has", "Back" };
+    expect_rows(g1, 3);
+    CHECK(shot.rows[1].grey && shot.cursor == 2, "not a row to pick");
+    press(PANEL_B);
+    press(PANEL_B);
+    choose(counted("Games", 0));
+    static const char* const g2[] = { "Pick the room's game", " No game everyone here has", "Back" };
+    expect_rows(g2, 3);
 }
 
 static void test_lobby_rows(void)
@@ -2184,6 +2210,21 @@ static void test_lite_room(void)
     expect_rows(want, 14);
     CHECK(!strcmp(at(), "P1  MAC"), "the cursor starts on P1: '%s'", at());
     CHECK(row_of("Game: SATURN BOMBERMAN") < 0 && row_of("Ready") < 0, "no game row, no Ready row: the game is fixed");
+
+    start("lite: a seat and a place say why their player is away; one who plays has no word");
+    lite_room_of_three(0);
+    fake.room.row[0].where = SB_W_WITH_OTHER;
+    fake.room.row[2].where = SB_W_RECONNECTING;
+    fake_member(3, SB_SEAT_NONE, 0, "ANNA")->where = SB_W_OFFLINE;
+    CHECK(panel_poll(&P) == 1, "poll");
+    char m1[40], m2[40];
+    snprintf(m1, sizeof(m1), "%-*s%s", PANEL_ROW_W - 12, "P3  PEER", "RECONNECTING");
+    snprintf(m2, sizeof(m2), "%-*s%s", PANEL_ROW_W - 7, "ANNA", "OFFLINE");
+    CHECK(row_of("P1  MAC") >= 0 && row_of(m1) >= 0, "the seats");
+    for (int i = 0; i < 6; i++) press(PANEL_DOWN);
+    press(PANEL_DOWN);
+    CHECK(row_of(m2) >= 0, "the place");
+    if (row_of(m2) < 0) dump();
 
     start("lite: the d-pad walks Aether's seat grid, then the waiting area's button and the places");
     lite_room_of_three(0);

@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """prove_fail.py: each mutation of panel.c must make test_panel fail (run.sh with PANEL_SRC = the mutant); a "card:"
-mutation, the SB_FRONT_AETHER build's aether/tests/run.sh; an "sbc:" one is of sbc.c."""
+mutation, the SB_FRONT_AETHER build's aether/tests/run.sh; an "sbc:" or "main:" one is of
+sbc.c or main.c."""
 import os, subprocess, sys, tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 SRC = (HERE.parent / "panel.c").read_text()
 SBC = (HERE.parent.parent / "sbc.c").read_text()
+MAIN = (HERE.parent.parent / "main.c").read_text()
 
 MUTANTS = [
     ("lite: every game's rooms listed", 'return !lite(p) || e->game == p->host->only_game', 'return 1 || e->game == p->host->only_game'),
@@ -121,7 +123,7 @@ MUTANTS = [
      "    for (int i = 0; 0 && idle && i < p->rooms.n; i++)\n        for (int k = 0; k < p->rooms.room[i].n_idx; k++)\n            if (p->rooms.room[i].idx[k] == q->idx) {"),
     ("invite: in list order", "            if (free_player(p, q) == pass) continue;", "            if (pass && free_player(p, q) >= 0) continue;"),
     ("invite: everyone in is nobody here", 'members ? " Everyone here is in your room" : " Nobody else here yet"',
-     'members * 0 ? "" : " Nobody else here yet"'),
+     'members < 0 ? "" : " Nobody else here yet"'),
     ("take: a guest has to open every seat", "    else if (open && guest_out && !playing && !starting(p)) {", "    else if (open && guest_out && 0) {"),
     ("take: the seat taken is a sit-out", "        for (int i = 0; i < used_seats(p); i++)\n            if (!seated(p, i))",
      "        for (int i = used_seats(p); i < p->room.seats; i++)\n            if (!seated(p, i))"),
@@ -271,15 +273,25 @@ MUTANTS = [
     ("room games: one not everyone has is offered", "        if (!(g->flags & SB_GAME_PLAYABLE)) continue;\n        pb_t s = add(p, R_RPICK",
      "        pb_t s = add(p, R_RPICK"),
     ("room games: Games offers one not everyone has", "        if (mine && !(g->flags & SB_GAME_PLAYABLE)) continue;", ""),
+    ("room games: the Game row's empty list says nothing", "    if (!shown) { line(p, R_INFO, 0, \" No game everyone here has\"); grey_last(p); }\n    line(p, R_BACK",
+     "    if (0 && !shown) { line(p, R_INFO, 0, \" No game everyone here has\"); grey_last(p); }\n    line(p, R_BACK"),
+    ("room games: Games' empty list says nothing", "    else if (!shown) {", "    else if (0 && !shown) {"),
+    ("invite: an offline player is offered", " || q->where == SB_W_OFFLINE) continue;", ") continue;"),
+    ("lite: an away player's seat says nothing", "decor(p, m, lite_mark(&s, m), i", "decor(p, m, 0, i"),
+    ("lite: an away player's place says nothing", "decor(p, pl[k], lite_mark(&s, pl[k]), 0);", "decor(p, pl[k], 0, 0);"),
+    ("main: a Lite disc sends no list", "    if (lite() && (sbc_helper_caps & SB_CAP_MENU)) (void)sbc_my_games(1, 1, own_game);",
+     "    if (0 && lite() && (sbc_helper_caps & SB_CAP_MENU)) (void)sbc_my_games(1, 1, own_game);"),
+    ("main: every disc sends its one game", "    if (lite() && (sbc_helper_caps & SB_CAP_MENU)) (void)sbc_my_games",
+     "    if ((lite() || 1) && (sbc_helper_caps & SB_CAP_MENU)) (void)sbc_my_games"),
     ("room games: a refused pick says nothing", "                               sbc_error == SB_E_NOT_IN_GAME ? \"Not everyone here has that game.\" :\n", ""),
 ]
 
 
-def run(src, card=False, sbc=False):
+def run(src, card=False, name="panel.c"):
     with tempfile.TemporaryDirectory() as d:
-        f = Path(d) / ("sbc.c" if sbc else "panel.c")
+        f = Path(d) / name
         f.write_text(src)
-        env = dict(os.environ, OUT=d, **{"SBC_SRC" if sbc else "PANEL_SRC": str(f)})
+        env = dict(os.environ, OUT=d, **{name[:-2].upper() + "_SRC": str(f)})
         sh = HERE.parent.parent / "aether" / "tests" / "run.sh" if card else HERE / "run.sh"
         return subprocess.run(["sh", str(sh)], env=env, capture_output=True, text=True)
 
@@ -293,12 +305,13 @@ def main():
     for name, old, new in MUTANTS:
         if only and not any(o in name for o in only.split(",")):
             continue
-        src = SBC if name.startswith("sbc:") else SRC
+        of = next((k for k in ("sbc", "main") if name.startswith(k + ":")), "panel")
+        src = {"sbc": SBC, "main": MAIN, "panel": SRC}[of]
         if src.count(old) != 1:
             sys.exit("mutation '%s': %d matches" % (name, src.count(old)))
-        r = run(src.replace(old, new), name.startswith("card:"), name.startswith("sbc:"))
+        r = run(src.replace(old, new), name.startswith("card:"), of + ".c")
         last = (r.stdout.strip().splitlines() or ["(build failed)"])[-1]
-        caught = r.returncode != 0 and "checks," in last      # a mutant that does not build proves nothing
+        caught = r.returncode != 0 and "checks," in last and ", 0 failed" not in last   # one that does not build is no catch
         missed += not caught
         print("%s  %s  (%s)" % ("caught" if caught else "MISSED", name, last))
     print("%d mutations, %d missed" % (len(MUTANTS), missed))

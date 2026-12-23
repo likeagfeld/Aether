@@ -56,7 +56,7 @@ int saturn_io_write_raw(const uint8_t* buf, int len)
             reply(SB_T_WELCOME, sb_seq(&s_d), r, 10);
         } else if (sb_type(&s_d) == SB_T_ROOM_Q) {
             r[0] = 9; r[1] = 5; r[7] = 12; r[8] = 0; r[11] = r[13] = 3;    /* gen, handle, seats, ours; total, rows */
-            k += member(r + k, 0, 0, SB_W_IN_ROOM, "R11");
+            k += member(r + k, 0, 0, SB_W_IN_ROOM, "BEN");
             k += member(r + k, 7, 1, SB_W_OFFLINE, "ANNA");
             k += member(r + k, 8, SB_SEAT_NONE, SB_W_LOADING, "TWELVELETTER");
             r[k++] = SB_PH_LOADING; r[k++] = 4;                            /* phase, the seats its game uses */
@@ -75,7 +75,7 @@ static void rows(uint32_t caps, int w0, int w1, int w2)
     sb_dec_reset(&s_d);
     CHECK(sbc_hello(0, "SATURN BOMBERMAN", name), "WELCOME");
     CHECK(sbc_room(&r), "ROOM read (caps %08X)", (unsigned)caps);
-    CHECK(r.n == 3 && !strcmp(r.row[0].name, "R11") && !strcmp(r.row[1].name, "ANNA") &&
+    CHECK(r.n == 3 && !strcmp(r.row[0].name, "BEN") && !strcmp(r.row[1].name, "ANNA") &&
           !strcmp(r.row[2].name, "TWELVELETTER"), "%d rows: %s %s %s", r.n, r.row[0].name, r.row[1].name, r.row[2].name);
     CHECK(r.row[1].idx == 7 && r.row[1].seat == 1 && r.row[2].seat == SB_SEAT_NONE, "idx %d seat %d", r.row[1].idx, r.row[1].seat);
     CHECK(r.row[0].where == w0 && r.row[1].where == w1 && r.row[2].where == w2, "where %d %d %d",
