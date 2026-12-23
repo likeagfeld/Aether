@@ -13,6 +13,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 import urllib.error
 import urllib.request
 
@@ -294,6 +295,66 @@ class Round5(Page):
         self.advance(sb.LS_QUIET_S * 3)                          # an old hook, loading: silent, still in the game
         self.assertIsNotNone(b.ls.sid)
         self.assertNotIn(1, a.ls.relay.dead)
+
+    def silent(self, who, secs):
+        """Both play 20 runs; then the other Saturn waits for bundle 20 (its stalls every ~0.5 s) and `who`'s says
+        nothing at all for secs: a console hung in play (Burning Rangers, 2026-12-21)."""
+        (a, b), (wa, wb) = self.playing(("A", "B"))
+        self.runs((a, b), 0, 20)
+        other = b if who == "A" else a
+        t0 = self.clock.t
+        with self.assertLogs("sbhelper", "INFO") as logs:
+            sb.log.info("the silence starts")
+            while self.clock.t - t0 < secs:
+                other.ls.from_saturn(sb.ls_up(20, 0, sb.LS_STALL))
+                self.advance(0.5, dt=0.25)
+        return a, b, [r.getMessage() for r in logs.records if "our Saturn (seat" in r.getMessage()]
+
+    def logged(self, who, seat, other):
+        # what tells a hung console from a waiting one and from a lost line: its last packet, the bundles still sent
+        # it, the line's errors and the other seats; then a short line every LS_SILENT_EVERY_S; and its return
+        a, b, logs = self.silent(who, sb.LS_SILENT_LOG_S + 2 * sb.LS_SILENT_EVERY_S + 1)
+        me = "our Saturn (seat %d) " % seat
+        self.assertEqual([me in m for m in logs], [True] * 3, logs)     # and never the waiting one's
+        for part in (me + "silent", "last packet: run 19, a step", "bundles to it: next",
+                     "since its last packet", "bad packets", "naks", other):
+            self.assertIn(part, logs[0])
+        self.assertEqual(len([m for m in logs if me + "still silent" in m]), 2, logs)
+        with self.assertLogs("sbhelper", "INFO") as back:
+            (a if who == "A" else b).ls.from_saturn(sb.ls_up(20, 0, sb.LS_STALL))
+            self.advance(0.5, dt=0.25)
+        self.assertTrue(any(me + "is back after" in r.getMessage() and "a wait's STALL for run 20" in
+                            r.getMessage() for r in back.records), [r.getMessage() for r in back.records])
+
+    def test_a_silent_host_saturn_is_logged_at_once_then_now_and_then_and_its_return_too(self):
+        self.logged("A", 1, "the other seats: ")
+
+    def test_a_silent_guest_saturn_is_logged_at_once_then_now_and_then_and_its_return_too(self):
+        self.logged("B", 2, "the host's helper")
+
+    def nobody(self, who):
+        a, b, logs = self.silent(who, 150)
+        self.assertTrue(logs)
+        self.assertIsNotNone(a.ls.sid)
+        self.assertIsNotNone(b.ls.sid)
+        self.assertEqual(len(a.ls.relay.dead), 0)
+
+    def test_the_silence_log_gives_up_on_no_host(self):
+        self.nobody("A")
+
+    def test_the_silence_log_gives_up_on_no_guest(self):
+        self.nobody("B")
+
+    def test_the_silence_log_switched_off_says_nothing(self):
+        with mock.patch.object(sb.Links, "silence_log", False):
+            self.assertEqual(self.silent("A", 20)[2], [])
+
+    def test_an_error_in_the_silence_log_turns_it_off_and_the_game_goes_on(self):
+        with mock.patch.object(sb.Lockstep, "_last_packet", side_effect=KeyError("x")):
+            a, b, logs = self.silent("A", 20)
+        self.assertEqual((a.silence_log, b.silence_log), (False, True))
+        self.assertIsNotNone(a.ls.sid)
+        self.assertIsNotNone(b.ls.sid)
 
     def test_the_host_hears_who_accepted_and_who_declined(self):
         (a, b, c), (wa, wb, wc) = self.pages("A", "B", "C")

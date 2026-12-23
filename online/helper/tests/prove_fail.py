@@ -765,6 +765,13 @@ MUTATIONS = [
     (PY, "web: round 5: a reset Saturn is never noticed",
      "            if not self.solo and self._saturn_quiet(now):\n                log.info(", "            if 0:\n                log.info("),
     (PY, "web: round 5: any silence is a reset", "self.active and f.keepalive and now - f.last_rx", "self.active and now - f.last_rx"),
+    (PY, "web: a silent Saturn is never logged", "            self._silence_watch(now)\n", "            pass\n"),
+    (PY, "web: a Saturn back from a silence is never logged",
+     'if getattr(self, "silent", None) is not None and quiet < LS_SILENT_LOG_S:', "if False:"),
+    (PY, "web: --silence-log off still logs", "if not self.L.silence_log or not self.active", "if not self.active"),
+    (PY, "agent notes: --silence-log is not read", 'links.silence_log = a.silence_log == "on"', "pass"),
+    (PY, "web: an error in the silence log ends the helper", "        except Exception as e:          # a log line",
+     "        except ZeroDivisionError as e:  # a log line"),
     (PY, "web: a waiting Saturn is taken for reset", "now - f.last_rx >= (LS_QUIET_WAIT_S if f.stalled else LS_QUIET_S)", "now - f.last_rx >= LS_QUIET_S"),
     (PY, "web: a waiting Saturn is never taken for reset", "now - f.last_rx >= (LS_QUIET_WAIT_S if f.stalled else LS_QUIET_S)", "now - f.last_rx >= (1e9 if f.stalled else LS_QUIET_S)"),
     (PY, "ls: a hook that missed the quick asks is never asked again",
@@ -1259,6 +1266,7 @@ LAB_ENV[LSNET] = "LSNET_UNDER_TEST"
 def main():
     caught = 0
     tmp = tempfile.mkdtemp()
+    shutil.copytree(os.path.join(os.path.dirname(PY), "themes"), os.path.join(tmp, "themes"))    # the helper reads them
     try:
         only = os.environ.get("PROVE_ONLY")          # e.g. PROVE_ONLY="peer cap" to rerun a few
         for path, what, old, new in MUTATIONS:

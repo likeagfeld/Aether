@@ -227,7 +227,8 @@ class OffByDefault(Notes):
         d = tempfile.mkdtemp(dir=self.dir)
         got = {}
         saved = (sb.Server.serve_forever, logging.basicConfig, signal.getsignal(signal.SIGTERM), dict(os.environ))
-        sb.Server.serve_forever = lambda srv: got.update(srv=srv, notes=srv.helper.agent_notes)
+        sb.Server.serve_forever = lambda srv: got.update(srv=srv, notes=srv.helper.agent_notes,
+                                                         silence_log=srv.helper.links.silence_log)
         logging.basicConfig = lambda **kw: None
         os.environ.update(env)
         try:
@@ -240,6 +241,7 @@ class OffByDefault(Notes):
             os.environ.clear()
             os.environ.update(saved[3])
         self.assertEqual(rc, 0)
+        self.started = got
         return got["notes"], d
 
     def test_the_helper_starts_without_the_channel(self):
@@ -252,6 +254,12 @@ class OffByDefault(Notes):
             self.assertIsNotNone(notes, (extra, env))
             self.assertEqual(notes.in_path, os.path.join(d, sb.AGENT_NOTE_IN))
         self.assertIsNone(self.run_main(SBHELPER_AGENT_NOTES="0")[0])
+
+    def test_the_silence_log_is_on_unless_the_flag_or_its_env_twin_says_off(self):
+        for extra, env, want in (([], {}, True), (["--silence-log", "off"], {}, False),
+                                 ([], {"SBHELPER_SILENCE_LOG": "off"}, False)):
+            self.run_main(*extra, **env)
+            self.assertIs(self.started["silence_log"], want, (extra, env))
 
     def test_off_a_note_is_dropped_nothing_is_written_and_it_is_not_acked(self):
         (a, b), (ha, hb) = self.pair("A", "B", notes=False)
