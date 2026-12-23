@@ -251,6 +251,7 @@ MUTANTS = [
     ("card: the keyboard does not move down", "    } else if ((pk & PANEL_DOWN) && r < 4)", "    } else if (0)"),
     ("card: no ping", "    r->ping = m->ping;", "    (void)m->ping;"),
     ("card: no mark column", "at = s.n; ps(&s, mark); }", "ps(&s, mark); }"),
+    ("card: rooms list: the start's count unseen", "    if (lite(p) && my_room(p) && counting(p) && (p->screen", "    if (0 && (p->screen"),
     ("sbc: the status byte read from a helper that sends none", "st = s_room_status ? 1 : 0;", "st = 1;"),
     ("sbc: the status byte skipped", "st = s_room_status ? 1 : 0;", "st = 0;"),
     ("sbc: the status byte not kept", "m->where = st ? r[off + 4] : SB_W_IN_ROOM;", "m->where = SB_W_IN_ROOM;"),
@@ -262,6 +263,11 @@ MUTANTS = [
     ("status: a member's state unmarked", '    else if (where_mark(m) && m->where != SB_W_WITH_ME', '    else if (0 && where_mark(m) && m->where != SB_W_WITH_ME'),
     ("card: an away member's dot", ' || away(m)) return PANEL_DOT_OUT;', ' || (0 && away(m))) return PANEL_DOT_OUT;'),
     ("card: a playing member's dot", '    if (m->where == SB_W_WITH_ME || m->where == SB_W_WITH_OTHER) return PANEL_DOT_PLAYING;\n', ''),
+    ("card: C does not open the rooms", "    if (pk & PANEL_C) {                                  /* the rooms list",
+     "    if (0) {                                  /* the rooms list"),
+    ("card: B in the lobby is not back to our room", "        if (lite(p) && my_room(p)) { go(p, PANEL_S_ROOM); return PANEL_EV_NONE; }", ""),
+    ("card: another room joins from ours", '    if (my_room(p)) {\n        line(p, R_INFO, 0, "Leave your room first");',
+     '    if (0) {\n        line(p, R_INFO, 0, "Leave your room first");'),
     ("room games: one not everyone has is offered", "        if (!(g->flags & SB_GAME_PLAYABLE)) continue;\n        pb_t s = add(p, R_RPICK",
      "        pb_t s = add(p, R_RPICK"),
     ("room games: Games offers one not everyone has", "        if (mine && !(g->flags & SB_GAME_PLAYABLE)) continue;", ""),
@@ -283,7 +289,7 @@ def main():
         r = run(SRC, card)
         if r.returncode:
             sys.exit("the unmutated panel fails:\n" + r.stdout + r.stderr)
-    missed, only = 0, os.environ.get("PROVE_ONLY")          # e.g. PROVE_ONLY="sbc:,status:" for a few
+    missed, only = 0, os.environ.get("PROVE_ONLY")          # e.g. PROVE_ONLY="sbc:,rooms list:" for a few
     for name, old, new in MUTANTS:
         if only and not any(o in name for o in only.split(",")):
             continue
