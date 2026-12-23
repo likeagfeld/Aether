@@ -150,7 +150,7 @@ static void __attribute__((noinline)) step_with(ls_pad pad)
         disarm();
 }
 
-static void step(void)
+T2 static void step(void)
 {
     step_with(local_pad());
 }
