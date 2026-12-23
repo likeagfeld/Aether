@@ -15,6 +15,8 @@ not a result there, since no game-state check is compared in that mode; such a r
 (every digest both logs have is equal), and exit code 0 still. A game that asked for Per player and was bundled by
 the host instead (the helper's "Per player off (why)", or the driver's record of the mode it asked for) is a FAIL.
 "delay" is the last input delay (per seat in a Per player game, with the most any seat had).
+"seen in play" is the user's own answer to hwlook.py's prompt (yes, no, not looked): what a person saw on the TVs,
+beside the log's columns; it never changes a row's verdict, and the log cannot say it.
 "return s" is the kept line's own figure (reset to reattach); "end to menu s" is from the game's end to "our Saturn
 is back from its game", which a helper with no kept line (the emulator bench) prints too.
   SHORT  nothing failed, but the session ended before the first digest (600 bundles): equality was not shown
@@ -320,7 +322,7 @@ def judge(sid, sa, sb_, names, min_runs):
     return row
 
 
-def pair(la, lb, min_runs=200, driver=()):
+def pair(la, lb, min_runs=200, driver=(), looks=()):
     """The rows, in the order of the session's starts."""
     names = (la.name, lb.name)
     titles = dict(lb.titles)
@@ -346,8 +348,10 @@ def pair(la, lb, min_runs=200, driver=()):
     for rec in driver:
         if rec.get("ev") == "start" and rec.get("sid") and rec.get("role") == "host":
             by_sid[rec["sid"].upper()] = rec
+    seen = dict((x["sid"].upper(), x.get("answer")) for x in looks if x.get("ev") == "look" and x.get("sid"))
     for n, row in enumerate(rows, 1):
         row["n"] = n
+        row["seen"] = seen.get(row["sid"] or "")
         d = by_sid.get(row["sid"] or "")
         row["driver"] = None if d is None else dict(start=d.get("start"), ok=d.get("ok"), why=d.get("why"),
                                                     presses=d.get("presses"), mode=d.get("mode"))
@@ -364,7 +368,7 @@ def pair(la, lb, min_runs=200, driver=()):
 def text(rows, names):
     out = ["logs: A = %s, B = %s; pairs are A/B" % names, ""]
     head = ("#", "game", "session", "host", "mode", "result", "runs", "digests", "differing", "delay", "go-backs",
-            "rx errors",
+            "rx errors", "seen in play",
             "launch s", "return s", "end to menu s")
     table = [head]
     for r in rows:
@@ -377,6 +381,7 @@ def text(rows, names):
                       str(r["desyncs"]) + (" (first frame %s)" % r["first_differed"] if r["desyncs"] else ""),
                       (r["delay"] or "-") + (" (most %d)" % r["delay_max"] if r["delay_max"] else ""),
                       _pair(r["go_backs"][0], r["go_backs"][1], str), _pair(r["rx_errors"][0], r["rx_errors"][1], str),
+                      r.get("seen") or "-",
                       _pair(r["launch_s"][0], r["launch_s"][1], lambda v: "%.1f" % v),
                       _pair(r["return_s"][0], r["return_s"][1], lambda v: "%.1f" % v),
                       _pair(r["back_s"][0], r["back_s"][1], lambda v: "%.1f" % v)))
@@ -393,6 +398,10 @@ def text(rows, names):
             out.append("%d   %s" % (r["n"], r["evidence"][-260:] if len(r["evidence"]) > 260 else r["evidence"]))
     n = collections.Counter(r["verdict"] for r in rows)
     out.append("")
+    looked = collections.Counter(r.get("seen") for r in rows if r.get("seen"))
+    if looked:
+        out.append("in play, as seen on the TVs: %d yes, %d no, %d not looked" % (
+            looked["yes"], looked["no"], looked["not looked"]))
     out.append("%d starts: %d PASS, %d INPUTS EQUAL (state not compared), %d FAIL, %d SHORT" % (
         len(rows), n["PASS"], n["INPUTS"], n["FAIL"], n["SHORT"]))
     return "\n".join(out)
@@ -404,6 +413,7 @@ def main(argv=None):
     ap.add_argument("b", help="the second DreamPi's")
     ap.add_argument("--names", nargs=2, metavar=("A", "B"), help="what to call them (default: the file names)")
     ap.add_argument("--driver", nargs="+", default=[], help="the drivers' JSON lines: adds the plan's start numbers")
+    ap.add_argument("--looks", nargs="+", default=[], help="hwlook.py's answers: adds the \"seen in play\" column")
     ap.add_argument("--json", help="write the rows here too")
     ap.add_argument("--min-runs", type=int, default=200)
     a = ap.parse_args(argv)
@@ -415,7 +425,11 @@ def main(argv=None):
             for line in f:
                 if line.strip():
                     driver.append(json.loads(line))
-    rows = pair(la, lb, a.min_runs, driver)
+    looks = []
+    for path in a.looks:
+        with io.open(path, encoding="utf-8") as f:
+            looks += [json.loads(line) for line in f if line.strip()]
+    rows = pair(la, lb, a.min_runs, driver, looks)
     print(text(rows, names))
     if a.json:
         with io.open(a.json, "w", encoding="utf-8", newline="\n") as f:

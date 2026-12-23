@@ -387,6 +387,39 @@ class Stops(Loop):
         self.assertIn("helper", self.rec["ALFA"][-1]["why"])
 
 
+class Looks(Loop):
+    """A game with a table is held in play long enough for a look at the TVs: look_s seconds past play_from."""
+
+    def test_play_is_held_for_the_look_past_play_from_and_the_record_says_when_it_was_reached(self):
+        t = hd.Table.from_dict({"play_from": 300, "seats": {"1": [[40, "A", 4]], "2": [[60, "B", 4]]}})
+        self.drivers([{"id": "%08X" % BM, "table": "bm", "play_s": 16, "after_guest_s": 0, "look_s": 20}],
+                     tables={"bm": t}, passes=1)
+        self.go(300, until=lambda: self.da.phase == "done" and self.db.phase == "done")
+        for n in ("ALFA", "BRAVO"):
+            r = self.results(n)[0]
+            self.assertTrue(r["ok"], r)
+            self.assertTrue(300 <= r["play_run"] <= 310, r["play_run"])
+            self.assertGreaterEqual(r["runs"], 300 + 20 * 20 - 10)      # 20 runs a second here: 20 s past play_from
+        self.assertEqual([r["ev"] for r in self.rec["ALFA"] if r["ev"] == "play"], ["play"])
+
+    def test_a_script_that_never_gets_to_play_from_ends_at_its_time_and_fails_as_such(self):
+        t = hd.Table.from_dict({"play_from": 5000, "seats": {"1": [[40, "A", 4]], "2": []}})
+        self.drivers([{"id": "%08X" % BM, "table": "bm", "play_s": 8, "after_guest_s": 2, "look_s": 20}],
+                     tables={"bm": t}, passes=1)
+        self.go(300, until=lambda: self.da.phase == "done" and self.db.phase == "done")
+        r = self.results("ALFA")[0]
+        self.assertFalse(r["ok"])
+        self.assertIsNone(r["play_run"])
+        self.assertIn("play_from (run 5000) was not reached", r["why"])
+
+    def test_a_game_without_a_table_has_no_look_and_no_play_run(self):
+        self.drivers([{"id": "%08X" % BM, "play_s": 5}], passes=1)
+        self.go(300, until=lambda: self.da.phase == "done" and self.db.phase == "done")
+        r = self.results("ALFA")[0]
+        self.assertTrue(r["ok"])
+        self.assertIsNone(r["play_run"])
+
+
 class Modes(Loop):
     """The room's input delay mode: a game's "mode" is set by the host through the page before its start."""
 

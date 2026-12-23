@@ -323,6 +323,19 @@ class Notes(Case):
         self.assertEqual((r["verdict"], r["driver"]["start"], r["driver"]["ok"]), ("FAIL", 3, True))
 
 
+class Seen(Case):
+    def test_the_users_look_is_a_column_beside_the_logs_and_never_changes_the_logs_verdict(self):
+        for answer in ("yes", "no", "not looked"):
+            looks = [{"ev": "look", "sid": SID.lower(), "title": "x", "answer": answer}]
+            r = self.one(looks=looks)
+            self.assertEqual((r["verdict"], r["seen"]), ("PASS", answer))
+            row = [x for x in hr.text([r], ("A", "B")).splitlines() if re.match(r"1  \S", x)][0]
+            self.assertIn("  %s" % answer, row)
+        self.assertIsNone(self.one()["seen"])
+        out = hr.text(self.rows(looks=[{"ev": "look", "sid": SID.lower(), "answer": "no"}]), ("A", "B"))
+        self.assertIn("in play, as seen on the TVs: 0 yes, 1 no, 0 not looked", out)
+
+
 class Text(Case):
     def test_the_table_has_one_row_a_start_and_the_evidence_line(self):
         out = hr.text(self.rows(), ("A", "B")).splitlines()

@@ -53,7 +53,8 @@ START_SLIP = 20                 # a START is sent only when it would end this ma
 FIRST_RUN = 30                  # no press before this run: the driver learns of a game's first runs by asking
                                 # (4 times a second), so an earlier press could not be sent on time
 DEFAULTS = {"play_s": 90.0, "after_guest_s": 20.0, "guest_leaves": True, "starts": 1, "stop_on_fail": False,
-            "table": None, "title": None, "mode": None}
+            "table": None, "title": None, "mode": None, "look_s": 30.0}
+# look_s: a game whose table says play_from is held in play this long past it, for a look at the TVs
 MODES = ("adaptive", "fixed", "breaks", "edge")     # the room's input delay modes, as the page names them; edge is
                                                     # "Per player"
 LIMITS = {"total_s": 4 * 3600.0, "join_s": 300.0, "start_s": 180.0, "return_s": 240.0, "fails_in_row": 3,
@@ -197,7 +198,7 @@ def check_plan(plan, tables):
         e.update(g)
         e["id"] = e["id"].lower()
         e["title"] = e["title"] or e["id"].upper()
-        for k in ("play_s", "after_guest_s"):
+        for k in ("play_s", "after_guest_s", "look_s"):
             if not isinstance(e[k], (int, float)) or e[k] < (1 if k == "play_s" else 0):
                 raise ValueError("plan: game %s: %s is seconds" % (e["title"], k))
         if not isinstance(e["starts"], int) or not 1 <= e["starts"] <= 50:
@@ -420,7 +421,7 @@ class Driver:
     def begin(self, role, g, **kw):
         self.cur = dict(ev="start", role=role, game=g["id"], title=g["title"], start=self.start_n if role == "host"
                         else None, ok=None, why=None, sid=None, seat=None, runs=0, launch_s=None, return_s=None,
-                        presses=0, t_start=round(self.wall(), 3), mode=g.get("mode"), mode_ran=None)
+                        presses=0, t_start=round(self.wall(), 3), mode=g.get("mode"), mode_ran=None, play_run=None)
         self.cur.update(kw)
         self.feed = None
 
@@ -540,6 +541,10 @@ class Driver:
             self.cur["desyncs_seen"] = h["desyncs"]
         if self.feed is None:
             return True
+        play = self.feed.table.play_from
+        if play is not None and c["play_run"] is None and runs >= play:
+            c["play_run"], c["t_play"] = runs, self.clock()
+            self.note("play", sid=c["sid"], title=c["title"], run=runs, play_from=play)
         send, missed, refused = self.feed.due(runs)
         for row, why in refused:
             self.note("press_refused", run=row.run, buttons=row.buttons, why=why)
@@ -561,6 +566,18 @@ class Driver:
                 return True
         return True
 
+    def looking(self, g):
+        """True while play is held for the look: look_s seconds from the run that reached the table's play_from."""
+        c = self.cur
+        return c.get("t_play") is not None and self.clock() - c["t_play"] < g["look_s"]
+
+    def no_play(self):
+        """Marks a start whose table says where play begins and whose runs never got there."""
+        c = self.cur
+        play = self.feed.table.play_from if self.feed is not None else None
+        if play is not None and c["play_run"] is None:
+            c["no_play"] = "play_from (run %d) was not reached: the game was at run %d" % (play, c["runs"])
+
     def p_host_play(self, st):
         g, c = self.game(), self.cur
         if not self.press(st):
@@ -570,7 +587,8 @@ class Driver:
         if self.phase == "stopped":
             return
         total = g["play_s"] + (g["after_guest_s"] if g["guest_leaves"] else 0)
-        if self.clock() - c["t_run0"] >= total or "still" in c:
+        if (self.clock() - c["t_run0"] >= total and not self.looking(g)) or "still" in c:
+            self.no_play()
             ok, reply = self.do("end")
             if not ok:
                 c["end_refused"] = "the room did not end the game: %s" % reply.get("error")
@@ -585,7 +603,7 @@ class Driver:
         if mine and theirs and room.get("phase") == "idle":
             c["return_s"] = round(self.clock() - c["t_end"], 1)
             why = c.pop("never_armed", None) or c.pop("still", None) or c.pop("early", None) or \
-                c.pop("end_refused", None) or c.pop("mode_bad", None)
+                c.pop("end_refused", None) or c.pop("mode_bad", None) or c.pop("no_play", None)
             return self.after_host_start(self.result(why))
         if self.waited() >= self.lim["return_s"]:
             late = [] if mine else ["our Saturn"]
@@ -617,6 +635,7 @@ class Driver:
         g = self.entry_for(c["game"])
         if not self.press(st):
             c["t_end"] = self.clock()
+            self.no_play()
             if g["guest_leaves"] and self.clock() - c["t_run0"] < g["play_s"]:
                 c["early"] = "the game ended early at run %d, %.0f s in" % (c["runs"], self.clock() - c["t_run0"])
             return self.to("guest_return")
@@ -624,7 +643,8 @@ class Driver:
             return
         if "still" in c:
             return                              # a game standing still gets no press of ours: the host ends it
-        if g["guest_leaves"] and self.clock() - c["t_run0"] >= g["play_s"]:
+        if g["guest_leaves"] and self.clock() - c["t_run0"] >= g["play_s"] and not self.looking(g):
+            self.no_play()
             try:
                 ans = self.h.ctl(["menu"])
             except (OSError, ValueError) as e:
@@ -639,7 +659,7 @@ class Driver:
         c = self.cur
         if not self.health(st) and self.where() == "menu":
             c["return_s"] = round(self.clock() - c["t_end"], 1)
-            self.result(c.pop("still", None) or c.pop("early", None))
+            self.result(c.pop("still", None) or c.pop("early", None) or c.pop("no_play", None))
             return self.guest_next()
         if self.waited() >= self.lim["return_s"]:
             why = c.pop("still", None) or c.pop("early", None)
