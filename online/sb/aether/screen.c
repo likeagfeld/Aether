@@ -25,6 +25,7 @@
 #include "aether_mark.h"
 #include "cover.h"
 #include "screen.h"
+#include "verline.h"
 
 #ifndef SCREEN_HOST                                 /* aether/tests/shot.c renders this file on the host */
 #define R16(a)        (*(volatile uint16_t*)(a))
@@ -111,6 +112,7 @@ enum { F_TITLE, F_BODY, F_SMALL };
 
 static uint32_t s_slot, s_luts;
 static char s_game[40];
+static const char *s_ver_full, *s_ver_mid;           /* verline.h: whole forms, longest first */
 static uint32_t s_tex_end;                          /* VDP1 VRAM past the assets */
 static uint32_t s_cover;                            /* the game's cover's pixels in VDP1 VRAM; 0: the NO ART card */
 static uint16_t s_cover_w, s_cover_h;
@@ -335,6 +337,8 @@ static void dots(uint32_t t)
         *(volatile uint16_t*)(VDP2_CRAM + 2u * (DOT_CODE + i)) = (uint16_t)(c555(mixc(s_dot_bg, C_HI, lv)) & 0x7FFFu);
     }
 }
+
+void screen_version(const char* full, const char* mid) { s_ver_full = full; s_ver_mid = mid; }
 
 void screen_vblank(void)
 {
@@ -629,7 +633,12 @@ static void draw_card(void)
         s_dot_y = (uint32_t)b;
         dots(s_t);
     }
-    centred(F_SMALL, CREDIT_BASE, CREDIT, mixc(grad(CREDIT_BASE - 3), C_DIM, 200), grad(CREDIT_BASE - 3), SAFE_X1 - SAFE_X0);
+    {
+        uint32_t ink = mixc(grad(CREDIT_BASE - 3), C_DIM, 200), bg = grad(CREDIT_BASE - 3);
+        if (!s_ver_full) { centred(F_SMALL, CREDIT_BASE, CREDIT, ink, bg, SAFE_X1 - SAFE_X0); return; }
+        text_at(F_SMALL, SAFE_X0, CREDIT_BASE, s_ver_full, lut_for(bg, ink));     /* the credit moves right of it */
+        text_at(F_SMALL, SAFE_X1 - text_w(F_SMALL, CREDIT), CREDIT_BASE, CREDIT, lut_for(bg, ink));
+    }
 }
 
 /* ---- the panel's draw ops ---- */
@@ -949,13 +958,31 @@ static void chevron(int x, int base, uint32_t c)
     for (int i = 0; i < 5; i++) rect(x + k[i][0], base + k[i][1], x + k[i][0], base + k[i][1], c);
 }
 
-static void crumb(const char* a, const char* b)
+static int crumb(const char* a, const char* b)
 {
     uint32_t bg = bgat(40);
     int w = tx(F_SMALL, a, 12, 45, C_DIM, bg);
-    if (!b) return;
+    if (!b) return 12 + w;
     chevron(12 + w + 4, 45, C_DIM);
-    tx(F_SMALL, b, 12 + w + 11, 45, C_DIM, bg);
+    return 12 + w + 11 + tx(F_SMALL, b, 12 + w + 11, 45, C_DIM, bg);
+}
+
+/* The version line on the crumb's row, right-aligned: the longest whole form that clears the crumb by 10 px, else none. */
+static int ver_w(const char* s) { return tw(F_SMALL, s, 0); }
+
+static void version_row(int crumb_end)
+{
+    const char* v = sb_ver_pick(s_ver_full, s_ver_mid, 299 - crumb_end, ver_w);
+    if (!v) return;
+    s_al = 1;
+    tx(F_SMALL, v, 308, 45, C_DIM, bgat(40));
+}
+
+/* The lobby's: fixed just right of the crumb, whichever form fits before the status. */
+static void version_lobby(int crumb_end, const char* status)
+{
+    const char* v = sb_ver_pick(s_ver_full, s_ver_mid, sb_ver_lobby_avail(crumb_end, status[0] ? ver_w(status) : 0), ver_w);
+    if (v) tx(F_SMALL, v, crumb_end + 10, 45, C_DIM, bgat(40));
 }
 
 static void header(void)
@@ -1203,12 +1230,13 @@ static void end_lroom(void)
     hintbar(r->hint, r->n_hint);
     if (r->dl) {                                         /* a dialog stands alone over the body, as Aether's */
         dialog(r);
+        version_row(12);
         list_end();
         return;
     }
     strcpy(t, r->host);
     strcat(t, "'s room");
-    crumb("Online", t);
+    version_row(crumb("Online", t));
     cover();
     s_clip = 250;
     tx(F_TITLE, r->game, 50, 61, C_TXT, bgat(54));
@@ -1289,7 +1317,7 @@ static void end_lname(void)
     list_begin();
     header();
     hintbar(v->hint, v->n_hint);
-    crumb(v->crumb, 0);
+    version_row(crumb(v->crumb, 0));
     tx(F_TITLE, v->title, 50, 58, C_TXT, bgat(50));
     box(50, 64, 270, 87, nb, C_HI);
     s_track = 16;
@@ -1367,7 +1395,7 @@ static void end_llobby(void)
         tx(F_SMALL, t, x0 + 14, 22, mixc(k, 0xFFFFFFu, 150), f);
     }
     hintbar(l->hint, l->n_hint);
-    crumb("Online", "Lobby");
+    version_lobby(crumb("Online", "Lobby"), l->status);
     if (l->status[0]) { s_al = 1; s_clip = 170; tx(F_SMALL, l->status, 308, 45, C_DIM, bgat(40)); }
     box(12, 48, 178, 170, c_box(), c_edge());
     box(191, 48, 308, 170, c_box(), l->cur == PANEL_LL_PLAYERS && !l->dl ? C_ACC : c_edge());

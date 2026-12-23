@@ -69,7 +69,7 @@ static const panel_draw_t with_card = { 0, d_begin, d_window, d_text, d_list, d_
                                         d_llobby };
 static const panel_draw_t no_card = { 0, d_begin, d_window, d_text, d_list, d_end, 0, 0, 0, 0, 0 };
 
-static panel_host_t host = { 0, 0, 0, 0, " None in the online folder", "SATURN ONLINE", 0, 0, 0, 0, 0, 0, 0, 0 };
+static panel_host_t host = { 0, 0, 0, 0, " None in the online folder", "SATURN ONLINE", 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 static panel_t P;
 static int fails, checks;
 static const char* test_name;
@@ -417,7 +417,7 @@ static void test_lite_lobby(void)
     CHECK(l->can_create && l->nr == 1 && !strcmp(l->room[0].host, "MAC") && l->room[0].n == 2 && !l->room[0].priv &&
           l->room[0].ping == 31, "rooms %d: '%s' %d", l->nr, l->room[0].host, l->room[0].n);
     CHECK(l->np == 1 && !strcmp(l->peer[0].name, "KAZ") && l->peer[0].ping == 140, "free %d '%s'", l->np, l->peer[0].name);
-    CHECK(l->online == 4, "online %d", l->online);
+    CHECK(l->online == 4 && !strcmp(l->status, "In the lobby"), "online %d, status '%s'", l->online, l->status);
     CHECK(l->cur == PANEL_LL_NEW, "the cursor on New room (%d)", l->cur);
     CHECK(l->n_hint && l->hint[0].key == PANEL_KEY_A, "A first (%d)", l->n_hint);
     (void)panel_input(&P, PANEL_DOWN);
@@ -431,6 +431,19 @@ static void test_lite_lobby(void)
     (void)panel_input(&P, PANEL_DOWN);
     panel_draw(&P, &with_card);
     CHECK(!shot.ll.dl && shot.ll.cur == PANEL_LL_PLAYERS, "B, Down past the rooms: the players (%d)", shot.ll.cur);
+    fake.st.lobby = SB_LB_LOOKING;
+    CHECK(panel_poll(&P) == 1, "poll");
+    panel_draw(&P, &with_card);
+    CHECK(!strcmp(shot.ll.status, "Looking for players..."), "looking: '%s'", shot.ll.status);
+    fake.rooms.room[0].flags |= SB_RF_MINE;                 /* our room's news takes the status (40 characters at most) */
+    fake.room.handle = 1;
+    fake.room.news_seq = 1;
+    memset(fake.room.news, 'W', 40);
+    fake.room.news[40] = '\0';
+    fake_rooms_changed();
+    CHECK(panel_poll(&P) == 1, "poll");
+    panel_draw(&P, &with_card);
+    CHECK(shot.n_llobby == 1 && strlen(shot.ll.status) == 40, "news: '%s'", shot.ll.status);
     host.only_game = 0;
 
     start("card: a lobby off a Lite disc stays the list");
@@ -539,6 +552,43 @@ static void test_name_screen(void)
     host.can_rename = 0;
 }
 
+/* The version line on the list screens (main.c's g_pn_footers): the longest whole form that fits beside the hints,
+ * else none; never cut. The window's text row is 34 characters, the hints and 2 spaces come off it. */
+static const char* const k_vers[] = { "Game 1A2B3C  Lobby 261222", "G1A2B3C L261222", "v261222", 0 };
+
+static void test_version_footer(void)
+{
+    host.footers = k_vers;
+    start("card: a list's version line: the whole line beside short hints");
+    panel_draw(&P, &with_card);
+    CHECK(P.screen == PANEL_S_LOBBY && shot.n_text == 3 && !strcmp(shot.text[1], "A: OK") &&
+          !strcmp(shot.text[2], "Game 1A2B3C  Lobby 261222"), "%d texts, '%s' '%s'", shot.n_text, shot.text[1], shot.text[2]);
+    start_only(SB_PH_IDLE, 0);
+    fake.st.want = 0;
+    fake_rooms_changed();
+    panel_start_only(&P, 0);
+    CHECK(panel_poll(&P) == 1, "poll");
+    panel_draw(&P, &with_card);
+    CHECK(shot.n_text == 3 && !strcmp(shot.text[1], "A: OK  B: Back") && !strcmp(shot.text[2], "G1A2B3C L261222"),
+          "the room's hints take 14: '%s' '%s'", shot.text[1], shot.text[2]);
+    static const char* const skip[] = { "AAAAAAAAAAAAAAAAAAAAAAAAA", "BBBBBBBBBBBBBBBBBBBB", "CCCCCCCC", 0 };
+    host.footers = skip;
+    panel_draw(&P, &with_card);
+    CHECK(shot.n_text == 3 && !strcmp(shot.text[2], "CCCCCCCC"), "a form too long is skipped: '%s'", shot.text[2]);
+    host.footers = k_vers;
+    start("card: the name screen on a plain list has 28 characters of hints, room for none");
+    host.can_rename = 2;
+    panel_rename(&P);
+    panel_draw(&P, &no_card);
+    CHECK(P.screen == PANEL_S_NAME && !strcmp(shot.text[1], "U/D letter  L/R move  A done") && shot.n_text == 2,
+          "no version line, no cut one: %d texts, '%s'", shot.n_text, shot.text[2]);
+    host.can_rename = 0;
+    host.footers = 0;
+    start("card: without footers the old footer stays");
+    panel_draw(&P, &with_card);
+    CHECK(shot.n_text == 3 && !strcmp(shot.text[2], "SATURN ONLINE"), "'%s'", shot.text[2]);
+}
+
 int main(void)
 {
     test_busy_and_message();
@@ -549,6 +599,7 @@ int main(void)
     test_lite_lobby();
     test_lite_browse();
     test_name_screen();
+    test_version_footer();
     printf("test_card: %d checks, %d failed\n", checks, fails);
     return fails != 0;
 }
