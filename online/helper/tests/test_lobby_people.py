@@ -538,6 +538,32 @@ class NoGames(Lists):
         self.advance(3.0)
         self.assertEqual(self.seats(a)[:3], ["A", "C", None])
 
+    def test_the_first_room_sent_with_the_new_game_has_it_out_of_its_seat(self):
+        a, b, c = self.hosting("A", "B", "C", game=0)
+        self.empty(b, (a, c), True)
+        self.joined(a, b, c)
+        self.advance(2.0)
+        self.assertEqual(self.seats(a)[:3], ["A", "B", "C"])
+        sent, pack = [], sb.room_pack
+        self.addCleanup(setattr, sb, "room_pack", pack)
+        sb.room_pack = lambda r, now: (sent.append([s and s[0] for s in r.seats[:3]]), pack(r, now))[1]
+        self.assertEqual(a.rooms.set_game(BM), (0, 0))
+        self.assertEqual(sent[-1], [a.hid, None, c.hid])
+        self.assertEqual(self.seats(a)[:3], ["A", None, "C"])
+
+    def test_a_player_whose_games_go_while_the_room_loads_keeps_its_seat(self):
+        a, b, c = self.hosting("A", "B", "C")
+        h, call = self.menu(b)
+        self.joined(a, b, c)
+        self.advance(sb.GAMES_ASK_S + 2)
+        self.plays(a, a, b, c)
+        self.my_games(h, call, {})
+        self.until(lambda: a.no_games(b.hid), 5, "B's empty list is read")
+        self.advance(2.0)
+        r = a.rooms.room()
+        self.assertEqual((r.phase, r.playing), (sb.PH_LOADING, True))
+        self.assertEqual(self.seats(a)[:3], ["A", "B", "C"])
+
     def test_with_games_later_it_counts_and_plays_again(self):
         a, b = self.hosting("A", "B")
         h, call = self.empty(b, (a,), True)

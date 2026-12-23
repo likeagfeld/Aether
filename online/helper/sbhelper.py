@@ -7933,7 +7933,7 @@ class Rooms:
     def _sit_out(self, r):
         """Host, between games: a member who is not counted leaves the seats the game uses, and is seated again once
         it is. True when anyone moved."""
-        if not r.game or r.phase != PH_IDLE or r.playing:
+        if not r.game or r.playing:
             return False
         used, out = self.used(r), {h for h in r.members if self.L.no_games(h)}
         moved = [s[0] for s in r.seats[:used] if s and s[0] in out]
