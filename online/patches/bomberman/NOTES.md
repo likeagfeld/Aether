@@ -219,9 +219,11 @@ delay fixed at 7), emulator only:
 | the first seat's Start at run 150; a bundle lost on each console (60, 90); one console's CD 150 ms slower | 165, both | 703 | 111, 0 |
 | the second seat's Start at run 100 (then the menus and the world map) | 115, both | 6,002 | 948, 0 |
 | nobody presses; a bundle lost on each (900, 500); the other console's CD 150-250 ms slower | 2,485, both | 3,505 | 564, 0 |
+| the second seat's Start at run 100, then a two-player normal game: the story movie, Stage 1-1, both playing, to a game over | 115, both; the story movie 1,950, both | 4,502 | 560, 0 |
 
 The partner gone in the movie, then A+B+C+Start: the console reset within 30 fields. The UART reading 0xFF at the title:
-reset within 20 fields. Not run: the story and ending movies, more than two consoles, a Saturn.
+reset within 20 fields. In the last run the screens, every 100 runs, are equal: 45 of 45.
+Not run: the ending movie, more than two consoles, a Saturn.
 
 ## Game facts (stock disc)
 
