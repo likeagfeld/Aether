@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Per player over whole games, in one process and simulated time: each console a hook that steps, waits, taps and
+"""Per player (or, adaptive=True, Adaptive) over whole games, in one process and simulated time: each console a hook that steps, waits, taps and
 loads, each on its own modem line, each with a real helper session (Lockstep, LsFeed, EdgeSession); helper datagrams
 take their time, and some are lost. test_per_player.py asserts on it; run alone it prints the table:
 
-  SBHELPER_UNDER_TEST=OTHER/sbhelper.py /usr/bin/python3 per_player_sim.py [CASE ...]"""
+  SBHELPER_UNDER_TEST=OTHER/sbhelper.py /usr/bin/python3 per_player_sim.py [--adaptive] [CASE ...]"""
 
 import collections
 import heapq
@@ -100,9 +100,11 @@ class Console:
 
 class Sim:
     def __init__(self, n=2, shape=None, line=0.055, loss=0.0, net=0.020, fast=(), pads=None, apart=(0.0, 0.3, 0.6, 0.9),
-                 seed=1, delay=6, jitter=0.012, hook=None):
+                 seed=1, delay=6, jitter=0.012, hook=None, adaptive=False):
+        self.adaptive = adaptive
         self.n, self.shape, self.t, self.t0 = n, shape or wh(), 1000.0, 1000.5
         self.loss, self.net, self.rng = loss, net, random.Random(seed)
+        self.pframe = {}                # Adaptive: frame -> the pad frame it plays (the relay forgets old ones)
         self.q, self.k, self.loads, self.delays, self.asks = [], 0, [], [], []
         one = line if callable(line) else lambda t, s: line
         jit = [random.Random(seed * 100 + s) for s in range(n)]
@@ -130,8 +132,9 @@ class Sim:
         L._send = lambda dtype, body, p: self.rng.random() < self.loss or self.at(
             self.t + self.net + self.rng.random() * 0.004, self.dgram, p.hid[0] - 1, s, dtype, bytes(body))
         ls = sb.Lockstep(L)
-        ls.rcfg = dict(sid=77, dmode=sb.DM_EDGE, plays=hids, watchers=[], game=1, lshost=hids[0], pad=2, delay=delay, t=0)
-        ls._begin(77, 1, self.n, delay, s, hids[0], 2, hids, edge=True, nsrc=self.n)
+        ls.rcfg = dict(sid=77, dmode=sb.DM_ADAPTIVE if self.adaptive else sb.DM_EDGE, plays=hids, watchers=[], game=1, lshost=hids[0], pad=2, delay=delay, t=0)
+        ls._begin(77, 1, self.n, delay, s, hids[0], 2, hids, edge=not self.adaptive,
+                  nsrc=None if self.adaptive else self.n)
         if s == 0:
             ls.recv = {h: i for i, h in enumerate(hids) if i}
         ls.pending, ls.active = None, True
@@ -150,16 +153,31 @@ class Sim:
 
     def dgram(self, to, frm, dtype, body):
         ls = self.ls[to]
-        if dtype == sb.D_LS_EDGE:
-            ls._on_edge(ls.L.peers[bytes([frm + 1]) * 8], body)
+        if dtype in (sb.D_LS_EDGE, sb.D_LS_IN, sb.D_LS_BUNDLE):
+            ls.on_datagram(dtype, ls.L.peers[bytes([frm + 1]) * 8], body)
 
     def tick(self):
-        for ls in self.ls:
-            ls._edge_tick(self.t)
+        for s, ls in enumerate(self.ls):
+            if not self.adaptive:
+                ls._edge_tick(self.t)
+            elif s:                     # Lockstep.tick's timers
+                if self.t >= ls.next_send:
+                    ls._send_in()
+            else:
+                if self.t >= ls.next_send:
+                    ls.next_send = self.t + sb.LS_RESEND_S
+                    for hid in ls.recv:
+                        ls._send_bundles(hid, ls.have.get(hid, 0))
+                ls._adapt_delay()
+                ls._emit()
+            ls.pump()
         if self.hook:
             self.hook(self, self.t)
         h = self.ls[0]
-        d = [h.edge.delay_at(h.edge.horizon, s) for s in range(self.n)]
+        if self.adaptive:
+            self.pframe.update((f, p) for f, p in list(h.relay.pframes.items())[-32:] if p is not None)
+        d = [h.relay.delay_now()] * self.n if self.adaptive else \
+            [h.edge.delay_at(h.edge.horizon, s) for s in range(self.n)]
         if not self.delays or self.delays[-1][1] != d:
             self.delays.append((self.t, d))
         self.at(self.t + 0.01, self.tick)
@@ -191,7 +209,8 @@ class Sim:
 
     def delay_of(self, s, frame):
         """Seat s's delay at a frame, in runs and as time on its own console."""
-        c, r = self.cons[s], self.ls[0].edge.sample(frame, s)
+        c, h = self.cons[s], self.ls[0]
+        r = self.pframe.get(frame, 0) - h.delay if self.adaptive else h.edge.sample(frame, s)
         return frame - r, c.stepped[frame] - c.stepped[r] if r >= 0 else None
 
     def parts(self):
@@ -234,10 +253,12 @@ CASES = collections.OrderedDict([
 
 
 def main(names):
+    adaptive = "--adaptive" in names
+    names = [x for x in names if x != "--adaptive"]
     for name, kw in CASES.items():
         if names and not any(x in name for x in names):
             continue
-        s = Sim(**kw).play()
+        s = Sim(adaptive=adaptive, **kw).play()
         k, ok = s.same()
         print("%s: %d frames, %s; waits %s" % (name, k, "the same on every console" if ok else "SPLIT", ", ".join(
             "%d (%.1f s)" % (len(c.waits), c.waited) for c in s.cons)))

@@ -406,6 +406,16 @@ LS_FLOOR_S = 30.0           # a console's ask is a floor under any lowering unti
 def ls_runs(seconds, rate):
     """Runs in this many seconds at this step rate: every adaptive window is a time, never a run count."""
     return max(1, int(round(seconds * rate)))
+
+
+def ls_hold_runs(secs, rate, rate0, ask, cap):
+    """The runs that keep a delay of secs at a new step rate (rate0: the old); onto a faster screen no more than ask."""
+    want = int(math.ceil(secs * rate - 1e-9))
+    if rate > rate0 and ask is not None:
+        want = min(want, ask)
+    return min(max(want, LS_DELAY_MIN), max(cap, LS_DELAY_MIN))
+
+
 LS_RTT_STALE_S = 10.0       # a wait this long after the last: the round trip restarts from the lower of the two
 LS_SPIKE_X = 1.5            # a wait's round trip past this many times the line's is a spike ...
 LS_SPIKE_S = 1.0            # ... until waits that slow have gone on this long (gaps under it): then the line is slow
@@ -5057,6 +5067,8 @@ class EdgeSeats:
         self.next_t = now + (EDGE_FIRST_S if v2 else EDGE_WINDOW_S)
         self.last_raise = [-EDGE_LOWER_QUIET] * seats
         self.below = [None] * seats         # v2: since when each seat's ask has sat 2 or more under its delay
+        self.rate = None                    # v2: the step rate the delays are counted at ...
+        self.held = [None] * seats          # ... and each seat's (delay, the time it stands for)
 
     def capped(self, budgets, delays, run_s=None):
         """v2: each seat's ask (None: unknown or not playing), at most edge_cap and the lower median known ask + cap."""
@@ -5067,6 +5079,29 @@ class EdgeSeats:
             return want
         top = known[(len(known) - 1) // 2] + self.cap
         return [None if w is None else min(w, top) for w in want]
+
+    def _convert(self, budgets, delays, run_s):
+        """v2: [(seat, new delay)] when the step rate changed: each seat's delay stays the time it was."""
+        rate = 60.0 if run_s <= self.field_s else 1.0 / run_s       # nominal: 12 runs at 60 are 6 at 30
+        was, self.rate = self.rate or rate, rate
+        for s, d in enumerate(delays):
+            if d in (None, EDGE_DROP):
+                self.held[s] = None
+            elif self.held[s] is None or self.held[s][0] != d:
+                self.held[s] = d, d / was
+        if rate == was:
+            return []
+        out = []
+        for s, ask in enumerate(self.capped(budgets, delays, run_s)):
+            if self.held[s] is None:
+                continue
+            d, secs = self.held[s]
+            to = ls_hold_runs(secs, rate, was, ask, self.v2["edge_cap"])
+            self.held[s] = to, secs if to == int(math.ceil(secs * rate - 1e-9)) else to / rate
+            self.below[s] = None
+            if to != d:
+                out.append((s, to))
+        return out
 
     def _v2_next(self, now, s, d, w):
         """Raise at once; lower one field once the ask has sat 2 or more under for edge_hold s."""
@@ -5087,6 +5122,10 @@ class EdgeSeats:
     def evaluate(self, now, run, budgets, delays, run_s=None, loading=False):
         """[(seat, new delay)] once every EDGE_WINDOW_S (v2: EDGE_V2_STEP_S). budgets: each seat's (s; None unknown:
         kept), delays: each seat's now (None or EDGE_DROP: not a playing seat)."""
+        if self.v2:
+            out = self._convert(budgets, delays, run_s or self.field_s)
+            if out:
+                return out
         if now < self.next_t or (loading and self.v2):
             return []
         if self.v2:
@@ -6786,9 +6825,9 @@ class Lockstep:
                         self.L.edge_paths[self.srcs[s]] = (now, b)
             for s, d in self.edge_seats.evaluate(now, e.own_next, budgets,
                                                  [e.delay_at(e.horizon, s) for s in range(e.nsrc)], run_s, idle):
-                log.info("lockstep %08X: --sync edge: seat %d's delay %d -> %d from frame %d (its path %s)", self.sid,
-                         s + 1, e.delay_at(e.horizon, s), d, e.schedule(e.horizon, s, d),
-                         "unknown" if budgets[s] is None else "%.0f ms" % (budgets[s] * 1000))
+                log.info("lockstep %08X: --sync edge: seat %d's delay %d -> %d from frame %d (its path %s, %.0f runs/s)",
+                         self.sid, s + 1, e.delay_at(e.horizon, s), d, e.schedule(e.horizon, s, d),
+                         "unknown" if budgets[s] is None else "%.0f ms" % (budgets[s] * 1000), 1 / run_s)
         for s in range(e.nsrc):
             heard = e.heard.get(s)
             if s == e.seat or e.gone(s) or e.watching(s) or \
@@ -7060,10 +7099,9 @@ class Lockstep:
         if have != runs0:
             secs = have / rate0
         if rate != rate0:
-            want = int(math.ceil(secs * rate - 1e-9))
-            if rate > rate0 and all(links[s].get("ask") is not None for s in consoles):
-                want = min(want, max(self._need(links[s]) for s in consoles))
-            want = min(max(want, LS_DELAY_MIN), max(cap, LS_DELAY_MIN))
+            ask = max(self._need(links[s]) for s in consoles) if all(links[s].get("ask") is not None
+                                                                     for s in consoles) else None
+            want = ls_hold_runs(secs, rate, rate0, ask, cap)
             log.info("lockstep %08X: %.0f runs/s -> %.0f: input delay %d -> %d frames at frame %d (%.0f ms)", self.sid,
                      rate0, rate, have, want, r.next, want * 1000.0 / rate)
             if want != have:
