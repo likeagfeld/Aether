@@ -1704,6 +1704,10 @@ int panel_poll(panel_t* p)
     }
     poll_rooms(p);
     learn_titles(p);
+#ifdef SB_LOBBY_DISC
+    for (int i = 0; p->host->nice && i < p->games.n; i++) p->host->nice(p->games.game[i].title, sizeof(p->games.game[i].title));
+    for (int i = 0; p->host->nice && i < p->n_learnt; i++) p->host->nice(p->learnt[i].title, sizeof(p->learnt[i].title));
+#endif
     if (p->start_only) {
         if (start_over(p)) p->start_only = 2;
         return 1;

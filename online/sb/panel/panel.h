@@ -161,6 +161,9 @@ typedef struct {
     uint8_t     n_offline_rows;
     uint32_t    only_game;                            /* a disc with no menu to go back to (Lite): its game alone */
     const char* const* footers;                       /* Aether's front: the version line, longest first, NULL-ended; one whole or none */
+#ifdef SB_LOBBY_DISC
+    void        (*nice)(char* title, int size);       /* a game's title as the menu writes it, in place */
+#endif
 } panel_host_t;
 
 /* PANEL_S_LOBBY is the first screen: with rooms, the room list; Players, Games and More open from it. */

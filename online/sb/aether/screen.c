@@ -1156,6 +1156,10 @@ static void num(char* o, unsigned v)
     *o = '\0';
 }
 
+#ifdef SB_LOBBY_DISC
+#include "../lobby/pages.h"
+#endif
+
 static void dialog(const panel_lroom_t* r)
 {
     uint32_t f = c_ov(), edge = mixc(f, C_HI, 140);

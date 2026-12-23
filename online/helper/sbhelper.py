@@ -490,6 +490,7 @@ NEWS_S = 15.0               # what just happened in our room ("R11 left - BOT6 i
 NEWS_MAX = 40
 ROOM_PAGE = 6               # ROOM rows per frame
 AETHER_TITLE = "AETHER"     # the HELLO title of Aether's menu, which reads the pings before it says CAP_PINGS
+LOBBY_TITLE = "AETHER ONLINE"   # the lobby disc's HELLO title: its page has the menu's look
 ROOM_PINGS = 12             # members whose ping the first ROOM page carries: room left there for a row
 K_RELAY, K_LOCKSTEP = 1, 2
 # seats by title (any title containing the key); every other game: two seats through the relay
@@ -11822,7 +11823,8 @@ class Web:
         if self.theme:
             return self.theme
         H = self.C.H if self.C is not None else None
-        return theme_name(H.menu_title) if H is not None and H.menu_title else None
+        title = H.menu_title if H is not None else None
+        return theme_name(AETHER_TITLE if title == LOBBY_TITLE else title) if title else None
 
     def page_for(self, name):
         """The page in that theme's look; switchboard's own when it is None, missing or bad (a given one is logged)."""

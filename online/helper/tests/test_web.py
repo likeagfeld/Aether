@@ -1178,6 +1178,14 @@ class Theme(Page):
         self.assertNotIn("SATURN ONLINE", page)
         self.assertEqual(page.split("<script>")[1], sb.COMPANION_HTML.split("<script>")[1])   # the same page otherwise
 
+    def test_the_lobby_disc_gets_the_menus_page(self):
+        aether = sb.companion_html(sb.load_theme("aether")[0])
+        w = self.web()
+        w.themes_dir = sb.THEMES_DIR                            # the shipped themes
+        for title, page in ((b"AETHER ONLINE", aether), (b"AETHER ONLINE 2", sb.COMPANION_HTML), (b"AETHER", aether)):
+            self.hello(w, title, 0x5F | sb.CAP_ROOMS | sb.CAP_PINGS)
+            self.assertEqual(self.html(w), page, title)
+
     def test_every_theme_variable_is_one_the_page_uses(self):
         theme, _ = sb.load_theme("aether")
         for k in theme["vars"]:

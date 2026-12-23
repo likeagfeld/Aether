@@ -22,5 +22,8 @@ void screen_fade_out(void);      /* the card fades to black over the next 12 fie
 void screen_cover(uint32_t (*now)(void), uint32_t fps);
 void screen_cover_use(uint32_t vram, uint16_t w, uint16_t h);    /* COVER.BIN as loaded at vram (0: none) */
 uint32_t screen_cover_vram(void);
+#ifdef SB_LOBBY_DISC
+void screen_title(char* title, int size);    /* a disc title as the menu writes it, in place (panel_host_t.nice) */
+#endif
 
 #endif

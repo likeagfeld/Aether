@@ -1,4 +1,4 @@
-/* lobby/main.c - SATURN ONLINE, the lobby-only disc: the call to the switchboard helper and the shared
+/* lobby/main.c - AETHER ONLINE, the lobby-only disc: the call to the switchboard helper and the shared
  * online panel, with no game on the disc. A pick is loaded by the helper (MiSTer) or put in by hand. */
 
 #include <stdbool.h>
@@ -10,11 +10,16 @@
 #include "nlc.h"
 #include "panel.h"
 #include "sbc.h"
-#include "screen.h"
+#include "aether/screen.h"
 #include "smpcpad.h"
+#include "satcmd.h"
 #include "satret.h"
+#include "verline.h"
 
-#define TITLE   "SATURN ONLINE"
+#define TITLE   "AETHER ONLINE"           /* not "AETHER": the helper takes that program for Aether's menu */
+/* never SB_CAP_LOADS_DISCS: the helper changes the disc for this program */
+#define CAPS    (SB_CAPS | PANEL_CAPS | SB_CAP_PINGS)
+#define ELL     "\x80"
 #define TVSTAT  (*(volatile uint16_t*)0x25F80004u)
 
 #ifndef LOBBY_VERSION
@@ -35,6 +40,7 @@ void tick_quiet(void)
     bool vb = (TVSTAT & 0x0008) != 0;
     if (vb && !g_last_vb) {
         g_frames++;
+        screen_vblank();
         if (!g_pad_busy && !(*(volatile uint8_t*)SMPC_SF & 1)) pad_begin();
     }
     g_last_vb = vb;
@@ -85,15 +91,19 @@ static unsigned pad_presses(void)
     if (once & PAD_B) out |= PANEL_B;
     if (once & PAD_C) out |= PANEL_C;
     if (once & PAD_START) out |= PANEL_START;
-    if (once & (PAD_X | PAD_Y | PAD_Z | PAD_L | PAD_R)) out |= 0x100;    /* a touch for the idle timer only */
+    if (once & PAD_X) out |= PANEL_X;
+    if (once & PAD_Y) out |= PANEL_Y;
+    if (once & (PAD_Z | PAD_L | PAD_R)) out |= 0x100;    /* a touch for the idle timer only */
     return out;
 }
 
 /* ---- the call to the helper ---- */
 
 static panel_t P;
-static const panel_host_t k_host = { 0, 0, 0, 0, " None in the online folder", "v" LOBBY_VERSION, 0, 0, 0, 2,
-                                     "Back to the Satiator menu", 0, 0, 0, 0 };
+/* footer: mkmanifest.py finds the version by this literal; exit_row: only once a Satiator answered */
+static panel_host_t g_host = { .no_games = " None in the online folder", .footer = "v" LOBBY_VERSION, .can_rename = 2,
+                               .nice = screen_title };
+static bool g_sat_asked;
 static bool g_open, g_on;
 static int g_misses, g_retries;
 static uint32_t g_retry_at, g_next_poll, g_loading_until;
@@ -104,6 +114,18 @@ static void link_close(void)
 {
     if (g_open) saturn_io_release();
     g_open = false;
+}
+
+/* The library's own waits: the card goes on under them. */
+static uint32_t dial_clock(void* u)
+{
+    static uint32_t fields;
+    static bool was;
+    (void)u;
+    bool vb = (TVSTAT & 0x0008) != 0;
+    if (vb && !was) { fields++; screen_vblank(); }
+    was = vb;
+    return fields * 1000u / g_fps;
 }
 
 static bool link_init(saturn_io_mode_t mode, const char* number)
@@ -117,6 +139,7 @@ static bool link_init(saturn_io_mode_t mode, const char* number)
     cfg.dial_timeout_secs = 30;
     cfg.advanced.use_irq = false;
     cfg.advanced.fixed_baud_divisor = SB_UART_DIVISOR;
+    if (mode == SATURN_IO_MODE_DIAL) cfg.advanced.clock_ms = dial_clock;
     if (saturn_io_init(&cfg) != SATURN_IO_OK) return false;
     g_open = true;
     return true;
@@ -132,10 +155,28 @@ static void hang_up(void)
 
 static void show(void) { panel_draw(&P, &screen_ops); }
 
+/* A step's card, drawn now: what follows blocks. */
+static void say(const char* step)
+{
+    panel_busy(&P, step);
+    show();
+}
+
+/* Once, with no call up: "Back to the Satiator menu" is offered only where a Satiator answers. */
+static void ask_satiator(void)
+{
+    if (g_sat_asked) return;
+    g_sat_asked = true;
+    if (!satc_api()) return;
+    satc_cd_mode();
+    g_host.exit_row = "Back to the Satiator menu";
+}
+
 static void down(const char* why, bool retry)
 {
     link_close();
     g_on = false;
+    ask_satiator();
     panel_busy(&P, 0);
     panel_set_online(&P, 0, why, 0);
     g_retry_at = retry && g_retries < 3 ? g_frames + (5u << g_retries++) * g_fps : 0;
@@ -144,11 +185,11 @@ static void down(const char* why, bool retry)
 static bool hello(int tries)
 {
     char name[13];
-    if (!sbc_hello_as(SB_CAPS | PANEL_CAPS, tries, 0, TITLE, name)) return false;
+    if (!sbc_hello_as(CAPS, tries, 0, TITLE, name)) return false;
     if (!(sbc_helper_caps & SB_CAP_LOBBY)) {
         sbc_bye(0);
         hang_up();
-        down("This helper has no lobby", false);
+        down("Couldn't join the lobby", false);
         return true;
     }
     g_on = true;
@@ -162,13 +203,13 @@ static bool hello(int tries)
 /* Re-attaches to a helper call left up (the MiSTer keeps it across a disc change), else dials the helper. */
 static void connect(void)
 {
-    panel_busy(&P, "Connecting...");
-    show();
+    say("Looking for the modem" ELL);
     if (!link_init(SATURN_IO_MODE_ANSWER, 0) || saturn_io_open() != SATURN_IO_OK) {
-        down("The modem did not answer", true);
+        down("No modem found", true);
         return;
     }
     if (saturn_io_modem_dcd() == 1) {
+        say("Joining the lobby" ELL);
         for (int i = 0; i < 2; i++) {
             sbc_reattach_marker();
             if (hello(2)) return;
@@ -176,18 +217,20 @@ static void connect(void)
         }
         if (saturn_io_modem_dcd() == 1) hang_up();
     }
+    ask_satiator();
+    say("Calling your DreamPi or PC" ELL);
     if (!link_init(SATURN_IO_MODE_DIAL, SB_HELPER_CODE) || saturn_io_open() != SATURN_IO_OK) {
-        down("The modem did not answer", true);
+        down("No modem found", true);
         return;
     }
     (void)nlc_modem_reset(0);
     if (saturn_io_connect() != SATURN_IO_OK) {
-        down("No helper answered on " SB_HELPER_CODE, true);
+        down("Your DreamPi or PC didn't answer", true);
         return;
     }
     if (hello(4)) return;
     if (saturn_io_modem_dcd() == 1) hang_up();
-    down("No helper answered on " SB_HELPER_CODE, true);
+    down("Your DreamPi or PC didn't answer", true);
 }
 
 static void poll(void)
@@ -205,9 +248,13 @@ static void poll(void)
 
 int main(void)
 {
+    static char full[SB_VER_FULL], mid[SB_VER_MID];
     g_fps = (TVSTAT & 0x0001) ? 50 : 60;
+    sb_version_lines("", LOBBY_VERSION, full, mid);
+    screen_version(full, mid);
+    screen_live(0);                     /* the card fades and pulses from the frame clock */
     screen_init();
-    panel_init(&P, &k_host);
+    panel_init(&P, &g_host);
     connect();
     for (;;) {
         next_frame();
@@ -219,9 +266,11 @@ int main(void)
             else if (g_on) { sbc_bye(0); hang_up(); }
             link_close();
             g_on = false;
+            say("Back to the Satiator menu...");
             /* A+B+C+Start held through the reset boots the BIOS CD player: wait for its release, at most 8 s. */
             for (uint32_t end = g_frames + 8u * g_fps; before(end) && (g_held & PAD_ABCS) == PAD_ABCS;) next_frame();
             int r = satiator_return();
+            if (r == -1) { g_sat_asked = true; g_host.exit_row = 0; }
             g_retries = 0;
             connect();
             panel_message(&P, "Online", r == -1 || r == -3 ? "No Satiator answered." : "The Satiator menu did not load.");
