@@ -48,7 +48,10 @@ VISIT = "aether/HWVISIT"                # disc folders moved aside by trip1 wait
 KIT = re.compile(r"^KIT\d", re.I)       # a test kit's folder in /aether
 SWAP_KIT = "KIT1222V"                   # a one-disc test build: its own swap.py takes it off, before the kit under it
 LEFT = re.compile(r"[.-]bak|\.off$|\.lab$|^SWAPBAK$|^LAB$|^sbtest$", re.I)
-NOT_DISC = ("out.desc",)                # a build's note file in a made disc folder: never copied to a card
+LAUNCHER_FILE = re.compile(r"^out[1-9]?\.desc$", re.I)   # LAUNCHER.BIN's launch descriptors, written into a
+#   game's folder at every launch (out1..out9.desc for a lid swap): the launcher's own, made again at the next
+#   launch. One in a source folder is not part of the disc and is not copied; one in a folder that goes off a card
+#   goes with it and is named when it does. Any other unknown file is somebody's and stops the tool, as before.
 MARGIN = 50 << 20                       # free space kept on the card beyond the discs copied
 
 
@@ -80,11 +83,25 @@ def tree_md5(top):
 
 def disc_sizes(top):
     """tree_sizes of a source disc folder without the files that are not part of the disc."""
-    return {rel: n for rel, n in tree_sizes(top).items() if rel.rsplit("/", 1)[-1].lower() not in NOT_DISC}
+    return {rel: n for rel, n in tree_sizes(top).items() if not LAUNCHER_FILE.match(rel)}
 
 
 def disc_md5(top):
     return {rel: md5_file(os.path.join(top, rel)) for rel in sorted(disc_sizes(top))}
+
+
+def launcher_files(card, folder):
+    """The launcher's descriptors in a disc folder on the card, by name."""
+    return sorted(rel for rel in card.sizes(folder) if LAUNCHER_FILE.match(rel))
+
+
+def own_sizes(card, folder):
+    """A disc folder's files on the card without the launcher's descriptors."""
+    return {rel: n for rel, n in card.sizes(folder).items() if not LAUNCHER_FILE.match(rel)}
+
+
+def own_md5(card, folder):
+    return {rel: card.md5("%s/%s" % (folder, rel)) for rel in sorted(own_sizes(card, folder))}
 
 
 def plain(name):
@@ -184,7 +201,7 @@ class Card:
         if os.path.lexists(p) and not self.dry:
             raise Stop("/%s is already there: nothing is copied over it" % rel)
         if self._do("copy %s to /%s" % (os.path.basename(src), rel)):
-            shutil.copytree(src, p, ignore=shutil.ignore_patterns(*NOT_DISC))
+            shutil.copytree(src, p, ignore=lambda d, names: [n for n in names if d == src and LAUNCHER_FILE.match(n)])
 
     def remove_tree(self, rel):
         p = self.path(rel)
@@ -411,7 +428,7 @@ def kit_snapshot(card, tool, manifest):
     if not all(n in tool.INDEX for n in j["index"] + j["absent"]):
         raise Stop("the kit's journal names a file that is not one of the card's lists: nothing undone")
     snap = {"name": tool.BACK, "added": j["added"], "moved": j["moved"], "absent": j["absent"], "index": {},
-            "old": {}, "kept": {}}
+            "old": {}, "kept": {}, "launcher": []}
     for n in j["index"]:
         if not card.is_file("%s/index/%s" % (back, n)):
             raise Stop("the kit's backup of %s is missing from /%s/index" % (n, back))
@@ -427,6 +444,9 @@ def kit_snapshot(card, tool, manifest):
             continue
         for rel in sorted(card.sizes(folder)):
             full = "%s/%s" % (folder, rel)
+            if full not in manifest and LAUNCHER_FILE.match(rel):
+                snap["launcher"].append(full)       # written by the launcher when the kit's disc was started
+                continue
             if manifest.get(full) != card.md5(full):
                 raise Stop("/%s is not the kit's file: the kit's undo would delete it, so nothing is undone" % full)
     return snap
@@ -477,6 +497,8 @@ def kit_off(card, state, kit_dirs, say):
         say("kit %s: its discs %s; set aside by it and put back: %s; lists put back: %s" % (
             name, ", ".join(snap["added"]) or "none", ", ".join(sorted(snap["old"])) or "none",
             ", ".join(sorted(snap["index"])) or "none"))
+        for full in snap["launcher"]:
+            say("/%s: the launcher's own file, not the kit's; it goes with the kit's folder" % full)
         if card.dry:
             say("would: run the kit's own undo for /aether/%s, then verify that it is off" % name)
             continue
@@ -547,7 +569,7 @@ def put_discs(card, state, src, say):
             if man is not None and man.get("%s/%s/%s" % (ONLINE, n, rel)) != m:
                 raise Stop("the source's %s/%s is not the file its MANIFEST.json names: nothing copied" % (n, rel))
         folder = "%s/%s" % (ONLINE, n)
-        if card.is_dir(folder) and card.sizes(folder) == disc_sizes(p) and card.tree_md5(folder) == want[n]:
+        if card.is_dir(folder) and own_sizes(card, folder) == disc_sizes(p) and own_md5(card, folder) == want[n]:
             say("disc %s: already on the card, the same files" % n)
             continue
         todo.append(n)
@@ -590,7 +612,7 @@ def ours(card, rec, folder, aside):
         return False
     if not rec["done"]:
         return rec["action"] == "added" or card.exists(aside)       # "replaced" and nothing aside: never moved
-    return card.is_dir(folder) and card.tree_md5(folder) == rec["files"]
+    return card.is_dir(folder) and own_md5(card, folder) == rec["files"]
 
 
 def take_discs_off(card, state, say):
@@ -610,6 +632,8 @@ def take_discs_off(card, state, say):
             if not ours(card, rec, folder, aside):
                 bad.append("/%s is not what this tool copied any more: left alone" % folder)
                 continue
+            for rel in launcher_files(card, folder):
+                say("/%s/%s: the launcher's own file; it goes with this tool's disc" % (folder, rel))
             card.remove_tree(folder)
         if rec["action"] == "replaced" and card.exists(aside):
             card.rename(aside, folder)
@@ -717,7 +741,7 @@ def trip1(card, state, label, kit_dirs, discs, say, lists_saved=False):
     listed, stamp, missing = {x.lower() for x in listed_folders(card)}, idx_stamp(card), []
     for n, rec in sorted(state.data.get("discs", {}).items()):
         folder = "%s/%s" % (ONLINE, n)
-        if not rec["done"] or not card.is_dir(folder) or card.sizes(folder).keys() != rec["files"].keys():
+        if not rec["done"] or not card.is_dir(folder) or own_sizes(card, folder).keys() != rec["files"].keys():
             bad.append("disc %s is not whole on the card" % n)
         elif folder.lower() not in listed or (rec.get("idx") == stamp and not lists_saved):
             missing.append(n)       # no line, or a line written before this disc went on (an older disc's id)

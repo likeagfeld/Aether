@@ -203,7 +203,7 @@ class WholeCard(unittest.TestCase):
         put(os.path.join(card, "aether", "SAVES", "one.bup"), b"a save")
         for n in ("Saturn Bomberman (Aether)", "Guardian Heroes (Aether)"):
             th.disc(os.path.join(t, "discs"), n, "rebuilt")
-            put(os.path.join(t, "discs", n, "out.desc"), b"a build note")
+            put(os.path.join(t, "discs", n, "out.desc"), b"a launch descriptor left in the source")
         put(os.path.join(t, "menu", "autoboot.iso"), b"our menu")
         put(os.path.join(t, "menu", "LAUNCHER.BIN"), b"our launcher")
         step = ("import sys, os; sys.path[:0] = [%r, %r]; import test_hwcard as t, hwcard as h; r = sys.argv[1]; "

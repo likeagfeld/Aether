@@ -623,6 +623,27 @@ class Kit(Case):
         self.assertIn("MINE.TXT is not the kit's file", self.said[-1])
         self.assertEqual(snap(self.root, mtimes=True), before)
 
+    def test_a_kit_disc_that_was_launched_holds_the_launchers_descriptors_and_still_comes_off(self):
+        """LAUNCHER.BIN writes out.desc (out1..out9.desc for a lid swap) into a game's folder at every launch."""
+        self.with_kit()
+        for n in ("out.desc", "out1.desc", "OUT9.DESC"):
+            put(os.path.join(self.root, "AetherOnlineGames", "Burning Rangers (Aether)", n), b"a launch descriptor")
+        self.assertEqual(self.run_tool("trip1", "--kit-undo", self.kit), 0, self.text())
+        self.assertEqual(snap(self.root), dict(self.clean, **{os.path.join("aether", "DEBUG.INI"): (hc.DEBUG_TEXT, 0)}))
+        t = self.text()
+        for n in ("out.desc", "out1.desc", "OUT9.DESC"):
+            self.assertIn("/AetherOnlineGames/Burning Rangers (Aether)/%s: the launcher's own file, not the kit's; it "
+                          "goes with the kit's folder" % n, t)
+
+    def test_another_unknown_file_beside_a_launchers_descriptor_still_refuses(self):
+        self.with_kit()
+        for n in ("out.desc", "out10.desc", "outx.desc"):
+            put(os.path.join(self.root, "AetherOnlineGames", "Burning Rangers (Aether)", n), b"x")
+        before = snap(self.root, mtimes=True)
+        self.assertEqual(self.run_tool("trip1", "--kit-undo", self.kit), 1)
+        self.assertIn("out10.desc is not the kit's file", self.said[-1])
+        self.assertEqual(snap(self.root, mtimes=True), before)
+
     def test_a_journal_that_points_out_of_the_kit_is_refused_and_the_saves_stay(self):
         for key, bad in (("moved", "../../SAVES"), ("added", "../aether/SAVES"), ("index", "../SAVES/BRAM"),
                          ("absent", "SETTINGS.INI")):
@@ -856,12 +877,51 @@ class Discs(Case):
         self.assertEqual(saves_of(self.root), saves)
 
 
-class BuildNotes(Case):
-    def test_a_discs_build_note_file_never_goes_on_a_card(self):
+class Launched(Case):
+    """A disc this tool put on is launched in the session: the launcher leaves its descriptors in the folder."""
+
+    def ready(self):
+        make_card(self.root)
+        put(os.path.join(self.root, "AetherOnlineGames", "Saturn Bomberman (Aether)", "out.desc"), b"of the old disc")
+        self.before = snap(self.root)
+        self.assertEqual(self.run_tool("trip1", "--discs", self.rebuilt()), 1)
+        self.card_save()
+        self.assertEqual(self.run_tool("trip1", "--discs", self.src), 0, self.text())
+        for n in ("Saturn Bomberman (Aether)", "Guardian Heroes (Aether)"):
+            put(os.path.join(self.root, "AetherOnlineGames", n, "out.desc"), b"written at the launch of " + n.encode())
+        put(os.path.join(self.root, "AetherOnlineGames", "Guardian Heroes (Aether)", "out2.desc"), b"lid swap")
+
+    def test_card_in_again_after_a_launch_still_sees_its_discs_whole(self):
+        self.ready()
+        self.assertEqual(self.run_tool("trip1", "--discs", self.src), 0, self.text())
+        self.assertIn("disc Guardian Heroes (Aether): already on the card, the same files", self.said)
+
+    def test_undo_takes_a_launched_disc_off_with_its_descriptors_and_the_old_folder_keeps_its_own(self):
+        self.ready()
+        self.assertEqual(self.run_tool("undo"), 0, self.text())
+        t = self.text()
+        self.assertIn("/AetherOnlineGames/Guardian Heroes (Aether)/out2.desc: the launcher's own file; it goes with "
+                      "this tool's disc", t)
+        self.assertFalse(self.has("AetherOnlineGames/Guardian Heroes (Aether)"))
+        self.assertEqual(self.read("AetherOnlineGames/Saturn Bomberman (Aether)/out.desc"), b"of the old disc")
+        self.card_save()
+        self.assertEqual({k: v for k, v in snap(self.root).items() if not k.endswith("ONLINE.IDX")},
+                         {k: v for k, v in self.before.items() if not k.endswith("ONLINE.IDX")})
+
+    def test_another_file_added_to_a_disc_of_this_tool_is_still_left_alone(self):
+        self.ready()
+        put(os.path.join(self.root, "AetherOnlineGames", "Guardian Heroes (Aether)", "MINE.TXT"), b"someone's")
+        self.assertEqual(self.run_tool("undo"), 1)
+        self.assertIn("is not what this tool copied any more: left alone", self.text())
+        self.assertTrue(self.has("AetherOnlineGames/Guardian Heroes (Aether)/MINE.TXT"))
+
+
+class SourceDescriptors(Case):
+    def test_a_launchers_descriptor_left_in_a_source_folder_never_goes_on_a_card(self):
         make_card(self.root)
         src = self.rebuilt()
         for n in os.listdir(src):
-            put(os.path.join(src, n, "out.desc"), b"a note of the build, not part of the disc")
+            put(os.path.join(src, n, "out.desc"), b"a launch descriptor, not part of the disc")
         self.assertEqual(self.run_tool("trip1", "--discs", src), 1)           # the lists are not written yet
         for n in os.listdir(src):
             self.assertTrue(self.has("AetherOnlineGames/%s/%s.cue" % (n, n)), n)
