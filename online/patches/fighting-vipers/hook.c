@@ -76,6 +76,53 @@ static struct {
     unsigned short edsr_local, edsr_game;               /* VDP1 status: this console's, and the session's */
 } G;
 
+/* slRandom on both SH-2s. The game's slave SH-2 sets up an effect of 16 pieces with two slRandom calls each
+   (0x06018A12, 0x06018A24) while the master draws from the same state: two unlocked load-multiply-store passes over
+   one state, so how many draws land depends on when the slave starts, which differs between consoles. In a session slRandom's entry comes here (rand_split) and the slave draws from its own state:
+   same generator, nothing shared. Only r0 and r1 change and MACL is put back from r3, as slRandom does; r3 is saved
+   by slRandom's own sts macl,r3, the delay slot of the jmp. The slave is told by BCR1's bit 15, read the way the
+   BIOS's reset entry reads it. */
+unsigned long fv_slave_rng;
+#define SLAVE_RNG   (*(volatile unsigned long *)((unsigned long)&fv_slave_rng + 0x20000000))
+#define RAND_LIT    0x06057ED0                              /* slRandom's multiplier literal, its only reader */
+#define RAND_JMP    ((volatile unsigned short *)0x06057D06)    /* its second instruction, mov.l @(828,gbr),r0 */
+#define RAND_JMP_WORD 0x412B                                /* jmp @r1 */
+extern void fv_rand(void);
+__asm__(".text\n.align 2\n.global _fv_rand\n"
+        "_fv_rand: mov #-32,r0\n"
+        "  mov.l @r0,r0\n"
+        "  shll16 r0\n"
+        "  shll r0\n"
+        "  bt fv_rand_slave\n"
+        "  mov.l fv_rand_mul,r1\n"
+        "  mov.l @(828,gbr),r0\n"
+        "  mul.l r1,r0\n"
+        "  mov.l fv_rand_inc,r1\n"
+        "  sts macl,r0\n"
+        "  add r1,r0\n"
+        "  bra fv_rand_out\n"
+        "  mov.l r0,@(828,gbr)\n"
+        "fv_rand_slave: mov.l fv_rand_own,r1\n"
+        "  mov.l @r1,r0\n"
+        "  mov.l fv_rand_mul,r1\n"
+        "  mul.l r1,r0\n"
+        "  mov.l fv_rand_inc,r1\n"
+        "  sts macl,r0\n"
+        "  add r1,r0\n"
+        "  mov.l fv_rand_own,r1\n"
+        "  mov.l r0,@r1\n"
+        "fv_rand_out: swap.w r0,r1\n"
+        "  shlr16 r0\n"
+        "  lds r3,macl\n"
+        "  shll r1\n"
+        "  mov #0,r1\n"
+        "  rts\n"
+        "  addc r1,r0\n"
+        "  .align 2\n"
+        "fv_rand_mul: .long 0x41C64E6D\n"
+        "fv_rand_inc: .long 0x3039\n"
+        "fv_rand_own: .long _fv_slave_rng + 0x20000000\n");
+
 static unsigned long ls_hash(void)
 {
     unsigned long v = RNG_STATE ^ COUNTDOWN ^ (MODE << 24);
@@ -88,6 +135,15 @@ static unsigned long ls_hash(void)
 static void lit(unsigned long at, unsigned long v)
 {
     *(volatile unsigned long *)at = v;
+}
+
+/* Set once, at a session's boot, before the game starts the slave SH-2 (which keeps its own cached copy of code it
+   has run), and never put back: a console that leaves the session keeps drawing this way until its reset. */
+static void rand_split(void)
+{
+    SLAVE_RNG = 0;
+    lit(RAND_LIT, (unsigned long)fv_rand);
+    *RAND_JMP = RAND_JMP_WORD;
 }
 
 static void put_rec(int i, unsigned short pad, unsigned short edge)
@@ -221,6 +277,7 @@ void hook_title_init(void)
     if (S.seats && !S.armed) {
         patch(0);
         RNG_STATE = G.seed;
+        SLAVE_RNG = ~G.seed;
         ls_arm();
     }
     TITLE_INIT();
@@ -251,6 +308,7 @@ void hook_boot(void)
     if (S.seats) {                          /* play time stays the save's from the first field on */
         *patch_at[4] = patch_val[0][4];
         *patch_at[5] = patch_val[0][5];
+        rand_split();
     }
     for (p = (unsigned long *)0x00200000; p < top; p++)
         *p = 0;

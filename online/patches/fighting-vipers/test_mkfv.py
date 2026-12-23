@@ -62,6 +62,151 @@ def disc_file(track, name, sub=None):
     return track.extent(*mkdisc.find(track, *root, name)[2:4])
 
 
+MUL, INC = 0x41C64E6D, 0x3039
+BCR1 = 0xFFFFFFE0                  # bit 15 reads 1 on the slave SH-2 (the BIOS's reset entry tests it, offset 0x204)
+SHARED = 0x060FFC00 + 828          # slRandom's state, GBR+828
+STOCK_RAND = """
+_stock: mov.l stock_mul,r1
+  mov.l @(828,gbr),r0
+  sts macl,r3
+  mul.l r1,r0
+  mov.l stock_inc,r1
+  sts macl,r0
+  add r1,r0
+  mov.l r0,@(828,gbr)
+  swap.w r0,r1
+  shlr16 r0
+  lds r3,macl
+  shll r1
+  mov #0,r1
+  rts
+  addc r1,r0
+stock_mul: .long 0x41C64E6D
+stock_inc: .long 0x3039
+"""                                # the disc's slRandom, 0x06057D04-0x06057D21 (Disc checks its bytes)
+STOCK_RAND_HEX = "d172c6cf031a0017d16f001a301cc2cf61094029431a4100e100000b301e"
+
+
+RNG_NEXT = int(re.search(r"#define RNG_NEXT .*\)(0x[0-9A-Fa-f]+)\)", SRC).group(1), 16)    # slRandom
+
+
+def asm_block(label):
+    """The text of hook.c's __asm__ block that defines `label`."""
+    for body in re.findall(r"__asm__\((.*?)\);", SRC, re.S):
+        text = "".join(re.findall(r'"((?:[^"\\]|\\.)*)"', body)).replace("\\n", "\n")
+        if re.search(r"^%s:" % label, text, re.M):
+            return text
+    raise AssertionError("no __asm__ block defines %s" % label)
+
+
+class Sh2:
+    """Runs the few SH-2 instructions slRandom and hook.c's fv_rand use, from their assembly text, one at a time.
+    Memory is a dict of longs shared between CPUs; `slave` is what BCR1 says."""
+
+    def __init__(self, text, entry, mem, slave, syms=None):
+        self.code, self.label, self.lit = [], {}, {}
+        syms = syms or {}
+        for line in text.split("\n"):
+            line = line.split("!")[0].strip()
+            m = re.match(r"([.\w]+):\s*(.*)", line)
+            if m:
+                name, line = m.group(1), m.group(2).strip()
+                self.label[name] = len(self.code)
+                d = re.match(r"\.(long|word)\s+(.*)", line)
+                if d:
+                    self.lit[name] = sum(syms[t] if t in syms else int(t, 0)
+                                         for t in re.split(r"\s*\+\s*", d.group(2))) & 0xFFFFFFFF
+                    continue
+            if line and not line.startswith("."):
+                self.code.append(line)
+        self.r = [0x1000 + i for i in range(16)]
+        self.t, self.macl, self.gbr, self.mem, self.slave = 0, 0, 0x060FFC00, mem, slave
+        self.pc, self.next, self.done, self.wrote, self.read = self.label[entry], None, False, [], []
+
+    def reg(self, s):
+        return int(re.fullmatch(r"r(\d+)", s).group(1))
+
+    def load(self, at):
+        self.read.append(at)
+        if at == BCR1:
+            return 0x03F0 | (0x8000 if self.slave else 0)
+        return self.mem[at]
+
+    def store(self, at, v):
+        self.wrote.append(at)
+        self.mem[at] = v & 0xFFFFFFFF
+
+    def step(self):
+        """One instruction; a branch's delay slot is the next step."""
+        op, _, args = self.code[self.pc].partition(" ")
+        a = [x.strip() for x in args.split(",")] if args else []
+        r, pc, jump = self.r, self.pc, self.next
+        self.pc, self.next = (jump if jump is not None else pc + 1), None
+        if jump == "end":
+            self.done = True
+        m = 0xFFFFFFFF
+        if op == "mov" and a[0].startswith("#"):
+            r[self.reg(a[1])] = int(a[0][1:], 0) & m
+        elif op == "mov.l" and a[0].startswith("@(") and "gbr" in args:
+            r[0] = self.load(self.gbr + int(re.match(r"@\((\d+)", a[0]).group(1)))
+        elif op == "mov.l" and "gbr" in args:
+            self.store(self.gbr + int(re.search(r"@\((\d+)", args).group(1)), r[0])
+        elif op == "mov.l" and a[0].startswith("@"):
+            r[self.reg(a[1])] = self.load(r[self.reg(a[0][1:])])
+        elif op == "mov.l" and a[1].startswith("@"):
+            self.store(r[self.reg(a[1][1:])], r[self.reg(a[0])])
+        elif op in ("mov.l", "mov.w"):
+            r[self.reg(a[1])] = self.lit[a[0]]
+        elif op == "shll16":
+            r[self.reg(a[0])] = r[self.reg(a[0])] << 16 & m
+        elif op == "shlr16":
+            r[self.reg(a[0])] >>= 16
+        elif op == "shll":
+            self.t = r[self.reg(a[0])] >> 31
+            r[self.reg(a[0])] = r[self.reg(a[0])] << 1 & m
+        elif op == "swap.w":
+            v = r[self.reg(a[0])]
+            r[self.reg(a[1])] = (v >> 16 | v << 16) & m
+        elif op == "mul.l":
+            self.macl = r[self.reg(a[0])] * r[self.reg(a[1])] & m
+        elif op == "sts":
+            r[self.reg(a[1])] = self.macl
+        elif op == "lds":
+            self.macl = r[self.reg(a[0])]
+        elif op == "add":
+            r[self.reg(a[1])] = (r[self.reg(a[1])] + r[self.reg(a[0])]) & m
+        elif op == "addc":
+            v = r[self.reg(a[1])] + r[self.reg(a[0])] + self.t
+            self.t, r[self.reg(a[1])] = v >> 32, v & m
+        elif op in ("bt", "bf"):
+            if self.t == (op == "bt"):
+                self.pc = self.label[a[0]]
+        elif op == "bra":
+            self.next = self.label[a[0]]
+        elif op == "rts":
+            self.next = "end"
+        elif op != "nop":
+            raise AssertionError("instruction not modelled: %s" % self.code[pc])
+
+    def call(self):
+        while not self.done:
+            self.step()
+        return self.r[0]
+
+
+def lcg(s):
+    return (s * MUL + INC) & 0xFFFFFFFF
+
+
+def rand_of(s):
+    """What slRandom returns for the new state s."""
+    return (s >> 16) + (s >> 15 & 1)
+
+
+def function(name):
+    return re.search(r"\n[a-z ]*\b%s\(void\)\n\{(.*?)\n\}" % name, SRC, re.S).group(1)
+
+
 class Tables(unittest.TestCase):
     """hook.c's session patch against mkfv.py's list of stock values (which mkfv.py checks on the disc)."""
 
@@ -93,14 +238,52 @@ class Tables(unittest.TestCase):
     def test_stock_words_flags_a_wrong_disc(self):
         game = bytearray(0x00060000)
         sele = bytearray(0x7000)
-        for at, v in mkfv.SESSION_WORDS + mkfv.SESSION_LITS:
+        words = mkfv.SESSION_WORDS + mkfv.BOOT_WORDS
+        for at, v in words + mkfv.SESSION_LITS + mkfv.BOOT_LITS:
             blob, base = (sele, mkfv.SELEPROG_BASE) if at < mkfv.GAME_BASE else (game, mkfv.GAME_BASE)
-            n = 2 if (at, v) in mkfv.SESSION_WORDS else 4
+            n = 2 if (at, v) in words else 4
             blob[at - base:at - base + n] = v.to_bytes(n, "big")
         self.assertEqual(mkfv.stock_words(game, sele), [])
         sele[0x05C79888 - mkfv.SELEPROG_BASE] ^= 1
         game[0x06057C38 - mkfv.GAME_BASE + 1] ^= 1
         self.assertEqual(mkfv.stock_words(game, sele), [0x06057C38, 0x05C79888])
+        for at, _ in mkfv.BOOT_WORDS + mkfv.BOOT_LITS:
+            bad = bytearray(game)
+            bad[at - mkfv.GAME_BASE + 1] ^= 1
+            self.assertIn(at, mkfv.stock_words(bad, sele))
+
+    def test_the_random_split_is_mkfvs_with_its_stock_values(self):
+        """slRandom's second instruction becomes jmp @r1 and its multiplier literal fv_rand: r1 holds that literal
+        at the jump, and the stock third instruction (sts macl,r3) is the jump's delay slot."""
+        entry = RNG_NEXT
+        self.assertEqual(mkfv.BOOT_WORDS, ((define("RAND_JMP"), 0xC6CF),))        # mov.l @(828,gbr),r0
+        self.assertEqual(mkfv.BOOT_LITS, ((define("RAND_LIT"), MUL),))
+        self.assertEqual(define("RAND_JMP"), entry + 2)
+        self.assertEqual(define("RAND_JMP_WORD"), 0x412B)                          # jmp @r1
+        stock = bytes.fromhex(STOCK_RAND_HEX)
+        first = int.from_bytes(stock[0:2], "big")                                  # mov.l @(disp,pc),r1
+        self.assertEqual(first >> 8, 0xD1)
+        self.assertEqual((entry + 4 & ~3) + 4 * (first & 0xFF), define("RAND_LIT"))
+        self.assertEqual(stock[2:6], bytes.fromhex("c6cf031a"))                    # the word replaced, sts macl,r3
+        self.assertEqual(SHARED, define("RNG_STATE"))
+
+    def test_the_random_split_is_set_at_a_sessions_boot_and_never_put_back(self):
+        """The slave SH-2 keeps its own copy of the code it has run: the split goes in before the game starts the
+        slave, only in a session, and no later patch touches it."""
+        boot = function("hook_boot")
+        session = boot[boot.index("if (S.seats) {"):boot.index("GAME_ENTRY();")]
+        self.assertIn("rand_split();", session[:session.index("}")])
+        split = function("rand_split")
+        self.assertLess(split.index("lit(RAND_LIT, (unsigned long)fv_rand);"), split.index("*RAND_JMP = RAND_JMP_WORD;"))
+        self.assertIn("SLAVE_RNG = 0;", split)
+        self.assertEqual(SRC.count("rand_split()"), 1)                             # the boot's call, no other
+        self.assertEqual(SRC.count("RAND_LIT"), 2)
+        self.assertEqual(SRC.count("RAND_JMP"), 4)
+        self.assertNotIn("RAND", re.search(r"static void patch\(int stock\)\n\{(.*?)\n\}", SRC, re.S).group(1))
+        self.assertIn("SLAVE_RNG = ~G.seed;", function("hook_title_init"))
+        # both SH-2s reach the slave's state past their caches
+        self.assertRegex(SRC, r"#define SLAVE_RNG\s+\(\*\(volatile unsigned long \*\)"
+                              r"\(\(unsigned long\)&fv_slave_rng \+ 0x20000000\)\)")
 
 
 class Save(unittest.TestCase):
@@ -224,6 +407,78 @@ class LeaveInLoads(unittest.TestCase):
         self.assertIn("603109c", lst.lower())
 
 
+@unittest.skipUnless((HERE / "build" / "hook.sym").exists(), "needs ./build.sh")
+class Random(unittest.TestCase):
+    """hook.c's fv_rand, run from its assembly text: slRandom for the master SH-2, the same generator on the slave's
+    own state for the slave, so that neither loses the other's draws."""
+
+    SLAVE = 0x26002300              # any address: the test's own symbol value for fv_slave_rng, cache-through
+
+    def cpu(self, mem, slave, text=None, entry="_fv_rand"):
+        c = Sh2(text or asm_block("_fv_rand"), entry, mem, slave, {"_fv_slave_rng": self.SLAVE - 0x20000000})
+        c.macl = c.r[3] = 0xCAFE0000 | slave       # the patched entry's delay slot: sts macl,r3
+        return c
+
+    def test_the_master_draws_as_slRandom_does(self):
+        for s in (0, 1, 0x7FFF, 0x8000, 0xFFFFFFFF, 0x12345678, 0xF5BABE58):
+            want = {SHARED: s, self.SLAVE: 0x1111}
+            ref = self.cpu(want, 0, STOCK_RAND, "_stock")
+            ref.call()
+            mem = {SHARED: s, self.SLAVE: 0x1111}
+            c = self.cpu(mem, 0)
+            before = list(c.r)
+            self.assertEqual(c.call(), rand_of(lcg(s)))
+            self.assertEqual(mem, {SHARED: lcg(s), self.SLAVE: 0x1111})
+            self.assertEqual(mem, want)
+            self.assertEqual((c.r[0], c.r[1], c.macl), (ref.r[0], ref.r[1], ref.macl))
+            self.assertEqual(c.macl, 0xCAFE0000)                                   # the caller's MACL (SHC keeps it)
+            self.assertEqual(c.r[2:], before[2:])                                  # slRandom changes r0, r1 only
+            self.assertEqual(c.wrote, [SHARED])
+
+    def test_the_slave_draws_from_its_own_state_and_leaves_the_shared_one(self):
+        for s in (0, 0x8000, 0xFFFFFFFF, 0x2DACAD6C):
+            mem = {SHARED: 0x2222, self.SLAVE: s}
+            c = self.cpu(mem, 1)
+            before = list(c.r)
+            self.assertEqual(c.call(), rand_of(lcg(s)))
+            self.assertEqual(mem, {SHARED: 0x2222, self.SLAVE: lcg(s)})
+            self.assertEqual(c.macl, 0xCAFE0001)
+            self.assertEqual(c.r[2:], before[2:])
+            self.assertEqual(c.wrote, [self.SLAVE])
+            self.assertNotIn(SHARED, c.read)
+            self.assertEqual(c.read[0], BCR1)
+
+    def interleaved(self, text, entry, lead, n=3):
+        """n draws by each CPU, the slave starting `lead` master instructions late: the two states after."""
+        mem = {SHARED: 0x600D5EED, self.SLAVE: 0x0BADF00D}
+        cpus = [[self.cpu(mem, k, text, entry) for _ in range(n)] for k in (0, 1)]
+        clock = 0
+        while any(not c.done for cs in cpus for c in cs):
+            for k in (0, 1):
+                if k and clock < lead:
+                    continue
+                c = next((c for c in cpus[k] if not c.done), None)
+                if c:
+                    c.step()
+            clock += 1
+        return mem[SHARED], mem[self.SLAVE]
+
+    def test_the_two_cpus_drawing_at_once_lose_no_draw(self):
+        """The fault: with slRandom itself, how many advances the shared state takes depends on when the slave
+        starts. With fv_rand the master's three and the slave's three always land, each on its own state."""
+        stock = set(self.interleaved(STOCK_RAND, "_stock", lead)[0] for lead in range(0, 40))
+        self.assertGreater(len(stock), 1)                                          # the disc's own routine: it varies
+        s3 = lcg(lcg(lcg(0x600D5EED)))
+        v3 = lcg(lcg(lcg(0x0BADF00D)))
+        for lead in range(0, 40):
+            self.assertEqual(self.interleaved(None, "_fv_rand", lead), (s3, v3), lead)
+
+    def test_the_literal_for_the_slaves_state_is_cache_through(self):
+        text = asm_block("_fv_rand")
+        self.assertRegex(text, r"\.long _fv_slave_rng \+ 0x20000000")
+        self.assertEqual(len(re.findall(r"_fv_slave_rng", text)), 1)
+
+
 class Layout(unittest.TestCase):
     """The release build's regions against what the game and the switchboard use."""
 
@@ -245,6 +500,17 @@ class Layout(unittest.TestCase):
         self.assertGreaterEqual(per, 0x06002100)                              # past the IP header GFS reads
         self.assertGreaterEqual(self.sym["_bss_start"], per + port2 + 6)
         self.assertLessEqual(self.sym["_bss_end"], 0x06002800)
+
+    def test_the_built_random_routine_reaches_the_slaves_state_past_the_cache(self):
+        hook = (HERE / "build" / "hook.bin").read_bytes()
+        self.assertEqual(self.sym["_fv_rand"] % 2, 0)
+        self.assertGreaterEqual(self.sym["_fv_slave_rng"], self.sym["_bss_start"])
+        self.assertLess(self.sym["_fv_slave_rng"], self.sym["_bss_end"])
+        self.assertEqual(self.sym["_fv_slave_rng"] % 4, 0)
+        at = self.sym["_fv_rand"] - mkfv.HOOK_BASE
+        self.assertEqual(hook[at:at + 8], bytes.fromhex("e0e0600240284000"))   # BCR1 as the BIOS reads it: T = slave
+        self.assertGreaterEqual(hook.count(struct.pack(">I", self.sym["_fv_slave_rng"] | 0x20000000)), 2)  # routine, C
+        self.assertEqual(hook.count(struct.pack(">I", self.sym["_fv_slave_rng"])), 0)
 
 
 @unittest.skipUnless(CUE, "needs FV_CUE")
@@ -271,6 +537,15 @@ class Disc(unittest.TestCase):
         self.assertEqual(mkfv.stock_words(self.game, self.sele), [])
         g = lambda a: int.from_bytes(self.game[a - mkfv.GAME_BASE:a - mkfv.GAME_BASE + 2], "big")  # noqa: E731
         self.assertEqual(bra_target(0x06022938, g(0x06022938)), 0x06022970)  # the check's own "no reset" exit
+        rand = RNG_NEXT - mkfv.GAME_BASE
+        self.assertEqual(self.game[rand:rand + 30].hex(), STOCK_RAND_HEX)      # slRandom, as STOCK_RAND writes it
+        lit = lambda at: int.from_bytes(self.game[at - mkfv.GAME_BASE:at - mkfv.GAME_BASE + 4], "big")  # noqa: E731
+        self.assertEqual((lit(0x06057ED0), lit(0x06057ECC)), (MUL, INC))
+        # the multiplier literal has that one reader: no other mov.l @(disp,pc) in its reach names it
+        users = [a_ for a_ in range(0x06057ED0 - 1020, 0x06057ED0, 2)
+                 if self.game[a_ - mkfv.GAME_BASE] >> 4 == 0xD
+                 and (a_ + 4 & ~3) + 4 * self.game[a_ - mkfv.GAME_BASE + 1] == 0x06057ED0]
+        self.assertEqual(users, [RNG_NEXT])
 
     def check_game(self, t):
         sym = mkfv.symbols(HERE / "build" / "hook.sym")

@@ -55,6 +55,9 @@ SESSION_LITS = tuple((a, 0x060FFC22) for a in (
     0x05C780A4, 0x05C78CD4, 0x05C79888, 0x05C7993C, 0x05C7996C)) + tuple((a, 0x06058C18) for a in (
         0x0602BA70, 0x0602BAD8, 0x0603A138, 0x0603E054, 0x0603ECDC, 0x06042EF4, 0x05C79C24, 0x05C79DC8)) + (
     (0x06037A4C, 0x060956C8), (0x06037A58, 0x060956C8))
+# What hook.c's rand_split() changes at a session's boot (slRandom's entry -> the hook's fv_rand), never restored.
+BOOT_WORDS = ((0x06057D06, 0xC6CF),)
+BOOT_LITS = ((0x06057ED0, 0x41C64E6D),)
 SAVE_STAGE, SAVE_MAX = 0x002FC000, 0xC10           # mkdisc.py --save FVIPER_ON:002FC000:C10; hook.c SAVE_STAGE
 SAVE_NAME, RETAIL_SAVE = b"FVIPER_ON", b"FVIPER_MAST"
 SAVE_NAME_AT = 0x0603049C                          # the save module's name string for the options and unlocks file
@@ -67,11 +70,11 @@ UNLOCKS = (                       # BACKUP.BIN, the boot's save image before any
 
 
 def stock_words(game, seleprog):
-    """Each SESSION_WORDS / SESSION_LITS address not holding its stock value (an empty list: the disc is right)."""
+    """Each SESSION_ / BOOT_ WORDS / LITS address not holding its stock value (an empty list: the disc is right)."""
     bad = []
-    for at, v in SESSION_WORDS + SESSION_LITS:
+    for at, v in SESSION_WORDS + SESSION_LITS + BOOT_WORDS + BOOT_LITS:
         blob, base = (seleprog, SELEPROG_BASE) if at < GAME_BASE else (game, GAME_BASE)
-        n = 2 if (at, v) in SESSION_WORDS else 4
+        n = 2 if (at, v) in SESSION_WORDS + BOOT_WORDS else 4
         if int.from_bytes(blob[at - base:at - base + n], "big") != v:
             bad.append(at)
     return bad
