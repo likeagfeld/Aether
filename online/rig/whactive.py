@@ -15,6 +15,7 @@ single taps; while one competes (each console by its own game's turn bytes) only
 --start-test N: at seat 1's N-th tap in a turn of its own, seat 2 taps START twice 4 s apart (a pause?), with shots.
 --idle SECS: no script (any game, --boot): START tapped on every pad each 15 s for SECS; the helpers' 10 s lines are
 the result.
+--events N: it ends once seat 1's game has left its N-th event (11 EVENT HEAT: speed skiing, ski jumping, ...).
 --helper: another sbhelper.py for every console (one that predates the active player: the same disc as before).
 OUT/report.json, OUT/cN/current/mac/watch.log (each frame's time, held buttons, and the run, stalls, turn bytes and
 pad histories as they change), sbhelper.log. rig/whactive_report.py OUT prints the tables."""
@@ -215,6 +216,28 @@ class Player(threading.Thread):
                 time.sleep(0.25)
 
 
+def shots(rig, label):
+    for i, p in enumerate(rig["players"]):
+        rig["shots"].append(padserver.ctl(p.ctl, ["shot", "%s_c%d" % (label, i + 1)], timeout=30))
+
+
+def events_over(rig, n):
+    """Whether seat 1's game has left its n-th event (its state and step words); each seat's first turn is shot, the game's load over."""
+    ctl = rig["players"][0].ctl
+    st, step = peek(ctl, STATE, 2), peek(ctl, STEP, 2)
+    if st is None or step is None:
+        return False
+    now = st != "0000" and step == "000a"
+    if rig.get("in") and not now:
+        rig["over"] = rig.get("over", 0) + 1
+    rig["in"] = now
+    t = rig["players"][0].turn() if now else None
+    if t and len(t) == 1 and rig["players"][t[0]].own >= 3 and t[0] not in rig.setdefault("shot", set()):
+        rig["shot"].add(t[0])
+        shots(rig, "turn%d" % (t[0] + 1))
+    return rig.get("over", 0) >= n
+
+
 def start_test(rig):
     """Seat 2, waiting its turn, taps START; 4 s later again."""
     for k in range(2):
@@ -274,7 +297,10 @@ def run(a):
                 p.hold("START", 6)
             time.sleep(15)
         while time.monotonic() < min(end, rig.get("end", end)) and rig["own"] < a.presses:
-            time.sleep(5)
+            time.sleep(1 if a.events else 5)
+            if a.events and events_over(rig, a.events):
+                say("event %d is over" % a.events)
+                break
             if a.worse and rig["own"] >= a.presses // 2 and "worse" not in rep:
                 rep["worse"] = a.worse      # the second half of the session on another line
                 for p in ports:
@@ -328,6 +354,7 @@ def main():
     ap.add_argument("--delay", type=int, default=7)
     ap.add_argument("--pin", action="store_true", help="the session file pins the delay")
     ap.add_argument("--presses", type=int, default=90)
+    ap.add_argument("--events", type=int, default=0, metavar="N", help="end once seat 1's game has left its N-th event")
     ap.add_argument("--menu", type=int, default=12, help="cursor moves on the main menu")
     ap.add_argument("--options", type=int, default=0, metavar="N", help="then OPTIONS, N moves there, and back")
     ap.add_argument("--other", type=int, default=0, metavar="N", help="then seat 2's pad and seat 1's move the main "
@@ -344,6 +371,7 @@ def main():
     ap.add_argument("--helper", help="another sbhelper.py (a before/after pair)")
     ap.add_argument("--idle", type=float, default=0, metavar="SECS")
     ap.add_argument("--secs", type=float, default=900)
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))   # run()'s finally stops the consoles
     return run(ap.parse_args())
 
 
