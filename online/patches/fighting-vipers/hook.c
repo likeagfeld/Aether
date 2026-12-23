@@ -5,6 +5,7 @@
 #define TITLE_INIT ((void (*)(void))0x06028D08)
 #define GAME_ENTRY ((void (*)(void))0x06004000)
 #define RNG_NEXT   ((unsigned long (*)(void))0x06057D04)
+#define PLAY_TIME  ((void (*)(void))0x0603109C)    /* the vblank list's play-time callback (rts in a session) */
 
 #define SGL_PER    (*(const volatile unsigned char *volatile *)0x06058C18)   /* port 1's record; port 2's at +0x168 */
 #define RNG_STATE  (*(volatile unsigned long *)0x060FFF3C)
@@ -23,6 +24,7 @@
 
 #define LS_SEATS PLAYERS
 #define LS_PADW  2
+#define LS_LEAVE_QUIET 20           /* fields with no main-loop pass (a load) before hook_vbl watches A+B+C+Start */
 #ifdef HARNESS
 #define LS_MB     0x26002800        /* rig/lsharness.py's mailbox, in IP code nothing runs after boot */
 #define LS_PADLOG
@@ -178,7 +180,7 @@ void hook_pad(void)
         return;
     }
     S.local = local_pad();
-    ls_leave_watch((S.local & LS_LEAVE) == LS_LEAVE);
+    ls_leave_step((S.local & LS_LEAVE) == LS_LEAVE);
     ls_next();
     if (!S.seats) {
         disarm();
@@ -200,6 +202,15 @@ void hook_pad(void)
     RNG_NEXT();
     G.vblanks += SYNCH;
     S.run++;
+}
+
+/* In the play-time callback's place in the game's vblank list (the boot's literal 0x06022B90, mkfv.py), every field,
+   loads included: there the main loop makes no pass, so the leave is watched here on SGL's own record. */
+void hook_vbl(void)
+{
+    if (S.armed)
+        ls_leave_field((local_pad() & LS_LEAVE) == LS_LEAVE);
+    PLAY_TIME();
 }
 
 /* In place of the title's init (state table 0x0605F3B0): a session's lockstep starts here, before which each
