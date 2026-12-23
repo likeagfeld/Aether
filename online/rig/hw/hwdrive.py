@@ -48,6 +48,8 @@ LATE_RUNS = 8                   # a press is sent up to this many runs before it
                                 # lands within about 8 runs of its row, early or late
 START_GAP = 45                  # a table's START ends this many runs before play begins, at the least
 START_SLIP = 20                 # a START is sent only when it would end this many runs before play, by the run number
+MIN_HOLD = 20           # runs a press that must land is held (a table file's rows are checked for it)
+TWICE_RUNS = 60         # or the same buttons come again within this many runs
 IN_GAME_S = 0.5         # a press goes out only this soon after the helper said "in a game"
                                 # the driver has: that number is up to a tick old (15 runs at 60 a second) when the
                                 # helper applies the press from its own run
@@ -89,7 +91,7 @@ class Table:
         self.end = max([r.run + r.fields for rows in seats.values() for r in rows] or [0])
 
     @classmethod
-    def from_dict(cls, d, name=""):
+    def from_dict(cls, d, name="", strict=False):
         if not isinstance(d, dict) or not isinstance(d.get("seats"), dict):
             raise ValueError("%s: a table is {\"play_from\": RUN, \"seats\": {\"1\": [[RUN, BUTTONS, FIELDS], ...]}}" % name)
         extra = set(d) - {"play_from", "seats", "note", "game", "play_buttons", "launch_s"}
@@ -140,13 +142,22 @@ class Table:
                                      "play_buttons may be" % (name, key, run, str(buttons).strip().upper(), play_from))
                 free = run + fields
                 out.append(Row(run, str(buttons).strip().upper(), bits, fields))
+            for i, r in enumerate(out if strict else ()):
+                # the driver looks every 15 runs or so and a short row can be over before it looks: a press that
+                # must land is held MIN_HOLD runs, or the table has it again close by (as a mashed button has)
+                near = [o for j, o in enumerate(out) if j != i and o.bits == r.bits and
+                        abs(o.run - r.run) <= TWICE_RUNS]
+                if r.fields < MIN_HOLD and (r.bits & START or not near):
+                    raise ValueError("%s: seat %s run %d: %s is held %d runs: a press that must land is held %d or "
+                                     "more%s" % (name, key, r.run, r.buttons, r.fields, MIN_HOLD, "" if r.bits & START
+                                                 else ", or is in the table again within %d runs" % TWICE_RUNS))
             seats[int(key)] = out
         return cls(seats, play_from, name, play_bits, tuple(window) if window else None)
 
     @classmethod
     def load(cls, path):
         with open(path) as f:
-            return cls.from_dict(json.load(f), os.path.basename(path))
+            return cls.from_dict(json.load(f), os.path.basename(path), strict=True)
 
 
 class Feeder:
@@ -696,8 +707,10 @@ class Driver:
         if room is None or room.get("i_host") or room.get("host", {}).get("name") != self.plan["peer"]:
             return self.to("lobby")
         h = self.health(st)
-        if room.get("phase") not in (None, "idle") and getattr(self, "guest_go", None) is None:
-            self.guest_go = self.clock()        # the room's start, as this console's helper shows it
+        if room.get("phase") in (None, "idle") and not h:
+            self.guest_go = None                # no start stands: the next one is timed from its own beginning
+        elif self.cur is None and getattr(self, "guest_go", None) is None:
+            self.guest_go = self.clock()        # this start, as this console's helper first shows it
         if h and (self.cur is None):
             g = self.entry_for(room.get("game"))
             self.begin("guest", g, table_name=g["table"])

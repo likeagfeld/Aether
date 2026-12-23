@@ -259,7 +259,7 @@ class Tables(unittest.TestCase):
         d = tempfile.mkdtemp()
         p = os.path.join(d, "x.json")
         with open(p, "w") as f:
-            json.dump({"play_from": 90, "seats": {"1": [[35, "START", 2]]}}, f)
+            json.dump({"play_from": 190, "seats": {"1": [[35, "START", 20]]}}, f)
         self.assertEqual(hd.Table.load(p).seats[1][0].buttons, "START")
 
 
@@ -523,6 +523,47 @@ class GuestOfAnotherList(Loop):
         self.assertTrue(self.go(600, until=lambda: self.da.phase == "done" and self.db.phase == "done"))
         self.assertEqual([(r["buttons"], r["run"]) for r in self.results("BRAVO", "press")], [("B", 60)])
         self.assertEqual([(r["buttons"], r["run"]) for r in self.results("ALFA", "press")], [("A", 40)])
+
+
+class HoldsThatLand(unittest.TestCase):
+    """A table read from a file: a press that must land is held 20 runs or more, or is in the table twice."""
+
+    def strict(self, rows, **kw):
+        return hd.Table.from_dict(dict({"play_from": 2000, "play_buttons": ["A"], "seats": {"1": rows}}, **kw),
+                                  "t", strict=True)
+
+    def test_a_start_is_held_20_runs_or_more(self):
+        self.strict([[40, "START", 20]])
+        with self.assertRaises(ValueError) as e:
+            self.strict([[40, "START", 4]])
+        self.assertIn("held 4 runs: a press that must land is held 20 or more", str(e.exception))
+
+    def test_another_short_press_is_in_the_table_twice_close_together_or_held_long(self):
+        self.strict([[40, "A", 20]])
+        self.strict([[40, "A", 4], [60, "A", 4], [80, "A", 4]])
+        for rows in ([[40, "A", 4]], [[40, "A", 4], [60, "B", 4]], [[40, "A", 4], [400, "A", 4]]):
+            with self.assertRaises(ValueError, msg=rows):
+                self.strict(rows)
+
+    def test_a_table_file_is_read_with_that_rule_and_the_shipped_ones_pass(self):
+        d = tempfile.mkdtemp()
+        p = os.path.join(d, "x.json")
+        with open(p, "w") as f:
+            json.dump({"play_from": 500, "seats": {"1": [[40, "START", 4]]}}, f)
+        with self.assertRaises(ValueError):
+            hd.Table.load(p)
+
+
+class GuestTiming(Loop):
+    def test_a_guest_times_each_load_from_that_games_own_start_so_its_second_table_is_not_skipped(self):
+        t = hd.Table.from_dict({"play_from": 200, "play_buttons": ["A"], "launch_s": [0, 30],
+                                "seats": {"1": [[40, "A", 20]], "2": [[60, "B", 20]]}})
+        self.drivers([{"id": "%08X" % BM, "table": "bm", "play_s": 40}, {"id": "%08X" % BM, "table": "bm", "play_s": 40},
+                      {"id": "%08X" % BM, "table": "bm", "play_s": 40}], tables={"bm": t}, passes=1)
+        self.assertTrue(self.go(900, until=lambda: self.da.phase == "done" and self.db.phase == "done"))
+        self.assertEqual([r.get("table_skipped") for r in self.results("BRAVO")], [None] * 3)
+        self.assertEqual(len(self.results("BRAVO", "press")), 3)
+        self.assertEqual(len(self.results("ALFA", "press")), 3)
 
 
 class SecondConsoleLate(Loop):
