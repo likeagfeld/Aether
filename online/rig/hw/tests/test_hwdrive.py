@@ -537,7 +537,8 @@ class Modes(Loop):
         self.assertEqual([(r["ok"], r["mode"], r["mode_ran"]) for r in ra],
                          [(True, "adaptive", "adaptive"), (True, "edge", "edge")])
         ops = [(r["op"], r.get("mode")) for k, r in self.h["ALFA"].calls if k == "do" and r["op"] in ("delay", "start")]
-        self.assertEqual(ops, [("delay", "adaptive"), ("start", None), ("delay", "edge"), ("start", None)])
+        self.assertEqual(ops, [("delay", "adaptive"), ("start", None), ("delay", "edge"), ("start", None),
+                               ("delay", "adaptive")])     # the room is not left in Per player for who comes next
         self.assertEqual([(r["mode"], r["mode_ran"]) for r in self.results("BRAVO")], [(None, None)] * 2)
 
     def test_a_game_with_no_mode_leaves_the_rooms_mode_alone(self):

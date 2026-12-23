@@ -454,6 +454,9 @@ class Driver:
             self.host_i, self.start_n = self.host_i + 1, 1
         if self.host_i >= len(self.plan["games"]):
             self.hosted = True
+            if getattr(self, "mode_set", None) not in (None, "adaptive"):
+                self.do("delay", mode="adaptive")       # the room is not left in another mode for who comes next
+                self.mode_set = "adaptive"
             self.do("leave")
             if self.plan["passes"] == 1 or not self.plan["first_host"]:
                 return self.finish()
@@ -487,6 +490,7 @@ class Driver:
             return self.after_host_start(c)
         if g["mode"]:                       # always said: the room may have been left in another mode
             ok, reply = self.do("delay", mode=g["mode"])
+            self.mode_set = g["mode"] if ok else getattr(self, "mode_set", None)
             if not ok:
                 return self.after_host_start(self.result("the room did not take the mode %s: %s" % (
                     g["mode"], reply.get("error"))))
