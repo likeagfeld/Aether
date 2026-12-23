@@ -98,6 +98,8 @@ The retail save is FIGHTERS_MM (comment FI.MEGAMIX, 0x574 bytes, RAM image 0x060
   (0x06053838) has no caller and is left alone. Stat: free bytes 58 per free block less 30, and "datanum" the blocks
   left after the size asked about; a 0 there made the boot say "insufficient memory to save a new file".
 - The game saves on leaving Options, after matches, and (by the boot code's message) when it finds no file at boot.
+  After a lost call the shared save lasts to the reset, so a guest's
+  saves still answer 0 ("saved") and are kept nowhere; the host's reach its own file.
 
 ## Game facts (stock disc)
 

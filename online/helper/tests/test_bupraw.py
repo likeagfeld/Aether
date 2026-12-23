@@ -45,8 +45,9 @@ class BupRaw(unittest.TestCase):
             raise unittest.SkipTest("no host cc")
         cls.tmp = tempfile.mkdtemp()
         cls.exe = os.path.join(cls.tmp, "bupraw")
-        subprocess.check_call([cc, "-std=c99", "-Wall", "-Werror", "-I", SB, "-o", cls.exe,
-                               os.path.join(HERE, "cbupraw_main.c"), os.path.join(SB, "bupraw.c")])
+        subprocess.check_call([cc, "-std=c99", "-Wall", "-Werror", "-D_POSIX_C_SOURCE=200809L", "-I", SB, "-o", cls.exe,
+                               os.path.join(HERE, "cbupraw_main.c"),
+                               os.environ.get("BUPRAW_UNDER_TEST") or os.path.join(SB, "bupraw.c")])
 
     @classmethod
     def tearDownClass(cls):
@@ -81,6 +82,36 @@ class BupRaw(unittest.TestCase):
         bad = bytearray(img)
         bad[2 * 64 + 34:2 * 64 + 36] = struct.pack(">H", 600)
         self.assertEqual(self.find(bytes(bad), "FI.MEGAMIX")[0], -1)
+
+    def test_a_device_not_formatted_is_not_no_such_save(self):
+        self.assertEqual(self.find(bytes(32768), "FI.MEGAMIX")[0], -1)
+        self.assertEqual(self.find(b"BackUpRam Forma?" + bytes(32752), "FI.MEGAMIX")[0], -1)
+
+    def own(self, mine, got, own=1):
+        return int(subprocess.run([self.exe, "--own", str(mine), str(got), str(own)], stdout=subprocess.PIPE,
+                                  check=True).stdout)
+
+    def test_the_host_writes_only_a_file_the_session_has_or_a_new_one(self):
+        """An unreadable file (-1), one that did not come back whole or at all, one the helper did not have: the
+        session plays as with no save, and a write would go over it."""
+        whole = image([(b"FIGHTERS_ON", b"", 0, 0, b"z" * 200, [2, 3, 4, 5])])
+        broken = bytearray(whole)
+        broken[2 * 64 + 34:2 * 64 + 36] = struct.pack(">H", 600)
+        mine = self.find(whole, "FIGHTERS_ON")[0]
+        self.assertEqual(self.own(mine, 236), 1)
+        self.assertEqual([self.own(mine, got) for got in (0, -1, 235, 237)], [0, 0, 0, 0])
+        for img, cap in ((bytes(broken), None), (whole, 36 + 199), (bytes(32768), None)):
+            mine = self.find(img, "FIGHTERS_ON", cap)[0]
+            self.assertEqual([self.own(mine, got) for got in (0, 86, 236, -1)], [0, 0, 0, 0])
+        none = self.find(image([]), "FIGHTERS_ON")[0]
+        self.assertEqual([self.own(none, got) for got in (0, 86, -1)], [1, 1, 1])     # none, or the disc's default
+        self.assertEqual([self.own(m, 0, 0) for m in (0, 236, -1)], [0, 0, 0])        # a guest never
+
+    def test_the_switchboard_asks_before_it_stages(self):
+        src = open(os.path.join(SB, "main.c")).read().split("static void helper_start(")[1].split("\n}\n")[0]
+        self.assertRegex(src, r"int mine = bupraw_find\(bupraw_internal, g_save_name, .*\n"
+                              r"\s+int got = sbc_save_get\(.*&g_save_own\);\n"
+                              r"\s+g_save_own = bupraw_own\(mine, got, g_save_own\);\n")
 
     def test_a_session_gets_the_own_save_else_the_disc_default(self):
         own = b"own save " * 10

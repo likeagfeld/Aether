@@ -14,11 +14,9 @@ def divisor(path):
 
 def test_our_clients_use_the_switchboards_divisor():
     sb = divisor("online/sb/sbc.h")
-    assert divisor("online/sbc.h") == divisor("online/front/sbc.h") == sb == 8          # main 2c536ec: every disc at 14400
+    assert divisor("online/sbc.h") == sb == 8          # main 2c536ec: every disc at 14400
 
 
 def test_every_dial_and_reattach_sets_it():
     io_init = re.search(r"static int io_init\(void\)\n\{(.*?)\n\}", (V.ROOT / "menu/app/onnet.c").read_text(encoding="utf-8"), re.S)
     assert "c.advanced.fixed_baud_divisor = SB_UART_DIVISOR;" in io_init.group(1)
-    front = (V.ROOT / "online/front/main.c").read_text(encoding="utf-8")
-    assert front.count("SATURN_IO_DEFAULTS;") == front.count("cfg.advanced.fixed_baud_divisor = SB_UART_DIVISOR;") == 3

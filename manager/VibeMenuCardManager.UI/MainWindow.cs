@@ -298,6 +298,7 @@ public sealed partial class MainWindow : Window
         _settings = UiSettings.Load();
         _autoUpdateItem.IsChecked = _settings.CheckForUpdates;
         _autoUpdateItem.Click += (_, _) => { _settings.CheckForUpdates = !_settings.CheckForUpdates; _autoUpdateItem.IsChecked = _settings.CheckForUpdates; _settings.Save(); };
+        if (checkUpdatesOnStart) Opened += (_, _) => ShowUpdateFailure();      // before the check: its banner carries the reason too
         if (checkUpdatesOnStart && _settings.CheckForUpdates) Opened += async (_, _) => await CheckForUpdates(manual: false);
         // the real app cleans the made discs' work folder: leftovers of an earlier run go at start-up
         OnlineSweep = checkUpdatesOnStart;
@@ -1817,10 +1818,25 @@ public sealed partial class MainWindow : Window
             ? $"A newer build of Aether {r.Version} is available" + (r.Prerelease || r.Build?.Prerelease == true ? " (pre-release)" : "")
             : $"Aether Card Manager {r.Version} is available (you have {running.Version})";
 
+    static string UpdateFailedPath() => Path.Combine(AppDataDir.Get(), Core.Update.AppUpdate.FailedName);
+    string? _updateFailure;
+
+    /// <summary>The last update did not install (the updater's failure file): the banner says why, once.</summary>
+    public void ShowUpdateFailure()
+    {
+        _updateFailure = Core.Update.AppUpdate.TakeFailure(UpdateFailedPath());
+        if (_updateFailure == null) return;
+        var page = new Button { Content = "Download page" };
+        var close = new Button { Content = "Close" };
+        page.Click += (_, _) => AboutWindow.OpenUrl(Core.Update.AppUpdate.ReleasesPage);
+        close.Click += (_, _) => { _updateFailure = null; UpdateBanner.IsVisible = false; };
+        ShowBanner(new TextBlock { Text = _updateFailure, TextWrapping = Avalonia.Media.TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center }, page, close);
+    }
+
     void ShowUpdateBanner(Core.Update.ReleaseInfo r)
     {
-        string notes = r.Notes.Trim();
-        if (notes.Length > 400) notes = notes[..400].TrimEnd() + "…";
+        string notes = _updateFailure ?? r.Notes.Trim();
+        if (_updateFailure == null && notes.Length > 400) notes = notes[..400].TrimEnd() + "…";
         var install = new Button { Content = "Download & install", FontWeight = FontWeight.Bold, Classes = { "primary" } };
         var page = new Button { Content = "Release notes" };
         var later = new Button { Content = "Later" };
@@ -1830,9 +1846,15 @@ public sealed partial class MainWindow : Window
         var text = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Children =
         {
             new TextBlock { Text = UpdateHeadline(r, RunningBuild), FontWeight = FontWeight.Bold },
-            new TextBlock { Text = notes, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted"), TextWrapping = Avalonia.Media.TextWrapping.Wrap, MaxHeight = 54, IsVisible = notes != "" },
+            new TextBlock { Text = notes, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted"), TextWrapping = Avalonia.Media.TextWrapping.Wrap, MaxHeight = _updateFailure == null ? 54 : double.PositiveInfinity, IsVisible = notes != "" },
         } };
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center, Children = { install, page, later } };
+        ShowBanner(text, install, page, later);
+    }
+
+    void ShowBanner(Control text, params Control[] choices)
+    {
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        buttons.Children.AddRange(choices);
         DockPanel.SetDock(buttons, Dock.Right);
         UpdateBanner.Classes.Add("pane");
         UpdateBanner.Margin = new Thickness(14, 0, 14, 8);
@@ -1844,7 +1866,7 @@ public sealed partial class MainWindow : Window
 
     /// <summary>Download & install: this platform's package, verified (size and SHA256SUMS.txt), unpacked beside the
     /// app, then an updater script swaps it in once this window has closed and starts the new version (the old one
-    /// kept as &lt;folder&gt;.old; a failed swap puts it back). macOS, a non-packaged build, or a release without this
+    /// kept as &lt;folder&gt;.old; a failed swap puts it back, starts it again and says why: ShowUpdateFailure). macOS, a non-packaged build, or a release without this
     /// platform's package: the release page opens instead.</summary>
     public async Task InstallUpdate(Core.Update.ReleaseInfo r)
     {
@@ -1867,9 +1889,12 @@ public sealed partial class MainWindow : Window
             bool win = OperatingSystem.IsWindows();
             string exe = Environment.ProcessPath ?? Path.Combine(appDir, win ? "AetherCardManager.exe" : "AetherCardManager");
             string script = Path.Combine(tmp, win ? "update.ps1" : "update.sh");
-            File.WriteAllText(script, Core.Update.AppUpdate.Script(win, Environment.ProcessId, appDir, staged, exe));
-            Process.Start(win ? new ProcessStartInfo("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script]) { UseShellExecute = false, CreateNoWindow = true }
-                              : new ProcessStartInfo("/bin/sh", [script]) { UseShellExecute = false });
+            Core.Update.AppUpdate.WriteScript(script, Core.Update.AppUpdate.Script(win, Environment.ProcessId, appDir, staged, exe,
+                                                                                   Path.Combine(tmp, "update.log"), UpdateFailedPath()), win);
+            // never started in this app's working folder: that is the app's own folder when Explorer started it, and the
+            // updater would hold the folder it renames
+            Process.Start(win ? new ProcessStartInfo("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script]) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = tmp }
+                              : new ProcessStartInfo("/bin/sh", [script]) { UseShellExecute = false, WorkingDirectory = tmp });
             Status.Text = $"Installing {r.Version}: the Card Manager restarts when this window closes.";
             Close();
         }
@@ -4022,6 +4047,8 @@ public sealed partial class MainWindow : Window
         var writes = CardEditSession.Describe(Load);
         string? refused = await CardWriteGuard.Check(this, target, "Save changes", writes, Ask);
         if (refused != null) { Status.Text = refused; return; }
+
+        if (CardEditSession.Moves(Load) || Load.PendingOnlineDiscs.Any(d => d.Replaces != null)) await CardReadsDone();
 
         // an organize moves games on the card: a fresh PC backup of the saves and settings first, or nothing moves
         if (CardEditSession.Moves(Load))

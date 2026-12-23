@@ -39,6 +39,7 @@
 #define LS_MB     0x26002800        /* rig/lsharness.py's mailbox, in Aether's stub home (no Aether in the rig) */
 #define LS_PADLOG
 #endif
+#define LS_NO_STUCK                 /* the freeze report: no vblank call yet (common/lsnet.h) */
 #include "lsnet.h"
 
 /* bss in the IP's security code (hook.ld), zeroed by hook_boot. */
@@ -150,10 +151,10 @@ void hook_arcade(void)
 typedef long (*bup4)(long, long, long, long);
 #define LS_SAVE_AT   0x06002700
 #define LS_SAVE_MAX  0x14D0
-#define LS_SAVE_ON() (S.seats && LS_SAVE->magic == LS_SAVE_MAGIC)
 #define LS_SAVE_REAL(op, a, b, c, d) ((bup4)((unsigned long *)BIOS_BUP_TBL)[op])(a, b, c, d)
 #define LS_SAVE_DATA       (G.save_data)
 #define LS_SAVE_HAS_DATA() (G.save_data != 0)
+#define LS_SAVE_GONE() (LS_SAVE->own = 0)   /* the game answers it with a fresh save: never over the host's */
 #include "lssave.h"
 #define SAVE_STAGE ((struct ls_save *)0x002FC000)
 #define SAVE_HEAD  44                       /* magic, len, own, BupDir: the part of struct ls_save kept */
@@ -164,7 +165,7 @@ long hook_bup(long a, long b, long c, long d, long op)
 {
     long r = ls_bup(a, b, c, d, op);
 
-    if (op == LS_B_READ)
+    if (op == LS_B_READ && !r)
         G.save_data = 0;
     return r;
 }
@@ -215,7 +216,8 @@ void hook_boot(void)
     if (S.seats && SAVE_STAGE->magic == LS_SAVE_MAGIC && SAVE_STAGE->len <= LS_SAVE_MAX) {
         ls_save_copy((volatile unsigned char *)LS_SAVE, (const volatile unsigned char *)SAVE_STAGE, SAVE_HEAD);
         SAVE_STAGE->magic = 0;              /* a warm reset or a launch with no save must not find it again */
-        G.save_data = (volatile unsigned char *)SAVE_STAGE + SAVE_HEAD;
+        if (LS_SAVE->len)                   /* no save: a Write must not land where the game loads */
+            G.save_data = (volatile unsigned char *)SAVE_STAGE + SAVE_HEAD;
         keep = (SAVE_HEAD + LS_SAVE_MAX + 3) & ~3UL;
     }
     zero((unsigned long *)GAME_END, (unsigned long *)0x06100000, sp);

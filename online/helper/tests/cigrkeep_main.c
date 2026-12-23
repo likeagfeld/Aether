@@ -1,7 +1,7 @@
 /* cigrkeep_main.c - igrkeep.c on the host for test_igrkeep. argv: the word at 0x0600026C, then "sealed", "broken" or
  * "zero" for the stub home. Prints "kept K", "copy C" (1: the copy equals the home), "sum S" (the copy's sum),
  * "vector V W" (igr_read_vector of 0x00200000 and of 0x06004000), and in hex the IGR diag lines: "line1" (front 1) and
- * "line2" (igr_diag_launch's UART bytes, the read cell set as xos_launch sets it), then "lite R W0 .. W15"
+ * "line2" (igr_diag_launch's UART bytes, the read cell set as launch.c sets it), then "lite R W0 .. W15"
  * (igr_lite_mark's answer and the 16 words it left at the guard's home, 0x060003C0-0x060003FF, filled 0xEEEEEEEE). */
 #include <stdio.h>
 #include <stdlib.h>

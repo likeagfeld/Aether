@@ -52,12 +52,34 @@ public class AetherFeedTests
     [Fact]
     public void Not_ready_another_compat_and_a_bad_entry_are_not_offered_and_say_why()
     {
-        var f = AetherFeed.Parse(Feed(Entry("SBA", "00000001", ready: false), Entry("SBB", "00000002", compat: 2),
+        var f = AetherFeed.Parse(Feed(Entry("SBA", "00000001", ready: false), Entry("SBB", "00000002", compat: 3),
                                       Entry("SBC", "XYZ"), Entry("SBD", "00000004", bps: "../evil.bps"), Entry("SBE", "00000005")))!;
         Assert.Equal(["SBE"], f.Offered.Select(g => g.Disc));
         Assert.Contains(f.Notes, n => n.StartsWith("SBA: not ready", StringComparison.Ordinal));
         Assert.Contains(f.Notes, n => n.StartsWith("SBB: needs another Card Manager", StringComparison.Ordinal));
         Assert.Equal(4, f.Notes.Count);
+    }
+
+    [Fact]
+    public void Discs_on_either_boot_chain_are_offered_and_a_feed_past_us_says_update_first()
+    {   // aether_compat: 1 the old boot chain's discs, 2 our own (AETHER/SB.BIN); Beta 5/6 offer only 1 and leave a 2 out
+        // with "needs another Card Manager"; min_card_manager above ours offers nothing and says to update first
+        var f = AetherFeed.Parse(Feed(Entry("SBA", "00000001", compat: 1), Entry("SBB", "00000002", compat: 2)))!;
+        Assert.Equal(["SBA", "SBB"], f.Offered.Select(g => g.Disc));
+        Assert.Equal(2, AetherFeed.FeedCompat);
+        string ahead = "{\"format\":1,\"min_card_manager\":" + (AetherFeed.FeedCompat + 1) + ",\"games\":[" + Entry("SBB", "00000002", compat: 2) + "]}";
+        var late = AetherFeed.Parse(ahead)!;
+        Assert.Empty(late.Offered);
+        Assert.Equal([AetherFeed.UpdateFirst], late.Notes);
+        string ours = "{\"format\":1,\"min_card_manager\":" + AetherFeed.FeedCompat + ",\"games\":[" + Entry("SBB", "00000002", compat: 2) + "]}";
+        Assert.Single(AetherFeed.Parse(ours)!.Offered);
+    }
+
+    [Fact]
+    public void Our_feed_compat_is_mkaethers()
+    {
+        var m = Regex.Match(File.ReadAllText(Repo.P("online/tools/mkaether.py")), @"(?m)^FEED_COMPAT = (\d+)\b");
+        Assert.Equal(AetherFeed.FeedCompat, int.Parse(m.Groups[1].Value));
     }
 
     [Fact]

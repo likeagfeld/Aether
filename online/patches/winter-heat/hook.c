@@ -36,15 +36,24 @@
 #define LS_SEATS   PLAYERS
 #define LS_PADW    2
 #define LS_RX_ATTR T2 __attribute__((noinline))
+#define LS_RUN_ATTR T2
 #define LS_PARTS
 #define LS_FREEZE
 #define LS_READ2                    /* says LS_CAP_READ2: hook_idle reads the FIFO through each field (no ls_read2 call) */
+/* The Lite path's reboot: the game runs at the 352 clock (NOTES.md), so the 320 clock first, as Aether's launcher
+   does on its return (menu/launcher/lmain.c: SYS_CHGSYSCK(0); its entry is *0x06000320). */
+#define LS_LITE_PREP() ((void (*)(long))(*(volatile unsigned long *)0x06000320))(0)
 #define LS_IGR_DIAG                 /* ls_sysres reports Aether's guard and stub to the helper first (igrdiag.h) */
 #define LS_PROBE   B(0x26061E37)    /* the main menu's cursor (rig/lagbench.py); used by PROBE=1 builds only */
+#define LS_ACTIVE                   /* the one player competing plays its own pad at once (lsnet.h) */
+#define LS_TURN    turn()
+
+#include "turn.h"
 #ifdef HARNESS
 #define LS_MB      0x26003E00       /* rig/lsharness.py's mailbox, past the hook in the IP tail */
 #define LS_PADLOG
 #endif
+#define LS_NO_STUCK                 /* the freeze report: no vblank call yet (common/lsnet.h) */
 #include "lsnet.h"
 
 struct per {                        /* SGL PerDigital */
@@ -63,18 +72,10 @@ static struct {
     unsigned short status[8];
     unsigned long idle;                                 /* SGL's idle callback before the session's */
     unsigned short bupcfg[6];                           /* this console's devices from BUP_Init, in a session */
-#ifdef HARNESS
-    unsigned long calls;                                /* slSynch calls since boot */
-#endif
 } G;
 
 #ifdef HARNESS
 const unsigned long MB_HARNESS = 0x06003E00;         /* hook.ld: the hook must end below it */
-unsigned long phase_ring[64];                        /* rig/whphase.py: the frame work's state at each step's entry */
-#define PRLOG(pr) do { ((volatile unsigned long *)(LS_MBP + 0x160))[G.calls & 31] = (pr); \
-        *(volatile unsigned long *)(LS_MBP + 0x1E4) = G.calls + 1; } while (0)
-#else
-#define PRLOG(pr)
 #endif
 
 static unsigned long ls_hash(void)
@@ -98,6 +99,9 @@ void hook_idle(void)
 }
 
 /* A pad record SGL keeps (active low) -> R L D U St A C B | R X Y Z L 0 0 0, active high; 0 if none. */
+#ifdef HARNESS
+T2                                      /* the rig's mailbox takes the IP tail's end */
+#endif
 static unsigned short digital(const volatile struct per *p)
 {
     unsigned short v;
@@ -177,32 +181,12 @@ T2 void synch_step(unsigned long caller, unsigned long sp)
 {
     int n, k;
 
-#ifdef HARNESS
-    if (caller == 0x0602786E)               /* the game's wait-a-frame wrapper: log its caller */
-        caller = L(sp + 8) | 1;
-    PRLOG(caller);
-    G.calls++;
-#else
     (void)caller;
     (void)sp;
-#endif
     if (S.seats && !S.armed && G.ready)
         arm();
     if (!S.armed)
         return;
-#ifdef HARNESS
-    for (n = *(volatile long *)(LS_MBP + 0x1F0); n > 0; n--)    /* rig/whphase.py: a late step */
-        __asm__ volatile("");
-    {
-        unsigned long h = 0, a;
-
-        for (a = 0x06062D58; a < 0x06062D98; a += 4)
-            h = (h << 5 | h >> 27) ^ L(a);
-        for (a = 0x06061DE0; a < 0x06061E00; a += 4)
-            h = (h << 5 | h >> 27) ^ L(a);
-        phase_ring[S.run & 63] = h;
-    }
-#endif
     /* SGL refreshes its record after a frame's last vblank-in: read here, it is the pad both fields of the next frame
        would sample. A C B seen only at a vblank-in since the last step go up too. */
     n = digital((const volatile struct per *)SGL_TABLE);
@@ -284,7 +268,6 @@ typedef long (*bup4)(long, long, long, long);
 #define LS_SAVE_AT   0x06002D48
 #define LS_SAVE_MAX  0x8C8
 #define LS_SAVE_ATTR T2
-#define LS_SAVE_ON() (S.seats && LS_SAVE->magic == LS_SAVE_MAGIC)
 #define LS_SAVE_REAL(op, a, b, c, d) ((bup4)((unsigned long *)BIOS_BUP_TBL)[op])(a, b, c, d)
 #include "lssave.h"
 #define SAVE_STAGE ((struct ls_save *)0x002FC000)

@@ -396,17 +396,17 @@ public static partial class OnlinePatcher
             {
                 string old = fs.Host("/" + d.Replaces);
                 aside = Path.Combine(Path.GetDirectoryName(old)!, ReplacedPrefix + Path.GetFileName(old));
-                Directory.Move(old, aside);                 // the old disc kept, hidden, until the whole save succeeds
+                MoveFolder(old, aside);                 // the old disc kept, hidden, until the whole save succeeds
                 try
                 {
                     // the new folder's name, in the hidden one: a cut after the new folder takes it drops the old disc
                     // (as the save would), never puts it back beside the new one
                     File.WriteAllText(Path.Combine(aside, ReplacedMarker), Path.GetFileName(final), new UTF8Encoding(false));
-                    Directory.Move(making, final);
+                    MoveFolder(making, final);
                 }
                 catch { PutBack(aside, old); aside = null; throw; }
             }
-            else Directory.Move(making, final);
+            else MoveFolder(making, final);
         }
         catch
         {
@@ -490,10 +490,19 @@ public static partial class OnlinePatcher
         return string.Equals(DiscProduct(dir), product, StringComparison.Ordinal);
     }
 
+    /// <summary>One folder rename, tried again for about 6 s: Windows refuses it while any file inside is open, by this
+    /// app or another. The last refusal is thrown.</summary>
+    internal static void MoveFolder(string from, string to)
+    {
+        for (int wait = 100; ; wait *= 2)
+            try { Directory.Move(from, to); return; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException && wait <= 3200 && Directory.Exists(from) && !Directory.Exists(to)) { Thread.Sleep(wait); }
+    }
+
     /// <summary>An update's old disc moved back from its ".replaced-" folder to `home`, its marker removed.</summary>
     public static void PutBack(string aside, string home)
     {
-        Directory.Move(aside, home);
+        MoveFolder(aside, home);
         try { File.Delete(Path.Combine(home, ReplacedMarker)); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }

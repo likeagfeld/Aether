@@ -1,8 +1,8 @@
-/* A session's save in RAM (notes/design.md, Online saves). The hook defines LS_SAVE_AT, LS_SAVE_MAX, LS_SAVE_ON(),
- * LS_SAVE_REAL(op, a, b, c, d) (the console's own BUP call), as needed LS_SAVE_ATTR and LS_B_* (its op numbers, the
- * BIOS table's by default), and routes the game's BUP calls to ls_bup(). */
+/* A session's save in RAM (notes/design.md, Online saves). The hook defines LS_SAVE_AT, LS_SAVE_MAX,
+ * LS_SAVE_REAL(op, a, b, c, d) (the console's own BUP call), as needed LS_SAVE_ON(), LS_SAVE_ATTR and LS_B_* (its op
+ * numbers, the BIOS table's by default), and routes the game's BUP calls to ls_bup(). */
 
-#define LS_SAVE_MAGIC 0x53415631    /* "SAV1", the switchboard's (xos_launch.c) */
+#define LS_SAVE_MAGIC 0x53415631    /* "SAV1", the switchboard's (launch.c) */
 struct ls_save {
     unsigned long magic;
     unsigned short len, own;        /* len 0: no file; own: this console is the host, whose save it is */
@@ -10,9 +10,15 @@ struct ls_save {
     unsigned char data[LS_SAVE_MAX];
 };
 #define LS_SAVE ((struct ls_save *)(LS_SAVE_AT))
+#ifndef LS_SAVE_ON      /* to the reset, past a lost call: the game holds the host's save. No session: the boot clears it */
+#define LS_SAVE_ON() (LS_SAVE->magic == LS_SAVE_MAGIC)
+#endif
 #ifndef LS_SAVE_DATA
 #define LS_SAVE_DATA       (LS_SAVE->data)  /* a hook may keep the data apart from the header ... */
 #define LS_SAVE_HAS_DATA() 1                /* ... and let it go: writes then keep only the header */
+#endif
+#ifndef LS_SAVE_GONE
+#define LS_SAVE_GONE() ((void)0)            /* what a Read of the save does once its data has gone, before it fails */
 #endif
 
 #ifndef LS_SAVE_ATTR
@@ -51,6 +57,54 @@ LS_SAVE_ATTR static void ls_save_copy(volatile unsigned char *d, const volatile 
         *d++ = *s++;
 }
 
+#if defined(LS_SAVE_RIG) && defined(LS_LEAVE_QUIET)
+LS_SAVE_ATTR static void ls_save_spin(void)
+{
+    unsigned long n;
+
+    for (n = LS_MBP[0x160] * 40000ul; n; n--)
+        __asm__ volatile("nop");
+}
+#endif
+
+/* The console's own backup RAM call. A hook with lsnet.h's LS_LEAVE_QUIET (included first) can leave from its vblank:
+   never inside this call. */
+#ifdef LS_LEAVE_QUIET
+LS_SAVE_ATTR static long ls_save_real(long op, long a, long b, long c, long d)
+{
+    long r;
+
+    LS_LEAVE_HOLD(1);
+#ifdef LS_SAVE_RIG
+    ls_save_spin();
+#endif
+    r = LS_SAVE_REAL(op, a, b, c, d);
+    LS_LEAVE_HOLD(0);
+    return r;
+}
+#else
+#define ls_save_real(op, a, b, c, d) LS_SAVE_REAL(op, a, b, c, d)
+#endif
+
+/* HARNESS builds, LS_SAVE_RIG (a BupDir, its data): rig/lsharness.py --bup-slow puts a count at the mailbox's 0x160;
+   the hook's step calls ls_save_rig(), which writes that file to this console's own backup RAM once, through
+   ls_save_real, the count's spins inside the call first. Virtua Fighter 2 only: a write at a step taken at random
+   does not come back in Fighting Vipers or Cotton Boomerang (Beetle: PC 0x06000956, no store to backup RAM). */
+#if defined(LS_SAVE_RIG) && defined(LS_LEAVE_QUIET)
+LS_SAVE_ATTR static void ls_save_rig2(long dir, long data)
+{
+    if (LS_MBP[0x160]) {
+        ls_save_real(LS_B_WRITE, 0, dir, data, 0);
+        LS_MBP[0x160] = 0;
+    }
+}
+
+LS_SAVE_ATTR static void ls_save_rig(void)
+{
+    ls_save_rig2(LS_SAVE_RIG);
+}
+#endif
+
 /* One backup RAM call (a: the device, but for SetDate). In a session every console sees one internal device holding
    only the session's save, and answers alike; a write also goes to the host's own backup RAM, and nowhere else. */
 LS_SAVE_ATTR long ls_bup(long a, long b, long c, long d, long op)
@@ -59,7 +113,7 @@ LS_SAVE_ATTR long ls_bup(long a, long b, long c, long d, long op)
     const unsigned char *dir = (const unsigned char *)b;
 
     if (!LS_SAVE_ON())
-        return LS_SAVE_REAL(op, a, b, c, d);
+        return ls_save_real(op, a, b, c, d);
     if (op == LS_B_SETDATE)
         return LS_BE32(LS_SAVE->dir + 24);
     if (a)
@@ -84,13 +138,15 @@ LS_SAVE_ATTR long ls_bup(long a, long b, long c, long d, long op)
             ls_save_copy(LS_SAVE_DATA, (const unsigned char *)c, (int)size);
         LS_SAVE->len = (unsigned short)size;
         if (LS_SAVE->own)               /* its answer is the host's alone: every console says 0 */
-            LS_SAVE_REAL(op, a, b, c, d);
+            ls_save_real(op, a, b, c, d);
     } else if (op == LS_B_READ || op == LS_B_DELETE || op == LS_B_DIR) {
         if (!ls_save_named(dir))
             return op == LS_B_DIR ? 0 : LS_BUP_NOT_FOUND;
         if (op == LS_B_READ) {
-            if (!LS_SAVE_HAS_DATA())
+            if (!LS_SAVE_HAS_DATA()) {
+                LS_SAVE_GONE();
                 return LS_BUP_NOT_FOUND;
+            }
             ls_save_copy((unsigned char *)c, LS_SAVE_DATA, LS_SAVE->len);
         }
         else if (op == LS_B_DELETE)

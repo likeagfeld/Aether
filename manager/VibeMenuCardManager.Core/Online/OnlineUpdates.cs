@@ -1,7 +1,7 @@
 // Aether Card Manager, GPL-3.0-or-later.
 // Per-game updates: a feed game whose disc on the card (by its switchboard disc name, from /aether/ONLINE.MAN: the Track 01
 // md5 of the file on the card) is not the feed's target md5 has an update. The Make window remakes it from the user's
-// retail image; the staged write replaces the old disc's folder only after the new one verifies (OnlinePatcher.WriteDisc).
+// retail image; a disc with one of the game's older match ids (OnlineRetired) is its older version; the staged write replaces the old disc's folder only after the new one verifies (OnlinePatcher.WriteDisc).
 
 namespace VibeMenuCardManager.Core.Online;
 
@@ -77,7 +77,13 @@ public static class OnlineUpdates
                 continue;
             }
             discs ??= CardDiscs(root);
-            if (!discs.TryGetValue(g.MatchId, out var d)) continue;
+            if (!discs.TryGetValue(g.MatchId, out var d))
+            {
+                // a rebuild's new match id: the newest of its older discs on the card is the one to replace
+                foreach (uint id in g.RetiredIds ?? [])
+                    if (discs.TryGetValue(id, out var older)) { o.Add(Of(g, older.Folder)); break; }
+                continue;
+            }
             cache ??= Card.OnlineManifest.Md5Cache.Load(Path.Combine(root, "aether", Card.OnlineManifest.CacheName));
             if (CachedMd5(root, cache, d.Track1) is string md5 && !string.Equals(md5, want, StringComparison.OrdinalIgnoreCase))
                 o.Add(Of(g, d.Folder));

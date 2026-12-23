@@ -43,16 +43,17 @@ static inline int cho_seed_seats(cho_u32 d)
     return (d >> 16) == 0x4C53 && (d & 0xFF) == CHO_PADW && n >= 1 && n <= CHO_SEATS ? n : 0;
 }
 
-/* The desync check's word: the game's mode and sub-mode and both players' pad words as the game holds them. */
-static inline cho_u32 cho_check(cho_u16 mode, cho_u16 sub, cho_u16 p1, cho_u16 p2)
+/* The desync check's word: the game's mode and sub-mode, each player's score (a digit a byte) and x (16.16). Shifted
+   apart, so that no two of them cancel in the wire's 6 bits when the players' values are swapped. */
+static inline cho_u32 cho_check(cho_u16 mode, cho_u16 sub, cho_u32 s1, cho_u32 s2, cho_u32 x1, cho_u32 x2)
 {
-    return (cho_u32)mode << 24 ^ (cho_u32)sub << 16 ^ (cho_u32)p1 ^ ((cho_u32)p2 << 5 | (cho_u32)p2 >> 11);
+    return (cho_u32)mode ^ (cho_u32)sub << 1 ^ s1 ^ s2 << 1 ^ x1 ^ x2 << 1;
 }
 
 /* One seat's movie pad read (seat 0: 0x0604F8C0, seat 1: 0x0604F9F4) on the game's movie words: pressed and held
    active high, b2 the movie, mine 0x060557B6 / 0x060557B8, cnt the word at 0x06016B12. Returns 1 when the movie
    stops (the game's stop call and 0x060622FC = 2 are the caller's). */
-static inline int cho_movie_seat(int seat, cho_u16 pressed, cho_u16 held, cho_u16 b2, cho_u16 mine, cho_u16 cnt,
+static inline int cho_movie_seat(int seat, cho_u32 pressed, cho_u16 held, cho_u16 b2, cho_u16 mine, cho_u16 cnt,
                                  cho_u16 *a4, cho_u16 *b4, cho_u16 *a8)
 {
     int stop = 0;

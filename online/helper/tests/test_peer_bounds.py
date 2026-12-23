@@ -125,6 +125,7 @@ class Reflection(Pair):
 
     def test_a_game_list_is_sent_to_a_peer_only_so_often(self):
         v, x = self.pair()
+        v.games_source = lambda: (1, [(0x1234, "GAME A")], False)     # without a list there is nothing to answer
         self.advance(sb.GAMES_ASK_S + 2)
         sent, send = [], v._send
 

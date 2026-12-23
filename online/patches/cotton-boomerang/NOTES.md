@@ -90,6 +90,33 @@ load at 0x0605A000. The IP tail could not take it: the IP's own code keeps a VDP
   vblank computes when a frame runs late): equal at all 8,999 runs, through stage 1, its boss, a death and a
   continue (test_hook, which also checks the pads, the lines, the hook's bytes after play and the save cases).
 
+## A+B+C+Start during a load (Beetle rig, 2026-12-22)
+
+The leave watch is in hook_step, once a game frame; loads and fade waits run none (45 to 402 fields in 3,000 runs).
+SGL's record stays live there: the vblank handler 0x0600479C calls its pad read 0x06007FF8 every field through the
+pool word 0x060048C4 (one reader, 0x06004842). In a session that word points at `hook_vbl`: the pad read, then
+lsnet's `ls_leave_field` on this console's real record; the step calls `ls_leave_step` (LS_LEAVE_QUIET 20). No SMPC
+or UART access before the leave.
+
+- Before: a 60-field press 30 fields into the 402-field load: not left.
+- After: 60 and 30 fields, 120 fields in: left 3 fields after the press began, on the guest's seat too; a press 44
+  fields after a step: 21 fields after. In play (run 600) as before: run 602. The release build on the UART core
+  with the launcher's real stub and guard: 3 fields, the stub whole.
+- 3,000 runs against the hook before, the same pads: every pad taken equal, 0 bad of 2,998, 0 stalls; 7,938 fields
+  against 7,936 (one 157-field wait is 159). Work RAM at run 908, after the stage load: one CB_LOGIC byte differs,
+  in the stage's pool word 0x06073FA4, which points at the hook's bss (192 bytes further up now); none at run 905.
+  So CB_LOGIC cannot compare two builds past a stage load.
+- The port's own timing pair (on time against 40% of fields stalled, 3,000 scripted runs): CB_LOGIC equal at every
+  run (2,999), every pad taken equal.
+- A wait on the other console runs no step either: after the 20 fields it counts as quiet and the field's watch
+  leaves there too (read from the code; the rig has no partner that goes quiet).
+- A backup RAM call is never cut short. In a session the game's table is always bup_fake, entries 1, 2 and 9 with
+  their own numbers now (with no shared save ls_bup passes each call on; with one they answer as entry 0 did), and
+  lssave.h's ls_save_real holds the field's leave off around ls_bup's BIOS calls (LS_LEAVE_HOLD): a press during
+  one leaves once it is over (host tests; no rig run here). 24 bytes. The boot's write of the 1,624-byte file: 1,856 stores to backup RAM inside one
+  rig field (internal memory; the rig has no cartridge).
+- Room: code 31,448 bytes free (31,640 before).
+
 ## Open risks
 
 - The vblank handler (0x0600479C) runs display work when the game frame is late (0x060048DC, 0x0601697C); what it

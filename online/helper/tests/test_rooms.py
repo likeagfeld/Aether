@@ -122,7 +122,7 @@ class Basics(Rooms):
         self.advance(1.0)
         self.assertEqual((b.want, c.want), (DH, 0))
 
-    def test_a_game_some_members_lack_warns_the_host_and_leaves_them_out(self):
+    def test_a_member_who_joins_without_the_game_is_flagged_and_left_out(self):
         a, b, c = self.group("A", "B", "C")
         lists(c, {DH: "DIE HARD ARCADE"})                       # C has no Bomberman
         c._info_all()
@@ -130,11 +130,11 @@ class Basics(Rooms):
             p.games_asked = 0
         self.advance(sb.GAMES_ASK_S + 2)
         a.rooms.create()
+        self.assertEqual(a.rooms.set_game(BM), (0, 0))
         self.advance(2.5)
         for l in (b, c):
             l.rooms.join(self.room_of(l, a).rid)
         self.until(lambda: len(self.room_of(a, a).members) == 3, 5, "both joined")
-        self.assertEqual(a.rooms.set_game(BM), (0, 1))          # arg: one member does not have it
         r = a.rooms.room()
         self.assertTrue(r.mflags[c.hid] & sb.M_NO_GAME)
         self.assertFalse(r.mflags[b.hid] & sb.M_NO_GAME)
@@ -279,7 +279,7 @@ class DelayMode(Rooms):
         for k in ("rid", "ver", "host", "game", "title", "seats", "members", "news", "phase", "ended"):
             self.assertEqual(getattr(old, k), getattr(new, k), k)            # nothing before it moved
         tail = a.rooms.room_tail()
-        self.assertEqual((tail[-1], len(tail)), (sb.DM_BREAKS, 2 + 2 + len(r.news[1]) + 1 + 1))
+        self.assertEqual((tail[-1], len(tail)), (sb.DM_BREAKS, 2 + 2 + len(a.rooms.news_now(short=True)[1]) + 1 + 1))
 
 class Seats(Rooms):
     def joined(self, n=3, game=BM):
@@ -408,7 +408,8 @@ class Grace(Rooms):
         self.advance(sb.RECONNECT_SAY_S + 1)
         self.assertEqual(b.rooms.news_now()[1], "A is reconnecting...")
         self.assertEqual(b._row_where(b.peers[a.hid], True, True), (sb.W_RECONNECTING, 0))
-        self.assertEqual(self.row(b, "A")[0][0], sb.W_RETURNING)             # a Saturn knows "Returning"
+        self.assertEqual(self.row(b, "A")[0][0], sb.W_RECONNECTING)          # a Saturn shows "Reconnecting"
+        self.assertEqual(self.row(b, "A", ver=5)[0][0], sb.W_RETURNING)      # Beta 5/6 have no code for it
         self.advance(sb.GONE_LEAVE_S - sb.RECONNECT_SAY_S - 10)
         self.assertTrue(a.in_lobby)
         self.assertEqual((a.rooms.mine, a.rooms.hosting()), (rid, True))
@@ -1433,7 +1434,7 @@ class StartFlow(Rooms):
         b.touch()
         self.advance(sb.IDLE_LEAVE_S + 60, dt=1.0)              # nobody presses anything for eleven minutes
         self.assertEqual((a.lobby_state(), b.lobby_state()), (sb.LB_IN, sb.LB_IN))
-        self.assertEqual(self.row(a, "B")[0][0], sb.W_IDLE)     # still shown idle
+        self.assertEqual(self.row(a, "B")[0][0], sb.W_IN_ROOM)  # still shown in the room
         self.assertEqual(sorted(self.seats(a)[:2]), ["A", "B"])
         self.assertEqual(a.rooms.start(), (0, 2))               # the host starts from the page: both play
         self.assertEqual(a.rooms.room().start["plays"], [a.hid, b.hid])
@@ -1607,7 +1608,7 @@ class Saturn(Rooms):
         h = sb.Helper(pf, links=l, clock=self.clock)
         h.client_games = {DH: "DIE HARD ARCADE", BM: "SATURN BOMBERMAN"}
         call = h.new_call()
-        hello = bytes([5]) + struct.pack(">I", 0x5F | sb.CAP_ROOMS) + struct.pack(">I", 0) + bytes([2]) + b"SO"
+        hello = bytes([sb.STATUS_SATURN_VERSION]) + struct.pack(">I", 0x5F | sb.CAP_ROOMS) + struct.pack(">I", 0) + bytes([2]) + b"SO"
         self.assertEqual(sb.Decoder().feed(h.handle(call, sb.T_HELLO, 1, hello))[0][0], sb.T_WELCOME)
         return h, call
 
@@ -1658,7 +1659,8 @@ class Saturn(Rooms):
         rows = body[14:]
         self.assertEqual((total, n), (2, 2))
         self.assertEqual(rows[:4], bytes([a_idx, 0, sb.M_HOST, sb.SEAT_NONE]))
-        self.assertEqual(rows[6:10], bytes([0, 1, 0, sb.SEAT_NONE]))      # us: idx 0, P2
+        self.assertEqual(rows[4], sb.W_IN_ROOM)
+        self.assertEqual(rows[7:12], bytes([0, 1, 0, sb.SEAT_NONE, sb.W_IN_ROOM]))      # us: idx 0, P2
         state = hb.handle(cb, sb.T_POLL, 5, b"\0\0")
         sbody = sb.Decoder().feed(state)[0][2]
         gens = sbody[-3:-1]
@@ -1705,7 +1707,9 @@ class SlowCallBack(Rooms):
         pf = os.path.join(self.dir, l.name + ".txt")
         with open(pf, "w") as f:
             f.write(l.name + "\n")
+        games = l.games_source()[1]
         h = sb.Helper(pf, links=l, shelf=sb.GameShelf(folders=[]), clock=self.clock)
+        h.client_games = dict(games)                    # the menu's MY_GAMES
         h.call = h.new_call()
         hello = bytes([5]) + struct.pack(">II", 0x5F | sb.CAP_LOADS_DISCS | sb.CAP_ROOMS, 0) + b"\x0dSATIATOR MENU"
         self.assertEqual(sb.Decoder().feed(h.handle(h.call, sb.T_HELLO, 1, hello))[0][0], sb.T_WELCOME)
@@ -2009,6 +2013,23 @@ class RoomsC(Rooms):
 
         self.assertIn((sb.T_ROOM_DO, bytes([sb.RO_START, 0, 0, 0, 0, 0])), c.sent)
 
+    def test_an_older_helpers_rows_carry_no_status_byte(self):
+        self.addCleanup(setattr, sb, "CAPS", sb.CAPS)
+        sb.CAPS &= ~sb.CAP_ROOM_STATUS                  # a helper before the status byte
+        a, b = self.group("A", "B")
+        hb, c = self.client(b)
+        b.status_client = False
+        a.rooms.create()
+        a.rooms.set_game(BM)
+        self.advance(2.5)
+        self.assertEqual(c("poll")[0], "1")
+        self.assertTrue(c("do %d 1 0" % sb.RO_JOIN).startswith("0"))
+        self.advance(1.0)
+        self.assertEqual(c("poll")[0], "1")
+        rows = c("room").split("|")
+        a_idx = b.peers[a.hid].idx
+        self.assertEqual(rows[1:], ["%d 0 %d 255 A" % (a_idx, sb.M_HOST), "0 1 0 255 B"])
+
     def test_the_saturn_reads_the_delay_mode_and_an_older_helpers_room_has_none(self):
         a, b = self.group("A", "B")
         hb, c = self.client(b)
@@ -2112,7 +2133,7 @@ class Friction(Rooms):
         self.advance(1.0)
         self.assertEqual(ls[0].rooms.room().phase, sb.PH_PLAYING)
 
-    def test_the_games_owners_are_seated_in_its_seats(self):
+    def test_a_game_a_member_lacks_is_refused_and_nobody_moves(self):
         a, b, c = self.group("A", "B", "C")
         lists(b, {BM: "SATURN BOMBERMAN"})                      # B has no Die Hard
         b._info_all()
@@ -2126,12 +2147,9 @@ class Friction(Rooms):
             self.advance(0.5)
         self.until(lambda: len(a.rooms.room().members) == 3, 5, "joined")
         self.assertEqual(self.seats(a)[:3], ["A", "B", "C"])
-        self.assertEqual(a.rooms.set_game(DH), (0, 1))
-        self.assertEqual(self.seats(a)[:3], ["A", "C", "B"])    # C has it: P2; B sits out in P3
-        self.assertEqual(a.rooms.news_now()[1], "C to P2: has the game")
-        self.until(lambda: c.rooms.news_now()[1] == "C to P2: has the game", 5, "C is told")
-        self.assertEqual(a.rooms.start(), (0, 2))
-        self.assertEqual(a.rooms.room().start["plays"], [a.hid, c.hid])
+        self.assertEqual(a.rooms.set_game(DH), (sb.E_NOT_IN_GAME, 1))
+        self.assertEqual(self.seats(a)[:3], ["A", "B", "C"])
+        self.assertEqual(a.rooms.news_now()[1], "B doesn't have DIE HARD ARCADE")
 
     def test_a_member_without_the_game_takes_a_seat_past_it(self):
         a, b, c = self.group("A", "B", "C")
@@ -2553,9 +2571,9 @@ class E2E(test_e2e.LobbyE2E):
         t, _, body = s.ask(sb.T_ROOM_Q, b"\0")
         rows, off = [], 14
         for _ in range(body[13]):
-            idx, seat, fl, req = body[off:off + 4]
-            name = body[off + 5:off + 5 + body[off + 4]].decode()
-            off += 5 + body[off + 4]
+            idx, seat, fl, req, where = body[off:off + 5]
+            name = body[off + 6:off + 6 + body[off + 5]].decode()
+            off += 6 + body[off + 5]
             rows.append((name, seat))
         return rows
 
@@ -2577,7 +2595,7 @@ class E2E(test_e2e.LobbyE2E):
             h = test_e2e.HelperProc("r%d" % i, self.dir, self.mm, self.stun, nm, self.lan + ["--games", games],
                                     udp=self.ports[i])
             self.helpers.append(h)
-            s = test_e2e.LobbySaturn(h, 0, b"SATURN ONLINE", keep=True)
+            s = test_e2e.LobbySaturn(h, 0, b"SATURN ONLINE", keep=True, ver=sb.STATUS_SATURN_VERSION)
             self.saturns.append(s)
             hs.append(h)
             ss.append(s)

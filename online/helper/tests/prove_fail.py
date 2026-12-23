@@ -3,6 +3,7 @@
 way at a time and check the tests fail each time (about 40 minutes; PROVE_ONLY="lab:,replay:" for the lab ones)."""
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -20,8 +21,25 @@ LTC = os.path.join(SB, "linktest", "lt.c")
 LAB = {n: os.path.join(SB, "linktest", n + ".c") for n in ("lab", "labsd", "labprobe", "labseat", "labwire")}
 SATRET = os.path.join(SB, "satret.c")
 IGRKEEP = os.path.join(SB, "igrkeep.c")
+BUPRAW = os.path.join(SB, "bupraw.c")
+CDREAD = os.path.join(SB, "cdread.c")
+CDWAIT = os.path.join(SB, "cdwait.h")
+SATBOOT = os.path.join(SB, "satboot.c")
+CDBOOT = os.path.join(REPO, "patches", "common", "cdboot.h")
+LSNET = os.path.join(REPO, "patches", "common", "lsnet.h")
 
 MUTATIONS = [
+    (BUPRAW, "bupraw: an unreadable file is no file", "    return own && (!mine || (mine > 0 && mine == got));", "    return own && (mine <= 0 || mine == got);"),
+    (BUPRAW, "bupraw: a file that did not come back is written", "    return own && (!mine || (mine > 0 && mine == got));", "    return own && mine >= 0;"),
+    (BUPRAW, "bupraw: a host with no file makes none", "    return own && (!mine || (mine > 0 && mine == got));", "    return own && mine > 0 && mine == got;"),
+    (BUPRAW, "bupraw: unreadable here and lost on the way are the same file", "(mine > 0 && mine == got)", "(mine == got)"),
+    (BUPRAW, "bupraw: a copy longer than the file is written", "(mine > 0 && mine == got)", "(mine > 0 && mine <= got)"),
+    (BUPRAW, "bupraw: a guest writes", "    return own && (!mine || (mine > 0 && mine == got));", "    return !mine || (mine > 0 && mine == got);"),
+    (BUPRAW, "bupraw: an unformatted device has no such save", "            return -1;\n    for (uint32_t b = 2;",
+     "            return 0;\n    for (uint32_t b = 2;"),
+    (BUPRAW, "bupraw: a broken save is no save", "return s.bad ? -1 :", "return s.bad ? 0 :"),
+    (BUPRAW, "bupraw: one too long is no save", "        if (size > (uint32_t)(max - BUPRAW_DIR))\n            return -1;",
+     "        if (size > (uint32_t)(max - BUPRAW_DIR))\n            return 0;"),
     (PY, "switch: no stop frame", "        self.relay.hold = f if self.relay.hold is None else min(self.relay.hold, f)\n", ""),
     (PY, "switch: no run in LS_IN", "                self.runs[seat] = -1 if run == 0xFFFFFFFF else run", "                pass"),
     (PY, "switch: no reset sent", "            for _ in range(3):\n                self.deliver(ls_reset())", "            pass"),
@@ -38,6 +56,138 @@ MUTATIONS = [
     (PY, "switch: no switch op on the page", "\"decide\", \"end\", \"kick\", \"lt_set\", \"switch\", \"restart\")",
      "\"decide\", \"end\", \"kick\", \"lt_set\")"),
     (PY, "leave: LEAD's leave bit ignored", "        if lead & LS_LEAD_LEAVE and not self.leaving:", "        if False:"),
+    (LSNET, "active: the parser keeps a bundle it was in when the row is made here",
+     "    S.rx_next++;\n    if (S.st < LS_RESET1)\n        S.st = LS_IDLE;\n", "    S.rx_next++;\n"),
+    (LSNET, "active: a packet carries one run's pad", "        ls_pad p = S.q[(r - i) % LS_QN][S.lseat];",
+     "        ls_pad p = S.q[r % LS_QN][S.lseat];"),
+    (LSNET, "active: nothing sent again from the wait",
+     "                ls_send_local(S.run - 1 - 3 * (again++ & 7), LS_STALL | LS_CAPS);", "                again++;"),
+    (LSNET, "active: a leave pad is played here", "(ls_pad)(S.left ? 0 : S.up_pad)", "(ls_pad)(S.up_pad)"),
+    (LSNET, "active: all four of one field are a leave", "    S.left |= ls_lv & LS_LEAVING;",
+     "    S.left |= (S.local & 0x0700) == 0x0700 ? LS_LEAVING : 0;"),
+    (LSNET, "active: the row made here has all four", "        S.local -= LS_START;\n    S.up_pad = S.local;", "        ;\n    S.up_pad = S.local;"),
+    (LSNET, "active: a run's packets say the leave of their own moment", "#define LS_SAY() (S.left ? ls_lv |= LS_LEAVE_SAY : 0)",
+     "#define LS_SAY() ls_lv"),
+    (LSNET, "active: a LOCAL with a bad check is taken",
+     "            if (b != c || S.lb[2] >= S.seats) {", "            if (S.lb[2] >= S.seats) {"),
+    (LSNET, "active: a LOCAL for a seat the room has not is taken",
+     "            if (b != c || S.lb[2] >= S.seats) {", "            if (b != c) {"),
+    (LSNET, "active: a LOCAL for the seat past the room's last is taken",
+     "S.lb[2] >= S.seats) {", "S.lb[2] > S.seats) {"),
+    (LSNET, "active: a LOCAL is checked against the most seats, not the room's",
+     "S.lb[2] >= S.seats) {", "S.lb[2] >= LS_SEATS) {"),
+    (LSNET, "active: a LOCAL for the room's last seat is refused",
+     "S.lb[2] >= S.seats) {", "S.lb[2] + 1 >= S.seats) {"),
+    (LSNET, "active: a turn change waits for a pad change",
+     "    } else if (LS_TURN_SLOT(S.run) && (unsigned char)(LS_TURN) != S.tsent) {", "    } else if (0) {"),
+    (LSNET, "active: the row is made here with a bundle already in", "    if (LS_LOCAL_NOW() && S.rx_next == S.run) {\n        unsigned long v;",
+     "    if (LS_LOCAL_NOW()) {\n        unsigned long v;"),
+    (LSNET, "active: a run is played alone after the game ended the turn",
+     "    if ((t == 1UL << S.lseat || t == LS_TURN_MENU) &&", "    if ((t == 1UL << S.lseat || t == LS_TURN_MENU || t != 99) &&"),
+    (LSNET, "active: a LOCAL of the stretch the game ended is taken again",
+     "                if (S.lcut == ~0UL || n - S.lb[1] > S.lcut) {", "                if (1 || n - S.lb[1] > S.lcut) {"),
+    (LSNET, "active: the wait does not say the turn ended", "#define LS_END_CAP (S.lcut == S.run ? LS_CAP_ENDED : 0)\nLS_FN",
+     "#define LS_END_CAP (S.lcut == S.run ? 0 : 0)\nLS_FN"),
+    (PY, "active: the stretch goes to its limit though the game ended the turn",
+     "            l[\"y\"] = max(run, self.next)\n", "            return\n"),
+    (PY, "active: a console is granted again on a report older than its turn's end",
+     " and s in self.turns and r.loc_ended.get(s, -1) < trun else None", " and s in self.turns else None"),
+    (PY, "active: the turn is read from every other slot", "                elif self.turns and kind == 2:",
+     "                elif self.turns and r % 8 == 2:"),
+    (LSNET, "active: the step rate's bit is taken for a player's", "    t = (unsigned long)(LS_TURN) & (LS_TURN_HALF - 1);",
+     "    t = (unsigned long)(LS_TURN);"),
+    (PY, "active: the step rate's bit is taken for a player's (host)", "        mask &= ~LS_TURN_HALF\n", ""),
+    (PY, "active: the step rate the hook says is not taken",
+     "                    self.said = 30.0 if v & LS_TURN_HALF else 60.0\n", "                    pass\n"),
+    (PY, "active: rate: what the hook says stands for the rate", "return min(self.measured, self.cap or 60.0) if", "return (self.cap or 60.0) if"),
+    (PY, "active: rate: what the hook says is no cap", "return min(self.measured, self.cap or 60.0) if", "return self.measured if"),
+    (PY, "live delay: active: a raise counts by the seconds before the hook's word",
+     "        up = min(up, getattr(self.feed, \"cap\", None) or up)", "        pass"),
+    (PY, "active: rate: the hook's word is taken with the switch off", "return self.said if self.use_said and", "return self.said if"),
+    (PY, "active: rate: its word converts a delay that is no time yet", " if self.rated or self.ask is not None else self.measured", ""),
+    (PY, "active: rate: its word waits for an ask though the rate is known", " if self.rated or self.ask is not None else", " if self.ask is not None else"),
+    (PY, "active: rate: a wrong word is kept", "if self.use_said and self.over < LS_SAID_OVER else None", "if self.use_said else None"),
+    (PY, "active: rate: a wrong word is taken up again", "        if self.over < LS_SAID_OVER:\n            self.over", "        if True:\n            self.over"),
+    (PY, "active: switch: off, a player still plays alone", "        if not self.L.active_player or not self.turns or",
+     "        if not self.turns or"),
+    (PY, "active: switch: a running game keeps the rate rule it began with", "        self.feed.use_said = self.L.active_player\n        r.loc", "        r.loc"),
+    (PY, "active: switch: the flag is not read", "links.active_player = a.active_player == \"on\"", "pass"),
+    (PY, "active: a menu gives a stretch", "        if port < 0 or mask != racing or port >= r.seats:",
+     "        port = 0 if mask == LS_TURN_MENU else port\n        if port < 0 or port >= r.seats:"),
+    (PY, "active: the skier's held button is let go as its turn ends", "                    pads.append(self.loc_pad)", "                    pads.append(0)"),
+    (PY, "active: a START held into a stretch ends it", " and a >= self.loc_p0\n", " and frame >= self.loc_p0\n"),
+    (PY, "active: hold: a waiting player's held button is a new press after the stretch", "            self.mute[s] = held\n", ""),
+    (PY, "active: hold: it is never let go", "                    self.mute[s] &= pads[-1]\n", ""),
+    (PY, "active: hold: any button of a pad let go frees them all", "                    self.mute[s] &= pads[-1]\n",
+     "                    self.mute[s] = self.mute[s] if self.mute[s] & ~pads[-1] == 0 else 0\n"),
+    (PY, "active: hold: a press at the first frame after the stretch is idled", " or fr != f - 1 or", " or"),
+    (PY, "active: hold: the START that ended the stretch is idled", "            if p in self.latch:\n                held", "            if False:\n                held"),
+    (PY, "active: hold: a START in as the stretch is over is lost", "(l is not None or self.mute_due) and a >=", "l is not None and a >="),
+    (PY, "active: hold: a seat does not say the pad before the next one", "            keep = min(keep, done - 1)", "            pass"),
+    (PY, "active: hold: a seat's own stretch leaves its button idle", "                self.mute.pop(l[\"src\"], None)", "                pass"),
+    (PY, "active: a stretch begins over a START still to be played",
+     "any(s != src and s in self.starts and self.starts[s][0] >= self.pnext for s in self._played())", "any(())"),
+    (PY, "active: gap: a console that reports no turn is let play alone", " and s in self.turns and r.loc_ended", " and r.loc_ended"),
+    (PY, "active: gap: an old word of a stretch is taken", " or need < self.loc_seen:", ":"),
+    (PY, "active: gap: an unplugged port is plugged in a stretch's bundle", "LS_ABSENT[self.width] if p in self.absent else pad if p == l", "pad if p == l"),
+    (LSNET, "active: gap: an unplugged port is plugged in the row made here", "S.last[i] == LS_PAD_ABSENT ? LS_PAD_ABSENT : 0;", "0;"),
+    (PY, "active: no change of step rate is made in a stretch",
+     "            self._adapt_delay(rate_only=self.relay.loc is not None)",
+     "            self._adapt_delay() if self.relay.loc is None else None"),
+    (LSNET, "active: race: a run is played alone inside the window after two competed",
+     "    if ((t == 1UL << S.lseat || t == LS_TURN_MENU) && S.run - S.lrace >= LS_RACE_RUNS)",
+     "    if (t == 1UL << S.lseat || t == LS_TURN_MENU)"),
+    (LSNET, "active: race: a run two compete at is not marked", "        S.lrace = S.run;                    /* a pad",
+     "        ;                    /* a pad"),
+    (LSNET, "active: race: the window is shorter than a delay's frames", "#define LS_RACE_RUNS 32 ", "#define LS_RACE_RUNS 4 "),
+    (PY, "active: race: a report of two leaves no window (host)",
+     "            r.loc_from = max(r.loc_from, self.raced + LS_RACE_RUNS)\n", ""),
+    (PY, "active: race: a report of two is not read as a heat (host)", "        if racing & (racing - 1):", "        if False:"),
+    (PY, "active: race: a stretch begins inside the window (host)",
+     "self.next >= max(self.loc_cool, self.loc_from) and not self.repeat:", "self.next >= self.loc_cool and not self.repeat:"),
+    (PY, "active: race: a console that refused a stretch is offered it again at once",
+     "                self.loc_from = max(self.loc_from, run + LS_RACE_RUNS)\n", ""),
+    (PY, "active: race: a pad from before a stretch is idled after it",
+     "self.loc_last[2] <= f - self.delay < self.loc_last[1]", "f - self.delay < self.loc_last[1]"),
+    (PY, "active: race: a run's first pad is taken as played alone at once",
+     "                self.maybe = (r, 0 if self.hook_left else pad)", "                self.exact.setdefault(r, 0 if self.hook_left else pad)"),
+    (PY, "active: race: a wait's end does not say the run was played",
+     " or r == self.maybe[0] and up.hist is None and\n                                           "
+     "not info & (LS_VALID | LS_STALL | LS_CAP_ENDED)):", "):"),
+    (PY, "active: race: the pad of the run the turn ended at is kept as played",
+     "                if self.maybe is not None and self.maybe[0] >= r:\n                    self.maybe = None\n", ""),
+    (PY, "active: a stretch ends at the next frame",
+     "            elif l[\"y\"] is None and self.loc_want != (l[\"src\"], l[\"port\"]):\n                l[\"y\"] = l[\"lim\"]",
+     "            elif l[\"y\"] is None and self.loc_want != (l[\"src\"], l[\"port\"]):\n                l[\"y\"] = self.next"),
+    (PY, "active: a pad from the stretch is played again", "                elif was and s == self.loc_last[0]:", "                elif False:"),
+    (PY, "active: its own runs' bundles are sent it", "                self.sent = max(self.sent, r + 1)\n", ""),
+    (PY, "active: a waiting START is lost",
+     "            self.latch.setdefault(self.ports.index(src), frame)\n",
+     ""),
+    (PY, "active: a wait in a stretch asks for delay",
+     "            if links[s][\"waits\"] is not None and links[s][\"wait_run\"] < void:", "            if False:"),
+    (PY, "active: a waiting START for a frame already passed is dropped",
+     "        if src in self.dead or frame >= self.pnext + LS_KEEP:\n            return\n",
+     "        if src in self.dead or frame < self.pnext or frame >= self.pnext + LS_KEEP:\n            return\n"),
+    (PY, "active: a START from before the stretch is played again", " and a >= self.loc_p0\n",
+     "\n"),
+    (PY, "active: a seat sends no button for a frame the host is past",
+     "pad != sync and\n                     self.late_sent.get(fr, 0) < 2), done)", "pad != sync and\n                     False), done)"),
+    (PY, "active: a limit the console is past is sent", "self.loc[2] > self.run and self.room(now) >= 6", "self.room(now) >= 6"),
+    (PY, "active: a stop inside the stretch", "            f = self.relay.loc_close()  # past", "            f = self.relay.next  # past"),
+    (PY, "active: a port changes inside the stretch", "        self.ports, self.map_from = ports, self.loc_close()",
+     "        self.ports, self.map_from = ports, self.next"),
+    (PY, "active: a ctl leave idles the pad the hook plays", "self.maybe = (r, 0 if self.hook_left else pad)",
+     "self.maybe = (r, 0 if self.leaving else pad)"),
+    (PY, "active: the stretch of a console that is gone goes on",
+     "            if l[\"src\"] in self.dead and (l[\"y\"] is None or l[\"y\"] > self.next):", "            if False:"),
+    (PY, "active: a skipped run's pad is guessed",
+     "        while run is not None and run in f.exact and len(pads) < 64:\n            pads.append(f.exact[run])",
+     "        while run is not None and run <= f.run and len(pads) < 64:\n            pads.append(f.exact.get(run, f.pad))"),
+    (PY, "active: a wait the limit ended is timed as the line's",
+     "        if self.loc is not None and self.loc[1] <= self.waiting < self.loc[2]:", "        if False:"),
+    (PY, "active: a pad from before the stretch counts", "                    if self.loc is not None and r - k >= self.loc[1]:",
+     "                    if self.loc is not None:"),
     (PY, "leave: a silent leaver is held for 8 s",
      "        return self.leave_hook and self.width != LS_TRANSPORT and now - self.last_rx >= LS_LEAVE_GONE_S\n",
      "        return False\n"),
@@ -309,7 +459,7 @@ MUTATIONS = [
     (PY, "leave: returning not told", "xf = (X_RETURNING if self.returning else 0) |", "xf = 0 |"),
     (PY, "leave: an older INFO keeps returning", "p.xflags = body[at + 10] if at + 11 <= len(body) else 0",
      "p.xflags = body[at + 10] if at + 11 <= len(body) else p.xflags"),
-    (PY, "leave: returning shown as loading", "            return W_RETURNING, 0", "            pass"),
+    (PY, "leave: returning shown as loading", "X_RETURNING:\n            return W_RETURNING, 0", "X_RETURNING:\n            pass"),
     (PY, "leave: no LOAD back to the menu", "                self.load = (LOBBY_PICK, LOAD_RETURN)", "                pass"),
     (PY, "leave: LOAD back to an older switchboard", "caps & CAP_MENU_RETURN and not self.return_sent", "not self.return_sent"),
     (PY, "leave: LOAD back sent round again", "and not self.return_sent and", "and"),
@@ -626,7 +776,7 @@ MUTATIONS = [
      "            if info & LS_CAP_PARTS and not info & LS_VALID:\n                pass"),
     (PY, "ls: a check's value taken for parts", "            if info & LS_CAP_PARTS and not info & LS_VALID:",
      "            if info & LS_CAP_PARTS:"),
-    (PY, "ls: the host never checks in parts", "            self.relay.parts = self.relay.parts or f.parts", "            pass"),
+    (PY, "ls: the host never checks in parts", "        self.relay.parts = self.relay.parts or f.parts", "            pass"),
     (PY, "ls: parts by the wrong runs", "        part = LS_PARTS[frame >> 2 & 3] if self.parts else None",
      "        part = LS_PARTS[frame & 3] if self.parts else None"),
     (PY, "ls: a CD hint counted as a desync", "            if part in LS_HINTS:\n                self.hints += 1", "            if False:\n                self.hints += 1"),
@@ -784,10 +934,111 @@ MUTATIONS = [
      "        if r.seats[seat] and r.seats[seat][0] != me:\n            return E_SEAT, 0\n", ""),
     (PY, "rooms: a granted request does not move", "            self._move(r, hid, seat)\n        self._changed(r, \"%s P%d for %s\"",
      "            pass\n        self._changed(r, \"%s P%d for %s\""),
-    (PY, "rooms: a member without the game plays",
-     "if s and self._can_play(s[0]) and self.has_game(s[0], r.game) else None", "if s and self._can_play(s[0]) else None"),
-    (PY, "rooms: no missing-game warning", "missing = [h for h in r.members if not self.has_game(h, game)] if game else []",
-     "missing = []"),
+    (PY, "where: a room member reads as in the lobby", "        return W_IN_ROOM, self.rooms.handle(r.rid)", "        return where, game"),
+    (PY, "where: off the call is never offline", "(W_RECONNECTING if away < AWAY_GRACE_S else W_OFFLINE)",
+     "W_RECONNECTING"),
+    (PY, "where: a held seat hides offline", "        if where in (W_AWAY, W_RECONNECTING):\n            return (W_REC",
+     "        if where == W_RECONNECTING:\n            return where, 0\n        if where == W_AWAY:\n            return (W_REC"),
+    (PY, "where: a room start is not loading", "            return W_LOADING, r.game\n", "            return W_IN_ROOM, r.game\n"),
+    (PY, "where: a member who left the game is loading",
+     " and \\\n                (r.rid, r.start[\"stamp\"], hid) not in self.played:", ":"),
+    (PY, "where: a member left on its menu is loading", "(r.phase != PH_PLAYING or game == r.start[\"game\"])", "True"),
+    (PY, "where: our own loading is not said", "            if self.loading:\n                return W_LOADING, self.want or game\n", ""),
+    (PY, "where: our own return is not said", "            if self.returning:\n                return W_RETURNING, 0\n            where, game",
+     "            where, game"),
+    (PY, "where: a member with no peer is in the room", "            if p is None:\n                return W_OFFLINE, 0\n",
+     "            if p is None:\n                return W_IN_ROOM, 0\n"),
+    (PY, "where: who played is never forgotten", "if k[:2] in live}", "if True}"),
+    (PY, "where: a lost helper is not offline", "        if where == W_LOST:\n            return W_OFFLINE, 0\n", ""),
+    (PY, "where: ROOM rows carry no state", "row.append(W_PLAYING if where == W_WITH_OTHER else where)",
+     "row.append(W_IN_ROOM)"),
+    (PY, "where: an older menu gets the status byte", "            if self.L.status_client:", "            if True:"),
+    (PY, "where: an older menu gets the new lobby codes", "        if lobby and ver >= STATUS_SATURN_VERSION:",
+     "        if lobby:"),
+    (PY, "where: an older menu gets the new cap", "                caps_out &= ~CAP_ROOM_STATUS\n", "                pass\n"),
+    (PY, "where: the page never says offline", "        return self._where(*(self.L.status_of(p.hid) if w[0] in (W_AWAY, W_RECONNECTING, W_LOST) else w))",
+     "        return self._where(*w)"),
+    (PY, "library: a start with a seat that lacks the game", "        if lack:\n            r.count_end = None\n",
+     "        if False:\n            r.count_end = None\n"),
+    (PY, "library: a game a member lacks is taken", "        if game and lack:\n", "        if False:\n"),
+    (PY, "library: a switch to a game a member lacks", "                             self.lacking(r, game, title or \"that game\"))\n        if lack:\n",
+     "                             self.lacking(r, game, title or \"that game\"))\n        if False:\n"),
+    (PY, "library: Restart asks more than Start does", "if game == r.game else\n                             self.lacking(",
+     "if False else\n                             self.lacking("),
+    (PY, "library: a name is cut on the Saturn", "if len(t) <= NEWS_MAX),", "if True),"),
+    (PY, "library: a disc with no list owns nothing",
+     "        return {p.game: p.title or self.title_for(p.game)} if p.game else {}\n", "        return {}\n"),
+    (PY, "library: a list not read has nothing", "p.games_have == p.games_gen or not p.game):", "p.games_have == p.games_gen):"),
+    (PY, "library: an old list stands for the disc put in", "p.games_have == p.games_gen or not p.game):", "True):"),
+    (PY, "no games: a list is waited for for ever", "self.clock()) < LIST_WAIT_S", "self.clock()) >= 0"),
+    (PY, "no games: the wait counts from before the menu is seen", "if (here[h] or h in self.listless) and self._no_list(h)}",
+     "if self._no_list(h)}"),
+    (PY, "no games: they count for a pick", "        return [h for h in r.members if not self.L.no_games(h)]\n",
+     "        return list(r.members)\n"),
+    (PY, "no games: they hold a seat the game uses", "if s and s[0] in out]\n", "if False]\n"),
+    (PY, "no games: seated in the first ROOM of a new game", "        self._sit_out(r)\n        self._changed(r, \"game", "        self._changed(r, \"game"),
+    (PY, "no games: moved while the room loads", "        if not r.game or r.playing:\n            return False\n        used, out", "        if not r.game:\n            return False\n        used, out"),
+    (PY, "no games: nobody else gets their seat, nor they one again", "return bool(self._seat_owners(r) if moved or back else ())",
+     "return bool(())"),
+    (PY, "no games: an empty list is no answer", "        return OUT_NONE if p is not None and not p.game and not p.games else 0\n", "        return 0\n"),
+    (PY, "no games: our own empty list is no answer", "            return 0 if self.local[\"game\"] or self.games_source()[1] else OUT_NONE\n",
+     "            return 0\n"),
+    (PY, "no games: a disc in the drive is none", "not p.lflags & L_PLAIN and p.games and (", "not p.lflags & L_PLAIN and p.games is not None and ("),
+    (PY, "no games: Restart asks them", "                             not self.L.no_games(s[0]) and not (count", "                             not (count"),
+    (PY, "no games: their player is not told", "            self._tell(self._why_me())\n        self.no_games_told", "            pass\n        self.no_games_told"),
+    (PY, "no games: their player reads they lack one game", "                self._tell(self._why_me())\n            elif", "                pass\n            elif"),
+    (PY, "no games: the names are cut on the Saturn", "return line, line if len(line) <= NEWS_MAX else", "return line, line if True else"),
+    (PY, "no games: the count ends before the list is here", "                if over and not due:", "                if over:"),
+    (PY, "no games: told at every tick", "        if none and none != self.no_games_told:\n", "        if none:\n"),
+    (PY, "no games: with no spare seat it is seated again", "                r.mflags[h] = r.mflags.get(h, 0) | M_DETACHED\n            else:\n                r.seats[spare]",
+     "                pass\n            else:\n                r.seats[spare]"),
+    (PY, "no games: the host is named to itself", "        others = [h for h in moved if h != self.L.hid]\n", "        others = moved\n"),
+    (PY, "no games: the page names them as lacking a game", "for h in R.counted(r) if not R.has_game(h, g)]", "for h in r.members if not R.has_game(h, g)]"),
+    (PY, "no games: the count waits for a player who is reconnecting", "used(r)] if s and self._can_play(s[0]) and self.L.list_due", "used(r)] if s and self.L.list_due"),
+    (PY, "no games: the count waits for a player past the game's seats", "due = [s[0] for s in r.seats[:self.used(r)] if", "due = [s[0] for s in r.seats if"),
+    (PY, "no games: the ended count does not say what it waits for", "                if over and due and not r.count_late:", "                if False:"),
+    (PY, "no games: the ended count says it at every tick", "                if over and due and not r.count_late:", "                if over and due:"),
+    (PY, "no games: only the first countdown says what it waits for", "START_COUNT_S, len(players), False\n", "START_COUNT_S, len(players), r.count_late\n"),
+    (PY, "no games: the count waits for a version 5 menu", "                    for h in r.members:\n                        self.L.end_wait(h)\n", "                    pass\n"),
+    (PY, "no games: the count waits for nobody's list", "        if self.list_due(hid) and not self.sends_list(hid):", "        if self.list_due(hid):"),
+    (PY, "no games: a version 5 player reads it lacks one game", "            self.L.end_wait(me)\n", ""),
+    (PY, "no games: a menu's lost list is no games", "OUT_UNREAD if self.sends_list(hid) else OUT_NONE", "OUT_NONE"),
+    (PY, "no games: an unread folder is no games", "or (p is not None and not p.lflags & L_PLAIN)\n", "\n"),
+    (PY, "no games: a lobby disc's player has a card", "why == OUT_NONE and not self.L.menu_ver", "False"),
+    (PY, "no games: left out at Start as lacking the game", "said = [self._out_line(by[why], why) if why else", "said = [self._out_line(by[why], why) if False else"),
+    (PY, "no games: two reasons run over the Saturn's line", "short if len(short) <= NEWS_MAX else \"%d players can't", "short if True else \"%d players can't"),
+    (PY, "no games: a helper with no list answers an empty one", "        if plain:\n            return                      # no list now",
+     "        if False:\n            return                      # no list now"),
+    (PY, "card: the flag is not read", "            self.links.card_unread = bool(flags & MYG_UNREAD)\n", "            pass\n"),
+    (PY, "card: stands beside the list read later", "                self.links.card_unread = False\n", "                pass\n"),
+    (PY, "card: the other helpers are not told", "| (X_NO_CARD if self.card_unread else 0)\n", "\n"),
+    (PY, "card: it is waited for", "        return (self._no_list(hid) and not self._menu_says(hid, X_NO_CARD) and\n", "        return (self._no_list(hid) and\n"),
+    (PY, "card: said as no games", "                return OUT_CARD\n", "                return OUT_NONE\n"),
+    (PY, "card: the list sent before stands", "            log.info(\"MY_GAMES: the Saturn's card did not answer\")\n            self.client_games, self.client_part = None, {}\n",
+     "            log.info(\"MY_GAMES: the Saturn's card did not answer\")\n"),
+    (PY, "card: the folder's list stands in for it", "        if self.links and self.links.card_unread:\n            return [], True\n", ""),
+    (PY, "card: forgotten at a HELLO", "self.links.card_unread = self.links.card_unread and self.links.menu_ver >= STATUS_SATURN_VERSION", "self.links.card_unread = False"),
+    (PY, "card: kept for an older menu", "self.links.card_unread = self.links.card_unread and self.links.menu_ver >= STATUS_SATURN_VERSION", "pass"),
+    (PY, "card: answered, but never seated again", "        out |= {h for h in r.sat_out if h in r.members and self.L.list_due(h)}", "        out |= set()"),
+    (PY, "card: a page of the call before counts", "            self.client_part = {}       # a page", "            pass       # a page"),
+    (PY, "card: the page says no games", "            out[\"no_games\"] = R._why_me() or NO_GAMES_HERE\n", "            out[\"no_games\"] = NO_GAMES_HERE\n"),
+    (PY, "library: Start asks a player who is reconnecting", "[s[0] for s in r.seats[:self.used(r)] if s and self._can_play(s[0]) and\n",
+     "[s[0] for s in r.seats[:self.used(r)] if s and\n"),
+    (PY, "library: a pair's list has no disc of ours", "            ours = dict(listing) if not plain else {self.game: self.title} if self.game else {}",
+     "            ours = dict(listing)"),
+    (PY, "library: a room's rows have no disc of ours", "        titles = dict(listing) if not plain else {self.game: self.title} if self.game else {}",
+     "        titles = dict(listing)"),
+    (PY, "library: a menu with no list yet is seated past the game",
+     "self.has_game(h, r.game) or self.L.list_due(h)\n", "self.has_game(h, r.game)\n"),
+    (PY, "library: a list not read is a missing game", "self._who_lacks(r, sure or lack, title)", "self._no_game([self.name_of(h, r) for h in lack], title)"),
+    (PY, "library: a list not read is flagged", " and not self.L.list_due(h) else 0", " else 0"),
+    (PY, "library: a list on its way stops the countdown", "not (count and self.L.list_due(s[0]))", "True"),
+    (PY, "library: the countdown's end asks nobody", "not (count and self.L.list_due(s[0]))", "False"),
+    (PY, "library: a disc with no list is not offered its game", "            fl = GAME_HERE if R.has_game(self.links.hid, g) else 0\n",
+     "            fl = GAME_HERE if g in dict(listing) else 0\n"),
+    (PY, "library: the page names nobody", "            lacks = err == E_NOT_IN_GAME and op in", "            lacks = False and op in"),
+    (PY, "library: an old helper is given 4-byte pads", "        if ROOM_ID_PAD.get(game) == 4 and not p.xflags & X_PADW4:\n",
+     "        if False:\n"),
     (PY, "rooms: watchers are seats the host waits for", "                       plays=plays, watchers=watchers, go=False)",
      "                       plays=plays + watchers, watchers=[], go=False)"),
     (PY, "rooms: watchers are not started", "watchers = [h for h in r.members if kind == K_LOCKSTEP",
@@ -897,6 +1148,12 @@ MUTATIONS = [
     (PY, "web: round 5: a reset Saturn is never noticed",
      "            if not self.solo and self._saturn_quiet(now):\n                log.info(", "            if 0:\n                log.info("),
     (PY, "web: round 5: any silence is a reset", "self.active and f.keepalive and now - f.last_rx", "self.active and now - f.last_rx"),
+    (PY, "web: a freeze report is a sign of life", "if not self.parser.buf and self.stuck.take(data):", "if self.stuck.take(data) and 0:"),
+    (PY, "web: a freeze report inside a packet", "if not self.parser.buf and self.stuck.take(data):", "if self.stuck.take(data):"),
+    (PY, "web: a damaged freeze report is taken", "if sum(self.buf[:-5]) & 0xFF == int(self.buf[-4:-2], 16):", "if 1:"),
+    (PY, "web: a cut freeze report eats the next", "                self.buf.clear()        # cut off", "                pass        # cut off"),
+    (PY, "web: a freeze report is never logged", "        self._stuck_said(f)\n", ""),
+    (PY, "web: the silence log never says a report came", "        if t is None or getattr(self, \"silent\", None) is None or t[0] < self.silent[0]:", "        if 1:"),
     (PY, "web: a silent Saturn is never logged", "            self._silence_watch(now)\n", "            pass\n"),
     (PY, "web: a Saturn back from a silence is never logged",
      'if getattr(self, "silent", None) is not None and quiet < LS_SILENT_LOG_S:', "if False:"),
@@ -948,7 +1205,8 @@ MUTATIONS = [
     (SBC, "sbc room: round 6: the next host is not read", "out->next = r[off + 4 + r[off + 3]];", "out->next = 0xFF;"),
     (PY, "ls: round 5: a seat's keepalive is played", "            if r < self.run:\n                self.keepalive = True\n            if r <= self.run:",
      "            if r < self.run:\n                self.keepalive = True\n            if r < self.run - 1:"),
-    (PY, "ls: live: a remap changes no port", "        self.ports, self.map_from = ports, self.next", "        self.map_from = self.next"),
+    (PY, "ls: live: a remap changes no port", "        self.ports, self.map_from = ports, self.loc_close()",
+     "        self.map_from = self.loc_close()"),
     (PY, "ls: live: a port unplugged at the start is played", "ports = [None if p in self.absent else s for p, s in enumerate(ports[:self.seats])]",
      "ports = [s for p, s in enumerate(ports[:self.seats])]"),
     (PY, "ls: live: watchers skip sync points", "            gone = [s for s in self._watching() if row[s] is None]", "            gone = []"),
@@ -974,7 +1232,7 @@ MUTATIONS = [
     (PY, "ls: delay mode: the relay never gated", "        r.breaks = LS_BREAK_RUNS if mode == DM_BREAKS else 0", "        r.breaks = 0"),
     (PY, "ls: delay mode: fixed never freezes", "        if k <= 0 and mode == DM_FIXED and now - self.t_first >= LS_FIX_MIN_S:", "        if False:"),
     (PY, "ls: delay mode: fixed freezes before it measured", "and now - self.t_first >= LS_FIX_MIN_S:", "and True:"),
-    (PY, "ls: delay mode: fixed has no limit", "                now - self.t_first >= LS_FIX_MAX_S:", "                False:"),
+    (PY, "ls: delay mode: fixed has no limit", "                now - self.t_first >= LS_FIX_MAX_S and", "                False and"),
     (PY, "ls: delay mode: a frozen delay still moves", "        if self.fixed is not None:\n            for s in consoles:",
      "        if False:\n            for s in consoles:"),
     (PY, "ls: delay mode: a frozen wait raises it later", "                self.asked[s] = links[s][\"waits\"]   #", "                pass   #"),
@@ -988,13 +1246,14 @@ MUTATIONS = [
      "        if False:\n            self.game_fixed = fixed"),
     (PY, "ls: delay mode: the start's mode, not the room's now", "                return r.dmode\n", "                return self.rcfg.get(\"dmode\", DM_ADAPTIVE)\n"),
     (PY, "ls: a packet ending in A9 not padded", "    return pkt + b\"\\x00\" if pkt[-1] == LS_RESET else pkt", "    return pkt"),
-    (PY, "ls: the parser ignores a stray A9", "6 if b in (LS_SPAN, LS_RATE) else 9 if b == LS_RESET else 0", "6 if b in (LS_SPAN, LS_RATE) else 0"),
+    (PY, "ls: the parser ignores a stray A9", "6 if b in (LS_SPAN, LS_RATE) else 9 if b == LS_RESET else \\\n",
+     "6 if b in (LS_SPAN, LS_RATE) else \\\n"),
     (PY, "ls: the window grows to the largest bundle", "        return LS_FIFO - self.win_bytes",
      "        return max(LS_FIFO, 4 + (self.seats > 8) + self.seats * self.width) - self.win_bytes"),
     (PY, "ls: only a packet over 16 bytes is cut at the window", "(len(pkt) > LS_FIFO or self.width != LS_TRANSPORT)",
      "len(pkt) > LS_FIFO"),
     (PY, "ls: a transport bundle is cut at the window", "(len(pkt) > LS_FIFO or self.width != LS_TRANSPORT)", "True"),
-    (PY, "ls: a loading hook is streamed ahead", "        if self.loading:\n", "        if False:\n"),
+    (PY, "ls: a loading hook is streamed ahead", "        if self.loading:\n            return min(LS_FIFO - self.win_bytes, LS_FIFO - self.since_step)", "        if False:\n            return min(LS_FIFO - self.win_bytes, LS_FIFO - self.since_step)"),
     (PY, "ls: a waiting hook is taken for loading", "not self.loading and not self.stalled and", "not self.loading and"),
     (PY, "ls: a hook is never seen loading", "            self.loading = True  ", "            self.loading = False  "),
     (PY, "ls: a packet never cut at the window", "            if len(pkt) > room:\n                pkt, self.tail",
@@ -1075,17 +1334,28 @@ MUTATIONS = [
     (PY, "ls: analog: no 4-byte width", "LS_WIDTHS = (1, 2, 4, LS_TRANSPORT)", "LS_WIDTHS = (1, 2, LS_TRANSPORT)"),
     (PY, "ls: analog: the width by the title alone", "return seats, kind, ROOM_ID_PAD.get(game, pad), ",
      "return seats, kind, pad, "),
-    (PY, "ls: analog: today's disc gets 4 bytes", "ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x91E8401E: 4}",
-     "ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x91E8401E: 4, 0xF1B4D0BA: 4}"),
+    (PY, "ls: analog: today's disc gets 4 bytes", "ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x91E8401E: 4, 0x2269DA27: 4, 0xFAEFA57E: 4, 0x12799C81: 4}",
+     "ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x91E8401E: 4, 0x2269DA27: 4, 0xFAEFA57E: 4, 0x12799C81: 4, 0xF1B4D0BA: 4}"),
     (PY, "ls: analog: the analog disc not listed", '0xF1B4D0BA: "BURNING RANGERS", 0x9CD26307: "BURNING RANGERS",\n',
      '0xF1B4D0BA: "BURNING RANGERS",\n'),
-    (PY, "ls: analog: v0.4's disc at 2 bytes", "ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x91E8401E: 4}",
-     "ROOM_ID_PAD = {0x9CD26307: 4, 0x91E8401E: 4}"),
+    (PY, "ls: analog: v0.4's disc at 2 bytes", "ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x91E8401E: 4, 0x2269DA27: 4, 0xFAEFA57E: 4, 0x12799C81: 4}",
+     "ROOM_ID_PAD = {0x9CD26307: 4, 0x91E8401E: 4, 0x2269DA27: 4, 0xFAEFA57E: 4, 0x12799C81: 4}"),
     (PY, "ls: analog: v0.4's disc not listed", '\n                 0xD3F6BC28: "BURNING RANGERS", 0x91E8401E',
      '\n                 0x91E8401E'),
-    (PY, "ls: analog: v0.5's disc at 2 bytes", "ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x91E8401E: 4}",
-     "ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4}"),
-    (PY, "ls: analog: v0.5's disc not listed", ', 0x91E8401E: "BURNING RANGERS"}', "}"),
+    (PY, "ls: analog: v0.5's disc at 2 bytes", "ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x91E8401E: 4, 0x2269DA27: 4, 0xFAEFA57E: 4, 0x12799C81: 4}",
+     "ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x2269DA27: 4, 0xFAEFA57E: 4, 0x12799C81: 4}"),
+    (PY, "ls: analog: v0.5's disc not listed", ', 0x91E8401E: "BURNING RANGERS",\n', ",\n"),
+    (PY, "ls: analog: the own boot chain's disc at 2 bytes",
+     "ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x91E8401E: 4, 0x2269DA27: 4, 0xFAEFA57E: 4, 0x12799C81: 4}",
+     "ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x91E8401E: 4, 0xFAEFA57E: 4, 0x12799C81: 4}"),
+    (PY, "ls: analog: v0.6's disc at 2 bytes", "ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x91E8401E: 4, 0x2269DA27: 4, 0xFAEFA57E: 4, 0x12799C81: 4}",
+     "ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x91E8401E: 4, 0x2269DA27: 4, 0x12799C81: 4}"),
+    (PY, "ls: analog: v0.6's disc not listed", '0xFAEFA57E: "BURNING RANGERS",\n', "\n"),
+    (PY, "remake gate: a released menu's room row grows", "                              r.requests.get(h, SEAT_NONE)]) + _pack_str(",
+     "                              r.requests.get(h, SEAT_NONE), 0]) + _pack_str("),
+    (PY, "remake gate: the lobby version raised", "LOBBY_SATURN_VERSION = 5    #", "LOBBY_SATURN_VERSION = 6    #"),
+    (PY, "remake gate: an old disc's id dropped", '0x3E7A892F: "BATTLE GAREGGA"', '0x3E7A892E: "BATTLE GAREGGA"'),
+    (PY, "remake gate: own boot chain: a rebuilt disc not listed", '0x68829BD4: "BATTLE GAREGGA",', ""),
     (PY, "ls: analog: a sync pad a player could send", "4: 0xFFFFFFFF, LS_TRANSPORT", "4: 0x0FFFFFFF, LS_TRANSPORT"),
     (PY, "ls: analog: absent is sync", "4: 0xFFFFFFFE, LS_TRANSPORT", "4: 0xFFFFFFFF, LS_TRANSPORT"),
     (PY, "ls: analog: the leave in the stick", "4: 0x0F000000}", "4: 0x00000F00}"),
@@ -1111,7 +1381,7 @@ MUTATIONS = [
     (PY, "room rules: countdown: a takeover keeps it", "                r.count_end = None      # the old host's countdown", "                pass      # the old host's countdown"),
     (PY, "web: countdown: no cancel on the page", "    if (host) h += `<div class=\"bar\">` + btn(\"Cancel the start\", {op: \"decide\", what: \"cancel\"}, \"no\")", "    if (false) h += `<div class=\"bar\">` + btn(\"Cancel the start\", {op: \"decide\", what: \"cancel\"}, \"no\")"),
     (PY, "web: countdown: not shown on the page", "  if (counting) {", "  if (false) {"),
-    (PY, "room rules: countdown: never ends", "                if r.count_end is not None and now >= r.count_end:", "                if False:"),
+    (PY, "room rules: countdown: never ends", "                over = r.count_end is not None and now >= r.count_end\n", "                over = False\n"),
     (PY, "room rules: countdown: the cancel ignored", "if r.count_end is not None and what == DEC_CANCEL:", "if False:"),
     (PY, "room rules: countdown: not on the Saturn", "struct.pack(\">HH\", mask, count_ms(r, self.L.clock()))", "struct.pack(\">HH\", mask, 0)"),
     (PY, "room rules: countdown: not between helpers", "        (struct.pack(\">H\", cnt) if cnt else b\"\")", "        b\"\""),
@@ -1144,26 +1414,26 @@ MUTATIONS = [
     (PY, 'ls: delay: no hysteresis on a faster console', '(LS_PACE_LAST_KEEP if s in was else LS_PACE_LAST)', 'LS_PACE_LAST'),
     (PY, 'ls: delay: faster with nobody setting the pace', 'fast = [s for s in consoles if pace and share[s]', 'fast = [s for s in consoles if share[s]'),
     (PY, "ls: delay: only a faster console's ask is a floor", 'for s in consoles if self.need_hist[s]])', 'for s in consoles if self.need_hist[s] and s not in judged])'),
-    (PY, 'ls: delay: every floor less the margin', '- margin * (s not in judged)', '- margin'),
+    (PY, 'ls: delay: every floor less the margin', 'max(x[1 if s in judged else 2] for x', 'max(x[2] for x'),
     (PY, 'ls: margin: three runs at any rate', '+ ls_margin(self.fps) + (LS_UPK - 1) * rare', '+ LS_DELAY_MARGIN + (LS_UPK - 1) * rare'),
     (PY, 'ls: margin: not scaled to the rate', 'LS_DELAY_MARGIN * min(fps, 60.0) / 60.0 - 1e-9', 'LS_DELAY_MARGIN - 1e-9'),
-    (PY, 'ls: delay: an ask is a floor for ever', ' and r.next - links[s]["wait_run"] < ls_runs(LS_FLOOR_S, rate):', ':'),
+    (PY, 'ls: delay: an ask is a floor for ever', ' and r.next - links[s]["wait_run"] < ls_runs(LS_FLOOR_S, rate) and', ' and'),
     (PY, 'live delay: time: the rate is each second\'s own (a pause lowers it)',
-     '        if ok and agree and not ls_rate_near(c, self.rate):', '        if True:'),
+     '        if ok and agree and not ls_rate_near(c, self.measured):', '        if True:'),
     (PY, 'live delay: time: a faster screen waits for two whole seconds of it',
-     ' or\n                                      min(c, seen) > self.rate and not ls_rate_near(seen, self.rate))', ')'),
+     ' or\n                                      min(c, seen) > self.measured and not ls_rate_near(seen, self.measured))', ')'),
     (PY, 'live delay: time: a second with a wait or a pause lowers the rate',
-     '        ok, self.rate_slow = c > self.rate or not self.rate_slow, False', '        ok, self.rate_slow = True, False'),
+     '        ok, self.rate_slow = c > self.measured or not self.rate_slow, False', '        ok, self.rate_slow = True, False'),
     (PY, 'live delay: time: a faster second that held waits is taken as it read',
      '            c = ls_rate_up(self.fps)        # a faster second', '            pass        # a faster second'),
-    (PY, 'live delay: time: a rate held follows every wobble', ' and not ls_rate_near(c, self.rate):', ':'),
+    (PY, 'live delay: time: a rate held follows every wobble', ' and not ls_rate_near(c, self.measured):', ':'),
     (PY, 'live delay: time: the rate is rounded up to 60, 30 or 20',
      '    return min(max(fps, LS_RATE_FPS[0]), LS_RATE_FPS[1])', '    return ls_rate_up(fps)'),
     (PY, 'live delay: time: the rate is not clamped', '    return min(max(fps, LS_RATE_FPS[0]), LS_RATE_FPS[1])', '    return fps'),
     (PY, 'live delay: time: the ask is a quantile of every loop kept',
      'sorted(list(self.loops)[-ls_runs(LS_LOOP_S, self.rate):])', 'sorted(self.loops)'),
     (PY, 'live delay: time: LEAD window as of its last trim', 'for r, h in self.held if r >= lo)', 'for r, h in self.held)'),
-    (PY, 'live delay: time: the floor window in runs', '< ls_runs(LS_FLOOR_S, rate):', '< LS_FLOOR_RUNS:'),
+    (PY, 'live delay: time: the floor window in runs', '< ls_runs(LS_FLOOR_S, rate) and', '< LS_FLOOR_RUNS and'),
     (PY, 'live delay: time: the lowering window in runs', '        lower_runs = ls_runs(LS_LOWER_S, rate)',
      '        lower_runs = LS_LOWER_RUNS'),
     (PY, 'live delay: time: the host does not recount at a change of rate', '        if rate != rate0:', '        if False:'),
@@ -1294,7 +1564,8 @@ MUTATIONS = [
      "        if now >= max(self.peers_at + LT_PEERS_MIN_S, self.peers_wake):\n            body"),
     (PY, "room rules: the host's countdown cancel leaves its own news", '        self._tell("Start cancelled")', "        pass"),
     (PY, "room rules: Aether reads a seat past the game's", "return SEAT_NONE if self.L.pings_client and", "return seat if self.L.pings_client and"),
-    (PY, "room rules: a start says nothing of who lacks the game", "        if lack:\n", "        if False:\n"),
+    (PY, "room rules: a start says nothing of who lacks the game", "        if lack:\n            line, short = self._who_lacks(",
+     "        if False:\n            line, short = self._who_lacks("),
     (PY, "room rules: a member without the game not told at the start", "                self._tell(\"You don't have %s\"",
      "                str(\"You don't have %s\""),
     (PY, "rooms: a dropped call held as long as a load", "(self.held_away() and self.slow_back)", "self.held_away()"),
@@ -1361,12 +1632,67 @@ MUTATIONS = [
      "            if L and L.returning and self.game and caps & CAP_MENU_RETURN and not self.return_sent and \\\n"
      "                    (self.sat_menu or caps & CAP_LOADS_DISCS):\n",
      "            if L and L.returning and self.game and not self.return_sent:\n"),
+    (CDWAIT, "cdwait: a WAIT answer taken as done", "        if (!(s & ST_WAIT)) return 0;", "        return 0;"),
+    (CDWAIT, "cdwait: the answer read at CMOK", "#define SETTLE        256u", "#define SETTLE        0u"),
+    (CDWAIT, "cdwait: zeros taken as an answer", "return s_cd.op == 0x51 || s_cd.op == 0x06 ? 0 : -1;", "return 0;"),
+    (CDWAIT, "cdwait: early zeros not counted", "s_cd.early_n++;", ";"),
+    (CDBOOT, "cdboot: the answer read at CMOK", "#define CDB_SETTLE 256UL", "#define CDB_SETTLE 0UL"),
+    (CDBOOT, "cdboot: zeros taken as an answer", "return y->op == 0x51 || y->op == 0x06 ? 0 : -1;", "return 0;"),
+    (CDBOOT, "cdboot: a WAIT answer taken as done", "        if (!(s & CDB_WAIT))\n            return 0;", "        return 0;"),
+    (CDBOOT, "cdboot: one try", "#define CDB_TRIES         3UL", "#define CDB_TRIES         1UL"),
+    (CDBOOT, "cdboot: a second for a sector", "#define CDB_FIELDS_SECTOR 600UL", "#define CDB_FIELDS_SECTOR 60UL"),
+    (CDBOOT, "cdboot: a failed read not told", "    CDB_REPORT(0xCD000000UL", "    if (0) CDB_REPORT(0xCD000000UL"),
+    (CDBOOT, "cdboot: the first failed try forgotten", "f = y.first.what ? &y.last : &y.first;", "f = &y.last;"),
+    (CDBOOT, "cdboot: the drive looked at after the read", "    y.pre.a = cdb_pair(0);\n    y.pre.b = cdb_pair(2);\n    for (t = 0; t < CDB_TRIES && step;) {\n        t++;", "    for (t = 0; t < CDB_TRIES && step;) {\n        t++;\n        y.pre.a = y.pre.b = 0;"),
+    (CDWAIT, "cdwait: a retry's play over the failed one's", "        if (!s_cd.first.step) {", "        if (1) {"),
+    (CDWAIT, "cdwait: the sector wait not told", "if (f > s_cd.slow) s_cd.slow = f;", ""),
+    (CDWAIT, "cdwait: the first failed try forgotten", "s_cd.first.step ? &s_cd.last : &s_cd.first;", "&s_cd.last;"),
+    (CDREAD, "cdread: the drive not looked at first", "    stage_start();\n    return start();", "    int r = start();\n    stage_start();\n    return r;"),
+    (SATBOOT, "satboot: no record left", "    said();\n", ""),
+    (CDWAIT, "cdwait: one try", "#define READ_TRIES    3u", "#define READ_TRIES    1u"),
+    (CDWAIT, "cdwait: a second for the first sector", "#define FIELDS_SECTOR 600u", "#define FIELDS_SECTOR 60u"),
+    (CDREAD, "cdread: no retry", "for (uint32_t t = 0; t < READ_TRIES && r; t++)", "for (uint32_t t = 0; t < 1u && r; t++)"),
+    (SATBOOT, "satboot: one try", "for (uint32_t t = 0; t < READ_TRIES && r; t++)", "for (uint32_t t = 0; t < 1u && r; t++)"),
+    (SATBOOT, "satboot: three seconds to authenticate", "#define FIELDS_AUTH 1800u", "#define FIELDS_AUTH 180u"),
     (SATRET, "satret: the wrong cell", "#define IGR_EXECDMP REG32(0x0600026Cu)", "#define IGR_EXECDMP REG32(0x06000270u)"),
     (PY, "live delay: Per player plays host-bundled", "        per = c.get(\"dmode\") == DM_EDGE\n",
      "        per = False\n"),
     (PY, "live delay: a seat's helper refuses a Per player start",
      "        edge = len(body) > 11 and bool(body[11] & 0x80)\n",
      "        edge = len(body) > 11 and bool(body[11] & 0x80) and self.L.sync == \"edge\"\n"),
+    (PY, "edge checks: the host's own are not compared", "            self._own_checks()\n            self._edge_tick(self.L.clock())\n",
+     "            self._edge_tick(self.L.clock())\n"),
+    (PY, "edge checks: a seat's are not sent", "+ body + self._checks_tail(p, now), p)", "+ body, p)"),
+    (PY, "edge checks: a seat's are not taken", "        self._on_checks(p, body[4], tail or b\"\")\n", ""),
+    (PY, "edge checks: sent once, never again", "now - self.check_sent[1] < EDGE_CHECKS_S:", "True:"),
+    (PY, "edge checks: only the newest goes", "        k, vals = h[0][0] >> 2, bytearray()\n",
+     "        h = h[-1:]\n        k, vals = h[0][0] >> 2, bytearray()\n"),
+    (PY, "edge checks: never acknowledged", "        self.check_due.add(src)\n", ""),
+    (PY, "edge checks: compared one check off", "                r.put_hash(src, 4 * i, tail[6 + i - k])\n",
+     "                r.put_hash(src, 4 * i + 4, tail[6 + i - k])\n"),
+    (PY, "edge checks: a run with none sent reads as a check", "if tail[6 + i - k] != 0xFF and", "if True and"),
+    (PY, "edge checks: trimmed by the relay's own frame", "            self.relay.at = e.next_rel\n", ""),
+    (PY, "edge checks: a check any way ahead is kept", "4 * i < r.frame_now() + LS_KEEP and", "True and"),
+    (PY, "edge checks: a dropped seat's own pads are a split", "(x is None or 4 * i < x)", "True"),
+    (PY, "edge checks: the parts flag is not taken", "        self.relay.parts = self.relay.parts or f.parts     # every",
+     "        self.relay.parts = False     # every"),
+    (PY, "edge checks: a feed keeps every check", "                    del self.hashes[:-LS_CHECKS_KEEP]\n", ""),
+    (PY, "edge checks: sent to an old host for ever", "        if self.check_ack is None and len(h) >= LS_CHECKS_KEEP:",
+     "        if False:"),
+    (PY, "edge checks: 0 desyncs with nothing compared", "self.desync if self.checked_n else \"unknown\"", "self.desync"),
+    (PY, "edge checks: the page's 0 with nothing compared", "if ls.relay and ls.relay.checked_n else None", "if ls.relay else None"),
+    (PY, "edge checks: a console with none is not named", "                out[s] = \"no checks from %s\" if sent is None else",
+     "                out[s] = \"\" if sent is None else"),
+    (PY, "edge checks: checks that stopped are not named", "            if last is None or last < now - LS_KEEP:",
+     "            if last is None:"),
+    (PY, "edge checks: not compared is said every report", "        self.check_told = set(no)\n", ""),
+    (PY, "edge checks: a repeated check counts again", "        if src not in row:\n            others", "        if True:\n            others"),
+    (PY, "edge checks: an old helper is let into Per player", "self.L.peers[h].ver < PER_PLAYER_VERSION]", "False]"),
+    (PY, "edge checks: a watcher's old helper is let in", "for h in players + watchers if h in", "for h in players if h in"),
+    (PY, "edge checks: the refusal in every mode", "        if kind == K_LOCKSTEP and r.dmode == DM_EDGE:\n            old",
+     "        if kind == K_LOCKSTEP:\n            old"),
+    (PY, "edge checks: a dropped seat waits for ever", "                elif self.active and self.edge.cut_off(now):", "                elif False:"),
+    (PY, "edge checks: a seat back in time leaves", "self.cut_t is not None and now - self.cut_t >= LS_LOST_S and", "self.cut_t is not None and"),
     (PY, "live delay: Per player on the old estimator", "            v2 = EDGE_V2 if self.edge_v2 else None\n",
      "            v2 = None\n"),
     (PY, "live delay: the old sample window", "window=v2[\"edge_window\"] if v2 else EDGE_WINDOW_S",
@@ -1410,16 +1736,46 @@ MUTATIONS = [
     (PY, "rooms: hang-up: left on the way back to the menu", "call.get(\"returning\") or L.loading or L.returning)", "L.loading or L.returning)"),
     (PY, "live delay: a room mode leaves the live method on", "            ls.live = None              # the room's mode",
      "            pass              # the room's mode"),
+    (PY, "needs: a new sequence on every read", "if self.need is None or self.need[0] != need or self.need[1] != seq:", "if True:"),
+    (PY, "needs: other news does not bring a new appearance", "self.need[0] != need or self.need[1] != seq:", "self.need[0] != need:"),
+    (PY, "needs: the line stays after the second player", "if sum(1 for h in self.counted(r) if not r.detached(h)) >= MIN_PLAYERS:", "if False:"),
+    (PY, "needs: watchers count", "for h in self.counted(r) if not r.detached(h)) >= MIN_PLAYERS", "for h in self.counted(r)) >= MIN_PLAYERS"),
+    (PY, "needs: shown with no game picked", "if r is None or not r.game or r.playing", "if r is None or r.playing"),
+    (PY, "needs: shown during the countdown", " or r.count_end or self.L.no_games", " or self.L.no_games"),
+    (PY, "needs: shown while playing", "or r.playing or r.phase != PH_IDLE or", "or"),
+    (PY, "needs: shown to a player with no games", " or self.L.no_games(self.L.hid):\n            return None\n        if sum", ":\n            return None\n        if sum"),
+    (PY, "needs: a long title is not shortened", "text if len(text) <= NEWS_MAX else \"Needs %d players\" % MIN_PLAYERS", "text"),
+    (PY, "needs: the line expires with the news", "        need = self._needs()\n        if need is None:", "        need = self._needs() if self.news[0] == 0 else None\n        if need is None:"),
 ]
 
 LAB_ENV = {LW: "LABWIRE_UNDER_TEST", NLC: "NLC_UNDER_TEST", LTC: "LTC_UNDER_TEST"}
 LAB_ENV.update({v: "LABC_UNDER_TEST" for v in LAB.values()})
 LAB_ENV[SATRET] = "SATRET_UNDER_TEST"
 LAB_ENV[IGRKEEP] = "IGRKEEP_UNDER_TEST"
+LAB_ENV[BUPRAW] = "BUPRAW_UNDER_TEST"
+LAB_ENV[CDREAD] = "CDREAD_UNDER_TEST"
+LAB_ENV[CDWAIT] = "CDWAIT_UNDER_TEST"
+LAB_ENV[CDBOOT] = "CDBOOT_UNDER_TEST"
+LAB_ENV[SATBOOT] = "SATBOOT_UNDER_TEST"
+
+
+NOT_BUILT = re.compile(rb"CalledProcessError: Command '\['[^']*/cc',")
+PROVE_TIMEOUT_S = int(os.environ.get("PROVE_TIMEOUT_S", "300"))
+LAB_ENV[LSNET] = "LSNET_UNDER_TEST"
+
+
+FAST_FIRST = ("Hook", "Wire", "Feed", "Relay", "Want")         # test_active's classes with no session: a second in all
+
+
+def active_mods():
+    """test_active's classes, the quick ones first: -f stops at the first failure."""
+    names = re.findall(r"^class (\w+)\(", open(os.path.join(HERE, "test_active.py")).read(), re.M)
+    return ["test_active." + n for n in FAST_FIRST + tuple(n for n in names if n not in FAST_FIRST + ("Session",))
+            if n != "Console"]
 
 
 def main():
-    caught = 0
+    caught, timeouts = 0, []
     tmp = tempfile.mkdtemp()
     shutil.copytree(os.path.join(os.path.dirname(PY), "themes"), os.path.join(tmp, "themes"))    # the helper reads them
     try:
@@ -1438,8 +1794,12 @@ def main():
             env[dict({PY: "SBHELPER_UNDER_TEST", C: "SBFRAME_UNDER_TEST", SBC: "SBC_UNDER_TEST"}, **LAB_ENV)[path]] = dst
             mods = {PY: ["test_sbhelper", "test_lobby", "test_games", "test_links", "test_e2e", "test_lockstep", "test_rooms"],
                     C: ["test_sbhelper"], SBC: ["test_lobby.MenuClientC"]}.get(path, ["test_lab"])
-            if what.startswith("switch:"):
+            if what.startswith("active:"):
+                mods = ["test_agent_notes"] if "flag" in what else active_mods()
+            elif what.startswith("switch:"):
                 mods = ["test_switch"]
+            elif what.startswith("edge checks:"):
+                mods = ["test_edge_checks"]
             elif what.startswith("live delay:"):
                 mods = ["test_delay_live"]
             elif what.startswith("ls:"):
@@ -1450,12 +1810,20 @@ def main():
                 mods = ["test_web"]
             elif what.startswith("one-nat:"):
                 mods = ["test_lobby"]
+            elif what.startswith("needs:"):
+                mods = ["test_lobby_people.NeedsPlayers"]
             elif what.startswith("rooms:"):
                 mods = ["test_rooms"]
+            elif what.startswith("where:"):
+                mods = ["test_room_rules.Status", "test_room_rules.OlderMenus", "test_lobby_people"]
+            elif what.startswith(("library:", "no games:", "card:")):
+                mods = ["test_lite", "test_lobby_people", "test_room_rules.TwoBurningRangers", "test_web.Shows"]
             elif what.startswith("roster:"):
                 mods = ["test_roster"]
             elif what.startswith("sbc room"):
                 mods = ["test_rooms.RoomsC"]
+            elif what.startswith("remake gate:"):
+                mods = ["test_remake_gate"]
             elif what.startswith("save size:"):
                 mods = ["test_mkonline"]
             elif what.startswith("room rules") or what.startswith("sbc rules"):
@@ -1474,8 +1842,16 @@ def main():
                 mods = ["test_links.FirstContactGuard"]
             elif what.startswith("igrkeep:"):
                 mods = ["test_igrkeep"]
+            elif what.startswith("bupraw:"):
+                mods = ["test_bupraw", "test_save_trust"]
             elif what.startswith("satret:"):
                 mods = ["test_satret"]
+            elif what.startswith("cdread:"):
+                mods = ["test_cdread"]
+            elif what.startswith("cdboot:"):
+                mods = ["test_cdboot"]
+            elif what.startswith("cdwait:") or what.startswith("satboot:"):
+                mods = ["test_cdread", "test_satboot"]
             elif what.startswith("lite:"):
                 mods = ["test_lite"]
             elif what.startswith("leave:"):
@@ -1500,15 +1876,23 @@ def main():
                 mods = ["test_lobby"]
             elif what.startswith("lobby return"):
                 mods = ["test_games", "test_e2e.Play.test_a_game_over_takes_both_misters_back_to_the_lobby_disc"]
-            r = subprocess.run([sys.executable, "-m", "unittest", "-f"] + mods, cwd=HERE, env=env,
-                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=300)
+            try:
+                r = subprocess.run([sys.executable, "-m", "unittest", "-f"] + mods, cwd=HERE, env=env,
+                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=PROVE_TIMEOUT_S)
+            except subprocess.TimeoutExpired:       # neither caught nor missed: a test that hangs proves nothing
+                timeouts.append(what)
+                print("TIMEOUT %s" % what, flush=True)
+                continue
+            if r.returncode and NOT_BUILT.search(r.stdout):     # the tests' own C did not compile: they never ran
+                print("NOBUILD %s" % what, flush=True)
+                continue
             ok = r.returncode != 0
             caught += ok
-            print("%s  %s" % ("caught" if ok else "MISSED", what))
+            print("%s  %s" % ("caught" if ok else "MISSED", what), flush=True)
     finally:
         shutil.rmtree(tmp)
     total = sum(1 for m in MUTATIONS if not only or any(o in m[1] for o in only.split(",")))
-    print("%d of %d mutations caught" % (caught, total))
+    print("%d of %d mutations caught, %d timed out (%d s each)" % (caught, total, len(timeouts), PROVE_TIMEOUT_S))
     return 0 if caught == total else 1
 
 

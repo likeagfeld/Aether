@@ -46,7 +46,8 @@ public sealed record OnlineGame(uint MatchId, string Title, IReadOnlyList<string
                                 string? Name = null, bool ComingSoon = false,
                                 string? Hardware = null, string? TargetMd5 = null, IReadOnlyList<AetherFeedTrack>? Tracks = null, string? PatchSha256 = null,
                                 string? Disc = null, string? Version = null, string? Changes = null, string? DisplayName = null,
-                                bool? Lite = null, string? Played = null);   /* the feed's played date */   /* the feed's lite (OnlineLite) */   /* the feed's display_name */   /* the feed's disc name, version and changes */   /* R11's feed: proven | untested, the patched Track 01's md5, every retail track's md5 */
+                                bool? Lite = null, string? Played = null,
+                                IReadOnlyList<uint>? RetiredIds = null /* its older discs' match ids, newest first (OnlineRetired) */);   /* the feed's played date */   /* the feed's lite (OnlineLite) */   /* the feed's display_name */   /* the feed's disc name, version and changes */   /* R11's feed: proven | untested, the patched Track 01's md5, every retail track's md5 */
 
 public sealed partial class OnlineGames
 {

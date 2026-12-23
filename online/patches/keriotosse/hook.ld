@@ -1,5 +1,5 @@
-/* .text/.data/.bss at 0x060F6000-0x060FB790 (hook_boot copies it from /KERI/0's tail); .text2 (hook_boot) in
-   KERIIP.BIN's tail 0x06003388-0x06004000. See NOTES.md. */
+/* .text/.data/.bss at 0x060F6000-0x060FB790 (hook_boot reads .text+.data from HOOK.BIN); .text2 (hook_boot, cdboot.h,
+   then ker_hookfile, HOOK.BIN's LBA, size and CRC, last) in KERIIP.BIN's tail 0x06003388-0x06004000. See NOTES.md. */
 ENTRY(_hook_boot)
 SECTIONS
 {
@@ -12,7 +12,7 @@ SECTIONS
     .bss : { *(.bss*) *(COMMON) }
     . = ALIGN(4);
     _hook_end = .;
-    .text2 0x06003400 : { _text2 = .; *(.text2*) _text2_end = .; }
+    .text2 0x06003400 : { _text2 = .; *(.text2) . = ALIGN(4); *(.text2.zdesc) _text2_end = .; }
     /DISCARD/ : { *(.comment) *(.eh_frame*) }
 }
 _hook_max = 0x060FB790;         /* K10a's glue end (its stub zeroed from here) */

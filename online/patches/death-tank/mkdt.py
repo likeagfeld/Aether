@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build Death Tank Zwei (DUKE/BONUS.BIN on Duke Nukem 3D (USA)) as its own online disc, with the lockstep hook.
 
-  mkdt.py SRC.cue OUTDIR [--hook build/hook.bin] [--name SBTANK] [--lib DIR] [--plain] [--no-hook]
+  mkdt.py SRC.cue OUTDIR [--hook build/hook.bin] [--name SBTANK] [--plain] [--no-hook]
 
 A new, small Track 01 (ISO9660) holds only Death Tank: root `0` = LOADER.BIN (the IP's first read and its jsr
 literal 0xE28 now 0x00280000), FLD_KNL.BIN, TANKIP.BIN (Duke's IP, 0x2000 bytes, first read 0x06004000, the hook in
@@ -14,33 +14,26 @@ one-console probes); --no-hook: TANKIP.BIN enters the game directly. Never write
 """
 
 import argparse
-import hashlib
 import struct
 import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent.parent / "tools"))
-sys.path.insert(0, str(HERE.parent / "bomberman"))
-sys.path.insert(0, str(HERE.parent / "guardian-heroes"))
 sys.path.insert(0, str(HERE.parent / "common"))
-from mkdisc import SECTOR, USER, Track, find, link_or_copy, parse_cue, records  # noqa: E402
-from mkcue import mode1_sector  # noqa: E402
-from mkbomb import symbols  # noqa: E402
-from mkgh import LIB, LIB_MD5, dir_record, iso_key, path_table  # noqa: E402
+import front  # noqa: E402
 import onlinesave  # noqa: E402
+from disclayout import (IP_FIRST_READ, LOADER_ADDR, SECTOR, USER, Disc, boot_info, both, dir_record,  # noqa: E402
+                        finish, iso_key, md5, pack_dir, patch_lits, path_tables, print_lits, put32, symbols, u32,
+                        write_at)
 
 IP_BASE = 0x06002000
 IP_SIZE = 0x2000
 MAILBOX = 0x06003FF8
 HOOK_BASE = 0x06002E40
 GAME_BASE = 0x06004000
-LOADER_ADDR = 0x00280000
-IP_FIRST_READ = 0xF0
 IP_JUMP_LIT = 0xE28               # the IP's code ends `jmp` through this literal (the first read's address)
 IP_SIZE_FIELD = 0xE0
-POSTGAP = 150
-GAME_DIR, INFO_DIR = "TANK", "TANKINFO"
+GAME_DIR, INFO_DIR, IP_FILE = "TANK", "TANKINFO", "TANKIP.BIN"
 GAME_ID = 0x0044540A
 TITLE = "DEATH TANK ZWEI"
 FILES_MD5 = {"BONUS.BIN": "bc10816032c43dc65f393bfa45c6ceac", "BONUS.DAT": "8f3948a1a539fdbd2c5274d1cf8bbd5b",
@@ -63,37 +56,42 @@ WAIT = 0x06025DD0                 # the frame wait: its first 12 bytes become mo
 WAIT_STOCK = bytes.fromhex("2fe6d10961122118" "8d0a6ef3")
 
 
-class Image:
-    """A fresh Mode 1 track, filled sector by sector."""
+def lay_out(disc, tip, game, blobs):
+    """A disc of its own from sector 18 on, none of the retail files kept: the path tables, a one-sector root (LOADER.BIN
+    finds XBAND/ only in the root's first sector), the folders, then the files; the game's alone in the root with no
+    blobs (--plain)."""
+    t1, date = disc.t1, disc.date
+    t1.data, disc.end = t1.data[:18 * SECTOR], 18
+    lpt, mpt, root = disc.append(b""), disc.append(b""), disc.append(b"")
 
-    def __init__(self):
-        self.secs = {}
-        self.next = 0
-
-    def alloc(self, nbytes):
-        lba = self.next
-        self.next += max(1, -(-nbytes // USER))
-        return lba
-
-    def put(self, lba, data):
-        data = data + bytes(-len(data) % USER)
-        for k in range(max(1, len(data) // USER)):
-            self.secs[lba + k] = data[k * USER:(k + 1) * USER] if data else bytes(USER)
-
-    def bytes(self, total):
-        return b"".join(mode1_sector(n, self.secs.get(n, bytes(USER))) for n in range(total))
-
-
-def pack_dir(self_lba, size, parent_lba, parent_size, recs_raw, date):
-    out = bytearray()
-    for r in [dir_record("\x00", self_lba, size, True, date), dir_record("\x01", parent_lba, parent_size, True, date)] + \
-            recs_raw:
-        if len(out) % USER + len(r) > USER:
-            out += bytes(-len(out) % USER)
-        out += r
-    if len(out) > size:
-        raise SystemExit("directory needs %d bytes, has %d" % (len(out), size))
-    return bytes(out) + bytes(size - len(out))
+    def files(named):
+        return {n: dir_record(n, disc.append(d), len(d), False, date) for n, d in named}
+    if blobs:
+        folders = {n: disc.append(b"") for n in (GAME_DIR, INFO_DIR, "XBAND")}
+        xbmap, info = boot_info(blobs, GAME_DIR, INFO_DIR, IP_FILE, GAME_ID, TITLE)
+        ours = files([("0", blobs["LOADER.BIN"]), (IP_FILE, tip), ("XBMAP.BIN", xbmap)])
+        # own_tree drops these four: one empty sector for all keeps the game's files where they were with a 1-sector `0`
+        spare = disc.append(b"")
+        drop = {n: dir_record(n, spare, 1, False, date) for n in ("FLD_KNL.BIN", "XBLIBNET.BIN", "DRAMDB.BIN", "XBAND.DAT")}
+        ours["FLD_KNL.BIN"] = drop["FLD_KNL.BIN"]
+        holds = {INFO_DIR: dict(files([("GAMEINFO.BIN", info)]), **{"XBLIBNET.BIN": drop["XBLIBNET.BIN"]}),
+                 "XBAND": dict({"DRAMDB.BIN": drop["DRAMDB.BIN"]}, **files([("XBAND.BIN", blobs["XBAND.BIN"])]),
+                               **{"XBAND.DAT": drop["XBAND.DAT"]}),
+                 GAME_DIR: files([(n, game[n]) for n in GAME_FILES])}
+        for n, lba in folders.items():
+            ours[n] = dir_record(n, lba, USER, True, date)
+            write_at(t1, lba, pack_dir(lba, USER, root, USER, list(holds[n].values()), date))
+        raws = [ours["0"]] + [ours[n] for n in sorted((n for n in ours if n != "0"), key=iso_key)]
+    else:
+        raws = list(files([(n, game[n]) for n in GAME_FILES]).values())
+    write_at(t1, root, pack_dir(root, USER, root, USER, raws, date))
+    disc.root = root, USER
+    disc.close()
+    pvd = bytearray(t1.user(16))
+    pvd[132:156] = both(USER) + struct.pack("<II", lpt, 0) + struct.pack(">II", mpt, 0)
+    pvd[156:190] = dir_record("\x00", root, USER, True, date)
+    t1.write_user(16, bytes(pvd))
+    path_tables(t1)
 
 
 def main():
@@ -102,173 +100,67 @@ def main():
     ap.add_argument("outdir")
     ap.add_argument("--hook", default=str(HERE / "build" / "hook.bin"))
     ap.add_argument("--name", default="SBTANK")
-    ap.add_argument("--lib", default=str(LIB), help="directory of the boot files (LOADER.BIN, FLD_KNL.BIN, ...)")
-    ap.add_argument("--plain", action="store_true", help="the game boots from the system IP, no online-disc layout")
+    front.args(ap)
+    ap.add_argument("--plain", action="store_true", help="the game boots from the system IP, no XBAND layout")
     ap.add_argument("--no-hook", action="store_true", help="the IP enters the game directly (no hook)")
     a = ap.parse_args()
 
-    src_cue = Path(a.cue).resolve()
-    files = parse_cue(src_cue)
-    t1 = Track(src_cue.parent / files[0])
-    pvd = bytearray(t1.user(16))
-    root = struct.unpack("<I", pvd[158:162])[0], struct.unpack("<I", pvd[166:170])[0]
-    date = bytes(t1.user(root[0])[18:25])
-    duke = find(t1, *root, "DUKE")
+    disc = Disc(a.cue)
     game = {}
     for n in GAME_FILES:
-        r = find(t1, duke[2], duke[3], n)
-        game[n] = bytearray(t1.extent(r[2], r[3]))
-        if hashlib.md5(game[n]).hexdigest() != FILES_MD5[n]:
+        game[n] = disc.file(n, "DUKE")[1]
+        if md5(game[n]) != FILES_MD5[n]:
             raise SystemExit("DUKE/%s is not the Duke Nukem 3D (USA) V1.018 one this patch was written for" % n)
-    dukeip = t1.extent(*find(t1, *root, "DUKEIP.BIN")[2:4])
-    if hashlib.md5(dukeip).hexdigest() != DUKEIP_MD5:
+    dukeip = disc.file("DUKEIP.BIN")[1]
+    if md5(dukeip) != DUKEIP_MD5:
         raise SystemExit("DUKEIP.BIN is not the one this patch was written for")
-    if mode1_sector(16, t1.user(16)) != bytes(t1.data[16 * SECTOR:17 * SECTOR]):
-        raise SystemExit("EDC/ECC rebuild does not reproduce the original sector; refusing")
+    disc.check_ecc(16)
 
-    tip = bytearray(dukeip) + bytes(IP_SIZE - len(dukeip))
-    if struct.unpack(">I", tip[IP_FIRST_READ:IP_FIRST_READ + 4])[0] != 0x0600A300 or \
-            struct.unpack(">I", tip[IP_JUMP_LIT:IP_JUMP_LIT + 4])[0] != 0x0600A300:
+    tip = dukeip + bytes(IP_SIZE - len(dukeip))
+    if u32(tip, IP_FIRST_READ) != 0x0600A300 or u32(tip, IP_JUMP_LIT) != 0x0600A300:
         raise SystemExit("DUKEIP.BIN's first read / jmp literal are not the ones this patch was written for")
-    tip[IP_FIRST_READ:IP_FIRST_READ + 4] = struct.pack(">I", GAME_BASE)
-    tip[IP_JUMP_LIT:IP_JUMP_LIT + 4] = struct.pack(">I", GAME_BASE)
-    tip[IP_SIZE_FIELD:IP_SIZE_FIELD + 4] = struct.pack(">I", IP_SIZE)
-    onlinesave.rename(game["BONUS.BIN"], SAVE_NAME_AT - GAME_BASE, RETAIL_SAVE, SAVE_NAME)
+    put32(tip, IP_FIRST_READ, GAME_BASE)
+    put32(tip, IP_JUMP_LIT, GAME_BASE)
+    put32(tip, IP_SIZE_FIELD, IP_SIZE)
+    bonus = game["BONUS.BIN"]
+    onlinesave.rename(bonus, SAVE_NAME_AT - GAME_BASE, RETAIL_SAVE, SAVE_NAME)
     hook = sym = None
     if not a.no_hook:
-        hook = Path(a.hook).read_bytes()
-        sym = symbols(Path(a.hook).with_suffix(".sym"))
+        hook, sym = Path(a.hook).read_bytes(), symbols(Path(a.hook).with_suffix(".sym"))
         if sym["_hook_boot"] < HOOK_BASE or sym["_hook_end"] > MAILBOX or sym["_bss_end"] > IP_BASE + 0xC00:
             raise SystemExit("hook does not sit in the IP tail (%08X-%08X)" % (HOOK_BASE, sym["_hook_end"]))
         tip[HOOK_BASE - IP_BASE:HOOK_BASE - IP_BASE + len(hook)] = hook
-        tip[IP_JUMP_LIT:IP_JUMP_LIT + 4] = struct.pack(">I", sym["_hook_boot"])
-        bonus = game["BONUS.BIN"]
-        for addr, stock, name in LITS:
-            off = addr - GAME_BASE
-            if struct.unpack(">I", bonus[off:off + 4])[0] != stock:
-                raise SystemExit("BONUS.BIN literal %08X does not hold %08X" % (addr, stock))
-            bonus[off:off + 4] = struct.pack(">I", sym[name])
+        put32(tip, IP_JUMP_LIT, sym["_hook_boot"])
+        patch_lits(bonus, GAME_BASE, LITS, sym, "BONUS.BIN literal %08X does not hold %08X")
         off = WAIT - GAME_BASE
         if bytes(bonus[off:off + 12]) != WAIT_STOCK:
             raise SystemExit("the frame wait at %08X is not the stock one" % WAIT)
         bonus[off:off + 12] = bytes.fromhex("d001402b00090009") + struct.pack(">I", sym["_hook_wait"])
-    sysip = bytearray(b"".join(t1.user(n) for n in range(16)))
+    sysip = disc.ip(16 * USER)
     if a.plain:
         sysip[:IP_SIZE] = tip
     else:
-        for off in (IP_FIRST_READ, IP_JUMP_LIT):
-            sysip[off:off + 4] = struct.pack(">I", LOADER_ADDR)
+        put32(sysip, IP_FIRST_READ, LOADER_ADDR)
+        put32(sysip, IP_JUMP_LIT, LOADER_ADDR)
+    disc.write_ip(sysip)
 
-    lib = Path(a.lib)
-    blobs = {}
-    if not a.plain:
-        for f in ("LOADER.BIN", "FLD_KNL.BIN", "XBLIBUS.BIN", "XBAND.BIN", "DRAMDB.BIN", "XBAND.DAT", "GAMEINFO.BIN",
-                  "XBMAP.BIN"):
-            blobs[f] = (lib / f).read_bytes()
-            if f in LIB_MD5 and hashlib.md5(blobs[f]).hexdigest() != LIB_MD5[f]:
-                raise SystemExit("%s is not the boot file %s this was tested with" % (lib / f, f))
-        xbmap = bytearray(68)
-        xbmap[0:4] = blobs["XBMAP.BIN"][0:4]
-        for k, s in enumerate((GAME_DIR, INFO_DIR, "GAMEINFO.BIN")):
-            xbmap[4 + 16 * k:4 + 16 * k + len(s)] = s.encode()
-        info = bytearray(blobs["GAMEINFO.BIN"])
-        info[0:4] = struct.pack(">I", GAME_ID)
-        info[8:72] = TITLE.encode().ljust(64, b"\x00")
-        info[0x48:0xC8] = bytes(0x80)
-        for off, s in ((0xC8, "TANKIP.BIN"), (0xD8, "XBLIBNET.BIN"), (0xE8, "XBLIBNET.BIN")):
-            info[off:off + 16] = s.encode().ljust(16, b"\x00")
-
-    img = Image()
-    img.next = 18
-    lpt, mpt = img.alloc(USER), img.alloc(USER)
-    root_lba = img.alloc(USER)                      # LOADER.BIN finds XBAND/ only in the root's first sector
-    where = {}
-
-    def place(name, data):
-        lba = img.alloc(len(data))
-        img.put(lba, bytes(data))
-        where[name] = (lba, len(data))
-
+    blobs = None if a.plain else front.blobs(a)
+    lay_out(disc, tip, game, blobs)
+    cue = disc.write(a.outdir, a.name)
     if a.plain:
-        for n in GAME_FILES:
-            place(n, game[n])
-        root_recs = [dir_record(n, where[n][0], where[n][1], False, date) for n in GAME_FILES]
-        dirs = []
+        check = Disc(cue)
+        assert check.file(check.first())[1] == bonus, "verify failed (BONUS.BIN first)"
     else:
-        tank_lba, info_lba, xb_lba = img.alloc(USER), img.alloc(USER), img.alloc(USER)
-        files_root = [("0", blobs["LOADER.BIN"]), ("FLD_KNL.BIN", blobs["FLD_KNL.BIN"]), ("TANKIP.BIN", bytes(tip)),
-                      ("XBMAP.BIN", bytes(xbmap))]
-        files_info = [("GAMEINFO.BIN", bytes(info)), ("XBLIBNET.BIN", blobs["XBLIBUS.BIN"])]
-        files_xb = [("DRAMDB.BIN", blobs["DRAMDB.BIN"]), ("XBAND.BIN", blobs["XBAND.BIN"]),
-                    ("XBAND.DAT", blobs["XBAND.DAT"])]
-        for n, d in files_root + files_info + files_xb:
-            place(n, d)
-        for n in GAME_FILES:
-            place(n, game[n])
-        raw = {n: dir_record(n, where[n][0], where[n][1], False, date) for n, _ in files_root}
-        raw[GAME_DIR] = dir_record(GAME_DIR, tank_lba, USER, True, date)
-        raw[INFO_DIR] = dir_record(INFO_DIR, info_lba, USER, True, date)
-        raw["XBAND"] = dir_record("XBAND", xb_lba, USER, True, date)
-        root_recs = [raw["0"]] + [raw[n] for n in sorted((n for n in raw if n != "0"), key=iso_key)]
-
-        def sub(lba, names):
-            img.put(lba, pack_dir(lba, USER, root_lba, USER,
-                                  [dir_record(n, where[n][0], where[n][1], False, date) for n in names], date))
-
-        sub(tank_lba, GAME_FILES)
-        sub(info_lba, [n for n, _ in files_info])
-        sub(xb_lba, [n for n, _ in files_xb])
-        dirs = sorted([(GAME_DIR, tank_lba), (INFO_DIR, info_lba), ("XBAND", xb_lba)])
-    img.put(root_lba, pack_dir(root_lba, USER, root_lba, USER, root_recs, date))
-    entries = [("\x00", root_lba, 1)] + [(n, lba, 1) for n, lba in dirs]
-    ptl, ptm = path_table(entries, False), path_table(entries, True)
-    img.put(lpt, ptl)
-    img.put(mpt, ptm)
-
-    end = img.next
-    old_track = len(t1.data) // SECTOR
-    space = struct.unpack("<I", pvd[80:84])[0] - old_track + end + POSTGAP
-    pvd[80:88] = struct.pack("<I", space) + struct.pack(">I", space)
-    pvd[132:140] = struct.pack("<I", len(ptl)) + struct.pack(">I", len(ptl))
-    pvd[140:148] = struct.pack("<I", lpt) + bytes(4)
-    pvd[148:156] = struct.pack(">I", mpt) + bytes(4)
-    pvd[156:190] = dir_record("\x00", root_lba, USER, True, date)
-    for n in range(16):
-        img.put(n, bytes(sysip[n * USER:(n + 1) * USER]))
-    img.put(16, bytes(pvd))
-    img.put(17, t1.user(17))
-    data = img.bytes(end + POSTGAP)
-
-    out = Path(a.outdir)
-    out.mkdir(parents=True, exist_ok=True)
-    t1_name = "%s (Track 01).bin" % a.name
-    (out / t1_name).write_bytes(data)
-    for f in files[1:]:
-        if not (out / f).exists():
-            link_or_copy(src_cue.parent / f, out / f)
-    (out / ("%s.cue" % a.name)).write_text(src_cue.read_text().replace('"%s"' % files[0], '"%s"' % t1_name, 1))
-
-    check = Track(out / t1_name)
-    p = check.user(16)
-    croot = struct.unpack("<I", p[158:162])[0], struct.unpack("<I", p[166:170])[0]
-    first = next(r for r in records(check, *croot) if r[1] not in (".", ".."))
-    if a.plain:
-        assert check.extent(*first[2:4]) == bytes(game["BONUS.BIN"]), "verify failed (BONUS.BIN first)"
-    else:
-        assert first[1] == "0" and check.extent(*first[2:4]) == blobs["LOADER.BIN"], "verify failed (LOADER first)"
-        tk = find(check, *croot, GAME_DIR)
-        assert next(r for r in records(check, tk[2], tk[3]) if r[1] not in (".", ".."))[1] == "BONUS.BIN"
-        assert check.extent(*find(check, *croot, "TANKIP.BIN")[2:4]) == bytes(tip), "verify failed (TANKIP.BIN)"
+        finish(a, cue, blobs, IP_FILE, tip, GAME_DIR, "BONUS.BIN")
     if hook:
         print("TANKIP.BIN   hook %d bytes at %08X (to %08X), mailbox %08X, jmp %08X -> %08X" % (
             len(hook), HOOK_BASE, sym["_hook_end"], MAILBOX, GAME_BASE, sym["_hook_boot"]))
-        for addr, stock, name in LITS:
-            print("BONUS.BIN    literal %08X: %08X -> %08X (%s)" % (addr, stock, sym[name], name[1:]))
+        print_lits("BONUS.BIN", LITS, sym)
         print("BONUS.BIN    frame wait %08X -> %08X" % (WAIT, sym["_hook_wait"]))
     print("save         %s (retail %s)" % (SAVE_NAME.decode(), RETAIL_SAVE.decode()))
-    print("layout       %s, %d sectors" % ("plain" if a.plain else "online", end + POSTGAP))
-    print("wrote        %s" % (out / ("%s.cue" % a.name)))
-    print("track01      md5 %s" % hashlib.md5(data).hexdigest())
+    print("layout       %s, %d sectors" % ("plain" if a.plain else "online", disc.sectors()))
+    print("wrote        %s" % cue)
+    print("track01      md5 %s" % md5(disc.t1.data))
 
 
 if __name__ == "__main__":

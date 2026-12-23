@@ -1,0 +1,136 @@
+/* hook.c on the host, for test_host.py: the game's words are variables here and the UART is two byte queues. A field is
+ * the vblank pad read (hook_getper) and, once the tick it counts is due, the input task's step (hook_step), at most one
+ * every EVERY fields (a movie's decoder starves that task). stdin, one command per line:
+ *   movie 0|1      hook_movie's flag
+ *   every N        the input task runs at most every N fields
+ *   pad HEX        this console's buttons from now on (the game's high byte)
+ *   down HEX       bytes from the helper, read at the next field
+ *   late HEX       bytes that come only while the hook waits (at its next carrier read)
+ *   lsr HEX        every UART register reads this from now on
+ *   f N            N fields, each printing "F field run ticks bytes-sent[ RESET]" */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define LS_HOST
+#define __asm__(...) struct host_unused
+static unsigned char down[4096], sent[4096], late[64];
+static int nlate, dh, dt, nsent, gone = -1, resets, reads;
+
+static unsigned char ls_rd(int r)
+{
+    if (++reads > 1000000) {
+        printf("HUNG\n");
+        exit(3);
+    }
+    if (gone >= 0)
+        return (unsigned char)gone;
+    if (r == 24 && nlate) {
+        memcpy(down + dh, late, nlate);
+        dh += nlate;
+        nlate = 0;
+    }
+    return r == 20 ? 0x60 | (dh != dt) : r == 24 ? 0x80 : dh != dt ? down[dt++] : 0;
+}
+
+static void ls_wr(unsigned char v)
+{
+    sent[nsent++] = v;
+}
+
+static void ls_sysres(void)
+{
+    resets++;
+}
+
+static unsigned long ls_mask_irq(void)
+{
+    return 0;
+}
+
+static void ls_unmask_irq(unsigned long sr)
+{
+    (void)sr;
+}
+
+#include "hook.c"
+
+unsigned long g_ticks, g_last, g_vbin, g_rng[56], g_lits[8];
+unsigned short g_logical[12], g_edges, g_clk[2];
+unsigned char g_tasks[18 * 88], g_stm;
+volatile unsigned long bomb_seed;
+const unsigned long bup_fake[11];
+void (*const bomb_lib_unused)(void) = 0;
+unsigned long hook_start[1], image_end[1], hook_end[1];
+static unsigned char buttons;
+static per_rec raw[12];
+static unsigned char rawports[4];
+
+int g_getper(per_rec **r, unsigned char **p)
+{
+    raw[0].size = 2;
+    raw[0].data = (unsigned short)~(buttons << 8);
+    *r = raw;
+    *p = rawports;
+    return 0;
+}
+
+void g_step(void) {}
+int g_busy(void) { return 0; }
+void g_none(void) {}
+void g_sleep(int n) { (void)n; }
+void hook_title_stub(void) {}
+void bomb_lib_local(void) {}
+void movie_body(long file, long mask, volatile unsigned short *skip) { (void)file, (void)mask, (void)skip; }
+
+int main(void)
+{
+    static char line[8192], arg[8192];
+    int field = 0, every = 1, since = 100, n, i;
+    unsigned int b;
+    per_rec *r;
+    unsigned char *p;
+    unsigned long sp = INPUT_SP, two = 2;
+
+    memcpy(g_tasks, &two, sizeof two);
+    memcpy(g_tasks + 20, &sp, sizeof sp);
+    started = 1;
+    if (!ls_take_seed(0x4C530201))
+        return 2;
+    ls_arm();
+    while (fgets(line, sizeof line, stdin)) {
+        arg[0] = 0;
+        sscanf(line, "%*s %8191s", arg);
+        n = atoi(arg);
+        if (!strncmp(line, "movie", 5))
+            G.movie = (unsigned char)n;
+        else if (!strncmp(line, "every", 5))
+            every = n;
+        else if (!strncmp(line, "pad", 3))
+            buttons = (unsigned char)strtoul(arg, 0, 16);
+        else if (!strncmp(line, "lsr", 3))
+            gone = (int)strtoul(arg, 0, 16);
+        else if (!strncmp(line, "down", 4))
+            for (i = 0; sscanf(arg + i, "%2x", &b) == 1; i += 2)
+                down[dh++] = (unsigned char)b;
+        else if (!strncmp(line, "late", 4))
+            for (i = 0; sscanf(arg + i, "%2x", &b) == 1; i += 2)
+                late[nlate++] = (unsigned char)b;
+        else
+            while (n--) {
+                nsent = resets = 0;
+                hook_getper(&r, &p);
+                g_ticks++;                      /* as the vblank pad read does after it */
+                if (g_ticks != g_last && ++since >= every && S.seats) {
+                    since = 0;
+                    g_last = g_ticks;
+                    hook_step();
+                }
+                printf("F %d %lu %lu ", field++, S.run, g_ticks);
+                for (i = 0; i < nsent; i++)
+                    printf("%02X", sent[i]);
+                printf(nsent ? "%s\n" : "-%s\n", resets ? " RESET" : "");
+            }
+    }
+    return 0;
+}

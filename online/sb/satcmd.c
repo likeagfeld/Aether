@@ -97,6 +97,16 @@ int satc_api(void)
     return 1;
 }
 
+uint32_t satc_fields(void)
+{
+    static uint32_t n;
+    static int vb_was;
+    int vb = (TVSTAT & 8u) != 0;
+    if (vb && !vb_was) n++;
+    vb_was = vb;
+    return n;
+}
+
 void satc_vblank(void)
 {
     uint32_t i;

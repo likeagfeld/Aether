@@ -63,7 +63,9 @@ public static partial class Program
 
     /// <param name="list">tests: the games list (null: R11's live feed, else the kept copy).</param>
     /// <param name="handler">tests: the feed's HTTP (null: the network).</param>
-    internal static int MakeOnlineVerb(string[] args, TextWriter o, TextWriter err, OnlineGames? list, HttpMessageHandler? handler)
+    /// <param name="covers">tests: where the covers come from (null: the bundled pack).</param>
+    internal static int MakeOnlineVerb(string[] args, TextWriter o, TextWriter err, OnlineGames? list, HttpMessageHandler? handler,
+                                       LiteCovers? covers = null)
     {
         if (MakeOnlineArgs.Parse(args) is not { } a) { err.Write(MakeOnlineUsage); return 2; }
         using var http = handler != null ? new HttpClient(handler, disposeHandler: false) : new HttpClient();
@@ -142,10 +144,13 @@ public static partial class Program
             try
             {
                 using var pack = Core.Art.CoverPack.OpenDefault();
-                var made = OnlinePatcher.MakeToFolderAsync(http, f, a.Out, a.SingleBin, PatchSources.Feed(data),
-                                                           covers: new LiteCovers(Core.Formats.BuiltInDb.Load(), pack)).GetAwaiter().GetResult();
+                var from = covers ?? new LiteCovers(Core.Formats.BuiltInDb.Load(), pack);
+                var made = OnlinePatcher.MakeToFolderAsync(http, f, a.Out, a.SingleBin, PatchSources.Feed(data), covers: from).GetAwaiter().GetResult();
+                // what is said of the disc is read from the disc, never from the games list
+                var back = OnlinePatcher.ReadBack(made, from.For(f.Game));
                 o.WriteLine($"Made {OnlineNames.For(f.Game)}: {made.Cue}");
-                if (f.Game.TargetMd5 is string md5) o.WriteLine($"  Track 01 md5 {md5} (the feed's target)");
+                o.WriteLine(back.Cover ? $"  Track 01 read back: md5 {back.Written}. It holds the game's cover; without it the md5 is {back.AsListed}, the games list's."
+                                       : $"  Track 01 read back: md5 {back.Written}{(f.Game.TargetMd5 != null ? ", the games list's" : "")}.");
             }
             catch (Exception e) when (e is OnlinePatchException or IOException or UnauthorizedAccessException)
             {

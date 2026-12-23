@@ -172,20 +172,20 @@ Press A on **Aether Online** at the top of the game list. **Connect** goes onlin
 | Game | Players | Lite | Played on real Saturns |
 |---|---|---|---|
 | Saturn Bomberman | 2 to 10 (1 on each Saturn) | ✓ | ✓ |
-| Winter Heat | 2 to 4 |  | ✓ |
-| Die Hard Arcade | 2 |  |  |
-| Guardian Heroes | 2 to 6 (1 on each Saturn) |  | ✓ |
-| Keriotosse | 2 to 4 |  | ✓ |
+| Winter Heat | 2 to 4 | ✓ | ✓ |
+| Die Hard Arcade | 2 | ✓ |  |
+| Guardian Heroes | 2 to 6 (1 on each Saturn) | ✓ | ✓ |
+| Keriotosse | 2 to 4 | ✓ | ✓ |
 | Fire Pro Wrestling S | 2 to 6 (1 on each Saturn) |  | ✓ |
-| WarCraft II | 2 |  |  |
-| Three Dirty Dwarves | 2 to 3 |  |  |
+| WarCraft II | 2 | ✓ |  |
+| Three Dirty Dwarves | 2 to 3 | ✓ |  |
 | Radiant Silvergun | 2 |  | ✓ |
-| Death Tank Zwei | 2 to 7 (1 on each Saturn) |  | ✓ |
-| Fighters Megamix | 2 |  | ✓ |
+| Death Tank Zwei | 2 to 7 (1 on each Saturn) | ✓ | ✓ |
+| Fighters Megamix | 2 | ✓ | ✓ |
 | Blast Chamber | 2 to 4 | ✓ |  |
 | Burning Rangers | 2 | ✓ |  |
 
-**Played on real Saturns** means we've played a clean game of it on two real Saturns. It isn't a promise that every mode works. **Lite** games also play without a Satiator (see [below](#playing-without-a-satiator-aether-online-lite)). Everyone in a room needs the same online disc, watchers too. Guardian Heroes needs the US Redump dump (TOSEC only has the European release).
+**Played on real Saturns** means we've played a clean game of it on two real Saturns. It isn't a promise that every mode works. **Lite** games also play without a Satiator (see [below](#playing-without-a-satiator-aether-online-lite)). Lite is new for every game but Saturn Bomberman, Blast Chamber and Burning Rangers: it works in our emulator tests, but hasn't been tried on a real Saturn yet. Everyone in a room needs the same online disc, watchers too. Guardian Heroes needs the US Redump dump (TOSEC only has the European release).
 
 Aether Online is by FARKUS & Rudger, on eaudunord's edge model, NetLink tunnel and matchmaking server. Burning Rangers' two-player mode builds on Bo Bayles' restored co-op patch and smooth camera. More in [CREDITS.md](CREDITS.md).
 
@@ -227,6 +227,7 @@ These are the words the online screens use; press R on one in the menu to see it
 | Adaptive delay | Rises when a link slows, and falls slowly when it is steady. |
 | Fixed delay | Measured in the first minute of a game, then kept. |
 | Delay at breaks | Changes only when play pauses, such as between rounds. |
+| Per player delay | Each player's own, from their own link. A player whose link is silent for 3 seconds is an idle pad for the rest of that game. |
 | Host's save | The game uses the host's save. Yours isn't touched. |
 | Other version | Your online version doesn't match the host's. |
 | End for all | The host's A+B+C+Start ends the game for everyone. |

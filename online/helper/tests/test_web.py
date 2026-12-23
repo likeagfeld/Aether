@@ -69,12 +69,26 @@ class Shows(Page):
         self.advance(1.0)
         st = self.get(wa)
         self.assertEqual({p["name"]: p["status"] for p in st["players"]},
-                         {"A": "In lobby", "B": "Off", "C": "Idle", "D": "Loading"})
+                         {"A": "In lobby", "B": "Reconnecting", "C": "Idle", "D": "Loading"})
         self.assertEqual((st["where"], st["news"]), ("In the lobby", None))
         self.assertEqual((st["me"]["name"], st["lobby"]), ("A", sb.LB_IN))
         self.assertEqual(st["room"], None)
         a.last_touch = self.clock() - sb.IDLE_S - 1
         self.assertEqual(self.get(wa)["me"]["status"], "Idle")
+
+    def test_a_game_a_member_lacks_is_refused_on_the_page_by_name(self):
+        (a, b), (wa, wb) = self.pages("A", "B")
+        test_rooms.lists(b, {test_rooms.BM: "SATURN BOMBERMAN"})
+        b._info_all()
+        for p in a.peers.values():
+            p.games_asked = 0
+        self.advance(sb.GAMES_ASK_S + 2)
+        self.do(wa, op="create")
+        self.advance(2.5)
+        b.rooms.join(self.room_of(b, a).rid)
+        self.until(lambda: len(a.rooms.room().members) == 2, 5, "joined")
+        self.assertEqual(self.do(wa, op="game", game="%08x" % test_rooms.DH),
+                         (409, {"ok": False, "error": "B doesn't have DIE HARD ARCADE."}))
 
     def test_rooms_seats_watchers_invites_and_requests_are_shown(self):
         (a, b, c), (wa, wb, wc) = self.pages("A", "B", "C")
@@ -162,6 +176,36 @@ class Round3(Page):
         self.until(lambda: self.get(wb)["news"] == "A cancelled the start", 5, "B is told")
         self.advance(sb.NEWS_S + 1)
         self.assertIsNone(self.get(wb)["news"])
+
+    def test_a_started_member_reads_loading_until_it_plays(self):
+        """Between its game disc's HELLO and the session, a member of the start is still loading, never in the room."""
+        (a, b), (wa, wb) = self.pages("A", "B")
+        for l in (a, b):
+            l.ls = sb.Lockstep(l)
+            l.ls.deliver = lambda data: True
+        self.do(wa, op="create")
+        self.do(wa, op="game", game="%08x" % BM)
+        self.advance(2.5)
+        self.do(wb, op="join", room=self.get(wb)["rooms"][0]["id"])
+        self.until(lambda: len(a.rooms.room().members) == 2, 5, "B joined")
+        self.do(wa, op="start")
+        for l in (a, b):
+            l.set_local(game=BM, where=sb.W_SWITCHBOARD, title="SATURN BOMBERMAN")
+        self.advance(1.0)
+        for w in (wa, wb):
+            self.assertEqual([s.get("status") for s in self.get(w)["room"]["seats"][:2]],
+                             ["Loading SATURN BOMBERMAN"] * 2)
+        for l in (a, b):
+            self.assertTrue(l.ls.go(BM), l.name)
+        self.advance(1.0)
+        for w in (wa, wb):
+            self.assertTrue(all(s["status"].startswith("Playing") for s in self.get(w)["room"]["seats"][:2]))
+        b.ls.end("our player left the game")                    # B leaves; A plays on
+        b.set_local(where=sb.W_SWITCHBOARD, partner=sb.NO_HID)
+        self.advance(1.0)
+        self.assertEqual(a.rooms.room().phase, sb.PH_PLAYING)
+        self.assertEqual([self.get(w)["room"]["seats"][1]["status"] for w in (wa, wb)],
+                         ["Left - idle pad", "In the room"])
 
     def test_the_host_removes_a_player_and_only_the_host(self):
         (a, b, c), (wa, wb, wc) = self.pages("A", "B", "C")
@@ -338,6 +382,76 @@ class Round5(Page):
         self.assertIsNotNone(a.ls.sid)
         self.assertIsNotNone(b.ls.sid)
         self.assertEqual(len(a.ls.relay.dead), 0)
+
+    REPORT = b"IGR4 00000013 06034964 00000001 06034962 EA00FF01 "
+
+    def report(self, run=0x13):
+        head = self.REPORT[:5] + b"%08X" % run + self.REPORT[13:]
+        return head + b"%02X\r\n" % (sum(head[:-1]) & 0xFF)
+
+    def hung(self, line, chunk=16):
+        """A's Saturn hangs after run 19 and sends line every 10 s from 15 s on, `chunk` bytes a read; B's waits."""
+        (a, b), _ = self.playing(("A", "B"))
+        self.runs((a, b), 0, 20)
+        t0, due = self.clock.t, 15.0
+        with self.assertLogs("sbhelper", "INFO") as logs:
+            while self.clock.t - t0 < sb.LS_SILENT_LOG_S + 2 * sb.LS_SILENT_EVERY_S + 1:
+                b.ls.from_saturn(sb.ls_up(20, 0, sb.LS_STALL))
+                for i in range(0, len(line) if self.clock.t - t0 >= due else 0, chunk):
+                    a.ls.from_saturn(line[i:i + chunk])
+                due += 10.0 if self.clock.t - t0 >= due else 0
+                self.advance(0.5, dt=0.25)
+        return a, b, [r.getMessage() for r in logs.records if "our Saturn (seat" in r.getMessage()]
+
+    def reported(self, chunk):
+        a, _, logs = self.hung(self.report(), chunk)
+        said = [m for m in logs if "reports its main loop stuck" in m]
+        self.assertIn("run 19, PC 06034964, SR 00000001, PR 06034962, word EA00FF01", said[0])
+        self.assertFalse([m for m in logs if "is back after" in m], logs)
+        still = [m for m in logs if "still silent" in m]
+        self.assertEqual(len(still), 2, logs)
+        self.assertIn("last packet: a step; a freeze report for run 19", still[-1])
+        self.assertIsNotNone(a.ls.sid)
+
+    def test_a_freeze_report_is_logged_and_does_not_end_the_silence(self):
+        self.reported(16)
+
+    def test_a_freeze_report_a_byte_a_read_does_not_end_the_silence(self):
+        self.reported(1)
+
+    def none_said(self, line):
+        logs = self.hung(line)[2]
+        self.assertFalse([m for m in logs if "stuck" in m or "is back after" in m], logs)
+        self.assertIn("no freeze report", [m for m in logs if "still silent" in m][-1])
+
+    def test_no_freeze_report_is_said_as_none(self):
+        self.none_said(b"")
+
+    def test_a_damaged_freeze_report_is_said_as_none(self):
+        self.none_said(self.report()[:-4] + b"00\r\n")
+
+    def test_a_report_cut_off_where_the_console_went_on_costs_no_packet(self):
+        (a, b), _ = self.playing(("A", "B"))
+        self.runs((a, b), 0, 20)
+        for cut in range(1, 54):
+            f = a.ls.feed
+            f.stuck.buf.clear()
+            got, bad = f.packets, f.parser.bad
+            a.ls.from_saturn(self.report()[:cut])
+            a.ls.from_saturn(sb.ls_up(20, 0, sb.LS_STALL))
+            self.assertEqual((f.packets, f.parser.bad, f.last_rx), (got + 1, bad, self.clock.t), cut)
+            a.ls.from_saturn(self.report())                     # and the next whole one is read
+            self.assertEqual(a.ls.stuck[1], 19)
+            a.ls.stuck = None
+
+    def test_pads_that_look_like_a_report_are_pads(self):
+        (a, b), _ = self.playing(("A", "B"))
+        self.runs((a, b), 0, 20)
+        f, pkt = a.ls.feed, sb.ls_up(0x49, 0x47, sb.LS_STALL)
+        got = f.packets
+        for c in pkt:
+            a.ls.from_saturn(bytes([c]))
+        self.assertEqual(f.packets, got + 1)
 
     def test_the_silence_log_gives_up_on_no_host(self):
         self.nobody("A")
@@ -672,7 +786,6 @@ class LiveSwaps(Page):
         ls, ws = self.pages("A", "B", "C", "D")
         a, b, c, d = ls
         wa = ws[0]
-        test_rooms.lists(a, {DH: "DIE HARD ARCADE"})           # the room's host has no Bomberman
         self.out = {}
         for l in ls:
             l.ls = sb.Lockstep(l)
@@ -687,6 +800,8 @@ class LiveSwaps(Page):
             self.advance(0.5)
         self.until(lambda: len(a.rooms.room().members) == 4, 5, "joined")
         self.assertEqual(self.do(wa, op="seat", player=d.hid.hex(), seat=11)[0], 200)
+        self.assertEqual(self.do(wa, op="seat", player=a.hid.hex(), seat=12)[0], 200)
+        test_rooms.lists(a, {DH: "DIE HARD ARCADE"})           # the room's host, sitting out, has no Bomberman now
         self.do(wa, op="start")
         self.advance(1.0)
         st = a.rooms.room().start

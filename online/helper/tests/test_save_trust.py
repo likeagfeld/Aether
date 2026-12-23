@@ -34,7 +34,7 @@ class Session(unittest.TestCase):
             raise unittest.SkipTest("no host cc")
         cls.tmp = tempfile.mkdtemp()
         cls.exe = os.path.join(cls.tmp, "bupraw")
-        subprocess.check_call([cc, "-std=c99", "-Wall", "-Werror", "-I", SB, "-o", cls.exe,
+        subprocess.check_call([cc, "-std=c99", "-Wall", "-Werror", "-D_POSIX_C_SOURCE=200809L", "-I", SB, "-o", cls.exe,
                                os.path.join(HERE, "cbupraw_main.c"),
                                os.environ.get("BUPRAW_UNDER_TEST") or os.path.join(SB, "bupraw.c")])
 

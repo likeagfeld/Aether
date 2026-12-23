@@ -1181,12 +1181,12 @@ def distinct_hosts():
 
 
 class LobbySaturn(Saturn):
-    """A version 5 switchboard: pages STATE, says when it was touched, asks and answers."""
+    """A version 5 switchboard (or ver): pages STATE, says when it was touched, asks and answers."""
 
-    def __init__(self, helper, game, title, keep=False):
+    def __init__(self, helper, game, title, keep=False, ver=5):
         self.lock = threading.RLock()
         self.keep = None
-        super().__init__(helper, game, title, ver=5)
+        super().__init__(helper, game, title, ver=ver)
         if keep:
             self.keep_polling()
 
@@ -1296,13 +1296,13 @@ class LobbyE2E(E2E):
         self.ports = [free_port(socket.SOCK_DGRAM) for _ in range(sb.MAX_PEERS + 2)]
         self.lan = ["--lan-ports", ",".join(map(str, self.ports))]
 
-    def lplayer(self, tag, name, n, game=DIE_HARD, title=b"DIE HARD ARCADE", args=()):
+    def lplayer(self, tag, name, n, game=DIE_HARD, title=b"DIE HARD ARCADE", args=(), ver=5):
         host = "127.0.0.%d" % (n + 2) if self.distinct else "127.0.0.1"
         h = HelperProc(tag, self.dir, self.mm, self.stun, name, list(args) + self.lan +
                        (["--udp-host", host] if self.distinct else []), udp=self.ports[n])
         h.host = host
         self.helpers.append(h)
-        s = LobbySaturn(h, game, title, keep=True)
+        s = LobbySaturn(h, game, title, keep=True, ver=ver)
         self.saturns.append(s)
         return h, s
 
@@ -1324,7 +1324,7 @@ class Lobby(LobbyE2E):
     distinct = False
 
     def test_six_players_one_lobby_off_and_the_hub_leaving(self):
-        g = self.group(6)
+        g = self.group(6, ver=sb.STATUS_SATURN_VERSION)
         self.assertEqual({q["gameID"] for q in self.mm.log}, {"-1"})
         self.assertTrue({q["action"] for q in self.mm.log} <= {"match", "wait", "status", "timeout"})
         for h, s in g:
@@ -1334,13 +1334,13 @@ class Lobby(LobbyE2E):
         with s0.lock:                               # P0's Saturn resets: the call stays up, nothing is sent
             time.sleep(sb.PRESENT_S + 2)
             r, _ = s1.state()
-            self.assertEqual(r["P0"][1], sb.W_AWAY)
+            self.assertEqual(r["P0"][1], sb.W_RECONNECTING)     # Offline after AWAY_GRACE_S
         s0.keep_polling()
         s1.lobby_until(lambda r, t: r["P0"][1] == sb.W_SWITCHBOARD, 5, "P0 back in the menu")
         n = len(self.mm.log)
         h0.stop(signal.SIGTERM)                     # the first one in: every other link was made through it
         for h, s in g[1:]:
-            s.lobby_until(lambda r, t: r["P0"][1] == sb.W_LOST, 5, "P0's helper stopped")
+            s.lobby_until(lambda r, t: r["P0"][1] == sb.W_OFFLINE, 5, "P0's helper stopped")
         time.sleep(3)
         names = {"P%d" % i for i in range(1, 6)}
         for i, (h, s) in enumerate(g[1:], 1):

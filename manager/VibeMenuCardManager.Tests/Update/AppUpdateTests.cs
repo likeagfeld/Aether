@@ -169,11 +169,149 @@ public class AppUpdateTests
         string staged = Path.Combine(t.Dir, "VibeMenuCardManager.update");
         if (stagedExists) Directory.Move(App(Path.Combine(t.Dir, "s"), "0.2"), staged);
         string script = Path.Combine(t.Dir, "update.ps1");
-        File.WriteAllText(script, AppUpdate.Script(windows: true, pid: 0, app, staged, exe: Path.Combine(Environment.SystemDirectory, "where.exe")));
-        var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("powershell.exe",
-            ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script]) { UseShellExecute = false, CreateNoWindow = true })!;
-        Assert.True(p.WaitForExit(60_000));
-        Assert.Equal(stagedExists ? 0 : 1, p.ExitCode);
+        WriteUpdater(script, app, staged);
+        Assert.Equal(stagedExists ? 0 : 1, RunUpdater(script, t.Dir));
         Assert.Equal(stagedExists ? "0.2" : "0.1", File.ReadAllText(Path.Combine(app, "version.txt")));
+    }
+
+    /// <summary>Runs an updater script the way the app starts it, from `cwd`; the exit code.</summary>
+    static int RunUpdater(string script, string cwd)
+    {
+        var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("powershell.exe",
+            ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script]) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = cwd })!;
+        Assert.True(p.WaitForExit(60_000));
+        return p.ExitCode;
+    }
+
+    // The Beta 5 report (2026-12-18): "Download & install" closed the window and nothing came back. An app started from
+    // Explorer has its own folder as the working folder, the updater inherited it, and Windows renames no folder that is a
+    // process's working folder: the updater blocked itself.
+    [SkippableFact]
+    public void The_updater_started_in_the_apps_own_folder_still_swaps_it()
+    {
+        Skip.IfNot(OperatingSystem.IsWindows(), "the PowerShell updater is the Windows one");
+        using var t = new TempCard();
+        string app = App(t.Dir, "0.1"), staged = Path.Combine(t.Dir, "VibeMenuCardManager.update");
+        Directory.Move(App(Path.Combine(t.Dir, "s"), "0.2"), staged);
+        string script = Path.Combine(t.Dir, "update.ps1");
+        WriteUpdater(script, app, staged);
+        Assert.Equal(0, RunUpdater(script, app));
+        Assert.Equal("0.2", File.ReadAllText(Path.Combine(app, "version.txt")));
+        Assert.Null(AppUpdate.TakeFailure(Path.Combine(t.Dir, "failed.txt")));
+    }
+
+    /// <summary>The stand-in for the app the updater starts again: it notes that it ran, and from where.</summary>
+    static string Restarted(string app)
+    {
+        string exe = Path.Combine(app, "app.cmd");
+        File.WriteAllText(exe, "@echo ran> \"%~dp0..\\restarted.txt\"\r\n");
+        return exe;
+    }
+
+    static void WriteUpdater(string script, string app, string staged, string? exe = null, int[]? waits = null)
+    {
+        string dir = Path.GetDirectoryName(script)!;
+        AppUpdate.WriteScript(script, AppUpdate.Script(windows: true, pid: 0, app, staged, exe ?? Path.Combine(Environment.SystemDirectory, "where.exe"),
+                                                       Path.Combine(dir, "update.log"), Path.Combine(dir, "failed.txt"), waits ?? [50, 50]), windows: true);
+    }
+
+    static void WaitFor(string file)
+    {
+        for (int i = 0; i < 100 && !File.Exists(file); i++) Thread.Sleep(100);
+        Assert.True(File.Exists(file), file + " was not made: the app was not started again");
+    }
+
+    [SkippableTheory]
+    [InlineData(true)]      // the first rename: something holds a file in the app's folder
+    [InlineData(false)]     // the second: something holds a file in the new version's
+    public void A_blocked_rename_starts_the_old_version_again_and_says_why(bool first)
+    {
+        Skip.IfNot(OperatingSystem.IsWindows(), "the PowerShell updater is the Windows one");
+        using var t = new TempCard();
+        string app = App(t.Dir, "0.1"), staged = Path.Combine(t.Dir, "VibeMenuCardManager.update");
+        Directory.Move(App(Path.Combine(t.Dir, "s"), "0.2"), staged);
+        string script = Path.Combine(t.Dir, "update.ps1"), failed = Path.Combine(t.Dir, "failed.txt");
+        WriteUpdater(script, app, staged, Restarted(app));
+        using (new FileStream(Path.Combine(first ? app : staged, "version.txt"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            Assert.Equal(1, RunUpdater(script, app));
+        Assert.Equal("0.1", File.ReadAllText(Path.Combine(app, "version.txt")));
+        Assert.Equal("menu 0.1", File.ReadAllText(Path.Combine(app, "release", "autoboot.iso")));
+        Assert.False(Directory.Exists(app + ".old"));
+        WaitFor(Path.Combine(t.Dir, "restarted.txt"));
+        string log = File.ReadAllText(Path.Combine(t.Dir, "update.log"));
+        Assert.Contains("not updated", log);
+        Assert.Equal(3, log.Split('\n').Count(l => l.Contains(first ? "rename " + app + " to" : "rename " + staged + " to", StringComparison.Ordinal)));   // tried again
+        string said = AppUpdate.TakeFailure(failed)!;
+        Assert.Contains("still the old version", said);
+        Assert.Contains(app, said);
+        Assert.Contains("update.log", said);
+        Assert.Null(AppUpdate.TakeFailure(failed));                  // said once
+    }
+
+    [SkippableFact]
+    public void A_folder_let_go_of_while_the_updater_waits_is_updated()
+    {
+        Skip.IfNot(OperatingSystem.IsWindows(), "the PowerShell updater is the Windows one");
+        using var t = new TempCard();
+        string app = App(Path.Combine(t.Dir, "José's [games]"), "0.1"), staged = app + ".update";     // and a folder with an accent, a quote, brackets
+        Directory.Move(App(Path.Combine(t.Dir, "s"), "0.2"), staged);
+        string script = Path.Combine(t.Dir, "update.ps1"), log = Path.Combine(t.Dir, "update.log");
+        WriteUpdater(script, app, staged, waits: [.. Enumerable.Repeat(200, 100)]);
+        var hold = new FileStream(Path.Combine(app, "version.txt"), FileMode.Open, FileAccess.Read, FileShare.Read);
+        var free = Task.Run(() => { for (int i = 0; i < 300 && !File.Exists(log); i++) Thread.Sleep(50); hold.Dispose(); });
+        Assert.Equal(0, RunUpdater(script, t.Dir));
+        free.Wait();
+        Assert.Equal("0.2", File.ReadAllText(Path.Combine(app, "version.txt")));
+        Assert.Contains("rename", File.ReadAllText(log));
+    }
+
+    [SkippableFact]
+    public void An_older_backup_that_cannot_be_removed_does_not_end_the_update_silently()
+    {
+        Skip.IfNot(OperatingSystem.IsWindows(), "the PowerShell updater is the Windows one");
+        using var t = new TempCard();
+        string app = App(t.Dir, "0.2"), staged = Path.Combine(t.Dir, "VibeMenuCardManager.update"), old = app + ".old";
+        Directory.Move(App(Path.Combine(t.Dir, "s"), "0.3"), staged);
+        Directory.Move(App(Path.Combine(t.Dir, "o"), "0.1"), old);
+        string script = Path.Combine(t.Dir, "update.ps1");
+        WriteUpdater(script, app, staged, Restarted(app));
+        using (new FileStream(Path.Combine(old, "version.txt"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            Assert.Equal(1, RunUpdater(script, t.Dir));
+        Assert.Equal("0.2", File.ReadAllText(Path.Combine(app, "version.txt")));
+        WaitFor(Path.Combine(t.Dir, "restarted.txt"));
+        Assert.NotNull(AppUpdate.TakeFailure(Path.Combine(t.Dir, "failed.txt")));
+    }
+
+    // The Mac and Linux updater: a second rename that fails half way leaves a partial folder in the app's place. It is taken
+    // away before the old version goes back there, but never when the old version is not where it was put.
+    [SkippableTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_sh_updater_puts_the_old_version_back_over_a_partial_new_one(bool oldThere)
+    {
+        string sh = OperatingSystem.IsWindows() ? @"C:\Program Files\Git\bin\sh.exe" : "/bin/sh";
+        Skip.IfNot(File.Exists(sh), "no sh here");
+        using var t = new TempCard();
+        static string U(string p) => p.Replace('\\', '/');
+        string app = App(t.Dir, "0.1"), staged = Path.Combine(t.Dir, "VibeMenuCardManager.update"), bin = Path.Combine(t.Dir, "bin");
+        Directory.Move(App(Path.Combine(t.Dir, "s"), "0.2"), staged);
+        Directory.CreateDirectory(bin);
+        // the rename of the new version: a folder with half of it, then a failure
+        File.WriteAllText(Path.Combine(bin, "mv"), "#!/bin/sh\ncase \"$1\" in *.update) mkdir \"$2\"; echo half >\"$2/half.txt\"; " +
+                          (oldThere ? "" : "rm -rf \"$2.old\"; ") + "exit 1;; esac\nexec /bin/mv \"$@\"\n");
+        string script = Path.Combine(t.Dir, "update.sh"), exe = Path.Combine(app, "run");
+        File.WriteAllText(exe, "#!/bin/sh\n");
+        AppUpdate.WriteScript(script, AppUpdate.Script(false, 99999999, U(app), U(staged), U(exe), U(Path.Combine(t.Dir, "update.log")), U(Path.Combine(t.Dir, "failed.txt"))), windows: false);
+        var start = new System.Diagnostics.ProcessStartInfo(sh) { UseShellExecute = false, CreateNoWindow = true };
+        foreach (string a in new[] { "-c", "chmod +x \"$1/mv\"; PATH=\"$(cd \"$1\" && pwd):$PATH\" sh \"$2\"", "sh", U(bin), U(script) }) start.ArgumentList.Add(a);
+        using (var p = System.Diagnostics.Process.Start(start)!) { Assert.True(p.WaitForExit(60000)); Assert.Equal(1, p.ExitCode); }
+        if (oldThere)
+        {
+            Assert.Equal("0.1", File.ReadAllText(Path.Combine(app, "version.txt")));
+            Assert.False(File.Exists(Path.Combine(app, "half.txt")));
+            Assert.False(Directory.Exists(Path.Combine(app, Path.GetFileName(app) + ".old")));
+            Assert.False(Directory.Exists(app + ".old"));
+        }
+        else Assert.True(File.Exists(Path.Combine(app, "half.txt")), "the app's folder was deleted with no old version to put back");
     }
 }

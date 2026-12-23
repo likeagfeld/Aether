@@ -33,16 +33,35 @@
 #define LS_SEATS SFA_SEATS
 #define LS_PADW  SFA_PADW
 #define LS_DROP_RESETS
+/* Aether's path: its stub home put back for the guard (sfa_igr.h; the game works in the home all through play) */
+void igr_put(void);
+#define LS_GUARD_PREP() igr_put()
 #ifdef HARNESS
 #define LS_MB     0x26057600        /* rig/lsharness.py's mailbox: the game takes 0x06002000-0x06008000 */
 #define LS_PADLOG
 #endif
+#define LS_NO_STUCK                 /* the freeze report: no vblank call yet (common/lsnet.h) */
 #include "lsnet.h"
 
 static struct {
     unsigned long seed;                 /* the session's, from the mailbox */
     unsigned short bupcfg[6];           /* this console's devices from BUP_Init, in a session */
 } G;
+
+#include "sfa_igr.h"
+#define IGR_COPY  0x002FF400        /* the stub home's copy, to 0x002FF947: low work RAM above the last word a program
+                                       file names there (DEMO.Z's 0x002FF0C8, in the 0x002F0000 slot); NOTES.md, The return */
+#define IGR_HOME_RD (SFA_IGR_STUB | 0x20000000UL)   /* the home as RAM holds it, not this CPU's cached lines of the IP */
+#define SLAVE_JOB 0x2603E2D0        /* the second CPU's job, cache-through as its own loop reads it (0x0600FF1E); the
+                                       loop zeroes it when the job is over (0x0600FF28) */
+#define IGR_SPINS 0x200000UL        /* the longest wait for that: about a second of reads */
+
+/* ls_sysres's LS_GUARD_PREP: right before its jump to Aether's guard */
+__attribute__((noinline)) void igr_put(void)
+{
+    (void)sfa_igr_leave((volatile unsigned int *)SFA_IGR_STUB, (const unsigned int *)IGR_COPY,
+                        (const volatile unsigned int *)SLAVE_JOB, IGR_SPINS);
+}
 
 static unsigned long ls_hash(void)
 {
@@ -175,7 +194,7 @@ static void zero(unsigned long *p, unsigned long *end, unsigned long sp)
 }
 
 /* In place of the IP's jmp to 1STREAD.PRG: take START's seed; in a session patch the game, move the shared save out of
-   low RAM and zero the RAM the switchboard left. */
+   low RAM, zero the RAM the switchboard left and keep Aether's stub home. */
 void hook_boot(void)
 {
     unsigned long sp;
@@ -195,6 +214,8 @@ void hook_boot(void)
                          8 + (SAVE_STAGE->len ? 36 + SAVE_STAGE->len : 0));
         zero((unsigned long *)0x06058000, (unsigned long *)0x06100000, sp);
         zero((unsigned long *)0x00200000, (unsigned long *)0x00300000, sp);
+        sfa_igr_keep((const volatile unsigned int *)IGR_HOME_RD, (unsigned int *)IGR_COPY);    /* before the game's
+                                                                                                  first write there */
     }
     LS_JMP(GAME_ENTRY);
 }

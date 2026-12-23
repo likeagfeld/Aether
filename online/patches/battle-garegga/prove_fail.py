@@ -35,7 +35,7 @@ MUTATIONS = [
     ("pool", "bgg_logic.h", "pool[i] = (unsigned char)(x >> 24);", "pool[i] = (unsigned char)(x >> 16);"),
     ("save", "lssave.h", "        if (LS_SAVE_HAS_DATA())\n            ls_save_copy(LS_SAVE_DATA",
      "        ls_save_copy(LS_SAVE_DATA"),
-    ("save", "lssave.h", "            if (!LS_SAVE_HAS_DATA())\n                return LS_BUP_NOT_FOUND;\n", ""),
+    ("save", "lssave.h", "            if (!LS_SAVE_HAS_DATA()) {", "            if (0) {"),
     ("save", "lssave.h", "        if (LS_SAVE->own)               /* its answer", "        if (!LS_SAVE->own)              /* its answer"),
 ]
 
@@ -55,7 +55,8 @@ SOURCE_MUTATIONS = [
     ("rec_analog", "hook.c", '    "    mov     #0,r0\\n"\n    "    mov.l   r0,@r3\\n"\n', ''),
     ("step_order", "hook.c", "    hook_rec_flags[0] = 1;\n    priv_call(PAD_READ);",
      "    priv_call(PAD_READ);\n    hook_rec_flags[0] = 1;"),
-    ("step_order", "hook.c", "    S.local = local_pad();\n    ls_next();\n", "    S.local = local_pad();\n"),
+    ("step_order", "hook.c", "    ls_leave_watch((S.local & LS_LEAVE) == LS_LEAVE);\n    ls_next();\n",
+     "    ls_leave_watch((S.local & LS_LEAVE) == LS_LEAVE);\n"),
     ("step_order", "hook.c", "    G.rng = bgg_pool_stir((volatile unsigned char *)POOL, G.rng);\n", ""),
     ("drop_disarms", "hook.c", "    if (!S.seats) {\n        disarm();\n        priv_call(PAD_READ);",
      "    if (!S.seats) {\n        priv_call(PAD_READ);"),
@@ -69,7 +70,7 @@ SOURCE_MUTATIONS = [
     ("session_patch", "hook.c", "#define RESET_LIT  0x0601C6E4", "#define RESET_LIT  0x0601C6E8"),
     ("session_patch", "hook.c", "#define MISS_LIT   0x0602A100", "#define MISS_LIT   0x0602A104"),
     ("session_patch", "hook.c", "const unsigned char hook_one = 1;", "const unsigned char hook_one = 0;"),
-    ("save_gone", "hook.c", "    if (op == LS_B_READ)\n        G.save_data = 0;\n", ""),
+    ("save_gone", "hook.c", "    if (op == LS_B_READ && !r)\n        G.save_data = 0;\n", ""),
     ("save_gone", "hook.c", "#define LS_SAVE_HAS_DATA() (G.save_data != 0)\n", ""),
     ("save_taken", "hook.c", "        SAVE_STAGE->magic = 0;              /* a warm reset or a launch with no save must not find it again */\n", ""),
     ("boot_keeps", "hook.c", "        keep = (SAVE_HEAD + LS_SAVE_MAX + 3) & ~3UL;", "        keep = 0;"),

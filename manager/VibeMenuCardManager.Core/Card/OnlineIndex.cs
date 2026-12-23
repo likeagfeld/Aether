@@ -71,9 +71,12 @@ public static partial class OnlineIndex
         ("DIE HARD", 2, 2, 1),
         ("DEATH TANK", 7, 2, 1),
         ("WINTER HEAT", 4, 2, 1),
+        ("BLAST CHAMBER", 4, 2, 1),
+        ("FIRE PRO WRESTLING S", 6, 2, 1),
+        ("KERIOTOSSE", 4, 2, 1),
+        ("THREE DIRTY DWARVES", 3, 2, 1),
         ("THREE DIRTY DWARVES 3P", 3, 2, 1),   // the 3-console port, one player each
-        ("KERIOTOSSE 4P", 4, 2, 1),    // the 4-console port (K10a), one player each; plain KERIOTOSSE (the user's
-                                       // 2-console relay disc) takes the default
+        ("KERIOTOSSE 4P", 4, 2, 1),    // the 4-console port (K10a), one player each
     ];
 
     /// <summary>Aether's four lockstep ports made from classic builds, out of Aether Online until they are re-ported onto
@@ -87,7 +90,7 @@ public static partial class OnlineIndex
     public static bool IsWithdrawn(string title) => Withdrawn.Contains(title.Trim().ToUpperInvariant());
 
     const int Sector = 2352, User = 2048, PayloadSize = 216;
-    static readonly (string Magic, int Extra)[] Magics = [("FDP2", 0), ("FDP3", 4), ("FDP4", 24)];   // FDP3: a mailbox; FDP4: then the save
+    static readonly (string Magic, int Extra)[] Magics = [("FDP2", 0), ("FDP3", 4), ("FDP4", 24), ("FDP5", 24)];   // FDP3: a mailbox; FDP4: then the save; FDP5: then the save's default
 
     [GeneratedRegex("FILE\\s+\"([^\"]+)\"[^\\n]*\\n\\s*TRACK\\s+0?1\\s+MODE1/2352", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Track1Re();
@@ -177,9 +180,13 @@ public static partial class OnlineIndex
             var pvd = ReadUser(f, 16);
             if (pvd.Length < 6 || !pvd.AsSpan(1, 5).SequenceEqual("CD001"u8)) return null;
             uint rootLba = BinaryPrimitives.ReadUInt32LittleEndian(pvd.AsSpan(158, 4)), rootSize = BinaryPrimitives.ReadUInt32LittleEndian(pvd.AsSpan(166, 4));
+            // our own boot files first, then the older layout (sbhelper read_disc)
+            var own = Records(f, rootLba, rootSize).FirstOrDefault(r => r.Name == OnlineBuckets.OwnDir && r.Dir);
+            var sb = own.Name == null ? default : Records(f, own.Lba, own.Size).FirstOrDefault(r => r.Name == OnlineBuckets.OwnFile && !r.Dir);
             var xb = Records(f, rootLba, rootSize).FirstOrDefault(r => r.Name == "XBAND" && r.Dir);
-            if (xb.Name == null) return null;
+            if (xb.Name == null && sb.Name == null) return null;
             var fb = Records(f, xb.Lba, xb.Size).FirstOrDefault(r => r.Name == "XBAND.BIN" && !r.Dir);
+            if (sb.Name != null) fb = sb;
             if (fb.Name == null || fb.Size > 4 << 20) return null;
             blob = ReadExtent(f, fb.Lba, fb.Size);
         }
@@ -187,12 +194,15 @@ public static partial class OnlineIndex
         {
             return null;
         }
-        foreach (var (magic, extra) in Magics)
+        foreach (var (magic, fixedExtra) in Magics)
         {
             var m = Encoding.ASCII.GetBytes(magic);
             for (int at = blob.AsSpan().IndexOf(m); at >= 0; at = Next(blob, m, at + 1))
             {
+                int extra = fixedExtra;
                 if (at + PayloadSize + extra > blob.Length) continue;
+                // the default's length is the save block's last field; the default follows, padded to 4 (sbhelper payload_extra)
+                if (magic == "FDP5") extra += (BinaryPrimitives.ReadUInt16BigEndian(blob.AsSpan(at + PayloadSize + 22)) + 3) / 4 * 4;
                 var v = blob.AsSpan(at, PayloadSize);
                 uint id = BinaryPrimitives.ReadUInt32BigEndian(v[8..]);
                 long sizes = 0;

@@ -11,6 +11,8 @@
 #define OM_LIB_SCAN_STALE   2
 #define OM_LIB_IDX_KEPT     3     /* stale, but the card is too big to rescan on the console: the index is kept */
 #define OM_LIB_UPDATED      4     /* stale: brought up to date and saved (libupd.h): the new root names scanned only */
+#define OM_LIB_SCAN_PC      5     /* stale: scanned whole, not saved: titles or disc sets past the room for them */
+#define OM_LIB_SCAN_UNREAD  6     /* stale: scanned whole, not saved: a read error would lose a game's data */
 
 typedef struct {
     uint8_t *gamesdb; uint32_t gamesdb_cap;
@@ -28,6 +30,8 @@ typedef struct {
     om_scan_report scan;
     const uint8_t *vrt; uint32_t vrt_len; int vrt_rc;   /* the virtual root tiles' table, NULL if vrt_rc */
     int idx_wr_rc;                                      /* LIBRARY.IDX's save after a scan or update (libupd.h) */
+    const char *unread; int ue_unread;                  /* OM_LIB_SCAN_UNREAD: a game that did not read (its path in
+                                                         * lib, or NULL), USEREDIT.INI did not */
 } om_card;
 
 typedef void (*om_status_fn)(void *ctx, const char *line);

@@ -17,6 +17,10 @@
 #define PAD_P2     0x06013AA2
 #define MODE       0x060557A4                       /* 1 title, 9 the game ... */
 #define SUB        0x060557A6
+#define P1_X       0x06016E10                       /* each player's record: x and y (16.16), the score's digits */
+#define P1_SCORE   0x06016E30
+#define P2_X       0x06016E50
+#define P2_SCORE   0x06016E70
 #define DEMO_SUB   0x060557AA                       /* mode 9 with this 14: the decode reports no pads */
 #define TITLE_IDLE 0x060557B0                       /* the title's frames since a press: 0x708 starts the attract */
 #define MOVIE_PAD1 0x0604FB10                       /* the movie program's two per-frame pad readers */
@@ -37,17 +41,21 @@
 #define LS_SEATS CHO_SEATS
 #define LS_PADW  CHO_PADW
 #define LS_DROP_RESETS
+#define LS_MOVIE
 #define LS_SENDS_SYNC               /* a console whose movie ended waits for the others' with LS_PAD_SYNC */
 #ifdef HARNESS
 #define LS_MB     0x26002800        /* rig/lsharness.py's mailbox, in Aether's stub home (no Aether in the rig) */
 #define LS_PADLOG
+#define LS_NO_GUARD                 /* no Aether in the rig either: its room goes to the pad log */
 #endif
+#define LS_NO_STUCK                 /* the freeze report: no vblank call yet (common/lsnet.h) */
 #include "lsnet.h"
+#define LS_VBL_NO_MAC               /* test_cho: nothing compiled here touches MACH/MACL */
 #include "ls_vbl.h"
 
 static unsigned long ls_hash(void)
 {
-    return ls_fold(cho_check(W(MODE), W(SUB), W(PAD_P1), W(PAD_P2)));
+    return ls_fold(cho_check(W(MODE), W(SUB), L(P1_SCORE), L(P2_SCORE), L(P1_X), L(P2_X)));
 }
 
 /* What the hook writes into the game in a session, each word checked against the stock one first. */
@@ -104,8 +112,8 @@ static struct {
 void ls_vbl_core(void)
 {
     M.field++;
-    ls_leave_watch((cho_local(B(PORT1), B(PORT1 + 1), B(PORT1 + 2), B(PORT1 + 3)) & CHO_ABCS) == CHO_ABCS ||
-                   (W(MOVIE_HELD) & CHO_ABCS) == CHO_ABCS);
+    ls_leave_watch((cho_local(B(PORT1), B(PORT1 + 1), B(PORT1 + 2), B(PORT1 + 3)) & LS_LEAVE) == LS_LEAVE ||
+                   (W(MOVIE_HELD) & LS_LEAVE) == LS_LEAVE);
 }
 
 /* One run in or after a movie: both seats' reads on the bundle's pads, the same on every console; h 0: this console's
@@ -136,7 +144,8 @@ static void movie_run(unsigned long h)
 }
 
 /* In place of the movie's first pad reader, once per pass of its loop: at most one run a field, and only once its
-   bundle is in (never a wait), so the movie plays at its own speed and each console steps the runs it gets. */
+   bundle is in (never a wait: ls_ask), so the movie plays at its own speed and each console steps the runs it gets.
+   The field count is a byte: its wrap lets ls_ask ask once more, no harm. */
 void hook_movie_pad(unsigned long h)
 {
     ls_vbl_chain(LS_VEC_VBLANK_OUT);
@@ -148,7 +157,7 @@ void hook_movie_pad(unsigned long h)
         ls_offer();
         M.offered = S.run + 1;
     }
-    if (!ls_have() || M.stopped || *(volatile unsigned char *)&M.field == M.stepped)
+    if (M.stopped || *(volatile unsigned char *)&M.field == M.stepped || !ls_ask(*(volatile unsigned char *)&M.field))
         return;
     M.stepped = M.field;
     movie_run(h);

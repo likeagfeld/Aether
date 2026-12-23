@@ -15,6 +15,12 @@
 #define BUP_DEVICE 0x060682E4
 #define BUP_NONE   16                   /* the game's own no-save device: its writers return 16, its loader skips */
 #define ABCS_TST   0x06004558           /* tst r2,r2 before bt/s past the A+B+C+START restart: sett skips it */
+#define DISP_ON    0x0605E9B6           /* the display is on: the vblanks commit frames and step the pads */
+#define FRAME_DUE  0x0605E9C4           /* a frame waits for its vblank-out, which steps the pads and clears it */
+#define DISP_ON_ST 0x060043C4           /* mov.b r11,@r2 in the display-on 0x060043A8: DISP_ON = 1 */
+#define BACK_LIT   0x06004420           /* ... and its next call's literal, the back screen's colour 0x06022880 */
+#define BACK_COL   ((void (*)(unsigned long, unsigned long))0x06022880)
+#define TVSTAT     0x25F80004           /* VDP2: bit 3 is up in the vblank */
 #define MAILBOX    ((volatile unsigned long *)0x06003FF8)   /* [0] session seed, [1] START seed 4C53 <seats> 02 */
 #define MONITOR    0x06016398           /* 1ST's unused match monitor, to 0x06016E80: the hook's bss */
 #define MONITOR_END 0x06016E80
@@ -25,10 +31,13 @@
 #define LS_KEEPALIVE
 #define LS_DROP_RESETS
 #define LS_READ2                        /* ls_vbl.h's; the vblank-in reads the FIFO itself (ls_vbl_core) */
+#define LS_PARTS_AT                     /* the first check that differs says which part split: RNG, clock, late frames */
 #ifdef HARNESS
-volatile unsigned char mb[0xD0] __attribute__((aligned(4)));    /* rig/lsharness.py's mailbox, in the monitor's bss */
+volatile unsigned char mb[0x160] __attribute__((aligned(4)));   /* rig/lsharness.py's mailbox, in the monitor's bss */
 #define LS_MB    ((unsigned long)mb | 0x20000000)
+#define LS_PADLOG
 #endif
+#define LS_NO_STUCK                 /* the freeze report: no vblank call yet (common/lsnet.h) */
 #include "lsnet.h"
 #include "ls_vbl.h"
 
@@ -37,6 +46,8 @@ static volatile unsigned char in_step;  /* the step is running: the vblank-in le
 /* bss is in the match monitor (hook.ld), zeroed by hook_boot. */
 static struct {
     unsigned long seed;
+    unsigned long due;                  /* display-ons that found a frame due (check part 2) */
+    unsigned long due_vbl;              /* ... of them in the vblank: each was a run too many before (part 3) */
     fps_u16 absent;
     fps_u16 row[FPS_SEATS];
     unsigned char ports[4];
@@ -45,12 +56,12 @@ static struct {
 
 static unsigned long ls_hash(void)
 {
-    unsigned long v = L(RAND) ^ L(FRAMES);
-
-    v ^= v >> 16;
-    v ^= v >> 8;
-    return v ^ v >> 6;
+    return ls_fold(L(RAND));
 }
+
+/* 1: the frame counter. 2: the display-ons that found a frame due, the same on every console. 3, a hint: how many fell
+   in the vblank, by each console's CD time. */
+static const unsigned long ls_part_at[3] = { FRAMES, (unsigned long)&G.due, (unsigned long)&G.due_vbl };
 
 /* The vblank-in, before the game's: every field the FIFO is read and, while the game loads, a keepalive goes. */
 void ls_vbl_core(void)
@@ -65,6 +76,20 @@ void ls_vbl_core(void)
     ls_unmask_irq(sr);
 }
 
+/* The display-on's own store, after clearing FRAME_DUE. A frame() with the display off leaves it set, and a display-on
+   in the vblank (each console's CD time says where it falls) then stepped the pads once with no frame. */
+void hook_disp_on(unsigned long at, unsigned long colour)
+{
+    if (*(volatile unsigned char *)FRAME_DUE) {
+        G.due++;
+        if (W16(TVSTAT) & 8)
+            G.due_vbl++;
+    }
+    *(volatile unsigned char *)FRAME_DUE = 0;
+    *(volatile unsigned char *)DISP_ON = 1;
+    BACK_COL(at, colour);
+}
+
 /* A session starts in the boot's BUP call, after 1ST's init and before the first frame: the game's random state from
    the session seed, its own A+B+C+START restart off (a player leaves by lsnet's leave). */
 static void arm(void)
@@ -77,6 +102,10 @@ static void arm(void)
     L(RAND) = x;
     if (W16(ABCS_TST) == 0x2228)
         W16(ABCS_TST) = 0x0018;
+    if (W16(DISP_ON_ST) == 0x22B0 && L(BACK_LIT) == (unsigned long)BACK_COL) {
+        L(BACK_LIT) = (unsigned long)hook_disp_on;
+        W16(DISP_ON_ST) = 0x0009;
+    }
     ls_vbl_chain(LS_VEC_VBLANK_IN);
     ls_arm();
 }
@@ -111,6 +140,7 @@ int hook_getper(unsigned char **recs, unsigned char **ports)
     ls_leave_watch((S.local & LS_LEAVE) == LS_LEAVE);
     sr = ls_mask_irq();
     ls_next();
+    LS_SNAP();
     ls_unmask_irq(sr);
     for (i = 0; i < FPS_SEATS; i++)
         G.row[i] = ls_pad_of(i);

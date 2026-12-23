@@ -2132,7 +2132,7 @@ class Control(unittest.TestCase):
 
     def test_find_poll_title_drop(self):
         t, _, body = self.hello(self.ha, self.ca, GAME_A, b"DIE HARD")
-        self.assertEqual(struct.unpack(">I", body[1:5])[0], sb.CAPS)
+        self.assertEqual(struct.unpack(">I", body[1:5])[0], sb.CAPS & ~sb.CAP_ROOM_STATUS)
         self.hello(self.hb, self.cb, GAME_B, b"LAST BRONX")
         self.assertEqual(self.ask(self.ha, self.ca, sb.T_SET_NAME, b"\x05ALICE")[0], sb.T_OK)
         addr = ("127.0.0.1:%d" % self.lb.port).encode()

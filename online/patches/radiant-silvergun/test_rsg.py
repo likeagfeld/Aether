@@ -72,7 +72,7 @@ class Logic(unittest.TestCase):
 
     def test_a_valid_staged_block_keeps_its_header_and_its_data_in_place(self):
         self.assertEqual(self.run_("stage %d 0 1" % MAX), ["keep %d data 44" % (44 + MAX)])
-        self.assertEqual(self.run_("stage 0 1 1"), ["keep %d data 44" % (44 + MAX)])      # a host with no save
+        self.assertEqual(self.run_("stage 0 1 1"), ["keep %d data -1" % (44 + MAX)])      # a host with no save
 
     def test_a_block_is_taken_once(self):
         self.assertEqual(self.run_("stage %d 0 1" % MAX, "retake 1"), ["keep %d data 44" % (44 + MAX), "keep 0"])
@@ -87,11 +87,9 @@ class Logic(unittest.TestCase):
         out = self.run_("stage %d 0 1" % MAX, "read 0 RADIANT_ON", "has", "read 0 RADIANT_ON")
         self.assertEqual(out[1:], ["= 0 %s" % self.staged_sum(), "data 0", "= 5 %s" % self.staged_sum(0)])
 
-    def test_a_read_of_another_file_or_device_finds_nothing_and_still_lets_go(self):
-        out = self.run_("stage %d 0 1" % MAX, "read 0 RADIANT_S_G", "has")
-        self.assertEqual(out[1:], ["= 5 %s" % self.staged_sum(0), "data 0"])
-        out = self.run_("stage %d 0 1" % MAX, "read 1 RADIANT_ON")
-        self.assertEqual(out[1], "= 1 %s" % self.staged_sum(0))
+    def test_a_read_of_another_file_or_device_finds_nothing_and_lets_nothing_go(self):
+        out = self.run_("stage %d 0 1" % MAX, "read 0 RADIANT_S_G", "read 1 RADIANT_ON", "read 0 RADIANT_ON")
+        self.assertEqual(out[1:], ["= 5 %s" % self.staged_sum(0), "= 1 %s" % self.staged_sum(0), "= 0 %s" % self.staged_sum()])
 
     def test_only_the_hosts_console_writes_back_and_every_console_answers_alike(self):
         for own in (0, 1):
@@ -296,6 +294,25 @@ class Source(unittest.TestCase):
         self.assertLessEqual(36 + MAX, helper)
         self.assertLessEqual(MAX, main)
 
+    def test_the_first_split_says_which_random_state(self):
+        # the check word holds both random states and the pass count; parts 1 and 2 are the random states alone
+        self.assertIn("static const unsigned long ls_part_at[3] = { SL_RANDOM, GAME_RNG, 0 };", src("hook.c"))
+        self.assertLess(src("hook.c").index("#define LS_PARTS_AT"), src("hook.c").index('#include "lsnet.h"'))
+
+    def test_a_uart_that_reads_ff_is_a_lost_call(self):
+        self.assertRegex(src("hook.c")[:src("hook.c").index('#include "lsnet.h"')], r"(?m)^#define LS_LSR_GONE 120 ")
+
+    def test_a_wait_watches_the_pad(self):
+        """A pass held for a bundle reads A+B+C+Start itself, once a field: hook_pad's own watch stands still then."""
+        s = src("hook.c")
+        self.assertRegex(s[:s.index('#include "lsnet.h"')], r"(?m)^#define LS_WAIT_SPIN\(\) wait_watch\(\) ")
+        b = s.split("static void T2 wait_watch(void)\n{\n", 1)[1].split("\n}\n", 1)[0]
+        self.assertEqual(b, """    unsigned char vb = W(TVSTAT) >> 3 & 1;
+
+    if (vb && !G.vb)
+        ls_leave_watch((digital() & LS_LEAVE) == LS_LEAVE);
+    G.vb = vb;""")
+
     def test_the_header_lives_in_the_hooks_bss(self):
         self.assertIn("static unsigned long save_head[11];", src("hook.c"))
         self.assertIn("#define LS_SAVE_AT   ((unsigned long)save_head)", src("hook.c"))
@@ -303,7 +320,7 @@ class Source(unittest.TestCase):
 
     def test_mkrsg_points_backchk_at_the_hooks_table(self):
         self.assertEqual(mkrsg.CHK_BUP_LITS, (0x06043D08, 0x06043E30, 0x06043F90))
-        self.assertIn('struct.pack(">I", sym["_hook_bup_tbl"])', src("mkrsg.py"))
+        self.assertIn('[(lit, 0x06000354, "_hook_bup_tbl") for lit in CHK_BUP_LITS]', src("mkrsg.py"))
 
 
 @unittest.skipUnless(CUE, "needs RSG_CUE (the retail disc)")

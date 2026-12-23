@@ -140,5 +140,29 @@ class Hook(unittest.TestCase):
         self.assertEqual(st["peek_%08x" % ROSTER][2 * LOCKED:2 * LOCKED + 2], "00")
 
 
+HOOK_SRC = None             # prove_fail.py's changed hook.c
+
+
+class Source(unittest.TestCase):
+    def setUp(self):
+        self.src = HOOK_SRC or (HERE / "hook.c").read_text().replace("\r\n", "\n")
+
+    def body(self, sig):
+        i = self.src.index(sig + "\n{\n")
+        return self.src[i:self.src.index("\n}\n", i)]
+
+    def test_a_movie_asks_for_its_bundle(self):
+        """A run of the movie: once a vblank-in, only with its bundle in, a missing one asked for (test_lsnet's MovieAsk)
+        on a count of its own, which goes on while the run is held. The wait is for the game's frames only."""
+        b = self.body("void hook_step(void)")
+        self.assertIn("    if (G.movie) {\n        if (!ls_ask(++G.fields))\n            return;\n    } else {\n", b)
+        self.assertEqual(self.src.count("G.fields"), 1)
+        self.assertIn("#define LS_MOVIE\n", self.src)
+        self.assertIn("        next_bundle(0);\n", self.body("int hook_getper(per_rec **r, unsigned char **p)"))
+
+    def test_the_bound_on_a_dead_uart_is_out(self):
+        self.assertNotIn("LS_LSR_GONE", self.src)       # no room (NOTES.md)
+
+
 if __name__ == "__main__":
     unittest.main()

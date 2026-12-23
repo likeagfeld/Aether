@@ -90,6 +90,17 @@ class Ctl(unittest.TestCase):
     def ctl(self, *words):
         return self.ctl_end(*self.ctl_start(*words))
 
+    def test_active_player_is_switched_on_a_running_helper(self):
+        self.assertIn("error", self.ctl("active", "off")[1])            # no links here
+        self.srv.helper.links = links = types.SimpleNamespace(active_player=True)
+        try:
+            for word, want in (("off", False), ("on", True)):
+                self.assertIn("ok active player %s" % word, self.srv.debug.command(["active", word]))
+                self.assertIs(links.active_player, want)
+            self.assertIn("error", self.srv.debug.command(["active"]))
+        finally:
+            self.srv.helper.links = None
+
     def frames(self, s, d, n=1):
         s.setblocking(False)
         out = []

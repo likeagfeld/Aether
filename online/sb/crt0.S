@@ -1,4 +1,4 @@
-! LOADER (the disc's file "0") reads XBAND/XBAND.BIN to 0x06006000 and calls 0x06006002.
+! The loader (the disc's file "0") reads AETHER/SB.BIN to 0x06006000 and calls 0x06006002.
 
     .section .text.start
     .global start

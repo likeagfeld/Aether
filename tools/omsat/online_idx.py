@@ -3,7 +3,7 @@ list and for the helper's LOAD (menu/app/onnet.c games_load, load_check).
 
 Each disc is one switchboard disc (Rudger's) made by mkonline.py, kept in a folder named after its game (for example
 AetherOnlineGames/Saturn Bomberman (USA)/Saturn Bomberman (USA).cue); its match id and title are
-read from the payload in XBAND/XBAND.BIN with the helper's own reader (online/helper/sbhelper.py read_disc), so the
+read from the payload in AETHER/SB.BIN (or the old XBAND/XBAND.BIN) with the helper's own reader (online/helper/sbhelper.py read_disc), so the
 ids are the helper's. One line per disc:
     <match id, 8 hex> <seats> <min players> <per Saturn> <folder>\\t<title>[\\t<display name>[\\t<loader>]]\\n
 <folder> is the disc's folder as LIBRARY.IDX writes paths (relative to the card root, '/' separated, ending '/').
@@ -51,9 +51,12 @@ RULES = {
     "DIE HARD": (2, 2, 1),
     "DEATH TANK": (7, 2, 1),
     "WINTER HEAT": (4, 2, 1),
+    "BLAST CHAMBER": (4, 2, 1),
+    "FIRE PRO WRESTLING S": (6, 2, 1),
+    "KERIOTOSSE": (4, 2, 1),
+    "THREE DIRTY DWARVES": (3, 2, 1),
     "THREE DIRTY DWARVES 3P": (3, 2, 1),   # the 3-console port, one player each
     "KERIOTOSSE 4P": (4, 2, 1),
-                                  # relay disc) takes the default
 }
 
 # A menu before the column reads a written one as part of the display name, so only a game that needs CWX goes

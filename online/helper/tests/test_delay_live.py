@@ -335,6 +335,45 @@ class DelayAsTime(unittest.TestCase):
         self.assertEqual(r.delay_now(), 14)
 
 
+class SaidRate(unittest.TestCase):
+    """The most a hook says its game steps at (LS_TURN) caps the measured rate and never stands for it."""
+
+    def event(self, rate, said, waits):
+        """40 s of a 60 runs/s menu, then 60 s at `rate`, said as `said` (None: no such hook); waits: one in every
+        second. (the session, when the event began)"""
+        s = Session()
+        f = s.feeds[0]
+        f.use_said, f.said = said is not None, 60.0
+        for g in s.feeds if waits else ():
+            g._rate_in = (lambda g, take: lambda: (setattr(g, "rate_slow", True), take()))(g, g._rate_in)
+        s.play(60, 40)
+        f.said, t0 = said, s.t
+        s.play(rate, 60)
+        return s, t0
+
+    def test_a_game_at_or_under_the_rate_said_gets_the_delay_it_gets_unsaid_and_sooner(self):
+        for waits in (False, True):
+            for rate in (13, 17, 20, 30, 45, 60):
+                plain, t0 = self.event(rate, None, waits)
+                for said in (30.0, 60.0):
+                    if rate > said:
+                        continue
+                    with self.subTest(rate=rate, said=said, waits=waits):
+                        s, t1 = self.event(rate, said, waits)
+                        worst = lambda x, t, a, b: max(row[2] for row in x.since(t + max(a, 0.1), t + b))    # noqa: E731
+                        if said == 60.0:
+                            self.assertEqual([x[2] for x in s.log], [x[2] for x in plain.log])
+                            continue
+                        self.assertLessEqual(worst(s, t1, 0, 3), worst(plain, t0, 0, 3))
+                        self.assertLessEqual(worst(s, t1, 0, 60), 6 if rate == 30 else 5)
+                        self.assertEqual(s.feeds[0].rate, min(said, plain.feeds[0].rate))
+                        self.assertLessEqual(abs(s.log[-1][2] - plain.log[-1][2]), rate == 30)      # one run, 33 ms
+
+    def test_a_raise_in_an_events_first_second_counts_at_the_rate_said(self):
+        s, t0 = self.event(30, 30.0, False)                             # (the second before read 60)
+        self.assertLessEqual(max(x[3] for x in s.since(t0, t0 + 3)), 0.2 + 1e-9)
+
+
 class Fed:
     """A real LsFeed fed its Saturn's own packets on a clock, under the host's own _adapt_delay (both consoles' links
     are this feed's)."""

@@ -38,16 +38,20 @@ Released disc (feed v0.1): match id 3444CE4A (pinned, mkonline MATCH_IDS), sourc
 7491d990e6160c58d076c9c248aa9214 (the Redump DAT's), target Track 01 a11eb581ac053dde51cd72f054de3f5e. The target's
 root holds `0` (Sega's LOADER.BIN, 44976 bytes), FLD_KNL.BIN (4984) and XBAND/ (XBAND.BIN with the switchboard,
 DRAMDB.BIN, XBAND.DAT), all carried by the feed's BPS: Release vmcm make-online, in an offline Linux container with
-no SB_XBAND_LIB and no boot files folder, made it from the vanilla Redump split with Track 01 = the target md5 (2026-12-16; the
+no boot files folder, made it from the vanilla Redump split with Track 01 = the target md5 (2026-12-16; the
 fixture's feed copy had the entry ready, the repo's does not).
 
 ## The hook
 
 Homes: the IP tail 0x06003480-0x06003FF8 (the IP's code ends at 0x060033FB, its boot variables at 0x0600345F; the
 mailbox is the last 8 bytes); `.text2` rides past 1STPROG.BIN's 340704 bytes in its last sector (1312 bytes of slack)
-and hook_boot copies it into the IP's security code, dead once the IP has run: the session save 0x06002000, .text2
-0x060023C0, bss 0x060028E0-0x06002D60 (the IP writes 0x06002D70- at boot). No game literal points into
-0x06002000-0x06003FFF (the only one near is the slave stack top 0x06001E00). The rig's mailbox is 0x06001400, in the
+and hook_boot copies it over the IP's own code, dead by then (the IP takes its two interrupt handlers out, then calls
+hook_boot, which never returns): the session save 0x06002000, bss 0x060023C0, .text2 0x06002D50. Aether's in-game-reset
+stub 0x06002800-0x06002D47 lies between and is never written: up to the v0.1 disc .text2 and bss lay over it, so every
+leave found it broken, its guard fell back to SYSRES and the call was lost. No game literal points into
+0x06002000-0x06003FFF (the only one near is the slave stack top 0x06001E00). Free: 4 B in the tail, 4 B in `.text2`, 224 B
+of bss. ls_offer is in `.text2` and limit() in the tail, which makes the room for LS_LSR_GONE (a UART that reads 0xFF 120
+times in a row is a lost call). The rig's build has the pad log in ls_offer, so there hook_limit_menu is in the tail too. The rig's mailbox is 0x06001400, in the
 BIOS work's unused 0x06001000-0x06001BFF.
 
 - **Boot**: moves the session save from where the switchboard leaves it (0x060FE000) and .text2 into place, zeroes its
@@ -63,8 +67,8 @@ BIOS work's unused 0x06001000-0x06001BFF.
   instead (2NDPROG literals 0x00217AD0, 0x00217C40); the menus' frameless release wait 0x0020B0A4 (four callers),
   which takes the next run for every pass that still sees a button; and the pause menu's pad read (literal
   0x060231E0): its loop passes with no frame while nothing on screen changes, so every pass is a run. The loads' own slSynch calls (0x0603492C,
-  0x06049FA0, 0x0020AAF0, 0x0020F968) stay stock: their count is each console's CD time. Lockstep arms at the title's
-  first menu frame; before it each console boots on its own (logo, intro movies).
+  0x06049FA0, 0x0020AAF0, 0x0020F968) stay stock: their count is each console's CD time. Lockstep arms
+  at the first boot movie, the first thing the game shows: 12.5 s after power-on on the rig (field 752).
 - **The clock**: NOW (0x0606A074) is what every game timer and the match clock read. Stock, each frame wait sets it from
   the vblank count, so a console whose frame ran long moved its clock ahead (the A/B's first real split, run ~1050). In
   a session the waits keep the stock pacing on the real count, and NOW moves by the frame's nominal fields: 3 +
@@ -79,6 +83,14 @@ BIOS work's unused 0x06001000-0x06001BFF.
   step at most one run a field and only once its bundle is in (never a wait), so either player's skip ends it on every
   console at the same run; the dispatcher's call of the movie program then steps with LS_PAD_SYNC until every seat is
   SYNC, so every console leaves the movie at one run.
+  The three boot movies too (62.6 s in all): one Start from any player and every console goes on to the title, as
+  the retail disc does. The game asks for that Start after the movie (0x0020E090 reads the poll's pads), so hook_movie
+  leaves it there on every console, also one whose own movie had ended before the press.
+  A poll without its bundle sends STALL, at once and every half second: bundles are lost in the load before a movie (the
+  UART's FIFO holds 16 bytes and nothing reads it), and with no STALL the helper never sent them again (rig: both
+  consoles stood at one run until the movie's own end). Reading the line in the vblank as well changed nothing.
+  The poll that finds the bundle after a STALL sends the closing packet: on a 133 ms line (rig, 7 fields) the helper's
+  waits in the movie read 167 ms (median) with it and 233 without, its round trip and ask rose to 166 and not to 244.
 - **Leaving**: A+B+C+Start on this console's pad, held two fields, leaves from any scene (the game's vblank callback,
   loads and movies included): lsnet's ls_sysres, back to Aether through its guard, or the Lite room. A bundle's
   A+B+C+Start drops Start, so a leaving player never pauses anyone. Every exit the game takes through SYS_EXECDMP (all
@@ -106,7 +118,7 @@ BIOS work's unused 0x06001000-0x06001BFF.
 | D13 | fixed | attract demo, score table held off (idle stamp) |
 | D14 | safe | loads are by scene, the same files on every console |
 | D15 | fixed | the host's save through ls_bup; nothing is decoded from it at boot |
-| D18 | arm at the title | intro movies before it, each console's own |
+| D18 | arm at the first boot movie | nothing before it reads a pad |
 | D19 | fixed | movies: shared skip, SYNC end |
 | D20 | covered | every SYS_EXECDMP exit is a leave |
 | D21 | covered | players join by pressing A on their own seat's connector; empty seats show no pad |
@@ -116,8 +128,8 @@ BIOS work's unused 0x06001000-0x06001BFF.
 ## Gates
 
 1. Clock: 320 (slInitSystem(1) at 0x06012C3C; SGL's SYS_CHGSYSCK runs at init only): no 352 phase.
-2. Intro vs no-show: the first run is at the title, ~21 s after power-on with the logos skipped (rig, field 1238); in
-   the one-Beetle run the switchboard's GO to the first run took ~25 s of emulated time: far below LS_NO_SHOW_S (90 s).
+2. Intro vs no-show: the first run is the first boot movie's first poll, 12.5 s after power-on (rig, field 752), however
+   long the movies play: far below LS_NO_SHOW_S (90 s), which counts to the first run only.
 3. Return path: every leave is ls_sysres (Aether's guard, the Lite mark's reboot, else the stop colour); the hook uses
    no SYSRES of its own and no LS_NO_GUARD.
 4. CD state at return: a leave can come mid-load or mid-movie (CD streaming); the guard's return handles a busy drive
@@ -133,7 +145,11 @@ BIOS work's unused 0x06001000-0x06001BFF.
   rules (the table word-aligned, the seven literals armed and restored, the run after slSynch, the clock by frames,
   arming's clock and seed, no attract, a movie never waits and ends together, resets leave, boot's order, nothing boot
   calls in .text2); against the retail files (the literals, the clock literal, the 1312-byte slack, both layouts build).
-- `prove_fail.py`: 37 mutations, 0 survived.
+- `prove_fail.py`: 44 mutations, 0 survived.
+- Two consoles (rig/twocon.py, Beetle; modelled timing, the swapped layout): 6,002 runs with a whole four-player match,
+  the winner and stats screens and the memory screen, 1,500 checks, 0 desyncs; the boot movies skipped by seat 1 or by
+  seat 2, not skipped at all, and with a bundle lost on each console, a 150 ms CD delay and 90 fields of skew: every
+  movie left at one run on both.
 - Beetle, the rig (rig/lsharness.py bc, this PC through a Windows kit shim): four seats from the title through a
   match, the WINNER and stats screens, the post-match memory screen and the next round, with the session save (SAV1,
   host own, guest not). A/B (one console on time, one with the CPU cache off, 40% of fields jittered, a 2-bundle
