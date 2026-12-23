@@ -296,7 +296,7 @@ class Tables(unittest.TestCase):
     def test_lockstep_starts_from_one_state_on_every_console(self):
         body = function("hook_title_init")
         for want in ("patch(0)", "RNG_STATE = G.seed", "TBL_RNG[0] =", "TBL_RNG[1] =", "PAD_BLOCK[i] = PAD_BLOCK[12 + i] = 0",
-                     "vf2_save_data = 0", "TASKS[i][4] = TASKS[i][5] = 0", "ls_arm()"):
+                     "vf2_title()", "TASKS[i][4] = TASKS[i][5] = 0", "ls_arm()"):
             self.assertIn(want, body)
         self.assertEqual(define("TBL_RNG"), 0x06091D94)
         self.assertEqual(define("TASKS"), 0x060A96D0)
@@ -485,41 +485,104 @@ class Vf2Save(unittest.TestCase):
                              universal_newlines=True, timeout=10, check=True).stdout.split("\n")
         return [l for l in out if l]
 
-    def test_the_boot_reads_the_hosts_save_then_the_data_goes(self):
-        out = self.run_("stage 1 0 4 a1b2c3d4", "dump", "read VFIGHTER_ON probe", "read VFIGHTER_ON game", "dump",
-                        "read VFIGHTER_ON game")
-        self.assertEqual(out, ["T 0", "S 4 0 VFIGHTER_ON 1 a1b2c3d4", "= 0", "= 0 a1b2c3d4",
-                               "S 4 0 VFIGHTER_ON 0 a1b2c3d4", "= 5 00000000"])
+    FULL = "%d a1b2c3d4" % mkvf2.SAVE_MAX       # the host's save; the game's defaults read DEFA1701
+    BOOT = ["debug 0 = 5", "stat 0 = 0", "stat 1 = 1", "stat 2 = 1"]
+    READS = BOOT + ["probe 0 = 0", "read 0 = 0", "read 0 = 0", "boots, plays a1b2c3d4"]
+    FRESH = BOOT + ["probe 0 = 5", "write 0 = 0", "read 0 = 0", "read 0 = 0", "boots, plays defa1701"]
 
-    def test_after_the_data_goes_a_write_keeps_the_header_and_only_the_host_writes(self):
-        host = self.run_("stage 1 1 4 a1b2c3d4", "read VFIGHTER_ON game", "write VFIGHTER_ON 0102", "dump")
-        guest = self.run_("stage 1 0 4 a1b2c3d4", "read VFIGHTER_ON game", "write VFIGHTER_ON 0102", "dump")
-        self.assertEqual(host[2:], ["R 4", "= 0", "S 2 1 VFIGHTER_ON 0 a1b2c3d4"])
-        self.assertEqual(guest[2:], ["= 0", "S 2 0 VFIGHTER_ON 0 a1b2c3d4"])
+    def test_the_boot_reads_the_hosts_save_twice_and_writes_nothing(self):
+        """The game's boot call by call (vf2save_host.c boot): a second Read answered "not found" deletes the save and
+        writes the defaults, on the host over its own file."""
+        for own in "10":
+            out = self.run_("file " + self.FULL, "stage 1 %s %s" % (own, self.FULL), "boot", "own")
+            self.assertEqual(out, ["T 0"] + self.READS + ["F 11432 a1b2c3d4"], own)
 
-    def test_a_host_with_no_save_boots_the_fresh_one_it_writes(self):
-        out = self.run_("stage 1 1 0 00", "read VFIGHTER_ON probe", "read VFIGHTER_ON game", "write VFIGHTER_ON c0ffee01",
-                        "read VFIGHTER_ON game", "dump")
-        self.assertEqual(out[1:], ["= 5", "= 5 00000000", "R 4", "= 0", "= 0 c0ffee01", "S 4 1 VFIGHTER_ON 0 c0ffee01"])
+    def test_after_the_title_a_write_reaches_the_host_only(self):
+        for own, passed, file in (("1", ["R 4"], "01020304"), ("0", [], "0a0b0c0d")):
+            out = self.run_("file 11432 0a0b0c0d", "stage 1 %s %s" % (own, self.FULL), "boot", "title", "save 01020304",
+                            "own", "dump")
+            self.assertEqual(out[9:], passed + ["write 0 = 0", "F 11432 " + file, "S 11432 %s VFIGHTER_ON 0 a1b2c3d4" % own])
 
-    def test_the_title_init_drop_ends_the_data_too(self):
-        out = self.run_("stage 1 0 4 a1b2c3d4", "drop", "read VFIGHTER_ON probe", "dump")
-        self.assertEqual(out[1:], ["= 5", "S 4 0 VFIGHTER_ON 0 a1b2c3d4"])
+    def test_no_write_reaches_backup_ram_before_the_title(self):
+        """With a host's save staged: whatever the boot does, its defaults and a write after a Delete included."""
+        for more in (["save 01020304"], ["write VFIGHTER_ON 0102"], ["boot", "save 01020304"]):
+            out = self.run_("file " + self.FULL, "stage 1 1 " + self.FULL, "boot", *more, "own")
+            self.assertEqual([l for l in out if l[0] in "RF"], ["F 11432 a1b2c3d4"], more)
+
+    def test_a_failed_read_ends_the_hosts_writes(self):
+        """The title's drop, then the game's Read into its image (its device choice, state 36) and what it does next."""
+        out = self.run_("file " + self.FULL, "stage 1 1 " + self.FULL, "boot", "title", "read VFIGHTER_ON game",
+                        "save defa1701", "save 01020304", "own")
+        self.assertEqual(out[9:], ["= 5 00000000", "write 0 = 0", "write 0 = 0", "F 11432 a1b2c3d4"])
+        out = self.run_("file " + self.FULL, "stage 1 1 " + self.FULL, "read VFIGHTER_OM game", "boot", "title",
+                        "save 01020304", "own")
+        self.assertNotIn("R 4", out)                    # a failure before the title is not forgotten at it
+
+    def test_a_host_with_no_save_creates_one_at_boot_and_a_guest_does_not(self):
+        out = self.run_("stage 1 1 0 00", "boot", "own", "title", "save 01020304", "own")
+        self.assertEqual([l for l in out if l[0] != "R"], ["T 0"] + self.FRESH + ["F 11432 defa1701", "write 0 = 0",
+                                                                               "F 11432 01020304"])
+        self.assertEqual([l for l in out if l[0] == "R"], ["R 4 new", "R 4"])
+        out = self.run_("stage 1 0 0 00", "boot", "title", "save 01020304", "own")
+        self.assertEqual(out, ["T 0"] + self.FRESH + ["write 0 = 0", "F 0 00000000"])
+
+    def test_a_host_whose_file_was_not_shared_keeps_it(self):
+        """No save came with the session but the host has a file (a broken one, or it was lost on the way): neither the
+        boot's fresh one nor a later write goes over it."""
+        out = self.run_("file " + self.FULL, "stage 1 1 0 00", "boot", "title", "save 01020304", "own")
+        self.assertEqual([l for l in out if l[0] != "R"], ["T 0"] + self.FRESH + ["write 0 = 0", "F 11432 a1b2c3d4"])
+        self.assertEqual([l for l in out if l[0] == "R"], ["R 4 new"])
+
+    def test_a_save_of_another_size_is_never_written_back(self):
+        for n, boot in ((4, self.READS), (mkvf2.SAVE_MAX + 1, self.FRESH), (0xFFFF, self.FRESH)):
+            for own in "10":
+                out = self.run_("file " + self.FULL, "stage 1 %s %d a1b2c3d4" % (own, n), "boot", "title",
+                                "save 01020304", "own")
+                self.assertEqual(out, ["T 0"] + boot + ["write 0 = 0", "F 11432 a1b2c3d4"], (n, own))
+
+    def test_once_the_session_ends_a_guest_still_writes_nowhere(self):
+        """The image in RAM is the host's until the reset: a guest's own file is not replaced with it."""
+        for own, file in (("1", "01020304"), ("0", "0a0b0c0d")):
+            out = self.run_("file 11432 0a0b0c0d", "stage 1 %s %s" % (own, self.FULL), "boot", "title", "end",
+                            "save 01020304", "own")
+            self.assertEqual(out[-1], "F 11432 " + file, own)
+
+    def test_every_console_gets_the_same_answers(self):
+        """Host or guest, with whatever each has in its own backup RAM, through the boot, the title and the end."""
+        for save in (self.FULL, "0 00", "4 a1b2c3d4", "%d a1b2c3d4" % (mkvf2.SAVE_MAX + 1)):
+            seen = set()
+            for own in "10":
+                for mine in ([], ["file 11432 0a0b0c0d"], ["file 11432 0a0b0c0d", "cart 11432 0e0f"]):
+                    seen.add(tuple(self.run_("quiet", *mine, "stage 1 %s %s" % (own, save), "setdate", "boot", "title",
+                                             "save 01020304", "read VFIGHTER_ON game", "save 05060708", "stat", "setdate",
+                                             "end", "save 01020304", "stat")))
+            self.assertEqual(len(seen), 1, seen)
 
     def test_a_session_keeps_only_the_online_save(self):
-        out = self.run_("stage 1 1 0 00", "write VF2_VWM__GZ 0a0b", "read VF2_VWM__GZ game", "write VFIGHTER_OM 01",
+        out = self.run_("stage 1 1 0 00", "write VF2_VWM__GZ 0a0b", "read VF2_VWM__GZ probe", "write VFIGHTER_OM 01",
                         "write VFIGHTER_ON 0102", "dump")
-        self.assertEqual([l for l in out if l[0] in "=R"], ["= 4", "= 5 00000000", "= 4", "R 4", "= 0"])
-        self.assertEqual(out[-1], "S 2 1 VFIGHTER_ON 1 01020000")
+        self.assertEqual([l for l in out if l[0] in "=R"], ["= 4", "= 5", "= 4", "R 4 new", "= 0"])
+        self.assertEqual(out[-1], "S 2 0 VFIGHTER_ON 1 01020000")
 
-    def test_no_session_or_a_bad_stage_takes_nothing(self):
-        self.assertEqual(self.run_("stage 0 1 4 a1b2c3d4", "dump"), ["T 1", "S 9999 0  0 00000000"])
-        self.assertEqual(self.run_("stage-bad", "dump"), ["S 9999 0  0 00000000"])
+    def test_with_no_session_or_no_stage_the_save_is_the_consoles_own(self):
+        self.assertEqual(self.run_("stage 0 1 " + self.FULL, "dump"), ["T 1", "S -1 0  0 00000000"])
+        out = self.run_("file 11432 0a0b0c0d", "stage 0 0 0 00", "quiet", "boot", "save 01020304", "own")
+        self.assertEqual(out[-3:], ["boots, plays 0a0b0c0d", "write 0 = 0", "F 11432 01020304"])
+        out = self.run_("stage 0 0 0 00", "write VFIGHTER2_X 0a", "stat", "getdate")
+        self.assertEqual(out[1:], ["R 4", "= 4", "R 3", "= 0", "R 9", "= 119"])
 
-    def test_date_conversion_is_the_consoles_own_and_offline_every_call_is(self):
+    def test_date_conversion_is_the_consoles_own(self):
         self.assertEqual(self.run_("stage 1 0 0 00", "getdate"), ["T 0", "R 9", "= 119"])
-        out = self.run_("stage 0 0 0 00", "write VFIGHTER2_X 0a", "read VFIGHTER2_X game", "stat")
-        self.assertEqual(out, ["T 1", "R 4", "= 119", "R 5", "= 119 00000000", "R 3", "= 119"])
+
+    def test_with_no_save_the_sessions_date_is_not_a_consoles_leftover(self):
+        """The switchboard writes 8 bytes of the block for no save; the rest is what each console's RAM held."""
+        self.assertEqual(self.run_("stage 1 1 0 00", "setdate"), ["T 0", "= 0"])
+
+    def test_the_boots_second_bup_init_keeps_the_sessions_table(self):
+        """BUP_Init runs again between the boot's two Reads, and with every later write."""
+        body = SRC.split("static void hook_bup_init(")[1].split("\n}\n")[0]
+        self.assertIn("LS_SAVE_ON()", body)
+        self.assertNotIn("S.seats", SAVE_H)
 
 
 @unittest.skipUnless((HERE / "build" / "hook.sym").exists(), "needs ./build.sh")
