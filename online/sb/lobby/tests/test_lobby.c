@@ -308,14 +308,15 @@ static void lobby_scenes(void)
     CHECK(!strcmp(s_ll.disc.sub[0], "Waits in line for next game"), "'%s'", s_ll.disc.sub[0]);
 }
 
-/* The news line alone: its last letter is drawn, whatever its length. */
-static void news_line(const char* s, int whole)
+/* The news line alone: whole or cut, and its last letter drawn when its end is one to keep. */
+static void news_line(const char* s, int whole, int end)
 {
     uint16_t last;
     list_begin();
     room_news(s);
     last = g_v1.vram[(s_slot - 1u) * (SATURN_VDP1_HW_CMD_BYTES / 2u) + 4u];
-    CHECK(last == (uint16_t)((s_tex_face[F_SMALL] + 8u * s_goff[F_SMALL][glyph('s')]) >> 3), "'%s': its end is lost", s);
+    CHECK(end == (last == (uint16_t)((s_tex_face[F_SMALL] + 8u * s_goff[F_SMALL][glyph((unsigned char)s[strlen(s) - 1u])]) >> 3)),
+          "'%s': its end %d", s, end);
     CHECK(whole == !cut(F_SMALL), "'%s': whole %d", s, whole);
     list_end();
 }
@@ -324,10 +325,13 @@ static void room_scenes(void)
 {
     char t[64];
     g_scene = "the news line";
-    news_line("Guardian Heroes needs 2 players", 1);
-    news_line("WWWW WWWW WWWW WWWW WWW3 needs 2 players", 1);
-    news_line("WWWWWWWWWWWWWWWWWWWWWWWW needs 2 players", 0);
-    news_line("Guardian Heroes and Saturn Bomberman and Winter Heat need 2 players", 0);
+    news_line("Winter Heat needs 2 players", 1, 1);
+    news_line("GUARDIAN HEROES needs 2 players", 0, 1);
+    news_line("WWWW WWWW WWWW WWWW WWW3 needs 2 players", 0, 1);
+    news_line("WWWWWWWWWWWWWWWWWWWWWWWW needs 2 players", 0, 1);
+    news_line("Waiting for the game to end (45 s)", 0, 1);
+    news_line("KAZ left - ANNA is host now", 1, 1);
+    news_line("A game is on: you watch, then play", 0, 0);
     world("no game yet");
     people();
     room(1, 0, 12, 1);

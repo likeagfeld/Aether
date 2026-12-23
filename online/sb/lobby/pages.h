@@ -16,7 +16,7 @@ static void circle(int x, int y, int d, uint32_t fill)
         int w[2];
         for (k = r; k < d; k++) {
             int dy = 2 * k + 1 - d, n = d;
-            while (n * n + dy * dy > d * d + d) n -= 2;
+            while (n * n + dy * dy > d * d + d + 3) n -= 2;
             w[k > r] = n;
             if (k > r && w[1] != w[0]) break;
         }
@@ -68,31 +68,24 @@ static int ping_w(uint16_t ms)
     return A_PING_W + tw(F_SMALL, &"0000"[4 - n], 0) - tw(F_SMALL, "00", 0);
 }
 
-/* The room's news over at most two lines; past that its start gives way, never its end ("<game> needs 2 players"). */
+/* The room's news on its one line; cut, it keeps its end: "<game> needs 2 players", "Waiting ... (45 s)". */
 static void room_news(const char* s)
 {
     const int w = 146;
+    const char* end = strstr(s, " needs ");
     char a[104];
-    const char *b = 0, *e = s + strlen(s);
-    if (tw(F_SMALL, s, 0) <= w || e - s > 100) { s_clip = w; tx(F_SMALL, s, 50, 93, C_AMB, bgat(88)); return; }
-    for (const char* k = s + 1; k < e; k++) {            /* the longest first line that fits, once the rest fits too */
-        if (k[-1] != ' ' || tw(F_SMALL, k, 0) > w) continue;
-        memcpy(a, s, (size_t)(k - s) - 1u);
-        a[k - s - 1] = '\0';
-        if (b && tw(F_SMALL, a, 0) > w) break;
-        b = k;
+    int x = 50;
+    if (!end && s[0] && s[strlen(s) - 1u] == ')') end = strrchr(s, '(');
+    if (end && end > s && end[-1] == ' ') end--;
+    if (end && end > s && end - s < (int)sizeof(a) && tw(F_SMALL, s, 0) > w && tw(F_SMALL, end, 0) < w) {
+        memcpy(a, s, (size_t)(end - s));
+        a[end - s] = '\0';
+        s_clip = w - tw(F_SMALL, end, 0);
+        x += tx(F_SMALL, a, x, 93, C_AMB, bgat(88));
+        s = end;
     }
-    if (!b) b = e;
-    if (*b) {
-        size_t n = (size_t)(b - s) - 1u;
-        memcpy(a, s, n);
-        a[n] = '\0';
-        s_clip = w;
-        tx(F_SMALL, a, 50, 87, C_AMB, bgat(84));
-        s = b;
-    }
-    s_clip = w;
-    tx(F_SMALL, s, 50, 96, C_AMB, bgat(92));
+    s_clip = 50 + w - x;
+    tx(F_SMALL, s, x, 93, C_AMB, bgat(88));
 }
 
 /* The room's start: the count dialog's box with four lines, the last what this console does. */
