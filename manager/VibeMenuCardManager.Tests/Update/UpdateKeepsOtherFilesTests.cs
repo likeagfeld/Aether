@@ -344,8 +344,9 @@ public class UpdateKeepsOtherFilesTests
         foreach (string[] args in new string[][] { ["manifest", Path.Combine(t.Dir, "win-x64")], ["zip", Path.Combine(t.Dir, "win-x64"), zip, "AetherCardManager"] })
         {
             System.Diagnostics.Process? p = null;
-            try { p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("python", [unixpack, .. args]) { UseShellExecute = false, CreateNoWindow = true }); }
-            catch (System.ComponentModel.Win32Exception) { }
+            foreach (string python in new[] { "python", "python3" })        // Linux has it under the second name only
+                try { p ??= System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(python, [unixpack, .. args]) { UseShellExecute = false, CreateNoWindow = true }); }
+                catch (System.ComponentModel.Win32Exception) { }
             Skip.If(p == null, "no python here");
             Assert.True(p!.WaitForExit(60_000) && p.ExitCode == 0, "unixpack.py " + args[0]);
         }
