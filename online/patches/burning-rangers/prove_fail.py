@@ -369,6 +369,7 @@ SOURCE_MUTATIONS += [
     ("test_a_session_skips_the_boot_intro_on_every_console", "    {0x060784AE, 0xE70F, 0xE703},", ""),
     ("test_round_13s_debris_bursts_alike_on_every_console", "{0x0607C35E, 0x7708, 0xE77F}, ", ""),
     ("test_round_13s_debris_bursts_alike_on_every_console", "            hold_debris();\n", ""),
+    ("test_a_dead_uart_is_a_lost_call_after_120_reads", "#define LS_LSR_GONE 120 ", "#define LS_LSR_GONE 8   "),
     ("Retail.test_the_hook_fits_its_home", '#define POOL_CAP "0x060CFBE8"', '#define POOL_CAP "0x060CFFE8"'),
     ("Retail.test_the_hook_fits_its_home", 'unsigned int igr_h[BR_IGR_LONGS - IGR_T - IGR_M] __attribute__((section(".hbss")));',
      'unsigned int igr_h[BR_IGR_LONGS - IGR_T - IGR_M];'),

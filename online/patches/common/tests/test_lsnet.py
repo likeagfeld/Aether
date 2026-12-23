@@ -23,6 +23,9 @@ _spec.loader.exec_module(sb)
 BUILDS = ((10, 1), (2, 2), (4, 2), (6, 2), (7, 2), (2, 4))
 
 
+GONE = 120                          # LS_LSR_GONE as the hooks set it (burning-rangers/hook.c)
+
+
 class Hook:
     """One host build of lsnet.h; run() feeds it commands (see lsnet_host.c)."""
     _exe = {}
@@ -302,34 +305,43 @@ class Transport(unittest.TestCase):
                 self.assertEqual((st["resets"], st["seats"]), (0, 10))
 
     def test_a_uart_that_reads_ff_never_hangs_a_read_and_ends_a_wait_as_a_lost_call(self):
-        """LS_LSR_GONE 8: every register reads 0xFF from now on (no modem answers). Arming, a step and a packet up
+        """LS_LSR_GONE: every register reads 0xFF from now on (no modem answers). Arming, a step and a packet up
         return, and a wait ends the session; with LS_DROP_RESETS it resets the console."""
         for drop, resets in ((False, 0), (True, 1)):
             with self.subTest(drop=drop):
-                h = Hook(self.tmp, 10, 1, drop, gone=8)
+                h = Hook(self.tmp, 10, 1, drop, gone=GONE)
                 _, _, st = h.run(10, ["lsr ff 0", "arm", "read", "up 0 0", "wait"])
                 self.assertEqual((st["resets"], st["seats"]), (resets, 0))
 
-    def test_a_few_lsr_reads_of_ff_cost_nothing(self):
-        """7 in a row, then the modem answers: the bundle is taken, every seat kept; 7, one good read, 7: the same."""
+    def glitch(self, n, at):
+        """N reads of 0xFF, from the first read or (4 times) from the AT-th one, inside the wait; then the bundle."""
         first = sb.ls_down(0, bytes(10), bytes(10), 1).hex()
-        h = Hook(self.tmp, 10, 1, gone=8)
-        for cmds in (["lsr ff 7", "rx " + first, "wait"],
-                     ["lsr ff 7 4", "dcdseq 1111 " + first, "wait"]):      # inside the wait, 4 times 7
-            with self.subTest(cmds=len(cmds)):
-                rows, _, st = h.run(10, cmds + ["take"])
-                self.assertEqual((len(rows), st["resets"], st["seats"], st["rx_bad"]), (1, 0, 10, 0))
+        cmds = ["lsr ff %d %d" % (n, at), "dcdseq 1111 " + first, "wait"] if at else \
+            ["lsr ff %d" % n, "rx " + first, "wait"]
+        rows, _, st = Hook(self.tmp, 10, 1, gone=GONE).run(10, cmds + ["take"] * (n < GONE))
+        return len(rows), st["resets"], st["seats"], st["rx_bad"]
+
+    def test_a_short_glitch_of_ff_costs_nothing(self):
+        """Up to 119 in a row, then the modem answers: the bundle is taken, every seat kept; a good read between two
+        glitches starts the count again. In a wait a read is about 4 us: 8 of them would be a 30 us glitch."""
+        for n in (7, 8, 60, 119):
+            for at in (0, 4):
+                with self.subTest(n=n, at=at):
+                    self.assertEqual(self.glitch(n, at), (1, 0, 10, 0))
+
+    def test_120_reads_of_ff_in_a_wait_are_a_lost_call(self):
+        self.assertEqual(self.glitch(GONE, 4)[2], 0)
 
     def test_an_overrun_that_never_clears_ends_its_drain(self):
         """LSR stuck at 0x63 (data and overrun, never 0xFF): one read and an arm return; the overruns are counted."""
-        _, _, st = Hook(self.tmp, 10, 1, gone=8).run(10, ["lsr 63 0", "arm", "read"])
+        _, _, st = Hook(self.tmp, 10, 1, gone=GONE).run(10, ["lsr 63 0", "arm", "read"])
         self.assertEqual((st["rx_bad"], st["seats"]), (1, 10))
 
     VALUES = "06034964 00000001 06034962 EA00FF01"
 
     def stuck(self, *cmds):
         """The bytes ls_stuck sent, [(field, bytes)]; ten seats, run 1 played."""
-        h = Hook(self.tmp, 10, 1, gone=8, stuck=True)
+        h = Hook(self.tmp, 10, 1, gone=GONE, stuck=True)
         h.run(10, ["rx " + sb.ls_down(0, bytes(10), bytes(10), 1).hex(), "take"] + list(cmds))
         return h.vbl
 
@@ -361,7 +373,7 @@ class Transport(unittest.TestCase):
     def test_nothing_is_reported_in_a_wait_or_from_inside_a_send_or_before_a_session(self):
         self.assertEqual(self.stuck("sending 1", "stuck 5000 " + self.VALUES), [])
         self.assertEqual(self.stuck("waited 2", "stuck 5000 " + self.VALUES), [])
-        h = Hook(self.tmp, 10, 1, gone=8, stuck=True)
+        h = Hook(self.tmp, 10, 1, gone=GONE, stuck=True)
         h.run(0, ["stuck 5000 " + self.VALUES])
         self.assertEqual(h.vbl, [])
 

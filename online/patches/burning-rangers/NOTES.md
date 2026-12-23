@@ -2628,6 +2628,13 @@ reset more than once a frame (0x060376CC, 0x0603776C), so the end tried, not the
 Screens: the vs route on h4 and on the same build with the cap at 0x060CFDE8, a shot every 10 runs: 357 of 357 equal
 (and 365 of 365 in the first pass).
 
+**2026-12-22: the margins above are too good.** The scripted walk in Mission 1 round 00 (no pokes, no held steps, seat 0) on
+a test build with the cap at 0x060CFA80 wanted 725 entries at run 1581: 15 refused there, 40 over runs 1578-1611 (7 runs;
+counted at the thunks' skip labels). A refused entry does not move the pool, so the "highest end tried" stops at the cap
+and hides the rest: count refusals. This cap, 0x060CFBE8, holds exactly 725 (the last at 0x060CFBE0): nothing to spare.
+v0.5's test build on the same script (the players part from the other run at run 784): 0 refused in three runs (6,397
+counted runs, both seats), highest 0x060CF868. So 0x060CFA80 drops polygons; this cap has not been seen to.
+
 Seat pairs on the release layout: Mission 1 to its end and Versus (pv0/pv1, 3,700 runs) 0 of 3,535 runs differ;
 Mission 1's console with P2 (k1g/k2g) 0 of 1,649.
 
@@ -2709,7 +2716,8 @@ at boot) sit above the pool cap, in what .hbss leaves. The cap is unchanged. Rel
 ls_lsr and ls_arm emptied the FIFO with no bound: a UART whose every register reads 0xFF (nothing answers on the
 cartridge bus) held the main loop there for good. Measured with this release hook on a rig with a 16550: every step
 stops at once, no STALL goes up, the combo does nothing. Now a drain ends after 64 reads, an LSR of 0xFF is no data, and
-8 of them in a row are a lost call: the game goes on offline, as after a dropped carrier (rig, from run 1300 on).
+120 of them in a row are a lost call: the game goes on offline, as after a dropped carrier (rig, from run 1300 on, with the
+first bound, 8). A read in a wait is about 4 us, so 8 was a 30 us glitch (Rudger); 120 is under half a millisecond.
 Opt-in in lsnet.h; the other games' release hooks keep their bytes (all 21 built both ways). Home 544 -> 520 B free.
 
 ### The freeze report (LS_STUCK)
@@ -2744,6 +2752,6 @@ The dropped one's 8-10 fields more were measured once and are more than its cycl
 (no step runs): 161 cycles a field, and 0.44 ms every 4th field from 12 s on, 11,438 of its 11,686 cycles the leave's own
 wait for the pads.
 
-Room: release home 492 B free without the report, 100 B with it, under the user's 400 B floor: test_the_hook_fits_its_home fails on purpose until
-the user waives the floor or lowers the pool cap. HARNESS builds keep ls_stuck above a lower cap of their own
+Room: release home 492 B free without the report, 100 B with it, under the user's 400 B floor: test_the_hook_fits_its_home fails on purpose for now:
+lowering the pool cap to 0x060CFA80 (404 B free) drops map polygons (The pool cap, 2026-12-22). HARNESS builds keep ls_stuck above a lower cap of their own
 (0x060CF8A8).

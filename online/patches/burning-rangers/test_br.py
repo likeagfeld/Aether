@@ -255,6 +255,10 @@ class Source(unittest.TestCase):
         self.assertEqual(ops[11:13], ["jmp @r0", "mov r15,r4"])
         self.assertIn("static struct { unsigned short quiet;", self.src())      # the word at vb+0
 
+    def test_a_dead_uart_is_a_lost_call_after_120_reads(self):
+        # under half a millisecond of ls_wait; 8 was a 30 us bus glitch (common/tests/test_lsnet.py counts them)
+        self.assertRegex(self.src(), r"#define LS_LSR_GONE 120\s")
+
     def test_each_pad_step_restarts_the_vblank_leaves_count(self):
         # without it hook_vbl reads the SMPC in play, 12 s after the last wait
         self.assertRegex(self.src(), r"CALL\(PARSE\)\(\);\n    vb\.quiet = 0;\n")

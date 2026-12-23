@@ -75,7 +75,7 @@
 
 #define LS_SEATS 2
 #define LS_PADW  4
-#define LS_LSR_GONE 8               /* a UART that reads 0xFF this often in a row: the call is lost */
+#define LS_LSR_GONE 120             /* a UART that reads 0xFF this often in a row: the call is lost (under 0.5 ms of a wait) */
 #define LS_STUCK_ATTR __attribute__((section(".hbss2")))
 #ifdef HARNESS
 #define LS_STUCK_FN __attribute__((section(".hcode")))       /* the test build's home has no room for it */
