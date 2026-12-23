@@ -185,6 +185,37 @@ public class UpdateCheckTests
         Assert.Equal("notice", File.ReadAllText(Path.Combine(app, "NOTICE.txt")));      // nothing is replaced while the app runs
     }
 
+    // 0.2 and earlier renamed the whole folder to <folder>.old at an update: at the next start of this version the
+    // player is told where that is and that files of theirs may be in it, once.
+    [Fact]
+    public async Task A_folder_left_by_an_earlier_versions_update_is_said_at_the_start_once()
+    {
+        using var t = new TempCard();
+        string app = PackagedApp(t.Dir), old = app + ".old";
+        Directory.CreateDirectory(Path.Combine(old, "release"));
+        File.WriteAllText(Path.Combine(old, "NOTICE.txt"), "notice");
+        File.WriteAllText(Path.Combine(old, "my disc.cue"), "mine");
+        static string Text(Control c) => string.Join("\n", Avalonia.LogicalTree.LogicalExtensions.GetSelfAndLogicalDescendants(c).OfType<TextBlock>().Select(b => b.Text));
+        var (first, again) = await HeadlessApp.Run(async () =>
+        {
+            var w = new MainWindow(removableDriveListForTests: () => []) { AppDirForTests = app };
+            w.ShowUpdateFailure();
+            await w.OldFolderNoticeTask;
+            string first = w.UpdateBanner.IsVisible ? Text(w.UpdateBanner.Child!) : "";
+            w.Close();
+            var next = new MainWindow(removableDriveListForTests: () => []) { AppDirForTests = app };
+            next.ShowUpdateFailure();
+            await next.OldFolderNoticeTask;
+            bool again = next.UpdateBanner.IsVisible;
+            next.Close();
+            return (first, again);
+        });
+        Assert.Contains(old, first);
+        Assert.Contains("for example my disc.cue", first);
+        Assert.False(again);
+        Assert.Equal("mine", File.ReadAllText(Path.Combine(old, "my disc.cue")));
+    }
+
     [Fact]
     public void The_downloads_progress_reads_in_megabytes() =>
         Assert.Equal("Downloading a.zip: 300 of 1,158 MB (25%)", MainWindow.UpdateProgress("a.zip", 314_572_800, 1_214_072_049));

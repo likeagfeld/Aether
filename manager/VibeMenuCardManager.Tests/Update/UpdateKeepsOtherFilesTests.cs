@@ -153,10 +153,15 @@ public class UpdateKeepsOtherFilesTests
             WaitFor(Path.Combine(t.Dir, "restarted.txt"));
             File.Delete(Path.Combine(t.Dir, "restarted.txt"));
         }
+        // the usual case, no file of the old version to remove (0.2 and 0.3 beta 6 differ in none): the same again
+        Assert.Empty(AppUpdate.Plan(app, AppUpdate.Stage(Package(Path.Combine(t.Dir, "again"), "0.4"), app)).Drop);
+        Assert.True(RunUpdater(t.Dir, app, powershell) == 0, LogOf(t.Dir));
+        IsVersion(app, "0.4");
+        InPlace(app, mine, "after an update that removes nothing");
         Assert.Equal(["Saturn [my games]", "Saturn [my games].old"], Directory.GetDirectories(t.Dir, "Saturn*").Select(Path.GetFileName).Order());
         string notice = AppUpdate.OldFolderNotice(app)!;
         Assert.Contains(old, notice);
-        Assert.Contains("1 file there is not the Card Manager's (for example My older disc.cue)", notice);
+        Assert.Contains("1 file there is not among this version's own files (for example My older disc.cue)", notice);
     }
 
     [Fact]
@@ -213,6 +218,34 @@ public class UpdateKeepsOtherFilesTests
         var e = Assert.Throws<UpdateException>(() => AppUpdate.Installed(app));
         Assert.Contains("cannot be written to", e.Message);
         Assert.Contains("release page", e.Message);
+    }
+
+    // The package as package.ps1 really makes it: unixpack.py's list and its zip with one folder inside (Python on
+    // this PC), then staged and planned by the Card Manager.
+    [SkippableFact]
+    public void A_package_made_by_unixpack_is_staged_with_the_list_unixpack_wrote()
+    {
+        string unixpack = Repo.P("manager/release/unixpack.py");
+        using var t = new TempCard();
+        var (app, _) = Folder(t.Dir, "0.2");
+        string src = Source(t.Dir, "0.3"), zip = Path.Combine(t.Dir, "AetherCardManager-win-x64-0.3.zip");
+        File.Delete(Path.Combine(src, AppUpdate.ManifestName));
+        Directory.Move(src, Path.Combine(t.Dir, "win-x64"));
+        foreach (string[] args in new string[][] { ["manifest", Path.Combine(t.Dir, "win-x64")], ["zip", Path.Combine(t.Dir, "win-x64"), zip, "AetherCardManager"] })
+        {
+            System.Diagnostics.Process? p = null;
+            try { p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("python", [unixpack, .. args]) { UseShellExecute = false, CreateNoWindow = true }); }
+            catch (System.ComponentModel.Win32Exception) { }
+            Skip.If(p == null, "no python here");
+            Assert.True(p!.WaitForExit(60_000) && p.ExitCode == 0, "unixpack.py " + args[0]);
+        }
+        string wrote = File.ReadAllText(Path.Combine(t.Dir, "win-x64", AppUpdate.ManifestName));
+        string staged = AppUpdate.Stage(zip, app);
+        Assert.Equal("0.3", File.ReadAllText(Path.Combine(staged, "version.txt")));
+        Assert.Equal(wrote, File.ReadAllText(Path.Combine(staged, AppUpdate.ManifestName)));
+        var plan = AppUpdate.Plan(app, staged);
+        Assert.Equal(wrote.Split('\n', StringSplitOptions.RemoveEmptyEntries), plan.Put);
+        Assert.Equal(["lib/only-0.2.dll", "retired-0.2/data.bin"], plan.Drop);
     }
 
     [Fact]

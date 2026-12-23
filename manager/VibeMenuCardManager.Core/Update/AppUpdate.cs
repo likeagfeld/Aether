@@ -461,8 +461,8 @@ public static class AppUpdate
 
     /// <summary>What to tell the player about a &lt;folder&gt;.old beside the app's folder, else null (none there, or
     /// not a Card Manager's). 0.1, 0.2 and the 0.3 betas renamed the whole folder to that at an update, the player's
-    /// own files with it. This version never deletes or changes it: it says where it is and what in it is not the
-    /// Card Manager's.</summary>
+    /// own files with it. This version never deletes or changes it: it says where it is and what in it is not one of
+    /// this version's own files (the old version left no list of its own, so a file only it had counts too).</summary>
     public static string? OldFolderNotice(string appDir)
     {
         try
@@ -474,7 +474,7 @@ public static class AppUpdate
             if (others.Count == 0)
                 return $"An earlier update left the previous version in {old}. It holds only the Card Manager's own files: you can delete that folder.";
             return $"An earlier update moved everything that was in this folder to {old}. {others.Count} " + (others.Count == 1 ? "file there is" : "files there are") +
-                   $" not the Card Manager's (for example {others[0]}): if they are yours, move them back. Updates no longer move or delete your files, " +
+                   $" not among this version's own files (for example {others[0]}): if they are yours, move them back. Updates no longer move or delete your files, " +
                    "and nothing removes that folder but you.";
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }

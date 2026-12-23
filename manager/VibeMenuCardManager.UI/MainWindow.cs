@@ -1826,8 +1826,8 @@ public sealed partial class MainWindow : Window
     /// earlier version's leftover folder that may hold the player's files (OldFolderNotice).</summary>
     public void ShowUpdateFailure()
     {
-        _updateFailure = Core.Update.AppUpdate.TakeFailure(UpdateFailedPath()) ?? OldFolderNotice();
-        if (_updateFailure == null) return;
+        _updateFailure = Core.Update.AppUpdate.TakeFailure(UpdateFailedPath());
+        if (_updateFailure == null) { OldFolderNoticeTask = ShowOldFolderNotice(); return; }
         var page = new Button { Content = "Download page" };
         var close = new Button { Content = "Close" };
         page.Click += (_, _) => AboutWindow.OpenUrl(Core.Update.AppUpdate.ReleasesPage);
@@ -1837,10 +1837,9 @@ public sealed partial class MainWindow : Window
 
     /// <summary>A &lt;folder&gt;.old an earlier version's update left beside the app's folder (it may hold the player's
     /// own files): where it is and what is in it, said once for each state of it.</summary>
-    string? OldFolderNotice()
+    static string? OldFolderNotice(string appDir)
     {
-        string appDir = (AppDirForTests ?? AppContext.BaseDirectory).TrimEnd(Path.DirectorySeparatorChar, '/');
-        if (Core.Update.AppUpdate.OldFolderNotice(appDir) is not string notice) return null;
+        if (!Directory.Exists(appDir + ".old") || Core.Update.AppUpdate.OldFolderNotice(appDir) is not string notice) return null;
         string told = Path.Combine(AppDataDir.Get(), "old-folder-told.txt");
         try
         {
@@ -1849,6 +1848,22 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         return notice;
+    }
+
+    /// <summary>Tests: the look at the old folder that ShowUpdateFailure started.</summary>
+    public Task OldFolderNoticeTask { get; private set; } = Task.CompletedTask;
+
+    /// <summary>The old folder is read off the window's thread (it can hold thousands of files); its notice goes into
+    /// the banner, beside the offer of a newer version when that is already showing.</summary>
+    async Task ShowOldFolderNotice()
+    {
+        string appDir = (AppDirForTests ?? AppContext.BaseDirectory).TrimEnd(Path.DirectorySeparatorChar, '/');
+        if (await Task.Run(() => OldFolderNotice(appDir)) is not string notice || _updateFailure != null) return;
+        _updateFailure = notice;
+        if (AvailableUpdate != null && UpdateBanner.IsVisible) { ShowUpdateBanner(AvailableUpdate); return; }
+        var close = new Button { Content = "Close" };
+        close.Click += (_, _) => { _updateFailure = null; UpdateBanner.IsVisible = false; };
+        ShowBanner(new TextBlock { Text = notice, TextWrapping = Avalonia.Media.TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center }, close);
     }
 
     void ShowUpdateBanner(Core.Update.ReleaseInfo r)
