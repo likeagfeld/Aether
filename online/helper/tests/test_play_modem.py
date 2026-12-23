@@ -24,17 +24,24 @@ class Ctl(unittest.TestCase):
         self.path = os.path.join(self.d, "ctl.json")
 
     def test_each_play_setting_is_the_labs_answer_commands(self):
-        self.assertEqual(play_modem.ctl("default", 1)["answer_at"], [])
-        self.assertEqual(play_modem.ctl("ec_off", 1)["answer_at"], ["AT\\N0"])
-        self.assertEqual(play_modem.ctl("v32b", 1)["answer_at"], ["AT+MS=V32B"])
+        rep = play_modem.lab_matrix.EC_REPORT_AT
+        self.assertEqual(play_modem.ctl("default", 1)["answer_at"], rep)
+        self.assertEqual(play_modem.ctl("ec_off", 1)["answer_at"], rep + ["AT\\N0"])
+        self.assertEqual(play_modem.ctl("comp_off", 1)["answer_at"], rep + ["AT%C0"])
+        self.assertEqual(play_modem.ctl("v32b", 1)["answer_at"], rep + ["AT+MS=V32B"])
         self.assertEqual(play_modem.ctl("v32b", 1)["stats_at"], ["AT&V", "AT&V1", "AT%L", "AT%Q", "AT+MS?", "AT#UD"])
-        self.assertEqual(play_modem.ctl("report", 1)["answer_at"], ["AT+MR=2"])
-        self.assertEqual(play_modem.ctl("v34", 1)["answer_at"], ["AT+MR=2", "AT+MS=V34"])
-        self.assertEqual(play_modem.ctl("v34_ecoff", 1)["answer_at"], ["AT+MR=2", "AT+MS=V34", "AT\\N0"])
-        self.assertEqual(play_modem.ctl("v34_only", 1)["answer_at"], ["AT+MR=2", "AT+MS=V34,0"])
-        self.assertEqual(play_modem.ctl("v32", 1)["answer_at"], ["AT+MR=2", "AT+MS=V32"])
-        self.assertEqual(play_modem.ctl("v22b", 1)["answer_at"], ["AT+MR=2", "AT+MS=V22B"])
-        self.assertEqual(play_modem.ctl("direct", 1)["answer_at"], ["AT+MR=2", "AT\\N1"])
+        self.assertEqual(play_modem.ctl("report", 1)["answer_at"], rep)
+        self.assertEqual(play_modem.ctl("v34", 1)["answer_at"], rep + ["AT+MS=V34"])
+        self.assertEqual(play_modem.ctl("v34_ecoff", 1)["answer_at"], rep + ["AT+MS=V34", "AT\\N0"])
+        self.assertEqual(play_modem.ctl("v34_only", 1)["answer_at"], rep + ["AT+MS=V34,0"])
+        self.assertEqual(play_modem.ctl("v32", 1)["answer_at"], rep + ["AT+MS=V32"])
+        self.assertEqual(play_modem.ctl("v22b", 1)["answer_at"], rep + ["AT+MS=V22B"])
+        self.assertEqual(play_modem.ctl("direct", 1)["answer_at"], rep + ["AT\\N1"])
+
+    def test_no_command_is_sent_twice(self):
+        for name in play_modem.lab_matrix.SETUPS:
+            a = play_modem.ctl(name, 1)["answer_at"]
+            self.assertEqual(len(a), len(set(a)), name)
 
     def test_every_setting_is_one_the_wrapper_takes(self):
         now = time.time()
@@ -50,10 +57,10 @@ class Ctl(unittest.TestCase):
         now = time.time()
         play_modem.write(self.path, play_modem.ctl("ec_off", now + 60))
         c = dreampi_lab.read_control(self.path, now, os.getuid())
-        self.assertEqual((c["setup"], c["answer_at"]), ("ec_off", ["AT\\N0"]))
+        self.assertEqual((c["setup"], c["answer_at"][-1]), ("ec_off", "AT\\N0"))
         self.assertEqual(os.stat(self.path).st_mode & 0o777, 0o644)
         self.assertIsNone(dreampi_lab.read_control(self.path, now + 61, os.getuid()))
-        self.assertTrue(play_modem.show(self.path, now, os.getuid()).startswith("ec_off (answer_at AT\\N0"))
+        self.assertTrue(play_modem.show(self.path, now, os.getuid()).startswith("ec_off (answer_at AT+MR=2 "))
         self.assertTrue(play_modem.show(self.path, now + 61, os.getuid()).startswith("none"))
 
     def test_a_setting_that_would_change_the_modem_for_good_is_never_written(self):
@@ -117,14 +124,14 @@ class Runner(unittest.TestCase):
         self.assertIn("dreampi_lab.py --no-daemon", calls[1])
         self.assertIn("logger -t sb-play-modem -- modem setting ec_off (wrapper started for 3600 s)", calls)
         self.assertIn("logger -t sb-play-modem -- sb-lab-dreampi listening", calls)
-        self.assertEqual(self.ctl()["answer_at"], ["AT\\N0"])
+        self.assertEqual(self.ctl()["answer_at"][-1], "AT\\N0")
 
     def test_with_the_wrapper_running_only_the_control_file_changes(self):
         rc, calls = self.run_sh("v32b", active=1, ss="ESTAB 0 0 127.0.0.1:20011 127.0.0.1:40000")
         self.assertEqual(rc, 0, self.out)
         self.assertEqual(calls, ["logger -t sb-play-modem -- modem setting v32b (from the next call; the wrapper was "
                                  "running)"])
-        self.assertEqual(self.ctl()["answer_at"], ["AT+MS=V32B"])
+        self.assertEqual(self.ctl()["answer_at"][-1], "AT+MS=V32B")
 
     def test_a_call_up_is_never_cut_by_starting_the_wrapper(self):
         rc, calls = self.run_sh("ec_off", ss="ESTAB 0 0 127.0.0.1:20011 127.0.0.1:40000")
@@ -150,10 +157,78 @@ class Runner(unittest.TestCase):
         self.assertEqual(rc, 2)
         self.assertEqual(calls, [])
 
+    def test_calls_prints_the_wrappers_calls_and_usage_offers_comp_off(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d)
+        sh = os.path.join(os.path.dirname(HERE), "lab", "play_modem.sh")
+        with open(os.path.join(d, "out.jsonl"), "w") as f:
+            f.write(json.dumps(dict(ev="answered", setup="comp_off", connect=True, t=5.0,
+                                    lines=["+DR: NONE", "CONNECT 14400/LAPM"])) + "\n")
+        env = dict(os.environ, SB_LAB_DIR=d, SB_PLAY_PYTHON=sys.executable)
+        p = subprocess.run(["sh", sh, "calls"], env=env, timeout=30, stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT, universal_newlines=True)
+        self.assertIn("comp_off", p.stdout)
+        self.assertIn("comp none", p.stdout)
+        with open(sh) as f:
+            self.assertIn("|comp_off|", f.read().split("usage:")[1])
+
     def test_only_root(self):
         rc, calls = self.run_sh("default", uid=1000)
         self.assertEqual(rc, 1)
         self.assertEqual(calls, [])
+
+
+class Calls(unittest.TestCase):
+    def events(self, setup, connect, er, dr):
+        return [dict(ev="answer_at", setup=setup, cmd="AT+ER=1", result="OK", lines=[]),
+                dict(ev="answer", setup=setup, t=1.0),
+                dict(ev="answered", setup=setup, connect=True, t=1000.0,
+                     lines=[er, dr, connect] if er else [connect]),
+                dict(ev="restore", setup=setup, cmd="ATZ", result="OK", lines=[])]
+
+    def write(self, evs, junk=False):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d)
+        p = os.path.join(d, "out.jsonl")
+        with open(p, "w") as f:
+            for e in evs:
+                f.write(json.dumps(e) + "\n")
+            if junk:
+                f.write("{torn\n")
+        return p
+
+    def test_one_line_per_answered_call_with_what_the_modem_said(self):
+        evs = (self.events("comp_off", "CONNECT 14400/LAPM", "+ER: LAPM", "+DR: NONE") +
+               self.events("default", "CONNECT 14400/LAPM/V42BIS", "+ER: LAPM", "+DR: V42BIS"))
+        out = play_modem.calls(self.write(evs, junk=True))
+        self.assertEqual(len(out), 2)
+        self.assertIn("comp_off", out[0])
+        self.assertIn("CONNECT 14400/LAPM", out[0])
+        self.assertTrue(out[0].endswith("ec lapm  comp none"), out[0])
+        self.assertTrue(out[1].endswith("ec lapm  comp v42bis"), out[1])
+
+    def test_a_modem_that_said_nothing_is_unknown_not_none(self):
+        out = play_modem.calls(self.write(self.events("comp_off", "CONNECT 14400", None, None)))
+        self.assertTrue(out[0].endswith("ec unknown  comp unknown"), out[0])
+
+    def test_a_call_that_never_answered_is_not_listed(self):
+        evs = [dict(ev="answer_at", setup="x", cmd="AT", result="OK", lines=[]), dict(ev="answer", setup="x", t=1.0)]
+        self.assertEqual(play_modem.calls(self.write(evs)), [])
+
+    def test_the_extended_connect_text_still_answers(self):
+        import dreampi_answer
+
+        class Ser:
+            data = b"+ER: LAPM\r\n+DR: NONE\r\nCONNECT 14400/LAPM\r\n"
+
+            def write(self, b):
+                pass
+
+            def read(self, n):
+                c, self.data = self.data[:n], self.data[n:]
+                return c
+        self.assertTrue(dreampi_answer.answer(Ser(), 5))
+        self.assertEqual(dreampi_answer.LAST[-1], "CONNECT 14400/LAPM")
 
 
 if __name__ == "__main__":

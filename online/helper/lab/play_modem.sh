@@ -1,6 +1,6 @@
 #!/bin/sh
 # The answering modem's setting for normal play (as root), on the lab's wrapper unit (dreampi_lab.sh):
-#   sh play_modem.sh default|ec_off|v32b|report|v34|v34_ecoff|v34_only [max_seconds] | off | status
+#   sh play_modem.sh default|ec_off|comp_off|ec_comp_off|v32b|report|v34|v34_ecoff|v34_only [max_seconds] | off | status | calls
 # A setting while the wrapper runs is only a new control file (next call); starting or stopping the wrapper restarts
 # DreamPi and is refused with a call up unless SB_PLAY_FORCE=1. Every switch is logged to the journal as sb-play-modem.
 set -eu
@@ -22,6 +22,7 @@ wait_listening() {
     "$PY" "$HERE/play_modem.py" listening "$1" "$2" && say "$1 listening" || say "WARNING: $1 not listening yet"
 }
 
+[ "${1:-}" != calls ] || exec "$PY" "$HERE/play_modem.py" calls "$DIR/out.jsonl"   # reading needs no root
 [ "$(id -u)" = 0 ] || { echo "play_modem: run as root (sudo)" >&2; exit 1; }
 case "${1:-}" in
 status)
@@ -41,7 +42,7 @@ off)
         say "modem setting off (DreamPi alone; the wrapper was not running)"
     fi ;;
 ""|-*)
-    echo "usage: $0 default|ec_off|v32b|report|v34|v34_ecoff|v34_only [max_seconds] | off | status" >&2; exit 2 ;;
+    echo "usage: $0 default|ec_off|comp_off|ec_comp_off|v32b|report|v34|v34_ecoff|v34_only [max_seconds] | off | status | calls" >&2; exit 2 ;;
 *)
     set_="$1" max="${2:-21600}"
     running=0
