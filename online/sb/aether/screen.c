@@ -61,7 +61,12 @@
 /* VDP1 VRAM: lookup tables for the card (the library's own, 0x10000, serve the list screens) */
 #define LUT_BASE  0x7E000u
 #define LUT_MAX   128u
+#ifndef SB_TWO_LISTS                                /* lists.h: set by the build */
+#define LUT_AT    LUT_BASE
 #define CMD_MAX   1400u
+#define DOT_BG    s_dot_bg
+#define DOT_Y     s_dot_y
+#endif
 /* the palette-coded pulse dots: VDP1 writes these codes, VDP2 colours them from CRAM (SPCTL 0x20: type 0, MSB 0 =
  * palette, ST-058-R2 9.1), so the pulse is three CRAM writes a field and never touches the command list */
 #define DOT_CODE  0x0010u
@@ -183,6 +188,10 @@ static void offset(uint32_t level)
     VDP2_REG(0x110) = level >= 256u ? 0 : 0x0060;       /* CLOFEN: SPCOEN | BKCOEN */
 }
 
+#ifdef SB_TWO_LISTS
+#include "lists.h"
+#endif
+
 static void upload_assets(void)
 {
     uint8_t row[AE_GLYPH_MAX];                       /* one glyph's 8 px rows (on the stack: .bss is tight) */
@@ -287,8 +296,12 @@ void screen_init(void)
     saturn_vdp1_font_add(&saturn_font_default);
     s_cursor_font = saturn_vdp1_font_add(&k_cursor_font);
     upload_assets();
+#ifndef SB_TWO_LISTS
     saturn_vdp1_begin_frame();
     saturn_vdp1_end_frame();
+#else
+    lists_init();
+#endif
     VDP2_REG(0x000) = 0x8000;                            /* TVMD: display on, 320x224 */
 }
 
@@ -297,7 +310,11 @@ void screen_init(void)
  * shows those buffers: Three Dirty Dwarves showed the last panel for 222 fields over its load (rig), and the panel's
  * last frame was still there with only the list emptied, so screen_off waits for the two changes; after a finished
  * fade-out they have already happened (screen_vblank counts them). */
+#ifndef SB_TWO_LISTS
 static void blank_list(void) { *(volatile uint16_t*)VDP1_VRAM = 0x8000; s_blank = 1; }
+#else
+static void blank_list(void) { *(volatile uint16_t*)VDP1_VRAM = 0x8000; s_blank = 1; switched(); }
+#endif
 
 void screen_off(void)
 {
@@ -310,6 +327,10 @@ void screen_off(void)
         while (!(R16(0x25F80004u) & 8u) && ++n < 2000000u) {}
         s_blank++;
     }
+#ifdef SB_TWO_LISTS
+    s_due = 0;
+    head_closed();                                       /* a game finds the head it always did */
+#endif
     for (uint32_t i = 0xF0; i <= 0xF6; i += 2) VDP2_REG(i) = 0;
     VDP2_REG(0x110) = 0;                                 /* no colour offset left for the game */
     VDP2_REG(0x114) = VDP2_REG(0x116) = VDP2_REG(0x118) = 0;
@@ -325,6 +346,9 @@ void screen_live(const char* game)
 void screen_fade_out(void)
 {
     if (!s_live || !s_on) return;
+#ifdef SB_TWO_LISTS
+    if (s_due) { s_next.out = 1; return; }               /* once the card is up */
+#endif
     s_fade_dir = -1;
     s_hold = FADE_HOLD;
 }
@@ -342,6 +366,9 @@ void screen_version(const char* full, const char* mid) { s_ver_full = full; s_ve
 
 void screen_vblank(void)
 {
+#ifdef SB_TWO_LISTS
+    list_field();
+#endif
     if (!s_on) return;
     s_t++;
     if (s_fade_dir > 0) {
@@ -353,6 +380,10 @@ void screen_vblank(void)
     } else if (s_fade_dir < 0) {
         s_fade = s_fade > 256u / FADE_OUT ? s_fade - 256u / FADE_OUT : 0u;
         offset(s_fade);
+#ifdef SB_TWO_LISTS
+        if (s_due) {}                                    /* the list in place is the next page's */
+        else
+#endif
         if (!s_fade && !s_blank) blank_list();          /* black now: the buffers empty while the start goes on */
         else if (s_blank) s_blank++;
     }
@@ -392,7 +423,7 @@ static void cmd_scaled(int x0, int y0, int x1, int y1, uint32_t tex, int w, int 
 
 static uint32_t lut_put(const uint16_t* t)
 {
-    uint32_t a = LUT_BASE + (s_luts < LUT_MAX ? s_luts++ : LUT_MAX - 1u) * 32u;
+    uint32_t a = LUT_AT + (s_luts < LUT_MAX ? s_luts++ : LUT_MAX - 1u) * 32u;
     for (int k = 0; k < 16; k++) *(volatile uint16_t*)(VDP1_VRAM + a + 2u * (uint32_t)k) = t[k];
     return a;
 }
@@ -619,19 +650,21 @@ static void draw_card(void)
     place(onl, 2);
 
     draw_card_box(y, h);
-    s_dot_y = 0;
+    DOT_Y = 0;
     for (int i = 0, ly = y + 8; i < n; ly += k_line[kind[i]].h, i++) {
         int b = ly + k_line[kind[i]].base;
         uint32_t ink = kind[i] == L_TITLE ? C_TXT : kind[i] == L_STATUS ? C_HI : kind[i] == L_LINE ? C_TXT : C_DIM;
         if (kind[i] != L_DOTS) { centred(k_line[kind[i]].face, b, txt[i], ink, card_at(b - 4), iw); continue; }
-        s_dot_bg = card_at(b + 3);
+        DOT_BG = card_at(b + 3);
         for (int d = 0; d < 3; d++) {
             int x = 160 - 13 + 10 * d;
             cmd_rect(x + 1, b, 4, 6, (uint16_t)(DOT_CODE + (uint32_t)d));       /* a 6x6 dot, its corners cut */
             cmd_rect(x, b + 1, 6, 4, (uint16_t)(DOT_CODE + (uint32_t)d));
         }
-        s_dot_y = (uint32_t)b;
+        DOT_Y = (uint32_t)b;
+#ifndef SB_TWO_LISTS
         dots(s_t);
+#endif
     }
     {
         uint32_t ink = mixc(grad(CREDIT_BASE - 3), C_DIM, 200), bg = grad(CREDIT_BASE - 3);
@@ -709,6 +742,36 @@ static void d_card(void* u, const panel_card_t* c)
     s_has_card = 1;
 }
 
+#ifdef SB_TWO_LISTS
+static void end_card(void)
+{
+    list_open();
+    s_nlc = 0;
+    draw_card();
+    list_show(0);
+}
+
+/* The library's frame, its text in one colour a table. */
+static void list_frame(void)
+{
+    const saturn_vdp1_prim_t* p = saturn_vdp1_prims();
+    uint16_t t[16];
+    list_open();
+    s_nlc = 0;
+    for (int n = saturn_vdp1_prim_count(); n--; p++) {
+        int i = 0;
+        if (p->kind != SATURN_VDP1_PRIM_GLYPH) { cmd_rect(p->x, p->y, p->w, p->h, p->color); continue; }
+        while (i < s_nlc && s_lc[i].ink != p->color) i++;
+        if (i == s_nlc) {
+            saturn_vdp1_hw_lut(t, p->color);
+            s_lc[s_nlc].ink = p->color;
+            s_lc[s_nlc++].lut = lut_put(t);          /* at most SATURN_VDP1_MAX_COLORS */
+        }
+        cmd_sprite(p->x, p->y, p->w, p->h, SATURN_VDP1_HW_OWNED_TEX_ADDR + p->tex, s_lc[i].lut);
+    }
+    list_show(1);
+}
+#else
 static void end_card(void)
 {
     uint32_t n = 0;
@@ -724,16 +787,19 @@ static void end_card(void)
     if (!s_live) offset(256);
     s_on = 1;
 }
+#endif
 
 /* The lists: R11's window, its title bar and 8x8 rows, inside the safe area. */
 static void end_list(void)
 {
     const uint16_t fill = c555(card_at(s_box.y + s_box.h / 2)), light = c555(C_ACC), dark = c555(0x1C3C8Cu);
+#ifndef SB_TWO_LISTS
     s_on = 0;
     s_blank = 0;
     s_dot_y = 0;
     if (s_live) { s_fade = 256u; s_fade_dir = 0; }
     offset(256);
+#endif
     saturn_vdp1_begin_frame();
     if (s_box.w) {
         int x = s_box.x, y = s_box.y, w = s_box.w, h = s_box.h;
@@ -760,7 +826,11 @@ static void end_list(void)
             saturn_vdp1_font_select(0);
         }
     }
+#ifndef SB_TWO_LISTS
     saturn_vdp1_end_frame();
+#else
+    list_frame();
+#endif
 }
 
 /* Our room as Aether's room screen draws it: the game and whose room on the title bar, every row in the menu's type,
@@ -794,6 +864,7 @@ static void end_room(void)
     const uint32_t fill = card_at(s_box.y + s_box.h / 2), bar = 0x1C3C8Cu, sel = mixc(fill, C_ACC, 120);
     const int x = s_box.x, y = s_box.y, w = s_box.w, h = s_box.h, right = x + w - 8;
     char b[104];
+#ifndef SB_TWO_LISTS
     uint32_t n = 0;
     while (!(VDP1_EDSR & 2u) && ++n < 400000u) {}       /* the field's draw ends before the list is rewritten */
     s_on = 0;
@@ -804,6 +875,9 @@ static void end_room(void)
     saturn_vdp1_hw_write_header((volatile uint16_t*)VDP1_VRAM, 320, 224);
     s_slot = SATURN_VDP1_HW_OWNED_FIRST_SLOT;
     s_luts = 0;
+#else
+    list_open();
+#endif
     s_nlc = 0;
     cmd_rect(x, y, w, h, c555(fill));
     cmd_rect(x, y, w, 1, c555(C_ACC));
@@ -849,8 +923,12 @@ static void end_room(void)
         left[cut] = '\0';
         text_at(F_SMALL, s_list_x, base, fit(F_SMALL, left, tx - s_list_x, b), lut_for(bg, ink));
     }
+#ifndef SB_TWO_LISTS
     saturn_vdp1_hw_write_end((volatile uint16_t*)VDP1_VRAM, s_slot);
     s_on = 1;
+#else
+    list_show(1);
+#endif
 }
 
 /* ---- Aether's own screens: a Lite disc's room and the name keyboard (Aether's menu/views/ondraw.c) ---- */
@@ -1197,6 +1275,7 @@ static void dialog(const panel_lroom_t* r)
 
 static void list_begin(void)
 {
+#ifndef SB_TWO_LISTS
     uint32_t n = 0;
     while (!(VDP1_EDSR & 2u) && ++n < 400000u) {}       /* the field's draw ends before the list is rewritten */
     s_on = 0;
@@ -1207,14 +1286,21 @@ static void list_begin(void)
     saturn_vdp1_hw_write_header((volatile uint16_t*)VDP1_VRAM, 320, 224);
     s_slot = SATURN_VDP1_HW_OWNED_FIRST_SLOT;
     s_luts = 0;
+#else
+    list_open();
+#endif
     s_nlc = 0;
     s_al = s_clip = s_track = 0;
 }
 
 static void list_end(void)
 {
+#ifndef SB_TWO_LISTS
     saturn_vdp1_hw_write_end((volatile uint16_t*)VDP1_VRAM, s_slot);
     s_on = 1;
+#else
+    list_show(1);
+#endif
 }
 
 static void end_lroom(void)
