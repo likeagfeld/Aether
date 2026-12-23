@@ -103,6 +103,65 @@ class Lead(unittest.TestCase):
         self.assertEqual([round(x, 3) for _, x in f.lead_samples], [0.167, 0.200])
 
 
+class CatchUp(unittest.TestCase):
+    """A delay that drops 14 -> 7 at one frame, by what the seat's player does then."""
+
+    def drop(self, pads, to=7, start=14, runs=600, at=200):
+        """(the pads played, the seat's session, the frames another helper waited for it past those before the drop)."""
+        host = sb.EdgeSession(0, 2, start, host=True, width=2)
+        peer = sb.EdgeSession(1, 2, start, width=2)
+        rows, late = [], 0
+        for r in range(runs):
+            if r == at:
+                self.frame = host.schedule(0, 0, to)
+                host.schedule(0, 1, to)
+            host.own(r, pads(r))
+            peer.own(r, 0)
+            for a, b in ((host, peer), (peer, host)):
+                d = a.send(r / 30.0)
+                if d is not None:
+                    b.receive(d, r / 30.0)
+            rows += [row[0] for _, row in peer.release()]
+            host.release()
+            late += r >= start and len(rows) < r + to     # frame r + to is due once run r is in
+        return rows, host, late
+
+    def presses(self, rows, bit=pp.A):
+        return sum(1 for a, b in zip([0] + rows, rows) if b & bit and not a & bit)
+
+    def test_taps_a_masher_and_a_held_button_lose_no_press(self):
+        for name, pads in (("a tap every 9 runs", lambda r: pp.A if r % 9 < 2 else 0),
+                           ("10 presses a second", lambda r: pp.A if r % 3 < 2 else 0),
+                           ("2 down, 2 up", lambda r: pp.A if r % 4 < 2 else 0),
+                           ("a tap of one run at the drop", lambda r: pp.A if r in (246, 249, 252, 255) else 0),
+                           ("held through it", lambda r: pp.A if 150 <= r < 400 else 0)):
+            rows, seat, late = self.drop(pads)
+            x = [pads(r) for r in range(len(rows) - 7)]
+            self.assertEqual(self.presses(rows), self.presses(x), name)
+            self.assertEqual(late, 0, name)
+            self.assertEqual(rows[-200:], [pads(r) for r in range(len(rows) - 207, len(rows) - 7)], name)   # at 7
+            self.assertLess(seat.last_run, seat.own_next)
+
+    def test_a_player_who_never_sends_two_equal_pads_is_at_the_delay_after_the_bound(self):
+        pads = lambda r: pp.A * (r % 2)     # noqa: E731
+        rows, _, late = self.drop(pads)
+        self.assertEqual(late, 0)
+        end = self.frame + sb.EDGE_CATCH_RUNS
+        num = lambda r: r + 1               # noqa: E731    every run's pad another one: what each frame played
+        played, _, _ = self.drop(num)
+        self.assertEqual([f + 1 - x for f, x in enumerate(played) if self.frame <= f < end], [14] * sb.EDGE_CATCH_RUNS)
+        self.assertEqual({f + 1 - x for f, x in enumerate(played) if f >= end}, {7})
+
+    def test_an_idle_player_is_there_in_as_many_frames_as_it_dropped(self):
+        rows, seat, _ = self.drop(lambda r: pp.A if r >= 260 else 0)
+        self.assertEqual(rows.index(pp.A), 260 + 7)
+
+    def test_a_raise_still_repeats_and_the_next_lowering_starts_afresh(self):
+        rows, seat, late = self.drop(lambda r: pp.A if r % 9 < 2 else 0, to=16)
+        self.assertEqual(self.presses(rows), self.presses([pp.A if r % 9 < 2 else 0 for r in range(len(rows) - 16)]))
+        self.assertIsNone(seat.behind)
+
+
 class Convert(unittest.TestCase):
     """A change of the game's step rate keeps each seat's delay as the time it was."""
 

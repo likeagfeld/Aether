@@ -456,6 +456,7 @@ EDGE_Q = 0.995              # --sync edge (#20): the delay is this quantile of a
 EDGE_FIELD_S = 1 / 59.825   # ... in the Saturn's measured fields (S0FF11EF: ~1,916 ppm slow of the nominal 59.94 Hz)
 EDGE_WINDOW_S = 60.0        # ... over the last this many seconds, re-evaluated this often
 EDGE_AHEAD = 60             # ... a change lands this many runs past the run it was decided at (every helper hears it)
+EDGE_CATCH_RUNS = 60        # ... a lowering skips only pads equal to the one before, for at most this many frames
 EDGE_LOWER_QUIET = 300      # ... a lowering, one field at a time, only this many runs after the last raise
 EDGE_BIN_S = 0.001          # ... the path's legs are summed as histograms this fine
 EDGE_SEAT_CAP = 2           # ... no seat's delay more than this over the median seat's (R11 15:32Z)
@@ -5235,6 +5236,8 @@ class EdgeSession:
         self.mine = {}                              # our console's pad per run
         self.own_next = 0                           # the next run our console sends
         self.last_own = 0
+        self.last_run = -1                          # the run it was sampled at
+        self.behind = None                          # the frame a lowering not yet caught up with landed at
         self.decided = -1                           # our seat's last decided frame
         self.horizon = EDGE_AHEAD if host else 0
         self.cap = None                             # the lockstep host's stop frame: the horizon goes no further
@@ -5384,17 +5387,31 @@ class EdgeSession:
             f = self.decided + 1
             r = self.sample(f)
             if r is None:               # dropped: every helper plays it idle
-                self.decided = f
+                self.decided, self.last_run = f, -1
                 continue
             if r >= self.own_next:
                 break
+            r = self._catch_up(f, r)
             if r >= 0:
+                self.last_run = r
                 self.last_own = self.mine.get(r, self.last_own)     # a run its console skipped: the pad before
                 for k in [k for k in self.mine if k < r]:
                     del self.mine[k]
             self._put(self.seat, f, self.last_own if r >= 0 else 0)
             self.decided = f
         self._fill()
+
+    def _catch_up(self, f, r):
+        """The run our pad for frame f is sampled at, r by the schedule. After a lowering it runs a little behind: only
+        a pad equal to the one before is skipped, so no short press is lost. Every other helper plays what we send."""
+        q = self.last_run + 1
+        if r <= q or self.last_run < 0:
+            self.behind = None
+            return r
+        self.behind = f if self.behind is None else self.behind
+        if f - self.behind >= EDGE_CATCH_RUNS:
+            return r
+        return q + 1 if self.mine.get(q, self.last_own) == self.last_own else q     # one a frame: a hold stays a hold
 
     def _put(self, s, f, pad):
         if self.have[s] < f < max(self.horizon, self.next_rel) + EDGE_FAR:
