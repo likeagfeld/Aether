@@ -4,8 +4,9 @@ of the session (0-30 s, 30 s-2 min, 2 min-end, counted from our Saturn's GO).
 
   python delaylog.py [--label NAME] [FILE ...] [--label NAME2 FILE2 ...]     (no FILE or "-": stdin, e.g. journalctl)
 
-Per session and stretch: the mean input delay in ms (time-weighted: the delay in runs over the step rate held at that
-moment, from sbhelper's "input delay A -> B" and "R0 runs/s -> R" lines; 60 runs/s until the log says otherwise), the
+Per session and stretch: the mean input delay in ms at the rate PLAYED (the health lines' frames/s; time they do not
+cover counts for nothing), the same at the step rate held (from "input delay A -> B" and "R0 runs/s -> R" lines; 60
+runs/s until the log says otherwise), the mean delay in runs (all time-weighted), the
 number of delay changes, the median round trip and loop the 10 s health lines logged, the Saturn's stalls, bad
 packets and the helper's desyncs gained in the stretch. What the log does not say prints "-", never 0. With two or
 more labels the rows are grouped by stretch so the settings sit side by side. Python 3.5+, stdlib only."""
@@ -17,6 +18,7 @@ import sys
 
 STRETCHES = ((0, 30, "0-30 s"), (30, 120, "30 s-2 min"), (120, None, "2 min-end"))
 RATE0 = 60.0
+REPORT_S = 10.0     # sbhelper.LS_REPORT_S: the health line's period
 _TIME = re.compile(r"(?:(\d{4})-(\d\d)-(\d\d)[ T])?(\d\d):(\d\d):(\d\d)(?:[,.](\d{3}))?")
 _SID = re.compile(r"lockstep ([0-9A-Fa-f]{8})(:| ended)")
 # sbhelper.py: "lockstep %08X: %s of %d, delay %d, game ..."
@@ -29,6 +31,7 @@ _CHANGE = re.compile(r"lockstep ([0-9A-Fa-f]{8}): (?:(\d+) runs/s -> (\d+): )?in
 # %s, loop %s, hook ...; its counts: stalls %d, drops %d, rx errors %d; desyncs %d; ..."
 _HEALTH = re.compile(r"lockstep ([0-9A-Fa-f]{8}): \d+ frames/s, Saturn link")
 _ENDED = re.compile(r"lockstep ([0-9A-Fa-f]{8}) ended \(")
+_FPS = re.compile(r"lockstep [0-9A-Fa-f]{8}: (\d+) frames/s")
 _DELAY = re.compile(r"; frame -?\d+, delay (\d+)")
 _LINK = re.compile(r"(\d+) bad packets, round trip (?:(\d+) ms|unknown), loop (?:(\d+) ms|unknown)")
 _STALLS = re.compile(r"its counts: stalls (\d+),")
@@ -110,7 +113,7 @@ def parse(lines, label=""):
             if _HEALTH.search(line):
                 s.health.append((t, int(d.group(1)) if d else None,
                                  int(k.group(2)) if k and k.group(2) else None,
-                                 int(k.group(3)) if k and k.group(3) else None))
+                                 int(k.group(3)) if k and k.group(3) else None, int(_FPS.search(line).group(1))))
             if k or st or ds:
                 s.counts.append((t, int(st.group(1)) if st else None, int(k.group(1)) if k else None,
                                  int(ds.group(1)) if ds else None))
@@ -135,26 +138,59 @@ def _delay_at_start(s):
     return None
 
 
-def mean_delay_ms(s, a, b):
-    """Time-weighted delay in ms over [a, b) of the session's clock; None if the log does not cover it or gives no
-    delay."""
-    t0 = s.t0()
-    end = s.last
+def _segments(s, a, b):
+    """(lo, hi, delay, held rate) pieces of [a, b) within the session, in order; [] if no delay is known."""
+    t0, end = s.t0(), s.last
     a, b = max(a, t0), min(b, end)
     delay, rate = _delay_at_start(s), s.rate0 if s.rate0 is not None else RATE0
+    out, t = [], t0
     if delay is None or b <= a:
-        return None
-    total, t = 0.0, t0
+        return out
     for ct, r, want in s.changes + [(end, None, None)]:
         lo, hi = max(t, a), min(ct, b)
         if hi > lo:
-            total += (hi - lo) * delay * 1000.0 / rate
+            out.append((lo, hi, delay, rate))
         t = max(t, ct)
         if want is not None:
             delay = want
         if r:
             rate = r
-    return total / (b - a)
+    return out
+
+
+def _played(s):
+    """(lo, hi, runs/s) a health line reports: the 10 s before it (the first line's figure also covers the time before
+    it, back to GO); a line that reads 0 reports nothing."""
+    out, prev = [], s.t0()
+    for h in s.health:
+        if h[4] > 0:
+            out.append((max(prev, h[0] - REPORT_S) if out else prev, h[0], float(h[4])))
+        prev = h[0]
+    return out
+
+
+def delay_means(s, a, b):
+    """(ms at the rate played, ms at the step rate held, delay in runs), each time-weighted over [a, b); None for one
+    the log does not give. The played rate is the health lines' frames/s, so only the time they cover counts."""
+    segs = _segments(s, a, b)
+    if not segs:
+        return None, None, None
+    span = segs[-1][1] - segs[0][0]
+    runs = sum((hi - lo) * d for lo, hi, d, _ in segs) / span
+    held = sum((hi - lo) * d * 1000.0 / r for lo, hi, d, r in segs) / span
+    num = den = 0.0
+    for lo, hi, d, _ in segs:
+        for plo, phi, fps in _played(s):
+            x = min(hi, phi) - max(lo, plo)
+            if x > 0:
+                num += x * d * 1000.0 / fps
+                den += x
+    return (num / den if den else None), held, runs
+
+
+def mean_delay_ms(s, a, b):
+    """The delay in ms at the step rate held, time-weighted over [a, b); None if the log gives none."""
+    return delay_means(s, a, b)[1]
 
 
 def _gain(s, col, a, b):
@@ -185,8 +221,9 @@ def rows(s):
         a, b = t0 + lo, (t0 + hi if hi is not None else float("inf"))
         h = [x for x in s.health if a <= x[0] < b]
         ch = [c for c in s.changes if a <= c[0] < b]
-        d = mean_delay_ms(s, a, b)
-        out.append(dict(stretch=name, delay_ms=d, changes=len(ch) if d is not None else None,
+        d, held, runs = delay_means(s, a, b)
+        out.append(dict(stretch=name, delay_ms=d, held_ms=held, runs=runs,
+                        changes=len(ch) if held is not None else None,
                         rtt=_median([x[2] for x in h if x[2] is not None]),
                         loop=_median([x[3] for x in h if x[3] is not None]),
                         stalls=_gain(s, 1, a, b), bad=_gain(s, 2, a, b), desync=_gain(s, 3, a, b)))
@@ -197,11 +234,11 @@ def _f(v, fmt="%.0f"):
     return "-" if v is None else fmt % v
 
 
-COLS = ("stretch", "delay ms", "changes", "rtt ms", "loop ms", "stalls", "bad pkts", "desyncs")
+COLS = ("stretch", "delay ms", "at held rate", "delay runs", "changes", "rtt ms", "loop ms", "stalls", "bad pkts", "desyncs")
 
 
 def _cells(r):
-    return [r["stretch"], _f(r["delay_ms"]), _f(r["changes"], "%d"), _f(r["rtt"]), _f(r["loop"]),
+    return [r["stretch"], _f(r["delay_ms"]), _f(r["held_ms"]), _f(r["runs"], "%.1f"), _f(r["changes"], "%d"), _f(r["rtt"]), _f(r["loop"]),
             _f(r["stalls"], "%d"), _f(r["bad"], "%d"), _f(r["desync"], "%d")]
 
 
