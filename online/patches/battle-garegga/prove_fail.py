@@ -55,7 +55,7 @@ SOURCE_MUTATIONS = [
     ("rec_analog", "hook.c", '    "    mov     #0,r0\\n"\n    "    mov.l   r0,@r3\\n"\n', ''),
     ("step_order", "hook.c", "    hook_rec_flags[0] = 1;\n    priv_call(PAD_READ);",
      "    priv_call(PAD_READ);\n    hook_rec_flags[0] = 1;"),
-    ("step_order", "hook.c", "    S.local = local_pad();\n    ls_next();\n", "    S.local = local_pad();\n"),
+    ("step_order", "hook.c", "    ls_next();\n    if (!S.seats) {", "    if (!S.seats) {"),
     ("step_order", "hook.c", "    G.rng = bgg_pool_stir((volatile unsigned char *)POOL, G.rng);\n", ""),
     ("drop_disarms", "hook.c", "    if (!S.seats) {\n        disarm();\n        priv_call(PAD_READ);",
      "    if (!S.seats) {\n        priv_call(PAD_READ);"),
