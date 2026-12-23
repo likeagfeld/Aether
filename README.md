@@ -97,7 +97,7 @@ SD card
 
 ![Aether Online in action](docs/images/online-demo.gif)
 
-Play Saturn games online in lobbies and rooms, over a NetLink modem. Aether Online runs on the edge model designed by **eaudunord**.
+Play Saturn games online in lobbies and rooms, over a NetLink modem. Its **Per player** delay mode is built on the edge model designed by **eaudunord**, and Aether Online also uses his NetLink tunnel and matchmaking server.
 
 **Getting online**
 
@@ -155,9 +155,15 @@ Press A on **Aether Online** at the top of the game list. **Connect** goes onlin
 
 - **Lobby:** rooms on the left, each with its game's cover, and free players on the right. **New room** opens your own room. A on a room offers **Play**, **Watch** or **Cancel**.
 - **Room:** up to 16 people. The game sets how many play; the rest wait their turn or watch. The host sets **Room** (Public or Private) and **Delay** (the input delay) at the top right.
+- **Per player delay:** one more Delay choice, built on eaudunord's edge model. Each player gets a delay from their own line, instead of one delay for the whole room. The host picks it on the phone page, and it starts with the next game. It's new, and as it is now it hasn't been played on real Saturns. Its limits:
+  - Only the host picks it, and it can't be switched on or off during a game.
+  - Every player has to be in the game from the start, with no empty seat between them. If not, that game runs on Adaptive and nothing says so.
+  - A player whose link goes quiet for 3 seconds stays idle for the rest of that game.
+  - If the host's link drops, the game ends for everyone.
+- **Same version:** everyone in a room needs the same version of the game's online disc, watchers too. With another version you can't play that game (Other version in the [Glossary](#glossary)); **Update** in the Card Manager remakes your disc.
 - **Seats:** take an open seat with A. A green dot on a seat means that player is ready. The host picks the game with Y, can move players, and presses Start.
 - **Start:** every Saturn counts down 5 seconds and boots the game together.
-- **Leaving:** A+B+C+Start leaves the game; it goes on for the others. The host's A+B+C+Start ends it for everyone.
+- **Leaving:** A+B+C+Start leaves the game, in every game; it goes on for the others. The host's A+B+C+Start ends it for everyone.
 - **After a game:** every Saturn goes back to the room by itself. B stays offline instead.
 - **Host from the game list:** a game in AetherOnlineGames has **Aether Online** as the first row of its Launch Options. It opens a room for that game.
 - **Not online yet?** That row goes online first. The first time, it asks for your name.
@@ -187,7 +193,7 @@ Press A on **Aether Online** at the top of the game list. **Connect** goes onlin
 
 **Played on real Saturns** means we've played a clean game of it on two real Saturns. It isn't a promise that every mode works. **Lite** games also play without a Satiator (see [below](#playing-without-a-satiator-aether-online-lite)). Everyone in a room needs the same online disc, watchers too. Guardian Heroes needs the US Redump dump (TOSEC only has the European release).
 
-Aether Online is by FARKUS & Rudger, on eaudunord's edge model, NetLink tunnel and matchmaking server. Burning Rangers' two-player mode builds on Bo Bayles' restored co-op patch and smooth camera. More in [CREDITS.md](CREDITS.md).
+Aether Online is by FARKUS & Rudger. Its Per player delay mode is built on eaudunord's edge model, and it uses his NetLink tunnel and matchmaking server. Burning Rangers' two-player mode builds on Bo Bayles' restored co-op patch and smooth camera. More in [CREDITS.md](CREDITS.md).
 
 ### Playing without a Satiator (Aether Online Lite)
 

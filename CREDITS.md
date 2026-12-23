@@ -24,7 +24,7 @@ Created by Farkus and Claude AI - https://github.com/likeagfeld/Aether/
 | CMGSCCC.com and its contributors | Action Replay codes | none stated |
 | Rudger | Aether Online's switchboard, helper and game hooks; saturn-libs | saturn-libs: MIT; switchboard: BSD-3-Clause |
 | Bo Bayles | Burning Rangers' co-op patch and smooth camera (https://bbayles.com) | used with permission |
-| eaudunord | The edge model behind Aether Online; the NetLink tunnel (https://github.com/eaudunord/Netlink) and matchmaking server | none stated |
+| eaudunord | The edge model behind Aether Online's Per player delay; the NetLink tunnel (https://github.com/eaudunord/Netlink) and matchmaking server | none stated |
 | Felinni Marinas | Saturn Rings cover project | none stated |
 | libretro-thumbnails contributors | Saturn box art (https://github.com/libretro-thumbnails/Sega_-_Saturn) | none stated |
 

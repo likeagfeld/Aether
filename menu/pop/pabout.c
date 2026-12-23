@@ -28,8 +28,8 @@ const om_pa_credit om_pa_credits[] = {
     C("Rudger", "Aether Online's switchboard, helper and game hooks; saturn-libs",
       "saturn-libs: MIT; switchboard: BSD-3-Clause"),
     C("Bo Bayles", "Burning Rangers' co-op patch and smooth camera (https://bbayles.com)", "used with permission"),
-    C("eaudunord", "The edge model behind Aether Online; the NetLink tunnel (https://github.com/eaudunord/Netlink) and "
-      "matchmaking server", "none stated"),
+    C("eaudunord", "The edge model behind Aether Online's Per player delay; the NetLink tunnel "
+      "(https://github.com/eaudunord/Netlink) and matchmaking server", "none stated"),
     C("Felinni Marinas", "Saturn Rings cover project", "none stated"),
     C("libretro-thumbnails contributors", "Saturn box art (https://github.com/libretro-thumbnails/Sega_-_Saturn)",
       "none stated"),
