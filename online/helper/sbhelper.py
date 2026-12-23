@@ -195,6 +195,10 @@ CANDIDATE_S = 10.0
 # "Saturns in this house link over: Automatic": a helper of our household is tried on its public address alone for the
 # first half of a candidate's life (10 HELLOs); the home network has the other half
 HOUSE_PUBLIC_S = CANDIDATE_S / 2
+# a public address that did not answer from inside the house (a router that cannot hairpin) is not waited for again
+# until a day later: one 5 s wait a day at most, and a router replaced or set right is found within the day; a
+# changed public address ends it at once
+HOUSE_RETRY_S = 86400.0
 FIND_S = 120.0
 STUN_S = 5.0
 LOST_KEEP_S = 60.0
@@ -1074,6 +1078,7 @@ HOUSE_MODES = {"auto": "Automatic", "internet": "Internet only", "home": "Home n
 HOUSE_WHY = {"auto": "", "internet": "this helper links Saturns in this house over the internet only (its setting)",
              "home": "this helper links Saturns in this house over the home network only (its setting)"}
 HOUSE_LATE = ": the public address did not answer in %.0f s" % HOUSE_PUBLIC_S
+HOUSE_INSIDE = ": the public address did not answer from inside this house (tried again after %s)"
 
 
 class Vouch:
@@ -1113,6 +1118,7 @@ class Links:
         # its last HELLO from the home network is held meanwhile; tried: we do say HELLO to that public address
         # (False: not looked at yet, None: there is none to try)
         self.house_try = {}
+        self.house_dead = None          # (our public IP, wall time): it did not answer from inside; in the state file
         self.house_stun = None          # when STUN was asked for a relink: once (no internet, no answer)
         self.house_forced = False       # --lan-addr was given: Automatic, whatever house says
         self.hid = self._load_state()
@@ -1265,6 +1271,9 @@ class Links:
             log.info("identity %s from %s; %d recent peers", hid.hex(), self.state_file, len(self.recent))
             if d.get("house") in list(HOUSE_MODES):
                 self.house, self.house_ip = d["house"], d.get("house_ip")
+            dead = d.get("house_lan")
+            if isinstance(dead, dict) and isinstance(dead.get("ip"), str) and type(dead.get("t")) in (int, float):
+                self.house_dead = (dead["ip"], float(dead["t"]))
             room = d.get("room")
             if isinstance(room, dict) and isinstance(room.get("t"), (int, float)):
                 self.was_in_room = float(room["t"])
@@ -1297,6 +1306,8 @@ class Links:
             d["room"] = {"t": now}
         if self.house != "auto":
             d["house"], d["house_ip"] = self.house, self._house_ip()
+        if self.house_dead:
+            d["house_lan"] = {"ip": self.house_dead[0], "t": self.house_dead[1]}
         tmp = self.state_file + ".tmp"
         try:
             with open(tmp, "w") as f:
@@ -1329,10 +1340,34 @@ class Links:
         mode = self.house_mode()
         return _private(addr[0]) if mode == "internet" else mode == "home" and addr[0] == self._house_ip()
 
+    def _house_inside(self):
+        """Seconds until the public path is tried again after it did not answer from inside this house; 0: now."""
+        dead = self.house_dead
+        if dead is None:
+            return 0
+        ip = self._house_ip()
+        if ip and ip != dead[0]:
+            log.info("our public address changed: the public path between Saturns in this house is tried again")
+            self.house_dead = None
+            self._save_state()
+            return 0
+        left = dead[1] + HOUSE_RETRY_S - self.wall()
+        return left if 0 < left <= HOUSE_RETRY_S else 0     # past it, or a clock that went back
+
+    def _house_line(self, p):
+        why = p.house_why
+        left = 0 if why or self.house_mode() != "auto" or not _private(p.addr[0]) else self._house_inside()
+        if left:
+            why = HOUSE_INSIDE % ("%.0f h" % (left / 3600) if left >= 3600 else "%.0f min" % max(left / 60, 1))
+        return "household link to %s over %s%s" % (p.label(), self.house_path(p), why)
+
     def _house_first(self, now):
         """Automatic puts the public path first: our public address is known, or STUN was just asked for it (on
-        joining the lobby, or for a relink) and has HOUSE_PUBLIC_S to answer."""
+        joining the lobby, or for a relink) and has HOUSE_PUBLIC_S to answer. Not while it is on record that this
+        public address does not answer from inside."""
         if self.house_mode() != "auto":
+            return False
+        if self._house_inside():
             return False
         ip = self._house_ip()
         if ip:
@@ -1351,7 +1386,7 @@ class Links:
             return False                # no public port to try (an older helper, or no STUN answer there)
         if self._blocked(addr, now) and not self._known(addr):
             return False                # struck out: ignored below as ever, and no candidate is made for it
-        if live is not None and live.state == "linked" and live.addr == addr:
+        if live is not None and live.addr == addr and live.state == "linked":
             return False                # the link there is, on its own address
         t = self.house_try.get(hid)
         if t is None:
@@ -2527,6 +2562,13 @@ class Links:
         sess = _mac(h.key, b"session", lo, hi)
         t = self.house_try.pop(hid, None)
         why = HOUSE_LATE if t is not None and t[3] and _private(addr[0]) else ""
+        if self.house_mode() == "auto" and self.ext:
+            if why:
+                self.house_dead = (self.ext[0], self.wall())    # the next links do not wait for it (saved below)
+                log.info("the public address did not answer from inside this house: Saturns here link over the home "
+                         "network at once, and it is tried again after %.0f h", HOUSE_RETRY_S / 3600)
+            elif addr[0] == self.ext[0] and self.house_dead:
+                self.house_dead = None                          # it answers from inside after all
         p = self.peers.get(hid)
         moved = p is not None and p.state != "gone" and _private(p.addr[0]) != _private(addr[0])
         if p is not None and p.state != "gone":
@@ -2570,7 +2612,7 @@ class Links:
         p.room_ctr = None
         p.addr, p.last_rx, p.ext_port, p.house_why = addr, now, ext_port, why
         if moved and self._household_peer(p):
-            log.info("household link to %s over %s%s", p.label(), self.house_path(p), why)
+            log.info(self._house_line(p))
         self.hs[hid] = Handshake(h.key)  # a fresh nonce: a replay of this exchange proves nothing
         self._save_state()
         if not reply:
@@ -2734,7 +2776,7 @@ class Links:
             if p.ext_ip != p.addr[0] and _global(p.addr[0]):
                 p.ext_ip = None         # only a claim: from outside it is the address we see, or nobody's
             if not house and self._household_peer(p):
-                log.info("household link to %s over %s%s", p.label(), self.house_path(p), p.house_why)
+                log.info(self._house_line(p))
             p.ask = ask if ask != NO_HID else None
             p.want, p.want_t, p.games_gen = want, want_t, ggen
         else:                           # an older helper: its ready_for is its READY in its own game
@@ -3232,7 +3274,7 @@ class Links:
             if h is None or h.key != r["token"]:
                 h = self.hs[hid] = Handshake(r["token"])
             if (_lan(addr[0]) and self.house_mode() == "auto" and self._house_ip() is None and self.stun_host and
-                    self.house_stun is None and not self.mm_busy):
+                    self.house_stun is None and not self.mm_busy and not self._house_inside()):
                 self.house_stun = now       # Automatic: our public address first, and we do not know it yet
                 self._mm_issue("stun")
             if _lan(addr[0]) and self._house_first(now):

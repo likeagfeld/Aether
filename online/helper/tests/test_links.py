@@ -2511,6 +2511,16 @@ class HouseAuto(Security):
         a.tick()
         self.assertEqual({n for ip, n in got if ip == a.lan_addr}, {b"C" * 8, b"V" * 8})     # both, once it is over
 
+    def test_a_link_on_the_home_network_is_rekeyed_there_at_once(self):
+        a, b, net = self.lan_pair("y")                                     # Automatic now, and nothing on record
+        self.assertEqual((self.record(a), self.record(b)), (None, None))
+        was = a.peers[b.hid].sess
+        h = b.hs[a.hid]
+        b._hello(net.lan[a], h.n, key=h.key)
+        net.drain()
+        self.assertNotEqual(a.peers[b.hid].sess, was)                      # the link's own address is never held
+        self.assertEqual(self.paths(a, b), ("lan", "lan"))
+
     def test_a_late_joiner_hears_our_announce_at_once(self):
         got = []
 
