@@ -1,7 +1,7 @@
 /* hook_boot lives in BRIP.BIN's tail (the IP's 0x1800 bytes end at 0x060037FF; BRIP.BIN is 0x2000), dead once the game
    runs (its CD buffer is 0x06002000-0x06003FFF). The resident hook rides past 0.BIN's 429216 bytes in the file, its
    sections one after another (their load addresses follow hook_boot's end), and hook_boot copies each to its home:
-     .text2 0x060D0000-0x060D33FF  the code that runs every frame, data and bss, above the map's polygon pool as the hook
+     .text2 0x060D0800-0x060D35FF  the code that runs every frame, data and bss, above the map's polygon pool as the hook
                                    caps it (NOTES.md, Code space); the rig's mailbox is 0x06001400-0x0600157F
      .slow  0x002FF200-            touch16 (read at boot only, before _keep: never stashed), then the session's
                                    patch tables (Bo's words and the literals stay in BRIP.BIN's tail with hook_boot), then
@@ -34,7 +34,7 @@ SECTIONS
                                                   (hook.c POOL_CAP, HBSS_AT): Aether's stub part, lsnet's S */
     .hcode _hbss_end : AT(LOADADDR(.cold) + SIZEOF(.cold)) {      /* small functions in what .hbss leaves */
         _hcode = .; *(.hcode) *(.text.leave_watch) *(.text.ls_drain) *(.text.ls_rd) . = ALIGN(4); _hcode_end = .; }
-    .text2 0x060D0000 : AT(LOADADDR(.hcode) + SIZEOF(.hcode)) {
+    .text2 0x060D0800 : AT(LOADADDR(.hcode) + SIZEOF(.hcode)) {
         _text2 = .; _body_start = .; *(.text*) *(.rodata*) *(.data*) . = ALIGN(4); _body_end = .; _text2_end = .; }
     _body_lma_end = LOADADDR(.text2) + SIZEOF(.text2); _hcode_lma = LOADADDR(.hcode);
     _tail_lma = LOADADDR(.tail); _cold_lma = LOADADDR(.cold); _slow_lma = LOADADDR(.slow); _text2_lma = LOADADDR(.text2);
@@ -58,7 +58,7 @@ _text2_max = _bss_max;
 ASSERT(_hook_end <= _hook_max, "hook_boot runs into the START mailbox")
 ASSERT(_text2_end <= _text2_max, "the resident hook does not fit its home")
 ASSERT(_bss_end <= _bss_max, "the hook's bss runs into the margin")
-ASSERT(_hcode_end <= 0x060D0000, ".hbss or .hcode runs into the home")
+ASSERT(_hcode_end <= 0x060D0800, ".hbss or .hcode runs into the home")
 ASSERT(_savetail_end <= 0x060F9000, "the save home's tail runs past 0x060F8FFF")
 ASSERT(_stash_end <= 0x060F0000, "the mission end's stash runs into the game's render tables")
 ASSERT(_igrm_end <= 0x060D3800, "the stub copy's margin part runs into the object pool")

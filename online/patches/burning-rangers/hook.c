@@ -25,8 +25,7 @@
 #define VOICE_DONE 0x0604BDE2                       /* "has the voice line ended?" (22 literals over 0.BIN, PRGTTL, MAIL, MOV, PRG41) */
 #define RNG_STATE  W32(0x06023720)                  /* x = 5x + 0x3537 (0x06024334) */
 #define POOL_BUCKETS 0x060CB700                     /* the map's polygon pool: 64 depth buckets, then 0x18-byte entries */
-#define POOL_LAST  0x060CFBE8                       /* from 0x060CB800, bumped per frame with no bound of its own: the
-                                                       last entry the cap allows (POOL_CAP) */
+                                                    /* from 0x060CB800, bumped per frame with no bound of its own: POOL_CAP */
 #define RNG2       0x060FFEE4                       /* the second generator (0x06008A96, 53 literals): state, step */
 #define RNG3       W32(0x0604A340)                  /* the third (0x0604A2D0, 0x0604A300), seeded from RNG2 per round */
 #define RTC        ((volatile unsigned char *)0x0605BD30)   /* the parser's copy of SMPC's clock (0x06007200): RNG2's
@@ -110,7 +109,7 @@ unsigned char ls_rig_mb[0x180] __attribute__((section(".mbox"), used));     /* h
 #define IGR_M 128
 unsigned int igr_t[IGR_T] __attribute__((section(".igrt")));
 unsigned int igr_m[IGR_M] __attribute__((section(".igrm")));
-/* above the polygon pool's cap (hook.ld .hbss: 0x060CFC00) */
+/* above the polygon pool's cap (hook.ld .hbss: 0x060D0400) */
 unsigned int igr_h[BR_IGR_LONGS - IGR_T - IGR_M] __attribute__((section(".hbss")));
 static const br_igr_part igr_parts[BR_IGR_PARTS] __attribute__((section(".igrp"), used)) = {
     {igr_t, IGR_T}, {igr_m, IGR_M}, {igr_h, BR_IGR_LONGS - IGR_T - IGR_M}};
@@ -2064,8 +2063,8 @@ __asm__(".text\n.global _cam_call\n_cam_call:\n"
 /* The map renderer's polygon pool (0x06037690) has no bound: a camera close to the level's geometry (a teleport, P2's
    own camera) ran it past 0x060CF800 (NOTES.md, Code space). Each bump site jumps here: the stock instructions it
    replaced, then the entry is added only if it ends below the hook's home, else skipped as a hidden one is. */
-#define POOL_CAP "0x060CFBE8"       /* every build: 725 entries, and one walk wanted all of them (NOTES.md, The pool cap) */
-#define HBSS_AT "0x060CFC00"        /* .hbss: Aether's stub part, lsnet's S, small state; then .hcode */
+#define POOL_CAP "0x060D03E8"       /* every build: 810 entries; the most a run wanted is 725 (NOTES.md, The pool cap) */
+#define HBSS_AT "0x060D0400"        /* .hbss: Aether's stub part, lsnet's S, small state; then .hcode */
 __asm__(".global _hbss_at\n.set _hbss_at, " HBSS_AT "\n");    /* hook.ld places .hbss there */
 #ifdef HARNESS
 /* The rig's measure of the pool (HARNESS only): the entries this fill of the pool wanted, drawn or refused, at MB+0x174 and

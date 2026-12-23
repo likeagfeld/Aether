@@ -1,10 +1,10 @@
-"""homecheck.py BUILD DUMP...: M9 for each rig RAM dump: the hook's home (BUILD/hook.bin's .text2, at 0x060D0000) still holds the
+"""homecheck.py BUILD DUMP...: M9 for each rig RAM dump: the hook's home (BUILD/hook.bin's .text2, at 0x060D0800) still holds the
 hook's bytes, and the map polygon pool's highest entry (a 0x18-byte entry: a link 0 or into the pool, a low-RAM model
 pointer) stays at or below the cap."""
 import struct
 import sys
 
-HOME, CAP = 0x060D0000, 0x060CFBE8
+HOME, CAP = 0x060D0800, 0x060D03E8
 import os  # noqa: E402
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import mkbr  # noqa: E402

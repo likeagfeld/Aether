@@ -1107,7 +1107,7 @@ class Harness:
         return st
 
 
-POOL_HOLDS = 725                    # Burning Rangers: the map polygons its pool holds up to the release's cap (hook.c POOL_CAP)
+POOL_HOLDS = 810                    # Burning Rangers: the map polygons its pool holds up to the release's cap (hook.c POOL_CAP)
 
 
 def pool_note(p, run, wanted):

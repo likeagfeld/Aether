@@ -28,8 +28,8 @@ LIB = os.environ.get("BR_LIB") or os.environ.get("SB_XBAND_LIB")
 CC = shutil.which(os.environ.get("CC", "cc"))
 HOOK_SRC = None                     # prove_fail.py: a mutated hook.c
 PAD_SRC = None                      # prove_fail.py: a mutated br_pad.h
-CLEAN = (0x060D0000, 0x060D3800)    # NOTES.md, Code space: the polygon pool capped below, the canary-clean span
-POOL_END = 0x060CFBE8 + 0x18        # the capped pool's end (the cap: the user, 2026-12-21; NOTES.md, The pool cap)
+CLEAN = (0x060D0000, 0x060D3800)    # NOTES.md, Code space: the canary-clean span (the pool now takes its first 1 KB)
+POOL_END = 0x060D03E8 + 0x18        # the capped pool's end: 810 entries (NOTES.md, The pool cap)
 
 
 def hook_src():
@@ -281,9 +281,10 @@ class Source(unittest.TestCase):
         import lsharness
         self.assertEqual(lsharness.POOL_HOLDS, (POOL_END - 0x060CB800) // 0x18)
         p = {}
-        for run, wanted in ((1, 0), (2, 725), (3, 740), (4, 726), (5, 300)):
+        n = lsharness.POOL_HOLDS
+        for run, wanted in ((1, 0), (2, n), (3, n + 15), (4, n + 1), (5, 300)):
             lsharness.pool_note(p, run, wanted)
-        self.assertEqual(p, {"most": 740, "at": 3, "refused": 16, "in": 2, "fields": 4})
+        self.assertEqual(p, {"most": n + 15, "at": 3, "refused": 16, "in": 2, "fields": 4})
         self.assertIn("refused 16 entries in 2 fields", lsharness.pool_line(p))
         self.assertIn("not counted", lsharness.pool_line({}))           # no probe in that hook: never "0 refused"
 
