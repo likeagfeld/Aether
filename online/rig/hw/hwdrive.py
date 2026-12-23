@@ -384,8 +384,8 @@ class Driver:
             may_host = not self.hosted and (self.plan["first_host"] or
                                             (self.seen_peer_room and not theirs and self.waited() >= 20))
             if theirs and (self.hosted or not self.plan["first_host"]):
-                if theirs[0].get("can_join") and self.waited() >= 2:
-                    self.do("join", room=theirs[0]["id"])
+                if theirs[0].get("can_join") and self.waited() >= 2 and self.where() == "menu":
+                    self.do("join", room=theirs[0]["id"])       # only with our own Saturn on the line, at its menu
                     self.to("lobby")
             elif may_host and self.where() == "menu":
                 self.do("create")
@@ -480,11 +480,19 @@ class Driver:
                 self.after_host_start(c)
             return
         g = self.game()
-        self.begin("host", g)
         have = [x for x in room.get("games", ()) if x.get("id") == g["id"]]
         if not have or not have[0].get("all"):
-            c = self.result("not every console has this disc (%s)" % (
-                "without it: " + ", ".join(have[0].get("without", ())) if have else "nobody lists %s" % g["id"].upper()))
+            # a member's Saturn may not have said yet which discs it has (it is still starting): that is a wait
+            if getattr(self, "discs_t", None) is None:
+                self.discs_t = self.clock()
+                self.note("waiting_for_discs", title=g["title"], without=have[0].get("without") if have else None)
+            if self.clock() - self.discs_t < self.lim["join_s"]:
+                return
+        waited, self.discs_t = (self.clock() - self.discs_t if getattr(self, "discs_t", None) else 0), None
+        self.begin("host", g)
+        if not have or not have[0].get("all"):
+            c = self.result("not every console has this disc after %.0f s (%s)" % (waited, (
+                "without it: " + ", ".join(have[0].get("without", ())) if have else "nobody lists %s" % g["id"].upper())))
             c["retry"] = False
             self.fails -= 1                     # a missing disc is the card's state, not a failed start
             return self.after_host_start(c)

@@ -470,6 +470,50 @@ class NeverAtTheMenu(Loop):
         self.assertEqual(len(self.results("BRAVO", "leave_refused")), 1)
 
 
+class SecondConsoleLate(Loop):
+    """The first start must not race the second console's boot: its helper's page answers before its Saturn is on the
+    line, and a member whose Saturn has not said which discs it has makes the room say "not every console has"."""
+
+    def lists_late(self, secs):
+        """ALFA's room state says BRAVO lacks every disc until `secs` on the clock."""
+        real, t0 = self.h["ALFA"].state, self.clock.t
+
+        def state():
+            st = real()
+            if st.get("room") and self.clock.t - t0 < secs:
+                st = dict(st, room=dict(st["room"], games=[dict(g, all=False, without=["BRAVO"])
+                                                           for g in st["room"].get("games", ())]))
+            return st
+        self.h["ALFA"].state = state
+
+    def test_the_guest_does_not_join_before_its_own_saturn_is_on_the_line(self):
+        self.drivers([{"id": "%08X" % BM, "stop_on_fail": True}], passes=1)
+        self.h["BRAVO"].off = True
+        self.go(40)
+        self.assertEqual([x for k, x in self.h["BRAVO"].calls if k == "do"], [])
+        self.assertEqual(self.results("ALFA"), [])
+        self.h["BRAVO"].off = False
+        self.assertTrue(self.go(300, until=lambda: self.da.phase == "done" and self.db.phase == "done"))
+        self.assertEqual([r["ok"] for r in self.results("ALFA")], [True])
+
+    def test_the_gate_waits_for_a_member_whose_disc_list_is_not_in_yet_and_then_starts(self):
+        self.drivers([{"id": "%08X" % BM, "stop_on_fail": True}], passes=1)
+        self.lists_late(45)
+        self.assertTrue(self.go(300, until=lambda: self.da.phase == "done" and self.db.phase == "done"),
+                        (self.da.phase, self.rec["ALFA"][-3:]))
+        self.assertEqual([(r["ok"], r["why"]) for r in self.results("ALFA")], [(True, None)])
+        self.assertEqual(len([x for k, x in self.h["ALFA"].calls if k == "do" and x["op"] == "start"]), 1)
+        self.assertEqual(len(self.results("ALFA", "waiting_for_discs")), 1)
+
+    def test_a_disc_still_missing_after_the_limit_fails_the_gate_and_names_the_member(self):
+        self.drivers([{"id": "%08X" % BM, "stop_on_fail": True}], passes=1)
+        self.lists_late(10 ** 6)
+        self.go(200, until=lambda: self.da.phase == "stopped")
+        self.assertEqual(self.da.phase, "stopped")
+        self.assertIn("not every console has this disc after 60 s (without it: BRAVO)", self.rec["ALFA"][-1]["why"])
+        self.assertEqual([x for k, x in self.h["ALFA"].calls if k == "do" and x["op"] == "start"], [])
+
+
 class ConsolesOff(Loop):
     def test_drivers_armed_long_before_the_consoles_are_on_wait_without_a_failure_and_then_run(self):
         self.drivers([{"id": "%08X" % BM}], passes=1)
