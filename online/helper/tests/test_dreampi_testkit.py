@@ -137,6 +137,8 @@ class Base(unittest.TestCase):
         with open(self.ini, "w") as f:
             f.write(INI)
         self.ctl, self.out = os.path.join(self.d, "ctl.json"), os.path.join(self.d, "out.jsonl")
+        self.addCleanup(setattr, dreampi_lab, "CTL_UID", dreampi_lab.CTL_UID)
+        dreampi_lab.CTL_UID = os.getuid() if hasattr(os, "getuid") else None    # the control files here are ours
 
     def patched(self, ini=None, noauto=False, host="127.0.0.1", port=20011):
         m = upstream(ini or self.ini, noauto)
