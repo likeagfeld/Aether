@@ -24,6 +24,8 @@ class SimHelper:
 
     def __init__(self, t, name):
         self.t, self.name, self.calls, self.down, self.off = t, name, [], False, False
+        self.at_menu = False
+        self.active_answer = None
         self.l = next(l for l in t.all if l.name == name)
 
     def state(self):
@@ -38,12 +40,16 @@ class SimHelper:
     def ctl(self, words):
         c, ls = self.t.cons[self.name], self.l.ls
         if words[0] == "status":
+            if self.at_menu:            # the game is over for this Saturn and its menu answers again
+                return "ok status\ncall: 1 up, control mode\nwhere: menu AETHER"
             if self.off:                # the Saturn is not switched on yet: no call on the helper's line
                 return "ok status\ncall: none\nwhere: no call"
             where = {"menu": "menu AETHER", "disc": "disc 00000001 X", "game": "game 00000001 X (lockstep)"}.get(
                 c.state, "no call")
             return "ok status\ncall: x\nwhere: %s" % where
         self.calls.append(("ctl", list(words)))
+        if words[0] == "active":        # the host's turn-taking setting: the helper takes it with no call up too
+            return self.active_answer or "ok active player %s: for the games this helper hosts" % words[1]
         if c.state != "game":
             return "error: no call: the Saturn is not on this helper's line"
         if words[0] == "menu":
@@ -355,6 +361,50 @@ class Failures(Loop):
         self.go(600, until=lambda: self.da.phase == "done" and self.db.phase == "done")
         self.assertEqual([(r["title"], r["ok"]) for r in self.results("ALFA")], [("nowhere", False), ("one", True)])
         self.assertIn("disc", self.results("ALFA")[0]["why"])
+
+
+class TurnTaking(Loop):
+    def test_the_host_sets_the_active_player_before_each_start_that_names_it(self):
+        self.drivers([{"id": "%08X" % BM, "active": "on"}, {"id": "%08X" % BM, "title": "off", "active": "off"},
+                      {"id": "%08X" % GH}], passes=1)
+        self.go(900, until=lambda: self.da.phase == "done" and self.db.phase == "done")
+        seq = [(k, x[1] if k == "ctl" else x["op"]) for k, x in self.h["ALFA"].calls
+               if (k == "ctl" and x[0] == "active") or (k == "do" and x["op"] == "start")]
+        self.assertEqual(seq, [("ctl", "on"), ("do", "start"), ("ctl", "off"), ("do", "start"), ("do", "start")])
+        self.assertEqual([r.get("active") for r in self.results("ALFA")], ["on", "off", None])
+        self.assertEqual([c for c in self.h["BRAVO"].calls if c[0] == "ctl" and c[1][0] == "active"], [])
+
+    def test_a_helper_that_refuses_the_setting_fails_the_start_without_starting(self):
+        self.drivers([{"id": "%08X" % BM, "active": "off"}], passes=1)
+        self.h["ALFA"].active_answer = "error: unknown command 'active'"
+        self.go(300, until=lambda: self.da.phase == "done" and self.db.phase == "done")
+        r = self.results("ALFA")[0]
+        self.assertFalse(r["ok"])
+        self.assertIn("active player", r["why"])
+        self.assertEqual([x for k, x in self.h["ALFA"].calls if k == "do" and x["op"] == "start"], [])
+
+    def test_a_plan_with_another_word_is_refused(self):
+        with self.assertRaises(ValueError):
+            hd.check_plan(plan([{"id": "%08X" % BM, "active": "yes"}], peer="B"), {})
+
+
+class NeverAtTheMenu(Loop):
+    """With DEBUG.INI the menu takes the helper's remote pad too: a press of ours must never be sent unless the
+    helper says, at that moment, that our Saturn is in a game."""
+
+    def test_no_press_and_no_leave_is_sent_when_the_helper_says_our_saturn_is_at_the_menu(self):
+        t = hd.Table.from_dict({"play_from": 400, "seats": {"1": [[60, "START", 4], [90, "A", 6]],
+                                                              "2": [[70, "A", 4]]}})
+        self.drivers([{"id": "%08X" % BM, "table": "bm", "play_s": 12}], tables={"bm": t}, passes=1)
+        self.go(60, until=lambda: self.da.phase == "host_play" and self.db.phase == "guest_play")
+        self.h["ALFA"].at_menu = self.h["BRAVO"].at_menu = True
+        self.go(40)
+        for n in ("ALFA", "BRAVO"):
+            self.assertEqual([c for c in self.h[n].calls if c[0] == "ctl"], [], n)
+            self.assertEqual(self.results(n, "press"), [])
+        self.assertTrue(all("not in a game" in r["why"] for r in self.results("ALFA", "press_refused")))
+        self.assertEqual(len(self.results("ALFA", "press_refused")), 2)
+        self.assertEqual(len(self.results("BRAVO", "leave_refused")), 1)
 
 
 class ConsolesOff(Loop):

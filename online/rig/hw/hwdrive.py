@@ -48,12 +48,13 @@ LATE_RUNS = 8                   # a press is sent up to this many runs before it
                                 # lands within about 8 runs of its row, early or late
 START_GAP = 45                  # a table's START ends this many runs before play begins, at the least
 START_SLIP = 20                 # a START is sent only when it would end this many runs before play, by the run number
+IN_GAME_S = 0.5         # a press goes out only this soon after the helper said "in a game"
                                 # the driver has: that number is up to a tick old (15 runs at 60 a second) when the
                                 # helper applies the press from its own run
 FIRST_RUN = 30                  # no press before this run: the driver learns of a game's first runs by asking
                                 # (4 times a second), so an earlier press could not be sent on time
 DEFAULTS = {"play_s": 90.0, "after_guest_s": 20.0, "guest_leaves": True, "starts": 1, "stop_on_fail": False,
-            "table": None, "title": None, "mode": None, "look_s": 30.0}
+            "table": None, "title": None, "mode": None, "look_s": 30.0, "active": None}
 # look_s: a game whose table says play_from is held in play this long past it, for a look at the TVs
 MODES = ("adaptive", "fixed", "breaks", "edge")     # the room's input delay modes, as the page names them; edge is
                                                     # "Per player"
@@ -205,6 +206,8 @@ def check_plan(plan, tables):
             raise ValueError("plan: game %s: starts is 1 to 50" % e["title"])
         if e["mode"] is not None and e["mode"] not in MODES:
             raise ValueError("plan: game %s: mode is one of %s" % (e["title"], ", ".join(MODES)))
+        if e["active"] not in (None, "on", "off"):
+            raise ValueError("plan: game %s: active (the host's turn-taking) is on or off" % e["title"])
         if e["table"] is not None and e["table"] not in tables:
             raise ValueError("plan: game %s: no table %r" % (e["title"], e["table"]))
         out.append(e)
@@ -487,6 +490,16 @@ class Driver:
             if not ok:
                 return self.after_host_start(self.result("the room did not take the mode %s: %s" % (
                     g["mode"], reply.get("error"))))
+        if g["active"]:                     # the host's turn-taking ("active player"), said before every such start
+            try:
+                ans = self.h.ctl(["active", g["active"]])
+            except (OSError, ValueError) as e:
+                ans = "error: %s" % e
+            self.note("active", want=g["active"], answer=ans.splitlines()[0] if ans else "")
+            if not ans.startswith("ok active player %s" % g["active"]):
+                return self.after_host_start(self.result("the helper did not set the active player %s: %s" % (
+                    g["active"], ans.splitlines()[0] if ans else "no answer")))
+            self.cur["active"] = g["active"]
         if room.get("game") != g["id"]:
             ok, reply = self.do("game", game=g["id"])
             if not ok:
@@ -553,6 +566,10 @@ class Driver:
         for row in missed:
             self.note("press_missed", run=row.run, buttons=row.buttons, fields=row.fields, at_run=runs)
         for row in send:
+            why = self.not_in_game()
+            if why:
+                self.note("press_refused", run=row.run, buttons=row.buttons, why=why)
+                continue
             try:
                 ans = self.h.ctl(["pad", row.buttons, str(row.fields)])
             except (OSError, ValueError) as e:
@@ -567,6 +584,18 @@ class Driver:
                     got[1], play, ans.splitlines()[0]))
                 return True
         return True
+
+    def not_in_game(self):
+        """Why a press may not go out now, or None. A menu on a test card (DEBUG.INI) takes the helper's remote pad
+        as well, so nothing is sent unless the helper says, just before, that our Saturn is in a game; a menu needs
+        seconds to come back and say hello, the two questions are IN_GAME_S apart at most."""
+        t = time.monotonic()
+        w = self.where()
+        if w != "game":
+            return "our Saturn is not in a game (the helper says: %s)" % w
+        if time.monotonic() - t > IN_GAME_S:
+            return "our Saturn is not in a game for sure: the helper took over %.1f s to say so" % IN_GAME_S
+        return None
 
     def looking(self, g):
         """True while play is held for the look: look_s seconds from the run that reached the table's play_from."""
@@ -647,6 +676,12 @@ class Driver:
             return                              # a game standing still gets no press of ours: the host ends it
         if g["guest_leaves"] and self.clock() - c["t_run0"] >= g["play_s"] and not self.looking(g):
             self.no_play()
+            why = self.not_in_game()
+            if why:
+                self.note("leave_refused", why=why, at_run=c["runs"])
+                c["early"] = "no leave was sent: %s" % why
+                c["t_end"] = self.clock()
+                return self.to("guest_return")
             try:
                 ans = self.h.ctl(["menu"])
             except (OSError, ValueError) as e:
