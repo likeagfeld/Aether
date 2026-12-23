@@ -115,4 +115,7 @@ void om_onui_returned(om_onui *u, int back, const char *news);
 /* the room's news changed while we are in it (host changed, start cancelled, someone left): on the room's head for
  * frames frames (the glue counts them down), never a dialog */
 void om_onui_news(om_onui *u, const char *news, uint16_t frames);
+/* Change game open with the card's games not read and the card not answering (onnet.c): back on the room, told why */
+#define OM_ONUI_NO_CARD "The SD card isn't answering"
+void om_onui_no_card(om_onui *u);
 #endif

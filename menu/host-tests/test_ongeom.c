@@ -13,6 +13,7 @@
 #include "omlayout.h"
 #include "ondraw.h"
 #include "uitext.h"
+#include "uifont.h"
 #include "v1.h"
 #include "vdp2theme.h"
 
@@ -366,6 +367,14 @@ int main(void)
         }
         printf("room cover left edges: none %d, tall %d, square %d\n", x[0], x[1], x[2]);
         CHECK(x[0] == x[1] && x[1] == x[2]);
+    }
+    {   /* the dialog's title for a card that is not answering (onui.h): every letter in the title face, and on one
+         * line of the box (200 px, ondraw.c dialog) */
+        const char *q;
+        for (q = OM_ONUI_NO_CARD; *q; q++)
+            CHECK(*q == ' ' || (*q > 0x20 && *q < 0x7F && om_face_title.g[*q - 0x20].w > 0));
+        printf("DBG \"%s\": %d px of 200\n", OM_ONUI_NO_CARD, om_uf_width(&om_face_title, OM_ONUI_NO_CARD));
+        CHECK(om_uf_width(&om_face_title, OM_ONUI_NO_CARD) <= 200);
     }
     printf("ongeom: %d layout faults, %ld draws over every case\n", s_bad, s_draws);
     CHECK_INT(s_bad, 0);
