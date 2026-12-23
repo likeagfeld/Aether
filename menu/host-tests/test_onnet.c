@@ -874,7 +874,7 @@ static void my_games(void)
     }
     for (i = 0; i < IDX_N; i++) bad += s_mg_id[i] != 0x10000u + (uint32_t)i || strncmp(s_mg_title[i], s_title[i], 24);
     CHECK_INT(bad, 0);
-    reset("ANNA");                                                 /* a card with games: to a MiSTer's helper too */
+    reset("ANNA");                                                 /* a card with games: to a helper with its own folder too */
     s_caps |= SB_CAP_LAUNCH;
     om_glue_set_my_games(&g, IDX_N, mg_at);
     go_online();
@@ -915,7 +915,7 @@ static void my_games_unread(void)
         frames(400);
         CHECK_INT(s_cnt[SB_T_MY_GAMES], n);
     }
-    reset("ANNA");                                                 /* a MiSTer's helper has its own folder: not told */
+    reset("ANNA");                                                 /* a helper with its own folder: not told */
     s_caps |= SB_CAP_LAUNCH;
     om_glue_set_my_games(&g, 0, mg_at);
     g.my_unread = 1;

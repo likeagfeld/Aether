@@ -486,7 +486,7 @@ static void poll_reads(om_glue *g, om_onui *u, uint32_t frame)
 }
 
 /* MY_GAMES: the card's games, an empty list too (the helper waits for one), or that the card did not answer. Neither
- * goes to a MiSTer's helper, which has its own folder's games */
+ * goes to a helper with SB_CAP_LAUNCH, which has its own folder's games */
 static void my_games(om_glue *g)
 {
     int own = (sbc_helper_caps & SB_CAP_LAUNCH) != 0, sent = 0;
