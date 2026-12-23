@@ -93,7 +93,8 @@ public class UpdateKeepsOtherFilesTests
         Assert.Equal([$"retired-{version}"], Directory.GetDirectories(app, "retired-*").Select(Path.GetFileName));
         Assert.True(AppUpdate.Manifest(app)!.ContainsKey($"lib/only-{version}.dll"));
         Assert.False(Directory.Exists(Path.Combine(app, AppUpdate.WorkName)), "the updater's own folder is still there");
-        Assert.False(File.Exists(Path.Combine(app, AppUpdate.FinishName(true))) || File.Exists(Path.Combine(app, AppUpdate.FinishName(false))), "the finish file is still there");
+        var left = new[] { AppUpdate.FinishName(true), AppUpdate.FinishName(false) }.Where(n => File.Exists(Path.Combine(app, n))).ToList();
+        Assert.True(left.Count == 0, "the finish file is still there: " + string.Join(" | ", left.Select(n => n + " = [" + File.ReadAllText(Path.Combine(app, n)) + "]")) + ShSays(app, left));
     }
 
     /// <summary>The stand-in for the app the updater starts again: it notes each time it ran.</summary>
@@ -176,6 +177,18 @@ public class UpdateKeepsOtherFilesTests
     /// <summary>The prepared update's updater run as the app starts it when its window has closed.</summary>
     static int RunUpdater(string app, bool powershell, string? cwd = null, string? path = null, int killAt = 0, string? count = null, bool resume = false) =>
         Run(AppUpdate.StartInfo(powershell, app, 0, resume), cwd, path, killAt, count);
+
+    /// <summary>What Git's sh makes of a finish file that was left (Windows; said with a failure only).</summary>
+    static string ShSays(string app, List<string> left)
+    {
+        if (left.Count == 0 || !OperatingSystem.IsWindows() || !File.Exists(GitSh)) return "";
+        var start = new System.Diagnostics.ProcessStartInfo(GitSh) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        foreach (string a in new[] { "-c", "echo \"sh: $0 $BASH_VERSION; grep: $(command -v grep) $(grep --version 2>&1 | head -n 1); LANG=$LANG LC_ALL=$LC_ALL\"; f=\"$1/$2\"; ls -la \"$1\" 2>&1 | head -n 12; grep -q 'An update of the Aether Card Manager was cut off.' \"$f\"; echo \"grep exit $?\"; grep -c 'cut off' \"$f\"; od -c \"$f\" | head -n 4", "sh", U(app), left[0] }) start.ArgumentList.Add(a);
+        using var p = System.Diagnostics.Process.Start(start)!;
+        string said = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
+        p.WaitForExit(20_000);
+        return "\n" + said;
+    }
 
     static string LogOf(string root) => File.Exists(Path.Combine(root, "update.log")) ? File.ReadAllText(Path.Combine(root, "update.log")) : "no log";
 
