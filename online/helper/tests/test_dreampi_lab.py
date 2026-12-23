@@ -164,6 +164,34 @@ class Core(unittest.TestCase):
         n.modem_answer()
         self.assertEqual([b.strip() for b in port.tx], [b"AT+MS=" + dreampi_answer.MS.encode("ascii"), b"ATA"])
 
+    def test_a_setup_may_keep_the_usual_modulation(self):
+        """play_modem's settings: production's AT+MS goes last before ATA, and its result is on file; empty: none."""
+        self.write_ctl(answer_at=["AT%C0"], usual_ms=True)
+        m = upstream()
+        self.wrap(m)
+        port = Port()
+        m.Netlink(port, "7926").modem_answer()
+        self.assertEqual([b.strip() for b in port.tx], [b"AT%C0", b"AT+MS=V32B", b"ATA"])
+        self.assertEqual([(e["cmd"], e["result"]) for e in self.events() if e["ev"] == "answer_at"],
+                         [("AT%C0", "OK"), ("AT+MS=V32B", "OK")])
+        self.addCleanup(setattr, dreampi_answer, "MS", dreampi_answer.MS)
+        dreampi_answer.MS = ""
+        port.tx = []
+        m.Netlink(port, "7926").modem_answer()
+        self.assertEqual([b.strip() for b in port.tx], [b"AT%C0", b"ATA"])
+
+    def test_a_switchboard_call_with_no_setting_is_on_file(self):
+        m = upstream()
+        self.wrap(m)
+        n = m.Netlink(Port(), "7926")
+        n.modem_answer()
+        n.reset()
+        n.reset()
+        self.assertEqual([(e["ev"], e["setup"]) for e in self.events()], [("answered", None), ("hangup", None)])
+        self.assertEqual((self.events()[0]["lines"], n.resets), (["CONNECT 14400"], 2))
+        m.Netlink(Port(), "1234").modem_answer()                    # another code's call is not ours to note
+        self.assertEqual(len(self.events()), 2)
+
     def test_expired_control_is_ignored(self):
         self.write_ctl(deadline=self.clock.t - 1)
         m = upstream()
@@ -311,6 +339,8 @@ class Entry(unittest.TestCase):
         p = subprocess.run([sys.executable, os.path.join(os.path.dirname(HERE), "dreampi_lab.py"), "--no-daemon"],
                            env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True,
                            timeout=30)
+        with open(os.path.join(d, "o")) as f:
+            self.assertEqual([json.loads(ln)["ev"] for ln in f], ["start"])
         return p.returncode, p.stdout, p.stderr
 
     def test_wraps_a_matching_netlink(self):

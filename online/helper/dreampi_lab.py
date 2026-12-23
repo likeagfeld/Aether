@@ -55,7 +55,7 @@ def refused(cmd):
 
 def read_control(path, now, uid=None):
     """The control file as a dict, or None if it is absent, unreadable, past its deadline, writable by anyone but
-    root (or uid), or asks for AT&W."""
+    root (or uid), or asks for AT&W. usual_ms: the answer still sends DreamPi's usual AT+MS (dreampi_answer.MS)."""
     if not trusted(path, CTL_UID if uid is None else uid):
         return None
     try:
@@ -64,7 +64,8 @@ def read_control(path, now, uid=None):
         if not isinstance(c, dict) or float(c.get("deadline", 0)) <= now:
             return None
         c = dict(setup=str(c.get("setup", "")), answer_at=[str(x) for x in c.get("answer_at", [])],
-                 stats_at=[str(x) for x in c.get("stats_at", [])], deadline=float(c["deadline"]))
+                 stats_at=[str(x) for x in c.get("stats_at", [])], deadline=float(c["deadline"]),
+                 usual_ms=c.get("usual_ms") is True)
     except (IOError, OSError, ValueError, TypeError):
         return None
     if any(refused(x) for x in c["answer_at"] + c["stats_at"]):
@@ -137,20 +138,27 @@ def patch_lab(mod, ctl_path=CTL, out_path=OUT, clock=time.time, sleep=time.sleep
         return False
 
     def modem_answer(self):
-        c = read_control(ctl_path, clock(), uid) if getattr(self, "dial_string", None) in dreampi_answer.CODES else None
+        ours = getattr(self, "dial_string", None) in dreampi_answer.CODES
+        c = read_control(ctl_path, clock(), uid) if ours else None
         self._sb_lab_setup = c is not None
         if c is not None:
             self._sb_lab = c                        # set first: whatever part of the setup went through, reset undoes
             try:
                 ser = self.modem._serial
-                for cmd in c["answer_at"]:
+                usual = ["AT+MS=%s" % dreampi_answer.MS] if c["usual_ms"] and dreampi_answer.MS else []
+                for cmd in c["answer_at"] + usual:
                     result, lines = send_alone(ser, cmd, clock, sleep)
                     record(out_path, dict(ev="answer_at", setup=c["setup"], cmd=cmd, result=result, lines=lines),
                            clock())
             except Exception:
                 log.exception("lab: sending the setup %s failed; answering anyway", c["setup"])
         if c is None:
-            return orig_answer(self)
+            ok = orig_answer(self)
+            if ours:
+                self._sb_lab_plain = True
+                _note(out_path, dict(ev="answered", setup=None, connect=bool(ok), lines=list(dreampi_answer.LAST)),
+                      clock())
+            return ok
         _note(out_path, dict(ev="answer", setup=c["setup"]), clock())       # #20 step 2: ATA to CONNECT, timed
         ok = orig_answer(self)
         _note(out_path, dict(ev="answered", setup=c["setup"], connect=bool(ok), lines=list(dreampi_answer.LAST)),
@@ -170,6 +178,9 @@ def patch_lab(mod, ctl_path=CTL, out_path=OUT, clock=time.time, sleep=time.sleep
                     record(out_path, dict(ev="stats", setup=c["setup"], cmd=cmd, result=result, lines=lines), clock())
                 result, lines = send_alone(ser, "ATZ", clock, sleep)
                 record(out_path, dict(ev="restore", setup=c["setup"], cmd="ATZ", result=result, lines=lines), clock())
+            elif getattr(self, "_sb_lab_plain", False):
+                self._sb_lab_plain = False
+                _note(out_path, dict(ev="hangup", setup=None), clock())
         except Exception:
             log.exception("lab: reading stats or restoring the modem failed")
         return orig_reset(self)                     # DreamPi's own reset runs whatever happened above
@@ -189,6 +200,7 @@ def _patch(m):
 
 
 def main(argv):
+    _note(OUT, dict(ev="start"), time.time())       # its end is written by dreampi_lab.sh ended, whatever ends it
     dreampi_answer.run(argv, "_sb_lab", _patch, here=os.path.dirname(os.path.abspath(__file__)))
 
 
