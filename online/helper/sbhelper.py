@@ -5043,6 +5043,22 @@ class EdgeDelay:
                 self.floor = b
         return b
 
+    LEGS = {"modem": "a wait's modem round trip", "lead": "modem round trip", "internet": "helper to helper",
+            "fifo": "FIFO wait"}
+
+    def longest(self, now):
+        """The path's longest leg for the log: its EDGE_Q quantile in the window, and how many of its samples reach
+        that; "" with none."""
+        best = None
+        for leg in self.legs:
+            x = sorted(v * (0.5 if leg == "internet" else 1.0) for t, v in self.legs[leg] if now - self.window <= t <= now)
+            if x:
+                q = x[max(0, int(math.ceil(self.q * len(x))) - 1)]
+                if best is None or q > best[0]:
+                    best = q, leg, sum(1 for v in x if v >= q), len(x)
+        return "" if best is None else "longest leg: %s %.0f ms (%d of %d samples)" % (
+            self.LEGS[best[1]], best[0] * 1000, best[2], best[3])
+
     def _quantile(self, h):
         acc = 0.0
         for k in sorted(h):
@@ -5725,6 +5741,7 @@ class Lockstep:
         self.edge_delay = None          # ... our seat's path budget (EdgeDelay)
         self.edge_seats = None          # ... the host's per-seat delays (EdgeSeats)
         self.edge_budget_t = 0.0
+        self.own_delay = None           # ... a seat: its delay as last logged
         self.check_next = {}            # ... host: source -> the next check (run / 4) it lacks of it
         self.check_due = set()          # ... host: sources whose checks came and are not acknowledged yet
         self.check_ack = None           # ... a seat: the host's word of it (None: it never said one)
@@ -6880,9 +6897,10 @@ class Lockstep:
             for s, d in self.edge_seats.evaluate(now, e.own_next, budgets,
                                                  [e.delay_at(e.horizon, s) for s in range(e.nsrc)], run_s, idle,
                                                  edge_run_s(up) if up > f.rate else None):
-                log.info("lockstep %08X: --sync edge: seat %d's delay %d -> %d from frame %d (its path %s, %.0f runs/s)",
+                log.info("lockstep %08X: --sync edge: seat %d's delay %d -> %d from frame %d (its path %s, %.0f runs/s)%s",
                          self.sid, s + 1, e.delay_at(e.horizon, s), d, e.schedule(e.horizon, s, d),
-                         "unknown" if budgets[s] is None else "%.0f ms" % (budgets[s] * 1000), 1 / run_s)
+                         "unknown" if budgets[s] is None else "%.0f ms" % (budgets[s] * 1000), 1 / run_s,
+                         "; " + ed.longest(now) if s == e.seat and ed.longest(now) else "")
         for s in range(e.nsrc):
             heard = e.heard.get(s)
             if s == e.seat or e.gone(s) or e.watching(s) or \
@@ -6906,6 +6924,13 @@ class Lockstep:
             self.feed.add(f, ls_row(list(row), self.width), f)
         if self.host:
             self.relay.at = e.next_rel
+        if not self.host and e.seat < e.nsrc and self.edge_delay is not None:
+            d = e.delay_at(e.horizon)   # the host knows our path only as a sum: its leg is named here
+            if d != self.own_delay and d != EDGE_DROP:
+                if self.own_delay is not None:
+                    log.info("lockstep %08X: our delay (seat %d) %d -> %d; %s", self.sid, e.seat + 1, self.own_delay, d,
+                             self.edge_delay.longest(now) or "no path measured")
+                self.own_delay = d
         if not self.host and e.ports_at() != self.ports:
             self.ports = e.ports_at()
             log.info("lockstep %08X: the host's ports: %s", self.sid,

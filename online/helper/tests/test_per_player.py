@@ -162,6 +162,30 @@ class CatchUp(unittest.TestCase):
         self.assertIsNone(seat.behind)
 
 
+class Longest(unittest.TestCase):
+    def test_the_delay_lines_name_the_longest_leg_on_the_seats_own_helper(self):
+        for leg, name in (("fifo", "FIFO wait"), ("internet", "helper to helper"), ("modem", "a wait's modem round trip")):
+            lines = []
+            log = pp.sb.log
+            keep, log.info = log.info, lambda m, *a: lines.append(m % a)
+            try:
+                def late(s, t, done=[]):
+                    if t >= s.t0 + 10 and not getattr(s, "done", None):
+                        s.done = True
+                        for ls in s.ls:
+                            for k in range(8):
+                                getattr(ls.edge_delay, leg)(t, 1.0 * (2 if leg == "internet" else 1))
+                pp.Sim(shape=[("run", 900, 60.0)], hook=late).play()
+            finally:
+                log.info = keep
+            host = [m for m in lines if "--sync edge: seat 1's delay" in m]
+            seat = [m for m in lines if "our delay (seat 2)" in m]
+            self.assertRegex(host[-1], r"seat 1's delay \d+ -> \d+ from frame \d+ \(its path \d+ ms, \d+ runs/s\); longest leg: "
+                                       r"%s 1000 ms \(8 of \d+ samples\)$" % name)
+            self.assertRegex(seat[-1], r"\d+ -> \d+; longest leg: %s 1000 ms" % name)
+            self.assertNotIn("longest", [m for m in lines if "--sync edge: seat 2's delay" in m][-1])
+
+
 class Word(unittest.TestCase):
     def test_a_hook_that_says_30_on_a_60_screen_costs_no_waits(self):
         """The hook's word is for the active player, which a Per player game has not: the measured rate stands."""
