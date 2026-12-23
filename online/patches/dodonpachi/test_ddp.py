@@ -439,7 +439,7 @@ class Disc(unittest.TestCase):
             self.assertEqual(nl - o_starts[k], lba - s_starts[k], name)
         self.assertEqual(moved, 12)
         self.assertEqual(len(self.full.data) // 2352 - old_end, o_starts[1] - s_starts[1])
-        self.assertFalse(any(any(self.full.user(k)) for k in range(len(self.full.data) // 2352 - self.mk.POSTGAP,
+        self.assertFalse(any(any(self.full.user(k)) for k in range(len(self.full.data) // 2352 - 150,
                                                                    len(self.full.data) // 2352)))
 
     def test_the_game_directory_is_the_stock_tree_and_the_path_table_lists_it(self):

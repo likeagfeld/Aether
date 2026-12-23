@@ -37,10 +37,9 @@ MUTATIONS = [   # (name, file, old, new, needs the disc)
     ("mkfv: the retail save name kept", "mkfv.py",
      "    onlinesave.rename(game, SAVE_NAME_AT - GAME_BASE, RETAIL_SAVE, SAVE_NAME)\n", "", True),
     ("mkfv: the game's files before the library's entries", "mkfv.py",
-     'order = ["0"] + sorted([n for n in raw if n not in stock and n != "0"], key=iso_key) + stock',
-     'order = ["0"] + stock + sorted([n for n in raw if n not in stock and n != "0"], key=iso_key)', True),
-    ("mkfv: FV/ one sector long", "mkfv.py", "        t1.write_user(root_lba + k, fm_dir[k * USER:(k + 1) * USER])",
-     "        t1.write_user(root_lba + k, fm_dir[:USER] if k == 0 else bytes(USER))", True),
+     '["0"] + ours + stock', '["0"] + stock + ours', True),
+    ("mkfv: FV/ one sector long", "../common/disclayout.py", "        self.root = root\n",
+     "        self.root = root\n        write_at(t1, stock_lba + 1, bytes(stock_size - USER))\n", True),
 ]
 
 
@@ -65,7 +64,7 @@ def main():
             src = path.read_text()
             assert src.count(old) == 1, name
             path.write_text(src.replace(old, new))
-            r = subprocess.run([sys.executable, "-m", "unittest", "test_mkfv"], cwd=str(path.parent),
+            r = subprocess.run([sys.executable, "-m", "unittest", "test_mkfv"], cwd=str(tmp / "patches" / "fighting-vipers"),
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
             print("%-48s %s" % (name, "caught" if r.returncode else "SURVIVED"))
             if not r.returncode:

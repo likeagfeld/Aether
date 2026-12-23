@@ -47,8 +47,8 @@ MUTATIONS = (
 W = "patches/warcraft-ii/"
 SOURCE_MUTATIONS = (
     ("Retail", W + "mkwc2.py", '    put32(k, IP_JUMP_LIT, sym["_hook_boot"])\n', ""),
-    ("Retail", W + "mkwc2.py", "    put32(s, IP_FIRST_READ, LOADER_ADDR)\n", ""),
-    ("Retail", W + "mkwc2.py", "LOADER_ADDR = 0x00280000", "LOADER_ADDR = 0x00280004"),
+    ("Retail", "patches/common/disclayout.py", "    put32(s, IP_FIRST_READ, LOADER_ADDR)\n", ""),
+    ("Retail", "patches/common/disclayout.py", "LOADER_ADDR = 0x00280000", "LOADER_ADDR = 0x00280004"),
     ("Retail", W + "mkwc2.py", "    if md5 != RETAIL_MD5:\n", "    if 0:\n"),
     ("Retail", W + "mkwc2.py", "<= MAILBOX - 4 or", "<= MAILBOX + 4 or"),
     ("Retail", W + "mkwc2.py", 'sym["_XB_LIB_BASE"] != HOOK_BASE + 0x100', 'sym["_XB_LIB_BASE"] < 0'),

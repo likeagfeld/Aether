@@ -14,20 +14,17 @@ vblank-in handlers stop counting 0x0601D6B8. Never writes to SRC.
 --plain keeps the stock boot and layout with the hook in the system IP's tail: for single-console probes.
 """
 
-import argparse
-import hashlib
 import struct
 import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent.parent / "tools"))
-sys.path.insert(0, str(HERE.parent / "bomberman"))
 sys.path.insert(0, str(HERE.parent / "common"))
-from mkdisc import SECTOR, USER, Track, link_or_copy, mode1_sector, parse_cue, records  # noqa: E402
-from mkbomb import rewrite_file, symbols  # noqa: E402
-import onlinesave  # noqa: E402
 import front  # noqa: E402
+import onlinesave  # noqa: E402
+from disclayout import (IP_FIRST_READ, LOADER_ADDR, USER, Disc, dir_record, finish, iso_key, md5,  # noqa: E402,F401
+                        pack_dir, parse_args, patch_lits, print_lits, put32, put_hook, raw_records, rewrite_file,
+                        symbols, u32, write_at)     # other patch steps take dir_record and iso_key from here
 
 IP_BASE = 0x06002000
 IP_SIZE = 0x2000
@@ -36,11 +33,9 @@ HOOK_BASE = 0x06003320              # the IP code (0x060030E2) clears 0x060032BC
 KRNL_BASE = 0x06004000
 KRNL_MD5 = "ca391411fb206128c13a1840deaf06b3"
 BUPCHK_MD5 = "5e78d7ec2e61de6f9fd7d8c70f44f4d8"
-LOADER_ADDR = 0x00280000
-IP_FIRST_READ = 0xF0
 IP_JUMP_LIT = 0xF98               # the AIP's jsr to the first-read address
-POSTGAP = 150
-GAME_DIR, INFO_DIR = "GH", "GHINFO"
+KRNL, BUPCHK = "0KRNL.BIN", "BUP_CHK.BIN"
+GAME_DIR, INFO_DIR, IP_FILE = "GH", "GHINFO", "GHIP.BIN"
 GAME_ID = 0x00474801
 TITLE = "GUARDIAN HEROES"
 
@@ -80,28 +75,7 @@ UNLOCK_READS = {                                # (md5, [(address, stock, new)])
 }
 
 
-def dir_record(name, lba, size, is_dir, date):
-    ident = name.encode() if name in ("\x00", "\x01") else (name + ("" if is_dir else ";1")).encode()
-    n = 33 + len(ident)
-    n += n & 1
-    rec = bytearray(n)
-    rec[0] = n
-    rec[2:10] = struct.pack("<I", lba) + struct.pack(">I", lba)
-    rec[10:18] = struct.pack("<I", size) + struct.pack(">I", size)
-    rec[18:25] = date
-    rec[25] = 2 if is_dir else 0
-    rec[28:32] = struct.pack("<H", 1) + struct.pack(">H", 1)
-    rec[32] = len(ident)
-    rec[33:33 + len(ident)] = ident
-    return bytes(rec)
-
-
-def iso_key(name):
-    base, _, ext = name.partition(".")
-    return base.encode().ljust(32, b" "), ext.encode().ljust(32, b" ")
-
-
-def path_table(entries, big):
+def path_table(entries, big):       # for the patch steps common/disclayout.py does not lay out
     """entries: (name, lba, parent number) in path-table order."""
     out = bytearray()
     for name, lba, parent in entries:
@@ -112,245 +86,89 @@ def path_table(entries, big):
 
 
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("cue")
-    ap.add_argument("outdir")
-    ap.add_argument("--hook", default=str(HERE / "build" / "hook.bin"))
-    ap.add_argument("--name", default="GH6")
-    front.args(ap)
-    ap.add_argument("--plain", action="store_true", help="stock boot with the hook, no XBAND layout")
-    a = ap.parse_args()
-
-    src_cue = Path(a.cue).resolve()
-    files = parse_cue(src_cue)
-    t1 = Track(src_cue.parent / files[0])
-    pvd = bytearray(t1.user(16))
-    root_lba, root_size = struct.unpack("<I", pvd[158:162])[0], struct.unpack("<I", pvd[166:170])[0]
-    recs = list(records(t1, root_lba, root_size))
-    if any(r[4] for r in recs if r[1] not in (".", "..")):
-        raise SystemExit("the source root has directories; this layout expects the flat stock disc")
-    date = bytes(t1.user(root_lba)[18:25])
-
-    krec = next(r for r in recs if r[1] == "0KRNL.BIN")
-    if krec[0] != 2:
+    a = parse_args(HERE / "build" / "hook.bin", "GH6", "stock boot with the hook, no XBAND layout")
+    disc = Disc(a.cue)
+    disc.check_flat()
+    if disc.first() != KRNL:
         raise SystemExit("0KRNL.BIN is not the root's first file: FLD_KNL loads the game directory's first file")
-    krnl = bytearray(t1.extent(*krec[2:4]))
-    if hashlib.md5(krnl).hexdigest() != KRNL_MD5:
-        raise SystemExit("0KRNL.BIN is not the MK-81035 V1.002 one this patch was written for")
-    if mode1_sector(krec[2], t1.user(krec[2])) != bytes(t1.data[krec[2] * SECTOR:(krec[2] + 1) * SECTOR]):
-        raise SystemExit("EDC/ECC rebuild does not reproduce the original sector; refusing")
+    files = {}
+
+    def retail(name, want):
+        files[name] = disc.file(name)
+        if md5(files[name][1]) != want:
+            raise SystemExit("%s is not the MK-81035 V1.002 one this patch was written for" % name)
+        return files[name][1]
+
+    krnl = retail(KRNL, KRNL_MD5)
+    disc.check_ecc(files[KRNL][0][2])
 
     # The hook: in GHIP.BIN's tail (what the switchboard and the LOADER copy to 0x06002000), not the system area.
-    sysip = bytearray(b"".join(t1.user(n) for n in range(IP_SIZE // USER)))
-    if struct.unpack(">I", sysip[0xE0:0xE4])[0] != IP_SIZE or struct.unpack(">I", sysip[IP_FIRST_READ:IP_FIRST_READ + 4])[0] != KRNL_BASE:
+    sysip = disc.ip(IP_SIZE)
+    if u32(sysip, 0xE0) != IP_SIZE or u32(sysip, IP_FIRST_READ) != KRNL_BASE:
         raise SystemExit("IP size / first-read address are not the ones this patch was written for")
-    if struct.unpack(">I", sysip[IP_JUMP_LIT:IP_JUMP_LIT + 4])[0] != KRNL_BASE:
+    if u32(sysip, IP_JUMP_LIT) != KRNL_BASE:
         raise SystemExit("IP code does not jump through %X" % IP_JUMP_LIT)
-    ghip = bytearray(sysip)
-    hook = Path(a.hook).read_bytes()
-    sym = symbols(Path(a.hook).with_suffix(".sym"))
+    hook, sym = Path(a.hook).read_bytes(), symbols(Path(a.hook).with_suffix(".sym"))
     if sym["_hook_getper"] != HOOK_BASE or sym["_hook_end"] > MAILBOX:
         raise SystemExit("hook does not sit in the IP tail (%08X-%08X)" % (HOOK_BASE, sym["_hook_end"]))
     hook, text2 = hook[:sym["_hook_end"] - HOOK_BASE], hook[sym["_hook_end"] - HOOK_BASE:]
     if sym["_text2"] != TEXT2 or len(text2) != sym["_text2_end"] - TEXT2:
         raise SystemExit("hook .text2 is not at %08X" % TEXT2)
-    if any(ghip[HOOK_BASE - IP_BASE:]):
-        raise SystemExit("IP tail is not empty")
-    ghip[HOOK_BASE - IP_BASE:HOOK_BASE - IP_BASE + len(hook)] = hook
-    ghip[IP_JUMP_LIT:IP_JUMP_LIT + 4] = struct.pack(">I", sym["_hook_boot"])     # the AIP's jsr to 0KRNL.BIN
+    ghip = bytearray(sysip)
+    put_hook(ghip, HOOK_BASE - IP_BASE, hook)
+    put32(ghip, IP_JUMP_LIT, sym["_hook_boot"])     # the AIP's jsr to 0KRNL.BIN
     if a.plain:
-        sysip[:] = ghip
+        sysip = ghip
     else:
-        for off in (IP_FIRST_READ, IP_JUMP_LIT):
-            sysip[off:off + 4] = struct.pack(">I", LOADER_ADDR)
-    for n in range(IP_SIZE // USER):
-        t1.write_user(n, bytes(sysip[n * USER:(n + 1) * USER]))
+        put32(sysip, IP_FIRST_READ, LOADER_ADDR)
+        put32(sysip, IP_JUMP_LIT, LOADER_ADDR)
+    disc.write_ip(sysip)
 
-    for lit, old, name in LITS:
-        off = lit - KRNL_BASE
-        if struct.unpack(">I", krnl[off:off + 4])[0] != old:
-            raise SystemExit("literal at %08X is not %08X" % (lit, old))
-        krnl[off:off + 4] = struct.pack(">I", sym[name])
+    patch_lits(krnl, KRNL_BASE, LITS, sym)
     for at in VBL_ADDS:
         off = at - KRNL_BASE
         if krnl[off:off + 2] != b"\x73\x01":
             raise SystemExit("%08X is not add #1,r3" % at)
         krnl[off + 1] = 0
     onlinesave.rename(krnl, SAVE_NAME_AT - KRNL_BASE, RETAIL_SAVE, SAVE_NAME)
-    onlinesave.poke(krnl, [(a - KRNL_BASE, old, new) for a, old, new in FRESH_FILL])
-    rewrite_file(t1, krec, bytes(krnl))
-    for name, (md5, edits) in UNLOCK_READS.items():
-        orec = next(r for r in recs if r[1] == name)
-        ovl = bytearray(t1.extent(*orec[2:4]))
-        if hashlib.md5(ovl).hexdigest() != md5:
-            raise SystemExit("%s is not the MK-81035 V1.002 one this patch was written for" % name)
-        onlinesave.poke(ovl, [(a - OVERLAY_BASE, old, new) for a, old, new in edits])
-        rewrite_file(t1, orec, bytes(ovl))
-    brec = next(r for r in recs if r[1] == "BUP_CHK.BIN")
-    bupchk = bytearray(t1.extent(*brec[2:4]))
-    if hashlib.md5(bupchk).hexdigest() != BUPCHK_MD5:
-        raise SystemExit("BUP_CHK.BIN is not the MK-81035 V1.002 one this patch was written for")
-    for off, old, name in BUPCHK_LITS:
-        if struct.unpack(">I", bupchk[off:off + 4])[0] != old:
-            raise SystemExit("BUP_CHK.BIN +%X is not %08X" % (off, old))
-        bupchk[off:off + 4] = struct.pack(">I", sym[name])
+    onlinesave.poke(krnl, [(at - KRNL_BASE, old, new) for at, old, new in FRESH_FILL])
+    for name, (want, edits) in UNLOCK_READS.items():
+        onlinesave.poke(retail(name, want), [(at - OVERLAY_BASE, old, new) for at, old, new in edits])
+    bupchk = retail(BUPCHK, BUPCHK_MD5)
+    patch_lits(bupchk, 0, BUPCHK_LITS, sym, "BUP_CHK.BIN +%X is not %08X")
     if len(bupchk) != BUPCHK_SIZE:
         raise SystemExit("BUP_CHK.BIN is not %X bytes" % BUPCHK_SIZE)
-    rewrite_file(t1, brec, bytes(bupchk) + text2)
-    drec = next(r for r in recs if r[1] == "DEMO.BIN")
-    demo = bytearray(t1.extent(*drec[2:4]))
-    if hashlib.md5(demo).hexdigest() != DEMO_MD5:
-        raise SystemExit("DEMO.BIN is not the MK-81035 V1.002 one this patch was written for")
-    for off, old, name in DEMO_LITS:
-        if struct.unpack(">I", demo[off:off + 4])[0] != old:
-            raise SystemExit("DEMO.BIN +%X is not %08X" % (off, old))
-        demo[off:off + 4] = struct.pack(">I", sym[name])
-    rewrite_file(t1, drec, bytes(demo))
+    bupchk += text2
+    patch_lits(retail("DEMO.BIN", DEMO_MD5), 0, DEMO_LITS, sym, "DEMO.BIN +%X is not %08X")
+    for rec, data in files.values():
+        rewrite_file(disc.t1, rec, data)
     if a.plain:
-        out = Path(a.outdir)
-        out.mkdir(parents=True, exist_ok=True)
-        t1_name = "%s (Track 01).bin" % a.name
-        (out / t1_name).write_bytes(t1.data)
-        for f in files[1:]:
-            if not (out / f).exists():
-                link_or_copy(src_cue.parent / f, out / f)
-        (out / ("%s.cue" % a.name)).write_text(src_cue.read_text().replace('"%s"' % files[0], '"%s"' % t1_name, 1))
+        disc.write(a.outdir, a.name)
         print("plain        hook %d bytes at %08X in the system IP, jsr -> %08X" % (len(hook), HOOK_BASE, sym["_hook_boot"]))
         return
 
+    # Our entries go first: the CD block's directory reads see 254 records at a time and the LOADER looks for XBAND/
+    # in the first batch only.
     blobs = front.blobs(a)
-    xbmap = bytearray(68)
-    for k, s in enumerate((GAME_DIR, INFO_DIR, "GAMEINFO.BIN")):
-        xbmap[4 + 16 * k:4 + 16 * k + len(s)] = s.encode()
-    xbmap[0:4] = blobs["XBMAP.BIN"][0:4]
-    info = bytearray(blobs["GAMEINFO.BIN"])
-    info[0:4] = struct.pack(">I", GAME_ID)
-    info[8:72] = TITLE.encode().ljust(64, b"\x00")
-    info[0x48:0xC8] = bytes(0x80)
-    for off, s in ((0xC8, "GHIP.BIN"), (0xD8, "XBLIBNET.BIN"), (0xE8, "XBLIBNET.BIN")):
-        info[off:off + 16] = s.encode().ljust(16, b"\x00")
-
-    # New sectors go after the last game file, in the old postgap's place; a fresh postgap follows them.
-    last = max(r[2] + max(1, -(-r[3] // USER)) for r in recs if r[1] not in (".", ".."))
-    old_end = len(t1.data) // SECTOR
-    if any(any(t1.user(n)) for n in range(last, old_end)):
-        raise SystemExit("sectors after the last file are not empty")
-    nxt = [last]
-
-    def alloc(nbytes):
-        lba = nxt[0]
-        nxt[0] += max(1, -(-nbytes // USER))
-        return lba
-
-    content = {}
-
-    def put(data):
-        lba = alloc(len(data))
-        content[lba] = data
-        return lba
-
-    root_secs = -(-(root_size + 8 * 48) // USER)
-    root_new = alloc(root_secs * USER)
-    info_dir = alloc(USER)
-    xb_dir = alloc(USER)
-    files_root = [("0", blobs["LOADER.BIN"]), ("FLD_KNL.BIN", blobs["FLD_KNL.BIN"]), ("GHIP.BIN", bytes(ghip)),
-                  ("XBMAP.BIN", bytes(xbmap))]
-    files_info = [("GAMEINFO.BIN", bytes(info)), ("XBLIBNET.BIN", blobs["XBLIBUS.BIN"])]
-    files_xb = [("DRAMDB.BIN", blobs["DRAMDB.BIN"]), ("XBAND.BIN", blobs["XBAND.BIN"]), ("XBAND.DAT", blobs["XBAND.DAT"])]
-    where = {}
-    for name, data in files_root + files_info + files_xb:
-        where[name] = (put(data), len(data))
-
-    def pack(self_lba, size, parent_lba, parent_size, recs_raw):
-        """Directory records in sectors (none straddles a boundary), `.` and `..` first."""
-        out = bytearray()
-        for r in [dir_record("\x00", self_lba, size, True, date), dir_record("\x01", parent_lba, parent_size, True, date)] + recs_raw:
-            if len(out) % USER + len(r) > USER:
-                out += bytes(-len(out) % USER)
-            out += r
-        if len(out) > size:
-            raise SystemExit("directory needs %d bytes, has %d" % (len(out), size))
-        return bytes(out) + bytes(size - len(out))
-
-    # GFS in this game reads the root (it predates the DDS boot-directory field), so every game file stays there and
-    # GH/ holds only 0KRNL.BIN, the first file FLD_KNL loads. Records share extents; game files keep their names.
-    raw = {}
-    for r in recs:
-        if r[1] not in (".", ".."):
-            sec = t1.user(r[5])
-            raw[r[1]] = bytes(sec[r[6]:r[6] + sec[r[6]]])
-    for n, _ in files_root:
-        raw[n] = dir_record(n, where[n][0], where[n][1], False, date)
-    raw[GAME_DIR] = dir_record(GAME_DIR, root_lba, USER, True, date)
-    raw[INFO_DIR] = dir_record(INFO_DIR, info_dir, USER, True, date)
-    raw["XBAND"] = dir_record("XBAND", xb_dir, USER, True, date)
-    # The online-disc entries go first, out of ISO order: the CD block's directory reads see 254 records at a time and the
-    # LOADER looks for XBAND/ in the first batch only. Game files keep their stock order behind them.
-    stock = [r[1] for r in recs if r[1] not in (".", "..")]
-    order = sorted([n for n in raw if n not in stock], key=iso_key) + stock
-    root_bytes = root_secs * USER
-    content[root_new] = pack(root_new, root_bytes, root_new, root_bytes, [raw[n] for n in order])
-    content[info_dir] = pack(info_dir, USER, root_new, root_bytes,
-                             [dir_record(n, where[n][0], where[n][1], False, date) for n, _ in files_info])
-    content[xb_dir] = pack(xb_dir, USER, root_new, root_bytes,
-                           [dir_record(n, where[n][0], where[n][1], False, date) for n, _ in files_xb])
-    gh_dir = pack(root_lba, USER, root_new, root_bytes, [raw["0KRNL.BIN"]])
-
-    # Path tables: root, then its three directories by name.
-    dirs = sorted([(GAME_DIR, root_lba), (INFO_DIR, info_dir), ("XBAND", xb_dir)])
-    entries = [("\x00", root_new, 1)] + [(n, lba, 1) for n, lba in dirs]
-    ptl, ptm = path_table(entries, False), path_table(entries, True)
-    lpt, mpt = struct.unpack("<I", pvd[140:144])[0], struct.unpack(">I", pvd[148:152])[0]
-    if len(ptl) > USER or struct.unpack("<I", pvd[132:136])[0] > USER:
-        raise SystemExit("path table does not fit one sector")
-
-    end = nxt[0]
-    data = bytearray(t1.data[:last * SECTOR])
-    data += bytes((end + POSTGAP - last) * SECTOR)
-    t1.data = data
-    for k in range(-(-root_size // USER)):
-        t1.write_user(root_lba + k, gh_dir if k == 0 else bytes(USER))
-    for lba, blob in content.items():
-        padded = blob + bytes(-len(blob) % USER)
-        for k in range(len(padded) // USER):
-            t1.write_user(lba + k, padded[k * USER:(k + 1) * USER])
-    for n in range(end, end + POSTGAP):
-        t1.write_user(n, bytes(USER))
-    t1.write_user(lpt, ptl + bytes(USER - len(ptl)))
-    t1.write_user(mpt, ptm + bytes(USER - len(ptm)))
-    pvd[132:140] = struct.pack("<I", len(ptl)) + struct.pack(">I", len(ptl))
-    pvd[156:156 + 34] = dir_record("\x00", root_new, root_bytes, True, date)
-    space = struct.unpack("<I", pvd[80:84])[0] + (end + POSTGAP - old_end)
-    pvd[80:88] = struct.pack("<I", space) + struct.pack(">I", space)
-    t1.write_user(16, bytes(pvd))
-
-    out = Path(a.outdir)
-    out.mkdir(parents=True, exist_ok=True)
-    t1_name = "%s (Track 01).bin" % a.name
-    (out / t1_name).write_bytes(t1.data)
-    cue_text = src_cue.read_text().replace('"%s"' % files[0], '"%s"' % t1_name, 1)
-    for f in files[1:]:
-        if not (out / f).exists():
-            link_or_copy(src_cue.parent / f, out / f)
-    (out / ("%s.cue" % a.name)).write_text(cue_text)
-
-    from mkdisc import find
-    front.finish(a, out / t1_name)
-    check = Track(out / t1_name)
-    p = check.user(16)
-    croot = struct.unpack("<I", p[158:162])[0], struct.unpack("<I", p[166:170])[0]
-    first = next(r for r in records(check, *croot) if r[1] not in (".", ".."))
-    assert first[1] == "0" and check.extent(*first[2:4]) == blobs["LOADER.BIN"], "verify failed (LOADER first)"
-    gh = find(check, *croot, GAME_DIR)
-    assert next(r for r in records(check, gh[2], gh[3]) if r[1] not in (".", ".."))[1] == "0KRNL.BIN"
-    assert check.extent(*find(check, gh[2], gh[3], "0KRNL.BIN")[2:4]) == bytes(krnl), "verify failed (krnl)"
-    assert check.extent(*find(check, *croot, "GHIP.BIN")[2:4]) == bytes(ghip), "verify failed (GHIP.BIN)"
-    assert check.extent(*find(check, *croot, "BUP_CHK.BIN")[2:4]) == bytes(bupchk) + text2, "verify failed (BUP_CHK.BIN)"
-    assert check.extent(*find(check, *croot, "DEMO.BIN")[2:4]) == bytes(demo), "verify failed (DEMO.BIN)"
+    stock_size = disc.root[1]
+    disc.cut()
+    disc.lay_out(blobs, GAME_DIR, INFO_DIR, IP_FILE, ghip, GAME_ID, TITLE,
+                 order=lambda ours, stock: ["0"] + ours + stock)
+    # GFS in this game reads the root (it predates the DDS boot-directory field), so GH/ holds only 0KRNL.BIN, the
+    # first file FLD_KNL loads.
+    gh = disc.record(GAME_DIR)
+    raws = [raw for r, raw in raw_records(disc.t1, *gh[2:4]) if r[1] == KRNL]
+    write_at(disc.t1, gh[2], bytes(stock_size))
+    rewrite_file(disc.t1, gh, pack_dir(gh[2], USER, *disc.root, raws, disc.date))
+    cue = disc.write(a.outdir, a.name)
+    check = finish(a, cue, blobs, IP_FILE, ghip, GAME_DIR, KRNL)
+    assert check.names(GAME_DIR) == [KRNL], "verify failed (GH/)"
+    assert check.file(KRNL, GAME_DIR)[1] == krnl, "verify failed (krnl)"
+    for name, (_, data) in files.items():
+        assert check.file(name)[1] == data, "verify failed (%s)" % name
     print("GHIP.BIN     hook %d bytes at %08X (to %08X), mailbox %08X, AIP jsr %08X -> %08X" % (
         len(hook), HOOK_BASE, sym["_hook_end"], MAILBOX, KRNL_BASE, sym["_hook_boot"]))
-    for lit, old, name in LITS:
-        print("0KRNL.BIN    literal %08X: %08X -> %08X (%s)" % (lit, old, sym[name], name[1:]))
+    print_lits(KRNL, LITS, sym)
     for off, old, name in BUPCHK_LITS:
         print("BUP_CHK.BIN  literal +%X: %08X -> %08X (%s)" % (off, old, sym[name], name[1:]))
     print("0KRNL.BIN    add #1 -> add #0 at %s" % " ".join("%08X" % x for x in VBL_ADDS))
@@ -358,9 +176,9 @@ def main():
         SAVE_NAME.decode(), RETAIL_SAVE.decode(), " ".join("%08X" % e[0] for e in FRESH_FILL)))
     for name, (_, edits) in UNLOCK_READS.items():
         print("%-12s unlock read -> mov #1 at %s" % (name, " ".join("%08X" % e[0] for e in edits)))
-    print("layout       root at %d, %d new sectors from %d, track %d -> %d sectors" % (root_new, end - last, last, old_end, end + POSTGAP))
-    print("wrote        %s" % (out / ("%s.cue" % a.name)))
-    print("track01      md5 %s" % hashlib.md5(t1.data).hexdigest())
+    disc.print_layout()
+    print("wrote        %s" % cue)
+    print("track01      md5 %s" % md5(disc.t1.data))
 
 
 if __name__ == "__main__":

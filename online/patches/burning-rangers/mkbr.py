@@ -17,19 +17,19 @@ CAUTION.DA points into the CD-DA track; it moves with it. Never writes to SRC.
 """
 
 import argparse
-import hashlib
 import struct
 import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent.parent / "tools"))
-sys.path.insert(0, str(HERE.parent / "bomberman"))
+sys.path.insert(0, str(HERE.parent / "common"))
 sys.path.insert(0, str(HERE.parent / "guardian-heroes"))
 sys.path.insert(0, str(HERE.parent / "blast-chamber"))
-from mkdisc import SECTOR, USER, Track, find, link_or_copy, parse_cue, records  # noqa: E402
-sys.path.insert(0, str(HERE.parent / "common"))
 import front  # noqa: E402
+import onlinesave  # noqa: E402
+from disclayout import (IP_FIRST_READ, LOADER_ADDR, USER, Disc, both, boot_info, dir_record, finish, iso_key,  # noqa: E402
+                        link_or_copy, md5, pack_dir, put32, put_hook, raw_records, sectors, symbols,
+                        u32, write_at)
 
 GAME_BASE = 0x06004000
 GAME_FILE = "0.BIN"
@@ -39,13 +39,10 @@ SRC_T1_MD5 = "5342ca09437538bcbabf224df5a856d4"     # the Redump DAT's Track 1
 IP_BASE = 0x06002000
 IP_SIZE = 0x2000                  # BRIP.BIN; the retail header says 0x1800
 IP_SIZE_FIELD = 0xE0
-IP_FIRST_READ = 0xF0
 IP_JSR_LIT = 0xF78                # the IP's last jsr (IP+0xF48, jsr @r3), to the game's entry
 BOOT_BASE = 0x06003800            # hook_boot: past the IP's 0x1800 bytes
 MAILBOX = 0x06003FF8
 HOME = 0x060D0000                 # the resident hook (hook.ld, NOTES.md Code space)
-LOADER_ADDR = 0x00280000
-POSTGAP = 150
 GAME_DIR, INFO_DIR, IP_NAME = "BR", "BRINFO", "BRIP.BIN"
 GAME_ID = 0x00425201
 TITLE = "BURNING RANGERS"
@@ -136,59 +133,70 @@ def apply(blob, table):
     return bytes(out)
 
 
-def symbols(path):
-    out = {}
-    for line in Path(path).read_text().splitlines():
-        w = line.split()
-        if len(w) == 3:
-            out[w[2]] = int(w[0], 16)
-    return out
-
-
-def walk(t1, lba, size, limit):
-    """The sector after the last file of the data track (records past it, CAUTION.DA, point into the CD-DA)."""
-    end = 0
-    for r in records(t1, lba, size):
-        if r[1] in (".", ".."):
-            continue
-        if r[4]:
-            end = max(end, r[2] + 1, walk(t1, r[2], r[3], limit))
-        elif r[2] < limit:
-            end = max(end, r[2] + max(1, -(-r[3] // USER)))
-    return end
-
-
-def set_extent(t1, rec, lba, size):
-    sec = bytearray(t1.user(rec[5]))
-    o = rec[6]
-    sec[o + 2:o + 10] = struct.pack("<I", lba) + struct.pack(">I", lba)
-    sec[o + 10:o + 18] = struct.pack("<I", size) + struct.pack(">I", size)
-    t1.write_user(rec[5], bytes(sec))
-
-
-def write_out(t1, src_cue, files, out, t1_name, name):
-    (out / t1_name).write_bytes(t1.data)
-    for f in files[1:]:
-        if not (out / f).exists():
-            link_or_copy(src_cue.parent / f, out / f)
-    (out / ("%s.cue" % name)).write_text(src_cue.read_text().replace('"%s"' % files[0], '"%s"' % t1_name, 1))
-    print("wrote        %s" % (out / ("%s.cue" % name)))
-
-
-def probe(a, src_cue, files, t1, root):
-    rec = find(t1, *root, GAME_FILE)
-    blob = apply(t1.extent(*rec[2:4]), COOP + (SMOOTH + NO_TILT if a.smooth else ()))
-    padded = blob + bytes(-len(blob) % USER)
-    for k in range(len(padded) // USER):
-        user = bytearray(t1.user(rec[2] + k))
-        n = min(USER, len(blob) - k * USER)
-        user[:n] = padded[k * USER:k * USER + n]
-        t1.write_user(rec[2] + k, bytes(user))
+def probe(a, disc):
+    rec, blob = disc.file(GAME_FILE)
+    blob = apply(blob, COOP + (SMOOTH + NO_TILT if a.smooth else ()))
+    write_at(disc.t1, rec[2], blob + disc.t1.extent(rec[2], len(blob) + -len(blob) % USER)[len(blob):])
     out = Path(a.outdir)
     out.mkdir(parents=True, exist_ok=True)
-    write_out(t1, src_cue, files, out, "%s (Track 1).bin" % a.name, a.name)
+    t1_name = "%s (Track 1).bin" % a.name
+    (out / t1_name).write_bytes(disc.t1.data)
+    for f in disc.files[1:]:
+        if not (out / f).exists():
+            link_or_copy(disc.cue.parent / f, out / f)
+    (out / ("%s.cue" % a.name)).write_text(disc.cue.read_text().replace('"%s"' % disc.files[0], '"%s"' % t1_name, 1))
+    print("wrote        %s" % (out / ("%s.cue" % a.name)))
     print("patched %d words; track 1 md5 %s" % (len(COOP) + (len(SMOOTH + NO_TILT) if a.smooth else 0),
-                                                  hashlib.md5(t1.data).hexdigest()))
+                                                  md5(disc.t1.data)))
+
+
+def lay_out(disc, blobs, brip):
+    """The online layout, after cut(). Not disclayout's: the root's size is counted from its records, and the path
+    tables keep the retail folders beside ours."""
+    from mkbc import new_path_table
+    from mkgh import path_table
+    t1, date, retail = disc.t1, disc.date, disc.root
+    pvd = bytearray(t1.user(16))
+    lpt, mpt = struct.unpack_from("<I", pvd, 140)[0], struct.unpack_from(">I", pvd, 148)[0]
+    entries = new_path_table(t1, pvd, 0, [(GAME_DIR, retail[0]), (INFO_DIR, 0), ("XBAND", 1)])
+    stock = sum(len(raw) for _, raw in raw_records(t1, *retail)) - 2 * 34
+    size = sectors(stock + 34 * 2 + 50 * 10) * USER
+    root = disc.append(bytes(size)), size
+    info_dir, xb_dir = disc.append(bytes(1)), disc.append(bytes(1))
+
+    def files(named):
+        return {n: dir_record(n, disc.append(d), len(d), False, date) for n, d in named}
+    xbmap, info = boot_info(blobs, GAME_DIR, INFO_DIR, IP_NAME, GAME_ID, TITLE)
+    raw = files([("0", blobs["LOADER.BIN"]), ("FLD_KNL.BIN", blobs["FLD_KNL.BIN"]), (IP_NAME, brip), ("XBMAP.BIN", xbmap)])
+    in_info = files([("GAMEINFO.BIN", info), ("XBLIBNET.BIN", blobs["XBLIBUS.BIN"])])
+    in_xb = files([(n, blobs[n]) for n in ("DRAMDB.BIN", "XBAND.BIN", "XBAND.DAT")])
+    disc.close()
+    raw[GAME_DIR] = dir_record(GAME_DIR, *retail, True, date)
+    raw[INFO_DIR] = dir_record(INFO_DIR, info_dir, USER, True, date)
+    raw["XBAND"] = dir_record("XBAND", xb_dir, USER, True, date)
+    # The BIOS boots the root's first file (`0`); LOADER.BIN finds XBAND/ only in the root's first sector,
+    # so ours follow `0`; then the game's records (its file system takes 540, NOTES.md).
+    ours = [raw["0"]] + [raw[n] for n in sorted((n for n in raw if n != "0"), key=iso_key)]
+    stock = [r for _, r in raw_records(t1, *retail)][2:]
+    new_root = pack_dir(*root, *root, ours + stock, date)
+    if not 0 <= new_root.find(b"\x05XBAND") < USER:
+        raise SystemExit("XBAND/ is not in the root's first sector")
+    write_at(t1, root[0], new_root)
+    write_at(t1, info_dir, pack_dir(info_dir, USER, *root, list(in_info.values()), date))
+    write_at(t1, xb_dir, pack_dir(xb_dir, USER, *root, list(in_xb.values()), date))
+    write_at(t1, retail[0], pack_dir(*retail, *root, stock, date))
+    lbas = {"\x00": root[0], INFO_DIR: info_dir, "XBAND": xb_dir}
+    entries = [(n, lbas.get(n, lba), parent) for n, lba, parent in entries]
+    ptl = path_table(entries, False)
+    if len(ptl) > USER:
+        raise SystemExit("path table does not fit one sector")
+    write_at(t1, lpt, ptl)
+    write_at(t1, mpt, path_table(entries, True))
+    pvd = bytearray(t1.user(16))
+    pvd[132:140] = both(len(ptl))
+    pvd[156:190] = dir_record("\x00", *root, True, date)
+    t1.write_user(16, bytes(pvd))
+    disc.root = root
 
 
 def main():
@@ -204,181 +212,60 @@ def main():
     a = ap.parse_args()
     a.name = a.name or ("BRPROBE" if a.probe else "SBBR")
 
-    src_cue = Path(a.cue).resolve()
-    files = parse_cue(src_cue)
-    t1 = Track(src_cue.parent / files[0])
-    if hashlib.md5(t1.data).hexdigest() != SRC_T1_MD5:
+    disc = Disc(a.cue)
+    if md5(disc.t1.data) != SRC_T1_MD5:
         raise SystemExit("Track 1 is not the Redump USA disc")
-    pvd = bytearray(t1.user(16))
-    root_lba, root_size = struct.unpack("<I", pvd[158:162])[0], struct.unpack("<I", pvd[166:170])[0]
-    root = (root_lba, root_size)
-    game = find(t1, *root, GAME_FILE)
-    blob = t1.extent(*game[2:4])
-    if hashlib.md5(blob).hexdigest() != GAME_MD5:
+    game, blob = disc.file(GAME_FILE)
+    if md5(blob) != GAME_MD5:
         raise SystemExit("%s is not the retail one" % GAME_FILE)
     if a.probe:
-        return probe(a, src_cue, files, t1, root)
+        return probe(a, disc)
 
-    sysip = bytearray(b"".join(t1.user(n) for n in range(IP_SIZE // USER)))
-    if struct.unpack(">I", sysip[IP_FIRST_READ:IP_FIRST_READ + 4])[0] != GAME_BASE or \
-            struct.unpack(">I", sysip[IP_JSR_LIT:IP_JSR_LIT + 4])[0] != GAME_BASE:
+    sysip = disc.ip(IP_SIZE)
+    if u32(sysip, IP_FIRST_READ) != GAME_BASE or u32(sysip, IP_JSR_LIT) != GAME_BASE:
         raise SystemExit("IP first read / jsr literal are not the retail ones")
-    if any(sysip[BOOT_BASE - IP_BASE:]):
-        raise SystemExit("IP tail is not empty")
-    hook = Path(a.hook).read_bytes()
-    sym = symbols(Path(a.hook).with_suffix(".sym"))
+    hook, sym = Path(a.hook).read_bytes(), symbols(Path(a.hook).with_suffix(".sym"))
     if sym["_hook_boot"] < BOOT_BASE or sym["_hook_end"] > MAILBOX or sym["_text2"] != HOME:
         raise SystemExit("hook.bin is not laid out for BRIP.BIN's tail and its home")
     tail, body = hook[:sym["_hook_end"] - BOOT_BASE], hook[sym["_hook_end"] - BOOT_BASE:]
-    if sym["_body_lma"] != sym["_hook_end"] or len(body) != sym["_body_lma_end"] - sym["_body_lma"] or             sym["_body_start"] != HOME:
+    if sym["_body_lma"] != sym["_hook_end"] or len(body) != sym["_body_lma_end"] - sym["_body_lma"] or \
+            sym["_body_start"] != HOME:
         raise SystemExit("hook.bin is not hook_boot then the resident hook's sections (hook.ld)")
     brip = bytearray(sysip)
-    brip[BOOT_BASE - IP_BASE:BOOT_BASE - IP_BASE + len(tail)] = tail
-    brip[IP_JSR_LIT:IP_JSR_LIT + 4] = struct.pack(">I", sym["_hook_boot"])
-    brip[IP_SIZE_FIELD:IP_SIZE_FIELD + 4] = struct.pack(">I", IP_SIZE)
+    put_hook(brip, BOOT_BASE - IP_BASE, tail)
+    put32(brip, IP_JSR_LIT, sym["_hook_boot"])
+    put32(brip, IP_SIZE_FIELD, IP_SIZE)
     if a.plain:
-        sysip[:] = brip
+        sysip = brip
     else:                           # the BIOS loads LOADER.BIN, and the IP's own jsr enters it (not the game)
-        for off in (IP_FIRST_READ, IP_JSR_LIT):
-            sysip[off:off + 4] = struct.pack(">I", LOADER_ADDR)
-    for n in range(IP_SIZE // USER):
-        t1.write_user(n, bytes(sysip[n * USER:(n + 1) * USER]))
+        put32(sysip, IP_FIRST_READ, LOADER_ADDR)
+        put32(sysip, IP_JSR_LIT, LOADER_ADDR)
+    disc.write_ip(sysip)
 
-    old_end = len(t1.data) // SECTOR
-    last = walk(t1, root_lba, root_size, old_end)
-    if any(any(t1.user(n)) for n in range(last, old_end)):
-        raise SystemExit("sectors after the last file are not empty")
-    cdda = find(t1, *root, CDDA_NAME)
-    if cdda[2] != old_end + 150:
+    disc.cut()
+    if disc.record(CDDA_NAME)[2] != disc.old_end + 150:
         raise SystemExit("%s does not start at the CD-DA track" % CDDA_NAME)
-    nxt = [last]
-    content = {}
-
-    def alloc(nbytes):
-        lba = nxt[0]
-        nxt[0] += max(1, -(-nbytes // USER))
-        return lba
-
-    sys.path.insert(0, str(HERE.parent / "common"))
-    import onlinesave
-    blob = bytearray(blob)
+    if disc.first() != GAME_FILE:
+        raise SystemExit("%s is not the root's first file" % GAME_FILE)
     onlinesave.rename(blob, SAVE_NAME_AT - GAME_BASE, RETAIL_SAVE, SAVE_NAME)    # the online disc's own save
-    game_new = bytes(blob) + body
-    glba = alloc(len(game_new))
-    content[glba] = game_new
-    set_extent(t1, game, glba, len(game_new))
-
-    if not a.plain:
-        import mkbc
-        from mkgh import dir_record, iso_key, path_table
-        blobs = front.blobs(a)
-        xbmap = bytearray(68)
-        xbmap[0:4] = blobs["XBMAP.BIN"][0:4]
-        for k, s in enumerate((GAME_DIR, INFO_DIR, "GAMEINFO.BIN")):
-            xbmap[4 + 16 * k:4 + 16 * k + len(s)] = s.encode()
-        info = bytearray(blobs["GAMEINFO.BIN"])
-        info[0:4] = struct.pack(">I", GAME_ID)
-        info[8:72] = TITLE.encode().ljust(64, b"\x00")
-        info[0x48:0xC8] = bytes(0x80)
-        for off, s in ((0xC8, IP_NAME), (0xD8, "XBLIBNET.BIN"), (0xE8, "XBLIBNET.BIN")):
-            info[off:off + 16] = s.encode().ljust(16, b"\x00")
-        date = bytes(t1.user(root_lba)[18:25])
-        files_root = [("0", blobs["LOADER.BIN"]), ("FLD_KNL.BIN", blobs["FLD_KNL.BIN"]), (IP_NAME, bytes(brip)),
-                      ("XBMAP.BIN", bytes(xbmap))]
-        files_info = [("GAMEINFO.BIN", bytes(info)), ("XBLIBNET.BIN", blobs["XBLIBUS.BIN"])]
-        files_xb = [("DRAMDB.BIN", blobs["DRAMDB.BIN"]), ("XBAND.BIN", blobs["XBAND.BIN"]),
-                    ("XBAND.DAT", blobs["XBAND.DAT"])]
-        stock_raw = []
-        for r in records(t1, root_lba, root_size):
-            if r[1] not in (".", ".."):
-                sec = t1.user(r[5])
-                stock_raw.append((r[1], bytes(sec[r[6]:r[6] + sec[r[6]]]), r[2], r[4]))
-        if stock_raw[0][0] != GAME_FILE:
-            raise SystemExit("%s is not the root's first file" % GAME_FILE)
-        new_secs = -(-(sum(len(x[1]) for x in stock_raw) + 34 * 2 + 50 * 10) // USER)
-        root_new = alloc(new_secs * USER)
-        info_dir = alloc(USER)
-        xb_dir = alloc(USER)
-        where = {}
-        for name, data in files_root + files_info + files_xb:
-            lba = alloc(len(data))
-            content[lba] = data
-            where[name] = (lba, len(data))
-        raw = {n: dir_record(n, where[n][0], where[n][1], False, date) for n, _ in files_root}
-        raw[GAME_DIR] = dir_record(GAME_DIR, root_lba, root_size, True, date)
-        raw[INFO_DIR] = dir_record(INFO_DIR, info_dir, USER, True, date)
-        raw["XBAND"] = dir_record("XBAND", xb_dir, USER, True, date)
-        # The BIOS boots the root's first file (`0`); LOADER.BIN finds XBAND/ only in the root's first sector,
-        # so ours follow `0`; then the game's records (its file system takes 540, NOTES.md).
-        order = ["0"] + sorted((n for n in raw if n != "0"), key=iso_key)
-        root_bytes = new_secs * USER
-        content[root_new] = mkbc.pack(root_new, root_bytes, root_new, root_bytes,
-                                      [raw[n] for n in order] + [x[1] for x in stock_raw], date)
-        if not 0 <= content[root_new].find(b"\x05XBAND") < USER:
-            raise SystemExit("XBAND/ is not in the root's first sector")
-        content[info_dir] = mkbc.pack(info_dir, USER, root_new, root_bytes,
-                                      [dir_record(n, where[n][0], where[n][1], False, date) for n, _ in files_info],
-                                      date)
-        content[xb_dir] = mkbc.pack(xb_dir, USER, root_new, root_bytes,
-                                    [dir_record(n, where[n][0], where[n][1], False, date) for n, _ in files_xb], date)
-        game_dir = mkbc.pack(root_lba, root_size, root_new, root_bytes, [x[1] for x in stock_raw], date)
-        entries = mkbc.new_path_table(t1, pvd, root_new, [(GAME_DIR, root_lba), (INFO_DIR, info_dir),
-                                                          ("XBAND", xb_dir)])
-        ptl, ptm = path_table(entries, False), path_table(entries, True)
-        if len(ptl) > USER:
-            raise SystemExit("path table does not fit one sector")
-
-    end = nxt[0]
-    t1.data = bytearray(t1.data[:last * SECTOR]) + bytes((end + POSTGAP - last) * SECTOR)
-    for lba, blob_ in content.items():
-        padded = blob_ + bytes(-len(blob_) % USER)
-        for k in range(len(padded) // USER):
-            t1.write_user(lba + k, padded[k * USER:(k + 1) * USER])
-    for n in range(end, end + POSTGAP):
-        t1.write_user(n, bytes(USER))
-    grow = end + POSTGAP - old_end
-    if not a.plain:
-        for k in range(len(game_dir) // USER):
-            t1.write_user(root_lba + k, game_dir[k * USER:(k + 1) * USER])
-        lpt, mpt = struct.unpack("<I", pvd[140:144])[0], struct.unpack(">I", pvd[148:152])[0]
-        t1.write_user(lpt, ptl + bytes(USER - len(ptl)))
-        t1.write_user(mpt, ptm + bytes(USER - len(ptm)))
-        pvd[132:140] = struct.pack("<I", len(ptl)) + struct.pack(">I", len(ptl))
-        pvd[156:156 + 34] = dir_record("\x00", root_new, root_bytes, True, date)
-    space = struct.unpack("<I", pvd[80:84])[0] + grow
-    pvd[80:88] = struct.pack("<I", space) + struct.pack(">I", space)
-    t1.write_user(16, bytes(pvd))
-    p = t1.user(16)
-    croot = struct.unpack("<I", p[158:162])[0], struct.unpack("<I", p[166:170])[0]
-    for d in ([croot] if a.plain else [croot, (root_lba, root_size)]):
-        rec = find(t1, *d, CDDA_NAME)
-        set_extent(t1, rec, rec[2] + grow, rec[3])
-    gd = croot if a.plain else find(t1, *croot, GAME_DIR)[2:4]
+    game_new = blob + body
+    glba = disc.append(game_new)
+    disc.set_extent(game, glba, len(game_new))
     if a.plain:
-        g = find(t1, *croot, GAME_FILE)
+        disc.close()
     else:
-        g = find(t1, *gd, GAME_FILE)
-        if next(r for r in records(t1, *gd) if r[1] not in (".", ".."))[1] != GAME_FILE:
-            raise SystemExit("verify failed (%s first in %s/)" % (GAME_FILE, GAME_DIR))
-        first = next(r for r in records(t1, *croot) if r[1] not in (".", ".."))
-        if first[1] != "0" or t1.extent(*first[2:4]) != blobs["LOADER.BIN"]:
-            raise SystemExit("verify failed (LOADER first)")
-        if t1.extent(*find(t1, *croot, IP_NAME)[2:4]) != bytes(brip):
-            raise SystemExit("verify failed (%s)" % IP_NAME)
-    if t1.extent(*g[2:4]) != game_new:
-        raise SystemExit("verify failed (%s)" % GAME_FILE)
-
-    out = Path(a.outdir)
-    out.mkdir(parents=True, exist_ok=True)
-    t1_name = "%s (Track 01).bin" % a.name
-    write_out(t1, src_cue, files, out, t1_name, a.name)
-    front.finish(a, out / t1_name)
+        blobs = front.blobs(a)
+        lay_out(disc, blobs, brip)
+    cue = disc.write(a.outdir, a.name)
+    print("wrote        %s" % cue)
+    check = Disc(cue) if a.plain else finish(a, cue, blobs, IP_NAME, brip, GAME_DIR, GAME_FILE)
+    assert check.file(GAME_FILE, None if a.plain else GAME_DIR)[1] == game_new, "verify failed (%s)" % GAME_FILE
     print("%-12s hook_boot %d bytes at %08X, jsr -> %08X; mailbox %08X" % (IP_NAME, len(tail), BOOT_BASE,
                                                                          sym["_hook_boot"], MAILBOX))
     print("%-12s %d + %d bytes (the hook for %08X) at sector %d" % (GAME_FILE, GAME_SIZE, len(body), HOME, glba))
-    print("layout       %s, track %d -> %d sectors, %s +%d" % ("plain" if a.plain else "XBAND", old_end,
-                                                              end + POSTGAP, CDDA_NAME, grow))
-    print("track01      md5 %s" % hashlib.md5(t1.data).hexdigest())
+    print("layout       %s, track %d -> %d sectors, %s +%d" % ("plain" if a.plain else "XBAND", disc.old_end,
+                                                              disc.sectors(), CDDA_NAME, disc.delta))
+    print("track01      md5 %s" % md5(disc.t1.data))
 
 
 if __name__ == "__main__":
