@@ -4,6 +4,7 @@
   mkdisc.py SRC.cue OUTDIR [--dial '#123#' --wait '#023#'] [--direct '#127*0*0*1#' ...]
             [--name SATURN-IO] [--game-id HEX] [--image build/switchboard.bin] [--loader build/loader.bin]
             [--own-boot [--keep-retail]]
+  mkdisc.py --room NEW.BIN DISC.cue OUTDIR     another room program in a finished disc (roomdisc.py)
 
 Reads the disc's description (AETHER.DSC in the root, else the old XBMAP.BIN and GAMEINFO.BIN), appends the payload
 (record inputs, library, game IP, launcher) to the switchboard, writes it over the image's extent in a new Track 01
@@ -644,7 +645,14 @@ def main():
                     "unreferenced (no library is loaded, the launcher is ours)")
     ap.add_argument("--save-default", help="FILE: a BupDir (36 bytes) and data the host shares when it has no save "
                                            "NAME (bup_dir() makes one; needs --save)")
+    ap.add_argument("--room", metavar="NEW.BIN", help="put this room program in a finished online disc, no other option "
+                    "(roomdisc.py: exit code 3 when it is there already)")
     a = ap.parse_args()
+    if a.room:
+        if any(v != ap.get_default(k) for k, v in vars(a).items() if k not in ("cue", "outdir", "room")):
+            ap.error("--room takes no other option")
+        import roomdisc
+        sys.exit(roomdisc.update(a.room, a.cue, a.outdir))
     if len(a.direct) > 4:
         raise SystemExit("at most four --direct numbers")
 
