@@ -153,6 +153,9 @@ class Layout(Case):
         self.assertEqual([struct.unpack_from(f, d.t1.user(16), o)[0] for f, o in
                           (("<I", 140), ("<I", 144), (">I", 148), (">I", 152))], [32, 0, 33, 0])
         self.check_tables(d, sorted(subdirs))
+        d = self.lay_out(self.disc(track01(subdirs)), order=lambda ours, stock: ["0"] + ours + stock)
+        self.assertEqual(d.names(), ["0"] + self.OURS + self.STOCK)
+        self.check_tables(d, sorted(subdirs))                       # listed in the root too, once in the tables
 
     def test_the_games_own_new_files(self):
         """A program grown into new sectors before the layout's, and one more file in the root."""
@@ -167,6 +170,11 @@ class Layout(Case):
         self.assertEqual((got[2], got[3], data), (27, 4000, big))
         self.assertEqual((d.root[0], d.record("HOOK.BIN")[2], d.record("0")[2]), (29, 32, 33))
         self.assertEqual(d.names("GAME"), self.STOCK)
+        cue = d.write(self.tmp / "out", "NAME")
+        self.assertEqual(dl.read_files(cue, ["HOOK.BIN", "GAME/0GAME.BIN"]), {"HOOK.BIN": b"HOOK", "GAME/0GAME.BIN": big})
+        got = dl.listing(cue)
+        self.assertEqual((got["GAME"], got["GAME/0GAME.BIN"]), ((ROOT, USER, 3 + 1), (27, 4000, 2)))
+        self.assertEqual(dl.system_area(cue)[:15], b"SEGA SEGASATURN")
 
     def test_new_sectors_in_the_retail_layout(self):
         """append and close alone: the retail root as it was, the audio record moved with the track."""
@@ -251,6 +259,14 @@ class Checks(Case):
         self.assertEqual(blob, struct.pack(">II", 0x1234, 0x5678))
         dl.patch_lits(blob, 0x1000, lits, {"_a": 1, "_b": 2})
         self.assertEqual(blob, struct.pack(">II", 1, 2))
+
+    def test_a_hook_that_is_not_its_link_maps(self):
+        sym = {"_hook_start": 0x1000, "_image_end": 0x1010, "_text2": 0x2000, "_text2_end": 0x2004}
+        self.assertEqual(dl.split_hook(b"I" * 12 + b"BOOT", sym), (b"I" * 12, b"BOOT"))
+        for hook, change in ((b"I" * 17 + b"BOOT", {}), (b"BOOT", {}), (b"I" * 12, {"_text2_end": 0x2000})):
+            s = dict(sym, **change)
+            self.fails("hook.bin does not match its hook.sym (.text2 %d bytes, image 16)" % (s["_text2_end"] - 0x2000),
+                       dl.split_hook, hook, s)
 
     def test_an_ip_tail_in_use(self):
         ip = bytearray(64)

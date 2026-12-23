@@ -21,6 +21,17 @@ from mkdisc import (SECTOR, USER, Track, find, iso_key, link_or_copy, mode1_sect
 LOADER_ADDR = 0x00280000
 IP_FIRST_READ = 0xF0
 POSTGAP = 150
+# Sega's eight area code blocks, JTUBKAEL, as classic ports' boot IPs carry them
+AREAS = bytes.fromhex(
+    "a00e0009466f72204a4150414e2e202020202020202020202020202020202020"
+    "a00e0009466f722054414957414e20616e64205048494c4950494e45532e2020"
+    "a00e0009466f722055534120616e642043414e4144412e202020202020202020"
+    "a00e0009466f72204252415a494c2e2020202020202020202020202020202020"
+    "a00e0009466f72204b4f5245412e202020202020202020202020202020202020"
+    "a00e0009466f7220415349412050414c20617265612e20202020202020202020"
+    "a00e0009466f72204555524f50452e2020202020202020202020202020202020"
+    "a00e0009466f72204c4154494e20414d45524943412e20202020202020202020")
+BOOT_AIP = bytes.fromhex("d001402b0009000900280000")    # mov.l @(L,pc),r0; jmp @r0; nop; nop; L: .long LOADER
 
 
 def u32(b, off):
@@ -63,6 +74,16 @@ def symbols(path):
         if len(w) == 3:
             out[w[2]] = int(w[0], 16)
     return out
+
+
+def split_hook(hook, sym):
+    """build/hook.bin (hook.mk TEXT2) -> (.text+.data, .text2)."""
+    n2 = sym["_text2_end"] - sym["_text2"]
+    tail = hook[:len(hook) - n2]
+    if n2 <= 0 or len(tail) > sym["_image_end"] - sym["_hook_start"] or len(hook) <= n2:
+        raise SystemExit("hook.bin does not match its hook.sym (.text2 %d bytes, image %d)" % (
+            n2, sym["_image_end"] - sym["_hook_start"]))
+    return tail, hook[len(hook) - n2:]
 
 
 def dir_record(name, lba, size, is_dir, date):
@@ -132,6 +153,19 @@ def put_hook(ip, off, hook, empty_from=None):
     ip[off:off + len(hook)] = hook
 
 
+def all_areas_ip(ip):
+    """Sectors 0-15 from the retail ones: the header with area JTUBKAEL, IP size 0x1000 and first read our loader's, the
+    retail security code, the eight area codes and a jump to our loader."""
+    s = bytearray(0x8000)
+    s[0:0xE00] = ip[0:0xE00]
+    s[0x40:0x50] = b"JTUBKAEL".ljust(16)
+    put32(s, 0xE0, 0x1000)
+    put32(s, IP_FIRST_READ, LOADER_ADDR)
+    s[0xE00:0xF00] = AREAS
+    s[0xF00:0xF00 + len(BOOT_AIP)] = BOOT_AIP
+    return bytes(s)
+
+
 def boot_info(blobs, game_dir, info_dir, ip_file, game_id, title):
     """(XBMAP.BIN, GAMEINFO.BIN), which own_tree turns into AETHER.DSC."""
     xbmap = bytearray(68)
@@ -166,15 +200,21 @@ class Disc:
         return d
 
     def record(self, name, folder=None):
-        return find(self.t1, *self.dir(folder), name)
+        """The directory record of a file or folder, name its path from folder (default: the root)."""
+        path = "/".join(p for p in (folder, name) if p).rpartition("/")
+        return find(self.t1, *self.dir(path[0]), path[2])
 
     def file(self, name, folder=None):
         """(the file's directory record, its bytes)."""
         rec = self.record(name, folder)
         return rec, bytearray(self.t1.extent(*rec[2:4]))
 
+    def entries(self, folder=None):
+        """The folder's records but `.` and `..`."""
+        return [r for r in records(self.t1, *self.dir(folder)) if r[1] not in (".", "..")]
+
     def names(self, folder=None):
-        return [r[1] for r in records(self.t1, *self.dir(folder)) if r[1] not in (".", "..")]
+        return [r[1] for r in self.entries(folder)]
 
     def first(self, folder=None):
         return self.names(folder)[0]
@@ -188,7 +228,7 @@ class Disc:
                 yield from self.tree(r[2:4])
 
     def check_flat(self):
-        if any(r[4] for r in records(self.t1, *self.root) if r[1] not in (".", "..")):
+        if any(r[4] for r in self.entries()):
             raise SystemExit("the source root has directories; this layout expects the flat stock disc")
 
     def check_ecc(self, lba):
@@ -269,7 +309,8 @@ class Disc:
             ours[n] = dir_record(n, lba, nbytes, True, date)
         names = sorted((n for n in ours if n != "0"), key=iso_key)
         names = order(names, list(stock)) if order else ["0"] + names
-        for place, raws in ((root, [ours.get(n) or stock[n] for n in names]), ((info_lba, USER), in_info.values()),
+        listed = [ours.get(n) or stock[n] for n in names]
+        for place, raws in ((root, [ours[game_dir], ours[info_dir], ours["XBAND"]]), ((info_lba, USER), in_info.values()),
                             ((front_lba, USER), in_front.values()), (self.root, stock.values())):
             write_at(t1, place[0], pack_dir(*place, *root, list(raws), date))
 
@@ -284,6 +325,8 @@ class Disc:
             fits = False
         if not fits:
             raise SystemExit("path table does not fit one sector")
+        # after the path tables, which name a retail folder once, under the game's
+        write_at(t1, root[0], pack_dir(*root, *root, listed, date))
         self.root = root
 
     def print_layout(self):
@@ -303,6 +346,31 @@ class Disc:
         with open(str(cue), "w", newline="\n") as f:
             f.write(self.cue.read_text().replace('"%s"' % self.files[0], '"%s"' % t1_name, 1))
         return cue
+
+
+def system_area(cue):
+    """Sectors 0-15 of a cue's Track 01."""
+    return bytes(Disc(cue).ip(16 * USER))
+
+
+def listing(cue):
+    """{path: (lba, size, index in its directory)} of every file and directory under a cue's Track 01 root."""
+    disc, out = Disc(cue), {}
+
+    def walk(folder):
+        for r in disc.entries(folder):
+            path = "/".join(p for p in (folder, r[1]) if p)
+            out[path] = (r[2], r[3], r[0])
+            if r[4]:
+                walk(path)
+    walk(None)
+    return out
+
+
+def read_files(cue, paths):
+    """{path: bytes} of the named files of a cue's Track 01."""
+    disc = Disc(cue)
+    return {p: bytes(disc.file(p)[1]) for p in paths}
 
 
 def finish(a, cue, blobs, ip_file, ip, game_dir, game_file):
