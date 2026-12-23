@@ -100,7 +100,7 @@ static unsigned pad_presses(void)
 /* ---- the call to the helper ---- */
 
 static panel_t P;
-/* footer: mkmanifest.py finds the version by this literal; exit_row: only once a Satiator answered */
+/* footer: mkmanifest.py finds the version by this literal; exit_row: offer_satiator() */
 static panel_host_t g_host = { .no_games = " None in the online folder", .footer = "v" LOBBY_VERSION, .can_rename = 2,
                                .nice = screen_title };
 static bool g_sat_asked;
@@ -162,21 +162,47 @@ static void say(const char* step)
     show();
 }
 
-/* Once, with no call up: "Back to the Satiator menu" is offered only where a Satiator answers. */
-static void ask_satiator(void)
+/* ---- is there a Satiator: a short knock, for one row; satiator_return() asks at length ---- */
+
+#define KNOCK_FIELDS 30u                  /* E000's EFLS */
+#define LEAVE_FIELDS 15u                  /* 9300's MPED */
+
+/* The pads and the frame clock go on in these waits. */
+static bool cd_raises(uint16_t bit, uint32_t fields)
 {
-    if (g_sat_asked) return;
+    for (uint32_t end = g_frames + fields; before(end); tick_quiet())
+        if (SATC_HIRQ & bit) return true;
+    return false;
+}
+
+static bool satiator_here(void)
+{
+    SATC_HIRQ = (uint16_t)~SATC_EFLS;
+    if (satc_cmd(0xE000, 0x0000, 0x00C1, 0x05E7, 0, 0)) return false;
+    bool here = cd_raises(SATC_EFLS, KNOCK_FIELDS) && !satc_cmd(0x0100, 0, 0, 0, 0, 0) && (SATC_CR(2) & 0xFF) == 2;
+    SATC_HIRQ = (uint16_t)~SATC_MPED;
+    /* back to CD mode, also for one that answers after the wait */
+    if (!satc_cmd(0x9300, 0x0001, 0, 0, 0, 0) && here) (void)cd_raises(SATC_MPED, LEAVE_FIELDS);
+    return here;
+}
+
+/* Once, with a page up that has a place for "Back to the Satiator menu": the row appears where a Satiator answers.
+ * Never where the helper loads the discs, never over a request, and only while the CD block takes commands. */
+static void offer_satiator(void)
+{
+    if (g_sat_asked || P.dirty || (sbc_helper_caps & SB_CAP_LAUNCH) || !(SATC_HIRQ & SATC_CMOK)) return;
+    if (P.screen != PANEL_S_MORE && (P.screen != PANEL_S_LOBBY || P.online)) return;
     g_sat_asked = true;
-    if (!satc_api()) return;
-    satc_cd_mode();
+    if (!satiator_here()) return;
     g_host.exit_row = "Back to the Satiator menu";
+    if (P.online) g_next_poll = g_frames;                /* a poll builds More again */
+    else panel_set_online(&P, 0, P.status, 0);
 }
 
 static void down(const char* why, bool retry)
 {
     link_close();
     g_on = false;
-    ask_satiator();
     panel_busy(&P, 0);
     panel_set_online(&P, 0, why, 0);
     g_retry_at = retry && g_retries < 3 ? g_frames + (5u << g_retries++) * g_fps : 0;
@@ -217,7 +243,6 @@ static void connect(void)
         }
         if (saturn_io_modem_dcd() == 1) hang_up();
     }
-    ask_satiator();
     say("Calling your DreamPi or PC" ELL);
     if (!link_init(SATURN_IO_MODE_DIAL, SB_HELPER_CODE) || saturn_io_open() != SATURN_IO_OK) {
         down("No modem found", true);
@@ -289,5 +314,6 @@ int main(void)
             panel_message(&P, "Online", "The disc did not load. Put it in.");
         }
         if (P.dirty) show();
+        offer_satiator();
     }
 }

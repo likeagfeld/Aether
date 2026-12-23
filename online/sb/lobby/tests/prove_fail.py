@@ -47,9 +47,15 @@ MUTANTS = [
     ("the title is Aether's menu's", MAIN, '#define TITLE   "AETHER ONLINE"', '#define TITLE   "AETHER"'),
     ("no pings", MAIN, "(SB_CAPS | PANEL_CAPS | SB_CAP_PINGS)", "(SB_CAPS | PANEL_CAPS)"),
     ("it says it loads discs", MAIN, "(SB_CAPS | PANEL_CAPS | SB_CAP_PINGS)", "(SB_CAPS | PANEL_CAPS | SB_CAP_PINGS | SB_CAP_LOADS_DISCS)"),
-    ("the row back without a Satiator", MAIN, "    if (!satc_api()) return;", "    (void)satc_api();"),
-    ("asked every time", MAIN, "    g_sat_asked = true;\n    if (!satc_api())", "    if (!satc_api())"),
-    ("never asked after a call left up", MAIN, "    ask_satiator();\n    panel_busy", "    panel_busy"),
+    ("the row back without a Satiator", MAIN, "    if (!satiator_here()) return;", "    (void)satiator_here();"),
+    ("asked every time", MAIN, "    g_sat_asked = true;\n    if (!satiator_here())", "    if (!satiator_here())"),
+    ("asked where the helper loads discs", MAIN, " || (sbc_helper_caps & SB_CAP_LAUNCH) || !(SATC_HIRQ", " || !(SATC_HIRQ"),
+    ("asked in the lobby", MAIN, "    if (P.screen != PANEL_S_MORE && (P.screen != PANEL_S_LOBBY || P.online)) return;\n", ""),
+    ("asked before the page is drawn", MAIN, "g_sat_asked || P.dirty ||", "g_sat_asked ||"),
+    ("a long knock", MAIN, "#define KNOCK_FIELDS 30u ", "#define KNOCK_FIELDS 90u "),
+    ("a long way back", MAIN, "#define LEAVE_FIELDS 15u ", "#define LEAVE_FIELDS 60u "),
+    ("a slow Satiator left out of CD mode", MAIN, "    SATC_HIRQ = (uint16_t)~SATC_MPED;\n", "    if (!here) return false;\n    SATC_HIRQ = (uint16_t)~SATC_MPED;\n"),
+    ("any drive is a Satiator", MAIN, " && (SATC_CR(2) & 0xFF) == 2;", ";"),
 ]
 
 

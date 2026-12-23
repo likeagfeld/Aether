@@ -22,7 +22,8 @@ if [ -n "${1:-}" ]; then
 else
     "$OUT/test_lobby"
 fi
-sed -n -e '/^#define TITLE /p' -e '/^#define CAPS /p' -e '/^#define ELL /p' -e '/^static void ask_satiator(void)$/,/^}$/p' \
+sed -n -e '/^#define TITLE /p' -e '/^#define CAPS /p' -e '/^#define ELL /p' -e '/^#define KNOCK_FIELDS /,/^#define LEAVE_FIELDS /p' \
+    -e '/^static bool cd_raises(/,/^}$/p' -e '/^static bool satiator_here(void)$/,/^}$/p' -e '/^static void offer_satiator(void)$/,/^}$/p' \
     -e '/^static void down(/,/^}$/p' -e '/^static bool hello(/,/^}$/p' -e '/^static void connect(void)$/,/^}$/p' \
     "$SB/lobby/main.c" > "$OUT/connect.inc"
 cc $FLAGS -I"$OUT" -o "$OUT/test_connect" "$SB/lobby/tests/test_connect.c"
