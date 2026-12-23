@@ -170,28 +170,31 @@ def unittest_result(text):
 
 
 def patch_tests(tree, disc, retail, cue, image, log):
-    """The disc's patch folder's tests with the retail image and the built disc: (run, failed, skipped)."""
+    """The disc's patch folder's tests with the retail image and the built disc: [run, failed, skipped, a note]; run 0 with a
+    note: they did not finish. A container that ran out of memory: here instead (without a C compiler more are skipped)."""
     script, short, _ = mkonline.GAMES[disc].patch
     folder = "patches/" + script.split("/")[0]
     names = sorted(p.stem for p in (tree / "online" / folder).glob("test_*.py"))
-    pre = TEST_PREFIX.get(short, short.upper())
+    pre, note = TEST_PREFIX.get(short, short.upper()), ""
     if image:
         env = {pre + "_CUE": "/retail/" + Path(retail).name, pre + "_DISC": "/disc/" + cue.name, "PYTHONDONTWRITEBYTECODE": "1"}
         cmd = ["docker", "run", "--rm", "-m", "900m", "-v", "%s:/src:ro" % (tree / "online"), "-v",
                "%s:/retail:ro" % Path(retail).parent, "-v", "%s:/disc:ro" % cue.parent]
         cmd += [x for k, v in env.items() for x in ("-e", "%s=%s" % (k, v))]
-        cmd += [image, "sh", "-c", "cp -r /src /tmp/online && cd /tmp/online/%s && python3 -m unittest %s" % (folder, " ".join(names))]
-        r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    else:
+        cmd += [image, "sh", "-c", "cp -r /src /tmp/online && cd /tmp/online/%s && python3 -m unittest %s; grep '^oom_kill ' /sys/fs/cgroup/memory.events" %
+                (folder, " ".join(names))]
+        text = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT).stdout.decode("utf-8", "replace")
+        if re.search(r"^oom_kill [1-9]", text, re.M):
+            image, note = None, "here: the container ran out of memory"
+    if not image:
         env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", **{pre + "_CUE": str(retail), pre + "_DISC": str(cue)})
-        r = subprocess.run([sys.executable, "-m", "unittest"] + names, cwd=str(tree / "online" / folder), env=env,
-                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    text = r.stdout.decode("utf-8", "replace")
+        text = subprocess.run([sys.executable, "-m", "unittest"] + names, cwd=str(tree / "online" / folder), env=env,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT).stdout.decode("utf-8", "replace")
     log.write_text(text, encoding="utf-8", newline="\n")
     got = unittest_result(text)
     if got is None:
-        raise SystemExit("its tests did not finish: " + text.strip()[-300:])
-    return got
+        return [0, 1, 0, re.sub(r"\s*oom_kill \d+\s*$", "", text).strip()[-300:]]
+    return [*got, note]
 
 
 def each(discs, work, say):
@@ -217,7 +220,8 @@ def problems(results):
         out += ["%s: %s: %s" % (plain(d), g, p) for g, ps in r["gates"].items() for p in ps]
         out += ["%s: %s" % (plain(d), p) for p in r.get("bad", [])]
         if r.get("tests") and r["tests"][1]:
-            out.append("%s: %d of its tests fail" % (plain(d), r["tests"][1]))
+            n, bad, _, note = r["tests"]
+            out.append("%s: %s" % (plain(d), "%d of its tests fail" % bad if n else "its tests did not finish: " + note))
     return out
 
 
@@ -231,7 +235,8 @@ def table(results):
             continue
         gate = ["-" if g not in r["gates"] else "**FAIL**" if r["gates"][g] else "pass" for g in GATES]
         t = r.get("tests")
-        tests = "-" if not t else "%d run%s, %d skipped" % (t[0], ", **%d fail**" % t[1] if t[1] else "", t[2])
+        tests = "-" if not t else "**did not finish**" if not t[0] else "**none of %d could run here**" % t[0] if t[2] == t[0] else \
+            "%d run%s, %d skipped%s" % (t[0], ", **%d fail**" % t[1] if t[1] else "", t[2], " (%s)" % t[3] if t[3] else "")
         rows.append("| %s | yes | %s | %s | %s | %s | %s |" % (
             plain(d), r["md5"], r["id"], ", ".join("%s %d" % (n, room - used) for n, used, room in r["free"]) or "-",
             " | ".join(gate), tests))

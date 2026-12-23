@@ -1,8 +1,10 @@
 """online/tools/test_rebuild.py -- rebuild.py's parts on made-up discs: the cover and product code check, the match id's
 verdict, one disc's failure staying its own, and the table."""
 import sys
+import subprocess
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -82,6 +84,47 @@ class Verdicts(unittest.TestCase):
         self.assertIsNone(rebuild.unittest_result("Traceback"))
 
 
+class PatchTests(unittest.TestCase):
+    """patch_tests: a container without the memory for a disc's tests, and tests that never finish."""
+    OK = b"Ran 9 tests in 1s\n\nOK (skipped=2)\n"
+
+    def go(self, *answers):
+        """(what patch_tests says, the commands it ran); answers: each run's output."""
+        ran, left = [], list(answers)
+
+        def run(cmd, **kw):
+            ran.append(cmd)
+            return subprocess.CompletedProcess(cmd, 0, left.pop(0))
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(rebuild.subprocess, "run", run):
+            got = rebuild.patch_tests(Path(d), "SBWC2", "C:/r/x.cue", Path("C:/d/y.cue"), "img", Path(d, "log"))
+        return got, ran
+
+    def test_enough_memory_is_one_run(self):
+        got, ran = self.go(self.OK + b"oom_kill 0\n")
+        self.assertEqual((got, len(ran), ran[0][0]), ([9, 0, 2, ""], 1, "docker"))
+
+    def test_a_container_out_of_memory_runs_them_again_here(self):
+        for first in (b".....Killed\noom_kill 1\n", b"Ran 9 tests in 1s\n\nFAILED (errors=1)\noom_kill 1\n"):
+            got, ran = self.go(first, self.OK)
+            self.assertEqual((got[:3], len(ran), ran[1][0]), ([9, 0, 2], 2, sys.executable))
+            self.assertIn("memory", got[3])
+
+    def test_a_real_failure_is_not_run_again(self):
+        got, ran = self.go(b"Ran 9 tests in 1s\n\nFAILED (errors=1)\noom_kill 0\n")
+        self.assertEqual((got, len(ran)), ([9, 1, 0, ""], 1))
+
+    def test_tests_that_never_finish_leave_the_disc_built(self):
+        got, _ = self.go(b"Segmentation fault\noom_kill 0\n")
+        r = {"SBWC2": {"built": True, "md5": "0" * 32, "id": "x", "free": [], "gates": {}, "tests": got}}
+        self.assertEqual(rebuild.problems(r), ["WarCraft II: its tests did not finish: Segmentation fault"])
+        self.assertIn("**did not finish**", rebuild.table(r))
+
+    def test_a_disc_none_of_whose_tests_could_run_says_so(self):
+        r = {"SBWH4": {"built": True, "md5": "0" * 32, "id": "x", "free": [], "gates": {}, "tests": [8, 0, 8, ""]}}
+        self.assertEqual(rebuild.problems(r), [])
+        self.assertIn("**none of 8 could run here**", rebuild.table(r))
+
+
 class Run(unittest.TestCase):
     def test_a_windows_script_path_keeps_its_drive(self):
         """Git Bash calls a folder under the temp folder /tmp/..., which docker cannot mount."""
@@ -104,7 +147,7 @@ class Run(unittest.TestCase):
 
     def test_the_table_has_plain_titles_and_every_gate(self):
         r = {"SBGH": {"built": True, "md5": "ab" * 16, "id": "DADF336C kept", "free": [["code", 90, 100], ["bss", 4, 4]],
-                      "gates": {"gate 1": [], "gate 3": ["/X changed"]}, "tests": [9, 0, 2]},
+                      "gates": {"gate 1": [], "gate 3": ["/X changed"]}, "tests": [9, 0, 2, ""]},
              "SBBOMB": {"built": False, "why": "no room"}}
         t = rebuild.table(r)
         self.assertIn("| Guardian Heroes | yes | %s | DADF336C kept | code 10, bss 0 | pass | **FAIL** | - | - | 9 run, 2 skipped |"
