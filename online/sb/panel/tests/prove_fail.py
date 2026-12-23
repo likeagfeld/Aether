@@ -309,7 +309,8 @@ def run(src, card=False, of="panel"):
         f.write_text(src)
         env = dict(os.environ, OUT=d, **{of.upper() + "_SRC": str(f)})
         sh = HERE.parent.parent / "aether" / "tests" / "run.sh" if card else HERE / "run.sh"
-        return subprocess.run(["sh", str(sh)], env=env, capture_output=True, text=True)
+        return subprocess.run(["sh", str(sh)], env=env, capture_output=True, text=True,
+                              errors="replace")      # a mutant may print bytes that are no text
 
 
 def main():
