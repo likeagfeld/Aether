@@ -183,7 +183,8 @@ public class RoomUpdatesTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors
 
         var said = new List<string>();
         var run = RoomUpdates.Run(new CardFs(card), List(), _ => Program("b"), (game, i, n) => said.Add(RoomUpdateText.Progress(game, i, n)));
-        Assert.Equal((1, new[] { "Made-up Game" }), (run.Updated, run.Refused.ToArray()));
+        Assert.Equal(1, run.Updated);
+        Assert.Equal(["Made-up Game"], run.Refused);
         Assert.Equal(["Updating Made-up Game (1 of 2)...", "Updating Made-up Game (2 of 2)..."], said);
         Assert.Contains(run.Log, l => l.Contains("changed outside its room program"));           // why, kept for a log, not for the player
         Assert.True(Disc("B").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))));
@@ -195,7 +196,8 @@ public class RoomUpdatesTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors
         // a game whose file is not on this computer is named, not updated
         using var t2 = new TempCard();
         var none = RoomUpdates.Run(new CardFs(Card(t2)), List(), _ => null);
-        Assert.Equal((0, new[] { "Made-up Game" }), (none.Updated, none.Refused.ToArray()));
+        Assert.Equal(0, none.Updated);
+        Assert.Equal(["Made-up Game"], none.Refused);
     }
 
     [SkippableFact]

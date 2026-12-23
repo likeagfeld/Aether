@@ -841,7 +841,7 @@ public class UpdateKeepsOtherFilesTests
             Prepare(root, app, powershell, Package(root, "0.3"));
             var both = new[] { 0, 1 }.Select(_ => Task.Run(() => RunUpdater(app, powershell))).ToArray();
             Task.WaitAll(both);
-            Assert.True(both.All(b => b.Result == 0), LogOf(root));
+            Assert.True(both.All(b => b.Result == 0), $"exit codes {both[0].Result} and {both[1].Result} (round {round})\n" + LogOf(root));
             IsVersion(app, "0.3");
             InPlace(app, mine, "after two updaters at once");
             Assert.False(File.Exists(Path.Combine(root, "failed.txt")), LogOf(root));

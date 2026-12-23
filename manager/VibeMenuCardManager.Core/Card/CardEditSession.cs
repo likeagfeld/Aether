@@ -490,7 +490,7 @@ public static class CardEditSession
         load.Rows.Any(r => r.Dirty) || load.Folders.Any(f => f.Dirty) || ChangedUserEditKeys(load).Count > 0 ||
         load.PendingRestoreFrom != null || DiscSetsDirty(load) || ChangedCheatKeys(load).Count > 0 || SettingsChanged(load) ||
         ChangedPerGame(load).Count > 0 || load.PendingThemes.Count > 0 || load.BucketMoves.Count > 0 || load.OnlineRenames.Count > 0 || load.PendingAdds.Count > 0 || load.PendingOnlineDiscs.Count > 0 || load.StaleBucketArt.Count > 0
-        || load.UnlistedOnlineDiscs.Count > 0 || load.OnlineArtMissing;     // SWITCHED OFF for the red run
+        || load.UnlistedOnlineDiscs.Count > 0 || load.OnlineArtMissing || load.PendingRoomUpdate != null;
 
     public static bool SettingsChanged(CardLoad load) => load.SettingsEdit != null && !load.SettingsEdit.SameAs(load.Settings);
 

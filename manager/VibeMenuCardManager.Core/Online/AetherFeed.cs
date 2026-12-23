@@ -187,7 +187,7 @@ public static partial class AetherFeed
                                      OnlineRetired.For(g.Disc, g.MatchId, seen)));
         }
         var rooms = await LoadRooms(http, channel, dir, list, origin == "fetched", notes, token).ConfigureAwait(false);
-        var roomGames = list.Offered.Where(g => g.Rooms != null && games.Any(x => x.MatchId == g.MatchId))     /* SWITCHED OFF for the red run */.Select(g => new RoomGame(g.MatchId, g.DisplayName ?? g.Title, g.Rooms!)).ToList();
+        var roomGames = list.Offered.Where(g => g.Rooms != null).Select(g => new RoomGame(g.MatchId, g.DisplayName ?? g.Title, g.Rooms!)).ToList();
         return new OnlineGames { Games = games, Origin = origin, Notes = notes, RoomPrograms = rooms, RoomGames = roomGames };
     }
 

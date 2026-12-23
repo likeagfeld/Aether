@@ -26,7 +26,7 @@ public sealed partial class MainWindow
     {
         if (Load is not { Problem: null } load || UpdateBanner.IsVisible || IsBusy || _roomUpdatesDeclinedFor == load.Root || load.PendingRoomUpdate != null) return;
         int n = RoomUpdateCount();
-        if (n >= 0) return;     // SWITCHED OFF for the red run
+        if (n == 0) return;
         var update = new Button { Content = RoomUpdateText.Update };
         var later = new Button { Content = RoomUpdateText.NotNow };
         update.Click += async (_, _) => { UpdateBanner.IsVisible = false; await UpdateRooms(); };

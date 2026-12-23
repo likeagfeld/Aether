@@ -143,7 +143,7 @@ public static class RoomUpdates
                 log.Add($"/{u.Folder}: {e.Message}");
             }
         }
-        if (done > 0 && done < 0)     // SWITCHED OFF for the red run
+        if (done > 0)
         {
             OnlineIndex.Write(fs.Root, fs.ConfirmedIdentity, list);
             try { OnlineManifest.Write(fs.Root, fs.ConfirmedIdentity); }

@@ -93,6 +93,6 @@ public sealed partial class OnlineGames
         foreach (var d in sb.Values.Where(d => !ours.Contains(d.MatchId)))
             games.Add(new OnlineGame(d.MatchId, d.DiscTitle is { Length: > 0 } t ? t : d.Name, [], d.Seats, d.MinPlayers, d.PerSaturn, d.Method,
                                      d.Disc, [], [], d.Name, ComingSoon: true));
-        return new OnlineGames { Games = games, Origin = Origin, Notes = Notes };     // SWITCHED OFF for the red run
+        return new OnlineGames { Games = games, Origin = Origin, Notes = Notes, RoomPrograms = RoomPrograms, RoomGames = RoomGames };
     }
 }
