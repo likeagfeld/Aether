@@ -100,6 +100,9 @@ typedef struct {
 #define PANEL_LL_PEERS 12
 enum { PANEL_LL_NONE, PANEL_LL_NEW, PANEL_LL_ROOM, PANEL_LL_PLAYERS, PANEL_LL_MORE };   /* the cursor */
 typedef struct { char host[13]; uint8_t n, seats, priv, playing, mine; uint16_t ping; } panel_llroom_t;
+#ifdef SB_LOBBY_DISC
+#include "../lobby/page.h"
+#endif
 typedef struct { char name[13]; uint16_t ping; } panel_llpeer_t;
 typedef struct {
     const char*    game;
@@ -113,6 +116,9 @@ typedef struct {
     const char*    opt[4];
     panel_hint_t   hint[PANEL_HINTS];
     uint8_t        n_hint;
+#ifdef SB_LOBBY_DISC
+    panel_lldisc_t disc;
+#endif
 } panel_llobby_t;
 
 extern const char panel_keys[];        /* the name keyboard: 1-0, A-J, K-T, U-Z _ (10, 10, 10, 7), then < > Delete Done */

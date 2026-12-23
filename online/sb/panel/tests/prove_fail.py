@@ -12,9 +12,9 @@ MAIN = (HERE.parent.parent / "main.c").read_text()
 VERLINE = (HERE.parent.parent / "verline.h").read_text()
 
 MUTANTS = [
-    ("lite: every game's rooms listed", 'return !lite(p) || e->game == p->host->only_game', 'return 1 || e->game == p->host->only_game'),
+    ("lite: every game's rooms listed", 'return !one_game(p) || e->game == p->host->only_game', 'return 1 || e->game == p->host->only_game'),
     ('lite: the Games row stays', "    if (lite(p)) return;                        /* the game is this disc's */", '    if (0) return;'),
-    ('lite: Create sets no game', ' && (!lite(p) || room_do(p, SB_RO_GAME, 0, p->host->only_game) >= 0)', ''),
+    ('lite: Create sets no game', ' && (!one_game(p) || room_do(p, SB_RO_GAME, 0, p->host->only_game) >= 0)', ''),
     ('lite: the old room', '    if (lite(p)) { lite_room_rows(p); return; }', '    if (0 && lite(p)) { lite_room_rows(p); return; }'),
     ('lite: the old join rows', '    if (lite(p)) {\n        lite_join_rows(p, e);', '    if (0) {\n        lite_join_rows(p, e);'),
     ('lite: Play never waits in line', '            if (line_up) (void)room_do(p, SB_RO_WAIT, 0, 0);', '            (void)line_up;'),
@@ -309,7 +309,7 @@ def run(src, card=False, of="panel"):
         f.write_text(src)
         env = dict(os.environ, OUT=d, **{of.upper() + "_SRC": str(f)})
         sh = HERE.parent.parent / "aether" / "tests" / "run.sh" if card else HERE / "run.sh"
-        return subprocess.run(["sh", str(sh)], env=env, capture_output=True, text=True)
+        return subprocess.run(["sh", str(sh)], env=env, capture_output=True, text=True, errors="replace")
 
 
 def main():
