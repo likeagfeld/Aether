@@ -589,6 +589,16 @@ static void screens(void)
         u.sel = 3; om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_NONE, 0, 0);   /* past the list: nothing */
         u.sc = OM_SC_CHANGE_GAME;
         u.sel = 1; om_onui_press(&u, OM_PK_B); act_is(&u, OM_LA_NONE, 0, 0); CHECK_INT(u.sc, OM_SC_ROOM);
+        /* the card's games unread and the card not answering (onnet.c card_gone): the list never comes. Said, and
+         * back on the room (it stayed on Change game with no list; A or B went back, no word why) */
+        om_onui_no_card(&u);
+        CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.dl, OM_DL_NONE);    /* not on Change game: nothing */
+        u.sc = OM_SC_CHANGE_GAME; u.sel = 1;
+        om_onui_no_card(&u);
+        CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.sel, 0); CHECK_INT(u.dl, OM_DL_CANT_JOIN);
+        CHECK_STR(u.dl_title, "The SD card isn't answering"); CHECK_STR(u.dl_line, "");
+        om_onui_press(&u, OM_PK_A);                                  /* OK */
+        CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sc, OM_SC_ROOM); act_is(&u, OM_LA_NONE, 0, 0);
         ge.step = 2; om_onui_event(&u, &ge);                         /* on the room: never opens the list */
         CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sc, OM_SC_ROOM);
         u.sc = OM_SC_CHANGE_GAME; u.sess.in_room = 1;                /* removed while choosing: the Lobby */
