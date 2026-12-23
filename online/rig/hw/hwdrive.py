@@ -1,0 +1,701 @@
+#!/usr/bin/env python3
+"""The hardware session's driver: one copy beside each player's helper, for an unattended run on two real Saturns.
+
+It talks only to its own helper, on the same machine: the companion page's state and actions (room, game, start, end)
+and the helper's remote pad (`sbhelper.py ctl`, a helper started with --debug-remote). A game's "mode" (adaptive, or
+edge for Per player) is set by the host through the page before the start; the same game listed twice with the two
+modes runs them back to back (a guest takes a game's table and times from its first entry in the plan: give both
+entries the same). The mode a session really ran in is read from the helpers' logs (hwread.py). The helper is not changed. The
+two drivers never talk to each other: each reads the room its helper shows. Whoever hosts the room runs the plan's
+games; the other follows. When the host has run them all it leaves the room, the other becomes its host and runs them
+again, so every game is started by each console as host and as guest.
+
+One start: the host picks the game and starts it; both consoles load the disc; each driver plays its own seat's
+presses from the game's table at their runs; the guest leaves (the helper's `ctl menu`, our player's leave); the host
+plays on, then ends the game for everyone (the page's "End game"); both wait for their console at the menu again.
+
+Rules it keeps:
+- No Start once play has begun. A table says where play begins (play_from); a table with a Start at or past it is
+  refused when it is loaded, and the driver refuses to send one again at the moment of sending. The leave is never a
+  press of the table: it is `ctl menu`, which the helper takes as our player's leave and never passes to the game.
+- It stops without a press: at its time limit, at its stop file, after too many failures in a row, at a failed gate,
+  or when its helper stops answering, it sends nothing more, to the helper or to the game.
+- Its own verdict is not the result. It writes what it did and saw (JSON lines); desyncs and digests are read from
+  the two helpers' logs (hwread.py).
+
+  python3 hwdrive.py --plan PLAN.json --page http://ADDR:7926 --sock .../sbhelper_ctl.sock --out results.jsonl
+Python 3.7+, standard library only."""
+
+import argparse
+import collections
+import json
+import os
+import re
+import signal
+import socket
+import sys
+import time
+import urllib.error
+import urllib.request
+
+BUTTONS = collections.OrderedDict((("B", 0x0001), ("C", 0x0002), ("A", 0x0004), ("START", 0x0008), ("UP", 0x0010),
+                                   ("DOWN", 0x0020), ("LEFT", 0x0040), ("RIGHT", 0x0080), ("L", 0x0800),
+                                   ("Z", 0x1000), ("Y", 0x2000), ("X", 0x4000), ("R", 0x8000)))
+START = BUTTONS["START"]
+LEAVE = 0x000F                  # A+B+C+Start: our player's leave, never a table's press
+LATE_RUNS = 8                   # a press is sent up to this many runs before its first run: the helper applies a
+                                # press from its own run at once, and a tick is 15 runs at 60 a second, so a press
+                                # lands within about 8 runs of its row, early or late
+START_GAP = 45                  # a table's START ends this many runs before play begins, at the least
+START_SLIP = 20                 # a START is sent only when it would end this many runs before play, by the run number
+                                # the driver has: that number is up to a tick old (15 runs at 60 a second) when the
+                                # helper applies the press from its own run
+FIRST_RUN = 30                  # no press before this run: the driver learns of a game's first runs by asking
+                                # (4 times a second), so an earlier press could not be sent on time
+DEFAULTS = {"play_s": 90.0, "after_guest_s": 20.0, "guest_leaves": True, "starts": 1, "stop_on_fail": False,
+            "table": None, "title": None, "mode": None}
+MODES = ("adaptive", "fixed", "breaks", "edge")     # the room's input delay modes, as the page names them; edge is
+                                                    # "Per player"
+LIMITS = {"total_s": 4 * 3600.0, "join_s": 300.0, "start_s": 180.0, "return_s": 240.0, "fails_in_row": 3,
+          "helper_s": 60.0, "still_s": 30.0}     # still_s: a running game whose run number stands still this long
+GAME_KEYS = set(DEFAULTS) | {"id"}
+PLAN_KEYS = {"peer", "first_host", "defaults", "limits", "games", "passes", "stop_file", "tables"}
+
+Row = collections.namedtuple("Row", "run buttons bits fields")
+
+
+def parse_buttons(text):
+    """'A+RIGHT' (or 0x0084) -> the pad word; ValueError for a button the helper does not know."""
+    text = str(text).strip().upper()
+    if re.fullmatch(r"0X[0-9A-F]{1,4}", text):
+        return int(text, 16)
+    bits = 0
+    for name in text.split("+"):
+        if name not in BUTTONS:
+            raise ValueError("unknown button %r (buttons: %s)" % (name, " ".join(BUTTONS)))
+        bits |= BUTTONS[name]
+    return bits
+
+
+class Table:
+    """One game's presses: per seat, rows of (first run, buttons, runs held), in order, never overlapping.
+    play_from: the run play begins at; no row may hold Start at or past it. end: the run after the last press."""
+
+    def __init__(self, seats, play_from=None, name=""):
+        self.seats, self.play_from, self.name = seats, play_from, name
+        self.end = max([r.run + r.fields for rows in seats.values() for r in rows] or [0])
+
+    @classmethod
+    def from_dict(cls, d, name=""):
+        if not isinstance(d, dict) or not isinstance(d.get("seats"), dict):
+            raise ValueError("%s: a table is {\"play_from\": RUN, \"seats\": {\"1\": [[RUN, BUTTONS, FIELDS], ...]}}" % name)
+        extra = set(d) - {"play_from", "seats", "note", "game"}
+        if extra:
+            raise ValueError("%s: unknown key %s" % (name, ", ".join(sorted(extra))))
+        play_from = d.get("play_from")
+        if play_from is not None and (not isinstance(play_from, int) or play_from < 0):
+            raise ValueError("%s: play_from is a run number" % name)
+        seats = {}
+        for key, rows in d["seats"].items():
+            if not re.fullmatch(r"[1-9]|1[0-2]", str(key)):
+                raise ValueError("%s: seat %r: seats are 1 to 12" % (name, key))
+            out, free = [], 0
+            for row in rows:
+                if not isinstance(row, (list, tuple)) or len(row) != 3:
+                    raise ValueError("%s: seat %s: a row is [RUN, BUTTONS, FIELDS], not %r" % (name, key, row))
+                run, buttons, fields = row
+                if not isinstance(run, int) or isinstance(run, bool) or run < 0:
+                    raise ValueError("%s: seat %s: run %r is not a run number" % (name, key, run))
+                if not isinstance(fields, int) or not 1 <= fields <= 255:
+                    raise ValueError("%s: seat %s run %d: fields is 1 to 255, not %r" % (name, key, run, fields))
+                bits = parse_buttons(buttons)
+                if bits & LEAVE == LEAVE:
+                    raise ValueError("%s: seat %s run %d: A+B+C+Start is the leave, never a table's press" % (
+                        name, key, run))
+                if run < FIRST_RUN:
+                    raise ValueError("%s: seat %s run %d: the first press is at run %d or later" % (
+                        name, key, run, FIRST_RUN))
+                if run < free:
+                    raise ValueError("%s: seat %s run %d: rows overlap or are out of order" % (name, key, run))
+                if bits & START:
+                    if play_from is None:
+                        raise ValueError("%s: seat %s run %d: a table with START must say play_from" % (name, key, run))
+                    if run + fields + START_GAP > play_from:
+                        raise ValueError("%s: seat %s run %d: START held to run %d: it must end %d runs before play "
+                                         "begins (run %d)" % (name, key, run, run + fields - 1, START_GAP, play_from))
+                free = run + fields
+                out.append(Row(run, str(buttons).strip().upper(), bits, fields))
+            seats[int(key)] = out
+        return cls(seats, play_from, name)
+
+    @classmethod
+    def load(cls, path):
+        with open(path) as f:
+            return cls.from_dict(json.load(f), os.path.basename(path))
+
+
+class Feeder:
+    """A table's rows for one seat, in one session: which to send at this run."""
+
+    def __init__(self, table, seat):
+        self.table = table
+        self.rows = list(table.seats.get(seat, ())) if table is not None else []
+        self.next = 0
+
+    def due(self, runs):
+        """(send, missed, refused) for a console at run `runs`."""
+        send, missed, refused = [], [], []
+        while self.next < len(self.rows) and self.rows[self.next].run <= runs + LATE_RUNS:
+            row = self.rows[self.next]
+            self.next += 1
+            play = self.table.play_from
+            if row.bits & LEAVE == LEAVE:
+                refused.append((row, "the leave combo at run %d" % row.run))
+            elif row.bits & START and (play is None or max(runs, row.run + row.fields - 1) >= play):
+                refused.append((row, "START at run %d: play began at run %s" % (row.run, play)))
+            elif row.bits & START and max(runs, row.run) + row.fields + START_SLIP > play:
+                refused.append((row, "START at run %d: at run %d it could end within %d runs of play (run %d)" % (
+                    row.run, runs, START_SLIP, play)))
+            elif row.run + row.fields <= runs:
+                missed.append(row)
+            else:
+                send.append(row)
+        return send, missed, refused
+
+
+def check_plan(plan, tables):
+    """ValueError for a plan the driver will not run. Returns the plan with its defaults and limits filled in."""
+    if not isinstance(plan, dict):
+        raise ValueError("a plan is a JSON object")
+    extra = set(plan) - PLAN_KEYS
+    if extra:
+        raise ValueError("plan: unknown key %s" % ", ".join(sorted(extra)))
+    if not plan.get("peer") or not isinstance(plan["peer"], str):
+        raise ValueError("plan: peer is the other console's player name")
+    lim = dict(LIMITS)
+    given = plan.get("limits") or {}
+    if set(given) - set(LIMITS) or any(not isinstance(v, (int, float)) or v <= 0 for v in given.values()):
+        raise ValueError("plan: limits are positive numbers among %s" % ", ".join(sorted(LIMITS)))
+    lim.update(given)
+    if lim["total_s"] < lim["start_s"]:
+        raise ValueError("plan: limits: total_s is shorter than one start (start_s)")
+    dflt = dict(DEFAULTS)
+    if set(plan.get("defaults") or {}) - set(DEFAULTS):
+        raise ValueError("plan: defaults: unknown key %s" % ", ".join(sorted(set(plan["defaults"]) - set(DEFAULTS))))
+    dflt.update(plan.get("defaults") or {})
+    games = plan.get("games")
+    if not isinstance(games, list) or not games:
+        raise ValueError("plan: games is a list with a game in it")
+    out = []
+    for g in games:
+        if not isinstance(g, dict) or set(g) - GAME_KEYS:
+            raise ValueError("plan: game %r: unknown key %s" % (g, ", ".join(sorted(set(g) - GAME_KEYS))
+                                                              if isinstance(g, dict) else "?"))
+        if not re.fullmatch(r"[0-9A-Fa-f]{8}", str(g.get("id", ""))):
+            raise ValueError("plan: game %r: id is the disc's 8-digit match id" % (g,))
+        e = dict(dflt)
+        e.update(g)
+        e["id"] = e["id"].lower()
+        e["title"] = e["title"] or e["id"].upper()
+        for k in ("play_s", "after_guest_s"):
+            if not isinstance(e[k], (int, float)) or e[k] < (1 if k == "play_s" else 0):
+                raise ValueError("plan: game %s: %s is seconds" % (e["title"], k))
+        if not isinstance(e["starts"], int) or not 1 <= e["starts"] <= 50:
+            raise ValueError("plan: game %s: starts is 1 to 50" % e["title"])
+        if e["mode"] is not None and e["mode"] not in MODES:
+            raise ValueError("plan: game %s: mode is one of %s" % (e["title"], ", ".join(MODES)))
+        if e["table"] is not None and e["table"] not in tables:
+            raise ValueError("plan: game %s: no table %r" % (e["title"], e["table"]))
+        out.append(e)
+    passes = plan.get("passes", 2)
+    if passes not in (1, 2):
+        raise ValueError("plan: passes is 1 (the first host only) or 2")
+    return dict(peer=plan["peer"], first_host=bool(plan.get("first_host")), limits=lim, games=out, passes=passes,
+                stop_file=plan.get("stop_file"))
+
+
+def where_of(status):
+    """Where our Saturn is, from `ctl status`: none (no call), menu, loading, disc (a disc's own screens), game."""
+    for line in status.splitlines():
+        if line.startswith("where: "):
+            w = line[7:]
+            if w.startswith("menu") or "already at the menu" in w:
+                return "menu"
+            if w.startswith("game "):
+                return "game"
+            if w.startswith("loading"):
+                return "loading"
+            if w.startswith("disc "):
+                return "disc"
+            return "none"
+    return "unknown"
+
+
+def runs_of(answer):
+    m = re.search(r"runs (\d+)-(\d+)", answer or "")
+    return (int(m.group(1)), int(m.group(2))) if m else None
+
+
+class RealHelper:
+    """Our helper: its companion page (http://ADDR:PORT) and its ctl socket."""
+
+    def __init__(self, page, sock, timeout=5.0):
+        self.page, self.sock, self.timeout = page.rstrip("/"), sock, timeout
+
+    def state(self):
+        with urllib.request.urlopen(self.page + "/api/state", timeout=self.timeout) as r:
+            return json.loads(r.read().decode("utf-8"))["state"]
+
+    def do(self, req):
+        q = urllib.request.Request(self.page + "/api/do", data=json.dumps(req).encode(), method="POST",
+                                   headers={"Content-Type": "application/json", "X-Switchboard": "1"})
+        try:
+            with urllib.request.urlopen(q, timeout=self.timeout) as r:
+                return r.status, json.loads(r.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            try:
+                return e.code, json.loads(e.read().decode("utf-8"))
+            except ValueError:
+                return e.code, {"ok": False, "error": "HTTP %d" % e.code}
+
+    def ctl(self, words):
+        s = socket.socket(socket.AF_UNIX)
+        s.settimeout(20.0)
+        try:
+            s.connect(self.sock)
+            s.sendall((" ".join(words) + "\n").encode())
+            out = bytearray()
+            while True:
+                got = s.recv(4096)
+                if not got:
+                    break
+                out += got
+        finally:
+            s.close()
+        return out.decode("utf-8", "replace").rstrip("\n")
+
+
+class Driver:
+    """The state machine; tick() often (4 times a second). record(dict) takes every event."""
+
+    def __init__(self, helper, plan, record, clock=time.monotonic, wall=time.time, tables=None):
+        self.h, self.record_fn, self.clock, self.wall = helper, record, clock, wall
+        self.tables = tables or {}
+        self.plan = check_plan(plan, self.tables)
+        self.lim = self.plan["limits"]
+        self.t0 = clock()
+        self.phase, self.phase_t = "lobby", self.t0
+        self.hosted = False             # our pass as the host is over
+        self.host_i, self.start_n = 0, 1
+        self.fails = 0
+        self.cur = None                 # the start under way: its record
+        self.feed = None
+        self.helper_bad = None
+        self.seen_peer_room = False
+        self.st = None
+        self.note("begin", peer=self.plan["peer"], first_host=self.plan["first_host"],
+                  games=[g["title"] for g in self.plan["games"]], passes=self.plan["passes"])
+
+    # -- plumbing --
+
+    def note(self, ev, **kw):
+        rec = dict(ev=ev, t=round(self.wall(), 3), phase=getattr(self, "phase", None))
+        rec.update(kw)
+        self.record_fn(rec)
+
+    def to(self, phase):
+        self.phase, self.phase_t = phase, self.clock()
+
+    def waited(self):
+        return self.clock() - self.phase_t
+
+    def stop(self, why):
+        self.to("stopped")
+        self.note("stopped", why=why)
+
+    def do(self, op, **kw):
+        req = dict(op=op)
+        req.update(kw)
+        status, reply = self.h.do(req)
+        ok = status == 200 and bool(reply.get("ok"))
+        self.note("do", op=op, args=kw, ok=ok, error=None if ok else reply.get("error", "HTTP %s" % status))
+        return ok, reply
+
+    def where(self):
+        try:
+            return where_of(self.h.ctl(["status"]))
+        except (OSError, ValueError):
+            return "unknown"
+
+    def game(self):
+        return self.plan["games"][self.host_i]
+
+    def entry_for(self, gid):
+        for g in self.plan["games"]:
+            if g["id"] == (gid or "").lower():
+                return g
+        e = dict(DEFAULTS)
+        e.update(id=(gid or "").lower(), title=(gid or "?").upper())
+        return e
+
+    # -- the loop --
+
+    def tick(self):
+        if self.phase in ("done", "stopped"):
+            return
+        now = self.clock()
+        if now - self.t0 >= self.lim["total_s"]:
+            return self.stop("time limit: %.0f s" % self.lim["total_s"])
+        sf = self.plan["stop_file"]
+        if sf and os.path.exists(sf):
+            return self.stop("stop file %s" % sf)
+        try:
+            self.st = self.h.state()
+            self.helper_bad = None
+        except (OSError, ValueError, KeyError) as e:
+            if self.helper_bad is None:
+                self.helper_bad = now
+                self.note("helper_silent", error=str(e))
+            if now - self.helper_bad >= self.lim["helper_s"]:
+                self.stop("the helper has not answered for %.0f s" % (now - self.helper_bad))
+            return
+        getattr(self, "p_" + self.phase)(self.st)
+
+    def health(self, st):
+        h = st.get("health")
+        return h if h and h.get("kind") == "lockstep" and h.get("started") else None
+
+    def peer_seat(self, room):
+        for s in room.get("seats", ()):
+            if s.get("name") == self.plan["peer"]:
+                return s
+        return None
+
+    def p_lobby(self, st):
+        room = st.get("room")
+        if room is None:
+            theirs = [r for r in st.get("rooms", ()) if r.get("host", {}).get("name") == self.plan["peer"]]
+            if theirs:
+                self.seen_peer_room = True
+            may_host = not self.hosted and (self.plan["first_host"] or
+                                            (self.seen_peer_room and not theirs and self.waited() >= 20))
+            if theirs and (self.hosted or not self.plan["first_host"]):
+                if theirs[0].get("can_join") and self.waited() >= 2:
+                    self.do("join", room=theirs[0]["id"])
+                    self.to("lobby")
+            elif may_host and self.where() == "menu":
+                self.do("create")
+                self.to("lobby")
+            elif self.hosted and self.plan["first_host"] and self.plan["passes"] == 1:
+                self.finish()
+            elif self.hosted and self.waited() >= self.lim["join_s"]:
+                self.finish()
+            elif self.waited() >= self.lim["join_s"] and not self.plan["first_host"] and not self.seen_peer_room:
+                self.failed_wait("no room of %s's to join in %.0f s" % (self.plan["peer"], self.waited()))
+            return
+        if room.get("i_host"):
+            if self.hosted or (not self.plan["first_host"] and self.plan["passes"] == 1):
+                self.do("leave")
+                return self.finish()
+            return self.to("host_wait")
+        if room.get("host", {}).get("name") != self.plan["peer"]:
+            self.do("leave")                    # somebody else's room: not ours to test in
+            return self.to("lobby")
+        self.seen_peer_room = True
+        self.to("guest_wait")
+
+    def finish(self):
+        self.to("done")
+        self.note("done")
+
+    def failed_wait(self, why):
+        self.fails += 1
+        self.note("wait_failed", why=why, fails=self.fails)
+        if self.fails >= self.lim["fails_in_row"]:
+            return self.stop("%d failures in a row; the last: %s" % (self.fails, why))
+        self.to("lobby")
+
+    # -- as the host --
+
+    def begin(self, role, g, **kw):
+        self.cur = dict(ev="start", role=role, game=g["id"], title=g["title"], start=self.start_n if role == "host"
+                        else None, ok=None, why=None, sid=None, seat=None, runs=0, launch_s=None, return_s=None,
+                        presses=0, t_start=round(self.wall(), 3), mode=g.get("mode"), mode_ran=None)
+        self.cur.update(kw)
+        self.feed = None
+
+    def result(self, why=None):
+        c, self.cur = self.cur, None
+        c["ok"], c["why"] = why is None, why
+        c["t"] = round(self.wall(), 3)
+        c["phase"] = self.phase
+        self.record_fn(c)
+        if why is None:
+            self.fails = 0
+        else:
+            self.fails += 1
+        return c
+
+    def after_host_start(self, c):
+        g = self.game()
+        if not c["ok"] and g["stop_on_fail"]:
+            return self.stop("gate: %s failed start %d: %s" % (g["title"], c["start"], c["why"]))
+        if self.fails >= self.lim["fails_in_row"]:
+            return self.stop("%d failures in a row; the last: %s" % (self.fails, c["why"]))
+        if self.start_n < g["starts"] and c.get("retry", True):
+            self.start_n += 1
+        else:
+            self.host_i, self.start_n = self.host_i + 1, 1
+        if self.host_i >= len(self.plan["games"]):
+            self.hosted = True
+            self.do("leave")
+            if self.plan["passes"] == 1 or not self.plan["first_host"]:
+                return self.finish()
+            return self.to("lobby")
+        self.to("host_wait")
+
+    def p_host_wait(self, st):
+        room = st.get("room")
+        if room is None or not room.get("i_host"):
+            return self.to("lobby")
+        seat = self.peer_seat(room)
+        ready = seat is not None and seat.get("status") == "In the room" and room.get("phase") == "idle" and \
+            not self.health(st) and self.where() == "menu"
+        if not ready:
+            if self.waited() >= self.lim["join_s"]:
+                g = self.game()
+                self.begin("host", g)
+                c = self.result("%s is not in the room at its menu after %.0f s (%s)" % (
+                    self.plan["peer"], self.waited(), seat.get("status") if seat else "no seat"))
+                c["retry"] = True
+                self.after_host_start(c)
+            return
+        g = self.game()
+        self.begin("host", g)
+        have = [x for x in room.get("games", ()) if x.get("id") == g["id"]]
+        if not have or not have[0].get("all"):
+            c = self.result("not every console has this disc (%s)" % (
+                "without it: " + ", ".join(have[0].get("without", ())) if have else "nobody lists %s" % g["id"].upper()))
+            c["retry"] = False
+            self.fails -= 1                     # a missing disc is the card's state, not a failed start
+            return self.after_host_start(c)
+        if g["mode"]:                       # always said: the room may have been left in another mode
+            ok, reply = self.do("delay", mode=g["mode"])
+            if not ok:
+                return self.after_host_start(self.result("the room did not take the mode %s: %s" % (
+                    g["mode"], reply.get("error"))))
+        if room.get("game") != g["id"]:
+            ok, reply = self.do("game", game=g["id"])
+            if not ok:
+                return self.after_host_start(self.result("the room did not take the game: %s" % reply.get("error")))
+        ok, reply = self.do("start")
+        if not ok:
+            return self.after_host_start(self.result("the room did not start: %s" % reply.get("error")))
+        self.cur["t_go"] = self.clock()
+        self.to("host_arming")
+
+    def armed(self, st):
+        h = self.health(st)
+        if not h or not h.get("you") or h["you"].get("runs", 0) < 1:
+            return False
+        c = self.cur
+        c.update(sid=h.get("sid"), seat=h["you"].get("seat"), launch_s=round(self.clock() - c["t_go"], 1))
+        c["mode_ran"] = (h.get("method") or {}).get("mode")     # the host's helper says it; a guest's does not
+        if c["mode"] and c["mode_ran"] and c["mode"] != c["mode_ran"]:
+            c["mode_bad"] = "the plan asked for %s and the game ran %s" % (c["mode"], c["mode_ran"])
+        t = self.tables.get(c.get("table_name"))
+        self.feed = Feeder(t, c["seat"]) if t is not None and c["seat"] else None
+        c["t_run0"] = self.clock()
+        self.note("armed", sid=c["sid"], seat=c["seat"], title=c["title"], launch_s=c["launch_s"],
+                  host=h.get("host"), delay=h.get("delay"))
+        return True
+
+    def p_host_arming(self, st):
+        self.cur["table_name"] = self.game()["table"]
+        if self.armed(st):
+            return self.to("host_play")
+        if self.waited() >= self.lim["start_s"]:
+            room = st.get("room") or {}
+            self.cur["never_armed"] = "never armed in %.0f s (room %s; not loaded: %s)" % (
+                self.waited(), room.get("phase"), ", ".join(room.get("not_loaded", ())) or "nobody named")
+            self.do("decide", what="cancel")
+            self.do("end")
+            self.cur["t_end"] = self.clock()
+            self.to("host_return")
+
+    def press(self, st):
+        """Our seat's presses that are due. False once the game is no longer running for us."""
+        h = self.health(st)
+        if not h:
+            return False
+        runs = h["you"].get("runs", 0)
+        c = self.cur
+        if runs > c["runs"] or "t_moved" not in c:
+            c["t_moved"] = self.clock()
+        elif self.clock() - c["t_moved"] >= self.lim["still_s"] and "still" not in c:
+            c["still"] = "the game stood still %.0f s at run %d" % (self.clock() - c["t_moved"], runs)
+            self.note("still", run=runs, secs=round(self.clock() - c["t_moved"], 1))
+        self.cur["runs"] = max(self.cur["runs"], runs)
+        if h.get("desyncs"):
+            self.cur["desyncs_seen"] = h["desyncs"]
+        if self.feed is None:
+            return True
+        send, missed, refused = self.feed.due(runs)
+        for row, why in refused:
+            self.note("press_refused", run=row.run, buttons=row.buttons, why=why)
+        for row in missed:
+            self.note("press_missed", run=row.run, buttons=row.buttons, fields=row.fields, at_run=runs)
+        for row in send:
+            try:
+                ans = self.h.ctl(["pad", row.buttons, str(row.fields)])
+            except (OSError, ValueError) as e:
+                ans = "error: %s" % e
+            got = runs_of(ans)
+            self.cur["presses"] += 1 if got else 0
+            self.note("press", run=row.run, buttons=row.buttons, fields=row.fields, first=got[0] if got else None,
+                      last=got[1] if got else None, answer=ans.splitlines()[0] if ans else "")
+            play = self.feed.table.play_from
+            if row.bits & START and got and (play is None or got[1] >= play):
+                self.stop("START was held to run %d and play begins at run %s: the helper's answer was %r" % (
+                    got[1], play, ans.splitlines()[0]))
+                return True
+        return True
+
+    def p_host_play(self, st):
+        g, c = self.game(), self.cur
+        if not self.press(st):
+            c["early"] = "the game ended early at run %d, %.0f s in" % (c["runs"], self.clock() - c["t_run0"])
+            c["t_end"] = self.clock()
+            return self.to("host_return")
+        if self.phase == "stopped":
+            return
+        total = g["play_s"] + (g["after_guest_s"] if g["guest_leaves"] else 0)
+        if self.clock() - c["t_run0"] >= total or "still" in c:
+            ok, reply = self.do("end")
+            if not ok:
+                c["end_refused"] = "the room did not end the game: %s" % reply.get("error")
+            c["t_end"] = self.clock()
+            self.to("host_return")
+
+    def p_host_return(self, st):
+        c, room = self.cur, st.get("room") or {}
+        seat = self.peer_seat(room) if room else None
+        mine = not self.health(st) and self.where() == "menu"
+        theirs = seat is not None and seat.get("status") == "In the room"
+        if mine and theirs and room.get("phase") == "idle":
+            c["return_s"] = round(self.clock() - c["t_end"], 1)
+            why = c.pop("never_armed", None) or c.pop("still", None) or c.pop("early", None) or \
+                c.pop("end_refused", None) or c.pop("mode_bad", None)
+            return self.after_host_start(self.result(why))
+        if self.waited() >= self.lim["return_s"]:
+            late = [] if mine else ["our Saturn"]
+            late += [] if theirs else ["%s (%s)" % (self.plan["peer"], seat.get("status") if seat else "no seat")]
+            why = c.pop("never_armed", None) or c.pop("still", None) or c.pop("early", None)
+            why = (why + "; " if why else "") + "no return in %.0f s: %s" % (
+                self.waited(), ", ".join(late) or "the room is %s" % room.get("phase"))
+            self.after_host_start(self.result(why))
+
+    # -- as the guest --
+
+    def p_guest_wait(self, st):
+        room = st.get("room")
+        if room is None or room.get("i_host") or room.get("host", {}).get("name") != self.plan["peer"]:
+            return self.to("lobby")
+        h = self.health(st)
+        if h and (self.cur is None):
+            g = self.entry_for(room.get("game"))
+            self.begin("guest", g, table_name=g["table"])
+            self.cur["t_go"] = self.clock()
+            self.cur["launch_s"] = None
+            self.cur["mode"] = None             # the host asks for the mode; a guest's record does not claim one
+        if self.cur is not None and self.armed(st):
+            self.cur["launch_s"] = None         # the guest does not see the start's moment: the logs have it
+            self.to("guest_play")
+
+    def p_guest_play(self, st):
+        c = self.cur
+        g = self.entry_for(c["game"])
+        if not self.press(st):
+            c["t_end"] = self.clock()
+            if g["guest_leaves"] and self.clock() - c["t_run0"] < g["play_s"]:
+                c["early"] = "the game ended early at run %d, %.0f s in" % (c["runs"], self.clock() - c["t_run0"])
+            return self.to("guest_return")
+        if self.phase == "stopped":
+            return
+        if "still" in c:
+            return                              # a game standing still gets no press of ours: the host ends it
+        if g["guest_leaves"] and self.clock() - c["t_run0"] >= g["play_s"]:
+            try:
+                ans = self.h.ctl(["menu"])
+            except (OSError, ValueError) as e:
+                ans = "error: %s" % e
+            self.note("leave", answer=ans.splitlines()[0] if ans else "", at_run=c["runs"])
+            if not ans.startswith("ok"):
+                c["early"] = "the leave was refused: %s" % ans
+            c["t_end"] = self.clock()
+            self.to("guest_return")
+
+    def p_guest_return(self, st):
+        c = self.cur
+        if not self.health(st) and self.where() == "menu":
+            c["return_s"] = round(self.clock() - c["t_end"], 1)
+            self.result(c.pop("still", None) or c.pop("early", None))
+            return self.guest_next()
+        if self.waited() >= self.lim["return_s"]:
+            why = c.pop("still", None) or c.pop("early", None)
+            self.result((why + "; " if why else "") + "no return in %.0f s: our Saturn is not at its menu" %
+                        self.waited())
+            self.guest_next()
+
+    def guest_next(self):
+        if self.fails >= self.lim["fails_in_row"]:
+            return self.stop("%d failures in a row" % self.fails)
+        self.to("guest_wait")
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="the hardware session's driver, beside one helper")
+    ap.add_argument("--plan", required=True, help="the plan (JSON): peer, first_host, games, limits")
+    ap.add_argument("--page", required=True, help="our helper's companion page, http://ADDR:7926")
+    ap.add_argument("--sock", required=True, help="our helper's ctl socket (sbhelper_ctl.sock beside its state file)")
+    ap.add_argument("--out", required=True, help="what the driver did and saw, JSON lines (appended)")
+    ap.add_argument("--tables", help="folder of the games' press tables (NAME.json for a game's \"table\": \"NAME\")")
+    ap.add_argument("--tick", type=float, default=0.25)
+    ap.add_argument("--check", action="store_true", help="check the plan and its tables, then stop")
+    a = ap.parse_args(argv)
+    with open(a.plan) as f:
+        plan = json.load(f)
+    tables = {}
+    if a.tables:
+        for name in sorted(os.listdir(a.tables)):
+            if name.endswith(".json"):
+                tables[name[:-5]] = Table.load(os.path.join(a.tables, name))
+    try:
+        check_plan(plan, tables)
+    except ValueError as e:
+        print("hwdrive: %s" % e, file=sys.stderr)
+        return 2
+    if a.check:
+        print("hwdrive: the plan and %d tables are in order" % len(tables))
+        return 0
+    out = open(a.out, "a", buffering=1)
+
+    def record(rec):
+        out.write(json.dumps(rec, sort_keys=True) + "\n")
+
+    d = Driver(RealHelper(a.page, a.sock), plan, record, tables=tables)
+
+    def term(*_):
+        if d.phase not in ("done", "stopped"):
+            d.stop("stopped by a signal")
+    signal.signal(signal.SIGTERM, term)
+    signal.signal(signal.SIGINT, term)
+    while d.phase not in ("done", "stopped"):
+        d.tick()
+        time.sleep(a.tick)
+    out.close()
+    return 0 if d.phase == "done" else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

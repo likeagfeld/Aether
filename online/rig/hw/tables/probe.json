@@ -1,0 +1,29 @@
+{
+ "note": "Pad path probe, not a play table: four presses on the boot movie, to see them land and reach both consoles.",
+ "seats": {
+  "1": [
+   [
+    60,
+    "A",
+    10
+   ],
+   [
+    200,
+    "RIGHT",
+    20
+   ]
+  ],
+  "2": [
+   [
+    120,
+    "B",
+    10
+   ],
+   [
+    300,
+    "LEFT",
+    15
+   ]
+  ]
+ }
+}

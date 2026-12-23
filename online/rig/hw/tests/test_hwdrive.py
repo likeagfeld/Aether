@@ -1,0 +1,566 @@
+#!/usr/bin/env python3
+"""hwdrive.py, the hardware session's driver, on simulated consoles (sim.py: real helpers, rooms and lockstep on the
+helper tests' simulated internet): rooms, starts, presses through the helper's own remote pad, leaves, the loop, its
+timeouts and its stops.  python3 -m unittest -v test_hwdrive  (from online/rig/hw/tests)"""
+
+import json
+import os
+import socket
+import tempfile
+import threading
+import unittest
+
+import sim
+import hwdrive as hd
+
+sb = sim.sb
+BM, GH = sim.test_switch.BM, sim.test_switch.GH
+START, A, RIGHT = sb.PAD_BITS["START"], sb.PAD_BITS["A"], sb.PAD_BITS["RIGHT"]
+
+
+class SimHelper:
+    """hwdrive's view of one helper, on the simulation: the page's state and actions (the real Companion) and the ctl
+    commands (the real Lockstep.ctl_pad, as DebugRemote.command calls it in a lockstep game)."""
+
+    def __init__(self, t, name):
+        self.t, self.name, self.calls, self.down = t, name, [], False
+        self.l = next(l for l in t.all if l.name == name)
+
+    def state(self):
+        if self.down:
+            raise OSError("no helper")
+        return self.t.comp[self.name].state()[0]
+
+    def do(self, req):
+        self.calls.append(("do", dict(req)))
+        return self.t.comp[self.name].act(dict(req))
+
+    def ctl(self, words):
+        c, ls = self.t.cons[self.name], self.l.ls
+        if words[0] == "status":
+            where = {"menu": "menu AETHER", "disc": "disc 00000001 X", "game": "game 00000001 X (lockstep)"}.get(
+                c.state, "no call")
+            return "ok status\ncall: x\nwhere: %s" % where
+        self.calls.append(("ctl", list(words)))
+        if c.state != "game":
+            return "error: no call: the Saturn is not on this helper's line"
+        if words[0] == "menu":
+            return ls.ctl_pad(sb.PAD_ABCS, sb.PAD_COMBO_FIELDS, "menu: A+B+C+START %d" % sb.PAD_COMBO_FIELDS)
+        return ls.ctl_pad(sb.parse_pad(words[1]), int(words[2]), "pad %s %s" % (words[1], words[2]))
+
+
+def plan(games, **kw):
+    p = {"peer": None, "first_host": True,
+         "defaults": {"play_s": 8, "after_guest_s": 4, "guest_leaves": True, "starts": 1},
+         "limits": {"total_s": 3600, "join_s": 60, "start_s": 60, "return_s": 60, "fails_in_row": 3, "helper_s": 20},
+         "games": games}
+    p.update(kw)
+    return p
+
+
+class Loop(sim.Sim):
+    def drivers(self, games, tables=None, fps=20.0, **kw):
+        a, b = self.pair(fps=fps)
+        self.h = {n: SimHelper(self, n) for n in ("ALFA", "BRAVO")}
+        self.rec = {"ALFA": [], "BRAVO": []}
+        out = []
+        for n, peer, first in (("ALFA", "BRAVO", True), ("BRAVO", "ALFA", False)):
+            p = plan(games, peer=peer, first_host=first, **kw)
+            out.append(hd.Driver(self.h[n], p, self.rec[n].append, clock=lambda: self.clock.t,
+                                 wall=lambda: 1.7e9 + self.clock.t, tables=tables or {}))
+        self.da, self.db = out
+        return out
+
+    def go(self, secs, until=None):
+        return self.spin(secs, tickers=(self.da.tick, self.db.tick), until=until)
+
+    def results(self, name, ev="start"):
+        return [r for r in self.rec[name] if r["ev"] == ev]
+
+    def all_out(self, name):
+        return [row for _, row in sb.LsDownParser(2).feed(bytes(self.cons[name].log))]
+
+
+class OneGame(Loop):
+    def test_a_room_a_start_a_guest_leave_a_host_end_and_both_back_at_the_menu(self):
+        self.drivers([{"id": "%08X" % BM, "title": "Saturn Bomberman"}], passes=1)
+        self.assertTrue(self.go(200, until=lambda: self.da.phase == "done" and self.db.phase == "done"),
+                        (self.da.phase, self.db.phase, self.rec))
+        ha, gb = self.results("ALFA"), self.results("BRAVO")
+        self.assertEqual([(r["role"], r["ok"], r["title"]) for r in ha], [("host", True, "Saturn Bomberman")])
+        self.assertEqual([(r["role"], r["ok"]) for r in gb], [("guest", True)])
+        self.assertEqual(ha[0]["sid"], gb[0]["sid"])
+        self.assertRegex(ha[0]["sid"], "^[0-9a-f]{8}$")
+        self.assertGreater(ha[0]["runs"], 150)                  # 8 + 4 s at 20 runs/s
+        self.assertGreater(ha[0]["runs"], gb[0]["runs"])        # the host played on after the guest's leave
+        self.assertGreater(ha[0]["launch_s"], 2.5)              # the console's load is in it
+        self.assertGreater(ha[0]["return_s"], 3.5)
+        self.assertEqual((self.cons["ALFA"].state, self.cons["BRAVO"].state), ("menu", "menu"))
+        self.assertEqual((self.cons["ALFA"].resets, self.cons["BRAVO"].resets), (1, 1))
+
+    def test_the_guests_leave_is_the_helpers_menu_command_and_the_hosts_end_is_the_pages_action(self):
+        self.drivers([{"id": "%08X" % BM}], passes=1)
+        self.go(200, until=lambda: self.da.phase == "done" and self.db.phase == "done")
+        self.assertEqual([w for k, w in self.h["BRAVO"].calls if k == "ctl"], [["menu"]])
+        self.assertEqual([w for k, w in self.h["ALFA"].calls if k == "ctl"], [])
+        self.assertIn("end", [r["op"] for k, r in self.h["ALFA"].calls if k == "do"])
+        self.assertNotIn("end", [r["op"] for k, r in self.h["BRAVO"].calls if k == "do"])
+
+    def test_no_guest_leave_when_the_plan_says_so(self):
+        self.drivers([{"id": "%08X" % BM, "guest_leaves": False}], passes=1)
+        self.go(200, until=lambda: self.da.phase == "done" and self.db.phase == "done")
+        self.assertEqual([w for k, w in self.h["BRAVO"].calls if k == "ctl"], [])
+        self.assertTrue(self.results("BRAVO")[0]["ok"])
+        self.assertEqual(self.cons["BRAVO"].state, "menu")
+
+
+class Presses(Loop):
+    def test_a_tables_presses_are_played_by_every_console_on_their_seat_at_their_runs(self):
+        t = hd.Table.from_dict({"play_from": 90, "seats": {"1": [[40, "START", 4], [70, "A", 6]],
+                                                             "2": [[90, "RIGHT", 10]]}})
+        self.drivers([{"id": "%08X" % BM, "table": "bm", "play_s": 10}], tables={"bm": t}, passes=1)
+        self.go(200, until=lambda: self.da.phase == "done" and self.db.phase == "done")
+        sent = {n: [r for r in self.rec[n] if r["ev"] == "press"] for n in self.rec}
+        self.assertEqual([(r["buttons"], r["fields"]) for r in sent["ALFA"]], [("START", 4), ("A", 6)])
+        self.assertEqual([(r["buttons"], r["fields"]) for r in sent["BRAVO"]], [("RIGHT", 10)])
+        rows_a, rows_b = self.all_out("ALFA"), self.all_out("BRAVO")
+        n = min(len(rows_a), len(rows_b))
+        self.assertGreater(n, 120)
+        self.assertEqual(rows_a[:n], rows_b[:n])                # both consoles were sent the same pads
+        d = 6
+        for who, seat, bit in ((sent["ALFA"][0], 0, START), (sent["ALFA"][1], 0, A), (sent["BRAVO"][0], 1, RIGHT)):
+            first, last = who["first"], who["last"]
+            self.assertLessEqual(abs(first - who["run"]), 8, who)       # on time, within the driver's tick
+            for r in range(max(0, first - 3), last + 4):
+                held = first <= r <= last
+                self.assertEqual(bool(rows_a[r + d][seat] & bit), held, (who, r))
+                self.assertEqual(rows_a[r + d][1 - seat] & bit, 0, (who, r))
+
+    def test_start_is_never_sent_once_play_has_begun_whatever_the_table_holds(self):
+        t = hd.Table.from_dict({"play_from": 90, "seats": {"1": [[40, "START", 4]], "2": []}})
+        t.seats[1].append(hd.Row(120, "START", START, 3))       # forced past the table's own check
+        t.seats[1].append(hd.Row(140, "A", A, 3))
+        self.drivers([{"id": "%08X" % BM, "table": "bm", "play_s": 10}], tables={"bm": t}, passes=1)
+        self.go(200, until=lambda: self.da.phase == "done" and self.db.phase == "done")
+        self.assertEqual([w for k, w in self.h["ALFA"].calls if k == "ctl"], [["pad", "START", "4"], ["pad", "A", "3"]])
+        self.assertEqual([r["why"] for r in self.rec["ALFA"] if r["ev"] == "press_refused"],
+                         ["START at run 120: play began at run 90"])
+        rows = self.all_out("ALFA")
+        self.assertFalse(any(row[0] & START for row in rows[90 + 6:]))
+
+    def test_on_a_console_at_full_speed_start_ends_before_play_begins(self):
+        """60 runs a second: the driver's run number is up to a tick old when its press lands."""
+        t = hd.Table.from_dict({"play_from": 400, "seats": {"1": [[400 - hd.START_GAP - 4, "START", 4]], "2": []}})
+        self.drivers([{"id": "%08X" % BM, "table": "bm", "play_s": 10}], tables={"bm": t}, passes=1, fps=60.0)
+        self.go(200, until=lambda: self.da.phase == "done" and self.db.phase == "done")
+        sent = [r for r in self.rec["ALFA"] if r["ev"] == "press"]
+        self.assertEqual([r["buttons"] for r in sent], ["START"])
+        self.assertLess(sent[0]["last"], 400)
+        rows = self.all_out("ALFA")
+        self.assertTrue(any(row[0] & START for row in rows[:400 + 6]))
+        self.assertFalse(any(row[0] & START for row in rows[400 + 6:]))
+        self.assertEqual(self.da.phase, "done")
+
+    def test_a_start_the_driver_is_late_for_is_refused_before_it_could_land_in_play(self):
+        t = hd.Table.from_dict({"play_from": 400, "seats": {"1": [[400 - hd.START_GAP - 4, "START", 4]], "2": []}})
+        self.drivers([{"id": "%08X" % BM, "table": "bm", "play_s": 10}], tables={"bm": t}, passes=1, fps=60.0)
+        self.go(60, until=lambda: self.da.phase == "host_play")
+        self.h["ALFA"].down = True                              # the helper's page does not answer for half a second
+        self.go(60, until=lambda: self.cons["ALFA"].run >= 400 - hd.START_GAP + 10)
+        self.h["ALFA"].down = False
+        self.go(200, until=lambda: self.da.phase == "done" and self.db.phase == "done")
+        self.assertEqual([w for k, w in self.h["ALFA"].calls if k == "ctl"], [])
+        why = [r["why"] for r in self.rec["ALFA"] if r["ev"] == "press_refused"]
+        self.assertEqual(len(why), 1)
+        self.assertIn("START", why[0])
+        self.assertFalse(any(row[0] & START for row in self.all_out("ALFA")))
+
+    def test_a_start_the_helper_says_landed_in_play_stops_the_driver_with_no_further_press(self):
+        t = hd.Table.from_dict({"play_from": 90, "seats": {"1": [[40, "START", 4], [150, "A", 3]], "2": []}})
+        self.drivers([{"id": "%08X" % BM, "table": "bm", "play_s": 10}], tables={"bm": t}, passes=1)
+        real = self.h["ALFA"].ctl
+
+        def late(words):
+            ans = real(words)
+            return "ok pad START 4: our seat 1, runs 95-98" if words[:2] == ["pad", "START"] else ans
+        self.h["ALFA"].ctl = late
+        self.go(60, until=lambda: self.da.phase == "stopped")
+        self.assertEqual(self.da.phase, "stopped")
+        self.assertIn("START", self.results("ALFA", "stopped")[0]["why"])
+        self.assertIn("run 98", self.results("ALFA", "stopped")[0]["why"])
+        n = len(self.h["ALFA"].calls)
+        self.go(20)
+        self.assertEqual(len(self.h["ALFA"].calls), n)
+
+    def test_a_press_whose_runs_have_passed_is_not_sent_late(self):
+        t = hd.Table.from_dict({"play_from": 0, "seats": {"1": [[40, "A", 3]], "2": []}})
+        self.drivers([{"id": "%08X" % BM, "table": "bm", "play_s": 10}], tables={"bm": t}, passes=1)
+        self.go(30, until=lambda: self.da.phase == "host_play")
+        self.h["ALFA"].down = True
+        self.go(5)                                              # 100 runs with no helper to ask
+        self.h["ALFA"].down = False
+        self.go(200, until=lambda: self.da.phase == "done" and self.db.phase == "done")
+        self.assertEqual([w for k, w in self.h["ALFA"].calls if k == "ctl"], [])
+        self.assertEqual(len([r for r in self.rec["ALFA"] if r["ev"] == "press_missed"]), 1)
+
+
+class Tables(unittest.TestCase):
+    def bad(self, d, text):
+        with self.assertRaises(ValueError) as e:
+            hd.Table.from_dict(d)
+        self.assertIn(text, str(e.exception))
+
+    def test_start_in_play_is_refused(self):
+        self.bad({"play_from": 100, "seats": {"1": [[100, "START", 2]]}}, "START")
+        self.bad({"play_from": 100, "seats": {"1": [[98, "A+START", 3]]}}, "START")
+        self.bad({"play_from": 100, "seats": {"1": [[96, "START", 4]]}}, "START")      # ends at play's first run
+        self.bad({"play_from": 100, "seats": {"1": [[100 - hd.START_GAP - 3, "START", 4]]}}, "START")
+        hd.Table.from_dict({"play_from": 100, "seats": {"1": [[100 - hd.START_GAP - 4, "START", 4]]}})
+        self.assertGreaterEqual(hd.START_GAP - hd.START_SLIP, 20)      # a press a little late is still sent
+        self.assertGreaterEqual(hd.START_SLIP, 20)                     # more than a tick at 60 runs a second
+
+    def test_start_needs_play_from(self):
+        self.bad({"seats": {"1": [[40, "START", 2]]}}, "play_from")
+        hd.Table.from_dict({"seats": {"1": [[40, "A", 2]]}})
+
+    def test_the_leave_combo_is_refused_everywhere(self):
+        self.bad({"play_from": 100, "seats": {"1": [[40, "A+B+C+START", 2]]}}, "leave")
+        self.bad({"play_from": 100, "seats": {"1": [[40, "0x000F", 2]]}}, "leave")
+
+    def test_overlap_order_and_bad_values_are_refused(self):
+        self.bad({"seats": {"1": [[40, "A", 5], [44, "B", 2]]}}, "overlap")
+        self.bad({"seats": {"1": [[40, "A", 0]]}}, "fields")
+        self.bad({"seats": {"1": [[40, "A", 256]]}}, "fields")
+        self.bad({"seats": {"1": [[-1, "A", 2]]}}, "run")
+        self.bad({"seats": {"1": [[29, "A", 2]]}}, "first press")
+        self.bad({"seats": {"1": [[40, "TURBO", 2]]}}, "button")
+        self.bad({"seats": {"0": [[40, "A", 2]]}}, "seat")
+        self.bad({"seats": {"1": [[40, "A", 2]]}, "typo": 1}, "typo")
+
+    def test_a_table_ends_by_itself(self):
+        t = hd.Table.from_dict({"play_from": 90, "seats": {"1": [[35, "START", 2], [50, "A", 10]], "2": [[70, "B", 5]]}})
+        self.assertEqual(t.end, 75)
+
+    def test_every_button_name_is_the_helpers(self):
+        self.assertEqual(set(hd.BUTTONS), set(sb.PAD_BITS))
+        self.assertEqual(hd.BUTTONS, dict(sb.PAD_BITS))
+        self.assertEqual(hd.LEAVE, sb.PAD_ABCS)
+
+    def test_a_table_file_round_trip(self):
+        d = tempfile.mkdtemp()
+        p = os.path.join(d, "x.json")
+        with open(p, "w") as f:
+            json.dump({"play_from": 90, "seats": {"1": [[35, "START", 2]]}}, f)
+        self.assertEqual(hd.Table.load(p).seats[1][0].buttons, "START")
+
+
+class Passes(Loop):
+    def test_two_games_then_the_other_console_hosts_them_and_both_finish(self):
+        self.drivers([{"id": "%08X" % BM, "title": "Saturn Bomberman"}, {"id": "%08X" % GH, "title": "Guardian Heroes"}])
+        self.assertTrue(self.go(900, until=lambda: self.da.phase == "done" and self.db.phase == "done"),
+                        (self.da.phase, self.db.phase))
+        ra, rb = self.results("ALFA"), self.results("BRAVO")
+        self.assertEqual([(r["role"], r["title"], r["ok"]) for r in ra],
+                         [("host", "Saturn Bomberman", True), ("host", "Guardian Heroes", True),
+                          ("guest", "Saturn Bomberman", True), ("guest", "Guardian Heroes", True)])
+        self.assertEqual([(r["role"], r["title"], r["ok"]) for r in rb],
+                         [("guest", "Saturn Bomberman", True), ("guest", "Guardian Heroes", True),
+                          ("host", "Saturn Bomberman", True), ("host", "Guardian Heroes", True)])
+        self.assertEqual([r["sid"] for r in ra], [r["sid"] for r in rb])
+        self.assertEqual(len(set(r["sid"] for r in ra)), 4)
+        self.assertEqual(self.rec["ALFA"][-1]["ev"], "done")
+        self.assertIsNone(self.h["ALFA"].state()["room"])
+        self.assertIsNone(self.h["BRAVO"].state()["room"])
+
+    def test_a_gate_game_starts_as_often_as_the_plan_says(self):
+        self.drivers([{"id": "%08X" % BM, "starts": 3, "play_s": 3, "after_guest_s": 2}], passes=1)
+        self.go(900, until=lambda: self.da.phase == "done" and self.db.phase == "done")
+        self.assertEqual([(r["start"], r["ok"]) for r in self.results("ALFA")], [(1, True), (2, True), (3, True)])
+        self.assertEqual(len(set(r["sid"] for r in self.results("ALFA"))), 3)
+
+
+class Failures(Loop):
+    def test_a_start_that_never_arms_is_logged_and_the_loop_goes_on(self):
+        self.drivers([{"id": "%08X" % BM, "title": "one"}, {"id": "%08X" % GH, "title": "two"}], passes=1)
+        self.cons["BRAVO"].no_load = True
+        self.go(400, until=lambda: bool(self.results("ALFA")))
+        r = self.results("ALFA")[0]
+        self.assertEqual((r["ok"], r["title"], r["sid"]), (False, "one", None))
+        self.assertIn("never armed", r["why"])
+        self.cons["BRAVO"].no_load = False
+        self.assertTrue(self.go(600, until=lambda: self.da.phase == "done" and self.db.phase == "done"),
+                        (self.da.phase, self.db.phase, self.rec["ALFA"][-5:]))
+        self.assertEqual([(r["title"], r["ok"]) for r in self.results("ALFA")], [("one", False), ("two", True)])
+
+    def test_three_failures_in_a_row_stop_the_driver_and_it_sends_nothing_more(self):
+        self.drivers([{"id": "%08X" % BM, "starts": 6}], passes=1)
+        self.cons["BRAVO"].no_load = True
+        self.go(1500, until=lambda: self.da.phase == "stopped")
+        self.assertEqual(self.da.phase, "stopped")
+        self.assertEqual(len(self.results("ALFA")), 3)
+        self.assertIn("3 failures in a row", self.rec["ALFA"][-1]["why"])
+        n = len(self.h["ALFA"].calls)
+        self.go(120)
+        self.assertEqual(len(self.h["ALFA"].calls), n)
+
+    def test_a_failed_gate_stops_the_loop_at_once(self):
+        self.drivers([{"id": "%08X" % BM, "starts": 5, "stop_on_fail": True}, {"id": "%08X" % GH}], passes=1)
+        self.cons["BRAVO"].no_load = True
+        self.go(600, until=lambda: self.da.phase == "stopped")
+        self.assertEqual(len(self.results("ALFA")), 1)
+        self.assertIn("gate", self.rec["ALFA"][-1]["why"])
+
+    def test_a_console_that_never_comes_back_is_a_failed_return(self):
+        self.drivers([{"id": "%08X" % BM}], passes=1)
+        self.cons["BRAVO"].dead = True
+        self.go(400, until=lambda: bool(self.results("ALFA")))
+        r = self.results("ALFA")[0]
+        self.assertFalse(r["ok"])
+        self.assertIn("no return", r["why"])
+        self.assertIn("BRAVO", r["why"])
+        g = self.results("BRAVO")[0]
+        self.assertFalse(g["ok"])
+        self.assertIn("no return", g["why"])
+
+    def test_a_game_that_stands_still_is_ended_by_the_host_and_failed_with_its_run_and_no_press_is_sent(self):
+        self.drivers([{"id": "%08X" % BM, "play_s": 120, "guest_leaves": False}], passes=1)
+        self.go(60, until=lambda: self.da.phase == "host_play" and self.db.phase == "guest_play")
+        self.go(3)
+        self.cons["ALFA"].fps = self.cons["BRAVO"].fps = 0.0    # both consoles freeze
+        at = self.cons["ALFA"].run
+        t = self.clock.t
+        self.go(300, until=lambda: bool(self.results("ALFA")) and bool(self.results("BRAVO")))
+        self.assertLess(self.clock.t - t, 50)                   # ended at 30 s still, long before its 120 s of play
+        self.assertIn("end", [r["op"] for k, r in self.h["ALFA"].calls if k == "do"])
+        for n in ("ALFA", "BRAVO"):
+            r = self.results(n)[0]
+            self.assertFalse(r["ok"], n)
+            self.assertIn("stood still 30 s at run %d" % at, r["why"])
+            self.assertEqual([w for k, w in self.h[n].calls if k == "ctl"], [])
+
+    def test_a_game_that_ends_under_the_host_is_logged_with_its_run(self):
+        self.drivers([{"id": "%08X" % BM, "play_s": 60, "guest_leaves": False}], passes=1)
+        self.go(60, until=lambda: self.da.phase == "host_play")
+        self.go(3)
+        self.h["ALFA"].l.ls.end("the test ends it")             # the helper ends the session (a lost call, a desync stop)
+        self.go(300, until=lambda: bool(self.results("ALFA")))
+        r = self.results("ALFA")[0]
+        self.assertFalse(r["ok"])
+        self.assertIn("ended early at run", r["why"])
+
+    def test_a_disc_one_console_lacks_is_skipped_with_its_name(self):
+        self.drivers([{"id": "0BADF00D", "title": "nowhere"}, {"id": "%08X" % BM, "title": "one"}], passes=1)
+        self.go(600, until=lambda: self.da.phase == "done" and self.db.phase == "done")
+        self.assertEqual([(r["title"], r["ok"]) for r in self.results("ALFA")], [("nowhere", False), ("one", True)])
+        self.assertIn("disc", self.results("ALFA")[0]["why"])
+
+
+class Stops(Loop):
+    def test_a_stop_file_stops_both_without_a_press_and_the_game_goes_on(self):
+        d = tempfile.mkdtemp()
+        stop = os.path.join(d, "stop")
+        self.drivers([{"id": "%08X" % BM, "play_s": 60}], passes=1, stop_file=stop)
+        self.go(60, until=lambda: self.da.phase == "host_play" and self.db.phase == "guest_play")
+        self.go(2)
+        na, nb = len(self.h["ALFA"].calls), len(self.h["BRAVO"].calls)
+        open(stop, "w").close()
+        self.go(40)
+        self.assertEqual((self.da.phase, self.db.phase), ("stopped", "stopped"))
+        self.assertEqual((len(self.h["ALFA"].calls), len(self.h["BRAVO"].calls)), (na, nb))
+        self.assertEqual((self.cons["ALFA"].state, self.cons["BRAVO"].state), ("game", "game"))
+        self.assertIn("stop file", self.rec["ALFA"][-1]["why"])
+
+    def test_the_time_limit_stops_it(self):
+        self.drivers([{"id": "%08X" % BM, "play_s": 60}], passes=1,
+                     limits={"total_s": 30, "join_s": 20, "start_s": 20, "return_s": 20, "fails_in_row": 3,
+                             "helper_s": 20})
+        self.go(80)
+        self.assertEqual(self.da.phase, "stopped")
+        self.assertIn("time limit", self.rec["ALFA"][-1]["why"])
+
+    def test_a_helper_that_stops_answering_stops_the_driver(self):
+        self.drivers([{"id": "%08X" % BM, "play_s": 60}], passes=1)
+        self.go(60, until=lambda: self.da.phase == "host_play")
+        self.h["ALFA"].down = True
+        self.go(40)
+        self.assertEqual(self.da.phase, "stopped")
+        self.assertIn("helper", self.rec["ALFA"][-1]["why"])
+
+
+class Modes(Loop):
+    """The room's input delay mode: a game's "mode" is set by the host through the page before its start."""
+
+    def edge_lines(self, name):
+        return self.h[name].l.ls
+
+    def test_adaptive_then_per_player_back_to_back_each_runs_in_the_mode_asked(self):
+        self.drivers([{"id": "%08X" % BM, "title": "Saturn Bomberman", "mode": "adaptive"},
+                      {"id": "%08X" % BM, "title": "Saturn Bomberman", "mode": "edge"}], passes=1)
+        seen = []
+        real = self.da.result
+
+        def result(why=None):
+            ls = self.h["ALFA"].l.ls
+            seen.append(ls.edge is not None if ls.sid is not None else None)
+            return real(why)
+        self.da.result = result
+        self.assertTrue(self.go(600, until=lambda: self.da.phase == "done" and self.db.phase == "done"))
+        ra = self.results("ALFA")
+        self.assertEqual([(r["ok"], r["mode"], r["mode_ran"]) for r in ra],
+                         [(True, "adaptive", "adaptive"), (True, "edge", "edge")])
+        ops = [(r["op"], r.get("mode")) for k, r in self.h["ALFA"].calls if k == "do" and r["op"] in ("delay", "start")]
+        self.assertEqual(ops, [("delay", "adaptive"), ("start", None), ("delay", "edge"), ("start", None)])
+        self.assertEqual([(r["mode"], r["mode_ran"]) for r in self.results("BRAVO")], [(None, None)] * 2)
+
+    def test_a_game_with_no_mode_leaves_the_rooms_mode_alone(self):
+        self.drivers([{"id": "%08X" % BM}], passes=1)
+        self.go(300, until=lambda: self.da.phase == "done" and self.db.phase == "done")
+        self.assertEqual([r for k, r in self.h["ALFA"].calls if k == "do" and r["op"] == "delay"], [])
+        self.assertIsNone(self.results("ALFA")[0]["mode"])
+
+    def test_per_player_asked_and_not_run_fails_the_start(self):
+        self.drivers([{"id": "%08X" % BM, "mode": "edge"}], passes=1)
+        real = self.h["ALFA"].state
+
+        def state():                    # the helper bundled as the host instead (an empty seat, a member off the disc)
+            st = real()
+            if st.get("health") and st["health"].get("method"):
+                st["health"]["method"]["mode"] = "adaptive"
+            return st
+        self.h["ALFA"].state = state
+        self.go(300, until=lambda: self.da.phase == "done" and self.db.phase == "done")
+        r = self.results("ALFA")[0]
+        self.assertFalse(r["ok"])
+        self.assertIn("asked for edge and the game ran adaptive", r["why"])
+
+    def test_a_mode_the_room_refuses_fails_the_start_without_starting(self):
+        self.drivers([{"id": "%08X" % BM, "mode": "edge"}], passes=1)
+        real = self.h["ALFA"].do
+
+        def do(req):
+            if req["op"] == "delay":
+                self.h["ALFA"].calls.append(("do", dict(req)))
+                return 409, {"ok": False, "error": "Not now."}
+            return real(req)
+        self.h["ALFA"].do = do
+        self.go(300, until=lambda: self.da.phase == "done" and self.db.phase == "done")
+        r = self.results("ALFA")[0]
+        self.assertFalse(r["ok"])
+        self.assertIn("did not take the mode", r["why"])
+        self.assertEqual([x for k, x in self.h["ALFA"].calls if k == "do" and x["op"] == "start"], [])
+
+
+class ShippedTables(unittest.TestCase):
+    def test_every_table_in_the_tables_folder_loads_under_the_rules(self):
+        folder = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tables")
+        names = sorted(n for n in os.listdir(folder) if n.endswith(".json"))
+        self.assertIn("bomberman.json", names)
+        for n in names:
+            t = hd.Table.load(os.path.join(folder, n))
+            for rows in t.seats.values():
+                for r in rows:
+                    if r.bits & START:
+                        self.assertLessEqual(r.run + r.fields + hd.START_GAP, t.play_from, (n, r))
+
+
+class Plans(unittest.TestCase):
+    def test_a_plan_is_checked_before_anything_runs(self):
+        ok = plan([{"id": "0BADF00D"}], peer="B")
+        hd.check_plan(ok, {})
+        for change, text in (({"peer": ""}, "peer"), ({"games": []}, "games"), ({"games": [{"id": "xyz"}]}, "id"),
+                             ({"games": [{"id": "0BADF00D", "table": "none"}]}, "table"),
+                             ({"games": [{"id": "0BADF00D", "play_s": 0}]}, "play_s"),
+                             ({"games": [{"id": "0BADF00D", "mode": "turbo"}]}, "mode"),
+                             ({"games": [{"id": "0BADF00D", "pley_s": 5}]}, "pley_s"),
+                             ({"limits": {"total_s": 10}}, "limits")):
+            p = dict(ok)
+            p.update(change)
+            with self.assertRaises(ValueError) as e:
+                hd.check_plan(p, {})
+            self.assertIn(text, str(e.exception))
+
+
+class Wire(unittest.TestCase):
+    """The real clients: the page over HTTP and the ctl socket."""
+
+    def test_the_page_client_reads_the_state_and_posts_an_action_with_the_pages_header(self):
+        import http.server
+        seen = []
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                body = b'{"v":"1","live":{},"state":{"room":null,"me":{"name":"X"}}}'
+                self.send_response(200 if self.path == "/api/state" else 404)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_POST(self):
+                n = int(self.headers["Content-Length"])
+                seen.append((self.path, self.headers.get("X-Switchboard"), self.headers.get("Content-Type"),
+                             json.loads(self.rfile.read(n).decode())))
+                bad = seen[-1][3].get("op") == "start"
+                body = json.dumps({"ok": not bad, "error": "No."} if bad else {"ok": True, "arg": 3}).encode()
+                self.send_response(409 if bad else 200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        try:
+            h = hd.RealHelper("http://127.0.0.1:%d" % srv.server_address[1], "/nonexistent")
+            self.assertEqual(h.state(), {"room": None, "me": {"name": "X"}})
+            self.assertEqual(h.do({"op": "create"}), (200, {"ok": True, "arg": 3}))
+            self.assertEqual(h.do({"op": "start"}), (409, {"ok": False, "error": "No."}))
+            self.assertEqual(seen[0], ("/api/do", "1", "application/json", {"op": "create"}))
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    @unittest.skipUnless(hasattr(socket, "AF_UNIX"), "no unix sockets here")
+    def test_the_ctl_client_sends_one_line_and_reads_the_answer(self):
+        d = tempfile.mkdtemp()
+        path = os.path.join(d, "ctl.sock")
+        srv = socket.socket(socket.AF_UNIX)
+        srv.bind(path)
+        srv.listen(1)
+        got = []
+
+        def serve():
+            for _ in range(2):
+                c, _ = srv.accept()
+                got.append(c.recv(200))
+                c.sendall(b"ok status\nwhere: menu AETHER\n" if b"status" in got[-1] else b"ok pad A 6: our seat 1, runs 41-46\n")
+                c.close()
+
+        th = threading.Thread(target=serve, daemon=True)
+        th.start()
+        h = hd.RealHelper("http://127.0.0.1:1", path)
+        self.assertEqual(h.ctl(["pad", "A", "6"]), "ok pad A 6: our seat 1, runs 41-46")
+        self.assertEqual(hd.where_of(h.ctl(["status"])), "menu")
+        self.assertEqual(got[0], b"pad A 6\n")
+        th.join(2)
+        srv.close()
+
+    def test_where_is_read_from_the_status_answer(self):
+        for text, want in (("ok status\ncall: none\nwhere: no call", "none"),
+                           ("ok status\nwhere: menu AETHER", "menu"),
+                           ("ok status\nwhere: game 3C247F6C SATURN BOMBERMAN (lockstep)", "game"),
+                           ("ok status\nwhere: loading a disc (LOADING sent)", "loading"),
+                           ("ok status\nwhere: disc 3C247F6C SATURN BOMBERMAN", "disc"),
+                           ("ok status\nwhere: call up, no HELLO yet", "none"),
+                           ("error: no helper with --debug-remote answers", "unknown")):
+            self.assertEqual(hd.where_of(text), want, text)
+
+    def test_the_runs_a_pad_answer_names(self):
+        self.assertEqual(hd.runs_of("ok pad A 6: our seat 1, runs 41-46"), (41, 46))
+        self.assertIsNone(hd.runs_of("error: no lockstep game running for our Saturn"))
+
+
+if __name__ == "__main__":
+    unittest.main()

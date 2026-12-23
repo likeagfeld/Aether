@@ -1,0 +1,433 @@
+#!/usr/bin/env python3
+"""Reads the two helpers' logs of a hardware session and prints one row a game start: PASS, FAIL or SHORT, with the
+log line that decides it. The driver's own verdict is never the result: every number here is the helpers'.
+
+  python3 hwread.py A.log B.log [--driver A.jsonl B.jsonl] [--json out.json] [--min-runs 200]
+
+A log is `journalctl -u aether-sbhelper -o short` output or the helper's own lines ("HH:MM:SS,mmm text"). The two logs
+are paired by the lockstep session number both helpers print. For each session:
+  FAIL   a console missing from the session; no GO; the host counted a differing check (with its first frame) or its
+         count is not in the log; the two helpers' digests of the pads differ (the first bundle count that differs);
+         the call was lost in the game; a console did not come back to the menu (or its return is not in the log);
+         fewer runs than --min-runs
+A Per player game (the helper's "--sync edge: every helper decides its own seat's pads"): the host's "desyncs 0" is
+not a result there, since no game-state check is compared in that mode; such a row is never PASS but INPUTS EQUAL
+(every digest both logs have is equal), and exit code 0 still. A game that asked for Per player and was bundled by
+the host instead (the helper's "Per player off (why)", or the driver's record of the mode it asked for) is a FAIL.
+"delay" is the last input delay (per seat in a Per player game, with the most any seat had).
+"return s" is the kept line's own figure (reset to reattach); "end to menu s" is from the game's end to "our Saturn
+is back from its game", which a helper with no kept line (the emulator bench) prints too.
+  SHORT  nothing failed, but the session ended before the first digest (600 bundles): equality was not shown
+  PASS   every digest both logs have is equal, 0 differing checks, both consoles back at the menu
+Go-backs, rx errors, bad packets and drops are listed and do not fail a row. A start the host's room made with no
+session after it is a FAIL row of its own ("never armed").
+Python 3.7+, standard library only."""
+
+import argparse
+import collections
+import io
+import json
+import re
+import sys
+
+T_RE = re.compile(r"(?:(\d{4})-(\d\d)-(\d\d) )?(\d\d):(\d\d):(\d\d),(\d{3})")
+SEAT_RE = re.compile(r"lockstep ([0-9A-F]{8}): (seat (\d+)|watching) of (\d+), delay (\d+), game ([0-9A-F]{8}), .*?; "
+                     r"(we are the host|host [0-9a-f]+)")
+DIGEST_RE = re.compile(r"lockstep ([0-9A-F]{8}): bundles 0-(\d+) digest ([0-9a-f]+)")
+STAT_RE = re.compile(r"lockstep ([0-9A-F]{8})(?: ended \((.*?)\))?: .*?frame (-?\d+), delay (\d+); our Saturn: run (-?\d+), "
+                     r".*?(\d+) go-backs \((\d+) bundles resent\), (\d+) runs filled, (\d+) bad packets, "
+                     r".*?its counts: stalls (\d+), drops (\d+), rx errors (\d+)(.*)$")
+DESYNC_RE = re.compile(r"; desyncs (\d+)(?: \(first at frame (\d+):)?")
+PARTS_RE = re.compile(r"; checks first differed: (.*?)(?:;|$)")
+START_RE = re.compile(r"room ([0-9A-F]{8}): start ([0-9A-F]{8}) (.+?): (\d+) playing")
+LOADING_RE = re.compile(r"(?<!: )LOADING ([0-9A-F]{8}) (.+)$")
+EDGE_RE = re.compile(r"lockstep ([0-9A-F]{8}): --sync edge: every helper decides its own seat's pads")
+EDGE_OFF_RE = re.compile(r"lockstep: room session ([0-9A-F]{8}) (?:Per player|--sync edge) off \((.*)\): the host bundles")
+EDGE_DELAY_RE = re.compile(r"lockstep ([0-9A-F]{8}): (?:--sync edge: seat (\d+)'s delay \d+ -> (\d+) from frame|"
+                           r"Per player: seat (\d+) starts at delay (\d+))")
+DIGEST_EVERY = 600
+MODE_NAMES = {"edge": "Per player", "adaptive": "adaptive", "fixed": "fixed", "breaks": "breaks"}
+
+
+def parse_lines(lines):
+    """[(seconds, text, raw line)] for the helper's lines, in order. A log with no dates counts days by itself."""
+    out, day, last = [], 0, None
+    for raw in lines:
+        raw = raw.rstrip("\r\n")
+        cut = raw.find(" sbhelper ")
+        ms = list(T_RE.finditer(raw if cut < 0 else raw[:cut]))
+        if not ms:
+            continue
+        m = ms[-1]
+        if cut >= 0:
+            text = raw[cut + 10:]
+            text = text.split(" ", 1)[1] if text.split(" ", 1)[0] in ("INFO", "WARNING", "ERROR", "DEBUG") and \
+                " " in text else text
+        else:
+            text = raw[m.end():].lstrip()
+        tod = int(m.group(4)) * 3600 + int(m.group(5)) * 60 + int(m.group(6)) + int(m.group(7)) / 1000.0
+        if m.group(1):
+            t = (int(m.group(1)) * 372 + int(m.group(2)) * 31 + int(m.group(3))) * 86400.0 + tod
+        else:
+            if last is not None and tod < last - 43200:
+                day += 1
+            last = tod
+            t = day * 86400.0 + tod
+        out.append((t, text, raw))
+    return out
+
+
+def clock(raw):
+    ms = list(T_RE.finditer(raw))
+    return ms[-1].group(0)[-12:] if ms else "?"
+
+
+class Log:
+    """One helper's log: its lockstep sessions, the launches before them, the returns after them."""
+
+    def __init__(self, lines, name):
+        self.name = name
+        self.sessions = collections.OrderedDict()
+        self.starts = []                # the room's starts this helper made as the host: dict(t, game, title, raw)
+        self.titles = {}
+        ev = parse_lines(lines)
+        self.lines = len(ev)
+        cur = None                      # the session under way
+        load = None                     # the launch under way: dict(t, game, raw, secs, failed)
+        ret = None                      # the session whose return is awaited
+        back = None                     # the session whose Saturn is not yet back at the menu
+        edge, edge_off = set(), {}      # sessions said to be Per player, or refused it, before their seat line
+        for t, text, raw in ev:
+            m = START_RE.search(text)
+            if m:
+                self.titles[m.group(2)] = m.group(3)
+                self.starts.append(dict(t=t, game=m.group(2), title=m.group(3), raw=raw, sid=None, after=[]))
+                continue
+            m = LOADING_RE.search(text)
+            if m and not text.startswith("keep-line"):
+                self.titles.setdefault(m.group(1), m.group(2))
+                load = dict(t=t, game=m.group(1), raw=raw, secs=None, failed=None)
+                continue
+            if text.startswith("keep-line: reattached after ") and load is not None and load["secs"] is None:
+                load["secs"], load["raw"] = float(text.split()[3]), raw
+                continue
+            if text.startswith("keep-line: no reattach after ") and (cur is None or cur["ended"] is not None):
+                if load is not None:
+                    load["failed"] = raw
+                if self.starts and self.starts[-1]["sid"] is None:
+                    self.starts[-1]["after"].append(raw)
+                continue
+            if text.startswith("keep-line: return: reattached after ") and ret is not None:
+                ret["return_s"], ret["return_raw"] = float(text.split()[4]), raw
+                ret = None
+                continue
+            if text.startswith("keep-line: return: no reattach after ") and ret is not None:
+                ret["return_fail"] = raw
+                ret = None
+                continue
+            if text.startswith("our Saturn is back from its game") and back is not None:
+                back["back_s"], back["back_raw"] = round(t - back["ended_t"], 1), raw
+                back = None
+                continue
+            m = EDGE_RE.search(text)
+            if m:
+                edge.add(m.group(1))
+                if m.group(1) in self.sessions:
+                    self.sessions[m.group(1)]["edge"] = True
+                continue
+            m = EDGE_OFF_RE.search(text)
+            if m:
+                edge_off[m.group(1)] = (m.group(2), raw)
+                continue
+            m = SEAT_RE.search(text)
+            if m:
+                back = None
+                cur = dict(edge=m.group(1) in edge, edge_off=edge_off.get(m.group(1)), seat_delay={}, delay_max=None,
+                           release_stalls=0,sid=m.group(1), seat=int(m.group(3)) if m.group(3) else None, seats=int(m.group(4)),
+                           game=m.group(6), host=m.group(7) == "we are the host", t=t, raw=raw, go=None, digests={},
+                           stat=None, ended=None, ended_raw=None, lost=[], leave=None, reset=None, return_s=None,
+                           return_raw=None, return_fail=None, back_s=None, back_raw=None, ended_t=None, launch_s=None, launch_raw=None, desync_raw=None,
+                           silent=[])
+                if load is not None and load["game"] == cur["game"]:
+                    cur["launch_s"], cur["launch_raw"] = load["secs"], load["raw"]
+                load = None
+                self.sessions[cur["sid"]] = cur
+                for s in reversed(self.starts):
+                    if s["sid"] is None and s["game"] == cur["game"]:
+                        s["sid"] = cur["sid"]
+                        break
+                continue
+            if cur is None:
+                continue
+            sid = cur["sid"]
+            m = EDGE_DELAY_RE.search(text)
+            if m and m.group(1) == sid:
+                seat, d = (int(m.group(2)), int(m.group(3))) if m.group(2) else (int(m.group(4)), int(m.group(5)))
+                cur["seat_delay"][seat] = d
+                cur["delay_max"] = max(d, cur["delay_max"] or 0)
+                continue
+            if text.startswith("lockstep %s: release stalled at frame" % sid):
+                cur["release_stalls"] += 1
+                continue
+            if text.startswith("lockstep %s: our Saturn said GO" % sid):
+                cur["go"] = t
+                continue
+            m = DIGEST_RE.search(text)
+            if m and m.group(1) == sid:
+                cur["digests"][int(m.group(2)) + 1] = (m.group(3), raw)
+                continue
+            m = STAT_RE.search(text)
+            if m and m.group(1) == sid:
+                st = dict(frame=int(m.group(3)), delay=int(m.group(4)), run=int(m.group(5)), go_backs=int(m.group(6)),
+                          resent=int(m.group(7)), filled=int(m.group(8)), bad=int(m.group(9)), stalls=int(m.group(10)),
+                          drops=int(m.group(11)), rx_errors=int(m.group(12)), desyncs=None, first=None, parts=None)
+                d = DESYNC_RE.search(m.group(13))
+                if d:
+                    parts = PARTS_RE.search(m.group(13))
+                    st.update(desyncs=int(d.group(1)), first=int(d.group(2)) if d.group(2) else None,
+                              parts=parts.group(1) if parts else None)
+                    if st["desyncs"] and cur["desync_raw"] is None:
+                        cur["desync_raw"] = raw
+                cur["stat"] = st
+                if m.group(2) is not None:
+                    cur["ended"], cur["ended_raw"], cur["ended_t"] = m.group(2), raw, t
+                    ret = back = cur
+                continue
+            if cur["ended"] is None:
+                if re.search(r"call \d+ closed", text) or text.startswith("keep-line: no reattach") or \
+                        ("our Saturn silent" in text and "(reset?)" in text):
+                    cur["lost"].append(raw)
+                elif "our Saturn (seat" in text and "silent" in text:
+                    cur["silent"].append(raw)
+                elif "pressed A+B+C+Start at run" in text:
+                    cur["leave"] = raw
+            if "hook resets the console" in text and sid in text:
+                cur["reset"] = raw
+                if ret is None and cur["ended"] is not None:
+                    ret = cur
+
+
+def read_log(path, name=None):
+    with io.open(path, encoding="utf-8", errors="replace") as f:
+        return Log(f, name or path)
+
+
+def _pair(a, b, f):
+    return "%s/%s" % tuple("-" if x is None else f(x) for x in (a, b))
+
+
+def judge(sid, sa, sb_, names, min_runs):
+    """One session's row from the two helpers' records of it (either may be None)."""
+    both = [s for s in (sa, sb_) if s is not None]
+    one = both[0]
+    row = dict(sid=sid, game=one["game"], t=one["t"], verdict="PASS", why=None, evidence=None, warn=[],
+               runs=[s["stat"]["run"] if s and s["stat"] else None for s in (sa, sb_)],
+               go_backs=[s["stat"]["go_backs"] if s and s["stat"] else None for s in (sa, sb_)],
+               rx_errors=[s["stat"]["rx_errors"] if s and s["stat"] else None for s in (sa, sb_)],
+               bad_packets=[s["stat"]["bad"] if s and s["stat"] else None for s in (sa, sb_)],
+               drops=[s["stat"]["drops"] if s and s["stat"] else None for s in (sa, sb_)],
+               launch_s=[s["launch_s"] if s else None for s in (sa, sb_)],
+               return_s=[s["return_s"] if s else None for s in (sa, sb_)],
+               back_s=[s["back_s"] if s else None for s in (sa, sb_)],
+               host=names[0] if sa and sa["host"] else names[1] if sb_ and sb_["host"] else None,
+               desyncs=None, first_differed=None, digests_equal=0, digests_common=0, digest_to=None,
+               ended=one["ended"], mode="per player" if one["edge"] else "host-bundled", delay=None, delay_max=None)
+    fails = []
+
+    def fail(why, raw):
+        fails.append((why, raw))
+
+    for s, n, other in ((sa, names[0], names[1]), (sb_, names[1], names[0])):
+        if s is None:
+            fail("only in %s's log: %s's helper has no session %s" % (other, n, sid), one["raw"])
+    for s, n in ((sa, names[0]), (sb_, names[1])):
+        if s is not None and s["go"] is None:
+            fail("%s's Saturn never said GO" % n, s["raw"])
+    host = next((s for s in both if s["host"]), None)
+    per = one["edge"]
+    if len(set(s["edge"] for s in both)) > 1:
+        fail("the two helpers disagree on the mode: Per player in %s's log only" % (
+            names[0] if sa["edge"] else names[1]), one["raw"])
+    for s in both:
+        if s["edge_off"] and not s["edge"]:
+            fail("Per player was asked for and the host bundled instead (%s)" % s["edge_off"][0], s["edge_off"][1])
+    src = host or one
+    if per:
+        d = src["seat_delay"]
+        row["delay"] = ", ".join("P%d %d" % (k, d[k]) for k in sorted(d)) or None
+        row["delay_max"] = src["delay_max"]
+    elif src["stat"] is not None:
+        row["delay"] = str(src["stat"]["delay"])
+    if not per and host is not None and host["stat"] is not None and host["stat"]["desyncs"] is not None:
+        st = host["stat"]
+        row["desyncs"], row["first_differed"] = st["desyncs"], st["first"]
+        if st["desyncs"]:
+            fail("%d checks differed, the first at frame %s%s" % (
+                st["desyncs"], st["first"], " (%s)" % st["parts"].strip() if st["parts"] else ""),
+                host["desync_raw"] or host["ended_raw"] or host["raw"])
+    if row["desyncs"] is None and len(both) == 2 and not per:
+        fail("the host's count of differing checks is not in the log%s" % (
+            "" if host is not None else " (neither log is the session's host's)"),
+            (host or one)["ended_raw"] or (host or one)["raw"])
+    if sa is not None and sb_ is not None:
+        common = sorted(set(sa["digests"]) & set(sb_["digests"]))
+        row["digests_common"] = len(common)
+        last_equal = None
+        for n in common:
+            if sa["digests"][n][0] != sb_["digests"][n][0]:
+                fail("the pads differ: bundles 0-%d digest %s on %s, %s on %s (equal up to %s)" % (
+                    n - 1, sa["digests"][n][0], names[0], sb_["digests"][n][0], names[1],
+                    "bundle %d" % (last_equal - 1) if last_equal else "nothing"), sb_["digests"][n][1])
+                break
+            row["digests_equal"] += 1
+            last_equal = n
+        row["digest_to"] = last_equal - 1 if last_equal else None
+        if last_equal and not any(f[0].startswith("the pads differ") for f in fails):
+            row["evidence"] = sa["digests"][last_equal][1]
+    for s, n in ((sa, names[0]), (sb_, names[1])):
+        if s is None:
+            continue
+        if s["lost"]:
+            fail("%s's call was lost in the game" % n, s["lost"][0])
+        if s["return_fail"]:
+            fail("%s's Saturn did not come back to the menu" % n, s["return_fail"])
+        elif s["return_s"] is None and s["back_s"] is None:
+            fail("%s's return to the menu is not in the log" % n, s["ended_raw"] or s["raw"])
+        if s["ended"] is None:
+            fail("%s's log has no end of the session" % n, s["raw"])
+        elif s["stat"] is not None and s["stat"]["run"] < min_runs:
+            fail("%s's Saturn played only %d runs" % (n, s["stat"]["run"]), s["ended_raw"])
+        st = s["stat"] or {}
+        for key, label in (("go_backs", "go-backs"), ("rx_errors", "rx errors"), ("bad", "bad packets"),
+                           ("drops", "drops")):
+            if st.get(key):
+                row["warn"].append("%s: %d %s" % (n, st[key], label))
+        if s["silent"]:
+            row["warn"].append("%s: its Saturn was silent %d times" % (n, len(s["silent"])))
+        if s["release_stalls"]:
+            row["warn"].append("%s: %d releases stalled" % (n, s["release_stalls"]))
+    if fails:
+        row["verdict"], row["why"], row["evidence"] = "FAIL", "; ".join(f[0] for f in fails), fails[0][1]
+        row["fails"] = [f[0] for f in fails]
+    elif not row["digests_common"]:
+        row["verdict"] = "SHORT"
+        row["why"] = "no digest in both logs (the first is at %d bundles): equality was not shown" % DIGEST_EVERY
+        row["evidence"] = one["ended_raw"]
+    elif per:       # the host's "desyncs 0" says nothing here: no game-state check is compared in a Per player game
+        row["verdict"] = "INPUTS"
+        row["why"] = "inputs equal (%d digests, to bundle %d); game state not compared in a Per player game" % (
+            row["digests_equal"], row["digest_to"])
+    return row
+
+
+def pair(la, lb, min_runs=200, driver=()):
+    """The rows, in the order of the session's starts."""
+    names = (la.name, lb.name)
+    titles = dict(lb.titles)
+    titles.update(la.titles)
+    rows = []
+    for sid in list(la.sessions) + [s for s in lb.sessions if s not in la.sessions]:
+        row = judge(sid, la.sessions.get(sid), lb.sessions.get(sid), names, min_runs)
+        row["title"] = titles.get(row["game"], row["game"])
+        rows.append(row)
+    for log in (la, lb):
+        for s in log.starts:
+            if s["sid"] is None:
+                rows.append(dict(sid=None, game=s["game"], title=s["title"], t=s["t"], verdict="FAIL", warn=[],
+                                 why="never armed: %s's room started it and no session followed" % log.name,
+                                 fails=["never armed"], evidence=s["after"][0] if s["after"] else s["raw"],
+                                 host=log.name, runs=[None, None], go_backs=[None, None], rx_errors=[None, None],
+                                 bad_packets=[None, None], drops=[None, None], launch_s=[None, None],
+                                 return_s=[None, None], back_s=[None, None], desyncs=None, first_differed=None, digests_equal=0,
+                                 digests_common=0, digest_to=None, ended=None, mode=None, delay=None,
+                                 delay_max=None))
+    rows.sort(key=lambda r: r["t"])
+    by_sid = {}
+    for rec in driver:
+        if rec.get("ev") == "start" and rec.get("sid") and rec.get("role") == "host":
+            by_sid[rec["sid"].upper()] = rec
+    for n, row in enumerate(rows, 1):
+        row["n"] = n
+        d = by_sid.get(row["sid"] or "")
+        row["driver"] = None if d is None else dict(start=d.get("start"), ok=d.get("ok"), why=d.get("why"),
+                                                    presses=d.get("presses"), mode=d.get("mode"))
+        asked = d.get("mode") if d else None
+        if asked and row["mode"] and (asked == "edge") != (row["mode"] == "per player"):
+            why = "the plan asked for %s and the game ran %s" % (
+                MODE_NAMES.get(asked, asked), "Per player" if row["mode"] == "per player" else "host-bundled")
+            row["why"] = why if row["verdict"] != "FAIL" else row["why"] + "; " + why
+            row["verdict"] = "FAIL"
+        del row["t"]
+    return rows
+
+
+def text(rows, names):
+    out = ["logs: A = %s, B = %s; pairs are A/B" % names, ""]
+    head = ("#", "game", "session", "host", "mode", "result", "runs", "digests", "differing", "delay", "go-backs",
+            "rx errors",
+            "launch s", "return s", "end to menu s")
+    table = [head]
+    for r in rows:
+        dig = "-" if not r["digests_common"] else "%d of %d equal%s" % (
+            r["digests_equal"], r["digests_common"], " (to bundle %d)" % r["digest_to"] if r["digest_to"] else "")
+        table.append((str(r["n"]), r["title"], r["sid"] or "-", r["host"] or "-", r["mode"] or "-",
+                      "INPUTS EQUAL" if r["verdict"] == "INPUTS" else r["verdict"],
+                      _pair(r["runs"][0], r["runs"][1], str), dig,
+                      "not compared" if r["mode"] == "per player" else "-" if r["desyncs"] is None else
+                      str(r["desyncs"]) + (" (first frame %s)" % r["first_differed"] if r["desyncs"] else ""),
+                      (r["delay"] or "-") + (" (most %d)" % r["delay_max"] if r["delay_max"] else ""),
+                      _pair(r["go_backs"][0], r["go_backs"][1], str), _pair(r["rx_errors"][0], r["rx_errors"][1], str),
+                      _pair(r["launch_s"][0], r["launch_s"][1], lambda v: "%.1f" % v),
+                      _pair(r["return_s"][0], r["return_s"][1], lambda v: "%.1f" % v),
+                      _pair(r["back_s"][0], r["back_s"][1], lambda v: "%.1f" % v)))
+    width = [max(len(row[i]) for row in table) for i in range(len(head))]
+    for row in table:
+        out.append("  ".join(c.ljust(w) for c, w in zip(row, width)).rstrip())
+    out.append("")
+    for r in rows:
+        if r["why"]:
+            out.append("%d %s %s: %s" % (r["n"], r["title"], r["verdict"], r["why"]))
+        for w in r["warn"]:
+            out.append("%d %s note: %s" % (r["n"], r["title"], w))
+        if r["evidence"]:
+            out.append("%d   %s" % (r["n"], r["evidence"][-260:] if len(r["evidence"]) > 260 else r["evidence"]))
+    n = collections.Counter(r["verdict"] for r in rows)
+    out.append("")
+    out.append("%d starts: %d PASS, %d INPUTS EQUAL (state not compared), %d FAIL, %d SHORT" % (
+        len(rows), n["PASS"], n["INPUTS"], n["FAIL"], n["SHORT"]))
+    return "\n".join(out)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="one pass/fail row a game start, from the two helpers' logs")
+    ap.add_argument("a", help="the first DreamPi's helper log")
+    ap.add_argument("b", help="the second DreamPi's")
+    ap.add_argument("--names", nargs=2, metavar=("A", "B"), help="what to call them (default: the file names)")
+    ap.add_argument("--driver", nargs="+", default=[], help="the drivers' JSON lines: adds the plan's start numbers")
+    ap.add_argument("--json", help="write the rows here too")
+    ap.add_argument("--min-runs", type=int, default=200)
+    a = ap.parse_args(argv)
+    names = tuple(a.names) if a.names else (a.a, a.b)
+    la, lb = read_log(a.a, names[0]), read_log(a.b, names[1])
+    driver = []
+    for path in a.driver:
+        with io.open(path, encoding="utf-8") as f:
+            for line in f:
+                if line.strip():
+                    driver.append(json.loads(line))
+    rows = pair(la, lb, a.min_runs, driver)
+    print(text(rows, names))
+    if a.json:
+        with io.open(a.json, "w", encoding="utf-8", newline="\n") as f:
+            json.dump(rows, f, indent=1, sort_keys=True)
+    if not la.lines or not lb.lines:
+        print("hwread: %s has no helper lines" % (a.a if not la.lines else a.b), file=sys.stderr)
+        return 2
+    if not rows:
+        print("hwread: no game start in these logs", file=sys.stderr)
+        return 1
+    return 0 if all(r["verdict"] in ("PASS", "INPUTS") for r in rows) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
