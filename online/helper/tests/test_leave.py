@@ -913,6 +913,16 @@ class NoShow(test_rooms.Rooms):
         self.wait(sb.LS_BOOT_RETRY_S * 2, h)
         self.assertEqual(launcher.loads, 1)
 
+    def test_the_boot_retry_counts_from_go_not_from_the_sessions_start(self):
+        a, b, c = ls = self.room3(count=10.0)                           # its GO comes 13 s into the session
+        launcher, shelf = self.mister()
+        h = self.helper(c, launcher, shelf)
+        h.game = BM
+        self.wait(sb.LS_BOOT_RETRY_S - 1, h)                            # 42 s after the start, 29 s after its GO
+        self.assertEqual(launcher.loads, 0)
+        self.wait(2, h)
+        self.assertEqual(launcher.loads, 1)
+
     def test_the_discs_hello_pair_after_the_retry_still_gets_start(self):
         a, b, c = ls = self.room3()
         launcher, shelf = self.mister()
