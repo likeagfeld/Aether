@@ -353,7 +353,8 @@ static void my_games_read_error(void)
         reads += g_ncmd != c;
     }
     CHECK_INT(reads, (int)OM_IDX_TRIES - 1); CHECK_INT(s_g.my_unread, 1); CHECK_INT(s_cok, 1); CHECK_INT(s_cn, 3);
-    CHECK(!card_gone());
+    c = g_ncmd;
+    CHECK_INT(change_read(), 1); CHECK_INT(g_ncmd, c);         /* Change game: the list, and no card dialog */
 }
 
 /* what the card said about its games stands over a disconnect: there is no new read at the next connect to say it */
