@@ -6,6 +6,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 SB = HERE.parent.parent
 ROWS, PAGES, MAIN, PANEL, SCREEN = "lobby/rows.h", "lobby/pages.h", "lobby/main.c", "panel/panel.c", "aether/screen.c"
+PADS = "lobby/pads.h"
 
 MUTANTS = [
     ("New room sets a game", PANEL, "static int one_game(const panel_t* p) { return p->host->only_game != 0; }", "static int one_game(const panel_t* p) { (void)p; return 1; }"),
@@ -60,6 +61,12 @@ MUTANTS = [
     ("a long knock", MAIN, "#define KNOCK_FIELDS 30u ", "#define KNOCK_FIELDS 90u "),
     ("a long way back", MAIN, "#define LEAVE_FIELDS 15u ", "#define LEAVE_FIELDS 60u "),
     ("a slow Satiator left out of CD mode", MAIN, "    SATC_HIRQ = (uint16_t)~SATC_MPED;\n", "    if (!here) return false;\n    SATC_HIRQ = (uint16_t)~SATC_MPED;\n"),
+    ("the combination's first button acts", PADS, "#define HOLD_FIELDS 4u", "#define HOLD_FIELDS 1u"),
+    ("the buttons are slow", PADS, "#define HOLD_FIELDS 4u", "#define HOLD_FIELDS 5u"),
+    ("a short press waits its time out", PADS, "(g_held & (1u << i)) && g_frames", "g_frames"),
+    ("the combination is four presses", PADS, "    if ((now & PAD_ABCS) == PAD_ABCS) g_edges &= (uint16_t)~PAD_ABCS;\n", ""),
+    ("a button still waiting is lost", PADS, "    g_edges &= wait;", "    g_edges = 0;"),
+    ("the d-pad waits too", PADS, "    uint16_t wait = 0, once;", "    uint16_t wait = (uint16_t)(g_held & 0xF0u & (g_edges ? 0xFFu : 0)), once;"),
     ("any drive is a Satiator", MAIN, " && (SATC_CR(2) & 0xFF) == 2;", ";"),
 ]
 

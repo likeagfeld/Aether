@@ -86,7 +86,7 @@ $(BUILDDIR)/aether/%.o: aether/%.c $(AETHER_HDRS) | $(BUILDDIR)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(FRONT_CFLAGS) -c $< -o $@
 LOBBY_HDRS = $(AETHER_HDRS) lobby/page.h lobby/rows.h lobby/pages.h
-$(BUILDDIR)/lobby/main.o: lobby/main.c nlc.h smpcpad.h satret.h satcmd.h $(LOBBY_HDRS) | $(BUILDDIR)
+$(BUILDDIR)/lobby/main.o: lobby/main.c lobby/pads.h nlc.h smpcpad.h satret.h satcmd.h $(LOBBY_HDRS) | $(BUILDDIR)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(LOBBY_CFLAGS) -DLOBBY_VERSION='"$(LOBBY_VERSION)"' -c $< -o $@
 $(BUILDDIR)/lobby/panel.o: panel/panel.c $(LOBBY_HDRS) | $(BUILDDIR)

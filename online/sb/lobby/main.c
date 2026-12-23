@@ -30,8 +30,8 @@
 
 uint32_t g_frames, g_fps = 60;
 static bool g_last_vb;
-static uint16_t g_held, g_prev = 0xFFFF, g_edges;     /* buttons held at boot are not presses */
 static bool g_combo;                                  /* A+B+C+Start held: back to the Satiator menu */
+#include "pads.h"
 
 /* Also samples the pad (INTBACK at the frame edge, collected later): sbc.c waits on the helper in here, and a
  * press made while it waits must not be lost. */
@@ -46,8 +46,7 @@ void tick_quiet(void)
     g_last_vb = vb;
     if (g_pad_busy && !(*(volatile uint8_t*)SMPC_SF & 1)) {
         uint16_t now = pad_collect();
-        g_edges |= (uint16_t)(now & ~g_prev);
-        g_prev = g_held = now;
+        pad_seen(now);
         if (pad_combo(now, g_frames)) g_combo = true;
     }
 }
@@ -60,41 +59,6 @@ static void next_frame(void)
 {
     uint32_t f = g_frames;
     while (f == g_frames) tick_quiet();
-}
-
-/* ---- the pad: presses, with the Satiator menu's d-pad repeat ---- */
-
-static int repeat(int* held)
-{
-    int v = (*held)++;
-    if (!v) return 1;
-    v -= 30;
-    if (v < 0) return 0;
-    return (v > 0x20 && !(v & 1)) || !(v & 3);
-}
-
-static unsigned pad_presses(void)
-{
-    static const uint16_t dirs[4] = { PAD_UP, PAD_DOWN, PAD_LEFT, PAD_RIGHT };
-    static const unsigned to[4] = { PANEL_UP, PANEL_DOWN, PANEL_LEFT, PANEL_RIGHT };
-    static int held[4];
-    uint16_t once = g_edges;
-    g_edges = 0;
-    if ((g_held & PAD_ABCS) == PAD_ABCS) once &= (uint16_t)~PAD_ABCS;     /* the menu combo, not presses */
-    unsigned out = 0;
-    for (int i = 0; i < 4; i++) {
-        if (once & dirs[i]) { held[i] = 1; out |= to[i]; }
-        else if (g_held & dirs[i]) { if (repeat(&held[i])) out |= to[i]; }
-        else held[i] = 0;
-    }
-    if (once & PAD_A) out |= PANEL_A;
-    if (once & PAD_B) out |= PANEL_B;
-    if (once & PAD_C) out |= PANEL_C;
-    if (once & PAD_START) out |= PANEL_START;
-    if (once & PAD_X) out |= PANEL_X;
-    if (once & PAD_Y) out |= PANEL_Y;
-    if (once & (PAD_Z | PAD_L | PAD_R)) out |= 0x100;    /* a touch for the idle timer only */
-    return out;
 }
 
 /* ---- the call to the helper ---- */
