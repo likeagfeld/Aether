@@ -54,7 +54,8 @@ public static partial class OnlineIndex
         "Leave\tAnyone else's A+B+C+Start leaves. The game goes on.\n" +
         "Idle\tA dropped player's character stands still.\n" +
         "Online version\tA game patched for online play.\n" +
-        "Classic games\tPatched NetLink games, for players not on Aether.\n");
+        "Classic games\tPatched NetLink games, for players not on Aether.\n" +
+        "Per player delay\tEach player's delay follows their own link, not the slowest.\n");
 
     /// <summary>The card's folder of online discs (any case).</summary>
     public const string Folder = "AetherOnlineGames";

@@ -227,6 +227,7 @@ These are the words the online screens use; press R on one in the menu to see it
 | Adaptive delay | Rises when a link slows, and falls slowly when it is steady. |
 | Fixed delay | Measured in the first minute of a game, then kept. |
 | Delay at breaks | Changes only when play pauses, such as between rounds. |
+| Per player delay | Each player's delay follows their own link, not the slowest one. |
 | Host's save | The game uses the host's save. Yours isn't touched. |
 | Other version | Your online version doesn't match the host's. |
 | End for all | The host's A+B+C+Start ends the game for everyone. |

@@ -360,7 +360,8 @@ static void editor(void)
     om_onui_press(&u, OM_PK_A); CHECK_INT(u.room.dmode, OM_DM_BREAKS);
     CHECK_STR(om_onui_dmode_name(u.room.dmode), "At breaks");
     om_onui_press(&u, OM_PK_A); CHECK_INT(u.room.dmode, OM_DM_EDGE); act_is(&u, OM_LA_DELAY, OM_DM_EDGE, 0);
-    CHECK_STR(om_onui_dmode_name(u.room.dmode), "Per player"); CHECK_STR(om_onui_term(&u), "Input delay");
+    CHECK_STR(om_onui_dmode_name(u.room.dmode), "Per player");
+    CHECK_STR(om_onui_term(&u), "Per player delay");               /* R on it: a line of its own (RED: "Input delay") */
     om_onui_press(&u, OM_PK_A); CHECK_INT(u.room.dmode, OM_DM_ADAPTIVE); CHECK_INT(u.dl, OM_DL_NONE);
     act_is(&u, OM_LA_DELAY, OM_DM_ADAPTIVE, 0);
     om_onui_press(&u, OM_PK_LEFT); CHECK_INT(u.room.dmode, OM_DM_EDGE); act_is(&u, OM_LA_DELAY, OM_DM_EDGE, 0);

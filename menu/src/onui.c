@@ -140,7 +140,7 @@ static void invite(om_onui *u, const om_onhl *p)
 
 static const char *const k_dm[OM_DM_COUNT][2] = { { "Adaptive", "Adaptive delay" }, { "Fixed", "Fixed delay" },
                                                      { "At breaks", "Delay at breaks" },
-                                                     { "Per player", "Input delay" } };
+                                                     { "Per player", "Per player delay" } };
 const char *om_onui_dmode_name(uint8_t dmode) { return k_dm[dmode < OM_DM_COUNT ? dmode : 0][0]; }
 const char *om_onui_dmode_term(uint8_t dmode) { return k_dm[dmode < OM_DM_COUNT ? dmode : 0][1]; }
 
