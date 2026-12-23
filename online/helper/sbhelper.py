@@ -234,6 +234,7 @@ PICK_PUT_IN, PICK_LOADING, PICK_THIS_DISC, PICK_LOAD_IT = 0, 1, 2, 3     # OK ar
 LOBBY_PICK = 0xFFFFFFFF     # PICK's game for "back to the lobby disc"
 LOAD_OWN, LOAD_PARTNER = 1, 2   # LOAD: why the client is told to mount a game
 LOAD_RETURN = 3                 # ... LOAD of LOBBY_PICK: it left a game; back to the menu that launched it (a Satiator)
+ROOM_FIRST_POLLS = 3            # a menu that calls in while its room's game loads: STATE to one POLL in this many
 MYG_CLEAR = 0x01                # MY_GAMES flags: forget the client's list
 LD_FAILED = 1                   # LOADING status (0: started)
 ONLINE_FOLDERS = ("aetheronlinegames", "online")    # only these folders (any case) under each Saturn games location are read
@@ -10329,6 +10330,15 @@ class Helper:
         return (struct.pack(">IB", game, why) + _pack_str(title, TITLE_MAX) +
                 _pack_str(L.shown_name(p) if p is not None else "", 12))
 
+    def _room_first(self, call):
+        """Whether this POLL gets STATE before the room's LOAD: a menu that has just booted ignores that LOAD until it
+        has read its room, which it does after a STATE. Until it loads, as its ROOM? may go unanswered too."""
+        if call.get("stated") or self.game or not self.saturn_caps & CAP_ROOMS or \
+                not (self.links and self.links.rooms.cur):
+            return False
+        n = call["room_first"] = call.get("room_first", 0) + 1
+        return n % ROOM_FIRST_POLLS == 1
+
     def _my_games(self, seq, body):
         if len(body) < 5:
             return self._error(seq, E_BAD_BODY)
@@ -10493,7 +10503,7 @@ class Helper:
                 return self._error(seq, E_BAD_BODY)
             # the disc's second HELLO only adds CAP_LOADS_DISCS (a Satiator found); any other repeat is a reset
             again = prev == self.game and not call["caps"] & CAP_LOADS_DISCS and caps == call["caps"] | CAP_LOADS_DISCS
-            call.update(hello=True, ver=ver, caps=caps, hello_game=self.game)
+            call.update(hello=True, ver=ver, caps=caps, hello_game=self.game, stated=False, room_first=0)
             self.saturn_ver, self.saturn_caps = ver, caps
             if not self.game:
                 self.sat_menu = bool(caps & CAP_LOADS_DISCS)
@@ -10619,8 +10629,9 @@ class Helper:
             if start:
                 return encode(T_START, seq, start)
             load = self._load_body()
-            if load:
+            if load and not self._room_first(call):
                 return encode(T_LOAD, seq, load)
+            call["stated"] = not load       # it reads its room now; no more STATEs once a LOAD stands
             busy = F_GAMES_BUSY if self._games_busy() else 0
             if not self.links:
                 return encode(T_STATE, seq, bytes([busy, 0]))

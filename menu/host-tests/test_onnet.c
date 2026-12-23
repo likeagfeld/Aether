@@ -68,6 +68,9 @@ static int s_dos, s_byes;
 /* the rooms list: one room by RUDGER (handle 5) when s_invited; ROOM: RUDGER P1 host, GARY watching and first in
  * the wait line, MAYU P2 */
 static int s_invited, s_in_room;
+static int s_state_first, s_first_n, s_room_lost, s_room_qs;   /* sbhelper.py's _room_first: a call's first POLL, and
+                                                                * every third until a LOAD is taken, gets STATE; ROOM
+                                                                * answers to lose; the ROOM?s asked */
 static int s_ready_tail, s_mayu_ready;
 static int s_phase = SB_PH_IDLE;
 static int s_ms = -1;                                          /* the start's ms left in ROOM (-1: an older helper) */                               /* the room's start (ROOM's tail) */                         /* the ROOM tail's Ready bytes (a helper with ROOM_DO 19) */
@@ -147,7 +150,7 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
         memcpy(s_poll_b[s_polls < 512 ? s_polls : 511], b, (size_t)(n < 3 ? n : 3));
         s_poll_at[s_polls < 512 ? s_polls++ : 511] = g_frames;
         if (s_load_page1 && b[0]) { s_load_page1 = 0; s_load = 1; }
-        if (s_load) {                                      /* a LOAD instead of the STATE */
+        if (s_load && !(s_state_first && s_first_n++ % 3 == 0)) {   /* a LOAD instead of the STATE */
             r[0] = (uint8_t)(s_load_game >> 24); r[1] = (uint8_t)(s_load_game >> 16);
             r[2] = (uint8_t)(s_load_game >> 8); r[3] = (uint8_t)s_load_game; r[4] = s_load_why; k = 5;
             k += lenstr(r + k, "SEGA RALLY");
@@ -193,6 +196,8 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
         reply(SB_T_ROOMS, seq, r, k);
         break;
     case SB_T_ROOM_Q:
+        s_room_qs++;
+        if (s_room_lost) { s_room_lost--; break; }
         if (s_drop_room) { s_drop_room--; break; }
         r[0] = s_room_gen; r[1] = s_in_room ? 5 : 0; r[2] = 0; r[3] = 0x12; r[4] = 0x34; r[5] = 0x56; r[6] = 0x78;
         r[7] = 2; r[8] = SB_SEAT_NONE; r[9] = 3; r[10] = s_note; r[11] = s_in_room ? 3 : 0; r[12] = 0;
@@ -299,6 +304,7 @@ static void reset(const char *name)
     s_nrows = s_last_rows = s_load_page1 = 0; s_rgen = 1; s_rgen_after_p0 = 0;
     s_drop_do = s_drop_room = s_leave_real = 0; s_drop_op = s_mute_do = s_refuse_op = 0; s_refuse = 0; s_note = 0; s_load_sticky = 0; s_phase = SB_PH_IDLE; s_ms = -1; s_dcd = 1;
     memset(s_cnt, 0, sizeof s_cnt);
+    s_state_first = s_first_n = s_room_lost = s_room_qs = 0;
     sb_dec_reset(&s_hd);
     om_glue_init(&g);
     om_onui_init(&u, name);
@@ -1543,6 +1549,34 @@ static void load_outside_room(void)
     CHECK_INT(g.load.game, 0);
 }
 
+/* a menu just booted, dialling back in while its room's game loads (Saturn Bomberman, 2026-12-18; the link test,
+ * 2026-12-10). A helper that answers every POLL with LOAD never let it read its room, so it never loaded: the menu now
+ * reads ROOM for that LOAD itself. One that answers the call's first POLL with STATE has it read at once, also when
+ * the ROOM answer is lost */
+static void redial_while_the_room_loads(void)
+{
+    int lost;
+    reset("GARY");
+    s_in_room = 1; s_room_gen++; s_phase = SB_PH_LOADING; s_ready_tail = 1; s_ms = 0;
+    s_load = s_load_sticky = 1; s_load_why = 2;
+    go_online();
+    frames(3600);
+    CHECK_INT(s_room_qs, 1); CHECK_INT(u.sess.in_room, 1); CHECK_INT(g.load.game, 0x12345678u);   /* (before the menu
+                                                                    * read ROOM for such a LOAD itself: 0, 0, 0 --
+                                                                    * load_without_room) */
+    for (lost = 0; lost < 3; lost++) {
+        reset("GARY");
+        s_in_room = 1; s_room_gen++; s_phase = SB_PH_LOADING; s_ms = 0;   /* (reset() clears these and the sticky LOAD) */
+        s_load = s_load_sticky = 1; s_load_why = 2;
+        s_state_first = 1; s_room_lost = lost;
+        go_online();
+        frames(120 + 600 * lost);
+        CHECK_INT(u.sess.in_room, 1); CHECK_INT(g.load.game, 0x12345678u); CHECK_INT(g.load_out, 0);
+        CHECK_INT(u.count, 0);                                     /* onnet.c's load_check launches it now */
+    }
+    s_load = s_load_sticky = 0; s_phase = SB_PH_IDLE; s_ready_tail = 0; s_ms = -1;
+}
+
 /* DEBUG.INI: HELLO says SB_CAP_DEBUG, a failed step is dialled again forever, and the helper's PAD is held for its
  * fields in SGL's bit order. Without it: caps 0x8435F, and the first failure ends the connect */
 static void debug_mode(void)
@@ -2380,6 +2414,7 @@ int main(void)
     library_launch_in_a_room();
     keep_on_exit();
     load_outside_room();
+    redial_while_the_room_loads();
     pick_lobby_outside_room();
     debug_mode();
     lost_call_in_room_then_load();
