@@ -131,7 +131,7 @@ CLOCK_MUTATIONS = [
      "#ifdef LS_LITE_PREP\n    LS_LITE_PREP();\n#endif\n    if (LS_R32(g) == LS_LITE_MARK) {"),
 ]
 CLOCK_PREP = "#define LS_LITE_PREP() ((void (*)(long))(*(volatile unsigned long *)0x06000320))(0)\n"
-CLOCK_GAMES = ("burning-rangers",)
+CLOCK_GAMES = ("burning-rangers", "warcraft-ii")
 CLOCK_GAME_MUTATIONS = [(g, old, new) for g in CLOCK_GAMES for old, new in (
     (CLOCK_PREP, ""),
     (CLOCK_PREP, CLOCK_PREP.replace("))(0)", "))(1)")),

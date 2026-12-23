@@ -15,7 +15,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PATCHES = os.environ.get("CLOCK352_PATCHES") or os.path.dirname(os.path.dirname(HERE))
-GAMES = ("burning-rangers",)                               # each one's NOTES.md has the clock's measurement
+GAMES = ("burning-rangers", "warcraft-ii")                      # each one's NOTES.md has the clock's measurement
 PREP = "#define LS_LITE_PREP() ((void (*)(long))(*(volatile unsigned long *)0x06000320))(0)"
 SLOT = "(*(volatile unsigned long *)0x06000320)"
 
