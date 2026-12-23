@@ -437,7 +437,7 @@ static void test_hash(void)
     static const u8 check[9] = { '1', '2', '3', '4', '5', '6', '7', '8', '9' };
     struct wc2su_local l = { 8, 0x1C000, 0xC0, 0 };
     u8 b[WC2SU_REC_LEN];
-    struct wc2su_rec r, m;
+    struct wc2su_rec r, m = { 0, 0, 0, { 0, 0 } };   /* GCC 13 -O2: wc2su_merge can return before it fills m */
     u32 h0, bit;
     int every = 1;
 
