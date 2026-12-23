@@ -885,11 +885,33 @@ class WhyNot(NoGames):
         h, call = self.newcomer((a, c), b, games=None)
         self.advance(0.5)
         self.assertEqual(a.rooms.start(), (0, 3))
-        self.advance(6.0)
+        self.advance(4.5)
+        self.assertEqual({l.rooms.news_now()[1] for l in (a, b, c)}, {"Starting in 5 s"})
+        self.advance(1.5)
         self.assertIsNone(a.rooms.room().start)
+        self.assertEqual({l.rooms.news_now()[1] for l in (a, b, c)}, {"B's games are not read yet"})
+        said = a.rooms.news[0], a.rooms.room().news
+        self.advance(2.0)
+        self.assertIsNone(a.rooms.room().start)
+        self.assertEqual((a.rooms.news[0], a.rooms.room().news), said)          # once
         self.my_games(h, call, GAMES)
         self.until(lambda: a.rooms.room().start, 5, "the load begins")
         self.assertEqual(a.rooms.room().start["plays"], [a.hid, b.hid, c.hid])
+
+    def test_each_countdown_says_whose_list_it_waits_for(self):
+        self.count(5.0)
+        self.wait_long(60.0)
+        a, b = self.hosting("A", "B")
+        self.joined(a, b)
+        self.newcomer((a,), b, games=None)
+        self.advance(0.5)
+        for _ in range(2):
+            self.assertEqual(a.rooms.start(), (0, 2))
+            self.advance(6.0)
+            self.assertEqual(b.rooms.news_now()[1], "B's games are not read yet")
+            self.assertEqual(a.rooms.decide(sb.DEC_CANCEL), (0, 0))
+            self.advance(1.0)
+            self.assertEqual(b.rooms.news_now()[1], "A cancelled the start")
 
     def wait_long(self, secs):
         self.addCleanup(setattr, sb, "LIST_WAIT_S", sb.LIST_WAIT_S)

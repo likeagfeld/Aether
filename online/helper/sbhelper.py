@@ -7720,6 +7720,7 @@ class Room:
         self.ready = []                 # members who said Ready for the next game; a start clears it
         self.count_end = None           # the clock time the host's Start countdown ends (None: none runs)
         self.count_n = 0                # the players that countdown's start had (Start pressed again answers it)
+        self.count_late = False         # the room was told whose list the ended countdown waits for
         self.sat_out = set()            # host: the members not counted (Links.no_games)
         self.away = set()               # host: the members whose Saturn the room was told is reconnecting
 
@@ -8767,11 +8768,18 @@ class Rooms:
                 r.invites = [h for h in r.invites if self._linked(h)]
                 if self._sit_out(r):
                     self._changed(r)
-                if r.count_end is not None and now >= r.count_end:
+                over = r.count_end is not None and now >= r.count_end
+                if over:
                     for h in r.members:
                         self.L.end_wait(h)
-                due = any(s and self._can_play(s[0]) and self.L.list_due(s[0]) for s in r.seats[:self.used(r)])
-                if r.count_end is not None and now >= r.count_end and not due:      # a list on its way holds the count
+                due = [s[0] for s in r.seats[:self.used(r)] if s and self._can_play(s[0]) and self.L.list_due(s[0])]
+                if over and due and not r.count_late:
+                    r.count_late = True
+                    line, short = self._who_lacks(r, due, r.title)
+                    self._say(r, short, me_too=False)
+                    self._tell(line, short)
+                    self._changed(r)
+                if over and not due:                    # a list on its way holds the count
                     err, _ = self._start(r)             # the countdown ended: the load starts now
                     if err:
                         r.count_end = None
@@ -9120,7 +9128,7 @@ class Rooms:
         if (kind == K_RELAY and len(players) != 2) or not players or len(set(players) | set(watchers)) < 2:
             return E_NOBODY, 0      # a host alone waits for someone
         if count:
-            r.count_end, r.count_n = self.L.clock() + START_COUNT_S, len(players)
+            r.count_end, r.count_n, r.count_late = self.L.clock() + START_COUNT_S, len(players), False
             self._say(r, "Starting in %.0f s" % START_COUNT_S)     # a disc that shows no idle seconds reads this
             self._changed(r, "the start counts down %.0f s" % START_COUNT_S)
             return 0, len(players)
