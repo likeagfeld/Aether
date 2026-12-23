@@ -474,10 +474,12 @@ public static class AppUpdate
         var subs = Directory.GetDirectories(staged);
         if (subs.Length == 1 && Directory.GetFiles(staged).Length == 0)
         {
+            // Windows renames no folder while a file in it is open, and a virus scan or the indexer opens freshly
+            // unpacked programs for a moment: tried again, as the updater does for its own moves
             string lifted = Path.Combine(work, "lift");
-            Directory.Move(subs[0], lifted);
-            Directory.Delete(staged);
-            Directory.Move(lifted, staged);
+            Patiently(() => Directory.Move(subs[0], lifted));
+            Patiently(() => Directory.Delete(staged));
+            Patiently(() => Directory.Move(lifted, staged));
         }
         if (Manifest(staged) is not { } list) throw new UpdateException($"the package has no list of its files ({ManifestName}): not installed");
         var files = Files(staged).Where(f => !Names.Equals(f, ManifestName)).ToList();
@@ -485,6 +487,15 @@ public static class AppUpdate
         if (list.Keys.FirstOrDefault(f => !File.Exists(Path.Combine(staged, f.Replace('/', Path.DirectorySeparatorChar)))) is string missing)
             throw new UpdateException($"the package's list names a file it does not hold ({missing}): not installed");
         return staged;
+    }
+
+    static void Patiently(Action move)
+    {
+        for (int i = 0; ; i++)
+        {
+            try { move(); return; }
+            catch (Exception e) when ((e is IOException or UnauthorizedAccessException) && i < Waits.Length) { Thread.Sleep(Waits[i]); }
+        }
     }
 
     /// <summary>Removes the updater's own folder from the app's (a staged version that will not be installed); left

@@ -62,7 +62,9 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
-        if (RecoversUpdate()) return 0;
+        // (a folder between two versions may not even have the method: then the app starts as it can)
+        try { if (RecoversUpdate()) return 0; }
+        catch (Exception) { }
         return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
 
