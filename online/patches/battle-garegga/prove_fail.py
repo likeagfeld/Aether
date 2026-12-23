@@ -35,7 +35,7 @@ MUTATIONS = [
     ("pool", "bgg_logic.h", "pool[i] = (unsigned char)(x >> 24);", "pool[i] = (unsigned char)(x >> 16);"),
     ("save", "lssave.h", "        if (LS_SAVE_HAS_DATA())\n            ls_save_copy(LS_SAVE_DATA",
      "        ls_save_copy(LS_SAVE_DATA"),
-    ("save", "lssave.h", "            if (!LS_SAVE_HAS_DATA())\n                return LS_BUP_NOT_FOUND;\n", ""),
+    ("save", "lssave.h", "            if (!LS_SAVE_HAS_DATA()) {", "            if (0) {"),
     ("save", "lssave.h", "        if (LS_SAVE->own)               /* its answer", "        if (!LS_SAVE->own)              /* its answer"),
 ]
 
@@ -70,7 +70,7 @@ SOURCE_MUTATIONS = [
     ("session_patch", "hook.c", "#define RESET_LIT  0x0601C6E4", "#define RESET_LIT  0x0601C6E8"),
     ("session_patch", "hook.c", "#define MISS_LIT   0x0602A100", "#define MISS_LIT   0x0602A104"),
     ("session_patch", "hook.c", "const unsigned char hook_one = 1;", "const unsigned char hook_one = 0;"),
-    ("save_gone", "hook.c", "    if (op == LS_B_READ)\n        G.save_data = 0;\n", ""),
+    ("save_gone", "hook.c", "    if (op == LS_B_READ && !r)\n        G.save_data = 0;\n", ""),
     ("save_gone", "hook.c", "#define LS_SAVE_HAS_DATA() (G.save_data != 0)\n", ""),
     ("save_taken", "hook.c", "        SAVE_STAGE->magic = 0;              /* a warm reset or a launch with no save must not find it again */\n", ""),
     ("boot_keeps", "hook.c", "        keep = (SAVE_HEAD + LS_SAVE_MAX + 3) & ~3UL;", "        keep = 0;"),

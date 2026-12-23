@@ -130,12 +130,12 @@ class Console:
             f = c.word(c.word(self.sym["_hook_bup_tbl"]) + 4 * op)
         return c.call(f, *args)
 
-    def read(self, size=None):
-        """The game's Read of its save: (the answer, the bytes)."""
-        self.cpu.put(NAME, self.name.ljust(12, b"\0"))
+    def read(self, dev=0, name=None):
+        """The game's Read of its save, or of another device or name: (the answer, the bytes)."""
+        self.cpu.put(NAME, (name or self.name).ljust(12, b"\0"))
         self.cpu.put(OUT, bytes(self.max))
-        r = self.call(READ, 0, NAME, OUT, 0)
-        return r, self.cpu.get(OUT, size or self.max)
+        r = self.call(READ, dev, NAME, OUT, 0)
+        return r, self.cpu.get(OUT, self.max)
 
     def write(self, data):
         """The game saves: BUP_Init, SetDate, Write, as its own save routine does."""

@@ -17,8 +17,8 @@ GAME = "patches/radiant-silvergun/"
 
 # (a word of the test that must fail, file under the switchboard, old text, new text)
 MUTATIONS = [
-    ("lets_it_go", GAME + "rsg_save.h", "    if (op == LS_B_READ)\n        rsg_save_data = 0;\n", ""),
-    ("lets_it_go", GAME + "rsg_save.h", "    if (op == LS_B_READ)\n", "    if (op == LS_B_WRITE)\n"),
+    ("lets_it_go", GAME + "rsg_save.h", "    if (op == LS_B_READ && !r)\n        rsg_save_data = 0;\n", ""),
+    ("lets_it_go", GAME + "rsg_save.h", "    if (op == LS_B_READ && !r)\n", "    if (op == LS_B_WRITE && !r)\n"),
     ("data_in_place", GAME + "rsg_save.h", "(SAVE_HEAD + LS_SAVE_MAX + 3) & ~3UL", "(LS_SAVE_MAX + 3) & ~3UL"),
     ("data_in_place", GAME + "rsg_save.h", "(volatile unsigned char *)stage + SAVE_HEAD;",
      "(volatile unsigned char *)stage + 8;"),
@@ -29,8 +29,8 @@ MUTATIONS = [
     ("agree_everywhere", GAME + "rsg_save.h", "#define LS_SAVE_MAX  0x74C", "#define LS_SAVE_MAX  0x750"),
     ("keeps_only_the_header", "patches/common/lssave.h",
      "        if (LS_SAVE_HAS_DATA())\n            ls_save_copy(LS_SAVE_DATA", "        ls_save_copy(LS_SAVE_DATA"),
-    ("lets_it_go", "patches/common/lssave.h", "            if (!LS_SAVE_HAS_DATA())\n                return LS_BUP_NOT_FOUND;\n",
-     ""),
+    ("lets_it_go", "patches/common/lssave.h", "            if (!LS_SAVE_HAS_DATA()) {",
+     "            if (0) {"),
     ("only_the_hosts", "patches/common/lssave.h", "        if (LS_SAVE->own)               /* its answer",
      "        if (!LS_SAVE->own)              /* its answer"),
     ("in_and_out_of_a_session", GAME + "hook.c",

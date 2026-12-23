@@ -98,6 +98,28 @@ class HookSaves(unittest.TestCase):
         self.assertEqual((k.writes, k.files), ([k.name], {k.name: k.new}))
 
     @each(KEPT)
+    def test_a_read_of_another_device_or_name_changes_nothing(self, k):
+        """Before the game's good Read the save is still there after one; after it the host still writes its file."""
+        others = (dict(dev=1), dict(name=b"ANOTHER"), dict(dev=1, name=b"ANOTHER"))
+        for other in others:
+            k.files, k.writes = {k.name: k.host}, []
+            k.boot(2, k.host, 1)
+            self.assertNotEqual(k.read(**other)[0], 0, other)
+            self.assertEqual(k.read(), (0, k.host), other)
+            self.assertNotEqual(k.read(**other)[0], 0, other)
+            self.assertEqual(k.write(k.new), 0, other)
+            self.assertEqual((k.writes, k.files), ([k.name], {k.name: k.new}), other)
+
+    @each(("radiant-silvergun", "battle-garegga"))
+    def test_with_no_save_nothing_is_written_where_the_game_loads(self, k):
+        """The data's home is the game's after the boot: a host that starts with no save has none there."""
+        k.boot(2, b"", 1)
+        self.assertEqual(k.read()[0], 5)
+        k.cpu.put(k.stage, bytes(k.max + 44))
+        self.assertEqual(k.write(k.new), 0)
+        self.assertEqual((k.files, k.cpu.get(k.stage, k.max + 44)), ({k.name: k.new}, bytes(k.max + 44)))
+
+    @each(KEPT)
     def test_no_read_that_fails_ends_in_a_write_over_the_hosts_file(self, k):
         """What a game does when it cannot read its save: Delete, then Write of its defaults."""
         k.files = {k.name: k.host}

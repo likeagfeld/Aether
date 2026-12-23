@@ -315,7 +315,7 @@ def source_failures(src, mk=None, ld=None, online=None):
             sess.get(define(src, "MISS_LIT")) != "%08x" % (define(src, "MISS_BYTE") or 0):
         bad.append(("session_patch", "mkbgg.py SESSION_CODE is not hook.c's reset literal, stir store and burner byte"))
     hb = c_func(src, "long hook_bup(long a, long b, long c, long d, long op)")
-    if not re.search(r"ls_bup\(a, b, c, d, op\);\s*if \(op == LS_B_READ\)\s*G\.save_data = 0;", hb) or \
+    if not re.search(r"ls_bup\(a, b, c, d, op\);\s*if \(op == LS_B_READ && !r\)\s*G\.save_data = 0;", hb) or \
             ".long _hook_bup\\n" not in src:
         bad.append(("save_gone", "the BUP entries do not let the staged data go after the game's Read"))
     if "#define LS_SAVE_DATA       (G.save_data)" not in src or "#define LS_SAVE_HAS_DATA() (G.save_data != 0)" not in src:

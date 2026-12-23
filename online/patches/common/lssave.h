@@ -17,6 +17,9 @@ struct ls_save {
 #define LS_SAVE_DATA       (LS_SAVE->data)  /* a hook may keep the data apart from the header ... */
 #define LS_SAVE_HAS_DATA() 1                /* ... and let it go: writes then keep only the header */
 #endif
+#ifndef LS_SAVE_GONE
+#define LS_SAVE_GONE() ((void)0)            /* what a Read of the save does once its data has gone, before it fails */
+#endif
 
 #ifndef LS_SAVE_ATTR
 #define LS_SAVE_ATTR
@@ -140,8 +143,10 @@ LS_SAVE_ATTR long ls_bup(long a, long b, long c, long d, long op)
         if (!ls_save_named(dir))
             return op == LS_B_DIR ? 0 : LS_BUP_NOT_FOUND;
         if (op == LS_B_READ) {
-            if (!LS_SAVE_HAS_DATA())
+            if (!LS_SAVE_HAS_DATA()) {
+                LS_SAVE_GONE();
                 return LS_BUP_NOT_FOUND;
+            }
             ls_save_copy((unsigned char *)c, LS_SAVE_DATA, LS_SAVE->len);
         }
         else if (op == LS_B_DELETE)
