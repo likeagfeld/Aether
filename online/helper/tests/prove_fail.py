@@ -3,6 +3,7 @@
 way at a time and check the tests fail each time (about 40 minutes; PROVE_ONLY="lab:,replay:" for the lab ones)."""
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -76,8 +77,26 @@ MUTATIONS = [
      "    t = (unsigned long)(LS_TURN);"),
     (PY, "active: the step rate's bit is taken for a player's (host)", "        mask &= ~LS_TURN_HALF\n", ""),
     (PY, "active: the step rate the hook says is not taken",
-     "                    self.rate, self.rate_said = 30.0 if v & LS_TURN_HALF else 60.0, True\n", ""),
-    (PY, "active: a measured second moves the rate the hook said", "        if self.rate_said:\n            return\n", ""),
+     "                    self.said = 30.0 if v & LS_TURN_HALF else 60.0\n", "                    pass\n"),
+    (PY, "active: rate: what the hook says stands for the rate", "return min(self.measured, self.said) if", "return self.said if"),
+    (PY, "active: rate: what the hook says is no cap", "return min(self.measured, self.said) if", "return self.measured if"),
+    (PY, "live delay: active: a raise counts by the seconds before the hook's word",
+     "            up = min(up, self.feed.said)    # the seconds", "            pass    # the seconds"),
+    (PY, "active: rate: the hook's word is taken with the switch off", "if self.use_said and self.said else", "if self.said else"),
+    (PY, "active: switch: off, a player still plays alone", "        if not self.L.active_player or not self.turns or",
+     "        if not self.turns or"),
+    (PY, "active: switch: a running game keeps the rate rule it began with", "        self.feed.use_said = self.L.active_player\n        r.loc", "        r.loc"),
+    (PY, "active: switch: the flag is not read", "links.active_player = a.active_player == \"on\"", "pass"),
+    (PY, "active: a menu gives a stretch", "        if port < 0 or mask != racing or port >= r.seats:",
+     "        port = 0 if mask == LS_TURN_MENU else port\n        if port < 0 or port >= r.seats:"),
+    (PY, "active: the skier's held button is let go as its turn ends", "                    pads.append(self.loc_pad)", "                    pads.append(0)"),
+    (PY, "active: a START held into a stretch ends it", "            fresh = l is not None and a >= l[\"p0\"]", "            fresh = l is not None and frame >= l[\"p0\"]"),
+    (PY, "active: a stretch begins over a START still to be played",
+     "any(s != src and s in self.starts and self.starts[s][0] >= self.pnext for s in self._played())", "any(())"),
+    (PY, "active: gap: a console that reports no turn is let play alone", " and s in self.turns and r.loc_ended", " and r.loc_ended"),
+    (PY, "active: gap: an old word of a stretch is taken", " or need < self.loc_seen:", ":"),
+    (PY, "active: gap: an unplugged port is plugged in a stretch's bundle", "LS_ABSENT[self.width] if p in self.absent else pad if p == l", "pad if p == l"),
+    (LSNET, "active: gap: an unplugged port is plugged in the row made here", "S.last[i] == LS_PAD_ABSENT ? LS_PAD_ABSENT : 0;", "0;"),
     (PY, "active: no change of step rate is made in a stretch",
      "            self._adapt_delay(rate_only=self.relay.loc is not None)",
      "            self._adapt_delay() if self.relay.loc is None else None"),
@@ -106,28 +125,20 @@ MUTATIONS = [
     (PY, "active: a stretch ends at the next frame",
      "            elif l[\"y\"] is None and self.loc_want != (l[\"src\"], l[\"port\"]):\n                l[\"y\"] = l[\"lim\"]",
      "            elif l[\"y\"] is None and self.loc_want != (l[\"src\"], l[\"port\"]):\n                l[\"y\"] = self.next"),
-    (PY, "active: a pad from the stretch is played again", " or row[s] is None or was and s == self.loc_last[0]:",
-     " or row[s] is None:"),
+    (PY, "active: a pad from the stretch is played again", "                elif was and s == self.loc_last[0]:", "                elif False:"),
     (PY, "active: its own runs' bundles are sent it", "                self.sent = max(self.sent, r + 1)\n", ""),
     (PY, "active: a waiting START is lost",
-     "            self.latch.setdefault(port, (frame, ls_pad(pad, self.width) if self.loc_any else start, self.loc_any))\n",
+     "            self.latch.setdefault(self.ports.index(src), frame)\n",
      ""),
-    (PY, "active: a menu's kept press whose pad frame is still ahead is dropped by the next stretch",
-     "(self.latch[p][0] < f or self.latch[p][2]) and row[s] != sync:", "self.latch[p][0] < f and row[s] != sync:"),
     (PY, "active: a wait in a stretch asks for delay",
      "            if links[s][\"waits\"] is not None and links[s][\"wait_run\"] < void:", "            if False:"),
     (PY, "active: a waiting START for a frame already passed is dropped",
      "        if src in self.dead or frame >= self.pnext + LS_KEEP:\n            return\n",
      "        if src in self.dead or frame < self.pnext or frame >= self.pnext + LS_KEEP:\n            return\n"),
-    (PY, "active: a START from before the stretch is played again", " and src in self.ports and frame >= l[\"p0\"] and \\",
-     " and src in self.ports and \\"),
+    (PY, "active: a START from before the stretch is played again", "            fresh = l is not None and a >= l[\"p0\"]",
+     "            fresh = l is not None"),
     (PY, "active: a seat sends no button for a frame the host is past",
-     "pad not in idle and\n                     self.late_sent.get(fr, 0) < 2), done)", "pad not in idle and\n                     False), done)"),
-    (PY, "active: a menu is nobody's to play alone", "        r.loc_any = mask == LS_TURN_MENU\n", "        r.loc_any = False\n"),
-    (PY, "active: another pad's button in a menu is not played", "(pad & start or self.loc_any and pad)", "(pad & start)"),
-    (PY, "active: a menu stays the first pad's", "                self.loc_owner, self.loc_want = port, (src, port)\n", ""),
-    (PY, "active: two seconds after another pad in a menu",
-     "\"another pad in the menu\", l[\"y\"] + 1", "\"another pad in the menu\", l[\"y\"] + self.loc_cool_n"),
+     "pad != sync and\n                     self.late_sent.get(fr, 0) < 2), done)", "pad != sync and\n                     False), done)"),
     (PY, "active: a limit the console is past is sent", "self.loc[2] > self.run and self.room(now) >= 6", "self.room(now) >= 6"),
     (PY, "active: a stop inside the stretch", "            f = self.relay.loc_close()  # past", "            f = self.relay.next  # past"),
     (PY, "active: a port changes inside the stretch", "        self.ports, self.map_from = ports, self.loc_close()",
@@ -1034,14 +1045,14 @@ MUTATIONS = [
     (PY, 'ls: margin: not scaled to the rate', 'LS_DELAY_MARGIN * min(fps, 60.0) / 60.0 - 1e-9', 'LS_DELAY_MARGIN - 1e-9'),
     (PY, 'ls: delay: an ask is a floor for ever', ' and r.next - links[s]["wait_run"] < ls_runs(LS_FLOOR_S, rate) and', ' and'),
     (PY, 'live delay: time: the rate is each second\'s own (a pause lowers it)',
-     '        if ok and agree and not ls_rate_near(c, self.rate):', '        if True:'),
+     '        if ok and agree and not ls_rate_near(c, self.measured):', '        if True:'),
     (PY, 'live delay: time: a faster screen waits for two whole seconds of it',
-     ' or\n                                      min(c, seen) > self.rate and not ls_rate_near(seen, self.rate))', ')'),
+     ' or\n                                      min(c, seen) > self.measured and not ls_rate_near(seen, self.measured))', ')'),
     (PY, 'live delay: time: a second with a wait or a pause lowers the rate',
-     '        ok, self.rate_slow = c > self.rate or not self.rate_slow, False', '        ok, self.rate_slow = True, False'),
+     '        ok, self.rate_slow = c > self.measured or not self.rate_slow, False', '        ok, self.rate_slow = True, False'),
     (PY, 'live delay: time: a faster second that held waits is taken as it read',
      '            c = ls_rate_up(self.fps)        # a faster second', '            pass        # a faster second'),
-    (PY, 'live delay: time: a rate held follows every wobble', ' and not ls_rate_near(c, self.rate):', ':'),
+    (PY, 'live delay: time: a rate held follows every wobble', ' and not ls_rate_near(c, self.measured):', ':'),
     (PY, 'live delay: time: the rate is rounded up to 60, 30 or 20',
      '    return min(max(fps, LS_RATE_FPS[0]), LS_RATE_FPS[1])', '    return ls_rate_up(fps)'),
     (PY, 'live delay: time: the rate is not clamped', '    return min(max(fps, LS_RATE_FPS[0]), LS_RATE_FPS[1])', '    return fps'),
@@ -1276,8 +1287,19 @@ LAB_ENV[IGRKEEP] = "IGRKEEP_UNDER_TEST"
 LAB_ENV[LSNET] = "LSNET_UNDER_TEST"
 
 
+TIMEOUT_S = int(os.environ.get("PROVE_TIMEOUT", "1800"))      # one mutation's run (test_active alone: 2 to 10 minutes)
+FAST_FIRST = ("Hook", "Wire", "Feed", "Relay", "Want")         # test_active's classes with no session: a second in all
+
+
+def active_mods():
+    """test_active's classes, the quick ones first: -f stops at the first failure."""
+    names = re.findall(r"^class (\w+)\(", open(os.path.join(HERE, "test_active.py")).read(), re.M)
+    return ["test_active." + n for n in FAST_FIRST + tuple(n for n in names if n not in FAST_FIRST + ("Session",))
+            if n != "Console"]
+
+
 def main():
-    caught = 0
+    caught = timed = 0
     tmp = tempfile.mkdtemp()
     shutil.copytree(os.path.join(os.path.dirname(PY), "themes"), os.path.join(tmp, "themes"))    # the helper reads them
     try:
@@ -1297,7 +1319,7 @@ def main():
             mods = {PY: ["test_sbhelper", "test_lobby", "test_games", "test_links", "test_e2e", "test_lockstep", "test_rooms"],
                     C: ["test_sbhelper"], SBC: ["test_lobby.MenuClientC"]}.get(path, ["test_lab"])
             if what.startswith("active:"):
-                mods = ["test_active"]
+                mods = ["test_agent_notes"] if "flag" in what else active_mods()
             elif what.startswith("switch:"):
                 mods = ["test_switch"]
             elif what.startswith("live delay:"):
@@ -1354,15 +1376,20 @@ def main():
                 mods = ["test_lobby"]
             elif what.startswith("lobby return"):
                 mods = ["test_games", "test_e2e.Play.test_a_game_over_takes_both_misters_back_to_the_lobby_disc"]
-            r = subprocess.run([sys.executable, "-m", "unittest", "-f"] + mods, cwd=HERE, env=env,
-                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=300)
+            try:
+                r = subprocess.run([sys.executable, "-m", "unittest", "-f"] + mods, cwd=HERE, env=env,
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=TIMEOUT_S)
+            except subprocess.TimeoutExpired:
+                timed += 1              # neither caught nor missed: a hang may be the mutation's doing, or a slow machine's
+                print("TIMEOUT  %s (%d s: PROVE_TIMEOUT)" % (what, TIMEOUT_S), flush=True)
+                continue
             ok = r.returncode != 0
             caught += ok
-            print("%s  %s" % ("caught" if ok else "MISSED", what))
+            print("%s  %s" % ("caught" if ok else "MISSED", what), flush=True)
     finally:
         shutil.rmtree(tmp)
     total = sum(1 for m in MUTATIONS if not only or any(o in m[1] for o in only.split(",")))
-    print("%d of %d mutations caught" % (caught, total))
+    print("%d of %d mutations caught%s" % (caught, total, ", %d timed out" % timed if timed else ""))
     return 0 if caught == total else 1
 
 

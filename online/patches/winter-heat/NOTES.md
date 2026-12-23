@@ -52,9 +52,9 @@ hook's is in 0x06002800-0x06002D47: Aether's in-game-reset stub, which the switc
   the run's row itself, at once: its own pad, every other pad idle (lsnet.h LS_ACTIVE, sbhelper.py LsRelay.loc); the
   other consoles get the same rows as bundles a moment later; that console stops at the run its own game clears its
   byte and says so, and the host ends the stretch there. LS_TURN's 0x20 is SGL's two fields a frame (gbr+18): the
-  helper counts the room's delay at 30 runs a second from that report on. In the front end's menus (LS_TURN's 0x10) the console
-  whose pad last pressed there does the same; another pad's button ends that, is played on the next frame, and its
-  console is the next to. Every game read of
+  helper counts the room's delay at no more than 30 runs a second from that report on, 60 without it, and at the
+  measured rate when that is lower. LS_TURN's 0x10, the front end's menus, is sent and ignored: any pad moves a menu,
+  and while one console plays alone every other pad waits. Every game read of
   SGL's records (five literals of 0x0600FA6C, Smpc_Peripheral) goes through `hook_per`, which is SGL's own table outside
   a session.
 - The game's SGL vblank callback (0x060277EC, registered through the literal 0x0602559C, now `hook_vbl`) does per-field
@@ -156,7 +156,7 @@ the four-console session, first seven events only.
 | 10 snowboard | 1P, 2P | one at a time | 40767-46883 | 6,073 | not seen |
 | 11 cross-country | 1P+2P | concurrent | 47550-53763 | 0 | not seen |
 | character select, card, how to play, name entry, results | left over from the event before | nobody's | between | 0 | |
-| front end menus | none, or left over | the pad that pressed last | to 1141, from 61160 | 8,461 | |
+| front end menus | none, or left over | any pad's; none alone since 2026-12-23 | to 1141, from 61160 | 8,461 | |
 
 Both racers' bytes cleared together at the end of every heat, never one before the other. With three players the last
 speed skiing heat has one racer: its byte alone is set and it plays alone.

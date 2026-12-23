@@ -303,11 +303,10 @@ LS_UPLOCAL = 0xA3           # a hook's packet at such a run: A4's, with the pads
 LS_LOCAL_S = 0.4            # a console plays alone no further than this past the last frame the host bundled ...
 LS_LOCAL_RUNS = (8, 24)     # ... in runs at the step rate, within these (the hook resends its last 24 runs' pads)
 LS_LOCAL_COOL_S = 2.0       # after a waiting player's START ended a stretch, none begins for this long
-LS_LOCAL_MENU_S = 0.13      # ... and in a menu this far: the next pad to press there waits for the limit
 LS_LOCAL_SETTLE_S = 1.0     # a wait in a stretch or this long after one is the change of console's, not a line's
-LS_TURN_HALF = 0x20         # LS_TURN: its game steps every other field now (30 runs/s): the step rate, said at once
+LS_TURN_HALF = 0x20         # LS_TURN: its game steps every other field now: at most 30 runs/s (else at most 60)
 LS_RACE_RUNS = 32           # lsnet.h LS_RACE_RUNS: no console plays alone this long after two or more competed
-LS_TURN_MENU = 0x10         # LS_TURN: nobody competes and a menu any pad moves is up (the stretch follows the pad pressed)
+LS_TURN_MENU = 0x10         # LS_TURN: a menu any pad moves is up. Ignored: a stretch there loses the other pads' presses
 LS_LEAD_RESET = 0x40        # LEAD: the hook takes LS_RESET
 LS_LEAD_LEAVE = 0x80        # LEAD: this packet's pad is A+B+C+Start: our player leaves the game (we idle the pad)
 LS_LEAVE_HOLD_S = 8.0       # a leave acts on its release, or this long after the press (a console in a wait shows none)
@@ -513,8 +512,8 @@ ROOM_GAMES = (("SATURN BOMBERMAN", 10, K_LOCKSTEP, 1, 6), ("GUARDIAN HEROES", 6,
               ("STREET FIGHTER ALPHA", 2, K_LOCKSTEP, 2, 6),
               ("BLAST CHAMBER", 4, K_LOCKSTEP, 2, 6),  # the four-player tap, one player per console
               ("BURNING RANGERS", 2, K_LOCKSTEP, 2, 6))  # co-op and Versus, one player per console
-# input delay a game always plays at from its first frame, whatever the room's mode (games.json fixed_delay)
 ROOM_ACTIVE = ("WINTER HEAT",)     # the one player its game says competes plays its own pad at once (LsRelay.loc)
+# input delay a game always plays at from its first frame, whatever the room's mode (games.json fixed_delay)
 GAME_FIXED_DELAY = {"WINTER HEAT": 7}       # --game-delay: these games keep this delay whatever the room's mode
 ROOM_FIXED_DELAY = {}
 # the lockstep discs by match id (games.json; test_manifest keeps them equal)
@@ -1005,6 +1004,7 @@ class Links:
     """Peer links on one UDP socket; driven by the Server's loop (tick + on_readable)."""
 
     silence_log = True                  # --silence-log: a Saturn silent mid-game is logged (Lockstep._silence_watch)
+    active_player = True                # --active-player: this helper's as the lockstep host (Lockstep._local_want)
     debug_remote = False                # --debug-remote: ctl may hold our Saturn's pad in a lockstep game
 
     def __init__(self, port=DEFAULT_UDP_PORT, host="0.0.0.0", room=DEFAULT_ROOM, matchmaker=None,
@@ -3372,9 +3372,9 @@ def ls_local(to, n, seat):
     return bytes([LS_LOCAL]) + body + bytes([ls_chk(body)])
 
 
-def ls_local_window(rate, secs=LS_LOCAL_S):
-    """LS_LOCAL_S (a menu: LS_LOCAL_MENU_S) in runs at a step rate."""
-    return min(max(int(math.ceil(secs * rate)), LS_LOCAL_RUNS[0]), LS_LOCAL_RUNS[1])
+def ls_local_window(rate):
+    """LS_LOCAL_S in runs at a step rate."""
+    return min(max(int(math.ceil(LS_LOCAL_S * rate)), LS_LOCAL_RUNS[0]), LS_LOCAL_RUNS[1])
 
 
 def ls_up_local(run, pads, info=0, lead=LS_LEAD_NONE, width=2):
@@ -3676,13 +3676,13 @@ class LsRelay:
         self.loc_cool_n = 0             # frames after a stretch a waiting player's START ended before another begins
         self.loc_cool = 0               # ... the frame that allows
         self.loc_last = None            # (source, y, x) of the last stretch: its pads from runs x to y - 1 were played in it
+        self.loc_pad = 0                # the last pad of it: held until the pads sampled after it come round
+        self.starts = {}                # source -> (first, last) pad frame of its newest press of START
         self.loc_from = 0               # no stretch begins before this frame (two or more competed: LS_RACE_RUNS)
         self.lpads = {}                 # run -> the stretch source's pad as its console played it
-        self.latch = {}                 # port -> (pad frame, bits, in a menu) of a press kept in the stretch
+        self.latch = {}                 # port -> the pad frame of a START kept in the stretch
         self.loc_events = []            # (what, source, port, x, frame, why) for the log
         self.loc_ended = {}             # source -> the last run its game ended its own turn at, inside a stretch
-        self.loc_any = False            # a menu: any button of another pad ends the stretch, and the next is that pad's
-        self.loc_owner = None           # the port of the pad last pressed in a menu
 
     def remap(self, ports):
         """Ports play these sources from the next frame bundled on (absent ports stay unplugged). Returns that frame,
@@ -3739,7 +3739,9 @@ class LsRelay:
         if l is None and self.loc_want is not None and self.replay is None and self.lined_up and \
                 self.pnext >= self.delay and self.next >= max(self.loc_cool, self.loc_from) and not self.repeat:
             src, port = self.loc_want
-            if src not in self.dead and port < self.seats and port not in self.absent and self.ports[port] == src:
+            # another player's START that is in for a frame still to come is played first
+            if src not in self.dead and port < self.seats and port not in self.absent and self.ports[port] == src and \
+                    not any(s != src and s in self.starts and self.starts[s][0] >= self.pnext for s in self._played()):
                 self.loc = l = dict(src=src, port=port, x=self.next, lim=self.next + self.loc_w, y=None,
                                     p0=self.pnext)
                 self.loc_events.append(("begin", src, port, self.next, self.next, None))
@@ -3753,20 +3755,19 @@ class LsRelay:
             return
         l = self.loc
         start = LS_START_BIT << 8 * (self.width - 1)
-        if l is not None and l["y"] is None and src != l["src"] and src in self.ports and frame >= l["p0"] and \
-                self.width != LS_TRANSPORT and pad not in (LS_SYNC[self.width], LS_ABSENT[self.width]) and \
-                (pad & start or self.loc_any and pad):
-            # a waiting player's START (a pause, a join) is not lost: the stretch ends and the frame after it plays it;
-            # in a menu any button is kept so, and the next stretch is that pad's console's. Its console trails the
-            # stretch's, so the pad may be for a frame already passed: any from p0 on was played by nobody
-            port = self.ports.index(src)
-            self.latch.setdefault(port, (frame, ls_pad(pad, self.width) if self.loc_any else start, self.loc_any))
+        fresh = False                   # a START pressed at this pad frame or after the stretch began, not held into it
+        if self.width != LS_TRANSPORT and pad & start and pad not in (LS_SYNC[self.width], LS_ABSENT[self.width]):
+            a, b = self.starts.get(src, (frame, frame))
+            a, b = (a, max(b, frame)) if a <= frame <= b + 1 else (frame, frame)
+            self.starts[src] = a, b
+            fresh = l is not None and a >= l["p0"]
+        if fresh and l["y"] is None and src != l["src"] and src in self.ports:
+            # a waiting player's START (a pause, a join) is not lost: the stretch ends and the frame after it plays it.
+            # Its console trails the stretch's, so the pad may be for a frame already passed: any from p0 on was
+            # played by nobody
+            self.latch.setdefault(self.ports.index(src), frame)
             l["y"] = l["lim"]
-            if self.loc_any:
-                l["why"], self.loc_cool = "another pad in the menu", l["y"] + 1
-                self.loc_owner, self.loc_want = port, (src, port)
-            else:
-                l["why"], self.loc_cool = "a waiting player's START", l["y"] + self.loc_cool_n
+            l["why"], self.loc_cool = "a waiting player's START", l["y"] + self.loc_cool_n
         if frame < self.pnext:
             self.late += 1
             return
@@ -3849,7 +3850,7 @@ class LsRelay:
             if l is not None:
                 if self.next not in self.lpads:
                     break
-                pad = self.lpads.pop(self.next)
+                pad = self.loc_pad = self.lpads.pop(self.next)
                 for d in (self.pads, self.first_t, self.arrived):
                     d.pop(self.pnext, None)     # this pad frame is played by nobody
                 self.pnext += 1
@@ -3885,15 +3886,14 @@ class LsRelay:
             for p, s in enumerate(self.ports):
                 if p in self.absent:
                     pads.append(LS_ABSENT[self.width])
-                elif f < self.delay or s is None or s in self.dead or row[s] is None or was and s == self.loc_last[0]:
+                elif f < self.delay or s is None or s in self.dead or row[s] is None:
                     pads.append(0)
-                elif p in self.latch and (self.latch[p][0] < f or self.latch[p][2]) and row[s] != sync:
-                    # a menu's press even when its own pad frame is ahead: the next stretch drops that frame
-                    pads.append(row[s] | self.latch[p][1])
+                elif was and s == self.loc_last[0]:
+                    pads.append(self.loc_pad)   # not idle: a button it holds would be pressed twice
+                elif p in self.latch and self.latch[p] < f and row[s] != sync:
+                    pads.append(row[s] | LS_START_BIT << 8 * (self.width - 1))
                 else:
                     pads.append(row[s])
-                if self.loc_any and pads[-1] not in (0, sync, LS_ABSENT[self.width]):
-                    self.loc_owner = p
             self.latch.clear()
             if was:
                 arr = None                  # no loop is timed on a pad from before the stretch ended
@@ -4099,9 +4099,10 @@ class LsFeed:
         self.held_from = None           # the first run LEAD covers
         self.fps_mark = (clock(), 0)
         self.fps = 0.0
-        self.rate = 60.0                # the game's step rate (ls_step_rate of fps, once two seconds agree)
+        self.measured = 60.0            # the game's step rate (ls_step_rate of fps, once two seconds agree)
         self.rate_seen, self.rate_slow = None, False    # the last second's; a wait or a pause in this one
-        self.rate_said = False          # its hook says the step rate with LS_TURN: the runs/s measured does not move it
+        self.said = None                # the most its game can step at now, as its hook says with LS_TURN
+        self.use_said = False           # ... which the host's feed counts by while the active player is on
         self.run_t = None               # when its last new run came
         self.ask = None                 # the last wait's ask as a time (s): the host counts it in runs at its rate
         self.nak_bad = 0                # its rx error count at the last go-back
@@ -4113,6 +4114,15 @@ class LsFeed:
         self.hook_left = False          # its hook's LEAD has said its player leaves: its own pad is idle to it since
         self.loc = None                 # (row place, first run, limit): the runs it may play alone, as the host says
         self.loc_sent, self.loc_t = None, 0.0   # the limit it was last sent, and when
+
+    @property
+    def rate(self):
+        """The step rate: as measured, and no more than the hook says (a game may run under its nominal rate)."""
+        return min(self.measured, self.said) if self.use_said and self.said else self.measured
+
+    @rate.setter
+    def rate(self, v):
+        self.measured = v
 
     def _unwrap(self, fr8):
         base = self.run + 1
@@ -4233,7 +4243,7 @@ class LsFeed:
                     self._probe_age(r, v)
                 elif self.turns and kind == 2:
                     self.turn = (r, v)
-                    self.rate, self.rate_said = 30.0 if v & LS_TURN_HALF else 60.0, True
+                    self.said = 30.0 if v & LS_TURN_HALF else 60.0
                 else:
                     k = LS_AUX[2 if self.turns and r % 8 == 7 else kind]
                     if k in self.aux_raw:
@@ -4244,19 +4254,17 @@ class LsFeed:
     def _rate_in(self):
         """A second's runs/s is in. The step rate follows it once two seconds in a row agree, and never down on a
         second our Saturn waited or paused in (a wait and a load read slow)."""
-        if self.rate_said:
-            return
         c = ls_step_rate(self.fps)
-        if self.rate_slow and c > self.rate:
+        if self.rate_slow and c > self.measured:
             c = ls_rate_up(self.fps)        # a faster second that held a wait read low: the next of 60, 30, 20 up
-        ok, self.rate_slow = c > self.rate or not self.rate_slow, False
+        ok, self.rate_slow = c > self.measured or not self.rate_slow, False
         seen = self.rate_seen
         # two seconds agree when near each other, or when both read faster than the rate held (the first of a faster
         # screen's seconds is part the slower one's)
         agree = seen is not None and (ls_rate_near(c, seen) or
-                                      min(c, seen) > self.rate and not ls_rate_near(seen, self.rate))
-        if ok and agree and not ls_rate_near(c, self.rate):
-            self.rate = c
+                                      min(c, seen) > self.measured and not ls_rate_near(seen, self.measured))
+        if ok and agree and not ls_rate_near(c, self.measured):
+            self.measured = c
         self.rate_seen = c if ok else None
 
     def _lead_sample(self, r, lead, now):
@@ -5466,6 +5474,7 @@ class Lockstep:
         if self.host and self.L.my_save is not None and self.L.my_save_game == game:
             self.shared = self.L.my_save
         self.feed = LsFeed(src, seats, delay, self.L.clock, width)
+        self.feed.use_said = self.host and self.L.active_player
         if self.L.lag_probe:
             self.probe = LagProbe(self.L.lag_probe, width)
         self.relay = LsRelay(seats, delay, self.L.clock, width, len(self.srcs)) if self.host else None
@@ -5494,6 +5503,10 @@ class Lockstep:
         log.info("lockstep %08X: %s of %d, delay %d, game %08X, %d-byte pads; %s; START waits for our Saturn's "
                  "POLL", sid, "seat %d" % (src + 1) if src < seats else "watching", seats, delay, game, width,
                  "we are the host" if self.host else "host %s" % host_hid.hex()[:8])
+        if self.host and (_room_game(self.L.title_for(game), game) or (None,))[0] in ROOM_ACTIVE:
+            log.info("lockstep %08X: active player %s: %s", sid, "on" if self.L.active_player else "off",
+                     "the one player competing plays its own pad at once" if self.L.active_player else
+                     "every pad waits for the delay")
 
     def _replay_seed(self, sid):
         """A bench session plays again with the recording's game seed, not one from its own session id: a game that
@@ -5917,8 +5930,7 @@ class Lockstep:
         """Host: (source, port) of the one player the consoles' games say competes now, in a ROOM_ACTIVE game, or None.
         The report at the latest run counts: a console playing alone is ahead of the rest."""
         r = self.relay
-        r.loc_any = False
-        if not self.turns or self.stop is not None or (_room_game(self.L.title_for(self.game), self.game) or
+        if not self.L.active_player or not self.turns or self.stop is not None or (_room_game(self.L.title_for(self.game), self.game) or
                                                        (None,))[0] not in ROOM_ACTIVE:
             return None
         trun, mask = max(self.turns.values())
@@ -5930,16 +5942,10 @@ class Lockstep:
             self.raced = max(self.raced, trun + 3)
             r.loc_from = max(r.loc_from, self.raced + LS_RACE_RUNS)
             return None
-        r.loc_any = mask == LS_TURN_MENU
-        if r.loc_any:
-            live = [p for p, s in enumerate(r.ports) if s is not None and s in self.turns and s not in r.dead and
-                    p not in r.absent]
-            port = r.loc_owner if r.loc_owner in live else live[0] if live else None
-        else:
-            port = mask.bit_length() - 1
-            if port < 0 or mask & (mask - 1) or port >= r.seats:
-                return None
-        s = None if port is None else r.ports[port]
+        port = mask.bit_length() - 1
+        if port < 0 or mask != racing or port >= r.seats:
+            return None
+        s = r.ports[port]
         # a console whose own game has ended its turn since that report plays nothing alone on the report's word
         return (s, port) if s is not None and s in self.turns and r.loc_ended.get(s, -1) < trun else None
 
@@ -6035,9 +6041,10 @@ class Lockstep:
 
     def _emit(self):
         r = self.relay
+        self.feed.use_said = self.L.active_player
         r.loc_cool_n = int(LS_LOCAL_COOL_S * self._step_rate())
         r.loc_want = self._local_want() if self.turns else None
-        r.loc_w = ls_local_window(self._step_rate(), LS_LOCAL_MENU_S if r.loc_any else LS_LOCAL_S)
+        r.loc_w = ls_local_window(self._step_rate())
         if r.loc is not None:
             self.loc_void = max(self.loc_void, r.loc["lim"] + int(LS_LOCAL_SETTLE_S * self._step_rate()))
         shift = r.shift
@@ -6126,17 +6133,18 @@ class Lockstep:
         if p is None or not p.sess or self.save_wait:
             return
         done = self.host_next if self.host_pnext is None else self.host_pnext
-        # a console that trails another's local stretch has its pad frames passed by: a button in one that never went
+        # a console that trails another's local stretch has its pad frames passed by: a START in one that never went
         # up in time still goes up (twice: no bundle acknowledges it), for LsRelay.put to keep
-        idle = (0, LS_SYNC.get(self.width)) if self.width != LS_TRANSPORT else None
-        keep = next((fr for fr, pad in self.inputs.items() if fr < done and idle and pad not in idle and
+        start = 0 if self.width == LS_TRANSPORT else LS_START_BIT << 8 * (self.width - 1)
+        sync = LS_SYNC.get(self.width)
+        keep = next((fr for fr, pad in self.inputs.items() if fr < done and pad & start and pad != sync and
                      self.late_sent.get(fr, 0) < 2), done)
         for fr in [fr for fr in self.inputs if fr < keep]:
             del self.inputs[fr]
             self.late_sent.pop(fr, None)
         frames = list(self.inputs.items())[:64]
         for fr, pad in frames:
-            if idle and pad not in idle:
+            if pad & start and pad != sync:
                 self.late_sent[fr] = self.late_sent.get(fr, 0) + 1 if fr < done else 2
         first = frames[0][0] if frames else self.host_next
         f = self.feed
@@ -6641,6 +6649,8 @@ class Lockstep:
         # second second
         fps = getattr(self.feed, "fps", 0.0)
         up = max(rate, ls_rate_up(fps)) if fps > rate * (1 + LS_RATE_SNAP) else rate
+        if getattr(self.feed, "use_said", False) and self.feed.said:
+            up = min(up, self.feed.said)    # the seconds before the hook's word were a faster screen's
         want = min(max([self._need(links[s], True, up) for s in asking] +
                        [self._need(links[s], False, up) for s in quick if asking is fresh] or [0]), cap)
         asks = lambda: ", ".join("%s %d" % (self._src_name(s), self._need(links[s])) for s in consoles)
@@ -12520,7 +12530,7 @@ class DebugRemote:
     def command(self, words, sock=None):
         """The answer's text, or None: queued, answered when delivered (or not within CTL_WAIT_S)."""
         if not words:
-            return "error: no command (status, pad BUTTONS [FIELDS], load DISC, menu, note TEXT)"
+            return "error: no command (status, active on|off, pad BUTTONS [FIELDS], load DISC, menu, note TEXT)"
         cmd, args, mode, h = words[0].lower(), words[1:], self._mode(), self.h
         if cmd == "status":
             return self.status()
@@ -12530,8 +12540,13 @@ class DebugRemote:
                 return "error: no --sync edge game on this helper"
             return "ok edge %08X\n%s" % (ls.sid, ls.edge_text(self.clock() if hasattr(self, "clock") else
                                                                 time.monotonic()).replace("; ", "\n"))
+        if cmd == "active":
+            if args not in (["on"], ["off"]) or h.links is None:
+                return "error: active on|off, on a helper with links"
+            h.links.active_player = args == ["on"]
+            return "ok active player %s: for the games this helper hosts, a running one too" % args[0]
         if cmd not in ("pad", "load", "menu"):
-            return "error: unknown command %r (status, pad BUTTONS [FIELDS], load DISC, menu, note TEXT)" % cmd
+            return "error: unknown command %r (status, active on|off, pad BUTTONS [FIELDS], load DISC, menu, note TEXT)" % cmd
         if mode is None:
             return "error: no call: the Saturn is not on this helper's line"
         if mode == "relay" or mode == "lockstep" and cmd == "load":
@@ -13398,6 +13413,9 @@ def build_parser():
     ap.add_argument("--silence-log", choices=("on", "off"), default=os.environ.get("SBHELPER_SILENCE_LOG", "on"),
                     help="log what our Saturn last sent when it goes silent for %.0f s in a game (default on; it only "
                          "logs)" % LS_SILENT_LOG_S)
+    ap.add_argument("--active-player", choices=("on", "off"), default=os.environ.get("SBHELPER_ACTIVE_PLAYER", "on"),
+                    help="as a room's lockstep host: the one player competing plays its own pad at once (%s; default "
+                         "on). off: every pad waits for the room's delay" % ", ".join(ROOM_ACTIVE))
     ap.add_argument("--agent-notes", action="store_true", default=os.environ.get("SBHELPER_AGENT_NOTES") == "1",
                     help="developers: text between the agents driving two helpers (`sbhelper.py ctl note TEXT`, or a "
                          "line appended to %s beside the state file; what a linked helper sends is appended to %s). "
@@ -13475,6 +13493,7 @@ def main(argv=None):
                       state_file=state, lobby=a.lobby == "on")
         links.lan_ports = parse_ports(a.lan_ports)
         links.silence_log = a.silence_log == "on"
+        links.active_player = a.active_player == "on"
         if a.lag_probe:
             try:
                 LagProbe(a.lag_probe, 2)

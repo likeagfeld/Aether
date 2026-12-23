@@ -14,7 +14,9 @@
 #define LS_HOST
 #define LS_SEATS 4
 #define LS_PADW 2
+#ifndef NO_ACTIVE                   /* the same console with a hook that has no active player */
 #define LS_ACTIVE
+#endif
 #define LS_NO_STUCK
 static unsigned char fifo[8192], tx[4096];
 static int fifo_head, fifo_tail, ntx, dcd = 1;
@@ -108,7 +110,9 @@ int main(void)
         if (sscanf(line, "seats %u", &a) == 1) {
             ls_take_seed((unsigned long)LS_MAGIC << 16 | a << 8 | LS_PADW);
             ls_arm();
+#ifdef LS_ACTIVE
             S.lrace = 0UL - LS_RACE_RUNS;   /* the tests play alone from run 1: a console's first 32 runs never are */
+#endif
         } else if (sscanf(line, "rx %8191s", arg) == 1) {
             hex_in(arg);
             ls_rx();
