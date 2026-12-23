@@ -20,6 +20,7 @@ LTC = os.path.join(SB, "linktest", "lt.c")
 LAB = {n: os.path.join(SB, "linktest", n + ".c") for n in ("lab", "labsd", "labprobe", "labseat", "labwire")}
 SATRET = os.path.join(SB, "satret.c")
 IGRKEEP = os.path.join(SB, "igrkeep.c")
+MENU_SBC = os.path.join(REPO, "sbc.c")                          # the menu's client
 MKROOMS = os.path.join(REPO, "tools", "mkrooms.py")
 
 MUTATIONS = [
@@ -1553,8 +1554,17 @@ MUTATIONS = [
     (PY, "room versions: a console on its way back has no longer", "w[1] = (now if w[1] is None else w[1]) if self._here(hid) else None", "w[1] = now if w[1] is None else w[1]"),
     (PY, "room versions: one away for ever is waited for", "w[2] or now - w[0] >= PICK_MAX_S or", "w[2] or"),
     (PY, "room versions: an old host is joined", "        if self.L.versions.host_too_old(r):\n            self._tell(*self.L.versions.own_line(r, G_OLD_HOST))\n            return E_DISC, 0\n", ""),
-    (PY, "room versions: an old host's start is loaded", "        if me in self._included(st) and self.L.versions.host_too_old(r):", "        if False:"),
-    (PY, "room versions: an old host's room is stayed in", "            elif now - self.old_host[2] >= PICK_WAIT_S:", "            elif False:"),
+    (PY, "room versions: an old host's start is loaded", "        if me in self._included(st) and self.L.hid != r.host:", "        if False:"),
+    (PY, "room versions: an old host's room is stayed in", "        if V.host_too_old(r):\n            return self._leave_old_host(r)\n", ""),
+    (PY, "room versions: a host is old before its pick can have come", "            return None\n        return True\n", "            return True\n        return True\n"),
+    (PY, "room versions: a start is loaded before its host is known", "            if old is None:\n                return                  # nothing", "            if False:\n                return                  # nothing"),
+    (PY, "room versions: a host's lost pick is not sent again", "        self.L.versions.send(self.L.clock(), to, again=True)", "        self.L.versions.send(self.L.clock(), to)"),
+    (PY, "room versions: a silent card is refused with one out", "        if why == G_NO_CARD and not self.choice(r.game):", "        if False:"),
+    (PY, "room versions: a silent card sits with two out", "        if why == G_NO_CARD and not self.choice(r.game):", "        if why == G_NO_CARD:"),
+    (PY, "room versions: a declined invite is a menu that cannot say", "(b or op not in (RO_ANSWER, RO_SWITCH))", "True"),
+    (PY, "room versions: a report of no game says nothing of the menu", "        self.menu_reports = True\n        got", "        self.menu_reports = game != 0\n        got"),
+    (MENU_SBC, "room versions: menu client: the report is not sent", "    int got = request(SB_T_ROOM_DO, q, sizeof(q), SB_T_OK", "    int got = request(SB_T_ROOM_DO, q, 6, SB_T_OK"),
+    (MENU_SBC, "room versions: menu client: a report is stepped", "#define PEND_MAX 40", "#define PEND_MAX 80"),
     (PY, "room versions: joining with one takes a seat", "                                       self.L.versions.gate(r, h) == 0)\n", "                                       True)\n"),
     (PY, "room versions: nobody is unseated", "        gated = {h for h, why in gates.items() if why > 0}", "        gated = set()"),
     (PY, "room versions: a benched player stays a watcher", "        for h in back & r.benched:", "        for h in ():"),
@@ -1600,6 +1610,7 @@ MUTATIONS = [
 LAB_ENV = {LW: "LABWIRE_UNDER_TEST", NLC: "NLC_UNDER_TEST", LTC: "LTC_UNDER_TEST"}
 LAB_ENV.update({v: "LABC_UNDER_TEST" for v in LAB.values()})
 LAB_ENV[SATRET] = "SATRET_UNDER_TEST"
+LAB_ENV[MENU_SBC] = "MENU_SBC_UNDER_TEST"
 LAB_ENV[IGRKEEP] = "IGRKEEP_UNDER_TEST"
 
 

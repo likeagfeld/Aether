@@ -569,6 +569,7 @@ DISC_REPORT_OPS = (RO_JOIN, RO_GAME, RO_ANSWER, RO_SWITCH, RO_DISC)
 # report, not reported yet, the disc was not its stamp when it loaded. PK_NONE: a helper that says nothing (never sent)
 PK_OK, PK_NO_STAMP, PK_NO_CARD, PK_NO_GAME, PK_CANT, PK_WAIT, PK_BAD, PK_NONE = 0, 1, 2, 3, 4, 5, 6, 7
 PICK_WAIT_S = 10.0          # a player on its menu has this long to say which disc it has once the room's game changed
+OLD_HOST_ROOMS, OLD_HOST_S = 3, 2 * ROOM_S     # a host whose D_ROOMs come this often and long with no D_PICK is too old
 PICK_MAX_S = START_LOAD_S   # ... and one who is not there yet this long
 # why a member may not take a seat (RoomVersions.gate): not known yet; its disc is retired or older than the host's; the
 # host's is; they differ; it was not its stamp; no valid stamp; no answer from the card; not on it; its menu cannot say;
@@ -949,6 +950,7 @@ class Peer:
         self.disc = None                # its D_DISC: (game, its Saturn's ids, its disc file's); None: none yet
         self.disc_sent = None           # (our disc, when) last sent to it
         self.picks = {}                 # its D_PICKs: match id -> (PK_ status, its disc's pair or None)
+        self.unpicked = None            # its D_ROOMs with a listed game and no D_PICK for it: [game, how many, since when]
         self.pick_sent = None           # ((game, our pick), when) last sent to it
 
     def label(self):
@@ -7411,6 +7413,8 @@ class RoomVersions:
         why = {PK_BAD: G_BAD, PK_NO_STAMP: G_NO_STAMP, PK_NO_CARD: G_NO_CARD, PK_NO_GAME: G_NO_GAME}.get(status)
         if why == G_BAD:
             return why
+        if why == G_NO_CARD and not self.choice(r.game):
+            return 0                    # one room program is out: it can only be that one
         if why:
             return 0 if self._allow(r, hid) else why
         if not self.choice(r.game):
@@ -7440,9 +7444,26 @@ class RoomVersions:
         return G_BEHIND if order.index(a) < order.index(b) else G_HOST_BEHIND
 
     def host_too_old(self, r):
-        """The room's host has a helper that checks nobody, and there is something to check."""
+        """The room's host has a helper that checks nobody, and there is something to check. None: not known yet (one that
+        checks says its pick before each D_ROOM; that packet may be lost, or late)."""
         p = self.L.peers.get(r.host)
-        return self.choice(r.game) and p is not None and r.game not in p.picks and not self._allow(r, r.host)
+        if not self.choice(r.game) or p is None or r.game in p.picks:
+            return False
+        if self.allow_unknown:
+            return not self._allow(r, r.host)
+        w = p.unpicked
+        if w is None or w[0] != r.game or w[1] < OLD_HOST_ROOMS or self.L.clock() - w[2] < OLD_HOST_S:
+            return None
+        return True
+
+    def heard_room(self, p, r):
+        """A D_ROOM from its host, p."""
+        if not self.choice(r.game) or r.game in p.picks:
+            p.unpicked = None
+        elif p.unpicked is None or p.unpicked[0] != r.game:
+            p.unpicked = [r.game, 1, self.L.clock()]
+        else:
+            p.unpicked[1] += 1
 
     # -- a start: what the discs themselves send --
 
@@ -7734,7 +7755,6 @@ class Rooms:
         self.note = (0, 0.0)            # (code, until): the last refusal a host sent us
         self.news = (0, "", 0.0, "")    # (seq, text, until, short): what just happened in our room, for our player
         self.gate_told = None           # (room, game, why) our player was last told keeps it from a seat
-        self.old_host = None            # (room, game, since): our room's host has not said what it has
         self.need = None                # (text, seq): the "needs 2 players" line as it last appeared
         self.news_held = False          # our Saturn is going back to its menu: news waits for the menu's ROOM?
         self.mate = None                # the other seat of a relay game this room started
@@ -8668,6 +8688,8 @@ class Rooms:
             return
         old = self.rooms.get(r.rid)
         me = self.L.hid
+        if r.host == p.hid:
+            self.L.versions.heard_room(p, r)
         if r.host != p.hid and (old is None or old.host != p.hid):
             return                      # only the host sends its room (or hands it on)
         if old is not None and p.hid != old.host and (r.ver <= old.ver or not self._follows(old, p.hid, now)):
@@ -8785,10 +8807,14 @@ class Rooms:
         st = r.start
         if not st or r.phase not in (PH_LOADING, PH_WAITING) or self.done.get(r.rid) == st["stamp"]:
             return
-        self.done[r.rid] = st["stamp"]
         me = self.L.hid
-        if me in self._included(st) and self.L.versions.host_too_old(r):
-            return self._leave_old_host(r)
+        if me in self._included(st) and self.L.hid != r.host:
+            old = self.L.versions.host_too_old(r)
+            if old:
+                return self._leave_old_host(r)
+            if old is None:
+                return                  # nothing loads yet: its next D_ROOM is looked at again
+        self.done[r.rid] = st["stamp"]
         if me not in st["plays"] and me not in st["watchers"]:
             self.L.end_wait(me)
             if me in r.members and self._why_me():
@@ -8917,7 +8943,7 @@ class Rooms:
         r = self.room()
         self.L.versions.tick(r)
         self.L.versions.send(now)
-        self._tell_gate(r, now)
+        self._tell_gate(r)
         r = self.room()
         why = self.L.no_games(me) if r is not None else 0
         none = (r.rid, r.game, why) if why else None
@@ -8940,17 +8966,13 @@ class Rooms:
         return {s[0]: G_WAIT for s in r.seats[:self.used(r)] if s and self._can_play(s[0]) and
                 self.L.versions.gate(r, s[0]) == G_WAIT}
 
-    def _tell_gate(self, r, now):
+    def _tell_gate(self, r):
         """Our player hears what keeps it from a seat; a room whose host's helper checks nobody is left."""
+        V = self.L.versions
         if r is None or r.playing:
             return
-        V = self.L.versions
         if V.host_too_old(r):
-            if self.old_host is None or self.old_host[:2] != (r.rid, r.game):
-                self.old_host = (r.rid, r.game, now)
-            elif now - self.old_host[2] >= PICK_WAIT_S:
-                self._leave_old_host(r)
-            return
+            return self._leave_old_host(r)
         why = V.gate(r, self.L.hid)
         key = (r.rid, r.game, why) if why > 0 else None
         if key and key != self.gate_told:

@@ -6,6 +6,7 @@ Simulated internet (test_rooms).  /usr/bin/python3 -m unittest -v test_room_vers
 import importlib.util
 import os
 import random
+import shutil
 import struct
 import subprocess
 import tempfile
@@ -365,6 +366,34 @@ class Seat(Versions):
         self.advance(1.0)
         self.seated(a, "ADA", "BEN")
 
+    def test_a_card_that_does_not_answer_keeps_nobody_out_while_one_room_program_is_out(self):
+        for host, guest in ((V1, report(2)), (report(2), V1), (report(2), report(2))):
+            self.fresh()
+            a, b, c = self.pair(host, guest, ONE)
+            self.seated(a, "ADA", "CAT", "BEN")
+            self.assertEqual([self.bits(a, l) for l in (a, b)], [0, 0])
+            self.assertEqual(self.do(a, sb.RO_START)[1], 3)
+
+    def test_a_card_that_does_not_answer_keeps_its_player_out_once_two_are_out(self):
+        a, b, c = self.pair(V2, report(2))
+        self.seated(a, "ADA", "CAT")
+        self.assertEqual((self.news(b)[0], self.news(a)[0]), ("Your card did not answer", "BEN's card did not answer"))
+        self.do(b, sb.RO_DISC, disc=V2)                                 # it answered the next time
+        self.advance(1.0)
+        self.seated(a, "ADA", "CAT", "BEN")
+
+    def test_a_host_whose_card_does_not_answer_once_two_are_out(self):
+        a, b, c = self.pair(report(2), V2)
+        self.seated(a)
+        self.assertEqual(self.news(b)[0], "No answer from ADA")
+
+    def test_a_disc_that_is_not_there_does_not_sit_whatever_the_list_holds(self):
+        for rows in (ONE, TWO):
+            self.fresh()
+            a, b, c = self.pair(V1, report(3), rows)
+            self.seated(a, "ADA", "CAT")
+            self.assertEqual(self.news(b)[0], "You don't have SATURN BOMBERMAN")
+
     def test_a_stamp_that_is_not_valid_does_not_sit_whatever_the_list_holds(self):
         for rows in (ONE, TWO):
             self.fresh()
@@ -372,9 +401,6 @@ class Seat(Versions):
             self.seated(a, "ADA", "CAT")
             self.assertEqual(self.news(b)[0], "You need to update SATURN BOMBERMAN")
             self.assertEqual(self.bits(a, b), sb.W_CANT_START)
-            self.do(b, sb.RO_DISC, disc=report(2))
-            self.advance(1.0)
-            self.assertEqual((self.news(b)[0], self.news(a)[0]), ("Your card did not answer", "BEN's card did not answer"))
             self.do(b, sb.RO_DISC, disc=V1)
             self.advance(1.0)
             self.seated(a, "ADA", "CAT", "BEN")
@@ -493,6 +519,207 @@ class Seat(Versions):
         self.assertEqual(self.bits(a, b), 0)
         self.do(a, sb.RO_SEAT, 1, a.peers[b.hid].idx)
         self.assertIn("BEN", self.seats(a)[:2])
+
+
+class NewHost(Versions):
+    """A host whose helper checks is never taken for an old one because its pick is late or lost."""
+
+    LIST = TWO
+
+    def lossy(self, l, lose):
+        """l's D_PICKs that lose() says go missing on the way."""
+        l._send = lambda t, body, p, send=l._send: None if t == sb.D_PICK and lose() else send(t, body, p)
+
+    def test_a_room_joined_the_moment_it_is_listed(self):
+        for lost in (0, 1, 2):
+            self.fresh()
+            a, b = self.people("ADA", "BEN")
+            left = [lost * len(a.peers)]
+
+            def lose():
+                left[0] -= 1
+                return left[0] >= 0
+            self.lossy(a, lose)
+            self.do(a, sb.RO_CREATE)
+            self.do(a, sb.RO_GAME, b=BM, disc=V2)
+            self.until(lambda: self.room_of(b, a) is not None and self.room_of(b, a).game == BM, 5, "listed")
+            self.assertEqual(BM in b.peers[a.hid].picks, lost == 0)
+            self.join(b, a, V2)
+            self.advance(8.0)
+            self.assertEqual(b.rooms.mine, a.rooms.mine, "%d lost" % lost)
+            self.seated(a, "ADA", "BEN")
+            self.assertNotIn("out of date", self.news(b)[0])
+
+    def test_a_hosts_lost_pick_comes_again_with_its_next_room(self):
+        a, b = self.people("ADA", "BEN")
+        self.host(a, V2)
+        b.peers[a.hid].picks.clear()
+        self.advance(sb.ROOM_S + 0.5)
+        self.assertEqual(b.peers[a.hid].picks, {BM: (sb.PK_OK, V2)})
+
+    def test_a_start_whose_pick_is_late_is_loaded_once_it_comes(self):
+        a, b = self.people("ADA", "BEN")
+        self.host(a, V2)
+        self.join(b, a, V2)
+        dead = [True]
+        self.lossy(a, lambda: dead[0])
+        b.peers[a.hid].picks.clear()
+        self.do(a, sb.RO_START)
+        self.advance(0.5)
+        self.assertEqual((b.want, b.rooms.mine), (0, a.rooms.mine))     # not loaded, and not left
+        dead[0] = False
+        self.advance(sb.ROOM_S + 0.5)
+        self.assertEqual((a.want, b.want), (BM, BM))
+
+
+class Promised(Versions):
+    """What the menu's side was told a report does."""
+
+    NOTHING = report(3, 0, bytes(64))
+
+    def test_a_join_to_a_room_with_no_game_says_only_that_this_menu_reports(self):
+        a, b = self.people("ADA", "BEN")
+        self.do(a, sb.RO_CREATE)
+        self.advance(2.5)
+        self.join(b, a, self.NOTHING)
+        self.assertEqual((b.versions.menu_reports, b.versions.reports, a.peers[b.hid].picks), (True, {}, {}))
+        self.do(a, sb.RO_GAME, b=BM, disc=V1)
+        self.assertEqual(b.versions.my_pick(BM), (sb.PK_WAIT, None))    # asked for, not "cannot say"
+
+    def test_a_declined_invite_without_a_report_is_not_a_menu_that_cannot_say(self):
+        a, b = self.people("ADA", "BEN")
+        self.host(a)
+        for before in (None, True):
+            b.versions.menu_reports = before
+            a.rooms.invite(b.hid)
+            self.advance(1.0)
+            self.do(b, sb.RO_ANSWER, b.rooms.handle(a.rooms.mine), 0)
+            self.advance(1.0)
+            self.assertIs(b.versions.menu_reports, before)
+        a.rooms.invite(b.hid)
+        self.advance(1.0)
+        self.do(b, sb.RO_ANSWER, b.rooms.handle(a.rooms.mine), 1)       # accepted without one: an old menu
+        self.assertIs(b.versions.menu_reports, False)
+
+    def test_a_stamp_of_another_game_is_no_valid_stamp(self):
+        a, b = self.people("ADA", "BEN")
+        self.host(a)
+        self.join(b, a, report(0, BM, stamp(DH)))
+        self.assertEqual(a.versions.pick_of(b.hid, BM), (sb.PK_NO_STAMP, None))
+        self.seated(a, "ADA")
+
+    def test_a_watchers_report_is_taken(self):
+        a, b = self.people("ADA", "BEN")
+        self.host(a)
+        self.join(b, a, None, watch=1)
+        self.do(b, sb.RO_DISC, disc=V2)
+        self.advance(1.0)
+        self.assertEqual((self.watching(a), a.versions.pick_of(b.hid, BM)), (["BEN"], (sb.PK_OK, V2)))
+
+    def test_a_card_that_answers_the_next_time_replaces_its_silence(self):
+        a, b = self.people("ADA", "BEN")
+        self.host(a)
+        self.join(b, a, report(2))
+        self.assertEqual(a.versions.pick_of(b.hid, BM), (sb.PK_NO_CARD, None))
+        self.do(b, sb.RO_DISC, disc=V1)
+        self.advance(1.0)
+        self.assertEqual(a.versions.pick_of(b.hid, BM), (sb.PK_OK, V1))
+
+    def test_the_same_report_twice_does_nothing(self):
+        a, b = self.people("ADA", "BEN")
+        self.host(a)
+        self.join(b, a)
+        self.advance(sb.DISC_RESEND_S + 1)
+        self.do(b, sb.RO_DISC, disc=V1)
+        self.advance(0.5)
+        r = a.rooms.room()
+        was, sent = (r.ver, a.rooms.news, b.rooms.news, self.seats(a)), []
+        b._send = lambda t, body, p, send=b._send: (sent.append(t), send(t, body, p))
+        self.do(b, sb.RO_DISC, disc=V1)
+        self.assertEqual(sent, [])
+        self.advance(0.5)
+        self.assertEqual((r.ver, a.rooms.news, b.rooms.news, self.seats(a)), was)
+
+
+class MenuC(Versions):
+    """The menu's own client (online/sbc.c) sends the reports, to a real Helper."""
+
+    @classmethod
+    def setUpClass(cls):
+        cc = shutil.which("cc")
+        if not cc:
+            raise unittest.SkipTest("no host cc")
+        cls.bin = tempfile.mkdtemp()
+        cls.exe = os.path.join(cls.bin, "cmenu")
+        subprocess.check_call([cc, "-std=c99", "-Wall", "-Werror", "-D_POSIX_C_SOURCE=200809L",
+                               "-I", os.path.join(test_lobby.HERE, "stub"), "-I", test_lobby.REPO, "-o", cls.exe,
+                               os.path.join(test_lobby.HERE, "cmenu_main.c"),
+                               os.environ.get("MENU_SBC_UNDER_TEST") or os.path.join(test_lobby.REPO, "sbc.c"),
+                               os.path.join(test_lobby.REPO, "sbframe.c")])
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.bin)
+
+    def client(self, l):
+        c = test_lobby.CClient(self.exe, l.h)
+        self.addCleanup(c.close)
+        l.h.call = l.h.new_call()
+        got = c("hello %X 0 AETHER" % MENU).split()
+        self.assertEqual(got[:2], ["ok", l.name])
+        self.assertTrue(int(got[2], 16) & 0x00400000)
+        l.h.client_games = dict(test_lobby_people.GAMES)
+        return c
+
+    def disc(self, c, op, a=0, b=0, rep=None):
+        return c("disc %d %d %X %s" % (op, a, b, (rep or report()).hex()))
+
+    def test_game_join_answer_and_op_22_with_a_report(self):
+        a, b = self.people("ADA", "BEN")
+        ca, cb = self.client(a), self.client(b)
+        self.advance(1.0)
+        self.assertEqual(ca("do %d 0 0" % sb.RO_CREATE).split()[1], "0")
+        self.assertEqual(self.disc(ca, sb.RO_GAME, 0, BM), "0 0")
+        self.assertEqual(ca.sent[-1], (sb.T_ROOM_DO, struct.pack(">BBI", sb.RO_GAME, 0, BM) + report()))
+        self.assertEqual(a.versions.my_pick(BM), (sb.PK_OK, V1))
+        self.advance(2.5)
+        rid = a.rooms.mine
+        self.assertEqual(self.disc(cb, sb.RO_JOIN, b.rooms.handle(rid)), "0 0")
+        self.advance(1.0)
+        self.seated(a, "ADA", "BEN")
+        self.assertEqual(self.disc(cb, sb.RO_DISC, rep=report(2)), "0 0")
+        self.assertEqual(b.versions.my_pick(BM), (sb.PK_NO_CARD, None))
+        self.assertEqual(cb("do %d 0 0" % sb.RO_LEAVE), "0 0")
+        self.advance(1.0)
+        a.rooms.invite(b.hid)
+        self.advance(1.0)
+        self.assertEqual(self.disc(cb, sb.RO_ANSWER, b.rooms.handle(rid), 1), "0 0")
+        self.advance(1.0)
+        self.assertEqual(a.versions.pick_of(b.hid, BM), (sb.PK_OK, V1))
+
+    def test_a_refusal_is_minus_1_with_its_code(self):
+        a, = self.people("ADA")
+        c = self.client(a)
+        self.assertEqual(self.disc(c, sb.RO_JOIN, 77), "-1 %d" % sb.E_NO_ROOM)
+        self.assertEqual(c("do %d 0 0" % sb.RO_DISC), "-1 %d" % sb.E_BAD_BODY)  # op 22 with nothing after it
+
+    def test_an_unanswered_one_is_sent_three_times_with_one_seq_and_is_never_stepped(self):
+        a, = self.people("ADA")
+        c = self.client(a)
+        c("step 1")
+        c.mute = True
+        n = len(c.sent)
+        self.assertEqual(self.disc(c, sb.RO_DISC), "-1 256")                    # no answer, not 258: pending
+        self.assertEqual((len(c.sent) - n, len(set(c.seqs[n:]))), (3, 1))
+        c.mute = False
+        self.assertEqual(self.disc(c, sb.RO_DISC, rep=report(1)), "0 0")
+        self.assertNotEqual(c.seqs[-1], c.seqs[-2])
+
+    def test_a_request_without_a_report_is_the_bytes_it_was(self):
+        a, = self.people("ADA")
+        c = self.client(a)
+        c("do %d 1 A0B0C0D" % sb.RO_CREATE)
+        self.assertEqual(c.sent[-1], (sb.T_ROOM_DO, bytes([sb.RO_CREATE, 1, 0x0A, 0x0B, 0x0C, 0x0D])))
 
 
 class GameChange(Versions):
@@ -918,6 +1145,7 @@ class Said(AtLoad):
         self.host(a, V1)
         a.versions.send = lambda *x, **k: None                          # it says nothing, as an old helper
         b.peers[a.hid].picks.clear()
+        self.advance(sb.OLD_HOST_S + sb.ROOM_S)
         rid = self.room_of(b, a).rid
         self.do(b, sb.RO_JOIN, b.rooms.handle(rid), 0, V1, want=sb.T_ERROR)
         b.versions.allow_unknown = True
@@ -1013,9 +1241,17 @@ class OldHelper(Versions):
 
     def test_an_old_host_is_refused_once_two_are_out(self):
         a, b = self.together("OLDIE", "NEW", TWO, hdisc=None)
+        self.advance(sb.OLD_HOST_S + sb.ROOM_S)
         got = self.do(b, sb.RO_JOIN, b.rooms.handle(self.room_of(b, a).rid), 0, V1, want=sb.T_ERROR)
         self.assertEqual((got[0], self.news(b)[0]), (sb.E_DISC, "OLDIE's helper is out of date"))
         self.advance(1.0)
+        self.assertNotIn(b.hid, a.rooms.room().members)
+
+    def test_an_old_host_joined_before_it_is_known_to_be_one_is_left_again(self):
+        a, b = self.together("OLDIE", "NEW", TWO, hdisc=None)
+        self.do(b, sb.RO_JOIN, b.rooms.handle(self.room_of(b, a).rid), 0, V1)
+        self.advance(sb.OLD_HOST_S + 2 * sb.ROOM_S)
+        self.assertEqual((b.rooms.mine, self.news(b)[0]), (None, "OLDIE's helper is out of date"))
         self.assertNotIn(b.hid, a.rooms.room().members)
 
     def change(self):
@@ -1032,8 +1268,10 @@ class OldHelper(Versions):
     def test_an_old_host_that_starts_such_a_game_is_left_and_nothing_loads(self):
         a, b = self.change()
         self.do(a, sb.RO_START)
-        self.advance(1.0)
-        self.assertEqual((b.want, b.rooms.mine, self.news(b)[0]), (0, None, "OLDIE's helper is out of date"))
+        for _ in range(32):                                             # until it is known to be old, and after
+            self.advance(0.25)
+            self.assertEqual(b.want, 0)
+        self.assertEqual((b.rooms.mine, self.news(b)[0]), (None, "OLDIE's helper is out of date"))
         self.assertNotIn(b.hid, a.rooms.room().members)
 
     def test_an_old_host_that_only_picks_it_is_left_too(self):
