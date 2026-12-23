@@ -4,6 +4,7 @@
  * LS_EARLY_WAIT (it may wait in its pad read, before the step), LS_RX_ATTR,
  * LS_IO_INLINE, LS_SENDS_SYNC (S.local may be LS_PAD_SYNC), LS_DROP_RESETS (a call lost in a wait resets the console),
  * LS_NO_GUARD (no return to Aether and no Lite reboot: ls_sysres stops the console),
+ * LS_LEAVE_QUIET (fields with no step before its vblank's ls_leave_field() watches A+B+C+Start: a leave during a load),
  * LS_PARTS (it defines ls_part(p) too: the check word's parts 1-3, helper LS_PARTS), LS_FREEZE (its interrupt work
  * asks ls_waiting(); ls_hold() holds a step unmasked), LS_READ2 (its mid-field interrupt calls ls_read2(): the FIFO is
  * read twice a field, and the helper's window shortens), and under HARNESS LS_MB (LS_PADLOG); then ls_hash(), whose low
@@ -310,6 +311,29 @@ LS_FN void ls_leave_watch(int held)
     else if (++ls_lv >= 2)
         ls_sysres();
 }
+
+#ifdef LS_LEAVE_QUIET
+static unsigned char ls_lq;
+/* For a hook whose steps stop for a while (a load, a wait for the other console): its step calls ls_leave_step() in
+ * ls_leave_watch()'s place and its vblank ls_leave_field(), once a field, each with this console's own A+B+C+Start
+ * held or not. While steps run only they count, so a leave in play comes at the run it always did; after
+ * LS_LEAVE_QUIET fields with no step the fields count instead, two held in a row. The field's call makes no SMPC or
+ * UART access of its own before the leave. A hook may read ls_lq (the quiet fields so far) and zero it where its own
+ * loop shows a pass has begun. */
+LS_FN void ls_leave_step(int held)
+{
+    ls_lq = 0;
+    ls_leave_watch(held);
+}
+
+LS_FN void ls_leave_field(int held)
+{
+    if (ls_lq < LS_LEAVE_QUIET)
+        ls_lq++;
+    else
+        ls_leave_watch(held);
+}
+#endif
 #endif
 
 LS_FN unsigned char __attribute__((noinline)) ls_chk(unsigned char a, unsigned char b)

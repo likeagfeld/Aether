@@ -75,6 +75,12 @@ MUTATIONS = [
     ("leave: one field", "    else if (++ls_lv >= 2)", "    else if (++ls_lv >= 1)"),
     ("leave: outside a session", "    if (!held || !S.seats)", "    if (!held)"),
     ("leave: a release not counted", "    if (!held || !S.seats)\n        ls_lv = 0;", "    if (!held || !S.seats)\n        ;"),
+    ("leave quiet: the fields count at once", "    if (ls_lq < LS_LEAVE_QUIET)\n        ls_lq++;", "    if (0)\n        ls_lq++;"),
+    ("leave quiet: the fields never count", "    if (ls_lq < LS_LEAVE_QUIET)\n        ls_lq++;", "    if (1)\n        ls_lq++;"),
+    ("leave quiet: one field too few", "    if (ls_lq < LS_LEAVE_QUIET)\n        ls_lq++;", "    if (ls_lq + 1 < LS_LEAVE_QUIET)\n        ls_lq++;"),
+    ("leave quiet: a step does not start it again", "    ls_lq = 0;\n    ls_leave_watch(held);", "    ls_leave_watch(held);"),
+    ("leave quiet: a step does not count", "    ls_lq = 0;\n    ls_leave_watch(held);", "    ls_lq = 0;"),
+    ("leave quiet: a field's release not counted", "    else\n        ls_leave_watch(held);\n}", "    else\n        ls_leave_watch(1);\n}"),
     ("stop: no colour", "    LS_W16(0x25E7FFFE, LS_STOP_COLOUR);\n", ""),
     ("stop: sprites left on", "    LS_W32(0x25F800F0, 0);", ""),
     ("guard: LS_NO_GUARD ignored", "#ifndef LS_NO_GUARD\n    if (LS_R32", "#if 1\n    if (LS_R32"),
@@ -105,9 +111,32 @@ SAVE_MUTATIONS = [
 ]
 
 
-def prove(header, mutations, test, only, survived):
+# test_clock352: lsnet.h's call of LS_LITE_PREP, then each 352 game's own line (game, old, new)
+CLOCK_MUTATIONS = [
+    ("clock 352: the call dropped", "#ifdef LS_LITE_PREP\n        LS_LITE_PREP();", "#ifdef LS_LITE_PREP\n        ;"),
+    ("clock 352: the call on the guard's path too", "#ifdef LS_GUARD_PREP\n        LS_GUARD_PREP();",
+     "#ifdef LS_LITE_PREP\n        LS_LITE_PREP();"),
+    ("clock 352: the call before the mark is read", "    if (LS_R32(g) == LS_LITE_MARK) {",
+     "#ifdef LS_LITE_PREP\n    LS_LITE_PREP();\n#endif\n    if (LS_R32(g) == LS_LITE_MARK) {"),
+]
+CLOCK_PREP = "#define LS_LITE_PREP() ((void (*)(long))(*(volatile unsigned long *)0x06000320))(0)\n"
+CLOCK_GAMES = ("burning-rangers",)
+CLOCK_GAME_MUTATIONS = [(g, old, new) for g in CLOCK_GAMES for old, new in (
+    (CLOCK_PREP, ""),
+    (CLOCK_PREP, CLOCK_PREP.replace("))(0)", "))(1)")),
+    (CLOCK_PREP, CLOCK_PREP.replace("0x06000320", "0x06000324")),
+    (CLOCK_PREP, CLOCK_PREP.replace("LS_LITE_PREP", "LS_GUARD_PREP") if g != "burning-rangers" else "#define LS_NO_GUARD\n"),
+)]
+
+
+def prove(header, mutations, test, only, survived, games=()):
     src = open(header).read()
+    patches = os.path.dirname(os.path.dirname(HERE))
     for name, old, new in mutations:
+        game = name if name in games else None
+        if game:
+            name = "clock 352: %s: %s" % (game, " ".join(new.split())[-34:] or "no line")
+            src = open(os.path.join(patches, game, "hook.c")).read()
         if only and not any(o in name for o in only.split(",")):
             continue
         assert src.count(old) == 1, name
@@ -116,13 +145,18 @@ def prove(header, mutations, test, only, survived):
             shutil.copytree(HERE, os.path.join(tmp, "tests"))
             for h in ("igrdiag.h", "lsnet.h", "lssave.h"):
                 shutil.copy(os.path.join(os.path.dirname(HERE), h), tmp)
-            with open(os.path.join(tmp, os.path.basename(header)), "w") as f:
+            for g in games:
+                os.makedirs(os.path.join(tmp, "p", g))
+                shutil.copy(os.path.join(patches, g, "hook.c"), os.path.join(tmp, "p", g))
+            with open(os.path.join(tmp, "p", game, "hook.c") if game else os.path.join(tmp, os.path.basename(header)),
+                      "w") as f:
                 f.write(src.replace(old, new))
             helper = os.path.join(tmp, "helper")
             os.symlink(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(HERE))), "helper"), helper)
             r = subprocess.run([sys.executable, "-m", "unittest", test], cwd=os.path.join(tmp, "tests"),
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True,
-                               env=dict(os.environ, LSNET_REPO=tmp))
+                               env=dict(os.environ, LSNET_REPO=tmp,
+                                        CLOCK352_PATCHES=os.path.join(tmp, "p") if games else patches))
             print("%-36s %s" % (name, "caught" if r.returncode else "SURVIVED"))
             if not r.returncode:
                 survived.append(name)
@@ -135,6 +169,7 @@ def main():
     only = os.environ.get("PROVE_ONLY")          # e.g. PROVE_ONLY="leave,LEAD" to rerun a few
     prove(HEADER, MUTATIONS, "test_lsnet", only, survived)
     prove(SAVE_HEADER, SAVE_MUTATIONS, "test_lssave", only, survived)
+    prove(HEADER, CLOCK_MUTATIONS + CLOCK_GAME_MUTATIONS, "test_clock352", only, survived, CLOCK_GAMES)
     sys.exit(1 if survived else 0)
 
 

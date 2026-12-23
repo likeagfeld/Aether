@@ -498,7 +498,7 @@ class Sysres(unittest.TestCase):
             raise unittest.SkipTest("no host cc")
         cls.tmp = tempfile.mkdtemp()
         cls.exe = {}
-        for flag in ("", "-DLS_NO_GUARD", "-DLS_IGR_DIAG"):
+        for flag in ("", "-DLS_NO_GUARD", "-DLS_IGR_DIAG", "-DLS_LEAVE_QUIET=3"):
             exe = os.path.join(cls.tmp, "sysres" + flag)
             subprocess.check_call([shutil.which("cc"), "-std=gnu99", "-Wall", "-Wextra", "-Werror", "-o", exe] +
                                   [flag] * bool(flag) + [os.path.join(HERE, "sysres_host.c")])
@@ -555,8 +555,8 @@ class Sysres(unittest.TestCase):
             self.assertEqual(sb.LsUpParser(2).feed(line), [])
             self.assertEqual(sb.Decoder().feed(line), [])
 
-    def leave(self, fields, *more):
-        out = subprocess.run([self.exe[""], "060003c0", "sealed", fields] + list(more), stdout=subprocess.PIPE,
+    def leave(self, fields, *more, flag=""):
+        out = subprocess.run([self.exe[flag], "060003c0", "sealed", fields] + list(more), stdout=subprocess.PIPE,
                              universal_newlines=True, check=True, timeout=10).stdout
         return out.strip().split("\n")
 
@@ -567,6 +567,32 @@ class Sysres(unittest.TestCase):
     def test_leave_watch_one_field_or_no_session_stays(self):
         self.assertFalse([l for l in self.leave("0101010") if not l.startswith("field")])
         self.assertFalse([l for l in self.leave("1111", "off") if not l.startswith("field")])
+
+    QUIET = "-DLS_LEAVE_QUIET=3"
+    LEFT = ["mask", "r32 0600026c", "w16 25890008 ffdf", "jmp 060003c0"]
+
+    def quiet(self, calls, *more):
+        """The index of the call that left (None: none did), ls_leave_step s/S and ls_leave_field f/F in turn."""
+        out = self.leave(calls, *more, flag=self.QUIET)
+        if out[-len(self.LEFT):] != self.LEFT:
+            self.assertFalse([l for l in out if not l.startswith("field")], out)
+            return None
+        return int(out[-len(self.LEFT) - 1].split()[1])
+
+    def test_leave_field_watches_only_after_the_quiet_fields_with_no_step(self):
+        self.assertEqual(self.quiet("FFFFFFF"), 4)          # 3 quiet fields, then two held in a row
+        self.assertIsNone(self.quiet("FFFF"))
+        self.assertIsNone(self.quiet("SFFFsFFFsFFFs"))      # steps every 4th field: the fields never count
+        self.assertIsNone(self.quiet("FFFFfFfFfF"))         # never two in a row
+        self.assertEqual(self.quiet("fffffFfFF"), 8)
+        self.assertIsNone(self.quiet("FFFFFFFF", "off"))    # no session
+
+    def test_a_step_starts_the_quiet_fields_again_and_counts_as_before(self):
+        self.assertEqual(self.quiet("FFFsFFFFF"), 8)        # the step at 3: fields 4-6 quiet, 7 and 8 held
+        self.assertEqual(self.quiet("sSS"), 2)              # steps alone: the second held one, as ls_leave_watch
+        self.assertEqual(self.quiet("SfS"), 2)              # a field between two steps is not a release
+        self.assertEqual(self.quiet("SFFFF"), 4)            # held at the last step and on into a load: the first watched field
+        self.assertIsNone(self.quiet("FFFFs"))              # one watched field, then a step with the pad let go
 
     def test_igr_diag_off_sends_nothing(self):
         for flag in ("", "-DLS_NO_GUARD"):

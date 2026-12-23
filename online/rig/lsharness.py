@@ -884,6 +884,15 @@ class Harness:
         self.br_own_end = self.br_own_pos = None        # ... and when this console's own line ended / passed its point
         self.watch = None
 
+    def watched(self, specs):
+        """--fwatch / --runlog: each ADDR:N ([ADDR]:N through the long at ADDR) as hex, "?" outside Work RAM."""
+        out = []
+        for w in specs:
+            ad, n = w.split(":")
+            at = self.u32(int(ad[1:-1], 16)) if ad[0] == "[" else int(ad, 16)
+            out.append(self.s.peek(at, int(n)).hex() if 0x00200000 <= at < 0x06100000 else "?")
+        return out
+
     def u32(self, a):
         return int.from_bytes(self.s.peek(a, 4), "big")
 
@@ -1161,6 +1170,15 @@ def main():
     ap.add_argument("--watch-from", type=int, default=0, help="the first run the write watch logs (-1: from power on, the boot's stores as run -1)")
     ap.add_argument("--bdir", help="the HARNESS build the disc's hook came from (default: the game's build-harness)")
     ap.add_argument("--br-teleport", help="SEAT,RUN: Burning Rangers' script holds L+R for that seat from RUN")
+    ap.add_argument("--gaps", type=int, help="print every stretch of N fields or more with no step (a load): its run and fields")
+    ap.add_argument("--press", help="RUN:AFTER:HOLD: this console holds START A B C for HOLD fields, from the first field at "
+                    "or past RUN that is AFTER fields past the last step (AFTER 0: in play; more: inside a load). With "
+                    "--plant guard: prints LEFT with the field and run the guard was entered at, or NOT LEFT after "
+                    "900 more fields")
+    ap.add_argument("--fwatch", action="append", default=[], help="ADDR:N (hex:dec): those bytes printed at every field "
+                    "with no step and through a --press ([ADDR]:N: the long at ADDR is the address)")
+    ap.add_argument("--runlog", action="append", default=[], help="ADDR:N, as --fwatch: those bytes at every new run, in "
+                    "OUT/runlog.txt (two builds under the same script compare run by run)")
     ap.add_argument("--plant", choices=("lite", "guard", "stub"), help="0x060003C0 before the hook boots: the Lite mark and "
                     "stub (booted without Aether) or an Aether guard stand-in (SYS_EXECDMP's cell at it)")
     ap.add_argument("--br-zone", action="store_true", help="Burning Rangers: each run's scene, both players' y, the map "
@@ -1313,7 +1331,29 @@ def main():
             print("the run went from %d to %d: the console restarted" % (h.last_run, st["run"]), flush=True)
             h.s.shot("restarted.png")
             break
-        if a.idle:
+        pr = [int(x) for x in a.press.split(":")] if a.press else None
+        gap = h.fields - getattr(h, "step_at", h.fields)
+        press = getattr(h, "press", None)
+        if pr and not press and st["run"] >= pr[0] and gap >= pr[1] and (pr[1] or gap == 0):
+            press = h.press = [h.fields, h.fields + pr[2], st["run"]]
+            print("press: START A B C from field %d for %d fields, run %d, %d fields after the last step" % (
+                h.fields, pr[2], st["run"], gap), flush=True)
+        if press and h.fields == press[1]:
+            print("press: let go at field %d, run %d (%d steps since it began)" % (h.fields, st["run"], st["run"] - press[2]),
+                  flush=True)
+        if a.fwatch and (gap >= 2 or press and h.fields <= press[1] + 4):
+            print("f %d run %d gap %d: %s" % (h.fields, st["run"], gap, " ".join(h.watched(a.fwatch))), flush=True)
+        if press and h.s.peek(0x060003F8, 4) in (b"GUAR", b"STUB", b"SRES"):
+            print("LEFT: the guard was entered by field %d (%d fields after the press began), run %d, %d steps after it "
+                  "began; %s" % (h.fields, h.fields - press[0], st["run"], st["run"] - press[2],
+                                 "in the press" if h.fields <= press[1] + 1 else "AFTER the press was let go"), flush=True)
+            break
+        if press and h.fields > press[1] + 900:
+            print("NOT LEFT: 900 fields after the press was let go, run %d" % st["run"], flush=True)
+            break
+        if press and press[0] <= h.fields < press[1]:
+            h.field({0: ["start", "a", "b", "c"]})
+        elif a.idle:
             h.field(None)
         elif a.game == "br" and a.local_abcs_at is not None and a.local_abcs_at <= st["run"] < a.local_abcs_at + 30:
             h.field({0: ["start", "a", "b", "c"]})      # this console's player leaves (A+B+C+Start), any scene
@@ -1389,7 +1429,14 @@ def main():
         if h.fields - armed_at > a.runs * 8:
             break
         if st["run"] != getattr(h, "step_run", None):
+            if a.gaps and getattr(h, "step_run", None) is not None and h.fields - h.step_at >= a.gaps:
+                print("gap: %d fields with no step, fields %d-%d, after run %d" % (h.fields - h.step_at, h.step_at, h.fields,
+                                                                                 h.step_run), flush=True)
             h.step_run, h.step_at = st["run"], h.fields
+            if a.runlog:
+                h.rl = getattr(h, "rl", None) or open(h.s.out / "runlog.txt", "w")
+                h.rl.write("%d %s\n" % (st["run"], " ".join(h.watched(a.runlog))))
+                h.rl.flush()
         elif a.stuck and h.fields - h.step_at > a.stuck:      # the game stopped stepping (a hang or a wait loop)
             print("stuck: no step for %d fields from run %d" % (a.stuck, st["run"]), flush=True)
             h.s.shot("stuck.png")
