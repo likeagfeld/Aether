@@ -20,6 +20,7 @@ Prints per image the matched bytes and each run's offsets and ISO 9660 file; exi
 2 on a usage or input error. It prints hashes and offsets, never bytes.
 """
 import argparse
+import bisect
 import hashlib
 import os
 import struct
@@ -232,6 +233,21 @@ def _file_at(files, off: int, n: int) -> str:
     return ",".join(hit) if hit else "-"
 
 
+def outer(intervals) -> tuple:
+    """(starts, ends) of the intervals no other one holds, in order: both lists rise."""
+    out = []
+    for a, b in sorted(set(intervals), key=lambda t: (t[0], -t[1])):
+        if not out or b > out[-1][1]:
+            out.append((a, b))
+    return [a for a, _ in out], [b for _, b in out]
+
+
+def inside(out, x: int, y: int) -> bool:
+    """True when one interval of outer()'s holds [x, y)."""
+    i = bisect.bisect_right(out[0], x) - 1
+    return i >= 0 and y <= out[1][i]
+
+
 def scan_image(path, refs: dict, idx: dict, runtime: list, min_run: int = MIN_RUN, source=None) -> dict:
     """{tracks, runs: [{track, offset, lba, at, ref, ref_offset, length, kind, file, in_source}], matched, added}.
     matched: bytes of "old" runs; added: of those, the bytes the source image (if given) does not also hold."""
@@ -241,12 +257,13 @@ def scan_image(path, refs: dict, idx: dict, runtime: list, min_run: int = MIN_RU
         for label, data, _, _ in streams(source):
             for _, ref, rs, n in find_runs(data, refs, idx, min_run):
                 have.setdefault(ref, []).append((rs, rs + n))
+    have = {ref: outer(iv) for ref, iv in have.items()}
     for label, data, size, lba in streams(path):
         out["tracks"].append({"track": label, "user_bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()})
         files, old, added = iso_files(data), [], []
         for ds, ref, rs, n in find_runs(data, refs, idx, min_run):
             kind = classify(data[ds:ds + n], runtime)
-            inherited = any(a <= rs and rs + n <= b for a, b in have.get(ref, ()))
+            inherited = ref in have and inside(have[ref], rs, rs + n)
             out["runs"].append({"track": label, "offset": ds, "lba": lba + ds // 2048, "at": ds % 2048, "ref": ref,
                                 "ref_offset": rs, "length": n, "kind": kind, "file": _file_at(files, ds, n),
                                 "in_source": inherited if source else None})

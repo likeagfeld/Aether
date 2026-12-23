@@ -57,6 +57,18 @@ def _bps(source: bytes, target: bytes) -> bytes:
     return bytes(body + struct.pack("<I", zlib.crc32(body)))
 
 
+class Held(unittest.TestCase):
+    def test_an_interval_in_one_of_many_is_found_as_the_plain_search_finds_it(self):
+        rnd = random.Random(5)
+        for _ in range(400):
+            iv = [(x, x + rnd.randint(1, 40)) for x in (rnd.randint(0, 100) for _ in range(rnd.randint(0, 30)))]
+            m = oldbytes.outer(iv)
+            for _ in range(40):
+                x = rnd.randint(-5, 110)
+                y = x + rnd.randint(1, 45)
+                self.assertEqual(oldbytes.inside(m, x, y), any(p <= x and y <= q for p, q in iv))
+
+
 class OldBytes(unittest.TestCase):
     def setUp(self):
         rng = random.Random(1996)
