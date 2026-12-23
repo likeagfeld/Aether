@@ -8103,7 +8103,7 @@ class Rooms:
             f |= M_OLD if not self.rooms_client(h) else 0
             f |= M_LOST if h != self.L.hid and (p is None or p.state != "linked") else 0
             if r.phase in (PH_LOADING, PH_WAITING) and r.start and h in self._included(r.start):
-                f |= M_LOADED if self._ready(h, r.start, r.start_t) else M_LOADING
+                f |= M_LOADED if self._ready(h, r.start, r.start_t) and not self._silent(h, r) else M_LOADING
             r.mflags[h] = f
             r.names[h] = self.name_of(h, r)
             r.pads.setdefault(h, 1)
@@ -8142,7 +8142,7 @@ class Rooms:
         p = self.L.peers.get(h)
         return p is None or p.state != "linked" or p.where == W_AWAY or self.reconnecting(h)
 
-    def _save_time(self, r, now):
+    def _save_time(self, r, now, silent=()):
         """Host: the question waits for the shared save too, once a start, and the room hears why past START_LOAD_S.
         A room's host that is not the lockstep host is in no session: the size never reaches it."""
         st, L = r.start, self.L
@@ -8153,7 +8153,7 @@ class Rooms:
             r.deadline += st["save_s"]
             self._changed(r, "the shared save is %d bytes: the host is asked %.0f s later" % (L.save_total,
                                                                                               st["save_s"]))
-        moving = L.save_due or (L.ls is not None and L.ls.sid == st["sid"])
+        moving = not silent and (L.save_due or (L.ls is not None and L.ls.sid == st["sid"]))   # a disc's line wins
         if st["ask_t"] <= now < r.deadline and moving and not st["save_said"] and not self.news_now()[0]:
             st["save_said"] = True
             self._say(r, "Sending %s's save" % self.name_of(L.hid, r))
@@ -8163,6 +8163,12 @@ class Rooms:
         """On the disc of a listed game, or in the game, and that disc has not said which it is."""
         V, game = self.L.versions, r.start["game"]
         return bool(V.rows(game)) and self._ready(h, r.start, r.start_t) and V.sent(h, game) is None
+
+    def _mute(self, r, now, silent):
+        """Host: those of silent it asks about. They have been on the disc PICK_WAIT_S, or the question is due anyway; a
+        save's time is not for them."""
+        seen = r.start["silent"] = {h: r.start["silent"].get(h, now) for h in silent}
+        return [h for h in silent if now >= r.deadline or (now >= r.start["ask_t"] and now - seen[h] >= PICK_WAIT_S)]
 
     def missing(self, r):
         st = r.start
@@ -8340,19 +8346,23 @@ class Rooms:
                 return False
             missing = self.missing(r)
             asks = r.phase == PH_LOADING and not st.get("go") and r.deadline is not None
+            mute = []
             if asks:
-                self._save_time(r, now)
-            if asks and missing and (now >= r.deadline or (now >= st["ask_t"] and any(map(self._hung_up, missing)))):
-                slow = [h for h in missing if self._still_loading(h)]
                 silent = [h for h in missing if self._silent(h, r)]
-                if silent and set(missing) == set(silent) <= set(st["watchers"]) - {st["lshost"]}:
-                    self._drop_silent(r, silent)
+                self._save_time(r, now, silent)
+                mute = self._mute(r, now, silent)
+                out = [h for h in mute if h in st["watchers"] and h != st["lshost"]]
+                if out:
+                    self._drop_silent(r, out)
                     self._changed(r, "watchers whose disc did not say which it is are left out")
                     return False
-                if slow:
+            if asks and missing and (now >= r.deadline or (now >= st["ask_t"] and (
+                    mute or any(map(self._hung_up, missing))))):
+                slow = [h for h in missing if self._still_loading(h)]
+                if mute:
+                    self._say(r, self.L.versions.line(r, {h: G_SILENT for h in mute}, False)[1])
+                elif slow:
                     self._say(r, "%s still loading - seat held" % ", ".join(self.name_of(h, r) for h in slow))
-                elif silent:
-                    self._say(r, self.L.versions.line(r, {h: G_SILENT for h in silent}, False)[1])
                 return self._set_phase(r, PH_WAITING, "not loaded after %.0f s: %s; the host decides" % (
                     now - r.start_t, ", ".join(self.name_of(h, r) for h in missing)))
         elif r.phase == PH_PLAYING:
@@ -9285,7 +9295,7 @@ class Rooms:
                        plays=plays, watchers=watchers, go=False, dmode=r.dmode)
         self.L.versions.begin(r.start)
         now = self.L.clock()
-        r.start.update(ask_t=now + START_LOAD_S, save_s=0.0, save_said=False)   # _save_time's: never sent
+        r.start.update(ask_t=now + START_LOAD_S, save_s=0.0, save_said=False, silent={})     # _save_time's, _mute's: never sent
         r.phase, r.playing, r.start_t, r.over_since = PH_LOADING, True, now, None
         r.ready = []                    # said for this game: the next one is asked afresh
         r.deadline, r.expires = now + START_LOAD_S, now + START_EXPIRE_S

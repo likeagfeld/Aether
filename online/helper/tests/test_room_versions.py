@@ -1162,6 +1162,132 @@ for _n in [n for n in dir(AtLoad) if n.startswith("test_")]:
     setattr(Said, _n, None)             # AtLoad's own tests are not run again
 
 
+class SaveMoves(AtLoad):
+    """The check at load beside a save that is moving (test_rooms.SaveWait): neither loosens nor hurries the other."""
+
+    EXTRA = 2 * 11468 / 400.0
+
+    def started(self, *discs, **k):
+        ls = self.start(ONE, *discs, **k)
+        self.t0, self.said = ls[0].rooms.room().start_t, []
+        self.ls = ls
+        return ls
+
+    def step(self, dt=0.25, skip=()):
+        super(SaveMoves, self).step(dt, skip)
+        r = self.ls[0].rooms.room() if getattr(self, "ls", None) else None
+        if r is not None and r.news[1] and self.said[-1:] != [r.news[1]]:
+            self.said.append(r.news[1])
+
+    def saving(self, a):
+        """The host's Saturn is still sending its save up."""
+        a.save_total, a.save_due = 11468, True
+
+    def at(self, secs):
+        self.advance(self.t0 + secs - self.clock.t)
+
+    def asked(self, a):
+        return a.rooms.room().phase == sb.PH_WAITING
+
+    def test_a_console_in_the_game_whose_disc_said_nothing_is_not_loaded(self):
+        a, b, c = self.started(V1, V1, V1)
+        for l, pair in ((a, V1), (b, V1), (c, None)):
+            self.boots(l, pair)
+        self.advance(1.0)
+        c.set_local(where=sb.W_PLAYING, partner=a.hid)                  # some lockstep host let it in
+        self.advance(1.0)
+        r = a.rooms.room()
+        self.assertTrue(a.rooms._ready(c.hid, r.start, r.start_t))
+        self.assertEqual(a.rooms.missing(r), [c.hid])
+        self.assertEqual(r.mflags[c.hid] & (sb.M_LOADED | sb.M_LOADING), sb.M_LOADING)
+        self.assertFalse(self.playing(a, b))
+        self.at(sb.START_LOAD_S + 1)
+        self.assertEqual((self.asked(a), r.news[1]), (True, "No answer from CAT"))
+
+    def test_a_console_in_the_game_whose_disc_differs_ends_the_start(self):
+        a, b, c = self.started(V1, V1, None)
+        for l, pair in ((a, V1), (b, V1), (c, None)):
+            self.boots(l, pair)
+        self.advance(1.0)
+        c.set_local(where=sb.W_PLAYING, partner=a.hid)
+        self.advance(1.0)
+        c.set_disc(BM, DEV, (0, 0))
+        self.advance(1.0)
+        self.assertEqual((a.rooms.room().phase, a.rooms.room().news[1]), (sb.PH_IDLE, "CAT has another version"))
+
+    def test_a_disc_that_says_nothing_is_asked_about_at_60_s_whatever_the_save(self):
+        a, b, c = self.started(V1, V1, V1)
+        for l, pair in ((a, V1), (b, V1), (c, None)):
+            self.boots(l, pair)
+        self.saving(a)
+        self.at(sb.START_LOAD_S - 1)
+        self.assertEqual((a.rooms.room().start["save_s"], self.asked(a)), (self.EXTRA, False))
+        self.at(sb.START_LOAD_S + 1)
+        self.assertEqual((self.asked(a), self.said[-1]), (True, "No answer from CAT"))
+        self.assertNotIn("Sending ADA's save", self.said)
+        self.do(a, sb.RO_DECIDE, sb.DEC_WAIT)
+        self.advance(sb.START_LOAD_S - 1)
+        self.assertFalse(self.asked(a))
+        self.advance(2.0)
+        self.assertTrue(self.asked(a))
+
+    def test_a_disc_that_came_in_late_has_its_time_to_say_which_it_is(self):
+        for answers in (False, True):
+            a, b, c = self.started(V1, V1, V1)
+            self.boots(a, V1)
+            self.boots(b, V1)
+            self.saving(a)
+            self.at(sb.START_LOAD_S - 4)
+            self.boots(c, None)
+            self.at(sb.START_LOAD_S + 4)
+            self.assertFalse(self.asked(a))
+            self.assertNotIn("Sending ADA's save", self.said)           # the disc is what play waits for
+            if answers:
+                c.set_disc(BM, V1, (0, 0))
+            self.at(sb.START_LOAD_S + 8)
+            self.assertEqual(self.asked(a), not answers)
+            self.assertEqual("No answer from CAT" in self.said, not answers)
+
+    def test_a_silent_watcher_does_not_bring_the_question_about_the_others_forward(self):
+        a, b, c = self.started(V1, V1, V1, watch=("CAT",))
+        self.boots(a, V1)
+        self.boots(c, None)
+        self.saving(a)
+        self.at(sb.START_LOAD_S + 1)
+        self.assertEqual((a.rooms.room().start["watchers"], self.asked(a)), ([], False))
+        self.at(sb.START_LOAD_S + self.EXTRA - 1)
+        self.assertFalse(self.asked(a))                                 # BEN's disc may still come
+        self.at(sb.START_LOAD_S + self.EXTRA + 1)
+        self.assertTrue(self.asked(a))
+
+    def test_a_disc_that_differs_is_said_over_the_saves_line(self):
+        a, b, c = self.started(V1, V1, None, watch=("CAT",))
+        self.boots(a, V1)
+        self.boots(b, V1)
+        self.saving(a)
+        self.at(sb.START_LOAD_S + 2)
+        self.assertEqual(self.said[-1], "Sending ADA's save")
+        self.boots(c, DEV)
+        self.advance(1.0)
+        self.assertEqual((self.said[-1], self.news(b)[0]), ("CAT has another version",) * 2)
+
+    def test_the_saves_line_waits_until_the_discs_has_been_read(self):
+        a, b, c = self.started(V1, V1, None, watch=("CAT",))
+        self.boots(a, V1)
+        self.boots(b, V1)
+        self.saving(a)
+        self.at(sb.START_LOAD_S - 2)
+        self.boots(c, DEV)
+        self.at(sb.START_LOAD_S + 5)
+        self.assertEqual(self.said[-1], "CAT has another version")
+        self.at(sb.START_LOAD_S + sb.NEWS_S)
+        self.assertEqual(self.said[-1], "Sending ADA's save")
+
+
+for _n in [n for n in dir(AtLoad) if n.startswith("test_")]:
+    setattr(SaveMoves, _n, None)
+
+
 AO = "d56f850e6a1fc94dcfca74eef422966eec2b81e2"
 
 
