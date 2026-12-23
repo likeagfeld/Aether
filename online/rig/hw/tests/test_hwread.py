@@ -53,6 +53,7 @@ class RealPair(Case):
     def test_the_real_session_is_one_passing_row_with_its_numbers(self):
         r = self.one()
         self.assertEqual((r["verdict"], r["sid"], r["title"], r["host"]), ("PASS", SID, "BURNING RANGERS", "A"))
+        self.assertEqual((r["at"], r["seats"]), ("2026-12-22 12:42:57,909", 2))
         self.assertEqual((r["digests_equal"], r["digests_common"], r["digest_to"]), (21, 21, 12599))
         self.assertEqual((r["desyncs"], r["go_backs"], r["rx_errors"]), (0, [0, 0], [0, 0]))
         self.assertEqual((r["launch_s"], r["return_s"], r["runs"]), ([33.0, 35.9], [5.8, 34.5], [12907, 12913]))

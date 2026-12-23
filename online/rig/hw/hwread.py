@@ -288,6 +288,8 @@ def judge(sid, sa, sb_, names, min_runs):
                drops=[s["stat"]["drops"] if s and s["stat"] else None for s in (sa, sb_)],
                launch_s=[s["launch_s"] if s else None for s in (sa, sb_)],
                start_go_s=[s["start_go_s"] if s else None for s in (sa, sb_)],
+               at=(T_RE.search(one["raw"]).group(0) if T_RE.search(one["raw"]) else None), seats=one["seats"],
+               left=[x for x in (s["leave"] for s in both) if x],
                return_s=[s["return_s"] if s else None for s in (sa, sb_)],
                back_s=[s["back_s"] if s else None for s in (sa, sb_)],
                host=names[0] if sa and sa["host"] else names[1] if sb_ and sb_["host"] else None,
