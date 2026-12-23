@@ -459,7 +459,8 @@ checked as a whole before any word is written (`apply16`, `apply32`: on a mismat
   in 0.BIN, all classified (test_br), plus 3 + 2 + 1 in the overlays (opcode scan of the unpacked PRGTTL, BSHIP,
   PRGSTF; MAIL, MOV, PRGTR and the round programs have none). Every phase is 3 fields a frame (FFC02 is written once):
   one step per game frame everywhere (D26).
-- **Arming** at the title's first frame (PRGTTL's wait); before it each console boots on its own (logos, intro movie).
+- **Arming** at the intro movie's first frame, or the title's (PRGTTL's wait) if none played; before it each console
+  boots on its own (logos).
   Arming seeds the RNG, zeroes the frame count GBR+0xC and the field counts GBR+0x228/0x30C (each console booted in
   its own time: the frame count was the A/B's second split), restarts the second generator, seeds the third and sets
   the session's clock (below).
@@ -1290,7 +1291,7 @@ stated; "the A/B" is gate 2 below (Mission 1, three rounds).
 | D15 | fixed (emulator tier) | The save (and the password/roster it carries) is the host's on every console (D1); the date the save routine writes is the session's clock (rtc()) |
 | D16 | covered | No checksum-gated reload found: the round advance reloads by scene (static; the A/B's round advances equal) |
 | D17 | named | The object pool's allocation failure path not audited; named risk |
-| D18 | covered | Arming at the title, after each console's own logos and intro movie |
+| D18 | covered | Arming at the intro movie, after each console's own logos |
 | D19 | fixed (emulator tier) | Movies: at most one run a field, the skip from either seat's Start, the exit synced (Run E, Movies; seat pairs k00/k01, a0/a1, k40/k41: 0 differing runs) |
 | D20 | fixed (emulator tier) | Every SYS_EXECDMP literal (5 in 0.BIN, 0 in the 15 overlays) is a leave in a session (ls_sysres); leaves from the title, play, a movie and Versus shown (Run E, Leaves) |
 | D21 | covered | Two players on both by Bo's debug word (bo[]); P2 is a player (control mode 0) on both |
@@ -2535,12 +2536,30 @@ silent LS_SILENT_LOG_S (3 s) mid-game:
 
 ### The intro movie in a session's boot
 
-Before the title arms the session each console boots alone: a skip on one Saturn left it on the title waiting for the
-other's intro, and the intro (about 85 s) ran past the helper's 90 s no-show in the rig with the logos. In a session's
-boot (START's seed taken) the logos' timer (PRGTTL 0x0607849C, `mov #15,r7` at 0x060784AE: scene 0x0F, the movie)
-goes to the title (scene 3, its next scene already) on every console (boot16, applied at the boot's frame waits while
-PRGTTL is in and the session not armed). Rig: no boot presses, v0.4 armed at field 6,952 (i0), this build at 1,775
-(i1); with the rig's boot presses 1,861 (v0.4) and 1,679 (k1, k2).
+It plays, in step, and either player's Start skips it on both consoles at one run. The session arms at the movie's first
+frame (hook_movie; the scene 0x10 stub's literal is the hook's from boot, in every boot; without a session it only calls
+the movie's frame), so its runs, the seat probe's first, are the movie's, and the helper's no-show (90 s) counts to the
+movie's start, not past its end. The logos before it are each console's own. The title's first frame arms a session that
+had no movie. (Until 2026-12-22 the logos went straight to the title in a session: boot16, gone.)
+
+Two Beetle consoles (rig/twocon.py: FIFO model, 110 ms line, the delay fixed at 7), emulator only:
+
+| Run | The intro left at run | Runs | Checks, desyncs |
+|---|---|---|---|
+| the second seat's Start at 300, then the title, the menus and Mission 1 | 333, both | 2,401 | 598, 0 |
+| the first seat's Start at 500; two bundles lost on each console; one CD 150 ms slower (its intro starts 99 fields later) | 530, both | 901 | 221, 0 |
+| the second seat's Start at 300, `--hold`, one CD 150 ms slower | 334, both | 2,401 (2,066 held) | 596, 0 |
+| nobody presses; one CD 150-250 ms slower (99 fields later at the intro) | 2,689, both, its own end | 4,840 | 1,207, 0 |
+
+The other console gone in the intro: A+B+C+Start leaves 2 fields after the press. With no session the intro plays to its
+end (5,147 fields; retail 5,141), then the title.
+
+Held memory: a skipped intro leaves each console at its own place in the stream, so its sectors (OP.CAK's, 331 of 332
+in low RAM 0x00200000-0x002A5FFF) and last frames differ until something loads over them: masked while PRGTTL is in
+(br_dyn_noise). 0x0029DC20-0x0029EFFF and 0x0029FDA0-0x0029FFFF keep them into Mission 1, where nothing writes; nothing
+else differs at any held step. Loads of them after the movie (read watch 0x0029D800-0x0029FFFF): one pass of the block
+copy 0x060104CC at scene 05's load, to video memory (no work RAM byte differs after it). rig/twocon.py --hold
+reports them at the mission's first run.
 
 ### Rescues by P2
 
@@ -2783,6 +2802,8 @@ prints both for every run (pool_line): the most wanted, and the entries refused.
 
 hook_movie asks through ls_ask: a movie's run whose bundle has not come sends STALL at once and every half second, so the
 helper sends a lost one again (it did not before; the movie then stood at that run). Its clock is the byte G.mfield: the
-wrap asks once more. The home keeps 412 B free (floor 400). One console and the bot, each seat (rig/lsharness.py, the
+wrap asks once more. The home keeps 424 B free (floor 400). One console and the bot, each seat (rig/lsharness.py, the
 vs route: Mission 1, the results, the opening movie skipped by seat 1, MODE SELECT, the Versus arena): 3,700 runs, 0 of
-3,583 compared runs differ between the seats. Not run: a bundle lost in one of its movies, two consoles, a Saturn.
+3,583 compared runs differ between the seats. Two consoles, bundles lost on each in the intro (150 and 300): G.mfield goes
+on while the movie holds its run (the movie's own vblank runs the parser), each hold was asked for and over in 40-41
+fields. Not run: a Saturn.

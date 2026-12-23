@@ -17,6 +17,10 @@
 #define PAD_P2     0x06013AA2
 #define MODE       0x060557A4                       /* 1 title, 9 the game ... */
 #define SUB        0x060557A6
+#define P1_X       0x06016E10                       /* each player's record: x and y (16.16), the score's digits */
+#define P1_SCORE   0x06016E30
+#define P2_X       0x06016E50
+#define P2_SCORE   0x06016E70
 #define DEMO_SUB   0x060557AA                       /* mode 9 with this 14: the decode reports no pads */
 #define TITLE_IDLE 0x060557B0                       /* the title's frames since a press: 0x708 starts the attract */
 #define MOVIE_PAD1 0x0604FB10                       /* the movie program's two per-frame pad readers */
@@ -51,7 +55,7 @@
 
 static unsigned long ls_hash(void)
 {
-    return ls_fold(cho_check(W(MODE), W(SUB), W(PAD_P1), W(PAD_P2)));
+    return ls_fold(cho_check(W(MODE), W(SUB), L(P1_SCORE), L(P2_SCORE), L(P1_X), L(P2_X)));
 }
 
 /* What the hook writes into the game in a session, each word checked against the stock one first. */

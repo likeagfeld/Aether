@@ -247,6 +247,8 @@ extern void hook_wait_entry(void), hook_cam_entry(void), hook_player_entry(void)
     cell_q(void), cam_box_a(void), stash_out_a(void), stash_back_a(void), hurt_touch(void);
 long hook_parse(void), hook_voice(void), hook_voice_pos(long at), hook_voice_now(void);
 
+void hook_movie(void);
+unsigned long movie_vec = (unsigned long)hook_movie;           /* scene 0x10's stub jumps through this word */
 static const patch32 lits[] = {
     {0x060068AC, 0x2F562F46, (unsigned long)hook_wait_entry},  /* the trampoline's literal (stock: two pushes) */
     {0x06006C5C, PARSE, (unsigned long)hook_parse},             /* the pad step's parser call */
@@ -256,6 +258,8 @@ static const patch32 lits[] = {
     {0x0604BDE8, 0x430B6422, (unsigned long)hook_voice},        /* the voice poll's literal (stock: jsr @r3, mov.l) */
     {0x0601D63C, VOICE_POS, (unsigned long)hook_voice_pos},     /* the navigator's position poll (its sole call) */
     {0x06038B94, VOICE_NOW, (unsigned long)hook_voice_now},     /* the talking model's position read (its sole call) */
+    {0x06048EB8, 0x06078004, (unsigned long)&movie_vec},       /* scene 0x10's stub 0x06048EB0: its sole literal (the
+                                                                   movie's frame is MOV.BIN's entry word 0x06078004) */
     {0x0602390C, CAM, (unsigned long)hook_cam_entry},           /* the camera object's handler, set at its creation */
     {0x06029F68, PLAYER, (unsigned long)hook_player_entry},     /* a player's update, set at its creation */
     {0x0602AA44, PLAYER, (unsigned long)hook_player_entry},     /* ... and when it returns to it */
@@ -343,8 +347,6 @@ static const patch16 touch16[] = {
    the debug teleport on P2's A (the session's is L+R). */
 unsigned long view_ptr __attribute__((section(".savetail")));  /* the camera object the view readers see: this console's camera's image */
 unsigned long zone_obj __attribute__((section(".savetail")));  /* the player whose zone the map is drawn for: this console's, never swapped */
-void hook_movie(void);
-unsigned long movie_vec = (unsigned long)hook_movie;           /* scene 0x10's stub jumps through this word */
 /* The game's exits through SYS_EXECDMP (its cell 0x0600026C, lsnet LS_IGR_EXECDMP: 5 literals in 0.BIN, 0 in the 15
    overlays; the triggers: the lid, a file-system or stream failure, the CD library's own exits, scene 0x1B): in a
    session each is a leave, through lsnet's ls_sysres (Aether's guard, or the Lite stub), never the game's own. */
@@ -364,8 +366,6 @@ static const patch32 sess32[] = {
     {0x0600657C, 0x06024334, (unsigned long)hook_vbl_entry},    /* VBlank-In's RNG call (off): every field, first */
     {0x06023B24, 0x06024350, (unsigned long)cam_box_a},        /* the camera's mode 0 (the play camera), its table
                                                                    entry: then the arena's box (vs_cam_box) */
-    {0x06048EB8, 0x06078004, (unsigned long)&movie_vec},       /* scene 0x10's stub 0x06048EB0: its sole literal (the
-                                                                   movie's frame is MOV.BIN's entry word 0x06078004) */
     {0x06023F50, STREAM_NOW, (unsigned long)hook_voice_now},    /* the stream camera's clock (0x06023F08, its sole
                                                                    literal): its cue walk's random cuts draw the RNG */
     /* The view readers of the camera object (NOTES.md, The camera readers): this console's camera's image */
@@ -422,11 +422,6 @@ static const patch16 ttl16[] = {
                                        first game's training rule (0x0607A974: on a save that never played, round 03
                                        whatever the mode; Bo's words then send it to Mission 1), and the store of
                                        GBR+0x1F2, which nothing reads (0 reads over 0.BIN and the 15 overlays) */
-};
-/* A session's boot (START's seed taken, before the title arms it): the logos' timer (PRGTTL 0x0607849C) goes to the
-   title (scene 3, its next scene already) instead of the intro movie (scene 0x0F), on every console. */
-static const patch16 boot16[] = {
-    {0x060784AE, 0xE70F, 0xE703},
 };
 #define NMOV (sizeof mov16 / sizeof mov16[0])
 #define NTTL (sizeof ttl16 / sizeof ttl16[0])
@@ -1859,7 +1854,9 @@ void hook_movie(void)
 {
     unsigned int w0, w1;
 
-    if (!S.armed || G.seat < 0) {
+    if (S.seats && !S.armed)                /* the boot intro: the session starts at its first frame */
+        arm();
+    if (!S.armed) {
         cam_call(MOV_FRAME, 0);
         return;
     }
@@ -1947,8 +1944,6 @@ void hook_wait(unsigned long ret)
     __asm__ volatile("mov #0,r0\n  mov.w r0,@(146,gbr)\n  mov.b @(2,gbr),r0\n  mov.b r0,@(3,gbr)\n"
                      "  mov #0,r0\n  mov.b r0,@(35,gbr)\n  mov.b r0,@(74,gbr)" : : : "r0", "memory");
     if (S.seats) {
-        if (!S.armed && OVL_TTL)
-            (void)apply16(boot16, 1, 1);    /* patched once: a patched word fails the stock check after */
         k = site(ret);
         if (k == 2 && !S.armed)
             arm();

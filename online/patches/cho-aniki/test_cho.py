@@ -121,8 +121,21 @@ def plan():
 CASES = sorted({c for c, _, _ in plan()} | {"check"})
 
 
-CHECKS = ("check 9 1 400 400", "check 9 2 400 400", "check 8 1 400 400", "check 9 1 0 400", "check 9 1 400 0",
-          "check 9 1 400 400")
+# mode, sub, each player's score (a digit a byte) and x (16.16), as held in stage 1 at run 2400 of the rig; then one
+# changed at a time: the other mode, the other sub-mode, a score, a player some pixels on, the two players' swapped
+CHECKS = ("check 9 13 00090000 01050000 00870000 00660000", "check 13 13 00090000 01050000 00870000 00660000",
+          "check 9 8 00090000 01050000 00870000 00660000", "check 9 13 00090500 01050000 00870000 00660000",
+          "check 9 13 00090000 01050500 00870000 00660000", "check 9 13 00090000 01050000 00880000 00660000",
+          "check 9 13 00090000 01050000 00870000 00680000", "check 9 13 01050000 00090000 00870000 00660000",
+          "check 9 13 00090000 01050000 00660000 00870000", "check 9 13 00090000 01050000 00870000 00660000")
+
+
+def wire(line):
+    """The 6 bits of a check word that go up (lsnet.h ls_fold)."""
+    v = int(line or "0", 16)
+    v ^= v >> 16
+    v ^= v >> 8
+    return (v ^ v >> 6) & 0x3F
 
 
 def logic_failures(edits=None):
@@ -136,8 +149,9 @@ def logic_failures(edits=None):
         if line != exp:
             bad.setdefault(case, (cmd, exp, line))
     c = got[len(cases):]
-    if len(c) != 6 or len(set(c[:5])) != 5 or c[0] != c[5]:
-        bad["check"] = ("check", "five distinct words, the same twice", c)
+    w = [wire(x) for x in c]
+    if len(c) != len(CHECKS) or w[0] in w[1:-1] or c[0] != c[-1]:
+        bad["check"] = ("check", "every change seen in the wire's 6 bits, the same twice", (c, w))
     return bad
 
 
@@ -193,6 +207,14 @@ def patch_table(src):
 
 class Source(unittest.TestCase):
     """hook.c's rules that the host build cannot run."""
+
+    def test_the_check_word_follows_the_game(self):
+        """Each player's score and x, in the game's two player records, and no pad word (a bundle's: never apart)."""
+        b = hook_src().split("static unsigned long ls_hash(void)\n{\n", 1)[1].split("\n}\n", 1)[0]
+        self.assertIn("cho_check(W(MODE), W(SUB), L(P1_SCORE), L(P2_SCORE), L(P1_X), L(P2_X))", b)
+        self.assertEqual([int(re.search(r"#define %s +(0x[0-9A-F]+)" % n, hook_src()).group(1), 16)
+                          for n in ("P1_X", "P1_SCORE", "P2_X", "P2_SCORE")],
+                         [0x06016E10, 0x06016E30, 0x06016E50, 0x06016E70])
 
     def test_offline_is_untouched(self):
         """No START seed: hook_boot patches nothing, so the game runs byte for byte stock (no hook_pad either)."""
