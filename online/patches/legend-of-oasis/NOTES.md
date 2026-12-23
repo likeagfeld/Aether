@@ -53,7 +53,9 @@ OASIP.BIN tail 0x06002EF0- (4316 of 4360 bytes; its first 272 are the retail IP'
 ending included, nothing touches them after the BIOS's last clear at field 451), bss 0x060023E8- (240 of 248), the shared save 0x06002100-0x060023E3,
 the mailbox 0x06003FF8. .text2 (the movie's steps, the BUP routing and the wait's pad read, 740 of 800 bytes) runs at 0x060024E0, in the IP's dead
 security code: mkoasis.py appends it to 0TH2.BIN (0x82C00 bytes; its last sector has 1 KB spare) and hook_boot copies
-it there, then zeroes the copy's source above 0TH2.BIN. hook.bin md5 1146601f56eb48c1cec4ca9725a59b24, match id **E4225CD8**
+it there, then zeroes the copy's source above 0TH2.BIN. This hook.bin's md5 is 743d0adbe03c44a406f71212efb73854; no disc is built
+from it yet, so the pins below are the hook's before it and move with the next disc. That one: md5
+1146601f56eb48c1cec4ca9725a59b24, match id **E4225CD8**
 (pinned by mkonline.py) and, with a switchboard.bin built on main 6008eb4 (a34aa92e65feba659ee35080c252084a), Track 01
 md5 47bcd64db85395f4a1f86944240f5541. Both md5s move with any hook or switchboard build.
 
