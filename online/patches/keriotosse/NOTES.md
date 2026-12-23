@@ -47,7 +47,7 @@ New sectors go after the last retail file (36,568) with a fresh postgap. mkonlin
 code+data+bss 9,628 of 22,416 bytes at 0x060F6000, HOOK.BIN 8,404 bytes, .text2 1,016 of 3,072 at 0x06003400) gives
 match id **E788512B** and Track 01 md5 `6af072576bcaf1f925108c36fbf445ca` with switchboard.bin 9e2f4dcd (another
 switchboard build gives another Track 01; the match id does not depend on it). A `DIAG=1` build (lsnet's bench dump)
-must be redone clean before mkonline (`test_k4p` checks build/ has no dump). There is no `HARNESS=1` build.
+must be redone clean before mkonline (`test_k4p` checks build/ has no dump). `HARNESS=1` is the rig's (rig/twocon.py).
 
 ## What it hooks, and why
 
@@ -100,19 +100,26 @@ below 0x060170E8 but the save's magic: Aether's guard home 0x06000034, SYS_EXECD
   dialog (pool 0x06021A60) is a no-op online, as the loader's (0x06021908). The host's BUP init and write only take
   that console longer: the others wait at the next step. STORY's reload-and-write (0x0601D69A, behind flag 0x20) stays
   off online, as in K10a: STORY progress is not saved online (every character is unlocked online anyway).
+- **The intro movie** (LOGO.BIN) plays in step, and any seat's Start skips it on every console at one run. The session is
+  armed at the LOGO dispatch, before it. The movie's loop (0x0601D46A) has one skip test, called through the pool word
+  0x0601D508 (0x0601E84C, which reads this console's raw pad): `ker_logo_skip` (ker4_movie.h) takes one run a field when its
+  bundle is in, asks for it when not (ls_ask) and never waits, so the decoder keeps its pace. At the movie's end
+  ker_movie_end steps with LS_PAD_SYNC until every seat is there, then the VS select; the module index stays LOGO's
+  until then (LOGO's last write is module 3, in a long the check samples). LOGO draws no random number.
+- **First-split record and bounded UART:** LS_PARTS_AT (KER_FLAGS, KER_SEL_CHARS, the drive's hint), LS_LSR_GONE 120.
 - **Mailbox 0x060F3BF8/0x060F3BFC** (session seed, START seed `4C53 <seats> 02`), as before; `hook_boot`'s zero pass
   keeps 0x060F3BF0-0x060F3BFF. The default 0x06005FFC lies inside the kernel load (0x06004000-0x060170E8). The hook
   reads both words in the kernel's first call and clears them; a seed outside 1-4 seats of this wire is the offline
   game.
-- **Hook memory:** 0x060F6000-0x060F85A8 (code, data; bss zeroed by `hook_boot`), in K10a's glue window
+- **Hook memory:** 0x060F6000-0x060F88C0 (11,984 bytes free, 12,788 before the movie and the record; code, data; bss zeroed by `hook_boot`), in K10a's glue window
   (0x060F6000-0x060FB790, which `hook.ld` asserts; the user's ledger found no pool load into 0x060F0000-0x060FB7FF and
   0x060F2000-0x060FB7FF untouched under a canary; SGL's TransList starts at 0x060FB800). .text2 (`hook_boot`)
-  0x06003400-0x06003520 in KERIIP.BIN's tail (the IP's code ends at 0x060032AB, its RAM words are 0x060032B0/2, the
+  0x06003400-0x06003CA0 in KERIIP.BIN's tail (the IP's code ends at 0x060032AB, its RAM words are 0x060032B0/2, the
   shared save 0x06003300-0x06003387; `hook.ld` asserts .text2 between 0x06003388 and the kernel at 0x06004000), dead
   once the kernel runs. Nothing is linked in Aether's in-game-reset stub 0x06002800-0x06002D47.
 - **The user's choices, all on (the disc is online only):** every character and stage unlocked, GAME9 in VS (below),
-  the 60 s VS select timer with auto-pick and CPU fill, straight to the VS select, the intro movie and the TrueMotion
-  splash skipped, post-match / pause quit back to the menu, the atan2(0,0) and GAME5 lightning fixes
+  the 60 s VS select timer with auto-pick and CPU fill, straight to the VS select, the TrueMotion
+  splash (a still) skipped, post-match / pause quit back to the menu, the atan2(0,0) and GAME5 lightning fixes
   (`test_k4p` Customisations).
 - **GAME9 in VS:** MENU's stage count is the unlock byte + 3 (0x06020B12 `add #3,r13`); with the unlock at 5 it is 8
   (GAME1-8). `ker_menu_always` makes it `add #4`, so 9: stage 8 is module 19, GAME9 (MENU 0x06020F74 returns stage +
@@ -151,6 +158,20 @@ module index = stage + 11).
 
 ## Evidence
 
+- The intro in step, the record, the bounded UART (2026-12-23): `test_k4p` 47 tests with `KER4_CUE` (3 skipped: `KER4_DISC`),
+  `prove_fail.py` 71 mutations, 0 survived. The match id and md5s above are the build before.
+- Two Beetle consoles (rig/kerplain.py's disc, rig/twocon.py, 110 ms line, delay 7; 2026-12-23, emulator only), a bundle
+  lost on each console in every run:
+
+  | Run | The intro left at run | Runs | Checks, desyncs |
+  |---|---|---|---|
+  | the second seat's Start at 300, the first's CD 150 ms slower | 315, both | 2,104 | 521, 0 |
+  | the first seat's Start at 300, the second's CD slower; then the picks and a match, both playing | 315, both | 3,042 | 756, 0 |
+  | nobody presses, the second's CD 150-250 ms slower: the intros end at 4,976 and 5,058 | 5,058, both | 8,394 | 2,094, 0 |
+
+  In the match the screens, every 250 runs from 500, are equal: 11 of 11. The intro takes as long as on the retail disc:
+  10,390 fields (retail 10,404). The partner gone in the intro: A+B+C+Start leaves. Not run: three and four consoles, a
+  Saturn.
 - The re-port with no retail file written (2026-12-21; host tests, the built disc and one emulator run below): `test_k4p` 43 tests with `KER4_CUE` and
   `KER4_DISC` (none skipped): `crc` (cdboot.h's CRC-32 against zlib), Retail (the kernel table, HOOK.BIN, the IP's
   `ker_hookfile`), Boot (read, check, zero, save, kernel words, kernel, in that order; `cdb_*` and `ker_hookfile` in

@@ -59,6 +59,7 @@ GAMES = {
                 # game's BUP library has taken the mailbox's RAM
     "fps": dict(dir="fire-pro-s", hook_base=0x06002E40, mailbox=0x06003FF8, boot=(), mk="mkfps.py", mb="_mb",
                 save=0x002FC000),      # mb: the hook's own symbol, in its bss
+    "ker": dict(dir="keriotosse", hook_base=0x060F6000, mailbox=0x060F3BF8, boot=()),     # its own boot: rig/kerplain.py
     "cho": dict(dir="cho-aniki", hook_base=0x06003200, mailbox=0x06003FF8, boot=(), mk="mkcho.py"),
     "bc": dict(dir="blast-chamber", hook_base=0x06003480, mailbox=0x06003FF8, boot=("start",), mk="mkbc.py",
                mb=0x06001400, save=0x060FE000, late_save=True),

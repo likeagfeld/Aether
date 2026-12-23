@@ -27,7 +27,7 @@ sb = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(sb)
 
 W = 2
-SRC = {"host_test.c": HERE, "ker4_logic.h": HERE, "lsnet.h": REPO / "patches" / "common",
+SRC = {"host_test.c": HERE, "ker4_logic.h": HERE, "ker4_movie.h": HERE, "lsnet.h": REPO / "patches" / "common",
        "cdboot.h": REPO / "patches" / "common", "cdfail.h": REPO / "patches" / "common"}
 
 
@@ -152,6 +152,40 @@ def case_keepalive():
     return out
 
 
+def movie(run, stop, *pads):
+    """A pass of the intro's loop leaves the hook at this run, stopped or not, and sends these (run, pad, STALL?)."""
+    def ok(got):
+        if not got:
+            return False
+        r, s, b = got.split()
+        p = [] if b == "-" else sb.LsUpParser(W).feed(bytes.fromhex(b))
+        return (int(r), int(s)) == (run, stop) and [(x[0], x[1], bool(x[2] & sb.LS_STALL)) for x in p] == list(pads)
+    ok.what = "run %d, stop %d, %r" % (run, stop, pads)
+    return ok
+
+
+def case_movie():
+    """The intro movie: one run a field, never a wait; a bundle that does not come is asked for at once and every 30
+    fields, then the closing packet; any seat's Start stops it, at that run, for good."""
+    rows = [sb.ls_row([0] * 4, W)]
+
+    def down(*pads):
+        rows.append(sb.ls_row(list(pads), W))
+        return ("rx " + h(sb.ls_down(len(rows) - 2, rows[-2], rows[-1], W)), "ok")
+
+    out = [("init 4", "4"), ("rx " + h(sb.ls_span(0, 0)), "ok"), down(0, 0, 0, 0),
+           ("movie 1 0", movie(1, 0, (0, 0, False))), ("movie 1 0", movie(1, 0)),       # the same field: no second run
+           ("movie 2 0100", movie(1, 0, (1, 0x0100, False), (1, 0x0100, True))),        # not in: offered, asked for
+           ("movie 3 0800", movie(1, 0)), ("movie 31 0", movie(1, 0)),                  # the loop goes on
+           ("movie 32 0", movie(1, 0, (1, 0x0100, True))), down(0x0100, 0, 0, 0),
+           ("movie 33 0", movie(2, 0, (1, 0x0100, False))),                             # in: the closing packet, the run
+           down(0, 0, 0, 0),
+           ("movie 34 0", movie(3, 0, (2, 0x0800, False))),                             # the press made in the hold
+           down(0, 0, 0x0800, 0), ("movie 35 0", movie(4, 1, (3, 0, False))),           # the third seat's Start
+           down(0, 0, 0x0800, 0), ("movie 35 0", movie(4, 1)), ("movie 36 0", movie(5, 1))]
+    return out
+
+
 def ref_sum(rec):
     """MENU's record checksum 0x06021804: the 92 bytes summed with byte 9 (where it is kept) left out, plus 26."""
     return (sum(rec) - rec[9] + 26) & 0xFF
@@ -231,7 +265,7 @@ def case_crc():
 
 
 CASES = {"seats": case_seats, "local": case_local, "padmap": case_padmap, "steppad": case_steppad,
-         "leave": case_leave, "keepalive": case_keepalive,
+         "leave": case_leave, "keepalive": case_keepalive, "movie": case_movie,
          "save": case_save, "boot": case_boot, "crc": case_crc}
 
 
@@ -300,6 +334,11 @@ def hook_src():
     return (HERE / "hook.c").read_text().replace("\r\n", "\n")
 
 
+def shipped_src():
+    """hook.c without its #ifdef HARNESS lines."""
+    return re.sub(r"(?ms)^#ifdef HARNESS\n.*?^#endif\n", "", hook_src())
+
+
 class Source(unittest.TestCase):
     """hook.c's rules that the host build cannot run."""
 
@@ -309,7 +348,7 @@ class Source(unittest.TestCase):
             return sorted(set(re.findall(r"^#define (LS_\w+)(?:[ \t]+([^/\n]*?))?\s*(?:/\*.*)?$", text, re.M)) -
                           {("LS_HOST", ""), ("LS_TX_MASKED", "")})
         host = (HERE / "host_test.c").read_text().replace("\r\n", "\n")
-        self.assertEqual(knobs(hook_src()), knobs(host))
+        self.assertEqual(knobs(shipped_src()), knobs(host))
         self.assertIn("\n#define LS_TX_MASKED ", hook_src())
         self.assertIn(("LS_KEEPALIVE", ""), knobs(hook_src()))
         self.assertNotIn("LS_KEEPALIVE_INFO", [k for k, _ in knobs(hook_src())])
@@ -334,7 +373,25 @@ class Source(unittest.TestCase):
     def test_the_vbl_and_the_step_judge_each_field(self):
         src = hook_src()
         self.assertEqual(src.count("k4_field(&k4_leave, "), 1)          # ker_vbl_core
-        self.assertEqual(src.count("k4_step_pad(&k4_leave, "), 1)       # ker_step
+        self.assertEqual(src.count("k4_step_pad(&k4_leave, "), 1)       # own_pad: ker_step's and the movie's
+
+    def test_every_console_leaves_the_movie_at_one_run(self):
+        """A console whose movie is over steps on, a run a field, with LS_PAD_SYNC up until the bundle that has every
+        seat's; then LOGO's successor is set, and the vblank chained again if LOGO moved it."""
+        src = hook_src()
+        end = body(src, "static void ker_logo_exit(void)")
+        self.assertLess(end.index("ker_movie_end();"), end.index("ker_logo_flags("))
+        # LOGO's own next module (3, 0x0601D0BC) would differ from a console still in its movie: the check samples it
+        self.assertLess(end.index("*(volatile u8 *)KER_MODIDX = KER_IDX_LOGO;"), end.index("ker_movie_end();"))
+        b = body(src, "static void ker_movie_end(void)")
+        self.assertRegex(b, r"vbl_install\(\);\n    k4_sync = 1;\n    do \{\n        for \(f = k4_fields; f == k4_fields; \)"
+                            r"\n            ;\n        ker_step\(\);\n    \} while \(!k4_all\);\n    k4_sync = 0;")
+        self.assertIn("S.local = k4_sync ? LS_PAD_SYNC : own_pad();", body(src, "static void ker_step(void)"))
+        self.assertIn("k4_fields++;", body(src, "u32 ker_vbl_core(void)"))
+
+    def test_the_first_split_says_what_split(self):
+        """The check word is the lockstep RNG; part 1 the module and its flags, part 2 the chosen characters."""
+        self.assertIn("ls_part_at[3] = { KER_FLAGS, KER_SEL_CHARS, 0 };", hook_src())
 
 
 CUE, DISC = os.environ.get("KER4_CUE"), os.environ.get("KER4_DISC")
@@ -662,6 +719,14 @@ class Customisations(unittest.TestCase):
         self.assertEqual(t[0x06020850], (4, 0x0601217A, "KV_SELSYNC"))
         self.assertEqual(t[0x06020FB0], (4, 0x060202C4, "KV_SELWRAP"))
 
+    def test_the_intro_plays_in_step(self):
+        """LOGO runs in a session with its skip test (0x0601E84C, this console's pad) on the hook; then the VS select."""
+        self.assertEqual(table("ker_logo_online"), [(0x0601D508, 4, 0x0601E84C, "KV_LOGOSKIP")])
+        core = body((HERE / "ker_logic.h").read_text().replace("\r\n", "\n"),
+                    "static inline void ker_dispatch_core(kl_u32 idx, const struct ker_dispatch_ops *o)")
+        self.assertRegex(core, r"if \(idx == KER_IDX_LOGO\) \{\s+o->logo_enter\(\);\s+o->vbl_reinstall\(\);\s+"
+                               r"o->call_module\(\);\s+o->logo_exit\(\);\s+return;")
+
     def test_vs_boot_movie_splash_quit(self):
         self.assertEqual(table("ker_cold_vs"), [(0x06016D10, 4, 0x06016B88, "0x06016B70")])
         self.assertEqual(table("ker_chek_splash_skip"), [(0x0601D070, 2, 0x410B, "0x0009")])
@@ -698,7 +763,7 @@ class Guard(unittest.TestCase):
     """The return goes through Aether's guard (lsnet.h ls_sysres), not plain SYSRES."""
 
     def test_no_bypass(self):
-        self.assertNotIn("LS_NO_GUARD", hook_src())
+        self.assertNotIn("LS_NO_GUARD", shipped_src())
         self.assertIn("ls_sysres();", body(hook_src(), "static void __attribute__((noreturn)) ker_end(void)"))
 
     def test_igr_ranges_covers_this_hook(self):
