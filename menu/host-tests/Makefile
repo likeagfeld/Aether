@@ -184,6 +184,7 @@ $(GEN)/onnet_idx.inc: ../app/onnet.c
 	       -e '/^static uint8_t s_ngames;/,/^static om_idx_cur s_mgc;/p' \
 	       -e '/^#define RT_POOL /,/^static uint8_t s_nrt/p' \
 	       -e '/^static int count_one(/,/^\/\* the helper.s LOAD (/{/^\/\* the helper.s LOAD (/!p}' \
+	       -e '/^static void link_shutdown(void)$$/,/^}$$/p' \
 	       -e '/^\/\* the listed rooms. game titles: when/,/^\/\* the helper.s STATE and ROOMS as/{/^\/\* the helper.s STATE and ROOMS as/!p}' \
 	       -e '/^static uint32_t s_fid;/,/^static void link_tick(/{/^static void link_tick(/!p}' $< > $@
 $(GEN)/test_hang1: $(GEN)/onnet_idx.inc

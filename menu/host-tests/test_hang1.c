@@ -165,6 +165,12 @@ static void om_art_invalidate(void) { g_inval++; }
 static uint16_t lib_dir(const char *dir) { return !strcmp(dir, "NOT ON THE CARD") ? 0xFFFFu : (uint16_t)(dir[0] - 'A'); }
 uint32_t g_frames, g_fps = 60;                 /* onnet.c's frame clock */
 static om_glue s_g;                            /* onnet.c's link: the rooms titles() lists */
+/* what link_shutdown lets go of beside it */
+static struct { uint8_t debug; } om_online_keep;
+static uint8_t om_pad_remote, om_art_want_lib, om_art_want_near[2], om_art_hold, om_audio_hold;
+static int g_bye, g_hung;
+void sbc_bye(uint8_t reason) { (void)reason; g_bye++; }
+void om_nh_hangup(void) { g_hung++; }
 #include "onnet_idx.inc"
 
 /* n quiet frames online (clock: the frame clock runs). Given up at 12 timeouts: a rule that fails is shown without
@@ -348,6 +354,37 @@ static void my_games_read_error(void)
     }
     CHECK_INT(reads, (int)OM_IDX_TRIES - 1); CHECK_INT(s_g.my_unread, 1); CHECK_INT(s_cok, 1); CHECK_INT(s_cn, 3);
     CHECK(!card_gone());
+}
+
+/* what the card said about its games stands over a disconnect: there is no new read at the next connect to say it */
+static void my_games_disconnect(void)
+{
+    static const uint8_t st[] = { OM_GS_MODEM, OM_GS_ONLINE };   /* before HELLO; from a call */
+    uint32_t t;
+    unsigned k;
+    for (k = 0; k < sizeof st; k++) {
+        fresh();
+        g_bye = g_hung = 0;
+        g_dead_at = 1;                                         /* silent at power-on */
+        games_load();
+        t = s_diag.tmo;
+        s_g.st = st[k]; s_g.my_due = 1;
+        link_shutdown();
+        CHECK_INT(g_bye, st[k] == OM_GS_ONLINE); CHECK_INT(g_hung, 1); CHECK_INT(s_g.st, OM_GS_OFF);
+        CHECK_INT(s_g.my_unread, 1); CHECK_INT(s_g.my_n, 0); CHECK_INT(s_g.my_due, 0); CHECK(s_g.my_at == my_at);
+        card_back();                                           /* the card read later */
+        ticks(100, 1);
+        CHECK_INT(s_g.my_unread, 0); CHECK_INT(s_g.my_n, 4); CHECK_INT(s_g.my_due, OM_GLUE_LIST_TRIES);
+        link_shutdown();
+        CHECK_INT(s_g.my_unread, 0); CHECK_INT(s_g.my_n, 4); CHECK_INT(s_diag.tmo, t);
+        fresh();                                               /* a list read at power-on stays read */
+        games_load();
+        ticks(3, 1);
+        s_g.st = st[k];
+        link_shutdown();
+        CHECK_INT(s_g.my_unread, 0); CHECK_INT(s_g.my_n, 4); CHECK(my_id(3) == 0xA0070004u);
+        idx_close();
+    }
 }
 
 int main(void)
@@ -609,6 +646,7 @@ int main(void)
     CHECK_INT((int)g_ncmd, 1); CHECK_INT(s_diag.tmo, 1);
     my_games_unread();
     my_games_read_error();
+    my_games_disconnect();
     /* the card that answers reads and stalls on paths, after the list was read: the titles' reads are bounded and
      * spread like the list's (3 in all, 2 then 4 minutes apart). RED: one timeout for each new room's game */
     model_reset();
