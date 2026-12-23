@@ -13,6 +13,7 @@ uint32_t g_frames, g_fps = 60;
 static uint8_t s_rx[512];
 static int s_at, s_n, checks, fails;
 static uint32_t s_caps;
+static int s_all = -1;                                  /* >= 0: every row sends this status byte */
 static sb_decoder_t s_d;
 
 #define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("%s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -56,9 +57,9 @@ int saturn_io_write_raw(const uint8_t* buf, int len)
             reply(SB_T_WELCOME, sb_seq(&s_d), r, 10);
         } else if (sb_type(&s_d) == SB_T_ROOM_Q) {
             r[0] = 9; r[1] = 5; r[7] = 12; r[8] = 0; r[11] = r[13] = 3;    /* gen, handle, seats, ours; total, rows */
-            k += member(r + k, 0, 0, SB_W_IN_ROOM, "BEN");
-            k += member(r + k, 7, 1, SB_W_OFFLINE, "ANNA");
-            k += member(r + k, 8, SB_SEAT_NONE, SB_W_LOADING, "TWELVELETTER");
+            k += member(r + k, 0, 0, s_all >= 0 ? (uint8_t)s_all : SB_W_IN_ROOM, "BEN");
+            k += member(r + k, 7, 1, s_all >= 0 ? (uint8_t)s_all : SB_W_OFFLINE, "ANNA");
+            k += member(r + k, 8, SB_SEAT_NONE, s_all >= 0 ? (uint8_t)s_all : SB_W_LOADING, "TWELVELETTER");
             r[k++] = SB_PH_LOADING; r[k++] = 4;                            /* phase, the seats its game uses */
             reply(SB_T_ROOM, sb_seq(&s_d), r, k);
         }
@@ -85,6 +86,13 @@ static void rows(uint32_t caps, int w0, int w1, int w2)
 
 int main(void)
 {
+    for (int w = 0; w <= SB_W_OFFLINE; w++) {
+        s_all = w | SB_W_UPDATE;
+        rows(0x1FF | SB_CAP_ROOM_STATUS, w, w, w);
+        s_all = w;
+        rows(0x1FF | SB_CAP_ROOM_STATUS, w, w, w);
+    }
+    s_all = -1;
     rows(0x1FF | SB_CAP_ROOM_STATUS, SB_W_IN_ROOM, SB_W_OFFLINE, SB_W_LOADING);
     rows(0x1FF, SB_W_IN_ROOM, SB_W_IN_ROOM, SB_W_IN_ROOM);
     printf("test_sbc_room: %d checks, %d failed\n", checks, fails);
