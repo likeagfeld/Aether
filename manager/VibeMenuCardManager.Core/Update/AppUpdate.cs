@@ -817,8 +817,10 @@ public static class AppUpdate
                     if (Test-File $o) {
                       # never over a file that has taken that name since
                       $to = $k; for ($i = 2; Test-Any (Join-Name $app $to); $i++) { $to = "$k.$i" }
-                      Move-File $o (Join-Name $app $to)
-                      [IO.File]::AppendAllText([IO.Path]::Combine($work, 'kept.txt'), "$n`t$to`n")
+                      try {
+                        Move-File $o (Join-Name $app $to)
+                        [IO.File]::AppendAllText([IO.Path]::Combine($work, 'kept.txt'), "$n`t$to`n")
+                      } catch { Write-Step "keep $n`: $($_.Exception.GetBaseException().Message)" }
                     }
                   }
                   $kept = @(Get-Names 'kept.txt')
@@ -836,8 +838,13 @@ public static class AppUpdate
                   Write-Step "not updated: $text (running from the folder: $users)"
                   try { [IO.File]::WriteAllText($failed, "$app`n$text`n$users`n$log`n") } catch { }
                 }
+                # a copy the player changed that could not be moved to its kept name is still in "old": nothing is cleared
+                # (the next start runs this again); it is theirs and the only one
+                $waiting = @()
+                try { $waiting = @(Get-Names 'keep.txt' | ForEach-Object { $_.Split("`t")[0] } | Where-Object { Test-File (Join-Name $old $_) }) } catch { $waiting = @('?') }
+                if ($waiting.Count) { $code = 1; Write-Step "your changed copy of $($waiting -join ', ') is still in $old`: it is put beside the new file at the next start" }
                 $lock.Dispose()
-                if (-not $left) {
+                if (-not $left -and -not $waiting.Count) {
                   try { if ((Test-File $finish) -and [IO.File]::ReadAllText($finish).Contains({{Q(FinishMark)}})) { [IO.File]::Delete($finish) } } catch { }
                   try { [IO.Directory]::Delete($work, $true) } catch { Write-Step "remove $work`: $($_.Exception.GetBaseException().Message)" }
                 }
@@ -943,13 +950,20 @@ public static class AppUpdate
                   move "$old/$n" "$app/$to" && printf '%s\t%s\n' "$n" "$to" >>"$work/kept.txt"
                 fi
               done <"$work/keep.txt"
+              waiting=
+              while IFS="$tab" read -r n k; do
+                if [ -n "$n" ] && [ -f "$old/$n" ]; then waiting="$waiting $n"; fi
+              done <"$work/keep.txt"
               while IFS= read -r n; do emptied "$n"; done <"$work/drop.txt"
               step "updated $app"
               if [ -n "$mode" ] || [ -s "$work/kept.txt" ]; then
                 { if [ -n "$mode" ]; then echo resumed; else echo updated; fi; cat "$work/kept.txt" 2>/dev/null; } >"$finished"
               fi
               [ -z "$pkg" ] || rm -f "$pkg"
-              clean
+              # a copy the player changed that could not be moved to its kept name is still in "old": nothing is
+              # cleared (the next start runs this again); it is theirs and the only one
+              if [ -n "$waiting" ]; then code=1; step "your changed copy of$waiting is still in $old: it is put beside the new file at the next start"; rm -rf "$work/lock.d"
+              else clean; fi
             else
               code=1; why=$(tail -n 1 "$log" 2>/dev/null)
               step "undoing: $why"

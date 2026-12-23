@@ -491,6 +491,45 @@ public class UpdateKeepsOtherFilesTests
         Assert.Contains("yours is release/BGM (your changed copy).MUS.2", AppUpdate.TakeFinished(Path.Combine(t.Dir, "finished.txt")));
     }
 
+    // The player's changed copy waits in the updater's folder for its move to the kept name. When that move cannot be
+    // done (something holds the file), the updater's folder must not be cleared with the only copy in it: it stays,
+    // nothing else clears it, and the next run puts the copy in place.
+    [SkippableTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_kept_copy_that_cannot_be_put_in_place_stays_safe_until_it_can(bool powershell)
+    {
+        Skips(powershell);
+        using var t = new TempCard();
+        var (app, mine) = Folder(t.Dir, "0.2");
+        File.WriteAllText(Path.Combine(app, "release", "BGM.MUS"), "my own music");
+        string package = Package(t.Dir, "0.3"), work = Path.Combine(app, AppUpdate.WorkName), waiting = Path.Combine(work, "old", "release", "BGM.MUS");
+        Prepare(t.Dir, app, powershell, package, hooks: powershell);
+        int exit;
+        if (powershell)
+        {
+            // ended just before that move (6 files replaced, 2 new, 2 removed, "done": step 18), then run again while the copy is held
+            RunUpdater(app, powershell, killAt: 18, count: Path.Combine(t.Dir, "count.txt"));
+            Assert.True(File.Exists(Path.Combine(work, "done")) && File.Exists(waiting), $"not the step before the kept copy's move: {string.Join(' ', Directory.GetFileSystemEntries(work).Select(Path.GetFileName))}\n{LogOf(t.Dir)}");
+            using (new FileStream(waiting, FileMode.Open, FileAccess.Read, FileShare.Read))
+                exit = RunUpdater(app, powershell, resume: true);
+        }
+        else exit = RunUpdater(app, powershell, path: FailingMv(t.Dir, "\"(your changed copy).MUS\""));
+        Assert.NotEqual(0, exit);
+        Assert.True(File.Exists(waiting), "the updater's folder was cleared with the player's only copy in it\n" + LogOf(t.Dir));
+        Assert.Equal("my own music", File.ReadAllText(waiting));
+        Assert.Equal("0.3", File.ReadAllText(Path.Combine(app, "version.txt")));         // the update itself is in
+        Assert.True(AppUpdate.CutOff(app, powershell));
+        Assert.Throws<UpdateException>(() => AppUpdate.Stage(package, app));
+        AppUpdate.Unstage(app);
+        Assert.Equal("my own music", File.ReadAllText(waiting));
+        Assert.True(RunUpdater(app, powershell, resume: true) == 0, LogOf(t.Dir));
+        IsVersion(app, "0.3");
+        InPlace(app, mine, "after the update");
+        Assert.Equal("my own music", File.ReadAllText(Path.Combine(app, "release", "BGM (your changed copy).MUS")));
+        Assert.Contains("yours is release/BGM (your changed copy).MUS", AppUpdate.TakeFinished(Path.Combine(t.Dir, "finished.txt")));
+    }
+
     // An update that cannot finish is undone: the new files that went in are taken out, the old ones put back, the app
     // started again and told why. The player's files are where they were all along.
     [SkippableTheory]

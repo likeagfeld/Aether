@@ -1950,7 +1950,9 @@ public sealed partial class MainWindow : Window
             }
             Core.Update.AppUpdate.Log(log, $"update to {r.Tag}: {asset.Name} ({asset.Size} B) into {appDir}");
             Core.Update.AppUpdate.Installed(appDir);        // no list of this copy's own files: refused before the download
-            string tmp = Path.Combine(Path.GetTempPath(), "vmcm-update-" + r.Version);
+            if (Core.Update.AppUpdate.Blocked(appDir) is string busy) throw new Core.Update.UpdateException(busy);     // nor after it
+            // (tests: beside their own app folder, so one test's finished download is not another's)
+            string tmp = Path.Combine(AppDirForTests != null ? AppDirForTests + "-download" : Path.GetTempPath(), "vmcm-update-" + r.Version);
             long there = new[] { asset.Name, asset.Name + ".part" }.Select(n => new FileInfo(Path.Combine(tmp, n))).Where(f => f.Exists).Select(f => f.Length).FirstOrDefault();
             Core.Update.AppUpdate.CheckSpace(appDir, tmp, asset.Size, there, UpdateFreeSpaceForTests);
             Status.Text = $"Downloading {asset.Name}...";
@@ -1971,6 +1973,7 @@ public sealed partial class MainWindow : Window
                 Core.Update.AppUpdate.Plan(appDir, staged);
             }, cancel.Token);
             _updater = Core.Update.AppUpdate.StartInfo(win, appDir, Environment.ProcessId);
+            _planAgain = true;
             Core.Update.AppUpdate.Log(log, "prepared: the updater starts when the window has closed");
             Status.Text = $"Installing {r.Version}: the Card Manager restarts when this window closes.";
             Close();
@@ -1993,6 +1996,8 @@ public sealed partial class MainWindow : Window
 
     /// <summary>A prepared update's updater, started by StartUpdater.</summary>
     System.Diagnostics.ProcessStartInfo? _updater;
+    /// <summary>The updater installs a staged version (not: finishes a cut-off update, whose plan stands).</summary>
+    bool _planAgain;
     /// <summary>One updater a run of the app, whatever the windows do.</summary>
     static int s_updaterStarted;
 
@@ -2007,6 +2012,9 @@ public sealed partial class MainWindow : Window
         string log = UpdateLogPath(), appDir = (AppDirForTests ?? AppContext.BaseDirectory).TrimEnd(Path.DirectorySeparatorChar, '/');
         try
         {
+            // The plan is made again now: the window may have stayed open for hours after a cancelled close, and a
+            // file the player changed since (their own music copied over BGM.MUS) must be in it to be kept.
+            if (_planAgain) Core.Update.AppUpdate.Plan(appDir, Path.Combine(appDir, Core.Update.AppUpdate.WorkName, "new"));
             if (StartUpdaterForTests != null) StartUpdaterForTests(start);
             else if (Interlocked.Exchange(ref s_updaterStarted, 1) == 0) Process.Start(start)?.Dispose();
             Core.Update.AppUpdate.Log(log, "the updater is started: " + string.Join(' ', start.ArgumentList));
@@ -2015,7 +2023,8 @@ public sealed partial class MainWindow : Window
         {
             Core.Update.AppUpdate.Log(log, "the updater could not be started: " + e);
             Core.Update.AppUpdate.Unstage(appDir);
-            try { File.WriteAllText(UpdateFailedPath(), $"{appDir}\nthe updater could not be started ({e.Message.TrimEnd('.')})\n\n{log}\n"); }
+            string why = e is Core.Update.UpdateException ? e.Message.TrimEnd('.') : $"the updater could not be started ({e.Message.TrimEnd('.')})";
+            try { File.WriteAllText(UpdateFailedPath(), $"{appDir}\n{why}\n\n{log}\n"); }
             catch (Exception x) when (x is IOException or UnauthorizedAccessException) { }
         }
     }

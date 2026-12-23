@@ -128,10 +128,12 @@ public class UpdateCheckTests
     [InlineData("no list")]
     [InlineData("no start")]
     [InlineData("no room")]
+    [InlineData("busy")]
     public async Task Download_and_install_stages_the_new_version_and_starts_the_updater(string what)
     {
         bool listed = what != "no list";
         Skip.If(OperatingSystem.IsMacOS(), "macOS opens the release page");
+        Skip.If(what == "busy" && !OperatingSystem.IsWindows(), "the Windows updater's lock is an open file");
         using var t = new TempCard();
         var (app, http) = AppAndRelease(t.Dir);
         if (!listed) File.Delete(Path.Combine(app, "aether-files.txt"));
@@ -141,6 +143,8 @@ public class UpdateCheckTests
         {
             var w = new MainWindow(removableDriveListForTests: () => []) { UpdateHttpForTests = http, AppDirForTests = app, StartUpdaterForTests = s => started = what == "no start" ? throw new InvalidOperationException("no shell here") : s };
             if (what == "no room") w.UpdateFreeSpaceForTests = _ => 10;
+            // an updater at work in the folder (its lock is held): said before the download, not after it
+            using var busy = what == "busy" ? new FileStream(Path.Combine(Directory.CreateDirectory(Path.Combine(app, VibeMenuCardManager.Core.Update.AppUpdate.WorkName)).FullName, "lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None) : null;
             bool closed = false;
             w.Closed += (_, _) => closed = true;
             await w.CheckForUpdates(manual: true);
@@ -150,6 +154,13 @@ public class UpdateCheckTests
             return r;
         });
         string work = Path.Combine(app, VibeMenuCardManager.Core.Update.AppUpdate.WorkName);
+        if (what == "busy")
+        {
+            Assert.False(closed);
+            Assert.Contains("being installed right now", status);
+            Assert.DoesNotContain(http.Asked, a => a.Contains("dl.example", StringComparison.Ordinal));
+            return;
+        }
         if (what == "no room")
         {
             Assert.False(closed);
@@ -238,12 +249,15 @@ public class UpdateCheckTests
             int atCancel = closed ? -1 : starts.Count;
             await w.InstallUpdate(w.AvailableUpdate!);                      // the button again
             int atSecond = closed ? -1 : starts.Count;
+            // hours later the player has changed one of the Card Manager's files: the plan is made again at the close
+            File.WriteAllText(Path.Combine(app, "NOTICE.txt"), "my own notes in the notice");
             refuse = false;
             w.Close();
             return (atCancel, atSecond, starts.Count, http.Asked.Count(a => a.Contains("dl.example", StringComparison.Ordinal)));
         });
         Assert.Equal((0, 0, 1), (atCancel, atSecond, atClose));
         Assert.Equal(1, downloads);
+        Assert.Equal("NOTICE.txt\tNOTICE (your changed copy).txt\n", File.ReadAllText(Path.Combine(app, VibeMenuCardManager.Core.Update.AppUpdate.WorkName, "keep.txt")));
     }
 
     // Rudger's review (3): an update that was cut off is said at the start (when the one try to finish it there did not
