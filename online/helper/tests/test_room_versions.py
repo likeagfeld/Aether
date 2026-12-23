@@ -3,15 +3,17 @@
 own ids, the disc file here), how helpers tell each other, who may sit, and the check when the discs have loaded.
 Simulated internet (test_rooms).  /usr/bin/python3 -m unittest -v test_room_versions"""
 
+import importlib.util
 import os
 import random
 import struct
-import types
+import subprocess
+import tempfile
 import unittest
 import zlib
+from unittest import mock
 
 import test_games
-import test_leave
 import test_lobby
 import test_lobby_people
 import test_rooms
@@ -37,18 +39,16 @@ def report(status=0, game=BM, field=None):
     return struct.pack(">BI", status, game) + (field if field is not None else bytes(64) if status else stamp(game))
 
 
+OTHER_GAME = report(0, DH, stamp(DH))
+
+
 class Versions(test_lobby_people.People):
     LIST = ONE
 
     def setUp(self):
         super(Versions, self).setUp()
-        self.listed(self.LIST)
-
-    def listed(self, rows):
-        for m in [sb] + [m for m in [getattr(self, "old", None)] if m is not None and hasattr(m, "ROOM_PROGRAMS")]:
-            was = m.ROOM_PROGRAMS
-            m.ROOM_PROGRAMS = rows
-            self.addCleanup(setattr, m, "ROOM_PROGRAMS", was)
+        self.addCleanup(setattr, sb, "ROOM_PROGRAMS", sb.ROOM_PROGRAMS)
+        sb.ROOM_PROGRAMS = self.LIST
 
     def do(self, l, op, a=0, b=0, disc=None, want=sb.T_OK):
         """l's Saturn sends a ROOM_DO; disc: the pair its card's stamp has, a whole report, or None (an old menu)."""
@@ -59,6 +59,13 @@ class Versions(test_lobby_people.People):
         got = sb.Decoder().feed(l.h.handle(l.call, sb.T_ROOM_DO, self.seq & 0xFF, body))[0]
         self.assertEqual(got[0], want, got)
         return bytes(got[2])
+
+    def fresh(self):
+        """Another run in one test: nobody online."""
+        random.seed(7)                  # as setUp: with other draws a lobby may take longer to link than group() waits
+        for l in self.all:
+            l.close()
+        self.all, self.net, self.mm = [], test_lobby.Net(), test_lobby.LocalMM(self.clock)
 
     def people(self, *names):
         """Helpers linked, each with a menu that has GAMES on its card."""
@@ -82,6 +89,14 @@ class Versions(test_lobby_people.People):
         self.do(l, sb.RO_JOIN, l.rooms.handle(self.room_of(l, host).rid), watch, disc)
         self.advance(1.0)
         self.assertIn(l.hid, host.rooms.room().members)
+
+    def seated(self, a, *names):
+        n = a.rooms.used(a.rooms.room())
+        self.assertEqual([x for x in self.seats(a)[:n] if x], list(names))
+
+    def bits(self, viewer, l):
+        """The two high bits of l's status byte in viewer's ROOM."""
+        return self.seen(viewer, l)[1] & 0xC0
 
     def news(self, l):
         """(on its Saturn, on its page)"""
@@ -266,7 +281,7 @@ class Empty(Versions):
     def test_no_byte_moves_whatever_the_menus_report(self):
         out = []
         for disc in (None, V2):
-            self.all, self.net, self.mm = [], test_lobby.Net(), test_lobby.LocalMM(self.clock)
+            self.fresh()
             a, b = self.people("A", "B")
             sent = []
             for l in (a, b):
@@ -281,6 +296,412 @@ class Empty(Versions):
             a.status_client = True
             out.append([r[1:] for r in a.rooms.room_rows()])
         self.assertEqual(out[0], out[1])
+
+
+class Seat(Versions):
+    """The host's helper seats a player only with the host's disc; each player reads what to do."""
+
+    def pair(self, host, guest, rows=TWO):
+        sb.ROOM_PROGRAMS = rows
+        a, b, c = self.people("ADA", "BEN", "CAT")
+        self.host(a, host)
+        self.join(c, a, host)
+        self.join(b, a, guest)
+        self.advance(1.0)
+        return a, b, c
+
+    def test_the_same_disc_sits_newest_or_not(self):
+        a, b, c = self.pair(V1, V1)
+        self.seated(a, "ADA", "CAT", "BEN")
+        self.assertEqual([self.bits(a, l) for l in (a, b)], [sb.W_UPDATE] * 2)
+        self.assertEqual(self.do(a, sb.RO_START)[1], 3)
+
+    def test_an_older_one_stays_in_the_room_and_everyone_reads_it(self):
+        a, b, c = self.pair(V2, V1)
+        self.seated(a, "ADA", "CAT")
+        self.assertIn(b.hid, a.rooms.room().members)
+        self.assertEqual(self.news(b), ("You need to update SATURN BOMBERMAN",) * 2)
+        self.assertEqual(self.news(a), ("BEN needs to update SATURN BOMBERMAN",) * 2)
+        self.assertEqual(self.news(c), ("BEN needs to update SATURN BOMBERMAN",) * 2)
+        for l in (a, b, c):
+            self.assertEqual([self.bits(l, x) for x in (a, b, c)], [0, sb.W_CANT_START | sb.W_UPDATE, 0], l.name)
+        self.advance(sb.NEWS_S + 5)
+        self.assertEqual(self.news(b)[0], "You need to update SATURN BOMBERMAN")         # it stands while it is so
+        self.assertEqual(self.news(a)[0], "BEN needs to update SATURN BOMBERMAN")
+        self.assertEqual(self.do(a, sb.RO_START)[1], 2)                                 # the host starts without BEN
+        self.advance(1.0)
+        self.assertEqual((a.want, b.want, c.want), (BM, 0, BM))
+
+    def test_the_host_behind_is_told_to_update_and_the_guest_whom_it_waits_for(self):
+        a, b, c = self.pair(V1, V2)
+        self.seated(a, "ADA", "CAT")
+        self.assertEqual(self.news(b), ("Waiting for ADA to update it", "Waiting for ADA to update SATURN BOMBERMAN"))
+        self.assertEqual(self.news(a), ("Update SATURN BOMBERMAN to play with BEN",) * 2)
+        self.assertEqual(self.news(c)[0], "BEN has a newer version")
+        self.assertEqual((self.bits(a, a), self.bits(a, b)), (sb.W_UPDATE, sb.W_CANT_START))
+
+    def test_a_pair_the_list_does_not_have(self):
+        a, b, c = self.pair(V1, DEV)
+        self.seated(a, "ADA", "CAT")
+        self.assertEqual(self.news(b)[1], "ADA has another version of SATURN BOMBERMAN")
+        self.assertEqual(self.news(a), ("BEN has another version", "BEN has another version of SATURN BOMBERMAN"))
+        self.do(a, sb.RO_GAME, b=BM, disc=DEV)                         # the host takes the same one: BEN sits, CAT not
+        self.advance(1.0)
+        self.seated(a, "ADA", "BEN")
+        self.assertEqual(self.news(c)[0], "ADA has another version")
+
+    def test_a_retired_one_sits_nowhere_even_with_its_like(self):
+        a, b, c = self.pair(V1, V1, GONE)
+        self.seated(a)
+        self.advance(sb.NEWS_S)                                         # past "BEN joined the room"
+        self.assertEqual((self.news(a)[0], self.news(b)[0]), ("You need to update SATURN BOMBERMAN",) * 2)
+        self.do(a, sb.RO_START, want=sb.T_ERROR)
+
+    def test_a_host_with_a_retired_one_seats_nobody_until_it_reports_another(self):
+        a, b, c = self.pair(V1, V2, GONE)
+        self.seated(a)
+        self.assertEqual(self.news(b)[0], "Waiting for ADA to update it")
+        self.do(a, sb.RO_DISC, disc=V2)
+        self.advance(1.0)
+        self.seated(a, "ADA", "BEN")
+
+    def test_a_stamp_that_is_not_valid_does_not_sit_whatever_the_list_holds(self):
+        for rows in (ONE, TWO):
+            self.fresh()
+            a, b, c = self.pair(V1, report(1), rows)
+            self.seated(a, "ADA", "CAT")
+            self.assertEqual(self.news(b)[0], "You need to update SATURN BOMBERMAN")
+            self.assertEqual(self.bits(a, b), sb.W_CANT_START)
+            self.do(b, sb.RO_DISC, disc=report(2))
+            self.advance(1.0)
+            self.assertEqual((self.news(b)[0], self.news(a)[0]), ("Your card did not answer", "BEN's card did not answer"))
+            self.do(b, sb.RO_DISC, disc=V1)
+            self.advance(1.0)
+            self.seated(a, "ADA", "CAT", "BEN")
+            self.assertEqual(self.bits(a, b), sb.W_UPDATE if rows is TWO else 0)
+
+    def test_a_menu_that_cannot_say_sits_while_there_is_one_room_program_and_not_with_two(self):
+        a, b, c = self.pair(V1, None, ONE)
+        self.seated(a, "ADA", "CAT", "BEN")
+        self.assertEqual(self.bits(a, b), 0)
+        self.assertNotIn("card", self.news(b)[0])
+        sb.ROOM_PROGRAMS = TWO
+        self.advance(1.0)
+        self.seated(a, "ADA", "CAT")
+        self.assertEqual(self.news(b)[0], "Update your card in the Card Manager")
+        self.assertEqual(self.news(a), ("BEN needs to update the card", "BEN needs to update the card in the Card Manager"))
+
+    def test_a_host_whose_menu_cannot_say(self):
+        a, b, c = self.pair(None, V1)
+        self.seated(a)
+        self.advance(sb.NEWS_S)
+        self.assertEqual(self.news(a)[0], "Update your card in the Card Manager")
+        self.assertEqual(self.news(b)[0], "Waiting for ADA to update it")
+
+    def test_no_way_into_a_seat(self):
+        a, b, c = self.pair(V2, V1)
+        at_a = a.peers[b.hid].idx
+        self.assertEqual(self.do(b, sb.RO_SEAT, 5, 0, want=sb.T_ERROR)[0], sb.E_DISC)       # it takes one
+        self.assertEqual(self.do(b, sb.RO_REQUEST, 0, want=sb.T_ERROR)[0], sb.E_DISC)       # ... or asks for one
+        self.assertEqual(self.do(a, sb.RO_SEAT, 5, at_a, want=sb.T_ERROR)[0], sb.E_DISC)    # it is given one
+        self.assertEqual(self.news(a)[0], "BEN needs to update SATURN BOMBERMAN")
+        a.rooms.room().requests[b.hid] = 3
+        self.assertEqual(self.do(a, sb.RO_GRANT, at_a, 1, want=sb.T_ERROR)[0], sb.E_DISC)
+        self.do(a, sb.RO_SEAT, 11, at_a)                                                    # one that sits out: yes
+        self.assertEqual(self.do(a, sb.RO_SEAT, 11, 0, want=sb.T_ERROR)[0], sb.E_DISC)      # a swap that brings it in
+        b._send(sb.D_ROOM_REQ, struct.pack(">IBB", a.rooms.mine, sb.RQ_TAKE, 6), b.peers[a.hid])   # past its own helper
+        self.advance(1.0)
+        self.seated(a, "ADA", "CAT")
+        self.assertEqual((b.rooms.note[0], self.news(b)[0]), (sb.E_DISC, "You need to update SATURN BOMBERMAN"))
+
+    def test_one_that_joins_without_saying_what_it_has_does_not_sit_until_it_does(self):
+        sb.ROOM_PROGRAMS = TWO
+        a, b = self.people("ADA", "BEN")
+        self.host(a, V2)
+        self.join(b, a, report(3, 0, bytes(64)))                        # its menu had not seen the room's game yet
+        self.seated(a, "ADA")
+        self.do(b, sb.RO_DISC, disc=V2)
+        self.advance(1.0)
+        self.seated(a, "ADA", "BEN")
+
+    def test_a_player_the_host_cannot_seat_reads_it_as_you_again(self):
+        a, b, c = self.pair(V2, V1)
+        self.advance(sb.NEWS_S + 1)
+        a.rooms._say(a.rooms.room(), "SOMETHING ELSE")
+        self.advance(1.0)
+        self.assertEqual(self.news(b)[0], "SOMETHING ELSE")
+        self.do(a, sb.RO_SEAT, 5, a.peers[b.hid].idx, want=sb.T_ERROR)
+        self.advance(1.0)
+        self.assertEqual(a.rooms.room().news[1], "BEN needs to update SATURN BOMBERMAN")
+        self.assertEqual(self.news(b)[0], "You need to update SATURN BOMBERMAN")
+
+    def test_a_watcher_is_checked_when_it_takes_a_seat(self):
+        sb.ROOM_PROGRAMS = TWO
+        a, b, c = self.people("ADA", "BEN", "CAT")
+        self.host(a, V2)
+        self.join(c, a, V2)
+        self.join(b, a, V1, watch=1)
+        self.assertEqual(self.do(a, sb.RO_SEAT, 4, a.peers[b.hid].idx, want=sb.T_ERROR)[0], sb.E_DISC)
+        self.do(b, sb.RO_DISC, disc=V2)
+        self.advance(1.0)
+        self.assertEqual(self.watching(a), ["BEN"])                     # it watches by its own choice
+        self.do(b, sb.RO_SEAT, 4, 0)
+        self.advance(1.0)
+        self.seated(a, "ADA", "CAT", "BEN")
+
+    def test_a_watcher_who_differs_is_left_out_of_the_start(self):
+        sb.ROOM_PROGRAMS = TWO
+        a, b, c = self.people("ADA", "BEN", "CAT")
+        self.host(a, V2)
+        self.join(c, a, V2)
+        self.join(b, a, V1, watch=1)
+        self.do(a, sb.RO_START)
+        self.advance(1.0)
+        self.assertEqual((a.want, b.want, c.want), (BM, 0, BM))
+        self.assertEqual(self.news(a)[0], "BEN needs to update SATURN BOMBERMAN")
+
+    def test_the_wait_line_passes_over_it(self):
+        a, b, c = self.pair(V2, V1)
+        r = a.rooms.room()
+        r.line = [b.hid]
+        a.rooms._rotate(r)
+        self.assertNotIn(b.hid, [s[0] for s in r.seats[:a.rooms.used(r)] if s])
+
+    def test_an_invite_accepted(self):
+        sb.ROOM_PROGRAMS = TWO
+        a, b = self.people("ADA", "BEN")
+        self.host(a, V2)
+        a.rooms.invite(b.hid)
+        self.advance(1.0)
+        self.do(b, sb.RO_ANSWER, b.rooms.handle(a.rooms.mine), 1, V1)
+        self.advance(1.0)
+        self.seated(a, "ADA")
+        self.assertEqual(self.news(b)[0], "You need to update SATURN BOMBERMAN")
+
+    def test_two_who_cannot_play_are_one_line(self):
+        a, b, c = self.pair(V2, V1)
+        self.do(c, sb.RO_DISC, disc=report(2))
+        self.advance(1.0)
+        self.assertEqual(self.news(a), ("2 players can't play",
+                                        "CAT's card did not answer; BEN needs to update SATURN BOMBERMAN"))
+        self.assertEqual(self.news(c)[0], "Your card did not answer")
+
+    def test_a_game_not_on_the_list_is_not_looked_at(self):
+        a, b, c = self.pair(V2, V1)
+        self.do(a, sb.RO_GAME, b=DH, disc=OTHER_GAME)
+        self.advance(1.0)
+        self.assertEqual(self.bits(a, b), 0)
+        self.do(a, sb.RO_SEAT, 1, a.peers[b.hid].idx)
+        self.assertIn("BEN", self.seats(a)[:2])
+
+
+class GameChange(Versions):
+    """The host picks another game: each player's menu says what it has, or its time to say so ends."""
+
+    LIST = TWO
+
+    def setUp(self):
+        super(GameChange, self).setUp()
+        self.addCleanup(setattr, sb, "START_COUNT_S", sb.START_COUNT_S)
+        sb.START_COUNT_S = 5.0
+        self.ls = a, b, c = self.people("ADA", "BEN", "CAT")
+        self.do(a, sb.RO_CREATE)
+        self.do(a, sb.RO_GAME, b=DH, disc=OTHER_GAME)
+        self.advance(2.5)
+        for l in (b, c):
+            self.join(l, a, OTHER_GAME)
+        self.do(a, sb.RO_GAME, b=BM, disc=V2)
+        self.advance(0.5)
+
+    def test_a_seated_player_keeps_its_seat_while_it_is_asked_and_the_start_waits(self):
+        a, b, c = self.ls
+        self.seated(a, "ADA", "BEN", "CAT")
+        self.do(b, sb.RO_DISC, disc=V2)
+        self.do(a, sb.RO_START)
+        self.advance(6.0)
+        self.assertEqual((a.rooms.room().phase, self.news(a)[0]), (sb.PH_IDLE, "Checking CAT's disc"))
+        self.do(c, sb.RO_DISC, disc=V2)
+        self.advance(1.0)
+        self.assertEqual((a.rooms.room().phase, len(a.rooms.room().start["plays"])), (sb.PH_LOADING, 3))
+
+    def test_the_one_who_never_answers_is_named_and_the_host_starts_without_it(self):
+        a, b, c = self.ls
+        self.do(b, sb.RO_DISC, disc=V2)
+        self.do(a, sb.RO_START)
+        self.advance(sb.PICK_WAIT_S + 1)
+        self.assertEqual(self.news(a), ("No answer from CAT",) * 2)
+        self.assertEqual((a.rooms.room().count_end, a.rooms.room().phase), (None, sb.PH_IDLE))      # the host decides
+        self.seated(a, "ADA", "BEN")
+        self.do(a, sb.RO_START)
+        self.advance(6.0)
+        self.assertEqual([h for h in a.rooms.room().start["plays"] if h], [a.hid, b.hid])
+
+    def test_a_late_answer_seats_it_again(self):
+        a, b, c = self.ls
+        self.do(b, sb.RO_DISC, disc=V2)
+        self.advance(sb.PICK_WAIT_S + 1)
+        self.seated(a, "ADA", "BEN")
+        self.do(c, sb.RO_DISC, disc=V2)
+        self.advance(1.0)
+        self.seated(a, "ADA", "BEN", "CAT")
+
+    def test_one_that_answers_with_another_version_stops_the_count(self):
+        a, b, c = self.ls
+        self.do(b, sb.RO_DISC, disc=V2)
+        self.do(a, sb.RO_START)
+        self.advance(1.0)
+        self.do(c, sb.RO_DISC, disc=V1)
+        self.advance(8.0)
+        self.assertEqual((a.rooms.room().count_end, a.rooms.room().phase), (None, sb.PH_IDLE))
+        self.assertEqual(self.news(a)[0], "CAT needs to update SATURN BOMBERMAN")
+        self.seated(a, "ADA", "BEN")
+
+    def test_a_player_away_from_its_menu_has_longer_and_not_for_ever(self):
+        a, b, c = self.ls
+        self.do(b, sb.RO_DISC, disc=V2)
+        c.loading = True                                                # on its way back from the game before
+        c._info_all()
+        self.advance(sb.PICK_WAIT_S + 5)
+        self.seated(a, "ADA", "BEN", "CAT")
+        self.advance(sb.PICK_MAX_S - sb.PICK_WAIT_S)
+        self.seated(a, "ADA", "BEN")
+        self.assertEqual(self.news(a)[0], "No answer from CAT")
+
+    def test_a_host_that_never_answers(self):
+        a, b, c = self.ls
+        self.do(b, sb.RO_DISC, disc=V2)
+        self.do(a, sb.RO_GAME, b=DH, disc=OTHER_GAME)
+        a.versions.reports.clear()
+        a.rooms.set_game(BM)                                            # from its page: its menu should say, and does not
+        self.advance(sb.PICK_WAIT_S + 2)
+        self.seated(a)
+        self.assertEqual((self.news(a)[0], self.news(b)[0]), ("Your card did not answer", "No answer from ADA"))
+
+    def test_the_host_goes_back_to_a_game_everyone_has(self):
+        a, b, c = self.ls
+        self.do(c, sb.RO_DISC, disc=V1)
+        self.advance(1.0)
+        self.do(a, sb.RO_GAME, b=DH, disc=OTHER_GAME)
+        self.advance(1.0)
+        self.assertEqual(sorted(x for x in self.seats(a) if x), ["ADA", "BEN", "CAT"])
+        self.assertEqual(self.bits(a, c), 0)
+
+
+AO = "d56f850e6a1fc94dcfca74eef422966eec2b81e2"
+
+
+def ao_helper():
+    """sbhelper.py as AO had it before room versions (SB_AO_HELPER: a file instead), as a module; None: not here."""
+    path = os.environ.get("SB_AO_HELPER")
+    if not path:
+        got = subprocess.run(["git", "show", AO + ":online/helper/sbhelper.py"], cwd=test_lobby.REPO,
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        if got.returncode:
+            return None
+        with tempfile.NamedTemporaryFile(suffix=".py", delete=False) as f:
+            f.write(got.stdout)
+        path = f.name
+    spec = importlib.util.spec_from_file_location("sbhelper_ao", path)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    if not os.environ.get("SB_AO_HELPER"):
+        os.unlink(path)
+    m.START_COUNT_S = 0
+    return m
+
+
+class OldHelper(Versions):
+    """Against the helper AO has today, as the host and as a guest."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.ao = ao_helper()
+        if cls.ao is None:
+            raise unittest.SkipTest("no AO helper here (git show %s, or SB_AO_HELPER)" % AO[:9])
+
+    def make(self, name, *a, **k):
+        with mock.patch.object(test_lobby, "sb", self.ao if name.startswith("OLD") else sb):
+            return super(OldHelper, self).make(name, *a, **k)
+
+    def menu(self, l, *a, **k):
+        with mock.patch.object(test_lobby_people, "sb", self.ao if l.name.startswith("OLD") else sb):
+            return super(OldHelper, self).menu(l, *a, **k)
+
+    def together(self, host, guest, rows, hdisc=V1):
+        self.fresh()
+        sb.ROOM_PROGRAMS = rows
+        a, b = self.people(host, guest)
+        self.host(a, hdisc)
+        return a, b
+
+    def test_an_old_guest_plays_as_today_with_an_empty_list_and_with_one(self):
+        for rows in ({}, ONE):
+            a, b = self.together("NEW", "OLDIE", rows)
+            self.join(b, a, None)
+            self.advance(sb.PICK_WAIT_S + 2)
+            self.seated(a, "NEW", "OLDIE")
+            self.do(a, sb.RO_START)
+            self.advance(1.0)
+            self.assertEqual((a.want, b.want), (BM, BM))
+
+    def test_an_old_host_is_played_with_as_today_with_an_empty_list_and_with_one(self):
+        for rows in ({}, ONE):
+            a, b = self.together("OLDIE", "NEW", rows, hdisc=None)
+            self.join(b, a, V1)
+            self.advance(sb.PICK_WAIT_S + 2)
+            self.seated(a, "OLDIE", "NEW")
+            self.do(a, sb.RO_START)
+            self.advance(1.0)
+            self.assertEqual((a.want, b.want), (BM, BM))
+
+    def test_an_old_guest_does_not_sit_once_two_are_out_and_reads_it_as_news(self):
+        a, b = self.together("NEW", "OLDIE", TWO)
+        self.join(b, a, None)
+        self.advance(1.0)
+        self.seated(a, "NEW")
+        self.assertEqual((self.news(a)[0], self.news(b)[0]), ("OLDIE's helper is out of date",) * 2)
+        b._send(sb.D_ROOM_REQ, struct.pack(">IBB", a.rooms.mine, sb.RQ_TAKE, 3), b.peers[a.hid])
+        self.advance(1.0)
+        self.seated(a, "NEW")
+
+    def test_an_old_host_is_refused_once_two_are_out(self):
+        a, b = self.together("OLDIE", "NEW", TWO, hdisc=None)
+        got = self.do(b, sb.RO_JOIN, b.rooms.handle(self.room_of(b, a).rid), 0, V1, want=sb.T_ERROR)
+        self.assertEqual((got[0], self.news(b)[0]), (sb.E_DISC, "OLDIE's helper is out of date"))
+        self.advance(1.0)
+        self.assertNotIn(b.hid, a.rooms.room().members)
+
+    def change(self):
+        """b joined an old host's room with another game, which then picks the listed one."""
+        a, b = self.together("OLDIE", "NEW", TWO, hdisc=None)
+        a.rooms.set_game(DH)
+        self.advance(2.5)
+        self.join(b, a, OTHER_GAME)
+        a.rooms.set_game(BM)
+        self.advance(1.0)
+        self.assertIn(b.hid, a.rooms.room().members)
+        return a, b
+
+    def test_an_old_host_that_starts_such_a_game_is_left_and_nothing_loads(self):
+        a, b = self.change()
+        self.do(a, sb.RO_START)
+        self.advance(1.0)
+        self.assertEqual((b.want, b.rooms.mine, self.news(b)[0]), (0, None, "OLDIE's helper is out of date"))
+        self.assertNotIn(b.hid, a.rooms.room().members)
+
+    def test_an_old_host_that_only_picks_it_is_left_too(self):
+        a, b = self.change()
+        self.advance(sb.PICK_WAIT_S + 2)
+        self.assertEqual((b.rooms.mine, self.news(b)[0]), (None, "OLDIE's helper is out of date"))
+
+    def test_an_old_helper_on_a_lite_disc_is_known_by_what_its_disc_sent(self):
+        a, b = self.together("NEW", "OLDIE", TWO)
+        b.set_local(game=BM)
+        b.set_disc(BM, V1, (0, 0))
+        self.advance(1.0)
+        self.join(b, a, None)
+        self.advance(1.0)
+        self.seated(a, "NEW", "OLDIE")
 
 
 if __name__ == "__main__":
