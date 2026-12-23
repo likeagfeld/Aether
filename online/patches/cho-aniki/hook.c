@@ -37,13 +37,16 @@
 #define LS_SEATS CHO_SEATS
 #define LS_PADW  CHO_PADW
 #define LS_DROP_RESETS
+#define LS_MOVIE
 #define LS_SENDS_SYNC               /* a console whose movie ended waits for the others' with LS_PAD_SYNC */
 #ifdef HARNESS
 #define LS_MB     0x26002800        /* rig/lsharness.py's mailbox, in Aether's stub home (no Aether in the rig) */
 #define LS_PADLOG
+#define LS_NO_GUARD                 /* no Aether in the rig either: its room goes to the pad log */
 #endif
 #define LS_NO_STUCK                 /* the freeze report: no vblank call yet (common/lsnet.h) */
 #include "lsnet.h"
+#define LS_VBL_NO_MAC               /* test_cho: nothing compiled here touches MACH/MACL */
 #include "ls_vbl.h"
 
 static unsigned long ls_hash(void)
@@ -137,7 +140,8 @@ static void movie_run(unsigned long h)
 }
 
 /* In place of the movie's first pad reader, once per pass of its loop: at most one run a field, and only once its
-   bundle is in (never a wait), so the movie plays at its own speed and each console steps the runs it gets. */
+   bundle is in (never a wait: ls_ask), so the movie plays at its own speed and each console steps the runs it gets.
+   The field count is a byte: its wrap lets ls_ask ask once more, no harm. */
 void hook_movie_pad(unsigned long h)
 {
     ls_vbl_chain(LS_VEC_VBLANK_OUT);
@@ -149,7 +153,7 @@ void hook_movie_pad(unsigned long h)
         ls_offer();
         M.offered = S.run + 1;
     }
-    if (!ls_have() || M.stopped || *(volatile unsigned char *)&M.field == M.stepped)
+    if (M.stopped || *(volatile unsigned char *)&M.field == M.stepped || !ls_ask(*(volatile unsigned char *)&M.field))
         return;
     M.stepped = M.field;
     movie_run(h);

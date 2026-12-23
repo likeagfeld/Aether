@@ -253,11 +253,26 @@ class Source(unittest.TestCase):
     def test_lsnet_knobs(self):
         src = hook_src()
         self.assertIn("#define LS_DROP_RESETS", src)
-        self.assertNotIn("LS_NO_GUARD", src)
+        rig = src[src.index("#ifdef HARNESS"):]
+        rig = rig[:rig.index("#endif")]
+        self.assertNotIn("LS_NO_GUARD", src.replace(rig, ""))       # the rig's build only
         self.assertNotIn("LS_KEEPALIVE", src)       # loads run seconds without a step: no quiet-reset check
         self.assertIn("#define LS_SENDS_SYNC", src)     # the movie's end: every console waits with LS_PAD_SYNC
         self.assertIn('#include "ls_vbl.h"', src)
         self.assertIn("ls_leave_watch(", body(src, "void ls_vbl_core(void)"))
+
+    def test_movie_asks_and_never_waits(self):
+        """A movie's run: this pad up once, one run a field at most, a missing bundle asked for (ls_ask), no wait."""
+        src = hook_src()
+        self.assertIn("#define LS_MOVIE\n", src)
+        mv = body(src, "void hook_movie_pad(unsigned long h)")
+        ask = "M.field == M.stepped || !ls_ask(*(volatile unsigned char *)&M.field))\n        return;"
+        self.assertIn("if (M.stopped || *(volatile unsigned char *)&" + ask, mv)
+        self.assertLess(mv.index("ls_offer();"), mv.index("ls_ask("))
+        self.assertLess(mv.index("ls_ask("), mv.index("movie_run(h);"))
+        self.assertNotIn("ls_have", mv)
+        self.assertNotIn("ls_next", mv)
+        self.assertNotIn("LS_LSR_GONE", src)            # no room for it (NOTES.md)
 
     def test_compiled_object_has_no_multiply(self):
         lst = HERE / "build" / "hook.lst"
