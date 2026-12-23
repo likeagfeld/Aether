@@ -56,6 +56,9 @@ public sealed partial class OnlineGames
     public required string Origin { get; init; }
     /// <summary>Why a feed entry is not offered (not ready, another compat, a patch that did not check).</summary>
     public IReadOnlyList<string> Notes { get; init; } = [];
+    /// <summary>The released room program the feed names, checked and kept (AetherFeed.KeptRoom has its bytes); null
+    /// when the feed names none or it could not be checked.</summary>
+    public RoomProgram? Room { get; init; }
 
     /// <summary>No games: the list before the feed is read (and with no feed at all).</summary>
     public static OnlineGames Empty { get; } = new() { Games = [], Origin = "empty" };

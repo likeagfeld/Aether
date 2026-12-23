@@ -328,13 +328,18 @@ public static class RoomDisc
 
     static readonly byte[] JournalMagic = "AETHER ROOM UPDATE 1\n"u8.ToArray();
 
-    /// <summary>The journal's bytes: the magic, the track file's length, the number of sectors, each as step, lba and
-    /// its 2352 bytes, then zlib's CRC-32 of all before it.</summary>
-    static byte[] Journal(long trackLength, List<Write> writes)
+    /// <summary>The journal's bytes: the magic, the disc's name for whoever keeps the journal (UTF-8, its length
+    /// first), the track file's length, the number of sectors, each as step, lba and its 2352 bytes, then zlib's CRC-32
+    /// of all before it.</summary>
+    static byte[] Journal(string disc, long trackLength, List<Write> writes)
     {
         using var m = new MemoryStream();
         m.Write(JournalMagic);
+        byte[] name = Encoding.UTF8.GetBytes(disc);
         Span<byte> n = stackalloc byte[12];
+        BinaryPrimitives.WriteInt32BigEndian(n, name.Length);
+        m.Write(n[..4]);
+        m.Write(name);
         BinaryPrimitives.WriteInt64BigEndian(n, trackLength);
         BinaryPrimitives.WriteInt32BigEndian(n[8..], writes.Count);
         m.Write(n);
@@ -353,11 +358,16 @@ public static class RoomDisc
     }
 
     /// <summary>A whole journal's sectors and the track length it was made for; null when it is cut short or not one.</summary>
-    static (long TrackLength, List<Write> Writes)? ReadJournal(byte[] j)
+    static (string Disc, long TrackLength, List<Write> Writes)? ReadJournal(byte[] j)
     {
         int at = JournalMagic.Length;
-        if (j.Length < at + 16 || !j.AsSpan(0, at).SequenceEqual(JournalMagic)) return null;
+        if (j.Length < at + 20 || !j.AsSpan(0, at).SequenceEqual(JournalMagic)) return null;
         if (BinaryPrimitives.ReadUInt32BigEndian(j.AsSpan(j.Length - 4)) != CommonHeader.Crc32(j.AsSpan(0, j.Length - 4))) return null;
+        int nameLength = BinaryPrimitives.ReadInt32BigEndian(j.AsSpan(at));
+        at += 4;
+        if (nameLength < 0 || j.Length < at + (long)nameLength + 16) return null;
+        string disc = Encoding.UTF8.GetString(j.AsSpan(at, nameLength));
+        at += nameLength;
         long length = BinaryPrimitives.ReadInt64BigEndian(j.AsSpan(at));
         int count = BinaryPrimitives.ReadInt32BigEndian(j.AsSpan(at + 8));
         at += 12;
@@ -365,7 +375,7 @@ public static class RoomDisc
         var w = new List<Write>(count);
         for (int i = 0; i < count; i++, at += 5 + Sector)
             w.Add(new Write(j[at], BinaryPrimitives.ReadInt32BigEndian(j.AsSpan(at + 1)), j.AsSpan(at + 5, Sector).ToArray()));
-        return (length, w);
+        return (disc, length, w);
     }
 
     /// <summary>The sectors written to the track file in order, each step flushed to the disk before the next.
@@ -387,20 +397,30 @@ public static class RoomDisc
     /// <summary>`program` in place of the room program of the disc at `track01`, in place and in the safe order (see
     /// the top). False: the disc already has it, nothing written. RoomDiscException: refused, nothing written. An
     /// update that was cut off is taken up first (Resume). `journal`: the file that keeps what is to be written
-    /// while it is.</summary>
-    public static bool Update(string track01, byte[] program, string journal, Action<int>? wrote = null)
+    /// while it is; `disc`: the disc's name kept in it (Pending gives it back).</summary>
+    public static bool Update(string track01, byte[] program, string journal, Action<int>? wrote = null, string disc = "")
     {
+        if (Pending(journal) is string waits && waits != disc)
+            throw new RoomDiscException($"the update of {(waits.Length > 0 ? waits : "another disc")} that was cut off has to be finished first: nothing written");
         Resume(track01, journal);
         byte[] track = File.ReadAllBytes(track01);
         if (Plan(track, program) is not { } writes) return false;
         using (var j = new FileStream(journal, FileMode.Create, FileAccess.Write, FileShare.None))
         {
-            j.Write(Journal(track.Length, writes));
+            j.Write(Journal(disc, track.Length, writes));
             j.Flush(flushToDisk: true);
         }
         Apply(track01, writes, wrote);
         File.Delete(journal);
         return true;
+    }
+
+    /// <summary>The disc's name a whole journal was written with (an update of it was cut off and waits for Resume);
+    /// null with no journal, or one that was cut while it was written.</summary>
+    public static string? Pending(string journal)
+    {
+        try { return File.Exists(journal) && ReadJournal(File.ReadAllBytes(journal)) is { } j ? j.Disc : null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
     /// <summary>Finishes an update that was cut off: a whole journal is written to the disc again from its first

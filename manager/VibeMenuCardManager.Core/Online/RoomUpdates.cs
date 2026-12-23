@@ -1,0 +1,103 @@
+// Aether Card Manager, GPL-3.0-or-later.
+// The room program of the online discs on a card, updated in place (RoomDisc) from the released one the feed names
+// (its "room" entry: AetherFeed). Which program a disc has is read from the disc's own stamp (DiscStamp), the only
+// source: a disc without a readable stamp is never offered an update here.
+//
+// One update at a time: what is to be written is kept in /aether/ROOM.UPD while it is, with the disc's card folder in
+// it. A cut-off update leaves a disc whose SB.BIN has no size, which nothing reads as an online disc, so it is
+// finished (ResumePending) before the card's lists are written, by whoever writes them: Save changes, a card build and
+// the list written after discs are made. The card is written to only through CardFs (its confirmed volume).
+using VibeMenuCardManager.Core.Card;
+using VibeMenuCardManager.Core.Saves;
+
+namespace VibeMenuCardManager.Core.Online;
+
+/// <summary>The released room program, as the feed names it. RoomId: zlib's CRC-32 of the file zero-filled to a
+/// multiple of 4, what a disc's stamp carries; Older: the room ids it replaces.</summary>
+public sealed record RoomProgram(string Version, string Changes, string Path, long Size, string Sha256, uint RoomId, IReadOnlyList<uint> Older);
+
+/// <summary>A disc on the card with an older room program: its card folder, its title and the program it has.</summary>
+public sealed record RoomUpdate(string Folder, string Title, uint RoomId);
+
+public static class RoomUpdates
+{
+    public const string JournalSdPath = "/aether/ROOM.UPD";
+
+    /// <summary>The Track 01 file of the disc in a card folder ("AetherOnlineGames/Game"), or null.</summary>
+    static string? TrackOf(string root, string folder)
+    {
+        try
+        {
+            string dir = Path.Combine(root, folder.Replace('/', Path.DirectorySeparatorChar));
+            if (!Directory.Exists(dir)) return null;
+            foreach (var cue in Directory.EnumerateFiles(dir, "*.cue").Order(StringComparer.OrdinalIgnoreCase))
+                if (OnlineIndex.Track1(cue) is string t1 && File.Exists(t1)) return t1;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return null;
+    }
+
+    /// <summary>The discs on the card whose stamp names a room program the released one replaces. A disc without a
+    /// readable stamp, or with the released program or one this list does not know, is not in it.</summary>
+    public static List<RoomUpdate> Find(RoomProgram released, string root)
+    {
+        var o = new List<RoomUpdate>();
+        if (o.Count == 0) return o;         // NOT WIRED YET (the tests' red run)
+        string online = Path.Combine(root, OnlineIndex.Folder);
+        try
+        {
+            if (!Directory.Exists(online)) return o;
+            foreach (var cue in OnlineIndex.Cues(online))
+            {
+                if (DiscStamp.OfCue(cue) is not { } ids || !released.Older.Contains(ids.RoomId)) continue;
+                string folder = (OnlineIndex.Folder + "/" + Path.GetRelativePath(online, Path.GetDirectoryName(cue)!)).Replace(Path.DirectorySeparatorChar, '/');
+                o.Add(new RoomUpdate(folder, OnlineIndex.ReadDisc(cue)?.Title ?? Path.GetFileName(Path.GetDirectoryName(cue)!), ids.RoomId));
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return o;
+    }
+
+    /// <summary>The card folder of the disc whose update was cut off and waits to be finished, or null. Reads only.</summary>
+    public static string? Pending(string root) => root.Length < 0 ? null :      // NOT WIRED YET
+        (string?)null ?? NotYet(Path.Combine(root, JournalSdPath.TrimStart('/').Replace('/', Path.DirectorySeparatorChar)));
+
+    static string? NotYet(string journal) => null;
+
+    /// <summary>Finishes a cut-off update, before the card's lists are written: what was done, in a sentence, or null
+    /// when nothing waited. A journal cut while it was written is removed (the disc is as it was); one whose disc is
+    /// no longer on the card is removed too.</summary>
+    public static string? ResumePending(CardFs fs)
+    {
+        string journal = fs.Host(JournalSdPath);
+        if (journal.Length > 0) return null;         // NOT WIRED YET
+        if (!File.Exists(journal)) return null;
+        fs.Verify();
+        if (RoomDisc.Pending(journal) is not string disc) { File.Delete(journal); return null; }
+        if (TrackOf(fs.Root, disc) is not string track)
+        {
+            File.Delete(journal);
+            return $"A room update of /{disc} was cut off, and that disc is no longer on the card: nothing to finish.";
+        }
+        try { RoomDisc.Resume(track, journal); }
+        catch (RoomDiscException e) { return $"The room update of /{disc} that was cut off could not be finished: {e.Message}"; }
+        return $"The room update of /{disc} that was cut off is finished.";
+    }
+
+    /// <summary>The released room program written into the disc in `folder`, in place. False: the disc already has it.
+    /// RoomDiscException: refused, with why, and nothing written (also when `program` is not the released file). A
+    /// cut-off update of any disc is finished first. The card's lists are the caller's to write afterwards (the
+    /// disc's Track 01 changed).</summary>
+    public static bool Update(CardFs fs, string folder, RoomProgram released, byte[] program) => Update(fs, folder, released, program, null);
+
+    internal static bool Update(CardFs fs, string folder, RoomProgram released, byte[] program, Action<int>? wrote)
+    {
+        if (program.LongLength != released.Size || AetherFeed.Sha(program) != released.Sha256 || RoomDisc.ProgramId(program) != released.RoomId)
+            throw new RoomDiscException("the room program is not the released one (its size, sha256 or id differs): nothing written");
+        fs.Verify();
+        if (ResumePending(fs) is string said && File.Exists(fs.Host(JournalSdPath))) throw new RoomDiscException(said + " Nothing written.");
+        if (TrackOf(fs.Root, folder) is not string track) throw new RoomDiscException($"no online disc in /{folder}");
+        fs.Verify();
+        return RoomDisc.Update(track, program, fs.Host(JournalSdPath), wrote, folder);
+    }
+}

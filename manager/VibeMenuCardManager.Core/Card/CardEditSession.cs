@@ -207,6 +207,9 @@ public sealed class CardLoad
     /// <summary>Online discs in AetherOnlineGames that ONLINE.IDX does not list (copied in by hand), found at Load():
     /// Save changes lists them (it writes ONLINE.IDX every time). Nothing is written at Load().</summary>
     public List<string> UnlistedOnlineDiscs = [];
+    /// <summary>The card folder of an online disc whose room update was cut off (RoomUpdates.Pending): Save changes
+    /// finishes it before anything is listed. Nothing is written at Load().</summary>
+    public string? PendingRoomUpdate;
     /// <summary>AetherOnlineGames holds discs but has no folder logo (filled by hand): Save changes adds FOLDER.PNG.</summary>
     public bool OnlineArtMissing;
 }
@@ -343,6 +346,7 @@ public static class CardEditSession
             StaleBucketArt = OnlineBuckets.StaleFolderArt(root),
             BucketMoves = OnlineBuckets.ClassicRename(root),
             UnlistedOnlineDiscs = OnlineIndex.Unlisted(root),
+            PendingRoomUpdate = Online.RoomUpdates.Pending(root),
             OnlineArtMissing = OnlineBuckets.FolderArtMissing(root, OnlineKind.AetherOnline),
             PendingRecovery = journal,
         };
@@ -467,6 +471,8 @@ public static class CardEditSession
         if (load.StaleBucketArt.Count > 0)
             o.Add($"update the folder logo (FOLDER.PNG) of {string.Join(", ", load.StaleBucketArt.Select(b => "/" + OnlineBuckets.RootOf(b)))} " +
                   "to the current one (an earlier Card Manager's; a logo you made yourself is never replaced)");
+        if (load.PendingRoomUpdate is string cutOff)
+            o.Add($"finish the room update of /{cutOff} that was cut off");
         if (load.UnlistedOnlineDiscs.Count > 0)
             o.Add($"list {load.UnlistedOnlineDiscs.Count} online disc(s) copied in by hand in /aether/ONLINE.IDX ({string.Join(", ", load.UnlistedOnlineDiscs.Take(5).Select(f => "/" + f))})");
         if (load.OnlineArtMissing)
@@ -564,6 +570,10 @@ public static class CardEditSession
         var report = new ApplyReport();
         var undo = new List<Action>();
         var replacedAside = new List<string>();     // updated online discs' old folders, deleted once the save is done
+        // a room update that was cut off is finished before anything else: until it is, its disc reads as no online
+        // disc and would be un-listed (it cannot be undone, and need not be: it only completes that disc)
+        fs.Verify();
+        if (Online.RoomUpdates.ResumePending(fs) is string resumed) report.Steps.Add(resumed);
         var plans = new List<MovePlan>();
         bool journalOurs = false;
         // a plan's own record of where an image goes wins (a renamed disc's .cue: its old file is set aside as .cue.bak)

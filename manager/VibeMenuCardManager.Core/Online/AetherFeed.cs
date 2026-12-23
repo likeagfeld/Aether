@@ -20,7 +20,7 @@ public sealed record AetherFeedGame(string Disc, string Title, uint MatchId, int
                                     string Hardware, string? Notes, string? Product = null, string? Region = null,
                                     string Version = "", string Changes = "", string? DisplayName = null, bool? Lite = null, string? Played = null);   /* played: the date of a clean game on real Saturns (YYYY-MM-DD), else null */   /* lite: the disc plays from any drive (Aether Online Lite); null when the feed does not say */     /* version and changes: mandatory */   /* display_name: "<plain retail title> (Aether)" (switchboard main 7a0fee9) */   /* source.product/region: the retail IP.BIN's */
 
-public sealed record AetherFeedList(IReadOnlyList<AetherFeedGame> Offered, IReadOnlyList<string> Notes);
+public sealed record AetherFeedList(IReadOnlyList<AetherFeedGame> Offered, IReadOnlyList<string> Notes, RoomProgram? Room = null);
 
 public static partial class AetherFeed
 {
@@ -69,7 +69,7 @@ public static partial class AetherFeed
                 }
                 offered.Add(g);
             }
-            return new AetherFeedList(offered, notes);
+            return new AetherFeedList(offered, notes, ReadRoom(root, notes));
         }
         catch (Exception x) when (x is JsonException or InvalidOperationException or FormatException) { return null; }
     }
@@ -185,7 +185,69 @@ public static partial class AetherFeed
                                      g.Release, false, g.Hardware, g.TargetMd5, g.Tracks, g.BpsSha256, g.Disc, g.Version, g.Changes, g.DisplayName, g.Lite, g.Played,
                                      OnlineRetired.For(g.Disc, g.MatchId, seen)));
         }
-        return new OnlineGames { Games = games, Origin = origin, Notes = notes };
+        var room = await LoadRoom(http, channel, dir, list.Room, origin == "fetched", notes, token).ConfigureAwait(false);
+        return new OnlineGames { Games = games, Origin = origin, Notes = notes, Room = room };
+    }
+
+    /// <summary>The feed's "room": the released room program for the discs already on cards, or null (none named, or an
+    /// entry that does not read: noted). {"version", "changes", "program" (a file in the patches folder), "size",
+    /// "sha256", "room_id" (8 hex capitals: zlib's CRC-32 of the file zero-filled to a multiple of 4, as a disc's stamp
+    /// has it), "older": [the room ids it replaces]}.</summary>
+    static RoomProgram? ReadRoom(JsonElement root, List<string> notes)
+    {
+        if (!root.TryGetProperty("room", out var e) || notes.Count >= 0) return null;       // NOT WIRED YET
+        string? version = Str(e, "version"), changes = Str(e, "changes"), program = Str(e, "program"), sha = Str(e, "sha256"), id = Str(e, "room_id");
+        var older = new List<uint>();
+        bool olderOk = e.ValueKind == JsonValueKind.Object && e.TryGetProperty("older", out var o) && o.ValueKind == JsonValueKind.Array;
+        if (olderOk)
+            foreach (var x in e.GetProperty("older").EnumerateArray())
+            {
+                if (x.ValueKind == JsonValueKind.String && IdRe().IsMatch(x.GetString()!)) older.Add(Convert.ToUInt32(x.GetString(), 16));
+                else olderOk = false;
+            }
+        long bytes = 0;
+        if (version is not { Length: > 0 } || changes is not { Length: > 0 } || program is not { Length: > 0 } || sha is null || !Sha256Re().IsMatch(sha)
+            || id is null || !IdRe().IsMatch(id) || !olderOk || !e.TryGetProperty("size", out var size) || size.ValueKind != JsonValueKind.Number
+            || !size.TryGetInt64(out bytes) || bytes <= 0 || bytes > 4 << 20 || older.Contains(Convert.ToUInt32(id, 16)))
+        {
+            notes.Add("room program: the feed's entry does not read, left out");
+            return null;
+        }
+        return new RoomProgram(version, changes, program, bytes, sha, Convert.ToUInt32(id, 16), older);
+    }
+
+    [GeneratedRegex("^[0-9a-f]{64}$")] private static partial Regex Sha256Re();
+
+    public const string RoomSuffix = ".room";
+
+    /// <summary>The kept room program of the feed's entry (its sha256 checked), or null.</summary>
+    public static byte[]? KeptRoom(string dir, RoomProgram room)
+    {
+        try
+        {
+            string f = Path.Combine(dir, PatchDir, room.Sha256 + RoomSuffix);
+            return File.Exists(f) && File.ReadAllBytes(f) is { } b && Sha(b) == room.Sha256 ? b : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>The feed's room program, fetched when it is not kept yet and checked whole (size, sha256, its id, and
+    /// that it is a bare room program); null, with a note, when it cannot be offered.</summary>
+    static async Task<RoomProgram?> LoadRoom(HttpClient? http, Channel channel, string dir, RoomProgram? room, bool fetched, List<string> notes, CancellationToken token)
+    {
+        if (room is null) return null;
+        byte[]? b = KeptRoom(dir, room);
+        if (b is null)
+        {
+            b = fetched && InPatches(channel, room.Path) ? await Get(http!, channel.FeedBase + room.Path, token).ConfigureAwait(false) : null;
+            if (b is null) { notes.Add("room program: it could not be fetched"); return null; }
+            if (b.LongLength != room.Size || Sha(b) != room.Sha256) { notes.Add("room program: the file's size or sha256 is not the feed's, left out"); return null; }
+            Keep(Path.Combine(dir, PatchDir, room.Sha256 + RoomSuffix), b);
+        }
+        if (RoomDisc.ProgramId(b) != room.RoomId) { notes.Add("room program: the file's id is not the feed's room_id, left out"); return null; }
+        try { RoomDisc.CheckProgram(b); }
+        catch (RoomDiscException) { notes.Add("room program: the file is not a room program, left out"); return null; }
+        return room;
     }
 
     static string? Str(JsonElement e, string k) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;

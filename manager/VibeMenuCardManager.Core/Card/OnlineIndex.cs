@@ -349,9 +349,11 @@ public static partial class OnlineIndex
     /// confirmed volume only. Returns the lines written.</summary>
     public static List<string> Write(string card, string? confirmedIdentity = null, Online.OnlineGames? games = null)
     {
-        var lines = Lines(card, games);
         var fs = new Saves.CardFs(card, confirmedIdentity);
         fs.Verify();
+        // a room update that was cut off is finished first: its disc reads as no online disc until it is
+        Online.RoomUpdates.ResumePending(fs);
+        var lines = Lines(card, games);
         if (lines.Count > 0) fs.WriteReplace(SdPath, Encoding.ASCII.GetBytes(string.Concat(lines)));
         else if (!fs.Absent(SdPath)) fs.Delete(SdPath);
         fs.WriteReplace(TermsPath, Terms);                 // the help terms, online discs or none
