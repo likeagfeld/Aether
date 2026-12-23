@@ -4,6 +4,7 @@ VDP1 VRAM, colour RAM, the texture table and the VDP1 list against the retail di
 
   kerstages.py build --work W --cue RETAIL.cue [--fix COMMIT]     the discs (docker; no emulator)
   kerstages.py run --work W --build a|a5|b13|b|c|d [--boot cold|menu|online] [--visits N] [--match quit|play] [--quick]
+                   [--away] [--cd-delay MS:RND]                   --away: only the moves away from stage 9
   kerstages.py two --work W --build b|c|d                         two consoles in one session, the first visit
   kerstages.py table --work W                                     every run so far, colour RAM against build a's
   kerstages.py estimate                                           the length of each run
@@ -65,14 +66,18 @@ class Disc:
     def at(self, a, n):
         return self.menu[a - MENU:a - MENU + n]
 
-    def drawn_ninth(self):
-        """Build d's ninth stage, worked out apart from ker4_stage.h."""
+    def whole(self):
+        """Every block the screen may hold: the nine reads, build d's ninth and its plain picture."""
+        return [self.block(k) for k in range(9)] + [self.drawn_ninth(), self.drawn_ninth(False)]
+
+    def drawn_ninth(self, title=True):
+        """Build d's ninth stage, worked out apart from ker4_stage.h; without TITLE its picture for a failed read."""
         line = self.title[8 * 14336 + 82 * 128:8 * 14336 + 95 * 128]
         px = []
         for y in range(90):
             for x in range(120):
                 v = (0xB129 if x in (4, 115) or y in (4, 85) else 0x9042) if 4 <= x <= 115 and 4 <= y <= 85 else 0
-                t = line[(y - 38) * 128 + x + 4] if 38 <= y < 51 else 0
+                t = line[(y - 38) * 128 + x + 4] if title and 38 <= y < 51 else 0
                 px.append((0xFFFF if t == 88 else 0xB9CE) if t else v)
         return bytes(SIGN) + struct.pack(">10800H", *px)
 
@@ -244,6 +249,10 @@ class Offline:
     def shot(self, name):
         return self.s.shot(name)
 
+    def cd_delay(self, spec):
+        """MS:RND of lsharness.py's cd_delay, seed 7."""
+        harness().cd_delay(self.s, spec + ":7")
+
     def stop(self):
         pass
 
@@ -274,7 +283,7 @@ def harness():
 # -------------------------------------------------------------------------------------------------- the driver --
 
 class Walk:
-    def __init__(self, rig, disc, out, build, boot, log=print):
+    def __init__(self, rig, disc, out, build, boot, log=print, delay=None):
         self.rig, self.disc, self.out, self.build, self.boot, self.log = rig, disc, Path(out), build, boot, log
         self.fixed = build.startswith("d")
         self.count = 9 if build[0] in "bcd" else 8 if build == "a5" else 3
@@ -282,6 +291,12 @@ class Walk:
         self.stops, self.sheets = [], collections.OrderedDict()
         self.last, self.stray = None, []
         self.reads = []                 # each press: its field, the first and last field its picture's memory changed
+        self.delay = delay              # the drive's MS:RND while the select is up, and its longest in fields
+        self.slow = sum(int(x) for x in delay.split(":")) * 60 // 1000 if delay else 0
+        self.board_raw = Core.swap(disc.board)
+        self.whole = {zlib.crc32(Core.swap(b)) for b in disc.whole()}
+        self.held = []                  # the blocks shown, one after the other
+        self.partial = []               # [first field, fields] with a mix of two pictures in the block on screen
         (self.out / "shots").mkdir(parents=True, exist_ok=True)
 
     # fields
@@ -318,9 +333,7 @@ class Walk:
 
     def board_in(self):
         """The board's graphics are in VRAM: the select has made its first read (and nothing else loads them)."""
-        a = self.rig.region()[0]
-        return a[-0x3000:-0x2F00] == Core.swap(self.disc.board[-0x3000:-0x2F00]) and a[:256] == \
-            Core.swap(self.disc.board[:256])
+        return self.rig.region()[0] == self.board_raw
 
     def boot_up(self):
         if self.boot == "online":
@@ -373,6 +386,18 @@ class Walk:
         """Every field: a change of the board's graphics is never the select's own."""
         board, block = self.rig.region()
         now = zlib.crc32(board), zlib.crc32(block)
+        if self.last is None:
+            self.before = now[1]                # what the block held before the visit's first picture
+        if self.held[-1:] != [now[1]]:
+            self.held.append(now[1])
+        if now[1] not in self.whole and now[1] != self.before:
+            if self.partial and sum(self.partial[-1]) == self.rig.fields:
+                self.partial[-1][1] += 1
+            else:
+                self.partial.append([self.rig.fields, 1])
+                if self.fixed:
+                    self.stray.append(dict(field=self.rig.fields, visit=self.visit, path=self.path,
+                                           what="part of a picture in the block on screen"))
         if self.last and now[0] != self.last[0]:
             self.stray.append(dict(field=self.rig.fields, visit=self.visit, path=self.path, what="board's graphics"))
         changed = self.last is not None and now[1] != self.last[1]
@@ -384,11 +409,11 @@ class Walk:
     def settle(self, quiet=110, limit=1500):
         """Until the picture's memory has not changed for QUIET fields: past the read and the opening animation."""
         n = still = 0
-        while still < quiet:
+        while still < quiet + self.slow:
             self.field()
             still = 0 if self.watch() else still + 1
             n += 1
-            if n > limit:
+            if n > limit + 8 * self.slow:
                 raise Stuck("the picture's memory still changes after %d fields" % limit)
 
     def where(self):
@@ -467,8 +492,28 @@ class Walk:
     def begin(self, path):
         self.path, self.seen = path, set()
 
-    def walk(self, quick=False):
+    def away(self):
+        """Stage 9, then 8 and 1: each different screen of the move, and the block goes from the one to the other."""
+        self.begin("away-from-9")
+        self.stop("the first")
+        for k, d in ((7, -1), (0, 1)):
+            self.to(8)
+            self.stop("on 9")
+            self.seen, self.held = set(), []
+            self.move(d)
+            self.during(150, every=4, most=40)
+            self.stop("away")
+            if self.fixed and len(self.held) != 2:
+                self.stray.append(dict(field=self.rig.fields, visit=self.visit, path=self.path, what="the block on "
+                                       "screen held %d pictures on the way from 9 to %d" % (len(self.held), k + 1)))
+
+    def walk(self, quick=False, away=False):
         n, last = self.count, self.count - 1
+        if n == 9:
+            self.away()
+            self.to(0)
+        if away:
+            return
         self.begin("forwards")
         self.stop("the first")
         for _ in range(n):
@@ -545,13 +590,17 @@ class Walk:
         else:
             self.characters()
 
-    def run(self, visits=3, match="quit", quick=False):
+    def run(self, visits=3, match="quit", quick=False, away=False):
         t, f = time.time(), self.rig.fields
         try:
             self.boot_up()
             for v in range(visits):
                 self.enter()
-                self.walk(quick)
+                if self.delay:
+                    self.rig.cd_delay(self.delay)
+                self.walk(quick, away)
+                if self.delay:
+                    self.rig.cd_delay("0:0")
                 if v + 1 < visits:
                     self.match(match, 3 + v % 2)
         except Stuck as e:
@@ -567,11 +616,14 @@ class Walk:
             first = sorted(r[1] - r[0] for r in self.reads if r[2])
             text += "\n%d reads: the picture's memory changes over %d-%d fields, from %d-%d fields after the press" % (
                 len(took), took[0], took[-1], first[0], first[-1])
+        if self.partial:
+            n = sorted(p[1] for p in self.partial)
+            text += "\n%d times the block on screen held part of a picture, for %d-%d fields" % (len(n), n[0], n[-1])
         text += "\n%d fields in %.0f s (%.0f a second)" % (fields, secs, fields / secs if secs else 0)
         (self.out / "table.txt").write_text(text + "\n")
         (self.out / "result.json").write_text(json.dumps(dict(
-            build=self.build, boot=self.boot, stops=self.stops, stray=self.stray, reads=self.reads, fields=fields,
-            seconds=secs)))
+            build=self.build, boot=self.boot, stops=self.stops, stray=self.stray, reads=self.reads,
+            partial=self.partial, delay=self.delay, fields=fields, seconds=secs)))
         for (v, path), shots in self.sheets.items():
             contact(shots, self.out / ("visit%d-%s.png" % (v, path)), "%s, visit %d, %s" % (name, v, path))
         self.log(text)
@@ -631,11 +683,17 @@ RIG_KNOBS = """#if defined(HARNESS) && !defined(LS_MB)
 
 
 def tree(commit, dst):
+    """COMMIT's online folder under DST, put there again if DST holds another commit's."""
+    sha = subprocess.run(["git", "-C", str(REPO), "rev-parse", commit + "^{commit}"], check=True,
+                         stdout=subprocess.PIPE, universal_newlines=True).stdout
+    if dst.exists() and (not (dst / "COMMIT").exists() or (dst / "COMMIT").read_text() != sha):
+        shutil.rmtree(str(dst))
     if not dst.exists():
         dst.mkdir(parents=True)
         a = subprocess.run(["git", "-C", str(REPO), "archive", commit, "online/patches", "online/tools",
                             "online/helper", "online/rig", "online/sb"], check=True, stdout=subprocess.PIPE).stdout
         subprocess.run(["tar", "x", "-C", str(dst)], input=a, check=True)
+        (dst / "COMMIT").write_text(sha)
     return dst / "online"
 
 
@@ -744,16 +802,21 @@ def logger(out):
     return log
 
 
-def lengths(visits, quick, count):
-    """Fields of a run: about 170 a stop (a read, the animation, 110 quiet)."""
-    n, stop = count, 170
-    walk = (1 + n) * stop + n * (2 * stop + 60) + 2 * stop
+def lengths(visits, quick, count, away=False, slow=0):
+    """Fields of a run: about 170 a stop (a read, the animation, 110 quiet); SLOW: the drive's longest delay."""
+    n, stop = count, 170 + 2 * slow
+    first = 5 * stop + 440 if n == 9 else 0
+    if away:
+        return 6000 + visits * first + (visits - 1) * 3500
+    walk = first + (1 + n) * stop + n * (2 * stop + 60) + 2 * stop
     walk += 0 if quick else n * stop + (n - 1) * (2 * stop + 150) + 2200 + 700
     return 6000 + visits * walk + (visits - 1) * 3500
 
 
 def estimate(a=None):
     print("minutes at 60 and at 120 fields a second (the run prints its own rate; the kit's is not known here)")
+    f = lengths(1, False, 9, True)
+    print("  %-13s %-8s 1 visit   %6d fields  %4.0f  %4.0f" % ("b13, b, c, d", "--away", f, f / 3600.0, f / 7200.0))
     for b, count in (("a", 3), ("a5", 8), ("b13, b, c, d", 9)):
         for quick in (True, False):
             f = lengths(3, quick, count)
@@ -763,26 +826,32 @@ def estimate(a=None):
 
 def run(a):
     w = Path(a.work).resolve()
+    if a.cd_delay and not re.fullmatch(r"\d+:\d+", a.cd_delay):
+        raise SystemExit("--cd-delay MS:RND")
+    if a.away and a.build in ("a", "a5"):
+        raise SystemExit("--away: a build with stage 9")
     rig_path(w)
     if a.boot == "online" and a.build not in ("b", "c", "d"):
         raise SystemExit("sessions: builds b, c and d")
-    out = w / "runs" / ("%s-%s%s" % (a.build, a.boot, "-play" if a.match == "play" else ""))
+    out = w / "runs" / "-".join([a.build, a.boot] + ["play"] * (a.match == "play") + ["away"] * a.away +
+                                ["slow"] * bool(a.cd_delay))
     if out.exists():
         shutil.rmtree(str(out))
     out.mkdir(parents=True)
     log = logger(out)
     count = {"a": 3, "a5": 8}.get(a.build, 9)
-    f = lengths(a.visits, a.quick, count)
+    walk = Walk(None, load_disc(w), out, a.build, a.boot, log, a.cd_delay)
+    f = lengths(a.visits, a.quick, count, a.away, walk.slow)
     log("%s %s: about %d fields, %.0f min at 60 a second, %.0f at 120" % (a.build, a.boot, f, f / 3600.0, f / 7200.0))
     if a.build in ("a", "a5"):
         cue = (w / "disc" / "retail.txt").read_text()
     else:
         cue = w / "disc" / (a.build + ("-online" if a.boot == "online" else "")) / "KER.cue"
     if a.boot == "online":
-        rig = Online(cue, out, w / "src" / a.build / "online" / "patches" / "keriotosse" / "build-harness")
+        walk.rig = Online(cue, out, w / "src" / a.build / "online" / "patches" / "keriotosse" / "build-harness")
     else:
-        rig = Offline(cue, out)
-    Walk(rig, load_disc(w), out, a.build, a.boot, log).run(a.visits, a.match, a.quick)
+        walk.rig = Offline(cue, out)
+    walk.run(a.visits, a.match, a.quick, a.away)
 
 
 class Seat(Offline):
@@ -927,7 +996,7 @@ class Fake:
         self.disc, self.out, self.count, self.ninth, self.fault = disc, Path(out), count, ninth, fault
         self.v, self.c, self.ram = bytearray(0x80000), bytearray(0x1000), {}
         self.fields, self.t, self.mode, self.was, self.held = 0, 0, "logo", (), 0
-        self.k, self.busy, self.came = 0, 0, 0
+        self.k, self.busy, self.came, self.late, self.next = 0, 0, 0, 0, 4000
         self.core = FakeCore(self)
         self.poke(IDX, b"\0")
         self.poke(LIST6, bytes(4))
@@ -954,9 +1023,16 @@ class Fake:
         Image.new("RGB", (32, 24), (20 * self.k, self.fields % 251, 90)).save(p)
         return p
 
+    def cd_delay(self, spec):
+        self.late = sum(int(x) for x in spec.split(":")) * 60 // 1000
+
     def picture(self, n):
-        """N of 6 parts of the stage's block in."""
+        """N of 6 parts of the stage's block in; a build with its own ninth shows it only whole."""
+        if n < 1 or n < 6 and self.ninth and self.fault not in ("part", "third"):
+            return
         o, want = BLOCK - VRAM, self.ninth if self.k == 8 and self.ninth else self.disc.block(self.k)
+        if n < 6 and self.fault == "third":
+            want, n = self.disc.block(4), 6
         e = SIZE * n // 6
         self.v[o:o + e] = want[:e]
         if n == 6 and self.fault == "back" and self.came < 0 and self.k == 2:
@@ -1005,8 +1081,9 @@ class Fake:
                 new = list(buttons)
             d = ("up" in new) - ("down" in new)
             if d:
-                self.k, self.busy, self.came = (self.k + d) % self.count, 6, d
-            if self.fault == "stray" and self.fields % 4000 == 0:
+                self.k, self.busy, self.came = (self.k + d) % self.count, 6 + self.late, d
+            if self.fault == "stray" and self.fields >= self.next:
+                self.next += 4000
                 self.v[BOARD - VRAM + 5000] ^= 1
             if "a" in new:
                 self.poke(IDX, bytes([11 + self.k]))
@@ -1086,18 +1163,19 @@ def selftest(a=None):
         state += sec.ljust(32, b"\0") + struct.pack("<I", len(var)) + var
     ok(state_var(state + bytes(64), "VDP1", "VRAM") == b"yes!", "a variable of a save state")
 
-    def walk(build, boot, fault=None, visits=2, quick=False):
+    def walk(build, boot, fault=None, visits=2, quick=False, away=False, delay=None):
         with tempfile.TemporaryDirectory() as d:
             count, ninth = {"a": 3, "a5": 8}.get(build, 9), disc.drawn_ninth() if build == "d" else None
-            w = Walk(Fake(disc, d, count, ninth, fault), disc, d, build, boot, lambda s: None)
-            w.run(visits, quick=quick)
+            w = Walk(Fake(disc, d, count, ninth, fault), disc, d, build, boot, lambda s: None, delay)
+            w.run(visits, quick=quick, away=away)
             sheets = len(list(Path(d).glob("visit*.png")))
             return w, sheets, table(build, w.stops, w.stray)
 
     for build, boot in (("a", "menu"), ("a5", "cold"), ("c", "cold"), ("d", "cold")):
         w, sheets, text = walk(build, boot)
         seen = {r["stage"] for r in w.stops}
-        ok(" 0 with a finding" in text and not w.stray and seen == set(range(w.count)) and sheets == 14,
+        ok(" 0 with a finding" in text and not w.stray and seen == set(range(w.count)) and
+           sheets == (16 if w.count == 9 else 14),
            "build %s, %s boot: %d stops on %d stages in 2 visits, %d fields, nothing found" % (
                build, boot, len(w.stops), len(seen), w.rig.fields))
         ok(all(r["regs"][0] == r["stage"] and (r["path"] in ("quick", "held") or "moved" not in r["note"])
@@ -1112,6 +1190,18 @@ def selftest(a=None):
     w, _, text = walk("b", "cold", "palette")
     ok({r["visit"] for r in w.stops if not r["pal_ok"]} == {2}, "a palette wrong only after a match is found")
     ok(walk("c", "cold", "stray", 1)[0].stray, "a write into the board's graphics between stops is found")
+    for build, delay in (("c", None), ("c", "400:800"), ("d", None), ("d", "400:800")):
+        w, sheets, text = walk(build, "cold", visits=1, away=True, delay=delay)
+        ok(" 0 with a finding" in text and not w.stray and [r["stage"] for r in w.stops] == [0, 8, 7, 8, 0] and
+           sheets == 1 and bool(w.partial) == (build == "c") and w.rig.late == 0 and
+           (w.reads[-1][2] or w.reads[-1][1]) - w.reads[-1][0] >= w.slow,
+           "build %s, away from 9%s: %d times part of a picture" % (
+               build, ", the drive slow" if delay else "", len(w.partial)))
+    w = walk("d", "cold", "part", 1, away=True)[0]
+    ok(w.partial and "part of a picture" in w.stray[0]["what"], "build d: part of a picture on screen is found")
+    w = walk("d", "cold", "third", 1, away=True)[0]
+    ok(not w.partial and any("held 3 pictures" in s["what"] for s in w.stray),
+       "build d: another whole picture between the two is found")
     print("%d checks" % n)
 
 
@@ -1132,7 +1222,9 @@ def main():
     p.add_argument("--boot", default="cold", choices=("cold", "menu", "online"))
     p.add_argument("--visits", type=int, default=3, help="the first; after a match by 'stage select'; by 'characters'")
     p.add_argument("--match", default="quit", choices=("quit", "play"))
-    p.add_argument("--quick", action="store_true", help="only forwards and one-and-back")
+    p.add_argument("--quick", action="store_true", help="only away from 9, forwards and one-and-back")
+    p.add_argument("--away", action="store_true", help="only away from 9")
+    p.add_argument("--cd-delay", help="MS:RND: while the select is up every CD seek takes MS ms longer, and up to RND")
     p = sub.add_parser("two")
     p.add_argument("--work", required=True)
     p.add_argument("--build", required=True, choices=("b", "c", "d"))

@@ -673,6 +673,7 @@ static void (*volatile const g_close)(u32) = (void (*)(u32))KER_GFS_CLOSE;
 #define KS_EXEC   g_exec
 #define KS_CLOSE  g_close
 #define KS_FIELDS()   (*(volatile u16 *)KER_FIELDS)
+#define KS_DRAWN()    (*(volatile u16 *)0x25D00010UL & 2)      /* VDP1's EDSR: this field's list is drawn */
 #define KS_LD16(a)    (*(volatile u16 *)(a))
 #define KS_ST16(a, v) (*(volatile u16 *)(a) = (u16)(v))
 #define KS_LD32(a)    (*(volatile u32 *)(a))
