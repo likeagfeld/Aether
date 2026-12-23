@@ -520,7 +520,7 @@ ROOM_FIXED_DELAY = {}
 # the lockstep discs by match id (games.json; test_manifest keeps them equal)
 ROOM_GAME_IDS = {0x20EB4DDD: "SATURN BOMBERMAN", 0xE7558C56: "GUARDIAN HEROES", 0x99C1ECA1: "FIGHTERS MEGAMIX",
                  0xFE60B651: "DIE HARD ARCADE", 0xF3088D4F: "DEATH TANK ZWEI", 0x5AD43FB7: "WINTER HEAT",
-                 0xD1CB9DAD: "WINTER HEAT",
+                 0x06AAC79E: "WINTER HEAT",
                  0xC1D6678E: "KERIOTOSSE", 0x0B92CDD7: "WARCRAFT II",
                  0x402C9A54: "BATSUGUN", 0x3E7A892F: "BATTLE GAREGGA",
                  0x0630E1E1: "GUARDIAN FORCE",

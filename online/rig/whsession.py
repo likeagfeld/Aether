@@ -37,9 +37,9 @@ from kit import PROBE_SRC, kit, runnable  # noqa: E402
 from macemu import NLB  # noqa: E402
 from mkonline import CARD_DIR, disc_cue, first_file, md5, pinned_id  # noqa: E402
 
-BASE = "d755537c2"                  # the active player with the three merges and the disc's id
-TRACK01 = "17c20652acaa5e0f882c02adbf042c28"
-HOOK = "daee937050c951202ef1610a2a2d90b4"
+BASE = "d0d43c6a6"                  # the hook the disc carries
+TRACK01 = "dac89189960729231ce3ec5b1679c09c"
+HOOK = "11dc6d619570f0218ebaa4c2fd7f7a35"
 ROOM_GB = 2
 SESSIONS = {
     "turns": (["--menu", "8", "--other", "3", "--events", "2", "--presses", "100000", "--secs", "900"], 1500),

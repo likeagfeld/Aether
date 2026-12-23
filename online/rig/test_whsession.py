@@ -145,7 +145,7 @@ class Preflight(unittest.TestCase):
         (d / "x.bin").write_bytes(b"\0" * 2352 * 20)
         (d / "Winter Heat (Aether).cue").write_text('FILE "x.bin" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n')
         got = self.refused()
-        self.assertTrue(any("match id is none (want D1CB9DAD)" in w for w in got) and
+        self.assertTrue(any("match id is none (want %s)" % ws.pinned_id("SBWH4") in w for w in got) and
                         any("Track 01 md5" in w for w in got), got)
 
     def test_a_bench_in_use(self):
