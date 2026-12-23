@@ -1279,6 +1279,7 @@ class OlderMenus(test_rooms.Rooms):
         t, _, body = sb.Decoder().feed(h.handle(call, sb.T_HELLO, 1, hello))[0]
         self.assertEqual(t, sb.T_WELCOME, ver)
         self.assertEqual(bool(struct.unpack(">I", body[1:5])[0] & sb.CAP_ROOM_STATUS), ver >= sb.STATUS_SATURN_VERSION)
+        self.assertEqual(bool(struct.unpack(">I", body[1:5])[0] & sb.CAP_DISC_REPORT), ver >= sb.STATUS_SATURN_VERSION)
         return h, call
 
     def names(self, h, call, status):
