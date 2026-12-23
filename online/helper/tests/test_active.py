@@ -720,27 +720,66 @@ class TwoPads(Session):
         self.assertEqual([f >= a and f <= a + 20 for (f, _), a in zip(presses(self.on(), 1), (585, 880, 1080))], [True] * 3)
         self.assertEqual(len(presses(self.on(), 1)), 3)
 
-    def test_a_tap_at_any_run_round_a_turns_bounds_is_never_played_twice_and_where_it_is_lost(self):
-        """Lost: the new skier's taps in the runs its first ones alone passed over, and what a waiting player presses in
-        another's turn (START excepted: it ends the stretch). Every other tap is played once, within 3 runs of off."""
-        for seat in (0, 1):
-            for key in (A, START):
-                for k in (-21, -9, -6, -3, 0, 2, 4, 6, 9, 15):
-                    self.holds = [(seat, b + k, 3, key) for b in self.BOUNDS]
-                    rows = self.on()
-                    got = [[f - b - k for f, _ in presses(rows, seat) if -2 <= f - b - k < 60] for b in self.BOUNDS]
-                    for b, late in zip(self.BOUNDS, got):
-                        what = "seat %d, %04X %d runs from %d: %s" % (seat + 1, key, k, b, late)
-                        mine_after = (b != 600) == (seat == 0)
-                        self.assertLessEqual(len(late), 1, what)
-                        if mine_after and 1 <= k <= 7:
-                            continue                                    # passed over
-                        waiting = not mine_after and k >= 1 or mine_after and b != 300 and k < -6
-                        if waiting and key == A:
-                            self.assertTrue(not late or k > -12 and late[0] <= -k + 1, what)
-                        else:
-                            self.assertEqual(len(late), 1, what)
-                            self.assertLessEqual(late[0], 20 if waiting else 9, what)
+    # the switch's known costs, each with its bound: a change that widens one fails here
+    LOST = range(1, 7)          # runs into its own turn a new skier's tap is lost at (0.03 to 0.2 s)
+    START_LATE = 10             # runs (0.33 s) a waiting player's START may act later than with the switch off
+    OWN_TURN = 10               # runs into its own turn a button held from before it is a press by
+
+    def both(self, holds):
+        self.holds = holds
+        return self.trace(False, 45)[0], self.trace(True, 45)[0]
+
+    def late(self, rows, seat, run):
+        """How long after `run` a press made then is played, in runs: [] (never) or one per time it is."""
+        return [f - run for f, _ in presses(rows, seat) if -2 <= f - run < 90]
+
+    def test_known_cost_a_new_skiers_tap_in_the_first_6_runs_of_its_turn_is_lost_and_no_other(self):
+        for key in (A, START):
+            for k in range(-1, 10):
+                self.holds = [(0, 300 + k, 3, key), (1, 600 + k, 3, key), (0, 900 + k, 3, key)]
+                rows = self.on()
+                for seat, first, _, _ in self.holds:
+                    got = self.late(rows, seat, first)
+                    if k in self.LOST:
+                        self.assertLessEqual(len(got), 1, (key, k, got))
+                    else:
+                        self.assertEqual(len(got), 1, "%04X %d runs into the turn at %d: %s" % (key, k, first - k, got))
+                        self.assertLessEqual(got[0], 7)
+
+    def test_known_cost_a_waiting_players_start_acts_up_to_10_runs_later_and_always_once(self):
+        for k in (-150, -16, -9, -3):
+            for hold in (3, 60):
+                holds = [(1, 600 + k, hold, START), (1, 1100 + k, hold, START)]
+                off, on = self.both(holds)
+                for _, first, _, _ in holds:
+                    (a,), (b,) = self.late(off, 1, first), self.late(on, 1, first)
+                    self.assertLessEqual(0, b - a + 1, (k, hold, a, b))
+                    self.assertLessEqual(b - a, self.START_LATE, (k, hold, a, b))
+
+    def test_a_waiting_players_tap_in_anothers_turn_is_played_as_with_the_switch_off_or_not_at_all(self):
+        for k in (-30, -9, -8, -7, -4, 0):
+            holds = [(1, 600 + k, 3, A), (0, 900 + k, 3, A), (1, 1100 + k, 3, A)]
+            off, on = self.both(holds)
+            for seat, first, _, _ in holds:
+                (a,), got = self.late(off, seat, first), self.late(on, seat, first)
+                self.assertEqual(len(got), k > -8, (seat, first, got))
+                self.assertLessEqual(max(got + [a]) - a, 1, (seat, first, a, got))      # (the delays differ by a run)
+
+    def test_a_button_held_over_the_end_of_anothers_turn_is_no_press_when_no_turn_of_its_own_follows(self):
+        self.turns = ((300, 1), (600, 0), (700, 1), (1000, 0))
+        for seats in (2, 3, 4):
+            for k in (-200, -30, -9):
+                self.holds = [(s, 600 + k, 50 - k, A) for s in range(1, seats)] + [(s, 800, 280, A) for s in range(1, seats)]
+                rows = self.trace(True, 45, seats=seats)[0]
+                for s in range(1, seats):
+                    self.assertEqual(presses(rows, s), [], (seats, k, s))
+
+    def test_known_cost_a_button_held_into_its_own_turn_is_one_press_in_the_turns_first_10_runs(self):
+        for k in (-200, -30, -9):
+            self.holds = [(1, 600 + k, 60 - k, A)]
+            (f, n), = presses(self.on(), 1)
+            self.assertTrue(600 <= f <= 600 + self.OWN_TURN, (k, f))
+            self.assertEqual(f + n, 660)
 
 
 class Trailing(Session):
@@ -758,7 +797,7 @@ class Trailing(Session):
         for _ in range(3):
             b._send_in()
         firsts = [struct.unpack(">IBIIB", body[:14])[3:] for body in sent[-3:]]
-        self.assertEqual(firsts, [(done - 2, 3), (done - 2, 3), (done, 1)])     # the A before it never
+        self.assertEqual(firsts, [(done - 2, 3), (done - 2, 3), (done - 1, 2)])     # the A before it never; one before
 
 
 class Switch(Session):
@@ -1231,7 +1270,7 @@ class Relay(unittest.TestCase):
                 r.put(s, f, 0x10 + s)
         r.emit()
         self.assertEqual(r.bundles[n + 16], sb.ls_row([0x0400 + n + 16, 0], 2))
-        self.assertEqual(r.bundles[n + 17], sb.ls_row([0x11, 0x0400 + n + 16], 2))    # the ports swapped, and not before
+        self.assertEqual(r.bundles[n + 17], sb.ls_row([0, 0x0400 + n + 16], 2))    # the ports swapped, and not before (seat 2 held)
 
     def test_only_a_start_pressed_in_the_stretch_ends_it(self):
         r = self.relay()
@@ -1314,6 +1353,116 @@ class Relay(unittest.TestCase):
         self.assertIsNone(r.loc)
         self.assertEqual((r.next, r.loc_from), (n + 10, n + sb.LS_RACE_RUNS))
         self.assertEqual([r.bundles[f][:2] for f in range(n, n + 4)], [b"\x04\x00"] * 4)     # none of its pads idled
+
+    def stretch(self, r, n, others, y=8):
+        """Frames n to n + y - 1 are seat 1's alone while the others' pads for them are others(frame, source)."""
+        r.loc_want, r.loc_w = (0, 0), y
+        r.emit()
+        self.assertEqual(r.loc["x"], n)
+        for k in range(y):
+            for s in range(1, r.nsrc):
+                r.put(s, r.pnext + k, others(n + k, s))
+        for k in range(y):
+            r.lput(0, n + k, 0)
+        r.lend(0, n + y)
+        r.loc_want = None
+        r.emit()
+
+    def after(self, r, n, pads):
+        """The frames from n on, every source's pads[k][source] in for them: the rows bundled."""
+        for k, row in enumerate(pads):
+            for s, pad in enumerate(row):
+                r.put(s, r.pnext, pad)
+            r.emit()
+        return [[int.from_bytes(r.bundles[n + k][2 * p:2 * p + 2], "big") for p in range(r.seats)] for k in range(len(pads))]
+
+    def fresh(self, seats=2):
+        r = sb.LsRelay(seats, 3, test_rooms.test_lobby.Clock(), 2)
+        for f in range(3, 23):
+            for s in range(seats):
+                r.put(s, f, 0)
+        r.emit()
+        return r, r.next
+
+    B = 0x0100
+
+    def test_a_held_button_is_idle_until_it_is_let_go_bit_by_bit_and_a_new_press_plays_in_the_next_frame(self):
+        A, B = 0x0400, self.B
+        for seats in (2, 3, 4):
+            r, n = self.fresh(seats)
+            self.stretch(r, n, lambda f, s: A | B)
+            rows = self.after(r, n + 8, [[0] + [x] * (seats - 1) for x in (A | B, A | B | 0x10, A, A | B, 0, A, A | B)])
+            for s in range(1, seats):
+                self.assertEqual([row[s] for row in rows], [0, 0x10, 0, B, 0, A, A | B], seats)
+
+    def test_a_button_pressed_at_the_first_frame_after_a_stretch_plays(self):
+        r, n = self.fresh()
+        self.stretch(r, n, lambda f, s: 0)
+        self.assertEqual([x[1] for x in self.after(r, n + 8, [[0, 0x0400], [0, 0x0400]])], [0x0400, 0x0400])
+
+    def test_a_button_is_a_hold_only_when_the_pad_just_before_is_known(self):
+        r, n = self.fresh()
+        r.loc_want, r.loc_w = (0, 0), 8
+        r.emit()
+        r.put(1, r.pnext + 1, 0x0400)                                   # the only one of its pads that came in time
+        for k in range(8):
+            r.lput(0, n + k, 0)
+        r.lend(0, n + 8)
+        r.loc_want = None
+        r.emit()
+        self.assertEqual([x[1] for x in self.after(r, n + 8, [[0, 0x0400]])], [0x0400])
+
+    def test_a_seats_own_stretch_ends_the_idling_of_its_button(self):
+        r, n = self.fresh()
+        self.stretch(r, n, lambda f, s: 0x0400)
+        self.assertEqual([x[1] for x in self.after(r, n + 8, [[0, 0x0400]])], [0])
+        r.loc_want, r.loc_w = (1, 1), 8
+        r.emit()
+        for k in range(8):
+            r.lput(1, n + 9 + k, 0x0400)
+        r.lend(1, n + 17)
+        r.loc_want = None
+        r.emit()
+        self.assertEqual([x[1] for x in self.after(r, n + 17, [[0, 0x0400]] * 5)], [0x0400] * 5)
+
+    def test_a_hold_across_two_stretches_stays_idle_and_a_release_between_them_counts(self):
+        r, n = self.fresh()
+        self.stretch(r, n, lambda f, s: 0x0400)
+        self.assertEqual([x[1] for x in self.after(r, n + 8, [[0, 0x0400]] * 3)], [0] * 3)
+        self.stretch(r, n + 11, lambda f, s: 0x0400)
+        self.assertEqual([x[1] for x in self.after(r, n + 19, [[0, 0x0400]] * 2 + [[0, 0], [0, 0x0400]])], [0, 0, 0, 0x0400])
+        self.stretch(r, n + 23, lambda f, s: 0)                         # let go in the stretch: the next press is new
+        self.assertEqual([x[1] for x in self.after(r, n + 31, [[0, 0x0400]])], [0x0400])
+
+    def test_the_start_that_ended_the_stretch_is_played_and_one_that_did_not_reach_it_is_not_lost(self):
+        for at in (2, 7):                                               # the last: its stretch is ending already
+            r, n = self.fresh()
+            self.stretch(r, n, lambda f, s: START | 0x0400 if f >= n + at else 0x0400)
+            rows = self.after(r, r.next, [[0, START | 0x0400]] * 3 + [[0, 0], [0, START]])
+            self.assertEqual([x[1] for x in rows], [START] * 3 + [0, START], at)
+
+    def test_a_start_whose_pad_comes_in_as_the_stretch_is_over_is_played(self):
+        r, n = self.fresh()
+        r.loc_want, r.loc_w = (0, 0), 8
+        r.emit()
+        for k in range(8):
+            r.lput(0, n + k, 0)
+        r.lend(0, n + 8)
+        r.loc_want = None
+        r.emit()
+        self.assertIsNone(r.loc)
+        for f in (r.pnext - 2, r.pnext - 1):
+            r.put(1, f, START)
+        self.assertEqual([x[1] for x in self.after(r, n + 8, [[0, START], [0, 0], [0, START]])], [START, 0, START])
+
+    def test_unplugged_and_sync_pads_are_left_alone(self):
+        r, n = self.fresh(3)
+        r.absent.add(2)
+        self.stretch(r, n, lambda f, s: 0x0400 if s == 1 else 0)
+        sync = sb.LS_SYNC[2]
+        r.consoles = {0, 1}
+        self.assertEqual(self.after(r, n + 8, [[sync, sync, 0], [0, 0x0400, 0]])[0][1], sync)
+        self.assertEqual(r.bundles[n + 9][4:], sb.LS_ABSENT[2].to_bytes(2, "big"))
 
     def test_after_a_stretch_shorter_than_the_delay_only_the_pads_sampled_in_it_are_not_played_again(self):
         r = self.relay(6)

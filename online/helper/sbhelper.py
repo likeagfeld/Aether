@@ -3677,6 +3677,10 @@ class LsRelay:
         self.loc_cool = 0               # ... the frame that allows
         self.loc_last = None            # (source, y, x) of the last stretch: its pads from runs x to y - 1 were played in it
         self.loc_pad = 0                # the last pad of it: held until the pads sampled after it come round
+        self.passed = {}                # source -> (pad frame, pad): the newest of its pads a stretch passed by
+        self.mute = {}                  # source -> buttons held since a stretch ended over them: idle until let go
+        self.mute_due = False           # a stretch passed frames by, and none was bundled as ever since
+        self.loc_p0 = 0                 # the first pad frame of that stretch
         self.starts = {}                # source -> (first, last) pad frame of its newest press of START
         self.loc_from = 0               # no stretch begins before this frame (two or more competed: LS_RACE_RUNS)
         self.lpads = {}                 # run -> the stretch source's pad as its console played it
@@ -3742,8 +3746,9 @@ class LsRelay:
             # another player's START that is in for a frame still to come is played first
             if src not in self.dead and port < self.seats and port not in self.absent and self.ports[port] == src and \
                     not any(s != src and s in self.starts and self.starts[s][0] >= self.pnext for s in self._played()):
-                self.loc = l = dict(src=src, port=port, x=self.next, lim=self.next + self.loc_w, y=None,
-                                    p0=self.pnext)
+                self.loc = l = dict(src=src, port=port, x=self.next, lim=self.next + self.loc_w, y=None)
+                if not self.mute_due:
+                    self.loc_p0 = self.pnext
                 self.loc_events.append(("begin", src, port, self.next, self.next, None))
         return l
 
@@ -3760,16 +3765,19 @@ class LsRelay:
             a, b = self.starts.get(src, (frame, frame))
             a, b = (a, max(b, frame)) if a <= frame <= b + 1 else (frame, frame)
             self.starts[src] = a, b
-            fresh = l is not None and a >= l["p0"]
-        if fresh and l["y"] is None and src != l["src"] and src in self.ports:
+            fresh = (l is not None or self.mute_due) and a >= self.loc_p0
+        if fresh and src != (l["src"] if l is not None else self.loc_last[0]) and src in self.ports:
             # a waiting player's START (a pause, a join) is not lost: the stretch ends and the frame after it plays it.
             # Its console trails the stretch's, so the pad may be for a frame already passed: any from p0 on was
             # played by nobody
             self.latch.setdefault(self.ports.index(src), frame)
-            l["y"] = l["lim"]
-            l["why"], self.loc_cool = "a waiting player's START", l["y"] + self.loc_cool_n
+            if l is not None and l["y"] is None:
+                l["y"] = l["lim"]
+                l["why"], self.loc_cool = "a waiting player's START", l["y"] + self.loc_cool_n
         if frame < self.pnext:
             self.late += 1
+            if frame >= self.passed.get(src, (0, 0))[0]:
+                self.passed[src] = frame, ls_pad(pad, self.width)
             return
         row = self.pads.get(frame)
         now = self.clock()
@@ -3851,6 +3859,11 @@ class LsRelay:
                 if self.next not in self.lpads:
                     break
                 pad = self.loc_pad = self.lpads.pop(self.next)
+                for s, x in enumerate(self.pads.get(self.pnext, ())):
+                    if x is not None:
+                        self.passed[s] = self.pnext, x
+                self.mute_due = True
+                self.mute.pop(l["src"], None)       # its console plays its own pad as it is
                 for d in (self.pads, self.first_t, self.arrived):
                     d.pop(self.pnext, None)     # this pad frame is played by nobody
                 self.pnext += 1
@@ -3883,6 +3896,8 @@ class LsRelay:
             pads = []
             # sampled in the last stretch (one before it began was played by nobody yet)
             was = self.loc_last is not None and self.loc_last[2] <= f - self.delay < self.loc_last[1]
+            if self.mute_due:
+                self._mute_held(f, row)
             for p, s in enumerate(self.ports):
                 if p in self.absent:
                     pads.append(LS_ABSENT[self.width])
@@ -3894,6 +3909,9 @@ class LsRelay:
                     pads.append(row[s] | LS_START_BIT << 8 * (self.width - 1))
                 else:
                     pads.append(row[s])
+                if s in self.mute and pads[-1] not in (sync, LS_ABSENT[self.width]):
+                    self.mute[s] &= pads[-1]
+                    pads[-1] &= ~self.mute[s]
             self.latch.clear()
             if was:
                 arr = None                  # no loop is timed on a pad from before the stretch ended
@@ -3918,6 +3936,21 @@ class LsRelay:
             self.pnext += 1
             out.append(self.next - 1)
         return out
+
+    def _mute_held(self, f, row):
+        """The first frame bundled as ever after a stretch: a button a waiting player held into it was pressed in the
+        stretch or before (the game would have seen a hold), so it is idle until it is let go. The START that ended the
+        stretch is played."""
+        self.mute_due = False
+        for p, s in enumerate(self.ports):
+            fr, pad = self.passed.get(s, (None, 0))
+            if s is None or p in self.absent or s == self.loc_last[0] or fr != f - 1 or row[s] is None or \
+                    self.width == LS_TRANSPORT or LS_SYNC[self.width] in (pad, row[s]):
+                continue
+            held = pad & row[s]
+            if p in self.latch:
+                held &= ~(LS_START_BIT << 8 * (self.width - 1))
+            self.mute[s] = held
 
     def _bundle(self, b, f, arr):
         """Bundle b as the next frame, playing pad frame f (arr: when each source's pad for f came in, or None)."""
@@ -6139,6 +6172,8 @@ class Lockstep:
         sync = LS_SYNC.get(self.width)
         keep = next((fr for fr, pad in self.inputs.items() if fr < done and pad & start and pad != sync and
                      self.late_sent.get(fr, 0) < 2), done)
+        if self.feed.turns:
+            keep = min(keep, done - 1)  # a stretch may have passed that one by: is a button in the next one held?
         for fr in [fr for fr in self.inputs if fr < keep]:
             del self.inputs[fr]
             self.late_sent.pop(fr, None)
