@@ -362,6 +362,37 @@ class Switch(unittest.TestCase):
         before = self.tree()
         self.assertRefused(self.on(), before, "zz-other.conf")
 
+    def test_a_dreampi_whose_own_drop_in_sets_the_arguments_keeps_them(self):
+        """A drop-in of the DreamPi's own (another UDP port, one more option) is what its helper really runs with."""
+        d = posix(self.dest)
+        args2 = ARGS.replace("--udp-port 20011", "--udp-port 20012") + " --agent-notes"
+        self.put("etc/systemd/system/%s.service.d/udp20012.conf" % UNIT, "[Service]\nExecStart=\nExecStart="
+                 "/usr/bin/python3 -u %s/aether_service.py run -- %s\n" % (d, args2))
+        self.kit_on()
+        before = self.tree(runtime=False)
+        r = self.on()
+        self.assertEqual(r.last, "hwswitch: READY", r.stdout)
+        with open(os.path.join(self.dropdir, "zz-hwtest.conf")) as f:
+            conf = f.read()
+        self.assertIn("hwtest/sbhelper.py %s --player-file" % args2, conf)
+        self.assertEqual(self.off().last, "hwswitch: DONE")
+        self.assertEqual(self.tree(runtime=False), before)
+
+    def test_a_drop_in_that_starts_the_helper_itself_gives_its_arguments_once(self):
+        d = posix(self.dest)
+        self.kit_on(False)
+        self.put("etc/systemd/system/%s.service.d/direct.conf" % UNIT, "[Service]\nExecStart=\nExecStart="
+                 "/usr/bin/python3 -u %s/sbhelper.py %s --agent-notes --player-file %s/netlink_player.txt "
+                 "--state-file %s/sbhelper_state.json\n" % (d, ARGS, d, d))
+        self.kit_on(False)
+        r = self.on()
+        self.assertEqual(r.last, "hwswitch: READY", r.stdout)
+        with open(os.path.join(self.dropdir, "zz-hwtest.conf")) as f:
+            conf = f.read()
+        self.assertIn("hwtest/sbhelper.py %s --agent-notes --player-file" % ARGS, conf)
+        self.assertEqual(conf.count("--player-file"), 1)
+        self.assertEqual(conf.count("--state-file"), 1)
+
     def test_on_refuses_a_unit_whose_arguments_do_not_read(self):
         self.put("etc/systemd/system/%s.service" % UNIT, "[Service]\nUser=pi\nExecStart=/usr/bin/python3 -u /x.py\n")
         before = self.tree()

@@ -72,9 +72,22 @@ do_() { if [ "$DRY" = 1 ]; then say "would: $*"; else "$@"; fi; }       # every 
 active() { "$SYSTEMCTL" is-active --quiet "$1"; }
 field() { sed -n "s/.*\"$1\": *\"\{0,1\}\([^\",}]*\).*/\1/p" "$STATUS" 2>/dev/null | head -n 1; }
 unit_user() { u=$(sed -n 's/^User=//p' "$UFILE" 2>/dev/null | tail -n 1); echo "${u:-pi}"; }
-unit_args() {       # the helper's arguments in the unit's own file: what follows "aether_service.py run --"
-    if [ -n "${HWSWITCH_ARGS:-}" ]; then echo "$HWSWITCH_ARGS"; return; fi
-    sed -n 's/^ExecStart=.*aether_service\.py run -- \(.*\)$/\1/p' "$UFILE" 2>/dev/null | tail -n 1
+base_exec() {       # the ExecStart the unit has without ours and without a test helper's: its file, then its own
+    e=""            # drop-ins in name order, as systemd reads them
+    for f in "$UFILE" "$DROPDIR"/*.conf; do
+        [ -f "$f" ] || continue
+        n=${f##*/}
+        case " $KITS zz-hwtest.conf " in *" $n "*) continue ;; esac
+        while IFS= read -r line || [ -n "$line" ]; do
+            case "$line" in ExecStart=) e="" ;; ExecStart=*) e=${line#ExecStart=} ;; esac
+        done < "$f"
+    done
+    echo "$e"
+}
+unit_args() {       # the helper's arguments in that ExecStart: after "aether_service.py run --", or after the
+    if [ -n "${HWSWITCH_ARGS:-}" ]; then echo "$HWSWITCH_ARGS"; return; fi     # helper's own file; the two files
+    base_exec | sed -n -e 's/^.*aether_service\.py run -- \(.*\)$/\1/p' -e 's/^.*sbhelper[^ /]*\.py \(.*\)$/\1/p' |
+        head -n 1 | sed -e 's/ *--player-file  *[^ ]*//' -e 's/ *--state-file  *[^ ]*//'     # we name ourselves
 }
 sd_ver() { "$SYSTEMCTL" --version 2>/dev/null | sed -n '1s/^systemd \([0-9][0-9]*\).*/\1/p'; }
 as_user() { "$SUDO" -u "$USER_" -- "$@"; }
@@ -102,12 +115,13 @@ idle_why() {        # prints why it is idle and returns 0, or why not and return
 kit_dropins() {     # the earlier test helpers' drop-ins that are present, by name
     for k in $KITS; do [ ! -e "$DROPDIR/$k" ] || printf '%s ' "$k"; done
 }
-foreign_exec() {    # a drop-in that sets ExecStart and is neither ours nor a known test helper's
-    for f in "$DROPDIR"/*.conf; do
+foreign_exec() {    # a drop-in that sets ExecStart, is neither ours nor a known test helper's, and would be read
+    for f in "$DROPDIR"/*.conf; do          # after ours (so ours would not be in force)
         [ -f "$f" ] || continue
         n=${f##*/}
         case " $KITS zz-hwtest.conf " in *" $n "*) continue ;; esac
-        if grep -q '^ExecStart=' "$f"; then echo "$n"; fi
+        if grep -q '^ExecStart=' "$f" && [ "$(printf '%s\n' "$n" zz-hwtest.conf | LC_ALL=C sort | tail -n 1)" = "$n" ]
+        then echo "$n"; fi
     done
 }
 st_get() { sed -n "s/^$1=//p" "$STATE" 2>/dev/null | head -n 1; }
@@ -250,10 +264,11 @@ cmd_on() {
     # the unit
     [ -f "$UFILE" ] || fail_on "no $UFILE on this DreamPi"
     USER_=$(unit_user)
-    ARGS=$(unit_args)
-    [ -n "$ARGS" ] || fail_on "the unit's arguments did not read from $UFILE (set HWSWITCH_ARGS to give them)"
     odd=$(foreign_exec)
-    [ -z "$odd" ] || fail_on "a drop-in I do not know sets ExecStart: $odd"
+    [ -z "$odd" ] || fail_on "a drop-in that is read after ours sets ExecStart: $odd"
+    ARGS=$(unit_args)
+    [ -n "$ARGS" ] || fail_on "the unit's arguments did not read from $UFILE and its drop-ins" \
+        "(set HWSWITCH_ARGS to give them)"
     active "$UNIT" || fail_on "$UNIT is not active: there is no running helper to go back to"
     ORIG_FILE=$(running_file)
     ORIG_MD5=$(running_md5) || true
