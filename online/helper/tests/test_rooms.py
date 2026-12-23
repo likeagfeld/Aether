@@ -408,7 +408,8 @@ class Grace(Rooms):
         self.advance(sb.RECONNECT_SAY_S + 1)
         self.assertEqual(b.rooms.news_now()[1], "A is reconnecting...")
         self.assertEqual(b._row_where(b.peers[a.hid], True, True), (sb.W_RECONNECTING, 0))
-        self.assertEqual(self.row(b, "A")[0][0], sb.W_RETURNING)             # a Saturn knows "Returning"
+        self.assertEqual(self.row(b, "A")[0][0], sb.W_RECONNECTING)          # a Saturn shows "Reconnecting"
+        self.assertEqual(self.row(b, "A", ver=5)[0][0], sb.W_RETURNING)      # Beta 5/6 have no code for it
         self.advance(sb.GONE_LEAVE_S - sb.RECONNECT_SAY_S - 10)
         self.assertTrue(a.in_lobby)
         self.assertEqual((a.rooms.mine, a.rooms.hosting()), (rid, True))
@@ -1433,7 +1434,7 @@ class StartFlow(Rooms):
         b.touch()
         self.advance(sb.IDLE_LEAVE_S + 60, dt=1.0)              # nobody presses anything for eleven minutes
         self.assertEqual((a.lobby_state(), b.lobby_state()), (sb.LB_IN, sb.LB_IN))
-        self.assertEqual(self.row(a, "B")[0][0], sb.W_IDLE)     # still shown idle
+        self.assertEqual(self.row(a, "B")[0][0], sb.W_IN_ROOM)  # still shown in the room
         self.assertEqual(sorted(self.seats(a)[:2]), ["A", "B"])
         self.assertEqual(a.rooms.start(), (0, 2))               # the host starts from the page: both play
         self.assertEqual(a.rooms.room().start["plays"], [a.hid, b.hid])
@@ -1607,7 +1608,7 @@ class Saturn(Rooms):
         h = sb.Helper(pf, links=l, clock=self.clock)
         h.client_games = {DH: "DIE HARD ARCADE", BM: "SATURN BOMBERMAN"}
         call = h.new_call()
-        hello = bytes([5]) + struct.pack(">I", 0x5F | sb.CAP_ROOMS) + struct.pack(">I", 0) + bytes([2]) + b"SO"
+        hello = bytes([sb.STATUS_SATURN_VERSION]) + struct.pack(">I", 0x5F | sb.CAP_ROOMS) + struct.pack(">I", 0) + bytes([2]) + b"SO"
         self.assertEqual(sb.Decoder().feed(h.handle(call, sb.T_HELLO, 1, hello))[0][0], sb.T_WELCOME)
         return h, call
 
@@ -1658,7 +1659,8 @@ class Saturn(Rooms):
         rows = body[14:]
         self.assertEqual((total, n), (2, 2))
         self.assertEqual(rows[:4], bytes([a_idx, 0, sb.M_HOST, sb.SEAT_NONE]))
-        self.assertEqual(rows[6:10], bytes([0, 1, 0, sb.SEAT_NONE]))      # us: idx 0, P2
+        self.assertEqual(rows[4], sb.W_IN_ROOM)
+        self.assertEqual(rows[7:12], bytes([0, 1, 0, sb.SEAT_NONE, sb.W_IN_ROOM]))      # us: idx 0, P2
         state = hb.handle(cb, sb.T_POLL, 5, b"\0\0")
         sbody = sb.Decoder().feed(state)[0][2]
         gens = sbody[-3:-1]
@@ -2010,6 +2012,23 @@ class RoomsC(Rooms):
         self.assertEqual(c("do %d 0 0" % sb.RO_START), "-1")         # not the host
 
         self.assertIn((sb.T_ROOM_DO, bytes([sb.RO_START, 0, 0, 0, 0, 0])), c.sent)
+
+    def test_an_older_helpers_rows_carry_no_status_byte(self):
+        self.addCleanup(setattr, sb, "CAPS", sb.CAPS)
+        sb.CAPS &= ~sb.CAP_ROOM_STATUS                  # a helper before the status byte
+        a, b = self.group("A", "B")
+        hb, c = self.client(b)
+        b.status_client = False
+        a.rooms.create()
+        a.rooms.set_game(BM)
+        self.advance(2.5)
+        self.assertEqual(c("poll")[0], "1")
+        self.assertTrue(c("do %d 1 0" % sb.RO_JOIN).startswith("0"))
+        self.advance(1.0)
+        self.assertEqual(c("poll")[0], "1")
+        rows = c("room").split("|")
+        a_idx = b.peers[a.hid].idx
+        self.assertEqual(rows[1:], ["%d 0 %d 255 A" % (a_idx, sb.M_HOST), "0 1 0 255 B"])
 
     def test_the_saturn_reads_the_delay_mode_and_an_older_helpers_room_has_none(self):
         a, b = self.group("A", "B")
@@ -2552,9 +2571,9 @@ class E2E(test_e2e.LobbyE2E):
         t, _, body = s.ask(sb.T_ROOM_Q, b"\0")
         rows, off = [], 14
         for _ in range(body[13]):
-            idx, seat, fl, req = body[off:off + 4]
-            name = body[off + 5:off + 5 + body[off + 4]].decode()
-            off += 5 + body[off + 4]
+            idx, seat, fl, req, where = body[off:off + 5]
+            name = body[off + 6:off + 6 + body[off + 5]].decode()
+            off += 6 + body[off + 5]
             rows.append((name, seat))
         return rows
 
@@ -2576,7 +2595,7 @@ class E2E(test_e2e.LobbyE2E):
             h = test_e2e.HelperProc("r%d" % i, self.dir, self.mm, self.stun, nm, self.lan + ["--games", games],
                                     udp=self.ports[i])
             self.helpers.append(h)
-            s = test_e2e.LobbySaturn(h, 0, b"SATURN ONLINE", keep=True)
+            s = test_e2e.LobbySaturn(h, 0, b"SATURN ONLINE", keep=True, ver=sb.STATUS_SATURN_VERSION)
             self.saturns.append(s)
             hs.append(h)
             ss.append(s)

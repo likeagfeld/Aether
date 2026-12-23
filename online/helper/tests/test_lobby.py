@@ -28,6 +28,8 @@ sb.START_COUNT_S = 0          # a room's Start loads at once here; test_room_rul
 import test_e2e  # noqa: E402
 
 GAME_A, GAME_B = 0xA007FED9, 0x299ABC16
+with open(os.path.join(SB, "sbc.h")) as _f:
+    SBC_VERSION = int(re.search(r"#define SB_VERSION\s+(\d+)", _f.read()).group(1))    # what the discs' HELLO says
 CAP = 20                    # the agreed link cap, written out so a changed MAX_PEERS fails here
 
 
@@ -201,7 +203,7 @@ class Lobby(unittest.TestCase):
         names = {l.name for l in group}
         return all(set(self.linked(l)) == names - {l.name} for l in group)
 
-    def row(self, l, name, ver=sb.LOBBY_SATURN_VERSION):
+    def row(self, l, name, ver=sb.STATUS_SATURN_VERSION):
         """(where, game, mine, theirs) from l's STATE pages for the named peer, and the trailer."""
         start, total = 0, 1
         while start < total:
@@ -834,7 +836,7 @@ class StockGuard(Lobby):
         self.until(lambda: self.meshed([a, b]), 20, "linked")
         a.set_present(False)
         self.advance(1.5)
-        self.assertEqual(self.row(b, "A")[0][0], sb.W_AWAY)
+        self.assertEqual(self.row(b, "A")[0][0], sb.W_RECONNECTING)     # Offline after AWAY_GRACE_S
         a.set_present(True)
         self.advance(1.5)
         self.assertEqual(self.row(b, "A")[0][0], sb.W_SWITCHBOARD)
@@ -1228,7 +1230,7 @@ class MenuClientC(Lobby):
     def test_a_menu_hello_loads_its_list_and_is_sent_the_partners_pick(self):
         a, b = self.pair(GAME_B)
         ha, c = self.client(a)
-        self.assertEqual(c.sent[0], (sb.T_HELLO, bytes([5]) + struct.pack(">II", 0x15F, 0) + b"\x0dSATIATOR MENU"))
+        self.assertEqual(c.sent[0], (sb.T_HELLO, bytes([SBC_VERSION]) + struct.pack(">II", 0x15F, 0) + b"\x0dSATIATOR MENU"))
         self.assertTrue(int(c("hello 15F 4 0 SATIATOR MENU").split()[2], 16) & 0x80)
         self.assertEqual(c("mygames 1 %X=DIE_HARD %X=LAST_BRONX 777=ONLY_THE_MENU" % (GAME_A, GAME_B)), "1")
         self.assertEqual(ha.client_games, {GAME_A: "DIE HARD", GAME_B: "LAST BRONX", 0x777: "ONLY THE MENU"})
@@ -1316,7 +1318,7 @@ class MenuClientC(Lobby):
     def test_the_switchboards_own_calls_are_unchanged(self):
         a, b = self.pair(GAME_B)
         ha, c = self.client(a, hello="hello_sb %X DIE HARD" % GAME_A)
-        self.assertEqual(c.sent[0], (sb.T_HELLO, bytes([5]) + struct.pack(">II", 0x5F | sb.CAP_ROSTER | sb.CAP_DEBUG, GAME_A) +
+        self.assertEqual(c.sent[0], (sb.T_HELLO, bytes([SBC_VERSION]) + struct.pack(">II", 0x5F | sb.CAP_ROSTER | sb.CAP_DEBUG, GAME_A) +
                                      b"\x08DIE HARD"))
         self.partners(a, b)
         b.pick_want(GAME_B)
