@@ -760,7 +760,10 @@ class Disc(unittest.TestCase):
             k, low = self.file("0TH2.BIN", d), self.file("TH2.LOW", d)
             for lit, name in ((0x06004554, "_hook_vbi"), (0x06004CF4, "_hook_pad"), (0x06004374, "_hook_srand")):
                 self.assertEqual(struct.unpack(">I", k[lit - 0x06004000:lit - 0x06003FFC])[0], self.sym[name])
-            diff = [o for o in range(len(k)) if k[o] != self.retail["0TH2.BIN"][o]]
+            was, two = self.retail["0TH2.BIN"], (HERE / "build" / "text2.bin").read_bytes()
+            self.assertEqual(k[-len(two):], two)                    # the hook's second part, after the retail bytes
+            self.assertFalse(any(k[len(was):-len(two)]))
+            diff = [o for o in range(len(was)) if k[o] != was[o]]
             lits = {lit - 0x06004000 + i for lit in (0x06004554, 0x06004CF4, 0x06004374) for i in range(4)}
             self.assertTrue(diff and set(diff) <= lits, diff)       # three literals, nothing else
             self.assertIn(b"OASIS2ONSYS\0", low)
