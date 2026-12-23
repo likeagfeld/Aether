@@ -472,7 +472,7 @@ int om_run_launch(const om_handoff *h, om_lerr *e)
     uint8_t area = h->area_code;
     int rc, test = (h->flags & OM_HO_TEST_NO_SATIATOR) != 0, igr = h->igr != 0, cwx = h->loader == OM_LDR_CWX;
     memset(e, 0, sizeof *e);
-    s_quiet = (h->flags & OM_LSEQ_RETURN) != 0;
+    s_quiet = !OM_IGR_STAGE_COLOURS && (h->flags & OM_LSEQ_RETURN) != 0;
     om_orb_armed = 0;
 #ifdef OM_L1_HARNESS
     om_l1g_pre();

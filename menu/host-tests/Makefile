@@ -108,6 +108,9 @@ CFLAGS_test_l1sweep := -DOM_L1_HARNESS
 # the launcher's cheat editor model and the CHEATS.PAK rewrite
 EXTRA_test_chedit := ../launcher/chedit.c ../launcher/chkai.c
 CFLAGS_test_igr := -DIGR_HOST_TEST
+# the same checks over the return's diagnostic build (sbuild.py --ret-diag)
+EXTRA_test_igrcolours := $(EXTRA_test_igr)
+CFLAGS_test_igrcolours := -DIGR_HOST_TEST -DOM_IGR_STAGE_COLOURS=1
 # Astal (2026-11-23): SYS_EXECDMP's guard enters the stub only while it is intact, otherwise resets the console
 EXTRA_test_igrguard := ../launcher/igrguard.c ../launcher/igrcheck.c
 # IGRDIAG.TXT's line (igrdiag.c's pure part) and the IP's place in descriptors from the real cdparse
