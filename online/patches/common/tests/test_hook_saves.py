@@ -15,7 +15,8 @@ import sh2cpu
 ONLY = [g for g in os.environ.get("SAVES_ONLY", "").split(",") if g]
 BUILDS = os.environ.get("HOOK_BUILDS")
 GAMES = [g for g in sorted(hooksave.DISCS) if not ONLY or g in ONLY]
-KEPT = ()       # the games whose shared save outlasts the call
+# The games whose shared save outlasts the call.
+KEPT = ("blast-chamber",)
 
 
 def pattern(n, k):

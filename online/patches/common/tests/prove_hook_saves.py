@@ -13,13 +13,16 @@ PATCHES = os.path.dirname(os.path.dirname(HERE))
 SEATS = '#include "lssave.h"', '#define LS_SAVE_ON() (S.seats && LS_SAVE->magic == LS_SAVE_MAGIC)\n#include "lssave.h"'
 
 MUTATIONS = [   # (game, name, file, old, new)
+    ("blast-chamber", "the save ends with the session", "hook.c", *SEATS),
+    ("blast-chamber", "a solo boot takes a session's save", "hook.c", '    if (!S.seats || LS_SAVE->len > LS_SAVE_MAX)\n',
+     '    if (LS_SAVE->len > LS_SAVE_MAX)\n'),
 ]
 
 
 def failed(game, build):
     r = subprocess.run([sys.executable, "-m", "unittest", "test_hook_saves"], cwd=HERE, stdout=subprocess.PIPE,
                        stderr=subprocess.STDOUT, env=dict(os.environ, SAVES_ONLY=game, HOOK_BUILDS=build))
-    assert b"skipped" not in r.stdout, r.stdout.decode()
+    assert b"skipped" not in r.stdout and b"Ran 0 tests" not in r.stdout, r.stdout.decode()
     return r.returncode != 0
 
 
