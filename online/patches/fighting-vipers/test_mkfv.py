@@ -224,6 +224,7 @@ class LeaveInLoads(unittest.TestCase):
         self.assertIn("603109c", lst.lower())
 
 
+@unittest.skipUnless((HERE / "build" / "hook.sym").exists(), "needs ./build.sh")
 class Layout(unittest.TestCase):
     """The release build's regions against what the game and the switchboard use."""
 
