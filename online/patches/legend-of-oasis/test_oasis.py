@@ -168,7 +168,8 @@ def case_seatmap():
 
 
 def case_leave():
-    """lsnet's leave (LEAD 0x80) from a field that held all four, never from presses in different fields."""
+    """All four in one field go up without Start, presses in different fields never as all four; neither is a leave by
+    itself (LEAD 0x80 is ls_leave_watch's)."""
     rows, out = [sb.ls_row([0, 0], W)], [("init 2", "2"), ("rx " + h(sb.ls_rate(0, 1)), "ok")]
 
     def step(acc, pad, sent, leave):
@@ -179,7 +180,7 @@ def case_leave():
 
     step(0, 0x0800, 0x0800, False)
     step(0x0C00, 0x0300, 0, False)
-    step(0, 0x8F08, 0x8F08, True)
+    step(0, 0x8F08, 0x8708, False)
     return out
 
 

@@ -141,16 +141,20 @@ def case_uppad():
             ("uppad 00f0 0000 1 1", "0f00"), ("uppad 0000 0000 900 1", "0f00"), ("uppad 00f1 00f0 2 1", "2f00")]
 
 
+def no_start(pad):
+    """What lsnet.h's ls_send makes of a wire pad: never all four."""
+    return pad - 0x0800 if pad & 0x0F00 == 0x0F00 else pad
+
+
 def case_leave():
-    """R11's leave through lsnet.h's sender, read by the helper's LsUpParser: LEAD 0x80 exactly when a parse of this
-    console's pad since the last step (or its last parse, when none came since) held Start, A, C and B together; never
-    on a keepalive (an old run, info 0, pad 0) or before the rate (A5: no LEAD); ls_wait's STALL resend carries the
-    run's pad and its LEAD."""
-    out = [("lsinit", "ok"), ("parse 00f0", "ok"), ("step 1", packet(0, 0x0F00, False, v3=False)), ("next", "ok"),
+    """Start, A, C and B held together in a parse of this console's pad since the last step (or its last parse, when
+    none came since) go up without Start; no pad is a leave by itself (LEAD 0x80 is ls_leave_watch's). A keepalive (an
+    old run, info 0, pad 0); before the rate (A5) no LEAD; ls_wait's STALL resend carries the run's pad."""
+    out = [("lsinit", "ok"), ("parse 00f0", "ok"), ("step 1", packet(0, 0x0700, False, v3=False)), ("next", "ok"),
            ("lsinit", "ok"), ("rx " + h(sb.ls_pad_reset(sb.ls_rate(0, 1))), "ok")]
     run, local = 0, 0
     for g in range(0x2000):                                  # every game word, held in one parse
-        out += [("parse %04x" % g, "ok"), ("step 1", packet(run, to_wire(g), g & GLEAVE == GLEAVE)), ("next", "ok")]
+        out += [("parse %04x" % g, "ok"), ("step 1", packet(run, no_start(to_wire(g)), False)), ("next", "ok")]
         run, local = run + 1, g
     rnd = random.Random(11)
     keys = [0x80, 0x40, 0x20, 0x10, 0x01, 0x08, 0x100, 0xF0, 0x70, 0xB0, 0xD0, 0xE0, 0]
@@ -164,11 +168,10 @@ def case_leave():
             together |= local & GLEAVE == GLEAVE
             out.append(("parse %04x" % local, "ok"))
         fields = rnd.choice((1, 1, 2, 8, 9, 40))
-        pad = up_pad(acc, local, fields, together)
-        leave = bool(together) or local & GLEAVE == GLEAVE     # the last parse (no parse since the step) still holds
-        out.append(("step %d" % fields, packet(run, pad, leave)))
+        pad = no_start(up_pad(acc, local, fields, together))
+        out.append(("step %d" % fields, packet(run, pad, False)))
         if k % 7 == 0:
-            out.append(("stall", packet(run, pad, leave, info=sb.LS_STALL)))
+            out.append(("stall", packet(run, pad, False, info=sb.LS_STALL)))
         if k % 11 == 0:
             out.append(("ka", packet(run - 2, 0, False, info=0)))
         out.append(("next", "ok"))

@@ -111,12 +111,12 @@ def case_bundle():
 
 
 def case_leave():
-    """R11's leave through lsnet.h's sender, read by the helper's LsUpParser: LEAD 0x80 exactly when this console's
-    pad holds Start, A, C and B (the game's own A+B+C+Start restart is off in a session: hook.c's patch)."""
+    """A pad with Start, A, C and B goes up without its Start and is no leave by itself (LEAD 0x80 is
+    ls_leave_watch's; the game's own A+B+C+Start restart is off in a session: hook.c's patch)."""
     out = [("lsinit 6", "ok"), ("rx " + h(sb.ls_pad_reset(sb.ls_rate(0, 1))), "ok")]
     pads = [0x0F00, 0x0E00, 0x0700, 0x0B00, 0x0D00, 0x0F08, 0x8F00, 0x0800, 0, 0xFFF8, 0x0F00]
     for run, p in enumerate(pads):
-        out += [("step %04x" % p, packet(run, p, p & 0x0F00 == 0x0F00)), ("next", "ok")]
+        out += [("step %04x" % p, packet(run, p - 0x0800 if p & 0x0F00 == 0x0F00 else p, False)), ("next", "ok")]
     return out
 
 

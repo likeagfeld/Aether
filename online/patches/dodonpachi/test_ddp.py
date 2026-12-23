@@ -125,6 +125,8 @@ def plan():
         for k, (i, d) in enumerate(steps):
             got = p.feed(bytes.fromhex(next(it)))
             want = stock_view(i, d)
+            if want & 0x0F00 == 0x0F00:
+                want -= 0x0800                  # lsnet.h ls_send: no pad goes up with all four
             if len(got) != 1 or got[0][0] != k & 0xFF or got[0][1] != want:
                 return "step %d: up packets %r, want run %d pad %04x" % (k, got, k & 0xFF, want)
         return None
