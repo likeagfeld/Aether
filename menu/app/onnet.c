@@ -66,14 +66,45 @@ static uint32_t s_isize;                    /* the file's size at n_init (0: non
 static int s_fd = -1;
 static uint32_t s_at;                       /* where s_fd is (om_sd_read_seq) */
 
+/* One rule for every card command Online asks for itself (ONLINE.IDX, TERMS.TXT, ONLINE.INI's settings; Rudger, #15
+ * 2026-12-22). A command the card does not answer is a full timeout with the menu stopped (about 28 s on hardware,
+ * satiator.h). So after one, none is asked until the card has answered some other command of the menu's (the music,
+ * a cover): s_diag.ok moved. A silent card costs one timeout (and the open file's close), whoever asks next.
+ * The reads nobody asked for (the games' list, the rooms' titles, a cover's game: quiet frames, idx_hold) wait
+ * longer: a card that answers reads but stalls on a path (the live stall of 2026-12-03) would cost a timeout for
+ * every read of the music's it answers. So OM_IDX_TRIES unanswered commands in all (a session online), and the next
+ * read not within OM_IDX_GAP_S of the one before, then twice that: the menu is the player's in between */
+#define OM_IDX_TRIES 3u
+#define OM_IDX_GAP_S 120u
+static uint32_t s_iwait;                    /* a command the card did not answer: its answered ones by then
+                                             * (s_diag.ok), + 1 */
+static uint32_t s_inext;                    /* the frame from which the next unasked read may come */
+static uint8_t s_itries;                    /* commands unanswered */
+static int idx_silent(void) { return s_iwait == s_diag.ok + 1u; }
+static int idx_hold(void)
+{
+    return s_itries >= OM_IDX_TRIES || idx_silent() || (s_itries && (int32_t)(g_frames - s_inext) < 0);
+}
+static void idx_asked(uint32_t t)           /* t: s_diag.tmo before the command (the card's unanswered ones so far) */
+{
+    if (s_diag.tmo == t) return;
+    s_iwait = s_diag.ok + 1u;
+    if (s_itries < OM_IDX_TRIES) s_itries++;
+    s_inext = g_frames + s_itries * OM_IDX_GAP_S * g_fps;
+}
 static int idx_rd(uint32_t off, void *dst, uint32_t len)
 {
+    uint32_t t = s_diag.tmo;
+    int r;
+    if (idx_silent()) return -1;
     if (s_fd < 0) {
         om_art_invalidate();
-        if ((s_fd = om_sd_open(IDX_PATH)) < 0) return -1;
+        if ((s_fd = om_sd_open(IDX_PATH)) < 0) { idx_asked(t); return -1; }
         s_at = 0;
     }
-    return om_sd_read_seq(s_fd, &s_at, off, dst, len) < 0 ? -1 : 0;
+    r = om_sd_read_seq(s_fd, &s_at, off, dst, len) < 0 ? -1 : 0;
+    idx_asked(t);
+    return r;
 }
 static void idx_close(void)
 {
@@ -82,8 +113,12 @@ static void idx_close(void)
 }
 static void idx_size(void)
 {
+    uint32_t t = s_diag.tmo;
+    s_isize = 0;
+    if (idx_silent()) return;
     om_art_invalidate();
     if (om_sd_size(IDX_PATH, &s_isize) != 0) s_isize = 0;
+    idx_asked(t);
 }
 static int idx_scan(int (*each)(const om_idx_line *l, void *ctx), void *ctx)
 {
@@ -264,7 +299,7 @@ static int fk_one(const om_idx_line *l, void *ctx)
     s_fk_hit = lib_dir(l->dir);
     return s_fk_hit != 0xFFFFu;
 }
-static void games_load(void) { if (om_sd_size(IDX_PATH, &s_isize) != 0) s_isize = 0; }
+static void games_load(void) { idx_size(); }
 static uint32_t picked(void) { return OM_ON_F_BACK; }   /* no Change game list on the fake link */
 static void link_pressed(uint8_t st0);
 static void host_now(uint16_t at)
@@ -480,7 +515,6 @@ static const char *my_at(int i, uint32_t *id)
 static void games_load(void)
 {
     s_ngames = 0;
-    if (om_sd_size(IDX_PATH, &s_isize) != 0) s_isize = 0;
     if (idx_scan(count_one, 0) < 0) s_ngames = 0;
     om_idx_cur_init(&s_mgc, idx_rd, s_isize);
     om_glue_set_my_games(&s_g, s_ngames, my_at);
@@ -547,12 +581,6 @@ static uint32_t host(uint16_t at)
 static uint32_t s_cid[OM_GLUE_PICK];
 static uint16_t s_clib[OM_GLUE_PICK];
 static uint8_t s_cn, s_cok;
-static uint32_t s_cwait;                    /* a read the card did not answer: its answered commands by then
-                                             * (s_diag.ok), + 1; 0 none */
-#define OM_CACHE_TRIES 3u                   /* reads the card may leave unanswered, in all (a session online) */
-#define OM_CACHE_GAP_S 120u                 /* ... and the wait from one such read to the next try: this, then twice it */
-static uint8_t s_ctries;
-static uint32_t s_cnext;                    /* the frame from which the next try may come */
 static int cache_one(const om_idx_line *l, void *ctx)
 {
     uint16_t e;
@@ -563,29 +591,18 @@ static int cache_one(const om_idx_line *l, void *ctx)
 static void cache_read(void)
 {
     uint32_t t = s_diag.tmo;                               /* satiator.h: the card's unanswered commands so far */
+    if (idx_silent()) return;                              /* (asking nothing is not an answer) */
     s_cn = 0;
     idx_scan(cache_one, 0);
     s_cok = s_diag.tmo == t;                               /* read once the card answered all of it (no file is an
                                                             * answer: no games). A command it did not answer (2026-12-22):
-                                                            * not read, so a card that answers again is read again */
-    s_cwait = s_cok ? 0 : s_diag.ok + 1u;
-    if (!s_cok && s_ctries < OM_CACHE_TRIES) s_ctries++;
-    s_cnext = g_frames + s_ctries * OM_CACHE_GAP_S * g_fps;
-}
-/* ... but not before it has answered some other command of the menu's since (the music, a cover, a title): each try
- * on a card that stays silent is a full timeout with the menu stopped (about 28 s on hardware, satiator.h), and this
- * is asked on every quiet frame. Until then Online asks the card nothing for itself. And OM_CACHE_TRIES such reads in
- * all: a card that answers reads but stalls on a path (the live stall of 2026-12-03) would otherwise cost a timeout
- * for every read of the music's it answers -- and those OM_CACHE_GAP_S apart, then twice that, so the menu is the
- * player's in between */
-static int cache_wait(void)
-{
-    return s_ctries >= OM_CACHE_TRIES || (s_cwait && (s_cwait == s_diag.ok + 1u || (int32_t)(g_frames - s_cnext) < 0));
+                                                            * not read, so a card that answers again is read again
+                                                            * -- by idx_scan's rule, not on every quiet frame */
 }
 /* a quiet frame online */
 static void cache_tick(void)
 {
-    if (!s_cok && !cache_wait()) cache_read();
+    if (!s_cok && !idx_hold()) cache_read();
 }
 static uint16_t lib_cached(uint32_t id)
 {
@@ -660,11 +677,14 @@ static void rt_add(uint32_t id)
 static void titles(void)
 {   /* the listed rooms' games first, then our room's and the players' (as long as places are left) */
     uint8_t i;
+    if (idx_hold()) return;                               /* the card is not answering: asked again once it does */
     s_nrt = s_rt_used = 0;
     for (i = 0; i < s_g.rooms.n && i < SB_MAX_ROOMS; i++) rt_add(s_g.rooms.room[i].game);
     rt_add(s_g.rgame);
     for (i = 0; i < SB_MAX_PEERS && (int)i < s_g.state.n; i++) rt_add(s_g.state.peer[i].game);
     idx_scan(title_one, 0);
+    if (idx_silent()) s_nrt = 0;                               /* not answered: none known, so the next draw asks again
+                                                            * (a title left blank here was never read again) */
     s_rt_miss = 0;
 }
 static const char *title_of(uint32_t id, int ask)   /* ask: a listed room's (a miss reads them again) */
@@ -734,7 +754,7 @@ static uint8_t s_cok;
 static uint16_t lib_of(uint32_t id, void *ctx)
 {
     (void)ctx;
-    if (s_cok || cache_wait()) return lib_cached(id);
+    if (s_cok || idx_hold()) return lib_cached(id);
     s_fid = id;
     s_flib = 0xFFFFu;
     idx_scan(find_one, 0);
@@ -841,12 +861,14 @@ static void terms_tick(void)
 {
     uint32_t size = 0;
     int w = om_terms_want();
-    if (w < 0 || !om_glue_quiet(&s_g)) return;
+    uint32_t t = s_diag.tmo;
+    if (w < 0 || !om_glue_quiet(&s_g) || idx_silent()) return;   /* (idx_rd's rule: asked once the card answers) */
     idx_close();
     om_art_invalidate();                                   /* ART.PAK closed first (idx_rd) */
     if (om_sd_size("/aether/TERMS.TXT", &size) != 0 || (s_fd = om_sd_open("/aether/TERMS.TXT")) < 0) size = 0;
     s_at = 0;
     om_terms_load(t_rd, size, (uint8_t)w);
+    idx_asked(t);
     idx_close();
 }
 #endif
@@ -913,14 +935,19 @@ static void online_ret_mark(void)
 #endif
 static void prefs_due(void)
 {
-    if (s_prefs && sd_free()) { s_prefs = 0; prefs_save(); }
+    uint32_t t = s_diag.tmo;
+    if (s_prefs && sd_free() && !idx_silent()) { s_prefs = 0; prefs_save(); idx_asked(t); }   /* (idx_rd's rule) */
 }
 static void prefs_load(void)
 {
     om_art_invalidate();                                   /* ART.PAK closed first (idx_rd) */
     char t[32];
-    uint32_t n;
-    if (om_sd_read_all("/aether/ONLINE.INI", t, sizeof t, &n) || n < 20) return;
+    uint32_t n, t0 = s_diag.tmo;
+    int r;
+    if (idx_silent()) return;                              /* (idx_rd's rule) */
+    r = om_sd_read_all("/aether/ONLINE.INI", t, sizeof t, &n);
+    idx_asked(t0);
+    if (r || n < 20) return;
     s_u.at_start = t[9] == '1';
     s_u.pop_all = t[19] == '1';
 }
