@@ -546,11 +546,20 @@ ROOM_GAME_IDS = {0x20EB4DDD: "SATURN BOMBERMAN", 0xE7558C56: "GUARDIAN HEROES", 
                  # the retail disc, its library neither patched nor loaded
                  0x3C247F6C: "SATURN BOMBERMAN",
                  # v0.6: v0.5's fixes (91E8401E) on our own boot chain (2269DA27)
-                 0xFAEFA57E: "BURNING RANGERS"}
+                 0xFAEFA57E: "BURNING RANGERS",
+                 # mkonline.py NEXT_IDS: the shared room program and lsnet.h changed under every game (the ids above stay)
+                 0x891AC2A5: "SATURN BOMBERMAN", 0xC3E6AFEA: "GUARDIAN HEROES", 0x39CE2DDA: "FIGHTERS MEGAMIX",
+                 0x342BC13B: "DIE HARD ARCADE", 0x038016A5: "DEATH TANK ZWEI", 0xC8377E6E: "WINTER HEAT",
+                 0xD02A72D3: "KERIOTOSSE", 0xAA8B266E: "WARCRAFT II", 0xFB60C5EE: "BATTLE GAREGGA",
+                 0x3B4B7757: "GUARDIAN FORCE", 0x59DAEF15: "DODONPACHI", 0x3A4F6FA5: "FIGHTING VIPERS",
+                 0xD919D43A: "VIRTUA FIGHTER 2", 0x22AE9B9A: "RADIANT SILVERGUN", 0x515AC1B2: "FIRE PRO WRESTLING S",
+                 0x743F4586: "THREE DIRTY DWARVES", 0x53E27A7C: "THE LEGEND OF OASIS", 0x495F9E49: "CHO ANIKI",
+                 0x89005BE5: "COTTON BOOMERANG", 0x651F877C: "STREET FIGHTER ALPHA", 0x36C0EFDC: "BLAST CHAMBER",
+                 0x12799C81: "BURNING RANGERS"}
 # a disc whose pads are wider than its title's row (the same title, a later wire): by match id. Burning Rangers' analog
 # discs (the button word, then the 3D pad's stick): 9CD26307 (v0.3), D3F6BC28 (v0.4), 91E8401E (v0.5), 2269DA27 (our own
-# boot chain) and FAEFA57E (v0.6); F1B4D0BA, the disc before them, keeps its row's 2 bytes
-ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x91E8401E: 4, 0x2269DA27: 4, 0xFAEFA57E: 4}
+# boot chain), FAEFA57E (v0.6) and 12799C81 (its next); F1B4D0BA, the disc before them, keeps its row's 2 bytes
+ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x91E8401E: 4, 0x2269DA27: 4, 0xFAEFA57E: 4, 0x12799C81: 4}
 # titles a relay disc also carries (the classic builds'): these games are known by their match id alone
 ROOM_ID_ONLY = ("DIE HARD ARCADE", "WINTER HEAT", "KERIOTOSSE", "WARCRAFT II", "THREE DIRTY DWARVES")
 REQ_WAIT_S = 30.0           # a seat request the host has not answered is withdrawn and the guest told

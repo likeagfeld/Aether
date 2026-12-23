@@ -89,8 +89,11 @@ class Schema(unittest.TestCase):
         self.assertEqual(MATCH_IDS, ids)
 
     def test_the_published_id_is_what_mkonline_builds_and_the_retired_one_keeps_its_wire(self):
-        self.assertEqual(mkonline.pinned_id("SBBR"), "FAEFA57E")             # Burning Rangers v0.6
-        self.assertEqual(mkonline.pinned_id("SBGH"), MATCH_IDS["SBGH"])
+        self.assertEqual(mkonline.pinned_id("SBBR"), "12799C81")             # Burning Rangers, the one after v0.6
+        for d, i in mkonline.NEXT_IDS.items():                               # the helper plays each as the one before
+            self.assertEqual(sb.game_seats(mkonline.TITLES[d], int(i, 16)),
+                             sb.game_seats(mkonline.TITLES[d], int(MATCH_IDS[d], 16)), d)
+            self.assertEqual(sb.ROOM_GAME_IDS[int(i, 16)], mkonline.TITLES[d], d)
         self.assertEqual(sb.game_seats(mkonline.TITLES["SBBR"], int(MATCH_IDS["SBBR"], 16))[2], 4)
         old = int(mkonline.RETIRED_IDS["SBBR v0.1"], 16)                      # copies made before still play each other
         self.assertEqual(sb.game_seats(mkonline.TITLES["SBBR"], old)[2], 2)

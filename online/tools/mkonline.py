@@ -253,12 +253,18 @@ RETIRED_IDS = {"SBBATS": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3": "9CD2
                "SBSFA v0.7": "E074E35A", "SBBLAST v0.1": "3444CE4A", "SBBR v0.4": "D3F6BC28", "SBBR v0.5": "91E8401E",
                "SBBR v0.5 own boot": "2269DA27",
                "SBKER4 v0.11": "CBA4B7E8", "SBTDD3 v0.9": "A9F6DEF5",
-               "SBBOMB v0.17": "5BF4342C", "SBWC2 v0.7": "8548D934"}
+               "SBBOMB v0.17": "5BF4342C", "SBWC2 v0.7": "8548D934",
+               "SBWH4 active player test": "06AAC79E"}
 
 # A disc's next wire, pinned before games.json and the feed carry it: mkonline builds the disc with this id. At its
 # release (mkmanifest, mkaether) MATCH_IDS takes it and the id it replaces stays listed in the helper as a retired one,
-# so copies made before keep playing each other. Burning Rangers' analog disc (4-byte pads: helper ROOM_ID_PAD).
-NEXT_IDS = {"SBWH4": "06AAC79E"}
+# so copies made before keep playing each other. A CRC over the code, the hook's files and the room program they go with.
+NEXT_IDS = {"SBBOMB": "891AC2A5", "SBGH": "C3E6AFEA", "SBMEGA": "39CE2DDA", "SBDHL": "342BC13B",
+            "SBTANK": "038016A5", "SBWH4": "C8377E6E", "SBKER4": "D02A72D3", "SBWC2": "AA8B266E",
+            "SBGAREG": "FB60C5EE", "SBGFORCE": "3B4B7757", "SBDDP": "59DAEF15", "SBFV": "3A4F6FA5",
+            "SBVF2": "D919D43A", "SBRSG": "22AE9B9A", "SBFPS": "515AC1B2", "SBTDD3": "743F4586",
+            "SBOASIS": "53E27A7C", "SBCHO": "495F9E49", "SBCOTTON": "89005BE5", "SBSFA": "651F877C",
+            "SBBLAST": "36C0EFDC", "SBBR": "12799C81"}
 
 
 def pinned_id(name):
