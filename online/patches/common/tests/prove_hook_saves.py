@@ -45,6 +45,9 @@ MUTATIONS = [   # (game, name, file, old, new)
     ("dodonpachi", "the save ends with the session", "hook.c", *SEATS),
     ("dodonpachi", "a solo boot takes a session's save", "hook.c", '    if (S.seats && SAVE_STAGE->magic',
      '    if (SAVE_STAGE->magic'),
+    ("guardian-force", "the save ends with the session", "hook.c", *SEATS),
+    ("guardian-force", "a solo boot takes a session's save", "hook.c", '    if (S.seats && SAVE_STAGE->magic',
+     '    if (SAVE_STAGE->magic'),
 ]
 
 
