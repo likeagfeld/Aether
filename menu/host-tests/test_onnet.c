@@ -508,8 +508,9 @@ static void stepping(void)
     s_silent = 0;
 }
 
-/* plan Task 7: before LAUNCHER.BIN's body is read, LOADING names the game starting -- the helper's LOAD, else our
- * room's, none: no LOADING (never game 0) -- and only then is the UART let go with the call up; the link is off */
+/* plan Task 7: before LAUNCHER.BIN's body is read, LOADING names the game starting -- the helper's LOAD, or the disc
+ * launched from the library; none: no LOADING (the room's game alone is no load: the helper would hold our seat for a
+ * game nobody loads) -- and only then is the UART let go with the call up; the link is off */
 static uint32_t loading_game(void)
 {
     return (uint32_t)s_loading[0] << 24 | (uint32_t)s_loading[1] << 16 | (uint32_t)s_loading[2] << 8 | s_loading[3];
@@ -526,7 +527,7 @@ static void prelaunch(void)
     CHECK_INT(s_hangups, 0);                                       /* the call is the game's now */
     frames(300);
     CHECK_INT(s_polls, 1);                                         /* the link is off: no POLL after it */
-    /* in a room: its game */
+    /* in a room, no LOAD: its game is not loading */
     reset("GARY");
     go_online();
     s_in_room = 1; s_room_gen++;
@@ -534,9 +535,7 @@ static void prelaunch(void)
     CHECK_INT(g.rhandle, 5);
     g.rgame = 0xAABBCCDDu;
     CHECK_INT(om_glue_prelaunch(&g, &game), 1);
-    CHECK_INT(game, 0xAABBCCDDu); CHECK_INT(s_loadings, 1); CHECK_INT(loading_game(), 0xAABBCCDDu);
-    CHECK_INT(s_loading[4], 0);                                    /* loading, not failed */
-    CHECK_INT(s_loadings_at_handover, 1);                          /* LOADING went out before the UART was let go */
+    CHECK_INT(game, 0); CHECK_INT(s_loadings, 0); CHECK_INT(s_handovers, 1);
     /* the helper's LOAD wins over the room's game */
     reset("GARY");
     go_online();
@@ -547,7 +546,9 @@ static void prelaunch(void)
     frames(120);
     CHECK_INT(g.load.game, 0x12345678u);
     CHECK_INT(om_glue_prelaunch(&g, &game), 1);
-    CHECK_INT(game, 0x12345678u); CHECK_INT(loading_game(), 0x12345678u); CHECK_INT(s_loadings_at_handover, 1);
+    CHECK_INT(game, 0x12345678u); CHECK_INT(loading_game(), 0x12345678u);
+    CHECK_INT(s_loading[4], 0);                                    /* loading, not failed */
+    CHECK_INT(s_loadings_at_handover, 1);                          /* LOADING went out before the UART was let go */
     /* offline: nothing sent, nothing to hand over */
     reset("GARY");
     CHECK_INT(om_glue_prelaunch(&g, &game), 0);
@@ -1407,6 +1408,35 @@ static void library_launch(void)
     reset("GARY");                                                 /* offline: nothing to keep */
     CHECK_INT(om_glue_launch_kind(&g, OM_LK_NORMAL, 0xCAFEF00Du), OM_LK_NORMAL);
     CHECK_INT(g.load.game, 0);
+}
+
+/* the same while the helper has us in a room (joined on its web page: the menu's own screens leave it first): off to
+ * another game is out of the room, told before LOADING; the room's own game keeps the seat */
+static void library_launch_in_a_room(void)
+{
+    static const struct { uint32_t id; int leaves; } k[] = { { 0xCAFEF00Du, 1 }, { 0xAABBCCDDu, 0 }, { 0, 0 } };
+    unsigned i;
+    for (i = 0; i < sizeof k / sizeof k[0]; i++) {
+        int n;
+        reset("GARY");
+        go_online();
+        s_in_room = 1; s_room_gen++;
+        frames(120);
+        CHECK_INT(g.rhandle, 5);
+        g.rgame = 0xAABBCCDDu;
+        n = s_dos;
+        CHECK_INT(om_glue_launch_kind(&g, OM_LK_NORMAL, k[i].id), k[i].id ? OM_LK_ROOM : OM_LK_NORMAL);
+        CHECK_INT(s_dos - n, k[i].leaves);                         /* a classic disc asks first: its Disconnect leaves */
+        if (k[i].leaves) CHECK_INT(s_do[n][0], SB_RO_LEAVE);
+        CHECK_INT(s_loadings, 0);
+    }
+    reset("GARY");                                                 /* the room's start: the helper's LOAD, no leave */
+    go_online();
+    s_in_room = 1; s_room_gen++;
+    s_load = 1;
+    frames(120);
+    CHECK_INT(om_glue_launch_kind(&g, OM_LK_ROOM, 0xCAFEF00Du), OM_LK_ROOM);
+    CHECK_INT(s_dos, 0);
 }
 
 /* the menu's way out while online: a helper with CAP_KEEP_LINE gets BYE 2, no ATH0, the call left up; the next boot
@@ -2329,6 +2359,7 @@ int main(void)
     back_to_room();
     room_news();
     library_launch();
+    library_launch_in_a_room();
     keep_on_exit();
     load_outside_room();
     pick_lobby_outside_room();
