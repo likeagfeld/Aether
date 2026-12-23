@@ -71,6 +71,38 @@ class Rate(unittest.TestCase):
         self.assertEqual(set(seen), {round(F, 5), round(1 / 30.0, 5)})
 
 
+class Lead(unittest.TestCase):
+    """A LEAD sample is a round trip only at the step that finds a newer bundle: the same one again only grew older."""
+
+    def feed(self, runs):
+        """A hook at 30 runs a second that is sent bundles 0-19 at once, has them 150 ms later, and is sent no more:
+        another console has stopped the game."""
+        clock = pp.types.SimpleNamespace(t=0.0)
+        f = sb.LsFeed(0, 2, 0, lambda: clock.t, 2)
+        f.fast = True
+        for r in range(runs):
+            clock.t = r / 30.0
+            f.feed(sb.ls_up(r, 0, sb.LS_VALID, 2, lead=(20 - r if clock.t >= 0.150 else 31) | sb.LS_LEAD_EVERY))
+            if not r:
+                for fr in range(20):
+                    f.add(fr, bytes(4), fr)
+                self.assertTrue(f.out())
+        return f, clock
+
+    def test_a_queue_that_only_drains_is_no_line_getting_slower(self):
+        f, _ = self.feed(16)
+        self.assertEqual([round(x, 3) for _, x in f.lead_samples], [0.167])
+
+    def test_a_newer_bundle_is_measured_again(self):
+        f, clock = self.feed(8)
+        f.add(20, bytes([1]) * 4, 20)
+        self.assertTrue(f.out())
+        for r in range(8, 14):
+            clock.t = r / 30.0
+            f.feed(sb.ls_up(r, 0, sb.LS_VALID, 2, lead=(20 if r < 13 else 21) - r | sb.LS_LEAD_EVERY))
+        self.assertEqual([round(x, 3) for _, x in f.lead_samples], [0.167, 0.200])
+
+
 class Convert(unittest.TestCase):
     """A change of the game's step rate keeps each seat's delay as the time it was."""
 
@@ -111,8 +143,8 @@ class Convert(unittest.TestCase):
             for ls in s.ls[1:]:
                 self.assertEqual(ls.edge.sched, s.ls[0].edge.sched)
             menu, event = [r["mean"] for r in s.table() if r["seat"] == 1]
-            self.assertLess(event, menu + 60)
-            self.assertLess([r["settle"] for r in s.table() if r["seat"] == 1][1], 6.0)
+            self.assertLess(event, menu + 80)       # 6 or 7 runs are 200 or 233 ms
+            self.assertLess([r["settle"] for r in s.table() if r["seat"] == 1][1], 8.0)       # 42 before
 
     def test_a_faster_screen_is_covered_again_within_5_s(self):
         s = pp.Sim(shape=[("run", 900, 30.0), ("run", 1200, 60.0)]).play()

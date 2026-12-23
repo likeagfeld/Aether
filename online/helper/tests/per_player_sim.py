@@ -78,15 +78,16 @@ class Console:
                 self.sim.loads.append((self.s, t, self.load_until))
                 return
             self.held = max(0, min(self.hook.next - self.run, 30)) or 31
-            self.send(sb.LS_VALID if self.run % 4 else sb.LS_VALID | self.run // 4 & 0x3F)
+            half = sb.LS_TURN_HALF * (self.rate(self.run) < 40) if self.sim.says and self.run % 4 == 2 else 0
+            self.send(sb.LS_VALID | (half if self.run % 4 else self.run // 4 & 0x3F))
             if self.hook.next <= self.run:
                 self.waiting = self.say = t
-                self.send(sb.LS_STALL)
+                self.send(sb.LS_STALL | sb.LS_CAP_TURN * self.sim.says)
                 return
         elif self.hook.next <= self.run:
             if t - self.say >= 0.5:
                 self.say = t
-                self.send(sb.LS_STALL)
+                self.send(sb.LS_STALL | sb.LS_CAP_TURN * self.sim.says)
             return
         else:
             self.waits.append((self.waiting, t - self.waiting, self.run))
@@ -100,8 +101,9 @@ class Console:
 
 class Sim:
     def __init__(self, n=2, shape=None, line=0.055, loss=0.0, net=0.020, fast=(), pads=None, apart=(0.0, 0.3, 0.6, 0.9),
-                 seed=1, delay=6, jitter=0.012, hook=None, adaptive=False):
-        self.adaptive = adaptive
+                 seed=1, delay=6, jitter=0.012, hook=None, adaptive=False,
+                 says=False):
+        self.adaptive, self.says = adaptive, says       # says: the hook tells its game's step rate (LS_CAP_TURN)
         self.n, self.shape, self.t, self.t0 = n, shape or wh(), 1000.0, 1000.5
         self.loss, self.net, self.rng = loss, net, random.Random(seed)
         self.pframe = {}                # Adaptive: frame -> the pad frame it plays (the relay forgets old ones)

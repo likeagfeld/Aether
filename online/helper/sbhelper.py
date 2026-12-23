@@ -4432,6 +4432,7 @@ class LsFeed:
         self.loops = collections.deque(maxlen=LS_LOOP_RUNS)   # each bundle: our pad in to it back, less our lead
         self.loop = None                # at the last wait: LS_LOOP_Q of those plus the modem's round trip
         self.rtt_samples = collections.deque(maxlen=256)    # (when, s) each wait's round trip, for --sync edge
+        self.lead_f = -1                # the newest bundle a LEAD sample was taken on
         self.lead_samples = collections.deque(maxlen=256)   # (when, s) each step's LEAD bound on it (A4), for edge
         self.fifo_samples = collections.deque(maxlen=256)   # (when, s) a bundle's wait for the FIFO window, for edge
         self.ready_t = {}               # frame -> when it could go (inside the queue, not loading): its FIFO wait
@@ -4652,6 +4653,9 @@ class LsFeed:
         if not 1 <= lo < LS_LEAD_NONE or sent is None or self.loading or f in self.resent_fr or \
                 (self.load_t is not None and sent <= self.load_t) or (self.gap_t is not None and sent <= self.gap_t):
             return
+        if f <= self.lead_f:            # no newer bundle came: that one only grew older in the hook's queue
+            return
+        self.lead_f = f
         if now > sent:
             self.lead_samples.append((now, now - sent))
 
