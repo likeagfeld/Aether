@@ -23,7 +23,7 @@ class SimHelper:
     commands (the real Lockstep.ctl_pad, as DebugRemote.command calls it in a lockstep game)."""
 
     def __init__(self, t, name):
-        self.t, self.name, self.calls, self.down = t, name, [], False
+        self.t, self.name, self.calls, self.down, self.off = t, name, [], False, False
         self.l = next(l for l in t.all if l.name == name)
 
     def state(self):
@@ -38,6 +38,8 @@ class SimHelper:
     def ctl(self, words):
         c, ls = self.t.cons[self.name], self.l.ls
         if words[0] == "status":
+            if self.off:                # the Saturn is not switched on yet: no call on the helper's line
+                return "ok status\ncall: none\nwhere: no call"
             where = {"menu": "menu AETHER", "disc": "disc 00000001 X", "game": "game 00000001 X (lockstep)"}.get(
                 c.state, "no call")
             return "ok status\ncall: x\nwhere: %s" % where
@@ -353,6 +355,27 @@ class Failures(Loop):
         self.go(600, until=lambda: self.da.phase == "done" and self.db.phase == "done")
         self.assertEqual([(r["title"], r["ok"]) for r in self.results("ALFA")], [("nowhere", False), ("one", True)])
         self.assertIn("disc", self.results("ALFA")[0]["why"])
+
+
+class ConsolesOff(Loop):
+    def test_drivers_armed_long_before_the_consoles_are_on_wait_without_a_failure_and_then_run(self):
+        self.drivers([{"id": "%08X" % BM}], passes=1)
+        self.h["ALFA"].off = self.h["BRAVO"].off = True
+        self.go(400)                    # more than three join limits (60 s each)
+        self.assertEqual((self.da.phase, self.db.phase), ("lobby", "lobby"))
+        acts = [r for n in self.rec for r in self.rec[n] if r["ev"] in ("wait_failed", "stopped", "do")]
+        self.assertEqual(acts, [])
+        self.h["ALFA"].off = self.h["BRAVO"].off = False
+        self.assertTrue(self.go(300, until=lambda: self.da.phase == "done" and self.db.phase == "done"),
+                        (self.da.phase, self.db.phase, self.rec["BRAVO"][-5:]))
+        self.assertEqual([r["ok"] for r in self.results("ALFA")], [True])
+        self.assertEqual(self.results("BRAVO", "wait_failed"), [])
+
+    def test_a_guest_whose_saturn_is_on_still_fails_the_wait_when_no_room_comes(self):
+        self.drivers([{"id": "%08X" % BM}], passes=1)
+        self.h["ALFA"].off = True       # the host's Saturn never comes on: no room
+        self.go(100)
+        self.assertEqual(len(self.results("BRAVO", "wait_failed")), 1)
 
 
 class Stops(Loop):

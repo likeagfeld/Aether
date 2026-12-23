@@ -391,6 +391,8 @@ class Driver:
                 self.finish()
             elif self.hosted and self.waited() >= self.lim["join_s"]:
                 self.finish()
+            elif not self.plan["first_host"] and not self.seen_peer_room and self.where() == "none":
+                self.to("lobby")                # our own Saturn is not on yet: the wait for a room has not begun
             elif self.waited() >= self.lim["join_s"] and not self.plan["first_host"] and not self.seen_peer_room:
                 self.failed_wait("no room of %s's to join in %.0f s" % (self.plan["peer"], self.waited()))
             return
