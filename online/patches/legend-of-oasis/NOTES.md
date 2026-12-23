@@ -151,7 +151,7 @@ Delay: the room's (not measured).
   title comes back; this console's Start (field 1900) ends it at run 739; A+B+C+Start at the title, in the movie and in
   the opening dialogue after NEW GAME: orange (no Aether in the rig) within 2 fields.
 - Rig, two consoles (rig/twocon.py, Beetle; modelled timing): the movie ended by either seat's Start at one run on both
-  (607), also with a bundle lost on each console in the movie, a 150-field CD delay and 90 fields of skew; 2,300 runs
+  (607), also with a bundle lost on each console in the movie, a 150 ms CD delay and 90 fields of skew; 2,300 runs
   with 575 checks, 0 desyncs, both players walking and hitting from about run 1,110. The partner gone: A+B+C+Start leaves
   5 fields after the press in play, 2 in the movie.
   The hook's bytes 0x06002EF0-0x06003FCB stay as the file has them (7,050 fields of a session, both consoles), and a write
