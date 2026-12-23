@@ -136,7 +136,7 @@ EXTRA_test_cdtake := ../launcher/cdblk.c fake_cdc.c
 CFLAGS_test_cdtake := -DCDBLK_HOST_TEST -DOM_CD_DIAG
 # Aether Online (plan Task 5): the link glue against R11's real client over a fake UART (R11's saturn_io stub header)
 EXTRA_test_onnet := ../app/onglue.c ../../online/sbc.c ../../online/sbframe.c
-CFLAGS_test_onnet := -I../../online -I../../online/helper/tests/stub
+CFLAGS_test_onnet := -I../views -I../../online -I../../online/helper/tests/stub
 # Aether Online (plan Task 7): its turn at the SMPC around saturn-io's real modem power-up (uart.h, the overlay's issue hook)
 CFLAGS_test_onsmpc := -I../lib/saturn-io/include -Wno-unused-variable -Wno-unused-function
 # hardware test 1 (2026-12-02, "No modem found"): saturn-io's modem open on a cold modem, the real net.c over a fake A-bus
@@ -183,6 +183,10 @@ $(GEN)/onnet_idx.inc: ../app/onnet.c
 	       -e '/^static uint32_t s_cid\[/,/^\/\* Until the helper.s GAMES answers/{/^\/\* Until the helper.s GAMES answers/!p}' \
 	       -e '/^static uint32_t s_fid;/,/^static void link_tick(/{/^static void link_tick(/!p}' $< > $@
 $(GEN)/test_hang1: $(GEN)/onnet_idx.inc
+$(GEN)/onnet_lobby.inc: ../app/onnet.c
+	mkdir -p $(GEN)
+	sed -n '/^static void lobby_of(void)$$/,/^}$$/p' $< > $@
+$(GEN)/test_onnet: $(GEN)/onnet_lobby.inc
 
 # A binary is rebuilt whenever any file it is built from changes (depcheck.sh): its EXTRA_ sources are prerequisites,
 # and each build writes $@.d, gcc's list of every file the sources include (-M, not -MM: the stubs are <sgl.h>)

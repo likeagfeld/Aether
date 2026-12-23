@@ -21,6 +21,8 @@ static box_t s_b[600];
 static int apart(const box_t *a, const box_t *b);
 static int nests(const box_t *a, const box_t *b);
 static int s_nb;
+static uint16_t s_dot[16];                              /* the seats' state dots (4 x 4), as drawn */
+static int s_ndot;
 static void add(int x0, int y0, int x1, int y1, int z, int txt)
 {
     if (s_nb < 600) { s_b[s_nb].x0 = x0; s_b[s_nb].y0 = y0; s_b[s_nb].x1 = x1; s_b[s_nb].y1 = y1; s_b[s_nb].z = z; s_b[s_nb++].txt = txt; }
@@ -97,7 +99,11 @@ int om_ut_alloc(om_ut *t, int cap, int h)
     return 0;
 }
 void om_v1_quad(int x0, int y0, int x1, int y1, uint16_t color, uint32_t gour, uint16_t pmod, int z)
-{ (void)color; (void)gour; (void)pmod; add(x0, y0, x1, y1, z, 0); }
+{
+    (void)gour; (void)pmod;
+    if (x1 - x0 == 3 && y1 - y0 == 3 && s_ndot < 16) s_dot[s_ndot++] = color;
+    add(x0, y0, x1, y1, z, 0);
+}
 void om_v1_gouraud(uint32_t at, uint16_t a, uint16_t b, uint16_t c, uint16_t d) { (void)at; (void)a; (void)b; (void)c; (void)d; }
 uint16_t om_v1_gour_delta(int dr, int dg, int db) { return (uint16_t)(dr + dg + db); }
 uint16_t om_v2_bg_at(int x, int y) { (void)x; (void)y; return 0x1084u; }
@@ -507,6 +513,43 @@ int main(void)
                 }
         CHECK_INT(bad, 0);
         CHECK(rows >= 3 * 2 * OM_DM_COUNT * 2);                             /* both rows drawn in every case */
+    }
+    {   /* a loading seat's dot is a playing one's, an away seat's is another, and the players list says why in words */
+        static const uint8_t st[] = { OM_ST_NOT_READY, OM_ST_PLAYING, OM_ST_LOADING, OM_ST_OFFLINE, OM_ST_RECONNECTING };
+        static const struct { uint8_t where; const char *line; } w[] = {
+            { OM_ODP_RECONNECTING, "Reconnecting..." }, { OM_ODP_RETURNING, "Returning..." }, { OM_ODP_OFFLINE, "Offline" },
+            { OM_ODP_LOADING, "Loading Bomberman" }, { OM_ODP_PLAYING, "Playing Bomberman" }, { OM_ODP_ROOM, "In CARA's room" } };
+        uint16_t dot[5];
+        unsigned k, j;
+        sty.dim = 0x9084u;
+        for (k = 0; k < 5; k++) {
+            room_case(4, 0, 0);
+            for (j = 1; j < 4; j++) u.room.m[j].st = OM_ST_NOT_READY;
+            u.room.m[1].st = st[k];
+            u.sel = 3;
+            s_ndot = 0;
+            om_ondraw(&u, &l, &sty, 256, s_f++);
+            CHECK_INT(s_ndot, k ? 2 : 1);                       /* the host's, then P2's */
+            dot[k] = k ? s_dot[1] : 0;
+        }
+        CHECK_INT(dot[2], dot[1]); CHECK(dot[3] != dot[1]); CHECK_INT(dot[4], dot[3]);
+        for (k = 0; k < sizeof w / sizeof w[0]; k++) {
+            int seen = 0;
+            memset(&u, 0, sizeof u); memset(&l, 0, sizeof l);
+            strcpy(u.me, "ANNA");
+            u.sc = OM_SC_PLAYERS; u.sess.st = OM_SS_ONLINE;
+            l.np = 1; l.p[0].name = "BEN"; l.p[0].where = w[k].where; l.p[0].what = "Bomberman"; l.p[0].host = "CARA";
+            s_nstr = 0;
+            om_ondraw(&u, &l, &sty, 256, s_f++);
+            for (j = 0; j < (unsigned)s_nstr; j++) seen |= !strcmp(s_str[j], w[k].line);
+            CHECK_INT(seen, 1);
+            if (!seen) for (j = 0; j < (unsigned)s_nstr; j++) printf("  '%s'\n", s_str[j]);
+        }
+        memset(&u, 0, sizeof u); memset(&l, 0, sizeof l);       /* our room's mark reaches what A acts on */
+        u.sc = OM_SC_LOBBY; u.sel = 1;
+        l.nr = 1; l.r[0].host = "CARA"; l.r[0].handle = 5; l.r[0].flags = OM_ODR_MINE;
+        om_ondraw_hl(&u, &l);
+        CHECK_INT(u.hl.kind, OM_HL_ROOM); CHECK_INT(u.hl.flags, OM_HLF_MINE);
     }
     return th_done("test_roomgeom");
 }

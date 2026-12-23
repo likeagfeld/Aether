@@ -794,10 +794,10 @@ static void rooms_from_a_room(void)
 {
     static const om_game_rules g4 = { 4, 2, 1 };
     om_onui u;
-    om_onui_init(&u, "GARY");
+    om_onui_init(&u, "ANNA");
     u.sess.st = OM_SS_ONLINE; u.sess.in_room = 1; u.sc = OM_SC_ROOM;
     om_room_init(&u.room, "RUDGER", &g4, 0);
-    om_room_join(&u.room, "GARY", 0);
+    om_room_join(&u.room, "ANNA", 0);
     om_onui_press(&u, OM_PK_Z);
     CHECK_INT(u.sc, OM_SC_LOBBY); CHECK_INT(u.sess.in_room, 1); CHECK_INT(u.act.kind, OM_LA_NONE);
     om_onui_press(&u, OM_PK_B);
@@ -817,6 +817,13 @@ static void rooms_from_a_room(void)
     om_onui_press(&u, OM_PK_Z);
     om_onui_press(&u, OM_PK_Z);
     CHECK_INT(u.sc, OM_SC_ROOM);
+    om_onui_press(&u, OM_PK_Z);                                     /* the Classic Online row: the library, ours kept */
+    memset(&u.hl, 0, sizeof u.hl); u.hl.kind = OM_HL_CLASSIC;
+    om_onui_press(&u, OM_PK_A);
+    CHECK_INT(u.sc, OM_SC_LIBRARY); CHECK_INT(u.classic, 1); CHECK_INT(u.sess.in_room, 1); CHECK_INT(u.act.kind, OM_LA_NONE);
+    u.sel = 0;
+    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_B);          /* Online again, B */
+    CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.sess.in_room, 1);
     u.is_host = 1; u.mv = 1;                                        /* "Move to a seat" half done: dropped */
     om_onui_press(&u, OM_PK_Z);
     CHECK_INT(u.mv, 0);

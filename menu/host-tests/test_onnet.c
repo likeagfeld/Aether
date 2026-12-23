@@ -7,6 +7,8 @@
 #include "nlc.h"
 #include "sbframe.h"
 #include "onglue.h"
+#include "onart.h"
+#include "ondraw.h"
 
 /* the client's clock and the UART (csbc_main.c's stand-ins) */
 uint32_t g_frames, g_fps = 60;
@@ -56,6 +58,7 @@ static uint32_t s_load_game = 0x12345678u;                         /* LOAD's gam
 static uint8_t s_load_why = 2, s_bye_reason = 0xFFu;               /* LOAD's why (a room's start: 2); the last BYE's */
 static uint8_t s_pad[4];                                         /* a PAD (seq, pad BE, fields) before the next reply */
 static int s_pad_due;
+static const char *s_me = "ANNA";                               /* our own ROOM row's name (reset's) */
 static uint8_t s_mayu_where = SB_W_IN_ROOM;                     /* MAYU's ROOM row state */
 static uint8_t s_note, s_refuse, s_ok_arg;                         /* s_ok_arg: ROOM_DO OK's arg */
 static const char *s_news = "";                                    /* ROOM's news line */
@@ -208,7 +211,7 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
             r[k++] = 3; r[k++] = 0; r[k++] = SB_M_HOST; r[k++] = SB_SEAT_NONE; if (st) r[k++] = SB_W_IN_ROOM;
             k += lenstr(r + k, "RUDGER");
             r[k++] = 0; r[k++] = SB_SEAT_NONE; r[k++] = 0; r[k++] = SB_SEAT_NONE; if (st) r[k++] = SB_W_IN_ROOM;
-            k += lenstr(r + k, "GARY");
+            k += lenstr(r + k, s_me);
             r[k++] = 7; r[k++] = 1; r[k++] = 0; r[k++] = SB_SEAT_NONE; if (st) r[k++] = s_mayu_where;
             k += lenstr(r + k, "MAYU");
             r[k++] = (uint8_t)s_phase; r[k++] = 2; r[k++] = (uint8_t)(*s_news ? s_news_seq : 0);   /* phase, used, news seq, */
@@ -313,6 +316,7 @@ static void reset(const char *name)
     sb_dec_reset(&s_hd);
     om_glue_init(&g);
     om_onui_init(&u, name);
+    if (*name) s_me = name;
 }
 
 static void go_online(void)
@@ -948,7 +952,7 @@ static void every_where_has_its_place(void)
 /* a room row's status byte sets its member's state, so its seat's dot */
 static void go_online_again(void)
 {
-    reset("GARY");                                                 /* (every cap) */
+    reset("ANNA");                                                 /* (every cap) */
     s_phase = SB_PH_PLAYING;
     go_online();
     s_in_room = 1; s_room_gen++;
@@ -956,8 +960,12 @@ static void go_online_again(void)
 }
 static void room_rows_carry_state(void)
 {
+    static const struct { uint8_t where; int st; } want[] = {
+        { SB_W_OFFLINE, OM_ST_OFFLINE }, { SB_W_LOST, OM_ST_OFFLINE }, { SB_W_AWAY, OM_ST_OFFLINE },
+        { SB_W_LOADING, OM_ST_LOADING }, { SB_W_SWITCHING, OM_ST_LOADING }, { SB_W_RETURNING, OM_ST_RETURNING },
+        { SB_W_IN_ROOM, OM_ST_NOT_READY }, { SB_W_WITH_OTHER, OM_ST_PLAYING } };
     int i;
-    reset("GARY");
+    reset("ANNA");
     go_online();
     s_mayu_where = SB_W_RECONNECTING;
     s_in_room = 1; s_room_gen++;
@@ -966,10 +974,12 @@ static void room_rows_carry_state(void)
     i = om_room_find(&u.room, "MAYU");
     CHECK_INT(i >= 0, 1);
     if (i >= 0) CHECK_INT(u.room.m[i].st, OM_ST_RECONNECTING);
-    s_mayu_where = SB_W_WITH_OTHER; s_room_gen++;
-    frames(120);
-    if (i >= 0) CHECK_INT(u.room.m[i].st, OM_ST_PLAYING);
-    reset("GARY");                                                 /* an older helper: read as ever, no status */
+    for (unsigned k = 0; k < sizeof want / sizeof want[0]; k++) {
+        s_mayu_where = want[k].where; s_room_gen++;
+        frames(120);
+        if (i >= 0) CHECK_INT(u.room.m[i].st, want[k].st);
+    }
+    reset("ANNA");                                                 /* an older helper: read as ever, no status */
     s_caps &= ~SB_CAP_ROOM_STATUS;
     s_mayu_where = SB_W_OFFLINE;
     go_online();
@@ -2624,8 +2634,65 @@ static void browse_then_out_of_the_room(void)
     }
 }
 
+/* the Classic Online row from the room list: the library, the room still ours, and its start finds us there */
+static void browse_then_classic(void)
+{
+    int k;
+    for (k = 0; k < 2; k++) {
+        browsing();
+        hl(OM_HL_CLASSIC, 0, 0, "");
+        om_onui_press(&u, OM_PK_A);
+        frames(120);
+        CHECK_INT(u.sc, OM_SC_LIBRARY); CHECK_INT(u.classic, 1); CHECK_INT(u.dl, OM_DL_NONE);
+        CHECK_INT(u.sess.in_room, 1); CHECK_INT(g.rhandle, 5); CHECK_INT(s_dos, 0);
+        if (k) {                                                   /* the Online row, then back to the room */
+            u.sel = 0;
+            om_onui_press(&u, OM_PK_A);
+            CHECK_INT(u.sc, OM_SC_LOBBY);
+            om_onui_press(&u, OM_PK_B);
+        } else {                                                   /* the room's game starts */
+            s_load = 1;
+            frames(120);
+            CHECK_INT(u.dl, OM_DL_COUNT); CHECK_INT(g.load.game, 0x12345678u);
+        }
+        CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.sess.in_room, 1); CHECK_INT(s_dos, 0);
+    }
+}
+
+/* onnet.c's lobby_of (cut out of it by the Makefile): what the screens' lists get of the helper's STATE and ROOMS */
+#define s_g g
+#define s_u u
+static om_odlobby s_l;
+static om_onart s_oa;
+static int s_io;
+typedef struct { uint32_t baud_rate; } stats_t;
+static stats_t saturn_io_get_stats(void) { stats_t s = { 14400 }; return s; }
+static const char *title_of(uint32_t id, int ask) { (void)ask; return id == 0x12345678u ? "Sega Rally" : ""; }
+#include "onnet_lobby.inc"
+#undef s_g
+#undef s_u
+static void lists_from_the_helper(void)
+{
+    in_rudgers_room();
+    g.state.n = 1;
+    g.state.peer[0].idx = 7; strcpy(g.state.peer[0].name, "BEN");
+    g.state.peer[0].where = SB_W_IN_ROOM; g.state.peer[0].game = 9;
+    g.rooms.n = 2;
+    memset(g.rooms.room, 0, 2 * sizeof g.rooms.room[0]);
+    g.rooms.room[0].handle = 5; g.rooms.room[0].flags = SB_RF_MINE; strcpy(g.rooms.room[0].host_name, "RUDGER");
+    g.rooms.room[1].handle = 9; g.rooms.room[1].flags = SB_RF_PLAYING; strcpy(g.rooms.room[1].host_name, "CARA");
+    lobby_of();
+    CHECK_INT(s_l.nr, 2); CHECK_INT(s_l.np, 2);
+    CHECK_INT(s_l.r[0].flags, OM_ODR_MINE); CHECK_INT(s_l.r[1].flags, OM_ODR_PLAYING);   /* ours marked, theirs not */
+    CHECK_STR(s_l.p[0].host ? s_l.p[0].host : "", "RUDGER");
+    CHECK_STR(s_l.p[1].name, "BEN"); CHECK_INT(s_l.p[1].where, OM_ODP_ROOM);
+    CHECK_STR(s_l.p[1].host ? s_l.p[1].host : "", "CARA");
+}
+
 int main(void)
 {
+    browse_then_classic();
+    lists_from_the_helper();
     browse_sends_nothing();
     browse_then_leave_unanswered();
     browse_then_call_lost();
