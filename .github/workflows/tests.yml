@@ -1,5 +1,5 @@
 # The suites that need no game image, no built disc and no SH-2 toolchain, on GitHub's runners for review branches.
-# A push to claude/<name> runs them; "Run workflow" with mutation ticked also runs the prove_fail.py scripts.
+# A push to claude/<name> runs them; "Run workflow" with mutation ticked runs the prove_fail.py scripts instead.
 # Tests that need an image, a built hook or build/ output skip themselves and say why (-v / -rs print each reason).
 name: tests
 on:
@@ -8,15 +8,19 @@ on:
   workflow_dispatch:
     inputs:
       mutation:
-        description: "Also run the mutation scripts (prove_fail.py), one job each"
+        description: "Run the mutation scripts (prove_fail.py) instead of the suites"
         type: boolean
         default: false
+      only:
+        description: "Mutation scripts to run: a word of their path (helper, panel, keriotosse ...); empty = all"
+        type: string
+        default: ""
 
 permissions:
   contents: read
 
 concurrency:
-  group: tests-${{ github.event_name }}-${{ github.ref }}
+  group: suites-${{ github.event_name }}-${{ github.ref }}-${{ inputs.mutation }}-${{ inputs.only }}
   cancel-in-progress: true
 
 defaults:
@@ -29,6 +33,7 @@ env:
 jobs:
   # The helper: Python 3.7 is a DreamPi's python3 and runs helper/tests/py37.sh's own module list; 3.13 runs them all.
   helper:
+    if: ${{ !inputs.mutation }}
     strategy:
       fail-fast: false
       matrix:
@@ -53,13 +58,17 @@ jobs:
 
   # The other online suites: the service, the disc tools, the hooks' host tests and the switchboard's C host tests.
   online:
+    if: ${{ !inputs.mutation }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
+      # the whole history: test_mkdisc_ownboot builds a disc with the mkdisc.py of commit 306d94dd1 to compare
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
+        with: { persist-credentials: false, fetch-depth: 0 }
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with: { python-version: "3.13" }
+      # Pillow: bomberman's test_mkbomb loads its harness, whose emulator module imports it
+      - run: python -m pip install Pillow==12.2.0
       - name: service, tools
         run: |
           python -m unittest discover -v -s online/service
@@ -87,6 +96,7 @@ jobs:
 
   # menu/host-tests on Debian 12's GCC 12.2, the compiler tools/hosttest.sh uses (its image adds only the SH-2 one).
   menu:
+    if: ${{ !inputs.mutation }}
     runs-on: ubuntu-24.04
     container: debian:bookworm-slim
     timeout-minutes: 30
@@ -100,6 +110,7 @@ jobs:
           make -C menu/host-tests -j"$(nproc)" --output-sync=target run
 
   tools:
+    if: ${{ !inputs.mutation }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -107,14 +118,13 @@ jobs:
         with: { persist-credentials: false, fetch-depth: 0 }
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with: { python-version: "3.13" }
-      # numpy: omsat imports it and tools/pyproject.toml does not list it. Pillow: the version the committed logo
-      # files were made with (13.0.0 resamples them differently)
-      - run: python -m pip install -e "tools[test]" numpy Pillow==12.2.0
+      - run: python -m pip install -e "tools[test]"
       - working-directory: tools
         # out of scope here: that test joins a path onto a W: root, which pwsh has only on Windows with a W: drive
         run: python -m pytest -rs --deselect tests/test_package_ps1.py::test_an_absolute_OutDir_is_used_as_it_is
 
   manager:
+    if: ${{ !inputs.mutation }}
     runs-on: windows-2025
     timeout-minutes: 60
     steps:
@@ -131,30 +141,45 @@ jobs:
           dotnet test manager/VibeMenuCardManager.slnx --logger "console;verbosity=normal"
           --filter "FullyQualifiedName!~An_unreadable_source_folder_stops_the_import"
 
-  # Manual only. One job per prove_fail script; each prints caught / missed / stale per mutation.
-  mutation-list:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.mutation }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      scripts: ${{ steps.ls.outputs.scripts }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
-      - id: ls
-        run: echo "scripts=$(git ls-files 'online/**/prove_fail*.py' | jq -Rnc '[inputs]')" >> "$GITHUB_OUTPUT"
-
+  # Manual only. The games', the hooks' common and the panel's scripts one after the other in one job (seconds to two
+  # minutes each); the helper's (781 mutations, over an hour in one piece) in eight parts side by side. Every script
+  # prints caught / missed / stale per mutation and its own tally; a script that exits non-zero fails its job.
   mutation:
-    needs: mutation-list
-    strategy:
-      fail-fast: false
-      matrix:
-        script: ${{ fromJSON(needs.mutation-list.outputs.scripts) }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.mutation && !contains(inputs.only, 'helper') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with: { python-version: "3.13" }
-      - run: cd "$(dirname "${{ matrix.script }}")" && python -u "$(basename "${{ matrix.script }}")"
+      - env:
+          ONLY: ${{ inputs.only }}
+        run: |
+          bad=
+          for f in $(git ls-files 'online/**/prove_fail*.py' | grep -v '^online/helper/' | grep -e "$ONLY"); do
+            echo "::group::$f"
+            rc=0; (cd "$(dirname "$f")" && python -u "$(basename "$f")") || rc=$?
+            echo "::endgroup::"
+            echo "== $f: exit $rc"
+            test $rc = 0 || bad="$bad $f"
+          done
+          test -z "$bad" || { echo "not clean:$bad"; exit 1; }
+
+  mutation-helper:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.mutation && (inputs.only == '' || contains(inputs.only, 'helper')) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, 6, 7]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "3.13" }
+      - working-directory: online/helper/tests
+        env:
+          PROVE_SHARD: ${{ matrix.part }}/8
+        run: python -u prove_fail.py
