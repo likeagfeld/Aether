@@ -1349,6 +1349,8 @@ class Links:
         port = struct.unpack(">H", body[4:6])[0]
         if not port or not _lan(addr[0]) or not self._house_first(now):
             return False                # no public port to try (an older helper, or no STUN answer there)
+        if self._blocked(addr, now) and not self._known(addr):
+            return False                # struck out: ignored below as ever, and no candidate is made for it
         if live is not None and live.state == "linked" and live.addr == addr:
             return False                # the link there is, on its own address
         t = self.house_try.get(hid)

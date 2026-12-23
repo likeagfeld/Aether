@@ -2086,9 +2086,12 @@ class Home(House):
     """House, where the home network is the quicker path (as it is): its copy of a datagram arrives first.
     said: (sender, address) of everything sent."""
 
-    def __init__(self, pub, nodes, hairpin=True):
+    def __init__(self, pub, nodes, hairpin=True, rewrite=()):
         super().__init__(pub, nodes, hairpin)
         self.said = []
+        for l in rewrite:                   # as Hairpin's: the router gives its hairpinned packets another port
+            self.src[l] = (pub, 1266 + nodes.index(l))
+            self.at[self.src[l][1]] = l
 
     def send(self, l, data, addr):
         self.said.append((l, addr))
@@ -2115,9 +2118,9 @@ class HouseAuto(Security):
     LATE = " over lan: the public address did not answer in %.0f s" % N
     logged, linked_to = FirstContactGuard.logged, PortRewrite.linked_to
 
-    def home(self, hairpin=True, modes=("auto", "auto"), route="lobby", tag=""):
+    def home(self, hairpin=True, modes=("auto", "auto"), route="lobby", tag="", rewrite=False):
         a, b = self.make_s("ALICE", tag + "a"), self.make_s("BOB", tag + "b")
-        net = Home(self.PUB, (a, b), hairpin)
+        net = Home(self.PUB, (a, b), hairpin, (a,) if rewrite else ())
         for l, m, o in ((a, modes[0], b), (b, modes[1], a)):
             l.set_house(m)
             if route == "lobby":        # both in the lobby: their LAN announces meet, no matchmaker is asked
@@ -2180,12 +2183,12 @@ class HouseAuto(Security):
         self.assertLess(sb.HOUSE_PUBLIC_S, sb.VOUCH_S)
 
     def test_both_paths_answer_and_the_link_is_the_public_one(self):
-        for route in ("lobby", "find"):
-            with self.subTest(route=route):
+        for route, rewrite in (("lobby", False), ("find", False), ("lobby", True), ("find", True)):
+            with self.subTest(route=route, rewrite=rewrite):       # rewrite: a router that changes the source port
                 got = []
 
                 def go():
-                    got.extend(self.home(route=route, tag=route))
+                    got.extend(self.home(route=route, tag="%s%d" % (route, rewrite), rewrite=rewrite))
                     self.spend(got[2], 4 * self.N)                           # and later LAN announces do not move it
                 lines = self.logged(go)
                 a, b, net = got
@@ -2304,6 +2307,30 @@ class HouseAuto(Security):
                 self.assertEqual(self.paths(a, b), ("lan", "lan"))
                 self.assertEqual([x for who, x in net.said if x[0] == self.PUB], [])
                 self.retire(a, b)
+
+    def lan_hello(self, flags, pub, ext_port):
+        head = struct.pack(">BBHH", sb.VERSION, flags, 0, ext_port) + os.urandom(8) + sb.NO_NONCE + pub
+        return sb.DGRAM + bytes([sb.D_HELLO]) + os.urandom(8) + head + bytes(sb.HELLO_MAC)
+
+    def test_strikes_fall_after_the_wait_and_a_struck_address_is_not_held(self):
+        a = self.make_s("ALICE", "k")
+        a.ext, a.in_lobby, a.lan_n, a.sent = (self.PUB, 20011), True, os.urandom(8), []
+        a._sendto = lambda data, addr: a.sent.append(addr)
+        evil = ("192.168.1.30", 20011)
+        self.finding(a)
+        a.cands.append(sb.Candidate((self.PUB, 40001), self.clock(), lan_target=40001))
+        for _ in range(sb.STRIKES_MAX):                                    # bad keys answering for our candidate
+            a._datagram(self.lan_hello(sb.HELLO_FIRST, (1).to_bytes(sb.DH_LEN, "big"), 40001), evil)
+        self.assertEqual((len(a.house_try), a._blocked(evil, self.clock())), (sb.STRIKES_MAX, False))
+        self.clock.t += self.N
+        a._house_tick(self.clock())
+        self.assertTrue(a._blocked(evil, self.clock()))                    # judged as ever, 5 s later
+        a.house_try.clear()
+        del a.cands[:], a.sent[:]
+        pub = pow(2, 99991, sb.DH_P).to_bytes(sb.DH_LEN, "big")
+        a._datagram(self.lan_hello(sb.HELLO_FIRST | sb.HELLO_LAN, pub, 20012), evil)   # its announce, struck out
+        a._house_tick(self.clock())
+        self.assertEqual((a.house_try, a.cands, a.sent), ({}, [], []))
 
     def test_a_player_in_another_house_is_reached_at_once(self):
         a = self.make_s("ALICE", "o")
