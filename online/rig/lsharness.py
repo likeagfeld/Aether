@@ -633,6 +633,22 @@ CB_NOISE = ((0x06043534, 0x06043536), (0x06044790, 0x06044C00), (0x06046E68, 0x0
 SFA_LOGIC = ((0x0600B880, 0x060567E0), (0x06058000, 0x06100000), (0x00200000, 0x00300000))
 SFA_NOISE = ((0x060391E0, 0x060391F2), (0x060532C4, 0x060532C8), (0x06055E60, 0x06055E70), (0x060566A0, 0x06056700),
              (0x060567A0, 0x060567E0), (0x06066204, 0x06066206), (0x060B48D0, 0x060B4970))
+# Cho Aniki: 0KRNL.BIN with its data and bss, the stage data and stacks above it, all of low RAM. CHO_NOISE is each
+# console's own timing (two dumps compared every 60-100 runs, one CD 150 ms slower: patches/cho-aniki/NOTES.md): the
+# screen fade the vblank steps each field; and the CD, stream, movie and sound libraries' state, tables and work.
+CHO_LOGIC = ((0x06010000, 0x06100000), (0x00200000, 0x00300000))
+CHO_NOISE = ((0x060139E4, 0x060139EC), (0x060620A4, 0x060620C4), (0x060622BC, 0x06062300), (0x06068DD0, 0x06069FF0),
+             (0x060832A0, 0x06083400), (0x06083AE8, 0x06083C00), (0x060849A8, 0x06084B54), (0x060FC000, 0x060FE200))
+
+
+def cho_dyn_noise(rd):
+    """Outside a stage (mode 9, sub-mode 0x13) also the movie's stream and frame buffers, which hold each console's own
+    CD timing in a movie and until a stage loads over them; in a stage they are compared."""
+    if rd(0x060557A4, 4) == b"\x00\x09\x00\x13":
+        return []
+    return [(0x06090000, 0x060B5800), (0x060B9000, 0x060FC000)]
+
+
 # Blast Chamber: 1STPROG's data and bss and the heap above it, 2NDPROG and low RAM. BC_NOISE is each console's own
 # timing (see patches/blast-chamber/NOTES.md, Desync audit).
 BC_LOGIC = ((0x06004000, 0x060FF000), (0x00200000, 0x00300000))
@@ -807,7 +823,8 @@ FPS_LOGIC = ((0x06056250, 0x06056254), (0x0605E538, 0x0605E53C))
 LOGIC = {"fps": (FPS_LOGIC, ()), "br": (BR_LOGIC, BR_NOISE), "bc": (BC_LOGIC, BC_NOISE), "dh": (DH_LOGIC, DH_NOISE), "dt": (DT_LOGIC, DT_NOISE), "wh": (WH_LOGIC, WH_NOISE), "gh": (GH_LOGIC, ()),
          "rsg": (RSG_LOGIC, RSG_NOISE), "bgg": (BGG_LOGIC, BGG_NOISE),
          "gf": (GF_LOGIC, GF_NOISE), "ddp": (DDP_LOGIC, DDP_NOISE),
-         "cb": (CB_LOGIC, CB_NOISE), "sfa": (SFA_LOGIC, SFA_NOISE)}
+         "cb": (CB_LOGIC, CB_NOISE), "sfa": (SFA_LOGIC, SFA_NOISE), "cho": (CHO_LOGIC, CHO_NOISE)}
+DYN_NOISE = {"br": br_dyn_noise, "cho": cho_dyn_noise}
 BR_ROUNDS = {}                  # --br-rounds RUN:ROUND,...: Burning Rangers' round advance taken at those runs (in play)
 
 
@@ -1062,10 +1079,10 @@ class Harness:
         ram[0::2], ram[1::2] = raw[1::2], raw[0::2]
         h = hashlib.blake2b(digest_size=8)
         logic, noise = LOGIC[self.game]
-        if self.game == "br":
+        if self.game in DYN_NOISE:
             def at(x):
                 return 0x100000 + x - 0x06000000 if x >= 0x06000000 else x - 0x00200000
-            noise = tuple(noise) + tuple(br_dyn_noise(lambda x, n: bytes(ram[at(x):at(x) + n])))
+            noise = tuple(noise) + tuple(DYN_NOISE[self.game](lambda x, n: bytes(ram[at(x):at(x) + n])))
         for lo, hi in logic:
             base = 0x100000 - 0x06000000 if lo >= 0x06000000 else -0x00200000
             b = bytearray(ram[lo + base:hi + base])
