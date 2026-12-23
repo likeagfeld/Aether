@@ -42,6 +42,14 @@ int om_return(const om_return_ops *o);        /* returns only if SYSRES failed t
  * issued. cmd_b is om_smpc_cmd_b (SF idle checked, bounded). 0 (nothing to do, or taken), else its rc, said once; the
  * boot goes on either way. */
 int om_ret_resd(void);
+/* The return's boot of the menu disc: the warm entry, which comes back only on failure (its rc), then the CD play it may
+ * have left running stopped, then the BIOS boot. */
+typedef struct {
+    int (*warm)(void);
+    void (*cd_stop)(void);
+    int (*bios)(void);
+} om_ret_boot_ops;
+int om_ret_boot(const om_ret_boot_ops *o);    /* the BIOS boot's rc */
 int om_ret_boot_resdisa(int ret, int resd, int (*cmd_b)(uint8_t cmd), void (*say)(const char *what, int rc));
 /* SYS_CHGSYSCK's slots: *0x06000320 (the entry), *0x06000328 (the clock routine), *0x0600032C (the SCU set-up after it) */
 int om_ret_clk_ok(uint32_t entry, uint32_t clock, uint32_t after);

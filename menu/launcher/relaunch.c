@@ -76,6 +76,13 @@ int om_return(const om_return_ops *o)
     return o->sysres();
 }
 
+int om_ret_boot(const om_ret_boot_ops *o)
+{
+    (void)o->warm();                          /* any failure: the BIOS boot shows its own */
+    o->cd_stop();
+    return o->bios();
+}
+
 int om_ret_clk_ok(uint32_t entry, uint32_t clock, uint32_t after)
 {   /* the entry in the BIOS's Work RAM area (US ROM: 0x060006B0), the routines in the 512 KB boot ROM; all even */
     if ((entry | clock | after) & 1u)
