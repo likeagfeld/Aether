@@ -192,11 +192,10 @@ static void disarm(void)
 }
 
 /* The session's save: the switchboard stages the host's at SAVE_STAGE; hook_boot keeps its header in bss and its data
-   at VF2_DATA_AT (the boot's own save-probe buffer, unused until a fight loads) until the boot has read it. */
+   at VF2_DATA_AT (the boot's own save-probe buffer, unused until a fight loads) until the title's init. */
 typedef long (*bup4)(long, long, long, long);
 static unsigned long save_head[11];
 #define LS_SAVE_AT   ((unsigned long)save_head)
-#define LS_SAVE_ON() (S.seats && LS_SAVE->magic == LS_SAVE_MAGIC)
 #define LS_SAVE_REAL(op, a, b, c, d) ((bup4)((unsigned long *)BIOS_BUP_TBL)[op])(a, b, c, d)
 #define VF2_DATA_AT  0x060C8000
 #include "vf2save.h"
@@ -273,7 +272,7 @@ void hook_title_init(void)
         TBL_RNG[1] = (unsigned char)(G.seed >> 16);
         for (i = 1; i < 4; i++)
             PAD_BLOCK[i] = PAD_BLOCK[12 + i] = 0;
-        vf2_save_data = 0;
+        vf2_title();
         for (i = 0; (long)TASKS[i] >= 0; i++)
             TASKS[i][4] = TASKS[i][5] = 0;
         ls_arm();
