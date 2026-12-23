@@ -1943,6 +1943,10 @@ public sealed partial class MainWindow : Window
             {
                 // an earlier update was cut off: its own updater finishes it (or puts the old version back) first
                 Core.Update.AppUpdate.Log(log, $"an update was cut off in {appDir}: its updater is run again when the window closes");
+                // (the script can be what the power cut damaged: then it is written again; the package it would delete is not known any more)
+                if (!Core.Update.AppUpdate.ScriptWhole(appDir))
+                    Core.Update.AppUpdate.WriteScript(Path.Combine(appDir, Core.Update.AppUpdate.WorkName, Core.Update.AppUpdate.ScriptName(win)),
+                        Core.Update.AppUpdate.Script(win, appDir, Path.Combine(appDir, win ? "AetherCardManager.exe" : "AetherCardManager"), log, UpdateFailedPath(), UpdateFinishedPath(), ""), win);
                 _updater = Core.Update.AppUpdate.StartInfo(win, appDir, Environment.ProcessId, resume: true);
                 Status.Text = "An earlier update was cut off: it is finished when the Card Manager closes, and the Card Manager starts again.";
                 Close();

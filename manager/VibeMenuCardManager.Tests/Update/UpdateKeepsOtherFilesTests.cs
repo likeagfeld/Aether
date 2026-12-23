@@ -141,7 +141,7 @@ public class UpdateKeepsOtherFilesTests
                 "#!/bin/sh\n", "#!/bin/sh\nkillpoint() { [ -n \"$KILL_AT\" ] || return 0; c=$(( $(cat \"$KILL_COUNT\" 2>/dev/null || echo 0) + 1 )); echo $c >\"$KILL_COUNT\"; [ \"$c\" != \"$KILL_AT\" ] || kill -9 $$; }\n"),
                 "move() { mkdir -p", "move() { killpoint; mkdir -p"),
                 ": >\"$work/done\"", "killpoint; : >\"$work/done\""),
-                "clean() { if grep", "clean() { killpoint; if grep");
+                "wipe() { if grep", "wipe() { killpoint; if grep");
         AppUpdate.WriteScript(Path.Combine(Path.GetDirectoryName(staged)!, AppUpdate.ScriptName(powershell)), script, powershell);
         return AppUpdate.Plan(app, staged);
     }
@@ -372,9 +372,14 @@ public class UpdateKeepsOtherFilesTests
         Assert.Empty(plan.Keep);
         Assert.Equal(1, plan.Same);                             // LICENSES/gpl.txt: the same in both, not touched
         string work = Path.Combine(app, AppUpdate.WorkName);
-        Assert.Equal(plan.Swap, File.ReadAllText(Path.Combine(work, "swap.txt")).Split('\n', StringSplitOptions.RemoveEmptyEntries));
-        Assert.Equal(plan.Put, File.ReadAllText(Path.Combine(work, "put.txt")).Split('\n', StringSplitOptions.RemoveEmptyEntries));
-        Assert.Equal(plan.Drop, File.ReadAllText(Path.Combine(work, "drop.txt")).Split('\n', StringSplitOptions.RemoveEmptyEntries));
+        // each list ends with the line the script requires (a list a power cut emptied or cut short has none)
+        Assert.Equal([.. plan.Swap, AppUpdate.ListEnd], File.ReadAllText(Path.Combine(work, "swap.txt")).Split('\n', StringSplitOptions.RemoveEmptyEntries));
+        Assert.Equal([.. plan.Put, AppUpdate.ListEnd], File.ReadAllText(Path.Combine(work, "put.txt")).Split('\n', StringSplitOptions.RemoveEmptyEntries));
+        Assert.Equal([.. plan.Drop, AppUpdate.ListEnd], File.ReadAllText(Path.Combine(work, "drop.txt")).Split('\n', StringSplitOptions.RemoveEmptyEntries));
+        Assert.Equal([.. plan.Keep.Select(f => f.Path + "\t" + f.Kept), AppUpdate.ListEnd], File.ReadAllText(Path.Combine(work, "keep.txt")).Split('\n', StringSplitOptions.RemoveEmptyEntries));
+        // and the hashes of what goes in, for the check when a cut-off update is taken up again
+        Assert.Equal([.. plan.Swap.Concat(plan.Put).Select(f => AppUpdate.Sha(Path.Combine(work, "new", f)) + "  " + f), AppUpdate.ListEnd],
+                     File.ReadAllText(Path.Combine(work, "sums.txt")).Split('\n', StringSplitOptions.RemoveEmptyEntries));
         foreach (string rel in mine.Keys) Assert.DoesNotContain(rel.Replace('\\', '/'), plan.Swap.Concat(plan.Put).Concat(plan.Drop));
     }
 
@@ -528,6 +533,180 @@ public class UpdateKeepsOtherFilesTests
         InPlace(app, mine, "after the update");
         Assert.Equal("my own music", File.ReadAllText(Path.Combine(app, "release", "BGM (your changed copy).MUS")));
         Assert.Contains("yours is release/BGM (your changed copy).MUS", AppUpdate.TakeFinished(Path.Combine(t.Dir, "finished.txt")));
+    }
+
+    /// <summary>Every file in the player's folder with its contents, but the updater's lock and its note of a try.</summary>
+    static Dictionary<string, string> Snapshot(string app) =>
+        AppUpdate.Files(app).Where(f => !f.StartsWith(AppUpdate.WorkName + "/lock", StringComparison.Ordinal) && f != AppUpdate.WorkName + "/resumed")
+                 .ToDictionary(f => f, f => File.ReadAllText(Path.Combine(app, f)));
+
+    /// <summary>An update with a file the player changed, ended as a power cut would end it at the script's `step`.</summary>
+    string CutAt(TempCard t, bool powershell, int step, out string app, out Dictionary<string, string> mine)
+    {
+        (app, mine) = Folder(t.Dir, "0.2");
+        File.WriteAllText(Path.Combine(app, "release", "BGM.MUS"), "my own music");
+        Prepare(t.Dir, app, powershell, Package(t.Dir, "0.3"), hooks: true);
+        RunUpdater(app, powershell, killAt: step, count: Path.Combine(t.Dir, "count.txt"));
+        return Path.Combine(app, AppUpdate.WorkName);
+    }
+
+    // A power cut can leave the moves on the disk while a list written moments before them is empty or cut short
+    // (Rudger, on Linux: program gone, the player's changed file gone, "finished" reported). The updater is stopped with
+    // the program moved aside (the 12th step: the 6th file's new copy is not yet in), a list is damaged as the cut
+    // would, and the next start runs the updater again: it must touch nothing and say so.
+    [SkippableTheory]
+    [InlineData(true, "lists intact")]
+    [InlineData(true, "all four lists empty")]
+    [InlineData(true, "keep.txt empty")]
+    [InlineData(true, "swap.txt cut short")]
+    [InlineData(true, "swap.txt gone")]
+    [InlineData(false, "lists intact")]
+    [InlineData(false, "swap.txt gone")]
+    [InlineData(false, "all four lists empty")]
+    [InlineData(false, "keep.txt empty")]
+    [InlineData(false, "swap.txt cut short")]
+    public void A_list_the_power_cut_emptied_or_cut_short_is_not_trusted(bool powershell, string cut)
+    {
+        Skips(powershell);
+        using var t = new TempCard();
+        string work = CutAt(t, powershell, 12, out string app, out var mine), old = Path.Combine(work, "old");
+        Assert.True(File.Exists(Path.Combine(old, "AetherCardManager.dll")) && !File.Exists(Path.Combine(app, "AetherCardManager.dll")), "not the step with the program moved aside\n" + LogOf(t.Dir));
+        Assert.Equal("my own music", File.ReadAllText(Path.Combine(old, "release", "BGM.MUS")));
+        if (cut == "all four lists empty") foreach (string l in new[] { "swap", "put", "drop", "keep" }) File.WriteAllText(Path.Combine(work, l + ".txt"), "");
+        else if (cut == "keep.txt empty") File.WriteAllText(Path.Combine(work, "keep.txt"), "");
+        else if (cut == "swap.txt gone") File.Delete(Path.Combine(work, "swap.txt"));
+        else if (cut == "swap.txt cut short") File.WriteAllText(Path.Combine(work, "swap.txt"), string.Concat(File.ReadAllText(Path.Combine(work, "swap.txt")).Split('\n').Take(2).Select(l => l + "\n")));
+        var before = Snapshot(app);
+        int exit = -1;
+        Assert.True(AppUpdate.Recover(app, 0, s => exit = Run(s), powershell));
+        if (cut == "lists intact")
+        {
+            // Rudger's first row: nothing damaged, so it is finished and the player's changed file kept
+            Assert.True(exit == 0, LogOf(t.Dir));
+            IsVersion(app, "0.3");
+            InPlace(app, mine, "after the update");
+            Assert.Equal("my own music", File.ReadAllText(Path.Combine(app, "release", "BGM (your changed copy).MUS")));
+            WaitFor(Path.Combine(t.Dir, "restarted.txt"));
+            Forget(Path.Combine(t.Dir, "restarted.txt"));
+            return;
+        }
+        var after = Snapshot(app);
+        Assert.True(before.Count == after.Count && before.All(f => after.TryGetValue(f.Key, out string? text) && text == f.Value),
+                    $"the updater touched the folder though a list was damaged: gone [{string.Join(", ", before.Keys.Except(after.Keys))}] new [{string.Join(", ", after.Keys.Except(before.Keys))}]\n{LogOf(t.Dir)}");
+        Assert.NotEqual(0, exit);
+        Assert.Null(AppUpdate.TakeFinished(Path.Combine(t.Dir, "finished.txt")));              // nothing reported as finished
+        Assert.Contains("Nothing was touched", File.ReadAllText(Path.Combine(t.Dir, "failed.txt")));
+        InPlace(app, mine, "after the refused run");
+        WaitFor(Path.Combine(t.Dir, "restarted.txt"));
+        Forget(Path.Combine(t.Dir, "restarted.txt"));
+    }
+
+    // The updater script itself can be the file the power cut emptied: the start-up check does not start it (the app
+    // would exit and nothing would start it again).
+    [Fact]
+    public void A_script_the_power_cut_emptied_is_not_started_by_the_start_up_check()
+    {
+        using var t = new TempCard();
+        string work = Path.Combine(t.Dir, AppUpdate.WorkName);
+        Directory.CreateDirectory(Path.Combine(work, "old"));
+        File.WriteAllText(Path.Combine(work, "old", "NOTICE.txt"), "the installed version's only copy");
+        File.WriteAllText(Path.Combine(work, "swap.txt"), "NOTICE.txt\n" + AppUpdate.ListEnd + "\n");
+        foreach (bool windows in new[] { true, false })
+        {
+            string script = Path.Combine(work, AppUpdate.ScriptName(windows));
+            AppUpdate.WriteScript(script, AppUpdate.Script(windows, t.Dir, "app", "log", "failed", "finished", ""), windows);
+            Assert.True(AppUpdate.ScriptWhole(t.Dir, windows));
+            string whole = File.ReadAllText(script);
+            foreach (string cut in new[] { "", whole[..(whole.Length / 2)] })
+            {
+                File.WriteAllText(script, cut);
+                Assert.False(AppUpdate.ScriptWhole(t.Dir, windows));
+                Assert.False(AppUpdate.Recover(t.Dir, 0, _ => Assert.Fail("a damaged script was started"), windows));
+            }
+            Assert.False(File.Exists(Path.Combine(work, "resumed")));
+        }
+    }
+
+    // Ended while it cleared its own folder (everything in it is then no longer needed, which the script noted first):
+    // the next start clears the rest, whatever is left of it, and a new update is not refused.
+    [SkippableTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_updater_ended_while_it_cleared_its_folder_clears_the_rest_at_the_next_start(bool powershell)
+    {
+        Skips(powershell);
+        using var t = new TempCard();
+        string work = CutAt(t, powershell, 19, out string app, out var mine), old = Path.Combine(work, "old");
+        Assert.True(File.Exists(Path.Combine(work, "clear")), "not the step inside the clearing\n" + LogOf(t.Dir));
+        // as if it had ended a moment earlier: a file of "old" not yet deleted, a list already gone
+        Directory.CreateDirectory(old);
+        File.WriteAllText(Path.Combine(old, "AetherCardManager.dll"), "program 0.2");
+        Assert.Null(AppUpdate.Blocked(app));
+        Assert.True(AppUpdate.CutOff(app, powershell));
+        int exit = -1;
+        Assert.True(AppUpdate.Recover(app, 0, s => exit = Run(s), powershell));
+        Assert.True(exit == 0, LogOf(t.Dir));
+        IsVersion(app, "0.3");
+        InPlace(app, mine, "after the update");
+        Assert.Equal("my own music", File.ReadAllText(Path.Combine(app, "release", "BGM (your changed copy).MUS")));
+        WaitFor(Path.Combine(t.Dir, "restarted.txt"));
+        Forget(Path.Combine(t.Dir, "restarted.txt"));
+    }
+
+    // The lists are whole but do not name a file that is in "old" (a list that is wrong in a way no end line shows):
+    // the updater's folder is not cleared with that file in it.
+    [SkippableTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_updaters_folder_is_not_cleared_while_old_holds_a_file_no_list_names(bool powershell)
+    {
+        Skips(powershell);
+        using var t = new TempCard();
+        string work = CutAt(t, powershell, 12, out string app, out var mine), old = Path.Combine(work, "old");
+        string swap = File.ReadAllText(Path.Combine(work, "swap.txt"));
+        Assert.Contains("AetherCardManager.dll\n", swap);
+        File.WriteAllText(Path.Combine(work, "swap.txt"), swap.Replace("AetherCardManager.dll\n", ""));
+        var before = Snapshot(app);
+        Assert.NotEqual(0, RunUpdater(app, powershell, resume: true));
+        Assert.True(File.Exists(Path.Combine(old, "AetherCardManager.dll")), "the installed program, in no list, was deleted with the updater's folder\n" + LogOf(t.Dir));
+        Assert.Equal("program 0.2", File.ReadAllText(Path.Combine(old, "AetherCardManager.dll")));
+        var after = Snapshot(app);                      // and nothing else was moved either: found before the first move
+        Assert.True(before.Count == after.Count && before.All(f => after.TryGetValue(f.Key, out string? text) && text == f.Value),
+                    $"gone [{string.Join(", ", before.Keys.Except(after.Keys))}] new [{string.Join(", ", after.Keys.Except(before.Keys))}]\n{LogOf(t.Dir)}");
+        Assert.Contains("AetherCardManager.dll", File.ReadAllText(Path.Combine(t.Dir, "failed.txt")));
+        InPlace(app, mine, "after the run");
+        WaitFor(Path.Combine(t.Dir, "restarted.txt"));
+        Forget(Path.Combine(t.Dir, "restarted.txt"));
+    }
+
+    // A power cut can also leave a new file in place with its contents lost (empty). When a cut-off update is taken up
+    // again, the files it put in are checked against the hashes of the plan before the old ones are deleted: before
+    // "done" the update is undone; after it (the old files may be half deleted) the damaged file is named.
+    [SkippableTheory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public void A_new_file_the_power_cut_left_empty_is_found_when_the_update_is_taken_up_again(bool powershell, bool done)
+    {
+        Skips(powershell);
+        using var t = new TempCard();
+        string work = CutAt(t, powershell, done ? 18 : 12, out string app, out var mine);
+        Assert.Equal(done, File.Exists(Path.Combine(work, "done")));
+        Assert.Equal("notice 0.3", File.ReadAllText(Path.Combine(app, "NOTICE.txt")));
+        File.WriteAllText(Path.Combine(app, "NOTICE.txt"), "");
+        Assert.True(RunUpdater(app, powershell, resume: true) != 0, "reported as finished with an empty file in place\n" + LogOf(t.Dir));
+        Assert.Contains("NOTICE.txt", File.ReadAllText(Path.Combine(t.Dir, "failed.txt")));
+        InPlace(app, mine, "after the run");
+        if (!done)
+        {
+            IsVersion(app, "0.2");                                                          // undone: the old version is back, whole
+            Assert.Equal("my own music", File.ReadAllText(Path.Combine(app, "release", "BGM.MUS")));
+            Assert.Null(AppUpdate.TakeFinished(Path.Combine(t.Dir, "finished.txt")));
+        }
+        else Assert.Equal("my own music", File.ReadAllText(Path.Combine(app, "release", "BGM (your changed copy).MUS")));
+        WaitFor(Path.Combine(t.Dir, "restarted.txt"));
+        Forget(Path.Combine(t.Dir, "restarted.txt"));
     }
 
     // An update that cannot finish is undone: the new files that went in are taken out, the old ones put back, the app

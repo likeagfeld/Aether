@@ -181,7 +181,7 @@ public class UpdateCheckTests
             Assert.Contains(script, started!.ArgumentList);
             Assert.Equal(Environment.ProcessId.ToString(), started.ArgumentList[^1]);       // it waits for the app to exit
             Assert.True(File.Exists(script));
-            Assert.Equal("aether-files.txt\nNOTICE.txt\n", File.ReadAllText(Path.Combine(work, "swap.txt")));
+            Assert.Equal("aether-files.txt\nNOTICE.txt\n/end\n", File.ReadAllText(Path.Combine(work, "swap.txt")));
             Assert.Equal("notice 9.9", File.ReadAllText(Path.Combine(work, "new", "NOTICE.txt")));
         }
         else
@@ -259,7 +259,7 @@ public class UpdateCheckTests
         });
         Assert.Equal((0, 0, 1), (atCancel, atSecond, atClose));
         Assert.Equal(1, downloads);
-        Assert.Equal("NOTICE.txt\tNOTICE (your changed copy).txt\n", File.ReadAllText(Path.Combine(app, VibeMenuCardManager.Core.Update.AppUpdate.WorkName, "keep.txt")));
+        Assert.Equal("NOTICE.txt\tNOTICE (your changed copy).txt\n/end\n", File.ReadAllText(Path.Combine(app, VibeMenuCardManager.Core.Update.AppUpdate.WorkName, "keep.txt")));
     }
 
     // Rudger's review (3): an update that was cut off is said at the start (when the one try to finish it there did not
@@ -293,6 +293,8 @@ public class UpdateCheckTests
         Assert.Contains(VibeMenuCardManager.Core.Update.AppUpdate.FinishName(OperatingSystem.IsWindows()), banner);
         Assert.True(closed);
         Assert.Equal("resume", started!.ArgumentList[^1]);
+        // (the script in the folder was empty, as a power cut can leave it: it is written again before it is started)
+        Assert.True(VibeMenuCardManager.Core.Update.AppUpdate.ScriptWhole(app));
         Assert.DoesNotContain(http.Asked, a => a.Contains("dl.example", StringComparison.Ordinal));
         Assert.Equal("the installed version's only copy", File.ReadAllText(Path.Combine(work, "old", "NOTICE.txt")));
     }

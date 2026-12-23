@@ -447,7 +447,8 @@ public static class AppUpdate
                     if (!p.HasExited && (!File.Exists(line) || File.ReadAllText(line).Contains(ScriptName(false), StringComparison.Ordinal))) return "an update is being installed right now";
                 }
                 catch (Exception e) when (e is ArgumentException or InvalidOperationException or IOException or UnauthorizedAccessException) { }
-            if (Directory.Exists(old) && Directory.EnumerateFiles(old, "*", SearchOption.AllDirectories).Any())
+            // ("clear": the script was clearing the folder, nothing in it is needed any more)
+            if (!File.Exists(Path.Combine(work, "clear")) && Directory.Exists(old) && Directory.EnumerateFiles(old, "*", SearchOption.AllDirectories).Any())
                 return $"an earlier update was cut off half way, and files of the installed version are in {old}. Update again: that finishes it or puts them back first";
             return null;
         }
@@ -576,12 +577,28 @@ public static class AppUpdate
         // a dropped file the player changed is theirs now: it stays (it is in no list any more)
         var drop = mine.Keys.Where(rel => !theirs.ContainsKey(rel) && File.Exists(At(rel)) && Sha(At(rel)) == mine[rel]).Order(StringComparer.Ordinal).ToList();
         string work = Path.GetDirectoryName(staged)!;
-        static string Lines(IEnumerable<string> l) => string.Concat(l.Select(f => f + "\n"));
-        File.WriteAllText(Path.Combine(work, "put.txt"), Lines(put));
-        File.WriteAllText(Path.Combine(work, "drop.txt"), Lines(drop));
-        File.WriteAllText(Path.Combine(work, "keep.txt"), Lines(keep.Select(k => k.Path + "\t" + k.Kept)));
-        File.WriteAllText(Path.Combine(work, "swap.txt"), Lines(swap));     // last: the script does nothing without it
+        string Sum(string rel) => (Names.Equals(rel, ManifestName) ? Sha(Path.Combine(staged, ManifestName)) : theirs[rel]) + "  " + rel;
+        WriteList(Path.Combine(work, "sums.txt"), swap.Concat(put).Select(Sum));
+        WriteList(Path.Combine(work, "put.txt"), put);
+        WriteList(Path.Combine(work, "drop.txt"), drop);
+        WriteList(Path.Combine(work, "keep.txt"), keep.Select(k => k.Path + "\t" + k.Kept));
+        WriteList(Path.Combine(work, "swap.txt"), swap);        // last: the script does nothing without it
         return new UpdatePlan(swap, put, drop, keep, same);
+    }
+
+    /// <summary>The last line of each of the plan's lists (no file's name: a listed path never starts with '/'). The
+    /// script requires it: a list that a power cut left empty or cut short has none, and is not trusted.</summary>
+    public const string ListEnd = "/end";
+
+    /// <summary>A list of the plan, on the disk before this returns: the script moves files moments later, and after a
+    /// power cut those moves must not be there without the list that says what they were.</summary>
+    static void WriteList(string path, IEnumerable<string> lines) => WriteDurable(path, Encoding.UTF8.GetBytes(string.Concat(lines.Select(l => l + "\n")) + ListEnd + "\n"));
+
+    static void WriteDurable(string path, byte[] bytes)
+    {
+        using var f = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None);
+        f.Write(bytes);
+        f.Flush(flushToDisk: true);
     }
 
     /// <summary>The name a player's changed copy of a shipped file is kept under, beside it: "BGM (your changed
@@ -643,9 +660,11 @@ public static class AppUpdate
     {
         try
         {
+            // (whatever has become of the lists: the script says what it finds)
             string work = Work(appDir), old = Path.Combine(work, "old");
-            return File.Exists(Path.Combine(work, "swap.txt")) && File.Exists(Path.Combine(work, ScriptName(windows ?? OperatingSystem.IsWindows()))) &&
-                   (File.Exists(Path.Combine(work, "done")) || (Directory.Exists(old) && Directory.EnumerateFiles(old, "*", SearchOption.AllDirectories).Any()));
+            return File.Exists(Path.Combine(work, ScriptName(windows ?? OperatingSystem.IsWindows()))) &&
+                   (File.Exists(Path.Combine(work, "done")) || File.Exists(Path.Combine(work, "clear")) ||
+                    (Directory.Exists(old) && Directory.EnumerateFiles(old, "*", SearchOption.AllDirectories).Any()));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
@@ -662,7 +681,7 @@ public static class AppUpdate
             appDir = appDir.TrimEnd(Path.DirectorySeparatorChar, '/');
             if (!CutOff(appDir, windows)) return false;
             string tried = Path.Combine(Work(appDir), "resumed");
-            if (File.Exists(tried) || Blocked(appDir) == "an update is being installed right now") return false;
+            if (File.Exists(tried) || !ScriptWhole(appDir, windows) || Blocked(appDir) == "an update is being installed right now") return false;
             File.WriteAllText(tried, "");
             start(StartInfo(windows ?? OperatingSystem.IsWindows(), appDir, pid, resume: true));
             return true;
@@ -718,12 +737,31 @@ public static class AppUpdate
                 Set-Location -LiteralPath ([IO.Path]::GetTempPath())
                 $exe = {{Q(exe)}}; if (-not [IO.Path]::IsPathRooted($exe)) { $exe = [IO.Path]::Combine($app, $exe) }
                 $log = {{Q(log)}}; $failed = {{Q(failed)}}; $finished = {{Q(finished)}}; $pkg = {{Q(package)}}; $waits = @({{string.Join(", ", waits)}})
-                $new = [IO.Path]::Combine($work, 'new'); $old = [IO.Path]::Combine($work, 'old'); $done = [IO.Path]::Combine($work, 'done')
+                $new = [IO.Path]::Combine($work, 'new'); $old = [IO.Path]::Combine($work, 'old'); $done = [IO.Path]::Combine($work, 'done'); $clear = [IO.Path]::Combine($work, 'clear')
                 function Write-Step($text) { try { [IO.File]::AppendAllText($log, (Get-Date -Format s) + ' ' + $text + "`r`n") } catch { } }
                 function Get-Names($file) {
                   $f = [IO.Path]::Combine($work, $file)
                   if (-not [IO.File]::Exists($f)) { return @() }
                   @([IO.File]::ReadAllLines($f, [Text.Encoding]::UTF8) | Where-Object { $_ })
+                }
+                # a list of the plan: whole only with its end line (a power cut can leave one empty or cut short)
+                function Get-List($file) {
+                  $l = @(Get-Names $file)
+                  if (-not $l.Count -or $l[-1] -cne {{Q(ListEnd)}}) { throw "$file is missing or incomplete" }
+                  @($l | Select-Object -First ($l.Count - 1))
+                }
+                # the files the update put in that are not the bytes the plan names (a power cut can leave one empty)
+                function Get-Damaged {
+                  $sha = [Security.Cryptography.SHA256]::Create()
+                  foreach ($line in $sums) {
+                    $n = $line.Substring(66); $have = ''
+                    try { $s = [IO.File]::OpenRead((Join-Name $app $n)); try { $have = -join ($sha.ComputeHash($s) | ForEach-Object { $_.ToString('x2') }) } finally { $s.Dispose() } } catch { }
+                    if ($have -ne $line.Substring(0, 64)) { $n }
+                  }
+                }
+                function Clear-Work {
+                  try { if ((Test-File $finish) -and [IO.File]::ReadAllText($finish).Contains({{Q(FinishMark)}})) { [IO.File]::Delete($finish) } } catch { }
+                  try { [IO.Directory]::Delete($work, $true) } catch { Write-Step "remove $work`: $($_.Exception.GetBaseException().Message)" }
                 }
                 function Join-Name($root, $name) { [IO.Path]::Combine($root, $name.Replace('/', '\')) }
                 function Test-File($path) { [IO.File]::Exists($path) }
@@ -753,21 +791,45 @@ public static class AppUpdate
                   } catch { Write-Step "could not start $exe`: $($_.Exception.GetBaseException().Message)"; $script:code = 1 }
                 }
                 if ($AppPid -gt 0) { try { Wait-Process -Id $AppPid -ErrorAction SilentlyContinue } catch { } }
-                $code = 0; $left = $false; $lock = $null
-                if (-not (Test-File ([IO.Path]::Combine($work, 'swap.txt')))) { Write-Step "nothing to install in $work"; if ($Mode) { Start-App }; exit $code }
-                try { $lock = [IO.File]::Open([IO.Path]::Combine($work, 'lock'), 'OpenOrCreate', 'ReadWrite', 'None') }
-                catch { Write-Step "another updater is at work in $work`: nothing done"; exit 0 }
+                $code = 0; $left = $false; $lock = $null; $damaged = @()
                 # while the folder is between two versions, a file in it says how to finish should the app not start
                 $finish = [IO.Path]::Combine($app, {{Q(FinishName(true))}})
+                $aside = @(); if ([IO.Directory]::Exists($old)) { $aside = @([IO.Directory]::EnumerateFiles($old, '*', 'AllDirectories') | ForEach-Object { $_.Substring($old.Length + 1).Replace('\', '/') }) }
+                if (-not (Test-File ([IO.Path]::Combine($work, 'swap.txt'))) -and -not $aside.Count -and -not (Test-File $done) -and -not (Test-File $clear)) {
+                  Write-Step "nothing to install in $work"; if ($Mode) { Start-App }; exit $code
+                }
+                try { $lock = [IO.File]::Open([IO.Path]::Combine($work, 'lock'), 'OpenOrCreate', 'ReadWrite', 'None') }
+                catch { Write-Step "another updater is at work in $work`: nothing done"; exit 0 }
+                # ended while it cleared its folder: nothing in it is needed any more
+                if (Test-File $clear) { $lock.Dispose(); Clear-Work; Write-Step "cleared $work"; if ($Mode) { Start-App }; exit $code }
+                # Nothing is touched unless the plan is whole: every list with its end line, and every file that is
+                # aside in "old" named by one. (The lists are flushed to the disk before the first move, so this is
+                # for a disk that did not keep them all the same.)
+                $bad = ''
                 try {
-                  $swap = Get-Names 'swap.txt'; $put = Get-Names 'put.txt'; $drop = Get-Names 'drop.txt'
-                  if (-not (Test-File $done)) {
+                  $swap = Get-List 'swap.txt'; $put = Get-List 'put.txt'; $drop = Get-List 'drop.txt'; $keep = Get-List 'keep.txt'; $sums = Get-List 'sums.txt'
+                  $named = New-Object 'Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+                  foreach ($n in @($swap) + @($drop)) { [void]$named.Add($n) }
+                  $stray = @($aside | Where-Object { -not $named.Contains($_) })
+                  if ($stray.Count) { $bad = "its lists do not name $(@($stray | Select-Object -First 3) -join ', ') in $old" }
+                } catch { $bad = "its list $($_.Exception.GetBaseException().Message)" }
+                if ($bad) {
+                  $text = "The update in $app cannot be taken up again: $bad (was the PC switched off in the middle of it?). Nothing was touched. " +
+                          "The old version's files that were moved aside are in $old and the new ones in $new. Download the new version from the release page into a new, empty folder."
+                  Write-Step "not updated: $text"
+                  try { [IO.File]::WriteAllText($failed, "$app`n$text`n`n$log`n") } catch { }
+                  try { [Console]::Error.WriteLine($text) } catch { }
+                  $lock.Dispose(); Start-App; exit 1
+                }
+                try {
+                  if (Test-File $done) { if ($Mode) { $damaged = @(Get-Damaged) } }
+                  else {
                     try {
                       foreach ($n in $put) {
                         if ((Test-File (Join-Name $new $n)) -and (Test-Any (Join-Name $app $n))) { throw "$(Join-Name $app $n) appeared after the update was prepared, and the new version has a file of that name. Move it somewhere else and update again" }
                       }
                       if (-not (Test-Any $finish)) {
-                        [IO.File]::WriteAllText($finish, "@echo off`r`nrem {{FinishMark}} This finishes it, or puts the old version back.`r`nrem (the updater deletes this file at its end: (goto) ends the batch first, the rest of the line still runs)`r`n(goto) 2>nul & powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"%~dp0{{WorkName}}\{{ScriptName(true)}}`" 0 resume`r`n", [Text.Encoding]::ASCII)
+                        [IO.File]::WriteAllText($finish, "@echo off`r`nrem {{FinishMark}} This finishes it, or puts the old version back.`r`nrem (the updater deletes this file at its end: (goto) ends the batch first, the rest of the line still runs)`r`n(goto) 2>nul & powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"%~dp0{{WorkName}}\{{ScriptName(true)}}`" 0 resume || pause`r`n", [Text.Encoding]::ASCII)
                       }
                       foreach ($n in $swap) {
                         $f = Join-Name $app $n; $s = Join-Name $new $n; $o = Join-Name $old $n
@@ -779,6 +841,8 @@ public static class AppUpdate
                       foreach ($n in $put) { $s = Join-Name $new $n; if (Test-File $s) { Move-File $s (Join-Name $app $n) } }
                       foreach ($n in $drop) { $f = Join-Name $app $n; $o = Join-Name $old $n; if ((Test-File $f) -and -not (Test-File $o)) { Move-File $f $o } }
                       foreach ($n in @($swap) + @($put)) { if (-not (Test-File (Join-Name $app $n))) { throw "$n is not in place" } }
+                      # taken up again after a cut: are the files that went in the plan's, byte for byte?
+                      if ($Mode) { $lost = @(Get-Damaged); if ($lost.Count) { throw "the new version's $($lost -join ', ') did not come through whole (was the PC switched off in the middle of the update?)" } }
                       [IO.File]::WriteAllText($done, '')
                     }
                     catch {
@@ -811,7 +875,7 @@ public static class AppUpdate
                     }
                   }
                   # done: the old version's files in "old" are no longer needed; only the tidying is left
-                  foreach ($line in (Get-Names 'keep.txt')) {
+                  foreach ($line in $keep) {
                     $n, $k = $line.Split("`t")
                     $o = Join-Name $old $n
                     if (Test-File $o) {
@@ -828,6 +892,8 @@ public static class AppUpdate
                   Write-Step "updated $app`: $($swap.Count) files replaced, $($put.Count) new, $($drop.Count) of the old version's removed, $($kept.Count) changed by you kept"
                   if ($Mode -or $kept.Count) { try { [IO.File]::WriteAllText($finished, (@($(if ($Mode) { 'resumed' } else { 'updated' })) + $kept -join "`n") + "`n") } catch { } }
                   try { if ($pkg -and (Test-File $pkg)) { [IO.File]::Delete($pkg) } } catch { }
+                  # found after "done" (the old files may be half deleted by now: no way back): the file is named
+                  if ($damaged.Count) { throw "the update is in, but $($damaged -join ', ') did not come through whole (was the PC switched off in the middle of it?). Download the new version from the release page again" }
                 }
                 catch {
                   $code = 1
@@ -841,15 +907,20 @@ public static class AppUpdate
                 # a copy the player changed that could not be moved to its kept name is still in "old": nothing is cleared
                 # (the next start runs this again); it is theirs and the only one
                 $waiting = @()
-                try { $waiting = @(Get-Names 'keep.txt' | ForEach-Object { $_.Split("`t")[0] } | Where-Object { Test-File (Join-Name $old $_) }) } catch { $waiting = @('?') }
+                try { $waiting = @($keep | ForEach-Object { $_.Split("`t")[0] } | Where-Object { Test-File (Join-Name $old $_) }) } catch { $waiting = @('?') }
                 if ($waiting.Count) { $code = 1; Write-Step "your changed copy of $($waiting -join ', ') is still in $old`: it is put beside the new file at the next start" }
-                $lock.Dispose()
                 if (-not $left -and -not $waiting.Count) {
-                  try { if ((Test-File $finish) -and [IO.File]::ReadAllText($finish).Contains({{Q(FinishMark)}})) { [IO.File]::Delete($finish) } } catch { }
-                  try { [IO.Directory]::Delete($work, $true) } catch { Write-Step "remove $work`: $($_.Exception.GetBaseException().Message)" }
-                }
+                  # from here on nothing in the folder is needed: noted first, so a cut inside the clearing is taken up again
+                  try {
+                    [IO.File]::WriteAllText($clear, '')
+                    foreach ($d in @($old, $new)) { if ([IO.Directory]::Exists($d)) { [IO.Directory]::Delete($d, $true) } }
+                  } catch { Write-Step "clear $work`: $($_.Exception.GetBaseException().Message)" }
+                  $lock.Dispose()
+                  Clear-Work
+                } else { $lock.Dispose() }
                 Start-App
                 exit $code
+                {{ScriptEnd}}
 
                 """.ReplaceLineEndings("\r\n");
         }
@@ -871,8 +942,13 @@ public static class AppUpdate
             # the folders a moved file leaves empty, up to the app's own (never one that holds anything)
             emptied() { d=$(dirname "$1"); [ "$d" = . ] || (cd "$app" && rmdir -p "$d" 2>/dev/null); }
             finish="$app/"{{S(FinishName(false))}}
-            clean() { if grep -q {{S(FinishMark)}} "$finish" 2>/dev/null; then rm -f "$finish"; fi; case "$work" in */{{WorkName}}) rm -rf "$work";; esac; }
-            if [ ! -f "$work/swap.txt" ]; then step "nothing to install in $work"; [ -z "$mode" ] || start_app; exit 0; fi
+            wipe() { if grep -q {{S(FinishMark)}} "$finish" 2>/dev/null; then rm -f "$finish"; fi; case "$work" in */{{WorkName}}) rm -rf "$work";; esac; }
+            # from "clear" on nothing in the folder is needed: noted first, so a cut inside the clearing is taken up again
+            clean() { : >"$work/clear"; rm -rf "$old" "$new"; wipe; }
+            aside() { [ -d "$old" ] && (cd "$old" && find . -type f | sed 's|^\./||'); }
+            if [ ! -f "$work/swap.txt" ] && [ -z "$(aside | head -n 1)" ] && [ ! -f "$work/done" ] && [ ! -f "$work/clear" ]; then
+              step "nothing to install in $work"; [ -z "$mode" ] || start_app; exit 0
+            fi
             # one updater at a time; a lock whose updater is gone is taken over (after a power cut its number can be
             # any process's: only an updater script counts)
             if ! mkdir "$work/lock.d" 2>/dev/null; then
@@ -881,9 +957,34 @@ public static class AppUpdate
               if [ -n "$other" ] && kill -0 "$other" 2>/dev/null && { [ ! -r "/proc/$other/cmdline" ] || grep -qa {{S(ScriptName(false))}} "/proc/$other/cmdline"; }; then step "another updater is at work in $work: nothing done"; exit 0; fi
             fi
             echo $$ >"$work/lock.d/pid"
+            # ended while it cleared its folder: nothing in it is needed any more
+            if [ -f "$work/clear" ]; then wipe; step "cleared $work"; [ -z "$mode" ] || start_app; exit 0; fi
+            # Nothing is touched unless the plan is whole: every list with its end line, and every file that is aside
+            # in "old" named by one. (The lists are flushed to the disk before the first move, so this is for a disk
+            # that did not keep them all the same.)
+            bad=
+            for list in swap put drop keep sums; do
+              if [ "$(tail -n 1 "$work/$list.txt" 2>/dev/null)" != {{S(ListEnd)}} ]; then bad="its list $list.txt is missing or incomplete"; break; fi
+            done
+            if [ -z "$bad" ]; then
+              stray=$(aside | while IFS= read -r f; do grep -qxF -e "$f" "$work/swap.txt" "$work/drop.txt" || echo "$f"; done | head -n 3 | tr '\n' ' ')
+              [ -z "$stray" ] || bad="its lists do not name ${stray% } in $old"
+            fi
+            if [ -n "$bad" ]; then
+              text="The update in $app cannot be taken up again: $bad (was the PC switched off in the middle of it?). Nothing was touched. The old version's files that were moved aside are in $old and the new ones in $new. Download the new version from the release page into a new, empty folder."
+              step "not updated: $text"
+              printf '%s\n%s\n\n%s\n' "$app" "$text" "$log" >"$failed"
+              echo "$text" >&2
+              rm -rf "$work/lock.d"; start_app; exit 1
+            fi
+            # the files the update put in that are not the bytes the plan names (a power cut can leave one empty)
+            damaged() {
+              if ! command -v sha256sum >/dev/null 2>&1; then step "no sha256sum here: the new files were not checked"; return 0; fi
+              grep -v '^/end$' "$work/sums.txt" | (cd "$app" && LC_ALL=C sha256sum -c - 2>/dev/null) | sed -n 's/: FAILED.*$//p' | tr '\n' ' '
+            }
             forward() {
               while IFS= read -r n; do
-                [ -n "$n" ] || continue
+                case "$n" in ''|/end) continue;; esac
                 if [ -f "$new/$n" ] && there "$app/$n"; then
                   echo "$app/$n appeared after the update was prepared, and the new version has a file of that name. Move it somewhere else and update again" >&2; return 1
                 fi
@@ -894,7 +995,7 @@ public static class AppUpdate
                 chmod +x "$finish"
               fi
               while IFS= read -r n; do
-                [ -n "$n" ] || continue
+                case "$n" in ''|/end) continue;; esac
                 if [ -f "$new/$n" ]; then
                   if [ -f "$app/$n" ]; then
                     if [ -f "$old/$n" ]; then echo "$app/$n is there twice: it was moved aside already" >&2; return 1; fi
@@ -904,19 +1005,24 @@ public static class AppUpdate
                 fi
               done <"$work/swap.txt"
               while IFS= read -r n; do
-                [ -n "$n" ] || continue
+                case "$n" in ''|/end) continue;; esac
                 if [ -f "$new/$n" ]; then move "$new/$n" "$app/$n" || return 1; fi
               done <"$work/put.txt"
               while IFS= read -r n; do
-                [ -n "$n" ] || continue
+                case "$n" in ''|/end) continue;; esac
                 if [ -f "$app/$n" ] && [ ! -f "$old/$n" ]; then move "$app/$n" "$old/$n" || return 1; fi
               done <"$work/drop.txt"
               for list in swap put; do
                 while IFS= read -r n; do
-                  [ -n "$n" ] || continue
+                  case "$n" in ''|/end) continue;; esac
                   [ -f "$app/$n" ] || { echo "$n is not in place" >&2; return 1; }
                 done <"$work/$list.txt"
               done
+              # taken up again after a cut: are the files that went in the plan's, byte for byte?
+              if [ -n "$mode" ]; then
+                lost=$(damaged)
+                if [ -n "$lost" ]; then echo "the new version's ${lost% } did not come through whole (was the PC switched off in the middle of the update?)" >&2; return 1; fi
+              fi
               : >"$work/done"
             }
             # back to the old version, the program first, by moves alone: an undo that is cut off can be run again
@@ -924,26 +1030,28 @@ public static class AppUpdate
               sed '1!G;h;$!d' "$work/put.txt" >"$work/back-put.txt"
               sed '1!G;h;$!d' "$work/swap.txt" >"$work/back-swap.txt"
               while IFS= read -r n; do
-                [ -n "$n" ] || continue
+                case "$n" in ''|/end) continue;; esac
                 if [ -f "$app/$n" ] && [ ! -f "$new/$n" ]; then move "$app/$n" "$new/$n" && emptied "$n"; fi
               done <"$work/back-put.txt"
               while IFS= read -r n; do
-                [ -n "$n" ] || continue
+                case "$n" in ''|/end) continue;; esac
                 if [ -f "$old/$n" ]; then
                   if [ -f "$app/$n" ] && [ ! -f "$new/$n" ]; then move "$app/$n" "$new/$n"; fi
                   [ -f "$app/$n" ] || move "$old/$n" "$app/$n"
                 fi
               done <"$work/back-swap.txt"
               while IFS= read -r n; do
-                [ -n "$n" ] || continue
+                case "$n" in ''|/end) continue;; esac
                 if [ -f "$old/$n" ] && [ ! -f "$app/$n" ]; then move "$old/$n" "$app/$n"; fi
               done <"$work/drop.txt"
               [ -z "$(find "$old" -type f 2>/dev/null | head -n 1)" ]
             }
+            lost=
+            if [ -f "$work/done" ] && [ -n "$mode" ]; then lost=$(damaged); fi
             if [ -f "$work/done" ] || forward 2>>"$log"; then
               # done: the old version's files in "old" are no longer needed; only the tidying is left
               while IFS="$tab" read -r n k; do
-                [ -n "$n" ] || continue
+                case "$n" in ''|/end) continue;; esac
                 if [ -f "$old/$n" ]; then
                   # never over a file that has taken that name since
                   to=$k; i=2; while there "$app/$to"; do to="$k.$i"; i=$((i + 1)); done
@@ -952,10 +1060,19 @@ public static class AppUpdate
               done <"$work/keep.txt"
               waiting=
               while IFS="$tab" read -r n k; do
-                if [ -n "$n" ] && [ -f "$old/$n" ]; then waiting="$waiting $n"; fi
+                case "$n" in ''|/end) continue;; esac
+                if [ -f "$old/$n" ]; then waiting="$waiting $n"; fi
               done <"$work/keep.txt"
-              while IFS= read -r n; do emptied "$n"; done <"$work/drop.txt"
+              while IFS= read -r n; do
+                case "$n" in ''|/end) continue;; esac
+                emptied "$n"
+              done <"$work/drop.txt"
               step "updated $app"
+              # found after "done" (the old files may be half deleted by now: no way back): the file is named
+              if [ -n "$lost" ]; then
+                code=1; why="the update is in, but ${lost% } did not come through whole (was the PC switched off in the middle of it?). Download the new version from the release page again"
+                step "$why"; printf '%s\n%s\n\n%s\n' "$app" "$why" "$log" >"$failed"
+              fi
               if [ -n "$mode" ] || [ -s "$work/kept.txt" ]; then
                 { if [ -n "$mode" ]; then echo resumed; else echo updated; fi; cat "$work/kept.txt" 2>/dev/null; } >"$finished"
               fi
@@ -974,6 +1091,7 @@ public static class AppUpdate
             fi
             start_app
             exit $code
+            {{ScriptEnd}}
 
             """.ReplaceLineEndings("\n");
     }
@@ -1004,8 +1122,22 @@ public static class AppUpdate
 
     /// <summary>The updater script written to `path`: with a byte order mark on Windows (Windows PowerShell reads a file
     /// without one in the system's code page, and a folder named "José" would not be found).</summary>
-    public static void WriteScript(string path, string script, bool windows) =>
-        File.WriteAllText(path, script, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: windows));
+    public static void WriteScript(string path, string script, bool windows)
+    {
+        var utf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: windows);
+        WriteDurable(path, [.. utf8.GetPreamble(), .. utf8.GetBytes(script)]);
+    }
+
+    /// <summary>The last line of the updater script.</summary>
+    const string ScriptEnd = "# " + ListEnd;
+
+    /// <summary>The updater script in `appDir`'s updater folder is all there (a power cut can leave it empty or cut
+    /// short: started so, it would do nothing, or half of it).</summary>
+    public static bool ScriptWhole(string appDir, bool? windows = null)
+    {
+        try { return File.ReadAllText(Path.Combine(Work(appDir), ScriptName(windows ?? OperatingSystem.IsWindows()))).TrimEnd().EndsWith(ScriptEnd, StringComparison.Ordinal); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
 
     /// <summary>The name of the failure file in the app-data folder.</summary>
     public const string FailedName = "update-failed.txt";
