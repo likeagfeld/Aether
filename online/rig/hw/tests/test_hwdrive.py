@@ -124,7 +124,7 @@ class OneGame(Loop):
 
 class Presses(Loop):
     def test_a_tables_presses_are_played_by_every_console_on_their_seat_at_their_runs(self):
-        t = hd.Table.from_dict({"play_from": 90, "seats": {"1": [[40, "START", 4], [70, "A", 6]],
+        t = hd.Table.from_dict({"play_from": 90, "play_buttons": ["RIGHT"], "seats": {"1": [[40, "START", 4], [70, "A", 6]],
                                                              "2": [[90, "RIGHT", 10]]}})
         self.drivers([{"id": "%08X" % BM, "table": "bm", "play_s": 10}], tables={"bm": t}, passes=1)
         self.go(200, until=lambda: self.da.phase == "done" and self.db.phase == "done")
@@ -184,7 +184,8 @@ class Presses(Loop):
         self.assertFalse(any(row[0] & START for row in self.all_out("ALFA")))
 
     def test_a_start_the_helper_says_landed_in_play_stops_the_driver_with_no_further_press(self):
-        t = hd.Table.from_dict({"play_from": 90, "seats": {"1": [[40, "START", 4], [150, "A", 3]], "2": []}})
+        t = hd.Table.from_dict({"play_from": 90, "play_buttons": ["A"],
+                                "seats": {"1": [[40, "START", 4], [150, "A", 3]], "2": []}})
         self.drivers([{"id": "%08X" % BM, "table": "bm", "play_s": 10}], tables={"bm": t}, passes=1)
         real = self.h["ALFA"].ctl
 
@@ -201,7 +202,7 @@ class Presses(Loop):
         self.assertEqual(len(self.h["ALFA"].calls), n)
 
     def test_a_press_whose_runs_have_passed_is_not_sent_late(self):
-        t = hd.Table.from_dict({"play_from": 0, "seats": {"1": [[40, "A", 3]], "2": []}})
+        t = hd.Table.from_dict({"play_from": 0, "play_buttons": ["A"], "seats": {"1": [[40, "A", 3]], "2": []}})
         self.drivers([{"id": "%08X" % BM, "table": "bm", "play_s": 10}], tables={"bm": t}, passes=1)
         self.go(30, until=lambda: self.da.phase == "host_play")
         self.h["ALFA"].down = True
@@ -468,6 +469,41 @@ class NeverAtTheMenu(Loop):
         self.assertTrue(all("not in a game" in r["why"] for r in self.results("ALFA", "press_refused")))
         self.assertEqual(len(self.results("ALFA", "press_refused")), 2)
         self.assertEqual(len(self.results("BRAVO", "leave_refused")), 1)
+
+
+class TableSafety(Loop):
+    """What a table may press once play begins, and a start whose load took another time than the table expects."""
+
+    def test_a_row_in_play_with_a_button_the_table_does_not_list_for_play_is_refused_when_the_table_is_read(self):
+        ok = {"play_from": 200, "play_buttons": ["A", "LEFT", "RIGHT"],
+              "seats": {"1": [[40, "START", 4], [100, "C", 4], [260, "A+LEFT", 4]]}}
+        hd.Table.from_dict(ok)
+        for row in ([260, "C", 4], [260, "A+B", 4], [196, "C", 8], [300, "X", 2]):
+            with self.assertRaises(ValueError, msg=row):
+                hd.Table.from_dict(dict(ok, seats={"1": [[40, "START", 4], row]}))
+        with self.assertRaises(ValueError):
+            hd.Table.from_dict(dict(ok, play_buttons=["A", "START"]))
+        with self.assertRaises(ValueError):                 # a press in play needs the list
+            hd.Table.from_dict({"play_from": 200, "seats": {"1": [[260, "A", 4]]}})
+
+    def test_a_start_whose_load_took_longer_than_the_table_expects_gets_no_press_at_all(self):
+        t = hd.Table.from_dict({"play_from": 200, "play_buttons": ["A"], "launch_s": [0, 1],
+                                "seats": {"1": [[40, "START", 4], [260, "A", 4]], "2": [[60, "A", 4]]}})
+        self.drivers([{"id": "%08X" % BM, "table": "bm", "play_s": 10}], tables={"bm": t}, passes=1)
+        self.assertTrue(self.go(300, until=lambda: self.da.phase == "done" and self.db.phase == "done"))
+        for n in ("ALFA", "BRAVO"):
+            self.assertEqual([c for c in self.h[n].calls if c[0] == "ctl" and c[1][0] == "pad"], [], n)
+            r = self.results(n)[0]
+            self.assertIn("table skipped: timing", r["table_skipped"])
+            self.assertTrue(r["ok"], r)
+
+    def test_a_start_inside_the_tables_window_plays_its_rows(self):
+        t = hd.Table.from_dict({"play_from": 200, "play_buttons": ["A"], "launch_s": [0, 60],
+                                "seats": {"1": [[40, "START", 4], [260, "A", 4]]}})
+        self.drivers([{"id": "%08X" % BM, "table": "bm", "play_s": 10}], tables={"bm": t}, passes=1)
+        self.assertTrue(self.go(300, until=lambda: self.da.phase == "done" and self.db.phase == "done"))
+        self.assertEqual(len(self.results("ALFA", "press")), 2)
+        self.assertNotIn("table_skipped", self.results("ALFA")[0])
 
 
 class SecondConsoleLate(Loop):

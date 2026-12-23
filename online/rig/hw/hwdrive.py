@@ -83,20 +83,30 @@ class Table:
     """One game's presses: per seat, rows of (first run, buttons, runs held), in order, never overlapping.
     play_from: the run play begins at; no row may hold Start at or past it. end: the run after the last press."""
 
-    def __init__(self, seats, play_from=None, name=""):
+    def __init__(self, seats, play_from=None, name="", play_bits=0, launch_s=None):
         self.seats, self.play_from, self.name = seats, play_from, name
+        self.play_bits, self.launch_s = play_bits, launch_s     # the buttons a row in play may hold; the load's window
         self.end = max([r.run + r.fields for rows in seats.values() for r in rows] or [0])
 
     @classmethod
     def from_dict(cls, d, name=""):
         if not isinstance(d, dict) or not isinstance(d.get("seats"), dict):
             raise ValueError("%s: a table is {\"play_from\": RUN, \"seats\": {\"1\": [[RUN, BUTTONS, FIELDS], ...]}}" % name)
-        extra = set(d) - {"play_from", "seats", "note", "game"}
+        extra = set(d) - {"play_from", "seats", "note", "game", "play_buttons", "launch_s"}
         if extra:
             raise ValueError("%s: unknown key %s" % (name, ", ".join(sorted(extra))))
         play_from = d.get("play_from")
         if play_from is not None and (not isinstance(play_from, int) or play_from < 0):
             raise ValueError("%s: play_from is a run number" % name)
+        play_bits = 0
+        for b in d.get("play_buttons") or ():
+            play_bits |= parse_buttons(b)
+        if play_bits & START:
+            raise ValueError("%s: play_buttons: START is never a button of play" % name)
+        window = d.get("launch_s")
+        if window is not None and not (isinstance(window, list) and len(window) == 2 and all(
+                isinstance(x, (int, float)) for x in window) and 0 <= window[0] < window[1]):
+            raise ValueError("%s: launch_s is [LEAST, MOST] seconds from the room's start to the first step" % name)
         seats = {}
         for key, rows in d["seats"].items():
             if not re.fullmatch(r"[1-9]|1[0-2]", str(key)):
@@ -125,10 +135,13 @@ class Table:
                     if run + fields + START_GAP > play_from:
                         raise ValueError("%s: seat %s run %d: START held to run %d: it must end %d runs before play "
                                          "begins (run %d)" % (name, key, run, run + fields - 1, START_GAP, play_from))
+                if play_from is not None and run + fields > play_from and bits & ~play_bits:
+                    raise ValueError("%s: seat %s run %d: %s is held in play (from run %d): only the table's "
+                                     "play_buttons may be" % (name, key, run, str(buttons).strip().upper(), play_from))
                 free = run + fields
                 out.append(Row(run, str(buttons).strip().upper(), bits, fields))
             seats[int(key)] = out
-        return cls(seats, play_from, name)
+        return cls(seats, play_from, name, play_bits, tuple(window) if window else None)
 
     @classmethod
     def load(cls, path):
@@ -537,6 +550,11 @@ class Driver:
         if c["mode"] and c["mode_ran"] and c["mode"] != c["mode_ran"]:
             c["mode_bad"] = "the plan asked for %s and the game ran %s" % (c["mode"], c["mode_ran"])
         t = self.tables.get(c.get("table_name"))
+        if t is not None and t.launch_s and not t.launch_s[0] <= c["launch_s"] <= t.launch_s[1]:
+            c["table_skipped"] = "table skipped: timing (the first step came %.1f s after the start; the table is " \
+                                 "for %g to %g s)" % (c["launch_s"], t.launch_s[0], t.launch_s[1])
+            self.note("table_skipped", title=c["title"], why=c["table_skipped"])
+            t = None                            # no press at all for this start: the game is left at idle
         self.feed = Feeder(t, c["seat"]) if t is not None and c["seat"] else None
         c["t_run0"] = self.clock()
         self.note("armed", sid=c["sid"], seat=c["seat"], title=c["title"], launch_s=c["launch_s"],
@@ -672,10 +690,13 @@ class Driver:
         if room is None or room.get("i_host") or room.get("host", {}).get("name") != self.plan["peer"]:
             return self.to("lobby")
         h = self.health(st)
+        if room.get("phase") not in (None, "idle") and getattr(self, "guest_go", None) is None:
+            self.guest_go = self.clock()        # the room's start, as this console's helper shows it
         if h and (self.cur is None):
             g = self.entry_for(room.get("game"))
             self.begin("guest", g, table_name=g["table"])
-            self.cur["t_go"] = self.clock()
+            self.cur["t_go"] = getattr(self, "guest_go", None) or self.clock()
+            self.guest_go = None
             self.cur["launch_s"] = None
             self.cur["mode"] = None             # the host asks for the mode; a guest's record does not claim one
         if self.cur is not None and self.armed(st):
