@@ -294,13 +294,13 @@ class Transport(unittest.TestCase):
         for width, pads in cases.items():
             for pad, up in pads:
                 with self.subTest(width=width, pad=hex(pad)):
-                    _, sent, _ = self.hook(10 if width == 1 else 2, width).run(2, ["v 1 1 0", "up %x 0" % pad])
+                    _, sent, _ = self.hook(10 if width == 1 else 2, width).run(2, ["v 1 1 0", "pad %x" % pad])
                     (got,) = sb.LsUpParser(width).feed(sent[0])
                     self.assertEqual((got[1], got[3] & sb.LS_LEAD_LEAVE), (up, 0))
 
     def test_a_hook_with_its_own_leave_buttons_shows_the_game_all_four(self):
         for pad in (0x0F00, 0x8F08, 0x0870, 0x0F70):
-            _, sent, _ = Hook(self.tmp, 2, 2, own=True).run(2, ["v 1 1 0", "up %x 0" % pad])
+            _, sent, _ = Hook(self.tmp, 2, 2, own=True).run(2, ["v 1 1 0", "pad %x" % pad])
             (got,) = sb.LsUpParser(2).feed(sent[0])
             self.assertEqual((got[1], got[3] & sb.LS_LEAD_LEAVE), (pad, 0))
 
@@ -823,7 +823,7 @@ class Sysres(unittest.TestCase):
         self.assertGreater(len(hooks), 20)
         for p in hooks:
             with open(p) as f:
-                self.assertRegex(f.read(), r"ls_leave_watch\(|ls_lv \+ 1|define LS_LEAVE_OF\(", p)
+                self.assertRegex(f.read(), r"ls_leave_(?:watch|step)\(|ls_lv \+ 1|define LS_LEAVE_OF\(", p)
 
     @unittest.skipIf("LSNET_REPO" in os.environ, "prove_fail.py's copy has no hooks")
     def test_two_games_leave_on_x_y_z_start_held_half_a_second_and_no_other(self):

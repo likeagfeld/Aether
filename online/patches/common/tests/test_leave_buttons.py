@@ -66,21 +66,26 @@ HOOKS = {
 
 
 def source(hook):
-    with open(os.path.join(PATCHES, hook, "hook.c"), encoding="utf-8") as f:
+    with open(os.path.join(PATCHES, hook, "link.c" if hook == "warcraft-ii" else "hook.c"), encoding="utf-8") as f:
         return f.read()
 
 
 def watched(src):
-    """What the hook tests: ls_leave_watch's argument, Megamix's own count, WarCraft II's own test."""
-    m = re.search(r"\bls_leave_watch\(|\bls_lv = (?=.*\?)|\bif \((?=\(REG16\(WC2_PAD\))", src)
-    at, depth = m.end(), 1
-    if m.group().startswith("ls_lv"):
-        return src[at:src.index("?", at)]
-    end = at
-    while depth:
-        depth += {"(": 1, ")": -1}.get(src[end], 0)
-        end += 1
-    return src[at:end - 1]
+    """What the hook tests, at each place it does: the argument of ls_leave_watch, _step and _field (or of Burning Rangers'
+    own leave_watch round them), Megamix's own count, WarCraft II's own test."""
+    out = []
+    for m in re.finditer(r"\b(?:ls_leave_(?:watch|step|field)|leave_watch)\((?!int |held\))|\bls_lv = (?=[^;]*\?)|"
+                         r"\bif \((?=\(REG16\(WC2_PAD\))", src):
+        at = end = m.end()
+        if m.group().startswith("ls_lv"):
+            end = src.index("?", at) + 1
+        else:
+            depth = 1
+            while depth:
+                depth += {"(": 1, ")": -1}.get(src[end], 0)
+                end += 1
+        out.append(src[at:end - 1])
+    return [e for e in out if "*o" not in e]                # Burning Rangers in a wait: the SMPC's bytes, as ls_wait_leave
 
 
 def function(src, name):
@@ -98,8 +103,11 @@ class LeaveButtons(unittest.TestCase):
         shutil.rmtree(cls.tmp)
 
     def held(self, hook, pads, flags=()):
+        """What each of its watches says of each pad."""
         headers, memory, functions, put = HOOKS[hook]
         src = source(hook)
+        tests = watched(src)
+        self.assertTrue(tests, hook)
         width = {"bomberman": 1, "burning-rangers": 4}.get(hook, 2)
         c = "\n".join(["#include <stdio.h>", "#include <stdlib.h>", "#define LS_HOST", "#define LS_SEATS 2", "#define LS_PADW %d" % width] +
                       re.findall(r"^#define LS_(?:LEAVE|ABCS)\w*\b.*$", src, re.M) +
@@ -109,7 +117,7 @@ class LeaveButtons(unittest.TestCase):
                       ["#define BR_STEPS_PER_S 30", '#include "lsnet.h"'] + ['#include "%s"' % h for h in headers] + [memory] +
                       [function(src, f) for f in functions] +
                       ["int main(int argc, char **argv) { int at; for (at = 1; at < argc; at++) { unsigned w = (unsigned)strtoul(argv[at], 0, 16);", put,
-                       "printf(\"%%d\\n\", !!(%s)); } return 0; }" % watched(src)])
+                       "printf(\"%d\\n\", " + " + ".join("(!!(%s) << %d)" % (e, k) for k, e in enumerate(tests)) + "); } return 0; }"])
         name = os.path.join(self.tmp, hook + "-".join(flags).replace("=", ""))
         with open(name + ".c", "w") as f:
             f.write(c)
@@ -117,11 +125,14 @@ class LeaveButtons(unittest.TestCase):
                             os.path.join(PATCHES, hook), "-o", name, name + ".c"] + list(flags),
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
         self.assertEqual(r.returncode, 0, hook + ": " + r.stdout[:1500])
-        return [int(x) for x in subprocess.run([name] + ["%X" % p for p in pads], stdout=subprocess.PIPE, check=True,
+        out = [int(x) for x in subprocess.run([name] + ["%X" % p for p in pads], stdout=subprocess.PIPE, check=True,
                                                universal_newlines=True).stdout.split()]
+        for x in out:
+            self.assertIn(x, (0, (1 << len(tests)) - 1), hook + ": its watches differ")
+        return [x & 1 for x in out]
 
     def test_every_hook_is_here(self):
-        self.assertEqual(sorted(HOOKS), sorted(os.path.basename(os.path.dirname(p)) for p in glob.glob(os.path.join(PATCHES, "*", "hook.c"))))
+        self.assertEqual(sorted(HOOKS), sorted(os.path.basename(os.path.dirname(p)) for p in glob.glob(os.path.join(PATCHES, "*", "NOTES.md"))))
 
     def leaves_on(self, hook, combo, flags=()):
         bits = [1 << b for b in range(16) if combo >> b & 1]

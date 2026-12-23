@@ -78,16 +78,20 @@
 typedef unsigned short ls_pad;
 #define LS_PAD_SYNC   0xFFFF        /* helper LS_SYNC, LS_ABSENT: pads no player can send */
 #define LS_PAD_ABSENT 0xFFFE
+#define LS_ABCS       0x0F00        /* Start A C B */
+#define LS_START      0x0800
 #ifdef LS_LEAVE
 #define LS_LEAVE_OWN                /* the game has A+B+C+Start for itself */
 #else
-#define LS_LEAVE      0x0F00        /* Start A C B */
+#define LS_LEAVE      LS_ABCS
 #endif
 #elif LS_PADW == 4
 typedef unsigned int ls_pad;
 #define LS_PAD_SYNC   0xFFFFFFFFu
 #define LS_PAD_ABSENT 0xFFFFFFFEu
-#define LS_LEAVE      0x0F000000u
+#define LS_ABCS       0x0F000000u
+#define LS_START      0x08000000u
+#define LS_LEAVE      LS_ABCS
 #elif LS_PADW == LS_TRANSPORT
 typedef union { unsigned char b[16]; unsigned int w[4]; } ls_pad;      /* 16 bytes: rows index by shifts */
 #ifndef LS_LEAVE_OF
@@ -100,7 +104,9 @@ typedef union { unsigned char b[16]; unsigned int w[4]; } ls_pad;      /* 16 byt
 typedef unsigned char ls_pad;
 #define LS_PAD_SYNC   0xFF
 #define LS_PAD_ABSENT 0xFE
-#define LS_LEAVE      0x0F
+#define LS_ABCS       0x0F
+#define LS_START      0x08
+#define LS_LEAVE      LS_ABCS
 #endif
 #if LS_SEATS > 8
 typedef unsigned short ls_mask;
@@ -743,48 +749,42 @@ LS_FN unsigned char __attribute__((noinline)) ls_out(unsigned char c, unsigned c
     return ls_chk(c, b);
 }
 
-/* An up packet: sync | run & FF | pad, high byte first | info | (v3) LEAD | chk. A pad with A+B+C+Start goes without
-   its Start (not LS_LEAVE_OWN): no game sees all four, many reset on them. LEAD says a leave once ls_leave_watch has. */
+#ifdef LS_ACTIVE
+#define LS_SAYS S.left
+#else
+#define LS_SAYS (unsigned char)(ls_lv & LS_LEAVING)
+#endif
+#ifdef LS_NO_WATCH
+#define LS_SAID(lv) (void)0
+#else                                       /* 4 calls more, then the reset */
+#define LS_SAID(lv) do { if ((lv) && ls_lv < LS_LEAVING + LS_LEAVE_SAY - 4) ls_lv = LS_LEAVING + LS_LEAVE_SAY - 4; } while (0)
+#endif
+
+/* An up packet: sync | run & FF | pad, high byte first | info | (v3) LEAD | chk. LEAD says a leave once
+   ls_leave_watch has one, and the reset counts from the packet that said it. */
 LS_FN void ls_send(ls_pad pad, unsigned char info)
 {
-    unsigned char c, b = (unsigned char)(pad >> (8 * LS_PADW - 8));
+    unsigned char c, lv = LS_SAYS;
     int i;
 #ifdef LS_TX_MASKED
     unsigned long sr = ls_mask_irq();
 #endif
 
-#ifndef LS_LEAVE_OWN
-    if ((b & 0x0F) == 0x0F
-#ifdef LS_SENDS_SYNC
-        && b != 0xFF                                /* LS_PAD_SYNC */
-#endif
-        )
-        b -= 0x08;
-#endif
     LS_SENDING(1);
     for (i = 20000; i && !(ls_lsr() & 0x20); i--)
         ;
     ls_wr(S.v3 ? LS_UPSYNC3 : S.v2 ? LS_UPSYNC : LS_SYNC);
     c = ls_out(0x5A, (unsigned char)S.run);
 #if LS_PADW == 4
-    c = ls_out(ls_out(ls_out(ls_out(c, b), (unsigned char)(pad >> 16)), (unsigned char)(pad >> 8)), (unsigned char)pad);
+    c = ls_out(ls_out(ls_out(c, (unsigned char)(pad >> 24)), (unsigned char)(pad >> 16)), (unsigned char)(pad >> 8));
 #elif LS_PADW == 2
-    c = ls_out(ls_out(c, b), (unsigned char)pad);
-#else
-    c = ls_out(c, b);
+    c = ls_out(c, (unsigned char)(pad >> 8));
 #endif
-    c = ls_out(c, info);
+    c = ls_out(ls_out(c, (unsigned char)pad), info);
     if (S.v3) {
-        c = ls_out(c, S.lo | (S.every ? LS_EVERY : 0) | LS_RESETS | (ls_lv & LS_LEAVING));
-#ifndef LS_NO_WATCH
-        if (LS_LEAVE_FIELDS <= 4 || ls_lv & LS_LEAVING)     /* 4: 7C-7F have these bits already */
-            ls_lv |= LS_LEAVE_SAY - 4;
-#endif
+        c = ls_out(c, S.lo | (S.every ? LS_EVERY : 0) | LS_RESETS | lv);
+        LS_SAID(lv);
         S.lo = LS_NONE;
-#ifdef LS_ACTIVE
-        if (ls_lv & LS_LEAVING)
-            S.left = 1;
-#endif
     }
     ls_wr(c);
     LS_SENDING(0);
@@ -831,8 +831,8 @@ LS_FN void __attribute__((noinline)) ls_send_local(unsigned long r, unsigned cha
 
         c = ls_out(ls_out(c, (unsigned char)(p >> 8)), (unsigned char)p);
     }
-    c = ls_out(ls_out(c, info), LS_NONE | LS_EVERY | LS_RESETS |
-               ((S.up_pad & LS_LEAVE) == LS_LEAVE ? LS_LEAVING : 0));
+    c = ls_out(ls_out(c, info), LS_NONE | LS_EVERY | LS_RESETS | S.left);
+    LS_SAID(S.left);
     ls_wr(c);
 }
 
@@ -852,6 +852,24 @@ LS_FN void __attribute__((noinline)) ls_local_row(void)
 }
 #endif
 
+/* This run's pad, as every packet of the run and our own row have it: A+B+C+Start goes without its Start (not
+   LS_LEAVE_OWN), as many games reset on the four. LS_ACTIVE: the leave is fixed here too, for the run's packets. */
+LS_FN void ls_run_pad(void)
+{
+#if !defined(LS_LEAVE_OWN) && LS_PADW != LS_TRANSPORT
+    if ((S.local & LS_ABCS) == LS_ABCS
+#ifdef LS_SENDS_SYNC
+        && S.local != LS_PAD_SYNC
+#endif
+        )
+        S.local -= LS_START;
+#endif
+    S.up_pad = S.local;
+#ifdef LS_ACTIVE
+    S.left |= ls_lv & LS_LEAVING;
+#endif
+}
+
 /* info 0: a step's packet, with S.aux[run & 3] or the hash; else LS_STALL, with neither (one may go before the run's
    step). The helper takes a run's first packet only: later ones carry the pad that one had. */
 LS_FN void ls_send_up(unsigned char info)
@@ -860,7 +878,7 @@ LS_FN void ls_send_up(unsigned char info)
 
     if (S.up_run != S.run) {
         S.up_run = S.run;
-        S.up_pad = S.local;
+        ls_run_pad();
         S.waited = 0;
     }
     if (!info) {
@@ -944,11 +962,9 @@ LS_FN void ls_offer(void)
         unsigned long v;
 
         S.up_run = S.run;
-        S.up_pad = S.local;
+        ls_run_pad();
         S.waited = 0;
         S.lo = LS_NONE;
-        if ((S.local & LS_LEAVE) == LS_LEAVE)
-            S.left = 1;
         ls_local_row();
         v = S.run & 3 ? LS_AUX_OF(S.run) : ls_check();
         ls_send_local(S.run, LS_VALID | (v & 0x3F));
