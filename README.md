@@ -155,7 +155,7 @@ Press A on **Aether Online** at the top of the game list. **Connect** goes onlin
 
 - **Lobby:** rooms on the left, each with its game's cover, and free players on the right. **New room** opens your own room. A on a room offers **Play**, **Watch** or **Cancel**.
 - **Room:** up to 16 people. The game sets how many play; the rest wait their turn or watch. **Room** (Public or Private) and **Delay** (the input delay) are at the top right for everyone to see; the host changes them.
-- **Delay:** a new room starts on **Per player**, built on the edge model designed by eaudunord. Each player gets a delay from their own line, instead of one delay for the whole room. The other choices are Adaptive, Fixed and At breaks, which keep one delay for the room (see the [Glossary](#glossary)). The host changes it with A on **Delay**, or on the phone page. A change starts with the next game, and the room keeps it until the host changes it again.
+- **Delay:** a new room starts on **Per player**, built on the edge model designed by eaudunord. Each player gets a delay from their own line, instead of one delay for the whole room. The other choices are Adaptive, Fixed and At breaks, which keep one delay for the room (see the [Glossary](#glossary)). The host changes it with A on **Delay**, or on the phone page. A change to or from Per player starts with the next game, and the room keeps its Delay until the host changes it again.
   - **To switch a room back to Adaptive:** the host moves up to **Delay** and presses A once, so it reads Adaptive, before starting the game.
   - Per player can't be switched on or off during a game.
   - What to expect from it is under [Known issues](#known-issues).
@@ -570,7 +570,7 @@ In Game Reset can't return from a few games, such as the Grandia translation, an
 - **Per player with three or more players is a known limit.** It has been played on real Saturns with two players only. Every player's helper has to reach every other player's, so one poor line makes everyone wait. If a bigger game stutters, the host can switch the room back to Adaptive for the next game (see [Playing](#playing)).
 - **A Per player game needs every player there from the start, with no empty seat between them.** If not, that game runs on Adaptive and nothing says so.
 - **In a Per player game, a player whose link goes quiet for 3 seconds is out of that game.** Their Saturn goes back to the room, and their character stands idle for the others. If the host's link drops, the game ends for everyone.
-- **If a player's helper is out of date, a Per player game doesn't start.** The room's news line names who has to update. The host can pick another Delay to play anyway.
+- **If a player's helper is out of date, a Per player game doesn't start.** The room's news line and the phone page name who has to update; the box on the Saturn doesn't. The host can pick another Delay to play anyway.
 - **A leave pressed in the first 5 seconds after a game starts does nothing.** Press A+B+C+Start again once the game runs.
 - **Games that share the host's save can take long to start.** Virtua Fighter 2 takes over a minute. If the room asks the host about a player who hasn't loaded, answer **Wait**.
 - **After a dropped call, a guest's game can say it saved and keep nothing.** That lasts until the console is reset or the game is started again; what you earn before then is gone at power-off.
