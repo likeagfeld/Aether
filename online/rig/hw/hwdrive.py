@@ -224,11 +224,16 @@ def check_plan(plan, tables):
         if e["table"] is not None and e["table"] not in tables:
             raise ValueError("plan: game %s: no table %r" % (e["title"], e["table"]))
         out.append(e)
+    by_game = plan.get("tables") or {}      # {match id: table} for the games the OTHER console hosts
+    if not isinstance(by_game, dict) or any(not re.fullmatch(r"[0-9A-Fa-f]{8}", str(k)) or v not in tables
+                                            for k, v in by_game.items()):
+        raise ValueError("plan: tables is {MATCH ID: a table's name}, each a table that is there")
+    by_game = dict((k.lower(), v) for k, v in by_game.items())
     passes = plan.get("passes", 2)
     if passes not in (1, 2):
         raise ValueError("plan: passes is 1 (the first host only) or 2")
     return dict(peer=plan["peer"], first_host=bool(plan.get("first_host")), limits=lim, games=out, passes=passes,
-                stop_file=plan.get("stop_file"), defaults=dflt)
+                stop_file=plan.get("stop_file"), defaults=dflt, by_game=by_game)
 
 
 def where_of(status):
@@ -353,6 +358,7 @@ class Driver:
                 return g
         e = dict(self.plan.get("defaults") or DEFAULTS)     # a game only the other console hosts: this plan's
         e.update(id=(gid or "").lower(), title=(gid or "?").upper())    # defaults, as the two plans share them
+        e["table"] = (self.plan.get("by_game") or {}).get(e["id"], e.get("table"))
         return e
 
     # -- the loop --

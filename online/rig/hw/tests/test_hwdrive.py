@@ -506,6 +506,25 @@ class TableSafety(Loop):
         self.assertNotIn("table_skipped", self.results("ALFA")[0])
 
 
+class GuestOfAnotherList(Loop):
+    def test_a_guest_presses_its_seats_rows_in_a_game_only_the_other_console_hosts(self):
+        a, b = self.pair()
+        self.h = {n: SimHelper(self, n) for n in ("ALFA", "BRAVO")}
+        self.rec = {"ALFA": [], "BRAVO": []}
+        t = hd.Table.from_dict({"play_from": 200, "play_buttons": ["A"], "seats": {"1": [[40, "A", 4]],
+                                                                                 "2": [[60, "B", 4]]}})
+        out = []
+        for n, peer, first, games in (("ALFA", "BRAVO", True, [{"id": "%08X" % BM, "table": "bm"}]),
+                                      ("BRAVO", "ALFA", False, [{"id": "%08X" % GH}])):
+            p = plan(games, peer=peer, first_host=first, passes=1, tables={"%08x" % BM: "bm"})
+            out.append(hd.Driver(self.h[n], p, self.rec[n].append, clock=lambda: self.clock.t,
+                                 wall=lambda: 1.7e9 + self.clock.t, tables={"bm": t}))
+        self.da, self.db = out
+        self.assertTrue(self.go(600, until=lambda: self.da.phase == "done" and self.db.phase == "done"))
+        self.assertEqual([(r["buttons"], r["run"]) for r in self.results("BRAVO", "press")], [("B", 60)])
+        self.assertEqual([(r["buttons"], r["run"]) for r in self.results("ALFA", "press")], [("A", 40)])
+
+
 class SecondConsoleLate(Loop):
     """The first start must not race the second console's boot: its helper's page answers before its Saturn is on the
     line, and a member whose Saturn has not said which discs it has makes the room say "not every console has"."""
