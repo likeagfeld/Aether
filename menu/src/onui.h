@@ -117,5 +117,11 @@ void om_onui_returned(om_onui *u, int back, const char *news);
 void om_onui_news(om_onui *u, const char *news, uint16_t frames);
 /* Change game open with the card's games not read and the card not answering (onnet.c): back on the room, told why */
 #define OM_ONUI_NO_CARD "The SD card isn't answering"
+/* a Per player start the helper refused with its code 29 (E_OLD_HELPER: a member's DreamPi or PC software is too old).
+ * The room's news names the player ("Per player: update NAME's helper"); it is behind this box, so it does not count
+ * down while a box is open (onglue.c) and reads after OK. Title: one line of the box in the title face; line: 200 px */
+#define OM_ONUI_E_OLD_HELPER 29
+#define OM_ONUI_OLD_HELPER   "Per player needs an update"
+#define OM_ONUI_OLD_HELPER_2 "OK shows who. Or pick another DELAY."
 void om_onui_no_card(om_onui *u);
 #endif

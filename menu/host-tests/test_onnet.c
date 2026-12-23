@@ -1374,6 +1374,27 @@ static void left_and_refused(void)
     CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_STR(u.dl_title, "Not everyone here has the game");
     s_refuse = 0;
     om_onui_press(&u, OM_PK_A);
+    /* a Per player start with a member whose DreamPi or PC is too old (the helper's code 29): its own words, and the
+     * room's news, which names the player, is still there to read after a box left open longer than the news' seconds */
+    frames(2);
+    u.sc = OM_SC_ROOM; u.is_host = 1;
+    s_refuse = 29;
+    om_onui_press(&u, OM_PK_ST);
+    frames(2);
+    CHECK_INT(u.dl, OM_DL_CANT_JOIN);
+    CHECK_STR(u.dl_title, OM_ONUI_OLD_HELPER); CHECK_STR(u.dl_line, OM_ONUI_OLD_HELPER_2);
+    s_refuse = 0;
+    s_news = "Per player: update BOT6's helper"; s_news_seq = 77; s_room_gen++;
+    frames(91 + 2 * (int)(g_fps * OM_GLUE_NEWS_S));
+    CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_STR(u.news, "Per player: update BOT6's helper");
+    CHECK(u.news_n + 2u >= g_fps * OM_GLUE_NEWS_S);               /* RED: 0, run out behind the box */
+    om_onui_press(&u, OM_PK_A);                                    /* OK */
+    CHECK_INT(u.dl, OM_DL_NONE);
+    frames(30);
+    CHECK(u.news_n > 0);
+    frames((int)(g_fps * OM_GLUE_NEWS_S));
+    CHECK_INT(u.news_n, 0);                                        /* and gone after its seconds, as any news */
+    s_news = ""; s_news_seq = 1;
     s_in_room = 0; s_room_gen++;
     frames(60);
 }

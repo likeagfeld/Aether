@@ -687,7 +687,7 @@ void om_glue_step(om_glue *g, om_onui *u, uint32_t frame)
 {
     int r;
     if (u->act.kind != OM_LA_NONE) act(g, u, frame);
-    if (u->news_n) u->news_n--;
+    if (u->news_n && !u->dl) u->news_n--;                  /* a box is over the room's news: its seconds start after it */
 #if OM_ON_COUNTDOWN
     if (g->cd_end) {                                       /* the start's seconds, from its end (frames) */
         int32_t left = (int32_t)(g->cd_end - frame);
