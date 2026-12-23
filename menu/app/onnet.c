@@ -604,6 +604,8 @@ static void cache_tick(void)
 {
     if (!s_cok && !idx_hold()) cache_read();
 }
+/* the games were not read and are not being asked for now: Change game has no list to show (om_onui_no_card) */
+static int card_gone(void) { return !s_cok && idx_hold(); }
 static uint16_t lib_cached(uint32_t id)
 {
     uint8_t k;
@@ -636,6 +638,12 @@ static void room_list(void)
     s_ggen = s_g.games_gen;
     s_checking = s_u.room.n > 1 || !(sbc_helper_caps & SB_CAP_MENU);
     s_room_ok = 1;
+}
+static void change_list(void)
+{   /* Change game's list: the card's games, once read; a card that is not answering: said, and back on the room */
+    if (s_u.sc != OM_SC_CHANGE_GAME || s_room_ok) return;
+    if (s_cok) room_list();
+    else if (card_gone()) om_onui_no_card(&s_u);
 }
 static void missing(uint16_t at)
 {   /* A on a game not everyone has: who, as far as the helper's flags tell (onglue.c om_glue_missing) */
@@ -784,7 +792,7 @@ static void link_tick(void)
         } else
             om_onart_step(&s_oa, lib_of, 0);
     }
-    if (s_u.sc == OM_SC_CHANGE_GAME && !s_room_ok && s_cok) room_list();
+    change_list();
     lobby_of();
     s_l.room_ok = s_room_ok;
     s_l.checking = s_checking;
@@ -802,7 +810,7 @@ static void game_list(void)
     if (s_u.act.kind == OM_LA_GAMES) { s_u.act.kind = OM_LA_NONE; s_gq = 8; }
     else if (s_u.sc == OM_SC_CHANGE_GAME && !s_room_ok && !s_gq && !(sbc_helper_caps & SB_CAP_MENU))
         s_gq = 8;                                          /* no MY_GAMES: its list is its own folder, not the card's */
-    if (s_u.sc == OM_SC_CHANGE_GAME && !s_room_ok && s_cok) room_list();
+    change_list();
 }
 /* before LAUNCHER.BIN's body is read: LOADING to the helper, then the UART quiet with the call left up (the game's own
  * code redials the helper) */

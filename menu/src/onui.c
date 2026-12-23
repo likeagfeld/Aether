@@ -727,6 +727,13 @@ void om_onui_event(om_onui *u, const om_lev *e)
     }
 }
 
+void om_onui_no_card(om_onui *u)
+{
+    if (u->sc != OM_SC_CHANGE_GAME) return;
+    to(u, OM_SC_ROOM, u->act_seat);
+    dialog(u, OM_DL_CANT_JOIN, OM_ONUI_NO_CARD, "");
+}
+
 void om_onui_news(om_onui *u, const char *news, uint16_t frames)
 {
     u->news = news;

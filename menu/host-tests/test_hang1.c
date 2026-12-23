@@ -243,7 +243,9 @@ int main(void)
     /* (a) Online's one read of the card's games (cache_read). The card answers: read, the games on the card kept */
     model_reset();
     s_cok = 0; s_iwait = 0; s_itries = 0; g_frames = 0;
+    CHECK_INT(card_gone(), 0);                                 /* not read yet, about to be: Change game waits */
     cache_read();
+    CHECK_INT(card_gone(), 0);
     CHECK_INT(s_cok, 1); CHECK_INT(s_cn, 3); CHECK_INT(s_cid[0], 0xA0070001u); CHECK_INT(s_cid[2], 0xA0070004u);
     CHECK_INT(s_clib[1], 1); CHECK_INT(s_diag.tmo, 0); CHECK_INT(s_cmdlog.open, 0);
     k = (int)g_ncmd;
@@ -253,6 +255,7 @@ int main(void)
     cache_read();
     CHECK_INT(s_cok, 0);                                       /* RED: 1 */
     CHECK_INT(s_cn, 0); CHECK_INT(s_diag.tmo, 1);
+    CHECK_INT(card_gone(), 1);                                 /* silent: Change game says so */
     /* ... and when it answers again in the same session, the next read has them (onnet.c link_tick asks while
      * !s_cok), at the cost of the first read's commands and no more */
     g_dead_at = 0xFFFFFFFFu;
@@ -351,6 +354,7 @@ int main(void)
         ticks(100, 1);
     }
     CHECK_INT(s_cok, 0); CHECK_INT(s_diag.tmo, OM_IDX_TRIES);
+    CHECK_INT(card_gone(), 1);                                 /* given up on: Change game says so (onui) */
     g_no_drdy = 0;                                             /* (and then it works again: given up for this session) */
     CHECK_INT(s_read(fd, buf, 16), 16);
     r = (int)g_ncmd;
