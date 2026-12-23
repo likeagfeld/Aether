@@ -2739,7 +2739,7 @@ a command in progress in every run. Beetle does not show what a real SMPC does w
 Not covered: a hang with interrupts masked or in the BIOS's exception loop (no vblank runs), and one inside a movie
 (MOV.BIN has its own vblank handlers, 0x060785AC / 0x06078660).
 
-Room: G's camera images are their own array in the home's bss, the rest of G and three small functions (.hcode, copied
+Room: G's camera images are their own array in the home's bss, the rest of G and two small functions (.hcode, copied
 at boot) sit above the pool cap, in what .hbss leaves. The cap is unchanged. Release home 624 -> 544 B free.
 
 ### A modem that reads 0xFF (LS_LSR_GONE)

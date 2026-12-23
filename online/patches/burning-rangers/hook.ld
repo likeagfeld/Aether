@@ -33,7 +33,7 @@ SECTIONS
     .hbss _hbss_at (NOLOAD) : { _hbss_start = .; *(.hbss) *(.hbss2) . = ALIGN(4); _hbss_end = .; }   /* above the pool's cap
                                                   (hook.c POOL_CAP, HBSS_AT): Aether's stub part, lsnet's S */
     .hcode _hbss_end : AT(LOADADDR(.cold) + SIZEOF(.cold)) {      /* small functions in what .hbss leaves */
-        _hcode = .; *(.hcode) *(.text.leave_watch) *(.text.ls_drain) *(.text.ls_rd) . = ALIGN(4); _hcode_end = .; }
+        _hcode = .; *(.hcode) *(.text.leave_watch) *(.text.ls_drain) . = ALIGN(4); _hcode_end = .; }
     .text2 0x060D0800 : AT(LOADADDR(.hcode) + SIZEOF(.hcode)) {
         _text2 = .; _body_start = .; *(.text*) *(.rodata*) *(.data*) . = ALIGN(4); _body_end = .; _text2_end = .; }
     _body_lma_end = LOADADDR(.text2) + SIZEOF(.text2); _hcode_lma = LOADADDR(.hcode);
