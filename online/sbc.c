@@ -16,6 +16,7 @@ uint8_t  sbc_rooms_gen, sbc_room_gen, sbc_room_secs = 0xFF;
 static uint8_t      s_seq, s_type;
 static uint8_t      s_hellos;       /* HELLOs answered: a gen held from an earlier call is not offered */
 static bool         s_roster;       /* SB_CAP_ROSTER in our HELLO and its WELCOME */
+static bool         s_room_status;  /* SB_CAP_ROOM_STATUS in its WELCOME */
 static int          s_pad_seq = -1;
 static uint16_t     s_pad;
 static uint32_t     s_pad_until;
@@ -145,6 +146,7 @@ bool hello(uint32_t caps, int tries, uint32_t game, const char* title, char name
     }
     sbc_helper_caps = (uint32_t)r[1] << 24 | (uint32_t)r[2] << 16 | (uint32_t)r[3] << 8 | r[4];
     s_roster = (caps & sbc_helper_caps & SB_CAP_ROSTER) != 0;
+    s_room_status = (sbc_helper_caps & SB_CAP_ROOM_STATUS) != 0;
     if (!++s_hellos) s_hellos = 1;
     s_pad_seq = -1;
     return true;
@@ -534,18 +536,20 @@ bool sbc_room(sb_room_t* out)
             out->has_start_ms = 0;
             out->start_ms = 0;
         }
-        int off = 14;
+        int off = 14, st = s_room_status ? 1 : 0;      /* a helper without it: no status byte */
         for (int i = 0; i < r[13]; i++) {
-            if (off + 5 > got || r[off + 4] > 12 || off + 5 + r[off + 4] > got) return false;
+            int nm = off + 4 + st;
+            if (nm + 1 > got || r[nm] > 12 || nm + 1 + r[nm] > got) return false;
             if (out->n < SB_ROOM_ROWS) {
                 sb_member_t* m = &out->row[out->n++];
                 m->idx = r[off];
                 m->seat = r[off + 1];
                 m->flags = r[off + 2];
                 m->req = r[off + 3];
-                get_str(m->name, 12, r + off + 4, got - off - 4);
+                m->where = st ? r[off + 4] : SB_W_IN_ROOM;
+                get_str(m->name, 12, r + nm, got - nm);
             }
-            off += 5 + r[off + 4];
+            off = nm + 1 + r[nm];
         }
         if (off + 2 <= got) { out->phase = r[off]; out->used = r[off + 1] ? r[off + 1] : out->seats; }
         if (off + 4 <= got) { out->news_seq = r[off + 2]; get_str(out->news, SB_NEWS_MAX, r + off + 3, got - off - 3); }

@@ -24,7 +24,8 @@ enum { OM_KEY_LT = 37, OM_KEY_GT, OM_KEY_DEL, OM_KEY_DONE, OM_KEY_N };
 enum { OM_HL_NONE, OM_HL_CREATE, OM_HL_ROOM, OM_HL_PEER, OM_HL_CLASSIC };
 typedef struct { uint8_t kind, id, flags; char name[OM_NAME_MAX + 1]; } om_onhl;
 enum { OM_HLF_PLAYING = 1, OM_HLF_PRIVATE = 2 };   /* a room's flags (ondraw.h OM_ODR_* agree) */
-enum { OM_HLP_LOBBY, OM_HLP_ROOM, OM_HLP_PLAYING };  /* a player's place (ondraw.h OM_ODP_* agree) */
+enum { OM_HLP_LOBBY, OM_HLP_ROOM, OM_HLP_PLAYING, OM_HLP_LOADING, OM_HLP_RETURNING, OM_HLP_RECONNECTING,
+       OM_HLP_OFFLINE };                            /* a player's place (ondraw.h OM_ODP_* agree) */
 /* a player's card (F2.3, F2.b1, F2.b2): its rows */
 enum { OM_PR_ASK, OM_PR_NEW, OM_PR_MINE };
 

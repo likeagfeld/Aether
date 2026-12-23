@@ -9,9 +9,10 @@
 enum { OM_ODR_PLAYING = 1, OM_ODR_PRIVATE = 2 };
 typedef struct { const char *host, *game; uint8_t n, flags, handle; uint16_t ping, lib; uint8_t seats, taken; } om_odroom;
 /* host: the link's; seats, taken: its game's seats and those in use (A on it: what Play does) */
-enum { OM_ODP_LOBBY, OM_ODP_ROOM, OM_ODP_PLAYING };
-/* where: in the lobby, in a room ("In <what>", e.g. "RUDGER's room . Bomberman"), playing ("Playing <what>") */
-typedef struct { const char *name; uint8_t where, idx; const char *what; uint16_t ping; } om_odpeer;   /* idx: sbc's; name: the link's */
+enum { OM_ODP_LOBBY, OM_ODP_ROOM, OM_ODP_PLAYING, OM_ODP_LOADING, OM_ODP_RETURNING, OM_ODP_RECONNECTING, OM_ODP_OFFLINE };
+/* where: in the lobby, in a room ("In <host>'s room", else "In <what>"), loading or playing <what>, returning,
+ * reconnecting, offline */
+typedef struct { const char *name; uint8_t where, idx; const char *what; uint16_t ping; const char *host; } om_odpeer;   /* idx: sbc's; name: the link's */
 #define OM_OD_ROOMS 8
 #define OM_OD_PEERS 12                      /* the helper may know more: the first 12 */
 typedef struct {
