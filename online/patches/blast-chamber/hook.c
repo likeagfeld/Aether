@@ -44,6 +44,7 @@
 #define LS_MB     0x26001400        /* rig/lsharness.py's mailbox: the BIOS work's unused 0x06001000-0x06001BFF */
 #define LS_PADLOG
 #endif
+#define LS_NO_STUCK                 /* the freeze report: no vblank call yet (common/lsnet.h) */
 #include "lsnet.h"
 #include "bc_logic.h"
 

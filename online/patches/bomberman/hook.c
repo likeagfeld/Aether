@@ -74,6 +74,7 @@ volatile unsigned char mb[0xD0] __attribute__((aligned(4)));    /* harness.py's 
 #define LS_MB    ((unsigned long)mb | 0x20000000)
 #define LS_QN    8                  /* harness.py's feed holds 8 too */
 #endif
+#define LS_NO_STUCK                 /* the freeze report: no vblank call yet (common/lsnet.h) */
 #include "lsnet.h"
 
 /* .text2 is written by mkbomb.py into 0KRNL.BIN's network-mode code (0x060295F4), dead in a local game. */

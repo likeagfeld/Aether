@@ -37,12 +37,14 @@ typedef int (*load_fn)(const char *name, void *addr);
 #define LS_PADW  2
 #define LS_TX_MASKED
 #define LS_IO_INLINE
+#define LS_WAIT_LEAVE __attribute__((section(".text2")))     /* ls_wait masks the pad read out: it watches itself */
 #define LS_SENDS_SYNC               /* at a movie's end every console waits with LS_PAD_SYNC */
 #ifdef HARNESS
 #define LS_NO_GUARD                 /* no room beside the mailbox code; the rig has no Aether */
 #define LS_MB     0x26002800        /* rig/lsharness.py's mailbox, in IP code nothing runs after boot */
 #define LS_PADLOG
 #endif
+#define LS_NO_STUCK                 /* the freeze report: no vblank call yet (common/lsnet.h) */
 #include "lsnet.h"
 
 /* .text2 runs from the AIP's dead code 0x06002E00, copied from BUP_CHK.BIN's tail before the overlay first runs. */

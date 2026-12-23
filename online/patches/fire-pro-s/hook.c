@@ -37,6 +37,7 @@ volatile unsigned char mb[0x160] __attribute__((aligned(4)));   /* rig/lsharness
 #define LS_MB    ((unsigned long)mb | 0x20000000)
 #define LS_PADLOG
 #endif
+#define LS_NO_STUCK                 /* the freeze report: no vblank call yet (common/lsnet.h) */
 #include "lsnet.h"
 #include "ls_vbl.h"
 

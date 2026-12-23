@@ -15,6 +15,7 @@
 #define LS_SEATS 4
 #define LS_PADW 2
 #define LS_ACTIVE
+#define LS_NO_STUCK
 static unsigned char fifo[8192], tx[4096];
 static int fifo_head, fifo_tail, ntx, dcd = 1;
 static unsigned long turn_val, rows_hash = 1;

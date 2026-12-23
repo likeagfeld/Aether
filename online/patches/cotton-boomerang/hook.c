@@ -34,6 +34,7 @@
 #define LS_MB     0x26002800        /* rig/lsharness.py's mailbox, in Aether's stub home (no Aether in the rig) */
 #define LS_PADLOG
 #endif
+#define LS_NO_STUCK                 /* the freeze report: no vblank call yet (common/lsnet.h) */
 #include "lsnet.h"
 
 /* SGL PerDigital as the game reads it: id +0, data +2 (active low), 24 bytes; it scans 30. */

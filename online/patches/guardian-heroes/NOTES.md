@@ -48,7 +48,10 @@ lockstep START launches GHIP.BIN, FLD_KNL.BIN loads GH/0KRNL.BIN and GHIP.BIN's 
   Start skips it on every console. When the next overlay loads, every console steps on with LS_PAD_SYNC (masked)
   until a bundle where every seat is SYNC, so all leave the movie at one run.
 - A+B+C+Start held two fields (port 1's first record, read in every vblank-out pad read, from hook_boot on) leaves at
-  once through lsnet's ls_sysres (Aether's guard; none: the console stops on orange). Loads read no pad.
+  once through lsnet's ls_sysres (Aether's guard; none: the console stops on orange). Loads read no pad. A wait for a
+  partner who has gone masks that read, so ls_wait asks the SMPC itself from its 60th vblank on (LS_WAIT_LEAVE).
+  Beetle, HARNESS, bundles stopped at run 2000, the combo 120 fields later: not left after 600 fields before it, 5 with
+  it. With the display off (TVSTAT) the wait cannot leave. Not run on a Saturn.
 - .text2 (the movie code, the save's BUP_Init and the background read's wait) runs from the AIP's dead code at
   0x06002E00: mkgh.py appends it to BUP_CHK.BIN (0x1508 bytes, in its last sector) and hook_ovl copies it when that
   file loads, before it runs.
