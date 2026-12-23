@@ -17,6 +17,7 @@
 #include "idle.h"
 #include "saverview.h"
 #include "info.h"
+#include "drive.h"
 #include "launch.h"
 #include "layout.h"
 #include "logo.h"
@@ -1853,7 +1854,7 @@ static OM_COLD void load_run(om_card *c, const om_tree *t, const om_card_bufs *b
     if (out.result == OM_LOAD_HANDOFF) om_audio_handoff();    /* every slot off, common word restored */
 #ifndef OMSAT_FAKECARD
     if (out.result == OM_LOAD_HANDOFF)
-        om_launch_jump();                                  /* does not return; the screen is black (faded) */
+        om_drive_now->start();                             /* does not return; the screen is black (faded) */
 #else
 #endif
     /* back to the menu, still black: its LWRAM data, theme and colors, then it fades up */

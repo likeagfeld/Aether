@@ -12,6 +12,7 @@
 #include "handoff.h"
 #include "card.h"
 #include "discset.h"
+#include "drive.h"
 #include "fatal.h"
 #include "frcgap.h"
 #include "folders.h"
@@ -260,16 +261,10 @@ void ss_main(void)
     g_area_code = Smpc_Status->area;
     logline("Switching Satiator to API mode...");
     om_boot_step_begin(OM_BT_SMODE);
-    rc = s_mode(s_api);                                  /* HWF-22 */
+    rc = om_drive_find();                                /* HWF-22 */
     om_boot_step_end(OM_BT_SMODE);
-    if (rc != 0) {
-        /* fail() never returns (om_fatal: an infinite slSynch loop); the
-         * `else` makes it explicit that exactly one of these two messages is ever shown. */
-        if (rc == SAT_ETIMEDOUT)                          /* bounded exec_cmd wait, satiator.c */
-            fail(sat_timeout_msg("s_mode"), rc);
-        else
-            fail("Satiator API mode failed (s_mode)", rc);
-    }
+    if (rc != 0)
+        fail(om_drive_error(rc), rc);                    /* never returns */
     g_om_trip = (uint8_t)om_sd_trip_probe();             /* 0.2: a cheat trip's working folder, then "/" (sd.h) */
     om_fw_capture();                                     /* judged once SETTINGS.INI is known (folders.c) */
     om_sd_gap = sd_gap;                                  /* before any SD write (sd.h) */
@@ -278,7 +273,7 @@ void ss_main(void)
     if (om_card_return) om_istl_quick();
     om_boot_step_begin(OM_BT_LIBRARY);
     om_satfs_set_progress(scan_progress);
-    rc = om_card_load(&g_card, &g_bufs, status, NULL);   /* paced by the loading screen (yield.h, interstitial.c) */
+    rc = om_drive_now->games(&g_card, &g_bufs, status, NULL);   /* paced by the loading screen (yield.h, interstitial.c) */
 #ifdef OMSAT_FAKECARD
     om_istl_gt_phase(0x30);                              /* the boot-gap trace: the summary and the folder tree */
 #endif
