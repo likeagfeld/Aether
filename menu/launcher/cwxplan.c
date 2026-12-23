@@ -109,13 +109,28 @@ int om_cwx_bios_known(const uint8_t *rom)
         && home >= 0x06000C00u && home < 0x06001000u && !(home & 3u);
 }
 
+void om_cwx_hook_clean(uint8_t *hw, const uint8_t *rom)
+{
+    memcpy(hw + OM_BIOS_NMIHOOK, rom + ROM_HOOK, 4);
+}
+
 void om_cwx_warm_clean(uint8_t *hw, const uint8_t *rom, const uint8_t *ip)
 {
     memcpy(hw + OM_BIOS_PATCHHOME, rom + ROM_WORK + OM_BIOS_PATCHHOME, 4);
     memcpy(hw + OM_BIOS_IPPAR, ip + 0xE0, OM_BIOS_IPPAR_N);
-    memcpy(hw + OM_BIOS_NMIHOOK, rom + ROM_HOOK, 4);
+    om_cwx_hook_clean(hw, rom);
     memcpy(hw + OM_BIOS_UIPR, rom + ROM_WORK + OM_BIOS_UIPR, OM_BIOS_UIPR_N);
     memset(hw + OM_BIOS_SEM, 0, OM_BIOS_SEM_N);
+}
+
+void om_cwx_cells(uint8_t *hw, const uint8_t *rom, const uint8_t *warm_ip)
+{
+    if (!om_cwx_bios_known(rom))
+        return;
+    if (warm_ip)
+        om_cwx_warm_clean(hw, rom, warm_ip);
+    else
+        om_cwx_hook_clean(hw, rom);
 }
 
 const char *om_cwx_strerror(int rc)

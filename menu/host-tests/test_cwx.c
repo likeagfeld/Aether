@@ -30,20 +30,21 @@ static void mk_ip(const char *hdr, uint32_t ip_size, uint32_t first)
     be32(ip + 0xF0, first);
 }
 
-/* --- the return's warm entry against a model of the BIOS start and of SYS_INIT (the review of 2026-12-22): SYS_INIT
- * copies 22 longs to *0x260, keeps the old *0x2DC in the copy's last long and points *0x2DC at the copy; the Reset
- * button's NMI calls *0x2DC, and the copy calls the long it kept. */
+/* --- the direct boot's hand-off against a model of the BIOS start and of SYS_INIT: SYS_INIT copies its patch to *0x260,
+ * keeps the old *0x2DC in the copy's last long and points *0x2DC at the copy; the Reset button's NMI calls *0x2DC, and the
+ * copy calls the long it kept. Discs carry two forms: 22 longs (Aether's too), and 21. */
+#define HOME 0x06000D00u
+#define HOOK 0x00002650u
 static uint8_t rom[OM_BIOS_ROM_N], hw[0x1000], aeip[0x1000];
-static void put32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)(v >> 24); p[1] = (uint8_t)(v >> 16); p[2] = (uint8_t)(v >> 8); p[3] = (uint8_t)v; }
 static uint32_t get32(const uint8_t *p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
 static void mk_rom(void)
 {
     uint32_t i;
     for (i = 0; i < sizeof rom; i++) rom[i] = (uint8_t)(i * 7u + 3u);
-    put32(rom + 0x344, 0x238); put32(rom + 0x348, 0x06000220); put32(rom + 0x34C, 0x20000820);
-    put32(rom + 0x35C, 8); put32(rom + 0x360, 0x060002C0); put32(rom + 0x364, 0x20001100);
-    put32(rom + 0x860, 0x06000D00);                           /* 0x06000260 */
-    put32(rom + 0x111C, 0x00002650);                          /* 0x060002DC */
+    be32(rom + 0x344, 0x238); be32(rom + 0x348, 0x06000220); be32(rom + 0x34C, 0x20000820);
+    be32(rom + 0x35C, 8); be32(rom + 0x360, 0x060002C0); be32(rom + 0x364, 0x20001100);
+    be32(rom + 0x860, HOME);                                 /* 0x06000260 */
+    be32(rom + 0x111C, HOOK);                                /* 0x060002DC */
 }
 static void bios_start(void)
 {
@@ -51,75 +52,120 @@ static void bios_start(void)
     memcpy(hw + 0x220, rom + 0x820, 0x8E0);
     memcpy(hw + 0x2C0, rom + 0x1100, 0x20);
 }
-static void sys_init(void)
+static void sys_init(uint32_t longs)
 {
-    uint32_t home = get32(hw + 0x260) - 0x06000000u;
-    put32(hw + home + 0x54, get32(hw + 0x2DC));
-    put32(hw + 0x2DC, 0x06000000u + home);
+    uint32_t home = get32(hw + 0x260) - 0x06000000u, old = get32(hw + 0x2DC), kept = 4u * (longs - 1u);
+    memset(hw + home, 0xEE, 4u * longs);
+    be32(hw + home, kept);                                   /* the model's own: where this copy looks for its long */
+    be32(hw + home + kept, old);
+    be32(hw + 0x2DC, 0x06000000u + home);
 }
 static int reset_calls(void)
 {   /* the calls from *0x2DC until the ROM's own; -1: never */
-    uint32_t at = get32(hw + 0x2DC);
+    uint32_t at = get32(hw + 0x2DC), kept;
     int n;
     for (n = 0; n < 8; n++) {
-        if (at == 0x2650) return n;
+        if (at == HOOK) return n;
         if (at < 0x06000000u || at >= 0x06000FA0u) return -2;
-        at = get32(hw + (at - 0x06000000u) + 0x54);
+        at -= 0x06000000u;
+        kept = get32(hw + at);
+        if (kept != 0x54 && kept != 0x50) return -2;
+        at = get32(hw + at + kept);
     }
     return -1;
 }
-
-static void warm_clean(void)
+#define AETHER 22u
+static void game_boot(void) { om_cwx_cells(hw, rom, NULL); }     /* cwxboot.c's hand-off to a game */
+static void warm_boot(void) { om_cwx_cells(hw, rom, aeip); sys_init(AETHER); }   /* ... and the return's */
+static void only_these_cells(int warm)
 {
     static uint8_t was[0x1000];
     uint32_t i, bad = 0;
-    int k;
-    mk_rom();
-    for (i = 0; i < sizeof aeip; i++) aeip[i] = (uint8_t)(i ^ 0x5A);
-    CHECK_INT(om_cwx_bios_known(rom), 1);
-
-    /* a game the BIOS booted, then returns: each time the ROM's hook is one call behind the patch */
-    bios_start(); sys_init();
-    CHECK_INT(reset_calls(), 1);
-    sys_init();
-    CHECK_INT(reset_calls(), -1);                             /* the fault: run twice, the patch calls itself */
-    for (k = 0; k < 3; k++) {
-        om_cwx_warm_clean(hw, rom, aeip); sys_init();         /* the return */
-        CHECK_INT(reset_calls(), 1);
-        sys_init();                                           /* a game booted directly from that menu */
-    }
-    /* a game that moved the patch's home, or whose memory is gone from under it */
-    bios_start(); sys_init();
-    put32(hw + 0x260, 0x06000E00); sys_init(); memset(hw + 0xD00, 0xEE, 0x200);
-    om_cwx_warm_clean(hw, rom, aeip); sys_init();
-    CHECK_INT(reset_calls(), 1);
-    CHECK_INT(get32(hw + 0x2DC), 0x06000D00);
-
-    /* exactly these cells, each as the BIOS start leaves it */
     memset(hw, 0x80, sizeof hw);
     memcpy(was, hw, sizeof hw);
-    om_cwx_warm_clean(hw, rom, aeip);
+    om_cwx_cells(hw, rom, warm ? aeip : NULL);
     for (i = 0; i < sizeof hw; i++) {
         uint8_t w = was[i];
-        if (i >= 0x260 && i < 0x264) w = rom[0x600 + i];
-        if (i >= 0x2A0 && i < 0x2C0) w = aeip[0xE0 + i - 0x2A0];
         if (i >= 0x2DC && i < 0x2E0) w = rom[0x1100 + i - 0x2C0];
-        if (i >= 0xA80 && i < 0xB00) w = rom[0x600 + i];
-        if (i >= 0xB00 && i < 0xC00) w = 0;
+        if (warm) {
+            if (i >= 0x260 && i < 0x264) w = rom[0x600 + i];
+            if (i >= 0x2A0 && i < 0x2C0) w = aeip[0xE0 + i - 0x2A0];
+            if (i >= 0xA80 && i < 0xB00) w = rom[0x600 + i];
+            if (i >= 0xB00 && i < 0xC00) w = 0;
+        }
         bad += hw[i] != w;
     }
     CHECK_INT(bad, 0);
+}
+static void unknown_bios(void)
+{   /* the warm entry is refused before the hand-off (cwxboot.c); a game boots, and either way nothing is written */
+    static uint8_t was[0x1000];
+    CHECK_INT(om_cwx_bios_known(rom), 0);
+    memcpy(was, hw, sizeof hw);
+    om_cwx_cells(hw, rom, NULL);
+    CHECK_INT(memcmp(was, hw, sizeof hw), 0);
+    om_cwx_cells(hw, rom, aeip);
+    CHECK_INT(memcmp(was, hw, sizeof hw), 0);
+}
 
-    /* another start-up table, or words that cannot be the hook or the home: no warm entry (the BIOS boot instead) */
+static void handoff_cells(void)
+{
+    static const uint32_t form[2] = { 22, 21 };
+    uint32_t i;
+    int k, f;
+    mk_rom();
+    for (i = 0; i < sizeof aeip; i++) aeip[i] = (uint8_t)(i ^ 0x5A);
+    CHECK_INT(om_cwx_bios_known(rom), 1);
+    for (f = 0; f < 2; f++) {
+        bios_start(); sys_init(AETHER);
+        CHECK_INT(reset_calls(), 1);                          /* the menu, started by the BIOS */
+        sys_init(form[f]);
+        CHECK_INT(reset_calls(), -1);                         /* the fault: the game's on top, the patch calls itself */
+        bios_start(); sys_init(AETHER);
+        game_boot(); sys_init(form[f]);
+        CHECK_INT(reset_calls(), 1);                          /* menu, then a game booted directly */
+        for (k = 0; k < 3; k++) {
+            warm_boot();
+            CHECK_INT(reset_calls(), 1);                      /* the return after it */
+            game_boot(); sys_init(form[f]);
+            CHECK_INT(reset_calls(), 1);                      /* and the next game */
+        }
+        bios_start(); sys_init(form[f]);                      /* a game the BIOS booted, then the return */
+        warm_boot();
+        CHECK_INT(reset_calls(), 1);
+    }
+    /* a game without SYS_INIT: the BIOS's own routine, then the return */
+    bios_start(); sys_init(AETHER);
+    game_boot();
+    CHECK_INT(reset_calls(), 0);
+    warm_boot();
+    CHECK_INT(reset_calls(), 1);
+    /* a game that moved the patch's home, or whose memory is gone from under it */
+    bios_start(); sys_init(22);
+    be32(hw + 0x260, 0x06000E00); sys_init(22); memset(hw + 0xD00, 0xEE, 0x200);
+    warm_boot();
+    CHECK_INT(reset_calls(), 1);
+    CHECK_INT(get32(hw + 0x2DC), HOME);
+
+    only_these_cells(0);
+    only_these_cells(1);
+
+    /* another start-up table, or words that cannot be the hook or the home */
     {
         static const struct { uint16_t at; uint32_t v; } t[] = {
             { 0x344, 0x237 }, { 0x348, 0x06000200 }, { 0x34C, 0x20000840 }, { 0x35C, 7 }, { 0x360, 0x060002E0 },
-            { 0x364, 0x20001200 }, { 0x111C, 0 }, { 0x111C, 0x2651 }, { 0x111C, 0x00080000 }, { 0x111C, 0x06000D00 },
-            { 0x860, 0 }, { 0x860, 0x06000D02 }, { 0x860, 0x06001000 }, { 0x860, 0x06000B00 } };
+            { 0x364, 0x20001200 }, { 0x111C, 0 }, { 0x111C, 0x2651 }, { 0x111C, 0x00080000 }, { 0x111C, HOME },
+            { 0x860, 0 }, { 0x860, 0x06000D02 }, { 0x860, 0x06001000 }, { 0x860, 0x06000B00 }, { 0x860, 0x06002000 } };
+        static const uint16_t row[] = { 0x344, 0x348, 0x34C, 0x35C, 0x360, 0x364 };
         for (i = 0; i < sizeof t / sizeof t[0]; i++) {
             mk_rom();
-            put32(rom + t[i].at, t[i].v);
-            CHECK_INT(om_cwx_bios_known(rom), 0);
+            be32(rom + t[i].at, t[i].v);
+            unknown_bios();
+        }
+        for (i = 0; i < sizeof row / sizeof row[0]; i++) {
+            mk_rom();
+            rom[row[i] + 3] ^= 4;
+            unknown_bios();
         }
     }
 }
@@ -269,6 +315,6 @@ int main(void)
         }
         CHECK_INT(om_cwx_warm_entry(w, sizeof w), 0x06002E80);
     }
-    warm_clean();
+    handoff_cells();
     return th_done("test_cwx");
 }

@@ -135,9 +135,9 @@ static void __attribute__((noreturn)) handoff(const om_cwx_plan *p, int arm, con
     V1(0x0C) = 0;                                               /* ENDR: end any drawing */
     zero16(0x25C80000u, 0x40000u);                              /* VDP1 frame buffer */
     memcpy(__cwx_tail_start, __cwx_tail_lma, (size_t)(__cwx_tail_end - __cwx_tail_start));
+    om_cwx_cells((uint8_t *)0x06000000u, BIOS_ROM, s_entry ? (const uint8_t *)OM_CWX_IP : NULL);   /* before SYS_INIT */
     if (s_entry) {                                              /* the warm return: the entry, and the menu's mark */
         __cwx_ip[0] = s_entry;
-        om_cwx_warm_clean((uint8_t *)0x06000000u, BIOS_ROM, (const uint8_t *)OM_CWX_IP);
         *(volatile uint32_t *)OM_WARM_MARK = OM_WARM_MAGIC;
         *(volatile uint32_t *)(OM_WARM_MARK + 4u) = ~OM_WARM_MAGIC;
     }
