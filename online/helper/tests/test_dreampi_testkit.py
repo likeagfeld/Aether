@@ -212,6 +212,11 @@ class Gate(Base):
         import json
         with open(self.ctl, "w") as f:
             json.dump(dict(setup="t", answer_at=["AT\\N0"], stats_at=[], deadline=4e9), f)
+        os.chmod(self.ctl, 0o600)
+        if hasattr(os, "getuid"):               # the file is this test's own: say so, as dreampi_lab.sh's SB_LAB_UID
+            uid = dreampi_lab.CTL_UID           # does on a DreamPi (without it only root's file is trusted)
+            dreampi_lab.CTL_UID = str(os.getuid())
+            self.addCleanup(setattr, dreampi_lab, "CTL_UID", uid)
         r = call(self.patched(), "7926")
         self.assertEqual(r["tx"], [b"AT\\N0\r\n", b"ATA\r\n"])
 
