@@ -77,4 +77,118 @@ public class UpdateCheckTests
         Assert.Contains("The update was not installed", offer);
         Assert.False(again);
     }
+
+    /// <summary>A packaged Card Manager's folder, as far as InstallUpdate looks.</summary>
+    static string PackagedApp(string root)
+    {
+        string app = Path.Combine(root, "app");
+        Directory.CreateDirectory(Path.Combine(app, "release"));
+        File.WriteAllText(Path.Combine(app, "NOTICE.txt"), "notice");
+        File.WriteAllText(Path.Combine(app, "aether-files.txt"), "NOTICE.txt\naether-files.txt\n");
+        return app;
+    }
+
+    // 0.2: a download that ran into the client's time limit ended in a TaskCanceledException nothing caught, raised
+    // from the button's handler: no message, and an unhandled exception on the window's thread ends the app.
+    [SkippableFact]
+    public async Task A_download_that_times_out_is_said_in_the_window_and_the_app_stays_open()
+    {
+        Skip.If(OperatingSystem.IsMacOS(), "macOS opens the release page");
+        using var t = new TempCard();
+        string app = PackagedApp(t.Dir), rid = System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier;
+        string name = UpdateAssetName("9.9", rid);
+        string json = $$"""{"tag_name":"v9.9","body":"","html_url":"https://github.com/likeagfeld/Aether/releases/tag/v9.9","assets":[{"name":"{{name}}","browser_download_url":"https://dl.example/{{name}}","size":1000}]}""";
+        var (status, closed) = await HeadlessApp.Run(async () =>
+        {
+            var http = new FakeHttp(q => q.RequestUri!.Host == "dl.example" ? throw new TaskCanceledException("the time limit") : new(HttpStatusCode.OK) { Content = new StringContent(json) });
+            var w = new MainWindow(removableDriveListForTests: () => [])
+            {
+                UpdateHttpForTests = http, AppDirForTests = app, UpdateDownloadForTests = new(TimeSpan.FromSeconds(30), 2, TimeSpan.FromMilliseconds(10)),
+            };
+            bool closed = false;
+            w.Closed += (_, _) => closed = true;
+            await w.CheckForUpdates(manual: true);
+            await w.InstallUpdate(w.AvailableUpdate!);
+            var r = (w.Status.Text ?? "", closed);
+            w.Close();
+            return r;
+        });
+        Assert.Contains("The update was not installed", status);
+        Assert.Contains("update.log", status);
+        Assert.False(closed, "the window closed");
+        Assert.Contains("not installed", File.ReadAllText(MainWindow.UpdateLogPath()));
+    }
+
+    // The whole of Download & install up to the updater's start: the package from a (fake) release, checked, unpacked
+    // inside the app's folder, the plan written, the script started, the window closed. And a folder without the Card
+    // Manager's list of its own files: refused before anything is downloaded. And an error of a kind nobody thought of
+    // (the updater cannot be started): said in the window like any other, the staged version taken away again.
+    [SkippableTheory]
+    [InlineData("listed")]
+    [InlineData("no list")]
+    [InlineData("no start")]
+    public async Task Download_and_install_stages_the_new_version_and_starts_the_updater(string what)
+    {
+        bool listed = what != "no list";
+        Skip.If(OperatingSystem.IsMacOS(), "macOS opens the release page");
+        using var t = new TempCard();
+        string app = PackagedApp(t.Dir), rid = System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier;
+        if (!listed) File.Delete(Path.Combine(app, "aether-files.txt"));
+        File.WriteAllText(Path.Combine(app, "my disc.cue"), "mine");
+        string name = UpdateAssetName("9.9", rid), src = Path.Combine(t.Dir, "src", "AetherCardManager"), pkg = Path.Combine(t.Dir, name);
+        Directory.CreateDirectory(src);
+        File.WriteAllText(Path.Combine(src, "NOTICE.txt"), "notice 9.9");
+        if (name.EndsWith(".zip", StringComparison.Ordinal)) System.IO.Compression.ZipFile.CreateFromDirectory(src, pkg, System.IO.Compression.CompressionLevel.Fastest, includeBaseDirectory: true);
+        else
+        {
+            using var gz = new System.IO.Compression.GZipStream(File.Create(pkg), System.IO.Compression.CompressionLevel.Fastest);
+            System.Formats.Tar.TarFile.CreateFromDirectory(src, gz, includeBaseDirectory: true);
+        }
+        byte[] bytes = File.ReadAllBytes(pkg);
+        string json = $$"""{"tag_name":"v9.9","body":"","html_url":"https://github.com/likeagfeld/Aether/releases/tag/v9.9","assets":[{"name":"{{name}}","browser_download_url":"https://dl.example/{{name}}","size":{{bytes.Length}}}]}""";
+        var http = new FakeHttp(q => q.RequestUri!.Host == "dl.example" ? new(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) } : new(HttpStatusCode.OK) { Content = new StringContent(json) });
+        System.Diagnostics.ProcessStartInfo? started = null;
+        var (status, closed) = await HeadlessApp.Run(async () =>
+        {
+            var w = new MainWindow(removableDriveListForTests: () => []) { UpdateHttpForTests = http, AppDirForTests = app, StartUpdaterForTests = s => started = what == "no start" ? throw new InvalidOperationException("no shell here") : s };
+            bool closed = false;
+            w.Closed += (_, _) => closed = true;
+            await w.CheckForUpdates(manual: true);
+            await w.InstallUpdate(w.AvailableUpdate!);
+            var r = (w.Status.Text ?? "", closed);
+            w.Close();
+            return r;
+        });
+        string work = Path.Combine(app, VibeMenuCardManager.Core.Update.AppUpdate.WorkName);
+        if (what == "no start")
+        {
+            Assert.False(closed);
+            Assert.Contains("The update was not installed: no shell here", status);
+            Assert.False(Directory.Exists(work));
+        }
+        else if (listed)
+        {
+            Assert.True(closed, status);
+            Assert.Contains(started!.ArgumentList, a => a.EndsWith(OperatingSystem.IsWindows() ? "update.ps1" : "update.sh", StringComparison.Ordinal));
+            Assert.Equal("NOTICE.txt\naether-files.txt\n", File.ReadAllText(Path.Combine(work, "put.txt")));
+            Assert.Equal("notice 9.9", File.ReadAllText(Path.Combine(work, "new", "NOTICE.txt")));
+        }
+        else
+        {
+            Assert.False(closed);
+            Assert.Null(started);
+            Assert.Contains("no list of its own files", status);
+            Assert.DoesNotContain(http.Asked, a => a.Contains("dl.example", StringComparison.Ordinal));
+            Assert.False(Directory.Exists(work));
+        }
+        Assert.Equal("mine", File.ReadAllText(Path.Combine(app, "my disc.cue")));
+        Assert.Equal("notice", File.ReadAllText(Path.Combine(app, "NOTICE.txt")));      // nothing is replaced while the app runs
+    }
+
+    [Fact]
+    public void The_downloads_progress_reads_in_megabytes() =>
+        Assert.Equal("Downloading a.zip: 300 of 1,158 MB (25%)", MainWindow.UpdateProgress("a.zip", 314_572_800, 1_214_072_049));
+
+    static string UpdateAssetName(string version, string rid) =>
+        $"AetherCardManager-{rid}-{version}" + (rid.StartsWith("win-", StringComparison.Ordinal) ? ".zip" : ".tar.gz");
 }

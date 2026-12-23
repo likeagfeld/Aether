@@ -298,6 +298,7 @@ public sealed partial class MainWindow : Window
         _settings = UiSettings.Load();
         _autoUpdateItem.IsChecked = _settings.CheckForUpdates;
         _autoUpdateItem.Click += (_, _) => { _settings.CheckForUpdates = !_settings.CheckForUpdates; _autoUpdateItem.IsChecked = _settings.CheckForUpdates; _settings.Save(); };
+        Closed += (_, _) => { try { _installing?.Cancel(); } catch (ObjectDisposedException) { } };     // an update's download ends with the window
         if (checkUpdatesOnStart) Opened += (_, _) => ShowUpdateFailure();      // before the check: its banner carries the reason too
         if (checkUpdatesOnStart && _settings.CheckForUpdates) Opened += async (_, _) => await CheckForUpdates(manual: false);
         // the real app cleans the made discs' work folder: leftovers of an earlier run go at start-up
@@ -1821,16 +1822,33 @@ public sealed partial class MainWindow : Window
     static string UpdateFailedPath() => Path.Combine(AppDataDir.Get(), Core.Update.AppUpdate.FailedName);
     string? _updateFailure;
 
-    /// <summary>The last update did not install (the updater's failure file): the banner says why, once.</summary>
+    /// <summary>The last update did not install (the updater's failure file): the banner says why, once. Else an
+    /// earlier version's leftover folder that may hold the player's files (OldFolderNotice).</summary>
     public void ShowUpdateFailure()
     {
-        _updateFailure = Core.Update.AppUpdate.TakeFailure(UpdateFailedPath());
+        _updateFailure = Core.Update.AppUpdate.TakeFailure(UpdateFailedPath()) ?? OldFolderNotice();
         if (_updateFailure == null) return;
         var page = new Button { Content = "Download page" };
         var close = new Button { Content = "Close" };
         page.Click += (_, _) => AboutWindow.OpenUrl(Core.Update.AppUpdate.ReleasesPage);
         close.Click += (_, _) => { _updateFailure = null; UpdateBanner.IsVisible = false; };
         ShowBanner(new TextBlock { Text = _updateFailure, TextWrapping = Avalonia.Media.TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center }, page, close);
+    }
+
+    /// <summary>A &lt;folder&gt;.old an earlier version's update left beside the app's folder (it may hold the player's
+    /// own files): where it is and what is in it, said once for each state of it.</summary>
+    string? OldFolderNotice()
+    {
+        string appDir = (AppDirForTests ?? AppContext.BaseDirectory).TrimEnd(Path.DirectorySeparatorChar, '/');
+        if (Core.Update.AppUpdate.OldFolderNotice(appDir) is not string notice) return null;
+        string told = Path.Combine(AppDataDir.Get(), "old-folder-told.txt");
+        try
+        {
+            if (File.Exists(told) && File.ReadAllText(told) == notice) return null;
+            File.WriteAllText(told, notice);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return notice;
     }
 
     void ShowUpdateBanner(Core.Update.ReleaseInfo r)
@@ -1864,14 +1882,18 @@ public sealed partial class MainWindow : Window
         UpdateBanner.IsVisible = true;
     }
 
-    /// <summary>Download & install: this platform's package, verified (size and SHA256SUMS.txt), unpacked beside the
-    /// app, then an updater script swaps it in once this window has closed and starts the new version (the old one
-    /// kept as &lt;folder&gt;.old; a failed swap puts it back, starts it again and says why: ShowUpdateFailure). macOS, a non-packaged build, or a release without this
-    /// platform's package: the release page opens instead.</summary>
+    /// <summary>Download & install: this platform's package, downloaded to a file (progress in the status line; a
+    /// stalled or dropped connection goes on from where it stopped), verified (size and SHA256SUMS.txt) and unpacked
+    /// into the updater's own folder inside the app's; then an updater script replaces the Card Manager's own files
+    /// once this window has closed and starts the new version (a failed install puts the old files back, starts the
+    /// old version again and says why: ShowUpdateFailure). Nothing else in the folder is touched. Whatever goes wrong
+    /// is said in the status line and written to the update log, and the app stays open. macOS, a non-packaged build,
+    /// or a release without this platform's package: the release page opens instead.</summary>
     public async Task InstallUpdate(Core.Update.ReleaseInfo r)
     {
+        if (_installing != null) return;                    // a second click: one download writes the file
         string rid = System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier;
-        string appDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, '/');
+        string appDir = (AppDirForTests ?? AppContext.BaseDirectory).TrimEnd(Path.DirectorySeparatorChar, '/');
         bool packaged = Directory.Exists(Path.Combine(appDir, "release")) && File.Exists(Path.Combine(appDir, "NOTICE.txt"));
         if (Core.Update.AppUpdate.AssetFor(r, rid) is not { } asset || !packaged || OperatingSystem.IsMacOS())
         {
@@ -1879,31 +1901,62 @@ public sealed partial class MainWindow : Window
             Status.Text = "The release page is open: download and install the new version from there.";
             return;
         }
+        string log = UpdateLogPath();
+        using var cancel = _installing = new CancellationTokenSource();
         try
         {
+            Core.Update.AppUpdate.Log(log, $"update to {r.Tag}: {asset.Name} ({asset.Size} B) into {appDir}");
+            Core.Update.AppUpdate.Installed(appDir);        // no list of this copy's own files: refused before the download
             Status.Text = $"Downloading {asset.Name}...";
             string tmp = Path.Combine(Path.GetTempPath(), "vmcm-update-" + r.Version);
             using var http = UpdateHttp();
-            string pkg = await Core.Update.AppUpdate.DownloadVerifiedAsync(http, r, asset, tmp);
-            string staged = await Task.Run(() => Core.Update.AppUpdate.Stage(pkg, appDir));
+            http.Timeout = Timeout.InfiniteTimeSpan;        // DownloadVerifiedAsync limits silence, never the whole download
+            var progress = new Progress<(long Done, long Total)>(at => Status.Text = UpdateProgress(asset.Name, at.Done, at.Total));
+            string pkg = await Core.Update.AppUpdate.DownloadVerifiedAsync(http, r, asset, tmp, cancel.Token, progress, UpdateDownloadForTests,
+                                                                           text => Core.Update.AppUpdate.Log(log, text));
+            Status.Text = $"Unpacking {asset.Name}...";
+            await Task.Run(() => Core.Update.AppUpdate.Plan(appDir, Core.Update.AppUpdate.Stage(pkg, appDir)));
+            try { File.Delete(pkg); } catch (IOException) { }
             bool win = OperatingSystem.IsWindows();
             string exe = Environment.ProcessPath ?? Path.Combine(appDir, win ? "AetherCardManager.exe" : "AetherCardManager");
             string script = Path.Combine(tmp, win ? "update.ps1" : "update.sh");
-            Core.Update.AppUpdate.WriteScript(script, Core.Update.AppUpdate.Script(win, Environment.ProcessId, appDir, staged, exe,
-                                                                                   Path.Combine(tmp, "update.log"), UpdateFailedPath()), win);
-            // never started in this app's working folder: that is the app's own folder when Explorer started it, and the
-            // updater would hold the folder it renames
-            Process.Start(win ? new ProcessStartInfo("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script]) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = tmp }
-                              : new ProcessStartInfo("/bin/sh", [script]) { UseShellExecute = false, WorkingDirectory = tmp });
+            Core.Update.AppUpdate.WriteScript(script, Core.Update.AppUpdate.Script(win, Environment.ProcessId, appDir, exe, log, UpdateFailedPath()), win);
+            // never started in this app's working folder: that is the app's own folder when Explorer started it
+            var start = win ? new ProcessStartInfo("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script]) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = tmp }
+                            : new ProcessStartInfo("/bin/sh", [script]) { UseShellExecute = false, WorkingDirectory = tmp };
+            if (StartUpdaterForTests != null) StartUpdaterForTests(start); else Process.Start(start);
+            Core.Update.AppUpdate.Log(log, $"the updater is started ({script}); closing");
             Status.Text = $"Installing {r.Version}: the Card Manager restarts when this window closes.";
             Close();
         }
-        catch (Exception e) when (e is Core.Update.UpdateException or IOException or UnauthorizedAccessException or InvalidDataException
-                                      or System.ComponentModel.Win32Exception)
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested)
         {
-            Status.Text = $"The update was not installed: {e.Message}";
+            Core.Update.AppUpdate.Log(log, "stopped: the window closed");
         }
+        catch (Exception e)
+        {
+            // every failure, of whatever kind: said here and logged. One that escaped would end the app (the button's handler)
+            Core.Update.AppUpdate.Unstage(appDir);
+            Core.Update.AppUpdate.Log(log, "not installed: " + (e is Core.Update.UpdateException ? e.Message : e.ToString()));
+            Status.Text = $"The update was not installed: {e.Message.TrimEnd('.')}. Details: {log}";
+        }
+        finally { _installing = null; }
     }
+
+    CancellationTokenSource? _installing;
+    /// <summary>Tests: the folder the update installs into (else the app's own).</summary>
+    public string? AppDirForTests;
+    /// <summary>Tests: takes the updater's start in place of starting it.</summary>
+    public Action<ProcessStartInfo>? StartUpdaterForTests;
+    /// <summary>Tests: the download's patience (else AppUpdate.DownloadOptions.Default).</summary>
+    public Core.Update.AppUpdate.DownloadOptions? UpdateDownloadForTests;
+
+    /// <summary>The update's log: the download, the unpacking and the updater script's steps.</summary>
+    public static string UpdateLogPath() => Path.Combine(AppDataDir.Get(), "update.log");
+
+    public static string UpdateProgress(string name, long done, long total) =>
+        FormattableString.Invariant(total > 0 ? $"Downloading {name}: {done / 1048576.0:N0} of {total / 1048576.0:N0} MB ({100 * done / total}%)"
+                                              : (FormattableString)$"Downloading {name}: {done / 1048576.0:N0} MB");
 
     /// <summary>Tests: answers the folder dialog (the title in, the chosen path or null out) instead of showing it.</summary>
     public Func<string, Task<string?>>? PickFolderForTests;

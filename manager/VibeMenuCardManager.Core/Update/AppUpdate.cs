@@ -2,8 +2,9 @@
 // The Card Manager's own update (0.1): ask GitHub for the latest release of likeagfeld/Aether (public REST API, no
 // token, short timeout -- offline, a 404 while the repo is private, or no release at all all read as "can't check",
 // never an error), compare versions, download this platform's package (manager/release/package.ps1's asset names) and
-// verify it against its size and the release's SHA256SUMS.txt, then hand the swap to a small updater script that waits
-// for the app to exit, swaps the folder (the old one kept for rollback) and relaunches it.
+// verify it against its size and the release's SHA256SUMS.txt, then hand the install to a small updater script that
+// waits for the app to exit, replaces the Card Manager's own files one by one (the package's list of them; nothing else
+// in the folder is touched, the folder itself never renamed) and relaunches it.
 using System.IO.Compression;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
@@ -172,15 +173,18 @@ public static class AppUpdate
     public static ReleaseInfo? Newer(ReleaseInfo? latest, string current) =>
         latest != null && AppVersion.Compare(latest.Version, current) > 0 ? latest : null;
 
-    /// <summary>The package this platform installs in place (package.ps1: AetherCardManager-&lt;ver&gt;[-beta&lt;N&gt;]-&lt;rid&gt;.zip
+    /// <summary>The package this platform installs in place (package.ps1: AetherCardManager-&lt;rid&gt;-&lt;ver&gt;[-beta&lt;N&gt;].zip
     /// on Windows, .tar.gz on Linux); null on macOS (the .app zip is installed by the user: the release page opens) or when
-    /// the release lacks it.</summary>
+    /// the release lacks it. Up to 0.3 beta 6 the names were AetherCardManager-&lt;ver&gt;-&lt;rid&gt;: those versions find no
+    /// package of theirs in a release with these names and open the release page, so their updater (which renames the
+    /// whole folder, the player's files with it) never runs on one; and a release with the old names is not for this
+    /// updater's layout.</summary>
     public static ReleaseAsset? AssetFor(ReleaseInfo r, string rid)
     {
         string? ext = rid.StartsWith("win-", StringComparison.Ordinal) ? ".zip"
                     : rid.StartsWith("linux-", StringComparison.Ordinal) ? ".tar.gz" : null;
         if (ext == null) return null;
-        var name = new Regex("^AetherCardManager-" + Regex.Escape(r.Version) + "(?:-beta[1-9][0-9]?)?-" + Regex.Escape(rid) + Regex.Escape(ext) + "$");
+        var name = new Regex("^AetherCardManager-" + Regex.Escape(rid) + "-" + Regex.Escape(r.Version) + "(?:-beta[1-9][0-9]?)?" + Regex.Escape(ext) + "$");
         return r.Assets.FirstOrDefault(a => name.IsMatch(a.Name));
     }
 
@@ -195,95 +199,301 @@ public static class AppUpdate
         return null;
     }
 
-    /// <summary>Downloads `asset` into `dir` and checks it: its size against the release's, and its SHA-256 against
-    /// the release's SHA256SUMS.txt when the release has one. Any mismatch deletes the file and throws.</summary>
-    public static async Task<string> DownloadVerifiedAsync(HttpClient http, ReleaseInfo r, ReleaseAsset asset, string dir, CancellationToken token = default)
+    /// <summary>How the package's download gives up: `Stall` with nothing arriving ends one try (never a limit on the
+    /// whole download: 1.2 GB takes an hour on a slow line); after `Tries` tries in a row that brought nothing new it
+    /// stops, each try `RetryWait` longer after the one before.</summary>
+    public sealed record DownloadOptions(TimeSpan Stall, int Tries, TimeSpan RetryWait)
     {
+        public static readonly DownloadOptions Default = new(TimeSpan.FromSeconds(60), 5, TimeSpan.FromSeconds(2));
+    }
+
+    /// <summary>One line into the update's log (the app's part and the updater script's go to the same file).</summary>
+    public static void Log(string path, string text)
+    {
+        try { File.AppendAllText(path, DateTime.Now.ToString("s") + " " + text.ReplaceLineEndings(" ") + Environment.NewLine); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>Downloads `asset` into `dir` and checks it: its size against the release's, and its SHA-256 against
+    /// the release's SHA256SUMS.txt when the release has one. It is written to &lt;name&gt;.part as it arrives (never
+    /// held in memory) and renamed once it checks out. A connection that drops or stalls is taken up again from the
+    /// byte it stopped at, and what arrived is kept for the next try when it gives up; a .part left by an earlier run
+    /// that then fails the check is deleted and the file fetched once more from the start. Every failure is an
+    /// UpdateException (but `token`'s own cancel).</summary>
+    public static async Task<string> DownloadVerifiedAsync(HttpClient http, ReleaseInfo r, ReleaseAsset asset, string dir, CancellationToken token = default,
+                                                           IProgress<(long Done, long Total)>? progress = null, DownloadOptions? options = null, Action<string>? log = null)
+    {
+        var o = options ?? DownloadOptions.Default;
         Directory.CreateDirectory(dir);
-        string path = Path.Combine(dir, asset.Name);
-        byte[] data;
-        try { data = await http.GetByteArrayAsync(asset.Url, token).ConfigureAwait(false); }
-        catch (HttpRequestException e) { throw new UpdateException($"the download failed: {e.Message}"); }
-        if (asset.Size >= 0 && data.LongLength != asset.Size)
-            throw new UpdateException($"{asset.Name} is {data.LongLength} B, the release says {asset.Size} B: not installed");
+        string path = Path.Combine(dir, asset.Name), part = path + ".part";
+        string? want = null;
         if (r.Assets.FirstOrDefault(a => a.Name == SumsName) is { } sumsAsset)
         {
             string sums;
-            try { sums = await http.GetStringAsync(sumsAsset.Url, token).ConfigureAwait(false); }
-            catch (HttpRequestException e) { throw new UpdateException($"{SumsName} could not be read: {e.Message}"); }
-            string? want = SumFor(sums, asset.Name);
-            string got = Convert.ToHexStringLower(SHA256.HashData(data));
-            if (want == null) throw new UpdateException($"{SumsName} has no line for {asset.Name}: not installed");
-            if (want != got) throw new UpdateException($"{asset.Name}'s SHA-256 is {got}, {SumsName} says {want}: not installed");
+            try
+            {
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(token);
+                cts.CancelAfter(o.Stall);
+                using var resp = await http.GetAsync(sumsAsset.Url, cts.Token).ConfigureAwait(false);
+                resp.EnsureSuccessStatusCode();
+                sums = await resp.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
+            }
+            catch (Exception e) when (e is HttpRequestException or IOException || (e is OperationCanceledException && !token.IsCancellationRequested))
+            {
+                throw new UpdateException($"{SumsName} could not be read: {e.Message}");
+            }
+            want = SumFor(sums, asset.Name) ?? throw new UpdateException($"{SumsName} has no line for {asset.Name}: not installed");
         }
-        await File.WriteAllBytesAsync(path, data, token).ConfigureAwait(false);
+        for (bool again = false; ; again = true)
+        {
+            bool earlier = await FetchAsync(http, asset, part, token, progress, o, log).ConfigureAwait(false);
+            string? bad = await MismatchAsync(part, asset, want, token).ConfigureAwait(false);
+            if (bad == null) break;
+            try { File.Delete(part); } catch (IOException) { }
+            if (!earlier || again) throw new UpdateException(bad);
+            log?.Invoke($"{bad} (it went on from an earlier download's part): downloading it again from the start");
+        }
+        try { File.Move(part, path, overwrite: true); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new UpdateException($"{path} could not be written: {e.Message}"); }
         return path;
     }
 
-    /// <summary>Unpacks a verified package into a new staging folder beside the app (same volume, so the swap is two
-    /// renames). Returns that folder.</summary>
+    static string N(long n) => n.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>What is wrong with the downloaded file (its size, its SHA-256), else null.</summary>
+    static async Task<string?> MismatchAsync(string file, ReleaseAsset asset, string? want, CancellationToken token)
+    {
+        long size = new FileInfo(file).Length;
+        if (asset.Size >= 0 && size != asset.Size) return $"{asset.Name} is {size} B, the release says {asset.Size} B: not installed";
+        if (want == null) return null;
+        string got;
+        await using (var f = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20, useAsync: true))
+            got = Convert.ToHexStringLower(await SHA256.HashDataAsync(f, token).ConfigureAwait(false));
+        return want == got ? null : $"{asset.Name}'s SHA-256 is {got}, {SumsName} says {want}: not installed";
+    }
+
+    /// <summary>Brings `part` to the asset's full size, however many connections that takes. True when it went on from
+    /// a part that was there before this call (one from an earlier run, which may be of another build).</summary>
+    static async Task<bool> FetchAsync(HttpClient http, ReleaseAsset asset, string part, CancellationToken token,
+                                       IProgress<(long Done, long Total)>? progress, DownloadOptions o, Action<string>? log)
+    {
+        static long Size(string f) => File.Exists(f) ? new FileInfo(f).Length : 0;
+        if (asset.Size >= 0 && Size(part) > asset.Size) File.Delete(part);
+        bool earlier = Size(part) > 0;
+        long best = Size(part), told = 0;
+        string why = "";
+        for (int idle = 0; ;)
+        {
+            long have = Size(part);
+            if (asset.Size >= 0 && have == asset.Size) return earlier;
+            if (idle >= o.Tries)
+                throw new UpdateException($"the download stopped: {N(have)} B of the {N(asset.Size)} B the release says arrived ({why}). " +
+                                          "What arrived is kept: trying again goes on from there");
+            if (idle > 0) await Task.Delay(o.RetryWait * idle, token).ConfigureAwait(false);
+            try
+            {
+                using var stall = CancellationTokenSource.CreateLinkedTokenSource(token);
+                stall.CancelAfter(o.Stall);
+                using var req = new HttpRequestMessage(HttpMethod.Get, asset.Url);
+                if (have > 0) req.Headers.Range = new RangeHeaderValue(have, null);
+                using var resp = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, stall.Token).ConfigureAwait(false);
+                bool rest = have > 0 && resp.StatusCode == System.Net.HttpStatusCode.PartialContent && resp.Content.Headers.ContentRange is { } cr &&
+                            cr.From == have && (asset.Size < 0 || cr.Length == asset.Size);
+                if (!rest)
+                {
+                    // the whole file again (a server that knows no ranges), or an answer the part does not fit
+                    if (have > 0 && resp.StatusCode != System.Net.HttpStatusCode.OK) { File.Delete(part); earlier = false; }
+                    if (resp.StatusCode != System.Net.HttpStatusCode.OK) throw new HttpRequestException($"the server answered {(int)resp.StatusCode}");
+                    have = 0;
+                    earlier = false;
+                }
+                await using var body = await resp.Content.ReadAsStreamAsync(stall.Token).ConfigureAwait(false);
+                FileStream file;
+                try { file = new FileStream(part, rest ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.Read, 1 << 16, useAsync: true); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new UpdateException($"{part} could not be written: {e.Message}"); }
+                await using (file)
+                {
+                    var buf = new byte[1 << 16];
+                    while (asset.Size < 0 || have <= asset.Size)
+                    {
+                        stall.CancelAfter(o.Stall);                 // the limit is on silence, not on the whole download
+                        int n = await body.ReadAsync(buf, stall.Token).ConfigureAwait(false);
+                        if (n == 0) break;
+                        try { await file.WriteAsync(buf.AsMemory(0, n), CancellationToken.None).ConfigureAwait(false); }
+                        catch (IOException e) { throw new UpdateException($"{part} could not be written: {e.Message}"); }
+                        have += n;
+                        if (have - told >= 1 << 20 || have == asset.Size) { told = have; progress?.Report((have, asset.Size)); }
+                    }
+                }
+                if (asset.Size < 0 || have >= asset.Size) return earlier;
+                why = "the connection closed";
+            }
+            catch (OperationCanceledException) when (!token.IsCancellationRequested) { why = $"nothing arrived for {o.Stall.TotalSeconds:0} s"; }
+            catch (Exception e) when (e is HttpRequestException or IOException) { why = e.GetBaseException().Message; }
+            long now = Size(part);
+            if (now > best) { best = now; idle = 1; } else idle++;
+            log?.Invoke($"download of {asset.Name}: {why} at {N(now)} of {N(asset.Size)} B");
+        }
+    }
+
+    /// <summary>The package's own list of its files, at its top: one path a line, '/' between folders, LF
+    /// (manager/release/unixpack.py writes it). An installed copy keeps it, so the next update knows which files in
+    /// the folder are the Card Manager's; everything else there is the player's and is never touched.</summary>
+    public const string ManifestName = "aether-files.txt";
+    /// <summary>The updater's own folder inside the app's folder: the new version is unpacked into its "new", the old
+    /// version's files step aside into its "old" while the new ones go in. The one folder the updater deletes whole.</summary>
+    public const string WorkName = ".aether-update";
+
+    /// <summary>File names as the file system here tells them apart.</summary>
+    static StringComparer Names => OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
+
+    /// <summary>A manifest line the updater may act on: a relative path that stays inside the folder and outside the
+    /// updater's own.</summary>
+    static bool Listable(string rel) =>
+        rel.Length > 0 && !rel.Any(c => char.IsControl(c) || c is '\\' or ':') && !rel.StartsWith('/') &&
+        rel.Split('/') is var parts && parts.All(p => p is not ("" or "." or "..") && p.Trim() == p) && !Names.Equals(parts[0], WorkName);
+
+    /// <summary>Every file under `dir`, '/'-separated, sorted.</summary>
+    public static List<string> Files(string dir) =>
+        [.. Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(dir, f).Replace(Path.DirectorySeparatorChar, '/'))
+                     .Order(StringComparer.Ordinal)];
+
+    /// <summary>`dir`'s list of the Card Manager's own files, else null (none, unreadable, or a line the updater may
+    /// not act on: then nothing in the folder can be told from the player's files).</summary>
+    public static HashSet<string>? Manifest(string dir)
+    {
+        try
+        {
+            string file = Path.Combine(dir, ManifestName);
+            if (!File.Exists(file)) return null;
+            var lines = File.ReadAllText(file).Replace("\r", "").Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            return lines.Length > 0 && lines.All(Listable) ? new HashSet<string>(lines, Names) : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>Unpacks a verified package into the updater's folder inside the app's (same volume: each file then
+    /// goes in with one rename), a single top folder in the package lifted away, and lists its files in its
+    /// ManifestName. Returns that folder.</summary>
     public static string Stage(string package, string appDir)
     {
-        string staged = appDir.TrimEnd(Path.DirectorySeparatorChar, '/') + ".update";
-        if (Directory.Exists(staged)) Directory.Delete(staged, recursive: true);
+        string work = Path.Combine(appDir.TrimEnd(Path.DirectorySeparatorChar, '/'), WorkName), staged = Path.Combine(work, "new");
+        if (Directory.Exists(work)) Directory.Delete(work, recursive: true);
         Directory.CreateDirectory(staged);
         if (package.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) ZipFile.ExtractToDirectory(package, staged);
         else if (package.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase))
         {
             using var gz = new GZipStream(File.OpenRead(package), CompressionMode.Decompress);
             System.Formats.Tar.TarFile.ExtractToDirectory(gz, staged, overwriteFiles: true);
-            // package.ps1 tars the <rid>/ folder itself: lift its contents to the top
-            var subs = Directory.GetDirectories(staged);
-            if (subs.Length == 1 && Directory.GetFiles(staged).Length == 0)
-            {
-                string inner = subs[0], lifted = staged + ".lift";
-                Directory.Move(inner, lifted);
-                Directory.Delete(staged);
-                Directory.Move(lifted, staged);
-            }
         }
         else throw new UpdateException($"{Path.GetFileName(package)}: not a package this updater unpacks");
+        // package.ps1 packs one folder (AetherCardManager/, <rid>/): its contents are the app's folder
+        var subs = Directory.GetDirectories(staged);
+        if (subs.Length == 1 && Directory.GetFiles(staged).Length == 0)
+        {
+            string lifted = Path.Combine(work, "lift");
+            Directory.Move(subs[0], lifted);
+            Directory.Delete(staged);
+            Directory.Move(lifted, staged);
+        }
+        File.WriteAllText(Path.Combine(staged, ManifestName), "");
+        var files = Files(staged);
+        if (files.FirstOrDefault(f => !Listable(f)) is string odd) throw new UpdateException($"the package holds a file this updater does not install: {odd}");
+        File.WriteAllText(Path.Combine(staged, ManifestName), string.Concat(files.Select(f => f + "\n")));
         return staged;
     }
 
-    /// <summary>The swap itself, as the updater script runs it: app -> app.old, staged -> app; when the second rename
-    /// fails, app.old goes back (rollback) and the error is rethrown. On success app.old is left for a manual rollback
-    /// until the next update.</summary>
-    public static void Swap(string appDir, string staged, Action<string, string>? beforeMove = null)
+    /// <summary>Removes the updater's own folder from the app's (a staged version that will not be installed).</summary>
+    public static void Unstage(string appDir)
     {
-        appDir = appDir.TrimEnd(Path.DirectorySeparatorChar, '/');
-        string old = appDir + ".old";
-        if (Directory.Exists(old)) Directory.Delete(old, recursive: true);
-        beforeMove?.Invoke(appDir, old);
-        Directory.Move(appDir, old);
-        try
-        {
-            beforeMove?.Invoke(staged, appDir);
-            Directory.Move(staged, appDir);
-        }
-        catch
-        {
-            if (Directory.Exists(old))
-            {
-                if (Directory.Exists(appDir)) Directory.Delete(appDir, recursive: true);
-                Directory.Move(old, appDir);
-            }
-            throw;
-        }
+        try { string work = Path.Combine(appDir, WorkName); if (Directory.Exists(work)) Directory.Delete(work, recursive: true); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
-    /// <summary>The waits between the tries of a rename: a scan or an indexer lets go of the folder in seconds.</summary>
+    /// <summary>The installed version's list of its own files. An UpdateException when the folder has none, or when
+    /// the updater's own folder cannot be made in it (an AppImage's read-only mount, a folder the player may not write
+    /// to): the update is refused before anything is downloaded.</summary>
+    public static HashSet<string> Installed(string appDir)
+    {
+        const string page = "Download the new version from the release page and unpack it into a new, empty folder";
+        var mine = Manifest(appDir) ?? throw new UpdateException($"this copy has no list of its own files ({ManifestName}), so they cannot be told from other files in {appDir}. {page}");
+        string work = Path.Combine(appDir, WorkName);
+        if (Directory.Exists(work)) return mine;
+        try { Directory.CreateDirectory(work); Directory.Delete(work); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new UpdateException($"{appDir} cannot be written to ({e.Message.TrimEnd('.')}). {page}"); }
+        return mine;
+    }
+
+    /// <param name="Put">the staged version's files: each replaces the app's file of that name.</param>
+    /// <param name="Drop">files of the installed version that the new one no longer has: removed.</param>
+    public sealed record UpdatePlan(IReadOnlyList<string> Put, IReadOnlyList<string> Drop);
+
+    /// <summary>What installing the staged version does to the app's folder, file by file, written to the updater's
+    /// folder for the script (put.txt, drop.txt). Only files in the installed version's list or the new one's are in
+    /// it: the folder itself is never renamed or deleted, and a file that is in neither list is never moved,
+    /// replaced or removed. Where that cannot be kept the update is refused (UpdateException) with nothing changed:
+    /// no list of the installed version's files, or a file or folder of the player's with the name of a new file.</summary>
+    public static UpdatePlan Plan(string appDir, string staged)
+    {
+        appDir = appDir.TrimEnd(Path.DirectorySeparatorChar, '/');
+        const string elsewhere = "Move it somewhere else and update again, or download the new version from the release page into a new, empty folder";
+        var mine = Installed(appDir);
+        var put = Files(staged);
+        var theirs = new HashSet<string>(put, Names);
+        string At(string rel) => Path.Combine(appDir, rel.Replace('/', Path.DirectorySeparatorChar));
+        foreach (string rel in put)
+        {
+            if (!Listable(rel)) throw new UpdateException($"the package holds a file this updater does not install: {rel}");
+            if (Directory.Exists(At(rel)))
+                throw new UpdateException($"{At(rel)} is a folder, and the new version has a file of that name. {elsewhere}");
+            if (File.Exists(At(rel)) && !mine.Contains(rel))
+                throw new UpdateException($"{At(rel)} is not a file the Card Manager put there, and the new version has a file of that name. {elsewhere}");
+            for (int i = rel.IndexOf('/'); i >= 0; i = rel.IndexOf('/', i + 1))
+                if (File.Exists(At(rel[..i])) && !(mine.Contains(rel[..i]) && !theirs.Contains(rel[..i])))
+                    throw new UpdateException($"{At(rel[..i])} is a file, and the new version has a folder of that name. {elsewhere}");
+        }
+        var drop = mine.Where(rel => !theirs.Contains(rel) && File.Exists(At(rel))).Order(StringComparer.Ordinal).ToList();
+        string work = Path.GetDirectoryName(staged)!;
+        File.WriteAllText(Path.Combine(work, "put.txt"), string.Concat(put.Select(f => f + "\n")));
+        File.WriteAllText(Path.Combine(work, "drop.txt"), string.Concat(drop.Select(f => f + "\n")));
+        return new UpdatePlan(put, drop);
+    }
+
+    /// <summary>What to tell the player about a &lt;folder&gt;.old beside the app's folder, else null (none there, or
+    /// not a Card Manager's). 0.1, 0.2 and the 0.3 betas renamed the whole folder to that at an update, the player's
+    /// own files with it. This version never deletes or changes it: it says where it is and what in it is not the
+    /// Card Manager's.</summary>
+    public static string? OldFolderNotice(string appDir)
+    {
+        try
+        {
+            appDir = appDir.TrimEnd(Path.DirectorySeparatorChar, '/');
+            string old = appDir + ".old";
+            if (!Directory.Exists(Path.Combine(old, "release")) || !File.Exists(Path.Combine(old, "NOTICE.txt")) || Manifest(appDir) is not { } mine) return null;
+            var others = Files(old).Where(f => !mine.Contains(f)).ToList();
+            if (others.Count == 0)
+                return $"An earlier update left the previous version in {old}. It holds only the Card Manager's own files: you can delete that folder.";
+            return $"An earlier update moved everything that was in this folder to {old}. {others.Count} " + (others.Count == 1 ? "file there is" : "files there are") +
+                   $" not the Card Manager's (for example {others[0]}): if they are yours, move them back. Updates no longer move or delete your files, " +
+                   "and nothing removes that folder but you.";
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>The waits between the tries of a file's rename: a scan or an indexer lets go of a file in seconds.</summary>
     static readonly int[] Waits = [250, 500, 1000, 2000, 4000, 8000];
 
-    /// <summary>The updater script for this OS: waits for `pid` to exit, does Swap's two renames (each tried again while
-    /// something holds the folder; a failed second one is rolled back), then starts `exe` again, updated or not. Each step
-    /// goes to `log`; a failure writes `failed` (TakeFailure) for the app it starts. PowerShell on Windows, sh elsewhere.
-    /// The script leaves the app's folder first: Windows renames no folder that is a process's working folder, and it
-    /// inherits the app's.</summary>
-    public static string Script(bool windows, int pid, string appDir, string staged, string exe, string log, string failed, int[]? waits = null)
+    /// <summary>The updater script for this OS: waits for `pid` to exit, then carries out Plan's lists in `appDir`'s
+    /// updater folder. Each of the old version's listed files steps aside into that folder, each new file goes in
+    /// (every rename tried again while something holds the file); when one cannot, the new files that went in are
+    /// taken out and the old ones put back. Then it removes its own folder and starts `exe` again, updated or not.
+    /// It renames and deletes nothing that is not in the lists, and never the app's folder. Each failure goes to
+    /// `log` and writes `failed` (TakeFailure) for the app it starts. PowerShell on Windows, sh elsewhere. The script
+    /// leaves the app's folder first (it inherits the app's working folder).</summary>
+    public static string Script(bool windows, int pid, string appDir, string exe, string log, string failed, int[]? waits = null)
     {
         appDir = appDir.TrimEnd('\\', '/');
-        string old = appDir + ".old";
+        string work = appDir + (windows ? "\\" : "/") + WorkName;
         waits ??= Waits;
         if (windows)
         {
@@ -292,40 +502,61 @@ public static class AppUpdate
                 $ErrorActionPreference = 'Stop'
                 [Environment]::CurrentDirectory = [IO.Path]::GetTempPath()
                 Set-Location -LiteralPath ([IO.Path]::GetTempPath())
-                $app = {{Q(appDir)}}; $old = {{Q(old)}}; $new = {{Q(staged)}}; $exe = {{Q(exe)}}
+                $app = {{Q(appDir)}}; $work = {{Q(work)}}; $exe = {{Q(exe)}}
                 $log = {{Q(log)}}; $failed = {{Q(failed)}}; $waits = @({{string.Join(", ", waits)}})
+                $new = [IO.Path]::Combine($work, 'new'); $old = [IO.Path]::Combine($work, 'old')
                 function Write-Step($text) { try { [IO.File]::AppendAllText($log, (Get-Date -Format s) + ' ' + $text + "`r`n") } catch { } }
-                function Invoke-Tries($what, $do) {
+                function Get-Names($file) { @([IO.File]::ReadAllLines([IO.Path]::Combine($work, $file), [Text.Encoding]::UTF8) | Where-Object { $_ }) }
+                function Join-Name($root, $name) { [IO.Path]::Combine($root, $name.Replace('/', '\')) }
+                function Move-Tries($from, $to) {
+                  [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($to))
                   for ($i = 0; ; $i++) {
-                    try { & $do; Write-Step "$what`: done"; return }
+                    try { [IO.File]::Move($from, $to); return }
                     catch {
-                      Write-Step "$what`: $($_.Exception.GetBaseException().Message)"
+                      Write-Step "move $from to $to`: $($_.Exception.GetBaseException().Message)"
                       if ($i -ge $waits.Count) { throw }
                       Start-Sleep -Milliseconds $waits[$i]
                     }
                   }
                 }
+                # the folders a removed file leaves empty, up to the app's own (never one that holds anything)
+                function Remove-Empty($file) {
+                  $d = [IO.Path]::GetDirectoryName($file)
+                  while ($d.Length -gt $app.Length) { try { [IO.Directory]::Delete($d) } catch { break }; $d = [IO.Path]::GetDirectoryName($d) }
+                }
                 try { Wait-Process -Id {{pid}} -ErrorAction SilentlyContinue } catch { }
-                $code = 0
+                $code = 0; $left = 0
                 try {
-                  if (Test-Path -LiteralPath $old) { Invoke-Tries "remove $old" { Remove-Item -LiteralPath $old -Recurse -Force } }
-                  Invoke-Tries "rename $app to $old" { [IO.Directory]::Move($app, $old) }
-                  try { Invoke-Tries "rename $new to $app" { [IO.Directory]::Move($new, $app) } }
+                  $put = Get-Names 'put.txt'; $drop = Get-Names 'drop.txt'
+                  try {
+                    foreach ($n in @($put) + @($drop)) { $f = Join-Name $app $n; if ([IO.File]::Exists($f)) { Move-Tries $f (Join-Name $old $n) } }
+                    foreach ($n in $put) { Move-Tries (Join-Name $new $n) (Join-Name $app $n) }
+                  }
                   catch {
                     $why = $_
-                    try { Invoke-Tries "put $old back" { [IO.Directory]::Move($old, $app) } }
-                    catch { if ($exe.StartsWith($app + '\', 'OrdinalIgnoreCase')) { $exe = $old + $exe.Substring($app.Length) } }
+                    foreach ($n in @($put) + @($drop)) {
+                      $f = Join-Name $app $n; $o = Join-Name $old $n
+                      try {
+                        if ([IO.File]::Exists($o)) { if ([IO.File]::Exists($f)) { [IO.File]::Delete($f) }; [IO.File]::Move($o, $f) }
+                        elseif (($put -contains $n) -and [IO.File]::Exists($f) -and -not [IO.File]::Exists((Join-Name $new $n))) { [IO.File]::Delete($f); Remove-Empty $f }
+                      }
+                      catch { $left++; Write-Step "put back $n`: $($_.Exception.GetBaseException().Message)" }
+                    }
                     throw $why
                   }
+                  Write-Step "updated $app`: $($put.Count) files put in, $($drop.Count) of the old version's removed"
+                  foreach ($n in $drop) { Remove-Empty (Join-Name $app $n) }
                 }
                 catch {
                   $code = 1
                   $text = $_.Exception.GetBaseException().Message -replace '\s+', ' '
+                  if ($left) { $text += " ($left of the old version's files could not be put back: they are in $old)" }
                   $users = ''
                   try { $users = @(Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($app + '\', 'OrdinalIgnoreCase') } | ForEach-Object { $_.ProcessName } | Sort-Object -Unique) -join ', ' } catch { }
                   Write-Step "not updated: $text (running from the folder: $users)"
                   try { [IO.File]::WriteAllText($failed, "$app`n$text`n$users`n$log`n") } catch { }
                 }
+                if (-not $left) { try { [IO.Directory]::Delete($work, $true) } catch { Write-Step "remove $work`: $($_.Exception.GetBaseException().Message)" } }
                 try {
                   $start = New-Object Diagnostics.ProcessStartInfo $exe
                   $start.WorkingDirectory = [IO.Path]::GetDirectoryName($exe)
@@ -341,20 +572,46 @@ public static class AppUpdate
             #!/bin/sh
             cd /
             while kill -0 {{pid}} 2>/dev/null; do sleep 0.5; done
-            app={{S(appDir)}}; old={{S(old)}}; new={{S(staged)}}; exe={{S(exe)}}; log={{S(log)}}; failed={{S(failed)}}; code=0
-            swap() {
-              rm -rf "$old" || return 1
-              mv "$app" "$old" || return 1
-              mv "$new" "$app" && return 0
-              # a partial new one is taken away first, only with the old version there to put back
-              if [ -d "$old" ] && [ -n "$app" ] && [ "$old" = "$app.old" ]; then
-                rm -rf "$app"
-                mv "$old" "$app" || exe="$old${exe#"$app"}"
-              fi
-              return 1
+            app={{S(appDir)}}; work={{S(work)}}; exe={{S(exe)}}; log={{S(log)}}; failed={{S(failed)}}; code=0
+            new="$work/new"; old="$work/old"
+            move() { mkdir -p "$(dirname "$2")" && mv -f "$1" "$2"; }
+            # the folders a removed file leaves empty, up to the app's own (never one that holds anything)
+            emptied() { d=$(dirname "$1"); [ "$d" = . ] || (cd "$app" && rmdir -p "$d" 2>/dev/null); }
+            install() {
+              cat "$work/put.txt" "$work/drop.txt" | while IFS= read -r n; do
+                [ -n "$n" ] || continue
+                if [ -f "$app/$n" ]; then move "$app/$n" "$old/$n" || exit 1; fi
+              done || return 1
+              while IFS= read -r n; do
+                [ -n "$n" ] || continue
+                move "$new/$n" "$app/$n" || return 1
+              done <"$work/put.txt"
             }
-            if swap 2>>"$log"; then echo "updated $app" >>"$log"
-            else code=1; echo "not updated: $app" >>"$log"; printf '%s\n%s\n\n%s\n' "$app" "$(tail -n 2 "$log" | head -n 1)" "$log" >"$failed"; fi
+            # back to the old version: each new file that went in is taken out, each old file put back
+            restore() {
+              left=0
+              while IFS= read -r n; do
+                [ -n "$n" ] || continue
+                if [ -f "$old/$n" ]; then mv -f "$old/$n" "$app/$n" || left=1
+                elif [ -f "$app/$n" ] && [ ! -e "$new/$n" ]; then rm -f "$app/$n"; emptied "$n"; fi
+              done <"$work/put.txt"
+              while IFS= read -r n; do
+                [ -n "$n" ] || continue
+                if [ -f "$old/$n" ]; then move "$old/$n" "$app/$n" || left=1; fi
+              done <"$work/drop.txt"
+              return $left
+            }
+            clean() { case "$work" in */{{WorkName}}) rm -rf "$work";; esac; }
+            if install 2>>"$log"; then
+              echo "updated $app" >>"$log"
+              while IFS= read -r n; do emptied "$n"; done <"$work/drop.txt"
+              clean
+            else
+              code=1; why=$(tail -n 1 "$log" 2>/dev/null)
+              if restore 2>>"$log"; then clean; else why="$why (some of the old version's files could not be put back: they are in $old)"; fi
+              echo "not updated: $app" >>"$log"
+              printf '%s\n%s\n\n%s\n' "$app" "$why" "$log" >"$failed"
+            fi
             "$exe" &
             exit $code
 
