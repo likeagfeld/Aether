@@ -431,6 +431,22 @@ class Dropped(Game):
         self.assertIsNotNone(ls[1].ls.sid)
         self.assertEqual((ls[0].ls.relay.desync, ls[0].ls.relay.unchecked()), (0, {}))
 
+    def test_entries_the_host_did_not_resend_drop_us_only_after_3_s(self):
+        host, seat = sb.EdgeSession(0, 2, 6, host=True), sb.EdgeSession(1, 2, 6)
+        for r in range(8):
+            host.own(r, 0)
+            seat.own(r, 0)
+        seat.receive(host.send(0.0), 0.0)
+        host.receive(seat.send(0.0), 0.0)
+        body = lambda n: sb.edge_pack(dict(seat=0, first=0, pads=[], have=[5, 5], horizon=60, budget=None,     # noqa: E731
+                                           nsched=n, s0=n, sched=[], relay=[]), 1)
+        seat.receive(body(5), 10.0)                 # it lacks entries 2-4, and they are not in it
+        self.assertFalse(seat.cut_off(10.0))
+        self.assertFalse(seat.cut_off(10.0 + sb.LS_LOST_S - 0.1))
+        self.assertTrue(seat.cut_off(10.0 + sb.LS_LOST_S))
+        seat.receive(body(2), 12.0)                 # back in time: the host counts it in again
+        self.assertFalse(seat.cut_off(20.0))
+
     def test_a_watcher_back_from_a_silence_plays_on(self):
         ls = self.game(("A", "W", "B"), watch=("W",))
         self.play(5)
