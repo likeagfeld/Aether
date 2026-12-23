@@ -1643,6 +1643,22 @@ MUTATIONS = [
     (PY, "live delay: a seat's helper refuses a Per player start",
      "        edge = len(body) > 11 and bool(body[11] & 0x80)\n",
      "        edge = len(body) > 11 and bool(body[11] & 0x80) and self.L.sync == \"edge\"\n"),
+    (PY, "edge leave: no last words", "                body += self._last_words()\n", "                pass\n"),
+    (PY, "edge leave: the host does not act on them", "                    self._seat_leaves(src, body)\n", ""),
+    (PY, "edge leave: dropped after what the helpers said they hold", "        self.sched.append((last + 1, seat, EDGE_DROP))\n",
+     "        self.sched.append((held + 1, seat, EDGE_DROP))\n"),
+    (PY, "edge leave: its last pads are not taken", "        for i, p in enumerate(pads):\n            self._put(seat, first + i, p)\n", ""),
+    (PY, "edge leave: a frame under what another holds", "        if not max(held, -1) <= last < self.horizon", "        if not -1 <= last < self.horizon"),
+    (PY, "edge leave: any frame ahead", " <= last < self.horizon or", " <= last or"),
+    (PY, "edge leave: a hole in its pads", " or first > self.have[seat] + 1 or", " or"),
+    (PY, "edge leave: pads that do not reach its last frame", "(first + len(pads) - 1 != last if pads else self.have[seat] != last)", "False"),
+    (PY, "edge leave: a second copy drops it again", "or self.gone(seat) or self.watching(seat):\n            return None\n        held",
+     "or self.watching(seat):\n            return None\n        held"),
+    (PY, "edge leave: a watcher is dropped", "or self.gone(seat) or self.watching(seat):\n            return None\n        held",
+     "or self.gone(seat):\n            return None\n        held"),
+    (PY, "edge leave: a cut notice is read", " or len(tail) != 9 + tail[8] * w:", ":"),
+    (PY, "edge leave: a seat's end line has the session's delay", "            d = e.delay_at(e.horizon) if e.seat < e.nsrc else EDGE_DROP\n",
+     "            d = self.delay\n"),
     (PY, "edge checks: the host's own are not compared", "            self._own_checks()\n            self._edge_tick(self.L.clock())\n",
      "            self._edge_tick(self.L.clock())\n"),
     (PY, "edge checks: a seat's are not sent", "+ body + self._checks_tail(p, now), p)", "+ body, p)"),
@@ -1781,6 +1797,8 @@ def main():
                 mods = ["test_agent_notes"] if "flag" in what else active_mods()
             elif what.startswith("switch:"):
                 mods = ["test_switch"]
+            elif what.startswith("edge leave:"):
+                mods = ["test_edge_leave"]
             elif what.startswith("edge checks:"):
                 mods = ["test_edge_checks"]
             elif what.startswith("live delay:"):

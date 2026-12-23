@@ -5284,6 +5284,32 @@ class EdgeSession:
         self._fill()
         return x
 
+    def last_words(self):
+        """Our seat leaves: its last decided frame and its pads from the first one another helper lacks. (last, first,
+        pads)"""
+        mine = self.pads[self.seat]
+        first = min([h[self.seat] for h in self.peer_have.values()] or [-1]) + 1
+        first = max(first, self.decided - 254)
+        while first <= self.decided and first not in mine:
+            first += 1                  # played idle by everyone, or forgotten: everyone has it
+        return self.decided, first, [mine.get(f) for f in range(first, self.decided + 1)]
+
+    def leave(self, seat, last, first, pads):
+        """The lockstep host: seat's last words. It plays as an idle pad right after its last frame, which no helper can
+        hold a pad past. That frame, or None: nothing changed (a watcher, already dropped, or words that do not fit)."""
+        if not 0 <= seat < self.nsrc or self.gone(seat) or self.watching(seat):
+            return None
+        held = max([self.have[seat]] + [h[seat] for h in self.peer_have.values()])
+        if not max(held, -1) <= last < self.horizon or first > self.have[seat] + 1 or \
+                (first + len(pads) - 1 != last if pads else self.have[seat] != last):
+            return None
+        for i, p in enumerate(pads):
+            self._put(seat, first + i, p)
+        self._fill()
+        self.sched.append((last + 1, seat, EDGE_DROP))
+        self._fill()
+        return last + 1
+
     def join(self, seat, delay, now):
         """The lockstep host: a dropped seat's helper is back (heard now); it decides its pads from our horizon."""
         self.heard[seat] = now
@@ -6022,6 +6048,8 @@ class Lockstep:
         if tell:
             body = struct.pack(">IB", self.sid, 0) if stop is None or stop.get("own") else \
                 struct.pack(">IBI", self.sid, LS_END_SWITCH, stop["game"])
+            if len(body) == 5:
+                body += self._last_words()
             for hid in ([self.host_hid] if not self.host else list(self.recv)):
                 p = self.L.peers.get(hid)
                 if p and p.sess:
@@ -6029,6 +6057,25 @@ class Lockstep:
                         self.L._send(D_LS_END, body, p)
         self._reset()
         self.L.rooms.on_session_end(sid, why)
+
+    def _last_words(self):
+        """A leaving seat's tail to its LS_END, or b"": its last frame, then the pads some helper lacks (first, count)."""
+        e = self.edge
+        if e is None or self.host or e.seat >= e.nsrc or e.watching(e.seat) or e.gone(e.seat):
+            return b""
+        last, first, pads = e.last_words()
+        return b"" if None in pads else struct.pack(">iIB", last, first, len(pads)) + _edge_pads(pads, self.width)
+
+    def _seat_leaves(self, src, body):
+        """Host: a seat's LS_END. With its last words (_last_words) it is dropped at once; else its silence does it."""
+        tail, w = body[5:], self.width
+        if self.edge is None or body[4:5] != b"\0" or len(tail) < 9 or len(tail) != 9 + tail[8] * w:
+            return
+        last, first, n = struct.unpack(">iIB", tail[:9])
+        x = self.edge.leave(src, last, first, [int.from_bytes(tail[9 + i * w:9 + (i + 1) * w], "big") for i in range(n)])
+        if x is not None:
+            log.info("lockstep %08X: --sync edge: %s left; an idle pad from frame %d", self.sid, self._edge_name(src), x)
+            self._edge_tick(self.L.clock())
 
     def _leave_for(self, stop):
         """The session ends for a switch, or back to the room (game LOBBY_PICK): a hook that can reset its console does
@@ -6203,10 +6250,10 @@ class Lockstep:
         name = self._src_name(src)
         port = self.relay.ports.index(src) if src in self.relay.ports else None
         if port is None:
-            log.info("lockstep %08X: %s, watching: %s at frame %d", self.sid, name, why, self.relay.next)
+            log.info("lockstep %08X: %s, watching: %s at frame %d", self.sid, name, why, self.relay.frame_now())
             return
         log.info("lockstep %08X: seat %d (%s): %s at frame %d; it plays on as an idle pad", self.sid, port + 1, name, why,
-                 self.relay.next)
+                 self.relay.frame_now())
         self.L.rooms.game_news(news[0] % name, news[1] % name)
 
     def seat_gone(self, seat):
@@ -6221,8 +6268,12 @@ class Lockstep:
 
     def summary(self):
         f = self.feed
-        s = "frame %d" % (self.relay.next if self.relay else self.host_next)
-        if self.relay:
+        e = self.edge
+        s = "frame %d" % (e.next_rel if e is not None else self.relay.next if self.relay else self.host_next)
+        if e is not None:               # Per player: our own seat's delay, as every helper's line says it
+            d = e.delay_at(e.horizon) if e.seat < e.nsrc else EDGE_DROP
+            s += ", watching" if d == EDGE_DROP else ", delay %d" % d
+        elif self.relay:
             s += ", delay %d" % (self.delay + self.relay.shift)
         elif self.health:
             s += ", delay %d" % self.health["delay"]
@@ -6990,6 +7041,7 @@ class Lockstep:
                 if src is not None and src not in self.relay.dead:
                     self.relay.dead.add(src)
                     self.seat_left(src, "left (%s)" % p.label())
+                    self._seat_leaves(src, body)
                     self._emit()
             elif p.hid == self.host_hid and not self.solo:
                 if self.stop is not None:
