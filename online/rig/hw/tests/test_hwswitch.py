@@ -66,7 +66,7 @@ start_helper() {
     echo "Dec 23 10:00:0$n dreampi python3[$pid]: 2026-12-23 10:00:0$n,100 sbhelper INFO version 8 listening on" \
         "127.0.0.1:20011 pid $pid" >> "$S/journal.$1"
     [ -f "$S/no_page" ] || echo "Dec 23 10:00:0$n dreampi python3[$pid]: 2026-12-23 10:00:0$n,200 sbhelper INFO" \
-        "companion page on http://10.11.12.13:7926/ (anyone on this home network can open it)" >> "$S/journal.$1"
+        "companion page on http://dreampi.test:7926/ (anyone on this home network can open it)" >> "$S/journal.$1"
     echo active > "$S/state.$1"
 }
 case "$1" in
@@ -79,6 +79,7 @@ case "$1" in
     show) u=$5; e=$(cat "$S/loaded.$u.exec")
         echo "{ path=${e%% *} ; argv[]=$e ; ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ;" \
             "code=(null) ; status=0/0 }" ;;
+    --version) echo "systemd $(cat "$S/sd_version" 2>/dev/null || echo 241) (stand-in)"; echo "+PAM +AUDIT" ;;
     *) echo "systemctl stand-in: unknown $*" >&2; exit 64 ;;
 esac
 ''',
@@ -390,7 +391,7 @@ class Switch(unittest.TestCase):
             run = f.read().strip()
         self.assertEqual(run, "--unit=aether-hwdrive --collect -p User=pi -p RuntimeMaxSec=16200 -p WorkingDirectory="
                          "%s/hwtest python3 -u %s/hwtest/hwdrive.py --plan %s/hwtest/plan.json --page "
-                         "http://10.11.12.13:7926 --sock %s/sbhelper_ctl.sock --out %s/hwtest-results/hwdrive.jsonl "
+                         "http://dreampi.test:7926 --sock %s/sbhelper_ctl.sock --out %s/hwtest-results/hwdrive.jsonl "
                          "--tables %s/hwtest/tables" % (d, d, d, d, d, d))
         self.assertIn("was running: %s/kit1222/sbhelper.py md5 %s" % (d, md5(self.kit)), r.stdout)
         self.assertIn("running now: %s/hwtest/sbhelper.py md5 %s (asked for %s)" % (d, md5(self.cand), md5(self.cand)),
@@ -401,12 +402,35 @@ class Switch(unittest.TestCase):
                      "kit_moved=zz-kit1222.conf", "made_dropdir=0", "made_results=1"):
             self.assertIn(want, state)
 
-    def test_on_takes_a_page_address_when_the_journal_has_none(self):
-        self.flag("no_page")
-        r = self.on("--page", "http://10.1.2.3:7926")
+    def test_on_whose_login_is_lost_goes_on_to_a_whole_state(self):
+        """A dropped login closes the script's output; the next line it prints must not end it half way."""
+        e = dict(os.environ, SHIM_DIR=posix(self.shim), HWSWITCH_ROOT=posix(self.root), HWSWITCH_WAIT="2",
+                 HWSWITCH_SETTLE="0", HWSWITCH_PYTHON="python3")
+        e["PATH"] = os.path.join(self.shim, "bin") + os.pathsep + e["PATH"]
+        p = subprocess.Popen([BASH, "-c", '"$0" "$@" 2>&1 | true', BASH, posix(SCRIPT), "on"] + self.on_args(), env=e)
+        p.wait(timeout=300)
+        self.assertTrue(os.path.exists(os.path.join(self.shim, "run.aether-hwdrive")), self.log())
+        self.assertEqual(self.running(), "hwtest/sbhelper.py")
+        r = self.off()
+        self.assertEqual(r.last, "hwswitch: DONE", r.stdout)
+        self.assertEqual(self.running(), "kit1222/sbhelper.py")
+
+    def test_an_old_systemd_gets_the_driver_without_the_option_it_does_not_know(self):
+        self.flag("sd_version", "232")
+        r = self.on()
         self.assertEqual(r.last, "hwswitch: READY", r.stdout)
         with open(os.path.join(self.shim, "run.aether-hwdrive")) as f:
-            self.assertIn("--page http://10.1.2.3:7926 ", f.read())
+            run = f.read()
+        self.assertTrue(run.startswith("--unit=aether-hwdrive -p User=pi -p RuntimeMaxSec=16200 "), run)
+        self.assertIn("systemd 232", r.stdout)
+        self.assertIn("systemd 232", self.sw("look").stdout)
+
+    def test_on_takes_a_page_address_when_the_journal_has_none(self):
+        self.flag("no_page")
+        r = self.on("--page", "http://other.test:7926")
+        self.assertEqual(r.last, "hwswitch: READY", r.stdout)
+        with open(os.path.join(self.shim, "run.aether-hwdrive")) as f:
+            self.assertIn("--page http://other.test:7926 ", f.read())
 
     def test_on_then_off_leaves_the_dreampi_as_it_was(self):
         before, all_before = self.tree(runtime=False), self.tree()

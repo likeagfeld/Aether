@@ -24,6 +24,7 @@
 # Exit codes: 0 done, 1 refused or failed, 2 usage. No bash-only syntax is used, but it was only ever run under bash.
 # Every path and tool below can be set from the environment; the defaults are a DreamPi with Aether's helper.
 set -u
+trap '' PIPE     # a lost login closes our output: a line we cannot print must not end the switch half way
 
 R=${HWSWITCH_ROOT:-}                                    # a prefix for every path (tests)
 UNIT=${HWSWITCH_UNIT:-aether-sbhelper}
@@ -75,6 +76,7 @@ unit_args() {       # the helper's arguments in the unit's own file: what follow
     if [ -n "${HWSWITCH_ARGS:-}" ]; then echo "$HWSWITCH_ARGS"; return; fi
     sed -n 's/^ExecStart=.*aether_service\.py run -- \(.*\)$/\1/p' "$UFILE" 2>/dev/null | tail -n 1
 }
+sd_ver() { "$SYSTEMCTL" --version 2>/dev/null | sed -n '1s/^systemd \([0-9][0-9]*\).*/\1/p'; }
 as_user() { "$SUDO" -u "$USER_" -- "$@"; }
 
 running_file() {    # the helper file of the process that wrote the status file; nothing if that process is gone
@@ -127,7 +129,7 @@ look() {
     for u in $LOOK_UNITS; do echo "  unit $u: $("$SYSTEMCTL" is-active "$u" 2>/dev/null || true)"; done
     echo "  ExecStart in force: $("$SYSTEMCTL" show -p ExecStart --value "$UNIT" 2>/dev/null | cut -c1-400)"
     echo "  the unit's own file: $(sed -n 's/^ExecStart=//p' "$UFILE" 2>/dev/null | cut -c1-300)"
-    echo "  user: $(unit_user)"
+    echo "  user: $(unit_user); systemd $(sd_ver)"
     echo "  drop-ins in $DROPDIR:"
     found=0
     for f in "$DROPDIR"/*; do
@@ -324,6 +326,11 @@ ExecStart=$PY -u $HELPER $ARGS --player-file $DEST/netlink_player.txt --state-fi
     set -- "$PY" -u "$DRIVER/hwdrive.py" --plan "$PLAN" --page "${PAGE:-http://ADDR:7926}" --sock "$SOCK" \
         --out "$RESULTS/hwdrive.jsonl"
     [ -z "$TABLES" ] || set -- "$@" --tables "$TABLES"
+    v=$(sd_ver)                 # --collect came with systemd 236; without it "off" clears a failed unit itself
+    if [ -n "$v" ] && [ "$v" -lt 236 ]; then
+        RUN_OPTS=$(echo " $RUN_OPTS " | sed 's/ --collect / /')
+        say "systemd $v: the driver's unit starts without --collect"
+    fi
     do_ "$SYSTEMCTL" stop "$DRIVER_UNIT" 2>/dev/null || true         # a left-over of the same name
     do_ "$SYSTEMCTL" reset-failed "$DRIVER_UNIT" 2>/dev/null || true
     # shellcheck disable=SC2086
