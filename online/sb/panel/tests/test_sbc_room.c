@@ -87,10 +87,11 @@ static void rows(uint32_t caps, int w0, int w1, int w2)
 int main(void)
 {
     for (int w = 0; w <= SB_W_OFFLINE; w++) {
-        s_all = w | SB_W_UPDATE;
-        rows(0x1FF | SB_CAP_ROOM_STATUS, w, w, w);
-        s_all = w;
-        rows(0x1FF | SB_CAP_ROOM_STATUS, w, w, w);
+        static const int bits[] = { 0, SB_W_UPDATE, SB_W_CANT_START, SB_W_UPDATE | SB_W_CANT_START };
+        for (int b = 0; b < 4; b++) {
+            s_all = w | bits[b];
+            rows(0x1FF | SB_CAP_ROOM_STATUS, w, w, w);
+        }
     }
     s_all = -1;
     rows(0x1FF | SB_CAP_ROOM_STATUS, SB_W_IN_ROOM, SB_W_OFFLINE, SB_W_LOADING);
