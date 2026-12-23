@@ -1682,6 +1682,16 @@ MUTATIONS = [
     (PY, "rooms: hang-up: left on the way back to the menu", "call.get(\"returning\") or L.loading or L.returning)", "L.loading or L.returning)"),
     (PY, "live delay: a room mode leaves the live method on", "            ls.live = None              # the room's mode",
      "            pass              # the room's mode"),
+    (PY, "needs: a new sequence on every read", "if self.need is None or self.need[0] != need or self.need[1] != seq:", "if True:"),
+    (PY, "needs: other news does not bring a new appearance", "self.need[0] != need or self.need[1] != seq:", "self.need[0] != need:"),
+    (PY, "needs: the line stays after the second player", "if sum(1 for h in self.counted(r) if not r.detached(h)) >= MIN_PLAYERS:", "if False:"),
+    (PY, "needs: watchers count", "for h in self.counted(r) if not r.detached(h)) >= MIN_PLAYERS", "for h in self.counted(r)) >= MIN_PLAYERS"),
+    (PY, "needs: shown with no game picked", "if r is None or not r.game or r.playing", "if r is None or r.playing"),
+    (PY, "needs: shown during the countdown", " or r.count_end or self.L.no_games", " or self.L.no_games"),
+    (PY, "needs: shown while playing", "or r.playing or r.phase != PH_IDLE or", "or"),
+    (PY, "needs: shown to a player with no games", " or self.L.no_games(self.L.hid):\n            return None\n        if sum", ":\n            return None\n        if sum"),
+    (PY, "needs: a long title is not shortened", "text if len(text) <= NEWS_MAX else \"Needs %d players\" % MIN_PLAYERS", "text"),
+    (PY, "needs: the line expires with the news", "        need = self._needs()\n        if need is None:", "        need = self._needs() if self.news[0] == 0 else None\n        if need is None:"),
 ]
 
 LAB_ENV = {LW: "LABWIRE_UNDER_TEST", NLC: "NLC_UNDER_TEST", LTC: "LTC_UNDER_TEST"}
@@ -1744,6 +1754,8 @@ def main():
                 mods = ["test_web"]
             elif what.startswith("one-nat:"):
                 mods = ["test_lobby"]
+            elif what.startswith("needs:"):
+                mods = ["test_lobby_people.NeedsPlayers"]
             elif what.startswith("rooms:"):
                 mods = ["test_rooms"]
             elif what.startswith("where:"):

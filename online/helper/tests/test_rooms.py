@@ -279,7 +279,7 @@ class DelayMode(Rooms):
         for k in ("rid", "ver", "host", "game", "title", "seats", "members", "news", "phase", "ended"):
             self.assertEqual(getattr(old, k), getattr(new, k), k)            # nothing before it moved
         tail = a.rooms.room_tail()
-        self.assertEqual((tail[-1], len(tail)), (sb.DM_BREAKS, 2 + 2 + len(r.news[1]) + 1 + 1))
+        self.assertEqual((tail[-1], len(tail)), (sb.DM_BREAKS, 2 + 2 + len(a.rooms.news_now(short=True)[1]) + 1 + 1))
 
 class Seats(Rooms):
     def joined(self, n=3, game=BM):
