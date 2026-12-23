@@ -128,7 +128,7 @@ static void open_card(om_onui *u, uint8_t back)
 {
     u->card = u->hl;
     u->back = back;
-    to(u, OM_SC_PLAYER, (uint8_t)(u->sess.in_room ? 1 : 0));
+    to(u, OM_SC_PLAYER, (uint8_t)(u->sess.in_room && (u->is_host || back == OM_SC_ROOM) ? 1 : 0));
 }
 
 static void invite(om_onui *u, const om_onhl *p)
@@ -269,6 +269,7 @@ static void press_name(om_onui *u, uint16_t pk)
 }
 
 static void room_act(om_onui *u, uint8_t ra);
+static const char k_leave_first[] = "Leave your room first";   /* the lobby seen from inside our room: look only */
 
 static void games_open(om_onui *u)
 {
@@ -540,6 +541,7 @@ static void press_room(om_onui *u, uint16_t pk)
     }
     if (pk & OM_PK_B) { dialog(u, OM_DL_LEAVE_ROOM, "Leave the room?", ""); return; }
     if (pk & OM_PK_A) { room_acts(u); return; }
+    if (pk & OM_PK_Z) { u->mv = 0; to(u, OM_SC_LOBBY, 0); return; }   /* the room list, ours kept: B or Z comes back */
     if (!u->is_host) return;
     if (pk & OM_PK_Y) { u->act_seat = u->sel; games_open(u); }   /* Change game (and Pick game) */
     else if (pk & OM_PK_X) { u->sc = OM_SC_PLAYERS; u->sel = 0; }
@@ -586,7 +588,12 @@ void om_onui_press(om_onui *u, uint16_t pk)
         press_name(u, pk);
         return;
     case OM_SC_LOBBY:
-        if (pk & OM_PK_B) to_library(u);
+        if (u->sess.in_room && (pk & (OM_PK_B | OM_PK_Z))) to(u, OM_SC_ROOM, 0);   /* browsing from our room */
+        else if (u->sess.in_room && (pk & OM_PK_A) && (u->hl.kind == OM_HL_ROOM || u->hl.kind == OM_HL_CREATE)) {
+            if (u->hl.kind == OM_HL_ROOM && (u->hl.flags & OM_HLF_MINE)) to(u, OM_SC_ROOM, 0);
+            else dialog(u, OM_DL_CANT_JOIN, k_leave_first, "");
+        }
+        else if (pk & OM_PK_B) to_library(u);
         else if (pk & OM_PK_C) dialog(u, OM_DL_DISCONNECT, "Disconnect?", "");
         else if (pk & OM_PK_X) to(u, OM_SC_PLAYERS, 0);
         else if (pk & OM_PK_ST) to(u, OM_SC_SETTINGS, 0);           /* Online settings (F1.b6) */
@@ -608,6 +615,8 @@ void om_onui_press(om_onui *u, uint16_t pk)
         uint8_t r[3], n = om_onui_card_rows(u, r);
         if (pk & OM_PK_B) to(u, u->back, 0);
         else if (!(pk & OM_PK_A) || u->sel >= n) return;
+        else if (r[u->sel] == OM_PR_NEW && u->sess.in_room && u->back != OM_SC_ROOM)
+            dialog(u, OM_DL_CANT_JOIN, k_leave_first, "");
         else if (r[u->sel] == OM_PR_NEW) {                         /* the room, then the invite (audit B6) */
             u->inv_after = (uint8_t)(u->card.id + 1u);
             strcpy(u->sent, u->card.name);
@@ -710,9 +719,9 @@ void om_onui_event(om_onui *u, const om_lev *e)
                                          "That room is gone", "That room is by invite only",
                                          "That room is playing a game", "Pick a game first",
                                          "Not enough players have the game", "That seat is taken",
-                                         "The game is starting" };
+                                         "The game is starting", "Not everyone here has the game" };
         uint8_t c = e->step;
-        dialog(u, OM_DL_CANT_JOIN, c >= 6 && c <= 22 && k[c - 6] ? k[c - 6] :
+        dialog(u, OM_DL_CANT_JOIN, c >= 6 && c <= 23 && k[c - 6] ? k[c - 6] :
                                    e->kind == OM_LE_LEFT ? "You're no longer in the room" : "Not possible right now", "");
         break;
     }

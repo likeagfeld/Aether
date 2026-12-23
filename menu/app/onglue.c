@@ -11,6 +11,13 @@ void om_glue_init(om_glue *g) { memset(g, 0, sizeof *g); }
 
 void om_glue_set_games(om_glue *g, const uint32_t *ids, uint8_t n) { g->ids = ids; g->n_ids = n; }
 void om_glue_set_my_games(om_glue *g, uint8_t n, const char *(*at)(int i, uint32_t *id)) { g->my_n = n; g->my_at = at; }
+void om_glue_my_games_read(om_glue *g, uint8_t n)
+{
+    if (!g->my_unread) return;
+    g->my_n = n;
+    g->my_unread = 0;
+    g->my_due = OM_GLUE_LIST_TRIES;
+}
 void om_glue_back(om_glue *g, om_onui *u, uint32_t frame)
 {
     g->back = u->ret = 1;
@@ -134,16 +141,25 @@ const char *om_idx_at(om_idx_cur *c, int i, uint32_t *id)
     return c->title;
 }
 
-/* a peer the lobby lists: lost or gone is not a player (switchboard's panel the same: panel.c listed(), its LOST skip) */
-static int listed(const sb_peer_t *p) { return p->idx && p->name[0] && p->where != SB_W_LOST && p->where != SB_W_GONE; }
+/* a peer the lobby lists: gone is not (an offline one is, until the helper drops it after its grace) */
+static int listed(const sb_peer_t *p) { return p->idx && p->name[0] && p->where != SB_W_GONE; }
+static int offline(uint8_t w) { return w == SB_W_LOST || w == SB_W_GONE || w == SB_W_OFFLINE || w == SB_W_AWAY; }
 
 uint8_t om_glue_players(const om_glue *g)
-{   /* STATE's total counts every peer, other pages too: less the lost or gone rows this page shows */
+{   /* STATE's total counts every peer, other pages too: less the offline or gone rows this page shows */
     int k, n;
     if (g->st != OM_GS_ONLINE) return 0;
     for (n = g->state.n + 1, k = 0; k < SB_MAX_PEERS && k < g->state.n; k++)
-        n -= g->state.peer[k].idx && (g->state.peer[k].where == SB_W_LOST || g->state.peer[k].where == SB_W_GONE);
+        n -= g->state.peer[k].idx && offline(g->state.peer[k].where);
     return (uint8_t)n;
+}
+
+static const char *room_host(const om_glue *g, uint32_t handle)
+{   /* the host's name of the room with that ROOMS handle; 0: not listed */
+    int i;
+    for (i = 0; handle && i < g->rooms.n && i < SB_MAX_ROOMS; i++)
+        if (g->rooms.room[i].handle == handle) return g->rooms.room[i].host_name;
+    return 0;
 }
 
 int om_glue_peer(const om_glue *g, const char *me, int in_room, int i, om_glue_row *r)
@@ -153,6 +169,7 @@ int om_glue_peer(const om_glue *g, const char *me, int in_room, int i, om_glue_r
     if (!i) {
         r->name = me;
         r->where = in_room ? OM_HLP_ROOM : OM_HLP_LOBBY;
+        r->host = in_room ? room_host(g, g->rhandle) : 0;
         return 1;
     }
     for (k = 0; k < SB_MAX_PEERS && k < g->state.n; k++) {
@@ -162,13 +179,15 @@ int om_glue_peer(const om_glue *g, const char *me, int in_room, int i, om_glue_r
         r->idx = p->idx;
         r->game = p->game;
         r->ping = p->ping;
-        switch (p->where) {                    /* R11 #20 2026-12-11: every where its place, none "in a room" by default */
-        case SB_W_CONNECTING: case SB_W_MENU: case SB_W_IDLE:
-            r->where = OM_HLP_LOBBY; break;
-        case SB_W_WITH_ME: case SB_W_WITH_OTHER: case SB_W_AWAY: case SB_W_SWITCHING: case SB_W_LOADING:
-        case SB_W_RETURNING:                   /* in a game, or on the way back from one */
-            r->where = OM_HLP_PLAYING; break;
-        default:                               /* a where this build does not know is no sign of a room */
+        switch (p->where) {                    /* the helper's status_of: one place each */
+        case SB_W_IN_ROOM:
+            r->where = OM_HLP_ROOM; r->host = room_host(g, p->game); r->game = 0; break;   /* game: the handle */
+        case SB_W_WITH_ME: case SB_W_WITH_OTHER: r->where = OM_HLP_PLAYING; break;
+        case SB_W_SWITCHING: case SB_W_LOADING: r->where = OM_HLP_LOADING; break;
+        case SB_W_RETURNING: r->where = OM_HLP_RETURNING; break;
+        case SB_W_RECONNECTING: r->where = OM_HLP_RECONNECTING; break;
+        case SB_W_AWAY: case SB_W_LOST: case SB_W_OFFLINE: r->where = OM_HLP_OFFLINE; break;
+        default:                               /* CONNECTING, MENU, IDLE, or a where this build does not know */
             r->where = OM_HLP_LOBBY; break;
         }
         return 1;
@@ -264,6 +283,17 @@ void om_glue_room_of(const sb_room_t *s, om_room *r)
         } else                                             /* an older helper: our own choice, kept by name */
             for (k = 0; k < nr && m->st == OM_ST_NOT_READY && m->role == OM_RM_PLAYER; k++)
                 if (!strcmp(rd[k], m->name)) m->st = OM_ST_READY;
+        switch (w->where) {                                /* the helper's ROOM row state, where it says more */
+        case SB_W_WITH_ME: case SB_W_WITH_OTHER: m->st = OM_ST_PLAYING; break;
+        case SB_W_LOADING: case SB_W_SWITCHING: m->st = OM_ST_LOADING; break;
+        case SB_W_RETURNING: m->st = OM_ST_RETURNING; break;
+        case SB_W_RECONNECTING: m->st = OM_ST_RECONNECTING; break;
+        case SB_W_AWAY: case SB_W_LOST: case SB_W_OFFLINE: m->st = OM_ST_OFFLINE; break;
+        case SB_W_IN_ROOM:                                 /* here, not in the game (an older helper says no more) */
+            if (m->st == OM_ST_PLAYING && (sbc_helper_caps & SB_CAP_ROOM_STATUS)) m->st = OM_ST_NOT_READY;
+            break;
+        default: break;
+        }
         m->ping = w->ping;
         if (w->flags & SB_M_HOST) r->host = (uint8_t)j;
     }
@@ -455,6 +485,19 @@ static void poll_reads(om_glue *g, om_onui *u, uint32_t frame)
     if (g->first && (g->have & 2)) first_read(g, u, r == 2);
 }
 
+/* MY_GAMES: the card's games, an empty list too (the helper waits for one), or that the card did not answer. Neither
+ * goes to a helper with SB_CAP_LAUNCH, which has its own folder's games */
+static void my_games(om_glue *g)
+{
+    int own = (sbc_helper_caps & SB_CAP_LAUNCH) != 0, sent = 0;
+    if (!g->my_at || !(sbc_helper_caps & SB_CAP_MENU) || (own && !g->my_n)) { g->my_due = 0; return; }
+    if (!g->my_unread) {
+        sent = sbc_my_games(1, g->my_n, g->my_at);
+        if (!sent && sbc_error != SB_E_NONE) { g->my_due--; return; }   /* a page lost: all of it again */
+    }
+    g->my_due = sent || own || sbc_my_games_unread() ? 0 : g->my_due - 1u;
+}
+
 /* the lobby's reads one try a call (sbc_step): the screen goes on drawing while the helper is silent; a ROOMS or ROOM
  * left unanswered is read again at the next POLL */
 static void poll(om_glue *g, om_onui *u, uint32_t frame)
@@ -462,6 +505,7 @@ static void poll(om_glue *g, om_onui *u, uint32_t frame)
     sbc_step = true;
     poll_reads(g, u, frame);
     sbc_step = false;
+    if (g->my_due && g->st >= OM_GS_NAME && !g->due && !g->misses) my_games(g);
 }
 
 /* onui's request: the call, the name, or a room operation (ROOM_DO); the next POLL comes at once to show its result */
@@ -476,6 +520,7 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
         if (g->st != OM_GS_OFF) hang_up(g);
         g->st = OM_GS_MODEM;
         g->again = g->tries = g->misses = g->no_reattach = 0;
+        if (g->my_n) g->my_unread = 0;                     /* the player's own connect: the games asked for again */
         return;
     }
     if (a.kind == OM_LA_DISCONNECT) {
@@ -615,8 +660,8 @@ static void hello(om_glue *g, om_onui *u)
         return;
     }
     if (!u->me[0] && name[0]) strncpy(u->me, name, OM_NAME_MAX);   /* the name the helper keeps for us */
-    if ((sbc_helper_caps & SB_CAP_MENU) && g->my_at && g->my_n)
-        (void)sbc_my_games(1, g->my_n, g->my_at);
+    g->my_due = OM_GLUE_LIST_TRIES;
+    my_games(g);
     g->have = 0;
     g->first = u->sync = 1;                                /* onui holds New room / Host online until the first read */
     g->n_inv = 0;

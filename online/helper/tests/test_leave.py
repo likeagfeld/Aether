@@ -53,6 +53,16 @@ class Leave(test_rooms.Rooms):
                 self.send(l, *((0x0F, LEAVE) if l is held else (pad_of(i)(r), LEAD)), stall=stall)
             self.advance(0.05, dt=0.05)
 
+    def until_waiting(self, l, cond, secs, what):
+        """until() with l in a wait, its combo held: its hook repeats that run's STALL every 0.5 s (lsnet.h, ls_wait)."""
+        r, end = self.runs[l.name] - 1, self.clock() + secs
+        while not cond():
+            self.assertLess(self.clock(), end, what)
+            l.ls.from_saturn(sb.ls_up(r, 0x0F, sb.LS_STALL, v2=True, lead=LEAVE))
+            for _ in range(2):
+                if not cond():
+                    self.advance(0.25)
+
     def test_the_hosts_leave_stops_every_console_at_one_frame_and_all_go_back_to_the_room(self):
         a, b, c = ls = self.room3(launcher=("A",))
         self.play(ls, 40)
@@ -148,7 +158,7 @@ class Leave(test_rooms.Rooms):
         self.until(lambda: c.ls.sid is None, 3, "the host's end reaches C")
         self.assertIsNotNone(b.ls.sid)
         self.assertNotIn(sb.ls_reset(), bytes(self.out["B"]))
-        self.until(lambda: b.ls.sid is None, sb.LS_LEAVE_HOLD_S, "B ends at the cap")
+        self.until_waiting(b, lambda: b.ls.sid is None, sb.LS_LEAVE_HOLD_S, "B ends at the cap")
         self.assertGreaterEqual(self.clock() - t0, sb.LS_LEAVE_HOLD_S)
         self.assertTrue(self.out["B"].endswith(sb.ls_reset()))
 
@@ -163,7 +173,7 @@ class Leave(test_rooms.Rooms):
         self.hold(ls, a, 2.0, upto=stop)
         self.assertIsNotNone(a.ls.sid)
         self.assertFalse(any(sb.ls_reset() in bytes(v) for v in self.out.values()))
-        self.until(lambda: a.ls.sid is None, sb.LS_LEAVE_HOLD_S, "the switch goes on at the cap")
+        self.until_waiting(a, lambda: a.ls.sid is None, sb.LS_LEAVE_HOLD_S, "the switch goes on at the cap")
         self.assertGreaterEqual(self.clock() - t0, sb.LS_LEAVE_HOLD_S)
         self.assertTrue(self.out["A"].endswith(sb.ls_reset()))
 
@@ -218,6 +228,344 @@ class Leave(test_rooms.Rooms):
         self.advance(1.0)
         self.assertEqual(p.xflags, 0)
         self.assertTrue(p.lflags & sb.L_LOADING)                        # what an older helper holds a seat for
+
+
+class LeaveSilent(test_rooms.Rooms):
+    """The hook resets its console by itself on the second field of a held A+B+C+Start, so no packet shows the release:
+    the leave bit seen, then nothing for LS_LEAVE_GONE_S, is a console that has gone. Nobody waits for it, and it is
+    sent no RESET (one landing while the combo is held boots the BIOS CD player); one that proves alive after all is
+    reset once released, or LS_LEAVE_HOLD_S after it spoke again."""
+    play, bundles, room3, send = test_switch.Switch.play, test_switch.Switch.bundles, Leave.room3, Leave.send
+    SOON = sb.LS_LEAVE_GONE_S + 1.0
+
+    def resets(self, name):
+        return bytes(self.out[name]).count(sb.ls_reset())
+
+    def left(self, l):
+        """l's player presses A+B+C+Start: its hook says so once, then nothing. Returns when."""
+        self.send(l, 0x0F, LEAVE)
+        return self.clock()
+
+    def play_out(self, ls, secs, done):
+        """ls play whatever bundles they hold for up to secs, then wait for the next, until done(). Returns when it was."""
+        for _ in range(int(secs / 0.05)):
+            for i, l in enumerate(ls):
+                r = self.runs[l.name]
+                if l.ls.feed is not None and r <= l.ls.feed.have:
+                    self.send(l, pad_of(i)(r), LEAD, stall=sb.LS_STALL if r == l.ls.feed.have else 0)
+                    self.runs[l.name] = min(r + 1, l.ls.feed.have)
+            self.advance(0.05, dt=0.05)
+            if done():
+                return self.clock()
+        self.fail("not within %.1f s" % secs)
+
+    def test_a_silent_host_ends_the_game_for_the_others_in_about_2_s(self):
+        a, b, c = ls = self.room3()
+        self.play(ls, 40)
+        t0 = self.left(a)
+        t1 = self.play_out([b, c], 20, lambda: b.ls.sid is None and c.ls.sid is None)
+        self.assertGreaterEqual(t1 - t0, sb.LS_LEAVE_GONE_S)
+        self.assertLess(t1 - t0, self.SOON)
+        self.assertIsNone(a.ls.sid)
+        self.assertEqual([self.resets(n) for n in "ABC"], [0, 3, 3])
+        self.assertEqual((a.returning, b.returning, c.returning), (True, True, True))
+
+    def test_a_silent_guest_is_an_idle_pad_for_the_others_in_about_2_s(self):
+        a, b, c = ls = self.room3()
+        self.play(ls, 40)
+        t0, before = self.left(b), self.runs["A"]
+        t1 = self.play_out([a, c], 20, lambda: self.runs["A"] > before + 20)
+        self.assertLess(t1 - t0, self.SOON + 1.5)
+        self.assertIsNone(b.ls.sid)
+        self.assertIsNotNone(a.ls.sid)
+        self.assertEqual([self.resets(n) for n in "ABC"], [0, 0, 0])
+        self.assertTrue(b.returning)
+
+    def stall_cancels(self, leaver):
+        ls = self.room3()
+        l = ls[leaver]
+        self.play(ls, 40)
+        self.left(l)
+        self.advance(1.5)
+        self.send(l, 0x0F, LEAVE, stall=sb.LS_STALL)                # a hook in a wait: it is still in the game
+        self.advance(1.5)
+        self.assertIsNotNone(l.ls.sid)
+        self.assertFalse(l.ls.left)
+        self.advance(1.0)
+        self.assertTrue(l.ls.sid is None or l.ls.left)              # 2 s from that STALL
+        self.assertEqual(self.resets(l.name), 0)
+
+    def test_a_hosts_stall_at_1500_ms_cancels_the_shortcut(self):
+        self.stall_cancels(0)
+
+    def test_a_guests_stall_at_1500_ms_cancels_the_shortcut(self):
+        self.stall_cancels(1)
+
+    def test_two_leavers_the_host_does_not_wait_for_the_silent_guest(self):
+        a, b, c = ls = self.room3()
+        self.play(ls, 40)
+        t0 = self.left(a)
+        self.advance(1.0)
+        self.left(b)
+        t1 = self.play_out([c], 20, lambda: c.ls.sid is None)
+        self.assertLess(t1 - t0, 1.0 + self.SOON)
+        self.assertEqual([self.resets(n) for n in "ABC"], [0, 0, 3])
+
+    def load(self, l, secs):
+        """l presses and goes into a load of secs, silent; the others have been let go meanwhile."""
+        self.left(l)
+        end = self.clock() + secs
+        while self.clock() < end:
+            self.advance(0.25)
+        self.assertIsNone(l.ls.sid)
+        self.assertEqual(self.resets(l.name), 0)
+
+    def heard_released(self, l):
+        """l's load is over and its buttons are up."""
+        self.assertEqual(self.resets(l.name), 0)
+        for _ in range(2):
+            self.send(l, 0, LEAD)
+            self.advance(0.5)
+            self.assertEqual(self.resets(l.name), 3)                # one RESET (three copies), not one a packet
+
+    def test_a_hosts_load_with_the_combo_released_is_reset_when_it_is_heard_again(self):
+        a, b, c = ls = self.room3()
+        self.play(ls, 40)
+        self.left(a)
+        self.play_out([b, c], 5, lambda: a.ls.sid is None)
+        self.advance(7.0)
+        self.heard_released(a)
+
+    def test_a_guests_load_with_the_combo_released_is_reset_when_it_is_heard_again(self):
+        a, b, c = ls = self.room3()
+        self.play(ls, 40)
+        self.load(b, 9.6)
+        self.heard_released(b)
+
+    def test_a_load_with_the_combo_still_held_gets_no_reset_until_it_is_released(self):
+        a, b, c = ls = self.room3()
+        self.play(ls, 40)
+        self.load(b, 9.6)                                   # longer than LS_LEAVE_HOLD_S from the press
+        for _ in range(6):
+            self.send(b, 0x0F, LEAVE, stall=sb.LS_STALL)
+            self.advance(0.5)
+            self.assertEqual(self.resets("B"), 0)
+        self.send(b, 0, LEAD)
+        self.advance(0.5)
+        self.assertEqual(self.resets("B"), 3)
+
+    def test_a_load_in_the_session_with_the_combo_held_counts_the_hold_from_its_return(self):
+        a, b, c = ls = self.room3()
+        self.play(ls, 40)
+        self.left(a)
+        self.advance(5.0)                                           # nobody reaches the stop frame: the host waits
+        self.assertIsNotNone(a.ls.stop)
+        for _ in range(10):                                         # past LS_LEAVE_HOLD_S from the press, and the stop's
+            self.send(a, 0x0F, LEAVE, stall=sb.LS_STALL)
+            self.advance(0.5)
+            self.assertEqual(self.resets("A"), 0)
+        self.send(a, 0, LEAD)
+        self.advance(0.5)
+        self.assertIsNone(a.ls.sid)
+        self.assertEqual(self.resets("A"), 3)
+
+    def test_a_wait_that_never_shows_the_release_is_reset_8_s_after_it_is_heard_again(self):
+        a, b, c = ls = self.room3()
+        self.play(ls, 40)
+        self.load(b, 5.0)
+        t0 = self.clock()
+        while not self.resets("B") and self.clock() - t0 < 12:
+            self.send(b, 0x0F, LEAVE, stall=sb.LS_STALL)
+            self.advance(0.5)
+        self.assertTrue(self.resets("B"))
+        self.assertGreaterEqual(self.clock() - t0, sb.LS_LEAVE_HOLD_S)
+
+    def reset_after_heard_again(self, every, limit=58.0):
+        """B pressed, was silent 5 s (counted as gone), and is then in a wait with the combo held, its STALL for the
+        same run heard every `every` s (lsnet's own is 0.5 s; a bad line or a slow wait makes it longer). When its
+        RESET goes out, counted from the first of those packets; None if none does within limit."""
+        a, b, c = ls = self.room3()
+        self.play(ls, 40)
+        self.load(b, 5.0)
+        r, t0, n = self.runs["B"] - 1, self.clock(), 0
+        while self.clock() - t0 < limit:
+            if self.clock() - t0 >= n * every - 1e-6:
+                n += 1
+                b.ls.from_saturn(sb.ls_up(r, 0x0F, sb.LS_STALL, v2=True, lead=LEAVE))
+            if self.resets("B"):
+                return self.clock() - t0
+            self.advance(0.1, dt=0.1)
+        return None
+
+    def hold_restarts_once(self, every):
+        t = self.reset_after_heard_again(every)
+        self.assertIsNotNone(t, "a console heard every %.1f s is never reset" % every)
+        self.assertGreaterEqual(t, sb.LS_LEAVE_HOLD_S - 0.05)
+        self.assertLessEqual(t, sb.LS_LEAVE_HOLD_S + every + 0.3)
+
+    def test_a_wait_heard_every_500_ms_is_reset_8_s_after_it_is_heard_again(self):
+        self.hold_restarts_once(0.5)
+
+    def test_a_wait_heard_every_1900_ms_is_reset_8_s_after_it_is_heard_again(self):
+        self.hold_restarts_once(1.9)
+
+    def test_a_wait_heard_every_2200_ms_is_reset_8_s_after_it_is_heard_again(self):
+        """Each gap of LS_LEAVE_GONE_S or more counted it as gone again: the hold restarts once a leave, not a gap."""
+        self.hold_restarts_once(2.2)
+
+    def test_a_wait_heard_every_3_s_is_reset_8_s_after_it_is_heard_again(self):
+        self.hold_restarts_once(3.0)
+
+    def test_a_console_heard_once_that_then_resets_itself_is_never_sent_a_reset(self):
+        a, b, c = ls = self.room3()
+        self.play(ls, 40)
+        self.load(b, 5.0)
+        self.send(b, 0x0F, LEAVE)                                   # still held: its hook's vblank check takes it now
+        self.advance(20.0)
+        self.assertEqual(self.resets("B"), 0)
+
+    def test_a_mister_loads_its_lobby_disc_only_once_the_hold_is_over(self):
+        a, b, c = ls = self.room3(launcher=("B",))
+        self.play(ls, 40)
+        t0 = self.left(b)
+        self.advance(sb.LS_LEAVE_HOLD_S - 0.5)
+        self.assertIsNone(b.ls.sid)                                 # the others play on
+        self.assertEqual(self.lobby_loads, [])
+        self.until(lambda: self.lobby_loads, 1.5, "the load at the cap")
+        self.assertGreaterEqual(self.clock() - t0, sb.LS_LEAVE_HOLD_S)
+        self.advance(2.0)
+        self.assertEqual((self.lobby_loads, self.resets("B")), (["B"], 0))
+
+    def test_silence_while_this_helper_was_held_up_is_not_counted(self):
+        a, b, c = ls = self.room3()
+        self.play(ls, 40)
+        self.left(b)
+        self.clock.t += 3.0
+        b.ls.tick()
+        self.assertIsNotNone(b.ls.sid)
+
+    def test_a_transport_games_leave_is_never_cut_short(self):
+        """WarCraft II says it leaves and stays in the game until the helper's RESET: it does not reset itself."""
+        t = [0.0]
+        for width, gone in ((sb.LS_TRANSPORT, False), (2, True)):
+            f = sb.LsFeed(0, 2, 4, lambda: t[0], width)
+            f.feed(sb.ls_up(0, 0, 0, width, v2=True, lead=LEAVE))
+            t[0] += sb.LS_LEAVE_GONE_S + 0.1
+            self.assertEqual((f.leave_gone(t[0]), f.leave_held(t[0])), (gone, not gone))
+            t[0] = 0.0
+
+    def test_a_leave_by_ctl_is_not_the_hooks_own(self):
+        a, b, c = ls = self.room3()
+        self.play(ls, 40)
+        b.debug_remote = True
+        self.assertTrue(b.ls.ctl_pad(sb.PAD_ABCS, 30, "menu").startswith("ok"))
+        self.send(b, 0, LEAD)
+        self.advance(3.0)                                           # its hook saw no combo: silent is a load
+        self.assertIsNotNone(b.ls.sid)
+
+
+class LeaveQuiet(test_rooms.Rooms):
+    """A hook that keeps alive (Saturn Bomberman, Fire Pro Wrestling S, Keriotosse, Three Dirty Dwarves) silent
+    LS_QUIET_S was reset, which ends its session before LS_LEAVE_GONE_S. When its leave bit was seen it reset itself
+    with the combo possibly held: no RESET then, and it is watched as any console counted as gone. Without the leave
+    bit that end is what it always was."""
+    play, bundles, room3, send = test_switch.Switch.play, test_switch.Switch.bundles, Leave.room3, Leave.send
+    resets, left, play_out, heard_released = (LeaveSilent.resets, LeaveSilent.left, LeaveSilent.play_out,
+                                              LeaveSilent.heard_released)
+
+    def alive(self, l):
+        """l's hook sends a keepalive (an old run), as in a load."""
+        l.ls.from_saturn(sb.ls_up(self.runs[l.name] - 2, 0, 0, v2=True, lead=LEAD))
+        self.assertTrue(l.ls.feed.keepalive)
+
+    def quiet(self, leaver, press):
+        """A room of three in play, the leaver's hook one that keeps alive: it presses (or not) and goes silent.
+        Returns the helpers and how long the leaver's session lasted."""
+        ls = self.room3()
+        l = ls[leaver]
+        self.play(ls, 40)
+        self.alive(l)
+        if press:
+            self.send(l, 0x0F, LEAVE)
+        t0 = self.clock()
+        t1 = self.play_out([x for x in ls if x is not l], 20, lambda: l.ls.sid is None)
+        self.assertGreaterEqual(t1 - t0, sb.LS_QUIET_S)
+        self.assertLess(t1 - t0, sb.LS_LEAVE_GONE_S)                # the quiet end, not the leave's own 2 s
+        return ls
+
+    def test_a_host_that_pressed_and_went_quiet_is_sent_no_reset(self):
+        a, b, c = self.quiet(0, True)
+        self.play_out([b, c], 5, lambda: b.ls.sid is None and c.ls.sid is None)
+        self.advance(1.0)
+        self.assertEqual([self.resets(n) for n in "ABC"], [0, 3, 3])
+        self.assertTrue(a.returning)
+        self.advance(20.0)
+        self.assertEqual(self.resets("A"), 0)                       # never heard again: never reset
+
+    def test_a_host_that_pressed_went_quiet_and_was_only_loading_is_reset_when_heard_released(self):
+        a, b, c = self.quiet(0, True)
+        self.advance(8.0)
+        self.heard_released(a)
+
+    def test_a_host_that_pressed_went_quiet_and_still_holds_gets_no_reset_until_it_is_released(self):
+        a, b, c = self.quiet(0, True)
+        self.advance(8.0)
+        for _ in range(6):
+            self.send(a, 0x0F, LEAVE, stall=sb.LS_STALL)
+            self.advance(0.5)
+            self.assertEqual(self.resets("A"), 0)
+        self.send(a, 0, LEAD)
+        self.advance(0.5)
+        self.assertEqual(self.resets("A"), 3)
+
+    def test_a_guest_that_pressed_and_went_quiet_is_sent_no_reset(self):
+        a, b, c = self.quiet(1, True)
+        self.assertIsNotNone(a.ls.sid)                              # the others play on
+        self.assertTrue(b.returning)
+        self.advance(20.0)
+        self.assertEqual([self.resets(n) for n in "ABC"], [0, 0, 0])
+
+    def test_a_guest_that_pressed_went_quiet_and_was_only_loading_is_reset_when_heard_released(self):
+        a, b, c = self.quiet(1, True)
+        self.advance(8.0)
+        self.heard_released(b)
+
+    def test_a_guest_that_pressed_went_quiet_and_still_holds_gets_no_reset_until_it_is_released(self):
+        a, b, c = self.quiet(1, True)
+        self.advance(8.0)
+        for _ in range(6):
+            self.send(b, 0x0F, LEAVE, stall=sb.LS_STALL)
+            self.advance(0.5)
+            self.assertEqual(self.resets("B"), 0)
+        self.send(b, 0, LEAD)
+        self.advance(0.5)
+        self.assertEqual(self.resets("B"), 3)
+
+    def test_a_mister_that_pressed_and_went_quiet_loads_its_lobby_disc_only_once_the_hold_is_over(self):
+        a, b, c = ls = self.room3(launcher=("A",))
+        self.play(ls, 40)
+        self.alive(a)
+        t0 = self.left(a)
+        self.advance(sb.LS_LEAVE_HOLD_S - 0.5)
+        self.assertIsNone(a.ls.sid)
+        self.assertEqual(self.lobby_loads, [])
+        self.until(lambda: self.lobby_loads, 1.5, "the load at the cap")
+        self.assertEqual((self.lobby_loads, self.resets("A")), (["A"], 0))
+
+    def test_a_host_that_went_quiet_without_the_leave_bit_is_reset_at_once_as_before(self):
+        a, b, c = self.quiet(0, False)
+        self.assertEqual(self.resets("A"), 3)
+        self.assertIsNone(a.ls.leaver)
+
+    def test_a_guest_that_went_quiet_without_the_leave_bit_is_left_as_before(self):
+        a, b, c = self.quiet(1, False)
+        self.assertIsNone(b.ls.leaver)
+        self.assertFalse(b.returning)
+        self.advance(8.0)
+        for _ in range(3):
+            self.send(b, 0, LEAD)
+            self.advance(0.5)
+        self.assertEqual(self.resets("B"), 0)
 
 
 class Ctl(test_rooms.Rooms):
@@ -563,6 +911,16 @@ class NoShow(test_rooms.Rooms):
         self.assertNotEqual({row[2] for row in rows}, {0})              # C plays
         self.assertEqual(a.ls.relay.dead, set())
         self.wait(sb.LS_BOOT_RETRY_S * 2, h)
+        self.assertEqual(launcher.loads, 1)
+
+    def test_the_boot_retry_counts_from_go_not_from_the_sessions_start(self):
+        a, b, c = ls = self.room3(count=10.0)                           # its GO comes 13 s into the session
+        launcher, shelf = self.mister()
+        h = self.helper(c, launcher, shelf)
+        h.game = BM
+        self.wait(sb.LS_BOOT_RETRY_S - 1, h)                            # 42 s after the start, 29 s after its GO
+        self.assertEqual(launcher.loads, 0)
+        self.wait(2, h)
         self.assertEqual(launcher.loads, 1)
 
     def test_the_discs_hello_pair_after_the_retry_still_gets_start(self):

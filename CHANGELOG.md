@@ -9,6 +9,11 @@
 - Back from a room's game, Aether goes straight to the room without re-checking the game list.
 - No dialling at power-on unless **Go online at start** is on.
 - The lobby keeps one waiting entry on the community matchmaker instead of one per player; when that player leaves, the next takes over within seconds.
+- A room offers only the games everyone in it has (a Lite disc has just its own game); a refused pick or Start names who lacks it.
+- A player with no online games on their card no longer holds up a room: they sit out, are told why, and the others start without them. An SD card that isn't answering is said as that, and its player is back in once it answers.
+- Every player shows what they are doing, in the players list, the room and on the phone page: in the lobby, in someone's room, loading, playing, returning, reconnecting, or offline after 30 seconds off the call.
+- Alone in a room with a game picked, the room's news line says "<game> needs 2 players" until someone joins.
+- In a room, **Z** (on a Lite disc, **C**) shows the room list without leaving your room; **B** goes back.
 
 ### On the console
 - The game list updates itself at start-up, including games inside folders.

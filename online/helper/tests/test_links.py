@@ -2,9 +2,12 @@
 """sbhelper peer links on localhost sockets with a fake clock.  /usr/bin/python3 -m unittest -v test_links"""
 
 import importlib.util
+import json
+import logging
 import os
 import random
 import shutil
+import signal
 import socket
 import struct
 import tempfile
@@ -819,7 +822,7 @@ class Intro(LinkTest):
         sb.Links._send_intro(old, old.peers[a.hid], old.peers[a.hid], token)    # never played with A: ignored
         self.pump()
         self.assertEqual(a.stats["intro_rx"], 0)
-        ghost = types.SimpleNamespace(addr=("127.0.0.1", 9), name="GHOST", hid=b"g" * 8, ext_port=9, state="linked")
+        ghost = types.SimpleNamespace(addr=("127.0.0.1", 9), name="GHOST", hid=b"g" * 8, ext_port=9, ext_ip=None, state="linked")
         x._send_intro(x.peers[a.hid], ghost, os.urandom(sb.TOKEN_LEN))          # a lobby helper: accepted
         self.pump()
         self.assertEqual(a.stats["intro_rx"], 1)
@@ -1378,6 +1381,699 @@ class FirstContactGuard(Security):
         self.assertIn("BOB2", rows(a)[1])
 
 
+class Hairpin:
+    """One router for helpers on pub: it hairpins, and rewrites the source port of those in rewrite (a reply to
+    that port reaches the sender, as the router's mapping does). Their LAN announce goes nowhere."""
+
+    def __init__(self, pub, nodes, rewrite=()):
+        self.pub, self.q, self.at, self.src = pub, [], {}, {}
+        for i, l in enumerate(nodes):
+            l.ext, l.lan_addr = (pub, 20011 + i), "127.0.0.1"
+            self.src[l] = (pub, 1266 + i) if l in rewrite else l.ext
+            self.at[l.ext[1]] = self.at[self.src[l][1]] = l
+            l._sendto = lambda data, addr, l=l: self.send(l, data, addr)
+
+    def send(self, l, data, addr):
+        to = self.at.get(addr[1]) if addr[0] == self.pub else None
+        if to is not None and to is not l:
+            self.q.append((to, bytes(data), self.src[l]))
+
+    def drain(self):
+        while self.q:
+            to, data, src = self.q.pop(0)
+            to._datagram(data, src)
+
+    def restart(self, old, new, port=None):
+        """new takes old's place: its forwarded port stays; port: its rewritten one was dropped, and is now this."""
+        new.ext, new.lan_addr = old.ext, old.lan_addr
+        src = self.src.pop(old)
+        if port is not None and src != old.ext:
+            del self.at[src[1]]
+            src = (self.pub, port)
+        self.src[new], self.at[new.ext[1]], self.at[src[1]] = src, new, new
+        new._sendto = lambda data, addr: self.send(new, data, addr)
+
+
+class PortRewrite(Security):
+    """A router that rewrites the source port on the way: a first HELLO takes a pending candidate when its IP is
+    the candidate's and its ext_port the candidate's port (#15), with the exact address first and no strikes."""
+
+    PUB = "11.0.0.50"                   # public to ipaddress (203.0.113.0/24 counts as private there)
+    IP = "11.0.0.7"
+    lan_target_first, logged = FirstContactGuard.lan_target_first, FirstContactGuard.logged
+
+    def run_hairpin(self, net, secs=6.0):
+        end = self.clock.t + secs
+        while self.clock.t < end:
+            self.clock.t += 0.5
+            for l in self.all:
+                l.tick()
+                net.drain()
+
+    def hairpin_pair(self, rewrite, make=None):
+        a, b = (make or self.make)("ALICE"), (make or self.make)("BOB")
+        net = Hairpin(self.PUB, (a, b), rewrite=[(a, b)[i] for i in rewrite])
+        self.finding(a)
+        self.finding(b)
+        a._add_candidate((self.PUB, b.ext[1]), lan_target=b.ext[1])      # as the matchmaker answers one household
+        b._add_candidate((self.PUB, a.ext[1]), lan_target=a.ext[1])
+        self.run_hairpin(net)
+        return a, b, net
+
+    def linked_to(self, l, other):
+        p = l.peers.get(other.hid)
+        return p is not None and p.state == "linked" and p.sess is not None
+
+    def test_a_rewritten_port_links(self):
+        a, b, net = self.hairpin_pair(rewrite=(0,))
+        self.assertTrue(self.linked_to(a, b) and self.linked_to(b, a))
+        self.assertEqual((a.peers[b.hid].addr, b.peers[a.hid].addr), ((self.PUB, b.ext[1]), net.src[a]))
+        self.assertEqual((a.find, b.find), (None, None))
+
+    def test_both_sides_rewritten_at_once_link(self):
+        a, b, net = self.hairpin_pair(rewrite=(0, 1))
+        self.assertTrue(self.linked_to(a, b) and self.linked_to(b, a))
+        self.assertEqual((a.peers[b.hid].addr, b.peers[a.hid].addr), (net.src[b], net.src[a]))
+
+    def test_the_same_ip_with_another_ext_port_is_refused_and_logged(self):
+        a = self.make("ALICE")
+        self.finding(a)
+        a.cands.append(sb.Candidate((self.IP, 40001), self.clock()))
+        pub = pow(2, 99991, sb.DH_P).to_bytes(sb.DH_LEN, "big")
+        lines = self.logged(lambda: a._datagram(self.lan_target_first(pub, ext_port=40002), (self.IP, 1266)))
+        self.assertEqual(a.hs, {})
+        self.assertTrue(any("%s:1266 ignored" % self.IP in m and "claims port 40002" in m and
+                            "%s:40001" % self.IP in m for m in lines), lines)
+        a.cands = [sb.Candidate(("192.168.1.5", 20011), self.clock())]          # the loose rule is for public IPs
+        a._datagram(self.lan_target_first(pub, ext_port=20011), ("192.168.1.5", 1266))
+        self.assertEqual(a.hs, {})
+
+    def test_two_candidates_on_one_ip_take_the_one_named(self):
+        a = self.make("ALICE")
+        self.finding(a)
+        a.cands = [sb.Candidate((self.IP, 40001), self.clock()), sb.Candidate((self.IP, 40002), self.clock())]
+        pub = pow(2, 99991, sb.DH_P).to_bytes(sb.DH_LEN, "big")
+        a._datagram(self.lan_target_first(pub, ext_port=40002), (self.IP, 1266))
+        self.assertEqual([h.n for h in a.hs.values()], [a.cands[1].n])
+        a.hs.clear()
+        a.cands = [sb.Candidate((self.IP, 40002), self.clock()), sb.Candidate((self.IP, 40002), self.clock())]
+        a._datagram(self.lan_target_first(pub, ext_port=40002), (self.IP, 1266))
+        self.assertEqual(a.hs, {})                                         # several could match: none taken
+
+    def test_the_exact_address_comes_before_a_loose_match(self):
+        a = self.make("ALICE")
+        self.finding(a)
+        a.cands = [sb.Candidate((self.IP, 40002), self.clock()), sb.Candidate((self.IP, 1266), self.clock())]
+        pub = pow(2, 99991, sb.DH_P).to_bytes(sb.DH_LEN, "big")
+        a._datagram(self.lan_target_first(pub, ext_port=40002), (self.IP, 1266))
+        self.assertEqual([h.n for h in a.hs.values()], [a.cands[1].n])
+
+    def test_a_loose_hello_naming_a_linked_player_does_not_end_the_find(self):
+        a, b = self.make("ALICE"), self.make("BOB")
+        self.link(a, b)
+        self.finding(a)
+        a.cands.append(sb.Candidate((self.IP, 40001), self.clock()))
+        head = struct.pack(">BBHH", sb.VERSION, sb.HELLO_FIRST, 0, 40001) + os.urandom(8) + sb.NO_NONCE + \
+            pow(2, 99991, sb.DH_P).to_bytes(sb.DH_LEN, "big")
+        flags = a.flags
+        a._datagram(sb.DGRAM + bytes([sb.D_HELLO]) + b.hid + head + bytes(sb.HELLO_MAC), (self.IP, 1266))
+        self.assertIsNotNone(a.find)
+        self.assertEqual(a.flags, flags)
+        a._datagram(sb.DGRAM + bytes([sb.D_HELLO]) + b.hid + head + bytes(sb.HELLO_MAC), (self.IP, 40001))
+        self.assertIsNone(a.find)                                          # the exact address still ends it
+
+    def test_bad_loose_hellos_do_not_block_the_ip(self):
+        a = self.make("ALICE")
+        self.finding(a)
+        a.cands.append(sb.Candidate((self.IP, 40001), self.clock()))
+        mine = pow(2, 99991, sb.DH_P).to_bytes(sb.DH_LEN, "big")
+
+        def bad():
+            for _ in range(sb.STRIKES_MAX * 2):
+                a._datagram(self.lan_target_first((1).to_bytes(sb.DH_LEN, "big")), (self.IP, 1266))
+                a._datagram(self.lan_target_first(mine, echo=os.urandom(8)), (self.IP, 1266))
+        lines = self.logged(bad)
+        self.assertFalse(a._blocked((self.IP, 1), self.clock()))
+        self.assertEqual((a.strikes, a.stats["struck"]), ({}, 0))
+        self.assertTrue(any("bad first-contact key" in m for m in lines), lines)
+
+    def test_loose_hellos_with_no_token_do_not_block_the_ip(self):
+        a = self.make("ALICE")
+        self.finding(a)
+        a.cands.append(sb.Candidate((self.IP, 40001), self.clock()))
+
+        def bad(ext_port):
+            head = struct.pack(">BBHH", sb.VERSION, 0, 0, ext_port) + os.urandom(8) + sb.NO_NONCE
+            a._datagram(sb.DGRAM + bytes([sb.D_HELLO]) + os.urandom(8) + head + os.urandom(sb.HELLO_MAC),
+                        (self.IP, 1266))
+        for _ in range(sb.STRIKES_MAX * 2):
+            bad(40001)
+        self.assertEqual((a.strikes, a.stats["struck"]), ({}, 0))
+        for _ in range(sb.STRIKES_MAX):
+            bad(40002)                                                     # not the candidate's port: struck as ever
+        self.assertTrue(a._blocked((self.IP, 1), self.clock()))
+
+    def test_a_linked_players_proven_hello_on_a_rewritten_port_ends_the_find(self):
+        a, b, net = self.hairpin_pair(rewrite=(0,))
+        self.finding(b)
+        b.cands.append(sb.Candidate((self.PUB, a.ext[1]), self.clock()))
+        p = b.peers[a.hid]
+        a._hello((self.PUB, b.ext[1]), p.sess_nonces[0], p.sess_nonces[1], p.token, reply=True)
+        net.drain()
+        self.assertIsNone(b.find)
+
+    def test_a_lobby_candidate_linked_on_a_rewritten_port_is_done(self):
+        a, b = self.make("ALICE"), self.make("BOB")
+        net = Hairpin(self.PUB, (a, b), rewrite=(a, b))
+        a.cands.append(sb.Candidate((self.PUB, b.ext[1]), self.clock(), lobby=True))
+        b.cands.append(sb.Candidate((self.PUB, a.ext[1]), self.clock(), lobby=True))
+        self.run_hairpin(net, 3.0)
+        self.assertTrue(self.linked_to(a, b) and self.linked_to(b, a))
+        self.assertEqual((a.cands, b.cands), ([], []))
+
+    def test_a_find_replaced_by_another_logs_its_end(self):
+        a = self.make("ALICE")
+        a._sendto = lambda data, addr: None
+        a.start_find(None, sb.ROLE_DIRECT, (self.IP, 40001))
+        lines = self.logged(lambda: a.start_find(None, sb.ROLE_DIRECT, (self.IP, 40002)))
+        self.assertTrue(any(m.startswith("FIND cancelled") for m in lines), lines)
+
+    def test_a_find_that_nobody_answered_logs_its_end(self):
+        a = self.make("ALICE")
+        a.start_find(None, sb.ROLE_DIRECT, (self.IP, 40001))
+        a._sendto = lambda data, addr: None
+        lines = self.logged(lambda: self.advance(sb.CANDIDATE_S + 1, a))
+        self.assertTrue(any(m.startswith("FIND ended") for m in lines), lines)
+
+    def test_an_outsider_is_introduced_to_the_forwarded_port(self):
+        a, b, c = self.make("ALICE"), self.make("BOB"), self.make("CAROL")
+        net = Outside(self.PUB, (a, b), c, rewrite=(a,))
+        for x, y in ((a, b), (b, a), (b, c), (c, b)):
+            x.cands.append(sb.Candidate(y.ext, self.clock(), lobby=True))
+        lines = self.logged(lambda: self.run_hairpin(net, 12.0))
+        self.assertEqual(b.peers[a.hid].addr, net.src[a])                  # BOB has her on the rewritten port
+        self.assertTrue(any("introduced ALICE at %s:%d" % a.ext in m for m in lines), lines)
+        self.assertTrue(self.linked_to(c, a) and self.linked_to(a, c))
+
+    def test_an_introduction_takes_only_the_port_from_the_peers_claim(self):
+        a, b, net = self.hairpin_pair(rewrite=(0,))
+        to = sb.Peer(9, b"C" * 8, Outside.OUT, self.clock(), os.urandom(sb.TOKEN_LEN))
+        p = b.peers[a.hid]
+        for ip, port, want in ((self.PUB, 40001, (self.PUB, 40001)),       # a lie: another port on its own IP
+                               ("12.0.0.77", 40001, net.src[a]),           # somebody else's IP: nothing changes
+                               (self.PUB, 0, net.src[a]), (None, 40001, net.src[a])):       # not said
+            p.ext_ip, p.ext_port = ip, port
+            self.assertEqual(b._intro_addr(to, p), want, (ip, port))
+
+    def test_a_false_port_introduced_reaches_only_a_helper_that_refuses_it(self):
+        """The most it gains: a stranger's helper on its own IP strikes the introduced one. A find still links them."""
+        b, c = self.make("BOB"), self.make("CAROL")
+        net = Outside(self.PUB, (b,), c)
+        c.vouched.append(sb.Vouch(os.urandom(sb.TOKEN_LEN), b.ext, "ALICE", b"A" * 8, self.clock()))
+        self.run_hairpin(net, 10.0)
+        self.assertEqual((b.peers, c.peers), ({}, {}))
+        self.assertTrue(b._blocked(c.ext, self.clock()))
+        for x, y in ((b, c), (c, b)):
+            self.finding(x)
+            x._add_candidate(y.ext)
+        self.run_hairpin(net)
+        self.assertTrue(self.linked_to(b, c) and self.linked_to(c, b))
+
+    def test_finding_a_player_linked_on_a_rewritten_port_ends_at_once(self):
+        a, b, net = self.hairpin_pair(rewrite=(0,))
+        p = b.peers[a.hid]
+        lines = self.logged(lambda: b.start_find(None, sb.ROLE_DIRECT, a.ext))
+        self.assertEqual((b.find, b.cands, b.flags & sb.F_RESULTS), (None, [], sb.F_FIND_KNOWN), lines)
+        self.assertTrue(any(m.startswith("FIND reached ALICE") and "already linked" in m for m in lines), lines)
+        self.assertEqual(list(b.peers.values()), [p])
+
+    def claim(self, liar, addr, net, secs=3.0):
+        """liar's INFO says its public address is addr from now on, as its helper would after such a STUN answer."""
+        liar.ext = addr
+        self.run_hairpin(net, secs)
+
+    def test_a_linked_players_false_address_does_not_end_a_find_for_it(self):
+        a, b, net = self.hairpin_pair(rewrite=(0,))
+        p = b.peers[a.hid]
+        self.claim(a, (self.IP, 40001), net)                               # a lie: it is another player's address
+        self.assertEqual((p.addr, p.state, p.ext_ip, p.ext_port), (net.src[a], "linked", None, 40001))
+        lines = self.logged(lambda: b.start_find(None, sb.ROLE_DIRECT, (self.IP, 40001)))
+        self.assertIsNotNone(b.find)
+        self.assertEqual(([c.addr for c in b.cands], b.flags & sb.F_FIND_KNOWN), ([(self.IP, 40001)], 0))
+        self.assertFalse(any("already linked" in m for m in lines), lines)
+
+    def test_a_linked_players_false_address_leaves_the_lobby_trying_it(self):
+        a, b, net = self.hairpin_pair(rewrite=(0,))
+        self.claim(a, (self.IP, 40001), net)                               # another lobby's door, by its entry
+        self.assertTrue(b._lobby_cand((self.IP, 40001)))
+        self.assertEqual([(c.addr, c.lobby) for c in b.cands], [((self.IP, 40001), True)])
+        self.assertFalse(b._lobby_cand(net.src[a]))                        # the liar itself, where we see it
+        self.assertEqual(len(b.cands), 1)
+
+    def test_an_outsider_claiming_our_public_ip_is_not_of_our_household(self):
+        b, c = self.make("BOB"), self.make("CAROL")
+        net = Outside(self.PUB, (b,), c)
+        for x, y in ((b, c), (c, b)):
+            self.finding(x)
+            x._add_candidate(y.ext)
+        self.run_hairpin(net)
+        p = b.peers[c.hid]
+        self.assertEqual((p.addr, p.ext_ip, b._household_peer(p), b._house_ok()),
+                         (Outside.OUT, Outside.OUT[0], False, True))
+        c.set_present(True)
+        c.set_present(False)                                               # a household member so would hold us back
+        lines = self.logged(lambda: self.claim(c, (self.PUB, 20012), net))
+        self.assertEqual((p.state, p.lflags & sb.L_PRESENT, p.absent < sb.HOUSE_BLOCK_S), ("linked", 0, True))
+        self.assertEqual((p.ext_ip, b._household_peer(p), b._house_ok(), b._house_blocked(), b.house_paths()),
+                         (None, False, True, False, ""))
+        self.assertFalse(any("household link" in m for m in lines), lines)
+
+    def test_a_claim_that_is_the_address_we_see_is_kept(self):
+        a, b, net = self.hairpin_pair(rewrite=(0,))
+        p = b.peers[a.hid]
+        self.assertEqual((p.addr[0], p.ext_ip, p.ext_port, b._household_peer(p)), (self.PUB, self.PUB, a.ext[1], True))
+        b.start_find(None, sb.ROLE_DIRECT, (self.PUB, 40002))              # another port on its IP is looked for
+        self.assertEqual([c.addr for c in b.cands], [(self.PUB, 40002)])
+        p.state = "gone"                                                   # its claim ends with its link
+        b.start_find(None, sb.ROLE_DIRECT, a.ext)
+        self.assertEqual([c.addr for c in b.cands], [a.ext])
+
+    def test_a_lan_peers_claim_is_kept(self):
+        a, b = self.make("ALICE"), self.make("BOB")
+        net = House(self.PUB, (a, b), hairpin=False)
+        for x, y in ((a, b), (b, a)):
+            self.finding(x)
+            x._add_candidate((self.PUB, y.ext[1]), lan_target=y.ext[1])
+        lines = self.logged(lambda: self.run_hairpin(net, sb.CANDIDATE_S + 1))
+        p = b.peers[a.hid]
+        self.assertEqual((p.addr, p.state, p.ext_ip, b._household_peer(p)), (net.lan[a], "linked", self.PUB, True))
+        self.assertTrue(any(m.startswith("household link to ") and m.endswith(" over lan") for m in lines), lines)
+
+    def test_a_claim_seen_from_a_carriers_shared_address_is_kept(self):
+        """Two players behind one carrier's NAT see each other at 100.64.x.x: neither private nor global."""
+        cg = "100.64.0.5"
+        a, b = self.make("ALICE"), self.make("BOB")
+        net = Hairpin(cg, (a, b))
+        for x, y in ((a, b), (b, a)):
+            self.finding(x)
+            x._add_candidate(y.ext)
+        for x in (a, b):
+            x.ext = (self.PUB, x.ext[1])                                   # as its STUN saw it: the carrier's public IP
+        self.run_hairpin(net)
+        p = b.peers[a.hid]
+        self.assertEqual((p.addr, p.state, p.ext_ip, b._household_peer(p)), ((cg, 20011), "linked", self.PUB, True))
+        self.finding(b)
+        b._add_candidate((self.PUB, 20011))                                # so the matchmaker's answer for it is known
+        self.assertEqual((b.find, b.cands), (None, []))
+
+    def test_an_address_that_is_no_ip_keeps_the_claim_and_does_not_raise(self):
+        a, b, net = self.hairpin_pair(rewrite=(0,))
+        p, got, on_info = b.peers[a.hid], [], b._on_info
+        b._on_info = lambda q, body: (got.append(body), on_info(q, body))
+        self.run_hairpin(net, 2.0)
+        b._on_info = on_info
+        for seen in ("no address", "", "11.0.0", "fe80::1%eth0"):
+            p.addr, p.ext_ip = (seen, 1266), None
+            b._on_info(p, got[-1])
+            self.assertEqual(p.ext_ip, self.PUB, seen)                     # nothing to hold the claim against
+        p.addr = net.src[a]
+        a.ext = None                                                       # no STUN answer yet: 0.0.0.0, no claim
+        self.run_hairpin(net, 2.0)
+        self.assertEqual((p.state, p.ext_ip, p.ext_port), ("linked", None, 20011))
+
+    def saved_pair(self, rewrite):
+        return self.hairpin_pair(rewrite, make=lambda name: self.make_s(name, name))
+
+    def restart_both(self, net, *ls, ports=(None, None)):
+        """Both helpers killed and started again from their state files; ports: their new rewritten ones."""
+        out = []
+        for l, port in zip(ls, ports):
+            l.close()
+            self.all.remove(l)
+            out.append(self.make_s(l.local["name"], l.local["name"]))
+            net.restart(l, out[-1], port)
+        return out
+
+    def test_a_restart_relinks_while_the_rewritten_ports_last(self):
+        a, b, net = self.saved_pair(rewrite=(0, 1))
+        a, b = self.restart_both(net, a, b)
+        self.run_hairpin(net)
+        self.assertTrue(self.linked_to(a, b) and self.linked_to(b, a))
+
+    def test_a_restart_relinks_when_one_rewritten_port_is_gone(self):
+        a, b, net = self.saved_pair(rewrite=(0,))
+        a, b = self.restart_both(net, a, b, ports=(1300, None))
+        self.run_hairpin(net)
+        self.assertTrue(self.linked_to(a, b) and self.linked_to(b, a))
+
+    def test_a_restart_relinks_when_both_rewritten_ports_are_gone(self):
+        a, b, net = self.saved_pair(rewrite=(0, 1))
+        a, b = self.restart_both(net, a, b, ports=(1300, 1301))
+        self.run_hairpin(net, sb.RELINK_FAST_FOR + 2 * sb.RELINK_SLOW_S)
+        self.assertTrue(self.linked_to(a, b) and self.linked_to(b, a))
+
+    def recent(self, a, addr, ext_port):
+        hid = os.urandom(8)
+        a.recent[hid] = {"addr": addr, "name": "R", "seen": a.wall(), "token": os.urandom(sb.TOKEN_LEN),
+                         "played": True, "ext_port": ext_port}
+        return hid
+
+    def called(self, a):
+        """The addresses one round of relinks says HELLO to."""
+        sent = []
+        a._sendto = lambda data, addr: sent.append(addr)
+        a.relink_next.clear()
+        a._relink(self.clock())
+        return sent
+
+    def test_a_recent_peer_is_called_at_both_its_ports(self):
+        a = self.make("ALICE")
+        self.recent(a, (self.IP, 1266), 40001)
+        lines = self.logged(lambda: self.assertEqual(self.called(a), [(self.IP, 1266), (self.IP, 40001)]))
+        self.assertTrue(any("%s:40001 too" % self.IP in m for m in lines), lines)
+        self.assertEqual(self.logged(lambda: self.called(a)), [])          # said once
+        for addr, port in (((self.IP, 1266), 1266), ((self.IP, 1266), 0), (("192.168.1.5", 20011), 40001)):
+            a.recent.clear()
+            self.recent(a, addr, port)
+            self.assertEqual(self.called(a), [addr])
+
+    def test_a_lost_peer_is_called_at_both_its_ports(self):
+        a, b, net = self.hairpin_pair(rewrite=(0,))
+        b.peers[a.hid].state = "lost"
+        self.assertEqual(self.called(b), [net.src[a], a.ext])
+
+    def test_a_recent_peers_port_that_a_linked_player_has_is_not_called(self):
+        a, b, net = self.hairpin_pair(rewrite=(0,))                        # b has a at :1266, forwarded :20011
+        hid = self.recent(b, (self.PUB, 1290), 1266)                       # a false port: where the linked one is
+        self.assertEqual(self.called(b), [(self.PUB, 1290)])
+        b.recent[hid]["ext_port"] = a.ext[1]                               # its forwarded one
+        self.assertEqual(self.called(b), [(self.PUB, 1290)])
+        self.assertIn(hid, b.recent)
+        b.recent[hid].update(addr=(self.PUB, 1266), ext_port=40009)        # its old mapping is another's now
+        self.assertEqual(self.called(b), [(self.PUB, 40009)])
+        b.recent[hid]["ext_port"] = 0
+        self.assertEqual(self.called(b), [])
+        self.assertNotIn(hid, b.recent)
+
+    def test_a_false_port_in_recent_reaches_only_a_helper_that_refuses_it(self):
+        """The most it gains: a stranger's helper on its own IP strikes ours. A find between the two still links."""
+        a, b = self.make("ALICE"), self.make("BOB")
+        net = Hairpin(self.PUB, (a, b))
+        self.recent(a, (self.PUB, 1290), b.ext[1])
+        self.run_hairpin(net, 20.0)
+        self.assertEqual((a.peers, b.peers), ({}, {}))
+        self.assertTrue(b._blocked(a.ext, self.clock()))
+        for x, y in ((a, b), (b, a)):
+            self.finding(x)
+            x._add_candidate(y.ext)
+        self.run_hairpin(net)
+        self.assertTrue(self.linked_to(a, b) and self.linked_to(b, a))
+
+    def test_the_state_file_keeps_the_forwarded_port_and_older_files_load(self):
+        a, b, net = self.saved_pair(rewrite=(0, 1))
+        with open(b.state_file) as f:
+            d = json.load(f)
+        v = d["peers"][a.hid.hex()]
+        self.assertEqual((v["addr"], v["ext_port"]), (list(net.src[a]), a.ext[1]))      # addr: what older helpers read
+        for port, want in ((a.ext[1], a.ext[1]), (None, 0), ("x", 0), (-1, 0), (70000, 0), (True, 0), ([1], 0)):
+            v["ext_port"] = port
+            if port is None:
+                del v["ext_port"]                                          # written by an older helper
+            with open(b.state_file, "w") as f:
+                json.dump(d, f)
+            c = self.make_s("BOB", "BOB")
+            r = c.recent[a.hid]
+            self.assertEqual((c.hid, r["addr"], r["token"], r["ext_port"]),
+                             (b.hid, net.src[a], b.peers[a.hid].token, want), port)
+            c._save_state()                                                # and it stays through a save
+            with open(b.state_file) as f:
+                self.assertEqual(json.load(f)["peers"][a.hid.hex()]["ext_port"], want)
+
+    def test_a_household_link_logs_its_path(self):
+        got = []
+        lines = self.logged(lambda: got.extend(self.hairpin_pair(rewrite=(0,))))
+        a, b, net = got
+        self.assertTrue(any(m.startswith("household link to ") and m.endswith(":1266) over public") for m in lines),
+                        lines)
+        ls = sb.Lockstep(b)
+        lines = self.logged(lambda: ls._begin(0x1234, GAME_A, 2, 4, 1, a.hid))
+        self.assertTrue(any("START waits" in m and "household link ALICE public" in m for m in lines), lines)
+
+
+class Outside(Hairpin):
+    """Hairpin's helpers and out, a player elsewhere whose router lets in only addresses out has sent to. The
+    rewritten ports are the hairpin's own mappings: from outside only the forwarded ports get in."""
+
+    OUT = ("12.0.0.9", 20011)
+
+    def __init__(self, pub, nodes, out, rewrite=()):
+        super().__init__(pub, nodes, rewrite)
+        self.out, self.sent = out, set()
+        out.ext, out.lan_addr = self.OUT, "127.0.0.1"
+        out._sendto = lambda data, addr: self.send(out, data, addr)
+
+    def send(self, l, data, addr):
+        if l is self.out:
+            self.sent.add(addr)
+            to = self.at.get(addr[1]) if addr[0] == self.pub else None
+            if to is not None and to.ext == addr:
+                self.q.append((to, bytes(data), self.OUT))
+        elif addr == self.OUT:
+            if l.ext in self.sent:
+                self.q.append((self.out, bytes(data), l.ext))
+        else:
+            super().send(l, data, addr)
+
+
+class House(Hairpin):
+    """Hairpin's helpers on one LAN too: 192.168.1.10, .11...; a LAN broadcast reaches the helper on that port."""
+
+    def __init__(self, pub, nodes, hairpin=True):
+        super().__init__(pub, nodes)
+        self.hairpin, self.lan = hairpin, {}
+        for i, l in enumerate(nodes):
+            l.lan_addr, l.lan_ports = "255.255.255.255", (20011, 20012)
+            self.lan[l] = ("192.168.1.%d" % (10 + i), 20011 + i)
+
+    def send(self, l, data, addr):
+        for to, at in self.lan.items():
+            if to is not l and (addr == at or addr == ("255.255.255.255", at[1])):
+                self.q.append((to, bytes(data), self.lan[l]))
+        if self.hairpin:
+            super().send(l, data, addr)
+
+
+class HouseSetting(Security):
+    """"Saturns in this house link over": Automatic, Internet only or Home network only (#15)."""
+
+    PUB, OUT = "11.0.0.50", ("12.0.0.9", 20011)
+    LAN, HAIR = ("192.168.1.11", 20012), ("11.0.0.50", 20012)
+    ALLOWED = {"auto": {LAN, HAIR, OUT}, "internet": {HAIR, OUT}, "home": {LAN, OUT}}
+    SAYS = {"internet": "over the internet only", "home": "over the home network only"}
+    logged, run_hairpin, linked_to = FirstContactGuard.logged, PortRewrite.run_hairpin, PortRewrite.linked_to
+
+    def at_home(self, mode, tag="a"):
+        a = self.make_s("ALICE", tag)
+        a.ext = (self.PUB, 20011)
+        a.sent = []
+        a._sendto = lambda data, addr: a.sent.append((bytes(data), addr))
+        a.set_house(mode)
+        return a
+
+    def reached(self, a, secs=3.0):
+        """The addresses a says HELLO to in the next secs."""
+        del a.sent[:]
+        end = self.clock.t + secs
+        while self.clock.t < end:
+            self.clock.t += 0.5
+            a.tick()
+        return {addr for data, addr in a.sent if data[4] == sb.D_HELLO}
+
+    def recent(self, a, addr):
+        hid, token = os.urandom(8), os.urandom(sb.TOKEN_LEN)
+        a.recent[hid] = {"addr": addr, "name": "R", "seen": a.wall(), "token": token, "played": True}
+        return hid, token
+
+    def token_hello(self, hid, token, n=None):
+        head = struct.pack(">BBHH", sb.VERSION, 0, 0, 20012) + (n or os.urandom(8)) + sb.NO_NONCE
+        return sb.DGRAM + bytes([sb.D_HELLO]) + hid + head + sb._mac(token, b"hello", hid, head)[:sb.HELLO_MAC]
+
+    def pair_up(self, ma, mb, hairpin=True):
+        a, b = self.make("ALICE"), self.make("BOB")
+        net = House(self.PUB, (a, b), hairpin)
+        for l, m, o in ((a, ma, b), (b, mb, a)):
+            l.set_house(m)
+            self.finding(l)
+            l._add_candidate((self.PUB, o.ext[1]), lan_target=o.ext[1])
+        self.run_hairpin(net, sb.CANDIDATE_S + 1)
+        return a, b, net
+
+    def test_one_side_set_decides_the_path(self):
+        for ma, mb, path in (("internet", "auto", "public"), ("auto", "internet", "public"), ("home", "auto", "lan"),
+                             ("auto", "home", "lan"), ("internet", "internet", "public"), ("home", "home", "lan")):
+            with self.subTest(a=ma, b=mb):
+                a, b, net = self.pair_up(ma, mb)
+                self.assertTrue(self.linked_to(a, b) and self.linked_to(b, a))
+                self.assertEqual((a.house_path(a.peers[b.hid]), b.house_path(b.peers[a.hid])), (path, path))
+                for l in (a, b):
+                    self.all.remove(l)
+                    l.close()
+
+    def test_opposite_settings_never_link_and_each_side_says_why(self):
+        for hairpin in (True, False):
+            got = []
+            lines = self.logged(lambda: got.extend(self.pair_up("internet", "home", hairpin)))
+            self.assertEqual((got[0].peers, got[1].peers), ({}, {}))
+            self.assertTrue(any(m.startswith("HELLO from 192.168.1.11:20012 ignored") and self.SAYS["internet"] in m
+                                for m in lines), lines)
+            if hairpin:
+                self.assertTrue(any(m.startswith("HELLO from 11.0.0.50:20011 ignored") and self.SAYS["home"] in m
+                                    for m in lines), lines)
+            self.assertTrue(any("11.0.0.50:20011 did not answer" in m and self.SAYS["home"] in m for m in lines), lines)
+
+    def test_relink_in_each_mode(self):
+        for mode, allowed in self.ALLOWED.items():
+            a = self.at_home(mode, mode)
+            for addr in (self.LAN, self.HAIR, self.OUT):
+                self.recent(a, addr)
+            self.assertEqual(self.reached(a), allowed, mode)
+
+    def test_home_only_knows_its_public_ip_before_stun_answers(self):
+        a = self.at_home("home")
+        self.recent(a, self.HAIR)
+        self.recent(a, self.OUT)
+        a._save_state()
+        b = self.make_s("ALICE", "a")                                  # restarted: no STUN answer yet
+        b.sent = []
+        b._sendto = lambda data, addr: b.sent.append((bytes(data), addr))
+        self.assertEqual(self.reached(b), {self.OUT})
+
+    def test_incoming_hellos_in_each_mode(self):
+        for mode, allowed in self.ALLOWED.items():
+            for addr in (self.LAN, self.HAIR, self.OUT):
+                a = self.at_home(mode, "%s%d" % (mode, len(self.all)))
+                a.in_lobby = True
+                a.cands = [sb.Candidate(self.HAIR, self.clock(), 20012), sb.Candidate(self.OUT, self.clock())]
+                pub = pow(2, 99991, sb.DH_P).to_bytes(sb.DH_LEN, "big")
+                first = FirstContactGuard.lan_target_first(self, pub, ext_port=20012)
+                hid, token = self.recent(a, addr)
+                v = sb.Vouch(os.urandom(sb.TOKEN_LEN), addr, "V", os.urandom(8), self.clock())
+                a.vouched.append(v)
+                for what, d in (("first", first), ("token", self.token_hello(hid, token)),
+                                ("introduced", self.token_hello(os.urandom(8), v.token))):
+                    with self.subTest(mode=mode, addr=addr, what=what):
+                        del a.sent[:]
+                        a.refused.clear()
+                        lines = self.logged(lambda: a._datagram(d, addr))
+                        self.assertEqual([x[1] for x in a.sent], [addr] if addr in allowed else [])
+                        said = any(self.SAYS.get(mode, "-") in m for m in lines)
+                        self.assertEqual(said, addr not in allowed, lines)
+                self.assertEqual(a.strikes, {})
+
+    def test_introductions_in_each_mode(self):
+        for mode, want in (("auto", {self.LAN, self.HAIR, self.OUT, "lan"}), ("internet", {self.HAIR, self.OUT}),
+                           ("home", {self.LAN, self.OUT, "lan"})):
+            a = self.at_home(mode, "i" + mode)
+            p = a.peers[b"P" * 8] = sb.Peer(1, b"P" * 8, ("12.0.0.1", 20011), self.clock(), os.urandom(sb.TOKEN_LEN))
+            p.sess, p.played = os.urandom(32), True
+
+            def intro(addr):
+                salt, token = os.urandom(8), os.urandom(32)
+                pad = sb._mac(p.sess, b"intro", salt)
+                a._on_intro(p, salt + bytes(x ^ y for x, y in zip(token, pad)) + socket.inet_aton(addr[0]) +
+                            struct.pack(">H", addr[1]) + b"\x01V", self.clock())
+            lines = self.logged(lambda: [intro(x) for x in (self.LAN, self.HAIR, self.OUT)])
+            sent = {"lan" if x[0] == a.lan_addr else x for x in self.reached(a)}
+            self.assertEqual(sent - {p.addr}, want, mode)
+            self.assertEqual(any("introduction from" in m and self.SAYS["internet"] in m for m in lines),
+                             mode == "internet", lines)
+
+    def test_a_find_says_hello_in_each_mode(self):
+        for mode, want in (("auto", {self.HAIR, self.OUT, "lan"}), ("internet", {self.HAIR, self.OUT}),
+                           ("home", {self.OUT, "lan"})):
+            a = self.at_home(mode, "f" + mode)
+            a.cands = [sb.Candidate(self.HAIR, self.clock(), 20012), sb.Candidate(self.OUT, self.clock())]
+            self.assertEqual({"lan" if x[0] == a.lan_addr else x for x in self.reached(a)}, want, mode)
+
+    def test_no_lan_announce_over_the_internet_only(self):
+        for mode, n in (("auto", True), ("internet", False), ("home", True)):
+            a = self.at_home(mode, "l" + mode)
+            a._lan_announce(self.clock())
+            self.assertEqual(bool(a.sent), n, mode)
+
+    def test_a_change_keeps_the_link_there_is(self):
+        a, b, net = self.pair_up("home", "auto")
+        a.set_house("internet")
+        self.run_hairpin(net, 30.0)
+        self.assertTrue(self.linked_to(a, b) and self.linked_to(b, a))
+        p = a.peers[b.hid]
+        self.assertEqual(p.addr, net.lan[b])
+        was = p.sess
+        h = b.hs[a.hid]                                                # a rekey on the link's own address
+        b._hello(net.lan[a], h.n, key=h.key)
+        net.drain()
+        self.assertNotEqual(p.sess, was)
+        p.state = "lost"                                               # lost: the next link follows the setting
+        del net.q[:]
+        b._hello(net.lan[a], b.hs[a.hid].n, key=h.key)
+        net.drain()
+        self.assertEqual(p.state, "lost")
+
+    def test_the_state_file_round_trip_and_the_logged_change(self):
+        a = self.make_s("ALICE", "a")
+        path = os.path.join(self.dir, "a.json")
+
+        def saved():
+            with open(path) as f:
+                return json.load(f)
+        self.assertEqual((a.house, sorted(saved())), ("auto", ["id", "peers"]))
+        lines = self.logged(lambda: a.set_house("internet"))
+        self.assertTrue(any("Automatic -> Internet only" in m for m in lines), lines)
+        self.assertEqual(self.logged(lambda: a.set_house("internet")), [])
+        b = self.make_s("ALICE", "a")
+        self.assertEqual((b.house, b.hid), ("internet", a.hid))
+        b.set_house("auto")
+        self.assertEqual(sorted(saved()), ["id", "peers"])             # Automatic leaves the file as it always was
+        d = dict(saved(), house=["nonsense"])
+        with open(path, "w") as f:
+            json.dump(d, f)
+        self.assertEqual((self.make_s("ALICE", "a").house, self.all[-1].hid), ("auto", a.hid))
+        with self.assertRaises(ValueError):
+            a.set_house("both")
+
+    def test_the_lan_addr_flag_or_its_env_twin_overrides_the_state(self):
+        for args, env, forced in (([], {}, False), (["--lan-addr", "127.0.0.1"], {}, True),
+                                  (["--lan-addr", "255.255.255.255"], {}, True),
+                                  ([], {"SBHELPER_LAN_ADDR": "127.0.0.1"}, True)):
+            with self.subTest(args=args, env=env):
+                d = tempfile.mkdtemp(dir=self.dir)
+                with open(os.path.join(d, "sbhelper_state.json"), "w") as f:
+                    json.dump({"id": "01" * 8, "peers": {}, "house": "internet"}, f)
+                L = self.main_links(d, args, env)
+                self.assertEqual((L.house, L.house_forced, L.house_mode()),
+                                 ("internet", forced, "auto" if forced else "internet"))
+                self.assertEqual(L.lan_addr, "127.0.0.1" if "127.0.0.1" in args or env else "255.255.255.255")
+
+    def main_links(self, d, args, env):
+        got = []
+        saved = (sb.Server.serve_forever, logging.basicConfig, signal.getsignal(signal.SIGTERM), dict(os.environ))
+        sb.Server.serve_forever = lambda srv: got.append(srv.helper.links)
+        logging.basicConfig = lambda **kw: None
+        os.environ.pop("SBHELPER_LAN_ADDR", None)
+        os.environ.update(env)
+        try:
+            rc = sb.main(["--port", "0", "--udp-port", "0", "--udp-host", "127.0.0.1", "--player-file",
+                          os.path.join(d, "p.txt"), "--games", d, "--web-port", "0", "--lobby", "off", "--matchmaker",
+                          "http://127.0.0.1:9/none", "--stun", "127.0.0.1:9"] + args)
+        finally:
+            sb.Server.serve_forever, logging.basicConfig = saved[0], saved[1]
+            signal.signal(signal.SIGTERM, saved[2])
+            os.environ.clear()
+            os.environ.update(saved[3])
+        self.assertEqual(rc, 0)
+        return got[0]
+
+
 class Wire(unittest.TestCase):
     def test_stun_xor_and_plain(self):
         tx = b"123456789012"
@@ -1436,7 +2132,7 @@ class Control(unittest.TestCase):
 
     def test_find_poll_title_drop(self):
         t, _, body = self.hello(self.ha, self.ca, GAME_A, b"DIE HARD")
-        self.assertEqual(struct.unpack(">I", body[1:5])[0], sb.CAPS)
+        self.assertEqual(struct.unpack(">I", body[1:5])[0], sb.CAPS & ~sb.CAP_ROOM_STATUS)
         self.hello(self.hb, self.cb, GAME_B, b"LAST BRONX")
         self.assertEqual(self.ask(self.ha, self.ca, sb.T_SET_NAME, b"\x05ALICE")[0], sb.T_OK)
         addr = ("127.0.0.1:%d" % self.lb.port).encode()

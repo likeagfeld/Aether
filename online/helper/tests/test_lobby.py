@@ -28,6 +28,8 @@ sb.START_COUNT_S = 0          # a room's Start loads at once here; test_room_rul
 import test_e2e  # noqa: E402
 
 GAME_A, GAME_B = 0xA007FED9, 0x299ABC16
+with open(os.path.join(SB, "sbc.h")) as _f:
+    SBC_VERSION = int(re.search(r"#define SB_VERSION\s+(\d+)", _f.read()).group(1))    # what the discs' HELLO says
 CAP = 20                    # the agreed link cap, written out so a changed MAX_PEERS fails here
 
 
@@ -201,7 +203,7 @@ class Lobby(unittest.TestCase):
         names = {l.name for l in group}
         return all(set(self.linked(l)) == names - {l.name} for l in group)
 
-    def row(self, l, name, ver=sb.LOBBY_SATURN_VERSION):
+    def row(self, l, name, ver=sb.STATUS_SATURN_VERSION):
         """(where, game, mine, theirs) from l's STATE pages for the named peer, and the trailer."""
         start, total = 0, 1
         while start < total:
@@ -333,14 +335,21 @@ class Door(Lobby):
         group = self.six()
         d = self.door(group)
         self.assertIs(d, min(group, key=lambda l: l.hid))
-        seen = []
+        seen, n = [], len(self.mm.log)
         for _ in range(240):
             self.step(0.5)
             seen.append(self.mm.waiting())
             self.assertEqual([l.name for l in group if l.door], [d.name])
         self.assertTrue(all(w in ([], [d.ext[0]]) for w in seen), seen)
-        gaps = [len(g) for g in "".join("1" if w else "0" for w in seen).split("1")]
-        self.assertLessEqual(max(gaps) * 0.5, sb.POLL_S + 2 * sb.MM_GAP_S)   # a heal's pop lasts to the door's status
+        # a heal's pop lasts to the door's status; two members' heals may take two entries in a row
+        popped, gone = None, []
+        for q in self.mm.log[n:] + [dict(action="wait", t=self.clock())]:
+            if q["action"] == "match" and popped is None:
+                popped = q["t"]
+            elif q["action"] == "wait" and popped is not None:
+                gone.append(q["t"] - popped)
+                popped = None
+        self.assertLessEqual(max(gone), sb.POLL_S + 2 * sb.MM_GAP_S)
         for l in group:
             self.assert_paced(l)
 
@@ -680,7 +689,7 @@ class OneNat(Lobby):
 
     def ghost_intro(self, by, to, port):
         """by introduces to a helper at our household's public address that never answers."""
-        about = types.SimpleNamespace(addr=(self.HOME, port), name="GHOST", hid=b"\x77" * 8, ext_port=port,
+        about = types.SimpleNamespace(addr=(self.HOME, port), name="GHOST", hid=b"\x77" * 8, ext_port=port, ext_ip=None,
                                       state="linked")
         by._send_intro(by.peers[to.hid], about, os.urandom(sb.TOKEN_LEN))
 
@@ -706,7 +715,7 @@ class OneNat(Lobby):
         x = self.make("X", hid=1, pub="73.12.4.9", lan="192.168.1.5")
         self.until(lambda: self.meshed([v, x]), 40, "V and X linked")
         taken = v.peers[x.hid].addr                 # X's address as V has it linked
-        about = types.SimpleNamespace(addr=taken, name="FARKUS2", hid=b"w" * 8, ext_port=taken[1], state="linked")
+        about = types.SimpleNamespace(addr=taken, name="FARKUS2", hid=b"w" * 8, ext_port=taken[1], ext_ip=None, state="linked")
         with self.assertLogs(sb.log, "INFO") as got:
             x._send_intro(x.peers[v.hid], about, os.urandom(sb.TOKEN_LEN))
             self.advance(1.0)
@@ -724,7 +733,7 @@ class OneNat(Lobby):
         self.until(lambda: self.meshed([v, x]), 40, "V and X linked")
         taken = v.peers[x.hid].addr
         for shown in ("X", "X-01"):
-            about = types.SimpleNamespace(addr=taken, name=shown, hid=x.hid, ext_port=taken[1], state="linked")
+            about = types.SimpleNamespace(addr=taken, name=shown, hid=x.hid, ext_port=taken[1], ext_ip=None, state="linked")
             with self.assertLogs(sb.log, "INFO") as got:
                 x._send_intro(x.peers[v.hid], about, os.urandom(sb.TOKEN_LEN))
                 self.advance(1.0)
@@ -834,7 +843,7 @@ class StockGuard(Lobby):
         self.until(lambda: self.meshed([a, b]), 20, "linked")
         a.set_present(False)
         self.advance(1.5)
-        self.assertEqual(self.row(b, "A")[0][0], sb.W_AWAY)
+        self.assertEqual(self.row(b, "A")[0][0], sb.W_RECONNECTING)     # Offline after AWAY_GRACE_S
         a.set_present(True)
         self.advance(1.5)
         self.assertEqual(self.row(b, "A")[0][0], sb.W_SWITCHBOARD)
@@ -1228,7 +1237,7 @@ class MenuClientC(Lobby):
     def test_a_menu_hello_loads_its_list_and_is_sent_the_partners_pick(self):
         a, b = self.pair(GAME_B)
         ha, c = self.client(a)
-        self.assertEqual(c.sent[0], (sb.T_HELLO, bytes([5]) + struct.pack(">II", 0x15F, 0) + b"\x0dSATIATOR MENU"))
+        self.assertEqual(c.sent[0], (sb.T_HELLO, bytes([SBC_VERSION]) + struct.pack(">II", 0x15F, 0) + b"\x0dSATIATOR MENU"))
         self.assertTrue(int(c("hello 15F 4 0 SATIATOR MENU").split()[2], 16) & 0x80)
         self.assertEqual(c("mygames 1 %X=DIE_HARD %X=LAST_BRONX 777=ONLY_THE_MENU" % (GAME_A, GAME_B)), "1")
         self.assertEqual(ha.client_games, {GAME_A: "DIE HARD", GAME_B: "LAST BRONX", 0x777: "ONLY THE MENU"})
@@ -1316,7 +1325,7 @@ class MenuClientC(Lobby):
     def test_the_switchboards_own_calls_are_unchanged(self):
         a, b = self.pair(GAME_B)
         ha, c = self.client(a, hello="hello_sb %X DIE HARD" % GAME_A)
-        self.assertEqual(c.sent[0], (sb.T_HELLO, bytes([5]) + struct.pack(">II", 0x5F | sb.CAP_ROSTER | sb.CAP_DEBUG, GAME_A) +
+        self.assertEqual(c.sent[0], (sb.T_HELLO, bytes([SBC_VERSION]) + struct.pack(">II", 0x5F | sb.CAP_ROSTER | sb.CAP_DEBUG, GAME_A) +
                                      b"\x08DIE HARD"))
         self.partners(a, b)
         b.pick_want(GAME_B)

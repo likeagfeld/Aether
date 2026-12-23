@@ -1296,10 +1296,15 @@ class R11Source(unittest.TestCase):
             self.assertEqual(self.tests, [])                 # never started
         self.assertEqual(self.up(Gh(HDR + b"AETHER_COMPAT = %d\n" % svc.AETHER_COMPAT)).check(lambda: False), "swapped")
 
-    def test_aethers_saturn_version_is_the_builds(self):
+    def test_aethers_saturn_version_is_the_oldest_menu_still_served(self):
+        """Beta 5/6's menus send 5: a helper that needs more must not replace the running one, even when this build's
+        online/sbc.h SB_VERSION is newer."""
         with open(os.path.join(ONLINE, "sbc.h"), "rb") as f:
             m = re.search(rb"#define SB_VERSION\s+(\d+)", f.read())
-        self.assertEqual(svc.AETHER_SATURN_VERSION, int(m.group(1)))
+        self.assertEqual(svc.AETHER_SATURN_VERSION, 5)
+        self.assertLessEqual(svc.AETHER_SATURN_VERSION, int(m.group(1)))
+        self.assertEqual(svc.incompatible(b"VERSION = 7\nMIN_SATURN_VERSION = 1\nLOBBY_SATURN_VERSION = 6\n"),
+                         "LOBBY_SATURN_VERSION 6 is above Aether's 5")
 
     def test_busy_waits(self):
         gh = Gh(b"x = 2\n")

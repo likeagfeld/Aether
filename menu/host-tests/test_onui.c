@@ -799,9 +799,50 @@ static void list_step(void)
     CHECK_INT(om_onui_step(2, 4, OM_PK_A), 2);
 }
 
+/* Z in a room: the room list with the room kept; B, Z or A on our own row goes back, nothing is sent */
+static void rooms_from_a_room(void)
+{
+    static const om_game_rules g4 = { 4, 2, 1 };
+    om_onui u;
+    om_onui_init(&u, "ANNA");
+    u.sess.st = OM_SS_ONLINE; u.sess.in_room = 1; u.sc = OM_SC_ROOM;
+    om_room_init(&u.room, "RUDGER", &g4, 0);
+    om_room_join(&u.room, "ANNA", 0);
+    om_onui_press(&u, OM_PK_Z);
+    CHECK_INT(u.sc, OM_SC_LOBBY); CHECK_INT(u.sess.in_room, 1); CHECK_INT(u.act.kind, OM_LA_NONE);
+    om_onui_press(&u, OM_PK_B);
+    CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.dl, OM_DL_NONE);       /* not the library, not "Leave the room?" */
+    om_onui_press(&u, OM_PK_Z);
+    u.hl.kind = OM_HL_ROOM; u.hl.id = 4; u.hl.flags = 0; strcpy(u.hl.name, "LEO");
+    om_onui_press(&u, OM_PK_A);
+    CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_STR(u.dl_title, "Leave your room first"); CHECK_INT(u.act.kind, OM_LA_NONE);
+    om_onui_press(&u, OM_PK_A);
+    u.hl.kind = OM_HL_CREATE;
+    om_onui_press(&u, OM_PK_A);
+    CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_INT(u.act.kind, OM_LA_NONE); CHECK_INT(u.sess.in_room, 1);
+    om_onui_press(&u, OM_PK_A);
+    u.hl.kind = OM_HL_ROOM; u.hl.flags = OM_HLF_MINE; strcpy(u.hl.name, "RUDGER");
+    om_onui_press(&u, OM_PK_A);
+    CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.dl, OM_DL_NONE);
+    om_onui_press(&u, OM_PK_Z);
+    om_onui_press(&u, OM_PK_Z);
+    CHECK_INT(u.sc, OM_SC_ROOM);
+    om_onui_press(&u, OM_PK_Z);                                     /* the Classic Online row: the library, ours kept */
+    memset(&u.hl, 0, sizeof u.hl); u.hl.kind = OM_HL_CLASSIC;
+    om_onui_press(&u, OM_PK_A);
+    CHECK_INT(u.sc, OM_SC_LIBRARY); CHECK_INT(u.classic, 1); CHECK_INT(u.sess.in_room, 1); CHECK_INT(u.act.kind, OM_LA_NONE);
+    u.sel = 0;
+    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_B);          /* Online again, B */
+    CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.sess.in_room, 1);
+    u.is_host = 1; u.mv = 1;                                        /* "Move to a seat" half done: dropped */
+    om_onui_press(&u, OM_PK_Z);
+    CHECK_INT(u.mv, 0);
+}
+
 int main(void)
 {
     invite_toast();
+    rooms_from_a_room();
     host_online();
     no_ready();
     list_step();

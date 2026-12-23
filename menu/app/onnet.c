@@ -542,19 +542,29 @@ static int count_one(const om_idx_line *l, void *ctx)
     return 0;
 }
 static uint8_t s_mg_free;                   /* MY_GAMES' next read is the player's (my_connect) */
+static uint8_t s_cok;
 static const char *my_at(int i, uint32_t *id)
 {
+    const char *title;
     if (!i) {
         if (s_mg_free) { s_mg_free = 0; idx_ask(); }       /* (link_tick ends it: the list is read over the HELLO's step) */
         idx_size();
         om_idx_cur_init(&s_mgc, idx_rd, s_isize);
     }
-    return om_idx_at(&s_mgc, i, id);
+    title = om_idx_at(&s_mgc, i, id);
+    if (!*id && i < s_ngames) {                            /* "not read" goes out: cache_read reads them again, */
+        s_g.my_unread = 1;                                 /* after a read error OM_IDX_TRIES - 1 times at most */
+        if (idx_silent()) s_cok = 0;
+        else if (s_itries < OM_IDX_TRIES - 1u) { s_itries++; s_cok = 0; }
+    }
+    return title;
 }
 static void games_load(void)
-{
+{   /* no file is an answer (no games); a command the card did not answer, or a part read, is not */
+    uint32_t t = s_diag.tmo;
+    int silent = idx_silent();
     s_ngames = 0;
-    if (idx_scan(count_one, 0) < 0) s_ngames = 0;
+    if (idx_scan(count_one, 0) < 0 || silent || s_diag.tmo != t) { s_ngames = 0; s_g.my_unread = 1; }
     om_idx_cur_init(&s_mgc, idx_rd, s_isize);
     om_glue_set_my_games(&s_g, s_ngames, my_at);
 }
@@ -623,23 +633,27 @@ static uint32_t host(uint16_t at)
 static uint32_t s_cid[OM_GLUE_PICK];
 static uint16_t s_clib[OM_GLUE_PICK];
 static uint8_t s_cn, s_cok;
+static uint8_t s_nread;
 static int cache_one(const om_idx_line *l, void *ctx)
 {
     uint16_t e;
     (void)ctx;
+    if (s_nread < 255u) s_nread++;
     if (s_cn < OM_GLUE_PICK && (e = lib_dir(l->dir)) != 0xFFFFu) { s_cid[s_cn] = l->id; s_clib[s_cn++] = e; }
     return 0;
 }
 static void cache_read(void)
 {
     uint32_t t = s_diag.tmo;                               /* satiator.h: the card's unanswered commands so far */
+    int r;
     if (idx_silent()) return;                              /* (asking nothing is not an answer) */
-    s_cn = 0;
-    idx_scan(cache_one, 0);
+    s_cn = s_nread = 0;
+    r = idx_scan(cache_one, 0);
     s_cok = s_diag.tmo == t;                               /* read once the card answered all of it (no file is an
                                                             * answer: no games). A command it did not answer (2026-12-22):
                                                             * not read, so a card that answers again is read again
                                                             * -- by idx_scan's rule, not on every quiet frame */
+    if (s_cok && !r && s_g.my_unread) om_glue_my_games_read(&s_g, s_ngames = s_nread);
 }
 /* a quiet frame online */
 static void cache_tick(void)
@@ -779,7 +793,7 @@ static void lobby_of(void)
         for (k = 0; k < SB_MAX_PEERS && e->host; k++)
             if (s_g.state.peer[k].idx == e->host) r->ping = s_g.state.peer[k].ping;
         r->flags = (uint8_t)((e->flags & SB_RF_PLAYING ? OM_ODR_PLAYING : 0) |
-                             (e->flags & SB_RF_PRIVATE ? OM_ODR_PRIVATE : 0));
+                             (e->flags & SB_RF_PRIVATE ? OM_ODR_PRIVATE : 0) | (e->flags & SB_RF_MINE ? OM_ODR_MINE : 0));
     }
     for (i = 0; s_l.np < OM_OD_PEERS; i++) {               /* us first, then the helper's (onglue.c om_glue_peer) */
         om_glue_row w;
@@ -791,6 +805,7 @@ static void lobby_of(void)
         o->idx = w.idx;
         o->ping = w.ping;
         o->where = w.where;                                 /* OM_HLP_* and OM_ODP_* agree (onui.h) */
+        o->host = w.host;
         s_l.np++;
     }
     s_l.game = s_g.rhandle ? title_of(s_g.rgame, 0) : 0;   /* a guest's room head and the chip (art audit) */
@@ -883,12 +898,14 @@ static void link_exit(void)
 }
 static void link_shutdown(void)
 {
+    uint8_t unread = s_g.my_unread;
     if (s_g.st >= OM_GS_NAME) sbc_bye(0);
     om_nh_hangup();
     om_glue_init(&s_g);
     s_g.debug = om_online_keep.debug;
     om_pad_remote = 0;
     om_glue_set_my_games(&s_g, s_ngames, my_at);
+    s_g.my_unread = unread;
     om_art_want_lib = 0;                                   /* the library's own art again */
     om_art_want_near[0] = om_art_want_near[1] = 0;
     om_art_hold = 0;
