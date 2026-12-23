@@ -762,7 +762,7 @@ class TwoPads(Session):
             off, on = self.both(holds)
             for seat, first, _, _ in holds:
                 (a,), got = self.late(off, seat, first), self.late(on, seat, first)
-                self.assertEqual(len(got), k > -8, (seat, first, got))
+                self.assertEqual(len(got), k > -7, (seat, first, got))      # the delay is 6 runs: later, its frame is after
                 self.assertLessEqual(max(got + [a]) - a, 1, (seat, first, a, got))      # (the delays differ by a run)
 
     def test_a_button_held_over_the_end_of_anothers_turn_is_no_press_when_no_turn_of_its_own_follows(self):
@@ -798,6 +798,60 @@ class Trailing(Session):
             b._send_in()
         firsts = [struct.unpack(">IBIIB", body[:14])[3:] for body in sent[-3:]]
         self.assertEqual(firsts, [(done - 2, 3), (done - 2, 3), (done - 1, 2)])     # the A before it never; one before
+
+
+class Heat(Session):
+    """A heat nobody plays alone in, from the session's first run: the switch must cost it no delay."""
+    word = 3 | sb.LS_TURN_HALF
+
+    def turn(self, run):
+        return self.word
+
+    def both(self, lat, fps, secs):
+        """(delay changes, runs, stalls) with the switch off and on."""
+        self.LAT, self.FRAME, out = lat, 1.0 / fps, []
+        for on in (False, True):
+            stalls = []
+            end = self.tearDown
+            self.tearDown = lambda: (stalls.extend(l.ls.feed.aux["stalls"] for l in self.ls), end())
+            try:
+                _, runs, delays, spans = self.trace(on, secs)
+            finally:
+                self.tearDown = end
+            self.assertEqual(spans, [])
+            out.append((delays, runs, stalls))
+        return out
+
+    def test_a_heat_has_the_same_delay_and_stalls_on_and_off_on_every_line(self):
+        for lat in (0.03, 0.055, 0.09):
+            for fps in (15, 20, 30):
+                with self.subTest(lat=lat, fps=fps):
+                    off, on = self.both(lat, fps, 45)
+                    self.assertEqual(on, off)
+
+    def test_a_word_of_30_on_a_screen_that_steps_60_times_a_second_is_dropped_once(self):
+        for lat in (0.055, 0.09):
+            (d0, runs0, _), (d1, runs1, _) = self.both(lat, 60, 60)
+            self.assertGreater(runs1[0], 0.985 * runs0[0], (lat, runs0, runs1))
+            self.assertEqual(d1[-1][1], d0[-1][1], (lat, d0, d1))
+            self.assertLessEqual(len(d1), len(d0) + 1, (lat, d0, d1))   # its word is not taken up again
+
+
+class HeatAfterMenus(Heat):
+    """A 60 runs/s menu, then the heat at 30: the shape Winter Heat has."""
+    M = 600
+    turn = lambda self, run: sb.LS_TURN_MENU if run < self.M else self.word          # noqa: E731
+    step_s = lambda self, run: 1 / 60.0 if run < self.M else 1 / 30.0                # noqa: E731
+    test_a_word_of_30_on_a_screen_that_steps_60_times_a_second_is_dropped_once = None
+
+    def test_a_heat_has_the_same_delay_and_stalls_on_and_off_on_every_line(self):
+        for lat in (0.03, 0.055, 0.09):
+            with self.subTest(lat=lat):
+                (d0, _, stalls0), (d1, _, stalls1) = self.both(lat, 60, 60)
+                self.assertEqual((d1[-1][1], stalls1), (d0[-1][1], stalls0), (d0, d1))
+                at = lambda d, run: [x for f, x in d if f <= run][-1]                # noqa: E731
+                for run in range(self.M + 20, self.M + 1200, 20):
+                    self.assertLessEqual(at(d1, run), at(d0, run), (run, d0, d1))
 
 
 class Switch(Session):
@@ -1144,9 +1198,11 @@ class Feed(unittest.TestCase):
             self.assertEqual((f.said, f.measured, f.rate), (30.0, 60.0, 30.0 if on else 60.0))     # at its word
             r = play(f, clock, r, 17, 4, sb.LS_TURN_HALF | 1)
             self.assertAlmostEqual(f.rate, 17.0, delta=0.5)             # a game under its nominal rate counts as it runs
-            r = play(f, clock, r, 40, 4, sb.LS_TURN_HALF | 1)           # (no game does: more than it said)
-            self.assertEqual(f.rate, 30.0 if on else f.measured)
-            play(f, clock, r, 60, 4, 0)
+            r = play(f, clock, r, 40, 2, sb.LS_TURN_HALF | 1)           # faster than it said, two seconds: still its word
+            self.assertEqual(f.rate, min(30.0, f.measured) if on else f.measured)
+            r = play(f, clock, r, 40, 3, sb.LS_TURN_HALF | 1)           # ... and on: the word is wrong
+            self.assertAlmostEqual(f.rate, 40.0, delta=1)
+            play(f, clock, r, 60, 4, sb.LS_TURN_HALF | 1)
             self.assertEqual(f.rate, 60.0)
 
     def test_the_turn_comes_every_fourth_run_and_the_drops_with_the_bad_bytes_slot(self):
