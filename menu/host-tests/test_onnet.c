@@ -1089,7 +1089,7 @@ static void room_rows_carry_state(void)
     int i;
     reset("ANNA");
     go_online();
-    s_mayu_where = SB_W_RECONNECTING | SB_W_UPDATE;
+    s_mayu_where = SB_W_RECONNECTING | SB_W_UPDATE | SB_W_CANT_START;
     s_in_room = 1; s_room_gen++;
     frames(120);
     CHECK_INT(u.sess.in_room, 1);
@@ -1097,7 +1097,7 @@ static void room_rows_carry_state(void)
     CHECK_INT(i >= 0, 1);
     if (i >= 0) CHECK_INT(u.room.m[i].st, OM_ST_RECONNECTING);
     for (unsigned k = 0; k < sizeof want / sizeof want[0]; k++) {
-        for (int bit = 0; bit <= 0x80; bit += 0x80) {    /* the reserved update bit changes nothing */
+        for (int bit = 0; bit <= 0xC0; bit += 0x40) {    /* the reserved status bits change nothing */
             s_mayu_where = (uint8_t)(want[k].where | bit); s_room_gen++;
             frames(120);
             if (i >= 0) CHECK_INT(u.room.m[i].st, want[k].st);
