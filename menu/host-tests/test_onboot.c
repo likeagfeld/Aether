@@ -35,5 +35,27 @@ int main(void)
     CHECK_INT(om_warm_mark(0xFFFFFFFFu, 0xFFFFFFFFu), 0);
     CHECK_INT(om_warm_mark(0x4F4D5752u, 0), 0);
     CHECK_INT(om_warm_mark(0x4F4D5752u, 0x4F4D5752u), 0);
+    /* the quick boot (review 2026-12-22, the owner's rule): only a room's return, with a sign from this power-on */
+    {
+        static const struct { int ob, warm, kept, quick; } t[] = {
+            { OM_OB_BACK, 1, 1, 1 },                       /* a room's game, warm return, the call held */
+            { OM_OB_BACK, 1, 0, 1 },                       /* ... the call lost in the game */
+            { OM_OB_BACK, 0, 1, 1 },                       /* ... through the BIOS (the fallback, the Reset): no mark */
+            { OM_OB_BACK, 0, 0, 0 },                       /* a power-on, ret=1 left by a switch-off inside the game */
+            { OM_OB_NONE, 1, 0, 0 }, { OM_OB_NONE, 1, 1, 0 },   /* a solo game's return */
+            { OM_OB_AUTO, 1, 0, 0 }, { OM_OB_AUTO, 1, 1, 0 },   /* ... with "Go online at start" */
+            { OM_OB_NONE, 0, 1, 0 }, { OM_OB_AUTO, 0, 1, 0 },
+            { OM_OB_NONE, 0, 0, 0 }, { OM_OB_AUTO, 0, 0, 0 } }; /* a power-on */
+        unsigned i;
+        for (i = 0; i < sizeof t / sizeof t[0]; i++)
+            CHECK_INT(om_boot_quick(t[i].ob, t[i].warm, t[i].kept), t[i].quick);
+        /* and through the file: the stale ret=1 on a cold start, then a solo return after it was cleared */
+        CHECK_INT(om_boot_quick(boot("at_start=1\npop_all=0\nret=1\n", 0, &clear), 0, 0), 0);
+        CHECK_INT(om_boot_quick(boot("at_start=1\npop_all=0\nret=0\n", 0, &clear), 1, 0), 0);
+        CHECK_INT(om_boot_min_ui(0, 0), 240);              /* 4.0 s at 59.94 and at 50 Hz */
+        CHECK_INT(om_boot_min_ui(0, 1), 200);
+        CHECK_INT(om_boot_min_ui(1, 0), 24);
+        CHECK_INT(om_boot_min_ui(1, 1), 24);
+    }
     return th_done("test_onboot");
 }

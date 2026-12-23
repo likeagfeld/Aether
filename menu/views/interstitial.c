@@ -13,6 +13,7 @@
 #include "logoblend.h"
 #include "om_fmt.h"
 #include "omlayout.h"
+#include "onboot.h"
 #include "pad.h"
 #include "text.h"
 #include "theme.h"
@@ -61,9 +62,7 @@ static int s_zs;
 #define FADE_IN   15u          /* 250 ms: logo + background up from the animation's black */
 #define SHOW_AT   30u          /* the loading UI appears only if the start-up is still running ~0.5 s in */
 #define UI_RAMP   12u
-#define MIN_SHOW  24u          /* anim=off: once shown, at least 0.4 s before the cut (no flash) */
-#define MIN_UI_NTSC 240u
-#define MIN_UI_PAL  200u       /* the counts tick up and the bar fills over that time */
+#define MIN_SHOW  OM_BOOT_UI_QUICK   /* anim=off: once shown, at least 0.4 s before the cut (no flash) */
 #define READY_MAX 240u         /* om_istl_ready's own bound */
 #define SLOW_MAX  600u
 
@@ -241,7 +240,7 @@ static void comet(uint32_t head, uint32_t a256, uint16_t col)
 
 static uint8_t s_quick;
 void om_istl_quick(void) { s_quick = 1; }
-static uint32_t min_ui(void) { return s_quick ? MIN_SHOW : om_tv_is_pal() ? MIN_UI_PAL : MIN_UI_NTSC; }
+static uint32_t min_ui(void) { return om_boot_min_ui(s_quick, om_tv_is_pal()); }
 
 static uint32_t ui_frac(uint32_t now)
 {   /* Q12: how far through the loading UI's minimum time we are (0 before it shows) */
@@ -540,7 +539,7 @@ void om_istl_rebind(uint8_t *scratch, uint32_t len)
 
 void om_istl_ready(uint8_t anim)
 {
-    uint32_t fps = om_tv_is_pal() ? 5000u : 5994u, limit = om_v2_vblanks() + READY_MAX + MIN_UI_NTSC;
+    uint32_t fps = om_tv_is_pal() ? 5000u : 5994u, limit = om_v2_vblanks() + READY_MAX + OM_BOOT_UI_NTSC;
     uint32_t hold = anim == OM_ANIM_OFF ? MIN_SHOW : min_ui();
     if (s_stage != 0) return;
     s_bg_wait = 0;
@@ -606,7 +605,10 @@ void om_istl_menu_tick(void)
     cs = ps + s_pan_n;
     s_con = ramp(e, cs, s_con_n);
     nbg2_ratio(s_pan);
-    if (s_con >= 256 && s_glide_q >= OM_Q) s_stage = 2;        /* over: the theme's ratio and CC are back */
+    if (s_con >= 256 && s_glide_q >= OM_Q) {
+        s_stage = 2;                                           /* over: the theme's ratio and CC are back */
+        s_quick = 0;                                           /* the boot's only: om_istl_online_begin's bar is the 4 s one */
+    }
 }
 
 int om_istl_draw_logo(void)
