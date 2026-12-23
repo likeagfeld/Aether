@@ -28,6 +28,7 @@ from mkdisc import SECTOR, USER, Track, link_or_copy, mode1_sector, parse_cue, r
 from mkbomb import rewrite_file, symbols  # noqa: E402
 import onlinesave  # noqa: E402
 import front  # noqa: E402
+from disclayout import dir_record, iso_key  # noqa: E402  (other patch steps take these from here)
 
 IP_BASE = 0x06002000
 IP_SIZE = 0x2000
@@ -78,27 +79,6 @@ UNLOCK_READS = {                                # (md5, [(address, stock, new)])
     "OPTION.BIN": ("c6bdea38e80638ffa0e2ba793b569008",          # the option tier an ending unlocks (0x0601D7CE)
                    [(0x060607F8, b"\x61\x30", b"\xE1\x01")]),
 }
-
-
-def dir_record(name, lba, size, is_dir, date):
-    ident = name.encode() if name in ("\x00", "\x01") else (name + ("" if is_dir else ";1")).encode()
-    n = 33 + len(ident)
-    n += n & 1
-    rec = bytearray(n)
-    rec[0] = n
-    rec[2:10] = struct.pack("<I", lba) + struct.pack(">I", lba)
-    rec[10:18] = struct.pack("<I", size) + struct.pack(">I", size)
-    rec[18:25] = date
-    rec[25] = 2 if is_dir else 0
-    rec[28:32] = struct.pack("<H", 1) + struct.pack(">H", 1)
-    rec[32] = len(ident)
-    rec[33:33 + len(ident)] = ident
-    return bytes(rec)
-
-
-def iso_key(name):
-    base, _, ext = name.partition(".")
-    return base.encode().ljust(32, b" "), ext.encode().ljust(32, b" ")
 
 
 def path_table(entries, big):

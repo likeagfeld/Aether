@@ -34,6 +34,7 @@ sys.path.insert(0, str(HERE.parent.parent / "tools"))
 sys.path.insert(0, str(HERE.parent / "guardian-heroes"))
 sys.path.insert(0, str(HERE.parent / "common"))
 import front  # noqa: E402
+from disclayout import rewrite_file, symbols  # noqa: E402,F401  (other patch steps take these from here)
 import mkdisc  # noqa: E402
 from mkdisc import SECTOR, USER, Track, find, link_or_copy, mode1_sector, parse_cue, records  # noqa: E402
 
@@ -48,28 +49,6 @@ SYS_JUMP_LIT = 0xE28                                # the system IP's own code: 
 LOADER_ADDR = 0x00280000
 GAME_DIR, IP_NAME, NEW_IP, HOOK_NAME, OLD_DIR = "BOMSS", "SAMPLEIP.BIN", "BOMBIP.BIN", "HOOK.BIN", "OLDBOOT"
 POSTGAP = 150
-
-
-def symbols(path):
-    out = {}
-    for line in Path(path).read_text().splitlines():
-        w = line.split()
-        if len(w) == 3:
-            out[w[2]] = int(w[0], 16)
-    return out
-
-
-def rewrite_file(t1, rec, data):
-    """Write data over a file's extent (must fit its sectors) and set its directory size (the other patch steps')."""
-    _, _, lba, size, _, rsec, roff = rec
-    if len(data) > -(-size // USER) * USER:
-        raise SystemExit("%s: %d bytes do not fit the extent" % (rec[1], len(data)))
-    padded = data + b"\x00" * (-len(data) % USER)
-    for k in range(len(padded) // USER):
-        t1.write_user(lba + k, padded[k * USER:(k + 1) * USER])
-    sec = bytearray(t1.user(rsec))
-    sec[roff + 10:roff + 18] = struct.pack("<I", len(data)) + struct.pack(">I", len(data))
-    t1.write_user(rsec, bytes(sec))
 
 
 def u32(b, o):
