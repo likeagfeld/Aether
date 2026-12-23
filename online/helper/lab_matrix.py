@@ -16,7 +16,7 @@ M1 setups (each on both ends unless S0 recorded that a modem refused it):
   v32b           +MS=V32B (14400) both ends     default_raw  the default dial, LINE unstamped (B5's own A/B)
   v32, v22b      +MS=V32 (9600), +MS=V22B (2400) both ends
   direct, direct_v32b, direct_v32   \\N1 both ends (alone, and with the modulation)
---lab-plan modem | xband | netlink name the rows (PLANS).
+--lab-plan modem | xband | netlink | latency name the rows (PLANS).
 """
 
 import json
@@ -63,7 +63,8 @@ NETLINK_IDENT_AT = ["ATI0", "ATI3", "ATI4", "ATI5", "ATI6", "AT+MS?", "ATS37?", 
 MODEM_PLAN = ("report", "v34", "v34_only", "v34_ecoff", "report")
 XBAND_PLAN = ("default", "v32b", "v32", "v22b", "ec_comp_off") + DIRECT + ("default",)
 NETLINK_PLAN = ("default", "v34", "v34_only", "v34_ecoff") + XBAND_PLAN[1:]
-PLANS = {"modem": MODEM_PLAN, "xband": XBAND_PLAN, "netlink": NETLINK_PLAN}
+LATENCY_PLAN = ("default", "comp_off", "default", "comp_off", "default")   # compression off, A/B/A/B/A
+PLANS = {"modem": MODEM_PLAN, "xband": XBAND_PLAN, "netlink": NETLINK_PLAN, "latency": LATENCY_PLAN}
 PROBE_CMDS = ["AT\\N0", "AT\\N1", "AT\\N2", "AT\\N3", "AT%C0", "AT%C1", "AT+MS=V32B", "AT+MS=V22B", "AT\\V1",
               "AT&V", "AT&V1", "AT%L", "AT%Q"]
 REPEATS = 2

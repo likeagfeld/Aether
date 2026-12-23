@@ -3217,6 +3217,19 @@ class Pieces(unittest.TestCase):
         self.assertEqual(d["direct_v32b"].meta["answer_at"], ["AT+MR=2", "AT+ER=1", "AT+DR=1", "AT\\V1", "AT+MS=V32B", "AT\\N1"])
         self.assertNotIn("direct", d["v32b"].meta)
 
+    def test_the_latency_plan_alternates_default_and_comp_off_with_a_line_after_each_dial(self):
+        steps = lab_matrix.plan(None, "latency", SES)
+        dials = [s for s in steps[2:] if s.probe == lw.P_DIAL]
+        self.assertEqual([d.meta["knob"] for d in dials], ["default", "comp_off", "default", "comp_off", "default"])
+        self.assertEqual(dials[1].meta["answer_at"], ["AT+MR=2", "AT+ER=1", "AT+DR=1", "AT\\V1", "AT%C0"])
+        self.assertEqual([s.lead for s in steps if s.probe == lw.P_LINE], dials)
+        self.assertEqual(steps[0].probe, lw.P_IDENT)
+        self.assertEqual(steps[-1].probe, lw.P_END)
+        for d in dials:
+            self.assertEqual(d.meta["answer_at"][:4], lab_matrix.EC_REPORT_AT)
+            self.assertEqual(len(d.meta["answer_at"]), len(set(d.meta["answer_at"])))
+            self.assertFalse(any(lw.dial_refused(c) for _, c in d.params["cmds"]))
+
     def test_a_direct_row_says_whether_the_connect_rate_is_the_serial_rate(self):
         import types
         import lab_summary

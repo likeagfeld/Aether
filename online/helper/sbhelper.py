@@ -12970,7 +12970,7 @@ def build_parser():
                          "state file)")
     ap.add_argument("--lab-plan", default=os.environ.get("SBHELPER_LAB_PLAN", "full"),
                     help="full, short, modem (the 14400 question: the NetLink's own answers, then dials), xband or netlink "
-                         "(every modem setting, one console; netlink adds the V.34 rows), or a JSON "
+                         "(every modem setting, one console; netlink adds the V.34 rows), latency (default and comp_off, five dials), or a JSON "
                          "list of step names to keep")
     ap.add_argument("--lab-games-json", default=os.environ.get("SBHELPER_LAB_GAMES_JSON"),
                     help="the pinned games.json the S0 gate checks against (default: games.json beside this script, "
