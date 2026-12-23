@@ -696,6 +696,34 @@ def igr_diag_line(m):
     return "IGR diag: leave execdmp=%s stub sum=%s first=%08X last=%08X" % (guard(v[0]), seal(v[1]), v[2], v[3])
 
 
+class StuckReport:
+    """The hook's freeze report (patches/common/lsnet.h ls_stuck): "IGR4 run pc sr pr word cc", sent by a vblank while
+    the main loop does not move. take() is True for a read of nothing but its bytes (the caller then does not count the
+    console as heard: a hung one must stay silent to the silence log); the checked ones are kept in `seen`."""
+
+    FORM = b"IGR4" + b" xxxxxxxx" * 5 + b" xx\r\n"
+
+    def __init__(self):
+        self.buf = bytearray()
+        self.seen = []                  # (run, pc, sr, pr, word) of each report, until taken
+
+    def take(self, data):
+        only = True
+        for b in data:
+            want = self.FORM[len(self.buf)]
+            if not (b in b"0123456789ABCDEF" if want == 0x78 else b == want):
+                self.buf.clear()        # cut off (the console went on), or never one
+                if b != self.FORM[0]:
+                    only = False
+                    continue
+            self.buf.append(b)
+            if len(self.buf) == len(self.FORM):
+                if sum(self.buf[:-5]) & 0xFF == int(self.buf[-4:-2], 16):
+                    self.seen.append(tuple(int(x, 16) for x in self.buf[4:-5].split()))
+                self.buf.clear()
+        return only
+
+
 def _lenstr(body, off, limit):
     """(bytes, next offset) for a len+bytes field, or (None, off) if it does not fit."""
     if off >= len(body) or body[off] > limit or off + 1 + body[off] > len(body):
@@ -3881,6 +3909,7 @@ class LsFeed:
         self.digest = hashlib.sha1()
         self.digests = []               # (frames, hex) at each LS_DIGEST_EVERY
         self.hash_log = None            # a bench's file: "run hash" for each state hash our console sent
+        self.stuck = StuckReport()
         self.last_rx = clock()
         self.down_rx = 0                # bytes sent it when its last bytes came (a silence's "sent it since")
         self.keepalive = False          # its hook sends an old run when it has sent nothing for a few fields
@@ -3937,6 +3966,8 @@ class LsFeed:
         """[(frame, pad)]: the pads this data made known, each for the frame it is played in."""
         self.up_bytes += len(data)
         now = self.clock()
+        if not self.parser.buf and self.stuck.take(data):
+            return []                   # a freeze report: not a sign of life (the silence log's timer runs on)
         if self.keepalive:
             self.max_quiet = max(self.max_quiet, now - self.last_rx)
         self.last_rx, self.down_rx = now, self.down_bytes
@@ -5197,6 +5228,7 @@ class Lockstep:
     def _begin(self, sid, game, seats, delay, src, host_hid, width=1, srcs=(), edge=False, host_seat=0, nsrc=None):
         self._reset()
         self.silent = None              # our Saturn's silence being logged: [since, bytes sent it then, next line]
+        self.stuck = None               # its last freeze report: (when, run)
         self.sid, self.game, self.seats, self.delay, self.src, self.width = sid, game, seats, delay, src, width
         self.srcs, self.ports = list(srcs), list(range(seats))
         self.host = host_hid == self.L.hid
@@ -5535,6 +5567,7 @@ class Lockstep:
         if not f:
             return
         new = f.feed(data)
+        self._stuck_said(f)
         if self.ctl is not None:
             new = self._ctl_runs(new)
         if self.probe:
@@ -6692,6 +6725,20 @@ class Lockstep:
         s = self.seat
         return s + 1 if s is not None else "-"
 
+    def _stuck_said(self, f):
+        """Our Saturn's freeze reports, logged; the silence log says that one came."""
+        for run, pc, sr, pr, word in f.stuck.seen:
+            self.stuck = (self.L.clock(), run)
+            log.info("lockstep %08X: our Saturn (seat %s) reports its main loop stuck: run %d, PC %08X, SR %08X, "
+                     "PR %08X, word %08X", self.sid, self._seat_no(), run, pc, sr, pr, word)
+        f.stuck.seen = []
+
+    def _stuck_text(self, now):
+        t = getattr(self, "stuck", None)
+        if t is None or getattr(self, "silent", None) is None or t[0] < self.silent[0]:
+            return "no freeze report"
+        return "a freeze report for run %d %.0f s ago" % (t[1], now - t[0])
+
     def _silence_watch(self, now):
         """Our Saturn silent mid-game (it played a run): one line at LS_SILENT_LOG_S with what it last sent (a step, or
         a wait's STALL and the run it waits for: a hook in a wait sends one every ~0.5 s), the bundles we sent it since
@@ -6720,8 +6767,9 @@ class Lockstep:
                      "yes" if f.keepalive else "no", self._others_text(now))
         elif now >= self.silent[2]:
             self.silent[2] = now + LS_SILENT_EVERY_S
-            log.info("lockstep %08X: our Saturn (seat %s) still silent %.0f s at run %d; %d B sent it since", self.sid,
-                     self._seat_no(), quiet, f.run, f.down_bytes - self.silent[1])
+            log.info("lockstep %08X: our Saturn (seat %s) still silent %.0f s at run %d; last packet: %s; %s; %d B "
+                     "sent it since", self.sid, self._seat_no(), quiet, f.run, self._last_packet(),
+                     self._stuck_text(now), f.down_bytes - self.silent[1])
 
     def _last_packet(self):
         f = self.feed

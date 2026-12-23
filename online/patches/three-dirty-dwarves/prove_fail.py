@@ -149,7 +149,7 @@ CLASS_MUTATIONS = [
      '("0BOOT.DAT", 0x0602953C, 0x0602A4FC, "_tdd_exitreq"),', '("0BOOT.DAT", 0x0602953C, 0x0602A4F8, "_tdd_exitreq"),'),
     ("Guard", "plain SYSRES", "hook.c", "#define LS_READ2\n", "#define LS_READ2\n#define LS_NO_GUARD\n"),
     ("Guard", "test_igr_ranges without this hook", "../common/tests/test_igr_ranges.py",
-     '"virtua-fighter-2", "three-dirty-dwarves",', '"virtua-fighter-2",'),
+     "os.listdir(PATCHES) if ", 'os.listdir(PATCHES) if d != "three-dirty-dwarves" and '),
     ("Online", "the feed from val12", "../../tools/mkonline.py",
      '"14aad12cee42a5d1119cf3c8560e7d3a", ("three-dirty-dwarves',
      '"d90aadb743651196713b5780a5bb7639", ("three-dirty-dwarves'),

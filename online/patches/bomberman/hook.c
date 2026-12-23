@@ -56,6 +56,7 @@ volatile unsigned char mb[0xD0] __attribute__((aligned(4)));    /* harness.py's 
 #define LS_MB    ((unsigned long)mb | 0x20000000)
 #define LS_QN    8                  /* harness.py's feed holds 8 too */
 #endif
+#define LS_NO_STUCK                 /* the freeze report: no vblank call yet (common/lsnet.h) */
 #include "lsnet.h"
 
 /* .text2 is hook_boot's: BOMBIP.BIN's tail (hook.ld), run once before the image is in RAM. */

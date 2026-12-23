@@ -68,6 +68,10 @@ SOURCE_MUTATIONS = [
     ("test_lsnet_knobs", "    ls_leave_watch(", "    (void)("),
     ("test_patch_table", "{ MOVIE_PAD1 + 2, 0x7FF8, 0x402B }", "{ MOVIE_PAD1 + 2, 0x7FF8, 0x0009 }"),
     ("test_patch_table", "L(MOVIE_LIT) != MOVIE_PROG", "0"),
+    ("test_movie_asks_and_never_waits", "!ls_ask(*(volatile unsigned char *)&M.field)", "!ls_have()"),
+    ("test_movie_asks_and_never_waits", "!ls_ask(*(volatile unsigned char *)&M.field)", "!ls_ask(S.run)"),
+    ("test_movie_asks_and_never_waits", "        ls_offer();\n        M.offered", "        M.offered"),
+    ("test_movie_asks_and_never_waits", "    if (M.stopped || *(volatile unsigned char *)&M.field == M.stepped || ", "    if (M.stopped || "),
 ]
 
 
