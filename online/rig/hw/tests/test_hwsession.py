@@ -271,3 +271,23 @@ class FinalMd5(Case):
         self.assertIn("NOT READY 2 discs, each Track 01 as in the table (Two (Aether): Track 01 differs", t)
         os.remove(self.cfg["md5_file"])
         self.assertIn("the file is missing", self.lines(self.session(None)))
+
+    def test_a_list_step_that_fails_after_writing_is_still_put_back_and_is_run_again_next_time(self):
+        import test_hwcard as th
+        t = tempfile.mkdtemp(prefix="hwsession-")
+        self.addCleanup(shutil.rmtree, t, True)
+        card = th.make_card(os.path.join(t, "card"))
+        th.disc(os.path.join(t, "discs"), "Saturn Bomberman (Aether)", "rebuilt")
+        step = ("import sys, os; open(os.path.join(sys.argv[1], 'aether', 'ONLINE.IDX'), 'w').write('half\\n'); "
+                "open(os.path.join(sys.argv[1], 'aether', 'ONLINE.MAN'), 'w').write('new\\n'); sys.exit(1)")
+        cfg = {"run": os.path.join(t, "run"), "discs": os.path.join(t, "discs"), "kit": {},
+               "card_args": ["--rehearse-label", "AETHER"], "lists_cmd": [sys.executable, "-c", step, "{root}"]}
+        said = []
+        s = hs.Session(cfg, say=said.append, ask=lambda q: "y")
+        before = th.snap(card)
+        self.assertEqual(s.card_in(card, "main"), 1)
+        self.assertIn("the list step ended with exit 1", said[-1])
+        self.assertFalse(s.lists_done("main"))
+        self.assertEqual(s.card_in(card, "main"), 1)            # a second try keeps the first try's copies
+        self.assertEqual(s.card_out(card, "main"), 0, "\n".join(said))
+        self.assertEqual(th.snap(card), before)

@@ -76,8 +76,9 @@ class Session:
 
     def _run(self, words, **kw):
         """Run one command, its output on the screen and in the log; returns (exit code, text)."""
+        env = dict(os.environ, PYTHONUNBUFFERED="1")    # a tool's lines show as they are printed, not at its end
         p = subprocess.Popen(words, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True,
-                             errors="replace", **kw)
+                             errors="replace", env=env, **kw)
         out = []
         for line in p.stdout:
             out.append(line)
@@ -274,29 +275,43 @@ class Session:
         return os.path.join(self.run_dir, "lists-%s" % which, "record.json")
 
     def lists_done(self, which):
-        return bool(self.c.get("lists_saved")) or os.path.isfile(self.lists_record(which))
+        if self.c.get("lists_saved"):
+            return True
+        if not os.path.isfile(self.lists_record(which)):
+            return False
+        with open(self.lists_record(which), encoding="utf-8") as f:
+            return bool(json.load(f).get("ok"))
 
     def lists_step(self, root, which):
         """Keep the card's list files on the PC, then run the configured list step. '' or what went wrong."""
         keep = os.path.dirname(self.lists_record(which))
         os.makedirs(keep, exist_ok=True)
         rec = {"card": which, "at": time.strftime("%Y-%m-%d %H:%M:%S"), "before": {}}
-        for n in LISTS:
+        if os.path.isfile(self.lists_record(which)):    # an earlier try: the files kept then are the card's own
+            with open(self.lists_record(which), encoding="utf-8") as f:
+                rec["before"] = json.load(f)["before"]
+        for n in ([] if rec["before"] else LISTS):
             on = os.path.join(root + os.sep, "aether", n)
             rec["before"][n] = md5_file(on) if os.path.isfile(on) else None
             if rec["before"][n]:
                 shutil.copyfile(on, os.path.join(keep, n))
                 if md5_file(os.path.join(keep, n)) != rec["before"][n]:
                     return "the copy of /aether/%s kept on the PC differs; the list step was not run" % n
+
+        def write(ok):
+            rec["ok"] = ok
+            with open(self.lists_record(which), "w", encoding="utf-8", newline="\n") as f:
+                json.dump(rec, f, indent=1, sort_keys=True)
+        write(False)                                    # before the step runs: a failed step is put back too
         words = [w.replace("{root}", root).replace("{card}", which).replace("{run}", self.run_dir)
                  for w in self.c["lists_cmd"]]
         rc, _ = self.cmd(words)
         if rc != 0:
-            return "the list step ended with exit %d; the lists it found are kept in %s" % (rc, keep)
+            return ("the list step ended with exit %d; card-out puts the lists back as they were (kept in %s)"
+                    % (rc, keep))
         rec["after"] = {n: (md5_file(os.path.join(root + os.sep, "aether", n))
                             if os.path.isfile(os.path.join(root + os.sep, "aether", n)) else None) for n in LISTS}
-        with open(self.lists_record(which), "w", encoding="utf-8", newline="\n") as f:
-            json.dump(rec, f, indent=1, sort_keys=True)
+        write(True)
         self.say("the card's lists: written by the list step; changed: %s" % (", ".join(
             n for n in LISTS if rec["before"][n] != rec["after"][n]) or "none"))
         return ""
@@ -312,8 +327,9 @@ class Session:
             rec = json.load(f)
         for n in LISTS:
             before, on = rec["before"][n], os.path.join(root + os.sep, "aether", n)
-            if before == rec["after"][n]:
-                continue                                # the step did not touch it (the menu may have since)
+            now = md5_file(on) if os.path.isfile(on) else None
+            if now == before or ("after" in rec and before == rec["after"][n]):
+                continue                                # as it was, or the step did not touch it (the menu may have)
             if before is None:
                 if os.path.isfile(on):
                     os.remove(on)
