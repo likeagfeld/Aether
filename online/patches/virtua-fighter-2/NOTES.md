@@ -131,7 +131,10 @@ Through a K.O. (slow frames on one console, a shot every 200 runs): arcade, Pai 
 K.O. near run 1400, the replay, round 2 to its end; and versus (seat 2 joins at run 400), Pai against Shun on his
 stage, 3,200 runs, K.O. near run 2900, to SET 2's start. Before vf2_rand 3 of 3 sessions split, each in the first
 round (first failed check at run 468, 624, 708; 1,500 of 2,100 checks failed). With it 0 of 5, 3,550 checks.
-Characters and stages so far: Pai on seat 1 every time, Lau and Shun opposite, two stages.
+A fourth match, Jeffry against Shun in versus (3,400 runs, K.O., replay, the next round), did not split without
+vf2_rand, though the slave draws there too: 4,008 of 5,543 loads of 0x060FFF34 over 500 runs, the master 1,535
+(about 3 a run, against 12 with Pai and Lau). With vf2_rand: 0 of 850 checks. So a session with no split does not
+show there is no race; the read watch by CPU does. Characters so far: Pai, Jeffry, Lau, Shun; two stages.
 The rig hook is the harness build over rig/twocon.py's tree; vf2_rand's 72 bytes are the release build's. Not run:
 the online layout, a MiSTer, a real Saturn (where the two SH-2s' real timing and caches decide).
 
