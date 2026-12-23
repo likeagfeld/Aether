@@ -3,10 +3,27 @@ import os
 import re
 from pathlib import Path
 
-from omsat import binfmt as bf, check
+import pytest
+from PIL import ImageFont
+
+from omsat import binfmt as bf, check, gen_vrtiles
 from omsat.gen_vrtiles import DATE, HEAD, MAGIC, NAMES, OUT, H, W, body, expand, make
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+@pytest.fixture(autouse=True)
+def basic_text_layout(monkeypatch):
+    """The committed file's two captions were set with Pillow's basic text layout: the build PC's Pillow has no
+    libraqm, and a Pillow that has it (the Linux wheels) places the glyphs differently. gen_vrtiles.py does not name
+    a layout, so the tests name the file's own; the bytes are still compared exactly."""
+    class Basic:
+        Layout = ImageFont.Layout
+
+        @staticmethod
+        def truetype(*a, **kw):
+            return ImageFont.truetype(*a, layout_engine=ImageFont.Layout.BASIC, **kw)
+    monkeypatch.setattr(gen_vrtiles, "ImageFont", Basic)
 
 
 def test_committed_vrtiles_match_generator():
