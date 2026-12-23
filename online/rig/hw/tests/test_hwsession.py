@@ -226,3 +226,48 @@ class WholeCard(unittest.TestCase):
         self.assertEqual(s.card_out(card, "main"), 0, "\n".join(said))
         self.assertEqual(th.snap(card), before)
         self.assertIn("as it was before trip 1", said[-1])
+
+
+class FinalMd5(Case):
+    def session(self, final):
+        self.cfg["md5_file"] = os.path.join(self.t, "final.json")
+        if final is not None:
+            put(self.cfg["md5_file"], json.dumps(final).encode())
+        return hs.Session(self.cfg, say=self.said.append, ask=lambda q: "", run=self.fake_run)
+
+    def good(self):
+        return {"confirmed": True, "helper": "ABC123", "menu": {"autoboot.iso": md5(b"our menu"),
+                "LAUNCHER.BIN": md5(b"our launcher")},
+                "discs": {"One (Aether)": md5(b"one"), "Two (Aether)": md5(b"two")}}
+
+    def lines(self, s):
+        self.said[:] = []
+        put(self.cfg["helper"], b"x")
+        os.makedirs(self.cfg["stage"], exist_ok=True)
+        s.preflight()
+        return "\n".join(self.said)
+
+    def test_the_one_file_decides_the_helper_the_menu_and_the_discs(self):
+        s = self.session(self.good())
+        self.assertEqual(self.cfg["helper_md5"], "abc123")
+        t = self.lines(s)
+        self.assertIn("READY     the md5 file is filled in and confirmed", t)
+        self.assertIn("READY     the menu to test is there", t)
+        self.assertIn("READY     2 discs, each Track 01 as in the table", t)
+        self.answers = []
+        s.pi("dry")
+        self.assertIn("--md5 abc123", self.text())
+
+    def test_not_confirmed_a_missing_file_or_another_md5_is_not_ready(self):
+        f = self.good()
+        f["confirmed"] = False
+        self.assertIn("NOT READY the md5 file is filled in and confirmed (confirmed is not true)",
+                      self.lines(self.session(f)))
+        f = self.good()
+        f["menu"]["LAUNCHER.BIN"] = md5(b"an older launcher")
+        f["discs"]["Two (Aether)"] = md5(b"an older disc")
+        t = self.lines(self.session(f))
+        self.assertIn("NOT READY the menu to test is there", t)
+        self.assertIn("NOT READY 2 discs, each Track 01 as in the table (Two (Aether): Track 01 differs", t)
+        os.remove(self.cfg["md5_file"])
+        self.assertIn("the file is missing", self.lines(self.session(None)))

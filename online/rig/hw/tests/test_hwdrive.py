@@ -363,6 +363,28 @@ class Failures(Loop):
         self.assertIn("disc", self.results("ALFA")[0]["why"])
 
 
+class SlowStarts(Loop):
+    """A game with a shared save loads for a long time before GO; at 60 s the room asks its host: the answer is Wait."""
+
+    def test_the_host_answers_wait_and_a_start_that_takes_150_s_is_a_good_start(self):
+        self.drivers([{"id": "%08X" % BM}], passes=1,
+                     limits={"total_s": 3600, "join_s": 60, "start_s": 240, "return_s": 60, "fails_in_row": 3,
+                             "helper_s": 20})
+        self.cons["BRAVO"].no_load = True
+        self.go(200, until=lambda: self.da.phase == "host_arming")
+        self.go(150)
+        self.assertEqual(self.da.phase, "host_arming")
+        waits = [x for k, x in self.h["ALFA"].calls if k == "do" and x == {"op": "decide", "what": "wait"}]
+        self.assertGreaterEqual(len(waits), 2)                  # asked at 60 s and again at 120 s
+        self.assertEqual([x for k, x in self.h["ALFA"].calls if k == "do" and x.get("what") in ("cancel", "go")], [])
+        self.cons["BRAVO"].no_load = False
+        self.assertTrue(self.go(400, until=lambda: self.da.phase == "done" and self.db.phase == "done"))
+        r = self.results("ALFA")[0]
+        self.assertTrue(r["ok"], r)
+        self.assertGreaterEqual(r["launch_s"], 150)
+        self.assertGreaterEqual(r["waits"], 2)
+
+
 class TurnTaking(Loop):
     def test_the_host_sets_the_active_player_before_each_start_that_names_it(self):
         self.drivers([{"id": "%08X" % BM, "active": "on"}, {"id": "%08X" % BM, "title": "off", "active": "off"},

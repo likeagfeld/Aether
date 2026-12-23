@@ -17,6 +17,10 @@ the host instead (the helper's "Per player off (why)", or the driver's record of
 "delay" is the last input delay (per seat in a Per player game, with the most any seat had).
 "seen in play" is the user's own answer to hwlook.py's prompt (yes, no, not looked): what a person saw on the TVs,
 beside the log's columns; it never changes a row's verdict, and the log cannot say it.
+"start to GO s" is, in each helper's own log and by its own clock, from "the room's start G: our Saturn is told to
+load it" (the host's Start reaching that helper) to "lockstep SID: our Saturn said GO": the disc's load, and for a
+game with a shared save the save sent and read back. "launch s" is the kept line's figure within it (LOADING to the
+disc's first bytes).
 "return s" is the kept line's own figure (reset to reattach); "end to menu s" is from the game's end to "our Saturn
 is back from its game", which a helper with no kept line (the emulator bench) prints too.
   SHORT  nothing failed, but the session ended before the first digest (600 bundles): equality was not shown
@@ -42,6 +46,7 @@ STAT_RE = re.compile(r"lockstep ([0-9A-F]{8})(?: ended \((.*?)\))?: .*?frame (-?
 DESYNC_RE = re.compile(r"; desyncs (\d+)(?: \(first at frame (\d+):)?")
 PARTS_RE = re.compile(r"; checks first differed: (.*?)(?:;|$)")
 START_RE = re.compile(r"room ([0-9A-F]{8}): start ([0-9A-F]{8}) (.+?): (\d+) playing")
+TOLD_RE = re.compile(r"the room's start ([0-9A-F]{8}): our Saturn is told to load it")
 LOADING_RE = re.compile(r"(?<!: )LOADING ([0-9A-F]{8}) (.+)$")
 EDGE_RE = re.compile(r"lockstep ([0-9A-F]{8}): --sync edge: every helper decides its own seat's pads")
 EDGE_OFF_RE = re.compile(r"lockstep: room session ([0-9A-F]{8}) (?:Per player|--sync edge) off \((.*)\): the host bundles")
@@ -99,11 +104,16 @@ class Log:
         ret = None                      # the session whose return is awaited
         back = None                     # the session whose Saturn is not yet back at the menu
         edge, edge_off = set(), {}      # sessions said to be Per player, or refused it, before their seat line
+        told = {}                       # game -> when this helper's Saturn was told to load it for a room's start
         for t, text, raw in ev:
             m = START_RE.search(text)
             if m:
                 self.titles[m.group(2)] = m.group(3)
                 self.starts.append(dict(t=t, game=m.group(2), title=m.group(3), raw=raw, sid=None, after=[]))
+                continue
+            m = TOLD_RE.search(text)
+            if m:                           # the room's start reaches this helper: Start, by this helper's clock
+                told[m.group(1)] = t
                 continue
             m = LOADING_RE.search(text)
             if m and not text.startswith("keep-line"):
@@ -149,6 +159,7 @@ class Log:
                            game=m.group(6), host=m.group(7) == "we are the host", t=t, raw=raw, go=None, digests={},
                            stat=None, ended=None, ended_raw=None, lost=[], leave=None, reset=None, return_s=None,
                            return_raw=None, return_fail=None, back_s=None, back_raw=None, ended_t=None, launch_s=None, launch_raw=None, desync_raw=None,
+                           told_t=told.pop(m.group(6), None), start_go_s=None,
                            silent=[])
                 if load is not None and load["game"] == cur["game"]:
                     cur["launch_s"], cur["launch_raw"] = load["secs"], load["raw"]
@@ -173,6 +184,8 @@ class Log:
                 continue
             if text.startswith("lockstep %s: our Saturn said GO" % sid):
                 cur["go"] = t
+                if cur["told_t"] is not None:
+                    cur["start_go_s"] = round(t - cur["told_t"], 1)
                 continue
             m = DIGEST_RE.search(text)
             if m and m.group(1) == sid:
@@ -229,6 +242,7 @@ def judge(sid, sa, sb_, names, min_runs):
                bad_packets=[s["stat"]["bad"] if s and s["stat"] else None for s in (sa, sb_)],
                drops=[s["stat"]["drops"] if s and s["stat"] else None for s in (sa, sb_)],
                launch_s=[s["launch_s"] if s else None for s in (sa, sb_)],
+               start_go_s=[s["start_go_s"] if s else None for s in (sa, sb_)],
                return_s=[s["return_s"] if s else None for s in (sa, sb_)],
                back_s=[s["back_s"] if s else None for s in (sa, sb_)],
                host=names[0] if sa and sa["host"] else names[1] if sb_ and sb_["host"] else None,
@@ -340,6 +354,7 @@ def pair(la, lb, min_runs=200, driver=(), looks=()):
                                  fails=["never armed"], evidence=s["after"][0] if s["after"] else s["raw"],
                                  host=log.name, runs=[None, None], go_backs=[None, None], rx_errors=[None, None],
                                  bad_packets=[None, None], drops=[None, None], launch_s=[None, None],
+                                 start_go_s=[None, None],
                                  return_s=[None, None], back_s=[None, None], desyncs=None, first_differed=None, digests_equal=0,
                                  digests_common=0, digest_to=None, ended=None, mode=None, delay=None,
                                  delay_max=None))
@@ -369,7 +384,7 @@ def text(rows, names):
     out = ["logs: A = %s, B = %s; pairs are A/B" % names, ""]
     head = ("#", "game", "session", "host", "mode", "result", "runs", "digests", "differing", "delay", "go-backs",
             "rx errors", "seen in play",
-            "launch s", "return s", "end to menu s")
+            "start to GO s", "launch s", "return s", "end to menu s")
     table = [head]
     for r in rows:
         dig = "-" if not r["digests_common"] else "%d of %d equal%s" % (
@@ -382,6 +397,7 @@ def text(rows, names):
                       (r["delay"] or "-") + (" (most %d)" % r["delay_max"] if r["delay_max"] else ""),
                       _pair(r["go_backs"][0], r["go_backs"][1], str), _pair(r["rx_errors"][0], r["rx_errors"][1], str),
                       r.get("seen") or "-",
+                      _pair(r["start_go_s"][0], r["start_go_s"][1], lambda v: "%.1f" % v),
                       _pair(r["launch_s"][0], r["launch_s"][1], lambda v: "%.1f" % v),
                       _pair(r["return_s"][0], r["return_s"][1], lambda v: "%.1f" % v),
                       _pair(r["back_s"][0], r["back_s"][1], lambda v: "%.1f" % v)))

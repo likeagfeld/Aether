@@ -58,7 +58,7 @@ DEFAULTS = {"play_s": 90.0, "after_guest_s": 20.0, "guest_leaves": True, "starts
 # look_s: a game whose table says play_from is held in play this long past it, for a look at the TVs
 MODES = ("adaptive", "fixed", "breaks", "edge")     # the room's input delay modes, as the page names them; edge is
                                                     # "Per player"
-LIMITS = {"total_s": 4 * 3600.0, "join_s": 300.0, "start_s": 180.0, "return_s": 240.0, "fails_in_row": 3,
+LIMITS = {"total_s": 4 * 3600.0, "join_s": 300.0, "start_s": 240.0, "return_s": 240.0, "fails_in_row": 3,
           "helper_s": 60.0, "still_s": 30.0}     # still_s: a running game whose run number stands still this long
 GAME_KEYS = set(DEFAULTS) | {"id"}
 PLAN_KEYS = {"peer", "first_host", "defaults", "limits", "games", "passes", "stop_file", "tables"}
@@ -530,6 +530,10 @@ class Driver:
         self.cur["table_name"] = self.game()["table"]
         if self.armed(st):
             return self.to("host_play")
+        if (st.get("room") or {}).get("phase") == "waiting" and self.waited() < self.lim["start_s"]:
+            self.do("decide", what="wait")      # a shared save is still being sent: the right answer is Wait
+            self.cur["waits"] = self.cur.get("waits", 0) + 1
+            return
         if self.waited() >= self.lim["start_s"]:
             room = st.get("room") or {}
             self.cur["never_armed"] = "never armed in %.0f s (room %s; not loaded: %s)" % (

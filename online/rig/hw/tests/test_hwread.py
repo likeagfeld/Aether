@@ -59,6 +59,13 @@ class RealPair(Case):
         self.assertIn("bundles 0-12599 digest", r["evidence"])
         self.assertIsNone(r["why"])
 
+    def test_start_to_go_is_each_helpers_own_told_to_load_line_to_its_go_line(self):
+        r = self.one()
+        self.assertEqual(r["start_go_s"], [39.7, 40.3])
+        t = hr.text([dict(r, n=1)], ("A", "B"))
+        self.assertIn("start to GO s", t.splitlines()[2])
+        self.assertIn("39.7/40.3", t)
+
     def test_the_order_of_the_two_logs_does_not_change_the_verdict(self):
         r = hr.pair(hr.Log(self.b, "B"), hr.Log(self.a, "A"))[0]
         self.assertEqual((r["verdict"], r["host"], r["return_s"]), ("PASS", "A", [34.5, 5.8]))

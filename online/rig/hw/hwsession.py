@@ -14,6 +14,9 @@ FILE is JSON, kept on the PC beside the results, never in a repository (it names
   run       the folder for this session's records (a fixed disk; not a synced folder)
   discs     the folder of made disc folders; discs_md5: the text file "MD5  FOLDER" of their Track 01
   expect    how many discs there must be (22)
+  md5_file  one JSON file with the last word on what is tested: {"confirmed": true, "helper": MD5,
+            "menu": {"autoboot.iso": MD5, "LAUNCHER.BIN": MD5}, "discs": {FOLDER: MD5 of its first track, ...}};
+            when given, the pre-flight checks against it alone and the DreamPi logins name its helper md5
   menu      the folder with the menu to test: autoboot.iso and LAUNCHER.BIN (optional)
   kit       {"main": KITDIR, "second": KITDIR}: the test kit's own folder, for its undo
   helper    the helper file to test; helper_md5; stage: the folder sent to a DreamPi (the helper, its themes,
@@ -58,6 +61,11 @@ class Session:
     def __init__(self, cfg, say=print, ask=input, run=None):
         self.c, self._say, self.ask, self.run_fn = cfg, say, ask, run or self._run
         self.run_dir = cfg["run"]
+        self.final = None               # the md5 file: the last word on the helper, the menu's files and the discs
+        if cfg.get("md5_file") and os.path.isfile(cfg["md5_file"]):
+            with open(cfg["md5_file"], encoding="utf-8") as f:
+                self.final = json.load(f)
+            cfg["helper_md5"] = str(self.final.get("helper", "")).lower()
         os.makedirs(self.run_dir, exist_ok=True)
         self.log = os.path.join(self.run_dir, "session.log")
 
@@ -99,6 +107,11 @@ class Session:
             self.say("%-9s %s%s\n          proof: %s" % ("READY" if ok else "NOT READY", name,
                                                          " (%s)" % note if note else "", how))
 
+        if c.get("md5_file"):
+            f = self.final or {}
+            why = ("the file is missing" if self.final is None else "confirmed is not true" if f.get("confirmed")
+                   is not True else "; ".join(k + " is empty" for k in ("helper", "menu", "discs") if not f.get(k)))
+            item("the md5 file is filled in and confirmed", not why, c["md5_file"], why)
         low = os.path.abspath(self.run_dir).lower()
         item("the records folder is on this PC, not in a synced folder", not any(s in low for s in SYNCED),
              "run = %s" % self.run_dir)
@@ -106,10 +119,13 @@ class Session:
         item("the PC is quiet", rc == 0, "quiet.py (exit %d)" % rc)
         bad, n = self.discs_bad()
         item("%d discs, each Track 01 as in the table" % c.get("expect", 22), not bad,
-             "md5 of every Track 01 in %s against %s" % (c["discs"], c["discs_md5"]),
+             "md5 of every Track 01 in %s against %s" % (c["discs"], c.get("md5_file") or c["discs_md5"]),
              "; ".join(bad[:4]) if bad else "%d checked" % n)
         h = c["helper"]
-        data = open(h, "rb").read() if os.path.isfile(h) else b""
+        data = b""
+        if os.path.isfile(h):
+            with open(h, "rb") as f:
+                data = f.read()
         why = ("missing or empty" if not data else "CR bytes" if b"\r" in data else
                "no remote pad in it" if MARKER not in data else
                "md5 %s" % hashlib.md5(data).hexdigest() if hashlib.md5(data).hexdigest() != c["helper_md5"] else "")
@@ -135,9 +151,12 @@ class Session:
         item("the two plans agree, and turn-taking ends switched on", not why, "the plans' games side by side", why)
         if c.get("menu"):
             miss = [a for a, _ in MENU_FILES if not os.path.isfile(os.path.join(c["menu"], a))]
+            want = (self.final or {}).get("menu") or {}
+            miss += ["%s is not the md5 file's" % a for a, _ in MENU_FILES if a not in miss and c.get("md5_file")
+                     and md5_file(os.path.join(c["menu"], a)) != str(want.get(a, "")).lower()]
             item("the menu to test is there", not miss, "; ".join(
                 "%s md5 %s" % (a, md5_file(os.path.join(c["menu"], a))) for a, _ in MENU_FILES
-                if a not in miss), "missing: " + ", ".join(miss) if miss else "")
+                if a not in miss), "wrong: " + ", ".join(miss) if miss else "")
         for which, d in sorted(c.get("kit", {}).items()):
             ok = all(os.path.isfile(os.path.join(d, *x)) for x in (("kitcard.py",), ("card", "MANIFEST.json")))
             item("the test kit's own undo for the %s card is on this PC" % which, ok, "kitcard.py and "
@@ -151,11 +170,14 @@ class Session:
 
     def discs_bad(self):
         c, bad, want = self.c, [], {}
-        with open(c["discs_md5"], encoding="utf-8") as f:
-            for line in f:
-                p = line.rstrip("\n").split(None, 1)
-                if len(p) == 2:
-                    want[p[1].strip()] = p[0].lower()
+        if c.get("md5_file"):
+            want = {n: str(m).lower() for n, m in ((self.final or {}).get("discs") or {}).items()}
+        else:
+            with open(c["discs_md5"], encoding="utf-8") as f:
+                for line in f:
+                    p = line.rstrip("\n").split(None, 1)
+                    if len(p) == 2:
+                        want[p[1].strip()] = p[0].lower()
         have = sorted(n for n in os.listdir(c["discs"]) if os.path.isdir(os.path.join(c["discs"], n)))
         if len(have) != c.get("expect", 22):
             bad.append("%d disc folders, not %d" % (len(have), c.get("expect", 22)))
