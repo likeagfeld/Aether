@@ -34,14 +34,18 @@ class Looker:
     """tick(key) often: key is a pressed key or None. fetch() returns the host helper's state or raises."""
 
     def __init__(self, fetch, games, play_from, record, say=print, beep=lambda: None, key=None, clock=time.monotonic,
-                 wall=time.time, settle_runs=SETTLE_RUNS, answer_s=ANSWER_S):
+                 wall=time.time, settle_runs=SETTLE_RUNS, answer_s=ANSWER_S, launch_runs=None):
         self.fetch, self.record, self.say, self.beep, self.clock, self.wall = fetch, record, say, beep, clock, wall
         self.games = {}
         for g in games:                 # a game listed twice (two modes) has one table
             if g.get("table") in play_from and play_from[g["table"]] is not None:
                 self.games.setdefault(g["id"].lower(), (g.get("title") or g["id"].upper(), play_from[g["table"]]))
-        self.settle, self.answer_s = settle_runs, answer_s
+        if launch_runs is not None:     # games with no table: a look at the disc's own screen, never called play
+            for g in games:
+                self.games.setdefault(g["id"].lower(), (g.get("title") or g["id"].upper(), None))
+        self.settle, self.answer_s, self.launch_runs = settle_runs, answer_s, launch_runs
         self.done = set()               # sessions asked about
+        self.launched = set()           # titles whose launch look was asked
         self.open = None                # the question that waits: dict(sid, title, t, run)
 
     def close(self, answer, note=None):
@@ -61,6 +65,8 @@ class Looker:
         sid = h.get("sid") if h and h.get("kind") == "lockstep" and h.get("started") else None
         if self.open is not None:
             k = (key or "").lower()
+            if k in ("y", "n") and self.open["launch"]:
+                return self.close("launch seen" if k == "y" else "launch NOT seen")
             if k in ("y", "n"):
                 return self.close("yes" if k == "y" else "no")
             if st is not None and sid != self.open["sid"]:
@@ -72,12 +78,18 @@ class Looker:
             return
         game = self.games.get(((st.get("room") or {}).get("game") or "").lower())
         runs = (h.get("you") or {}).get("runs", 0)
-        if game is None or runs < game[1] + self.settle:
+        if game is None or runs < (self.launch_runs if game[1] is None else game[1] + self.settle):
             return
         self.done.add(sid)
-        self.open = dict(sid=sid, title=game[0], t=self.clock(), run=runs)
+        if game[1] is None:             # the launch look: once a game, however often it starts
+            if game[0] in self.launched:
+                return
+            self.launched.add(game[0])
+        self.open = dict(sid=sid, title=game[0], t=self.clock(), run=runs, launch=game[1] is None)
         self.beep()
-        self.say("%s: look at both TVs now: is a match or stage running? y/n" % game[0])
+        self.say("%s: look at both TVs now: %s y/n" % (game[0], "is a match or stage running?" if game[1] is not None
+                                                       else "is the game's own screen (logo, title, demo or menu) "
+                                                       "on both?"))
 
 
 def _key():
@@ -105,6 +117,8 @@ def main(argv=None):
     ap.add_argument("--tables", required=True)
     ap.add_argument("--page", action="append", required=True, help="a helper's page; give both, either may host")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--launch-runs", type=int, help="also ask, for a game with no table, whether its own screen is "
+                    "up on both TVs, this many runs into the game (about 60 runs a second)")
     ap.add_argument("--poll", type=float, default=POLL_S, help="seconds between reads of a page (default %(default)s)")
     a = ap.parse_args(argv)
     with open(a.plan) as f:
@@ -121,8 +135,8 @@ def main(argv=None):
             with urllib.request.urlopen(page.rstrip("/") + "/api/state", timeout=3) as r:
                 return json.loads(r.read().decode("utf-8"))["state"]
         return fetch
-    lookers = [Looker(fetcher(p), games, play, lambda r: out.write(json.dumps(r, sort_keys=True) + "\n"), beep=_beep)
-               for p in a.page]
+    lookers = [Looker(fetcher(p), games, play, lambda r: out.write(json.dumps(r, sort_keys=True) + "\n"), beep=_beep,
+                      launch_runs=a.launch_runs) for p in a.page]
     print("looks: %d games with a table; waiting. Ctrl+C ends this window only." % len(lookers[0].games))
     nxt = 0.0
     try:

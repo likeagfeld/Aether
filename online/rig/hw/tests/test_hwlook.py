@@ -126,3 +126,41 @@ class Look(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LaunchLook(unittest.TestCase):
+    """A game with no table yet gets, when asked for, a look at whether the disc's own screen is up on both TVs."""
+
+    def test_off_by_default_a_game_without_a_table_gets_no_prompt(self):
+        b = Box()
+        b.states = [state("0a0b0c0d", 5000, game="aaaa0002")]
+        b.run(b.looker(), 5)
+        self.assertEqual(b.said, [])
+
+    def test_with_launch_runs_it_asks_about_the_games_own_screen_and_never_calls_it_play(self):
+        b = Box(keys=[(4, "y")])
+        b.states = [state("0a0b0c0d", 100, game="aaaa0002"), state("0a0b0c0d", 700, game="aaaa0002")]
+        b.run(b.looker(launch_runs=600), 8)
+        self.assertEqual(b.said[0], "Guardian Heroes: look at both TVs now: is the game's own screen (logo, title, "
+                         "demo or menu) on both? y/n")
+        self.assertEqual(b.beeps, 1)
+        self.assertEqual(b.recs[0]["answer"], "launch seen")
+        b = Box(keys=[(4, "n")])
+        b.states = [state("0a0b0c0d", 700, game="aaaa0002")]
+        b.run(b.looker(launch_runs=600), 8)
+        self.assertEqual(b.recs[0]["answer"], "launch NOT seen")
+
+    def test_a_game_with_a_table_keeps_its_play_question(self):
+        b = Box()
+        b.states = [state("0a0b0c0d", 700)]
+        b.run(b.looker(launch_runs=600), 3)
+        self.assertIn("is a match or stage running", b.said[0])
+
+    def test_the_launch_look_comes_once_a_game_however_often_it_starts(self):
+        b = Box()
+        b.states = [state("0a0b0c0d", 700, game="aaaa0002")]
+        lk = b.looker(launch_runs=600, answer_s=3)
+        b.run(lk, 6)
+        b.states = [state("0a0b0c0e", 700, game="aaaa0002")]
+        b.run(lk, 6)
+        self.assertEqual(b.beeps, 1)
