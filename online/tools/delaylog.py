@@ -3,13 +3,20 @@
 of the session (0-30 s, 30 s-2 min, 2 min-end, counted from our Saturn's GO).
 
   python delaylog.py [--label NAME] [FILE ...] [--label NAME2 FILE2 ...]     (no FILE or "-": stdin, e.g. journalctl)
+  python delaylog.py --calls CALLS FILE ...     CALLS: what `play_modem.sh calls` printed on the DreamPi that answered
+
+With --calls each session is labelled with the modem setting of the call it was played on, "no setting" (the wrapper
+was not running, or had none) or "?" (the file does not say), whatever --label says. Both files give local time, so
+the helper and the DreamPi must keep the same clock and time zone (they do when the helper runs on that DreamPi).
 
 Per session and stretch: the mean input delay in ms at the rate PLAYED (the health lines' frames/s; time they do not
 cover counts for nothing), the same at the step rate held (from "input delay A -> B" and "R0 runs/s -> R" lines; 60
-runs/s until the log says otherwise), the mean delay in runs (all time-weighted), the
-number of delay changes, the median round trip and loop the 10 s health lines logged, the Saturn's stalls, bad
-packets and the helper's desyncs gained in the stretch. What the log does not say prints "-", never 0. With two or
-more labels the rows are grouped by stretch so the settings sit side by side. Python 3.5+, stdlib only."""
+runs/s until the log says otherwise), the mean delay in runs (all time-weighted), the number of delay changes, the
+median round trip and loop the 10 s health lines logged, the Saturn's stalls, bad packets and the helper's desyncs
+gained in the stretch. Only the hosting helper logs the delay's changes: any other helper's delay is what its health
+lines say, each for the 10 s before it, and its held rate and number of changes print "-". What the log does not say
+prints "-", never 0. With two or more labels the rows are grouped by stretch so the settings sit side by side.
+Python 3.5+, stdlib only."""
 import argparse
 import datetime
 import gzip
@@ -23,6 +30,11 @@ _TIME = re.compile(r"(?:(\d{4})-(\d\d)-(\d\d)[ T])?(\d\d):(\d\d):(\d\d)(?:[,.](\
 _SID = re.compile(r"lockstep ([0-9A-Fa-f]{8})(:| ended)")
 # sbhelper.py: "lockstep %08X: %s of %d, delay %d, game ..."
 _START = re.compile(r"lockstep ([0-9A-Fa-f]{8}): (?:seat \d+|watching) of \d+, delay (\d+),")
+_GUEST = re.compile(r"-byte pads; host [0-9A-Fa-f]{8};")       # else "...-byte pads; we are the host; ..."
+# `play_modem.sh calls`: "FROM  to TO  SETTING  ec ..." and "WHEN  wrapper started|ended"
+_WHEN = r"(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)"
+_CALL = re.compile(_WHEN + r"  to (?:" + _WHEN + r"|(now)|\?) *  (no setting|\S+)  ")
+_WRAPPER = re.compile(_WHEN + r"  wrapper (started|ended)")
 # "lockstep %08X: our Saturn said GO"
 _GO = re.compile(r"lockstep ([0-9A-Fa-f]{8}): our Saturn said GO")
 # "lockstep %08X: [%.0f runs/s -> %.0f: ]input delay %d -> %d frames (at|from) frame %d (...)"
@@ -42,7 +54,7 @@ class Session:
     def __init__(self, label, sid):
         self.label, self.sid = label, sid
         self.first = self.last = self.go = self.start_delay = None
-        self.ended = False
+        self.ended = self.guest = self.dated = False
         self.changes = []       # (t, rate_or_None, delay_after)
         self.first_have = None  # the delay before the first change
         self.rate0 = None
@@ -92,10 +104,12 @@ def parse(lines, label=""):
         if s is None:
             s = sessions[sid] = Session(label, sid)
             s.first = t
+            s.dated = bool(re.search(r"\d{4}-\d\d-\d\d[ T]\d\d:", line))
         s.last = t
         m = _START.search(line)
         if m:
             s.start_delay = int(m.group(2))
+            s.guest = bool(_GUEST.search(line))
         if _GO.search(line) and s.go is None:
             s.go = t
         m = _CHANGE.search(line)
@@ -144,7 +158,18 @@ def _segments(s, a, b):
     a, b = max(a, t0), min(b, end)
     delay, rate = _delay_at_start(s), s.rate0 if s.rate0 is not None else RATE0
     out, t = [], t0
-    if delay is None or b <= a:
+    if b <= a:
+        return out
+    if s.guest or s.start_delay is None:        # not known to be the host: its health lines
+        t = s.changes[0][0] if s.changes else end
+        for lo, hi, h in _reports(s):
+            lo, hi = max(lo, a), min(hi, b, t)
+            if h[1] is not None and hi > lo:
+                out.append((lo, hi, h[1], None))
+        if not s.changes:
+            return out
+        delay = s.first_have
+    if delay is None:
         return out
     for ct, r, want in s.changes + [(end, None, None)]:
         lo, hi = max(t, a), min(ct, b)
@@ -158,15 +183,18 @@ def _segments(s, a, b):
     return out
 
 
-def _played(s):
-    """(lo, hi, runs/s) a health line reports: the 10 s before it (the first line's figure also covers the time before
-    it, back to GO); a line that reads 0 reports nothing."""
+def _reports(s):
+    """(lo, hi, line) for each health line: the 10 s before it (the first also covers the time back to GO)."""
     out, prev = [], s.t0()
     for h in s.health:
-        if h[4] > 0:
-            out.append((max(prev, h[0] - REPORT_S) if out else prev, h[0], float(h[4])))
+        out.append((max(prev, h[0] - REPORT_S) if out else prev, h[0], h))
         prev = h[0]
     return out
+
+
+def _played(s):
+    """(lo, hi, runs/s) each health line reports (_reports); a line that reads 0 reports nothing."""
+    return [(lo, hi, float(h[4])) for lo, hi, h in _reports(s) if h[4] > 0]
 
 
 def delay_means(s, a, b):
@@ -175,9 +203,9 @@ def delay_means(s, a, b):
     segs = _segments(s, a, b)
     if not segs:
         return None, None, None
-    span = segs[-1][1] - segs[0][0]
+    span = sum(hi - lo for lo, hi, _, _ in segs)
     runs = sum((hi - lo) * d for lo, hi, d, _ in segs) / span
-    held = sum((hi - lo) * d * 1000.0 / r for lo, hi, d, r in segs) / span
+    held = sum((hi - lo) * d * 1000.0 / r for lo, hi, d, r in segs) / span if all(x[3] for x in segs) else None
     num = den = 0.0
     for lo, hi, d, _ in segs:
         for plo, phi, fps in _played(s):
@@ -269,6 +297,45 @@ def table(sessions):
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
+def _seconds(when):
+    d = datetime.datetime.strptime(when, "%Y-%m-%d %H:%M:%S")
+    return d.toordinal() * 86400 + d.hour * 3600 + d.minute * 60 + d.second
+
+
+def read_calls(lines):
+    """(calls [(from, to, setting)], to None while the call is up and from itself if its end is unknown, wrapper
+    [(t, "started"|"ended")]) from `play_modem.sh calls`."""
+    calls, wrapper = [], []
+    for ln in lines:
+        m = _CALL.match(ln)
+        if m:
+            a = _seconds(m.group(1))
+            calls.append((a, _seconds(m.group(2)) if m.group(2) else None if m.group(3) else a,
+                          m.group(4) + ("(refused)" if "!!! NOT TAKEN" in ln else "")))
+        m = _WRAPPER.match(ln)
+        if m:
+            wrapper.append((_seconds(m.group(1)), m.group(2)))
+    return calls, wrapper
+
+
+def call_label(s, calls, wrapper):
+    """The setting of the call(s) session s was played on; "no setting" if the wrapper was not running then; "?" if
+    the file does not say."""
+    if not s.dated:
+        return "?"
+    a, b = s.first, s.last
+    got = []
+    for lo, hi, name in calls:
+        if lo <= b and (hi is None or hi >= a) and name not in got:
+            got.append(name)
+    if got:
+        return "+".join(got)
+    before = [w for t, w in wrapper if t <= a]
+    if (before and before[-1] == "started") or any(a < t <= b for t, _ in wrapper) or not (wrapper or calls):
+        return "?"
+    return "no setting"
+
+
 def _open(path):
     if path == "-":
         return sys.stdin
@@ -280,9 +347,11 @@ def main(argv):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--label", action="append", default=[], metavar="NAME",
                     help="tag the next FILE (and those after it, until the next --label) with NAME")
+    ap.add_argument("--calls", metavar="CALLS",
+                    help="what `play_modem.sh calls` printed: labels each session by its call")
     ap.add_argument("files", nargs="*", metavar="FILE")
     # --label may stand between files: argparse keeps order only for the option, so walk argv ourselves
-    label, plan, rest = "", [], list(argv)
+    label, plan, rest, calls = "", [], list(argv), None
     while rest:
         a = rest.pop(0)
         if a == "--label":
@@ -291,6 +360,10 @@ def main(argv):
             label = rest.pop(0)
         elif a.startswith("--label="):
             label = a.split("=", 1)[1]
+        elif a == "--calls" or a.startswith("--calls="):
+            if a == "--calls" and not rest:
+                ap.error("--calls needs a file")
+            calls = a.split("=", 1)[1] if "=" in a else rest.pop(0)
         elif a in ("-h", "--help"):
             ap.print_help()
             return 0
@@ -306,6 +379,15 @@ def main(argv):
         except (IOError, OSError) as e:
             sys.stderr.write("delaylog: %s\n" % e)
             return 1
+    if calls is not None:
+        try:
+            with _open(calls) as f:
+                known = read_calls(f)
+        except (IOError, OSError) as e:
+            sys.stderr.write("delaylog: %s\n" % e)
+            return 1
+        for s in sessions:
+            s.label = call_label(s, *known)
     if not sessions:
         sys.stderr.write("delaylog: no lockstep session in the log\n")
         return 1

@@ -87,6 +87,25 @@ class Parse(unittest.TestCase):
         self.assertEqual((r[1]["stalls"], r[1]["bad"], r[1]["desync"]), (1, 3, 1))
         self.assertIsNone(r[2]["stalls"])
 
+    def guest(self, *more):
+        return [at(0, "lockstep %s: seat 2 of 2, delay 4, game 91E8401E, 4-byte pads; host 1A2B3C4D; START waits for "
+                   "our Saturn's POLL" % SID), at(1, "lockstep %s: our Saturn said GO" % SID)] + list(more)
+
+    def test_a_log_that_is_not_the_hosts_uses_the_delay_in_its_health_lines(self):
+        """Only the host logs the changes: the other helper's log read 372 ms where its own 10 s lines said 257 ms."""
+        s = self.one(self.guest(health(11, 4, fps=20), health(21, 6, fps=20), health(31, 8, fps=10), health(141, 8)))
+        r = delaylog.rows(s)
+        self.assertAlmostEqual(r[0]["runs"], (4 + 6 + 8) / 3.0, places=6)
+        self.assertAlmostEqual(r[0]["delay_ms"], (200 + 300 + 800) / 3.0, places=6)
+        self.assertIsNone(r[0]["held_ms"])
+        self.assertIsNone(r[0]["changes"])                      # not logged, so not 0
+        self.assertIsNone(r[1]["runs"])                         # 31-131 s: no line covers it
+        s = self.one(self.guest(health(11, 4), at(21, "lockstep %s: input delay 6 -> 9 frames at frame 5 (asks: A 9)"
+                                                  % SID), at(31, "lockstep %s ended (done): x" % SID)))
+        self.assertAlmostEqual(delaylog.rows(s)[0]["runs"], (10 * 4 + 10 * 9) / 20.0, places=6)   # became the host
+        s = self.one(log(health(11, 9), health(31, 9)))
+        self.assertAlmostEqual(delaylog.rows(s)[0]["runs"], (9 * 4 + 10 * 6 + 11 * 3) / 30.0, places=6)  # the host's
+
     def test_a_log_without_the_start_has_no_baseline_for_one_reading(self):
         s = self.one([health(11, 4, stalls=7), at(12, "lockstep %s: input delay 4 -> 5 frames at frame 5 (asks: A 5)"
                                                     % SID)])
@@ -139,6 +158,64 @@ class Cli(unittest.TestCase):
         q = self.run_cli([], "\n".join(log(health(11, 4))))
         self.assertEqual(q.returncode, 0, q.stderr)
         self.assertIn("session %s" % SID, q.stdout)
+
+    CALLS = """2026-12-22 15:00:00  wrapper started
+2026-12-22 15:10:00  to 2026-12-22 15:12:30  comp_off        ec lapm  comp none  CONNECT 57600/V32B/LAPM  [%C0 OK]
+2026-12-22 15:13:00  to now                  no setting      ec lapm  comp v42bis  CONNECT 57600/V32B/LAPM/V42B
+"""
+
+    def label(self, calls, start, last, **kw):
+        s = delaylog.parse([at(0, "lockstep %s: our Saturn said GO" % SID, base=start, **kw),
+                            at(last, "lockstep %s ended (done): x" % SID, base=start, **kw)], "by hand")[0]
+        return delaylog.call_label(s, *delaylog.read_calls(calls.splitlines()))
+
+    def test_a_session_is_labelled_by_the_call_it_was_played_on(self):
+        self.assertEqual(self.label(self.CALLS, (15, 11, 0), 60), "comp_off")
+        self.assertEqual(self.label(self.CALLS, (15, 14, 0), 60), "no setting")
+        self.assertEqual(self.label(self.CALLS, (15, 12, 0), 120), "comp_off+no setting")      # it spans two calls
+        self.assertEqual(self.label(self.CALLS, (15, 5, 0), 60), "?")               # the wrapper ran, no call is known
+        self.assertEqual(self.label(self.CALLS, (14, 30, 0), 60), "no setting")     # before the wrapper
+        ended = self.CALLS.replace("to now                ", "to 2026-12-22 15:20:00") + \
+            "2026-12-22 15:20:00  wrapper ended (timeout): DreamPi answers alone, no setting\n"
+        self.assertEqual(self.label(ended, (15, 21, 0), 60), "no setting")
+        self.assertEqual(self.label(self.CALLS, (15, 11, 0), 60, day=""), "?")      # a log with no date
+        self.assertEqual(self.label(self.CALLS.replace("to now", "to ?  "), (15, 14, 0), 60), "?")     # end not known
+        no = self.CALLS.replace("[%C0 OK]", "[%C0 ERROR]  !!! NOT TAKEN BY THE MODEM: %C0 ERROR")
+        self.assertEqual(self.label(no, (15, 11, 0), 60), "comp_off(refused)")
+        self.assertEqual(self.label("no answered calls\n", (15, 11, 0), 60), "?")
+
+    def test_calls_labels_beat_the_hand_given_ones(self):
+        import tempfile
+        d = tempfile.mkdtemp()
+        self.addCleanup(__import__("shutil").rmtree, d)
+        a, c = os.path.join(d, "a.log"), os.path.join(d, "calls")
+        with open(a, "w") as f:
+            f.write("\n".join(log(health(11, 4))) + "\n")
+        with open(c, "w") as f:
+            f.write(self.CALLS)
+        for argv in (["--calls", c, "--label", "wrong", a], ["--label", "wrong", a, "--calls=" + c]):
+            p = self.run_cli(argv)
+            self.assertEqual(p.returncode, 0, p.stderr)
+            self.assertIn("(comp_off)", p.stdout)
+            self.assertNotIn("wrong", p.stdout)
+        self.assertEqual(self.run_cli(["--calls", os.path.join(d, "none"), a]).returncode, 1)
+
+    def test_the_calls_play_modem_prints_are_the_ones_read(self):
+        sys.path.insert(0, os.path.join(os.path.dirname(HERE), "helper"))
+        import json
+        import tempfile
+        import play_modem
+        d = tempfile.mkdtemp()
+        self.addCleanup(__import__("shutil").rmtree, d)
+        p = os.path.join(d, "out.jsonl")
+        with open(p, "w") as f:
+            for e in (dict(ev="start", t=100), dict(ev="answered", setup="today_comp_off", t=200, lines=["CONNECT 14400"]),
+                      dict(ev="restore", setup="today_comp_off", t=300, result="OK", cmd="ATZ", lines=[]),
+                      dict(ev="answered", setup=None, t=400, lines=[]), dict(ev="end", t=500, why="x")):
+                f.write(json.dumps(e) + "\n")
+        calls, wrapper = delaylog.read_calls(play_modem.calls(p, False))
+        self.assertEqual([(b - a, n) for a, b, n in calls], [(100, "today_comp_off"), (100, "no setting")])
+        self.assertEqual([w for _, w in wrapper], ["started", "ended"])
 
     def test_no_session_is_an_error(self):
         p = self.run_cli([], "nothing here\n")
