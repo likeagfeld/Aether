@@ -82,7 +82,6 @@ static unsigned long ls_hash(void)
 typedef long (*bup4)(long, long, long, long);
 #define LS_SAVE_AT   0x06002100     /* hook.ld: below the bss */
 #define LS_SAVE_MAX  0x488
-#define LS_SAVE_ON() (S.seats && LS_SAVE->magic == LS_SAVE_MAGIC)
 #define LS_SAVE_REAL(op, a, b, c, d) ((bup4)((unsigned long *)BIOS_BUP_TBL)[op])(a, b, c, d)
 #include "lssave.h"
 #define SAVE_STAGE ((struct ls_save *)0x002FC000)
@@ -354,6 +353,8 @@ void hook_srand(unsigned long seed)
 {
     if (ls_take_seed(MAILBOX[1]))
         seed = MAILBOX[0];
+    else
+        LS_SAVE->magic = 0;                 /* no session: no save of one */
     MAILBOX[0] = MAILBOX[1] = 0;            /* a warm reset must not find it again */
     RNG_STATE = seed;
 }

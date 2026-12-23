@@ -220,7 +220,6 @@ void T2 hook_pollstat(void *h, int *mode, int *got)
 typedef long (*bup4)(long, long, long, long);
 static unsigned long save_head[11];
 #define LS_SAVE_AT   ((unsigned long)save_head)
-#define LS_SAVE_ON() (S.seats && LS_SAVE->magic == LS_SAVE_MAGIC)
 #define LS_SAVE_REAL(op, a, b, c, d) ((bup4)((unsigned long *)BIOS_BUP_TBL)[op])(a, b, c, d)
 #include "rsg_save.h"
 #define SAVE_STAGE ((struct ls_save *)0x002FC000)

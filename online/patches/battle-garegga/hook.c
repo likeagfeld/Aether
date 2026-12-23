@@ -151,7 +151,6 @@ void hook_arcade(void)
 typedef long (*bup4)(long, long, long, long);
 #define LS_SAVE_AT   0x06002700
 #define LS_SAVE_MAX  0x14D0
-#define LS_SAVE_ON() (S.seats && LS_SAVE->magic == LS_SAVE_MAGIC)
 #define LS_SAVE_REAL(op, a, b, c, d) ((bup4)((unsigned long *)BIOS_BUP_TBL)[op])(a, b, c, d)
 #define LS_SAVE_DATA       (G.save_data)
 #define LS_SAVE_HAS_DATA() (G.save_data != 0)
@@ -167,6 +166,8 @@ long hook_bup(long a, long b, long c, long d, long op)
 
     if (op == LS_B_READ)
         G.save_data = 0;
+    if (op == LS_B_READ && r && LS_SAVE->len)
+        LS_SAVE->own = 0;                   /* the game answers it with a fresh save: never over the host's */
     return r;
 }
 

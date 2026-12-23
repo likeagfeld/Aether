@@ -1,5 +1,5 @@
 /* The session's save (lssave.h) for hook.c and host_test.c: the header at LS_SAVE_AT, the data where the switchboard
- * staged it until BACK_CHK's boot Read. The includer defines LS_SAVE_AT, LS_SAVE_ON() and LS_SAVE_REAL(). */
+ * staged it until BACK_CHK's boot Read. The includer defines LS_SAVE_AT and LS_SAVE_REAL(). */
 #define LS_SAVE_MAX  0x74C
 #define LS_SAVE_DATA       (rsg_save_data)
 #define LS_SAVE_HAS_DATA() (rsg_save_data != 0)
@@ -26,6 +26,8 @@ long hook_bup(long a, long b, long c, long d, long op)
 {
     long r = ls_bup(a, b, c, d, op);
 
+    if (op == LS_B_READ && r && LS_SAVE->len)
+        LS_SAVE->own = 0;                   /* the game answers it with a fresh save: never over the host's */
     if (op == LS_B_READ)
         rsg_save_data = 0;
     return r;

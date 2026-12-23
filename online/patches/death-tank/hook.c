@@ -185,7 +185,6 @@ long hook_getper(volatile unsigned char **data, volatile unsigned char **stat)
 typedef long (*bup4)(long, long, long, long);
 #define LS_SAVE_AT   0x060FE000
 #define LS_SAVE_MAX  0xC80
-#define LS_SAVE_ON() (S.seats && LS_SAVE->magic == LS_SAVE_MAGIC)
 #define LS_SAVE_REAL(op, a, b, c, d) ((bup4)((unsigned long *)BIOS_BUP_TBL)[op])(a, b, c, d)
 #include "lssave.h"
 

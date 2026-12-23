@@ -793,9 +793,12 @@ static void helper_start(const sb_start_t* s)
     const char* why = 0;
     g_save_len = 0;
     g_save_own = false;
-    if (s->game == P->match_id && s->master == SB_LOCKSTEP && g_save_addr && (sbc_helper_caps & SB_CAP_SAVE))
-        g_save_len = bupraw_session(g_save, sbc_save_get(g_save, BUPRAW_DIR + g_save_max, &g_save_own), g_save_name,
-                                    BUPRAW_DIR + g_save_max);
+    if (s->game == P->match_id && s->master == SB_LOCKSTEP && g_save_addr && (sbc_helper_caps & SB_CAP_SAVE)) {
+        int mine = bupraw_find(bupraw_internal, g_save_name, g_save, BUPRAW_DIR + g_save_max);
+        int got = sbc_save_get(g_save, BUPRAW_DIR + g_save_max, &g_save_own);
+        g_save_own = bupraw_own(mine, got, g_save_own);
+        g_save_len = bupraw_session(g_save, got, g_save_name, BUPRAW_DIR + g_save_max);
+    }
     if (s->game != P->match_id) why = "another game";
     else if (!sbc_go(s->idx, s->game)) why = sbc_error == SB_E_NO_MATCH ? "it was cancelled" : "no answer";
     else if (s->master == SB_LOCKSTEP) {
