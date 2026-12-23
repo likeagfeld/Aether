@@ -296,6 +296,25 @@ class Source(unittest.TestCase):
         self.assertLessEqual(36 + MAX, helper)
         self.assertLessEqual(MAX, main)
 
+    def test_the_first_split_says_which_random_state(self):
+        # the check word holds both random states and the pass count; parts 1 and 2 are the random states alone
+        self.assertIn("static const unsigned long ls_part_at[3] = { SL_RANDOM, GAME_RNG, 0 };", src("hook.c"))
+        self.assertLess(src("hook.c").index("#define LS_PARTS_AT"), src("hook.c").index('#include "lsnet.h"'))
+
+    def test_a_uart_that_reads_ff_is_a_lost_call(self):
+        self.assertRegex(src("hook.c")[:src("hook.c").index('#include "lsnet.h"')], r"(?m)^#define LS_LSR_GONE 120 ")
+
+    def test_a_wait_watches_the_pad(self):
+        """A pass held for a bundle reads A+B+C+Start itself, once a field: hook_pad's own watch stands still then."""
+        s = src("hook.c")
+        self.assertRegex(s[:s.index('#include "lsnet.h"')], r"(?m)^#define LS_WAIT_SPIN\(\) wait_watch\(\) ")
+        b = s.split("static void T2 wait_watch(void)\n{\n", 1)[1].split("\n}\n", 1)[0]
+        self.assertEqual(b, """    unsigned char vb = W(TVSTAT) >> 3 & 1;
+
+    if (vb && !G.vb)
+        ls_leave_watch((digital() & LS_LEAVE) == LS_LEAVE);
+    G.vb = vb;""")
+
     def test_the_header_lives_in_the_hooks_bss(self):
         self.assertIn("static unsigned long save_head[11];", src("hook.c"))
         self.assertIn("#define LS_SAVE_AT   ((unsigned long)save_head)", src("hook.c"))
