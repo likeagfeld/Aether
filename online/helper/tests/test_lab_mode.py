@@ -668,6 +668,29 @@ class Gate(LabCase):
         with open(os.path.join(kept, "events.jsonl")) as f:
             self.assertTrue(any(json.loads(x).get("ev") == "stop" for x in f))
 
+    def test_any_card_notes_what_differs_and_goes_on_for_a_modem_plan_only(self):
+        """The review: S0's identity check stopped every session on a mixed card. SBHELPER_LAB_ANY_CARD=1 lets the
+        one-console modem plans run on it; a disc with no lab mode still stops, and so does any other plan."""
+        link = good_manifest(SBLINK=(PIN["SBLINK"]["match_id"], "3" * 32))
+        mixed = (disc_cfg(commit="1111111"), disc_cfg(manifest=None), disc_cfg(manifest=b"{not json"),
+                 disc_cfg(manifest=link), disc_cfg(commit="1111111", manifest=link))
+        for cfg in mixed:
+            self.assertIsNotNone(self.stop_of(dict(cfg), plan="latency", scale=0.02)[1])        # off by default
+        with mock.patch.dict(os.environ, {"SBHELPER_LAB_ANY_CARD": "1"}):
+            for cfg in mixed:
+                b, why = self.stop_of(dict(cfg), plan="latency", scale=0.02)
+                self.assertIsNone(why)
+                self.assertGreater(len(b.outcomes()), 1)
+                gate = json.load(open(os.path.join(b.lab.log.dir, "gate.json")))
+                self.assertTrue(gate["ok"] and gate["not_checked"], gate)
+            noted = {c["check"]: c for c in gate["checks"]}                 # the last: both misses are named
+            for name in ("linktest build", "disc SBLINK md5"):
+                self.assertIsNone(noted[name]["ok"])
+                self.assertTrue(noted[name]["why"].startswith("not checked"))
+            self.assertIsNotNone(self.stop_of(disc_cfg(commit="1111111"), plan="short")[1])
+            _, why = self.stop_of(disc_cfg(go_ver=1), plan="latency", scale=0.02)
+            self.assertIn("no lab mode", why)
+
     def test_a_disc_md5_is_the_one_build_whatever_the_front(self):
         man = good_manifest(SBWH4=(PIN["SBWH4"]["match_id"], "4" * 32))
         _, why = self.stop_of(disc_cfg(manifest=man), plan="full")
