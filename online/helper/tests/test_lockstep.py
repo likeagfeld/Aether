@@ -1342,7 +1342,8 @@ class AdaptDelay(unittest.TestCase):
 
     def test_a_wait_for_another_consoles_pad_is_no_trial_of_this_ones(self):
         ls, clock, r = self.raised()
-        r.pframes[200], r.leads[186] = 186, [0.0, sb.LS_MARGIN_S]   # B's pad was in 50 ms before A's
+        r.pframes[200], r.leads[186] = 186, [0.0, 0.049]    # B's pad was in 49 ms before A's: about where a
+        # console with a faster clock sits (the delay less its loop), and no delay ends its waits
         self.assertEqual(self.waits(ls, 1, 200), 14)
         self.assertEqual(self.waits(ls, 0, 200), 14 + sb.LS_DELAY_MARGIN)
 

@@ -6411,10 +6411,10 @@ class Lockstep:
             self.lower_after, self.backoff = now + self.backoff, min(self.backoff * 2, LS_LOWER_BACKOFF_S[1])
             self.lowered = None
         # a line that loses frames waits past its round trip and margin: a console that waits on its own line (its pad
-        # was in no earlier than the margin before the last) while the delay is on trial gets a margin more
+        # was the last in) while the delay is on trial gets a margin more
         if want <= have and now < self.trial and any(
                 links[s].get("ask") is not None and links[s]["wait_run"] >= r.changed and
-                (r.lead_of(links[s]["wait_run"], s) or 0.0) < LS_MARGIN_S for s in fresh):
+                not r.lead_of(links[s]["wait_run"], s) for s in fresh):
             want = min(have + ls_margin(rate), cap)
         if want > have:
             self.trial = now + LS_LOWER_S
