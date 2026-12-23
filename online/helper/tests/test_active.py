@@ -1202,8 +1202,10 @@ class Feed(unittest.TestCase):
             self.assertEqual(f.rate, min(30.0, f.measured) if on else f.measured)
             r = play(f, clock, r, 40, 3, sb.LS_TURN_HALF | 1)           # ... and on: the word is wrong
             self.assertAlmostEqual(f.rate, 40.0, delta=1)
-            play(f, clock, r, 60, 4, sb.LS_TURN_HALF | 1)
+            r = play(f, clock, r, 60, 4, sb.LS_TURN_HALF | 1)
             self.assertEqual(f.rate, 60.0)
+            play(f, clock, r, 20, 4, sb.LS_TURN_HALF | 1)               # a slow spell does not bring the word back
+            self.assertIsNone(f.cap)
 
     def test_the_turn_comes_every_fourth_run_and_the_drops_with_the_bad_bytes_slot(self):
         f, _ = self.feed()
