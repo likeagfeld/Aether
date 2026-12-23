@@ -62,7 +62,9 @@ AREAS = "JTUBKAEL"
 AETHER_READY = frozenset({"SBBOMB", "SBDHL", "SBWH4", "SBGH", "SBKER4", "SBFPS", "SBWC2", "SBTDD3", "SBRSG", "SBTANK", "SBMEGA",
                           "SBBLAST", "SBBR"})
 # Lite: the disc shows its own rooms and reboots itself back to them when no Aether guard is installed
-AETHER_LITE = frozenset({"SBBOMB", "SBBLAST", "SBBR"})
+# (the user, 2026-12-23: every game that passed the Lite runs on two emulated consoles gets it, untested on real Saturns)
+AETHER_LITE = frozenset({"SBBOMB", "SBBLAST", "SBBR", "SBTANK", "SBGH", "SBKER4", "SBWC2", "SBWH4", "SBCHO", "SBCOTTON",
+                         "SBDHL", "SBDDP", "SBMEGA", "SBFV", "SBGFORCE", "SBSFA", "SBOASIS", "SBTDD3"})
 # Played on real Saturns: the date of a clean two-Saturn game; a game-level fact kept across rebuilds (the user, 2026-12-15)
 PLAYED = {"SBMEGA": "2026-12-12", "SBWH4": "2026-12-12", "SBBOMB": "2026-12-12", "SBGH": "2026-12-12", "SBTANK": "2026-12-12",
           "SBFPS": "2026-12-14", "SBRSG": "2026-12-14", "SBKER4": "2026-12-14"}
@@ -841,9 +843,9 @@ def check(feed=None, patches=None, games=None, compat=None, ready_set=AETHER_REA
 FINGERPRINTS = os.path.join(HERE, "fingerprints.json")
 FP_WINDOW, FP_STRIDE, FP_DISTINCT, FP_LONG = 32, 16, 6, 64
 REPORT_ONLY = frozenset()       # games.json methods reported, not failed (none since the remake onto our boot chain)
-# relay patches kept as published (user, 2026-12-18): reported, not failed, only while the feed's patch is this one; the
-# one exception list is oldnet.py's
-from oldnet import KEPT_PATCHES as KEPT  # noqa: E402
+# relay patches kept as published (user, 2026-12-18): reported, not failed, only while the feed's patch is this one;
+# RELAY_KEPT: the five games exempted by name. The one exception list is oldnet.py's
+from oldnet import KEPT_PATCHES as KEPT, RELAY_KEPT  # noqa: E402
 
 
 def _fpkey(w) -> bytes:
@@ -1012,7 +1014,7 @@ def scan(feed=None, patches=None, games=None, fp=None):
     for e in doc["games"]:
         d = e["disc"]
         hits = old_file_hits(read(os.path.join(pdir, os.path.basename(e["target"]["bps"]))), fp, sets)
-        ro = methods.get(d) in REPORT_ONLY or KEPT.get(d) == e["target"].get("bps_sha256")
+        ro = methods.get(d) in REPORT_ONLY or d in RELAY_KEPT or KEPT.get(d) == e["target"].get("bps_sha256")
         problems += scan_problems(d, hits, fp, ro)
         rows.append((d, methods.get(d), ro, hits))
     return problems, rows

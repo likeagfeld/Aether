@@ -70,8 +70,28 @@ class Committed(unittest.TestCase):
         self.assertEqual(len(rows), len(mk.load_feed(os.path.join(REPO, "aether", "games.json"))["games"]))
         fp = mk.load_fingerprints()
         for disc, method, report_only, hits in rows:
-            if method not in mk.REPORT_ONLY and disc not in mk.KEPT:
+            if method not in mk.REPORT_ONLY and disc not in mk.KEPT and disc not in mk.RELAY_KEPT:
                 self.assertEqual(sum(h["covered"] for h in hits.values()), 0, disc)
+
+    def test_the_five_relay_games_are_spared_by_name_and_no_other(self):
+        self.assertEqual(set(mk.RELAY_KEPT), {"SBVON", "SBPB3", "SBPUYO", "SBTUSK", "SBWWS"})
+        reasons = [r for r in mk.RELAY_KEPT.values() if r.strip() and "\n" not in r]
+        self.assertEqual(len(set(reasons)), 5)                  # one line each, its own
+        with open(os.path.join(REPO, "aether", "games.json"), encoding="utf-8") as f:
+            doc = json.load(f)
+        hits = {"loader": {"covered": 200, "longest": 200}}
+        real, mk.old_file_hits = mk.old_file_hits, lambda *a: hits     # as if every patch carried old bytes
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                feed = os.path.join(d, "games.json")
+                with open(feed, "w", encoding="utf-8") as f:
+                    json.dump(doc, f)
+                problems, _ = mk.scan(feed, os.path.join(REPO, "aether", "patches"),
+                                      mk.sb_games(os.path.join(REPO, "games.json")))
+        finally:
+            mk.old_file_hits = real
+        failed = {p.split(":")[0] for p in problems}
+        self.assertEqual({g["disc"] for g in doc["games"]} - failed, set(mk.RELAY_KEPT) | set(mk.KEPT))
 
     def test_a_kept_patch_is_spared_only_as_published(self):
         with open(os.path.join(REPO, "aether", "games.json"), encoding="utf-8") as f:

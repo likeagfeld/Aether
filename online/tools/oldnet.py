@@ -5,7 +5,8 @@ network files nothing uses may stay, untouched; no patch adds old network bytes.
 by PATH in its retail tree (the files its own old description names, its front-end folder, and the per-disc EXTRA),
 not only found by bytes, since another publisher's library shares no bytes with the US kit's.
 
-EXCEPTIONS is the one place that names the discs allowed to break the rule, and why; KEPT_PATCHES the relay patches
+EXCEPTIONS is the one place that names the discs allowed to break the rule, and why (RELAY_KEPT its five games kept by
+name); KEPT_PATCHES the relay patches
 kept as published (mkaether scan spares those while the feed's patch is that one)."""
 import re
 import struct
@@ -15,10 +16,15 @@ HERE = Path(__file__).resolve().parent
 PATCHES = HERE.parent / "patches"
 
 RELAY = "relay disc: its own built-in network mode, a named exception until it moves to our networking (ruling)"
-EXCEPTIONS = {
-    "SBVON": RELAY, "SBDAY": RELAY, "SBPB3": RELAY, "SBWWS": RELAY, "SBTUSK": RELAY, "SBRALJ": RELAY, "SBVFR": RELAY,
-    "SBDEC": RELAY, "SBPUYO": RELAY,
+# five relay games exempted by name (user, 2026-12-23), whatever their patch; mkaether scan reports them, fails any other
+RELAY_KEPT = {
+    "SBVON": "Virtual-On: two players over its own built-in modem mode, which is the game's only online play",
+    "SBPB3": "Puzzle Bobble 3: its versus over the modem is the game's own mode; we carry the call",
+    "SBPUYO": "Puyo Puyo Sun: its modem versus is the game's own mode; we carry the call",
+    "SBTUSK": "Shadows of the Tusk: its card battles over the modem are the game's own mode; we carry the call",
+    "SBWWS": "Sega Worldwide Soccer 98: its modem match is the game's own mode; we carry the call",
 }
+EXCEPTIONS = dict(RELAY_KEPT, SBDAY=RELAY, SBRALJ=RELAY, SBVFR=RELAY, SBDEC=RELAY)
 # relay patches kept as published (user, 2026-12-18): no image here to rebuild them; mkaether scan spares exactly these
 KEPT_PATCHES = {"SBDAY": "41ed7b1232e86a0eb98a73580edc38232417a9ce1a83cc766d4434fe23f94cb4",
                 "SBDEC": "1410b2430f17002a3fd603163027f1828fe2248b139698ddb4403629e5d6e4dd",
