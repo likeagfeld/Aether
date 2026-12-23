@@ -1410,6 +1410,8 @@ static void library_launch(void)
     CHECK_INT(g.load.game, 0);
 }
 
+static void in_rudgers_room(void);
+static void press_leave(void);
 /* the same while the helper has us in a room (joined on its web page: the menu's own screens leave it first): off to
  * another game is out of the room, told before LOADING; the room's own game keeps the seat */
 static void library_launch_in_a_room(void)
@@ -1437,6 +1439,22 @@ static void library_launch_in_a_room(void)
     frames(120);
     CHECK_INT(om_glue_launch_kind(&g, OM_LK_ROOM, 0xCAFEF00Du), OM_LK_ROOM);
     CHECK_INT(s_dos, 0);
+    /* a Leave that got no answer holds no room, and the helper still has us in it: the launch sends the LEAVE too
+     * (any game, the left room's own as well). RED before: none for the room's own -- listed in it while playing alone */
+    for (i = 0; i < 2; i++) {
+        in_rudgers_room();
+        g.rgame = 0xAABBCCDDu;
+        s_drop_do = 3;
+        press_leave();
+        CHECK_INT(s_dos, 0); CHECK_INT(s_in_room, 1);
+        CHECK_INT(om_glue_launch_kind(&g, OM_LK_NORMAL, k[i].id), OM_LK_ROOM);
+        CHECK_INT(s_dos, 1); CHECK_INT(s_do[0][0], SB_RO_LEAVE); CHECK_INT(s_in_room, 0);   /* RED (the second): 0, 1 */
+    }
+    in_rudgers_room();                                             /* answered: none at the launch */
+    press_leave();
+    CHECK_INT(s_dos, 1);
+    CHECK_INT(om_glue_launch_kind(&g, OM_LK_NORMAL, 0xCAFEF00Du), OM_LK_ROOM);
+    CHECK_INT(s_dos, 1);
 }
 
 /* the menu's way out while online: a helper with CAP_KEEP_LINE gets BYE 2, no ATH0, the call left up; the next boot

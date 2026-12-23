@@ -714,7 +714,10 @@ const char *om_glue_missing(const om_glue *g, const om_onui *u, int k, char *out
 uint8_t om_glue_launch_kind(om_glue *g, uint8_t kind, uint32_t id)
 {
     if (kind != OM_LK_NORMAL || !id || g->st < OM_GS_NAME) return kind;
-    if (g->rhandle && id != g->rgame) sbc_room_do(SB_RO_LEAVE, 0, 0);   /* off to another game: not listed in the room */
+    if ((g->rhandle && id != g->rgame) || g->left == OM_GLUE_LEFT_DUE)   /* off to another game: not listed in the
+                                                            * room -- nor in one our LEAVE has not reached yet (the
+                                                            * launch ends the link: its last chance) */
+        sbc_room_do(SB_RO_LEAVE, 0, 0);
     g->load.game = id;
     return OM_LK_ROOM;
 }
