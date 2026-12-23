@@ -29,6 +29,7 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import ntpath
 import os
 import re
 import shutil
@@ -237,7 +238,7 @@ def pc_drives(paths, env=os.environ):
     """The drive letters that are this PC's own: Windows' drive and those of the given paths."""
     out = {env.get("SystemDrive", "C:")[:1].upper()}
     for p in paths:
-        drive = os.path.splitdrive(os.path.abspath(p))[0]
+        drive = ntpath.splitdrive(os.path.abspath(p) if sys.platform == "win32" else p)[0]   # Windows letters
         if len(drive) == 2 and drive[1] == ":":
             out.add(drive[0].upper())
     return out
