@@ -233,10 +233,10 @@ class Make(Discs):
         release = {d for d, g in mkonline.GAMES.items() if g.retail}
         self.assertEqual(set(mk.DISPLAY_NAMES), release | set(mkonline.UTILITY))   # and the discs with no game
 
-    def rebuild(self):
+    def rebuild(self, mark=b"NEW BUILD!"):
         """A new build of the disc: another target md5 for the same game."""
         built = bytearray(self.built1)
-        built[2352 * 4 + 200:2352 * 4 + 210] = b"NEW BUILD!"
+        built[2352 * 4 + 200:2352 * 4 + 210] = mark
         self.built1 = bytes(built)
         with open(self.built.replace(".cue", " (Track 01).bin"), "wb") as f:
             f.write(self.built1)
@@ -415,6 +415,22 @@ class Make(Discs):
                          ["SBGAME: played '2026-12-12', but PLAYED says '12/12/2026'", "SBGAME: played date '12/12/2026' (YYYY-MM-DD)"])
         mk.set_ready(self.feed, {"SBGAME"}, played={})
         self.assertNotIn("played", mk.load_feed(self.feed)["games"][0])
+
+    def test_a_played_game_whose_disc_changes_is_kept_and_says_when_to_take_it_off(self):
+        on, said = {"SBGAME": "2026-12-12"}, []
+        self.make(played=on, note=said.append)
+        self.assertEqual(said, [])                                                     # a new entry: nothing to say
+        self.rebuild()
+        e = self.make(played=on, version="v0.2", changes="Faster start", note=said.append)
+        self.assertEqual(e["played"], "2026-12-12")                                    # kept: the game's, not the build's
+        self.assertEqual(said, ["SBGAME: played on real Saturns 2026-12-12 is kept, and its disc changed. If the change "
+                                "affects play, take it out of PLAYED and run mkaether.py ready until it is played again."])
+        del said[:]
+        self.make(played=on, note=said.append)                                         # the same disc again
+        self.rebuild(b"THIRD ONE!")
+        self.make(played={}, version="v0.3", changes="Faster still", note=said.append)   # not a played game
+        self.assertEqual(said, [])
+        self.assertNotIn("played", mk.load_feed(self.feed)["games"][0])                # off PLAYED: the rebuild drops it
 
     def test_source_fields_come_from_the_entry_s_own_retail_disc(self):
         self.make()
