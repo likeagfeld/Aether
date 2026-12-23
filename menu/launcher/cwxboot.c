@@ -26,6 +26,7 @@ extern const uint8_t asm_cheat_bootstrap_ihr[], asm_cheatcodes_hdlr_ram[];   /* 
 void om_cwx_go(void) __attribute__((noreturn));
 
 #define SECT        2048u
+#define BIOS_ROM    ((const uint8_t *)0x20000000u)  /* cache-through */
 #define STALL_VBL   600                            /* no new sector for 10 s: the read failed (HWF-11) */
 #define SMPC_SF     (*(volatile uint8_t *)0x20100063u)
 #define V2(o)       (*(volatile uint16_t *)(0x25F80000u + (o)))
@@ -135,7 +136,7 @@ static void __attribute__((noreturn)) handoff(const om_cwx_plan *p, int arm, con
     memcpy(__cwx_tail_start, __cwx_tail_lma, (size_t)(__cwx_tail_end - __cwx_tail_start));
     if (s_entry) {                                              /* the warm return: the entry, and the menu's mark */
         __cwx_ip[0] = s_entry;
-        om_cwx_warm_clean((uint8_t *)0x06000000u);
+        om_cwx_warm_clean((uint8_t *)0x06000000u, BIOS_ROM, (const uint8_t *)OM_CWX_IP);
         *(volatile uint32_t *)OM_WARM_MARK = OM_WARM_MAGIC;
         *(volatile uint32_t *)(OM_WARM_MARK + 4u) = ~OM_WARM_MAGIC;
     }
@@ -183,8 +184,8 @@ int om_cwx_boot(om_boot_trace *tr, int igr, om_chk_plan *chk)
     if ((rc = om_cwx_header(ip)) != 0)
         goto out;
     s_entry = om_cwx_warm ? om_cwx_warm_entry(ip, 16u * SECT) : 0;
-    if (om_cwx_warm && !s_entry) {
-        rc = OM_CWX_E_ADDR;
+    if (om_cwx_warm && (!s_entry || !om_cwx_bios_known(BIOS_ROM))) {
+        rc = s_entry ? OM_CWX_E_BIOS : OM_CWX_E_ADDR;
         goto out;
     }
     if ((rc = om_cd_read((uint8_t *)s_sec, 150 + (int32_t)OM_ISO_PVD_LBA, 1)) < 0

@@ -30,6 +30,100 @@ static void mk_ip(const char *hdr, uint32_t ip_size, uint32_t first)
     be32(ip + 0xF0, first);
 }
 
+/* --- the return's warm entry against a model of the BIOS start and of SYS_INIT (the review of 2026-12-22): SYS_INIT
+ * copies 22 longs to *0x260, keeps the old *0x2DC in the copy's last long and points *0x2DC at the copy; the Reset
+ * button's NMI calls *0x2DC, and the copy calls the long it kept. */
+static uint8_t rom[OM_BIOS_ROM_N], hw[0x1000], aeip[0x1000];
+static void put32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)(v >> 24); p[1] = (uint8_t)(v >> 16); p[2] = (uint8_t)(v >> 8); p[3] = (uint8_t)v; }
+static uint32_t get32(const uint8_t *p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
+static void mk_rom(void)
+{
+    uint32_t i;
+    for (i = 0; i < sizeof rom; i++) rom[i] = (uint8_t)(i * 7u + 3u);
+    put32(rom + 0x344, 0x238); put32(rom + 0x348, 0x06000220); put32(rom + 0x34C, 0x20000820);
+    put32(rom + 0x35C, 8); put32(rom + 0x360, 0x060002C0); put32(rom + 0x364, 0x20001100);
+    put32(rom + 0x860, 0x06000D00);                           /* 0x06000260 */
+    put32(rom + 0x111C, 0x00002650);                          /* 0x060002DC */
+}
+static void bios_start(void)
+{
+    memset(hw, 0, sizeof hw);
+    memcpy(hw + 0x220, rom + 0x820, 0x8E0);
+    memcpy(hw + 0x2C0, rom + 0x1100, 0x20);
+}
+static void sys_init(void)
+{
+    uint32_t home = get32(hw + 0x260) - 0x06000000u;
+    put32(hw + home + 0x54, get32(hw + 0x2DC));
+    put32(hw + 0x2DC, 0x06000000u + home);
+}
+static int reset_calls(void)
+{   /* the calls from *0x2DC until the ROM's own; -1: never */
+    uint32_t at = get32(hw + 0x2DC);
+    int n;
+    for (n = 0; n < 8; n++) {
+        if (at == 0x2650) return n;
+        if (at < 0x06000000u || at >= 0x06000FA0u) return -2;
+        at = get32(hw + (at - 0x06000000u) + 0x54);
+    }
+    return -1;
+}
+
+static void warm_clean(void)
+{
+    static uint8_t was[0x1000];
+    uint32_t i, bad = 0;
+    int k;
+    mk_rom();
+    for (i = 0; i < sizeof aeip; i++) aeip[i] = (uint8_t)(i ^ 0x5A);
+    CHECK_INT(om_cwx_bios_known(rom), 1);
+
+    /* a game the BIOS booted, then returns: each time the ROM's hook is one call behind the patch */
+    bios_start(); sys_init();
+    CHECK_INT(reset_calls(), 1);
+    sys_init();
+    CHECK_INT(reset_calls(), -1);                             /* the fault: run twice, the patch calls itself */
+    for (k = 0; k < 3; k++) {
+        om_cwx_warm_clean(hw, rom, aeip); sys_init();         /* the return */
+        CHECK_INT(reset_calls(), 1);
+        sys_init();                                           /* a game booted directly from that menu */
+    }
+    /* a game that moved the patch's home, or whose memory is gone from under it */
+    bios_start(); sys_init();
+    put32(hw + 0x260, 0x06000E00); sys_init(); memset(hw + 0xD00, 0xEE, 0x200);
+    om_cwx_warm_clean(hw, rom, aeip); sys_init();
+    CHECK_INT(reset_calls(), 1);
+    CHECK_INT(get32(hw + 0x2DC), 0x06000D00);
+
+    /* exactly these cells, each as the BIOS start leaves it */
+    memset(hw, 0x80, sizeof hw);
+    memcpy(was, hw, sizeof hw);
+    om_cwx_warm_clean(hw, rom, aeip);
+    for (i = 0; i < sizeof hw; i++) {
+        uint8_t w = was[i];
+        if (i >= 0x260 && i < 0x264) w = rom[0x600 + i];
+        if (i >= 0x2A0 && i < 0x2C0) w = aeip[0xE0 + i - 0x2A0];
+        if (i >= 0x2DC && i < 0x2E0) w = rom[0x1100 + i - 0x2C0];
+        if (i >= 0xA80 && i < 0xB00) w = rom[0x600 + i];
+        if (i >= 0xB00 && i < 0xC00) w = 0;
+        bad += hw[i] != w;
+    }
+    CHECK_INT(bad, 0);
+
+    /* another start-up table, or words that cannot be the hook or the home: no warm entry (the BIOS boot instead) */
+    {
+        static const struct { uint16_t at; uint32_t v; } t[] = {
+            { 0x344, 0x237 }, { 0x348, 0x06000200 }, { 0x34C, 0x20000840 }, { 0x35C, 7 }, { 0x360, 0x060002E0 },
+            { 0x364, 0x20001200 }, { 0x111C, 0 }, { 0x111C, 0x2651 }, { 0x111C, 0x00080000 }, { 0x111C, 0x06000D00 },
+            { 0x860, 0 }, { 0x860, 0x06000D02 }, { 0x860, 0x06001000 }, { 0x860, 0x06000B00 } };
+        for (i = 0; i < sizeof t / sizeof t[0]; i++) {
+            mk_rom();
+            put32(rom + t[i].at, t[i].v);
+            CHECK_INT(om_cwx_bios_known(rom), 0);
+        }
+    }
+}
+
 int main(void)
 {
     uint32_t lba = 0, size = 0, o;
@@ -168,14 +262,13 @@ int main(void)
         CHECK_INT(om_cwx_warm_entry(w, sizeof w), 0);
         w[0xE80] = 0xD7;
         CHECK_INT(om_cwx_warm_entry(w, 0xF00), 0);            /* a short read */
+        for (int k = 0; k < 8; k++) {                         /* each byte of the stub's code */
+            w[0xF00 + k] ^= 1;
+            CHECK_INT(om_cwx_warm_entry(w, sizeof w), 0);
+            w[0xF00 + k] ^= 1;
+        }
+        CHECK_INT(om_cwx_warm_entry(w, sizeof w), 0x06002E80);
     }
-    {   /* the warm entry clears the BIOS semaphores and nothing around them */
-        static uint8_t hw[0x1000];
-        uint32_t i, bad = 0;
-        memset(hw, 0x80, sizeof hw);
-        om_cwx_warm_clean(hw);
-        for (i = 0; i < sizeof hw; i++) bad += hw[i] != (i >= 0xB00u && i < 0xC00u ? 0 : 0x80);
-        CHECK_INT(bad, 0);
-    }
+    warm_clean();
     return th_done("test_cwx");
 }

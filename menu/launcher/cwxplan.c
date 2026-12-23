@@ -94,8 +94,27 @@ uint32_t om_cwx_warm_entry(const uint8_t *ip, uint32_t ip_len)
     return OM_CWX_IP + OM_CWX_WARM_INIT;
 }
 
-void om_cwx_warm_clean(uint8_t *hw)
+/* {longs, to, from} in the ROM's start-up table: work RAM 0x220 up from ROM 0x820, then 0x2C0-0x2DF from ROM 0x1100 */
+#define ROM_TAB_WORK 0x344u
+#define ROM_TAB_HOOK 0x35Cu
+#define ROM_WORK     0x600u            /* 0x820 - 0x220 */
+#define ROM_HOOK     (0x1100u + OM_BIOS_NMIHOOK - 0x2C0u)
+
+int om_cwx_bios_known(const uint8_t *rom)
 {
+    const uint8_t *w = rom + ROM_TAB_WORK, *k = rom + ROM_TAB_HOOK;
+    uint32_t hook = be32(rom + ROM_HOOK), home = be32(rom + ROM_WORK + OM_BIOS_PATCHHOME);
+    return be32(w) == 0x238u && be32(w + 4) == 0x06000220u && be32(w + 8) == 0x20000820u && be32(k) == 8u
+        && be32(k + 4) == 0x060002C0u && be32(k + 8) == 0x20001100u && hook >= 0x400u && hook < 0x80000u && !(hook & 1u)
+        && home >= 0x06000C00u && home < 0x06001000u && !(home & 3u);
+}
+
+void om_cwx_warm_clean(uint8_t *hw, const uint8_t *rom, const uint8_t *ip)
+{
+    memcpy(hw + OM_BIOS_PATCHHOME, rom + ROM_WORK + OM_BIOS_PATCHHOME, 4);
+    memcpy(hw + OM_BIOS_IPPAR, ip + 0xE0, OM_BIOS_IPPAR_N);
+    memcpy(hw + OM_BIOS_NMIHOOK, rom + ROM_HOOK, 4);
+    memcpy(hw + OM_BIOS_UIPR, rom + ROM_WORK + OM_BIOS_UIPR, OM_BIOS_UIPR_N);
     memset(hw + OM_BIOS_SEM, 0, OM_BIOS_SEM_N);
 }
 
@@ -107,6 +126,7 @@ const char *om_cwx_strerror(int rc)
     case OM_CWX_E_FIRST: return "CWX: no program file in the disc's root";
     case OM_CWX_E_ADDR: return "CWX: bad program address in the header";
     case OM_CWX_E_SIZE: return "CWX: program does not fit in work RAM";
+    case OM_CWX_E_BIOS: return "CWX: unknown BIOS, no warm entry";
     default: return NULL;
     }
 }
