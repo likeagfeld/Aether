@@ -190,7 +190,7 @@ class LeaveInLoads(unittest.TestCase):
         """The vblank can leave between steps, so never inside a backup RAM write: in a session the game's table is
         always bup_fake (with no shared save too: ls_bup passes each call on through ls_save_real, which holds the
         leave off; patches/common/tests/test_lssave.py LeaveHeldOff)."""
-        self.assertIn("    hook_bup_tbl = S.seats ? (unsigned long)bup_fake : BIOS_BUP_TBL;", SRC)
+        self.assertIn("    hook_bup_tbl = S.seats || LS_SAVE_ON() ? (unsigned long)bup_fake : BIOS_BUP_TBL;", SRC)
         self.assertEqual(SRC.count("BIOS_BUP_TBL;"), 1)
         self.assertIn('_bup_fake: .long _bup_e1,_bup_e1,_bup_e2,_bup_e3,_bup_e4,_bup_e5,_bup_e6,_bup_e7,_bup_e8,_bup_e9,'
                       '_bup_e10\\n', SRC)
