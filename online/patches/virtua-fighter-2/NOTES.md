@@ -62,6 +62,9 @@ past 200.
   title's init). r0 and r1 change and MACL is put back, as in slRandom. About 9 cycles more a call on the master and
   11 on the slave (some 130 and 90 a fight step). The slave's state is not in the state check (the master would read
   it mid-draw); it feeds only what the slave draws.
+  The slave also runs player 2's half of the pose step (0x06007DFC, fight logic). That step names the hair routine
+  only to store its address for the draw job (the literal at 0x0602DFBC, its one holder); it draws no number itself,
+  so it is not a second caller, whatever a trace of the slave's work suggests.
 - Not needed (FV had them): VDP1 end status (no reader), a character-select overlay (none).
 - Pause: Start on either pad (0x0600412A, from the pad block's edges), so it pauses both consoles alike.
 - Built with -mhitachi. The entries run from the main loop, the save module and the state table; no hook code runs in
@@ -124,6 +127,11 @@ With vf2_rand: 0 of 10 split, 3,750 checks, 15,016 runs compared (13,313 in the 
 slave's own equal on both consoles at each (seven sessions show one 3-field step read mid-step on one console: the two
 readings are 10 draws apart on one sequence and equal again a run later). Watches in a session with slow frames:
 loads of 0x060FFF34 by the slave SH-2 0 of 6,194; stores to its own state 3,144, all by the slave SH-2.
+Through a K.O. (slow frames on one console, a shot every 200 runs): arcade, Pai against the CPU's Lau, 2,600 runs,
+K.O. near run 1400, the replay, round 2 to its end; and versus (seat 2 joins at run 400), Pai against Shun on his
+stage, 3,200 runs, K.O. near run 2900, to SET 2's start. Before vf2_rand 3 of 3 sessions split, each in the first
+round (first failed check at run 468, 624, 708; 1,500 of 2,100 checks failed). With it 0 of 5, 3,550 checks.
+Characters and stages so far: Pai on seat 1 every time, Lau and Shun opposite, two stages.
 The rig hook is the harness build over rig/twocon.py's tree; vf2_rand's 72 bytes are the release build's. Not run:
 the online layout, a MiSTer, a real Saturn (where the two SH-2s' real timing and caches decide).
 
