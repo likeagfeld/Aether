@@ -23,9 +23,10 @@ int main(int argc, char** argv)
 {
     uint16_t w, h;
     fake_args(argc, argv);
-    int r = cover_load(0, &w, &h, clock_60, COVER_FRAMES);
+    int r = cover_load(0, &w, &h, clock_60, 60);
     printf("ret %d %.1f %08X\n", r, (double)now_ns / 1e9, (unsigned)trace);
     (void)cd_say;                       /* the other stages' lines */
+    printf("left %d %02X\n", cover_left(), (unsigned)(host_cr(0) >> 8 & 15u));
     cd_say_cover(&cover_said);
     return 0;
 }

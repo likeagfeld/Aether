@@ -29,8 +29,8 @@ class CoverRead(unittest.TestCase):
     def tearDownClass(cls):
         cls.tmp.cleanup()
 
-    def read(self, sectors=1, late_ns=0):
-        out, line = subprocess.run([self.exe, "0", "0", "0", str(sectors), "1", str(late_ns), "0"], stdout=subprocess.PIPE,
+    def read(self, sectors=1, late_ns=0, spinup_ms=0):
+        out, self.left, line = subprocess.run([self.exe, str(spinup_ms), "0", "0", str(sectors), "1", str(late_ns), "0"], stdout=subprocess.PIPE,
                                    universal_newlines=True, check=True, timeout=120).stdout.splitlines()
         return out.split(), line.split()
 
@@ -49,6 +49,12 @@ class CoverRead(unittest.TestCase):
         self.assertEqual(line[3][:4], "0000")
         self.assertAlmostEqual(int(line[3][4:], 16), 90, delta=2)
         self.assertLess(float(out[2]), 1.7)
+        self.assertEqual(self.left, "left 0 01")                # the play it gave up on is paused, and said so
+
+    def test_a_clean_up_that_fails_is_told(self):
+        out, line = self.read(spinup_ms=60000)                  # a drive that stays busy
+        self.assertEqual((self.left[:7], line[0]), ("left -4", "C9250040"))
+        self.assertLess(float(out[2]), 2.6)                     # the read and two clean-ups
 
 
 if __name__ == "__main__":

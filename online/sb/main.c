@@ -9,6 +9,7 @@
 #include <saturn_io/at.h>
 #include <saturn_io/net.h>
 
+#include "aether/cover.h"
 #include "aether/screen.h"
 #define FRONT_NAME "Aether Online"
 #define IGR_FRONT 1
@@ -544,6 +545,7 @@ static void launch(bool master, const char* number, uint32_t seed, const char* p
         .loader_said = g_loader_said.magic == CD_SAID ? &g_loader_said : 0,
         .cover_said = &cover_said,
     };
+    (void)cover_clean(cover_clock, g_fps);      /* nothing to do unless the cover's own clean-up failed */
     if (online && saturn_io_handover() != SATURN_IO_OK) { set_result("The handover failed", 0); return; }
     screen_off();
     (void)smpc_idle();
@@ -1035,7 +1037,12 @@ static void __attribute__((noreturn)) panel_ui(void)
         if (PN.dirty) pn_show();
         if ((polled || !g_helper) && !cover_tried && !pending_until && cover_shown()) {
             cover_tried = true;             /* once: its screen is up and no helper reply is due (a poll just ended) */
-            screen_cover(cover_clock);
+            screen_cover(cover_clock, g_fps);
+            if (cover_left()) {                       /* named in the footer; launch() tries once more */
+                line_t l = { .n = 0 };
+                ls(&l, "v" LOBBY_VERSION " CD-"); lx(&l, (uint32_t)-cover_left(), 1);
+                lout(&l, g_pn_footer, 37);
+            }
             next_poll = g_frames;
             pn_show();
         }
