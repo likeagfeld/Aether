@@ -95,6 +95,9 @@ void hook_idle(void)
 }
 
 /* A pad record SGL keeps (active low) -> R L D U St A C B | R X Y Z L 0 0 0, active high; 0 if none. */
+#ifdef HARNESS
+T2                                      /* the rig's mailbox takes the IP tail's end */
+#endif
 static unsigned short digital(const volatile struct per *p)
 {
     unsigned short v;
@@ -240,9 +243,6 @@ void hook_title(long a)
 }
 
 /* In place of the game's vblank callback (SGL, every vblank-in): this console's port 1 is sampled each field. */
-#ifdef HARNESS
-T2                                      /* the rig's mailbox takes the IP tail's end */
-#endif
 void hook_vbl(void)
 {
     const volatile struct per *p = (const volatile struct per *)SGL_TABLE;

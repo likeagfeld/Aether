@@ -442,7 +442,7 @@ LS_FN void LS_RX_ATTR ls_rx_byte(unsigned char b)
             S.lb[st++ - LS_LOC0] = b;
         } else {
             st = LS_IDLE;
-            if (b != c) {
+            if (b != c || S.lb[2] >= S.seats) { /* no such seat here: its row would hold nobody's pad */
                 S.aux[LS_RX_BAD]++;
             } else {                        /* `to` is within 128 runs of ours */
                 n = S.run + (signed char)(S.lb[0] - (unsigned char)S.run);

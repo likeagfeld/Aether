@@ -752,15 +752,57 @@ class Hook(unittest.TestCase):
     def tearDownClass(cls):
         cls.tmp.cleanup()
 
-    def console(self, rows):
-        """A 2-seat console that has been sent these rows as bundles 0-."""
-        c = Console(self.exe, 2, 0)
+    def console(self, rows, seats=2):
+        """A console of a room of `seats` that has been sent these rows as bundles 0-."""
+        c = Console(self.exe, seats, 0)
         self.addCleanup(c.close)
-        prev = bytes(4)
+        prev = bytes(2 * seats)
         for f, row in enumerate(rows):
             c.cmd("rx " + sb.ls_down(f, prev, sb.ls_row(row, 2), 2).hex())
             prev = sb.ls_row(row, 2)
         return c, prev
+
+    def test_a_local_for_a_seat_the_room_has_not_is_refused(self):
+        menu = sb.LS_TURN_MENU                                          # any seat's to play alone, as far as the turn goes
+        for seats, seat in [(2, s) for s in (2, 3, 9, 40, 200, 255)] + [(3, 3), (3, 4), (4, 4), (4, 5), (4, 255)]:
+            with self.subTest(seats=seats, seat=seat):
+                c, prev = self.console([list(range(1, seats + 1))], seats)
+                c.cmd("rx " + sb.ls_local(10, 9, seat).hex())
+                c.cmd("step 0 %x" % menu)
+                c.cmd("step 400 %x" % menu)
+                self.assertEqual((c.waiting, len(c.rows)), (True, 1))   # run 1 waits for its bundle, none played alone
+                row = sb.ls_row([0x0100 * k for k in range(1, seats + 1)], 2)
+                c.cmd("rx " + sb.ls_down(1, prev, row, 2).hex())        # ... which the parser, idle again, reads
+                self.assertEqual((c.waiting, c.rows[1:]), (False, [row.hex()]))
+
+    def test_a_local_for_no_seat_leaves_the_stretch_before_it_as_it_was(self):
+        menu = sb.LS_TURN_MENU
+        for seats, seat in ((2, 2), (2, 255), (3, 3), (4, 4), (4, 200)):
+            with self.subTest(seats=seats, seat=seat):
+                c, _ = self.console([[0] * seats], seats)
+                last = seats - 1
+                c.cmd("rx " + sb.ls_local(5, 4, last).hex())            # runs 1-4, the last seat's own
+                c.cmd("step 0 %x" % menu)
+                c.cmd("step 400 %x" % menu)
+                c.cmd("rx " + sb.ls_local(20, 19, seat).hex())
+                for _ in range(3):
+                    c.cmd("step 400 %x" % menu)
+                mine = "0000" * last + "0400"
+                self.assertEqual((c.waiting, c.rows[1:]), (False, [mine] * 4))
+                c.cmd("step 400 %x" % menu)
+                self.assertTrue(c.waiting)                              # and it still ends at run 5
+
+    def test_a_local_for_each_seat_the_room_has_is_taken(self):
+        for seats in (2, 3, 4):
+            for seat in range(seats):
+                with self.subTest(seats=seats, seat=seat):
+                    c, _ = self.console([[0] * seats], seats)
+                    c.cmd("rx " + sb.ls_local(10, 9, seat).hex())
+                    c.cmd("step 0 %x" % (1 << seat))
+                    for _ in range(3):
+                        c.cmd("step 400 %x" % (1 << seat))
+                    row = "0000" * seat + "0400" + "0000" * (seats - 1 - seat)
+                    self.assertEqual((c.waiting, c.rows[1:]), (False, [row] * 3))
 
     def test_a_bundle_half_in_when_the_row_is_made_here_is_dropped(self):
         c, prev = self.console([[1, 2], [3, 4], [5, 6]])
@@ -855,10 +897,10 @@ class Hook(unittest.TestCase):
     def test_a_local_with_a_bad_check_is_not_taken(self):
         c, _ = self.console([[1, 2]])
         bad = bytearray(sb.ls_local(10, 9, 0))
-        bad[1] ^= 0x10
+        bad[2] ^= 4                                                     # taken, it would still cover run 1
         c.cmd("rx " + bytes(bad).hex())
-        c.cmd("step 0 0")
-        c.cmd("step 400 0")
+        c.cmd("step 0 1")
+        c.cmd("step 400 1")
         self.assertTrue(c.waiting)                                      # run 1 waits for its bundle, as ever
         self.assertEqual(len(c.rows), 1)
 
