@@ -291,6 +291,20 @@ static void test_lite_room(void)
           "P1 the host");
     CHECK(!r->seat[1].taken && r->seat[2].taken && r->seat[2].dot == PANEL_DOT_READY && r->seat[2].ping == 120,
           "P2 open, P3 ready");
+    fake.room.row[2].where = SB_W_RECONNECTING;             /* its call dropped: out, not ready */
+    fake_rooms_changed();
+    CHECK(panel_poll(&P) == 1, "poll");
+    panel_draw(&P, &with_card);
+    CHECK(r->seat[2].dot == PANEL_DOT_OUT, "P3 reconnecting: dot %d", r->seat[2].dot);
+    fake.room.row[2].where = SB_W_WITH_OTHER;
+    fake_rooms_changed();
+    CHECK(panel_poll(&P) == 1, "poll");
+    panel_draw(&P, &with_card);
+    CHECK(r->seat[2].dot == PANEL_DOT_PLAYING, "P3 playing: dot %d", r->seat[2].dot);
+    fake.room.row[2].where = 0;
+    fake_rooms_changed();
+    CHECK(panel_poll(&P) == 1, "poll");
+    panel_draw(&P, &with_card);
     CHECK(r->n_place == 4 && !strcmp(r->place[0].name, "MAYU") && r->place[0].group == PANEL_LG_NEXT &&
           !strcmp(r->place[1].name, "R11") && r->place[1].mine && r->place[1].group == PANEL_LG_NEXT &&
           !strcmp(r->place[2].name, "TOMMY") && r->place[2].group == PANEL_LG_WATCH &&
