@@ -138,7 +138,6 @@ static const unsigned long bup_sbl[8] = {
 };
 #define LS_SAVE_AT   0x06003A58
 #define LS_SAVE_MAX  0x574
-#define LS_SAVE_ON() (S.seats && LS_SAVE->magic == LS_SAVE_MAGIC)
 #define LS_SAVE_REAL(op, a, b, c, d) ((bup4)bup_sbl[op])(a, b, c, d)
 #define LS_B_STAT    2
 #define LS_B_WRITE   3
@@ -267,6 +266,8 @@ void hook_boot(void)
         *p = 0;
     if (ls_take_seed(MAILBOX[1]))
         G.seed = MAILBOX[0];
+    else
+        LS_SAVE->magic = 0;                 /* no session: no save of one */
     MAILBOX[0] = MAILBOX[1] = 0;            /* a warm reset must not find it again */
     __asm__ volatile("mov r15,%0" : "=r"(sp));
     if (sp >= 0x00200000 && sp < 0x00300000)

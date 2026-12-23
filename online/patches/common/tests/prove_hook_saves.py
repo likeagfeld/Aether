@@ -22,6 +22,9 @@ MUTATIONS = [   # (game, name, file, old, new)
     ("guardian-heroes", "the save ends with the session", "hook.c", *SEATS),
     ("guardian-heroes", "a solo boot takes a session's save", "hook.c", '    else\n        LS_SAVE->magic = 0;',
      '    else\n        ;'),
+    ("megamix", "the save ends with the session", "hook.c", *SEATS),
+    ("megamix", "a solo boot takes a session's save", "hook.c", '    else\n        LS_SAVE->magic = 0;',
+     '    else\n        ;'),
 ]
 
 
