@@ -6738,7 +6738,7 @@ class Lockstep:
                          s + 1, w, budgets[s] * 1000)
 
     def _run_s(self):
-        return edge_run_s(self.feed.fps if self.feed is not None else 0.0)
+        return edge_run_s(self.feed.rate if self.feed is not None else 0.0)
 
     def _edge_budgets(self):
         e = self.edge
@@ -6762,7 +6762,7 @@ class Lockstep:
         e, ed, f = self.edge, self.edge_delay, self.feed
         ed.reads = 2 if f.read2 else 1
         idle = f.loading or (f.step_t is not None and now - f.step_t > 1.0)     # no runs moving: a sample is no path
-        run_s = edge_run_s(f.fps)
+        run_s = edge_run_s(f.rate)      # Adaptive's step rate: a load's slow second does not move it
         for q, add in ((f.rtt_samples, ed.modem), (f.lead_samples, ed.lead), (f.fifo_samples, ed.fifo)):
             while q:
                 x = q.popleft()
@@ -6775,7 +6775,7 @@ class Lockstep:
                     ed.internet(*x)
         if now - self.edge_budget_t >= 1.0:
             self.edge_budget_t = now
-            e.budget = ed.budget(now, e.delay_at(e.horizon, e.seat), edge_run_s(f.rate)) if e.seat < e.nsrc else None
+            e.budget = ed.budget(now, e.delay_at(e.horizon, e.seat), run_s) if e.seat < e.nsrc else None
         if not self.host:
             return
         if self.game_fixed is None and self.delay_mode() == DM_ADAPTIVE:

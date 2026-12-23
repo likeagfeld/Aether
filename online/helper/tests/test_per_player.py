@@ -60,5 +60,16 @@ class Budget(unittest.TestCase):
         self.assertEqual(e.budget(122.0, 19, F), good)
 
 
+class Rate(unittest.TestCase):
+    def test_paths_are_counted_at_the_step_rate_never_at_a_loads_slow_second(self):
+        s = pp.Sim(shape=[("run", 900, 60.0), ("load", 4.7), ("run", 600, 30.0)])
+        seats, seen = s.ls[0].edge_seats, []
+        real = seats.evaluate
+        seats.evaluate = lambda now, run, b, d, run_s=None, loading=False: (
+            seen.append(round(run_s, 5)), real(now, run, b, d, run_s, loading))[1]
+        s.play()
+        self.assertEqual(set(seen), {round(F, 5), round(1 / 30.0, 5)})
+
+
 if __name__ == "__main__":
     unittest.main()
