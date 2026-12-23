@@ -66,7 +66,9 @@ MUTATIONS = [
     (LSNET, "active: a leave pad is played here", "(ls_pad)(S.left ? 0 : S.up_pad)", "(ls_pad)(S.up_pad)"),
     (LSNET, "active: all four of one field are a leave", "    S.left |= ls_lv & LS_LEAVING;",
      "    S.left |= (S.local & 0x0700) == 0x0700 ? LS_LEAVING : 0;"),
-    (LSNET, "active: the row made here has all four", "        S.local -= LS_START;\n    S.up_pad = S.local;", "        ;\n    S.up_pad = S.local;"),
+    (LSNET, "active: the row made here has all four",
+     "        S.local -= LS_START;\n    S.up_pad = S.local;",
+     "        (void)0;\n    S.up_pad = S.local;"),
     (LSNET, "active: a run's packets say the leave of their own moment", "#define LS_SAY() (S.left ? ls_lv |= LS_LEAVE_SAY : 0)",
      "#define LS_SAY() ls_lv"),
     (LSNET, "active: a LOCAL with a bad check is taken",
@@ -138,8 +140,9 @@ MUTATIONS = [
     (LSNET, "active: race: a run is played alone inside the window after two competed",
      "    if ((t == 1UL << S.lseat || t == LS_TURN_MENU) && S.run - S.lrace >= LS_RACE_RUNS)",
      "    if (t == 1UL << S.lseat || t == LS_TURN_MENU)"),
-    (LSNET, "active: race: a run two compete at is not marked", "        S.lrace = S.run;                    /* a pad",
-     "        ;                    /* a pad"),
+    (LSNET, "active: race: a run two compete at is not marked",
+     "        S.lrace = S.run;                    /* a pad",
+     "        (void)0;                    /* a pad"),
     (LSNET, "active: race: the window is shorter than a delay's frames", "#define LS_RACE_RUNS 32 ", "#define LS_RACE_RUNS 4 "),
     (PY, "active: race: a report of two leaves no window (host)",
      "            r.loc_from = max(r.loc_from, self.raced + LS_RACE_RUNS)\n", ""),
@@ -867,7 +870,9 @@ MUTATIONS = [
      "self.rate_tries < LS_RATE_TRIES else LS_RATE_S"),
     (C, "C crc poly", "^ 0x1021", "^ 0x1020"),
     (C, "C 2B not stuffed", "b == SB_SYNC || b == SB_ESC || b == SB_PLUS", "b == SB_SYNC || b == SB_ESC"),
-    (C, "C CRC not checked", "if (sb_crc16(d->buf, len) != c) { d->bad++; return false; }", ""),
+    (C, "C CRC not checked",
+     "if (sb_crc16(d->buf, len) != c) { d->bad++; return false; }",
+     "if (0 && sb_crc16(d->buf, len) != c) { d->bad++; return false; }"),
     (C, "C bad escape accepted", "if (!stuffed(b)) { cut(d); return false; }", ""),
     (C, "C LEN not range-checked", "if (d->n == 1 && (b < 2 || b > SB_MAX_LEN)) { cut(d); return false; }", ""),
     (SBC, "sbc HELLO caps fixed", "(uint8_t)(caps >> 8);", "(uint8_t)(SB_CAPS >> 8);"),
@@ -1186,8 +1191,7 @@ MUTATIONS = [
      "        while self.win and self.win[0][0] <= now - self.win_s():",
      "        while self.win and self.win[0][0] <= now - 10 * self.win_s():"),
     (PY, "web: round 5: the keepalive is never seen", "            if r < self.run:\n                self.keepalive = True", "            if 0:\n                self.keepalive = True"),
-    (PY, "web: round 5: the host is not told a seat left",
-     '        self.L.rooms.game_news("%s left - playing on as an idle pad" % name, "%s left: an idle pad now" % name)', "        pass"),
+    (PY, "web: round 5: the host is not told a seat left", "        self.L.rooms.game_news(news[0] % name, news[1] % name)", "        pass"),
     (PY, "web: round 5: the room is not told a seat left", "            self._say(r, short, me_too=False)\n            self._changed(r)\n        self._tell(text, short)",
      "            pass\n        self._tell(text, short)"),
     (PY, "web: round 5: a seat that left still shows as playing", '            status = "Left - idle pad"', "            pass"),
@@ -1486,8 +1490,9 @@ MUTATIONS = [
     (PY, "room rules: held up: the seats' silence counted over it", '                self.relay.heard = [max(t, now) for t in self.relay.heard]\n', '                pass\n'),
     (SBC, "sbc rules: the line not read", "            for (int i = 0; i < n_places; i++) places[i] = r[at + 1 + i];", "            (void)0;"),
     (SBC, "sbc rules: STATE pings not read", "? (uint16_t)(p[at + 1 + 2 * i] << 8 | p[at + 2 + 2 * i]) : SB_PING_NONE;", "? SB_PING_NONE : SB_PING_NONE;"),
-    (SBC, "sbc rules: Ready not read", "for (int i = 0; i < n_ready; i++) ready[i] = (uint8_t)((mask >> i) & 1u);",
-     "for (int i = 0; i < n_ready; i++) ready[i] = 0;"),
+    (SBC, "sbc rules: Ready not read",
+     "for (int i = 0; i < n_ready; i++) ready[i] = (uint8_t)((mask >> i) & 1u);",
+     "for (int i = 0; i < n_ready; i++) ready[i] = (uint8_t)((mask >> i) & 0u);"),
     (SBC, "sbc rules: Ready row 0 the highest bit", "ready[i] = (uint8_t)((mask >> i) & 1u);",
      "ready[i] = (uint8_t)((mask >> (15 - i)) & 1u);"),
     (SBC, "sbc rules: Ready count never said", "        if (start == 0) out->n_ready = (uint8_t)n_ready;\n", ""),
@@ -1641,7 +1646,7 @@ MUTATIONS = [
      "    for (i = 1; i < IGR_STUB_LONGS; i++) igr_stub_copy[i] ="),
     (IGRKEEP, "igrkeep: never hooked", "    return igr_kept && read == IGR_FLD ? IGR_RESTORE_CELL : read;", "    return read;"),
     (IGRKEEP, "igrkeep: any read hooked", "igr_kept && read == IGR_FLD ?", "igr_kept ?"),
-    (IGRKEEP, "igrkeep: diag without the front", "front << 8 | igr_why", "igr_why"),
+    (IGRKEEP, "igrkeep: diag without the front", "front << 8 | igr_why", "(front & 0) << 8 | igr_why"),
     (IGRKEEP, "igrkeep: diag the home's first long for its last", "    igr_seen[3] = igr_stub_copy[IGR_STUB_LONGS - 1];",
      "    igr_seen[3] = igr_stub_copy[0];"),
     (IGRKEEP, "igrkeep: diag launch reads the wrong cell", "{ REG32(IGR_CELL), ", "{ IGR_FLD, "),
@@ -1650,7 +1655,9 @@ MUTATIONS = [
     (IGRKEEP, "igrkeep: lite marks over the guard", "    if (REG32(IGR_EXECDMP_CELL) == IGR_GUARD_ADDR) return 0;\n", ""),
     (IGRKEEP, "igrkeep: lite mark's complement missing", "    W32(IGR_GUARD_ADDR + 4u, ~IGR_LITE_MARK);\n", ""),
     (IGRKEEP, "igrkeep: lite mark never written", "    W32(IGR_GUARD_ADDR, IGR_LITE_MARK);\n", ""),
-    (IGRKEEP, "igrkeep: lite stub never copied", "for (i = 0; i < IGR_LITE_STUB_LONGS; i++) W32(", "for (i = 0; i < 0; i++) W32("),
+    (IGRKEEP, "igrkeep: lite stub never copied",
+     "for (i = 0; i < IGR_LITE_STUB_LONGS; i++) W32(",
+     "for (i = IGR_LITE_STUB_LONGS; i < IGR_LITE_STUB_LONGS; i++) W32("),
     (IGRKEEP, "igrkeep: lite stub one long short", "i < IGR_LITE_STUB_LONGS; i++) W32(", "i + 1 < IGR_LITE_STUB_LONGS; i++) W32("),
     (IGRKEEP, "igrkeep: lite stub over the mark", "W32(IGR_GUARD_ADDR + 8u + 4u * i,", "W32(IGR_GUARD_ADDR + 4u * i,"),
     (PY, "igrkeep: helper diag check not checked", "    if sum(head) & 0xFF != int(m.group(3), 16):\n        return None\n", ""),
@@ -1665,7 +1672,7 @@ MUTATIONS = [
     (CDWAIT, "cdwait: a WAIT answer taken as done", "        if (!(s & ST_WAIT)) return 0;", "        return 0;"),
     (CDWAIT, "cdwait: the answer read at CMOK", "#define SETTLE        256u", "#define SETTLE        0u"),
     (CDWAIT, "cdwait: zeros taken as an answer", "return s_cd.op == 0x51 || s_cd.op == 0x06 ? 0 : -1;", "return 0;"),
-    (CDWAIT, "cdwait: early zeros not counted", "s_cd.early_n++;", ";"),
+    (CDWAIT, "cdwait: early zeros not counted", "s_cd.early_n++;", "(void)0;"),
     (CDBOOT, "cdboot: the answer read at CMOK", "#define CDB_SETTLE 256UL", "#define CDB_SETTLE 0UL"),
     (CDBOOT, "cdboot: zeros taken as an answer", "return y->op == 0x51 || y->op == 0x06 ? 0 : -1;", "return 0;"),
     (CDBOOT, "cdboot: a WAIT answer taken as done", "        if (!(s & CDB_WAIT))\n            return 0;", "        return 0;"),
@@ -1675,10 +1682,10 @@ MUTATIONS = [
     (CDBOOT, "cdboot: the first failed try forgotten", "f = y.first.what ? &y.last : &y.first;", "f = &y.last;"),
     (CDBOOT, "cdboot: the drive looked at after the read", "    y.pre.a = cdb_pair(0);\n    y.pre.b = cdb_pair(2);\n    for (t = 0; t < CDB_TRIES && step;) {\n        t++;", "    for (t = 0; t < CDB_TRIES && step;) {\n        t++;\n        y.pre.a = y.pre.b = 0;"),
     (CDWAIT, "cdwait: a retry's play over the failed one's", "        if (!s_cd.first.step) {", "        if (1) {"),
-    (CDWAIT, "cdwait: the sector wait not told", "if (f > s_cd.slow) s_cd.slow = f;", ""),
+    (CDWAIT, "cdwait: the sector wait not told", "if (f > s_cd.slow) s_cd.slow = f;", "if (f > s_cd.slow) (void)0;"),
     (CDWAIT, "cdwait: the first failed try forgotten", "s_cd.first.step ? &s_cd.last : &s_cd.first;", "&s_cd.last;"),
     (CDREAD, "cdread: the drive not looked at first", "    stage_start();\n    return start();", "    int r = start();\n    stage_start();\n    return r;"),
-    (SATBOOT, "satboot: no record left", "    said();\n", ""),
+    (SATBOOT, "satboot: no record left", "    said();\n", "    (void)said;\n"),
     (CDWAIT, "cdwait: one try", "#define READ_TRIES    3u", "#define READ_TRIES    1u"),
     (CDWAIT, "cdwait: a second for the first sector", "#define FIELDS_SECTOR 600u", "#define FIELDS_SECTOR 60u"),
     (CDREAD, "cdread: no retry", "for (uint32_t t = 0; t < READ_TRIES && r; t++)", "for (uint32_t t = 0; t < 1u && r; t++)"),
@@ -1919,11 +1926,13 @@ def main():
                 continue
             if r.returncode and NOT_BUILT.search(r.stdout):     # the tests' own C did not compile: they never ran
                 nobuild += 1
-                print("NOBUILD %s" % what, flush=True)
+                why = [ln for ln in r.stdout.decode("utf-8", "replace").splitlines() if "error" in ln][:2]
+                print("NOBUILD %s: %s" % (what, " | ".join(why)), flush=True)
                 continue
             ok = r.returncode != 0
             caught += ok
-            print("%s  %s" % ("caught" if ok else "MISSED", what), flush=True)
+            print("%s  %s%s" % ("caught" if ok else "MISSED", what, "" if ok else " (%s: %s)" % (
+                " ".join(mods), b" ".join(r.stdout.splitlines()[-3:]).decode("utf-8", "replace"))), flush=True)
     finally:
         shutil.rmtree(tmp)
     print("%d of %d mutations caught, %d missed, %d stale, %d not built, %d timed out (%d s each)"
