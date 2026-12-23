@@ -187,7 +187,7 @@ frames 1116 and 4772 in round 1; RAM dumps of both, held at the same run, locali
 - While it sends nothing else (a load), the hook sends an old run (its run - 2) every 8 fields. The helper plays no
   pad from it; it only tells a reset console (silent) from a loading one. A helper that has seen one and then hears
   nothing for 1.5 s leaves the session, and the host plays that seat as an idle pad at once; 6 s when the last packet
-  said it waits for a bundle (a wait repeats it only every ~2 s).
+  said it waits for a bundle (a wait repeats it every ~0.5 s: lsnet.h, ls_wait).
 - A press shorter than an input step still counts: the pad sent up is every button held in any field since the last
   send, not the last field's.
 - A seat with nobody in it at the start (a gap between players, or a console the host started without) is pad 0xFE

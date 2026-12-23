@@ -68,6 +68,9 @@ static int s_dos, s_byes;
 /* the rooms list: one room by RUDGER (handle 5) when s_invited; ROOM: RUDGER P1 host, GARY watching and first in
  * the wait line, MAYU P2 */
 static int s_invited, s_in_room;
+static int s_state_first, s_first_n, s_room_lost, s_room_qs;   /* sbhelper.py's _room_first: a call's first POLL, and
+                                                                * every third until a LOAD is taken, gets STATE; ROOM
+                                                                * answers to lose; the ROOM?s asked */
 static int s_ready_tail, s_mayu_ready;
 static int s_phase = SB_PH_IDLE;
 static int s_ms = -1;                                          /* the start's ms left in ROOM (-1: an older helper) */                               /* the room's start (ROOM's tail) */                         /* the ROOM tail's Ready bytes (a helper with ROOM_DO 19) */
@@ -137,7 +140,7 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
         memcpy(s_poll_b[s_polls < 512 ? s_polls : 511], b, (size_t)(n < 3 ? n : 3));
         s_poll_at[s_polls < 512 ? s_polls++ : 511] = g_frames;
         if (s_load_page1 && b[0]) { s_load_page1 = 0; s_load = 1; }
-        if (s_load) {                                      /* a LOAD instead of the STATE */
+        if (s_load && !(s_state_first && s_first_n++ % 3 == 0)) {   /* a LOAD instead of the STATE */
             r[0] = (uint8_t)(s_load_game >> 24); r[1] = (uint8_t)(s_load_game >> 16);
             r[2] = (uint8_t)(s_load_game >> 8); r[3] = (uint8_t)s_load_game; r[4] = s_load_why; k = 5;
             k += lenstr(r + k, "SEGA RALLY");
@@ -183,6 +186,8 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
         reply(SB_T_ROOMS, seq, r, k);
         break;
     case SB_T_ROOM_Q:
+        s_room_qs++;
+        if (s_room_lost) { s_room_lost--; break; }
         r[0] = s_room_gen; r[1] = s_in_room ? 5 : 0; r[2] = 0; r[3] = 0x12; r[4] = 0x34; r[5] = 0x56; r[6] = 0x78;
         r[7] = 2; r[8] = SB_SEAT_NONE; r[9] = 3; r[10] = s_note; r[11] = s_in_room ? 3 : 0; r[12] = 0;
         r[13] = s_in_room ? 3 : 0; k = 14;
@@ -279,6 +284,7 @@ static void reset(const char *name)
     s_held = s_hello_any = s_a5 = 0; s_nsent = 0; s_at_wait = s_at_waited = 0;
     s_caps = SB_CAPS | SB_CAP_MENU | SB_CAP_ROOMS;
     s_nrows = s_last_rows = s_load_page1 = 0; s_rgen = 1; s_rgen_after_p0 = 0;
+    s_state_first = s_first_n = s_room_lost = s_room_qs = 0;
     sb_dec_reset(&s_hd);
     om_glue_init(&g);
     om_onui_init(&u, name);
@@ -488,8 +494,9 @@ static void stepping(void)
     s_silent = 0;
 }
 
-/* plan Task 7: before LAUNCHER.BIN's body is read, LOADING names the game starting -- the helper's LOAD, else our
- * room's, none: no LOADING (never game 0) -- and only then is the UART let go with the call up; the link is off */
+/* plan Task 7: before LAUNCHER.BIN's body is read, LOADING names the game starting -- the helper's LOAD, or the disc
+ * launched from the library; none: no LOADING (the room's game alone is no load: the helper would hold our seat for a
+ * game nobody loads) -- and only then is the UART let go with the call up; the link is off */
 static uint32_t loading_game(void)
 {
     return (uint32_t)s_loading[0] << 24 | (uint32_t)s_loading[1] << 16 | (uint32_t)s_loading[2] << 8 | s_loading[3];
@@ -506,7 +513,7 @@ static void prelaunch(void)
     CHECK_INT(s_hangups, 0);                                       /* the call is the game's now */
     frames(300);
     CHECK_INT(s_polls, 1);                                         /* the link is off: no POLL after it */
-    /* in a room: its game */
+    /* in a room, no LOAD: its game is not loading */
     reset("GARY");
     go_online();
     s_in_room = 1; s_room_gen++;
@@ -514,9 +521,7 @@ static void prelaunch(void)
     CHECK_INT(g.rhandle, 5);
     g.rgame = 0xAABBCCDDu;
     CHECK_INT(om_glue_prelaunch(&g, &game), 1);
-    CHECK_INT(game, 0xAABBCCDDu); CHECK_INT(s_loadings, 1); CHECK_INT(loading_game(), 0xAABBCCDDu);
-    CHECK_INT(s_loading[4], 0);                                    /* loading, not failed */
-    CHECK_INT(s_loadings_at_handover, 1);                          /* LOADING went out before the UART was let go */
+    CHECK_INT(game, 0); CHECK_INT(s_loadings, 0); CHECK_INT(s_handovers, 1);
     /* the helper's LOAD wins over the room's game */
     reset("GARY");
     go_online();
@@ -527,7 +532,9 @@ static void prelaunch(void)
     frames(120);
     CHECK_INT(g.load.game, 0x12345678u);
     CHECK_INT(om_glue_prelaunch(&g, &game), 1);
-    CHECK_INT(game, 0x12345678u); CHECK_INT(loading_game(), 0x12345678u); CHECK_INT(s_loadings_at_handover, 1);
+    CHECK_INT(game, 0x12345678u); CHECK_INT(loading_game(), 0x12345678u);
+    CHECK_INT(s_loading[4], 0);                                    /* loading, not failed */
+    CHECK_INT(s_loadings_at_handover, 1);                          /* LOADING went out before the UART was let go */
     /* offline: nothing sent, nothing to hand over */
     reset("GARY");
     CHECK_INT(om_glue_prelaunch(&g, &game), 0);
@@ -1389,6 +1396,35 @@ static void library_launch(void)
     CHECK_INT(g.load.game, 0);
 }
 
+/* the same while the helper has us in a room (joined on its web page: the menu's own screens leave it first): off to
+ * another game is out of the room, told before LOADING; the room's own game keeps the seat */
+static void library_launch_in_a_room(void)
+{
+    static const struct { uint32_t id; int leaves; } k[] = { { 0xCAFEF00Du, 1 }, { 0xAABBCCDDu, 0 }, { 0, 0 } };
+    unsigned i;
+    for (i = 0; i < sizeof k / sizeof k[0]; i++) {
+        int n;
+        reset("GARY");
+        go_online();
+        s_in_room = 1; s_room_gen++;
+        frames(120);
+        CHECK_INT(g.rhandle, 5);
+        g.rgame = 0xAABBCCDDu;
+        n = s_dos;
+        CHECK_INT(om_glue_launch_kind(&g, OM_LK_NORMAL, k[i].id), k[i].id ? OM_LK_ROOM : OM_LK_NORMAL);
+        CHECK_INT(s_dos - n, k[i].leaves);                         /* a classic disc asks first: its Disconnect leaves */
+        if (k[i].leaves) CHECK_INT(s_do[n][0], SB_RO_LEAVE);
+        CHECK_INT(s_loadings, 0);
+    }
+    reset("GARY");                                                 /* the room's start: the helper's LOAD, no leave */
+    go_online();
+    s_in_room = 1; s_room_gen++;
+    s_load = 1;
+    frames(120);
+    CHECK_INT(om_glue_launch_kind(&g, OM_LK_ROOM, 0xCAFEF00Du), OM_LK_ROOM);
+    CHECK_INT(s_dos, 0);
+}
+
 /* the menu's way out while online: a helper with CAP_KEEP_LINE gets BYE 2, no ATH0, the call left up; the next boot
  * finds it (DCD) and re-attaches with no dial. An older helper: nothing sent, as before */
 static void keep_on_exit(void)
@@ -1473,6 +1509,32 @@ static void load_outside_room(void)
     s_load = 1; s_load_why = 1;
     frames(120);
     CHECK_INT(g.load.game, 0);
+}
+
+/* a menu just booted, dialling back in while its room's game loads (Saturn Bomberman, 2026-12-18; the link test,
+ * 2026-12-10). A helper that answers every POLL with LOAD never lets it read its room, so it never loads; one that
+ * answers the call's first POLL with STATE does, also when the ROOM answer is lost */
+static void redial_while_the_room_loads(void)
+{
+    int lost;
+    reset("GARY");
+    s_in_room = 1; s_room_gen++; s_phase = SB_PH_LOADING; s_ready_tail = 1; s_ms = 0;
+    s_load = s_load_sticky = 1; s_load_why = 2;
+    go_online();
+    frames(3600);
+    CHECK(s_polls >= 30);
+    CHECK_INT(s_room_qs, 0); CHECK_INT(u.sess.in_room, 0); CHECK_INT(g.load.game, 0);
+    for (lost = 0; lost < 3; lost++) {
+        reset("GARY");
+        s_in_room = 1; s_room_gen++;
+        s_load = 1; s_load_why = 2;
+        s_state_first = 1; s_room_lost = lost;
+        go_online();
+        frames(120 + 600 * lost);
+        CHECK_INT(u.sess.in_room, 1); CHECK_INT(g.load.game, 0x12345678u); CHECK_INT(g.load_out, 0);
+        CHECK_INT(u.count, 0);                                     /* onnet.c's load_check launches it now */
+    }
+    s_load = s_load_sticky = 0; s_phase = SB_PH_IDLE; s_ready_tail = 0; s_ms = -1;
 }
 
 /* DEBUG.INI: HELLO says SB_CAP_DEBUG, a failed step is dialled again forever, and the helper's PAD is held for its
@@ -1749,8 +1811,10 @@ int main(void)
     back_to_room();
     room_news();
     library_launch();
+    library_launch_in_a_room();
     keep_on_exit();
     load_outside_room();
+    redial_while_the_room_loads();
     pick_lobby_outside_room();
     debug_mode();
     lost_call_in_room_then_load();

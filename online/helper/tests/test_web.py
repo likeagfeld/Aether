@@ -281,7 +281,7 @@ class Round5(Page):
         (a, b, c), (wa, wb, wc) = self.playing()
         self.runs((a, b, c), 0, 30)
         c.ls.from_saturn(sb.ls_up(29 - 2, 0))                   # C's hook sends keepalives
-        c.ls.from_saturn(sb.ls_up(30, 0, sb.LS_STALL))          # then waits for bundle 30, repeating every ~2 s
+        c.ls.from_saturn(sb.ls_up(30, 0, sb.LS_STALL))          # then waits for bundle 30 (its repeats do not arrive)
         self.advance(2.5)
         self.assertIsNotNone(c.ls.sid, "a stall is not a reset")
         c.ls.from_saturn(sb.ls_up(30, 0, sb.LS_STALL))
@@ -883,6 +883,34 @@ class Others(Page):
         self.assertEqual(R.do("seat", hid=self.c.hid, seat=None), (sb.E_NOT_HOST, 0))
         self.assertEqual(R.do("start"), (sb.E_NOT_HOST, 0))
         self.assertEqual(R.do("grant", hid=self.c.hid, yes=True), (sb.E_NOT_HOST, 0))
+
+
+class HouseSetting(Page):
+    def test_the_page_takes_the_three_values_only(self):
+        (a,), (w,) = self.pages("A")
+        self.assertEqual(self.get(w)["house"], {"mode": "auto", "forced": False})
+        for mode in ("internet", "home", "auto", "home"):
+            self.assertEqual(self.do(w, op="house", value=mode), (200, {"ok": True}))
+            self.assertEqual((a.house, self.get(w)["house"]["mode"]), (mode, mode))
+        for bad in ("both", "", "Automatic", None, 1, ["auto"], {"auto": 1}):
+            self.assertEqual(self.do(w, op="house", value=bad)[0], 400, bad)
+        self.assertEqual(self.do(w, op="house")[0], 400)
+        self.assertEqual(a.house, "home")
+        body = json.dumps({"op": "house", "value": "auto"}).encode()
+        self.assertEqual(w.handle("POST", "/api/do", "", dict(LAN_HOST, **{"content-type": "application/json"}), body,
+                                  "192.168.1.30")[0], 403)                      # no X-Switchboard
+        self.assertEqual(a.house, "home")
+
+    def test_a_given_lan_addr_locks_it(self):
+        (a,), (w,) = self.pages("A")
+        a.house_forced = True
+        self.assertEqual(self.do(w, op="house", value="home")[0], 409)
+        self.assertEqual((a.house, self.get(w)["house"]), ("auto", {"mode": "auto", "forced": True}))
+
+    def test_it_is_under_advanced(self):
+        page = sb.COMPANION_HTML
+        self.assertLess(page.index("<summary>Advanced</summary>"), page.index("Saturns in this house link over"))
+        self.assertEqual(page.count("Saturns in this house link over"), 1)
 
 
 class Reach(Page):

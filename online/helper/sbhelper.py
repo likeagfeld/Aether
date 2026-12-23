@@ -142,7 +142,7 @@ ABSENT_NEVER = 0xFFFF       # INFO absent seconds: its Saturn has not been on th
 X_RETURNING = 0x01          # INFO's last byte: its Saturn left a game for the room (it also says L_LOADING)
 X_EDGE = 0x04               # ... it takes --sync edge (#20): a lockstep host may then start an edge session
 X_PADW4 = 0x08              # ... it plays 4-byte pads (ROOM_ID_PAD): a host seats no other helper in such a game
-X_RECONNECTING = 0x02       # ... its Saturn's call dropped without a BYE while in a room: room and seat held LOAD_HOLD_S
+X_RECONNECTING = 0x02       # ... its Saturn's call dropped without a BYE while in a room: held away_hold_s()
 HELLO_REPLY, HELLO_FIRST, HELLO_LAN = 0x01, 0x02, 0x04    # LAN: a lobby member announcing itself on the LAN
 GO_REPLY = 0x01
 BYE_HANGUP, BYE_STOPPING = 0, 1     # stopping: the helper means to come back, so keep it as a recent peer
@@ -236,6 +236,7 @@ PICK_PUT_IN, PICK_LOADING, PICK_THIS_DISC, PICK_LOAD_IT = 0, 1, 2, 3     # OK ar
 LOBBY_PICK = 0xFFFFFFFF     # PICK's game for "back to the lobby disc"
 LOAD_OWN, LOAD_PARTNER = 1, 2   # LOAD: why the client is told to mount a game
 LOAD_RETURN = 3                 # ... LOAD of LOBBY_PICK: it left a game; back to the menu that launched it (a Satiator)
+ROOM_FIRST_POLLS = 3            # a menu that calls in while its room's game loads: STATE to one POLL in this many
 MYG_CLEAR = 0x01                # MY_GAMES flags: forget the client's list
 LD_FAILED = 1                   # LOADING status (0: started)
 ONLINE_FOLDERS = ("aetheronlinegames", "online")    # only these folders (any case) under each Saturn games location are read
@@ -262,14 +263,16 @@ DOOR_QUIET_S = 4.0          # a door candidate unheard this long (INFO comes eve
 DOOR_SETTLE_S = 5.0         # ... and a new one counts after this: the old door stands down once the new one waits
 IDLE_S = 120.0
 IDLE_LEAVE_S = 600.0
-GONE_LEAVE_S = 120.0        # the Saturn has not been back on the helper call for this long
+GONE_LEAVE_S = 120.0        # the Saturn has not been back on the helper call for this long (a dropped call too)
 PRESENT_S = 4.0             # a Saturn in control mode that sends nothing for this long is not in the switchboard
 BYE_LINGER_S = 5.0          # after the Saturn's BYE its hang-up, not our close, ends a DreamPi's session
+STOP_STUCK_S = 2.0          # a SIGTERM's step still going after this long is broken into (Server.stop_soon)
+STOP_CLOSE_S = 6.0          # ... and the close after it may take this long (a slow deregister); the updater kills at 10
 LOADING_DROP_S = 3.0        # silent this long after LOADING: it is booting the disc, and a real modem's line is gone
 KEEP_BYTES_WIN_S = 0.1      # --debug-keep-line-bytes: bytes this close to a line's first share its log line
 KEEP_BYTES_LINE = 64        # bytes shown in hex per line
 KEEP_BYTES_MAX = 4096       # bytes shown in hex per keep-line wait; the rest are counted
-LOAD_HOLD_S = 240.0         # a Saturn that said LOADING keeps its room, seat and start this long while it calls back in
+LOAD_HOLD_S = 240.0         # a Saturn loading, leaving a game or rebooting keeps its room, seat and start this long
 RECONNECT_SAY_S = 8.0       # a held Saturn is said to be reconnecting only once silent this long (PRESENT_S and a margin)
 HOUSE_BLOCK_S = 150.0       # a household member whose Saturn left this recently may be in a stock wait (120 s)
 WANT_S = 300.0              # a picked game waits this long for both systems to load it
@@ -310,6 +313,8 @@ LS_TURN_MENU = 0x10         # LS_TURN: a menu any pad moves is up. Ignored: a st
 LS_LEAD_RESET = 0x40        # LEAD: the hook takes LS_RESET
 LS_LEAD_LEAVE = 0x80        # LEAD: this packet's pad is A+B+C+Start: our player leaves the game (we idle the pad)
 LS_LEAVE_HOLD_S = 8.0       # a leave acts on its release, or this long after the press (a console in a wait shows none)
+LS_LEAVE_GONE_S = 2.0       # the leave bit seen, then our Saturn silent this long: its hook reset it, and no packet shows
+                            # the release (a hook in a wait sends a STALL every 0.5 s)
 LS_END_SWITCH = 2           # LS_END reason: the host switches the room's game; every console leaves at the stop frame
 LS_STOP_S = 8.0             # the host waits this long for every console to reach the stop frame, then ends anyway
 LS_RATE_S = 0.5             # ... sent this often until the hook's LEAD says it took it
@@ -334,7 +339,7 @@ LS_LOST_S = 3.0             # a seat's helper silent this long on the session pl
 LS_QUIET_S = 1.5            # our Saturn, whose hook says it is alive every few fields, silent this long: it was reset
 LS_HELD_UP_S = 1.0          # a tick this long after the last: this process was held up (a loaded machine), and no
                             # silence is counted over that time (our Saturn's, the seats' helpers')
-LS_QUIET_WAIT_S = 6.0       # ... unless its last packet said it waits for a bundle (it repeats that only every ~2 s)
+LS_QUIET_WAIT_S = 6.0       # ... unless its last packet said it waits for a bundle (it repeats that every ~0.5 s)
 LS_SILENT_LOG_S = 3.0       # our Saturn silent this long mid-game: one line says what it last sent and what we sent it
 LS_SILENT_EVERY_S = 10.0    # ... then a short line this often until it sends again (a line too)
 LS_START_BIT = 0x08         # START in a pad's first byte (1 byte: the game's high byte; 2 bytes: R L D U St A C B)
@@ -478,7 +483,9 @@ LS_NO_SAVE = 0xFFFF         # LS_START: this host has no shared save for the ses
 
 # rooms (notes/design.md, Rooms): the host's helper holds the room and sends it to every linked peer
 ROOM_S = 2.0
+LEAVE_AGAIN_S = 1.0         # a host that still lists us after we left hears so again this often at most
 ROOM_LOST_S = 10.0          # a room not heard of this long: its host is gone (members choose the next one)
+HOST_TRIES = 2              # ... and a member taken for the host this often in vain is passed over
 ROOM_MEMBERS = 16
 ROOMS_PER_HOST = 4          # rooms we keep per host (it hosts one; the rest are ones whose close we missed)
 ROOM_SEATS_MAX = 12         # every room: two six-player multitaps; seats past the game's count sit out
@@ -783,9 +790,22 @@ def _helper_addr(addr):
     return 0 < addr[1] < 65536 and not (ip.is_multicast or ip.is_unspecified or ip.is_reserved)
 
 
+def _port(v):
+    """A UDP port as a state file has it, or 0 (none, or no port)."""
+    return v if type(v) is int and 0 < v < 65536 else 0
+
+
 def _private(ip):
     try:
         return ipaddress.ip_address(ip).is_private
+    except ValueError:
+        return False
+
+
+def _global(ip):
+    """True for an address of the internet itself: not a LAN's, and not a carrier's shared one (100.64.0.0/10)."""
+    try:
+        return ipaddress.ip_address(ip).is_global
     except ValueError:
         return False
 
@@ -922,7 +942,8 @@ class Peer:
         self.token = token              # the pair's secret: agreed at first contact or vouched for in an introduction
         self.sess = None                # this link's key, from the token and both HELLO nonces
         self.sess_nonces = None         # (theirs, mine) of the handshake that made it
-        self.tx_ctr = self.rx_max = self.rx_mask = 0
+        self.tx_ctr = self.rx_max = self.rx_mask = self.rx_ctr = 0      # rx_ctr: of the datagram being handled
+        self.room_ctr = None            # (rid, rx_ctr) of its newest join or leave of our room on this link
         self.played = False             # a game has run between us (both chose, both relayed)
         self.found = False              # first contact through our find: may introduce, and be introduced
         self.intro_due = False
@@ -1017,6 +1038,11 @@ class Handshake:
         return self.pub is not None or self.vouch is not None
 
 
+HOUSE_MODES = {"auto": "Automatic", "internet": "Internet only", "home": "Home network only"}
+HOUSE_WHY = {"auto": "", "internet": "this helper links Saturns in this house over the internet only (its setting)",
+             "home": "this helper links Saturns in this house over the home network only (its setting)"}
+
+
 class Vouch:
     """An introduction: a helper we trust says the holder of token will HELLO us (and we it, at addr)."""
 
@@ -1048,6 +1074,9 @@ class Links:
         self.state_file = state_file
         self.recent = {}                # helper id -> {"addr", "name", "seen" (wall clock), "token", "played"}
         self.was_in_room = None         # when the state file last said we were in a room (wall clock)
+        self.house = "auto"             # HOUSE_MODES: "Saturns in this house link over"
+        self.house_ip = None            # the public IP the state file had: "home" needs it before STUN answers
+        self.house_forced = False       # --lan-addr was given: Automatic, whatever house says
         self.hid = self._load_state()
         self.dh_x = int.from_bytes(os.urandom(32), "big")
         self.dh_pub = pow(2, self.dh_x, DH_P).to_bytes(DH_LEN, "big")
@@ -1085,6 +1114,7 @@ class Links:
         self.events = queue.Queue()
         self.wake_r, self.wake_w = socket.socketpair()
         self.wake_r.setblocking(False)
+        self.wake_w.setblocking(False)
         self.stun_wait = {}
         self.notes = Notes(self)
         self.stats = dict(tx=0, rx=0, info_tx=0, info_rx=0, hello_tx=0, bye_tx=0, ignored=0, go_tx=0, data_tx=0,
@@ -1110,6 +1140,7 @@ class Links:
         self.returning_until = None
         self.reconnecting = False       # our Saturn went away unexpectedly while in a room (no BYE, LOADING or leave)
         self.saturn_bye = False         # our Saturn said BYE on this call: its going away is deliberate
+        self.slow_back = False          # it is in a game (its GO), or on a disc with no menu: a reset there says nothing
         self.hold_said = False
         self.phase = None               # "look" or "listen" while in the lobby
         self.look_kind = None           # "join", "heal" (once, if the join look found nobody) or "refresh"
@@ -1186,8 +1217,11 @@ class Links:
                     continue            # a version 3 entry: no token, so it can never link again
                 self.recent[bytes.fromhex(k)] = {"addr": (str(v["addr"][0]), int(v["addr"][1])),
                                                  "name": str(v.get("name", "")), "seen": float(v["seen"]),
-                                                 "token": token, "played": bool(v.get("played"))}
+                                                 "token": token, "played": bool(v.get("played")),
+                                                 "ext_port": _port(v.get("ext_port"))}
             log.info("identity %s from %s; %d recent peers", hid.hex(), self.state_file, len(self.recent))
+            if d.get("house") in list(HOUSE_MODES):
+                self.house, self.house_ip = d["house"], d.get("house_ip")
             room = d.get("room")
             if isinstance(room, dict) and isinstance(room.get("t"), (int, float)):
                 self.was_in_room = float(room["t"])
@@ -1205,18 +1239,21 @@ class Links:
         for p in self.peers.values() if hasattr(self, "peers") else ():
             if p.state == "linked":
                 self.recent[p.hid] = {"addr": p.addr, "name": p.name, "seen": now, "token": p.token,
-                                      "played": p.played}
+                                      "played": p.played, "ext_port": p.ext_port}
         keep = sorted(self.recent.items(), key=lambda kv: -kv[1]["seen"])[:RECENT_MAX]
         self.recent = dict(keep)
         if not self.state_file:
             return
         d = {"id": self.hid.hex(), "peers": {k.hex(): {"addr": list(v["addr"]), "name": v["name"], "seen": v["seen"],
-                                                       "token": v["token"].hex(), "played": v["played"]}
+                                                       "token": v["token"].hex(), "played": v["played"],
+                                                       "ext_port": v.get("ext_port", 0)}
                                              for k, v in self.recent.items()}}
         if in_room is None:
             in_room = getattr(self, "rooms", None) is not None and self.rooms.room() is not None
         if in_room:
             d["room"] = {"t": now}
+        if self.house != "auto":
+            d["house"], d["house_ip"] = self.house, self._house_ip()
         tmp = self.state_file + ".tmp"
         try:
             with open(tmp, "w") as f:
@@ -1226,6 +1263,28 @@ class Links:
             os.replace(tmp, self.state_file)
         except OSError as e:
             log.warning("cannot write %s: %s", self.state_file, e)
+
+    # -- "Saturns in this house link over": which new links may be made; one that is up stays --
+
+    def set_house(self, mode):
+        if mode not in list(HOUSE_MODES):
+            raise ValueError(mode)
+        if mode != self.house:
+            log.info("Saturns in this house link over: %s -> %s", HOUSE_MODES[self.house], HOUSE_MODES[mode])
+            self.house = mode
+            self._save_state()
+
+    def house_mode(self):
+        return "auto" if self.house_forced else self.house
+
+    def _house_ip(self):
+        ext = getattr(self, "ext", None)
+        return ext[0] if ext else self.house_ip
+
+    def _path_blocked(self, addr):
+        """The setting forbids a new link at addr: a LAN address, or (home) our own public one."""
+        mode = self.house_mode()
+        return _private(addr[0]) if mode == "internet" else mode == "home" and addr[0] == self._house_ip()
 
     def _is_recent(self, hid):
         r = self.recent.get(hid)
@@ -1249,7 +1308,7 @@ class Links:
             out.append(h.key)
         return out
 
-    def _refuse(self, why, addr):
+    def _refuse(self, why, addr, ext_port=None):
         self.stats["refused"] += 1
         now = self.clock()
         key = (why, addr[0])
@@ -1261,7 +1320,13 @@ class Links:
             return
         w[1] += 1
         self._log_once(key, now, REFUSED_LOG_S)
-        log.info("HELLO from %s:%d ignored: %s", addr[0], addr[1], why)
+        if ext_port is None:
+            log.info("HELLO from %s:%d ignored: %s", addr[0], addr[1], why)
+            return
+        pend = ", ".join("%s:%d" % c.addr for c in self.cands[:4]) + (
+            " and %d more" % (len(self.cands) - 4) if len(self.cands) > 4 else "")
+        log.info("HELLO from %s:%d ignored: %s (it claims port %d; pending: %s)", addr[0], addr[1], why, ext_port,
+                 pend or "none")
 
     def _refused_window(self, now):
         """[ends, lines, not logged] for refused-HELLO lines this REFUSED_LOG_S; a new window logs the last count."""
@@ -1743,8 +1808,7 @@ class Links:
     def cancel_find(self, quiet=False):
         if self.find:
             self.find.stop.set()
-            if not quiet:
-                log.info("FIND cancelled")
+            log.info("FIND cancelled%s", " (a new one replaces it)" if quiet else "")
         self.find = None
         self.cands = []
         self.flags &= ~F_FINDING
@@ -1871,7 +1935,7 @@ class Links:
     def _add_candidate(self, addr, lan_target=0):
         now = self.clock()
         for p in self.active():
-            if p.addr == addr:
+            if p.addr == addr or (p.ext_ip == addr[0] and p.ext_port == addr[1]):    # as _lobby_cand
                 self._resolve(p)
                 return
         self.cands.append(Candidate(addr, now, lan_target))
@@ -1980,7 +2044,8 @@ class Links:
                 self.stats["bad_tag"] += 1
                 self._strike(addr, now, "a datagram whose tag does not match")
             return
-        if not self._fresh(p, struct.unpack(">I", data[13:17])[0]):
+        p.rx_ctr = struct.unpack(">I", data[13:17])[0]
+        if not self._fresh(p, p.rx_ctr):
             self.stats["replayed"] += 1
             return
         body = bytes(data[17:-TAG_LEN])
@@ -2074,8 +2139,8 @@ class Links:
         self.stats["blocked"] += 1
         return True
 
-    def _strike(self, addr, now, why):
-        if self._known(addr):
+    def _strike(self, addr, now, why, ext_port=None):
+        if self._known(addr) or (ext_port and self._loose_candidate(addr, ext_port)):
             return
         ip = addr[0]
         e = self.strikes.get(ip)
@@ -2128,6 +2193,13 @@ class Links:
                 return c        # the matchmaker's answer, or that helper on our own LAN (one NAT, no hairpin)
         return None
 
+    def _loose_candidate(self, addr, ext_port):
+        """A public address whose router rewrote the source port: the one candidate at its IP and claimed port."""
+        if _private(addr[0]):
+            return None
+        hits = [c for c in self.cands if c.addr == (addr[0], ext_port)]
+        return hits[0] if len(hits) == 1 else None
+
     def _pair_key(self, pub, hid):
         shared = pow(pub, self.dh_x, DH_P).to_bytes(DH_LEN, "big")
         return hashlib.sha256(b"sbl2 pair" + shared + min(hid, self.hid) + max(hid, self.hid)).digest()
@@ -2155,11 +2227,15 @@ class Links:
         off = 22 + (DH_LEN if first else 0)
         if len(body) != off + HELLO_MAC or n == NO_NONCE:
             if not self._ignoring(addr, now):
-                self._strike(addr, now, "a malformed HELLO")
+                self._strike(addr, now, "a malformed HELLO", ext_port)
             return
         head, mac = body[:off], body[off:]
         p = self.peers.get(hid)
         live = p if p is not None and p.state != "gone" else None
+        if self._path_blocked(addr) and not (live and live.state == "linked" and live.addr == addr):
+            if live is None or live.state != "linked":
+                self._refuse(HOUSE_WHY[self.house_mode()], addr, ext_port)
+            return
         h = self.hs.get(hid)
         keys = self._tokens(hid)
         key = next((k for k in keys if self._verify_hello(k, hid, head, mac)), None)
@@ -2171,62 +2247,67 @@ class Links:
                 if cand is not None:
                     self._resolve(live)     # the find reached a player already linked: no second link
                 return
+            loose = None if cand is not None else self._loose_candidate(addr, ext_port)
+            cand = cand or loose
             if cand is None and self._ignoring(addr, now):
                 return                      # struck out; a find of ours to it still gets through (cand)
             if cand is None and self._lan_ok(addr, flags, echo):
                 if not self._lan_cand_ok(addr, now):
                     self.stats["lan_capped"] += 1
-                    self._refuse("LAN first contacts arriving too fast", addr)
+                    self._refuse("LAN first contacts arriving too fast", addr, ext_port)
                     return
                 cand = Candidate(addr, now, lobby=True)
                 if echo == self.lan_n:
                     cand.n = self.lan_n         # an answer to our announce: it echoes the announce's nonce
                 self.cands.append(cand)
             if cand is None:
-                self._refuse("first contact, but not from the player our find is reaching", addr)
+                self._refuse("first contact, but not from the player our find is reaching", addr, ext_port)
                 return
             pub = int.from_bytes(body[22:22 + DH_LEN], "big")
             if not 1 < pub < DH_P - 1:
-                self._refuse("bad first-contact key", addr)
-                self._strike(addr, now, "a bad first-contact key")     # struck only from a LAN address (lan_target)
+                self._refuse("bad first-contact key", addr, ext_port)
+                self._strike(addr, now, "a bad first-contact key", ext_port)     # struck only from a LAN address
                 return
             if h is None or h.pub != pub:
                 if not self._dh_ok(addr, now):
                     self.stats["dh_capped"] += 1
-                    self._refuse("first contacts arriving too fast", addr)
+                    self._refuse("first contacts arriving too fast", addr, ext_port)
                     return
                 h = self.hs[hid] = Handshake(self._pair_key(pub, hid), cand.n, pub=pub, until=now + PENDING_S)
-                h.lan = cand.addr != addr
+                h.lan = cand.addr != addr and loose is None
+                if loose is not None:
+                    log.info("HELLO from %s:%d answers our find's %s:%d (its router rewrote the port)", addr[0],
+                             addr[1], cand.addr[0], cand.addr[1])
             key = h.key
             authed = self._verify_hello(key, hid, head, mac)
             if echo != NO_NONCE and not authed:
-                self._refuse("first-contact reply that does not match", addr)
-                self._strike(addr, now, "a first-contact reply that does not match")   # as above: lan_target only
+                self._refuse("first-contact reply that does not match", addr, ext_port)
+                self._strike(addr, now, "a first-contact reply that does not match", ext_port)   # as above
                 return
         elif not authed and key is None:
             v = self._vouch_for(hid, head, mac)
             if v is None:
                 if not self._ignoring(addr, now):
-                    self._refuse("no token we issued or were vouched", addr)
-                    self._strike(addr, now, "a HELLO with no token of ours")
+                    self._refuse("no token we issued or were vouched", addr, ext_port)
+                    self._strike(addr, now, "a HELLO with no token of ours", ext_port)
                 return
             if self.clock() < self.hung_up.get(hid, 0):
-                self._refuse("introduced, but we hung up on it", addr)
+                self._refuse("introduced, but we hung up on it", addr, ext_port)
                 return
             authed, key, v.hid = True, v.token, hid
             if h is None or h.key != key:
                 h = self.hs[hid] = Handshake(key, v.n, vouch=v, until=v.until)
         elif not authed:
             if not self._ignoring(addr, now):
-                self._refuse("wrong token for %s" % hid.hex()[:8], addr)
-                self._strike(addr, now, "a HELLO with the wrong token")
+                self._refuse("wrong token for %s" % hid.hex()[:8], addr, ext_port)
+                self._strike(addr, now, "a HELLO with the wrong token", ext_port)
             return
         if h is None or h.key != key:
             h = self.hs[hid] = Handshake(key)
         if live is not None and authed and live.sess_nonces == (n, echo):
             if not reply:               # its copy of our session's HELLO went missing
                 self._hello(addr, echo, n, key, reply=True)
-            if self.find and self._first_candidate(addr, ext_port):
+            if self.find and (self._first_candidate(addr, ext_port) or self._loose_candidate(addr, ext_port)):
                 self._resolve(live)
             return
         if authed and echo == h.n:
@@ -2252,6 +2333,7 @@ class Links:
             if p is not None:
                 del self.peers[hid]
             p = self.peers[hid] = Peer(self._new_idx(), hid, addr, now, h.key)
+            p.ext_port = ext_port       # _lobby_linked compares it
             r = self.recent.get(hid)
             if h.pub is not None:
                 p.found = p.intro_due = True
@@ -2276,7 +2358,8 @@ class Links:
                 log.info("relinked to recent peer %s (helper ver %d%s)", p.label(), ver,
                          "; played with before" if p.played else "")
         p.sess, p.sess_nonces, p.ver = sess, (theirs, mine), ver
-        p.tx_ctr = p.rx_max = p.rx_mask = 0
+        p.tx_ctr = p.rx_max = p.rx_mask = p.rx_ctr = 0
+        p.room_ctr = None
         p.addr, p.last_rx, p.ext_port = addr, now, ext_port
         self.hs[hid] = Handshake(h.key)  # a fresh nonce: a replay of this exchange proves nothing
         self._save_state()
@@ -2309,6 +2392,8 @@ class Links:
             if not (self.ext and about.ext_port):
                 return None
             addr = (self.ext[0], about.ext_port)    # a helper on our LAN, as the outside reaches it
+        elif about.ext_port and addr[0] == about.ext_ip:
+            addr = (addr[0], about.ext_port)        # not the port its router gave its packets to us; its claim: port only
         return addr
 
     def _intro_pair(self, a, b):
@@ -2349,6 +2434,11 @@ class Links:
         if not _helper_addr(addr) or addr in (tuple(self.ext or ()), self._bound()):
             if self._log_once(("intro to", addr), now, INTRO_LOG_S):
                 log.info("introduction from %s to %s:%d ignored: no helper's address", p.label(), addr[0], addr[1])
+            return
+        if self.house_mode() == "internet" and _private(addr[0]):
+            if self._log_once(("intro to", addr), now, INTRO_LOG_S):
+                log.info("introduction from %s to %s:%d ignored: %s", p.label(), addr[0], addr[1],
+                         HOUSE_WHY["internet"])
             return
         owner = next((q for q in self.peers.values() if q.addr == addr and q.state == "linked"), None)
         if owner is not None:
@@ -2415,6 +2505,7 @@ class Links:
             m = body[off + 24]
             if off + 25 + 8 * m > len(body):
                 return
+            house = self._household_peer(p)
             p.members = {bytes(body[off + 25 + 8 * i:off + 33 + 8 * i]) for i in range(m)}
             at = off + 25 + 8 * m
             if at + 10 <= len(body):    # its stamp, our echoed one and its hold: a round trip
@@ -2430,6 +2521,10 @@ class Links:
             p.ext_port = ext_port or p.ext_port
             p.lflags, p.absent = lflags, absent
             p.ext_ip = ext_ip if ext_ip != "0.0.0.0" else None
+            if p.ext_ip != p.addr[0] and _global(p.addr[0]):
+                p.ext_ip = None         # only a claim: from outside it is the address we see, or nobody's
+            if not house and self._household_peer(p):
+                log.info("household link to %s over %s", p.label(), self.house_path(p))
             p.ask = ask if ask != NO_HID else None
             p.want, p.want_t, p.games_gen = want, want_t, ggen
         else:                           # an older helper: its ready_for is its READY in its own game
@@ -2788,8 +2883,9 @@ class Links:
         for c in list(self.cands):
             if now >= c.deadline:
                 self.cands.remove(c)
-                log.info("candidate %s:%d did not answer HELLO in %.0fs: not a switchboard", c.addr[0], c.addr[1],
-                         CANDIDATE_S)
+                why = HOUSE_WHY[self.house_mode()] if c.lan_target or self._path_blocked(c.addr) else ""
+                log.info("candidate %s:%d did not answer HELLO in %.0fs: %s", c.addr[0], c.addr[1], CANDIDATE_S,
+                         why or "not a switchboard")
                 if c.lobby:
                     if self.look_cand == c.addr:
                         self.look_cand = None   # a dead helper's entry: look again
@@ -2797,14 +2893,16 @@ class Links:
                 if self.find and not self.cands:
                     f = self.find
                     self.find = None
+                    log.info("FIND ended: nobody answered")
                     self.flags = (self.flags & ~(F_FINDING | F_RESULTS)) | F_FIND_NONE
                     if f.role != ROLE_DIRECT and self.ext:
                         threading.Thread(target=self._deregister, args=(f.room, self.ext[0]), daemon=True).start()
                 continue
             if now >= c.next_hello:
                 c.next_hello = now + HELLO_S
-                self._hello(c.addr, c.n, first=True)
-                if c.lan_target:
+                if not self._path_blocked(c.addr):
+                    self._hello(c.addr, c.n, first=True)
+                if c.lan_target and self.house_mode() != "internet":
                     self._lan_hello(c.lan_target, c.n, first=True)
         for v in list(self.vouched):
             if now >= v.until:
@@ -2812,8 +2910,9 @@ class Links:
                 log.info("introduction to %s at %s:%d ended: no link in %.0fs", v.name, v.addr[0], v.addr[1], VOUCH_S)
             elif now >= v.next_hello and v.hid is None:
                 v.next_hello = now + HELLO_S
-                self._hello(v.addr, v.n, key=v.token)
-                if self.ext and v.addr[0] == self.ext[0]:
+                if not self._path_blocked(v.addr):
+                    self._hello(v.addr, v.n, key=v.token)
+                if self.ext and v.addr[0] == self.ext[0] and self.house_mode() != "internet":
                     self._vouch_lan(v, now)     # one household: our router may not hairpin
         for hid, h in list(self.hs.items()):
             if h.until is not None and now >= h.until:
@@ -2893,15 +2992,21 @@ class Links:
         if self.full():
             return
         held = {p.addr: p for p in self.peers.values() if p.state == "linked"}
+        taken = set(held) | {(a[0], p.ext_port) for a, p in held.items()}
         for hid, r in list(self.recent.items()):
             p = self.peers.get(hid)
             if (p is not None and p.state == "linked") or not self._is_recent(hid):
                 continue
             addr = p.addr if p is not None else r["addr"]
-            if addr in held:
+            real = (addr[0], p.ext_port if p is not None else r.get("ext_port", 0))
+            if not real[1] or real == addr or real in taken or _private(addr[0]):
+                real = None             # else its forwarded port: its router may have dropped the one it rewrote to
+            if addr in held and real is None:
                 log.info("recent peer %s forgotten: %s holds its address %s:%d now", hid.hex()[:8],
                          held[addr].label(), addr[0], addr[1])
                 self._forget_recent(hid)
+                continue
+            if self._path_blocked(addr):
                 continue
             if now < self.relink_next.get(hid, 0):
                 continue
@@ -2910,7 +3015,13 @@ class Links:
             h = self.hs.get(hid)
             if h is None or h.key != r["token"]:
                 h = self.hs[hid] = Handshake(r["token"])
-            self._hello(addr, h.n, key=h.key)
+            if addr not in held:
+                self._hello(addr, h.n, key=h.key)
+            if real:
+                self._hello(real, h.n, key=h.key)
+                if self._log_once(("relink", hid), now, INTRO_LOG_S):
+                    log.info("recent peer %s at %s:%d is called at %s:%d too (its forwarded port)",
+                             hid.hex()[:8], addr[0], addr[1], real[0], real[1])
 
     def _deregister(self, room, ip):
         try:
@@ -2940,6 +3051,10 @@ class Links:
     def held_away(self):
         """Our Saturn's call dropped unexpectedly and we are still in its room: held for it to call back."""
         return self.reconnecting and not self.present and self.rooms.mine is not None
+
+    def away_hold_s(self):
+        """How long our away Saturn keeps its room, seat and place in the lobby."""
+        return LOAD_HOLD_S if self.loading or self.returning or (self.held_away() and self.slow_back) else GONE_LEAVE_S
 
     def away_said(self):
         """Held away and silent past RECONNECT_SAY_S: told to peers, left out of starts and of the host's place."""
@@ -3022,12 +3137,20 @@ class Links:
                 (flags & HELLO_LAN or (echo == self.lan_n and echo != NO_NONCE)))
 
     def _lan_announce(self, now):
-        if now < self.lan_next:
+        if now < self.lan_next or self.house_mode() == "internet":
             return
         fast = now - self.lan_since < LAN_FAST_FOR
         self.lan_next = now + (LAN_FAST_S if fast else LAN_SLOW_S)
         for port in sorted(set(self.lan_ports) | {self.port}):
             self._hello((self.lan_addr, port), self.lan_n, first=True, lan=True)
+
+    @staticmethod
+    def house_path(p):
+        return "lan" if _private(p.addr[0]) else "public"
+
+    def house_paths(self):
+        return ", ".join("household link %s %s" % (p.name, self.house_path(p)) for p in self.peers.values()
+                         if self._household_peer(p))
 
     def _household_peer(self, p):
         return (p.members is not None and p.ext_ip is not None and self.ext is not None and p.ext_ip == self.ext[0]
@@ -3207,8 +3330,8 @@ class Links:
         return True
 
     def _lobby_linked(self, p):
-        self.cands = [c for c in self.cands if not (c.lobby and (c.addr == p.addr or (c.lan_target and
-                                                                                      c.lan_target == p.ext_port)))]
+        self.cands = [c for c in self.cands if not (c.lobby and (c.addr in (p.addr, (p.addr[0], p.ext_port)) or (
+            c.lan_target and c.lan_target == p.ext_port)))]
         if self.phase == "look" and self.look_cand is not None:
             self.look_out = True
             self._end_look()
@@ -3226,10 +3349,9 @@ class Links:
                 # a room member waiting for friends stays: idleness shows, it never drops a seat from a start
                 why, self.idle_left = "idle for %.0f minutes" % (IDLE_LEAVE_S / 60), True
             elif (not self.present and not self._playing() and self.absent_since is not None and
-                  now - self.absent_since >= (LOAD_HOLD_S if self.loading or self.returning or self.held_away()
-                                              else GONE_LEAVE_S)):
+                  now - self.absent_since >= self.away_hold_s()):
                 why, self.gone_left = "our Saturn has been away %.0f minutes" % ((now - self.absent_since) // 60), True
-            elif (not self.present and (self.loading or self.returning or self.held_away()) and
+            elif (not self.present and self.away_hold_s() > GONE_LEAVE_S and
                   self.absent_since is not None and
                   not self.hold_said and
                   now - self.absent_since >= GONE_LEAVE_S):
@@ -4149,6 +4271,10 @@ class LsFeed:
         self.leaving = False            # its player pressed A+B+C+Start: its pad is idle from that run on
         self.leave_t = None             # when it was pressed
         self.leave_down = False         # LEAD's leave bit in its latest packet for a current run
+        self.leave_hook = False         # LEAD said it, not ctl: this hook resets its console itself (ls_leave_watch)
+        self.leave_back = False         # it was silent LS_LEAVE_GONE_S after that, and its next packet is not in yet
+        self.leave_again = False        # ... and that packet came: the hold counted again from it, once a leave
+        self.lead_t = None              # when its last packet with a LEAD came
         self.fast = False               # its round trip was short once: every run from then on, unless ...
         self.slow_line = False          # ... sending every run filled its line: rare until it is fast again
         self.slow_n = self.fast_n = 0   # round trips in a row past LS_SLOW_RTT / under LS_FAST_RTT
@@ -4200,6 +4326,7 @@ class LsFeed:
             return []                   # a freeze report: not a sign of life (the silence log's timer runs on)
         if self.keepalive:
             self.max_quiet = max(self.max_quiet, now - self.last_rx)
+        self.leave_back = self.leave_back or self.leave_gone(now)
         self.last_rx, self.down_rx = now, self.down_bytes
         out = []
         for up in self.parser.feed(data):
@@ -4390,6 +4517,12 @@ class LsFeed:
             log.info("lockstep: our player pressed A+B+C+Start at run %d: leaving the game", run)
         if current:                     # a keepalive's old run carries pad 0, not a release
             self.leave_down = bool(lead & LS_LEAD_LEAVE)
+        self.leave_hook = self.leave_hook or bool(lead & LS_LEAD_LEAVE)
+        self.lead_t = now
+        if self.leave_back:             # counted as gone, but it was in a load: its hold counts again from here,
+            self.leave_back = False     # once (a wait heard only every LS_LEAVE_GONE_S would never end it)
+            if not self.leave_again:
+                self.leave_again, self.leave_t = True, now
         if lead & LS_LEAD_NONE == LS_LEAD_NONE:
             return
         if self.held_from is None:
@@ -4412,8 +4545,17 @@ class LsFeed:
         self.loc = (seat, x, lim)
 
     def leave_held(self, now):
-        """Its player still holds A+B+C+Start, at most LS_LEAVE_HOLD_S from the press."""
+        """Its player still holds A+B+C+Start, at most LS_LEAVE_HOLD_S from the press; not once it has gone."""
+        return self.leave_may_hold(now) and not self.leave_gone(now)
+
+    def leave_may_hold(self, now):
+        """As leave_held, for a console that has gone too: no packet showed the release."""
         return self.leave_down and self.leave_t is not None and now - self.leave_t < LS_LEAVE_HOLD_S
+
+    def leave_gone(self, now):
+        """Its hook said A+B+C+Start, then nothing for LS_LEAVE_GONE_S: it reset its console. Not a transport game's
+        (WarCraft II), which says it leaves and stays, silent through a load, until our RESET."""
+        return self.leave_hook and self.width != LS_TRANSPORT and now - self.last_rx >= LS_LEAVE_GONE_S
 
     def spare(self):
         """(fewest bundles its hook held at a step, the first run that covers) over the last LS_LOWER_S of runs, or
@@ -5276,6 +5418,7 @@ class Lockstep:
         self.rcfg = None                # a room's start: it replaces the session file while it stands
         self.last_tick = None           # when tick last ran (LS_HELD_UP_S)
         self.deliver = lambda data: False
+        self.leaver = None              # our Saturn, gone by its own reset as its session ended (_leaver_tick)
         self._reset()
         self.reload()
 
@@ -5523,6 +5666,7 @@ class Lockstep:
 
     def _begin(self, sid, game, seats, delay, src, host_hid, width=1, srcs=(), edge=False, host_seat=0, nsrc=None):
         self._reset()
+        self.leaver = None
         self.silent = None              # our Saturn's silence being logged: [since, bytes sent it then, next line]
         self.stuck = None               # its last freeze report: (when, run)
         self.sid, self.game, self.seats, self.delay, self.src, self.width = sid, game, seats, delay, src, width
@@ -5559,9 +5703,10 @@ class Lockstep:
             bytes(12 - len(nm)) + struct.pack(">I", self.game_seed)
         self.start_body = self.pending
         self.t0 = self.alive_t = self.L.clock()
+        house = self.L.house_paths()
         log.info("lockstep %08X: %s of %d, delay %d, game %08X, %d-byte pads; %s; START waits for our Saturn's "
-                 "POLL", sid, "seat %d" % (src + 1) if src < seats else "watching", seats, delay, game, width,
-                 "we are the host" if self.host else "host %s" % host_hid.hex()[:8])
+                 "POLL%s", sid, "seat %d" % (src + 1) if src < seats else "watching", seats, delay, game, width,
+                 "we are the host" if self.host else "host %s" % host_hid.hex()[:8], "; " + house if house else "")
         if self.host and (_room_game(self.L.title_for(game), game) or (None,))[0] in ROOM_ACTIVE:
             log.info("lockstep %08X: active player %s: %s", sid, "on" if self.L.active_player else "off",
                      "the one player competing plays its own pad at once" if self.L.active_player else
@@ -5687,24 +5832,58 @@ class Lockstep:
     def _leave_for(self, stop):
         """The session ends for a switch, or back to the room (game LOBBY_PICK): a hook that can reset its console does
         so when this helper does not load the next disc (or the lobby disc) itself (a launcher)."""
-        f = self.feed
+        f, now = self.feed, self.L.clock()
         if not (self.active and f is not None):
             return
-        back = stop["game"] == LOBBY_PICK
-        if back:
+        if stop["game"] == LOBBY_PICK:
             self.L.set_returning(True)
+        if f.leave_gone(now) or stop.get("gone"):
+            log.info("lockstep %08X: our Saturn silent %.1f s since its player's leave at run %d: its hook reset it; no "
+                     "RESET is sent unless it is heard again", self.sid, now - f.last_rx, f.run)
+            self.leaver = dict(feed=f, stop=stop, sid=self.sid, t=now, load=True)
+            return
+        self._send_away(f, stop, self.sid)
+
+    def _send_away(self, f, stop, sid, reset=True):
+        """_leave_for's last step. reset False: only a launcher's load. Returns whether it was done."""
+        back = stop["game"] == LOBBY_PICK
         if self.L.leave_to_room() if back else not self.L.hook_reset(stop["game"]):
-            log.info("lockstep %08X: our Saturn leaves at run %d (stop frame %s); the launcher loads the %s", self.sid,
+            log.info("lockstep %08X: our Saturn leaves at run %d (stop frame %s); the launcher loads the %s", sid,
                      f.run, stop["frame"], "lobby disc" if back else "next disc")
+        elif not reset:
+            return False
         elif f.can_reset:
-            log.info("lockstep %08X: our Saturn's hook resets the console at run %d (stop frame %s)", self.sid, f.run,
+            log.info("lockstep %08X: our Saturn's hook resets the console at run %d (stop frame %s)", sid, f.run,
                      stop["frame"])
             for _ in range(3):
                 self.deliver(ls_reset())
         else:
             self.L.reset_needed = True          # nothing here can reset it: its player must
-            log.info("lockstep %08X: our Saturn leaves at run %d (stop frame %s); its hook cannot reset it", self.sid,
+            log.info("lockstep %08X: our Saturn leaves at run %d (stop frame %s); its hook cannot reset it", sid,
                      f.run, stop["frame"])
+        return True
+
+    def leaver_in(self, data):
+        """Our Saturn's bytes after a session that counted it as gone: its game's packets say it is still there."""
+        if self.leaver is not None:
+            self.leaver["feed"].feed(data)
+            self._leaver_tick(self.L.clock())
+
+    def leaver_may_hold(self):
+        """A console counted as gone whose combo may still be held, were it only loading."""
+        return self.leaver is not None and self.leaver["feed"].leave_may_hold(self.L.clock())
+
+    def _leaver_tick(self, now):
+        """A console counted as gone is sent away only once its combo cannot be held any more: a launcher loads its
+        disc then; a RESET goes only to one heard again, and still talking."""
+        w = self.leaver
+        if w is None or self.leaver_may_hold():
+            return
+        f = w["feed"]
+        alive = f.lead_t > w["t"] and now - f.last_rx < LS_LEAVE_GONE_S
+        load, w["load"] = w["load"], False
+        if (alive or load) and self._send_away(f, w["stop"], w["sid"], reset=alive):
+            self.leaver = None
 
     def back_to_room(self):
         """The game ends with no stop frame: our console goes back to the room when the session ends."""
@@ -5727,7 +5906,8 @@ class Lockstep:
     def our_player_left(self):
         """Our player pressed A+B+C+Start (the hook's LEAD): the host (the room's host whenever it plays) ends the game
         for everyone at one frame, back to the room; anyone else leaves alone and its port plays on as an idle pad."""
-        if self.left or not self.active or self.stop is not None:
+        gone = not self.host and self.feed.leave_gone(self.L.clock())   # the host's stop waits for our run: say so
+        if self.left or not self.active or self.stop is not None and not gone:
             return
         self.left = True
         if self.host and self.relay is not None:
@@ -5735,7 +5915,8 @@ class Lockstep:
             self.stop_all(LOBBY_PICK, None)
             return
         log.info("lockstep %08X: our player leaves; the others play on with an idle pad in our port", self.sid)
-        self.stop = dict(frame=None, game=LOBBY_PICK, t=self.L.clock(), own=True)
+        if self.stop is None:
+            self.stop = dict(frame=None, game=LOBBY_PICK, t=self.L.clock(), own=True)
         self.end("our player left the game")
 
     def stop_all(self, game, done):
@@ -5766,7 +5947,8 @@ class Lockstep:
         heard = {self.recv[h] for h in self.acked if h in self.recv}
         out = []
         for s in range(len(self.srcs)):
-            if s in r.dead or (s != self.src and s not in heard) or (s == self.src and not self.active):
+            if s in r.dead or (s != self.src and s not in heard) or \
+                    (s == self.src and (not self.active or self.feed.leave_gone(self.L.clock()))):
                 continue
             run = self.feed.run if s == self.src else self.runs.get(s, -1)
             if 0 <= run < st["frame"] or (run < 0 and s != self.src and s not in self.runs):
@@ -5866,6 +6048,7 @@ class Lockstep:
     def from_saturn(self, data):
         f = self.feed
         if not f:
+            self.leaver_in(data)
             return
         new = f.feed(data)
         self._stuck_said(f)
@@ -7054,6 +7237,7 @@ class Lockstep:
             self.reload()
             self._read_hold()
         self._try_start(now)
+        self._leaver_tick(now)
         if self.sid is None:
             return
         # After the boot retry the console reloads or is reset and calls back: wait as long as the host's no-show rule.
@@ -7165,18 +7349,23 @@ class Lockstep:
         f = self.feed
         log.info("lockstep %08X: our Saturn silent %.1f s at run %d (reset?); the game ends for every seat",
                  self.sid, now - f.last_rx, f.run)      # the host's console is gone: the seats go back to the room
-        self.stop = dict(frame=None, game=LOBBY_PICK, t=now, done=None, sent=0.0)
-        self.end("our Saturn went quiet", over=False)
-        self.L.set_local(where=W_AWAY, partner=NO_HID)
-        self.L.drop_line("our Saturn was reset: its line is free for its next call")
+        self.stop = dict(frame=None, game=LOBBY_PICK, t=now, done=None, sent=0.0, gone=f.leave_hook)
+        self.end("our Saturn went quiet", over=False)   # gone: it pressed A+B+C+Start, so no RESET (_leave_for)
+        self._quiet_away()
 
     def _seat_quiet_end(self, now):
         f = self.feed
         log.info("lockstep %08X: our Saturn silent %.1f s at run %d (reset?); we leave the game", self.sid,
                  now - f.last_rx, f.run)
+        if f.leave_hook:                # it pressed A+B+C+Start: watched as a console that has gone (_leave_for)
+            self.stop = dict(self.stop or dict(frame=None, game=LOBBY_PICK, t=now, own=True), gone=True)
         self.end("our Saturn went quiet", over=False)
+        self._quiet_away()
+
+    def _quiet_away(self):
         self.L.set_local(where=W_AWAY, partner=NO_HID)
-        self.L.drop_line("our Saturn was reset: its line is free for its next call")
+        if self.leaver is None:         # a leaver's line: a hang-up resets a waiting hook, so the Server ends it by
+            self.L.drop_line("our Saturn was reset: its line is free for its next call")    # itself, its hold over
 
     def _seat_no(self):
         s = self.seat
@@ -7404,6 +7593,8 @@ class Room:
         self.over_since = None
         self.heard = now
         self.host_lost = False
+        self.passed = {}                # member -> how often we took it for the host and heard no room from it
+        self.told_out = None            # when we last told its host, which lists us, that we are not in it
         self.news = (0, "")             # (seq, text): what the host last told the room happened
         self.ended = 0                  # the start stamp the host ended by hand
         self.line = []                  # the wait line, longest waiting first: the next game's free seats go to it
@@ -7570,7 +7761,7 @@ class Rooms:
         self.switching = None           # (rid, game): we host it and every console is leaving its game for this one
         self.next_send = 0.0
         self.asked = None               # [rid, seat, when, seen in the host's copy]: our seat request
-        self.joining = None             # (rid, until): the room we asked to join; no other room may take us in
+        self.joining = None             # (rid, until): the room we asked to join or just joined; no other may take us
         self.req_to = {}                # helper id -> until when its D_ROOM_NO answers a request of ours
         self.kept = (False, 0.0)        # (the state file says we are in a room, when it last said so)
         self.gen = Generations()
@@ -7661,8 +7852,8 @@ class Rooms:
 
     def next_host(self, r):
         """Who takes the room if its host leaves: the first member after it in join order that is still linked, one
-        whose Saturn is reconnecting only when nobody else is."""
-        linked = [h for h in r.members if h != r.host and self._linked(h)]
+        whose Saturn is reconnecting only when nobody else is. One passed over HOST_TRIES times is not in the room."""
+        linked = [h for h in r.members if h != r.host and self._linked(h) and r.passed.get(h, 0) < HOST_TRIES]
         return next((h for h in linked if not self.reconnecting(h)), linked[0] if linked else None)
 
     def _can_play(self, h):
@@ -8152,6 +8343,10 @@ class Rooms:
             if op != RQ_LEAVE:
                 self._no(p, rid, op, E_NO_ROOM)
             return
+        if op in (RQ_JOIN, RQ_LEAVE):
+            if p.room_ctr is not None and p.room_ctr[0] == rid and p.rx_ctr < p.room_ctr[1]:
+                return                  # sent before the join or leave we already took: what its player did last stands
+            p.room_ctr = (rid, p.rx_ctr)
         member = p.hid in r.members
         if op == RQ_JOIN:
             if member:
@@ -8277,7 +8472,7 @@ class Rooms:
                 self.leave()
             if self.mine != r.rid:
                 log.info("in room %08X (host %s)", r.rid, p.label())
-            self.mine, self.joining = r.rid, None
+            self.mine = r.rid           # joining stands: ROOMs from before the join may still say we are out
         elif self.mine == r.rid:
             self.mine = None
             log.info("no longer in room %08X", r.rid)
@@ -8315,7 +8510,10 @@ class Rooms:
         if r.start:
             r.start["plays"] = [h if h != me else None for h in r.start["plays"]]
             r.start["watchers"] = [h for h in r.start["watchers"] if h != me]
-        if r.host == p.hid and (old is None or old.ver != r.ver):
+        now = self.L.clock()
+        r.told_out = old.told_out if old is not None else None
+        if r.host == p.hid and (r.told_out is None or now - r.told_out >= LEAVE_AGAIN_S):
+            r.told_out = now            # every ROOM that lists us is answered: a leave has no other acknowledgement
             self.L._send(D_ROOM_REQ, struct.pack(">IBB", r.rid, RQ_LEAVE, 0), p)
 
     def _on_no(self, p, body):
@@ -8404,6 +8602,7 @@ class Rooms:
             if r.rid != self.mine:
                 self._forget(r.rid)
                 continue
+            r.passed[r.host] = r.passed.get(r.host, 0) + 1
             nxt = self.next_host(r)
             if nxt is None:
                 self._forget(r.rid)
@@ -8418,6 +8617,7 @@ class Rooms:
                                                          self.name_of(r.host, r) + " is"))
             if r.host == me:
                 log.info("room %08X: the host %s is gone; we are the host now", r.rid, self.name_of(old, r))
+                r.passed = {}
                 r.members = [h for h in r.members if h != old]
                 r.seats = [s if not s or s[0] != old else None for s in r.seats]
                 r.requests.pop(old, None)
@@ -10834,6 +11034,15 @@ class Helper:
         return (struct.pack(">IB", game, why) + _pack_str(title, TITLE_MAX) +
                 _pack_str(L.shown_name(p) if p is not None else "", 12))
 
+    def _room_first(self, call):
+        """Whether this POLL gets STATE before the room's LOAD: a menu that has just booted ignores that LOAD until it
+        has read its room, which it does after a STATE. Until it loads, as its ROOM? may go unanswered too."""
+        if call.get("stated") or self.game or not self.saturn_caps & CAP_ROOMS or \
+                not (self.links and self.links.rooms.cur):
+            return False
+        n = call["room_first"] = call.get("room_first", 0) + 1
+        return n % ROOM_FIRST_POLLS == 1
+
     def _my_games(self, seq, body):
         if len(body) < 5:
             return self._error(seq, E_BAD_BODY)
@@ -10865,6 +11074,14 @@ class Helper:
                      "" if len(self.client_games) == 1 else "s",
                      "".join("\n  %08X %s" % kv for kv in sorted(self.client_games.items())))
         return encode(T_OK, seq, bytes([0, min(got, 255)]))
+
+    def _hung_up(self, call, body):
+        """A BYE nobody calls back from: the menu's plain one. A disc's, or any without --keep-line, may be on its way
+        back to the menu, whose own call then wants the seat."""
+        L = self.links
+        return (self.keep_line and body[:1] != bytes([BYE_KEEP]) and call.get("hello_game") == 0 and
+                bool(call["caps"] & CAP_LOADS_DISCS) and
+                not (call.get("loading") or call.get("returning") or L.loading or L.returning))
 
     def _loading(self, call, seq, body):
         if len(body) < 5:
@@ -10990,7 +11207,7 @@ class Helper:
                 return self._error(seq, E_BAD_BODY)
             # the disc's second HELLO only adds CAP_LOADS_DISCS (a Satiator found); any other repeat is a reset
             again = prev == self.game and not call["caps"] & CAP_LOADS_DISCS and caps == call["caps"] | CAP_LOADS_DISCS
-            call.update(hello=True, ver=ver, caps=caps, hello_game=self.game)
+            call.update(hello=True, ver=ver, caps=caps, hello_game=self.game, stated=False, room_first=0)
             self.saturn_ver, self.saturn_caps = ver, caps
             if not self.game:
                 self.sat_menu = bool(caps & CAP_LOADS_DISCS)
@@ -11003,6 +11220,7 @@ class Helper:
                 self.links.rooms_client = bool(caps & CAP_ROOMS)
                 self.links.pings_client = bool(caps & CAP_PINGS) or self.title == AETHER_TITLE
                 self.links.roster_client = bool(caps & CAP_ROSTER) and ver >= LOBBY_SATURN_VERSION
+                self.links.slow_back = bool(self.game) and not caps & (CAP_MENU_RETURN | CAP_LOADS_DISCS)
             was = call.pop("relay_game", 0)
             name = self.player.load()
             returning = self.launch_lobby if self.launch_at is not None else 0
@@ -11115,8 +11333,9 @@ class Helper:
             if start:
                 return encode(T_START, seq, start)
             load = self._load_body()
-            if load:
+            if load and not self._room_first(call):
                 return encode(T_LOAD, seq, load)
+            call["stated"] = not load       # it reads its room now; no more STATEs once a LOAD stands
             busy = F_GAMES_BUSY if self._games_busy() else 0
             if not self.links:
                 return encode(T_STATE, seq, bytes([busy, 0]))
@@ -11134,6 +11353,8 @@ class Helper:
             log.info("BYE reason %d", body[0] if body else 0)
             if self.links:
                 self.links.saturn_bye = True
+                if self._hung_up(call, body):
+                    self.links.rooms.leave_all("our player hung up")
             call["close"] = "BYE: the Saturn hangs up"
             call["linger"] = True
             call["keep"] = body[:1] == bytes([BYE_KEEP])
@@ -11202,13 +11423,14 @@ class Helper:
             if self.links.ls and self.links.ls.pending:
                 if not self.links.ls.go(game):
                     return self._error(seq, E_NO_MATCH)
-                call["ls_go"] = True
+                call["ls_go"] = self.links.slow_back = True
                 return encode(T_GO_ACK, seq)
             if not self.links.go(idx, game):
                 log.info("GO %d %08X refused: no such start pending", idx, game)
                 return self._error(seq, E_NO_MATCH)
             call["go"] = True
             call["relay_game"] = game
+            self.links.slow_back = True
             return encode(T_GO_ACK, seq)
         if not body:
             return self._error(seq, E_BAD_BODY)
@@ -11372,7 +11594,7 @@ class Companion:
     """What the page shows and does: every action is this helper's player's, under the same rules as its Saturn."""
 
     OPS = ("create", "join", "leave", "answer", "invite", "game", "private", "seat", "request", "grant", "start",
-           "decide", "end", "kick", "lt_set", "switch", "restart", "delay", "method")
+           "decide", "end", "kick", "lt_set", "switch", "restart", "delay", "method", "house")
     HOST_OPS = ("game", "private", "grant", "start", "decide", "end", "kick", "switch", "restart", "delay")
     DECIDE = {"go": DEC_GO, "wait": DEC_WAIT, "cancel": DEC_CANCEL}
 
@@ -11559,7 +11781,7 @@ class Companion:
               "where": where, "news": R.news_now()[1] or None, "out_of_date": [t for _, t in L.out_of_date()],
               "rooms": rooms, "room": self._room(mine) if mine else None, "health": health,
               "todo": self.H.manual_step(),
-              "linktest": self.H.lt.view(),
+              "linktest": self.H.lt.view(), "house": {"mode": L.house_mode(), "forced": L.house_forced},
               "note": WEB_ERRORS.get(code, "Refused (error %d)." % code)
               if code not in (0, E_RESTARTED) and L.clock() < until else None}
         st.update(L.notes.view())
@@ -11607,6 +11829,13 @@ class Companion:
             return self.H.lt.set_from_page(req)
         if op == "method":
             return self.method(req)
+        if op == "house":
+            if req.get("value") not in list(HOUSE_MODES):
+                return 400, {"ok": False, "error": "Bad request."}
+            if L.house_forced:
+                return 409, {"ok": False, "error": "This helper was started with --lan-addr, which decides it."}
+            L.set_house(req["value"])
+            return 200, {"ok": True}
         try:
             kw = {}
             if op in ("invite", "seat", "grant", "kick"):
@@ -11966,7 +12195,7 @@ footer{color:var(--dim);font-size:13px;margin-top:16px}
 </main>
 <script>
 "use strict";
-let S = null, V = "", sel = null, picking = false, busy = false, toastT = 0, ask = null, showOpen = false;
+let S = null, V = "", sel = null, picking = false, busy = false, toastT = 0, ask = null, showOpen = false, advanced = false;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
 const chip = (t, k) => `<span class="chip ${k || ""}">${esc(t)}</span>`;
@@ -12228,6 +12457,11 @@ function renderLinkTest(x) {
 }
 
 function outOfDate(st) { return (st.out_of_date || []).map((t) => `<div class="news prompt">${esc(t)}</div>`).join(""); }
+function renderAdvanced(x) {
+  const row = [["Automatic", "auto"], ["Internet only", "internet"], ["Home network only", "home"]];
+  return `<section><details ontoggle="advanced=this.open"${advanced ? " open" : ""}><summary>Advanced</summary><div class="sub">Saturns in this house link over${x.forced ? " (set by --lan-addr)" : ""}</div>` +
+    (x.forced ? "" : `<div class="bar">` + row.map(([t, v]) => btn(t, {op: "house", value: v}, (v === x.mode ? "pri " : "") + "fit")).join("") + `</div>`) + `</details></section>`;
+}
 function render(live) {
   const st = S;
   renderNotes(st);
@@ -12263,7 +12497,7 @@ function render(live) {
   for (const p of st.players) {
     h += `<div class="row"><div class="main"><div class="name">${esc(p.name)}${p.me ? " (you)" : ""}</div><div class="sub">${statusChip(p.status)}${p.invited ? chip("INVITED", "acc") : ""}</div></div><div class="btns">${p.invite ? btn("Invite", {op: "invite", player: p.id}) : ""}</div></div>`;
   }
-  h += `</section>`;
+  h += `</section>` + renderAdvanced(st.house);
   $("app").innerHTML = h;
 }
 
@@ -12874,6 +13108,7 @@ class Server:
         self.lingering = {}             # socket -> when it closes anyway
         self.ncall = 0
         self.status_file, self.status = None, None     # STATUS_FILE's path (main), what it says
+        self.stopping = False           # stop_soon: serve_forever returns after this step
         self.keep_running = False       # main: a tick that raises is logged, not the end of the process
         self.tick_errors = {}           # part -> (logged again from, failures since the last log)
         self._keep_line_s = 0.0         # --keep-line: after LOADING or a return keep the call this long (0: off)
@@ -13047,8 +13282,11 @@ class Server:
         return max(0.0, due - now)
 
     def _after_game(self, c):
-        """A lockstep call whose session is over, on a line a reset drops: the game waits on, alive, until reset."""
+        """A lockstep call whose session is over, on a line a reset drops: the game waits on, alive, until reset. Without
+        --keep-line that is a hang-up, on which a waiting hook resets its console: not while the combo may be held."""
         launcher = self.helper.launcher
+        if not self.keep_line_s and self.links and self.links.ls and self.links.ls.leaver_may_hold():
+            return False
         return bool(c and c["mode"] == "lockstep" and not (self.links and self.links.ls and self.links.ls.active) and
                     not (launcher and launcher.available()))
 
@@ -13116,6 +13354,9 @@ class Server:
         c = self.conn
         if c and c["mode"] == "lockstep" and data == ls_reset():
             c["reset_t"] = self.clock()
+        if c and "keep_t" in c and c.get("keep_return") and data == ls_reset():     # counted as gone, it was loading
+            c["keep_t"] = self.clock()          # it goes back to its menu only now
+            return self._send(c, data)
         return bool(c and c["mode"] == "lockstep" and self._send(c, data))
 
     def _lt_to_saturn(self, data):
@@ -13169,6 +13410,8 @@ class Server:
                          now - c["keep_t"], now - c["last_rx"])
             c["last_rx"] = now
             self._control_in(c, data)
+            if self.conn is c and c.get("keep_return") and "keep_t" in c and self.links and self.links.ls:
+                self.links.ls.leaver_in(data)   # no HELLO yet: a console counted as gone may be in its game still
 
     def _control_in(self, c, data):
         for i in range(len(data)):
@@ -13398,8 +13641,20 @@ class Server:
             log.warning("status file %s: %s", self.status_file, e)
 
     def serve_forever(self):
-        while True:
+        while not self.stopping:
             self.step()
+        log.info("SIGTERM: stopping")
+
+    def stop_soon(self, *_):
+        """SIGTERM: a flag and a wake-up, not a SystemExit, which Python drops in a weakref callback or a __del__. A step
+        blocked in a send would sit through the flag, so main's SIGALRM breaks into one still going STOP_STUCK_S later."""
+        self.stopping = True
+        try:
+            self.links.wake_w.send(b"x")
+        except OSError:                 # full: the select has bytes to wake on
+            pass
+        if hasattr(signal, "setitimer"):
+            signal.setitimer(signal.ITIMER_REAL, STOP_STUCK_S, STOP_STUCK_S)
 
     def close(self):
         self._close("helper stopping")
@@ -13430,8 +13685,9 @@ def build_parser():
     ap.add_argument("--udp-host", default=os.environ.get("SBHELPER_UDP_HOST", "0.0.0.0"), help="peer link address")
     ap.add_argument("--lan-ports", default=os.environ.get("SBHELPER_LAN_PORTS", "%d-%d" % (LAN_PORTS[0], LAN_PORTS[-1])),
                     help="UDP ports a lobby announce is broadcast to on the LAN (A-B or a,b,c)")
-    ap.add_argument("--lan-addr", default=os.environ.get("SBHELPER_LAN_ADDR", "255.255.255.255"),
-                    help="where LAN announces are sent (127.0.0.1: helpers on this host only)")
+    ap.add_argument("--lan-addr", default=os.environ.get("SBHELPER_LAN_ADDR"),
+                    help="where LAN announces are sent (default 255.255.255.255; 127.0.0.1: helpers on this host "
+                         "only); given, it overrides the page's \"Saturns in this house link over\"")
     ap.add_argument("--lobby", choices=("on", "off"), default=os.environ.get("SBHELPER_LOBBY", "on"),
                     help="on: join the lobby while the Saturn is online; off: only FIND makes links")
     ap.add_argument("--room", default=DEFAULT_ROOM, help="matchmaker room: -1, or two digits (rooms games use)")
@@ -13566,7 +13822,11 @@ def main(argv=None):
                 return 2
             links.lag_probe = a.lag_probe
             log.info("lag probe: %s", a.lag_probe)
-        links.lan_addr = a.lan_addr
+        links.house_forced = bool(a.lan_addr)
+        links.lan_addr = a.lan_addr or links.lan_addr
+        if links.house != "auto":
+            log.info("Saturns in this house link over: %s%s", HOUSE_MODES[links.house],
+                     " (not used: --lan-addr is given)" if links.house_forced else "")
         links.sync = a.sync
         links.ls = Lockstep(links, a.session or os.path.join(os.path.dirname(os.path.abspath(state)),
                                                              LS_SESSION_FILE))
@@ -13615,14 +13875,23 @@ def main(argv=None):
              "discs load through %s" % a.mister_cmd if launcher.available() else "no %s: the player swaps discs" %
              a.mister_cmd)
     shelf.scan_async()
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    if hasattr(signal, "SIGALRM"):
+        signal.signal(signal.SIGALRM, lambda *_: sys.exit(0))
+    signal.signal(signal.SIGTERM, srv.stop_soon)
     try:
         srv.serve_forever()
     except (KeyboardInterrupt, SystemExit):
         pass
     finally:
-        srv.close()
-    return 0
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)   # a second one is normal (systemd's to the group, the service's
+        if hasattr(signal, "setitimer"):                # terminate()): it must not arm the alarm again in the close
+            signal.setitimer(signal.ITIMER_REAL, STOP_CLOSE_S)
+        try:
+            srv.close()
+        finally:
+            if hasattr(signal, "setitimer"):
+                signal.setitimer(signal.ITIMER_REAL, 0)     # closed: a main() called in a process that lives on
+    return 0                                                # (a test's) must leave no alarm to go off in it later
 
 
 if __name__ == "__main__":
