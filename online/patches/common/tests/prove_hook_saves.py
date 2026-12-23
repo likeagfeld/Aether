@@ -29,6 +29,9 @@ MUTATIONS = [   # (game, name, file, old, new)
     ("radiant-silvergun", "a solo boot takes a session's save", "rsg_save.h", '    if (!session || stage->magic',
      '    if (stage->magic'),
     ("radiant-silvergun", "a failed Read's fresh save goes over the host's", "rsg_save.h", "        LS_SAVE->own = 0; ", "        ; "),
+    ("death-tank", "the save ends with the session", "hook.c", *SEATS),
+    ("death-tank", "a solo boot takes a session's save", "hook.c", '    if (!S.seats || LS_SAVE->len > LS_SAVE_MAX)\n',
+     '    if (LS_SAVE->len > LS_SAVE_MAX)\n'),
 ]
 
 
