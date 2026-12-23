@@ -321,7 +321,8 @@ static unsigned char ls_lq, ls_lb;
  * LS_LEAVE_QUIET fields with no step the fields count instead, two held in a row. The field's call makes no SMPC or
  * UART access of its own before the leave. A hook may read ls_lq (the quiet fields so far) and zero it where its own
  * loop shows a pass has begun. LS_LEAVE_HOLD(1) to (0), around a call that must not be cut short (lssave.h: the
- * console's own backup RAM): no field leaves between them; one held through the call leaves right after it. */
+ * console's own backup RAM): no field leaves between them, and the quiet fields do not count; one held through the
+ * call leaves once it is over. */
 #define LS_LEAVE_HOLD(v) (*(volatile unsigned char *)&ls_lb = (v))
 LS_FN void ls_leave_step(int held)
 {

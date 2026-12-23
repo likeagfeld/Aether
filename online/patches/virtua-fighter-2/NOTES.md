@@ -159,13 +159,17 @@ real record; the step calls `ls_leave_step` (LS_LEAVE_QUIET 20). No SMPC or UART
 - A wait on the other console runs no step either: after the 20 fields it counts as quiet and the field's watch
   leaves there too (read from the code; the rig has no partner that goes quiet).
 - A backup RAM call is never cut short. In a session the game's table is always bup_fake (with no shared save
-  ls_bup passes each call on), and lssave.h's ls_save_real holds the field's leave off around every BIOS call
-  (LS_LEAVE_HOLD). 4 bytes. The boot's write of the 11,432-byte file: 12,672 stores to backup RAM over two rig
-  fields (12,569 and 103; internal memory, the rig has no cartridge). The BIOS's library (8 KB at 0x060C2000) has no
-  instruction that touches SR, so the vblank runs inside a write. A forced long write (rig --bup-slow 600:80: 80
-  spins in the held call, then the BIOS's write of the image; test_hook.py) with A+B+C+Start held from 9 fields in:
-  the call over by its 59th field, the guard entered one field later, the file in backup RAM the image whole. With
-  the hold taken out: the guard 12 fields after the press began, inside the call, nothing written.
+  ls_bup passes each call on), and lssave.h's ls_save_real holds the field's leave off around ls_bup's BIOS calls
+  (LS_LEAVE_HOLD); GetDate alone goes straight to the BIOS (vf2_bup), outside it. 4 bytes. The boot's write of the
+  11,432-byte file: 12,672 stores to backup RAM over two rig fields (12,569 and 103; internal memory, the rig has no
+  cartridge). The BIOS's library (8 KB at 0x060C2000) has no instruction that touches SR; the game's own calls
+  around a write (0x060572D4 with 12 before, 11 after) are SGL's SMPC request, by its numbering the reset button
+  off and on. So nothing found masks the vblank in a write; a vblank inside one was not caught in the act.
+  A forced long write with no shared save (rig --bup-slow 600:80: 80 spins in the held call, then the BIOS's write
+  of the image; test_hook.py's test, its checks made by hand on this run) with A+B+C+Start held from 9 fields in:
+  the call over by its 59th field, the guard entered one field later (the step's watch or the field's: not told
+  apart), the file in backup RAM the image whole. With the hold taken out: the guard 12 fields after the press
+  began, inside the call, nothing written. The host's write-back with a shared save staged: host tests only.
 - Room: code 3,872 of 4,536 bytes (664 free; the rig's build 3,988).
 
 ## Open
