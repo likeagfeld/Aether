@@ -164,3 +164,38 @@ class LaunchLook(unittest.TestCase):
         b.states = [state("0a0b0c0e", 700, game="aaaa0002")]
         b.run(lk, 6)
         self.assertEqual(b.beeps, 1)
+
+
+class Alerts(unittest.TestCase):
+    """The look window also shouts when a game stands still, and when the host waits alone in its room."""
+
+    def test_a_game_whose_run_number_stands_still_is_said_once_with_a_sound(self):
+        b = Box()
+        b.states = [state("0a0b0c0d", 7, game="aaaa0002")]
+        lk = b.looker()
+        b.run(lk, 25)
+        self.assertEqual(b.said, [])
+        b.run(lk, 40)
+        self.assertEqual(b.said, ["Guardian Heroes STANDS STILL at run 7 for 30 s: look at both TVs (a pad, a disc or a "
+                                  "console may need you)"])
+        self.assertEqual(b.beeps, 1)
+        self.assertEqual(b.recs[0]["ev"], "alert")
+
+    def test_a_game_that_moves_is_not_called_still(self):
+        b = Box()
+        b.states = [state("0a0b0c0d", 100 + 60 * k, game="aaaa0002") for k in range(80)]
+        b.run(b.looker(), 70)
+        self.assertEqual(b.said, [])
+
+    def test_a_host_alone_in_its_room_for_a_minute_is_said(self):
+        b = Box()
+        alone = {"health": None, "room": {"game": "aaaa0002", "i_host": True, "seats": [{"name": "ALFA",
+                                                                                         "status": "In the room"}]}}
+        b.states = [alone]
+        lk = b.looker()
+        b.run(lk, 50)
+        self.assertEqual(b.said, [])
+        b.run(lk, 30)
+        self.assertEqual(b.said, ["ALFA waits ALONE in its room for 60 s: is the other Saturn at its menu and online?"])
+        b.run(lk, 100)
+        self.assertEqual(len(b.said), 1)

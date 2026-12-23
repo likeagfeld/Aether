@@ -594,6 +594,36 @@ class JoinStart(Loop):
         self.assertTrue(self.results("BRAVO")[0]["ok"])
 
 
+class AbsentMember(Loop):
+    def test_one_failed_start_for_an_absent_member_then_a_long_wait_not_a_failure_every_few_minutes(self):
+        self.drivers([{"id": "%08X" % BM, "title": "one"}, {"id": "%08X" % GH, "title": "two"}], passes=1,
+                     limits={"total_s": 9000, "join_s": 60, "start_s": 60, "return_s": 60, "fails_in_row": 99,
+                             "helper_s": 20, "absent_s": 1000})
+        self.go(30, until=lambda: self.da.phase == "host_wait")
+        self.h["BRAVO"].off = True                      # the guest's Saturn is not on the line: it never joins
+        self.go(700)
+        fails = [r for r in self.results("ALFA") if not r["ok"]]
+        self.assertEqual(len(fails), 1, [r["why"] for r in fails])      # not one every 60 s
+        self.assertIn("is not in the room", fails[0]["why"])
+        absent = self.results("ALFA", "member_absent")
+        self.assertEqual(len(absent), 1)
+        self.assertIn("BRAVO", absent[0]["who"])
+        self.go(450)                                    # past absent_s: only then the next start is given up
+        self.assertEqual(len([r for r in self.results("ALFA") if not r["ok"]]), 2)
+
+    def test_a_game_that_stands_at_its_first_runs_is_recorded_as_never_begun(self):
+        self.drivers([{"id": "%08X" % BM, "play_s": 60}], passes=1,
+                     limits={"total_s": 3600, "join_s": 60, "start_s": 60, "return_s": 60, "fails_in_row": 3,
+                             "helper_s": 20, "still_s": 10})
+        self.go(60, until=lambda: self.da.phase == "host_play")
+        for c in self.cons.values():
+            c.fps = 0                                   # no console sends a run
+        self.go(120, until=lambda: bool(self.results("ALFA")))
+        r = self.results("ALFA")[0]
+        self.assertFalse(r["ok"])
+        self.assertIn("the game never began", r["why"])
+
+
 class GuestTiming(Loop):
     def test_a_guest_times_each_load_from_that_games_own_start_so_its_second_table_is_not_skipped(self):
         t = hd.Table.from_dict({"play_from": 200, "play_buttons": ["A"], "launch_s": [0, 30],

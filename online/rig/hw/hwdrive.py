@@ -49,6 +49,7 @@ LATE_RUNS = 8                   # a press is sent up to this many runs before it
 START_GAP = 45                  # a table's START ends this many runs before play begins, at the least
 START_SLIP = 20                 # a START is sent only when it would end this many runs before play, by the run number
 MIN_HOLD = 20           # runs a press that must land is held (a table file's rows are checked for it)
+NEVER_RUNS = 60         # a game that stands still below this run never began
 ONCE_HOLD = 12          # a single press that is not START: sent from 8 runs early, it spans the driver's look
 TWICE_RUNS = 60         # or the same buttons come again within this many runs
 IN_GAME_S = 0.5         # a press goes out only this soon after the helper said "in a game"
@@ -62,7 +63,7 @@ DEFAULTS = {"play_s": 90.0, "after_guest_s": 20.0, "guest_leaves": True, "starts
 MODES = ("adaptive", "fixed", "breaks", "edge")     # the room's input delay modes, as the page names them; edge is
                                                     # "Per player"
 LIMITS = {"total_s": 4 * 3600.0, "join_s": 300.0, "start_s": 240.0, "return_s": 240.0, "fails_in_row": 3,
-          "helper_s": 60.0, "still_s": 30.0}     # still_s: a running game whose run number stands still this long
+          "helper_s": 60.0, "still_s": 30.0, "absent_s": 1200.0}     # still_s: a running game whose run number stands still this long
 GAME_KEYS = set(DEFAULTS) | {"id"}
 PLAN_KEYS = {"peer", "first_host", "defaults", "limits", "games", "passes", "stop_file", "tables"}
 
@@ -525,13 +526,22 @@ class Driver:
         seat = self.peer_seat(room)
         ready = seat is not None and seat.get("status") == "In the room" and room.get("phase") == "idle" and \
             not self.health(st) and self.where() == "menu"
+        if ready:
+            self.absent = False
         if not ready:
+            if getattr(self, "absent", False):          # one start was already failed for this absence: now wait
+                if self.waited() < self.lim["absent_s"]:
+                    return
+                self.absent = False
             if self.waited() >= self.lim["join_s"]:
                 g = self.game()
                 self.begin("host", g)
                 c = self.result("%s is not in the room at its menu after %.0f s (%s)" % (
                     self.plan["peer"], self.waited(), seat.get("status") if seat else "no seat"))
                 c["retry"] = True
+                self.absent = True              # not one failed start every join_s: the next wait is the long one
+                self.note("member_absent", who=self.plan["peer"], title=g["title"], wait_s=self.lim["absent_s"],
+                          say="%s's Saturn is not in the room at its menu: bring it back online" % self.plan["peer"])
                 self.after_host_start(c)
             return
         g = self.game()
@@ -630,7 +640,11 @@ class Driver:
         if runs > c["runs"] or "t_moved" not in c:
             c["t_moved"] = self.clock()
         elif self.clock() - c["t_moved"] >= self.lim["still_s"] and "still" not in c:
-            c["still"] = "the game stood still %.0f s at run %d" % (self.clock() - c["t_moved"], runs)
+            c["still"] = ("the game never began: it stood at run %d for %.0f s (the helper's 'release stalled ... "
+                          "waiting on seat' line names the seat)" if runs < NEVER_RUNS else
+                          "the game stood still %.0f s at run %d") % (
+                              (runs, self.clock() - c["t_moved"]) if runs < NEVER_RUNS else
+                              (self.clock() - c["t_moved"], runs))
             self.note("still", run=runs, secs=round(self.clock() - c["t_moved"], 1))
         self.cur["runs"] = max(self.cur["runs"], runs)
         if h.get("desyncs"):

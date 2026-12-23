@@ -21,6 +21,8 @@ import urllib.request
 SETTLE_RUNS = 120       # the prompt comes this many runs past play_from: the first seconds of a match are its intro
 ANSWER_S = 25.0         # after this long with no key the answer is "not looked"
 POLL_S = 2.0
+STILL_S = 30            # a game whose run number has not moved for this long is shouted about, once
+ALONE_S = 60            # so is a host that has waited alone in its room this long
 
 
 def looks_first(games):
@@ -44,6 +46,10 @@ class Looker:
             for g in games:
                 self.games.setdefault(g["id"].lower(), (g.get("title") or g["id"].upper(), None))
         self.settle, self.answer_s, self.launch_runs = settle_runs, answer_s, launch_runs
+        self.titles = dict((g["id"].lower(), g.get("title") or g["id"].upper()) for g in games)
+        self.still = None               # (sid, run, since): the run number as last seen to move
+        self.alone = None               # since when the host has waited alone in its room
+        self.alerted = set()            # what was already shouted (a session's stand-still, an alone wait)
         self.done = set()               # sessions asked about
         self.launched = set()           # titles whose launch look was asked
         self.open = None                # the question that waits: dict(sid, title, t, run)
@@ -56,6 +62,37 @@ class Looker:
         self.record(rec)
         self.say("%s: %s%s" % (q["title"], answer, " (%s)" % note if note else ""))
 
+    def alert(self, text, **rec):
+        self.beep()
+        self.say(text)
+        self.record(dict(ev="alert", text=text, t=round(self.wall(), 3), **rec))
+
+    def watch(self, st, h, sid):
+        """Shout once when a game's run number has stood still for STILL_S, or the host is alone for ALONE_S."""
+        now, room = self.clock(), st.get("room") or {}
+        if sid is not None:
+            runs = (h.get("you") or {}).get("runs", 0)
+            if self.still is None or self.still[:2] != (sid, runs):
+                self.still = (sid, runs, now)
+            elif now - self.still[2] >= STILL_S and ("still", sid) not in self.alerted:
+                self.alerted.add(("still", sid))
+                title = self.titles.get((room.get("game") or "").lower(), "the game")
+                self.alert("%s STANDS STILL at run %d for %d s: look at both TVs (a pad, a disc or a console may need "
+                           "you)" % (title, runs, STILL_S), sid=sid, run=runs)
+        else:
+            self.still = None
+        seats = [x for x in room.get("seats", ()) if x.get("status") == "In the room"]
+        if room.get("i_host") and sid is None and len(room.get("seats", ())) < 2:
+            if self.alone is None:
+                self.alone = now
+            elif now - self.alone >= ALONE_S and "alone" not in self.alerted:
+                self.alerted.add("alone")
+                self.alert("%s waits ALONE in its room for %d s: is the other Saturn at its menu and online?" % (
+                    seats[0].get("name", "the host") if seats else "the host", ALONE_S))
+        else:
+            self.alone = None
+            self.alerted.discard("alone")
+
     def tick(self, key=None):
         try:
             st = self.fetch()
@@ -63,6 +100,8 @@ class Looker:
             st = None
         h = (st or {}).get("health") or None
         sid = h.get("sid") if h and h.get("kind") == "lockstep" and h.get("started") else None
+        if st is not None:
+            self.watch(st, h, sid)
         if self.open is not None:
             k = (key or "").lower()
             if k in ("y", "n") and self.open["launch"]:
