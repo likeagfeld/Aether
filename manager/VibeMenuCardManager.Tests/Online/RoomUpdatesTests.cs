@@ -35,10 +35,10 @@ public class RoomUpdatesTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors
     /// <summary>The app's list as the feed gives it: the made-up game with its two discs (A fine, B newest) and room program B.</summary>
     OnlineGames List(params RoomRow[] rows) => new()
     {
-        Games = [new OnlineGame(MatchId, "MADE-UP GAME", [], 4, 2, 1, "lockstep", "Made-up Game", [], [], Disc: "SBMADE", DisplayName: "Made-up Game (Aether)")
-                     { Rooms = rows.Length > 0 ? rows : new[] { Row("A", "fine"), Row("B", "newest") } }],
+        Games = [],
         Origin = "test",
         RoomPrograms = [ProgramB],
+        RoomGames = [new RoomGame(MatchId, "Made-up Game", rows.Length > 0 ? rows : new[] { Row("A", "fine"), Row("B", "newest") })],
     };
 
     /// <summary>The update Find offers for the card's disc.</summary>
@@ -78,14 +78,15 @@ public class RoomUpdatesTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors
         using var t = new TempCard();
         string card = Card(t);
         var found = Offered(card);
-        Assert.Equal((Folder, "Made-up Game (Aether)", RoomId("A"), RoomId("B"), "1.2"), (found.Folder, found.Title, found.Now.Id, found.Newest.Id, found.Program.Version));
+        Assert.Equal((Folder, "Made-up Game", RoomId("A"), RoomId("B"), "1.2"), (found.Folder, found.Title, found.Now.Id, found.Newest.Id, found.Program.Version));
         // never offered: a disc the game's rows do not name, a newest row with other game data, a program that was
         // not fetched and checked, a game with no rows
         Assert.Empty(RoomUpdates.Find(List(Row("B", "newest")), card));
         Assert.Empty(RoomUpdates.Find(List(Row("A", "fine") with { Build = 0x12345678 }, Row("B", "newest")), card));
         Assert.Empty(RoomUpdates.Find(List(Row("A", "fine"), Row("B", "newest") with { Data = 0x12345678 }), card));
-        Assert.Empty(RoomUpdates.Find(new OnlineGames { Games = List().Games, Origin = "test" }, card));
-        Assert.Empty(RoomUpdates.Find(new OnlineGames { Games = [List().Games[0] with { Rooms = null }], Origin = "test", RoomPrograms = [ProgramB] }, card));
+        Assert.Empty(RoomUpdates.Find(new OnlineGames { Games = [], Origin = "test", RoomGames = List().RoomGames }, card));
+        Assert.Empty(RoomUpdates.Find(new OnlineGames { Games = [], Origin = "test", RoomPrograms = [ProgramB] }, card));
+        Assert.Single(RoomUpdates.Find(List().WithSwitchboard(), card));                         // the list as the window holds it
         using var done = new TempCard();
         Assert.Empty(RoomUpdates.Find(List(), Card(done, "B")));                                 // it is the newest already
         using var plain = new TempCard();
@@ -142,14 +143,59 @@ public class RoomUpdatesTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors
         Assert.Equal(Folder, load.PendingRoomUpdate);                                            // Load says it and writes nothing
         Assert.True(File.Exists(Journal(card)));
         Assert.Equal(listed, File.ReadAllText(Idx(card), Encoding.ASCII));
+        // finishing it is work for Save changes by itself: Save is offered, and says what it will do
+        Assert.True(CardEditSession.HasChanges(load), "Save changes is not offered though an update waits to be finished");
+        Assert.Contains(RoomUpdateText.Plan("Made-up Game"), CardEditSession.Describe(load));
 
         var r = Save(card);
-        Assert.Contains(r.Steps, s => s.Contains("that was cut off is finished"));
+        Assert.Contains(RoomUpdateText.Finished("Made-up Game"), r.Steps);
         Assert.True(Disc("B").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))), "the disc is not the finished one after Save");
         Assert.False(File.Exists(Journal(card)));
         Assert.True(File.Exists(Idx(card)), "Save removed ONLINE.IDX");
         Assert.Equal(listed, File.ReadAllText(Idx(card), Encoding.ASCII));                       // still listed, the same line
-        Assert.Null(CardEditSession.Load(card, 20261223).PendingRoomUpdate);
+        var after = CardEditSession.Load(card, 20261223);
+        Assert.Null(after.PendingRoomUpdate);
+        Assert.False(CardEditSession.HasChanges(after));
+    }
+
+    [SkippableFact]
+    public void Every_game_is_updated_in_turn_and_the_lists_are_written_again()
+    {
+        NeedsDiscs();
+        using var t = new TempCard();
+        string card = Card(t);
+        string second = "AetherOnlineGames/Second (Aether)", dir2 = Path.Combine(card, second.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(dir2);
+        foreach (var f in Directory.GetFiles(Path.Combine(v.Dir!, "A")))
+            if (Path.GetFileName(f) != "out.desc") File.Copy(f, Path.Combine(dir2, Path.GetFileName(f)));
+        // the second disc was changed since it was made: it cannot take the update, the first still does
+        byte[] changed = File.ReadAllBytes(Path.Combine(dir2, TrackName));
+        var user = changed.AsSpan(30 * 2352 + 16, 2048).ToArray();
+        user[100] ^= 1;
+        VibeMenuCardManager.Core.Disc.Mode1Sector.Build(30, user).CopyTo(changed, 30 * 2352);
+        File.WriteAllBytes(Path.Combine(dir2, TrackName), changed);
+        // the card's lists as they were written before the update: ONLINE.MAN has the first disc's md5 as it was
+        string md5 = Convert.ToHexStringLower(MD5.HashData(File.ReadAllBytes(Track(card))));
+        string man = Path.Combine(card, "aether", OnlineManifest.Name);
+        OnlineManifest.Write(card, null, DateTime.UtcNow, OnlineManifestTests.Games(("SBMADE", $"{MatchId:X8}", md5)));
+        Assert.Contains(md5, File.ReadAllText(man));
+        File.Delete(Idx(card));
+
+        var said = new List<string>();
+        var run = RoomUpdates.Run(new CardFs(card), List(), _ => Program("b"), (game, i, n) => said.Add(RoomUpdateText.Progress(game, i, n)));
+        Assert.Equal((1, new[] { "Made-up Game" }), (run.Updated, run.Refused.ToArray()));
+        Assert.Equal(["Updating Made-up Game (1 of 2)...", "Updating Made-up Game (2 of 2)..."], said);
+        Assert.Contains(run.Log, l => l.Contains("changed outside its room program"));           // why, kept for a log, not for the player
+        Assert.True(Disc("B").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))));
+        Assert.True(changed.AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(dir2, TrackName))));
+        // the lists were written again: the disc is listed, and no list still names the md5 it had before
+        Assert.True(File.Exists(Idx(card)), "ONLINE.IDX was not written after the update");
+        Assert.Contains(Folder + "/", File.ReadAllText(Idx(card), Encoding.ASCII));
+        Assert.False(File.Exists(man) && File.ReadAllText(man).Contains(md5), "ONLINE.MAN still names the Track 01 the disc had before the update");
+        // a game whose file is not on this computer is named, not updated
+        using var t2 = new TempCard();
+        var none = RoomUpdates.Run(new CardFs(Card(t2)), List(), _ => null);
+        Assert.Equal((0, new[] { "Made-up Game" }), (none.Updated, none.Refused.ToArray()));
     }
 
     [SkippableFact]
@@ -221,7 +267,7 @@ public class RoomUpdatesTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors
         // the cut-off disc's file is another one now (another size): its journal is not written to it
         byte[] other = [.. File.ReadAllBytes(Track(card)), .. new byte[2352]];
         File.WriteAllBytes(Track(card), other);
-        Assert.Contains("could not be finished", RoomUpdates.ResumePending(new CardFs(card)));
+        Assert.Equal(RoomUpdateText.Refused("Made-up Game"), RoomUpdates.ResumePending(new CardFs(card)));
         Assert.True(File.Exists(Journal(card)));
         var e = Assert.Throws<RoomDiscException>(() => RoomUpdates.Update(new CardFs(card), forSecond, Program("b")));
         Assert.Contains("Nothing written", e.Message);
@@ -286,6 +332,11 @@ public class RoomUpdatesTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors
         Assert.Equal(RoomId("B"), room.Id);
         Assert.Equal(b, AetherFeed.KeptRoom(t.Dir, room));
         Assert.Equal(RoomId("B"), Assert.Single(AetherFeed.LoadKept(t.Dir).RoomPrograms).Id);    // offline: the kept feed and file
+        // the game's own patch could not be fetched here, so it cannot be made: its disc on a card is updated all the same
+        Assert.Empty(got.Games);
+        Assert.Equal((MatchId, "Made-up Game (Aether)"), (Assert.Single(got.RoomGames).MatchId, got.RoomGames[0].Title));
+        using var withDisc = new TempCard();
+        Assert.Equal(RoomId("B"), Assert.Single(RoomUpdates.Find(got.WithSwitchboard(), Card(withDisc))).Newest.Id);
         // not offered, with the reason: a file that is not the feed's, an id that is not the file's, a file outside the
         // feed's folder, a file that is no room program, a newest row whose program the list does not have
         byte[] junk = new byte[6000];

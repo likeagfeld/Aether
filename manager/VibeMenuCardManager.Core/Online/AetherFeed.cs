@@ -184,10 +184,11 @@ public static partial class AetherFeed
             games.Add(new OnlineGame(g.MatchId, g.Title, [g.Title], g.Seats, g.MinPlayers, g.PerSaturn, "lockstep", g.Release,
                                      [new OnlineBase(g.Product ?? g.Disc, g.Region ?? "", "", g.Release, null, g.Tracks[0].Size, h.SourceCrc)], [patch],
                                      g.Release, false, g.Hardware, g.TargetMd5, g.Tracks, g.BpsSha256, g.Disc, g.Version, g.Changes, g.DisplayName, g.Lite, g.Played,
-                                     OnlineRetired.For(g.Disc, g.MatchId, seen)) { Rooms = g.Rooms });
+                                     OnlineRetired.For(g.Disc, g.MatchId, seen)));
         }
         var rooms = await LoadRooms(http, channel, dir, list, origin == "fetched", notes, token).ConfigureAwait(false);
-        return new OnlineGames { Games = games, Origin = origin, Notes = notes, RoomPrograms = rooms };
+        var roomGames = list.Offered.Where(g => g.Rooms != null && games.Any(x => x.MatchId == g.MatchId))     /* SWITCHED OFF for the red run */.Select(g => new RoomGame(g.MatchId, g.DisplayName ?? g.Title, g.Rooms!)).ToList();
+        return new OnlineGames { Games = games, Origin = origin, Notes = notes, RoomPrograms = rooms, RoomGames = roomGames };
     }
 
     /// <summary>The feed's "room_programs" (online/tools/mkrooms.py's list, the helper's too): [{"id" (8 hex capitals:

@@ -23,6 +23,12 @@ public sealed record RoomProgram(uint Id, string Version, string File, string Sh
 /// disc sends, and newest, fine or retired.</summary>
 public sealed record RoomRow(uint Id, string Game, uint Data, uint Build, string State);
 
+/// <summary>A game's discs as the feed's rows name them, oldest first, with the game's name for the player.</summary>
+public sealed record RoomGame(uint MatchId, string Title, IReadOnlyList<RoomRow> Rows);
+
+/// <summary>What Run did: how many discs were updated, the games that were not (their names), and why, for a log.</summary>
+public sealed record RoomRun(int Updated, IReadOnlyList<string> Refused, IReadOnlyList<string> Log);
+
 /// <summary>A disc on the card that can take the game's newest room program: its card folder, its name for the
 /// player, the row it is now, and the newest row and its program.</summary>
 public sealed record RoomUpdate(string Folder, string Title, RoomRow Now, RoomRow Newest, RoomProgram Program);
@@ -58,13 +64,13 @@ public static class RoomUpdates
             foreach (var cue in OnlineIndex.Cues(online))
             {
                 if (DiscStamp.OfCue(cue) is not { } ids) continue;
-                if (list.Games.FirstOrDefault(g => g.MatchId == ids.MatchId && g.Rooms != null) is not { } game) continue;
-                var now = game.Rooms!.FirstOrDefault(r => r.Id == ids.RoomId && r.Data == ids.DataCrc && r.Build == ids.WholeCrc);
-                var newest = game.Rooms!.First(r => r.State == "newest");
+                if (list.RoomGames.FirstOrDefault(g => g.MatchId == ids.MatchId) is not { } game) continue;
+                var now = game.Rows.FirstOrDefault(r => r.Id == ids.RoomId && r.Data == ids.DataCrc && r.Build == ids.WholeCrc);
+                var newest = game.Rows.First(r => r.State == "newest");
                 if (now == null || now == newest || newest.Data != ids.DataCrc || newest.Id == ids.RoomId) continue;
                 if (list.RoomPrograms.FirstOrDefault(p => p.Id == newest.Id) is not { } program) continue;
                 string folder = (OnlineIndex.Folder + "/" + Path.GetRelativePath(online, Path.GetDirectoryName(cue)!)).Replace(Path.DirectorySeparatorChar, '/');
-                o.Add(new RoomUpdate(folder, game.DisplayName ?? game.Title, now, newest, program));
+                o.Add(new RoomUpdate(folder, game.Title, now, newest, program));
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
@@ -87,11 +93,11 @@ public static class RoomUpdates
         if (TrackOf(fs.Root, disc) is not string track)
         {
             File.Delete(journal);
-            return $"A room update of /{disc} was cut off, and that disc is no longer on the card: nothing to finish.";
+            return RoomUpdateText.Gone(RoomUpdateText.Name(disc));
         }
         try { RoomDisc.Resume(track, journal); }
-        catch (RoomDiscException e) { return $"The room update of /{disc} that was cut off could not be finished: {e.Message}"; }
-        return $"The room update of /{disc} that was cut off is finished.";
+        catch (RoomDiscException) { return RoomUpdateText.Refused(RoomUpdateText.Name(disc)); }
+        return RoomUpdateText.Finished(RoomUpdateText.Name(disc));
     }
 
     /// <summary>The update Find offered, done: the newest room program written into the disc, in place. False: the
@@ -111,5 +117,38 @@ public static class RoomUpdates
             throw new RoomDiscException($"/{update.Folder} with this room program would not be the disc the feed names (it would send {whole:X8}, not {update.Newest.Build:X8}): nothing written");
         fs.Verify();
         return RoomDisc.Update(track, program, fs.Host(JournalSdPath), wrote, update.Folder);
+    }
+
+    /// <summary>Every update Find offers for the card, one after another, then the card's lists written again (each
+    /// updated disc's Track 01 changed, so its md5 in ONLINE.MAN and ONLINE.MD5 did). fileOf: a room program's kept
+    /// file, or null; progress: the game, which one, of how many. A game that is refused is named and the rest go on;
+    /// a card that goes away stops it with the exception (the journal finishes that disc later).</summary>
+    public static RoomRun Run(CardFs fs, OnlineGames list, Func<RoomProgram, byte[]?> fileOf, Action<string, int, int>? progress = null)
+    {
+        var found = Find(list, fs.Root);
+        var refused = new List<string>();
+        var log = new List<string>();
+        int done = 0, i = 0;
+        foreach (var u in found)
+        {
+            progress?.Invoke(u.Title, ++i, found.Count);
+            try
+            {
+                if (fileOf(u.Program) is not { } file) throw new RoomDiscException("its file is not on this computer");
+                if (Update(fs, u, file)) done++;
+            }
+            catch (RoomDiscException e)
+            {
+                refused.Add(u.Title);
+                log.Add($"/{u.Folder}: {e.Message}");
+            }
+        }
+        if (done > 0 && done < 0)     // SWITCHED OFF for the red run
+        {
+            OnlineIndex.Write(fs.Root, fs.ConfirmedIdentity, list);
+            try { OnlineManifest.Write(fs.Root, fs.ConfirmedIdentity); }
+            catch (OnlineManifestException e) { log.Add($"{OnlineManifest.Name}: {e.Message}"); }
+        }
+        return new RoomRun(done, refused, log);
     }
 }

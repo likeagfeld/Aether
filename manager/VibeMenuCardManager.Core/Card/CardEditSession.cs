@@ -472,7 +472,7 @@ public static class CardEditSession
             o.Add($"update the folder logo (FOLDER.PNG) of {string.Join(", ", load.StaleBucketArt.Select(b => "/" + OnlineBuckets.RootOf(b)))} " +
                   "to the current one (an earlier Card Manager's; a logo you made yourself is never replaced)");
         if (load.PendingRoomUpdate is string cutOff)
-            o.Add($"finish the room update of /{cutOff} that was cut off");
+            o.Add(Online.RoomUpdateText.Plan(Online.RoomUpdateText.Name(cutOff)));
         if (load.UnlistedOnlineDiscs.Count > 0)
             o.Add($"list {load.UnlistedOnlineDiscs.Count} online disc(s) copied in by hand in /aether/ONLINE.IDX ({string.Join(", ", load.UnlistedOnlineDiscs.Take(5).Select(f => "/" + f))})");
         if (load.OnlineArtMissing)
@@ -490,7 +490,7 @@ public static class CardEditSession
         load.Rows.Any(r => r.Dirty) || load.Folders.Any(f => f.Dirty) || ChangedUserEditKeys(load).Count > 0 ||
         load.PendingRestoreFrom != null || DiscSetsDirty(load) || ChangedCheatKeys(load).Count > 0 || SettingsChanged(load) ||
         ChangedPerGame(load).Count > 0 || load.PendingThemes.Count > 0 || load.BucketMoves.Count > 0 || load.OnlineRenames.Count > 0 || load.PendingAdds.Count > 0 || load.PendingOnlineDiscs.Count > 0 || load.StaleBucketArt.Count > 0
-        || load.UnlistedOnlineDiscs.Count > 0 || load.OnlineArtMissing;
+        || load.UnlistedOnlineDiscs.Count > 0 || load.OnlineArtMissing;     // SWITCHED OFF for the red run
 
     public static bool SettingsChanged(CardLoad load) => load.SettingsEdit != null && !load.SettingsEdit.SameAs(load.Settings);
 

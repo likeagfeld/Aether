@@ -1484,8 +1484,9 @@ public sealed partial class MainWindow : Window
         History.Clear();
         RefreshUndoRedoMenu();
         if (Load.Problem != null) { Status.Text = Load.Problem; }
-        else Status.Text = HandCopiedOnlineLine(Load) ?? $"Opened {root}.";
+        else Status.Text = (Load.PendingRoomUpdate != null ? Core.Online.RoomUpdateText.CutOff : null) ?? HandCopiedOnlineLine(Load) ?? $"Opened {root}.";
         NoteOnlineUpdates();
+        OfferRoomUpdates();
         RefreshGameList();
         RefreshViewsList();
         ShowDetails(null);
@@ -3186,7 +3187,7 @@ public sealed partial class MainWindow : Window
         var got = await Core.Online.AetherFeed.LoadAsync(http, dir);
         if (got.Origin != "fetched") return false;
         OnlineList = got.WithSwitchboard();
-        if (Load is { Problem: null }) { NoteOnlineUpdates(); RefreshViewsList(); }      // the sidebar's badge too
+        if (Load is { Problem: null }) { NoteOnlineUpdates(); RefreshViewsList(); OfferRoomUpdates(); }      // the sidebar's badge too
         return true;
     }
 
@@ -4114,7 +4115,8 @@ public sealed partial class MainWindow : Window
             if (CardEditSession.DiscSetsDirty(Load)) unsaved++;
             unsaved += CardEditSession.ChangedCheatKeys(Load).Count + CardEditSession.ChangedPerGame(Load).Count + (CardEditSession.SettingsChanged(Load) ? 1 : 0)
                        + Load.PendingThemes.Count + Load.BucketMoves.Count + Load.PendingAdds.Count + Load.PendingOnlineDiscs.Count + Load.StaleBucketArt.Count
-                       + Load.UnlistedOnlineDiscs.Count + (Load.OnlineArtMissing && Load.UnlistedOnlineDiscs.Count == 0 ? 1 : 0);
+                       + Load.UnlistedOnlineDiscs.Count + (Load.OnlineArtMissing && Load.UnlistedOnlineDiscs.Count == 0 ? 1 : 0)
+                       + (Load.PendingRoomUpdate != null ? 1 : 0);
         }
         CountsText.Text = $"{games} games · {covers} covers";
         UnsavedText.Text = unsaved > 0 ? $"{unsaved} unsaved change{(unsaved == 1 ? "" : "s")} · Ctrl+Z to undo" : "No unsaved changes";

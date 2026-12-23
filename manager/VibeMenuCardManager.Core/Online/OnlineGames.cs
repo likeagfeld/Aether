@@ -47,11 +47,7 @@ public sealed record OnlineGame(uint MatchId, string Title, IReadOnlyList<string
                                 string? Hardware = null, string? TargetMd5 = null, IReadOnlyList<AetherFeedTrack>? Tracks = null, string? PatchSha256 = null,
                                 string? Disc = null, string? Version = null, string? Changes = null, string? DisplayName = null,
                                 bool? Lite = null, string? Played = null,
-                                IReadOnlyList<uint>? RetiredIds = null /* its older discs' match ids, newest first (OnlineRetired) */)
-{
-    /// <summary>The feed's rows of this game's discs by room program (AetherFeed.ReadRooms), oldest first; null: none.</summary>
-    public IReadOnlyList<RoomRow>? Rooms { get; init; }
-}   /* the feed's played date */   /* the feed's lite (OnlineLite) */   /* the feed's display_name */   /* the feed's disc name, version and changes */   /* R11's feed: proven | untested, the patched Track 01's md5, every retail track's md5 */
+                                IReadOnlyList<uint>? RetiredIds = null /* its older discs' match ids, newest first (OnlineRetired) */);   /* the feed's played date */   /* the feed's lite (OnlineLite) */   /* the feed's display_name */   /* the feed's disc name, version and changes */   /* R11's feed: proven | untested, the patched Track 01's md5, every retail track's md5 */
 
 public sealed partial class OnlineGames
 {
@@ -63,6 +59,9 @@ public sealed partial class OnlineGames
     /// <summary>The room programs that are some game's newest (the feed's room_programs), each checked and kept
     /// (AetherFeed.KeptRoom has its bytes); one that could not be checked is not here.</summary>
     public IReadOnlyList<RoomProgram> RoomPrograms { get; init; } = [];
+    /// <summary>The feed's rows of each game's discs (AetherFeed.ReadRooms), for every game the feed offers: also one
+    /// whose patch could not be fetched and so is not in Games (a disc on the card needs no patch to be updated).</summary>
+    public IReadOnlyList<RoomGame> RoomGames { get; init; } = [];
 
     /// <summary>No games: the list before the feed is read (and with no feed at all).</summary>
     public static OnlineGames Empty { get; } = new() { Games = [], Origin = "empty" };
@@ -94,6 +93,6 @@ public sealed partial class OnlineGames
         foreach (var d in sb.Values.Where(d => !ours.Contains(d.MatchId)))
             games.Add(new OnlineGame(d.MatchId, d.DiscTitle is { Length: > 0 } t ? t : d.Name, [], d.Seats, d.MinPlayers, d.PerSaturn, d.Method,
                                      d.Disc, [], [], d.Name, ComingSoon: true));
-        return new OnlineGames { Games = games, Origin = Origin, Notes = Notes };
+        return new OnlineGames { Games = games, Origin = Origin, Notes = Notes };     // SWITCHED OFF for the red run
     }
 }
