@@ -68,18 +68,10 @@ static struct {
     unsigned short status[8];
     unsigned long idle;                                 /* SGL's idle callback before the session's */
     unsigned short bupcfg[6];                           /* this console's devices from BUP_Init, in a session */
-#ifdef HARNESS
-    unsigned long calls;                                /* slSynch calls since boot */
-#endif
 } G;
 
 #ifdef HARNESS
 const unsigned long MB_HARNESS = 0x06003E00;         /* hook.ld: the hook must end below it */
-unsigned long phase_ring[64];                        /* rig/whphase.py: the frame work's state at each step's entry */
-#define PRLOG(pr) do { ((volatile unsigned long *)(LS_MBP + 0x160))[G.calls & 31] = (pr); \
-        *(volatile unsigned long *)(LS_MBP + 0x1E4) = G.calls + 1; } while (0)
-#else
-#define PRLOG(pr)
 #endif
 
 static unsigned long ls_hash(void)
@@ -182,32 +174,12 @@ T2 void synch_step(unsigned long caller, unsigned long sp)
 {
     int n, k;
 
-#ifdef HARNESS
-    if (caller == 0x0602786E)               /* the game's wait-a-frame wrapper: log its caller */
-        caller = L(sp + 8) | 1;
-    PRLOG(caller);
-    G.calls++;
-#else
     (void)caller;
     (void)sp;
-#endif
     if (S.seats && !S.armed && G.ready)
         arm();
     if (!S.armed)
         return;
-#ifdef HARNESS
-    for (n = *(volatile long *)(LS_MBP + 0x1F0); n > 0; n--)    /* rig/whphase.py: a late step */
-        __asm__ volatile("");
-    {
-        unsigned long h = 0, a;
-
-        for (a = 0x06062D58; a < 0x06062D98; a += 4)
-            h = (h << 5 | h >> 27) ^ L(a);
-        for (a = 0x06061DE0; a < 0x06061E00; a += 4)
-            h = (h << 5 | h >> 27) ^ L(a);
-        phase_ring[S.run & 63] = h;
-    }
-#endif
     /* SGL refreshes its record after a frame's last vblank-in: read here, it is the pad both fields of the next frame
        would sample. A C B seen only at a vblank-in since the last step go up too. */
     n = digital((const volatile struct per *)SGL_TABLE);
@@ -268,6 +240,9 @@ void hook_title(long a)
 }
 
 /* In place of the game's vblank callback (SGL, every vblank-in): this console's port 1 is sampled each field. */
+#ifdef HARNESS
+T2                                      /* the rig's mailbox takes the IP tail's end */
+#endif
 void hook_vbl(void)
 {
     const volatile struct per *p = (const volatile struct per *)SGL_TABLE;

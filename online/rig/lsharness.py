@@ -943,8 +943,6 @@ class Harness:
             self.s.poke(CANARY[0], canary_pattern(*CANARY))
             print("canary laid at field %d" % self.fields, flush=True)
         self.s.poke(MB, bytes(0x152))
-        if self.game == "wh":
-            self.s.poke(MB + 0x1F0, bytes(4))     # hook.c: the phase test's late-step spin (rig/whphase.py)
         self.seeded = True
 
     def pump(self):
