@@ -767,7 +767,7 @@ public static class AppUpdate
                         if ((Test-File (Join-Name $new $n)) -and (Test-Any (Join-Name $app $n))) { throw "$(Join-Name $app $n) appeared after the update was prepared, and the new version has a file of that name. Move it somewhere else and update again" }
                       }
                       if (-not (Test-Any $finish)) {
-                        [IO.File]::WriteAllText($finish, "@echo off`r`nrem {{FinishMark}} This finishes it, or puts the old version back.`r`npowershell.exe -NoProfile -ExecutionPolicy Bypass -File `"%~dp0{{WorkName}}\{{ScriptName(true)}}`" 0 resume`r`n", [Text.Encoding]::ASCII)
+                        [IO.File]::WriteAllText($finish, "@echo off`r`nrem {{FinishMark}} This finishes it, or puts the old version back.`r`nrem (the updater deletes this file at its end: (goto) ends the batch first, the rest of the line still runs)`r`n(goto) 2>nul & powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"%~dp0{{WorkName}}\{{ScriptName(true)}}`" 0 resume`r`n", [Text.Encoding]::ASCII)
                       }
                       foreach ($n in $swap) {
                         $f = Join-Name $app $n; $s = Join-Name $new $n; $o = Join-Name $old $n

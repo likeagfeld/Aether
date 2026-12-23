@@ -734,6 +734,32 @@ public class UpdateKeepsOtherFilesTests
         Assert.True(recovered >= (steps - 3) / stride, $"only {recovered} of {steps} cuts needed the recovery");
     }
 
+    // Cut off between the two moves of the program itself, the app cannot start to finish the update (the real-package
+    // run: 2 of its 27 steps). The file the updater leaves in the folder for that moment finishes it when started by hand.
+    [SkippableTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_finish_file_in_the_folder_finishes_a_cut_off_update(bool powershell)
+    {
+        Skips(powershell);
+        using var t = new TempCard();
+        var (app, mine) = Folder(t.Dir, "0.2");
+        Prepare(t.Dir, app, powershell, Package(t.Dir, "0.3"), hooks: true);
+        RunUpdater(app, powershell, killAt: 12, count: Path.Combine(t.Dir, "count.txt"));
+        Assert.False(File.Exists(Path.Combine(app, "AetherCardManager.dll")), "not the step where the program is in neither place");
+        string finish = Path.Combine(app, AppUpdate.FinishName(powershell));
+        var start = powershell ? new System.Diagnostics.ProcessStartInfo("cmd.exe", ["/c", finish]) : new System.Diagnostics.ProcessStartInfo(Sh, [U(finish)]);
+        start.UseShellExecute = false; start.CreateNoWindow = true; start.RedirectStandardError = true; start.RedirectStandardOutput = true;
+        start.WorkingDirectory = app;                               // double-clicked in its folder
+        using var p = System.Diagnostics.Process.Start(start)!;
+        string said = p.StandardError.ReadToEnd() + p.StandardOutput.ReadToEnd();
+        Assert.True(p.WaitForExit(120_000));
+        Assert.True(said.Trim() == "", "the finish file said: " + said);
+        IsVersion(app, "0.3");
+        InPlace(app, mine, "after the finish file");
+        WaitFor(Path.Combine(t.Dir, "restarted.txt"));
+    }
+
     // The state a cut-off update leaves, made by hand: the old version's file is only in the updater's folder.
     [Fact]
     public void The_updaters_folder_is_not_cleared_while_it_holds_the_only_copy_of_an_old_file_and_recovery_is_tried_once()
