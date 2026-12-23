@@ -12,7 +12,10 @@ import json
 import logging
 import os
 import re
+import signal
+import subprocess
 import sys
+import threading
 import time
 
 import dreampi_answer
@@ -189,6 +192,33 @@ def patch_lab(mod, ctl_path=CTL, out_path=OUT, clock=time.time, sleep=time.sleep
     return True
 
 
+def _leave():
+    """End this DreamPi as systemd would (it closes the modem itself), or for good if it has not gone in 30 s."""
+    os.kill(os.getpid(), signal.SIGTERM)
+    time.sleep(30)
+    os._exit(0)
+
+
+def _uptime():
+    with open("/proc/uptime") as f:
+        return float(f.read().split()[0])
+
+
+def limit_watch(end_path, script, leave=_leave, up=_uptime, sleep=time.sleep):
+    """Leaves once the time in end_path is past and `script busy` says idle (3); any doubt is left to the unit's
+    RuntimeMaxSec. The time is read afresh: a new play setting moves it."""
+    while True:
+        sleep(10)
+        try:
+            with open(end_path) as f:
+                late = up() >= float(f.read().split()[0])
+            if late and subprocess.call(["/bin/sh", script, "busy"], close_fds=True, preexec_fn=os.setsid) == 3:
+                log.info("lab: the time limit is past and no call is up: ending")
+                return leave()
+        except Exception:
+            log.exception("lab: the time limit could not be looked at")
+
+
 def _patch(m):
     why = check(m)
     if why:
@@ -200,7 +230,12 @@ def _patch(m):
 
 
 def main(argv):
-    _note(OUT, dict(ev="start"), time.time())       # its end is written by dreampi_lab.sh ended, whatever ends it
+    _note(OUT, dict(ev="start"), time.time())       # its end is written by the unit's ExecStopPost
+    if os.environ.get("SB_LAB_SH"):
+        t = threading.Thread(target=limit_watch, args=(os.path.join(os.path.dirname(OUT), "end"),
+                                                       os.environ["SB_LAB_SH"]))
+        t.daemon = True
+        t.start()
     dreampi_answer.run(argv, "_sb_lab", _patch, here=os.path.dirname(os.path.abspath(__file__)))
 
 
