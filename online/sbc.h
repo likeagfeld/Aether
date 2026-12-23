@@ -42,7 +42,7 @@ enum { SB_E_NONE = 0, SB_E_VERSION = 1, SB_E_BAD_NAME = 2, SB_E_NEED_HELLO = 3, 
        SB_E_STORE = 5, SB_E_NO_PEER = 6, SB_E_NO_LINKS = 7, SB_E_FULL = 8, SB_E_OTHER_GAME = 9, SB_E_BUSY = 10,
        SB_E_NO_MATCH = 11, SB_E_LAUNCH = 12, SB_E_NOT_PARTNER = 13, SB_E_NOT_PLAYABLE = 14,
        SB_E_NOT_HOST = 15, SB_E_NO_ROOM = 16, SB_E_PRIVATE = 17, SB_E_PLAYING = 18, SB_E_NO_GAME = 19,
-       SB_E_NOBODY = 20, SB_E_SEAT = 21, SB_E_STARTING = 22,
+       SB_E_NOBODY = 20, SB_E_SEAT = 21, SB_E_STARTING = 22, SB_E_NOT_IN_GAME = 23,
        SB_E_NO_ANSWER = 0x100, SB_E_CALL_ENDED = 0x101, SB_E_PENDING = 0x102 };
 
 /* STATE flags: a find in progress, and how the last one ended. */
