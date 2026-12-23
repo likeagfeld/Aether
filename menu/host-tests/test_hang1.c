@@ -206,7 +206,7 @@ static void fresh(void)
 {
     model_reset();
     memset(&s_g, 0, sizeof s_g);
-    s_cok = s_cn = 0; s_iwait = 0; s_itries = 0; g_frames = 0;
+    s_cok = s_cn = 0; s_iwait = s_inext = 0; s_itries = 0; g_frames = 0;
 }
 static void card_back(void)
 {   /* the card answers again, and has answered another command of the menu's; OM_IDX_GAP_S later */
@@ -305,6 +305,49 @@ static void my_games_unread(void)
     games_load();
     CHECK_INT(my_id(4), 0); idx_close();
     CHECK_INT(s_g.my_unread, 0);
+}
+
+/* a game's read answered with an error while MY_GAMES goes out: "not read" is said, so the list goes once it is read */
+static void my_games_read_error(void)
+{
+    uint32_t c;
+    int i, k, reads;
+    for (k = 0; k < 4; k++) {                                  /* the card fails at each game in turn, once */
+        fresh();
+        games_load();
+        ticks(3, 1);
+        for (i = 0; i < k; i++) CHECK(my_id(i) != 0);
+        s_mgc.next = 0; s_mgc.k = 0;                           /* (its line may be in the piece read before) */
+        g_read_err = 1;
+        CHECK_INT(my_id(k), 0); idx_close();
+        g_read_err = 0;
+        CHECK_INT(s_g.my_unread, 1);
+        ticks(1, 1);
+        CHECK_INT(s_g.my_unread, 0); CHECK_INT(s_g.my_due, OM_GLUE_LIST_TRIES); CHECK_INT(s_g.my_n, 4);
+        CHECK_INT(s_cok, 1); CHECK_INT(s_cn, 3); CHECK_INT(s_diag.tmo, 0);
+    }
+    fresh();                                                   /* an error every time: one more read, then none */
+    games_load();
+    ticks(3, 1);
+    g_read_err = 1;
+    CHECK_INT(my_id(0), 0); idx_close();
+    ticks(1, 1);
+    c = g_ncmd;
+    ticks(1000, g_fps);
+    CHECK_INT(g_ncmd, c); CHECK_INT(s_g.my_unread, 1); CHECK_INT(s_g.my_due, 0); CHECK_INT(s_diag.tmo, 0);
+    fresh();                                                   /* an error each time it is sent, none when it is read */
+    games_load();                                              /* again: that ends too, the games read before kept */
+    ticks(3, 1);
+    for (k = reads = 0; k < 10; k++) {
+        g_read_err = 1;
+        CHECK_INT(my_id(0), 0); idx_close();
+        g_read_err = 0;
+        c = g_ncmd;
+        ticks(1000, g_fps);
+        reads += g_ncmd != c;
+    }
+    CHECK_INT(reads, (int)OM_IDX_TRIES - 1); CHECK_INT(s_g.my_unread, 1); CHECK_INT(s_cok, 1); CHECK_INT(s_cn, 3);
+    CHECK(!card_gone());
 }
 
 int main(void)
@@ -565,6 +608,7 @@ int main(void)
     idx_close();
     CHECK_INT((int)g_ncmd, 1); CHECK_INT(s_diag.tmo, 1);
     my_games_unread();
+    my_games_read_error();
     /* the card that answers reads and stalls on paths, after the list was read: the titles' reads are bounded and
      * spread like the list's (3 in all, 2 then 4 minutes apart). RED: one timeout for each new room's game */
     model_reset();

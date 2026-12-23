@@ -513,7 +513,11 @@ static const char *my_at(int i, uint32_t *id)
     const char *title;
     if (!i) { idx_size(); om_idx_cur_init(&s_mgc, idx_rd, s_isize); }
     title = om_idx_at(&s_mgc, i, id);
-    if (!*id && idx_silent()) { s_g.my_unread = 1; s_cok = 0; }   /* cache_read reads them again */
+    if (!*id && i < s_ngames) {                            /* "not read" goes out: cache_read reads them again, */
+        s_g.my_unread = 1;                                 /* after a read error OM_IDX_TRIES - 1 times at most */
+        if (idx_silent()) s_cok = 0;
+        else if (s_itries < OM_IDX_TRIES - 1u) { s_itries++; s_cok = 0; }
+    }
     return title;
 }
 static void games_load(void)
