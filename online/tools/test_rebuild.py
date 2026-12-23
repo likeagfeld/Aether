@@ -69,6 +69,11 @@ class Verdicts(unittest.TestCase):
 
 
 class Run(unittest.TestCase):
+    def test_a_windows_script_path_keeps_its_drive(self):
+        """Git Bash calls a folder under the temp folder /tmp/..., which docker cannot mount."""
+        self.assertEqual(rebuild.bash_path("C:\\Temp\\x y\\build.sh"), "/c/Temp/x y/build.sh")
+        self.assertEqual(rebuild.bash_path("/home/x/build.sh"), "/home/x/build.sh")
+
     def test_one_discs_failure_is_its_own(self):
         def work(d):
             if d == "SBBOMB":

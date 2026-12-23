@@ -233,12 +233,18 @@ def table(results):
 
 
 # --- the run --------------------------------------------------------------------------------------------------------
+def bash_path(p):
+    """A script's path for bash: with its drive, or Git Bash calls a folder in the temp folder /tmp/..., unknown to docker."""
+    p = str(p)
+    return "/%s%s" % (p[0].lower(), p[2:].replace("\\", "/")) if p[1:3] == ":\\" else p
+
+
 def sh(cmd, cwd, log):
     env = dict(os.environ, MSYS_NO_PATHCONV="1", PYTHONDONTWRITEBYTECODE="1")
     r = subprocess.run(cmd, cwd=str(cwd), env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     log.write_bytes(r.stdout)
     if r.returncode:
-        raise SystemExit("%s failed: %s" % (" ".join(str(c) for c in cmd[-2:]), r.stdout.decode("utf-8", "replace").strip()[-400:]))
+        raise SystemExit("%s failed: %s" % (Path(cmd[-1]).parent.name + "/" + Path(cmd[-1]).name, r.stdout.decode("utf-8", "replace").strip()[-400:]))
 
 
 def checkout(commit, out):
@@ -250,7 +256,7 @@ def checkout(commit, out):
         if have != full:
             raise SystemExit("%s is at %s: pick another OUT, or remove it with git worktree remove" % (tree, have[:12]))
     else:
-        git("worktree", "add", "--detach", str(tree), full)
+        git("worktree", "add", "-f", "-q", "--detach", str(tree), full)
     return full
 
 
@@ -297,7 +303,7 @@ def run(a, out):
 
     bash = shutil.which("bash")
     if not mkonline.IMAGE.is_file():
-        sh([bash, "sb/build.sh"], tree / "online", logs / "switchboard.log")
+        sh([bash, bash_path(tree / "online/sb/build.sh")], tree / "online", logs / "switchboard.log")
         print("switchboard %s, loader %s" % (mkonline.md5(mkonline.IMAGE), mkonline.md5(mkonline.LOADER)), flush=True)
     sys.path.insert(0, str(tree / "online" / "helper"))
     sys.path.insert(0, str(tree / "online" / "patches" / "common"))
@@ -314,7 +320,7 @@ def run(a, out):
         folder = script.split("/")[0]
         hook = mkonline.hook(folder, short)
         if not hook.is_file():
-            sh([bash, "patches/%s/build.sh" % folder], tree / "online", logs / (folder + ".log"))
+            sh([bash, bash_path(tree / "online/patches" / folder / "build.sh")], tree / "online", logs / (folder + ".log"))
         with tempfile.TemporaryDirectory(dir=str(out)) as tmp:
             r = subprocess.run([sys.executable, "-B", str(HERE / "mkonline.py"), d, sources[d], tmp], stdout=subprocess.PIPE,
                                stderr=subprocess.STDOUT)
