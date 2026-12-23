@@ -587,6 +587,245 @@ class GameChange(Versions):
         self.assertEqual(self.bits(a, c), 0)
 
 
+class AtLoad(Versions):
+    """Play starts only with discs that sent the same ids, each what it was reported to be."""
+
+    DISC = 0x5F | sb.CAP_ROSTER | sb.CAP_DEBUG | sb.CAP_MENU_RETURN       # a game disc its menu launched
+
+    def boots(self, l, pair, caps=DISC):
+        """l's Saturn is in Bomberman's switchboard; pair: what the disc sends, None: no ids."""
+        title = b"SATURN BOMBERMAN"
+        l.call = l.h.new_call()
+        self.ask(l.h, l.call, sb.T_HELLO, bytes([5]) + struct.pack(">II", caps, BM) + bytes([len(title)]) + title +
+                 (struct.pack(">II", *pair) if pair else b""), sb.T_WELCOME)
+
+    def poll(self, l):
+        t, _, body = sb.Decoder().feed(l.h.handle(l.call, sb.T_POLL, 7, b"\0\0"))[0]
+        return t, bytes(body)
+
+    def start(self, rows, *discs, **k):
+        """The host's room with one player per disc report, started; k: watch, the names that watch."""
+        self.fresh()
+        sb.ROOM_PROGRAMS = rows
+        ls = self.people(*["ADA", "BEN", "CAT"][:len(discs)])
+        self.host(ls[0], discs[0])
+        for l, d in zip(ls[1:], discs[1:]):
+            self.join(l, ls[0], d, watch=int(l.name in k.get("watch", ())))
+        self.do(ls[0], sb.RO_START)
+        self.advance(1.0)
+        return ls
+
+    def playing(self, *ls):
+        sids = {l.ls.sid if l.ls else None for l in ls}
+        return len(sids) == 1 and None not in sids
+
+    def test_the_same_discs_play(self):
+        for rows, discs in ((ONE, (V1,) * 3), (TWO, (V2,) * 3), (ONE, (V1, None, V1)), ({}, (None,) * 3)):
+            ls = self.start(rows, *discs)
+            for l in ls:
+                self.boots(l, discs[0] or V1)
+            self.advance(2.0)
+            self.assertTrue(self.playing(*ls), rows)
+            self.assertEqual({self.poll(l)[0] for l in ls}, {sb.T_START})
+
+    def test_an_empty_list_starts_discs_that_differ_as_it_always_did(self):
+        ls = self.start({}, None, None)
+        self.boots(ls[0], V1)
+        self.boots(ls[1], V2)
+        self.advance(2.0)
+        self.assertTrue(self.playing(*ls))
+
+    def test_two_that_differ_go_back_and_the_next_start_does_not_load_them_again(self):
+        a, b, c = self.start(ONE, V1, None, V1)                         # BEN's menu cannot say
+        self.boots(a, V1)
+        with self.assertLogs("sbhelper", "WARNING") as logs:
+            self.boots(b, DEV)
+            self.advance(1.0)
+        self.assertIn("NOT THE SAME DISC: ADA disc D0000001 build B0000001, BEN disc D0000009 build B0000009",
+                      "\n".join(logs.output))
+        self.assertEqual((a.rooms.room().phase, a.rooms.cur, b.rooms.cur, c.want), (sb.PH_IDLE, None, None, 0))
+        self.assertFalse(self.playing(a, b))
+        self.assertEqual(self.poll(b)[1][:5], struct.pack(">IB", sb.LOBBY_PICK, sb.LOAD_RETURN))    # back to its menu
+        self.assertEqual(self.news(a)[0], "BEN has another version")
+        self.assertEqual(self.news(b)[0], "ADA has another version")
+        self.seated(a, "ADA", "CAT")
+        b.h, b.call = self.menu(b)                                      # off that disc: what it sent is remembered
+        self.advance(2.0)
+        self.seated(a, "ADA", "CAT")
+        self.do(a, sb.RO_START)
+        self.advance(1.0)
+        self.assertEqual([h for h in a.rooms.room().start["plays"] if h], [a.hid, c.hid])
+
+    def test_a_player_who_joins_again_is_looked_at_again(self):
+        a, b, c = self.start(ONE, V1, None, V1)
+        self.boots(a, V1)
+        self.boots(b, DEV)
+        self.advance(1.0)
+        b.h, b.call = self.menu(b)
+        self.do(b, sb.RO_LEAVE)
+        self.advance(1.0)
+        self.join(b, a, None)
+        self.seated(a, "ADA", "BEN", "CAT")
+
+    def test_a_disc_that_is_not_its_stamp_is_out_until_another_stamp_is_reported(self):
+        for who in (0, 1):
+            ls = self.start(TWO, V2, V2, V2)
+            a, b, c = ls
+            bad = ls[who]
+            with self.assertLogs("sbhelper", "WARNING") as logs:
+                for l in ls:
+                    self.boots(l, V1 if l is bad else V2)
+                self.advance(1.0)
+            self.assertIn("reported as disc D0000001 build B0000002", "\n".join(logs.output))
+            self.assertEqual((a.rooms.room().phase, self.playing(*ls)), (sb.PH_IDLE, False))
+            for l in ls:
+                l.h, l.call = self.menu(l)
+            self.advance(2.0)
+            self.seated(a, *([] if bad is a else ["ADA", "CAT"]))
+            self.assertEqual(self.news(bad)[0], "Your disc has changed: make it again")
+            if bad is b:
+                self.assertEqual(self.news(a)[0], "BEN needs to make SATURN BOMBERMAN again")
+            self.do(bad, sb.RO_DISC, disc=V2)                           # the same stamp again changes nothing
+            self.advance(1.0)
+            self.assertNotIn(bad.name, self.seats(a)[:a.rooms.used(a.rooms.room())])
+            self.do(bad, sb.RO_DISC, disc=V1 if bad is b else V3)
+            self.advance(1.0)
+            self.assertNotEqual(a.versions.pick_of(bad.hid, BM)[0], sb.PK_BAD)
+            self.do(bad, sb.RO_DISC, disc=V2)
+            self.advance(1.0)
+            self.assertIn(bad.name, self.seats(a)[:a.rooms.used(a.rooms.room())])
+
+    def test_discs_that_are_the_same_and_not_what_was_reported_do_not_play(self):
+        """The whole path between two helpers: stamps V2, discs that both send V1."""
+        a, b = ls = self.start(TWO, V2, V2)
+        self.assertEqual(a.versions.claims, {a.hid: V2, b.hid: V2})
+        with self.assertLogs("sbhelper", "WARNING") as logs:
+            for l in ls:
+                self.boots(l, V1)
+            self.advance(1.0)
+        said = "disc D0000001 build B0000001 (reported as disc D0000001 build B0000002)"
+        self.assertTrue([m for m in logs.output if "NOT THE SAME DISC" in m and "ADA " + said in m and "BEN " + said in m])
+        self.assertEqual((a.rooms.room().phase, a.rooms.cur, b.rooms.cur), (sb.PH_IDLE, None, None))
+        self.assertFalse(self.playing(a, b))
+        for l in ls:
+            self.assertEqual(self.poll(l)[1][:5], struct.pack(">IB", sb.LOBBY_PICK, sb.LOAD_RETURN))
+            l.h, l.call = self.menu(l)
+            self.do(l, sb.RO_DISC, disc=V2)                             # the same stamps again
+        self.advance(1.0)
+        self.seated(a)
+        self.do(a, sb.RO_START, want=sb.T_ERROR)
+        for l in ls:
+            self.assertEqual(self.news(l)[0], "Your disc has changed: make it again")
+            self.do(l, sb.RO_DISC, disc=V1)                             # made again, or the card read again
+        self.advance(1.0)
+        self.seated(a, "ADA", "BEN")
+        self.do(a, sb.RO_START)
+        self.advance(1.0)
+        for l in ls:
+            self.boots(l, V1)
+        self.advance(2.0)
+        self.assertTrue(self.playing(a, b))
+
+    def test_an_old_game_disc_id_from_before_the_start_does_not_count(self):
+        a, b = self.start(ONE, V1, V1)
+        b.peers[a.hid].disc = a.peers[b.hid].disc = None
+        self.assertIsNone(a.versions.sent(b.hid, BM))
+        a.rooms.end_game()
+        a.peers[b.hid].disc = (BM, V1, (0, 0))                          # what BEN's disc sent a game ago
+        self.advance(1.0)
+        self.do(a, sb.RO_START)
+        self.assertIsNone(a.versions.sent(b.hid, BM))
+
+    def test_a_watcher_who_differs_leaves_the_start_and_the_others_play(self):
+        a, b, c = self.start(ONE, V1, V1, None, watch=("CAT",))
+        self.assertEqual(a.rooms.room().start["watchers"], [c.hid])
+        self.boots(c, DEV)
+        self.boots(a, V1)
+        self.advance(1.0)
+        self.assertEqual((a.rooms.room().phase, a.rooms.room().start["watchers"], c.rooms.cur), (sb.PH_LOADING, [], None))
+        self.assertEqual(self.news(a)[0], "CAT has another version")
+        self.boots(b, V1)
+        self.advance(1.0)
+        self.assertTrue(self.playing(a, b))
+        self.assertEqual(self.poll(c)[0], sb.T_LOAD)
+
+    def test_a_disc_that_never_says_what_it_is_ends_with_the_host_deciding(self):
+        a, b, c = self.start(ONE, V1, V1, V1)
+        for l, pair in ((a, V1), (b, V1), (c, None)):
+            self.boots(l, pair)
+        self.advance(sb.START_LOAD_S - 5)
+        self.assertEqual((a.rooms.room().phase, self.playing(a, b)), (sb.PH_LOADING, False))
+        self.advance(6.0)
+        self.assertEqual((a.rooms.room().phase, self.news(a)[0]), (sb.PH_WAITING, "No answer from CAT"))
+        self.do(a, sb.RO_DECIDE, sb.DEC_GO)
+        self.advance(1.0)
+        self.assertTrue(self.playing(a, b))
+        self.assertEqual((c.rooms.cur, c.ls.sid), (None, None))
+
+    def test_a_silent_watcher_is_left_out_and_nobody_is_asked(self):
+        a, b, c = self.start(ONE, V1, V1, V1, watch=("CAT",))
+        for l, pair in ((a, V1), (b, V1), (c, None)):
+            self.boots(l, pair)
+        self.advance(sb.START_LOAD_S + 1)
+        self.assertEqual(a.rooms.room().start["watchers"], [])
+        self.assertTrue(self.playing(a, b))
+
+    def test_the_hosts_own_disc_that_never_says(self):
+        a, b = self.start(ONE, V1, V1)
+        self.boots(a, None)
+        self.boots(b, V1)
+        self.advance(sb.START_LOAD_S + 1)
+        self.assertEqual(self.news(b)[0], "No answer from ADA")
+        self.do(a, sb.RO_DECIDE, sb.DEC_GO)
+        self.advance(1.0)
+        self.assertEqual((a.rooms.room().phase, self.playing(a, b)), (sb.PH_IDLE, False))
+
+    def test_one_that_loads_after_the_host_went_without_it_ends_nobodys_game(self):
+        a, b, c = self.start(ONE, V1, V1, None)
+        self.boots(a, V1)
+        self.boots(b, V1)
+        self.advance(sb.START_LOAD_S + 1)
+        self.do(a, sb.RO_DECIDE, sb.DEC_GO)
+        self.advance(1.0)
+        self.assertTrue(self.playing(a, b))
+        self.boots(c, DEV)
+        self.advance(1.0)
+        self.assertTrue(self.playing(a, b))
+        self.assertIsNone(c.rooms.cur)
+
+    def test_a_lite_room_with_the_same_disc_starts_without_loading_it_again(self):
+        self.fresh()
+        a, b = self.people("ADA", "BEN")
+        for l, pair in ((a, V1), (b, V1)):
+            l.h.client_games = None
+            self.boots(l, pair, LITE & ~sb.CAP_SAVE)
+        self.advance(2.0)
+        a.rooms.create()
+        a.rooms.set_game(BM)
+        self.advance(2.5)
+        b.rooms.join(self.room_of(b, a).rid)
+        self.advance(1.0)
+        self.seated(a, "ADA", "BEN")
+        a.rooms.start()
+        self.advance(1.0)
+        self.assertTrue(self.playing(a, b))                             # already on the disc, whose ids are known
+
+    def test_a_lite_player_with_another_disc_does_not_sit(self):
+        self.fresh()
+        a, b = self.people("ADA", "BEN")
+        for l, pair in ((a, V1), (b, DEV)):
+            l.h.client_games = None
+            self.boots(l, pair, LITE)
+        self.advance(2.0)
+        a.rooms.create()
+        a.rooms.set_game(BM)
+        self.advance(2.5)
+        b.rooms.join(self.room_of(b, a).rid)
+        self.advance(1.0)
+        self.seated(a, "ADA")
+        self.assertEqual(self.news(b)[0], "ADA has another version")
+
+
 AO = "d56f850e6a1fc94dcfca74eef422966eec2b81e2"
 
 

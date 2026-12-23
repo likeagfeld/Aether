@@ -6806,6 +6806,12 @@ class Lockstep:
                 ready[h] = i
             else:
                 waiting.append(h)
+        held = L.versions.held(c["game"], [L.hid] + list(ready))
+        if L.hid in held:
+            return
+        for h in held:
+            waiting.append(h)
+            del ready[h]
         if waiting and not c.get("go"):
             return
         if waiting:
@@ -7221,6 +7227,10 @@ class RoomVersions:
         self.L = links
         self.reports = {}               # match id -> (PK_ status, pair): what our Saturn's menu last said of its card
         self.waits = {}                 # (room, game, helper id) -> [since when, on its menu since, over]: PK_WAIT's end
+        self.claim = None               # our own pick when the room's start began: what the disc must turn out to be
+        self.claims = {}                # host: helper id -> each player's then
+        self.wrong = {}                 # (helper id, game) -> the pair reported for a disc that then sent another
+        self.loaded = {}                # ... -> what a disc sent in a start that failed, for a player who reports nothing
         self.menu_reports = None        # that menu sends reports; False: it does not; None: not seen yet
 
     @staticmethod
@@ -7256,8 +7266,16 @@ class RoomVersions:
     def disc_said(self, game, sat):
         """Our Saturn's disc sent its own ids. A disc its player put in or picked in the library is not the one the menu
         last reported."""
-        rep = self.reports.get(game)
-        if self.rows(game) and sat[0] and not self.L.rooms.cur and rep and rep[1] != sat:
+        if not self.rows(game) or not sat[0]:
+            return
+        me, cur, rep = (self.L.hid, game), self.L.rooms.cur, self.reports.get(game)
+        if cur and cur[2] == game and self.claim and self.claim[1] and self.claim[1] != sat:
+            if self.wrong.get(me) != self.claim[1]:
+                log.warning("%08X: our Saturn's disc is disc %08X build %08X, reported as disc %08X build %08X: not seated "
+                            "until another is reported", game, *(sat + self.claim[1]))
+            self.wrong[me] = self.claim[1]
+            self.send(self.L.clock())
+        elif not cur and rep and rep[1] != sat and me not in self.wrong:
             del self.reports[game]
 
     def _on_disc(self, game, on, disc):
@@ -7266,10 +7284,16 @@ class RoomVersions:
 
     def my_pick(self, game):
         """(PK_ status, pair or None) of the disc our Saturn would play game from."""
-        rep = self.reports.get(game)
+        L, rep, wrong = self.L, self.reports.get(game), self.wrong.get((self.L.hid, game))
+        if wrong:
+            now = rep or (PK_OK, L.file_ids(game))
+            if now[0] == PK_OK and now[1] in (wrong, (0, 0), None):
+                return PK_BAD, None
+            del self.wrong[(L.hid, game)]
+        elif self.claim and L.rooms.cur and L.rooms.cur[2] == game:
+            return self.claim
         if rep:
             return rep
-        L = self.L
         sat = self._on_disc(game, L.local["game"] if L.present else 0, L.disc)
         if sat:
             return PK_OK, sat
@@ -7278,6 +7302,8 @@ class RoomVersions:
             return (PK_OK, here) if here[0] else (PK_NO_STAMP, None)
         if L.present and L.local["game"] == game and L.disc and L.disc[0] == game:
             return PK_NO_STAMP, None    # it is on that disc, which sent no ids
+        if (L.hid, game) in self.loaded:
+            return PK_OK, self.loaded[(L.hid, game)]
         return (PK_CANT if self.menu_reports is False else PK_WAIT), None
 
     # -- between helpers --
@@ -7307,8 +7333,13 @@ class RoomVersions:
         if p is None:
             return PK_NONE, None
         got = p.picks.get(game, (PK_NONE, None))
+        wrong = self.wrong.get((hid, game))
+        if wrong and got[0] == PK_OK:
+            if got[1] == wrong:
+                return PK_BAD, None
+            del self.wrong[(hid, game)]
         if got[0] in (PK_CANT, PK_WAIT, PK_NONE):       # an older helper on a Lite disc still sends D_DISC
-            sat = self._on_disc(game, p.game, p.disc)
+            sat = self._on_disc(game, p.game, p.disc) or self.loaded.get((hid, game))
             if sat:
                 return PK_OK, sat
         return got
@@ -7376,6 +7407,43 @@ class RoomVersions:
         """The room's host has a helper that checks nobody, and there is something to check."""
         p = self.L.peers.get(r.host)
         return self.choice(r.game) and p is not None and r.game not in p.picks
+
+    # -- a start: what the discs themselves send --
+
+    def begin(self, st):
+        """Host: a start as it goes out, with what each of its players' discs was reported to be."""
+        self.claims = {h: self.pick_of(h, st["game"])[1] for h in Rooms._included(st)} if self.rows(st["game"]) else {}
+        self._new_discs(st["game"])
+
+    def _new_discs(self, game):
+        for p in self.L.peers.values():
+            if self.rows(game) and p.game != game:
+                p.disc = None
+
+    def starting(self, game):
+        """Our console is in a start of game: until its disc is in, what an earlier one sent does not count."""
+        self.claim = self.my_pick(game) if self.rows(game) else None
+        self._new_discs(game)
+        if self.claim and self.L.local["game"] != game:
+            self.L.disc = None
+        if not self.L.rooms.hosting():
+            self.claims = {}
+
+    def forget(self, hid=None):
+        """A new look at that player's disc (None: everyone's): it joined, or a game was picked."""
+        self.loaded = {k: v for k, v in self.loaded.items() if hid is not None and k[0] != hid}
+
+    def sent(self, hid, game):
+        """The pair that console's disc sent in HELLO, or None."""
+        d = self.L.disc if hid == self.L.hid else getattr(self.L.peers.get(hid), "disc", None)
+        return d[1] if d and d[0] == game and d[1][0] else None
+
+    def held(self, game, hids):
+        """Those of hids, our own console too, whose disc is not known to be ours: play does not start with them."""
+        if not self.rows(game):
+            return []
+        ours = self.sent(self.L.hid, game)
+        return [h for h in hids if ours is None or self.sent(h, game) != ours or self.claims.get(h) not in (None, ours)]
 
     # -- what players read: (the whole line for the page, one that fits the Saturn's news) --
 
@@ -8034,9 +8102,67 @@ class Rooms:
             self._say(r, "Sending %s's save" % self.name_of(L.hid, r))
             self._changed(r)
 
+    def _silent(self, h, r):
+        """On the disc of a listed game, or in the game, and that disc has not said which it is."""
+        V, game = self.L.versions, r.start["game"]
+        return bool(V.rows(game)) and self._ready(h, r.start, r.start_t) and V.sent(h, game) is None
+
     def missing(self, r):
         st = r.start
-        return [h for h in self._included(st) if not self._ready(h, st, r.start_t)] if st else []
+        return [h for h in self._included(st) if not self._ready(h, st, r.start_t) or
+                self._silent(h, r)] if st else []
+
+    def _drop(self, r, hids):
+        """Host: they leave the start that is loading; their helpers take their consoles back to the room."""
+        st = r.start
+        st["plays"] = [h if h not in hids else None for h in st["plays"]]
+        st["watchers"] = [h for h in st["watchers"] if h not in hids]
+        self._sync_ls(st)
+        if self.L.hid in hids:
+            self._unstart("our disc is not the others'", back=True)
+
+    def _check_discs(self, r):
+        """Host, a listed game's discs loading: what each console's disc sent, against its report and the others'. A
+        player's that differs ends the start, a watcher's leaves it. True when either happened."""
+        st, V, game = r.start, self.L.versions, r.start["game"]
+        if not V.rows(game):
+            return False
+        first = [r.host, st["lshost"]]
+        sent = [(h, V.sent(h, game)) for h in sorted(self._included(st), key=lambda h: h not in first) if
+                self._ready(h, st, r.start_t)]
+        sent = [(h, pair) for h, pair in sent if pair]
+        odd = [h for h, pair in sent if pair != sent[0][1] or V.claims.get(h) not in (None, pair)]
+        if not odd:
+            return False
+        for h, pair in sent:
+            if V.claims.get(h) not in (None, pair):
+                V.wrong[(h, game)] = V.claims[h]
+            V.loaded[(h, game)] = pair
+        log.warning("room %08X start %d %08X %s: NOT THE SAME DISC: %s", r.rid, st["stamp"], game, r.title, ", ".join(
+            "%s disc %08X build %08X%s" % ((self.name_of(h, r),) + pair + (
+                " (reported as disc %08X build %08X)" % V.claims[h] if V.claims.get(h) not in (None, pair) else "",))
+            for h, pair in sent))
+        ls = self.L.ls
+        if set(odd) <= set(st["watchers"]) - {st["lshost"]} or (ls is not None and ls.sid == st["sid"]):
+            self._drop(r, odd)
+            self._say_gates(r, odd)
+        else:
+            self._cancel(r, "the discs are not the same", send=False)
+            if not self._note_gate(r):
+                self._say_gates(r, odd)
+        return True
+
+    def _say_gates(self, r, hids):
+        """Host: why these are not in the start, to our player and the room."""
+        V = self.L.versions
+        gates = {h: V.gate(r, h) or G_OTHER for h in hids}
+        self._say(r, V.line(r, gates, False)[1], me_too=False)
+        self._tell(*V.line(r, gates, True))
+
+    def _drop_silent(self, r, hids):
+        gates = {h: G_SILENT for h in hids}
+        self._drop(r, hids)
+        self._say(r, self.L.versions.line(r, gates, False)[1])
 
     def _live(self, r):
         """The room's game runs: its lockstep host's Saturn is in the session; a relay game: either seat plays it."""
@@ -8152,14 +8278,24 @@ class Rooms:
                 self._say(r, "The start was cancelled: not everyone loaded")
                 self._cancel(r, "not everyone loaded in %.0f s" % START_EXPIRE_S, send=False)
                 return True
+            if self._check_discs(r):
+                self._changed(r)
+                return False
             missing = self.missing(r)
             asks = r.phase == PH_LOADING and not st.get("go") and r.deadline is not None
             if asks:
                 self._save_time(r, now)
             if asks and missing and (now >= r.deadline or (now >= st["ask_t"] and any(map(self._hung_up, missing)))):
                 slow = [h for h in missing if self._still_loading(h)]
+                silent = [h for h in missing if self._silent(h, r)]
+                if silent and set(missing) == set(silent) <= set(st["watchers"]) - {st["lshost"]}:
+                    self._drop_silent(r, silent)
+                    self._changed(r, "watchers whose disc did not say which it is are left out")
+                    return False
                 if slow:
                     self._say(r, "%s still loading - seat held" % ", ".join(self.name_of(h, r) for h in slow))
+                elif silent:
+                    self._say(r, self.L.versions.line(r, {h: G_SILENT for h in silent}, False)[1])
                 return self._set_phase(r, PH_WAITING, "not loaded after %.0f s: %s; the host decides" % (
                     now - r.start_t, ", ".join(self.name_of(h, r) for h in missing)))
         elif r.phase == PH_PLAYING:
@@ -8187,7 +8323,7 @@ class Rooms:
         else:
             log.info("room %08X: start cancelled: %s", r.rid, why)
         if self.cur and self.cur[0] == r.rid:
-            self._unstart("the start was cancelled: " + why)
+            self._unstart("the start was cancelled: " + why, back=True)
 
     def on_session_end(self, sid, why):
         """Our lockstep session ended: in a room we host, that game is over (or its start is)."""
@@ -8204,9 +8340,11 @@ class Rooms:
         elif r.phase in (PH_LOADING, PH_WAITING):
             self._cancel(r, why)
 
-    def _unstart(self, why):
-        """Our part in the room's start ends: no pending START, session, pick or load is left to fire later."""
+    def _unstart(self, why, back=False):
+        """Our part in the room's start ends: no pending START, session, pick or load is left to fire later. back: a console
+        already on a listed game's disc returns to the room."""
         cur, self.cur = self.cur, None
+        self.L.versions.claim = None
         if not cur:
             return
         rid, stamp, game, sid = cur
@@ -8227,6 +8365,8 @@ class Rooms:
             L._info_all()
         self.mate = None
         self.on_unstart(game)
+        if back and L.versions.rows(game) and not L.rooms_client:   # a Lite disc's own screen is the room
+            L.start_cancelled(game, why)
 
     def _sync_ls(self, st):
         """The lockstep session a start set up follows the start's changes (a member left, the host said go)."""
@@ -8418,6 +8558,7 @@ class Rooms:
             if len(r.members) >= ROOM_MEMBERS:
                 return self._no(p, rid, op, E_FULL)
             invited = p.hid in r.invites
+            self.L.versions.forget(p.hid)
             if len(body) == 6 and self.L.versions.rows(r.game):
                 self.L.versions.no_answer(r, p.hid)     # an older helper
             # while the game runs: in as a watcher, not into that game; a seat or the line for the next one
@@ -8548,10 +8689,10 @@ class Rooms:
         if cur and cur[0] == r.rid:
             st = r.start
             if self.mine != r.rid or st is None or st["stamp"] != cur[1] or me not in self._included(st):
-                self._unstart("no longer in that start")
+                self._unstart("no longer in that start", back=self.mine == r.rid)
             elif r.phase == PH_IDLE:
                 self._unstart("the game is over" if old is not None and old.phase == PH_PLAYING else
-                              "the host cancelled the start")
+                              "the host cancelled the start", back=True)
             else:
                 self._sync_ls(st)
         self._maybe_start(r)
@@ -8620,6 +8761,7 @@ class Rooms:
             return
         if self.cur:
             self._unstart("a new start")
+        self.L.versions.starting(st["game"])
         self.cur = (r.rid, st["stamp"], st["game"], st["sid"])
         L = self.L
         now = L.clock()
@@ -8902,6 +9044,7 @@ class Rooms:
             self._tell(line, short)
             return E_NOT_IN_GAME, lack
         self.L.file_ids(game, fresh=True)
+        self.L.versions.forget()
         if r.phase != PH_IDLE or r.count_end is not None:
             self._cancel(r, "the host picked another game", send=False)
         r.game = game
@@ -9081,6 +9224,7 @@ class Rooms:
         r.start = dict(stamp=r.stamp, sid=struct.unpack(">I", os.urandom(4))[0] | 1, game=r.game, kind=kind,
                        delay=delay, pad=pad, lshost=me if me in plays or me in watchers else players[0],
                        plays=plays, watchers=watchers, go=False, dmode=r.dmode)
+        self.L.versions.begin(r.start)
         now = self.L.clock()
         r.start.update(ask_t=now + START_LOAD_S, save_s=0.0, save_said=False)   # _save_time's: never sent
         r.phase, r.playing, r.start_t, r.over_since = PH_LOADING, True, now, None
@@ -9113,6 +9257,13 @@ class Rooms:
         missing = self.missing(r)
         names = ", ".join(self.name_of(h, r) for h in missing) or "nobody"
         if what == DEC_GO:
+            silent = [h for h in missing if self._silent(h, r)]
+            if r.start["lshost"] in silent:
+                self._say(r, self.L.versions.line(r, {r.start["lshost"]: G_SILENT}, False)[1])
+                self._cancel(r, "the lockstep host's disc did not say which it is")
+                return 0, len(missing)
+            if silent:
+                self._drop_silent(r, silent)
             r.start["go"] = True
             r.phase = PH_LOADING
             self._sync_ls(r.start)
