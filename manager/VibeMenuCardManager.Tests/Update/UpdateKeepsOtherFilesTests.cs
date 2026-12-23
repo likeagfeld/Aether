@@ -196,6 +196,10 @@ public class UpdateKeepsOtherFilesTests
     {
         if (powershell) Skip.IfNot(OperatingSystem.IsWindows(), "the PowerShell updater is the Windows one");
         else Skip.IfNot(File.Exists(Sh), "no sh here");
+        // GitHub's Windows runner: Git's sh there leaves the finish file at the clearing step (measured: gone with its
+        // stderr on a pipe, which then holds the lock). The sh updater is the Linux and Mac one: the runner's Linux job runs it.
+        if (!powershell) Skip.If(OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true",
+                                 "Git's sh on the Windows runner: the sh updater is run by the Linux job");
     }
 
     static readonly string[] Swap03 = [AppUpdate.ManifestName, "NOTICE.txt", "release/BGM.MUS", "release/autoboot.iso", "version.txt", "AetherCardManager.dll"];
