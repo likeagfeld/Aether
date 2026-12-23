@@ -162,7 +162,15 @@ static void add_file(const char *path, const uint8_t *d, uint32_t n)
 static int g_inval;
 static void om_art_invalidate(void) { g_inval++; }
 static uint16_t lib_dir(const char *dir) { return !strcmp(dir, "NOT ON THE CARD") ? 0xFFFFu : (uint16_t)(dir[0] - 'A'); }
+uint32_t g_frames, g_fps = 60;                 /* onnet.c's frame clock */
 #include "onnet_idx.inc"
+
+/* n quiet frames online (clock: the frame clock runs). Given up at 12 timeouts: a rule that fails is shown without
+ * waiting out thousands of them */
+static void ticks(int n, uint32_t clock)
+{
+    while (n-- > 0 && s_diag.tmo < 12u) { g_frames += clock; cache_tick(); }
+}
 
 static const char k_idx[] =
     "A0070001 2 2 1 Alpha (Aether)\tALPHA\n"
@@ -221,14 +229,14 @@ int main(void)
 
     /* (a) Online's one read of the card's games (cache_read). The card answers: read, the games on the card kept */
     model_reset();
-    s_cok = 0;
+    s_cok = 0; s_cwait = 0; s_ctries = 0; g_frames = 0;
     cache_read();
     CHECK_INT(s_cok, 1); CHECK_INT(s_cn, 3); CHECK_INT(s_cid[0], 0xA0070001u); CHECK_INT(s_cid[2], 0xA0070004u);
     CHECK_INT(s_clib[1], 1); CHECK_INT(s_diag.tmo, 0); CHECK_INT(s_cmdlog.open, 0);
     k = (int)g_ncmd;
     /* the card does not answer: not read. RED before: s_cok 1 with no games, so it was never read again */
     model_reset();
-    g_dead_at = 1; s_cok = 0;
+    g_dead_at = 1; s_cok = 0; s_cwait = 0; s_ctries = 0; g_frames = 0;
     cache_read();
     CHECK_INT(s_cok, 0);                                       /* RED: 1 */
     CHECK_INT(s_cn, 0); CHECK_INT(s_diag.tmo, 1);
@@ -239,27 +247,114 @@ int main(void)
     CHECK_INT(s_cok, 1); CHECK_INT(s_cn, 3); CHECK_INT((int)g_ncmd, k);
     /* it stops answering part-way (the stat and the open answered): not read either */
     model_reset();
-    g_dead_at = 8; s_cok = 0;
+    g_dead_at = 8; s_cok = 0; s_cwait = 0; s_ctries = 0; g_frames = 0;
     cache_read();
     CHECK_INT(s_cok, 0); CHECK(s_diag.tmo >= 1);
-    /* the price, with a card that never answers again: each further read (onnet.c asks on every quiet frame while
-     * !s_cok) is one more unanswered stat -- one command, one timeout -- where it used to be one in all */
+    /* A card that never answers again (Rudger, #15 2026-12-22): one timeout in all, as before the list was read
+     * again at all. onnet.c asks on every quiet frame online (cache_tick) and for each cover (lib_of): RED before,
+     * every one of those was one more unanswered command, each a full timeout (about 28 s on hardware, satiator.h) --
+     * the menu frozen again and again */
     model_reset();
-    g_dead_at = 1; s_cok = 0;
-    cache_read();
+    g_dead_at = 1; s_cok = 0; s_cwait = 0; s_ctries = 0; g_frames = 0;
+    ticks(100, 0);                    /* 100 quiet frames */
+    CHECK_INT(s_cok, 0); CHECK_INT((int)g_ncmd, 1); CHECK_INT(s_diag.tmo, 1);   /* RED: one a frame */
+    g_frames += 20u * 60u * g_fps;                             /* 20 minutes on: time alone brings no second try */
+    ticks(100, 0);
     CHECK_INT((int)g_ncmd, 1); CHECK_INT(s_diag.tmo, 1);
+    g_frames = 0;
+    for (k = 0; k < 10; k++) CHECK_INT(lib_of(0xA0070002u, 0), 0xFFFFu);       /* the covers: not known, not asked */
+    CHECK_INT((int)g_ncmd, 1); CHECK_INT(s_diag.tmo, 1);       /* RED: one a cover more */
+    /* another command of the menu's that it does not answer either changes nothing */
+    CHECK_INT(om_sd_open("/aether/ART.PAK"), OM_SD_TIMEOUT);
+    CHECK_INT((int)g_ncmd, 2); CHECK_INT(s_diag.tmo, 2);
+    ticks(100, 0);
+    CHECK_INT(lib_of(0xA0070002u, 0), 0xFFFFu);
+    CHECK_INT((int)g_ncmd, 2); CHECK_INT(s_diag.tmo, 2);       /* RED: one a frame more */
+    /* the card answers again, and nothing has asked it anything yet: still not read (no command of this path's own) */
+    g_dead_at = 0xFFFFFFFFu;
+    ticks(100, 0);
+    CHECK_INT(s_cok, 0); CHECK_INT((int)g_ncmd, 2);
+    /* any other command it answers (the music's refill, a cover, a title): the next quiet frame reads the list, once */
+    fd = om_sd_open("/aether/ART.PAK");
+    CHECK_INT(fd, 0);
+    s_close(fd);
+    r = (int)g_ncmd;
+    ticks(100, 0);
+    CHECK_INT(s_cok, 0); CHECK_INT((int)g_ncmd, r);            /* ... but not within OM_CACHE_GAP_S of the failed read */
+    g_frames += OM_CACHE_GAP_S * g_fps;
+    ticks(100, 0);
+    CHECK_INT(s_cok, 1); CHECK_INT(s_cn, 3); CHECK_INT(s_diag.tmo, 2);
+    CHECK_INT(lib_of(0xA0070002u, 0), 1);                      /* from the list, no command */
+    k = (int)g_ncmd - r;
+    model_reset();
+    s_cok = 0; s_cwait = 0; s_ctries = 0; g_frames = 0;
     cache_read();
-    CHECK_INT(s_cok, 0); CHECK_INT((int)g_ncmd, 2); CHECK_INT(s_diag.tmo, 2);
+    CHECK_INT((int)g_ncmd, k);                                 /* (one read's commands, no more) */
+    /* it stops part-way through the list: the commands it did answer before that do not count as "answers again" */
+    model_reset();
+    g_dead_at = 8; s_cok = 0; s_cwait = 0; s_ctries = 0; g_frames = 0;
+    ticks(100, 0);
+    CHECK_INT(s_cok, 0); CHECK_INT((int)g_ncmd, 9); CHECK_INT(s_diag.tmo, 2);   /* the one read: its read and its close
+                                                                * unanswered, as on AO. RED: one a frame */
+    g_frames += 20u * 60u * g_fps;                             /* the commands it answered before it stopped are no
+                                                                * "answers again": no second read, the gap long over */
+    ticks(100, 0);
+    CHECK_INT((int)g_ncmd, 9); CHECK_INT(s_diag.tmo, 2);
+    /* A card that answers reads and stalls on every path upload (the live stall of 2026-12-03, satiator.h): each
+     * answered read of the music's would let the list be tried again, and each try is a timeout. So no more than
+     * OM_CACHE_TRIES reads fail in all. RED before the cap: one timeout a round, 10 */
+    model_reset();
+    s_cok = 0; s_cwait = 0; s_ctries = 0; g_frames = 0;
+    fd = om_sd_open("/aether/ART.PAK");
+    CHECK_INT(fd, 0);
+    g_no_drdy = 1;
+    for (r = 0; r < 10; r++) {
+        CHECK_INT(s_read(fd, buf, 16), 16);                    /* (the music's refill: answered) */
+        s_seek(fd, 0, C_SEEK_SET);
+        ticks(100, 1);
+        CHECK_INT(lib_of(0xA0070002u, 0), 0xFFFFu);
+    }
+    CHECK_INT(s_cok, 0);
+    CHECK_INT(s_diag.tmo, 1);                                  /* RED: 10 with no cap; 3 with the cap alone, back to
+                                                                * back. The tries are also OM_CACHE_GAP_S apart, then
+                                                                * twice that: the menu is the player's in between */
+    for (r = 0; r < 12; r++) {                                 /* the next 6 minutes, 30 s a round */
+        static const uint8_t want[12] = { 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 3 };   /* at 2 min, then 4 min after that */
+        g_frames += 30u * g_fps - 100u;
+        CHECK_INT(s_read(fd, buf, 16), 16);
+        s_seek(fd, 0, C_SEEK_SET);
+        ticks(100, 1);
+        CHECK_INT(s_diag.tmo, want[r]);
+    }
+    for (r = 0; r < 40; r++) {                                 /* 20 minutes more: no fourth */
+        g_frames += 30u * g_fps - 100u;
+        CHECK_INT(s_read(fd, buf, 16), 16);
+        s_seek(fd, 0, C_SEEK_SET);
+        ticks(100, 1);
+    }
+    CHECK_INT(s_cok, 0); CHECK_INT(s_diag.tmo, OM_CACHE_TRIES);
+    g_no_drdy = 0;                                             /* (and then it works again: given up for this session) */
+    CHECK_INT(s_read(fd, buf, 16), 16);
+    r = (int)g_ncmd;
+    ticks(100, 0);
+    CHECK_INT((int)g_ncmd, r); CHECK_INT(lib_of(0xA0070002u, 0), 0xFFFFu); CHECK_INT((int)g_ncmd, r);
+    s_close(fd);
+    s_ctries = 0;
+    /* before the list has been read at all (a room's cover asked for first): looked up on the card, as ever */
+    model_reset();
+    s_cok = 0; s_cwait = 0; s_ctries = 0; g_frames = 0; s_cn = 0;
+    CHECK_INT(lib_of(0xA0070002u, 0), 1);
+    CHECK(g_ncmd > 0);
     /* a read the card answers with an error is an answer: marked read as before (an unreadable file is not read
      * again on every quiet frame; only a card that did not answer is) */
     model_reset();
-    g_read_err = 1; s_cok = 0;
+    g_read_err = 1; s_cok = 0; s_cwait = 0; s_ctries = 0; g_frames = 0;
     cache_read();
     CHECK_INT(s_cok, 1); CHECK_INT(s_cn, 0); CHECK_INT(s_diag.tmo, 0);
     /* no ONLINE.IDX on the card is an answer: read, with no games -- never asked again (no stat a frame) */
     g_nfiles = 1;
     model_reset();
-    s_cok = 0;
+    s_cok = 0; s_cwait = 0; s_ctries = 0; g_frames = 0;
     cache_read();
     CHECK_INT(s_cok, 1); CHECK_INT(s_cn, 0); CHECK_INT(s_diag.tmo, 0);
     CHECK(g_inval > 0);
