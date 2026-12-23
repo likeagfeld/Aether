@@ -16,6 +16,11 @@
 #define POLL_LIT   0x0600A850                       /* GFS_NwGetStat in the background read's poll 0x0600A7DC */
 #define NW_EXEC    ((int (*)(void *))0x0600EDAC)
 #define NW_STAT    ((void (*)(void *, int *, int *))0x0600ED00)
+#define DRIVE_CHK  0x06009184                       /* 1: the drive stands still; the stages hold a scene on it 13 times */
+#define DRIVE_STAT ((int (*)(void))0x0600915C)      /* the drive's status: 1 paused, 2 in standby */
+#define MUSIC_RET  0x06009A26                       /* its call in 0BIOS's own music task, which every console runs for itself */
+#define DRIVE_UP   1                                /* in a pad (a bit no button has): this console's drive stands still */
+#define MOVIE_OVER 2                                /* in LS_PAD_SYNC and LS_PAD_ABSENT only */
 #define DELTA      0x0601D559                       /* fields since the last pass, set before the pad read */
 #define FRAMES     0x0601D534                       /* +1 every pass */
 #define SL_RANDOM  0x060FFF3C
@@ -70,7 +75,8 @@ static struct {
     unsigned short bupcfg[6];       /* this console's devices from BUP_Init, in a session */
     unsigned long end_at, end;      /* the movie's end flag; the value its own end left there (held) */
     unsigned char vb;               /* wait_watch: the vblank bit it last saw */
-    unsigned char ended, all;       /* our movie is over (held); this run's bundle has every seat's over */
+    unsigned char ended, all;       /* our movie is over (held); this run's bundle, every seat's: DRIVE_UP, MOVIE_OVER */
+    unsigned char ask;              /* a scene waits for the drive */
 } G;
 
 static unsigned long ls_hash(void)
@@ -79,6 +85,13 @@ static unsigned long ls_hash(void)
 }
 
 static const unsigned long ls_part_at[3] = { SL_RANDOM, GAME_RNG, 0 };
+
+static void __attribute__((noinline)) divert(unsigned long at, unsigned long to)
+{
+    L(at) = 0xD001402B;                     /* mov.l @(4,pc),r0; jmp @r0; nop; nop; .long to */
+    L(at + 4) = 0x00090009;
+    L(at + 8) = to;
+}
 
 void stock_pad(void);
 long stock_atan(long y, long x);
@@ -107,6 +120,21 @@ static void T2 wait_watch(void)
     if (vb && !G.vb)
         ls_leave_watch((digital() & LS_LEAVE) == LS_LEAVE);
     G.vb = vb;
+}
+
+static int T2 drive_still(void)
+{
+    return (unsigned)(DRIVE_STAT() - 1) < 2;
+}
+
+/* In place of DRIVE_CHK: in a session a scene goes on once a bundle says every console's drive stands still, so at one
+   run on all. */
+int T2 hook_drive(void)
+{
+    if (!S.armed || (unsigned long)__builtin_return_address(0) == MUSIC_RET)
+        return drive_still();
+    G.ask = 1;
+    return G.all & DRIVE_UP;
 }
 
 static void T2 arm(void)
@@ -147,7 +175,7 @@ int T2 hook_skip(void)
         G.end = L(G.end_at);
         G.ended = 1;
     }
-    L(G.end_at) = G.ended && G.all ? G.end : 0;
+    L(G.end_at) = G.ended && G.all & MOVIE_OVER ? G.end : 0;
     return 0;
 }
 
@@ -166,6 +194,9 @@ void hook_pad(void)
     }
     S.local = digital();
     ls_leave_watch((S.local & LS_LEAVE) == LS_LEAVE);
+    if (G.ask && drive_still())
+        S.local |= DRIVE_UP;
+    G.ask = 0;
     if (ret == OPEN_RET || ret == END_RET) {
         lit = ret == OPEN_RET ? OPEN_LIT : END_LIT;
         if (L(lit) == SKIP_TEST) {          /* the movie's first pass */
@@ -182,19 +213,15 @@ void hook_pad(void)
         stock_pad();
         return;
     }
-    for (all = 1, i = 0; i < PLAYERS; i++) {
+    for (all = 3, i = 0; i < PLAYERS; i++) {
         b = ls_pad_of(i);
-        all &= b >= LS_PAD_ABSENT;
-        G.tab[i ? 15 : 0].data = (unsigned short)~(b == LS_PAD_SYNC || b == LS_PAD_ABSENT ? 0 : b);
+        all &= b | b >> 1;                  /* a seat that left (LS_PAD_ABSENT) holds nobody: both */
+        G.tab[i ? 15 : 0].data = (unsigned short)~(b >= LS_PAD_ABSENT ? 0 : b & ~DRIVE_UP);
     }
     G.all = all;
     B(DELTA) = 1;
-    if (L(GAME_LIT) == PAD_READ && W(SL_ATAN) == 0x4411) {      /* GAME.BIN is in, unpatched */
-        L(SL_ATAN + 4) = 0x00090009;
-        L(SL_ATAN + 8) = (unsigned long)hook_atan;
-        W(SL_ATAN + 2) = 0x402B;
-        W(SL_ATAN) = 0xD001;
-    }
+    if (L(GAME_LIT) == PAD_READ && W(SL_ATAN) == 0x4411)        /* GAME.BIN is in, unpatched */
+        divert(SL_ATAN, (unsigned long)hook_atan);
     if (L(GAME_LIT) == PAD_READ && L(LOGIC_LIT) == LOGIC)
         L(LOGIC_LIT) = (unsigned long)hook_logic;
     stock_pad();
@@ -278,9 +305,8 @@ void __attribute__((section(".text.hook_boot"))) hook_boot(void)
     L(BUP_INIT_LIT) = (unsigned long)&hook_bup_init_ptr;
     L(BUP_DATE_LIT) = L(BUP_SAVE_LIT) = (unsigned long)&hook_bup_tbl;
     if (S.seats) {
-        L(PAD_READ) = 0xD001402B;           /* mov.l @(4,pc),r0; jmp @r0; nop; nop; .long hook_pad */
-        L(PAD_READ + 4) = 0x00090009;
-        L(PAD_READ + 8) = (unsigned long)hook_pad;
+        divert(PAD_READ, (unsigned long)hook_pad);
+        divert(DRIVE_CHK, (unsigned long)hook_drive);
         L(POLL_LIT) = (unsigned long)hook_pollstat;
     }
     zero(hook_end, (unsigned long *)0x060FFC00, sp);

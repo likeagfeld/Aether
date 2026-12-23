@@ -313,6 +313,26 @@ class Source(unittest.TestCase):
         ls_leave_watch((digital() & LS_LEAVE) == LS_LEAVE);
     G.vb = vb;""")
 
+    def test_a_scene_goes_on_once_every_drive_stands_still(self):
+        """One console's drive must not move the game: the gate opens on the bundle's word, at one run on every console."""
+        s = src("hook.c")
+        for d in ("DRIVE_CHK  0x06009184", "DRIVE_STAT ((int (*)(void))0x0600915C)", "MUSIC_RET  0x06009A26",
+                  "DRIVE_UP   1 ", "MOVIE_OVER 2 "):
+            self.assertIn("#define " + d, s)
+        self.assertIn("divert(DRIVE_CHK, (unsigned long)hook_drive);", s)
+        self.assertIn("""    if (!S.armed || (unsigned long)__builtin_return_address(0) == MUSIC_RET)
+        return drive_still();
+    G.ask = 1;
+    return G.all & DRIVE_UP;
+""", s)
+        self.assertIn("""    if (G.ask && drive_still())
+        S.local |= DRIVE_UP;
+    G.ask = 0;
+""", s)
+        self.assertIn("G.ended && G.all & MOVIE_OVER ?", s)
+        self.assertIn("all &= b | b >> 1;", s)
+        self.assertIn("(b >= LS_PAD_ABSENT ? 0 : b & ~DRIVE_UP)", s)
+
     def test_the_header_lives_in_the_hooks_bss(self):
         self.assertIn("static unsigned long save_head[11];", src("hook.c"))
         self.assertIn("#define LS_SAVE_AT   ((unsigned long)save_head)", src("hook.c"))
@@ -357,6 +377,23 @@ class Disc(unittest.TestCase):
         chk = self.file("SS/BACK_CHK.BIN")
         for a in (0x06043CE8, 0x06043E1A, 0x06043F76):  # Stat's size in states 1 and 6, the fresh save's datasize
             self.assertEqual(struct.unpack(">H", chk[a - 0x06043000:][:2])[0], MAX)
+
+    def test_every_drive_check_is_one_the_hook_answers(self):
+        """0x06009184 (does the drive stand still?): each console's own answer. Its callers on the disc: 0BIOS's music
+        task, and 13 places in the stages that hold a scene on it. The hook takes the function, so all of them."""
+        hits = {}
+        for name, (lba, size) in self.files.items():
+            blob = self.t1.extent(lba, size)
+            n = sum(blob[i:i + 4] == b"\x06\x00\x91\x84" for i in range(0, len(blob) - 3, 4))
+            if n:
+                hits[name.split("/")[-1]] = n
+        self.assertEqual(hits, {"0BIOS.BIN": 1, "STG01.BIN": 2, "STG02.BIN": 5, "STG03.BIN": 2, "STG04.BIN": 2, "STG05.BIN": 2})
+        bios = self.file("0BIOS.BIN")
+        at = lambda a, n: bios[a - 0x06003000:][:n].hex()
+        self.assertEqual(at(0x06009184, 12), "2fe64f22d006400b6ef36103")
+        self.assertEqual(at(0x060091A4, 4), "0600915c")
+        self.assertEqual(at(0x06009A20, 6), "d043400b0009")          # the music task's call: it returns to MUSIC_RET
+        self.assertEqual(self.u32(bios, 0x06003000, 0x06009B30), 0x06009184)
 
     def test_every_bup_table_literal_in_the_game_is_routed(self):
         """Every aligned 0x06000354 / 0x06000358 in the disc's code: 0BIOS's three (hook_boot) and BACK_CHK's three

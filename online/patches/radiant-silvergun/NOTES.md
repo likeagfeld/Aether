@@ -266,7 +266,7 @@ The game reads backup RAM once, at boot, and keeps the whole save in RAM after t
   0x0604A2D0) is cleared after the decoder sets it and put back at the run whose bundle has every seat SYNC; this
   console's pad goes up as LS_PAD_SYNC meanwhile. hook_skip takes each overlay's skip-test literal (0x06043278,
   0x060431AC) at its first pass. Their passes are not hashed (LS_SNAP): the decoder's state follows the drive.
-- Sizes: hook code 3368 of 3456 bytes, bss 652, .text2 572 of 736 at 0x06002520 (copied by hook_boot from
+- Sizes: hook code 3420 of 3456 bytes, bss 652, .text2 660 of 736 at 0x06002520 (copied by hook_boot from
   after the body in the IP's second page), entry stub 40 of 440.
 - First-split record and bounded UART (LS_PARTS_AT: SGL's random state, the game's own, then the drive's hint;
   LS_LSR_GONE 120). arm and disarm went to .text2: _hook_end 0x06042F98 -> 0x06042FA8 (88 B free, 104 before), .text2
@@ -274,12 +274,23 @@ The game reads backup RAM once, at boot, and keeps the whole save in RAM after t
 - A pass held for a bundle leaves on A+B+C+Start too (LS_WAIT_SPIN, wait_watch: once a field, from SGL's pad record, which
   its interrupt fills while the pass waits). hook_pad's own watch runs once a pass, so a console whose partner was gone
   stood in the wait and could not leave.
+- Scenes that wait for the drive: 0x06009184 (1: paused or in standby) is each console's own answer, and 13 places in
+  the stages (STG01: the title and one more; STG02 5, STG03 2, STG04 2, STG05 2) hold a scene on it before its music.
+  Two drives gave two runs, and the games split from the title on (also before the movie work). hook_boot diverts it to
+  hook_drive: a gate asks, the next pass's pad says DRIVE_UP (bit 0, no button's), and it opens at the run whose bundle has
+  every seat's. Not in place, as hook_pollstat does: some gates wait for a track to end. 0BIOS's music task keeps its own
+  answer. _hook_end 0x06042FDC (36 B free), .text2 end 0x060027B4 (76 B free), 8 B free in the IP's second page.
+  Two Beetle consoles, seat 2's seeks 400 ms slower: split at run 1,107 before, equal for 1,451 steps after.
+- Play on a bad line (two Beetle consoles, delay 3, 110 ms, 30% of fields sent nothing, seat 2's seeks 150 ms slower,
+  every step held and compared; emulator only): 6,001 steps, equal from run 262 (before it, twice, the boot read's
+  progress), 1,501 checks, 0 desyncs. 2,179 of 3,041 passes of play held; A+B+C 125 times, Start 62, all with fields in
+  a held pass; no console left. Then A+B+C+Start left within 2 fields, in play and held for a gone partner.
 - Two Beetle consoles (rig/twocon.py, 110 ms line, delay 7; 2026-12-23, emulator only), the attract movie, on at run 1,107:
   skipped by either seat's Start, a bundle lost on each console, the other seat's CD 150 ms slower: both leave at run
   1,388; 5,817 runs in the two, 1,450 checks, 0 desyncs. Nobody presses: 5,091 runs, still in the movie, 1,271 checks, 0
   desyncs. The partner gone in the movie: A+B+C+Start leaves.
-- Tests: test_rsg.py, 29 (logic on the host, the patched BACK_CHK code on an SH-2 model, source agreement, and with
-  RSG_CUE the retail disc and the disc mkrsg.py writes); prove_fail.py, 39 mutations caught; test_hook.py, 8 in the
+- Tests: test_rsg.py, 31 (logic on the host, the patched BACK_CHK code on an SH-2 model, source agreement, and with
+  RSG_CUE the retail disc and the disc mkrsg.py writes); prove_fail.py, 44 mutations caught; test_hook.py, 8 in the
   Mac Beetle rig (fresh default unlocked and written by the host; every console plays the host's save, options and
   key table; a guest's backup RAM unchanged; offline the retail save untouched; host and guest A/B equal through
   Stage 3, through a game over, a continue, the weapon save screen, the ranking and the attract's gameplay demo, in
