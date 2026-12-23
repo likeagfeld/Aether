@@ -367,7 +367,7 @@
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": false,
-   "lite": false,
+   "lite": true,
    "aether_compat": 2,
    "source": {
     "release": "Chou Aniki - Kyuukyoku... Otoko no Gyakushuu (Japan)",
@@ -504,7 +504,7 @@
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": false,
-   "lite": false,
+   "lite": true,
    "aether_compat": 2,
    "source": {
     "release": "Magical Night Dreams - Cotton Boomerang (Japan)",
@@ -733,7 +733,7 @@
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": false,
-   "lite": false,
+   "lite": true,
    "aether_compat": 2,
    "source": {
     "release": "DoDonPachi (Japan)",
@@ -907,7 +907,7 @@
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
-   "lite": false,
+   "lite": true,
    "aether_compat": 2,
    "source": {
     "release": "Die Hard Arcade (USA)",
@@ -1187,7 +1187,7 @@
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": false,
-   "lite": false,
+   "lite": true,
    "aether_compat": 2,
    "source": {
     "release": "Fighting Vipers (USA) (6S)",
@@ -1491,7 +1491,7 @@
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": false,
-   "lite": false,
+   "lite": true,
    "aether_compat": 2,
    "source": {
     "release": "Guardian Force (Japan)",
@@ -1528,7 +1528,7 @@
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
-   "lite": false,
+   "lite": true,
    "played": "2026-12-12",
    "aether_compat": 2,
    "source": {
@@ -1676,7 +1676,7 @@
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
-   "lite": false,
+   "lite": true,
    "played": "2026-12-14",
    "aether_compat": 2,
    "source": {
@@ -2084,7 +2084,7 @@
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
-   "lite": false,
+   "lite": true,
    "played": "2026-12-12",
    "aether_compat": 2,
    "source": {
@@ -2322,7 +2322,7 @@
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": false,
-   "lite": false,
+   "lite": true,
    "aether_compat": 2,
    "source": {
     "release": "Legend of Oasis, The (USA)",
@@ -2738,7 +2738,7 @@
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": false,
-   "lite": false,
+   "lite": true,
    "aether_compat": 2,
    "source": {
     "release": "Street Fighter Alpha - Warriors' Dreams (USA)",
@@ -3015,7 +3015,7 @@
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
-   "lite": false,
+   "lite": true,
    "played": "2026-12-12",
    "aether_compat": 2,
    "source": {
@@ -3158,7 +3158,7 @@
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
-   "lite": false,
+   "lite": true,
    "aether_compat": 2,
    "source": {
     "release": "Three Dirty Dwarves (USA)",
@@ -3748,7 +3748,7 @@
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
-   "lite": false,
+   "lite": true,
    "aether_compat": 2,
    "source": {
     "release": "WarCraft II - The Dark Saga (USA)",
@@ -3785,7 +3785,7 @@
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
-   "lite": false,
+   "lite": true,
    "played": "2026-12-12",
    "aether_compat": 2,
    "source": {
