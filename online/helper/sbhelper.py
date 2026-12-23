@@ -146,6 +146,8 @@ ABSENT_NEVER = 0xFFFF       # INFO absent seconds: its Saturn has not been on th
 X_RETURNING = 0x01          # INFO's last byte: its Saturn left a game for the room (it also says L_LOADING)
 X_EDGE = 0x04               # ... it takes --sync edge (#20): a lockstep host may then start an edge session
 X_PADW4 = 0x08              # ... it plays 4-byte pads (ROOM_ID_PAD): a host seats no other helper in such a game
+X_SENDS_LIST = 0x10         # ... it is on a menu that says what is on its card, an empty list too (MY_GAMES, version 6)
+X_NO_CARD = 0x20            # ... that menu says its card did not answer (MYG_UNREAD)
 X_RECONNECTING = 0x02       # ... its Saturn's call dropped without a BYE while in a room: held away_hold_s()
 HELLO_REPLY, HELLO_FIRST, HELLO_LAN = 0x01, 0x02, 0x04    # LAN: a lobby member announcing itself on the LAN
 GO_REPLY = 0x01
@@ -242,6 +244,7 @@ LOAD_OWN, LOAD_PARTNER = 1, 2   # LOAD: why the client is told to mount a game
 LOAD_RETURN = 3                 # ... LOAD of LOBBY_PICK: it left a game; back to the menu that launched it (a Satiator)
 ROOM_FIRST_POLLS = 3            # a menu that calls in while its room's game loads: STATE to one POLL in this many
 MYG_CLEAR = 0x01                # MY_GAMES flags: forget the client's list
+MYG_UNREAD = 0x02               # ... its card did not answer: what is on it is not known
 LD_FAILED = 1                   # LOADING status (0: started)
 ONLINE_FOLDERS = ("aetheronlinegames", "online")    # only these folders (any case) under each Saturn games location are read
 SECTOR, SECTOR_USER = 2352, 2048
@@ -289,7 +292,7 @@ LAN_HELLO_TARGETS = 2       # introductions sending it at once
 LAN_HELLO_MAX = 15          # rounds per public port until one of its introductions links (carrier NAT, isolation)
 GAMES_ASK_S = 3.0
 GAMES_ROWS = 40             # entries per D_GAMES datagram
-LIST_WAIT_S = 10.0          # a menu that has sent no game list this long after it is first seen has no online games
+LIST_WAIT_S = 10.0          # a game list is waited for this long after its menu is first seen
 GAMES_ANSWER_S = 1.0        # a peer's D_GAMES_Q is answered this often (it asks every GAMES_ASK_S at most)
 
 # lockstep sessions (patches/bomberman): every console is fed the same pads each frame
@@ -500,7 +503,10 @@ ROOM_KEEP_S = 300.0         # in a room, the state file says so again this often
 RESTART_SAY_S = 900.0       # ... and a helper that starts within this long of that says so
 NEWS_S = 15.0               # what just happened in our room ("R11 left - BOT6 is host now") shows this long
 NEWS_MAX = 40
-NO_GAMES = "No online games on your card"
+OUT_NONE, OUT_CARD, OUT_UNREAD = 1, 2, 3    # why a player is not counted: no games, its card did not answer, no list yet
+OUT_ME = {OUT_NONE: "No online games on your card", OUT_CARD: "The SD card isn't answering",
+          OUT_UNREAD: "Your games are not read yet"}
+NO_GAMES_HERE = "No online games on this console"      # a disc's player: no card
 ROOM_PAGE = 6               # ROOM rows per frame
 AETHER_TITLE = "AETHER"     # the HELLO title of Aether's menu, which reads the pings before it says CAP_PINGS
 ROOM_PINGS = 12             # members whose ping the first ROOM page carries: room left there for a row
@@ -1202,6 +1208,8 @@ class Links:
         self.save_t = 0.0               # when our Saturn's last save frame (SAVE_PUT, SAVE?) came: a START waits from it
         self.start_cancelled = lambda game, why: None   # a room's start ended before our Saturn's GO
         self.rooms_client = False       # our Saturn's program shows rooms
+        self.menu_ver = 0               # the version of the menu our Saturn is on (it loads discs itself), else 0
+        self.card_unread = False        # that menu says its card did not answer
         self.pings_client = False       # our Saturn says CAP_PINGS (or is Aether's menu): STATE / ROOM carry pings
         self.roster_client = False      # our Saturn says CAP_ROSTER: STATE's roster gen, pings in PING_STEPS
         self.status_client = False      # our Saturn is STATUS_SATURN_VERSION: ROOM rows' status byte, the new lobby codes
@@ -1409,7 +1417,7 @@ class Links:
         # older helper stops reading at the members.
         hold = min(0xFFFF, int((now - p.echo_at) * 1000)) if p.echo else 0
         xf = (X_RETURNING if self.returning else 0) | (X_RECONNECTING if self.away_said() else 0) | \
-            (X_EDGE if self.sync == "edge" else 0) | self.xcaps
+            (X_EDGE if self.sync == "edge" else 0) | self.xcaps | self._menu_flags()
         body += struct.pack(">IIH", self._ms(now), p.echo, hold) + bytes([xf])
         body += struct.pack(">H", self.ext[1] if self.ext else 0)     # HELLO's may predate our STUN answer
         self._send(D_INFO, body, p)
@@ -1650,18 +1658,42 @@ class Links:
         self.listless = {h: self.listless.get(h, now) for h in here
                          if (here[h] or h in self.listless) and self._no_list(h)}
 
+    def _menu_flags(self):
+        return (X_SENDS_LIST if self.menu_ver >= STATUS_SATURN_VERSION else 0) | (X_NO_CARD if self.card_unread else 0)
+
+    def _menu_says(self, hid, flag):
+        p = self.peers.get(hid)
+        return bool((self._menu_flags() if hid == self.hid else p.xflags if p is not None else 0) & flag)
+
+    def sends_list(self, hid):
+        """Its list comes even when it is empty: from a version 6 menu, or its helper's own folder."""
+        p = self.peers.get(hid)
+        return self._menu_says(hid, X_SENDS_LIST) or (p is not None and not p.lflags & L_PLAIN)
+
     def list_due(self, hid):
         """Its list may still come: what it lacks is not known."""
-        return self._no_list(hid) and self.clock() - self.listless.get(hid, self.clock()) < LIST_WAIT_S
+        return (self._no_list(hid) and not self._menu_says(hid, X_NO_CARD) and
+                self.clock() - self.listless.get(hid, self.clock()) < LIST_WAIT_S)
+
+    def end_wait(self, hid):
+        """A start does not wait for hid's list, unless one is sure to come."""
+        if self.list_due(hid) and not self.sends_list(hid):
+            self.listless[hid] = self.clock() - LIST_WAIT_S
 
     def no_games(self, hid):
-        """Known to have no online games: an empty list, or none within LIST_WAIT_S, and no disc in."""
+        """Why that player is not counted (OUT_*): no games to load and no disc in; 0 when it is, or its list is due."""
         if self._no_list(hid):
-            return not self.list_due(hid)
+            if self._menu_says(hid, X_NO_CARD):
+                return OUT_CARD
+            return 0 if self.list_due(hid) else OUT_UNREAD if self.sends_list(hid) else OUT_NONE
         if hid == self.hid:
-            return not self.local["game"] and not self.games_source()[1]
+            return 0 if self.local["game"] or self.games_source()[1] else OUT_NONE
         p = self.peers.get(hid)
-        return p is not None and not p.game and not p.games
+        return OUT_NONE if p is not None and not p.game and not p.games else 0
+
+    def out_why(self, hid):
+        """no_games, or OUT_UNREAD while its list is due."""
+        return self.no_games(hid) or (OUT_UNREAD if self.list_due(hid) else 0)
 
     def _note_play(self, hid, where):
         r = self.rooms.room_of(hid) if where == W_PLAYING else None
@@ -2658,9 +2690,10 @@ class Links:
     def _on_games_q(self, p, body):
         if self.clock() - p.games_answered < GAMES_ANSWER_S:
             return
-        p.games_answered = self.clock()
         gen, games, plain = self.games_source()
-        games = [] if plain else list(games)
+        if plain:
+            return                      # no list now: not an empty one
+        p.games_answered = self.clock()
         for start in range(0, max(1, len(games)), GAMES_ROWS):
             part = games[start:start + GAMES_ROWS]
             rows = b"".join(struct.pack(">I", g) + _pack_str(t, TITLE_MAX) for g, t in part)
@@ -7687,7 +7720,7 @@ class Room:
         self.ready = []                 # members who said Ready for the next game; a start clears it
         self.count_end = None           # the clock time the host's Start countdown ends (None: none runs)
         self.count_n = 0                # the players that countdown's start had (Start pressed again answers it)
-        self.sat_out = set()            # host: the members with no online games
+        self.sat_out = set()            # host: the members not counted (Links.no_games)
         self.away = set()               # host: the members whose Saturn the room was told is reconnecting
 
     def seat_of(self, hid):
@@ -7840,7 +7873,7 @@ class Rooms:
         self.handles, self.next_handle = {}, 1
         self.done = {}                  # rid -> the start stamp we acted on
         self.declined = set()           # rids whose invite we declined (until the host invites again)
-        self.no_games_told = None       # (room, its game) when our player was last told it has no online games
+        self.no_games_told = None       # (room, its game, why) when our player was last told why it sits out
         self.note = (0, 0.0)            # (code, until): the last refusal a host sent us
         self.news = (0, "", 0.0, "")    # (seq, text, until, short): what just happened in our room, for our player
         self.news_held = False          # our Saturn is going back to its menu: news waits for the menu's ROOM?
@@ -7892,18 +7925,13 @@ class Rooms:
             return False                # an older helper cannot play its pads: as if it had not the disc
         return game in self.L.peer_games(p)
 
-    def _list_coming(self, h):
-        """Its helper has a game list for us that we have not read yet."""
-        p = self.L.peers.get(h)
-        return p is not None and not p.lflags & L_PLAIN and self.L.list_due(h)
-
     def counted(self, r):
-        """The members whose games a pick must be in: everyone with any online game, watchers too."""
+        """The members whose games a pick must be in: everyone known to have any online game, watchers too."""
         return [h for h in r.members if not self.L.no_games(h)]
 
     def _sit_out(self, r):
-        """Host, between games: a member with no online games leaves the seats the game uses, and is seated again once
-        it has some. True when anyone moved."""
+        """Host, between games: a member who is not counted leaves the seats the game uses, and is seated again once
+        it is. True when anyone moved."""
         if not r.game or r.phase != PH_IDLE or r.playing:
             return False
         used, out = self.used(r), {h for h in r.members if self.L.no_games(h)}
@@ -7915,10 +7943,10 @@ class Rooms:
                 r.mflags[h] = r.mflags.get(h, 0) | M_DETACHED
             else:
                 r.seats[spare] = (h, 0)
-        others = [self.name_of(h, r) for h in moved if h != self.L.hid]
+        others = [h for h in moved if h != self.L.hid]
         if others:
-            line = "%s ha%s no online games" % (", ".join(others), "s" if len(others) == 1 else "ve")
-            self._tell(line, line if len(line) <= NEWS_MAX else "%d players have no online games" % len(others))
+            self._tell(*self._who_lacks(r, others, r.title))
+        out |= {h for h in r.sat_out if h in r.members and self.L.list_due(h)}      # its card answers now: once it is read
         back, r.sat_out = r.sat_out - out, out
         return bool(self._seat_owners(r) if moved or back else ()) or bool(moved)
 
@@ -7929,16 +7957,36 @@ class Rooms:
         return line + title, next((t for t in (line + title, line + "it") if len(t) <= NEWS_MAX),
                                   "%d players don't have it" % len(names))
 
+    @staticmethod
+    def _out_line(names, why):
+        """(who is not counted and why; the same in NEWS_MAX)"""
+        one, s = len(names) == 1, "" if why == OUT_NONE else "'s"
+        said = {OUT_NONE: " has no online games" if one else " have no online games",
+                OUT_CARD: " SD card isn't answering" if one else " SD cards aren't answering",
+                OUT_UNREAD: " games are not read yet"}[why]
+        line = ", ".join(n + s for n in names) + said
+        return line, line if len(line) <= NEWS_MAX else "%d players%s%s" % (len(names), s[:1], said)
+
+    def _who_lacks(self, r, hids, title):
+        """(why each of hids cannot play title, by name; the same in NEWS_MAX)"""
+        by = {}
+        for h in hids:
+            by.setdefault(self.L.out_why(h), []).append(self.name_of(h, r))
+        said = [self._out_line(by[why], why) if why else self._no_game(by[why], title) for why in sorted(by)]
+        short = "; ".join(s for _, s in said)
+        return "; ".join(l for l, _ in said), short if len(short) <= NEWS_MAX else "%d players can't play" % len(hids)
+
+    def _why_me(self):
+        """What our own player reads when it is not counted."""
+        why = self.L.out_why(self.L.hid)
+        return NO_GAMES_HERE if why == OUT_NONE and not self.L.menu_ver else OUT_ME.get(why, "")
+
     def lacking(self, r, game, title, hids=None):
         """(how many of those who count for a pick, or of hids, cannot load game; the line that names them; it for a
         Saturn)"""
         lack = [h for h in (self.counted(r) if hids is None else hids) if not self.has_game(h, game)]
-        sure = [self.name_of(h, r) for h in lack if not self._list_coming(h)]
-        if sure or not lack:
-            return (len(lack),) + self._no_game(sure, title)
-        due = [self.name_of(h, r) for h in lack]
-        return (len(lack), "No game list from %s yet: try again" % ", ".join(due),
-                "No game list from %s yet" % (due[0] if len(due) == 1 else "%d players" % len(due)))
+        sure = [h for h in lack if not self.L.list_due(h)]
+        return (len(lack),) + self._who_lacks(r, sure or lack, title)
 
     def _start_lacking(self, r, count):
         """lacking() of those a start of the room's game puts on its pads. count: a countdown comes first, whose end
@@ -8090,7 +8138,7 @@ class Rooms:
             f = r.mflags.get(h, 0) & M_DETACHED
             p = self.L.peers.get(h)
             f |= M_HOST if h == r.host else 0
-            f |= M_NO_GAME if r.game and not self.has_game(h, r.game) and not self._list_coming(h) else 0
+            f |= M_NO_GAME if r.game and not self.has_game(h, r.game) and not self.L.list_due(h) else 0
             f |= M_WANTS if h in r.requests else 0
             f |= M_OLD if not self.rooms_client(h) else 0
             f |= M_LOST if h != self.L.hid and (p is None or p.state != "linked") else 0
@@ -8673,8 +8721,9 @@ class Rooms:
         self.done[r.rid] = st["stamp"]
         me = self.L.hid
         if me not in st["plays"] and me not in st["watchers"]:
-            if me in r.members and self.L.no_games(me):
-                self._tell(NO_GAMES)
+            self.L.end_wait(me)
+            if me in r.members and self._why_me():
+                self._tell(self._why_me())
             elif me in r.members and not self.has_game(me, st["game"]):
                 self._tell("You don't have %s" % (r.title or "the game"))
             return
@@ -8718,6 +8767,9 @@ class Rooms:
                 r.invites = [h for h in r.invites if self._linked(h)]
                 if self._sit_out(r):
                     self._changed(r)
+                if r.count_end is not None and now >= r.count_end:
+                    for h in r.members:
+                        self.L.end_wait(h)
                 due = any(s and self._can_play(s[0]) and self.L.list_due(s[0]) for s in r.seats[:self.used(r)])
                 if r.count_end is not None and now >= r.count_end and not due:      # a list on its way holds the count
                     err, _ = self._start(r)             # the countdown ended: the load starts now
@@ -8785,9 +8837,10 @@ class Rooms:
                     for _ in range(2):
                         self._send_room(r)
         r = self.room()
-        none = (r.rid, r.game) if r is not None and self.L.no_games(me) else None
+        why = self.L.no_games(me) if r is not None else 0
+        none = (r.rid, r.game, why) if why else None
         if none and none != self.no_games_told:
-            self._tell(NO_GAMES)
+            self._tell(self._why_me())
         self.no_games_told = none
         live = {(r.rid, r.start["stamp"]) for r in self.rooms.values() if r.start and r.phase != PH_IDLE}
         self.L.played = {k for k in self.L.played if k[:2] in live}
@@ -9082,9 +9135,9 @@ class Rooms:
         r.ready = []                    # said for this game: the next one is asked afresh
         r.deadline, r.expires = now + START_LOAD_S, now + START_EXPIRE_S
         left = [h for h in r.members if h not in plays and h not in watchers]
-        lack = [self.name_of(h, r) for h in left if not self.has_game(h, r.game)]
+        lack = [h for h in left if not self.has_game(h, r.game)]
         if lack:
-            line, short = self._no_game(lack, r.title or "the game")
+            line, short = self._who_lacks(r, lack, r.title or "the game")
             self._say(r, short, me_too=False)
             self._tell(line, short)
         self._changed(r, "start %08X %s: %d playing, %d watching%s" % (
@@ -10845,6 +10898,8 @@ class Helper:
 
     def mine(self):
         """([(id, title)], plain): the client's MY_GAMES list when it sent one, else the online folders'."""
+        if self.links and self.links.card_unread:
+            return [], True
         if self.client_games is not None:
             return sorted(self.client_games.items(), key=lambda kv: (kv[1], kv[0])), False
         return self.shelf.listing(), self.shelf.plain()
@@ -11223,6 +11278,12 @@ class Helper:
         if len(body) < 5:
             return self._error(seq, E_BAD_BODY)
         gen, flags, total, start, n = body[:5]
+        if flags & (MYG_UNREAD | MYG_CLEAR) and self.links:
+            self.links.card_unread = bool(flags & MYG_UNREAD)
+        if flags & MYG_UNREAD:
+            log.info("MY_GAMES: the Saturn's card did not answer")
+            self.client_games, self.client_part = None, {}
+            return self._ok(seq)
         if flags & MYG_CLEAR:
             if self.client_games is not None:
                 log.info("MY_GAMES: cleared; the online folders' list again")
@@ -11246,6 +11307,8 @@ class Helper:
         if got >= total:
             self.client_games = {g: t for k, v in self.client_part.items() if k != "gen" for g, t in v if g}
             self.client_part = {}
+            if self.links:
+                self.links.card_unread = False
             log.info("MY_GAMES: %d game%s from the Saturn%s", len(self.client_games),
                      "" if len(self.client_games) == 1 else "s",
                      "".join("\n  %08X %s" % kv for kv in sorted(self.client_games.items())))
@@ -11398,6 +11461,9 @@ class Helper:
                 self.links.roster_client = bool(caps & CAP_ROSTER) and ver >= LOBBY_SATURN_VERSION
                 self.links.slow_back = bool(self.game) and not caps & (CAP_MENU_RETURN | CAP_LOADS_DISCS)
                 self.links.status_client = ver >= STATUS_SATURN_VERSION
+                self.links.menu_ver = ver if caps & CAP_LOADS_DISCS and not self.game else 0
+                self.links.card_unread = self.links.card_unread and self.links.menu_ver >= STATUS_SATURN_VERSION
+            self.client_part = {}       # a page from another call is no part of this one's list
             was = call.pop("relay_game", 0)
             name = self.player.load()
             returning = self.launch_lobby if self.launch_at is not None else 0
@@ -11880,6 +11946,7 @@ class Companion:
                 if fl & GAME_HERE:
                     out["games"].append({"id": "%08x" % g, "title": t, "all": bool(fl & GAME_PLAYABLE),
                                          "without": [R.name_of(h, r) for h in R.counted(r) if not R.has_game(h, g)]})
+            out["no_games"] = R._why_me() or NO_GAMES_HERE
             out["games"].sort(key=lambda x: (x["title"].encode("ascii", "replace"), x["id"]))     # the panel's order
         return out
 
@@ -12506,7 +12573,7 @@ function renderRoom(r) {
   if (host && !r.playing) h += `<div class="btns"><button data-ui="pick">${picking ? "Close" : "Pick a game"}</button></div>`;
   h += `</div>`;
   if (host && picking) {
-    h += `<div class="games">` + (r.games.length ? r.games.map((g) => `<button data-act='${esc(JSON.stringify({op: "game", game: g.id}))}' class="${g.id === r.game ? "pri" : ""}">${esc(g.title)}<span class="sub">${g.all ? "Everyone in the room has it" : "Not on: " + esc(g.without.join(", "))}</span></button>`).join("") : `<div class="empty">No online games on this console.</div>`) + `</div>`;
+    h += `<div class="games">` + (r.games.length ? r.games.map((g) => `<button data-act='${esc(JSON.stringify({op: "game", game: g.id}))}' class="${g.id === r.game ? "pri" : ""}">${esc(g.title)}<span class="sub">${g.all ? "Everyone in the room has it" : "Not on: " + esc(g.without.join(", "))}</span></button>`).join("") : `<div class="empty">${esc(r.no_games)}.</div>`) + `</div>`;
   }
   if (sel) {
     const who = [...r.seats, ...r.watching].find((x) => x.id === sel);

@@ -274,6 +274,7 @@ class Libraries(test_rooms.Rooms):
         self.assertEqual(a.rooms.set_game(BM), (0, 0))
         self.assertEqual(self.seats(a)[:3], ["A", "B", "C"])
         plain(c)                                                        # C's Saturn: a Lite disc of another game
+        c.set_local(game=GH, title=GAMES[GH])
         c._info_all()
         self.refetch(a)
         self.assertEqual(a.rooms.start(), (sb.E_NOT_IN_GAME, 1))
