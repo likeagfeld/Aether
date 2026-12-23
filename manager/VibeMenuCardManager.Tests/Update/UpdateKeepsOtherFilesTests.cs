@@ -91,6 +91,8 @@ public class UpdateKeepsOtherFilesTests
     {
         string exe = Path.Combine(root, powershell ? "app.cmd" : "app.sh");
         File.WriteAllText(exe, powershell ? "@echo ran> \"%~dp0restarted.txt\"\r\n" : "#!/bin/sh\necho ran >\"$(dirname \"$0\")/restarted.txt\"\n");
+        // the updater starts it as a program: on Linux that takes the executable bit (Rudger: "Permission denied" without)
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(exe, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         return exe;
     }
 

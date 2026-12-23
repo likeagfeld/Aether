@@ -393,6 +393,8 @@ foreach ($rid in $Rids) {
     Copy-Item $NoticePath (Join-Path $pkg "NOTICE.txt")
     # NOTICE.txt: "Full license texts are in LICENSES/ next to this file."
     Copy-Item (Join-Path $ExportDir "LICENSES") (Join-Path $pkg "LICENSES") -Recurse -Force
+    # No debug files in a package: nothing reads them (libSkiaSharp.pdb alone is 84 MB).
+    Get-ChildItem -LiteralPath $pkg -Recurse -File -Filter *.pdb | Remove-Item -Force
     # aether-files.txt, last: the package's own list of its files. The update replaces and removes only the files
     # named there (Core/Update/AppUpdate.cs), so whatever else is in the player's folder stays where it is.
     UnixPack @("manifest", $pkg)

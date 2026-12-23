@@ -237,6 +237,15 @@ def test_every_package_lists_its_own_files(tmp_path):
     assert t.index('UnixPack @("manifest", $pkg)') < t.index("if ($tgtWin) {"), "the file list is written after the packages are made"
 
 
+def test_packages_carry_no_debug_files():
+    # the .pdb files (libSkiaSharp.pdb alone is 84 MB) are 26 MiB of the zip and nothing reads them; they go before
+    # the list of files is written, so the list does not name them
+    t = _text()
+    rm = "Get-ChildItem -LiteralPath $pkg -Recurse -File -Filter *.pdb | Remove-Item -Force"
+    assert t.count(rm) == 1 and t.index(rm) < t.index('UnixPack @("manifest", $pkg)')
+    assert t.index(rm) > t.index('Copy-Item "$pubCli/*" $pkg -Recurse -Force')
+
+
 def test_the_windows_zip_has_one_folder_of_its_own(tmp_path):
     # unpacked next to a player's own files, the Card Manager's stay in their own folder
     import zipfile
