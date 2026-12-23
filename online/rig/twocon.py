@@ -24,6 +24,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import lsharness as L  # noqa: E402
+import watchlog  # noqa: E402
 sb = L.sb
 
 
@@ -282,6 +283,9 @@ def run_console(a, seat, pipe, q):
     dumps = set(int(x) for x in a.dump.split(",")) if a.dump else ()
     armed_at, last, at, stuck, shots = None, None, 0, None, set()
     marks, steps = {}, []
+    wlo, whi = (int(x) for x in a.watch_runs.split(":"))
+    watches = [(name, watchlog.Watch(spec, *watchlog.core_fns(h.s.core, kind)))
+               for kind, spec, name in (("write", a.watch_write, "wlog.json"), ("read", a.watch_read, "rlog.json")) if spec]
     end = None
     while True:
         st = h.state() if h.armed else dict(run=-1)
@@ -299,6 +303,9 @@ def run_console(a, seat, pipe, q):
             h.silence(run, h.fields - at)
         if h.armed and armed_at is None:
             armed_at = h.fields
+            for pk in a.poke or []:
+                at_, v = pk.split(":")
+                h.s.poke(int(at_, 16), bytes.fromhex(v))
         if a.shots and run > 0 and run % a.shots == 0 and run not in shots:
             shots.add(run)
             h.s.shot("run%06d.png" % run)
@@ -319,6 +326,10 @@ def run_console(a, seat, pipe, q):
         if h.fields >= skew:
             k += 1
         h.field(btn, save)
+        for _, w in watches:
+            w.field(run, h.fields, h.armed and wlo <= h.state()["run"] <= whi)
+    for name, w in watches:
+        (out / name).write_text(json.dumps(w.result()))
     pipe.send([("stop", 0, 0)])
     h.s.shot("end.png")
     r = dict(run=last, fields=h.fields, armed_at=armed_at, stuck_for=h.fields - at, stuck=bool(stuck),
@@ -406,6 +417,11 @@ def main():
     ap.add_argument("--trace-fields", help="ADDR:BYTES[,...]: those values at each field they changed, to OUT/seatK/ftrace.json")
     ap.add_argument("--trace", help="ADDR[,ADDR]: those words by run, to OUT/seatK/trace.json (with the field)")
     ap.add_argument("--bdir")
+    ap.add_argument("--poke", action="append", help="ADDR:HEX written once when the session arms (both consoles)")
+    ap.add_argument("--watch-write", help="LO:HI[:CHUNK] (hex): the SH-2 stores into that range, to OUT/seatK/wlog.json "
+                    "(watchlog.py; a core built with patches/burning-rangers/probe/beetle-watch.patch)")
+    ap.add_argument("--watch-read", help="LO:HI[:CHUNK] (hex): the SH-2 loads from that range, to OUT/seatK/rlog.json")
+    ap.add_argument("--watch-runs", default="0:999999", help="A:B: the runs the watches are on")
     a = ap.parse_args()
     ctx = mp.get_context("spawn")
     p0, p1 = ctx.Pipe()
