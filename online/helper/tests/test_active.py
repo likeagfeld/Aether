@@ -788,7 +788,10 @@ class Switch(Session):
         self.ls[0].active_player = False
         self.play(2)
         self.assertIsNone(self.relay.loc)
-        self.assertEqual(self.ls[0].ls.feed.rate, self.ls[0].ls.feed.measured)
+        f = self.ls[0].ls.feed
+        f.measured = f.said + 5                                         # ... the said rate caps nothing any more
+        self.assertEqual(f.rate, f.said + 5)
+        f.measured = f.said
         self.play(20)
         self.same(700)
         self.assertEqual(len(self.spans()), 1)
