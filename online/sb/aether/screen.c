@@ -104,10 +104,10 @@ static const saturn_font_desc_t k_cursor_font = { "cursor", k_cursor_bits, 8, 8,
 static int s_cursor_font;
 
 static uint32_t s_tex_img[3], s_tex_face[3];       /* VDP1 VRAM byte addresses */
-static const ae_icon_t* const k_icons[7] = { &ae_icon_badge_a, &ae_icon_badge_b, &ae_icon_badge_x, &ae_icon_badge_y,
-                                             &ae_icon_badge_st, &ae_icon_wordmark_s, &ae_icon_wordmark_online };
-enum { I_A, I_B, I_X, I_Y, I_ST, I_WORD, I_ONLINE };
-static uint32_t s_tex_icon[7], s_tex_logo;
+static const ae_icon_t* const k_icons[8] = { &ae_icon_badge_a, &ae_icon_badge_b, &ae_icon_badge_c, &ae_icon_badge_x,
+                                             &ae_icon_badge_y, &ae_icon_badge_st, &ae_icon_wordmark_s, &ae_icon_wordmark_online };
+enum { I_A, I_B, I_C, I_X, I_Y, I_ST, I_WORD, I_ONLINE };
+static uint32_t s_tex_icon[8], s_tex_logo;
 #define LOGO_W 40                                   /* the menu's header logo (its layout.h LOGO box) */
 #define LOGO_H 25
 static uint16_t s_goff[3][AE_GLYPHS];               /* each glyph's place in its face's VRAM, in 8 bytes */
@@ -203,7 +203,7 @@ static void upload_assets(void)
         s_tex_img[i] = SATURN_VDP1_HW_OWNED_TEX_ADDR + t;
         t = (t + n + 7u) & ~7u;
     }
-    for (int i = 0; i < 7; i++) {                    /* the icons into 8 px rows */
+    for (int i = 0; i < 8; i++) {                    /* the icons into 8 px rows */
         const ae_icon_t* ic = k_icons[i];
         uint32_t w8 = (ic->w + 7u) & ~7u, n = w8 / 2u * ic->h;
         uint8_t buf[24 / 2 * 11 > 64 / 2 * 9 ? 24 / 2 * 11 : 64 / 2 * 9];
@@ -1094,7 +1094,7 @@ static void chip(const char* game)
 
 static void hintbar(const panel_hint_t* h, int n)
 {
-    static const int8_t k_icon[8] = { I_A, I_B, -1, I_X, I_Y, -1, -1, I_ST };
+    static const int8_t k_icon[8] = { I_A, I_B, I_C, I_X, I_Y, -1, -1, I_ST };
     uint32_t band = mixc(bgat(213), BLACK, 190);
     int tot = 0, gap, x = 8;
     rect(0, 199, 319, 217, band);

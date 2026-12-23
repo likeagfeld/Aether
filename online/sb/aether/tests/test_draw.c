@@ -1,0 +1,150 @@
+/* The switchboard image's pages as pixels: panel.c on fake_sbc.c, drawn by aether/screen.c into the saturn-vdp1 host model.
+ * Build and run: aether/tests/draw.sh. */
+
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#include <saturn_vdp1/host.h>
+
+#define SCREEN_HOST 1
+static saturn_vdp1_host_t g_v1;
+static uint16_t g_v2[0x80000 / 2], g_cram[0x800], g_regs[0x200], g_scratch;
+
+static volatile uint16_t* hreg(uint32_t a)
+{
+    return a >= 0x25F80000u && a < 0x25F80200u ? &g_regs[(a - 0x25F80000u) / 2] : &g_scratch;
+}
+#define R16(a)        (*hreg(a))
+#define VDP1_VRAM     ((uintptr_t)g_v1.vram)
+#define VDP1_EDSR     2u
+#define VDP2_VRAM     ((uintptr_t)g_v2)
+#define VDP2_CRAM     ((uintptr_t)g_cram)
+#define VDP2_REG(off) g_regs[(off) / 2]
+#define VDP1_PAL()    saturn_vdp1_host_install(&g_v1)
+#include "screen.c"
+
+#include "fake_sbc.h"
+
+#define BM   0xBEA659FFu
+#define WIDE "WWWWWWWWWWWW"
+
+static int fails, checks;
+#define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("FAIL %s:%d: ", __FILE__, __LINE__); \
+                           printf(__VA_ARGS__); printf("\n"); } } while (0)
+
+static uint16_t g_fb[224][320];
+static panel_host_t host = { 0, 0, 0, 0, " None", "SATURN ONLINE", 0, 0, 0, 2, 0, 0, 0, BM, 0 };
+static panel_t P;
+
+static void render(void)
+{
+    memset(g_fb, 0, sizeof(g_fb));
+    saturn_vdp1_host_render(&g_v1, &g_fb[0][0], 320, 224);
+}
+
+/* ---- the button bar ---- */
+
+/* The bar alone; its last pixel that is not the band. */
+static int bar(const panel_hint_t* h, int n)
+{
+    int last = -1;
+    list_begin();
+    hintbar(h, n);
+    list_end();
+    render();
+    for (int y = 199; y <= 217; y++)
+        for (int x = 0; x < 320; x++)
+            if (g_fb[y][x] != g_fb[199][0] && x > last) last = x;
+    return last;
+}
+
+static void test_badges(void)
+{
+    static const char k_name[] = "ABCXYZRS";
+    static const uint8_t k_key[] = { PANEL_KEY_B, PANEL_KEY_C, PANEL_KEY_X, PANEL_KEY_Y };
+    for (int tone = PANEL_TONE_PLAIN; tone <= PANEL_TONE_DIM; tone++) {
+        uint16_t a[11][12];
+        panel_hint_t h = { PANEL_KEY_A, (uint8_t)tone, "I" };
+        (void)bar(&h, 1);
+        for (int y = 0; y < 11; y++) memcpy(a[y], &g_fb[203 + y][8], sizeof(a[y]));
+        for (unsigned k = 0; k < sizeof(k_key); k++) {
+            int rim = 0, letter = 0, ink = 0;
+            h.key = k_key[k];
+            (void)bar(&h, 1);
+            for (int y = 0; y < 11; y++)
+                for (int x = 0; x < 12; x++) {
+                    int in = y >= 2 && y <= 8 && x >= 2 && x <= 9, d = g_fb[203 + y][8 + x] != a[y][x];
+                    if (in) { letter += d; ink += g_fb[203 + y][8 + x] != a[1][5]; }
+                    else rim += d;
+                }
+            CHECK(!rim, "%c, tone %d: %d pixels of the badge's edge are not A's", k_name[h.key], tone, rim);
+            CHECK(letter && ink >= 8 && ink <= 40, "%c, tone %d: no letter of its own (%d, %d)", k_name[h.key], tone, letter, ink);
+        }
+    }
+}
+
+static panel_hint_t g_hint[PANEL_HINTS];
+static int g_n_hint;
+static void keep_hints(void* u, const panel_lroom_t* r)
+{
+    (void)u;
+    memcpy(g_hint, r->hint, sizeof(g_hint));
+    g_n_hint = r->n_hint;
+}
+
+/* A full room: the cursor on every place, our seat and Ready as given; the bar's widest end, with and without C. */
+static void room_bars(int hosting, int seat, int line, int ready, int* widest, int* rooms)
+{
+    panel_draw_t d = screen_ops;
+    d.lroom = keep_hints;
+    fake_reset();
+    fake_rooms_on();
+    fake.st.lobby = SB_LB_IN;
+    fake_game(BM, SB_GAME_HERE | SB_GAME_PLAYABLE, "SATURN BOMBERMAN");
+    fake_room(1, SB_RF_MINE | (hosting ? SB_RF_HOST : 0), BM, 12, WIDE, hosting ? 0 : 1);
+    sb_member_t* me = fake_member(0, (uint8_t)seat, hosting ? SB_M_HOST : 0, WIDE);
+    me->line = (uint8_t)line;
+    me->ready = (uint8_t)ready;
+    for (int i = 1; i < 5; i++) (void)fake_member((uint8_t)i, (uint8_t)(7 + i), i == 1 && !hosting ? SB_M_HOST : 0, WIDE);
+    (void)fake_member(5, SB_SEAT_NONE, 0, WIDE);
+    fake.room.used = 12;
+    fake.room.dmode = SB_DM_ADAPTIVE;
+    fake.room.n_ready = (uint8_t)fake.room.n;
+    panel_init(&P, &host);
+    panel_set_online(&P, 1, 0, WIDE);
+    (void)panel_poll(&P);
+    for (int i = 0; i < P.n; i++) {
+        P.sel = i;
+        g_n_hint = 0;
+        panel_draw(&P, &d);
+        CHECK(g_n_hint > 0, "row %d: the room's bar", i);
+        int end = bar(g_hint, g_n_hint), c = 0;
+        for (int k = 0; k < g_n_hint; k++) c |= g_hint[k].key == PANEL_KEY_C;
+        if (end > *widest) *widest = end;
+        if (c && end > *rooms) *rooms = end;
+        CHECK(end <= 311, "row %d: the bar of %d ends at %d", i, g_n_hint, end);
+    }
+}
+
+static void test_bar_fits(void)
+{
+    int widest = -1, rooms = -1;
+    for (int hosting = 0; hosting < 2; hosting++)
+        for (int ready = 0; ready < 2; ready++) {
+            room_bars(hosting, 0, 0, ready, &widest, &rooms);
+            room_bars(hosting, SB_SEAT_NONE, 0, ready, &widest, &rooms);
+            room_bars(hosting, SB_SEAT_NONE, 1, ready, &widest, &rooms);
+        }
+    CHECK(rooms > 0, "no bar with C");
+    printf("the button bar ends at x %d at most, with C at %d\n", widest, rooms);
+}
+
+int main(void)
+{
+    screen_init();
+    test_badges();
+    test_bar_fits();
+    printf("test_draw: %d checks, %d failed\n", checks, fails);
+    return fails != 0;
+}
