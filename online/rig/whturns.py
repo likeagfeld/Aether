@@ -2,8 +2,8 @@
 """Who competes in Winter Heat and who was let play alone, from a rig/whactive.py session.   whturns.py OUT
 
 Prints each screen (the game's state and step words) with the whose-turn bytes seen there and the frames a console
-played alone, then two checks on every console's RAM: a frame alone is in the front end's menus or in the event on
-exactly that player's turn, and no run with two or more competing is alone. 0 failures is the result wanted."""
+played alone, then two checks on every console's RAM: a frame alone is in the event on exactly that player's turn, in
+no menu, and no run with two or more competing is alone. 0 failures is the result wanted."""
 
 import re
 import sys
@@ -29,11 +29,11 @@ def runs(path):
 
 
 def alone_check(seen, owner):
-    """(frames alone outside a menu or their player's turn, runs of a heat, those of them alone)."""
+    """(frames alone outside their player's turn, runs of a heat, those of them alone)."""
     own = lambda s: "".join("01" if k == s - 1 else "00" for k in range(4))                     # noqa: E731
     # the bytes flip inside a run, after its count: a console quick through it shows them at the next run's first read
     bad = [f for f, s in owner.items() if f in seen and not any(
-        not st or step == 0xA and turn == own(s) for st, step, turn in seen[f] + seen.get(f + 1, [])[:1])]
+        st and step == 0xA and turn == own(s) for st, step, turn in seen[f] + seen.get(f + 1, [])[:1])]
     heat = [r for r, v in seen.items() if all(st and step == 0xA and turn.count("01") > 1 for st, step, turn in v)]
     return bad, heat, [r for r in heat if r in owner]
 
@@ -63,7 +63,7 @@ def main():
                     or "-"))
         bad, heat, both = alone_check(seen, owner)
         fails += len(bad) + len(both)
-        print("%s: %d frames alone (%d not sampled), %d outside a menu or its player's turn; %d runs of two or more "
+        print("%s: %d frames alone (%d not sampled), %d outside its player's turn; %d runs of two or more "
               "competing, %d of them alone %s" % (path.parts[-4], len(owner), sum(f not in seen for f in owner), len(bad),
                                                   len(heat), len(both), sorted(bad + both)[:8] or ""))
     print("grants refused at their first run: %s" % ([(s, a) for s, a, b in spans if b < a] or "none"))

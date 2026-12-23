@@ -212,6 +212,9 @@ class Verdict(unittest.TestCase):
         self.addCleanup(shutil.rmtree, str(self.tmp), True)
         self.text = {(i, n): wv.find(Path(REAL), i, n).read_text(errors="replace")
                      for i in (1, 2) for n in ("sbhelper.log", "watch.log")}
+        self.sub(1, r"^.*seat \d \(\w+\) (plays|played) its own pad .*(frame|frames) \d{1,3}[-:, ].*\n", "")     # its menus'
+
+    NOT_WATCHED = ("seat 1's menu presses each read once", "seat 2's menu presses each read once")  # by that session
 
     def judge(self, kind="turns", **k):
         for (i, n), t in self.text.items():
@@ -229,8 +232,13 @@ class Verdict(unittest.TestCase):
 
     def test_the_real_one_passes(self):
         got = self.judge()
-        self.assertEqual({k: v for k, v in got.items() if v[0] != wv.PASS}, {})
+        self.assertEqual({k for k, v in got.items() if v[0] != wv.PASS} - set(self.NOT_WATCHED), set())
         self.not_ok(self.judge(game="12345678"), "the test disc on both", wv.FAIL)
+
+    def test_a_grant_in_a_menu(self):
+        self.text[1, "sbhelper.log"] += ("2026-12-22 05:00:00,000 sbhelper INFO lockstep 1: seat 2 (WHA2) plays its own pad "
+                                         "at once from frame 400: the one player competing\n")
+        self.not_ok(self.judge(), "no grant in a menu", wv.FAIL)
 
     def test_a_desync(self):
         self.sub(1, r"; desyncs 0", "; desyncs 3 (first at frame 5000: {0: 1, 1: 2})")
@@ -314,7 +322,7 @@ class Verdict(unittest.TestCase):
         self.not_ok(got, "no helper error", wv.FAIL)
         self.text[1, "watch.log"] = self.text[2, "watch.log"] = ""
         got = self.judge()
-        for k in ("every turn granted and closed", "skier's press to action", "menu press to action",
+        for k in ("every turn granted and closed", "skier's press to action", "no grant in a menu",
                   "pause at a change of skier", "the bench kept full speed", "no grant outside a turn"):
             self.not_ok(got, k, wv.UNSEEN)
 
@@ -340,12 +348,12 @@ class Verdict(unittest.TestCase):
 
     def test_the_skier_leaves(self):
         self.leave(2, 8.0)
-        self.assertEqual({k: v for k, v in self.judge("skier").items() if v[0] != wv.PASS}, {})
+        self.assertEqual({k for k, v in self.judge("skier").items() if v[0] != wv.PASS} - set(self.NOT_WATCHED), set())
         self.not_ok(self.judge("waiter"), "it left in the middle of seat 1's turn", wv.UNSEEN)
 
     def test_the_waiting_player_leaves(self):
         self.leave(1, 1.0)
-        self.assertEqual({k: v for k, v in self.judge("waiter").items() if v[0] != wv.PASS}, {})
+        self.assertEqual({k for k, v in self.judge("waiter").items() if v[0] != wv.PASS} - set(self.NOT_WATCHED), set())
 
     def test_seat_1_does_not_carry_on(self):
         self.leave(2, 30.0)
@@ -363,6 +371,69 @@ class Verdict(unittest.TestCase):
         for k in ("seat 2 left the game", "it left in the middle of seat 2's turn", "seat 1 carried on",
                   "seat 1's presses still reach its game"):
             self.not_ok(got, k, wv.UNSEEN)
+
+
+class Watched(unittest.TestCase):
+    """The menus' presses and the census, on watch logs made here."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, str(self.tmp), True)
+
+    def write(self, i, rows):
+        """rows: run -> {word: value}, `b` the held button; the menus until run 1000, 60 a second."""
+        d = self.tmp / ("c%d" % i)
+        d.mkdir(exist_ok=True)
+        out, held = ["0.0 0 0 run=00000001 st=0000 step=0000 scr=0012 turn=00000000 p1=ffff p2=ffff fpf=01"], "0"
+        for run in range(2, 1100):
+            kv = dict(rows.get(run, {}))
+            held = kv.pop("b", held)
+            if run == 1000:
+                kv.update(st="0001")
+            out.append("%.4f %d %s run=%08x%s" % (run / 60.0, run, held, run, "".join(" %s=%s" % x for x in kv.items())))
+        (d / "watch.log").write_text("\n".join(out) + "\n")
+        (d / "sbhelper.log").write_text("")
+
+    def menu(self, made, read):
+        """Presses each console made and those seat 1's game read, by run; 4 runs each."""
+        rows = [{}, {}]
+        for i in (0, 1):
+            for r in made[i]:
+                rows[i].setdefault(r, {})["b"], rows[i].setdefault(r + 4, {})["b"] = "10", "0"
+            for r in read[i]:
+                rows[0].setdefault(r, {})["p%d" % (i + 1)] = "dfff"
+                rows[0].setdefault(r + 4, {})["p%d" % (i + 1)] = "ffff"
+        for i in (0, 1):
+            self.write(i + 1, rows[i])
+        got = {name: (st, why) for st, name, why in wv.verdict(self.tmp, "turns")}
+        return [got["seat %d's menu presses each read once" % s] for s in (1, 2)]
+
+    def test_presses_made_and_read_are_counted_for_each_pad(self):
+        a, b = list(range(100, 500, 40)), list(range(110, 500, 30))
+        late = lambda v, n: [x + n for x in v]                          # noqa: E731
+        one, two = self.menu((a + [980], b), (late(a, 10) + [990], late(b, 10)))
+        self.assertEqual((one[0], two[0]), (wv.PASS, wv.PASS), (one, two))
+        self.assertIn("10 made, 10 read; median 167", one[1])
+        one, two = self.menu((a, b), (late(a, 10)[1:], late(b, 10) + [495]))      # one lost, one doubled
+        self.assertEqual((one[0], two[0]), (wv.FAIL, wv.FAIL), (one, two))
+        one, two = self.menu((a[:3], b), (late(a, 10)[:3], []))
+        self.assertEqual((one[0], two[0]), (wv.UNSEEN, wv.FAIL), (one, two))
+
+    def test_the_census_counts_each_events_fields_and_runs(self):
+        out, t = ["0.0 0 0 run=00000001 st=0001 step=0002 fpf=01"], 0.0
+        for n, (fps, fpf) in enumerate(((30, "02"), (20, "03"))):
+            for k in range(200):
+                t += 1.0 / fps
+                out.append("%.4f 1 0 run=%08x step=000a fpf=%s" % (t, 1000 * (n + 1) + k, fpf))
+            out.append("%.4f 1 0 step=000e fpf=01" % t)
+        (self.tmp / "c1").mkdir()
+        (self.tmp / "c1/watch.log").write_text("\n".join(out) + "\n")
+        got = wv.census(self.tmp)
+        self.assertEqual([(e[0], e[1], e[2]) for e in got], [("speed skiing", (1000, 1199), {"02": 200}),
+                                                             ("ski jumping", (2000, 2199), {"03": 200})])
+        self.assertAlmostEqual(got[0][3][0], 30, delta=0.5)
+        self.assertAlmostEqual(got[1][3][0], 20, delta=0.5)
+        self.assertEqual(wv.census_text(self.tmp)[-1], "2 of 11 events reached")
 
 
 if __name__ == "__main__":

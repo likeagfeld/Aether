@@ -3,10 +3,11 @@
 
   whverdict.py SESSION [--kind turns|skier|waiter] [--game HEX]
 
-turns: ski jumping played through, the turn changing both ways. skier: seat 2 leaves in a turn of its own. waiter: seat
+turns: ski jumping played through, the turn changing both ways, both pads in the menus first. skier: seat 2 leaves in a turn of its own. waiter: seat
 2 leaves in a turn of seat 1's. SESSION holds cN/current/mac/ or cN/ with sbhelper.log and watch.log. Turns are read
 from the consoles' RAM (watch.log) and grants from the host's log, so one cannot vouch for the other. A check whose
-evidence is missing is NOT SEEN, never PASS. Exit 0: every check passed; 1: one failed; 2: none failed, one not seen."""
+evidence is missing is NOT SEEN, never PASS. Exit 0: every check passed; 1: one failed; 2: none failed, one not seen.
+census: the turns' checks over every event reached, and a table of each: SGL's fields a frame and the runs a second."""
 
 import argparse
 import re
@@ -27,7 +28,9 @@ CARRY_S = 12.0                  # sbhelper.py LS_LEAVE_HOLD_S 8 and the load aro
 FPS = 27.0                      # an event is 30 runs/s; under this the bench is slow and the times above are not the game's
 TURN_RUNS = 60                  # the bytes show for up to 18 runs of the next event: shorter is no turn
 END_WHYS = ("its game ended the turn", "the turn changed")
-KINDS = ("turns", "skier", "waiter")
+KINDS = ("turns", "skier", "waiter", "census")
+EVENTS = ("speed skiing", "ski jumping", "downhill", "short track", "skeleton", "slalom", "aerial", "bobsled",
+          "speed skating", "snowboard", "cross-country")
 
 
 def find(out, i, name):
@@ -63,6 +66,37 @@ def turns_of(seen):
     return [tuple(t) for t in turns if t[2] - t[1] >= TURN_RUNS], left
 
 
+def pads(path, seats=2):
+    """(when this console's own button went down in a menu [(t, run)], per seat the same of the pad word its game reads, None: not watched)."""
+    own, read, held, run, st = [], [None] * seats, False, None, None
+    down = [False] * seats
+    for line in path.read_text(errors="replace").splitlines():
+        w = line.split()
+        try:
+            t, b = float(w[0]), int(w[2], 16)
+        except (IndexError, ValueError):
+            continue
+        kv = dict(x.split("=", 1) for x in w[3:] if "=" in x)
+        if "run" in kv and int(kv["run"], 16) < 1 << 24:
+            run = int(kv["run"], 16)
+        st = kv.get("st", st)
+        for k in range(seats):
+            if "p%d" % (k + 1) in kv and read[k] is None:
+                read[k] = []
+        if run is None:
+            continue
+        if b and not held and st == "0000":
+            own.append((t, run))
+        held = bool(b)
+        for k in range(seats):
+            if "p%d" % (k + 1) in kv:
+                now = int(kv["p%d" % (k + 1)], 16) != 0xFFFF
+                if now and not down[k]:
+                    read[k].append((t, run))
+                down[k] = now
+    return own, read
+
+
 class Session:
     def __init__(self, out):
         self.out = out = Path(out)
@@ -75,6 +109,7 @@ class Session:
             r"seat (\d+) \(\w+\) played its own pad for frames (\d+)-(\d+) \(([^)]*)\)", host)]
         self.began = [(int(s), int(a)) for s, a in re.findall(
             r"seat (\d+) \(\w+\) plays its own pad at once from frame (\d+)", host)]
+        self.pads = [pads(p) if p else ([], [None, None]) for p in paths]
         self.turns, self.left = turns_of(self.seen[0])
         self.owner = {f: s for s, a, b, _ in self.spans for f in range(a, b + 1)}
 
@@ -110,7 +145,7 @@ def verdict(out, kind="turns", game=None):
     s, v = Session(out), []
     add = lambda st, name, why="": v.append((st, name, why))       # noqa: E731
     host, guest = s.logs
-    leaves = kind != "turns"
+    leaves = kind in ("skier", "waiter")
 
     go = ["our Saturn said GO" in t for t in s.logs]
     add(PASS if all(go) else UNSEEN, "both consoles started", "GO in the log of c1 %s, c2 %s" % tuple(go))
@@ -182,28 +217,90 @@ def verdict(out, kind="turns", game=None):
     ev = [x for x in s.spans if x[2] >= x[1] and any(x[0] == t[0] and x[1] <= t[2] and x[2] >= t[1] for t in s.turns)]
     changes = [(p, q) for p, q in zip(ev, ev[1:]) if p[0] != q[0] and q[1] - p[2] < 300]
     ways = {(p[0], q[0]) for p, q in changes}
-    if kind == "turns":
+    if not leaves:
         add(PASS if {(1, 2), (2, 1)} <= ways else UNSEEN, "the turn changed both ways",
             "seen: %s" % (", ".join("%d to %d" % w for w in sorted(ways)) or "none"))
         done = len(s.turns) >= 4 and any(x > s.turns[3][2] for x in s.left)
         add(PASS if done and [t[0] for t in s.turns[:4]] == [1, 2, 1, 2] else UNSEEN, "ski jumping played through",
             "turns of seats %s; the event left at runs %s" % ([t[0] for t in s.turns], s.left))
-    if kind == "turns":
+    if not leaves:
         pause = [g for g in (rep.gap(s.cons, p[0] - 1, p[2] - 5, p[2] + 40) for p, _ in changes) if g is not None]
         add(*limit("pause at a change of skier", pause, PAUSE_MS, least=max(1, min(2, len(changes)))))
     ms, none = s.presses(lambda i, turn, menu: turn == [i])
     add(*limit("skier's press to action", ms, TAP_MS, least=5, note="; %d with no reaction" % none))
-    ms, none = s.presses(lambda i, turn, menu: menu is not None)
-    add(*limit("menu press to action", ms, TAP_MS, least=4 if kind == "turns" else 2,
-               note="; %d with no reaction" % none))
+    menu_checks(s, 8 if kind in ("turns", "census") else 0, add)
     fps = [x for x in (rep.rate(s.cons[t[0] - 1][0], r) for t in s.turns for r in range(t[1] + 40, t[2] - 10, 20)) if x]
     fps = statistics.median(fps) if fps else None
     add(UNSEEN if fps is None else PASS if fps >= FPS else FAIL, "the bench kept full speed",
         "median %s runs/s in turns (30 is full; under %d the times above are the bench's)" % (
             "?" if fps is None else "%.1f" % fps, FPS))
+    if kind == "census":
+        got = census(s.out)
+        add(UNSEEN if len(got) < len(EVENTS) or any(None in f for _, _, f, _ in got) else PASS, "every event counted",
+            "%d of %d, fields a frame %s" % (len(got), len(EVENTS), sorted({k for _, _, f, _ in got for k in f}, key=str)))
     if leaves:
         leave_checks(s, kind, gone, cut, add)
     return v
+
+
+def menu_checks(s, least, add):
+    """The menus: nobody is let play alone there, and the game reads every press of either pad once."""
+    menu = {r for r, v in s.seen[0].items() if all(not st for st, _, _ in v)}
+    given = [(seat, a) for seat, a in s.began if a in menu]
+    add(FAIL if given else PASS if menu else UNSEEN, "no grant in a menu", "%d runs of menus, grants there: %s" % (
+        len(menu), given[:6] or "none"))
+    pick = min((r for r in s.seen[0] if r not in menu and r > 60), default=None)       # the event's mode was picked
+    for seat in (1, 2):
+        made = [x for x in s.pads[seat - 1][0] if pick is None or x[1] < pick - 60]
+        after = [x[1] for x in s.pads[seat - 1][0] if made and x[1] > made[-1][1]]      # the pick itself: not counted
+        word = s.pads[0][1][seat - 1]
+        got = [x for x in word or () if made and made[0][1] <= x[1] <= min(after[:1] + [made[-1][1] + 60])]
+        name = "seat %d's menu presses each read once" % seat
+        if word is None or len(made) < max(least, 1):
+            if least or word is not None and made:
+                add(UNSEEN, name, "%d made, %d wanted; its pad word %s" % (
+                    len(made), least, "not watched" if word is None else "watched"))
+            continue
+        lag = [(g[0] - m[0]) * 1000 for m, g in zip(made, got)] if len(made) == len(got) else []
+        add(PASS if len(made) == len(got) else FAIL, name, "%d made, %d read%s" % (len(made), len(got), (
+            "; median %.0f, worst %.0f ms to seat 1's game" % (statistics.median(lag), max(lag))) if lag else ""))
+
+
+def census(out):
+    """[(event, runs, {fields a frame: runs}, runs/s: median, least, most over whole seconds)] by seat 1's console."""
+    path = find(Path(out), 1, "watch.log")
+    rows, run, st, step, fpf, was = [], None, "0000", "0000", None, False
+    for line in path.read_text(errors="replace").splitlines() if path else ():
+        w = line.split()
+        kv = dict(x.split("=", 1) for x in w[3:] if "=" in x)
+        st, step, fpf = kv.get("st", st), kv.get("step", step), kv.get("fpf", fpf)
+        now = st != "0000" and step == "000a"
+        if now and not was:
+            rows.append([[], {}])
+        was = now
+        if "run" in kv and int(kv["run"], 16) < 1 << 24:
+            run = int(kv["run"], 16)
+            if now:
+                rows[-1][0].append((float(w[0]), run))
+                rows[-1][1][fpf] = rows[-1][1].get(fpf, 0) + 1
+    out = []
+    for n, (runs, fields) in enumerate(rows):
+        fps, t0 = [], runs[0] if runs else None
+        for t, k in runs:
+            if t - t0[0] >= 1.0:
+                fps.append((k - t0[1]) / (t - t0[0]))
+                t0 = (t, k)
+        if fps:
+            out.append((EVENTS[n] if n < len(EVENTS) else "event %d" % (n + 1), (runs[0][1], runs[-1][1]), fields,
+                        (statistics.median(fps), min(fps), max(fps))))
+    return out
+
+
+def census_text(out):
+    lines = ["%-14s runs %6d-%-6d fields a frame %-28s runs/s median %.1f, least %.1f, most %.1f" % (
+        (name,) + runs + (", ".join("%s: %d runs" % (int(k, 16) if k else "?", n) for k, n in sorted(
+            fields.items(), key=lambda x: -x[1])),) + fps) for name, runs, fields, fps in census(out)]
+    return lines + ["%d of %d events reached" % (len(lines), len(EVENTS))]
 
 
 def leave_checks(s, kind, gone, cut, add):
@@ -251,6 +348,8 @@ def main():
     ap.add_argument("--kind", choices=KINDS, default="turns")
     ap.add_argument("--game", help="the match id both helpers must have started")
     a = ap.parse_args()
+    if a.kind == "census":
+        print("\n".join(census_text(a.session)))
     return show(verdict(a.session, a.kind, a.game))
 
 

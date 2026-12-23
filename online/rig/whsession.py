@@ -3,10 +3,12 @@
 verdict for each (rig/whverdict.py), clean-up.
 
   whsession.py run EVIDENCE_DIR [--online DIR] [--sessions turns,skier,waiter] [--allow-pid N,N]
+  whsession.py run EVIDENCE_DIR --sessions census   (about 45 minutes: each event's fields a frame and runs a second)
   whsession.py preflight [--online DIR]          the checks alone; starts nothing
   whsession.py clean EVIDENCE_DIR/RUN            ends what a run killed outright left behind
 
-turns: 11 EVENT HEAT through speed skiing and all of ski jumping (seats 1, 2, 1, 2), both pads in the main menu first.
+turns: 11 EVENT HEAT through speed skiing and all of ski jumping (seats 1, 2, 1, 2), both pads in the main menu
+first, in turn and at once.
 skier: seat 2 leaves in its own first jump. waiter: seat 2 leaves in seat 1's first jump. Every press follows the
 games' own run count and state words. Results go to EVIDENCE_DIR/<date>-winter-heat-two-consoles/: RESULT.txt, and a
 folder a session with whactive's report.json, each console's logs and screenshots.
@@ -42,9 +44,10 @@ TRACK01 = "dac89189960729231ce3ec5b1679c09c"
 HOOK = "11dc6d619570f0218ebaa4c2fd7f7a35"
 ROOM_GB = 2
 SESSIONS = {
-    "turns": (["--menu", "8", "--other", "3", "--events", "2", "--presses", "100000", "--secs", "900"], 1500),
+    "turns": (["--menu", "8", "--other", "3", "--both", "16", "--events", "2", "--presses", "100000", "--secs", "900"], 1500),
     "skier": (["--menu", "6", "--leave", "2,5,90,2", "--events", "9", "--presses", "100000", "--secs", "900"], 1500),
     "waiter": (["--menu", "6", "--leave", "2,5,90,1", "--events", "9", "--presses", "100000", "--secs", "900"], 1500),
+    "census": (["--menu", "2", "--both", "12", "--events", "11", "--presses", "100000", "--secs", "3600"], 4500),
 }
 BUSY = re.compile(r"(?:^|[/\s])(?:dlink|beetle_probe|worker_probe|macemu|lsharness|twocon|whactive|whsession|fakemm|sbemu|"
                   r"netlink_bridge|sbhelper[\w-]*)\.py\b|/beetle-modem/|retroarch|mednafen|kronos|yabause", re.I)
@@ -280,6 +283,8 @@ def run(a):
                 codes.add(4)
                 tell("   last lines: %s" % " | ".join((out / ("%s.log" % name)).read_text(errors="replace").splitlines()[-3:]))
             v = whverdict.verdict(d, name, pinned_id("SBWH4"))
+            for line in whverdict.census_text(d) if name == "census" else ():
+                tell(line)
             for st, what, why in v:
                 tell("%-8s  %-38s %s" % (st, what, why[:600]))
             codes |= {1} if any(x[0] == whverdict.FAIL for x in v) else set()

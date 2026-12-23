@@ -8,7 +8,7 @@ console's own pad (emu/padserver.py): a pad the helper adds is not played while 
   /usr/bin/python3 rig/whactive.py OUT --online DIR --boot "Die Hard Arcade (Aether)" --idle 240    (any game)
 
 The script: seat 1 takes the title, moves the main menu's cursor --menu times (--options N: and the option menu's;
---other N: then seat 2's pad and seat 1's in turn, and seat 2's START picks) and picks 11 EVENT HEAT, the others join
+--other N: then seat 2's pad and seat 1's in turn, and seat 2's START picks; --both N: both at once) and picks 11 EVENT HEAT, the others join
 with START, everyone mashes A into the first event. While two or more compete, seat 1 stops now and then for --pair
 single taps; while one competes (each console by its own game's turn bytes) only that console taps A, about every
 --gap s; between turns every console does. It ends after --presses taps by a competing player, or --secs.
@@ -46,7 +46,8 @@ STEP = "060601B6"           # in a mode: 0x0A the event, 6 its card, 7-9 how to 
 STATE, SCREEN = "060601B4", "06061630"      # 0 in the front end's menus; the screen there (0x12 main, 0x14 option menu)
 SYM = (HERE.parent / "patches/winter-heat/build/hook.sym").read_text()
 # seat 1's pad word in the records the hook fills from each run's row (hook.c G.tab[1].data): the pad the game reads
-PAD1 = "%08X" % (int(re.search(r"^(\w+) \w _G$", SYM, re.M).group(1), 16) + 50)
+PAD1 = int(re.search(r"^(\w+) \w _G$", SYM, re.M).group(1), 16) + 50      # seat 2's 0x18 on, and so on
+FPF = "060FFC12"            # SGL's fields a frame, which the hook's step rate bit is read from
 
 
 def say(m):
@@ -88,6 +89,11 @@ class Player(threading.Thread):
 
     def hold(self, key, frames=6):
         padserver.ctl(self.ctl, ["hold", key, str(frames)], timeout=30)
+
+    def mash_menu(self, n, key, gap):
+        for _ in range(n):
+            self.hold(key, 4)
+            time.sleep(gap - 0.07)
 
     def turn(self):
         t = peek(self.ctl, TURN, 4)
@@ -133,6 +139,12 @@ class Player(threading.Thread):
                 other.hold("DOWN" if k % 2 == 0 else "UP", 4)
                 time.sleep(1.5)
                 self.hold("UP" if k % 2 == 0 else "DOWN", 4)
+                time.sleep(1.5)
+            if a.both:                  # both pads at once, each at its own pace
+                t = threading.Thread(target=other.mash_menu, args=(a.both, "UP", 0.62), daemon=True)
+                t.start()
+                self.mash_menu(a.both, "DOWN", 0.47)
+                t.join()
                 time.sleep(1.5)
             for _ in range(8):          # back on 11 EVENT HEAT, whatever a press that was not taken did
                 if peek(self.ctl, CURSOR, 1) == first:
@@ -286,7 +298,8 @@ def run(a):
         say("lockstep started (game %s)" % game)
         for p in ports:
             dl(p[0], {"watch": [["run", S_RUN, 4], ["stalls", S_STALLS, 2], ["turn", TURN, 4], ["cur", CURSOR, 1],
-                               ["opt", OPT, 1], ["st", STATE, 2], ["step", STEP, 2], ["scr", SCREEN, 2], ["p1", PAD1, 2]] +
+                               ["opt", OPT, 1], ["st", STATE, 2], ["step", STEP, 2], ["scr", SCREEN, 2], ["fpf", FPF, 1]] +
+                               [["p%d" % (k + 1), "%08X" % (PAD1 + 0x18 * k), 2] for k in range(n)] +
                                [["h%d" % (k + 1), "%08X" % (PAD_HIST + 6 * k), 6] for k in range(n)]})
         rig["players"] = [Player(i, p[1], a, rig) for i, p in enumerate(ports)]
         end = time.monotonic() + (a.idle or a.secs)
@@ -359,6 +372,8 @@ def main():
     ap.add_argument("--options", type=int, default=0, metavar="N", help="then OPTIONS, N moves there, and back")
     ap.add_argument("--other", type=int, default=0, metavar="N", help="then seat 2's pad and seat 1's move the main "
                     "menu's cursor in turn N times, and seat 2's START picks")
+    ap.add_argument("--both", type=int, default=0, metavar="N", help="then both pads press in the main menu at once, N "
+                    "times each at their own pace")
     ap.add_argument("--menu-only", type=float, default=0, metavar="SECS", help="end this long after the pick")
     ap.add_argument("--pair", type=int, default=12, help="seat 1's single taps while two or more compete")
     ap.add_argument("--gap", type=float, default=0.7)
