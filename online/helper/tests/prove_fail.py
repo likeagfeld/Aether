@@ -1805,7 +1805,7 @@ def active_mods():
 
 
 def main():
-    caught, timeouts = 0, []
+    caught, timeouts, sound = 0, [], {}         # sound: the tests to run -> whether they pass with nothing changed
     tmp = tempfile.mkdtemp()
     shutil.copytree(os.path.join(os.path.dirname(PY), "themes"), os.path.join(tmp, "themes"))    # the helper reads them
     try:
@@ -1908,6 +1908,13 @@ def main():
                 mods = ["test_lobby"]
             elif what.startswith("lobby return"):
                 mods = ["test_games", "test_e2e.Play.test_a_game_over_takes_both_misters_back_to_the_lobby_disc"]
+            if tuple(mods) not in sound:        # a test that fails by itself would catch every mutation
+                b = subprocess.run([sys.executable, "-m", "unittest", "-f"] + mods, cwd=HERE, stdout=subprocess.PIPE,
+                                   stderr=subprocess.STDOUT, env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"))
+                sound[tuple(mods)] = b.returncode == 0
+            if not sound[tuple(mods)]:
+                print("UNSOUND %s: %s fails with nothing changed" % (what, " ".join(mods)), flush=True)
+                continue
             try:
                 r = subprocess.run([sys.executable, "-m", "unittest", "-f"] + mods, cwd=HERE, env=env,
                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=PROVE_TIMEOUT_S)
