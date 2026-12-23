@@ -16,7 +16,7 @@ ONLY = [g for g in os.environ.get("SAVES_ONLY", "").split(",") if g]
 BUILDS = os.environ.get("HOOK_BUILDS")
 GAMES = [g for g in sorted(hooksave.DISCS) if not ONLY or g in ONLY]
 # The games whose shared save outlasts the call.
-KEPT = ("blast-chamber", "burning-rangers", "guardian-heroes", "megamix")
+KEPT = ("blast-chamber", "burning-rangers", "guardian-heroes", "megamix", "radiant-silvergun")
 
 
 def pattern(n, k):

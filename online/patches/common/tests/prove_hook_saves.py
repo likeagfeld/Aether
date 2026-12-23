@@ -25,6 +25,10 @@ MUTATIONS = [   # (game, name, file, old, new)
     ("megamix", "the save ends with the session", "hook.c", *SEATS),
     ("megamix", "a solo boot takes a session's save", "hook.c", '    else\n        LS_SAVE->magic = 0;',
      '    else\n        ;'),
+    ("radiant-silvergun", "the save ends with the session", "rsg_save.h", *SEATS),
+    ("radiant-silvergun", "a solo boot takes a session's save", "rsg_save.h", '    if (!session || stage->magic',
+     '    if (stage->magic'),
+    ("radiant-silvergun", "a failed Read's fresh save goes over the host's", "rsg_save.h", "        LS_SAVE->own = 0; ", "        ; "),
 ]
 
 
