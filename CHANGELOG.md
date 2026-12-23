@@ -11,6 +11,7 @@
 - The lobby keeps one waiting entry on the community matchmaker instead of one per player; when that player leaves, the next takes over within seconds.
 - A room offers only the games everyone in it has (a Lite disc has just its own game); a refused pick or Start names who lacks it.
 - Every player shows what they are doing, in the players list, the room and on the phone page: in the lobby, in someone's room, loading, playing, returning, reconnecting, or offline after 30 seconds off the call.
+- In a room, **Z** (on a Lite disc, **C**) shows the room list without leaving your room; **B** goes back.
 
 ### On the console
 - The game list updates itself at start-up, including games inside folders.
