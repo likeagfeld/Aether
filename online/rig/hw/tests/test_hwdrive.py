@@ -594,6 +594,73 @@ class JoinStart(Loop):
         self.assertTrue(self.results("BRAVO")[0]["ok"])
 
 
+class MoreMembers(Loop):
+    """A start that needs members who are not our two consoles: the host waits for them and never starts short."""
+
+    def extra(self, names, peer_seat=2):
+        """ALFA's page shows these extra members seated after ours (the simulation itself has two consoles)."""
+        real = self.h["ALFA"].state
+        self.others = list(names)
+
+        def state():
+            st = real()
+            room = st.get("room")
+            if room and room.get("i_host"):
+                seats = [dict(x) for x in room.get("seats", ()) if x.get("name")]
+                for x in seats:
+                    if x["name"] == "BRAVO":
+                        x["seat"] = peer_seat
+                seats += [{"name": n, "status": "In the room", "seat": 3 + i} for i, n in enumerate(self.others)]
+                st = dict(st, room=dict(room, seats=seats + [{"seat": 8}]))
+            return st
+        self.h["ALFA"].state = state
+
+    def starts(self):
+        return [x for k, x in self.h["ALFA"].calls if k == "do" and x["op"] == "start"]
+
+    def test_the_host_waits_for_the_third_member_and_starts_when_it_is_seated(self):
+        self.drivers([{"id": "%08X" % BM, "members": 3}], passes=1)
+        self.extra([])
+        self.go(40)                 # (longer, and the simulated guest goes idle: a real test card never does)
+        self.assertEqual(self.starts(), [])
+        w = self.results("ALFA", "waiting_for_members")
+        self.assertEqual((len(w), w[0]["have"], w[0]["want"]), (1, ["ALFA", "BRAVO"], 3))
+        self.others.append("GUEST3")
+        self.assertTrue(self.go(300, until=lambda: self.da.phase == "done" and self.db.phase == "done"))
+        self.assertEqual(len(self.starts()), 1)
+        self.assertEqual(self.results("ALFA")[0]["members"], ["ALFA", "BRAVO", "GUEST3"])
+
+    def test_it_never_starts_short_after_the_limit_the_start_is_given_up_with_the_members_named(self):
+        self.drivers([{"id": "%08X" % BM, "members": 4}], passes=1,
+                     limits={"total_s": 3600, "join_s": 60, "start_s": 60, "return_s": 60, "fails_in_row": 99,
+                             "helper_s": 20, "members_s": 100})
+        self.extra(["GUEST3"])
+        self.go(400, until=lambda: self.da.phase == "done")
+        self.assertEqual(self.starts(), [])
+        r = self.results("ALFA")[0]
+        self.assertFalse(r["ok"])
+        self.assertIn("3 of 4 members in the room after 100 s (ALFA, BRAVO, GUEST3)", r["why"])
+
+    def test_with_more_members_our_guest_must_hold_seat_2_or_nothing_starts(self):
+        self.drivers([{"id": "%08X" % BM, "members": 3}], passes=1,
+                     limits={"total_s": 3600, "join_s": 60, "start_s": 60, "return_s": 60, "fails_in_row": 99,
+                             "helper_s": 20, "members_s": 100})
+        self.extra(["GUEST3"], peer_seat=5)
+        self.go(400, until=lambda: self.da.phase == "done")
+        self.assertEqual(self.starts(), [])
+        self.assertIn("BRAVO is in seat 5, not seat 2", self.results("ALFA")[0]["why"])
+
+
+class SameGameTwice(Loop):
+    def test_a_guest_takes_the_entries_of_one_game_in_order_start_by_start(self):
+        games = [{"id": "%08X" % BM, "title": "first", "play_s": 8, "guest_leaves": True},
+                 {"id": "%08X" % BM, "title": "second", "play_s": 8, "guest_leaves": False}]
+        self.drivers(games, passes=1)
+        self.assertTrue(self.go(600, until=lambda: self.da.phase == "done" and self.db.phase == "done"))
+        self.assertEqual([r["title"] for r in self.results("BRAVO")], ["first", "second"])
+        self.assertEqual(len([c for c in self.h["BRAVO"].calls if c == ("ctl", ["menu"])]), 1)
+
+
 class AbsentMember(Loop):
     def test_one_failed_start_for_an_absent_member_then_a_long_wait_not_a_failure_every_few_minutes(self):
         self.drivers([{"id": "%08X" % BM, "title": "one"}, {"id": "%08X" % GH, "title": "two"}], passes=1,

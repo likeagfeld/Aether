@@ -58,12 +58,12 @@ IN_GAME_S = 0.5         # a press goes out only this soon after the helper said 
 FIRST_RUN = 30                  # no press before this run: the driver learns of a game's first runs by asking
                                 # (4 times a second), so an earlier press could not be sent on time
 DEFAULTS = {"play_s": 90.0, "after_guest_s": 20.0, "guest_leaves": True, "starts": 1, "stop_on_fail": False,
-            "table": None, "title": None, "mode": None, "look_s": 30.0, "active": None}
+            "table": None, "title": None, "mode": None, "look_s": 30.0, "active": None, "members": 2}
 # look_s: a game whose table says play_from is held in play this long past it, for a look at the TVs
 MODES = ("adaptive", "fixed", "breaks", "edge")     # the room's input delay modes, as the page names them; edge is
                                                     # "Per player"
 LIMITS = {"total_s": 4 * 3600.0, "join_s": 300.0, "start_s": 240.0, "return_s": 240.0, "fails_in_row": 3,
-          "helper_s": 60.0, "still_s": 30.0, "absent_s": 1200.0}     # still_s: a running game whose run number stands still this long
+          "helper_s": 60.0, "still_s": 30.0, "absent_s": 1200.0, "members_s": 600.0}     # still_s: a running game whose run number stands still this long
 GAME_KEYS = set(DEFAULTS) | {"id"}
 PLAN_KEYS = {"peer", "first_host", "defaults", "limits", "games", "passes", "stop_file", "tables"}
 
@@ -256,6 +256,8 @@ def check_plan(plan, tables):
             raise ValueError("plan: game %s: starts is 1 to 50" % e["title"])
         if e["mode"] is not None and e["mode"] not in MODES:
             raise ValueError("plan: game %s: mode is one of %s" % (e["title"], ", ".join(MODES)))
+        if not isinstance(e["members"], int) or isinstance(e["members"], bool) or not 2 <= e["members"] <= 8:
+            raise ValueError("plan: game %s: members is how many are seated before the start, 2 to 8" % e["title"])
         if e["active"] not in (None, "on", "off"):
             raise ValueError("plan: game %s: active (the host's turn-taking) is on or off" % e["title"])
         if e["table"] is not None and e["table"] not in tables:
@@ -389,10 +391,12 @@ class Driver:
     def game(self):
         return self.plan["games"][self.host_i]
 
-    def entry_for(self, gid):
-        for g in self.plan["games"]:
-            if g["id"] == (gid or "").lower():
-                return g
+    def entry_for(self, gid, nth=0):
+        """Our plan's entry for a game we are a guest in; a game listed more than once: its nth entry (the last, past
+        the end), as the host goes through the same list."""
+        same = [g for g in self.plan["games"] if g["id"] == (gid or "").lower()]
+        if same:
+            return same[min(nth, len(same) - 1)]
         e = dict(self.plan.get("defaults") or DEFAULTS)     # a game only the other console hosts: this plan's
         e.update(id=(gid or "").lower(), title=(gid or "?").upper())    # defaults, as the two plans share them
         e["table"] = (self.plan.get("by_game") or {}).get(e["id"], e.get("table"))
@@ -545,6 +549,28 @@ class Driver:
                 self.after_host_start(c)
             return
         g = self.game()
+        seated = [x for x in room.get("seats", ()) if x.get("name")]
+        names = [x.get("name") for x in seated]
+        short = None
+        if g["members"] > 2:                    # members who are not our two consoles: wait for them, never start short
+            there = [x for x in seated if x.get("status") in ("In the room", "Idle")]    # idle: at its menu, pad untouched
+            if seat.get("seat") not in (None, 2):
+                short = "%s is in seat %s, not seat 2 (the table's second seat)" % (self.plan["peer"], seat.get("seat"))
+            elif len(there) < g["members"]:
+                short = "%d of %d members in the room" % (len(there), g["members"])
+        if short:
+            if getattr(self, "members_t", None) is None:
+                self.members_t = self.clock()
+                self.note("waiting_for_members", title=g["title"], have=names, want=g["members"], why=short)
+            if self.clock() - self.members_t < self.lim["members_s"]:
+                return
+            waited, self.members_t = self.clock() - self.members_t, None
+            self.begin("host", g)
+            c = self.result("%s after %.0f s (%s)" % (short, waited, ", ".join(names)))
+            c["retry"] = False
+            self.fails -= 1                     # members who did not come are not a failed start of ours
+            return self.after_host_start(c)
+        self.members_t = None
         have = [x for x in room.get("games", ()) if x.get("id") == g["id"]]
         if not have or not have[0].get("all"):
             # a member's Saturn may not have said yet which discs it has (it is still starting): that is a wait
@@ -555,6 +581,7 @@ class Driver:
                 return
         waited, self.discs_t = (self.clock() - self.discs_t if getattr(self, "discs_t", None) else 0), None
         self.begin("host", g)
+        self.cur["members"] = names
         if not have or not have[0].get("all"):
             c = self.result("not every console has this disc after %.0f s (%s)" % (waited, (
                 "without it: " + ", ".join(have[0].get("without", ())) if have else "nobody lists %s" % g["id"].upper())))
@@ -753,8 +780,12 @@ class Driver:
         elif self.cur is None and getattr(self, "guest_go", None) is None:
             self.guest_go = self.clock()        # this start, as this console's helper first shows it
         if h and (self.cur is None):
-            g = self.entry_for(room.get("game"))
-            self.begin("guest", g, table_name=g["table"])
+            gid = (room.get("game") or "").lower()
+            seen = self.__dict__.setdefault("guest_n", {})
+            nth = seen.get(gid, 0)
+            seen[gid] = nth + 1
+            g = self.entry_for(gid, nth)
+            self.begin("guest", g, table_name=g["table"], nth=nth)
             self.cur["t_go"] = getattr(self, "guest_go", None) or self.clock()
             self.guest_go = None
             self.cur["launch_s"] = None
@@ -765,7 +796,7 @@ class Driver:
 
     def p_guest_play(self, st):
         c = self.cur
-        g = self.entry_for(c["game"])
+        g = self.entry_for(c["game"], c.get("nth", 0))
         if not self.press(st):
             c["t_end"] = self.clock()
             self.no_play()

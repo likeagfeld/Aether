@@ -566,3 +566,13 @@ class SessionEnd(PerPlayer):
         r = self.one(a, b)
         self.assertEqual((r["verdict"], r["host"]), ("INPUTS", None), r["why"])
         self.assertIn("the host's helper is neither of these two", r["why"])
+
+
+class SeatsOfOthers(ComparedChecks):
+    def test_what_the_host_compared_per_seat_and_did_not_is_printed_for_every_seat(self):
+        said = ("desyncs 0; checks compared: 500 runs, seat 1 500, seat 2 498, seat 3 500; not compared: seat 4 (none "
+                "from GUEST4 since run 1996)")
+        r = self.one(self.said(self.a, said), self.b)
+        self.assertEqual(r["verdict"], "PASS")
+        self.assertIn("checks compared: 500 runs, seat 1 500, seat 2 498, seat 3 500; not compared: seat 4 (none from "
+                      "GUEST4 since run 1996)", r["warn"])

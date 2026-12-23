@@ -47,6 +47,7 @@ class Looker:
                 self.games.setdefault(g["id"].lower(), (g.get("title") or g["id"].upper(), None))
         self.settle, self.answer_s, self.launch_runs = settle_runs, answer_s, launch_runs
         self.titles = dict((g["id"].lower(), g.get("title") or g["id"].upper()) for g in games)
+        self.plan_games, self.short = list(games), None
         self.still = None               # (sid, run, since): the run number as last seen to move
         self.alone = None               # since when the host has waited alone in its room
         self.alerted = set()            # what was already shouted (a session's stand-still, an alone wait)
@@ -82,7 +83,19 @@ class Looker:
         else:
             self.still = None
         seats = [x for x in room.get("seats", ()) if x.get("status") == "In the room"]
-        if room.get("i_host") and sid is None and len(room.get("seats", ())) < 2:
+        named = [x for x in room.get("seats", ()) if x.get("name")]
+        want = max([2] + [g.get("members", 2) for g in self.plan_games])
+        if room.get("i_host") and sid is None and 2 <= len(named) < want:
+            if self.short is None:
+                self.short = now
+            elif now - self.short >= ALONE_S and "short" not in self.alerted:
+                self.alerted.add("short")
+                self.alert("%d of %d members are in %s's room (%s): the others must join before the start" % (
+                    len(named), want, named[0].get("name", "the host"), ", ".join(x["name"] for x in named)))
+        else:
+            self.short = None
+            self.alerted.discard("short")
+        if room.get("i_host") and sid is None and len(named) < 2:
             if self.alone is None:
                 self.alone = now
             elif now - self.alone >= ALONE_S and "alone" not in self.alerted:

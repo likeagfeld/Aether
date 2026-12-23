@@ -189,8 +189,8 @@ class Alerts(unittest.TestCase):
 
     def test_a_host_alone_in_its_room_for_a_minute_is_said(self):
         b = Box()
-        alone = {"health": None, "room": {"game": "aaaa0002", "i_host": True, "seats": [{"name": "ALFA",
-                                                                                         "status": "In the room"}]}}
+        alone = {"health": None, "room": {"game": "aaaa0002", "i_host": True, "seats": [
+            {"name": "ALFA", "status": "In the room", "seat": 1}, {"seat": 2}, {"seat": 3}]}}
         b.states = [alone]
         lk = b.looker()
         b.run(lk, 50)
@@ -199,3 +199,14 @@ class Alerts(unittest.TestCase):
         self.assertEqual(b.said, ["ALFA waits ALONE in its room for 60 s: is the other Saturn at its menu and online?"])
         b.run(lk, 100)
         self.assertEqual(len(b.said), 1)
+
+    def test_a_room_short_of_the_members_a_start_needs_is_said_with_who_is_there(self):
+        b = Box()
+        b.states = [{"health": None, "room": {"game": "aaaa0002", "i_host": True, "seats": [
+            {"name": "ALFA", "status": "In the room", "seat": 1}, {"name": "BRAVO", "status": "In the room", "seat": 2},
+            {"seat": 3}]}}]
+        lk = hwlook.Looker(lambda: b.next(), GAMES + [{"id": "AAAA0003", "members": 4}], PLAY, b.recs.append,
+                           say=b.said.append, beep=b.beep, key=b.key, clock=lambda: b.t)
+        b.run(lk, 70)
+        self.assertEqual(b.said, ["2 of 4 members are in ALFA's room (ALFA, BRAVO): the others must join before the "
+                                  "start"])

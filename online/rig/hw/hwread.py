@@ -228,6 +228,8 @@ class Log:
                               first=int(d.group(2)) if d.group(2) else None,
                               parts=parts.group(1) if parts else None,
                               compared=None if c is None else int(c.group(1) or 0))
+                    seats_text = re.search(r"; (checks compared: .*?)(?:; seats given up|$)", m.group(13))
+                    st["checks_text"] = seats_text.group(1) if seats_text else None
                     if st["desyncs"] and cur["desync_raw"] is None:
                         cur["desync_raw"] = raw
                 cur["stat"] = st
@@ -336,6 +338,8 @@ def judge(sid, sa, sb_, names, min_runs):
             if s["stat"] is not None and s["stat"]["compared"] is not None]     # helpers that say what they compared
     told = [s for s in says if s["stat"]["compared"] and s["stat"]["desyncs"] is not None]
     row["compared"] = told[0]["stat"]["compared"] if told else None
+    if told and told[0]["stat"].get("checks_text"):
+        row["warn"].append(told[0]["stat"]["checks_text"])      # per seat, the members that are not ours too
     if says:
         host = told[0] if told else None        # the count is the comparing helper's, in either mode
     if (says and told) or (not says and not per and host is not None and host["stat"] is not None
