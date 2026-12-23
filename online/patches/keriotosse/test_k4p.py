@@ -758,6 +758,182 @@ class Customisations(unittest.TestCase):
         self.assertEqual(menu[0x06020F74 - 0x0601D000:0x06020F76 - 0x0601D000], b"\x73\x0b")   # module = stage + 11
 
 
+STAGE_BLOCK, STAGE_SIZE, STAGE_SIGN = 0x25C63780, 0xBEC0, 0x6A60
+STAGE_WAIT, STAGE_TRIES = 300, 2                 # fields without a byte that end a try, and the tries (ker4_stage.h)
+
+
+def stage_files():
+    """Made-up STAGE.SPR (8 blocks of 24 sectors, then the board's graphics) and GAMETTL.SPR (9 blocks of 7 sectors);
+    stage 9's line in rows 82-94 of its block's 128-byte rows, in columns 9-118."""
+    stage = b"".join(bytes(((k * 31 + i * 7 + (i >> 8)) & 0xFF) | 1 for i in range(2048)) for k in range(265))
+    ttl = bytearray(bytes((i * 5 + (i >> 9)) & 0xFF for i in range(9 * 14336)))
+    for y in range(82, 95):
+        for x in range(128):
+            on = 9 <= x <= 118 and (x * 7 + y * 3) % 5 < 2 or x in (9, 118)
+            ttl[8 * 14336 + y * 128 + x] = (88 if (x + y) % 3 else 87) if on else 0
+    return stage, bytes(ttl)
+
+
+def run_stage(stage, ttl, reads):
+    """host_stage.c over ker4_stage.h: [(result, tries, fields, GFS_Load into the picture, the ninth's sector read,
+    checksum outside the block, open handles, the block, what the screen's block showed)] for each (name, sector, dst,
+    size, tries); the last: (times a field found it changed, written before the read's end, or while VDP1 drew, work
+    RAM-L changed elsewhere)."""
+    tmp = Path(tempfile.mkdtemp(prefix="ker4-stage-"))
+    try:
+        for f in ("host_stage.c", "ker4_stage.h"):
+            shutil.copy(str(HERE / f), str(tmp / f))
+        (tmp / "S").write_bytes(stage)
+        (tmp / "G").write_bytes(ttl)
+        subprocess.run([shutil.which("cc"), "-std=c99", "-O1", "-Wall", "-Wextra", "-Werror", "-o", str(tmp / "t"),
+                        str(tmp / "host_stage.c")], check=True)
+        cmds = "".join("read %s %d %X %d %s\ndump %s\n" % (r + (tmp / ("b%d" % k),)) for k, r in enumerate(reads))
+        out = subprocess.run([str(tmp / "t"), str(tmp / "S"), str(tmp / "G")], input=cmds, stdout=subprocess.PIPE,
+                             universal_newlines=True, check=True).stdout.splitlines()
+        got = []
+        for k in range(len(reads)):
+            v = out[2 * k].split()
+            got.append((int(v[0]), int(v[1]), int(v[2]), int(v[3]), int(v[4]), v[5], int(v[6]),
+                        (tmp / ("b%d" % k)).read_bytes(), tuple(int(x) for x in v[7:11])))
+        return got
+    finally:
+        shutil.rmtree(str(tmp), ignore_errors=True)
+
+
+def plain_picture(line):
+    """The drawn picture, worked out here: LINE is None or the 13 rows of 128 bytes."""
+    out = []
+    for y in range(90):
+        for x in range(120):
+            inside = 4 <= x <= 115 and 4 <= y <= 85
+            v = (0xB129 if x in (4, 115) or y in (4, 85) else 0x9042) if inside else 0
+            if line and 38 <= y < 51 and line[(y - 38) * 128 + x + 4]:
+                v = 0xFFFF if line[(y - 38) * 128 + x + 4] == 88 else 0xB9CE
+            out.append(v)
+    return bytes(STAGE_SIGN) + struct.pack(">10800H", *out)
+
+
+@unittest.skipUnless(shutil.which("cc"), "no host cc")
+class Stage(unittest.TestCase):
+    """The VS stage select's pictures (ker4_stage.h, the hook's own code): STAGE.SPR has eight."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.stage, cls.ttl = stage_files()
+
+    def reads(self, sector, tries):
+        return run_stage(self.stage, self.ttl, [("STAGE.SPR", sector, STAGE_BLOCK, STAGE_SIZE, t) for t in tries])
+
+    def test_other_reads_pass_through(self):
+        got = run_stage(self.stage, self.ttl, [("STAGE.SPR", 192, 0x25C3EB80, -1, "e"),
+                                               ("STAGE.SPR", 24, STAGE_BLOCK, 2048, "e"),
+                                               ("STAGE.SPR", 24, 0x25C3EB80, STAGE_SIZE, "e")])
+        self.assertEqual([g[:3] for g in got], [(1234, 0, 0), (2048, 0, 0), (STAGE_SIZE, 0, 0)])
+        self.assertEqual([g[3] for g in got], [0, 1, 0])
+
+    def test_a_failed_read_is_tried_again(self):
+        """Each way a read ends or fails: the disc's picture as soon as a try works, whatever came before."""
+        tries = ("o", "O", "p", "d", "eo", "no", "ho", "so")
+        for k in range(8):
+            want = self.stage[24 * k * 2048:24 * k * 2048 + STAGE_SIZE]
+            for t, g in zip(tries, self.reads(24 * k, tries)):
+                self.assertEqual((t, g[1]), (t, len(t)))
+                self.assertTrue(g[7] == want, (k, t))
+
+    def test_it_gives_up_with_the_plain_picture(self):
+        for t, g in zip("ensh", self.reads(72, "ensh")):
+            self.assertEqual(g[1], STAGE_TRIES, t)
+            self.assertLessEqual(g[2], STAGE_TRIES * (STAGE_WAIT + 10) + 5, t)
+            self.assertTrue(g[7] == plain_picture(None), t)
+
+    def test_only_a_silent_drive_ends_a_try(self):
+        """A try lasts as long as bytes come, however slowly; without one it lasts STAGE_WAIT fields, half way too."""
+        slow, silent, half = self.reads(72, ("d", "s", "h"))
+        self.assertEqual(slow[1], 1)
+        self.assertGreater(slow[2], 5000)
+        self.assertGreaterEqual(silent[2], STAGE_TRIES * STAGE_WAIT)
+        self.assertGreaterEqual(half[2], STAGE_TRIES * (STAGE_WAIT + 4))        # its bytes come in the fifth field
+
+    def test_nothing_half_read_is_shown(self):
+        """The block on screen changes once, from the old one to the new one within a field: after the last read has
+        ended and VDP1 has drawn. The rest of work RAM-L is not touched."""
+        tries = ("o", "p", "d", "ho", "e", "n", "h")
+        for sector in (0, 168, 192):
+            for t, g in zip(tries, self.reads(sector, tries)):
+                self.assertEqual((sector, t) + g[8], (sector, t, 1, 0, 0, 0))
+
+    def test_the_same_state_and_answer_whatever_the_disc_did(self):
+        """Lockstep: the answer, all memory outside the block (the kernel's error word, the RNG) and no handle left open
+        are the same for no failure, some, and all; and the code takes no step and draws no random number."""
+        for sector in (0, 168, 192):
+            got = self.reads(sector, ("o", "O", "d", "eo", "ho", "e", "n", "s", "h"))
+            self.assertEqual({(g[0], g[5], g[6]) for g in got}, {(STAGE_SIZE, got[0][5], 0)})
+        src = (HERE / "ker4_stage.h").read_text()
+        src += body(hook_src(), "long ker_stage_read(long fid, long sct, u32 dst, long size)")
+        for w in ("ker_step", "ker_synch", "slrandom", "ls_", "S.run", "KER_RNG"):
+            self.assertNotIn(w, src)
+
+    def test_the_ninth_is_drawn(self):
+        """Every byte of the block is ours, the sign is empty, and the whole line is in it; without the line's sector
+        the plain picture."""
+        line = self.ttl[8 * 14336 + 82 * 128:8 * 14336 + 95 * 128]
+        ok, late, never = self.reads(192, ("o", "eo", "e"))
+        self.assertTrue(ok[7] == plain_picture(line))
+        self.assertTrue(late[7] == ok[7])
+        self.assertTrue(never[7] == plain_picture(None))
+        self.assertEqual([g[3:5] for g in (ok, late, never)], [(0, 0)] * 3)     # never STAGE.SPR's sector 192
+        pic = struct.unpack(">10800H", ok[7][STAGE_SIGN:])
+        self.assertEqual(sum(v in (0xFFFF, 0xB9CE) for v in pic), sum(v != 0 for v in line))
+
+    def test_the_patch(self):
+        self.assertIn((0x06020CA8, 4, 0x06004BE8, "KV_STAGERD"), table("ker_menu_always"))
+        self.assertIn("#define KV_STAGERD ((u32)ker_stage_read)", (HERE / "ker_patches.h").read_text())
+        b = body(hook_src(), "long ker_stage_read(long fid, long sct, u32 dst, long size)")
+        self.assertLess(b.index("KER_MAC_SAVE;"), b.index("ks_stage_read("))
+        self.assertLess(b.index("ks_stage_read("), b.index("KER_MAC_RESTORE;"))
+
+    @unittest.skipUnless(CUE, "needs KER4_CUE (the retail cue)")
+    def test_retail(self):
+        """The literal's only two loaders are the select's; the discs' own files give the picture and the whole line."""
+        f = mkker4().read_files(CUE, ["MENU.BIN", "STAGE.SPR", "GAMETTL.SPR"])
+        menu, base = f["MENU.BIN"], 0x0601D000
+        loads = [base + o for o in range(0, len(menu) - 1, 2) if menu[o] >> 4 == 0xD and
+                 ((base + o + 4) & ~3) + menu[o + 1] * 4 == 0x06020CA8]
+        self.assertEqual(loads, [0x06020B16, 0x06020B5A])
+        line = f["GAMETTL.SPR"][8 * 14336 + 82 * 128:8 * 14336 + 95 * 128]
+        self.assertEqual(set(line), {0, 87, 88})
+        self.assertEqual([min(i % 128 for i, v in enumerate(line) if v), max(i % 128 for i, v in enumerate(line) if v)],
+                         [9, 118])
+        got = run_stage(f["STAGE.SPR"], f["GAMETTL.SPR"], [("STAGE.SPR", 24 * k, STAGE_BLOCK, STAGE_SIZE, "o")
+                                                           for k in range(9)])
+        for k in range(8):
+            self.assertTrue(got[k][7] == f["STAGE.SPR"][24 * k * 2048:24 * k * 2048 + STAGE_SIZE], k)
+        self.assertTrue(got[8][7] == plain_picture(line))
+
+    @unittest.skipUnless(CUE, "needs KER4_CUE (the retail cue)")
+    def test_the_spare_block_is_free(self):
+        """The kernel loads each module's files by a list (0x06016CF8, by module). MENU for a VS select (6, 7) loads
+        nothing into work RAM-L; the modules that use it load it themselves, and a match's (11-19) lies below ours."""
+        src = (HERE / "ker4_stage.h").read_text()
+        spare = int(re.search(r"#define KS_SPARE +0x20([0-9A-F]{6})UL", src).group(1), 16)
+        f = mkker4().read_files(CUE, ["0", "MENU.SPR", "GAME.WIN"])
+
+        def word(a):
+            return struct.unpack_from(">I", f["0"], a - 0x06004000)[0]
+        low = {}
+        for m in range(20):
+            a = word(0x06016CF8 + 4 * m)
+            while word(a):
+                if 0x00200000 <= word(a + 4) & 0x0FFFFFFF < 0x00300000:
+                    o = word(a) - 0x06004000
+                    low.setdefault(m, []).append((f["0"][o:o + 8], word(a + 4)))
+                a += 8
+        self.assertEqual(low, dict([(m, [(b"MENU.SPR", 0x00200000)]) for m in (3, 4, 5)] +
+                                   [(m, [(b"GAME.WIN", 0x00290000)]) for m in range(11, 20)]))
+        self.assertGreaterEqual(spare, 0x00290000 + len(f["GAME.WIN"]))
+        self.assertLessEqual(spare + STAGE_SIZE, 0x00300000)
+
+
 class Guard(unittest.TestCase):
     """The return goes through Aether's guard (lsnet.h ls_sysres), not plain SYSRES."""
 
