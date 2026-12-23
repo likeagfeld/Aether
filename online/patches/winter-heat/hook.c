@@ -39,6 +39,9 @@
 #define LS_PARTS
 #define LS_FREEZE
 #define LS_READ2                    /* says LS_CAP_READ2: hook_idle reads the FIFO through each field (no ls_read2 call) */
+/* The Lite path's reboot: the game runs at the 352 clock (NOTES.md), so the 320 clock first, as Aether's launcher
+   does on its return (menu/launcher/lmain.c: SYS_CHGSYSCK(0); its entry is *0x06000320). */
+#define LS_LITE_PREP() ((void (*)(long))(*(volatile unsigned long *)0x06000320))(0)
 #define LS_IGR_DIAG                 /* ls_sysres reports Aether's guard and stub to the helper first (igrdiag.h) */
 #define LS_PROBE   B(0x26061E37)    /* the main menu's cursor (rig/lagbench.py); used by PROBE=1 builds only */
 #define LS_ACTIVE                   /* the one player competing plays its own pad at once (lsnet.h) */
