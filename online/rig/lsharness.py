@@ -883,6 +883,7 @@ class Harness:
         self.br_voice, self.br_voice_at = 1, -10000     # Burning Rangers: the console's voice bits, its line's start
         self.br_own_end = self.br_own_pos = None        # ... and when this console's own line ended / passed its point
         self.watch = None
+        self.pool = {}                  # br: pool_note
 
     def u32(self, a):
         return int.from_bytes(self.s.peek(a, 4), "big")
@@ -1100,7 +1101,34 @@ class Harness:
         st = self.pump()
         self.s.run(1, pads)
         self.fields += 1
+        if self.game == "br" and self.armed:
+            pool_note(self.pool, st["run"], self.u32(MB + 0x178))
+            self.s.poke(MB + 0x178, bytes(4))
         return st
+
+
+POOL_HOLDS = 725                    # Burning Rangers: the map polygons its pool holds up to the release's cap (hook.c POOL_CAP)
+
+
+def pool_note(p, run, wanted):
+    """Keep in p what a field's fills of the map's polygon pool wanted at most (the HARNESS hook's count, refused ones too)."""
+    if not wanted:
+        return
+    p["fields"] = p.get("fields", 0) + 1
+    if wanted > p.get("most", 0):
+        p.update(most=wanted, at=run)
+    p.setdefault("refused", 0)
+    p.setdefault("in", 0)
+    if wanted > POOL_HOLDS:
+        p["refused"] += wanted - POOL_HOLDS
+        p["in"] += 1
+
+
+def pool_line(p):
+    if not p:
+        return "map polygon pool: not counted (no map drawn, or a hook without the HARNESS count)"
+    return ("map polygon pool: at most %d of %d entries wanted, at run %d; refused %d entries in %d fields of %d" %
+            (p["most"], POOL_HOLDS, p["at"], p["refused"], p["in"], p["fields"]))
 
 
 def C_ram(s):
@@ -1459,6 +1487,9 @@ def main():
         (h.s.out / "rwatch.json").write_text(json.dumps([dict(run=k[0], cpu=k[1], pc="%08X" % k[2], pr="%08X" % k[3],
                                                              n=v[0], lo="%08X" % v[1], hi="%08X" % v[2])
                                                         for k, v in sorted(rlog.items())]))
+    if a.game == "br":
+        out["pool"] = h.pool
+        print(pool_line(h.pool), flush=True)
     print(json.dumps(out), flush=True)
 
 

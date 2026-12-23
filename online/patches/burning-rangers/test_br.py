@@ -271,6 +271,22 @@ class Source(unittest.TestCase):
         self.assertIn("#define LS_MB     0x26001400 ", s)
         self.assertRegex((HERE / "../../rig/lsharness.py").read_text(), r'"br": dict\([^#]*mb=0x06001400,')
 
+    def test_the_freeze_report_is_off_here(self):
+        # the home keeps its 400 B floor for the game's fixes (Retail.test_the_hook_fits_its_home); make STUCK=1 for a rig
+        self.assertIn("#ifndef STUCK\n#define LS_NO_STUCK ", self.src())
+        self.assertIn("$(if $(STUCK),-DSTUCK)", (HERE / "Makefile").read_text())
+
+    def test_the_rig_counts_the_pools_refusals(self):
+        sys.path.insert(0, str(HERE / "../../rig"))
+        import lsharness
+        self.assertEqual(lsharness.POOL_HOLDS, (POOL_END - 0x060CB800) // 0x18)
+        p = {}
+        for run, wanted in ((1, 0), (2, 725), (3, 740), (4, 726), (5, 300)):
+            lsharness.pool_note(p, run, wanted)
+        self.assertEqual(p, {"most": 740, "at": 3, "refused": 16, "in": 2, "fields": 4})
+        self.assertIn("refused 16 entries in 2 fields", lsharness.pool_line(p))
+        self.assertIn("not counted", lsharness.pool_line({}))           # no probe in that hook: never "0 refused"
+
     def test_each_pad_step_restarts_the_vblank_leaves_count(self):
         # without it hook_vbl reads the SMPC in play, 12 s after the last wait
         self.assertRegex(self.src(), r"CALL\(PARSE\)\(\);\n    vb\.quiet = 0;\n")
@@ -1163,6 +1179,7 @@ class Retail(unittest.TestCase):
         if hs.exists():                                                   # the rig's mailbox: HARNESS builds only
             self.assertEqual(mkbr.symbols(hs)["_bss_max"], 0x060D3600)
             self.assertEqual(mkbr.symbols(hs)["_hbss_start"], POOL_END)
+        self.assertFalse([s for s in sym if "ls_stuck" in s or "ls_sk" in s])     # built with STUCK=1: not a release
         # the headroom floor: 768 B in the release build (was 4 KB, then 1 KB for the mission end's _stash, 2,604 B,
         # 2026-12-17; then 408 B of Aether's stub copy, 2026-12-18: NOTES.md, In-game reset); the HARNESS build fits
         # (its bss assert above)

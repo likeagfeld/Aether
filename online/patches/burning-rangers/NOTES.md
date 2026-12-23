@@ -2722,7 +2722,7 @@ Opt-in in lsnet.h; the other games' release hooks keep their bytes (all 21 built
 
 ### The freeze report (LS_STUCK)
 
-On by default in common/lsnet.h; LS_NO_STUCK opts a hook out (all but this one, for now). Here hook_vbl calls
+On by default in common/lsnet.h; LS_NO_STUCK opts a hook out (every one, for now). Here, with STUCK=1, hook_vbl calls
 ls_stuck once no pad step has run for 1 s: S.run not moved for 15 s more in a session, not in ls_wait and not in
 ls_send, sends "IGR4 run pc sr pr word cc" (igrdiag.h's line, 54 bytes, one a field when the FIFO is empty), six times
 10 s apart, then once a minute, and stops where it is once a step runs. PC, SR and PR are what the vblank interrupted:
@@ -2752,9 +2752,10 @@ The dropped one's 8-10 fields more were measured once and are more than its cycl
 (no step runs): 161 cycles a field, and 0.44 ms every 4th field from 12 s on, 11,438 of its 11,686 cycles the leave's own
 wait for the pads.
 
-Room: release home 492 B free without the report, 100 B with it, under the user's 400 B floor: test_the_hook_fits_its_home fails on purpose for now:
-lowering the pool cap to 0x060CFA80 (404 B free) drops map polygons (The pool cap, 2026-12-22). HARNESS builds leave the report out
-(LS_NO_STUCK: no room beside the rig's code); it is tested on release builds with the rig's 16550.
+Room: **the report is off in this game's release** (LS_NO_STUCK, 2026-12-22): release home 492 B free without it, 100 B
+with it, under the user's 400 B floor, and the room is not to come from the pool (a cap of 0x060CFA80 gave 404 B free
+and drops map polygons: The pool cap, 2026-12-22). It comes back only in a home that is neither. `make STUCK=1
+B=build-stuck` builds the release with it, for a rig with a 16550; HARNESS=1 has no room for it.
 
 ### The rig's build draws what the release draws (2026-12-22)
 
@@ -2763,4 +2764,5 @@ HARNESS builds had a pool cap of their own, 0x060CF8A8 (690 entries), to make ro
 one cap and the one .hbss, and the rig's mailbox is 0x06001400-0x0600157F (hook.ld .mbox, rig/lsharness.py's mb), as in
 the release layout's pair above. test_the_rigs_build_has_the_releases_pool_cap pins the three places.
 The thunks' HARNESS probe counts the entries each fill of the pool wanted, refused ones too, at MB+0x174, and the most any
-fill wanted at MB+0x178 (it was the highest address, which stops at the cap). Over 725 is a refusal.
+fill wanted at MB+0x178 (it was the highest address, which stops at the cap). Over 725 is a refusal. rig/lsharness.py
+prints both for every run (pool_line): the most wanted, and the entries refused.

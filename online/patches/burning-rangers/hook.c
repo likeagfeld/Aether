@@ -77,8 +77,8 @@
 #define LS_PADW  4
 #define LS_LSR_GONE 120             /* a UART that reads 0xFF this often in a row: the call is lost (under 0.5 ms of a wait) */
 #define LS_STUCK_ATTR __attribute__((section(".hbss2")))
-#ifdef HARNESS
-#define LS_NO_STUCK                 /* no room for it with the rig's code; the release build runs on the rig's 16550 */
+#ifndef STUCK
+#define LS_NO_STUCK                 /* the freeze report: it would take the room under the home's 400 B floor (NOTES.md) */
 #endif
 #define LS_FREEZE                   /* hook_vbl asks whether the main loop is in ls_wait */
 #define LS_SENDS_SYNC               /* a console whose movie is over steps on with LS_PAD_SYNC until every seat's is */
