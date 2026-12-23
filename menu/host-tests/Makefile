@@ -157,7 +157,7 @@ EXTRA_test_ovdraw := ../views/ovdraw.c
 CFLAGS_test_ovdraw := -I../views -I../ui -Istub -Wno-enum-compare
 # 2026-12-10: every Online screen's layout, each art shape (test_ongeom.c)
 EXTRA_test_ongeom := ../views/ondraw.c
-CFLAGS_test_ongeom := -I../views -I../ui -Istub -Wno-enum-compare
+CFLAGS_test_ongeom := -I../views -I../ui -Istub -Wno-enum-compare -fstack-protector-all
 # hardware 2026-12-02 (the library's header kept AETHER over ONLINE): the header's wordmark by ONLINE.BIN's flags
 CFLAGS_test_hdrmark := -I../views -I../ui -Istub
 # a numbered beta build (tools/sbuild.py passes -DOM_BETA from manager/release/BETA)
