@@ -38,6 +38,10 @@ MUTATIONS = [   # (game, name, file, old, new)
     ("fighting-vipers", "the save ends with the session", "hook.c", *SEATS),
     ("fighting-vipers", "a solo boot takes a session's save", "hook.c", '    if (S.seats && SAVE_STAGE->magic',
      '    if (SAVE_STAGE->magic'),
+    ("battle-garegga", "the save ends with the session", "hook.c", *SEATS),
+    ("battle-garegga", "a solo boot takes a session's save", "hook.c", '    if (S.seats && SAVE_STAGE->magic',
+     '    if (SAVE_STAGE->magic'),
+    ("battle-garegga", "a failed Read's fresh save goes over the host's", "hook.c", "        LS_SAVE->own = 0; ", "        ; "),
 ]
 
 
