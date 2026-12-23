@@ -605,6 +605,16 @@ int sbc_room_do(uint8_t op, uint8_t a, uint32_t b)
     return got >= 2 ? r[1] : 0;
 }
 
+int sbc_room_do_disc(uint8_t op, uint8_t a, uint32_t b, const uint8_t disc[SB_DISC_REPORT])
+{
+    uint8_t q[6 + SB_DISC_REPORT] = { op, a, (uint8_t)(b >> 24), (uint8_t)(b >> 16), (uint8_t)(b >> 8), (uint8_t)b };
+    uint8_t r[4];
+    memcpy(q + 6, disc, SB_DISC_REPORT);
+    int got = request(SB_T_ROOM_DO, q, sizeof(q), SB_T_OK, r, sizeof(r), 3);
+    if (got < 0) return -1;
+    return got >= 2 ? r[1] : 0;
+}
+
 int sbc_room_wait(bool yes)
 {
     return sbc_room_do(yes ? SB_RO_WAIT : SB_RO_UNWAIT, 0, 0);
