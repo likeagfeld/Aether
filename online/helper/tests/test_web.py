@@ -493,6 +493,17 @@ class Round5(Page):
         wa.C.H.lobby_loading = True
         self.assertEqual(self.get(wa)["me"]["status"], "Loading the lobby")
 
+    def test_a_console_still_in_a_game_that_is_over_is_not_shown_as_playing(self):
+        (a, b), (wa, wb) = self.playing(("A", "B"))
+        self.runs((a, b), 0, 10)
+        self.assertEqual(self.do(wa, op="end")[0], 200)
+        self.advance(1.0)
+        a.set_returning(False)
+        with mock.patch.object(a, "_where_out", return_value=sb.W_PLAYING):     # its console has not come back
+            self.assertEqual(self.get(wa)["me"]["status"], "Game over: press Reset")    # no lobby disc to load here
+            with mock.patch.object(wa.C.H, "lobby_disc_here", return_value=True):
+                self.assertEqual(self.get(wa)["me"]["status"], "Game over")
+
 
 class Round6(Page):
     """Go offline is offline: peers drop the player at once (a household link included), no invite reaches it, and
