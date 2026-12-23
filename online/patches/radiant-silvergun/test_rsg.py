@@ -24,6 +24,7 @@ HERE = Path(__file__).resolve().parent
 SWB = HERE.parent.parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(SWB / "tools"))
+sys.path.insert(0, str(SWB / "helper"))
 import mkrsg  # noqa: E402
 
 CUE = os.environ.get("RSG_CUE")
@@ -69,6 +70,63 @@ class Logic(unittest.TestCase):
         for k in range(MAX):
             s = (s * 31 + ((k * 7 + 1) & 0xFF if k < n else 0xEE)) & 0xFFFFFFFF
         return "%08x" % s
+
+    def gates(self, asks, still, delay=7, dead=None, absent=False, runs=200):
+        """Two consoles on the helper's own relay (width 2): asks(run, opened) says whether a scene asks at that run,
+        still(seat, run) whether that console's drive stands still; dead: the run seat 1's console leaves at. Returns
+        each console's runs a gate opened at."""
+        import sbhelper
+        relay = sbhelper.LsRelay(2, delay, width=2)
+        relay.consoles = {0, 1}
+        if absent:
+            relay.absent.add(1)
+        cmds, opened = ["gate"], ([], [])
+        p = subprocess.Popen([self.exe], stdin=subprocess.PIPE, stdout=subprocess.PIPE, universal_newlines=True, bufsize=1)
+        self.addCleanup(p.stdout.close)
+        def ask(line):
+            p.stdin.write(line + "\n")
+            p.stdin.flush()
+            return int(p.stdout.readline().split()[1])
+        p.stdin.write("gate\n")
+        for run in range(runs):
+            live = [k for k in (0, 1) if not (k and (absent or dead is not None and run >= dead))]
+            if dead == run:
+                relay.dead.add(1)
+            for k in live:
+                relay.put(k, run + delay, ask("say %d %d" % (k, still(k, run))))
+            relay.emit()
+            b = relay.bundles[run]
+            for k in live:
+                if ask("take %d %x %x %d" % (k, int.from_bytes(b[:2], "big"), int.from_bytes(b[2:4], "big"),
+                                             asks(run, len(opened[k])))):
+                    opened[k].append(run)
+        p.stdin.close()
+        p.wait(10)
+        return opened
+
+    def test_a_gate_opens_at_one_run_once_both_drives_stand_still(self):
+        one = lambda run, n: run >= 20 and n == 0
+        self.assertEqual(self.gates(one, lambda k, r: 1), ([28], [28]))         # the answer is a delay and a run away
+        a, b = self.gates(one, lambda k, r: k == 0 or r >= 60)
+        self.assertEqual((a, b), ([67], [67]))
+
+    def test_a_gate_opens_for_the_player_still_there(self):
+        """The helper plays a seat that left as an idle pad, 0x0000; one empty from the start reads 0xFFFE."""
+        one = lambda run, n: run >= 40 and n == 0
+        for dead in (10, 38, 41, 45, 50):
+            a, _ = self.gates(one, lambda k, r: k == 0, dead=dead)              # seat 1's drive moved to the end
+            self.assertEqual(len(a), 1, dead)
+        self.assertEqual(self.gates(one, lambda k, r: r >= 90, dead=10)[0], [97])   # ... but its own drive still counts
+        self.assertEqual(self.gates(one, lambda k, r: 1, absent=True)[0], [48])
+
+    def test_a_gate_right_after_another_waits_for_the_drive_again(self):
+        """The first scene starts a track; the next asks at once and must wait for its end, not take old answers."""
+        for gap in (1, 3, 7, 8):
+            asks = lambda run, n: run >= 20 and n == 0 or run >= 28 + gap and n == 1
+            a, b = self.gates(asks, lambda k, r: r < 28 or r >= 120)
+            self.assertEqual(a, b)
+            self.assertEqual(a[0], 28)
+            self.assertGreaterEqual(a[1], 127)
 
     def test_a_valid_staged_block_keeps_its_header_and_its_data_in_place(self):
         self.assertEqual(self.run_("stage %d 0 1" % MAX), ["keep %d data 44" % (44 + MAX)])
@@ -316,22 +374,22 @@ class Source(unittest.TestCase):
     def test_a_scene_goes_on_once_every_drive_stands_still(self):
         """One console's drive must not move the game: the gate opens on the bundle's word, at one run on every console."""
         s = src("hook.c")
-        for d in ("DRIVE_CHK  0x06009184", "DRIVE_STAT ((int (*)(void))0x0600915C)", "MUSIC_RET  0x06009A26",
-                  "DRIVE_UP   1 ", "MOVIE_OVER 2 "):
+        for d in ("DRIVE_CHK  0x06009184", "DRIVE_STAT ((int (*)(void))0x0600915C)", "MUSIC_RET  0x06009A26"):
             self.assertIn("#define " + d, s)
         self.assertIn("divert(DRIVE_CHK, (unsigned long)hook_drive);", s)
         self.assertIn("""    if (!S.armed || (unsigned long)__builtin_return_address(0) == MUSIC_RET)
         return drive_still();
-    G.ask = 1;
-    return G.all & DRIVE_UP;
+    return gate_open(&G.gate);
 """, s)
-        self.assertIn("""    if (G.ask && drive_still())
-        S.local |= DRIVE_UP;
-    G.ask = 0;
+        self.assertIn("    S.local |= gate_say(&G.gate, drive_still);\n", s)
+        self.assertIn("    G.gate.still = 1;\n", s)
+        self.assertIn("""        if (b >= LS_PAD_ABSENT)
+            b = 0;
+        else
+            all = 0;
+        G.gate.bits |= b & GATE_BITS;
+        G.tab[i ? 15 : 0].data = (unsigned short)~(b & ~GATE_BITS);
 """, s)
-        self.assertIn("G.ended && G.all & MOVIE_OVER ?", s)
-        self.assertIn("all &= b | b >> 1;", s)
-        self.assertIn("(b >= LS_PAD_ABSENT ? 0 : b & ~DRIVE_UP)", s)
 
     def test_the_header_lives_in_the_hooks_bss(self):
         self.assertIn("static unsigned long save_head[11];", src("hook.c"))

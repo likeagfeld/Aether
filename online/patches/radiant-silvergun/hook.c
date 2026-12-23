@@ -19,8 +19,6 @@
 #define DRIVE_CHK  0x06009184                       /* 1: the drive stands still; the stages hold a scene on it 13 times */
 #define DRIVE_STAT ((int (*)(void))0x0600915C)      /* the drive's status: 1 paused, 2 in standby */
 #define MUSIC_RET  0x06009A26                       /* its call in 0BIOS's own music task, which every console runs for itself */
-#define DRIVE_UP   1                                /* in a pad (a bit no button has): this console's drive stands still */
-#define MOVIE_OVER 2                                /* in LS_PAD_SYNC and LS_PAD_ABSENT only */
 #define DELTA      0x0601D559                       /* fields since the last pass, set before the pad read */
 #define FRAMES     0x0601D534                       /* +1 every pass */
 #define SL_RANDOM  0x060FFF3C
@@ -61,6 +59,8 @@ static void wait_watch(void);
 #define LS_ABCS_PLAY                /* A+B+C is the sword, Start the pause */
 #include "lsnet.h"
 
+#include "rsg_gate.h"
+
 struct per {                        /* SGL PerDigital, 0x18 bytes */
     unsigned char id, ext;
     unsigned short data, push, pull;
@@ -75,8 +75,8 @@ static struct {
     unsigned short bupcfg[6];       /* this console's devices from BUP_Init, in a session */
     unsigned long end_at, end;      /* the movie's end flag; the value its own end left there (held) */
     unsigned char vb;               /* wait_watch: the vblank bit it last saw */
-    unsigned char ended, all;       /* our movie is over (held); this run's bundle, every seat's: DRIVE_UP, MOVIE_OVER */
-    unsigned char ask;              /* a scene waits for the drive */
+    unsigned char ended, all;       /* our movie is over (held); this run's bundle has every seat's over */
+    struct gate gate;               /* a scene that waits for the drive */
 } G;
 
 static unsigned long ls_hash(void)
@@ -97,6 +97,7 @@ void stock_pad(void);
 long stock_atan(long y, long x);
 
 #define T2 __attribute__((section(".text2"), noinline))     /* hook_boot copies it before the game runs */
+#define T3 __attribute__((section(".tail2"), noinline))     /* after the entry stub, where the IP is loaded */
 
 /* The divider's result for 0/0 follows CPU timing (a hit spark's direction), so every console takes 0. */
 long T2 hook_atan(long y, long x)
@@ -122,19 +123,17 @@ static void T2 wait_watch(void)
     G.vb = vb;
 }
 
-static int T2 drive_still(void)
+static int T3 drive_still(void)
 {
     return (unsigned)(DRIVE_STAT() - 1) < 2;
 }
 
-/* In place of DRIVE_CHK: in a session a scene goes on once a bundle says every console's drive stands still, so at one
-   run on all. */
-int T2 hook_drive(void)
+/* In place of DRIVE_CHK: in a session a scene goes on at the run whose bundle says so (rsg_gate.h), one run on all. */
+int T3 hook_drive(void)
 {
     if (!S.armed || (unsigned long)__builtin_return_address(0) == MUSIC_RET)
         return drive_still();
-    G.ask = 1;
-    return G.all & DRIVE_UP;
+    return gate_open(&G.gate);
 }
 
 static void T2 arm(void)
@@ -150,6 +149,7 @@ static void T2 arm(void)
     L(SL_RANDOM) = G.seed;
     L(GAME_RNG) = G.seed >> 16;
     L(FRAMES) = 0;
+    G.gate.still = 1;
     ls_arm();
 }
 
@@ -175,7 +175,7 @@ int T2 hook_skip(void)
         G.end = L(G.end_at);
         G.ended = 1;
     }
-    L(G.end_at) = G.ended && G.all & MOVIE_OVER ? G.end : 0;
+    L(G.end_at) = G.ended && G.all ? G.end : 0;
     return 0;
 }
 
@@ -194,9 +194,7 @@ void hook_pad(void)
     }
     S.local = digital();
     ls_leave_watch((S.local & LS_LEAVE) == LS_LEAVE);
-    if (G.ask && drive_still())
-        S.local |= DRIVE_UP;
-    G.ask = 0;
+    S.local |= gate_say(&G.gate, drive_still);
     if (ret == OPEN_RET || ret == END_RET) {
         lit = ret == OPEN_RET ? OPEN_LIT : END_LIT;
         if (L(lit) == SKIP_TEST) {          /* the movie's first pass */
@@ -213,10 +211,15 @@ void hook_pad(void)
         stock_pad();
         return;
     }
-    for (all = 3, i = 0; i < PLAYERS; i++) {
+    G.gate.bits = 0;
+    for (all = 1, i = 0; i < PLAYERS; i++) {
         b = ls_pad_of(i);
-        all &= b | b >> 1;                  /* a seat that left (LS_PAD_ABSENT) holds nobody: both */
-        G.tab[i ? 15 : 0].data = (unsigned short)~(b >= LS_PAD_ABSENT ? 0 : b & ~DRIVE_UP);
+        if (b >= LS_PAD_ABSENT)
+            b = 0;
+        else
+            all = 0;
+        G.gate.bits |= b & GATE_BITS;
+        G.tab[i ? 15 : 0].data = (unsigned short)~(b & ~GATE_BITS);
     }
     G.all = all;
     B(DELTA) = 1;

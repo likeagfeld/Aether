@@ -277,10 +277,16 @@ The game reads backup RAM once, at boot, and keeps the whole save in RAM after t
 - Scenes that wait for the drive: 0x06009184 (1: paused or in standby) is each console's own answer, and 13 places in
   the stages (STG01: the title and one more; STG02 5, STG03 2, STG04 2, STG05 2) hold a scene on it before its music.
   Two drives gave two runs, and the games split from the title on (also before the movie work). hook_boot diverts it to
-  hook_drive: a gate asks, the next pass's pad says DRIVE_UP (bit 0, no button's), and it opens at the run whose bundle has
-  every seat's. Not in place, as hook_pollstat does: some gates wait for a track to end. 0BIOS's music task keeps its own
-  answer. _hook_end 0x06042FDC (36 B free), .text2 end 0x060027B4 (76 B free), 8 B free in the IP's second page.
-  Two Beetle consoles, seat 2's seeks 400 ms slower: split at run 1,107 before, equal for 1,451 steps after.
+  hook_drive (rsg_gate.h): while a gate asks, each pad says "still" or "moving" in bits 0-2 (no button's), and it opens at
+  the run whose bundle has a "still" and no "moving". A seat that left says neither. "Still" is bit 0 and bit 1 in
+  turn, a gate each, so answers on their way when one opens do not open the next. Not in place, as hook_pollstat
+  does: some gates wait for a track to end. 0BIOS's music task keeps its own answer. Nothing else gets there: 0BIOS has no
+  bsr to 0x06009184 or 0x0600915C, no stage names 0x0600915C or 0x0600DCF0 below it. A drive that never reports still
+  holds both, as in the stock game; no limit yet (the longest track is 87 s).
+  _hook_end 0x06042FE4 (28 B free), .text2 end 0x0600276C (148 B), .tail2 end 0x06002ED8 (288 B).
+  Two Beetle consoles, seat 2's seeks 400 ms slower: split at run 1,107 before; now 5,000 runs, 1,250 checks, 0
+  desyncs, the held state equal but for two file reads' progress (runs 243-261, 2,672-2,674). Seat 2 gone at run
+  1,000: seat 1 passes the first gate and plays on (with one answer a pad it stayed there, 600 runs).
 - Play on a bad line (two Beetle consoles, delay 3, 110 ms, 30% of fields sent nothing, seat 2's seeks 150 ms slower,
   every step held and compared; emulator only): 6,001 steps, equal from run 262 (before it, twice, the boot read's
   progress), 1,501 checks, 0 desyncs. 2,179 of 3,041 passes of play held; A+B+C 125 times, Start 62, all with fields in
@@ -289,8 +295,8 @@ The game reads backup RAM once, at boot, and keeps the whole save in RAM after t
   skipped by either seat's Start, a bundle lost on each console, the other seat's CD 150 ms slower: both leave at run
   1,388; 5,817 runs in the two, 1,450 checks, 0 desyncs. Nobody presses: 5,091 runs, still in the movie, 1,271 checks, 0
   desyncs. The partner gone in the movie: A+B+C+Start leaves.
-- Tests: test_rsg.py, 31 (logic on the host, the patched BACK_CHK code on an SH-2 model, source agreement, and with
-  RSG_CUE the retail disc and the disc mkrsg.py writes); prove_fail.py, 44 mutations caught; test_hook.py, 8 in the
+- Tests: test_rsg.py, 34 (logic on the host, the patched BACK_CHK code on an SH-2 model, source agreement, and with
+  RSG_CUE the retail disc and the disc mkrsg.py writes); prove_fail.py, 47 mutations caught; test_hook.py, 8 in the
   Mac Beetle rig (fresh default unlocked and written by the host; every console plays the host's save, options and
   key table; a guest's backup RAM unchanged; offline the retail save untouched; host and guest A/B equal through
   Stage 3, through a game over, a continue, the weapon save screen, the ranking and the attract's gameplay demo, in
