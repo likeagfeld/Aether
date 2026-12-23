@@ -51,7 +51,6 @@ public static class RoomUpdates
     public static List<RoomUpdate> Find(OnlineGames list, string root)
     {
         var o = new List<RoomUpdate>();
-        if (o.Count == 0) return o;         // NOT WIRED YET (the tests' red run)
         string online = Path.Combine(root, OnlineIndex.Folder);
         try
         {
@@ -73,10 +72,8 @@ public static class RoomUpdates
     }
 
     /// <summary>The card folder of the disc whose update was cut off and waits to be finished, or null. Reads only.</summary>
-    public static string? Pending(string root) =>      // NOT WIRED YET
-        NotYet(Path.Combine(root, JournalSdPath.TrimStart('/').Replace('/', Path.DirectorySeparatorChar)));
-
-    static string? NotYet(string journal) => null;
+    public static string? Pending(string root) =>
+        RoomDisc.Pending(Path.Combine(root, JournalSdPath.TrimStart('/').Replace('/', Path.DirectorySeparatorChar)));
 
     /// <summary>Finishes a cut-off update, before the card's lists are written: what was done, in a sentence, or null
     /// when nothing waited. A journal cut while it was written is removed (the disc is as it was); one whose disc is
@@ -84,7 +81,6 @@ public static class RoomUpdates
     public static string? ResumePending(CardFs fs)
     {
         string journal = fs.Host(JournalSdPath);
-        if (journal.Length > 0) return null;         // NOT WIRED YET
         if (!File.Exists(journal)) return null;
         fs.Verify();
         if (RoomDisc.Pending(journal) is not string disc) { File.Delete(journal); return null; }

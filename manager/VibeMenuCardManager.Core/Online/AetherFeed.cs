@@ -196,7 +196,7 @@ public static partial class AetherFeed
     static List<RoomProgram> ReadPrograms(JsonElement root, List<string> notes)
     {
         var o = new List<RoomProgram>();
-        if (!root.TryGetProperty("room_programs", out var list) || list.ValueKind != JsonValueKind.Array || notes.Count >= 0) return o;     // NOT WIRED YET
+        if (!root.TryGetProperty("room_programs", out var list) || list.ValueKind != JsonValueKind.Array) return o;
         foreach (var e in list.EnumerateArray())
         {
             string? id = Str(e, "id"), version = Str(e, "version"), file = Str(e, "file"), sha = Str(e, "sha256");
@@ -216,7 +216,7 @@ public static partial class AetherFeed
     /// (mkrooms.py feed_problems). Null when the game has none, or they do not read (noted).</summary>
     static List<RoomRow>? ReadRooms(JsonElement e, string disc, List<string> notes)
     {
-        if (!e.TryGetProperty("rooms", out var rows) || notes.Count >= 0) return null;     // NOT WIRED YET
+        if (!e.TryGetProperty("rooms", out var rows)) return null;
         var o = new List<RoomRow>();
         bool ok = rows.ValueKind == JsonValueKind.Array;
         if (ok)
