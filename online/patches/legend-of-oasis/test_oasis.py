@@ -404,6 +404,16 @@ def hook_src():
 class Source(unittest.TestCase):
     """hook.c's rules that the host build cannot run."""
 
+    def test_the_home_is_filled_from_the_file(self):
+        """0x06002EF0-0x06002FFF (zero on the retail disc) is the start of the hook's own image, loaded with OASIP.BIN: no
+        hole and no variable there, so nothing relies on what those bytes held. The bss is elsewhere and zeroed."""
+        ld = (HERE / "hook.ld").read_text().replace("\r\n", "\n")
+        home = ld[ld.index("    . = 0x06002EF0;\n"):ld.index("    .text2 ")]
+        self.assertEqual(home, "    . = 0x06002EF0;\n    _hook_start = .;\n    .text : { *(.text.*) *(.text) *(.rodata*) }\n"
+                               "    .data : { *(.data*) }\n    _hook_end = .;\n")
+        self.assertIn("    .bss 0x060023E8 (NOLOAD) : {", ld)
+        self.assertIn("HOOK_BASE, MAILBOX = 0x06002EF0, 0x06003FF8\n", (HERE / "mkoasis.py").read_text().replace("\r\n", "\n"))
+
     def test_config_is_the_host_builds(self):
         def knobs(text):
             return sorted(set(re.findall(r"^#define (LS_\w+)(?:[ \t]+([^/\n]*?))?\s*(?:/\*.*)?$", text, re.M)) -
@@ -747,16 +757,17 @@ class Disc(unittest.TestCase):
 
     def test_oasip_is_the_retail_ip_with_the_hook(self):
         ip = self.file("OASIP.BIN")
-        hook = (HERE / "build" / "hook.bin").read_bytes()
-        self.assertEqual(len(ip), 0x2000)
-        self.assertEqual(ip[0x1000:0x1000 + len(hook)], hook)
-        self.assertFalse(any(ip[0x1000 + len(hook):]))          # the mailbox's 8 bytes stay zero
+        at = self.sym["_hook_start"] - 0x06002000
+        hook = (HERE / "build" / "hook.bin").read_bytes()[:self.sym["_hook_end"] - self.sym["_hook_start"]]
+        self.assertEqual((len(ip), at), (0x2000, 0xEF0))
+        self.assertEqual(ip[at:at + len(hook)], hook)
+        self.assertFalse(any(ip[at + len(hook):]))              # the mailbox's 8 bytes stay zero
         self.assertEqual(struct.unpack(">I", ip[0xEE8:0xEEC])[0], self.sym["_hook_boot"])
         from mkdisc import Track, parse_cue
         src = Path(os.environ["OASIS_CUE"]).resolve()
         rt = Track(src.parent / parse_cue(src)[0])
         retail = b"".join(rt.user(n) for n in range(16))
-        self.assertEqual([o for o in range(0x1000) if ip[o] != retail[o]], [o for o in range(0xEE8, 0xEEC)
+        self.assertEqual([o for o in range(at) if ip[o] != retail[o]], [o for o in range(0xEE8, 0xEEC)
                                                                             if ip[o] != retail[o]])
         sysip = b"".join(self.t.user(n) for n in range(16))
         self.assertEqual(sysip[0x40:0x48], b"JTUBKAEL")

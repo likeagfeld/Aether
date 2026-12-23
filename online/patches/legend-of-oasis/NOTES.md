@@ -152,6 +152,8 @@ Delay: the room's (not measured).
   (607), also with a bundle lost on each console in the movie, a 150-field CD delay and 90 fields of skew; 2,300 runs
   with 575 checks, 0 desyncs, both players walking and hitting from about run 1,110. The partner gone: A+B+C+Start leaves
   5 fields after the press in play, 2 in the movie.
+  The hook's bytes 0x06002EF0-0x06003FCB stay as the file has them (7,050 fields of a session, both consoles), and a write
+  watch on 0x06002EF0-0x06002FFF over 7,942 fields (one console, no session) sees only the BIOS before the game starts.
 - Not yet: MiSTer, two Saturns, a real helper; save + CONTINUE; a boss; chapters 2-4.
 
 ## Open risks
