@@ -46,6 +46,8 @@ EXTRA_test_pgcycle := $(SDW) ../app/sd.c ../app/satfs.c ../app/info.c ../app/art
 EXTRA_test_persist := $(SDW) ../app/sd.c ../app/persist.c fake_satiator.c
 # 0.2: the cheat trip marker at boot (sd.c om_sd_trip_probe)
 EXTRA_test_tripprobe := $(SDW) ../app/sd.c fake_satiator.c
+# a disc's own ids (2026-12-23): the stamp's reader and trailer, and its read from an image on the card
+EXTRA_test_onstamp := $(SDW) ../app/sd.c ../app/satfs.c fake_satiator.c
 EXTRA_test_ptrip := $(SDW) ../app/sd.c ../app/info.c ../app/satfs.c ../pop/ptrip.c fake_satiator.c
 CFLAGS_test_ptrip := -Istub -I../views -I../ui
 # one game's CHEATS.PAK record through the real sd.c
