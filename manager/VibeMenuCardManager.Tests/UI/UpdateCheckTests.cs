@@ -247,8 +247,10 @@ public class UpdateCheckTests
             await w.CheckForUpdates(manual: true);
             await w.InstallUpdate(w.AvailableUpdate!);
             int atCancel = closed ? -1 : starts.Count;
+            string work = Path.Combine(app, VibeMenuCardManager.Core.Update.AppUpdate.WorkName);
+            File.WriteAllText(Path.Combine(work, "prepared once"), "");
             await w.InstallUpdate(w.AvailableUpdate!);                      // the button again
-            int atSecond = closed ? -1 : starts.Count;
+            int atSecond = closed || !File.Exists(Path.Combine(work, "prepared once")) ? -1 : starts.Count;       // nothing unpacked again
             // hours later the player has changed one of the Card Manager's files: the plan is made again at the close
             File.WriteAllText(Path.Combine(app, "NOTICE.txt"), "my own notes in the notice");
             refuse = false;
