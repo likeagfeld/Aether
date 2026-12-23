@@ -86,8 +86,8 @@ class Hook(unittest.TestCase):
         return st, bytes.fromhex(st["peek_%08x" % IMAGE]), Path(out, "bup-after.bin").read_bytes()
 
     def test_every_console_plays_the_hosts_save(self):
-        """The host's VFIGHTER_ON (an option changed) is what every console's game reads, never its own; a guest's
-        backup RAM is left as it was."""
+        """The host's VFIGHTER_ON (an option changed) is what every console's game reads, never its own; no console's
+        backup RAM, the host's included, is written on the way to the title."""
         default = disc_default(self.cue)
         host = vf2_save(default, f=(OPTION, b"\x03"))
         mine = vf2_save(default)
@@ -95,8 +95,7 @@ class Hook(unittest.TestCase):
             bup = lsharness.bup_image([mine])
             st, image, after = self.boot(host, bup, own, tempfile.mkdtemp(prefix="vf2-save-"))
             self.assertEqual(image[OPTION], 3, own)
-            if not own:
-                self.assertEqual(after, bup)
+            self.assertEqual(after, bup, own)
 
     def test_a_host_with_no_online_save_plays_the_fresh_one(self):
         """The host has only the retail save: every console starts from the disc's fresh image, the retail file
