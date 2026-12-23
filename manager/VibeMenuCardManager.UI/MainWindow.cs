@@ -301,6 +301,7 @@ public sealed partial class MainWindow : Window
         Closed += (_, _) => { try { _installing?.Cancel(); } catch (ObjectDisposedException) { } };     // an update's download ends with the window
         Closed += (_, _) => StartUpdater();                 // and a prepared update is installed once it has really closed
         if (checkUpdatesOnStart) Opened += (_, _) => ShowUpdateFailure();      // before the check: its banner carries the reason too
+        if (checkUpdatesOnStart) Opened += (_, _) => OlderOfferTask = OfferOlderSettings();
         if (checkUpdatesOnStart && _settings.CheckForUpdates) Opened += async (_, _) => await CheckForUpdates(manual: false);
         // the real app cleans the made discs' work folder: leftovers of an earlier run go at start-up
         OnlineSweep = checkUpdatesOnStart;
@@ -390,6 +391,7 @@ public sealed partial class MainWindow : Window
                                                             MI("Import covers…", async () => await ImportCovers()),
                                                             MI("Saves on the card…", async () => await ShowSaves()),
                                                             MI("Import saves from Kai / Rings…", async () => await ShowImport()),
+                                                            MI(OlderImportMenuItem, async () => await ImportOlderSettings()),
                                                             new Separator(), MI("Exit", Close) } },
                 _editMenu,
                 new MenuItem { Header = "_View", Items = { MI("Expand all", () => SetAllCollapsed(false)),
