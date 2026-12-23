@@ -748,7 +748,7 @@ void om_onui_returned(om_onui *u, int back, const char *news)
         return;
     }
     if (u->sess.in_room && u->sc == OM_SC_LOBBY) to(u, OM_SC_ROOM, 0);
-    if (news && *news) dialog(u, OM_DL_CANT_JOIN, news, "");
+    if (back == OM_RET_BACK && news && *news) dialog(u, OM_DL_CANT_JOIN, news, "");
 }
 
 void om_onui_count(om_onui *u, uint8_t n)

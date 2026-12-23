@@ -21,6 +21,7 @@ void om_istl_fade_in(void);                  /* ... and from its end to om_istl_
 #ifdef OMSAT_FAKECARD
 void om_istl_gt_phase(int ph);               /* fake build: the boot-gap trace's phase (0x30 = after the card load) */
 #endif
+void om_istl_quick(void);                    /* the boot after a room's game: no minimum loading UI time */
 void om_istl_slow(uint32_t vblanks);         /* fake build (FAKESCRIPT.SLOWBOOT): hold each of steps 1-5 this long */
 void om_istl_abort(void);                    /* before a fatal screen: offsets off, nothing more drawn */
 /* Before the menu loop, with anim= known: lets the fade-in (and a shown loading UI's minimum time) finish. */

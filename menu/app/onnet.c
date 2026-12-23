@@ -547,6 +547,12 @@ static uint32_t host(uint16_t at)
 static uint32_t s_cid[OM_GLUE_PICK];
 static uint16_t s_clib[OM_GLUE_PICK];
 static uint8_t s_cn, s_cok;
+static uint32_t s_cwait;                    /* a read the card did not answer: its answered commands by then
+                                             * (s_diag.ok), + 1; 0 none */
+#define OM_CACHE_TRIES 3u                   /* reads the card may leave unanswered, in all (a session online) */
+#define OM_CACHE_GAP_S 120u                 /* ... and the wait from one such read to the next try: this, then twice it */
+static uint8_t s_ctries;
+static uint32_t s_cnext;                    /* the frame from which the next try may come */
 static int cache_one(const om_idx_line *l, void *ctx)
 {
     uint16_t e;
@@ -554,7 +560,33 @@ static int cache_one(const om_idx_line *l, void *ctx)
     if (s_cn < OM_GLUE_PICK && (e = lib_dir(l->dir)) != 0xFFFFu) { s_cid[s_cn] = l->id; s_clib[s_cn++] = e; }
     return 0;
 }
-static void cache_read(void) { s_cn = 0; idx_scan(cache_one, 0); s_cok = 1; }
+static void cache_read(void)
+{
+    uint32_t t = s_diag.tmo;                               /* satiator.h: the card's unanswered commands so far */
+    s_cn = 0;
+    idx_scan(cache_one, 0);
+    s_cok = s_diag.tmo == t;                               /* read once the card answered all of it (no file is an
+                                                            * answer: no games). A command it did not answer (2026-12-22):
+                                                            * not read, so a card that answers again is read again */
+    s_cwait = s_cok ? 0 : s_diag.ok + 1u;
+    if (!s_cok && s_ctries < OM_CACHE_TRIES) s_ctries++;
+    s_cnext = g_frames + s_ctries * OM_CACHE_GAP_S * g_fps;
+}
+/* ... but not before it has answered some other command of the menu's since (the music, a cover, a title): each try
+ * on a card that stays silent is a full timeout with the menu stopped (about 28 s on hardware, satiator.h), and this
+ * is asked on every quiet frame. Until then Online asks the card nothing for itself. And OM_CACHE_TRIES such reads in
+ * all: a card that answers reads but stalls on a path (the live stall of 2026-12-03) would otherwise cost a timeout
+ * for every read of the music's it answers -- and those OM_CACHE_GAP_S apart, then twice that, so the menu is the
+ * player's in between */
+static int cache_wait(void)
+{
+    return s_ctries >= OM_CACHE_TRIES || (s_cwait && (s_cwait == s_diag.ok + 1u || (int32_t)(g_frames - s_cnext) < 0));
+}
+/* a quiet frame online */
+static void cache_tick(void)
+{
+    if (!s_cok && !cache_wait()) cache_read();
+}
 static uint16_t lib_cached(uint32_t id)
 {
     uint8_t k;
@@ -702,7 +734,7 @@ static uint8_t s_cok;
 static uint16_t lib_of(uint32_t id, void *ctx)
 {
     (void)ctx;
-    if (s_cok) return lib_cached(id);
+    if (s_cok || cache_wait()) return lib_cached(id);
     s_fid = id;
     s_flib = 0xFFFFu;
     idx_scan(find_one, 0);
@@ -723,7 +755,7 @@ static void link_tick(void)
     }
     if (om_glue_quiet(&s_g)) {                             /* the card's reads: between POLLs only */
         if (s_hostq != 0xFFFFu) { uint16_t at = s_hostq; s_hostq = 0xFFFFu; host_now(at); }   /* its request: next tick */
-        if (!s_cok && s_u.sess.st == OM_SS_ONLINE) cache_read();
+        if (s_u.sess.st == OM_SS_ONLINE) cache_tick();
         if (s_rt_miss) titles();
         load_check();
         if (s_g.rgame != s_cov_id) {                       /* one game's library entry a frame (lib_dir) */

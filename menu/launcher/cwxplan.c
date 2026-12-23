@@ -85,6 +85,20 @@ int om_cwx_plan_make(const uint8_t *ip, uint32_t ip_len, uint32_t lba, uint32_t 
     return 0;
 }
 
+uint32_t om_cwx_warm_entry(const uint8_t *ip, uint32_t ip_len)
+{
+    static const uint8_t aip[8] = { 0xD0, 0x01, 0x40, 0x2B, 0x00, 0x09, 0x00, 0x09 };
+    if (ip_len < OM_CWX_WARM_AIP + 12u || memcmp(ip + 0x10, "SEGA TP OMSAT", 13) || memcmp(ip + OM_CWX_WARM_AIP, aip, 8)
+        || be32(ip + OM_CWX_WARM_AIP + 8) != be32(ip + 0xF0) || !be32(ip + OM_CWX_WARM_INIT))
+        return 0;
+    return OM_CWX_IP + OM_CWX_WARM_INIT;
+}
+
+void om_cwx_warm_clean(uint8_t *hw)
+{
+    memset(hw + OM_BIOS_SEM, 0, OM_BIOS_SEM_N);
+}
+
 const char *om_cwx_strerror(int rc)
 {
     switch (rc) {

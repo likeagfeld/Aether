@@ -433,6 +433,25 @@ static void host_online(void)
     u.dl = OM_DL_CANT_JOIN;                                        /* a notice up at the read: dropped, not kept */
     om_onui_returned(&u, 0, "");
     CHECK_INT(u.host, 0); CHECK_INT(u.act.kind, OM_LA_NONE);
+    /* 2026-12-22 (the user; #15): the held room's game is already starting -- no "Rejoin?", straight to the room (the
+     * load follows from there); a held New room is dropped; the room's news is no dialog here */
+    online(&u);
+    u.sync = 1;
+    om_onui_host(&u, 1);
+    u.sess.in_room = 1;
+    om_onui_returned(&u, OM_RET_STARTING, "Cancelled by the host");
+    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.sync, 0);   /* RED: OM_DL_REJOIN, the lobby */
+    CHECK_INT(u.host, 0); CHECK_INT(u.act.kind, OM_LA_NONE); CHECK_INT(u.sess.in_room, 1);
+    online(&u);                                                    /* no game starting: asked, as before */
+    u.sync = 1;
+    u.sess.in_room = 1;
+    om_onui_returned(&u, 0, "");
+    CHECK_INT(u.dl, OM_DL_REJOIN); CHECK_INT(u.sc, OM_SC_LOBBY);
+    online(&u);                                                    /* back from the room's own game: the room, its news */
+    u.sync = 1;
+    u.sess.in_room = 1;
+    om_onui_returned(&u, OM_RET_BACK, "Cancelled by the host");
+    CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_INT(u.sc, OM_SC_ROOM);
 }
 
 static void online(om_onui *u)

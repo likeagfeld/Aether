@@ -21,7 +21,12 @@
                                              * helper's REATTACH_QUIET_S 1.0 (a relay call forwards a HELLO after less to
                                              * the peer as game data; R11 #20 2026-12-11), as before 4b4b2e65 */
 #define OM_GLUE_LOAD_OWN 1u                 /* LOAD's why: our own pick (a room's start is 2, the partner's) */
+#define OM_GLUE_LOAD_ROOM 2u
 #define OM_GLUE_LEFT_S 10u                  /* after we leave a room, no LOAD outside one is taken for this long, s */
+#define OM_GLUE_LEFT_DUE 2u                 /* om_glue.left: our own LEAVE has had no answer yet -- the helper may still
+                                             * have us in the room. Until it answers (OK, or its "no room") or a ROOM
+                                             * comes without a room, that room is not shown and never loaded, and the
+                                             * LEAVE is sent again, one try before each POLL */
 
 int om_nh_modem(void);
 int om_nh_dial_begin(void);
@@ -93,7 +98,8 @@ typedef struct {
     uint8_t ridx[OM_ROOM_SLOTS];
     sb_load_t load;                         /* the last LOAD (the game to mount) */
     uint8_t load_out;                       /* it came outside a room (why 1): launched with no room */
-    uint8_t left;                           /* a room was left (LEAVE sent, or the ROOM lost its handle) at left_at */
+    uint8_t left;                           /* a room was left (LEAVE sent, or the ROOM lost its handle) at left_at;
+                                             * OM_GLUE_LEFT_DUE: the LEAVE unanswered */
     uint32_t left_at;
     uint8_t debug;                          /* /aether/DEBUG.INI: HELLO with SB_CAP_DEBUG and SB_CAP_UNATTENDED, every failed step dialled
                                              * again; set after om_glue_init */

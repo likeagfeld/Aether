@@ -322,6 +322,7 @@ static void check_colours(int path)
         { 0x001F, 0xFF80, 0x48FC, 0xFFFF },
     };
     int n = path == P_LOAD_FAIL ? 4 : 3, i;
+    CHECK_INT(OM_IGR_STAGE_COLOURS, 0);                   /* the shipped stub is black: colours are a diagnostic build's */
     if (!OM_IGR_STAGE_COLOURS) {
         CHECK_INT(F.ncolor, 1);
         CHECK_INT(F.colors[0], 0);
@@ -583,6 +584,7 @@ int main(void)
     reset_fake(1, -1, 1);                           /* ... armed: the INTBACK broken before the SSHOFF, then the return */
     card_file(5000, 5000);
     om_igr_run();
+    CHECK(F.tv_reads / FRAME < 60u);                      /* at once: the armed return does not wait for the disc to go */
     CHECK_INT(F.smpc_w[0][0], 0x01); CHECK_INT(F.smpc_w[0][1], 0x40);
     CHECK_INT(F.smpc_w[2][0], 0x1F); CHECK_INT(F.smpc_w[2][1], 0x03);
     CHECK_INT(F.jumps, 1);

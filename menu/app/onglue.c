@@ -209,10 +209,10 @@ static void lost(om_glue *g, om_onui *u)
                                                             * dialog, no LEFT window); a room it still holds for us comes
                                                             * back in that read, asked "Rejoin?" (#20, 2026-12-10) */
     g->rgame = 0;
-    g->left = 0;
+    if (g->left != OM_GLUE_LEFT_DUE) g->left = 0;          /* a LEAVE still unanswered goes out on the next call */
     emit(u, OM_LE_LINK_LOST, 0, 0);
     g->again = 1;
-    g->tries = g->no_reattach = 0;
+    g->tries = g->no_reattach = g->misses = 0;             /* (misses: the new call's own -- an owed LEAVE is its first) */
     g->st = OM_GS_MODEM;
 }
 
@@ -315,6 +315,11 @@ static void count_off(om_glue *g, om_onui *u)
 static void our_room(om_glue *g, om_onui *u, const sb_room_t *s, uint32_t frame)
 {   /* kept of the helper's ROOM: its handle, its game and each member's peer idx (the host's MOVE / KICK) */
     int i, k;
+    if (g->left == OM_GLUE_LEFT_DUE) {                     /* our LEAVE has had no answer: */
+        if (s->handle) { g->rhandle = 0; g->rgame = 0; return; }   /* the room the helper still has us in is not ours */
+        g->left = 1;                                       /* out of it there too */
+        g->left_at = frame;
+    }
     if (!s->handle && (g->rhandle || (s->note && s->note != g->note)))
         emit(u, OM_LE_LEFT, s->note, 0);
     if (!s->handle && g->rhandle) { g->left = 1; g->left_at = frame; }
@@ -348,13 +353,58 @@ static void our_room(om_glue *g, om_onui *u, const sb_room_t *s, uint32_t frame)
     emit(u, OM_LE_ROOM, 0, 0);
 }
 
+/* our ROOM, read and kept (our_room): 0 unanswered, 1 read, 2 read and its game is starting (the host's Start
+ * counting, or the load begun: loading, or waiting for the host to decide) */
+static int room_read(om_glue *g, om_onui *u, uint32_t frame)
+{
+    sb_room_t room;                                        /* read here, only what our_room keeps of it stays */
+    if (!sbc_room(&room)) return 0;
+    g->have |= 2;
+    g->room_gen = sbc_room_gen;
+    our_room(g, u, &room, frame);
+    return room.handle && (room.phase == SB_PH_LOADING || room.phase == SB_PH_WAITING ||
+                           (room.has_start_ms && room.start_ms)) ? 2 : 1;
+}
+
+/* the call's first room read is in: onui's held presses go on from it (om_onui_returned). starting: our room's game
+ * is (a ROOM that says so, or its LOAD standing) -- a redial then asks no "Rejoin?": the room, and on to the load */
+static void first_read(om_glue *g, om_onui *u, int starting)
+{
+    if (g->back && u->dl != OM_DL_NONE) om_onui_news(u, g->news, (uint16_t)(g_fps * OM_GLUE_NEWS_S));   /* not lost */
+    if (!g->rhandle && u->sess.in_room) {                  /* held on screen through a lost call (F9.b2), and the new
+                                                            * call's helper has no room for us: it went with the old call
+                                                            * -- out of it quietly, no "no longer in the room" */
+        u->sess.in_room = 0;
+        u->is_host = 0;
+    }
+    om_onui_returned(u, g->back ? OM_RET_BACK : starting && u->sess.in_room ? OM_RET_STARTING : 0, g->news);
+    g->first = g->back = 0;
+    if (g->have & 1) invites(g, u);                        /* the ROOMS held back while first */
+}
+
+/* our LEAVE, left unanswered (OM_GLUE_LEFT_DUE): 1 once the helper has answered it -- OK, or an error (its "no room":
+ * it had the first one) */
+static int leave_again(om_glue *g, uint32_t frame)
+{
+    if (sbc_room_do(SB_RO_LEAVE, 0, 0) < 0 && sbc_error >= SB_E_NO_ANSWER) return 0;
+    g->left = 1;
+    g->left_at = frame;
+    return 1;
+}
+
 static void poll_reads(om_glue *g, om_onui *u, uint32_t frame)
 {
     sb_start_t start;
     sb_load_t load;
     uint8_t next = 0;
     uint32_t f0 = frame;
-    int r = sbc_poll_menu(&g->state, &start, &load, g->page, g->touched != 0, &next);
+    int r;
+    if (g->left == OM_GLUE_LEFT_DUE && !g->due && !g->misses && frame != g->left_at)   /* one try before a new POLL
+                                                            * (never between a POLL's own tries: sbc would forget the
+                                                            * POLL's seq), and only while POLLs are answered: on a dead
+                                                            * line each try would put the redial off by a second */
+        leave_again(g, frame);
+    r = sbc_poll_menu(&g->state, &start, &load, g->page, g->touched != 0, &next);
     g->due = !r && sbc_error == SB_E_PENDING;
     if (r) g->rtt = (uint8_t)(g_frames - f0 > 255u ? 255u : g_frames - f0);   /* nlc.h's frame clock */
     if (!r) {
@@ -369,12 +419,18 @@ static void poll_reads(om_glue *g, om_onui *u, uint32_t frame)
     g->next_poll = frame + (next ? 1u : OM_GLUE_POLL);    /* the rest of the players' pages next frame */
     if (r == 3) {                                          /* LOAD: the room's game, to be mounted (plan Task 7) */
         if (!u->sess.in_room) {                            /* a room's (why 2) is sent until the helper has our LEAVE */
-            if (load.why != OM_GLUE_LOAD_OWN || load.game == SB_PICK_LOBBY ||
-                (g->left && frame - g->left_at < g_fps * OM_GLUE_LEFT_S))
+            if (load.game == SB_PICK_LOBBY || (g->left && frame - g->left_at < g_fps * OM_GLUE_LEFT_S)) return;
+            if (load.why == OM_GLUE_LOAD_OWN) {
+                g->load = load;                            /* ours (`sbhelper.py ctl load`): no room, no count */
+                g->load_out = 1;
                 return;
-            g->load = load;                                /* ours (`sbhelper.py ctl load`): no room, no count */
-            g->load_out = 1;
-            return;
+            }
+            /* a room's LOAD and no room of ours: the ROOM that would have told us was lost, and while its load stands
+             * the helper sends no STATE to have it read again. Read now -- never for a room we left ourselves (the
+             * helper cannot tell the two apart: our own leave does) */
+            if (load.why != OM_GLUE_LOAD_ROOM || g->left == OM_GLUE_LEFT_DUE || !room_read(g, u, frame)) return;
+            if (g->first) first_read(g, u, 1);
+            if (!u->sess.in_room) return;
         }
         g->load = load;
         g->load_out = 0;
@@ -395,26 +451,8 @@ static void poll_reads(om_glue *g, om_onui *u, uint32_t frame)
         g->rooms_gen = sbc_rooms_gen;
         if (!g->first) invites(g, u);
     }
-    if (!(g->have & 2) || sbc_room_gen != g->room_gen) {
-        sb_room_t room;                                    /* read here, only what our_room keeps of it stays */
-        if (sbc_room(&room)) {
-            g->have |= 2;
-            g->room_gen = sbc_room_gen;
-            our_room(g, u, &room, frame);
-        }
-    }
-    if (g->first && (g->have & 2)) {
-        if (g->back && u->dl != OM_DL_NONE) om_onui_news(u, g->news, (uint16_t)(g_fps * OM_GLUE_NEWS_S));   /* not lost */
-        if (!g->rhandle && u->sess.in_room) {              /* held on screen through a lost call (F9.b2), and the new
-                                                            * call's helper has no room for us: it went with the old call
-                                                            * -- out of it quietly, no "no longer in the room" */
-            u->sess.in_room = 0;
-            u->is_host = 0;
-        }
-        om_onui_returned(u, g->back, g->news);
-        g->first = g->back = 0;
-        if (g->have & 1) invites(g, u);                    /* the ROOMS held back while first */
-    }
+    if (!(g->have & 2) || sbc_room_gen != g->room_gen) r = room_read(g, u, frame);
+    if (g->first && (g->have & 2)) first_read(g, u, r == 2);
 }
 
 /* the lobby's reads one try a call (sbc_step): the screen goes on drawing while the helper is silent; a ROOMS or ROOM
@@ -431,6 +469,8 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
 {
     om_lact a = u->act;
     const char *b_name = (a.kind == OM_LA_MOVE || a.kind == OM_LA_KICK) && a.b < u->room.n ? u->room.m[a.b].name : 0;
+    int in = -1;                                           /* a room asked for (onui shows it at once): 1 the helper
+                                                            * took it, 0 it did not (refused, or no answer) */
     memset(&u->act, 0, sizeof u->act);
     if (a.kind == OM_LA_CONNECT) {
         if (g->st != OM_GS_OFF) hang_up(g);
@@ -445,6 +485,11 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
         return;
     }
     if (g->st < OM_GS_NAME) return;
+    if (g->left == OM_GLUE_LEFT_DUE && (a.kind == OM_LA_CREATE || a.kind == OM_LA_JOIN || a.kind == OM_LA_ASKJOIN ||
+                                        a.kind == OM_LA_INVITE || (a.kind == OM_LA_ANSWER && a.b)))
+        leave_again(g, frame);                             /* a new room asked for: the old one's LEAVE first. Still
+                                                            * unanswered: owed on, unless the helper takes the new room
+                                                            * (below) -- it leaves the old one for it */
     sbc_error = 0;
     switch (a.kind) {
     case OM_LA_NAME:
@@ -457,7 +502,7 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
             g->first = g->back = u->sync = 0;
             if (g->have & 1) invites(g, u);
         }
-        if (sbc_room_do(SB_RO_CREATE, a.a, 0) >= 0) {
+        if ((in = sbc_room_do(SB_RO_CREATE, a.a, 0) >= 0) != 0) {
             if (g->ids && a.b < g->n_ids) sbc_room_do(SB_RO_GAME, 0, g->ids[a.b]);   /* none: the host picks it */
             if (u->inv_after) { a.b = (uint8_t)(u->inv_after - 1u); a.kind = OM_LA_INVITE; }   /* B6: then the invite */
         }
@@ -467,6 +512,7 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
     case OM_LA_INVITE: {                                   /* b: the player's peer idx; what the helper did, said */
         int rc = sbc_room_do(SB_RO_INVITE, (uint8_t)a.b, 0);
         if (rc >= 0) emit(u, OM_LE_INVITED, (uint8_t)(rc == 1), 0);
+        if (rc >= 0 && g->left != OM_GLUE_LEFT_DUE) g->left = 0;   /* (from no room: the helper makes ours for it) */
         break;
     }
     case OM_LA_ASKJOIN: {                                  /* B6: the player's room, by its host (else its member) */
@@ -474,18 +520,21 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
         for (i = 0; i < g->rooms.n; i++)
             if (g->rooms.room[i].host == (uint8_t)a.b || (g->rooms.room[i].n_idx && g->rooms.room[i].idx[0] == (uint8_t)a.b))
                 break;
-        if (i < g->rooms.n) sbc_room_do(SB_RO_JOIN, g->rooms.room[i].handle, 0);
+        if (i < g->rooms.n) in = sbc_room_do(SB_RO_JOIN, g->rooms.room[i].handle, 0) >= 0;
         else emit(u, OM_LE_LEFT, SB_E_NO_ROOM, 0);
         break;
     }
-    case OM_LA_ANSWER: sbc_room_do(SB_RO_ANSWER, g->inv_handle, a.b); break;
+    case OM_LA_ANSWER: {
+        int rc = sbc_room_do(SB_RO_ANSWER, g->inv_handle, a.b);
+        if (a.b) in = rc >= 0;                             /* a yes: the inviting room */
+        break;
+    }
     case OM_LA_LEAVE:                                      /* a start counting: not ours now */
-        sbc_room_do(SB_RO_LEAVE, 0, 0);
+        g->left = sbc_room_do(SB_RO_LEAVE, 0, 0) < 0 && sbc_error >= SB_E_NO_ANSWER ? OM_GLUE_LEFT_DUE : 1;
         count_off(g, u);
-        g->left = 1;
         g->left_at = frame;
         break;
-    case OM_LA_JOIN: sbc_room_do(SB_RO_JOIN, a.a, a.b ? 1u : 0u); break;
+    case OM_LA_JOIN: in = sbc_room_do(SB_RO_JOIN, a.a, a.b ? 1u : 0u) >= 0; break;
     case OM_LA_SEAT: sbc_room_do(SB_RO_SEAT, a.a, 0); break;   /* b's low byte: the peer, 0 = this Saturn */
     case OM_LA_MOVE:                                       /* the host's: member b to seat a (none: watching) */
     case OM_LA_KICK: {
@@ -529,9 +578,16 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
     case OM_LA_UNWAIT: sbc_room_wait(false); break;
     default: return;
     }
-    if (sbc_error > 0 && sbc_error < SB_E_NO_ANSWER) {    /* the helper refused it: said, and the room read again
-                                                            * (a Start shown at once comes back) -- audit B3 */
-        emit(u, OM_LE_REFUSED, (uint8_t)sbc_error, 0);
+    if (in > 0) g->left = 0;                               /* the helper took it: our LEAVE is behind it there (answered
+                                                            * before, or made by its join / create), so the room it has
+                                                            * us in is ours and its LOAD is not a left room's */
+    if (!in && (!g->rhandle || g->left == OM_GLUE_LEFT_DUE)) emit(u, OM_LE_LEFT, 0, 0);   /* not in the room onui showed: the lobby (a room
+                                                            * we do hold: the read below shows it again) */
+    if (sbc_error > 0 && (sbc_error < SB_E_NO_ANSWER || !in)) {   /* the helper refused it: said, and the room read
+                                                            * again (a Start shown at once comes back) -- audit B3.
+                                                            * A room asked for and no answer: said too, and the read
+                                                            * tells what the helper made of it */
+        emit(u, OM_LE_REFUSED, sbc_error < SB_E_NO_ANSWER ? (uint8_t)sbc_error : 0, 0);
         g->have &= (uint8_t)~2u;
     }
     g->next_poll = frame;
@@ -658,7 +714,10 @@ const char *om_glue_missing(const om_glue *g, const om_onui *u, int k, char *out
 uint8_t om_glue_launch_kind(om_glue *g, uint8_t kind, uint32_t id)
 {
     if (kind != OM_LK_NORMAL || !id || g->st < OM_GS_NAME) return kind;
-    if (g->rhandle && id != g->rgame) sbc_room_do(SB_RO_LEAVE, 0, 0);   /* off to another game: not listed in the room */
+    if ((g->rhandle && id != g->rgame) || g->left == OM_GLUE_LEFT_DUE)   /* off to another game: not listed in the
+                                                            * room -- nor in one our LEAVE has not reached yet (the
+                                                            * launch ends the link: its last chance) */
+        sbc_room_do(SB_RO_LEAVE, 0, 0);
     g->load.game = id;
     return OM_LK_ROOM;
 }
