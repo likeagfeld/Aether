@@ -119,6 +119,19 @@ def test_the_feeds_seats_come_first_and_bomberman_is_one_a_saturn(tmp_path):
     assert online_idx.entries(card, feed) == ["20EB4DDD 8 2 1 AetherOnlineGames/SBBOMB/\tSATURN BOMBERMAN\tSaturn Bomberman\n"]
 
 
+def test_with_no_feed_every_offered_game_keeps_its_seats(tmp_path):
+    """The built-in table against the feed in the tree: a game missing from it would get two seats."""
+    feed = json.loads((online_idx.ROOT / "online" / "aether" / "games.json").read_text(encoding="utf-8"))["games"]
+    ready = [g for g in feed if g.get("aether_ready")]
+    assert len(ready) > 10
+    card = tmp_path / "card"
+    (card / "aether").mkdir(parents=True)
+    for i, g in enumerate(ready):
+        make_disc(card / "AetherOnlineGames" / ("G%02d" % i), "G%02d" % i, 0x100 + i, g["title"])
+    want = ["%08X %d %d %d" % (0x100 + i, g["seats"], g["min_players"], g["players_per_saturn"]) for i, g in enumerate(ready)]
+    assert [" ".join(line.split(" ")[:4]) for line in online_idx.entries(card)] == want
+
+
 def test_a_withdrawn_port_left_on_a_card_gets_no_line(tmp_path):
     card = card_with(tmp_path)
     before = online_idx.entries(card, games_list(tmp_path, {}))
@@ -126,9 +139,9 @@ def test_a_withdrawn_port_left_on_a_card_gets_no_line(tmp_path):
     for i, t in enumerate(sorted(online_idx.WITHDRAWN)):
         make_disc(on / ("Old %d" % i), "OLD%d" % i, 0x59224F10 + i, t)
     make_disc(on / "Lower", "LOWER", 0x154E45FB, "keriotosse 4p ")
-    make_disc(on / "SBKERIO", "SBKERIO", 0x15899F14, "KERIOTOSSE")          # the 2-console relay disc is not one of them
+    make_disc(on / "SBKERIO", "SBKERIO", 0x15899F14, "KERIOTOSSE")          # not one of them
     got = online_idx.entries(card, games_list(tmp_path, {}))
-    assert sorted(got) == sorted(before + ["15899F14 2 2 1 AetherOnlineGames/SBKERIO/\tKERIOTOSSE\n"])
+    assert sorted(got) == sorted(before + ["15899F14 4 2 1 AetherOnlineGames/SBKERIO/\tKERIOTOSSE\n"])
     online_idx.main([str(card), "--no-feed"])                                # writes, and does not fall over
     written = (card / "aether" / "ONLINE.IDX").read_text(encoding="ascii")
     assert "Old " not in written and "Lower" not in written and "SBKERIO" in written

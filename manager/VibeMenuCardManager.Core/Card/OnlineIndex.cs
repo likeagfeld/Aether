@@ -71,9 +71,12 @@ public static partial class OnlineIndex
         ("DIE HARD", 2, 2, 1),
         ("DEATH TANK", 7, 2, 1),
         ("WINTER HEAT", 4, 2, 1),
+        ("BLAST CHAMBER", 4, 2, 1),
+        ("FIRE PRO WRESTLING S", 6, 2, 1),
+        ("KERIOTOSSE", 4, 2, 1),
+        ("THREE DIRTY DWARVES", 3, 2, 1),
         ("THREE DIRTY DWARVES 3P", 3, 2, 1),   // the 3-console port, one player each
-        ("KERIOTOSSE 4P", 4, 2, 1),    // the 4-console port (K10a), one player each; plain KERIOTOSSE (the user's
-                                       // 2-console relay disc) takes the default
+        ("KERIOTOSSE 4P", 4, 2, 1),    // the 4-console port (K10a), one player each
     ];
 
     /// <summary>Aether's four lockstep ports made from classic builds, out of Aether Online until they are re-ported onto
