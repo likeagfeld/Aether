@@ -321,3 +321,12 @@ class Read(Case):
         self.answers = ["n", "n"]
         self.s.pi("off")
         self.assertIn("-C $HOME/hwtest-out . -C $HOME/aether-sbhelper hwtest-results", self.text())
+
+    def test_the_off_login_can_put_the_normal_helper_on_the_internet_path_after_the_switch_is_off(self):
+        self.cfg["netpath_after_off"] = "internet"
+        self.answers = ["n", "n"]
+        self.s.pi("off")
+        line = next(x for x in self.said if "hwswitch.sh off" in x)
+        self.assertIn("-cf - hwnetpath.sh | ssh -p 1 user@a.test 'tar -C aether-sbhelper/hwtest -xf - && sudo bash "
+                      "aether-sbhelper/hwtest/hwswitch.sh off --out $HOME/hwtest-out >&2 && sudo bash "
+                      "aether-sbhelper/hwtest/hwnetpath.sh internet >&2; tar -cf - ", line)

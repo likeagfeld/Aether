@@ -22,6 +22,8 @@ FILE is JSON, kept on the PC beside the results, never in a repository (it names
   helper    the helper file to test; helper_md5; stage: the folder sent to a DreamPi (the helper, its themes,
             hwdrive.py, hwswitch.sh, the tables)
   tables    the folder of press tables
+  netpath_after_off  "internet": the off login then puts the normal helper on the internet path (hwnetpath.sh,
+            sent in the same login from the stage folder); "home" for the way back
   driver_limit_s  seconds after which a DreamPi's driver unit is ended by systemd (default: the switch script's)
   lists_cmd the command that writes the card's lists after the discs went on ({root}, {card}, {run} are filled
             in); the list files are kept in RUN before it and put back at card-out
@@ -439,9 +441,15 @@ class Session:
             else:
                 out = os.path.join(self.run_dir, "pi-%s-logs.tar" % pi["name"]).replace("\\", "/")
                 # the switch's own hand-over, and every earlier driver log left in the results folder
-                line = ("ssh %s 'sudo bash %s/hwswitch.sh off%s --out $HOME/hwtest-out >&2; tar -cf - -C "
+                # and, when the config says so, the normal helper is then put on the internet path (its own script)
+                net, pre = "", ""
+                if c.get("netpath_after_off") in ("internet", "home"):
+                    pre = "tar -C '%s' -cf - hwnetpath.sh | " % c["stage"].replace("\\", "/")
+                    net = (" && sudo bash %s/hwnetpath.sh %s >&2" % (remote, c["netpath_after_off"]))
+                line = ("%sssh %s '%ssudo bash %s/hwswitch.sh off%s --out $HOME/hwtest-out >&2%s; tar -cf - -C "
                         "$HOME/hwtest-out . -C $HOME/aether-sbhelper hwtest-results' > '%s'" % (
-                            " ".join(pi["ssh"]), remote, " --keep-kit-off" if c.get("keep_kit_off") else "", out))
+                            pre, " ".join(pi["ssh"]), "tar -C %s -xf - && " % remote if pre else "", remote,
+                            " --keep-kit-off" if c.get("keep_kit_off") else "", net, out))
             self.say("DreamPi %s, %s. This is ONE login; the command is:" % (pi["name"], step))
             self.say("    " + line)
             if not self.yes("Run this login on DreamPi %s now? (only with the consoles idle)" % pi["name"]):

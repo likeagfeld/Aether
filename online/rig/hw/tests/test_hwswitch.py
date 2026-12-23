@@ -9,10 +9,12 @@ when the loaded unit has the remote pad's setting, a ctl socket. So a drop-in th
 Nothing here has run on a DreamPi. HWSWITCH_SCRIPT names another copy of the script (mutation checks)."""
 
 import hashlib
+import json
 import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -246,12 +248,12 @@ class Switch(unittest.TestCase):
             words = f.read().decode().split("\0")
         return [os.path.relpath(w, posix(self.dest)).replace("\\", "/") for w in words if w.endswith(".py")][0]
 
-    def sw(self, *args, **env):
+    def sw(self, *args, script=None, **env):
         e = dict(os.environ, SHIM_DIR=posix(self.shim), HWSWITCH_ROOT=posix(self.root), HWSWITCH_WAIT="2",
                  HWSWITCH_SETTLE="0", HWSWITCH_PYTHON="python3", HWSWITCH_LIMIT_S="16200")
         e["PATH"] = os.path.join(self.shim, "bin") + os.pathsep + e["PATH"]
         e.update(env)
-        r = subprocess.run([BASH, posix(SCRIPT)] + list(args), env=e, stdout=subprocess.PIPE,
+        r = subprocess.run([BASH, posix(script or SCRIPT)] + list(args), env=e, stdout=subprocess.PIPE,
                            stderr=subprocess.STDOUT, universal_newlines=True, timeout=300)
         r.last = (r.stdout.strip().splitlines() or [""])[-1]
         return r
@@ -690,3 +692,70 @@ class Files(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NetPath(unittest.TestCase):
+    """hwnetpath.sh on the same stand-in DreamPi: the normal helper put on the internet path and back."""
+
+    SCRIPT = os.path.join(os.path.dirname(HERE), "hwnetpath.sh")
+    STATE = {"id": "a1a1a1a1a1a1a1a1", "house": "internet", "house_ip": "203.0.113.9", "peers": {
+        "b2b2b2b2b2b2b2b2": {"addr": ["10.0.0.2", 20012], "name": "BRAVO", "seen": 1.0, "token": "00",
+                             "played": True},
+        "c3c3c3c3c3c3c3c3": {"addr": ["203.0.113.50", 20011], "name": "CHARLIE", "seen": 2.0, "token": "00",
+                             "played": False}}}
+
+    def setUp(self):
+        self.d = Switch("test_usage")
+        self.d.setUp()
+        self.addCleanup(self.d.doCleanups)
+        self.d.kit_on(False)
+        self.state = os.path.join(self.d.dest, "sbhelper_state.json")
+        with open(self.state, "w") as f:
+            json.dump(self.STATE, f)
+
+    def run_it(self, *args):
+        return self.d.sw(*args, HWNETPATH_PYTHON=posix(sys.executable), script=self.SCRIPT)
+
+    def environ(self):
+        with open(os.path.join(self.d.dest, "sbhelper_status.json")) as f:
+            pid = re.search(r'"pid": (\d+)', f.read()).group(1)
+        with open(os.path.join(self.d.root, "proc", pid, "environ"), "rb") as f:
+            return f.read().decode().split("\0")
+
+    def test_look_changes_nothing_and_names_the_private_peer(self):
+        before = self.d.tree()
+        r = self.run_it("look")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(self.d.tree(), before)
+        self.assertEqual(self.d.changing(), [])
+        self.assertIn("saved peer b2b2b2b2 BRAVO at 10.0.0.2:20012: PRIVATE (home network)", r.stdout)
+        self.assertIn("other keys in the state file: house, house_ip", r.stdout)
+
+    def test_internet_sets_the_helpers_environment_and_forgets_only_the_private_peer_and_home_puts_all_back(self):
+        before = self.d.tree(runtime=False)
+        r = self.run_it("internet")
+        self.assertEqual(r.last, "hwnetpath: DONE", r.stdout)
+        self.assertIn("SBHELPER_LAN_ADDR=127.0.0.1", self.environ())
+        with open(self.state) as f:
+            now = json.load(f)
+        self.assertEqual(sorted(now["peers"]), ["c3c3c3c3c3c3c3c3"])
+        self.assertEqual(now["id"], self.STATE["id"])
+        self.assertEqual(self.d.running(), "sbhelper.py")                   # the normal helper, started again
+        r = self.run_it("internet")                                         # again: the first copy is kept
+        self.assertEqual(r.last, "hwnetpath: DONE", r.stdout)
+        r = self.run_it("home")
+        self.assertEqual(r.last, "hwnetpath: DONE", r.stdout)
+        self.assertNotIn("SBHELPER_LAN_ADDR=127.0.0.1", self.environ())
+        self.assertEqual(self.d.tree(runtime=False), before)
+
+    def test_it_refuses_in_a_call_and_while_the_sessions_test_helper_is_on(self):
+        self.d.status("in call")
+        before = self.d.tree()
+        r = self.run_it("internet")
+        self.assertEqual((r.returncode, r.last), (1, "hwnetpath: NOT DONE"))
+        self.assertEqual((self.d.tree(), self.d.changing()), (before, []))
+        self.d.status("idle")
+        self.d.put("etc/systemd/system/%s.service.d/zz-hwtest.state" % UNIT, "version=1\n")
+        r = self.run_it("internet")
+        self.assertIn("run its 'off' first", r.stdout)
+        self.assertEqual(self.d.changing(), [])
