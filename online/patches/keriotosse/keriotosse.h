@@ -50,6 +50,7 @@ void ker_early_init(void);
 void ker_main_top(void *fn);
 void ker_dispatch(void);
 void ker_synch(void);
+u32  ker_logo_skip(void);
 u32  ker_slinit_wrap(u32 a0, u32 a1, u32 a2);
 void ker_menu_bup_wrap(void);
 u32  ker_menu_save_wrap(void);
