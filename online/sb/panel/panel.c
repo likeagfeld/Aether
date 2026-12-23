@@ -285,6 +285,9 @@ static void lobby_text(panel_t* p, pb_t* s)
 {
     const sb_peer_t* pt = partner(p);
     if (!p->online) { ps(s, p->status ? p->status : "Not connected"); return; }
+#ifdef SB_FRONT_AETHER
+    if (!p->have_st && p->host->only_game && sbc_pending_game == p->host->only_game) { ps(s, "Joining the game"); return; }
+#endif
     if (!p->have_st) { ps(s, "Joining the lobby"); return; }
     switch (p->st.lobby) {
     case SB_LB_IDLE_LEFT: ps(s, "Left the lobby: idle"); return;

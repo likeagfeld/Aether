@@ -251,6 +251,8 @@ static bool lite(void) { return sb_lite_return(igr_why, sbc_helper_caps); }
 /* Aether's screens (look.h): this disc's rooms, its cover and Aether's connect steps, guard or not */
 static bool aether_look(void) { return sb_aether_look(sbc_helper_caps); }
 #define ELL "\x80"
+#define JOIN_LOBBY "Joining the lobby" ELL
+#define JOIN_GAME  "Joining the game" ELL
 static const char* words(const char* sb, const char* aether) { return aether_look() ? aether : sb; }
 
 /* The progress box, drawn now: the steps that follow block. */
@@ -639,6 +641,17 @@ static bool hello_here(char name[13])
     return sbc_hello_disc(hello_caps(), 4, P->match_id, my_title(), g_disc[0] ? g_disc : 0, name);
 }
 
+/* The card after WELCOME: a start this disc was booted for is "the game". Before it, the card could only guess. */
+static void say_joining(void)
+{
+    const char* line = JOIN_GAME;
+    if (sbc_pending_game != P->match_id) {
+        if (strcmp(PN.caption, JOIN_GAME)) return;
+        line = JOIN_LOBBY;
+    } else if (!aether_look()) return;
+    if (strcmp(PN.caption, line)) say(line);
+}
+
 static bool helper_hello(void)
 {
     char name[13];
@@ -648,6 +661,7 @@ static bool helper_hello(void)
         char line[IGR_DIAG_MAX];
         saturn_io_write_raw((const uint8_t*)line, igr_diag_keep_line(line, IGR_FRONT));
     }
+    say_joining();
     /* a helper that cannot load discs here (no MiSTer): a Satiator can, so say so in a second HELLO */
     if (!g_sat && !no_guard() && !(sbc_helper_caps & SB_CAP_LAUNCH)) {
         g_sat = sat_present() ? 1 : -1;
@@ -723,7 +737,7 @@ static bool helper_boot(void)
 {
     if (!link_open()) return false;
     if (saturn_io_modem_dcd() == 1) {
-        say(words("Rejoining the helper...", "Joining the lobby" ELL));
+        say(words("Rejoining the helper...", g_named ? JOIN_LOBBY : JOIN_GAME));   /* a call up at boot: a start, mostly */
         for (int i = 0; i < 2; i++) {
             sbc_reattach_marker();
             if (helper_hello()) return true;

@@ -286,6 +286,9 @@ MUTANTS = [
      "    if (0 && lite() && (sbc_helper_caps & SB_CAP_MENU)) (void)sbc_my_games(1, 1, own_game);"),
     ("main: every disc sends its one game", "    if (lite() && (sbc_helper_caps & SB_CAP_MENU)) (void)sbc_my_games",
      "    if ((lite() || 1) && (sbc_helper_caps & SB_CAP_MENU)) (void)sbc_my_games"),
+    ("main: a start is not said after WELCOME", "    if (strcmp(PN.caption, line)) say(line);\n", "    (void)line;\n"),
+    ("main: a disc started alone goes on joining the game", "        line = JOIN_LOBBY;\n", "        return;\n"),
+    ("card: a start's first page says the lobby", "sbc_pending_game == p->host->only_game", "0"),
     ("card: the version line cut from the left", "if ((int)strlen(*f) <= room) {", "if (room > 0) {"),
     ("card: no version line", "        if (p->host->footers) {", "        if (0 && p->host->footers) {"),
     ("card: the shortest form first", "for (const char* const* f = p->host->footers; *f; f++)",
@@ -309,7 +312,7 @@ def run(src, card=False, of="panel"):
         f.write_text(src)
         env = dict(os.environ, OUT=d, **{of.upper() + "_SRC": str(f)})
         sh = HERE.parent.parent / "aether" / "tests" / "run.sh" if card else HERE / "run.sh"
-        return subprocess.run(["sh", str(sh)], env=env, capture_output=True, text=True)
+        return subprocess.run(["sh", str(sh)], env=env, capture_output=True, text=True, errors="replace")
 
 
 def main():
