@@ -655,6 +655,10 @@ class LobbyReturn(PickBase):
         shutil.rmtree(os.path.join(self.root, "online", "SBLOBBY"))
         self.shelf.scan()
         self.h._game_over(DIE_HARD, "no lobby disc")
+        self.assertIn('path="online/SBDH/SBDH.cue"', self.mgl())     # the game's own disc is its lobby
+        self.run_for(sb.LOBBY_RETURN_S + 1)
+        self.assertEqual(self.cmd_text().count("load_core"), 1)
+        open(self.cmd, "w").close()
         self.helper(sb.Launcher(os.path.join(self.dir, "absent"), self.mgl_dir, clock=self.clock))
         self.h._game_over(DIE_HARD, "no MiSTer")
         self.run_for(sb.LOBBY_RETURN_S + 1)

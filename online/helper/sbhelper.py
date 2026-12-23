@@ -1109,7 +1109,7 @@ class Links:
         self.on_want = lambda game: None    # the partner picked a game: the Helper loads it if it can
         self.on_game_over = lambda game, why: None      # a game our Saturn was playing ended
         self.hook_reset = lambda game: False            # a switch to game: our Saturn's hook resets it (no launcher)
-        self.leave_to_room = lambda: False              # our Saturn leaves its game: True when we load the lobby disc
+        self.leave_to_room = lambda: False              # our Saturn leaves its game: True when we load a disc for it
         self.retry_boot = lambda game: None             # our Saturn's game never ran: how its disc loads again, or None
         self.reset_needed = False                       # a switch left our Saturn in the old game: its player resets
         self.drop_line = lambda why: None               # end the local call (the Server's)
@@ -5499,7 +5499,7 @@ class Lockstep:
         back = stop["game"] == LOBBY_PICK
         if self.L.leave_to_room() if back else not self.L.hook_reset(stop["game"]):
             log.info("lockstep %08X: our Saturn leaves at run %d (stop frame %s); the launcher loads the %s", sid,
-                     f.run, stop["frame"], "lobby disc" if back else "next disc")
+                     f.run, stop["frame"], "disc it goes back with" if back else "next disc")
         elif not reset:
             return False
         elif f.can_reset:
@@ -10087,7 +10087,9 @@ class Helper:
         self.lobby_return = lobby_return
         self.launch_lobby = 0           # the game whose end the pending load_core (the lobby disc's) follows
         self.lobby_loading = False      # that load_core went out: the lobby disc is coming (until its HELLO)
-        self.in_hello = False
+        self.own_back = False           # that load_core's disc is the game's own: no lobby disc here
+        self.press_reset = False        # that disc did not load: only its player's Reset brings our Saturn back
+        self.in_hello = self.in_end = False     # inside a HELLO, inside the end of a call
         self.links = links
         self.shelf = shelf or GameShelf(folders=[])
         self.launcher = launcher
@@ -10167,6 +10169,13 @@ class Helper:
                 self.launch_at, self.launch_lobby = None, 0     # the start is for this disc: no lobby reload
                 log.info("%s %08X: this disc; the lobby reload is off", what, game)
             return
+        if self.own_back and game == self.game and (self.launch_at is not None or self.lobby_loading):
+            log.info("%s %08X: its disc is loading already", what, game)
+            if L:
+                L.want_launch = True
+                L.loading = self.lobby_loading      # else _launch says so
+                L._info_all()
+            return
         if self.saturn_caps & CAP_LOADS_DISCS:
             if self.client_games is not None and game not in self.client_games:
                 log.info("%s %08X: not in the list our Saturn sent", what, game)
@@ -10189,7 +10198,7 @@ class Helper:
         except OSError as e:
             log.warning("%s %08X: cannot write %s: %s", what, game, self.launcher.mgl, e)
             return False
-        self.launch_lobby = 0
+        self.launch_lobby, self.own_back, self.press_reset = 0, False, False
         self.launch_at = self.clock() + LAUNCH_DELAY_S
         self.launch_until, self.launch_waited = self.launch_at + LAUNCH_WAIT_S, False
         log.info("%s %08X %s: loading %s", what, game, g["title"], self.shelf.mgl_path(g["cue"]))
@@ -10213,10 +10222,33 @@ class Helper:
         if self.links:
             self.links.want_launch = False
 
+    def _way_back(self):
+        """(cue, what, own) of the disc that takes our Saturn from its game back to the room: the lobby disc, else its
+        game's own (its switchboard shows the room), unless our Saturn is in that switchboard already. None: neither."""
+        if self.shelf.lobby:
+            return self.shelf.lobby, "the lobby disc", False
+        if not self.lobby_return or self.lab or self.in_hello or self.client_games is not None or self.sat_menu or \
+                self.saturn_caps & CAP_LOADS_DISCS or (self.links and self.links.local["where"] == W_SWITCHBOARD):
+            return None
+        g = self.shelf.find(self.game)
+        if not (g and os.path.isfile(g["cue"])):
+            log.info("no lobby disc, and %08X is not in our online folder: its player must press Reset", self.game)
+            return None
+        return g["cue"], "its own disc (no lobby disc)", True
+
+    def _own_failed(self, why):
+        """The game's own disc did not load for the way back to the room."""
+        self.own_back, self.launch_lobby, self.press_reset = False, 0, True
+        log.warning("back to the room: %s; our player must press Reset", why)
+        if self.links:
+            self.links.want_launch = False
+            self.links.set_returning(False)
+
     def _game_over(self, game, why):
         """The game our Saturn was in ended (its switchboard came back, or the others left): on a MiSTer, load the
-        lobby disc. Only while this Saturn is on the call in that game, so another core or disc is never replaced."""
-        if not (self.lobby_return and game and game == self.game and self.shelf.lobby and self.launcher and
+        lobby disc, or without one the game's own. Only while this Saturn is on the call in that game, so another core
+        or disc is never replaced."""
+        if not (self.lobby_return and game and game == self.game and self.launcher and
                 self.launcher.available() and (self.in_hello or self.away_since is None)):
             return
         if self.lab:  # lab mode hook (helper/lab_mode.py): the lab loads its own discs (SBLINK after a game step)
@@ -10225,31 +10257,41 @@ class Helper:
         if self.in_hello and self.saturn_caps & CAP_ROOMS:
             log.info("game %08X over (%s): its switchboard is the lobby panel; no reload", game, why)
             return
-        path = self.shelf.mgl_path(self.shelf.lobby)
+        way = self._way_back()
+        if way is None or way[2] and self.in_end:    # a call that ended may be a player on to another core
+            return
+        path = self.shelf.mgl_path(way[0])
         try:
             self.launcher.write_mgl(path)
         except OSError as e:
             log.warning("game over: cannot write %s: %s", self.launcher.mgl, e)
+            if way[2]:
+                self._own_failed("its own disc cannot be loaded")
             return
+        self.own_back = way[2]
         self.launch_at = self.clock() + LOBBY_RETURN_S
         self.launch_until, self.launch_waited, self.launch_lobby = self.launch_at + LAUNCH_WAIT_S, False, game
-        log.info("game %08X over (%s): back to the lobby disc %s in %.0f s", game, why, path, LOBBY_RETURN_S)
+        log.info("game %08X over (%s): back to %s %s in %.0f s", game, why, way[1], path, LOBBY_RETURN_S)
 
     def _leave_to_room(self):
-        """Our Saturn leaves its game for the room: a MiSTer with the lobby disc loads it (True); else its hook resets
-        the console, and a Satiator's switchboard is then sent back to the menu (HELLO)."""
+        """Our Saturn leaves its game for the room: a MiSTer loads the lobby disc, or without one the game's own (True);
+        else its hook resets the console, and a Satiator's switchboard is then sent back to the menu (HELLO)."""
         self.return_sent = False
-        if not (self.client_games is None and self.lobby_disc_here()):
+        way = self._way_back() if self.client_games is None and self.launcher and self.launcher.available() else None
+        if way is None:
             return False
-        path = self.shelf.mgl_path(self.shelf.lobby)
+        path = self.shelf.mgl_path(way[0])
         try:
             self.launcher.write_mgl(path)
         except OSError as e:
             log.warning("back to the room: cannot write %s: %s", self.launcher.mgl, e)
+            if way[2]:
+                self._own_failed("its own disc cannot be loaded")
             return False
+        self.own_back = way[2]
         self.launch_at = self.clock() + LAUNCH_DELAY_S
         self.launch_until, self.launch_waited, self.launch_lobby = self.launch_at + LAUNCH_WAIT_S, False, self.game or 1
-        log.info("back to the room: loading the lobby disc %s", path)
+        log.info("back to the room: loading %s %s", way[1], path)
         return True
 
     def _start_cancelled(self, game, why):
@@ -10364,6 +10406,9 @@ class Helper:
         if self.loading_until is not None and now >= self.loading_until:
             log.info("LOADING lapsed: no HELLO in %.0f s", self.loading_s)
             self.loading_until = None
+            if self.lobby_loading and self.own_back:    # its room and seat stay held (returning) for a late one
+                self.own_back, self.press_reset = False, True
+                log.warning("back to the room: its own disc has not called back; our player must press Reset")
             self.lobby_loading = False
             if self.links:
                 self.links.loading = self.links.want_launch = False
@@ -10381,6 +10426,9 @@ class Helper:
                     self.launch_lobby = 0
                     self.lobby_loading = True
                     self.loading_until, self.loading_s = now + PICK_S, PICK_S
+                    if self.own_back and self.links and self.links.want_launch:     # a start waits for this disc
+                        self.links.loading = True
+                        self.links._info_all()
                 elif self.links:
                     self.links.loading = True
                     self.links._info_all()
@@ -10389,11 +10437,15 @@ class Helper:
                 if e.errno != errno.ENXIO:
                     log.warning("cannot load the disc: %s: %s", self.launcher.cmd, e)
                     self.launch_at = None
+                    if self.own_back:
+                        self._own_failed("its own disc did not load")
                     return
                 why = "%s has no reader" % self.launcher.cmd
         if now >= self.launch_until:
             log.warning("cannot load the disc: %s after %.0f s", why, LAUNCH_WAIT_S)
             self.launch_at = None
+            if self.own_back:
+                self._own_failed("its own disc did not load")
             return
         if not self.launch_waited:
             log.info("load_core waits: %s", why)
@@ -10478,6 +10530,7 @@ class Helper:
 
     def call_ended(self, call):
         self.lt.end("local call ended")
+        self.in_end = True
         if call.get("hello"):
             self.saturn_caps, self.load = 0, None
         if self.links and self.links.ls and not self.links.ls.reattach() and self.links.ls.active:
@@ -10485,11 +10538,13 @@ class Helper:
         pt = self.links.patch if self.links else None
         if pt and pt.active and (call.get("hello") or call.get("resumed")):
             self.links.hold_patch("local call ended")
+            self.in_end = False
             return
         if self.links and call.get("hello"):
             self.links.end_patch("local call ended")
             self.links.clear_ready("local call ended", forget=call.get("ver", 0) < LOBBY_SATURN_VERSION)
             self.links.set_local(where=W_AWAY, partner=NO_HID)
+        self.in_end = False
 
     def _load_body(self):
         """LOAD for a client that mounts images itself, while its pick or the partner's still stands, else None."""
@@ -10701,6 +10756,7 @@ class Helper:
             returning = self.launch_lobby if self.launch_at is not None else 0
             self.launch_at = self.load = self.loading_until = None
             self.launch_lobby, self.in_hello, self.lobby_loading = 0, True, False
+            self.own_back = self.press_reset = False
             self._set_pick(0)
             self.shelf.refresh()
             if self.links:
@@ -11094,6 +11150,8 @@ class Companion:
 
     def _mine(self):
         L, H = self.L, self.H
+        if H.press_reset:
+            return "Game over: press Reset"
         if L.returning:
             return "Returning to the room"
         if L.away_said():
