@@ -1643,6 +1643,31 @@ MUTATIONS = [
     (PY, "live delay: a seat's helper refuses a Per player start",
      "        edge = len(body) > 11 and bool(body[11] & 0x80)\n",
      "        edge = len(body) > 11 and bool(body[11] & 0x80) and self.L.sync == \"edge\"\n"),
+    (PY, "per player: a thin window reads the delay at the speed of the moment", "            b = max(b, self.floor)\n",
+     "            b = max(b, (delay - 0.5) * run_s - EDGE_BIN_S)\n"),
+    (PY, "per player: a thin window asks what it measures", "            b = max(b, self.floor)\n", ""),
+    (PY, "per player: a full window's budget is not kept", "            self.floor, self.full = b, True\n", "            self.full = True\n"),
+    (PY, "per player: the worst full window holds for good", "            self.floor, self.full = b, True\n",
+     "            self.floor, self.full = max(b, self.floor or 0.0), True\n"),
+    (PY, "per player: before a full window it forgets what it asked", "            if not self.full:\n                self.floor = b\n", ""),
+    (PY, "per player: a path is counted at the last second's rate", "        run_s = edge_run_s(f.rate)      # Adaptive's",
+     "        run_s = edge_run_s(f.fps)      # Adaptive's"),
+    (PY, "per player: a new step rate converts nothing", "            if out:\n                return out\n        if now < self.next_t",
+     "        if now < self.next_t"),
+    (PY, "per player: converted from the runs, which creep", "            self.held[s] = to, secs if to == int(math.ceil(secs * rate - 1e-9)) else to / rate\n",
+     "            self.held[s] = to, to / rate\n"),
+    (PY, "per player: onto a faster screen past what the path asks", "            to = ls_hold_runs(secs, rate, was, ask,",
+     "            to = ls_hold_runs(secs, rate, was, None,"),
+    (PY, "per player: a dropped seat is converted", "            if self.held[s] is None:\n                continue\n            d, secs = self.held[s]\n",
+     "            d, secs = self.held[s] or (delays[s], 0.2)\n"),
+    (PY, "per player: a hold past the caps", "    return min(max(want, LS_DELAY_MIN), max(cap, LS_DELAY_MIN))\n\n\nLS_RTT_STALE_S", "    return want\n\n\nLS_RTT_STALE_S"),
+    (PY, "per player: a queue that drains is a slow line", "        if f <= self.lead_f:", "        if False:"),
+    (PY, "per player: a lowering skips pads blindly", "            r = self._catch_up(f, r)\n", ""),
+    (PY, "per player: a masher is never at the delay", "        if f - self.behind >= EDGE_CATCH_RUNS:", "        if False:"),
+    (PY, "per player: pads that differ are skipped", "        return q + 1 if self.mine.get(q, self.last_own) == self.last_own else q ",
+     "        return q + 1 "),
+    (PY, "per player: a rejoined seat catches up from before its drop", "                self.decided, self.last_run = f, -1\n",
+     "                self.decided = f\n"),
     (PY, "edge checks: the host's own are not compared", "            self._own_checks()\n            self._edge_tick(self.L.clock())\n",
      "            self._edge_tick(self.L.clock())\n"),
     (PY, "edge checks: a seat's are not sent", "+ body + self._checks_tail(p, now), p)", "+ body, p)"),
@@ -1781,6 +1806,8 @@ def main():
                 mods = ["test_agent_notes"] if "flag" in what else active_mods()
             elif what.startswith("switch:"):
                 mods = ["test_switch"]
+            elif what.startswith("per player:"):
+                mods = ["test_per_player", "test_edge"]
             elif what.startswith("edge checks:"):
                 mods = ["test_edge_checks"]
             elif what.startswith("live delay:"):

@@ -205,6 +205,20 @@ class Convert(unittest.TestCase):
             self.assertLess(event, menu + 80)       # 6 or 7 runs are 200 or 233 ms
             self.assertLess([r["settle"] for r in s.table() if r["seat"] == 1][1], 8.0)       # 42 before
 
+    def test_a_rate_that_was_only_a_slow_spell_costs_short_waits_and_is_put_right(self):
+        """A 60 runs/s game at 30 for 2.5 s: long enough to be believed, over when the delay has halved."""
+        s = pp.Sim(shape=[("run", 1800, 60.0), ("run", 75, 30.0), ("run", 900, 60.0)]).play()
+        self.assertTrue(s.same()[1])
+        c = s.cons[0]
+        back = c.stepped[1875]
+        was = [d for a, d in s.delays if a < c.stepped[1800]][-1]
+        self.assertLess(min(d[0] for a, d in s.delays if a > back), was[0])
+        w = [x for x in c.waits if x[0] > c.stepped[1800]]
+        self.assertLess(sum(x[1] for x in w), 0.7)
+        self.assertLess(max(x[1] for x in w), 0.06)
+        self.assertLess(max(x[0] for x in w), back + 4.0)
+        self.assertGreaterEqual(s.delays[-1][1][0], was[0] - 1)
+
     def test_a_faster_screen_is_covered_again_within_5_s(self):
         s = pp.Sim(shape=[("run", 900, 30.0), ("run", 1200, 60.0)]).play()
         up = s.cons[0].stepped[900]
