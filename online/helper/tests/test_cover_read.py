@@ -37,20 +37,18 @@ class CoverRead(unittest.TestCase):
     def test_a_read_that_works_says_so(self):
         """fakecd's sector 16 is no volume descriptor: the read works, there is no cover to find."""
         out, line = self.read()
-        self.assertEqual(out[1], "0")
         self.assertEqual(line[0], "C9280100")                   # no cover file; one read worked; not drawn
-        self.assertEqual(line[3][4:], "FFFF")
+        self.assertLess(int(line[3][4:], 16), 10)
 
-    def test_no_sector_ever_names_the_sector_wait(self):
+    def test_a_late_answer_is_read_whole(self):
+        self.assertEqual(self.read(late_ns=10000)[1][0], "C9280100")
+
+    def test_no_sector_ever_gives_up_at_the_limit(self):
         out, line = self.read(sectors=0)
         self.assertEqual(line[0], "C9250000")
-        self.assertEqual(line[2], "00000000")
-        self.assertEqual(line[3][:4], "0000")                   # none in the partition either
-
-    def test_a_late_answer_leaves_the_sector_it_never_saw_in_the_partition(self):
-        out, line = self.read(late_ns=10000)
-        self.assertEqual(line[0], "C9250000")
-        self.assertEqual(line[3][:4], "0001")                   # the settled answer: one sector was there
+        self.assertEqual(line[3][:4], "0000")
+        self.assertAlmostEqual(int(line[3][4:], 16), 90, delta=2)
+        self.assertLess(float(out[2]), 1.7)
 
 
 if __name__ == "__main__":

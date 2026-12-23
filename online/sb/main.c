@@ -193,6 +193,8 @@ void tick_quiet(void)
 
 bool before(uint32_t deadline) { return (int32_t)(g_frames - deadline) < 0; }
 
+static uint32_t cover_clock(void) { tick_quiet(); return g_frames; }
+
 static void wait_frames(uint32_t n)
 {
     uint32_t end = g_frames + n;
@@ -907,10 +909,17 @@ static void pn_own_call(int pick)
     if (g_result[0]) panel_message(&PN, "Online", g_result);
 }
 
+/* The cover's screens are up: the lobby or a room in Aether's look, never a room start's wait line. */
+static bool cover_shown(void)
+{
+    return aether_look() && !PN.start_only && (PN.screen == PANEL_S_LOBBY || PN.screen == PANEL_S_ROOM);
+}
+
 static void __attribute__((noreturn)) panel_ui(void)
 {
     uint32_t next_poll = g_frames, retry_at = 0, loading_until = 0, pending_until = 0;
     int misses = 0, backoff = 0;
+    bool cover_tried = false;
     char pending_name[13];
 
     g_pn_host.loads_discs = g_sat > 0;
@@ -988,8 +997,10 @@ static void __attribute__((noreturn)) panel_ui(void)
             retry_at = g_helper || backoff >= 3 ? 0 : g_frames + (5u << backoff++) * g_fps;
             next_poll = g_frames;
         }
+        bool polled = false;
         if (g_helper && !before(next_poll)) {
             int r = panel_poll(&PN);
+            polled = r != 0;
             next_poll = g_frames + g_fps / 2u;
             if (r == 0) {
                 if (sbc_error == SB_E_CALL_ENDED || saturn_io_modem_dcd() != 1 || ++misses >= 4) {
@@ -1022,6 +1033,12 @@ static void __attribute__((noreturn)) panel_ui(void)
             panel_message(&PN, "Online", "The disc did not load. Put it in.");
         }
         if (PN.dirty) pn_show();
+        if ((polled || !g_helper) && !cover_tried && !pending_until && cover_shown()) {
+            cover_tried = true;             /* once: its screen is up and no helper reply is due (a poll just ended) */
+            screen_cover(cover_clock);
+            next_poll = g_frames;
+            pn_show();
+        }
     }
 }
 
@@ -1040,7 +1057,6 @@ int main(uint32_t said)
     }
     screen_live(my_title());                /* the card fades and pulses from the frame clock */
     screen_init();
-    screen_cover();                         /* the disc's cover, before anything else reads the drive */
     if (no_guard()) g_pn_host.exit_row = 0; /* no menu to go back to */
     panel_init(&PN, &g_pn_host);
     if (!payload_ok()) {

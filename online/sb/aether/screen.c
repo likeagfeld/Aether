@@ -257,15 +257,15 @@ void screen_cover_use(uint32_t vram, uint16_t w, uint16_t h)
     s_cover_h = h;
 }
 
-void screen_cover(void)
+void screen_cover(uint32_t (*now)(void))
 {
     uint32_t at = (s_tex_end + 31u) & ~31u;
     uint16_t w, h;
     if (at + COVER_SLOT > LUT_BASE) return;
 #ifndef SCREEN_HOST
-    if (cover_load(at, &w, &h)) screen_cover_use(at, w, h);
+    if (cover_load(at, &w, &h, now, COVER_FRAMES)) screen_cover_use(at, w, h);
 #else
-    (void)w; (void)h;
+    (void)w; (void)h; (void)now;
 #endif
 }
 

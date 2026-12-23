@@ -56,7 +56,8 @@ extern uint32_t host_vram[];
 #define ESEL 0x0040
 #define EHST 0x0080
 #define EFLS 0x0200
-#define SPINS 0x00400000u
+#define ST_WAIT 0x80
+#define SETTLE 256u                                 /* loop turns between CMOK and reading the answer */
 
 cover_said_t cover_said;
 
@@ -69,25 +70,40 @@ static void say(void)
     for (int i = 0; i < 4; i++) cover_said.cr[i] = CR_R(i);
 }
 
-static int wait_bits(uint16_t bits, uint32_t spins)
+static uint32_t (*s_now)(void);                     /* the caller's frame clock */
+static uint32_t s_end;                              /* the frame the whole read gives up at */
+
+static int late(void) { return (int32_t)(s_now() - s_end) >= 0; }
+
+static int wait_bits(uint16_t bits)
 {
-    while (spins--)
+    do {
         if (HIRQ_R() & bits) return 0;
+    } while (!late());
     return -1;
 }
 
+/* The answer is read SETTLE turns after CMOK: read at once, it is still zeros (seen on the MiSTer's CD block).
+ * A WAIT answer (the command was not taken) is sent again. */
 static int cmd(uint16_t a, uint16_t b, uint16_t c, uint16_t d, uint16_t clear)
 {
-    if (wait_bits(CMOK, SPINS)) return -1;
-    HIRQ_W(~(CMOK | clear));
-    CR_W(0, a); CR_W(1, b); CR_W(2, c); CR_W(3, d);
-    if (wait_bits(CMOK, SPINS)) return -1;
-    return (CR_R(0) >> 8) == 0xFF ? -2 : 0;
+    for (;;) {
+        uint16_t s;
+        if (wait_bits(CMOK)) return -1;
+        HIRQ_W(~(CMOK | clear));
+        CR_W(0, a); CR_W(1, b); CR_W(2, c); CR_W(3, d);
+        if (wait_bits(CMOK)) return -1;
+        for (volatile uint32_t k = SETTLE; k; k--) SETTLE_TURN();
+        s = (uint16_t)(CR_R(0) >> 8);
+        if (s == 0xFF) return -2;
+        if (!(s & ST_WAIT)) return 0;
+        if (late()) return -1;
+    }
 }
 
 static int cmd_wait(uint16_t a, uint16_t b, uint16_t c, uint16_t d, uint16_t done)
 {
-    return cmd(a, b, c, d, done) ? -1 : wait_bits(done, SPINS);
+    return cmd(a, b, c, d, done) ? -1 : wait_bits(done);
 }
 
 /* n 2048-byte sectors from lba into dst, a word at a time */
@@ -98,15 +114,13 @@ static int read_sectors(uint32_t lba, uint32_t n, volatile uint32_t* dst)
     if (cmd_wait(0x3000, 0, 0, 0, ESEL)) return -2;                       /* CD device to filter 0 */
     if (cmd_wait(0x4601, 0, 0, 0, ESEL)) return -3;                       /* filter 0 to partition 0 */
     if (cmd((uint16_t)(0x1080u | ((fad >> 16) & 0x7Fu)), (uint16_t)fad, 0x0080, (uint16_t)n, PEND)) return -4;
-    for (uint32_t t = 0;; t++) {
-        if (t > 0x100000u) return -5;
-        if (!cmd(0x5100, 0, 0, 0, 0) && CR_R(3) >= n) break;
-    }
-    if (cmd(0x6300, 0, 0, (uint16_t)n, DRDY | EHST) || wait_bits(DRDY, SPINS)) return -6;
+    while (cmd(0x5100, 0, 0, 0, 0) || CR_R(3) < n)
+        if (late()) return -5;
+    if (cmd(0x6300, 0, 0, (uint16_t)n, DRDY | EHST) || wait_bits(DRDY)) return -6;
     for (uint32_t k = n * 512u; k; k--) *dst++ = DATA_R();
     (void)cmd(0x0600, 0, 0, 0, 0);
     HIRQ_W(~DRDY);
-    return wait_bits(EHST, SPINS) ? -7 : 0;
+    return wait_bits(EHST) ? -7 : 0;
 }
 
 /* The first read that fails is the one told. */
@@ -118,13 +132,15 @@ static int read_told(uint32_t lba, uint32_t n, volatile uint32_t* dst)
     return r;
 }
 
-int cover_load(uint32_t vram, uint16_t* w, uint16_t* ht)
+int cover_load(uint32_t vram, uint16_t* w, uint16_t* ht, uint32_t (*now)(void), uint32_t frames)
 {
     uint32_t sec[512], lba = 0, size = 0, rl, rs, found = 0;
     uint8_t h[16];
     const uint8_t* b = (const uint8_t*)sec;
+    uint32_t began = now();
+    s_now = now;
+    s_end = began + frames;
     cover_said.tried = 1;
-    cover_said.frames = COVER_NO_CLOCK;
     (void)cmd(0x7500, 0, 0, 0, EFLS);                                   /* abort file */
     (void)cmd(0x0600, 0, 0, 0, 0);                                      /* end transfer */
     HIRQ_W(~DRDY);
@@ -137,8 +153,10 @@ int cover_load(uint32_t vram, uint16_t* w, uint16_t* ht)
             found = !read_told(rl + k, 1, sec) && cover_find(b, 2048, &lba, &size);
     }
     if (found) found = !read_told(lba, COVER_SLOT / 2048u, VRAM(vram));
+    cover_said.frames = now() - began;
     if (!found && !cover_said.step) cover_said.step = COVER_STEP_NONE;
     say();
+    s_end = now() + 6u;                                                 /* a read that ran out still cleans up */
     (void)cmd_wait(0x48FC, 0, 0, 0, ESEL);                              /* the selectors as a fresh GFS finds them */
     if (!found) return 0;
     for (int k = 0; k < 16; k++) h[k] = ((volatile uint8_t*)VRAM(vram))[k];
