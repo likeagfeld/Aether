@@ -16,15 +16,11 @@ ONLINE = HERE.parent.parent
 
 MUTATIONS = [
     ("patches/bomberman/mkbomb.py", "the loader written over the retail launcher",
-     '            for r, raw in mkdisc.raw_records(t1, *root) if r[1] not in (".", "..")]',
-     '            for r, raw in mkdisc.raw_records(t1, *root) if r[1] not in (".", "..")]\n'
-     '    for k in range(len(blobs["LOADER.BIN"]) // USER + 1):\n'
-     '        t1.write_user(names["0"][2] + k, (blobs["LOADER.BIN"] + bytes(USER))[k * USER:(k + 1) * USER])'),
+     '    disc.close()\n', '    disc.close()\n    write_at(t1, names["0"][2], loader)\n'),
     ("patches/bomberman/mkbomb.py", "the retail launcher dropped from the tree",
-     "    content[old_dir] = pack(old_dir, root_new, [raw0])", "    content[old_dir] = pack(old_dir, root_new, [])"),
+     '(old_dir, [retail["0"]])', "(old_dir, [])"),
     ("patches/bomberman/mkbomb.py", "a root file id moves",
-     "    content[root_new] = pack(root_new, root_new, kept + ours)",
-     "    content[root_new] = pack(root_new, root_new, ours + kept)"),
+     "(root, kept + ours)", "(root, ours + kept)"),
     ("patches/bomberman/mkbomb.py", "HOOK.BIN's CRC not in BOMBIP.BIN",
      "    struct.pack_into(\">III\", k, t2 - IP_BASE + d, hook_lba, hook_size, hook_crc)",
      "    struct.pack_into(\">III\", k, t2 - IP_BASE + d, hook_lba, hook_size, 0)"),
