@@ -9060,11 +9060,7 @@ class GameShelf:
         return bytes([gen & 0xFF, F_GAMES_BUSY if busy else 0, min(len(rows), 255), start, n]) + out
 
     def mgl_path(self, cue):
-        """The cue as an MGL names it: relative to the Saturn games folder holding it, else absolute."""
-        for r in self.roots:
-            rel = os.path.relpath(cue, r)
-            if not rel.startswith(os.pardir + os.sep) and rel != os.pardir:
-                return rel
+        """The cue as an MGL names it: always absolute (a relative one resolves against Main's first Saturn folder)."""
         return os.path.abspath(cue)
 
 
@@ -9109,8 +9105,8 @@ class Launcher:
         text = ('<mistergamedescription>\n    <rbf>%s</rbf>\n    <file delay="5" type="s" index="0" path="%s"/>\n'
                 '</mistergamedescription>\n' % (self.rbf, esc))
         tmp = self.mgl + ".tmp"
-        with open(tmp, "w") as f:
-            f.write(text)
+        with open(tmp, "wb") as f:           # the file name's own bytes, whatever the locale
+            f.write(os.fsencode(text))
         os.replace(tmp, self.mgl)
 
     def loading(self):
