@@ -5376,6 +5376,18 @@ class EdgeSession:
         self.sched.append((frame, seat, delay))
         return frame
 
+    def lower(self, seat, delay):
+        """The lockstep host: seat's delay down to this one run at a time, two frames apart, from its horizon on: a
+        helper that skips the pads between (version 8 without _catch_up) skips one at a time. The first frame."""
+        first = self.schedule(self.horizon, seat, self.last_delay(seat) - 1)
+        for i, d in enumerate(range(self.last_delay(seat) - 1, delay - 1, -1)):
+            self.schedule(first + 2 * (i + 1), seat, d)
+        return first
+
+    def last_delay(self, seat):
+        """Seat's delay once every entry we hold has landed."""
+        return self._timeline(seat)[-1][1]
+
     def start(self, seat, delay):
         """The lockstep host, before it decides or sends anything: seat's delay from frame 0. False: too late."""
         if self.decided >= 0 or self.sent_upto >= 0 or self.sent_t > -1e9 or len(self._timeline(seat)) != 1:
@@ -6864,7 +6876,7 @@ class Lockstep:
         seat's (EdgeSeats' cap); its path unknown, or the delay not ours to move: the highest a playing seat has."""
         e = self.edge
         new = [s for s in ports if s is not None and e.watching(s)]
-        now = [e.delay_at(e.horizon, s) for s in range(e.nsrc)]
+        now = [e.last_delay(s) for s in range(e.nsrc)]
         top = max([d for d in now if d != EDGE_DROP] or [self.delay])
         want = [None] * e.nsrc
         if self.edge_v2 and self.game_fixed is None and self.delay_mode() == DM_ADAPTIVE:
@@ -6901,10 +6913,11 @@ class Lockstep:
                     if b is not None and s < len(self.srcs) and self.srcs[s]:
                         self.L.edge_paths[self.srcs[s]] = (now, b)
             for s, d in self.edge_seats.evaluate(now, e.own_next, budgets,
-                                                 [e.delay_at(e.horizon, s) for s in range(e.nsrc)], run_s, idle,
+                                                 [e.last_delay(s) for s in range(e.nsrc)], run_s, idle,
                                                  edge_run_s(up) if up > f.rate else None):
                 log.info("lockstep %08X: --sync edge: seat %d's delay %d -> %d from frame %d (its path %s, %.0f runs/s)%s",
-                         self.sid, s + 1, e.delay_at(e.horizon, s), d, e.schedule(e.horizon, s, d),
+                         self.sid, s + 1, e.last_delay(s), d,
+                         e.lower(s, d) if d < e.last_delay(s) else e.schedule(e.horizon, s, d),
                          "unknown" if budgets[s] is None else "%.0f ms" % (budgets[s] * 1000), 1 / run_s,
                          "; " + ed.longest(now) if s == e.seat and ed.longest(now) else "")
         for s in range(e.nsrc):
@@ -6931,7 +6944,7 @@ class Lockstep:
         if self.host:
             self.relay.at = e.next_rel
         if not self.host and e.seat < e.nsrc and self.edge_delay is not None:
-            d = e.delay_at(e.horizon)   # the host knows our path only as a sum: its leg is named here
+            d = e.last_delay(e.seat)    # the host knows our path only as a sum: its leg is named here
             if d != self.own_delay and d != EDGE_DROP:
                 if self.own_delay is not None:
                     log.info("lockstep %08X: our delay (seat %d) %d -> %d; %s", self.sid, e.seat + 1, self.own_delay, d,

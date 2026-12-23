@@ -1679,6 +1679,8 @@ MUTATIONS = [
     (PY, "per player: two odd samples are left out", "            top, second = heapq.nlargest(2, xs)\n",
      "            xs.remove(max(xs))\n            top, second = heapq.nlargest(2, xs)\n"),
     (PY, "per player: a load is a wait for the input buffer", "ready > max(self.load_t, self.load_end)):", "ready > self.load_t):"),
+    (PY, "per player: a drop at one frame", "e.lower(s, d) if d < e.last_delay(s) else e.schedule(e.horizon, s, d)", "e.schedule(e.horizon, s, d)"),
+    (PY, "per player: the steps in a row", "            self.schedule(first + 2 * (i + 1), seat, d)\n", "            self.schedule(first, seat, d)\n"),
     (PY, "per player: a dropped seat is converted", "            if self.held[s] is None:\n                continue\n            d, secs = self.held[s]\n",
      "            d, secs = self.held[s] or (delays[s], 0.2)\n"),
     (PY, "per player: a hold past the caps", "    return min(max(want, LS_DELAY_MIN), max(cap, LS_DELAY_MIN))\n\n\nLS_RTT_STALE_S", "    return want\n\n\nLS_RTT_STALE_S"),

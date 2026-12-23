@@ -228,6 +228,31 @@ class Odd(unittest.TestCase):
         self.assertLess(max(seen), 0.5)
 
 
+class Steps(unittest.TestCase):
+    def test_a_drop_is_made_of_single_runs_two_frames_apart(self):
+        h = sb.EdgeSession(0, 2, 12, host=True, width=2)
+        for r in range(100):
+            h.own(r, 0)
+        x = h.lower(1, 6)
+        self.assertEqual(x, h.horizon)
+        self.assertEqual([h.delay_at(x + k, 1) for k in range(-1, 12)], [12, 11, 11, 10, 10, 9, 9, 8, 8, 7, 7, 6, 6])
+        self.assertEqual((h.last_delay(1), h.delay_at(x, 0)), (6, 12))
+        self.assertEqual(h.schedule(h.horizon, 1, 9), x + 11)                   # a raise lands after them
+
+    def test_an_old_seat_loses_no_two_run_tap(self):
+        """Seat 2's helper skips pads blindly, as version 8 did before _catch_up: 2 of 312 taps lost, 6 runs at once."""
+        taps = lambda s: lambda r: pp.A if (r + 3 * s) % 9 < 2 else 0       # noqa: E731
+        for line in (0.055, 0.090):
+            s = pp.Sim(shape=pp.wh(12, 25), pads=taps, line=line)
+            s.ls[1].edge._catch_up = lambda f, r: r
+            s.play()
+            self.assertTrue(s.same()[1])
+            rows = [int.from_bytes(row[2:4], "big") for row in s.cons[0].played]
+            count = lambda x: sum(1 for a, b in zip([0] + x, x) if b and not a)     # noqa: E731
+            last = s.ls[0].edge.sample(len(rows) - 1, 1)
+            self.assertEqual(count(rows), count([taps(1)(r) for r in range(last + 1)]))
+
+
 class OwnPath(unittest.TestCase):
     def test_a_long_path_beside_a_short_one_does_not_make_everyone_wait(self):
         """Seat 2's line is 130 ms, the host's 55: held to the host's ask + 2 it was late at every other run."""
