@@ -3,6 +3,7 @@
 way at a time and check the tests fail each time (about 40 minutes; PROVE_ONLY="lab:,replay:" for the lab ones)."""
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -31,6 +32,7 @@ MUTATIONS = [
     (BUPRAW, "bupraw: a file that did not come back is written", "    return own && (!mine || (mine > 0 && mine == got));", "    return own && mine >= 0;"),
     (BUPRAW, "bupraw: a host with no file makes none", "    return own && (!mine || (mine > 0 && mine == got));", "    return own && mine > 0 && mine == got;"),
     (BUPRAW, "bupraw: unreadable here and lost on the way are the same file", "(mine > 0 && mine == got)", "(mine == got)"),
+    (BUPRAW, "bupraw: a copy longer than the file is written", "(mine > 0 && mine == got)", "(mine > 0 && mine <= got)"),
     (BUPRAW, "bupraw: a guest writes", "    return own && (!mine || (mine > 0 && mine == got));", "    return !mine || (mine > 0 && mine == got);"),
     (BUPRAW, "bupraw: an unformatted device has no such save", "            return -1;\n    for (uint32_t b = 2;",
      "            return 0;\n    for (uint32_t b = 2;"),
@@ -1215,6 +1217,7 @@ LAB_ENV[CDBOOT] = "CDBOOT_UNDER_TEST"
 LAB_ENV[SATBOOT] = "SATBOOT_UNDER_TEST"
 
 
+NOT_BUILT = re.compile(rb"CalledProcessError: Command '\['[^']*/cc',")
 PROVE_TIMEOUT_S = int(os.environ.get("PROVE_TIMEOUT_S", "300"))
 
 
@@ -1306,10 +1309,13 @@ def main():
                 mods = ["test_games", "test_e2e.Play.test_a_game_over_takes_both_misters_back_to_the_lobby_disc"]
             try:
                 r = subprocess.run([sys.executable, "-m", "unittest", "-f"] + mods, cwd=HERE, env=env,
-                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=PROVE_TIMEOUT_S)
+                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=PROVE_TIMEOUT_S)
             except subprocess.TimeoutExpired:       # neither caught nor missed: a test that hangs proves nothing
                 timeouts.append(what)
                 print("TIMEOUT %s" % what, flush=True)
+                continue
+            if r.returncode and NOT_BUILT.search(r.stdout):     # the tests' own C did not compile: they never ran
+                print("NOBUILD %s" % what, flush=True)
                 continue
             ok = r.returncode != 0
             caught += ok
