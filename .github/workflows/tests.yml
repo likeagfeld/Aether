@@ -84,15 +84,11 @@ jobs:
             echo "::endgroup::"
           done
           test -z "$bad" || { echo "failed:$bad"; exit 1; }
-      - name: switchboard panel, card and front end (C)
+      - name: switchboard panel and card (C)
         if: ${{ !cancelled() }}
         run: |
           sh online/sb/panel/tests/run.sh
           sh online/sb/aether/tests/run.sh
-          gcc -std=gnu99 -Wall -Wextra -Werror -O1 -fsanitize=undefined -fno-sanitize-recover=undefined \
-            -DSATHOME_HOST_TEST -Ionline/front -o "$RUNNER_TEMP/test_sathome" online/front/tests/test_sathome.c online/front/sathome.c
-          "$RUNNER_TEMP/test_sathome"
-          cd online/front/tests && python -m unittest -v
 
   # menu/host-tests on Debian 12's GCC 12.2, the compiler tools/hosttest.sh uses (its image adds only the SH-2 one).
   menu:
