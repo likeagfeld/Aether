@@ -6,6 +6,9 @@ owned by root:root (uid/gid 0), entries in sorted order.
 
   python unixpack.py tar <folder> <out.tar.gz>    the folder itself is the archive's top level (<rid>/...)
   python unixpack.py zip <Name.app> <out.zip>     the .app bundle itself is the archive's top level
+  python unixpack.py zip <folder> <out.zip> <Name>  the folder's files under one top-level folder <Name> (the Windows zip)
+  python unixpack.py manifest <folder>            writes <folder>/aether-files.txt: every file of the package, one
+                                                  path a line (the list the Card Manager's update goes by)
   python unixpack.py icns <icon.png> <out.icns>   the .app's icon: PNG-coded 128-1024 px entries (Pillow resizes)
   python unixpack.py list <archive>               mode and path of every entry (to check an archive)
 """
@@ -59,10 +62,10 @@ def make_tar(top: Path, out: Path) -> None:
                     tf.addfile(ti, f)
 
 
-def make_zip(top: Path, out: Path) -> None:
+def make_zip(top: Path, out: Path, top_name: str | None = None) -> None:
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, allowZip64=True) as zf:
         for p in _walk(top):
-            name = (top.name / p.relative_to(top)).as_posix()
+            name = ((top_name or top.name) / p.relative_to(top)).as_posix()
             if p.is_dir():
                 zi = zipfile.ZipInfo(name + "/")
                 zi.external_attr = ((stat.S_IFDIR | 0o755) << 16) | 0x10    # 0x10: MS-DOS directory bit
@@ -76,6 +79,15 @@ def make_zip(top: Path, out: Path) -> None:
                 with open(p, "rb") as src, zf.open(zi, "w", force_zip64=True) as dst:
                     while chunk := src.read(1 << 20):
                         dst.write(chunk)
+
+
+MANIFEST = "aether-files.txt"    # Core/Update/AppUpdate.cs ManifestName
+
+
+def make_manifest(top: Path) -> None:
+    """Every file under `top` (the list itself too), '/'-separated, sorted, one a line, LF."""
+    names = {p.relative_to(top).as_posix() for p in _walk(top) if p.is_file()} | {MANIFEST}
+    (top / MANIFEST).write_bytes("".join(n + "\n" for n in sorted(names)).encode("utf-8"))
 
 
 # ICNS types that hold PNG data (macOS 10.7+): 128, 256, 512 and 1024 px
@@ -110,6 +122,12 @@ def main(argv: list[str]) -> int:
             print(f"{top} is not a folder", file=sys.stderr)
             return 1
         (make_tar if argv[0] == "tar" else make_zip)(top, out)
+        return 0
+    if len(argv) == 4 and argv[0] == "zip" and Path(argv[1]).is_dir():
+        make_zip(Path(argv[1]).resolve(), Path(argv[2]), argv[3])
+        return 0
+    if len(argv) == 2 and argv[0] == "manifest" and Path(argv[1]).is_dir():
+        make_manifest(Path(argv[1]).resolve())
         return 0
     if len(argv) == 3 and argv[0] == "icns":
         make_icns(Path(argv[1]), Path(argv[2]))
