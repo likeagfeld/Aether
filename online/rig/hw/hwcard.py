@@ -47,6 +47,7 @@ VISIT = "aether/HWVISIT"                # disc folders moved aside by trip1 wait
 KIT = re.compile(r"^KIT\d", re.I)       # a test kit's folder in /aether
 SWAP_KIT = "KIT1222V"                   # a one-disc test build: its own swap.py takes it off, before the kit under it
 LEFT = re.compile(r"[.-]bak|\.off$|\.lab$|^SWAPBAK$|^LAB$|^sbtest$", re.I)
+NOT_DISC = ("out.desc",)                # a build's note file in a made disc folder: never copied to a card
 MARGIN = 50 << 20                       # free space kept on the card beyond the discs copied
 
 
@@ -74,6 +75,15 @@ def tree_sizes(top):
 
 def tree_md5(top):
     return {rel: md5_file(os.path.join(top, rel)) for rel in sorted(tree_sizes(top))}
+
+
+def disc_sizes(top):
+    """tree_sizes of a source disc folder without the files that are not part of the disc."""
+    return {rel: n for rel, n in tree_sizes(top).items() if rel.rsplit("/", 1)[-1].lower() not in NOT_DISC}
+
+
+def disc_md5(top):
+    return {rel: md5_file(os.path.join(top, rel)) for rel in sorted(disc_sizes(top))}
 
 
 def plain(name):
@@ -173,7 +183,7 @@ class Card:
         if os.path.lexists(p) and not self.dry:
             raise Stop("/%s is already there: nothing is copied over it" % rel)
         if self._do("copy %s to /%s" % (os.path.basename(src), rel)):
-            shutil.copytree(src, p)
+            shutil.copytree(src, p, ignore=shutil.ignore_patterns(*NOT_DISC))
 
     def remove_tree(self, rel):
         p = self.path(rel)
@@ -530,16 +540,16 @@ def put_discs(card, state, src, say):
     say("discs: %d in the source%s" % (len(discs), "" if man else " (no MANIFEST.json there: not checked against one)"))
     want, todo, need = {}, [], 0
     for n, p in discs.items():
-        want[n] = tree_md5(p)
+        want[n] = disc_md5(p)
         for rel, m in want[n].items():
             if man is not None and man.get("%s/%s/%s" % (ONLINE, n, rel)) != m:
                 raise Stop("the source's %s/%s is not the file its MANIFEST.json names: nothing copied" % (n, rel))
         folder = "%s/%s" % (ONLINE, n)
-        if card.is_dir(folder) and card.sizes(folder) == tree_sizes(p) and card.tree_md5(folder) == want[n]:
+        if card.is_dir(folder) and card.sizes(folder) == disc_sizes(p) and card.tree_md5(folder) == want[n]:
             say("disc %s: already on the card, the same files" % n)
             continue
         todo.append(n)
-        need += sum(tree_sizes(p).values())
+        need += sum(disc_sizes(p).values())
     if need and card.free() < need + MARGIN:
         raise Stop("not enough free space on the card: %.1f GB free, %.1f GB to copy" % (card.free() / 1e9, need / 1e9))
     recs = state.data.setdefault("discs", {})

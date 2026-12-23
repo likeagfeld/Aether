@@ -856,6 +856,23 @@ class Discs(Case):
         self.assertEqual(saves_of(self.root), saves)
 
 
+class BuildNotes(Case):
+    def test_a_discs_build_note_file_never_goes_on_a_card(self):
+        make_card(self.root)
+        src = self.rebuilt()
+        for n in os.listdir(src):
+            put(os.path.join(src, n, "out.desc"), b"a note of the build, not part of the disc")
+        self.assertEqual(self.run_tool("trip1", "--discs", src), 1)           # the lists are not written yet
+        for n in os.listdir(src):
+            self.assertTrue(self.has("AetherOnlineGames/%s/%s.cue" % (n, n)), n)
+            self.assertFalse(self.has("AetherOnlineGames/%s/out.desc" % n), n)
+        self.assertIn("on the card, 3 files, md5 read back", self.text())
+        self.assertEqual(self.run_tool("trip1", "--discs", src), 1)           # again: already there, nothing copied
+        self.assertIn("already on the card, the same files", self.text())
+        self.assertEqual(self.run_tool("undo"), 0)
+        self.assertFalse(self.has("aether/HWVISIT"))
+
+
 class DryRun(Case):
     def test_a_dry_run_of_every_command_says_what_it_would_do_and_changes_nothing(self):
         make_card(self.root, debug=b"left over\n", strays=True)
