@@ -10,6 +10,7 @@
 - The lobby keeps one waiting entry on the community matchmaker instead of one per player; when that player leaves, the next takes over within seconds.
 - Online discs boot through Aether's own loader and launcher; a launch, from the disc or from the Satiator, waits for a CD drive that has spun down after minutes in a room.
 - A room offers only the games everyone in it has (a Lite disc has just its own game); a refused pick or Start names who lacks it.
+- The phone page shows a player whose Saturn is off the call as Reconnecting, and as Offline after 30 seconds.
 
 ### On the console
 - The game list updates itself at start-up, including games inside folders.

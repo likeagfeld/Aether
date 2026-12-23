@@ -47,6 +47,7 @@ AETHER_COMPAT = 1           # Aether's Card Manager requires this; bump when a c
 MIN_SATURN_VERSION = 1
 PICK_SATURN_VERSION = 4     # understands W_SWITCHING in STATE
 LOBBY_SATURN_VERSION = 5    # pages STATE, asks/answers, sends touched in POLL, reads the WELCOME pending start
+STATUS_SATURN_VERSION = 6   # reads ROOM rows' status byte and the lobby's W_IN_ROOM / W_OFFLINE / W_RECONNECTING
 LOBBY_HELPER_VERSION = 6    # INFO carries the lobby fields; introductions and game lists between peers
 ROOMS_HELPER_VERSION = 7    # rooms: D_ROOM, D_ROOM_REQ, D_ROOM_NO
 CAP_NAME = 0x01
@@ -68,8 +69,9 @@ CAP_DEBUG = 0x10000         # WELCOME: --debug-remote, PAD may come; HELLO: the 
 CAP_KEEP_LINE = 0x20000     # WELCOME only: --keep-line, BYE_KEEP keeps the call for the menu's re-attach
 CAP_UNATTENDED = 0x40000    # HELLO only: nobody is at this Saturn's pads (a test card driven remotely): never idle
 CAP_ROSTER = 0x80000        # POLL's third byte is the roster gen held: STATE then has no rows while it stands
+CAP_ROOM_STATUS = 0x200000  # WELCOME only: ROOM rows carry the status byte to a STATUS_SATURN_VERSION client
 CAPS = (CAP_NAME | CAP_GAME | CAP_PEERS | CAP_PLAY | CAP_GAMES | CAP_LOBBY | CAP_MENU | CAP_ROOMS | CAP_SAVE |
-        CAP_LINKTEST | CAP_ROSTER)
+        CAP_LINKTEST | CAP_ROSTER | CAP_ROOM_STATUS)
 
 SYNC = 0xA5
 ESC = 0x7D
@@ -107,7 +109,9 @@ F_RESULTS = F_FIND_NONE | F_FIND_ERROR | F_FIND_KNOWN | F_FIND_FOUND
 W_CONNECTING, W_SWITCHBOARD, W_WITH_ME, W_WITH_OTHER, W_AWAY, W_LOST, W_GONE, W_SWITCHING = 0, 1, 2, 3, 4, 5, 6, 7
 W_LOADING, W_IDLE = 8, 9    # STATE to a lobby Saturn only; INFO says them with lobby flags
 W_RETURNING = 10            # ... it left a game for the room and is on its way back (INFO: X_RETURNING)
-W_RECONNECTING = 11         # the page only (a Saturn is sent W_RETURNING): its call dropped, its room is held
+W_RECONNECTING = 11         # its Saturn left the call less than AWAY_GRACE_S ago (a version 5 Saturn: W_RETURNING)
+W_IN_ROOM, W_OFFLINE = 12, 13   # a lobby Saturn's STATE and ROOM rows only (status_of)
+AWAY_GRACE_S = 30.0         # a Saturn off the call reads Reconnecting this long, then Offline
 W_PLAYING = W_WITH_ME
 
 # STATE row flags for a lobby Saturn (bytes 6 and 7): ours toward them, then theirs toward us
@@ -1182,6 +1186,7 @@ class Links:
         self.leave_to_room = lambda: False              # our Saturn leaves its game: True when we load the lobby disc
         self.retry_boot = lambda game: None             # our Saturn's game never ran: how its disc loads again, or None
         self.reset_needed = False                       # a switch left our Saturn in the old game: its player resets
+        self.played = set()             # (room, start stamp, hid): that member played in that start
         self.drop_line = lambda why: None               # end the local call (the Server's)
         self.drain_saturn = lambda: None                # read what our Saturn sent that is still unread (the Server's)
         self.games_source = lambda: (0, [], True)   # (gen, [(id, title)], plain)
@@ -1196,6 +1201,7 @@ class Links:
         self.rooms_client = False       # our Saturn's program shows rooms
         self.pings_client = False       # our Saturn says CAP_PINGS (or is Aether's menu): STATE / ROOM carry pings
         self.roster_client = False      # our Saturn says CAP_ROSTER: STATE's roster gen, pings in PING_STEPS
+        self.status_client = False      # our Saturn is STATUS_SATURN_VERSION: ROOM rows' status byte, the new lobby codes
         self.roster_gens = Generations()
         self.rooms = Rooms(self)
         self.rooms.restarted(self.was_in_room)
@@ -1497,6 +1503,7 @@ class Links:
         if not changed:
             return
         self.local.update(changed)
+        self._note_play(self.hid, self.local["where"])
         self._update_ready(quiet=True)
         self._info_all()
         self._try_match()
@@ -1590,7 +1597,7 @@ class Links:
         partner = self.partner_peer()
         now = self.clock()
         if roster:
-            rows = [self._state_row(p, switching, lobby, partner, now) for p in everyone]
+            rows = [self._state_row(p, switching, lobby, partner, now, ver) for p in everyone]
             pings = [self.ping_stepped(p) for p in everyone] if self.pings_client else []
             gen = self.roster_gens("roster", (tuple(rows), tuple(pings)))
             if start == 0 and held == gen:
@@ -1599,7 +1606,7 @@ class Links:
             rows = b"".join(rows[start:start + STATE_PAGE])
         else:
             shown = everyone[start:start + STATE_PAGE] if lobby else everyone[:OLD_STATE_ROWS]
-            rows = b"".join(self._state_row(p, switching, lobby, partner, now) for p in shown)
+            rows = b"".join(self._state_row(p, switching, lobby, partner, now, ver) for p in shown)
         fl = self.flags | flags | (F_FINDING if self.phase == "look" else 0)
         if self.lobby_on and self.mm_error:
             fl |= F_FIND_ERROR
@@ -1634,9 +1641,49 @@ class Links:
         p = self.peers.get(hid)
         return p is not None and not p.game and p.games is None
 
-    def _state_row(self, p, switching, lobby, partner, now):
-        where, game = self._row_where(p, switching, lobby)
-        where = W_RETURNING if where == W_RECONNECTING else where
+    def _note_play(self, hid, where):
+        r = self.rooms.room_of(hid) if where == W_PLAYING else None
+        if r is not None and r.start:
+            self.played.add((r.rid, r.start["stamp"], hid))
+
+    def status_of(self, hid, switching=True):
+        """(where, game) shown for that player: lobby, room (game: the room's handle), loading, playing, returning,
+        reconnecting or offline. A start's members read loading until their game says so, or the others play without
+        them."""
+        if hid == self.hid:
+            if self.returning:
+                return W_RETURNING, 0
+            where, game = self._where_out(), self.local["game"]
+            if self.loading:
+                return W_LOADING, self.want or game
+            away = self._absent_out()
+        else:
+            p = self.peers.get(hid)
+            if p is None:
+                return W_OFFLINE, 0
+            where, game = self._row_where(p, switching, True)
+            away = p.absent
+        if where in (W_AWAY, W_RECONNECTING):
+            return (W_RECONNECTING if away < AWAY_GRACE_S else W_OFFLINE), 0
+        if where == W_LOST:
+            return W_OFFLINE, 0
+        if where not in (W_CONNECTING, W_SWITCHBOARD, W_IDLE):
+            return where, game
+        r = self.rooms.room_of(hid)
+        if r is None:
+            return where, game
+        if r.start and r.phase != PH_IDLE and hid in self.rooms._included(r.start) and \
+                (r.phase != PH_PLAYING or game == r.start["game"]) and \
+                (r.rid, r.start["stamp"], hid) not in self.played:      # one that left the game is back in the room
+            return W_LOADING, r.game
+        return W_IN_ROOM, self.rooms.handle(r.rid)      # the room's ROOMS handle: the Saturn names its host
+
+    def _state_row(self, p, switching, lobby, partner, now, ver=0):
+        if lobby and ver >= STATUS_SATURN_VERSION:
+            where, game = self.status_of(p.hid, switching)
+        else:           # an older menu reads 12 and 13 as the lobby and 11 not at all
+            where, game = self._row_where(p, switching, lobby)
+            where = W_RETURNING if where == W_RECONNECTING else where
         if lobby:
             mine = ((R_ASKED if self.ask == p.hid else 0) | (R_PARTNER if partner is p else 0) |
                     (R_READY if self.ready_for == p.hid else 0))
@@ -2559,6 +2606,7 @@ class Links:
             log.info("%s: %s %s %08X %r%s%s", p.label(), name, what.get(where, where), game, title,
                      "; picked %08X" % pick if pick else "", "; ready to start with us" if they else "")
         p.name, p.where, p.game, p.title, p.pick = name, where, game, title, pick
+        self._note_play(p.hid, where)
         p.ready_for, p.epoch, p.partner = ready, epoch, partner
         pt = self.patch
         if pt and pt.hid == p.hid:
@@ -9261,8 +9309,12 @@ class Rooms:
         out = []
         for h, seat in rows:
             idx = self._idx(h)
-            out.append(bytes([0xFF if idx is None else idx, seat, r.mflags.get(h, 0) if seat != SEAT_INVITED else 0,
-                              r.requests.get(h, SEAT_NONE)]) + _pack_str(self.name_of(h, r), 12))
+            row = [0xFF if idx is None else idx, seat, r.mflags.get(h, 0) if seat != SEAT_INVITED else 0,
+                   r.requests.get(h, SEAT_NONE)]
+            if self.L.status_client:        # an older reader takes this byte as the name's length
+                where = self.L.status_of(h)[0]
+                row.append(W_PLAYING if where == W_WITH_OTHER else where)
+            out.append(bytes(row) + _pack_str(self.name_of(h, r), 12))
         return out
 
     def _seat_shown(self, r, seat):
@@ -11278,6 +11330,7 @@ class Helper:
                 self.links.pings_client = bool(caps & CAP_PINGS) or self.title == AETHER_TITLE
                 self.links.roster_client = bool(caps & CAP_ROSTER) and ver >= LOBBY_SATURN_VERSION
                 self.links.slow_back = bool(self.game) and not caps & (CAP_MENU_RETURN | CAP_LOADS_DISCS)
+                self.links.status_client = ver >= STATUS_SATURN_VERSION
             was = call.pop("relay_game", 0)
             name = self.player.load()
             returning = self.launch_lobby if self.launch_at is not None else 0
@@ -11326,6 +11379,8 @@ class Helper:
                      "; back from %08X" % was if was else "", disc)
             nb = name.encode("ascii")
             caps_out = CAPS if self.links else CAPS & ~(CAP_PEERS | CAP_PLAY)
+            if ver < STATUS_SATURN_VERSION:
+                caps_out &= ~CAP_ROOM_STATUS
             if self.launcher and self.launcher.available():
                 caps_out |= CAP_LAUNCH
             if self.lobby_disc_here():
@@ -11588,8 +11643,8 @@ WEB_ERRORS = {E_NOT_HOST: "Only the host can do that.", E_NO_ROOM: "That room is
               E_BUSY: "You are in a game.", E_STARTING: "The game is starting: cancel the start first.",
               E_NOT_IN_GAME: "They are not in this game: they can play from the next one.",
               E_PORT_OFF: "No pad is plugged in that port this game (a COM or OFF plays it)."}
-WHERE_TEXT = {W_WITH_ME: "Playing with you", W_AWAY: "Off", W_IDLE: "Idle", W_LOST: "Lost", W_GONE: "Gone",
-              W_RETURNING: "Returning", W_RECONNECTING: "Reconnecting"}
+WHERE_TEXT = {W_WITH_ME: "Playing with you", W_IDLE: "Idle", W_GONE: "Gone", W_RETURNING: "Returning",
+              W_RECONNECTING: "Reconnecting", W_OFFLINE: "Offline"}
 MEMBER_FLAGS = ((M_HOST, "HOST"), (M_NO_GAME, "NO GAME"), (M_LOST, "LOST"), (M_OLD, "NO ROOMS ON ITS MENU"),
                 (M_LOADING, "LOADING"), (M_LOADED, "READY"))
 PHASE_TEXT = ("In the room", "Starting", "Starting", "Playing")
@@ -11679,7 +11734,7 @@ class Companion:
         if L.returning:
             return "Returning to the room"
         if L.away_said():
-            return "Reconnecting"
+            return self._where(*L.status_of(L.hid))
         if H.lobby_loading or (H.launch_at is not None and H.launch_lobby):
             return "Loading the lobby"
         if L.loading or H.launch_at is not None:
@@ -11694,7 +11749,11 @@ class Companion:
             return ("Playing " + self._title(L.local["game"])).strip()
         if where == W_SWITCHBOARD and L._lflags(False) & L_IDLE:
             return "Idle"
-        return self._where(where, L.local["game"])
+        return self._where(*(L.status_of(L.hid) if where == W_AWAY else (where, L.local["game"])))
+
+    def _theirs(self, p):
+        w = self.L._row_where(p, True, True)
+        return self._where(*(self.L.status_of(p.hid) if w[0] in (W_AWAY, W_RECONNECTING, W_LOST) else w))
 
     def _who(self, h, r=None):
         return {"id": h.hex(), "name": self.L.rooms.name_of(h, r), "me": h == self.L.hid}
@@ -11703,7 +11762,7 @@ class Companion:
         R = self.L.rooms
         fl = r.mflags.get(h, 0)
         p = self.L.peers.get(h)
-        status = self._mine() if h == self.L.hid else (self._where(*self.L._row_where(p, True, True)) if p else "")
+        status = self._mine() if h == self.L.hid else (self._theirs(p) if p else "")
         if r.playing:
             fl &= ~M_OLD                # a game's own switchboard never shows rooms
         live = self.L.rooms._live_ports(r)
@@ -11715,8 +11774,9 @@ class Companion:
         port = ls.port_of(h) if c else None
         if port is not None and ls.seat_gone(port) and not status.startswith("Returning"):
             status = "Left - idle pad"
-        if status == "In lobby":
-            status = "In the room"     # on the menu, here
+        if status == "In lobby":       # on the menu, here; or a start's member on its game disc before play
+            w, g = self.L.status_of(h)
+            status = self._where(W_LOADING, g) if w == W_LOADING else "In the room"
         out = dict(self._who(h, r), status=status, tags=[t for bit, t in MEMBER_FLAGS if fl & bit])
         if h == R.next_host(r):
             out["tags"].append("NEXT HOST")
@@ -11805,7 +11865,7 @@ class Companion:
         for p in L.shown():
             if p.state == "gone":
                 continue
-            status = self._where(*L._row_where(p, True, True))
+            status = self._theirs(p)
             others.append(dict(self._who(p.hid), status=where(p.hid, status), room=R.in_room(p.hid),
                                free=status == "In lobby" and not R.in_room(p.hid),
                                invited=bool(mine and p.hid in mine.invites),

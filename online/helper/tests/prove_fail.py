@@ -455,7 +455,7 @@ MUTATIONS = [
     (PY, "leave: returning not told", "xf = (X_RETURNING if self.returning else 0) |", "xf = 0 |"),
     (PY, "leave: an older INFO keeps returning", "p.xflags = body[at + 10] if at + 11 <= len(body) else 0",
      "p.xflags = body[at + 10] if at + 11 <= len(body) else p.xflags"),
-    (PY, "leave: returning shown as loading", "            return W_RETURNING, 0", "            pass"),
+    (PY, "leave: returning shown as loading", "X_RETURNING:\n            return W_RETURNING, 0", "X_RETURNING:\n            pass"),
     (PY, "leave: no LOAD back to the menu", "                self.load = (LOBBY_PICK, LOAD_RETURN)", "                pass"),
     (PY, "leave: LOAD back to an older switchboard", "caps & CAP_MENU_RETURN and not self.return_sent", "not self.return_sent"),
     (PY, "leave: LOAD back sent round again", "and not self.return_sent and", "and"),
@@ -913,6 +913,24 @@ MUTATIONS = [
      "        if r.seats[seat] and r.seats[seat][0] != me:\n            return E_SEAT, 0\n", ""),
     (PY, "rooms: a granted request does not move", "            self._move(r, hid, seat)\n        self._changed(r, \"%s P%d for %s\"",
      "            pass\n        self._changed(r, \"%s P%d for %s\""),
+    (PY, "where: a room member reads as in the lobby", "        return W_IN_ROOM, self.rooms.handle(r.rid)", "        return where, game"),
+    (PY, "where: off the call is never offline", "(W_RECONNECTING if away < AWAY_GRACE_S else W_OFFLINE)",
+     "W_RECONNECTING"),
+    (PY, "where: a held seat hides offline", "        if where in (W_AWAY, W_RECONNECTING):\n            return (W_REC",
+     "        if where == W_RECONNECTING:\n            return where, 0\n        if where == W_AWAY:\n            return (W_REC"),
+    (PY, "where: a room start is not loading", "            return W_LOADING, r.game\n", "            return W_IN_ROOM, r.game\n"),
+    (PY, "where: a member who left the game is loading",
+     " and \\\n                (r.rid, r.start[\"stamp\"], hid) not in self.played:", ":"),
+    (PY, "where: a member left on its menu is loading", "(r.phase != PH_PLAYING or game == r.start[\"game\"])", "True"),
+    (PY, "where: a lost helper is not offline", "        if where == W_LOST:\n            return W_OFFLINE, 0\n", ""),
+    (PY, "where: ROOM rows carry no state", "row.append(W_PLAYING if where == W_WITH_OTHER else where)",
+     "row.append(W_IN_ROOM)"),
+    (PY, "where: an older menu gets the status byte", "            if self.L.status_client:", "            if True:"),
+    (PY, "where: an older menu gets the new lobby codes", "        if lobby and ver >= STATUS_SATURN_VERSION:",
+     "        if lobby:"),
+    (PY, "where: an older menu gets the new cap", "                caps_out &= ~CAP_ROOM_STATUS\n", "                pass\n"),
+    (PY, "where: the page never says offline", "        return self._where(*(self.L.status_of(p.hid) if w[0] in (W_AWAY, W_RECONNECTING, W_LOST) else w))",
+     "        return self._where(*w)"),
     (PY, "library: a start with a seat that lacks the game", "        if lack:\n            r.count_end = None\n",
      "        if False:\n            r.count_end = None\n"),
     (PY, "library: a game a member lacks is taken", "        if game and lack:\n", "        if False:\n"),
@@ -1664,6 +1682,8 @@ def main():
                 mods = ["test_lobby"]
             elif what.startswith("rooms:"):
                 mods = ["test_rooms"]
+            elif what.startswith("where:"):
+                mods = ["test_room_rules.Status", "test_room_rules.OlderMenus", "test_lobby_people"]
             elif what.startswith("library:"):
                 mods = ["test_lite", "test_lobby_people", "test_room_rules.TwoBurningRangers", "test_web.Shows"]
             elif what.startswith("roster:"):

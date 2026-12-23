@@ -203,7 +203,7 @@ class Lobby(unittest.TestCase):
         names = {l.name for l in group}
         return all(set(self.linked(l)) == names - {l.name} for l in group)
 
-    def row(self, l, name, ver=sb.LOBBY_SATURN_VERSION):
+    def row(self, l, name, ver=sb.STATUS_SATURN_VERSION):
         """(where, game, mine, theirs) from l's STATE pages for the named peer, and the trailer."""
         start, total = 0, 1
         while start < total:
@@ -836,7 +836,7 @@ class StockGuard(Lobby):
         self.until(lambda: self.meshed([a, b]), 20, "linked")
         a.set_present(False)
         self.advance(1.5)
-        self.assertEqual(self.row(b, "A")[0][0], sb.W_AWAY)
+        self.assertEqual(self.row(b, "A")[0][0], sb.W_RECONNECTING)     # Offline after AWAY_GRACE_S
         a.set_present(True)
         self.advance(1.5)
         self.assertEqual(self.row(b, "A")[0][0], sb.W_SWITCHBOARD)
