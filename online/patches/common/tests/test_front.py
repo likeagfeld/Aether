@@ -36,9 +36,17 @@ class Front(unittest.TestCase):
     def test_no_library_is_read(self):
         b = front.blobs(parse("--loader", str(self.loader)))
         self.assertEqual(sorted(b), sorted(front.OLD))
-        self.assertEqual(b["LOADER.BIN"], self.loader.read_bytes())
+        self.assertEqual(b["LOADER.BIN"], self.loader.read_bytes() + bytes(4 * 2048 - 1200))
         self.assertEqual(b["XBAND.BIN"], bytes(front.SB_SLOT))
         self.assertFalse(any(any(v) for k, v in b.items() if k != "LOADER.BIN"))
+
+    def test_a_loader_has_four_sectors(self):
+        self.loader.write_bytes(bytes(8192))
+        self.assertEqual(len(front.blobs(parse("--loader", str(self.loader)))["LOADER.BIN"]), 8192)
+        self.loader.write_bytes(bytes(8193))
+        with self.assertRaises(SystemExit) as e:
+            front.blobs(parse("--loader", str(self.loader)))
+        self.assertEqual(str(e.exception), "the loader (8193 bytes) is bigger than its 4 sectors")
 
     def test_no_library_option_and_a_missing_loader_says_so(self):
         with self.assertRaises(SystemExit):

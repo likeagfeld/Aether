@@ -147,7 +147,7 @@ def main():
                                                                          zlib.crc32(hf)))
     print("BOMBIP.BIN   SAMPLEIP.BIN + hook_boot %d bytes at %08X; its last jump %08X -> %08X" % (
         len(text2), sym["_text2"], KRNL_BASE, sym["_hook_boot"]))
-    print("0            our loader (%d bytes); OLDBOOT/0 the retail launcher, unreferenced" % len(loader))
+    print("0            our loader's slot (%d bytes); OLDBOOT/0 the retail launcher, unreferenced" % len(loader))
     print("retail       every file unchanged at its retail LBA (%d files)" % len(retail))
     print("wrote        %s" % cue)
     print("track01      md5 %s" % md5(check.t1.data))

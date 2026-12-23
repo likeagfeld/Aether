@@ -207,11 +207,13 @@ def append_record(track, dlba, dsize, name, lba, size, like):
 
 
 LOADER_ADDR = 0x00280000      # the IP's first read: root file `0`
+LOADER_SLOT = 4 * USER        # the sectors a layout keeps for it, whatever its record says
 
 
 def put_loader(track, loader):
     """Our loader (build/loader.bin) as root file `0`, the rest of the old file's sectors zeroed unless another file
-    names them; SystemExit unless the IP reads `0` to LOADER_ADDR and `0` is the root's first file."""
+    names them; SystemExit unless the IP reads `0` to LOADER_ADDR and `0` is the root's first file. Room: the old
+    file's sectors, and the empty ones after them that nothing names, up to LOADER_SLOT."""
     if struct.unpack(">I", track.user(0)[0xF0:0xF4])[0] != LOADER_ADDR:
         raise SystemExit("the IP's first read is not %08X: no loader to replace" % LOADER_ADDR)
     pvd = track.user(16)
@@ -220,7 +222,10 @@ def put_loader(track, loader):
     if first[1] != "0" or first[4]:
         raise SystemExit("the root's first file is %s, not 0" % first[1])
     _, _, lba, size, _, rsec, roff = first
-    n = -(-size // USER)
+    n, used = -(-size // USER), iso_extents(track.data)[1]
+    while n < LOADER_SLOT // USER and lba + n not in used and (lba + n) * SECTOR < len(track.data) and \
+            not any(track.user(lba + n)):
+        n += 1
     if len(loader) > n * USER:
         raise SystemExit("the loader (%d bytes) is bigger than 0's %d sectors" % (len(loader), n))
     others = set()

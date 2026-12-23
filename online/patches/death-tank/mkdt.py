@@ -69,9 +69,14 @@ def lay_out(disc, tip, game, blobs):
     if blobs:
         folders = {n: disc.append(b"") for n in (GAME_DIR, INFO_DIR, "XBAND")}
         xbmap, info = boot_info(blobs, GAME_DIR, INFO_DIR, IP_FILE, GAME_ID, TITLE)
-        ours = files([("0", blobs["LOADER.BIN"]), ("FLD_KNL.BIN", blobs["FLD_KNL.BIN"]), (IP_FILE, tip), ("XBMAP.BIN", xbmap)])
-        holds = {INFO_DIR: files([("GAMEINFO.BIN", info), ("XBLIBNET.BIN", blobs["XBLIBUS.BIN"])]),
-                 "XBAND": files([(n, blobs[n]) for n in ("DRAMDB.BIN", "XBAND.BIN", "XBAND.DAT")]),
+        ours = files([("0", blobs["LOADER.BIN"]), (IP_FILE, tip), ("XBMAP.BIN", xbmap)])
+        # own_tree drops these four: one empty sector for all keeps the game's files where they were with a 1-sector `0`
+        spare = disc.append(b"")
+        drop = {n: dir_record(n, spare, 1, False, date) for n in ("FLD_KNL.BIN", "XBLIBNET.BIN", "DRAMDB.BIN", "XBAND.DAT")}
+        ours["FLD_KNL.BIN"] = drop["FLD_KNL.BIN"]
+        holds = {INFO_DIR: dict(files([("GAMEINFO.BIN", info)]), **{"XBLIBNET.BIN": drop["XBLIBNET.BIN"]}),
+                 "XBAND": dict({"DRAMDB.BIN": drop["DRAMDB.BIN"]}, **files([("XBAND.BIN", blobs["XBAND.BIN"])]),
+                               **{"XBAND.DAT": drop["XBAND.DAT"]}),
                  GAME_DIR: files([(n, game[n]) for n in GAME_FILES])}
         for n, lba in folders.items():
             ours[n] = dir_record(n, lba, USER, True, date)

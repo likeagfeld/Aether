@@ -150,7 +150,10 @@ class Built(unittest.TestCase):
         self.assertEqual(root[1], 2048, "LOADER.BIN reads the root's first sector only")
         names = [r[1] for r in records(t, *root) if r[1] not in (".", "..")]
         self.assertEqual(names[0], "0")
-        self.assertEqual(t.extent(*find(t, *root, "0")[2:4]), (ROOT / "sb" / "build" / "loader.bin").read_bytes())
+        loader = (ROOT / "sb" / "build" / "loader.bin").read_bytes()        # mkdisc.py --loader sets its true size later
+        slot = t.extent(*find(t, *root, "0")[2:4])
+        self.assertEqual((slot[:len(loader)], len(slot)), (loader, 4 * 2048))
+        self.assertFalse(any(slot[len(loader):]))
         for n in ("FPSIP.BIN", "AETHER.DSC", "FPS", "AETHER"):         # our boot chain's tree
             self.assertIn(n, names)
         for n in ("FLD_KNL.BIN", "XBMAP.BIN", "FPSINFO", "XBAND"):

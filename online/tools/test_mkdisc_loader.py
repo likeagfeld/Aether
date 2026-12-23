@@ -95,6 +95,42 @@ class Loader(unittest.TestCase):
         with self.assertRaises(SystemExit):
             mkdisc.put_loader(t, bytes(4 * USER))
 
+    def slot(self, sectors, taken=(), named=None):
+        """`0` of one sector at 27 with the volume's empty sectors after it; taken: (lba) sectors that hold data; named: the
+        empty sector another file has."""
+        t1 = track()
+        t = mkdisc.Track.__new__(mkdisc.Track)
+        t.path, t.data = None, t1 + b"".join(mode1_sector(30 + k, bytes(USER)) for k in range(3))
+        root = bytearray(t.user(20))
+        r = mkdisc.find(t, 20, USER, "0")
+        root[r[6] + 2:r[6] + 18] = struct.pack("<I", 27) + struct.pack(">I", 27) + struct.pack("<I", 900) + struct.pack(">I", 900)
+        t.write_user(20, bytes(root))
+        if named:
+            root = bytearray(t.user(20))
+            r = mkdisc.find(t, 20, USER, "OTHER.BIN")
+            root[r[6] + 2:r[6] + 10] = struct.pack("<I", named) + struct.pack(">I", named)
+            t.write_user(20, bytes(root))
+        for lba in taken:
+            t.write_user(lba, b"Z" * USER)
+        new = bytes(range(1, 256)) * 40
+        mkdisc.put_loader(t, new[:sectors * USER - 5])
+        return t, mkdisc.find(t, 20, USER, "0"), new[:sectors * USER - 5]
+
+    def test_a_later_loader_takes_the_empty_sectors_kept_for_it(self):
+        for n in (1, 2, 4):
+            t, r, new = self.slot(n)
+            self.assertEqual((r[2], r[3]), (27, len(new)))
+            self.assertEqual(t.extent(27, 4 * USER), new + bytes(4 * USER - len(new)))
+        with self.assertRaises(SystemExit) as e:
+            self.slot(5)
+        self.assertIn("bigger than 0's 4 sectors", str(e.exception))
+
+    def test_a_sector_with_data_or_another_files_is_not_the_loaders(self):
+        for kw in (dict(taken=(29,)), dict(named=29)):
+            self.slot(2, **kw)
+            with self.assertRaises(SystemExit):
+                self.slot(3, **kw)
+
 
 if __name__ == "__main__":
     unittest.main()

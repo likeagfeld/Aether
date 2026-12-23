@@ -20,14 +20,18 @@ def args(ap):
 
 
 def blobs(a, error=SystemExit):
-    """{name: bytes} for the layout's slots (OLD's names, until own_tree drops them): our loader, an empty image slot,
-    zeroed map and game info for the step to fill, and a zero byte for the rest."""
+    """{name: bytes} for the layout's slots (OLD's names, until own_tree drops them): our loader zero-filled to its slot
+    (mkdisc.py --loader sets its true size in the record), an empty image slot, zeroed map and game info for the step
+    to fill, and a zero byte for the rest."""
     loader = Path(a.loader)
     if not loader.is_file():
         raise error("%s: build the switchboard first (sb/build.sh)" % loader)
+    data = loader.read_bytes()
+    if len(data) > mkdisc.LOADER_SLOT:
+        raise error("the loader (%d bytes) is bigger than its %d sectors" % (len(data), mkdisc.LOADER_SLOT // mkdisc.USER))
     out = {n: bytes(1) for n in OLD}                # a sector each until own_tree drops them
-    out.update({"LOADER.BIN": loader.read_bytes(), "XBAND.BIN": bytes(SB_SLOT), "GAMEINFO.BIN": bytes(288),
-                "XBMAP.BIN": bytes(68)})
+    out.update({"LOADER.BIN": data.ljust(mkdisc.LOADER_SLOT, b"\0"), "XBAND.BIN": bytes(SB_SLOT),
+                "GAMEINFO.BIN": bytes(288), "XBMAP.BIN": bytes(68)})
     return out
 
 
