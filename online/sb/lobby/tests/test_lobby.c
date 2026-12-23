@@ -122,6 +122,22 @@ static int cut(int f)
     }
     return 0;
 }
+/* The seats' panel, from the list just drawn: names cut, glyphs, bars, and numbers in this ink. */
+typedef struct { int cut, glyphs, bars, inked; } seats_t;
+static seats_t seats_drawn(uint32_t ink)
+{
+    seats_t n = { 0, 0, 0, 0 };
+    uint16_t at = (uint16_t)((s_tex_face[F_SMALL] + 8u * s_goff[F_SMALL][glyph(0x80)]) >> 3);
+    for (uint32_t i = SATURN_VDP1_HW_OWNED_FIRST_SLOT; i < s_slot; i++) {
+        const uint16_t* d = &g_v1.vram[i * (SATURN_VDP1_HW_CMD_BYTES / 2u)];
+        if ((int16_t)d[6] > 196 || (int16_t)d[7] < 112 || (int16_t)d[7] > 196) continue;
+        if (d[0] == SATURN_VDP1_HW_CMD_POLYGON) { n.bars += d[10] - d[6] == 1 && d[11] - d[7] < 8; continue; }
+        n.glyphs++;
+        n.cut += d[4] == at;
+        n.inked += g_v1.vram[d[3] * 4u + 15u] == c555(ink);
+    }
+    return n;
+}
 static int hint(const panel_hint_t* h, int n, int key, const char* label)
 {
     for (int i = 0; i < n; i++) if (h[i].key == key && !strcmp(h[i].label, label)) return 1;
@@ -405,11 +421,46 @@ static void room_scenes(void)
     online();
     shot("65-room-slowest-pings");
 
+    {   /* ten seats, all past 100 ms: every name whole, and none moves when its player is Ready */
+        static const uint16_t ms[3] = { 111, 171, 234 };
+        seats_t was = { 0, 0, 0, 0 };
+        for (int ready = 0; ready < 2; ready++) {
+            world(ready ? "names past 100 ms, ready" : "names past 100 ms");
+            people();
+            room(0, BM, 10, 10);
+            for (int i = 0; i < 10; i++) {
+                sb_member_t* m = &fake.room.row[i];
+                snprintf(m->name, sizeof(m->name), "%s", N(i & 1 ? "RUDGER" : "FARKUS"));
+                m->ping = ms[i % 3];
+                m->ready = (uint8_t)ready;
+            }
+            fake_rooms_changed();
+            online();
+            panel_set_online(&P, 1, 0, N("RUDGER"));
+            shot(ready ? "67-names-past-100-ready" : "66-names-past-100");
+            seats_t n = seats_drawn(C_AMB);
+            CHECK(!n.bars && n.inked == 12 && seats_drawn(C_RED).inked == 18, "numbers alone, amber or red: %d bars, %d, %d",
+                  n.bars, n.inked, seats_drawn(C_RED).inked);
+            CHECK(n.cut == (g_wide ? 10 : 0), "%d names cut", n.cut);
+            CHECK(!ready || n.glyphs == was.glyphs, "a name changes when its player is Ready: %d, %d", was.glyphs, n.glyphs);
+            was = n;
+        }
+        world("four seats past 100 ms");
+        people();
+        room(0, BM, 4, 4);
+        for (int i = 0; i < 4; i++) { fake.room.row[i].ping = (uint16_t)(ms[i % 3] * (i == 3 ? 9 : 1)); fake.room.row[i].ready = 1; }
+        fake_rooms_changed();
+        online();
+        shot("68-one-column-past-100");
+        CHECK(seats_drawn(0).bars == 12, "one column keeps its bars: %d", seats_drawn(0).bars);
+    }
+
     world("guest");
     people();
     room(0, BM, 10, 10);
     online();
     shot("33-room-guest");
+    CHECK(!g_px[70][198].group && !g_px[70][199].group && g_px[70][200].group, "SAVE keeps clear of ROOM");
     CHECK(hint(s_lr.hint, s_lr.n_hint, PANEL_KEY_Y, "Ready"), "a guest's Y is Ready");
     press(PANEL_Y);
     CHECK(sent("do 19 0 0;") && P.screen == PANEL_S_ROOM, "and says so: %s", fake.log);

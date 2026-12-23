@@ -1055,8 +1055,13 @@ static void hintbar(const panel_hint_t* h, int n)
 static int known(uint16_t ms) { return ms && ms != SB_PING_NONE; }
 #ifndef SB_LOBBY_DISC
 #define ping_w(ms) A_PING_W
+#define seat_w(r, c) A_PING_W
+#define CHIP_PAD 12
 #else
 static int ping_w(uint16_t ms);
+static int seat_w(const panel_lroom_t* r, const panel_lseat_t* c);
+static int seat_number(const panel_lroom_t* r, const panel_lseat_t* c, int x1, int base, uint32_t bg);
+#define CHIP_PAD 11                                 /* "IN ROOM 10 / 16" and SAVE end 2 px before ROOM */
 #endif
 
 static void ping_col2(int x1, int y0, int y1, uint16_t ms, uint32_t bg)
@@ -1084,7 +1089,7 @@ static void ping_col2(int x1, int y0, int y1, uint16_t ms, uint32_t bg)
 
 static void chiplet(const char* k, const char* v, int* x, int y)
 {
-    int w = tw(F_SMALL, k, 0) + tw(F_SMALL, v, 0) + 12;
+    int w = tw(F_SMALL, k, 0) + tw(F_SMALL, v, 0) + CHIP_PAD;
     uint32_t f = mixc(bgat(y + 7), BLACK, 120);
     rect(*x, y, *x + w, y + 14, f);
     tx(F_SMALL, k, *x + 4, y + 11, C_HI, f);
@@ -1120,10 +1125,13 @@ static void seat_cell(const panel_lroom_t* r, int s, int x0, int y0, int x1, int
     p[4] = s >= 10 ? '\0' : ' ';
     p[5] = '\0';
     strcat(p, c->taken ? c->name : "Open");
-    s_clip = x1 - x0 - 4 - ping_w(c->taken ? c->ping : SB_PING_NONE) - 8;
+    s_clip = x1 - x0 - 4 - seat_w(r, c) - 8;
     tx(F_SMALL, p, x0 + 4, mid + 5, !c->taken ? C_DIM : c->mine && !sel ? C_PALE : C_TXT, bg);
     if (!c->taken) return;
-    if (c->dot > PANEL_DOT_PLAIN) rect(x1 - ping_w(c->ping) - 5, mid - 2, x1 - ping_w(c->ping) - 2, mid + 1, k_dot[c->dot]);
+    if (c->dot > PANEL_DOT_PLAIN) rect(x1 - seat_w(r, c) - 5, mid - 2, x1 - seat_w(r, c) - 2, mid + 1, k_dot[c->dot]);
+#ifdef SB_LOBBY_DISC
+    if (seat_number(r, c, x1, mid + 5, bg)) return;
+#endif
     ping_col2(x1, y0, y1, c->ping, bg);
 }
 
