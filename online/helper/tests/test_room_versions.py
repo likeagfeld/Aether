@@ -826,6 +826,114 @@ class AtLoad(Versions):
         self.assertEqual(self.news(b)[0], "ADA has another version")
 
 
+class Said(AtLoad):
+    """The log, the players' page and --allow-unknown-disc."""
+
+    def test_one_line_per_player_at_the_start_with_the_version_in_words(self):
+        a, b = self.start(THREE, V2, V2)
+        with self.assertLogs("sbhelper", "INFO") as logs:
+            for l in (a, b):
+                self.boots(l, V2)
+            self.advance(1.0)
+        for who in ("P1 ADA", "P2 BEN"):
+            line = "%s: disc D0000001 build B0000002, Game v0.9, lobby 1.2, newest 1.3 (its Saturn's)" % who
+            self.assertEqual(sum(1 for m in logs.output if line in m), 2, logs.output)      # once on each helper
+        self.assertEqual(a.versions.words(BM, V3), "Game v0.9, lobby 1.3")
+        self.assertEqual(a.versions.words(BM, DEV), "a version not on the list, newest 1.3")
+        sb.ROOM_PROGRAMS = GONE
+        self.assertEqual(a.versions.words(BM, V1), "Game v0.9, lobby 1.1, newest 1.2 (retired)")
+        self.assertEqual(a.versions.words(DH, V1), "")
+
+    def shown(self, l):
+        st = sb.Companion(l.h).state()[0]["room"]
+        return {p["name"]: p.get("disc") for p in st["seats"] + st["watching"] if "name" in p}
+
+    def test_the_page_says_each_members_version_and_what_is_wrong(self):
+        sb.ROOM_PROGRAMS = TWO
+        a, b, c = self.people("ADA", "BEN", "CAT")
+        self.host(a, V2)
+        self.join(b, a, V1)
+        self.join(c, a, None)
+        self.assertEqual(self.shown(a), {
+            "ADA": "Game v0.9, lobby 1.2",
+            "BEN": "Game v0.9, lobby 1.1, newest 1.2. BEN needs to update SATURN BOMBERMAN",
+            "CAT": "CAT needs to update the card in the Card Manager"})
+        self.assertEqual(self.shown(b)["BEN"], "Game v0.9, lobby 1.1, newest 1.2. You need to update SATURN BOMBERMAN")
+        sb.ROOM_PROGRAMS = {}
+        self.assertEqual(set(self.shown(a).values()), {None})
+
+    def test_an_unknown_disc_sits_only_with_the_switch_and_each_use_is_logged(self):
+        for on in (False, True):
+            self.fresh()
+            sb.ROOM_PROGRAMS = TWO
+            a, b, c = self.people("ADA", "BEN", "CAT")
+            for l in (a, b, c):
+                l.versions.allow_unknown = l.versions.allow_unknown or on
+            log = self.assertLogs("sbhelper", "WARNING") if on else mock.MagicMock()
+            with log as logs:
+                self.host(a, V2)
+                self.join(b, a, None)
+                self.join(c, a, V1)
+                self.advance(1.0)
+            self.seated(a, *(["ADA", "BEN"] if on else ["ADA"]))            # CAT's is known, and differs
+            if on:
+                said = [m for m in logs.output if "--allow-unknown-disc: room" in m and "BEN's disc" in m]
+                self.assertEqual(len(said), 2)                              # the host's helper and its own
+                with self.assertLogs("sbhelper", "WARNING") as logs:
+                    self.do(a, sb.RO_START)
+                    self.advance(1.0)
+                self.assertTrue([m for m in logs.output if "BEN's disc" in m])
+
+    def test_the_switch_leaves_the_check_at_load_and_a_wrong_stamp_alone(self):
+        self.fresh()
+        sb.ROOM_PROGRAMS = TWO
+        a, b = self.people("ADA", "BEN")
+        for l in (a, b):
+            l.versions.allow_unknown = True
+        self.host(a, V2)
+        self.join(b, a, None)
+        self.do(a, sb.RO_START)
+        self.advance(1.0)
+        self.boots(a, V2)
+        self.boots(b, V1)
+        self.advance(1.0)
+        self.assertEqual((a.rooms.room().phase, self.playing(a, b)), (sb.PH_IDLE, False))
+        self.seated(a, "ADA")
+        self.do(b, sb.RO_DISC, disc=V2)
+        b.h, b.call = self.menu(b)
+        self.advance(2.0)
+        self.do(a, sb.RO_START)
+        self.advance(1.0)
+        self.boots(a, V2)
+        self.boots(b, V1)
+        self.advance(1.0)
+        b.h, b.call = self.menu(b)
+        self.advance(2.0)
+        self.seated(a, "ADA")
+        self.assertEqual(self.news(b)[0], "Your disc has changed: make it again")
+
+    def test_with_the_switch_an_old_host_is_joined(self):
+        sb.ROOM_PROGRAMS = TWO
+        a, b = self.people("ADA", "BEN")
+        self.host(a, V1)
+        a.versions.send = lambda *x, **k: None                          # it says nothing, as an old helper
+        b.peers[a.hid].picks.clear()
+        rid = self.room_of(b, a).rid
+        self.do(b, sb.RO_JOIN, b.rooms.handle(rid), 0, V1, want=sb.T_ERROR)
+        b.versions.allow_unknown = True
+        self.do(b, sb.RO_JOIN, b.rooms.handle(rid), 0, V1)
+
+    def test_the_switch_is_off_unless_given(self):
+        self.assertFalse(sb.build_parser().parse_args([]).allow_unknown_disc)
+        self.assertTrue(sb.build_parser().parse_args(["--allow-unknown-disc"]).allow_unknown_disc)
+        a, = self.people("ADA")
+        self.assertFalse(a.versions.allow_unknown)
+
+
+for _n in [n for n in dir(AtLoad) if n.startswith("test_")]:
+    setattr(Said, _n, None)             # AtLoad's own tests are not run again
+
+
 AO = "d56f850e6a1fc94dcfca74eef422966eec2b81e2"
 
 

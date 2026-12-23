@@ -7130,7 +7130,7 @@ def game_fixed_delay(title, game=0):
 
 class DiscCheck:
     """A room start's seats' disc ids (D_DISC, our Saturn's HELLO): one line per seat once its ids are known, and a
-    WARNING when two seats' game files differ. It only logs; nothing waits on it."""
+    WARNING when two seats' game files differ. It only logs; Rooms._check_discs acts on a listed game's."""
 
     def __init__(self, links):
         self.L = links
@@ -7174,8 +7174,10 @@ class DiscCheck:
             if got is None:
                 continue
             c["said"][hid] = got[0]
+            words = self.L.versions.words(c["game"], got[0]) if got[0][0] else ""
             log.info("%s: %s %s: %s (%s)", c["head"], label, self._name(hid),
-                     "disc %08X build %08X" % got[0] if got[0][0] else "disc unknown", got[1])
+                     ("disc %08X build %08X" % got[0] + (", " + words if words else "")) if got[0][0] else "disc unknown",
+                     got[1])
         known = [(label, hid, c["said"][hid]) for label, hid in c["seats"] if c["said"].get(hid, (0,))[0]]
         files, wholes = {v[0] for _, _, v in known}, {v[1] for _, _, v in known}
         key = (frozenset(files), frozenset(wholes))
@@ -7184,8 +7186,8 @@ class DiscCheck:
         c["differ"] = key
         rows = ", ".join("%s %s disc %08X build %08X" % (label, self._name(hid), v[0], v[1]) for label, hid, v in known)
         if len(files) > 1:
-            log.warning("%s: DISCS DIFFER: %s: not the same game files (hook, library or IP); play goes on",
-                        c["head"], rows)
+            log.warning("%s: DISCS DIFFER: %s: not the same game files (hook, library or IP); %s",
+                        c["head"], rows, "they do not play" if self.L.versions.rows(c["game"]) else "play goes on")
         else:
             log.info("%s: same game files, switchboard builds differ (another front or version): %s", c["head"], rows)
 
@@ -7223,6 +7225,8 @@ class RoomVersions:
     """Which version of the room's game each member would play: the pair of checksums its disc sends, known before the
     disc loads from its menu's report, its own disc's HELLO or the disc file here. Only for games in ROOM_PROGRAMS."""
 
+    allow_unknown = False               # --allow-unknown-disc
+
     def __init__(self, links):
         self.L = links
         self.reports = {}               # match id -> (PK_ status, pair): what our Saturn's menu last said of its card
@@ -7231,6 +7235,7 @@ class RoomVersions:
         self.claims = {}                # host: helper id -> each player's then
         self.wrong = {}                 # (helper id, game) -> the pair reported for a disc that then sent another
         self.loaded = {}                # ... -> what a disc sent in a start that failed, for a player who reports nothing
+        self.allowed = set()            # (room, game, helper id) let by --allow-unknown-disc, logged since the last start
         self.menu_reports = None        # that menu sends reports; False: it does not; None: not seen yet
 
     @staticmethod
@@ -7239,6 +7244,24 @@ class RoomVersions:
 
     def row(self, game, pair):
         return next((x for x in self.rows(game) if x[:2] == pair), None)
+
+    def words(self, game, pair):
+        """That disc's version as people read it, or "" for a game not on the list."""
+        rows, row = self.rows(game), self.row(game, pair)
+        if not rows:
+            return ""
+        newest = next((x[5] for x in rows if x[3] == "newest"), "?")
+        return ("Game %s, lobby %s" % row[4:6] if row else "a version not on the list") + (
+            "" if row and row[3] == "newest" else ", newest %s" % newest) + (
+            " (retired)" if row and row[3] == "retired" else "")
+
+    def member_line(self, r, hid):
+        """For the page: a member's version, and what keeps it from a seat; "" when there is nothing to say."""
+        why, pair = self.gate(r, hid), self.pick_of(hid, r.game)[1]
+        said = [self.words(r.game, pair)] if pair else []
+        if why > 0:
+            said.append(self.own_line(r, why)[0] if hid == self.L.hid else self.line(r, {hid: why}, r.host == self.L.hid)[0])
+        return ". ".join(x for x in said if x)
 
     def choice(self, game):
         """The game has more than one room program, so two players' discs may differ."""
@@ -7370,6 +7393,15 @@ class RoomVersions:
         self.waits = {k: w for k, w in self.waits.items() if r is not None and k[:2] == (r.rid, r.game) and
                       k[2] in r.members}
 
+    def _allow(self, r, hid):
+        """--allow-unknown-disc lets a disc nobody knows sit; each use is logged once until the next start."""
+        key = (r.rid, r.game, hid)
+        if self.allow_unknown and key not in self.allowed:
+            self.allowed.add(key)
+            log.warning("--allow-unknown-disc: room %08X: %s's disc for %s is not known; let by", r.rid,
+                        self.L.rooms.name_of(hid, r), r.title or "%08X" % r.game)
+        return self.allow_unknown
+
     def _own_fault(self, r, hid):
         """Why its own disc keeps hid from a seat, whatever the host's is."""
         status, pair = self.pick_of(hid, r.game)
@@ -7377,10 +7409,14 @@ class RoomVersions:
             row = self.row(r.game, pair)
             return G_BEHIND if row and row[3] == "retired" else 0
         why = {PK_BAD: G_BAD, PK_NO_STAMP: G_NO_STAMP, PK_NO_CARD: G_NO_CARD, PK_NO_GAME: G_NO_GAME}.get(status)
-        if why:
+        if why == G_BAD:
             return why
+        if why:
+            return 0 if self._allow(r, hid) else why
         if not self.choice(r.game):
             return 0                    # only one room program is out: a menu that cannot say sits as it always did
+        if self._allow(r, hid):
+            return 0
         if status == PK_CANT:
             return G_CANT
         return G_WAIT if not self._late(r, hid) else G_OLD if status == PK_NONE else G_SILENT
@@ -7406,7 +7442,7 @@ class RoomVersions:
     def host_too_old(self, r):
         """The room's host has a helper that checks nobody, and there is something to check."""
         p = self.L.peers.get(r.host)
-        return self.choice(r.game) and p is not None and r.game not in p.picks
+        return self.choice(r.game) and p is not None and r.game not in p.picks and not self._allow(r, r.host)
 
     # -- a start: what the discs themselves send --
 
@@ -7414,6 +7450,7 @@ class RoomVersions:
         """Host: a start as it goes out, with what each of its players' discs was reported to be."""
         self.claims = {h: self.pick_of(h, st["game"])[1] for h in Rooms._included(st)} if self.rows(st["game"]) else {}
         self._new_discs(st["game"])
+        self.allowed.clear()
 
     def _new_discs(self, game):
         for p in self.L.peers.values():
@@ -12058,6 +12095,9 @@ class Companion:
         if h in r.requests:
             out["wants"] = r.requests[h] + 1
         out["watching"] = r.seat_of(h) is None
+        line = self.L.versions.member_line(r, h)
+        if line:
+            out["disc"] = line
         return out
 
     def _room(self, r):
@@ -12631,7 +12671,7 @@ function backHint() {
   return S.mister ? "To come back to this room: OSD > Reset on the MiSTer." : "To come back to this room: press Reset on the Saturn (on a MiSTer: OSD > Reset).";
 }
 function tags(x) {
-  return x.tags.map((t) => chip(t, t === "HOST" || t === "READY" || t === "NEXT HOST" ? "acc" : "warn")).join("");
+  return x.tags.map((t) => chip(t, t === "HOST" || t === "READY" || t === "NEXT HOST" ? "acc" : "warn")).join("") + (x.disc ? `<div>${esc(x.disc)}</div>` : "");
 }
 function movable(r) { return r.phase === "idle" || r.live; }
 function seatRow(r, s, host) {
@@ -14131,6 +14171,9 @@ def build_parser():
                     help="lag benchmark (a PROBE=1 hook build; every helper in the session gives the same): presses "
                          "at set runs in our seat's pad, our console's reaction run per press, R-F and pauses/min "
                          "logged; GAME: %s" % ", ".join(sorted(LP_PRESETS)))
+    ap.add_argument("--allow-unknown-disc", action="store_true",
+                    help="developers, a rig with no card: a player whose disc's version is not known may take a seat (logged "
+                         "at each use). Never two known discs that differ; the check when they have loaded stays on")
     ap.add_argument("--log-level", default="info")
     # lab mode hook (helper/lab_mode.py): the #20 measurement session; off unless --lab or SBHELPER_LAB=1
     ap.add_argument("--lab", action="store_true", default=os.environ.get("SBHELPER_LAB") == "1",
@@ -14214,6 +14257,9 @@ def main(argv=None):
             log.info("Saturns in this house link over: %s%s", HOUSE_MODES[links.house],
                      " (not used: --lan-addr is given)" if links.house_forced else "")
         links.sync = a.sync
+        if a.allow_unknown_disc:
+            links.versions.allow_unknown = True
+            log.warning("--allow-unknown-disc: on: a player whose disc is not known may take a seat")
         links.ls = Lockstep(links, a.session or os.path.join(os.path.dirname(os.path.abspath(state)),
                                                              LS_SESSION_FILE))
         srv = Server(Helper(a.player_file, links, shelf, launcher, lobby_return=a.lobby_return == "on",
