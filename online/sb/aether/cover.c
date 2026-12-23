@@ -36,10 +36,23 @@ int cover_ok(const uint8_t* h, uint16_t* w, uint16_t* ht)
     return 1;
 }
 
-#ifndef COVER_HOST
-#define HIRQ    (*(volatile uint16_t *)0x25890008u)
-#define CR(n)   (*(volatile uint16_t *)(0x25890018u + 4u * (n)))
-#define DATA    (*(volatile uint32_t *)0x25818000u)
+#ifdef COVER_HOST                                  /* tests/test_cover.c: a CD block modelled behind these */
+uint16_t cover_t_rd(uint32_t reg);
+void cover_t_wr(uint32_t reg, uint16_t v);
+uint32_t cover_t_data(void);
+extern uint8_t cover_t_vram[];
+#define RD(a)       cover_t_rd(a)
+#define WR(a, v)    cover_t_wr((a), (v))
+#define DATA        cover_t_data()
+#define VRAM(off)   (cover_t_vram + (off))
+#else
+#define RD(a)       (*(volatile uint16_t *)(a))
+#define WR(a, v)    (*(volatile uint16_t *)(a) = (v))
+#define DATA        (*(volatile uint32_t *)0x25818000u)
+#define VRAM(off)   ((volatile uint8_t *)0x25C00000u + (off))
+#endif
+#define HIRQ    0x25890008u
+#define CR(n)   (0x25890018u + 4u * (n))
 #define CMOK 0x0001
 #define DRDY 0x0002
 #define PEND 0x0010
@@ -47,34 +60,45 @@ int cover_ok(const uint8_t* h, uint16_t* w, uint16_t* ht)
 #define EHST 0x0080
 #define EFLS 0x0200
 #define ST_WAIT 0x80
+#define ST_MOVING 0x0139u                           /* status codes 0 BUSY, 3 PLAY, 4 SEEK, 5 SCAN, 8 RETRY as bits */
 #define SETTLE 256u                                 /* loop turns between CMOK and reading the answer */
-#define VDP1_VRAM 0x25C00000u
 
 static uint32_t (*s_now)(void);                     /* the caller's frame clock */
-static uint32_t s_end;                              /* the frame the whole read gives up at */
+static uint32_t s_end;                              /* the frame the step under way gives up at */
+static uint16_t s_ans[4];                           /* the last command's answer */
+static int s_owed, s_open, s_left;                  /* an answer not read yet; a transfer not ended; the clean-up's failure */
 
 static int late(void) { return (int32_t)(s_now() - s_end) >= 0; }
 
 static int wait_bits(uint16_t bits)
 {
     do {
-        if (HIRQ & bits) return 0;
+        if (RD(HIRQ) & bits) return 0;
     } while (!late());
     return -1;
 }
 
-/* The answer is read SETTLE turns after CMOK: read at once, it is still zeros (seen on the MiSTer's CD block).
- * A WAIT answer (the command was not taken) is sent again. */
+static void take_answer(void)
+{
+    for (uint32_t k = 0; k < 4; k++) s_ans[k] = RD(CR(k));
+    s_owed = 0;
+}
+
+/* The answer is read SETTLE turns after CMOK (read at once it is still zeros, seen on the MiSTer), all four registers;
+ * one that came after its wait ran out is read before the next command. A WAIT answer (not taken) is sent again. */
 static int cmd(uint16_t a, uint16_t b, uint16_t c, uint16_t d, uint16_t clear)
 {
     for (;;) {
         uint16_t s;
         if (wait_bits(CMOK)) return -1;
-        HIRQ = (uint16_t)~(CMOK | clear);
-        CR(0) = a; CR(1) = b; CR(2) = c; CR(3) = d;
+        if (s_owed) take_answer();
+        WR(HIRQ, (uint16_t)~(CMOK | clear));
+        s_owed = 1;
+        WR(CR(0), a); WR(CR(1), b); WR(CR(2), c); WR(CR(3), d);
         if (wait_bits(CMOK)) return -1;
         for (volatile uint32_t k = SETTLE; k; k--) {}
-        s = (uint16_t)(CR(0) >> 8);
+        take_answer();
+        s = (uint16_t)(s_ans[0] >> 8);
         if (s == 0xFF) return -2;
         if (!(s & ST_WAIT)) return 0;
         if (late()) return -1;
@@ -86,6 +110,14 @@ static int cmd_wait(uint16_t a, uint16_t b, uint16_t c, uint16_t d, uint16_t don
     return cmd(a, b, c, d, done) ? -1 : wait_bits(done);
 }
 
+static int end_transfer(void)
+{
+    if (cmd(0x0600, 0, 0, 0, 0)) return -1;
+    WR(HIRQ, (uint16_t)~DRDY);
+    s_open = 0;
+    return wait_bits(EHST);
+}
+
 /* n 2048-byte sectors from lba into dst, a word at a time */
 static int read_sectors(uint32_t lba, uint32_t n, volatile uint32_t* dst)
 {
@@ -94,25 +126,52 @@ static int read_sectors(uint32_t lba, uint32_t n, volatile uint32_t* dst)
     if (cmd_wait(0x3000, 0, 0, 0, ESEL)) return -2;                       /* CD device to filter 0 */
     if (cmd_wait(0x4601, 0, 0, 0, ESEL)) return -3;                       /* filter 0 to partition 0 */
     if (cmd((uint16_t)(0x1080u | ((fad >> 16) & 0x7Fu)), (uint16_t)fad, 0x0080, (uint16_t)n, PEND)) return -4;
-    while (cmd(0x5100, 0, 0, 0, 0) || CR(3) < n)
+    while (cmd(0x5100, 0, 0, 0, 0) || s_ans[3] < n)
         if (late()) return -5;
+    s_open = 1;                                                           /* before it goes out: its answer may not come */
     if (cmd(0x6300, 0, 0, (uint16_t)n, DRDY | EHST) || wait_bits(DRDY)) return -6;
     for (uint32_t k = n * 512u; k; k--) *dst++ = DATA;
-    (void)cmd(0x0600, 0, 0, 0, 0);
-    HIRQ = (uint16_t)~DRDY;
-    return wait_bits(EHST) ? -7 : 0;
+    return end_transfer() ? -7 : 0;
 }
 
-int cover_load(uint32_t vram, uint16_t* w, uint16_t* ht, uint32_t (*now)(void), uint32_t frames)
+/* The CD block as the game's launch and a fresh GFS expect it: no transfer open, the drive paused, the selectors reset.
+ * The order is igrstub.c's. 0, or the first step that failed. */
+static int quiet(uint32_t frames)
+{
+    int r = 0;
+    s_end = s_now() + frames;
+    if (s_open) {
+        (void)end_transfer();                                             /* no EHST when 0x6300 was never taken */
+        s_end = s_now() + frames;
+        if (s_open) r = -1;
+    }
+    if (cmd(0x11FF, 0xFFFF, 0x00FF, 0xFFFF, 0) && !r) r = -2;             /* seek to FAD 0xFFFFFF: pause */
+    if (cmd_wait(0x48FC, 0, 0, 0, ESEL) && !r) r = -3;
+    while (cmd(0x0000, 0, 0, 0, 0) || (ST_MOVING >> (s_ans[0] >> 8 & 0x0F) & 1u))
+        if (late()) return r ? r : -4;
+    return r;
+}
+
+int cover_left(void) { return s_left; }
+
+int cover_clean(uint32_t (*now)(void), uint32_t fps)
+{
+    if (!s_left) return 0;
+    s_now = now;
+    return s_left = quiet(fps / 4u);
+}
+
+int cover_load(uint32_t vram, uint16_t* w, uint16_t* ht, uint32_t (*now)(void), uint32_t fps)
 {
     uint32_t sec[512], lba = 0, size = 0, rl, rs, found = 0;
     uint8_t h[16];
     const uint8_t* b = (const uint8_t*)sec;
     s_now = now;
-    s_end = now() + frames;
+    s_end = now() + COVER_FRAMES(fps);
+    s_open = s_owed = 0;
     (void)cmd(0x7500, 0, 0, 0, EFLS);                                   /* abort file */
     (void)cmd(0x0600, 0, 0, 0, 0);                                      /* end transfer */
-    HIRQ = (uint16_t)~DRDY;
+    WR(HIRQ, (uint16_t)~DRDY);
     (void)cmd_wait(0x48FC, 0, 0, 0, ESEL);                              /* reset every selector */
     (void)cmd_wait(0x6000, 0, 0, 0, ESEL);                              /* 2048-byte sectors both ways */
     if (!read_sectors(16, 1, sec) && b[1] == 'C' && b[2] == 'D' && b[3] == '0' && b[4] == '0' && b[5] == '1') {
@@ -121,11 +180,10 @@ int cover_load(uint32_t vram, uint16_t* w, uint16_t* ht, uint32_t (*now)(void), 
         for (uint32_t k = 0; !found && k < (rs + 2047u) / 2048u && k < 8u; k++)
             found = !read_sectors(rl + k, 1, sec) && cover_find(b, 2048, &lba, &size);
     }
-    if (found) found = !read_sectors(lba, COVER_SLOT / 2048u, (volatile uint32_t*)(VDP1_VRAM + vram));
-    s_end = now() + 6u;                                                 /* a read that ran out still cleans up */
-    (void)cmd_wait(0x48FC, 0, 0, 0, ESEL);                              /* the selectors as a fresh GFS finds them */
+    if (found) found = !read_sectors(lba, COVER_SLOT / 2048u, (volatile uint32_t*)VRAM(vram));
+    s_left = 1;                                                         /* every way out: cleaned, and once more if that failed */
+    if (cover_clean(now, fps)) (void)cover_clean(now, fps);
     if (!found) return 0;
-    for (int k = 0; k < 16; k++) h[k] = *(volatile uint8_t*)(VDP1_VRAM + vram + (uint32_t)k);
+    for (int k = 0; k < 16; k++) h[k] = VRAM(vram)[k];
     return cover_ok(h, w, ht);
 }
-#endif
