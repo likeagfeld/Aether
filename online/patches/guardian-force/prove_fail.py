@@ -46,7 +46,7 @@ MUTATIONS = [
 # (source rule, file, old text, new text)
 SOURCE_MUTATIONS = [
     ("step_order", "hook.c", "    BOOKKEEP();\n    S.local = local_pad();", "    S.local = local_pad();"),
-    ("step_order", "hook.c", "    S.local = local_pad();\n    ls_next();\n", "    S.local = local_pad();\n"),
+    ("step_order", "hook.c", "    ls_leave_watch((S.local & LS_LEAVE) == LS_LEAVE);\n    ls_next();\n", "    ls_leave_watch((S.local & LS_LEAVE) == LS_LEAVE);\n"),
     ("step_order", "hook.c", "    SYNCH();\n    if (S.seats && !S.armed)", "    if (S.seats && !S.armed)"),
     ("step_order", "hook.c", "    LS_SNAP();\n    S.run++;\n", "    LS_SNAP();\n"),
     ("step_words", "hook.c", "        W(PAD_DOWN + 2 * i) = g;\n", ""),
