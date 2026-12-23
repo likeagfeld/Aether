@@ -68,7 +68,7 @@ $(BUILDDIR)/satboot.o: satboot.c satlaunch.h cdread.h cdwait.h | $(BUILDDIR)
 $(BUILDDIR)/panel.o: panel/panel.c panel/panel.h sbc.h | $(BUILDDIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 # The switchboard's own main, panel and satcmd objects (SB_FRONT_AETHER), and aether/
-AETHER_HDRS = aether/screen.h aether/aether_mark.h aether/aether_icons.h aether/cover.h panel/panel.h sbc.h
+AETHER_HDRS = verline.h aether/screen.h aether/aether_mark.h aether/aether_icons.h aether/cover.h panel/panel.h sbc.h
 $(BUILDDIR)/aether/main.o: main.c launch.h cdread.h igrkeep.h ../patches/common/igrdiag.h bupraw.h nlc.h sbc.h sbframe.h smpcpad.h satret.h satcmd.h satlaunch.h $(AETHER_HDRS) | $(BUILDDIR)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(FRONT_CFLAGS) -DLOBBY_VERSION='"$(LOBBY_VERSION)"' -c $< -o $@

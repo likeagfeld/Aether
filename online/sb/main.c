@@ -3,6 +3,7 @@
  * machine state the game expects and enters the game. Every screen is the panel's, as Aether's status card (aether/screen.c, VDP1). */
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -27,6 +28,7 @@
 #include "patches/common/igrdiag.h"
 #include "satlaunch.h"
 #include "look.h"
+#include "verline.h"
 
 #define REG8(a)  (*(volatile uint8_t*)(a))
 #define REG16(a) (*(volatile uint16_t*)(a))
@@ -59,6 +61,7 @@ typedef struct {
 } fd_files_t;
 
 extern const uint8_t __payload[];
+typedef char fd_body_at_168[offsetof(fd_payload_t, direct[3]) == 168 && offsetof(fd_payload_t, n_direct) == 15 ? 1 : -1];
 static const fd_payload_t* P;
 static launch_file_t g_lib, g_ip, g_launcher;
 static uint32_t g_mailbox = LOCAL_SEED;
@@ -230,13 +233,15 @@ static const char* my_title(void)
 
 static panel_t      PN;
 static char         g_pn_footer[40];
+static char         g_ver_full[SB_VER_FULL], g_ver_mid[SB_VER_MID];
+static const char* const g_pn_footers[] = { g_ver_full, g_ver_mid, g_pn_footer, 0 };
 static const char*  g_offline[2 + 4];
 static char         g_offline_text[4][PANEL_ROW_W + 1];
 
 static const char* pn_title(void* u, uint32_t id) { (void)u; return id == P->match_id ? my_title() : 0; }
 
 static panel_host_t g_pn_host = { 0, pn_title, 0, 0, " None in the online folder", g_pn_footer, 0, 0, 1, 2,
-                                   "Back to the Satiator menu", g_offline, 0, 0 };
+                                   "Back to the Satiator menu", g_offline, 0, 0, g_pn_footers };
 
 static void pn_show(void) { panel_draw(&PN, &screen_ops); }
 
@@ -1067,6 +1072,12 @@ int main(uint32_t said)
         line_t l = { .n = 0 };
         ls(&l, "v" LOBBY_VERSION);
         lout(&l, g_pn_footer, 37);
+    }
+    {
+        char body[7];
+        (void)sb_body_id(__payload, body);      /* reads the payload, as disc_ids does: before any write to .data */
+        sb_version_lines(body, LOBBY_VERSION, g_ver_full, g_ver_mid);
+        screen_version(g_ver_full, g_ver_mid);
     }
     screen_live(my_title());                /* the card fades and pulses from the frame clock */
     screen_init();

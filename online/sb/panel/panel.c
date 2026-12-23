@@ -2815,8 +2815,12 @@ void panel_draw(panel_t* p, const panel_draw_t* d)
         const char* h = hints(p);
         d->text(d->user, PANEL_WIN_X + 8, fy, PANEL_GREY, h);
         const char* ft = p->host->footer;
-        if (ft) {
-            int room = (PANEL_WIN_W - 16) / 8 - (int)strlen(h) - 2, len = (int)strlen(ft);
+        int room = (PANEL_WIN_W - 16) / 8 - (int)strlen(h) - 2;
+        if (p->host->footers) {
+            for (const char* const* f = p->host->footers; *f; f++)
+                if ((int)strlen(*f) <= room) { d->text(d->user, right - 8 * (int)strlen(*f), fy, PANEL_GREY, *f); break; }
+        } else if (ft) {
+            int len = (int)strlen(ft);
             if (room > 0) d->text(d->user, right - 8 * (len < room ? len : room), fy, PANEL_GREY,
                                   len <= room ? ft : ft + len - room);
         }

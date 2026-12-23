@@ -17,3 +17,6 @@ sed -n -e '/^static bool no_guard(void)/p' -e '/^static bool lite(void)/p' -e '/
 cc -std=c99 -Wall -Wextra -Werror -I"$OUT" -I"$TOP" -I"$TOP/.." -I"$TOP/../helper/tests/stub" \
     -o "$OUT/test_main_hello" "$HERE/test_main_hello.c"
 "$OUT/test_main_hello"
+# mkmanifest.py finds the disc's version by this literal in the built image
+if grep -q 'ls(&l, "v" LOBBY_VERSION)' "${MAIN_SRC:-$TOP/main.c}"; then echo "main version literal: 1 checks, 0 failed"
+else echo "main version literal: 1 checks, 1 failed"; exit 1; fi

@@ -14,6 +14,8 @@ void screen_off(void);           /* an empty list from the next field (both buff
  * is drawn at once at full brightness and stands still. */
 void screen_live(const char* game);
 void screen_vblank(void);
+/* The disc's version line (verline.h), whole forms longest first; the screens with room for one show it. NULL: none. */
+void screen_version(const char* full, const char* mid);
 void screen_fade_out(void);      /* the card fades to black over the next 12 fields (the game is about to boot) */
 /* A Lite disc's cover (cover.h): read once from the drive, timed by the frame clock `now`, when no helper reply is
  * due; drawn in the room and the lobby. fps: the clock's rate. */

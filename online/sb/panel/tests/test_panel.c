@@ -46,7 +46,7 @@ static void d_end(void* u) { (void)u; }
 
 static const panel_draw_t screen = { 0, d_begin, d_window, d_text, d_list, d_end };
 
-static panel_host_t host = { 0, 0, 0, 0, " None in the online folder", "SATURN ONLINE", 0, 0, 0, 0, 0, 0, 0, 0 };
+static panel_host_t host = { 0, 0, 0, 0, " None in the online folder", "SATURN ONLINE", 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 static panel_t P;
 
 static int fails, checks;
