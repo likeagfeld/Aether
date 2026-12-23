@@ -999,7 +999,15 @@ static void online_ret_mark(void)
 static void prefs_due(void)
 {
     uint32_t t = s_diag.tmo;
-    if (s_prefs && sd_free() && !idx_silent()) { s_prefs = 0; prefs_save(); idx_asked(t); }   /* (idx_rd's rule) */
+    if (!s_prefs || !sd_free() || idx_silent() || (s_iwait && (int32_t)(g_frames - s_inext) < 0)) return;   /* (idx_rd's
+                                                            * rule, and the gap: a change not taken is tried again) */
+    s_iplayer = 1;                                         /* the player's change: not one of the OM_IDX_TRIES */
+    prefs_save();
+    if (s_diag.tmo == t) s_prefs = 0;
+    else s_prefs--;                                        /* not answered: due once more (it was dropped), no more:
+                                                            * each try on a card that stalls stops the menu */
+    idx_asked(t);
+    s_iplayer = 0;
 }
 static void prefs_load(void)
 {
@@ -1098,7 +1106,7 @@ static uint32_t n_press(uint16_t press, uint16_t rep)
     {   /* Online settings' choices kept in /aether/ONLINE.INI (main loop reads at_start at boot: folders.c) */
         uint8_t at = s_u.at_start, pop = s_u.pop_all, rs = (uint8_t)(s_u.room.priv | s_u.room.dmode << 1);
         om_onui_press(&s_u, pk);
-        if (at != s_u.at_start || pop != s_u.pop_all) s_prefs = 1;
+        if (at != s_u.at_start || pop != s_u.pop_all) s_prefs = 2;   /* (prefs_due: two tries) */
         if (rs != (uint8_t)(s_u.room.priv | s_u.room.dmode << 1)) sfx = OM_ON_F_MOVE;   /* a room setting's Left / Right */
     }
     game_list();
@@ -1150,7 +1158,11 @@ static void n_shutdown(void)
     strcpy(me, s_u.me);
     link_shutdown();
     prefs_due();                                           /* hung up: a change still waiting is written first */
-    om_onui_init(&s_u, me);
-    prefs_load();
+    {   /* ... and one the card did not take stays ours, and due */
+        uint8_t a = s_u.at_start, p = s_u.pop_all;
+        om_onui_init(&s_u, me);
+        prefs_load();
+        if (s_prefs) { s_u.at_start = a; s_u.pop_all = p; }
+    }
     exit_hook(0);
 }
