@@ -18,9 +18,10 @@ public sealed record AetherFeedTrack(int Track, string Md5, long Size);
 public sealed record AetherFeedGame(string Disc, string Title, uint MatchId, int Seats, int MinPlayers, int PerSaturn, string Release,
                                     IReadOnlyList<AetherFeedTrack> Tracks, string TargetMd5, string Bps, string BpsSha256,
                                     string Hardware, string? Notes, string? Product = null, string? Region = null,
-                                    string Version = "", string Changes = "", string? DisplayName = null, bool? Lite = null, string? Played = null);   /* played: the date of a clean game on real Saturns (YYYY-MM-DD), else null */   /* lite: the disc plays from any drive (Aether Online Lite); null when the feed does not say */     /* version and changes: mandatory */   /* display_name: "<plain retail title> (Aether)" (switchboard main 7a0fee9) */   /* source.product/region: the retail IP.BIN's */
+                                    string Version = "", string Changes = "", string? DisplayName = null, bool? Lite = null, string? Played = null,
+                                    IReadOnlyList<RoomRow>? Rooms = null);   /* played: the date of a clean game on real Saturns (YYYY-MM-DD), else null */   /* lite: the disc plays from any drive (Aether Online Lite); null when the feed does not say */     /* version and changes: mandatory */   /* display_name: "<plain retail title> (Aether)" (switchboard main 7a0fee9) */   /* source.product/region: the retail IP.BIN's */
 
-public sealed record AetherFeedList(IReadOnlyList<AetherFeedGame> Offered, IReadOnlyList<string> Notes, RoomProgram? Room = null);
+public sealed record AetherFeedList(IReadOnlyList<AetherFeedGame> Offered, IReadOnlyList<string> Notes, IReadOnlyList<RoomProgram>? RoomPrograms = null);
 
 public static partial class AetherFeed
 {
@@ -67,9 +68,9 @@ public static partial class AetherFeed
                     notes.Add($"{disc}: needs another Card Manager (disc layout {(c.ValueKind == JsonValueKind.Number ? c.GetRawText() : "?")}, this one reads 1-{FeedCompat})");
                     continue;
                 }
-                offered.Add(g);
+                offered.Add(g with { Rooms = ReadRooms(e, disc, notes) });
             }
-            return new AetherFeedList(offered, notes, ReadRoom(root, notes));
+            return new AetherFeedList(offered, notes, ReadPrograms(root, notes));
         }
         catch (Exception x) when (x is JsonException or InvalidOperationException or FormatException) { return null; }
     }
@@ -183,44 +184,61 @@ public static partial class AetherFeed
             games.Add(new OnlineGame(g.MatchId, g.Title, [g.Title], g.Seats, g.MinPlayers, g.PerSaturn, "lockstep", g.Release,
                                      [new OnlineBase(g.Product ?? g.Disc, g.Region ?? "", "", g.Release, null, g.Tracks[0].Size, h.SourceCrc)], [patch],
                                      g.Release, false, g.Hardware, g.TargetMd5, g.Tracks, g.BpsSha256, g.Disc, g.Version, g.Changes, g.DisplayName, g.Lite, g.Played,
-                                     OnlineRetired.For(g.Disc, g.MatchId, seen)));
+                                     OnlineRetired.For(g.Disc, g.MatchId, seen)) { Rooms = g.Rooms });
         }
-        var room = await LoadRoom(http, channel, dir, list.Room, origin == "fetched", notes, token).ConfigureAwait(false);
-        return new OnlineGames { Games = games, Origin = origin, Notes = notes, Room = room };
+        var rooms = await LoadRooms(http, channel, dir, list, origin == "fetched", notes, token).ConfigureAwait(false);
+        return new OnlineGames { Games = games, Origin = origin, Notes = notes, RoomPrograms = rooms };
     }
 
-    /// <summary>The feed's "room": the released room program for the discs already on cards, or null (none named, or an
-    /// entry that does not read: noted). {"version", "changes", "program" (a file in the patches folder), "size",
-    /// "sha256", "room_id" (8 hex capitals: zlib's CRC-32 of the file zero-filled to a multiple of 4, as a disc's stamp
-    /// has it), "older": [the room ids it replaces]}.</summary>
-    static RoomProgram? ReadRoom(JsonElement root, List<string> notes)
+    /// <summary>The feed's "room_programs" (online/tools/mkrooms.py's list, the helper's too): [{"id" (8 hex capitals:
+    /// zlib's CRC-32 of the file zero-filled to a multiple of 4, as a disc's stamp has it), "version" (in words),
+    /// "file" (beside the feed), "sha256"}]. An entry that does not read is left out with a note.</summary>
+    static List<RoomProgram> ReadPrograms(JsonElement root, List<string> notes)
     {
-        if (!root.TryGetProperty("room", out var e) || notes.Count >= 0) return null;       // NOT WIRED YET
-        string? version = Str(e, "version"), changes = Str(e, "changes"), program = Str(e, "program"), sha = Str(e, "sha256"), id = Str(e, "room_id");
-        var older = new List<uint>();
-        bool olderOk = e.ValueKind == JsonValueKind.Object && e.TryGetProperty("older", out var o) && o.ValueKind == JsonValueKind.Array;
-        if (olderOk)
-            foreach (var x in e.GetProperty("older").EnumerateArray())
-            {
-                if (x.ValueKind == JsonValueKind.String && IdRe().IsMatch(x.GetString()!)) older.Add(Convert.ToUInt32(x.GetString(), 16));
-                else olderOk = false;
-            }
-        long bytes = 0;
-        if (version is not { Length: > 0 } || changes is not { Length: > 0 } || program is not { Length: > 0 } || sha is null || !Sha256Re().IsMatch(sha)
-            || id is null || !IdRe().IsMatch(id) || !olderOk || !e.TryGetProperty("size", out var size) || size.ValueKind != JsonValueKind.Number
-            || !size.TryGetInt64(out bytes) || bytes <= 0 || bytes > 4 << 20 || older.Contains(Convert.ToUInt32(id, 16)))
+        var o = new List<RoomProgram>();
+        if (!root.TryGetProperty("room_programs", out var list) || list.ValueKind != JsonValueKind.Array || notes.Count >= 0) return o;     // NOT WIRED YET
+        foreach (var e in list.EnumerateArray())
         {
-            notes.Add("room program: the feed's entry does not read, left out");
+            string? id = Str(e, "id"), version = Str(e, "version"), file = Str(e, "file"), sha = Str(e, "sha256");
+            if (id is null || !IdRe().IsMatch(id) || version is not { Length: > 0 and <= 12 } || file is not { Length: > 0 } || sha is null || !ShaRe().IsMatch(sha)
+                || o.Any(p => p.Id == Convert.ToUInt32(id, 16)))
+            {
+                notes.Add($"room program {id ?? "?"}: the feed's entry does not read, left out");
+                continue;
+            }
+            o.Add(new RoomProgram(Convert.ToUInt32(id, 16), version, file, sha));
+        }
+        return o;
+    }
+
+    /// <summary>A game's "rooms": its discs, oldest first: [{"id" (the room program's), "game" (its version, "v0.9"),
+    /// "data" and "build" (the two checksums that disc sends), "state": newest, fine or retired}], exactly one newest
+    /// (mkrooms.py feed_problems). Null when the game has none, or they do not read (noted).</summary>
+    static List<RoomRow>? ReadRooms(JsonElement e, string disc, List<string> notes)
+    {
+        if (!e.TryGetProperty("rooms", out var rows) || notes.Count >= 0) return null;     // NOT WIRED YET
+        var o = new List<RoomRow>();
+        bool ok = rows.ValueKind == JsonValueKind.Array;
+        if (ok)
+            foreach (var r in rows.EnumerateArray())
+            {
+                string? id = Str(r, "id"), data = Str(r, "data"), build = Str(r, "build"), game = Str(r, "game"), state = Str(r, "state");
+                if (id is null || !IdRe().IsMatch(id) || data is null || !IdRe().IsMatch(data) || build is null || !IdRe().IsMatch(build)
+                    || Convert.ToUInt32(id, 16) == 0 || Convert.ToUInt32(data, 16) == 0 || Convert.ToUInt32(build, 16) == 0
+                    || game is not { Length: > 0 and <= 12 } || state is not ("newest" or "fine" or "retired")) { ok = false; break; }
+                o.Add(new RoomRow(Convert.ToUInt32(id, 16), game, Convert.ToUInt32(data, 16), Convert.ToUInt32(build, 16), state));
+            }
+        if (!ok || o.Count == 0 || o.Count(r => r.State == "newest") != 1 || o.Select(r => (r.Data, r.Build)).Distinct().Count() != o.Count)
+        {
+            notes.Add($"{disc}: its room programs' rows do not read, no room update is offered for it");
             return null;
         }
-        return new RoomProgram(version, changes, program, bytes, sha, Convert.ToUInt32(id, 16), older);
+        return o;
     }
-
-    [GeneratedRegex("^[0-9a-f]{64}$")] private static partial Regex Sha256Re();
 
     public const string RoomSuffix = ".room";
 
-    /// <summary>The kept room program of the feed's entry (its sha256 checked), or null.</summary>
+    /// <summary>The kept file of a room program (its sha256 checked), or null.</summary>
     public static byte[]? KeptRoom(string dir, RoomProgram room)
     {
         try
@@ -231,23 +249,32 @@ public static partial class AetherFeed
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    /// <summary>The feed's room program, fetched when it is not kept yet and checked whole (size, sha256, its id, and
-    /// that it is a bare room program); null, with a note, when it cannot be offered.</summary>
-    static async Task<RoomProgram?> LoadRoom(HttpClient? http, Channel channel, string dir, RoomProgram? room, bool fetched, List<string> notes, CancellationToken token)
+    /// <summary>The room programs some game's newest row names, each fetched when it is not kept yet and checked whole
+    /// (sha256, its id, and that it is a bare room program). One that cannot be checked is left out with a note: no
+    /// update to it is offered.</summary>
+    static async Task<List<RoomProgram>> LoadRooms(HttpClient? http, Channel channel, string dir, AetherFeedList list, bool fetched, List<string> notes, CancellationToken token)
     {
-        if (room is null) return null;
-        byte[]? b = KeptRoom(dir, room);
-        if (b is null)
+        var o = new List<RoomProgram>();
+        var wanted = list.Offered.Where(g => g.Rooms != null).Select(g => g.Rooms!.First(r => r.State == "newest").Id).Distinct().ToList();
+        foreach (uint id in wanted)
         {
-            b = fetched && InPatches(channel, room.Path) ? await Get(http!, channel.FeedBase + room.Path, token).ConfigureAwait(false) : null;
-            if (b is null) { notes.Add("room program: it could not be fetched"); return null; }
-            if (b.LongLength != room.Size || Sha(b) != room.Sha256) { notes.Add("room program: the file's size or sha256 is not the feed's, left out"); return null; }
-            Keep(Path.Combine(dir, PatchDir, room.Sha256 + RoomSuffix), b);
+            string name = id.ToString("X8", CultureInfo.InvariantCulture);
+            if ((list.RoomPrograms ?? []).FirstOrDefault(p => p.Id == id) is not { } room) { notes.Add($"room program {name}: not in the feed's room_programs, left out"); continue; }
+            byte[]? b = KeptRoom(dir, room);
+            if (b is null)
+            {
+                string url = channel.FeedBase + room.File;
+                b = fetched && InFeed(url) ? await Get(http!, url, token).ConfigureAwait(false) : null;
+                if (b is null) { notes.Add($"room program {name}: it could not be fetched"); continue; }
+                if (Sha(b) != room.Sha256) { notes.Add($"room program {name}: the file's sha256 is not the feed's, left out"); continue; }
+                Keep(Path.Combine(dir, PatchDir, room.Sha256 + RoomSuffix), b);
+            }
+            if (RoomDisc.ProgramId(b) != room.Id) { notes.Add($"room program {name}: the file is not the program its id names, left out"); continue; }
+            try { RoomDisc.CheckProgram(b); }
+            catch (RoomDiscException) { notes.Add($"room program {name}: the file is not a room program, left out"); continue; }
+            o.Add(room);
         }
-        if (RoomDisc.ProgramId(b) != room.RoomId) { notes.Add("room program: the file's id is not the feed's room_id, left out"); return null; }
-        try { RoomDisc.CheckProgram(b); }
-        catch (RoomDiscException) { notes.Add("room program: the file is not a room program, left out"); return null; }
-        return room;
+        return o;
     }
 
     static string? Str(JsonElement e, string k) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;

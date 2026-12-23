@@ -27,14 +27,22 @@ public class RoomUpdatesTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors
     byte[] Disc(string name) => File.ReadAllBytes(Path.Combine(v.Dir!, name, TrackName));
     byte[] Program(string name) => File.ReadAllBytes(Path.Combine(v.Dir!, name + ".bin"));
     uint RoomId(string name) => Convert.ToUInt32(v.Info.GetProperty(name).GetProperty("room_id").GetString(), 16);
-    uint MatchId => DiscStamp.Parse(Convert.FromHexString(v.Info.GetProperty("A").GetProperty("stamp").GetString()!))!.MatchId;
+    DiscIds Ids(string name) => DiscStamp.Parse(Convert.FromHexString(v.Info.GetProperty(name).GetProperty("stamp").GetString()!))!;
+    uint MatchId => Ids("A").MatchId;
+    RoomRow Row(string name, string state) => new(RoomId(name), "v0.1", Ids(name).DataCrc, Ids(name).WholeCrc, state);
+    RoomProgram ProgramB => new(RoomId("B"), "1.2", "rooms/room-b.bin", Convert.ToHexStringLower(SHA256.HashData(Program("b"))));
 
-    /// <summary>The released program B, which replaces A's.</summary>
-    RoomProgram Released()
+    /// <summary>The app's list as the feed gives it: the made-up game with its two discs (A fine, B newest) and room program B.</summary>
+    OnlineGames List(params RoomRow[] rows) => new()
     {
-        byte[] b = Program("b");
-        return new RoomProgram("v0.21", "No flicker on the discs' own pages.", "patches/room-b.bin", b.Length, Convert.ToHexStringLower(SHA256.HashData(b)), RoomId("B"), [RoomId("A")]);
-    }
+        Games = [new OnlineGame(MatchId, "MADE-UP GAME", [], 4, 2, 1, "lockstep", "Made-up Game", [], [], Disc: "SBMADE", DisplayName: "Made-up Game (Aether)")
+                     { Rooms = rows.Length > 0 ? rows : new[] { Row("A", "fine"), Row("B", "newest") } }],
+        Origin = "test",
+        RoomPrograms = [ProgramB],
+    };
+
+    /// <summary>The update Find offers for the card's disc.</summary>
+    RoomUpdate Offered(string card) => Assert.Single(RoomUpdates.Find(List(), card));
 
     /// <summary>A card with one ordinary game and a made-up online disc (its cue, Track 01 and audio track) in Folder.</summary>
     string Card(TempCard t, string disc = "A")
@@ -61,46 +69,55 @@ public class RoomUpdatesTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors
 
     /// <summary>An update of the card's disc to B, cut after `sectors` sectors.</summary>
     void CutOff(string card, int sectors) =>
-        Assert.Throws<IOException>(() => RoomUpdates.Update(new CardFs(card), Folder, Released(), Program("b"), n => { if (n == sectors) throw new IOException("the card was pulled"); }));
+        Assert.Throws<IOException>(() => RoomUpdates.Update(new CardFs(card), RoomUpdates.Find(List(), card).Single(u => u.Folder == Folder), Program("b"), n => { if (n == sectors) throw new IOException("the card was pulled"); }));
 
     [SkippableFact]
-    public void A_disc_is_offered_the_released_program_only_when_its_own_stamp_names_one_it_replaces()
+    public void A_disc_is_offered_its_games_newest_room_program_only_when_its_own_stamp_is_a_row_of_the_game()
     {
         NeedsDiscs();
         using var t = new TempCard();
         string card = Card(t);
-        var found = Assert.Single(RoomUpdates.Find(Released(), card));
-        Assert.Equal((Folder, RoomId("A")), (found.Folder, found.RoomId));
-        Assert.Empty(RoomUpdates.Find(Released() with { Older = [0x12345678] }, card));          // a program the list does not name: never offered
+        var found = Offered(card);
+        Assert.Equal((Folder, "Made-up Game (Aether)", RoomId("A"), RoomId("B"), "1.2"), (found.Folder, found.Title, found.Now.Id, found.Newest.Id, found.Program.Version));
+        // never offered: a disc the game's rows do not name, a newest row with other game data, a program that was
+        // not fetched and checked, a game with no rows
+        Assert.Empty(RoomUpdates.Find(List(Row("B", "newest")), card));
+        Assert.Empty(RoomUpdates.Find(List(Row("A", "fine") with { Build = 0x12345678 }, Row("B", "newest")), card));
+        Assert.Empty(RoomUpdates.Find(List(Row("A", "fine"), Row("B", "newest") with { Data = 0x12345678 }), card));
+        Assert.Empty(RoomUpdates.Find(new OnlineGames { Games = List().Games, Origin = "test" }, card));
+        Assert.Empty(RoomUpdates.Find(new OnlineGames { Games = [List().Games[0] with { Rooms = null }], Origin = "test", RoomPrograms = [ProgramB] }, card));
         using var done = new TempCard();
-        Assert.Empty(RoomUpdates.Find(Released(), Card(done, "B")));                             // it has the released one
+        Assert.Empty(RoomUpdates.Find(List(), Card(done, "B")));                                 // it is the newest already
         using var plain = new TempCard();
-        Assert.Empty(RoomUpdates.Find(Released(), Card(plain, "N")));                            // no stamp: its program is unknown
+        Assert.Empty(RoomUpdates.Find(List(), Card(plain, "N")));                                // no stamp: which disc it is is unknown
         using var older = new TempCard();
         OnlineSaveTests.BuildCard(older.Dir);
-        OnlineDiscFixture.Make(Path.Combine(older.Dir, "AetherOnlineGames", "Old"), "Old", 0x7CF192AF, "WINTER HEAT 4P");
-        Assert.Empty(RoomUpdates.Find(Released(), older.Dir));                                   // the older layout has none
+        OnlineDiscFixture.Make(Path.Combine(older.Dir, "AetherOnlineGames", "Old"), "Old", MatchId, "MADE-UP GAME");
+        Assert.Empty(RoomUpdates.Find(List(), older.Dir));                                       // the older layout has no stamp
     }
 
     [SkippableFact]
-    public void The_update_writes_the_released_program_into_the_disc_and_leaves_no_journal()
+    public void The_update_writes_the_newest_program_into_the_disc_and_leaves_no_journal()
     {
         NeedsDiscs();
         using var t = new TempCard();
         string card = Card(t);
-        Assert.True(RoomUpdates.Update(new CardFs(card), Folder, Released(), Program("b")));
+        var update = Offered(card);
+        Assert.True(RoomUpdates.Update(new CardFs(card), update, Program("b")));
         Assert.True(Disc("B").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))), "not the disc the disc tool writes");
         Assert.False(File.Exists(Journal(card)));
-        Assert.Empty(RoomUpdates.Find(Released(), card));
-        Assert.False(RoomUpdates.Update(new CardFs(card), Folder, Released(), Program("b")));     // nothing left to do
-        // a file that is not the released one is refused before anything is written
+        Assert.Empty(RoomUpdates.Find(List(), card));
+        Assert.False(RoomUpdates.Update(new CardFs(card), update, Program("b")));                 // nothing left to do
+        // refused before anything is written: a file that is not the feed's; a disc that would not be the one the row names
         using var other = new TempCard();
         string card2 = Card(other);
-        var e = Assert.Throws<RoomDiscException>(() => RoomUpdates.Update(new CardFs(card2), Folder, Released(), Program("a")));
-        Assert.Contains("not the released one", e.Message);
+        var e = Assert.Throws<RoomDiscException>(() => RoomUpdates.Update(new CardFs(card2), Offered(card2), Program("a")));
+        Assert.Contains("not the one the feed names", e.Message);
+        var wrong = Offered(card2) with { Newest = Row("B", "newest") with { Build = 0x0BADF00D } };
+        Assert.Contains("would not be the disc the feed names", Assert.Throws<RoomDiscException>(() => RoomUpdates.Update(new CardFs(card2), wrong, Program("b"))).Message);
+        Assert.Contains("no online disc in", Assert.Throws<RoomDiscException>(() => RoomUpdates.Update(new CardFs(card2), Offered(card2) with { Folder = "AetherOnlineGames/Nothing" }, Program("b"))).Message);
         Assert.True(Disc("A").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card2))));
         Assert.False(File.Exists(Journal(card2)));
-        Assert.Contains("no online disc in", Assert.Throws<RoomDiscException>(() => RoomUpdates.Update(new CardFs(card2), "AetherOnlineGames/Nothing", Released(), Program("b"))).Message);
     }
 
     [SkippableTheory]
@@ -181,8 +198,9 @@ public class RoomUpdatesTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors
         Directory.CreateDirectory(dir2);
         foreach (var f in Directory.GetFiles(Path.Combine(v.Dir!, "A")))
             if (Path.GetFileName(f) != "out.desc") File.Copy(f, Path.Combine(dir2, Path.GetFileName(f)));
+        var forSecond = RoomUpdates.Find(List(), card).Single(u => u.Folder == second);
         CutOff(card, 9);
-        Assert.True(RoomUpdates.Update(new CardFs(card), second, Released(), Program("b")));
+        Assert.True(RoomUpdates.Update(new CardFs(card), forSecond, Program("b")));
         Assert.True(Disc("B").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))), "the cut-off disc was not finished first");
         Assert.True(Disc("B").AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(dir2, TrackName))));
         Assert.False(File.Exists(Journal(card)));
@@ -198,13 +216,14 @@ public class RoomUpdatesTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors
         Directory.CreateDirectory(dir2);
         foreach (var f in Directory.GetFiles(Path.Combine(v.Dir!, "A")))
             if (Path.GetFileName(f) != "out.desc") File.Copy(f, Path.Combine(dir2, Path.GetFileName(f)));
+        var forSecond = RoomUpdates.Find(List(), card).Single(u => u.Folder == second);
         CutOff(card, 9);
         // the cut-off disc's file is another one now (another size): its journal is not written to it
         byte[] other = [.. File.ReadAllBytes(Track(card)), .. new byte[2352]];
         File.WriteAllBytes(Track(card), other);
         Assert.Contains("could not be finished", RoomUpdates.ResumePending(new CardFs(card)));
         Assert.True(File.Exists(Journal(card)));
-        var e = Assert.Throws<RoomDiscException>(() => RoomUpdates.Update(new CardFs(card), second, Released(), Program("b")));
+        var e = Assert.Throws<RoomDiscException>(() => RoomUpdates.Update(new CardFs(card), forSecond, Program("b")));
         Assert.Contains("Nothing written", e.Message);
         Assert.True(Disc("A").AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(dir2, TrackName))), "the second disc was written to");
         Assert.True(other.AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))));
@@ -214,59 +233,75 @@ public class RoomUpdatesTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors
         Assert.True(Disc("A").AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(dir2, TrackName))));
     }
 
-    // ---- the feed's entry ----
+    // ---- the feed's entries (online/tools/mkrooms.py's list) ----
 
-    string FeedWith(string room) => "{\"format\":1,\"games\":[]," + room + "}";
+    string Hex(string name, Func<DiscIds, uint> f) => f(Ids(name)).ToString("X8");
 
-    string RoomJson(string? sha = null, string? id = null, string program = "patches/room-b.bin", string? older = null, long? size = null)
+    /// <summary>A feed with the made-up game (its patch is not fetched here: the game is noted and left out of Games, its
+    /// rows still say which program is newest) and the room programs' list.</summary>
+    string Feed(string? programs = null, string? rooms = null, string file = "rooms/room-b.bin", string? sha = null, string? id = null)
     {
         byte[] b = Program("b");
-        return $"\"room\":{{\"version\":\"v0.21\",\"changes\":\"No flicker on the discs' own pages.\",\"program\":\"{program}\",\"size\":{size ?? b.Length}," +
-               $"\"sha256\":\"{sha ?? Convert.ToHexStringLower(SHA256.HashData(b))}\",\"room_id\":\"{id ?? RoomId("B").ToString("X8")}\",\"older\":[{older ?? "\"" + RoomId("A").ToString("X8") + "\""}]}}";
+        rooms ??= $"[{{\"id\":\"{RoomId("A"):X8}\",\"game\":\"v0.1\",\"data\":\"{Hex("A", i => i.DataCrc)}\",\"build\":\"{Hex("A", i => i.WholeCrc)}\",\"state\":\"fine\"}}," +
+                  $"{{\"id\":\"{RoomId("B"):X8}\",\"game\":\"v0.1\",\"data\":\"{Hex("B", i => i.DataCrc)}\",\"build\":\"{Hex("B", i => i.WholeCrc)}\",\"state\":\"newest\"}}]";
+        programs ??= $"[{{\"id\":\"{id ?? RoomId("B").ToString("X8")}\",\"version\":\"1.2\",\"file\":\"{file}\",\"sha256\":\"{sha ?? Convert.ToHexStringLower(SHA256.HashData(b))}\"}}]";
+        return "{\"format\":1,\"room_programs\":" + programs + ",\"games\":[{\"disc\":\"SBMADE\",\"title\":\"MADE-UP GAME\",\"display_name\":\"Made-up Game (Aether)\"," +
+               $"\"match_id\":\"{MatchId:X8}\",\"seats\":4,\"min_players\":2,\"players_per_saturn\":1,\"aether_ready\":true,\"aether_compat\":2," +
+               "\"source\":{\"release\":\"Made-up Game (USA)\",\"tracks\":[{\"track\":1,\"md5\":\"" + new string('a', 32) + "\",\"size\":2352}]}," +
+               "\"target\":{\"track01_md5\":\"" + new string('b', 32) + "\",\"bps\":\"patches/SBMADE.bps\",\"bps_sha256\":\"" + new string('c', 64) + "\"}," +
+               "\"hardware\":\"untested\",\"version\":\"v0.1\",\"changes\":\"First.\",\"rooms\":" + rooms + "}]}";
     }
 
     static FakeHttp Web(string feed, byte[] program) => new(r => r.RequestUri!.ToString() switch
     {
         AetherFeed.Url => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(feed) },
-        "https://raw.githubusercontent.com/likeagfeld/Aether/AO/online/aether/patches/room-b.bin" => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(program) },
+        "https://raw.githubusercontent.com/likeagfeld/Aether/AO/online/aether/rooms/room-b.bin" => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(program) },
         _ => new HttpResponseMessage(HttpStatusCode.NotFound),
     });
 
     [SkippableFact]
-    public async Task The_feeds_room_entry_is_read_fetched_checked_and_kept()
+    public async Task The_feeds_room_programs_and_a_games_rows_are_read_and_the_newest_program_is_fetched_checked_and_kept()
     {
         NeedsDiscs();
         byte[] b = Program("b");
-        var parsed = AetherFeed.Parse(FeedWith(RoomJson()))!;
-        Assert.Equal(new { Version = "v0.21", Path = "patches/room-b.bin", Size = (long)b.Length, RoomId = RoomId("B") },
-                     new { parsed.Room!.Version, parsed.Room.Path, parsed.Room.Size, parsed.Room.RoomId });
-        Assert.Equal(new[] { RoomId("A") }, parsed.Room.Older);
-        Assert.Null(AetherFeed.Parse("{\"format\":1,\"games\":[]}")!.Room);                        // a feed without one: none, no note
-        Assert.Empty(AetherFeed.Parse("{\"format\":1,\"games\":[]}")!.Notes);
-        foreach (string bad in new[] { RoomJson(sha: "abc"), RoomJson(id: "31b44adc"), RoomJson(older: "6"), RoomJson(size: 0),
-                                       RoomJson(older: "\"" + RoomId("B").ToString("X8") + "\""), "\"room\":7" })
+        var parsed = AetherFeed.Parse(Feed())!;
+        Assert.Equal(new RoomProgram(RoomId("B"), "1.2", "rooms/room-b.bin", Convert.ToHexStringLower(SHA256.HashData(b))), Assert.Single(parsed.RoomPrograms!));
+        Assert.Equal(new[] { Row("A", "fine"), Row("B", "newest") }, Assert.Single(parsed.Offered).Rooms);
+        // rows that do not read (mkrooms.py feed_problems' cases): the game stays, with no rows and a note
+        string one = $"{{\"id\":\"{RoomId("B"):X8}\",\"game\":\"v0.1\",\"data\":\"{Hex("B", i => i.DataCrc)}\",\"build\":\"{Hex("B", i => i.WholeCrc)}\",\"state\":\"newest\"}}";
+        foreach (string bad in new[] { "[]", "7", "[" + one + "," + one + "]", "[" + one.Replace("newest", "fine") + "]", "[" + one.Replace("newest", "best") + "]",
+                                       "[" + one.Replace("\"data\":\"" + Hex("B", i => i.DataCrc), "\"data\":\"00000000") + "]", "[" + one.Replace("v0.1", "") + "]" })
         {
-            var p = AetherFeed.Parse(FeedWith(bad))!;
-            Assert.True(p.Room == null && p.Notes.Any(n => n.StartsWith("room program:", StringComparison.Ordinal)), bad);
+            var p = AetherFeed.Parse(Feed(rooms: bad))!;
+            Assert.True(Assert.Single(p.Offered).Rooms == null && p.Notes.Any(n => n.Contains("room programs' rows do not read")), bad);
         }
+        foreach (string bad in new[] { Feed(sha: "abc"), Feed(id: "31b44adc"), Feed(file: "") })
+            Assert.True(AetherFeed.Parse(bad)!.RoomPrograms!.Count == 0 && AetherFeed.Parse(bad)!.Notes.Any(n => n.StartsWith("room program", StringComparison.Ordinal)), bad);
+        Assert.Empty(AetherFeed.Parse("{\"format\":1,\"games\":[]}")!.RoomPrograms!);          // a feed without the list: none, no note
+        Assert.Empty(AetherFeed.Parse("{\"format\":1,\"games\":[]}")!.Notes);
 
         using var t = new TempCard();
-        var got = await AetherFeed.LoadAsync(new HttpClient(Web(FeedWith(RoomJson()), b)), t.Dir);
-        Assert.Equal(RoomId("B"), got.Room!.RoomId);
-        Assert.Equal(b, AetherFeed.KeptRoom(t.Dir, got.Room));
-        Assert.Equal(RoomId("B"), AetherFeed.LoadKept(t.Dir).Room!.RoomId);                      // offline: the kept feed and file
-        // a file that is not the feed's, an id that is not the file's, a path outside the patches folder, not a program
+        var got = await AetherFeed.LoadAsync(new HttpClient(Web(Feed(), b)), t.Dir);
+        var room = Assert.Single(got.RoomPrograms);
+        Assert.Equal(RoomId("B"), room.Id);
+        Assert.Equal(b, AetherFeed.KeptRoom(t.Dir, room));
+        Assert.Equal(RoomId("B"), Assert.Single(AetherFeed.LoadKept(t.Dir).RoomPrograms).Id);    // offline: the kept feed and file
+        // not offered, with the reason: a file that is not the feed's, an id that is not the file's, a file outside the
+        // feed's folder, a file that is no room program, a newest row whose program the list does not have
+        byte[] junk = new byte[6000];
         foreach (var (feed, file, why) in new[]
         {
-            (FeedWith(RoomJson()), Program("a"), "size or sha256"),
-            (FeedWith(RoomJson(id: "0BADF00D")), b, "room_id"),
-            (FeedWith(RoomJson(program: "../room-b.bin")), b, "could not be fetched"),
-            (FeedWith(RoomJson(sha: Convert.ToHexStringLower(SHA256.HashData(new byte[6000])), id: RoomDisc.ProgramId(new byte[6000]).ToString("X8"), size: 6000)), new byte[6000], "not a room program"),
+            (Feed(), Program("a"), "sha256 is not the feed's"),
+            (Feed(id: "0BADF00D", rooms: "[" + one.Replace(RoomId("B").ToString("X8"), "0BADF00D") + "]"), b, "not the program its id names"),
+            (Feed(file: "../room-b.bin"), b, "could not be fetched"),
+            (Feed(sha: Convert.ToHexStringLower(SHA256.HashData(junk)), id: RoomDisc.ProgramId(junk).ToString("X8"),
+                  rooms: "[" + one.Replace(RoomId("B").ToString("X8"), RoomDisc.ProgramId(junk).ToString("X8")) + "]"), junk, "not a room program"),
+            (Feed(programs: "[]"), b, "not in the feed's room_programs"),
         })
         {
             using var d = new TempCard();
             var o = await AetherFeed.LoadAsync(new HttpClient(Web(feed, file)), d.Dir);
-            Assert.True(o.Room == null && o.Notes.Any(n => n.StartsWith("room program:", StringComparison.Ordinal) && n.Contains(why)), why + " | " + string.Join(" | ", o.Notes));
+            Assert.True(o.RoomPrograms.Count == 0 && o.Notes.Any(n => n.StartsWith("room program", StringComparison.Ordinal) && n.Contains(why)), why + " | " + string.Join(" | ", o.Notes));
         }
     }
 }

@@ -47,7 +47,11 @@ public sealed record OnlineGame(uint MatchId, string Title, IReadOnlyList<string
                                 string? Hardware = null, string? TargetMd5 = null, IReadOnlyList<AetherFeedTrack>? Tracks = null, string? PatchSha256 = null,
                                 string? Disc = null, string? Version = null, string? Changes = null, string? DisplayName = null,
                                 bool? Lite = null, string? Played = null,
-                                IReadOnlyList<uint>? RetiredIds = null /* its older discs' match ids, newest first (OnlineRetired) */);   /* the feed's played date */   /* the feed's lite (OnlineLite) */   /* the feed's display_name */   /* the feed's disc name, version and changes */   /* R11's feed: proven | untested, the patched Track 01's md5, every retail track's md5 */
+                                IReadOnlyList<uint>? RetiredIds = null /* its older discs' match ids, newest first (OnlineRetired) */)
+{
+    /// <summary>The feed's rows of this game's discs by room program (AetherFeed.ReadRooms), oldest first; null: none.</summary>
+    public IReadOnlyList<RoomRow>? Rooms { get; init; }
+}   /* the feed's played date */   /* the feed's lite (OnlineLite) */   /* the feed's display_name */   /* the feed's disc name, version and changes */   /* R11's feed: proven | untested, the patched Track 01's md5, every retail track's md5 */
 
 public sealed partial class OnlineGames
 {
@@ -56,9 +60,9 @@ public sealed partial class OnlineGames
     public required string Origin { get; init; }
     /// <summary>Why a feed entry is not offered (not ready, another compat, a patch that did not check).</summary>
     public IReadOnlyList<string> Notes { get; init; } = [];
-    /// <summary>The released room program the feed names, checked and kept (AetherFeed.KeptRoom has its bytes); null
-    /// when the feed names none or it could not be checked.</summary>
-    public RoomProgram? Room { get; init; }
+    /// <summary>The room programs that are some game's newest (the feed's room_programs), each checked and kept
+    /// (AetherFeed.KeptRoom has its bytes); one that could not be checked is not here.</summary>
+    public IReadOnlyList<RoomProgram> RoomPrograms { get; init; } = [];
 
     /// <summary>No games: the list before the feed is read (and with no feed at all).</summary>
     public static OnlineGames Empty { get; } = new() { Games = [], Origin = "empty" };

@@ -264,6 +264,17 @@ public static class RoomDisc
                                           ProgramId(room.Program), body));
     }
 
+    /// <summary>The second checksum the disc would send with `program` as its room program (0 sent as 1), or null
+    /// when the disc already has it. RoomDiscException when the disc is not one of ours.</summary>
+    public static uint? WholeCrcWith(byte[] track, byte[] program)
+    {
+        var room = ReadRoom(track);
+        byte[] prog = Pad4(program);
+        if (prog.AsSpan().SequenceEqual(room.Program)) return null;
+        uint whole = CommonHeader.Crc32([.. prog, .. room.Data]);
+        return whole == 0 ? 1 : whole;
+    }
+
     static byte[]? StampOf(byte[] track)
     {
         var f = UserOf(track, DiscStamp.Lba).Slice(DiscStamp.At, DiscStamp.Size);
