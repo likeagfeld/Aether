@@ -20,12 +20,23 @@ LTC = os.path.join(SB, "linktest", "lt.c")
 LAB = {n: os.path.join(SB, "linktest", n + ".c") for n in ("lab", "labsd", "labprobe", "labseat", "labwire")}
 SATRET = os.path.join(SB, "satret.c")
 IGRKEEP = os.path.join(SB, "igrkeep.c")
+BUPRAW = os.path.join(SB, "bupraw.c")
 CDREAD = os.path.join(SB, "cdread.c")
 CDWAIT = os.path.join(SB, "cdwait.h")
 SATBOOT = os.path.join(SB, "satboot.c")
 CDBOOT = os.path.join(REPO, "patches", "common", "cdboot.h")
 
 MUTATIONS = [
+    (BUPRAW, "bupraw: an unreadable file is no file", "    return own && (!mine || (mine > 0 && mine == got));", "    return own && (mine <= 0 || mine == got);"),
+    (BUPRAW, "bupraw: a file that did not come back is written", "    return own && (!mine || (mine > 0 && mine == got));", "    return own && mine >= 0;"),
+    (BUPRAW, "bupraw: a host with no file makes none", "    return own && (!mine || (mine > 0 && mine == got));", "    return own && mine > 0 && mine == got;"),
+    (BUPRAW, "bupraw: unreadable here and lost on the way are the same file", "(mine > 0 && mine == got)", "(mine == got)"),
+    (BUPRAW, "bupraw: a guest writes", "    return own && (!mine || (mine > 0 && mine == got));", "    return !mine || (mine > 0 && mine == got);"),
+    (BUPRAW, "bupraw: an unformatted device has no such save", "            return -1;\n    for (uint32_t b = 2;",
+     "            return 0;\n    for (uint32_t b = 2;"),
+    (BUPRAW, "bupraw: a broken save is no save", "return s.bad ? -1 :", "return s.bad ? 0 :"),
+    (BUPRAW, "bupraw: one too long is no save", "        if (size > (uint32_t)(max - BUPRAW_DIR))\n            return -1;",
+     "        if (size > (uint32_t)(max - BUPRAW_DIR))\n            return 0;"),
     (PY, "switch: no stop frame", "        self.relay.hold = f if self.relay.hold is None else min(self.relay.hold, f)\n", ""),
     (PY, "switch: no run in LS_IN", "                self.runs[seat] = -1 if run == 0xFFFFFFFF else run", "                pass"),
     (PY, "switch: no reset sent", "            for _ in range(3):\n                self.deliver(ls_reset())", "            pass"),
@@ -1197,6 +1208,7 @@ LAB_ENV = {LW: "LABWIRE_UNDER_TEST", NLC: "NLC_UNDER_TEST", LTC: "LTC_UNDER_TEST
 LAB_ENV.update({v: "LABC_UNDER_TEST" for v in LAB.values()})
 LAB_ENV[SATRET] = "SATRET_UNDER_TEST"
 LAB_ENV[IGRKEEP] = "IGRKEEP_UNDER_TEST"
+LAB_ENV[BUPRAW] = "BUPRAW_UNDER_TEST"
 LAB_ENV[CDREAD] = "CDREAD_UNDER_TEST"
 LAB_ENV[CDWAIT] = "CDWAIT_UNDER_TEST"
 LAB_ENV[CDBOOT] = "CDBOOT_UNDER_TEST"
@@ -1260,6 +1272,8 @@ def main():
                 mods = ["test_links.FirstContactGuard"]
             elif what.startswith("igrkeep:"):
                 mods = ["test_igrkeep"]
+            elif what.startswith("bupraw:"):
+                mods = ["test_bupraw", "test_save_trust"]
             elif what.startswith("satret:"):
                 mods = ["test_satret"]
             elif what.startswith("cdread:"):
