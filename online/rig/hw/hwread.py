@@ -43,9 +43,11 @@ DIGEST_RE = re.compile(r"lockstep ([0-9A-F]{8}): bundles 0-(\d+) digest ([0-9a-f
 STAT_RE = re.compile(r"lockstep ([0-9A-F]{8})(?: ended \((.*?)\))?: .*?frame (-?\d+), delay (\d+); our Saturn: run (-?\d+), "
                      r".*?(\d+) go-backs \((\d+) bundles resent\), (\d+) runs filled, (\d+) bad packets, "
                      r".*?its counts: stalls (\d+), drops (\d+), rx errors (\d+)(.*)$")
-DESYNC_RE = re.compile(r"; desyncs (\d+)(?: \(first at frame (\d+):)?")
+DESYNC_RE = re.compile(r"; desyncs (\d+|unknown)(?: \(first at frame (\d+):)?")
+COMPARED_RE = re.compile(r"; checks compared: (?:(\d+) runs|none)")   # a helper that says what it compared
 PARTS_RE = re.compile(r"; checks first differed: (.*?)(?:;|$)")
 START_RE = re.compile(r"room ([0-9A-F]{8}): start ([0-9A-F]{8}) (.+?): (\d+) playing")
+REFUSED_RE = re.compile(r"room ([0-9A-F]{8}): the start is refused: (.*)$")    # an old helper and Per player
 TOLD_RE = re.compile(r"the room's start ([0-9A-F]{8}): our Saturn is told to load it")
 LOADING_RE = re.compile(r"(?<!: )LOADING ([0-9A-F]{8}) (.+)$")
 EDGE_RE = re.compile(r"lockstep ([0-9A-F]{8}): --sync edge: every helper decides its own seat's pads")
@@ -98,6 +100,7 @@ class Log:
         self.starts = []                # the room's starts this helper made as the host: dict(t, game, title, raw)
         self.titles = {}
         ev = parse_lines(lines)
+        self.refused = []               # starts the room refused: dict(t, why, raw)
         self.lines = len(ev)
         cur = None                      # the session under way
         load = None                     # the launch under way: dict(t, game, raw, secs, failed)
@@ -110,6 +113,10 @@ class Log:
             if m:
                 self.titles[m.group(2)] = m.group(3)
                 self.starts.append(dict(t=t, game=m.group(2), title=m.group(3), raw=raw, sid=None, after=[]))
+                continue
+            m = REFUSED_RE.search(text)
+            if m:
+                self.refused.append(dict(t=t, why=m.group(2), raw=raw))
                 continue
             m = TOLD_RE.search(text)
             if m:                           # the room's start reaches this helper: Start, by this helper's clock
@@ -195,12 +202,16 @@ class Log:
             if m and m.group(1) == sid:
                 st = dict(frame=int(m.group(3)), delay=int(m.group(4)), run=int(m.group(5)), go_backs=int(m.group(6)),
                           resent=int(m.group(7)), filled=int(m.group(8)), bad=int(m.group(9)), stalls=int(m.group(10)),
-                          drops=int(m.group(11)), rx_errors=int(m.group(12)), desyncs=None, first=None, parts=None)
+                          drops=int(m.group(11)), rx_errors=int(m.group(12)), desyncs=None, first=None, parts=None,
+                          compared=None)
                 d = DESYNC_RE.search(m.group(13))
                 if d:
                     parts = PARTS_RE.search(m.group(13))
-                    st.update(desyncs=int(d.group(1)), first=int(d.group(2)) if d.group(2) else None,
-                              parts=parts.group(1) if parts else None)
+                    c = COMPARED_RE.search(m.group(13))     # None: an older helper, which does not say
+                    st.update(desyncs=None if d.group(1) == "unknown" else int(d.group(1)),
+                              first=int(d.group(2)) if d.group(2) else None,
+                              parts=parts.group(1) if parts else None,
+                              compared=None if c is None else int(c.group(1) or 0))
                     if st["desyncs"] and cur["desync_raw"] is None:
                         cur["desync_raw"] = raw
                 cur["stat"] = st
@@ -274,14 +285,21 @@ def judge(sid, sa, sb_, names, min_runs):
         row["delay_max"] = src["delay_max"]
     elif src["stat"] is not None:
         row["delay"] = str(src["stat"]["delay"])
-    if not per and host is not None and host["stat"] is not None and host["stat"]["desyncs"] is not None:
+    says = [s for s in ([host] if host is not None else []) + both
+            if s["stat"] is not None and s["stat"]["compared"] is not None]     # helpers that say what they compared
+    told = [s for s in says if s["stat"]["compared"] and s["stat"]["desyncs"] is not None]
+    row["compared"] = told[0]["stat"]["compared"] if told else None
+    if says:
+        host = told[0] if told else None        # the count is the comparing helper's, in either mode
+    if (says and told) or (not says and not per and host is not None and host["stat"] is not None
+                           and host["stat"]["desyncs"] is not None):
         st = host["stat"]
         row["desyncs"], row["first_differed"] = st["desyncs"], st["first"]
         if st["desyncs"]:
             fail("%d checks differed, the first at frame %s%s" % (
                 st["desyncs"], st["first"], " (%s)" % st["parts"].strip() if st["parts"] else ""),
                 host["desync_raw"] or host["ended_raw"] or host["raw"])
-    if row["desyncs"] is None and len(both) == 2 and not per:
+    if row["desyncs"] is None and len(both) == 2 and not per and not says:
         fail("the host's count of differing checks is not in the log%s" % (
             "" if host is not None else " (neither log is the session's host's)"),
             (host or one)["ended_raw"] or (host or one)["raw"])
@@ -329,7 +347,11 @@ def judge(sid, sa, sb_, names, min_runs):
         row["verdict"] = "SHORT"
         row["why"] = "no digest in both logs (the first is at %d bundles): equality was not shown" % DIGEST_EVERY
         row["evidence"] = one["ended_raw"]
-    elif per:       # the host's "desyncs 0" says nothing here: no game-state check is compared in a Per player game
+    elif says and not told:
+        row["verdict"] = "INPUTS"
+        row["why"] = ("inputs equal (%d digests, to bundle %d); game state not compared (the helper compared no "
+                      "checks)" % (row["digests_equal"], row["digest_to"]))
+    elif per and not told:  # an older helper's "desyncs 0" says nothing here: it compared no check in a Per player game
         row["verdict"] = "INPUTS"
         row["why"] = "inputs equal (%d digests, to bundle %d); game state not compared in a Per player game" % (
             row["digests_equal"], row["digest_to"])
@@ -358,6 +380,17 @@ def pair(la, lb, min_runs=200, driver=(), looks=()):
                                  return_s=[None, None], back_s=[None, None], desyncs=None, first_differed=None, digests_equal=0,
                                  digests_common=0, digest_to=None, ended=None, mode=None, delay=None,
                                  delay_max=None))
+    said = [r for r in driver if r.get("ev") == "start" and r.get("role") == "host" and r.get("refused")]
+    for log in (la, lb):
+        for i, x in enumerate(log.refused):     # no game in the helper's line: the driver's record names it, in order
+            rows.append(dict(sid=None, game=None, title=said[i].get("title", "?") if i < len(said) else "?", t=x["t"],
+                             verdict="REFUSED", warn=[], why="the room refused the start: " + x["why"], fails=[],
+                             evidence=x["raw"], host=log.name, runs=[None, None], go_backs=[None, None],
+                             rx_errors=[None, None], bad_packets=[None, None], drops=[None, None],
+                             launch_s=[None, None], start_go_s=[None, None], return_s=[None, None],
+                             back_s=[None, None], desyncs=None, first_differed=None, digests_equal=0,
+                             digests_common=0, digest_to=None, ended=None, mode="per player", delay=None,
+                             delay_max=None))
     rows.sort(key=lambda r: r["t"])
     by_sid = {}
     for rec in driver:
@@ -392,8 +425,10 @@ def text(rows, names):
         table.append((str(r["n"]), r["title"], r["sid"] or "-", r["host"] or "-", r["mode"] or "-",
                       "INPUTS EQUAL" if r["verdict"] == "INPUTS" else r["verdict"],
                       _pair(r["runs"][0], r["runs"][1], str), dig,
-                      "not compared" if r["mode"] == "per player" else "-" if r["desyncs"] is None else
-                      str(r["desyncs"]) + (" (first frame %s)" % r["first_differed"] if r["desyncs"] else ""),
+                      "not compared" if r["verdict"] == "INPUTS" or (r["mode"] == "per player" and r["desyncs"] is None)
+                      else "-" if r["desyncs"] is None else
+                      str(r["desyncs"]) + (" (first frame %s)" % r["first_differed"] if r["desyncs"] else "") +
+                      (" (%d runs compared)" % r["compared"] if r.get("compared") else ""),
                       (r["delay"] or "-") + (" (most %d)" % r["delay_max"] if r["delay_max"] else ""),
                       _pair(r["go_backs"][0], r["go_backs"][1], str), _pair(r["rx_errors"][0], r["rx_errors"][1], str),
                       r.get("seen") or "-",
@@ -418,8 +453,9 @@ def text(rows, names):
     if looked:
         out.append("in play, as seen on the TVs: %d yes, %d no, %d not looked" % (
             looked["yes"], looked["no"], looked["not looked"]))
-    out.append("%d starts: %d PASS, %d INPUTS EQUAL (state not compared), %d FAIL, %d SHORT" % (
-        len(rows), n["PASS"], n["INPUTS"], n["FAIL"], n["SHORT"]))
+    out.append("%d starts: %d PASS, %d INPUTS EQUAL (state not compared), %d FAIL, %d SHORT%s" % (
+        len(rows), n["PASS"], n["INPUTS"], n["FAIL"], n["SHORT"],
+        ", %d REFUSED (a helper too old for Per player)" % n["REFUSED"] if n["REFUSED"] else ""))
     return "\n".join(out)
 
 
@@ -456,7 +492,7 @@ def main(argv=None):
     if not rows:
         print("hwread: no game start in these logs", file=sys.stderr)
         return 1
-    return 0 if all(r["verdict"] in ("PASS", "INPUTS") for r in rows) else 1
+    return 0 if all(r["verdict"] in ("PASS", "INPUTS", "REFUSED") for r in rows) else 1
 
 
 if __name__ == "__main__":

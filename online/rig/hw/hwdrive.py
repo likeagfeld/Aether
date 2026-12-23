@@ -509,6 +509,11 @@ class Driver:
             if not ok:
                 return self.after_host_start(self.result("the room did not take the game: %s" % reply.get("error")))
         ok, reply = self.do("start")
+        if not ok and "too old for Per player" in str(reply.get("error")):
+            c = self.result("the room refused the start: %s" % reply.get("error"))
+            c["refused"], c["retry"] = True, False      # a helper to update, not a failed start: asked once
+            self.fails -= 1
+            return self.after_host_start(c)
         if not ok:
             return self.after_host_start(self.result("the room did not start: %s" % reply.get("error")))
         self.cur["t_go"] = self.clock()

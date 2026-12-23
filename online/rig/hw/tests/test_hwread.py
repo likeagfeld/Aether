@@ -385,3 +385,64 @@ class Text(Case):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ComparedChecks(PerPlayer):
+    """A helper that says which checks it compared: "desyncs 0; checks compared: 2076 runs, seat 1 2076, seat 2 2076"
+    or "desyncs unknown; checks compared: none". A row is PASS only when checks were compared and none differed."""
+
+    def said(self, lines, text):
+        return [re.sub(r"; desyncs \d+(?=; seats given up)", "; " + text, x) for x in lines]
+
+    GOOD = "desyncs 0; checks compared: 2076 runs, seat 1 2076, seat 2 2076"
+    NONE = "desyncs unknown; checks compared: none"
+
+    def test_a_normal_game_with_compared_checks_and_none_differing_passes_and_shows_the_runs(self):
+        r = self.one(self.said(self.a, self.GOOD), self.b)
+        self.assertEqual((r["verdict"], r["desyncs"], r["compared"]), ("PASS", 0, 2076))
+        self.assertIn("0 (2076 runs compared)", hr.text([dict(r, n=1)], ("A", "B")))
+
+    def test_a_normal_game_whose_checks_were_not_compared_is_inputs_equal_not_a_pass(self):
+        r = self.one(self.said(self.a, self.NONE), self.b)
+        self.assertEqual((r["verdict"], r["desyncs"]), ("INPUTS", None))
+        self.assertIn("game state not compared (the helper compared no checks)", r["why"])
+
+    def test_a_per_player_game_with_compared_checks_and_none_differing_passes(self):
+        r = self.one(self.said(self.edge(self.a), self.GOOD), self.edge(self.b))
+        self.assertEqual((r["mode"], r["verdict"], r["desyncs"], r["compared"]), ("per player", "PASS", 0, 2076))
+
+    def test_a_per_player_game_takes_the_count_from_whichever_helper_compared(self):
+        b = [re.sub(r"(rx errors \d+)$", r"\1; " + self.GOOD, x) for x in self.edge(self.b)]
+        self.assertNotEqual(b, self.edge(self.b))
+        r = self.one(self.said(self.edge(self.a), self.NONE), b)
+        self.assertEqual((r["verdict"], r["compared"]), ("PASS", 2076))
+
+    def test_a_per_player_game_that_says_unknown_stays_inputs_equal(self):
+        r = self.one(self.said(self.edge(self.a), self.NONE), self.edge(self.b))
+        self.assertEqual((r["mode"], r["verdict"]), ("per player", "INPUTS"))
+
+    def test_differing_checks_fail_in_either_mode_with_the_new_wording(self):
+        bad = ("desyncs 3 (first at frame 4012: {0: 17, 1: 18}); checks first differed: rng at frame 4012; "
+               "checks compared: 2076 runs, seat 1 2076, seat 2 2076")
+        for lines in (self.said(self.a, bad), self.said(self.edge(self.a), bad)):
+            b = self.b if lines[0] == self.a[0] and "edge" not in "".join(lines) else self.edge(self.b)
+            r = self.one(lines, b)
+            self.assertEqual((r["verdict"], r["desyncs"], r["first_differed"]), ("FAIL", 3, 4012))
+            self.assertIn("3 checks differed, the first at frame 4012", r["why"])
+
+
+class Refused(Case):
+    def test_a_per_player_start_refused_for_an_old_helper_is_its_own_row_not_a_failed_start(self):
+        like = next(x for x in self.a if "room 6C51539D: start" in x)
+        line = re.sub(r"room 6C51539D: start .*$", "room 6C51539D: the start is refused: BRAVO's helper is too old for "
+                      "Per player: update it, or pick another delay choice", like).replace("12:42:18", "12:59:18")
+        drv = [{"ev": "start", "role": "host", "sid": None, "title": "Virtua Fighter 2 (Per player)", "ok": False,
+                "refused": True, "why": "the room did not start: BRAVO's helper is too old for Per player"}]
+        rows = self.rows(self.a + [line], self.b, driver=drv)
+        self.assertEqual([r["verdict"] for r in rows], ["PASS", "REFUSED"])
+        r = rows[1]
+        self.assertEqual((r["title"], r["host"]), ("Virtua Fighter 2 (Per player)", "A"))
+        self.assertIn("too old for Per player", r["why"])
+        out = hr.text(rows, ("A", "B"))
+        self.assertIn("1 REFUSED (a helper too old for Per player)", out.splitlines()[-1])
+        self.assertIn("1 FAIL".replace("1", "0"), out.splitlines()[-1])

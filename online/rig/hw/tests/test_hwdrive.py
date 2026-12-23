@@ -363,6 +363,24 @@ class Failures(Loop):
         self.assertIn("disc", self.results("ALFA")[0]["why"])
 
 
+class RefusedStart(Loop):
+    def test_a_per_player_start_the_room_refuses_for_an_old_helper_is_recorded_as_refused_not_as_a_failure(self):
+        self.drivers([{"id": "%08X" % BM, "title": "pp", "mode": "edge", "starts": 4}, {"id": "%08X" % GH}], passes=1)
+        real = self.h["ALFA"].do
+
+        def do(req):
+            if req["op"] == "start" and self.da.game()["title"] == "pp":
+                return 409, {"ok": False, "error": "BRAVO's helper is too old for Per player: update it, or pick "
+                                                   "another delay choice"}
+            return real(req)
+        self.h["ALFA"].do = do
+        self.assertTrue(self.go(900, until=lambda: self.da.phase == "done" and self.db.phase == "done"))
+        rs = self.results("ALFA")
+        self.assertEqual([(r["title"], r["ok"], bool(r.get("refused"))) for r in rs],
+                         [("pp", False, True), (rs[1]["title"], True, False)])      # asked once, not four times
+        self.assertEqual(self.da.fails, 0)
+
+
 class SlowStarts(Loop):
     """A game with a shared save loads for a long time before GO; at 60 s the room asks its host: the answer is Wait."""
 
