@@ -1667,7 +1667,8 @@ class PortRewrite(Security):
         lines = self.logged(lambda: self.run_hairpin(net, sb.CANDIDATE_S + 1))
         p = b.peers[a.hid]
         self.assertEqual((p.addr, p.state, p.ext_ip, b._household_peer(p)), (net.lan[a], "linked", self.PUB, True))
-        self.assertTrue(any(m.startswith("household link to ") and m.endswith(" over lan") for m in lines), lines)
+        self.assertTrue(any(m.startswith("household link to ") and m.endswith(" over lan" + sb.HOUSE_LATE)
+                            for m in lines), lines)
 
     def test_a_claim_seen_from_a_carriers_shared_address_is_kept(self):
         """Two players behind one carrier's NAT see each other at 100.64.x.x: neither private nor global."""
@@ -1752,6 +1753,7 @@ class PortRewrite(Security):
         lines = self.logged(lambda: self.assertEqual(self.called(a), [(self.IP, 1266), (self.IP, 40001)]))
         self.assertTrue(any("%s:40001 too" % self.IP in m for m in lines), lines)
         self.assertEqual(self.logged(lambda: self.called(a)), [])          # said once
+        a.stun_host = None                                                 # Automatic would ask it for a LAN peer
         for addr, port in (((self.IP, 1266), 1266), ((self.IP, 1266), 0), (("192.168.1.5", 20011), 40001)):
             a.recent.clear()
             self.recent(a, addr, port)
@@ -1936,7 +1938,7 @@ class HouseSetting(Security):
             a = self.at_home(mode, mode)
             for addr in (self.LAN, self.HAIR, self.OUT):
                 self.recent(a, addr)
-            self.assertEqual(self.reached(a), allowed, mode)
+            self.assertEqual(self.reached(a, sb.HOUSE_PUBLIC_S + 1), allowed, mode)    # Automatic: the LAN one last
 
     def test_home_only_knows_its_public_ip_before_stun_answers(self):
         a = self.at_home("home")
@@ -1964,7 +1966,12 @@ class HouseSetting(Security):
                     with self.subTest(mode=mode, addr=addr, what=what):
                         del a.sent[:]
                         a.refused.clear()
+                        a.cands = [sb.Candidate(self.HAIR, self.clock(), 20012), sb.Candidate(self.OUT, self.clock())]
                         lines = self.logged(lambda: a._datagram(d, addr))
+                        if mode == "auto" and addr == self.LAN:     # held while the public address has its turn
+                            self.assertEqual((a.sent, lines), ([], []))
+                            self.clock.t += sb.HOUSE_PUBLIC_S
+                            lines = self.logged(lambda: a._house_tick(self.clock()))
                         self.assertEqual([x[1] for x in a.sent], [addr] if addr in allowed else [])
                         said = any(self.SAYS.get(mode, "-") in m for m in lines)
                         self.assertEqual(said, addr not in allowed, lines)
@@ -1983,7 +1990,7 @@ class HouseSetting(Security):
                 a._on_intro(p, salt + bytes(x ^ y for x, y in zip(token, pad)) + socket.inet_aton(addr[0]) +
                             struct.pack(">H", addr[1]) + b"\x01V", self.clock())
             lines = self.logged(lambda: [intro(x) for x in (self.LAN, self.HAIR, self.OUT)])
-            sent = {"lan" if x[0] == a.lan_addr else x for x in self.reached(a)}
+            sent = {"lan" if x[0] == a.lan_addr else x for x in self.reached(a, sb.HOUSE_PUBLIC_S + 1)}
             self.assertEqual(sent - {p.addr}, want, mode)
             self.assertEqual(any("introduction from" in m and self.SAYS["internet"] in m for m in lines),
                              mode == "internet", lines)
@@ -1993,7 +2000,8 @@ class HouseSetting(Security):
                            ("home", {self.OUT, "lan"})):
             a = self.at_home(mode, "f" + mode)
             a.cands = [sb.Candidate(self.HAIR, self.clock(), 20012), sb.Candidate(self.OUT, self.clock())]
-            self.assertEqual({"lan" if x[0] == a.lan_addr else x for x in self.reached(a)}, want, mode)
+            self.assertEqual({"lan" if x[0] == a.lan_addr else x for x in self.reached(a, sb.HOUSE_PUBLIC_S + 1)},
+                             want, mode)
 
     def test_no_lan_announce_over_the_internet_only(self):
         for mode, n in (("auto", True), ("internet", False), ("home", True)):

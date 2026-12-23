@@ -192,6 +192,9 @@ INFO_S = 1.0
 LOSS_S = 15.0
 HELLO_S = 0.5
 CANDIDATE_S = 10.0
+# "Saturns in this house link over: Automatic": a helper of our household is tried on its public address alone for the
+# first half of a candidate's life (10 HELLOs); the home network has the other half
+HOUSE_PUBLIC_S = CANDIDATE_S / 2
 FIND_S = 120.0
 STUN_S = 5.0
 LOST_KEEP_S = 60.0
@@ -821,6 +824,15 @@ def _private(ip):
         return False
 
 
+def _lan(ip):
+    """True for a home network's address: private, and not this host's own (127.x)."""
+    try:
+        ip = ipaddress.ip_address(ip)
+    except ValueError:
+        return False
+    return ip.is_private and not ip.is_loopback
+
+
 def _global(ip):
     """True for an address of the internet itself: not a LAN's, and not a carrier's shared one (100.64.0.0/10)."""
     try:
@@ -983,6 +995,7 @@ class Peer:
         self.xflags = 0                 # INFO's last byte (X_*); 0 from an older helper
         self.absent = ABSENT_NEVER      # seconds since its Saturn left the helper call
         self.ext_ip = None              # its public address as its STUN saw it: equal to ours is one household
+        self.house_why = ""             # HOUSE_LATE: the home network took over from its public address
         self.ask = None                 # the helper id it asked to play (or accepted)
         self.want, self.want_t = 0, 0   # the game it picked to start with its partner, and that pick's clock
         self.members = None             # helper ids it is linked to, or None before version 6
@@ -1040,7 +1053,7 @@ class Find:
 
 class Candidate:
     def __init__(self, addr, now, lan_target=0, lobby=False):
-        self.addr, self.deadline, self.next_hello = addr, now + CANDIDATE_S, now
+        self.addr, self.deadline, self.next_hello, self.since = addr, now + CANDIDATE_S, now, now
         self.lan_target = lan_target    # peer's external port: also broadcast HELLO on the LAN
         self.lobby = lobby              # the lobby's matchmaker gave it, not a FIND
         self.n = os.urandom(8)
@@ -1060,6 +1073,7 @@ class Handshake:
 HOUSE_MODES = {"auto": "Automatic", "internet": "Internet only", "home": "Home network only"}
 HOUSE_WHY = {"auto": "", "internet": "this helper links Saturns in this house over the internet only (its setting)",
              "home": "this helper links Saturns in this house over the home network only (its setting)"}
+HOUSE_LATE = ": the public address did not answer in %.0f s" % HOUSE_PUBLIC_S
 
 
 class Vouch:
@@ -1095,6 +1109,11 @@ class Links:
         self.was_in_room = None         # when the state file last said we were in a room (wall clock)
         self.house = "auto"             # HOUSE_MODES: "Saturns in this house link over"
         self.house_ip = None            # the public IP the state file had: "home" needs it before STUN answers
+        # Automatic: hid -> [since, addr, body, tried]: the public address of a helper on our LAN has its turn first;
+        # its last HELLO from the home network is held meanwhile; tried: we do say HELLO to that public address
+        # (False: not looked at yet, None: there is none to try)
+        self.house_try = {}
+        self.house_stun = None          # when STUN was asked for a relink: once (no internet, no answer)
         self.house_forced = False       # --lan-addr was given: Automatic, whatever house says
         self.hid = self._load_state()
         self.dh_x = int.from_bytes(os.urandom(32), "big")
@@ -1309,6 +1328,65 @@ class Links:
         """The setting forbids a new link at addr: a LAN address, or (home) our own public one."""
         mode = self.house_mode()
         return _private(addr[0]) if mode == "internet" else mode == "home" and addr[0] == self._house_ip()
+
+    def _house_first(self, now):
+        """Automatic puts the public path first: our public address is known, or STUN was just asked for it (on
+        joining the lobby, or for a relink) and has HOUSE_PUBLIC_S to answer."""
+        if self.house_mode() != "auto":
+            return False
+        ip = self._house_ip()
+        if ip:
+            return not _private(ip)
+        asked = [t for t in (self.lan_since if self.in_lobby else None, self.house_stun) if t is not None]
+        return bool(self.stun_host) and bool(asked) and now - max(asked) < HOUSE_PUBLIC_S
+
+    def _house_early(self, since, now):
+        """Not yet the home network's turn: the public address is tried alone for HOUSE_PUBLIC_S."""
+        return now - since < HOUSE_PUBLIC_S and self._house_first(now)
+
+    def _house_hold(self, hid, addr, body, live, now):
+        """Automatic: a HELLO from the home network waits while its helper's public address is tried. True: held."""
+        port = struct.unpack(">H", body[4:6])[0]
+        if not port or not _lan(addr[0]) or not self._house_first(now):
+            return False                # no public port to try (an older helper, or no STUN answer there)
+        if live is not None and live.state == "linked" and live.addr == addr:
+            return False                # the link there is, on its own address
+        t = self.house_try.get(hid)
+        if t is None:
+            if len(self.house_try) >= DH_GLOBAL_MAX:
+                return False
+            c = next((c for c in self.cands if c.lan_target == port), None)
+            t = self.house_try[hid] = [c.since if c else now, None, None, c is not None]
+        if now - t[0] >= HOUSE_PUBLIC_S:
+            return False
+        t[1], t[2] = addr, body
+        return True
+
+    def _house_tick(self, now):
+        for hid, t in list(self.house_try.items()):
+            if t[2] is None:
+                if now - t[0] >= HOUSE_PUBLIC_S + CANDIDATE_S:
+                    del self.house_try[hid]     # the next HELLO from there begins anew
+            elif not self._house_early(t[0], now):
+                addr, body, t[1], t[2] = t[1], t[2], None, None
+                self._on_hello(hid, addr, body, now)    # the public address did not answer: as it always was
+            elif t[3] is False and self._house_ip():
+                t[3] = self._house_reach(hid, t[1], t[2], now) or None      # None: nothing to try there
+
+    def _house_reach(self, hid, addr, body, now):
+        """A LAN announce we hold (or the answer to ours): a lobby candidate at that helper's public address, and
+        our own announce now, so that it tries ours. True: the public address is being tried."""
+        flags, port, echo = body[1], struct.unpack(">H", body[4:6])[0], body[14:22]
+        p = self.peers.get(hid)
+        if p is not None and p.state == "linked":
+            return False
+        pub = (self._house_ip(), port)
+        if any(c.addr == pub for c in self.cands):
+            return True
+        if not (flags & HELLO_FIRST and self._lan_ok(addr, flags, echo) and self._lan_cand_ok(addr, now)):
+            return False
+        self.lan_next = min(self.lan_next, now)
+        return self._lobby_cand(pub)
 
     def _is_recent(self, hid):
         r = self.recent.get(hid)
@@ -2359,6 +2437,8 @@ class Links:
             if live is None or live.state != "linked":
                 self._refuse(HOUSE_WHY[self.house_mode()], addr, ext_port)
             return
+        if self._house_hold(hid, addr, body, live, now):
+            return
         h = self.hs.get(hid)
         keys = self._tokens(hid)
         key = next((k for k in keys if self._verify_hello(k, hid, head, mac)), None)
@@ -2443,7 +2523,10 @@ class Links:
         mine = h.n
         lo, hi = (mine, theirs) if self.hid < hid else (theirs, mine)
         sess = _mac(h.key, b"session", lo, hi)
+        t = self.house_try.pop(hid, None)
+        why = HOUSE_LATE if t is not None and t[3] and _private(addr[0]) else ""
         p = self.peers.get(hid)
+        moved = p is not None and p.state != "gone" and _private(p.addr[0]) != _private(addr[0])
         if p is not None and p.state != "gone":
             log.info("%s: new session (its helper restarted, or we did)", p.label())
             if p.state == "lost":
@@ -2483,7 +2566,9 @@ class Links:
         p.sess, p.sess_nonces, p.ver = sess, (theirs, mine), ver
         p.tx_ctr = p.rx_max = p.rx_mask = p.rx_ctr = 0
         p.room_ctr = None
-        p.addr, p.last_rx, p.ext_port = addr, now, ext_port
+        p.addr, p.last_rx, p.ext_port, p.house_why = addr, now, ext_port, why
+        if moved and self._household_peer(p):
+            log.info("household link to %s over %s%s", p.label(), self.house_path(p), why)
         self.hs[hid] = Handshake(h.key)  # a fresh nonce: a replay of this exchange proves nothing
         self._save_state()
         if not reply:
@@ -2647,7 +2732,7 @@ class Links:
             if p.ext_ip != p.addr[0] and _global(p.addr[0]):
                 p.ext_ip = None         # only a claim: from outside it is the address we see, or nobody's
             if not house and self._household_peer(p):
-                log.info("household link to %s over %s", p.label(), self.house_path(p))
+                log.info("household link to %s over %s%s", p.label(), self.house_path(p), p.house_why)
             p.ask = ask if ask != NO_HID else None
             p.want, p.want_t, p.games_gen = want, want_t, ggen
         else:                           # an older helper: its ready_for is its READY in its own game
@@ -3005,6 +3090,7 @@ class Links:
     def tick(self):
         now = self.clock()
         self.discs.tick(now)
+        self._house_tick(now)
         for c in list(self.cands):
             if now >= c.deadline:
                 self.cands.remove(c)
@@ -3028,7 +3114,8 @@ class Links:
                 if not self._path_blocked(c.addr):
                     self._hello(c.addr, c.n, first=True)
                 if c.lan_target and self.house_mode() != "internet":
-                    self._lan_hello(c.lan_target, c.n, first=True)
+                    if not self._house_early(c.since, now):
+                        self._lan_hello(c.lan_target, c.n, first=True)
         for v in list(self.vouched):
             if now >= v.until:
                 self.vouched.remove(v)
@@ -3038,7 +3125,8 @@ class Links:
                 if not self._path_blocked(v.addr):
                     self._hello(v.addr, v.n, key=v.token)
                 if self.ext and v.addr[0] == self.ext[0] and self.house_mode() != "internet":
-                    self._vouch_lan(v, now)     # one household: our router may not hairpin
+                    if not self._house_early(v.until - VOUCH_S, now):
+                        self._vouch_lan(v, now)     # one household: our router may not hairpin
         for hid, h in list(self.hs.items()):
             if h.until is not None and now >= h.until:
                 del self.hs[hid]
@@ -3141,6 +3229,21 @@ class Links:
             h = self.hs.get(hid)
             if h is None or h.key != r["token"]:
                 h = self.hs[hid] = Handshake(r["token"])
+            if (_lan(addr[0]) and self.house_mode() == "auto" and self._house_ip() is None and self.stun_host and
+                    self.house_stun is None and not self.mm_busy):
+                self.house_stun = now       # Automatic: our public address first, and we do not know it yet
+                self._mm_issue("stun")
+            if _lan(addr[0]) and self._house_first(now):
+                # Automatic: a helper last linked on our LAN is called at our public address first, on its
+                # forwarded port (an older state file has none: the port it has at home)
+                t = self.house_try.setdefault(hid, [now, None, None, False])
+                ip, port = self._house_ip(), (p.ext_port if p is not None else r.get("ext_port", 0)) or addr[1]
+                if ip is not None and (ip, port) not in taken:
+                    t[3] = True
+                    self._hello((ip, port), h.n, key=h.key)
+                if now - t[0] < HOUSE_PUBLIC_S:
+                    self.relink_next[hid] = min(self.relink_next[hid], t[0] + HOUSE_PUBLIC_S)
+                    continue
             if addr not in held:
                 self._hello(addr, h.n, key=h.key)
             if real:
@@ -3265,6 +3368,8 @@ class Links:
     def _lan_announce(self, now):
         if now < self.lan_next or self.house_mode() == "internet":
             return
+        if self.ext is None and self._house_early(self.lan_since, now):
+            return                      # Automatic: STUN first, so that the announce names our public port
         fast = now - self.lan_since < LAN_FAST_FOR
         self.lan_next = now + (LAN_FAST_S if fast else LAN_SLOW_S)
         for port in sorted(set(self.lan_ports) | {self.port}):
