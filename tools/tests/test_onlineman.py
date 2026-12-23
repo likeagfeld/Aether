@@ -433,6 +433,20 @@ def test_a_writer_at_another_pin_keeps_a_manifest_that_still_describes_the_card(
     assert out.read_bytes() == old
 
 
+def test_a_list_that_knows_no_disc_on_the_card_keeps_a_manifest_that_still_describes_it(tmp_path):
+    """A rebuild's match ids are new: a writer whose games list knows none of the card's discs builds nothing, and
+    it must not remove an ONLINE.MAN that says exactly what is on the card (2026-12-23: Save changes did)."""
+    card, on, built_at, other = two_pins(tmp_path)
+    out = card / "aether" / "ONLINE.MAN"
+    old = onlineman.write(card, NOW, built_at)
+    assert onlineman.write(card, NOW, games(("SBDH", "A18DD9A0", "d" * 32))) is None     # knows neither disc
+    assert out.is_file(), "a writer that knows none of the discs deleted an ONLINE.MAN that still matches every one"
+    assert out.read_bytes() == old
+    make_disc(on / "SBWH4P", "SBWH4P", 0x32EDF8AD, "WINTER HEAT 4P REBUILT")   # a disc changed: it no longer describes the card
+    assert onlineman.write(card, NOW, games(("SBDH", "A18DD9A0", "d" * 32))) is None
+    assert not out.exists()
+
+
 def test_a_refusal_after_a_disc_changed_still_removes_the_stale_manifest(tmp_path):
     """The case the delete exists for (aef4797e: never a manifest of discs no longer there)."""
     card, on, built_at, other = two_pins(tmp_path)
