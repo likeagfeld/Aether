@@ -442,6 +442,59 @@ def pair(la, lb, min_runs=200, driver=(), looks=()):
     return rows
 
 
+def played(r):
+    """The runs a row's game was played: the most either console counted."""
+    return max([x for x in r["runs"] if x is not None] or [0])
+
+
+def _span(vals, fmt="%.1f"):
+    vals = sorted(v for v in vals if v is not None)
+    return "-" if not vals else fmt % vals[0] if vals[0] == vals[-1] else (fmt + " to " + fmt) % (vals[0], vals[-1])
+
+
+def by_mode(rows):
+    """One line a delay mode: what all its starts came to."""
+    out = []
+    for mode in ("per player", "host-bundled"):
+        rs = [r for r in rows if r.get("mode") == mode and r["verdict"] != "REFUSED"]
+        if not rs:
+            continue
+        n = collections.Counter(r["verdict"] for r in rs)
+        delays = sorted(set(r["delay"] for r in rs if r.get("delay")))
+        out.append("%s: %d starts, %d PASS, %d INPUTS EQUAL, %d FAIL, %d SHORT; differing checks %d; checks compared "
+                   "in %d of %d; start to GO %s s; delay %s; stall at leave %s" % (
+                       mode, len(rs), n["PASS"], n["INPUTS"], n["FAIL"], n["SHORT"],
+                       sum(r["desyncs"] or 0 for r in rs), sum(1 for r in rs if r.get("compared")), len(rs),
+                       _span([v for r in rs for v in r["start_go_s"]]),
+                       delays[0] if len(delays) == 1 else "%d different" % len(delays) if delays else "-",
+                       _span([r.get("leave_stall_s") for r in rs], "%g") +
+                       (" s" if any(r.get("leave_stall_s") is not None for r in rs) else "")))
+    return out + [""] if out else out
+
+
+def by_game(rows):
+    """One line a game: its starts in Per player beside its starts in a host-bundled mode."""
+    out, titles = [], []
+    for r in rows:
+        if r["title"] not in titles:
+            titles.append(r["title"])
+    for t in titles:
+        cells = []
+        for mode in ("per player", "host-bundled"):
+            rs = [r for r in rows if r["title"] == t and r.get("mode") == mode]
+            if not rs:
+                cells.append("%s: no start" % mode)
+                continue
+            res = collections.Counter("INPUTS EQUAL" if r["verdict"] == "INPUTS" else r["verdict"] for r in rs)
+            go = [v for r in rs for v in r["start_go_s"] if v is not None]
+            cells.append("%s %s, %s, GO %s" % (
+                mode, " ".join(k if v == 1 else "%s x%d" % (k, v) for k, v in sorted(res.items())),
+                "; ".join("%d of %d compared" % (r["compared"], played(r)) if r.get("compared") else "none compared"
+                          for r in rs), "%.1f s" % max(go) if go else "-"))
+        out.append("%s: %s" % (t, " | ".join(cells)))
+    return out + [""] if out else out
+
+
 def text(rows, names):
     out = ["logs: A = %s, B = %s; pairs are A/B" % names, ""]
     head = ("#", "game", "session", "host", "mode", "result", "runs", "digests", "differing", "delay", "go-backs",
@@ -457,7 +510,7 @@ def text(rows, names):
                       "not compared" if r["verdict"] == "INPUTS" or (r["mode"] == "per player" and r["desyncs"] is None)
                       else "-" if r["desyncs"] is None else
                       str(r["desyncs"]) + (" (first frame %s)" % r["first_differed"] if r["desyncs"] else "") +
-                      (" (%d runs compared)" % r["compared"] if r.get("compared") else ""),
+                      (" (%d of %d runs compared)" % (r["compared"], played(r)) if r.get("compared") else ""),
                       (r["delay"] or "-") + (" (most %d)" % r["delay_max"] if r["delay_max"] else ""),
                       _pair(r["go_backs"][0], r["go_backs"][1], str), _pair(r["rx_errors"][0], r["rx_errors"][1], str),
                       r.get("seen") or "-",
@@ -479,6 +532,7 @@ def text(rows, names):
             out.append("%d   %s" % (r["n"], r["evidence"][-260:] if len(r["evidence"]) > 260 else r["evidence"]))
     n = collections.Counter(r["verdict"] for r in rows)
     out.append("")
+    out += by_mode(rows) + by_game(rows)
     looked = collections.Counter(r.get("seen") for r in rows if r.get("seen"))
     if looked:
         out.append("in play, as seen on the TVs: %d yes, %d no, %d not looked" % (

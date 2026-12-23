@@ -36,7 +36,7 @@ class Case(unittest.TestCase):
             put(os.path.join(t, "discs", n, "%s (%s).bin" % (n, track)), body)
         put(os.path.join(t, "discs.txt"),
             ("%s  One (Aether)\n%s  Two (Aether)\n" % (md5(b"one"), md5(b"two"))).encode())
-        games = [{"id": "00000001"}]
+        games = [{"id": "00000001", "mode": "adaptive"}]
         for n, first in (("a", True), ("b", False)):
             put(os.path.join(t, "plan-%s.json" % n),
                 json.dumps({"peer": "X", "first_host": first, "games": games}).encode())
@@ -156,8 +156,13 @@ class Preflight(Case):
         self.assertEqual(self.s.plans_bad(), "")
         for n, first in (("a", True), ("b", False)):
             put(os.path.join(self.t, "plan-%s.json" % n), json.dumps({"peer": "X", "first_host": first, "games": [
-                {"id": "00000001", "active": "on"}, {"id": "00000001", "active": "off"}, {"id": "00000002"}]}).encode())
+                {"id": "00000001", "active": "on", "mode": "edge"}, {"id": "00000001", "active": "off", "mode": "edge"},
+                {"id": "00000002", "mode": "adaptive"}]}).encode())
         self.assertIn("leaves it off", self.s.plans_bad())
+        for n, first in (("a", True), ("b", False)):
+            put(os.path.join(self.t, "plan-%s.json" % n), json.dumps({"peer": "X", "first_host": first, "games": [
+                {"id": "00000009"}]}).encode())
+        self.assertIn("names no delay mode", self.s.plans_bad())
 
 
 if __name__ == "__main__":

@@ -280,6 +280,29 @@ class Passes(Loop):
         self.assertIsNone(self.h["ALFA"].state()["room"])
         self.assertIsNone(self.h["BRAVO"].state()["room"])
 
+    def test_each_console_hosts_its_own_list_in_both_modes_and_a_failed_start_does_not_stop_the_loop(self):
+        a, b = self.pair()
+        self.h = {n: SimHelper(self, n) for n in ("ALFA", "BRAVO")}
+        self.rec = {"ALFA": [], "BRAVO": []}
+        lists = {"ALFA": [{"id": "%08X" % BM, "title": "one (Per player)", "mode": "edge"},
+                          {"id": "%08X" % BM, "title": "one (Adaptive)", "mode": "adaptive"}],
+                 "BRAVO": [{"id": "%08X" % GH, "title": "two (Per player)", "mode": "edge"},
+                           {"id": "%08X" % GH, "title": "two (Adaptive)", "mode": "adaptive"}]}
+        out = []
+        for n, peer, first in (("ALFA", "BRAVO", True), ("BRAVO", "ALFA", False)):
+            p = plan(lists[n], peer=peer, first_host=first, passes=2)
+            p["limits"]["fails_in_row"] = 99
+            out.append(hd.Driver(self.h[n], p, self.rec[n].append, clock=lambda: self.clock.t,
+                                 wall=lambda: 1.7e9 + self.clock.t, tables={}))
+        self.da, self.db = out
+        self.assertTrue(self.go(1500, until=lambda: self.da.phase == "done" and self.db.phase == "done"),
+                        (self.da.phase, self.db.phase))
+        host = lambda n: [(r["title"], r["ok"], r["mode_ran"]) for r in self.results(n) if r["role"] == "host"]
+        self.assertEqual(host("ALFA"), [("one (Per player)", True, "edge"), ("one (Adaptive)", True, "adaptive")])
+        self.assertEqual(host("BRAVO"), [("two (Per player)", True, "edge"), ("two (Adaptive)", True, "adaptive")])
+        self.assertEqual([(r["ok"], r["why"]) for r in self.results("ALFA") if r["role"] == "guest"],
+                         [(True, None)] * 2)
+
     def test_a_gate_game_starts_as_often_as_the_plan_says(self):
         self.drivers([{"id": "%08X" % BM, "starts": 3, "play_s": 3, "after_guest_s": 2}], passes=1)
         self.go(900, until=lambda: self.da.phase == "done" and self.db.phase == "done")

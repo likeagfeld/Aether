@@ -215,7 +215,7 @@ def check_plan(plan, tables):
     if passes not in (1, 2):
         raise ValueError("plan: passes is 1 (the first host only) or 2")
     return dict(peer=plan["peer"], first_host=bool(plan.get("first_host")), limits=lim, games=out, passes=passes,
-                stop_file=plan.get("stop_file"))
+                stop_file=plan.get("stop_file"), defaults=dflt)
 
 
 def where_of(status):
@@ -338,8 +338,8 @@ class Driver:
         for g in self.plan["games"]:
             if g["id"] == (gid or "").lower():
                 return g
-        e = dict(DEFAULTS)
-        e.update(id=(gid or "").lower(), title=(gid or "?").upper())
+        e = dict(self.plan.get("defaults") or DEFAULTS)     # a game only the other console hosts: this plan's
+        e.update(id=(gid or "").lower(), title=(gid or "?").upper())    # defaults, as the two plans share them
         return e
 
     # -- the loop --

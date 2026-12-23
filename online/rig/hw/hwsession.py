@@ -22,6 +22,7 @@ FILE is JSON, kept on the PC beside the results, never in a repository (it names
   helper    the helper file to test; helper_md5; stage: the folder sent to a DreamPi (the helper, its themes,
             hwdrive.py, hwswitch.sh, the tables)
   tables    the folder of press tables
+  driver_limit_s  seconds after which a DreamPi's driver unit is ended by systemd (default: the switch script's)
   lists_cmd the command that writes the card's lists after the discs went on ({root}, {card}, {run} are filled
             in); the list files are kept in RUN before it and put back at card-out
   leave_test_discs  true: card-out leaves the test's discs and lists on the card (default: the card ends as it
@@ -149,7 +150,8 @@ class Session:
                                                         "--check"])
             item("the driver takes DreamPi %s's plan and its tables" % pi["name"], rc == 0, "hwdrive.py --check")
         why = self.plans_bad()
-        item("the two plans agree, and turn-taking ends switched on", not why, "the plans' games side by side", why)
+        item("the two plans fit together: one first host, a mode on every start, turn-taking ends on", not why,
+             "the two plans read", why)
         if c.get("menu"):
             miss = [a for a, _ in MENU_FILES if not os.path.isfile(os.path.join(c["menu"], a))]
             want = (self.final or {}).get("menu") or {}
@@ -202,15 +204,20 @@ class Session:
                 plans.append(json.load(f))
         if len(plans) != 2:
             return "two DreamPis are needed"
-        a, b = plans
-        if a.get("games") != b.get("games"):
-            return "the two plans list different games"
+        a, b = plans                    # each console hosts its own list: the lists may differ
         if bool(a.get("first_host")) == bool(b.get("first_host")):
             return "exactly one plan must have first_host"
-        last = None
-        for g in a.get("games", ()):
-            last = g.get("active", last)
-        return "the last game that sets turn-taking leaves it off" if last == "off" else ""
+        if a.get("passes", 2) != b.get("passes", 2) or a.get("defaults") != b.get("defaults"):
+            return "the two plans differ in passes or defaults"
+        for p in plans:
+            last = None
+            for g in p.get("games", ()):
+                if not g.get("mode"):
+                    return "a start names no delay mode: %s" % g.get("title", g.get("id"))
+                last = g.get("active", last)
+            if last == "off":
+                return "the last game that sets turn-taking leaves it off"
+        return ""
 
     # -- a card --
 
@@ -424,10 +431,11 @@ class Session:
                              "reads them from the helpers" % pi["name"])
                     rc = 1
                     continue
-                line = ("ssh %s 'cd %s && cat > plan.json && sudo bash hwswitch.sh on --helper $PWD/sbhelper.py "
+                lim = "env HWSWITCH_LIMIT_S=%d " % c["driver_limit_s"] if c.get("driver_limit_s") else ""
+                line = ("ssh %s 'cd %s && cat > plan.json && sudo %sbash hwswitch.sh on --helper $PWD/sbhelper.py "
                         "--md5 %s --driver $PWD --plan $PWD/plan.json --tables $PWD/tables%s' < '%s'" % (
-                            " ".join(pi["ssh"]), remote, c["helper_md5"], " --dry-run" if step == "dry" else "",
-                            plan.replace("\\", "/")))
+                            " ".join(pi["ssh"]), remote, lim, c["helper_md5"],
+                            " --dry-run" if step == "dry" else "", plan.replace("\\", "/")))
             else:
                 out = os.path.join(self.run_dir, "pi-%s-logs.tar" % pi["name"]).replace("\\", "/")
                 line = ("ssh %s 'sudo bash %s/hwswitch.sh off%s --out $HOME/hwtest-out >&2; tar -C $HOME/hwtest-out "

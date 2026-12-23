@@ -400,7 +400,7 @@ class ComparedChecks(PerPlayer):
     def test_a_normal_game_with_compared_checks_and_none_differing_passes_and_shows_the_runs(self):
         r = self.one(self.said(self.a, self.GOOD), self.b)
         self.assertEqual((r["verdict"], r["desyncs"], r["compared"]), ("PASS", 0, 2076))
-        self.assertIn("0 (2076 runs compared)", hr.text([dict(r, n=1)], ("A", "B")))
+        self.assertIn("0 (2076 of 12913 runs compared)", hr.text([dict(r, n=1)], ("A", "B")))
 
     def test_a_normal_game_whose_checks_were_not_compared_is_inputs_equal_not_a_pass(self):
         r = self.one(self.said(self.a, self.NONE), self.b)
@@ -492,3 +492,21 @@ class PerPlayerSeatEnd(PerPlayer):
         r = self.one(self.a, b[:i + 1] + [closed] + b[i + 1:])
         self.assertNotIn("lost", r["why"] or "")
         self.assertEqual(r["ended"], "the host switches the game")
+
+
+class BothModes(ComparedChecks):
+    def test_the_table_says_runs_compared_of_runs_played_and_sums_up_each_mode_and_each_game(self):
+        r1 = self.one(self.said(self.a, self.GOOD), self.b)
+        r2 = self.one(self.said(self.edge(self.a), self.GOOD), self.edge(self.b))
+        out = hr.text([dict(r1, n=1), dict(r2, n=2, sid="00000002")], ("A", "B"))
+        self.assertIn("0 (2076 of 12913 runs compared)", out)
+        lines = out.splitlines()
+        adaptive = next(x for x in lines if x.startswith("host-bundled: "))
+        self.assertEqual(adaptive, "host-bundled: 1 starts, 1 PASS, 0 INPUTS EQUAL, 0 FAIL, 0 SHORT; differing checks 0; "
+                         "checks compared in 1 of 1; start to GO 39.7 to 40.3 s; delay 5; stall at leave -")
+        per = next(x for x in lines if x.startswith("per player: "))
+        self.assertIn("1 starts, 1 PASS", per)
+        self.assertIn("delay P1 14, P2 13", per)
+        game = next(x for x in lines if x.startswith("BURNING RANGERS: "))
+        self.assertEqual(game, "BURNING RANGERS: per player PASS, 2076 of 12913 compared, GO 40.3 s | "
+                         "host-bundled PASS, 2076 of 12913 compared, GO 40.3 s")
