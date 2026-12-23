@@ -4957,6 +4957,7 @@ class EdgeDelay:
         self.up_s = {1: 6, 4: 9}.get(width, 7) / 1440.0      # an A4 packet on a 14400 line (8N1: 1,440 bytes a second)
         self.legs = {"modem": collections.deque(), "lead": collections.deque(), "internet": collections.deque(),
                      "fifo": collections.deque()}
+        self.floor, self.full = None, False     # a thin window asks no less than this (s); True: a full window's budget
 
     def _add(self, leg, t, x):
         d = self.legs[leg]
@@ -4996,8 +4997,8 @@ class EdgeDelay:
 
     def budget(self, now, delay=None, run_s=None):
         """This seat's path budget (s) over [now - EDGE_WINDOW_S, now]; None (unknown) with fewer than
-        EDGE_MIN_SAMPLES modem round trips in it. delay: the seat's now, which it asks no less than with fewer than
-        EDGE_LOWER_SAMPLES."""
+        EDGE_MIN_SAMPLES modem round trips in it. With fewer than EDGE_LOWER_SAMPLES it asks no less than the last full
+        window did; before one, than it ever asked, from delay (the seat's at first) at run_s on."""
         t0 = now - self.window
         nw, nl = self.count(now, "modem"), self.count(now, "lead")
         if nw + nl < EDGE_MIN_SAMPLES:
@@ -5013,8 +5014,15 @@ class EdgeDelay:
         h = self._conv(h, self._hist("internet", t0, now, 0.5))
         h = self._conv(h, self._hist("fifo", t0, now))
         b = self._quantile(h)
-        if delay is not None and delay != EDGE_DROP and nw + nl < EDGE_LOWER_SAMPLES:
-            b = max(b, (delay - 0.5) * (run_s or self.field_s) - EDGE_BIN_S)
+        if nw + nl >= EDGE_LOWER_SAMPLES:
+            self.floor, self.full = b, True
+        elif delay is not None and delay != EDGE_DROP:
+            # a time, never the delay's runs at the speed of the moment: a load's slow second made 12 runs 389 ms
+            if self.floor is None:
+                self.floor = (delay - 0.5) * (run_s or self.field_s) - EDGE_BIN_S
+            b = max(b, self.floor)
+            if not self.full:
+                self.floor = b
         return b
 
     def _quantile(self, h):
@@ -6767,7 +6775,7 @@ class Lockstep:
                     ed.internet(*x)
         if now - self.edge_budget_t >= 1.0:
             self.edge_budget_t = now
-            e.budget = ed.budget(now, e.delay_at(e.horizon, e.seat), run_s) if e.seat < e.nsrc else None
+            e.budget = ed.budget(now, e.delay_at(e.horizon, e.seat), edge_run_s(f.rate)) if e.seat < e.nsrc else None
         if not self.host:
             return
         if self.game_fixed is None and self.delay_mode() == DM_ADAPTIVE:

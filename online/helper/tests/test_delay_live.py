@@ -101,7 +101,7 @@ class EdgeRate(unittest.TestCase):
     def measure(self, idle_loading, step_ago):
         import collections
         import types
-        f = types.SimpleNamespace(read2=False, loading=idle_loading, step_t=10.0 - step_ago, fps=17.0,
+        f = types.SimpleNamespace(read2=False, loading=idle_loading, step_t=10.0 - step_ago, fps=17.0, rate=17.0,
                                   rtt_samples=collections.deque([(9.9, 4.2)]), lead_samples=collections.deque([(9.9, 4.2)]),
                                   fifo_samples=collections.deque([(9.9, 4.2)]))
         p = types.SimpleNamespace(rtt_samples=collections.deque([(9.9, 4.2)]))
