@@ -389,6 +389,226 @@ class Lists(People):
         self.assertEqual(rows, {BM: sb.GAME_HERE | sb.GAME_THEIRS | sb.GAME_PLAYABLE, DH: sb.GAME_THEIRS})
 
 
+class NoGames(Lists):
+    """A player whose card has no online games: never counted for a pick, a Start or a Restart, never in a seat the game
+    uses. A menu says so with an empty list; one of version 5 sends nothing, and LIST_WAIT_S decides."""
+
+    def empty(self, l, others, sends):
+        """l's Saturn comes on with an empty card. sends: its menu says so (a list of 0 games)."""
+        h, call = self.newcomer(others, l, games=None, ver=6 if sends else 5)
+        if sends:
+            self.my_games(h, call, {})
+        return h, call
+
+    def joined(self, a, *ls, **kw):
+        for l in ls:
+            l.rooms.join(self.room_of(l, a).rid, **kw)
+            self.until(lambda: l.hid in a.rooms.room().members, 5, "joined")
+
+    def hosting(self, *names, game=BM):
+        ls = self.group(*names)
+        ls[0].rooms.create()
+        if game:
+            self.assertEqual(ls[0].rooms.set_game(game), (0, 0))
+        self.advance(2.5)
+        return ls
+
+    def plays(self, a, *who):
+        """Start takes who, in that order, and nobody else."""
+        self.assertEqual(a.rooms.start(), (0, len(who)))
+        st = a.rooms.room().start
+        self.assertEqual(([h for h in st["plays"] if h], st["watchers"]), ([l.hid for l in who], []))
+
+    def test_joining_a_room_that_has_a_game_the_start_goes_without_it(self):
+        for sends in (False, True):
+            for wait in (0.0, 120.0):
+                self.setUp()
+                self.count(5.0)
+                a, b, c, d = self.hosting("A", "B", "C", "D", game=DH)          # two seats
+                self.empty(b, (a, c, d), sends)
+                self.joined(a, b, c)
+                self.advance(wait)
+                self.assertEqual(a.rooms.start(), (0, 2), (sends, wait))
+                self.advance(sb.LIST_WAIT_S + 1.0)                              # the count waits for the list, if it must
+                self.assertEqual(self.seats(a)[:2], ["A", "C"], (sends, wait))  # C has the seat B held
+                self.assertEqual(a.rooms.room().start["plays"], [a.hid, c.hid])
+                self.assertNotIn(b.hid, a.rooms.room().start["watchers"])
+                self.assertEqual(b.rooms.news_now(short=True)[1], "No online games on your card")
+                self.assertIn(b.hid, a.rooms.room().members)
+
+    def test_watching_a_room_with_no_game_it_stops_no_pick(self):
+        for sends in (False, True):
+            self.setUp()
+            a, b, c = self.hosting("A", "B", "C", game=0)
+            ha, _ = self.menu(a)
+            self.empty(b, (a, c), sends)
+            self.joined(a, c)
+            self.joined(a, b, watch=True)
+            self.advance(sb.LIST_WAIT_S + 1.0)
+            self.assertEqual({g: bool(fl & sb.GAME_PLAYABLE) for g, fl, _ in ha.room_rows()}, {BM: True, DH: True})
+            for game in (BM, DH, BM):
+                self.assertEqual(a.rooms.set_game(game), (0, 0), sends)
+            self.assertEqual(b.rooms.news_now()[1], "No online games on your card")
+            self.plays(a, a, c)
+
+    def test_there_before_any_game_is_picked_it_is_out_of_the_games_seats_at_the_pick(self):
+        for sends in (False, True):
+            self.setUp()
+            a, b, c = self.hosting("A", "B", "C", game=0)
+            self.empty(b, (a, c), sends)
+            self.joined(a, b, c)
+            self.advance(sb.LIST_WAIT_S + 1.0)
+            self.assertEqual(a.rooms.set_game(DH), (0, 0), sends)
+            self.assertEqual(self.seats(a)[:3], ["A", "C", "B"])
+            self.assertTrue(a.rooms.room().mflags[b.hid] & sb.M_NO_GAME)
+            self.plays(a, a, c)
+
+    def test_it_leaves_its_seat_when_this_becomes_known_and_the_host_reads_who(self):
+        a, b, c = self.hosting("A", "B", "C")
+        self.empty(b, (a, c), False)
+        self.joined(a, b, c)
+        self.assertEqual(self.seats(a)[:3], ["A", "B", "C"])
+        self.until(lambda: self.seats(a)[:3] == ["A", None, "C"], sb.LIST_WAIT_S + 1.5, "B is out of P2")
+        self.assertEqual(a.rooms.room().seat_of(b.hid), a.rooms.used(a.rooms.room()))
+        self.assertEqual(a.rooms.news_now()[1], "B has no online games")
+        self.until(lambda: b.rooms.news_now()[1] == "No online games on your card", 2, "B reads why")
+        self.assertLessEqual(len(sb.NO_GAMES), sb.NEWS_MAX)
+        self.assertEqual(c.rooms.seat(c.hid, 1)[0], 0)                          # P2 is free for C
+        self.until(lambda: self.seats(a)[:3] == ["A", "C", None], 3, "C sits there")
+        b.rooms.seat(b.hid, 2)                                                  # it takes a seat again: out again
+        self.advance(3.0)
+        self.assertEqual(self.seats(a)[:3], ["A", "C", None])
+
+    def test_with_games_later_it_counts_and_plays_again(self):
+        a, b = self.hosting("A", "B")
+        h, call = self.empty(b, (a,), True)
+        self.joined(a, b)
+        self.advance(4.0)
+        self.assertEqual(self.seats(a)[:2], ["A", None])
+        self.assertEqual(a.rooms.start(), (sb.E_NOBODY, 0))
+        self.my_games(h, call, {DH: GAMES[DH]})
+        self.advance(sb.GAMES_ASK_S + 2)
+        self.assertEqual(a.rooms.set_game(BM), (sb.E_NOT_IN_GAME, 1))           # some games: today's rule
+        self.assertEqual(a.rooms.news_now()[1], "B doesn't have that game")
+        self.my_games(h, call, {})
+        self.advance(sb.GAMES_ASK_S + 2)
+        self.assertEqual(a.rooms.set_game(BM), (0, 0))
+        self.my_games(h, call, GAMES)
+        self.advance(sb.GAMES_ASK_S + 2)
+        self.assertEqual(self.seats(a)[:2], ["A", "B"])                         # back in the game's seats
+        self.plays(a, a, b)
+
+    def test_two_such_players(self):
+        a, b, c, d = self.hosting("A", "TWELVELETTER", "ANOTHERNAME2", "D")
+        self.empty(b, (a, c, d), False)
+        self.empty(c, (a, b, d), False)
+        self.joined(a, b, c, d)
+        self.assertEqual(self.seats(a)[:4], ["A", "TWELVELETTER", "ANOTHERNAME2", "D"])
+        self.advance(sb.LIST_WAIT_S + 2.0)
+        self.assertEqual(self.seats(a)[:4], ["A", None, None, "D"])
+        self.assertEqual(a.rooms.news_now()[1], "TWELVELETTER, ANOTHERNAME2 have no online games")
+        self.assertEqual(a.rooms.news_now(short=True)[1], "2 players have no online games")
+        self.assertEqual(a.rooms.set_game(DH), (0, 0))
+        self.assertEqual(self.seats(a)[:2], ["A", "D"])
+        self.plays(a, a, d)
+
+    def test_the_host_may_be_such_a_player(self):
+        for sends in (False, True):
+            self.setUp()
+            a, b, c = self.hosting("A", "B", "C", game=0)
+            ha, _ = self.empty(a, (b, c), sends)
+            self.joined(a, b, c)
+            self.advance(sb.LIST_WAIT_S + 1.0)
+            rows = {g: fl for g, fl, _ in ha.room_rows()}
+            self.assertEqual(rows, {g: sb.GAME_THEIRS | sb.GAME_PLAYABLE for g in (BM, DH)})
+            self.assertEqual(a.rooms.set_game(DH), (0, 0), sends)
+            self.assertEqual(sorted(self.seats(a)[:2]), ["B", "C"])
+            self.advance(1.0)
+            self.assertEqual(a.rooms.news_now()[1], "No online games on your card")
+            self.assertEqual(a.rooms.start(), (0, 2))
+            self.assertEqual(sorted(a.rooms.room().start["plays"]), sorted([b.hid, c.hid]))
+            self.assertEqual(a.want, 0)
+
+    def test_nobody_with_games_has_no_playable_row(self):
+        a, b = self.hosting("A", "B", game=0)
+        ha, _ = self.empty(a, (b,), True)
+        self.empty(b, (a,), True)
+        self.joined(a, b)
+        self.advance(5.0)
+        self.assertEqual((a.rooms.counted(a.rooms.room()), ha.room_rows()), ([], []))
+        a.peers[b.hid].games = {}
+        a.rooms.title_of = lambda g: GAMES[g]
+        self.assertEqual(a.rooms.set_game(BM), (0, 0))
+        self.assertEqual(a.rooms.start(), (sb.E_NOBODY, 0))
+
+    def test_restart_and_a_switch_do_not_ask_it(self):
+        for game in (0, test_leave.GH):
+            self.setUp()
+            a, b, c = ls = self.room3()
+            self.play(ls, 40)
+            d = self.make("D", game=0, stagger=0)
+            d.rooms_client = True
+            self.playing_until(ls, lambda: self.room_of(d, a) and all(d.hid in l.peers for l in ls), "D is linked")
+            self.empty(d, ls, False)
+            d.rooms.join(self.room_of(d, a).rid)
+            self.playing_until(ls, lambda: d.hid in a.rooms.room().members and a.no_games(d.hid), "A knows")
+            old = a.rooms.room().start["stamp"]
+            self.assertEqual(a.rooms.switch(game), (0, 0))
+            stop = a.ls.stop["frame"]
+            self.until(lambda: b.ls.stop is not None and c.ls.stop is not None, 3, "every console hears the stop")
+            self.play(ls, 80, upto=stop)
+            self.until(lambda: a.rooms.room().start["stamp"] != old, 5, "it starts")
+            st = a.rooms.room().start
+            self.assertEqual((st["game"], st["plays"], st["watchers"]), (game or BM, [a.hid, b.hid, c.hid], []))
+
+    def test_a_player_whose_card_is_empty_now_does_not_block_restart(self):
+        a, b, c = ls = self.room3()
+        self.play(ls, 40)
+        self.press(b)                                                           # back to its menu, another card in
+        b.games_source = lambda: (9, [], False)
+        b.set_local(game=0, title="AETHER", where=sb.W_SWITCHBOARD)
+        self.playing_until([a, c], lambda: a.no_games(b.hid), "A knows")
+        self.assertEqual(self.seats(a)[:3], ["A", "B", "C"])                    # no seat moves while they play
+        old = a.rooms.room().start["stamp"]
+        self.assertEqual(a.rooms.switch(0), (0, 0))
+        stop = a.ls.stop["frame"]
+        self.play([a, c], 80, upto=stop)
+        self.until(lambda: a.rooms.room().start["stamp"] != old, 5, "it starts")
+        self.assertEqual(a.rooms.room().start["plays"], [a.hid, None, c.hid])
+
+    def test_a_disc_in_the_drive_is_a_game(self):
+        a, b = self.hosting("A", "B")
+        self.menu(b, ver=5, caps=LITE, game=BM, title=b"SATURN BOMBERMAN", games=None)
+        self.joined(a, b)
+        self.advance(sb.LIST_WAIT_S + 5.0)
+        self.assertFalse(a.no_games(b.hid) or b.no_games(b.hid))
+        self.plays(a, a, b)
+        a.peers[b.hid].games, a.peers[b.hid].games_have = {}, a.peers[b.hid].games_gen
+        a.peers[b.hid].lflags &= ~sb.L_PLAIN                                    # its menu's empty list, and a disc in
+        self.assertTrue(a.rooms.has_game(b.hid, BM))
+
+    def test_a_menu_first_seen_late_has_its_whole_wait(self):
+        """The wait counts from the menu, not from the helper's start or its Saturn's absence."""
+        a, b = self.group("A", "B")
+        b.set_present(False)
+        self.advance(1.5)
+        self.empty(b, (a,), False)
+        b.set_present(False)
+        b.listless.clear()
+        a.listless.clear()
+        self.advance(3 * sb.LIST_WAIT_S)
+        self.assertFalse(b.no_games(b.hid))
+        b.set_present(True)
+        self.advance(sb.LIST_WAIT_S - 2.0)
+        self.assertFalse(a.no_games(b.hid) or b.no_games(b.hid))
+        self.advance(4.0)
+        self.assertTrue(a.no_games(b.hid) and b.no_games(b.hid))
+
+
+for _n in [n for n in dir(NoGames) if n.startswith("test_") and n not in vars(NoGames)]:
+    setattr(NoGames, _n, None)
+
+
 class OlderMenuBytes(People):
     """WELCOME, STATE, ROOMS and ROOM to a version 5 menu and a version 5 Lite disc through one evening: byte for byte
     what the helper before the status codes sent."""

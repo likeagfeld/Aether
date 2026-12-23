@@ -797,12 +797,29 @@ MUTATIONS = [
      "        return {p.game: p.title or self.title_for(p.game)} if p.game else {}\n", "        return {}\n"),
     (PY, "library: a list not read has nothing", "p.games_have == p.games_gen or not p.game):", "p.games_have == p.games_gen):"),
     (PY, "library: an old list stands for the disc put in", "p.games_have == p.games_gen or not p.game):", "True):"),
+    (PY, "no games: a list is waited for for ever", "self.clock()) < LIST_WAIT_S", "self.clock()) >= 0"),
+    (PY, "no games: the wait counts from before the menu is seen", "if (here[h] or h in self.listless) and self._no_list(h)}",
+     "if self._no_list(h)}"),
+    (PY, "no games: they count for a pick", "        return [h for h in r.members if not self.L.no_games(h)]\n",
+     "        return list(r.members)\n"),
+    (PY, "no games: they hold a seat the game uses", "if s and s[0] in out]\n", "if False]\n"),
+    (PY, "no games: nobody else gets their seat, nor they one again", "return bool(self._seat_owners(r) if moved or back else ())",
+     "return bool(())"),
+    (PY, "no games: an empty list is no answer", "        return p is not None and not p.game and not p.games\n", "        return False\n"),
+    (PY, "no games: our own empty list is no answer", "            return not self.local[\"game\"] and not self.games_source()[1]\n",
+     "            return False\n"),
+    (PY, "no games: a disc in the drive is none", "not p.lflags & L_PLAIN and p.games and (", "not p.lflags & L_PLAIN and p.games is not None and ("),
+    (PY, "no games: Restart asks them", "                             not self.L.no_games(s[0]) and not (count", "                             not (count"),
+    (PY, "no games: their player is not told", "            self._tell(NO_GAMES)\n        self.no_games_told", "            pass\n        self.no_games_told"),
+    (PY, "no games: their player reads they lack one game", "                self._tell(NO_GAMES)\n            elif", "                pass\n            elif"),
+    (PY, "no games: the names are cut on the Saturn", "line if len(line) <= NEWS_MAX else \"%d players have", "line if True else \"%d players have"),
+    (PY, "no games: the count ends before the list is here", "and now >= r.count_end and not due:", "and now >= r.count_end:"),
     (PY, "library: a menu with no list yet is seated past the game",
      "self.has_game(h, r.game) or self.L.list_due(h)\n", "self.has_game(h, r.game)\n"),
     (PY, "library: a list not read is a missing game", "        if sure or not lack:\n", "        if True:\n"),
     (PY, "library: a list not read is flagged", " and not self._list_coming(h) else 0", " else 0"),
-    (PY, "library: a list on its way stops the countdown", "not (count and self._list_coming(s[0]))", "True"),
-    (PY, "library: the countdown's end asks nobody", "not (count and self._list_coming(s[0]))", "False"),
+    (PY, "library: a list on its way stops the countdown", "not (count and self.L.list_due(s[0]))", "True"),
+    (PY, "library: the countdown's end asks nobody", "not (count and self.L.list_due(s[0]))", "False"),
     (PY, "library: a disc with no list is not offered its game", "            fl = GAME_HERE if R.has_game(self.links.hid, g) else 0\n",
      "            fl = GAME_HERE if g in dict(listing) else 0\n"),
     (PY, "library: the page names nobody", "            lacks = err == E_NOT_IN_GAME and op in", "            lacks = False and op in"),
@@ -1475,7 +1492,7 @@ def main():
                 mods = ["test_rooms"]
             elif what.startswith("where:"):
                 mods = ["test_room_rules.Status", "test_room_rules.OlderMenus", "test_lobby_people"]
-            elif what.startswith("library:"):
+            elif what.startswith("library:") or what.startswith("no games:"):
                 mods = ["test_lite", "test_lobby_people", "test_room_rules.TwoBurningRangers", "test_web.Shows"]
             elif what.startswith("roster:"):
                 mods = ["test_roster"]
