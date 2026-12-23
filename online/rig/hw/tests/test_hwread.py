@@ -446,3 +446,16 @@ class Refused(Case):
         out = hr.text(rows, ("A", "B"))
         self.assertIn("1 REFUSED (a helper too old for Per player)", out.splitlines()[-1])
         self.assertIn("1 FAIL".replace("1", "0"), out.splitlines()[-1])
+
+
+class NewLines(Case):
+    def test_a_helper_dropped_while_silent_fails_the_row_and_uncompared_checks_are_noted(self):
+        b = self.sub(self.b, r"ended \(the host switches the game\)", "ended (dropped while our helper was silent)")
+        like = next(x for x in self.a if "our Saturn said GO" in x)
+        note = re.sub(r"lockstep %s: .*$" % SID, "lockstep %s: checks not compared: no checks from BRAVO (seat 2)" % SID,
+                      like)
+        i = self.a.index(like)
+        r = self.one(self.a[:i + 1] + [note] + self.a[i + 1:], b)
+        self.assertEqual(r["verdict"], "FAIL")
+        self.assertIn("B's helper was dropped while it was silent", r["why"])
+        self.assertIn("A: checks not compared: no checks from BRAVO (seat 2)", r["warn"])

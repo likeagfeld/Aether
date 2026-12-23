@@ -48,6 +48,8 @@ COMPARED_RE = re.compile(r"; checks compared: (?:(\d+) runs|none)")   # a helper
 PARTS_RE = re.compile(r"; checks first differed: (.*?)(?:;|$)")
 START_RE = re.compile(r"room ([0-9A-F]{8}): start ([0-9A-F]{8}) (.+?): (\d+) playing")
 REFUSED_RE = re.compile(r"room ([0-9A-F]{8}): the start is refused: (.*)$")    # an old helper and Per player
+UNCOMPARED_RE = re.compile(r"lockstep ([0-9A-F]{8}): ((?:our Saturn's )?checks (?:are )?not compared: .*)$")
+DROPPED = "dropped while our helper was silent"         # a seat's end reason: the others played on without it
 TOLD_RE = re.compile(r"the room's start ([0-9A-F]{8}): our Saturn is told to load it")
 LOADING_RE = re.compile(r"(?<!: )LOADING ([0-9A-F]{8}) (.+)$")
 EDGE_RE = re.compile(r"lockstep ([0-9A-F]{8}): --sync edge: every helper decides its own seat's pads")
@@ -167,7 +169,7 @@ class Log:
                            stat=None, ended=None, ended_raw=None, lost=[], leave=None, reset=None, return_s=None,
                            return_raw=None, return_fail=None, back_s=None, back_raw=None, ended_t=None, launch_s=None, launch_raw=None, desync_raw=None,
                            told_t=told.pop(m.group(6), None), start_go_s=None,
-                           silent=[])
+                           silent=[], uncompared=[])
                 if load is not None and load["game"] == cur["game"]:
                     cur["launch_s"], cur["launch_raw"] = load["secs"], load["raw"]
                 load = None
@@ -218,6 +220,11 @@ class Log:
                 if m.group(2) is not None:
                     cur["ended"], cur["ended_raw"], cur["ended_t"] = m.group(2), raw, t
                     ret = back = cur
+                continue
+            m = UNCOMPARED_RE.search(text)
+            if m and m.group(1) == sid:
+                if m.group(2) not in cur["uncompared"]:
+                    cur["uncompared"].append(m.group(2))
                 continue
             if cur["ended"] is None:
                 if re.search(r"call \d+ closed", text) or text.startswith("keep-line: no reattach") or \
@@ -270,6 +277,9 @@ def judge(sid, sa, sb_, names, min_runs):
     for s, n in ((sa, names[0]), (sb_, names[1])):
         if s is not None and s["go"] is None:
             fail("%s's Saturn never said GO" % n, s["raw"])
+        if s is not None and s["ended"] and DROPPED in s["ended"]:
+            fail("%s's helper was dropped while it was silent: the others played on without its Saturn" % n,
+                 s["ended_raw"])
     host = next((s for s in both if s["host"]), None)
     per = one["edge"]
     if len(set(s["edge"] for s in both)) > 1:
@@ -338,6 +348,7 @@ def judge(sid, sa, sb_, names, min_runs):
                 row["warn"].append("%s: %d %s" % (n, st[key], label))
         if s["silent"]:
             row["warn"].append("%s: its Saturn was silent %d times" % (n, len(s["silent"])))
+        row["warn"] += ["%s: %s" % (n, x) for x in s["uncompared"]]
         if s["release_stalls"]:
             row["warn"].append("%s: %d releases stalled" % (n, s["release_stalls"]))
     if fails:
