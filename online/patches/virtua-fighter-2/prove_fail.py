@@ -29,8 +29,7 @@ MUTATIONS = [   # (name, file, old, new, needs the disc)
      False),
     ("save: the data not copied out of low RAM", "vf2save.h",
      "    ls_save_copy((volatile unsigned char *)VF2_DATA_AT, stage->data, stage->len);\n", "", False),
-    ("hook: the title init keeps the data", "hook.c", "        vf2_save_data = 0;\n        ls_arm();",
-     "        ls_arm();", False),
+    ("hook: the title init keeps the data", "hook.c", "        vf2_save_data = 0;\n", "", False),
     ("hook: the table RNG left as the boot drew it", "hook.c", "        TBL_RNG[1] = (unsigned char)(G.seed >> 16);\n",
      "", False),
     ("hook: a vblank literal left out", "hook.c", "0x0603FD20,\n", "\n", False),
@@ -49,6 +48,37 @@ MUTATIONS = [   # (name, file, old, new, needs the disc)
      "#define VF2_DATA_AT  0x060C7000", False),
     ("hook: staged elsewhere", "hook.c", "((volatile struct ls_save *)0x002FC000)",
      "((volatile struct ls_save *)0x002FD000)", False),
+    ("random: the slave SH-2 draws from the shared state", "hook.c", '"  bt vf2_rand_slave\\n"', '"  nop\\n"', False),
+    ("random: the master SH-2 takes the slave's state", "hook.c", '"  bt vf2_rand_slave\\n"', '"  bf vf2_rand_slave\\n"',
+     False),
+    ("random: the slave's result stored in the shared state", "hook.c", '"  mov.l r0,@r1\\n"',
+     '"  mov.l r0,@(820,gbr)\\n"', False),
+    ("random: the slave's state through the cache", "hook.c", '.long _vf2_slave_rng + 0x20000000', '.long _vf2_slave_rng',
+     False),
+    ("random: the caller's MACL not put back", "hook.c", '"  lds r3,macl\\n"', '"  nop\\n"', False),
+    ("random: another multiplier", "hook.c", "vf2_rand_mul: .long 0x41C64E6D", "vf2_rand_mul: .long 0x41C64E6F", False),
+    ("random: the rounding bit dropped", "hook.c", '"  addc r1,r0\\n"', '"  nop\\n"', False),
+    ("random: not split at a session's boot", "hook.c",
+     "        *patch_at[5] = patch_val[0][5];\n        rand_split();\n", "        *patch_at[5] = patch_val[0][5];\n", False),
+    ("random: split outside a session too", "hook.c",
+     "        *patch_at[5] = patch_val[0][5];\n        rand_split();\n    }\n",
+     "        *patch_at[5] = patch_val[0][5];\n    }\n    rand_split();\n", False),
+    ("random: put back when the session ends", "hook.c", "    put_rec(0, 0, 0);\n    put_rec(1, 0, 0);\n}",
+     "    put_rec(0, 0, 0);\n    put_rec(1, 0, 0);\n    *RAND_JMP = stock ? 0xC6CD : RAND_JMP_WORD;\n}", False),
+    ("random: the jmp before its literal", "hook.c",
+     "    lit(RAND_LIT, (unsigned long)vf2_rand);\n    *RAND_JMP = RAND_JMP_WORD;\n",
+     "    *RAND_JMP = RAND_JMP_WORD;\n    lit(RAND_LIT, (unsigned long)vf2_rand);\n", False),
+    ("random: the jmp one instruction late", "hook.c", "((volatile unsigned short *)0x0604D3A2)",
+     "((volatile unsigned short *)0x0604D3A4)", False),
+    ("random: a jmp through another register", "hook.c", "#define RAND_JMP_WORD 0x412B", "#define RAND_JMP_WORD 0x402B",
+     False),
+    ("random: the slave's state left as the boot drew it", "hook.c", "        SLAVE_RNG = ~G.seed;\n", "", False),
+    ("random: the slave's state reached through the cache in C", "hook.c", "&vf2_slave_rng + 0x20000000))",
+     "&vf2_slave_rng))", False),
+    ("mkvf2: slRandom's stock word not checked", "mkvf2.py", "BOOT_WORDS = ((0x0604D3A2, 0xC6CD),)",
+     "BOOT_WORDS = ()", False),
+    ("mkvf2: the multiplier literal not checked", "mkvf2.py", "BOOT_LITS = ((0x0604D560, 0x41C64E6D),)",
+     "BOOT_LITS = ()", False),
     ("mkvf2: the stock check checks nothing", "mkvf2.py", "            bad.append(at)", "            pass", False),
     ("mkvf2: the retail save name kept", "mkvf2.py",
      "    onlinesave.rename(game, SAVE_NAME_AT - GAME_BASE, RETAIL_SAVE, SAVE_NAME)\n", "", True),
@@ -62,7 +92,7 @@ MUTATIONS = [   # (name, file, old, new, needs the disc)
 
 def copy_tree(tmp):
     (tmp / "tools").mkdir()
-    for f in ("mkonline.py", "mkdisc.py", "mkdesc.py", "mkcue.py"):
+    for f in ("mkonline.py", "mkaether.py", "mkdisc.py", "mkdesc.py", "mkcue.py"):
         shutil.copy(REPO / "tools" / f, tmp / "tools" / f)
     for d in ("common", "bomberman", "guardian-heroes", "virtua-fighter-2"):
         shutil.copytree(REPO / "patches" / d, tmp / "patches" / d, ignore=shutil.ignore_patterns("__pycache__"))
@@ -70,19 +100,25 @@ def copy_tree(tmp):
 
 def main():
     survived = []
-    for name, f, old, new, disc in MUTATIONS:
+    for name, f, old, new, disc in [("the copy as it is", None, "", "", False)] + MUTATIONS:
         if disc and not DISC:
             print("%-56s skipped (needs VF2_CUE)" % name)
             continue
         tmp = Path(tempfile.mkdtemp(prefix="vf2-prove-"))
         try:
             copy_tree(tmp)
-            path = tmp / "patches" / "virtua-fighter-2" / f
+            path = tmp / "patches" / "virtua-fighter-2" / (f or "hook.c")
             src = path.read_text()
-            assert src.count(old) == 1, name
-            path.write_text(src.replace(old, new))
+            if f:
+                assert src.count(old) == 1, name
+                path.write_text(src.replace(old, new))
             r = subprocess.run([sys.executable, "-m", "unittest", "test_mkvf2"], cwd=str(path.parent),
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
+            if not f:                                   # every "caught" below means nothing unless this passes
+                if r.returncode:
+                    print(r.stdout)
+                    sys.exit("the copy fails with no mutation")
+                continue
             print("%-56s %s" % (name, "caught" if r.returncode else "SURVIVED"))
             if not r.returncode:
                 survived.append(name)

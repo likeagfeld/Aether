@@ -60,6 +60,9 @@ SESSION_LITS = tuple((a, 0x060FFC22) for a in (
     (0x0603DF48, 0x060FFC23),) + tuple((a, 0x060F9C5C) for a in (
         0x0602FC6C, 0x06031C4C, 0x060338A8, 0x06033910, 0x06037514, 0x06038654, 0x0603B8D0, 0x0603C2CC, 0x0603C450,
         0x0603D494, 0x0603F10C, 0x0603F8F4)) + ((0x0603F7E0, 0x060F9C62), (0x0603F7E4, 0x060F9C63))
+# What hook.c's rand_split() changes at a session's boot (slRandom's entry -> the hook's vf2_rand), never restored.
+BOOT_WORDS = ((0x0604D3A2, 0xC6CD),)
+BOOT_LITS = ((0x0604D560, 0x41C64E6D),)
 SAVE_STAGE, SAVE_MAX = 0x002FC000, 0x2CA8          # mkdisc.py --save VFIGHTER_ON:002FC000:2CA8; hook.c SAVE_STAGE
 SAVE_NAME, RETAIL_SAVE = b"VFIGHTER_ON", b"VFIGHTER2_X"
 SAVE_NAME_AT = 0x0609F898                          # the save module's name string (BUP dir name of the one save)
@@ -67,10 +70,10 @@ SAVE_BUF = 0x0023C000                              # the game's save image; BACK
 
 
 def stock_words(game):
-    """Each SESSION_WORDS / SESSION_LITS address not holding its stock value (an empty list: the disc is right)."""
+    """Each SESSION_ / BOOT_ WORDS / LITS address not holding its stock value (an empty list: the disc is right)."""
     bad = []
-    for at, v in SESSION_WORDS + SESSION_LITS:
-        n = 2 if (at, v) in SESSION_WORDS else 4
+    for at, v in SESSION_WORDS + SESSION_LITS + BOOT_WORDS + BOOT_LITS:
+        n = 2 if (at, v) in SESSION_WORDS + BOOT_WORDS else 4
         if int.from_bytes(game[at - GAME_BASE:at - GAME_BASE + n], "big") != v:
             bad.append(at)
     return bad

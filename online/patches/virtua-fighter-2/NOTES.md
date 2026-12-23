@@ -5,7 +5,8 @@ Disc: Virtua Fighter 2 (USA) MK-81014 V1.005 (19951113), NAS `roms/sega/saturn/1
 bytes at 0x06004000) md5 1acdfa12fb33c818bfcd2f0a6a587323. Display name "Virtua Fighter 2 (Aether)", disc SBVF2, title
 VIRTUA FIGHTER 2, match id 6D6A0788. Not in Aether's feed (mkaether.py) yet.
 
-Verdict: feasible, built, not yet run. Everything below is from the disassembly and host tests; no bench run.
+Verdict: feasible, built, run only on the rig's two Beetle consoles (below). The rest is from the disassembly and
+host tests; no run on the online layout or on hardware.
 
 ## Build
 
@@ -29,7 +30,7 @@ VF/, VF2IP.BIN, VFINFO/, XBAND/, XBMAP.BIN, then the 188 game files again; VF/ i
 holds 200 records (0x06031C88: 0xC8 at 0x060A9CB0); the new root needs 197 with "." and "..". mkvf2.py refuses a root
 past 200.
 
-## The hook (VF2IP.BIN tail 0x06002E40-0x06003C14, 3540 of 4536 bytes; bss 0x06002270-0x06002360; mailbox 0x06003FF8)
+## The hook (VF2IP.BIN tail 0x06002E40-0x06003CC4, 3716 of 4536 bytes; bss 0x06002270-0x06002368; mailbox 0x06003FF8)
 
 - Boot (the IP's jmp literal 0xE28 -> hook_boot): zeroes S and G, takes START's seed and the session seed from the
   mailbox, zeroes 0x060A3F3C-0x060A7F40 and 0x060B1D28-0x060FFC00 (the game clears only 0x060A7F40-0x060B1D28), takes
@@ -49,6 +50,21 @@ past 200.
 - Session literals: the 12 game literal pools of SGL's record pointer variable 0x060F9C5C point at `fake_per`; the 16
   of slSynch's call count 0x060FFC22 and the one of its low byte (0x0603DF48) at the hook's count, one a run; state
   33's two reads of SGL's per-port device counts (0x060F9C62/63) at a 1.
+- slRandom on both SH-2s. The draw task 0x06017A78 posts player 2's draw (0x06017AF8) to the slave SH-2 through
+  SGL's command list (0x30, function, at the GBR+72 pointer) and draws player 1 itself; both reach the hair update
+  0x0602E052, whose call at 0x0602E14A draws slRandom per hair node: about 9 master and 8 slave calls a fight step, at
+  the same time, each an unlocked load (0x0604D3A2) and store (0x0604D3AE) of the one state. Draws are lost when the
+  two overlap, and which ones depends on when the slave picks its command up, so two consoles end a step one draw
+  apart and the fight splits. In a session's boot (rand_split, before the game starts the slave, never put back)
+  slRandom's second instruction becomes jmp @r1 and its multiplier literal 0x0604D560 (one reader) the hook's
+  vf2_rand: the master draws as before, the slave (BCR1 bit 15, read as the BIOS's reset entry reads it) draws the
+  same generator on its own state vf2_slave_rng (bss, reached past the cache from both SH-2s, set to ~seed at the
+  title's init). r0 and r1 change and MACL is put back, as in slRandom. About 9 cycles more a call on the master and
+  11 on the slave (some 130 and 90 a fight step). The slave's state is not in the state check (the master would read
+  it mid-draw); it feeds only what the slave draws.
+  The slave also runs player 2's half of the pose step (0x06007DFC, fight logic). That step names the hair routine
+  only to store its address for the draw job (the literal at 0x0602DFBC, its one holder); it draws no number itself,
+  so it is not a second caller, whatever a trace of the slave's work suggests.
 - Not needed (FV had them): VDP1 end status (no reader), a character-select overlay (none).
 - Pause: Start on either pad (0x0600412A, from the pad block's edges), so it pauses both consoles alike.
 - Built with -mhitachi. The entries run from the main loop, the save module and the state table; no hook code runs in
@@ -100,8 +116,35 @@ once, at boot (state 0): BUP_Init 0x06036F18 (lib 0x060C2000, work 0x060C6000), 
 6. Pause from either pad.
 7. Real Saturn and the MiSTer: FLD_KNL with a 5-sector, 197-record root (VF/ at fid 4) boots the game.
 
+## Two consoles on the rig (rig/twocon.py, two Beetle consoles, the plain harness disc; not the online layout)
+
+The same scripted match (to a fight at run 174), 1,500 runs and 375 state checks a session, ten sessions: slow frames
+on one console (two seeds), a slower CD, a smaller CPU cache and a clock offset, each on seat 0 and on seat 1.
+Before vf2_rand: 10 of 10 sessions split (first failed check at run 180 to 952). With no timing difference between
+the consoles: 0 splits in 7,006 runs. Read watch on 0x060FFF34 over those 7,006 runs: the slave SH-2 has one caller of
+slRandom (return address 0x0602E14E, 44,599 loads), the master 26. One match, two characters, one stage.
+With vf2_rand: 0 of 10 split, 3,750 checks, 15,016 runs compared (13,313 in the fight), slRandom's state and the
+slave's own equal on both consoles at each (seven sessions show one 3-field step read mid-step on one console: the two
+readings are 10 draws apart on one sequence and equal again a run later). Watches in a session with slow frames:
+loads of 0x060FFF34 by the slave SH-2 0 of 6,194; stores to its own state 3,144, all by the slave SH-2.
+Through a K.O. (slow frames on one console, a shot every 200 runs): arcade, Pai against the CPU's Lau, 2,600 runs,
+K.O. near run 1400, the replay, round 2 to its end; and versus (seat 2 joins at run 400), Pai against Shun on his
+stage, 3,200 runs, K.O. near run 2900, to SET 2's start. Before vf2_rand 3 of 3 sessions split, each in the first
+round (first failed check at run 468, 624, 708; 1,500 of 2,100 checks failed). With it 0 of 5, 3,550 checks.
+A fourth match, Jeffry against Shun in versus (3,400 runs, K.O., replay, the next round), did not split without
+vf2_rand, though the slave draws there too: 4,008 of 5,543 loads of 0x060FFF34 over 500 runs, the master 1,535
+(about 3 a run, against 12 with Pai and Lau). With vf2_rand: 0 of 850 checks. So a session with no split does not
+show there is no race; the read watch by CPU does. Characters so far: Pai, Jeffry, Lau, Shun; two stages.
+The rig hook is the harness build over rig/twocon.py's tree; vf2_rand's 72 bytes are the release build's. Not run:
+the online layout, a MiSTer, a real Saturn (where the two SH-2s' real timing and caches decide).
+
 ## Open
 
+- A+B+C+Start during a load does nothing: hook_pad calls ls_leave_watch once per main-loop pass and a load (about
+  10 s into a fight) has none. It needs a caller at vblank level; the play-time callback 0x06037830 (rts in a session)
+  is a candidate, not measured.
+- vf2_rand is checked on one match (Akira and Lion, one stage). Other slave callers of slRandom would also take the
+  slave's state, by the entry patch; other master/slave shared state than slRandom is not looked for.
 - 0x060C8000 as the data's home is static reasoning (BUP's documented 8 KB work area ends there; no literal writes it
   before the title but the probe Read); bench item 4 checks.
 - Arcade mode in a session: game over goes to state 6 then the title, not the movie; the ending sequence after a
