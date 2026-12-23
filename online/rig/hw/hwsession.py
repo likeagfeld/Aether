@@ -157,7 +157,8 @@ class Session:
             item("the menu to test is there", not miss, "; ".join(
                 "%s md5 %s" % (a, md5_file(os.path.join(c["menu"], a))) for a, _ in MENU_FILES
                 if a not in miss), "wrong: " + ", ".join(miss) if miss else "")
-        for which, d in sorted(c.get("kit", {}).items()):
+        for which, d in sorted((w, d) for w, ds in c.get("kit", {}).items()
+                               for d in ([ds] if isinstance(ds, str) else ds)):
             ok = all(os.path.isfile(os.path.join(d, *x)) for x in (("kitcard.py",), ("card", "MANIFEST.json")))
             item("the test kit's own undo for the %s card is on this PC" % which, ok, "kitcard.py and "
                  "card/MANIFEST.json in %s" % d)
@@ -223,8 +224,9 @@ class Session:
             self.say("STOPPED: nothing was written")
             return 1
         words = self.tool("hwcard.py") + ["trip1", root, "--card", which, "--state", state, "--discs", c["discs"]]
-        if c.get("kit", {}).get(which):
-            words += ["--kit-undo", c["kit"][which]]
+        kits = c.get("kit", {}).get(which) or []
+        for d in ([kits] if isinstance(kits, str) else kits):   # every kit that may be on the card: its own tool
+            words += ["--kit-undo", d]
         words += extra
         rc, out = self.cmd(words + (["--lists-saved"] if self.lists_done(which) else []))
         if "the kit is not verified off" in out or any(n.upper().startswith("KIT") for n in self.names(root, "aether")):
