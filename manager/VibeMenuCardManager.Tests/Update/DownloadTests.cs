@@ -13,8 +13,9 @@ namespace VibeMenuCardManager.Tests.Update;
 /// <summary>How the server answers one request for the package: `Chunk` bytes every `DelayMs`; after `CutAfter` bytes
 /// of this answer (-1: never) it closes the connection, or with `Stall` holds it open and sends no more; `Gate`, when
 /// set, is waited for at that point and the rest is then sent; `IgnoreRange` answers a range request with the whole
-/// file.</summary>
-sealed record Answer(int Chunk = 65536, int DelayMs = 0, long CutAfter = -1, bool Stall = false, bool IgnoreRange = false, Task? Gate = null);
+/// file; `Status` answers with that error and no body; `Page` answers 200 with that many bytes of something else (a
+/// Wi-Fi login page).</summary>
+sealed record Answer(int Chunk = 65536, int DelayMs = 0, long CutAfter = -1, bool Stall = false, bool IgnoreRange = false, Task? Gate = null, int Status = 0, int Page = 0);
 
 /// <summary>A small HTTP/1.1 server on 127.0.0.1 (one answer per connection): /pkg serves `body` as `plan` says for
 /// the n-th request (from 0), /sums serves `sums`.</summary>
@@ -73,6 +74,13 @@ sealed class SlowServer : IDisposable
                 a = _plan(_n++);
                 if (m.Success) from = long.Parse(m.Groups[1].Value);
                 RangeStarts.Add(from);
+            }
+            if (a.Status != 0 || a.Page != 0)
+            {
+                byte[] page = Encoding.ASCII.GetBytes(new string('x', a.Page));
+                await s.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {(a.Status != 0 ? a.Status + " Later" : "200 OK")}\r\nContent-Length: {page.Length}\r\nConnection: close\r\n\r\n"), _stop.Token);
+                await s.WriteAsync(page, _stop.Token);
+                return;
             }
             if (a.IgnoreRange) from = 0;
             if (from > _body.Length) from = _body.Length;
@@ -246,6 +254,78 @@ public class DownloadTests
 
         using var cancel = new CancellationTokenSource(300);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => AppUpdate.DownloadVerifiedAsync(http, r, r.Assets[0], Path.Combine(t.Dir, "2"), cancel.Token));
+    }
+
+// Rudger's review (2026-12-23): a 503 while resuming deleted a 2,000,000 B part while the message said "What arrived
+    // is kept". Only an answer that says the part cannot be gone on from (416, a range that does not fit) may delete it.
+    [Theory]
+    [InlineData(503, 0)]        // a server error that passes
+    [InlineData(0, 5000)]       // 200 with something that is not the package: a Wi-Fi login page
+    public async Task A_passing_error_while_resuming_keeps_the_part(int status, int page)
+    {
+        using var t = new TempCard();
+        bool broken = true;
+        var (server, r, body) = Serve(400_000, _ => broken ? new Answer(Status: status, Page: page) : new Answer());
+        using var _ = server;
+        using var http = new HttpClient();
+        string part = Path.Combine(t.Dir, Name + ".part");
+        File.WriteAllBytes(part, body[..200_000]);
+        var e = await Assert.ThrowsAsync<UpdateException>(() => AppUpdate.DownloadVerifiedAsync(http, r, r.Assets[0], t.Dir, options: Quick));
+        Assert.Contains("What arrived is kept", e.Message);
+        Assert.Equal(body[..200_000], File.ReadAllBytes(part));
+        broken = false;
+        Assert.Equal(body, File.ReadAllBytes(await AppUpdate.DownloadVerifiedAsync(http, r, r.Assets[0], t.Dir, options: Quick)));
+        Assert.Equal(200_000, server.RangeStarts[^1]);
+    }
+
+    [Fact]
+    public async Task A_login_page_is_not_taken_for_the_package_when_nothing_has_arrived_yet()
+    {
+        using var t = new TempCard();
+        var (server, r, _) = Serve(400_000, _ => new Answer(Page: 5000));
+        using var __ = server;
+        using var http = new HttpClient();
+        var e = await Assert.ThrowsAsync<UpdateException>(() => AppUpdate.DownloadVerifiedAsync(http, r, r.Assets[0], t.Dir, options: Quick));
+        Assert.Contains("not the package", e.Message);
+        Assert.False(File.Exists(Path.Combine(t.Dir, Name + ".part")) && new FileInfo(Path.Combine(t.Dir, Name + ".part")).Length > 0);
+    }
+
+    // A refused or failed install must not cost another 1.2 GB: the finished file is checked and used again.
+    [Fact]
+    public async Task A_finished_download_is_used_again_and_a_damaged_one_fetched_again()
+    {
+        using var t = new TempCard();
+        var (server, r, body) = Serve(400_000, _ => new Answer());
+        using var _ = server;
+        using var http = new HttpClient();
+        string path = await AppUpdate.DownloadVerifiedAsync(http, r, r.Assets[0], t.Dir, options: Quick);
+        Assert.Single(server.RangeStarts);
+        var told = new List<(long Done, long Total)>();
+        Assert.Equal(path, await AppUpdate.DownloadVerifiedAsync(http, r, r.Assets[0], t.Dir, progress: new Immediate(told.Add), options: Quick));
+        Assert.Single(server.RangeStarts);                                  // not asked for again
+        Assert.Equal((400_000, 400_000), told[^1]);
+        File.WriteAllBytes(path, new byte[400_000]);                        // the right size, the wrong bytes
+        Assert.Equal(body, File.ReadAllBytes(await AppUpdate.DownloadVerifiedAsync(http, r, r.Assets[0], t.Dir, options: Quick)));
+        Assert.Equal(2, server.RangeStarts.Count);
+    }
+
+    // 1.2 GB into the temp folder and 1.4 GB unpacked into the app's: said before the download, not as "disk full" after.
+    [Fact]
+    public void Too_little_free_space_is_said_before_the_download()
+    {
+        long gb = 1L << 30;
+        string app = OperatingSystem.IsWindows() ? @"D:\Saturn\app" : "/mnt/d/app", tmp = OperatingSystem.IsWindows() ? @"C:\Temp\u" : "/tmp/u";
+        string d = Path.GetPathRoot(app)!, c = Path.GetPathRoot(tmp)!;
+        long? Free(string root, long onC, long onD) => OperatingSystem.IsWindows() ? (root == c ? onC : onD) : onC;
+        AppUpdate.CheckSpace(app, tmp, gb, 0, root => Free(root, 4 * gb, 4 * gb));
+        AppUpdate.CheckSpace(app, tmp, gb, 0, _ => null);                    // a volume that cannot be asked is not refused
+        var e = Assert.Throws<UpdateException>(() => AppUpdate.CheckSpace(app, tmp, gb, 0, root => Free(root, gb / 2, gb / 2)));
+        Assert.Contains("free space", e.Message);
+        Assert.Contains("0.5 GB", e.Message);
+        // one volume holds both the download and the unpacked version: about 2.3 times the package
+        e = Assert.Throws<UpdateException>(() => AppUpdate.CheckSpace(tmp, tmp, gb, 0, _ => 2 * gb));
+        Assert.Contains("2.3 GB", e.Message);
+        AppUpdate.CheckSpace(tmp, tmp, gb, gb, _ => 3 * gb / 2);             // the package is already downloaded: only the unpacking counts
     }
 
     sealed class Immediate(Action<(long, long)> to) : IProgress<(long, long)> { public void Report((long, long) value) => to(value); }

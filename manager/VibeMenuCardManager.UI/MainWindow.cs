@@ -1922,8 +1922,10 @@ public sealed partial class MainWindow : Window
         {
             Core.Update.AppUpdate.Log(log, $"update to {r.Tag}: {asset.Name} ({asset.Size} B) into {appDir}");
             Core.Update.AppUpdate.Installed(appDir);        // no list of this copy's own files: refused before the download
-            Status.Text = $"Downloading {asset.Name}...";
             string tmp = Path.Combine(Path.GetTempPath(), "vmcm-update-" + r.Version);
+            long there = new[] { asset.Name, asset.Name + ".part" }.Select(n => new FileInfo(Path.Combine(tmp, n))).Where(f => f.Exists).Select(f => f.Length).FirstOrDefault();
+            Core.Update.AppUpdate.CheckSpace(appDir, tmp, asset.Size, there, UpdateFreeSpaceForTests);
+            Status.Text = $"Downloading {asset.Name}...";
             using var http = UpdateHttp();
             http.Timeout = Timeout.InfiniteTimeSpan;        // DownloadVerifiedAsync limits silence, never the whole download
             var progress = new Progress<(long Done, long Total)>(at => Status.Text = UpdateProgress(asset.Name, at.Done, at.Total));
@@ -1963,6 +1965,8 @@ public sealed partial class MainWindow : Window
     public string? AppDirForTests;
     /// <summary>Tests: takes the updater's start in place of starting it.</summary>
     public Action<ProcessStartInfo>? StartUpdaterForTests;
+    /// <summary>Tests: a volume's free bytes by its root (else the volume's own).</summary>
+    public Func<string, long?>? UpdateFreeSpaceForTests;
     /// <summary>Tests: the download's patience (else AppUpdate.DownloadOptions.Default).</summary>
     public Core.Update.AppUpdate.DownloadOptions? UpdateDownloadForTests;
 

@@ -127,6 +127,7 @@ public class UpdateCheckTests
     [InlineData("listed")]
     [InlineData("no list")]
     [InlineData("no start")]
+    [InlineData("no room")]
     public async Task Download_and_install_stages_the_new_version_and_starts_the_updater(string what)
     {
         bool listed = what != "no list";
@@ -151,6 +152,7 @@ public class UpdateCheckTests
         var (status, closed) = await HeadlessApp.Run(async () =>
         {
             var w = new MainWindow(removableDriveListForTests: () => []) { UpdateHttpForTests = http, AppDirForTests = app, StartUpdaterForTests = s => started = what == "no start" ? throw new InvalidOperationException("no shell here") : s };
+            if (what == "no room") w.UpdateFreeSpaceForTests = _ => 10;
             bool closed = false;
             w.Closed += (_, _) => closed = true;
             await w.CheckForUpdates(manual: true);
@@ -160,7 +162,13 @@ public class UpdateCheckTests
             return r;
         });
         string work = Path.Combine(app, VibeMenuCardManager.Core.Update.AppUpdate.WorkName);
-        if (what == "no start")
+        if (what == "no room")
+        {
+            Assert.False(closed);
+            Assert.Contains("not enough free space", status);
+            Assert.DoesNotContain(http.Asked, a => a.Contains("dl.example", StringComparison.Ordinal));
+        }
+        else if (what == "no start")
         {
             Assert.False(closed);
             Assert.Contains("The update was not installed: no shell here", status);

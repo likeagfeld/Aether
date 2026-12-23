@@ -244,6 +244,17 @@ public static class AppUpdate
             }
             want = SumFor(sums, asset.Name) ?? throw new UpdateException($"{SumsName} has no line for {asset.Name}: not installed");
         }
+        if (File.Exists(path))
+        {
+            // an earlier try's finished download (the install was refused or failed): checked like a new one, used again
+            if (await MismatchAsync(path, asset, want, token).ConfigureAwait(false) == null)
+            {
+                log?.Invoke($"{asset.Name} is already downloaded and checks out: used again");
+                progress?.Report((asset.Size, asset.Size));
+                return path;
+            }
+            File.Delete(path);
+        }
         for (bool again = false; ; again = true)
         {
             bool earlier = await FetchAsync(http, asset, part, token, progress, o, log).ConfigureAwait(false);
@@ -256,6 +267,26 @@ public static class AppUpdate
         try { File.Move(part, path, overwrite: true); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new UpdateException($"{path} could not be written: {e.Message}"); }
         return path;
+    }
+
+    /// <summary>Refuses (UpdateException) an update there is no room for, before anything is downloaded: the package
+    /// goes to `tmpDir` (less what is already there) and is unpacked into the app's folder (about 1.3 times its size).
+    /// `free`: the free bytes of a volume by its root, null when it cannot be told (then it is not refused).</summary>
+    public static void CheckSpace(string appDir, string tmpDir, long package, long downloaded, Func<string, long?>? free = null)
+    {
+        if (package <= 0) return;
+        free ??= root => { try { return new DriveInfo(root).AvailableFreeSpace; } catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return null; } };
+        var need = new Dictionary<string, long>(Names);
+        void Add(string dir, long bytes)
+        {
+            string root = Path.GetPathRoot(Path.GetFullPath(dir)) ?? "";
+            need[root] = need.GetValueOrDefault(root) + bytes;
+        }
+        Add(tmpDir, Math.Max(0, package - downloaded));
+        Add(appDir, package + package * 3 / 10);
+        foreach (var (root, bytes) in need)
+            if (root != "" && free(root) is long have && have < bytes)
+                throw new UpdateException(FormattableString.Invariant($"not enough free space on {root}: the update needs about {bytes / 1073741824.0:0.0} GB there and {have / 1073741824.0:0.0} GB is free. Free some space and update again"));
     }
 
     static string N(long n) => n.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
@@ -301,9 +332,15 @@ public static class AppUpdate
                             cr.From == have && (asset.Size < 0 || cr.Length == asset.Size);
                 if (!rest)
                 {
-                    // the whole file again (a server that knows no ranges), or an answer the part does not fit
-                    if (have > 0 && resp.StatusCode != System.Net.HttpStatusCode.OK) { File.Delete(part); earlier = false; }
+                    // The part is deleted only when the answer says it cannot be gone on from: 416, or a 206 for another
+                    // range or another file. Any other error passes (a 503, a proxy): the part stays for the next try.
+                    if (have > 0 && resp.StatusCode is System.Net.HttpStatusCode.RequestedRangeNotSatisfiable or System.Net.HttpStatusCode.PartialContent) { File.Delete(part); earlier = false; }
                     if (resp.StatusCode != System.Net.HttpStatusCode.OK) throw new HttpRequestException($"the server answered {(int)resp.StatusCode}");
+                    // 200: the whole file (a server that knows no ranges) replaces the part -- when it is the package. A
+                    // 200 of another length is something else (a Wi-Fi login page) and replaces nothing.
+                    if (asset.Size >= 0 && resp.Content.Headers.ContentLength != asset.Size && (have > 0 || resp.Content.Headers.ContentLength != null))
+                        throw new HttpRequestException(resp.Content.Headers.ContentLength is long sent ? $"the server sent {N(sent)} B that are not the package"
+                                                                                                         : "the server sent something that is not the package");
                     have = 0;
                     earlier = false;
                 }
