@@ -50,6 +50,20 @@ class CoverCheck(Disc):
         self.assertIn("no COVER.BIN", " ".join(rebuild.cover_problems(t, ip)))
 
 
+class SameHeader(unittest.TestCase):
+    RETAIL = b"T-30306G  V1.00319980425CD-1/1  " + b"J".ljust(16)
+
+    def test_a_disc_opened_to_more_areas_is_the_same_game(self):
+        """Keriotosse's builder gives a Japanese game all eight area codes."""
+        self.assertTrue(rebuild.same_header(self.RETAIL[:32] + b"JTUBKAEL".ljust(16), self.RETAIL))
+        self.assertTrue(rebuild.same_header(self.RETAIL, self.RETAIL))
+
+    def test_another_product_number_or_a_lost_area_is_not(self):
+        self.assertFalse(rebuild.same_header(b"T-30307G" + self.RETAIL[8:], self.RETAIL))
+        self.assertFalse(rebuild.same_header(self.RETAIL[:32] + b"UBKAEL".ljust(16), self.RETAIL))
+        self.assertFalse(rebuild.same_header(self.RETAIL[:32] + b" " * 16, self.RETAIL))
+
+
 class Verdicts(unittest.TestCase):
     def test_the_match_id_says_kept_or_changed_and_why(self):
         self.assertEqual(rebuild.id_verdict("3C247F6C", "3C247F6C", "3C247F6C", {0x3C247F6C}, {}, ""), ("3C247F6C kept", []))

@@ -50,13 +50,19 @@ def plain(disc):
 
 
 # --- the checks -----------------------------------------------------------------------------------------------------
+def same_header(head, retail):
+    """Boot sector bytes 0x20-0x4F: product number, version, date and disc number as retail, and every retail area code
+    (a builder may add the others)."""
+    return head[:0x20] == retail[:0x20] and set(retail[0x20:].strip()) <= set(head[0x20:])
+
+
 def cover_problems(track, retail_ip):
     """Why the menu would show another game or cover for this disc: its boot sector and the IP our launcher runs carry
-    the retail product number, version, date, disc number and area codes, and COVER.BIN is there, its size, empty, and no
+    the retail product number, version, date, disc number and (at least) area codes, and COVER.BIN is there, its size, empty, and no
     other file's sectors."""
     out, root = [], mkdisc.root_of(track)
     for what, ip in (("boot sector", track.user(0)), ("launched IP", oldnet.named_ip(track))):
-        if ip[0x20:0x50] != retail_ip[0x20:0x50]:
+        if not same_header(ip[0x20:0x50], retail_ip[0x20:0x50]):
             out.append("%s says %r, the retail disc %r" % (what, ip[0x20:0x50].decode("latin1"),
                                                            retail_ip[0x20:0x50].decode("latin1")))
     cv = next((r for r in mkdisc.records(track, *root) if r[1].upper() == "COVER.BIN"), None)
