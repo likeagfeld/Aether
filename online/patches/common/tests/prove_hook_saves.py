@@ -35,6 +35,9 @@ MUTATIONS = [   # (game, name, file, old, new)
     ("winter-heat", "the save ends with the session", "hook.c", *SEATS),
     ("winter-heat", "a solo boot takes a session's save", "hook.c", '    if (S.seats && SAVE_STAGE->magic',
      '    if (SAVE_STAGE->magic'),
+    ("fighting-vipers", "the save ends with the session", "hook.c", *SEATS),
+    ("fighting-vipers", "a solo boot takes a session's save", "hook.c", '    if (S.seats && SAVE_STAGE->magic',
+     '    if (SAVE_STAGE->magic'),
 ]
 
 

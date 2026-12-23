@@ -138,7 +138,6 @@ static void disarm(void)
 typedef long (*bup4)(long, long, long, long);
 #define LS_SAVE_AT   0x0609E000
 #define LS_SAVE_MAX  0xC10
-#define LS_SAVE_ON() (S.seats && LS_SAVE->magic == LS_SAVE_MAGIC)
 #define LS_SAVE_REAL(op, a, b, c, d) ((bup4)((unsigned long *)BIOS_BUP_TBL)[op])(a, b, c, d)
 #include "lssave.h"
 #define SAVE_STAGE ((struct ls_save *)0x002FC000)
