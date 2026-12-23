@@ -155,12 +155,13 @@ Press A on **Aether Online** at the top of the game list. **Connect** goes onlin
 
 - **Lobby:** rooms on the left, each with its game's cover, and free players on the right. **New room** opens your own room. A on a room offers **Play**, **Watch** or **Cancel**.
 - **Room:** up to 16 people. The game sets how many play; the rest wait their turn or watch. The host sets **Room** (Public or Private) and **Delay** (the input delay) at the top right.
-- **Per player delay:** one more Delay choice, built on eaudunord's edge model. Each player gets a delay from their own line, instead of one delay for the whole room. The host picks it on the phone page, and it starts with the next game. It's new, and as it is now it hasn't been played on real Saturns. Its limits:
+- **Per player delay:** one more Delay choice, built on eaudunord's edge model. Each player gets a delay from their own line, instead of one delay for the whole room. The host picks it under **Delay** in the room or on the phone page, and it starts with the next game. It's new, and as it is now it hasn't been played on real Saturns. Its limits:
   - Only the host picks it, and it can't be switched on or off during a game.
   - Every player has to be in the game from the start, with no empty seat between them. If not, that game runs on Adaptive and nothing says so.
   - A player whose link goes quiet for 3 seconds stays idle for the rest of that game.
   - If the host's link drops, the game ends for everyone.
-- **Same version:** everyone in a room needs the same version of the game's online disc, watchers too. With another version you can't play that game (Other version in the [Glossary](#glossary)); **Update** in the Card Manager remakes your disc.
+  - If a player's helper is out of date, the game doesn't start, and the room names who has to update.
+- **Same version:** everyone in a room needs the same version of the game's online disc, watchers too. With another version you can't play that game (Other version in the [Glossary](#glossary)); **Update** in the Card Manager remakes your disc. A disc shows its version on its own connecting, lobby and room screens, as `Game 1A2B3C  Lobby 261222`: Game is that game's patch, Lobby the lobby and room program on every disc. Both have to match.
 - **Seats:** take an open seat with A. A green dot on a seat means that player is ready. The host picks the game with Y, can move players, and presses Start.
 - **Start:** every Saturn counts down 5 seconds and boots the game together.
 - **Leaving:** A+B+C+Start leaves the game, in every game; it goes on for the others. The host's A+B+C+Start ends it for everyone.
@@ -565,6 +566,7 @@ In Game Reset can't return from a few games, such as the Grandia translation, an
 - **Winter Heat can freeze at the start of an event** (seen once). See [what to send](#troubleshooting).
 - **An online game that can't get back to Aether stops on a solid orange screen.** Switch the Saturn off and on.
 - **Three Dirty Dwarves can drop the call when the game starts.**
+- **After a dropped call, a guest's game can say it saved and keep nothing.** That lasts until the console is reset or the game is started again; what you earn before then is gone at power-off.
 - Finding games added inside folders at start-up hasn't been tested on real hardware yet.
 - In Game Reset can't return to Aether from a few games, such as the Grandia English translation; they reset the console instead.
 - A few games with a very large disc header can't use In Game Reset when forced to JHL, such as Rise 2, World Series Baseball and Worldwide Soccer. In those games, A+B+C+Start goes to the CD player. Auto runs them under CWX, where it works.
