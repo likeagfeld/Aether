@@ -140,12 +140,6 @@ static uint16_t lib_dir(const char *dir)
     }
     return 0xFFFFu;
 }
-static const char *lib_path(uint16_t e)     /* a library entry's image, as satfs.c takes it */
-{
-    om_lib_entry le;
-    om_libidx_entry(&g_card.lib, e, &le);
-    return le.path;
-}
 static uint16_t s_cov_lib = 0xFFFFu;
 static om_onart s_oa;                       /* the listed rooms' games -> library entries */
 static void cover_set(uint8_t hold)
@@ -350,6 +344,12 @@ static void fk_cover(void)
 #include <saturn_io/net.h>
 #include "onglue.h"
 #include <saturn_io/uart.h>
+static const char *lib_path(uint16_t e)     /* a library entry's image, as satfs.c takes it */
+{
+    om_lib_entry le;
+    om_libidx_entry(&g_card.lib, e, &le);
+    return le.path;
+}
 #include "onatsync.h"
 /* saturn-io's own session steps (src/saturn_io_internal.h, vendored): the dial, stepped once a frame */
 void saturn_io_session_begin(uint16_t divisor);
@@ -794,14 +794,17 @@ static uint16_t lib_of(uint32_t id, void *ctx)
 /* A game's disc for the helper (onglue.h om_glue_disc_fn): its library entry from the games read at call-in (no card
  * command), then the stamp from its image (satfs.c). The card's commands keep idx_rd's rule: a press's read is not
  * asked of a card that has gone silent, a read nobody pressed for (the room's game changed) waits as idx_hold says,
- * and an unanswered command counts with the others. The games not read: "the card did not answer", never "not on
- * this card". More discs than the table holds: the file itself is asked for that one. */
+ * and an unanswered command counts with the others. The games not read: at a press "the card did not answer", never
+ * "not on this card"; by itself "not yet" (OM_DS_LATER: back from a game they are read on the first quiet frame, and
+ * nothing is said of a card nobody has asked). More discs than the table holds: the file itself is asked for that
+ * one. */
 static uint8_t disc_stamp(uint32_t id, int asked, uint8_t *stamp)
 {
     uint32_t t = s_diag.tmo;
     uint16_t e;
     int rc;
-    if (!s_cok || (asked ? idx_silent() : idx_hold())) return OM_DS_SILENT;
+    if (asked ? idx_silent() : idx_hold()) return OM_DS_SILENT;
+    if (!s_cok) return asked ? OM_DS_SILENT : OM_DS_LATER;
     if ((e = lib_cached(id)) == 0xFFFFu && s_cn >= OM_GLUE_PICK) {
         s_fid = id;
         s_flib = 0xFFFFu;
@@ -1027,7 +1030,9 @@ static int n_init(void)
     om_onui_set_card(k_card, sizeof k_card / sizeof k_card[0]);
 #endif
     games_load();                           /* the card's online discs (/aether/ONLINE.IDX) */
+#ifndef OMSAT_FAKECARD
     om_glue_set_disc(&s_g, disc_stamp, DISC_SEND);
+#endif
     exit_hook(0);                           /* read again (a launch came back): main.c's hook */
     g_frames = om_v2_vblanks();
     return 0;

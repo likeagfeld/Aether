@@ -503,14 +503,18 @@ static void my_games(om_glue *g)
 /* --- a disc's own ids (onstamp.h), for a helper with OM_GLUE_CAP_DISC ------------------------------------------- */
 static int disc_on(const om_glue *g) { return g->disc && g->disc_do && (sbc_helper_caps & OM_GLUE_CAP_DISC); }
 
-/* ROOM_DO's trailer for game: the card asked unless its stamp (or that it has none) was read before */
-static void disc_of(om_glue *g, uint32_t game, int asked, uint8_t *t)
+/* ROOM_DO's trailer for game: the card asked unless its stamp (or that it has none) was read before. 0: the reader
+ * cannot ask yet (OM_DS_LATER) -- no trailer, nothing kept */
+static int disc_of(om_glue *g, uint32_t game, int asked, uint8_t *t)
 {
     if (game != g->dk_id || g->dk_st > OM_DS_NONE) {
-        g->dk_id = game;
-        g->dk_st = g->disc(game, asked, g->dk);
+        uint8_t st = g->disc(game, asked, g->dk);
+        g->dk_id = st == OM_DS_LATER ? 0 : game;
+        g->dk_st = st;
+        if (st == OM_DS_LATER) return 0;
     }
     om_stamp_trailer(t, g->dk_st, game, g->dk);
+    return 1;
 }
 
 /* a press's ROOM_DO that joins room handle or picks its game (0: not known -- the six bytes alone, and disc_told
@@ -519,8 +523,7 @@ static int room_do_game(om_glue *g, uint8_t op, uint8_t a, uint32_t b, uint8_t h
 {
     uint8_t t[OM_STAMP_TRAILER];
     int rc;
-    if (!game || !disc_on(g)) return sbc_room_do(op, a, b);
-    disc_of(g, game, 1, t);
+    if (!game || !disc_on(g) || !disc_of(g, game, 1, t)) return sbc_room_do(op, a, b);
     if ((rc = g->disc_do(op, a, b, t)) >= 0) { g->dk_h = handle; g->dk_told = game; }
     return rc;
 }
@@ -542,11 +545,10 @@ static void disc_told(om_glue *g)
     uint8_t t[OM_STAMP_TRAILER];
     if ((g->have & 3) != 3 || g->room_gen != sbc_room_gen || g->rooms_gen != sbc_rooms_gen) return;
     if (g->rhandle == g->dk_h && g->rgame == g->dk_told) return;
+    if (g->rhandle && g->rgame && disc_on(g) && !disc_of(g, g->rgame, 0, t)) return;   /* not yet: at the next POLL */
     g->dk_h = g->rhandle;
     g->dk_told = g->rgame;
-    if (!g->rhandle || !g->rgame || !disc_on(g)) return;
-    disc_of(g, g->rgame, 0, t);
-    g->disc_do(OM_GLUE_RO_DISC, 0, g->rgame, t);
+    if (g->rhandle && g->rgame && disc_on(g)) g->disc_do(OM_GLUE_RO_DISC, 0, g->rgame, t);
 }
 
 /* a press that will ask the card (act: a join, an accepted invite, a game pick) while a reply is due: it waits, the

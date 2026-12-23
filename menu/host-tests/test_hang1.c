@@ -453,6 +453,14 @@ static void disc_stamps(void)
     c = g_ncmd;
     CHECK_INT(disc_stamp(0xA0070001u, 1, out), OM_DS_SILENT);
     CHECK_INT(disc_stamp(0xB0000001u, 1, out), OM_DS_SILENT);
+    CHECK_INT(disc_stamp(0xA0070001u, 0, out), OM_DS_LATER);     /* by itself (back in the room after a game, the
+                                                                  * games read on this very frame): not yet, and */
+    CHECK_INT(g_ncmd, c);                                        /* nothing said of a card nobody has asked */
+    g_dead_at = 1;                                               /* ... unless the card is why they are not read */
+    games_load(); ticks(3, 1);
+    CHECK_INT(s_cok, 0);
+    c = g_ncmd;
+    CHECK_INT(disc_stamp(0xA0070001u, 0, out), OM_DS_SILENT);
     CHECK_INT(g_ncmd, c);
 
     for (k = 1; k <= cmds; k++) {                    /* the card silent from the read's k-th command on */

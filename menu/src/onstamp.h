@@ -13,6 +13,9 @@ enum { OM_DS_READ = 0,                      /* a whole, right stamp */
        OM_DS_NONE = 1,                      /* no valid stamp: the disc's ids are unknown ("update this disc") */
        OM_DS_SILENT = 2,                    /* the card did not answer */
        OM_DS_ABSENT = 3 };                  /* the game is not on this card */
+/* never sent: a reader's "not yet" for a read nobody pressed for -- the card's games are still to be read, nothing
+ * was asked of the card, ask again */
+#define OM_DS_LATER 0xFFu
 /* 1: s is a stamp as parse_stamp takes one -- "AOID", version 1, length 60, zlib's CRC-32 of bytes 0-59 in 60-63, and
  * neither the match id nor either sent CRC 0. Anything else is a disc whose ids are unknown: never ids of 0, never
  * some of the fields. Bytes 40-59 are not looked at. */

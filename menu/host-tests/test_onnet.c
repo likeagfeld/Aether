@@ -3092,6 +3092,35 @@ static void disc_room_answer_lost(void)
     }
 }
 
+/* back in the room after a game the card's games are read on the first quiet frame, after the first ROOM: the
+ * reader says "not yet" and nothing is told or settled until it can ask -- then once */
+static void disc_not_yet(void)
+{
+    int k;
+    disc_setup(1);
+    s_dk_st = OM_DS_LATER;
+    s_in_room = 1; s_room_gen++;
+    frames(400);
+    CHECK_INT(ops(OM_GLUE_RO_DISC), 0); CHECK_INT(g.rhandle, 5);
+    CHECK(s_dk_calls >= 2);                                        /* asked again at each POLL: no card command in it */
+    s_dk_st = OM_DS_READ;
+    frames(120);
+    CHECK_INT(ops(OM_GLUE_RO_DISC), 1);
+    do_is(s_dos - 1, OM_GLUE_RO_DISC, 0, 0x12345678u, OM_DS_READ, 0x12345678u);
+    k = s_dk_calls;
+    frames(600);
+    CHECK_INT(ops(OM_GLUE_RO_DISC), 1); CHECK_INT(s_dk_calls, k);
+    s_dk_st = OM_DS_LATER;                                         /* a press never waits on it: the six bytes go, and */
+    s_invited = 1; s_rooms_gen++;                                  /* op 22 follows the ROOM */
+    frames(120);
+    om_onui_press(&u, OM_PK_B);
+    frames(1);
+    g.dk_id = 0;                                                   /* (nothing kept of the game) */
+    u.act.kind = OM_LA_JOIN; u.act.a = 5; u.act.b = 0;
+    frames(1);
+    do_is(s_dos - 1, SB_RO_JOIN, 5, 0, -1, 0);
+}
+
 /* a new call (the line lost, redialled): the room it still holds for us is told our disc again, from what was read */
 static void disc_new_call(void)
 {
@@ -3119,6 +3148,7 @@ int main(void)
     disc_asked_again();
     disc_waits_for_quiet();
     disc_room_answer_lost();
+    disc_not_yet();
     disc_new_call();
     browse_then_classic();
     lists_from_the_helper();
