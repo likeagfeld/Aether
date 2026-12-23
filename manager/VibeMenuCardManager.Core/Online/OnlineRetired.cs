@@ -11,14 +11,13 @@ namespace VibeMenuCardManager.Core.Online;
 
 public static class OnlineRetired
 {
-    /// <summary>disc -> its older match ids, oldest first (online/tools/mkonline.py RETIRED_IDS; FEAB2D56 is Burning
-    /// Rangers v0.5's test disc).</summary>
+    /// <summary>disc -> its older match ids, oldest first (online/tools/mkonline.py RETIRED_IDS, the same).</summary>
     public static readonly IReadOnlyDictionary<string, uint[]> Table = new Dictionary<string, uint[]>(StringComparer.Ordinal)
     {
         ["SBBATS"] = [0x402C9A54],
         ["SBBLAST"] = [0x3444CE4A],
         ["SBBOMB"] = [0x20EB4DDD, 0x5BF4342C],
-        ["SBBR"] = [0xF1B4D0BA, 0x9CD26307, 0xD3F6BC28, 0xFEAB2D56, 0x91E8401E, 0x2269DA27],
+        ["SBBR"] = [0xF1B4D0BA, 0x9CD26307, 0xD3F6BC28, 0x91E8401E, 0x2269DA27],
         ["SBCHO"] = [0x11659EE9],
         ["SBCOTTON"] = [0x1CD04323],
         ["SBDDP"] = [0xA278D664],
