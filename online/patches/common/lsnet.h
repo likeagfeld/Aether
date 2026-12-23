@@ -5,6 +5,8 @@
  * LS_IO_INLINE, LS_SENDS_SYNC (S.local may be LS_PAD_SYNC), LS_DROP_RESETS (a call lost in a wait resets the console),
  * LS_WAIT_LEAVE (a section attribute: ls_wait runs with interrupts masked, so it reads A+B+C+Start itself),
  * LS_NO_GUARD (no return to Aether and no Lite reboot: ls_sysres stops the console),
+ * LS_LEAVE (LS_PADW 2: the buttons that leave, A+B+C+Start) and LS_LEAVE_FIELDS (how many calls of ls_leave_watch in a
+ * row they are held for, 2), LS_NO_WATCH (it counts them in ls_lv itself; the helper's RESET does the leave),
  * LS_LEAVE_QUIET (fields with no step before its vblank's ls_leave_field() watches A+B+C+Start: a leave during a load
  * or a wait),
  * LS_PARTS (it defines ls_part(p) too: the check word's parts 1-3, helper LS_PARTS) or LS_PARTS_AT (instead of the
@@ -55,7 +57,7 @@
 #define LS_NONE     31              /* LEAD: fewest bundles held at a step since our last packet (NONE: no step) */
 #define LS_EVERY    0x20            /* LEAD: we send every run */
 #define LS_RESETS   0x40            /* LEAD: we take RESET */
-#define LS_LEAVING  0x80            /* LEAD: this pad is A+B+C+Start: our player leaves the game (the helper idles it) */
+#define LS_LEAVING  0x80            /* LEAD: our player leaves (ls_leave_watch); the helper idles its pad from here on */
 #define LS_STALL    0x80            /* info: we wait for this run's bundle */
 #define LS_VALID    0x40            /* info: the low 6 bits are S.aux[run & 3], or the check at run & 3 == 0 */
 #define LS_CAP_PARTS 0x01           /* info without LS_VALID (a wait's packets): the check is in parts (helper LS_CAP_PARTS) */
@@ -76,7 +78,11 @@
 typedef unsigned short ls_pad;
 #define LS_PAD_SYNC   0xFFFF        /* helper LS_SYNC, LS_ABSENT: pads no player can send */
 #define LS_PAD_ABSENT 0xFFFE
+#ifdef LS_LEAVE
+#define LS_LEAVE_OWN                /* the game has A+B+C+Start for itself */
+#else
 #define LS_LEAVE      0x0F00        /* Start A C B */
+#endif
 #elif LS_PADW == 4
 typedef unsigned int ls_pad;
 #define LS_PAD_SYNC   0xFFFFFFFFu
@@ -301,6 +307,14 @@ LS_FN void ls_unmask_irq(unsigned long sr)
 #define LS_JMP(a) do { __asm__ volatile("jmp @%0\n\tnop" : : "r"(a)); __builtin_unreachable(); } while (0)
 #endif
 
+#if LS_PADW != LS_TRANSPORT
+#ifndef LS_LEAVE_FIELDS
+#define LS_LEAVE_FIELDS 2
+#endif
+#define LS_LEAVE_SAY 64             /* a power of 2 */
+#define LS_LEAVE_NOT (LS_LEAVING - LS_LEAVE_FIELDS)
+static unsigned char ls_lv;         /* LS_LEAVE_NOT + the calls in a row A+B+C+Start is held: LS_LEAVING, it leaves */
+#endif
 #if !defined(LS_HOST) || defined(LS_HOST_SYSRES)
 #define LS_IGR_EXECDMP 0x0600026C   /* Aether's in-game-reset guard is installed when SYS_EXECDMP points at it */
 #define LS_IGR_GUARD   0x060003C0
@@ -372,22 +386,24 @@ LS_FN void __attribute__((noinline, noreturn)) ls_sysres(void)
     LS_W16(0x25F800EC, 0);                  /* CCCTL */
     LS_HALT();
 }
-
 #endif
 
-static unsigned char ls_lv;
-/* From a vblank, A+B+C+Start held or not: held two fields in a row in a session leaves at once (no sync). */
+/* From a vblank, LS_LEAVE held or not: held LS_LEAVE_FIELDS calls in a row in a session leaves, let go or not (no sync).
+ * The reset comes 4 calls after a packet has said so (ls_send), or at LS_LEAVE_SAY if none can go up: the helper's leave
+ * and the console's are one. */
+#if LS_PADW != LS_TRANSPORT
 #ifdef LS_WAIT_LEAVE
 LS_FN void __attribute__((noinline)) ls_leave_watch(int held)
 #else
 LS_FN void ls_leave_watch(int held)
 #endif
 {
-    if (!held || !S.seats)
-        ls_lv = 0;
-    else if (++ls_lv >= 2)
+    if (!S.seats || (!held && !(ls_lv & LS_LEAVING)))
+        ls_lv = LS_LEAVE_NOT;
+    else if (++ls_lv == LS_LEAVING + LS_LEAVE_SAY)
         ls_sysres();
 }
+#endif
 
 #ifdef LS_LEAVE_QUIET
 static unsigned char ls_lq, ls_lb;
@@ -727,35 +743,46 @@ LS_FN unsigned char __attribute__((noinline)) ls_out(unsigned char c, unsigned c
     return ls_chk(c, b);
 }
 
-/* An up packet: sync | run & FF | pad, high byte first | info | (v3) LEAD | chk. */
+/* An up packet: sync | run & FF | pad, high byte first | info | (v3) LEAD | chk. A pad with A+B+C+Start goes without
+   its Start (not LS_LEAVE_OWN): no game sees all four, many reset on them. LEAD says a leave once ls_leave_watch has. */
 LS_FN void ls_send(ls_pad pad, unsigned char info)
 {
-    unsigned char c;
+    unsigned char c, b = (unsigned char)(pad >> (8 * LS_PADW - 8));
     int i;
 #ifdef LS_TX_MASKED
     unsigned long sr = ls_mask_irq();
 #endif
 
+#ifndef LS_LEAVE_OWN
+    if ((b & 0x0F) == 0x0F
+#ifdef LS_SENDS_SYNC
+        && b != 0xFF                                /* LS_PAD_SYNC */
+#endif
+        )
+        b -= 0x08;
+#endif
     LS_SENDING(1);
     for (i = 20000; i && !(ls_lsr() & 0x20); i--)
         ;
     ls_wr(S.v3 ? LS_UPSYNC3 : S.v2 ? LS_UPSYNC : LS_SYNC);
     c = ls_out(0x5A, (unsigned char)S.run);
 #if LS_PADW == 4
-    c = ls_out(ls_out(ls_out(c, (unsigned char)(pad >> 24)), (unsigned char)(pad >> 16)), (unsigned char)(pad >> 8));
+    c = ls_out(ls_out(ls_out(ls_out(c, b), (unsigned char)(pad >> 16)), (unsigned char)(pad >> 8)), (unsigned char)pad);
 #elif LS_PADW == 2
-    c = ls_out(c, (unsigned char)(pad >> 8));
+    c = ls_out(ls_out(c, b), (unsigned char)pad);
+#else
+    c = ls_out(c, b);
 #endif
-    c = ls_out(ls_out(c, (unsigned char)pad), info);
+    c = ls_out(c, info);
     if (S.v3) {
-        c = ls_out(c, S.lo | (S.every ? LS_EVERY : 0) | LS_RESETS | ((pad & LS_LEAVE) == LS_LEAVE
-#ifdef LS_SENDS_SYNC
-                                                                    && pad != LS_PAD_SYNC
+        c = ls_out(c, S.lo | (S.every ? LS_EVERY : 0) | LS_RESETS | (ls_lv & LS_LEAVING));
+#ifndef LS_NO_WATCH
+        if (LS_LEAVE_FIELDS <= 4 || ls_lv & LS_LEAVING)     /* 4: 7C-7F have these bits already */
+            ls_lv |= LS_LEAVE_SAY - 4;
 #endif
-                                                                    ? LS_LEAVING : 0));
         S.lo = LS_NONE;
 #ifdef LS_ACTIVE
-        if ((pad & LS_LEAVE) == LS_LEAVE)
+        if (ls_lv & LS_LEAVING)
             S.left = 1;
 #endif
     }

@@ -85,10 +85,9 @@ def case_steppad():
 
 
 def case_leave():
-    """lsnet's leave is LEAD 0x80 on a packet whose pad is A+B+C+Start (the helper idles the pad and ends our part of
-    the game, or all of it for its host). Through k4_field/k4_step_pad and lsnet's ls_offer, read back with the helper's
-    parser: LEAD 0x80 exactly from a field that held all four, never from presses in different fields, a part of the
-    four, or a keepalive."""
+    """Through k4_field/k4_step_pad and lsnet's ls_offer, read back with the helper's parser: all four in one field go
+    up without Start, presses in different fields never as all four, and no pad is a leave by itself (LEAD 0x80 is
+    ls_leave_watch's)."""
     rows, out = [sb.ls_row([0] * 4, W)], [("init 4", "4"), ("rx " + h(sb.ls_rate(0, 1)), "ok")]
 
     def step(acc, pad, sent, leave):
@@ -102,10 +101,10 @@ def case_leave():
     step(0, 0x0708, 0x0708, False)              # three of them
     step(0x0F08, 0, 0x0008, False)
     out += [("field 0 0700", "0700 0"), ("field 0700 0800", "0f00 0")]
-    step(0, 0x8F08, 0x8F08, True)               # one field with all four
-    step(0, 0, 0, False)                        # LEAD follows the pad: the helper acts on the first
+    step(0, 0x8F08, 0x8708, False)              # one field with all four
+    step(0, 0, 0, False)
     out.append(("keepalive 30", up(0, False, info=0)))
-    out += [("init 2", "2"), ("send 0 0f00", up(0x0F00, False, lead=False))]       # before the rate: no LEAD byte
+    out += [("init 2", "2"), ("send 0 0f00", up(0x0700, False, lead=False))]       # before the rate: no LEAD byte
     return out
 
 

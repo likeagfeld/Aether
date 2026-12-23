@@ -53,6 +53,8 @@ static void wait_watch(void);
 #define LS_PADLOG
 #endif
 #define LS_NO_STUCK                 /* the freeze report: no vblank call yet (common/lsnet.h) */
+#define LS_LEAVE        0x0870      /* X+Y+Z+Start: A+B+C is the sword, Start the pause */
+#define LS_LEAVE_FIELDS 30          /* 0.5 s */
 #include "lsnet.h"
 
 struct per {                        /* SGL PerDigital, 0x18 bytes */
