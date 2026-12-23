@@ -77,8 +77,8 @@
 #define LS_PADW  4
 #define LS_LSR_GONE 120             /* a UART that reads 0xFF this often in a row: the call is lost (under 0.5 ms of a wait) */
 #define LS_STUCK_ATTR __attribute__((section(".hbss2")))
-#ifdef HARNESS
-#define LS_STUCK_FN __attribute__((section(".hcode")))       /* the test build's home has no room for it */
+#ifndef STUCK
+#define LS_NO_STUCK                 /* the freeze report: it would take the room under the home's 400 B floor (NOTES.md) */
 #endif
 #define LS_FREEZE                   /* hook_vbl asks whether the main loop is in ls_wait */
 #define LS_SENDS_SYNC               /* a console whose movie is over steps on with LS_PAD_SYNC until every seat's is */
@@ -91,9 +91,8 @@ void igr_put(void);
 /* While a step waits: VBlank-In's field count GBR+0x22 under 40 (its forced flip for a slow frame) */
 #define LS_WAIT_SPIN() (G8(0x22) = 0)
 #ifdef HARNESS
-#define LS_MB     0x260CFE00        /* rig/lsharness.py's mailbox: above the polygon pool, capped lower in HARNESS builds
-                                       (POOL_CAP; the home is full: NOTES.md, The merged build) */
-unsigned char ls_rig_mb[0x180] __attribute__((section(".mbox"), used));     /* hook.ld (its last byte used: 0x173) */
+#define LS_MB     0x26001400        /* rig/lsharness.py's mailbox: in the BIOS's work area (hook.ld .mbox) */
+unsigned char ls_rig_mb[0x180] __attribute__((section(".mbox"), used));     /* hook.ld (its last byte used: 0x17B) */
 #define LS_PADLOG
 #endif
 /* lsnet's S above the polygon pool's cap with Aether's stub part (hook.ld .hbss; hook_boot zeroes it): the home is
@@ -111,7 +110,7 @@ unsigned char ls_rig_mb[0x180] __attribute__((section(".mbox"), used));     /* h
 #define IGR_M 128
 unsigned int igr_t[IGR_T] __attribute__((section(".igrt")));
 unsigned int igr_m[IGR_M] __attribute__((section(".igrm")));
-/* above the polygon pool's cap (hook.ld .hbss: 0x060CFC00, HARNESS builds 0x060CFA00 under the rig's mailbox) */
+/* above the polygon pool's cap (hook.ld .hbss: 0x060CFC00) */
 unsigned int igr_h[BR_IGR_LONGS - IGR_T - IGR_M] __attribute__((section(".hbss")));
 static const br_igr_part igr_parts[BR_IGR_PARTS] __attribute__((section(".igrp"), used)) = {
     {igr_t, IGR_T}, {igr_m, IGR_M}, {igr_h, BR_IGR_LONGS - IGR_T - IGR_M}};
@@ -2065,30 +2064,26 @@ __asm__(".text\n.global _cam_call\n_cam_call:\n"
 /* The map renderer's polygon pool (0x06037690) has no bound: a camera close to the level's geometry (a teleport, P2's
    own camera) ran it past 0x060CF800 (NOTES.md, Code space). Each bump site jumps here: the stock instructions it
    replaced, then the entry is added only if it ends below the hook's home, else skipped as a hidden one is. */
-#ifdef HARNESS
-#define POOL_CAP "0x060CF8A8"       /* test builds: their .hbss, ls_stuck and the rig's mailbox (0x060CFE00) above it */
-#define HBSS_AT "0x060CF8C0"
-#else
-#define POOL_CAP "0x060CFBE8"       /* .hbss (Aether's stub part, lsnet's S) from 0x060CFC00; never reached: NOTES.md,
-                                       The pool cap */
-#define HBSS_AT "0x060CFC00"
-#endif
+#define POOL_CAP "0x060CFBE8"       /* every build: 725 entries, and one walk wanted all of them (NOTES.md, The pool cap) */
+#define HBSS_AT "0x060CFC00"        /* .hbss: Aether's stub part, lsnet's S, small state; then .hcode */
 __asm__(".global _hbss_at\n.set _hbss_at, " HBSS_AT "\n");    /* hook.ld places .hbss there */
 #ifdef HARNESS
-/* The rig's measure of the pool (HARNESS only): the highest entry end tried since power on, at MB+0x178 */
-#define POOL_HIGH "  mov.l r11,@-r15\n  mov.l 6f,r12\n  mov.l @r12,r11\n  cmp/hi r11,r9\n  bf 7f\n  mov.l r9,@r12\n" \
-                  "7: mov.l @r15+,r11\n"
-#define POOL_HIGH_LIT "6: .long 0x260CFF78\n"
+/* The rig's measure of the pool (HARNESS only): the entries this fill of the pool wanted, drawn or refused, at MB+0x174 and
+   the most any fill wanted at MB+0x178. A fill starts at the pool's first entry; the address alone stops at the cap. */
+#define POOL_COUNT "  mov.l r11,@-r15\n  mov.l r10,@-r15\n  mov.l 6f,r12\n  mov.l 8f,r11\n  mov.l @r12,r10\n" \
+                   "  cmp/eq r11,r9\n  bf 7f\n  mov #0,r10\n7: add #1,r10\n  mov.l r10,@r12\n  mov.l @(4,r12),r11\n" \
+                   "  cmp/hi r11,r10\n  bf 9f\n  mov.l r10,@(4,r12)\n9: mov.l @r15+,r10\n  mov.l @r15+,r11\n"
+#define POOL_COUNT_LIT "6: .long 0x26001574\n8: .long 0x060CB800\n"
 #else
-#define POOL_HIGH ""
-#define POOL_HIGH_LIT ""
+#define POOL_COUNT ""
+#define POOL_COUNT_LIT ""
 #endif
 #define POOL_THUNK(name, back, skip) \
     __asm__(".text\n.global _" name "\n_" name ":\n" \
             "  mov.l 1f,r8\n  swap.w r3,r0\n  shlr2 r0\n  and #0xfc,r0\n  mov.l @(r0,r8),r7\n" \
-            "  mov.l @(0x34,r15),r9\n  mov.l r12,@-r15\n" POOL_HIGH "  mov.l 2f,r12\n  cmp/hi r12,r9\n  bt 5f\n" \
+            "  mov.l @(0x34,r15),r9\n  mov.l r12,@-r15\n" POOL_COUNT "  mov.l 2f,r12\n  cmp/hi r12,r9\n  bt 5f\n" \
             "  mov.l 3f,r12\n  jmp @r12\n  mov.l @r15+,r12\n5: mov.l 4f,r12\n  jmp @r12\n  mov.l @r15+,r12\n" \
-            "  .align 2\n1: .long 0x060CB700\n2: .long " POOL_CAP "\n3: .long " back "\n4: .long " skip "\n" POOL_HIGH_LIT)
+            "  .align 2\n1: .long 0x060CB700\n2: .long " POOL_CAP "\n3: .long " back "\n4: .long " skip "\n" POOL_COUNT_LIT)
 POOL_THUNK("pool_a", "0x0603787C", "0x0603789E");
 POOL_THUNK("pool_b", "0x060379C2", "0x060379E4");
 
