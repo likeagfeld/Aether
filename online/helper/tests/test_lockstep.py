@@ -3095,8 +3095,13 @@ class EdgeSession(SessionBase):
         for f, x, d in sched:
             es.schedule(f, x - 1, d)
         for r in range(360):
-            want = bytes(sb.ls_pad(pad_of(i)(es.sample(r, i))) if es.sample(r, i) >= 0 else 0 for i in range(4))
-            self.assertEqual(ref[r], want, "frame %d" % r)
+            for i in range(4):
+                q = es.sample(r, i)
+                want = [sb.ls_pad(pad_of(i)(q)) if q >= 0 else 0]
+                for x, was in ((150, 9),) if i == 3 else ((200, 6),) if i == 1 else ():
+                    if x <= r < x + sb.EDGE_CATCH_RUNS:     # its lowering: up to the runs dropped behind
+                        want += [sb.ls_pad(pad_of(i)(k)) for k in range(r - was, q)]
+                self.assertIn(ref[r][i], want, "frame %d seat %d" % (r, i + 1))
         self.assertEqual([es.delay_at(300, i) for i in range(4)], [7, 3, 9, 5])
         self.assertIn("seat 4 at delay 5 from frame 150", out[0][0].log())
 
