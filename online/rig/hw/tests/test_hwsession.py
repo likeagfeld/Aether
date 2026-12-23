@@ -296,3 +296,28 @@ class FinalMd5(Case):
         self.assertEqual(s.card_in(card, "main"), 1)            # a second try keeps the first try's copies
         self.assertEqual(s.card_out(card, "main"), 0, "\n".join(said))
         self.assertEqual(th.snap(card), before)
+
+
+class Read(Case):
+    def test_read_takes_every_driver_log_in_the_fetched_tar_and_both_journals(self):
+        import io
+        import tarfile
+        for n in ("A", "B"):
+            with tarfile.open(os.path.join(self.cfg["run"], "pi-%s-logs.tar" % n), "w") as t:
+                for name in ("./helper.journal.txt", "./hwdrive.jsonl", "hwtest-results/hwdrive-run1.jsonl",
+                             "hwtest-results/hwdrive-run2-homepath.jsonl", "hwtest-results/other.txt"):
+                    info = tarfile.TarInfo(name)
+                    info.size = 2
+                    t.addfile(info, io.BytesIO(b"x\n"))
+        self.assertEqual(self.s.read(), 0)
+        words = self.ran[-1]
+        drv = words[words.index("--driver") + 1:words.index("--json")]
+        self.assertEqual(sorted(os.path.basename(x) for x in drv),
+                         sorted(["hwdrive-run1.jsonl", "hwdrive-run2-homepath.jsonl", "hwdrive.jsonl"] * 2))
+        self.assertTrue(words[2].endswith(os.path.join("pi-A", "helper.journal.txt")))
+        self.assertFalse(os.path.exists(os.path.join(self.cfg["run"], "pi-A", "other.txt")))
+
+    def test_the_off_login_fetches_the_results_folder_too(self):
+        self.answers = ["n", "n"]
+        self.s.pi("off")
+        self.assertIn("-C $HOME/hwtest-out . -C $HOME/aether-sbhelper hwtest-results", self.text())

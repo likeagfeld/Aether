@@ -46,6 +46,8 @@ STAT_RE = re.compile(r"lockstep ([0-9A-F]{8})(?: ended \((.*?)\))?: .*?frame (-?
 ENDED_RE = re.compile(r"lockstep ([0-9A-F]{8}) ended \((.*?)\)(?::|$)")       # any end line, whatever follows it
 LEFT_STALL_RE = re.compile(r"lockstep ([0-9A-F]{8}): --sync edge: seat (\d+)(?: \([^)]*\))?: its helper silent ([\d.]+) s; "
                            r"an idle pad")
+HOUSE_RE = re.compile(r"household link (?:to )?(.+?) (?:over )?(lan|public)\b")   # the path to a helper of our house
+SILENT0_RE = re.compile(r"our Saturn \(seat \d+\) silent ([\d.]+) s; last packet: run 0\b")
 DESYNC_RE = re.compile(r"; desyncs (\d+|unknown)(?: \(first at frame (\d+):)?")
 COMPARED_RE = re.compile(r"; checks compared: (?:(\d+) runs|none)")   # a helper that says what it compared
 PARTS_RE = re.compile(r"; checks first differed: (.*?)(?:;|$)")
@@ -113,11 +115,16 @@ class Log:
         back = None                     # the session whose Saturn is not yet back at the menu
         edge, edge_off = set(), {}      # sessions said to be Per player, or refused it, before their seat line
         told = {}                       # game -> when this helper's Saturn was told to load it for a room's start
+        path = None                     # the household link's path as last logged: lan or public
         for t, text, raw in ev:
             m = START_RE.search(text)
             if m:
                 self.titles[m.group(2)] = m.group(3)
                 self.starts.append(dict(t=t, game=m.group(2), title=m.group(3), raw=raw, sid=None, after=[]))
+                continue
+            m = HOUSE_RE.search(text)
+            if m and not SEAT_RE.search(text):
+                path = m.group(2)
                 continue
             m = REFUSED_RE.search(text)
             if m:
@@ -172,7 +179,8 @@ class Log:
                            stat=None, ended=None, ended_raw=None, lost=[], leave=None, reset=None, return_s=None,
                            return_raw=None, return_fail=None, back_s=None, back_raw=None, ended_t=None, launch_s=None, launch_raw=None, desync_raw=None,
                            told_t=told.pop(m.group(6), None), start_go_s=None,
-                           silent=[], uncompared=[], leave_stall=None)
+                           silent=[], uncompared=[], leave_stall=None, silent0=None, hist={},
+                           path=(HOUSE_RE.search(text).group(2) if HOUSE_RE.search(text) else path))
                 if load is not None and load["game"] == cur["game"]:
                     cur["launch_s"], cur["launch_raw"] = load["secs"], load["raw"]
                 load = None
@@ -190,6 +198,8 @@ class Log:
                 seat, d = (int(m.group(2)), int(m.group(3))) if m.group(2) else (int(m.group(4)), int(m.group(5)))
                 cur["seat_delay"][seat] = d
                 cur["delay_max"] = max(d, cur["delay_max"] or 0)
+                frame = re.search(r"-> \d+ from frame (\d+)", text)
+                cur["hist"].setdefault(seat, []).append((int(frame.group(1)) if frame else None, d))
                 continue
             if text.startswith("lockstep %s: release stalled at frame" % sid):
                 cur["release_stalls"] += 1
@@ -243,6 +253,8 @@ class Log:
                 if re.search(r"call \d+ closed", text) or text.startswith("keep-line: no reattach") or \
                         ("our Saturn silent" in text and "(reset?)" in text):
                     cur["lost"].append(raw)
+                elif SILENT0_RE.search(text):
+                    cur["silent0"] = float(SILENT0_RE.search(text).group(1))
                 elif "our Saturn (seat" in text and "silent" in text:
                     cur["silent"].append(raw)
                 elif "pressed A+B+C+Start at run" in text:
@@ -307,6 +319,13 @@ def judge(sid, sa, sb_, names, min_runs):
     if stall:
         row["warn"].append("the console that stayed stood still about %g s when seat %d left (Per player)" % (
             stall[1], stall[0]))
+    paths = sorted(set(s["path"] for s in both if s["path"]))
+    row["path"] = "/".join(paths) or None
+    row["delay_hist"] = dict((k, list(v)) for k, v in sorted(src["hist"].items())) if per else {}
+    if row["delay_hist"]:
+        row["warn"].append("delay changes: " + "; ".join("P%d %s" % (k, ", ".join(
+            "%d -> %d at frame %d" % (v[i - 1][1], v[i][1], v[i][0]) for i in range(1, len(v))) or "none")
+            for k, v in row["delay_hist"].items()))
     if per:
         d = src["seat_delay"]
         row["delay"] = ", ".join("P%d %d" % (k, d[k]) for k in sorted(d)) or None
@@ -327,7 +346,8 @@ def judge(sid, sa, sb_, names, min_runs):
             fail("%d checks differed, the first at frame %s%s" % (
                 st["desyncs"], st["first"], " (%s)" % st["parts"].strip() if st["parts"] else ""),
                 host["desync_raw"] or host["ended_raw"] or host["raw"])
-    if row["desyncs"] is None and len(both) == 2 and not per and not says:
+    third = len(both) == 2 and host is None and not says and not any(s["host"] for s in both)
+    if row["desyncs"] is None and len(both) == 2 and not per and not says and not third:
         fail("the host's count of differing checks is not in the log%s" % (
             "" if host is not None else " (neither log is the session's host's)"),
             (host or one)["ended_raw"] or (host or one)["raw"])
@@ -364,6 +384,8 @@ def judge(sid, sa, sb_, names, min_runs):
                            ("drops", "drops")):
             if st.get(key):
                 row["warn"].append("%s: %d %s" % (n, st[key], label))
+        if s["silent0"] is not None:
+            row["warn"].append("%s: its Saturn was silent %.1f s before its first step (run 0)" % (n, s["silent0"]))
         if s["silent"]:
             row["warn"].append("%s: its Saturn was silent %d times" % (n, len(s["silent"])))
         row["warn"] += ["%s: %s" % (n, x) for x in s["uncompared"]]
@@ -376,6 +398,10 @@ def judge(sid, sa, sb_, names, min_runs):
         row["verdict"] = "SHORT"
         row["why"] = "no digest in both logs (the first is at %d bundles): equality was not shown" % DIGEST_EVERY
         row["evidence"] = one["ended_raw"]
+    elif third and not told:
+        row["verdict"] = "INPUTS"
+        row["why"] = ("inputs equal (%d digests, to bundle %d); the host's helper is neither of these two, so its "
+                      "count of differing checks is not here" % (row["digests_equal"], row["digest_to"]))
     elif says and not told:
         row["verdict"] = "INPUTS"
         row["why"] = ("inputs equal (%d digests, to bundle %d); game state not compared (the helper compared no "
@@ -495,22 +521,50 @@ def by_game(rows):
     return out + [""] if out else out
 
 
+def by_path(rows):
+    """For a game and mode played over both the home network and the internet: the two side by side."""
+    out, keys = [], []
+    for r in rows:
+        k = (r["title"], r.get("mode"))
+        if k not in keys and r.get("path") in ("lan", "public"):
+            keys.append(k)
+    for title, mode in keys:
+        cells = []
+        for path, name in (("lan", "home"), ("public", "internet")):
+            rs = [r for r in rows if (r["title"], r.get("mode"), r.get("path")) == (title, mode, path)]
+            if not rs:
+                break
+            res = collections.Counter("INPUTS EQUAL" if r["verdict"] == "INPUTS" else r["verdict"] for r in rs)
+            go = [v for r in rs for v in r["start_go_s"] if v is not None]
+            delays = sorted(set(r["delay"] for r in rs if r.get("delay")))
+            cells.append("%s %s, GO %s, delay %s" % (
+                name, " ".join(k if v == 1 else "%s x%d" % (k, v) for k, v in sorted(res.items())),
+                "%.1f s" % max(go) if go else "-", " or ".join(delays) or "-"))
+        if len(cells) == 2:
+            out.append("paths, %s %s: %s" % (title, mode, " | ".join(cells)))
+    return out + [""] if out else out
+
+
 def text(rows, names):
     out = ["logs: A = %s, B = %s; pairs are A/B" % names, ""]
-    head = ("#", "game", "session", "host", "mode", "result", "runs", "digests", "differing", "delay", "go-backs",
+    head = ("#", "game", "session", "host", "path", "mode", "result", "runs", "digests", "differing", "delay", "go-backs",
             "rx errors", "seen in play",
             "stall at leave s", "start to GO s", "launch s", "return s", "end to menu s")
     table = [head]
     for r in rows:
         dig = "-" if not r["digests_common"] else "%d of %d equal%s" % (
             r["digests_equal"], r["digests_common"], " (to bundle %d)" % r["digest_to"] if r["digest_to"] else "")
-        table.append((str(r["n"]), r["title"], r["sid"] or "-", r["host"] or "-", r["mode"] or "-",
+        hist = r.get("delay_hist") or {}
+        table.append((str(r["n"]), r["title"], r["sid"] or "-", r["host"] or "-", r.get("path") or "-",
+                      r["mode"] or "-",
                       "INPUTS EQUAL" if r["verdict"] == "INPUTS" else r["verdict"],
                       _pair(r["runs"][0], r["runs"][1], str), dig,
                       "not compared" if r["verdict"] == "INPUTS" or (r["mode"] == "per player" and r["desyncs"] is None)
                       else "-" if r["desyncs"] is None else
                       str(r["desyncs"]) + (" (first frame %s)" % r["first_differed"] if r["desyncs"] else "") +
                       (" (%d of %d runs compared)" % (r["compared"], played(r)) if r.get("compared") else ""),
+                      (", ".join("P%d %d/%d/%d" % (k, v[0][1], max(x[1] for x in v), v[-1][1])
+                                 for k, v in hist.items()) + " (first/most/last)") if hist else
                       (r["delay"] or "-") + (" (most %d)" % r["delay_max"] if r["delay_max"] else ""),
                       _pair(r["go_backs"][0], r["go_backs"][1], str), _pair(r["rx_errors"][0], r["rx_errors"][1], str),
                       r.get("seen") or "-",
@@ -532,7 +586,7 @@ def text(rows, names):
             out.append("%d   %s" % (r["n"], r["evidence"][-260:] if len(r["evidence"]) > 260 else r["evidence"]))
     n = collections.Counter(r["verdict"] for r in rows)
     out.append("")
-    out += by_mode(rows) + by_game(rows)
+    out += by_mode(rows) + by_game(rows) + by_path(rows)
     looked = collections.Counter(r.get("seen") for r in rows if r.get("seen"))
     if looked:
         out.append("in play, as seen on the TVs: %d yes, %d no, %d not looked" % (

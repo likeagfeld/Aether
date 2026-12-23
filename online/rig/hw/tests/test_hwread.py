@@ -145,9 +145,9 @@ class Fails(Case):
         r = self.one(a=a)
         self.assertEqual((r["verdict"], r["desyncs"]), ("FAIL", None))
         self.assertIn("the host's count of differing checks is not in the log", r["why"])
-        r = self.one(a=self.sub(self.a, r"we are the host", "host a1a1a1a1"))
-        self.assertEqual(r["verdict"], "FAIL")
-        self.assertIn("the host's count of differing checks is not in the log", r["why"])
+        r = self.one(a=self.sub(self.a, r"we are the host", "host a1a1a1a1"))     # a third helper hosts: never a PASS
+        self.assertEqual(r["verdict"], "INPUTS")
+        self.assertIn("the host's helper is neither of these two", r["why"])
 
     def test_a_session_only_one_helper_saw_fails(self):
         b = [x for x in self.b if SID not in x]
@@ -510,3 +510,59 @@ class BothModes(ComparedChecks):
         game = next(x for x in lines if x.startswith("BURNING RANGERS: "))
         self.assertEqual(game, "BURNING RANGERS: per player PASS, 2076 of 12913 compared, GO 40.3 s | "
                          "host-bundled PASS, 2076 of 12913 compared, GO 40.3 s")
+
+
+class SessionEnd(PerPlayer):
+    """What the end of the real session needs: the delay's history per seat, the household path, the silence at a
+    start, and rows for games whose host is neither of our two helpers."""
+
+    def with_path(self, lines, path, seat_line=True):
+        i = next(n for n, x in enumerate(lines) if re.search(r"lockstep %s: (seat \d of 2|--sync edge: every)" % SID, x))
+        link = self.line(lines[i], "household link to BRAVO#1(65e34d24 addr:20012) over %s" % path)
+        out = lines[:i] + [link] + lines[i:]
+        if seat_line:
+            out = [x + "; household link BRAVO %s" % path if re.search(r"lockstep %s: seat \d of 2" % SID, x) else x
+                   for x in out]
+        return out
+
+    def test_the_delay_of_each_seat_is_told_first_most_last_with_the_frames_from_the_helpers_own_lines(self):
+        r = self.one(self.edge(self.a), self.edge(self.b))
+        self.assertEqual(r["delay_hist"], {1: [(None, 12), (172, 20), (1031, 14)], 2: [(None, 11), (172, 20), (1031, 13)]})
+        t = hr.text([dict(r, n=1)], ("A", "B"))
+        self.assertIn("P1 12/20/14, P2 11/20/13 (first/most/last)", t)
+        self.assertIn("1 BURNING RANGERS note: delay changes: P1 12 -> 20 at frame 172, 20 -> 14 at frame 1031; "
+                      "P2 11 -> 20 at frame 172, 20 -> 13 at frame 1031", t)
+
+    def test_the_household_path_is_a_column_from_the_sessions_own_line_or_the_last_link_line(self):
+        r = self.one(self.with_path(self.a, "public"), self.b)
+        self.assertEqual(r["path"], "public")
+        r = self.one(self.with_path(self.a, "lan", seat_line=False), self.b)
+        self.assertEqual(r["path"], "lan")
+        self.assertEqual(self.one()["path"], None)
+        t = hr.text([dict(r, n=1)], ("A", "B"))
+        self.assertIn("path", t.splitlines()[2])
+
+    def test_home_path_rows_and_internet_path_rows_of_a_game_are_summed_side_by_side(self):
+        r1 = dict(self.one(self.with_path(self.a, "lan"), self.b), n=1)
+        r2 = dict(self.one(self.with_path(self.a, "public"), self.b), n=2, sid="00000002")
+        line = next(x for x in hr.text([r1, r2], ("A", "B")).splitlines() if x.startswith("paths, BURNING RANGERS"))
+        self.assertEqual(line, "paths, BURNING RANGERS host-bundled: home PASS, GO 40.3 s, delay 5 | internet PASS, GO "
+                               "40.3 s, delay 5")
+
+    def test_the_silence_before_the_first_step_is_noted_and_does_not_fail_the_row(self):
+        like = next(x for x in self.a if "our Saturn said GO" in x)
+        note = self.line(like, "lockstep %s: our Saturn (seat 1) silent 3.0 s; last packet: run 0, a step; bundles to "
+                               "it: next 7" % SID)
+        i = self.a.index(like)
+        r = self.one(self.a[:i + 1] + [note] + self.a[i + 1:], self.b)
+        self.assertEqual(r["verdict"], "PASS")
+        self.assertIn("A: its Saturn was silent 3.0 s before its first step (run 0)", r["warn"])
+
+    def test_a_game_hosted_by_a_third_helper_gets_a_row_from_our_two_seats_and_is_not_failed_for_the_missing_host(self):
+        a = [re.sub(r"seat 1 of 2(.*); we are the host", r"seat 3 of 4\1; host c3c3c3c3", x) for x in self.a]
+        a = [re.sub(r"; desyncs \d+; seats given up.*$", "", x) for x in a]
+        b = [x.replace("seat 2 of 2", "seat 4 of 4") for x in self.b]
+        self.assertNotEqual((a, b), (self.a, self.b))
+        r = self.one(a, b)
+        self.assertEqual((r["verdict"], r["host"]), ("INPUTS", None), r["why"])
+        self.assertIn("the host's helper is neither of these two", r["why"])

@@ -438,9 +438,10 @@ class Session:
                             " --dry-run" if step == "dry" else "", plan.replace("\\", "/")))
             else:
                 out = os.path.join(self.run_dir, "pi-%s-logs.tar" % pi["name"]).replace("\\", "/")
-                line = ("ssh %s 'sudo bash %s/hwswitch.sh off%s --out $HOME/hwtest-out >&2; tar -C $HOME/hwtest-out "
-                        "-cf - .' > '%s'" % (" ".join(pi["ssh"]), remote,
-                                             " --keep-kit-off" if c.get("keep_kit_off") else "", out))
+                # the switch's own hand-over, and every earlier driver log left in the results folder
+                line = ("ssh %s 'sudo bash %s/hwswitch.sh off%s --out $HOME/hwtest-out >&2; tar -cf - -C "
+                        "$HOME/hwtest-out . -C $HOME/aether-sbhelper hwtest-results' > '%s'" % (
+                            " ".join(pi["ssh"]), remote, " --keep-kit-off" if c.get("keep_kit_off") else "", out))
             self.say("DreamPi %s, %s. This is ONE login; the command is:" % (pi["name"], step))
             self.say("    " + line)
             if not self.yes("Run this login on DreamPi %s now? (only with the consoles idle)" % pi["name"]):
@@ -526,13 +527,13 @@ class Session:
             os.makedirs(out, exist_ok=True)
             with tarfile.open(tar) as t:
                 for m in t.getmembers():
-                    name = os.path.basename(m.name)
-                    if m.isfile() and name in ("helper.journal.txt", "hwdrive.jsonl", "driver.journal.txt",
-                                               "hwswitch.record.txt"):
+                    name = os.path.basename(m.name)     # flat: the names differ (hwdrive.jsonl, hwdrive-run1.jsonl...)
+                    if m.isfile() and (name in ("helper.journal.txt", "driver.journal.txt", "hwswitch.record.txt")
+                                       or name.endswith(".jsonl")) and name == os.path.basename(name):
                         with open(os.path.join(out, name), "wb") as f:
                             f.write(t.extractfile(m).read())
             logs.append(os.path.join(out, "helper.journal.txt"))
-            drv.append(os.path.join(out, "hwdrive.jsonl"))
+            drv += sorted(os.path.join(out, n) for n in os.listdir(out) if n.endswith(".jsonl"))
         words = self.tool("hwread.py") + logs + ["--names"] + [pi["name"] for pi in self.c["pis"]]
         drv = [d for d in drv if os.path.isfile(d)]
         if drv:
