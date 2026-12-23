@@ -29,8 +29,7 @@ MUTATIONS = [   # (name, file, old, new, needs the disc)
      False),
     ("save: the data not copied out of low RAM", "vf2save.h",
      "    ls_save_copy((volatile unsigned char *)VF2_DATA_AT, stage->data, stage->len);\n", "", False),
-    ("hook: the title init keeps the data", "hook.c", "        vf2_save_data = 0;\n        ls_arm();",
-     "        ls_arm();", False),
+    ("hook: the title init keeps the data", "hook.c", "        vf2_save_data = 0;\n", "", False),
     ("hook: the table RNG left as the boot drew it", "hook.c", "        TBL_RNG[1] = (unsigned char)(G.seed >> 16);\n",
      "", False),
     ("hook: a vblank literal left out", "hook.c", "0x0603FD20,\n", "\n", False),
@@ -62,7 +61,7 @@ MUTATIONS = [   # (name, file, old, new, needs the disc)
 
 def copy_tree(tmp):
     (tmp / "tools").mkdir()
-    for f in ("mkonline.py", "mkdisc.py", "mkdesc.py", "mkcue.py"):
+    for f in ("mkonline.py", "mkaether.py", "mkdisc.py", "mkdesc.py", "mkcue.py"):
         shutil.copy(REPO / "tools" / f, tmp / "tools" / f)
     for d in ("common", "bomberman", "guardian-heroes", "virtua-fighter-2"):
         shutil.copytree(REPO / "patches" / d, tmp / "patches" / d, ignore=shutil.ignore_patterns("__pycache__"))
@@ -70,19 +69,25 @@ def copy_tree(tmp):
 
 def main():
     survived = []
-    for name, f, old, new, disc in MUTATIONS:
+    for name, f, old, new, disc in [("the copy as it is", None, "", "", False)] + MUTATIONS:
         if disc and not DISC:
             print("%-56s skipped (needs VF2_CUE)" % name)
             continue
         tmp = Path(tempfile.mkdtemp(prefix="vf2-prove-"))
         try:
             copy_tree(tmp)
-            path = tmp / "patches" / "virtua-fighter-2" / f
+            path = tmp / "patches" / "virtua-fighter-2" / (f or "hook.c")
             src = path.read_text()
-            assert src.count(old) == 1, name
-            path.write_text(src.replace(old, new))
+            if f:
+                assert src.count(old) == 1, name
+                path.write_text(src.replace(old, new))
             r = subprocess.run([sys.executable, "-m", "unittest", "test_mkvf2"], cwd=str(path.parent),
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
+            if not f:                                   # every "caught" below means nothing unless this passes
+                if r.returncode:
+                    print(r.stdout)
+                    sys.exit("the copy fails with no mutation")
+                continue
             print("%-56s %s" % (name, "caught" if r.returncode else "SURVIVED"))
             if not r.returncode:
                 survived.append(name)
