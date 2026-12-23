@@ -839,7 +839,7 @@ class Source(unittest.TestCase):
         self.assertIn('#include "lssave.h"', s)
         self.assertIn("#define LS_SAVE_AT   0x060F8800", s)
         self.assertIn("#define LS_SAVE_MAX  0x740", s)
-        self.assertIn("#define LS_SAVE_ON() (S.seats && LS_SAVE->magic == LS_SAVE_MAGIC)", s)
+        self.assertNotIn("LS_SAVE_ON() (", s)                   # lssave.h's: to the reset
         boot = s[s.index("void hook_boot(void)"):]
         self.assertLess(boot.index("SAVE_STAGE"), boot.index("BOOT_COPY(cold);"))   # staged before the game's clear
         ini = re.search(r"static void hook_bup_init\(long lib, long work, long cfg\)\n\{(.*?)\n\}", s, re.S).group(1)

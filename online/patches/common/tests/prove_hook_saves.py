@@ -16,6 +16,9 @@ MUTATIONS = [   # (game, name, file, old, new)
     ("blast-chamber", "the save ends with the session", "hook.c", *SEATS),
     ("blast-chamber", "a solo boot takes a session's save", "hook.c", '    if (!S.seats || LS_SAVE->len > LS_SAVE_MAX)\n',
      '    if (LS_SAVE->len > LS_SAVE_MAX)\n'),
+    ("burning-rangers", "the save ends with the session", "hook.c", *SEATS),
+    ("burning-rangers", "a solo boot takes a session's save", "hook.c", '    if (!S.seats || ((struct',
+     '    if (((struct'),
 ]
 
 

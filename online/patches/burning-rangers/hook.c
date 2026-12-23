@@ -1414,7 +1414,6 @@ static void test_scene(void)
 typedef long (*bup4)(long, long, long, long);
 #define LS_SAVE_AT   0x060F8800
 #define LS_SAVE_MAX  0x740                          /* the game's one file (0x060079CA: 0x740 bytes) */
-#define LS_SAVE_ON() (S.seats && LS_SAVE->magic == LS_SAVE_MAGIC)
 #define LS_SAVE_REAL(op, a, b, c, d) ((bup4)((unsigned long *)BIOS_BUP_TBL)[op])(a, b, c, d)
 #include "lssave.h"
 _Static_assert(LS_SAVE_AT + sizeof(struct ls_save) <= 0x060F8F70, "the save fits 0x060F8800-0x060F8F6F (hook.ld .savetail)");
@@ -1925,6 +1924,8 @@ __attribute__((section(".boot"))) void hook_boot(void)
     if (ls_take_seed(MAILBOX[1]))
         G.seed = MAILBOX[0];
     MAILBOX[0] = MAILBOX[1] = 0;            /* a warm reset must not find it again */
+    if (!S.seats || ((struct ls_save *)SAVE_STAGE)->len > LS_SAVE_MAX)
+        ((struct ls_save *)SAVE_STAGE)->magic = 0;
     if (apply16(bo, NBO, 1) || apply16(touch16, NTOUCH, 1) || apply32(lits, NLITS, 1))
         G.bad = 1;
     CALL(GAME_ENTRY)();
