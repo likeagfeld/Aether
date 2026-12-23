@@ -23,6 +23,8 @@
 #define FRESH_FN   ((void (*)(void))0x06018A50)
 #define VBL_LIT    0x06073FA4                       /* every stage overlay: an object's vblank parity */
 #define VBL_COUNT  0x06046EF0
+#define VBL_PAD_LIT 0x060048C4                      /* the vblank handler's pad read (0x06004842), every field */
+#define VBL_PAD    0x06007FF8
 
 #define BIOS_BUP_INIT (*(void (**)(long, long, long))0x06000358)
 #define BIOS_BUP_TBL  (*(unsigned long *)0x06000354)
@@ -30,6 +32,7 @@
 #define LS_SEATS CB_SEATS
 #define LS_PADW  CB_PADW
 #define LS_DROP_RESETS
+#define LS_LEAVE_QUIET 20           /* fields with no frame sync (a load, a fade wait) before hook_vbl watches the leave */
 #ifdef HARNESS
 #define LS_MB     0x26002800        /* rig/lsharness.py's mailbox, in Aether's stub home (no Aether in the rig) */
 #define LS_PADLOG
@@ -68,6 +71,15 @@ static cb_u16 local_pad(void)
     return v ? v : cb_wire_of_record(r[15].id, r[15].data);
 }
 
+/* The vblank handler's pad read in a session, every field, loads included: no step runs there, so the leave is
+   watched here on SGL's own record. */
+static void hook_vbl(void)
+{
+    ((void (*)(void))VBL_PAD)();
+    if (S.armed)
+        ls_leave_field((local_pad() & LS_LEAVE) == LS_LEAVE);
+}
+
 #define PER_N 3
 static const unsigned long per_lits[PER_N] = { 0x060080A0, 0x060080E4, 0x06008110 };
 #define TBL_N 10
@@ -100,12 +112,15 @@ static unsigned long patch_game(void)
             return tbl_lits[i];
     if (L(BUP_INIT_LIT) != 0x06000358UL)
         return BUP_INIT_LIT;
+    if (L(VBL_PAD_LIT) != VBL_PAD)
+        return VBL_PAD_LIT;
     L(SYNC_LIT) = (unsigned long)hook_step_entry;
     for (i = 0; i < PER_N; i++)
         L(per_lits[i]) = (unsigned long)&hook_per;
     for (i = 0; i < TBL_N; i++)
         L(tbl_lits[i]) = (unsigned long)&hook_bup_tbl;
     L(BUP_INIT_LIT) = (unsigned long)&hook_bup_init_ptr;
+    L(VBL_PAD_LIT) = (unsigned long)hook_vbl;
     for (i = 0; i < 3; i++)
         W(SYNC_COOK + 2 * i) = cook_online[i];
     return 0;
@@ -121,7 +136,7 @@ void hook_step(void)
     if (!S.armed)
         ls_arm();
     S.local = local_pad();
-    ls_leave_watch((S.local & LS_LEAVE) == LS_LEAVE);
+    ls_leave_step((S.local & LS_LEAVE) == LS_LEAVE);
     ls_next();
     for (i = 0; i < CB_SEATS; i++) {
         p = cb_game_pad(S.seats ? ls_pad_of(i) : (i ? 0 : S.local));

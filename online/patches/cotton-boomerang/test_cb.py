@@ -199,6 +199,30 @@ class Source(unittest.TestCase):
         self.assertIn("cb_game_pad(S.seats ? ls_pad_of(i) : (i ? 0 : S.local))", st)
         self.assertIn("L(VBL_LIT) = (unsigned long)&G.frames;", st)
 
+    def test_leave_in_loads(self):
+        """A load and a fade wait run no frame sync, so no step: the game's vblank handler calls hook_vbl in its pad
+        read's place (the literal patch_game writes), every field; it runs the read, then lsnet's ls_leave_field
+        watches this console's own record once the steps have stopped."""
+        src = hook_src()
+        self.assertEqual(define(src, "VBL_PAD_LIT"), 0x060048C4)
+        self.assertIn("#define VBL_PAD    0x06007FF8", src)
+        pg = body(src, "static unsigned long patch_game(void)")
+        self.assertLess(pg.index("if (L(VBL_PAD_LIT) != VBL_PAD)\n        return VBL_PAD_LIT;"), pg.index(") ="))
+        self.assertIn("L(VBL_PAD_LIT) = (unsigned long)hook_vbl;", pg)
+        v = body(src, "static void hook_vbl(void)")
+        self.assertIn("    ((void (*)(void))VBL_PAD)();\n    if (S.armed)\n"
+                      "        ls_leave_field((local_pad() & LS_LEAVE) == LS_LEAVE);", v)
+        self.assertIn("    ls_leave_step((S.local & LS_LEAVE) == LS_LEAVE);\n    ls_next();",
+                      body(src, "void hook_step(void)"))
+        self.assertEqual((src.count("ls_leave_watch("), src.count("ls_leave_step("), src.count("ls_leave_field(")),
+                         (0, 1, 1))
+        pad = body(src, "static cb_u16 local_pad(void)")
+        self.assertIn("*(const volatile struct cb_per **)SGL_PER;", pad)      # SGL's own records, never the session's
+        self.assertNotIn("hook_per", pad)
+        q = int(re.search(r"#define LS_LEAVE_QUIET\s+(\d+)", src).group(1))
+        self.assertLess(src.index("#define LS_LEAVE_QUIET"), src.index('#include "lsnet.h"'))
+        self.assertTrue(16 <= q and q + 2 <= 30, q)     # past a slow frame; a half-second press in a load is seen
+
     def test_session_records(self):
         boot = body(hook_src(), "void hook_boot(void)")
         self.assertIn("G.rec[i].id = i < CB_SEATS ? 0x02 : 0xFF;", boot)
@@ -294,6 +318,18 @@ class Retail(unittest.TestCase):
         self.assertEqual([u16(self.k, 0x06004A70 + 2 * i) for i in range(3)], [0xD526, 0xD627, 0xD727])
         self.assertEqual(u32(self.k, 0x06004B0C), 0x060472A8)
         self.assertEqual(u32(self.k, 0x06004300), 0x06018A50)
+        self.assertEqual(u32(self.k, 0x060048C4), 0x06007FF8)
+
+    def test_the_vblank_handler_calls_its_pad_read_every_field(self):
+        """0x06004842 mov.l VBL_PAD_LIT,r1; jsr @r1: on both of the handler's paths (0x06004802 bra, 0x06004834 bt),
+        and the literal has that one reader."""
+        k = self.k
+        self.assertEqual([u16(k, 0x06004842 + 2 * i) for i in range(3)], [0xD120, 0x410B, 0x0009])
+        self.assertEqual((0x06004842 & ~3) + 4 + 0x20 * 4, 0x060048C4)
+        self.assertEqual((u16(k, 0x06004802), u16(k, 0x06004834)), (0xA01E, 0x8905))
+        refs = [A00 + o for o in range(0, len(k) - 1, 2) if u16(k, A00 + o) >> 12 == 0xD and
+                ((A00 + o) & ~3) + 4 + (u16(k, A00 + o) & 0xFF) * 4 == 0x060048C4]
+        self.assertEqual(refs, [0x06004842])
 
     def test_each_word_has_one_reader(self):
         """SYNC_LIT is read only by SYNC_COOK; the BIOS BUP table and SGL's records are named nowhere else."""
