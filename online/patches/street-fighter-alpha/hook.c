@@ -37,6 +37,7 @@
 #define LS_MB     0x26057600        /* rig/lsharness.py's mailbox: the game takes 0x06002000-0x06008000 */
 #define LS_PADLOG
 #endif
+#define LS_NO_STUCK                 /* the freeze report: no vblank call yet (common/lsnet.h) */
 #include "lsnet.h"
 
 static struct {

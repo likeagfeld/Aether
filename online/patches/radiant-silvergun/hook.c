@@ -19,6 +19,7 @@
 #define DELTA      0x0601D559                       /* fields since the last pass, set before the pad read */
 #define FRAMES     0x0601D534                       /* +1 every pass */
 #define SL_RANDOM  0x060FFF3C
+#define TVSTAT     0x25F80004                       /* bit 3: in vblank */
 #define GAME_RNG   0x06076700
 #define GAME_RET   0x06043086                       /* GAME.BIN's main loop, after its pad read call */
 #define GAME_LIT   0x06043144
@@ -43,10 +44,15 @@
 #define LS_SEATS PLAYERS
 #define LS_PADW  2
 #define LS_SENDS_SYNC               /* a console whose movie ended holds it with LS_PAD_SYNC until every seat's has */
+#define LS_PARTS_AT                 /* the first check that differs says which random state split */
+#define LS_WAIT_SPIN() wait_watch() /* a held pass still leaves on A+B+C+Start (SGL reads the pads every field) */
+static void wait_watch(void);
+#define LS_LSR_GONE 120             /* a UART that reads 0xFF this often in a row: the call is lost */
 #ifdef HARNESS
 #define LS_MB     0x26002800        /* rig/lsharness.py's mailbox, in Aether's stub home (no Aether in the rig) */
 #define LS_PADLOG
 #endif
+#define LS_NO_STUCK                 /* the freeze report: no vblank call yet (common/lsnet.h) */
 #include "lsnet.h"
 
 struct per {                        /* SGL PerDigital, 0x18 bytes */
@@ -62,6 +68,7 @@ static struct {
     struct per tab[16];
     unsigned short bupcfg[6];       /* this console's devices from BUP_Init, in a session */
     unsigned long end_at, end;      /* the movie's end flag; the value its own end left there (held) */
+    unsigned char vb;               /* wait_watch: the vblank bit it last saw */
     unsigned char ended, all;       /* our movie is over (held); this run's bundle has every seat's over */
 } G;
 
@@ -69,6 +76,8 @@ static unsigned long ls_hash(void)
 {
     return ls_fold(L(SL_RANDOM) ^ L(GAME_RNG) ^ L(FRAMES));
 }
+
+static const unsigned long ls_part_at[3] = { SL_RANDOM, GAME_RNG, 0 };
 
 void stock_pad(void);
 long stock_atan(long y, long x);
@@ -89,7 +98,17 @@ static unsigned short digital(void)
     return p->id == 0x02 ? (unsigned short)~p->data & 0xFFF8 : 0;
 }
 
-static void arm(void)
+/* Each spin of ls_wait: once a field, is the leave held? */
+static void T2 wait_watch(void)
+{
+    unsigned char vb = W(TVSTAT) >> 3 & 1;
+
+    if (vb && !G.vb)
+        ls_leave_watch((digital() & LS_LEAVE) == LS_LEAVE);
+    G.vb = vb;
+}
+
+static void T2 arm(void)
 {
     int i;
 
@@ -107,7 +126,7 @@ static void arm(void)
 
 void hook_logic(void);
 
-static void disarm(void)
+static void T2 disarm(void)
 {
     L(PAD_LIT) = SGL_PER;
     if (L(LOGIC_LIT) == (unsigned long)hook_logic)

@@ -27,6 +27,7 @@
 #define LS_MB     0x26002800        /* rig/lsharness.py's mailbox, in IP code nothing runs after boot */
 #define LS_PADLOG
 #endif
+#define LS_NO_STUCK                 /* the freeze report: no vblank call yet (common/lsnet.h) */
 #include "lsnet.h"
 
 /* Code a session changes (row 0) and restores (row 1). The play-time pair is also set at boot (hook_boot). */

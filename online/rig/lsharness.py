@@ -57,14 +57,17 @@ GAMES = {
     "sfa": dict(dir="street-fighter-alpha", hook_base=0x060567E0, mailbox=0x06003FF8, boot=(), mk="mksfa.py",
                 save=0x002FC000, mb=0x06057600, late_arm=True),     # late_arm: it arms at the intro, after the
                 # game's BUP library has taken the mailbox's RAM
+    "fps": dict(dir="fire-pro-s", hook_base=0x06002E40, mailbox=0x06003FF8, boot=(), mk="mkfps.py", mb="_mb",
+                save=0x002FC000),      # mb: the hook's own symbol, in its bss
+    "ker": dict(dir="keriotosse", hook_base=0x060F6000, mailbox=0x060F3BF8, boot=()),     # its own boot: rig/kerplain.py
     "cho": dict(dir="cho-aniki", hook_base=0x06003200, mailbox=0x06003FF8, boot=(), mk="mkcho.py"),
     "bc": dict(dir="blast-chamber", hook_base=0x06003480, mailbox=0x06003FF8, boot=("start",), mk="mkbc.py",
                mb=0x06001400, save=0x060FE000, late_save=True),
     "br": dict(dir="burning-rangers", hook_base=0x06003800, mailbox=0x06003FF8, boot=("start",), mk="mkbr.py",
-               mb=0x060CFE00, late_arm=True, save=0x060FE000, late_save=True, width=4),   # mb: the top of the hook's home (its NOTES.md, Code space);
+               mb=0x06001400, late_arm=True, save=0x060FE000, late_save=True, width=4),   # mb: the BIOS's work area (hook.ld .mbox);
                # late_arm: the game's CD buffer (0x06002000-0x06003FFF) takes the START mailbox before it arms;
                # width 4: the button word, then a 3D pad's stick (lsnet LS_PADW 4)
-    "oasis": dict(dir="legend-of-oasis", hook_base=0x06003000, mailbox=0x06003FF8, boot=(), mk="mkoasis.py",
+    "oasis": dict(dir="legend-of-oasis", hook_base=0x06002EF0, mailbox=0x06003FF8, boot=(), mk="mkoasis.py",
                   save=0x002FF000),
 }
 
@@ -425,11 +428,28 @@ BC_MENU = ((100, 0, 0x0800), (220, 0, 0x0800), (340, 0, 0x0400), (380, 1, 0x0400
 BC_GO = 900
 
 
+BC_AT = {}                      # start: a Start has gone down in a boot movie; title: the first run after that movie
+
+
+def bc_seen(run, bundle):
+    """Each bundle, in order: Blast Chamber's lockstep starts at the first boot movie, a Start there skips to the title,
+    and every console leaves the movie at the first bundle with SYNC in every seat."""
+    pads = [int.from_bytes(bundle[i:i + 2], "big") for i in range(0, len(bundle), 2)]
+    if "title" not in BC_AT:
+        if any(p & 0x0800 and p < 0xFFFE for p in pads):
+            BC_AT["start"] = run
+        elif "start" in BC_AT and all(p == 0xFFFF for p in pads):
+            BC_AT["title"] = run + 1
+
+
 def bc_bits(run, seat):
-    """Blast Chamber, every seat by run (2-byte pad) from the title (lockstep starts there): seat 1 takes the title and
-    the main menu's PLAY, every seat joins the player select, seat 1 starts; from BC_GO each player walks the chamber and
+    """Blast Chamber, every seat by run (2-byte pad): seat 1 skips the boot movies; then, by run from the title, seat 1
+    takes the title and the main menu's PLAY, every seat joins the player select, seat 1 starts; from BC_GO each player walks the chamber and
     presses A now and then; every 600 runs all let go for 80 and press A once (the score screens). Never Start in a
     match (a pause)."""
+    if "title" not in BC_AT:
+        return 0x0800 if not seat and 60 <= run < 64 else 0
+    run -= BC_AT["title"]
     if run < BC_GO:
         return next((v for at, who, v in BC_MENU if who == seat and at <= run < at + 4), 0)
     if run % 600 >= 520:                # every seat lets go together now and then: the score screens wait for it
@@ -620,7 +640,12 @@ BC_LOGIC = ((0x06004000, 0x060FF000), (0x00200000, 0x00300000))
 BC_NOISE = ((0x0600C5C8, 0x0600C5F0), (0x0600C7DC, 0x0600C9F4), (0x060576A4, 0x060576A8), (0x0605A930, 0x0605A940),
             (0x0606AAB0, 0x0606AAB8), (0x06044590, 0x060445A0), (0x060576B0, 0x060576D0), (0x0605A818, 0x0605A81C),
             (0x0606A79C, 0x0606A7A0), (0x0606A7CC, 0x0606A7D0), (0x0606AECC, 0x0606AFBC), (0x0606B7F4, 0x0606B7FC),
-            (0x0021AEA0, 0x0021AEA2), (0x0021DB38, 0x0021DB3C))
+            (0x0021AEA0, 0x0021AEA2), (0x0021DB38, 0x0021DB3C),
+            # the movie program's own (its only literals: 0x06034654-0x06035860; the decoder's table 0x06004330), as a
+            # boot movie skipped at a different frame of each console's leaves them
+            (0x06004330, 0x06004370), (0x06054E9C, 0x06054EA0), (0x0605851C, 0x06058524), (0x0605A1D8, 0x0605A1DC),
+            (0x0605B578, 0x0605B5A0), (0x06062D84, 0x06062D8C), (0x06063344, 0x06063348), (0x06064998, 0x0606499C),
+            (0x0606A050, 0x0606A054), (0x0606A060, 0x0606A064), (0x0606A70C, 0x0606A710), (0x0606B7CC, 0x0606B7D0))
 # Burning Rangers: 0.BIN, its data and the work RAM above it (not the hook's home), low RAM. BR_NOISE: see its NOTES.md.
 BR_LOGIC = ((0x06004000, 0x060D0000), (0x060D3800, 0x06100000), (0x00200000, 0x00300000))
 BR_NOISE = (   # its NOTES.md, Desync audit: each range's writer and why no step reads it
@@ -778,7 +803,9 @@ def br_dyn_noise(rd):
     return out
 
 
-LOGIC = {"br": (BR_LOGIC, BR_NOISE), "bc": (BC_LOGIC, BC_NOISE), "dh": (DH_LOGIC, DH_NOISE), "dt": (DT_LOGIC, DT_NOISE), "wh": (WH_LOGIC, WH_NOISE), "gh": (GH_LOGIC, ()),
+# Fire Pro Wrestling S: the rand state and the frame counter, which the wire's hash covers (--logic on more: FPS_LOGIC).
+FPS_LOGIC = ((0x06056250, 0x06056254), (0x0605E538, 0x0605E53C))
+LOGIC = {"fps": (FPS_LOGIC, ()), "br": (BR_LOGIC, BR_NOISE), "bc": (BC_LOGIC, BC_NOISE), "dh": (DH_LOGIC, DH_NOISE), "dt": (DT_LOGIC, DT_NOISE), "wh": (WH_LOGIC, WH_NOISE), "gh": (GH_LOGIC, ()),
          "rsg": (RSG_LOGIC, RSG_NOISE), "bgg": (BGG_LOGIC, BGG_NOISE),
          "gf": (GF_LOGIC, GF_NOISE), "ddp": (DDP_LOGIC, DDP_NOISE),
          "cb": (CB_LOGIC, CB_NOISE), "sfa": (SFA_LOGIC, SFA_NOISE)}
@@ -843,6 +870,7 @@ class Harness:
         bdir = Path(bdir) if bdir else SWB / "patches" / self.g["dir"] / "build-harness"
         sym = dict((l.split()[2], int(l.split()[0], 16)) for l in (bdir / "hook.sym").read_text().splitlines()
                    if len(l.split()) == 3)
+        MB = sym.get(MB, MB)
         self.hook = (bdir / "hook.bin").read_bytes()
         self.S = sym["_S"]
         self.fields = 0
@@ -883,6 +911,7 @@ class Harness:
         self.br_voice, self.br_voice_at = 1, -10000     # Burning Rangers: the console's voice bits, its line's start
         self.br_own_end = self.br_own_pos = None        # ... and when this console's own line ended / passed its point
         self.watch = None
+        self.pool = {}                  # br: pool_note
 
     def u32(self, a):
         return int.from_bytes(self.s.peek(a, 4), "big")
@@ -995,6 +1024,8 @@ class Harness:
                 self.bot_next += 1
         for f in self.relay.emit():
             self.feed.add(f, self.relay.bundles[f])
+            if self.game == "bc":
+                bc_seen(f, self.relay.bundles[f])
             if BR_TRACE and BR_TRACE[0] <= f < BR_TRACE[1]:     # --br-trace LO:HI: each bundle in that window
                 print("bundle %d %s" % (f, self.relay.bundles[f]), flush=True)
         if self.jitter and self.rng.random() < self.jitter:
@@ -1100,7 +1131,43 @@ class Harness:
         st = self.pump()
         self.s.run(1, pads)
         self.fields += 1
+        if self.game == "br" and self.armed:
+            pool_note(self.pool, st["run"], self.u32(MB + 0x178))
+            self.s.poke(MB + 0x178, bytes(4))
         return st
+
+
+def cd_delay(s, spec):
+    """MS[:RND[:SEED]]: every CD seek of this console takes MS ms longer, and a pseudo-random part up to RND ms (the
+    kit's core built with rig/cd-delay.patch). Its loads, movies and music then end later than another console's."""
+    v = [int(x) for x in spec.split(":")] + [0, 1]
+    if not hasattr(s.core, "cd_delay_set"):
+        raise SystemExit("--cd-delay: the kit's core has no cd_delay_set (rig/cd-delay.patch)")
+    s.core.cd_delay_set(ctypes.c_uint32(v[0]), ctypes.c_uint32(v[1]), ctypes.c_uint32(v[2] if len(v) > 4 else 1))
+
+
+POOL_HOLDS = 725                    # Burning Rangers: the map polygons its pool holds up to the release's cap (hook.c POOL_CAP)
+
+
+def pool_note(p, run, wanted):
+    """Keep in p what a field's fills of the map's polygon pool wanted at most (the HARNESS hook's count, refused ones too)."""
+    if not wanted:
+        return
+    p["fields"] = p.get("fields", 0) + 1
+    if wanted > p.get("most", 0):
+        p.update(most=wanted, at=run)
+    p.setdefault("refused", 0)
+    p.setdefault("in", 0)
+    if wanted > POOL_HOLDS:
+        p["refused"] += wanted - POOL_HOLDS
+        p["in"] += 1
+
+
+def pool_line(p):
+    if not p:
+        return "map polygon pool: not counted (no map drawn, or a hook without the HARNESS count)"
+    return ("map polygon pool: at most %d of %d entries wanted, at run %d; refused %d entries in %d fields of %d" %
+            (p["most"], POOL_HOLDS, p["at"], p["refused"], p["in"], p["fields"]))
 
 
 def C_ram(s):
@@ -1135,6 +1202,7 @@ def main():
     ap.add_argument("--stuck", type=int, default=3600, help="stop (stuck.png, stuck.bin) after this many fields with no "
                     "step; 0: never")
     ap.add_argument("--cache", default="full", help="Beetle's CPU cache emulation (full, data_only, fast): CPU timing")
+    ap.add_argument("--cd-delay", help="MS[:RND[:SEED]]: this console's every CD seek takes that much longer (cd_delay)")
     ap.add_argument("--reset-at", type=int, help="at this run the helper sends LS_RESET: the console must boot again")
     ap.add_argument("--seats", type=int, default=2, help="the session's seats (Death Tank: 2-7)")
     ap.add_argument("--abcs-at", type=int, help="seat 2 holds START A C B for 240 frames from this one (a soft reset)")
@@ -1185,6 +1253,8 @@ def main():
     ap.add_argument("--br-hurt", help="RUN:SEAT,...: the hook's test hit on that seat's ranger (HARNESS)")
     a = ap.parse_args()
     h = Harness(a.game, a.cue, a.out, a.delay, a.jitter, a.window, a.rare, a.seed, a.cache, a.seats, bdir=a.bdir)
+    if a.cd_delay:
+        cd_delay(h.s, a.cd_delay)
     if a.abcs_at is not None:
         bot = h.bot
         h.bot = lambda f, seat=1: a.abcs_pad if seat == 1 and a.abcs_at <= f < a.abcs_at + 240 else bot(f, seat)
@@ -1459,6 +1529,9 @@ def main():
         (h.s.out / "rwatch.json").write_text(json.dumps([dict(run=k[0], cpu=k[1], pc="%08X" % k[2], pr="%08X" % k[3],
                                                              n=v[0], lo="%08X" % v[1], hi="%08X" % v[2])
                                                         for k, v in sorted(rlog.items())]))
+    if a.game == "br":
+        out["pool"] = h.pool
+        print(pool_line(h.pool), flush=True)
     print(json.dumps(out), flush=True)
 
 

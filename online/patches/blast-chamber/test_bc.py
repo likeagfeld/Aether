@@ -130,6 +130,40 @@ class Wire(unittest.TestCase):
         self.assertIn("#define BC_ABCS   0x0F00", (HERE / "bc_logic.h").read_text())
 
 
+    def test_only_a_stall_brings_a_lost_bundle_back(self):
+        """The helper's own feed: bundle 20 is lost on the way. Pads for run 20 bring nothing for ten seconds; one
+        STALL brings bundle 20 again."""
+        sys.path.insert(0, str(REPO / "helper"))
+        import sbhelper as sb
+        t = [100.0]
+        f = sb.LsFeed(0, 2, 8, clock=lambda: t[0], width=2)
+
+        def up(run, info):
+            b = [0xA4, run & 0xFF, 0, 0, info, 0x60]
+            c = 0x5A
+            for x in b[1:]:
+                c = ((c << 1 | c >> 7) & 0xFF) ^ x
+            f.feed(bytes(b + [c]))
+
+        up(0, sb.LS_STALL)
+        for run in range(21):
+            f.add(run, bytes([0, run & 1, 0, 0]))   # every pad changes, so every bundle is its own packet
+        for run in range(21):
+            t[0] += 0.05
+            up(run, 0)
+            f.out()
+        self.assertEqual(f.sent, 21)
+        for _ in range(150):
+            t[0] += 4 / 60.0
+            up(20, 0)
+            f.out()                             # its rate packet at most
+            self.assertEqual((f.sent, f.resent), (21, 0))
+        up(20, sb.LS_STALL)
+        self.assertEqual((f.sent, f.resent), (20, 1))
+        f.out()
+        self.assertEqual(f.sent, 21)
+
+
 HOOK_SRC = None                     # prove_fail.py's mutated hook.c
 
 
@@ -157,13 +191,12 @@ class Source(unittest.TestCase):
         lits = re.search(r"per_lit\[NPER\] = \{([^}]*)\}", src).group(1)
         self.assertEqual([int(x, 16) for x in re.findall(r"0x[0-9A-F]+", lits)],
                          [0x060237C0, 0x060328D0, 0x06041114, 0x0020B0A0, 0x002107C4, 0x00210828, 0x00210868])
-        self.assertIn("per_point((unsigned long)&G.per);", body(src, "static void arm(void)"))
+        self.assertIn("per_point((unsigned long)&G.per);", body(src, "static void __attribute__((noinline)) arm(void)"))
         self.assertIn("per_point(SGL_PER);", body(src, "static void disarm(void)"))
 
     def test_a_run_is_after_slsynch(self):
         b = body(src := hook_src(), "void hook_synch(void)")
         self.assertLess(b.index("SYNCH();"), b.index("step();"))
-        self.assertIn("if (S.seats && !S.armed)\n        arm();", b)
 
     def test_the_clock_moves_by_frames(self):
         """In a session NOW advances by the frame's nominal fields, never by the vblank count."""
@@ -174,7 +207,7 @@ class Source(unittest.TestCase):
         self.assertIn("limit(1 - MENU_ADJ);", body(hook_src(), "void hook_limit_menu(void)"))
 
     def test_arm_starts_the_clock_at_zero_and_seeds_rand(self):
-        b = body(hook_src(), "static void arm(void)")
+        b = body(hook_src(), "static void __attribute__((noinline)) arm(void)")
         self.assertIn("G.clock = NOW = PREV = IDLE_STAMP = 0;", b)
         self.assertIn("*(volatile unsigned long *)(RAND_REENT + 48) = G.seed;", b)
         self.assertIn("*(volatile unsigned long *)CLOCK_LIT = (unsigned long)&G.clock;", b)
@@ -190,12 +223,41 @@ class Source(unittest.TestCase):
         b = body(hook_src(), "static long movie_pad(long (*stock)(void))")
         self.assertNotIn("ls_next", b)
         self.assertNotIn("ls_wait", b)
-        self.assertIn("if (!ls_have() || G.stopped || VBLANKS == G.field)", b)
+        i = b.index("    if (G.stopped || now == G.field || !ls_ask(now))\n        return 0;\n")
+        self.assertLess(i, b.index("    take();\n"))
+
+    def test_a_session_arms_before_its_first_movie(self):
+        """The boot movies are the first thing the game shows: bundles exist from the first one's first poll, so either
+        player's Start skips it on every console. Nothing else arms, and with no session every movie is the stock one."""
+        src = hook_src()
+        self.assertEqual(src.count("        arm();"), 1)
+        b = body(src, "long hook_movie(long a")
+        self.assertLess(b.index("    if (S.seats && !S.armed)\n        arm();\n"), b.index("MOVIE_PLAY("))
+        self.assertIn("    if (!S.armed)\n        return stock();\n", body(src, "static long movie_pad(long (*stock)(void))"))
+
+    def test_a_skip_is_every_consoles(self):
+        """The game asks after a boot movie whether Start was down at its last poll (then no more of them): every console
+        answers from the session's pads, also one whose own movie had ended before the press."""
+        b = body(hook_src(), "long hook_movie(long a")
+        loop = b[b.index("    do {\n"):b.index("    } while (more);\n")]
+        self.assertLess(loop.index("step_with(LS_PAD_SYNC);"), loop.index("        G.stopped |= POLL_A();\n"))
+        self.assertIn("    MOVIE_PADS[0] = G.stopped;\n", b[b.index("    } while (more);\n"):])
+        self.assertIn("    return G.stopped = stock();", body(hook_src(), "static long movie_pad(long (*stock)(void))"))
+
+    def test_a_movie_asks_for_its_bundle(self):
+        """ls_ask (test_lsnet's MovieAsk) after the run's pad is offered, on a clock that counts while the run is held."""
+        b = body(hook_src(), "static long movie_pad(long (*stock)(void))")
+        self.assertLess(b.index("        ls_offer();\n"), b.index("ls_ask(now)"))
+        self.assertLess(b.index("    now = VBLANKS;\n"), b.index("ls_ask(now)"))
+
+    def test_a_dead_uart_is_a_lost_call(self):
+        """lsnet's bound on the UART's read loops (test_lsnet's cases), as the other hooks set it."""
+        self.assertIn("#define LS_LSR_GONE 120 ", hook_src())
 
     def test_a_movie_ends_together(self):
         b = body(hook_src(), "long hook_movie(long a")
-        self.assertIn("S.local = LS_PAD_SYNC;", b)
-        self.assertIn("more |= ls_pad_of(k) < LS_PAD_ABSENT;", b)
+        self.assertIn("step_with(LS_PAD_SYNC);", b)
+        self.assertIn("more |= S.q[(S.run - 1) % LS_QN][k] < LS_PAD_ABSENT;", b)
         self.assertIn("} while (more);", b)
         self.assertIn("#define LS_SENDS_SYNC", hook_src())
 

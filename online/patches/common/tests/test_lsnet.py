@@ -23,19 +23,27 @@ _spec.loader.exec_module(sb)
 BUILDS = ((10, 1), (2, 2), (4, 2), (6, 2), (7, 2), (2, 4))
 
 
+GONE = 120                          # LS_LSR_GONE as the hooks set it (burning-rangers/hook.c)
+
+
 class Hook:
     """One host build of lsnet.h; run() feeds it commands (see lsnet_host.c)."""
     _exe = {}
 
-    def __init__(self, tmp, seats_max, width, drop=False, safe=False, read2=False, probe=False):
-        key = (tmp, seats_max, width, int(drop), int(safe), int(read2), int(probe))
+    def __init__(self, tmp, seats_max, width, drop=False, safe=False, read2=False, probe=False, gone=0,
+                 wleave=False, stuck=False, table=False, movie=False):
+        key = (tmp, seats_max, width, int(drop), int(safe), int(read2), int(probe), gone, int(wleave), int(stuck),
+               int(table), int(movie))
         if key not in Hook._exe:
-            exe = os.path.join(tmp, "lsnet-%d-%d-%d-%d-%d-%d" % key[1:])
+            exe = os.path.join(tmp, "lsnet-%d-%d-%d-%d-%d-%d-%d-%d-%d-%d-%d" % key[1:])
             subprocess.check_call([shutil.which("cc"), "-std=c99", "-Wall", "-Wextra", "-Werror",
                                    "-DLS_SEATS=%d" % seats_max, "-DLS_PADW=%d" % width, "-o", exe] +
                                   ["-DLS_SENDS_SYNC"] * (width in (1, 4)) + ["-DLS_DROP_RESETS"] * drop +
-                                  ["-DLS_PARTS", "-DLS_FREEZE"] * safe + ["-DLS_READ2"] * read2 +
+                                  ["-DLS_PARTS", "-DLS_FREEZE"] * safe + ["-DLS_PARTS_AT"] * table + ["-DLS_READ2"] * read2 +
+                                  ["-DLS_MOVIE"] * movie +
                                   ["-DLS_LAG_PROBE", "-DLS_EARLY_WAIT", "-DLS_PARTS"] * probe +
+                                  ["-DLS_LSR_GONE=%d" % gone] * (gone > 0) + ["-DLS_WAIT_LEAVE="] * wleave +
+                                  ["-DLS_FREEZE" if stuck else "-DLS_NO_STUCK"] +
                                   [os.path.join(HERE, "lsnet_host.c")])
             Hook._exe[key] = exe
         self.exe, self.width = Hook._exe[key], width
@@ -44,9 +52,12 @@ class Hook:
         out = subprocess.run([self.exe], input="seats %d\n%s\n" % (seats, "\n".join(cmds)), stdout=subprocess.PIPE,
                              universal_newlines=True, check=True).stdout.split("\n")
         rows = [(int(l.split()[1]), bytes.fromhex(l.split()[2])) for l in out if l.startswith("B ")]
+        self.asks = [int(l.split()[1]) for l in out if l.startswith("A ")]
         self.marks = [(int(l.split()[1]), sum(1 for x in out[:i] if x.startswith("B "))) for i, l in enumerate(out)
                       if l.startswith("M ")]
+        self.left = [[int(x) for x in l.split()[1:]] for l in out if l.startswith("W ")]
         sent = [bytes.fromhex(l.split()[1]) for l in out if l.startswith("T ")]
+        self.vbl = [(int(l.split()[1]), bytes.fromhex(l.split()[2])) for l in out if l.startswith("V ")]
         end = [int(x) for x in next(l for l in out if l.startswith("E ")).split()[1:]]
         return rows, sent, dict(zip(("rx_bad", "resets", "v2", "v3", "every", "seats", "in_wait", "after"), end))
 
@@ -296,6 +307,93 @@ class Transport(unittest.TestCase):
                 _, _, st = self.hook(10, 1, drop).run(10, [first, "dcd 0", "wait"])
                 self.assertEqual((st["resets"], st["seats"]), (0, 10))
 
+    def test_a_uart_that_reads_ff_never_hangs_a_read_and_ends_a_wait_as_a_lost_call(self):
+        """LS_LSR_GONE: every register reads 0xFF from now on (no modem answers). Arming, a step and a packet up
+        return, and a wait ends the session; with LS_DROP_RESETS it resets the console."""
+        for drop, resets in ((False, 0), (True, 1)):
+            with self.subTest(drop=drop):
+                h = Hook(self.tmp, 10, 1, drop, gone=GONE)
+                _, _, st = h.run(10, ["lsr ff 0", "arm", "read", "up 0 0", "wait"])
+                self.assertEqual((st["resets"], st["seats"]), (resets, 0))
+
+    def glitch(self, n, at):
+        """N reads of 0xFF, from the first read or (4 times) from the AT-th one, inside the wait; then the bundle."""
+        first = sb.ls_down(0, bytes(10), bytes(10), 1).hex()
+        cmds = ["lsr ff %d %d" % (n, at), "dcdseq 1111 " + first, "wait"] if at else \
+            ["lsr ff %d" % n, "rx " + first, "wait"]
+        rows, _, st = Hook(self.tmp, 10, 1, gone=GONE).run(10, cmds + ["take"] * (n < GONE))
+        return len(rows), st["resets"], st["seats"], st["rx_bad"]
+
+    def test_a_short_glitch_of_ff_costs_nothing(self):
+        """Up to 119 in a row, then the modem answers: the bundle is taken, every seat kept; a good read between two
+        glitches starts the count again. In a wait a read is about 4 us: 8 of them would be a 30 us glitch."""
+        for n in (7, 8, 60, 119):
+            for at in (0, 4):
+                with self.subTest(n=n, at=at):
+                    self.assertEqual(self.glitch(n, at), (1, 0, 10, 0))
+
+    def test_120_reads_of_ff_in_a_wait_are_a_lost_call(self):
+        self.assertEqual(self.glitch(GONE, 4)[2], 0)
+
+    def test_an_overrun_that_never_clears_ends_its_drain(self):
+        """LSR stuck at 0x63 (data and overrun, never 0xFF): one read and an arm return; the overruns are counted."""
+        _, _, st = Hook(self.tmp, 10, 1, gone=GONE).run(10, ["lsr 63 0", "arm", "read"])
+        self.assertEqual((st["rx_bad"], st["seats"]), (1, 10))
+
+    VALUES = "06034964 00000001 06034962 EA00FF01"
+
+    def stuck(self, *cmds):
+        """The bytes ls_stuck sent, [(field, bytes)]; ten seats, run 1 played."""
+        h = Hook(self.tmp, 10, 1, gone=GONE, stuck=True)
+        h.run(10, ["rx " + sb.ls_down(0, bytes(10), bytes(10), 1).hex(), "take"] + list(cmds))
+        return h.vbl
+
+    def reports(self, vbl):
+        """[(field of its first byte, values)] of every whole report, as the helper reads them."""
+        r, out, at = sb.StuckReport(), [], None
+        for f, b in vbl:
+            at = f if not r.buf else at
+            self.assertTrue(r.take(b), (f, b))
+            out += [(at, v) for v in r.seen]
+            r.seen = []
+        return out
+
+    def test_a_stopped_main_loop_is_reported_after_15_s_six_times_then_once_a_minute(self):
+        vbl = self.stuck("stuck 16000 " + self.VALUES)
+        got = self.reports(vbl)
+        self.assertEqual(set(v for _, v in got), {(1, 0x06034964, 1, 0x06034962, 0xEA00FF01)})
+        at = [f for f, _ in got]
+        self.assertEqual(at[0], 901)          # the first of them saw the run move
+        self.assertEqual([b - a for a, b in zip(at, at[1:])], [600 + 54] * 5 + [3600 + 54] * 3)
+        self.assertLessEqual(max(len(b) for _, b in vbl), 16)
+
+    def test_a_report_stops_where_it_is_once_the_main_loop_runs(self):
+        down = "rx " + sb.ls_down(1, bytes(10), bytes(10), 1).hex()
+        for cut in (1, 5, 30, 53):
+            vbl = self.stuck("stuck %d " % (901 + cut) + self.VALUES, down, "take", "stuck 899 " + self.VALUES)
+            self.assertEqual((sum(len(b) for _, b in vbl), self.reports(vbl)), (cut, []), cut)
+
+    def test_nothing_is_reported_in_a_wait_or_from_inside_a_send_or_before_a_session(self):
+        self.assertEqual(self.stuck("sending 1", "stuck 5000 " + self.VALUES), [])
+        self.assertEqual(self.stuck("waited 2", "stuck 5000 " + self.VALUES), [])
+        h = Hook(self.tmp, 10, 1, gone=GONE, stuck=True)
+        h.run(0, ["stuck 5000 " + self.VALUES])
+        self.assertEqual(h.vbl, [])
+
+    def test_a_send_inside_a_report_ends_it(self):
+        vbl = self.stuck("stuck 921 " + self.VALUES, "sending 1", "stuck 1 " + self.VALUES, "sending 0",
+                         "stuck 899 " + self.VALUES)
+        self.assertEqual(sum(len(b) for _, b in vbl), 20)
+
+    def test_a_uart_with_no_room_or_none_at_all_is_not_written_or_waited_on(self):
+        self.assertEqual(self.stuck("lsr 0 0", "stuck 5000 " + self.VALUES), [])
+
+    def test_every_byte_of_a_send_is_under_the_sending_mark(self):
+        self.assertEqual(self.stuck("up 1 0", "up 2 0", "marked"), [(0, b"\0")])
+
+    def test_a_send_leaves_the_sending_mark_clear(self):
+        self.assertEqual(self.reports(self.stuck("up 1 0", "stuck 1000 " + self.VALUES))[0][0], 901)
+
     def test_with_ls_drop_resets_the_carrier_must_read_low_twice_in_a_row_before_the_reset(self):
         """A carrier low on one read, then the bundle: Bomberman's build plays on (no reset, every seat kept), also
         with two lows that are not in a row; low on two reads in a row: the reset. Without LS_DROP_RESETS the one low
@@ -333,10 +431,10 @@ class Safeguards(unittest.TestCase):
 
     PARTS = (None, 0x02, 0x12345678, 0x13)
 
-    def checks(self, safe):
-        h = Hook(self.tmp, 2, 2, safe=safe)
+    def checks(self, safe, table=False):
+        h = Hook(self.tmp, 2, 2, safe=safe and not table, table=table)
         rows = [bytes(4)] * 17
-        cmds = ["part %d %x" % (p, v) for p, v in enumerate(self.PARTS) if v is not None] * safe
+        cmds = ["part %d %x" % (p, v) for p, v in enumerate(self.PARTS) if v is not None] * (safe or table)
         data = stream(rows, 2)
         cmds += ["v 1 1 1"] + ["rx " + data[i:i + 16].hex() for i in range(0, len(data), 16)] + ["pad 0000"] * 17
         _, sent, _ = h.run(2, cmds)
@@ -347,6 +445,10 @@ class Safeguards(unittest.TestCase):
     def test_the_check_comes_in_parts_by_run(self):
         self.assertEqual(self.checks(True), {0: 0x2A, 4: 0x02, 8: fold(0x12345678), 12: 0x13, 16: 0x2A})
         self.assertEqual(self.checks(False), dict((r, 0x2A) for r in range(0, 17, 4)))
+
+    def test_a_table_names_the_parts(self):
+        """LS_PARTS_AT: parts 1-3 are the longs the hook's table points at; an empty entry (2 here) is always 0."""
+        self.assertEqual(self.checks(False, table=True), {0: 0x2A, 4: 0x02, 8: 0, 12: 0x13, 16: 0x2A})
 
     def waits(self, safe):
         h = Hook(self.tmp, 2, 2, safe=safe)
@@ -388,6 +490,106 @@ class Safeguards(unittest.TestCase):
                 self.assertEqual(hold, [n, n, 0, 0, 2])
                 self.assertEqual([l for l in out if l.startswith("B ")], ["B 0 ffffffff", "B 1 12340000"])
                 self.assertEqual(next(l for l in out if l.startswith("E ")).split()[-1], "0")
+
+
+HELD, IDLE = "02f0ff", "02ffff"         # a digital pad's three OREGs: A+B+C+Start down, nothing down
+
+
+class WaitLeave(unittest.TestCase):
+    """LS_WAIT_LEAVE: a wait with interrupts masked reads A+B+C+Start itself (a modelled SMPC, 20 passes a field)."""
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.mkdtemp()
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp)
+
+    def wait(self, held="f1" + HELD + "f0", idle="f1" + IDLE + "f0", down=(0, 9999), end=400, game=0):
+        h = Hook(self.tmp, 2, 2, wleave=True)
+        row = b"\x12\x34\x56\x78"
+        cmds = ["wleave %s %s %d %d %d %d %s" % (held, idle, *down, end, game, sb.ls_down(0, bytes(4), row, 2).hex()), "take"]
+        rows, _, e = h.run(2, cmds)
+        return h.left[0], rows, e
+
+    def test_the_combo_held_while_the_partner_is_gone_leaves(self):
+        for name, (left, asks, over, _), in ((n, self.wait(down=d)[0]) for n, d in (("from the start", (0, 9999)),
+                                                                                    ("from vblank 200", (200, 9999)))):
+            self.assertTrue(left, name)
+            self.assertLessEqual(left, 72 if name == "from the start" else 212, name)
+            self.assertEqual(over, 0, name)
+
+    def test_a_short_wait_never_touches_the_smpc(self):
+        (left, asks, _, cleared), rows, _ = self.wait(end=50)
+        self.assertEqual((left, asks, cleared, len(rows)), (0, 0, 0, 1))
+
+    def test_short_waits_do_not_add_up(self):
+        h, row = Hook(self.tmp, 2, 2, wleave=True), b"\x12\x34\x56\x78"
+        cmds = []
+        for r in range(3):
+            cmds += ["wleave f1%sf0 f1%sf0 0 9999 40 0 %s" % (HELD, IDLE, sb.ls_down(r, row if r else bytes(4), row, 2).hex()), "take"]
+        rows, _, _ = h.run(2, cmds)
+        self.assertEqual((len(rows), [x[:2] for x in h.left]), (3, [[0, 0]] * 3))
+
+    def test_no_leave_without_the_whole_combo_or_a_pad(self):
+        for name, oreg in (("idle", "f1" + IDLE + "f0"), ("no C", "f1" + "02f2ff" + "f0"), ("no B", "f1" + "02f1ff" + "f0"), ("no pads", "f0f0"),
+                           ("no pads, an old combo behind", "f0" * 8), ("a mouse", "f1" + "e3f0f0f0" + "f0"),
+                           ("the partner's port", "f0f1" + HELD), ("an empty multitap", "16" + "ff" * 6 + "f0")):
+            (left, asks, _, _), rows, e = self.wait(held=oreg)
+            self.assertEqual((left, e["resets"], e["seats"], len(rows)), (0, 0, 2, 1), name)
+            self.assertGreater(asks, 50, name)
+
+    def test_one_reading_of_the_combo_is_no_leave(self):
+        self.assertEqual(self.wait(down=(100, 104))[0][0], 0)
+
+    def test_the_first_pad_of_a_multitap_leaves(self):
+        self.assertTrue(self.wait(held="16" + "ffff" + HELD + "ff" * 3 + "f0")[0][0])
+
+    def test_a_command_of_the_games_own_is_never_written_over(self):
+        (left, _, over, _), _, _ = self.wait(game=90)
+        self.assertEqual(over, 0)
+        self.assertGreater(left, 90)
+
+    def test_our_answers_interrupt_is_taken_back_and_the_games_own_kept(self):
+        self.assertEqual(self.wait(held="f1" + IDLE + "f0")[0][3], 1)
+        self.assertEqual(self.wait(held="f1" + IDLE + "f0", game=-1)[0][3], 0)
+
+
+class MovieAsk(unittest.TestCase):
+    """LS_MOVIE's ls_ask: a movie's pad poll asks for its run's bundle and never waits for it."""
+    setUpClass, tearDownClass = (Transport.__dict__[k] for k in ("setUpClass", "tearDownClass"))
+
+    def ask(self, cmds, width=2, v="v 1 1 0"):
+        """(the answers, the info of every packet that went up)"""
+        h = Hook(self.tmp, 2, width, movie=True)
+        _, sent, _ = h.run(2, [v] + cmds)
+        self.sent = sb.LsUpParser(width).feed(b"".join(sent))
+        return h.asks, [info for _, _, info, _ in self.sent]
+
+    def bundle(self, run, width=2):
+        return "rx " + (sb.ls_down(run, bytes(2 * width), bytes(2 * width), width) if not run else
+                        sb.ls_span(run, 1)).hex()
+
+    def test_it_stalls_at_once_and_every_half_second(self):
+        for first in (0, 1, 7, 100):
+            with self.subTest(first=first):
+                asks, infos = self.ask(["pad 0000"] + ["ask %d" % (first + n) for n in range(95)])
+                self.assertEqual((asks, infos[1:]), ([0] * 95, [sb.LS_STALL] * 4))
+                self.assertTrue(infos[0] & sb.LS_VALID)
+
+    def test_the_bundle_ends_an_ask_with_one_packet_and_only_then(self):
+        asks, infos = self.ask(["pad 0000", "ask 5", "ask 6", self.bundle(0), "ask 7", "take", "pad 0000",
+                                self.bundle(1), "ask 8", "take"])
+        self.assertEqual(asks, [0, 0, 1, 1])
+        self.assertEqual(infos[1:3], [sb.LS_STALL, 0])
+        self.assertEqual([fr for fr, _, _, _ in self.sent], [0, 0, 0, 1])   # run 1's was there: its pad, no more
+        self.assertEqual(self.ask(["pad 0000", "ask 5", self.bundle(0), "ask 6"], v="v 0 0 0")[1][1:], [sb.LS_STALL])
+
+    def test_an_ask_left_open_by_a_movies_end_is_not_the_next_runs(self):
+        asks, infos = self.ask(["pad 0000", "ask 5", self.bundle(0), "take", self.bundle(1), "ask 6", "take", "pad 0000",
+                                "ask 7"])
+        self.assertEqual(asks, [0, 1, 0])
+        self.assertEqual([i for i in infos if not i & sb.LS_VALID], [sb.LS_STALL, sb.LS_STALL])
 
 
 class LagProbe(unittest.TestCase):

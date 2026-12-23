@@ -28,7 +28,7 @@ CC = shutil.which(os.environ.get("CC", "cc"))
 HOOK_SRC = None                     # prove_fail.py: a mutated hook.c
 PAD_SRC = None                      # prove_fail.py: a mutated br_pad.h
 CLEAN = (0x060D0000, 0x060D3800)    # NOTES.md, Code space: the polygon pool capped below, the canary-clean span
-POOL_END = 0x060CFBE8 + 0x18        # the capped pool's end
+POOL_END = 0x060CFBE8 + 0x18        # the capped pool's end (the cap: the user, 2026-12-21; NOTES.md, The pool cap)
 
 
 def hook_src():
@@ -239,9 +239,62 @@ class Source(unittest.TestCase):
 
     def test_vblank_steps_neither_rng_nor_field_counts_in_a_session(self):
         s = self.src()
-        self.assertIn("{0x0600657C, 0x06024334, (unsigned long)hook_rts}", s)
+        self.assertRegex(s, r"\{0x0600657C, 0x06024334, \(unsigned long\)hook_vbl(_entry)?\}")
+        self.assertNotIn("0x06024334)", re.search(r"\nvoid hook_vbl\(.*?\n\}", s, re.S).group(0))     # the RNG is not called
         self.assertIn("{0x06006558, 0x7001, 0x7000}", s)
         self.assertIn("{0x0600655E, 0x7001, 0x7000}", s)
+
+    def test_play_costs_the_vblank_only_a_count(self):
+        # hook_vbl_entry is assembly (host_vbl.c stands in for it): ++vb.quiet, and hook_vbl(r15) only from VB_WAIT on
+        entry = re.search(r'_hook_vbl_entry:\\n(.*?)1: \.long _hook_vbl\\n2: \.long _vb\\n"\);', self.src(), re.S).group(1)
+        ops = [" ".join(x.split()) for x in re.sub(r'"\s*"', "", entry).split("\\n")]
+        self.assertEqual(ops[:11], ["mov.l 2f,r1", "mov.w @r1,r0", "add #1,r0", "mov.w r0,@r1", "extu.w r0,r0",
+                                    'mov #" VB_STR(VB_WAIT) ",r1', "cmp/hs r1,r0", "bt 3f", "rts", "nop",
+                                    "3: mov.l 1f,r0"])
+        self.assertEqual(ops[11:13], ["jmp @r0", "mov r15,r4"])
+        self.assertIn("static struct { unsigned short quiet;", self.src())      # the word at vb+0
+
+    def test_a_dead_uart_is_a_lost_call_after_120_reads(self):
+        # under half a millisecond of ls_wait; 8 was a 30 us bus glitch (common/tests/test_lsnet.py counts them)
+        self.assertRegex(self.src(), r"#define LS_LSR_GONE 120\s")
+
+    def test_the_rigs_build_has_the_releases_pool_cap(self):
+        # at the cap the thunk drops the map polygon: the rig may not drop one the release draws. So one cap and one
+        # .hbss for every build, and the rig's mailbox in none of the pool's bytes but where the rig looks for it
+        s = self.src()
+        self.assertEqual(re.findall(r'#define POOL_CAP "(\w+)"', s), ["0x%08X" % (POOL_END - 0x18)])
+        self.assertEqual(re.findall(r'#define HBSS_AT "(\w+)"', s), ["0x%08X" % POOL_END])
+        self.assertIn('2: .long " POOL_CAP "', s)
+        (at,) = re.findall(r"\.mbox (0x\w+) ", ld_src())
+        self.assertEqual(int(at, 16), 0x06001400)
+        self.assertIn("#define LS_MB     0x26001400 ", s)
+        self.assertRegex((HERE / "../../rig/lsharness.py").read_text(), r'"br": dict\([^#]*mb=0x06001400,')
+
+    def test_the_freeze_report_is_off_here(self):
+        # the home keeps its 400 B floor for the game's fixes (Retail.test_the_hook_fits_its_home); make STUCK=1 for a rig
+        self.assertIn("#ifndef STUCK\n#define LS_NO_STUCK ", self.src())
+        self.assertIn("$(if $(STUCK),-DSTUCK)", (HERE / "Makefile").read_text())
+
+    def test_the_rig_counts_the_pools_refusals(self):
+        sys.path.insert(0, str(HERE / "../../rig"))
+        import lsharness
+        self.assertEqual(lsharness.POOL_HOLDS, (POOL_END - 0x060CB800) // 0x18)
+        p = {}
+        for run, wanted in ((1, 0), (2, 725), (3, 740), (4, 726), (5, 300)):
+            lsharness.pool_note(p, run, wanted)
+        self.assertEqual(p, {"most": 740, "at": 3, "refused": 16, "in": 2, "fields": 4})
+        self.assertIn("refused 16 entries in 2 fields", lsharness.pool_line(p))
+        self.assertIn("not counted", lsharness.pool_line({}))           # no probe in that hook: never "0 refused"
+
+    def test_each_pad_step_restarts_the_vblank_leaves_count(self):
+        # without it hook_vbl reads the SMPC in play, 12 s after the last wait
+        self.assertRegex(self.src(), r"CALL\(PARSE\)\(\);\n    vb\.quiet = 0;\n")
+
+    def test_the_code_above_the_pool_cap_is_copied_at_boot(self):
+        self.assertIn("    BOOT_COPY(hcode);\n", self.src())
+        sym = mkbr.symbols(HERE / "build" / "hook.sym")
+        self.assertEqual((sym["_hcode"], sym["_hcode_lma"]), (sym["_hbss_end"], sym["_text2_lma"] - sym["_hcode_end"] + sym["_hcode"]))
+        self.assertLessEqual(sym["_hcode_end"], mkbr.HOME)
 
     def test_each_step_moves_the_rng_once_and_the_counts_by_the_frame(self):
         take = re.search(r"static void take\(void\)\n\{(.*?)\n\}", self.src(), re.S).group(1)
@@ -275,7 +328,7 @@ class Source(unittest.TestCase):
         self.assertIn("{0x06029F68, PLAYER, (unsigned long)hook_player_entry}", s)
         self.assertIn("{0x0602AA44, PLAYER, (unsigned long)hook_player_entry}", s)
         pl = re.search(r"void hook_player\(unsigned long obj\)\n\{(.*?)\n\}", s, re.S).group(1)
-        self.assertIn("G.cam[*(volatile unsigned char *)(W32(obj + 4) + 2) & 0x80 ? 1 : 0] + CAM_GBR", pl)
+        self.assertIn("cam_img[*(volatile unsigned char *)(W32(obj + 4) + 2) & 0x80 ? 1 : 0] + CAM_GBR", pl)
         call = pl.index("cam_call(PLAYER, obj);\n    for")
         self.assertLess(pl.index("= mine[i];"), call)
         self.assertIn("= keep[i];", pl[call:])
@@ -285,8 +338,8 @@ class Source(unittest.TestCase):
         # slot 4: 0x060FB068); P2's pass swaps those cells (cam_swap), so slot 0 is P2 there and slot 4 would be P1
         # (NOTES.md, seat 1's console draws P1's camera)
         cam = re.search(r"void hook_cam\(unsigned long obj\)\n\{(.*?)\n\}", self.src(), re.S).group(1)
-        self.assertIn("G.cam[s][CAM_TARGET] = G.target ? G.target : 0;", cam)
-        self.assertLess(cam.index("G.cam[s][CAM_TARGET]"), cam.index("cam_swap();"))
+        self.assertIn("cam_img[s][CAM_TARGET] = G.target ? G.target : 0;", cam)
+        self.assertLess(cam.index("cam_img[s][CAM_TARGET]"), cam.index("cam_swap();"))
 
     def test_the_cameras_are_left_after_both_ran(self):
         cam = re.search(r"void hook_cam\(unsigned long obj\)\n\{(.*?)\n\}", self.src(), re.S).group(1)
@@ -328,8 +381,8 @@ class Source(unittest.TestCase):
         self.assertIn("{0x06016940, 0x060FB064, (unsigned long)warp_b}", s)
         w = re.search(r"void warp_after\(void\)\n\{(.*?)\n\}", s, re.S).group(1)
         self.assertIn("W32(p2 + 0x30 + 4 * i) = W32(p1 + 0x30 + 4 * i);", w)
-        self.assertIn("cam_shift(G.cam[0], d1);", w)
-        self.assertIn("cam_shift(G.cam[1], d2);", w)
+        self.assertIn("cam_shift(cam_img[0], d1);", w)
+        self.assertIn("cam_shift(cam_img[1], d2);", w)
 
     def test_no_nonce_reaches_the_game_after_the_probe(self):
         s = self.src()
@@ -367,8 +420,8 @@ class Source(unittest.TestCase):
         p = self.parse()
         self.assertIn("    if (S.armed)\n        PAD_TYPE[0] = BR_NO_PARSE;\n    CALL(PARSE)();", p)
         guard = p[p.index("    if (PAD_TYPE[0] != BR_NO_PARSE) {"):]
-        self.assertLess(guard.index("G.local = 0;"), guard.index("    }\n    ls_leave_watch"))
-        self.assertIn("G.stick = PAD_TYPE[i] == 7", guard[:guard.index("    }\n    ls_leave_watch")])
+        self.assertLess(guard.index("G.local = 0;"), guard.index("    }\n    leave_watch"))
+        self.assertIn("G.stick = PAD_TYPE[i] == 7", guard[:guard.index("    }\n    leave_watch")])
         self.assertIn("#define BR_NO_PARSE 0xFF", self.src())     # no connector type the parser writes
 
     def test_the_stick_goes_up_with_the_button_word(self):
@@ -416,7 +469,7 @@ class Source(unittest.TestCase):
 
     def test_a_teleport_brings_its_camera(self):
         tp = re.search(r"static void teleport\(int seat\)\n\{(.*?)\n\}", self.src(), re.S).group(1)
-        self.assertIn("G.cam[seat][i] = G.cam[!seat][i];", tp)
+        self.assertIn("cam_img[seat][i] = cam_img[!seat][i];", tp)
         self.assertIn("cam_leave();", tp)
 
     def test_the_position_poll_is_the_sessions(self):
@@ -487,7 +540,7 @@ class Source(unittest.TestCase):
         for lit in ("0x06038A00", "0x060390C0", "0x0603A048", "0x0603B6AC", "0x0603BFDC", "0x0603C064"):
             self.assertIn("{%s, NEAR_A, (unsigned long)near_a}" % lit, s)
         self.assertIn("{0x06039FEC, NEAR_B, (unsigned long)near_b}", s)
-        self.assertIn("near_cell[1] = (unsigned long)G.cam[1];", s)
+        self.assertIn("near_cell[1] = (unsigned long)cam_img[1];", s)
         self.assertIn("add #4,r9", s)
         # ... or near either player (a room camera, mode 3, holds both cameras in P1's room: a survivor near P2 alone)
         self.assertIn("near_cell[2] = P1_OBJ;", s)
@@ -531,7 +584,7 @@ class Source(unittest.TestCase):
         for lit in ("0x0600F7E8", "0x0601039C", "0x06034AAC"):
             self.assertIn("{%s, 0x060FB09C, (unsigned long)&view_ptr}" % lit
                           if lit == "0x0600F7E8" else "{%s, 0x060FB0A0, (unsigned long)&view_ptr}" % lit, s)
-        self.assertIn("view_ptr = (unsigned long)G.cam[br_view_seat(G.seat)];", s)
+        self.assertIn("view_ptr = (unsigned long)cam_img[br_view_seat(G.seat)];", s)
 
     def test_the_map_is_drawn_for_this_consoles_players_zone(self):
         # the slave's zone lookup 0x060349F0 (the map renderer's, 0x060376CE) reads its player through its sole
@@ -551,8 +604,8 @@ class Source(unittest.TestCase):
 
     def test_the_simulation_keeps_the_agreed_camera(self):
         s = self.src()
-        self.assertIn("    cam_load(G.cam[0]);                     /* the agreed camera for the simulation */", s)
-        self.assertIn("view_matrix(G.cam[br_view_seat(G.seat)]);", s)
+        self.assertIn("    cam_load(cam_img[0]);                     /* the agreed camera for the simulation */", s)
+        self.assertIn("view_matrix(cam_img[br_view_seat(G.seat)]);", s)
 
     def movie(self):
         return re.search(r"void hook_movie\(void\)\n\{(.*?)\n\}", self.src(), re.S).group(1)
@@ -574,7 +627,7 @@ class Source(unittest.TestCase):
         run = m[at:m.index("cam_call(MOV_FRAME, 0);", at)]
         self.assertIn("ls_poll();", run)
         self.assertIn("ls_offer();", run)
-        self.assertIn("if (ls_have())", run)
+        self.assertIn("if (ls_ask(G.mfield))", run)
         self.assertNotIn("ls_next", run)
         self.assertNotIn("ls_wait", run)
         parse = re.search(r"long hook_parse\(void\)\n\{(.*?)\n\}", self.src(), re.S).group(1)
@@ -722,8 +775,8 @@ class Source(unittest.TestCase):
 
     def test_each_console_follows_its_own_player_in_the_arena(self):
         cam = re.search(r"void hook_cam\(unsigned long obj\)\n\{(.*?)\n\}", self.src(), re.S).group(1)
-        self.assertIn("if (G.vs_on)\n            G.cam[s][0] = CAM_FOLLOW;", cam)
-        self.assertLess(cam.index("G.cam[s][0] = CAM_FOLLOW;"), cam.index("cam_load(G.cam[s]);"))
+        self.assertIn("if (G.vs_on)\n            cam_img[s][0] = CAM_FOLLOW;", cam)
+        self.assertLess(cam.index("cam_img[s][0] = CAM_FOLLOW;"), cam.index("cam_load(cam_img[s]);"))
 
     def test_each_arena_camera_stays_inside_the_map(self):
         # the camera handler's mode 0 (table 0x06023B24, read by its two dispatchers 0x06023A7E/0x06023F80) runs the
@@ -849,9 +902,10 @@ class Source(unittest.TestCase):
     def test_every_scene_leaves_on_abc_start(self):
         s = self.src()
         p = re.search(r"long hook_parse\(void\)\n\{(.*?)\n\}", s, re.S).group(1)
-        self.assertIn("ls_leave_watch((G.local & (BR_ABC | BR_START)) == (BR_ABC | BR_START));", p)
-        self.assertLess(p.index("ls_leave_watch("), p.index("if (S.armed)" + chr(10) + "        feed_tables();"))   # in every scene, armed or not
-        self.assertNotIn("if (S.armed)" + chr(10) + "        ls_leave_watch", p)
+        self.assertIn("leave_watch((G.local & (BR_ABC | BR_START)) == (BR_ABC | BR_START));", p)
+        self.assertIn("void leave_watch(int held)\n{\n    ls_leave_watch(held);\n}", self.src())
+        self.assertLess(p.index("    leave_watch("), p.index("if (S.armed)" + chr(10) + "        feed_tables();"))   # in every scene, armed or not
+        self.assertNotIn("if (S.armed)" + chr(10) + "        leave_watch", p)
         self.assertIn("{0x06006C5C, PARSE, (unsigned long)hook_parse},", s)       # the pad step's (and the movie's)
 
     def test_every_game_exit_is_a_leave_in_a_session(self):
@@ -910,7 +964,7 @@ class Source(unittest.TestCase):
         self.assertLess(s.index("#define LS_WAIT_SPIN()"), s.index('#include "lsnet.h"'))
         ls = LSNET_SRC or (HERE.parent / "common" / "lsnet.h").read_text().replace("\r\n", "\n")
         wait = re.search(r"LS_FN void ls_wait\(void\)\n\{(.*?)\n\}", ls, re.S).group(1)
-        self.assertIn("for (;;) {\n#ifdef LS_WAIT_SPIN\n        LS_WAIT_SPIN();\n#endif\n        ls_rx();", wait)
+        self.assertIn("for (;;) {\n#ifdef LS_WAIT_SPIN\n        LS_WAIT_SPIN();\n#endif\n", wait)
 
     def test_a_session_skips_the_boot_intro_on_every_console(self):
         # before the title arms the session each console boots alone: a skip on one Saturn left it waiting on a black
@@ -1115,18 +1169,16 @@ class Retail(unittest.TestCase):
         sym = mkbr.symbols(HERE / "build" / "hook.sym")
         self.assertEqual(sym["_text2"], mkbr.HOME)
         self.assertGreaterEqual(mkbr.HOME, POOL_END)                # the capped pool never reaches it
-        # one cap for every build, 0x060CFBE8 (the user, 2026-12-21; its high-water proof: NOTES.md, The pool cap),
-        # with Aether's stub copy's home part above it (.hbss 0x060CFC00), not in the home's bss
-        self.assertIn('#define POOL_CAP "0x060CFBE8"', hook_src())
-        self.assertNotIn('#define POOL_CAP "0x060CFFE8"', hook_src())
+        # Aether's stub copy's home part above the pool's cap (.hbss), not in the home's bss
         self.assertIn('unsigned int igr_h[BR_IGR_LONGS - IGR_T - IGR_M] __attribute__((section(".hbss")));', hook_src())
-        self.assertEqual(sym["igr_h" if "igr_h" in sym else "_igr_h"], 0x060CFC00)
-        self.assertIn('2: .long " POOL_CAP "', hook_src())
+        self.assertEqual(sym["igr_h" if "igr_h" in sym else "_igr_h"], POOL_END)
         self.assertLessEqual(sym["_bss_end"], sym["_bss_max"])
         self.assertLessEqual(sym["_bss_max"] + 0x200, CLEAN[1])          # 512 B of margin to the object pool
         hs = HERE / "build-harness" / "hook.sym"
         if hs.exists():                                                   # the rig's mailbox: HARNESS builds only
-            self.assertEqual(mkbr.symbols(hs)["_bss_max"], 0x060D3600)       # its mailbox at 0x060CFE00
+            self.assertEqual(mkbr.symbols(hs)["_bss_max"], 0x060D3600)
+            self.assertEqual(mkbr.symbols(hs)["_hbss_start"], POOL_END)
+        self.assertFalse([s for s in sym if "ls_stuck" in s or "ls_sk" in s])     # built with STUCK=1: not a release
         # the headroom floor: 768 B in the release build (was 4 KB, then 1 KB for the mission end's _stash, 2,604 B,
         # 2026-12-17; then 408 B of Aether's stub copy, 2026-12-18: NOTES.md, In-game reset); the HARNESS build fits
         # (its bss assert above)

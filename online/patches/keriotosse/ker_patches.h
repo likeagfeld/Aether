@@ -13,6 +13,7 @@ static const struct ker_patch ker_chek_splash_skip[] = {
 };
 /* @end */
 
+#define KV_LOGOSKIP ((u32)ker_logo_skip)
 #define KV_SYNCH   ((u32)ker_synch)
 #define KV_PERPTR  ((u32)&ker_per_ptr)
 #define KV_PC1     ((u32)&ker_pc1)
@@ -63,6 +64,13 @@ static const struct ker_patch ker_cold_vs[] = {
 static const struct ker_patch ker_cold_vs_restore[] = {
     KP(0x06016D10, 4, 0x06016B70, 0x06016B88),
 };
+
+/* A session's intro movie: its loop's skip test. */
+/* @table ker_logo_online /LOGO.BIN 0x0601D000 */
+static const struct ker_patch ker_logo_online[] = {
+    KP(0x0601D508, 4, 0x0601E84C, KV_LOGOSKIP),
+};
+/* @end */
 
 /* AR 36018BA8 0005 equivalent, always (online and offline): the 5 MENU
  * readers of the unlock byte 0x06018BA8 load 5 instead (mov.b @r1,r1 ->

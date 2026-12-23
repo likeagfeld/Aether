@@ -44,14 +44,21 @@ lockstep START launches GHIP.BIN, FLD_KNL.BIN loads GH/0KRNL.BIN and GHIP.BIN's 
   in a session its device check sees one internal device, so its prompts come out alike). The first run comes about
   15 s after boot in Beetle, inside the helper's LS_NO_SHOW_S.
 - Movies (DEMO.BIN: the intro and the attract): its vblank-in's pad step (literal 0x0606053C) goes to hook_step, which
-  there takes a run only once its bundle is in (never a wait), so the movie plays at its own speed and either player's
+  there takes a run only once its bundle is in (never a wait: ls_ask, which has a lost bundle sent again), so the movie plays at its own speed and either player's
   Start skips it on every console. When the next overlay loads, every console steps on with LS_PAD_SYNC (masked)
   until a bundle where every seat is SYNC, so all leave the movie at one run.
 - A+B+C+Start held two fields (port 1's first record, read in every vblank-out pad read, from hook_boot on) leaves at
-  once through lsnet's ls_sysres (Aether's guard; none: the console stops on orange). Loads read no pad.
+  once through lsnet's ls_sysres (Aether's guard; none: the console stops on orange). Loads read no pad. A wait for a
+  partner who has gone masks that read, so ls_wait asks the SMPC itself from its 60th vblank on (LS_WAIT_LEAVE).
+  Beetle, HARNESS, bundles stopped at run 2000, the combo 120 fields later: not left after 600 fields before it, 5 with
+  it. With the display off (TVSTAT) the wait cannot leave. Not run on a Saturn.
 - .text2 (the movie code, the save's BUP_Init and the background read's wait) runs from the AIP's dead code at
   0x06002E00: mkgh.py appends it to BUP_CHK.BIN (0x1508 bytes, in its last sector) and hook_ovl copies it when that
-  file loads, before it runs.
+  file loads, before it runs. That sector's 760 bytes are its limit, not the RAM (1,196): 4 B free, 12 B in the tail.
+  LS_LSR_GONE (the bound on a UART that reads 0xFF, 64 B) does not fit and is left out.
+  Rig, two consoles (rig/twocon.py, Beetle; modelled timing): the intro skipped by either seat, also with a bundle lost
+  on each console, a 150 ms CD delay and 90 fields of skew: left at one run on both. 6,001 runs to the first fight, 1,500
+  checks, 0 desyncs. The partner gone: A+B+C+Start leaves 6 fields after the press.
 - Per game step: the next run's pad goes up and its bundle is awaited in the vblank-out pad read, after the frame's
   step and before the main loop is released, with every interrupt masked; the pad step fills a six-player tap with
   `seats` pads, forces the key config and counts 0x0601D6B8.

@@ -35,7 +35,8 @@ IP_FIRST_READ = 0xF0
 IP_JSR_LIT = 0xFE0                # the IP's last jsr, to the game's entry
 IP_MD5 = "c765bda2f58f19c36fd4dd377de490ed"
 HOOK_BASE = 0x06003480            # after the IP's own variables (to 0x0600345F)
-TEXT2_BASE = 0x060023C0           # .text2's home, in the IP's security code: it rides past 1STPROG.BIN's 340704 bytes
+TEXT2_BASE = 0x06002D50           # .text2's home, the IP's dead code: it rides past 1STPROG.BIN's 340704 bytes
+BSS_MAX = 0x06002800              # Aether's in-game-reset stub (to 0x06002D47)
 MAILBOX = 0x06003FF8
 GAME_ENTRY = 0x060101D8
 GAME_BASE = 0x06004000
@@ -157,7 +158,8 @@ def main():
         raise SystemExit("IP tail is not empty")
     hook = Path(a.hook).read_bytes()
     sym = symbols(Path(a.hook).with_suffix(".sym"))
-    if sym["_hook_synch"] != HOOK_BASE or sym["_hook_end"] > MAILBOX or sym["_bss_end"] > 0x06002D60 or             sym["_text2"] != TEXT2_BASE:
+    if sym["_hook_synch"] != HOOK_BASE or sym["_hook_end"] > MAILBOX or sym["_bss_end"] > BSS_MAX or \
+            sym["_text2"] != TEXT2_BASE:
         raise SystemExit("hook does not sit in the IP tail (%08X-%08X)" % (HOOK_BASE, sym["_hook_end"]))
     tail, text2 = hook[:sym["_hook_end"] - HOOK_BASE], hook[sym["_hook_end"] - HOOK_BASE:]
     if len(text2) != sym["_text2_end"] - sym["_text2"]:
