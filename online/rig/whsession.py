@@ -5,7 +5,8 @@ verdict for each (rig/whverdict.py), clean-up.
   whsession.py run EVIDENCE_DIR [--online DIR] [--sessions turns,skier,waiter] [--allow-pid N,N]
   whsession.py run EVIDENCE_DIR --sessions census   (about 45 minutes: each event's fields a frame and runs a second)
   whsession.py run EVIDENCE_DIR --sessions presses --retail CUE [--events 2]   (rig/whpresses.py: per event, do the
-                                                 presses the active player drops or delays do anything? 11 events: 1-2 h)
+                                                 presses the active player drops or delays do anything? 2 events: about
+                                                 11 min, at most 32; 11 events: about 70 min, at most 122)
   whsession.py preflight [--online DIR]          the checks alone; starts nothing
   whsession.py clean EVIDENCE_DIR/RUN            ends what a run killed outright left behind
 
@@ -15,7 +16,8 @@ skier: seat 2 leaves in its own first jump. waiter: seat 2 leaves in seat 1's fi
 games' own run count and state words. Results go to EVIDENCE_DIR/<date>-winter-heat-two-consoles/: RESULT.txt, and a
 folder a session with whactive's report.json, each console's logs and screenshots.
 Ctrl-C or SIGTERM ends it cleanly. Exit 0: all passed; 1: a check failed; 2: a check was not seen; 3: preflight
-refused; 4: a session timed out or died; 130: stopped."""
+refused; 4: a session timed out or died; 5: the Mac was too slow for the times measured, run it again; 130: stopped.
+RESULT.txt names what else used the Mac as each session began and ended."""
 
 import argparse
 import ast
@@ -51,7 +53,7 @@ SESSIONS = {
     "skier": (["--menu", "6", "--leave", "2,5,90,2", "--events", "9", "--presses", "100000", "--secs", "900"], 1500),
     "waiter": (["--menu", "6", "--leave", "2,5,90,1", "--events", "9", "--presses", "100000", "--secs", "900"], 1500),
     "census": (["--menu", "2", "--both", "12", "--events", "11", "--presses", "100000", "--secs", "3600"], 4500),
-    "presses": (None, 3 * 3600),
+    "presses": (None, None),            # rig/whpresses.py limit_s, and two minutes to end by itself
 }
 BUSY = re.compile(r"(?:^|[/\s])(?:dlink|beetle_probe|worker_probe|macemu|lsharness|twocon|whactive|whsession|whpresses|fakemm|sbemu|"
                   r"netlink_bridge|sbhelper[\w-]*)\.py\b|/beetle-modem/|retroarch|mednafen|kronos|yabause", re.I)
@@ -197,6 +199,43 @@ class Mine:
         return self.look()
 
 
+def others(mine, n=6):
+    """The processes using the most CPU that are not ours: "85% name (pid)"."""
+    ours = mine.look()
+    rows = subprocess.run(["ps", "-Aro", "pid=,pcpu=,command="], stdout=subprocess.PIPE, universal_newlines=True,
+                          errors="replace").stdout.splitlines()
+    out = []
+    for line in rows:
+        w = line.split(None, 2)
+        if len(w) == 3 and int(w[0]) not in ours and int(w[0]) != os.getpid() and float(w[1]) >= 5:
+            out.append("%s%% %s (%s)" % (w[1], SCRIPT.sub("", w[2])[:70], w[0]))
+    return "; ".join(out[:n]) or "nothing over 5%"
+
+
+class Load:
+    """What else used the Mac while a session ran: 20 s in, and the last look before it ended (one each 15 s)."""
+
+    def __init__(self, mine, first=20.0, every=15.0):
+        self.mine, self.first, self.every, self.done = mine, first, every, threading.Event()
+        self.seen = []
+        self.t = threading.Thread(target=self._look, daemon=True)
+        self.t.start()
+
+    def _look(self):
+        wait = self.first
+        while not self.done.wait(wait):
+            self.seen[1:] = [(time.strftime("%H:%M:%S"), "%.1f" % os.getloadavg()[0], others(self.mine))]
+            wait = self.every
+
+    def stop(self):
+        self.done.set()
+        self.t.join(5)
+        if not self.seen:
+            return ["   what else used the Mac: not looked at, the session was over in %.0f s" % self.first]
+        return ["   what else used the Mac, %s (%s, load %s): %s" % ((what,) + x) for what, x in zip(
+            ("as it began", "as it ended"), (self.seen[0], self.seen[-1]))]
+
+
 NOHUP = signal.getsignal(signal.SIGHUP) == signal.SIG_IGN
 
 
@@ -276,13 +315,17 @@ def run(a):
                     codes.add(3)
                     break
             args, secs = SESSIONS[name]
+            secs = secs or whpresses.limit_s(a.events) + 120
             tell("== %s: started, at most %d min" % (name, secs // 60))
             t0, d = time.monotonic(), out / name
             cmd = ["/usr/bin/python3", str(HERE / "whactive.py"), str(d), "--online",
                    str(Path(a.online).resolve() / CARD_DIR), "--mode", "adaptive", "--delay", "6"] + (args or [])
             if name == "presses":
                 cmd = ["/usr/bin/python3", str(HERE / "whpresses.py"), a.retail, str(d), "--events", str(a.events)]
+            load = Load(mine)
             how, rc, left = play(cmd, out / ("%s.log" % name), secs, mine)
+            for line in load.stop():
+                tell(line)
             tell("== %s: %s after %.0f min, exit %s%s" % (name, how, (time.monotonic() - t0) / 60, rc,
                                                           "; LEFT RUNNING %s" % left if left else ""))
             if how != "done" or rc or left:
@@ -295,9 +338,12 @@ def run(a):
                 tell("%-8s  %-38s %s" % (st, what, why[:600]))
             codes |= {1} if any(x[0] == whverdict.FAIL for x in v) else set()
             codes |= {2} if any(x[0] == whverdict.UNSEEN for x in v) else set()
-        code = next((c for c in (1, 4, 3, 2) if c in codes), 0)
+            codes |= {5} if any(x[0] == whverdict.SLOW for x in v) else set()
+        code = next((c for c in (1, 4, 3, 5, 2) if c in codes), 0)
         tell("RESULT %d: %s" % (code, {0: "every check passed", 1: "a check FAILED", 2: "a check was NOT SEEN",
-                                       3: "the bench was not free for every session", 4: "a session timed out or died"}[code]))
+                                       3: "the bench was not free for every session", 4: "a session timed out or died",
+                                       5: "RUN AGAIN: the Mac was too slow, so the times are not the game's; nothing "
+                                          "else failed"}[code]))
     except Stopped as e:
         code = 130
         tell("stopped by %s: this run proves nothing" % e)

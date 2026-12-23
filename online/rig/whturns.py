@@ -16,7 +16,7 @@ STEPS = {0: "character select", 1: "character select", 2: "character select", 6:
 def runs(path):
     """run -> the (state, step, turn bytes) read there (once a video frame), in order."""
     run, now, out = 0, {"st": "0000", "step": "0000", "turn": "00000000"}, {}
-    for line in Path(path).read_text(errors="replace").splitlines():
+    for line in path.read_text(errors="replace").splitlines():
         for k, v in re.findall(r"\b(run|st|step|turn)=([0-9a-f]+)", line):
             if k != "run":
                 now[k] = v

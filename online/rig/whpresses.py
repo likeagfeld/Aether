@@ -11,12 +11,18 @@ points with every pad up for 20 runs: they must repeat. Then the same pads again
   waiting  every other seat's buttons and directions through the turn (never START, which pauses)
   over     every other seat's A and LEFT held from 8 runs before the turn's end to 6 after
 A point that differs from the control's: those presses matter in that event, and the next pass leaves it and the ones
-before it out. OUT/presses.json has it all."""
+before it out. OUT/presses.json has it all, as far as it got.
+A line every 10 s says where the game is. A pass that is not at the first event in 5 minutes, an event or a pass that
+takes too long, and the whole past limit_s() stop it: a screenshot, the state words, what was found so far, exit 1."""
 
 import argparse
 import json
+import shutil
+import signal
 import subprocess
 import sys
+import tempfile
+import time
 import zlib
 from pathlib import Path
 
@@ -33,10 +39,65 @@ PADS = ((0x06062D50, 0x06062DA0), (0x0606D4B4, 0x0606D4D4))      # the pads them
 A, B, LEFT = 0x0400, 0x0100, 0x4000
 KEYS = (0x0400, 0x0100, 0x0200, 0x8000, 0x4000, 0x2000, 0x1000, 0x0080, 0x0040, 0x0020, 0x0010, 0x0008)
 SHOTS = (0, 5, 10)
+SAY_S = 10.0
+BOOT_S, FIRST_S, FIRST_RUNS = 180.0, 300.0, 9000      # to lockstep's start; to the first event (run 2,941 on 2026-12-23)
+EVENT_RUNS, EVENT_S = 9000, 600.0                       # an event and the way to the next (6,250 runs at most, by NOTES.md)
 
 
-class Quiet(Exception):
+def limit_s(events):
+    """The whole study's time: five passes at 74 runs/s are about 11 minutes for 2 events and 70 for 11."""
+    return 600.0 + 600.0 * events
+
+
+class Stopped(Exception):
     pass
+
+
+class Meter:
+    """Where the game is, said every SAY_S, and the limits: every loop over fields calls tick()."""
+
+    def __init__(self, say, total, clock=time.monotonic):
+        self.say, self.clock = say, clock
+        self.end = clock() + total
+        self.total = total
+        self.begin("start")
+
+    def begin(self, what):
+        """A pass (or its boot) begins."""
+        self.what, self.t0 = what, self.clock()
+        self.events, self.inside, self.mark, self.mark_run = 0, False, self.t0, 0
+        self.said, self.fields, self.fields0, self.run0, self.last = self.t0, 0, 0, 0, 0
+
+    def words(self, p):
+        st, step, who = p.now if p else (0, 0, ())
+        return "state %d step %02X turn of %s, event %d" % (st, step, "+".join("%dP" % (k + 1) for k in who) or "nobody",
+                                                           self.events)
+
+    def tick(self, run, p=None):
+        self.fields += 1
+        if p is not None:
+            now = bool(p.now[0]) and p.now[1] == 0x0A
+            if now and not self.inside:
+                self.events += 1
+                self.mark, self.mark_run = self.clock(), run
+            self.inside = now
+        t = self.clock()
+        if t - self.said >= SAY_S:
+            dt = t - self.said
+            self.say("%s: %.0f fields/s, %.0f runs/s, run %d, %s" % (
+                self.what, (self.fields - self.fields0) / dt, (run - self.run0) / dt, run, self.words(p)))
+            self.said, self.fields0, self.run0 = t, self.fields, run
+        took, runs, why = t - self.mark, run - self.mark_run, None
+        if t > self.end:
+            why = "the whole study's limit, %.0f min" % (self.total / 60)
+        elif p is None:
+            why = "lockstep did not start in %.0f s" % took if took > BOOT_S else None
+        elif not self.events and (took > FIRST_S or runs > FIRST_RUNS):
+            why = "no event in %.0f s and %d runs" % (took, runs)
+        elif self.events and (took > EVENT_S or runs > EVENT_RUNS):
+            why = "event %d not over, or no other after it, in %.0f s and %d runs" % (self.events, took, runs)
+        if why:
+            raise Stopped("%s: %s (run %d, %s)" % (self.what, why, run, self.words(p)))
 
 
 def turns_of(log, end):
@@ -89,8 +150,8 @@ def pad_at(add, seat, frame):
 class Pass:
     """One console played through once. table: the pads by (seat, frame), or None: made here from what the game shows."""
 
-    def __init__(self, h, seats, table, base):
-        self.h, self.seats, self.table, self.base = h, seats, table, base
+    def __init__(self, h, seats, table, base, meter):
+        self.h, self.seats, self.table, self.base, self.meter = h, seats, table, base, meter
         self.made, self.log, self.now, self.since = {}, [], (0, 0, ()), 0
         self.add = {}
         h.local = lambda run: self.pad(0, run + DELAY)
@@ -103,15 +164,16 @@ class Pass:
         return v
 
     def play(self, seat, frame):
-        """The first pass: the competitors mash, a new one only after QUIET runs; between turns seat 1 taps A."""
+        """The first pass: the competitors mash, a new one only after QUIET runs; everywhere else every seat does: each
+        must pick its own skier, and enter its own name."""
         run, (st, step, who) = frame - DELAY, self.now
         if run < 400:
             return self.base(run, seat)
         if run - self.since < QUIET:
             return 0
         if st and step == 0x0A and who:
-            return self.base(run, seat) & ~0x0800 if seat in who else 0
-        return A if not seat and run % 40 < 4 else 0
+            return self.base(run, seat) if seat in who else 0
+        return self.base(run, seat)
 
     def look(self):
         p = self.h.s.peek
@@ -129,6 +191,7 @@ class Pass:
         h, last, still = self.h, None, 0
         while True:
             run = self.look()
+            self.meter.tick(run, self)
             each(run)
             if stop(run):
                 return run
@@ -136,7 +199,7 @@ class Pass:
             still = 0 if run != last else still + 1
             last = run
             if still > 3600:
-                raise Quiet("no step for %d fields at run %d" % (still, run))
+                raise Stopped("%s: no step for %d fields (run %d, %s)" % (self.meter.what, still, run, self.meter.words(self)))
 
 
 def states(h, ranges, noise):
@@ -201,7 +264,7 @@ def replay(h, p, add, points, keep, control=None, ranges=(), noise=()):
             got, h.held[at] = h.held[at], None
             event = due.get(at)
             if event is None:
-                raise Quiet("the hook held run %d, not a point" % at)
+                raise Stopped("the hook held run %d, not a point" % at)
             if control is None:
                 keep[at] = [zlib.compress(x, 1) for x in got]
             else:
@@ -212,49 +275,77 @@ def replay(h, p, add, points, keep, control=None, ranges=(), noise=()):
     p.until(lambda run: found or run > last + 4, check)
     missed = [x for x in due if x not in h.held and not found]
     if missed:
-        raise Quiet("no state was held at runs %s" % missed[:6])
+        raise Stopped("no state was held at runs %s" % missed[:6])
     return found[0] if found else None
 
 
-def study(make, seats, events, base, shot, ranges, noise, say=print):
-    """All the passes. make(): a fresh console, stepped to lockstep's start. The result, as presses.json holds it."""
-    h = make()
-    p = Pass(h, seats, None, base)
+def study(make, seats, events, base, shot, ranges, noise, say=print, clock=time.monotonic, save=lambda out: None):
+    """All the passes. make(meter): a fresh console, stepped to lockstep's start. The result, as presses.json holds it:
+    with "stopped" when a limit ended it, holding what was found before."""
+    meter = Meter(say, limit_s(events), clock)
+    out = dict(seats=seats, events=events, turns=[], shots=[], answers={}, control=None, stopped=None)
+    last = [None]
+
+    def fresh(what, table):
+        meter.begin(what + ", booting")
+        last[0] = h = make(meter)
+        meter.begin(what)
+        return h, Pass(h, seats, table, base, meter)
+    try:
+        passes(out, fresh, events, seats, shot, ranges, noise, say, save)
+    except Stopped as e:
+        out["stopped"] = str(e)
+        say("STOPPED " + str(e))
+        try:
+            if last[0] is not None:
+                shot(last[0], "stopped.png")
+                say("the screen then: stopped.png")
+        except Exception as x:          # noqa: B902  the reason above matters more than the picture
+            say("no screenshot: %s" % x)
+    save(out)
+    return out
+
+
+def passes(out, fresh, events, seats, shot, ranges, noise, say, save):
+    h, p = fresh("first pass", None)
     turns, shots = first_pass(p, events, lambda name: shot(h, name))
     table = p.made
     say("first pass: %d turns in %d events" % (len(turns), events))
-    out = dict(seats=seats, events=events, turns=turns, shots=shots, answers={}, control=None)
+    out.update(turns=turns, shots=shots)
+    save(out)
     all_events = {t[0] for t in turns}
     plans = {m: extras(turns, m, seats, all_events) for m in MODES}
     every = sorted({x for m in MODES for x in plans[m][1]})
     control = {}
-    for pass_ in ("kept", "repeats"):
-        h = make()
-        got = replay(h, Pass(h, seats, table, base), {}, every, control, None if pass_ == "kept" else control, ranges, noise)
+    for what in ("control, kept", "control, again"):
+        h, p = fresh(what, table)
+        got = replay(h, p, {}, every, control, None if what.endswith("kept") else control, ranges, noise)
         if got:
             out["control"] = "the same pads gave another state at run %d (%s): nothing below can be told" % (got[0], got[3])
             say(out["control"])
-            return out
+            return
     out["control"] = "%d points repeat" % len(every)
     say("control: " + out["control"])
+    save(out)
     for m in MODES:
         rest = set(all_events)
         while True:
             add, points = extras(turns, m, seats, rest)
             if not points:
                 break
-            h = make()
-            got = replay(h, Pass(h, seats, table, base), add, points, None, control, ranges, noise)
+            h, p = fresh(m, table)
+            got = replay(h, p, add, points, None, control, ranges, noise)
             upto = got[1] if got else max(rest) + 1
             for e in sorted({x[1] for x in points}):
                 if e < upto:
                     out["answers"]["%s %d" % (m, e)] = ["does nothing", ""]
+            if got:
+                out["answers"]["%s %d" % (m, upto)] = ["matters", "run %d: %d bytes, %s" % (got[0], got[2], ", ".join(got[3]))]
+                say("%s: matters in %s (run %d, %d bytes)" % (m, name(upto), got[0], got[2]))
+                rest = {e for e in rest if e > upto}
+            save(out)
             if not got:
                 break
-            out["answers"]["%s %d" % (m, upto)] = ["matters", "run %d: %d bytes, %s" % (got[0], got[2], ", ".join(got[3]))]
-            say("%s: matters in %s (run %d, %d bytes)" % (m, name(upto), got[0], got[2]))
-            rest = {e for e in rest if e > upto}
-    return out
 
 
 def name(e):
@@ -265,7 +356,7 @@ def table_text(out):
     """A line an event: each mode's answer, and what its turns' first runs show."""
     what = {"early": "a new skier's early press", "waiting": "a waiting player's buttons in the turn",
             "over": "... held over its end"}
-    lines = ["control: %s" % out["control"]]
+    lines = (["STOPPED %s" % out["stopped"]] if out["stopped"] else []) + ["control: %s" % out["control"]]
     for e in range(out["events"]):
         kinds = sorted({len(t[1]) for t in out["turns"] if t[0] == e})
         black = [s[4] for s in out["shots"] if s[0] == e]
@@ -285,7 +376,8 @@ def verdict(d):
         return [("NOT SEEN", "the presses' answers", "no presses.json")]
     out = json.loads(f.read_text())
     ok = bool(out["control"]) and out["control"].endswith("repeat")
-    v = [("PASS" if ok else "NOT SEEN", "the same pads give the same game", str(out["control"]))]
+    v = [("NOT SEEN", "it ran to the end", "stopped: " + out["stopped"])] if out["stopped"] else []
+    v += [("PASS" if ok else "NOT SEEN", "the same pads give the same game", str(out["control"]))]
     for e in range(out["events"]):
         solo = any(t[0] == e and len(t[1]) == 1 for t in out["turns"])
         waits = any(t[0] == e and len(t[1]) < out["seats"] for t in out["turns"])
@@ -302,12 +394,11 @@ def console(cue, out, seats):
     """The kit's side: lsharness's console, booted to lockstep's start."""
     import lsharness
 
-    def make():
+    def make(meter):
         h = lsharness.Harness("wh", cue, out, DELAY, seats=seats)
         while not h.armed:
             h.field(None)
-            if h.fields > 20000:
-                raise Quiet("never armed")
+            meter.tick(0)
         return h
 
     def shot(h, name):
@@ -330,15 +421,23 @@ def main():
     if not a.inside:                    # the emulator core lives in the kit's own Python
         import lsharness
         from kit import kit
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
         out.mkdir(parents=True)
-        cue = lsharness.plain_disc("wh", str(Path(a.cue).resolve()), str(out / "disc"))
-        return subprocess.call([str(kit() / ".venv/bin/python"), str(Path(__file__).resolve()), cue, str(out), "--inside",
-                                "--events", str(a.events), "--seats", str(a.seats)])
+        disc = tempfile.mkdtemp(prefix="wh-presses-")       # the game's own data: never left beside the results
+        try:
+            cue = lsharness.plain_disc("wh", str(Path(a.cue).resolve()), disc)
+            return subprocess.call([str(kit() / ".venv/bin/python"), str(Path(__file__).resolve()), cue, str(out), "--inside",
+                                    "--events", str(a.events), "--seats", str(a.seats)])
+        finally:
+            shutil.rmtree(disc, True)
     make, shot, ranges, noise, base = console(a.cue, str(out), a.seats)
-    got = study(make, a.seats, a.events, base, shot, ranges, noise, lambda m: print(m, flush=True))
-    (out / "presses.json").write_text(json.dumps(got, indent=1))
+
+    def say(m):
+        print(time.strftime("%H:%M:%S"), m, flush=True)
+    got = study(make, a.seats, a.events, base, shot, ranges, noise, say,
+                save=lambda d: (out / "presses.json").write_text(json.dumps(d, indent=1)))
     print("\n".join(table_text(got)), flush=True)
-    return 0
+    return 1 if got["stopped"] else 0
 
 
 if __name__ == "__main__":

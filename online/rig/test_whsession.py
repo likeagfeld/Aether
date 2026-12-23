@@ -331,7 +331,10 @@ class Verdict(unittest.TestCase):
         (the lines are the ones an earlier three-seat leave logged)."""
         turn = next(x for x in self.spans() if x[0] == seat)
         run = turn[1] + 150
-        self.cut(2, run, "x lockstep 1: our player leaves; the others play on with an idle pad in our port\n")
+        when = self.cut(2, run)
+        said = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(when)) + ",%03d sbhelper INFO lockstep" % (when % 1 * 1000)
+        self.text[2, "sbhelper.log"] += (said + ": our player pressed A+B+C+Start at run %d: leaving the game\n" % run + said +
+                                         " 1: our player leaves; the others play on with an idle pad in our port\n")
         t = self.text[1, "watch.log"].splitlines(True)
         k = next(i for i, x in enumerate(t) if " run=%08x" % (run + 1) in x)
         self.text[1, "watch.log"] = "".join(t[:k] + [
@@ -355,6 +358,41 @@ class Verdict(unittest.TestCase):
         self.leave(1, 1.0)
         self.assertEqual({k for k, v in self.judge("waiter").items() if v[0] != wv.PASS} - set(self.NOT_WATCHED), set())
 
+    def test_presses_on_a_console_that_has_left_are_not_the_sessions(self):
+        self.leave(2, 8.0)
+        t = float(self.text[2, "watch.log"].splitlines()[-1].split()[0])
+        junk = ["%.4f 9 0 run=00000000 st=0000 step=0000 turn=00000000 p1=0000 p2=0000 stalls=0000" % (t + 1)]
+        junk += ["%.4f 9 %d run=%08x" % (t + 2 + k * 0.5, k % 2 * 256, k) for k in range(100)]
+        self.text[2, "watch.log"] += "\n".join(junk) + "\n"
+        name = "seat 2's menu presses each read once"
+        words = [" p1=ffff p2=ffff", " p1=ffff p2=ffff"]
+        for i in (1, 2):                                                # (that evidence watched no pad words)
+            self.text[i, "watch.log"] = self.text[i, "watch.log"].replace(" run=", words[i - 1] + " run=", 1)
+        self.assertNotEqual(self.judge("skier").get(name, (wv.PASS,))[0], wv.FAIL)
+        self.assertEqual({k for k, x in self.judge("skier").items() if x[0] != wv.PASS} - set(self.NOT_WATCHED), set())
+        with mock.patch.object(wv, "span", lambda log: (None, None)):   # the mutation: every line is the session's
+            self.assertEqual(self.judge("skier")[name][0], wv.FAIL)
+
+    def test_a_slow_mac_is_told_from_a_fault(self):
+        for i in (1, 2):                                                # the same session, at 24 runs a second
+            t = self.text[i, "watch.log"].splitlines(True)
+            t0 = float(t[0].split()[0])
+            self.text[i, "watch.log"] = "".join("%.4f %s" % (t0 + (float(x.split(" ", 1)[0]) - t0) * 1.25, x.split(" ", 1)[1])
+                                                for x in t)
+            self.text[i, "sbhelper.log"] = re.sub(r"(?m)^(\S+ \S+?),(\d+)(.*our Saturn said GO)", self.text_go(t0), self.text[
+                i, "sbhelper.log"])
+        got = self.judge()
+        self.assertEqual({k for k, x in got.items() if x[0] == wv.SLOW},
+                         {"the bench kept full speed", "pause at a change of skier", "skier's press to action"})
+        self.assertNotIn(wv.FAIL, {x[0] for x in got.values()})
+        self.assertEqual(wv.show([(x[0], k, x[1]) for k, x in got.items()]), 5)
+        self.sub(1, r"; desyncs 0", "; desyncs 1")
+        self.assertEqual(wv.show([(x[0], k, x[1]) for k, x in self.judge().items()]), 1)
+
+    @staticmethod
+    def text_go(t0):
+        return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(t0)) + r",000\3"
+
     def test_seat_1_does_not_carry_on(self):
         self.leave(2, 30.0)
         self.not_ok(self.judge("skier"), "seat 1 carried on", wv.FAIL)
@@ -371,6 +409,25 @@ class Verdict(unittest.TestCase):
         for k in ("seat 2 left the game", "it left in the middle of seat 2's turn", "seat 1 carried on",
                   "seat 1's presses still reach its game"):
             self.not_ok(got, k, wv.UNSEEN)
+
+
+class LoadLines(unittest.TestCase):
+    def test_a_session_says_what_else_used_the_mac_and_never_itself(self):
+        busy = subprocess.Popen([sys.executable, "-c", "while 1: pass"])
+        mine = ws.Mine("/nowhere/run")
+        try:
+            load = ws.Load(mine, 1.0, 0.5)
+            time.sleep(4)
+            lines = load.stop()
+            self.assertEqual([re.search(r"as it (\w+)", x).group(1) for x in lines], ["began", "ended"])
+            self.assertIn("(%d)" % busy.pid, lines[1])
+            mine.add(busy.pid)
+            self.assertNotIn("(%d)" % busy.pid, ws.others(mine, 99))
+            self.assertIn("not looked at", ws.Load(mine).stop()[0])
+        finally:
+            mine.stop.set()
+            busy.kill()
+            busy.wait()
 
 
 class Watched(unittest.TestCase):
@@ -428,7 +485,7 @@ class Watched(unittest.TestCase):
             out.append("%.4f 1 0 step=000e fpf=01" % t)
         (self.tmp / "c1").mkdir()
         (self.tmp / "c1/watch.log").write_text("\n".join(out) + "\n")
-        got = wv.census(self.tmp)
+        got = wv.census(self.tmp / "c1/watch.log")
         self.assertEqual([(e[0], e[1], e[2]) for e in got], [("speed skiing", (1000, 1199), {"02": 200}),
                                                              ("ski jumping", (2000, 2199), {"03": 200})])
         self.assertAlmostEqual(got[0][3][0], 30, delta=0.5)
