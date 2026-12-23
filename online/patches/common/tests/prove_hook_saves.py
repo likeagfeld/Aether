@@ -19,6 +19,9 @@ MUTATIONS = [   # (game, name, file, old, new)
     ("burning-rangers", "the save ends with the session", "hook.c", *SEATS),
     ("burning-rangers", "a solo boot takes a session's save", "hook.c", '    if (!S.seats || ((struct',
      '    if (((struct'),
+    ("guardian-heroes", "the save ends with the session", "hook.c", *SEATS),
+    ("guardian-heroes", "a solo boot takes a session's save", "hook.c", '    else\n        LS_SAVE->magic = 0;',
+     '    else\n        ;'),
 ]
 
 
