@@ -5,7 +5,8 @@ Disc: Virtua Fighter 2 (USA) MK-81014 V1.005 (19951113), NAS `roms/sega/saturn/1
 bytes at 0x06004000) md5 1acdfa12fb33c818bfcd2f0a6a587323. Display name "Virtua Fighter 2 (Aether)", disc SBVF2, title
 VIRTUA FIGHTER 2, match id 6D6A0788. Not in Aether's feed (mkaether.py) yet.
 
-Verdict: feasible, built, not yet run. Everything below is from the disassembly and host tests; no bench run.
+Verdict: feasible, built, run only on the rig's two Beetle consoles (below). The rest is from the disassembly and
+host tests; no run on the online layout or on hardware.
 
 ## Build
 
