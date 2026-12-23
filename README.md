@@ -97,7 +97,7 @@ SD card
 
 ![Aether Online in action](docs/images/online-demo.gif)
 
-Play Saturn games online in lobbies and rooms, over a NetLink modem. Its **Per player** delay mode is built on the edge model designed by **eaudunord**, and Aether Online also uses his NetLink tunnel and matchmaking server.
+Play Saturn games online in lobbies and rooms, over a NetLink modem. Aether Online's **Per player** delay mode is built on the edge model designed by **eaudunord**, and it also uses his NetLink tunnel and matchmaking server.
 
 **Getting online**
 
@@ -161,7 +161,7 @@ Press A on **Aether Online** at the top of the game list. **Connect** goes onlin
   - A player whose link goes quiet for 3 seconds stays idle for the rest of that game.
   - If the host's link drops, the game ends for everyone.
   - If a player's helper is out of date, the game doesn't start, and the room names who has to update.
-- **Same version:** everyone in a room needs the same version of the game's online disc, watchers too. With another version you can't play that game (Other version in the [Glossary](#glossary)); **Update** in the Card Manager remakes your disc. A disc shows its version on its own connecting, lobby and room screens, as `Game 1A2B3C  Lobby 261222`: Game is that game's patch, Lobby the lobby and room program on every disc. Both have to match.
+- **Same version:** everyone in a room needs the same version of the game's online disc, watchers too. With another version you can't play that game (Other version in the [Glossary](#glossary)); **Update** in the Card Manager remakes your disc. A disc shows its version on its own screens, the ones Lite players use, as `Game 1A2B3C  Lobby 261222`: Game is that game's patch, Lobby the lobby and room program on every disc. Both have to match.
 - **Seats:** take an open seat with A. A green dot on a seat means that player is ready. The host picks the game with Y, can move players, and presses Start.
 - **Start:** every Saturn counts down 5 seconds and boots the game together.
 - **Leaving:** A+B+C+Start leaves the game, in every game; it goes on for the others. The host's A+B+C+Start ends it for everyone.
