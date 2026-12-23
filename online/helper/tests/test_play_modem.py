@@ -156,6 +156,34 @@ class Runner(unittest.TestCase):
         rc, calls = self.go("ec_off", SB_PLAY_FORCE="1", pgrep=0)
         self.assertEqual(rc, 0, self.pi.out)
 
+    def test_only_the_checks_3_means_no_call(self):
+        """A check that fails (exit 1, 2, 127) or is killed is no answer: off and a start refuse as with a call up."""
+        lab = os.path.join(tempfile.mkdtemp(), "lab")
+        self.addCleanup(shutil.rmtree, os.path.dirname(lab))
+        os.mkdir(lab)
+        src = os.path.dirname(HERE)
+        for f in os.listdir(src):
+            if f.endswith(".py"):
+                os.symlink(os.path.join(src, f), os.path.join(os.path.dirname(lab), f))
+        play = os.path.join(lab, "play_modem.sh")
+        shutil.copy(os.path.join(src, "lab", "play_modem.sh"), play)
+        for how, code in (("exit 1", 1), ("exit 2", 2), ("exit 127", 127), ("kill -9 $$", 137), ("exit 3", None)):
+            with open(os.path.join(lab, "dreampi_lab.sh"), "w") as f:
+                f.write('[ "$1" != busy ] || { %s; }\nexec sh "%s" "$@"\n' % (
+                    how, os.path.join(src, "lab", "dreampi_lab.sh")))
+            for args, o in ((("ec_off", "600"), {}), (("off",), dict(active=1, ctl="comp_off"))):
+                pi = Pi(self, **o)
+                pi.calls()
+                before = pi.state(W), pi.state(D), pi.ctl()
+                rc, calls = pi.run(play, *args)
+                if code is None:
+                    self.assertEqual(rc, 0, pi.out)
+                    continue
+                self.assertEqual((rc, calls), (1, []), (how, args, pi.out))
+                self.assertIn("a call is up (cannot tell: the check failed, exit %d)" % code, pi.out)
+                self.assertEqual((pi.state(W), pi.state(D), pi.ctl()), before)
+                self.assertEqual(pi.run(play, *args, SB_PLAY_FORCE="1")[0], 0, pi.out)
+
     def test_another_start_under_way_changes_nothing(self):
         rc, calls = self.go("ec_off", locked=1)
         self.assertEqual((rc, calls), (1, []))

@@ -628,7 +628,7 @@ class Busy(unittest.TestCase):
     def test_an_idle_dreampi(self):
         self.assertIsNone(self.busy())
         self.assertIsNone(self.busy(active=1))
-        self.assertIsNone(self.busy(marks=[]))                              # not listening yet
+        self.assertIsNone(self.busy(marks=["INFO Detecting connection and modem..."]))      # not listening yet
         for cg in ("systemd", "unified"):                                   # cgroup v1 and hybrid
             self.assertIsNone(self.busy(cgroup=cg))
 
@@ -641,7 +641,7 @@ class Busy(unittest.TestCase):
         udp = 'UNCONN 0 0 0.0.0.0:20001 0.0.0.0:* users:((python,pid=100,fd=9))'
         self.assertIsNone(self.busy(ss_udp=udp))
         self.assertIn("UDP", self.busy(ss_udp=udp, marks=["INFO <LISTENING>", "INFO Dial prefix: None, number: 01"]))
-        self.assertIsNone(self.busy(ss_udp=udp.replace("pid=100", "pid=1001"), marks=[]))   # another program's
+        self.assertIsNone(self.busy(ss_udp=udp.replace("pid=100", "pid=1001"), marks=["INFO x"]))   # another program's
 
     def test_its_update_fetch_may_have_a_connection(self):
         self.assertIsNone(self.busy(procs={200: "python /home/pi/dreampi/updater/fetch_updates.py"},
@@ -673,6 +673,39 @@ class Busy(unittest.TestCase):
         self.assertIn("UDP", self.busy(ss_udp="ESTAB 0 0 1.1.1.1:5 2.2.2.2:6 users:((python,pid=100,fd=9))"))
         self.assertIn("answered a call", self.busy(marks=["INFO <LISTENING>", "INFO Heard: 7926", "INFO ATA"]))
         self.assertIsNone(self.busy(marks=["INFO Heard: 7926", "INFO <LISTENING>"]))
+
+    def test_a_look_that_fails_or_says_nothing_is_never_idle(self):
+        for active in (0, 1):
+            for tool, hows in (("grep", (2, 127, "killed")), ("tr", (1, 127, "killed")), ("ss", (1, 127, "killed")),
+                               ("pgrep", (2, 127, "killed", "empty")), ("cat", (1, 127, "empty")),
+                               ("journalctl", (1, 127, "killed", "empty")),
+                               ("systemctl", (1, 127, "killed", "empty")), ("timeout", (127, "killed", "empty")),
+                               ("id", (1, "empty"))):
+                for how in hows:
+                    pi = Pi(self, active=active, procs={200: "sudo true"})
+                    pi.broken(tool, how)
+                    rc, _ = pi.run("dreampi_lab.sh", "busy")
+                    self.assertNotEqual(rc, 3, (tool, how, active, pi.out))
+        for when, o in (("*pid=*", dict(marks=["x"], ss_udp="UNCONN 0 0 *:20001 *:* users:((python,pid=100,fd=9))")),
+                        ("*Heard*", dict(marks=["INFO Heard: 7926"]))):         # each grep on its own
+            pi = Pi(self, **o)
+            pi.broken("grep", 127, when)
+            self.assertEqual(pi.run("dreampi_lab.sh", "busy")[0], 0, when)
+            self.assertIn("grep failed", pi.out)
+        self.assertIn("lacks its main process", self.busy(NO_MAIN="1", procs={200: "sudo true"}) or "")
+        self.assertIn("only root", self.busy(uid=1000) or "")
+        pi = Pi(self, procs={200: "sudo true"})
+        os.remove(pi.root + "/proc/200/cmdline")
+        self.assertEqual(pi.run("dreampi_lab.sh", "busy")[0], 0)
+        self.assertIn("cannot be read", pi.out)
+
+    def test_status_never_calls_a_failed_look_none(self):
+        for tool, how in (("grep", 127), ("ss", "killed"), ("journalctl", "empty"), ("pgrep", "parent")):
+            pi = Pi(self)
+            pi.broken(tool, how)
+            pi.run("play_modem.sh", "status")
+            self.assertIn("call: cannot tell", pi.out)
+            self.assertNotIn("call: none", pi.out)
 
     def test_what_it_cannot_tell_is_busy(self):
         for o in (dict(ss_fails="*sport?=*"), dict(ss_fails="*sport?!=*"),

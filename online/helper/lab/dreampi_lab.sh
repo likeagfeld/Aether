@@ -4,7 +4,8 @@
 # dreampi.service again (ExecStopPost). No script stops dreampi.service itself, so killing one leaves nothing undone.
 #   sh dreampi_lab.sh start [max_seconds] | stop | status | busy      (as root; dreampi_lab.py sits in the folder above)
 # stop ends with dreampi.service running, or exits nonzero and says what to type. busy: exit 0 (and why) if a call is
-# up or it cannot tell, 3 if idle. At max_seconds the wrapper leaves once no call is up; GRACE_S later systemd ends it.
+# up or it cannot tell, 3 if idle; any other exit is no answer. At max_seconds the wrapper leaves
+# once no call is up; GRACE_S later systemd ends it.
 # The control and results files live in SB_LAB_DIR (default /run/sb-lab), mode 0700, owned by SB_LAB_USER (default
 # pi, the lab helper's user). The wrapper trusts a control file only from root or that user, never group or world
 # writable. dreampi.service's own SB_DREAMPI and SB_ANSWER_* are passed through to the lab unit.
@@ -68,58 +69,71 @@ procs_of() {
     return 1
 }
 
-# A call on the DreamPi that runs as unit $1. Beside the modem's own marks in its log: any program it started (pppd
-# and pon for a Dreamcast, dcnet.rpi for DCNet, tail while pppd runs), any TCP connection, any UDP socket.
+unsure() { echo "cannot tell: $*"; }
+picked() { grep -E "$1" || [ $? = 1 ]; }        # nothing found is an answer, a grep that failed is not
+
+# A call on the DreamPi that runs as unit $1: 0 and why, or 3 when every look answered and says idle. Beside the
+# modem's own marks in its log: any program it started (pppd and pon for a Dreamcast, dcnet.rpi for DCNet, tail while
+# pppd runs), any TCP connection, any UDP socket. set -e is off in here, so every look checks its own failure.
 unit_call() {
+    [ "$(id -u)" = 0 ] || { unsure "only root sees whose sockets they are"; return 0; }
     main=$(main_of "$1")
-    [ "${main:-0}" != 0 ] || { echo "cannot tell: $1 has no main process"; return 0; }
-    pids=$(procs_of "$1") || { echo "cannot tell: no process list for $1"; return 0; }
+    [ "${main:-0}" != 0 ] || { unsure "$1 has no main process"; return 0; }
+    pids=$(procs_of "$1") || { unsure "no process list for $1"; return 0; }
+    # shellcheck disable=SC2086
+    case " $(echo $pids) " in
+        *" $main "*) ;;
+        *) unsure "the process list of $1 lacks its main process"; return 0 ;;
+    esac
     read -r me 2>/dev/null < "$R/proc/$$/stat" || me=""
     for p in $pids; do
         [ "$p" = "$main" ] && continue
+        { read -r st < "$R/proc/$p/stat" && cmd=$(tr '\0' ' ' < "$R/proc/$p/cmdline"); } 2>/dev/null || {
+            [ -e "$R/proc/$p" ] || continue             # it has just ended
+            unsure "process $p of DreamPi cannot be read"; return 0; }
         # the wrapper asks this itself at its limit (dreampi_lab.py), in a session of its own: not a call
-        read -r st 2>/dev/null < "$R/proc/$p/stat" || continue
         [ "$(session "$me")" != $$ ] || [ "$(session "$st")" != $$ ] || continue
-        cmd=$(tr '\0' ' ' < "$R/proc/$p/cmdline" 2>/dev/null) || continue
-        # a zombie (its update fetch ends as one: no command line), its own forks, what it runs while starting up
-        case "$cmd" in ''|*--no-daemon*|*fetch_updates.py*) continue ;; esac
+        case "${st##*) }" in Z*|X*) continue ;; esac    # its update fetch ends as a zombie
+        # its own forks, and what it runs while starting up
+        case "$cmd" in *--no-daemon*|*fetch_updates.py*) continue ;; esac
         exe=${cmd%% *}
         case "${exe##*/}" in sudo|systemctl|service|iptables|ip|arp|ifconfig|wvdialconf|killall) continue ;; esac
         echo "DreamPi runs ${exe##*/}"; return 0
     done
     # its web page (config_server.py, port 1998) is no call
-    tcp=$(ss -Htnp state established '( sport != :1998 )') || { echo "cannot tell: ss failed"; return 0; }
-    printf '%s\n' "$tcp" | grep -q "pid=$main," && { echo "DreamPi has a TCP connection"; return 0; }
-    udp=$(ss -Hunap) || { echo "cannot tell: ss failed"; return 0; }
-    udp=$(printf '%s\n' "$udp" | grep "pid=$main," || true)
+    tcp=$(ss -Htnp state established '( sport != :1998 )') || { unsure "ss failed"; return 0; }
+    case "$tcp" in *"pid=$main,"*) echo "DreamPi has a TCP connection"; return 0 ;; esac
+    udp=$(ss -Hunap) || { unsure "ss failed"; return 0; }
+    udp=$(printf '%s\n' "$udp" | picked "pid=$main,") || { unsure "grep failed"; return 0; }
     case "$udp" in *ESTAB*) echo "DreamPi has a UDP connection"; return 0 ;; esac
-    marks=$(journalctl "_SYSTEMD_UNIT=$1" "_PID=$main" -b -o cat -n 500 --no-pager) ||
-        { echo "cannot tell: DreamPi's journal cannot be read"; return 0; }
-    last=$(printf '%s\n' "$marks" | grep -E '<LISTENING>|Heard: |Dial prefix: ' | tail -n 1 || true)
-    case "$last" in
+    marks=$(journalctl "_SYSTEMD_UNIT=$1" "_PID=$main" -b -q -o cat --no-pager) && [ -n "$marks" ] ||
+        { unsure "DreamPi's journal cannot be read"; return 0; }
+    marks=$(printf '%s\n' "$marks" | picked '<LISTENING>|Heard: |Dial prefix: ') || { unsure "grep failed"; return 0; }
+    case "${marks##*
+}" in
         *"Heard: "*) echo "DreamPi answered a call and has not listened again since"; return 0 ;;
-        *"<LISTENING>"*) return 1 ;;                            # a failed match leaves netlink.py's UDP socket open
+        *"<LISTENING>"*) return 3 ;;                            # a failed match leaves netlink.py's UDP socket open
     esac
     [ -z "$udp" ] || { echo "DreamPi has a UDP socket open"; return 0; }
-    return 1
+    return 3
 }
 
-# Why the line is taken (0), or nothing (1): on whichever DreamPi runs, and on the helper's own port.
-call_up() {
-    rc=0; pgrep -x pppd >/dev/null 2>&1 || rc=$?
-    [ $rc = 0 ] && { echo "pppd runs"; return 0; }
-    [ $rc = 1 ] || { echo "cannot tell: pgrep failed"; return 0; }
-    conns=$(ss -Htn state established "( sport = :$PORT )") || { echo "cannot tell: ss failed"; return 0; }
+# Why the line is taken (0), or nothing (3): on whichever DreamPi runs, and on the helper's own port.
+line_taken() {
+    got=0; pgrep -x pppd >/dev/null 2>&1 || got=$?
+    [ $got = 0 ] && { echo "pppd runs"; return 0; }
+    [ $got = 1 ] || { unsure "pgrep failed"; return 0; }
+    conns=$(ss -Htn state established "( sport = :$PORT )") || { unsure "ss failed"; return 0; }
     [ -z "$conns" ] || { echo "a console is on the helper (port $PORT)"; return 0; }
     for unit in "$W" "$D"; do
         s=$(state_of "$unit")
         case "$s" in
             inactive|failed) ;;
-            active|activating|deactivating|reloading) unit_call "$unit" && return 0 ;;
-            *) echo "cannot tell: $unit is $s"; return 0 ;;
+            active|activating|deactivating|reloading) got=0; unit_call "$unit" || got=$?; [ $got = 3 ] || return $got ;;
+            *) unsure "$unit is '$s'"; return 0 ;;
         esac
     done
-    return 1
+    return 3
 }
 
 case "${1:-}" in
@@ -182,14 +196,15 @@ limit)                                  # the time from now, never past the unit
     [ "$end" -gt "$now" ] || { echo "lab: the wrapper is at its own end" >&2; exit 1; }
     echo "$end $hard" > "$DIR/end.new" && mv "$DIR/end.new" "$DIR/end"
     echo $((end - now)) ;;
-busy)   call_up || exit 3 ;;
+busy)   rc=0; line_taken || rc=$?; exit $rc ;;
 status)
     w=$(state_of "$W") d=$(state_of "$D")
     if [ "$w" = active ] && read -r end hard < "$DIR/end"; then
         echo "wrapper: running until $(clock "$end"); a call up then may finish, until $(clock "$hard") at the latest"
     else echo "wrapper: $w"; fi
     echo "dreampi.service: $d"
-    if call=$(call_up); then echo "call: $call"; else echo "call: none"; fi
+    rc=0; call=$(line_taken) || rc=$?
+    case $rc in 0) echo "call: $call" ;; 3) echo "call: none" ;; *) echo "call: cannot tell (exit $rc)" ;; esac
     if [ "$w" = active ] || [ "$d" = active ]; then exit 0; fi
     if kit_on; then echo "the test kit (sbtest.sh) runs DreamPi"; exit 0; fi
     loud "neither dreampi.service nor the wrapper runs" "sudo systemctl start dreampi.service" ;;

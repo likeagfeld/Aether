@@ -35,7 +35,12 @@ show)
             if [ "$n" = 0 ]; then rm "$S/dying"; echo failed > "$S/$u"; else echo $((n - 1)) > "$S/dying"; fi
         fi ;;
     MainPID) if [ "$(state $u)" = active ]; then cat "$S/$u.pid" 2>/dev/null || echo 100; else echo 0; fi ;;
-    ControlGroup) echo /system.slice/$u ;;
+    ControlGroup)
+        echo /system.slice/$u
+        for f in "$SB_LAB_ROOT"/sys/fs/cgroup/*/system.slice/$u/cgroup.procs \
+                 "$SB_LAB_ROOT"/sys/fs/cgroup/system.slice/$u/cgroup.procs; do
+            [ ! -e "$f" ] || [ -n "$NO_MAIN" ] || { cat "$S/$u.pid" 2>/dev/null || echo 100; } >> "$f"
+        done ;;
     LoadState) echo "${LOADSTATE:-loaded}" ;;
     Environment) echo "$UNIT_ENV" ;;
     esac; exit 0 ;;
@@ -227,9 +232,9 @@ class Pi(object):
         procs = o.get("procs") or {}
         for u in (W, D):
             self.put(self.root + "/sys/fs/cgroup/%s/system.slice/%s/cgroup.procs" % (o.get("cgroup", "."), u),
-                     "".join("%d\n" % p for p in [100] + sorted(procs)))
+                     "".join("%d\n" % p for p in sorted(procs)))
         for p, cmd in procs.items():
-            self.put(self.root + "/proc/%d/stat" % p, "%d (a b) S 1 100 100 0\n" % p)
+            self.put(self.root + "/proc/%d/stat" % p, "%d (a b) %s 1 100 100 0\n" % (p, "S" if cmd else "Z"))
             self.put(self.root + "/proc/%d/cmdline" % p, "\0".join(cmd.split()) + ("\0" if cmd else ""))
         self.env = dict(os.environ, PATH=self.bin + os.pathsep + os.environ["PATH"], S=self.s, LOG=self.log,
                         SB_LAB_DIR=self.dir, SB_LAB_STOP_S="1", SB_LAB_ROOT=self.root, PYTHONDONTWRITEBYTECODE="1",
@@ -263,6 +268,16 @@ class Pi(object):
         if self.state(W) not in ("inactive", "failed"):
             self.put(os.path.join(self.s, "stop"), "")
         self.wait(lambda: self.state(W) in ("inactive", "failed"))
+
+    def broken(self, tool, how, when="*"):
+        """tool fails from now on, for the arguments that match when: an exit code, "killed", "parent" (it takes the
+        shell that runs it along), or "empty" (exit 0, says nothing)."""
+        b = os.path.join(self.d, "broken")
+        self.put(os.path.join(b, tool), "#!/bin/sh\ncase \"$*\" in %s) %s ;; esac\nexec %s \"$@\"\n" % (
+            when, {"killed": "kill -9 $$", "parent": "kill -9 $PPID; exit 1", "empty": "exit 0"}.get(
+                how, "exit %s" % how), os.path.join(self.bin, tool)))
+        os.chmod(os.path.join(b, tool), 0o755)
+        self.env["PATH"] = b + os.pathsep + self.env["PATH"]
 
     def put(self, path, text):
         if not os.path.isdir(os.path.dirname(path)):

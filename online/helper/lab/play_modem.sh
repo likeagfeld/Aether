@@ -18,7 +18,11 @@ say() { echo "play_modem: $*"; logger -t sb-play-modem -- "$*" || true; }
 fail() { echo "play_modem: $*" >&2; exit 1; }
 lab() { sh "$LAB/dreampi_lab.sh" "$@"; }
 modem() { "$PY" "$HERE/play_modem.py" "$@"; }
-call_up() { [ "${SB_PLAY_FORCE:-0}" != 1 ] && lab busy; }
+call_up() {                             # only the check's 3 is "no call"; one that failed counts as a call
+    [ "${SB_PLAY_FORCE:-0}" != 1 ] || return 1
+    rc=0; lab busy || rc=$?
+    case $rc in 0) ;; 3) return 1 ;; *) echo "cannot tell: the check failed, exit $rc" ;; esac
+}
 wrapper_runs() { systemctl is-active --quiet $UNIT; }
 
 [ "${1:-}" != calls ] || { modem calls "$DIR/out.jsonl"; exit; }        # reading needs no root
