@@ -180,8 +180,12 @@ class Moved(unittest.TestCase):
         d.mkdir()
         for f in mkdisc.parse_cue(Path(CUE))[1:]:
             (d / f).touch()
+        body = len((self.tmp / "wide.bin").read_bytes()) - 1196
+        (self.tmp / "slim.bin").write_bytes((self.tmp / "wide.bin").read_bytes()[:body + 760])
+        (self.tmp / "slim.sym").write_text((self.tmp / "wide.sym").read_text().replace(
+            "%08x T _text2_end" % (mkgh.TEXT2 + 1196), "%08x T _text2_end" % (mkgh.TEXT2 + 760)))
         subprocess.run(["/usr/bin/python3", "-I", str(HERE / "mkgh.py"), CUE, str(d), "--plain", "--name", "T", "--hook",
-                        str(HERE / "build" / "hook.bin")], check=True, stdout=subprocess.DEVNULL)
+                        str(self.tmp / "slim.bin")], check=True, stdout=subprocess.DEVNULL)
         got = next(r for r in mkdisc.records(mkdisc.Track(d / "T (Track 01).bin"), 20, 22528) if r[1] == "BUP_CHK.BIN")
         self.assertEqual(got[2], stock[2])
 

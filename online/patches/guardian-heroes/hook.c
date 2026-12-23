@@ -117,7 +117,7 @@ T2 static void hook_bup_init(long lib, long work, unsigned short *cfg)
 void (*const hook_bup_init_ptr)(long, long, unsigned short *) = hook_bup_init;
 
 /* The next run's pad goes up if it must, then (wait) that run's bundle is waited for with every interrupt masked. */
-static void next_bundle(int wait)
+T2 static void next_bundle(int wait)
 {
     unsigned long sr = ls_mask_irq();
 
