@@ -11,7 +11,8 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PATCHES = os.path.join(HERE, "..", "..")
-ABCS = 0x0F00                           # R L D U St A C B | R X Y Z L, active high
+ABCS, XYZS = 0x0F00, 0x0870             # R L D U St A C B | R X Y Z L, active high
+PLAY = ("death-tank", "radiant-silvergun")      # A+B+C+Start is play there: LS_ABCS_PLAY
 REC = "static unsigned char rec[80];\n"
 PUT = "rec[0] = %s; rec[2] = (unsigned char)(~w >> 8); rec[3] = (unsigned char)~w;"
 SGL = PUT % "0x02"
@@ -110,7 +111,7 @@ class LeaveButtons(unittest.TestCase):
         self.assertTrue(tests, hook)
         width = {"bomberman": 1, "burning-rangers": 4}.get(hook, 2)
         c = "\n".join(["#include <stdio.h>", "#include <stdlib.h>", "#define LS_HOST", "#define LS_SEATS 2", "#define LS_PADW %d" % width] +
-                      re.findall(r"^#define LS_(?:LEAVE|ABCS)\w*\b.*$", src, re.M) +
+                      re.findall(r"^#define LS_(?:LEAVE|ABCS|XYZ)\w*\b.*$", src, re.M) +
                       ["static unsigned long ls_hash(void) { return 0; }", "static void ls_sysres(void) {}",
                        "static unsigned char ls_rd(int r) { return (unsigned char)r; }",
                        "static void ls_wr(unsigned char v) { (void)v; }"] +
@@ -139,11 +140,20 @@ class LeaveButtons(unittest.TestCase):
         pads = [combo, combo | 0x8000] + [combo & ~b for b in bits] + [0, 0xFFF8 & ~combo & ~0x3000]
         self.assertEqual(self.held(hook, pads, flags), [1, 1] + [0] * (len(bits) + 2))
 
-    def test_a_b_c_start_on_the_pad_reaches_the_watch_as_held(self):
-        for hook in sorted(HOOKS):
-            with self.subTest(hook=hook):
-                own = re.search(r"^#define LS_LEAVE +(\w+)", source(hook), re.M)
-                self.leaves_on(hook, int(own.group(1), 16) if own else ABCS)
+    def test_the_leave_buttons_on_the_pad_reach_every_watch_as_held(self):
+        for flags, combo in (((), lambda h: ABCS), (("-DLS_LEAVE_SET=0",), lambda h: ABCS),
+                             (("-DLS_LEAVE_SET=1",), lambda h: XYZS if h in PLAY else ABCS),
+                             (("-DLS_LEAVE_SET=2",), lambda h: XYZS)):
+            for hook in sorted(HOOKS):
+                with self.subTest(hook=hook, flags=flags):
+                    self.leaves_on(hook, combo(hook), flags)
+
+    def test_a_b_c_start_is_play_in_two_games_and_no_build_asks_for_another_setting(self):
+        self.assertEqual(tuple(h for h in sorted(HOOKS) if re.search(r"^#define LS_ABCS_PLAY\b", source(h), re.M)), PLAY)
+        for h in sorted(HOOKS):
+            self.assertNotRegex(source(h), r"#define LS_LEAVE(_FIELDS|_SET)?\s")
+            with open(os.path.join(PATCHES, h, "Makefile")) as f:
+                self.assertNotRegex(f.read(), r"(?m)^\s*LEAVE\s*[:?]?=")
 
 
 if __name__ == "__main__":

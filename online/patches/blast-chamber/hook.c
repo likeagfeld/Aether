@@ -311,7 +311,7 @@ T2_RELEASE void hook_limit_menu(void)
 void hook_vbl(void)
 {
     GAME_VBL();
-    ls_leave_watch((local_pad() & BC_ABCS) == BC_ABCS);
+    ls_leave_watch((local_pad() & LS_LEAVE) == LS_LEAVE);
 }
 
 /* Every exit the game takes through SYS_EXECDMP (all players' A+B+C+Start, the quit entries, file and load errors, an

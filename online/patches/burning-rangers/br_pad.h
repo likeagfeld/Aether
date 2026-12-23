@@ -9,6 +9,11 @@
 
 #define BR_START  0x0080            /* game word */
 #define BR_ABC    0x0070
+#ifdef LS_LEAVE_XYZ
+#define BR_LEAVE  0x0780            /* X Y Z Start */
+#else
+#define BR_LEAVE  (BR_ABC | BR_START)
+#endif
 #define BR_LR     0x1800
 #define BR_TELEPORT_STEPS (3 * BR_STEPS_PER_S / 2)
 #define BR_WIRE_SYNC   0xFFFFFFFFu  /* lsnet LS_PAD_SYNC, LS_PAD_ABSENT */

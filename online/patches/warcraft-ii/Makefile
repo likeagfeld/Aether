@@ -9,8 +9,9 @@ OBJDUMP = $(SATURN_SDK_ROOT)/bin/sh-elf-objdump
 NM      = $(SATURN_SDK_ROOT)/bin/sh-elf-nm
 CFLAGS  = -m2 -mb -Os -fomit-frame-pointer -ffreestanding -fno-builtin -fno-pic -fno-asynchronous-unwind-tables \
           -fno-common -fno-tree-loop-distribute-patterns -Wall -Wextra -Wno-unused-parameter \
-          -DXB_OPEN_RETRY -DXB_BARRIER_PACE -DXB_NO_DEAD_API -I. -Iglue -Igame -I../common
-B       = build
+          -DXB_OPEN_RETRY -DXB_BARRIER_PACE -DXB_NO_DEAD_API -I. -Iglue -Igame -I../common \
+          $(if $(LEAVE),-DLS_LEAVE_SET=$(LEAVE))
+B       = build$(if $(LEAVE),-leave$(LEAVE))
 GLUE    = barrier cdreset font halter lockstep uart vblank
 OBJS    = $(B)/link.o $(B)/boot.o $(addprefix $(B)/,$(addsuffix .o,$(GLUE))) $(B)/glue_asm.o $(B)/port.o $(B)/wc2_net.o
 HDRS    = $(wildcard *.h glue/*.h game/*.h ../common/*.h)

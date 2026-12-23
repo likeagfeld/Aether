@@ -902,7 +902,7 @@ class Source(unittest.TestCase):
     def test_every_scene_leaves_on_abc_start(self):
         s = self.src()
         p = re.search(r"long hook_parse\(void\)\n\{(.*?)\n\}", s, re.S).group(1)
-        self.assertIn("leave_watch((G.local & (BR_ABC | BR_START)) == (BR_ABC | BR_START));", p)
+        self.assertIn("leave_watch((G.local & BR_LEAVE) == BR_LEAVE);", p)
         self.assertIn("void leave_watch(int held)\n{\n    ls_leave_watch(held);\n}", self.src())
         self.assertLess(p.index("    leave_watch("), p.index("if (S.armed)" + chr(10) + "        feed_tables();"))   # in every scene, armed or not
         self.assertNotIn("if (S.armed)" + chr(10) + "        leave_watch", p)

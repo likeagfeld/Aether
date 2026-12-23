@@ -466,7 +466,7 @@ def lib_leave_paths(src):
                                             "static u32 x_hangup(void)",
                                             "static void __attribute__((noreturn)) leave(void)",
                                             "static u32 x_vbl(void)"))
-    need = {"run_once: the combo": "if ((REG16(WC2_PAD) & 0x0F00) == 0x0F00)\n        leave_start();" in run,
+    need = {"run_once: the combo": "if ((REG16(WC2_PAD) & LS_LEAVE) == LS_LEAVE) {" in run,
             "run_once: the other gone": "if (t_gone >= GONE_RUNS)\n        leave_start();" in run,
             "the pad": "#define WC2_PAD      0x060FCFBCUL" in src,
             "LEAD": "#define LS_LEAVE_OF(pad) t_leave" in src,
@@ -485,7 +485,7 @@ class Leave(unittest.TestCase):
                                 "x_hangup: if (t_closed) leave();"),
                                ("if (t_gone >= GONE_RUNS)\n        leave_start();",
                                 "if (t_gone >= GONE_RUNS)\n        ls_sysres();", "run_once: the other gone"),
-                               ("& 0x0F00) == 0x0F00)", "& 0x0700) == 0x0700)", "run_once: the combo")):
+                               ("& LS_LEAVE) == LS_LEAVE)", "& 0x0700) == 0x0700)", "run_once: the combo")):
             bad = src.replace(old, new, 1)
             self.assertNotEqual(bad, src)
             self.assertEqual(lib_leave_paths(bad), [miss])     # the check can fail

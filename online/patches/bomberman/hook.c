@@ -371,7 +371,7 @@ int hook_getper(per_rec **r, unsigned char **p)
         ls_unmask_irq(sr);
     }
     ls_keepalive();                         /* alive while it loads */
-    ls_leave_watch((b & LS_LEAVE) == LS_LEAVE);
+    ls_leave_watch(LS_LEAVE_RAW(~b, (*r)[0].data));
     *r = G.recs;
     *p = G.ports;
     return ret;

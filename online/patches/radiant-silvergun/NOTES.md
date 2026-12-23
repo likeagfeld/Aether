@@ -85,8 +85,8 @@ game. The caveats:
 - **Saves.** The BUP name is `RADIANT_S_G`; the online disc's is `RADIANT_ON`. Details under *Saves* below.
 - **Other time dependence.** 0BIOS 0x0600B402-0x0600B6xx computes elapsed vblanks against start stamps at 0x0601AE18,
   0x06041988 and 0x06041994. This looks like play-time statistics (not traced to a display).
-- **Leaving online.** X+Y+Z+Start held for half a second: A+B+C is the sword and Start the pause. A 3-button pad has no
-  X, Y or Z: it leaves from the phone page only.
+- **Leaving online.** A+B+C+Start, as in every game, though A+B+C is the sword and Start the pause (LS_ABCS_PLAY). Built
+  with LEAVE=1 or 2: X+Y+Z+Start held for half a second; a 3-button pad then has only the phone page.
 - **Pause and quit.** Pause is bit 15 of 0x0601CF7C. While paused, A+B+C (`(0x0603D5A0 & 0x0700) == 0x0700`) calls
   0x060657F4 with 0x060468BC. This is probably quit to title; not confirmed.
 - **Lives** (used by the survey's script): P1 0x06076AB6, P2 0x06076AB7. P2's byte is 0 until P2 joins with Start

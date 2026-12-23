@@ -126,7 +126,7 @@ class Wire(unittest.TestCase):
 
     def test_leave_is_lsnets(self):
         text = (REPO / "patches" / "common" / "lsnet.h").read_text()
-        self.assertIn("#define LS_LEAVE      0x0F00", text)
+        self.assertIn("#define LS_ABCS       0x0F00", text)
         self.assertIn("#define BC_ABCS   0x0F00", (HERE / "bc_logic.h").read_text())
 
 
@@ -264,7 +264,7 @@ class Source(unittest.TestCase):
     def test_resets_leave_in_a_session(self):
         b = body(hook_src(), "static void hook_reset(void)")
         self.assertIn("if (S.seats)\n        ls_sysres();", b)
-        self.assertIn("ls_leave_watch((local_pad() & BC_ABCS) == BC_ABCS);", body(hook_src(), "void hook_vbl(void)"))
+        self.assertIn("ls_leave_watch((local_pad() & LS_LEAVE) == LS_LEAVE);", body(hook_src(), "void hook_vbl(void)"))
 
     def test_boot_moves_save_and_text2_before_zeroing(self):
         b = body(hook_src(), "void hook_boot(void)")

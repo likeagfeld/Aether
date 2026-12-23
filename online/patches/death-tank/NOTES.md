@@ -72,8 +72,9 @@ lockstep launch sets to TANK/. TANKIP.BIN is Duke's own IP (DUKEIP.BIN, 0xE2C by
 - Pads: SBL PER (INTBACK 0x0602732C, per-get 0x06026910). The pad read 0x06004020 keeps the connected pads (record id 0
   or 0x10) in port order at 0x0603D9F4 (12 words, active low), their count at 0x0603E988, the AND of all at 0x0603CC5C
   and a 16-entry history 0x0603DBD4 (read by nobody). ABC+Start on the AND would go to the CD player only if 0x0602ED9C
-  were set; it is a constant 0. Start held with A, B and C is a player's self-destruct, so here X+Y+Z+Start held for
-  half a second leaves the online game (a 3-button pad has none of them: it leaves from the phone page only).
+  were set; it is a constant 0. Start held with A, B and C is a player's self-destruct (LS_ABCS_PLAY). A+B+C+Start leaves the
+  online game all the same, and the game does not get its Start, unless the hook is built with LEAVE=1 or 2: then
+  X+Y+Z+Start held for half a second leaves and the self-destruct works (a 3-button pad then has only the phone page).
 - rand() 0x0600E580: entry *0x06031F3C of a 4096-word table at 0x0602FF3C, the index +1 per call; srand 0x0600E550 has
   no caller, so a cold boot always starts at index 0 and the title's frames advance it.
 - Frame wait 0x06025DD0 (15 callers): sets 0x060354DC, which the vblank-in clears once 0x060354D4 fields have passed

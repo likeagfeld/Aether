@@ -135,7 +135,7 @@ class Wire(unittest.TestCase):
         self.assertEqual(sb.LS_START_BIT, START >> 8)
 
     def test_leave_is_the_helpers(self):
-        self.assertIn("#define LS_LEAVE      0x0F00", (REPO / "patches" / "common" / "lsnet.h").read_text())
+        self.assertIn("#define LS_ABCS       0x0F00", (REPO / "patches" / "common" / "lsnet.h").read_text())
         self.assertEqual(ABCS, 0x0F00)
 
 

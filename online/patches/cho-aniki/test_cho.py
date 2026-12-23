@@ -177,7 +177,7 @@ class Wire(unittest.TestCase):
 
     def test_leave_is_the_helpers(self):
         text = (REPO / "patches" / "common" / "lsnet.h").read_text()
-        self.assertIn("#define LS_LEAVE      0x0F00", text)
+        self.assertIn("#define LS_ABCS       0x0F00", text)
         self.assertEqual(ABCS, 0x0F00)
 
 

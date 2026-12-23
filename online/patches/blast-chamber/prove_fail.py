@@ -61,8 +61,8 @@ SOURCE_MUTATIONS = [
     ("test_a_movie_ends_together", "        step_with(LS_PAD_SYNC);\n", "        step();\n"),
     ("test_a_movie_ends_together", "#define LS_SENDS_SYNC ", "#define LS_SENDS_NOTHING "),
     ("test_resets_leave_in_a_session", "    if (S.seats)\n        ls_sysres();\n", ""),
-    ("test_resets_leave_in_a_session", "ls_leave_watch((local_pad() & BC_ABCS) == BC_ABCS);",
-     "ls_leave_watch(local_pad() == BC_ABCS);"),
+    ("test_resets_leave_in_a_session", "ls_leave_watch((local_pad() & LS_LEAVE) == LS_LEAVE);",
+     "ls_leave_watch(local_pad() == LS_LEAVE);"),
     ("test_boot_moves_save_and_text2_before_zeroing", "    if (!S.seats || LS_SAVE->len > LS_SAVE_MAX)\n        LS_SAVE->magic = 0;\n",
      ""),
 ]

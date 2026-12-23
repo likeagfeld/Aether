@@ -8,7 +8,7 @@ ENTRY(_hook_boot)
 SECTIONS
 {
     .guard 0x002D0100 : { _hook_start = .; BYTE(0); . = 0x100; }
-    .lib 0x002D0200 : { _XB_LIB_BASE = .; BYTE(0); . = 0x200; KEEP(*(.fixed)) build/link.o(.text .text.* .rodata .rodata.* .data) }
+    .lib 0x002D0200 : { _XB_LIB_BASE = .; BYTE(0); . = 0x200; KEEP(*(.fixed)) */link.o(.text .text.* .rodata .rodata.* .data) }
     _lib_end = .;
     .text 0x002D2600 : { *(.text) *(.text.*) *(.rodata) *(.rodata.*) }
     .data : { *(.data) *(.data.*) }

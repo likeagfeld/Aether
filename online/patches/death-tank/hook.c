@@ -29,8 +29,7 @@
 #endif
 #define LS_READ2
 #define LS_NO_STUCK                 /* the freeze report: no vblank call yet (common/lsnet.h) */
-#define LS_LEAVE        0x0870      /* X+Y+Z+Start: A+B+C+Start is the game's self-destruct */
-#define LS_LEAVE_FIELDS 30          /* 0.5 s */
+#define LS_ABCS_PLAY                /* A+B+C+Start is the game's self-destruct */
 #include "lsnet.h"
 
 static volatile unsigned char in_step;  /* the main context is in step(): the vblank-out leaves the UART alone */

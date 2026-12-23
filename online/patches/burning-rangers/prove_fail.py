@@ -318,7 +318,7 @@ SOURCE_MUTATIONS = [   # (test_br.Source case, old text in hook.c, new text)
     ("test_the_hosts_save_starts_both_consoles", "hook_bup_tbl = LS_SAVE_ON() ? (unsigned long)bup_fake : BIOS_BUP_TBL;",
      "hook_bup_tbl = BIOS_BUP_TBL;"),
     ("test_the_hosts_save_starts_both_consoles", "#define LS_SAVE_MAX  0x740", "#define LS_SAVE_MAX  0x390"),
-    ("test_every_scene_leaves_on_abc_start", "    leave_watch((G.local & (BR_ABC | BR_START)) == (BR_ABC | BR_START));\n", ""),
+    ("test_every_scene_leaves_on_abc_start", "    leave_watch((G.local & BR_LEAVE) == BR_LEAVE);\n", ""),
     ("test_every_game_exit_is_a_leave_in_a_session",
      "    {0x06060B8C, 0x0600026C, (unsigned long)&exit_vec},\n", ""),
     ("test_every_game_exit_is_a_leave_in_a_session", "{\n    ls_sysres();\n}", "{\n    LS_JSR(0x0600026C);\n}"),
