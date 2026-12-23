@@ -80,6 +80,9 @@ MUTATIONS = [
     ("leave quiet: one field too few", "    if (ls_lq < LS_LEAVE_QUIET)\n        ls_lq++;", "    if (ls_lq + 1 < LS_LEAVE_QUIET)\n        ls_lq++;"),
     ("leave quiet: a step does not start it again", "    ls_lq = 0;\n    ls_leave_watch(held);", "    ls_leave_watch(held);"),
     ("leave quiet: a step does not count", "    ls_lq = 0;\n    ls_leave_watch(held);", "    ls_lq = 0;"),
+    ("leave quiet: a held-off field leaves", "    if (ls_lb)\n        return;\n", ""),
+    ("leave quiet: the hold never read", "    if (ls_lb)\n        return;\n", "    if (0)\n        return;\n"),
+    ("leave quiet: the hold never set", "#define LS_LEAVE_HOLD(v) (*(volatile unsigned char *)&ls_lb = (v))", "#define LS_LEAVE_HOLD(v) ((void)(v))"),
     ("leave quiet: a field's release not counted", "    else\n        ls_leave_watch(held);\n}", "    else\n        ls_leave_watch(1);\n}"),
     ("stop: no colour", "    LS_W16(0x25E7FFFE, LS_STOP_COLOUR);\n", ""),
     ("stop: sprites left on", "    LS_W32(0x25F800F0, 0);", ""),
@@ -97,16 +100,24 @@ MUTATIONS = [
 ]
 
 SAVE_MUTATIONS = [
-    ("save: a session's calls passed on", "    if (!LS_SAVE_ON())\n        return LS_SAVE_REAL", "    if (0)\n        return LS_SAVE_REAL"),
-    ("save: the host never writes back", "        if (LS_SAVE->own)               /* its answer is the host's alone: every console says 0 */\n            LS_SAVE_REAL(op, a, b, c, d);\n", ""),
+    ("save: a session's calls passed on", "    if (!LS_SAVE_ON())\n        return ls_save_real", "    if (0)\n        return ls_save_real"),
+    ("save: the host never writes back", "        if (LS_SAVE->own)               /* its answer is the host's alone: every console says 0 */\n            ls_save_real(op, a, b, c, d);\n", ""),
     ("save: guests write back too", "        if (LS_SAVE->own)  ", "        if (1)  "),
-    ("save: the host's answer passed on", "            LS_SAVE_REAL(op, a, b, c, d);\n    } else if", "            return LS_SAVE_REAL(op, a, b, c, d);\n    } else if"),
+    ("save: the host's answer passed on", "            ls_save_real(op, a, b, c, d);\n    } else if", "            return ls_save_real(op, a, b, c, d);\n    } else if"),
     ("save: a write past the block kept", "        if (size > LS_SAVE_MAX)\n            return LS_BUP_FULL;\n", ""),
     ("save: this console's date", "        return LS_BE32(LS_SAVE->dir + 24);", "        return LS_SAVE_REAL(op, a, b, c, d);"),
     ("save: another device answered", "    if (a)\n        return LS_BUP_NON;\n", ""),
     ("save: an empty block named", "    if (!LS_SAVE->len)\n        return 0;\n", ""),
     ("save: free space unsigned underflow", "                size = size > 60 ? size - 60 : 0;", "                size -= 60;"),
     ("save: the header block not counted", "            for (n--, size", "            for (size"),
+    ("save hold: a leave not held off", "    LS_LEAVE_HOLD(1);\n", ""),
+    ("save hold: never let go", "    LS_LEAVE_HOLD(0);\n", ""),
+    ("save hold: let go before the call", "    r = LS_SAVE_REAL(op, a, b, c, d);\n    LS_LEAVE_HOLD(0);",
+     "    LS_LEAVE_HOLD(0);\n    r = LS_SAVE_REAL(op, a, b, c, d);"),
+    ("save hold: the passed-on call outside it", "    if (!LS_SAVE_ON())\n        return ls_save_real(op, a, b, c, d);",
+     "    if (!LS_SAVE_ON())\n        return LS_SAVE_REAL(op, a, b, c, d);"),
+    ("save hold: the write-back outside it", "            ls_save_real(op, a, b, c, d);\n    } else if",
+     "            LS_SAVE_REAL(op, a, b, c, d);\n    } else if"),
     ("save: Dir with no room says found", "        else if (c < 1)\n            return -1;", "        else if (0)\n            return -1;"),
 ]
 

@@ -156,12 +156,24 @@ real record; the step calls `ls_leave_step` (LS_LEAVE_QUIET 20). No SMPC or UART
   the sample differed from run 520 on: the callback's place moved, and the state followed each console's timing.)
   On time against 563 stalled fields: this hook and the one before equal in the random sample at 1,972 of 1,972
   runs, one countdown sample apart (run 323).
+- A wait on the other console runs no step either: after the 20 fields it counts as quiet and the field's watch
+  leaves there too (read from the code; the rig has no partner that goes quiet).
+- A backup RAM call is never cut short. In a session the game's table is always bup_fake (with no shared save
+  ls_bup passes each call on), and lssave.h's ls_save_real holds the field's leave off around every BIOS call
+  (LS_LEAVE_HOLD). 4 bytes. The boot's write of the 11,432-byte file: 12,672 stores to backup RAM over two rig
+  fields (12,569 and 103; internal memory, the rig has no cartridge). The BIOS's library (8 KB at 0x060C2000) has no
+  instruction that touches SR, so the vblank runs inside a write. A forced long write (rig --bup-slow 600:80: 80
+  spins in the held call, then the BIOS's write of the image; test_hook.py) with A+B+C+Start held from 9 fields in:
+  the call over by its 59th field, the guard entered one field later, the file in backup RAM the image whole. With
+  the hold taken out: the guard 12 fields after the press began, inside the call, nothing written.
+- Room: code 3,872 of 4,536 bytes (664 free; the rig's build 3,988).
 
 ## Open
 
-- A+B+C+Start during a load does nothing: hook_pad calls ls_leave_watch once per main-loop pass and a load (about
-  10 s into a fight) has none. It needs a caller at vblank level; the play-time callback 0x06037830 (rts in a session)
-  is a candidate, not measured.
+- A host's save staged (Beetle, this hook and AO's alike): the boot reads the save into its image twice (0x06004522
+  and 0x0600460C, both through 0x06037194); vf2save.h drops the data at the first good Read, so the second answers
+  5, and the game shows "The Virtua Fighter 2 game data could not be read correctly. New data will be created." and
+  waits for Start (the result word 0x0609F888: 0 at field 1045, 5 at field 1050; never armed). Not fixed here.
 - vf2_rand is checked on one match (Akira and Lion, one stage). Other slave callers of slRandom would also take the
   slave's state, by the entry patch; other master/slave shared state than slRandom is not looked for.
 - 0x060C8000 as the data's home is static reasoning (BUP's documented 8 KB work area ends there; no literal writes it

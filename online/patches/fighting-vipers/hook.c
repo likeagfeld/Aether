@@ -164,7 +164,7 @@ unsigned long hook_bup_tbl;                 /* the game's literals for 0x0600035
 static void hook_bup_init(long lib, long work, long cfg)
 {
     BIOS_BUP_INIT(lib, work, cfg);
-    hook_bup_tbl = LS_SAVE_ON() ? (unsigned long)bup_fake : BIOS_BUP_TBL;
+    hook_bup_tbl = S.seats ? (unsigned long)bup_fake : BIOS_BUP_TBL;     /* a session's every call: ls_save_real */
 }
 
 const unsigned long hook_bup_init_ptr = (unsigned long)hook_bup_init;

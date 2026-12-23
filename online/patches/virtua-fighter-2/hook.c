@@ -201,6 +201,9 @@ static unsigned long save_head[11];
 #define LS_SAVE_ON() (S.seats && LS_SAVE->magic == LS_SAVE_MAGIC)
 #define LS_SAVE_REAL(op, a, b, c, d) ((bup4)((unsigned long *)BIOS_BUP_TBL)[op])(a, b, c, d)
 #define VF2_DATA_AT  0x060C8000
+#ifdef HARNESS
+#define LS_SAVE_RIG 0x060AECD0, 0x0023C000       /* the game's own BupDir (set by its boot write) and image */
+#endif
 #include "vf2save.h"
 #define SAVE_STAGE ((volatile struct ls_save *)0x002FC000)
 
@@ -222,7 +225,7 @@ unsigned long hook_bup_tbl;                 /* the game's literals for 0x0600035
 static void hook_bup_init(long lib, long work, long cfg)
 {
     BIOS_BUP_INIT(lib, work, cfg);
-    hook_bup_tbl = LS_SAVE_ON() ? (unsigned long)bup_fake : BIOS_BUP_TBL;
+    hook_bup_tbl = S.seats ? (unsigned long)bup_fake : BIOS_BUP_TBL;     /* a session's every call: ls_save_real */
 }
 
 const unsigned long hook_bup_init_ptr = (unsigned long)hook_bup_init;
@@ -246,6 +249,9 @@ void hook_pad(void)
         PAD_UPDATE();
         return;
     }
+#ifdef HARNESS
+    ls_save_rig();
+#endif
     S.local = local_pad();
     ls_leave_step((S.local & LS_LEAVE) == LS_LEAVE);
     ls_next();

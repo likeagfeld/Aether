@@ -924,6 +924,7 @@ class Harness:
             self.s.poke(CANARY[0], canary_pattern(*CANARY))
             print("canary laid at field %d" % self.fields, flush=True)
         self.s.poke(MB, bytes(0x152))
+        self.s.poke(MB + 0x160, b"\0")           # --bup-slow's count
         if self.game == "wh":
             self.s.poke(MB + 0x1F0, bytes(4))     # hook.c: the phase test's late-step spin (rig/whphase.py)
         self.seeded = True
@@ -1171,6 +1172,8 @@ def main():
     ap.add_argument("--bdir", help="the HARNESS build the disc's hook came from (default: the game's build-harness)")
     ap.add_argument("--br-teleport", help="SEAT,RUN: Burning Rangers' script holds L+R for that seat from RUN")
     ap.add_argument("--gaps", type=int, help="print every stretch of N fields or more with no step (a load): its run and fields")
+    ap.add_argument("--bup-slow", help="RUN:N: at RUN a HARNESS hook with lssave.h's LS_SAVE_RIG writes its file to this "
+                    "console's backup RAM once, N spins (some 0.7 field each) inside the call first")
     ap.add_argument("--press", help="RUN:AFTER:HOLD: this console holds START A B C for HOLD fields, from the first field at "
                     "or past RUN that is AFTER fields past the last step (AFTER 0: in play; more: inside a load). With "
                     "--plant guard: prints LEFT with the field and run the guard was entered at, or NOT LEFT after "
@@ -1331,6 +1334,18 @@ def main():
             print("the run went from %d to %d: the console restarted" % (h.last_run, st["run"]), flush=True)
             h.s.shot("restarted.png")
             break
+        if a.bup_slow:                      # lssave.h ls_save_rig: one write of its file, N spins inside the call
+            sl = [int(x) for x in a.bup_slow.split(":")]
+            if not getattr(h, "slow", None) and st["run"] >= sl[0]:
+                h.slow = h.fields
+                h.s.poke(MB + 0x160, bytes([sl[1]]))
+                h.slow_at = [h.fields, None]
+                print("slow write: asked at field %d, run %d" % (h.fields, st["run"]), flush=True)
+            elif getattr(h, "slow", None) and h.slow > 0 and h.s.peek(MB + 0x160, 1) == b"\0":
+                print("slow write: over by field %d (%d fields), run %d" % (h.fields, h.fields - h.slow, st["run"]),
+                      flush=True)
+                h.slow_at[1] = h.fields
+                h.slow = -1
         pr = [int(x) for x in a.press.split(":")] if a.press else None
         gap = h.fields - getattr(h, "step_at", h.fields)
         press = getattr(h, "press", None)
@@ -1347,6 +1362,7 @@ def main():
             print("LEFT: the guard was entered by field %d (%d fields after the press began), run %d, %d steps after it "
                   "began; %s" % (h.fields, h.fields - press[0], st["run"], st["run"] - press[2],
                                  "in the press" if h.fields <= press[1] + 1 else "AFTER the press was let go"), flush=True)
+            h.left = h.fields
             break
         if press and h.fields > press[1] + 900:
             print("NOT LEFT: 900 fields after the press was let go, run %d" % st["run"], flush=True)
@@ -1483,6 +1499,10 @@ def main():
         out.update(logic=h.logic, logic_at=h.logic_at, logic_runs=len(h.logic))
     if h.held:
         out.update(held=dict((str(k), v) for k, v in sorted(h.held.items())))
+    if a.press:                         # [its first field, the field it was let go], the field the guard was entered
+        out.update(press=getattr(h, "press", None) and h.press[:2], left=getattr(h, "left", None))
+    if a.bup_slow:                      # [the field the write was asked, the first field it was seen over]
+        out.update(slow=getattr(h, "slow_at", None))
     for p in a.peek:
         ad, n = p.split(":")
         out["peek_" + ad.lower()] = h.s.peek(int(ad, 16), int(n)).hex()

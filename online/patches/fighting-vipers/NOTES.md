@@ -142,6 +142,12 @@ count, two held in a row). It touches no SMPC or UART register before the leave.
   mode and both pad blocks equal at every run but one sample taken a field early (the next 616 equal); 0 bad pads of
   2,998, 0 stalls, the same number of fields.
 - hook_vbl costs 8 instructions a field out of a session and about 35 in one (19 of its own and the record's read).
+- A wait on the other console runs no step either: after the 20 fields it counts as quiet and the field's watch
+  leaves there too (read from the code; the rig has no partner that goes quiet).
+- A backup RAM call is never cut short. In a session the game's table is always bup_fake (with no shared save
+  ls_bup passes each call on), and lssave.h's ls_save_real holds the field's leave off around every BIOS call
+  (LS_LEAVE_HOLD): a press during one leaves right after it. 4 bytes. The boot's two writes of the 3,088-byte file:
+  3,456 and 3,460 stores to backup RAM, each inside one rig field (internal memory; the rig has no cartridge).
 - Not run: a real console (the record's timing in a load, the guard's return from inside a CD read).
 
 ## Open

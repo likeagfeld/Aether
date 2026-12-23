@@ -175,21 +175,22 @@ typedef long (*bup4)(long, long, long, long);
 
 /* The BIOS's table (*0x06000354), entries 0-10, each passing its index to ls_bup as a fifth argument. */
 __asm__(".text\n"
-        "_bup_e0: bra 1f\n mov #0,r0\n_bup_e3: bra 1f\n mov #3,r0\n_bup_e4: bra 1f\n mov #4,r0\n"
+        "_bup_e0: bra 1f\n mov #0,r0\n_bup_e1: bra 1f\n mov #1,r0\n_bup_e2: bra 1f\n mov #2,r0\n"
+        "_bup_e3: bra 1f\n mov #3,r0\n_bup_e4: bra 1f\n mov #4,r0\n_bup_e9: bra 1f\n mov #9,r0\n"
         "_bup_e5: bra 1f\n mov #5,r0\n_bup_e6: bra 1f\n mov #6,r0\n_bup_e7: bra 1f\n mov #7,r0\n"
         "_bup_e8: bra 1f\n mov #8,r0\n_bup_e10: mov #10,r0\n"
         "1:\n  sts.l pr,@-r15\n  mov.l r0,@-r15\n  mov.l 2f,r0\n  jsr @r0\n  nop\n"
         "  add #4,r15\n  lds.l @r15+,pr\n  rts\n  nop\n"
         "  .align 2\n2: .long _ls_bup\n"
         ".global _bup_fake\n"
-        "_bup_fake: .long _bup_e0,_bup_e0,_bup_e0,_bup_e3,_bup_e4,_bup_e5,_bup_e6,_bup_e7,_bup_e8,_bup_e0,_bup_e10\n");
+        "_bup_fake: .long _bup_e0,_bup_e1,_bup_e2,_bup_e3,_bup_e4,_bup_e5,_bup_e6,_bup_e7,_bup_e8,_bup_e9,_bup_e10\n");
 
 /* The BIOS's own BUP_Init runs in a session too (its table serves the host's write-back), reporting this console's
    devices to G.bupcfg only: the game's wrappers then reach bup_fake. */
 static void hook_bup_init(long lib, long work, long cfg)
 {
     BIOS_BUP_INIT(lib, work, LS_SAVE_ON() ? (long)G.bupcfg : cfg);
-    hook_bup_tbl = LS_SAVE_ON() ? (unsigned long)bup_fake : BIOS_BUP_TBL;
+    hook_bup_tbl = S.seats ? (unsigned long)bup_fake : BIOS_BUP_TBL;     /* a session's every call: ls_save_real */
 }
 
 const unsigned long hook_bup_init_ptr = (unsigned long)hook_bup_init;

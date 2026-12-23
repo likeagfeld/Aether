@@ -5,7 +5,8 @@
  *   stat DEV SIZE | setdate | read DEV NAME | dir DEV NAME TB | delete DEV NAME | write DEV NAME HEX
  *                             one ls_bup call; prints "= ret" and what it filled ("tb ...", "data HEX", "dir HEX")
  *   dump                      prints "S len own dir-hex data-hex"
- * Every call ls_bup passes to the console's own backup RAM prints "R op dev" and answers 0x77. */
+ * Every call ls_bup passes to the console's own backup RAM prints "R op dev" and answers 0x77. -DHOLD: lsnet.h's
+ * LS_LEAVE_QUIET is on, "R op dev held" (LS_LEAVE_HOLD's state inside the call), and "held" prints "H state". */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -13,10 +14,20 @@
 static int on;
 static unsigned long block[(8 + 36 + 0x574 + 3) / 4 + 1];
 
+#ifdef HOLD                         /* as a hook with lsnet.h's LS_LEAVE_QUIET: real() prints whether a leave is held off */
+#define LS_LEAVE_QUIET 20
+static int held;
+#define LS_LEAVE_HOLD(v) (held = (v))
+#endif
+
 static long real(long op, long a, long b, long c, long d)
 {
     (void)b, (void)c, (void)d;
+#ifdef HOLD
+    printf("R %ld %ld %d\n", op, a, held);
+#else
     printf("R %ld %ld\n", op, a);
+#endif
     return 0x77;
 }
 
@@ -104,6 +115,10 @@ int main(void)
             n = unhex(h, buf);
             bupdir(dir, name, (unsigned long)n, 0x01020304);
             printf("= %ld\n", ls_bup(dev, (long)dir, (long)buf, 0, LS_B_WRITE));
+#ifdef HOLD
+        } else if (!strcmp(cmd, "held")) {
+            printf("H %d\n", held);
+#endif
         } else if (!strcmp(cmd, "dump")) {
             printf("S %u %u ", LS_SAVE->len, LS_SAVE->own);
             hex("", LS_SAVE->dir, 36);

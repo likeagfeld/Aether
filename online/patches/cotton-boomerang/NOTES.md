@@ -108,6 +108,13 @@ or UART access before the leave.
   So CB_LOGIC cannot compare two builds past a stage load.
 - The port's own timing pair (on time against 40% of fields stalled, 3,000 scripted runs): CB_LOGIC equal at every
   run (2,999), every pad taken equal.
+- A wait on the other console runs no step either: after the 20 fields it counts as quiet and the field's watch
+  leaves there too (read from the code; the rig has no partner that goes quiet).
+- A backup RAM call is never cut short. In a session the game's table is always bup_fake, entries 1, 2 and 9 with
+  their own numbers now (with no shared save ls_bup passes each call on; with one they answer as entry 0 did), and
+  lssave.h's ls_save_real holds the field's leave off around every BIOS call (LS_LEAVE_HOLD): a press during one
+  leaves right after it. 24 bytes. The boot's write of the 1,624-byte file: 1,856 stores to backup RAM inside one
+  rig field (internal memory; the rig has no cartridge).
 - Room: code 31,448 bytes free (31,640 before).
 
 ## Open risks

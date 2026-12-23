@@ -114,6 +114,21 @@ class Hook(unittest.TestCase):
             else:
                 self.assertEqual(after, bup)
 
+    def test_a_press_held_through_a_backup_ram_write_leaves_after_it(self):
+        """No shared save, so each console's writes are its own backup RAM's: A+B+C+Start held from inside a forced
+        long write (--bup-slow: 80 spins in the call, then the BIOS's write of the game's image) leaves only once the
+        call is over, at once, and the file in backup RAM is the image whole."""
+        d = tempfile.mkdtemp(prefix="vf2-save-")
+        Path(d, "bup-before.bin").write_bytes(lsharness.bup_image([]))
+        st = lsharness.run("vf2", self.cue, "--runs", 700, "--plant", "guard", "--bup", Path(d, "bup-before.bin"),
+                           "--bup-slow", "600:80", "--press", "600:8:300", "--peek", "%08X:%d" % (IMAGE, SIZE), out=d)
+        asked, over = st["slow"]
+        began, let_go = st["press"]
+        self.assertTrue(asked < began < began + 22 < over < let_go, st)     # 20 quiet fields and two held: in the call
+        self.assertTrue(over <= st["left"] <= over + 2, st)
+        self.assertEqual(lsharness.bup_file(Path(d, "bup-after.bin").read_bytes(), ONLINE),
+                         bytes.fromhex(st["peek_%08x" % IMAGE]))
+
     def test_offline_the_disc_keeps_its_own_save_only(self):
         """No session, only the retail save: the online disc boots the fresh image (the retail file unread) and leaves
         the retail file as it was."""

@@ -587,6 +587,13 @@ class Sysres(unittest.TestCase):
         self.assertEqual(self.quiet("fffffFfFF"), 8)
         self.assertIsNone(self.quiet("FFFFFFFF", "off"))    # no session
 
+    def test_no_field_leaves_while_a_backup_ram_call_holds_it_off(self):
+        self.assertIsNone(self.quiet("FFFhFFFFFFFF"))       # the call began at field 3 and has not ended
+        self.assertEqual(self.quiet("FFFhFFFFFuFF"), 11)    # ... it ended at 9: the two fields after it
+        self.assertEqual(self.quiet("FFFFhFFFFuF"), 10)     # one field counted before the call: the first field after
+        self.assertIsNone(self.quiet("FFFFhFFFFuf"))        # let go by then
+        self.assertIsNone(self.quiet("hFFFFFFFFu"))
+
     def test_a_step_starts_the_quiet_fields_again_and_counts_as_before(self):
         self.assertEqual(self.quiet("FFFsFFFFF"), 8)        # the step at 3: fields 4-6 quiet, 7 and 8 held
         self.assertEqual(self.quiet("sSS"), 2)              # steps alone: the second held one, as ls_leave_watch

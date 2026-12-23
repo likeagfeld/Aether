@@ -223,6 +223,19 @@ class Source(unittest.TestCase):
         self.assertLess(src.index("#define LS_LEAVE_QUIET"), src.index('#include "lsnet.h"'))
         self.assertTrue(16 <= q and q + 2 <= 30, q)     # past a slow frame; a half-second press in a load is seen
 
+    def test_a_sessions_every_backup_ram_call_goes_through_the_hold(self):
+        """The vblank can leave between steps, so never inside a backup RAM write: in a session the game's table is
+        always bup_fake, each entry with its own number (with no shared save ls_bup passes each call on through
+        ls_save_real, which holds the leave off; patches/common/tests/test_lssave.py LeaveHeldOff)."""
+        src = hook_src()
+        self.assertIn("    hook_bup_tbl = S.seats ? (unsigned long)bup_fake : BIOS_BUP_TBL;", src)
+        self.assertEqual(src.count("BIOS_BUP_TBL;"), 1)
+        self.assertIn('"_bup_fake: .long _bup_e0,_bup_e1,_bup_e2,_bup_e3,_bup_e4,_bup_e5,_bup_e6,_bup_e7,_bup_e8,_bup_e9,'
+                      '_bup_e10\\n"', src)
+        for n in range(11):
+            self.assertIn("_bup_e%d:%s mov #%d,r0\\n" % (n, "" if n == 10 else " bra 1f\\n", n), src)
+        self.assertLess(src.index('#include "lsnet.h"'), src.index('#include "lssave.h"'))
+
     def test_session_records(self):
         boot = body(hook_src(), "void hook_boot(void)")
         self.assertIn("G.rec[i].id = i < CB_SEATS ? 0x02 : 0xFF;", boot)

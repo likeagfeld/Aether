@@ -394,6 +394,16 @@ class LeaveInLoads(unittest.TestCase):
         self.assertIn("#define PLAY_TIME  ((void (*)(void))0x06037830)", SRC)
         self.assertIn((0x06037830, 0xD10B), mkvf2.SESSION_WORDS)    # still rts in a session: hook_vbl calls it
 
+    def test_a_sessions_every_backup_ram_call_goes_through_the_hold(self):
+        """The vblank can leave between steps, so never inside a backup RAM write: in a session the game's table is
+        always bup_fake (with no shared save too: ls_bup passes each call on through ls_save_real, which holds the
+        leave off; patches/common/tests/test_lssave.py LeaveHeldOff)."""
+        self.assertIn("    hook_bup_tbl = S.seats ? (unsigned long)bup_fake : BIOS_BUP_TBL;", SRC)
+        self.assertEqual(SRC.count("BIOS_BUP_TBL;"), 1)
+        self.assertIn('_bup_fake: .long _bup_e1,_bup_e1,_bup_e2,_bup_e3,_bup_e4,_bup_e5,_bup_e6,_bup_e7,_bup_e8,_bup_e9,'
+                      '_bup_e10\\n', SRC)
+        self.assertLess(SRC.index('#include "lsnet.h"'), SRC.index('#include "vf2save.h"'))
+
     def test_hook_vbl_watches_the_real_record_in_a_session_and_always_runs_the_play_time(self):
         v = self.body("hook_vbl")
         self.assertIn("    if (S.armed)\n        ls_leave_field((local_pad() & LS_LEAVE) == LS_LEAVE);\n", v)

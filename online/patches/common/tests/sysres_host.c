@@ -3,7 +3,8 @@
  * access in order ("mask", "r32 A", "jmp A", "jsr A", "w16 A V", "w32 A V", "tx V", "halt"; the home's reads are not
  * printed) and stops at the jump or the halt.
  * -DLS_NO_GUARD builds it as a hook without the return to Aether; -DLS_IGR_DIAG with the report. argv[3] runs
- * ls_leave_watch instead; -DLS_LEAVE_QUIET=N: its letters are ls_leave_step (s, S held) and ls_leave_field (f, F). */
+ * ls_leave_watch instead; -DLS_LEAVE_QUIET=N: its letters are ls_leave_step (s, S held), ls_leave_field (f, F) and
+ * LS_LEAVE_HOLD on and off (h, u). */
 #include <setjmp.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -86,6 +87,8 @@ int main(int argc, char **argv)
                     ls_leave_step(argv[3][i] == 'S');
                 else if (argv[3][i] == 'f' || argv[3][i] == 'F')
                     ls_leave_field(argv[3][i] == 'F');
+                else if (argv[3][i] == 'h' || argv[3][i] == 'u')
+                    LS_LEAVE_HOLD(argv[3][i] == 'h');
                 else
 #endif
                 ls_leave_watch(argv[3][i] == '1');
