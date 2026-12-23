@@ -6,7 +6,8 @@
 turns: ski jumping played through, the turn changing both ways, both pads in the menus first. skier: seat 2 leaves in a turn of its own. waiter: seat
 2 leaves in a turn of seat 1's. SESSION holds cN/current/mac/ or cN/ with sbhelper.log and watch.log. Turns are read
 from the consoles' RAM (watch.log) and grants from the host's log, so one cannot vouch for the other. A check whose
-evidence is missing is NOT SEEN, never PASS. Exit 0: every check passed; 1: one failed; 2: none failed, one not seen.
+evidence is missing is NOT SEEN, never PASS. Exit 0: every check passed; 1: one failed; 2: none failed, one not seen;
+5: the Mac was too slow (SLOW): the times measured are not the game's, run it again.
 census: the turns' checks over every event reached, and a table of each: SGL's fields a frame and the runs a second."""
 
 import argparse
@@ -22,12 +23,13 @@ sys.path.insert(0, str(HERE.parent / "tools"))
 import whactive_report as rep  # noqa: E402
 import whturns  # noqa: E402
 
-PASS, FAIL, UNSEEN = "PASS", "FAIL", "NOT SEEN"
+PASS, FAIL, UNSEEN, SLOW = "PASS", "FAIL", "NOT SEEN", "SLOW"
 TAP_MS, PAUSE_MS = 100, 400     # Mac rig, line 14400,15: 44-58 ms and 171-208 ms measured; through the host 200+ ms
 CARRY_S = 12.0                  # sbhelper.py LS_LEAVE_HOLD_S 8 and the load around it
 FPS = 27.0                      # an event is 30 runs/s; under this the bench is slow and the times above are not the game's
 TURN_RUNS = 60                  # the bytes show for up to 18 runs of the next event: shorter is no turn
 END_WHYS = ("its game ended the turn", "the turn changed")
+TIMED = ("pause at a change of skier", "skier's press to action")
 KINDS = ("turns", "skier", "waiter", "census")
 EVENTS = ("speed skiing", "ski jumping", "downhill", "short track", "skeleton", "slalom", "aerial", "bobsled",
           "speed skating", "snowboard", "cross-country")
@@ -45,6 +47,43 @@ def stamp(line):
         return time.mktime(time.strptime(line[:19], "%Y-%m-%d %H:%M:%S")) + int(line[20:23]) / 1000.0
     except ValueError:
         return None
+
+
+class Clip:
+    """A watch.log's lines from t0 to t1 (epoch s, None: open), the words as they stood at t0 put on the first: outside
+    its session a console's memory and pads are not the session's."""
+
+    def __init__(self, path, t0, t1):
+        was, out = {}, []
+        for line in path.read_text(errors="replace").splitlines():
+            w = line.split()
+            try:
+                t = float(w[0])
+            except (IndexError, ValueError):
+                continue
+            if t0 is not None and t < t0:
+                was.update(x.split("=", 1) for x in w[3:] if "=" in x)
+                continue
+            if t1 is not None and t > t1:
+                break
+            if was:
+                was.update(x.split("=", 1) for x in w[3:] if "=" in x)
+                line, was = " ".join(w[:3] + ["%s=%s" % kv for kv in sorted(was.items())]), {}
+            out.append(line)
+        self.text = "\n".join(out)
+
+    def read_text(self, errors=None):
+        return self.text
+
+
+def span(log):
+    """When this helper's Saturn was in the session: (GO, its player's leave or the session's end), None: not said."""
+    def at(pat):
+        m = re.search(r"^.*(?:%s)" % pat, log, re.M)
+        return stamp(m.group(0)) if m else None
+    ends = [t for t in (at("our player pressed A\\+B\\+C\\+Start"), at("our player leaves;"), at(r"lockstep \w+ ended \("))
+            if t is not None]
+    return at("our Saturn said GO"), min(ends) if ends else None
 
 
 def turns_of(seen):
@@ -102,6 +141,8 @@ class Session:
         self.out = out = Path(out)
         self.logs = [p.read_text(errors="replace") if p else "" for p in (find(out, i, "sbhelper.log") for i in (1, 2))]
         paths = [find(out, i, "watch.log") for i in (1, 2)]
+        paths = [p and Clip(p, *span(t)) for p, t in zip(paths, self.logs)]
+        self.watch = paths[0]
         self.cons = [rep.watch(p, 2) if p else ({}, [], [[], []], [], [], [], []) for p in paths]
         self.seen = [whturns.runs(p) if p else {} for p in paths]
         host = self.logs[0]
@@ -231,15 +272,19 @@ def verdict(out, kind="turns", game=None):
     menu_checks(s, 8 if kind in ("turns", "census") else 0, add)
     fps = [x for x in (rep.rate(s.cons[t[0] - 1][0], r) for t in s.turns for r in range(t[1] + 40, t[2] - 10, 20)) if x]
     fps = statistics.median(fps) if fps else None
-    add(UNSEEN if fps is None else PASS if fps >= FPS else FAIL, "the bench kept full speed",
-        "median %s runs/s in turns (30 is full; under %d the times above are the bench's)" % (
-            "?" if fps is None else "%.1f" % fps, FPS))
+    slow = fps is not None and fps < FPS
+    add(UNSEEN if fps is None else SLOW if slow else PASS, "the bench kept full speed", "median %s runs/s in turns (30 is "
+        "full)%s" % ("?" if fps is None else "%.1f" % fps, ": under %d the times measured are the Mac's, not the game's: "
+                     "run again" % FPS if slow else ""))
     if kind == "census":
-        got = census(s.out)
+        got = census(s.watch)
         add(UNSEEN if len(got) < len(EVENTS) or any(None in f for _, _, f, _ in got) else PASS, "every event counted",
             "%d of %d, fields a frame %s" % (len(got), len(EVENTS), sorted({k for _, _, f, _ in got for k in f}, key=str)))
     if leaves:
         leave_checks(s, kind, gone, cut, add)
+    if slow:
+        v = [(SLOW, name, why) if name in TIMED and st in (PASS, FAIL) or name == "seat 1 carried on" and st == FAIL else
+             (st, name, why) for st, name, why in v]
     return v
 
 
@@ -266,9 +311,8 @@ def menu_checks(s, least, add):
             "; median %.0f, worst %.0f ms to seat 1's game" % (statistics.median(lag), max(lag))) if lag else ""))
 
 
-def census(out):
+def census(path):
     """[(event, runs, {fields a frame: runs}, runs/s: median, least, most over whole seconds)] by seat 1's console."""
-    path = find(Path(out), 1, "watch.log")
     rows, run, st, step, fpf, was = [], None, "0000", "0000", None, False
     for line in path.read_text(errors="replace").splitlines() if path else ():
         w = line.split()
@@ -297,9 +341,10 @@ def census(out):
 
 
 def census_text(out):
+    """The census of a session's folder, a line an event."""
     lines = ["%-14s runs %6d-%-6d fields a frame %-28s runs/s median %.1f, least %.1f, most %.1f" % (
         (name,) + runs + (", ".join("%s: %d runs" % (int(k, 16) if k else "?", n) for k, n in sorted(
-            fields.items(), key=lambda x: -x[1])),) + fps) for name, runs, fields, fps in census(out)]
+            fields.items(), key=lambda x: -x[1])),) + fps) for name, runs, fields, fps in census(find(Path(out), 1, "watch.log"))]
     return lines + ["%d of %d events reached" % (len(lines), len(EVENTS))]
 
 
@@ -337,9 +382,9 @@ def leave_checks(s, kind, gone, cut, add):
 def show(v):
     for st, name, why in v:
         print("%-8s  %-38s %s" % (st, name, why[:600]))
-    n = [sum(x[0] == st for x in v) for st in (PASS, FAIL, UNSEEN)]
-    print("%d PASS, %d FAIL, %d NOT SEEN" % tuple(n))
-    return 1 if n[1] else 2 if n[2] or not v else 0
+    n = [sum(x[0] == st for x in v) for st in (PASS, FAIL, UNSEEN, SLOW)]
+    print("%d PASS, %d FAIL, %d NOT SEEN, %d SLOW%s" % (tuple(n) + (": run again" if n[3] else "",)))
+    return 1 if n[1] else 5 if n[3] else 2 if n[2] or not v else 0
 
 
 def main():
