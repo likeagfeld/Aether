@@ -135,6 +135,24 @@ class LeaveButtons(unittest.TestCase):
     def test_every_hook_is_here(self):
         self.assertEqual(sorted(HOOKS), sorted(os.path.basename(os.path.dirname(p)) for p in glob.glob(os.path.join(PATCHES, "*", "NOTES.md"))))
 
+    def test_death_tanks_step_has_all_four_only_when_one_field_had_them(self):
+        """Presses are kept for the next step: A, B, C and Start pressed in turn are no self-destruct."""
+        name = os.path.join(self.tmp, "sum")
+        with open(name + ".c", "w") as f:
+            f.write("""#include <stdio.h>
+#include <stdlib.h>
+#define LS_ABCS 0x0F00
+static struct { unsigned short vbo_pad, vbo_held; } G;
+%s
+int main(int n, char **a) { int i; for (i = 1; i < n; i++) { G.vbo_held = (unsigned short)strtoul(a[i], 0, 16); keep(); }
+    printf("%%x", G.vbo_pad); return 0; }""" % function(source("death-tank"), "keep"))
+        subprocess.check_call([shutil.which("cc"), "-w", "-o", name, name + ".c"])
+        for fields, step in (("0F00", "f00"), ("8F08 8000", "8f08"), ("0800 0F00 0000", "f00"), ("0F00 0F00", "f00"),
+                             ("0800 0400 0200 0100", "100"), ("0700 0800", "800"), ("0800 0700", "700"),
+                             ("0700 0800 8000", "8800"), ("0400 0200", "600"), ("0700 0070", "770"), ("0800 0600", "e00")):
+            got = subprocess.run([name] + fields.split(), stdout=subprocess.PIPE, universal_newlines=True).stdout
+            self.assertEqual(got, step, fields)
+
     def leaves_on(self, hook, combo, flags=()):
         bits = [1 << b for b in range(16) if combo >> b & 1]
         pads = [combo, combo | 0x8000] + [combo & ~b for b in bits] + [0, 0xFFF8 & ~combo & ~0x3000]

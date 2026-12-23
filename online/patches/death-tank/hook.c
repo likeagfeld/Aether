@@ -153,6 +153,16 @@ long hook_title_cd(void)
     return S.armed ? 1 : ((long (*)(void))0x060175F8)();
 }
 
+/* This field's presses, kept for the next step; all four of A+B+C+Start only as one field had them. */
+static void keep(void)
+{
+    unsigned short had = G.vbo_pad, all = had | G.vbo_held;
+
+    if ((all & LS_ABCS) == LS_ABCS && (had & LS_ABCS) != LS_ABCS)
+        all = (all & ~LS_ABCS) | (G.vbo_held & LS_ABCS);
+    G.vbo_pad = all;
+}
+
 /* In place of the vblank-out's call of the pad read: in a session the vblank-out reads only this console's port 1, and the
    FIFO (LS_READ2). */
 void hook_vbo(void)
@@ -164,7 +174,7 @@ void hook_vbo(void)
     PER_GET(&G.per_data, &G.per_stat);
     if (G.per_data) {
         G.vbo_held = digital(G.per_stat, G.per_data);
-        G.vbo_pad |= G.vbo_held;
+        keep();
     }
     ls_leave_watch((G.vbo_held & LS_LEAVE) == LS_LEAVE);
     if (!in_step)
