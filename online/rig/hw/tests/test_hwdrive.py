@@ -545,6 +545,18 @@ class HoldsThatLand(unittest.TestCase):
             with self.assertRaises(ValueError, msg=rows):
                 self.strict(rows)
 
+    def test_a_single_press_that_is_not_start_may_be_held_12_runs_which_the_drivers_look_cannot_step_over(self):
+        self.strict([[40, "DOWN", 12]])                 # it is sent from 8 runs early: a window of 20 runs, a look every 15
+        with self.assertRaises(ValueError):
+            self.strict([[40, "DOWN", 11]])
+        with self.assertRaises(ValueError):
+            self.strict([[40, "START", 12]])
+
+    def test_a_row_in_play_need_not_land_so_a_short_single_one_is_taken_there(self):
+        self.strict([[40, "START", 20], [2400, "A", 4]], play_from=2000)
+        with self.assertRaises(ValueError):
+            self.strict([[40, "START", 20], [1500, "A", 4]], play_from=2000)
+
     def test_a_table_file_is_read_with_that_rule_and_the_shipped_ones_pass(self):
         d = tempfile.mkdtemp()
         p = os.path.join(d, "x.json")

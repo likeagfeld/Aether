@@ -49,6 +49,7 @@ LATE_RUNS = 8                   # a press is sent up to this many runs before it
 START_GAP = 45                  # a table's START ends this many runs before play begins, at the least
 START_SLIP = 20                 # a START is sent only when it would end this many runs before play, by the run number
 MIN_HOLD = 20           # runs a press that must land is held (a table file's rows are checked for it)
+ONCE_HOLD = 12          # a single press that is not START: sent from 8 runs early, it spans the driver's look
 TWICE_RUNS = 60         # or the same buttons come again within this many runs
 IN_GAME_S = 0.5         # a press goes out only this soon after the helper said "in a game"
                                 # the driver has: that number is up to a tick old (15 runs at 60 a second) when the
@@ -160,9 +161,11 @@ class Table:
                 # must land is held MIN_HOLD runs, or the table has it again close by (as a mashed button has)
                 near = [o for j, o in enumerate(out) if j != i and o.bits == r.bits and
                         abs(o.run - r.run) <= TWICE_RUNS]
-                if r.fields < MIN_HOLD and (r.bits & START or not near):
+                least = MIN_HOLD if r.bits & START else ONCE_HOLD
+                in_play = play_from is not None and r.run >= play_from and not r.bits & START
+                if r.fields < least and (r.bits & START or not near) and not in_play:    # play needs no single press
                     raise ValueError("%s: seat %s run %d: %s is held %d runs: a press that must land is held %d or "
-                                     "more%s" % (name, key, r.run, r.buttons, r.fields, MIN_HOLD, "" if r.bits & START
+                                     "more%s" % (name, key, r.run, r.buttons, r.fields, least, "" if r.bits & START
                                                  else ", or is in the table again within %d runs" % TWICE_RUNS))
             seats[int(key)] = out
         if join and join[0] not in seats:
