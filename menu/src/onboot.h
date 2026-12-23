@@ -9,6 +9,9 @@
 
 enum { OM_OB_NONE, OM_OB_AUTO, OM_OB_BACK };
 
+/* The warm return's mark (omlayout.h OM_WARM_MARK): the two longs as read. Power-on RAM never passes. */
+static inline int om_warm_mark(uint32_t a, uint32_t b) { return a == 0x4F4D5752u && b == ~0x4F4D5752u; }
+
 static inline int om_onboot(const char *b, uint32_t n, int have, int debug, int *clear_ret)
 {
     int r = OM_OB_NONE;

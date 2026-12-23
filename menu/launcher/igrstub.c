@@ -298,8 +298,8 @@ IGR_TEXT void om_igr_run(void)
             (void)exec(0x0400u, 0x0001u, 0x040Fu, 0);
         if (!xfer(OP(0x9100u), 0, 0))
             (void)call(OP(0xAD00u), 0, 0); /* s_emulate("") (-6 expected, igr=e) */
-        (void)wait_for(1, 0, CAP_GONE);
 #if OM_IGR_TEST
+        (void)wait_for(1, 0, CAP_GONE);
         W16(BKCOLOR, 0x03E0u);         /* green: the steps before the return are done */
 #if OM_IGR_TEST == 2
         smpc(SMPC_SYSRES);
@@ -312,8 +312,9 @@ IGR_TEXT void om_igr_run(void)
 #endif
         return;
 #else
-        if (to_launcher() == 0)
+        if (to_launcher() == 0)        /* armed: no wait for the disc to go, the launcher's mount step has its own */
             return;                    /* the host test's jump; on the Saturn it does not come back */
+        (void)wait_for(1, 0, CAP_GONE);    /* the reset only after the disc has gone, or the BIOS CD player comes up */
 #endif
     }
     sysres();
