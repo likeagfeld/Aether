@@ -66,6 +66,8 @@ MUTANTS = [
     ("a way back only a MiSTer has", PANEL, 'return "To come back: A+B+C+Start";     /*', 'return "To come back: OSD > Reset";     /*'),
     ("called again: the players box", PANEL, "(p->want_kind == R_CALL || p->want_kind == R_EXIT)", "p->want_kind == R_EXIT"),
     ("back from the Satiator's row: the players box", PANEL, "(p->want_kind == R_CALL || p->want_kind == R_EXIT)", "p->want_kind == R_CALL"),
+    ("the old page stays while the call ends", MAIN, '    say("Back to the Satiator menu...");\n', ""),
+    ("the reset does not wait for the buttons", MAIN, "before(end) && (g_held & PAD_ABCS) == PAD_ABCS;) next_frame();", "before(end) && !g_held;) next_frame();"),
     ("RIGHT goes to More again", PANEL, "    pressed = lobby_columns(p, pressed);", ""),
     ("LEFT forgets the room", ROWS, "        p->left_arg = r->arg;", "        p->left_arg = 0;"),
     ("LEFT is stuck once the room closed", ROWS, "        if (to < 0) to = find_row(p, R_CREATE);", ""),

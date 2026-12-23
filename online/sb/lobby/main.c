@@ -222,6 +222,24 @@ static void connect(void)
     down("Your DreamPi or PC didn't answer", true);
 }
 
+/* To the Satiator menu; returns, on the call again, if it did not load. The card is up before anything that takes time. */
+static void leave_disc(void)
+{
+    say("Back to the Satiator menu...");
+    /* the helper ends the call on BYE: the menu's own call finds the line free */
+    if (g_on && (sbc_helper_caps & SB_CAP_KEEP_LINE)) sbc_bye(SB_BYE_KEEP);
+    else if (g_on) { sbc_bye(0); hang_up(); }
+    link_close();
+    g_on = false;
+    /* A+B+C+Start held through the reset boots the BIOS CD player: wait for its release, at most 8 s. */
+    for (uint32_t end = g_frames + 8u * g_fps; before(end) && (g_held & PAD_ABCS) == PAD_ABCS;) next_frame();
+    int r = satiator_return();
+    if (r == -1) { g_sat_asked = true; g_host.exit_row = 0; }
+    g_retries = 0;
+    connect();
+    panel_message(&P, "Online", r == -1 || r == -3 ? "No Satiator answered." : "The Satiator menu did not load.");
+}
+
 static void poll(void)
 {
     int r = panel_poll(&P);
@@ -250,20 +268,7 @@ int main(void)
         int ev = panel_input(&P, pad_presses());
         if (g_combo) { g_combo = false; ev = PANEL_EV_EXIT; }
         if (ev == PANEL_EV_CALL) { g_retries = 0; connect(); }
-        if (ev == PANEL_EV_EXIT) {             /* the helper ends the call on BYE: the menu's own call finds the line free */
-            if (g_on && (sbc_helper_caps & SB_CAP_KEEP_LINE)) sbc_bye(SB_BYE_KEEP);
-            else if (g_on) { sbc_bye(0); hang_up(); }
-            link_close();
-            g_on = false;
-            say("Back to the Satiator menu...");
-            /* A+B+C+Start held through the reset boots the BIOS CD player: wait for its release, at most 8 s. */
-            for (uint32_t end = g_frames + 8u * g_fps; before(end) && (g_held & PAD_ABCS) == PAD_ABCS;) next_frame();
-            int r = satiator_return();
-            if (r == -1) { g_sat_asked = true; g_host.exit_row = 0; }
-            g_retries = 0;
-            connect();
-            panel_message(&P, "Online", r == -1 || r == -3 ? "No Satiator answered." : "The Satiator menu did not load.");
-        }
+        if (ev == PANEL_EV_EXIT) leave_disc();
         if (ev == PANEL_EV_NAMED && g_on) {
             if (sbc_set_name(panel_name(&P))) panel_set_online(&P, 1, 0, panel_name(&P));
             else panel_message(&P, "Online", "The helper did not take that name.");

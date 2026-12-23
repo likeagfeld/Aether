@@ -40,7 +40,7 @@ static int saturn_io_open(void) { return k.modem ? SATURN_IO_OK : 1; }
 static int saturn_io_modem_dcd(void) { return k.call_up; }
 static int saturn_io_connect(void) { say_log("dial"); k.call_up = k.answers; return k.answers ? SATURN_IO_OK : 1; }
 static int nlc_modem_reset(int n) { return n; }
-static void hang_up(void) { k.call_up = false; }
+static void hang_up(void) { say_log("hang up"); k.call_up = false; }
 static bool before(uint32_t t) { return (int32_t)(g_frames - t) < 0; }
 static void tick_quiet(void)
 {
@@ -60,7 +60,7 @@ static int satc_cmd(uint16_t a, uint16_t b, uint16_t c, uint16_t d, uint16_t wai
     return 0;
 }
 void sbc_reattach_marker(void) {}
-void sbc_bye(uint8_t r) { (void)r; }
+void sbc_bye(uint8_t r) { say_log(r == SB_BYE_KEEP ? "bye, keep the line" : "bye"); }
 bool sbc_hello_as(uint32_t caps, int tries, uint32_t game, const char* title, char name[13])
 {
     (void)tries; (void)game;
@@ -74,6 +74,15 @@ bool sbc_hello_as(uint32_t caps, int tries, uint32_t game, const char* title, ch
 }
 void panel_busy(panel_t* p, const char* c) { (void)p; (void)c; }
 void panel_set_online(panel_t* p, int on, const char* why, const char* me) { (void)me; p->online = on; p->status = why; p->dirty = 1; }
+
+/* the pads: A+B+C+Start let go at g_let_go; the Satiator's answer */
+#include "smpcpad.h"
+static uint16_t g_held;
+static uint32_t g_let_go;
+static void next_frame(void) { tick_quiet(); if (!before(g_let_go)) g_held = 0; }
+static int g_sat_said;
+static int satiator_return(void) { say_log(g_held ? "reset, still held" : "reset"); return g_sat_said; }
+void panel_message(panel_t* p, const char* title, const char* msg) { (void)p; (void)title; say_log(msg); }
 
 #include "connect.inc"
 
@@ -204,6 +213,38 @@ int main(void)
     k.caps = SB_CAPS & ~SB_CAP_LOBBY;
     connect();
     CHECK(!g_on && !g_retry_at && !strcmp(P.status, "Couldn't join the lobby"), "'%s'", P.status);
+
+    name = "A+B+C+Start in the lobby";
+    boot();
+    connect();
+    g_log[0] = '\0';
+    g_held = PAD_ABCS;
+    g_let_go = g_frames + 50;
+    g_sat_said = -1;
+    g_host.exit_row = "Back to the Satiator menu";
+    leave_disc();
+    CHECK(!strcmp(g_log, "Back to the Satiator menu...;bye;hang up;reset;" LOOK CALL "dial;hello;No Satiator answered.;"),
+          "the card first, then the call's end: '%s'", g_log);
+    CHECK(g_on && g_sat_asked && !g_host.exit_row, "on the call again, and the row gone");
+
+    name = "A+B+C+Start, a helper that keeps the line";
+    boot();
+    k.caps |= SB_CAP_KEEP_LINE;
+    connect();
+    g_log[0] = '\0';
+    g_sat_said = -5;
+    leave_disc();
+    CHECK(!strncmp(g_log, "Back to the Satiator menu...;bye, keep the line;reset;", 54), "'%s'", g_log);
+    CHECK(strstr(g_log, "The Satiator menu did not load.;") != 0, "'%s'", g_log);
+
+    name = "Back to the Satiator menu, no call";
+    boot();
+    k.answers = false;
+    connect();
+    g_log[0] = '\0';
+    g_sat_said = -1;
+    leave_disc();
+    CHECK(!strncmp(g_log, "Back to the Satiator menu...;reset;", 35), "'%s'", g_log);
 
     printf("test_connect: %d checks, %d failed\n", checks, fails);
     return fails != 0;
