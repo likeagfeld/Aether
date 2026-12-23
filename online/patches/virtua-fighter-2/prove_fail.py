@@ -59,7 +59,7 @@ MUTATIONS = [   # (name, file, old, new, needs the disc)
     ("hook: the title init keeps the data", "hook.c", "        vf2_title();\n", "", False),
     ("save: the title's drop left out", "vf2save.h", "{\n    vf2_save_data = 0;\n    LS_SAVE->own", "{\n    LS_SAVE->own", False),
     ("hook: the second BUP_Init puts the console's own table back", "hook.c",
-     "    hook_bup_tbl = LS_SAVE_ON() ? (unsigned long)bup_fake : BIOS_BUP_TBL;", "    hook_bup_tbl = BIOS_BUP_TBL;", False),
+     "    hook_bup_tbl = S.seats || LS_SAVE_ON() ? (unsigned long)bup_fake : BIOS_BUP_TBL;", "    hook_bup_tbl = BIOS_BUP_TBL;", False),
     ("hook: the table RNG left as the boot drew it", "hook.c", "        TBL_RNG[1] = (unsigned char)(G.seed >> 16);\n",
      "", False),
     ("hook: a vblank literal left out", "hook.c", "0x0603FD20,\n", "\n", False),
@@ -130,7 +130,9 @@ MUTATIONS = [   # (name, file, old, new, needs the disc)
     ("leave: the step does not start the quiet fields", "hook.c", "    ls_leave_step((S.local & LS_LEAVE) == LS_LEAVE);",
      "    ls_leave_watch((S.local & LS_LEAVE) == LS_LEAVE);", False),
     ("leave: with no shared save the BIOS's table, outside the hold", "hook.c",
-     "    hook_bup_tbl = S.seats ? (unsigned long)bup_fake", "    hook_bup_tbl = LS_SAVE_ON() ? (unsigned long)bup_fake", False),
+     "    hook_bup_tbl = S.seats || LS_SAVE_ON() ?", "    hook_bup_tbl = LS_SAVE_ON() ?", False),
+    ("save: past the session's end the BIOS's own table", "hook.c",
+     "    hook_bup_tbl = S.seats || LS_SAVE_ON() ?", "    hook_bup_tbl = S.seats ?", False),
     ("leave: the save code before lsnet.h, no hold", "hook.c", '#include "lsnet.h"\n', '#include "vf2save.h"\n#include "lsnet.h"\n', False),
     ("leave: the step does not watch", "hook.c", "    ls_leave_step((S.local & LS_LEAVE) == LS_LEAVE);\n", "", False),
     ("leave: quiet fields past a short press", "hook.c", "#define LS_LEAVE_QUIET 20 ", "#define LS_LEAVE_QUIET 60 ", False),
@@ -142,7 +144,7 @@ MUTATIONS = [   # (name, file, old, new, needs the disc)
 
 def copy_tree(tmp):
     (tmp / "tools").mkdir()
-    for f in ("mkonline.py", "mkaether.py", "mkdisc.py", "mkdesc.py", "mkcue.py"):
+    for f in ("mkonline.py", "mkaether.py", "oldnet.py", "mkdisc.py", "mkdesc.py", "mkcue.py"):
         shutil.copy(REPO / "tools" / f, tmp / "tools" / f)
     for d in ("common", "bomberman", "guardian-heroes", "virtua-fighter-2"):
         shutil.copytree(REPO / "patches" / d, tmp / "patches" / d, ignore=shutil.ignore_patterns("__pycache__"))
