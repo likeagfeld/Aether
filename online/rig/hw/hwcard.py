@@ -540,6 +540,7 @@ def put_discs(card, state, src, say):
     discs, man = source_discs(src)
     say("discs: %d in the source%s" % (len(discs), "" if man else " (no MANIFEST.json there: not checked against one)"))
     want, todo, need = {}, [], 0
+    say("discs: reading every source file once (minutes for a full set; nothing is written to the card yet)")
     for n, p in discs.items():
         want[n] = disc_md5(p)
         for rel, m in want[n].items():
