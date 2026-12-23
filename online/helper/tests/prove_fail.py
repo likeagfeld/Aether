@@ -544,6 +544,24 @@ MUTATIONS = [
      "        if False:"),
     (PY, "one-nat: INTRO names the raw name", "        nm = self.shown_name(about).encode(", "        nm = about.name.encode("),
     (PY, "one-nat: a suffix not kept", "        sfx = self.suffixes.get(p.hid)\n", "        sfx = None\n"),
+    (PY, "alone: no look again", "            self.need_heal = ALONE_S\n", ""),
+    (PY, "alone: the ladder at once", "self.look_own and self.alone_n < ALONE_TRIES", "False"),
+    (PY, "alone: no limit", "self.look_own and self.alone_n < ALONE_TRIES", "self.look_own"),
+    (PY, "alone: two times", "ALONE_TRIES = 3 ", "ALONE_TRIES = 2 "),
+    (PY, "alone: an entry another took counts", "self.look_own and self.alone_n < ALONE_TRIES",
+     "self.alone_n < ALONE_TRIES"),
+    (PY, "alone: with somebody linked too", " < ALONE_TRIES and\n                not any(p.state == \"linked\" for p in self.peers.values())):",
+     " < ALONE_TRIES):"),
+    (PY, "alone: the ladder counts the looks again", "            self.alone_n += 1\n", "            self.alone_n += 1\n            self.merge_step += 1\n"),
+    (PY, "alone: a status first", "self._start_look(\"heal\", status=not self.alone_n)", "self._start_look(\"heal\")"),
+    (PY, "alone: the first heal with no status", "self._start_look(\"heal\", status=not self.alone_n)",
+     "self._start_look(\"heal\", status=False)"),
+    (PY, "alone: not afresh in a new entry", "self.merge_at, self.merge_step, self.alone_n = None, 0, 0",
+     "self.merge_at, self.merge_step = None, 0"),
+    (PY, "alone: not afresh after a link", "    def _lobby_linked(self, p):\n        self.alone_n = 0\n", "    def _lobby_linked(self, p):\n"),
+    (PY, "alone: who joins a lobby looks again", "HEAL_S if nobody and self.look_kind == \"join\"",
+     "HEAL_S if self.look_kind == \"join\""),
+    (PY, "alone: a lost door heals after ALONE_S", "                self.need_heal = HEAL_S     # a lobby", "                self.need_heal = ALONE_S     # a lobby"),
     (PY, "one-nat: one byte even where it collides", "        for n in range(1, 4):", "        for n in range(1, 2):"),
     (PY, "no mesh introductions", "if min((a.members & b.members) | {self.hid}) != self.hid:", "if True:"),
     (PY, "decline not sent", "                self._send(D_DECLINE, b\"\", p)", "                pass"),
@@ -1543,6 +1561,8 @@ def main():
                 mods = ["test_linktest"]
             elif what.startswith("web:"):
                 mods = ["test_web"]
+            elif what.startswith("alone:"):
+                mods = ["test_lobby.Alone"]
             elif what.startswith("one-nat:"):
                 mods = ["test_lobby"]
             elif what.startswith("needs:"):

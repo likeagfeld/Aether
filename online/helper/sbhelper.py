@@ -261,6 +261,8 @@ MM_GAP_S = 1.0              # least time between any two matchmaker requests fro
 REWAIT_S = (300.0, 420.0)   # a waiter lasts about 15 minutes; renewing rarely is what protects stock waits
 HEAL_S = (6.0, 12.0)        # a look that found nobody is tried once more: a member is unseen ~4 s after a pairing
 LOOK_TRIES = 3              # a newcomer handed a dead helper's entry looks again
+ALONE_S = (4.0, 10.0)       # a heal that took our own entry, then found nobody, with nobody linked: again then,
+ALONE_TRIES = 3             # this often at most (two helpers that arrived together looked at the same moment)
 MERGE_S = (30.0, 45.0)      # a heal that met no helper outside our clique looks again then (doubling each step):
 MERGE_STEPS = 3             # two cliques that each look complete merge long before the REWAIT_S refresh
 LOOK_RETRY_S = 4.5          # a lobby member is unseen for up to POLL_S + MM_GAP_S after it was paired
@@ -1090,8 +1092,9 @@ class Links:
         self.look_tries = self.look_nobody = 0
         self.look_next = 0.0
         self.look_cand = None
-        self.need_heal = False
+        self.need_heal = None           # the HEAL_S or ALONE_S a look waits for once our wait is in
         self.merge_at, self.merge_step, self.look_out = None, 0, False   # the heal ladder (MERGE_S)
+        self.alone_n, self.look_own = 0, False      # looks made again after ALONE_S; this look took our own entry
         self.entry = False              # we believe the matchmaker holds a waiting entry for us
         self.door, self.door_seen = False, {}   # we are our lobby's door; hid -> when it became a door candidate
         self.next_status = self.next_rewait = self.heal_at = None
@@ -3137,22 +3140,22 @@ class Links:
         return bool(self.patch and self.patch.active)
 
     def join_lobby(self):
-        self.in_lobby, self.heal_at, self.need_heal = True, None, False
-        self.merge_at, self.merge_step = None, 0
+        self.in_lobby, self.heal_at, self.need_heal = True, None, None
+        self.merge_at, self.merge_step, self.alone_n = None, 0, 0
         self.lan_n, self.lan_since, self.lan_next = os.urandom(8), self.clock(), self.clock()
         log.info("joining the lobby in room %s", self.room)
         self._start_look("join")
         self._info_all()
 
-    def _start_look(self, kind):
+    def _start_look(self, kind, status=True):
         """match until we reach a helper we are not linked to. A waiting entry is read first and not timed out:
         a timeout is per address and would erase a household member's entry, which this look may be meant to find;
         if ours is the oldest, match hands us ourselves and we skip past it."""
         self.phase, self.look_kind, self.look_cand = "look", kind, None
         self.look_tries = self.look_nobody = 0
-        self.look_out = False
+        self.look_out = self.look_own = False
         self.look_next = self.clock()
-        if self.entry:
+        if self.entry and status:
             self.mm_plan = ["status"]
 
     def leave_lobby(self, why):
@@ -3242,7 +3245,7 @@ class Links:
             if self.in_lobby:
                 log.info("lobby door: %s", "us" if door else "another member")
             if door and self.in_lobby and not self.entry:
-                self.need_heal = True   # a lobby that lost its door may have split: look once it waits
+                self.need_heal = HEAL_S     # a lobby that lost its door may have split: look once it waits
 
     def _want_entry(self):
         return (self.in_lobby and self.phase == "listen" and self.present and not self.full() and
@@ -3323,7 +3326,7 @@ class Links:
                 self.next_status = now + POLL_S
                 self.next_rewait = now + random.uniform(*REWAIT_S)
                 if self.need_heal:
-                    self.need_heal, self.heal_at = False, now + random.uniform(*HEAL_S)
+                    self.need_heal, self.heal_at = None, now + random.uniform(*self.need_heal)
         elif op == "timeout":
             self.entry = False
             log.info("matchmaker timeout room %s", self.room)
@@ -3344,7 +3347,7 @@ class Links:
                 else:
                     self._end_look(nobody=True)
             elif self.ext and tuple(r) == tuple(self.ext):
-                self.entry = False          # our own entry, popped: past it is the next waiter
+                self.entry, self.look_own = False, True     # our own entry, popped: past it is the next waiter
                 self.look_next = now
             elif self._lobby_cand(tuple(r)):
                 self.look_cand = tuple(r)
@@ -3356,8 +3359,12 @@ class Links:
     def _end_look(self, nobody=False):
         if self.phase != "look":
             return
-        self.need_heal = nobody and self.look_kind == "join"
-        if self.look_kind == "heal":
+        self.need_heal = HEAL_S if nobody and self.look_kind == "join" else None
+        if (nobody and self.look_kind == "heal" and self.look_own and self.alone_n < ALONE_TRIES and
+                not any(p.state == "linked" for p in self.peers.values())):
+            self.alone_n += 1
+            self.need_heal = ALONE_S
+        elif self.look_kind == "heal":
             if self.look_out:                   # it reached another clique: the ladder starts over
                 self.merge_step = 0
             if self.merge_step < MERGE_STEPS:   # until that many heals in a row meet only our own clique
@@ -3379,6 +3386,7 @@ class Links:
         return True
 
     def _lobby_linked(self, p):
+        self.alone_n = 0
         self.cands = [c for c in self.cands if not (c.lobby and (c.addr in (p.addr, (p.addr[0], p.ext_port)) or (
             c.lan_target and c.lan_target == p.ext_port)))]
         if self.phase == "look" and self.look_cand is not None:
@@ -3468,10 +3476,11 @@ class Links:
             if self.door or self.phase != "listen" or not self.present or self.full():
                 return
             if self.need_heal:
-                self.need_heal, self.heal_at = False, now + random.uniform(*HEAL_S)
+                self.need_heal, self.heal_at = None, now + random.uniform(*self.need_heal)
         if self.heal_at is not None and now >= self.heal_at:
             self.heal_at = None
-            self._start_look("heal")
+            # after ALONE_S the match goes first: a status waits for its POLL_S step, where such looks meet again
+            self._start_look("heal", status=not self.alone_n)
         elif self.merge_at is not None and now >= self.merge_at:
             self.merge_at = None
             self._start_look("heal")
