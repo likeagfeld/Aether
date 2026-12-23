@@ -61,7 +61,7 @@ GAMES = {
     "bc": dict(dir="blast-chamber", hook_base=0x06003480, mailbox=0x06003FF8, boot=("start",), mk="mkbc.py",
                mb=0x06001400, save=0x060FE000, late_save=True),
     "br": dict(dir="burning-rangers", hook_base=0x06003800, mailbox=0x06003FF8, boot=("start",), mk="mkbr.py",
-               mb=0x060CFE00, late_arm=True, save=0x060FE000, late_save=True, width=4),   # mb: the top of the hook's home (its NOTES.md, Code space);
+               mb=0x06001400, late_arm=True, save=0x060FE000, late_save=True, width=4),   # mb: the BIOS's work area (hook.ld .mbox);
                # late_arm: the game's CD buffer (0x06002000-0x06003FFF) takes the START mailbox before it arms;
                # width 4: the button word, then a 3D pad's stick (lsnet LS_PADW 4)
     "oasis": dict(dir="legend-of-oasis", hook_base=0x06003000, mailbox=0x06003FF8, boot=(), mk="mkoasis.py",

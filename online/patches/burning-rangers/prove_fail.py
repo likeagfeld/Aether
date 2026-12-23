@@ -370,7 +370,10 @@ SOURCE_MUTATIONS += [
     ("test_round_13s_debris_bursts_alike_on_every_console", "{0x0607C35E, 0x7708, 0xE77F}, ", ""),
     ("test_round_13s_debris_bursts_alike_on_every_console", "            hold_debris();\n", ""),
     ("test_a_dead_uart_is_a_lost_call_after_120_reads", "#define LS_LSR_GONE 120 ", "#define LS_LSR_GONE 8   "),
-    ("Retail.test_the_hook_fits_its_home", '#define POOL_CAP "0x060CFBE8"', '#define POOL_CAP "0x060CFFE8"'),
+    ("test_the_rigs_build_has_the_releases_pool_cap", '#define POOL_CAP "0x060CFBE8"', '#define POOL_CAP "0x060CFFE8"'),
+    ("test_the_rigs_build_has_the_releases_pool_cap", '#define POOL_CAP "0x060CFBE8"', '#define POOL_CAP "0x060CF8A8"'),
+    ("test_the_rigs_build_has_the_releases_pool_cap", '#define HBSS_AT "0x060CFC00"', '#define HBSS_AT "0x060CF8C0"'),
+    ("test_the_rigs_build_has_the_releases_pool_cap", "#define LS_MB     0x26001400 ", "#define LS_MB     0x260CFE00 "),
     ("Retail.test_the_hook_fits_its_home", 'unsigned int igr_h[BR_IGR_LONGS - IGR_T - IGR_M] __attribute__((section(".hbss")));',
      'unsigned int igr_h[BR_IGR_LONGS - IGR_T - IGR_M];'),
     ("test_play_costs_the_vblank_only_a_count", "  bt 3f\\n  rts\\n  nop\\n", ""),
@@ -402,6 +405,7 @@ VBL_MUTATIONS = [   # (test_br_vbl.Vbl case, old text in hook.c, new text)
 ]
 
 LD_MUTATIONS = [   # (test_br.Source case, old text in hook.ld, new text)
+    ("test_the_rigs_build_has_the_releases_pool_cap", ".mbox 0x06001400 ", ".mbox 0x060CFE00 "),
     ("test_a_mission_end_keeps_the_hooks_low_ram", "_keep = .; *(.rodata.sess16)",
      "*(.rodata.sess16) _keep = .;"),
     ("test_a_mission_end_keeps_the_hooks_low_ram", "_stash = .; . += _cold_end - _keep;",

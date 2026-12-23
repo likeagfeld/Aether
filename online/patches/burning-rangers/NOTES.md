@@ -2753,5 +2753,14 @@ The dropped one's 8-10 fields more were measured once and are more than its cycl
 wait for the pads.
 
 Room: release home 492 B free without the report, 100 B with it, under the user's 400 B floor: test_the_hook_fits_its_home fails on purpose for now:
-lowering the pool cap to 0x060CFA80 (404 B free) drops map polygons (The pool cap, 2026-12-22). HARNESS builds keep ls_stuck above a lower cap of their own
-(0x060CF8A8).
+lowering the pool cap to 0x060CFA80 (404 B free) drops map polygons (The pool cap, 2026-12-22). HARNESS builds leave the report out
+(LS_NO_STUCK: no room beside the rig's code); it is tested on release builds with the rig's 16550.
+
+### The rig's build draws what the release draws (2026-12-22)
+
+HARNESS builds had a pool cap of their own, 0x060CF8A8 (690 entries), to make room for ls_stuck and the rig's mailbox under
+0x060D0000. At 690 the walk of The pool cap, which wants 725, loses polygons the release draws. Now every build has the
+one cap and the one .hbss, and the rig's mailbox is 0x06001400-0x0600157F (hook.ld .mbox, rig/lsharness.py's mb), as in
+the release layout's pair above. test_the_rigs_build_has_the_releases_pool_cap pins the three places.
+The thunks' HARNESS probe counts the entries each fill of the pool wanted, refused ones too, at MB+0x174, and the most any
+fill wanted at MB+0x178 (it was the highest address, which stops at the cap). Over 725 is a refusal.

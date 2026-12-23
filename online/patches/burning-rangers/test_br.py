@@ -29,7 +29,7 @@ CC = shutil.which(os.environ.get("CC", "cc"))
 HOOK_SRC = None                     # prove_fail.py: a mutated hook.c
 PAD_SRC = None                      # prove_fail.py: a mutated br_pad.h
 CLEAN = (0x060D0000, 0x060D3800)    # NOTES.md, Code space: the polygon pool capped below, the canary-clean span
-POOL_END = 0x060CFBE8 + 0x18        # the capped pool's end
+POOL_END = 0x060CFBE8 + 0x18        # the capped pool's end (the cap: the user, 2026-12-21; NOTES.md, The pool cap)
 
 
 def hook_src():
@@ -258,6 +258,18 @@ class Source(unittest.TestCase):
     def test_a_dead_uart_is_a_lost_call_after_120_reads(self):
         # under half a millisecond of ls_wait; 8 was a 30 us bus glitch (common/tests/test_lsnet.py counts them)
         self.assertRegex(self.src(), r"#define LS_LSR_GONE 120\s")
+
+    def test_the_rigs_build_has_the_releases_pool_cap(self):
+        # at the cap the thunk drops the map polygon: the rig may not drop one the release draws. So one cap and one
+        # .hbss for every build, and the rig's mailbox in none of the pool's bytes but where the rig looks for it
+        s = self.src()
+        self.assertEqual(re.findall(r'#define POOL_CAP "(\w+)"', s), ["0x%08X" % (POOL_END - 0x18)])
+        self.assertEqual(re.findall(r'#define HBSS_AT "(\w+)"', s), ["0x%08X" % POOL_END])
+        self.assertIn('2: .long " POOL_CAP "', s)
+        (at,) = re.findall(r"\.mbox (0x\w+) ", ld_src())
+        self.assertEqual(int(at, 16), 0x06001400)
+        self.assertIn("#define LS_MB     0x26001400 ", s)
+        self.assertRegex((HERE / "../../rig/lsharness.py").read_text(), r'"br": dict\([^#]*mb=0x06001400,')
 
     def test_each_pad_step_restarts_the_vblank_leaves_count(self):
         # without it hook_vbl reads the SMPC in play, 12 s after the last wait
@@ -1142,18 +1154,15 @@ class Retail(unittest.TestCase):
         sym = mkbr.symbols(HERE / "build" / "hook.sym")
         self.assertEqual(sym["_text2"], mkbr.HOME)
         self.assertGreaterEqual(mkbr.HOME, POOL_END)                # the capped pool never reaches it
-        # one cap for every build, 0x060CFBE8 (the user, 2026-12-21; its high-water proof: NOTES.md, The pool cap),
-        # with Aether's stub copy's home part above it (.hbss 0x060CFC00), not in the home's bss
-        self.assertIn('#define POOL_CAP "0x060CFBE8"', hook_src())
-        self.assertNotIn('#define POOL_CAP "0x060CFFE8"', hook_src())
+        # Aether's stub copy's home part above the pool's cap (.hbss), not in the home's bss
         self.assertIn('unsigned int igr_h[BR_IGR_LONGS - IGR_T - IGR_M] __attribute__((section(".hbss")));', hook_src())
-        self.assertEqual(sym["igr_h" if "igr_h" in sym else "_igr_h"], 0x060CFC00)
-        self.assertIn('2: .long " POOL_CAP "', hook_src())
+        self.assertEqual(sym["igr_h" if "igr_h" in sym else "_igr_h"], POOL_END)
         self.assertLessEqual(sym["_bss_end"], sym["_bss_max"])
         self.assertLessEqual(sym["_bss_max"] + 0x200, CLEAN[1])          # 512 B of margin to the object pool
         hs = HERE / "build-harness" / "hook.sym"
         if hs.exists():                                                   # the rig's mailbox: HARNESS builds only
-            self.assertEqual(mkbr.symbols(hs)["_bss_max"], 0x060D3600)       # its mailbox at 0x060CFE00
+            self.assertEqual(mkbr.symbols(hs)["_bss_max"], 0x060D3600)
+            self.assertEqual(mkbr.symbols(hs)["_hbss_start"], POOL_END)
         # the headroom floor: 768 B in the release build (was 4 KB, then 1 KB for the mission end's _stash, 2,604 B,
         # 2026-12-17; then 408 B of Aether's stub copy, 2026-12-18: NOTES.md, In-game reset); the HARNESS build fits
         # (its bss assert above)

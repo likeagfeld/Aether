@@ -2,7 +2,7 @@
    runs (its CD buffer is 0x06002000-0x06003FFF). The resident hook rides past 0.BIN's 429216 bytes in the file, its
    sections one after another (their load addresses follow hook_boot's end), and hook_boot copies each to its home:
      .text2 0x060D0000-0x060D33FF  the code that runs every frame, data and bss, above the map's polygon pool as the hook
-                                   caps it (NOTES.md, Code space); the rig's mailbox is 0x060CFE00-0x060CFF7F
+                                   caps it (NOTES.md, Code space); the rig's mailbox is 0x06001400-0x0600157F
      .slow  0x002FF200-            touch16 (read at boot only, before _keep: never stashed), then the session's
                                    patch tables (Bo's words and the literals stay in BRIP.BIN's tail with hook_boot), then
      .cold  -0x002FFFFF            the code that runs at boot, at arming or at a game event (work RAM low)
@@ -40,8 +40,7 @@ SECTIONS
     _tail_lma = LOADADDR(.tail); _cold_lma = LOADADDR(.cold); _slow_lma = LOADADDR(.slow); _text2_lma = LOADADDR(.text2);
     .bss _text2_end (NOLOAD) : { _bss_start = .; *(.bss*) *(COMMON) . = ALIGN(4);
         _stash = .; . += _cold_end - _keep; _bss_end = .; }   /* the hook's bytes over a mission end's stash */
-    .mbox 0x060CFE00 (NOLOAD) : { *(.mbox) }   /* the rig's mailbox: HARNESS builds only (LS_MB), above their lower
-                                                  polygon pool cap (hook.c POOL_CAP) */
+    .mbox 0x06001400 (NOLOAD) : { *(.mbox) }   /* the rig's mailbox: HARNESS builds only (LS_MB); rig/lsharness.py's mb */
     /* the margin under the object pool 0x060D3800 holds only part of Aether's stub copy (br_igr.h: a damaged copy is
        never put back); 0 SH-2 stores there from hook_boot through the A/B route (NOTES.md, In-game reset) */
     .igrm 0x060D3600 (NOLOAD) : { *(.igrm) _igrm_end = .; }
@@ -56,8 +55,7 @@ _text2_max = _bss_max;
 ASSERT(_hook_end <= _hook_max, "hook_boot runs into the START mailbox")
 ASSERT(_text2_end <= _text2_max, "the resident hook does not fit its home")
 ASSERT(_bss_end <= _bss_max, "the hook's bss runs into the margin")
-ASSERT(SIZEOF(.mbox) == 0 || ADDR(.mbox) >= 0x060CFE00, "the rig's mailbox is inside the polygon pool")
-ASSERT(SIZEOF(.mbox) == 0 ? _hcode_end <= 0x060D0000 : _hcode_end <= 0x060CFE00, ".hbss or .hcode runs into the home or the rig's mailbox")
+ASSERT(_hcode_end <= 0x060D0000, ".hbss or .hcode runs into the home")
 ASSERT(_savetail_end <= 0x060F9000, "the save home's tail runs past 0x060F8FFF")
 ASSERT(_igrm_end <= 0x060D3800, "the stub copy's margin part runs into the object pool")
 ASSERT(_tail_end <= 0x0606D400, "the tail code does not fit 0x0606CCA0-0x0606D3FF (the character models from 0x0606D400)")
