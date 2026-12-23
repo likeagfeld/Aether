@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+"""Break a hook's save rules one way at a time, build it, and check test_hook_saves.py fails each time (about 5 s each,
+docker). prove_hook_saves.py [GAME ...]"""
+
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PATCHES = os.path.dirname(os.path.dirname(HERE))
+SEATS = '#include "lssave.h"', '#define LS_SAVE_ON() (S.seats && LS_SAVE->magic == LS_SAVE_MAGIC)\n#include "lssave.h"'
+
+MUTATIONS = [   # (game, name, file, old, new)
+]
+
+
+def failed(game, build):
+    r = subprocess.run([sys.executable, "-m", "unittest", "test_hook_saves"], cwd=HERE, stdout=subprocess.PIPE,
+                       stderr=subprocess.STDOUT, env=dict(os.environ, SAVES_ONLY=game, HOOK_BUILDS=build))
+    assert b"skipped" not in r.stdout, r.stdout.decode()
+    return r.returncode != 0
+
+
+def main():
+    survived = 0
+    for game in dict.fromkeys(m[0] for m in MUTATIONS if not sys.argv[1:] or m[0] in sys.argv[1:]):
+        for _, name, path, old, new in [(game, "as it is", "hook.c", "", "")] + [m for m in MUTATIONS if m[0] == game]:
+            tmp = tempfile.mkdtemp(prefix="hook-saves-")
+            try:
+                for d in (game, "common"):
+                    shutil.copytree(os.path.join(PATCHES, d), os.path.join(tmp, "p", d), ignore=shutil.ignore_patterns("build*/"))
+                src = os.path.join(tmp, "p", game, path)
+                with open(src) as f:
+                    text = f.read()
+                assert not old or text.count(old) == 1, (game, name)
+                with open(src, "w") as f:
+                    f.write(text.replace(old, new) if old else text)
+                r = subprocess.run(["bash", os.path.join(tmp, "p", "common", "build-hook.sh"), os.path.join(tmp, "p", game)],
+                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                assert r.returncode == 0, r.stdout.decode()
+                shutil.copytree(os.path.join(tmp, "p", game, "build"), os.path.join(tmp, "b", game))
+                bad = failed(game, os.path.join(tmp, "b"))
+                if not old:
+                    assert not bad, "%s fails with no mutation" % game
+                    continue
+                print("%s  %s: %s" % ("caught  " if bad else "SURVIVED", game, name), flush=True)
+                survived += not bad
+            finally:
+                shutil.rmtree(tmp, ignore_errors=True)
+    sys.exit(1 if survived else 0)
+
+
+if __name__ == "__main__":
+    main()

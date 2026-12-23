@@ -1,6 +1,6 @@
-/* A session's save in RAM (notes/design.md, Online saves). The hook defines LS_SAVE_AT, LS_SAVE_MAX, LS_SAVE_ON(),
- * LS_SAVE_REAL(op, a, b, c, d) (the console's own BUP call), as needed LS_SAVE_ATTR and LS_B_* (its op numbers, the
- * BIOS table's by default), and routes the game's BUP calls to ls_bup(). */
+/* A session's save in RAM (notes/design.md, Online saves). The hook defines LS_SAVE_AT, LS_SAVE_MAX,
+ * LS_SAVE_REAL(op, a, b, c, d) (the console's own BUP call), as needed LS_SAVE_ON(), LS_SAVE_ATTR and LS_B_* (its op
+ * numbers, the BIOS table's by default), and routes the game's BUP calls to ls_bup(). */
 
 #define LS_SAVE_MAGIC 0x53415631    /* "SAV1", the switchboard's (launch.c) */
 struct ls_save {
@@ -10,6 +10,9 @@ struct ls_save {
     unsigned char data[LS_SAVE_MAX];
 };
 #define LS_SAVE ((struct ls_save *)(LS_SAVE_AT))
+#ifndef LS_SAVE_ON      /* to the reset, past a lost call: the game holds the host's save. No session: the boot clears it */
+#define LS_SAVE_ON() (LS_SAVE->magic == LS_SAVE_MAGIC)
+#endif
 #ifndef LS_SAVE_DATA
 #define LS_SAVE_DATA       (LS_SAVE->data)  /* a hook may keep the data apart from the header ... */
 #define LS_SAVE_HAS_DATA() 1                /* ... and let it go: writes then keep only the header */
