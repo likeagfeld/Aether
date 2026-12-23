@@ -30,7 +30,7 @@ VF/, VF2IP.BIN, VFINFO/, XBAND/, XBMAP.BIN, then the 188 game files again; VF/ i
 holds 200 records (0x06031C88: 0xC8 at 0x060A9CB0); the new root needs 197 with "." and "..". mkvf2.py refuses a root
 past 200.
 
-## The hook (VF2IP.BIN tail 0x06002E40-0x06003CC4, 3716 of 4536 bytes; bss 0x06002270-0x06002368; mailbox 0x06003FF8)
+## The hook (VF2IP.BIN tail 0x06002E40-0x06003D78, 3896 of 4536 bytes; bss 0x06002270-0x0600236C; mailbox 0x06003FF8)
 
 - Boot (the IP's jmp literal 0xE28 -> hook_boot): zeroes S and G, takes START's seed and the session seed from the
   mailbox, zeroes 0x060A3F3C-0x060A7F40 and 0x060B1D28-0x060FFC00 (the game clears only 0x060A7F40-0x060B1D28), takes
@@ -38,7 +38,8 @@ past 200.
   vblank callback (0x06037830) to rts. Zeroes low RAM and enters 0x06004000.
 - Lockstep starts at the title's init (state table entry 1, 0x0605D370 -> 0x0602EEF0). There the hook patches the
   session words and literals, sets slRandom's state (0x060FFF34) to the session seed and the table RNG's indexes
-  (0x06091D94/95) from it, zeroes the pad block's words (0x060AE9B2-B6, CA-CE) and drops the save data.
+  (0x06091D94/95) from it, zeroes the pad block's words (0x060AE9B2-B6, CA-CE), drops the save data and lets the
+  host's writes through.
 - Session words: the title's countdown to the attract movie (0x0602F18A bf -> bra; hook_pad also holds the countdown
   at 1 in mode 2, since START is taken only while it is 1..0x100), the soft reset (ABC+Start, 0x06004344: bra to its
   "no reset" return 0x060043CA), slSynch's bsr to slRandom (0x0604D2C8: the loaders call slSynch until a read
@@ -74,14 +75,22 @@ past 200.
 
 One file: VFIGHTER2_X (name at 0x0609F898), comment "VF2 data", 0x2CA8 bytes from 0x0023C000 (options, records, play
 statistics). BACKUP.BIN, loaded to 0x0023C000 at boot, is the fresh image (its first 0x2CA8 bytes; text after). Read
-once, at boot (state 0): BUP_Init 0x06036F18 (lib 0x060C2000, work 0x060C6000), Stat per device, a probe Read into
-0x060C8000 per device, then the Read into 0x0023C000. With none, it loads BACKUP.BIN, writes it and reads it back.
+three times, all in the one pass of state 0: BUP_Init 0x06036F18 (lib 0x060C2000, work 0x060C6000), Stat per device, a
+probe Read into 0x060C8000 per device, the Read 0x06037194 into 0x0023C000, then BUP_Init and that Read again, unless
+two devices hold the save (then state 35 asks which). With none, the probe loads BACKUP.BIN and writes it. When the last
+Read fails, 0x060372FC deletes the save, loads BACKUP.BIN, writes it and shows the save message (state 31). No Read
+comes after the title but state 36's, which needs two devices, and the debug menu's (0x0603F160).
 
 - Its own save: mkvf2.py renames VFIGHTER2_X to VFIGHTER_ON.
 - The host's save in a session: staged at 0x002FC000; hook_boot keeps the header in bss and the data at 0x060C8000,
-  the boot's own probe buffer (after BUP's 8 KB work area; the fight loader's work at 0x060CA000 is not used before
-  the title). The data goes when the Read into 0x0023C000 succeeds, and in any case at the title init; later writes
-  keep the header and reach only the host's backup RAM (patches/common/lssave.h LS_SAVE_DATA).
+  the boot's own probe buffer, to the title's init. Nothing else writes 0x060C8000-0x060CACA8 before that: the BIOS's
+  library writes 0x060C2000-0x060C583B and 0x060C6000-0x060C638B, and no code state 0, the vblank list or the draw
+  tasks reach holds an address between 0x060C8000 and 0x060CC000 but the probe's (the fight loader's 0x060CA000 and
+  the title's work area 0x060C0000 come later).
+- Who writes backup RAM: the host only, from the title's init on, and not after a failed Read into 0x0023C000, nor
+  with a save of another size than 0x2CA8. Before the title only a host that shared no save writes, once, with
+  BUP_Write's overwrite check on; if that finds a file (one the switchboard could not read) or fails, the host writes
+  nothing that session. A guest never writes, the session's end included: its image is the host's until the reset.
 - The backup RAM calls: *0x06000354 through 10 literals (ops 1-10, SetDate from the RTC on every write) and BUP_Init's
   literal 0x06036F44, as FV. A write of any other file (the debug menu's) answers "full" alike.
 - Unlocks: none. Dural is a select-screen button code (CHEATS.PAK MK-81014 "Play As Dural" pokes 0x0609836E and
@@ -110,8 +119,8 @@ once, at boot (state 0): BUP_Init 0x06036F18 (lib 0x060C2000, work 0x060C6000), 
 3. Mac + MiSTer session, delay 6: 0 desyncs over a long VS run with K.O.s, ring-outs and rematches; equal bundle
    digests; both screens held at one run.
 4. The session save: an option changed in the host's VFIGHTER_ON shows on both consoles; the guest's backup RAM is
-   unchanged after; the host's written. 0x060C8000-0x060CACA8 not written between game entry and the boot read.
-5. No save anywhere: both boots show the save message (mode 31) and reach the title; the host's console then has
+   unchanged after; the host's file unchanged at the title, written after an option change.
+5. No save anywhere: both boots reach the title with no save message (mode 31); the host's console then has
    VFIGHTER_ON.
 6. Pause from either pad.
 7. Real Saturn and the MiSTer: FLD_KNL with a 5-sector, 197-record root (VF/ at fid 4) boots the game.
@@ -145,7 +154,5 @@ the online layout, a MiSTer, a real Saturn (where the two SH-2s' real timing and
   is a candidate, not measured.
 - vf2_rand is checked on one match (Akira and Lion, one stage). Other slave callers of slRandom would also take the
   slave's state, by the entry patch; other master/slave shared state than slRandom is not looked for.
-- 0x060C8000 as the data's home is static reasoning (BUP's documented 8 KB work area ends there; no literal writes it
-  before the title but the probe Read); bench item 4 checks.
 - Arcade mode in a session: game over goes to state 6 then the title, not the movie; the ending sequence after a
   clear is untraced.
