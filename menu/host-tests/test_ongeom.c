@@ -62,8 +62,10 @@ static void measure(const om_ut *t, int sw, int sh, int cell)
         } else gap++;
     }
 }
+static char s_said[8192];                               /* the texts of the frame, one a line */
 int om_ut_text(om_ut *t, int face, const char *s, int clipw)
 {
+    if (strlen(s_said) + strlen(s) + 2 < sizeof s_said) { strcat(s_said, s); strcat(s_said, "\n"); }
     const om_face *f = face == OM_FACE_TITLE ? &om_face_title : &om_face_small;
     uint32_t w = om_uf_width(f, s), k = 1u + (uint32_t)face;
     int sw = t->cap ? t->cap : 8, sh = t->h ? t->h : om_uf_height(f);
@@ -375,6 +377,32 @@ int main(void)
             CHECK(*q == ' ' || (*q > 0x20 && *q < 0x7F && om_face_title.g[*q - 0x20].w > 0));
         printf("DBG \"%s\": %d px of 200\n", OM_ONUI_NO_CARD, om_uf_width(&om_face_title, OM_ONUI_NO_CARD));
         CHECK(om_uf_width(&om_face_title, OM_ONUI_NO_CARD) <= 200);
+    }
+    {   /* a very long title and the longest name: what each line shows of them */
+        static char big[200], want[200];
+        int i;
+        memset(big, 'W', sizeof big - 1);
+        strcpy(big + 63, "\xC3\xA9 and so on, longer than any line that shows a title");
+        s_long = 1; s_art = ART_TALL;
+        base_state(OM_SC_PLAYERS); lobby_rows(3, 1);
+        l.p[0].what = big; l.p[0].where = OM_ODP_PLAYING;
+        s_said[0] = 0; om_ondraw(&u, &l, &sty, 256, s_f++);
+        snprintf(want, sizeof want, "\nPlaying %.63s\n", big); CHECK(strstr(s_said, want) != NULL);
+        base_state(OM_SC_PLAYER); lobby_rows(3, 1);
+        u.sess.in_room = u.is_host = 1; u.back = OM_SC_LOBBY; strcpy(u.card.name, k_long[0]); u.card.kind = OM_HL_PEER;
+        l.game = big;
+        s_said[0] = 0; om_ondraw(&u, &l, &sty, 256, s_f++);
+        snprintf(want, sizeof want, "\nInvite to my room (%.63s)\n", big); CHECK(strstr(s_said, want) != NULL);
+        base_state(OM_SC_LOBBY); lobby_rows(3, 1);
+        l.r[1].game = big; l.r[1].n = 255; strcpy(u.inv, l.r[1].host); u.dl = OM_DL_INVITE;
+        s_said[0] = 0; om_ondraw(&u, &l, &sty, 256, s_f++);
+        snprintf(want, sizeof want, "\n%.63s \xC2\xB7 255 in room\n", big); CHECK(strstr(s_said, want) != NULL);
+        room_state(10, 3, 3);
+        for (i = 1; i <= u.room.n; i++) {
+            u.mv = (uint8_t)i;
+            s_said[0] = 0; om_ondraw(&u, &l, &sty, 256, s_f++);
+            snprintf(want, sizeof want, "\nPick a seat for %s\n", u.room.m[i - 1].name); CHECK(strstr(s_said, want) != NULL);
+        }
     }
     printf("ongeom: %d layout faults, %ld draws over every case\n", s_bad, s_draws);
     CHECK_INT(s_bad, 0);

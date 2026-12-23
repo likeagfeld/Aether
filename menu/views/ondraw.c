@@ -131,6 +131,17 @@ static int caption(const char *s, int x, int base)
 static int sw(const char *s) { return om_uf_width(&om_face_small, s); }
 
 static char *cat(char *o, const char *s) { while (*s) *o++ = *s++; *o = 0; return o; }
+static char *catn(char *o, const char *s, uint32_t n)
+{   /* at most n bytes, never part of a character */
+    const char *e = s;
+    while (*e && (uint32_t)(e - s) < n) e++;
+    while (e > s && ((uint8_t)*e & 0xC0u) == 0x80u) e--;
+    while (s < e) *o++ = *s++;
+    *o = 0;
+    return o;
+}
+#define TITLE_SHOWN 64u                                 /* a title from the card is any length */
+#define LINE_CAP    (TITLE_SHOWN + 40u)                 /* a line with one title, and the words around it */
 char *om_od_num(char *o, uint32_t v)
 {
     char t[10];
@@ -489,7 +500,7 @@ static const char *set_val(const om_onui *u, int i)
                                                                            : k[i];
 }
 
-static const char *peer_line(const om_odpeer *p, char *t)
+static const char *peer_line(const om_odpeer *p, char t[LINE_CAP])
 {
     switch (p->where) {
     case OM_ODP_LOBBY: return "In the lobby";
@@ -498,15 +509,15 @@ static const char *peer_line(const om_odpeer *p, char *t)
     case OM_ODP_OFFLINE: return "Offline";
     case OM_ODP_ROOM:
         if (p->host) cat(cat(cat(t, "In "), p->host), "'s room");
-        else cat(cat(t, "In "), p->what ? p->what : "a room");
+        else catn(cat(t, "In "), p->what ? p->what : "a room", TITLE_SHOWN);
         return t;
     default:
-        cat(cat(t, p->where == OM_ODP_LOADING ? "Loading " : "Playing "), p->what ? p->what : "a game");
+        catn(cat(t, p->where == OM_ODP_LOADING ? "Loading " : "Playing "), p->what ? p->what : "a game", TITLE_SHOWN);
         return t;
     }
 }
 
-static int list_row(const om_onui *u, const om_odlobby *l, int i, om_odrow *r, char *t)
+static int list_row(const om_onui *u, const om_odlobby *l, int i, om_odrow *r, char t[LINE_CAP])
 {   /* row i of the screen showing; 0: none */
     static const char *const k_set[OM_ONUI_SET_ROWS] = { "Go online at start", "Your name", "Invites pop up",
                                                          "Connection test", "Online terms", "Disconnect" };
@@ -519,7 +530,7 @@ static int list_row(const om_onui *u, const om_odlobby *l, int i, om_odrow *r, c
         if (k[i] == OM_PR_NEW) { r->a = "Invite to a new room " ARR; return 1; }
         gm = game_of(u, l);
         if (k[i] == OM_PR_ASK) cat(cat(cat(t, "Ask to join "), u->card.name), "'s room");
-        else cat(cat(cat(t, "Invite to my room ("), *gm ? gm : "it"), ")");
+        else cat(catn(cat(t, "Invite to my room ("), *gm ? gm : "it", TITLE_SHOWN), ")");
         r->a = t;
         return 1;
     }
@@ -541,7 +552,7 @@ static int list_row(const om_onui *u, const om_odlobby *l, int i, om_odrow *r, c
 
 static void list(const om_onui *u, const om_odlobby *l, int y0, int x0, int x1, int vis)
 {   /* rows of 22 px with a second line, 16 px without: the bar, an avatar, the words, a tag or a value */
-    char t[48];
+    char t[LINE_CAP];
     om_odrow r;
     int i, n = 0, top = top_of(u->sel, vis), y = y0;
     for (i = top; i < top + vis && list_row(u, l, i, &r, t); i++) {
@@ -768,11 +779,13 @@ static void me_chip(const om_onui *u)
     chiplet(kv, 50, 81);
 }
 
+#define PICK_SEAT "Pick a seat for "
 static void room(const om_onui *u, const om_odlobby *l)
 {
     const om_room *r = &u->room;
     const char *ch[4] = { "IN ROOM", 0, "SAVE", "Host's" };
-    char t[24], in[8];
+    char t[32], in[8];
+    _Static_assert(sizeof t >= sizeof PICK_SEAT + OM_NAME_MAX, "the longest name does not fit its line");
     int seats = r->g.seats > OM_SEATS_MAX ? OM_SEATS_MAX : r->g.seats, n[3] = { 0, 0, 0 }, y, g, k0, i;
     int cols = seats > 5 ? 2 : 1, rows = (seats + cols - 1) / cols, pitch = 79 / (rows ? rows : 1), cw, s, wr[3];
     uint8_t xs;
@@ -787,7 +800,7 @@ static void room(const om_onui *u, const om_odlobby *l)
     if (u->mv) {                                            /* the host's "Move to a seat": which seat */
         pen(c[C_AMB], bgat(80, 88));
         s_clip = 146;
-        cat(cat(t, "Pick a seat for "), r->m[u->mv - 1].name);
+        catn(cat(t, PICK_SEAT), r->m[u->mv - 1].name, OM_NAME_MAX);
         tx(K_W, t, 50, 93);
     } else if (u->news_n && u->news) {                      /* the room's news (onglue.c our_room), for a few seconds */
         pen(c[C_AMB], bgat(80, 88));
@@ -851,7 +864,7 @@ static void bubble(const om_onui *u)
 static void dialog(const om_onui *u, const om_odlobby *l)
 {
     const char *ti = u->dl_title, *ln = u->dl_line, *b[2] = { "OK", 0 };
-    char t[48], t2[48], t3[128];
+    char t[48], t2[LINE_CAP], t3[128];
     uint16_t f = c[C_OV], edge = mix(f, c[C_ACC2], 140), lc = c[C_PALE];
     int i, x, y = 67;
     switch (u->dl) {
@@ -863,7 +876,7 @@ static void dialog(const om_onui *u, const om_odlobby *l)
         ti = t;
         ln = 0;
         for (i = 0; i < l->nr; i++)
-            if (!strcmp(l->r[i].host, u->inv)) { cat(om_od_num(cat(cat(t2, l->r[i].game), DOT), l->r[i].n), " in room"); ln = t2; }
+            if (!strcmp(l->r[i].host, u->inv)) { cat(om_od_num(cat(catn(t2, l->r[i].game, TITLE_SHOWN), DOT), l->r[i].n), " in room"); ln = t2; }
         if (u->sess.in_room) {
             cat(cat(cat(t2, "You'll leave "), om_room_host(&u->room)), "'s room.");
             ln = t2; lc = edge = c[C_AMB];
@@ -1004,7 +1017,7 @@ static void dialog(const om_onui *u, const om_odlobby *l)
 uint8_t om_ondraw_rows(const om_onui *u, const om_odlobby *l)
 {
     om_odrow r;
-    char t[48];
+    char t[LINE_CAP];
     uint8_t n = 0;
     if (u->sc == OM_SC_LOBBY) return (uint8_t)(l->nr + 2u + lobby_free(l));
     if (u->sc == OM_SC_TERMS) return om_term_count();
@@ -1044,7 +1057,7 @@ static void card(const om_onui *u, const om_odlobby *l)
     const om_odpeer *p = peer_named(l, u->card.name);
     uint8_t r[3], n = om_onui_card_rows(u, r);
     int y1 = 99 + 17 * n;                               /* no "games you both have" stand-ins (no data: art audit) */
-    char t[48];
+    char t[LINE_CAP];
     crumb("Online " ARR " Players", 0);
     box(40, 48, 280, y1, c[C_BOX], c[C_ACC2]);         /* below the heading's line (its descent ends at 47) */
     letter(u->card.name, 50, 58, 21, c[C_ACC]);
