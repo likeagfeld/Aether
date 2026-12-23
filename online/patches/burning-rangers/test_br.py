@@ -271,10 +271,9 @@ class Source(unittest.TestCase):
         self.assertIn("#define LS_MB     0x26001400 ", s)
         self.assertRegex((HERE / "../../rig/lsharness.py").read_text(), r'"br": dict\([^#]*mb=0x06001400,')
 
-    def test_the_freeze_report_is_off_here(self):
-        # the home keeps its 400 B floor for the game's fixes (Retail.test_the_hook_fits_its_home); make STUCK=1 for a rig
-        self.assertIn("#ifndef STUCK\n#define LS_NO_STUCK ", self.src())
-        self.assertIn("$(if $(STUCK),-DSTUCK)", (HERE / "Makefile").read_text())
+    def test_the_freeze_report_is_on(self):
+        # in every build; the home keeps its 400 B floor with it (Retail.test_the_hook_fits_its_home)
+        self.assertNotIn("LS_NO_STUCK", self.src())
 
     def test_the_rig_counts_the_pools_refusals(self):
         sys.path.insert(0, str(HERE / "../../rig"))
@@ -1183,7 +1182,7 @@ class Retail(unittest.TestCase):
         if hs.exists():                                                   # the rig's mailbox: HARNESS builds only
             self.assertEqual(mkbr.symbols(hs)["_bss_max"], 0x060D3600)
             self.assertEqual(mkbr.symbols(hs)["_hbss_start"], POOL_END)
-        self.assertFalse([s for s in sym if "ls_stuck" in s or "ls_sk" in s])     # built with STUCK=1: not a release
+        self.assertTrue(sym["_text2"] <= sym["_ls_stuck"] < sym["_text2_end"])      # the freeze report is in it
         # the headroom floor: 768 B in the release build (was 4 KB, then 1 KB for the mission end's _stash, 2,604 B,
         # 2026-12-17; then 408 B of Aether's stub copy, 2026-12-18: NOTES.md, In-game reset); the HARNESS build fits
         # (its bss assert above)
