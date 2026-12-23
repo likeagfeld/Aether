@@ -618,7 +618,7 @@ class Source(unittest.TestCase):
         self.assertNotIn("CALL(MOV_FRAME)", self.movie())
         self.assertEqual(self.movie().count("cam_call(MOV_FRAME, 0);"), 2)
         self.assertIn("if (S.armed)\n        feed_tables();", s)
-        self.assertIn("{0x06048EB8, 0x06078004, (unsigned long)&movie_vec}", s)     # scene 0x10's frame, in a session
+        self.assertIn("{0x06048EB8, 0x06078004, (unsigned long)&movie_vec}", s)     # scene 0x10's frame
         self.assertIn("unsigned long movie_vec = (unsigned long)hook_movie;", s)
 
     def test_a_movie_runs_at_most_once_a_field_and_never_waits(self):
@@ -967,17 +967,25 @@ class Source(unittest.TestCase):
         wait = re.search(r"LS_FN void ls_wait\(void\)\n\{(.*?)\n\}", ls, re.S).group(1)
         self.assertIn("for (;;) {\n#ifdef LS_WAIT_SPIN\n        LS_WAIT_SPIN();\n#endif\n", wait)
 
-    def test_a_session_skips_the_boot_intro_on_every_console(self):
-        # before the title arms the session each console boots alone: a skip on one Saturn left it waiting on a black
-        # title for the other's ~85 s intro (rig i0: armed at field 6,952 with no press, 1,861 with), past the
-        # helper's 90 s no-show. In a session's boot (START's seed taken: S.seats) the logos' timer (PRGTTL
-        # 0x0607849C) goes to the title (scene 3) instead of the movie (0x0F), on every console
+    def test_the_boot_intro_plays_in_step_from_its_first_frame(self):
+        # the session arms at the intro's first frame, not at the title: its runs exist then, so either player's Start
+        # skips it on every console and the helper's no-show (90 s) counts to the movie, not past its ~85 s. The logos
+        # still go to scene 0x0F; the movie's frame is the hook's from boot (offline it only calls the stock one)
         s = self.src()
-        self.assertIn("{0x060784AE, 0xE70F, 0xE703},", s)
-        w = re.search(r"void hook_wait\(unsigned long ret\)\n\{(.*?)\n\}", s, re.S).group(1)
-        boot = "if (!S.armed && OVL_TTL)\n            (void)apply16(boot16, 1, 1);"
-        self.assertIn(boot, w)
-        self.assertLess(w.index("if (S.seats) {"), w.index(boot))
+        self.assertNotIn("boot16", s)
+        self.assertIn((0x06048EB8, 0x06078004), [(a, b) for a, b, _ in table("lits")])
+        self.assertNotIn(0x06048EB8, [a for a, _, _ in table("sess32")])
+        m = self.movie()
+        self.assertTrue(m.lstrip().startswith("unsigned int w0, w1;"))
+        head = m[:m.index("if (OVL_MOV")]
+        self.assertRegex(head, r"if \(S\.seats && !S\.armed\)[^\n]*\n        arm\(\);\n    if \(!S\.armed\) \{\n"
+                               r"        cam_call\(MOV_FRAME, 0\);\n        return;")
+
+    def test_the_seat_probe_runs_in_the_intro(self):
+        # armed there, the session's first runs (each console's nonce, no pads) are the movie's
+        m = self.movie()
+        self.assertNotIn("G.seat < 0", m)
+        self.assertIn("S.local = G.probe ? br_up(G.nonce, 0) : br_up(br_wire(G.local), G.stick);", m)
 
     def test_round_13s_debris_bursts_alike_on_every_console(self):
         # PRG43's debris emitters (0x0607C302, 0x0607C350, 0x0607C3A0) emit r7 + 8 pieces a frame with r7 left over
@@ -1086,8 +1094,7 @@ class Retail(unittest.TestCase):
         """The words a session writes into an overlay each time it loads (MOV.BIN, PRGTTL.BIN at 0x06078000), and
         the entry words that name each overlay."""
         for name, tab, entry in (("MOV.BIN", "mov16", (0x06078008, 0x06078120)),
-                                 ("PRGTTL.BIN", "ttl16", (0x06078040, 0x060780FC)),
-                                 ("PRGTTL.BIN", "boot16", (0x06078040, 0x060780FC))):
+                                 ("PRGTTL.BIN", "ttl16", (0x06078040, 0x060780FC))):
             ov = self.overlay(name)
             self.assertEqual(struct.unpack(">II", ov[:8]), entry, name)
             for a, stock, _ in table(tab):

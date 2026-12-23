@@ -367,7 +367,6 @@ SOURCE_MUTATIONS += [
     ("test_either_player_works_a_switch_and_a_console", "    {0x0603AD12, 0x6222, 0x0009},", ""),
     ("test_either_player_works_a_switch_and_a_console", "con_dist(obj, p2) < con_dist(obj, p1) ? obj : 0;",
      "con_dist(obj, p2) > con_dist(obj, p1) ? obj : 0;"),
-    ("test_a_session_skips_the_boot_intro_on_every_console", "    {0x060784AE, 0xE70F, 0xE703},", ""),
     ("test_round_13s_debris_bursts_alike_on_every_console", "{0x0607C35E, 0x7708, 0xE77F}, ", ""),
     ("test_round_13s_debris_bursts_alike_on_every_console", "            hold_debris();\n", ""),
     ("test_the_freeze_report_is_off_here", "#ifndef STUCK\n#define LS_NO_STUCK ", "#ifdef STUCK\n#define LS_NO_STUCK "),
@@ -382,9 +381,11 @@ SOURCE_MUTATIONS += [
     ("test_play_costs_the_vblank_only_a_count", "  extu.w r0,r0\\n", ""),
     ("test_play_costs_the_vblank_only_a_count", "{ unsigned short quiet; unsigned char asked; }",
      "{ unsigned char asked; unsigned short quiet; }"),
-    ("test_a_session_skips_the_boot_intro_on_every_console",
-     "        if (!S.armed && OVL_TTL)\n            (void)apply16(boot16, 1, 1);",
-     "        if (S.armed && OVL_TTL)\n            (void)apply16(boot16, 1, 1);"),
+    ("test_the_boot_intro_plays_in_step_from_its_first_frame", "    if (S.seats && !S.armed) ", "    if (0) "),
+    ("test_the_boot_intro_plays_in_step_from_its_first_frame", "    if (S.seats && !S.armed) ", "    if (!S.armed) "),
+    ("test_the_boot_intro_plays_in_step_from_its_first_frame", "    {0x06048EB8, 0x06078004, (unsigned long)&movie_vec},", ""),
+    ("test_the_seat_probe_runs_in_the_intro", "    if (!S.armed) {\n        cam_call(MOV_FRAME, 0);",
+     "    if (!S.armed || G.seat < 0) {\n        cam_call(MOV_FRAME, 0);"),
 ]
 VBL_MUTATIONS = [   # (test_br_vbl.Vbl case, old text in hook.c, new text)
     ("test_a_hung_main_loop_asks_after_12_s_and_a_wait_after_1_s", "#define VB_HUNG    720", "#define VB_HUNG    300"),

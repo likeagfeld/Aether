@@ -793,7 +793,9 @@ def br_dyn_noise(rd):
     # (before arming: a slowed console decodes fewer frames); untouched while the title program PRGTTL is resident until
     # the first round load: 0 loads from them over runs 1-853 and 2700-3465 (read watch tpA/tpB).
     if rd(0x06078000, 8) == bytes.fromhex("06078040060780fc"):
-        out += [(0x06082290, 0x06082E60), (0x06084180, 0x06087210), (0x0608D020, 0x060A5000), (0x060AC000, 0x060AD000),
+        # An intro skipped in a session leaves each console at its own place in the stream: its sectors (OP.CAK's) in low RAM
+        # and its last frames.
+        out += [(0x00200000, 0x002A6600), (0x0608228E, 0x06082E60), (0x06084000, 0x060A5000), (0x060AC000, 0x060AD000),
                 (0x060AD800, 0x060B0000), (0x060C9000, 0x060C9024)]
         # ... and the movie task's wait count (its node +0x10, handler 0x060782C0, PC 0x060782D4, counted by each console's
         # own timing), left in its node after the movie until the title frees it (0x0600E95C): 0 loads after the movie
