@@ -2332,6 +2332,196 @@ class HouseAuto(Security):
         a._house_tick(self.clock())
         self.assertEqual((a.house_try, a.cands, a.sent), ({}, [], []))
 
+    # -- a router that cannot hairpin is remembered: the wait is paid once a day, not at every link (#15) --
+
+    DAY = getattr(sb, "HOUSE_RETRY_S", 86400.0)
+    INSIDE = " over lan: the public address did not answer from inside this house (tried again after %s)"
+
+    def record(self, l):
+        with open(l.state_file) as f:
+            return json.load(f).get("house_lan")
+
+    def later(self, secs, *links):
+        """The wall clock of links is secs ahead."""
+        for l in links:
+            l.wall = lambda: time.time() + secs
+
+    def again(self, a, b, route="find"):
+        """Both forget the other and meet anew."""
+        for l, o in ((a, b), (b, a)):
+            l.peers.clear(), l.recent.clear(), l.hs.clear(), l.house_try.clear()
+            del l.cands[:]
+            if route == "find":
+                self.finding(l)
+                l._add_candidate((self.PUB, o.ext[1]), lan_target=o.ext[1])
+
+    def silent_pair(self, tag):
+        """A household whose router cannot hairpin, linked over the home network after the wait."""
+        a, b, net = self.home(False, route="find", tag=tag)
+        took = self.spend(net, sb.CANDIDATE_S, lambda: self.paths(a, b) == ("lan", "lan"))
+        self.assertGreaterEqual(took, self.N)
+        return a, b, net
+
+    def test_the_first_link_pays_the_wait_and_remembers_it_and_the_next_does_not(self):
+        a, b, net = self.silent_pair("m")
+        for l in (a, b):
+            r = self.record(l)
+            self.assertEqual((r and r["ip"], r and abs(r["t"] - time.time()) < 60), (self.PUB, True))
+        got = []
+
+        def go():
+            self.again(a, b)
+            got.append(self.spend(net, sb.CANDIDATE_S, lambda: self.paths(a, b) == ("lan", "lan")))
+            self.spend(net, 2.0)
+        lines = self.logged(go)
+        self.assertLessEqual(got[0], 2 * sb.HELLO_S, lines)
+        self.assertEqual(len(self.said(lines, self.INSIDE % "24 h")), 2, lines)
+
+    def test_a_restart_remembers_it(self):
+        for stun in (False, True):                                         # True: our public address not known yet
+            with self.subTest(stun=stun):
+                a, b, net = self.silent_pair("t%d" % stun)
+                got = []
+
+                def go():
+                    a2 = self.restart(net, a, "ALICE", "t%da" % stun, stun)
+                    b2 = self.restart(net, b, "BOB", "t%db" % stun, stun)
+                    got.extend((a2, b2))
+                    got.append(self.spend(net, sb.CANDIDATE_S, lambda: self.paths(a2, b2) == ("lan", "lan")))
+                    self.spend(net, 2.0)
+                lines = self.logged(go)
+                a2, b2, took = got
+                self.assertLessEqual(took, 2 * sb.HELLO_S, lines)
+                if stun:
+                    self.assertEqual((a2.asked, b2.asked), ([], []))       # nothing waits for it
+                else:
+                    self.assertEqual(len(self.said(lines, self.INSIDE % "24 h")), 2, lines)
+                self.assertEqual((self.record(a2)["ip"], self.record(b2)["ip"]), (self.PUB, self.PUB))
+                self.retire(a2, b2)
+
+    def test_after_a_day_the_public_address_is_tried_again(self):
+        for hairpin in (False, True):                                      # True: the router was changed meanwhile
+            with self.subTest(hairpin=hairpin):
+                a, b, net = self.silent_pair("d%d" % hairpin)
+                was = self.record(a)["t"]
+                self.later(self.DAY - 90, a, b)
+                got = []
+
+                def soon():
+                    self.again(a, b)
+                    got.append(self.spend(net, sb.CANDIDATE_S, lambda: self.paths(a, b) == ("lan", "lan")))
+                    self.spend(net, 2.0)
+                lines = self.logged(soon)
+                self.assertLessEqual(got[0], 2 * sb.HELLO_S, lines)        # not yet
+                self.assertEqual(len(self.said(lines, self.INSIDE % "1 min")), 2, lines)
+                self.assertEqual(self.record(a)["t"], was)
+                self.later(self.DAY + 1, a, b)
+                net.hairpin = hairpin
+                path = "public" if hairpin else "lan"
+                self.again(a, b)
+                took = self.spend(net, sb.CANDIDATE_S, lambda: self.paths(a, b) == (path, path))
+                self.assertIsNotNone(took)
+                if hairpin:
+                    self.assertLess(took, self.N)
+                    self.assertEqual((self.record(a), self.record(b)), (None, None))     # it answers: forgotten
+                else:
+                    self.assertGreaterEqual(took, self.N)                  # tried again, and remembered anew
+                    self.assertGreater(self.record(a)["t"], was + self.DAY)
+                self.retire(a, b)
+
+    def with_record(self, tag, value, mode="auto"):
+        """A helper started from a state file that holds value as the remembered failure."""
+        a = self.make_s("ALICE", tag)
+        a.set_house(mode)
+        a._save_state()
+        with open(a.state_file) as f:
+            d = json.load(f)
+        d["house_lan"] = value
+        with open(a.state_file, "w") as f:
+            json.dump(d, f)
+        self.retire(a)
+        was = a.hid
+        a = self.make_s("ALICE", tag)
+        self.assertEqual(a.hid, was)                                       # the rest of the file is read all the same
+        a.ext, a.sent = (self.PUB, 20011), []
+        a._sendto = lambda data, addr: a.sent.append(addr)
+        return a
+
+    def test_a_changed_public_address_forgets_it_at_once(self):
+        a = self.with_record("c", {"ip": self.PUB, "t": time.time()})
+        self.assertFalse(a._house_first(self.clock()))
+        a.ext = ("11.0.0.99", 20011)
+        lines = self.logged(lambda: self.assertTrue(a._house_first(self.clock())))
+        self.assertTrue(any("public address changed" in m for m in lines), lines)
+        self.assertIsNone(self.record(a))
+
+    def test_a_record_that_makes_no_sense_is_none(self):
+        future = {"ip": self.PUB, "t": time.time() + 2 * self.DAY}         # a clock that went back
+        for i, value in enumerate(("x", [self.PUB, 1], {"ip": 7, "t": 1.0}, {"ip": self.PUB, "t": "x"},
+                                   {"ip": self.PUB}, future)):
+            a = self.with_record("z%d" % i, value)
+            self.assertTrue(a._house_first(self.clock()), value)
+
+    def test_home_network_only_does_not_name_the_record(self):
+        a = self.with_record("ho", {"ip": self.PUB, "t": time.time()}, "home")
+        p = sb.Peer(1, os.urandom(8), ("192.168.1.11", 20012), self.clock(), os.urandom(sb.TOKEN_LEN))
+        self.assertTrue(a._house_line(p).endswith(" over lan"))
+        a.set_house("auto")
+        self.assertTrue(a._house_line(p).endswith(self.INSIDE % "24 h"))
+
+    def test_internet_only_ignores_the_record_and_keeps_it(self):
+        a = self.with_record("io", {"ip": self.PUB, "t": time.time()}, "internet")
+        a.cands = [sb.Candidate((self.PUB, 20012), self.clock(), 20012)]
+        a.recent[os.urandom(8)] = {"addr": ("192.168.1.11", 20012), "name": "R", "seen": a.wall(),
+                                   "token": os.urandom(sb.TOKEN_LEN), "played": True}
+        for _ in range(4):
+            self.clock.t += 0.5
+            a.tick()
+        self.assertEqual(set(a.sent), {(self.PUB, 20012)})
+        a._save_state()
+        self.assertEqual(self.record(a)["ip"], self.PUB)
+
+    def test_a_working_hairpin_records_nothing(self):
+        a, b, net = self.home(route="find", tag="w")
+        self.spend(net, 3.0)
+        self.assertEqual(self.paths(a, b), ("public", "public"))
+        for l in (a, b):
+            with open(l.state_file) as f:
+                self.assertEqual(sorted(json.load(f)), ["id", "peers"])    # Automatic: the file as it always was
+
+    # -- what the mutations of the first tests needed --
+
+    def test_nothing_goes_to_the_home_network_before_the_wait(self):
+        a = self.make_s("ALICE", "q")
+        a.ext, a.sent = (self.PUB, 20011), []
+        a._sendto = lambda data, addr: a.sent.append(addr)
+        hair = (self.PUB, 20012)
+        a.cands = [sb.Candidate(hair, self.clock(), 20012)]
+        a.vouched.append(sb.Vouch(os.urandom(sb.TOKEN_LEN), hair, "V", os.urandom(8), self.clock()))
+        end = self.clock.t + self.N - 0.5
+        while self.clock.t < end:
+            self.clock.t += 0.5
+            a.tick()
+        self.assertEqual(set(a.sent), {hair})
+        del a.sent[:]
+        a.cands[0].n, a.vouched[0].n = b"C" * 8, b"V" * 8
+        got = []
+        a._hello = lambda addr, n, *args, **kw: got.append((addr[0], n))
+        self.clock.t += 1.0
+        a.tick()
+        self.assertEqual({n for ip, n in got if ip == a.lan_addr}, {b"C" * 8, b"V" * 8})     # both, once it is over
+
+    def test_a_late_joiner_hears_our_announce_at_once(self):
+        got = []
+
+        def go():
+            a, b, net = self.home(route="lobby", tag="j")
+            a.lan_next = self.clock() + sb.LAN_SLOW_S                      # long in the lobby: its announces are rare
+            got.extend((a, b, self.spend(net, sb.CANDIDATE_S, lambda: self.paths(a, b) == ("public", "public"))))
+        self.logged(go)
+        self.assertIsNotNone(got[2])
+        self.assertLess(got[2], self.N)
+
     def test_a_player_in_another_house_is_reached_at_once(self):
         a = self.make_s("ALICE", "o")
         a.ext, a.sent = (self.PUB, 20011), []
