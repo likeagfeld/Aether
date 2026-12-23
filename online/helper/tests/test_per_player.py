@@ -162,6 +162,26 @@ class CatchUp(unittest.TestCase):
         self.assertIsNone(seat.behind)
 
 
+class Word(unittest.TestCase):
+    def test_a_hook_that_says_30_on_a_60_screen_costs_no_waits(self):
+        """The hook's word is for the active player, which a Per player game has not: the measured rate stands."""
+        out = []
+        for wrong, left in ((False, False), (True, False), (True, True)):
+            s = pp.Sim(shape=[("run", 1800, 60.0)], says=True)
+            for c in s.cons:
+                def send(info, pad=None, c=c, real=c.send):
+                    if wrong and info & sb.LS_VALID and c.run % 4 == 2:
+                        info |= sb.LS_TURN_HALF
+                    return real(info, pad)
+                c.send = send
+            if left:
+                s.ls[0]._emit()         # as a seat that leaves does
+            s.play()
+            self.assertEqual(s.ls[0].feed.rate, 60.0)
+            out.append(([c.played for c in s.cons], s.delays, [c.waits for c in s.cons]))
+        self.assertEqual(out[1:], out[:1] * 2)
+
+
 class Convert(unittest.TestCase):
     """A change of the game's step rate keeps each seat's delay as the time it was."""
 

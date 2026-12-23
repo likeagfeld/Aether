@@ -1669,6 +1669,8 @@ MUTATIONS = [
     (PY, "per player: a wobble's path is counted at each second", "enumerate(self.capped(budgets, delays, self.top_s)):",
      "enumerate(self.capped(budgets, delays, run_s)):"),
     (PY, "per player: put back under what its path asks", "                    out.append((s, max(was, w or 0)))", "                    out.append((s, was))"),
+    (PY, "per player: the hook's word at the start", "self.L.active_player and not edge\n", "self.L.active_player\n"),
+    (PY, "per player: the hook's word after", "self.L.active_player and self.edge is None\n", "self.L.active_player\n"),
     (PY, "per player: a dropped seat is converted", "            if self.held[s] is None:\n                continue\n            d, secs = self.held[s]\n",
      "            d, secs = self.held[s] or (delays[s], 0.2)\n"),
     (PY, "per player: a hold past the caps", "    return min(max(want, LS_DELAY_MIN), max(cap, LS_DELAY_MIN))\n\n\nLS_RTT_STALE_S", "    return want\n\n\nLS_RTT_STALE_S"),

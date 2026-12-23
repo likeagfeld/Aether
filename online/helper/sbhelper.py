@@ -5977,7 +5977,7 @@ class Lockstep:
         if self.host and self.L.my_save is not None and self.L.my_save_game == game:
             self.shared = self.L.my_save
         self.feed = LsFeed(src, seats, delay, self.L.clock, width)
-        self.feed.use_said = self.host and self.L.active_player
+        self.feed.use_said = self.host and self.L.active_player and not edge
         if self.L.lag_probe:
             self.probe = LagProbe(self.L.lag_probe, width)
         self.relay = LsRelay(seats, delay, self.L.clock, width, len(self.srcs)) if self.host else None
@@ -6591,7 +6591,7 @@ class Lockstep:
 
     def _emit(self):
         r = self.relay
-        self.feed.use_said = self.L.active_player
+        self.feed.use_said = self.L.active_player and self.edge is None
         r.loc_cool_n = int(LS_LOCAL_COOL_S * self._step_rate())
         r.loc_want = self._local_want() if self.turns else None
         r.loc_w = ls_local_window(self._step_rate())
