@@ -153,9 +153,8 @@ class Session:
         if len(have) != c.get("expect", 22):
             bad.append("%d disc folders, not %d" % (len(have), c.get("expect", 22)))
         for n in have:
-            t = os.path.join(c["discs"], n, "%s (Track 01).bin" % n)
-            alt = os.path.join(c["discs"], n, "%s.bin" % n)
-            t = t if os.path.isfile(t) else alt
+            names = [os.path.join(c["discs"], n, n + tail) for tail in (" (Track 01).bin", " (Track 1).bin", ".bin")]
+            t = next((x for x in names if os.path.isfile(x)), names[0])     # the first track, as the discs name it
             if n not in want:
                 bad.append("%s is not in the table" % n)
             elif not os.path.isfile(t):

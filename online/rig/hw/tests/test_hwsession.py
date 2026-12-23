@@ -31,8 +31,8 @@ class Case(unittest.TestCase):
         put(os.path.join(self.card, "aether", "LAUNCHER.BIN"), b"the card's launcher")
         put(os.path.join(t, "menu", "autoboot.iso"), b"our menu")
         put(os.path.join(t, "menu", "LAUNCHER.BIN"), b"our launcher")
-        for n, body in (("One (Aether)", b"one"), ("Two (Aether)", b"two")):
-            put(os.path.join(t, "discs", n, "%s (Track 01).bin" % n), body)
+        for n, body, track in (("One (Aether)", b"one", "Track 1"), ("Two (Aether)", b"two", "Track 01")):
+            put(os.path.join(t, "discs", n, "%s (%s).bin" % (n, track)), body)
         put(os.path.join(t, "discs.txt"),
             ("%s  One (Aether)\n%s  Two (Aether)\n" % (md5(b"one"), md5(b"two"))).encode())
         games = [{"id": "00000001"}]
