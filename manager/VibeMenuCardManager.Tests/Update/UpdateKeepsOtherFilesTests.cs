@@ -565,6 +565,8 @@ public class UpdateKeepsOtherFilesTests
     [InlineData(false, "all four lists empty")]
     [InlineData(false, "keep.txt empty")]
     [InlineData(false, "swap.txt cut short")]
+    [InlineData(true, "keep.txt without its end line")]       // every name still there: only the end line says it is not whole
+    [InlineData(false, "keep.txt without its end line")]
     public void A_list_the_power_cut_emptied_or_cut_short_is_not_trusted(bool powershell, string cut)
     {
         Skips(powershell);
@@ -575,6 +577,12 @@ public class UpdateKeepsOtherFilesTests
         if (cut == "all four lists empty") foreach (string l in new[] { "swap", "put", "drop", "keep" }) File.WriteAllText(Path.Combine(work, l + ".txt"), "");
         else if (cut == "keep.txt empty") File.WriteAllText(Path.Combine(work, "keep.txt"), "");
         else if (cut == "swap.txt gone") File.Delete(Path.Combine(work, "swap.txt"));
+        else if (cut == "keep.txt without its end line")
+        {
+            var names = File.ReadAllLines(Path.Combine(work, "keep.txt")).Where(l => l.Length > 0).ToList();
+            Assert.True(names.Count >= 2 && names[^1] == AppUpdate.ListEnd, "keep.txt names nothing to keep: " + string.Join("|", names));
+            File.WriteAllText(Path.Combine(work, "keep.txt"), string.Concat(names.Take(names.Count - 1).Select(l => l + "\n")));
+        }
         else if (cut == "swap.txt cut short") File.WriteAllText(Path.Combine(work, "swap.txt"), string.Concat(File.ReadAllText(Path.Combine(work, "swap.txt")).Split('\n').Take(2).Select(l => l + "\n")));
         var before = Snapshot(app);
         int exit = -1;
