@@ -9,6 +9,7 @@
 #include "onglue.h"
 #include "onart.h"
 #include "ondraw.h"
+#include "onstamp.h"
 
 /* the client's clock and the UART (csbc_main.c's stand-ins) */
 uint32_t g_frames, g_fps = 60;
@@ -68,6 +69,13 @@ static int s_hello_n, s_name_n;
 static uint32_t s_poll_at[512];
 static int s_polls;
 static uint8_t s_do[32][6];
+static uint8_t s_do_b[32][SB_MAX_BODY];                         /* each ROOM_DO whole, and its length */
+static int s_do_n[32];
+static uint8_t s_do_t[33][69];                                  /* the 69 bytes handed to the client's call with it */
+static int s_do_has[33];
+static uint32_t s_room_game = 0x12345678u;                      /* ROOM's game (the host changes it) */
+static int s_game_real;                                         /* a GAME taken is the room's at once, its gen moved
+                                                                 * (sbhelper.py set_game, _changed) */
 static int s_dos, s_byes;
 /* the rooms list: one room by RUDGER (handle 5) when s_invited; ROOM: RUDGER P1 host, GARY watching and first in
  * the wait line, MAYU P2 */
@@ -207,7 +215,8 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
         s_room_qs++;
         if (s_room_lost) { s_room_lost--; break; }
         if (s_drop_room) { s_drop_room--; break; }
-        r[0] = s_room_gen; r[1] = s_in_room ? 5 : 0; r[2] = 0; r[3] = 0x12; r[4] = 0x34; r[5] = 0x56; r[6] = 0x78;
+        r[0] = s_room_gen; r[1] = s_in_room ? 5 : 0; r[2] = 0; r[3] = (uint8_t)(s_room_game >> 24);
+        r[4] = (uint8_t)(s_room_game >> 16); r[5] = (uint8_t)(s_room_game >> 8); r[6] = (uint8_t)s_room_game;
         r[7] = 2; r[8] = SB_SEAT_NONE; r[9] = 3; r[10] = s_note; r[11] = s_in_room ? 3 : 0; r[12] = 0;
         r[13] = s_in_room ? 3 : 0; k = 14;
         if (s_in_room) {
@@ -246,7 +255,7 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
     }
     case SB_T_ROOM_DO:
         if (s_drop_do && (!s_drop_op || b[0] == s_drop_op)) { s_drop_do--; s_cnt[type]--; break; }
-        if (s_dos < 32) memcpy(s_do[s_dos++], b, 6);
+        if (s_dos < 32) { memcpy(s_do_b[s_dos], b, (size_t)n); s_do_n[s_dos] = n; memcpy(s_do[s_dos++], b, 6); }
         if (b[0] == SB_RO_LEAVE) s_leave_polls = s_cnt[SB_T_POLL];
         if (s_leave_real && b[0] == SB_RO_LEAVE) {
             if (!s_in_room) { r[0] = SB_E_NO_ROOM; reply(SB_T_ERROR, seq, r, 2); break; }
@@ -254,6 +263,10 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
         }
         if (s_mute_do) { s_mute_do--; break; }
         if (s_refuse && (!s_refuse_op || b[0] == s_refuse_op)) { r[0] = s_refuse; reply(SB_T_ERROR, seq, r, 2); break; }
+        if (s_game_real && b[0] == SB_RO_GAME) {
+            s_room_game = (uint32_t)b[2] << 24 | (uint32_t)b[3] << 16 | (uint32_t)b[4] << 8 | b[5];
+            s_room_gen++;
+        }
         r[0] = 0; r[1] = s_ok_arg;
         reply(SB_T_OK, seq, r, 2);
         break;
@@ -321,6 +334,7 @@ static void reset(const char *name)
     memset(s_cnt, 0, sizeof s_cnt);
     s_mg_total = -1; s_mg_n = s_mg_bad = s_mg_unread = s_mg_lose = s_mg_past = 0;
     s_state_first = s_first_n = s_room_lost = s_room_qs = 0;
+    s_room_game = 0x12345678u; s_game_real = 0;
     sb_dec_reset(&s_hd);
     om_glue_init(&g);
     om_onui_init(&u, name);
@@ -2813,8 +2827,299 @@ static void lists_from_the_helper(void)
     CHECK_STR(s_l.p[1].host ? s_l.p[1].host : "", "CARA");
 }
 
+/* --- a disc's own ids (2026-12-23): the stamp the menu read from the image, after ROOM_DO's first 6 bytes on JOIN,
+ * ANSWER (yes) and GAME, and by itself (op 22) when the room's game changes -- only to a helper whose WELCOME has
+ * OM_GLUE_CAP_DISC. The card is onnet.c's (here: t_disc, counted). The stamp is test_onstamp.c's (Python's zlib).
+ * The shared client has no call yet that sends bytes after ROOM_DO's six (sbc.c is Rudger's): t_send stands in for
+ * it -- the 69 bytes it is handed are kept, the six go out through sbc_room_do. So these tests show what the glue
+ * hands over and when, and the bytes of every message that has no trailer; not the 75-byte frame itself */
+static const uint8_t k_stamp[64] = {
+    0x41, 0x4F, 0x49, 0x44, 0x00, 0x01, 0x00, 0x3C, 0xA0, 0x07, 0x00, 0x02, 0x1A, 0x2B, 0x3C, 0x4D,
+    0x5E, 0x6F, 0x70, 0x81, 0x0B, 0xAD, 0xF0, 0x0D, 0x84, 0x1A, 0x2D, 0x68, 0x9A, 0xD8, 0x6B, 0xD1,
+    0x61, 0x14, 0x47, 0x45, 0x3C, 0x22, 0xC6, 0xFC, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x71, 0x49, 0x0C, 0x2C };
+static int s_dk_calls, s_dk_asked;
+static uint32_t s_dk_id;
+static uint8_t s_dk_st;
+static uint8_t t_disc(uint32_t id, int asked, uint8_t *stamp)
+{
+    s_dk_calls++; s_dk_id = id; s_dk_asked = asked;
+    if (s_dk_st == OM_DS_READ) memcpy(stamp, k_stamp, 64);
+    else memset(stamp, 0xEE, 64);                                  /* what a read that failed left: never sent */
+    return s_dk_st;
+}
+static int t_send(uint8_t op, uint8_t a, uint32_t b, const uint8_t *disc)
+{
+    memcpy(s_do_t[s_dos < 32 ? s_dos : 32], disc, 69);
+    s_do_has[s_dos < 32 ? s_dos : 32] = 1;
+    return sbc_room_do(op, a, b);
+}
+static int ops(uint8_t op)
+{
+    int i, n = 0;
+    for (i = 0; i < s_dos; i++) n += s_do[i][0] == op;
+    return n;
+}
+/* ROOM_DO number i: op, a, b as they went out, and no trailer handed over (st < 0), or its 69 bytes -- status st,
+ * the game asked about, the stamp (zeros unless st is 0) */
+#define do_is(i, op, a, b, st, game) do_is_(__LINE__, i, op, a, b, st, game)
+static void do_is_(int line, int i, uint8_t op, uint8_t a, uint32_t b, int st, uint32_t game)
+{
+    uint8_t w[75];
+    memset(w, 0, sizeof w);
+    w[0] = op; w[1] = a; w[2] = (uint8_t)(b >> 24); w[3] = (uint8_t)(b >> 16); w[4] = (uint8_t)(b >> 8); w[5] = (uint8_t)b;
+    w[6] = (uint8_t)st; w[7] = (uint8_t)(game >> 24); w[8] = (uint8_t)(game >> 16); w[9] = (uint8_t)(game >> 8);
+    w[10] = (uint8_t)game;
+    if (st == 0) memcpy(w + 11, k_stamp, 64);
+    CHECK(i >= 0 && i < s_dos);
+    if (i < 0 || i >= s_dos) return;
+    CHECK_INT(s_do_n[i], 6);
+    CHECK_INT(s_do_has[i], st >= 0);
+    if (memcmp(s_do_b[i], w, 6) || (st >= 0 && memcmp(s_do_t[i], w + 6, 69))) { CHECK_INT(line, 0); }
+    else CHECK(1);
+}
+static void disc_setup(int cap)
+{
+    reset("GARY");
+    if (cap) s_caps |= OM_GLUE_CAP_DISC;
+    om_glue_set_disc(&g, t_disc, cap == 2 ? 0 : t_send);
+    memset(s_do_has, 0, sizeof s_do_has);
+    s_dk_calls = 0; s_dk_st = OM_DS_READ; s_dk_id = 0; s_dk_asked = -1;
+    s_game_real = 1;
+    go_online();
+}
+
+/* the same presses to a helper without the capability (cap 0), to one with it (1), and to one with it while the
+ * client has no call to send a trailer with (2, today's build): without, every ROOM_DO is the 6 bytes it always was
+ * and the card is never asked; with it, the join, the accepted invite and both game picks carry the stamp */
+static void disc_presses(int cap)
+{
+    static const uint32_t ids[] = { 0x12345678u };
+    int on = cap == 1, st = on ? OM_DS_READ : -1, i;
+    disc_setup(cap);
+    om_glue_set_games(&g, ids, 1);
+    CHECK_INT(s_hello[1] << 24 | s_hello[2] << 16 | s_hello[3] << 8 | s_hello[4], OM_GLUE_CAPS);   /* our HELLO: as it was */
+    s_invited = 1; s_rooms_gen++;                                  /* RUDGER's room 5 (Sega Rally) invites */
+    frames(120);
+    om_onui_press(&u, OM_PK_B);                                    /* Decline: no room joined, nothing to report */
+    frames(1);
+    do_is(s_dos - 1, SB_RO_ANSWER, 5, 0, -1, 0);
+    CHECK_INT(s_dk_calls, 0);
+    u.act.kind = OM_LA_ANSWER; u.act.b = 1;                        /* Accept: the inviting room's game */
+    frames(1);
+    do_is(s_dos - 1, SB_RO_ANSWER, 5, 1, st, 0x12345678u);
+    CHECK_INT(s_dk_calls, on ? 1 : 0);
+    if (on) { CHECK_INT(s_dk_id, 0x12345678u); CHECK_INT(s_dk_asked, 1); }
+    u.act.kind = OM_LA_JOIN; u.act.a = 5; u.act.b = 0;             /* the listed room, to play */
+    frames(1);
+    do_is(s_dos - 1, SB_RO_JOIN, 5, 0, st, 0x12345678u);
+    u.act.kind = OM_LA_JOIN; u.act.a = 5; u.act.b = 1;             /* ... and to watch */
+    frames(1);
+    do_is(s_dos - 1, SB_RO_JOIN, 5, 1, st, 0x12345678u);
+    u.act.kind = OM_LA_ASKJOIN; u.act.b = 3;                       /* by its host (the players list) */
+    frames(1);
+    do_is(s_dos - 1, SB_RO_JOIN, 5, 0, st, 0x12345678u);
+    CHECK_INT(s_dk_calls, on ? 1 : 0);                            /* read once: the same game's stamp is kept */
+    u.act.kind = OM_LA_JOIN; u.act.a = 3; u.act.b = 0;             /* a room the list does not have: its game is not
+                                                                    * known, so nothing is read (op 22 follows the ROOM) */
+    frames(1);
+    do_is(s_dos - 1, SB_RO_JOIN, 3, 0, -1, 0);
+    s_ok_arg = 5;                                                  /* CREATE's OK: the new room's handle (sbhelper.py) */
+    s_in_room = 1;                                                 /* ... and we are in it from then on */
+    u.act.kind = OM_LA_CREATE; u.act.b = 0;                        /* Host online: CREATE as ever, then its GAME */
+    frames(1);
+    do_is(s_dos - 2, SB_RO_CREATE, 0, 0, -1, 0);
+    do_is(s_dos - 1, SB_RO_GAME, 0, 0x12345678u, st, 0x12345678u);
+    s_ok_arg = 0;
+    frames(120);
+    CHECK_INT(g.rhandle, 5); CHECK_INT(g.rgame, 0x12345678u);
+    CHECK_INT(ops(OM_GLUE_RO_DISC), 0);                                 /* the room's game is the one just told */
+    u.sc = OM_SC_CHANGE_GAME; u.is_host = 1; u.act.kind = OM_LA_GAMES;
+    frames(1);
+    u.act.kind = OM_LA_SETGAME; u.act.b = 1;                       /* Change game: Die Hard Arcade */
+    frames(1);
+    do_is(s_dos - 1, SB_RO_GAME, 0, 0xAAAA0001u, st, 0xAAAA0001u);
+    CHECK_INT(s_dk_calls, on ? 2 : 0);
+    frames(240);                                                   /* the ROOM shows what we just told: no op 22 */
+    CHECK_INT(g.rgame, 0xAAAA0001u);
+    CHECK_INT(ops(OM_GLUE_RO_DISC), 0);
+    CHECK_INT(s_dk_calls, on ? 2 : 0);
+    if (!on) {
+        s_room_game = 0xAAAA0003u; s_room_gen++;                   /* the host changes the game: nothing new is sent */
+        frames(240);
+        CHECK_INT(ops(OM_GLUE_RO_DISC), 0);
+        for (i = 0; i < s_dos; i++) CHECK_INT(s_do_n[i], 6);
+        CHECK_INT(s_dk_calls, 0);
+    }
+    CHECK(s_dos < 32);
+}
+
+/* the host changes the game under us: one read of the new disc, one op 22, by itself -- not again on a later frame,
+ * a redraw or another read of the same ROOM */
+static void disc_game_changes(void)
+{
+    int k;
+    disc_setup(1);
+    u.act.kind = OM_LA_JOIN; u.act.a = 3; u.act.b = 0;             /* a room not listed: joined with no stamp sent */
+    frames(1);
+    CHECK_INT(s_dk_calls, 0);
+    s_in_room = 1; s_room_gen++;
+    frames(120);
+    CHECK_INT(g.rgame, 0x12345678u);
+    CHECK_INT(ops(OM_GLUE_RO_DISC), 1); CHECK_INT(s_dk_calls, 1); CHECK_INT(s_dk_asked, 0);   /* the room's game, told once */
+    do_is(s_dos - 1, OM_GLUE_RO_DISC, 0, 0x12345678u, OM_DS_READ, 0x12345678u);
+    for (k = 0; k < 5; k++) { s_room_gen++; frames(200); }         /* the ROOM read again and again: the same game */
+    CHECK_INT(ops(OM_GLUE_RO_DISC), 1); CHECK_INT(s_dk_calls, 1);
+    s_room_game = 0xAAAA0003u; s_room_gen++;                       /* the host picks Bomberman */
+    frames(120);
+    CHECK_INT(ops(OM_GLUE_RO_DISC), 2); CHECK_INT(s_dk_calls, 2); CHECK_INT(s_dk_id, 0xAAAA0003u); CHECK_INT(s_dk_asked, 0);
+    do_is(s_dos - 1, OM_GLUE_RO_DISC, 0, 0xAAAA0003u, OM_DS_READ, 0xAAAA0003u);
+    frames(1200);
+    for (k = 0; k < 5; k++) { s_room_gen++; frames(200); }
+    CHECK_INT(ops(OM_GLUE_RO_DISC), 2); CHECK_INT(s_dk_calls, 2);
+    s_dk_st = OM_DS_SILENT; s_room_game = 0x12345678u; s_room_gen++;   /* back to the first: read anew (one is kept); */
+    frames(120);                                                   /* the card silent: said once, not asked again */
+    CHECK_INT(ops(OM_GLUE_RO_DISC), 3); CHECK_INT(s_dk_calls, 3);
+    do_is(s_dos - 1, OM_GLUE_RO_DISC, 0, 0x12345678u, OM_DS_SILENT, 0x12345678u);
+    for (k = 0; k < 5; k++) { s_room_gen++; frames(200); }
+    CHECK_INT(ops(OM_GLUE_RO_DISC), 3); CHECK_INT(s_dk_calls, 3);
+    s_dk_st = OM_DS_NONE; s_room_game = 0xAAAA0001u; s_room_gen++;     /* a disc made before the stamp */
+    frames(120);
+    do_is(s_dos - 1, OM_GLUE_RO_DISC, 0, 0xAAAA0001u, OM_DS_NONE, 0xAAAA0001u);
+    s_dk_st = OM_DS_ABSENT; s_room_game = 0xAAAA0005u; s_room_gen++;   /* a game this card does not have */
+    frames(120);
+    do_is(s_dos - 1, OM_GLUE_RO_DISC, 0, 0xAAAA0005u, OM_DS_ABSENT, 0xAAAA0005u);
+    CHECK_INT(ops(OM_GLUE_RO_DISC), 5); CHECK_INT(s_dk_calls, 5);
+    s_room_game = 0; s_room_gen++;                                 /* no game: nothing to say */
+    frames(120);
+    CHECK_INT(ops(OM_GLUE_RO_DISC), 5); CHECK_INT(s_dk_calls, 5);
+    s_dk_st = OM_DS_READ; s_room_game = 0xAAAA0005u; s_room_gen++; /* and that game again: asked again */
+    frames(120);
+    CHECK_INT(ops(OM_GLUE_RO_DISC), 6); CHECK_INT(s_dk_calls, 6);
+    s_refuse = SB_E_BAD_BODY; s_refuse_op = OM_GLUE_RO_DISC;            /* op 22 refused or unanswered: not sent again, */
+    s_room_game = 0xAAAA0003u; s_room_gen++;                       /* nothing said on screen, the room stays */
+    frames(120);
+    CHECK_INT(ops(OM_GLUE_RO_DISC), 7);
+    frames(600);
+    CHECK_INT(ops(OM_GLUE_RO_DISC), 7); CHECK_INT(u.sess.in_room, 1); CHECK_INT(u.dl, OM_DL_NONE);
+    s_refuse = 0; s_refuse_op = 0;
+    CHECK(s_dos < 32);
+}
+
+/* what the card said last is asked again at the next press unless it was read (a stamp, or none): a silent card gets
+ * one fresh try a press */
+static void disc_asked_again(void)
+{
+    disc_setup(1);
+    s_invited = 1; s_rooms_gen++;
+    frames(120);
+    om_onui_press(&u, OM_PK_B);
+    frames(1);
+    s_dk_st = OM_DS_SILENT;
+    u.act.kind = OM_LA_JOIN; u.act.a = 5; u.act.b = 0;
+    frames(1);
+    do_is(s_dos - 1, SB_RO_JOIN, 5, 0, OM_DS_SILENT, 0x12345678u);
+    CHECK_INT(s_dk_calls, 1);
+    u.act.kind = OM_LA_JOIN; u.act.a = 5; u.act.b = 0;             /* pressed again: asked again */
+    frames(1);
+    CHECK_INT(s_dk_calls, 2);
+    s_dk_st = OM_DS_NONE;                                          /* the card answers: no stamp there */
+    u.act.kind = OM_LA_JOIN; u.act.a = 5; u.act.b = 0;
+    frames(1);
+    do_is(s_dos - 1, SB_RO_JOIN, 5, 0, OM_DS_NONE, 0x12345678u);
+    CHECK_INT(s_dk_calls, 3);
+    s_in_room = 1; s_room_gen++;                                   /* (the helper seats us at this JOIN) */
+    u.act.kind = OM_LA_JOIN; u.act.a = 5; u.act.b = 0;             /* that is an answer: kept */
+    frames(1);
+    do_is(s_dos - 1, SB_RO_JOIN, 5, 0, OM_DS_NONE, 0x12345678u);
+    CHECK_INT(s_dk_calls, 3);
+    frames(240);                                                   /* joined with the stamp: the ROOM brings no op 22 */
+    CHECK_INT(g.rhandle, 5);
+    CHECK_INT(ops(OM_GLUE_RO_DISC), 0); CHECK_INT(s_dk_calls, 3);
+}
+
+/* the card is read only when no reply is due (the UART is polled): a press that needs the read waits for the POLL's
+ * answer; a helper without the capability gets the press at once, as before */
+static void disc_waits_for_quiet(void)
+{
+    int cap, k;
+    for (cap = 0; cap < 2; cap++) {
+        disc_setup(cap);
+        s_invited = 1; s_rooms_gen++;
+        frames(120);
+        om_onui_press(&u, OM_PK_B);
+        frames(1);
+        k = s_dos;
+        s_silent = 1;
+        while (!g.due && g_frames < 100000u) frames(1);            /* a POLL's try unanswered */
+        CHECK_INT(g.due, 1);
+        u.act.kind = OM_LA_JOIN; u.act.a = 5; u.act.b = 0;
+        s_silent = 0;
+        if (cap) {
+            om_glue_step(&g, &u, g_frames);                        /* the press's own tick (onnet.c link_pressed) */
+            CHECK_INT(s_dk_calls, 0); CHECK_INT(s_dos, k); CHECK_INT(u.act.kind, OM_LA_JOIN);
+            frames(3);                                             /* the POLL answered: the read, then the JOIN */
+            CHECK_INT(s_dk_calls, 1); CHECK_INT(s_dos, k + 1);
+            do_is(s_dos - 1, SB_RO_JOIN, 5, 0, OM_DS_READ, 0x12345678u);
+        } else {
+            frames(1);
+            CHECK_INT(s_dos, k + 1);
+            do_is(s_dos - 1, SB_RO_JOIN, 5, 0, -1, 0);
+        }
+        CHECK_INT(u.act.kind, OM_LA_NONE);
+    }
+}
+
+/* our own pick is taken and the ROOM that shows it is lost on the line: the room's game as last read is the old
+ * one -- nothing is read or told for it; the ROOM read again shows the game already told */
+static void disc_room_answer_lost(void)
+{
+    int k;
+    for (k = 1; k <= 3; k++) {
+        disc_setup(1);
+        s_in_room = 1; s_room_gen++;
+        frames(120);
+        CHECK_INT(ops(OM_GLUE_RO_DISC), 1); CHECK_INT(s_dk_calls, 1);
+        u.sc = OM_SC_CHANGE_GAME; u.is_host = 1; u.act.kind = OM_LA_GAMES;
+        frames(1);
+        s_drop_room = k;
+        u.act.kind = OM_LA_SETGAME; u.act.b = 1;
+        frames(1);
+        do_is(s_dos - 1, SB_RO_GAME, 0, 0xAAAA0001u, OM_DS_READ, 0xAAAA0001u);
+        frames(600);
+        CHECK_INT(s_drop_room, 0); CHECK_INT(g.rgame, 0xAAAA0001u);
+        CHECK_INT(ops(OM_GLUE_RO_DISC), 1); CHECK_INT(s_dk_calls, 2);
+    }
+}
+
+/* a new call (the line lost, redialled): the room it still holds for us is told our disc again, from what was read */
+static void disc_new_call(void)
+{
+    int k;
+    disc_setup(1);
+    s_in_room = 1; s_room_gen++;
+    frames(120);
+    CHECK_INT(ops(OM_GLUE_RO_DISC), 1); CHECK_INT(s_dk_calls, 1);
+    s_silent = 1;
+    for (k = 0; k < 2000 && u.sess.st != OM_SS_RECONNECTING; k++) frames(1);
+    CHECK_INT(u.sess.st, OM_SS_RECONNECTING);
+    s_silent = 0;
+    frames(200);
+    CHECK_INT(g.st, OM_GS_ONLINE); CHECK_INT(g.rhandle, 5);
+    CHECK_INT(ops(OM_GLUE_RO_DISC), 2); CHECK_INT(s_dk_calls, 1);
+    do_is(s_dos - 1, OM_GLUE_RO_DISC, 0, 0x12345678u, OM_DS_READ, 0x12345678u);
+}
+
 int main(void)
 {
+    disc_presses(0);
+    disc_presses(1);
+    disc_presses(2);
+    disc_game_changes();
+    disc_asked_again();
+    disc_waits_for_quiet();
+    disc_room_answer_lost();
+    disc_new_call();
     browse_then_classic();
     lists_from_the_helper();
     browse_sends_nothing();
