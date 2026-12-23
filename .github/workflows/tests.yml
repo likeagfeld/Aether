@@ -15,12 +15,20 @@ on:
         description: "Mutation scripts to run: a word of their path (helper, panel, keriotosse ...); empty = all"
         type: string
         default: ""
+      prove_only:
+        description: "The helper's script: only the mutations whose name holds one of these (comma separated)"
+        type: string
+        default: ""
+      timeout_s:
+        description: "The helper's script: seconds one mutation's tests may take"
+        type: string
+        default: "300"
 
 permissions:
   contents: read
 
 concurrency:
-  group: suites-${{ github.event_name }}-${{ github.ref }}-${{ inputs.mutation }}-${{ inputs.only }}
+  group: suites-${{ github.event_name }}-${{ github.ref }}-${{ inputs.mutation }}-${{ inputs.only }}-${{ inputs.prove_only != '' }}
   cancel-in-progress: true
 
 defaults:
@@ -180,4 +188,6 @@ jobs:
       - working-directory: online/helper/tests
         env:
           PROVE_SHARD: ${{ matrix.part }}/8
+          PROVE_ONLY: ${{ inputs.prove_only }}
+          PROVE_TIMEOUT_S: ${{ inputs.timeout_s }}
         run: python -u prove_fail.py
