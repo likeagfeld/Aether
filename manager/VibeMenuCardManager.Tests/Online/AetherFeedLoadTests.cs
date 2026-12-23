@@ -157,7 +157,7 @@ public class AetherFeedLoadTests
         File.Delete(Path.Combine(t.Dir, OnlineRetired.SeenName));            // an app from before the file: its kept feed is read
         await AetherFeed.LoadAsync(new HttpClient(Web(feed.Replace("5AD43FB7", "0000BBBB"), Bp)), t.Dir);
         var g = Assert.Single((await AetherFeed.LoadAsync(new HttpClient(Web(feed.Replace("5AD43FB7", "0000CCCC"), Bp)), t.Dir)).Games);
-        Assert.Equal([0xBBBBu, 0xAAAAu, 0x5AD43FB7u], g.RetiredIds!);        // newest first, then this build's own games.json
+        Assert.Equal([0xBBBBu, 0xAAAAu, 0x7CF192AFu, 0x5AD43FB7u], g.RetiredIds!);   // newest first, this build's own games.json, its list
         Assert.Equal(g.RetiredIds, Assert.Single(AetherFeed.LoadKept(t.Dir).Games).RetiredIds);
     }
 }

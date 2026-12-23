@@ -13,8 +13,19 @@
 #define LS_KEEPALIVE                /* info 0: an LS_STALL one can open a wait in the helper */
 #define LS_DROP_RESETS
 #define LS_READ2
+#define LS_MOVIE
+#define LS_SENDS_SYNC               /* a console whose intro is over holds the others' with LS_PAD_SYNC */
+#define LS_PARTS_AT                 /* the first check that differs says what split: RNG, module, characters */
+#define LS_LSR_GONE 120             /* a UART that reads 0xFF this often in a row: the call is lost */
+#ifdef HARNESS
+#define LS_MB     0x26002800        /* rig/lsharness.py's mailbox, in Aether's stub home (no Aether in the rig) */
+#define LS_PADLOG
+#define LS_NO_GUARD
+#endif
+#define LS_NO_STUCK                 /* the freeze report: no vblank call yet (common/lsnet.h) */
 #include "lsnet.h"
 #include "ls_vbl.h"
+#include "cdboot.h"
 
 /* The switchboard leaves START's seed at 0x060F3BFC and the session seed before it (hook_boot keeps 0x060F3BF0-FF). */
 #define MAILBOX     ((volatile u32 *)0x060F3BF8UL)
@@ -32,6 +43,14 @@ struct shared_save {
 /* hook_boot is linked in .text2 (KERIIP.BIN's tail, 0x06003400), the rest at 0x060F6000. */
 #define T2 __attribute__((section(".text2"), noinline, used))
 extern u32 hook_start[], image_end[];          /* hook.ld _hook_start, _image_end */
+
+/* HOOK.BIN (the image, .text+.data to _image_end): its LBA, size and CRC-32, written by mkker4.py into KERIIP.BIN. The
+ * last 12 bytes of .text2 (hook.ld). */
+const volatile u32 ker_hookfile[3] __attribute__((section(".text2.zdesc"), used)) = {0, 0, 0};
+#define EXECDMP_VEC (*(void (*volatile *)(void))0x0600026CUL)
+
+static void ker_apply(const struct ker_patch *t, u32 n);       /* the patch engine, below */
+#define APPLY(t) ker_apply((t), KER_N(t))
 
 #define IER 4
 #define LCR 12
@@ -53,6 +72,8 @@ static u32 k4_present_mask;        /* seats with a console: their players are hu
 static volatile u32 k4_in_wait;    /* the main context is in ls_wait: the VBL leaves the UART alone */
 static volatile u16 k4_acc;        /* every button held in a field since the last step */
 static k4_u8 k4_leave;             /* St A C B held in one field: our player leaves */
+static volatile unsigned long k4_fields;   /* vblanks in a session */
+static u8 k4_sync, k4_all;         /* our intro is over (LS_PAD_SYNC goes up); the last bundle had every seat's over */
 static u16 ker_prev[4];
 static kl_u32 ker_session_tried;
 static struct ker_cdda ker_cd;
@@ -95,22 +116,25 @@ static inline __attribute__((always_inline)) void ker_take_save(void)
     b->magic = 0;
 }
 
-/* Called by the AIP in place of the kernel: copy the hook to 0x060F6000, zero (k4_zero_range), take the save, enter
- * the kernel. No calls before the copy. */
+/* Called by the AIP in place of the kernel (which our launcher loaded, the retail /0): read HOOK.BIN to 0x060F6000
+ * and check it (only .text2 runs before that; a failed read or CRC goes to *0x0600026C, Aether's guard or the BIOS,
+ * as the launcher's failed read does), zero (k4_zero_range), take the save, put the kernel's three hook words in RAM
+ * (ker_kernel_boot) and enter the kernel. */
 void T2 hook_boot(void)
 {
-    const volatile u32 *s = (const volatile u32 *)XB_CT(KER_IMAGE_SRC);
-    volatile u32 *d = (volatile u32 *)hook_start, *p;
     void (*volatile g_kernel)(void) = (void (*)(void))KER_KERNEL;
-    u32 i, lo, hi, sp;
+    volatile u32 *p;
+    u32 i, lo, hi, sp, n = (u32)image_end - (u32)hook_start;
 
-    while (d < (volatile u32 *)image_end)
-        *d++ = *s++;
+    if (ker_hookfile[1] != n || cdb_read(ker_hookfile[0], n, (volatile unsigned long *)hook_start) ||
+        cdb_crc32((const volatile unsigned char *)hook_start, n) != ker_hookfile[2])
+        EXECDMP_VEC();
     __asm__ volatile("mov r15,%0" : "=r"(sp));
     for (i = 0; k4_zero_range(i, (u32)image_end, sp, &lo, &hi); i++)
         for (p = (volatile u32 *)lo; p < (volatile u32 *)hi; p++)
             *p = 0;
     ker_take_save();
+    APPLY(ker_kernel_boot);
     g_kernel();
 }
 
@@ -126,6 +150,8 @@ static void __attribute__((noinline)) ureg(int r, u8 v)
     LS_UART[r] = v;
     LS_QUIRK = 0;
 }
+
+static const unsigned long ls_part_at[3] = { KER_FLAGS, KER_SEL_CHARS, 0 };
 
 /* The aux hash: the lockstep RNG, read at the step's packet (nothing draws it between the step and the send). */
 static unsigned long ls_hash(void)
@@ -161,6 +187,7 @@ u32 ker_vbl_core(void)
 
     if (!k4_active)
         return 0;
+    k4_fields++;
     v = local_pad();
     ls_leave_watch((v & LS_LEAVE) == LS_LEAVE);
     k4_acc = (u16)k4_field(&k4_leave, k4_acc, v);
@@ -265,8 +292,6 @@ static void ker_apply(const struct ker_patch *t, u32 n)
         fatal(0xD6014B01UL, bad);
 }
 
-#define APPLY(t) ker_apply((t), KER_N(t))
-
 /* --------------------------------------------------------------- pads -- */
 
 static void ker_pad_write(u32 player, u32 buttons, u32 present)
@@ -329,15 +354,42 @@ static void __attribute__((noreturn)) ker_end(void)
     ls_sysres();
 }
 
+/* This console's pad for the next run (interrupts masked). */
+static ls_pad own_pad(void)
+{
+    u32 v = k4_step_pad(&k4_leave, k4_acc, local_pad());
+
+    k4_acc = 0;
+    return (ls_pad)v;
+}
+
+/* The run's bundle is in: the four players' records from it; the buttons of all. */
+static u32 ker_take(void)
+{
+    const ls_pad *row = S.q[S.run % LS_QN];
+    u32 i, b = 0;
+
+    if (S.run == 0) {
+        k4_present_mask = k4_present(S.seats, 0, row, k4_present_mask);
+        ker_bind_players();
+    }
+    for (k4_all = 1, i = 0; i < S.seats; i++)
+        k4_all &= row[i] >= K4_ABSENT;
+    for (i = 0; i < 4; i++) {
+        b |= k4_buttons(row, k4_present_mask, i);
+        ker_pad_write(i, k4_buttons(row, k4_present_mask, i), (k4_present_mask >> i) & 1);
+    }
+    S.run++;
+    return b;
+}
+
 /* One lockstep step, after the game's slSynch: this run's pad up, its bundle in, the four players' records from it. */
 static void ker_step(void)
 {
-    u32 sr, i;
-    const ls_pad *row;
+    u32 sr;
 
     sr = ls_mask_irq();
-    S.local = (ls_pad)k4_step_pad(&k4_leave, k4_acc, local_pad());
-    k4_acc = 0;
+    S.local = k4_sync ? LS_PAD_SYNC : own_pad();
     ls_poll();
     ls_offer();
     if (!ls_have()) {
@@ -347,15 +399,39 @@ static void ker_step(void)
         sr = ls_mask_irq();
         k4_in_wait = 0;
     }
-    row = S.q[S.run % LS_QN];
-    if (S.run == 0) {
-        k4_present_mask = k4_present(S.seats, 0, row, k4_present_mask);
-        ker_bind_players();
-    }
-    for (i = 0; i < 4; i++)
-        ker_pad_write(i, k4_buttons(row, k4_present_mask, i), (k4_present_mask >> i) & 1);
-    S.run++;
+    (void)ker_take();
     ls_unmask_irq(sr);
+}
+
+#define K4_PAD() own_pad()
+#include "ker4_movie.h"
+
+/* In place of the intro's skip test (LOGO 0x0601E84C, called every pass of its movie's loop). 4: skip. */
+u32 ker_logo_skip(void)
+{
+    u32 sr;
+    KER_MAC_SAVE;
+    sr = ls_mask_irq();
+    if (k4_movie_due(k4_fields))
+        k4_movie_took(ker_take());
+    ls_unmask_irq(sr);
+    KER_MAC_RESTORE;
+    return k4_movie_stop() ? 4 : 0;
+}
+
+/* Our intro is over: on, a run a field, to the run whose bundle has every seat's over, so all leave it at one run. */
+static void ker_movie_end(void)
+{
+    unsigned long f;
+
+    vbl_install();
+    k4_sync = 1;
+    do {
+        for (f = k4_fields; f == k4_fields; )
+            ;
+        ker_step();
+    } while (!k4_all);
+    k4_sync = 0;
 }
 
 /* -------------------------------------------------------------- hooks -- */
@@ -421,8 +497,12 @@ static kl_u32 ker_active(void) { return k4_active; }
 static void ker_menu_always_apply(void) { APPLY(ker_menu_always); }
 static void ker_call_module(void) { g_module(); }
 
+static void ker_logo_enter(void) { APPLY(ker_logo_online); }
+
 static void ker_logo_exit(void)
 {
+    *(volatile u8 *)KER_MODIDX = KER_IDX_LOGO;  /* as a console still in its movie has it: the check samples it */
+    ker_movie_end();
     *(volatile u8 *)KER_FLAGS = ker_logo_flags(*(volatile u8 *)KER_FLAGS);
     APPLY(ker_cold_vs);
     ker_cold_pending = 1;
@@ -431,7 +511,7 @@ static void ker_logo_exit(void)
 
 static const struct ker_dispatch_ops ker_ops = {
     &ker_session_tried, ker_session_start, ker_active, ker_menu_always_apply,
-    ker_apply_online, vbl_install, ker_call_module, ker_logo_exit,
+    ker_apply_online, vbl_install, ker_call_module, ker_logo_enter, ker_logo_exit,
 };
 
 void ker_dispatch(void)
@@ -571,10 +651,4 @@ u32 ker_cdstat_wrap(u32 buf)
     *(volatile u8 *)buf = (u8)ker_cdda_state(&ker_cd);
     KER_MAC_RESTORE;
     return 0;
-}
-
-/* ker_patches.h's ker_boot (K10a's load barrier trampoline) is not applied: lockstep needs no load barrier. */
-u32 ker_load_wrap(u32 a0, u32 a1, u32 a2, u32 a3)
-{
-    return ker_load_orig(a0, a1, a2, a3);
 }

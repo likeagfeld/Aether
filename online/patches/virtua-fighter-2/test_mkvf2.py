@@ -2,9 +2,8 @@
 """hook.c, vf2save.h and mkvf2.py against each other and against the disc, on the host.
 
   /usr/bin/python3 -m unittest -v test_mkvf2      (from patches/virtua-fighter-2; needs a host cc)
-  VF2_CUE="Virtua Fighter 2 (USA) (RE).cue" [SB_XBAND_LIB=DIR] /usr/bin/python3 -m unittest -v test_mkvf2
-VF2_CUE adds the disc tests (mkvf2.py --plain, and the online-disc layout when the boot files are in SB_XBAND_LIB or
-lib/); the hook layout tests need ./build.sh. Neither writes to VF2_CUE's folder."""
+  VF2_CUE="Virtua Fighter 2 (USA) (RE).cue" /usr/bin/python3 -m unittest -v test_mkvf2
+VF2_CUE adds the disc tests (mkvf2.py --plain, and the online-disc layout); the hook layout tests need ./build.sh. Neither writes to VF2_CUE's folder."""
 
 import os
 import re
@@ -25,7 +24,6 @@ import mkdisc  # noqa: E402
 from mkonline import GAMES, MATCH_IDS  # noqa: E402
 
 CUE = os.environ.get("VF2_CUE")
-LIB = Path(os.environ.get("SB_XBAND_LIB", str(REPO / "lib")))
 SRC = (HERE / "hook.c").read_text()
 SAVE_H = (HERE / "vf2save.h").read_text()
 
@@ -68,6 +66,147 @@ def disc_file(track, name, sub=None):
     return track.extent(*mkdisc.find(track, *root, name)[2:4])
 
 
+MUL, INC = 0x41C64E6D, 0x3039
+BCR1 = 0xFFFFFFE0                  # bit 15 reads 1 on the slave SH-2 (the BIOS's reset entry tests it, offset 0x204)
+SHARED = 0x060FFC00 + 820          # slRandom's state, GBR+820
+STOCK_RAND = """
+_stock: mov.l stock_mul,r1
+  mov.l @(820,gbr),r0
+  sts macl,r3
+  mul.l r1,r0
+  mov.l stock_inc,r1
+  sts macl,r0
+  add r1,r0
+  mov.l r0,@(820,gbr)
+  swap.w r0,r1
+  shlr16 r0
+  lds r3,macl
+  shll r1
+  mov #0,r1
+  rts
+  addc r1,r0
+stock_mul: .long 0x41C64E6D
+stock_inc: .long 0x3039
+"""                                # the disc's slRandom, 0x0604D3A0-0x0604D3BD (Disc checks its bytes)
+STOCK_RAND_HEX = "d16fc6cd031a0017d16c001a301cc2cd61094029431a4100e100000b301e"
+
+
+RNG_NEXT = int(re.search(r"#define RNG_NEXT .*\)(0x[0-9A-Fa-f]+)\)", SRC).group(1), 16)    # slRandom
+
+
+def asm_block(label):
+    """The text of hook.c's __asm__ block that defines `label`."""
+    for body in re.findall(r"__asm__\((.*?)\);", SRC, re.S):
+        text = "".join(re.findall(r'"((?:[^"\\]|\\.)*)"', body)).replace("\\n", "\n")
+        if re.search(r"^%s:" % label, text, re.M):
+            return text
+    raise AssertionError("no __asm__ block defines %s" % label)
+
+
+class Sh2:
+    """Runs the few SH-2 instructions slRandom and hook.c's vf2_rand use, from their assembly text, one at a time.
+    Memory is a dict of longs shared between CPUs; `slave` is what BCR1 says."""
+
+    def __init__(self, text, entry, mem, slave, syms=None):
+        self.code, self.label, self.lit = [], {}, {}
+        syms = syms or {}
+        for line in text.split("\n"):
+            line = line.split("!")[0].strip()
+            m = re.match(r"([.\w]+):\s*(.*)", line)
+            if m:
+                name, line = m.group(1), m.group(2).strip()
+                self.label[name] = len(self.code)
+                d = re.match(r"\.(long|word)\s+(.*)", line)
+                if d:
+                    self.lit[name] = sum(syms[t] if t in syms else int(t, 0)
+                                         for t in re.split(r"\s*\+\s*", d.group(2))) & 0xFFFFFFFF
+                    continue
+            if line and not line.startswith("."):
+                self.code.append(line)
+        self.r = [0x1000 + i for i in range(16)]
+        self.t, self.macl, self.gbr, self.mem, self.slave = 0, 0, 0x060FFC00, mem, slave
+        self.pc, self.next, self.done, self.wrote, self.read = self.label[entry], None, False, [], []
+
+    def reg(self, s):
+        return int(re.fullmatch(r"r(\d+)", s).group(1))
+
+    def load(self, at):
+        self.read.append(at)
+        if at == BCR1:
+            return 0x03F0 | (0x8000 if self.slave else 0)
+        return self.mem[at]
+
+    def store(self, at, v):
+        self.wrote.append(at)
+        self.mem[at] = v & 0xFFFFFFFF
+
+    def step(self):
+        """One instruction; a branch's delay slot is the next step."""
+        op, _, args = self.code[self.pc].partition(" ")
+        a = [x.strip() for x in args.split(",")] if args else []
+        r, pc, jump = self.r, self.pc, self.next
+        self.pc, self.next = (jump if jump is not None else pc + 1), None
+        if jump == "end":
+            self.done = True
+        m = 0xFFFFFFFF
+        if op == "mov" and a[0].startswith("#"):
+            r[self.reg(a[1])] = int(a[0][1:], 0) & m
+        elif op == "mov.l" and a[0].startswith("@(") and "gbr" in args:
+            r[0] = self.load(self.gbr + int(re.match(r"@\((\d+)", a[0]).group(1)))
+        elif op == "mov.l" and "gbr" in args:
+            self.store(self.gbr + int(re.search(r"@\((\d+)", args).group(1)), r[0])
+        elif op == "mov.l" and a[0].startswith("@"):
+            r[self.reg(a[1])] = self.load(r[self.reg(a[0][1:])])
+        elif op == "mov.l" and a[1].startswith("@"):
+            self.store(r[self.reg(a[1][1:])], r[self.reg(a[0])])
+        elif op in ("mov.l", "mov.w"):
+            r[self.reg(a[1])] = self.lit[a[0]]
+        elif op == "shll16":
+            r[self.reg(a[0])] = r[self.reg(a[0])] << 16 & m
+        elif op == "shlr16":
+            r[self.reg(a[0])] >>= 16
+        elif op == "shll":
+            self.t = r[self.reg(a[0])] >> 31
+            r[self.reg(a[0])] = r[self.reg(a[0])] << 1 & m
+        elif op == "swap.w":
+            v = r[self.reg(a[0])]
+            r[self.reg(a[1])] = (v >> 16 | v << 16) & m
+        elif op == "mul.l":
+            self.macl = r[self.reg(a[0])] * r[self.reg(a[1])] & m
+        elif op == "sts":
+            r[self.reg(a[1])] = self.macl
+        elif op == "lds":
+            self.macl = r[self.reg(a[0])]
+        elif op == "add":
+            r[self.reg(a[1])] = (r[self.reg(a[1])] + r[self.reg(a[0])]) & m
+        elif op == "addc":
+            v = r[self.reg(a[1])] + r[self.reg(a[0])] + self.t
+            self.t, r[self.reg(a[1])] = v >> 32, v & m
+        elif op in ("bt", "bf"):
+            if self.t == (op == "bt"):
+                self.pc = self.label[a[0]]
+        elif op == "bra":
+            self.next = self.label[a[0]]
+        elif op == "rts":
+            self.next = "end"
+        elif op != "nop":
+            raise AssertionError("instruction not modelled: %s" % self.code[pc])
+
+    def call(self):
+        while not self.done:
+            self.step()
+        return self.r[0]
+
+
+def lcg(s):
+    return (s * MUL + INC) & 0xFFFFFFFF
+
+
+def rand_of(s):
+    """What slRandom returns for the new state s."""
+    return (s >> 16) + (s >> 15 & 1)
+
+
 class Tables(unittest.TestCase):
     """hook.c's session patch against mkvf2.py's list of stock values (which mkvf2.py checks on the disc)."""
 
@@ -108,18 +247,56 @@ class Tables(unittest.TestCase):
 
     def test_stock_words_flags_a_wrong_disc(self):
         game = bytearray(0x00060000)
-        for at, v in mkvf2.SESSION_WORDS + mkvf2.SESSION_LITS:
-            n = 2 if (at, v) in mkvf2.SESSION_WORDS else 4
+        words = mkvf2.SESSION_WORDS + mkvf2.BOOT_WORDS
+        for at, v in words + mkvf2.SESSION_LITS + mkvf2.BOOT_LITS:
+            n = 2 if (at, v) in words else 4
             game[at - mkvf2.GAME_BASE:at - mkvf2.GAME_BASE + n] = v.to_bytes(n, "big")
         self.assertEqual(mkvf2.stock_words(game), [])
         game[0x0603DF48 - mkvf2.GAME_BASE + 3] ^= 1
         game[0x0604D2C8 - mkvf2.GAME_BASE + 1] ^= 1
         self.assertEqual(mkvf2.stock_words(game), [0x0604D2C8, 0x0603DF48])
+        for at, _ in mkvf2.BOOT_WORDS + mkvf2.BOOT_LITS:
+            bad = bytearray(game)
+            bad[at - mkvf2.GAME_BASE + 1] ^= 1
+            self.assertIn(at, mkvf2.stock_words(bad))
+
+    def test_the_random_split_is_mkvf2s_with_its_stock_values(self):
+        """slRandom's second instruction becomes jmp @r1 and its multiplier literal vf2_rand: r1 holds that literal
+        at the jump, and the stock third instruction (sts macl,r3) is the jump's delay slot."""
+        entry = RNG_NEXT
+        self.assertEqual(mkvf2.BOOT_WORDS, ((define("RAND_JMP"), 0xC6CD),))        # mov.l @(820,gbr),r0
+        self.assertEqual(mkvf2.BOOT_LITS, ((define("RAND_LIT"), MUL),))
+        self.assertEqual(define("RAND_JMP"), entry + 2)
+        self.assertEqual(define("RAND_JMP_WORD"), 0x412B)                          # jmp @r1
+        stock = bytes.fromhex(STOCK_RAND_HEX)
+        first = int.from_bytes(stock[0:2], "big")                                  # mov.l @(disp,pc),r1
+        self.assertEqual(first >> 8, 0xD1)
+        self.assertEqual((entry + 4 & ~3) + 4 * (first & 0xFF), define("RAND_LIT"))
+        self.assertEqual(stock[2:6], bytes.fromhex("c6cd031a"))                    # the word replaced, sts macl,r3
+        self.assertEqual(SHARED, define("RNG_STATE"))
+
+    def test_the_random_split_is_set_at_a_sessions_boot_and_never_put_back(self):
+        """The slave SH-2 keeps its own copy of the code it has run: the split goes in before the game starts the
+        slave, only in a session, and no later patch touches it."""
+        boot = function("hook_boot")
+        session = boot[boot.index("if (S.seats) {"):boot.index("GAME_ENTRY();")]
+        self.assertIn("rand_split();", session[:session.index("}")])
+        split = function("rand_split")
+        self.assertLess(split.index("lit(RAND_LIT, (unsigned long)vf2_rand);"), split.index("*RAND_JMP = RAND_JMP_WORD;"))
+        self.assertIn("SLAVE_RNG = 0;", split)
+        self.assertEqual(SRC.count("rand_split()"), 1)                             # the boot's call, no other
+        self.assertEqual(SRC.count("RAND_LIT"), 2)
+        self.assertEqual(SRC.count("RAND_JMP"), 4)
+        self.assertNotIn("RAND", re.search(r"static void patch\(int stock\)\n\{(.*?)\n\}", SRC, re.S).group(1))
+        self.assertIn("SLAVE_RNG = ~G.seed;", function("hook_title_init"))
+        # both SH-2s reach the slave's state past their caches
+        self.assertRegex(SRC, r"#define SLAVE_RNG\s+\(\*\(volatile unsigned long \*\)"
+                              r"\(\(unsigned long\)&vf2_slave_rng \+ 0x20000000\)\)")
 
     def test_lockstep_starts_from_one_state_on_every_console(self):
         body = function("hook_title_init")
         for want in ("patch(0)", "RNG_STATE = G.seed", "TBL_RNG[0] =", "TBL_RNG[1] =", "PAD_BLOCK[i] = PAD_BLOCK[12 + i] = 0",
-                     "vf2_save_data = 0", "TASKS[i][4] = TASKS[i][5] = 0", "ls_arm()"):
+                     "vf2_title()", "TASKS[i][4] = TASKS[i][5] = 0", "ls_arm()"):
             self.assertIn(want, body)
         self.assertEqual(define("TBL_RNG"), 0x06091D94)
         self.assertEqual(define("TASKS"), 0x060A96D0)
@@ -128,6 +305,133 @@ class Tables(unittest.TestCase):
         self.assertIn("RNG_NEXT();", pad)
         self.assertIn("G.vblanks++;", pad)
         self.assertIn("COUNTDOWN = 1", pad)
+
+
+class Random(unittest.TestCase):
+    """hook.c's vf2_rand, run from its assembly text: slRandom for the master SH-2, the same generator on the slave's
+    own state for the slave, so that neither loses the other's draws."""
+
+    SLAVE = 0x26002300              # any address: the test's own symbol value for vf2_slave_rng, cache-through
+
+    def cpu(self, mem, slave, text=None, entry="_vf2_rand"):
+        c = Sh2(text or asm_block("_vf2_rand"), entry, mem, slave, {"_vf2_slave_rng": self.SLAVE - 0x20000000})
+        c.macl = c.r[3] = 0xCAFE0000 | slave       # the patched entry's delay slot: sts macl,r3
+        return c
+
+    def test_the_master_draws_as_slRandom_does(self):
+        for s in (0, 1, 0x7FFF, 0x8000, 0xFFFFFFFF, 0x12345678, 0xF5BABE58):
+            want = {SHARED: s, self.SLAVE: 0x1111}
+            ref = self.cpu(want, 0, STOCK_RAND, "_stock")
+            ref.call()
+            mem = {SHARED: s, self.SLAVE: 0x1111}
+            c = self.cpu(mem, 0)
+            before = list(c.r)
+            self.assertEqual(c.call(), rand_of(lcg(s)))
+            self.assertEqual(mem, {SHARED: lcg(s), self.SLAVE: 0x1111})
+            self.assertEqual(mem, want)
+            self.assertEqual((c.r[0], c.r[1], c.macl), (ref.r[0], ref.r[1], ref.macl))
+            self.assertEqual(c.macl, 0xCAFE0000)                                   # the caller's MACL (SHC keeps it)
+            self.assertEqual(c.r[2:], before[2:])                                  # slRandom changes r0, r1 only
+            self.assertEqual(c.wrote, [SHARED])
+
+    def test_the_slave_draws_from_its_own_state_and_leaves_the_shared_one(self):
+        for s in (0, 0x8000, 0xFFFFFFFF, 0x2DACAD6C):
+            mem = {SHARED: 0x2222, self.SLAVE: s}
+            c = self.cpu(mem, 1)
+            before = list(c.r)
+            self.assertEqual(c.call(), rand_of(lcg(s)))
+            self.assertEqual(mem, {SHARED: 0x2222, self.SLAVE: lcg(s)})
+            self.assertEqual(c.macl, 0xCAFE0001)
+            self.assertEqual(c.r[2:], before[2:])
+            self.assertEqual(c.wrote, [self.SLAVE])
+            self.assertNotIn(SHARED, c.read)
+            self.assertEqual(c.read[0], BCR1)
+
+    def interleaved(self, text, entry, lead, n=3):
+        """n draws by each CPU, the slave starting `lead` master instructions late: the two states after."""
+        mem = {SHARED: 0x600D5EED, self.SLAVE: 0x0BADF00D}
+        cpus = [[self.cpu(mem, k, text, entry) for _ in range(n)] for k in (0, 1)]
+        clock = 0
+        while any(not c.done for cs in cpus for c in cs):
+            for k in (0, 1):
+                if k and clock < lead:
+                    continue
+                c = next((c for c in cpus[k] if not c.done), None)
+                if c:
+                    c.step()
+            clock += 1
+        return mem[SHARED], mem[self.SLAVE]
+
+    def test_the_two_cpus_drawing_at_once_lose_no_draw(self):
+        """The fault: with slRandom itself, how many advances the shared state takes depends on when the slave
+        starts. With vf2_rand the master's three and the slave's three always land, each on its own state."""
+        stock = set(self.interleaved(STOCK_RAND, "_stock", lead)[0] for lead in range(0, 40))
+        self.assertGreater(len(stock), 1)                                          # the disc's own routine: it varies
+        s3 = lcg(lcg(lcg(0x600D5EED)))
+        v3 = lcg(lcg(lcg(0x0BADF00D)))
+        for lead in range(0, 40):
+            self.assertEqual(self.interleaved(None, "_vf2_rand", lead), (s3, v3), lead)
+
+    def test_the_literal_for_the_slaves_state_is_cache_through(self):
+        text = asm_block("_vf2_rand")
+        self.assertRegex(text, r"\.long _vf2_slave_rng \+ 0x20000000")
+        self.assertEqual(len(re.findall(r"_vf2_slave_rng", text)), 1)
+
+
+class LeaveInLoads(unittest.TestCase):
+    """A+B+C+Start during a load (no main-loop pass, so no step): the game's own vblank list calls hook_vbl in the
+    play-time callback's place, every field, and lsnet's ls_leave_field watches this console's real record once the
+    steps have stopped."""
+
+    def body(self, name):
+        return SRC.split("void %s(void)\n{" % name)[1].split("\n}\n")[0]
+
+    def test_the_vblank_list_gets_hook_vbl_in_the_play_time_callbacks_place(self):
+        for lit in (0x0600457C, 0x06029C34):                        # both registrations of the callback
+            self.assertIn((lit, 0x06037830, "_hook_vbl"), mkvf2.LITS)
+        self.assertIn("#define PLAY_TIME  ((void (*)(void))0x06037830)", SRC)
+        self.assertIn((0x06037830, 0xD10B), mkvf2.SESSION_WORDS)    # still rts in a session: hook_vbl calls it
+
+    def test_a_sessions_every_backup_ram_call_goes_through_the_hold(self):
+        """The vblank can leave between steps, so never inside a backup RAM write: in a session the game's table is
+        always bup_fake (with no shared save too: ls_bup passes each call on through ls_save_real, which holds the
+        leave off; patches/common/tests/test_lssave.py LeaveHeldOff)."""
+        self.assertIn("    hook_bup_tbl = S.seats || LS_SAVE_ON() ? (unsigned long)bup_fake : BIOS_BUP_TBL;", SRC)
+        self.assertEqual(SRC.count("BIOS_BUP_TBL;"), 1)
+        self.assertIn('_bup_fake: .long _bup_e1,_bup_e1,_bup_e2,_bup_e3,_bup_e4,_bup_e5,_bup_e6,_bup_e7,_bup_e8,_bup_e9,'
+                      '_bup_e10\\n', SRC)
+        self.assertLess(SRC.index('#include "lsnet.h"'), SRC.index('#include "vf2save.h"'))
+
+    def test_hook_vbl_watches_the_real_record_in_a_session_and_always_runs_the_play_time(self):
+        v = self.body("hook_vbl")
+        self.assertIn("    if (S.armed)\n        ls_leave_field((local_pad() & LS_LEAVE) == LS_LEAVE);\n", v)
+        self.assertTrue(v.rstrip().endswith("PLAY_TIME();"), v)
+        self.assertNotIn("if", v.split("ls_leave_field")[1])       # the play time is not inside the session test
+        pad = SRC.split("static unsigned short local_pad(void)\n{")[1].split("\n}\n")[0]
+        self.assertIn("*r = SGL_PER;", pad)                         # SGL's own record, never the session's fake one
+        self.assertNotIn("fake", pad)
+        self.assertEqual(define("SGL_PER"), 0x060F9C5C)
+
+    def test_the_step_counts_as_before_and_starts_the_quiet_fields_again(self):
+        p = self.body("hook_pad")
+        self.assertIn("    ls_leave_step((S.local & LS_LEAVE) == LS_LEAVE);\n    ls_next();", p)
+        self.assertEqual(SRC.count("ls_leave_watch("), 0)
+        self.assertEqual(SRC.count("ls_leave_step("), 1)
+        self.assertEqual(SRC.count("ls_leave_field("), 1)
+
+    def test_the_quiet_fields_are_longer_than_a_slow_frame_and_shorter_than_a_short_press(self):
+        q = int(re.search(r"#define LS_LEAVE_QUIET\s+(\d+)", SRC).group(1))
+        self.assertLess(SRC.index("#define LS_LEAVE_QUIET"), SRC.index('#include "lsnet.h"'))
+        self.assertGreaterEqual(q, 18)          # a step every 17 fields was seen in a session (NOTES.md)
+        self.assertLessEqual(q + 2, 30)         # a half-second press wholly inside a load still has two watched fields
+
+    def test_hook_vbl_touches_no_smpc_or_uart_register(self):
+        lst = HERE / "build" / "hook.lst"
+        if not lst.exists():
+            self.skipTest("no build/hook.lst (./build.sh)")
+        lst = lst.read_text().split("<_hook_vbl>:")[1].split("\n\n")[0]
+        self.assertNotRegex(lst, r"(?i)\b(20100|25895|25825)[0-9a-f]{3}\b")
+        self.assertIn("6037830", lst.lower())
 
 
 class Save(unittest.TestCase):
@@ -154,7 +458,7 @@ class Save(unittest.TestCase):
         self.assertLessEqual(at, 0x060C8000)                                  # the boot's probe Read buffer
 
     def test_mkonline_pins_the_match_id(self):
-        self.assertEqual(MATCH_IDS["SBVF2"], "6D6A0788")
+        self.assertEqual(MATCH_IDS["SBVF2"], "5ADBBDFC")
         self.assertIsNone(GAMES["SBVF2"].ref)
         self.assertTrue(GAMES["SBVF2"].retail)
 
@@ -181,41 +485,104 @@ class Vf2Save(unittest.TestCase):
                              universal_newlines=True, timeout=10, check=True).stdout.split("\n")
         return [l for l in out if l]
 
-    def test_the_boot_reads_the_hosts_save_then_the_data_goes(self):
-        out = self.run_("stage 1 0 4 a1b2c3d4", "dump", "read VFIGHTER_ON probe", "read VFIGHTER_ON game", "dump",
-                        "read VFIGHTER_ON game")
-        self.assertEqual(out, ["T 0", "S 4 0 VFIGHTER_ON 1 a1b2c3d4", "= 0", "= 0 a1b2c3d4",
-                               "S 4 0 VFIGHTER_ON 0 a1b2c3d4", "= 5 00000000"])
+    FULL = "%d a1b2c3d4" % mkvf2.SAVE_MAX       # the host's save; the game's defaults read DEFA1701
+    BOOT = ["debug 0 = 5", "stat 0 = 0", "stat 1 = 1", "stat 2 = 1"]
+    READS = BOOT + ["probe 0 = 0", "read 0 = 0", "read 0 = 0", "boots, plays a1b2c3d4"]
+    FRESH = BOOT + ["probe 0 = 5", "write 0 = 0", "read 0 = 0", "read 0 = 0", "boots, plays defa1701"]
 
-    def test_after_the_data_goes_a_write_keeps_the_header_and_only_the_host_writes(self):
-        host = self.run_("stage 1 1 4 a1b2c3d4", "read VFIGHTER_ON game", "write VFIGHTER_ON 0102", "dump")
-        guest = self.run_("stage 1 0 4 a1b2c3d4", "read VFIGHTER_ON game", "write VFIGHTER_ON 0102", "dump")
-        self.assertEqual(host[2:], ["R 4", "= 0", "S 2 1 VFIGHTER_ON 0 a1b2c3d4"])
-        self.assertEqual(guest[2:], ["= 0", "S 2 0 VFIGHTER_ON 0 a1b2c3d4"])
+    def test_the_boot_reads_the_hosts_save_twice_and_writes_nothing(self):
+        """The game's boot call by call (vf2save_host.c boot): a second Read answered "not found" deletes the save and
+        writes the defaults, on the host over its own file."""
+        for own in "10":
+            out = self.run_("file " + self.FULL, "stage 1 %s %s" % (own, self.FULL), "boot", "own")
+            self.assertEqual(out, ["T 0"] + self.READS + ["F 11432 a1b2c3d4"], own)
 
-    def test_a_host_with_no_save_boots_the_fresh_one_it_writes(self):
-        out = self.run_("stage 1 1 0 00", "read VFIGHTER_ON probe", "read VFIGHTER_ON game", "write VFIGHTER_ON c0ffee01",
-                        "read VFIGHTER_ON game", "dump")
-        self.assertEqual(out[1:], ["= 5", "= 5 00000000", "R 4", "= 0", "= 0 c0ffee01", "S 4 1 VFIGHTER_ON 0 c0ffee01"])
+    def test_after_the_title_a_write_reaches_the_host_only(self):
+        for own, passed, file in (("1", ["R 4"], "01020304"), ("0", [], "0a0b0c0d")):
+            out = self.run_("file 11432 0a0b0c0d", "stage 1 %s %s" % (own, self.FULL), "boot", "title", "save 01020304",
+                            "own", "dump")
+            self.assertEqual(out[9:], passed + ["write 0 = 0", "F 11432 " + file, "S 11432 %s VFIGHTER_ON 0 a1b2c3d4" % own])
 
-    def test_the_title_init_drop_ends_the_data_too(self):
-        out = self.run_("stage 1 0 4 a1b2c3d4", "drop", "read VFIGHTER_ON probe", "dump")
-        self.assertEqual(out[1:], ["= 5", "S 4 0 VFIGHTER_ON 0 a1b2c3d4"])
+    def test_no_write_reaches_backup_ram_before_the_title(self):
+        """With a host's save staged: whatever the boot does, its defaults and a write after a Delete included."""
+        for more in (["save 01020304"], ["write VFIGHTER_ON 0102"], ["boot", "save 01020304"]):
+            out = self.run_("file " + self.FULL, "stage 1 1 " + self.FULL, "boot", *more, "own")
+            self.assertEqual([l for l in out if l[0] in "RF"], ["F 11432 a1b2c3d4"], more)
+
+    def test_a_failed_read_ends_the_hosts_writes(self):
+        """The title's drop, then the game's Read into its image (its device choice, state 36) and what it does next."""
+        out = self.run_("file " + self.FULL, "stage 1 1 " + self.FULL, "boot", "title", "read VFIGHTER_ON game",
+                        "save defa1701", "save 01020304", "own")
+        self.assertEqual(out[9:], ["= 5 00000000", "write 0 = 0", "write 0 = 0", "F 11432 a1b2c3d4"])
+        out = self.run_("file " + self.FULL, "stage 1 1 " + self.FULL, "read VFIGHTER_OM game", "boot", "title",
+                        "save 01020304", "own")
+        self.assertNotIn("R 4", out)                    # a failure before the title is not forgotten at it
+
+    def test_a_host_with_no_save_creates_one_at_boot_and_a_guest_does_not(self):
+        out = self.run_("stage 1 1 0 00", "boot", "own", "title", "save 01020304", "own")
+        self.assertEqual([l for l in out if l[0] != "R"], ["T 0"] + self.FRESH + ["F 11432 defa1701", "write 0 = 0",
+                                                                               "F 11432 01020304"])
+        self.assertEqual([l for l in out if l[0] == "R"], ["R 4 new", "R 4"])
+        out = self.run_("stage 1 0 0 00", "boot", "title", "save 01020304", "own")
+        self.assertEqual(out, ["T 0"] + self.FRESH + ["write 0 = 0", "F 0 00000000"])
+
+    def test_a_host_whose_file_was_not_shared_keeps_it(self):
+        """No save came with the session but the host has a file (a broken one, or it was lost on the way): neither the
+        boot's fresh one nor a later write goes over it."""
+        out = self.run_("file " + self.FULL, "stage 1 1 0 00", "boot", "title", "save 01020304", "own")
+        self.assertEqual([l for l in out if l[0] != "R"], ["T 0"] + self.FRESH + ["write 0 = 0", "F 11432 a1b2c3d4"])
+        self.assertEqual([l for l in out if l[0] == "R"], ["R 4 new"])
+
+    def test_a_save_of_another_size_is_never_written_back(self):
+        for n, boot in ((4, self.READS), (mkvf2.SAVE_MAX + 1, self.FRESH), (0xFFFF, self.FRESH)):
+            for own in "10":
+                out = self.run_("file " + self.FULL, "stage 1 %s %d a1b2c3d4" % (own, n), "boot", "title",
+                                "save 01020304", "own")
+                self.assertEqual(out, ["T 0"] + boot + ["write 0 = 0", "F 11432 a1b2c3d4"], (n, own))
+
+    def test_once_the_session_ends_a_guest_still_writes_nowhere(self):
+        """The image in RAM is the host's until the reset: a guest's own file is not replaced with it."""
+        for own, file in (("1", "01020304"), ("0", "0a0b0c0d")):
+            out = self.run_("file 11432 0a0b0c0d", "stage 1 %s %s" % (own, self.FULL), "boot", "title", "end",
+                            "save 01020304", "own")
+            self.assertEqual(out[-1], "F 11432 " + file, own)
+
+    def test_every_console_gets_the_same_answers(self):
+        """Host or guest, with whatever each has in its own backup RAM, through the boot, the title and the end."""
+        for save in (self.FULL, "0 00", "4 a1b2c3d4", "%d a1b2c3d4" % (mkvf2.SAVE_MAX + 1)):
+            seen = set()
+            for own in "10":
+                for mine in ([], ["file 11432 0a0b0c0d"], ["file 11432 0a0b0c0d", "cart 11432 0e0f"]):
+                    seen.add(tuple(self.run_("quiet", *mine, "stage 1 %s %s" % (own, save), "setdate", "boot", "title",
+                                             "save 01020304", "read VFIGHTER_ON game", "save 05060708", "stat", "setdate",
+                                             "end", "save 01020304", "stat")))
+            self.assertEqual(len(seen), 1, seen)
 
     def test_a_session_keeps_only_the_online_save(self):
-        out = self.run_("stage 1 1 0 00", "write VF2_VWM__GZ 0a0b", "read VF2_VWM__GZ game", "write VFIGHTER_OM 01",
+        out = self.run_("stage 1 1 0 00", "write VF2_VWM__GZ 0a0b", "read VF2_VWM__GZ probe", "write VFIGHTER_OM 01",
                         "write VFIGHTER_ON 0102", "dump")
-        self.assertEqual([l for l in out if l[0] in "=R"], ["= 4", "= 5 00000000", "= 4", "R 4", "= 0"])
-        self.assertEqual(out[-1], "S 2 1 VFIGHTER_ON 1 01020000")
+        self.assertEqual([l for l in out if l[0] in "=R"], ["= 4", "= 5", "= 4", "R 4 new", "= 0"])
+        self.assertEqual(out[-1], "S 2 0 VFIGHTER_ON 1 01020000")
 
-    def test_no_session_or_a_bad_stage_takes_nothing(self):
-        self.assertEqual(self.run_("stage 0 1 4 a1b2c3d4", "dump"), ["T 1", "S 9999 0  0 00000000"])
-        self.assertEqual(self.run_("stage-bad", "dump"), ["S 9999 0  0 00000000"])
+    def test_with_no_session_or_no_stage_the_save_is_the_consoles_own(self):
+        self.assertEqual(self.run_("stage 0 1 " + self.FULL, "dump"), ["T 1", "S -1 0  0 00000000"])
+        out = self.run_("file 11432 0a0b0c0d", "stage 0 0 0 00", "quiet", "boot", "save 01020304", "own")
+        self.assertEqual(out[-3:], ["boots, plays 0a0b0c0d", "write 0 = 0", "F 11432 01020304"])
+        out = self.run_("stage 0 0 0 00", "write VFIGHTER2_X 0a", "stat", "getdate")
+        self.assertEqual(out[1:], ["R 4", "= 4", "R 3", "= 0", "R 9", "= 119"])
 
-    def test_date_conversion_is_the_consoles_own_and_offline_every_call_is(self):
+    def test_date_conversion_is_the_consoles_own(self):
         self.assertEqual(self.run_("stage 1 0 0 00", "getdate"), ["T 0", "R 9", "= 119"])
-        out = self.run_("stage 0 0 0 00", "write VFIGHTER2_X 0a", "read VFIGHTER2_X game", "stat")
-        self.assertEqual(out, ["T 1", "R 4", "= 119", "R 5", "= 119 00000000", "R 3", "= 119"])
+
+    def test_with_no_save_the_sessions_date_is_not_a_consoles_leftover(self):
+        """The switchboard writes 8 bytes of the block for no save; the rest is what each console's RAM held."""
+        self.assertEqual(self.run_("stage 1 1 0 00", "setdate"), ["T 0", "= 0"])
+
+    def test_the_boots_second_bup_init_keeps_the_sessions_table(self):
+        """BUP_Init runs again between the boot's two Reads, and with every later write."""
+        body = SRC.split("static void hook_bup_init(")[1].split("\n}\n")[0]
+        self.assertIn("LS_SAVE_ON()", body)
+        self.assertNotIn("S.seats", SAVE_H)
 
 
 @unittest.skipUnless((HERE / "build" / "hook.sym").exists(), "needs ./build.sh")
@@ -241,6 +608,18 @@ class Layout(unittest.TestCase):
         self.assertGreaterEqual(self.sym["_bss_start"], per + port2 + 6)
         self.assertLessEqual(self.sym["_bss_end"], 0x06002800)
         self.assertEqual(self.sym["_save_head"] % 4, 0)                       # lssave.h reads its date as a long
+
+
+    def test_the_built_random_routine_reaches_the_slaves_state_past_the_cache(self):
+        hook = (HERE / "build" / "hook.bin").read_bytes()
+        self.assertEqual(self.sym["_vf2_rand"] % 2, 0)
+        self.assertGreaterEqual(self.sym["_vf2_slave_rng"], self.sym["_bss_start"])
+        self.assertLess(self.sym["_vf2_slave_rng"], self.sym["_bss_end"])
+        self.assertEqual(self.sym["_vf2_slave_rng"] % 4, 0)
+        at = self.sym["_vf2_rand"] - mkvf2.HOOK_BASE
+        self.assertEqual(hook[at:at + 8], bytes.fromhex("e0e0600240284000"))   # BCR1 as the BIOS reads it: T = slave
+        self.assertGreaterEqual(hook.count(struct.pack(">I", self.sym["_vf2_slave_rng"] | 0x20000000)), 2)  # routine, C
+        self.assertEqual(hook.count(struct.pack(">I", self.sym["_vf2_slave_rng"])), 0)
 
 
 @unittest.skipUnless(CUE, "needs VF2_CUE")
@@ -270,6 +649,15 @@ class Disc(unittest.TestCase):
         self.assertEqual(g(0x0604D2C8 + 2), 0x0009)                           # the bsr's own delay slot
         name = mkvf2.SAVE_NAME_AT - mkvf2.GAME_BASE
         self.assertEqual(self.game[name:name + 12], mkvf2.RETAIL_SAVE + b"\0")
+        rand = RNG_NEXT - mkvf2.GAME_BASE
+        self.assertEqual(self.game[rand:rand + 30].hex(), STOCK_RAND_HEX)      # slRandom, as STOCK_RAND writes it
+        lit = lambda at: int.from_bytes(self.game[at - mkvf2.GAME_BASE:at - mkvf2.GAME_BASE + 4], "big")  # noqa: E731
+        self.assertEqual((lit(0x0604D560), lit(0x0604D55C)), (MUL, INC))
+        # the multiplier literal has that one reader: no other mov.l @(disp,pc) in its reach names it
+        users = [a_ for a_ in range(0x0604D560 - 1020, 0x0604D560, 2)
+                 if self.game[a_ - mkvf2.GAME_BASE] >> 4 == 0xD
+                 and (a_ + 4 & ~3) + 4 * self.game[a_ - mkvf2.GAME_BASE + 1] == 0x0604D560]
+        self.assertEqual(users, [RNG_NEXT])
 
     def check_game(self, t):
         sym = mkvf2.symbols(HERE / "build" / "hook.sym")
@@ -293,19 +681,18 @@ class Disc(unittest.TestCase):
                          mkvf2.symbols(HERE / "build" / "hook.sym")["_hook_boot"])
         self.check_game(t)
 
-    @unittest.skipUnless((LIB / "FLD_KNL.BIN").exists(), "needs the boot files (SB_XBAND_LIB or lib/)")
-    def test_the_online_layout_lists_the_library_files_first_and_the_game_twice(self):
-        t = self.build("--lib", str(LIB))
+    def test_the_online_layout_lists_our_boot_files_first_and_the_game_twice(self):
+        t = self.build()
         pvd = t.user(16)
         root = struct.unpack("<I", pvd[158:162])[0], struct.unpack("<I", pvd[166:170])[0]
         names = [r[1] for r in mkdisc.records(t, *root) if r[1] not in (".", "..")]
         stock_pvd = self.src.user(16)
         sroot = struct.unpack("<I", stock_pvd[158:162])[0], struct.unpack("<I", stock_pvd[166:170])[0]
         stock = [r[1] for r in mkdisc.records(self.src, *sroot) if r[1] not in (".", "..")]
-        self.assertEqual(names, ["0", "FLD_KNL.BIN", "VF", "VF2IP.BIN", "VFINFO", "XBAND", "XBMAP.BIN"] + stock)
+        self.assertEqual(names, ["0", "VF", "VF2IP.BIN", "AETHER", "AETHER.DSC"] + stock)   # our boot chain's tree
         self.assertLessEqual(len(names) + 2, mkvf2.GFS_DIR_MAX)              # the game's directory table
         vf = mkdisc.find(t, *root, "VF")
-        self.assertEqual(vf[0], 4)                                            # FLD_KNL's game directory fid
+        self.assertEqual(vf[0], 3)                                            # the game directory's record (our launcher)
         self.assertEqual([r[1] for r in mkdisc.records(t, vf[2], vf[3]) if r[1] not in (".", "..")], stock)
         self.assertEqual(disc_file(t, "AAAVF2.BIN", "VF"), disc_file(t, "AAAVF2.BIN"))
         self.check_game(t)

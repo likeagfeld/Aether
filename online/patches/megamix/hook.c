@@ -25,6 +25,8 @@
 #define LS_MB     0x26002800        /* rig/lsharness.py's mailbox, in IP code nothing runs after boot */
 #define LS_PADLOG
 #endif
+#define LS_NO_STUCK                 /* the freeze report: no vblank call yet (common/lsnet.h) */
+#define LS_NO_WATCH                 /* no room for ls_leave_watch: hook_pad counts */
 #include "lsnet.h"
 
 /* Code a session changes (row 0) and restores (row 1). */
@@ -138,7 +140,6 @@ static const unsigned long bup_sbl[8] = {
 };
 #define LS_SAVE_AT   0x06003A58
 #define LS_SAVE_MAX  0x574
-#define LS_SAVE_ON() (S.seats && LS_SAVE->magic == LS_SAVE_MAGIC)
 #define LS_SAVE_REAL(op, a, b, c, d) ((bup4)bup_sbl[op])(a, b, c, d)
 #define LS_B_STAT    2
 #define LS_B_WRITE   3
@@ -176,6 +177,7 @@ void hook_pad(void)
         return;
     }
     S.local = local_pad();
+    ls_lv = (S.local & LS_LEAVE) == LS_LEAVE ? ls_lv + 1 : LS_LEAVE_NOT;
     ls_next();
     if (!S.seats) {
         disarm();
@@ -255,18 +257,20 @@ void hook_title_init(void)
     TITLE_INIT();
 }
 
+extern unsigned long bss_start[], bss_end[];    /* hook.ld */
+
 /* In place of the IP's jmp to 1ST_READ.DAT: zero the RAM the switchboard and the online-disc boot left, as a cold boot
    does, and take START's seed from the mailbox. The stack may be in low RAM (the LOADER's launch). */
 void hook_boot(void)
 {
     unsigned long *p, *top = (unsigned long *)0x00300000, sp;
 
-    for (p = (unsigned long *)&S; p < (unsigned long *)(&S + 1); p++)
-        *p = 0;
-    for (p = (unsigned long *)&G; p < (unsigned long *)(&G + 1); p++)
+    for (p = bss_start; p < bss_end; p++)
         *p = 0;
     if (ls_take_seed(MAILBOX[1]))
         G.seed = MAILBOX[0];
+    else
+        LS_SAVE->magic = 0;                 /* no session: no save of one */
     MAILBOX[0] = MAILBOX[1] = 0;            /* a warm reset must not find it again */
     __asm__ volatile("mov r15,%0" : "=r"(sp));
     if (sp >= 0x00200000 && sp < 0x00300000)

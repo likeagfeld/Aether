@@ -10,12 +10,14 @@ import hashlib
 import importlib.util
 import os
 import re
+import runpy
 import shutil
 import struct
 import subprocess
 import sys
 import tempfile
 import unittest
+import zlib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -25,7 +27,8 @@ sb = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(sb)
 
 W = 2
-SRC = {"host_test.c": HERE, "ker4_logic.h": HERE, "lsnet.h": REPO / "patches" / "common"}
+SRC = {"host_test.c": HERE, "ker4_logic.h": HERE, "ker4_movie.h": HERE, "lsnet.h": REPO / "patches" / "common",
+       "cdboot.h": REPO / "patches" / "common", "cdfail.h": REPO / "patches" / "common"}
 
 
 def h(b):
@@ -82,10 +85,9 @@ def case_steppad():
 
 
 def case_leave():
-    """lsnet's leave is LEAD 0x80 on a packet whose pad is A+B+C+Start (the helper idles the pad and ends our part of
-    the game, or all of it for its host). Through k4_field/k4_step_pad and lsnet's ls_offer, read back with the helper's
-    parser: LEAD 0x80 exactly from a field that held all four, never from presses in different fields, a part of the
-    four, or a keepalive."""
+    """Through k4_field/k4_step_pad and lsnet's ls_offer, read back with the helper's parser: all four in one field go
+    up without Start, presses in different fields never as all four, and no pad is a leave by itself (LEAD 0x80 is
+    ls_leave_watch's)."""
     rows, out = [sb.ls_row([0] * 4, W)], [("init 4", "4"), ("rx " + h(sb.ls_rate(0, 1)), "ok")]
 
     def step(acc, pad, sent, leave):
@@ -99,10 +101,10 @@ def case_leave():
     step(0, 0x0708, 0x0708, False)              # three of them
     step(0x0F08, 0, 0x0008, False)
     out += [("field 0 0700", "0700 0"), ("field 0700 0800", "0f00 0")]
-    step(0, 0x8F08, 0x8F08, True)               # one field with all four
-    step(0, 0, 0, False)                        # LEAD follows the pad: the helper acts on the first
+    step(0, 0x8F08, 0x8708, False)              # one field with all four
+    step(0, 0, 0, False)
     out.append(("keepalive 30", up(0, False, info=0)))
-    out += [("init 2", "2"), ("send 0 0f00", up(0x0F00, False, lead=False))]       # before the rate: no LEAD byte
+    out += [("init 2", "2"), ("send 0 0f00", up(0x0700, False, lead=False))]       # before the rate: no LEAD byte
     return out
 
 
@@ -146,6 +148,40 @@ def case_keepalive():
                 ("send 0 0400", up(0x0400, False, lead=False) if f == 0 else "-")]
     out += [("keepalive 29", "-"), ("keepalive 1", keepalive_ok)]
     assert helper_quiet(0) == (0, 0, 0) and helper_quiet(sb.LS_STALL) != (0, 0, 0)    # the check can fail
+    return out
+
+
+def movie(run, stop, *pads):
+    """A pass of the intro's loop leaves the hook at this run, stopped or not, and sends these (run, pad, STALL?)."""
+    def ok(got):
+        if not got:
+            return False
+        r, s, b = got.split()
+        p = [] if b == "-" else sb.LsUpParser(W).feed(bytes.fromhex(b))
+        return (int(r), int(s)) == (run, stop) and [(x[0], x[1], bool(x[2] & sb.LS_STALL)) for x in p] == list(pads)
+    ok.what = "run %d, stop %d, %r" % (run, stop, pads)
+    return ok
+
+
+def case_movie():
+    """The intro movie: one run a field, never a wait; a bundle that does not come is asked for at once and every 30
+    fields, then the closing packet; any seat's Start stops it, at that run, for good."""
+    rows = [sb.ls_row([0] * 4, W)]
+
+    def down(*pads):
+        rows.append(sb.ls_row(list(pads), W))
+        return ("rx " + h(sb.ls_down(len(rows) - 2, rows[-2], rows[-1], W)), "ok")
+
+    out = [("init 4", "4"), ("rx " + h(sb.ls_span(0, 0)), "ok"), down(0, 0, 0, 0),
+           ("movie 1 0", movie(1, 0, (0, 0, False))), ("movie 1 0", movie(1, 0)),       # the same field: no second run
+           ("movie 2 0100", movie(1, 0, (1, 0x0100, False), (1, 0x0100, True))),        # not in: offered, asked for
+           ("movie 3 0800", movie(1, 0)), ("movie 31 0", movie(1, 0)),                  # the loop goes on
+           ("movie 32 0", movie(1, 0, (1, 0x0100, True))), down(0x0100, 0, 0, 0),
+           ("movie 33 0", movie(2, 0, (1, 0x0100, False))),                             # in: the closing packet, the run
+           down(0, 0, 0, 0),
+           ("movie 34 0", movie(3, 0, (2, 0x0800, False))),                             # the press made in the hold
+           down(0, 0, 0x0800, 0), ("movie 35 0", movie(4, 1, (3, 0, False))),           # the third seat's Start
+           down(0, 0, 0x0800, 0), ("movie 35 0", movie(4, 1)), ("movie 36 0", movie(5, 1))]
     return out
 
 
@@ -221,9 +257,15 @@ def case_boot():
             ("bootzero 060F9000 060FFF00", boot_ok(0x060F9000, 0x060FFF00))]    # or at the top of HWRAM
 
 
+def case_crc():
+    """hook_boot's check of the hook file (cdboot.h cdb_crc32) is zlib's CRC-32, which mkker4 writes into the IP."""
+    blobs = [b"\x00", b"123456789", bytes((i * 37 + 11) & 0xFF for i in range(300)), b"\xff" * 7]
+    return [("crc " + b.hex(), "%08X" % zlib.crc32(b)) for b in blobs]
+
+
 CASES = {"seats": case_seats, "local": case_local, "padmap": case_padmap, "steppad": case_steppad,
-         "leave": case_leave, "keepalive": case_keepalive,
-         "save": case_save, "boot": case_boot}
+         "leave": case_leave, "keepalive": case_keepalive, "movie": case_movie,
+         "save": case_save, "boot": case_boot, "crc": case_crc}
 
 
 def plan():
@@ -291,6 +333,11 @@ def hook_src():
     return (HERE / "hook.c").read_text().replace("\r\n", "\n")
 
 
+def shipped_src():
+    """hook.c without its #ifdef HARNESS lines."""
+    return re.sub(r"(?ms)^#ifdef HARNESS\n.*?^#endif\n", "", hook_src())
+
+
 class Source(unittest.TestCase):
     """hook.c's rules that the host build cannot run."""
 
@@ -300,7 +347,7 @@ class Source(unittest.TestCase):
             return sorted(set(re.findall(r"^#define (LS_\w+)(?:[ \t]+([^/\n]*?))?\s*(?:/\*.*)?$", text, re.M)) -
                           {("LS_HOST", ""), ("LS_TX_MASKED", "")})
         host = (HERE / "host_test.c").read_text().replace("\r\n", "\n")
-        self.assertEqual(knobs(hook_src()), knobs(host))
+        self.assertEqual(knobs(shipped_src()), knobs(host))
         self.assertIn("\n#define LS_TX_MASKED ", hook_src())
         self.assertIn(("LS_KEEPALIVE", ""), knobs(hook_src()))
         self.assertNotIn("LS_KEEPALIVE_INFO", [k for k, _ in knobs(hook_src())])
@@ -325,7 +372,25 @@ class Source(unittest.TestCase):
     def test_the_vbl_and_the_step_judge_each_field(self):
         src = hook_src()
         self.assertEqual(src.count("k4_field(&k4_leave, "), 1)          # ker_vbl_core
-        self.assertEqual(src.count("k4_step_pad(&k4_leave, "), 1)       # ker_step
+        self.assertEqual(src.count("k4_step_pad(&k4_leave, "), 1)       # own_pad: ker_step's and the movie's
+
+    def test_every_console_leaves_the_movie_at_one_run(self):
+        """A console whose movie is over steps on, a run a field, with LS_PAD_SYNC up until the bundle that has every
+        seat's; then LOGO's successor is set, and the vblank chained again if LOGO moved it."""
+        src = hook_src()
+        end = body(src, "static void ker_logo_exit(void)")
+        self.assertLess(end.index("ker_movie_end();"), end.index("ker_logo_flags("))
+        # LOGO's own next module (3, 0x0601D0BC) would differ from a console still in its movie: the check samples it
+        self.assertLess(end.index("*(volatile u8 *)KER_MODIDX = KER_IDX_LOGO;"), end.index("ker_movie_end();"))
+        b = body(src, "static void ker_movie_end(void)")
+        self.assertRegex(b, r"vbl_install\(\);\n    k4_sync = 1;\n    do \{\n        for \(f = k4_fields; f == k4_fields; \)"
+                            r"\n            ;\n        ker_step\(\);\n    \} while \(!k4_all\);\n    k4_sync = 0;")
+        self.assertIn("S.local = k4_sync ? LS_PAD_SYNC : own_pad();", body(src, "static void ker_step(void)"))
+        self.assertIn("k4_fields++;", body(src, "u32 ker_vbl_core(void)"))
+
+    def test_the_first_split_says_what_split(self):
+        """The check word is the lockstep RNG; part 1 the module and its flags, part 2 the chosen characters."""
+        self.assertIn("ls_part_at[3] = { KER_FLAGS, KER_SEL_CHARS, 0 };", hook_src())
 
 
 CUE, DISC = os.environ.get("KER4_CUE"), os.environ.get("KER4_DISC")
@@ -428,18 +493,10 @@ def fake_ip():
     return bytes(b)
 
 
-def fake_kernel(mk):
-    b = bytearray(mk.KERNEL_SIZE)
-    for site, old, _ in mk.HOOKS:
-        mk.put32(b, site - mk.KERNEL_BASE, old)
-    return bytes(b)
-
-
 def fake_sym(mk, tail_len=0x100, text2_len=0x40):
-    s = {name: 0x060F6000 + 4 * i for i, (_, _, name) in enumerate(mk.HOOKS)}
-    s.update({"_hook_start": 0x060F6000, "_image_end": 0x060F6000 + tail_len, "_hook_end": 0x060F6000 + tail_len + 0x80,
-              "_text2": mk.TEXT2, "_text2_end": mk.TEXT2 + text2_len, "_hook_boot": mk.TEXT2})
-    return s
+    return {"_hook_start": 0x060F6000, "_image_end": 0x060F6000 + tail_len, "_hook_end": 0x060F6000 + tail_len + 0x80,
+            "_text2": mk.TEXT2, "_text2_end": mk.TEXT2 + text2_len, "_hook_boot": mk.TEXT2,
+            "_ker_hookfile": mk.TEXT2 + text2_len - 12}
 
 
 class Retail(unittest.TestCase):
@@ -454,38 +511,43 @@ class Retail(unittest.TestCase):
                 mk.check_source(other)
         self.assertNotIn("--force", (HERE / "mkker4.py").read_text())
 
-    def test_kernel_three_words_and_the_image_after_it(self):
+    def test_the_kernel_stays_retail_and_the_hook_is_its_own_file(self):
+        """No byte of /0 changes (a file the old-bytes scanner flags: SDK code it shares with the old boot files); the
+        kernel's three hook words are a RAM table hook_boot applies, and the image is HOOK.BIN, padded to _image_end."""
         mk = mkker4()
+        for gone in ("HOOKS", "patch_kernel", "IMAGE_SRC"):
+            self.assertFalse(hasattr(mk, gone), gone)
+        self.assertEqual(table("ker_kernel_boot"), [(0x060040A4, 4, 0x0600B024, "KV_EARLY"),
+                                                    (0x060042E0, 4, 0x06012570, "KV_MAINTOP"),
+                                                    (0x060042FC, 4, 0x0601D000, "KV_DISPATCH")])
+        self.assertEqual(tables()["ker_kernel_boot"][:2], ("0", 0x06004000))
+        self.assertNotIn("ker_boot", tables())                  # K10a's load barrier: gone with its trampoline
+        self.assertNotIn("ker_load_orig", (HERE / "ker_asm.S").read_text())
         sym = fake_sym(mk)
-        k0 = fake_kernel(mk)
         tail = bytes(range(1, 0xF1))                            # .data ends unaligned: padded to _image_end
-        new = mk.patch_kernel(k0, tail, sym)
-        self.assertEqual(len(new), mk.KERNEL_SIZE + 0x100)
-        self.assertEqual(new[mk.KERNEL_SIZE:], tail + bytes(0x10))
-        self.assertEqual(mk.KERNEL_BASE + mk.KERNEL_SIZE, mk.IMAGE_SRC)
-        diff = sorted({(i & ~3) + mk.KERNEL_BASE for i in range(mk.KERNEL_SIZE) if k0[i] != new[i]})
-        self.assertEqual(diff, sorted(site for site, _, _ in mk.HOOKS))
-        for site, _, name in mk.HOOKS:
-            self.assertEqual(mk.u32(new, site - mk.KERNEL_BASE), sym[name])
-        bad = bytearray(k0)
-        bad[mk.HOOKS[1][0] - mk.KERNEL_BASE + 3] ^= 1
+        self.assertEqual(mk.hook_file(tail, sym), tail + bytes(0x10))
         with self.assertRaises(SystemExit):
-            mk.patch_kernel(bytes(bad), tail, sym)
+            mk.hook_file(tail + bytes(0x11), sym)
         with self.assertRaises(SystemExit):                     # another link address
-            mk.patch_kernel(k0, tail, dict(sym, _hook_start=0x060F6100))
+            mk.hook_file(tail, dict(sym, _hook_start=0x060F6100))
+        self.assertEqual(mk.HOOK_NAME, "HOOK.BIN")
 
     def test_keriip_is_the_retail_ip_with_hook_boot(self):
         mk = mkker4()
         ip = fake_ip()
         sym = fake_sym(mk)
-        t2 = b"\x00\x09" * 0x20
-        k = mk.keri_ip(ip, t2, sym)
+        t2 = b"\x00\x09" * 0x1A + bytes(12)
+        k = mk.keri_ip(ip, t2, sym, 36600, 0x2200, 0x89ABCDEF)
         self.assertEqual(len(k), 0x2000)
         self.assertEqual(mk.u32(k, 0xFB4), sym["_hook_boot"])
         o = mk.TEXT2 - 0x06002000
-        self.assertEqual(k[o:o + len(t2)], t2)
+        d = sym["_ker_hookfile"] - 0x06002000
+        self.assertEqual(k[o:d], t2[:d - o])
+        self.assertEqual(struct.unpack(">III", k[d:d + 12]), (36600, 0x2200, 0x89ABCDEF))   # HOOK.BIN: lba, size, crc
         diff = [i for i in range(0x2000) if k[i] != ip[i]]
         self.assertTrue(all(0xFB4 <= i < 0xFB8 or o <= i < o + len(t2) for i in diff), diff[:8])
+        with self.assertRaises(SystemExit):                     # the descriptor's home is not zero in the build
+            mk.keri_ip(ip, t2[:-1] + b"\x01", sym, 36600, 0x2200, 1)
         s = mk.SAVE_ADDR - 0x06002000
         self.assertEqual(k[s:s + 8 + 36 + mk.SAVE_MAX], bytes(8 + 36 + mk.SAVE_MAX))   # the shared save's home
         self.assertGreaterEqual(mk.SAVE_ADDR, 0x060032B4)       # past the AIP's RAM words 0x060032B0/2
@@ -493,11 +555,11 @@ class Retail(unittest.TestCase):
         bad = bytearray(ip)
         struct.pack_into(">I", bad, 0xFB4, 0x06004004)
         with self.assertRaises(SystemExit):
-            mk.keri_ip(bytes(bad), t2, sym)
+            mk.keri_ip(bytes(bad), t2, sym, 1, 1, 1)
         bad = bytearray(ip)
         bad[0x1500] = 1                                         # the tail is not empty
         with self.assertRaises(SystemExit):
-            mk.keri_ip(bytes(bad), t2, sym)
+            mk.keri_ip(bytes(bad), t2, sym, 1, 1, 1)
 
     def test_system_ip_boots_every_region_into_the_loader(self):
         """The boot IP is K10a's (area JTUBKAEL) with the retail security code."""
@@ -531,8 +593,8 @@ class Retail(unittest.TestCase):
         mk = mkker4()
         sym = syms()
         tail, t2 = mk.split_hook((BUILD / "hook.bin").read_bytes(), sym)
-        mk.patch_kernel(fake_kernel(mk), tail, sym)
-        mk.keri_ip(fake_ip(), t2, sym)
+        hf = mk.hook_file(tail, sym)
+        mk.keri_ip(fake_ip(), t2, sym, 36600, len(hf), zlib.crc32(hf))
 
     @unittest.skipUnless(CUE, "needs KER4_CUE (the retail cue)")
     def test_the_retail_cue(self):
@@ -544,29 +606,35 @@ class Retail(unittest.TestCase):
 
 
 class Boot(unittest.TestCase):
-    """hook_boot: called by the AIP in place of the kernel; copies the hook, zeroes, takes the save."""
+    """hook_boot: called by the AIP in place of the kernel; reads HOOK.BIN, checks its CRC, zeroes, takes the save,
+    puts the kernel's three hook words in RAM, enters the kernel."""
 
     def test_order(self):
         b = body(hook_src(), "void T2 hook_boot(void)")
-        at = [b.find(x) for x in ("*d++ = *s++;", "k4_zero_range(", "ker_take_save(", "g_kernel()")]
+        at = [b.find(x) for x in ("cdb_read(", "cdb_crc32(", "EXECDMP", "k4_zero_range(", "ker_take_save(",
+                                  "APPLY(ker_kernel_boot);", "g_kernel()")]
         self.assertTrue(all(a >= 0 for a in at) and at == sorted(at), at)
         self.assertIn("#define T2 __attribute__((section(\".text2\")", hook_src())
-        self.assertIn("XB_CT(KER_IMAGE_SRC)", b)
+        self.assertIn('#include "cdboot.h"', hook_src())
+        for f in ("hook.c", "keriotosse.h", "ker4_logic.h", "mkker4.py"):
+            self.assertNotIn("IMAGE_SRC", (HERE / f).read_text(), f)
 
     @unittest.skipUnless((BUILD / "hook.lst").exists(), "needs build/")
     def test_built(self):
         sym = syms()
         self.assertEqual(sym["_text2"], 0x06003400)
         self.assertLessEqual(sym["_text2_end"], 0x06004000)
-        self.assertEqual(sym["_hook_boot"], sym["_text2"])
+        self.assertTrue(sym["_text2"] <= sym["_hook_boot"] < sym["_text2_end"])
         self.assertEqual(sym["_hook_start"], 0x060F6000)
         self.assertLessEqual(sym["_image_end"], sym["_hook_end"])
         self.assertLessEqual(sym["_hook_end"], 0x060FB790)
         lst = (BUILD / "hook.lst").read_text().split("<_hook_boot>:", 1)[1].split("\n\n", 1)[0]
         ops = [ln.split("\t")[2].split()[0] for ln in lst.splitlines() if ln.count("\t") >= 2]
-        self.assertIn([o for o in ops if o in ("jsr", "jmp", "bsr", "bsrf", "braf", "trapa")], (["jsr"], ["jmp"]))
         self.assertIn("6004000", lst)
-        self.assertIn("260170e8", lst.lower())
+        self.assertNotIn("260170e8", lst.lower())
+        for s in ("_cdb_read", "_cdb_crc32", "_cdb_cmd", "_cdb_wait", "_cdf_line", "_ker_hookfile"):     # what runs before the image
+            self.assertTrue(sym["_text2"] <= sym[s] < sym["_text2_end"], s)
+        self.assertEqual(sym["_ker_hookfile"] + 12, sym["_text2_end"])
 
 
 SAVE_NAME = "KERIOTOSSO0"
@@ -650,6 +718,14 @@ class Customisations(unittest.TestCase):
         self.assertEqual(t[0x06020850], (4, 0x0601217A, "KV_SELSYNC"))
         self.assertEqual(t[0x06020FB0], (4, 0x060202C4, "KV_SELWRAP"))
 
+    def test_the_intro_plays_in_step(self):
+        """LOGO runs in a session with its skip test (0x0601E84C, this console's pad) on the hook; then the VS select."""
+        self.assertEqual(table("ker_logo_online"), [(0x0601D508, 4, 0x0601E84C, "KV_LOGOSKIP")])
+        core = body((HERE / "ker_logic.h").read_text().replace("\r\n", "\n"),
+                    "static inline void ker_dispatch_core(kl_u32 idx, const struct ker_dispatch_ops *o)")
+        self.assertRegex(core, r"if \(idx == KER_IDX_LOGO\) \{\s+o->logo_enter\(\);\s+o->vbl_reinstall\(\);\s+"
+                               r"o->call_module\(\);\s+o->logo_exit\(\);\s+return;")
+
     def test_vs_boot_movie_splash_quit(self):
         self.assertEqual(table("ker_cold_vs"), [(0x06016D10, 4, 0x06016B88, "0x06016B70")])
         self.assertEqual(table("ker_chek_splash_skip"), [(0x0601D070, 2, 0x410B, "0x0009")])
@@ -686,12 +762,12 @@ class Guard(unittest.TestCase):
     """The return goes through Aether's guard (lsnet.h ls_sysres), not plain SYSRES."""
 
     def test_no_bypass(self):
-        self.assertNotIn("LS_NO_GUARD", hook_src())
+        self.assertNotIn("LS_NO_GUARD", shipped_src())
         self.assertIn("ls_sysres();", body(hook_src(), "static void __attribute__((noreturn)) ker_end(void)"))
 
     def test_igr_ranges_covers_this_hook(self):
-        t = (REPO / "patches" / "common" / "tests" / "test_igr_ranges.py").read_text()
-        self.assertIn('"keriotosse"', t.split("GAMES = ", 1)[1].split("\n", 1)[0])
+        t = REPO / "patches" / "common" / "tests" / "test_igr_ranges.py"
+        self.assertIn("keriotosse", runpy.run_path(str(t))["GAMES"])
 
     @unittest.skipUnless((BUILD / "hook.lst").exists(), "needs build/")
     def test_built(self):
@@ -704,11 +780,11 @@ class Online(unittest.TestCase):
         src = (REPO / "tools" / "mkonline.py").read_text()
         e = src.split('"SBKER4": Game(', 1)[1].split('\n    "', 1)[0]
         self.assertIn('"%s"' % RETAIL_MD5, e)
-        self.assertIn('("keriotosse/mkker4.py", "ker4", ["--lib", "{lib}"])', e)
+        self.assertIn('("keriotosse/mkker4.py", "ker4", [])', e)
         self.assertIn('"--mailbox", "060F3BFC"', e)
         self.assertNotIn("K10a", e)
         self.assertIn("None),", e)              # in the release (retail)
-        self.assertIn('"SBKER4": "C1D6678E"', src.split("MATCH_IDS = {", 1)[1].split("}", 1)[0])
+        self.assertIn('"SBKER4": "E788512B"', src.split("MATCH_IDS = {", 1)[1].split("}", 1)[0])
 
 
 @unittest.skipUnless(DISC and CUE and (BUILD / "hook.sym").exists(),
@@ -723,26 +799,29 @@ class Layout(unittest.TestCase):
         cls.retail = cls.mk.listing(CUE)
         cls.built = cls.mk.listing(DISC)
 
-    def test_every_retail_file_in_keri_at_its_lba(self):
+    def test_every_retail_file_in_keri_at_its_lba_unchanged(self):
+        """All 67 retail files, the kernel included, byte for byte at their retail LBAs: the patch writes no retail
+        file (the old-bytes scanner flags /0 and the modules for SDK code they share with the old boot files)."""
         r, b = self.retail, self.built
-        names = [n for n in r if "/" not in n and n != "0"]
-        self.assertEqual(len(names), 66)
+        names = [n for n in r if "/" not in n]
+        self.assertEqual(len(names), 67)
         for n in names:
             self.assertEqual(b["KERI/" + n][:2], r[n][:2], n)
         self.assertEqual(sorted(n for n in b if n.startswith("KERI/")), sorted("KERI/" + n for n in r))
+        rf, bf = self.mk.read_files(CUE, names), self.mk.read_files(DISC, ["KERI/" + n for n in names])
+        self.assertEqual([n for n in names if rf[n] != bf["KERI/" + n]], [])
 
-    def test_kernel_and_ip(self):
+    def test_hook_file_and_ip(self):
         mk = self.mk
-        f = mk.read_files(DISC, ["KERI/0", "KERIIP.BIN", "GAMEINFO/GAMEINFO.BIN", "0"])
-        r = mk.read_files(CUE, ["0"])["0"]
+        f = mk.read_files(DISC, [mk.HOOK_NAME, "KERIIP.BIN", "0"])
         tail, t2 = mk.split_hook((BUILD / "hook.bin").read_bytes(), self.sym)
-        self.assertEqual(f["KERI/0"], mk.patch_kernel(r, tail, self.sym))
+        hf = mk.hook_file(tail, self.sym)
+        self.assertEqual(f[mk.HOOK_NAME], hf)
+        lba = self.built[mk.HOOK_NAME][0]
         ip = mk.system_area(CUE)
-        self.assertEqual(f["KERIIP.BIN"], mk.keri_ip(ip, t2, self.sym))
+        self.assertEqual(f["KERIIP.BIN"], mk.keri_ip(ip, t2, self.sym, lba, len(hf), zlib.crc32(hf)))
         self.assertEqual(mk.system_area(DISC), mk.system_ip(ip))
-        self.assertEqual(f["GAMEINFO/GAMEINFO.BIN"][8:8 + 11], b"KERIOTOSSE" + bytes(1))
-        self.assertEqual(f["GAMEINFO/GAMEINFO.BIN"][0xC8:0xD3], b"KERIIP.BIN\x00")
-        self.assertEqual(hashlib.md5(f["0"]).hexdigest(), "24302e3f9f63a0dcf94ac76704d980e5")    # LOADER.BIN
+        self.assertEqual(f["0"], (REPO / "sb" / "build" / "loader.bin").read_bytes())       # our loader
         self.assertEqual(self.built["KERI/0"][2], 2)          # the game directory's first file (after . and ..)
 
     def test_audio_tracks_untouched(self):

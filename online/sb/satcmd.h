@@ -30,6 +30,9 @@ int satc_buf_read(void *out, uint32_t len);
 /* Bytes to the Satiator's buffer (at most 2048) for the next call; 0 or SATC_TIMEOUT. */
 int satc_buf_write(const void *p, uint32_t len);
 
+/* V-blank-in edges seen by the calls so far: a field clock for waits sampled at least once a field. */
+uint32_t satc_fields(void);
+
 /* Waits for the next V-blank-in edge (bounded). */
 void satc_vblank(void);
 

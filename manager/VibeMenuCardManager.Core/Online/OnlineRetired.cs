@@ -11,12 +11,32 @@ namespace VibeMenuCardManager.Core.Online;
 
 public static class OnlineRetired
 {
-    /// <summary>disc -> its older match ids, oldest first (online/tools/mkonline.py RETIRED_IDS; FEAB2D56 is Burning
-    /// Rangers v0.5's test disc).</summary>
+    /// <summary>disc -> its older match ids, oldest first (online/tools/mkonline.py RETIRED_IDS, the same).</summary>
     public static readonly IReadOnlyDictionary<string, uint[]> Table = new Dictionary<string, uint[]>(StringComparer.Ordinal)
     {
         ["SBBATS"] = [0x402C9A54],
-        ["SBBR"] = [0xF1B4D0BA, 0x9CD26307, 0xD3F6BC28, 0xFEAB2D56],
+        ["SBBLAST"] = [0x3444CE4A],
+        ["SBBOMB"] = [0x20EB4DDD, 0x5BF4342C],
+        ["SBBR"] = [0xF1B4D0BA, 0x9CD26307, 0xD3F6BC28, 0x91E8401E, 0x2269DA27],
+        ["SBCHO"] = [0x11659EE9],
+        ["SBCOTTON"] = [0x1CD04323],
+        ["SBDDP"] = [0xA278D664],
+        ["SBDHL"] = [0xFE60B651],
+        ["SBFPS"] = [0x427EBFAF],
+        ["SBFV"] = [0x0C542E8C],
+        ["SBGAREG"] = [0x3E7A892F],
+        ["SBGFORCE"] = [0x0630E1E1],
+        ["SBGH"] = [0xE7558C56],
+        ["SBKER4"] = [0xC1D6678E, 0xCBA4B7E8],
+        ["SBMEGA"] = [0x99C1ECA1],
+        ["SBOASIS"] = [0xE4225CD8],
+        ["SBRSG"] = [0xD9B290D9],
+        ["SBSFA"] = [0xE074E35A],
+        ["SBTANK"] = [0xF3088D4F],
+        ["SBTDD3"] = [0x9CC23CB8, 0xA9F6DEF5],
+        ["SBVF2"] = [0x6D6A0788],
+        ["SBWC2"] = [0x0B92CDD7, 0x8548D934],
+        ["SBWH4"] = [0x5AD43FB7],
     };
 
     public const string SeenName = "aether_ids.json";

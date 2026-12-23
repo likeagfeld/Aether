@@ -802,7 +802,7 @@ public class OnlineUpdateTests
     }
 
     [Fact]
-    public void Every_id_mkonline_lists_as_retired_is_one_of_the_discs_older_ids()
+    public void The_discs_older_ids_are_the_ones_mkonline_lists_as_retired()
     {
         string py = File.ReadAllText(Repo.P("online/tools/mkonline.py"));
         string dict = System.Text.RegularExpressions.Regex.Match(py, "(?ms)^RETIRED_IDS = \\{(.*?)\\}").Groups[1].Value;
@@ -810,6 +810,8 @@ public class OnlineUpdateTests
         Assert.NotEmpty(ids);
         foreach (var m in ids)
             Assert.Contains(Convert.ToUInt32(m.Groups[2].Value, 16), OnlineRetired.Table[m.Groups[1].Value]);
+        Assert.Equal(ids.Select(m => m.Groups[1].Value + " " + m.Groups[2].Value).Order(),                 // and no id of ours alone
+                     OnlineRetired.Table.SelectMany(d => d.Value.Select(i => $"{d.Key} {i:X8}")).Order());
         Assert.Contains(0xD3F6BC28u, OnlineRetired.For("SBBR", 0x91E8401E, new Dictionary<string, List<uint>>()));      // the card of 2026-12-22
         Assert.DoesNotContain(0x91E8401Eu, OnlineRetired.For("SBBR", 0x91E8401E, new Dictionary<string, List<uint>>()));
     }

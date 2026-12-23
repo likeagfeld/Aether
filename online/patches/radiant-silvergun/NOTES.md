@@ -85,6 +85,8 @@ game. The caveats:
 - **Saves.** The BUP name is `RADIANT_S_G`; the online disc's is `RADIANT_ON`. Details under *Saves* below.
 - **Other time dependence.** 0BIOS 0x0600B402-0x0600B6xx computes elapsed vblanks against start stamps at 0x0601AE18,
   0x06041988 and 0x06041994. This looks like play-time statistics (not traced to a display).
+- **Leaving online.** A+B+C+Start, as in every game, though A+B+C is the sword and Start the pause (LS_ABCS_PLAY). Built
+  with LEAVE=1 or 2: X+Y+Z+Start held for half a second; a 3-button pad then has only the phone page.
 - **Pause and quit.** Pause is bit 15 of 0x0601CF7C. While paused, A+B+C (`(0x0603D5A0 & 0x0700) == 0x0700`) calls
   0x060657F4 with 0x060468BC. This is probably quit to title; not confirmed.
 - **Lives** (used by the survey's script): P1 0x06076AB6, P2 0x06076AB7. P2's byte is 0 until P2 joins with Start
@@ -264,10 +266,20 @@ The game reads backup RAM once, at boot, and keeps the whole save in RAM after t
   0x0604A2D0) is cleared after the decoder sets it and put back at the run whose bundle has every seat SYNC; this
   console's pad goes up as LS_PAD_SYNC meanwhile. hook_skip takes each overlay's skip-test literal (0x06043278,
   0x060431AC) at its first pass. Their passes are not hashed (LS_SNAP): the decoder's state follows the drive.
-- Sizes: hook code 3332 of 3456 bytes (HARNESS 3384), bss 648, .text2 284 at 0x06002520 (copied by hook_boot from
+- Sizes: hook code 3368 of 3456 bytes, bss 652, .text2 572 of 736 at 0x06002520 (copied by hook_boot from
   after the body in the IP's second page), entry stub 40 of 440.
-- Tests: test_rsg.py, 26 (logic on the host, the patched BACK_CHK code on an SH-2 model, source agreement, and with
-  RSG_CUE the retail disc and the disc mkrsg.py writes); prove_fail.py, 33 mutations caught; test_hook.py, 8 in the
+- First-split record and bounded UART (LS_PARTS_AT: SGL's random state, the game's own, then the drive's hint;
+  LS_LSR_GONE 120). arm and disarm went to .text2: _hook_end 0x06042F98 -> 0x06042FA8 (88 B free, 104 before), .text2
+  end 0x0600263C -> 0x0600275C (164 B free, 452 before), with the wait's watch below.
+- A pass held for a bundle leaves on A+B+C+Start too (LS_WAIT_SPIN, wait_watch: once a field, from SGL's pad record, which
+  its interrupt fills while the pass waits). hook_pad's own watch runs once a pass, so a console whose partner was gone
+  stood in the wait and could not leave.
+- Two Beetle consoles (rig/twocon.py, 110 ms line, delay 7; 2026-12-23, emulator only), the attract movie, on at run 1,107:
+  skipped by either seat's Start, a bundle lost on each console, the other seat's CD 150 ms slower: both leave at run
+  1,388; 5,817 runs in the two, 1,450 checks, 0 desyncs. Nobody presses: 5,091 runs, still in the movie, 1,271 checks, 0
+  desyncs. The partner gone in the movie: A+B+C+Start leaves.
+- Tests: test_rsg.py, 29 (logic on the host, the patched BACK_CHK code on an SH-2 model, source agreement, and with
+  RSG_CUE the retail disc and the disc mkrsg.py writes); prove_fail.py, 39 mutations caught; test_hook.py, 8 in the
   Mac Beetle rig (fresh default unlocked and written by the host; every console plays the host's save, options and
   key table; a guest's backup RAM unchanged; offline the retail save untouched; host and guest A/B equal through
   Stage 3, through a game over, a continue, the weapon save screen, the ranking and the attract's gameplay demo, in

@@ -151,10 +151,32 @@ static inline t3_u32 t3_apply(struct tl_state *s, const t3_u16 *row, t3_u32 pres
     return chg;
 }
 
+/* ---- the RAM sites (tdd_sites.h): a pool word, its retail word, ours ---- */
+struct t3_site {
+    t3_u32 addr, orig, val;
+};
+typedef t3_u32 (*t3_rd_fn)(t3_u32 addr);
+typedef void (*t3_wr_fn)(t3_u32 addr, t3_u32 val);
+
+/* Every word must read its retail word or ours, else nothing is written and the first bad address is returned; then
+ * every word is written, already ours or not. */
+static inline t3_u32 t3_sites_apply(const struct t3_site *t, t3_u32 n, t3_rd_fn rd, t3_wr_fn wr)
+{
+    t3_u32 i, cur;
+    for (i = 0; i < n; i++) {
+        cur = rd(t[i].addr);
+        if (cur != t[i].orig && cur != t[i].val)
+            return t[i].addr;
+    }
+    for (i = 0; i < n; i++)
+        wr(t[i].addr, t[i].val);
+    return 0;
+}
+
 /* ---- hook_boot's zero pass (D16): range i into lo/hi, 0 past the last; stops 1 KB under sp. See NOTES.md. ---- */
 #define T3_LOW         0x06004000u  /* 0BOOT's stack top; below it the IP, Aether's guard and stub: never written */
 #define T3_BOOT        0x06010000u  /* 0BOOT.DAT (243,464 bytes) */
-#define T3_BOOT_END    0x0604B708u  /* the hook image in transit, then 0BOOT's bss */
+#define T3_BOOT_END    0x0604B708u  /* 0BOOT's bss */
 #define T3_SAVE_LO     0x060FC000u  /* the session's save (hook.c LS_SAVE_AT, 60 bytes) */
 #define T3_SAVE_HI     0x060FC040u
 #define T3_MAILBOX_LO  0x060FC0F0u  /* the session seed 0x060FC0F8, START's seed 0x060FC0FC */

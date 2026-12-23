@@ -621,6 +621,15 @@ class HostModel:
     def _stalls_of(self, s):
         return self.stalls.get(s)
 
+    def _step_rate(self):
+        return self.sb.Lockstep._step_rate(self)
+
+    def _hold_time(self, cap, consoles, links):
+        return self.sb.Lockstep._hold_time(self, cap, consoles, links)
+
+    def _need(self, link, margin=True, rate=None):
+        return self.sb.Lockstep._need(self, link, margin, rate)
+
     def _src_name(self, s):
         return self.NAMES[s]
 

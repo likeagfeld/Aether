@@ -37,17 +37,27 @@
 #define PLAYERS 4
 #define LS_SENDS_SYNC               /* a console whose movie ended waits for the others' with LS_PAD_SYNC */
 
+#define LS_MOVIE
+#define LS_LSR_GONE 120             /* a UART that reads 0xFF this often in a row: the call is lost */
 #define LS_SEATS PLAYERS
 #define LS_PADW  2
 #ifdef HARNESS
 #define LS_MB     0x26001400        /* rig/lsharness.py's mailbox: the BIOS work's unused 0x06001000-0x06001BFF */
 #define LS_PADLOG
+#define LS_NO_GUARD                 /* no Aether in the rig either: its room goes to the pad log */
 #endif
+#define LS_NO_STUCK                 /* the freeze report: no vblank call yet (common/lsnet.h) */
+__attribute__((section(".text2"), noinline)) static void ls_offer(void);    /* limit() is in the tail for it */
 #include "lsnet.h"
 #include "bc_logic.h"
 
-/* .text2: game-time code, copied into the IP's security code by hook_boot (hook.ld). */
+/* .text2: game-time code, copied into the IP's dead code by hook_boot (hook.ld). */
 #define T2 __attribute__((section(".text2"), noinline))
+#ifdef HARNESS
+#define T2_RELEASE __attribute__((noinline))        /* the pad log's bytes are in .text2: this one goes to the tail */
+#else
+#define T2_RELEASE T2
+#endif
 #define GAME_SIZE  340704                           /* 1STPROG.BIN as retail: .text2 follows it in the file */
 
 /* The game's literals for SGL's table pointer (1STPROG 0x06041054's data read and the id checks; 2NDPROG's
@@ -60,7 +70,7 @@ static const unsigned long per_lit[NPER] = {
 /* The menus' clock start (0x0020AB6E sets NOW from the vblank count): in a session it reads G.clock. */
 #define CLOCK_LIT 0x0020AB98
 
-/* bss lies in the IP's security code (hook.ld), zeroed by hook_boot. */
+/* bss lies in the IP's dead code (hook.ld), zeroed by hook_boot. */
 static struct {
     unsigned long seed;
     long clock;                                         /* the session's NOW, by frames: the same on every console */
@@ -68,7 +78,7 @@ static struct {
     volatile unsigned char *per;                        /* what the game reads as SGL's table pointer */
     unsigned long offered;                              /* the run whose pad went up from a movie, plus 1 */
     long field;                                         /* the vblank count at the movie's last run */
-    unsigned char stopped;                              /* this movie was told to stop */
+    unsigned short stopped;                             /* the Start that stopped this movie, on every console; or 0 */
     unsigned char fake[BC_RECS * BC_REC] __attribute__((aligned(4)));  /* the game reads its words: never odd */
 } G;
 
@@ -97,7 +107,7 @@ static void disarm(void)
     *(volatile unsigned long *)CLOCK_LIT = (unsigned long)&VBLANKS;
 }
 
-static void arm(void)
+static void __attribute__((noinline)) arm(void)
 {
     int k;
 
@@ -106,7 +116,7 @@ static void arm(void)
     G.per = G.fake;
     per_point((unsigned long)&G.per);
     *(volatile unsigned long *)CLOCK_LIT = (unsigned long)&G.clock;
-    G.clock = NOW = PREV = IDLE_STAMP = 0;          /* the title's clock: each console booted in its own time */
+    G.clock = NOW = PREV = IDLE_STAMP = 0;          /* each console booted in its own time */
     G.real = VBLANKS;
     *(volatile unsigned long *)(RAND_REENT + 48) = G.seed;
     ls_arm();
@@ -129,24 +139,28 @@ static void take(void)
     S.run++;
 }
 
-/* A run: this console's pad goes up, then the run's bundle is taken. */
-static void step(void)
+/* A run: PAD goes up, then the run's bundle is taken. */
+static void __attribute__((noinline)) step_with(ls_pad pad)
 {
-    S.local = local_pad();
+    S.local = pad;
     ls_next();
-    if (!S.seats) {
+    if (S.seats)
+        take();
+    else
         disarm();
-        return;
-    }
-    take();
+}
+
+T2 static void step(void)
+{
+    step_with(local_pad());
 }
 
 /* A movie's pad poll: at most one run a field, and only once its bundle is in (never a wait), so the movie plays at
    its own speed; the stock poll then reads every seat's pad from the table, so either player's Start skips on every
-   console at the same run. */
+   console at the same run. The vblank count is ls_ask's clock: it goes on while the movie holds its run. */
 T2 static long movie_pad(long (*stock)(void))
 {
-    long r;
+    long now;
 
     if (!S.armed)
         return stock();
@@ -156,14 +170,12 @@ T2 static long movie_pad(long (*stock)(void))
         ls_offer();
         G.offered = S.run + 1;
     }
-    if (!ls_have() || G.stopped || VBLANKS == G.field)
+    now = VBLANKS;
+    if (G.stopped || now == G.field || !ls_ask(now))
         return 0;
-    G.field = VBLANKS;
+    G.field = now;
     take();
-    r = stock();
-    if (r)
-        G.stopped = 1;
-    return r;
+    return G.stopped = stock();
 }
 
 long hook_poll_a(void)
@@ -177,12 +189,16 @@ long hook_poll_b(void)
 }
 
 /* In place of the movie dispatcher's call of the movie program (literal 0x0020AB34): then every console steps on with
-   LS_PAD_SYNC up until the run whose bundle says every seat's movie is over, so all leave it at one run. */
+   LS_PAD_SYNC up until the run whose bundle says every seat's movie is over, so all leave it at one run. A session arms
+   here, before the first boot movie. After one of those the game asks whether Start was down (then the title, no more
+   movies): the same answer on every console, whichever run its own movie ended at. */
 T2 long hook_movie(long a, long b, long c, long d, long e, long f, long g)
 {
     long r;
     int k, more;
 
+    if (S.seats && !S.armed)
+        arm();
     G.offered = 0;
     G.stopped = 0;
     G.field = VBLANKS;
@@ -190,18 +206,12 @@ T2 long hook_movie(long a, long b, long c, long d, long e, long f, long g)
     if (!S.armed)
         return r;
     do {
-        S.local = LS_PAD_SYNC;
-        ls_next();
-        if (!S.seats) {
-            disarm();
-            return r;
-        }
+        step_with(LS_PAD_SYNC);
         for (more = k = 0; k < S.seats; k++)
-            more |= ls_pad_of(k) < LS_PAD_ABSENT;
-        take();
+            more |= S.q[(S.run - 1) % LS_QN][k] < LS_PAD_ABSENT;    /* the run just taken */
+        G.stopped |= POLL_A();
     } while (more);
-    for (k = 0; k < 12; k++)                /* what the poll writes from an all-SYNC run */
-        MOVIE_PADS[k] = 0;
+    MOVIE_PADS[0] = G.stopped;
     return r;
 }
 
@@ -210,8 +220,6 @@ T2 long hook_movie(long a, long b, long c, long d, long e, long f, long g)
 void hook_synch(void)
 {
     SYNCH();
-    if (S.seats && !S.armed)
-        arm();
     if (S.armed)
         step();
 }
@@ -258,7 +266,7 @@ void hook_pause_pad(void)
 
 /* A session's frame wait: the stock pacing on the real vblank count, but the game's clock moves by the frame's
    nominal fields, never by how long this console took (its timers and the match clock read NOW). */
-T2 static void limit(long fields)
+__attribute__((noinline)) static void limit(long fields)
 {
     long d;
 
@@ -278,7 +286,7 @@ T2 static void limit(long fields)
 }
 
 /* In place of the match frame wait 0x060122AC (its caller's literal 0x06014C80). */
-T2 void hook_limit_play(void)
+void hook_limit_play(void)
 {
     if (!S.armed) {
         LIMIT_PLAY();
@@ -288,7 +296,7 @@ T2 void hook_limit_play(void)
 }
 
 /* In place of the menus' frame wait 0x0020AC2C (literal 0x0020AE18): a field, or as many as MENU_ADJ below 0 asks. */
-T2 void hook_limit_menu(void)
+T2_RELEASE void hook_limit_menu(void)
 {
     if (!S.armed) {
         LIMIT_MENU();
@@ -303,7 +311,7 @@ T2 void hook_limit_menu(void)
 void hook_vbl(void)
 {
     GAME_VBL();
-    ls_leave_watch((local_pad() & BC_ABCS) == BC_ABCS);
+    ls_leave_watch((local_pad() & LS_LEAVE) == LS_LEAVE);
 }
 
 /* Every exit the game takes through SYS_EXECDMP (all players' A+B+C+Start, the quit entries, file and load errors, an
@@ -327,11 +335,10 @@ static void zero(unsigned long *p, unsigned long *end, unsigned long sp)
 }
 
 /* The session's save (patches/common/lssave.h): the switchboard leaves the host's BLASTCH_ON at SAVE_FROM and
-   hook_boot moves it into the IP's security code; the game's BUP calls reach ls_bup through bup_fake. */
+   hook_boot moves it into the IP's dead code; the game's BUP calls reach ls_bup through bup_fake. */
 typedef long (*bup4)(long, long, long, long);
 #define LS_SAVE_AT   0x06002000
 #define LS_SAVE_MAX  0x390
-#define LS_SAVE_ON() (S.seats && LS_SAVE->magic == LS_SAVE_MAGIC)
 #define LS_SAVE_REAL(op, a, b, c, d) ((bup4)((unsigned long *)BIOS_BUP_TBL)[op])(a, b, c, d)
 #define LS_SAVE_ATTR T2
 #include "lssave.h"

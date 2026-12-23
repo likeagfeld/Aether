@@ -1,209 +1,187 @@
 #!/usr/bin/env python3
-"""mkwc2.py: the WarCraft II 2P online disc for the Redump image (Track 01 md5 634edb3622c00b75f55bbcf8d377420e), from
-LikeAGFeld's classic build RC2 of it (the classic patcher ba6dc0b against that image, Track 01 md5 5c03a0c3...).
+"""mkwc2.py: the WarCraft II 2P online disc from the retail disc, WarCraft II - The Dark Saga (USA) as Redump has it
+(Track 01 md5 634edb3622c00b75f55bbcf8d377420e). No classic build is needed or taken.
 
-  mkwc2.py REDUMP.cue OUTDIR --rc2 RC2.cue [--hook build/hook.bin] [--name SBWC2]   (mkonline.py SBWC2, then mkdisc.py)
+  mkwc2.py RETAIL.cue OUTDIR [--hook build/hook.bin] [--name SBWC2]   (mkonline.py SBWC2 runs it, then mkdisc.py)
 
-1. /RALLY/0's library segment (the 0x21B0 bytes the stub copies to 0x002D0200, XBLIBNET relocated there) becomes
-   build/hook.bin (the library image), padded with zeros: the game and RC2's glue are untouched.
-2. The stub's zero entry for the LWRAM tail above the glue (0x002E5DB0, 0x1A250) starts 16 bytes later, so the front
-   end's mailbox (0x002E5DB8/BC) survives the stub; the library's bss lies above it, still zeroed.
-3. GAMEINFO's title becomes WARCRAFT II and its text drops
-   the classic build's dialing.
-4. The system IP is the Redump one with the first read and the AIP's jump literal at LOADER (0x00280000).
-Writes OUTDIR/NAME.cue (RC2's Track 1 changed, the Redump image's other tracks linked or copied). mkdisc.py then puts the switchboard in
-XBAND/XBAND.BIN with --mailbox 002E5DBC. Every word it changes is checked against RC2's first; every changed sector
-gets fresh EDC/ECC (mkcue.py); nothing else on the disc changes. Never writes to the source."""
+No retail file is written: the game's code changes (LikeAGFeld's port: the game's own network mode on his glue, with
+link.c in place of the old network library) are put in RAM by the hook (sites.h). The layout: our loader as root `0`,
+WC2IP.BIN, HOOK.BIN, the slots front.blobs gives (mkdisc.py's own_tree turns them into AETHER/SB.BIN and AETHER.DSC),
+and WC2/ (the game directory: the retail root's own sectors and records, 1.BIN first, DATA/ through its own "..",
+every retail file at its retail LBA; 1.BIN's hard-coded DATA file id, 7, still names DATA). HOOK.BIN is the hook
+image (build/hook.bin to _image_end). WC2IP.BIN is the retail IP (0x1000 bytes) grown to 0x2000 with hook_boot
+(.text2) at 0x06003000, the AIP's jump literal (IP+0xE28) on hook_boot and HOOK.BIN's LBA, size and CRC-32 in .text2's
+last 12 bytes (wc2_hookfile); the front end's mailbox at 0x06003FF8/FC. The boot IP (sectors 0-15): the retail header
+with area JTUBKAEL and a jump to our loader (every region boots). mkdisc.py then puts the switchboard in place
+(--mailbox 06003FFC). New sectors go after the last retail file, with a fresh postgap. Every changed sector gets fresh
+EDC/ECC; the audio track is linked or copied. Never writes to the source."""
 
 import argparse
-import hashlib
 import struct
 import sys
+import zlib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent.parent / "tools"))
+sys.path.insert(0, str(HERE.parent / "common"))
+import front  # noqa: E402
 import mkdisc  # noqa: E402
-from mkdisc import link_or_copy, mode1_sector  # noqa: E402
-RETAIL_MD5 = "634edb3622c00b75f55bbcf8d377420e"   # Redump "WarCraft II - The Dark Saga (USA)" Track 01
-RETAIL_IP_MD5 = "6e77fab907ad0fa01a082b9f2d56e69d" # its system IP, sectors 0-15
-RC2_MD5 = "5c03a0c3748e338d2cadc5173dd3dbe6"
-IP_FIRST_READ, AIP_JUMP_LIT = 0xF0, 0xE28           # the AIP at 0xE20 is mov.l (0xE28),r1; nop; jmp @r1; nop
-AIP_JUMP = bytes.fromhex("d1010009412b0009")
-EXE_BASE, LOADER_ADDR = 0x06004000, 0x00280000
-RC2_R0_MD5 = "af5f3bee79fccf6bfd3a7f7cc46766fe"     # /RALLY/0, 988,876 bytes
-RC2_LIB_MD5 = "228799d8f5663950b5b79fc89e26844f"    # its library segment (XBLIBNET relocated to 0x002D0200)
-TITLE = b"WARCRAFT II"
-TEXT = b"1 VS 1 SKIRMISH. THE ROOM'S HOST HOSTS THE MAP; EACH PLAYER PICKS A RACE."
-MAILBOX = 0x002E5DBC                    # START's seed; the session seed at MAILBOX - 4 (hook.c MAILBOX)
-LOAD = 0x06009000                       # /RALLY/0's load address
-LIB_BASE, LIB_SRC, LIB_SIZE = 0x002D0200, 0x060E4D6C, 0x21B0
-BSS_MAX = 0x002F0000
+from disclayout import (AREAS, IP_FIRST_READ, USER, Disc, all_areas_ip, boot_info, dir_record, finish,  # noqa: E402,F401
+                        iso_key, listing, md5, pack_dir, put32, raw_records, read_files, split_hook, symbols, u32,
+                        write_at)
+# listing and read_files are test_wc2.py's
 
-# RC2's /RALLY/0 stub data (measured from the RC2 disc)
-NAMES_DEST, REBASE, HDR_DEST, ENTRY, ZERO_N, ZERO = 0x31C, 0x320, 0x324, 0x328, 0x32C, 0x330
-COPY_N = 0x360
-COPY = COPY_N + 4
-RC2_STUB = {NAMES_DEST: 0x002DBD54, REBASE: 1, HDR_DEST: 0x002D0200, ENTRY: 0x002D79D8, ZERO_N: 6, COPY_N: 4}
-RC2_ZERO = [(0x00200000, 0xC0000), (0x002C0FC0, 0xC40), (0x002C2000, 0xE200), (0x002D23B0, 0x250),
-            (0x002E5DB0, 0x1A250), (0x060D6D6C, 0x29294)]
-RC2_COPY = [(0x06002000, 0x060DCD6C, 0x8000), (LIB_BASE, LIB_SRC, LIB_SIZE), (0x002D2600, 0x060E6F1C, 0x137B0),
-            (0x06004000, 0x0600A000, 0xD2D6C)]
-ZERO_TAIL = 4                           # the entry that starts at the glue's _end
-NEW_TAIL = (MAILBOX + 4, 0x00300000 - MAILBOX - 4)
-FILES = ("RALLY/0", "GAMEINFO/GAMEINFO.BIN", "GAMEINFO/XBLIBNET.BIN", "RALLY/1.BIN", "RALLY/2.BIN", "FLD_KNL.BIN",
-         "RALLY_IP.BIN", "0")
+RETAIL_MD5 = "634edb3622c00b75f55bbcf8d377420e"     # Redump WarCraft II - The Dark Saga (USA), Track 01
+EXE_MD5 = "af588710fba103857dd3feb0d800135d"        # its /1.BIN (1,032,192 bytes)
+BIN2_MD5 = "851852b0829cf0e2343dc394eac31aa0"       # its /2.BIN (1,048,576 bytes)
+RETAIL_IP_MD5 = "6e77fab907ad0fa01a082b9f2d56e69d"  # its system IP, sectors 0-15
+EXE, EXE_SIZE = 0x06004000, 1032192
+HOOK_BASE, HOOK_MAX = 0x002D0100, 0x002FF000
+IP_BASE, IP_SIZE, IP_FILE = 0x06002000, 0x1000, 0x2000
+IP_JUMP_LIT = 0xE28                                 # the AIP's jump literal
+AIP_JUMP = bytes.fromhex("d1010009412b0009")         # mov.l (0xE28),r1; nop; jmp @r1; nop
+TEXT2 = 0x06003000                                  # hook_boot's home in WC2IP.BIN
+MAILBOX = 0x06003FFC                                # START's seed; the session seed at MAILBOX - 4 (boot.c)
+GAME_DIR, INFO_DIR, IP_NAME = "WC2", "GAMEINFO", "WC2IP.BIN"
+HOOK_NAME = "HOOK.BIN"
+MAP_NAME, INFO_NAME, LIB_SLOT = front.OLD[7], front.OLD[6], "LIB.BIN"   # the layout's description slots, an empty
+                                                                        # library slot (mkdisc.py own_tree drops it)
+GAME_ID = 0x00574332                                # "WC2"
+TITLE = "WARCRAFT II"
+DATA_FID = 7                                        # 1.BIN 0x0604B1F0: GFS_LoadDir(7): DATA in the game directory
 
 
-def u32(b, o):
-    return struct.unpack_from(">I", b, o)[0]
+def check_source(md5):
+    """Only the vanilla Redump Track 01: never RC2 or any other build."""
+    if md5 != RETAIL_MD5:
+        raise SystemExit("Track 01 md5 %s is not WarCraft II - The Dark Saga (USA)'s Redump Track 01 %s" % (
+            md5, RETAIL_MD5))
 
 
-def put32(b, o, v):
-    struct.pack_into(">I", b, o, v)
+def hook_file(tail, sym):
+    """HOOK.BIN: the hook image, padded to _image_end, as hook_boot reads it to 0x002D0100."""
+    if sym["_hook_start"] != HOOK_BASE or sym["_hook_end"] > HOOK_MAX or sym["_XB_LIB_BASE"] != HOOK_BASE + 0x100:
+        raise SystemExit("hook.bin is not linked for %08X..%08X" % (HOOK_BASE, HOOK_MAX))
+    n = sym["_image_end"] - HOOK_BASE
+    if len(tail) > n:
+        raise SystemExit("hook image longer than its link map")
+    return tail + bytes(n - len(tail))
 
 
-def symbols(path):
-    out = {}
-    for line in Path(path).read_text().splitlines():
-        p = line.split()
-        if len(p) == 3:
-            out[p[2]] = int(p[0], 16)
-    return out
-
-
-def patch_files(files, lib, sym):
-    """RC2's files (path -> bytes) -> ours. Refuses anything that is not RC2's."""
-    b = bytearray(files["RALLY/0"])
-    if hashlib.md5(b).hexdigest() != RC2_R0_MD5:
-        raise SystemExit("not RC2's /RALLY/0 (md5 %s)" % hashlib.md5(b).hexdigest())
-    for off, v in RC2_STUB.items():
-        if u32(b, off) != v:
-            raise SystemExit("not RC2's /RALLY/0: stub word +%X is %08X, not %08X" % (off, u32(b, off), v))
-    zero = [(u32(b, ZERO + 8 * i), u32(b, ZERO + 8 * i + 4)) for i in range(6)]
-    copy = [tuple(u32(b, COPY + 12 * i + 4 * j) for j in range(3)) for i in range(4)]
-    if zero != RC2_ZERO or copy != RC2_COPY:
-        raise SystemExit("not RC2's /RALLY/0: stub tables differ")
-    o = LIB_SRC - LOAD
-    if hashlib.md5(b[o:o + LIB_SIZE]).hexdigest() != RC2_LIB_MD5:
-        raise SystemExit("not RC2's library segment")
-    if sym.get("_lib_table") != LIB_BASE + 0x80 or sym.get("_lib_fixed") != LIB_BASE + 0x200:
-        raise SystemExit("hook.bin is not linked for %08X (table at +0x80, fixed block at +0x200)" % LIB_BASE)
-    if sym.get("_image_end", 1 << 32) > LIB_BASE + LIB_SIZE or len(lib) > LIB_SIZE or \
-            len(lib) != sym["_image_end"] - LIB_BASE:
-        raise SystemExit("hook.bin does not fit RC2's library copy (%d bytes)" % len(lib))
-    bss = [v for k, v in sym.items() if v >= 0x002E0000 and v < 0x00300000]
-    if bss and (min(bss) < NEW_TAIL[0] or sym.get("_bss_end", 1 << 32) > BSS_MAX):
-        raise SystemExit("hook.bin's bss is not in %08X..%08X" % (NEW_TAIL[0], BSS_MAX))
-    b[o:o + LIB_SIZE] = lib + bytes(LIB_SIZE - len(lib))
-    put32(b, ZERO + 8 * ZERO_TAIL, NEW_TAIL[0])
-    put32(b, ZERO + 8 * ZERO_TAIL + 4, NEW_TAIL[1])
-    for i, (a, n) in enumerate(RC2_ZERO):
-        if i != ZERO_TAIL and a < MAILBOX + 4 and MAILBOX - 4 < a + n:
-            raise SystemExit("a zero range hits the mailbox")
-    g = bytearray(files["GAMEINFO/GAMEINFO.BIN"])
-    if g[8:8 + 18] != b"WARCRAFT II XBAND\0" or not g[0x48:0xC8].startswith(b"1 VS 1 SKIRMISH. DIALING SATURN"):
-        raise SystemExit("not RC2's GAMEINFO")
-    g[8:72] = TITLE.ljust(64, b"\0")
-    g[0x48:0xC8] = TEXT.ljust(128, b"\0")
-    out = dict(files)
-    out["RALLY/0"] = bytes(b)
-    out["GAMEINFO/GAMEINFO.BIN"] = bytes(g)
-    return out
-
-
-
-
-def boot_ip(ip):
-    """The Redump system IP (16 sectors of user data) with the first read and the AIP's jump at LOADER."""
-    if hashlib.md5(ip).hexdigest() != RETAIL_IP_MD5 or ip[0xE20:0xE28] != AIP_JUMP or             u32(ip, IP_FIRST_READ) != EXE_BASE or u32(ip, AIP_JUMP_LIT) != EXE_BASE:
+def wc2_ip(ip, text2, sym, hook_lba, hook_size, hook_crc):
+    """The retail IP (0x1000 bytes) grown to the 0x2000 our launcher copies to 0x06002000: hook_boot at 0x06003000,
+    the AIP's jump literal on hook_boot, HOOK.BIN's LBA, size and CRC-32 in wc2_hookfile (.text2's last 12 bytes), the
+    mailbox words zero."""
+    if md5(ip) != RETAIL_IP_MD5:
         raise SystemExit("not the Redump image's system IP")
-    b = bytearray(ip)
-    put32(b, IP_FIRST_READ, LOADER_ADDR)
-    put32(b, AIP_JUMP_LIT, LOADER_ADDR)
-    return bytes(b)
+    k = bytearray(ip[:IP_SIZE]) + bytearray(IP_FILE - IP_SIZE)
+    if u32(k, IP_FIRST_READ) != EXE or u32(k, IP_JUMP_LIT) != EXE or k[0xE20:0xE28] != AIP_JUMP:
+        raise SystemExit("IP first read / AIP jump are not the retail ones (%08X)" % EXE)
+    lits = [o for o in range(0x100, IP_SIZE, 4) if u32(k, o) == EXE]
+    if lits != [IP_JUMP_LIT] or any(k[IP_JUMP_LIT + 4:]):
+        raise SystemExit("the IP names %08X at %s, not at %X alone, or its tail is not empty" % (
+            EXE, [hex(x) for x in lits], IP_JUMP_LIT))
+    if sym["_text2"] != TEXT2 or not TEXT2 <= sym["_hook_boot"] < sym["_text2_end"] <= MAILBOX - 4 or \
+            len(text2) != sym["_text2_end"] - TEXT2:
+        raise SystemExit("hook .text2 is not linked for %08X..%08X" % (TEXT2, MAILBOX - 4))
+    d = sym["_wc2_hookfile"] - IP_BASE
+    if sym["_wc2_hookfile"] + 12 != sym["_text2_end"] or any(text2[d - (TEXT2 - IP_BASE):]):
+        raise SystemExit("wc2_hookfile is not .text2's last 12 bytes, zero in the build")
+    k[TEXT2 - IP_BASE:TEXT2 - IP_BASE + len(text2)] = text2
+    struct.pack_into(">III", k, d, hook_lba, hook_size, hook_crc)
+    put32(k, IP_JUMP_LIT, sym["_hook_boot"])
+    return bytes(k)
 
 
-def _track(cue):
-    files = mkdisc.parse_cue(cue)
-    return files, mkdisc.Track(cue.parent / files[0])
+def system_ip(ip):
+    """Sectors 0-15 for a USA-only IP: every region (JTUBKAEL), a jump to our loader."""
+    if md5(ip) != RETAIL_IP_MD5 or ip[0xE00:0xE20] != AREAS[0x40:0x60]:
+        raise SystemExit("not the Redump image's system IP (area code USA)")
+    return all_areas_ip(ip)
 
 
-def _recs(t1):
-    pvd = t1.user(16)
-    root = struct.unpack("<I", pvd[158:162])[0], struct.unpack("<I", pvd[166:170])[0]
+def lay_out(disc, blobs, hf, make_ip):
+    """The online layout, after cut(); make_ip: WC2IP.BIN given HOOK.BIN's LBA. Returns (that LBA, WC2IP.BIN). Not
+    disclayout's: only the slots own_tree reads, the switchboard's under its final name."""
+    t1, date, retail = disc.t1, disc.date, disc.root
+    root, info_dir, front_dir = disc.append(b""), disc.append(b""), disc.append(b"")
+    hook_lba = disc.append(hf)
+    kip = make_ip(hook_lba)
+    xbmap, info = boot_info(blobs, GAME_DIR, INFO_DIR, IP_NAME, GAME_ID, TITLE)
+    info = info[:0xD8] + LIB_SLOT.encode().ljust(16, b"\0") * 2 + info[0xF8:]
 
-    def rec(path):
-        d = root
-        parts = path.split("/")
-        for p in parts[:-1]:
-            r = mkdisc.find(t1, d[0], d[1], p)
-            d = r[2], r[3]
-        return mkdisc.find(t1, d[0], d[1], parts[-1])
-    return {n: rec(n) for n in FILES}
-
-
-def read_files(cue):
-    """FILES of a disc (path -> bytes), for the layout tests."""
-    _, t1 = _track(Path(cue).resolve())
-    return {n: t1.extent(r[2], r[3]) for n, r in _recs(t1).items()}
+    def files(named):
+        return {n: dir_record(n, disc.append(d), len(d), False, date) for n, d in named}
+    raws = files([("0", blobs[front.OLD[0]]), (IP_NAME, kip), (MAP_NAME, xbmap)])
+    in_info = files([(INFO_NAME, info), (LIB_SLOT, bytes(1))])
+    in_front = files([(mkdisc.IMAGE, blobs[front.OLD[3]])])
+    disc.close()
+    raws[HOOK_NAME] = dir_record(HOOK_NAME, hook_lba, len(hf), False, date)
+    raws[GAME_DIR] = dir_record(GAME_DIR, *retail, True, date)
+    raws[INFO_DIR] = dir_record(INFO_DIR, info_dir, USER, True, date)
+    raws[mkdisc.FRONT] = dir_record(mkdisc.FRONT, front_dir, USER, True, date)
+    # WC2/: the retail root's records, unchanged and in order, in its own sectors; the game reads them by its boot
+    # directory (the switchboard's dir_fid), DATA/ through its own ".." (the retail root's LBA).
+    game = [raw for r, raw in raw_records(t1, *retail) if r[1] not in (".", "..")]
+    for lba, size, held in ((root, USER, [raws[n] for n in sorted(raws, key=iso_key)]), (*retail, game),
+                            (info_dir, USER, list(in_info.values())), (front_dir, USER, list(in_front.values()))):
+        write_at(t1, lba, pack_dir(lba, size, root, USER, held, date))
+    pvd = bytearray(t1.user(16))
+    pvd[156:190] = dir_record("\x00", root, USER, True, date)
+    t1.write_user(16, bytes(pvd))
+    mkdisc.path_tables(t1)
+    disc.root = root, USER
+    return hook_lba, kip
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cue", help="the Redump image's .cue")
+    ap.add_argument("cue", help="the retail disc's .cue (Redump)")
     ap.add_argument("outdir")
-    ap.add_argument("--rc2", required=True, help="the RC2 disc's .cue (built from that Redump image)")
-    ap.add_argument("--hook", default=str(HERE / "build" / "hook.bin"), help="the library image (hook.sym beside it)")
+    ap.add_argument("--hook", default=str(HERE / "build" / "hook.bin"), help="the hook (hook.sym beside it)")
+    front.args(ap)
     ap.add_argument("--name", default="SBWC2")
     a = ap.parse_args()
 
-    src = Path(a.cue).resolve()
-    files, ret = _track(src)
-    md5 = hashlib.md5(ret.data).hexdigest()
-    if md5 != RETAIL_MD5:
-        raise SystemExit("Track 01 md5 %s is not the Redump image's %s" % (md5, RETAIL_MD5))
-    rc2_files, t1 = _track(Path(a.rc2).resolve())
-    md5 = hashlib.md5(t1.data).hexdigest()
-    if md5 != RC2_MD5:
-        raise SystemExit("RC2 Track 01 md5 %s is not RC2's %s" % (md5, RC2_MD5))
-    if len(rc2_files) != len(files):
-        raise SystemExit("RC2 and the Redump image have different tracks")
-    ip = boot_ip(b"".join(ret.user(n) for n in range(16)))
-    lib = Path(a.hook).read_bytes()
+    disc = Disc(a.cue)
+    check_source(md5(disc.t1.data))
+    if disc.first() != "1.BIN":
+        raise SystemExit("1.BIN is not the root's first record: our launcher loads the game directory's first file")
+    erec, e0 = disc.file("1.BIN")
+    if md5(e0) != EXE_MD5 or len(e0) != EXE_SIZE:
+        raise SystemExit("1.BIN is not the retail one")
+    b2 = disc.file("2.BIN")[1]
+    if md5(b2) != BIN2_MD5 or any(b2[0xD0000:]):
+        raise SystemExit("2.BIN is not the retail one (or holds data past the hook's load cap)")
+    if disc.names()[DATA_FID - 2] != "DATA":
+        raise SystemExit("record %d of the root is not DATA (1.BIN's GFS_LoadDir(%d))" % (DATA_FID, DATA_FID))
+    disc.check_ecc(erec[2])
+    for r in disc.entries():                # their ".." names the retail root, which becomes WC2/ in place
+        if r[4] and (disc.record("..", r[1])[2:4] != disc.root or any(x[4] for x in disc.entries(r[1]))):
+            raise SystemExit("%s is not one level below the root" % r[1])
+
     sym = symbols(Path(a.hook).with_suffix(".sym"))
-    recs = _recs(t1)
-    for lba in (0, recs["RALLY/0"][2]):
-        if mode1_sector(lba, t1.user(lba)) != bytes(t1.data[lba * mkdisc.SECTOR:(lba + 1) * mkdisc.SECTOR]):
-            raise SystemExit("EDC/ECC rebuild does not reproduce the original sector; refusing")
-
-    def write_file(lba, data):
-        tail = t1.extent(lba, len(data) + (-len(data) % mkdisc.USER))[len(data):]   # keep the last sector's tail
-        padded = data + tail
-        for k in range(len(padded) // mkdisc.USER):
-            t1.data[(lba + k) * mkdisc.SECTOR:(lba + k + 1) * mkdisc.SECTOR] = \
-                mode1_sector(lba + k, padded[k * mkdisc.USER:(k + 1) * mkdisc.USER])
-
-    old = {n: t1.extent(r[2], r[3]) for n, r in recs.items()}
-    new = patch_files(old, lib, sym)
-    ipo = RC2_COPY[0][1] - LOAD                     # the stub copies the system IP's copy to 0x06002000
-    if old["RALLY/0"][ipo:ipo + RC2_COPY[0][2]] != b"".join(ret.user(n) for n in range(16)):
-        raise SystemExit("RC2's copy of the system IP is not the Redump image's: not built from it")
-    for n in ("RALLY/0", "GAMEINFO/GAMEINFO.BIN"):
-        assert len(new[n]) == len(old[n])
-        write_file(recs[n][2], new[n])
-    write_file(0, ip)
-
-    out = Path(a.outdir)
-    out.mkdir(parents=True, exist_ok=True)
-    t1_name = "%s (Track 1).bin" % a.name
-    (out / t1_name).write_bytes(t1.data)
-    for f in files[1:]:
-        link_or_copy(src.parent / f, out / f)
-    cue = out / (a.name + ".cue")
-    with open(cue, "w", newline="\n") as f:
-        f.write(src.read_text().replace('"%s"' % files[0], '"%s"' % t1_name, 1))
-    print("%s: /RALLY/0 (library %d bytes, mailbox %08X), GAMEINFO title %s" % (cue, len(lib), MAILBOX, TITLE.decode()))
+    tail, text2 = split_hook(Path(a.hook).read_bytes(), sym)
+    hf = hook_file(tail, sym)
+    sysip = disc.ip(16 * USER)
+    disc.write_ip(system_ip(sysip))
+    blobs = front.blobs(a)                  # our loader and the switchboard image's slot (own_tree takes it from here)
+    disc.cut()
+    hook_lba, kip = lay_out(disc, blobs, hf, lambda lba: wc2_ip(sysip, text2, sym, lba, len(hf), zlib.crc32(hf)))
+    cue = disc.write(a.outdir, a.name)
+    check = finish(a, cue, blobs, IP_NAME, kip, GAME_DIR, "1.BIN")
+    rec, got = check.file("1.BIN", GAME_DIR)
+    assert rec[2:4] == erec[2:4] and got == e0, "verify failed (WC2/1.BIN is not the retail file at its LBA)"
+    assert check.names(GAME_DIR)[DATA_FID - 2] == "DATA", "verify failed (WC2's record %d is not DATA)" % DATA_FID
+    hrec, got = check.file(HOOK_NAME)
+    assert hrec[2] == hook_lba and got == hf, "verify failed (HOOK.BIN)"
+    print("WC2IP.BIN    hook_boot %d bytes at %08X, AIP jump %08X -> %08X" % (len(text2), TEXT2, EXE, sym["_hook_boot"]))
+    print("HOOK.BIN     hook image %d bytes (to %08X at %08X), lba %d, crc32 %08X" % (
+        len(hf), sym["_image_end"], HOOK_BASE, hook_lba, zlib.crc32(hf)))
+    print("WC2/         the retail root's records, every retail file unchanged at its LBA")
+    disc.print_layout()
+    print("wrote        %s" % cue)
+    print("track01      md5 %s" % md5(disc.t1.data))
 
 
 if __name__ == "__main__":

@@ -39,6 +39,9 @@ int bupraw_find(uint8_t (*rd)(uint32_t i), const char* name, uint8_t* out, int m
     size_t len = strnlen(name, 11);
     static stream_t s;
 
+    for (uint32_t i = 0; i < 16; i++)
+        if (rd(i) != (uint8_t)"BackUpRam Format"[i])
+            return -1;
     for (uint32_t b = 2; b < BLOCKS; b++) {
         uint32_t a = b * BLOCK;
         if (!(rd(a) & 0x80))
@@ -92,6 +95,11 @@ int bupraw_session(const uint8_t* save, int got, const char* name, int max)
         return 0;
     uint32_t size = (uint32_t)save[28] << 24 | (uint32_t)save[29] << 16 | (uint32_t)save[30] << 8 | save[31];
     return size == (uint32_t)(got - BUPRAW_DIR) ? got : 0;
+}
+
+int bupraw_own(int mine, int got, int own)
+{
+    return own && (!mine || (mine > 0 && mine == got));
 }
 
 int bupraw_block(uint8_t* out, const uint8_t* save, int n, int own)

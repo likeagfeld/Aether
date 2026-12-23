@@ -61,6 +61,21 @@ public class OnlineBucketsTests
     }
 
     [Fact]
+    public void A_disc_with_our_image_names_is_read_first_and_the_old_names_still_are()
+    {
+        using var t = new TempCard();
+        string ours = OnlineDiscFixture.Make(Path.Combine(t.Dir, "n"), "New", 0x21, "NEW NAMES", front: "AETHER", image: "SB.BIN");
+        string mixed = OnlineDiscFixture.Make(Path.Combine(t.Dir, "m"), "Mixed", 0x23, "MIXED", front: "XBAND", image: "SB.BIN");
+        Assert.Equal(OnlineKind.AetherOnline, OnlineBuckets.Detect(ours));
+        Assert.Equal((0x21u, "NEW NAMES"), OnlineIndex.ReadDisc(ours));
+        Assert.Equal(OnlineKind.AetherOnline, OnlineBuckets.Detect(Cue(Path.Combine(t.Dir, "o"), "Old", payload: true)));
+        Assert.Equal(OnlineKind.None, OnlineBuckets.Detect(mixed));
+        Assert.Null(OnlineIndex.ReadDisc(mixed));
+        Assert.Equal(OnlineKind.None, OnlineBuckets.Detect(OnlineDiscFixture.Make(Path.Combine(t.Dir, "e"), "Empty", 0x24, "E",
+                                                                                  payload: false, front: "AETHER", image: "SB.BIN")));
+    }
+
+    [Fact]
     public void The_detector_tells_the_three_kinds_apart()
     {
         using var t = new TempCard();

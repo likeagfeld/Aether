@@ -1,175 +1,156 @@
 #!/usr/bin/env python3
-"""Build a copy of Saturn Bomberman (USA) with the network pad hook.
+"""Build Saturn Bomberman's online disc from the retail disc, Saturn Bomberman (USA) MK-81070 V1.003 as Redump has it.
 
-  mkbomb.py SRC.cue OUTDIR [--hook build/hook.bin] [--name BM8] [--loader LOADER.BIN]
+  mkbomb.py SRC.cue OUTDIR [--hook build/hook.bin] [--name BM8] [--loader build/loader.bin]
 
-Appends build/hook.bin to XBAND/H2HLIBUS.BIN (loaded at 0x06002F00; the hook links at 0x06005194) and moves the
-file to the extent of XBAND/THEME00/XBANDSET.BMP (a screen the switchboard never shows: H2HLIBUS's own
-5 sectors end at 0x06005700), writes the hook's .text2 over 0KRNL.BIN's network-mode round sync (never run in a local game), and points two 0KRNL.BIN literals at it: SBL's per-get in the vblank pad
-read, and the input task's per-frame copy; H2HLIBUS's modem power cycle and UART init go through the hook too. The root's first file `0` (the US disc's NetLink launcher) becomes the
-LOADER.BIN of the boot files, and the IP's first-read address its 0x00280000, as on the other online discs:
-with a modem the LOADER boots XBAND/XBAND.BIN (the switchboard after mkdisc.py), without one the game runs locally.
-New Track 01 with fresh EDC/ECC, new cue beside the untouched tracks. Never writes to SRC.
+No retail file is written and none moves: 0KRNL.BIN, Hudson's network library XBAND/H2HLIBUS.BIN, FLD_KNL.BIN, the
+retail front end and every other file stay byte for byte at their retail LBAs, unreferenced where they are old network
+files (nothing loads the library or boots the old launcher). New files go after the last retail file, with a fresh
+postgap, in a new root (the PVD names it; the retail root's sector stays as it was):
+
+  0            our loader (sb/build/loader.bin), the root's first file (the IP's first read, now 0x00280000); the
+               retail root's other records follow in their order (no file id moves), then ours
+  OLDBOOT/0    the retail launcher `0` (the NetLink front end), its record only: its extent is the retail one
+  AETHER/SB.BIN an empty slot for the switchboard (mkdisc.py --own-boot --keep-retail fills it)
+  AETHER.DSC   the description: game BOMSS, IP BOMBIP.BIN, no library, our launcher
+  HOOK.BIN     the hook image (.text and .data of build/hook.bin, to _image_end), read to its home by hook_boot
+  BOMBIP.BIN   SAMPLEIP.BIN with hook_boot (.text2) in its tail, the IP's last jump (literal IP+0xEA8) on hook_boot and
+               HOOK.BIN's LBA, size and CRC-32 in .text2's last 12 bytes (bomb_hookfile)
+
+hook_boot reads HOOK.BIN, puts 0KRNL.BIN's words in RAM (bomb_sites.h bomb_boot: the per-get and input-step literals,
+the save names, and the 26 literals that name the library's table slots, which name the hook's bomb_lib instead) and
+enters the kernel. Every changed sector gets fresh EDC/ECC; the audio tracks are linked or copied. Never writes to SRC.
 """
 
 import argparse
-import hashlib
 import struct
 import sys
+import zlib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent.parent / "tools"))
-from mkdisc import SECTOR, USER, Track, find, link_or_copy, mode1_sector, parse_cue  # noqa: E402
+sys.path.insert(0, str(HERE.parent / "common"))
+import front  # noqa: E402
+import mkdisc  # noqa: E402
+from disclayout import (IP_FIRST_READ, LOADER_ADDR, USER, Disc, dir_record, iso_key, md5, pack_dir, put32,  # noqa: E402,F401
+                        raw_records, rewrite_file, split_hook, symbols, u32, write_at)
+# other patch steps take rewrite_file and symbols from here
 
-LIB_BASE = 0x06002F00
-HOOK_BASE = 0x06005194
-LIB_END = 0x06005FF8             # hook.ld's _hook_max: the switchboard's seeds
-LIB_HOME = ("THEME00", "XBANDSET.BMP")
-TEXT2, TEXT2_END = 0x060295F4, 0x060296B4      # hook.ld's .text2: 0KRNL.BIN's network-mode round sync body
+RETAIL_MD5 = "b0911243c1b96bdab6ecb5a641e81b4b"     # Redump Saturn Bomberman (USA) (1S), Track 01
+KRNL_MD5 = "1838edbb4add33a42f379a8f5e23e1ff"       # BOMSS/0KRNL.BIN
+IP_MD5 = None                                       # SAMPLEIP.BIN: checked by its first read and last jump below
 KRNL_BASE = 0x06006000
-KRNL_MD5 = "1838edbb4add33a42f379a8f5e23e1ff"
-GETPER = 0x06098EA4
-GETPER_LIT = 0x06007514          # literal loaded by the vblank pad read at 0x06007478
-STEP = 0x06029364
-STEP_LIT = 0x060070D0            # literal loaded by the input task at 0x06007024
-SAVE_PREFIX = 0x060B6B58         # "%s%02d"'s prefix for every save file: the online disc's own saves, never retail's
-SAVE_NAMES = (b"BOMBERSS_", b"BOMBERSO_")
-POWER_CYCLE, UART_INIT = 0x060038C4, 0x06004880
-LIB_LITS = ((0x06004B1C, POWER_CYCLE, "_hook_power_cycle"), (0x06004B58, POWER_CYCLE, "_hook_power_cycle"),
-            (0x06004634, UART_INIT, "_hook_uart_init"), (0x06004C10, UART_INIT, "_hook_uart_init"))
-LOADER = HERE.parent.parent / "lib" / "LOADER.BIN"
-LOADER_MD5 = "24302e3f9f63a0dcf94ac76704d980e5"
-LOADER_ADDR = 0x00280000
-IP_FIRST_READ = 0xF0
-IP_JUMP_LIT = 0xE28              # the IP's own code is `jmp` to this literal (the launcher's address)
+IP_BASE = 0x06002000
+IP_JUMP_LIT = 0xEA8                                 # SAMPLEIP.BIN's last jump: mov.l @(lit),r3; jmp @r3 (0x06002EA0)
+SYS_JUMP_LIT = 0xE28                                # the system IP's own code: `jmp` through this literal
+GAME_DIR, IP_NAME, NEW_IP, HOOK_NAME, OLD_DIR = "BOMSS", "SAMPLEIP.BIN", "BOMBIP.BIN", "HOOK.BIN", "OLDBOOT"
 
 
-def symbols(path):
-    out = {}
-    for line in Path(path).read_text().splitlines():
-        w = line.split()
-        if len(w) == 3:
-            out[w[2]] = int(w[0], 16)
-    return out
+def check_source(md5):
+    """Only the vanilla Redump Track 01: never a modified or classic build."""
+    if md5 != RETAIL_MD5:
+        raise SystemExit("Track 01 md5 %s is not Saturn Bomberman (USA)'s Redump Track 01 %s" % (md5, RETAIL_MD5))
 
 
-def rewrite_file(t1, rec, data):
-    """Write data over a file's extent (must fit its sectors) and set its directory size."""
-    _, _, lba, size, _, rsec, roff = rec
-    if len(data) > -(-size // USER) * USER:
-        raise SystemExit("%s: %d bytes do not fit the extent" % (rec[1], len(data)))
-    padded = data + b"\x00" * (-len(data) % USER)
-    for k in range(len(padded) // USER):
-        t1.write_user(lba + k, padded[k * USER:(k + 1) * USER])
-    sec = bytearray(t1.user(rsec))
-    sec[roff + 10:roff + 18] = struct.pack("<I", len(data)) + struct.pack(">I", len(data))
-    t1.write_user(rsec, bytes(sec))
+def bomb_ip(ip, text2, sym, hook_lba, hook_size, hook_crc):
+    """BOMBIP.BIN: SAMPLEIP.BIN, hook_boot (.text2) at its link address after it, the last jump on hook_boot and
+    bomb_hookfile (.text2's last 12 bytes) naming HOOK.BIN."""
+    if u32(ip, IP_FIRST_READ) != KRNL_BASE or u32(ip, IP_JUMP_LIT) != KRNL_BASE:
+        raise SystemExit("SAMPLEIP.BIN's first read / last jump are not the retail ones (%08X)" % KRNL_BASE)
+    lits = [o for o in range(0x100, len(ip) - 3, 2) if u32(ip, o) == KRNL_BASE]
+    if lits != [IP_JUMP_LIT]:
+        raise SystemExit("SAMPLEIP.BIN names %08X at %s, not at %X alone" % (KRNL_BASE, [hex(x) for x in lits],
+                                                                             IP_JUMP_LIT))
+    t2 = sym["_text2"]
+    if t2 < IP_BASE + len(ip) or not t2 <= sym["_hook_boot"] < sym["_text2_end"] or len(text2) != sym["_text2_end"] - t2:
+        raise SystemExit("hook .text2 is not linked after SAMPLEIP.BIN (%08X)" % (IP_BASE + len(ip)))
+    d = sym["_bomb_hookfile"] - t2
+    if sym["_bomb_hookfile"] + 12 != sym["_text2_end"] or any(text2[d:]):
+        raise SystemExit("bomb_hookfile is not .text2's last 12 bytes, zero in the build")
+    k = bytearray(ip) + bytes(t2 - IP_BASE - len(ip)) + bytearray(text2)
+    struct.pack_into(">III", k, t2 - IP_BASE + d, hook_lba, hook_size, hook_crc)
+    struct.pack_into(">I", k, IP_JUMP_LIT, sym["_hook_boot"])
+    return bytes(k)
 
 
 def main():
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cue")
     ap.add_argument("outdir")
     ap.add_argument("--hook", default=str(HERE / "build" / "hook.bin"))
     ap.add_argument("--name", default="BM8")
-    ap.add_argument("--loader", default=str(LOADER))
+    front.args(ap)                  # --loader: ours; mkdisc.py --own-boot --keep-retail then fills AETHER/SB.BIN
     a = ap.parse_args()
 
-    src_cue = Path(a.cue).resolve()
-    files = parse_cue(src_cue)
-    t1 = Track(src_cue.parent / files[0])
-    pvd = t1.user(16)
-    root = struct.unpack("<I", pvd[158:162])[0], struct.unpack("<I", pvd[166:170])[0]
+    disc = Disc(a.cue)
+    t1, date = disc.t1, disc.date
+    check_source(md5(t1.data))
+    names = {r[1]: r for r in disc.entries()}
+    if disc.first() != "0" or names["0"][4]:
+        raise SystemExit("the retail root's first file is not 0")
+    for n in (OLD_DIR, "AETHER", mkdisc.DESC_NAME, NEW_IP, HOOK_NAME):
+        if n in names:
+            raise SystemExit("the retail root already has %s" % n)
+    if md5(disc.file("0KRNL.BIN", GAME_DIR)[1]) != KRNL_MD5:
+        raise SystemExit("0KRNL.BIN is not the MK-81070 V1.003 one this port was written for")
+    if disc.first(GAME_DIR) != "0KRNL.BIN":
+        raise SystemExit("0KRNL.BIN is not BOMSS's first file: the launcher loads the game directory's first file")
+    disc.check_ecc(disc.root[0])
 
-    bom = find(t1, *root, "BOMSS")
-    krec = find(t1, bom[2], bom[3], "0KRNL.BIN")
-    krnl = bytearray(t1.extent(*krec[2:4]))
-    if hashlib.md5(krnl).hexdigest() != KRNL_MD5:
-        raise SystemExit("0KRNL.BIN is not the MK-81070 V1.003 one this patch was written for")
-    xb = find(t1, *root, "XBAND")
-    lrec = find(t1, xb[2], xb[3], "H2HLIBUS.BIN")
-    lib = t1.extent(*lrec[2:4])
-    if LIB_BASE + len(lib) > HOOK_BASE:
-        raise SystemExit("H2HLIBUS.BIN overlaps the hook")
-
-    o = lrec[2] * SECTOR
-    if mode1_sector(lrec[2], t1.user(lrec[2])) != bytes(t1.data[o:o + SECTOR]):
-        raise SystemExit("EDC/ECC rebuild does not reproduce the original sector; refusing")
-
-    hook = Path(a.hook).read_bytes()
     sym = symbols(Path(a.hook).with_suffix(".sym"))
-    if sym["_hook_getper"] != HOOK_BASE:
-        raise SystemExit("hook_getper is not at %08X" % HOOK_BASE)
-    hook, text2 = hook[:sym["_hook_end"] - HOOK_BASE], hook[sym["_hook_end"] - HOOK_BASE:]
-    if sym.get("_text2", TEXT2) != TEXT2 or TEXT2 + len(text2) > TEXT2_END:
-        raise SystemExit("hook .text2 is not at %08X or runs past %08X" % (TEXT2, TEXT2_END))
-    lib = bytearray(lib)
-    for lit, old, name in LIB_LITS:
-        off = lit - LIB_BASE
-        if struct.unpack(">I", lib[off:off + 4])[0] != old:
-            raise SystemExit("H2HLIBUS.BIN literal at %08X is not %08X" % (lit, old))
-        lib[off:off + 4] = struct.pack(">I", sym[name])
-    newlib = bytes(lib) + b"\x00" * (HOOK_BASE - LIB_BASE - len(lib)) + hook
-    if LIB_BASE + len(newlib) > LIB_END:
-        raise SystemExit("hook too big: ends at %08X, past %08X" % (LIB_BASE + len(newlib), LIB_END))
-    th = find(t1, xb[2], xb[3], LIB_HOME[0])
-    home = find(t1, th[2], th[3], LIB_HOME[1])
-    sec = bytearray(t1.user(lrec[5]))
-    sec[lrec[6] + 2:lrec[6] + 10] = struct.pack("<I", home[2]) + struct.pack(">I", home[2])
-    t1.write_user(lrec[5], bytes(sec))
-    lrec = find(t1, xb[2], xb[3], "H2HLIBUS.BIN")
-    if lrec[2] != home[2]:
-        raise SystemExit("H2HLIBUS.BIN did not move")
-    rewrite_file(t1, (None, None, home[2], home[3]) + tuple(lrec[4:]), newlib)
+    tail, text2 = split_hook(Path(a.hook).read_bytes(), sym)
+    hf = tail + bytes(sym["_image_end"] - sym["_hook_start"] - len(tail))
+    loader = front.blobs(a)["LOADER.BIN"]
+    dsc = mkdisc.desc_text(dict(mkdisc.disc_desc(t1, disc.root)[0], info=None, ip=NEW_IP, lib=None, launcher=None))
 
-    for lit, old, new in ((GETPER_LIT, GETPER, HOOK_BASE), (STEP_LIT, STEP, sym["_hook_step"])):
-        off = lit - KRNL_BASE
-        if struct.unpack(">I", krnl[off:off + 4])[0] != old:
-            raise SystemExit("literal at %08X is not %08X" % (lit, old))
-        krnl[off:off + 4] = struct.pack(">I", new)
-    krnl[TEXT2 - KRNL_BASE:TEXT2 - KRNL_BASE + len(text2)] = text2
-    off = SAVE_PREFIX - KRNL_BASE
-    if krnl[off:off + 9] != SAVE_NAMES[0]:
-        raise SystemExit("save name prefix at %08X is not %r" % (SAVE_PREFIX, SAVE_NAMES[0]))
-    krnl[off:off + 9] = SAVE_NAMES[1]
-    rewrite_file(t1, krec, bytes(krnl))
+    disc.cut()
+    root, old_dir, sb_dir = disc.append(bytes(1)), disc.append(bytes(1)), disc.append(bytes(1))
+    hook_lba = disc.append(hf)
+    bip = bomb_ip(disc.file(IP_NAME)[1], text2, sym, hook_lba, len(hf), zlib.crc32(hf))
+    new = {n: dir_record(n, lba if lba else disc.append(d), len(d), False, date) for n, lba, d in (
+        ("0", 0, loader), (mkdisc.DESC_NAME, 0, dsc), (NEW_IP, 0, bip), (HOOK_NAME, hook_lba, hf))}
+    image = dir_record(mkdisc.IMAGE, disc.append(bytes(front.SB_SLOT)), front.SB_SLOT, False, date)
+    disc.close()
 
-    loader = Path(a.loader).read_bytes()
-    if hashlib.md5(loader).hexdigest() != LOADER_MD5:
-        raise SystemExit("%s is not the LOADER.BIN this was tested with" % a.loader)
-    rewrite_file(t1, find(t1, *root, "0"), loader)
-    ip = bytearray(t1.user(0) + t1.user(1))
-    if struct.unpack(">I", ip[IP_FIRST_READ:IP_FIRST_READ + 4])[0] != 0x06010000:
-        raise SystemExit("IP first-read address is not the launcher's 06010000")
-    if struct.unpack(">I", ip[IP_JUMP_LIT:IP_JUMP_LIT + 4])[0] != 0x06010000:
-        raise SystemExit("IP code does not jump through %X" % IP_JUMP_LIT)
-    for off in (IP_FIRST_READ, IP_JUMP_LIT):
-        ip[off:off + 4] = struct.pack(">I", LOADER_ADDR)
-    t1.write_user(0, bytes(ip[:USER]))
-    t1.write_user(1, bytes(ip[USER:]))
+    # The retail root's records in their order, so no file id moves (BOMSS stays record 3, the boot directory), `0`
+    # ours in place; our new records appended after them, as mkdisc.py appends COVER.BIN.
+    retail = {r[1]: raw for r, raw in raw_records(t1, *disc.root) if r[1] not in (".", "..")}
+    kept = [new["0"] if n == "0" else raw for n, raw in retail.items()]
+    ours = ([dir_record("AETHER", sb_dir, USER, True, date)] +
+            [new[n] for n in sorted((mkdisc.DESC_NAME, NEW_IP, HOOK_NAME), key=iso_key)] +
+            [dir_record(OLD_DIR, old_dir, USER, True, date)])
+    for lba, raws in ((root, kept + ours), (old_dir, [retail["0"]]), (sb_dir, [image])):
+        write_at(t1, lba, pack_dir(lba, USER, root, USER, raws, date))
+    # `..` of the retail root's subdirectories names the retail root: they stay as they were (no retail sector moves)
 
-    out = Path(a.outdir)
-    out.mkdir(parents=True, exist_ok=True)
-    t1_name = "%s (Track 01).bin" % a.name
-    (out / t1_name).write_bytes(t1.data)
-    cue_text = src_cue.read_text().replace('"%s"' % files[0], '"%s"' % t1_name, 1)
-    for f in files[1:]:
-        if not (out / f).exists():
-            link_or_copy(src_cue.parent / f, out / f)
-    (out / ("%s.cue" % a.name)).write_text(cue_text)
+    sysip = disc.ip(2 * USER)
+    if u32(sysip, IP_FIRST_READ) != 0x06010000 or u32(sysip, SYS_JUMP_LIT) != 0x06010000:
+        raise SystemExit("the system IP's first read / jump are not the retail launcher's 06010000")
+    put32(sysip, IP_FIRST_READ, LOADER_ADDR)
+    put32(sysip, SYS_JUMP_LIT, LOADER_ADDR)
+    disc.write_ip(sysip)
+    pvd = bytearray(t1.user(16))
+    pvd[156:190] = dir_record("\x00", root, USER, True, date)
+    t1.write_user(16, bytes(pvd))
+    mkdisc.path_tables(t1)
 
-    check = Track(out / t1_name)
-    assert check.extent(*find(check, xb[2], xb[3], "H2HLIBUS.BIN")[2:4]) == newlib, "verify failed (lib)"
-    assert check.extent(*find(check, bom[2], bom[3], "0KRNL.BIN")[2:4]) == bytes(krnl), "verify failed (krnl)"
-    print("H2HLIBUS.BIN %d -> %d bytes, hook %d bytes at %08X" % (len(lib), len(newlib), len(hook), HOOK_BASE))
-    print("H2HLIBUS.BIN modem power cycle and UART init through the hook (%d literals)" % len(LIB_LITS))
-    print("0KRNL.BIN    literals %08X -> %08X, %08X -> %08X" % (GETPER_LIT, HOOK_BASE, STEP_LIT, sym["_hook_step"]))
-    print("0KRNL.BIN    .text2 %d bytes at %08X" % (len(text2), TEXT2))
-    print("0KRNL.BIN    save files %s01.. (retail: %s01..)" % (SAVE_NAMES[1].decode(), SAVE_NAMES[0].decode()))
-    print("0            LOADER.BIN (%d bytes), IP first read %08X" % (len(loader), LOADER_ADDR))
-    print("wrote        %s" % (out / ("%s.cue" % a.name)))
-    print("track01      md5 %s" % hashlib.md5(t1.data).hexdigest())
+    cue = disc.write(a.outdir, a.name)
+    front.finish(a, cue.parent / mkdisc.parse_cue(cue)[0], keep=True)
+    check, src = Disc(cue), Disc(a.cue)
+    assert check.first() == "0" and check.file("0")[1] == loader, "verify failed (loader first)"
+    assert check.file(HOOK_NAME)[1] == hf, "verify failed (HOOK.BIN)"
+    assert check.file(NEW_IP)[1] == bip, "verify failed (BOMBIP.BIN)"
+    retail = mkdisc.iso_extents(src.t1.data)[0]
+    for p, ext in retail.items():
+        assert check.t1.extent(*ext) == src.t1.extent(*ext), "verify failed (retail %s changed)" % p
+    print("HOOK.BIN     hook image %d bytes at %08X, lba %d, crc32 %08X" % (len(hf), sym["_hook_start"], hook_lba,
+                                                                         zlib.crc32(hf)))
+    print("BOMBIP.BIN   SAMPLEIP.BIN + hook_boot %d bytes at %08X; its last jump %08X -> %08X" % (
+        len(text2), sym["_text2"], KRNL_BASE, sym["_hook_boot"]))
+    print("0            our loader's slot (%d bytes); OLDBOOT/0 the retail launcher, unreferenced" % len(loader))
+    print("retail       every file unchanged at its retail LBA (%d files)" % len(retail))
+    print("wrote        %s" % cue)
+    print("track01      md5 %s" % md5(check.t1.data))
 
 
 if __name__ == "__main__":

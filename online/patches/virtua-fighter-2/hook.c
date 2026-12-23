@@ -5,6 +5,7 @@
 #define TITLE_INIT ((void (*)(void))0x0602EEF0)
 #define GAME_ENTRY ((void (*)(void))0x06004000)
 #define RNG_NEXT   ((unsigned long (*)(void))0x0604D3A0)
+#define PLAY_TIME  ((void (*)(void))0x06037830)    /* the vblank list's play-time callback (rts in a session) */
 
 #define SGL_PER    (*(const volatile unsigned char *volatile *)0x060F9C5C)   /* port 1's record; port 2's at +0x168 */
 #define RNG_STATE  (*(volatile unsigned long *)0x060FFF34)
@@ -27,10 +28,12 @@
 
 #define LS_SEATS PLAYERS
 #define LS_PADW  2
+#define LS_LEAVE_QUIET 20           /* fields with no main-loop pass (a load) before hook_vbl watches A+B+C+Start */
 #ifdef HARNESS
 #define LS_MB     0x26002800        /* rig/lsharness.py's mailbox, in IP code nothing runs after boot */
 #define LS_PADLOG
 #endif
+#define LS_NO_STUCK                 /* the freeze report: no vblank call yet (common/lsnet.h) */
 #include "lsnet.h"
 
 /* Code a session changes (row 0) and restores (row 1). The play-time pair is also set at boot (hook_boot). */
@@ -76,6 +79,54 @@ static struct {
     unsigned short vblanks;                             /* what the game reads as slSynch's call count */
 } G;
 
+/* slRandom on both SH-2s. The game's slave SH-2 draws player 2 (0x06017AF8, posted to it by the draw task 0x06017A78)
+   while the master draws player 1, and both reach the hair update's slRandom call (0x0602E14A): two unlocked
+   load-multiply-store passes over one state, so how many draws land depends on when the slave starts, which differs
+   between consoles. In a session slRandom's entry comes here (rand_split) and the slave draws from its own state:
+   same generator, nothing shared. Only r0 and r1 change and MACL is put back from r3, as slRandom does; r3 is saved
+   by slRandom's own sts macl,r3, the delay slot of the jmp. The slave is told by BCR1's bit 15, read the way the
+   BIOS's reset entry reads it. */
+unsigned long vf2_slave_rng;
+#define SLAVE_RNG   (*(volatile unsigned long *)((unsigned long)&vf2_slave_rng + 0x20000000))
+#define RAND_LIT    0x0604D560                              /* slRandom's multiplier literal, its only reader */
+#define RAND_JMP    ((volatile unsigned short *)0x0604D3A2)    /* its second instruction, mov.l @(820,gbr),r0 */
+#define RAND_JMP_WORD 0x412B                                /* jmp @r1 */
+extern void vf2_rand(void);
+__asm__(".text\n.align 2\n.global _vf2_rand\n"
+        "_vf2_rand: mov #-32,r0\n"
+        "  mov.l @r0,r0\n"
+        "  shll16 r0\n"
+        "  shll r0\n"
+        "  bt vf2_rand_slave\n"
+        "  mov.l vf2_rand_mul,r1\n"
+        "  mov.l @(820,gbr),r0\n"
+        "  mul.l r1,r0\n"
+        "  mov.l vf2_rand_inc,r1\n"
+        "  sts macl,r0\n"
+        "  add r1,r0\n"
+        "  bra vf2_rand_out\n"
+        "  mov.l r0,@(820,gbr)\n"
+        "vf2_rand_slave: mov.l vf2_rand_own,r1\n"
+        "  mov.l @r1,r0\n"
+        "  mov.l vf2_rand_mul,r1\n"
+        "  mul.l r1,r0\n"
+        "  mov.l vf2_rand_inc,r1\n"
+        "  sts macl,r0\n"
+        "  add r1,r0\n"
+        "  mov.l vf2_rand_own,r1\n"
+        "  mov.l r0,@r1\n"
+        "vf2_rand_out: swap.w r0,r1\n"
+        "  shlr16 r0\n"
+        "  lds r3,macl\n"
+        "  shll r1\n"
+        "  mov #0,r1\n"
+        "  rts\n"
+        "  addc r1,r0\n"
+        "  .align 2\n"
+        "vf2_rand_mul: .long 0x41C64E6D\n"
+        "vf2_rand_inc: .long 0x3039\n"
+        "vf2_rand_own: .long _vf2_slave_rng + 0x20000000\n");
+
 static unsigned long ls_hash(void)
 {
     unsigned long v = RNG_STATE ^ (unsigned long)COUNTDOWN ^ (MODE << 24);
@@ -88,6 +139,15 @@ static unsigned long ls_hash(void)
 static void lit(unsigned long at, unsigned long v)
 {
     *(volatile unsigned long *)at = v;
+}
+
+/* Set once, at a session's boot, before the game starts the slave SH-2 (which keeps its own cached copy of code it
+   has run), and never put back: a console that leaves the session keeps drawing this way until its reset. */
+static void rand_split(void)
+{
+    SLAVE_RNG = 0;
+    lit(RAND_LIT, (unsigned long)vf2_rand);
+    *RAND_JMP = RAND_JMP_WORD;
 }
 
 static void put_rec(int i, unsigned short pad, unsigned short edge)
@@ -135,13 +195,15 @@ static void disarm(void)
 }
 
 /* The session's save: the switchboard stages the host's at SAVE_STAGE; hook_boot keeps its header in bss and its data
-   at VF2_DATA_AT (the boot's own save-probe buffer, unused until a fight loads) until the boot has read it. */
+   at VF2_DATA_AT (the boot's own save-probe buffer, unused until a fight loads) until the title's init. */
 typedef long (*bup4)(long, long, long, long);
 static unsigned long save_head[11];
 #define LS_SAVE_AT   ((unsigned long)save_head)
-#define LS_SAVE_ON() (S.seats && LS_SAVE->magic == LS_SAVE_MAGIC)
 #define LS_SAVE_REAL(op, a, b, c, d) ((bup4)((unsigned long *)BIOS_BUP_TBL)[op])(a, b, c, d)
 #define VF2_DATA_AT  0x060C8000
+#ifdef HARNESS
+#define LS_SAVE_RIG 0x060AECD0, 0x0023C000       /* the game's own BupDir (set by its boot write) and image */
+#endif
 #include "vf2save.h"
 #define SAVE_STAGE ((volatile struct ls_save *)0x002FC000)
 
@@ -163,10 +225,20 @@ unsigned long hook_bup_tbl;                 /* the game's literals for 0x0600035
 static void hook_bup_init(long lib, long work, long cfg)
 {
     BIOS_BUP_INIT(lib, work, cfg);
-    hook_bup_tbl = LS_SAVE_ON() ? (unsigned long)bup_fake : BIOS_BUP_TBL;
+    /* a session's every call goes through ls_save_real; past its end the image is still the host's */
+    hook_bup_tbl = S.seats || LS_SAVE_ON() ? (unsigned long)bup_fake : BIOS_BUP_TBL;
 }
 
 const unsigned long hook_bup_init_ptr = (unsigned long)hook_bup_init;
+
+/* In the play-time callback's place in the game's vblank list (the literals 0x0600457C and 0x06029C34, mkvf2.py),
+   every field, loads included: there the main loop makes no pass, so the leave is watched here on SGL's own record. */
+void hook_vbl(void)
+{
+    if (S.armed)
+        ls_leave_field((local_pad() & LS_LEAVE) == LS_LEAVE);
+    PLAY_TIME();
+}
 
 /* In place of the main loop's pad update 0x0603385C (literal 0x0600410C), once per main-loop pass. */
 void hook_pad(void)
@@ -178,8 +250,11 @@ void hook_pad(void)
         PAD_UPDATE();
         return;
     }
+#ifdef HARNESS
+    ls_save_rig();
+#endif
     S.local = local_pad();
-    ls_leave_watch((S.local & LS_LEAVE) == LS_LEAVE);
+    ls_leave_step((S.local & LS_LEAVE) == LS_LEAVE);
     ls_next();
     if (!S.seats) {
         disarm();
@@ -211,11 +286,12 @@ void hook_title_init(void)
     if (S.seats && !S.armed) {
         patch(0);
         RNG_STATE = G.seed;
+        SLAVE_RNG = ~G.seed;
         TBL_RNG[0] = (unsigned char)(G.seed >> 8);
         TBL_RNG[1] = (unsigned char)(G.seed >> 16);
         for (i = 1; i < 4; i++)
             PAD_BLOCK[i] = PAD_BLOCK[12 + i] = 0;
-        vf2_save_data = 0;
+        vf2_title();
         for (i = 0; (long)TASKS[i] >= 0; i++)
             TASKS[i][4] = TASKS[i][5] = 0;
         ls_arm();
@@ -250,6 +326,7 @@ void hook_boot(void)
     if (S.seats) {                          /* play time stays the save's from the first field on */
         *patch_at[4] = patch_val[0][4];
         *patch_at[5] = patch_val[0][5];
+        rand_split();
     }
     for (p = (unsigned long *)0x00200000; p < lo; p++)
         *p = 0;

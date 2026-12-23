@@ -167,6 +167,7 @@ static void ls_wr(unsigned char v)
 
 static void ls_sysres(void);
 
+#define LS_NO_STUCK                 /* the freeze report: a game hook's, from its vblank */
 #include "patches/common/lsnet.h"
 
 static unsigned long ls_hash(void) { return s_hash; }

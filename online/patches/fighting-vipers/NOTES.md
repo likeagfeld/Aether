@@ -12,7 +12,7 @@ Verdict: feasible, built, not yet run. Everything below is from the disassembly 
 ```sh
 ./build.sh                                                            # build/hook.bin
 HARNESS=1 ./build.sh && FV_CUE="SRC.cue" /usr/bin/python3 -m unittest -v test_hook    # rig/lsharness.py fv
-FV_CUE="SRC.cue" SB_XBAND_LIB=DIR /usr/bin/python3 -m unittest -v test_mkfv          # host; prove_fail.py likewise
+FV_CUE="SRC.cue" /usr/bin/python3 -m unittest -v test_mkfv          # host; prove_fail.py likewise
 /usr/bin/python3 -I mkfv.py "SRC.cue" OUT --name SBFV --lib DIR       # the online layout + hook, untouched audio
 /usr/bin/python3 -I ../../mkdisc.py OUT/SBFV.cue SB --dial '#199#' --wait '#099#' --mailbox 06003FFC \
     --save FVIPER_ON:002FC000:C10 --zero-unread --game-id 0C542E8C
@@ -122,6 +122,33 @@ bytes are the fresh save, the rest is the backup menu's code (states 29/30).
    FVIPER_ON.
 6. Pause from either pad; a replay save attempt answers "full" alike on both.
 7. Real Saturn and the MiSTer: FLD_KNL with a 6-sector root (FV/ at fid 4) boots the game.
+
+## A+B+C+Start during a load (Beetle rig, 2026-12-22)
+
+The step runs once a main-loop pass, and a load makes no pass: 56 to 355 fields with no step (84, 72, 56, 355, 80, 56,
+330 in the first 3,000 runs), so a press wholly inside one was never seen. SGL's record stays live there and the
+game's vblank list runs every field. `hook_vbl` takes the play-time callback's place in that list (the boot's literal
+0x06022B90, the callback's only name on the disc: 176 of 178 files scanned) and gives lsnet's `ls_leave_field` this
+console's real record; the step calls `ls_leave_step` (LS_LEAVE_QUIET 20: after 20 fields with no step the fields
+count, two held in a row). It touches no SMPC or UART register before the leave.
+
+- Before: a 60-field press 30 fields into the 355-field load, and a 30-field press from its first field: not left.
+- After: the same 60-field press leaves 3 fields after it began; presses of 30, 22 and 21 fields from the load's
+  first field leave 19 fields after they began (the 20 quiet fields, then two); the 56-field load the same. In play
+  (run 300) and at the title (run 60) the leave comes at the run it did before (302, 62). On the guest's seat a
+  30-field press 30 fields into a load: 3 fields. The release build on the UART core with the launcher's real stub
+  and guard, the same press: 3 fields, the stub whole.
+- 3,000 runs with the same pads, this hook against the one before: the random state 0x060FFF3C, the countdown, the
+  mode and both pad blocks equal at every run but one sample taken a field early (the next 616 equal); 0 bad pads of
+  2,998, 0 stalls, the same number of fields.
+- hook_vbl costs 8 instructions a field out of a session and about 35 in one (19 of its own and the record's read).
+- A wait on the other console runs no step either: after the 20 fields it counts as quiet and the field's watch
+  leaves there too (read from the code; the rig has no partner that goes quiet).
+- A backup RAM call is never cut short. In a session the game's table is always bup_fake (with no shared save
+  ls_bup passes each call on), and lssave.h's ls_save_real holds the field's leave off around ls_bup's BIOS calls
+  (LS_LEAVE_HOLD): a press during one leaves once it is over (host tests; no rig run here). 4 bytes. The boot's two writes of the 3,088-byte file:
+  3,456 and 3,460 stores to backup RAM, each inside one rig field (internal memory; the rig has no cartridge).
+- Not run: a real console (the record's timing in a load, the guard's return from inside a CD read).
 
 ## Open
 
