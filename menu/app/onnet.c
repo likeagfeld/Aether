@@ -685,13 +685,14 @@ static void rt_add(uint32_t id)
 static void titles(void)
 {   /* the listed rooms' games first, then our room's and the players' (as long as places are left) */
     uint8_t i;
+    uint32_t t = s_diag.tmo;
     if (idx_hold()) return;                               /* the card is not answering: asked again once it does */
     s_nrt = s_rt_used = 0;
     for (i = 0; i < s_g.rooms.n && i < SB_MAX_ROOMS; i++) rt_add(s_g.rooms.room[i].game);
     rt_add(s_g.rgame);
     for (i = 0; i < SB_MAX_PEERS && (int)i < s_g.state.n; i++) rt_add(s_g.state.peer[i].game);
     idx_scan(title_one, 0);
-    if (idx_silent()) s_nrt = 0;                               /* not answered: none known, so the next draw asks again
+    if (s_diag.tmo != t) s_nrt = 0;                               /* not answered: none known, so the next draw asks again
                                                             * (a title left blank here was never read again) */
     s_rt_miss = 0;
 }
