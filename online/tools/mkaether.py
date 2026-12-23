@@ -6,7 +6,8 @@
     python3 mkaether.py source DISC RETAIL.cue    the entry's source.product and source.region from the retail IP.BIN
     python3 mkaether.py ready                     every entry's aether_ready, lite and played from AETHER_READY / AETHER_LITE / PLAYED
     python3 mkaether.py names                     every entry's display_name from DISPLAY_NAMES (metadata only: no version bump)
-    python3 mkaether.py check                     every entry against its patch, games.json and sbhelper (also a test)
+    python3 mkaether.py check                     every entry against its patch, games.json and sbhelper, and the room
+                                                  programs' list (mkrooms.py check) (also a test)
     python3 mkaether.py scan                      no patch supplies the old boot files (fingerprints.json; also a test)
     python3 mkaether.py fingerprint --library F --loader F --kernel F [--allow LIB ...]   fingerprints.json from local copies
 
@@ -43,6 +44,7 @@ import sys
 import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import mkrooms  # noqa: E402
 from mkdisc import unread_sectors  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -650,6 +652,8 @@ def make(disc, retail, built, hardware, ready=None, notes="", games=None, feed=N
     entry["version"], entry["changes"] = version, changes
     if notes:
         entry["notes"] = notes
+    if old and old.get("rooms") and old["match_id"] == entry["match_id"]:
+        entry["rooms"] = old["rooms"]
     doc["games"] = [e for e in doc["games"] if e["disc"] != disc] + [entry]
     save_feed(doc, feed)
     return entry
@@ -1033,7 +1037,7 @@ def main(argv=None):
             print("names: %s" % " ".join(set_names()))
             return 0
         if a.cmd == "check":
-            bad = check()
+            bad = check() + mkrooms.problems()
             for b in bad:
                 print(b)
             print("aether feed: %s" % ("OK" if not bad else "%d problems" % len(bad)))
