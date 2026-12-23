@@ -67,6 +67,21 @@ Pure logic in `fps_logic.h`, tested on the host.
   pad the next connected record (0x0600569A), so with all six there from the first frame P1-P6 = seats 1-6 (Mednafen
   showed the same with a real tap, ledger 1g). Seats past the room's and seats absent at run 0 are empty connectors
   (`F0 0F`), so the game plays them as CP. Waits are masked, in the interrupt (Bomberman's way); a lost call resets.
+- **Display-on** (`hook_disp_on`, patched at arm: 1ST 0x060043C4 `mov.b r11,@r2` -> `nop`, literal 0x06004420): a pad
+  step runs in the vblank-out when a frame waits (0x0605E9C4), and nothing clears that while the display is off, so a
+  frame() then leaves it set. A display-on landing in the vblank then took one step with no frame: a run more than the
+  other console, by each console's CD time. The hook clears it before the display goes on. Two consoles on the rig,
+  up to 90 ms of random extra seek time on one: 2 of 3 seeds split at run 5 before, 0 of 3 since.
+- **Check in parts** (`LS_PARTS_AT`): `state` the rand word, `fpf` the
+  frame counter, `fields` the display-ons that found a frame due, and the hint `cd` how many of those fell in the
+  vblank (it may differ: each console's CD time; each was a run too many before the display-on hook). Rig, one word
+  changed on one console at run 120: the rand word showed as `state` alone, the counter as `fpf` alone.
+- **If `fields` splits first** (check part 2), look at the display-off 0x0600443C: a vblank-in between frame()'s return
+  and its DISP_ON = 0, with a handler that runs past the vblank-out, gives that console one extra step. Only the 2nd
+  display-off of the boot (run 5) is open to it: the frame interval 0x060543CC is 0 there, so frame() returns with
+  FRAME_DUE still set (1 of 14 display-offs, boot to match). Rig: a vblank-in forced there ended at line 228 of a vblank
+  that lasts to line 262, no extra step; about 35 lines more would give one. Forced on one console: `fields` differs
+  from the next check (run 8), `fpf` from run 20, `state` and `cd` stay equal. Not seen by itself, so not fixed.
 - **Leave**: lsnet's leave (St A C B on this console's own pad: LEAD 0x80); the game's restart is off online.
 - **2ND.BIN** (on the disc): the title's countdown to the attract demo never runs out (0x0608A642 `dt r9` -> `clrt`)
   and starts at 0x510 (0x0608A506, 0x0608A6B0) so PRESS START shows steadily. The boot intros stay: they run by
