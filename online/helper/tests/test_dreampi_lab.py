@@ -13,6 +13,7 @@ import textwrap
 import time
 import types
 import unittest
+from unittest import mock
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -20,6 +21,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.dirname(HERE))
 import dreampi_answer  # noqa: E402
 import dreampi_lab as lab  # noqa: E402
+import fake_systemd  # noqa: E402
 from fake_systemd import D, W, Pi  # noqa: E402
 
 
@@ -491,6 +493,17 @@ class Killed(unittest.TestCase):
     """kill -9 after every command of a start, of the script alone (its child goes on) and of all it started: what is
     left is either a DreamPi nobody touched or the live unit, with its end and a true status; and `off` ends both."""
 
+    @classmethod
+    def setUpClass(cls):
+        cls.beside = subprocess.Popen(["/bin/sleep", "3000"])       # not the stand-ins': it must outlive them all
+
+    @classmethod
+    def tearDownClass(cls):
+        alive = cls.beside.poll() is None
+        cls.beside.kill()
+        cls.beside.wait()
+        assert alive, "a stand-in killed a process that is not its own"
+
     def left(self, pi, when):
         live = pi.state(W) == "active"
         log = pi.read(pi.log).splitlines()
@@ -549,11 +562,10 @@ class Killed(unittest.TestCase):
     def test_killed_while_the_unit_is_still_stopping_dreampi(self):
         pi = Pi(self, hang="dreampi.service")
         p = subprocess.Popen(["sh", os.path.join(os.path.dirname(HERE), "lab", "play_modem.sh"), "comp_off", "600"],
-                             env=dict(pi.env), stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT,
-                             start_new_session=True)
+                             env=dict(pi.env), stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
         self.assertTrue(pi.wait(lambda: "systemctl stop dreampi.service" in pi.read(pi.log)))
         self.assertEqual(pi.state(W), "activating")
-        os.killpg(p.pid, 9)
+        fake_systemd.kill_tree(p)
         p.wait(20)
         self.assertTrue(pi.wait(lambda: pi.state(W) == "active"))
         self.assertEqual((pi.state(D), pi.ctl()["setup"]), ("inactive", "comp_off"))
@@ -565,8 +577,7 @@ class Killed(unittest.TestCase):
         lock), then ends what it started."""
         pi = Pi(self, UNIT_ENV="", hang="dreampi.service")
         p = subprocess.Popen(["sh", os.path.join(os.path.dirname(HERE), "lab", "play_modem.sh"), "comp_off", "600"],
-                             env=dict(pi.env), stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT,
-                             start_new_session=True)
+                             env=dict(pi.env), stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
         self.assertTrue(pi.wait(lambda: "systemd-run" in pi.read(pi.log)))
         p.kill()                                        # the script alone; systemd-run waits for the unit's start
         p.wait(20)
@@ -574,6 +585,60 @@ class Killed(unittest.TestCase):
         self.assertEqual((rc, pi.state(W), pi.state(D)), (0, "inactive", "active"), pi.out)
         time.sleep(1)
         self.assertEqual((pi.state(W), pi.calls()), ("inactive", []))
+
+
+class Guard(unittest.TestCase):
+    """The stand-ins signal only what the test itself started; anything else raises and lives on."""
+
+    def child(self, *args):
+        p = subprocess.Popen(list(args))
+        self.addCleanup(p.wait)
+        self.addCleanup(p.kill)
+        return p
+
+    def refused(self, pid, root, start=None):
+        sent = []
+        with mock.patch.object(fake_systemd.os, "kill", lambda *a: sent.append(a)):
+            with self.assertRaises(fake_systemd.NotOurs):
+                fake_systemd.signal_ours(pid, root, 9, start)
+        self.assertEqual(sent, [])
+
+    def test_only_a_proven_descendant_is_signalled(self):
+        root, other = self.child("/bin/sleep", "60"), self.child("/bin/sleep", "60")
+        gone = subprocess.Popen(["/bin/sleep", "0"])
+        gone.wait()
+        for pid in (0, 1, -1, -root.pid, None, "", str(root.pid), True, os.getpid(), os.getppid(), other.pid, gone.pid):
+            self.refused(pid, root)
+        self.refused(root.pid, root, "another start time")              # the pid was given to another process
+        self.refused(root.pid, gone)                                    # its proof has ended
+        self.assertIsNone(other.poll())
+        self.assertIsNone(root.poll())
+        fake_systemd.signal_ours(root.pid, root, 9, fake_systemd.table()[root.pid][1])
+        self.assertEqual(root.wait(5), -9)
+
+    def test_kill_tree_takes_all_of_it_and_nothing_beside_it(self):
+        other = self.child("/bin/sleep", "60")
+        root = self.child("/bin/sh", "-c", "(/bin/sleep 61; :) & /bin/sleep 62 | /bin/cat; :")
+        end = time.monotonic() + 10
+        mine = []
+        while len(mine) < 5 and time.monotonic() < end:
+            t = fake_systemd.table()
+            mine = [p for p in t if root.pid in fake_systemd.line_of(t, p)]
+        self.assertGreaterEqual(len(mine), 5)
+        fake_systemd.kill_tree(root)
+        self.assertEqual(root.wait(5), -9)
+        while time.monotonic() < end and any(p in t and not t[p][2] for p in mine):
+            t = fake_systemd.table()
+        self.assertFalse([p for p in mine if p in t and not t[p][2]])
+        self.assertIsNone(other.poll())
+
+    def test_where_no_pid_can_be_proven_nothing_is_killed_and_it_says_so(self):
+        root = self.child("/bin/sleep", "60")
+        with mock.patch.object(fake_systemd.os.path, "exists", lambda p: False):       # no /proc, no ps
+            for f in (lambda: fake_systemd.kill_tree(root), lambda: fake_systemd.signal_ours(root.pid, root, 9)):
+                with self.assertRaisesRegex(RuntimeError, "cannot run"):
+                    f()
+        self.assertIsNone(root.poll())
 
 
 class Limit(unittest.TestCase):

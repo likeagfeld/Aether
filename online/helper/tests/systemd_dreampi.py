@@ -7,7 +7,6 @@ whole run, not from anything the scripts say."""
 import os
 import re
 import shutil
-import signal
 import subprocess
 import sys
 import threading
@@ -16,6 +15,9 @@ import time
 ENV = dict(os.environ, PATH="/usr/sbin:/usr/bin:/sbin:/bin")
 W, D = "sb-lab-dreampi.service", "dreampi.service"
 PLAY, LAB = "/src/lab/play_modem.sh", "/src/lab/dreampi_lab.sh"
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import fake_systemd  # noqa: E402
+
 CTL, END = "/run/sb-lab/ctl.json", "/run/sb-lab/end"
 STEP = "/run/step"
 LAST, MOST = [], 60
@@ -119,13 +121,7 @@ exec 8>&-
 if [ "$n" = "${STEP_AT:-0}" ]; then
     date +%s.%N > /run/step/at.new
     mv /run/step/at.new /run/step/at
-    read -r top pipe < /run/step/pids
-    case "$STEP_HOW" in
-        group)  kill -KILL "-$top" ;;
-        top)    kill -KILL "$top" ;;
-        term)   kill -TERM "$top" ;;
-        closed) kill -KILL "$pipe" ;;
-    esac
+    until [ -e /run/step/go ]; do /bin/sleep 0.02; done         # cut() kills what it wants to
 fi
 exit $rc
 """
@@ -237,11 +233,8 @@ def setup():
 
 def reset():
     """A clean start: nothing of the lab's left, dreampi.service listening."""
-    if LAST:
-        try:
-            os.killpg(LAST.pop(), signal.SIGKILL)
-        except OSError:
-            pass
+    if LAST and LAST[0].poll() is None:
+        fake_systemd.kill_tree(LAST[0])
     for f in ("/run/fault_fail", "/run/fault_hang", "/run/fakecall"):
         if os.path.exists(f):
             os.remove(f)
@@ -256,21 +249,15 @@ def reset():
     assert wait(lambda: "<LISTENING>" in sh("journalctl", "_PID=%d" % pid, "-o", "cat")[1], 20) is not None
 
 
-def spawn(args, at=0, how="", env=None):
-    """The script in its own process group, its output through a cat (what an SSH session is to it)."""
+def spawn(args, at=0, env=None):
+    """The script, its output through a cat (what an SSH session is to it)."""
     os.makedirs(STEP, exist_ok=True)
     out = open(STEP + "/out", "wb")
     cat = subprocess.Popen(["cat"], stdin=subprocess.PIPE, stdout=out)
-    e = dict(ENV, PATH="/shim:" + ENV["PATH"], SB_PLAY_PYTHON="/shim/python3", STEP_AT=str(at), STEP_HOW=how,
-             **(env or {}))
-    # it waits for its pid to be on file, so that step 1 can already signal it
-    p = subprocess.Popen(["/bin/sh", "-c", 'while [ ! -s /run/step/pids ]; do :; done; exec /bin/sh "$@"', "x"] + args,
-                         env=e, stdin=subprocess.DEVNULL, stdout=cat.stdin, stderr=cat.stdin,
-                         start_new_session=True)
+    e = dict(ENV, PATH="/shim:" + ENV["PATH"], SB_PLAY_PYTHON="/shim/python3", STEP_AT=str(at), **(env or {}))
+    p = subprocess.Popen(["/bin/sh"] + args, env=e, stdin=subprocess.DEVNULL, stdout=cat.stdin, stderr=cat.stdin)
     cat.stdin.close()
-    LAST[:] = [p.pid]
-    put(STEP + "/pids.new", "%d %d\n" % (p.pid, cat.pid))
-    os.rename(STEP + "/pids.new", STEP + "/pids")
+    LAST[:] = [p]
     return p, cat
 
 
@@ -288,21 +275,17 @@ def steps(args):
         return f.read().splitlines()
 
 
-def group_lives(pgid):
-    """An orphan of the script may still be at work."""
-    try:
-        os.killpg(pgid, 0)
-        return True
-    except OSError:
-        return False
-
-
 def cut(args, at, how):
     """The script interrupted after its at-th command, and what is left; then `off`. (the seconds off took, a note)"""
     reset()
     pid = main_pid(D)
-    p, cat = spawn(args, at, how)
-    assert wait(lambda: p.poll() is not None and not group_lives(p.pid), 120) is not None, "never ended"
+    p, cat = spawn(args, at)
+    assert wait(lambda: p.poll() is not None or os.path.exists(STEP + "/at"), 120) is not None, "never got there"
+    if os.path.exists(STEP + "/at"):
+        {"group": lambda: fake_systemd.kill_tree(p), "top": p.kill, "term": p.terminate, "closed": cat.kill}[how]()
+    put(STEP + "/go", "")
+    # its output (cat) ends once every orphan of it has
+    assert wait(lambda: p.poll() is not None and cat.poll() is not None, 120) is not None, "never ended"
     assert wait(lambda: states()[0] in ("active", "inactive"), 100) is not None, states()
     note = "" if os.path.exists(STEP + "/at") else "(this run had fewer commands) "
     if states()[0] == "active":
@@ -345,7 +328,8 @@ def back(why, most=BACK_MAX):
 
 
 def kill(unit):
-    os.kill(main_pid(unit), signal.SIGKILL)
+    rc, out = sh("systemctl", "kill", "-s", "KILL", "--kill-who=main", unit)        # systemd knows whose it is
+    assert rc == 0, out
 
 
 def case_wrapper_killed():
@@ -408,7 +392,8 @@ def case_the_stoppost_itself_killed_then_off():
     put("/run/fault_fail", "9999")
     kill(W)
     time.sleep(2)                       # the first ExecStopPost is over at once; the second tries for 25 s
-    os.kill(int(sh("systemctl", "show", "-p", "ControlPID", "--value", W)[1]), signal.SIGKILL)
+    rc, out = sh("systemctl", "kill", "-s", "KILL", "--kill-who=control", W)
+    assert rc == 0, out
     assert wait(lambda: states()[0] in ("inactive", "failed"), 60) is not None, states()
     assert states()[1] != "active", "nothing was broken"
     os.remove("/run/fault_fail")
@@ -434,7 +419,7 @@ def case_off_while_startpre_stops_dreampi():
     time.sleep(2)
     p, cat = spawn([PLAY, "comp_off", "600"], env=dict(SB_LAB_STOP_S="8"))
     assert wait(lambda: states()[0] == "activating", 20) is not None, states()
-    os.kill(p.pid, signal.SIGKILL)
+    p.kill()
     t0 = time.time()
     rc, out = sh("sh", PLAY, "off")
     assert rc == 0 and good(), (rc, states(), out)
@@ -456,7 +441,7 @@ def case_a_dreampi_that_ignores_stop():
     time.sleep(2)
     p, cat = spawn([PLAY, "comp_off", "600"], env=dict(SB_LAB_STOP_S="4"))
     time.sleep(3)
-    os.killpg(p.pid, signal.SIGKILL)        # with dreampi.service still "deactivating"
+    fake_systemd.kill_tree(p)               # with dreampi.service still "deactivating"
     assert wait(live, 60) is not None, states()
     os.remove("/run/fault_hang")
     assert sh("sh", PLAY, "off")[0] == 0 and good()
@@ -552,6 +537,9 @@ def case_what_a_call_gets_and_what_calls_says():
 
 def main(argv):
     global TTY
+    with open("/proc/1/environ", "rb") as f:
+        if b"container=docker" not in f.read().split(b"\0") or not os.path.isdir("/run/systemd/system"):
+            sys.exit("this runs only as PID 1 systemd's guest in systemd_dreampi.sh's container")
     if argv == ["modem"]:
         return modem()
     if argv == ["rebooted"]:

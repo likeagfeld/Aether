@@ -11,6 +11,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -64,13 +65,13 @@ stop*) echo inactive > "$S/$2" ;;
 esac
 exit 0
 '''
-# after a command of the script under test: count it, and at STEP_AT kill -9 the script (top) or all it started (group)
+# after a command of the script under test: count it, and at STEP_AT wait until step() has killed what it wants to
 STEP = r'''
 [ -n "${STEP_LOG:-}" ] || exit $rc
 echo "${0##*/} $*" >> "$STEP_LOG"
 [ "$(($(/usr/bin/wc -l < "$STEP_LOG")))" = "${STEP_AT:-0}" ] || exit $rc
-read -r top < "$STEP_LOG.pid"
-if [ "$STEP_HOW" = group ]; then /bin/kill -9 "-$top"; else /bin/kill -9 "$top"; fi
+: > "$STEP_LOG.at"
+until [ -e "$STEP_LOG.go" ]; do /bin/sleep 0.02; done
 exit $rc
 '''
 REAL = "cp mv rm mkdir chmod cat date tr grep tail awk python3".split()
@@ -159,7 +160,7 @@ def unit(argv):
         end = time.time() + float(dict(props).get("RuntimeMaxSec", 1e9))
         life = time.time() + 600        # a test that was itself killed leaves nothing for long
         while p.poll() is None and not os.path.exists(stop):
-            if time.time() > life:
+            if time.time() > life or os.path.exists(os.path.join(s, "kill main")):
                 p.kill()
             if time.time() > end:
                 result = "timeout"
@@ -180,6 +181,86 @@ def unit(argv):
     os._exit(0)
 
 
+class NotOurs(Exception):
+    """A pid not proven to be a process the test started: nothing was signalled."""
+
+
+def table():
+    """{pid: (ppid, start time, zombie)} from /proc or ps; raises if it does not show this very process rightly."""
+    t = {}
+    if os.path.exists("/proc/self/stat"):
+        for p in os.listdir("/proc"):
+            if p.isdigit():
+                try:
+                    with open("/proc/%s/stat" % p) as f:
+                        x = f.read().rsplit(")", 1)[1].split()
+                    t[int(p)] = (int(x[1]), x[19], x[0] in "ZX")
+                except (OSError, IndexError):
+                    pass
+    elif os.path.exists("/bin/ps"):
+        out = subprocess.run(["/bin/ps", "-axo", "pid=,ppid=,stat=,lstart="], stdout=subprocess.PIPE,
+                             env=dict(os.environ, LC_ALL="C"), universal_newlines=True).stdout
+        for ln in out.splitlines():
+            x = ln.split(None, 3)
+            if len(x) == 4:
+                t[int(x[0])] = (int(x[1]), x[3], x[2].startswith("Z"))
+    if t.get(os.getpid(), (None,))[0] != os.getppid():
+        raise RuntimeError("no /proc and no usable ps here: a pid cannot be proven ours, so nothing is killed and "
+                           "these tests cannot run")
+    return t
+
+
+def line_of(t, pid):
+    """pid and its ancestors, nearest first."""
+    out = []
+    while pid in t and pid not in out:
+        out.append(pid)
+        pid = t[pid][0]
+    return out
+
+
+def signal_ours(pid, root, sig, start=None):
+    """sig to pid, if it is root (a Popen of this process, still running) or descends from it now, and started at
+    start; else NotOurs. One positive pid, never a group."""
+    if type(pid) is not int or pid <= 1:
+        raise NotOurs("pid %r" % (pid,))
+    if root.poll() is not None:
+        raise NotOurs("the script under test has ended; pid %d cannot be proven its own" % pid)
+    t = table()
+    if pid in line_of(t, os.getpid()):
+        raise NotOurs("pid %d is the test runner or one of its ancestors" % pid)
+    line = line_of(t, pid)
+    if root.pid not in line or t[root.pid][0] != os.getpid():
+        raise NotOurs("pid %d does not descend from the script under test" % pid)
+    if start is not None and t[pid][1] != start:
+        raise NotOurs("pid %d is another process now" % pid)
+    os.kill(pid, sig)
+
+
+def kill_tree(root):
+    """kill -9 of root (a Popen of ours) and all it started: stopped from the top down until no new one appears, then
+    killed one by one from the bottom up, so that each is still proven by its parents."""
+    held, signalled = {}, [root.pid]
+    signal_ours(root.pid, root, signal.SIGSTOP)
+    while True:
+        t = table()
+        new = sorted((len(line_of(t, p)), p) for p in t
+                     if root.pid in line_of(t, p) and p not in signalled and not t[p][2])
+        if not new:
+            break
+        for _, p in new:
+            try:
+                signal_ours(p, root, signal.SIGSTOP, t[p][1])
+                held[p] = t[p][1]
+                signalled.append(p)
+            except (NotOurs, ProcessLookupError):       # it ended by itself in between
+                signalled.append(p)
+    for p in reversed(signalled[1:]):
+        if p in held:
+            signal_ours(p, root, signal.SIGKILL, held[p])
+    root.kill()
+
+
 def systemd_run(argv):
     s = os.environ["S"]
     with open(os.environ["LOG"], "a") as f:
@@ -188,8 +269,11 @@ def systemd_run(argv):
         return 1
     with open(os.path.join(s, W), "w") as f:
         f.write("activating\n")
-    if os.fork() == 0:                          # PID 1's side: nothing that kills the caller reaches it
+    child = os.fork()
+    if child == 0:                              # PID 1's side: no child of the caller, so killing that misses it
         os.setsid()
+        if os.fork():
+            os._exit(0)
         for fd in range(3, 20):
             try:
                 os.close(fd)
@@ -199,6 +283,7 @@ def systemd_run(argv):
         for fd in range(3):
             os.dup2(null, fd)
         unit(argv)
+    os.waitpid(child, 0)
     while True:
         with open(os.path.join(s, W)) as f:
             st = f.read().strip()
@@ -211,7 +296,8 @@ class Pi(object):
     """opts: active (the wrapper runs), dreampi (its state), env (dreampi's Environment), left/hard (the wrapper's
     limits, s from now), ss_helper, ss_tcp, ss_udp (ss output), ss_fails (a pattern), procs {pid: command line, ""
     for a zombie}, marks (journal lines), uid, locked, hang (a unit whose stop hangs), ctl (a live setting), fails
-    (dreampi.service's starts that fail), dies (its first start ends after 3 looks), and any variable of the stand-ins above (NO_WRAPPER, MAIN_S ...)."""
+    (dreampi.service's starts that fail), dies (its first start ends after 3 looks), and any
+    variable of the stand-ins above (NO_WRAPPER, MAIN_S ...)."""
 
     def __init__(self, case, **o):
         self.d = d = tempfile.mkdtemp()
@@ -270,11 +356,12 @@ class Pi(object):
         self.wait(lambda: self.state(W) in ("inactive", "failed"))
 
     def broken(self, tool, how, when="*"):
-        """tool fails from now on, for the arguments that match when: an exit code, "killed", "parent" (it takes the
-        shell that runs it along), or "empty" (exit 0, says nothing)."""
+        """tool fails from now on, for the arguments that match when: an exit code, "killed" (by itself), "parent"
+        (run() kills the shell that runs it), or "empty" (exit 0, says nothing)."""
         b = os.path.join(self.d, "broken")
         self.put(os.path.join(b, tool), "#!/bin/sh\ncase \"$*\" in %s) %s ;; esac\nexec %s \"$@\"\n" % (
-            when, {"killed": "kill -9 $$", "parent": "kill -9 $PPID; exit 1", "empty": "exit 0"}.get(
+            when, {"killed": "kill -9 $$", "parent": 'echo "$PPID" > "$S/kill me"; exec /bin/sleep 5',
+                   "empty": "exit 0"}.get(
                 how, "exit %s" % how), os.path.join(self.bin, tool)))
         os.chmod(os.path.join(b, tool), 0o755)
         self.env["PATH"] = b + os.pathsep + self.env["PATH"]
@@ -307,7 +394,14 @@ class Pi(object):
         with tempfile.TemporaryFile("w+") as out:
             p = subprocess.Popen(["sh", os.path.join(LAB, script)] + list(args), env=dict(self.env, **env), stdout=out,
                                  stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
-            rc = p.wait(90)
+            ask = os.path.join(self.s, "kill me")
+            end = time.time() + 90
+            while p.poll() is None and time.time() < end:
+                if os.path.exists(ask) and self.read(ask).endswith("\n"):
+                    signal_ours(int(self.read(ask)), p, signal.SIGKILL)
+                    os.remove(ask)
+                time.sleep(0.01)
+            rc = p.wait(1)
             out.seek(0)
             self.out = out.read()
         return rc, self.calls()
@@ -315,34 +409,44 @@ class Pi(object):
     def step(self, at, how, script, *args):
         """The script killed with -9 after its at-th command (0: never); the commands counted."""
         steps = os.path.join(self.d, "steps")
-        for p in (steps, steps + ".pid"):
+        for p in (steps, steps + ".at", steps + ".go"):
             if os.path.exists(p):
                 os.remove(p)
         self.put(steps, "")
-        with open(os.path.join(self.d, "step.out"), "w") as out:
-            p = subprocess.Popen(["/bin/sh", "-c", 'while [ ! -s "$STEP_LOG.pid" ]; do :; done; exec /bin/sh "$@"', "x",
-                                  os.path.join(LAB, script)] + list(args),
-                                 env=dict(self.env, STEP_LOG=steps, STEP_AT=str(at), STEP_HOW=how), stdout=out,
-                                 stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
-            self.put(steps + ".tmp", "%d\n" % p.pid)
-            os.rename(steps + ".tmp", steps + ".pid")
-            p.wait(90)
-
-        def over():                             # an orphan of the script may still be at work
-            try:
-                os.killpg(p.pid, 0)
-            except OSError:
-                return self.state(W) in ("active", "inactive", "failed")
-            return False
-        assert self.wait(over), "an orphan never ended"
-        self.out = self.read(os.path.join(self.d, "step.out"))
-        return self.read(steps).splitlines()
+        p = subprocess.Popen(["/bin/sh", os.path.join(LAB, script)] + list(args),
+                             env=dict(self.env, STEP_LOG=steps, STEP_AT=str(at)), stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, universal_newlines=True)
+        said = []
+        reader = threading.Thread(target=lambda: said.append(p.stdout.read()))
+        reader.daemon = True
+        reader.start()
+        self.wait(lambda: p.poll() is not None or os.path.exists(steps + ".at"), 90)
+        killed = os.path.exists(steps + ".at")
+        if killed:
+            if how == "group":
+                kill_tree(p)
+            else:
+                p.kill()
+        self.put(steps + ".go", "")
+        rc = p.wait(20)
+        reader.join(60)                         # its output ends once every orphan of the script has ended too
+        assert not reader.is_alive(), "an orphan never ended"
+        assert self.wait(lambda: self.state(W) in ("active", "inactive", "failed")), self.state(W)
+        self.out = said[0]
+        p.stdout.close()
+        done = self.read(steps).splitlines()
+        assert killed == (0 < at <= len(done)), "never got to command %d: %s" % (at, self.out)
+        assert not killed or rc == -signal.SIGKILL, "the script outlived its kill: exit %s" % rc
+        return done
 
     def state(self, u):
         return self.read(os.path.join(self.s, u)).strip()
 
     def kill_main(self):
-        os.kill(int(self.read(os.path.join(self.s, "main"))), signal.SIGKILL)
+        """kill -9 of the unit's main process, by the manager whose child it is."""
+        self.put(os.path.join(self.s, "kill main"), "")
+        assert self.wait(lambda: not os.path.exists(os.path.join(self.s, "main"))), "the unit has no main process"
+        os.remove(os.path.join(self.s, "kill main"))
 
     def ctl(self):
         try:
