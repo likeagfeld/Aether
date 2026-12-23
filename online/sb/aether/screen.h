@@ -16,8 +16,8 @@ void screen_live(const char* game);
 void screen_vblank(void);
 void screen_fade_out(void);      /* the card fades to black over the next 12 fields (the game is about to boot) */
 /* A Lite disc's cover (cover.h): read once from the drive, timed by the frame clock `now`, when no helper reply is
- * due; drawn in the room and the lobby. */
-void screen_cover(uint32_t (*now)(void));
+ * due; drawn in the room and the lobby. fps: the clock's rate. */
+void screen_cover(uint32_t (*now)(void), uint32_t fps);
 void screen_cover_use(uint32_t vram, uint16_t w, uint16_t h);    /* COVER.BIN as loaded at vram (0: none) */
 uint32_t screen_cover_vram(void);
 

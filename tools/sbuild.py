@@ -1008,7 +1008,7 @@ def check_igr(syms: dict, stub: dict, hook: dict, l1: bool = False, erase: dict 
           f"position-free, {len(stub['lits'])}+{len(hook['lits'])} literals and every branch inside", flush=True)
 
 
-CWX_TAIL, CWX_TAIL_END = 0x002FF000, 0x00300000   # menu/launcher/cwxplan.h OM_CWX_TAIL / _END
+CWX_TAIL, CWX_TAIL_END = 0x002FF000, 0x002FFFF8   # menu/launcher/cwxplan.h OM_CWX_TAIL / _END: OM_WARM_MARK after it
 CHK_MAX = 400                                     # menu/launcher/chkai.h OM_CHK_MAX: Kai's block, staged after the stub
 CHK_GUARD = 76                                    # OM_CHK_GUARD: a JHL boot's cheat guard, staged after the block
 CWX_HW = frozenset({0x06002000, 0x00200000, 0x06000290, 0x060002B0, 0x06000344, 0xFFFFFE92, 0x06002100, 0x0600026C,
@@ -1025,7 +1025,7 @@ def check_cwx(syms: dict, tail: dict) -> None:
     need(t0 == CWX_TAIL and t1 + (s1 - s0) + CHK_MAX <= CWX_TAIL_END,
          f"tail {t0:#x}..{t1:#x} + staged stub {s1 - s0} B + cheat block {CHK_MAX} B not inside "
          f"{CWX_TAIL:#x}..{CWX_TAIL_END:#x}")
-    for name in ("_om_cwx_go", "_om_cwx_hook", "___cwx_cell", "___cwx_par", "___cwx_res", "___cwx_chk"):
+    for name in ("_om_cwx_go", "_om_cwx_hook", "___cwx_cell", "___cwx_par", "___cwx_res", "___cwx_chk", "___cwx_ip"):
         need(t0 <= syms.get(name, 0) < t1, f"{name} not inside .cwxtail")
     need(syms.get("___cwx_chimg") == t1 + (s1 - s0), "the staged cheat block (___cwx_chimg) is not right after the stub")
     own = (t0, t1 + (s1 - s0) + 1)                    # the hook reads the staged images from ___cwx_img = tail end
@@ -1409,14 +1409,25 @@ LAUNCHER_OS = frozenset({"pgsrun.c"})
 
 
 IGR_TESTS = {"spin": 1, "sysres": 2, "neoff": 3}     # igrstub.c OM_IGR_TEST: the hardware ear tests, never shipped
+RET_DIAGS = {"bios": 0, "warm": 1}                   # lmain.c OM_RET_WARM, with igr.h's stage colours: never shipped
 
 
-def build_launcher(l1: bool = False, igr_test: str | None = None) -> Path:
+def check_ret_diag(body: bytes, ret_diag: str | None) -> None:
+    """The return's diagnostic kits name themselves on screen (lmain.c ret_screen); the shipped launcher has neither."""
+    want = {None: (False, False), "bios": (True, False), "warm": (False, True)}[ret_diag]
+    got = tuple(b"DIAGNOSTIC KIT: " + s in body for s in (b"BIOS BOOT", b"WARM ENTRY"))
+    if got != want:
+        raise SystemExit(f"check_ret_diag FAILED: kit {ret_diag}, screens (bios, warm) {got}, want {want}")
+    print(f"check_ret_diag: {ret_diag + ' kit, NOT FOR RELEASE' if ret_diag else 'no diagnostic screen'}", flush=True)
+
+
+def build_launcher(l1: bool = False, igr_test: str | None = None, ret_diag: str | None = None) -> Path:
     """LAUNCHER.BIN: SGL-free LWRAM program (spec §7.1)."""
     from omsat.lnchhdr import make_header
     _clean_sgl_headers()
     _fold_sgl_libs()
-    out = LAUNCHER / ("out_l1" if l1 else f"out_igr_{igr_test}" if igr_test else "out")
+    out = LAUNCHER / ("out_l1" if l1 else f"out_igr_{igr_test}" if igr_test else
+                      f"out_ret_{ret_diag}" if ret_diag else "out")
     _fresh(out)
     srcs = [*(p for p in sorted(LAUNCHER.glob("*.c")) if p.name not in POPUP_ENGINES), MSRC / "om_fmt.c", MSRC / "handoff.c", MSRC / "msgfmt.c", MSRC / "padgest.c",
             MSRC / "isodir.c", MSRC / "bupfile.c", MSRC / "sdwrite.c", MSRC / "pgsplan.c", MSRC / "gameid.c",
@@ -1427,6 +1438,7 @@ def build_launcher(l1: bool = False, igr_test: str | None = None) -> Path:
             SAT / "satiator.c", *sorted((LAUNCHER / "kai").glob("*.s"))]
     lflags = LCFLAGS + ["-DOM_CD_DIAG"] + (["-DOM_L1_HARNESS"] if l1 else [])   # cdblk.c's error-screen registers
     lflags += [f"-DOM_IGR_TEST={IGR_TESTS[igr_test]}"] if igr_test else []
+    lflags += ["-DOM_IGR_STAGE_COLOURS=1", f"-DOM_RET_WARM={RET_DIAGS[ret_diag]}"] if ret_diag else []
     objs = _compile([s for s in srcs if s.name not in LAUNCHER_OS], out, lflags)
     objs += _compile([s for s in srcs if s.name in LAUNCHER_OS], out, lflags + ["-Os"])
     elf = out / "launcher.elf"
@@ -1474,6 +1486,7 @@ def build_launcher(l1: bool = False, igr_test: str | None = None) -> Path:
     check_chkai(syms, body, kai)
     check_igr_hook(syms, body)
     check_lorb(syms, out / "launcher_lorb.o")
+    check_ret_diag(body, ret_diag)
     (out / "LAUNCHER.BIN").write_bytes(make_header(body) + body)
     heap = syms["__heap_end"] - syms["__heap_start"]
     print(f"LAUNCHER.BIN: body {len(body)} B, file {len(body) + 0x1000} B, .lui {syms['___lui_end'] - syms['___lui_start']} B "
@@ -1491,6 +1504,9 @@ def main() -> int:
     ap.add_argument("--igr-test", choices=sorted(IGR_TESTS),
                     help="with --launcher: the in-game reset stops after the emulation ends and spins, or issues SYSRES or "
                          "NEOFF alone (menu/launcher/out_igr_<name>); hardware ear tests only")
+    ap.add_argument("--ret-diag", choices=sorted(RET_DIAGS),
+                    help="with --launcher: the in-game reset's return names its stage by colour and its launcher steps in "
+                         "text, through the BIOS boot or the warm entry (menu/launcher/out_ret_<name>); diagnosis only")
     ap.add_argument("--sdtest", action="store_true",
                     help="M6 Task 21: with --app/--app-fake, the H2 test disc with the diagnostics SD stress page")
     ap.add_argument("--no-biglogo", action="store_true",
@@ -1501,7 +1517,7 @@ def main() -> int:
     elif a.app_fake:
         print("built", build_app(fake=True, no_biglogo=a.no_biglogo, sdtest=a.sdtest))
     elif a.launcher:
-        print("built", build_launcher(igr_test=a.igr_test))
+        print("built", build_launcher(igr_test=a.igr_test, ret_diag=a.ret_diag))
     elif a.spike:
         print("built", build(Path(a.spike).resolve(), Path(a.tracks).resolve() if a.tracks else None))
     else:

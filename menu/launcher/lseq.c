@@ -237,6 +237,24 @@ static int fail(om_lerr *e, int s, int rc, const char *what, const char *detail)
 
 static void resd_say(const char *what, int rc) { (void)rc; notice(what, 0, 15); }
 
+/* the return's boot (relaunch.h om_ret_boot) */
+static struct { const char *region; om_boot_trace *tr; int igr; } s_rb;
+static int rb_warm(void)
+{   /* igr 0: the in-game reset is armed by the IP's security code, which this entry skips; SYS_EXECDMP's guard finds no
+     * stub and resets the console */
+    int rc;
+    (void)om_ret_boot_resdisa(1, om_ret_resd(), om_smpc_cmd_b, resd_say);
+    om_cwx_warm = 1;
+    rc = om_cwx_boot(s_rb.tr, 0, 0);
+    om_cwx_warm = 0;
+    if (OM_IGR_STAGE_COLOURS)
+        notice(om_cwx_boot_strerror(rc), "the BIOS boot instead", 15);
+    om_txt_display(0);
+    return rc;
+}
+static void rb_cd_stop(void) { om_cd_spin_cap(200000u); (void)om_cd_stream_stop(); om_cd_spin_cap(0); }
+static int rb_bios(void) { return om_boot_disc(s_rb.region, s_rb.tr, s_rb.igr, 0, 1); }
+
 static int z_held(void)
 {   /* one pad field (up to 3 if a read found no window): the press already held when step 1 appears */
     int t;
@@ -472,7 +490,7 @@ int om_run_launch(const om_handoff *h, om_lerr *e)
     uint8_t area = h->area_code;
     int rc, test = (h->flags & OM_HO_TEST_NO_SATIATOR) != 0, igr = h->igr != 0, cwx = h->loader == OM_LDR_CWX;
     memset(e, 0, sizeof *e);
-    s_quiet = (h->flags & OM_LSEQ_RETURN) != 0;
+    s_quiet = !OM_IGR_STAGE_COLOURS && (h->flags & OM_LSEQ_RETURN) != 0;
     om_orb_armed = 0;
 #ifdef OM_L1_HARNESS
     om_l1g_pre();
@@ -617,13 +635,12 @@ int om_run_launch(const om_handoff *h, om_lerr *e)
     else
 #endif
     if (cwx && (h->flags & OM_LSEQ_RETURN)) {                      /* the return: the warm entry, else the BIOS boot */
-        (void)om_ret_boot_resdisa(1, om_ret_resd(), om_smpc_cmd_b, resd_say);
-        om_cwx_warm = 1;
-        (void)om_cwx_boot(&tr, 0, 0);
-        om_cwx_warm = 0;
-        cwx = 0;
-        om_txt_display(0);
-        rc = om_boot_disc(region, &tr, igr, 0, 1);
+        static const om_ret_boot_ops ops = { rb_warm, rb_cd_stop, rb_bios };
+        s_rb.region = region;
+        s_rb.tr = &tr;
+        s_rb.igr = igr;
+        rc = om_ret_boot(&ops);
+        cwx = 0;                                                   /* its trace and words are the BIOS boot's */
     } else if (cwx)
         rc = om_cwx_boot(&tr, igr, s_chk.status == OM_CHS_ARMED ? &s_chk : 0);                                /* returns only on failure (cwxboot.h) */
     else

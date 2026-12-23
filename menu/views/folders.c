@@ -2465,19 +2465,26 @@ static void frame_draw(const om_card *c, const om_tree *t)
 
 
 static int8_t s_boot_ob = -1;              /* the boot's Online start (onboot.h), read once: -1 not yet */
+static char s_boot_ini[32];                /* ONLINE.INI as om_folders_boot_back read it */
+static uint32_t s_boot_ini_n;
+static uint8_t s_boot_ini_have;
+OM_COLD int om_folders_boot_back(void)
+{
+    int clr;
+    s_boot_ini_have = !om_sd_read_all("/aether/ONLINE.INI", s_boot_ini, sizeof s_boot_ini, &s_boot_ini_n);
+    return om_onboot(s_boot_ini, s_boot_ini_n, s_boot_ini_have, 0, &clr) == OM_OB_BACK;
+}
 static OM_COLD void boot_online_read(void)
-{   /* DEBUG.INI and ONLINE.INI (PR #14 review: the DEBUG.INI read must add no boot time): read in the loading screen's
+{   /* DEBUG.INI, and ONLINE.INI's ret=1 cleared (PR #14 review: the DEBUG.INI read must add no boot time): read in the loading screen's
      * first idle frame (boot_idle), inside its 4.0 s minimum; a boot already past it reads them after (one stat more
      * than before DEBUG.INI) */
-    char b[32];
     uint32_t n;
-    int have, clear;
+    int clear;
     om_online_keep.debug = (uint8_t)(om_sd_size("/aether/DEBUG.INI", &n) == 0);   /* online at once, debug */
-    have = !om_sd_read_all("/aether/ONLINE.INI", b, sizeof b, &n);
-    s_boot_ob = (int8_t)om_onboot(b, have ? n : 0u, have, om_online_keep.debug, &clear);   /* the user's choice */
+    s_boot_ob = (int8_t)om_onboot(s_boot_ini, s_boot_ini_n, s_boot_ini_have, om_online_keep.debug, &clear);   /* the user's choice */
     if (clear) {
-        b[25] = '0';
-        om_sd_replace("/aether/ONLINE.INI", b, n);
+        s_boot_ini[25] = '0';
+        om_sd_replace("/aether/ONLINE.INI", s_boot_ini, s_boot_ini_n);
     }
 }
 

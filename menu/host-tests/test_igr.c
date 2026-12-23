@@ -6,6 +6,9 @@
  * check (igrcheck.c) and the window placement. BSD-3-Clause. */
 #include "th.h"
 #include "igr.h"
+#ifndef T_COLOURS
+#define T_COLOURS 0
+#endif
 
 extern uint32_t om_igr_ret[2];                /* igrstub.c (IGR_HOST_TEST): what arming writes into the image */
 
@@ -308,10 +311,11 @@ static void check_screen(void)
     CHECK_INT(F.scsp & 0xFFF0u, 0x0200u);                         /* the rest of the register kept */
 }
 
-/* B (R11 #20 2026-12-12, TEMPORARY): the back screen per stage -- red from screen() (the CD quiesce), light blue just
+/* B (R11 #20 2026-12-12): the back screen per stage -- red from screen() (the CD quiesce), light blue just
  * before the first Satiator command (E000), magenta once armed for LAUNCHER.BIN's load (before the DMA stop; it was
  * cyan 0xFFE0, too like the light blue on a TV, then green 0x0200, G16 only, which may read as black), white just before the first SYSRES. The values as literals, so a
- * changed igr.h colour fails here. Off (OM_IGR_STAGE_COLOURS 0): the one black write, as before. */
+ * changed igr.h colour fails here. Off (OM_IGR_STAGE_COLOURS 0, the shipped build): the one black write. This file runs
+ * in both settings: test_igrcolours.c is the diagnostic build's. */
 enum { P_RETURN, P_NOT_ARMED, P_NO_SATIATOR, P_LOAD_FAIL };
 static void check_colours(int path)
 {
@@ -322,7 +326,7 @@ static void check_colours(int path)
         { 0x001F, 0xFF80, 0x48FC, 0xFFFF },
     };
     int n = path == P_LOAD_FAIL ? 4 : 3, i;
-    CHECK_INT(OM_IGR_STAGE_COLOURS, 0);                   /* the shipped stub is black: colours are a diagnostic build's */
+    CHECK_INT(OM_IGR_STAGE_COLOURS, T_COLOURS);           /* igr.h's own default is 0 */
     if (!OM_IGR_STAGE_COLOURS) {
         CHECK_INT(F.ncolor, 1);
         CHECK_INT(F.colors[0], 0);
@@ -659,5 +663,5 @@ int main(void)
     CHECK_STR(om_igr_strerror(OM_IGR_OK), "ON");
     CHECK_STR(om_igr_strerror(OM_IGR_E_SECWORD), "OFF (security code)");
     CHECK_STR(om_igr_strerror(OM_IGR_E_CHEATS), "OFF (cheats on)");
-    return th_done("test_igr");
+    return th_done(T_COLOURS ? "test_igrcolours" : "test_igr");
 }

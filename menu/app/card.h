@@ -30,7 +30,7 @@ typedef struct {
     int idx_wr_rc;                                      /* LIBRARY.IDX's save after a scan or update (libupd.h) */
 } om_card;
 
-/* set before om_card_load: the boot after a room's game (ONLINE.INI ret=1); a fresh index skips its folder check */
+/* set before om_card_load: the return to a room (onboot.h om_boot_quick); a fresh index skips its folder check */
 extern int om_card_return;
 typedef void (*om_status_fn)(void *ctx, const char *line);
 int om_card_load(om_card *c, const om_card_bufs *b, om_status_fn st, void *ctx);

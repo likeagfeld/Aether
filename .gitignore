@@ -23,6 +23,7 @@ menu/launcher/cd/
 menu/launcher/out/
 menu/launcher/out_l1/
 menu/launcher/out_igr_*/
+menu/launcher/out_ret_*/
 .superpowers/
 .claude/
 ffmpeg2pass-*.log*
