@@ -650,6 +650,15 @@ static void start_scenes(void)
     online();
     shot("48-loading");
     CHECK(panel_loading(&P) == BM && P.screen == PANEL_S_BUSY, "loading %X", (unsigned)panel_loading(&P));
+    CHECK(!strcmp(s_card.detail, "To come back: A+B+C+Start"), "how to come back: '%s'", s_card.detail);
+    world("the start on a helper that loads discs");
+    sbc_helper_caps |= SB_CAP_LAUNCH;
+    people();
+    room(0, BM, 10, 4);
+    fake.room.phase = SB_PH_LOADING;
+    online();
+    panel_draw(&P, &screen_ops);
+    CHECK(s_lr.dl == PANEL_LDL_START && !strcmp(s_lr.opt[0], "To come back: A+B+C+Start"), "the start says so too: '%s'", s_lr.opt[0]);
 }
 
 static void page_scenes(void)

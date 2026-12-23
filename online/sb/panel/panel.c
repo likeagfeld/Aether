@@ -268,7 +268,11 @@ static int players_on(const panel_t* p, uint32_t id)
 static const char* back_text(const panel_t* p)
 {
     if (one_game(p)) return "To come back: A+B+C+Start";
+#ifdef SB_LOBBY_DISC
+    if (sbc_helper_caps & SB_CAP_LAUNCH) return "To come back: A+B+C+Start";     /* a MiSTer, or the PC player with no OSD */
+#else
     if (sbc_helper_caps & SB_CAP_LAUNCH) return "To come back: OSD > Reset";
+#endif
     return "To come back: press Reset";
 }
 
