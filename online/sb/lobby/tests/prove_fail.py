@@ -61,6 +61,8 @@ MUTANTS = [
     ("a long knock", MAIN, "#define KNOCK_FIELDS 30u ", "#define KNOCK_FIELDS 90u "),
     ("a long way back", MAIN, "#define LEAVE_FIELDS 15u ", "#define LEAVE_FIELDS 60u "),
     ("a slow Satiator left out of CD mode", MAIN, "    SATC_HIRQ = (uint16_t)~SATC_MPED;\n", "    if (!here) return false;\n    SATC_HIRQ = (uint16_t)~SATC_MPED;\n"),
+    ("the join question counts the room's 12 seats", PANEL, 'else ps(&s, "  Takes a seat if one is open");', 'else { ps(&s, "  Takes an open seat - "); pnum(&s, (unsigned)(e->seats - e->taken)); }'),
+    ("the seats beside the host's name", ROWS, "    pnum(&s, e->members ? e->members : e->n_idx);", "    pnum(&s, e->seats);"),
     ("RIGHT goes to More again", PANEL, "    pressed = lobby_columns(p, pressed);", ""),
     ("LEFT forgets the room", ROWS, "        p->left_arg = r->arg;", "        p->left_arg = 0;"),
     ("LEFT is stuck once the room closed", ROWS, "        if (to < 0) to = find_row(p, R_CREATE);", ""),

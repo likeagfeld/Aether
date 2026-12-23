@@ -149,10 +149,9 @@ static void lobby_rooms(panel_t* p, panel_llobby_t* v)
     set_text(v->dl_title, sizeof(v->dl_title), e->game ? panel_title(p, e->game) : PANEL_NO_GAME, 0);
     pb(&s, d->host, sizeof(d->host));
     ps(&s, room_host(p, e));
-    ps(&s, "'s room \x7F Seats ");
-    pnum(&s, e->taken);
-    pc(&s, '/');
-    pnum(&s, e->seats);
+    ps(&s, "'s room \x7F ");
+    pnum(&s, e->members ? e->members : e->n_idx);
+    ps(&s, " in room");
     pb(&s, d->who, sizeof(d->who));
     for (int i = 0; i < e->n_idx; i++) {
         const sb_peer_t* q = e->idx[i] ? find_peer(p, e->idx[i]) : 0;

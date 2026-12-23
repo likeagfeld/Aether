@@ -191,7 +191,7 @@ static void people(void)
 
 static void some_rooms(void)
 {
-    sb_room_entry_t* e = fake_room(1, 0, BM, 10, N("ANNA"), 1);
+    sb_room_entry_t* e = fake_room(1, 0, BM, 12, N("ANNA"), 1);     /* every room says 12: ROOM_SEATS_MAX */
     e->taken = e->n_idx = 2; e->idx[0] = 1; e->idx[1] = 3;
     e = fake_room(2, SB_RF_PLAYING, DH, 2, N("PETE"), 4);
     e->taken = 2; e->n_idx = 1; e->idx[0] = 4;
@@ -298,7 +298,10 @@ static void lobby_scenes(void)
     shot("12-lobby-room");
     press(PANEL_A);
     shot("13-join");
-    CHECK(s_ll.dl && s_ll.n_opt == 3 && !strcmp(s_ll.disc.sub[0], "Takes an open seat - 8 free"), "'%s'", s_ll.disc.sub[0]);
+    CHECK(s_ll.dl && s_ll.n_opt == 3 && !strcmp(s_ll.disc.sub[0], "Takes a seat if one is open"), "'%s'", s_ll.disc.sub[0]);
+    CHECK(strstr(s_ll.disc.host, "'s room \x7F 2 in room") && !strstr(s_ll.disc.host, "12") && !strstr(s_ll.disc.host, "/"),
+          "no number of seats, the disc is not told it: '%s'", s_ll.disc.host);
+    if (g_wide) CHECK(strlen(s_ll.disc.host) == 12 + strlen("'s room \x7F 2 in room"), "whole in the view: '%s'", s_ll.disc.host);
     CHECK(press(PANEL_A) == PANEL_EV_POLL && sent("do 2 1 0;") && !sent("do 17"), "Play joins: %s", fake.log);
     P.opening = 0;
     press(PANEL_DOWN); press(PANEL_A);

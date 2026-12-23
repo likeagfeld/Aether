@@ -999,7 +999,11 @@ static void lite_join_rows(panel_t* p, const sb_room_entry_t* e)
         s = add(p, R_INFO, 0);
         if (e->flags & SB_RF_PLAYING) ps(&s, "  Game on: watch, then play");
         else if (e->taken >= e->seats) ps(&s, "  Waits in line for next game");
+#ifdef SB_LOBBY_DISC
+        else ps(&s, "  Takes a seat if one is open");     /* e->seats is the room's 12, not the game's */
+#else
         else { ps(&s, "  Takes an open seat - "); pnum(&s, (unsigned)(e->seats - e->taken)); ps(&s, " free"); }
+#endif
         grey_last(p);
         line(p, R_JWATCH, e->handle, "Watch");
         line(p, R_INFO, 0, "  No seat: you see the game");
