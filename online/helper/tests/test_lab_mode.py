@@ -270,6 +270,45 @@ class Listening(LabCase):
             self.assertFalse([m for m in missed if abs(m - (t + 6.0)) < 0.5], (t, b.disc.log))
 
 
+    def switched(self, secs=1500, **kw):
+        switches = []
+        b = self.bench(service_cmd=switches.append, listening=lambda mode, since: True, listen_poll_s=0.0, **kw)
+        self.assertTrue(self.run_until(ended(b), secs, dt=0.01), b.outcomes())
+        return b, switches
+
+    def test_dreampis_own_service_comes_back_after_the_plan_once_the_line_is_down(self):
+        for name in sorted(lab_matrix.PLANS):
+            b, switches = self.switched(plan=name, scale=0.02)
+            self.assertEqual({o for _, _, o in b.outcomes()}, {"done"}, name)
+            self.run_until(lambda: False, 5)
+            self.assertEqual(switches, ["wrapper"], name)               # the END screen's call is still up
+            with open(b.ctl, "w") as f:
+                f.write("{}")
+            b.client.close()
+            b.client.pump = lambda: None
+            self.assertTrue(self.run_until(lambda: len(switches) > 1, 30), name)
+            self.run_until(lambda: b.lab.service_job is None, 5)
+            self.assertEqual(switches, ["wrapper", "dreampi"], name)
+            self.assertFalse(os.path.exists(b.ctl))
+            self.assertEqual(b.lab.service_mode, "dreampi")
+            self.benches.remove(b)
+            b.close()
+
+    def test_a_session_that_is_stopped_puts_it_back_too_and_one_that_never_took_it_switches_nothing(self):
+        switches = []
+        b = self.bench(plan="latency", scale=0.02, service_cmd=switches.append, listening=lambda mode, since: True,
+                       listen_poll_s=0.0)
+        self.assertTrue(self.run_until(lambda: len(b.outcomes()) > 3, 600, dt=0.01), b.outcomes())
+        b.lab._stop("by hand")
+        b.client.close()
+        b.client.pump = lambda: None
+        self.assertTrue(self.run_until(lambda: switches[-1] == "dreampi", 30), switches)
+        b, switches = self.switched(plan="latency", scale=0.02, cfg=disc_cfg(manifest=None))    # stopped in S0
+        b.client.close()
+        b.client.pump = lambda: None
+        self.run_until(lambda: False, 5)
+        self.assertEqual(switches, [])
+
     def test_listening_is_read_from_the_units_journal_and_unknown_when_it_cannot_be(self):
         from unittest import mock
         d = tempfile.mkdtemp()
@@ -3217,11 +3256,17 @@ class Pieces(unittest.TestCase):
         self.assertEqual(d["direct_v32b"].meta["answer_at"], ["AT+MR=2", "AT+ER=1", "AT+DR=1", "AT\\V1", "AT+MS=V32B", "AT\\N1"])
         self.assertNotIn("direct", d["v32b"].meta)
 
-    def test_the_latency_plan_alternates_default_and_comp_off_with_a_line_after_each_dial(self):
+    def test_the_latency_plan_alternates_compression_on_the_answering_side_only(self):
         steps = lab_matrix.plan(None, "latency", SES)
         dials = [s for s in steps[2:] if s.probe == lw.P_DIAL]
-        self.assertEqual([d.meta["knob"] for d in dials], ["default", "comp_off", "default", "comp_off", "default"])
-        self.assertEqual(dials[1].meta["answer_at"], ["AT+MR=2", "AT+ER=1", "AT+DR=1", "AT\\V1", "AT%C0"])
+        self.assertEqual([d.meta["knob"] for d in dials], ["today", "today_comp_off"] * 2 + ["today"])
+        report = ["AT+MR=2", "AT+ER=1", "AT+DR=1", "AT\\V1"]
+        self.assertEqual(dials[0].meta["answer_at"], report + ["AT+MS=V32B"])       # production's modulation
+        self.assertEqual(dials[1].meta["answer_at"], report + ["AT+MS=V32B", "AT%C0"])
+        for d in dials:                                     # the Saturn is asked the same in every row, and no knob
+            self.assertEqual(d.params, dials[0].params)
+            self.assertEqual([d.params[k] for k in ("ec", "comp", "mod", "rep")], [0, 0, 0, 0])
+            self.assertFalse([c for f, c in d.params["cmds"] if f == lab_matrix.DIAL_APPLY])
         self.assertEqual([s.lead for s in steps if s.probe == lw.P_LINE], dials)
         self.assertEqual(steps[0].probe, lw.P_IDENT)
         self.assertEqual(steps[-1].probe, lw.P_END)

@@ -302,6 +302,7 @@ class Lab:
         self.capture_stop = None
         self.ltgo = None
         self.service_mode = self.service_pending = self.pending_ctl = None
+        self.service_back = False   # the session is over: DreamPi's own service goes back once the line is down
         if self.opts.role != "B" or self.opts.session is not None:
             self.sid = (self.opts.session if self.opts.session is not None else
                         random.SystemRandom().randrange(1, lab_session.SESSION_MAX)) & lab_session.SESSION_MAX
@@ -488,6 +489,8 @@ class Lab:
 
     def next_due(self):
         due = [0.1] if getattr(self, "service_job", None) is not None else []   # its end is looked at (service_poll)
+        if self.service_back:
+            due.append(1.0)
         if self.session is not None:            # a stopped one still grants its SDREQ and tells the console
             d = self.session.next_due()
             if d is not None:
@@ -532,6 +535,9 @@ class Lab:
                 self.lt.close_call("lab: the DreamPi service switches before the next DIAL", linger=False)
             else:
                 lab_matrix.service_switch(self)
+        if self.service_back and getattr(self, "service_job", None) is None and not self.lt.active:
+            self.service_back = False
+            lab_matrix.service_back(self)
         lab_matrix.service_poll(self)       # a service switch running on its thread (S92161FE: 7 s in the loop)
         self.stamps.tick()
         self.seats.tick()
@@ -884,6 +890,7 @@ class Lab:
         if self.stopped:
             return
         self.stopped = why
+        self.service_back = True
         self.log.write("events", ev="stop", why=why)
         self.log.flush()
         if self.session is not None:
@@ -894,6 +901,7 @@ class Lab:
         self.log.keep(self.opts.keep)   # --lab-dir is a temp folder: a stopped session is kept as END's is
 
     def finish(self):
+        self.service_back = True
         if self.capture_stop:
             try:
                 self.capture_stop()

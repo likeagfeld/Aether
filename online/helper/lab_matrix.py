@@ -16,6 +16,7 @@ M1 setups (each on both ends unless S0 recorded that a modem refused it):
   v32b           +MS=V32B (14400) both ends     default_raw  the default dial, LINE unstamped (B5's own A/B)
   v32, v22b      +MS=V32 (9600), +MS=V22B (2400) both ends
   direct, direct_v32b, direct_v32   \\N1 both ends (alone, and with the modulation)
+  today, today_comp_off   the answering modem only: +MS=V32B as every DreamPi answers now, and that with %C0
 --lab-plan modem | xband | netlink | latency name the rows (PLANS).
 """
 
@@ -35,6 +36,9 @@ SETUPS = {
     "comp_off": ((0, 1, 0, 0), [], ["AT%C0"]),
     "ec_comp_off": ((1, 1, 0, 0), [], ["AT\\N0", "AT%C0"]),
     "v32b": ((0, 0, 3, 0), [], ["AT+MS=V32B"]),
+    # what a game could use: nothing on the Saturn's side, so its modem dials alike in every row
+    "today": ((0, 0, 0, 0), [], ["AT+MS=V32B"]),
+    "today_comp_off": ((0, 0, 0, 0), [], ["AT+MS=V32B", "AT%C0"]),
     # the 14400 question (every call in 0FF11EF trained V.32bis 14400): +MR=2 makes the answering modem name the
     # modulation it trained (+MCR:/+MRR: before CONNECT); v34_only takes V.34 or nothing (automode off)
     "report": ((0, 0, 0, 0), [], ["AT+MR=2"]),
@@ -63,7 +67,7 @@ NETLINK_IDENT_AT = ["ATI0", "ATI3", "ATI4", "ATI5", "ATI6", "AT+MS?", "ATS37?", 
 MODEM_PLAN = ("report", "v34", "v34_only", "v34_ecoff", "report")
 XBAND_PLAN = ("default", "v32b", "v32", "v22b", "ec_comp_off") + DIRECT + ("default",)
 NETLINK_PLAN = ("default", "v34", "v34_only", "v34_ecoff") + XBAND_PLAN[1:]
-LATENCY_PLAN = ("default", "comp_off", "default", "comp_off", "default")   # compression off, A/B/A/B/A
+LATENCY_PLAN = ("today", "today_comp_off", "today", "today_comp_off", "today")     # compression off, A/B/A/B/A
 PLANS = {"modem": MODEM_PLAN, "xband": XBAND_PLAN, "netlink": NETLINK_PLAN, "latency": LATENCY_PLAN}
 PROBE_CMDS = ["AT\\N0", "AT\\N1", "AT\\N2", "AT\\N3", "AT%C0", "AT%C1", "AT+MS=V32B", "AT+MS=V22B", "AT\\V1",
               "AT&V", "AT&V1", "AT%L", "AT%Q"]
@@ -202,7 +206,8 @@ def plan(lab, which, session):
 def modem_plan(f, rows=MODEM_PLAN):
     """--lab-plan modem (xband, netlink): the 14400 question on one console. IDENT; a DIAL whose queries ask the
     NetLink what it is (before it dials, on the call IDENT came in on); then each row's dial and a 60 s LINE (its
-    round trips: the lag at that rate), the default first and last as the A/A pair; END. Every row's answering
+    round trips: the lag at that rate), the default first and last as the A/A pair; END, after which DreamPi's own service
+    comes back (service_back, as after any session). Every row's answering
     modem reports what it trained (+MR=2) and its error control and compression (EC_REPORT_AT), added to a setup that
     lacks them."""
     steps = [ls.Step("S0 IDENT", 0, lw.P_IDENT, budget=300)]
@@ -362,6 +367,19 @@ def service_switch(lab):
     th = threading.Thread(target=run, name="lab-service", daemon=True)
     lab.service_job = (want, th, box)
     th.start()
+
+
+def service_back(lab):
+    """The session is over and the line is down: DreamPi's own service again if the wrapper runs (or may be starting)."""
+    lab.pending_ctl = None
+    if lab.opts.service_cmd is None or "wrapper" not in (lab.service_mode, lab.service_pending):
+        return
+    try:
+        os.remove(lab.opts.ctl)
+    except (OSError, TypeError):
+        pass
+    lab.service_pending = "dreampi"
+    service_switch(lab)
 
 
 def service_poll(lab):
