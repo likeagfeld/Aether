@@ -89,6 +89,8 @@ lockstep launch sets to TANK/. TANKIP.BIN is Duke's own IP (DUKEIP.BIN, 0xE2C by
   0x06018AC0; comment "stats", 0xC80 bytes into 0x0603CC74), a broken one deleted, a missing one created on the first
   device with 50 blocks free (0x06018AD4); 0x06018D24 writes it after a game's final results (0x0600873E). The date
   comes from the SMPC RTC in SBL's PER status.
+  After a lost call the shared save lasts to the reset, so a guest's
+  saves still answer 0 ("saved") and are kept nowhere; the host's reach its own file.
 - The save is the stats page only: 100 records of 32 bytes, the name at +20 (a first byte of 0: an empty record),
   counts at +0-+0x13 (the stats sort divides +4 by +8, +16 by +8 and +12 by +0: KPR and PPR). A missing save is all
   zero (crt0's bss, then +20 of every record cleared). Nothing in BONUS.BIN is locked: its only BUP calls are these

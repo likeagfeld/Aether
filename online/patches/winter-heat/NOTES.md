@@ -120,6 +120,8 @@ hook's is in 0x06002800-0x06002D47: Aether's in-game-reset stub, which the switc
   zeros, the magic, options 29/1/2/1/4, the records from tables at 0x06056D14 and 0x06052104, dated by SGL's RTC).
   Either way the boot then writes the save (0x060260C2 -> 0x0602659C), as do options and new records (four more
   callers). Flag +0xC bit 1 is SGL's status word bit 0x200 at +16 (0x0600FFCC).
+  After a lost call the shared save lasts to the reset, so a guest's
+  saves still answer 0 ("saved") and are kept nowhere; the host's reach its own file.
 
 ## Beetle (no cartridge), one console, rig/lsharness.py
 

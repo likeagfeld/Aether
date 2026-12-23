@@ -1216,7 +1216,9 @@ to one was found within this run. Gate open: the tests are source checks + mutat
   routines; 0 in the 15 unpacked overlays and every other file of the disc) in every hook build, and the switchboard
   stages the host's BRANGERS_ON (`--save BRANGERS_ON:060FE000:740`). A session never reads or writes B_RANGERS__; the
   host's save at results goes to its BRANGERS_ON, a seat's backup RAM is never written; a host with no BRANGERS_ON
-  starts a fresh save (first game Mission 1, above). The disc keeps its own save offline too. Tests: test_br Save,
+  starts a fresh save (first game Mission 1, above). The disc keeps its own save offline too.
+  After a lost call the shared save lasts to the reset, so a guest's
+  saves still answer 0 ("saved") and are kept nowhere; the host's reach its own file. Tests: test_br Save,
   Retail (the hook build's 0.BIN differs from retail only in those 11 bytes); prove_fail SAVE_MUTATIONS.
   Rig (emulator tier, kitpc core, seat pair rl0/rl1, 3,652 runs: Mission 1, its end and results' save, MODE SELECT,
   VS MODE, the arena, a test hit, A+B+C+Start): the host (own 1) and seat (own 0) given BRANGERS_ON images and backup
