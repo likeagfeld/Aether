@@ -94,7 +94,7 @@ public class UpdateKeepsOtherFilesTests
         Assert.True(AppUpdate.Manifest(app)!.ContainsKey($"lib/only-{version}.dll"));
         Assert.False(Directory.Exists(Path.Combine(app, AppUpdate.WorkName)), "the updater's own folder is still there");
         var left = new[] { AppUpdate.FinishName(true), AppUpdate.FinishName(false) }.Where(n => File.Exists(Path.Combine(app, n))).ToList();
-        Assert.True(left.Count == 0, "the finish file is still there: " + string.Join(" | ", left.Select(n => n + " = [" + File.ReadAllText(Path.Combine(app, n)) + "]")) + ShSays(app, left));
+        Assert.True(left.Count == 0, "the finish file is still there: " + string.Join(" | ", left.Select(n => n + " = [" + File.ReadAllText(Path.Combine(app, n)) + "]")) + ShSays(app, left) + "\nstderr of the last sh updater: [" + LastShErrors.Value + "]");
     }
 
     /// <summary>The stand-in for the app the updater starts again: it notes each time it ran.</summary>
@@ -169,10 +169,16 @@ public class UpdateKeepsOtherFilesTests
         }
         if (cwd != null) start.WorkingDirectory = cwd;
         if (killAt != 0) { start.Environment["KILL_AT"] = killAt.ToString(); start.Environment["KILL_COUNT"] = sh ? U(count!) : count!; }
+        if (sh) start.RedirectStandardError = true;
         using var proc = System.Diagnostics.Process.Start(start)!;
+        var said = sh ? proc.StandardError.ReadToEndAsync() : Task.FromResult("");
         Assert.True(proc.WaitForExit(120_000));
+        if (sh && said.Wait(5_000)) LastShErrors.Value = said.Result;
         return proc.ExitCode;
     }
+
+    /// <summary>What the last sh updater of this test wrote to stderr (said with a failure).</summary>
+    static readonly AsyncLocal<string?> LastShErrors = new();
 
     /// <summary>The prepared update's updater run as the app starts it when its window has closed.</summary>
     static int RunUpdater(string app, bool powershell, string? cwd = null, string? path = null, int killAt = 0, string? count = null, bool resume = false) =>
