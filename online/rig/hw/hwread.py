@@ -40,9 +40,12 @@ T_RE = re.compile(r"(?:(\d{4})-(\d\d)-(\d\d) )?(\d\d):(\d\d):(\d\d),(\d{3})")
 SEAT_RE = re.compile(r"lockstep ([0-9A-F]{8}): (seat (\d+)|watching) of (\d+), delay (\d+), game ([0-9A-F]{8}), .*?; "
                      r"(we are the host|host [0-9a-f]+)")
 DIGEST_RE = re.compile(r"lockstep ([0-9A-F]{8}): bundles 0-(\d+) digest ([0-9a-f]+)")
-STAT_RE = re.compile(r"lockstep ([0-9A-F]{8})(?: ended \((.*?)\))?: .*?frame (-?\d+), delay (\d+); our Saturn: run (-?\d+), "
+STAT_RE = re.compile(r"lockstep ([0-9A-F]{8})(?: ended \((.*?)\))?: .*?frame (-?\d+)(?:, delay (\d+))?; our Saturn: run (-?\d+), "
                      r".*?(\d+) go-backs \((\d+) bundles resent\), (\d+) runs filled, (\d+) bad packets, "
                      r".*?its counts: stalls (\d+), drops (\d+), rx errors (\d+)(.*)$")
+ENDED_RE = re.compile(r"lockstep ([0-9A-F]{8}) ended \((.*?)\)(?::|$)")       # any end line, whatever follows it
+LEFT_STALL_RE = re.compile(r"lockstep ([0-9A-F]{8}): --sync edge: seat (\d+): its helper silent ([\d.]+) s; "
+                           r"an idle pad")
 DESYNC_RE = re.compile(r"; desyncs (\d+|unknown)(?: \(first at frame (\d+):)?")
 COMPARED_RE = re.compile(r"; checks compared: (?:(\d+) runs|none)")   # a helper that says what it compared
 PARTS_RE = re.compile(r"; checks first differed: (.*?)(?:;|$)")
@@ -169,7 +172,7 @@ class Log:
                            stat=None, ended=None, ended_raw=None, lost=[], leave=None, reset=None, return_s=None,
                            return_raw=None, return_fail=None, back_s=None, back_raw=None, ended_t=None, launch_s=None, launch_raw=None, desync_raw=None,
                            told_t=told.pop(m.group(6), None), start_go_s=None,
-                           silent=[], uncompared=[])
+                           silent=[], uncompared=[], leave_stall=None)
                 if load is not None and load["game"] == cur["game"]:
                     cur["launch_s"], cur["launch_raw"] = load["secs"], load["raw"]
                 load = None
@@ -202,7 +205,8 @@ class Log:
                 continue
             m = STAT_RE.search(text)
             if m and m.group(1) == sid:
-                st = dict(frame=int(m.group(3)), delay=int(m.group(4)), run=int(m.group(5)), go_backs=int(m.group(6)),
+                st = dict(frame=int(m.group(3)), delay=int(m.group(4)) if m.group(4) else None,
+                          run=int(m.group(5)), go_backs=int(m.group(6)),
                           resent=int(m.group(7)), filled=int(m.group(8)), bad=int(m.group(9)), stalls=int(m.group(10)),
                           drops=int(m.group(11)), rx_errors=int(m.group(12)), desyncs=None, first=None, parts=None,
                           compared=None)
@@ -220,6 +224,15 @@ class Log:
                 if m.group(2) is not None:
                     cur["ended"], cur["ended_raw"], cur["ended_t"] = m.group(2), raw, t
                     ret = back = cur
+                continue
+            m = ENDED_RE.search(text)
+            if m and m.group(1) == sid and cur["ended"] is None:    # an end line the pattern above did not take
+                cur["ended"], cur["ended_raw"], cur["ended_t"] = m.group(2), raw, t
+                ret = back = cur
+                continue
+            m = LEFT_STALL_RE.search(text)
+            if m and m.group(1) == sid:     # Per player: the one who stays waits this long for a seat that left
+                cur["leave_stall"] = (int(m.group(2)), float(m.group(3)))
                 continue
             m = UNCOMPARED_RE.search(text)
             if m and m.group(1) == sid:
@@ -289,11 +302,16 @@ def judge(sid, sa, sb_, names, min_runs):
         if s["edge_off"] and not s["edge"]:
             fail("Per player was asked for and the host bundled instead (%s)" % s["edge_off"][0], s["edge_off"][1])
     src = host or one
+    stall = next((s["leave_stall"] for s in both if s["leave_stall"]), None)
+    row["leave_stall_s"] = stall[1] if stall else None
+    if stall:
+        row["warn"].append("the console that stayed stood still about %g s when seat %d left (Per player)" % (
+            stall[1], stall[0]))
     if per:
         d = src["seat_delay"]
         row["delay"] = ", ".join("P%d %d" % (k, d[k]) for k in sorted(d)) or None
         row["delay_max"] = src["delay_max"]
-    elif src["stat"] is not None:
+    elif src["stat"] is not None and src["stat"]["delay"] is not None:
         row["delay"] = str(src["stat"]["delay"])
     says = [s for s in ([host] if host is not None else []) + both
             if s["stat"] is not None and s["stat"]["compared"] is not None]     # helpers that say what they compared
@@ -428,7 +446,7 @@ def text(rows, names):
     out = ["logs: A = %s, B = %s; pairs are A/B" % names, ""]
     head = ("#", "game", "session", "host", "mode", "result", "runs", "digests", "differing", "delay", "go-backs",
             "rx errors", "seen in play",
-            "start to GO s", "launch s", "return s", "end to menu s")
+            "stall at leave s", "start to GO s", "launch s", "return s", "end to menu s")
     table = [head]
     for r in rows:
         dig = "-" if not r["digests_common"] else "%d of %d equal%s" % (
@@ -443,6 +461,7 @@ def text(rows, names):
                       (r["delay"] or "-") + (" (most %d)" % r["delay_max"] if r["delay_max"] else ""),
                       _pair(r["go_backs"][0], r["go_backs"][1], str), _pair(r["rx_errors"][0], r["rx_errors"][1], str),
                       r.get("seen") or "-",
+                      "-" if r.get("leave_stall_s") is None else "%g" % r["leave_stall_s"],
                       _pair(r["start_go_s"][0], r["start_go_s"][1], lambda v: "%.1f" % v),
                       _pair(r["launch_s"][0], r["launch_s"][1], lambda v: "%.1f" % v),
                       _pair(r["return_s"][0], r["return_s"][1], lambda v: "%.1f" % v),

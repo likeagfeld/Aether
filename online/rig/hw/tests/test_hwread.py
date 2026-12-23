@@ -459,3 +459,36 @@ class NewLines(Case):
         self.assertEqual(r["verdict"], "FAIL")
         self.assertIn("B's helper was dropped while it was silent", r["why"])
         self.assertIn("A: checks not compared: no checks from BRAVO (seat 2)", r["warn"])
+
+
+class PerPlayerSeatEnd(PerPlayer):
+    """A Per player seat's end line has no ", delay N" and says frame 0; it still ends the session."""
+
+    def seat_end(self, lines):
+        out = self.sub(lines, r"(ended \(the host switches the game\): frame )\d+, delay \d+;", r"\g<1>0;")
+        return out
+
+    def test_a_seats_end_line_without_a_delay_ends_its_session_and_the_call_closed_after_is_not_a_loss(self):
+        b = self.seat_end(self.edge(self.b))
+        i = next(n for n, x in enumerate(b) if "ended (the host switches the game)" in x)
+        closed = self.line(b[i], "call 8 closed (hung up): 15.0 s, frames 6 garbage 54")
+        r = self.one(self.edge(self.a), b[:i + 1] + [closed] + b[i + 1:])
+        self.assertEqual((r["verdict"], r["runs"][1]), ("INPUTS", 12913), r["why"])
+
+    def test_the_freeze_of_the_console_that_stays_is_printed_for_a_per_player_row(self):
+        a = self.edge(self.a, extra=["lockstep %s: release stalled at frame 2649 waiting on seat 2 (BRAVO) for 2.0 s" % SID,
+                                     "lockstep %s: --sync edge: seat 2: its helper silent 3 s; an idle pad from frame "
+                                     "2649" % SID])
+        r = self.one(a, self.edge(self.b))
+        self.assertEqual(r["leave_stall_s"], 3.0)
+        t = hr.text([dict(r, n=1)], ("A", "B"))
+        self.assertIn("stall at leave s", t.splitlines()[2])
+        self.assertIn("the console that stayed stood still about 3 s when seat 2 left", t)
+
+    def test_an_end_line_that_does_not_parse_still_ends_the_session(self):
+        b = self.sub(self.b, r"(ended \(the host switches the game\)): .*$", r"\g<1>: something new")
+        i = next(n for n, x in enumerate(b) if "ended (the host switches the game)" in x)
+        closed = self.line(b[i], "call 8 closed (hung up): 15.0 s, frames 6 garbage 54")
+        r = self.one(self.a, b[:i + 1] + [closed] + b[i + 1:])
+        self.assertNotIn("lost", r["why"] or "")
+        self.assertEqual(r["ended"], "the host switches the game")
