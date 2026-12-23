@@ -2834,6 +2834,11 @@ void panel_draw(panel_t* p, const panel_draw_t* d)
             ps(&s, "'s room");
             d->room(d->user, p->room.game ? panel_title(p, p->room.game) : "Online", who);
         }
+        /* The program's own line, up to 33 characters: a row holds PANEL_ROW_W, so a longer one is drawn as text. */
+        if (p->screen == PANEL_S_LOBBY && !p->online && p->status && strlen(p->status) > PANEL_ROW_W) {
+            p->view[0].text[0] = '\0';
+            d->text(d->user, PANEL_LIST_X, PANEL_LIST_Y, PANEL_INK, p->status);
+        }
 #endif
         d->list(d->user, PANEL_LIST_X, PANEL_LIST_Y, p->view, pin + n, selectable(p, p->sel) ? pin + p->sel - p->top : -1);
     }

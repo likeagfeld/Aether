@@ -140,11 +140,63 @@ static void test_bar_fits(void)
     printf("the button bar ends at x %d at most, with C at %d\n", widest, rooms);
 }
 
+/* ---- the disc's own page (not on a call): the 8x8 window ---- */
+
+/* The character cell at column c of the page's row r, with the line under it, as in cell (c2, r2)? */
+static int same_cell(int c, int r, int c2, int r2)
+{
+    int same = 1;
+    for (int y = 0; y < PANEL_LIST_PITCH; y++)
+        for (int x = 0; x < 8; x++)
+            same &= g_fb[PANEL_LIST_Y + PANEL_LIST_PITCH * r + y][PANEL_LIST_X + 8 * c + x] ==
+                    g_fb[PANEL_LIST_Y + PANEL_LIST_PITCH * r2 + y][PANEL_LIST_X + 8 * c2 + x];
+    return same;
+}
+
+/* status on the page's first row, each character against the same one on the third row: the alphabet, a piece at a time. */
+static void own_page(const char* status, const char* name)
+{
+    static const char* const k_abc[] = { " 'ABCDEFGHIJKLMNOPQRSTUVWXYZ", " 0123456789abcdefghijklmnopqr", " stuvwxyz.,:!?()-" };
+    int n = (int)strlen(status), found = 0, edge = 0;
+    for (int k = 0; k < 3; k++) {
+        const char* calls[1] = { k_abc[k] };
+        host.offline_rows = calls;
+        host.n_offline_rows = 1;
+        panel_init(&P, &host);
+        panel_set_online(&P, 0, status, name);
+        panel_draw(&P, &screen_ops);
+        render();
+        for (int i = 0; i < n; i++) {
+            const char* at = strchr(k_abc[k], status[i]);
+            if (!at || (status[i] == ' ' && k)) continue;
+            found++;
+            CHECK(same_cell(i, 0, (int)(at - k_abc[k]), 2), "'%s': character %d, '%c', is not on the page", status, i + 1, status[i]);
+        }
+        for (int y = PANEL_WIN_Y; y < PANEL_WIN_Y + PANEL_WIN_H; y++)
+            edge += g_fb[y][PANEL_WIN_X + PANEL_WIN_W - 1] != g_fb[PANEL_WIN_Y + 40][PANEL_WIN_X + PANEL_WIN_W - 1] ||
+                    g_fb[y][PANEL_WIN_X + PANEL_WIN_W] != 0;
+    }
+    CHECK(found == n, "'%s': %d of %d characters looked for", status, found, n);
+    CHECK(edge <= 3 * 2, "'%s': over the window's edge (%d)", status, edge);
+}
+
+static void test_own_page(void)
+{
+    static const char* const k_line[] = { "Your DreamPi or PC didn't answer", "Couldn't join the lobby", "No helper answered on 7926",
+                                          "This helper has no lobby", "The call to the helper ended",
+                                          "A line of exactly 31 characters", "One of 33 fills the window's row." };
+    for (unsigned i = 0; i < sizeof(k_line) / sizeof(k_line[0]); i++) {
+        own_page(k_line[i], 0);
+        own_page(k_line[i], WIDE);
+    }
+}
+
 int main(void)
 {
     screen_init();
     test_badges();
     test_bar_fits();
+    test_own_page();
     printf("test_draw: %d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

@@ -195,5 +195,11 @@ int main(int argc, char** argv)
     panel_set_online(&P, 1, 0, "FARKUS");
     (void)panel_poll(&P);
     shot(dir, "lite-room-wide-crumb");
+    static const char* const calls[] = { "Join a waiting player", "Wait for a player", "Call 10.0.0.22" };
+    host.offline_rows = calls;                  /* the disc's own page: nothing answered the call */
+    host.n_offline_rows = 3;
+    panel_init(&P, &host);
+    panel_set_online(&P, 0, "Your DreamPi or PC didn't answer", 0);
+    shot(dir, "not-connected");
     return 0;
 }
