@@ -335,14 +335,21 @@ class Door(Lobby):
         group = self.six()
         d = self.door(group)
         self.assertIs(d, min(group, key=lambda l: l.hid))
-        seen = []
+        seen, n = [], len(self.mm.log)
         for _ in range(240):
             self.step(0.5)
             seen.append(self.mm.waiting())
             self.assertEqual([l.name for l in group if l.door], [d.name])
         self.assertTrue(all(w in ([], [d.ext[0]]) for w in seen), seen)
-        gaps = [len(g) for g in "".join("1" if w else "0" for w in seen).split("1")]
-        self.assertLessEqual(max(gaps) * 0.5, sb.POLL_S + 2 * sb.MM_GAP_S)   # a heal's pop lasts to the door's status
+        # a heal's pop lasts to the door's status; two members' heals may take two entries in a row
+        popped, gone = None, []
+        for q in self.mm.log[n:] + [dict(action="wait", t=self.clock())]:
+            if q["action"] == "match" and popped is None:
+                popped = q["t"]
+            elif q["action"] == "wait" and popped is not None:
+                gone.append(q["t"] - popped)
+                popped = None
+        self.assertLessEqual(max(gone), sb.POLL_S + 2 * sb.MM_GAP_S)
         for l in group:
             self.assert_paced(l)
 
