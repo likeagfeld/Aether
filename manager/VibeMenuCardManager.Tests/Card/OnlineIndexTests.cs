@@ -171,8 +171,7 @@ public class OnlineIndexTests
 
     [Fact]
     public void The_most_specific_title_key_wins()
-    {   // KERIOTOSSE (the user's 2-console relay disc) takes the default, not KERIOTOSSE 4P's 4; R11's lockstep discs go by
-        // their base game (WINTER HEAT 4P: 4). The four Withdrawn ports (KERIOTOSSE 4P among them) get no line at all
+    {   // R11's lockstep discs go by their base game (WINTER HEAT 4P: 4). The four Withdrawn ports (KERIOTOSSE 4P among them) get no line at all
         using var t = new TempCard();
         string card = NewCard(t);
         OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "K2"), "K2", 0x15899F14, "KERIOTOSSE");
@@ -183,7 +182,7 @@ public class OnlineIndexTests
         OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "X2"), "X2", 0x4, "GUNGRIFFON II 2P");
         OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "X3"), "X3", 0x5, "WARCRAFT II 2P");
         OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "X4"), "X4", 0x093B70B6, "THREE DIRTY DWARVES 3P");
-        Assert.Equal(["15899F14 2 2 1 AetherOnlineGames/K2/\tKERIOTOSSE\n",
+        Assert.Equal(["15899F14 4 2 1 AetherOnlineGames/K2/\tKERIOTOSSE\n",
                       "00000001 4 2 1 AetherOnlineGames/W1/\tWINTER HEAT\n", "00000002 4 2 1 AetherOnlineGames/W2/\tWINTER HEAT 4P\n",
                       "00000003 2 2 1 AetherOnlineGames/X1/\tDIE HARD ARCADE 2P\n"],
                      OnlineIndex.Lines(card));
@@ -199,6 +198,24 @@ public class OnlineIndexTests
             var r = OnlineIndex.Rules.Single(x => x.Key == k);
             Assert.Equal((2, 2, 1), (r.Seats, r.Min, r.Per));
         }
+    }
+
+    [Fact]
+    public void With_no_games_list_every_offered_game_keeps_its_seats()
+    {   // the built-in table against the feed in the tree: a game missing from it would get two seats
+        using var feed = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Repo.P("online/aether/games.json")));
+        var ready = feed.RootElement.GetProperty("games").EnumerateArray()
+                        .Where(g => g.TryGetProperty("aether_ready", out var r) && r.ValueKind == System.Text.Json.JsonValueKind.True).ToList();
+        Assert.True(ready.Count > 10);
+        using var t = new TempCard();
+        string card = NewCard(t);
+        var want = new List<string>();
+        foreach (var (g, i) in ready.Select((g, i) => (g, i)))
+        {
+            OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", $"G{i:D2}"), $"G{i:D2}", (uint)(0x100 + i), g.GetProperty("title").GetString()!);
+            want.Add($"{0x100 + i:X8} {g.GetProperty("seats").GetInt32()} {g.GetProperty("min_players").GetInt32()} {g.GetProperty("players_per_saturn").GetInt32()}");
+        }
+        Assert.Equal(want, OnlineIndex.Lines(card).Select(l => string.Join(' ', l.Split(' ')[..4])));
     }
 
     /// <summary>The card's library (LIBRARY.IDX, GAMES.DB) as a build leaves it, for the online discs below</summary>
@@ -435,7 +452,7 @@ public class OnlineIndexTests
         Assert.Contains("C667E8AA 7 2 1 AetherOnlineGames/SBTANK/\tDEATH TANK\n", Encoding.ASCII.GetString(py));
         Assert.DoesNotContain("SBTDD", Encoding.ASCII.GetString(py));
         Assert.Contains("3FF25F23 4 2 1 AetherOnlineGames/SBWHX/\tWINTER HEAT 4P\n", Encoding.ASCII.GetString(py));
-        Assert.Contains("EB1BE3FF 2 2 1 AetherOnlineGames/Nested/SBKERIO/\tKERIOTOSSE\n", Encoding.ASCII.GetString(py));
+        Assert.Contains("EB1BE3FF 4 2 1 AetherOnlineGames/Nested/SBKERIO/\tKERIOTOSSE\n", Encoding.ASCII.GetString(py));
         Assert.DoesNotContain("SBKERIO4", Encoding.ASCII.GetString(py));
     }
 

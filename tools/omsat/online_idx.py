@@ -51,9 +51,12 @@ RULES = {
     "DIE HARD": (2, 2, 1),
     "DEATH TANK": (7, 2, 1),
     "WINTER HEAT": (4, 2, 1),
+    "BLAST CHAMBER": (4, 2, 1),
+    "FIRE PRO WRESTLING S": (6, 2, 1),
+    "KERIOTOSSE": (4, 2, 1),
+    "THREE DIRTY DWARVES": (3, 2, 1),
     "THREE DIRTY DWARVES 3P": (3, 2, 1),   # the 3-console port, one player each
     "KERIOTOSSE 4P": (4, 2, 1),
-                                  # relay disc) takes the default
 }
 
 # A menu before the column reads a written one as part of the display name, so only a game that needs CWX goes
