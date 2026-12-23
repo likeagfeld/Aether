@@ -317,6 +317,7 @@ LS_LOCAL_COOL_S = 2.0       # after a waiting player's START ended a stretch, no
 LS_LOCAL_SETTLE_S = 1.0     # a wait in a stretch or this long after one is the change of console's, not a line's
 LS_TURN_HALF = 0x20         # LS_TURN: its game steps every other field now: at most 30 runs/s (else at most 60)
 LS_RACE_RUNS = 32           # lsnet.h LS_RACE_RUNS: no console plays alone this long after two or more competed
+LS_SAID_OVER = 3            # seconds in a row faster than the hook says: its word is wrong, for the session
 LS_TURN_MENU = 0x10         # LS_TURN: a menu any pad moves is up. Ignored: a stretch there loses the other pads' presses
 LS_LEAD_RESET = 0x40        # LEAD: the hook takes LS_RESET
 LS_LEAD_LEAVE = 0x80        # LEAD: this packet's pad is A+B+C+Start: our player leaves the game (we idle the pad)
@@ -4408,6 +4409,8 @@ class LsFeed:
         self.rate_seen, self.rate_slow = None, False    # the last second's; a wait or a pause in this one
         self.said = None                # the most its game can step at now, as its hook says with LS_TURN
         self.use_said = False           # ... which the host's feed counts by while the active player is on
+        self.over = 0                   # seconds in a row that read faster than its word (LS_SAID_OVER: wrong, for good)
+        self.rated = False              # two seconds have agreed: the rate held is measured, not the 60 it begins at
         self.run_t = None               # when its last new run came
         self.ask = None                 # the last wait's ask as a time (s): the host counts it in runs at its rate
         self.nak_bad = 0                # its rx error count at the last go-back
@@ -4422,8 +4425,14 @@ class LsFeed:
 
     @property
     def rate(self):
-        """The step rate: as measured, and no more than the hook says (a game may run under its nominal rate)."""
-        return min(self.measured, self.said) if self.use_said and self.said else self.measured
+        """The step rate: as measured, and no more than the hook says (a game may run under its nominal rate). Its word
+        waits for a measured rate or an ask: before either the delay is a count of runs, no time to convert."""
+        return min(self.measured, self.cap or 60.0) if self.rated or self.ask is not None else self.measured
+
+    @property
+    def cap(self):
+        """The most the hook says its game can step at, or None: not said, switched off, or proved wrong."""
+        return self.said if self.use_said and self.over < LS_SAID_OVER else None
 
     @rate.setter
     def rate(self, v):
@@ -4560,6 +4569,8 @@ class LsFeed:
     def _rate_in(self):
         """A second's runs/s is in. The step rate follows it once two seconds in a row agree, and never down on a
         second our Saturn waited or paused in (a wait and a load read slow)."""
+        if self.over < LS_SAID_OVER:
+            self.over = self.over + 1 if self.said and self.fps > self.said * (1 + LS_RATE_SNAP) else 0
         c = ls_step_rate(self.fps)
         if self.rate_slow and c > self.measured:
             c = ls_rate_up(self.fps)        # a faster second that held a wait read low: the next of 60, 30, 20 up
@@ -4569,6 +4580,7 @@ class LsFeed:
         # screen's seconds is part the slower one's)
         agree = seen is not None and (ls_rate_near(c, seen) or
                                       min(c, seen) > self.measured and not ls_rate_near(seen, self.measured))
+        self.rated = self.rated or bool(ok and agree)
         if ok and agree and not ls_rate_near(c, self.measured):
             self.measured = c
         self.rate_seen = c if ok else None
@@ -7013,8 +7025,7 @@ class Lockstep:
         # second second
         fps = getattr(self.feed, "fps", 0.0)
         up = max(rate, ls_rate_up(fps)) if fps > rate * (1 + LS_RATE_SNAP) else rate
-        if getattr(self.feed, "use_said", False) and self.feed.said:
-            up = min(up, self.feed.said)    # the seconds before the hook's word were a faster screen's
+        up = min(up, getattr(self.feed, "cap", None) or up)     # the seconds before the hook's word were a faster screen's
         want = min(max([self._need(links[s], True, up) for s in asking] +
                        [self._need(links[s], False, up) for s in quick if asking is fresh] or [0]), cap)
         asks = lambda: ", ".join("%s %d" % (self._src_name(s), self._need(links[s])) for s in consoles)
