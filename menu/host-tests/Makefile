@@ -181,7 +181,8 @@ $(GEN)/onnet_idx.inc: ../app/onnet.c
 	mkdir -p $(GEN)
 	sed -n -e '/^#define IDX_PATH /,/^static uint16_t lib_dir(/{/^static uint16_t lib_dir(/!p}' \
 	       -e '/^static uint32_t s_cid\[/,/^\/\* Until the helper.s GAMES answers/{/^\/\* Until the helper.s GAMES answers/!p}' \
-	       -e '/^#define RT_POOL /,/^static uint8_t s_nrt/p' \
+	       -e '/^static uint8_t s_ngames;/,/^static om_idx_cur s_mgc;/p' \
+       -e '/^#define RT_POOL /,/^\/\* the helper.s LOAD (onglue.c keeps/{/^\/\* the helper.s LOAD (onglue.c keeps/!p}' \
 	       -e '/^\/\* the listed rooms. game titles: when/,/^\/\* the helper.s STATE and ROOMS as/{/^\/\* the helper.s STATE and ROOMS as/!p}' \
 	       -e '/^static uint32_t s_fid;/,/^static void link_tick(/{/^static void link_tick(/!p}' $< > $@
 $(GEN)/test_hang1: $(GEN)/onnet_idx.inc

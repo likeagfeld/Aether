@@ -244,9 +244,7 @@ int main(void)
     /* (a) Online's one read of the card's games (cache_read). The card answers: read, the games on the card kept */
     model_reset();
     s_cok = 0; s_iwait = 0; s_itries = 0; g_frames = 0;
-    CHECK_INT(card_gone(), 0);                                 /* not read yet, about to be: Change game waits */
     cache_read();
-    CHECK_INT(card_gone(), 0);
     CHECK_INT(s_cok, 1); CHECK_INT(s_cn, 3); CHECK_INT(s_cid[0], 0xA0070001u); CHECK_INT(s_cid[2], 0xA0070004u);
     CHECK_INT(s_clib[1], 1); CHECK_INT(s_diag.tmo, 0); CHECK_INT(s_cmdlog.open, 0);
     k = (int)g_ncmd;
@@ -256,7 +254,6 @@ int main(void)
     cache_read();
     CHECK_INT(s_cok, 0);                                       /* RED: 1 */
     CHECK_INT(s_cn, 0); CHECK_INT(s_diag.tmo, 1);
-    CHECK_INT(card_gone(), 1);                                 /* silent: Change game says so */
     /* ... and when it answers again in the same session, the next read has them (onnet.c link_tick asks while
      * !s_cok), at the cost of the first read's commands and no more */
     g_dead_at = 0xFFFFFFFFu;
@@ -355,7 +352,6 @@ int main(void)
         ticks(100, 1);
     }
     CHECK_INT(s_cok, 0); CHECK_INT(s_diag.tmo, OM_IDX_TRIES);
-    CHECK_INT(card_gone(), 1);                                 /* given up on: Change game says so (onui) */
     g_no_drdy = 0;                                             /* (and then it works again: given up for this session) */
     CHECK_INT(s_read(fd, buf, 16), 16);
     r = (int)g_ncmd;
@@ -483,6 +479,113 @@ int main(void)
     CHECK_INT(s_diag.tmo, 3);                                  /* RED: 12 and counting */
     g_no_drdy = 0;
     s_close(fd);
+    /* --- Reads the player asked for (idx_ask): one try each, whatever the card did before (Rudger, #15 2026-12-23).
+     * A hiccup (one command unanswered), then a room's LOAD with nothing else asking the card (the music off, the
+     * covers cached): it loads. RED at e1cf25a: refused, "not on this card" */
+    model_reset();
+    s_cok = 0; s_iwait = 0; s_itries = 0; g_frames = 0; s_once_key = 0;
+    g_dead_at = 1; g_dead_to = 2;
+    ticks(1, 1);
+    CHECK_INT(s_diag.tmo, 1); CHECK_INT(idx_silent(), 1); CHECK_INT(s_itries, 1);
+    s_cn = 0;
+    idx_scan_once(0xA0070002u, cache_one, 0);
+    CHECK_INT(s_cn, 3); CHECK_INT(s_diag.tmo, 1);
+    CHECK_INT(s_itries, 0);                                    /* answered: the reads nobody asked for count from 0 */
+    /* a dead card: one timeout a press (Host online, a launch's lookup: idx_ask_scan), none of them counted among
+     * the three; each starts the silence and the gap for the reads nobody asked for */
+    model_reset();
+    s_cok = 0; s_iwait = 0; s_itries = 0; g_frames = 0; s_once_key = 0;
+    g_dead_at = 1;
+    for (k = 1; k <= 5; k++) {
+        idx_ask_scan(cache_one, 0);
+        CHECK_INT((int)g_ncmd, k); CHECK_INT(s_diag.tmo, k); CHECK_INT(s_itries, 0);
+        CHECK_INT(idx_silent(), 1);
+        ticks(50, 1);                                          /* quiet frames in between: nothing */
+        CHECK_INT((int)g_ncmd, k);
+    }
+    /* ... Change game (change_read): the same, one a press; no list */
+    CHECK_INT(change_read(), 0); CHECK_INT(s_diag.tmo, 6); CHECK_INT(s_itries, 0);
+    CHECK_INT(change_read(), 0); CHECK_INT(s_diag.tmo, 7);
+    g_dead_at = 0xFFFFFFFFu;                                   /* the card back, nothing else asked: the gap holds the
+                                                                * reads nobody asked for, a press does not wait */
+    fd = om_sd_open("/aether/ART.PAK");                        /* (and it has answered something: not silent) */
+    s_close(fd);
+    r = (int)g_ncmd;
+    ticks(50, 1);
+    CHECK_INT((int)g_ncmd, r); CHECK_INT(s_cok, 0);
+    CHECK_INT(change_read(), 1); CHECK_INT(s_cn, 3); CHECK_INT(s_diag.tmo, 7);
+    r = (int)g_ncmd;
+    CHECK_INT(change_read(), 1); CHECK_INT((int)g_ncmd, r);    /* read: asked no more */
+    /* the same LOAD three times (the helper sends it again) costs one timeout; a new start of it later, one more */
+    model_reset();
+    s_cok = 0; s_iwait = 0; s_itries = 0; g_frames = 0; s_once_key = 0;
+    g_dead_at = 1;
+    for (k = 0; k < 3; k++) { idx_scan_once(0xA0070002u, cache_one, 0); g_frames += 5u * g_fps; }
+    CHECK_INT((int)g_ncmd, 1); CHECK_INT(s_diag.tmo, 1);       /* RED with a try for each: 3 */
+    for (k = 0; k < 10; k++) { idx_scan_once(0xA0070002u, cache_one, 0); g_frames += 30u * g_fps; }
+    CHECK_INT(s_diag.tmo, 1);                                  /* ... sent for 5 minutes (the helper's START_EXPIRE_S),
+                                                                * still the one. RED with 60 s from the first: 5 more */
+    idx_scan_once(0xA0070004u, cache_one, 0);                  /* another game's: its own */
+    CHECK_INT(s_diag.tmo, 2);
+    g_frames += OM_IDX_ONCE_S * g_fps;                         /* none for a minute: the next is a new start */
+    idx_scan_once(0xA0070004u, cache_one, 0);
+    CHECK_INT(s_diag.tmo, 3); CHECK_INT(s_itries, 0);
+    /* given up, and the card still dead: a press gets its one try, unanswered -- and the count stays where it was
+     * (only an answered one starts it again) */
+    model_reset();
+    s_cok = 0; s_iwait = 0; s_itries = OM_IDX_TRIES; g_frames = 0;
+    g_dead_at = 1;
+    CHECK_INT(change_read(), 0); CHECK_INT(s_diag.tmo, 1); CHECK_INT(s_itries, OM_IDX_TRIES);
+    ticks(50, 1);
+    CHECK_INT((int)g_ncmd, 1);
+    /* after the three tries nobody asked for (given up): Change game still gets its read, and one answered starts
+     * the count again -- the quiet frames' reads come back */
+    model_reset();
+    s_cok = 0; s_iwait = 0; s_itries = OM_IDX_TRIES; g_frames = 0;
+    ticks(50, 1);
+    CHECK_INT((int)g_ncmd, 0); CHECK_INT(s_cok, 0);
+    CHECK_INT(change_read(), 1); CHECK_INT(s_itries, 0); CHECK_INT(s_cn, 3);
+    s_cok = 0; g_ncmd = 0;
+    ticks(1, 1);
+    CHECK_INT(s_cok, 1); CHECK((int)g_ncmd > 0);
+    /* MY_GAMES (my_at) on a dead card: a connect the player started gets its one try; the three redials the menu
+     * then makes by itself cost nothing more. (At e1cf25a: 1 in all too, when the card was not already silent) */
+    model_reset();
+    s_cok = 0; s_iwait = 0; s_itries = 0; g_frames = 0;
+    memset(&s_g, 0, sizeof s_g);
+    idx_ask(); games_load(); idx_ask_end();                    /* entering Online (n_init): counted */
+    CHECK_INT(s_ngames, 4); CHECK_INT(s_g.my_n, 4);
+    g_dead_at = g_ncmd + 1u;
+    r = (int)g_ncmd;
+    for (k = 0; k < 4; k++) {                                  /* the player's connect, then three redials */
+        uint32_t id;
+        int i;
+        if (!k) my_connect();
+        for (i = 0; i < s_ngames; i++) (void)my_at(i, &id);
+        idx_close(); s_iplayer = 0;                            /* (link_tick, after the HELLO's step) */
+        CHECK_INT((int)g_ncmd - r, 1); CHECK_INT(s_diag.tmo, 1); CHECK_INT(s_itries, 0);
+        g_frames += 20u * g_fps;
+    }
+    {   /* ... and a second connect of the player's: one more, no more */
+        uint32_t id;
+        int i;
+        my_connect();
+        for (i = 0; i < s_ngames; i++) (void)my_at(i, &id);
+        idx_close(); s_iplayer = 0;
+        CHECK_INT((int)g_ncmd - r, 2); CHECK_INT(s_diag.tmo, 2);
+    }
+    /* entering Online is one ask (n_init: the settings, then the count): the settings' read unanswered, the count
+     * asks nothing. RED with an ask of its own for the count: 2 */
+    model_reset();
+    s_cok = 0; s_iwait = 0; s_itries = 0; g_frames = 0;
+    memset(&s_g, 0, sizeof s_g);
+    g_dead_at = 1;
+    idx_ask();
+    CHECK(om_sd_open("/aether/ONLINE.INI") < 0); idx_asked(0);
+    games_load();
+    idx_ask_end();
+    CHECK_INT((int)g_ncmd, 1); CHECK_INT(s_ngames, 0); CHECK_INT(s_diag.tmo, 1); CHECK_INT(s_itries, 0);
+    s_mg_free = 0;
     /* a read the card answers with an error is an answer: marked read as before (an unreadable file is not read
      * again on every quiet frame; only a card that did not answer is) */
     model_reset();
