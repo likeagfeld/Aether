@@ -111,6 +111,19 @@ def path_table(entries, big):
     return bytes(out)
 
 
+def move_file(t1, recs, rec, data):
+    """Write data after the last file and point rec's directory record there: a file grown past its own sectors."""
+    lba = max(r[2] + max(1, -(-r[3] // USER)) for r in recs if r[1] not in (".", ".."))
+    if lba + -(-len(data) // USER) > len(t1.data) // SECTOR - 2:
+        raise SystemExit("%s needs %d bytes: no room after the last file in Track 01" % (rec[1], len(data)))
+    sec = bytearray(t1.user(rec[5]))
+    sec[rec[6] + 2:rec[6] + 10] = struct.pack("<I", lba) + struct.pack(">I", lba)
+    t1.write_user(rec[5], bytes(sec))
+    new = rec[:2] + (lba, len(data)) + rec[4:]
+    rewrite_file(t1, new, data)
+    recs[recs.index(rec)] = new
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("cue")
@@ -196,7 +209,10 @@ def main():
         bupchk[off:off + 4] = struct.pack(">I", sym[name])
     if len(bupchk) != BUPCHK_SIZE:
         raise SystemExit("BUP_CHK.BIN is not %X bytes" % BUPCHK_SIZE)
-    rewrite_file(t1, brec, bytes(bupchk) + text2)
+    if len(bupchk) + len(text2) <= -(-brec[3] // USER) * USER:
+        rewrite_file(t1, brec, bytes(bupchk) + text2)
+    else:                               # .text2 is past the file's last sector
+        move_file(t1, recs, brec, bytes(bupchk) + text2)
     drec = next(r for r in recs if r[1] == "DEMO.BIN")
     demo = bytearray(t1.extent(*drec[2:4]))
     if hashlib.md5(demo).hexdigest() != DEMO_MD5:

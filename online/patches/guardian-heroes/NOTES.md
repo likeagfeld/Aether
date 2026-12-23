@@ -50,8 +50,8 @@ lockstep START launches GHIP.BIN, FLD_KNL.BIN loads GH/0KRNL.BIN and GHIP.BIN's 
 - A+B+C+Start held two fields (port 1's first record, read in every vblank-out pad read, from hook_boot on) leaves at
   once through lsnet's ls_sysres (Aether's guard; none: the console stops on orange). Loads read no pad.
 - .text2 (the movie code, the save's BUP_Init and the background read's wait) runs from the AIP's dead code at
-  0x06002E00: mkgh.py appends it to BUP_CHK.BIN (0x1508 bytes, in its last sector) and hook_ovl copies it when that
-  file loads, before it runs.
+  0x06002E00: mkgh.py appends it to BUP_CHK.BIN (0x1508 bytes; past the last sector the file moves after the last file) and
+  hook_ovl copies it when that file loads, before it runs.
 - Per game step: the next run's pad goes up and its bundle is awaited in the vblank-out pad read, after the frame's
   step and before the main loop is released, with every interrupt masked; the pad step fills a six-player tap with
   `seats` pads, forces the key config and counts 0x0601D6B8.
