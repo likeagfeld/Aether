@@ -23,6 +23,10 @@ class Vbl(unittest.TestCase):
         body = re.search(r"#define VB_WAIT .*?\nvoid hook_vbl\(.*?\n\}\n", src, re.S).group(0)
         (cls.tmp / "vbl.inc").write_text(re.sub(r" __attribute__\(\(section\([^)]*\)\)\)", "", body).replace(
             "hook_vbl(void)", "hook_vbl(int unused)"))
+        net = (HERE.parent / "common" / "lsnet.h").read_text()
+        (cls.tmp / "leave.inc").write_text("\n".join(
+            re.search(r"^#%s.*?^#endif\n(?=\n|#if LS_PADW)" % at, net, re.M | re.S).group(0)
+            for at in ("if LS_LEAVE_SET == 2", "ifdef LS_LEAVE_XYZ  +/")))
         cls.exe = cls.tmp / "host_vbl"
         subprocess.run([CC, "-std=gnu99", "-w", "-I", str(cls.tmp), "-o", str(cls.exe), str(HERE / "host_vbl.c")],
                        check=True)

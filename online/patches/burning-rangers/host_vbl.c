@@ -29,6 +29,7 @@ static void leave_watch(int held)
     printf("held %d ", held);
 }
 
+#include "leave.inc"      /* lsnet.h: LS_LEAVE_RAW, LS_LEAVE_4 */
 #include "vbl.inc"
 
 int main(void)
