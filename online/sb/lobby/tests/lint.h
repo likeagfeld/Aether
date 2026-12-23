@@ -1,7 +1,7 @@
 /* lint.h - reads the command list screen.c wrote (g_v1) and finds text that runs off the screen, over a border, out of
  * its panel, or into other text. Included by test_lobby.c after screen.c. */
 
-static struct { int16_t group, run; uint8_t border; } g_px[224][320];
+static struct { int16_t group, run; uint8_t border, bar; } g_px[224][320];
 static struct { int x0, x1; } g_grp[2048];
 static int g_bad;
 
@@ -30,11 +30,20 @@ static int lint(const char* scene)
         if (d[0] & SATURN_VDP1_HW_CMD_END) break;
         if ((d[0] & 15u) == SATURN_VDP1_HW_CMD_POLYGON) {
             int x1 = (int16_t)d[10], y1 = (int16_t)d[11], thin;
-            if (x1 - x0 == 1 && y1 - y0 < 8) continue;    /* a ping's bars: three digits reach the last, as on a game disc */
             thin = x1 - x0 < 2 || (y1 - y0 < 2 && x1 - x0 > 4 && !s_has_card);
             int joins = prect && ((y0 == py0 && y1 == py1 && x0 == px1 + 1) || (d[3] == pcol && y0 == py1 + 1));
             int inset = prect && x0 == px0 + 1 && y0 == py0 + 1 && x1 == px1 - 1 && y1 == py1 - 1;
             if (x0 < 0 || y0 < 0 || x1 > 319 || y1 > 223) { lint_say(scene, "(a box) is off the screen", 0, x0, y0); continue; }
+            if (x1 - x0 == 1 && y1 - y0 < 8) {           /* a ping's bar */
+                for (int y = y0; y <= y1; y++)
+                    for (int x = x0; x <= x1; x++) {
+                        if (g_px[y][x].run && said != g_px[y][x].run) lint_say(scene, "is under a ping's bars", said = g_px[y][x].run, x, y);
+                        int g = g_px[y][x].group;
+                        if (g && g_grp[g].x1 - g_grp[g].x0 < 5 && said != -2) lint_say(scene, "(none): a dot is under a ping's bars", said = -2, x, y);
+                        g_px[y][x].bar = 1;
+                    }
+                continue;
+            }
             if (!joins) { groups++; g_grp[groups].x0 = x0; g_grp[groups].x1 = x1; }
             if (x0 < g_grp[groups].x0) g_grp[groups].x0 = x0;
             if (x1 > g_grp[groups].x1) g_grp[groups].x1 = x1;
@@ -43,6 +52,7 @@ static int lint(const char* scene)
                     if (g_px[y][x].run && y1 - y0 < 30 && said != g_px[y][x].run)
                         lint_say(scene, "is under a box", said = g_px[y][x].run, x, y);
                     g_px[y][x].run = 0;
+                    g_px[y][x].bar = 0;
                     g_px[y][x].group = (int16_t)groups;
                     g_px[y][x].border = (uint8_t)thin;
                 }
@@ -71,6 +81,8 @@ static int lint(const char* scene)
                     if (grp < 0) grp = g;
                     if (g_px[yy][xx].border) what = "is on a border";
                     else if ((grp ? !g || xx < g_grp[grp].x0 || xx > g_grp[grp].x1 : g) && !s_lname) what = "leaves its panel";
+                    for (int k = -1; k < 2; k++)
+                        if (xx + k >= 0 && xx + k < 320 && g_px[yy][xx + k].bar) what = "touches a ping's bars";
                     for (int k = -1; k < 2; k++)
                         if (xx + k >= 0 && xx + k < 320 && g_px[yy][xx + k].run && g_px[yy][xx + k].run != run)
                             what = "runs into other text";

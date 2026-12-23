@@ -1053,9 +1053,15 @@ static void hintbar(const panel_hint_t* h, int n)
 
 /* ping bars: <= 50 ms 3 green, <= 120 ms 2 amber, else 1 red; dim while unknown; then the ms or "--" */
 static int known(uint16_t ms) { return ms && ms != SB_PING_NONE; }
+#ifndef SB_LOBBY_DISC
+#define ping_w(ms) A_PING_W
+#else
+static int ping_w(uint16_t ms);
+#endif
+
 static void ping_col2(int x1, int y0, int y1, uint16_t ms, uint32_t bg)
 {
-    int yb = y1 - (y1 - y0 > 11 ? 3 : 1), xb = x1 - A_PING_W + 2, n = ms <= 50 ? 3 : ms <= 120 ? 2 : 1;
+    int yb = y1 - (y1 - y0 > 11 ? 3 : 1), xb = x1 - ping_w(ms) + 2, n = ms <= 50 ? 3 : ms <= 120 ? 2 : 1;
     uint32_t k = n == 3 ? C_GRN : n == 2 ? C_AMB : C_RED;
     char t[6];
     int len = 0;
@@ -1114,10 +1120,10 @@ static void seat_cell(const panel_lroom_t* r, int s, int x0, int y0, int x1, int
     p[4] = s >= 10 ? '\0' : ' ';
     p[5] = '\0';
     strcat(p, c->taken ? c->name : "Open");
-    s_clip = x1 - x0 - 4 - A_PING_W - 8;
+    s_clip = x1 - x0 - 4 - ping_w(c->taken ? c->ping : SB_PING_NONE) - 8;
     tx(F_SMALL, p, x0 + 4, mid + 5, !c->taken ? C_DIM : c->mine && !sel ? C_PALE : C_TXT, bg);
     if (!c->taken) return;
-    if (c->dot > PANEL_DOT_PLAIN) rect(x1 - A_PING_W - 5, mid - 2, x1 - A_PING_W - 2, mid + 1, k_dot[c->dot]);
+    if (c->dot > PANEL_DOT_PLAIN) rect(x1 - ping_w(c->ping) - 5, mid - 2, x1 - ping_w(c->ping) - 2, mid + 1, k_dot[c->dot]);
     ping_col2(x1, y0, y1, c->ping, bg);
 }
 
@@ -1142,7 +1148,7 @@ static void member_row(const panel_lplace_t* m, int k, int x, int y, int w, int 
         strcat(t, "   ");
     }
     strcat(t, m->name);
-    s_clip = w - 4 - e - A_PING_W - 1;
+    s_clip = w - 4 - e - ping_w(m->ping) - 1;
     tx(F_SMALL, t, x + 4 + e, y + 9, sel || m->group == PANEL_LG_NEXT ? C_TXT : C_LIT, f);
     ping_col2(x + w, y, y + 9, m->ping, f);
 }

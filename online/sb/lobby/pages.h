@@ -61,6 +61,13 @@ static void state_chip(const char* t, uint32_t k)
     tx(F_SMALL, t, x0 + 14, 22, mixc(k, 0xFFFFFFu, 150), f);
 }
 
+/* A ping's column: wider by the digits past two, so its bars, the dot and the name make room for them. */
+static int ping_w(uint16_t ms)
+{
+    int n = !known(ms) || ms < 100 ? 2 : ms < 1000 ? 3 : 4;
+    return A_PING_W + tw(F_SMALL, &"0000"[4 - n], 0) - tw(F_SMALL, "00", 0);
+}
+
 /* The room's news over at most two lines; past that its start gives way, never its end ("<game> needs 2 players"). */
 static void room_news(const char* s)
 {

@@ -198,6 +198,7 @@ static void extras(void)
     m->line = 1; m->ping = 88;
     m = fake_member(6, SB_SEAT_NONE, 0, N("OTTO"));
     m->line = 2; m->ping = 120;
+    fake.room.row[3].ping = 171;
     fake_member(7, SB_SEAT_NONE, 0, N("IVY"))->ping = 234;
     fake_member(2, SB_SEAT_INVITED, 0, N("KAZ"));
 }
@@ -383,6 +384,22 @@ static void room_scenes(void)
     online();
     shot("32-room-alone-news");
     CHECK(s_lr.news[0] != 0, "a host alone reads it");
+
+    world("the slowest pings");
+    CHECK(ping_w(99) == A_PING_W && ping_w(SB_PING_NONE) == A_PING_W && ping_w(100) > A_PING_W && ping_w(65534) > ping_w(999),
+          "two digits keep their column: %d, %d, %d", ping_w(99), ping_w(100), ping_w(65534));
+    people();
+    room(0, BM, 10, 10);
+    for (int i = 0; i < fake.room.n; i++) {
+        if (fake.room.row[i].idx) fake.room.row[i].ping = (uint16_t)(i & 1 ? 999 : i == 2 ? 100 : 65534);
+        fake.room.row[i].ready = 1;
+    }
+    extras();
+    fake.room.n_ready = (uint8_t)fake.room.n;
+    for (int i = 10; i < fake.room.n; i++) fake.room.row[i].ping = i & 1 ? 9999 : 999;
+    fake_rooms_changed();
+    online();
+    shot("65-room-slowest-pings");
 
     world("guest");
     people();
