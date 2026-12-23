@@ -26,6 +26,7 @@
 #define SB_CAP_UNATTENDED 0x00040000u /* client: nobody is at its pads (a test card driven remotely): never idle */
 #define SB_CAP_ROSTER  0x00080000u    /* POLL says the roster gen held; STATE then sends no rows while it stands */
 #define SB_CAP_ROOM_STATUS 0x00200000u /* WELCOME only: ROOM's member rows carry the status byte (SB_W_*) */
+#define SB_MYG_UNREAD  0x02u          /* (Aether) MY_GAMES flag: the card did not answer, so its games are not known */
 #define SB_BYE_KEEP    2              /* BYE reason: back to the menu, which re-attaches on this call */
 #define SB_PICK_LOBBY  0xFFFFFFFFu
 #define SB_CAPS        (0x00000003u | SB_CAP_PEERS | SB_CAP_PLAY | SB_CAP_GAMES | SB_CAP_LOBBY | SB_CAP_ROSTER)
@@ -235,8 +236,10 @@ int  sbc_pick(uint32_t game);
 bool sbc_ask(uint8_t idx);                   /* ask to play, or accept their ask */
 bool sbc_answer(uint8_t idx, bool yes);
 bool sbc_online(bool on);
-/* Helpers with SB_CAP_MENU only. MY_GAMES: every page of the list; game_at(i, &id) returns entry i's title. */
+/* Helpers with SB_CAP_MENU only. MY_GAMES: every page of the list; game_at(i, &id) returns entry i's title. (Aether) Its
+ * id 0: not read, and the list ends there (false, sbc_error SB_E_NONE). */
 bool sbc_my_games(uint8_t gen, int total, const char* (*game_at)(int i, uint32_t* id));
+bool sbc_my_games_unread(void);       /* (Aether) MY_GAMES with SB_MYG_UNREAD: the card did not answer */
 bool sbc_loading(uint32_t game, bool failed);  /* mounting `game` now, or it cannot be loaded */
 /* The rooms gens of the last STATE sbc_poll_menu read (a rooms helper; 0 otherwise): re-read when they change. */
 extern uint8_t sbc_rooms_gen, sbc_room_gen;

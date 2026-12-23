@@ -202,6 +202,111 @@ static int paths(int *not_upload)
     return n;
 }
 
+static void fresh(void)
+{
+    model_reset();
+    memset(&s_g, 0, sizeof s_g);
+    s_cok = s_cn = 0; s_iwait = 0; s_itries = 0; g_frames = 0;
+}
+static void card_back(void)
+{   /* the card answers again, and has answered another command of the menu's; OM_IDX_GAP_S later */
+    g_dead_at = 0xFFFFFFFFu;
+    s_close(om_sd_open("/aether/ART.PAK"));
+    g_frames += OM_IDX_GAP_S * g_fps;
+}
+static uint32_t my_id(int i) { uint32_t id; (void)my_at(i, &id); return id; }
+
+/* MY_GAMES' count and list, over a card that does not answer: "not read", never "no games", with no read of its own
+ * to find out, and the count right once cache_read has the list */
+static void my_games_unread(void)
+{
+    uint32_t t, c;
+    int k, r;
+    fresh();
+    games_load();
+    CHECK_INT(s_g.my_unread, 0); CHECK_INT(s_g.my_n, 4);
+    ticks(3, 1);
+    CHECK_INT(s_cok, 1); CHECK_INT(s_g.my_due, 0); CHECK_INT(s_g.my_n, 4);   /* read at n_init: nothing to send again */
+    for (k = 1; k < 40; k++) {                       /* silent from its k-th command on: the size, */
+        fresh();                                               /* the open, a read past the first games, the close */
+        g_dead_at = (uint32_t)k;
+        games_load();
+        if (!s_diag.tmo) break;
+        CHECK_INT(s_g.my_unread, 1); CHECK_INT(s_g.my_n, 0);
+        if (!idx_silent()) cache_tick();                       /* (only the close unanswered: cache_read's own try) */
+        t = s_diag.tmo; c = g_ncmd;
+        ticks(100, 1);
+        CHECK_INT(s_g.my_due, 0); CHECK_INT(s_g.my_unread, 1); CHECK_INT(s_diag.tmo, t); CHECK_INT(g_ncmd, c);
+        card_back();
+        ticks(100, 1);
+        CHECK_INT(s_g.my_unread, 0); CHECK_INT(s_g.my_due, OM_GLUE_LIST_TRIES); CHECK_INT(s_g.my_n, 4);
+        CHECK_INT(s_ngames, 4); CHECK_INT(s_diag.tmo, t);
+        CHECK(my_id(0) == 0xA0070001u); CHECK(my_id(3) == 0xA0070004u);
+        idx_close();
+    }
+    CHECK(k > 8 && k < 40);
+    fresh();                                                   /* the settings file's read went unanswered before it */
+    g_dead_at = 1;
+    t = s_diag.tmo;
+    CHECK_INT(om_sd_open("/aether/ONLINE.INI"), OM_SD_TIMEOUT);
+    idx_asked(t);
+    games_load();
+    CHECK_INT(s_g.my_unread, 1); CHECK_INT(s_diag.tmo, 1);
+    fresh();                                                   /* an unreadable file: not read, and not asked for again */
+    g_read_err = 1;
+    games_load();
+    CHECK_INT(s_g.my_unread, 1); CHECK_INT(s_diag.tmo, 0);
+    ticks(3, 1);
+    c = g_ncmd;
+    ticks(100, 1);
+    CHECK_INT(s_g.my_due, 0); CHECK_INT(s_g.my_unread, 1); CHECK_INT(g_ncmd, c);
+    fresh();                                                   /* cache_read stopped part-way: nothing to send yet */
+    g_dead_at = 1;
+    games_load();
+    card_back();
+    g_dead_at = g_ncmd + 10u; g_dead_to = g_dead_at + 1u;
+    cache_read();
+    CHECK_INT(s_cok, 0); CHECK_INT(s_g.my_due, 0); CHECK_INT(s_g.my_unread, 1);
+    /* the list read but its close unanswered: not read (s_cok), so not sent */
+    for (k = 11, r = 0; k < 40 && !r; k++) {
+        fresh();
+        g_dead_at = 1;
+        games_load();
+        card_back();
+        g_dead_at = g_ncmd + (uint32_t)k; g_dead_to = g_dead_at + 1u;
+        cache_read();
+        r = s_nread == 4u && !s_cok;
+        CHECK_INT(s_g.my_due != 0, s_cok);
+    }
+    CHECK_INT(r, 1);
+    /* read at n_init, silent at a redial: one timeout (and the file's close), then none however many redials follow */
+    fresh();
+    games_load();
+    ticks(3, 1);
+    g_dead_at = g_ncmd + 1u;
+    CHECK_INT(my_id(0), 0); idx_close();
+    CHECK_INT(s_g.my_unread, 1); CHECK_INT(s_cok, 0); CHECK_INT(s_diag.tmo, 1);
+    for (k = 0; k < 5; k++) { CHECK_INT(my_id(0), 0); idx_close(); ticks(100, 1); }
+    CHECK_INT(s_diag.tmo, 1);
+    card_back();
+    ticks(100, 1);
+    CHECK_INT(s_g.my_unread, 0); CHECK_INT(s_g.my_due, OM_GLUE_LIST_TRIES); CHECK_INT(s_g.my_n, 4);
+    fresh();                                                   /* silent since another command: nothing asked at the */
+    games_load();                                              /* redial, and still "not read" */
+    ticks(3, 1);
+    g_dead_at = g_ncmd + 1u;
+    t = s_diag.tmo;
+    CHECK_INT(om_sd_open("/aether/ART.PAK"), OM_SD_TIMEOUT);
+    idx_asked(t);
+    c = g_ncmd;
+    CHECK_INT(my_id(0), 0);
+    CHECK_INT(s_g.my_unread, 1); CHECK_INT(s_cok, 0); CHECK_INT(g_ncmd, c);
+    fresh();                                                   /* past the last game: an answered read marks nothing */
+    games_load();
+    CHECK_INT(my_id(4), 0); idx_close();
+    CHECK_INT(s_g.my_unread, 0);
+}
+
 int main(void)
 {
     static uint8_t art[64];
@@ -459,6 +564,7 @@ int main(void)
     for (k = 0; k < 6; k++) CHECK(idx_rd(0, buf, 16) < 0);
     idx_close();
     CHECK_INT((int)g_ncmd, 1); CHECK_INT(s_diag.tmo, 1);
+    my_games_unread();
     /* the card that answers reads and stalls on paths, after the list was read: the titles' reads are bounded and
      * spread like the list's (3 in all, 2 then 4 minutes apart). RED: one timeout for each new room's game */
     model_reset();
@@ -495,6 +601,9 @@ int main(void)
     s_cok = 0; s_iwait = 0; s_itries = 0; g_frames = 0;
     cache_read();
     CHECK_INT(s_cok, 1); CHECK_INT(s_cn, 0); CHECK_INT(s_diag.tmo, 0);
+    fresh();
+    games_load();                                              /* ... and MY_GAMES' too: an empty list */
+    CHECK_INT(s_g.my_unread, 0); CHECK_INT(s_g.my_n, 0); CHECK_INT(s_diag.tmo, 0);
     CHECK(g_inval > 0);
     return th_done("test_hang1");
 }

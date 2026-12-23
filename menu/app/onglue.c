@@ -11,6 +11,13 @@ void om_glue_init(om_glue *g) { memset(g, 0, sizeof *g); }
 
 void om_glue_set_games(om_glue *g, const uint32_t *ids, uint8_t n) { g->ids = ids; g->n_ids = n; }
 void om_glue_set_my_games(om_glue *g, uint8_t n, const char *(*at)(int i, uint32_t *id)) { g->my_n = n; g->my_at = at; }
+void om_glue_my_games_read(om_glue *g, uint8_t n)
+{
+    if (!g->my_unread) return;
+    g->my_n = n;
+    g->my_unread = 0;
+    g->my_due = OM_GLUE_LIST_TRIES;
+}
 void om_glue_back(om_glue *g, om_onui *u, uint32_t frame)
 {
     g->back = u->ret = 1;
@@ -478,6 +485,19 @@ static void poll_reads(om_glue *g, om_onui *u, uint32_t frame)
     if (g->first && (g->have & 2)) first_read(g, u, r == 2);
 }
 
+/* MY_GAMES: the card's games, an empty list too (the helper waits for one), or that the card did not answer. Neither
+ * goes to a MiSTer's helper, which has its own folder's games */
+static void my_games(om_glue *g)
+{
+    int own = (sbc_helper_caps & SB_CAP_LAUNCH) != 0, sent = 0;
+    if (!g->my_at || !(sbc_helper_caps & SB_CAP_MENU) || (own && !g->my_n)) { g->my_due = 0; return; }
+    if (!g->my_unread) {
+        sent = sbc_my_games(1, g->my_n, g->my_at);
+        if (!sent && sbc_error != SB_E_NONE) { g->my_due--; return; }   /* a page lost: all of it again */
+    }
+    g->my_due = sent || own || sbc_my_games_unread() ? 0 : g->my_due - 1u;
+}
+
 /* the lobby's reads one try a call (sbc_step): the screen goes on drawing while the helper is silent; a ROOMS or ROOM
  * left unanswered is read again at the next POLL */
 static void poll(om_glue *g, om_onui *u, uint32_t frame)
@@ -485,6 +505,7 @@ static void poll(om_glue *g, om_onui *u, uint32_t frame)
     sbc_step = true;
     poll_reads(g, u, frame);
     sbc_step = false;
+    if (g->my_due && g->st >= OM_GS_NAME && !g->due && !g->misses) my_games(g);
 }
 
 /* onui's request: the call, the name, or a room operation (ROOM_DO); the next POLL comes at once to show its result */
@@ -499,6 +520,7 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
         if (g->st != OM_GS_OFF) hang_up(g);
         g->st = OM_GS_MODEM;
         g->again = g->tries = g->misses = g->no_reattach = 0;
+        if (g->my_n) g->my_unread = 0;                     /* the player's own connect: the games asked for again */
         return;
     }
     if (a.kind == OM_LA_DISCONNECT) {
@@ -638,9 +660,8 @@ static void hello(om_glue *g, om_onui *u)
         return;
     }
     if (!u->me[0] && name[0]) strncpy(u->me, name, OM_NAME_MAX);   /* the name the helper keeps for us */
-    /* an empty list too: the helper waits for one. Not to a MiSTer's: it has its own folder's games */
-    if ((sbc_helper_caps & SB_CAP_MENU) && g->my_at && (g->my_n || !(sbc_helper_caps & SB_CAP_LAUNCH)))
-        (void)sbc_my_games(1, g->my_n, g->my_at);
+    g->my_due = OM_GLUE_LIST_TRIES;
+    my_games(g);
     g->have = 0;
     g->first = u->sync = 1;                                /* onui holds New room / Host online until the first read */
     g->n_inv = 0;

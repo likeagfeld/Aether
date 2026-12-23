@@ -83,6 +83,9 @@ static int s_nsent;
 static int s_hello_any, s_a5;                                  /* a HELLO came; 0xA5 bytes before the first one */
 static uint32_t s_a5_at;                                       /* the frame the first of them went out */
 static int s_mg_total, s_mg_n, s_mg_bad;                       /* MY_GAMES as it came: the total, the games */
+static int s_mg_unread, s_mg_lose, s_mg_past;                  /* the bodies that say "not read"; the ones to lose, of those
+                                                                * that start at game s_mg_past or later */
+static int s_mg_tries;                                         /* the bodies that went out, heard or not */
 static uint32_t s_mg_id[64];
 static char s_mg_title[64][25];
 /* the lobby's rows (s_nrows > 0), paged 5 at a time as sbhelper.py pages them. A roster client (SB_CAP_ROSTER in its
@@ -130,6 +133,7 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
         s_sent[s_nsent][0] = type;
         s_sent[s_nsent++][1] = seq;
     }
+    if (type == SB_T_MY_GAMES) s_mg_tries++;
     if (s_silent) return;
     s_cnt[type]++;
     switch (type) {
@@ -265,6 +269,9 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
         break;
     case SB_T_MY_GAMES: {                                  /* gen, 0, total, start, k, then k (id, title) */
         int at = 5, i;
+        if (s_mg_lose && b[3] >= s_mg_past) { s_mg_lose--; break; }
+        if (b[1] & SB_MYG_UNREAD) { s_mg_unread++; s_mg_bad += b[2] || b[4]; reply(SB_T_OK, seq, r, 2); break; }
+        if (!b[3]) s_mg_n = 0;
         s_mg_total = b[2];
         if (b[3] != s_mg_n) s_mg_bad++;                    /* each body starts where the last one ended */
         for (i = 0; i < b[4] && at + 5 <= n && s_mg_n < 64; i++) {
@@ -312,6 +319,7 @@ static void reset(const char *name)
     s_nrows = s_last_rows = s_load_page1 = 0; s_rgen = 1; s_rgen_after_p0 = 0;
     s_drop_do = s_drop_room = s_leave_real = 0; s_drop_op = s_mute_do = s_refuse_op = 0; s_refuse = 0; s_note = 0; s_load_sticky = 0; s_phase = SB_PH_IDLE; s_ms = -1; s_dcd = 1;
     memset(s_cnt, 0, sizeof s_cnt);
+    s_mg_total = -1; s_mg_n = s_mg_bad = s_mg_unread = s_mg_lose = s_mg_past = 0;
     s_state_first = s_first_n = s_room_lost = s_room_qs = 0;
     sb_dec_reset(&s_hd);
     om_glue_init(&g);
@@ -866,6 +874,120 @@ static void my_games(void)
     }
     for (i = 0; i < IDX_N; i++) bad += s_mg_id[i] != 0x10000u + (uint32_t)i || strncmp(s_mg_title[i], s_title[i], 24);
     CHECK_INT(bad, 0);
+    reset("ANNA");                                                 /* a card with games: to a MiSTer's helper too */
+    s_caps |= SB_CAP_LAUNCH;
+    om_glue_set_my_games(&g, IDX_N, mg_at);
+    go_online();
+    CHECK_INT(s_mg_total, IDX_N); CHECK_INT(s_mg_n, IDX_N); CHECK_INT(s_mg_bad, 0);
+    om_glue_set_my_games(&g, 0, 0);
+}
+
+/* the card did not answer for its games: said as that, never as an empty list; the real one goes out once it is read */
+static int s_mg_stop;                                              /* from this game on, nothing is read */
+static const char *mg_stops(int i, uint32_t *id)
+{
+    if (i < s_mg_stop) return mg_at(i, id);
+    *id = 0;
+    return "";
+}
+static void my_games_unread(void)
+{
+    int k, n;
+    idx_file();
+    om_idx_cur_init(&s_mgc, f_rd, s_fsize);
+    for (k = 0; k < 2; k++) {                                      /* not read at all; read as far as game 20 */
+        reset("ANNA");
+        s_mg_stop = k ? 20 : 0;
+        om_glue_set_my_games(&g, k ? IDX_N : 0, mg_stops);
+        if (!k) g.my_unread = 1;
+        go_online();
+        frames(300);
+        CHECK_INT(g.st, OM_GS_ONLINE); CHECK_INT(s_mg_unread, 1); CHECK_INT(s_mg_bad, 0);   /* once */
+        CHECK(k ? s_mg_n < 20 && s_mg_total == IDX_N : s_mg_total == -1);   /* never a whole list, nor an empty one */
+        g.my_unread = 1;                                           /* (as onnet.c's my_at) */
+        s_mg_stop = IDX_N;
+        n = s_polls;
+        om_glue_my_games_read(&g, IDX_N);
+        frames(200);
+        CHECK_INT(s_mg_n, IDX_N); CHECK_INT(s_mg_total, IDX_N); CHECK_INT(s_mg_unread, 1); CHECK(s_polls > n);
+        n = s_cnt[SB_T_MY_GAMES];
+        om_glue_my_games_read(&g, IDX_N);                          /* read again later: the helper has it */
+        frames(400);
+        CHECK_INT(s_cnt[SB_T_MY_GAMES], n);
+    }
+    reset("ANNA");                                                 /* a MiSTer's helper has its own folder: not told */
+    s_caps |= SB_CAP_LAUNCH;
+    om_glue_set_my_games(&g, 0, mg_at);
+    g.my_unread = 1;
+    go_online();
+    frames(200);
+    CHECK_INT(s_cnt[SB_T_MY_GAMES], 0); CHECK_INT(g.my_due, 0);
+    reset("ANNA");                                                 /* nor when the list stops part-way */
+    s_caps |= SB_CAP_LAUNCH;
+    s_mg_stop = 20;
+    om_glue_set_my_games(&g, IDX_N, mg_stops);
+    go_online();
+    frames(200);
+    CHECK_INT(s_mg_unread, 0); CHECK(s_mg_n < 20);
+    sbc_error = SB_E_PENDING;                                      /* an entry not read is not a page lost */
+    s_mg_stop = 0;
+    CHECK(!sbc_my_games(1, IDX_N, mg_stops)); CHECK_INT(sbc_error, SB_E_NONE);
+    reset("ANNA");                                                 /* never while a POLL is unanswered (it would be */
+    om_glue_set_my_games(&g, 0, mg_at);                            /* forgotten), nor on a line that answers none */
+    go_online();
+    frames(100);
+    CHECK_INT(g.due, 0);
+    s_silent = 1;
+    g.my_unread = 1;
+    om_glue_my_games_read(&g, IDX_N);
+    s_mg_tries = 0;
+    for (k = 0; k < 2000 && g.st == OM_GS_ONLINE; k++) frames(1);
+    CHECK(g.st != OM_GS_ONLINE); CHECK_INT(s_mg_tries, 0);
+    /* a redial says it again and asks the card for nothing; the player's own connect asks it again */
+    reset("ANNA");
+    s_mg_stop = 0;
+    om_glue_set_my_games(&g, IDX_N, mg_stops);
+    go_online();
+    CHECK_INT(s_mg_unread, 1);
+    g.my_unread = 1;
+    s_mg_stop = IDX_N;
+    s_silent = 1;
+    for (k = 0; k < 2000 && g.st == OM_GS_ONLINE; k++) frames(1);
+    s_silent = 0; frames(600);
+    CHECK_INT(g.st, OM_GS_ONLINE); CHECK(s_dials > 1); CHECK_INT(s_mg_unread, 2); CHECK_INT(s_mg_n, 0);
+    u.act.kind = OM_LA_CONNECT;
+    frames(30);
+    CHECK_INT(g.st, OM_GS_ONLINE); CHECK_INT(s_mg_unread, 2); CHECK_INT(s_mg_n, IDX_N);
+    om_glue_set_my_games(&g, 0, 0);
+}
+
+/* a page of MY_GAMES lost on every try: the whole list again after a POLL's answer, OM_GLUE_LIST_TRIES times in all */
+static void my_games_page_lost(void)
+{
+    int k;
+    idx_file();
+    om_idx_cur_init(&s_mgc, f_rd, s_fsize);
+    for (k = 0; k < 2; k++) {                                      /* the second page; the "not read" */
+        reset("ANNA");
+        om_glue_set_my_games(&g, k ? 0 : IDX_N, mg_at);
+        g.my_unread = (uint8_t)k;
+        s_mg_lose = 3;                                             /* sbc.c's three tries of one body, */
+        s_mg_past = k ? 0 : 1;                                     /* the list's second */
+        go_online();
+        frames(500);
+        CHECK_INT(g.st, OM_GS_ONLINE); CHECK_INT(s_mg_lose, 0);
+        if (k) CHECK_INT(s_mg_unread, 1);
+        else { CHECK_INT(s_mg_n, IDX_N); CHECK_INT(s_mg_total, IDX_N); CHECK_INT(s_mg_bad, 0); }
+        reset("ANNA");
+        om_glue_set_my_games(&g, k ? 0 : IDX_N, mg_at);
+        g.my_unread = (uint8_t)k;
+        s_mg_lose = 1000;
+        go_online();
+        frames(3000);
+        CHECK_INT(g.st, OM_GS_ONLINE);
+        CHECK_INT(1000 - s_mg_lose, 3 * (int)OM_GLUE_LIST_TRIES);  /* then no more */
+        CHECK_INT(s_mg_unread, 0); CHECK_INT(s_mg_total, -1);      /* and nothing said that is not so */
+    }
     om_glue_set_my_games(&g, 0, 0);
 }
 
@@ -2719,6 +2841,8 @@ int main(void)
     CHECK_STR(OM_GLUE_CODE, "7926");                               /* the helper's number: room -1, shared with switchboard */
     idx_stream();
     my_games();
+    my_games_unread();
+    my_games_page_lost();
     quiet();
     translate();
     connect();

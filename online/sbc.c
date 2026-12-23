@@ -450,6 +450,7 @@ bool sbc_my_games(uint8_t gen, int total, const char* (*game_at)(int i, uint32_t
         for (; start + k < total; k++) {
             uint32_t id;
             const char* title = game_at(start + k, &id);
+            if (!id) { sbc_error = SB_E_NONE; return false; }
             if (n + 5 + (int)strnlen(title, 24) > (int)sizeof(b)) break;
             n += put_game(b + n, id, title);
         }
@@ -458,6 +459,12 @@ bool sbc_my_games(uint8_t gen, int total, const char* (*game_at)(int i, uint32_t
         start += k;
     } while (start < total);
     return true;
+}
+
+bool sbc_my_games_unread(void)
+{
+    static const uint8_t b[5] = { 1, SB_MYG_UNREAD, 0, 0, 0 };
+    return ok_request(SB_T_MY_GAMES, b, 5);
 }
 
 bool sbc_loading(uint32_t game, bool failed)
