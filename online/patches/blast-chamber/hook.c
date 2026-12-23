@@ -38,18 +38,26 @@
 #define LS_SENDS_SYNC               /* a console whose movie ended waits for the others' with LS_PAD_SYNC */
 
 #define LS_MOVIE
+#define LS_LSR_GONE 120             /* a UART that reads 0xFF this often in a row: the call is lost */
 #define LS_SEATS PLAYERS
 #define LS_PADW  2
 #ifdef HARNESS
 #define LS_MB     0x26001400        /* rig/lsharness.py's mailbox: the BIOS work's unused 0x06001000-0x06001BFF */
 #define LS_PADLOG
+#define LS_NO_GUARD                 /* no Aether in the rig either: its room goes to the pad log */
 #endif
 #define LS_NO_STUCK                 /* the freeze report: no vblank call yet (common/lsnet.h) */
+__attribute__((section(".text2"), noinline)) static void ls_offer(void);    /* limit() is in the tail for it */
 #include "lsnet.h"
 #include "bc_logic.h"
 
 /* .text2: game-time code, copied into the IP's dead code by hook_boot (hook.ld). */
 #define T2 __attribute__((section(".text2"), noinline))
+#ifdef HARNESS
+#define T2_RELEASE __attribute__((noinline))        /* the pad log's bytes are in .text2: this one goes to the tail */
+#else
+#define T2_RELEASE T2
+#endif
 #define GAME_SIZE  340704                           /* 1STPROG.BIN as retail: .text2 follows it in the file */
 
 /* The game's literals for SGL's table pointer (1STPROG 0x06041054's data read and the id checks; 2NDPROG's
@@ -258,7 +266,7 @@ void hook_pause_pad(void)
 
 /* A session's frame wait: the stock pacing on the real vblank count, but the game's clock moves by the frame's
    nominal fields, never by how long this console took (its timers and the match clock read NOW). */
-T2 static void limit(long fields)
+__attribute__((noinline)) static void limit(long fields)
 {
     long d;
 
@@ -288,7 +296,7 @@ void hook_limit_play(void)
 }
 
 /* In place of the menus' frame wait 0x0020AC2C (literal 0x0020AE18): a field, or as many as MENU_ADJ below 0 asks. */
-T2 void hook_limit_menu(void)
+T2_RELEASE void hook_limit_menu(void)
 {
     if (!S.armed) {
         LIMIT_MENU();

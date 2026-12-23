@@ -43,6 +43,7 @@ SOURCE_MUTATIONS = [
     ("test_a_run_is_after_slsynch", "    SYNCH();\n    if (S.armed)\n        step();", "    if (S.armed)\n        step();\n    SYNCH();"),
     ("test_the_clock_moves_by_frames", "    NOW = PREV + fields;", "    NOW = VBLANKS;"),
     ("test_the_clock_moves_by_frames", "limit(3 + PLAY_ADJ);", "limit(3);"),
+    ("test_a_dead_uart_is_a_lost_call", "#define LS_LSR_GONE 120 ", "#define LS_LSR_GONE 0 "),
     ("test_the_clock_moves_by_frames", "limit(1 - MENU_ADJ);", "limit(1);"),
     ("test_arm_starts_the_clock_at_zero_and_seeds_rand", "G.clock = NOW = PREV = IDLE_STAMP = 0;", "G.clock = 0;"),
     ("test_arm_starts_the_clock_at_zero_and_seeds_rand", "    *(volatile unsigned long *)(RAND_REENT + 48) = G.seed;\n",

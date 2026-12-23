@@ -49,7 +49,9 @@ and hook_boot copies it over the IP's own code, dead by then (the IP takes its t
 hook_boot, which never returns): the session save 0x06002000, bss 0x060023C0, .text2 0x06002D50. Aether's in-game-reset
 stub 0x06002800-0x06002D47 lies between and is never written: up to the v0.1 disc .text2 and bss lay over it, so every
 leave found it broken, its guard fell back to SYSRES and the call was lost. No game literal points into
-0x06002000-0x06003FFF (the only one near is the slave stack top 0x06001E00). The rig's mailbox is 0x06001400, in the
+0x06002000-0x06003FFF (the only one near is the slave stack top 0x06001E00). Free: 4 B in the tail, 4 B in `.text2`, 224 B
+of bss. ls_offer is in `.text2` and limit() in the tail, which makes the room for LS_LSR_GONE (a UART that reads 0xFF 120
+times in a row is a lost call). The rig's build has the pad log in ls_offer, so there hook_limit_menu is in the tail too. The rig's mailbox is 0x06001400, in the
 BIOS work's unused 0x06001000-0x06001BFF.
 
 - **Boot**: moves the session save from where the switchboard leaves it (0x060FE000) and .text2 into place, zeroes its
@@ -143,7 +145,11 @@ BIOS work's unused 0x06001000-0x06001BFF.
   rules (the table word-aligned, the seven literals armed and restored, the run after slSynch, the clock by frames,
   arming's clock and seed, no attract, a movie never waits and ends together, resets leave, boot's order, nothing boot
   calls in .text2); against the retail files (the literals, the clock literal, the 1312-byte slack, both layouts build).
-- `prove_fail.py`: 37 mutations, 0 survived.
+- `prove_fail.py`: 44 mutations, 0 survived.
+- Two consoles (rig/twocon.py, Beetle; modelled timing, the swapped layout): 6,002 runs with a whole four-player match,
+  the winner and stats screens and the memory screen, 1,500 checks, 0 desyncs; the boot movies skipped by seat 1 or by
+  seat 2, not skipped at all, and with a bundle lost on each console, a 150 ms CD delay and 90 fields of skew: every
+  movie left at one run on both.
 - Beetle, the rig (rig/lsharness.py bc, this PC through a Windows kit shim): four seats from the title through a
   match, the WINNER and stats screens, the post-match memory screen and the next round, with the session save (SAV1,
   host own, guest not). A/B (one console on time, one with the CPU cache off, 40% of fields jittered, a 2-bundle

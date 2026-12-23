@@ -250,6 +250,10 @@ class Source(unittest.TestCase):
         self.assertLess(b.index("        ls_offer();\n"), b.index("ls_ask(now)"))
         self.assertLess(b.index("    now = VBLANKS;\n"), b.index("ls_ask(now)"))
 
+    def test_a_dead_uart_is_a_lost_call(self):
+        """lsnet's bound on the UART's read loops (test_lsnet's cases), as the other hooks set it."""
+        self.assertIn("#define LS_LSR_GONE 120 ", hook_src())
+
     def test_a_movie_ends_together(self):
         b = body(hook_src(), "long hook_movie(long a")
         self.assertIn("step_with(LS_PAD_SYNC);", b)
