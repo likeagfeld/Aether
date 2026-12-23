@@ -63,6 +63,7 @@ static int one_game(const panel_t* p) { return p->host->only_game != 0; }
 #define leaving(p) ((p)->ldl == PANEL_LDL_LEAVE)
 static int lobby_input(panel_t* p, unsigned pk);
 static void games_links(panel_t* p);
+static unsigned lobby_columns(panel_t* p, unsigned pk);
 #endif
 static int i_host(const panel_t* p) { return my_room(p) && (p->room.flags & SB_RF_HOST); }
 static int starting(const panel_t* p)
@@ -2389,6 +2390,9 @@ int panel_input(panel_t* p, unsigned pressed)
     if (p->screen == PANEL_S_MESSAGE) { back(p); return PANEL_EV_NONE; }
     if (p->screen == PANEL_S_NAME) return name_input(p, pressed);
     if (lite_room(p)) return lite_input(p, pressed);
+#ifdef SB_LOBBY_DISC
+    pressed = lobby_columns(p, pressed);
+#endif
     if ((pressed & PANEL_START) && p->screen == PANEL_S_ROOM) {     /* START starts the game for the host */
         int k = find_row(p, R_START);
         if (k >= 0) { panel_row_t r = p->row[k]; p->sel = k; p->dirty = 1; return select_row(p, &r); }

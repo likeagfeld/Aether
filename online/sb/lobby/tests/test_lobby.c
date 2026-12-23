@@ -332,6 +332,78 @@ static void lobby_scenes(void)
     CHECK(!strcmp(s_ll.disc.sub[0], "Waits in line for next game"), "'%s'", s_ll.disc.sub[0]);
 }
 
+/* The lobby's cursor: which part it is on, and the room. */
+static int at(int cur, const char* host_name)
+{
+    panel_draw(&P, &screen_ops);
+    return s_ll.cur == cur && (cur != PANEL_LL_ROOM || !strcmp(s_ll.room[s_ll.cur_arg].host, host_name));
+}
+
+static void lobby_cursor(void)
+{
+    world("the lobby's two columns");
+    people();
+    fake_room(1, 0, BM, 10, N("ANNA"), 1);
+    fake_room(2, 0, DH, 2, N("PETE"), 4);
+    fake_room(3, 0, GH, 6, "THREE", 2);
+    fake_rooms_changed();
+    online();
+    CHECK(at(PANEL_LL_NEW, ""), "it starts on New room");
+    press(PANEL_LEFT);
+    CHECK(at(PANEL_LL_NEW, ""), "LEFT of it: nothing");
+    press(PANEL_RIGHT);
+    CHECK(at(PANEL_LL_PLAYERS, ""), "RIGHT: the players");
+    press(PANEL_RIGHT);
+    CHECK(at(PANEL_LL_PLAYERS, ""), "RIGHT again: nothing");
+    press(PANEL_LEFT);
+    CHECK(at(PANEL_LL_NEW, ""), "LEFT: New room");
+    press(PANEL_DOWN); press(PANEL_DOWN);
+    CHECK(at(PANEL_LL_ROOM, N("PETE")), "DOWN twice: the second room");
+    press(PANEL_RIGHT);
+    CHECK(at(PANEL_LL_PLAYERS, ""), "RIGHT: the players");
+    (void)poll();
+    press(PANEL_LEFT);
+    CHECK(at(PANEL_LL_ROOM, N("PETE")), "LEFT: the room it came from, a poll later");
+    press(PANEL_DOWN); press(PANEL_DOWN);
+    CHECK(at(PANEL_LL_PLAYERS, ""), "DOWN past the last room: the players, as before");
+    press(PANEL_LEFT);
+    CHECK(at(PANEL_LL_ROOM, "THREE"), "LEFT: the last room");
+    press(PANEL_RIGHT); press(PANEL_DOWN);
+    CHECK(at(PANEL_LL_MORE, ""), "DOWN from the players: More");
+    press(PANEL_LEFT); press(PANEL_RIGHT);
+    CHECK(at(PANEL_LL_MORE, ""), "More has nothing beside it");
+    press(PANEL_UP);
+    CHECK(at(PANEL_LL_PLAYERS, ""), "UP: the players");
+    fake.rooms.n = 2;                                   /* the room it came from closes meanwhile */
+    fake_rooms_changed();
+    (void)poll();
+    press(PANEL_LEFT);
+    CHECK(at(PANEL_LL_NEW, ""), "LEFT after its room closed: New room");
+    press(PANEL_RIGHT); press(PANEL_A);
+    CHECK(P.screen == PANEL_S_PLAYERS, "A on the players");
+    press(PANEL_B); press(PANEL_LEFT);
+    CHECK(P.screen == PANEL_S_LOBBY && at(PANEL_LL_NEW, ""), "and back from there");
+
+    world("the two columns, from our room");
+    people();
+    fake_room(2, 0, DH, 2, "OTHER", 4);
+    room(1, BM, 10, 1);
+    online();
+    press(PANEL_C);
+    CHECK(at(PANEL_LL_ROOM, N("MIKA")), "our room");
+    press(PANEL_RIGHT);
+    CHECK(at(PANEL_LL_PLAYERS, ""), "RIGHT: the players");
+    press(PANEL_LEFT);
+    CHECK(at(PANEL_LL_ROOM, N("MIKA")), "LEFT: our room");
+
+    world("an empty lobby's columns");
+    online();
+    press(PANEL_RIGHT);
+    CHECK(at(PANEL_LL_PLAYERS, ""), "RIGHT with nobody there");
+    press(PANEL_LEFT | PANEL_A);
+    CHECK(sent("do 1 0 0;"), "LEFT and A together: New room: %s", fake.log);
+}
+
 /* The news line alone: whole or cut, and its last letter drawn when its end is one to keep. */
 static void news_line(const char* s, int whole, int end)
 {
@@ -711,6 +783,7 @@ static void all_scenes(void)
     for (g_wide = 0; g_wide < 2; g_wide++) {
         offline_scenes();
         lobby_scenes();
+        lobby_cursor();
         room_scenes();
         start_scenes();
         page_scenes();

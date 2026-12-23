@@ -105,6 +105,30 @@ static void lobby_room(panel_t* p, panel_lroom_t* v)
     v->n_hint = n;
 }
 
+/* LEFT and RIGHT in the lobby: from New room or a room to the players box beside it, and back. The other buttons go on. */
+static unsigned lobby_columns(panel_t* p, unsigned pk)
+{
+    const panel_row_t* r = &p->row[p->sel];
+    int to = -1;
+    if (!lite_lobby(p) || p->screen != PANEL_S_LOBBY) return pk;
+    if (r->kind == R_CREATE || r->kind == R_ROOM) {
+        p->left_kind = r->kind;
+        p->left_arg = r->arg;
+        if (pk & PANEL_RIGHT) to = find_row(p, R_PLAYERS);
+    } else if (r->kind == R_PLAYERS && (pk & PANEL_LEFT)) {
+        to = lrow(p, p->left_kind, p->left_arg);
+        if (to < 0) to = find_row(p, R_CREATE);
+        if (to < 0) to = find_row(p, R_ROOM);
+    }
+    if (to >= 0) {
+        p->sel = to;
+        p->want_kind = p->row[to].kind;
+        p->want_arg = p->row[to].arg;
+        p->dirty = 1;
+    }
+    return pk & ~(unsigned)(PANEL_LEFT | PANEL_RIGHT);
+}
+
 /* ---- the lobby: every room's own game, and the join choice in full ---- */
 
 static void lobby_rooms(panel_t* p, panel_llobby_t* v)

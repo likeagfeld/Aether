@@ -245,6 +245,10 @@ typedef struct {
     int         n, sel, top;
     uint8_t     want_kind, peer, ask_peer;
     uint32_t    want_arg, asked, loading, loaded, put_in;
+#ifdef SB_LOBBY_DISC
+    uint8_t     left_kind;    /* the lobby's left column: the row the cursor was on last */
+    uint32_t    left_arg;
+#endif
     char        caption[PANEL_CAPTION_MAX], msg_title[32], msg[100];
     int         dirty;        /* the screen changed since the last panel_draw */
 } panel_t;
