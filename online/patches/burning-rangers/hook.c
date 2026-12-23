@@ -505,7 +505,7 @@ static struct {
                                        movie's frame calls to one a field, HARNESS only) */
     unsigned long offered;          /* the movie's run whose pad went up, plus 1 */
 } G __attribute__((section(".hbss2")));
-static unsigned char cam_img[2][CAM_BYTES] __attribute__((aligned(4)));
+static unsigned char cam_img[2][CAM_BYTES] __attribute__((section(".hole"), aligned(4)));
 
 
 static unsigned long ls_hash(void)

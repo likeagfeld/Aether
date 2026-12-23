@@ -38,11 +38,11 @@ SECTIONS
         _text2 = .; _body_start = .; *(.text*) *(.rodata*) *(.data*) . = ALIGN(4); _body_end = .; _text2_end = .; }
     _body_lma_end = LOADADDR(.text2) + SIZEOF(.text2); _hcode_lma = LOADADDR(.hcode);
     _tail_lma = LOADADDR(.tail); _cold_lma = LOADADDR(.cold); _slow_lma = LOADADDR(.slow); _text2_lma = LOADADDR(.text2);
-    .bss _text2_end (NOLOAD) : { _bss_start = .; *(.bss*) *(COMMON) . = ALIGN(4);
-        _bss_end = .; }
-    /* the hook's bytes over a mission end's stash: past the game's cartridge save buffer (0x060EE970, 0x740 B), under its
-       render tables; no init, for the game clears it after hook_boot (NOTES.md, The stash's home) */
-    .stash 0x060EF0B0 (NOLOAD) : { _stash = .; . += _cold_end - _keep; _stash_end = .; }
+    .bss _text2_end (NOLOAD) : { _bss_start = .; *(.bss*) *(COMMON) . = ALIGN(4); _bss_end = .; }
+    /* the hook's bytes over a mission end's stash, then the two camera copies: past the game's cartridge save buffer
+       (0x060EE970, 0x740 B), under its render tables at 0x060F0000; no init, for the game clears it after hook_boot
+       (NOTES.md, The hole past the save buffers) */
+    .hole 0x060EF0B0 (NOLOAD) : { _stash = .; . += _cold_end - _keep; _stash_end = .; *(.hole) _hole_end = .; }
     .mbox 0x06001400 (NOLOAD) : { *(.mbox) }   /* the rig's mailbox: HARNESS builds only (LS_MB); rig/lsharness.py's mb */
     /* the margin under the object pool 0x060D3800 holds only part of Aether's stub copy (br_igr.h: a damaged copy is
        never put back); 0 SH-2 stores there from hook_boot through the A/B route (NOTES.md, In-game reset) */
@@ -60,7 +60,7 @@ ASSERT(_text2_end <= _text2_max, "the resident hook does not fit its home")
 ASSERT(_bss_end <= _bss_max, "the hook's bss runs into the margin")
 ASSERT(_hcode_end <= 0x060D0800, ".hbss or .hcode runs into the home")
 ASSERT(_savetail_end <= 0x060F9000, "the save home's tail runs past 0x060F8FFF")
-ASSERT(_stash_end <= 0x060F0000, "the mission end's stash runs into the game's render tables")
+ASSERT(_hole_end <= 0x060F0000, "the hole past the save buffers runs into the game's render tables")
 ASSERT(_igrm_end <= 0x060D3800, "the stub copy's margin part runs into the object pool")
 ASSERT(_tail_end <= 0x0606D400, "the tail code does not fit 0x0606CCA0-0x0606D3FF (the character models from 0x0606D400)")
 ASSERT(_cold_end <= 0x00300000, "the tables and the cold code do not fit 0x002FF200-0x002FFFFF")
