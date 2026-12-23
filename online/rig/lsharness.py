@@ -798,6 +798,7 @@ BR_NOISE = (   # its NOTES.md, Desync audit: each range's writer and why no step
     (0x060C7000, 0x060C9000),   # the drawing's command lists 0x060C7000/0x060C8000 (0x06011E14, 0x0601207C)
     (0x060CB700, 0x060D0000),   # the map's polygon pool (0x06037690, rebuilt each frame from the local camera; read
                                 # only by the bucket walks to VDP1, 0x06034A3C, 0x06035184), capped by the hook
+    (0x0029DC20, 0x0029F000),   # ... and where the hook lets a full pool go on (hook.c POOL_MORE)
     (0x060E2000, 0x060F3000),   # VBlank-In's and the drawing's buffers
     (0x060F8000, 0x060F8010),
     (0x060F9000, 0x060FA000),
@@ -1292,7 +1293,7 @@ def cd_delay(s, spec):
     s.core.cd_delay_set(ctypes.c_uint32(v[0]), ctypes.c_uint32(v[1]), ctypes.c_uint32(v[2] if len(v) > 4 else 1))
 
 
-POOL_HOLDS = 725                    # Burning Rangers: the map polygons its pool holds up to the release's cap (hook.c POOL_CAP)
+POOL_HOLDS = 1022                   # Burning Rangers: the map polygons its pool holds, 810 + 212 (hook.c POOL_CAP, POOL_MORE)
 
 
 def pool_note(p, run, wanted):

@@ -27,8 +27,9 @@ CUE = os.environ.get("BR_CUE")
 CC = shutil.which(os.environ.get("CC", "cc"))
 HOOK_SRC = None                     # prove_fail.py: a mutated hook.c
 PAD_SRC = None                      # prove_fail.py: a mutated br_pad.h
-CLEAN = (0x060D0000, 0x060D3800)    # NOTES.md, Code space: the polygon pool capped below, the canary-clean span
-POOL_END = 0x060CFBE8 + 0x18        # the capped pool's end (the cap: the user, 2026-12-21; NOTES.md, The pool cap)
+CLEAN = (0x060D0000, 0x060D3800)    # NOTES.md, Code space: the canary-clean span (the pool now takes its first 1 KB)
+POOL_END = 0x060D03E8 + 0x18        # the pool's first area ends: 810 entries (NOTES.md, The pool cap)
+POOL_MORE = (0x0029DC20, 0x0029F000)    # its second area: 212 entries (NOTES.md, The pool's second area)
 
 
 def hook_src():
@@ -270,19 +271,19 @@ class Source(unittest.TestCase):
         self.assertIn("#define LS_MB     0x26001400 ", s)
         self.assertRegex((HERE / "../../rig/lsharness.py").read_text(), r'"br": dict\([^#]*mb=0x06001400,')
 
-    def test_the_freeze_report_is_off_here(self):
-        # the home keeps its 400 B floor for the game's fixes (Retail.test_the_hook_fits_its_home); make STUCK=1 for a rig
-        self.assertIn("#ifndef STUCK\n#define LS_NO_STUCK ", self.src())
-        self.assertIn("$(if $(STUCK),-DSTUCK)", (HERE / "Makefile").read_text())
+    def test_the_freeze_report_is_on(self):
+        # in every build; the home keeps its 400 B floor with it (Retail.test_the_hook_fits_its_home)
+        self.assertNotIn("LS_NO_STUCK", self.src())
 
     def test_the_rig_counts_the_pools_refusals(self):
         sys.path.insert(0, str(HERE / "../../rig"))
         import lsharness
-        self.assertEqual(lsharness.POOL_HOLDS, (POOL_END - 0x060CB800) // 0x18)
+        self.assertEqual(lsharness.POOL_HOLDS, (POOL_END - 0x060CB800) // 0x18 + (POOL_MORE[1] - POOL_MORE[0]) // 0x18)
         p = {}
-        for run, wanted in ((1, 0), (2, 725), (3, 740), (4, 726), (5, 300)):
+        n = lsharness.POOL_HOLDS
+        for run, wanted in ((1, 0), (2, n), (3, n + 15), (4, n + 1), (5, 300)):
             lsharness.pool_note(p, run, wanted)
-        self.assertEqual(p, {"most": 740, "at": 3, "refused": 16, "in": 2, "fields": 4})
+        self.assertEqual(p, {"most": n + 15, "at": 3, "refused": 16, "in": 2, "fields": 4})
         self.assertIn("refused 16 entries in 2 fields", lsharness.pool_line(p))
         self.assertIn("not counted", lsharness.pool_line({}))           # no probe in that hook: never "0 refused"
 
@@ -360,9 +361,29 @@ class Source(unittest.TestCase):
         s = self.src()
         self.assertIn("{0x06037930, POOL_BUCKETS, (unsigned long)pool_a}", s)
         self.assertIn("{0x06037A9C, POOL_BUCKETS, (unsigned long)pool_b}", s)
-        self.assertIn('cmp/hi r12,r9' + chr(92) + 'n  bt 5f', s)
+        self.assertIn('cmp/hi r12,r9' + chr(92) + 'n  bt 20f', s)        # past the first area: never written there
         self.assertIn('POOL_THUNK("pool_a", "0x0603787C", "0x0603789E");', s)
         self.assertIn('POOL_THUNK("pool_b", "0x060379C2", "0x060379E4");', s)
+
+    def test_a_full_polygon_pool_goes_on_in_its_second_area(self):
+        # 825 entries were wanted at one view (NOTES.md): a full first area links on, and only a full second one drops
+        s = self.src()
+        lo, hi = POOL_MORE
+        self.assertEqual((hi - lo) % 0x18, 0)               # the pointer lands on the end, so one compare finds it
+        self.assertEqual(re.findall(r'#define POOL_MORE "(\w+)"', s), ["0x%08X" % lo])
+        self.assertEqual(re.findall(r'#define POOL_MORE_END "(\w+)"', s), ["0x%08X" % hi])
+        t = re.search(r"#define POOL_THUNK(.*?)\nPOOL_THUNK", s, re.S).group(1)
+        full, more = t.index("cmp/eq r12,r9" + chr(92) + "n  bt 5f"), t.index("20: mov.l 23f,r9")
+        self.assertLess(full, t.index("cmp/hi r12,r9"))     # a full second area is refused before the entry is added
+        self.assertLess(t.index("cmp/hi r12,r9"), more)
+        self.assertIn('23: .long " POOL_MORE "', t)
+        self.assertIn('22: .long " POOL_MORE_END "', t)
+        # each console's own picture: the rig's seat comparisons leave both areas out
+        sys.path.insert(0, str(HERE / "../../rig"))
+        import lsharness
+        for a in ((0x060CB700, 0x060D0000), POOL_MORE):
+            self.assertTrue(any(x <= a[0] and a[1] <= y for x, y in lsharness.BR_NOISE), "%08X" % a[0])
+        self.assertRegex(t, r'20: mov\.l 23f,r9\\n  bra 21b\\n')      # the moved entry is added like any other
 
     def test_p2_joins_when_p1_has_landed(self):
         s = self.src()
@@ -827,11 +848,14 @@ class Source(unittest.TestCase):
             self.assertIn(lit, helpers)
         self.assertIn(r"sub r2,r7\n  rts\n  shlr2 r7", helpers)
         self.assertIn(r"mov.l @r2,r0\n  mov.l @r3,r1\n  mov.l r1,@r2\n  mov.l r0,@r3", helpers)
-        # hook.ld: the saved span is the whole of low RAM's session part, and _stash is that size in the home's bss
+        # hook.ld: the saved span is the whole of low RAM's session part, and _stash is that size in the hole past the
+        # game's cartridge save buffer (0x060EE970, 0x740 B), under its render tables at 0x060F0000 (NOTES.md, The hole
+        # past the save buffers); the game's own clear of it after hook_boot takes nothing: no init
         ld = ld_src()
         self.assertIn("_slow = .; *(.rodata.touch16) . = ALIGN(4); _keep = .; *(.rodata.sess16)", ld)
         self.assertIn("*(.boot) . = ALIGN(4); *(.rodata.bo) *(.rodata.lits) }", ld)
-        self.assertIn("_stash = .; . += _cold_end - _keep; _bss_end = .;", ld)
+        self.assertIn(".hole 0x060EF0B0 (NOLOAD) : { _stash = .; . += _cold_end - _keep; _stash_end = .; *(.hole) _hole_end = .; }", ld)
+        self.assertIn("ASSERT(_hole_end <= 0x060F0000,", ld)
 
     def test_p2_has_its_own_area_window(self):
         # the map's objects live while either player's window holds them; the stock P2 pass read P1's reference and
@@ -1185,17 +1209,19 @@ class Retail(unittest.TestCase):
         if hs.exists():                                                   # the rig's mailbox: HARNESS builds only
             self.assertEqual(mkbr.symbols(hs)["_bss_max"], 0x060D3600)
             self.assertEqual(mkbr.symbols(hs)["_hbss_start"], POOL_END)
-        self.assertFalse([s for s in sym if "ls_stuck" in s or "ls_sk" in s])     # built with STUCK=1: not a release
+        self.assertTrue(sym["_text2"] <= sym["_ls_stuck"] < sym["_text2_end"])      # the freeze report is in it
         # the headroom floor: 768 B in the release build (was 4 KB, then 1 KB for the mission end's _stash, 2,604 B,
         # 2026-12-17; then 408 B of Aether's stub copy, 2026-12-18: NOTES.md, In-game reset); the HARNESS build fits
         # (its bss assert above)
         # 400 B for this release (the user, 2026-12-18: the analog pads; the pool cap and lsnet's queue unchanged)
         self.assertGreaterEqual(sym["_bss_max"] - sym["_bss_end"], 400)
         self.assertLessEqual(sym["_hook_end"], mkbr.MAILBOX)
-        # the mission end's _stash: in the home's bss, as large as low RAM's saved span (_keep to _cold_end)
+        # the mission end's _stash: outside the home, as large as low RAM's saved span (_keep to _cold_end)
         self.assertEqual(sym["_keep"] - sym["_slow"], 8 * len(TOUCH_SITES) * 3)    # only touch16 ahead of _keep
-        self.assertLessEqual(sym["_bss_start"], sym["_stash"])
-        self.assertEqual(sym["_bss_end"] - sym["_stash"], sym["_cold_end"] - sym["_keep"])
+        self.assertEqual(sym["_stash"], 0x060EE970 + 0x740)
+        self.assertEqual(sym["_stash_end"] - sym["_stash"], sym["_cold_end"] - sym["_keep"])
+        self.assertEqual(sym["_cam_img"], sym["_stash_end"])           # the two camera copies: session state, no init either
+        self.assertLessEqual(sym["_hole_end"], 0x060F0000)
         for s in ("_stash_out_a", "_stash_back_a"):
             self.assertTrue(sym["_text2"] <= sym[s] < sym["_text2_end"], s)
         for s in ("_bo", "_lits"):            # read at boot only: in BRIP.BIN's tail with hook_boot

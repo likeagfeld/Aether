@@ -25,8 +25,7 @@
 #define VOICE_DONE 0x0604BDE2                       /* "has the voice line ended?" (22 literals over 0.BIN, PRGTTL, MAIL, MOV, PRG41) */
 #define RNG_STATE  W32(0x06023720)                  /* x = 5x + 0x3537 (0x06024334) */
 #define POOL_BUCKETS 0x060CB700                     /* the map's polygon pool: 64 depth buckets, then 0x18-byte entries */
-#define POOL_LAST  0x060CFBE8                       /* from 0x060CB800, bumped per frame with no bound of its own: the
-                                                       last entry the cap allows (POOL_CAP) */
+                                                    /* from 0x060CB800, bumped per frame with no bound of its own: POOL_CAP */
 #define RNG2       0x060FFEE4                       /* the second generator (0x06008A96, 53 literals): state, step */
 #define RNG3       W32(0x0604A340)                  /* the third (0x0604A2D0, 0x0604A300), seeded from RNG2 per round */
 #define RTC        ((volatile unsigned char *)0x0605BD30)   /* the parser's copy of SMPC's clock (0x06007200): RNG2's
@@ -78,9 +77,6 @@
 #define LS_PADW  4
 #define LS_LSR_GONE 120             /* a UART that reads 0xFF this often in a row: the call is lost (under 0.5 ms of a wait) */
 #define LS_STUCK_ATTR __attribute__((section(".hbss2")))
-#ifndef STUCK
-#define LS_NO_STUCK                 /* the freeze report: it would take the room under the home's 400 B floor (NOTES.md) */
-#endif
 #define LS_FREEZE                   /* hook_vbl asks whether the main loop is in ls_wait */
 #define LS_SENDS_SYNC               /* a console whose movie is over steps on with LS_PAD_SYNC until every seat's is */
 /* The Lite path's reboot: the game runs at the 352 clock (NOTES.md, Gate 1), so the 320 clock first, as Aether's
@@ -111,7 +107,7 @@ unsigned char ls_rig_mb[0x180] __attribute__((section(".mbox"), used));     /* h
 #define IGR_M 128
 unsigned int igr_t[IGR_T] __attribute__((section(".igrt")));
 unsigned int igr_m[IGR_M] __attribute__((section(".igrm")));
-/* above the polygon pool's cap (hook.ld .hbss: 0x060CFC00) */
+/* above the polygon pool's cap (hook.ld .hbss: 0x060D0400) */
 unsigned int igr_h[BR_IGR_LONGS - IGR_T - IGR_M] __attribute__((section(".hbss")));
 static const br_igr_part igr_parts[BR_IGR_PARTS] __attribute__((section(".igrp"), used)) = {
     {igr_t, IGR_T}, {igr_m, IGR_M}, {igr_h, BR_IGR_LONGS - IGR_T - IGR_M}};
@@ -502,7 +498,7 @@ static struct {
                                        movie's frame calls to one a field, HARNESS only) */
     unsigned long offered;          /* the movie's run whose pad went up, plus 1 */
 } G __attribute__((section(".hbss2")));
-static unsigned char cam_img[2][CAM_BYTES] __attribute__((aligned(4)));
+static unsigned char cam_img[2][CAM_BYTES] __attribute__((section(".hole"), aligned(4)));
 
 
 static unsigned long ls_hash(void)
@@ -2061,9 +2057,13 @@ __asm__(".text\n.global _cam_call\n_cam_call:\n"
 
 /* The map renderer's polygon pool (0x06037690) has no bound: a camera close to the level's geometry (a teleport, P2's
    own camera) ran it past 0x060CF800 (NOTES.md, Code space). Each bump site jumps here: the stock instructions it
-   replaced, then the entry is added only if it ends below the hook's home, else skipped as a hidden one is. */
-#define POOL_CAP "0x060CFBE8"       /* every build: 725 entries, and one walk wanted all of them (NOTES.md, The pool cap) */
-#define HBSS_AT "0x060CFC00"        /* .hbss: Aether's stub part, lsnet's S, small state; then .hcode */
+   replaced, then the entry is added below the hook's home, past that in POOL_MORE, past that skipped as a hidden one is. */
+#define POOL_CAP "0x060D03E8"       /* every build: 810 entries (NOTES.md, The pool cap) */
+/* A full pool goes on here: 212 entries more. The game reads an entry only through the link that leads to it, and fills the
+   pool again for every frame it draws; the movies' buffer owns these bytes when no map is drawn (NOTES.md, The pool's second area). */
+#define POOL_MORE "0x0029DC20"
+#define POOL_MORE_END "0x0029F000"
+#define HBSS_AT "0x060D0400"        /* .hbss: Aether's stub part, lsnet's S, small state; then .hcode */
 __asm__(".global _hbss_at\n.set _hbss_at, " HBSS_AT "\n");    /* hook.ld places .hbss there */
 #ifdef HARNESS
 /* The rig's measure of the pool (HARNESS only): the entries this fill of the pool wanted, drawn or refused, at MB+0x174 and
@@ -2079,9 +2079,11 @@ __asm__(".global _hbss_at\n.set _hbss_at, " HBSS_AT "\n");    /* hook.ld places 
 #define POOL_THUNK(name, back, skip) \
     __asm__(".text\n.global _" name "\n_" name ":\n" \
             "  mov.l 1f,r8\n  swap.w r3,r0\n  shlr2 r0\n  and #0xfc,r0\n  mov.l @(r0,r8),r7\n" \
-            "  mov.l @(0x34,r15),r9\n  mov.l r12,@-r15\n" POOL_COUNT "  mov.l 2f,r12\n  cmp/hi r12,r9\n  bt 5f\n" \
-            "  mov.l 3f,r12\n  jmp @r12\n  mov.l @r15+,r12\n5: mov.l 4f,r12\n  jmp @r12\n  mov.l @r15+,r12\n" \
-            "  .align 2\n1: .long 0x060CB700\n2: .long " POOL_CAP "\n3: .long " back "\n4: .long " skip "\n" POOL_COUNT_LIT)
+            "  mov.l @(0x34,r15),r9\n  mov.l r12,@-r15\n" POOL_COUNT "  mov.l 22f,r12\n  cmp/eq r12,r9\n  bt 5f\n" \
+            "  mov.l 2f,r12\n  cmp/hi r12,r9\n  bt 20f\n21: mov.l 3f,r12\n  jmp @r12\n  mov.l @r15+,r12\n" \
+            "20: mov.l 23f,r9\n  bra 21b\n  nop\n5: mov.l 4f,r12\n  jmp @r12\n  mov.l @r15+,r12\n" \
+            "  .align 2\n1: .long 0x060CB700\n2: .long " POOL_CAP "\n3: .long " back "\n4: .long " skip "\n" \
+            "22: .long " POOL_MORE_END "\n23: .long " POOL_MORE "\n" POOL_COUNT_LIT)
 POOL_THUNK("pool_a", "0x0603787C", "0x0603789E");
 POOL_THUNK("pool_b", "0x060379C2", "0x060379E4");
 
