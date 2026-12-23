@@ -8,11 +8,12 @@ SB=${SB:-$TOP}
 LIBS=${SATURN_LIBS:-$(cd "$(dirname "$(git -C "$TOP" rev-parse --path-format=absolute --git-common-dir)")/../../libs" && pwd)}
 OUT=${OUT:-$TOP/build/host}
 mkdir -p "$OUT"
-FLAGS="-std=c99 -Wall -Wextra -Werror -Wno-unused-function -DSB_FRONT_AETHER -DSB_LOBBY_DISC -DCOVER_HOST -I$SB -I$SB/panel
-       -I$SB/panel/tests -I$SB/aether -I$LIBS/saturn-vdp1/include -I$LIBS/saturn-base/include"
-cc $FLAGS -Wno-unused-parameter -o "$OUT/test_lobby" "$SB/lobby/tests/test_lobby.c" "$SB/panel/panel.c" "$SB/panel/tests/fake_sbc.c" \
-    "$SB/aether/aether_mark.c" "$SB/aether/aether_icons.c" "$LIBS"/saturn-vdp1/core/*.c \
-    "$LIBS/saturn-vdp1/host/saturn_vdp1_host.c" "$LIBS/saturn-base/font.c" "$LIBS/saturn-base/fonts/font_builtin_8x8.c"
+FLAGS="-std=c99 -Wall -Wextra -Werror -Wno-unused-function -DSB_FRONT_AETHER -DSB_LOBBY_DISC -DSB_TWO_LISTS -DCOVER_HOST -I$SB
+       -I$SB/panel -I$SB/panel/tests -I$SB/aether -I$SB/aether/tests -I$LIBS/saturn-vdp1/include -I$LIBS/saturn-base/include"
+REST="$SB/panel/panel.c $SB/panel/tests/fake_sbc.c $SB/aether/tests/vdptime.c $SB/aether/aether_mark.c $SB/aether/aether_icons.c
+      $LIBS/saturn-vdp1/core/saturn_vdp1_core.c $LIBS/saturn-vdp1/core/saturn_vdp1_text.c
+      $LIBS/saturn-vdp1/host/saturn_vdp1_host.c $LIBS/saturn-base/font.c $LIBS/saturn-base/fonts/font_builtin_8x8.c"
+cc $FLAGS -Wno-unused-parameter -o "$OUT/test_lobby" "$SB/lobby/tests/test_lobby.c" "$LIBS/saturn-vdp1/core/saturn_vdp1_hw.c" $REST
 if [ -n "${1:-}" ]; then
     mkdir -p "$1"
     BAD=0
@@ -21,6 +22,12 @@ if [ -n "${1:-}" ]; then
     [ "$BAD" = 0 ]
 else
     "$OUT/test_lobby"
+fi
+if [ -z "${NO_SWITCH:-}" ]; then     # the sanitizer only marks every store, as in aether/tests/lists.sh; prove_fail.py goes without
+    cc $FLAGS -O1 -Wno-unused-parameter -fsanitize=thread -c -o "$OUT/test_switch.o" "$SB/lobby/tests/test_switch.c"
+    cc $FLAGS -O1 -fsanitize=thread -c -o "$OUT/switch_hw.o" "$LIBS/saturn-vdp1/core/saturn_vdp1_hw.c"
+    cc $FLAGS -O1 -Wno-unused-parameter -o "$OUT/test_switch" "$OUT/test_switch.o" "$OUT/switch_hw.o" $REST
+    "$OUT/test_switch"
 fi
 sed -n -e '/^#define TITLE /p' -e '/^#define CAPS /p' -e '/^#define ELL /p' -e '/^#define KNOCK_FIELDS /,/^#define LEAVE_FIELDS /p' \
     -e '/^static bool cd_raises(/,/^}$/p' -e '/^static bool satiator_here(void)$/,/^}$/p' -e '/^static void offer_satiator(void)$/,/^}$/p' \

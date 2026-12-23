@@ -24,7 +24,7 @@ static int lint(const char* scene)
     int px0 = 0, py0 = 0, px1 = 0, py1 = 0, prect = 0, sx = 0, sy = 0, sw = 0;
     uint16_t pcol = 0, plut = 0;
     memset(g_px, 0, sizeof(g_px));
-    for (uint32_t slot = SATURN_VDP1_HW_OWNED_FIRST_SLOT;; slot++) {
+    for (uint32_t slot = FIRST;; slot++) {
         const uint16_t* d = &g_v1.vram[slot * (SATURN_VDP1_HW_CMD_BYTES / 2u)];
         int x0 = (int16_t)d[6], y0 = (int16_t)d[7];
         if (d[0] & SATURN_VDP1_HW_CMD_END) break;

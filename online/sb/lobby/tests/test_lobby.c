@@ -8,23 +8,27 @@
 
 #include <saturn_vdp1/host.h>
 
+#include "vdptime.h"
+
 #define SCREEN_HOST 1
 static saturn_vdp1_host_t g_v1;
-static uint16_t g_v2[0x80000 / 2], g_cram[0x800], g_regs[0x200], g_scratch;
+static uint16_t g_v2[0x80000 / 2], g_cram[0x800], g_regs[0x200], g_scratch, g_tvstat;
 
 static volatile uint16_t* hreg(uint32_t a)
 {
+    if (a == 0x25F80004u) { g_tvstat = vt_tvstat(); return &g_tvstat; }
     if (a >= 0x25F80000u && a < 0x25F80200u) return &g_regs[(a - 0x25F80000u) / 2];
     return &g_scratch;
 }
 #define R16(a)        (*hreg(a))
 #define VDP1_VRAM     ((uintptr_t)g_v1.vram)
-#define VDP1_EDSR     2u
+#define VDP1_EDSR     vt_edsr()
 #define VDP2_VRAM     ((uintptr_t)g_v2)
 #define VDP2_CRAM     ((uintptr_t)g_cram)
 #define VDP2_REG(off) g_regs[(off) / 2]
 #define VDP1_PAL()    saturn_vdp1_host_install(&g_v1)
 #include "../../aether/screen.c"
+#define FIRST LIST_SLOT(s_list)                      /* the page's first command */
 
 #include "fake_sbc.h"
 #include "lint.h"
@@ -53,12 +57,14 @@ static const char* T(const char* title) { return g_wide ? "WWWWWWWWWWW3WWWWWWWWW
 static void save(const char* name)
 {
     static uint16_t fb[320 * 224];
+    static saturn_vdp1_host_t flat;
     char path[600];
     snprintf(path, sizeof(path), "%s/%s%s.ppm", g_dir, name, g_wide ? "-wide" : "");
     FILE* f = fopen(path, "wb");
     if (!f) { perror(path); fails++; return; }
-    saturn_vdp1_host_render(&g_v1, fb, 320, 224);
-    CHECK(!g_v1.unsupported, "%s: %u commands not drawn", name, (unsigned)g_v1.unsupported);
+    CHECK(vt_list(g_v1.vram, &flat, 0), "%s: the list does not end", name);
+    saturn_vdp1_host_render(&flat, fb, 320, 224);
+    CHECK(!flat.unsupported, "%s: %u commands not drawn", name, (unsigned)flat.unsupported);
     fprintf(f, "P6\n320 224\n255\n");
     for (int i = 0; i < 320 * 224; i++) {
         uint16_t c = fb[i];
@@ -70,19 +76,21 @@ static void save(const char* name)
     fclose(f);
 }
 
+static void (*g_on_shot)(const char* name);
 static void shot(const char* name)
 {
+    if (g_on_shot) g_on_shot(name);
     char scene[64];
     snprintf(scene, sizeof(scene), "%s%s", name, g_wide ? " (wide)" : "");
     s_ntext = s_nrows = 0;
     s_slot = 0;
     panel_draw(&P, &screen_ops);
-    CHECK(s_slot > SATURN_VDP1_HW_OWNED_FIRST_SLOT, "%s: nothing drawn", scene);
+    CHECK(s_slot > FIRST, "%s: nothing drawn", scene);
     checks++;
     if (lint(scene)) fails++;
     CHECK(!s_ntext && !s_nrows, "%s: drawn as the old list window", scene);
     g_screens++;
-    if (s_slot > g_most_cmds) g_most_cmds = s_slot;
+    if (s_slot - FIRST > g_most_cmds) g_most_cmds = s_slot - FIRST;
     if (s_luts > g_most_luts) g_most_luts = s_luts;
     if (g_dir) save(name);
 }
@@ -116,7 +124,7 @@ static int page_says(const char* s)
 static int cut(int f)
 {
     uint16_t at = (uint16_t)((s_tex_face[f] + 8u * s_goff[f][glyph(0x80)]) >> 3);
-    for (uint32_t i = SATURN_VDP1_HW_OWNED_FIRST_SLOT; i < s_slot; i++) {
+    for (uint32_t i = FIRST; i < s_slot; i++) {
         const uint16_t* d = &g_v1.vram[i * (SATURN_VDP1_HW_CMD_BYTES / 2u)];
         if (d[0] == SATURN_VDP1_HW_CMD_SPRITE && d[4] == at) return 1;
     }
@@ -128,7 +136,7 @@ static seats_t seats_drawn(uint32_t ink)
 {
     seats_t n = { 0, 0, 0, 0 };
     uint16_t at = (uint16_t)((s_tex_face[F_SMALL] + 8u * s_goff[F_SMALL][glyph(0x80)]) >> 3);
-    for (uint32_t i = SATURN_VDP1_HW_OWNED_FIRST_SLOT; i < s_slot; i++) {
+    for (uint32_t i = FIRST; i < s_slot; i++) {
         const uint16_t* d = &g_v1.vram[i * (SATURN_VDP1_HW_CMD_BYTES / 2u)];
         if ((int16_t)d[6] > 196 || (int16_t)d[7] < 112 || (int16_t)d[7] > 196) continue;
         if (d[0] == SATURN_VDP1_HW_CMD_POLYGON) { n.bars += d[10] - d[6] == 1 && d[11] - d[7] < 8; continue; }
@@ -694,10 +702,9 @@ static void page_scenes(void)
     shot("64-helper-without-rooms");
 }
 
-int main(int argc, char** argv)
+static void all_scenes(void)
 {
-    char full[SB_VER_FULL], mid[SB_VER_MID];
-    g_dir = argc > 1 ? argv[1] : 0;
+    static char full[SB_VER_FULL], mid[SB_VER_MID];
     sb_version_lines("", "261223", full, mid);
     screen_version(full, mid);
     screen_init();
@@ -708,8 +715,16 @@ int main(int argc, char** argv)
         start_scenes();
         page_scenes();
     }
-    printf("%d screens; at most %u commands of %u, %u lookup tables of %u\n", g_screens, (unsigned)g_most_cmds, CMD_MAX,
+}
+
+#ifndef SCENES_ONLY                                 /* test_switch.c has its own */
+int main(int argc, char** argv)
+{
+    g_dir = argc > 1 ? argv[1] : 0;
+    all_scenes();
+    printf("%d screens; at most %u commands of %u, %u lookup tables of %u\n", g_screens, (unsigned)g_most_cmds, LIST_SLOTS - 1u,
            (unsigned)g_most_luts, LUT_MAX);
     printf("test_lobby: %d checks, %d failed\n", checks, fails);
     return fails != 0;
 }
+#endif

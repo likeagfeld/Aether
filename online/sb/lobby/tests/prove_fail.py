@@ -65,7 +65,7 @@ MUTANTS = [
 
 
 def run(sb):
-    env = dict(os.environ, SB=str(sb), OUT=str(sb / "out"))
+    env = dict(os.environ, SB=str(sb), OUT=str(sb / "out"), NO_SWITCH="1")
     return subprocess.run(["sh", str(HERE / "run.sh")], env=env, capture_output=True, text=True, errors="replace")
 
 

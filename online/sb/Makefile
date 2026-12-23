@@ -46,7 +46,7 @@ OBJS = $(BUILDDIR)/crt0.o $(FRONT_MAIN) $(BUILDDIR)/nlc.o $(BUILDDIR)/sbc.o $(BU
 
 # The lobby disc's program (lobby/): the helper call, the shared panel and Aether's screens with every game's rooms.
 # SB_LOBBY_DISC is for these objects alone: it adds lobby/rows.h to panel.c and lobby/pages.h to screen.c.
-LOBBY_CFLAGS = $(FRONT_CFLAGS) -DSB_LOBBY_DISC -Wno-unused-function
+LOBBY_CFLAGS = $(FRONT_CFLAGS) -DSB_LOBBY_DISC -DSB_TWO_LISTS -Wno-unused-function
 LOBBY_OBJS = $(BUILDDIR)/crt0.o $(addprefix $(BUILDDIR)/lobby/,main.o panel.o screen.o) $(F)/aether_mark.o $(F)/aether_icons.o \
        $(F)/cover.o $(BUILDDIR)/satret.o $(FRONT_SATCMD) $(BUILDDIR)/smpcpad.o $(BUILDDIR)/nlc.o $(BUILDDIR)/sbc.o $(BUILDDIR)/sbframe.o $(BUILDDIR)/net.o \
        $(VDP1_OBJS)
