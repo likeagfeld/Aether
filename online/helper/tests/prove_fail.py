@@ -913,10 +913,29 @@ MUTATIONS = [
      "        if r.seats[seat] and r.seats[seat][0] != me:\n            return E_SEAT, 0\n", ""),
     (PY, "rooms: a granted request does not move", "            self._move(r, hid, seat)\n        self._changed(r, \"%s P%d for %s\"",
      "            pass\n        self._changed(r, \"%s P%d for %s\""),
-    (PY, "rooms: a member without the game plays",
-     "if s and self._can_play(s[0]) and self.has_game(s[0], r.game) else None", "if s and self._can_play(s[0]) else None"),
-    (PY, "rooms: no missing-game warning", "missing = [h for h in r.members if not self.has_game(h, game)] if game else []",
-     "missing = []"),
+    (PY, "library: a start with a seat that lacks the game", "        if lack:\n            r.count_end = None\n",
+     "        if False:\n            r.count_end = None\n"),
+    (PY, "library: a game a member lacks is taken", "        if game and lack:\n", "        if False:\n"),
+    (PY, "library: a switch to a game a member lacks", "                             self.lacking(r, game, title or \"that game\"))\n        if lack:\n",
+     "                             self.lacking(r, game, title or \"that game\"))\n        if False:\n"),
+    (PY, "library: Restart asks more than Start does", "if game == r.game else\n                             self.lacking(",
+     "if False else\n                             self.lacking("),
+    (PY, "library: a name is cut on the Saturn", "if len(t) <= NEWS_MAX),", "if True),"),
+    (PY, "library: a disc with no list owns nothing",
+     "        return {p.game: p.title or self.title_for(p.game)} if p.game else {}\n", "        return {}\n"),
+    (PY, "library: a list not read has nothing", "p.games_have == p.games_gen or not p.game):", "p.games_have == p.games_gen):"),
+    (PY, "library: an old list stands for the disc put in", "p.games_have == p.games_gen or not p.game):", "True):"),
+    (PY, "library: a menu with no list yet is seated past the game",
+     "self.has_game(h, r.game) or self.L.list_due(h)\n", "self.has_game(h, r.game)\n"),
+    (PY, "library: a list not read is a missing game", "        if sure or not lack:\n", "        if True:\n"),
+    (PY, "library: a list not read is flagged", " and not self._list_coming(h) else 0", " else 0"),
+    (PY, "library: a list on its way stops the countdown", "not (count and self._list_coming(s[0]))", "True"),
+    (PY, "library: the countdown's end asks nobody", "not (count and self._list_coming(s[0]))", "False"),
+    (PY, "library: a disc with no list is not offered its game", "            fl = GAME_HERE if R.has_game(self.links.hid, g) else 0\n",
+     "            fl = GAME_HERE if g in dict(listing) else 0\n"),
+    (PY, "library: the page names nobody", "            lacks = err == E_NOT_IN_GAME and op in", "            lacks = False and op in"),
+    (PY, "library: an old helper is given 4-byte pads", "        if ROOM_ID_PAD.get(game) == 4 and not p.xflags & X_PADW4:\n",
+     "        if False:\n"),
     (PY, "rooms: watchers are seats the host waits for", "                       plays=plays, watchers=watchers, go=False)",
      "                       plays=plays + watchers, watchers=[], go=False)"),
     (PY, "rooms: watchers are not started", "watchers = [h for h in r.members if kind == K_LOCKSTEP",
@@ -1131,7 +1150,7 @@ MUTATIONS = [
     (PY, "ls: only a packet over 16 bytes is cut at the window", "(len(pkt) > LS_FIFO or self.width != LS_TRANSPORT)",
      "len(pkt) > LS_FIFO"),
     (PY, "ls: a transport bundle is cut at the window", "(len(pkt) > LS_FIFO or self.width != LS_TRANSPORT)", "True"),
-    (PY, "ls: a loading hook is streamed ahead", "        if self.loading:\n", "        if False:\n"),
+    (PY, "ls: a loading hook is streamed ahead", "        if self.loading:\n            return min(LS_FIFO - self.win_bytes, LS_FIFO - self.since_step)", "        if False:\n            return min(LS_FIFO - self.win_bytes, LS_FIFO - self.since_step)"),
     (PY, "ls: a waiting hook is taken for loading", "not self.loading and not self.stalled and", "not self.loading and"),
     (PY, "ls: a hook is never seen loading", "            self.loading = True  ", "            self.loading = False  "),
     (PY, "ls: a packet never cut at the window", "            if len(pkt) > room:\n                pkt, self.tail",
@@ -1442,7 +1461,8 @@ MUTATIONS = [
      "        if now >= max(self.peers_at + LT_PEERS_MIN_S, self.peers_wake):\n            body"),
     (PY, "room rules: the host's countdown cancel leaves its own news", '        self._tell("Start cancelled")', "        pass"),
     (PY, "room rules: Aether reads a seat past the game's", "return SEAT_NONE if self.L.pings_client and", "return seat if self.L.pings_client and"),
-    (PY, "room rules: a start says nothing of who lacks the game", "        if lack:\n", "        if False:\n"),
+    (PY, "room rules: a start says nothing of who lacks the game", "        if lack:\n            line, short = self._no_game(",
+     "        if False:\n            line, short = self._no_game("),
     (PY, "room rules: a member without the game not told at the start", "                self._tell(\"You don't have %s\"",
      "                str(\"You don't have %s\""),
     (PY, "rooms: a dropped call held as long as a load", "(self.held_away() and self.slow_back)", "self.held_away()"),
@@ -1644,6 +1664,8 @@ def main():
                 mods = ["test_lobby"]
             elif what.startswith("rooms:"):
                 mods = ["test_rooms"]
+            elif what.startswith("library:"):
+                mods = ["test_lite", "test_lobby_people", "test_room_rules.TwoBurningRangers", "test_web.Shows"]
             elif what.startswith("roster:"):
                 mods = ["test_roster"]
             elif what.startswith("sbc room"):
