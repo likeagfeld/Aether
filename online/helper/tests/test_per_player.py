@@ -233,8 +233,32 @@ class Convert(unittest.TestCase):
         self.assertEqual(e.evaluate(2.0, 0, [0.175], [6], 1 / 30.0, False, F), [(0, 11)])
         self.assertEqual(e.evaluate(3.0, 0, [0.175], [11], 1 / 30.0), [(0, 6)])
         self.assertEqual(e.evaluate(4.0, 0, [0.175], [6], 1 / 30.0), [])
-        self.assertEqual(e.evaluate(5.0, 0, [0.175], [6], 1 / 30.0, False, F), [(0, 11)])
-        self.assertEqual(e.evaluate(6.0, 0, [0.300], [11], 1 / 30.0), [(0, 10)])    # no lower than its path asks
+        t = 3.0                                                 # another has to wait, longer each time
+        for rest in (30.0, 60.0, 120.0, 240.0, 240.0):
+            self.assertEqual(e.evaluate(t + rest - 0.1, 0, [0.175], [6], 1 / 30.0, False, F), [])
+            self.assertEqual(e.evaluate(t + rest, 0, [0.175], [6], 1 / 30.0, False, F), [(0, 11)])
+            t += rest + 1.0
+            self.assertEqual(e.evaluate(t, 0, [0.175], [11], 1 / 30.0), [(0, 6)])
+        self.assertEqual(e.evaluate(t + 1.0, 0, [0.175], [6], F), [(0, 11)])    # until the speed does change
+        e.evaluate(t + 2.0, 0, [0.175], [11], 1 / 30.0)
+        self.assertEqual(e.evaluate(t + 3.0, 0, [0.175], [6], 1 / 30.0, False, F), [])
+        self.assertEqual(e.evaluate(t + 300.0, 0, [0.175], [6], 1 / 30.0, False, F), [(0, 11)])
+        self.assertEqual(e.evaluate(t + 301.0, 0, [0.300], [11], 1 / 30.0), [(0, 10)])     # no lower than its path asks
+        self.assertEqual(e.evaluate(t + 331.0, 0, [0.300], [10], 1 / 30.0, False, F), [(0, 19)])    # 30 s again
+
+    def test_a_steady_speed_no_screen_has_moves_the_delay_once_up_and_once_down_in_30_s(self):
+        for mean, spread in ((23, 2.0), (35, 1.5), (38, 2.0), (42, 2.0), (45, 2.5)):
+            for seed in (1, 2):
+                s = pp.Sim(shape=pp.between(mean, spread, 60, seed)).play()
+                self.assertTrue(s.same()[1])
+                self.assertLessEqual(max(s.busiest(0), s.busiest(1)), 2, (mean, seed, s.delays))
+
+    def test_the_seconds_of_the_real_run_it_flipped_in(self):
+        """2026-12-23 13:35, a busy Mac: 8, 12, 8, 12 ... with the path unchanged."""
+        v = [37, 37.6, 34.9, 36.2, 11.8, 41.8, 35.3, 39.4, 37.9, 38, 39.9, 42.3, 39.8, 38.5, 39.3, 11, 18.9, 35.4, 38.6,
+             40.4, 36.6, 36.4, 34.8, 20.7, 35.8, 35.4, 32.7, 35, 37.8, 35.3, 36.1, 35.3, 35.9, 37.8]
+        s = pp.Sim(shape=[("run", int(round(x)), x) for x in v * 2]).play()
+        self.assertLessEqual(s.busiest(0), 3)                   # 10 before
 
     def test_a_console_that_runs_fast_for_a_moment_after_a_pause(self):
         """45 runs at 60 a second in a 30 runs/s event: how high the delay goes, and for how long."""

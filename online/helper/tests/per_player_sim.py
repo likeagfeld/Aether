@@ -31,6 +31,15 @@ def pieces():
             ("run", 900, 30.0)]
 
 
+def between(mean, spread, secs=90, seed=1, dips=0.0):
+    """A game at a steady speed no screen has: each second its own runs/s about the mean, some (dips) at half of it."""
+    rng, out = random.Random(seed), []
+    for _ in range(secs):
+        v = max(12.0, rng.gauss(mean, spread) * (0.5 if rng.random() < dips else 1.0))
+        out.append(("run", int(round(v)), v))
+    return out
+
+
 class Console:
     """One console: run r sends its pad, then plays bundle r, waiting for it. In a load it neither sends nor reads."""
 
@@ -205,6 +214,11 @@ class Sim:
         return self
 
     # -- what came of it
+    def busiest(self, s, secs=30.0, after=15.0):
+        """The most changes of seat s's delay in any secs, past the first `after`."""
+        t = [b[0] for a, b in zip(self.delays, self.delays[1:]) if a[1][s] != b[1][s] and b[0] > self.t0 + after]
+        return max([sum(1 for x in t if a <= x < a + secs) for a in t] or [0])
+
     def same(self):
         k = min(len(c.played) for c in self.cons)
         return k, all(c.played[:k] == self.cons[0].played[:k] for c in self.cons)

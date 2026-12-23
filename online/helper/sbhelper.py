@@ -456,6 +456,9 @@ EDGE_Q = 0.995              # --sync edge (#20): the delay is this quantile of a
 EDGE_FIELD_S = 1 / 59.825   # ... in the Saturn's measured fields (S0FF11EF: ~1,916 ppm slow of the nominal 59.94 Hz)
 EDGE_WINDOW_S = 60.0        # ... over the last this many seconds, re-evaluated this often
 EDGE_AHEAD = 60             # ... a change lands this many runs past the run it was decided at (every helper hears it)
+EDGE_RATE_STEP = 1.25       # ... a speed this many times another is another screen's; less is a steady one's wobble
+EDGE_LEND_REST_S = (30.0, 240.0)    # ... a raise for a fast second that was taken back: no other for this long; twice
+                            # as long each time, until the speed does change
 EDGE_CATCH_RUNS = 60        # ... a lowering skips only pads equal to the one before, for at most this many frames
 EDGE_LOWER_QUIET = 300      # ... a lowering, one field at a time, only this many runs after the last raise
 EDGE_BIN_S = 0.001          # ... the path's legs are summed as histograms this fine
@@ -5072,9 +5075,11 @@ class EdgeSeats:
         self.next_t = now + (EDGE_FIRST_S if v2 else EDGE_WINDOW_S)
         self.last_raise = [-EDGE_LOWER_QUIET] * seats
         self.below = [None] * seats         # v2: since when each seat's ask has sat 2 or more under its delay
-        self.rate = None                    # v2: the step rate the delays are counted at ...
-        self.held = [None] * seats          # ... and each seat's (delay, the time it stands for)
+        self.rate = self.last_rate = None   # v2: the step rate of the last conversion, and of the last evaluation
+        self.top_s = None                   # ... and a run's length at the fastest one since that conversion
+        self.held = [None] * seats          # v2: each seat's (delay, the time it stands for)
         self.lent = {}                      # v2: seat -> its delay before a raise for one faster second
+        self.lend_t, self.lend_rest = 0.0, EDGE_LEND_REST_S[0]      # ... no such raise before this; the next rest
 
     def capped(self, budgets, delays, run_s=None):
         """v2: each seat's ask (None: unknown or not playing), at most edge_cap and the lower median known ask + cap."""
@@ -5087,17 +5092,19 @@ class EdgeSeats:
         return [None if w is None else min(w, top) for w in want]
 
     def _convert(self, budgets, delays, run_s):
-        """v2: [(seat, new delay)] when the step rate changed: each seat's delay stays the time it was."""
+        """v2: [(seat, new delay)] when the step rate changed by EDGE_RATE_STEP: each seat's delay stays the time it was.
+        For less, its path is counted at the fastest rate since."""
         rate = 60.0 if run_s <= self.field_s else 1.0 / run_s       # nominal: 12 runs at 60 are 6 at 30
-        was, self.rate = self.rate or rate, rate
+        was, before, self.last_rate = self.rate or rate, self.last_rate or rate, rate
         for s, d in enumerate(delays):
             if d in (None, EDGE_DROP):
                 self.held[s] = None
             elif self.held[s] is None or self.held[s][0] != d:
-                self.held[s] = d, d / was
-        if rate == was:
+                self.held[s] = d, d / before
+        if max(rate, was) < EDGE_RATE_STEP * min(rate, was):
+            self.rate, self.top_s = was, min(self.top_s or run_s, run_s)
             return []
-        out = []
+        out, self.rate, self.top_s, self.lend_rest = [], rate, run_s, EDGE_LEND_REST_S[0]
         for s, ask in enumerate(self.capped(budgets, delays, run_s)):
             if self.held[s] is None:
                 continue
@@ -5125,12 +5132,12 @@ class EdgeSeats:
             return d - 1
         return d
 
-    def _lend(self, budgets, delays, run_s, up_s):
+    def _lend(self, now, budgets, delays, run_s, up_s):
         """v2: [(seat, new delay)] for a second that read faster than the step rate (up_s: a run's length there, else
         None): raised at once, and put back at the first second that did not, had the rate not followed."""
-        if not up_s and not self.lent:
+        if not self.lent and (not up_s or now < self.lend_t):
             return []
-        out = []
+        out, rest = [], self.lend_rest
         for s, w in enumerate(self.capped(budgets, delays, up_s or run_s)):
             d = delays[s]
             if w is not None and up_s and w > d:
@@ -5139,6 +5146,7 @@ class EdgeSeats:
             elif not up_s and s in self.lent:
                 was, self.below[s] = self.lent.pop(s), None
                 if d not in (None, EDGE_DROP) and d != max(was, w or 0):
+                    self.lend_t, self.lend_rest = now + rest, min(2 * rest, EDGE_LEND_REST_S[1])
                     out.append((s, max(was, w or 0)))
         return out
 
@@ -5150,7 +5158,9 @@ class EdgeSeats:
             out = self._convert(budgets, delays, run_s or self.field_s)
             if out or loading:
                 return out
-            out = self._lend(budgets, delays, run_s or self.field_s, up_s)
+            if up_s and self.top_s < EDGE_RATE_STEP * up_s:
+                up_s = None                     # no faster screen than it has run at already
+            out = self._lend(now, budgets, delays, run_s or self.field_s, up_s)
             if out:
                 return out
         if now < self.next_t:
@@ -5158,7 +5168,7 @@ class EdgeSeats:
         if self.v2:
             self.next_t = now + EDGE_V2_STEP_S
             out = []
-            for s, w in enumerate(self.capped(budgets, delays, run_s)):
+            for s, w in enumerate(self.capped(budgets, delays, self.top_s)):   # so a wobbling speed moves nothing
                 to = d = delays[s]
                 if w is not None and s not in self.lent:
                     to = self._v2_next(now, s, d, w)
@@ -6861,7 +6871,8 @@ class Lockstep:
         if not self.host:
             return
         if self.game_fixed is None and self.delay_mode() == DM_ADAPTIVE:
-            budgets, up = self._edge_budgets(), self._up_rate(f.rate)
+            budgets = self._edge_budgets()
+            up = self._up_rate(f.rate)
             if self.edge_v2 and e.cap is None and f.fps >= 30:    # a path only while the game runs
                 for s, b in enumerate(budgets):
                     if b is not None and s < len(self.srcs) and self.srcs[s]:
