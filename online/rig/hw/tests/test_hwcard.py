@@ -466,6 +466,34 @@ class DebugIni(Case):
         self.assertFalse(self.has("aether/DEBUG.INI"))          # DEBUG.INI is still taken off
 
 
+class Settings(Case):
+    """The menu's own settings file is read at every visit and never written: a change during the session shows."""
+
+    def test_settings_ini_is_recorded_at_trip1_and_trip2_says_unchanged(self):
+        make_card(self.root)
+        self.assertEqual(self.run_tool("look"), 0)
+        self.assertIn("SETTINGS.INI: 22 B, md5 %s" % hashlib.md5(b"published SETTINGS.INI").hexdigest(), self.text())
+        self.assertEqual(self.run_tool("trip1"), 0)
+        self.assertEqual(self.state_data()["found"]["settings"]["text"], "published SETTINGS.INI")
+        self.assertEqual(self.run_tool("trip2"), 0)
+        self.assertIn("SETTINGS.INI since trip 1: unchanged", self.said)
+        self.assertEqual(self.read("aether/SETTINGS.INI"), b"published SETTINGS.INI")
+
+    def test_a_setting_changed_during_the_session_is_shown_and_left_alone(self):
+        make_card(self.root)
+        put(os.path.join(self.root, "aether", "SETTINGS.INI"), b"sounds=1\nsaver=1\n")
+        self.assertEqual(self.run_tool("trip1"), 0)
+        put(os.path.join(self.root, "aether", "SETTINGS.INI"), b"sounds=0\nsaver=1\n")
+        self.assertEqual(self.run_tool("trip2"), 0)
+        t = self.text()
+        self.assertIn("WARNING: SETTINGS.INI CHANGED since trip 1", t)
+        self.assertIn("was: sounds=1", t)
+        self.assertIn("now: sounds=0", t)
+        self.assertNotIn("saver=1", t.split("SETTINGS.INI CHANGED")[1].split("\n")[1])
+        self.assertEqual(self.read("aether/SETTINGS.INI"), b"sounds=0\nsaver=1\n")
+        self.assertTrue(self.state_data()["trip2"]["settings_changed"])
+
+
 class Lists(Case):
     def test_trip2_says_which_lists_changed_and_whether_a_save_is_needed(self):
         make_card(self.root)

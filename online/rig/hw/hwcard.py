@@ -40,6 +40,7 @@ NEVER = ("SAROO",)                                                  # a card wit
 SECOND_MENU_MD5 = "80651585"            # the unlabelled card must hold this menu.bin and a satiator-rings folder
 ONLINE = "AetherOnlineGames"
 LISTS = ("LIBRARY.IDX", "GAMES.DB", "ART.PAK", "ONLINE.IDX", "ONLINE.MAN", "ONLINE.MD5", "TERMS.TXT")
+SETTINGS = "aether/SETTINGS.INI"
 DEBUG = "aether/DEBUG.INI"              # the menu only asks whether the file is there; its content is free
 DEBUG_TEXT = b"; the hardware session's card tool wrote this file and takes it off at the end of the session\n"
 VISIT = "aether/HWVISIT"                # disc folders moved aside by trip1 wait in VISIT/old/<same name>
@@ -322,6 +323,11 @@ def survey(card):
         data = card.read(DEBUG)
         s["debug"] = {"size": len(data), "md5": hashlib.md5(data).hexdigest(), "ours": data == DEBUG_TEXT,
                       "text": data[:200].decode("ascii", "replace")}
+    s["settings"] = None
+    if card.is_file(SETTINGS):          # the menu's settings (not a save): read to show a change, never written
+        data = card.read(SETTINGS)
+        s["settings"] = {"size": len(data), "md5": hashlib.md5(data).hexdigest(),
+                         "text": data[:4000].decode("ascii", "replace")}
     for n in kit_folders(card):
         j = "aether/%s/JOURNAL.json" % n
         s["kits"].append({"name": n, "journal": card.is_file(j)})
@@ -344,6 +350,8 @@ def report(card, label, s, say):
     d = s["debug"]
     say("DEBUG.INI: %s" % ("none" if d is None else "%s, %d B, md5 %s, content %r" % (
         "this tool's" if d["ours"] else "NOT this tool's", d["size"], d["md5"], d["text"])))
+    t = s.get("settings")
+    say("SETTINGS.INI: %s" % ("none" if t is None else "%d B, md5 %s, content %r" % (t["size"], t["md5"], t["text"])))
     say("kit folders: %s" % (", ".join("/aether/%s%s" % (k["name"], "" if k["journal"] else " (no journal)")
                                        for k in s["kits"]) or "none"))
     say("disc folders moved aside by this tool: %s" % (", ".join(s["visit"]) or "none"))
@@ -682,6 +690,7 @@ def trip1(card, state, label, kit_dirs, discs, say, lists_saved=False):
     report(card, label, found, say)
     if "found" not in state.data:
         state.data["found"] = {"at": time.strftime("%Y-%m-%d %H:%M:%S"), "debug": found["debug"], "left": found["left"],
+                               "settings": found["settings"],
                                "kits": [k["name"] for k in found["kits"]], "lists": found["lists"]}
     if not kit_off(card, state, kit_dirs, say):
         raise Stop("the kit is not verified off")
@@ -733,6 +742,15 @@ def trip2(card, state, say):
     changed = sorted(n for n in LISTS if then.get(n) != now[n])
     say("lists since trip 1: %s" % ("unchanged" if not changed else "changed: " + ", ".join(changed) +
                                     " (LIBRARY.IDX is also kept up by the menu itself)"))
+    was, cur = (state.data.get("found") or {}).get("settings"), survey(card)["settings"]
+    moved = (was or {}).get("md5") != (cur or {}).get("md5")
+    if not moved:
+        say("SETTINGS.INI since trip 1: unchanged")
+    else:
+        a = (was or {}).get("text", "").splitlines()
+        b = (cur or {}).get("text", "").splitlines()
+        warn.append("SETTINGS.INI CHANGED since trip 1 (left as it is; it is the menu's own file):\n" + "\n".join(
+            ["    was: " + x for x in a if x not in b] + ["    now: " + x for x in b if x not in a]))
     new, gone = say_lists(card, say)
     aside = card.names(VISIT + "/old")
     if aside:
@@ -742,6 +760,7 @@ def trip2(card, state, say):
         say("WARNING: " + w)
     if not card.dry:
         state.data["trip2"] = {"at": time.strftime("%Y-%m-%d %H:%M:%S"), "done": not bad, "lists_changed": changed,
+                               "settings_changed": moved, "settings": cur,
                                "save_needed": bool(new or gone)}
         state.save()
     return bad
