@@ -124,7 +124,10 @@ below 0x060170E8 but the save's magic: Aether's guard home 0x06000034, SYS_EXECD
 - **GAME9 in VS:** MENU's stage count is the unlock byte + 3 (0x06020B12 `add #3,r13`); with the unlock at 5 it is 8
   (GAME1-8). `ker_menu_always` makes it `add #4`, so 9: stage 8 is module 19, GAME9 (MENU 0x06020F74 returns stage +
   11). Mednafen (offline, below): Down from the first stage picks it and GAME9 runs. STAGE.SPR has only eight
-  previews, so its preview is garbage and its sign is blank; GAME9 is the story's last stage, the dragon, with one
+  pictures (from sector 192 it is the board's graphics, which the game showed as the ninth): `ker4_stage.h`, in place of
+  the select's GFS_Load (pool 0x06020CA8), draws a plain one with "The Master of Kerio" from GAMETTL.SPR and an empty
+  sign. It also reads the other eight, at most three tries and 180 fields in all, then the plain picture; what it
+  returns and leaves in the kernel does not depend on the tries. GAME9 is the story's last stage, the dragon, with one
   player on the field (its pad binder 0x0601D670 takes the first pad for player 0 only).
 - **Leaving:** St A C B held together in one field of this console's own pad (`k4_field`, judged in the VBL and at
   each step) is the leave: that step's pad goes up with all four, which lsnet's LEAD says as 0x80. The helper idles

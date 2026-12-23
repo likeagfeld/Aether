@@ -652,3 +652,38 @@ u32 ker_cdstat_wrap(u32 buf)
     KER_MAC_RESTORE;
     return 0;
 }
+
+/* ------------------------------------------------------ stage pictures -- */
+
+static long (*volatile const g_load)(long, long, u32, long) = (long (*)(long, long, u32, long))KER_GFS_LOAD;
+static long (*volatile const g_name)(const char *) = (long (*)(const char *))KER_GFS_NAME;
+static u32 (*volatile const g_open)(long) = (u32 (*)(long))KER_GFS_OPEN;
+static long (*volatile const g_seek)(u32, long, long) = (long (*)(u32, long, long))KER_GFS_SEEK;
+static long (*volatile const g_nwread)(u32, long, u32, long) = (long (*)(u32, long, u32, long))KER_GFS_NWREAD;
+static long (*volatile const g_trpara)(u32, long) = (long (*)(u32, long))KER_GFS_TRPARA;
+static long (*volatile const g_exec)(u32) = (long (*)(u32))KER_GFS_EXEC;
+static void (*volatile const g_close)(u32) = (void (*)(u32))KER_GFS_CLOSE;
+
+#define KS_LOAD   g_load
+#define KS_NAME   g_name
+#define KS_OPEN   g_open
+#define KS_SEEK   g_seek
+#define KS_NWREAD g_nwread
+#define KS_TRPARA g_trpara
+#define KS_EXEC   g_exec
+#define KS_CLOSE  g_close
+#define KS_FIELDS()   (*(volatile u16 *)KER_FIELDS)
+#define KS_LD16(a)    (*(volatile u16 *)(a))
+#define KS_ST16(a, v) (*(volatile u16 *)(a) = (u16)(v))
+#define KS_LD32(a)    (*(volatile u32 *)(a))
+#define KS_ST32(a, v) (*(volatile u32 *)(a) = (v))
+#include "ker4_stage.h"
+
+long ker_stage_read(long fid, long sct, u32 dst, long size)
+{
+    long r;
+    KER_MAC_SAVE;
+    r = ks_stage_read(fid, sct, dst, size);
+    KER_MAC_RESTORE;
+    return r;
+}

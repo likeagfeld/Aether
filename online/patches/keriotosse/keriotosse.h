@@ -34,6 +34,15 @@ typedef unsigned int   u32;
 #define KER_SEL_CHARS    0x06018BFCUL  /* chosen character per player (u8[4]) */
 #define KER_SHL          0x0600BB88UL  /* kernel: r4 << r5 */
 #define KER_MENU_WRITER  0x06021924UL  /* MENU: the record writer (BUP_Write of KERIOTOSSE0; skips on flag 0x20) */
+#define KER_GFS_NAME     0x0600468CUL  /* the kernel's GFS: file name -> id */
+#define KER_GFS_LOAD     0x06004BE8UL  /* (id, sector, dst, bytes): the bytes read, < 0 an error */
+#define KER_GFS_OPEN     0x06004850UL
+#define KER_GFS_SEEK     0x0600493CUL
+#define KER_GFS_NWREAD   0x06004DF0UL  /* starts a read: (handle, sectors, dst, bytes) */
+#define KER_GFS_TRPARA   0x060052D0UL  /* the most sectors one EXEC moves */
+#define KER_GFS_EXEC     0x060050C4UL  /* one pass of the read: 0 done, < 0 an error */
+#define KER_GFS_CLOSE    0x06004904UL
+#define KER_FIELDS       0x060FFC22UL  /* GBR+0x22: u16, + 1 every V-Blank-OUT */
 #define KER_KERNEL       0x06004000UL  /* the kernel /0's load address and entry (the retail IP's first read) */
 
 #define KER_FLAG_NOSAVE  0x20u
@@ -63,6 +72,7 @@ void ker_atan2_thunk(void);                                /* ker_asm.S: K10a at
 u32  ker_g5_rand(void);                                   /* ker_asm.S: K11 R1, GAME5 VBL hook's private slRandom */
 void ker_sel_frame(kl_u32 *loc);
 u32  ker_select_wrap(void);
+long ker_stage_read(long fid, long sct, u32 dst, long size);
 
 extern void *ker_per_ptr;
 extern u8 ker_pc1;

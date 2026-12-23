@@ -28,6 +28,7 @@ static const struct ker_patch ker_chek_splash_skip[] = {
 #define KV_ATAN2   ((u32)ker_atan2_thunk)
 #define KV_G5RAND  ((u32)ker_g5_rand)
 #define KV_SAVEWRAP ((u32)ker_menu_save_wrap)
+#define KV_STAGERD ((u32)ker_stage_read)
 
 #define KV_EARLY    ((u32)ker_early_init)
 #define KV_MAINTOP  ((u32)ker_main_top)
@@ -84,6 +85,7 @@ static const struct ker_patch ker_menu_always[] = {
     KP(0x06021348, 2, 0x6110, 0xE105),
     KP(0x06020B12, 2, 0x7D03, 0x7D04),           /* VS stage count: unlock + 3 -> + 4, so 9 with GAME9 (stage 8 ->
                                                     module 19; MENU 0x06020F74 returns stage + 11) */
+    KP(0x06020CA8, 4, 0x06004BE8, KV_STAGERD),   /* the stage select's disc reads (0x06020AE8) */
 };
 /* @end */
 

@@ -54,6 +54,22 @@ MUTATIONS = [
 
 # Source rules, checked by a test_k4p class on a copy of this folder: (class, what, file, old text, new text)
 SOURCE_MUTATIONS = [
+    ("Stage", "the game's own read", "ker_patches.h", "    KP(0x06020CA8, 4, 0x06004BE8, KV_STAGERD),", ""),
+    ("Stage", "every read taken", "ker4_stage.h", "    if (dst != KS_BLOCK || size != KS_SIZE)\n", "    if (0)\n"),
+    ("Stage", "one try", "ker4_stage.h", "#define KS_TRIES  3", "#define KS_TRIES  1"),
+    ("Stage", "tries without end", "ker4_stage.h", "#define KS_TRIES  3", "#define KS_TRIES  99"),
+    ("Stage", "a silent read waited out", "ker4_stage.h", "#define KS_ALL    180u", "#define KS_ALL    1800u"),
+    ("Stage", "a read seen as done at its last byte only", "ker4_stage.h", "                r = 0;\n", "                r = 1;\n"),
+    ("Stage", "the error word left", "ker4_stage.h", "    KS_ST32(err, e);\n", ""),
+    ("Stage", "a handle left open", "ker4_stage.h", "    KS_CLOSE(g);\n", ""),
+    ("Stage", "a failed picture left as it is", "ker4_stage.h",
+     "    else if (!ks_load(fid, sct, dst, size))\n        ks_plain(0);\n", "    else\n        ks_load(fid, sct, dst, size);\n"),
+    ("Stage", "the ninth from STAGE.SPR", "ker4_stage.h", "    if (sct == KS_NINTH)\n", "    if (sct > KS_NINTH)\n"),
+    ("Stage", "the sign not cleared", "ker4_stage.h", "i < KS_SIGN; i += 2", "i < KS_SIGN - 2; i += 2"),
+    ("Stage", "a row past the block", "ker4_stage.h", "#define KS_H         90", "#define KS_H         91"),
+    ("Stage", "the line cut at the right", "ker4_stage.h", " + (128 - KS_W) / 2;", ";"),
+    ("Stage", "the answer tells of a failure", "ker4_stage.h", "        ks_plain(0);\n    KS_ST32",
+     "        ks_plain(0), size = -1;\n    KS_ST32"),
     ("Source", "the VBL drains during a wait", "hook.c", "    if (k4_in_wait)\n        return 0;\n", ""),
     ("Source", "the wait flag after the unmask", "hook.c", "        k4_in_wait = 1;\n        ls_unmask_irq(sr);\n",
      "        ls_unmask_irq(sr);\n        k4_in_wait = 1;\n"),
