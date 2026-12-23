@@ -4,6 +4,8 @@ verdict for each (rig/whverdict.py), clean-up.
 
   whsession.py run EVIDENCE_DIR [--online DIR] [--sessions turns,skier,waiter] [--allow-pid N,N]
   whsession.py run EVIDENCE_DIR --sessions census   (about 45 minutes: each event's fields a frame and runs a second)
+  whsession.py run EVIDENCE_DIR --sessions presses --retail CUE [--events 2]   (rig/whpresses.py: per event, do the
+                                                 presses the active player drops or delays do anything? 11 events: 1-2 h)
   whsession.py preflight [--online DIR]          the checks alone; starts nothing
   whsession.py clean EVIDENCE_DIR/RUN            ends what a run killed outright left behind
 
@@ -34,6 +36,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ONLINE / "tools"))
 sys.path.insert(0, str(ONLINE / "helper"))
 import sbhelper  # noqa: E402
+import whpresses  # noqa: E402
 import whverdict  # noqa: E402
 from kit import PROBE_SRC, kit, runnable  # noqa: E402
 from macemu import NLB  # noqa: E402
@@ -48,13 +51,14 @@ SESSIONS = {
     "skier": (["--menu", "6", "--leave", "2,5,90,2", "--events", "9", "--presses", "100000", "--secs", "900"], 1500),
     "waiter": (["--menu", "6", "--leave", "2,5,90,1", "--events", "9", "--presses", "100000", "--secs", "900"], 1500),
     "census": (["--menu", "2", "--both", "12", "--events", "11", "--presses", "100000", "--secs", "3600"], 4500),
+    "presses": (None, 3 * 3600),
 }
-BUSY = re.compile(r"(?:^|[/\s])(?:dlink|beetle_probe|worker_probe|macemu|lsharness|twocon|whactive|whsession|fakemm|sbemu|"
+BUSY = re.compile(r"(?:^|[/\s])(?:dlink|beetle_probe|worker_probe|macemu|lsharness|twocon|whactive|whsession|whpresses|fakemm|sbemu|"
                   r"netlink_bridge|sbhelper[\w-]*)\.py\b|/beetle-modem/|retroarch|mednafen|kronos|yabause", re.I)
 SCRIPT = re.compile(r"^\S*/Python\s+")     # the interpreter, left out of a message
 VIEWERS = {"zsh", "bash", "sh", "ssh", "ps", "grep", "less", "tail", "vim", "nvim", "code", "git", "claude", "node", "awk",
            "sed", "cat", "rg", "docker", "caffeinate", "sleep", "find"}
-OURS = re.compile(r"(?:dlink|beetle_probe|worker_probe|macemu|fakemm|whactive|sbhelper|sbdiag)\.py\b")
+OURS = re.compile(r"(?:dlink|beetle_probe|worker_probe|macemu|fakemm|whactive|whpresses|sbhelper|sbdiag)\.py\b")
 
 
 def say(m):
@@ -274,15 +278,17 @@ def run(a):
             args, secs = SESSIONS[name]
             tell("== %s: started, at most %d min" % (name, secs // 60))
             t0, d = time.monotonic(), out / name
-            how, rc, left = play(["/usr/bin/python3", str(HERE / "whactive.py"), str(d), "--online",
-                                  str(Path(a.online).resolve() / CARD_DIR), "--mode", "adaptive", "--delay", "6"] + args,
-                                 out / ("%s.log" % name), secs, mine)
+            cmd = ["/usr/bin/python3", str(HERE / "whactive.py"), str(d), "--online",
+                   str(Path(a.online).resolve() / CARD_DIR), "--mode", "adaptive", "--delay", "6"] + (args or [])
+            if name == "presses":
+                cmd = ["/usr/bin/python3", str(HERE / "whpresses.py"), a.retail, str(d), "--events", str(a.events)]
+            how, rc, left = play(cmd, out / ("%s.log" % name), secs, mine)
             tell("== %s: %s after %.0f min, exit %s%s" % (name, how, (time.monotonic() - t0) / 60, rc,
                                                           "; LEFT RUNNING %s" % left if left else ""))
             if how != "done" or rc or left:
                 codes.add(4)
                 tell("   last lines: %s" % " | ".join((out / ("%s.log" % name)).read_text(errors="replace").splitlines()[-3:]))
-            v = whverdict.verdict(d, name, pinned_id("SBWH4"))
+            v = whpresses.verdict(d) if name == "presses" else whverdict.verdict(d, name, pinned_id("SBWH4"))
             for line in whverdict.census_text(d) if name == "census" else ():
                 tell(line)
             for st, what, why in v:
@@ -311,6 +317,8 @@ def main():
     ap.add_argument("evidence", nargs="?")
     ap.add_argument("--online", default=str(ONLINE.parent / "tmp_wh_test"), help="tools/mkonline.py's OUTDIR with the test disc")
     ap.add_argument("--sessions", default="turns,skier,waiter", type=lambda v: v.split(","))
+    ap.add_argument("--retail", help="presses: Winter Heat (USA)'s own .cue")
+    ap.add_argument("--events", type=int, default=2, help="presses: this many events (2: up to ski jumping)")
     ap.add_argument("--allow-pid", default=(), type=lambda v: [int(x) for x in v.split(",")], metavar="N,N",
                     help="processes the free-bench check passes over (it still never touches them)")
     a = ap.parse_args()
@@ -321,6 +329,10 @@ def main():
         return 0 if all(ok for ok, _ in got) else 3
     if not a.evidence or any(s not in SESSIONS for s in a.sessions):
         ap.error("an evidence folder, and sessions among %s" % ", ".join(SESSIONS))
+    if "presses" in a.sessions and not (a.retail and Path(a.retail).is_file()):
+        ap.error("--sessions presses needs --retail, the game's own .cue")
+    if "presses" in a.sessions and not (ONLINE / "patches/winter-heat/build-harness/hook.bin").is_file():
+        ap.error("--sessions presses needs the test hook: HARNESS=1 patches/winter-heat/build.sh")
     if a.cmd == "clean":
         d = Path(a.evidence).resolve()
         if not d.name.endswith("-winter-heat-two-consoles"):
