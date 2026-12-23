@@ -828,11 +828,14 @@ class Source(unittest.TestCase):
             self.assertIn(lit, helpers)
         self.assertIn(r"sub r2,r7\n  rts\n  shlr2 r7", helpers)
         self.assertIn(r"mov.l @r2,r0\n  mov.l @r3,r1\n  mov.l r1,@r2\n  mov.l r0,@r3", helpers)
-        # hook.ld: the saved span is the whole of low RAM's session part, and _stash is that size in the home's bss
+        # hook.ld: the saved span is the whole of low RAM's session part, and _stash is that size in the hole past the
+        # game's cartridge save buffer (0x060EE970, 0x740 B), under its render tables at 0x060F0000 (NOTES.md, The stash's
+        # home); the game's own clear of it after hook_boot takes nothing: no init
         ld = ld_src()
         self.assertIn("_slow = .; *(.rodata.touch16) . = ALIGN(4); _keep = .; *(.rodata.sess16)", ld)
         self.assertIn("*(.boot) . = ALIGN(4); *(.rodata.bo) *(.rodata.lits) }", ld)
-        self.assertIn("_stash = .; . += _cold_end - _keep; _bss_end = .;", ld)
+        self.assertIn(".stash 0x060EF0B0 (NOLOAD) : { _stash = .; . += _cold_end - _keep; _stash_end = .; }", ld)
+        self.assertIn("ASSERT(_stash_end <= 0x060F0000,", ld)
 
     def test_p2_has_its_own_area_window(self):
         # the map's objects live while either player's window holds them; the stock P2 pass read P1's reference and
@@ -1186,10 +1189,11 @@ class Retail(unittest.TestCase):
         # 400 B for this release (the user, 2026-12-18: the analog pads; the pool cap and lsnet's queue unchanged)
         self.assertGreaterEqual(sym["_bss_max"] - sym["_bss_end"], 400)
         self.assertLessEqual(sym["_hook_end"], mkbr.MAILBOX)
-        # the mission end's _stash: in the home's bss, as large as low RAM's saved span (_keep to _cold_end)
+        # the mission end's _stash: outside the home, as large as low RAM's saved span (_keep to _cold_end)
         self.assertEqual(sym["_keep"] - sym["_slow"], 8 * len(TOUCH_SITES) * 3)    # only touch16 ahead of _keep
-        self.assertLessEqual(sym["_bss_start"], sym["_stash"])
-        self.assertEqual(sym["_bss_end"] - sym["_stash"], sym["_cold_end"] - sym["_keep"])
+        self.assertEqual(sym["_stash"], 0x060EE970 + 0x740)
+        self.assertEqual(sym["_stash_end"] - sym["_stash"], sym["_cold_end"] - sym["_keep"])
+        self.assertLessEqual(sym["_stash_end"], 0x060F0000)
         for s in ("_stash_out_a", "_stash_back_a"):
             self.assertTrue(sym["_text2"] <= sym[s] < sym["_text2_end"], s)
         for s in ("_bo", "_lits"):            # read at boot only: in BRIP.BIN's tail with hook_boot

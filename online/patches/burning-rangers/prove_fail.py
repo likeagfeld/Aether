@@ -411,6 +411,8 @@ LD_MUTATIONS = [   # (test_br.Source case, old text in hook.ld, new text)
      "*(.rodata.sess16) _keep = .;"),
     ("test_a_mission_end_keeps_the_hooks_low_ram", "_stash = .; . += _cold_end - _keep;",
      "_stash = .; . += _cold_end - _keep - 64;"),
+    ("test_a_mission_end_keeps_the_hooks_low_ram", ".stash 0x060EF0B0 ", ".stash 0x060EE970 "),
+    ("test_a_mission_end_keeps_the_hooks_low_ram", "ASSERT(_stash_end <= 0x060F0000,", "ASSERT(_stash_end <= 0x060F1000,"),
     ("test_a_mission_end_keeps_the_hooks_low_ram", "*(.boot) . = ALIGN(4); *(.rodata.bo) *(.rodata.lits) }",
      "*(.boot) . = ALIGN(4); *(.rodata.bo) }"),
     ("test_a_mission_end_keeps_the_hooks_low_ram", "_slow = .; *(.rodata.touch16) . = ALIGN(4); _keep = .;",
