@@ -170,6 +170,7 @@ look() {
     fi
     if [ -e "$SOCK" ]; then sock=present; else sock=absent; fi
     echo "  remote pad (--debug-remote): $dbg; ctl socket $SOCK: $sock"
+    echo "  player: $(head -n 1 "$DEST/netlink_player.txt" 2>/dev/null | tr 'a-z' 'A-Z' | tr -d '\r')"
     echo "  status file: $(cat "$STATUS" 2>/dev/null || echo missing)"
     echo "  free disk: $("$DF" -h "$DEST" 2>/dev/null | tail -n 1)"
     if why=$(idle_why); then echo "hwswitch: DreamPi now: $why"; return 0; fi

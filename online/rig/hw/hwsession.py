@@ -3,7 +3,7 @@
 
   python hwsession.py --config FILE preflight            what must be true before the cards are asked for
   python hwsession.py --config FILE card-in  ROOT CARD   trip 1 of a card (CARD: main or second)
-  python hwsession.py --config FILE card-out ROOT CARD   trip 2 of a card
+  python hwsession.py --config FILE card-out ROOT CARD   trip 2 of a card: back as it was before trip 1
   python hwsession.py --config FILE pi STEP              STEP: stage (copy, look, dry run of "on"; changes no
                                                          unit), look, dry, on, off: one login a DreamPi, each
                                                          shown first and run only on "y"
@@ -19,6 +19,11 @@ FILE is JSON, kept on the PC beside the results, never in a repository (it names
   helper    the helper file to test; helper_md5; stage: the folder sent to a DreamPi (the helper, its themes,
             hwdrive.py, hwswitch.sh, the tables)
   tables    the folder of press tables
+  lists_cmd the command that writes the card's lists after the discs went on ({root}, {card}, {run} are filled
+            in); the list files are kept in RUN before it and put back at card-out
+  leave_test_discs  true: card-out leaves the test's discs and lists on the card (default: the card ends as it
+            was before trip 1, the test kit staying off)
+  card_args more words for the card tool (a rehearsal on a folder copy: ["--rehearse-label", "AETHER"])
   pis       [{"name": "A", "ssh": ["-p", "PORT", "USER@HOST"], "page": "http://ADDR:7926", "plan": FILE}, ...]
             (two; the plan is that DreamPi's driver plan)
 A card step runs the card visit tool (hwcard.py), which checks the label, takes the kit off first and never opens a
@@ -36,6 +41,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MENU_FILES = (("autoboot.iso", "autoboot.iso"), ("LAUNCHER.BIN", "aether/LAUNCHER.BIN"))   # ours -> on the card
+LISTS = ("LIBRARY.IDX", "GAMES.DB", "ART.PAK", "ONLINE.IDX", "ONLINE.MAN", "ONLINE.MD5", "TERMS.TXT")   # in /aether
 MARKER = b"SBHELPER_DEBUG_REMOTE"
 SYNCED = ("onedrive", "dropbox", "google drive")
 
@@ -68,6 +74,7 @@ class Session:
         for line in p.stdout:
             out.append(line)
             self.say("    " + line.rstrip("\n"))
+        p.stdout.close()
         return p.wait(), "".join(out)
 
     def cmd(self, words, **kw):
@@ -188,16 +195,16 @@ class Session:
         state = os.path.join(self.run_dir, "cards")
         self.say("CARD IN: the %s card at %s. Nothing is written before the label and the kit are checked." % (
             which, root))
-        rc, _ = self.cmd(self.tool("hwcard.py") + ["look", root, "--card", which])
-        if rc != 0 or not self.yes("Is this the %s card, and may trip 1 write it?" % which):
+        extra = list(c.get("card_args", ()))
+        rc, _ = self.cmd(self.tool("hwcard.py") + ["look", root, "--card", which] + extra)
+        if rc != 0 or not self.yes("Is the label above the %s card's, and may trip 1 write it?" % which):
             self.say("STOPPED: nothing was written")
             return 1
         words = self.tool("hwcard.py") + ["trip1", root, "--card", which, "--state", state, "--discs", c["discs"]]
         if c.get("kit", {}).get(which):
             words += ["--kit-undo", c["kit"][which]]
-        if c.get("lists_saved"):
-            words.append("--lists-saved")
-        rc, out = self.cmd(words)
+        words += extra
+        rc, out = self.cmd(words + (["--lists-saved"] if self.lists_done(which) else []))
         if "the kit is not verified off" in out or any(n.upper().startswith("KIT") for n in self.names(root, "aether")):
             self.say("STOPPED: the test kit is not off this card. No menu file was written. No Card Manager save.")
             return 1
@@ -206,19 +213,95 @@ class Session:
             if bad:
                 self.say("STOPPED: the menu: %s" % bad)
                 return 1
+        if rc != 0 and c.get("lists_cmd") and not self.lists_done(which):
+            bad = self.lists_step(root, which)
+            if bad:
+                self.say("STOPPED: the card's lists: %s" % bad)
+                return 1
+            rc, out = self.cmd(words + ["--lists-saved"])
         self.say("CARD IN, the %s card: %s" % (which, "READY" if rc == 0 else
                                                "NOT READY: read the card tool's last lines above"))
         return rc
 
     def card_out(self, root, which):
+        """The card as it was before trip 1, the test kit staying off: the card's own menu, no DEBUG.INI, the discs
+        that were on it back from where trip 1 set them aside, and its lists from before the list step."""
         state = os.path.join(self.run_dir, "cards")
+        extra = list(self.c.get("card_args", ()))
         bad = self.menu_back(root, which)
-        rc, _ = self.cmd(self.tool("hwcard.py") + ["trip2", root, "--card", which, "--state", state])
+        rc, _ = self.cmd(self.tool("hwcard.py") + ["trip2", root, "--card", which, "--state", state] + extra)
+        if self.c.get("leave_test_discs"):
+            self.say("left on the card, as the config says: the discs of the test and its lists")
+        else:
+            rc2, _ = self.cmd(self.tool("hwcard.py") + ["undo", root, "--card", which, "--state", state] + extra)
+            rc = rc or rc2
+            bad = bad or self.lists_back(root, which)
+            self.cmd(self.tool("hwcard.py") + ["look", root, "--card", which] + extra)
         if bad:
-            self.say("NOT DONE: the menu: %s" % bad)
+            self.say("NOT DONE: %s" % bad)
             return 1
-        self.say("CARD OUT, the %s card: %s" % (which, "DONE" if rc == 0 else "NOT DONE: read the lines above"))
+        self.say("CARD OUT, the %s card: %s" % (which, "DONE: the card is as it was before trip 1, the test kit off"
+                                                if rc == 0 else "NOT DONE: read the lines above"))
         return rc
+
+    # -- the card's lists: kept before the list step, put back at card-out --
+
+    def lists_record(self, which):
+        return os.path.join(self.run_dir, "lists-%s" % which, "record.json")
+
+    def lists_done(self, which):
+        return bool(self.c.get("lists_saved")) or os.path.isfile(self.lists_record(which))
+
+    def lists_step(self, root, which):
+        """Keep the card's list files on the PC, then run the configured list step. '' or what went wrong."""
+        keep = os.path.dirname(self.lists_record(which))
+        os.makedirs(keep, exist_ok=True)
+        rec = {"card": which, "at": time.strftime("%Y-%m-%d %H:%M:%S"), "before": {}}
+        for n in LISTS:
+            on = os.path.join(root + os.sep, "aether", n)
+            rec["before"][n] = md5_file(on) if os.path.isfile(on) else None
+            if rec["before"][n]:
+                shutil.copyfile(on, os.path.join(keep, n))
+                if md5_file(os.path.join(keep, n)) != rec["before"][n]:
+                    return "the copy of /aether/%s kept on the PC differs; the list step was not run" % n
+        words = [w.replace("{root}", root).replace("{card}", which).replace("{run}", self.run_dir)
+                 for w in self.c["lists_cmd"]]
+        rc, _ = self.cmd(words)
+        if rc != 0:
+            return "the list step ended with exit %d; the lists it found are kept in %s" % (rc, keep)
+        rec["after"] = {n: (md5_file(os.path.join(root + os.sep, "aether", n))
+                            if os.path.isfile(os.path.join(root + os.sep, "aether", n)) else None) for n in LISTS}
+        with open(self.lists_record(which), "w", encoding="utf-8", newline="\n") as f:
+            json.dump(rec, f, indent=1, sort_keys=True)
+        self.say("the card's lists: written by the list step; changed: %s" % (", ".join(
+            n for n in LISTS if rec["before"][n] != rec["after"][n]) or "none"))
+        return ""
+
+    def lists_back(self, root, which):
+        """The list files the list step changed go back as they were before it. '' or what went wrong."""
+        rec_file = self.lists_record(which)
+        if not os.path.isfile(rec_file):
+            self.say("the card's lists: no list step of this tool ran on this card: left as they are")
+            return ""
+        keep = os.path.dirname(rec_file)
+        with open(rec_file, encoding="utf-8") as f:
+            rec = json.load(f)
+        for n in LISTS:
+            before, on = rec["before"][n], os.path.join(root + os.sep, "aether", n)
+            if before == rec["after"][n]:
+                continue                                # the step did not touch it (the menu may have since)
+            if before is None:
+                if os.path.isfile(on):
+                    os.remove(on)
+            else:
+                if md5_file(os.path.join(keep, n)) != before:
+                    return "the kept %s is not the card's own any more: the card's lists were left as they are" % n
+                shutil.copyfile(os.path.join(keep, n), on)
+                if md5_file(on) != before:
+                    return "/aether/%s does not read back as it was before the list step" % n
+            self.say("the card's lists: /aether/%s is as before the list step (%s)" % (n, before or "absent"))
+        os.replace(rec_file, rec_file + ".done")
+        return ""
 
     @staticmethod
     def names(root, rel):
@@ -295,9 +378,16 @@ class Session:
             elif step == "look":
                 line = "ssh %s 'sudo bash %s/hwswitch.sh look'" % (" ".join(pi["ssh"]), remote)
             elif step in ("on", "dry"):
-                line = ("ssh %s 'cd %s && sudo bash hwswitch.sh on --helper $PWD/sbhelper.py --md5 %s --driver $PWD "
-                        "--plan $PWD/plan.json --tables $PWD/tables%s'" % (
-                            " ".join(pi["ssh"]), remote, c["helper_md5"], " --dry-run" if step == "dry" else ""))
+                plan = self.named_plan(pi) if step == "on" else pi["plan"]
+                if plan is None:
+                    self.say("DreamPi %s: NOT RUN: the two players' names are not known yet: 'pi stage' or 'pi look' "
+                             "reads them from the helpers" % pi["name"])
+                    rc = 1
+                    continue
+                line = ("ssh %s 'cd %s && cat > plan.json && sudo bash hwswitch.sh on --helper $PWD/sbhelper.py "
+                        "--md5 %s --driver $PWD --plan $PWD/plan.json --tables $PWD/tables%s' < '%s'" % (
+                            " ".join(pi["ssh"]), remote, c["helper_md5"], " --dry-run" if step == "dry" else "",
+                            plan.replace("\\", "/")))
             else:
                 out = os.path.join(self.run_dir, "pi-%s-logs.tar" % pi["name"]).replace("\\", "/")
                 line = ("ssh %s 'sudo bash %s/hwswitch.sh off%s --out $HOME/hwtest-out >&2; tar -C $HOME/hwtest-out "
@@ -309,10 +399,47 @@ class Session:
                 self.say("not run")
                 rc = 1
                 continue
-            r, _ = self.cmd([c.get("bash", "bash"), "-c", line])
+            r, out = self.cmd([c.get("bash", "bash"), "-c", line])
+            if step in ("stage", "look"):
+                self.name_seen(pi, out)
             self.say("DreamPi %s, %s: exit %d. Read its last line above (idle / READY / DONE)." % (pi["name"], step, r))
             rc = rc or r
         return rc
+
+    def names_file(self):
+        return os.path.join(self.run_dir, "names.json")
+
+    def players(self):
+        if not os.path.isfile(self.names_file()):
+            return {}
+        with open(self.names_file(), encoding="utf-8") as f:
+            return json.load(f)
+
+    def name_seen(self, pi, out):
+        """The player's name the helper has stored, from the switch script's look ("  player: NAME")."""
+        got = [x.split("player:", 1)[1].strip() for x in out.splitlines() if x.strip().startswith("player:")]
+        if not got or not got[-1]:
+            self.say("DreamPi %s: its look gave no player name" % pi["name"])
+            return
+        names = self.players()
+        names[pi["name"]] = got[-1]
+        with open(self.names_file(), "w", encoding="utf-8", newline="\n") as f:
+            json.dump(names, f, indent=1, sort_keys=True)
+        self.say("DreamPi %s: its player is %s" % (pi["name"], got[-1]))
+
+    def named_plan(self, pi):
+        """This DreamPi's plan with the other console's real name as its peer, written in RUN; None if unknown."""
+        names, other = self.players(), [p["name"] for p in self.c["pis"] if p["name"] != pi["name"]]
+        if len(other) != 1 or not names.get(other[0]) or not names.get(pi["name"]) or \
+                names[other[0]] == names[pi["name"]]:
+            return None
+        with open(pi["plan"], encoding="utf-8") as f:
+            plan = json.load(f)
+        plan["peer"] = names[other[0]]
+        out = os.path.join(self.run_dir, "plan-%s.named.json" % pi["name"])
+        with open(out, "w", encoding="utf-8", newline="\n") as f:
+            json.dump(plan, f, indent=1)
+        return out
 
     def staged(self, pi):
         """The folder sent to this DreamPi: the common stage folder plus this DreamPi's own plan as plan.json."""

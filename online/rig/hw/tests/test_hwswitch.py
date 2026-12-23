@@ -285,7 +285,7 @@ class Switch(unittest.TestCase):
         for want in ("unit %s: active" % UNIT, "kit1222/sbhelper.py", "running helper md5: " + md5(self.kit),
                      "normal helper md5:  " + md5(self.base), "an earlier test helper's drop-in: zz-kit1222.conf",
                      "our drop-in (zz-hwtest.conf): no", "remote pad (--debug-remote): no", "hardening.conf",
-                     "free disk:", "aether_service.py run -- " + ARGS):
+                     "free disk:", "aether_service.py run -- " + ARGS, "  player: PLAYER\n"):
             self.assertIn(want, r.stdout)
         self.assertIn("DreamPi now: idle", r.last)
 

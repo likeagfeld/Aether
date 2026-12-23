@@ -7,7 +7,8 @@ import sys
 import tempfile
 import unittest
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
 import hwsession as hs
 
 
@@ -117,7 +118,7 @@ class Cards(Case):
         self.assertEqual(trip[trip.index("--kit-undo") + 1], "KITDIR")
         self.assertEqual(self.read("autoboot.iso"), b"our menu")
         self.assertEqual(self.s.card_out(self.card, "main"), 0)
-        self.assertEqual(self.ran[-1][2], "trip2")
+        self.assertEqual([w[2] for w in self.ran[-3:]], ["trip2", "undo", "look"])
         self.assertEqual(self.read("autoboot.iso"), b"the card's menu")
 
     def test_a_trip1_that_is_not_ready_is_said_so(self):
@@ -130,9 +131,9 @@ class Cards(Case):
 class Pis(Case):
     def test_each_login_is_shown_and_not_run_without_a_yes(self):
         self.answers = ["n", ""]
-        self.assertEqual(self.s.pi("on"), 1)
+        self.assertEqual(self.s.pi("look"), 1)
         self.assertEqual(self.ran, [])
-        self.assertEqual(len([x for x in self.said if "ssh -p 1 user@" in x and "hwswitch.sh on" in x]), 2)
+        self.assertEqual(len([x for x in self.said if "ssh -p 1 user@" in x and "hwswitch.sh look" in x]), 2)
 
     def test_a_yes_runs_one_login_for_that_dreampi_only(self):
         self.answers = ["y", "n"]
@@ -161,3 +162,67 @@ class Preflight(Case):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Names(Case):
+    def test_the_players_names_come_from_the_look_and_on_is_not_run_without_them(self):
+        self.answers = ["y", "y"]
+        self.assertEqual(self.s.pi("on"), 1)
+        self.assertEqual(self.ran, [])
+        self.assertIn("names are not known yet", self.text())
+        self.rc["a.test"] = (0, "hwswitch: look\n  player: ALFA ONE\nhwswitch: DreamPi now: idle\n")
+        self.rc["b.test"] = (0, "  player: BRAVO\n")
+        self.answers = ["y", "y"]
+        self.assertEqual(self.s.pi("look"), 0)
+        self.answers = ["y", "y"]
+        self.ran = []
+        self.assertEqual(self.s.pi("on"), 0)
+        line = self.ran[0][2]
+        self.assertIn("cat > plan.json && sudo bash hwswitch.sh on", line)
+        self.assertIn("plan-A.named.json'", line)
+        with open(os.path.join(self.cfg["run"], "plan-A.named.json")) as f:
+            self.assertEqual(json.load(f)["peer"], "BRAVO")
+        with open(os.path.join(self.cfg["run"], "plan-B.named.json")) as f:
+            self.assertEqual(json.load(f)["peer"], "ALFA ONE")
+
+    def test_two_helpers_with_the_same_name_do_not_get_a_plan(self):
+        self.rc["user@"] = (0, "  player: SAME\n")
+        self.answers = ["y", "y", "y", "y"]
+        self.s.pi("look")
+        self.assertEqual(self.s.pi("on"), 1)
+
+
+class WholeCard(unittest.TestCase):
+    """card-in then card-out with the real card tool on a fake card folder: the card ends byte for byte as it came."""
+
+    def test_after_card_out_the_card_is_as_it_came_with_its_own_discs_lists_and_menu(self):
+        import test_hwcard as th
+        t = tempfile.mkdtemp(prefix="hwsession-")
+        self.addCleanup(shutil.rmtree, t, True)
+        card = th.make_card(os.path.join(t, "card"))
+        put(os.path.join(card, "aether", "SAVES", "one.bup"), b"a save")
+        for n in ("Saturn Bomberman (Aether)", "Guardian Heroes (Aether)"):
+            th.disc(os.path.join(t, "discs"), n, "rebuilt")
+            put(os.path.join(t, "discs", n, "out.desc"), b"a build note")
+        put(os.path.join(t, "menu", "autoboot.iso"), b"our menu")
+        put(os.path.join(t, "menu", "LAUNCHER.BIN"), b"our launcher")
+        step = ("import sys, os; sys.path[:0] = [%r, %r]; import test_hwcard as t, hwcard as h; r = sys.argv[1]; "
+                "t.write_idx(r, h.disc_folders(h.Card(r))); os.utime(os.path.join(r, 'aether', 'ONLINE.IDX'), None)"
+                % (HERE, os.path.dirname(HERE)))
+        cfg = {"run": os.path.join(t, "run"), "discs": os.path.join(t, "discs"), "menu": os.path.join(t, "menu"),
+               "kit": {}, "card_args": ["--rehearse-label", "AETHER"],
+               "lists_cmd": [sys.executable, "-c", step, "{root}"]}
+        said = []
+        s = hs.Session(cfg, say=said.append, ask=lambda q: "y")
+        before = th.snap(card)
+        self.assertEqual(s.card_in(card, "main"), 0, "\n".join(said))
+        self.assertIn("READY", said[-1])
+        mid = th.snap(card)
+        self.assertNotEqual(mid, before)
+        self.assertTrue(os.path.isfile(os.path.join(card, "aether", "DEBUG.INI")))
+        self.assertFalse(any(k.endswith("out.desc") for k in mid))
+        with open(os.path.join(card, "autoboot.iso"), "rb") as f:
+            self.assertEqual(f.read(), b"our menu")
+        self.assertEqual(s.card_out(card, "main"), 0, "\n".join(said))
+        self.assertEqual(th.snap(card), before)
+        self.assertIn("as it was before trip 1", said[-1])
