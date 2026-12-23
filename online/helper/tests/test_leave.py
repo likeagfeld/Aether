@@ -945,6 +945,7 @@ class NoShow(test_rooms.Rooms):
         call = h.new_call()
         self.hello_game(h, call, 0, MENU)                               # the load failed: not sent round again
         self.assertEqual(self.poll(h, call)[0], sb.T_STATE)
+        self.assertEqual(self.poll(h, call)[0], sb.T_STATE)             # nor once it has read its room
         call = h.new_call()
         self.hello_game(h, call, BM, DISC | sb.CAP_LOADS_DISCS)
         self.assertEqual(self.poll(h, call)[0], sb.T_START)
