@@ -136,7 +136,7 @@ public class ListsVerbTests
         using var t = new TempCard();
         var (rc, _, e) = Run("lists", t.Dir, "--allow-fixed");
         Assert.Equal(1, rc);
-        Assert.Contains("no /aether/GAMES.DB", e);
+        Assert.Contains("is not set up for Aether yet", e);
         Assert.Empty(Directory.EnumerateFileSystemEntries(t.Dir));
     }
 }

@@ -276,15 +276,17 @@ public class OnlineSetupUiTests
     [Fact]
     public void Where_updates_come_from_in_plain_words()
     {
-        Assert.Contains("follows Aether by itself", OnlineSetupWindow.UpdateText("channel"));
-        Assert.Contains("Rudger's switchboard repository", OnlineSetupWindow.UpdateText("r11"));
-        Assert.Contains("Aether's old pin", OnlineSetupWindow.UpdateText("aether"));
+        Assert.Contains("The helper updates itself", OnlineSetupWindow.UpdateText("channel"));
+        Assert.Contains("from another source", OnlineSetupWindow.UpdateText("r11"));
+        Assert.Contains("from an earlier Aether release", OnlineSetupWindow.UpdateText("aether"));
         foreach (var s in new[] { "channel", "r11", "aether" })
         {
             Assert.Contains("every 15 minutes", OnlineSetupWindow.UpdateText(s));
             Assert.DoesNotContain("R11", OnlineSetupWindow.UpdateText(s) + OnlineSetupWindow.SourceText(s));
         }
-        Assert.Equal("Rudger's switchboard repository", OnlineSetupWindow.SourceText("r11"));
+        Assert.Equal("Another source (set by hand)", OnlineSetupWindow.SourceText("r11"));
+        foreach (var s in new[] { "channel", "r11", "aether" })
+            Assert.DoesNotContain("Rudger", OnlineSetupWindow.UpdateText(s) + OnlineSetupWindow.SourceText(s));      // never named in a status line
     }
 
     [Fact]
@@ -300,10 +302,10 @@ public class OnlineSetupUiTests
             Assert.Equal(OnlineSetupWindow.Page.Manage, w.Current);
             Assert.Equal("Running", w.HelperValue.Text);
             Assert.Equal("7", w.VersionValue.Text);
-            Assert.StartsWith("-1", w.RoomValue.Text);
-            Assert.StartsWith("Routes OK, restored at ", w.RoutesValue.Text);
+            Assert.StartsWith("The lobby", w.RoomValue.Text);
+            Assert.StartsWith("Dial codes OK, put back at ", w.RoutesValue.Text);
             Assert.EndsWith("(up to date)", w.UpdateValue.Text);
-            Assert.Equal("Aether (Rudger's switchboard helper, through the channel)", w.SourceValue.Text);
+            Assert.Equal("Aether", w.SourceValue.Text);
             Assert.Equal("Updated from Aether automatically", w.UpdateTitle.Text);
             Assert.False(w.UpdateToggle.IsEnabled);                     // shows what the service does; not a choice here
             Assert.True(w.UpdateToggle.IsChecked);
@@ -473,7 +475,7 @@ public class OnlineSetupUiTests
 
             Assert.True(await w.InstallTunnel());
             Assert.Equal(1, installs);
-            Assert.Contains("aaaaaaa", w.TunnelNote.Text);
+            Assert.Contains("The NetLink tunnel is installed", w.TunnelNote.Text);
 
             w.TunnelPorts.SelectedItem = "COM3";                   // the user's own netlink.py holds it
             Assert.False(await w.StartTunnel());
@@ -690,7 +692,7 @@ public class OnlineSetupUiTests
             Assert.Equal(OnlineSetupWindow.Page.Preview, w.Current);
             Assert.True(await w.Install());
             Assert.Equal(1, t.Installs);
-            Assert.Contains("aaaaaaa", w.TunnelNote.Text);
+            Assert.Contains("The NetLink tunnel is installed", w.TunnelNote.Text);
             return 0;
         });
     }
@@ -734,7 +736,7 @@ public class OnlineSetupUiTests
             await w.Start(manage: false);
             Assert.Equal(OnlineSetupWindow.Page.Where, w.Current);
             Assert.True(w.FieldProblemShown("python"));
-            Assert.Contains("virtual environment", w.FieldProblemText("python"));
+            Assert.Contains("virtual environment", w.FieldProblemText("python"));       // the rig's own stand-in text
             Assert.Equal(0, t.Installs);
             return 0;
         });

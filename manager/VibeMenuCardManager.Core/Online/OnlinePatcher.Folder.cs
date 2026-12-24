@@ -29,14 +29,14 @@ public static partial class OnlinePatcher
     /// and there exactly `cover` (null: nothing). Anything else is refused.</summary>
     public static OnlineReadBack ReadBack(OnlineFolderDisc disc, byte[]? cover, CancellationToken token = default)
     {
-        if (SourceImage.Open(disc.Cue) is not { } img) throw new OnlinePatchException($"the written disc does not read back: {disc.Cue}");
+        if (SourceImage.Open(disc.Cue) is not { } img) throw new OnlinePatchException(global::VibeMenuCardManager.Core.About.AppLog.Say($"the new disc did not come out right: try again", $"the written disc does not read back: {disc.Cue}"));
         var (written, listed, slot) = LiteCover.Md5s(img, token);
         bool has = cover != null && slot.Length > 0;
         string got = has ? listed : written;
         if (disc.Game.TargetMd5 is string want && !string.Equals(got, want, StringComparison.OrdinalIgnoreCase))
-            throw new OnlinePatchException($"the written Track 01 did not verify (md5 {got}, not {want})");
+            throw new OnlinePatchException(global::VibeMenuCardManager.Core.About.AppLog.Say($"the new disc did not come out right: try again", $"the written Track 01 did not verify (md5 {got}, not {want})"));
         if (has && !slot.AsSpan().SequenceEqual(LiteCover.Raw(LiteCover.Slot(img.Track1.File, img.Track1.Length)!.Value, cover!)))
-            throw new OnlinePatchException("the written Track 01 did not verify (its cover is not the game's)");
+            throw new OnlinePatchException("the new disc's cover did not come out right: try again");
         if (has) OnlineCoverMemo.Note(written, listed);     // copied to a card later, it is known as the list's disc
         return new OnlineReadBack(written, got, has);
     }
@@ -149,7 +149,7 @@ public static partial class OnlinePatcher
                 using (var f = File.OpenRead(from)) a = Md5Of(f, want);
                 using (var f = File.OpenRead(to)) b = Md5Of(f, got);
                 if (want != got || a != b)
-                    throw new OnlinePatchException($"{n} did not copy correctly ({got:N0} bytes, md5 {b}; the made one is {want:N0} bytes, md5 {a})");
+                    throw new OnlinePatchException(global::VibeMenuCardManager.Core.About.AppLog.Say($"{n} did not copy correctly", $"{n} did not copy correctly ({got:N0} bytes, md5 {b}; the made one is {want:N0} bytes, md5 {a})"));
             }
             if (there)
             {
@@ -185,7 +185,7 @@ public static partial class OnlinePatcher
     {
         string name = Path.GetFileName(d.To);
         string final = Path.Combine(outDir, name), making = Path.Combine(outDir, MakingPrefix + name);
-        if (Directory.Exists(final) || File.Exists(final)) throw new OnlinePatchException($"{final} is already there: nothing was written");
+        if (Directory.Exists(final) || File.Exists(final)) throw new OnlinePatchException(global::VibeMenuCardManager.Core.About.AppLog.Say($"the new disc could not be made: try again", $"{final} is already there: nothing was written"));
         string? cueText = singleBin ? SingleCue(d) : null;
         Directory.CreateDirectory(outDir);
         if (Directory.Exists(making)) Directory.Delete(making, recursive: true);
@@ -224,7 +224,7 @@ public static partial class OnlinePatcher
             if (cover != null && LiteCover.Slot(t1Path, t1Length) is uint slot) LiteCover.Write(t1Path, slot, cover);
             // the finished Track 01 read back, its cover in it: the feed's target, else nothing is named
             ReadBack(new OnlineFolderDisc(d.Game, making, Path.Combine(making, cue), files), cover, token);
-            if (Directory.Exists(final) || File.Exists(final)) throw new OnlinePatchException($"{final} is already there: nothing was written");
+            if (Directory.Exists(final) || File.Exists(final)) throw new OnlinePatchException(global::VibeMenuCardManager.Core.About.AppLog.Say($"the new disc could not be made: try again", $"{final} is already there: nothing was written"));
             MoveFolder(making, final);
             return new OnlineFolderDisc(d.Game, final, Path.Combine(final, cue), files);
         }
@@ -273,9 +273,9 @@ public static partial class OnlinePatcher
     /// sectors (a TOSEC .wav cannot be put in one .bin).</summary>
     static string SingleCue(PendingOnlineDisc d)
     {
-        var t1 = d.Track1 ?? throw new OnlinePatchException("the disc's Track 01 is not known: make it as separate tracks");
+        var t1 = d.Track1 ?? throw new OnlinePatchException("this disc cannot be made as one .bin file: untick One .bin file and try again");
         long t1Length = new FileInfo(d.Track1Temp).Length;
-        if (t1Length % 2352 != 0) throw new OnlinePatchException("the patched Track 01 is not whole sectors: it cannot be put in one .bin");
+        if (t1Length % 2352 != 0) throw new OnlinePatchException("this disc cannot be made as one .bin file: untick One .bin file and try again");
         foreach (var (t, _) in d.Others)
             if (!t.FileType.Equals("BINARY", StringComparison.OrdinalIgnoreCase) || t.Iso || t.Length % 2352 != 0)
                 throw new OnlinePatchException($"Track {t.No:00} ({Path.GetFileName(t.File)}, {t.FileType}) cannot be put in one .bin: make it as separate tracks");

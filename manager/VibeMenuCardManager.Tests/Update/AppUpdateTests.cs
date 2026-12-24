@@ -133,19 +133,19 @@ public class AppUpdateTests
         (r, serve) = Release(pkg, bad);
         string dir2 = Path.Combine(t.Dir, "b");
         var e = await Assert.ThrowsAsync<UpdateException>(() => AppUpdate.DownloadVerifiedAsync(new HttpClient(new FakeHttp(serve)), r, r.Assets[0], dir2));
-        Assert.Contains("SHA-256", e.Message);
+        Assert.Contains("the download is damaged", e.Message);
         Assert.False(File.Exists(Path.Combine(dir2, r.Assets[0].Name)));
 
         (r, serve) = Release(pkg, good, size: pkg.Length + 1);          // a byte short, however often it is asked for
-        Assert.Contains("the release says", (await Assert.ThrowsAsync<UpdateException>(() =>
+        Assert.Contains("the download stopped", (await Assert.ThrowsAsync<UpdateException>(() =>
             AppUpdate.DownloadVerifiedAsync(new HttpClient(new FakeHttp(serve)), r, r.Assets[0], Path.Combine(t.Dir, "c"), options: new(TimeSpan.FromSeconds(30), 3, TimeSpan.Zero)))).Message);
         (r, serve) = Release(pkg, good, size: pkg.Length - 1);          // a byte more than the release says
-        Assert.Contains("the release says", (await Assert.ThrowsAsync<UpdateException>(() =>
+        Assert.Contains("the download stopped", (await Assert.ThrowsAsync<UpdateException>(() =>
             AppUpdate.DownloadVerifiedAsync(new HttpClient(new FakeHttp(serve)), r, r.Assets[0], Path.Combine(t.Dir, "c2")))).Message);
         Assert.Empty(Directory.GetFiles(Path.Combine(t.Dir, "c2")));
 
         (r, serve) = Release(pkg, $"{sha}  some-other-name.zip\n");
-        Assert.Contains("no line", (await Assert.ThrowsAsync<UpdateException>(() =>
+        Assert.Contains("the download could not be checked", (await Assert.ThrowsAsync<UpdateException>(() =>
             AppUpdate.DownloadVerifiedAsync(new HttpClient(new FakeHttp(serve)), r, r.Assets[0], Path.Combine(t.Dir, "d")))).Message);
     }
 }

@@ -33,7 +33,7 @@ public sealed partial record CardTarget(string Root, ResolvedVolume Volume, stri
         bool sys = vol.Id != null && (systemVolumes ?? VolumeResolver.SystemVolumes()).Contains(vol.Id);
         string? refusal = !vol.Resolved
             ? $"{full} ({vol.FinalPath}): {vol.Error}; Aether Card Manager writes only to a local card"
-            : sys ? $"{full} is on the system drive ({vol.FinalPath}, {vol.Id}: it holds Windows or your user profile): Aether Card Manager never writes to it"
+            : sys ? global::VibeMenuCardManager.Core.About.AppLog.Say($"{full} is on the system drive ({vol.FinalPath}: it holds Windows or your user profile): Aether Card Manager never writes to it", $"{full} is on the system drive ({vol.FinalPath}, {vol.Id}: it holds Windows or your user profile): Aether Card Manager never writes to it")
             : null;
         bool needsOverride = refusal == null && vol.Kind == VolumeKind.Fixed && fixedOverride != vol.Id;
         var (version, menu) = Menu(full);
@@ -65,5 +65,5 @@ public sealed partial record CardTarget(string Root, ResolvedVolume Volume, stri
     public string Describe(string action, IEnumerable<string> writes) =>
         $"{action} on {DriveRoot} ({(string.IsNullOrEmpty(VolumeLabel) ? "no volume label" : "label \"" + VolumeLabel + "\"")}, {Volume.Kind})\n" +
         $"Folder: {Root}" + (string.Equals(Root.TrimEnd('\\'), Volume.FinalPath.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase) ? "" : $" (really {Volume.FinalPath})") + "\n" +
-        $"Volume: {Volume.Id}\nMenu on the card: {MenuOnCard}\nIt will write:\n" + string.Join("\n", writes.Select(w => "  " + w));
+        $"Menu on the card: {MenuOnCard}\nIt will write:\n" + string.Join("\n", writes.Select(w => "  " + w));
 }

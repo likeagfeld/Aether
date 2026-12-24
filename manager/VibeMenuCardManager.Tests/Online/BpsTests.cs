@@ -32,7 +32,7 @@ public class BpsTests
     {
         var p = Patch();
         p[20] ^= 1;
-        Assert.Contains("CRC32", Assert.Throws<BpsException>(() => Bps.Apply(Source(), p)).Message);
+        Assert.Contains("patch is damaged", Assert.Throws<BpsException>(() => Bps.Apply(Source(), p)).Message);
         Assert.Throws<BpsException>(() => Bps.Apply(Source(), Patch()[..^1]));
         Assert.Throws<BpsException>(() => Bps.Apply(Source(), "BPS0"u8.ToArray()));
     }
@@ -42,8 +42,9 @@ public class BpsTests
     {
         var s = Source();
         s[299] ^= 0xFF;
-        Assert.Contains("source's CRC32", Assert.Throws<BpsException>(() => Bps.Apply(s, Patch())).Message);
-        Assert.Contains("299 B", Assert.Throws<BpsException>(() => Bps.Apply(Source()[..299], Patch())).Message);
+        Assert.Contains("not the disc this game is made from", Assert.Throws<BpsException>(() => Bps.Apply(s, Patch())).Message);
+        Assert.Contains("not the disc this game is made from", Assert.Throws<BpsException>(() => Bps.Apply(Source()[..299], Patch())).Message);
+        Assert.Contains(VibeMenuCardManager.Core.About.AppLog.Lines(), l => l.Contains("299 B"));                  // the sizes: in the log
     }
 
     [Fact]
@@ -53,7 +54,7 @@ public class BpsTests
         var p = Patch();
         p[^8] ^= 1;
         System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(p.AsSpan(p.Length - 4), Bps.Crc(p.AsSpan(0, p.Length - 4)));
-        Assert.Contains("result's CRC32", Assert.Throws<BpsException>(() => Bps.Apply(Source(), p)).Message);
+        Assert.Contains("patch is damaged", Assert.Throws<BpsException>(() => Bps.Apply(Source(), p)).Message);
     }
 
     // switchboard main a3ca61e's mkaether.encode (the feed's writer, which copies source bytes from anywhere on the

@@ -188,7 +188,7 @@ public class UpdateCheckTests
         {
             Assert.False(closed);
             Assert.Null(started);
-            Assert.Contains("no list of its own files", status);
+            Assert.Contains("this copy cannot update itself", status);
             Assert.DoesNotContain(http.Asked, a => a.Contains("dl.example", StringComparison.Ordinal));
             Assert.False(Directory.Exists(work));
         }

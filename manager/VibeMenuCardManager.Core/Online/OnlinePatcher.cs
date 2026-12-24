@@ -63,7 +63,7 @@ public static partial class OnlinePatcher
     {
         BpsHeader h;
         try { h = Bps.Header(bps); } catch (BpsException e) { return e.Message; }
-        if (h.PatchCrc != patch.PatchCrc) return $"the patch's CRC32 is {h.PatchCrc:X8}, the games list says {patch.PatchCrc:X8}";
+        if (h.PatchCrc != patch.PatchCrc) return global::VibeMenuCardManager.Core.About.AppLog.Say($"this game's patch is damaged: check for new games, then try again", $"the patch's CRC32 is {h.PatchCrc:X8}, the games list says {patch.PatchCrc:X8}");
         if (h.SourceCrc != patch.SourceCrc || h.SourceSize != patch.SourceSize || h.TargetCrc != patch.TargetCrc || h.TargetSize != patch.TargetSize)
             return "the patch is not the one the games list describes";
         return null;
@@ -74,7 +74,7 @@ public static partial class OnlinePatcher
     public static async Task<(OnlineGame Game, OnlinePatch Patch, byte[] Bps)> GetPatchAsync(HttpClient http, OnlineGame game, OnlinePatch patch,
                                                                                             PatchSources src, CancellationToken token = default)
     {
-        if (game.PatchSha256 is not string sha) throw new OnlinePatchException("this game has no patch on the feed");
+        if (game.PatchSha256 is not string sha) throw new OnlinePatchException("this game's patch is not published yet");
         return (game, patch, await FeedPatchAsync(http, game, patch, sha, src.FeedDir, token).ConfigureAwait(false));
     }
 
@@ -84,9 +84,9 @@ public static partial class OnlinePatcher
     {
         if (dir != null && AetherFeed.KeptPatch(dir, game) is { } k && Verify(k, patch) == null) return k;
         if (!AetherFeed.InFeed(patch.Url))
-            throw new OnlinePatchException($"{patch.Url} is not in the feed's folder: not downloaded");
+            throw new OnlinePatchException(global::VibeMenuCardManager.Core.About.AppLog.Say($"this game's patch could not be downloaded", $"{patch.Url} is not in the feed's folder: not downloaded"));
         byte[] got = await Download(http, patch.Url, token).ConfigureAwait(false);
-        if (AetherFeed.Sha(got) != sha) throw new OnlinePatchException("the downloaded patch's sha256 is not the feed's: it was not used");
+        if (AetherFeed.Sha(got) != sha) throw new OnlinePatchException(global::VibeMenuCardManager.Core.About.AppLog.Say("the downloaded patch is damaged: try again", "the downloaded patch's sha256 is not the feed's: it was not used"));
         if (Verify(got, patch) is string why) throw new OnlinePatchException(why);
         if (dir != null) AetherFeed.Keep(Path.Combine(dir, AetherFeed.PatchDir, sha + ".bps"), got);
         return got;
@@ -177,7 +177,7 @@ public static partial class OnlinePatcher
         if (image.EndsWith(".chd", StringComparison.OrdinalIgnoreCase))
             return (null, $"{name} is a CHD image, which cannot be patched: convert it to .cue/.bin first (File > Convert disc images). Expected: {need}.");
         if (SourceImage.Open(image) is not { } img)
-            return (null, $"{name} does not read as a Saturn disc image (a .cue, .iso or .ccd whose Track 01 is a data track, every file beside it).");
+            return (null, $"{name} is not a Saturn disc image this can read: choose its .cue, .iso or .ccd, with all its files beside it.");
         long size = img.Track1.RawLength;
         uint? crc = null;
         foreach (var p in game.Patches.Where(p => p.SourceSize == size))
@@ -204,7 +204,7 @@ public static partial class OnlinePatcher
             return (null, $"This is another disc ({(product != "" ? product : "no product code")}{(sid.Title.Trim() != "" ? ", " + sid.Title.Trim() : "")}); expected {need}.");
         }
         return (null, $"Not a clean retail dump of this game: expected {need}" +
-                      (b?.Track01Crc is uint c ? $" (Track 01: {b.Track01Size:N0} bytes, CRC32 {c:X8}; yours: {size:N0} bytes{(crc is uint mine2 ? $", CRC32 {mine2:X8}" : "")})." : "."));
+                      (global::VibeMenuCardManager.Core.About.AppLog.Say(".", b?.Track01Crc is uint c ? $" (Track 01: {b.Track01Size:N0} bytes, CRC32 {c:X8}; yours: {size:N0} bytes{(crc is uint mine2 ? $", CRC32 {mine2:X8}" : "")})." : ".")));
     }
 
     static Disc.SystemId? Sid(SourceImage img)
@@ -238,11 +238,11 @@ public static partial class OnlinePatcher
     static async Task<byte[]> Download(HttpClient http, string url, CancellationToken token)
     {
         if (!AetherFeed.InFeed(url))
-            throw new OnlinePatchException($"{url} is not in the games list's folder: not downloaded");
+            throw new OnlinePatchException(global::VibeMenuCardManager.Core.About.AppLog.Say($"this game's patch could not be downloaded", $"{url} is not in the games list's folder: not downloaded"));
         try
         {
             using var resp = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
-            if (!resp.IsSuccessStatusCode) throw new OnlinePatchException($"the patch could not be downloaded ({(int)resp.StatusCode})");
+            if (!resp.IsSuccessStatusCode) throw new OnlinePatchException(global::VibeMenuCardManager.Core.About.AppLog.Say($"the patch could not be downloaded: check your internet connection and try again", $"the patch could not be downloaded ({(int)resp.StatusCode})"));
             if (resp.Content.Headers.ContentLength > MaxPatch) throw new OnlinePatchException("the patch is too large");
             using var s = await resp.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
             using var m = new MemoryStream();
@@ -285,11 +285,11 @@ public static partial class OnlinePatcher
             throw new OnlinePatchException($"{Path.GetFileName(found.Source)} changed since it was found");
         static string Md5(byte[] b) => Convert.ToHexStringLower(System.Security.Cryptography.MD5.HashData(b));
         if (game.Tracks is { Count: > 0 } tr && !string.Equals(Md5(src), tr[0].Md5, StringComparison.OrdinalIgnoreCase))   // R11's feed
-            throw new OnlinePatchException($"{Path.GetFileName(found.Source)}: Track 01 is not the retail disc the patch is for ({game.Folder})");
+            throw new OnlinePatchException($"{Path.GetFileName(found.Source)} is not the retail disc this game is made from ({game.Folder})");
         byte[] target;
         try { target = Bps.Apply(src, bps); } catch (BpsException e) { throw new OnlinePatchException(e.Message); }
         if (game.TargetMd5 is string want && !string.Equals(Md5(target), want, StringComparison.OrdinalIgnoreCase))
-            throw new OnlinePatchException($"the patched Track 01 is not the disc the feed lists for {game.Title}: nothing was written");
+            throw new OnlinePatchException(global::VibeMenuCardManager.Core.About.AppLog.Say($"{game.Title} did not come out right, so nothing was written: check for new games, then try again", $"the patched Track 01 is not the disc the feed lists for {game.Title}: nothing was written"));
 
         // the card's name for the game (OnlineNames: the feed's display_name), unique among the card's folders (`taken`)
         string cardName = OnlineNames.Unique(discName ?? OnlineNames.For(game), taken ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase));
@@ -389,7 +389,7 @@ public static partial class OnlinePatcher
                 string got;
                 using (var f = File.OpenRead(t1)) got = Convert.ToHexStringLower(System.Security.Cryptography.MD5.HashData(f));
                 if (!string.Equals(got, want, StringComparison.OrdinalIgnoreCase))
-                    throw new OnlinePatchException($"the new disc's Track 01 did not verify (md5 {got}, not {want}): nothing on the card was replaced");
+                    throw new OnlinePatchException(global::VibeMenuCardManager.Core.About.AppLog.Say($"the new disc did not copy to the card correctly: nothing on the card was replaced", $"the new disc's Track 01 did not verify (md5 {got}, not {want}): nothing on the card was replaced"));
             }
             fs.Verify();
             if (d.Replaces != null && Directory.Exists(fs.Host("/" + d.Replaces)))

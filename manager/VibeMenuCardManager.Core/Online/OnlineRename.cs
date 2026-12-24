@@ -204,7 +204,7 @@ public static class OnlineRename
             string h = H(root, sd);
             if (!File.Exists(h)) throw new IOException($"/{sd} is not there after the move");
             if (new FileInfo(h).Length != size || !string.Equals(Md5(h), md5, StringComparison.Ordinal))
-                throw new IOException($"/{sd}: its size and md5 are not what they were before the move");
+                throw new IOException(global::VibeMenuCardManager.Core.About.AppLog.Say($"/{sd} changed while it was moved", $"/{sd}: its size and md5 are not what they were before the move"));
         }
     }
 

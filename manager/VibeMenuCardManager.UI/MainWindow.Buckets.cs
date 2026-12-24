@@ -617,7 +617,7 @@ public sealed partial class MainWindow
             LibraryView.AetherBucket => s + " · /" + OnlineBuckets.AetherFolder,
             LibraryView.ClassicBucket => s + " · /" + OnlineBuckets.ClassicFolder + " (Japan, USA)",
             LibraryView.HomebrewBucket => s + " · /" + OnlineBuckets.HomebrewFolder,
-            _ => s + " · found by their disc's online front end",
+            _ => s + " · online discs in other folders",
         };
     }
 
@@ -684,9 +684,9 @@ public sealed partial class MainWindow
         };
         string found = kind switch
         {
-            OnlineKind.AetherOnline => "Found: the online front end with the Aether Online payload",
-            OnlineKind.Classic => "Found: a classic online front end on the disc",
-            _ => "Placed by you (no online front end on the disc)",
+            OnlineKind.AetherOnline => "Found: an Aether Online disc",
+            OnlineKind.Classic => "Found: a classic online disc",
+            _ => "Placed by you (not detected as an online disc)",
         };
         _onlineCardText.Text = found + "\nPath: /" + planned + (planned != row.Path ? "  (moves at Save changes)" : "");
     }

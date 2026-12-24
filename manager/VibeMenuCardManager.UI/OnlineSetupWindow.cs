@@ -321,17 +321,17 @@ public sealed class OnlineSetupWindow : Window
     /// <summary>What the helper's service does about updates (aether_service.py: CHECK_S 900, swaps only while idle).</summary>
     public static string UpdateText(string source) => source switch
     {
-        "r11" => "This helper follows Rudger's switchboard repository instead (an update_source file says \"r11\"): it checks every 15 minutes and swaps only between games. Remove that file to follow Aether.",
-        "aether" => "This helper follows Aether's old pin instead (an update_source file says \"aether\"): it checks every 15 minutes and swaps only between games. Remove that file to follow Aether.",
-        _ => "The helper follows Aether by itself (the branch online/channel.json names): it checks every 15 minutes and swaps in a new helper only between games, never during a call or a game.",
+        "r11" => "This helper takes its updates from another source, not from Aether. It checks every 15 minutes and updates only between games.",
+        "aether" => "This helper takes its updates from an earlier Aether release, not the current one. It checks every 15 minutes and updates only between games.",
+        _ => "The helper updates itself: it checks every 15 minutes and switches to a new version only between games, never during a call or a game.",
     };
 
     /// <summary>Where the running service takes its updates from, as the Manage page says it.</summary>
     public static string SourceText(string source) => source switch
     {
-        "r11" => "Rudger's switchboard repository",
-        "aether" => "Aether's old pin",
-        _ => "Aether (Rudger's switchboard helper, through the channel)",
+        "r11" => "Another source (set by hand)",
+        "aether" => "An earlier Aether release (set by hand)",
+        _ => "Aether",
     };
 
     static TextBlock Muted(string t, double size = 12.5) => new() { Text = t, TextWrapping = TextWrapping.Wrap, FontSize = size, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted") };
@@ -647,7 +647,7 @@ public sealed class OnlineSetupWindow : Window
             } },
         } });
         UpdateNote.Text = UpdateText(SetupStatus.DefaultSource);
-        ToolTip.SetTip(UpdateToggle, "The helper's service does this by itself: no Aether release is needed for a helper fix");
+        ToolTip.SetTip(UpdateToggle, "The helper keeps itself up to date");
         var actions = new WrapPanel { Children = { ManageTestButton, RefreshButton, UpdateButton, LogButton, UninstallButton } };
         foreach (Control c in actions.Children) c.Margin = new Thickness(0, 0, 10, 8);
         TunnelStartButton.Padding = TunnelStopButton.Padding = new Thickness(18, 9);
@@ -955,8 +955,8 @@ public sealed class OnlineSetupWindow : Window
         if (_target == null) return;
         bool remote = _target is DreamPiSetup;
         PreviewTitle.Text = "Here is what will happen on " + _target.Name;
-        PreviewNote.Text = remote ? "Nothing has been changed yet: the installer was copied to ~/aether-kit there and run in its look-only mode (--dry-run)."
-                                  : "Nothing has been changed yet: the installer ran in its look-only mode (--dry-run).";
+        PreviewNote.Text = remote ? "Nothing has been changed yet: the installer was copied to ~/aether-kit there and only looked."
+                                  : "Nothing has been changed yet: the installer only looked.";
         TrustCard.IsVisible = false; ProblemCard.IsVisible = false;
         InstallButton.IsEnabled = InstallButton.IsVisible = false;
         PlanList.Children.Clear();
@@ -1118,10 +1118,10 @@ public sealed class OnlineSetupWindow : Window
         try { st = await _target.StatusAsync(); }
         catch (Exception e) when (e is not OutOfMemoryException) { st = new SetupStatus { Error = "The connection failed: " + e.Message }; failed = true; }
         finally { SetBusy(null); }
-        HelperValue.Text = !st.Installed ? "Not installed" : st.Running ? (st.Shared ? "Running (Rudger's switchboard helper)" : "Running") : "Stopped";
+        HelperValue.Text = !st.Installed ? "Not installed" : st.Running ? (st.Shared ? "Running (the helper already on this DreamPi)" : "Running") : "Stopped";
         HelperDot.Fill(st.Running ? "Green" : "Warn");
         VersionValue.Text = st.HelperVersion is int v ? v.ToString(System.Globalization.CultureInfo.InvariantCulture) : "—";
-        RoomValue.Text = st.Room is { } r ? (r == "-1" ? "-1 (the lobby everyone meets in)" : r) : "—";
+        RoomValue.Text = st.Room is { } r ? (r == "-1" ? "The lobby everyone meets in" : r) : "—";
         RoutesValue.Text = st.Installed ? st.RoutesText : "—";
         UpdateValue.Text = st.UpdateChecked is { } t ? SetupStatus.Local(t) + (st.UpdateResult is { } res ? $" ({Plain(res)})" : "") : "Not yet";
         SourceValue.Text = SourceText(st.Source);
@@ -1205,7 +1205,7 @@ public sealed class OnlineSetupWindow : Window
         try
         {
             var got = await t.Install(py, CancellationToken.None);
-            TunnelNote.Text = "The NetLink tunnel is installed (eaudunord/Netlink at " + got.Commit[..7] + ").";
+            TunnelNote.Text = global::VibeMenuCardManager.Core.About.AppLog.Say("The NetLink tunnel is installed.", "The NetLink tunnel is installed (eaudunord/Netlink at " + got.Commit[..7] + ").");
             _ctl?.Refresh();
             return true;
         }

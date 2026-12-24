@@ -131,7 +131,7 @@ public class AetherFeedLoadTests
         File.Delete(Path.Combine(t.Dir, AetherFeed.PatchDir, g.PatchSha256 + ".bps"));
         var other = g with { PatchSha256 = new string('0', 64) };
         var e = await Assert.ThrowsAsync<OnlinePatchException>(() => OnlinePatcher.GetPatchAsync(new HttpClient(Web("{}", Bp)), other, other.Patches[0], src));
-        Assert.Contains("sha256", e.Message, StringComparison.Ordinal);
+        Assert.Contains("the downloaded patch is damaged", e.Message, StringComparison.Ordinal);
         Assert.Empty(Directory.EnumerateFiles(Path.Combine(t.Dir, AetherFeed.PatchDir)));
     }
     // Defence in depth (2026-12-11): a disc the vendored switchboard's games.json calls relay is never offered, whatever

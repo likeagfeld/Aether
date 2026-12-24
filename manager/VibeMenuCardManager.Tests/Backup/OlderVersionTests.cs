@@ -117,9 +117,7 @@ public class OlderVersionTests
         var r = OlderVersion.Import(app, data, Defaults);
         Assert.Empty(r.Imported);
         Assert.False(Directory.Exists(data) && Directory.EnumerateFileSystemEntries(data).Any());
-        Assert.Contains("keeps nothing of yours in its own folder", r.Text);
-        Assert.Contains(data, r.Text);
-        Assert.Contains("on the card", r.Text);
+        Assert.Contains("this version already has your settings and PC backups", r.Text);
 
         string empty = Path.Combine(t.Dir, "empty");
         Directory.CreateDirectory(empty);

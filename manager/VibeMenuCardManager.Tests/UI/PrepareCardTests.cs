@@ -162,7 +162,7 @@ public class PrepareCardTests
         Assert.StartsWith("Built and installed:", status);
         Assert.True(File.Exists(Path.Combine(root, "autoboot.iso")));
         Assert.True(File.Exists(Path.Combine(root, "aether", "GAMES.DB")));
-        Assert.Contains(asked, a => a.Contains("autoboot.iso") && a.Contains("menu.bin is never touched"));
+        Assert.Contains(asked, a => a.Contains("autoboot.iso") && a.Contains("menu.bin"));
 
         // ReleaseFixture's autoboot.iso carries a stand-in build string ("VibeMenu 0.1 test", no real commit hash),
         // so this only re-confirms the button still reacts to whatever landed on the card, not a specific state --
@@ -309,7 +309,7 @@ public class PrepareCardTests
 
         var (enabled, _, tip) = await ButtonAfterOpen(root, release);
         Assert.True(enabled);
-        Assert.Equal("Aether's game list on this card (LIBRARY.IDX) is missing or unreadable: Update card rebuilds it with covers for the 1 game on the card", tip);
+        Assert.Equal("Aether's game list on this card is missing or unreadable: Update card rebuilds it with covers for the 1 game on the card", tip);
     }
 
     [Fact]

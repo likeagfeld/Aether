@@ -25,16 +25,16 @@ public sealed class DiscInfoWindow : Window
         R("Image", "Total size", Bytes(d.TotalSize));
         if (d.Sid is { } s)
         {
-            R("Disc header (IP.BIN)", "Title", s.Title.Trim());
-            R("Disc header (IP.BIN)", "Product", s.Product.Trim());
-            R("Disc header (IP.BIN)", "Version", s.Version.Trim());
-            R("Disc header (IP.BIN)", "Release date", s.ReleaseDate.Trim());
-            R("Disc header (IP.BIN)", "Maker", s.Maker.Trim());
-            R("Disc header (IP.BIN)", "Area", s.Area.Trim());
-            R("Disc header (IP.BIN)", "Disc", $"{d.Disc} of {d.Total}");
-            R("Disc header (IP.BIN)", "Peripherals", s.Peripherals.Trim());
+            R("Disc header", "Title", s.Title.Trim());
+            R("Disc header", "Product", s.Product.Trim());
+            R("Disc header", "Version", s.Version.Trim());
+            R("Disc header", "Release date", s.ReleaseDate.Trim());
+            R("Disc header", "Maker", s.Maker.Trim());
+            R("Disc header", "Area", s.Area.Trim());
+            R("Disc header", "Disc", $"{d.Disc} of {d.Total}");
+            R("Disc header", "Peripherals", s.Peripherals.Trim());
         }
-        else R("Disc header (IP.BIN)", "Header", "Could not be read");
+        else R("Disc header", "Header", "Could not be read");
         foreach (var t in d.Tracks)
             R("Tracks (.cue)", $"Track {t.Number:00}", $"{t.Mode} · {t.File}" + (t.Size is long z ? $" · {Bytes(z)}" : ""));
         foreach (var (n, z) in d.Files) R("Files", n, Bytes(z));

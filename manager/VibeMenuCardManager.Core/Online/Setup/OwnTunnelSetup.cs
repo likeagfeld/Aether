@@ -71,11 +71,11 @@ public sealed class OwnTunnelSetup : ISetupTarget
     List<(string Id, string Title)> Plan()
     {
         var steps = new List<(string, string)>();
-        if (_legacy != null) steps.Add(("legacy", $"Remove the earlier install: the \"{LegacyHelper.Task}\" logon task and {Path.Combine(_legacy, "aether-sbhelper")} (any NetLink settings file it changed gets its own settings back)"));
+        if (_legacy != null) steps.Add(("legacy", "Remove the earlier Aether Online install (your NetLink settings are put back as they were)"));
         steps.Add(("python", $"Download {PyName} (python.org's own package, checked) into {BundledPython.Dir(_root)}"));
         steps.Add(("tunnel", "Download eaudunord's NetLink tunnel (the latest, checked) into " + OwnTunnel.TunnelDir(_root)));
         steps.Add(("config", "Add dial code 7926 to the tunnel's own settings (settings already there are kept)"));
-        steps.Add(("packages", "Install the tunnel's packages (" + string.Join(", ", OwnTunnel.Packages) + ") into its own Python"));
+        steps.Add(("packages", "Install what the tunnel needs into its own Python"));
         steps.Add(("helper", "Copy the Aether Online helper into " + OwnTunnel.HelperDir(_root)));
         return steps;
     }
@@ -117,7 +117,7 @@ public sealed class OwnTunnelSetup : ISetupTarget
         {
             case "legacy":
                 var r = await LegacyHelper.RemoveAsync(_run, _kit, _legacy!, ct);
-                return r.Ok ? null : "the earlier install's uninstall.ps1 stopped: " + (r.Error + r.Output).Trim();
+                return r.Ok ? null : "the earlier install could not be removed: " + (r.Error + r.Output).Trim();
             case "python":
                 await BundledPython.InstallAsync(_http, _root, _pin, ct);
                 return null;
@@ -173,7 +173,7 @@ public sealed class OwnTunnelSetup : ISetupTarget
             if (_legacy != null)
             {
                 var r = await LegacyHelper.RemoveAsync(_run, _kit, _legacy, ct);
-                if (!r.Ok) return (false, "the earlier install's uninstall.ps1 stopped: " + (r.Error + r.Output).Trim());
+                if (!r.Ok) return (false, "the earlier install could not be removed: " + (r.Error + r.Output).Trim());
             }
             return (true, "Removed " + _root + ".");
         }

@@ -59,8 +59,8 @@ public static class CardFolderMigration
         var w = new List<string>();
         if (Detect(root) == CardFolderState.Old)
             w.Add("/vibemenu is renamed to /aether (your saves, favorites and settings move with it; it is backed up to this PC and checked first)");
-        w.Add("/autoboot.iso (the old one kept as autoboot.iso.bak-<stamp>; no other root file is touched; /menu.bin is never touched)");
-        w.Add("/aether/GAMES.DB, LIBRARY.IDX, ART.PAK (built from the games on the card), LAUNCHER.BIN, VRTILES.BIN and the release's extras");
+        w.Add("/autoboot.iso, the Aether menu (the old one is kept as a .bak copy; /menu.bin and your other files are not touched)");
+        w.Add("Aether's game list and covers (built from the games on the card) and the menu's other files in /aether");
         return [.. w];
     }
 
@@ -173,7 +173,7 @@ public static class CardFolderMigration
         try { Directory.Move(old, neu); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            throw new InstallException($"could not move /{CardPaths.OldFolder} to /{CardPaths.Folder} ({e.Message}); state now: {Detect(card)}. " +
+            throw new InstallException($"could not move /{CardPaths.OldFolder} to /{CardPaths.Folder} ({e.Message}); nothing else on the card was changed. " +
                                        $"Backup: {dir}", e);
         }
         AfterMove?.Invoke();

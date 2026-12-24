@@ -265,12 +265,12 @@ public static class CardEditSession
                 return new CardLoad { Root = root, Problem = CardFolderMigration.BothMessage(root) };
         }
         if (!File.Exists(gdbPath))
-            return new CardLoad { Root = root, Problem = $"{root}: no /aether/GAMES.DB. Click Prepare SD Card for Aether to set it up, then open it here." };
+            return new CardLoad { Root = root, Problem = $"{root} is not set up for Aether yet. Click Prepare SD Card for Aether to set it up, then open it here." };
 
         var gdb = File.ReadAllBytes(gdbPath);
         GamesDbData db;
         try { db = GamesDb.Read(gdb); }
-        catch (Formats.FormatException e) { return new CardLoad { Root = root, Problem = $"{root}: /aether/GAMES.DB is corrupt ({e.Message})." }; }
+        catch (Formats.FormatException e) { return new CardLoad { Root = root, Problem = global::VibeMenuCardManager.Core.About.AppLog.Say($"{root}: Aether's game list on this card is damaged. Update the card to rebuild it.", $"{root}: /aether/GAMES.DB is corrupt ({e.Message}).") }; }
 
         var res = CardScanner.Scan(new FsSource(root), db.Records.Select(r => r.Key), db.Aliases, date);
 
@@ -374,7 +374,7 @@ public static class CardEditSession
         {
             if (onCard.Count == 0) return null;
             int all = Games(load.Rows.Select(r => (r.Path, r.DiscTotal, r.Key)));
-            return $"Aether's game list on this card (LIBRARY.IDX) is missing or unreadable: Update card rebuilds it with covers for the {Plural(all, "game")} on the card";
+            return $"Aether's game list on this card is missing or unreadable: Update card rebuilds it with covers for the {Plural(all, "game")} on the card";
         }
         var lib = load.LibraryPaths;
         int added = Games(load.Rows.Where(r => !lib.ContainsKey(r.Path)).Select(r => (r.Path, r.DiscTotal, r.Key)));
@@ -443,30 +443,30 @@ public static class CardEditSession
         int renamed = load.Rows.Count(r => !r.Removed && r.TitleOverride != r.OriginalTitleOverride);
         if (renamed > 0) o.Add($"{renamed} title override(s)");
         int favd = load.Rows.Count(r => !r.Removed && r.Favorite != r.OriginalFavorite);
-        if (favd > 0) o.Add($"{favd} favorite change(s) in /aether/FAVS.TXT");
+        if (favd > 0) o.Add($"{favd} favorite change(s)");
         int loaderd = load.Rows.Count(r => !r.Removed && r.Loader != r.OriginalLoader);
-        if (loaderd > 0) o.Add($"{loaderd} loader override(s) in /aether/PERGAME.INI");
+        if (loaderd > 0) o.Add($"{loaderd} loader choice(s)");
         int covers = load.Rows.Count(r => !r.Removed && (r.PendingCover != null || r.RestoreCoverStaged));
         if (covers > 0) o.Add($"{covers} cover change(s) in BOX.TGA");
         int folderArt = load.Folders.Count(f => f.Dirty);
         if (folderArt > 0) o.Add($"{folderArt} folder art change(s) (FOLDER.PNG written or removed)");
         int matched = load.Rows.Count(r => !r.Removed && r.MatchOverride != r.OriginalMatchOverride);
-        if (matched > 0) o.Add($"{matched} match override(s) in /aether/USEREDIT.INI, used for this save's GAMES.DB/LIBRARY.IDX/ART.PAK keys");
+        if (matched > 0) o.Add($"{matched} game match change(s)");
         int meta = ChangedUserEditKeys(load).Count;
-        if (meta > 0) o.Add($"{meta} metadata edit(s) in /aether/USEREDIT.INI, re-applied onto /aether/GAMES.DB (title/genre/year/region/players)");
+        if (meta > 0) o.Add($"{meta} game detail edit(s) (title/genre/year/region/players)");
         if (load.PendingRecovery != null)
-            o.Add($"finish an organize that was cut off: move {load.PendingRecovery.Count(s => s.Kind == "move")} item(s) back where they were (/aether/DISCSET.JNL)");
+            o.Add($"finish an organize that was cut off: move {load.PendingRecovery.Count(s => s.Kind == "move")} item(s) back where they were");
         var organize = load.DiscSets.Where(s => s.Organize && !s.Split).ToList();
         if (organize.Count > 0)
             o.Add($"organize {organize.Count} disc set(s) into one folder each ({string.Join(", ", organize.Select(s => s.FolderName))}): " +
                   "files are MOVED on the card, not copied, nothing is deleted; a PC backup of your saves and settings is taken first");
         int setCovers = load.DiscSets.Count(s => s.Cover != null);
         if (setCovers > 0) o.Add($"{setCovers} disc set cover(s) (BOX.TGA in each disc's folder)");
-        if (DiscSetsChanged(load)) o.Add("disc set changes in /aether/USEREDIT.INI, used for LIBRARY.IDX's multi-disc sets (the lid swap)");
-        if (ChangedCheatKeys(load).Count is int ck and > 0) o.Add($"cheat changes for {ck} game(s) in /aether/CHEATS.PAK");
-        if (SettingsChanged(load)) o.Add("the menu's settings in /aether/SETTINGS.INI (other lines kept as they are)");
+        if (DiscSetsChanged(load)) o.Add("disc set changes (for swapping discs with the lid)");
+        if (ChangedCheatKeys(load).Count is int ck and > 0) o.Add($"cheat changes for {ck} game(s)");
+        if (SettingsChanged(load)) o.Add("the menu's settings");
         if (load.PendingThemes.Count > 0) o.Add($"{load.PendingThemes.Count} new theme(s) in /aether/THEMES ({string.Join(", ", load.PendingThemes.Select(t => t.Name))})");
-        if (ChangedPerGame(load).Count is int pg and > 0) o.Add($"per-game options for {pg} game(s) in /aether/PERGAME.INI");
+        if (ChangedPerGame(load).Count is int pg and > 0) o.Add($"per-game options for {pg} game(s)");
         if (load.BucketMoves.Count > 0)
             o.Add($"move {load.BucketMoves.Count} game(s) or folder(s) for the online buckets ({OnlineBuckets.ClassicFolder}, Aether Online): " +
                   "files are MOVED on the card, not copied, nothing is deleted, your saves stay where they are; a PC backup of your saves and settings is taken first");
@@ -474,7 +474,7 @@ public static class CardEditSession
         if (renames.Count > 0)
             o.Add($"rename {renames.Count} Aether Online game(s) to their names ({string.Join(", ", renames.Take(5).Select(r => "/" + r.OldFolder + " -> /" + r.NewFolder))}" +
                   (renames.Count > 5 ? ", ..." : "") + "): files are MOVED on the card, not copied, nothing is deleted (the old .cue is kept as .cue.bak), " +
-                  "each file's size and md5 checked after the move, your saves stay where they are; a PC backup of your saves and settings is taken first");
+                  "each file checked after the move, your saves stay where they are; a PC backup of your saves and settings is taken first");
         if (load.PendingAdds.Count > 0)
             o.Add($"copy {load.PendingAdds.Count} disc image(s) from this PC onto the card ({load.PendingAdds.Sum(a => a.Bytes) / 1_048_576} MB): " +
                   string.Join(", ", load.PendingAdds.Take(5).Select(a => "/" + a.To)) + (load.PendingAdds.Count > 5 ? ", ..." : ""));
@@ -486,15 +486,15 @@ public static class CardEditSession
         if (LobbyToUpdate(load) > 0)       // which games, by name: the player agrees to a write into each of them
             o.Add(Online.RoomUpdateText.PlanLobby([.. load.LobbyUpdates.Where(u => !load.LobbyRefused.Contains(u.Folder)).Select(u => u.Title)]));
         if (load.UnlistedOnlineDiscs.Count > 0)
-            o.Add($"list {load.UnlistedOnlineDiscs.Count} online disc(s) copied in by hand in /aether/ONLINE.IDX ({string.Join(", ", load.UnlistedOnlineDiscs.Take(5).Select(f => "/" + f))})");
+            o.Add($"add {load.UnlistedOnlineDiscs.Count} online disc(s) copied in by hand to the menu's Online list ({string.Join(", ", load.UnlistedOnlineDiscs.Take(5).Select(f => "/" + f))})");
         if (load.OnlineArtMissing)
             o.Add($"add the folder logo (FOLDER.PNG) to /{OnlineBuckets.AetherFolder}");
         if (load.PendingOnlineDiscs.Count > 0)
             o.Add($"write {load.PendingOnlineDiscs.Count} Aether Online disc(s) ({string.Join(", ", load.PendingOnlineDiscs.Select(d => "/" + d.To))}, " +
-                  $"{load.PendingOnlineDiscs.Sum(d => d.Bytes) / 1_048_576} MB), made from your own images (they are only read), and list them in /aether/ONLINE.IDX");
+                  $"{load.PendingOnlineDiscs.Sum(d => d.Bytes) / 1_048_576} MB), made from your own images (they are only read), and add them to the menu's Online list");
         if (load.PendingRestoreFrom is string snap) o.Add($"restoring the PC backup from {snap}" +
-            (load.PendingRestoreRawFiles.Count > 0 ? $" ({load.PendingRestoreRawFiles.Count} file(s) written as-is: CHEATS.PAK/saves)" : ""));
-        o.Add("then rescan the card and rebuild /aether/GAMES.DB, LIBRARY.IDX and ART.PAK so the menu sees the changes");
+            (load.PendingRestoreRawFiles.Count > 0 ? $" ({load.PendingRestoreRawFiles.Count} file(s) written as they were: cheats and saves)" : ""));
+        o.Add("then rebuild Aether's game list and covers so the menu sees the changes");
         return o;
     }
 
@@ -593,7 +593,8 @@ public static class CardEditSession
         {
             // the disc could not be finished (the card does not take or give back what is written): nothing else is
             // written, the journal stays for the next try
-            throw new ApplyStoppedException($"Save changes stopped: {Online.RoomUpdateText.CutOffFailed} ({e.Message})", e);
+            throw new ApplyStoppedException(About.AppLog.Say($"Save changes stopped: {Online.RoomUpdateText.CutOffFailed}",
+                $"Save changes stopped: {Online.RoomUpdateText.CutOffFailed} ({e.Message})"), e);
         }
         var plans = new List<MovePlan>();
         bool journalOurs = false;
@@ -631,7 +632,7 @@ public static class CardEditSession
                 // a journal this session did not read (an earlier save that could not undo every move): never
                 // replaced, it is the only record of those moves -- reopen the card to put them back first
                 if (DiscSetOrganizer.ReadJournal(fs.Root) != null)
-                    throw new IOException($"/{DiscSetOrganizer.Journal} is on the card from an organize that was not finished: reopen the card and save once to put it back");
+                    throw new IOException($"an earlier organize was not finished: reopen the card and save once to put it back");
                 var todo = MovePlans(fs.Root, load);
                 if (todo.FirstOrDefault(p => !p.Ok) is MovePlan bad)
                     throw new IOException($"move {bad.SetName}: {string.Join("; ", bad.Errors)}");
@@ -666,7 +667,7 @@ public static class CardEditSession
                     token.ThrowIfCancellationRequested();
                     Online.OnlineRename.Verify(fs.Root, snap);
                 }
-                if (verify.Count > 0) report.Steps.Add($"VERIFIED: {verify.Sum(v => v.Count)} moved file(s), size and md5");
+                if (verify.Count > 0) report.Steps.Add($"VERIFIED: {verify.Sum(v => v.Count)} moved file(s)");
                 // the set's new folder is its row in the menu: with no art of its own and no set cover chosen, it takes
                 // a copy of its first disc's BOX.TGA as FOLDER.TGA (a small file; the discs keep their own covers)
                 foreach (var plan in todo.Where(p => p.Steps.Count > 0 && p.SetFolder != ""))
@@ -874,32 +875,32 @@ public static class CardEditSession
             // its build date kept), only when one changed -- as the console's editor saves
             if (ChangedCheatKeys(load).Count > 0)
             {
-                if (load.CheatRecords == null) throw new IOException($"/aether/CHEATS.PAK does not read ({load.CheatError}): its cheats are read only");
+                if (load.CheatRecords == null) throw new IOException(global::VibeMenuCardManager.Core.About.AppLog.Say($"the card's cheats could not be read, so they cannot be changed", $"/aether/CHEATS.PAK does not read ({load.CheatError}): its cheats are read only"));
                 if (load.PendingRestoreRawFiles.Any(f => f.CardPath.Equals("/aether/CHEATS.PAK", StringComparison.OrdinalIgnoreCase)))
-                    throw new IOException("a restore of CHEATS.PAK is staged: save it first, then edit the cheats");
+                    throw new IOException("a restore of the cheats is waiting: save it first, then edit the cheats");
                 token.ThrowIfCancellationRequested();
                 fs.Verify();
                 // the console's own editor may have saved since the card was opened: never write over its edits
                 var now = Formats.CheatPak.ReadCardCopy(Path.Combine(fs.Root, "aether"));
                 if (!(now ?? []).AsSpan().SequenceEqual(load.CheatPakBytes ?? []))
-                    throw new IOException("/aether/CHEATS.PAK changed on the card since it was opened (the console's cheat editor?): refresh the card, then edit the cheats again");
+                    throw new IOException("the cheats changed on the card since it was opened (the console's cheat editor?): refresh the card, then edit the cheats again");
                 var recs = new Dictionary<string, Formats.CheatRecord>(load.CheatRecords);
                 foreach (var (k, r) in load.CheatEdits) recs[k] = r;
                 uint pakDate = load.CheatPakBytes != null ? Formats.CommonHeader.Unpack(load.CheatPakBytes).BuildDate : Formats.CheatPak.PakDate;
                 WriteTracked("/aether/CHEATS.PAK", Formats.CheatPak.Write(recs, pakDate));
-                report.Steps.Add("CHEATS.PAK");
+                report.Steps.Add("cheats");
             }
 
             token.ThrowIfCancellationRequested();
             fs.Verify();
             var favPaths = load.Rows.Where(r => !r.Removed && r.Favorite).Select(r => Map(r.Path)).Distinct();
             WriteTracked("/aether/FAVS.TXT", PathList.Write(favPaths, PathList.FavsMax));
-            report.Steps.Add("FAVS.TXT");
+            report.Steps.Add("favorites");
             // moved games stay in Recently played (the menu's own file: only the moved lines change)
             if (load.RecentPaths.Any(p => Map(p) != p))
             {
                 WriteTracked("/aether/RECENT.TXT", PathList.Write(load.RecentPaths.Select(Map), PathList.RecentMax));
-                report.Steps.Add("RECENT.TXT");
+                report.Steps.Add("recently played");
             }
 
             // a change keeps the section's other keys (the menu's title, saves, slot, cheats, in-game reset choices)
@@ -918,9 +919,9 @@ public static class CardEditSession
                 perGame = PerGameIni.Put(perGame, g);
             }
             if (Encoding.ASCII.GetByteCount(perGame) > PerGameIni.MaxBytes)
-                throw new IOException($"PERGAME.INI would be over {PerGameIni.MaxBytes} B: nothing was written for the loader changes");
+                throw new IOException(global::VibeMenuCardManager.Core.About.AppLog.Say($"too many games have their own settings for the card to hold: nothing was written for the loader changes", $"PERGAME.INI would be over {PerGameIni.MaxBytes} B: nothing was written for the loader changes"));
             WriteTracked("/aether/PERGAME.INI", Encoding.ASCII.GetBytes(perGame));
-            report.Steps.Add("PERGAME.INI");
+            report.Steps.Add("per-game options");
 
             foreach (var th in load.PendingThemes)
             {
@@ -947,7 +948,7 @@ public static class CardEditSession
                 try { merged = load.SettingsEdit!.Merge(now); }
                 catch (Formats.FormatException e) { throw new IOException(e.Message, e); }
                 WriteTracked("/aether/SETTINGS.INI", Encoding.Latin1.GetBytes(merged));
-                report.Steps.Add("SETTINGS.INI");
+                report.Steps.Add("settings");
             }
 
             token.ThrowIfCancellationRequested();
@@ -958,13 +959,13 @@ public static class CardEditSession
             string userEditText = Formats.UserEdits.Write(load.UserEdits) + Formats.MatchOverrides.Write(matchOverrides) +
                                   Formats.DiscSetOverrides.Write(discSets);
             if (Encoding.UTF8.GetByteCount(userEditText) > Formats.UserEdits.CombinedMaxBytes)
-                throw new IOException($"USEREDIT.INI would be over {Formats.UserEdits.CombinedMaxBytes} B: nothing was written for the metadata/match/disc set changes");
+                throw new IOException(global::VibeMenuCardManager.Core.About.AppLog.Say($"too many game edits for the card to hold: nothing was written for the game detail, match and disc set changes", $"USEREDIT.INI would be over {Formats.UserEdits.CombinedMaxBytes} B: nothing was written for the metadata/match/disc set changes"));
             WriteTracked("/aether/USEREDIT.INI", Encoding.UTF8.GetBytes(userEditText));
-            report.Steps.Add("USEREDIT.INI");
+            report.Steps.Add("game edits");
 
             token.ThrowIfCancellationRequested();
             fs.Verify();
-            meter?.Step("Rebuilding Aether's game list (GAMES.DB, LIBRARY.IDX, ART.PAK)", 0);
+            meter?.Step("Rebuilding Aether's game list and covers", 0);
             var overrides = load.Rows.Where(r => !r.Removed).GroupBy(r => Map(r.Path))
                                 .ToDictionary(g => g.Key, g => g.Select(r => r.TitleOverride).FirstOrDefault(o => o != "") ?? "");
             var rb = CardRebuilder.Run(load.Root, date, load.GamesDbBytes, load.ArtPak, overrides, load.UserEdits, matchOverrides, coverPack,
@@ -974,7 +975,7 @@ public static class CardEditSession
             WriteTracked("/aether/LIBRARY.IDX", rb.LibraryIdx);
             token.ThrowIfCancellationRequested();
             WriteTracked("/aether/ART.PAK", rb.ArtPak);
-            report.Steps.Add("GAMES.DB, LIBRARY.IDX, ART.PAK rebuilt");
+            report.Steps.Add("game list and covers rebuilt");
 
             // the Aether Online Diagnostics Tool on every card (DiagnosticsDisc), before the index that lists it
             token.ThrowIfCancellationRequested();
@@ -986,7 +987,7 @@ public static class CardEditSession
             if (OnlineIndex.Build(fs.Root, onlineGames) is byte[] online)
             {
                 WriteTracked(OnlineIndex.SdPath, online);
-                report.Steps.Add(OnlineIndex.Name);
+                report.Steps.Add("online games list");
             }
             else if (!fs.Absent(OnlineIndex.SdPath))
             {
@@ -994,7 +995,7 @@ public static class CardEditSession
                 byte[] prev = File.ReadAllBytes(host);
                 fs.Delete(OnlineIndex.SdPath);
                 undo.Add(() => { try { File.WriteAllBytes(host, prev); } catch (IOException) { } });
-                report.Steps.Add(OnlineIndex.Name + " removed (no online discs)");
+                report.Steps.Add("online games list removed (no online games)");
             }
             // the same discs' manifest for switchboard's lab mode (OnlineManifest): a refusal removes an older one
             // (never a manifest of discs no longer there; one that still describes the card is kept, R11 #20 item 9) and is reported, never failing the save
@@ -1012,14 +1013,14 @@ public static class CardEditSession
                         OnlineManifest.Describes(fs.Root, fs.ReadAll(OnlineManifest.SdPath), md5s);
             try { OnlineManifest.SaveCache(fs, md5s); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            { report.Steps.Add($"{OnlineManifest.CacheName} not written: {e.Message}"); }
+            { About.AppLog.Write($"Save changes: {OnlineManifest.CacheName} not written: {e.Message}"); }
             if (man != null)
             {
                 // unchanged but for its time: left as it is
                 if (!OnlineManifest.Same(fs.Absent(OnlineManifest.SdPath) ? null : fs.ReadAll(OnlineManifest.SdPath), man))
                 {
                     WriteTracked(OnlineManifest.SdPath, man);
-                    report.Steps.Add(OnlineManifest.Name);
+                    About.AppLog.Write("Save changes: " + OnlineManifest.Name + " written");
                 }
             }
             else
@@ -1030,9 +1031,9 @@ public static class CardEditSession
                     byte[] prev = File.ReadAllBytes(host);
                     fs.Delete(OnlineManifest.SdPath);
                     undo.Add(() => { try { File.WriteAllBytes(host, prev); } catch (IOException) { } });
-                    if (manRefused == null) report.Steps.Add(OnlineManifest.Name + " removed (no switchboard discs)");
+                    if (manRefused == null) About.AppLog.Write("Save changes: " + OnlineManifest.Name + " removed (no switchboard discs)");
                 }
-                if (manRefused != null) report.Steps.Add($"{OnlineManifest.Name} not written: {manRefused}");
+                if (manRefused != null) About.AppLog.Write($"Save changes: {OnlineManifest.Name} not written: {manRefused}");
             }
 
             // the moves are final: the journal goes last (a failure to remove it undoes the whole save, never leaving
@@ -1095,7 +1096,7 @@ public static class CardEditSession
     {
         if (!ours || report.Stranded.Count > 0) return;
         try { File.Delete(fs.Host("/" + DiscSetOrganizer.Journal)); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { report.Stranded.Add($"/{DiscSetOrganizer.Journal}: {e.Message}"); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { report.Stranded.Add($"the note of the unfinished organize could not be removed ({e.Message})"); }
     }
 
     /// <summary>FOLDER.PNG for `folder`, any FOLDER.* there backed up and removed first; undone on a failure.</summary>

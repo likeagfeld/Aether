@@ -103,12 +103,12 @@ public sealed class SavesWindow : Window
             }
             if (s.Alternates.Count > 0)
             {
-                Detail.Children.Add(T($"Alternates (ALT/, never loaded) · {s.Alternates.Count}", color: "Muted"));
+                Detail.Children.Add(T($"Alternates (never loaded) · {s.Alternates.Count}", color: "Muted"));
                 foreach (var file in s.Alternates) Detail.Children.Add(T("    " + FileLine(file), 12));
             }
             if (s.CartOnly.Count > 0)
             {
-                Detail.Children.Add(T($"Cart-only (CART/, over 32 KB) · {s.CartOnly.Count}", color: "Muted"));
+                Detail.Children.Add(T($"Cart-only (over 32 KB) · {s.CartOnly.Count}", color: "Muted"));
                 foreach (var file in s.CartOnly) Detail.Children.Add(T("    " + FileLine(file), 12));
             }
         }
@@ -132,7 +132,7 @@ public sealed class ImportWindow : Window
 
     /// <summary>The console's result labels, in its order (the launcher's old import screen's; the popup's, pop/pgeom.c om_pd_imp_lab, names the fifth "Older copies kept apart").</summary>
     public static readonly string[] Labels = ["Copied from Kai", "Copied from Rings", "Already on the card", "Conflicts (yours kept)",
-                                              "Older copies to quarantine", "Skipped (see IMPORT.TXT)", "Cart-only (in CART/)", "Kept as alternates"];
+                                              "Older copies to quarantine", "Skipped (see IMPORT.TXT)", "Cart-only", "Kept as alternates"];
 
     public static int[] Values(ImportResult r) => [r.Kai, r.Rings, r.Present, r.Conflicts, r.Older, r.Skipped, r.Cart, r.Alternates];
 
@@ -153,9 +153,9 @@ public sealed class ImportWindow : Window
         var head = new StackPanel { Margin = new Thickness(16, 12), Spacing = 4, Children =
         {
             Heading,
-            T("From /SAVES/BRAM (Pseudo Saturn Kai) and /satiator-saves (Satiator Rings) into Aether's /aether/SAVES. Add-only, as on " +
-              "the console: a save already on the card is never written over or deleted (a different version stays yours, the other " +
-              "is kept aside), the originals are never touched, and a game with no saves gets them in slot 0. A PC backup is taken first."),
+            T("Copies your Pseudo Saturn Kai and Satiator Rings saves into Aether. " +
+              "Nothing on the card is written over or deleted, and the originals are not touched. " +
+              "A PC backup is taken first."),
             new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { all, none } },
         } };
         var foot = new StackPanel { Margin = new Thickness(16, 8, 16, 12), Spacing = 6, Children =
@@ -176,7 +176,7 @@ public sealed class ImportWindow : Window
 
     /// <summary>The game's name for a scan key: the build's matcher over GAMES.DB (a product id, no areas).</summary>
     string NameOf(string key, Core.Match.Matcher m, Dictionary<string, Core.Formats.GameRecord> db) =>
-        key == ImportScan.General ? "General saves (Kai's LATEST, no game of their own)"
+        key == ImportScan.General ? "General saves (no game of their own)"
         : m.Match(key, "").Key is string k && db.TryGetValue(k, out var r) && r.TitleEn != "" ? r.TitleEn : key;
 
     public void Rescan()

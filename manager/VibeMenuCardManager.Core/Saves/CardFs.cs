@@ -107,7 +107,7 @@ public sealed class CardFs
             f.Flush(flushToDisk: true);
         }
         if (!File.ReadAllBytes(Host(sdPath)).AsSpan().SequenceEqual(data))
-            throw new IOException($"verify failed: {sdPath}");
+            throw new IOException(global::VibeMenuCardManager.Core.About.AppLog.Say($"a file did not read back as written (the card may be failing)", $"verify failed: {sdPath}"));
     }
 
     void Rename(string fromSd, string toSd)
@@ -181,4 +181,4 @@ public sealed class CardFs
 }
 
 public sealed class ShortReadException(string path, long off, int want, int got)
-    : IOException($"short read: {path} at {off}: {got} of {want} bytes");
+    : IOException(global::VibeMenuCardManager.Core.About.AppLog.Say($"the card returned only part of {path} (it may be failing)", $"short read: {path} at {off}: {got} of {want} bytes"));

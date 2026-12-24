@@ -42,7 +42,7 @@ public static class Problems
                     "Use “Match to game…” to pick its GAMES.DB entry by hand.", "Match"));
             else if (row.Key == "")
                 o.Add(new Problem(ProblemKind.NotInDatabase, row, row.Path,
-                    "This game's product code is not in GAMES.DB, so it has no title, region or cover from the database.",
+                    "This game is not in the game database, so it has no title, region or cover from it.",
                     "Use “Match to game…” to pick the closest GAMES.DB entry.", "Match"));
             if (!row.HasArt && row.PendingCover == null)
                 o.Add(row.OwnFolder

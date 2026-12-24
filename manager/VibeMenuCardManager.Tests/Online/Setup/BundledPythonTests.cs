@@ -68,7 +68,7 @@ public class BundledPythonTests : IDisposable
         var b = Nupkg();
         var pin = PinFor(b) with { Sha256 = new string('0', 64) };
         var x = await Assert.ThrowsAsync<TunnelSetupException>(() => BundledPython.InstallAsync(new HttpClient(Serving(b)), _root, pin));
-        Assert.Contains("sha256", x.Message);
+        Assert.Contains("download was damaged", x.Message);
         Assert.False(Directory.Exists(Path.Combine(_root, "python")));
     }
 }

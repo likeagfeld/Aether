@@ -19,7 +19,7 @@ public class SetupPlanTests
         Assert.Equal(
         [
             "Add dial code 7926 to DreamPi's settings (netlink_config.ini), pointing at the helper on 127.0.0.1:20011. A dated backup of the file is kept first; nothing else in it changes.",
-            "Run the Aether Online helper as a service (aether-sbhelper), answering dial code 7926. It starts at boot and keeps itself up to date, never during a call or a game.",
+            "Run the Aether Online helper, answering dial code 7926. It starts at boot and keeps itself up to date, never during a call or a game.",
             "Copy Aether's files to ~/aether-sbhelper.",
             "Serve the companion page at http://192.168.50.96:7926/ (on your home network only).",
             "Add a guard that puts the dial codes back at boot and whenever netlink.py rewrites its settings file.",
