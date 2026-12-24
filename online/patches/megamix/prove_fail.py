@@ -18,8 +18,17 @@ MUTATIONS = [   # (name, old, new) in mkfm.py
     ("walls: r12 and r13 left as P2's half has them", "2DCA 2CDA 2DCA 0009 0009", "0009 0009 0009 0009 0009"),
     ("walls: the job posted as on the retail disc", "B01E 0009 B019 0009 2DCA 2CDA 2DCA 0009 0009",
      "C612 E130 D20B 1010 1021 700C C212 B017 0009"),
+    ("spheres: P2's left out", "BE7B 0009", "0009 0009"),
+    ("spheres: P1's function for P2", "BE7B 0009", "BE7D 0009"),
+    ("spheres: from the master's old cache", "E1A4 4108 E011 8012", "0009 0009 0009 0009"),
+    ("spheres: the cache switched off", "E1A4 4108 E011 8012", "E1A4 4108 E010 8012"),
+    ("spheres: the job posted as on the retail disc", "E1A4 4108 E011 8012 BE7B 0009 0009",
+     "C612 E130 D24E 1010 1021 700C C212"),
     ("edit: the stock words not checked", "if len(old) != len(new) or game[at - GAME_BASE:at - GAME_BASE + len(old)] != old:",
      "if len(old) != len(new):"),
+    ("edit: written while checking", "            raise SystemExit(\"%s at %08X does not hold the words this patch was written for\" % (GAME_FILE, at))\n",
+     "            raise SystemExit(\"%s at %08X does not hold the words this patch was written for\" % (GAME_FILE, at))\n"
+     "        game[at - GAME_BASE:at - GAME_BASE + len(new)] = new\n"),
 ]
 
 

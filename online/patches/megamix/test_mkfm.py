@@ -59,6 +59,21 @@ class Fight(unittest.TestCase):
     def test_the_retail_code_leaves_p2_to_the_slave(self):
         self.assertEqual(self.walls(RETAIL), (["P1"], 12, (P1, P2, COLI), STACK))
 
+    def spheres(self, side):
+        c, done = cpu(side), []
+        def p2(c):
+            done.append("P2 with r0 %X r1 %08X" % (c.s.r[0], c.s.r[1]))
+        run(c, 0x06004A6A, 0x06004A78, {0x0600476C: p2})
+        return done, c.word(NEXT_JOB) - LIST, c.s.r[15]
+
+    def test_p2s_hit_spheres_are_done_before_p1s_and_the_test(self):
+        """After 0x11 (on, purge) went to the cache's register at 0xFFFFFE90 + 2, as the game's hit test does it."""
+        self.assertIn("8012 BE7B", mkfm.EDITS[1][OURS])                    # mov.b r0,@(2,r1), then P2's spheres
+        self.assertEqual(self.spheres(OURS), (["P2 with r0 11 r1 FFFFFE90"], 0, STACK))
+
+    def test_the_retail_code_leaves_p2s_spheres_to_the_slave(self):
+        self.assertEqual(self.spheres(RETAIL), ([], 12, STACK))
+
 
 class Checks(unittest.TestCase):
     def game(self):

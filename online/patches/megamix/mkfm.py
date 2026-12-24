@@ -64,6 +64,8 @@ LITS = (                          # (literal, stock value, hook symbol)
 EDITS = (                         # 1ST_READ.DAT: (address, its words, ours)
     (0x0601F5DE, "C612 E130 D20B 1010 1021 700C C212 B017 0009",       # the walls: P1, P2, then r12 and r13 as before
                  "B01E 0009 B019 0009 2DCA 2CDA 2DCA 0009 0009"),
+    (0x06004A6A, "C612 E130 D24E 1010 1021 700C C212",                 # the hit spheres: P2's, then on to P1's;
+                 "E1A4 4108 E011 8012 BE7B 0009 0009"),                    # the cache emptied first: the slave moved P2
 )
 SAVE_ADDR, SAVE_MAX = 0x06003A58, 0x574           # hook.c's session save; mkdisc.py --save FIGHTERS_ON:06003A58:574
 SAVE_NAME, RETAIL_SAVE = b"FIGHTERS_ON", b"FIGHTERS_MM"
