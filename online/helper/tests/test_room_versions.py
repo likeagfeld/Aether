@@ -1295,9 +1295,10 @@ def ao_helper():
     """sbhelper.py as AO had it before room versions (SB_AO_HELPER: a file instead), as a module; None: not here."""
     path = os.environ.get("SB_AO_HELPER")
     if not path:
-        got = subprocess.run(["git", "show", AO + ":online/helper/sbhelper.py"], cwd=test_lobby.REPO,
-                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-        if got.returncode:
+        try:
+            got = subprocess.run(["git", "show", AO + ":online/helper/sbhelper.py"], cwd=test_lobby.REPO,
+                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True)
+        except (OSError, subprocess.CalledProcessError):        # no git (py37.sh's container), or a shallow clone
             return None
         with tempfile.NamedTemporaryFile(suffix=".py", delete=False) as f:
             f.write(got.stdout)
@@ -1360,7 +1361,7 @@ class OldHelper(Versions):
         self.join(b, a, None)
         self.advance(1.0)
         self.seated(a, "NEW")
-        self.assertEqual((self.news(a)[0], self.news(b)[0]), ("OLDIE's helper is out of date",) * 2)
+        self.assertEqual((self.news(a)[0], self.news(b)[0]), ("OLDIE's DreamPi or PC is out of date",) * 2)
         b._send(sb.D_ROOM_REQ, struct.pack(">IBB", a.rooms.mine, sb.RQ_TAKE, 3), b.peers[a.hid])
         self.advance(1.0)
         self.seated(a, "NEW")
@@ -1369,7 +1370,7 @@ class OldHelper(Versions):
         a, b = self.together("OLDIE", "NEW", TWO, hdisc=None)
         self.advance(sb.OLD_HOST_S + sb.ROOM_S)
         got = self.do(b, sb.RO_JOIN, b.rooms.handle(self.room_of(b, a).rid), 0, V1, want=sb.T_ERROR)
-        self.assertEqual((got[0], self.news(b)[0]), (sb.E_DISC, "OLDIE's helper is out of date"))
+        self.assertEqual((got[0], self.news(b)[0]), (sb.E_DISC, "OLDIE's DreamPi or PC is out of date"))
         self.advance(1.0)
         self.assertNotIn(b.hid, a.rooms.room().members)
 
@@ -1377,7 +1378,7 @@ class OldHelper(Versions):
         a, b = self.together("OLDIE", "NEW", TWO, hdisc=None)
         self.do(b, sb.RO_JOIN, b.rooms.handle(self.room_of(b, a).rid), 0, V1)
         self.advance(sb.OLD_HOST_S + 2 * sb.ROOM_S)
-        self.assertEqual((b.rooms.mine, self.news(b)[0]), (None, "OLDIE's helper is out of date"))
+        self.assertEqual((b.rooms.mine, self.news(b)[0]), (None, "OLDIE's DreamPi or PC is out of date"))
         self.assertNotIn(b.hid, a.rooms.room().members)
 
     def change(self):
@@ -1397,13 +1398,25 @@ class OldHelper(Versions):
         for _ in range(32):                                             # until it is known to be old, and after
             self.advance(0.25)
             self.assertEqual(b.want, 0)
-        self.assertEqual((b.rooms.mine, self.news(b)[0]), (None, "OLDIE's helper is out of date"))
+        self.assertEqual((b.rooms.mine, self.news(b)[0]), (None, "OLDIE's DreamPi or PC is out of date"))
         self.assertNotIn(b.hid, a.rooms.room().members)
 
     def test_an_old_host_that_only_picks_it_is_left_too(self):
         a, b = self.change()
         self.advance(sb.PICK_WAIT_S + 2)
-        self.assertEqual((b.rooms.mine, self.news(b)[0]), (None, "OLDIE's helper is out of date"))
+        self.assertEqual((b.rooms.mine, self.news(b)[0]), (None, "OLDIE's DreamPi or PC is out of date"))
+
+    def test_the_longest_name_is_whole_on_the_saturn(self):
+        name = "OLD123456789"
+        said, short = "%s's DreamPi or PC is out of date" % name, "Update %s's DreamPi or PC" % name
+        a, b = self.together("NEW", name, TWO)
+        self.join(b, a, None)
+        self.advance(1.0)
+        self.assertEqual((a.rooms.news_now()[1], self.news(a)[0], self.news(b)[0]), (said, short, short))
+        a, b = self.together(name, "NEW", TWO, hdisc=None)
+        self.advance(sb.OLD_HOST_S + sb.ROOM_S)
+        self.do(b, sb.RO_JOIN, b.rooms.handle(self.room_of(b, a).rid), 0, V1, want=sb.T_ERROR)
+        self.assertEqual((b.rooms.news_now()[1], self.news(b)[0]), (said, short))
 
     def test_an_old_helper_on_a_lite_disc_is_known_by_what_its_disc_sent(self):
         a, b = self.together("NEW", "OLDIE", TWO)

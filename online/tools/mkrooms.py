@@ -7,8 +7,8 @@
                                               then write; the newest retired: the last one before it that is fine is newest
 
 The feed:
-  "room_programs": [{"id", "version", "file", "sha256"}]   each room program: its CRC-32 (8 hex digits), its version in
-        words ("1.2") and its file beside the feed. What is not here cannot be newest.
+  "room_programs": [{"id", "version", "file", "sha256"}]   each room program: its CRC-32 (8 hex digits; roomdisc.py's
+        program_id), its version in words ("1.2") and its file beside the feed. What is not here cannot be newest.
   a game's "rooms": [{"id", "game", "data", "build", "state"}]   its discs, oldest first: the room program's id, the game's
         version ("v0.9"), the two checksums that disc sends (8 hex digits), and newest, fine or retired.
 A game with no "rooms" (every one so far) is not on the helper's list and nothing is checked for it."""
@@ -19,6 +19,7 @@ import json
 import os
 import re
 import sys
+import zlib
 
 ONLINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FEED = os.path.join(ONLINE, "aether", "games.json")
@@ -54,12 +55,15 @@ def feed_problems(feed, folder=None):
             continue
         try:
             with open(os.path.join(folder, p.get("file") or ""), "rb") as f:
-                got = hashlib.sha256(f.read()).hexdigest()
+                data = f.read()
         except OSError:
             out.append("room program %s: its file %r is not there" % (pid, p.get("file")))
             continue
-        if got != p.get("sha256"):
+        if hashlib.sha256(data).hexdigest() != p.get("sha256"):
             out.append("room program %s: %s is not the file its sha256 names" % (pid, p["file"]))
+        crc = "%08X" % (zlib.crc32(data + bytes(-len(data) % 4)) & 0xFFFFFFFF)      # zero-filled as on a disc
+        if crc != pid:
+            out.append("room program %s: %s has the id %s" % (pid, p["file"], crc))
     seen = set()
     for e in feed["games"]:
         rows = e.get("rooms")
