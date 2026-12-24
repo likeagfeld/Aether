@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Per player: one pass of the helper's main loop runs one edge step, after everything that waited has been read, and
-what it completes goes out in that same pass.  /usr/bin/python3 -m unittest -v test_edge_pass"""
+"""One pass of the helper's main loop runs one edge step (Per player) or bundles once (Adaptive's host), after everything
+that waited has been read, and what it completes goes out in that same pass.  /usr/bin/python3 -m unittest -v test_edge_pass"""
 
 import os
 import shutil
@@ -19,9 +19,9 @@ DELAY = 4
 
 
 class Pass(test_links.LinkTest):
-    """Two linked helpers in an edge game; one is run by a real Server, whose waits the test answers."""
+    """Two linked helpers in a game; one is run by a real Server, whose waits the test answers."""
 
-    def server(self, host):
+    def server(self, host, edge=True):
         a, b = self.make("HOST"), self.make("SEAT")
         self.link(a, b)
         for i, l in enumerate((a, b)):
@@ -41,9 +41,9 @@ class Pass(test_links.LinkTest):
                     "mode": "lockstep", "last_rx": self.clock(), "hold": None, "go": (None, None), "go_until": 0.0,
                     "last_frame": self.clock()}
         for l, seat in ((a, 0), (b, 1)):
-            l.ls.rcfg = dict(sid=7, dmode=sb.DM_EDGE, plays=[a.hid, b.hid], watchers=[], game=GAME, lshost=a.hid,
+            l.ls.rcfg = dict(sid=7, dmode=sb.DM_EDGE if edge else sb.DM_ADAPTIVE, plays=[a.hid, b.hid], watchers=[], game=GAME, lshost=a.hid,
                              pad=1, delay=DELAY, t=0)
-            l.ls._begin(7, GAME, 2, DELAY, seat, a.hid, 1, [a.hid, b.hid], edge=True)
+            l.ls._begin(7, GAME, 2, DELAY, seat, a.hid, 1, [a.hid, b.hid], edge=edge)
             l.ls.recv = {b.hid: 1} if l is a else {}
             self.assertTrue(l.ls.go(GAME))
         self.srv, self.us, self.steps, self.sent, self.down = srv, us, [], 0, sb.LsDownParser(2)
@@ -54,7 +54,7 @@ class Pass(test_links.LinkTest):
             step(now)
 
         def sending(dtype, body, p):
-            self.sent += dtype == sb.D_LS_EDGE
+            self.sent += dtype == (sb.D_LS_EDGE if edge else sb.D_LS_BUNDLE)
             return send(dtype, body, p)
         us.ls._edge_tick, us._send = ticked, sending
         self.wake()
@@ -130,6 +130,69 @@ class Pass(test_links.LinkTest):
             self.far.on_readable(self.far.udp)
             self.assertEqual(self.far.ls.edge.have[self.us.ls.src], 5 + DELAY)
             self.assertGreater(self.rows(), 0)
+
+    def far_in(self, *runs, pad=0):
+        """The other console's runs, a D_LS_IN each."""
+        for r in runs:
+            self.far.ls.from_saturn(sb.ls_up(r, pad, lead=LEAD))
+
+    def test_adaptives_host_bundles_once_a_pass(self):
+        srv, r = self.server(True, edge=False), self.us.ls.relay
+        for first, end in ((0, 1), (1, 13)):
+            self.far_in(*range(first, end))
+            self.saturn(*range(first, end))
+            self.wake(self.us.udp, srv.conn["sock"])
+            self.assertEqual((r.next, self.sent), (end + DELAY, 1))
+            self.assertGreater(self.rows(), 0)
+        self.saturn(13)
+        self.wake(srv.conn["sock"])
+        self.assertEqual(self.sent, 0)
+        n = r.last[1]
+        self.far_in(13, 14)
+        self.wake(self.us.udp)                          # the first completes a frame
+        self.assertEqual((r.next, self.sent, r.last[1]), (14 + DELAY, 1, n + 1))
+        self.saturn(14, 15, 16)
+        self.wake(srv.conn["sock"])
+        n = r.last[1]
+        self.far_in(15, 16)                             # ... and here each does, none bundled in between
+        self.wake(self.us.udp)
+        self.assertEqual((r.next, self.sent, r.last[1]), (17 + DELAY, 1, n + 2))
+
+    def test_adaptives_host_bundles_what_it_reads_before_it_calls_our_saturn_quiet(self):
+        srv, r = self.server(True, edge=False), self.us.ls.relay
+        self.far_in(*range(8))
+        self.saturn(0, 1, 2, 1)                         # an old run: its hook keeps alive
+        self.wake(self.us.udp, srv.conn["sock"])
+        self.assertTrue(self.us.ls.feed.keepalive)
+        for _ in range(int(sb.LS_QUIET_S / 0.25) - 1):
+            self.clock.t += 0.25
+            self.far_in(7)
+            self.wake(self.us.udp)
+        self.clock.t += 0.25
+        self.saturn(3, 4, 5)
+        self.wake()
+        self.assertIsNotNone(self.us.ls.sid)
+        self.assertEqual(r.next, 6 + DELAY)
+        self.assertGreater(self.rows(), 0)
+
+    def test_pads_in_before_a_stop_a_leave_or_a_port_change_in_one_pass_are_played(self):
+        for what in ("stop", "leave", "ports"):
+            srv, us = self.server(True, edge=False), self.us
+            self.far_in(*range(6), pad=0x04)
+            self.saturn(*range(6))
+            time.sleep(0.02)
+            srv._read()
+            if what == "leave":
+                self.far.ls.end("left")                 # behind its pads in the same read
+            time.sleep(0.02)
+            us.on_readable(us.udp)
+            r = us.ls.relay
+            if what == "stop":
+                self.assertEqual(us.ls.stop_all(sb.LOBBY_PICK, None), 6 + DELAY)
+            elif what == "ports":
+                self.assertEqual(us.ls.seat_ports([self.far.hid, us.hid]), 6 + DELAY)
+            self.assertEqual(r.next, 6 + DELAY, what)
+            self.assertEqual([b[1] for f, b in r.bundles.items() if f >= DELAY], [0x04] * 6, what)
 
 
 if __name__ == "__main__":

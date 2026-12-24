@@ -204,6 +204,7 @@ class Session(test_rooms.Rooms):
                 data = self.up[i].get(now)
                 if data:
                     l.ls.from_saturn(data)
+                    l.ls._flush()               # the main loop's tick follows in the same pass
                 data = bytearray(self.down[i].get(now))
                 for k in [k for k in self.down_flip.get(i, ()) if k[0] <= now]:
                     self.down_flip[i].remove(k)

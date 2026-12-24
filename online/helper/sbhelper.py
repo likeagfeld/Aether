@@ -3960,6 +3960,7 @@ class LsRelay:
         self.late = 0
         self.last = [0] * self.nsrc     # frames each source's pad was the last one in
         self.hold = None                # bundle nothing from this frame on: every console stops at the same run
+        self.head = 0                   # the pad frame waited for once _emit_later's are bundled (never under pnext)
         self.got = {}                   # source -> its pads are in for every pad frame from pnext up to this one
         self.first_t = {}               # frame -> when its first pad came in
         self.late_sum, self.late_n, self.last_mark = [0.0] * self.nsrc, [0] * self.nsrc, [0] * self.nsrc
@@ -4086,7 +4087,8 @@ class LsRelay:
             self.arrived.setdefault(frame, [None] * self.nsrc)[src] = now
             self.late_sum[src] += now - self.first_t[frame]
             self.late_n[src] += 1
-            if frame == self.pnext and not self.missing():
+            if frame == max(self.head, self.pnext) and not (
+                    self.missing() if frame == self.pnext else self._lacking(frame)):
                 self.last[src] += 1
 
     def put_in(self, src, first, n, data):
@@ -4126,11 +4128,20 @@ class LsRelay:
             gone = [s for s in self._played() if row[s] is None]
             self.lined_up = not gone
             return gone
-        row = self.pads.get(self.pnext, [None] * self.nsrc)
+        return self._lacking(self.pnext)
+
+    def _lacking(self, f):
+        row = self.pads.get(f, [None] * self.nsrc)
         gone = [s for s in self._played() if row[s] is None]
         if not gone and self._syncing(row):
             gone = [s for s in self._watching() if row[s] is None]
         return gone
+
+    def complete(self):
+        """A packet is in and is bundled later in this pass: the frames it completed are waited for no more."""
+        self.head = max(self.head, self.pnext)
+        while self.loc is None and self.pnext >= self.delay and self.head in self.pads and not self._lacking(self.head):
+            self.head += 1
 
     def _syncing(self, row):
         return any(row[s] == LS_SYNC[self.width] for s in self._played() if s in self.consoles)
@@ -5788,6 +5799,7 @@ class Lockstep:
     edge = None                         # --sync edge's EdgeSession (_reset sets it per session)
     probe = None                        # --lag-probe's LagProbe for the session
     ctl = None                          # --debug-remote's held pad (_reset sets it per session)
+    emit_due = False                    # a packet of this pass may have completed frames (_emit_later)
     live = None                         # the method set while playing (_reset clears it per session)
     edge_v2 = False                     # a Per player session (_reset sets it per session)
     turns = None                        # who competes, per console (_reset sets it per session)
@@ -5806,6 +5818,7 @@ class Lockstep:
         self.reload()
 
     def _reset(self):
+        self.emit_due = False
         self.sid = None
         self.edge = None                # --sync edge: this session's EdgeSession (None: the host bundles, as ever)
         self.edge_drops = {}            # ... a peer's name -> [when its last drop was logged, drops not logged since]
@@ -6193,6 +6206,7 @@ class Lockstep:
     def end(self, why, tell=True, over=True):
         if self.sid is None:
             return
+        self._flush()
         sid, stop = self.sid, self.stop
         log.info("lockstep %08X ended (%s): %s", self.sid, why, self.summary())
         if self.probe and self.feed and self.feed.probe and not self.probe.reported:
@@ -6315,6 +6329,7 @@ class Lockstep:
         (or LS_STOP_S), the session ends for a switch and done() runs. Returns that frame, or None (not the host)."""
         if not (self.host and self.relay is not None and self.sid is not None):
             return None
+        self._flush()
         now = self.L.clock()
         if self.stop is not None:
             self.stop.update(game=game, done=done)
@@ -6462,7 +6477,8 @@ class Lockstep:
                 self.turns[self.src] = f.turn
             self._local_own()
             self._own_checks()
-            self._emit()
+            self._emit_later()
+            return                      # _flush pumps
         else:
             for frame, pad in new:
                 self.inputs[frame] = pad
@@ -6677,7 +6693,19 @@ class Lockstep:
         if n and (l is None or l["src"] != src) and p.sess:   # it missed the word that its stretch is over
             self.L._send(D_LS_LOCAL, struct.pack(">IBBIII", self.sid, src, 0, 0, 0, self.relay.next), p)
         if self.edge is None:
+            self._emit_later()
+
+    def _emit_later(self):
+        """What this packet completed goes out once all that waited has been read: tick(), later in the pass, or before
+        anything that changes what the next frame is."""
+        self.relay.complete()
+        self.emit_due = True
+
+    def _flush(self):
+        if self.emit_due:
+            self.emit_due = False
             self._emit()
+            self.pump()
 
     def _emit(self):
         r = self.relay
@@ -6712,12 +6740,12 @@ class Lockstep:
         if p is None or not p.sess or first < 0 or src in r.dead:
             return
         rows = [r.bundles[f] for f in range(first, min(r.next, first + 32))]
+        leads = [r.lead_of(f, src) for f in range(first, first + len(rows))]
         # after the rows: the next pad frame, which runs behind the bundles once the host has added delay; then the
         # seat's lead on each row, ms (FFFF: not known)
-        lead = lambda f: r.lead_of(f, src)      # noqa: E731
         self.L._send(D_LS_BUNDLE, struct.pack(">IIBB", self.sid, first, len(rows), r.seats) + b"".join(rows) +
-                     struct.pack(">I", r.pnext) + b"".join(struct.pack(">H", 0xFFFF if lead(f) is None else min(
-                         int(lead(f) * 1000), 0xFFFE)) for f in range(first, first + len(rows))), p)
+                     struct.pack(">I", r.pnext) + b"".join(struct.pack(">H", 0xFFFF if x is None else min(
+                         int(x * 1000), 0xFFFE)) for x in leads), p)
 
     def _on_in(self, p, body):
         if not self.host or len(body) < 18:
@@ -6764,7 +6792,7 @@ class Lockstep:
                 link["ask"] = None if ask == 0xFFFF else ask / 1000.0
             self.links_of[seat] = link
         if not edge:
-            self._emit()
+            self._emit_later()
 
     # -- a seat --
 
@@ -7188,6 +7216,7 @@ class Lockstep:
             if self.host:
                 src = self.recv.get(p.hid)
                 if src is not None and src not in self.relay.dead:
+                    self._flush()
                     self.relay.dead.add(src)
                     self.seat_left(src, "left (%s)" % p.label())
                     self._emit()
@@ -7547,6 +7576,7 @@ class Lockstep:
         if self.edge is not None and self.edge.cap is not None:
             log.info("lockstep %08X: Per player: the ports stay as they are (the game is stopping)", self.sid)
             return None
+        self._flush()
         f = r.remap([self.srcs.index(h) if h is not None and h in self.srcs else None for h in hids])
         if f is None:
             return None
@@ -7699,6 +7729,7 @@ class Lockstep:
         self._emit()
 
     def tick(self):
+        self._flush()
         now = self.L.clock()
         if self.last_tick is not None and now - self.last_tick >= LS_HELD_UP_S and self.sid is not None:
             log.info("lockstep %08X: this helper was held up %.1f s: no silence is counted over it", self.sid,
@@ -7927,6 +7958,7 @@ class Lockstep:
             self.L.drain_saturn()
             if self.edge is not None and not quiet():
                 self._edge_tick(self.L.clock())     # tick()'s own is behind us: what was just read must not wait
+            self._flush()
         return quiet()
 
     def next_due(self):
