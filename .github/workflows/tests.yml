@@ -1,10 +1,10 @@
-# Review-branch tests for the menu music (claude/cm-music). Cut down from claude/ci-tests' tests.yml: the Card Manager
+# Review-branch tests for the menu music (claude/cm-music-ci). Cut down from claude/ci-tests' tests.yml: the Card Manager
 # on Windows (whole suite), its music and update tests on Linux with the two Python suites, and, by hand only, the
 # music's mutation script in three parts. Dropped before the branch is merged.
 name: tests
 on:
   push:
-    branches: ["claude/cm-music"]
+    branches: ["claude/cm-music-ci"]
   workflow_dispatch:
     inputs:
       mutation:
