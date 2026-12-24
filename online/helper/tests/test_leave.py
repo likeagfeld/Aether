@@ -1624,6 +1624,200 @@ class CancelledStart(test_rooms.Rooms):
         self.assertFalse(self.news_on(hb, call))
 
 
+class ResetButton(test_rooms.Rooms):
+    """The console's RESET in a game started from a Satiator menu: the disc boots again without the menu's guard (no
+    CAP_MENU_RETURN) and is sent back to the menu as after a game, once. No other disc is."""
+    helper, poll, hello_game = test_switch.Loads.helper, Method.poll, Method.hello_game
+    play = test_switch.Switch.play
+    room3 = Leave.room3
+    BARE = DISC & ~sb.CAP_MENU_RETURN | sb.CAP_SAVE             # the same disc after RESET, and any Lite disc
+    BACK = struct.pack(">IB", sb.LOBBY_PICK, sb.LOAD_RETURN)
+    BOOT_S = 35.0                                               # RESET to the disc's HELLO
+
+    def fresh(self):
+        self.tearDown()
+        self.setUp()
+
+    def launched(self, l, game=BM, menu=MENU, caps=DISC):
+        """l's helper and call: the menu's HELLO, then the disc's it launched."""
+        h = self.helper(l)
+        h.client_games = dict(GAMES)
+        self.hello_game(h, h.new_call(), 0, menu)
+        call = h.new_call()
+        self.hello_game(h, call, game, caps)
+        return h, call
+
+    def playing(self, l):
+        """l's Saturn, launched from Aether, in the room's running game."""
+        h = self.helper(l)
+        h.client_games = dict(GAMES)
+        call = h.new_call()
+        call.update(hello=True, hello_game=BM, caps=DISC)
+        h.game, h.saturn_caps, h.sat_menu, h.menu_disc = BM, DISC, True, [BM, sb.RESET_LOADS]
+        return h, call
+
+    def gone(self, h, call, secs, kept=True):
+        """Our Saturn falls silent, and secs pass; the call its disc speaks on next (kept: the same line)."""
+        h.call_ended(call)
+        h.set_presence(True)
+        h.set_presence(False)
+        if secs:
+            self.advance(secs)
+        return dict(h.new_call(), kept_line=True) if kept else h.new_call()
+
+    def is_back(self, h, call, yes=True):
+        t, _, body = self.poll(h, call)
+        self.assertEqual(t == sb.T_LOAD and body[:5] == self.BACK, yes, (t, body))
+        self.assertEqual(h.links.returning, yes)
+
+    def loading(self, h, call, bye=True):
+        h.handle(call, sb.T_LOADING, 3, struct.pack(">IB", sb.LOBBY_PICK, 0))
+        if bye:
+            h.handle(call, sb.T_BYE, 4, bytes([sb.BYE_KEEP]))
+
+    def my_games(self, h, call):
+        body = bytes([1, 0, 1, 0, 1]) + struct.pack(">I", BM) + b"\x02SB"
+        return sb.Decoder().feed(h.handle(call, sb.T_MY_GAMES, 5, body))[0][::2]
+
+    def test_a_reset_disc_goes_back_to_its_menu_on_the_same_call_and_on_the_kept_line(self):
+        for kept in (False, True):
+            with self.subTest(kept=kept):
+                self.fresh()
+                (a,) = self.group("A", games=GAMES)
+                h, call = self.launched(a)
+                self.is_back(h, call, False)
+                if kept:
+                    call = self.gone(h, call, 200.0)            # however long: a power switch would have cut the line
+                self.hello_game(h, call, BM, self.BARE)
+                with self.assertLogs(sb.log, "INFO") as logs:
+                    self.is_back(h, call)
+                self.assertIn("our Saturn was RESET on %08X" % BM, "\n".join(logs.output))
+
+    def test_a_redial_counts_only_soon_after_the_silence(self):
+        for secs, yes in ((sb.RESET_REDIAL_S - 5, True), (sb.RESET_REDIAL_S + 5, False)):
+            with self.subTest(secs):
+                self.fresh()
+                (a,) = self.group("A", games=GAMES)
+                h, call = self.launched(a)
+                call = self.gone(h, call, secs, kept=False)
+                self.hello_game(h, call, BM, self.BARE)
+                self.is_back(h, call, yes)
+
+    def test_discs_no_satiator_menu_launched_are_never_sent_back(self):
+        cases = {"a Lite disc": (MENU, self.BARE, BM),
+                 "a disc another menu or a CD started": (MENU & ~sb.CAP_LOADS_DISCS, DISC, BM),
+                 "another game's disc": (MENU, DISC, GH)}
+        for name, (menu, caps, game) in cases.items():
+            with self.subTest(name):
+                self.fresh()
+                (a,) = self.group("A", games=GAMES)
+                h, call = self.launched(a, game, menu, caps)
+                self.hello_game(h, call, BM, self.BARE)
+                self.is_back(h, call, False)
+                self.assertEqual(self.my_games(h, call), (sb.T_OK, bytes([0, 1])))
+                self.assertEqual(h.client_games, {BM: "SB"})            # its library, as today
+
+    def test_a_menu_or_a_goodbye_in_between_ends_it(self):
+        (a,) = self.group("A", games=GAMES)
+        h, call = self.launched(a)
+        self.hello_game(h, call, 0, MENU)
+        self.hello_game(h, call, BM, self.BARE)
+        self.is_back(h, call, False)
+        h, call = self.launched(a)
+        h.handle(call, sb.T_BYE, 4, bytes([sb.BYE_KEEP]))               # back to the menu by itself
+        call = self.gone(h, call, 0)
+        self.hello_game(h, call, BM, self.BARE)
+        self.is_back(h, call, False)
+
+    def test_the_second_hello_that_found_the_satiator_is_no_reset(self):
+        (a,) = self.group("A", games=GAMES)
+        h, call = self.launched(a)
+        self.hello_game(h, call, BM, DISC | sb.CAP_LOADS_DISCS)
+        self.is_back(h, call, False)
+
+    def test_a_leave_keeps_its_own_way_back(self):
+        (a,) = self.group("A", games=GAMES)
+        h, call = self.launched(a)
+        a.set_returning(True)
+        self.assertFalse(h._leave_to_room())
+        call = self.gone(h, call, self.BOOT_S)
+        with self.assertLogs(sb.log, "INFO") as logs:
+            self.hello_game(h, call, BM, DISC)                          # its hook's reset kept the guard
+            self.is_back(h, call)
+        self.assertNotIn("RESET", "\n".join(logs.output))
+
+    def test_a_disc_whose_menu_did_not_load_keeps_its_own_lobby(self):
+        for bye in (True, False):                                       # False: its goodbye was lost on the line
+            with self.subTest(bye=bye):
+                self.fresh()
+                (a,) = self.group("A", games=GAMES)
+                h, call = self.launched(a)
+                self.hello_game(h, call, BM, self.BARE)
+                self.is_back(h, call)
+                self.loading(h, call, bye)
+                call = self.gone(h, call, 20.0)
+                self.hello_game(h, call, BM, self.BARE)
+                self.my_games(h, call)
+                self.is_back(h, call, False)
+                self.assertEqual(h.client_games, {BM: "SB"})
+
+    def test_a_disc_that_never_takes_the_load_keeps_its_own_lobby(self):
+        (a,) = self.group("A", games=GAMES)
+        h, call = self.launched(a)
+        for n in range(sb.RESET_LOADS):
+            if n % 2 == 0:                                              # it comes back again and again, too
+                self.hello_game(h, call, BM, self.BARE)
+            self.is_back(h, call)
+        self.is_back(h, call, False)
+        self.hello_game(h, call, BM, self.BARE)
+        self.is_back(h, call, False)
+
+    def test_its_one_game_does_not_replace_the_cards_list(self):
+        (a,) = self.group("A", games=GAMES)
+        h, call = self.launched(a)
+        self.hello_game(h, call, BM, self.BARE)
+        self.assertEqual(self.my_games(h, call), (sb.T_OK, bytes([0, 1])))
+        self.assertEqual(h.client_games, GAMES)
+
+    def reset_in_the_game(self, i):
+        """Console i of three is RESET in the running game; its seat, and what the others see, until Aether is back."""
+        ls = self.room3()
+        l, others = ls[i], [x for j, x in enumerate(ls) if j != i]
+        h, call = self.playing(l)
+        self.play(ls, 40)
+        LeaveQuiet.alive(self, l)
+        self.until(lambda: l.ls.sid is None, sb.LS_QUIET_S + 1, "its silence ends its game")
+        call = self.gone(h, call, self.BOOT_S)
+        self.assertEqual(others[0].ls.sid is not None, i != 0)          # the others play on without a guest
+        self.assertEqual(self.hello_game(h, call, BM, self.BARE), sb.T_WELCOME)
+        self.is_back(h, call)
+        self.assertEqual(l.rooms.news_now()[1], "Reset pressed: back to the room")
+        self.advance(1.0)
+        for x in others:
+            self.assertEqual(x.status_of(l.hid)[0], sb.W_RETURNING, x.name)
+        self.loading(h, call)
+        call = self.gone(h, call, 0)
+        end = self.clock() + 2 * sb.GONE_LEAVE_S - 40                   # a slow way back, within LOAD_HOLD_S
+        while self.clock() < end:
+            self.advance(5.0)
+            for x in ls:
+                self.assertEqual(x.rooms.room().seat_of(l.hid), i, x.name)
+                self.assertEqual(x.rooms.room().host, ls[0].hid, x.name)
+        self.hello_game(h, call, 0, MENU)
+        self.assertEqual(self.poll(h, call)[0], sb.T_STATE)
+        self.assertFalse(l.returning)
+        self.assertEqual(l.rooms.room().seat_of(l.hid), i)
+        self.assertEqual(l.rooms.news_now()[1],         # held for the menu; the host's word on a guest comes after it
+                         "B is back" if i else "Reset pressed: back to the room")
+        self.assertEqual(h.client_games, GAMES)
+
+    def test_a_guest_reset_in_the_game_is_back_in_its_seat_and_the_others_play_on(self):
+        self.reset_in_the_game(1)
+
+    def test_a_host_reset_in_the_game_is_back_in_its_seat(self):
+        self.reset_in_the_game(0)
+
+
 class Feed(unittest.TestCase):
     def test_the_leave_pad_never_goes_on_and_the_rest_are_idle(self):
         f = sb.LsFeed(0, 2, 4)

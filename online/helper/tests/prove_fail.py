@@ -531,6 +531,28 @@ MUTATIONS = [
     (PY, "leave: LOAD back to an older switchboard", "caps & CAP_MENU_RETURN and not self.return_sent", "not self.return_sent"),
     (PY, "leave: LOAD back sent round again", "and not self.return_sent and", "and"),
     (PY, "leave: the menu's launch forgotten", "                self.sat_menu = bool(caps & CAP_LOADS_DISCS)", "                pass"),
+    (PY, "leave: RESET: never seen", "return self.menu_disc is not None", "return False"),
+    (PY, "leave: RESET: any disc on a Satiator menu's helper", "        if self.game and caps & CAP_MENU_RETURN and (self.sat_menu or",
+     "        if self.game and (self.sat_menu or"),
+    (PY, "leave: RESET: a disc no Satiator menu launched", "caps & CAP_MENU_RETURN and (self.sat_menu or caps & CAP_LOADS_DISCS):\n"
+     "            self.menu_disc", "caps & CAP_MENU_RETURN:\n            self.menu_disc"),
+    (PY, "leave: RESET: another game's disc", "self.menu_disc and self.menu_disc[0] == self.game and", "self.menu_disc and"),
+    (PY, "leave: RESET: a redial however late", "(same_line or away <= RESET_REDIAL_S)", "True"),
+    (PY, "leave: RESET: no redial", "(same_line or away <= RESET_REDIAL_S)", "same_line"),
+    (PY, "leave: RESET: the kept line forgotten", "(same_line or away <= RESET_REDIAL_S)", "away <= RESET_REDIAL_S"),
+    (PY, "leave: RESET: the server does not say the line was kept", "call=dict(self.helper.new_call(), kept_line=True)",
+     "call=self.helper.new_call()"),
+    (PY, "leave: RESET: sent round after LOADING", "self.menu_disc, call[\"was_reset\"] = None, False     #",
+     "pass     #"),
+    (PY, "leave: RESET: a goodbye forgotten", "            self.menu_disc, call[\"was_reset\"] = None, False\n            if self.links:",
+     "            if self.links:"),
+    (PY, "leave: RESET: LOAD for ever", "        self.menu_disc[1] -= 1\n", ""),
+    (PY, "leave: RESET: its one game replaces the card's list", "if call.get(\"was_reset\") and len(body) >= 5:", "if False:"),
+    (PY, "leave: RESET: not shown returning", "        if self.links:\n            self.links.set_returning(True)\n            if self.links.rooms",
+     "        if self.links:\n            if self.links.rooms"),
+    (PY, "leave: RESET: its player is not told", "                self.links.rooms._tell(\"Reset pressed: back to the room\")", "                pass"),
+    (PY, "reset start: a start that waits for the disc is skipped", "        if pend and pend[0] == self.game:\n            return\n        if not",
+     "        if not"),
     (PY, "leave: returning never ends", "                self.links.set_returning(False)\n            start =", "                pass\n            start ="),
     (PY, "leave: LOADING the menu is a pick", "\"it cannot\" if status == LD_FAILED else \"returning\")\n            return self._ok(seq)",
      "\"it cannot\" if status == LD_FAILED else \"returning\")"),
@@ -2363,6 +2385,8 @@ def main():
                 mods = ["test_cdread", "test_satboot"]
             elif what.startswith("lite:"):
                 mods = ["test_lite"]
+            elif what.startswith("reset start:"):
+                mods = ["test_rooms.StartWindow"]
             elif what.startswith("leave:"):
                 mods = ["test_leave", "test_sbhelper.LeaveReturn"]
             elif what.startswith("stop:"):

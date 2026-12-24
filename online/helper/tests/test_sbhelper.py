@@ -605,6 +605,18 @@ class LeaveReturn(unittest.TestCase):
         self.assertIsNotNone(self.srv.conn)
         self.assertEqual(self.resets(), 0)
 
+    def test_a_disc_reset_in_its_game_is_sent_back_to_its_menu_on_the_kept_call(self):
+        self.srv.helper.menu_disc = [GAME, sb.RESET_LOADS]              # Aether launched it
+        self.srv.keep_line_s = 240.0
+        self.up(18)                                                     # an old run: its hook keeps alive
+        self.advance(sb.LS_QUIET_WAIT_S + 1)
+        self.assertEqual(self.srv.conn["mode"], "control")
+        self.advance(sb.RESET_REDIAL_S + 20)
+        KeepReturn.hello(self, self.s, self.d, 3)
+        self.s.sendall(sb.encode(sb.T_POLL, 4, b"\0\0"))
+        t, _, body = self.frame(self.s, self.d)
+        self.assertEqual((t, body[:5]), (sb.T_LOAD, struct.pack(">IB", sb.LOBBY_PICK, sb.LOAD_RETURN)))
+
     def test_a_load_released_is_reset_on_the_kept_call_and_its_60_s_start_there(self):
         self.up(20, leave=True)
         self.advance(9.6)

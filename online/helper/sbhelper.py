@@ -260,6 +260,8 @@ LOBBY_PICK = 0xFFFFFFFF     # PICK's game for "back to the lobby disc"
 LOAD_OWN, LOAD_PARTNER = 1, 2   # LOAD: why the client is told to mount a game
 LOAD_RETURN = 3                 # ... LOAD of LOBBY_PICK: it left a game; back to the menu that launched it (a Satiator)
 ROOM_FIRST_POLLS = 3            # a menu that calls in while its room's game loads: STATE to one POLL in this many
+RESET_REDIAL_S = 60.0           # a disc that redials this soon after its Saturn fell silent was RESET, not started anew
+RESET_LOADS = 6                 # POLLs of a RESET disc answered with that LOAD before it keeps its own lobby
 MYG_CLEAR = 0x01                # MY_GAMES flags: forget the client's list
 MYG_UNREAD = 0x02               # ... its card did not answer: what is on it is not known
 LD_FAILED = 1                   # LOADING status (0: started)
@@ -12667,6 +12669,7 @@ class Helper:
         self.loading_until = self.loading_s = None
         self.loaded_t = None            # the pending start (want_t) our Saturn last said LOADING for
         self.sat_menu = False           # a Satiator menu (HELLO game 0, caps LOADS_DISCS) launched our Saturn's disc
+        self.menu_disc = None           # [game, LOADs left]: the disc that menu launched, while it may go back to it
         self.menu_title = ""            # the HELLO title of our Saturn's last program (game 0); a game's HELLO keeps it
         self.return_sent = False        # this return to the room's LOAD of LOBBY_PICK was taken (LOADING)
         self.away_since = self.clock()
@@ -13118,6 +13121,38 @@ class Helper:
             self.links.set_local(where=W_AWAY, partner=NO_HID)
         self.in_end = False
 
+    def _was_reset(self, caps, same_line):
+        """Whether this HELLO is from a disc a Satiator menu launched, RESET since: its way back (CAP_MENU_RETURN) was
+        in memory and is gone. A power switch cuts the line, so on another line only a quick redial counts."""
+        if self.game and caps & CAP_MENU_RETURN and (self.sat_menu or caps & CAP_LOADS_DISCS):
+            self.menu_disc = [self.game, RESET_LOADS]
+            return False
+        away = 0.0 if self.away_since is None else self.clock() - self.away_since
+        if not (self.menu_disc and self.menu_disc[0] == self.game and not self.lab and
+                (same_line or away <= RESET_REDIAL_S)):
+            self.menu_disc = None
+        return self.menu_disc is not None
+
+    def _reset_back(self, call):
+        """A POLL of a disc that was RESET: LOAD of the menu, as after a game, unless a start waits for this disc."""
+        pend = self._pending()
+        if pend and pend[0] == self.game:
+            return
+        if not self.menu_disc[1]:
+            log.info("RESET: our Saturn does not take the way back to its menu; it stays on its disc's own lobby")
+            self.menu_disc = self.load = None
+            call["was_reset"] = False
+            return
+        self.menu_disc[1] -= 1
+        if self.load:
+            return
+        self.load = (LOBBY_PICK, LOAD_RETURN)
+        log.info("RESET: our Saturn was RESET on %08X; back to the Satiator menu it came from (LOAD)", self.game)
+        if self.links:
+            self.links.set_returning(True)
+            if self.links.rooms.room() is not None:
+                self.links.rooms._tell("Reset pressed: back to the room")
+
     def _load_body(self):
         """LOAD for a client that mounts images itself, while its pick or the partner's still stands, else None."""
         if not self.load:
@@ -13201,6 +13236,7 @@ class Helper:
             self.load = None
         L = self.links
         if game == LOBBY_PICK:
+            self.menu_disc, call["was_reset"] = None, False     # sent back once: if it comes back, it stays
             if L:
                 L.rooms.hold_news()
             self.return_sent = call["returning"] = True
@@ -13320,11 +13356,13 @@ class Helper:
             early = self._hello_disc(body) if ROOM_PROGRAMS.get(self.game) else None    # known before INFO says it is here
             # the disc's second HELLO only adds CAP_LOADS_DISCS (a Satiator found); any other repeat is a reset
             again = prev == self.game and not call["caps"] & CAP_LOADS_DISCS and caps == call["caps"] | CAP_LOADS_DISCS
+            same_line = call["hello"] or call.get("kept_line", False)
             call.update(hello=True, ver=ver, caps=caps, hello_game=self.game, stated=False, room_first=0)
             self.saturn_ver, self.saturn_caps = ver, caps
             if not self.game:
                 self.sat_menu = bool(caps & CAP_LOADS_DISCS)
                 self.menu_title = self.title    # a menu or a switchboard disc: the page's theme may follow it
+            call["was_reset"] = self._was_reset(caps, same_line)
             if self.client_games is not None and not caps & CAP_LOADS_DISCS and self.game and \
                     self.game not in self.client_games:
                 log.info("the Saturn's game list dropped: %08X %r is not in it", self.game, self.title)
@@ -13444,6 +13482,8 @@ class Helper:
                 self.lab.on_my_game(self.game)
             return self._ok(seq)
         if ftype == T_POLL:
+            if call.get("was_reset"):
+                self._reset_back(call)
             if self.links and self.links.returning and not call.get("returning") and \
                     not (self.load and self.load[0] == LOBBY_PICK):
                 self.links.set_returning(False)
@@ -13472,6 +13512,7 @@ class Helper:
             return encode(T_TITLE, seq, body[:4] + _pack_str(title, TITLE_MAX))
         if ftype == T_BYE:
             log.info("BYE reason %d", body[0] if body else 0)
+            self.menu_disc, call["was_reset"] = None, False
             if self.links:
                 self.links.saturn_bye = True
                 if self._hung_up(call, body):
@@ -13492,6 +13533,8 @@ class Helper:
         if ftype == T_PICK:
             return self._pick(seq, body)
         if ftype == T_MY_GAMES:
+            if call.get("was_reset") and len(body) >= 5:    # its one game: the card's list stays for the menu
+                return encode(T_OK, seq, bytes([0, min(body[3] + body[4], 255)]))
             return self._my_games(seq, body)
         if ftype == T_LOADING:
             return self._loading(call, seq, body)
@@ -15393,8 +15436,8 @@ class Server:
             self._kb_end(c, "another return")
         self.helper.call_ended(c["call"])
         now = self.clock()
-        c.update(call=self.helper.new_call(), mode="control", dec=Decoder(), hold=None, last_rx=now, keep_t=now,
-                 keep_return=True)
+        c.update(call=dict(self.helper.new_call(), kept_line=True), mode="control", dec=Decoder(), hold=None,
+                 last_rx=now, keep_t=now, keep_return=True)
 
     def _keep_return_check(self, c):
         now = self.clock()
