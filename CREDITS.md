@@ -25,8 +25,9 @@ Created by Farkus and Claude AI - https://github.com/likeagfeld/Aether/
 | Rudger | Aether Online's switchboard, helper and game hooks; saturn-libs | saturn-libs: MIT; switchboard: BSD-3-Clause |
 | Bo Bayles | Burning Rangers' co-op patch and smooth camera (https://bbayles.com) | used with permission |
 | eaudunord | The edge model behind Aether Online; the NetLink tunnel (https://github.com/eaudunord/Netlink) and matchmaking server | none stated |
-| The Python Software Foundation; Astral (python-build-standalone) | The Python the Card Manager downloads for Aether Online on a PC (https://www.python.org, https://github.com/astral-sh/python-build-standalone) | PSF-2.0; the builds' own licenses come with the download |
 | Felinni Marinas | Saturn Rings cover project | none stated |
 | libretro-thumbnails contributors | Saturn box art (https://github.com/libretro-thumbnails/Sega_-_Saturn) | none stated |
 
 Third-party libraries, fonts, cover art and data keep their own licenses; see `LICENSES/` and the release's NOTICE file.
+
+The Python that the Card Manager downloads for Aether Online on a PC is the Python Software Foundation's (https://www.python.org, PSF-2.0); on a Mac or Linux PC it is Astral's build of it (https://github.com/astral-sh/python-build-standalone), whose own licenses come with the download.
