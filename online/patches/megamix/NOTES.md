@@ -8,6 +8,7 @@ Disc: Fighters Megamix (USA) MK-81073 V1.004 (19970418), NAS `roms/sega/saturn/1
 ```sh
 ./build.sh                                                            # build/hook.bin (DIAG=1: the bench dump)
 HARNESS=1 ./build.sh && FM_CUE="SRC.cue" [FM_SAV=vf.sav] /usr/bin/python3 -m unittest -v test_hook   # rig/lsharness.py
+/usr/bin/python3 -m unittest -v test_mkfm; /usr/bin/python3 prove_fail.py     # mkfm.py's fight edits, no disc needed
 /usr/bin/python3 -I mkfm.py "SRC.cue" OUT --name SBMEGA               # online-disc layout + hook, untouched audio
 /usr/bin/python3 -I ../../mkdisc.py OUT/SBMEGA.cue SB --dial '#199#' --wait '#099#' --mailbox 06003FFC \
     --save FIGHTERS_ON:06003A58:574
@@ -69,6 +70,32 @@ and the game went back to the CD player (error 2 through the BIOS's 0x0600026C).
   MACL across calls the game expects to keep it, but no caller reads MACL after them: 0x06020096 (main loop, no MACL
   use), 0x06034688 and 0x060346CA (`sts macl` before the call, the next `mul.l` after), 0x0603502E (likewise). The
   game has 2144 multiply -> `sts macl` windows, so hook code that ever runs from an interrupt needs `-mhitachi`.
+
+## The slave SH-2 (read from the disc's code; not run)
+
+SGL's job list: next job at 0x060FFC48, the slave's place at 0x060FFC44. An idle slave looks only about every 256 cycles
+(0x0605F460), so when a job starts differs per console. slSynch waits for the list to empty. In a fight the slave does:
+
+| Posted at | Job | Shares with the step |
+|---|---|---|
+| 0x0600D226 | 0x0600D256: player 2's step, beside player 1's | slRandom: its own state now. Waited for |
+| 0x06004A76 | 0x0600476C: player 2's hit spheres | no wait: the master does them now (0x06004A6A) |
+| 0x06007C14, 0x06007D1A | 0x06007C34, 0x06007E10: half of each hit test | waited for |
+| 0x0601F5EA | 0x0601F618: player 2's walls; a wall K.O. draws slRandom | no wait: the master does them now (0x0601F5DE) |
+| 0x06017FAA, 0x0601854C | 0x06018138: player 2 in a replay | slRandom: its own state now. Waited for |
+| 0x060243BC, 0x06019CE6, 0x06018F4C, 0x060195EC | hair, effects, drawing player 2, scenery | nothing the step reads |
+
+- Caches: neither SH-2 sees the other's writes in lines it holds. The slave's jobs that read fighters empty theirs first
+  (0x0600D25C, 0x06007C40, 0x06007E1C, 0x0601813E, 0x06018FCE); the hair job does not, but 0x06007E66 did just before. The
+  master empties its own at 0x06004A70, before it reads player 2, whom the slave moved, and at 0x06007DEC, before the walls.
+- mkfm.py's EDITS change 1ST_READ.DAT itself: no hook bytes. The routine at 0x060040A8 is Virtua Fighter 2's vf2_rand; the
+  slave's state is G.seed, set at boot from START on every console. It is not in the state check.
+- Cost on the master, counted on the host's SH-2 with made-up positions: about 390 instructions for the spheres and 1,600
+  for the walls a step, some 1% of a field at an estimated 2 cycles each. Not measured on a console.
+- Open: in throws each fighter's step also writes the other's position (0x06010270) and speed (0x060105B2) and reads his frame
+  number (0x0600FCF6), side by side on both SH-2s.
+- Nothing waits for the end of a CD track, for the drive outside a load, or for a voice; the loading queue 0x0602E0C0 is
+  started at the title and its answer ignored.
 
 ## The online save (user decisions 2026-11-23, 2026-12-12)
 
@@ -272,6 +299,8 @@ power cycle, no UART access. CKCHG352 with a call up: Open, below.
   Leads: both bench desyncs and the early one below came with a CPU fighter or a K.O.; how SELECT CPU FIGHTER comes up
   in VS mode with fm2.py's pads is not known; what MiSTer timing the game reads besides VDP1 is not known. A DIAG
   session with hold-on-desync would dump both work RAMs at the first sample.
+  2026-12-24: the slave SH-2 (above) shared the walls, the hit spheres and slRandom with the step; fixed, and it fits a split
+  at a wall K.O., but neither desync has been reproduced.
 - SELECT CPU FIGHTER in VS (investigation parked 2026-11-24, nothing changed in the hook). The GAME TYPE menu's
   cursor is 0x0609441A: 0 "1P VS 2P", 1 "1P VS CPU" (shown "CPU VS 2P" when P2 opened the menu); up/down toggles it
   (0x06029344). fm2.py's flow pressed down then A (fixed 2026-11-24), so every VS session before then played type 1, where
