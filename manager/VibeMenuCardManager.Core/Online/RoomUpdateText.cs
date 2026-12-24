@@ -34,6 +34,24 @@ public static class RoomUpdateText
     public static string Waits { get; set; } = "The lobby was not updated: an earlier update has to finish first.";
     /// <summary>True whether or not a disc was cut off part-way: the next save finishes that one and does the rest.</summary>
     public static string Stopped { get; set; } = "The lobby update stopped before it was done. Click Save changes again.";
+    /// <summary>The card stopped responding in a lobby update: the line beside "Try again" and "Skip lobby updates".
+    /// CardStopped only when no disc was being written; {0}: how many discs were updated before it stopped; in the
+    /// Unfinished lines {0} is the game whose update did not finish.</summary>
+    public static string CardStopped { get; set; } = "The card stopped responding. Your discs are unchanged. Check the card and try again.";
+    public static string CardStoppedAfterOne { get; set; } = "The card stopped responding. The lobby was updated on 1 disc; your other discs are unchanged. Check the card and try again.";
+    public static string CardStoppedAfterMany { get; set; } = "The card stopped responding. The lobby was updated on {0} discs; your other discs are unchanged. Check the card and try again.";
+    public static string CardStoppedUnfinished { get; set; } = "The card stopped responding. {0}'s update did not finish, and {0} will not start until it does. Your other discs are unchanged. Check the card and try again.";
+    public static string CardStoppedUnfinishedUnnamed { get; set; } = "The card stopped responding. An online game's update did not finish, and that game will not start until it does. Your other discs are unchanged. Check the card and try again.";
+    public static string CardStoppedTitle { get; set; } = "The card stopped responding";
+    public static string TryAgain { get; set; } = "Try again";
+    public static string SkipLobby { get; set; } = "Skip lobby updates";
+    /// <summary>After "Skip lobby updates".</summary>
+    public static string Skipped { get; set; } = "Lobby updates are skipped until you close the Card Manager.";
+    /// <summary>In Save changes' list of what it did, while lobby updates are skipped. {0}: the game.</summary>
+    public static string StillUnfinishedLine { get; set; } = "{0}'s update is still not finished";
+    public static string StillUnfinishedUnnamedLine { get; set; } = "an online game's update is still not finished";
+    /// <summary>Save changes is refused: games would be moved while that update waits. {0}: the game.</summary>
+    public static string NoMovesLine { get; set; } = "{0}'s update is not finished: games cannot be moved or renamed until it is.";
     /// <summary>On opening a card whose update was cut off.</summary>
     public static string CutOff { get; set; } = "An online game's update did not finish. Save changes finishes it.";
     /// <summary>Save changes could not finish it (the card did not take the write).</summary>
@@ -56,6 +74,10 @@ public static class RoomUpdateText
     public static string Plan(string game) => string.Format(PlanLine, game);
     public static string Finished(string game) => string.Format(FinishedLine, game);
     public static string Gone(string game) => string.Format(GoneLine, game);
+    public static string StillUnfinished(string game) => string.Format(StillUnfinishedLine, game);
+    /// <summary>The line for a lobby update the card stopped responding in. updated: discs done before it stopped;
+    /// unfinished: the game whose disc was being written ("": not known which), null when none was.</summary>
+    public static string StoppedLine(int updated, string? unfinished) => CardStopped;
 
     /// <summary>A card folder ("AetherOnlineGames/Saturn Bomberman (Aether)") as the game's name for a line.</summary>
     public static string Name(string folder)

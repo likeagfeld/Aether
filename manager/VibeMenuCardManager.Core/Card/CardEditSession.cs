@@ -215,6 +215,9 @@ public sealed class CardLoad
     /// on by default: Save changes then updates them, after everything else is saved.</summary>
     public List<Online.RoomUpdate> LobbyUpdates = [];
     public bool UpdateLobby = true;
+    /// <summary>"Skip lobby updates", chosen after the card stopped responding in one: until the Card Manager is closed no
+    /// lobby is updated and an update that did not finish is left as it is (it is finished in a later session).</summary>
+    public bool SkipLobby;
     /// <summary>Card folders of discs a lobby update was refused for (changed since they were made): not counted and
     /// not tried again.</summary>
     public HashSet<string> LobbyRefused = new(StringComparer.Ordinal);
@@ -234,7 +237,12 @@ public sealed class ApplyReport
 
 /// <summary>A card operation was stopped (cancelled, or the confirmed volume changed under it) after some staged
 /// edits had already been applied and then rolled back.</summary>
-public sealed class ApplyStoppedException(string message, Exception inner) : IOException(message, inner);
+public sealed class ApplyStoppedException(string message, Exception inner) : IOException(message, inner)
+{
+    /// <summary>The card stopped responding in a lobby update: the line for the player, who is then asked to try again
+    /// or to skip lobby updates. Null for every other stop.</summary>
+    public string? LobbyStop { get; init; }
+}
 
 public static class CardEditSession
 {

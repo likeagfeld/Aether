@@ -496,7 +496,7 @@ public static class RoomDisc
     /// null with no journal, or one that was cut while it was written.</summary>
     public static string? Pending(string journal)
     {
-        try { return File.Exists(journal) && ReadJournal(File.ReadAllBytes(journal)) is { } j ? j.Disc : null; }
+        try { return File.Exists(journal) && ReadJournal(ReadFile(journal)) is { } j ? j.Disc : null; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
@@ -504,14 +504,21 @@ public static class RoomDisc
     /// sector and removed (true); one cut while it was written is removed, the disc being as it was (false). False
     /// with no journal. RoomDiscException when the journal is for another file (the track's length differs), and
     /// RoomDiscBlockedException when the file cannot be written now: nothing written, the journal kept.</summary>
-    public static bool Resume(string track01, string journal)
+    public static bool Resume(string track01, string journal) => Resume(track01, journal, null);
+
+    /// <summary>Tests: a journal file's bytes (a card that does not give the file back throws here).</summary>
+    internal static readonly AsyncLocal<Func<string, byte[]>?> ReadJournalForTests = new();
+    static byte[] ReadFile(string journal) => ReadJournalForTests.Value is { } read ? read(journal) : File.ReadAllBytes(journal);
+
+    /// <summary>`wrote`: as Update's (tests end the writing part-way there).</summary>
+    internal static bool Resume(string track01, string journal, Action<int>? wrote)
     {
         if (!File.Exists(journal)) return false;
-        if (ReadJournal(File.ReadAllBytes(journal)) is not { } j) { File.Delete(journal); return false; }
+        if (ReadJournal(ReadFile(journal)) is not { } j) { File.Delete(journal); return false; }
         if (new FileInfo(track01).Length != j.TrackLength)
             throw new RoomDiscException($"{Path.GetFileName(journal)} is not this disc's (another size): nothing written");
         if (WriteBlock(track01) is string why) throw Blocked(track01, why);        // the journal stays: finished once the file is free
-        Apply(track01, j.Writes, null);
+        Apply(track01, j.Writes, wrote);
         File.Delete(journal);
         return true;
     }

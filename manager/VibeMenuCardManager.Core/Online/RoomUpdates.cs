@@ -38,6 +38,10 @@ public sealed record RoomRun(int Updated, IReadOnlyList<string> Refused, IReadOn
     public IReadOnlyList<(string Game, bool ReadOnly)> Blocked { get; init; } = [];
     /// <summary>Nothing was tried: an update cut off earlier still waits to be finished (its file cannot be written).</summary>
     public bool Waiting { get; init; }
+    /// <summary>With Stopped: the game whose disc was being written when the card stopped ("" when which one is not
+    /// known). That disc is neither the old one nor the new one until its update is finished; null when no disc was
+    /// being written, so every disc is either as it was or fully updated.</summary>
+    public string? Unfinished { get; init; }
 }
 
 /// <summary>A disc on the card that can take the game's newest room program: its card folder, its name for the
@@ -95,6 +99,9 @@ public static class RoomUpdates
     public static string? Pending(string root) =>
         RoomDisc.Pending(Path.Combine(root, JournalSdPath.TrimStart('/').Replace('/', Path.DirectorySeparatorChar)));
 
+    /// <summary>Tests: RoomDisc.Resume's `wrote` (a card that stops taking writes while an update is finished).</summary>
+    internal static readonly AsyncLocal<Action<int>?> ResumeHookForTests = new();
+
     /// <summary>Finishes a cut-off update, before the card's lists are written: what was done, in a sentence, or null
     /// when nothing waited. A journal cut while it was written is removed (the disc is as it was); one whose disc is
     /// no longer on the card is removed too.</summary>
@@ -110,7 +117,7 @@ public static class RoomUpdates
             return RoomUpdateText.Gone(RoomUpdateText.Name(disc));
         }
         Forget(fs, track);
-        try { RoomDisc.Resume(track, journal); }
+        try { RoomDisc.Resume(track, journal, ResumeHookForTests.Value); }
         // its file cannot be written now: the journal waits, and the save this is part of goes on without it
         catch (RoomDiscBlockedException e) { return RoomUpdateText.Unfinished(RoomUpdateText.Name(disc), e.ReadOnly); }
         catch (RoomDiscException) { return RoomUpdateText.Refused(RoomUpdateText.Name(disc)); }
@@ -152,7 +159,11 @@ public static class RoomUpdates
     /// what was done still counted and listed. Nothing is tried while an earlier cut-off update still waits
     /// (Waiting). skip: card folders left alone (discs already refused once).</summary>
     public static RoomRun Run(CardFs fs, OnlineGames list, Func<RoomProgram, byte[]?> fileOf, Action<string, int, int>? progress = null,
-                              IReadOnlySet<string>? skip = null)
+                              IReadOnlySet<string>? skip = null) => Run(fs, list, fileOf, progress, skip, null);
+
+    /// <summary>`wrote`: RoomDisc.Update's (tests end an update part-way there).</summary>
+    internal static RoomRun Run(CardFs fs, OnlineGames list, Func<RoomProgram, byte[]?> fileOf, Action<string, int, int>? progress,
+                                IReadOnlySet<string>? skip, Action<int>? wrote)
     {
         var found = Find(list, fs.Root).Where(u => skip == null || !skip.Contains(u.Folder)).ToList();
         var refused = new List<string>();
@@ -174,7 +185,7 @@ public static class RoomUpdates
             try
             {
                 if (fileOf(u.Program) is not { } file) throw new RoomDiscException("its file is not on this computer");
-                if (Update(fs, u, file)) done++;
+                if (Update(fs, u, file, wrote)) done++;
             }
             catch (RoomDiscBlockedException e)
             {

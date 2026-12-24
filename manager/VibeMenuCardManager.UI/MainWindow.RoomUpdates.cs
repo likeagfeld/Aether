@@ -13,6 +13,13 @@ namespace VibeMenuCardManager.UI;
 
 public sealed partial class MainWindow
 {
+    /// <summary>Tests answer "The card stopped responding" without showing it: true = Try again, false = Skip lobby
+    /// updates, null = the window was closed. The window and the line it would show.</summary>
+    public Func<MainWindow, string, Task<bool?>>? LobbyStoppedPrompt;
+    /// <summary>"Skip lobby updates" was chosen: until the Card Manager is closed (never kept: the box is ticked again at
+    /// every start).</summary>
+    public bool LobbySkipped { get; private set; }
+
     public readonly CheckBox LobbyBox = new() { IsChecked = true, IsVisible = false, VerticalAlignment = VerticalAlignment.Center };
     /// <summary>Discs a lobby update was refused for, by card: not counted and not tried again while the app runs.</summary>
     readonly Dictionary<string, HashSet<string>> _lobbyRefused = new(StringComparer.OrdinalIgnoreCase);
