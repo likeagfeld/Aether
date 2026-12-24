@@ -71,6 +71,7 @@ int main(void)
     run();
     CHECK_INT(j.err, 0);
     CHECK_INT(j.has_jp, 1);
+    CHECK_INT(out.hero[0], 0);                    /* its small picture stays off the canvas */
     CHECK(om_artpak_find(&a, "T-4507G", 1, &ae));
     CHECK(!memcmp(out.jp, pak + om_art_blob_pos(&a, ae.jp_sec), 8));
 

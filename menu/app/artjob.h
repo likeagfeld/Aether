@@ -16,7 +16,7 @@
 #define OM_HERO_PAK          2
 
 typedef struct {
-    uint16_t hero[OM_HERO_PIXELS];
+    uint16_t hero[OM_HERO_PIXELS] __attribute__((aligned(4)));
     uint8_t jp[OM_JP_CANVAS_W / 2 * OM_JP_CANVAS_H];
 } om_art_out;
 
@@ -26,10 +26,11 @@ typedef struct {
     uint32_t stage_cap;
     int phase, fd;
     uint8_t own;                 /* fd is this job's BOX.TGA (closed with the job), else the shared ART.PAK */
-    struct { uint32_t off, len, dst; } seg[3];
+    struct { uint32_t off, len, dst; uint8_t kind; } seg[3];   /* kind: 0 thumb, 1 hero, 2 JP title */
     uint32_t nseg, si, pos;
     uint16_t wait;
     uint8_t play;                /* the disc plays this job's sectors */
+    uint32_t crc;                /* of what it brought */
     om_art_entry cover, jp;
     int want_jp;
     char key[17];
