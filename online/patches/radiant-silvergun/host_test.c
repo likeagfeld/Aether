@@ -12,7 +12,7 @@
  *   has                             "data 0|1"
  *   gate                            rsg_gate.h: both consoles at the start
  *   say K STILL                     console K's pad bits for its next run: "= bits"
- *   take K PAD PAD ASKS             its bundle, then a scene of it asks (1) or not: "= open" */
+ *   take K PAD PAD ASKS             its bundle, then a scene of it asks (1) or not: "= open pad pad" (the game's) */
 #include <stdio.h>
 #include <string.h>
 
@@ -81,8 +81,10 @@ int main(void)
             continue;
         }
         if (sscanf(line, "take %u %x %x %d", &len, &own, &ses, &k) == 4) {
-            gate[len].bits = (own < 0xFFFE ? own & GATE_BITS : 0) | (ses < 0xFFFE ? ses & GATE_BITS : 0);
-            printf("= %d\n", k ? gate_open(&gate[len]) : 0);
+            gate[len].bits = 0;
+            own = gate_take(&gate[len], own);
+            ses = gate_take(&gate[len], ses);
+            printf("= %d %x %x\n", k ? gate_open(&gate[len]) : 0, own, ses);
             continue;
         }
         magic = LS_SAVE_MAGIC;

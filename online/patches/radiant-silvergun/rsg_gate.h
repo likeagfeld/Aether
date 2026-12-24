@@ -4,6 +4,7 @@
  * STILL is 1 and 2 in turn, a gate each: what is still on its way when one opens does not open the next. */
 #define GATE_MOVING 4
 #define GATE_BITS   7
+#define GATE_NOBODY 0xFFFE              /* from it on (LS_PAD_ABSENT, LS_PAD_SYNC): no pad at all */
 
 struct gate {
     unsigned char ask, still, bits;     /* a scene asks; this gate's STILL, 1 or 2; this run's bundle, every seat's bits */
@@ -15,6 +16,15 @@ static unsigned gate_say(struct gate *g, int (*drive_still)(void))
         return 0;
     g->ask = 0;
     return drive_still() ? g->still : GATE_MOVING;
+}
+
+/* One seat's pad of this run's bundle: what it says goes into the gate, the rest is the game's. */
+static unsigned gate_take(struct gate *g, unsigned b)
+{
+    if (b >= GATE_NOBODY)
+        b = 0;
+    g->bits |= b & GATE_BITS;
+    return b & ~GATE_BITS;
 }
 
 static int gate_open(struct gate *g)

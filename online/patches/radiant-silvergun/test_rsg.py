@@ -119,6 +119,17 @@ class Logic(unittest.TestCase):
         self.assertEqual(self.gates(one, lambda k, r: r >= 90, dead=10)[0], [97])   # ... but its own drive still counts
         self.assertEqual(self.gates(one, lambda k, r: 1, absent=True)[0], [48])
 
+    def test_the_game_gets_no_pad_bit_that_speaks_of_the_drive(self):
+        """hook_pad's own fold (gate_take): the game's pad is the bundle's without bits 0-2; a seat with no pad reads 0."""
+        self.assertEqual(self.run_("gate", "take 0 8107 0402 0", "take 0 fffe 0f01 0", "take 1 ffff 0000 0"),
+                         ["= 0 8100 400", "= 0 0 f00", "= 0 0 0"])
+
+    def test_a_seat_with_no_pad_says_nothing_of_its_drive(self):
+        """0xFFFE (never there) and 0xFFFF (its movie is over) have every bit set: read as a pad they would say
+        "moving" and hold the gate for good."""
+        self.assertEqual(self.run_("gate", "take 0 0001 fffe 1", "take 1 ffff 0001 1", "take 1 fffe ffff 1"),
+                         ["= 1 0 0", "= 1 0 0", "= 0 0 0"])
+
     def test_a_gate_right_after_another_waits_for_the_drive_again(self):
         """The first scene starts a track; the next asks at once and must wait for its end, not take old answers."""
         for gap in (1, 3, 7, 8):
@@ -383,13 +394,14 @@ class Source(unittest.TestCase):
 """, s)
         self.assertIn("    S.local |= gate_say(&G.gate, drive_still);\n", s)
         self.assertIn("    G.gate.still = 1;\n", s)
-        self.assertIn("""        if (b >= LS_PAD_ABSENT)
-            b = 0;
-        else
-            all = 0;
-        G.gate.bits |= b & GATE_BITS;
-        G.tab[i ? 15 : 0].data = (unsigned short)~(b & ~GATE_BITS);
+        self.assertIn("""    G.gate.bits = 0;
+    for (all = 1, i = 0; i < PLAYERS; i++) {
+        b = ls_pad_of(i);
+        all &= b >= LS_PAD_ABSENT;
+        G.tab[i ? 15 : 0].data = (unsigned short)~gate_take(&G.gate, b);
+    }
 """, s)
+        self.assertIn("#if GATE_NOBODY != LS_PAD_ABSENT\n#error", s)
 
     def test_the_header_lives_in_the_hooks_bss(self):
         self.assertIn("static unsigned long save_head[11];", src("hook.c"))

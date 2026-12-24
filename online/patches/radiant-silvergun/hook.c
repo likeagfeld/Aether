@@ -60,6 +60,9 @@ static void wait_watch(void);
 #include "lsnet.h"
 
 #include "rsg_gate.h"
+#if GATE_NOBODY != LS_PAD_ABSENT
+#error "rsg_gate.h: GATE_NOBODY is LS_PAD_ABSENT"
+#endif
 
 struct per {                        /* SGL PerDigital, 0x18 bytes */
     unsigned char id, ext;
@@ -214,12 +217,8 @@ void hook_pad(void)
     G.gate.bits = 0;
     for (all = 1, i = 0; i < PLAYERS; i++) {
         b = ls_pad_of(i);
-        if (b >= LS_PAD_ABSENT)
-            b = 0;
-        else
-            all = 0;
-        G.gate.bits |= b & GATE_BITS;
-        G.tab[i ? 15 : 0].data = (unsigned short)~(b & ~GATE_BITS);
+        all &= b >= LS_PAD_ABSENT;
+        G.tab[i ? 15 : 0].data = (unsigned short)~gate_take(&G.gate, b);
     }
     G.all = all;
     B(DELTA) = 1;
