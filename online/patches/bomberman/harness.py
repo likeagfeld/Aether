@@ -6,7 +6,7 @@ place of the UART. Seat 1 is this console (Beetle pad 1, scripted); the other se
   RIG=<kit> $RIG/.venv/bin/python harness.py STOCK.cue OUT [--seats 10] [--delay 4] [--prog "..."] [--absent 3,4]
 
 --prog: words run in order: p:BTN (seat 1 presses, + for chords), w:N (fields), s:NAME (screenshot), m:MODE (every bot:
-idle, select, play, start: Start now and then, abcs: holds A+B+C+START), m:MODE@SEAT, run:N (fields until the hook's run reaches N), skip (Start through the movie), until:ADDR:HEX (fields until those bytes read HEX), peek:ADDR:N, add:ADDR:N (to a 16-bit word), wpress:J:BTN (nothing sent from now: BTN goes down J fields later and is held 20 fields; the summary's "wpress" says, per word, whether the run whose pad read then waited sent BTN). The default program
+idle, select, play, start: Start now and then, abcs: holds A+B+C+START), m:MODE@SEAT, run:N (fields until the hook's run reaches N), skip (Start through the movie), until:ADDR:HEX (fields until those bytes read HEX), peek:ADDR:N, add:ADDR:N (to a 16-bit word), wpress:J:BTN (nothing sent from now: BTN goes down J fields later and is held 20 fields; the summary's "wpress" says, per word, whether the run whose pad read then waited sent BTN), hold:N:LINE:NAME (the next wait takes N fields more and ends as the beam reaches LINE, 511 a vblank's last; then N + 6 shots and, in the summary's "holds", the lines a Normal stage's ground jumped by in each), shold:N:LINE:NAME:START (the same, but the step waits, not the pad read, from line START on). The default program
 plays from the title to a Wide-stage battle and prints a JSON summary line last. --record/--replay: write the bundles
 sent, or play recorded ones as a watcher; --stall-wait/--stall-every: freeze the console in the round's stream wait
 while its drive reads on (a faster drive); --snap: dump work RAM high while waiting for those runs' bundles.
@@ -24,6 +24,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent.parent / "helper"))
 import sbhelper as sb  # noqa: E402
 from beetle import Saturn  # noqa: E402
+from PIL import Image  # noqa: E402
 
 GETPER, GETPER_LIT = 0x06098EA4, 0x06007514
 STEP, STEP_LIT = 0x06029364, 0x060070D0
@@ -72,6 +73,14 @@ def bot(mode, seat, run):
         b = DIRS[((run >> 6) + seat) & 3]
         return b | PAD_C if ((run + seat * 16) & 127) < 4 else b
     return 0
+
+
+def jump(ref, now):
+    """Lines the ground layer is moved down by (0: not), from the side walls' rows; None: they differ some other way."""
+    if now == ref:
+        return 0
+    top = next(y for y in range(len(ref)) if now[y] != ref[y])
+    return next((s for s in range(1, len(ref) - 8) if now[max(top, s):] == ref[max(top, s) - s:len(ref) - s]), None)
 
 
 class Harness:
@@ -125,6 +134,8 @@ class Harness:
         self.pending, self.next_rp, self.stuck, self.sent_one = [], 0, 0, False
         self.locals, self.local_play, self.bot_at = {}, None, []
         self.stalled = []               # (field, run) of every STALL packet
+        self.holds = []                 # hold: [fields, line, per field the ground's jump]
+        self.gate = None                # hold: the beam line at which the hook gets the next bytes
         self.wpress = []                # wpress: per word, the waited run's pad carried the button
 
     def u32(self, a):
@@ -249,6 +260,8 @@ class Harness:
         if self.withhold:
             self.withhold -= 1
             return
+        if self.gate is None and self.s.peek(self.MB + 4, 1)[0]:
+            return                      # the last hold's bytes are not out yet
         if self.jitter and self.rng.random() < self.jitter:
             return                      # nothing for the Saturn this field: it waits in the next pad read
         self.sent_one = True
@@ -259,6 +272,10 @@ class Harness:
         for b in out:
             self.s.poke(self.RX + rh, bytes([b]))
             rh = (rh + 1) & 0x7F
+        if self.gate is not None:       # the hook takes these as the beam reaches the line (hook.c beam_gate)
+            self.s.poke(self.MB + 4, bytes([1, rh]) + self.gate.to_bytes(2, "big"))
+            self.gate = None
+            return
         self.s.poke(self.MB, bytes([rh]))
 
     def field(self, pads=None):
@@ -272,6 +289,12 @@ class Harness:
 
     def press(self, *buttons):
         self.wait(4, {0: buttons})
+
+    def walls(self, shot):
+        """A Normal stage's side walls below the status bar, a row at a time (a flame or a rider may still cross them)."""
+        im = Image.open(shot).convert("RGB")
+        w = im.width
+        return [b"".join(im.crop((x, y, x + 10, y + 1)).tobytes() for x in (6, w - 16)) for y in range(25, im.height)]
 
     def state(self):
         # lsnet.h's S: run, seats, bytes to 15, rem, extra, aux[4], pads, rx_next; IP bytes until the hook starts
@@ -371,6 +394,21 @@ def main():
             ad, n = v.split(":")
             w = int.from_bytes(h.s.peek(int(ad, 16), 2), "big") + int(n)
             h.s.poke(int(ad, 16), (w & 0xFFFF).to_bytes(2, "big"))
+        elif k in ("hold", "shold"):    # hold:N:LINE:NAME, shold:N:LINE:NAME:START
+            n, line, name, start = (v + ":").split(":")[:4]
+            h.withhold = 10 ** 6
+            while h.state()["rx_next"] > h.state()["run"]:
+                h.field()                   # until the hook has played every bundle it has: its next pad read waits
+            ref, seen = h.walls(h.s.shot(name + "-ref.png")), []
+            if start:
+                h.s.poke(h.MB + 8, bytes([1, 0]) + int(start).to_bytes(2, "big"))
+            h.wait(int(n))
+            h.withhold, h.gate = 0, int(line)
+            for i in range(int(n) + 6):
+                h.field()
+                seen.append(jump(ref, h.walls(h.s.shot("%s-%d.png" % (name, i)))))
+            h.holds.append([int(n), int(line), seen])
+            print("hold", name, n, line, seen, json.dumps(h.state()), flush=True)
         elif k == "wpress":             # a press read in the field whose pad read waits (LS_EARLY_WAIT)
             j, btn = v.split(":")
             h.withhold, x = 10 ** 6, h.fields
@@ -395,7 +433,7 @@ def main():
               bundles=h.feed.have, digest=h.feed.digest.hexdigest()[:16], up_bad=h.feed.parser.bad,
               ready_stalls=h.ready_stalls, ready_bad=h.ready_bad, hashes=h.hashes, hash_split=h.hash_split,
               v3=h.feed.v3, every=h.feed.every, spare=h.feed.spare(), rtt=h.feed.rtt, packets=h.feed.packets,
-              leaving=h.feed.leaving, hooked=h.u32(GETPER_LIT) == h.getper, wpress=h.wpress)
+              leaving=h.feed.leaving, hooked=h.u32(GETPER_LIT) == h.getper, wpress=h.wpress, holds=h.holds)
     print(json.dumps(st), flush=True)
 
 
