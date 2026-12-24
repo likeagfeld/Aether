@@ -24,6 +24,11 @@ LSNET = """#undef RNG
 extern unsigned long g_ticks, g_last, g_vbin, g_rng[56], g_lits[8];
 extern unsigned short g_logical[12], g_edges, g_clk[2];
 extern unsigned char g_tasks[18 * 88], g_stm;
+extern unsigned short g_due;
+#undef SCROLL_DUE
+#undef SCU_IST
+#define SCROLL_DUE g_due
+#define SCU_IST g_ist
 #define RNG g_rng
 #define BATTLE_STEP g_clk[0]
 #define BATTLE_CLK g_clk[1]
@@ -87,9 +92,18 @@ def play(*cmds):
     rows, up = [], sb.LsUpParser()
     for ln in out.stdout.splitlines():
         w = ln.split()
+        if w[0] == "C":
+            continue
         rows.append((int(w[2]), int(w[3]), [(f, p, i) for f, p, i, _ in up.feed(b"" if w[4] == "-" else bytes.fromhex(w[4]))],
                      len(w) > 5))
     return rows
+
+
+def scroll(*cmds):
+    """(copies made in a picture, copies made in the vblank, the request left) at each "scroll"."""
+    out = subprocess.run([EXE], input="\n".join(cmds) + "\n", capture_output=True, text=True, timeout=60)
+    assert out.returncode == 0, out.stdout[-300:]
+    return [tuple(int(x) for x in ln.split()[1:]) for ln in out.stdout.splitlines() if ln[0] == "C"]
 
 
 def sent(rows):
@@ -154,6 +168,34 @@ class Play(unittest.TestCase):
             with self.subTest(movie):
                 rows = play(V2, bundles(0, 2), "f 2", movie, "lsr FF", "f 3", "movie 0", "f 1")
                 self.assertTrue(rows[-1][3] or any(r[3] for r in rows))
+
+
+class Scroll(unittest.TestCase):
+    """The game's vblank-in copies its scroll to VDP2; in a picture that write moves the ground (NOTES.md)."""
+
+    LATE = bundles(2, 3).replace("down", "late")
+
+    def test_a_wait_into_the_next_picture_copies_no_scroll_there_and_the_next_vblank_does(self):
+        self.assertEqual(scroll(V2, bundles(0, 2), "f 2", "past 1", self.LATE, "due 1", "f 1", "scroll"), [(0, 1, 0)])
+
+    def test_the_steps_wait_does_the_same(self):
+        got = scroll(V2, bundles(0, 2), "f 2", "past 1", self.LATE, "due 2", "step", "scroll", bundles(3, 4), "f 1", "scroll")
+        self.assertEqual(got, [(0, 0, 0), (0, 1, 0)])
+
+    def test_the_bigger_of_the_held_and_a_newer_request_is_copied_once(self):
+        """2 also sends characters. Neither the game's newer request nor the held one is lost, and none comes back."""
+        for held, asked in ((1, 2), (2, 1), (1, 1), (2, 0)):
+            with self.subTest(held=held, asked=asked):
+                got = scroll(V2, bundles(0, 2), "f 2", "past 1", self.LATE, "due %d" % held, "step", "due %d" % asked,
+                             bundles(3, 6), "f 1", "value", "f 2", "scroll")
+                self.assertEqual(got, [(2 if 2 in (held, asked) else 1,), (0, 1, 0)])
+
+    def test_a_wait_that_ends_in_its_own_field_copies_as_ever(self):
+        self.assertEqual(scroll(V2, bundles(0, 2), "f 2", self.LATE, "due 1", "f 1", "scroll"), [(0, 1, 0)])
+
+    def test_no_copy_is_made_up(self):
+        got = scroll(V2, bundles(0, 2), "f 2", "past 1", self.LATE, "f 1", "scroll", bundles(3, 5), "f 2", "scroll")
+        self.assertEqual(got, [(0, 0, 0), (0, 0, 0)])
 
 
 if __name__ == "__main__":

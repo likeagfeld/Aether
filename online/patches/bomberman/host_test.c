@@ -6,6 +6,11 @@
  *   pad HEX        this console's buttons from now on (the game's high byte)
  *   down HEX       bytes from the helper, read at the next field
  *   late HEX       bytes that come only while the hook waits (at its next carrier read)
+ *   due N          the game asks for its scroll to be copied: at the next vblank-in, which also takes the request
+ *   past 0|1       1: a wait runs into the next picture; the vblank-in and vblank-out it held come right after it
+ *   step           hook_step alone, with whatever bundles are in, and the vblank-in its wait held
+ *   scroll         prints "C late on-time due": copies made in a picture, in the vblank, and the request left
+ *   value          prints "C request": the request the last copy took
  *   lsr HEX        every UART register reads this from now on
  *   f N            N fields, each printing "F field run ticks bytes-sent[ RESET]" */
 #include <stdio.h>
@@ -16,6 +21,8 @@
 #define __asm__(...) struct host_unused
 static unsigned char down[4096], sent[4096], late[64];
 static int nlate, dh, dt, nsent, gone = -1, resets, reads;
+static unsigned long g_ist;
+static int past, copies[2], took;
 
 static unsigned char ls_rd(int r)
 {
@@ -26,6 +33,7 @@ static unsigned char ls_rd(int r)
     if (gone >= 0)
         return (unsigned char)gone;
     if (r == 24 && nlate) {
+        g_ist = past ? 2 : 0;
         memcpy(down + dh, late, nlate);
         dh += nlate;
         nlate = 0;
@@ -58,6 +66,7 @@ static void ls_unmask_irq(unsigned long sr)
 unsigned long g_ticks, g_last, g_vbin, g_rng[56], g_lits[8];
 unsigned short g_logical[12], g_edges, g_clk[2];
 unsigned char g_tasks[18 * 88], g_stm;
+unsigned short g_due;
 volatile unsigned long bomb_seed;
 const unsigned long bup_fake[11];
 void (*const bomb_lib_unused)(void) = 0;
@@ -82,6 +91,23 @@ void g_sleep(int n) { (void)n; }
 void hook_title_stub(void) {}
 void bomb_lib_local(void) {}
 void movie_body(long file, long mask, volatile unsigned short *skip) { (void)file, (void)mask, (void)skip; }
+
+static void vblank_in(int late)
+{
+    copies[late] += g_due != 0;
+    took = g_due ? g_due : took;
+    g_due = 0;
+}
+
+/* What a wait into the next picture held, taken as the hook lets interrupts in again: the vblank-in, then the pad read. */
+static void held_irqs(per_rec **r, unsigned char **p)
+{
+    if (!g_ist)
+        return;
+    g_ist = 0;
+    vblank_in(1);
+    hook_getper(r, p);
+}
 
 int main(void)
 {
@@ -108,6 +134,19 @@ int main(void)
             every = n;
         else if (!strncmp(line, "pad", 3))
             buttons = (unsigned char)strtoul(arg, 0, 16);
+        else if (!strncmp(line, "due", 3))
+            g_due = (unsigned short)n;
+        else if (!strncmp(line, "past", 4))
+            past = n;
+        else if (!strncmp(line, "step", 4)) {
+            hook_step();
+            if (g_ist)
+                vblank_in(1);
+            g_ist = 0;
+        } else if (!strncmp(line, "scroll", 6))
+            printf("C %d %d %d\n", copies[1], copies[0], g_due);
+        else if (!strncmp(line, "value", 5))
+            printf("C %d\n", took);
         else if (!strncmp(line, "lsr", 3))
             gone = (int)strtoul(arg, 0, 16);
         else if (!strncmp(line, "down", 4))
@@ -120,12 +159,14 @@ int main(void)
             while (n--) {
                 nsent = resets = 0;
                 hook_getper(&r, &p);
+                held_irqs(&r, &p);
                 g_ticks++;                      /* as the vblank pad read does after it */
                 if (g_ticks != g_last && ++since >= every && S.seats) {
                     since = 0;
                     g_last = g_ticks;
                     hook_step();
                 }
+                vblank_in(0);
                 printf("F %d %lu %lu ", field++, S.run, g_ticks);
                 for (i = 0; i < nsent; i++)
                     printf("%02X", sent[i]);
