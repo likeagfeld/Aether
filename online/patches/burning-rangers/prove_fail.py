@@ -315,7 +315,7 @@ SOURCE_MUTATIONS = [   # (test_br.Source case, old text in hook.c, new text)
     ("test_p2_has_its_own_area_window", "        W32(0x06018658 + 4 * i) = win2_last[i];\n", ""),
     ("test_p2_has_its_own_area_window", "            *(volatile unsigned char *)(0x060FD8FB + 4 * i) = 0xFF;\n", ""),
     ("test_p2_has_its_own_area_window", "    W32(0x060FB0C4) = keep;\n", ""),
-    ("test_versus_counts_each_hit_and_sends_both_back_after_the_winner",
+    ("test_versus_counts_each_hit_and_sends_both_to_mode_select_after_the_winner",
      "    {0x0603001C, 0x060FB064, (unsigned long)hurt_hook2},", ""),
     ("test_versus_has_no_team_rules_and_no_game_over",
      "    if (G.vs_on)                            /* Versus: the arena's", "    if (0)                            /* Versus: the arena's"),
