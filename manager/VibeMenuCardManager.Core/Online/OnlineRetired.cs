@@ -37,7 +37,7 @@ public static class OnlineRetired
         if (Regex.Replace(block.Groups[1].Value, entry, "").Trim(',', ' ', '\r', '\n', '\t') is { Length: > 0 } rest)
             throw new InvalidOperationException("mkonline.py's RETIRED_IDS has an entry that does not read: " + rest.Trim());
         var o = new Dictionary<string, List<uint>>(StringComparer.Ordinal);
-        foreach (Match m in Regex.Matches(block.Groups[1].Value, entry))
+        foreach (System.Text.RegularExpressions.Match m in Regex.Matches(block.Groups[1].Value, entry))
         {
             if (!o.TryGetValue(m.Groups[1].Value, out var ids)) o[m.Groups[1].Value] = ids = [];
             ids.Add(uint.Parse(m.Groups[2].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture));
