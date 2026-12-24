@@ -3269,7 +3269,7 @@ public sealed partial class MainWindow : Window
             if (done.Count > 0)
             {
                 await Task.Run(() => OnlineIndex.Write(root, identity, OnlineList));
-                try { await Task.Run(() => OnlineManifest.Write(root, identity)); }      // the lab's manifest of the discs
+                try { await Task.Run(() => OnlineManifest.Write(root, identity, rooms: OnlineList.RoomGames, bodies: Core.Online.BodyMd5s.Kept())); }      // the lab's manifest of the discs
                 catch (Exception e) when (e is OnlineManifestException or IOException or UnauthorizedAccessException or CardChangedException)
                 { failed.Add($"{OnlineManifest.Name}: {e.Message}"); }
             }

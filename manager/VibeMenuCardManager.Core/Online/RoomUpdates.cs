@@ -168,7 +168,7 @@ public static class RoomUpdates
         if (done > 0)
         {
             OnlineIndex.Write(fs.Root, fs.ConfirmedIdentity, list);
-            try { OnlineManifest.Write(fs.Root, fs.ConfirmedIdentity); }
+            try { OnlineManifest.Write(fs.Root, fs.ConfirmedIdentity, rooms: list.RoomGames, bodies: BodyMd5s.Kept()); }
             catch (OnlineManifestException e) { log.Add($"{OnlineManifest.Name}: {e.Message}"); }
         }
         return new RoomRun(done, refused, log) { RefusedFolders = folders };

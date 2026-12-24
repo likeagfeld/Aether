@@ -1003,7 +1003,7 @@ public static class CardEditSession
             // ONLINE.MD5 keeps the md5s already read, so only new or changed Track 01s are read; it is kept whatever the
             // save does (each md5 is checked against its file's size and time), and a failure to write it fails nothing
             var md5s = OnlineManifest.LoadCache(fs);
-            try { man = OnlineManifest.Build(fs.Root, DateTime.UtcNow, cache: md5s); }
+            try { man = OnlineManifest.Build(fs.Root, DateTime.UtcNow, cache: md5s, rooms: onlineGames?.RoomGames, bodies: Online.BodyMd5s.Kept()); }
             catch (OnlineManifestException e) { manRefused = e.Message; }
             // refused, or no disc this build's games list knows (a rebuild's ids are new): an older file that still
             // describes the card is kept (OnlineManifest.Write, onlineman.py the same). Looked at before ONLINE.MD5 is
