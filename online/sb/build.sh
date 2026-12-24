@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds build/switchboard.bin, the lobby disc and the link test disc in the toolchain image (docker/Dockerfile).
 # SATURN_LIBS: a saturn-libs checkout (default: ../saturn-libs or ../../libs beside the main checkout).
-# SB_BUILD_IMAGE: the toolchain image (default lobby-saturn-build:latest).
+# SB_BUILD_IMAGE: the toolchain image (default lobby-saturn-build:latest). TWO_LISTS=0: one command list (see the Makefile).
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [ -z "${SATURN_LIBS:-}" ]; then
@@ -18,7 +18,7 @@ export SATURN_LIBS
 docker run --rm --platform linux/amd64 -v "$(dirname "$HERE"):/workspace" -v "$SATURN_LIBS:/libs:ro" -w /workspace/sb \
     "${SB_BUILD_IMAGE:-lobby-saturn-build:latest}" \
     make clean all LOBBY_VERSION="${LOBBY_VERSION:-$(git -C "$HERE" log -1 --format=%cd --date=format:%y%m%d)}" \
-    LT_COMMIT="${LT_COMMIT:-$(git -C "$HERE" rev-parse --short=7 HEAD)}"
+    LT_COMMIT="${LT_COMMIT:-$(git -C "$HERE" rev-parse --short=7 HEAD)}" TWO_LISTS="${TWO_LISTS:-}"
 ls -l "$HERE/build/switchboard.bin" "$HERE/build/lobby.bin" "$HERE/build/linktest.bin"
 python3 -I "$HERE/lobby/mkdisc.py" "$HERE/build/lobby.bin" "$HERE/build/SBLOBBY"
 python3 -I "$HERE/lobby/mkdisc.py" "$HERE/build/linktest.bin" "$HERE/build/SBLINK" --name SBLINK \

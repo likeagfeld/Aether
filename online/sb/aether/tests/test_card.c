@@ -589,8 +589,32 @@ static void test_version_footer(void)
     CHECK(shot.n_text == 3 && !strcmp(shot.text[2], "SATURN ONLINE"), "'%s'", shot.text[2]);
 }
 
+/* On the call, the first poll not answered yet: what the disc is joining. */
+static void test_joining(void)
+{
+    static const struct { uint32_t start, only; const char* want; } k[] = {
+        { BM, BM, "Joining the game" }, { 0, BM, "Joining the lobby" }, { 0xFE60B651u, BM, "Joining the lobby" },
+        { BM, 0, "Joining the lobby" }, { 0, 0, "Joining the lobby" } };
+    for (unsigned i = 0; i < sizeof(k) / sizeof(k[0]); i++) {
+        test_name = "card: joining the game or the lobby";
+        fake_reset();
+        sbc_pending_game = k[i].start;
+        host.only_game = k[i].only;
+        panel_init(&P, &host);
+        panel_set_online(&P, 1, 0, "WWWWWWWWWWWW");
+        panel_draw(&P, &with_card);
+        CHECK(shot.n_rows > 0 && !strcmp(shot.rows[0].text, k[i].want), "%u: '%s'", i, shot.rows[0].text);
+        panel_start_only(&P, 1);
+        panel_draw(&P, &with_card);
+        CHECK(shot.kind == PANEL_CARD_START && !strcmp(shot.status, "Joining the start..."), "%u: '%s'", i, shot.status);
+    }
+    sbc_pending_game = 0;
+    host.only_game = 0;
+}
+
 int main(void)
 {
+    test_joining();
     test_busy_and_message();
     test_start_only();
     test_lists();

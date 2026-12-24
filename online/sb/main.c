@@ -251,11 +251,13 @@ static bool lite(void) { return sb_lite_return(igr_why, sbc_helper_caps); }
 /* Aether's screens (look.h): this disc's rooms, its cover and Aether's connect steps, guard or not */
 static bool aether_look(void) { return sb_aether_look(sbc_helper_caps); }
 #define ELL "\x80"
+#define CALLING "Calling your DreamPi or PC" ELL
 static const char* words(const char* sb, const char* aether) { return aether_look() ? aether : sb; }
 
 /* The progress box, drawn now: the steps that follow block. */
 static void say(const char* caption)
 {
+    if (PN.screen == PANEL_S_BUSY && !PN.dirty && !strcmp(PN.caption, caption)) return;     /* it is up */
     panel_busy(&PN, caption);
     pn_show();
 }
@@ -639,6 +641,12 @@ static bool hello_here(char name[13])
     return sbc_hello_disc(hello_caps(), 4, P->match_id, my_title(), g_disc[0] ? g_disc : 0, name);
 }
 
+/* What we join is known from WELCOME on, never before: a start of this disc (a room's or a partner's), or the lobby. */
+static void say_joining(void)
+{
+    if (aether_look()) say(sbc_pending_game == P->match_id ? "Joining the game" ELL : "Joining the lobby" ELL);
+}
+
 static bool helper_hello(void)
 {
     char name[13];
@@ -648,6 +656,7 @@ static bool helper_hello(void)
         char line[IGR_DIAG_MAX];
         saturn_io_write_raw((const uint8_t*)line, igr_diag_keep_line(line, IGR_FRONT));
     }
+    say_joining();
     /* a helper that cannot load discs here (no MiSTer): a Satiator can, so say so in a second HELLO */
     if (!g_sat && !no_guard() && !(sbc_helper_caps & SB_CAP_LAUNCH)) {
         g_sat = sat_present() ? 1 : -1;
@@ -691,7 +700,7 @@ static bool helper_dial(void)
 {
     saturn_io_config_t cfg = SATURN_IO_DEFAULTS;
     link_close();
-    say(words("Calling the helper...", "Calling your DreamPi or PC" ELL));
+    say(words("Calling the helper...", CALLING));
     cfg.profile = SATURN_IO_PROFILE_XBAND;
     cfg.on_frame = on_frame;
     cfg.mode = SATURN_IO_MODE_DIAL;
@@ -723,7 +732,7 @@ static bool helper_boot(void)
 {
     if (!link_open()) return false;
     if (saturn_io_modem_dcd() == 1) {
-        say(words("Rejoining the helper...", "Joining the lobby" ELL));
+        say(words("Rejoining the helper...", CALLING));
         for (int i = 0; i < 2; i++) {
             sbc_reattach_marker();
             if (helper_hello()) return true;
@@ -1003,7 +1012,7 @@ static void __attribute__((noreturn)) panel_ui(void)
             retry_at = g_frames;
         }
         if (!g_helper && retry_at && !before(retry_at)) {
-            say(words("Connecting...", "Calling your DreamPi or PC" ELL));
+            say(words("Connecting...", CALLING));
             (void)helper_call();
             panel_busy(&PN, 0);
             pn_online();
