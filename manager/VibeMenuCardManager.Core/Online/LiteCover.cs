@@ -46,6 +46,20 @@ public static class LiteCover
         return (lba + Sectors) * (long)Mode1Sector.Size <= track1Length ? lba : null;
     }
 
+    /// <summary>Whether the Track 01 file at `bin` has a cover in its slot (a few sectors read, never the track).</summary>
+    public static bool Has(string bin)
+    {
+        try
+        {
+            if (Slot(bin, new FileInfo(bin).Length) is not uint lba) return false;
+            using var f = File.OpenRead(bin);
+            var b = new byte[4];
+            f.Position = lba * (long)Mode1Sector.Size + 16;
+            return f.ReadAtLeast(b, 4, throwOnEndOfStream: false) == 4 && b.AsSpan().SequenceEqual("AECV"u8);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
+
     /// <summary>Writes the cover into the slot of Track 01 at the start of `bin` (each sector re-encoded).</summary>
     public static void Write(string bin, uint lba, byte[] cover)
     {

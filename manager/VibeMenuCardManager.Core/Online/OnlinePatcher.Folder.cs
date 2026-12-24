@@ -37,6 +37,7 @@ public static partial class OnlinePatcher
             throw new OnlinePatchException($"the written Track 01 did not verify (md5 {got}, not {want})");
         if (has && !slot.AsSpan().SequenceEqual(LiteCover.Raw(LiteCover.Slot(img.Track1.File, img.Track1.Length)!.Value, cover!)))
             throw new OnlinePatchException("the written Track 01 did not verify (its cover is not the game's)");
+        if (has) OnlineCoverMemo.Note(written, listed);     // copied to a card later, it is known as the list's disc
         return new OnlineReadBack(written, got, has);
     }
 
