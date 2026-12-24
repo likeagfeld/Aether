@@ -40,6 +40,11 @@ namespace VibeMenuCardManager.Core.Online;
 /// <summary>Refused: the message says why in one line; nothing was written.</summary>
 public class RoomDiscException(string message) : Exception(message);
 
+/// <summary>What is kept of an update (ROOM.UPD) was read and is not what was written: a wrong byte, or a file of
+/// another build. Nothing is written from it and it is never removed by itself; the player may clear it
+/// (RoomUpdates.ClearUnreadable). Why: for the log, not for the player.</summary>
+public sealed class RoomRecordException(string why) : IOException($"ROOM.UPD does not read as it was written ({why}): kept as it is, nothing written");
+
 /// <summary>The disc's file cannot be written now (ReadOnly: its Read-only box is ticked or the card refuses; else
 /// another program has it open). Nothing was written, and no journal was made for it: the player frees the file and
 /// saves again. A journal that was there before (an update cut off earlier) stays.</summary>
@@ -367,11 +372,12 @@ public static class RoomDisc
         return w;
     }
 
-    // the first format (sectors to write only) and the second (the old sectors too); both are the magic's length
-    static readonly byte[] JournalMagic1 = "AETHER ROOM UPDATE 1\n"u8.ToArray(), JournalMagic = "AETHER ROOM UPDATE 2\n"u8.ToArray();
+    // the first format (sectors to write only) and today's (its own length, the old sectors, the hash); both are the
+    // magic's length. "UPDATE 2" was a build of this branch that was never given out: its file is not read (ReadJournal)
+    static readonly byte[] JournalMagic1 = "AETHER ROOM UPDATE 1\n"u8.ToArray(), JournalMagic = "AETHER ROOM UPDATE 3\n"u8.ToArray();
 
-    /// <summary>The journal's bytes: the magic, the disc's name for whoever keeps the journal (UTF-8, its length
-    /// first), the track file's length, the number of sectors, each as step, lba and its 2352 bytes; then how many
+    /// <summary>The journal's bytes: the magic, the whole file's length twice (int64 each), the disc's name for
+    /// whoever keeps the journal (UTF-8, its length first), the track file's length, the number of sectors, each as step, lba and its 2352 bytes; then how many
     /// sectors the update writes to and each as lba and the 2352 bytes it had before the update (`old`, in the order
     /// they are first written); then `rest`, the 32 bytes of RestHash; then zlib's CRC-32 of all before it.</summary>
     static byte[] Journal(string disc, long trackLength, List<Write> writes, List<(int Lba, byte[] Sector)> old, byte[] rest)
@@ -380,6 +386,11 @@ public static class RoomDisc
         m.Write(JournalMagic);
         byte[] name = Encoding.UTF8.GetBytes(disc);
         Span<byte> n = stackalloc byte[12];
+        // the whole file's length, twice (ReadJournal: what tells "cut short" from a wrong byte)
+        long total = JournalMagic.Length + 16 + 4 + name.Length + 12 + (long)writes.Count * (5 + Sector) + 4 + (long)old.Count * (4 + Sector) + rest.Length + 4;
+        BinaryPrimitives.WriteInt64BigEndian(n, total);
+        m.Write(n[..8]);
+        m.Write(n[..8]);
         BinaryPrimitives.WriteInt32BigEndian(n, name.Length);
         m.Write(n[..4]);
         m.Write(name);
@@ -457,14 +468,16 @@ public static class RoomDisc
             throw new RoomDiscException($"{name} is not this disc's (the file is another disc, or was changed since the update began): nothing written");
     }
 
-    static IOException Damaged(string why) =>
-        new($"ROOM.UPD does not read as it was written ({why}): kept as it is, nothing written");
+    static RoomRecordException Damaged(string why) => new(why);
 
     /// <summary>A whole journal's sectors and the track length it was made for. Null only for a file that is shorter
     /// than it says it is: cut while it was written, before any sector of the disc was, so it may be removed. A file
     /// that is as long as it says (or longer) and does not check out, or whose first line is not one this build
-    /// writes, is an IOException: it may be a whole journal that reads wrong right now, of a disc that is part-way,
-    /// and is never removed for it.
+    /// reads, is a RoomRecordException (an IOException): it may be a whole journal that reads wrong right now, of a
+    /// disc that is part-way, and is never removed for it.
+    /// "As long as it says": today's format says its own total length right after its first line, twice; two numbers
+    /// that differ are a wrong byte (RoomRecordException), so no wrong byte in a length makes a whole file read as cut
+    /// short. The first format has no such number and is measured by its own counts.
     /// Old: the sectors' bytes before the update, by lba; null in a journal of the first format, or when they are not
     /// one for each place written to (such a journal finishes the update and cannot put the disc back). Hash: the
     /// RestHash it keeps; null in a journal of the first format.</summary>
@@ -473,12 +486,30 @@ public static class RoomDisc
         int at = JournalMagic.Length;
         if (j.Length < at) return null;                                     // not even its first line
         bool first = j.AsSpan(0, at).SequenceEqual(JournalMagic1);
-        if (!first && !j.AsSpan(0, at).SequenceEqual(JournalMagic)) throw Damaged("its first line is not one this Card Manager writes");
-        if (j.Length < at + 4) return null;
+        if (!first && !j.AsSpan(0, at).SequenceEqual(JournalMagic)) throw Damaged("its first line is not one this Card Manager reads");
+        if (!first)
+        {
+            if (j.Length < at + 16) return null;
+            long total = BinaryPrimitives.ReadInt64BigEndian(j.AsSpan(at));
+            if (total != BinaryPrimitives.ReadInt64BigEndian(j.AsSpan(at + 8))) throw Damaged("its two lengths differ");
+            if (total < at + 16) throw Damaged("its length");
+            if (j.Length < total) return null;                              // shorter than it says: cut while it was written
+            if (j.Length > total) throw Damaged("it is longer than it says");
+            at += 16;
+            // from here the file is as long as it says: whatever does not add up is a wrong byte, never "cut short"
+            if (BinaryPrimitives.ReadUInt32BigEndian(j.AsSpan(j.Length - 4)) != CommonHeader.Crc32(j.AsSpan(0, j.Length - 4))) throw Damaged("its checksum");
+        }
+        // the first format: shorter than its counts say is cut short; today's is already as long as it says
+        (string, long, List<Write>, Dictionary<int, byte[]>?, byte[]?)? Shorter()
+        {
+            if (first) return null;
+            throw Damaged("its counts");
+        }
+        if (j.Length < at + 4) return Shorter();
         int nameLength = BinaryPrimitives.ReadInt32BigEndian(j.AsSpan(at));
         at += 4;
         if (nameLength < 0) throw Damaged("its name");
-        if (j.Length < at + (long)nameLength + 12) return null;
+        if (j.Length < at + (long)nameLength + 12) return Shorter();
         string disc = Encoding.UTF8.GetString(j.AsSpan(at, nameLength));
         at += nameLength;
         long length = BinaryPrimitives.ReadInt64BigEndian(j.AsSpan(at));
@@ -489,14 +520,14 @@ public static class RoomDisc
         int olds = 0;
         if (!first)
         {
-            if (j.Length < sectorsEnd + 4) return null;
+            if (j.Length < sectorsEnd + 4) return Shorter();
             olds = BinaryPrimitives.ReadInt32BigEndian(j.AsSpan((int)sectorsEnd));
             if (olds < 0) throw Damaged("its number of old sectors");
             end = sectorsEnd + 4 + (long)olds * (4 + Sector) + RestSize + 4;
         }
-        if (j.Length < end) return null;                                    // shorter than it says: cut while it was written
+        if (j.Length < end) return Shorter();
         if (j.Length > end) throw Damaged("it is longer than it says");
-        if (BinaryPrimitives.ReadUInt32BigEndian(j.AsSpan(j.Length - 4)) != CommonHeader.Crc32(j.AsSpan(0, j.Length - 4))) throw Damaged("its checksum");
+        if (first && BinaryPrimitives.ReadUInt32BigEndian(j.AsSpan(j.Length - 4)) != CommonHeader.Crc32(j.AsSpan(0, j.Length - 4))) throw Damaged("its checksum");
         var w = new List<Write>(count);
         for (int i = 0; i < count; i++, at += 5 + Sector)
             w.Add(new Write(j[at], BinaryPrimitives.ReadInt32BigEndian(j.AsSpan(at + 1)), j.AsSpan(at + 5, Sector).ToArray()));

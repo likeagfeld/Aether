@@ -231,15 +231,15 @@ public class RoomKeptFileTests(RoomDiscVectors v) : IClassFixture<RoomDiscVector
             byte[] bad = (byte[])whole.Clone();
             bad[at] ^= 0x01;
             File.WriteAllBytes(journal, bad);
-            Assert.Throws<IOException>(() => RoomDisc.Resume(track, journal));
-            Assert.Throws<IOException>(() => RoomDisc.PutBack(track, journal));
+            Assert.Throws<RoomRecordException>(() => RoomDisc.Resume(track, journal));
+            Assert.Throws<RoomRecordException>(() => RoomDisc.PutBack(track, journal));
             Assert.Null(RoomDisc.PutBackWrites(journal));
             Assert.True(File.Exists(journal) && bad.AsSpan().SequenceEqual(File.ReadAllBytes(journal)), $"byte {at} wrong: ROOM.UPD was removed or changed");
             Assert.True(half.AsSpan().SequenceEqual(File.ReadAllBytes(track)), $"byte {at} wrong: the disc was written to");
         }
         // longer than it says, too
         File.WriteAllBytes(journal, [.. whole, 0]);
-        Assert.Throws<IOException>(() => RoomDisc.Resume(track, journal));
+        Assert.Throws<RoomRecordException>(() => RoomDisc.Resume(track, journal));
         Assert.True(File.Exists(journal));
         // cut while it was written (shorter than it says): removed, by either way
         foreach (int keep in new[] { 0, 10, 40, whole.Length / 2, whole.Length - 1 })

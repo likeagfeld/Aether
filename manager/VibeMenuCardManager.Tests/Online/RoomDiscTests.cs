@@ -273,7 +273,7 @@ public class RoomDiscTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors>
         Assert.True(before.AsSpan(DiscStamp.Lba * 2352, 2352).SequenceEqual(back[^1].Sector));
     }
 
-    static readonly byte[] Magic1 = "AETHER ROOM UPDATE 1\n"u8.ToArray(), Magic2 = "AETHER ROOM UPDATE 2\n"u8.ToArray();
+    static readonly byte[] Magic1 = "AETHER ROOM UPDATE 1\n"u8.ToArray(), Magic2 = "AETHER ROOM UPDATE 3\n"u8.ToArray();
 
     /// <summary>ROOM.UPD as the Card Manager wrote it before it kept old bytes: built here by hand from the plan.</summary>
     static byte[] Journal1(string disc, long trackLength, List<RoomDisc.Write> plan)
@@ -305,10 +305,12 @@ public class RoomDiscTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors>
         var (track, journal) = Copy(t, before);
         Assert.Throws<IOException>(() => RoomDisc.Update(track, b, journal, n => { if (n == 9) throw new IOException("the card was pulled"); }, "the disc"));
         byte[] half = File.ReadAllBytes(track), now = File.ReadAllBytes(journal), old = Journal1("the disc", before.Length, plan);
-        // today's file: another first line, and after the sectors to write one old sector for each place written to,
-        // then 32 bytes that say which disc it is (a hash of all the update does not write)
-        Assert.True(now.AsSpan(0, Magic2.Length).SequenceEqual(Magic2), "ROOM.UPD does not start with the second format's line");
-        Assert.Equal(old.Length + 4 + plan.Select(w => w.Lba).Distinct().Count() * (4 + 2352) + 32, now.Length);
+        // today's file: another first line, then its own length twice; after the sectors to write one old sector for
+        // each place written to, then 32 bytes that say which disc it is (a hash of all the update does not write)
+        Assert.True(now.AsSpan(0, Magic2.Length).SequenceEqual(Magic2), "ROOM.UPD does not start with today's first line");
+        Assert.Equal(old.Length + 16 + 4 + plan.Select(w => w.Lba).Distinct().Count() * (4 + 2352) + 32, now.Length);
+        Assert.Equal(now.Length, System.Buffers.Binary.BinaryPrimitives.ReadInt64BigEndian(now.AsSpan(Magic2.Length)));
+        Assert.Equal(now.Length, System.Buffers.Binary.BinaryPrimitives.ReadInt64BigEndian(now.AsSpan(Magic2.Length + 8)));
         // the earlier file, as a build without old bytes left it
         Assert.True(old.AsSpan(0, Magic1.Length).SequenceEqual(Magic1));
         File.WriteAllBytes(journal, old);
