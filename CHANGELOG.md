@@ -19,11 +19,14 @@
 ### On the console
 - The game list updates itself at start-up, including games inside folders.
 - Faster start-up and launches; long names scroll.
+- Aether can be started from another menu (Kai, Rings) instead of being the main menu. The first start that way explains where saves are kept.
 
 ### Aether Card Manager
 - **Set up Aether Online** installs and updates the helper on a DreamPi or this computer.
 - **Make Aether Online discs...** makes a game's online disc from your own image, straight onto the SD card, and shows **Update available** when a patch changes.
 - Classic Online and Online Homebrew folders.
+- **How should Aether start?** As your main menu, or launched from another menu, which keeps its own `/autoboot.iso`. Updates keep your choice.
+- A card with no `/menu.bin` can get the official Satiator menu. A `/menu.bin` already on the card is never changed.
 
 ## 0.2 (2026-11-30)
 
