@@ -7,6 +7,7 @@ files is imported. The pieces:
   lab_seats    S5's virtual seats and FIFO stream  lab_stamps   per-hop H-stamps, H1 probes, NTP, CPU
   lab_check    the per-step completeness check     lab_bundle   one archive per DreamPi
   lab_game     S6/S7: a game from recorded inputs between two link tests (the EXIT steps with a game)
+  lab_modem    the modem test's two plans (serial, comp), their table and choice
   lab_summary  the measurements: summary.json's "measure", the lab peer's compact copy, END's screen lines
 The wire is helper/labwire.py (R11's, with the disc-side builders the fake disc uses). Everything lands in
 --lab-dir/S<session>/ as JSON lines (events, results, stamps, probes, check, recovery, ntp, cpu, seats), gate.json and
@@ -29,6 +30,7 @@ import lab_check
 import lab_game
 import lab_gate
 import lab_matrix
+import lab_modem
 import lab_seats
 import lab_session
 import lab_stamps
@@ -49,6 +51,7 @@ LOG_FLUSH_S = 10.0          # the lab log is written this often outside raw wind
 LOG_FLUSH_BYTES = 4 << 20   # ... or once this much waits (rehearsal 3: a line-buffered write per record, on a
                             # sync-mounted SD card, stalled B's helper)
 MIN_FREE_BYTES = 1536 << 20 # no session starts with less free under --lab-dir or --lab-keep
+SOLO_FREE_BYTES = 128 << 20 # ... a modem test's (lab_modem) is minutes long and has no H1 stream
 GZIP_STREAMS = ("probes",)  # H1 at 60 Hz, by far the largest stream: written gzipped
 STREAM_MAX_BYTES = {"probes": 128 << 20}
 
@@ -159,12 +162,15 @@ class LabLog:
         self.files = {}
 
     def put_json(self, name, obj):
+        return self.put_text(name, json.dumps(obj, indent=1, sort_keys=True, default=_default))
+
+    def put_text(self, name, text):
         if self.dir is None:
             return None
         path = os.path.join(self.dir, name)
         tmp = path + ".tmp"
         with open(tmp, "w") as f:
-            json.dump(obj, f, indent=1, sort_keys=True, default=_default)
+            f.write(text)
         os.replace(tmp, path)
         return path
 
@@ -190,10 +196,11 @@ def disk_free(path):
 
 def low_disk(opts):
     """Why no session may start (free space under --lab-dir or --lab-keep below MIN_FREE_BYTES), or None."""
+    need = SOLO_FREE_BYTES if lab_modem.is_plan(opts.plan) else MIN_FREE_BYTES
     for path in (opts.dir, opts.keep):
         free = opts.disk_free(path) if path and opts.disk_free else None
-        if free is not None and free < MIN_FREE_BYTES:
-            return "%.2f GB free under %s, below %.1f GB" % (free / 1e9, path, MIN_FREE_BYTES / float(1 << 30))
+        if free is not None and free < need:
+            return "%.2f GB free under %s, below %.1f GB" % (free / 1e9, path, need / float(1 << 30))
     return None
 
 
@@ -273,6 +280,7 @@ class Lab:
         self.log = LabLog(self.opts.dir, self.clock, self.mono_ns, self.real_ns)
         self.port = Port(self)
         self.label = self.opts.role
+        self.solo = lab_modem.is_plan(self.opts.plan)   # one console's modem test: no other helper has a part in it
         self.session = None
         self.sid = None
         self.tx_bytes = 0
@@ -377,7 +385,7 @@ class Lab:
                                            checker=self.checker.check)
         self.session.on_done = self._step_done
         self.session.on_rtt = self.stamps.on_pong
-        self.session.end_lines = lambda: lab_summary.screen(self)
+        self.session.end_lines = lambda: (lab_modem if self.solo else lab_summary).screen(self)
         self.session.away_judge = self.games.judge
         self.session.away_failed = self.games.away_failed
         self.session.ready = lambda: self.gate.passed
@@ -471,6 +479,8 @@ class Lab:
         return False
 
     def on_datagram(self, p, body):
+        if self.solo:
+            return
         kind = body[0]
         if self.peer_hid is None:
             self.peer_hid = p.hid
@@ -578,7 +588,7 @@ class Lab:
 
     def peer(self):
         L = self.helper.links
-        if not L:
+        if not L or self.solo:
             return None
         live = [p for p in L.peers.values() if p.state == "linked"]
         if self.opts.peer:
@@ -593,7 +603,7 @@ class Lab:
         """Why the lab peer cannot be told, or None (S0 stops on it): a --lab-peer that is not linked, or several
         helpers linked and none named. No helper linked at all is one console's session."""
         L = self.helper.links
-        if not L:
+        if not L or self.solo:
             return None
         live = [p for p in L.peers.values() if p.state == "linked"]
         if self.opts.peer:
@@ -839,7 +849,7 @@ class Lab:
         if self.label != "A":
             return None
         p = self.opts.plan
-        if p is None or p in ("full", "short") + tuple(lab_matrix.PLANS):
+        if self.solo or p is None or p in ("full", "short") + tuple(lab_matrix.PLANS):
             return p or "full"
         if isinstance(p, str):
             with open(p, encoding="utf-8") as fh:
@@ -879,6 +889,8 @@ class Lab:
         if run.step.probe == lw.P_IDENT and run.outcome != lab_session.DONE and not self.gate.passed and \
                 run.attempt >= 1:
             self._stop("console %s: IDENT failed twice (%s): the gate cannot pass" % (self.label, run.why))
+        if self.solo:
+            lab_modem.step_done(self, run)
         if run.step.probe == lw.P_END:
             self.finish()
         redo = run.outcome in (lab_session.FAILED, lab_session.INCOMPLETE) and run.attempt < 2
@@ -898,6 +910,7 @@ class Lab:
         if tell:
             self._peer_send(dict(op="stop", why=why))
         self.gate.write_report(stop=why)
+        self._modem_table()
         self.log.keep(self.opts.keep)   # --lab-dir is a temp folder: a stopped session is kept as END's is
 
     def finish(self):
@@ -926,10 +939,18 @@ class Lab:
                                                    steps=self.session.summary(), stopped=self.stopped,
                                                    counts=self.log.counts, h1=h1, valid=not flags, flags=flags,
                                                    before_end=self._before_end(), measure=measure))
+        self._modem_table()
         if self.opts.keep and self.log.dir and \
                 os.path.abspath(os.path.dirname(self.log.dir)) != os.path.abspath(self.opts.keep):
             self.log.write("events", ev="kept", to=os.path.join(self.opts.keep, os.path.basename(self.log.dir)))
             self.log.keep(self.opts.keep)
+
+    def _modem_table(self):
+        if self.solo and self.session is not None:
+            try:
+                lab_modem.write(self)
+            except Exception as e:      # noqa: BLE001 - as the summary's numbers
+                self.log.write("events", ev="modem_table", error=repr(e))
 
     def _before_end(self):
         """The summary screen's two counts, of the steps before END, and what each counts (rehearsal 2, O4)."""

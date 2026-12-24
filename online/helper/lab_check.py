@@ -142,6 +142,9 @@ class Checker:
                                                                  len(run.params.get("cmds", []))))
             if "recovery" not in run.helper:
                 p.append("no recovery timing (L8)")
+            div = run.params.get("div")
+            if div and not r.get("fallback") and r.get("div") != div and not (r.get("div") is None and div == 8):
+                p.append("the call is at UART divisor %s, not the %d asked" % (r.get("div"), div))
             if r.get("fallback") and run.step.meta.get("knob", "default") != "default":
                 p.append("the dial fell back to the modem's defaults: its call is not setup %s" %
                          run.step.meta.get("setup"))

@@ -500,7 +500,9 @@ class Recovery:
 
     def prepare(self, run, session):
         import lab_matrix
+        import lab_modem
         lab_matrix.write_ctl(self.lab, run)
+        lab_modem.prepare(self.lab, run)
 
     def on_result(self, run, session):
         last = getattr(self, "last", None)
@@ -514,6 +516,7 @@ class Recovery:
         elif last and "accepted" in last:
             rec.update(accept_after_call_down_s=round((last["accepted"][0] - last["down"][0]) / 1e9, 3))
         run.helper["recovery"] = rec
+        run.helper["dial_text"] = (self.lab.ltgo or {}).get("dial")
         run.helper["wrapper"] = read_wrapper_out(self.lab.opts.wrapper_out, run.step.meta.get("setup"))
         self.lab.log.write("recovery", ev="dial", **rec)
 

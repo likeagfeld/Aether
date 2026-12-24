@@ -82,6 +82,9 @@ class FakeDisc:
         satiator_unknown=False,     # IDENT says it could not tell whether a Satiator is there (byte 0)
         no_result=(),               # probe names whose RESULT never comes (the step is ACKed, then nothing)
         tpf16={},                   # probe name -> the ticks per field x16 its common block reports
+        on_dial=None,               # callable(params) -> cfg entries for the call that DIAL makes
+        dial_text=b"\\N3W2",        # LT_GO's dial text
+        dial_div=None,              # (asked, used, answer) in a DIAL's result (None: a disc with one serial speed)
         dial_atd=1500,              # a DIAL's ATD -> CONNECT fields (None: not measured)
         dial_missed=0,              # the fields a DIAL's blocking modem I/O kept from the polled count
         end_window_short=0,         # END's window writes this many bytes less than were waiting (O3)
@@ -152,7 +155,7 @@ class FakeDisc:
         sb, lw = self.sb, self.lw
         caps = HELLO_CAPS | (lw.CAP_LAB if self.cfg["hello_lab"] else 0)
         hello = bytes([5]) + struct.pack(">II", caps, sb.LT_MATCH) + bytes([9]) + b"LINK TEST"
-        go = lw.go_body(self.cfg["connect"], b"\\N3W2", self.cfg["caps"], b"%s-%s" % (
+        go = lw.go_body(self.cfg["connect"], self.cfg["dial_text"], self.cfg["caps"], b"%s-%s" % (
             self.cfg["version"].encode(), self.cfg["commit"].encode()), go_ver=self.cfg["go_ver"])
         return sb.encode(sb.T_HELLO, 1, hello), sb.encode(sb.T_LT_GO, 2, go)
 
@@ -379,6 +382,8 @@ class FakeDisc:
                              size=p["size"], next=now)
         elif probe == lw.P_DIAL:
             st["redial"] = True
+            if self.cfg["on_dial"]:
+                self.cfg.update(self.cfg["on_dial"](p))
             self.hang_up("dial", self.cfg["redial_s"])
         elif probe in (lw.P_FIFO, lw.P_SEAT):
             total = p["fields"] if probe == lw.P_SEAT else p["steps"] * p["fields_per_step"]
@@ -450,7 +455,8 @@ class FakeDisc:
             ans = cfg["dial_answer"] or ["OK"] * len(p["cmds"])
             return lw.dial_result(p["setup"], [(fl, ans[i] if i < len(ans) else "OK", "%s\n" % (
                 ans[i] if i < len(ans) else "OK")) for i, (fl, _) in enumerate(p["cmds"])],
-                cfg["connect"].decode(), cfg["dial_atd"], 1 if cfg["dial_fallback"] else 0, cfg["dial_missed"])
+                cfg["connect"].decode(), cfg["dial_atd"], 1 if cfg["dial_fallback"] else 0, cfg["dial_missed"],
+                div=cfg["dial_div"])
         if probe == lw.P_FIFO:
             per = st.get("per_step") or [0] * p["steps"]
             holds = st.get("holds") or [None] * p["steps"]

@@ -17,7 +17,7 @@ M1 setups (each on both ends unless S0 recorded that a modem refused it):
   v32, v22b      +MS=V32 (9600), +MS=V22B (2400) both ends
   direct, direct_v32b, direct_v32   \\N1 both ends (alone, and with the modulation)
   today, today_comp_off   the answering modem only: +MS=V32B as every DreamPi answers now, and that with %C0
---lab-plan modem | xband | netlink | latency name the rows (PLANS).
+--lab-plan modem | xband | netlink | latency name the rows (PLANS); serial | comp are lab_modem's.
 """
 
 import json
@@ -26,6 +26,7 @@ import threading
 import time
 
 import labwire as lw
+import lab_modem
 import lab_seats
 import lab_session as ls
 
@@ -133,6 +134,8 @@ def plan(lab, which, session):
     if isinstance(which, (list, tuple)) and all(isinstance(s, ls.Step) for s in which):
         return list(which)              # tests and rehearsals: the Steps themselves
     scale = getattr(lab.opts, "scale", 1.0) if lab is not None else 1.0
+    if lab_modem.is_plan(which):
+        return lab_modem.steps(which, max(60, int(MATRIX_FIELDS * scale)))
     if isinstance(which, str) and which in PLANS:
         return modem_plan(lambda fields: max(60, int(fields * scale)), PLANS[which])
     short = which == "short"
@@ -284,7 +287,7 @@ def write_ctl(lab, run, now=None):
     m = run.step.meta
     path = lab.opts.ctl
     run.helper["ctl"] = None
-    if not path:
+    if not path or not m.get("service"):    # lab_modem's rows: the DreamPi as it is
         return None
     if m.get("service") == "dreampi":
         try:

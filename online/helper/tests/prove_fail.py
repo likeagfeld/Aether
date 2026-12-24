@@ -18,6 +18,8 @@ SBC = os.path.join(SB, "sbc.c")
 LW = os.path.join(REPO, "helper", "labwire.py")
 NLC = os.path.join(SB, "nlc.c")
 LTC = os.path.join(SB, "linktest", "lt.c")
+LABPY = {n: os.path.join(REPO, "helper", n + ".py") for n in ("lab_modem", "lab_session", "lab_check", "lab_mode",
+                                                              "lab_matrix", "lab_stamps")}
 LAB = {n: os.path.join(SB, "linktest", n + ".c") for n in ("lab", "labsd", "labprobe", "labseat", "labwire")}
 SATRET = os.path.join(SB, "satret.c")
 IGRKEEP = os.path.join(SB, "igrkeep.c")
@@ -31,6 +33,70 @@ MENU_SBC = os.path.join(REPO, "sbc.c")                          # the menu's cli
 MKROOMS = os.path.join(REPO, "tools", "mkrooms.py")
 
 MUTATIONS = [
+    (LABPY["lab_modem"], 'modem test: the serial rows are not reversed',
+     '(4, 1), (4, 1), (8, 1), (4, 0), (8, 0))', '(4, 1), (8, 0), (4, 0), (8, 1), (4, 1))'),
+    (LABPY["lab_modem"], 'modem test: comp dials another speed',
+     '"comp": ((8, 0), (8, 1), (8, 0)', '"comp": ((8, 0), (4, 1), (8, 0)'),
+    (LABPY["lab_modem"], 'modem test: no report is asked for',
+     'comp=comp, mod=0, rep=1', 'comp=comp, mod=0, rep=0'),
+    (LABPY["lab_modem"], 'modem test: the speed is not sent',
+     'rep=1, div=div,', 'rep=1, div=8,'),
+    (LABPY["lab_modem"], 'modem test: a void row is dialled three times',
+     'line.retry = "once"', 'line.retry = True'),
+    (LABPY["lab_modem"], 'modem test: a void row is not dialled again',
+     'line.retry = "once"', 'line.retry = False'),
+    (LABPY["lab_modem"], 'modem test: the second dial asks for the report again',
+     '        run.params["rep"] = 0', '        pass'),
+    (LABPY["lab_modem"], 'modem test: the second dial never asks for the report',
+     ' and not any(\n            r.step.probe == lw.P_DIAL and r.outcome == ls.DONE and r.params.get("rep") for r in lab.session.history):', ':'),
+    (LABPY["lab_modem"], 'modem test: a fallback is not named',
+     '        if res.get("fallback"):\n', '        if False:\n'),
+    (LABPY["lab_modem"], 'modem test: no error correction counts',
+     'said["ec"] not in ("lapm", "unknown")', 'said["ec"] not in ("lapm", "unknown", "none")'),
+    (LABPY["lab_modem"], 'modem test: an unknown error correction is void',
+     'said["ec"] not in ("lapm", "unknown")', 'said["ec"] not in ("lapm",)'),
+    (LABPY["lab_modem"], 'modem test: compression still on counts',
+     'said["comp"] not in ("none", "unknown")', 'False'),
+    (LABPY["lab_modem"], 'modem test: a refused %C0 counts',
+     'took.group(1) != "ok"', 'False'),
+    (LABPY["lab_modem"], 'modem test: loss is not looked at',
+     '("lost", "more lost"), ', ''),
+    (LABPY["lab_modem"], 'modem test: bad packets are not looked at',
+     ', ("bad", "more bad"))', ',)'),
+    (LABPY["lab_modem"], 'modem test: the 99% is not looked at',
+     'if round(s["p99"]) > round(ref["p99"]):', 'if False:'),
+    (LABPY["lab_modem"], 'modem test: the faster speed wins a tie',
+     'key=lambda s: (s["ask"][0], -s["median"])', 'key=lambda s: -s["median"]'),
+    (LABPY["lab_modem"], 'modem test: a tie is wider',
+     'NEAR_MS = 4.0', 'NEAR_MS = 4.5'),
+    (LABPY["lab_modem"], 'modem test: worth having in one row is enough',
+     'min(pick["gains"]) < WORTH_MS', 'max(pick["gains"]) < WORTH_MS'),
+    (LABPY["lab_modem"], 'modem test: one row is enough',
+     'pick["counted"] < 2 or ', ''),
+    (LABPY["lab_modem"], 'modem test: a small gain is not dropped',
+     'gain < DROP_MS', 'gain < 0'),
+    (LABPY["lab_modem"], 'modem test: unconfirmed is not said',
+     '        if pick["unconfirmed"]:', '        if False:'),
+    (LABPY["lab_modem"], 'modem test: no file',
+     '    if lab.log.dir:', '    if False:'),
+    (LABPY["lab_modem"], 'modem test: the screen is too long',
+     'return [x[:38] for x in out][:20]', 'return out + [""] * 9'),
+    (LABPY["lab_session"], 'modem test: a once step is run at the end too',
+     ' and r.step.retry != "once"', ''),
+    (LABPY["lab_check"], 'modem test: another serial speed passes',
+     'if div and not r.get("fallback")', 'if False and not r.get("fallback")'),
+    (LABPY["lab_mode"], 'modem test: another helper stops it',
+     '        if self.solo:\n            return\n        kind = body[0]', '        kind = body[0]'),
+    (LABPY["lab_mode"], 'modem test: another helper is waited for',
+     '        if not L or self.solo:\n            return None\n        live = [p for p in L.peers.values() if p.state == "linked"]\n        if self.opts.peer:\n            live', '        if not L:\n            return None\n        live = [p for p in L.peers.values() if p.state == "linked"]\n        if self.opts.peer:\n            live'),
+    (LABPY["lab_mode"], 'modem test: END shows the usual numbers',
+     '(lab_modem if self.solo else lab_summary).screen(self)', 'lab_summary.screen(self)'),
+    (LABPY["lab_mode"], 'modem test: nothing is kept when it stops',
+     '        self.gate.write_report(stop=why)\n        self._modem_table()\n', '        self.gate.write_report(stop=why)\n'),
+    (LABPY["lab_matrix"], 'modem test: the DreamPi is told of it',
+     '    if not path or not m.get("service"):', '    if not path:'),
+    (LABPY["lab_stamps"], "modem test: the modem's answers are lost",
+     '(self.lab.ltgo or {}).get("dial")', 'None'),
     (BUPRAW, "bupraw: an unreadable file is no file", "    return own && (!mine || (mine > 0 && mine == got));", "    return own && (mine <= 0 || mine == got);"),
     (BUPRAW, "bupraw: a file that did not come back is written", "    return own && (!mine || (mine > 0 && mine == got));", "    return own && mine >= 0;"),
     (BUPRAW, "bupraw: a host with no file makes none", "    return own && (!mine || (mine > 0 && mine == got));", "    return own && mine > 0 && mine == got;"),
@@ -2122,6 +2188,7 @@ MUTATIONS = [
 
 LAB_ENV = {LW: "LABWIRE_UNDER_TEST", NLC: "NLC_UNDER_TEST", LTC: "LTC_UNDER_TEST"}
 LAB_ENV.update({v: "LABC_UNDER_TEST" for v in LAB.values()})
+LAB_ENV.update({v: "LAB_PY_UNDER_TEST" for v in LABPY.values()})
 LAB_ENV[SATRET] = "SATRET_UNDER_TEST"
 LAB_ENV[MENU_SBC] = "MENU_SBC_UNDER_TEST"
 LAB_ENV[IGRKEEP] = "IGRKEEP_UNDER_TEST"
@@ -2169,6 +2236,8 @@ def main():
                     C: ["test_sbhelper"], SBC: ["test_lobby.MenuClientC"]}.get(path, ["test_lab"])
             if what.startswith("active:"):
                 mods = ["test_agent_notes"] if "flag" in what else active_mods()
+            elif what.startswith("modem test:"):
+                mods = ["test_lab_modem"]
             elif what.startswith("switch:"):
                 mods = ["test_switch"]
             elif what.startswith("per player:"):

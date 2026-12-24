@@ -99,7 +99,8 @@ class Step:
     """One planned step. params: a dict (labwire.parse_params' keys). raw_s: the raw window's length when its ACK
     says raw. blobs: {blob id: bytes} sent with LAB_LOAD before the step. meta: what the plan says about it (setup,
     service, profile, sync: both consoles start it together). retry: True (once at once, once at the end), "end" (once,
-    at the end) or False. lead: the step that must run, done, right before this one (a LINE's DIAL)."""
+    at the end), "once" (at once, never at the end) or False. lead: the step that must run, done, right before this one (a
+    LINE's DIAL)."""
 
     def __init__(self, name, sstep, probe, params=None, budget=60, raw_s=0.0, expect_drop=False, meta=None,
                  blobs=None, retry=True, lead=None):
@@ -601,7 +602,7 @@ class Session:
                     self.at_end += [(s, 1) for s in unit]   # once, at the end
             elif r.attempt == 0:
                 self.queue.extendleft(reversed([(s, 1) for s in unit]))     # once at once
-            elif r.attempt == 1:
+            elif r.attempt == 1 and r.step.retry != "once":
                 self.at_end += [(s, 2) for s in unit]       # once more at the end
         later = getattr(self, "redo_after", None)
         if later is not None and later[0] == r.step.name:

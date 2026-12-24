@@ -16,7 +16,8 @@ What is checked, for console X:
 The clock is not checked (#20, 19:43Z): NTP's offset, root distance and jitter go in the report and ntp.jsonl as
 data, and the run's validity is R2's drift check on H1 at the end (lab_stamps.h1_analysis).
 SBHELPER_LAB_ANY_CARD=1, for the one-console modem plans (lab_matrix.PLANS) only: a build or card that differs from
-the pin, or cannot be checked, is noted "not checked" and the run goes on. A disc with no lab mode still stops.
+the pin, or cannot be checked, is noted "not checked" and the run goes on; lab_modem's plans always do so. A disc
+with no lab mode still stops.
 """
 
 import hashlib
@@ -39,7 +40,7 @@ class Gate:
         self.report = dict(console=lab.label, checks=[], ok=None)
         self.mine = None            # what we tell the peer
         self.passed = False
-        self.any_card = os.environ.get("SBHELPER_LAB_ANY_CARD") == "1" and self._modem_plan()
+        self.any_card = lab.solo or os.environ.get("SBHELPER_LAB_ANY_CARD") == "1" and self._modem_plan()
         self._waive = False         # while the card is checked with any_card: a miss is noted, not a stop
         self._md5s = {}             # Track 01 path -> (size, mtime, md5): from_files' hashes, made ahead
         self._prefetch = None
