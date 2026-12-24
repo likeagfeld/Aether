@@ -86,6 +86,10 @@ jobs:
         with: { persist-credentials: false, fetch-depth: 0 }
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with: { python-version: "3.13" }
+      # the card's draw, lists and prove_lists tests compile Rudger's public libraries on the host (MIT, the commit
+      # menu/lib/saturn-io names); without them online/sb/aether/tests/run.sh printed one SKIPPED line and went green
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: R11/saturn-libs, ref: 060f2d32ed0f1f7f57c22dfc170c60288ddc1f7c, path: build/saturn-libs, persist-credentials: false }
       # Pillow: bomberman's test_mkbomb loads its harness, whose emulator module imports it
       - run: python -m pip install Pillow==12.2.0
       - name: service, tools
@@ -106,6 +110,8 @@ jobs:
           test -z "$bad" || { echo "failed:$bad"; exit 1; }
       - name: switchboard panel and card (C)
         if: ${{ !cancelled() }}
+        env:
+          SATURN_LIBS: ${{ github.workspace }}/build/saturn-libs
         run: |
           mkdir -p build/skips
           sh online/sb/panel/tests/run.sh 2>&1 | tee build/skips/panel.out
