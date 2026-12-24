@@ -6705,7 +6705,12 @@ class Lockstep:
         return out
 
     def _stop_tick(self, now):
-        st = self.stop
+        st, e = self.stop, self.edge
+        if e is not None:               # who sends no pad any more would keep the others from the stop frame
+            for s in e.not_run()[0] + [self.src] * self.feed.leave_gone(now):
+                if s < e.nsrc and not e.gone(s) and not e.watching(s):
+                    log.info("lockstep %08X: seat %d (%s) sends no more pads: idle to the stop from frame %d", self.sid,
+                             s + 1, self._src_name(s), e.drop(s))
         if now - st["sent"] >= LS_START_S:
             st["sent"] = now
             body = struct.pack(">III", self.sid, st["frame"], st["game"])

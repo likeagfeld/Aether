@@ -6,6 +6,7 @@ import struct
 import unittest
 
 import test_edge_checks
+from test_leave import LEAVE
 
 sb = test_edge_checks.sb
 
@@ -288,6 +289,42 @@ class NeverRan(test_edge_checks.Game):
         self.start(("A", "B"), "")
         self.on(5)
         self.assertEqual(self.h.runs, {})
+
+
+class Stop(test_edge_checks.Game):
+    """The host's stop is a frame ahead of everyone: who sends no more pads must not keep the others from it."""
+
+    def ends_in(self, how, dead=(), secs=12.0):
+        """Seconds until every session is over; the consoles that stay stop at the same frame."""
+        ls = self.game(("A", "B", "C"))
+        dead = [self.cons[i] for i in dead]
+        self.play(6, skip=lambda i, c: c in dead)
+        how(ls)
+        stop, t = ls[0].ls.stop, self.clock()
+        while any(l.ls.sid is not None for l in ls):
+            self.assertLess(self.clock() - t, secs)
+            for c in self.cons:
+                if c not in dead:
+                    c.tick()
+            self.advance(0.05, dt=0.05)
+            stop = stop or ls[0].ls.stop
+        self.assertEqual({len(c.frames) for c in self.cons if c not in dead and not c.quiet}, {stop["frame"]})
+        return self.clock() - t
+
+    def test_a_console_that_never_ran(self):
+        self.assertLess(self.ends_in(lambda ls: ls[0].rooms.switch(0), dead=(2,)), 3)
+
+    def test_the_hosts_own_console_reset_itself_and_its_hook_sends_no_keepalive(self):
+        def leave(ls):
+            ls[0].ls._saturn_quiet = lambda now: False
+            ls[0].ls.from_saturn(sb.ls_up(self.cons[0].run, 0x0F, lead=LEAVE))
+            self.cons[0].quiet = True
+        self.assertLess(self.ends_in(leave), sb.LS_LEAVE_GONE_S + 2.5)
+
+    def test_every_console_there_is_waited_for_with_its_pads(self):
+        self.assertLess(self.ends_in(lambda ls: ls[0].rooms.switch(0)), 3)
+        self.assertNotEqual({f[1] for f in self.cons[0].frames[-40:]}, {0})
+        self.assertFalse(self.lines.having("sends no more pads"))
 
 
 class Words(unittest.TestCase):
