@@ -104,13 +104,15 @@ public static class RoomUpdates
 
     /// <summary>Finishes a cut-off update, before the card's lists are written: what was done, in a sentence, or null
     /// when nothing waited. A journal cut while it was written is removed (the disc is as it was); one whose disc is
-    /// no longer on the card is removed too.</summary>
+    /// no longer on the card is removed too. IOException when the card does not give the journal back or does not take
+    /// the writes: the journal stays.</summary>
     public static string? ResumePending(CardFs fs)
     {
         string journal = fs.Host(JournalSdPath);
         if (!File.Exists(journal)) return null;
         fs.Verify();
-        if (RoomDisc.Pending(journal) is not string disc) { File.Delete(journal); return null; }
+        // removed only when it was read and is not a whole journal; a card that does not give it back throws here
+        if (RoomDisc.PendingOrThrow(journal) is not string disc) { File.Delete(journal); return null; }
         if (TrackOf(fs.Root, disc) is not string track)
         {
             File.Delete(journal);

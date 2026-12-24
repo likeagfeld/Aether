@@ -502,6 +502,10 @@ public static class RoomDisc
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
+    /// <summary>As Pending, for whoever may then remove the journal: a journal the card does not give back right now is
+    /// an IOException here, never "not one" (removed for that, the disc it belongs to could not be finished any more).</summary>
+    internal static string? PendingOrThrow(string journal) => File.Exists(journal) && ReadJournal(ReadFile(journal)) is { } j ? j.Disc : null;
+
     /// <summary>Finishes an update that was cut off: a whole journal is written to the disc again from its first
     /// sector and removed (true); one cut while it was written is removed, the disc being as it was (false). False
     /// with no journal. RoomDiscException when the journal is for another file (the track's length differs), and
