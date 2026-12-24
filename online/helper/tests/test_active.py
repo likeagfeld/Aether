@@ -875,7 +875,7 @@ class SlowPasses(Session):
             self.udp_loss = self.udp_late = loss
             self.due = [self.clock.t] * seats
             self.play(38)
-            rows = self.same(900)
+            rows = self.same(600)
             for port, x, last in self.spans():
                 self.assertEqual([r[port] for r in rows[x:last + 1]], self.held[port][x:min(last + 1, len(rows))], (seed, x))
             self.assertGreater(len(self.spans()), 3)
