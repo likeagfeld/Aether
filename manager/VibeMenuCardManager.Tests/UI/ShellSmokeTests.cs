@@ -16,7 +16,7 @@ public static class HeadlessApp
     public static Action? BeforePlatformForTests;
 
     /// <summary>How many set-ups were done again (see Run).</summary>
-    public static int SetUpsDoneAgain => s_again;
+    public static int SetUpsDoneAgain => Volatile.Read(ref s_again);
     static int s_again;
 
     public static AppBuilder BuildAvaloniaApp()
