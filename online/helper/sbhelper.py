@@ -5836,13 +5836,14 @@ class EdgeSession:
 
     def _catch_up(self, f, r):
         """The run our pad for frame f is sampled at, r by the schedule. After a lowering it runs a little behind: only
-        a pad equal to the one before is skipped, so no short press is lost. Every other helper plays what we send."""
+        a pad equal to the one before is skipped, so no short press is lost. Every other helper plays what we send.
+        A game's own protocol waits for one as long as it takes: none of its slots may be lost."""
         q = self.last_run + 1
         if r <= q or self.last_run < 0:
             self.behind = None
             return r
         self.behind = f if self.behind is None else self.behind
-        if f - self.behind >= EDGE_CATCH_RUNS:
+        if f - self.behind >= EDGE_CATCH_RUNS and self.width != LS_TRANSPORT:
             return r
         return q + 1 if self.mine.get(q, self.last_own) == self.last_own else q     # one a frame: a hold stays a hold
 

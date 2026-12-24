@@ -187,10 +187,10 @@ class Start(unittest.TestCase):
 class CatchUp(unittest.TestCase):
     """A delay that drops 14 -> 7 at one frame, by what the seat's player does then."""
 
-    def drop(self, pads, to=7, start=14, runs=600, at=200):
+    def drop(self, pads, to=7, start=14, runs=600, at=200, width=2):
         """(the pads played, the seat's session, the frames another helper waited for it past those before the drop)."""
-        host = sb.EdgeSession(0, 2, start, host=True, width=2)
-        peer = sb.EdgeSession(1, 2, start, width=2)
+        host = sb.EdgeSession(0, 2, start, host=True, width=width)
+        peer = sb.EdgeSession(1, 2, start, width=width)
         rows, late = [], 0
         for r in range(runs):
             if r == at:
@@ -232,6 +232,15 @@ class CatchUp(unittest.TestCase):
         played, _, _ = self.drop(num)
         self.assertEqual([f + 1 - x for f, x in enumerate(played) if self.frame <= f < end], [14] * sb.EDGE_CATCH_RUNS)
         self.assertEqual({f + 1 - x for f, x in enumerate(played) if f >= end}, {7})
+
+    def test_a_games_own_protocol_loses_no_slot(self):
+        """WarCraft II's 12 bytes: a new message in every run, then in some of them, then none."""
+        slot = lambda r: r + 1 if r < 400 else r + 1 if r < 500 and r % 3 else 0      # noqa: E731
+        rows, seat, late = self.drop(slot, width=sb.LS_TRANSPORT)
+        sent = [slot(r) for r in range(len(rows) - 14) if slot(r)]
+        self.assertEqual([x for a, x in zip([0] + rows, rows) if x and x != a][:len(sent)], sent)
+        self.assertEqual((late, rows[-1]), (0, 0))
+        self.assertIsNone(seat.behind)                  # and in the quiet its delay came down
 
     def test_an_idle_player_is_there_in_as_many_frames_as_it_dropped(self):
         rows, seat, _ = self.drop(lambda r: pp.A if r >= 260 else 0)
