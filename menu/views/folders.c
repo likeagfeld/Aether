@@ -1224,10 +1224,12 @@ static OM_COLD void launch_opts(const om_card *c, uint16_t idx, const om_lib_ent
     }
     g->opts.loader = ch.loader;
     /* om_igr_want's inputs, fetched once here (never again at the OM_HO_NO_IGR site below: the caller
-     * mirrors this result instead of re-deriving it, so the two cannot drift) */
-    g->opts.igr = (uint8_t)om_launch_igr(room, s_ps.set.igr, per_igr, cflags);
+     * mirrors this result instead of re-deriving it, so the two cannot drift). s_ret_link, not room: an Aether
+     * Online disc started from the library comes back on its call as a room's game does (ONLINE.INI ret=1), so
+     * its return stub is sealed whatever In Game Reset says; its loader stays the player's */
+    g->opts.igr = (uint8_t)om_launch_igr(s_ret_link, s_ps.set.igr, per_igr, cflags);
     /* the Cheats row over SETTINGS.INI cheats=; LAUNCHER.BIN reads the game's CHEATS.PAK row (ckey) */
-    g->opts.cheats = (uint8_t)om_launch_cheats(room, s_ps.set.cheats, per_ch);
+    g->opts.cheats = (uint8_t)om_launch_cheats(s_ret_link, s_ps.set.cheats, per_ch);
     memcpy(g->opts.ckey, e->key, sizeof g->opts.ckey - 1);
     if (g->meta2[0] && strlen(g->meta2) + sizeof OM_SEP_DOT < sizeof g->meta2)
         strcat(g->meta2, OM_SEP_DOT);
