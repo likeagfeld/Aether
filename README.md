@@ -4,6 +4,8 @@ Aether is a game menu for the Satiator on the Sega Saturn. It shows your games w
 
 Aether Card Manager is its PC app (Windows, macOS, Linux). It sets up the SD card and manages covers, names, backups and online discs.
 
+Website, with a guided setup for Aether Online: [aetheronline.duckdns.org](https://aetheronline.duckdns.org)
+
 ![Aether in action](docs/images/demo.gif)
 
 ## Contents
@@ -25,6 +27,7 @@ Aether Card Manager is its PC app (Windows, macOS, Linux). It sets up the SD car
 - **New in 0.3: Aether Online Lite.** Online discs also play from a burned CD-R or another drive, in the same rooms. See [Aether Online Lite](#playing-without-a-satiator-aether-online-lite).
 - **New in 0.3:** an online helper for your DreamPi or PC that the Card Manager installs and that keeps itself up to date.
 - **New in 0.3:** the console keeps its game list up to date by itself. Games you add or remove, also inside folders, show up at the next start-up, with no slow rescan.
+- **New in 0.3:** Aether can stay next to another menu, such as Satiator Menu Kai or Rings, and be launched from it. See [Aether as your main menu, or from another menu](#aether-as-your-main-menu-or-from-another-menu).
 - **New in 0.3:** faster start-up and launches, a smoother start-up animation, and long names that scroll instead of being cut off.
 - Cover art in the game list and on the loading screen
 - Launch Options for each game: loader, saves, save slot, cheats, In Game Reset
@@ -123,6 +126,8 @@ Play Saturn games online in lobbies and rooms, over a NetLink modem. Aether Onli
 2. Make the online discs of your games with the Card Manager.
 3. On the Saturn, open **Aether Online** at the top of the game list and pick **Connect**.
 
+The [website](https://aetheronline.duckdns.org) asks three questions and gives you the steps for your setup.
+
 ### What you need
 
 - A NetLink modem, and a Satiator with Aether.
@@ -146,7 +151,7 @@ The helper answers your Saturn's call. The Card Manager installs it.
 
 **On a Windows PC**
 
-1. Click **Set up Aether Online**, pick **This computer** and click **Install**.
+1. Click **Set up Aether Online**, pick **Windows PC** (marked This computer) and click **Install**.
 2. Confirm your modem's COM port. The Card Manager sets up eaudunord's latest NetLink tunnel in its own folder and leaves your own setup alone.
 
 You don't install Python on Windows: the Card Manager downloads its own during this set-up, so the PC needs the internet for it.
@@ -165,7 +170,7 @@ The helper updates itself every 15 minutes, only between games, and only to a ve
 
 **Aether does not include or download any games. To make Aether Online discs you must supply your own legally obtained game disc images; only patches are provided.**
 
-Open your SD card in the Card Manager, click **Make Aether Online discs...**, pick a game and your own disc image (Redump, or TOSEC of the same release), then **Make disc** and **Save changes**. The disc goes into the card's AetherOnlineGames folder. Only a small patch is downloaded. When a game's patch is updated, the Card Manager shows **Update available**; **Update** remakes the disc from your image.
+Open your SD card in the Card Manager, click **Make Aether Online discs...**, pick a game and your own disc image (Redump, or TOSEC of the same release), then **Make disc** and **Save changes**. The disc goes into the card's AetherOnlineGames folder. Only a small patch is downloaded. When a game's patch is updated, the Card Manager shows **Update available**; **Update** remakes the disc from your image. A lobby update needs no remake: when one is out, a tick box under **Save changes** reads **Update the lobby on 1 disc** (or however many), and **Save changes** does it.
 
 <img src="docs/images/cm-make-discs.webp" width="640" alt="Make Aether Online discs">
 
@@ -411,6 +416,8 @@ They go in these folders on the SD card and show under the **Aether Online** row
 **12. How do I update the card or the Card Manager?**
 
 **Help > Check for updates...** updates the Card Manager (on macOS it opens the Releases page to download the new version). The Card Manager also tells you when a new version is out. An update replaces only the Card Manager's own files: anything else in its folder stays where it is, and if you changed one of its files, your copy is kept beside the new one. When a card needs the new Aether, the main button reads **Update card**. It backs up your files to the PC first and keeps your saves, settings, title edits and your own cheats.
+
+**Coming from an older Card Manager (0.2, or a 0.3 beta)?** Its update button opens the Releases page and installs nothing. Download this version by hand once from the [Releases page](https://github.com/likeagfeld/Aether/releases), unpack it into a new, empty folder and start it from there. From this version on, updates work as described above.
 
 Your Card Manager settings and PC backups are kept outside its folder, so a new version has them at once, also when you unpack it into a new folder. **File > Import settings from an older version...** takes them from somewhere else, such as a copy from another PC: it never replaces a newer file or a setting you already chose, and tells you what it imported.
 
