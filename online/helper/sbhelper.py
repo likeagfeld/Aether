@@ -3960,6 +3960,7 @@ class LsRelay:
         self.late = 0
         self.last = [0] * self.nsrc     # frames each source's pad was the last one in
         self.hold = None                # bundle nothing from this frame on: every console stops at the same run
+        self.got = {}                   # source -> its pads are in for every pad frame from pnext up to this one
         self.first_t = {}               # frame -> when its first pad came in
         self.late_sum, self.late_n, self.last_mark = [0.0] * self.nsrc, [0] * self.nsrc, [0] * self.nsrc
         self.lined_up = False           # every seat has reached its first run: bundle 0 goes out
@@ -4087,6 +4088,25 @@ class LsRelay:
             self.late_n[src] += 1
             if frame == self.pnext and not self.missing():
                 self.last[src] += 1
+
+    def put_in(self, src, first, n, data):
+        """A D_LS_IN's n pads (data: their bytes) for the pad frames from `first` on. Most were in the ones before it
+        too: put() takes only those that are not in, or all of them while one has START (its press is worked out there)."""
+        if src in self.dead:
+            return
+        w, i, got = self.width, 0, max(self.got.get(src, 0), self.pnext)
+        pad = lambda k: int.from_bytes(data[k * w:(k + 1) * w], "big")      # noqa: E731
+        if w == LS_TRANSPORT or not any(b & LS_START_BIT for b in data[:n * w:w]):
+            k = min(n, self.pnext - first)
+            if k > 0:
+                self.late += k
+                if first + k - 1 >= self.passed.get(src, (0, 0))[0]:
+                    self.passed[src] = first + k - 1, ls_pad(pad(k - 1), w)
+            i = max(0, min(n, got - first))
+        for k in range(i, n):
+            self.put(src, first + k, pad(k))
+        if first <= got:
+            self.got[src] = max(got, min(first + n, self.pnext + LS_KEEP))
 
     def _watching(self):
         """Consoles in the session that play no port: they must reach a sync point too, or their game splits off."""
@@ -6713,8 +6733,8 @@ class Lockstep:
         w = self.width
         if len(body) < 14 + n * w + 7:
             return
-        for i in range(n if not edge else 0):
-            self.relay.put(seat, first + i, int.from_bytes(body[14 + i * w:14 + (i + 1) * w], "big"))
+        if not edge:
+            self.relay.put_in(seat, first, n, body[14:14 + n * w])
         off = 14 + n * w
         stalls, drops, rx_bad, nh = struct.unpack(">HHHB", body[off:off + 7])
         self.stats[seat] = {"stalls": stalls, "drops": drops, "rx_bad": rx_bad}

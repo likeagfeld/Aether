@@ -324,6 +324,37 @@ class CheckParts(unittest.TestCase):
         self.assertGreater(a.desync, 5)
         self.assertEqual(len(a.hashes), sb.LS_KEEP // 4 + 1)
 
+    def test_pads_sent_again_change_nothing(self):
+        """put_in beside put() for every pad: repeats, gaps, late ones, START, a seat given up on, each pad width."""
+        rng = random.Random(11)
+        for width in (1, 2, 4, sb.LS_TRANSPORT):
+            for _ in range(12):
+                a, b = (sb.LsRelay(3, 2, Clock(), width) for _ in range(2))
+                pads = [[sb.LS_SYNC[width] if rng.random() < 0.002 else rng.getrandbits(8 * width) & ~(0 if k // 40 % 3 == 2 else
+                         sb.LS_START_BIT << 8 * (width - 1)) for k in range(500)] for _ in range(3)]
+                at, up = [2, 2, 2], 2
+                for k in range(900):
+                    s = rng.randrange(3)
+                    up = min(499, max(up, max(at)))
+                    n = rng.randrange(0, 12)
+                    first = max(0, at[s] - rng.randrange(0, 10) + (3 if rng.random() < 0.02 else 0))
+                    n = min(n, 500 - first)
+                    row = pads[s][first:first + n]
+                    a.put_in(s, first, n, b"".join(p.to_bytes(width, "big") for p in row))
+                    for i, p in enumerate(row):
+                        b.put(s, first + i, p)
+                    if first <= at[s]:
+                        at[s] = max(at[s], first + n)
+                    if rng.random() < 0.5:
+                        self.assertEqual(a.emit(), b.emit())
+                    if k == 700:
+                        a.dead.add(1)
+                        b.dead.add(1)
+                    for x in ("pads", "bundles", "late", "passed", "starts", "latch", "last", "pnext", "late_n", "arrived"):
+                        self.assertEqual(getattr(a, x), getattr(b, x), (x, width, k))
+                self.assertGreater(a.next, 100)
+                self.assertGreater(a.late, 100)
+
     def test_a_check_is_equal_only_once_every_console_has_sent_it(self):
         r = sb.LsRelay(3, 2, Clock())
         r.parts = True
