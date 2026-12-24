@@ -1132,6 +1132,8 @@ class MenuClient(Lobby):
         self.assertEqual(self.poll(ha)[0], 0x38)
         self.assertEqual(self.frame(ha, 0x1A, struct.pack(">IB", GAME_B, 1))[0], sb.T_OK)
         self.assertEqual(a.want, 0)
+        # the pick is marked done: the check below alone passes without it whenever B's random id is the lower one
+        self.assertGreaterEqual(a.want_done_t, a.peers[b.hid].want_t)
         self.advance(3.0)
         self.assertEqual((a.want, self.poll(ha)[0]), (0, sb.T_STATE))     # B's standing pick is not taken again
         b.pick_want(GAME_A)                                      # a new pick is
