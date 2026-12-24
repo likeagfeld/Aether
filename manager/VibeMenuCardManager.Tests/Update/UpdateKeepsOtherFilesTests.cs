@@ -842,7 +842,15 @@ public class UpdateKeepsOtherFilesTests
             Prepare(root, app, powershell, Package(root, "0.3"));
             var both = new[] { 0, 1 }.Select(_ => Task.Run(() => RunUpdater(app, powershell))).ToArray();
             Task.WaitAll(both);
-            Assert.True(both.All(b => b.Result == 0), $"exit codes {both[0].Result} and {both[1].Result} (round {round})\n" + LogOf(root));
+            // One of them may be started so late that the other has finished and cleared the updater's folder, the
+            // script with it: the shell then cannot open the script and says so with its own exit code (sh: 2), and
+            // not one line of the updater has run (seen on the Linux runner, 2026-12-23: "cannot open ...update.sh",
+            // "exit codes 2 and 0", one good update). That is no failed update: the program never reads the exit
+            // code, and nothing is written for the player. Told apart from an updater that ran and failed: the
+            // script is gone and the log has the one updater's lines only.
+            bool lateStart = both.Count(b => b.Result == 0) == 1 && !File.Exists(Path.Combine(app, AppUpdate.WorkName, AppUpdate.ScriptName(powershell))) &&
+                             !LogOf(root).Contains("another updater") && !LogOf(root).Contains("nothing to install");
+            Assert.True(both.All(b => b.Result == 0) || lateStart, $"exit codes {both[0].Result} and {both[1].Result} (round {round})\n" + LogOf(root));
             IsVersion(app, "0.3");
             InPlace(app, mine, "after two updaters at once");
             Assert.False(File.Exists(Path.Combine(root, "failed.txt")), LogOf(root));
@@ -850,6 +858,33 @@ public class UpdateKeepsOtherFilesTests
             Thread.Sleep(300);
             Assert.Single(File.ReadAllLines(Path.Combine(root, "restarted.txt")));          // and the app is started once
         }
+    }
+
+    // The late start of the test above, on purpose: the second updater is started when the first has finished and
+    // cleared its folder. The shell cannot open the script (its own exit code, not the updater's); the folder stays
+    // the good update, nothing is written for the player and the app is not started a second time.
+    [SkippableTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_updater_started_after_the_other_one_finished_finds_no_script_and_changes_and_reports_nothing(bool powershell)
+    {
+        Skips(powershell);
+        using var t = new TempCard();
+        var (app, mine) = Folder(t.Dir, "0.2");
+        Prepare(t.Dir, app, powershell, Package(t.Dir, "0.3"));
+        var late = AppUpdate.StartInfo(powershell, app, 0, false);                               // made while the script is there, as the app does
+        Assert.Equal(0, RunUpdater(app, powershell));
+        WaitFor(Path.Combine(t.Dir, "restarted.txt"));
+        Assert.False(File.Exists(Path.Combine(app, AppUpdate.WorkName, AppUpdate.ScriptName(powershell))), "the script is still there: nothing was tested");
+        string log = LogOf(t.Dir);
+        int exit = Run(late);
+        Assert.True(exit != 0, "a shell that cannot open its script was expected to say so");
+        Assert.Equal(log, LogOf(t.Dir));                                                         // not one line of the updater ran
+        Assert.False(File.Exists(Path.Combine(t.Dir, "failed.txt")), LogOf(t.Dir));
+        IsVersion(app, "0.3");
+        InPlace(app, mine, "after the late start");
+        Thread.Sleep(300);
+        Assert.Single(File.ReadAllLines(Path.Combine(t.Dir, "restarted.txt")));
     }
 
     // Seen on the Linux runner (2026-12-23): the second of two updaters waited for the first one's lock, the first
