@@ -2,6 +2,7 @@
 builds with the new program, a cover stays, body_md5 and room_id tell what they should, and every refusal says why and
 writes nothing."""
 import hashlib
+import json
 import os
 import struct
 import subprocess
@@ -13,6 +14,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import mkdisc  # noqa: E402
+import mkrooms  # noqa: E402
 import roomdisc  # noqa: E402
 import test_mkdisc_ownboot as fixture  # noqa: E402
 from mkcue import mode1_sector  # noqa: E402
@@ -189,6 +191,69 @@ class Sums(Room):
         self.assertEqual(roomdisc.data_md5(a), roomdisc.data_md5(b))
         self.assertNotEqual(roomdisc.data_md5(a), roomdisc.data_md5(c))
         self.assertEqual(roomdisc.body_md5(a), roomdisc.body_md5(c))        # why it is a sum of its own
+
+
+class ListRow(Room):
+    """mkrooms.py add: a finished disc's row in the feed, read from the disc."""
+    def setUp(self):
+        super().setUp()
+        self.feed = {"room_programs": [], "games": [{"disc": "SBONE", "match_id": None, "version": "v0.9", "target": {}}]}
+        for v, p in (("1.1", A), ("1.2", B)):
+            (self.tmp / (v + ".bin")).write_bytes(p)
+            self.feed["room_programs"].append({"id": "%08X" % roomdisc.program_id(p), "version": v, "file": v + ".bin",
+                                               "sha256": hashlib.sha256(p).hexdigest()})
+
+    def cut(self, cue):
+        """What mkaether.py's new entry for this disc says of it."""
+        t = self.track(cue)
+        self.feed["games"][0].update(match_id="%08X" % roomdisc.parse_stamp(roomdisc.read_stamp(t)).match_id,
+                                     target={"track01_md5": hashlib.md5(t.data).hexdigest()})
+        return t
+
+    def add(self, cue):
+        mkrooms.add(self.feed, "SBONE", str(cue), str(self.tmp))
+
+    def test_the_row_is_the_discs_own_ids_with_its_body_md5(self):
+        want = []
+        for prog, name in ((A, "a"), (B, "b")):
+            cue = self.make(prog, name=name)
+            t = self.cut(cue)
+            r = roomdisc.read_room(t)
+            self.add(cue)
+            want = [dict(w, state="fine") for w in want] + [
+                {"id": "%08X" % roomdisc.room_id(t), "game": "v0.9", "data": "%08X" % zlib.crc32(r.data),
+                 "build": "%08X" % zlib.crc32(r.program + r.data), "body": roomdisc.body_md5(t), "state": "newest"}]
+            self.assertEqual(self.feed["games"][0]["rooms"], want)
+        self.assertEqual(want[0]["body"], want[1]["body"])          # another room program, the same body
+        self.assertEqual(mkrooms.feed_problems(self.feed, str(self.tmp)), [])
+
+    def test_a_disc_that_is_not_the_entrys_or_not_as_built_adds_nothing(self):
+        a, b = self.make(A, name="a"), self.make(B, name="b")
+        self.cut(a)
+        self.add(a)
+        was = json.dumps(self.feed)
+        for cue, says in ((a, "already"), (b, "not the disc")):
+            with self.assertRaisesRegex(mkrooms.ListError, says):
+                self.add(cue)
+        self.assertEqual(json.dumps(self.feed), was)
+        for n, spoil, says in (("c", self.no_stamp, "no ids"),
+                               ("d", lambda c: self.change(c, lambda t: t.write_user(17, b"x" * USER)), "changed outside")):
+            cue = self.make(B, name=n)
+            self.cut(cue)
+            spoil(cue)
+            self.feed["games"][0]["target"]["track01_md5"] = hashlib.md5(self.track(cue).data).hexdigest()
+            was = json.dumps(self.feed)
+            with self.assertRaisesRegex(mkrooms.ListError, says):
+                self.add(cue)
+            self.assertEqual(json.dumps(self.feed), was)
+
+    def test_a_program_the_feed_does_not_have_adds_nothing(self):
+        cue = self.make(A)
+        self.cut(cue)
+        self.feed["room_programs"].pop(0)
+        with self.assertRaisesRegex(mkrooms.ListError, "not in the feed"):
+            self.add(cue)
+        self.assertNotIn("rooms", self.feed["games"][0])
 
 
 class BuildId(Room):

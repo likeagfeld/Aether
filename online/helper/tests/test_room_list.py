@@ -48,7 +48,8 @@ class Tool(unittest.TestCase):
 
     @staticmethod
     def row(pid, state, n, game="v0.9"):
-        return {"id": pid, "game": game, "data": "D000000%d" % n, "build": "B000000%d" % n, "state": state}
+        return {"id": pid, "game": game, "data": "D000000%d" % n, "build": "B000000%d" % n, "body": "%032x" % n,
+                "state": state}
 
     def program(self, pid, version, data):
         with open(os.path.join(self.dir, pid + ".bin"), "wb") as f:
@@ -123,6 +124,8 @@ class Tool(unittest.TestCase):
                              (lambda: rows[1].update(id=NEXT), "not in the feed"),
                              (lambda: rows[0].update(build="0" * 8), "a bad row"),
                              (lambda: rows[0].update(game='v"'), "a bad row"),
+                             (lambda: rows[0].pop("body"), "a bad row"),
+                             (lambda: rows[0].update(body="AB" * 16), "a bad row"),
                              (lambda: rows[0].update(data="D0000002", build="B0000002"), "the same disc"),
                              (lambda: self.feed["room_programs"][1].update(sha256="0" * 64), "not the file")):
             was = copy.deepcopy(self.feed)
