@@ -1,12 +1,20 @@
 # Game: Guardian Heroes
 
-**Question:** Why did it not start in step on real Saturns?
+**Question:** Why did it not start in step on real Saturns? Does a late drive stop its story?
 
-**Verdict:** Found: one console never entered the session.
+**Verdict:** Found: one console never entered the session. A late drive stops the old hook in stage ST021; the fix holds on the emulator.
 
-**Setup:** Two real Saturns.
+**Setup:** Two real Saturns; for the drive, two emulated consoles in step (`rig/twocon.py`).
 
 ## Runs, newest first
+
+### 2026-12-24: Does a drive that reports the end of a read late stop the story (stage ST021)?
+
+- **Ran on:** Emulator, two consoles, release hook against the fix (`claude/gh-background-read` ede2f93a); one console's drive reports each end 1, 2 or 3 fields late (console 1) or 2 fields late (console 2)
+- **Result:** Old hook: stands still for good at step 3802, at the second of four reads in a row, in all four runs. New hook: all four reads done, memory equal to step 5005 in all four. Without a late report the old hook passes too. Whether real drives report that late is not known
+- **Verdict:** works (emulator)
+- **Raw data:** `~/sblab/drive-waits-2026-12-24` on Rudger's Mac: `gh-all.txt`, folders out-g-old*, out-g-new*
+- **Source:** none on GitHub yet
 
 ### 2026-12-13: What happens when a Guardian Heroes session starts without a second player's disc?
 

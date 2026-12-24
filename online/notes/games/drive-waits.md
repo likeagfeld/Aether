@@ -19,7 +19,7 @@ Two consoles never finish reading, playing or speaking at the same moment: other
 The shared wait needs bits in the pad that no button uses. A console that left says nothing and holds nobody.
 
 **Open**
-- Guardian Heroes, story: our own `hook_nwfread` counts a background read as done when its bytes are in, but the library may still say "busy" until the drive reports the end position. Scenes that ask it every step (0x060092C2; ST021, ST052 and others) could go on at different steps. Found by reading; a slower seek alone will probably not show it.
+- Guardian Heroes, story: our own `hook_nwfread` counts a background read as done when its bytes are in, but the library may still say "busy" until the drive reports the end. Shown on the emulator in ST021: with a report 1 to 3 fields late that console stops for good. Fixed on `claude/gh-background-read`, not in the release yet.
 - Saturn Bomberman: stream questions at 0x06056830, 0x0605689A, 0x0608C018, 0x06090068, and the ending's drive question at 0x0606492C.
 - Guardian Force: the ending waits for the music's end.
 - Cotton Boomerang: waits in loads and fades count each console's own fields.

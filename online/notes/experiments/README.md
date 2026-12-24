@@ -49,6 +49,7 @@ Each type of test has one file: the setup, then every run, newest first. A new r
 | [Blast Chamber](desync-blast-chamber.md) | Why do two consoles differ with equal input? | Likely a missing shared save with unequal backup memories; no longer possible that way in the release; whole matches in step on the emulator | 2026-12-24 |
 | [Radiant Silvergun](desync-radiant-silvergun.md) | Does a slower CD drive on one console split the game? | Yes; fixed on the emulator, not tried on hardware | 2026-12-24 |
 | [Virtua Fighter 2, Fire Pro S, Street Fighter Alpha and others](desync-other-games.md) | What split these games, and does the fix hold? | Fixed on the emulator; Street Fighter Alpha's was only the first check | 2026-12-24 |
+| [A second processor that runs late](late-second-processor.md) | Do Megamix, Vipers and Virtua Fighter 2 split when one console's second processor is a little slower? | Yes; fixed on the emulator in Megamix and Vipers, Virtua Fighter 2 still open | 2026-12-24 |
 | [Lost packets and calls during loads and movies](lost-call-and-loads.md) | What happens when a packet or the call is lost while a game loads or plays a movie? | Works after fixes, on the emulator | 2026-12-23 |
 
 ## Finding each other, rooms, calls
@@ -81,7 +82,7 @@ Each type of test has one file: the setup, then every run, newest first. A new r
 | [Blast Chamber](game-blast-chamber.md) | Does it start with a 3D pad in analog mode? | Fixed on the emulator | 2026-12-24 |
 | [The Legend of Oasis](game-legend-of-oasis.md) | What was tried with this game alone? | Works; the "hang" of 2026-12-18 was players stopping | 2026-12-22 |
 | [Cho Aniki](game-cho-aniki.md) | Does two-player co-op work online? | Works after a fix; one hardware run stalled 80 s | 2026-12-14 |
-| [Guardian Heroes](game-guardian-heroes.md) | Why did it not start in step on real Saturns? | Found: one console never entered the session | 2026-12-13 |
+| [Guardian Heroes](game-guardian-heroes.md) | Why did it not start in step on real Saturns? Does a late drive stop its story? | Found: one console never entered the session. A late drive stops the old hook in stage ST021; fixed on the emulator | 2026-12-24 |
 | [Keriotosse](game-keriotosse.md) | Does it work from the retail disc, and why were its level pictures garbled? | Works; pictures fixed on the emulator, not yet seen on hardware | 2026-12-23 |
 | [WarCraft II](game-warcraft-2.md) | Can it be built from the retail disc, and does it have a local two-player mode? | Built; no local mode | 2026-12-21 |
 | [NBA Jam TE](game-nba-jam.md) | Do two to four consoles stay in step in the game's own MULTI PLAY mode? | Works on the emulator; the patch is old and was never merged | 2026-11-29 |
