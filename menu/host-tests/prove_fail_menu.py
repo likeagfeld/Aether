@@ -97,6 +97,7 @@ M = [
  ('M12 asked with no game to name', 'menu/src/onui.c', 'strlen(who) > OM_NAME_MAX || !game) return;', 'strlen(who) > OM_NAME_MAX) return;', 'test_onui'),
  ('M12 Remove asks the link for nothing', 'menu/src/onui.c', '        request(u, OM_LA_SETGAME, 1, u->rm_game);\n', '', 'test_onui'),
  ('M12 the game asked for again after a refused KICK', 'menu/app/onglue.c', '            if (sbc_room_do(SB_RO_KICK, g->ridx[m], 0) < 0) break;\n', '            (void)sbc_room_do(SB_RO_KICK, g->ridx[m], 0);\n', 'test_onnet'),
+ ('D1 the answered refusal said after the removal went through', 'menu/app/onglue.c', '            sbc_error = 0;                                 /* that refusal is answered: only what follows is said */\n', '', 'test_onnet'),
  ('M12 no game asked for after the removal', 'menu/app/onglue.c', '            room_do_game(g, SB_RO_GAME, 0, a.b, g->rhandle, a.b);\n            break;', '            break;', 'test_onnet'),
  ("D1 a player removed whatever the game's refusal was", 'menu/app/onglue.c', ' >= 0 || sbc_error != SB_E_NOT_IN_GAME) break;', ' >= 0) break;', 'test_onnet'),
  ('D1 the one other member removed whoever it is', 'menu/app/onglue.c', ' || strcmp(u->room.m[m].name, u->rm) || g->ridx[m] == 0xFFu) break;', ' || g->ridx[m] == 0xFFu) break;', 'test_onnet'),

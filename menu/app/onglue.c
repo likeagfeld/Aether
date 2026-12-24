@@ -729,6 +729,7 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
             if (room_do_game(g, SB_RO_GAME, 0, a.b, g->rhandle, a.b) >= 0 || sbc_error != SB_E_NOT_IN_GAME) break;
             m = sole_other(u);
             if (m < 0 || m >= OM_ROOM_SLOTS || strcmp(u->room.m[m].name, u->rm) || g->ridx[m] == 0xFFu) break;
+            sbc_error = 0;                                 /* that refusal is answered: only what follows is said */
             if (sbc_room_do(SB_RO_KICK, g->ridx[m], 0) < 0) break;
             room_do_game(g, SB_RO_GAME, 0, a.b, g->rhandle, a.b);
             break;
