@@ -231,7 +231,10 @@ public class UnixOnlineHelperTests
             Assert.True(await w.Install());
             Assert.True(w.PortStep.IsVisible);
             Assert.Equal("/dev/ttyACM0", w.PortStepCombo.SelectedItem);
+            r.ItemRuns = true;                                             // the set-up's last step started the log-in item
             w.ConfirmPort();
+            await Task.Yield();
+            Assert.Equal(["/dev/ttyACM0"], r.Started);                     // the window shows it running
             Assert.Equal(["/dev/ttyACM0"], r.Chosen);                      // written where the log-in item's runner reads it
             Assert.Equal("/dev/ttyACM0", r.Settings.OnlineTunnelCom);
             w.Close();
