@@ -1,6 +1,8 @@
 /* menu/src/sndfmt.c -- see sndfmt.h. BSD-3-Clause. */
 #include "om_fmt.h"
 #include "sndfmt.h"
+#include "msgfmt.h"
+#include <string.h>
 
 int om_sndfile_open(om_sndfile *f, const uint8_t *buf, uint32_t buf_len, uint32_t file_size)
 {
@@ -81,4 +83,18 @@ int om_mus_retry(uint8_t *tries, int rc)
 int om_mus_recover(uint32_t ok_at_fail, uint32_t ok_now, uint32_t vb_since_fail, uint32_t min_vb)
 {
     return ok_now != ok_at_fail && vb_since_fail >= min_vb;
+}
+
+void om_mus_msg(char *out, uint32_t cap, const char *what, int rc)
+{
+    uint32_t n = sizeof OM_MUS_NONE_MSG;
+    if (what || (rc != -104 && rc != -105)) {                  /* sd.h OM_SD_NOFILE, and "no path": a card that never
+                                                                 * had music has no MUSIC folder (test_sndfmt) */
+        om_msg_rc(out, cap, "MUSIC: ", what ? what : "BGM.MUS", rc);
+        return;
+    }
+    if (!cap) return;
+    if (n > cap) n = cap;
+    memcpy(out, OM_MUS_NONE_MSG, n - 1u);
+    out[n - 1u] = 0;
 }

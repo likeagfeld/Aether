@@ -66,7 +66,7 @@ MUTATIONS = [   # (name, file, old, new, needs the disc; "build": its tests read
 
 def copy_tree(tmp):
     (tmp / "tools").mkdir()
-    for f in ("mkonline.py", "mkaether.py", "oldnet.py", "mkdisc.py", "mkdesc.py", "mkcue.py"):
+    for f in ("mkonline.py", "mkaether.py", "mkrooms.py", "oldnet.py", "mkdisc.py", "mkdesc.py", "mkcue.py"):
         shutil.copy(REPO / "tools" / f, tmp / "tools" / f)
     for d in ("common", "bomberman", "guardian-heroes", "fighting-vipers"):
         shutil.copytree(REPO / "patches" / d, tmp / "patches" / d, ignore=shutil.ignore_patterns("__pycache__"))
@@ -74,7 +74,7 @@ def copy_tree(tmp):
 
 def main():
     survived = []
-    for name, f, old, new, disc in MUTATIONS:
+    for name, f, old, new, disc in [("the copy as it is", None, "", "", False)] + MUTATIONS:
         if disc == "build" and not BUILT:       # test_mkfv.LeaveInLoads skips itself: nothing would be proved
             print("%-48s skipped (needs ./build.sh)" % name)
             continue
@@ -84,12 +84,18 @@ def main():
         tmp = Path(tempfile.mkdtemp(prefix="fv-prove-"))
         try:
             copy_tree(tmp)
-            path = tmp / "patches" / "fighting-vipers" / f
+            path = tmp / "patches" / "fighting-vipers" / (f or "mkfv.py")
             src = path.read_text()
-            assert src.count(old) == 1, name
-            path.write_text(src.replace(old, new))
+            if f:
+                assert src.count(old) == 1, name
+                path.write_text(src.replace(old, new))
             r = subprocess.run([sys.executable, "-m", "unittest", "test_mkfv"], cwd=str(tmp / "patches" / "fighting-vipers"),
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
+            if not f:                                   # every "caught" below means nothing unless this passes
+                if r.returncode:
+                    print(r.stdout)
+                    sys.exit("the copy fails with no mutation")
+                continue
             print("%-48s %s" % (name, "caught" if r.returncode else "SURVIVED"))
             if not r.returncode:
                 survived.append(name)

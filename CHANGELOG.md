@@ -1,10 +1,14 @@
 # Changelog
 
-## 0.3 (unreleased)
+## 0.3 BETA 7 (unreleased)
 
 ### Aether Online (experimental)
 - Lobby and rooms over a NetLink modem and a DreamPi or PC (14,400 bps): everyone starts together and returns to the room afterwards.
-- Games: Saturn Bomberman, Winter Heat 4P, Die Hard Arcade 2P, Guardian Heroes (Rudger's switchboard discs).
+- Games: Blast Chamber, Burning Rangers, Death Tank Zwei, Die Hard Arcade, Fighters Megamix, Fire Pro Wrestling S, Guardian Heroes, Keriotosse, Radiant Silvergun, Saturn Bomberman, Three Dirty Dwarves, WarCraft II and Winter Heat. The README's table says which have been played on real Saturns.
+- Aether Online Lite: the online discs also play from a burned CD-R or another drive, in the same rooms.
+- Delay: a new room starts on Adaptive. The host can pick Fixed, At breaks or Per player, where each player's delay follows their own link, not the slowest one.
+- A+B+C+Start leaves a game, in every game; the host's ends it for everyone. A player who left a room is no longer shown in it.
+- Everyone in a room needs the same version of the game's online disc.
 - Play, watch or wait for the next game; public or private rooms; a phone page for seat swaps.
 - Back from a room's game, Aether goes straight to the room without re-checking the game list.
 - No dialling at power-on unless **Go online at start** is on.
@@ -27,6 +31,10 @@
 - Classic Online and Online Homebrew folders.
 - **How should Aether start?** As your main menu, or launched from another menu, which keeps its own `/autoboot.iso`. Updates keep your choice.
 - A card with no `/menu.bin` can get the official Satiator menu. A `/menu.bin` already on the card is never changed.
+- A lobby update goes onto the online discs already on the card at **Save changes**, with no remake.
+- **Aether Online Lite: make a disc for another drive or burning...** makes a Lite disc; **Check for updates in a folder...** remakes it when its patch changes.
+- The menu music is a separate one-time download, offered when a card is prepared.
+- An update replaces only the Card Manager's own files. Coming from 0.2 or an earlier 0.3 beta, download this version by hand once from the Releases page.
 
 ## 0.2 (2026-11-30)
 

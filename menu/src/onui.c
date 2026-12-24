@@ -32,7 +32,8 @@ static void request(om_onui *u, uint8_t kind, uint8_t a, uint32_t b)
     u->act.b = b;
 }
 
-static uint8_t dl_default(uint8_t dl) { return dl == OM_DL_LEAVE_ROOM || dl == OM_DL_HOST_LEAVE || dl == OM_DL_DISCONNECT; }
+static uint8_t dl_default(uint8_t dl) { return dl == OM_DL_LEAVE_ROOM || dl == OM_DL_HOST_LEAVE || dl == OM_DL_DISCONNECT ||
+                                                dl == OM_DL_REMOVE; }   /* on the button that changes nothing */
 static int two_buttons(uint8_t dl) { return dl != OM_DL_NAME_TAKEN && dl != OM_DL_CANT_JOIN && dl != OM_DL_HELP &&
                                               dl != OM_DL_ROOM_ACT && dl != OM_DL_CONNTEST && dl != OM_DL_COUNT &&
                                               dl != OM_DL_JOINQ; }
@@ -355,6 +356,9 @@ static void press_dialog(om_onui *u, uint16_t pk)
     case OM_DL_LEAVE_ROOM:
         leave(u, 1);
         u->host = 0;
+        break;
+    case OM_DL_REMOVE:                                     /* Remove: rm out of the room, then the game (the link) */
+        request(u, OM_LA_SETGAME, 1, u->rm_game);
         break;
     case OM_DL_HOST_LEAVE:                                 /* the helper's CREATE leaves the old room */
         leave(u, 0);
@@ -784,4 +788,14 @@ int om_onui_launch(om_onui *u, uint8_t kind)
     if (!om_sess_needs_disconnect(&u->sess, kind)) return 1;
     dialog(u, OM_DL_DISCONNECT_TO_PLAY, "Disconnect to play this?", "");
     return 0;
+}
+
+void om_onui_remove_q(om_onui *u, const char *who, uint32_t game)
+{
+    if (u->sc != OM_SC_CHANGE_GAME || u->dl != OM_DL_NONE || !u->is_host || !u->sess.in_room) return;
+    if (!who || !*who || strlen(who) > OM_NAME_MAX || !game) return;
+    strcpy(u->rm, who);
+    u->rm_game = game;
+    to(u, OM_SC_ROOM, u->act_seat);                        /* over the room, as a pick taken leaves the list */
+    dialog(u, OM_DL_REMOVE, "", "");                       /* its words: ondraw.c, of rm and the game's title */
 }

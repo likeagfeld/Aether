@@ -3,6 +3,7 @@
 
   /usr/bin/python3 prove_fail.py"""
 
+import io
 import sys
 import unittest
 from pathlib import Path
@@ -81,11 +82,18 @@ SOURCE_MUTATIONS = [
 
 def main():
     survived = []
+    loader = unittest.TestLoader()
+    bad = t.logic_failures()                    # tests that fail by themselves would catch every mutation
+    if bad:
+        sys.exit("test_bc's cases fail on the unchanged source: %s" % sorted(bad.items()))
+    out = io.StringIO()
+    names = ["test_bc.Source." + n for n in dict.fromkeys(m[0] for m in SOURCE_MUTATIONS)]
+    if not unittest.TextTestRunner(stream=out, verbosity=0).run(loader.loadTestsFromNames(names)).wasSuccessful():
+        sys.exit("test_bc.Source fails on the unchanged hook.c:\n" + out.getvalue())
     for case, f, old, new in MUTATIONS:
         bad = t.logic_failures({f: (old, new)})
         if case not in bad:
             survived.append((case, old, new))
-    loader = unittest.TestLoader()
     base = (HERE / "hook.c").read_text().replace("\r\n", "\n")
     for name, old, new in SOURCE_MUTATIONS:
         assert base.count(old) == 1, (name, old)

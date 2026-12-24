@@ -33,6 +33,7 @@
     <EmbeddedResource Include="..\..\online\dreampi\install.sh" LogicalName="kit/dreampi/install.sh" Link="kit\dreampi\install.sh" />
     <EmbeddedResource Include="..\..\online\dreampi\uninstall.sh" LogicalName="kit/dreampi/uninstall.sh" Link="kit\dreampi\uninstall.sh" />
     <EmbeddedResource Include="..\..\online\service\aether_service.py" LogicalName="kit/service/aether_service.py" Link="kit\service\aether_service.py" />
+    <EmbeddedResource Include="..\..\online\service\aether_run.py" LogicalName="kit/service/aether_run.py" Link="kit\service\aether_run.py" />
     <EmbeddedResource Include="..\..\online\service\install.ps1" LogicalName="kit/service/install.ps1" Link="kit\service\install.ps1" />
     <EmbeddedResource Include="..\..\online\service\uninstall.ps1" LogicalName="kit/service/uninstall.ps1" Link="kit\service\uninstall.ps1" />
     <EmbeddedResource Include="..\..\online\service\install.sh" LogicalName="kit/service/install.sh" Link="kit\service\install.sh" />

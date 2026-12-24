@@ -27,7 +27,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import onlineman, sbmanifest
+from . import aetherfeed, onlineman, sbmanifest
 
 ROOT = Path(__file__).resolve().parents[2]
 ONLINE = ROOT / "online"
@@ -199,7 +199,7 @@ def main(argv=None) -> int:
                 jobs.append((disc.upper(), Path(src)))
             make(jobs, a.out, a.work)
             # OUT as a card: /ONLINE.MAN (or /aether/ONLINE.MAN on an Aether card)
-            man = onlineman.write(a.out, log=lambda s: print("note: " + s))
+            man = onlineman.write(a.out, log=lambda s: print("note: " + s), rooms=aetherfeed.rooms(aetherfeed.load()))
             if man is not None and onlineman._read(onlineman.path_of(a.out)) == man:   # else as it was (noted)
                 print("wrote %s (%d B)" % (onlineman.path_of(a.out), len(man)))
     except (onlineman.ManifestError, sbmanifest.SchemaError) as e:

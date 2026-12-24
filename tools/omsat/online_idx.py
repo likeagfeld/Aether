@@ -179,7 +179,7 @@ def main(argv: list[str] | None = None) -> int:
         terms.write_bytes(TERMS_SRC.read_bytes())
         from . import onlineman, sbmanifest            # the lab's manifest of the same discs (/aether/ONLINE.MAN)
         try:
-            man = onlineman.write(a.card, log=lambda s: print("note: " + s))
+            man = onlineman.write(a.card, log=lambda s: print("note: " + s), rooms=aetherfeed.rooms(doc))
         except (onlineman.ManifestError, sbmanifest.SchemaError) as e:
             print(f"error: {onlineman.NAME} not written: {e}", file=sys.stderr)
             return 1

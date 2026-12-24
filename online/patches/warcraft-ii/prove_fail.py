@@ -79,7 +79,7 @@ GLUE_MUTATIONS = (
     ("glue/barrier.c", "#define XB_PACE_STAMP() (xb_pace_last = xb_g.vbl)", "#define XB_PACE_STAMP() ((void)0)"),
 )
 REPO_FILES = ("tools/mkdisc.py", "tools/mkcue.py", "tools/mkdesc.py", "tools/mkonline.py", "tools/mkaether.py",
-              "tools/oldnet.py", "helper/sbhelper.py", "patches/common", "patches/guardian-heroes/mkgh.py",
+              "tools/mkrooms.py", "tools/oldnet.py", "helper/sbhelper.py", "patches/common", "patches/guardian-heroes/mkgh.py",
               "patches/bomberman/mkbomb.py", "sb/launch.c",
               "patches/warcraft-ii")
 
@@ -105,6 +105,8 @@ def class_passes(cls, f=None, old=None, new=None):
         env.pop("WC2_DISC", None)
         r = subprocess.run([sys.executable, "-m", "unittest", "test_wc2." + cls], cwd=str(repo / "patches" / HERE.name),
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
+        if r.returncode and not f:                      # the unchanged copy: say why, the caller stops on it
+            print(r.stdout.decode("utf-8", "replace"))
         return r.returncode == 0
     finally:
         shutil.rmtree(str(tmp), ignore_errors=True)

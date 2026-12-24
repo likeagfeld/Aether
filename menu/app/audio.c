@@ -358,7 +358,7 @@ void om_audio_vblank(void)
 static void mus_status(const char *what, int rc)
 {
     char msg[48];
-    om_msg_rc(msg, sizeof msg, "MUSIC: ", what, rc);
+    om_mus_msg(msg, sizeof msg, what, rc);
     om_folders_status_soft(msg);                               /* never over an error or a launch outcome (I1) */
 }
 
@@ -404,7 +404,7 @@ static int mus_open(void)
     int rc;
     uint32_t len;
     s_fd = -1;
-    if ((rc = om_sd_size(OM_PATH_MUSIC, &s_fsize)) < 0) { mus_fail("BGM.MUS NOT FOUND", rc); return rc; }
+    if ((rc = om_sd_size(OM_PATH_MUSIC, &s_fsize)) < 0) { mus_fail(0, rc); return rc; }
     if ((rc = s_open(om_sd_path(OM_PATH_MUSIC), FA_READ | FA_OPEN_EXISTING)) < 0) {
         mus_fail("BGM.MUS OPEN", rc = om_sd_err(rc));
         return rc;

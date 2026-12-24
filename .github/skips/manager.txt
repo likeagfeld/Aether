@@ -1,0 +1,34 @@
+# The tests the manager job skips on a runner, each with its reason (.github/skips/guard.py checks it).
+VibeMenuCardManager.Tests.Art.CoverPackTests.The_real_pack_has_its_region_fallbacks	build/coverpack/COVERS.PAK is not built
+VibeMenuCardManager.Tests.Art.TitleClipTests.Every_jp_title_loses_no_ink	.\build\db\jp_titles.json not built (python -m omsat.coverproject)
+VibeMenuCardManager.Tests.Card.ReleaseAssemblerTests.The_real_checkouts_outputs_assemble_into_a_release_that_builds_a_card	no build outputs in this checkout (run tools/m3_release.sh)
+VibeMenuCardManager.Tests.Disc.SystemIdTests.Retail_images_on_this_machine_read_as_the_fixture_says	G:\Saturn Games is not on this machine: 0 retail images read
+VibeMenuCardManager.Tests.Formats.GamesDbTests.A_full_games_db_round_trips_when_this_machine_has_one	build/db/GAMES.DB is not on this checkout (a build artifact)
+VibeMenuCardManager.Tests.Match.RealCardTests.Every_real_retail_code_finds_its_key_and_only_the_six_known_discs_stay_unmatched	build/db/GAMES.DB is not built
+VibeMenuCardManager.Tests.Match.RealCardTests.The_bundled_pack_covers_every_matched_game_without_a_box_tga_but_three	build/coverpack/COVERS.PAK is not built
+VibeMenuCardManager.Tests.Online.Setup.OwnTunnelLiveTests.Install_start_stop_uninstall_on_this_PC_without_a_modem	set AETHER_E2E=1 to run (network)
+VibeMenuCardManager.Tests.Online.Setup.UnixOwnLiveTests.Install_login_item_stop_start_uninstall_on_this_computer_without_a_modem	set AETHER_E2E=1 to run (network; loads a log-in item)
+VibeMenuCardManager.Tests.Online.Setup.UnixOwnLiveTests.On_Linux_either_kind_of_item_is_stopped_and_removed_by_the_other_and_a_new_setup_runs_one_runner	set AETHER_E2E=1 to run (network; loads a log-in item)
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.A_file_that_appears_under_a_new_files_name_after_the_plan_is_not_replaced(powershell: False)	Git's sh on the Windows runner: the sh updater is run by the Linux job
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.A_kept_copy_never_lands_on_a_file_that_took_its_name_after_the_plan(powershell: False)	Git's sh on the Windows runner: the sh updater is run by the Linux job
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.A_kept_copy_that_cannot_be_put_in_place_stays_safe_until_it_can(powershell: False)	Git's sh on the Windows runner: the sh updater is run by the Linux job
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.A_list_the_power_cut_emptied_or_cut_short_is_not_trusted(powershell: False, cut: "all four lists empty")	Git's sh on the Windows runner: the sh updater is run by the Linux job
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.A_list_the_power_cut_emptied_or_cut_short_is_not_trusted(powershell: False, cut: "keep.txt empty")	Git's sh on the Windows runner: the sh updater is run by the Linux job
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.A_list_the_power_cut_emptied_or_cut_short_is_not_trusted(powershell: False, cut: "keep.txt without its end line")	Git's sh on the Windows runner: the sh updater is run by the Linux job
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.A_list_the_power_cut_emptied_or_cut_short_is_not_trusted(powershell: False, cut: "lists intact")	Git's sh on the Windows runner: the sh updater is run by the Linux job
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.A_list_the_power_cut_emptied_or_cut_short_is_not_trusted(powershell: False, cut: "swap.txt cut short")	Git's sh on the Windows runner: the sh updater is run by the Linux job
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.A_list_the_power_cut_emptied_or_cut_short_is_not_trusted(powershell: False, cut: "swap.txt gone")	Git's sh on the Windows runner: the sh updater is run by the Linux job
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.A_new_file_the_power_cut_left_empty_is_found_when_the_update_is_taken_up_again(powershell: False, done: False)	Git's sh on the Windows runner: the sh updater is run by the Linux job
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.A_new_file_the_power_cut_left_empty_is_found_when_the_update_is_taken_up_again(powershell: False, done: True)	Git's sh on the Windows runner: the sh updater is run by the Linux job
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.A_shipped_file_the_player_changed_is_kept(powershell: False)	Git's sh on the Windows runner: the sh updater is run by the Linux job
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.An_sh_updater_that_finds_the_other_one_finished_meanwhile_does_nothing_and_reports_no_failure	Git's sh on the Windows runner: the sh updater is run by the Linux job
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.An_update_cut_off_at_any_step_is_finished_at_the_next_start(powershell: False, failing: False)	Git's sh on the Windows runner: the sh updater is run by the Linux job
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.An_update_cut_off_at_any_step_is_finished_at_the_next_start(powershell: False, failing: True)	Git's sh on the Windows runner: the sh updater is run by the Linux job
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.An_updater_ended_while_it_cleared_its_folder_clears_the_rest_at_the_next_start(powershell: False)	Git's sh on the Windows runner: the sh updater is run by the Linux job
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.An_updater_started_after_the_other_one_finished_finds_no_script_and_changes_and_reports_nothing(powershell: False)	Git's sh on the Windows runner: the sh updater is run by the Linux job
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.The_finish_file_in_the_folder_finishes_a_cut_off_update(powershell: False)	Git's sh on the Windows runner: the sh updater is run by the Linux job
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.The_sh_updater_undoes_an_update_that_fails_part_way(failing: "/new/release/autoboot.iso")	Git's sh on the Windows runner: the sh updater is run by the Linux job
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.The_sh_updater_undoes_an_update_that_fails_part_way(failing: "/old/lib/only-0.2.dll")	Git's sh on the Windows runner: the sh updater is run by the Linux job
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.The_updaters_folder_is_not_cleared_while_old_holds_a_file_no_list_names(powershell: False)	Git's sh on the Windows runner: the sh updater is run by the Linux job
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.Two_updaters_at_once_leave_one_good_update(powershell: False)	Git's sh on the Windows runner: the sh updater is run by the Linux job
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.Two_updates_leave_the_players_own_files_where_they_are(powershell: False)	Git's sh on the Windows runner: the sh updater is run by the Linux job

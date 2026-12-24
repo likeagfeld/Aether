@@ -50,6 +50,10 @@ public static class OwnTunnel
         req.Headers.UserAgent.Add(new ProductInfoHeaderValue("AetherCardManager", "1"));
         req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         using var r = await http.SendAsync(req, ct);
+        // GitHub allows an address a number of questions an hour; a shared address (a campus, some mobile networks) can be over it
+        if ((int)r.StatusCode is 403 or 429)
+            throw new TunnelSetupException(global::VibeMenuCardManager.Core.About.AppLog.Say("GitHub is limiting downloads from your network right now. Try again in a few minutes.",
+                $"api.github.com answered {(int)r.StatusCode} ({r.ReasonPhrase}) for {Repo}/{path}"));
         r.EnsureSuccessStatusCode();
         using var doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync(ct));
         return doc.RootElement.Clone();
@@ -252,7 +256,7 @@ public static class OwnTunnel
         var py = VenvPython(root);
         if (!r.Ok || !File.Exists(py))
             throw new TunnelSetupException(global::VibeMenuCardManager.Core.About.AppLog.Say($"{python} could not set up the NetLink tunnel: {Last(r)}. Nothing was installed into your Python.", $"{python} could not make the tunnel's virtual environment in {venv}: {Last(r)}. Nothing was installed into your Python."));
-        r = await run.RunAsync(py, ["-m", "pip", "install", "--disable-pip-version-check", "--no-input", .. Packages], null, ct);
+        r = await run.RunAsync(py, ["-m", "pip", "install", "--disable-pip-version-check", "--no-input", "--no-cache-dir", .. Packages], null, ct);
         if (!r.Ok)
             throw new TunnelSetupException(global::VibeMenuCardManager.Core.About.AppLog.Say("What the NetLink tunnel needs could not be installed. Check the internet connection and try again.",
                 $"The tunnel's packages ({string.Join(", ", Packages)}) did not install into its virtual environment: {Last(r)}"));
@@ -266,7 +270,7 @@ public static class OwnTunnel
 
     /// <summary>Stops our children, then deletes our folder. Refuses any folder not named aether-netlink, so a
     /// user's own netlink folder can never be removed by mistake.</summary>
-    public static async Task UninstallAsync(TunnelSupervisor? running, string root)
+    public static async Task UninstallAsync(IHelperRun? running, string root)
     {
         var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
         if (!string.Equals(Path.GetFileName(full), "aether-netlink", StringComparison.OrdinalIgnoreCase))

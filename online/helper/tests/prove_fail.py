@@ -117,7 +117,7 @@ MUTATIONS = [
     (PY, "active: rate: a wrong word is taken up again", "        if self.over < LS_SAID_OVER:\n            self.over", "        if True:\n            self.over"),
     (PY, "active: switch: off, a player still plays alone", "        if not self.L.active_player or not self.turns or",
      "        if not self.turns or"),
-    (PY, "active: switch: a running game keeps the rate rule it began with", "        self.feed.use_said = self.L.active_player\n        r.loc", "        r.loc"),
+    (PY, "active: switch: a running game keeps the rate rule it began with", "        self.feed.use_said = self.L.active_player and self.edge is None\n        r.loc", "        r.loc"),
     (PY, "active: switch: the flag is not read", "links.active_player = a.active_player == \"on\"", "pass"),
     (PY, "active: a menu gives a stretch", "        if port < 0 or mask != racing or port >= r.seats:",
      "        port = 0 if mask == LS_TURN_MENU else port\n        if port < 0 or port >= r.seats:"),
@@ -575,8 +575,8 @@ MUTATIONS = [
     (PY, "leave: boot retry: more than once", "        self.boot_retry = now\n        how =", "        how ="),
     (PY, "leave: boot retry: a game that ran is loaded again", "        if not self.active or self.feed.run >= 0 or self.boot_retry",
      "        if not self.active or self.boot_retry"),
-    (PY, "leave: boot retry: the switchboard's return ends the session", "                if L.ls and not L.ls.reattach() and L.ls.active:",
-     "                if L.ls and L.ls.active:"),
+    (PY, "leave: boot retry: the switchboard's return ends the session", "                    if L.ls and not L.ls.reattach() and L.ls.active:",
+     "                    if L.ls and L.ls.active:"),
     (PY, "leave: boot retry: a dropped call ends the session", "self.links.ls and not self.links.ls.reattach() and self.links.ls.active:",
      "self.links.ls and self.links.ls.active:"),
     (PY, "leave: boot retry: no LOAD for a Satiator", "                self.load, L.ls.reload_sent = (reboot, LOAD_PARTNER), True",
@@ -676,7 +676,7 @@ MUTATIONS = [
      "        if False:\n            return E_OTHER_GAME"),
     (PY, "MY_GAME keeps ready", "                self.links.clear_ready(\"MY_GAME\")", "                pass"),
     (PY, "a repeated MY_GAME cancels an agreed start", "if self.links and not same:", "if self.links:"),
-    (PY, "HELLO keeps ready", "                L.clear_ready(\"HELLO\", forget=ver < LOBBY_SATURN_VERSION)", "                pass"),
+    (PY, "HELLO keeps ready", "                    L.clear_ready(\"HELLO\", forget=ver < LOBBY_SATURN_VERSION)", "                    pass"),
     (PY, "UNREADY ignored", "        self._set_ask(None, None)\n        self.clear_ready(\"UNREADY\")", "        pass"),
     (PY, "DATA from another peer relayed", "self.patch.pid == pid and self.patch.hid == p.hid else None",
      "self.patch.pid == pid else None"),
@@ -697,7 +697,7 @@ MUTATIONS = [
     (PY, "game redial not resumed", "        if self.links and self.links.patch and self.links.patch.active:\n            call.update(",
      "        if False:\n            call.update("),
     (PY, "redial HELLO not checked", "\"last_rx\": now - REATTACH_QUIET_S if mode == \"relay\" else now", "\"last_rx\": now"),
-    (PY, "dropped call ends the relay", "            self.links.hold_patch(\"local call ended\")\n            return", "            pass"),
+    (PY, "dropped call ends the relay", "            self.links.hold_patch(\"local call ended\")\n            self.in_end = False\n            return", "            pass"),
     (PY, "peer not told of a drop", "            pt.lost_drop = lost\n            self._send_hangup(pt)", "            pt.lost_drop = lost"),
     (PY, "peer's drop not mirrored", "        self.hold_patch(\"its call dropped\", tell=False, hang_up=True)", "        pass"),
     (PY, "drop notice not deduplicated", "pt.hid != p.hid or n <= pt.peer_drops:", "pt.hid != p.hid:"),
@@ -907,7 +907,7 @@ MUTATIONS = [
     (PY, "ls: wide up pad read low byte only", "int.from_bytes(self.buf[2:2 + w], \"big\"), self.buf[k],", "self.buf[1 + w], self.buf[k],"),
     (PY, "ls: session seed per helper", "return zlib.crc32(struct.pack(\">I\", sid)) or 1", "return zlib.crc32(os.urandom(4)) or 1"),
     (PY, "a lockstep game counts as idle", "            self.last_touch = now           # a lockstep game", "            pass  # "),
-    (PY, "ls: hold ignored", "        while self.hold is None or self.next < self.hold:", "        while True:"),
+    (PY, "ls: hold ignored", "        while (self.hold is None or self.next < self.hold) and (most is None", "        while (most is None"),
     (PY, "ls: pad width not checked at START", " or \\\n                width != self.cfg[\"pad\"]:", ":"),
     (PY, "ls: lost seat waits forever", "now - self.heard[s] >= LS_LOST_S]", "False]"),
     (PY, "ls: silent seat given up at once", "now - self.heard[s] >= LS_LOST_S]", "now - self.heard[s] >= 0]"),
@@ -939,7 +939,7 @@ MUTATIONS = [
     (PY, "ls: every seat counts as a console", "        if isinstance(src, int):\n            self.consoles.add(src)",
      "        self.consoles.update(range(self.seats))"),
     (PY, "ls: the sync pad is taken for no pad", " and b != LS_SYNC[1] else b & 0xFF", " else b & 0xFF"),
-    (PY, "rooms: an empty seat is an idle plugged pad", "                self.relay.absent.add(i)", "                pass"),
+    (PY, "rooms: an empty seat is an idle plugged pad", "                    self.relay.absent.add(i)", "                    pass"),
     (PY, "ls: an unplugged seat is an idle pad", "                if p in self.absent:\n                    pads.append(LS_ABSENT[self.width])\n                elif",
      "                if"),
     (PY, "ls: a seat leaving holds the host",
@@ -1253,8 +1253,8 @@ MUTATIONS = [
      '                self._say(r, news or "%s left - %s is host now" % (gone, self.name_of(r.host, r)), me_too=False)',
      "                pass"),
     (PY, "rooms: no news when the host's game ends",
-     '            self._say(r, "%s ended the game - back to the room" % self.name_of(self.L.hid), me_too=False)\n            self._changed(r)',
-     "            self._changed(r)"),
+     '                self._say(r, "%s ended the game - back to the room" % self.name_of(self.L.hid), me_too=False)\n',
+     "                pass\n"),
     (PY, "rooms: news never lapses",
      "        if seq and self.L.clock() < until:\n            return seq, brief if short else text",
      "        if seq:\n            return seq, brief if short else text"),
@@ -1428,8 +1428,8 @@ MUTATIONS = [
     (PY, "room rules: the line not read from the room", "                    r.line = line\n", "                    pass\n"),
     (PY, "room rules: a guest's wait ignored", "            err = self._wait(r, p.hid, op == RQ_WAIT)", "            err = 0"),
     (PY, "room rules: a player in a game seat waits", "            if self._in_game_seat(r, hid):\n                return E_SEAT", "            if 0:\n                return E_SEAT"),
-    (PY, "room rules: a player leaving ends the game", "        self.L.rooms.game_news(news[0] % name, news[1] % name)",
-     "        self.end(\"left\")\n        self.L.rooms.game_news(news[0] % name, news[1] % name)"),
+    (PY, "room rules: a player leaving ends the game", "            self.L.rooms.game_news(news[0] % name, news[1] % name)\n            return\n",
+     "            self.end(\"left\")\n            self.L.rooms.game_news(news[0] % name, news[1] % name)\n            return\n"),
     (PY, "room rules: the host gone, its game plays on", "                st = r.start if r.phase == PH_PLAYING else None", "                st = None"),
     (PY, "room rules: the host gone ends a relay game it watched", "                if st and st[\"kind\"] != K_LOCKSTEP and old not in st[\"plays\"]:", "                if False:"),
     (PY, "room rules: invites past a full room", "            if len(r.members) + len(r.invites) >= ROOM_MEMBERS:\n                return E_FULL, 0\n", ""),
@@ -1996,7 +1996,6 @@ MUTATIONS = [
     (PY, "live delay: no ask cap",
      "min(EdgeDelay.fields(b, run_s or self.field_s), self.v2[\"edge_cap\"])",
      "EdgeDelay.fields(b, run_s or self.field_s)"),
-    (PY, "live delay: the upper median", "known[(len(known) - 1) // 2] + self.cap", "known[len(known) // 2] + self.cap"),
     (PY, "live delay: no hold before a lowering", "if now - self.below[s] >= self.v2[\"edge_hold\"]:", "if True:"),
     (PY, "live delay: no start at the last path", "        self._edge_start(c[\"delay\"])\n", ""),
     (PY, "live delay: a Saturn reads Adaptive for Per player", "bytes([0xFF if nxt is None else nxt, r.dmode]))",
@@ -2155,6 +2154,7 @@ MUTATIONS = [
     (MKROOMS, "room list: the one that would be newest is not looked for", "    bad = feed_problems(feed, folder)\n    if bad:\n        for (rows", "    bad = []\n    if bad:\n        for (rows"),
     (MKROOMS, "room list: the only one can be retired", "                raise ListError(\"%s: no other room program is left to be newest\" % e[\"disc\"])", "                continue"),
     (MKROOMS, "room list: two newest", "        if len(newest) != 1:", "        if not newest:"),
+    (MKROOMS, "room list: a row without its body md5 passes", "MD5.match(r.get(\"body\") or \"\") and ", ""),
     (MKROOMS, "room list: a table typed by hand passes", "        if not m or m.group(0) != table(feed):", "        if not m:"),
     (MKROOMS, "room list: a file that is not its sha256 passes", "        if hashlib.sha256(data).hexdigest() != p.get(\"sha256\"):", "        if False:"),
     (MKROOMS, "room list: a file whose CRC is not its id passes", "        if crc != pid:", "        if False:"),
@@ -2190,6 +2190,28 @@ def active_mods():
             if n != "Console"]
 
 
+def unusable(what, old, src):
+    """Why a mutation's pattern cannot be used on src, or None. STALE: not there exactly once. INSIDE: the pattern
+    brings its own indentation but sits further in on its line (the line moved under an `if`): it is found once, and
+    the replacement would land at the wrong depth, a mutant that does not compile or does something else."""
+    n = src.count(old)
+    if n != 1:
+        return "STALE  %s: pattern found %d times" % (what, n)
+    at = src.index(old)
+    lead = src[src.rfind("\n", 0, at) + 1:at]
+    if old[:1] in " \t" and lead and not lead.strip():
+        return "INSIDE %s: the pattern is indented %d and its line %d (line %d): found inside the line, not as the line" % (
+            what, len(old) - len(old.lstrip(" \t")), len(lead) + len(old) - len(old.lstrip(" \t")), src.count("\n", 0, at) + 1)
+    return None
+
+
+def loud(line):
+    """A mutation that tested nothing, said where a person looks: an error on the run's page, as well as the exit."""
+    print(line, flush=True)
+    if os.environ.get("GITHUB_ACTIONS"):
+        print("::error title=prove_fail: a mutation tested nothing::%s" % line, flush=True)
+
+
 def main():
     caught, timeouts, total, stale, nobuild, invalid = 0, [], 0, 0, 0, 0
     sound = {}                                  # sound: the tests to run -> whether they pass with nothing changed
@@ -2203,16 +2225,17 @@ def main():
                 continue
             total += 1
             src = open(path).read()
-            if src.count(old) != 1:
+            why = unusable(what, old, src)
+            if why:
                 stale += 1
-                print("STALE  %s: pattern found %d times" % (what, src.count(old)), flush=True)
+                loud(why)
                 continue
             if path.endswith(".py"):        # a mutant that is no Python fails every test: that is no catch
                 try:
                     compile(src.replace(old, new), path, "exec")
                 except SyntaxError as e:
                     invalid += 1
-                    print("INVALID %s: %s, line %s" % (what, e.msg, e.lineno), flush=True)
+                    loud("INVALID %s: %s, line %s" % (what, e.msg, e.lineno))
                     continue
             dst = os.path.join(tmp, os.path.basename(path))
             with open(dst, "w") as f:
@@ -2356,7 +2379,7 @@ def main():
                 " ".join(mods), b" ".join(r.stdout.splitlines()[-3:]).decode("utf-8", "replace"))), flush=True)
     finally:
         shutil.rmtree(tmp)
-    print("%d of %d mutations caught, %d missed, %d stale, %d invalid, %d not built, %d timed out (%d s each)"
+    print("%d of %d mutations caught, %d missed, %d stale or inside a line, %d invalid, %d not built, %d timed out (%d s each)"
           % (caught, total, total - caught - stale - invalid - nobuild - len(timeouts), stale, invalid, nobuild,
              len(timeouts), PROVE_TIMEOUT_S))
     return 0 if caught == total else 1

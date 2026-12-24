@@ -1,0 +1,2 @@
+# The tests the helper-3.7 job skips on a runner, each with its reason (.github/skips/guard.py checks it).
+test_e2e.NetlinkPath.test_netlink_py_requests	no netlink.py at /Users/r11/Projects/retro/mister/cores/Saturn_NetLink/netlink/bridge/vendor

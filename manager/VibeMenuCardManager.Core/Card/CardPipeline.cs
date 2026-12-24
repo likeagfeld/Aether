@@ -181,7 +181,7 @@ public static class CardPipeline
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or CardChangedException)
             { inst.Warnings.Add($"the Online games list was not written ({e.Message}): the menu's Online rooms list no games until the next update"); }
             // the same discs' manifest for switchboard's lab mode (OnlineManifest); a refusal is a warning too
-            try { OnlineManifest.Write(card, confirmedIdentity); }
+            try { OnlineManifest.Write(card, confirmedIdentity, rooms: p.OnlineGames?.RoomGames, bodies: Online.BodyMd5s.Kept()); }
             catch (Exception e) when (e is OnlineManifestException or IOException or UnauthorizedAccessException or CardChangedException)
             { About.AppLog.Write($"Card build: {OnlineManifest.SdPath} was not written: {e.Message}"); }
             string target = ReleaseAssembler.BuildOf(R("autoboot.iso")).Build is string nb ? Update.AppVersion.Parse(nb) ?? About.Credits.Version : About.Credits.Version;

@@ -92,5 +92,22 @@ int main(void)
         CHECK_INT(om_mus_recover(7, 8, 120, 120), 1);              /* it answers and 2 s have passed: reopen */
         CHECK_INT(om_mus_recover(0xFFFFFFFFu, 0, 120, 120), 1);    /* the counter's wrap */
     }
+    {   /* the status line of a music failure that is shown (audio.c mus_status). A card without BGM.MUS is a working
+         * card (the user, 2026-12-24): "Music not installed", plain -- no "rc", which would make it an error that
+         * stays up (anim.h). Anything else keeps its name and code */
+        char m[48];
+        om_mus_msg(m, sizeof m, 0, OM_SD_NOFILE);
+        CHECK_STR(m, "Music not installed"); CHECK(strstr(m, " rc ") == NULL);
+        om_mus_msg(m, sizeof m, 0, -105);                          /* a card that never had music has no MUSIC folder:
+                                                                    * "no path" (FatFs FR_NO_PATH, as artjob.c takes it) */
+        CHECK_STR(m, "Music not installed");
+        om_mus_msg(m, sizeof m, "BGM.MUS OPEN", -105);
+        CHECK_STR(m, "MUSIC: BGM.MUS OPEN rc -105");
+        om_mus_msg(m, sizeof m, 0, -103);                          /* its size not had for another reason: an error */
+        CHECK_STR(m, "MUSIC: BGM.MUS rc -103");
+        om_mus_msg(m, sizeof m, "BGM.MUS OPEN", OM_SD_NOFILE);     /* there a moment ago, not at the open: an error */
+        CHECK_STR(m, "MUSIC: BGM.MUS OPEN rc -104");
+        om_mus_msg(m, 8, 0, OM_SD_NOFILE); CHECK_STR(m, "Music n");   /* never past its buffer */
+    }
     return th_done("test_sndfmt");
 }

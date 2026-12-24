@@ -12,6 +12,9 @@ BRAND_URL = "https://github.com/google/fonts/raw/main/ofl/montserrat/Montserrat%
 BRAND_OFL_URL = "https://github.com/google/fonts/raw/main/ofl/montserrat/OFL.txt"
 BRAND_FONT = Path(__file__).resolve().parents[2] / "build" / "fonts" / "Montserrat[wght].ttf"
 BRAND_SHA256 = "0f7b311b2f3279e4eef9b2f968bcdbab6e28f4daeb1f049f4f278a902bcd82f7"
+# Pillow's plain layout, named: left to itself Pillow takes Raqm where its build has it (the Linux and Mac wheels),
+# whose advances are fractions of a pixel, and the committed atlas (made on Windows, without Raqm) would not come back
+LAYOUT = ImageFont.Layout.BASIC
 # (icon, cap height px, weight, text): header; loading footer; the header's second line while online (under wordmark_s)
 WORDMARKS = (("wordmark", 11, 300, "AETHER"), ("wordmark_s", 7, 400, "AETHER"), ("wordmark_online", 7, 400, "ONLINE"))
 
@@ -39,11 +42,11 @@ def ensure_brand_font(download: bool = True) -> tuple[Path | None, str]:
 def icon_wordmark(path: Path, cap: int, wght: int, text: str = "AETHER"):
     """`text` at `cap` px cap height, tracked 0.27 x cap, rendered 8x and box-filtered (coverage, 16 levels)."""
     S = 8
-    font = ImageFont.truetype(str(path), 100)
+    font = ImageFont.truetype(str(path), 100, layout_engine=LAYOUT)
     font.set_variation_by_axes([wght])
     bb = font.getbbox("H")
     size = round(100 * cap * S / (bb[3] - bb[1]))
-    font = ImageFont.truetype(str(path), size)
+    font = ImageFont.truetype(str(path), size, layout_engine=LAYOUT)
     font.set_variation_by_axes([wght])
     track = 0.27 * cap * S
     adv = [font.getlength(c) for c in text]
@@ -87,7 +90,7 @@ BADGE_H = 11
 
 
 def _face(path: Path, px: int, wght: int):
-    f = ImageFont.truetype(str(path), px)
+    f = ImageFont.truetype(str(path), px, layout_engine=LAYOUT)
     f.set_variation_by_axes([wght])
     return f
 

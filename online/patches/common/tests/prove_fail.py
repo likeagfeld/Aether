@@ -185,14 +185,14 @@ CLOCK_GAME_MUTATIONS = [(g, old, new) for g in CLOCK_GAMES for old, new in (
 def prove(header, mutations, test, only, survived, games=()):
     src = open(header).read()
     patches = os.path.dirname(os.path.dirname(HERE))
-    for name, old, new in mutations:
+    for name, old, new in [("", "", "")] + list(mutations):
         game = name if name in games else None
         if game:
             name = "clock 352: %s: %s" % (game, " ".join(new.split())[-34:] or "no line")
             src = open(os.path.join(patches, game, CLOCK_FILES.get(game, "hook.c"))).read()
-        if only and not any(o in name for o in only.split(",")):
+        if name and only and not any(o in name for o in only.split(",")):
             continue
-        assert src.count(old) == 1, name
+        assert not name or src.count(old) == 1, name
         tmp = tempfile.mkdtemp()
         try:
             shutil.copytree(HERE, os.path.join(tmp, "tests"))
@@ -203,13 +203,17 @@ def prove(header, mutations, test, only, survived, games=()):
                 shutil.copy(os.path.join(patches, g, CLOCK_FILES.get(g, "hook.c")), os.path.join(tmp, "p", g))
             with open(os.path.join(tmp, "p", game, CLOCK_FILES.get(game, "hook.c")) if game else
                       os.path.join(tmp, os.path.basename(header)), "w") as f:
-                f.write(src.replace(old, new))
+                f.write(src.replace(old, new) if name else src)
             helper = os.path.join(tmp, "helper")
             os.symlink(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(HERE))), "helper"), helper)
             r = subprocess.run([sys.executable, "-m", "unittest", test], cwd=os.path.join(tmp, "tests"),
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True,
                                env=dict(os.environ, LSNET_REPO=tmp,
                                         CLOCK352_PATCHES=os.path.join(tmp, "p") if games else patches))
+            if not name:                        # tests that fail by themselves would catch every mutation
+                if r.returncode:
+                    sys.exit("%s fails on the unchanged copy:\n%s" % (test, r.stdout))
+                continue
             print("%-36s %s" % (name, "caught" if r.returncode else "SURVIVED"))
             if not r.returncode:
                 survived.append(name)
