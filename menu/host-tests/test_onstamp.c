@@ -7,6 +7,7 @@
 #include <unistd.h>
 #include "th.h"
 #include "om_fmt.h"
+#include "discset.h"   /* onnet.c has both (onabi.h, browse.h, libsort.h): no name may be in the two */
 #include "onstamp.h"
 #include "satfs.h"
 #include "sd.h"
@@ -71,14 +72,14 @@ static void trailer(void)
     int st;
     memset(z, 0, sizeof z);
     CHECK_INT(OM_STAMP_TRAILER, 69); CHECK_INT(OM_STAMP_SIZE, 64);
-    CHECK_INT(OM_DS_READ, 0); CHECK_INT(OM_DS_NONE, 1); CHECK_INT(OM_DS_SILENT, 2); CHECK_INT(OM_DS_ABSENT, 3);
+    CHECK_INT(OM_DS_READ, 0); CHECK_INT(OM_DS_NOSTAMP, 1); CHECK_INT(OM_DS_SILENT, 2); CHECK_INT(OM_DS_ABSENT, 3);
     memset(t, 0xEE, sizeof t);
     om_stamp_trailer(t, OM_DS_READ, 0x12345678u, k_good);
     CHECK_INT(t[0], 0);
     CHECK(!memcmp(t + 1, "\x12\x34\x56\x78", 4));                 /* the game asked about, not the stamp's own */
     CHECK(!memcmp(t + 5, k_good, 64));                            /* as read: nothing of it re-made */
     CHECK_INT(t[69], 0xEE);
-    for (st = OM_DS_NONE; st <= OM_DS_ABSENT; st++) {             /* zeros unless the status is 0 */
+    for (st = OM_DS_NOSTAMP; st <= OM_DS_ABSENT; st++) {          /* zeros unless the status is 0 */
         memset(t, 0xEE, sizeof t);
         om_stamp_trailer(t, (uint8_t)st, 0xA0070002u, k_good);
         CHECK_INT(t[0], st);
@@ -95,13 +96,13 @@ static void status(void)
     memset(z, 0, sizeof z);
     memcpy(bad, k_good, 64); bad[9] ^= 1u;
     CHECK_INT(om_stamp_status(0, k_good), OM_DS_READ);
-    CHECK_INT(om_stamp_status(0, z), OM_DS_NONE);                 /* 53 of 53 older images: zeros there */
-    CHECK_INT(om_stamp_status(0, bad), OM_DS_NONE);
+    CHECK_INT(om_stamp_status(0, z), OM_DS_NOSTAMP);              /* 53 of 53 older images: zeros there */
+    CHECK_INT(om_stamp_status(0, bad), OM_DS_NOSTAMP);
     CHECK_INT(om_stamp_status(OM_SD_TIMEOUT, k_good), OM_DS_SILENT);   /* never "read" on what an earlier read left */
     CHECK_INT(om_stamp_status(OM_SD_NOFILE, z), OM_DS_ABSENT);    /* the listed image is not there */
     CHECK_INT(om_stamp_status(-105, z), OM_DS_ABSENT);            /* nor its folder (FR_NO_PATH) */
-    CHECK_INT(om_stamp_status(OM_E_SHORT, z), OM_DS_NONE);        /* an image that ends before sector 16 */
-    CHECK_INT(om_stamp_status(OM_E_FIELD, z), OM_DS_NONE);        /* a cue with no FILE */
+    CHECK_INT(om_stamp_status(OM_E_SHORT, z), OM_DS_NOSTAMP);     /* an image that ends before sector 16 */
+    CHECK_INT(om_stamp_status(OM_E_FIELD, z), OM_DS_NOSTAMP);     /* a cue with no FILE */
     CHECK_INT(om_stamp_status(-101, z), OM_DS_SILENT);            /* a disk error: the card gave no answer to use */
 }
 
@@ -167,7 +168,7 @@ static void card(void)
     memset(out, 0xEE, sizeof out);
     CHECK_INT(om_satfs_stamp("Online/Game (Aether)/Game (Aether).cue", out), OM_OK);
     CHECK(!memcmp(out, z, 64));
-    CHECK_INT(om_stamp_status(OM_OK, out), OM_DS_NONE);
+    CHECK_INT(om_stamp_status(OM_OK, out), OM_DS_NOSTAMP);
 
     /* raw Mode 2: the data starts 24 bytes in (sysid.c's rule) */
     n = image(2352, 2, k_good);

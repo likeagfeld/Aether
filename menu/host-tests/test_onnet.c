@@ -3010,16 +3010,16 @@ static void disc_game_changes(void)
     s_dk_st = OM_DS_LATER;                                         /* the reader cannot ask yet: nothing said */
     frames(400);
     CHECK_INT(ops(SB_RO_DISC), 3);
-    s_dk_st = OM_DS_NONE;                                          /* the card answers (a disc made before the stamp): */
+    s_dk_st = OM_DS_NOSTAMP;                                       /* the card answers (a disc made before the stamp): */
     frames(200);                                                   /* told by a second op 22, once */
     CHECK_INT(ops(SB_RO_DISC), 4);
-    do_is(s_dos - 1, SB_RO_DISC, 0, 0x12345678u, OM_DS_NONE, 0x12345678u);
+    do_is(s_dos - 1, SB_RO_DISC, 0, 0x12345678u, OM_DS_NOSTAMP, 0x12345678u);
     n = s_dk_calls;
     for (k = 0; k < 5; k++) { s_room_gen++; frames(200); }         /* an answer is kept: nothing asked or said again */
     CHECK_INT(ops(SB_RO_DISC), 4); CHECK_INT(s_dk_calls, n);
     s_room_game = 0xAAAA0001u; s_room_gen++;
     frames(120);
-    do_is(s_dos - 1, SB_RO_DISC, 0, 0xAAAA0001u, OM_DS_NONE, 0xAAAA0001u);
+    do_is(s_dos - 1, SB_RO_DISC, 0, 0xAAAA0001u, OM_DS_NOSTAMP, 0xAAAA0001u);
     s_dk_st = OM_DS_ABSENT; s_room_game = 0xAAAA0005u; s_room_gen++;   /* a game this card does not have */
     frames(120);
     do_is(s_dos - 1, SB_RO_DISC, 0, 0xAAAA0005u, OM_DS_ABSENT, 0xAAAA0005u);
@@ -3059,15 +3059,15 @@ static void disc_asked_again(void)
     u.act.kind = OM_LA_JOIN; u.act.a = 5; u.act.b = 0;             /* pressed again: asked again */
     frames(1);
     CHECK_INT(s_dk_calls, 2);
-    s_dk_st = OM_DS_NONE;                                          /* the card answers: no stamp there */
+    s_dk_st = OM_DS_NOSTAMP;                                       /* the card answers: no stamp there */
     u.act.kind = OM_LA_JOIN; u.act.a = 5; u.act.b = 0;
     frames(1);
-    do_is(s_dos - 1, SB_RO_JOIN, 5, 0, OM_DS_NONE, 0x12345678u);
+    do_is(s_dos - 1, SB_RO_JOIN, 5, 0, OM_DS_NOSTAMP, 0x12345678u);
     CHECK_INT(s_dk_calls, 3);
     s_in_room = 1; s_room_gen++;                                   /* (the helper seats us at this JOIN) */
     u.act.kind = OM_LA_JOIN; u.act.a = 5; u.act.b = 0;             /* that is an answer: kept */
     frames(1);
-    do_is(s_dos - 1, SB_RO_JOIN, 5, 0, OM_DS_NONE, 0x12345678u);
+    do_is(s_dos - 1, SB_RO_JOIN, 5, 0, OM_DS_NOSTAMP, 0x12345678u);
     CHECK_INT(s_dk_calls, 3);
     frames(240);                                                   /* joined with the stamp: the ROOM brings no op 22 */
     CHECK_INT(g.rhandle, 5);

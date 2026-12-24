@@ -10,7 +10,7 @@
 #define OM_STAMP_TRAILER 69u                /* ROOM_DO's bytes after its first 6: status, match id, the stamp */
 /* the trailer's status byte */
 enum { OM_DS_READ = 0,                      /* a whole, right stamp */
-       OM_DS_NONE = 1,                      /* no valid stamp: the disc's ids are unknown ("update this disc") */
+       OM_DS_NOSTAMP = 1,                   /* no valid stamp: the disc's ids are unknown ("update this disc") */
        OM_DS_SILENT = 2,                    /* the card did not answer */
        OM_DS_ABSENT = 3 };                  /* the game is not on this card */
 /* never sent: a reader's "not yet" for a read nobody pressed for -- the card's games are still to be read, nothing

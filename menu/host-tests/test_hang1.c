@@ -447,7 +447,7 @@ static void disc_stamps(void)
     CHECK_INT(open_files(), 0); CHECK_INT(s_diag.tmo, 0);
     CHECK(g_inval > inval);                          /* the cover job's file let go first (two files at most) */
     c = g_ncmd;
-    CHECK_INT(disc_stamp(0xA0070002u, 0, out), OM_DS_NONE);      /* zeros there: no valid stamp (2,048-byte sectors) */
+    CHECK_INT(disc_stamp(0xA0070002u, 0, out), OM_DS_NOSTAMP);   /* zeros there: no valid stamp (2,048-byte sectors) */
     printf("test_hang1: ... of an .iso with 2,048-byte sectors, %u\n", (unsigned)(g_ncmd - c));
     CHECK_INT(g_ncmd - c, 15);                       /* open 3, seek 2, read 3, seek 2, read 3, close 2 */
     CHECK_INT(disc_stamp(0xA0070004u, 0, out), OM_DS_READ);

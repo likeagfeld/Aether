@@ -508,7 +508,7 @@ static int disc_on(const om_glue *g) { return g->disc && g->disc_do && (sbc_help
  * cannot ask yet (OM_DS_LATER) -- no trailer, nothing kept */
 static int disc_of(om_glue *g, uint32_t game, int asked, uint8_t *t)
 {
-    if (game != g->dk_id || g->dk_st > OM_DS_NONE) {
+    if (game != g->dk_id || g->dk_st > OM_DS_NOSTAMP) {
         uint8_t st = g->disc(game, asked, g->dk);
         g->dk_id = st == OM_DS_LATER ? 0 : game;
         g->dk_st = st;

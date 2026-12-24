@@ -12,8 +12,8 @@ int om_stamp_ok(const uint8_t *s)
 
 uint8_t om_stamp_status(int rc, const uint8_t *stamp)
 {
-    if (rc == OM_OK) return om_stamp_ok(stamp) ? OM_DS_READ : OM_DS_NONE;
-    if (rc == OM_E_SHORT || rc == OM_E_FIELD) return OM_DS_NONE;        /* an image with no such place */
+    if (rc == OM_OK) return om_stamp_ok(stamp) ? OM_DS_READ : OM_DS_NOSTAMP;
+    if (rc == OM_E_SHORT || rc == OM_E_FIELD) return OM_DS_NOSTAMP;     /* an image with no such place */
     if (rc == OM_SD_NOFILE || rc == OM_SD_NOFILE - 1) return OM_DS_ABSENT;   /* no file, no folder (FR_NO_PATH) */
     return OM_DS_SILENT;                                                /* a timeout, a disk error */
 }
