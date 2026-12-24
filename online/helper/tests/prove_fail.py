@@ -562,6 +562,19 @@ MUTATIONS = [
     (PY, "alone: who joins a lobby looks again", "HEAL_S if nobody and self.look_kind == \"join\"",
      "HEAL_S if self.look_kind == \"join\""),
     (PY, "alone: a lost door heals after ALONE_S", "                self.need_heal = HEAL_S     # a lobby", "                self.need_heal = ALONE_S     # a lobby"),
+    (PY, "lost entry: not noticed", "                    if self.entry:          # match", "                    if False:          # match"),
+    (PY, "lost entry: no status first", "self.entry_lost, self.mm_plan = True, [\"status\"]", "self.entry = False"),
+    (PY, "lost entry: who took it is not called", "self.entry_lost, self.mm_plan = True, [\"status\"]",
+     "self.entry_lost, self.mm_plan = False, [\"wait\"]"),
+    (PY, "lost entry: waits whoever we are", "self.entry_lost, self.mm_plan = True, [\"status\"]",
+     "self.mm_plan = [\"status\", \"wait\"]"),
+    (PY, "lost entry: the status settles nothing", "            if self.entry_lost:                 # _want", "            if False:                 # _want"),
+    (PY, "lost entry: a wait does not clear it", "            self.entry, self.entry_lost = bool(r), False\n", "            self.entry = bool(r)\n            self.entry_lost = self.entry\n"),
+    (PY, "lost entry: the address's other entry taken as somebody's", "            if r and self.ext and r[0] == self.ext[0]:\n",
+     "            if r and self.ext and tuple(r) == tuple(self.ext):\n"),
+    (PY, "lost entry: calls itself", "                if tuple(r) != tuple(self.ext or ()):", "                if True:"),
+    (PY, "lost entry: a failed wait is not looked for", "                self.next_rewait = now\n", ""),
+    (PY, "lost entry: a refused wait at once again", "                self.mm_retry_at = now + 10.0       # netlink.py", "                pass       # netlink.py"),
     (PY, "one-nat: one byte even where it collides", "        for n in range(1, 4):", "        for n in range(1, 2):"),
     (PY, "no mesh introductions", "if min((a.members & b.members) | {self.hid}) != self.hid:", "if True:"),
     (PY, "decline not sent", "                self._send(D_DECLINE, b\"\", p)", "                pass"),
@@ -1563,6 +1576,8 @@ def main():
                 mods = ["test_web"]
             elif what.startswith("alone:"):
                 mods = ["test_lobby.Alone"]
+            elif what.startswith("lost entry:"):
+                mods = ["test_lobby.LostEntry"]
             elif what.startswith("one-nat:"):
                 mods = ["test_lobby"]
             elif what.startswith("needs:"):
