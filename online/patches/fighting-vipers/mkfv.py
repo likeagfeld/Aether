@@ -20,6 +20,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "common"))
 import front  # noqa: E402
+from apart import apart  # noqa: E402
 import onlinesave  # noqa: E402
 from fightcode import edit, own_random, whole_hits  # noqa: E402
 from disclayout import (IP_FIRST_READ, LOADER_ADDR, Disc, finish, md5, parse_args, patch_lits,  # noqa: E402
@@ -72,6 +73,13 @@ EDITS = (                         # AAFV.BIN: (address, its words, ours)
     whole_hits(0x060E0128, 0x06009328, 0x060E00D0, 0x06067294),
     (0x0600C814, "D006 6000 2008 8BFB", "E1A4 4108 E011 8012"),        # P2's step empties the slave's cache first,
 )                                                                          # in place of a wait on a flag always 0 by then
+# Each fighter's step reads the other in a copy from just before both; the copies lie in the text windows' heap.
+FIGHTERS = 0x060627D4, 0x060646D4
+STEPS = dict(before=0x0600C688, step=0x0600C838, done=0x060FFFD2, fighters=FIGHTERS, copies=(0x0606A70C, 0x0606A80C),
+             was=0x0606C000, pointer=0x60, spans=((0, 0x100), (0x560, 0x570), (0x1DB0, 0x1E10)), counted=None,
+             given=((0x20, "l"), (0x28, "l")))
+APART, APART_LABELS = apart(0x0606C040, (0x0600C7C4, 0x0600C800, 0x0600C82C), **STEPS)
+EDITS += APART
 SAVE_STAGE, SAVE_MAX = 0x002FC000, 0xC10           # mkdisc.py --save FVIPER_ON:002FC000:C10; hook.c SAVE_STAGE
 SAVE_NAME, RETAIL_SAVE = b"FVIPER_ON", b"FVIPER_MAST"
 SAVE_NAME_AT = 0x0603049C                          # the save module's name string for the options and unlocks file

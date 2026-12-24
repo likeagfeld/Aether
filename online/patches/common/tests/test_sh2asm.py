@@ -19,7 +19,7 @@ class Words(unittest.TestCase):
                 ("mov.l r8,@-r15", "2F86"), ("mov.l r3,@(12,r5)", "1533"), ("mov.l @(4,r5),r9", "5951"),
                 ("mov.w @(r0,r7),r1", "017D"), ("mov.w r1,@(r0,r7)", "0715"), ("mov.l r13,@(r0,r12)", "0CD6"),
                 ("mov.b r0,@(2,r1)", "8012"), ("mov.w @(4,r1),r0", "8512"), ("mov.l @(72,gbr),r0", "C612"),
-                ("mov.l r0,@(72,gbr)", "C212"), ("tst r2,r1", "2128"), ("cmp/eq r0,r2", "3200"), ("cmp/ge r0,r1", "3103"),
+                ("mov.l r0,@(72,gbr)", "C212"), ("tst r2,r1", "2128"), ("tst #128,r0", "C880"), ("cmp/eq r0,r2", "3200"), ("cmp/ge r0,r1", "3103"),
                 ("extu.b r2,r2", "622C"), ("exts.w r2,r2", "622F"), ("dt r6", "4610"), ("shll2 r0", "4008"),
                 ("jsr @r0", "400B"), ("jmp @r1", "412B"), ("sts.l pr,@-r15", "4F22"), ("lds.l @r15+,pr", "4F26"),
                 ("rts", "000B"), ("nop", "0009")):
@@ -41,7 +41,7 @@ class Words(unittest.TestCase):
                          .replace(" ", ""))
 
     def test_it_refuses_what_does_not_fit(self):
-        for line in ("mov #200,r0", "mov.l @(64,r1),r2", "mov.l @(2,r1),r2", "mov.b @(1,r2),r3", "add r1,r16", "bt far\n" + "nop\n" * 200
+        for line in ("mov #200,r0", "mov.l @(64,r1),r2", "mov.l @(2,r1),r2", "mov.b @(1,r2),r3", "add r1,r16", "tst #1,r1", "bt far\n" + "nop\n" * 200
                      + "far: nop", "frob r1"):
             with self.assertRaises((ValueError, KeyError), msg=line):
                 assemble(0x06004000, line)

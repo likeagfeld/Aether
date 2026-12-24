@@ -21,6 +21,7 @@ REPO = HERE.parent.parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(REPO / "tools"))
 sys.path.insert(0, str(HERE.parent / "common" / "tests"))
+import apart_cases  # noqa: E402
 import fightcode_cases as cases  # noqa: E402
 import mkfv  # noqa: E402
 import mkdisc  # noqa: E402
@@ -212,6 +213,26 @@ class HitsOfTheDisc(cases.TwoSh2s, unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.GAME = disc_file(mkdisc.Track(Path(CUE).parent / mkdisc.parse_cue(Path(CUE))[0]), "AAFV.BIN")
+
+
+@unittest.skipUnless(cases.LIB, "no host cc")
+class Apart(apart_cases.Apart, unittest.TestCase):
+    APART, LABELS, GAME, SIZE = mkfv.APART, mkfv.APART_LABELS, mkfv.STEPS, 0x1F00
+    # From the code, and from fights run on two host SH-2s.
+    READS = (0xC, 0x14, 0xDC, 0xE0, 0xE4, 0xF4, 0xF8, 0xFC, 0x56C, 0x1DB4, 0x1DB8, 0x1DBC, 0x1DC0, 0x1DC4, 0x1DC8, 0x1DCC,
+             0x1DD0, 0x1DD4, 0x1DD8, 0x1DDC, 0x1DE0, 0x1DE4, 0x1DE6, 0x1DE7, 0x1DE8, 0x1DE9, 0x1DEA, 0x1DEC, 0x1DF0, 0x1DF8,
+             0x1DFA, 0x1DFC, 0x1E00, 0x1E02)
+    WRITES = (0x20, 0x28)                                # 0x0600F6BA/BC
+    HEAP, WINDOWS = (0x0606A61C, 0x0606C61C), 0xF0
+
+
+class StateCheck(unittest.TestCase):
+    """The state check covers both fighters in a fight."""
+
+    def test_it_takes_both_fighters_in_a_fight_only_and_past_the_cache(self):
+        body = SRC.split("static unsigned long ls_hash(void)\n{")[1].split("\n}\n")[0]
+        self.assertIn("    if (MODE == FIGHT_MODE)\n        v += FIGHTER(FIGHTER_1) + 3 * FIGHTER(FIGHTER_2);\n", body)
+        self.assertEqual([define("FIGHTER_1"), define("FIGHTER_2")], [p + 0x20000000 for p in mkfv.FIGHTERS])
 
 
 class Checks(cases.Checks, cases.Seed, unittest.TestCase):

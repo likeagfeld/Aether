@@ -89,9 +89,18 @@ The engine is Megamix' (patches/megamix/NOTES.md has the job list's rules). In a
 - Caches: player 2's step empties the slave's first (0x0600C814), in place of a wait on 0x060E0017, which is always 0 by then; the
   halves of the hit tests do too (0x06008818, 0x060089DC), and so does slSynch's own job at the end of each step (0x0605B74E).
   The master empties its own at 0x06004C2C, before it reads player 2.
-- Open: both fighters' steps are waited for only at their end. In between, in throws, each writes the other's position (0x0600F378)
-  and speed (0x0600F6BA) and reads his position (0x0600F374); 0x0600CF38 and 0x06013458 read his +0xDC and +0x74C. No live
-  read of his frame number was found, unlike in Megamix and VF2. A list of picture work,
+- Both fighters' steps are waited for only at their end (0x0600C7E8). Retail reads some of the other as he is at that moment: his head
+  +0xF4 at 0x06013B9A (the pose turns to it, through the pointer at +0x60), +0xDC at 0x0600CF38, his position at 0x0600F374. mkfv.py's
+  STEPS (common/apart.py, as Megamix' notes tell it): both are copied just before the steps and each step gets the other's copy. 23
+  lines of 16 bytes each: +0 to +0xFF, +0x560, +0x1DB0 to +0x1E0F. No frame number is read live here, so none is counted ahead.
+  Written into the other: the position in throws (0x0600F378/7E) stays in the copy, as in Megamix, where his own step
+  overwrites it on a retail disc too; here no simulated throw came to that write, so that is by analogy; the speed set to 0 (0x0600F6BA/BC) is carried over.
+- The copies and their routines lie in the heap of the developers' menu windows (0x0606A61C-0x0606C61B; its task ends at once while
+  0x0606C62C is 0, as in every dump), all but its first 0xF0 bytes.
+- Checked as Megamix: 48 fights of 400 steps equal at any lateness, the same result as the retail step from the same state in all of
+  1,200. About 1,700 cycles a step, 0.4% of a field (that model). The retail steps did not part in 12 fights either.
+- Left alone: 0x06013454 reads both fighters' +0x74C by their addresses, for a voice; both SH-2s add to the sound queue 0x060E0018, whose
+  order can differ. A list of picture work,
   0x06068EE8, is filled by both SH-2s with no lock: an entry can be lost.
 - Nothing waits for the end of a CD track, for the drive outside a load, or for a voice; the answers of the loading queue 0x0602AC74
   are ignored.

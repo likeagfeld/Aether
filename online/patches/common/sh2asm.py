@@ -68,6 +68,8 @@ def word(op, a, pc, at):
         return 0x4026 | reg(a[0][1:-1]) << 8
     if a[0][0] == "#" and op in ("mov", "add"):
         return (0xE000 if op == "mov" else 0x7000) | reg(a[1]) << 8 | fit(int(a[0][1:], 0), 8)
+    if a[0][0] == "#" and op == "tst" and a[1] == "r0":
+        return 0xC800 | fit(int(a[0][1:], 0), 8, False)
     if a[0][0] == "=":
         return 0xD000 | reg(a[1]) << 8 | fit((at(a[0]) - (pc & ~3) - 4) // 4, 8, False)
     if op in SIZE:
