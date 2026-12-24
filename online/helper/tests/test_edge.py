@@ -434,6 +434,68 @@ class Pair(unittest.TestCase):
         self.assertEqual(hs[1].delay_at(1300), 9)
 
 
+class Seen(dict):
+    """Pads that count how many of them, or places for one, are looked at."""
+    n = 0
+
+    def __contains__(self, f):
+        self.n += 1
+        return dict.__contains__(self, f)
+
+    def __iter__(self):
+        for f in dict.__iter__(self):
+            self.n += 1
+            yield f
+
+
+class LongGame(unittest.TestCase):
+    def step(self, frame, others, silent=()):
+        """The host's step for its console's next run at `frame`, the seats not in `silent` having been dropped and the
+        rest not heard for a while: (frames looked at in its pads, bytes sent)."""
+        e = sb.EdgeSession(0, 2, 8, host=True, nsrc=1 + others)
+        for s in range(1, 1 + others):
+            e.heard[s], e.peer_have[s] = 0.0, [40] * e.nsrc
+        e.own(0, 1)
+        for s in range(1, 2):
+            for f in range(48):
+                e._put(s, f, 0)
+        e._fill()
+        for s in range(1, 2):
+            if s not in silent:
+                e.drop(s)
+        e.own(frame, 1)
+        e.send(10.0)
+        e.release()
+        self.assertEqual(e.next_rel, frame + 9 if 1 not in silent else 48)
+        e.pads = [Seen(p) for p in e.pads]
+        e.own(frame + 1, 1)
+        size = len(e.send(10.1))
+        e.release()
+        return sum(p.n for p in e.pads), size
+
+    def test_a_step_with_nobody_left_costs_the_same_at_frame_100_and_at_100000(self):
+        early, late = self.step(100, 1), self.step(100000, 1)
+        self.assertLessEqual(late[0], early[0] + 4, (early, late))
+        self.assertLess(late[0], 40)
+        self.assertEqual(late[1], early[1])
+        self.assertLess(late[1], 60)
+
+    def test_a_silent_seat_not_yet_dropped_is_sent_the_oldest_pads_held(self):
+        e = sb.EdgeSession(0, 2, 8, host=True)
+        e.heard[1], e.peer_have[1] = 0.0, [5600, 5600]
+        for r in range(6000):
+            e.own(r, r & 0xFF)
+            e._put(1, r, 0)
+            e._fill()
+            e.release()
+        first = min(e.pads[0])
+        self.assertGreater(first, 5000)
+        e.pads[0] = Seen(e.pads[0])
+        m = sb.edge_unpack(e.send(10.0), 2, 1)
+        self.assertEqual((m["first"], len(m["pads"])), (first, 255))
+        self.assertLess(e.pads[0].n, len(e.pads[0]) + 600)
+
+
 class Mesh(unittest.TestCase):
     """n helpers (seat 0 the lockstep host) and watchers in one process, over a lossy internet leg. Each console sends
     its pad for run r, then steps to r + 1 a field later and only once its helper released bundle r, as a Saturn waits.
@@ -598,6 +660,17 @@ class Mesh(unittest.TestCase):
         self.assertTrue(x < j)
         self.assertEqual(hs[0].sample(j, 2), j - 9)
         self.assertTrue(all(row[2] == 0 for f, row in rows if x <= f < j))
+
+    def test_the_only_other_seat_rejoins_after_its_drop(self):
+        """The host sends no pads while nobody waits for one; back, the seat gets them again."""
+        self.joined = None
+
+        def back(hs, t):
+            self.joined = hs[0].join(1, 9, t)
+        rel, pads, hs, _ = self.mesh(2, 1400, die={1: 2.0}, revive={1: (5.5, back)})
+        rows = self.same(rel, range(2), 1400)
+        self.played(rows, pads, hs[0], range(2))
+        self.assertLess(self.drops[1], self.joined)
 
     def test_a_dropped_seat_waits_at_a_sync_point_with_the_rest(self):
         sync = sb.LS_SYNC[1]

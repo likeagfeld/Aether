@@ -5551,10 +5551,16 @@ class EdgeSession:
     def send(self, now):
         """D_LS_EDGE's body for every other helper, or None: our pads from the lowest frame one of them lacks."""
         live = self._live(now)
-        first = min(self.peer_have[s][self.seat] for s in live) + 1 if live and self.seat < self.nsrc else 0
         fresh = self.decided > self.sent_upto or len(self.sched) != self.sent_sched
         if not fresh and now - self.sent_t < LS_RESEND_S:
             return None
+        first = 0
+        if live and self.seat < self.nsrc:
+            first = min(self.peer_have[s][self.seat] for s in live) + 1
+        elif self.seat < self.nsrc:     # nobody heard: from the oldest pad we hold, or none to helpers that wait for none
+            gone = [s for s in self.peer_have if self.gone(s)]
+            first = self.decided + 1 if gone and all(s in gone or s == self.seat or self.watching(s) for s in self.peer_have) \
+                else min(self.pads[self.seat], default=self.decided + 1)
         first = max(0, min(first, self.decided + 1))
         pads, self.sent_new = [], 0
         if self.seat < self.nsrc:       # a watcher sends what it holds, so every seat resends what it lacks
@@ -6946,6 +6952,8 @@ class Lockstep:
                 if not idle:
                     add(*x)
         for p in self._edge_peers():
+            if p.rtt_samples and any(e.gone(s) and self._edge_from(p, s) for s in range(e.nsrc)):
+                p.rtt_samples.clear()   # a dropped seat's helper: nobody waits for our pads there
             while p.rtt_samples:
                 x = p.rtt_samples.popleft()
                 if not idle:

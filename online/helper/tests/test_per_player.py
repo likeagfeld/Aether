@@ -321,6 +321,26 @@ class Odd(unittest.TestCase):
         self.assertLess(max(seen), 0.5)
 
 
+class Left(unittest.TestCase):
+    def test_a_dropped_seats_helper_is_no_part_of_the_path(self):
+        """Its helper lives on in the room, on a line that has got bad; the other seat's still counts."""
+        def hook(s, t):
+            if t >= s.t0 + 8:
+                s.ls[2]._edge_tick, s.ls[2].pump = lambda now: None, lambda: None       # it left: silent for the session
+                s.cons[2].end = 0
+                for ls in s.ls[:2]:
+                    ls.L.peers[bytes([3]) * 8].rtt_samples.append((t, 0.9))
+        s = pp.Sim(n=3, shape=[("run", 1800, 60.0)], hook=hook)
+        tick = s.cons[2].tick
+        s.cons[2].tick = lambda t: tick(t) if t < s.t0 + 8 else None
+        s.play(limit=45)
+        for ls in s.ls[:2]:
+            self.assertTrue(ls.edge.gone(2))
+            got = [(t, x) for t, x in ls.edge_delay.legs["internet"] if t > s.t0 + 12]
+            self.assertGreater(len(got), 10)
+            self.assertLess(max(x for _, x in got), 0.1)
+
+
 class Steps(unittest.TestCase):
     def test_a_drop_is_made_of_single_runs_two_frames_apart(self):
         h = sb.EdgeSession(0, 2, 12, host=True, width=2)
