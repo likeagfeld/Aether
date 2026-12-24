@@ -531,7 +531,7 @@ static int room_do_game(om_glue *g, uint8_t op, uint8_t a, uint32_t b, uint8_t h
         om_stamp_trailer(t, OM_DS_ABSENT, 0, 0);
         return g->disc_do(op, a, b, t);
     }
-    if ((rc = g->disc_do(op, a, b, t)) >= 0) { g->dk_h = handle; g->dk_told = game; }
+    if ((rc = g->disc_do(op, a, b, t)) >= 0) { g->dk_h = handle; g->dk_told = game; g->dk_ts = g->dk_st; }
     return rc;
 }
 
@@ -546,16 +546,23 @@ static uint32_t room_game(const om_glue *g, uint8_t handle)
 
 /* after a POLL's answer, no reply due: our room's game is not the one the helper has our disc for (the host changed
  * it, or we came in without one) -- read and told by itself, once for that game, answered or not. Only from a ROOM
- * and ROOMS that are the helper's newest: one asked for and not yet answered is a reply due, and its room an old one */
+ * and ROOMS that are the helper's newest: one asked for and not yet answered is a reply due, and its room an old one.
+ * A game told as "the card did not answer": the reader is asked again here, a POLL's turn each (what it asks of the
+ * card is its own to hold: onnet.c idx_hold), and its answer told by one more SB_RO_DISC -- the helper does not ask
+ * again by itself, and that player has no seat until it hears */
 static void disc_told(om_glue *g)
 {
     uint8_t t[OM_STAMP_TRAILER];
+    int room = g->rhandle && g->rgame && disc_on(g);
     if ((g->have & 3) != 3 || g->room_gen != sbc_room_gen || g->rooms_gen != sbc_rooms_gen) return;
-    if (g->rhandle == g->dk_h && g->rgame == g->dk_told) return;
-    if (g->rhandle && g->rgame && disc_on(g) && !disc_of(g, g->rgame, 0, t)) return;   /* not yet: at the next POLL */
+    if (g->rhandle == g->dk_h && g->rgame == g->dk_told) {
+        if (!room || g->dk_ts != OM_DS_SILENT) return;
+        if (!disc_of(g, g->rgame, 0, t) || g->dk_st == OM_DS_SILENT) return;   /* not yet, still silent: next POLL */
+    } else if (room && !disc_of(g, g->rgame, 0, t)) return;                /* not yet: at the next POLL */
     g->dk_h = g->rhandle;
     g->dk_told = g->rgame;
-    if (g->rhandle && g->rgame && disc_on(g)) g->disc_do(SB_RO_DISC, 0, g->rgame, t);
+    g->dk_ts = room ? g->dk_st : 0;
+    if (room) g->disc_do(SB_RO_DISC, 0, g->rgame, t);
 }
 
 /* a press that will ask the card (act: a join, an accepted invite, a game pick) while a reply is due: it waits, the

@@ -117,8 +117,9 @@ typedef struct {
     om_glue_do_disc_fn disc_do;             /* helper with SB_CAP_DISC_REPORT is told our discs */
     uint32_t dk_id;                         /* the game last asked of it, its status and stamp: a stamp read (or none */
     uint8_t dk_st, dk[OM_STAMP_SIZE];       /* there) is kept, the card is not asked again for that game */
-    uint8_t dk_h;                           /* the room and its game the helper has our disc for on this call (0: */
-    uint32_t dk_told;                       /* none): another game there is told by itself, once (SB_RO_DISC) */
+    uint8_t dk_h, dk_ts;                    /* the room and its game the helper has our disc for on this call (0: */
+    uint32_t dk_told;                       /* none): another game there is told by itself, once (SB_RO_DISC);
+                                             * dk_ts: the status it was told -- a silent card's answer is told too */
     uint8_t debug;                          /* /aether/DEBUG.INI: HELLO with SB_CAP_DEBUG and SB_CAP_UNATTENDED, every failed step dialled
                                              * again; set after om_glue_init */
 } om_glue;
