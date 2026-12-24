@@ -342,6 +342,35 @@ class Left(unittest.TestCase):
             self.assertLess(max(x for _, x in got), 0.1)
 
 
+class Watcher(unittest.TestCase):
+    """A far watcher's helper: nobody plays its pads, so its way is nobody's delay until it has a seat."""
+
+    def game(self, far, join=None):
+        def hook(s, t):
+            if join and t >= s.t0 + join and s.ls[0].relay.ports == [0, 1]:
+                h = s.ls[0]
+                h.relay.remap([0, 2])
+                h.edge.remap(h.relay.ports, h._edge_join_delays(h.relay.ports))
+        s = pp.Sim(n=3, watch=1, far={2: far}, shape=[("run", 1800, 60.0)], hook=hook)
+        s.play(limit=45)
+        self.assertTrue(s.same()[1])
+        return s
+
+    def test_its_way_is_not_in_the_players_delays(self):
+        near, far = self.game(0.0), self.game(0.12)
+        self.assertEqual(far.delays[-1][1], near.delays[-1][1])
+        self.assertLessEqual(max(far.delays[-1][1][:2]), 13)
+
+    def test_with_a_seat_it_counts_at_once_from_what_was_measured_before(self):
+        s = self.game(0.12, join=15)
+        was = [d for t, d in s.delays if t < s.t0 + 15][-1]
+        now = [d for t, d in s.delays if t < s.t0 + 16.5][-1]
+        self.assertGreaterEqual(min(now[:2]), was[0] + 5)
+        self.assertEqual(s.delays[-1][1], now)
+        for c in s.cons:
+            self.assertLess(sum(w for t, w, _ in c.waits if t > s.t0 + 15), 0.5)
+
+
 class InRate(unittest.TestCase):
     """watch-host-end takes 300 of a peer's datagrams a second at most (LS_IN_S), and a D_LS_EDGE with two or more new
     pads goes twice."""

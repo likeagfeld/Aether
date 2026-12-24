@@ -7383,6 +7383,8 @@ class Lockstep:
                 if not idle:
                     add(*x)
         for p in self._edge_peers():
+            if p.rtt_samples and not idle and any(e.watching(s) and self._edge_from(p, s) for s in range(e.nsrc)):
+                continue                # a watcher waits for our pads alone: its samples are kept until it has a seat
             if p.rtt_samples and any(e.gone(s) and self._edge_from(p, s) for s in range(e.nsrc)):
                 p.rtt_samples.clear()   # a dropped seat's helper: nobody waits for our pads there
             while p.rtt_samples:

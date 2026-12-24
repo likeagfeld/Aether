@@ -45,7 +45,7 @@ class Console:
 
     def __init__(self, sim, s, line, fast, pads, apart):
         self.sim, self.s, self.line, self.fast, self.pads, self.apart = sim, s, line, fast, pads, apart
-        self.hook, self.inbox = sb.LsDownParser(sim.n, 2), []
+        self.hook, self.inbox = sb.LsDownParser(sim.seats, 2), []
         self.run, self.due, self.held = 0, sim.t0, 31
         self.waiting = None             # since when it waits for bundle `run`
         self.up_free = self.down_free = 0.0     # a line's bytes go out one after another ...
@@ -111,8 +111,9 @@ class Console:
 class Sim:
     def __init__(self, n=2, shape=None, line=0.055, loss=0.0, net=0.020, fast=(), pads=None, apart=(0.0, 0.3, 0.6, 0.9),
                  seed=1, delay=6, jitter=0.012, hook=None, adaptive=False,
-                 says=False):
+                 says=False, watch=0, far=None):
         self.adaptive, self.says = adaptive, says       # says: the hook tells its game's step rate (LS_CAP_TURN)
+        self.seats, self.far = n - watch, far or {}     # the last `watch` watch; far: a helper's own way out, s more
         self.n, self.shape, self.t, self.t0 = n, shape or wh(), 1000.0, 1000.5
         self.loss, self.net, self.rng = loss, net, random.Random(seed)
         self.rng2 = random.Random(seed + 1000003)
@@ -147,11 +148,11 @@ class Sim:
             key = self.t, dtype, bytes(body)
             rng, last[p.hid] = self.rng2 if last.get(p.hid) == key else self.rng, key
             if rng.random() >= self.loss:
-                self.at(self.t + self.net + rng.random() * 0.004, self.dgram, p.hid[0] - 1, s, dtype, bytes(body))
+                self.at(self.t + self.net + self.far.get(s, 0) + self.far.get(p.hid[0] - 1, 0) + rng.random() * 0.004, self.dgram, p.hid[0] - 1, s, dtype, bytes(body))
         L._send = send
         ls = sb.Lockstep(L)
-        ls.rcfg = dict(sid=77, dmode=sb.DM_ADAPTIVE if self.adaptive else sb.DM_EDGE, plays=hids, watchers=[], game=1, lshost=hids[0], pad=2, delay=delay, t=0)
-        ls._begin(77, 1, self.n, delay, s, hids[0], 2, hids, edge=not self.adaptive,
+        ls.rcfg = dict(sid=77, dmode=sb.DM_ADAPTIVE if self.adaptive else sb.DM_EDGE, plays=hids[:self.seats], watchers=hids[self.seats:], game=1, lshost=hids[0], pad=2, delay=delay, t=0)
+        ls._begin(77, 1, self.seats, delay, s, hids[0], 2, hids, edge=not self.adaptive,
                   nsrc=None if self.adaptive else self.n)
         if s == 0:
             ls.recv = {h: i for i, h in enumerate(hids) if i}
@@ -211,9 +212,10 @@ class Sim:
         self.at(self.t + 0.01, self.tick)
 
     def echo(self):
-        for ls in self.ls:              # INFO's round trip, one a second
+        for s, ls in enumerate(self.ls):        # INFO's round trip, one a second
             for p in ls.L.peers.values():
-                p.rtt_samples.append((self.t, 2 * self.net + self.rng.random() * 0.008))
+                far = self.far.get(s, 0) + self.far.get(p.hid[0] - 1, 0)
+                p.rtt_samples.append((self.t, 2 * (self.net + far) + self.rng.random() * 0.008))
         self.at(self.t + 1.0, self.echo)
 
     def step(self):
