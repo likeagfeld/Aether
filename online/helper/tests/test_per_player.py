@@ -3,6 +3,7 @@
 /usr/bin/python3 -m unittest -v test_per_player"""
 
 import unittest
+import unittest.mock
 
 import per_player_sim as pp
 
@@ -339,6 +340,60 @@ class Left(unittest.TestCase):
             got = [(t, x) for t, x in ls.edge_delay.legs["internet"] if t > s.t0 + 12]
             self.assertGreater(len(got), 10)
             self.assertLess(max(x for _, x in got), 0.1)
+
+
+class InRate(unittest.TestCase):
+    """watch-host-end takes 300 of a peer's datagrams a second at most (LS_IN_S), and a D_LS_EDGE with two or more new
+    pads goes twice."""
+
+    def game(self, length, loss, seats=6, secs=14):
+        """Passes of `length` s: what comes in the meantime is read in the next one. (the most datagrams of one peer in
+        any second, the least a peer had left of its allowance, those refused)"""
+        class S(pp.Sim):
+            def dgram(self, to, frm, dtype, body):
+                self.box[to].append((pp.Sim.dgram, (to, frm, dtype, body)))
+
+            def up(self, s, data):
+                self.box[s].append((pp.Sim.up, (s, data)))
+
+            def woken(self, s):
+                pass
+
+            def tick(self):
+                for s in range(self.n):
+                    if self.t >= self.next[s]:
+                        self.next[s] = self.t + length
+                        got, self.box[s] = self.box[s], []
+                        for fn, a in got:
+                            fn(self, *a)
+                        self.ls[s]._edge_tick(self.t)
+                        self.ls[s].pump()
+                self.at(self.t + 0.001, self.tick)
+        S.box, S.next = [[] for _ in range(seats)], [0.002 * s for s in range(seats)]
+        heard, left, refused, take = {}, [], [], sb.Bucket.take
+
+        def spy(b, now):
+            ok = take(b, now)
+            heard.setdefault(b, []).append(now)
+            left.append(b.left)
+            if not ok:
+                refused.append(now)
+            return ok
+        with unittest.mock.patch.object(sb.Bucket, "take", spy):
+            s = S(n=seats, shape=[("run", int(secs * 60), 60.0)], loss=loss, apart=(0.0,) * seats)
+            s.play(limit=secs + 10)
+        self.assertTrue(s.same()[1])
+        self.assertGreater(min(c.run for c in s.cons), secs * 60 - 60)
+        most = max(sum(1 for x in ts[i:i + 400] if x < t + 1.0) for ts in heard.values() for i, t in enumerate(ts))
+        return most, min(left), len(refused)
+
+    def test_six_seats_are_never_refused_and_stay_far_from_it(self):
+        for length in (0.002, 0.034, 0.075):
+            for loss in (0.0, 0.02):
+                most, left, refused = self.game(length, loss)
+                self.assertEqual(refused, 0)
+                self.assertLess(most, sb.LS_IN_S / 2, (length, loss))
+                self.assertGreater(left, sb.LS_IN_S * 0.9, (length, loss))
 
 
 class Steps(unittest.TestCase):
