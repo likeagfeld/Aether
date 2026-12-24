@@ -39,10 +39,10 @@ int main(void)
     om_sess_disconnect(&s);
     CHECK_INT(s.st, OM_SS_OFF);
     CHECK_INT(s.in_room, 0);
-    CHECK_INT(om_name_valid("GARY"), 1);
-    CHECK_INT(om_name_valid("GARY_F2"), 1);
+    CHECK_INT(om_name_valid("WARY"), 1);
+    CHECK_INT(om_name_valid("WARY_F2"), 1);
     CHECK_INT(om_name_valid(""), 0);
-    CHECK_INT(om_name_valid("gary"), 0);
+    CHECK_INT(om_name_valid("wary"), 0);
     CHECK_INT(om_name_valid("ABCDEFGHIJKLM"), 0);           /* 13 */
     CHECK_INT(om_name_valid("ABCDEFGHIJKL"), 1);            /* 12 */
     CHECK_INT(om_name_valid("GA RY"), 0);
