@@ -1676,8 +1676,14 @@ MUTATIONS = [
      "min(EdgeDelay.fields(b, run_s or self.field_s), 2 + min(EdgeDelay.fields(x, run_s or self.field_s)\n"
      "                    for x in budgets if x is not None), self.v2[\"edge_cap\"]) for s, b in"),
     (PY, "per player: one odd sample is the line", "            if top > 1.5 * second + EDGE_ODD_S:", "            if False:"),
-    (PY, "per player: two odd samples are left out", "            top, second = heapq.nlargest(2, xs)\n",
-     "            xs.remove(max(xs))\n            top, second = heapq.nlargest(2, xs)\n"),
+    (PY, "per player: two odd samples are left out", "            top = max(xs)\n            i = xs.index(top)\n",
+     "            i = xs.index(max(xs))\n            del xs[i], got[i]\n            top = max(xs)\n            i = xs.index(top)\n"),
+    (PY, "edge budget: the quantile one bin late", "        return (first + lo) * EDGE_BIN_S + self.up_s\n",
+     "        return (first + lo + 1) * EDGE_BIN_S + self.up_s\n"),
+    (PY, "edge budget: the shares still count the odd sample", "        n = float(len(bins))\n",
+     "        n = float(self.count(now, leg))\n"),
+    (PY, "edge budget: a leg's old bins stay", "            bins.popleft()\n", ""),
+    (PY, "edge budget: the helpers' round trip counts whole", "x * (0.5 if leg == \"internet\" else 1.0) / EDGE_BIN_S", "x / EDGE_BIN_S"),
     (PY, "per player: a load is a wait for the input buffer", "ready > max(self.load_t, self.load_end)):", "ready > self.load_t):"),
     (PY, "per player: a drop at one frame", "e.lower(s, d) if d < e.last_delay(s) else e.schedule(e.horizon, s, d)", "e.schedule(e.horizon, s, d)"),
     (PY, "per player: the steps in a row", "            self.schedule(first + 2 * (i + 1), seat, d)\n", "            self.schedule(first, seat, d)\n"),
@@ -1687,7 +1693,8 @@ MUTATIONS = [
     (PY, "per player: a pause before the first LEAD is a round trip", "                if gap > (2.0 * k", "                if self.v3 and gap > (2.0 * k"),
     (PY, "per player: a short pause at an unknown speed is a round trip", " if self.fps else k / 60.0 + LS_LOAD_S):", "):"),
     (PY, "per player: every run is after a pause", "                if gap > (2.0 * k", "                if gap > 0.0 * (2.0 * k"),
-    (PY, "per player: the log blames a sample that was left out", "            if len(x) > 2 and x[-1] > 1.5 * x[-2] + EDGE_ODD_S:", "            if False:"),
+    (PY, "per player: the log blames a sample that was left out", "for v, _ in self._kept(leg, now))\n            if x:",
+     "for t, v in self.legs[leg] if now - self.window <= t <= now)\n            if x:"),
     (PY, "per player: a queue that drains is a slow line", "        if f <= self.lead_f:", "        if False:"),
     (PY, "per player: a lowering skips pads blindly", "            r = self._catch_up(f, r)\n", ""),
     (PY, "per player: a masher is never at the delay", "        if f - self.behind >= EDGE_CATCH_RUNS:", "        if False:"),
@@ -1839,6 +1846,8 @@ def main():
                 mods = ["test_switch"]
             elif what.startswith("per player:"):
                 mods = ["test_per_player", "test_edge"]
+            elif what.startswith("edge budget:"):
+                mods = ["test_edge.SameBudget"]
             elif what.startswith("edge pass:"):
                 mods = ["test_edge_pass"]
             elif what.startswith("edge checks:"):

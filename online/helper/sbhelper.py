@@ -20,7 +20,6 @@ import argparse
 import collections
 import errno
 import hashlib
-import heapq
 import hmac
 import ipaddress
 import itertools
@@ -4985,13 +4984,16 @@ class EdgeDelay:
         self.up_s = {1: 6, 4: 9}.get(width, 7) / 1440.0      # an A4 packet on a 14400 line (8N1: 1,440 bytes a second)
         self.legs = {"modem": collections.deque(), "lead": collections.deque(), "internet": collections.deque(),
                      "fifo": collections.deque()}
+        self.bins = {leg: collections.deque() for leg in self.legs}     # each sample's histogram bin, in step with legs
         self.floor, self.full = None, False     # a thin window asks no less than this (s); True: a full window's budget
 
     def _add(self, leg, t, x):
-        d = self.legs[leg]
+        d, bins = self.legs[leg], self.bins[leg]
         d.append((t, x))
+        bins.append(int(round(x * (0.5 if leg == "internet" else 1.0) / EDGE_BIN_S)))
         while d and d[0][0] < t - 2 * self.window:
             d.popleft()
+            bins.popleft()
 
     def modem(self, t, rtt):
         self._add("modem", t, rtt)
@@ -5006,15 +5008,24 @@ class EdgeDelay:
     def fifo(self, t, wait):
         self._add("fifo", t, wait)
 
-    def _hist(self, leg, t0, t1, scale=1.0):
-        xs = [x for t, x in self.legs[leg] if t0 <= t <= t1]
-        if len(xs) > 2:
-            top, second = heapq.nlargest(2, xs)
+    def _kept(self, leg, now):
+        """[(sample, its bin)] of the leg's window, without the one that is left out of the path."""
+        t0 = now - self.window
+        got = [(x, k) for (t, x), k in zip(self.legs[leg], self.bins[leg]) if t0 <= t <= now]
+        if len(got) > 2:
+            xs = [x for x, _ in got]
+            top = max(xs)
+            i = xs.index(top)
+            second = max(xs[:i] + xs[i + 1:])
             if top > 1.5 * second + EDGE_ODD_S:     # one far above all the rest is an accident, two are the line
-                xs.remove(top)
-        h = collections.Counter(int(round(x * scale / EDGE_BIN_S)) for x in xs)
-        n = float(sum(h.values()))
-        return {k: v / n for k, v in h.items()} if n else {0: 1.0}
+                del got[i]
+        return got
+
+    def _hist(self, leg, now):
+        """{bin: its share} of the leg's samples in the window."""
+        bins = [k for _, k in self._kept(leg, now)]
+        n = float(len(bins))
+        return {k: v / n for k, v in collections.Counter(bins).items()} if n else {0: 1.0}
 
     @staticmethod
     def _conv(a, b):
@@ -5032,21 +5043,21 @@ class EdgeDelay:
         """This seat's path budget (s) over [now - EDGE_WINDOW_S, now]; None (unknown) with fewer than
         EDGE_MIN_SAMPLES modem round trips in it. With fewer than EDGE_LOWER_SAMPLES it asks no less than the last full
         window did; before one, than it ever asked, from delay (the seat's at first) at run_s on."""
-        t0 = now - self.window
         nw, nl = self.count(now, "modem"), self.count(now, "lead")
         if nw + nl < EDGE_MIN_SAMPLES:
             return None
         n = max(1, int(round(self.field_s / self.reads / EDGE_BIN_S)))
-        h = collections.defaultdict(float)
-        if nw:
-            for k, p in self._conv(self._hist("modem", t0, now), {k: 1.0 / n for k in range(n)}).items():
-                h[k] += p * nw / (nw + nl)
-        if nl:
-            for k, p in self._hist("lead", t0, now).items():
-                h[k] += p * nl / (nw + nl)
-        h = self._conv(h, self._hist("internet", t0, now, 0.5))
-        h = self._conv(h, self._hist("fifo", t0, now))
-        b = self._quantile(h)
+        waits = self._hist("modem", now) if nw else {}
+        leads = self._hist("lead", now) if nl else {}
+        first = min(itertools.chain(waits, leads))
+        line = [0.0] * (max([k + n for k in waits] + [k + 1 for k in leads]) - first)
+        for k, p in waits.items():              # a wait's round trip, then the read's phase: even over n bins
+            p *= nw / float(nw + nl) / n
+            for i in range(k - first, k - first + n):
+                line[i] += p
+        for k, p in leads.items():
+            line[k - first] += p * nl / (nw + nl)
+        b = self._quantile(line, first, self._conv(self._hist("internet", now), self._hist("fifo", now)))
         if nw + nl >= EDGE_LOWER_SAMPLES:
             self.floor, self.full = b, True
         elif delay is not None and delay != EDGE_DROP:
@@ -5063,27 +5074,30 @@ class EdgeDelay:
 
     def longest(self, now):
         """The path's longest leg for the log: its EDGE_Q quantile in the window, and how many of its samples reach
-        that, without the odd one _hist leaves out; "" with none."""
+        that, without the odd one _kept leaves out; "" with none."""
         best = None
         for leg in self.legs:
-            x = sorted(v for t, v in self.legs[leg] if now - self.window <= t <= now)
-            if len(x) > 2 and x[-1] > 1.5 * x[-2] + EDGE_ODD_S:
-                x.pop()
+            x = sorted(v * (0.5 if leg == "internet" else 1.0) for v, _ in self._kept(leg, now))
             if x:
-                x = [v * (0.5 if leg == "internet" else 1.0) for v in x]
                 q = x[max(0, int(math.ceil(self.q * len(x))) - 1)]
                 if best is None or q > best[0]:
                     best = q, leg, sum(1 for v in x if v >= q), len(x)
         return "" if best is None else "longest leg: %s %.0f ms (%d of %d samples)" % (
             self.LEGS[best[1]], best[0] * 1000, best[2], best[3])
 
-    def _quantile(self, h):
-        acc = 0.0
-        for k in sorted(h):
-            acc += h[k]
-            if acc >= self.q - 1e-12:
-                return k * EDGE_BIN_S + self.up_s
-        return max(h) * EDGE_BIN_S + self.up_s
+    def _quantile(self, line, first, rest):
+        """The q quantile (s) of the modem's leg (its shares by bin, from bin `first` on) plus the rest's ({bin: share}),
+        by bisection: the sum's own histogram, the most of the work, is never built."""
+        under = list(itertools.accumulate(line))
+        rest, top = list(rest.items()), len(line) - 1
+        lo, hi = min(rest)[0], top + max(rest)[0]
+        while lo < hi:
+            mid = (lo + hi) // 2
+            if sum([p * under[min(mid - k, top)] for k, p in rest if k <= mid]) >= self.q - 1e-12:
+                hi = mid
+            else:
+                lo = mid + 1
+        return (first + lo) * EDGE_BIN_S + self.up_s
 
     @staticmethod
     def fields(budget, field_s=EDGE_FIELD_S):
