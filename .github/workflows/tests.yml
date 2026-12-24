@@ -194,7 +194,9 @@ jobs:
           echo "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus" >> "$GITHUB_ENV"
           XDG_RUNTIME_DIR=/run/user/$uid systemctl --user is-system-running || true
       - name: what is in the home folder before
-        run: { find "$HOME" -xdev -type f 2>/dev/null || true; } | sort > "$RUNNER_TEMP/before.txt"; wc -l < "$RUNNER_TEMP/before.txt"
+        run: |
+          { find "$HOME" -xdev -type f 2>/dev/null || true; } | sort > "$RUNNER_TEMP/before.txt"
+          wc -l < "$RUNNER_TEMP/before.txt"
       - name: the real set-up (and the unit tests on this system)
         env: { AETHER_E2E: "1" }
         run: >
