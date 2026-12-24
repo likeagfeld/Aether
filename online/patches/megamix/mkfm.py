@@ -66,7 +66,16 @@ EDITS = (                         # 1ST_READ.DAT: (address, its words, ours)
                  "B01E 0009 B019 0009 2DCA 2CDA 2DCA 0009 0009"),
     (0x06004A6A, "C612 E130 D24E 1010 1021 700C C212",                 # the hit spheres: P2's, then on to P1's;
                  "E1A4 4108 E011 8012 BE7B 0009 0009"),                    # the cache emptied first: the slave moved P2
+    # slRandom goes to vf2_rand (patches/virtua-fighter-2/hook.c) in copy routines that nothing calls: the slave SH-2,
+    # which does player 2's step, draws from its own state.
+    (0x0605B6FA, "C6CF", "412B"),
+    (0x0605B8C4, "41C64E6D", "060040A8"),
+    (0x060040A8, "3540 890C E700 3670 8909 3546 8909 356C 346C 75FF 6750 4610 2474 8FFB 75FF 000B 0009 6754 4610 2470"
+                 "8FFB 7401 000B 0009 3540 890E E700 3670 890B 6763 3546 8D0A 4601 357C",
+                 "E0E0 6002 4028 4000 8907 D10C C6CF 0017 D10B 001A 301C A009 C2CF D10A 6012 D107 0017 D107 001A 301C"
+                 "D106 2102 6109 4029 431A 4100 E100 000B 301E 0009 41C6 4E6D 0000 3039"),
 )
+SLAVE_STATE_AT = 0x060040EC       # the routine's pointer to the slave's state: hook.c's G.seed, past the cache
 SAVE_ADDR, SAVE_MAX = 0x06003A58, 0x574           # hook.c's session save; mkdisc.py --save FIGHTERS_ON:06003A58:574
 SAVE_NAME, RETAIL_SAVE = b"FIGHTERS_ON", b"FIGHTERS_MM"
 SAVE_NAME_AT = 0x060345E0                          # the save module's name string
@@ -76,6 +85,10 @@ UNLOCKS = (                       # BUP_DATA.DAT, the boot's save image before a
     (0x104, bytes(2), bytes.fromhex("01FF")),                          # courses cleared: E-I listed, as after all nine
     (0x185, bytes(4), bytes.fromhex("01010101")),                      # the four extras the unlock checks set
 )
+
+
+def edits(sym):
+    return EDITS + ((SLAVE_STATE_AT, "347C 75FC", "%08X" % (sym["_G"] + 0x20000000)),)
 
 
 def edit(game, edits):
@@ -119,7 +132,7 @@ def main():
         put32(sysip, IP_JUMP_LIT, LOADER_ADDR)
     disc.write_ip(sysip)
     patch_lits(game, GAME_BASE, LITS, sym)
-    edit(game, EDITS)
+    edit(game, edits(sym))
     rewrite_file(disc.t1, grec, game)
 
     if a.plain:
@@ -144,7 +157,7 @@ def main():
     print("FMIP.BIN     hook %d bytes at %08X (bss to %08X), mailbox %08X, jmp %08X -> %08X" % (
         len(hook), HOOK_BASE, sym["_hook_end"], MAILBOX, GAME_BASE, sym["_hook_boot"]))
     print_lits(GAME_FILE, LITS, sym)
-    print("%-12s fight code edited at %s" % (GAME_FILE, ", ".join("%08X" % e[0] for e in EDITS)))
+    print("%-12s fight code edited at %s" % (GAME_FILE, ", ".join("%08X" % e[0] for e in edits(sym))))
     print("save         %s (retail %s); BUP_DATA.DAT unlocked at %s" % (
         SAVE_NAME.decode(), RETAIL_SAVE.decode(), ", ".join("+%03X" % e[0] for e in UNLOCKS)))
     disc.print_layout()

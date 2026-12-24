@@ -18,11 +18,14 @@ GBR, STACK, LIST = 0x060FFC00, 0x060FFB00, 0x060A0000
 NEXT_JOB = GBR + 72                                     # where the next job for the slave SH-2 goes (SGL)
 P1, P2, COLI = 0x060654D8, 0x060672D8, 0x06069118       # the fighters and the collision task's object
 RETAIL, OURS = 1, 2
+SHARED, OWN = GBR + 828, 0x06002200                     # slRandom's state, and the slave's (hook.c's G)
+RAND, RAND_STOCK = 0x0605B6F8, "D172 C6CF 031A 0017 D16F 001A 301C C2CF 6109 4029 431A 4100 E100 000B 301E"
+EDITS = mkfm.edits({"_G": OWN})
 
 
 def cpu(side):
     c = sh2cpu.Cpu(LIB)
-    for e in mkfm.EDITS:
+    for e in EDITS:
         c.put(e[0], bytes.fromhex(e[side]))
     c.set_word(NEXT_JOB, LIST)
     c.s.gbr, c.s.r[15] = GBR, STACK
@@ -75,27 +78,69 @@ class Fight(unittest.TestCase):
         self.assertEqual(self.spheres(RETAIL), ([], 12, STACK))
 
 
+@unittest.skipUnless(LIB, "no host cc")
+class Random(unittest.TestCase):
+    def draw(self, side, slave, shared, own):
+        """slRandom once: what it returns, both states and the registers a caller may count on."""
+        c = sh2cpu.Cpu(LIB)
+        c.put(RAND, bytes.fromhex(RAND_STOCK))
+        c.set_word(0x0605B8C0, 0x3039)
+        for e in EDITS:
+            c.put(e[0], bytes.fromhex(e[side]))
+        c.set_word(SHARED, shared)
+        c.set_word(OWN, own)
+        for i in range(2, 15):
+            c.s.r[i] = 0x1000 + i
+        c.s.gbr, c.s.r[15], c.s.macl, c.s.pr, c.s.pc = GBR, STACK, 0xCAFE, sh2cpu.RETURN, RAND
+        if slave and side == OURS:                      # BCR1 (0xFFFFFFE0) reads 83F0 there; here it reads 0
+            c.traps = {0x060040AC: None}
+            c.run()
+            c.traps, c.s.r[0] = {}, 0x83F0
+        c.run()
+        self.assertEqual(c.s.pc, sh2cpu.RETURN)
+        keep = tuple(c.s.r[2:3]) + tuple(c.s.r[4:16]) + (c.s.macl,)
+        return c.s.r[0], c.word(SHARED), c.word(OWN), keep
+
+    def test_the_master_draws_as_the_retail_code_does(self):
+        for s in (0, 1, 0x7FFF8000, 0x4C53C0DE, 0xFFFFFFFF):
+            self.assertEqual(self.draw(OURS, False, s, 0x55), self.draw(RETAIL, False, s, 0x55))
+
+    def test_the_slave_draws_the_same_numbers_from_its_own_state(self):
+        for s in (0, 1, 0x7FFF8000, 0x4C53C0DE, 0xFFFFFFFF):
+            number, state, _, keep = self.draw(RETAIL, False, s, 0x55)
+            self.assertEqual(self.draw(OURS, True, 0x55, s), (number, 0x55, state, keep))
+
+    def test_the_slaves_state_is_the_sessions_seed_past_the_cache(self):
+        """hook_boot sets G.seed on every console from START and the title's init only reads it."""
+        src = (HERE / "hook.c").read_text()
+        self.assertRegex(src, r"static struct \{\n    unsigned long seed;")
+        self.assertEqual(src.count("G.seed"), 2)
+        self.assertIn("        G.seed = MAILBOX[0];\n", src)
+        self.assertIn("        RNG_STATE = G.seed;\n", src)
+        self.assertEqual(EDITS[-1][2], "26002200")
+
+
 class Checks(unittest.TestCase):
     def game(self):
         g = bytearray(0x60000)
-        for at, old, _ in mkfm.EDITS:
+        for at, old, _ in EDITS:
             g[at - mkfm.GAME_BASE:at - mkfm.GAME_BASE + len(bytes.fromhex(old))] = bytes.fromhex(old)
         return g
 
     def test_every_edit_is_written_over_its_stock_words(self):
         g = self.game()
-        mkfm.edit(g, mkfm.EDITS)
-        for at, _, new in mkfm.EDITS:
+        mkfm.edit(g, EDITS)
+        for at, _, new in EDITS:
             self.assertEqual(g[at - mkfm.GAME_BASE:][:len(bytes.fromhex(new))], bytes.fromhex(new))
 
     def test_one_wrong_word_anywhere_writes_nothing(self):
-        for at, old, _ in mkfm.EDITS:
+        for at, old, _ in EDITS:
             for off in (0, len(bytes.fromhex(old)) - 1):
                 g = self.game()
                 g[at - mkfm.GAME_BASE + off] ^= 1
                 before = bytes(g)
                 with self.assertRaises(SystemExit):
-                    mkfm.edit(g, mkfm.EDITS)
+                    mkfm.edit(g, EDITS)
                 self.assertEqual(bytes(g), before)
 
 

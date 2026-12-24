@@ -61,7 +61,7 @@ static const unsigned short vlit[NVLIT] = {      /* (address - 0x06020000) / 4 *
 
 /* bss lies in the IP's security code (hook.ld), zeroed by hook_boot. */
 static struct {
-    unsigned long seed;
+    unsigned long seed;                 /* first; from the title on, the slave SH-2's random state (mkfm.py) */
     unsigned short now[PLAYERS];                        /* the pads the game last took */
     unsigned short vblanks;                             /* what the game reads as SGL's vblank count */
     unsigned short edsr_local, edsr_game;               /* VDP1 status: this console's, and the session's */
