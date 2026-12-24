@@ -37,7 +37,7 @@ public class OwnTunnelVenvTests : IDisposable
         Assert.Equal(["-m", "venv", Path.Combine(_root, "venv")], run.Ran[0].Args);
         Assert.All(run.Ran.Skip(1), r => Assert.Equal(VenvPy, r.File));        // the user's Python makes the venv, nothing else
         var pip = run.Ran.Single(r => r.Args.Contains("pip"));
-        Assert.Equal(["-m", "pip", "install", "--disable-pip-version-check", "--no-input", "pyserial", "requests", "pystun3"], pip.Args);
+        Assert.Equal(["-m", "pip", "install", "--disable-pip-version-check", "--no-input", "--no-cache-dir", "pyserial", "requests", "pystun3"], pip.Args);
         Assert.Contains(run.Ran, r => r.Args.Count > 1 && r.Args[0] == "-c" && r.Args[1].Contains("import serial, requests, stun"));
         Assert.StartsWith(Path.GetFullPath(_root), Path.GetFullPath(VenvPy));
     }

@@ -32,6 +32,9 @@ public sealed class SetupKit
         ["aether_theme.json"] = "kit/sbhelper/themes/aether.json",
     };
 
+    /// <summary>What a Mac's or a Linux PC's log-in item runs in the Card Manager's own folder (online/service/aether_run.py).</summary>
+    public const string Runner = "kit/service/aether_run.py";
+
     readonly Func<string, byte[]> _read;
 
     public SetupKit(Func<string, byte[]>? read = null) => _read = read ?? Embedded;

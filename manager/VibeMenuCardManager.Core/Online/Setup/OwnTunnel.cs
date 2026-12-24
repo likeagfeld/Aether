@@ -252,7 +252,7 @@ public static class OwnTunnel
         var py = VenvPython(root);
         if (!r.Ok || !File.Exists(py))
             throw new TunnelSetupException(global::VibeMenuCardManager.Core.About.AppLog.Say($"{python} could not set up the NetLink tunnel: {Last(r)}. Nothing was installed into your Python.", $"{python} could not make the tunnel's virtual environment in {venv}: {Last(r)}. Nothing was installed into your Python."));
-        r = await run.RunAsync(py, ["-m", "pip", "install", "--disable-pip-version-check", "--no-input", .. Packages], null, ct);
+        r = await run.RunAsync(py, ["-m", "pip", "install", "--disable-pip-version-check", "--no-input", "--no-cache-dir", .. Packages], null, ct);
         if (!r.Ok)
             throw new TunnelSetupException(global::VibeMenuCardManager.Core.About.AppLog.Say("What the NetLink tunnel needs could not be installed. Check the internet connection and try again.",
                 $"The tunnel's packages ({string.Join(", ", Packages)}) did not install into its virtual environment: {Last(r)}"));
