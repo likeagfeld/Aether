@@ -1727,6 +1727,7 @@ MUTATIONS = [
     (PY, "edge pass: a dead line: a leave goes on", "                    if self.sid is None:\n                        return\n                    self.relay.dead.add(src)\n", "                    self.relay.dead.add(src)\n"),
     (PY, "edge pass: a dead line: a port change goes on", "        if self.sid is None:\n            return None\n        f = r.remap(", "        f = r.remap("),
     (PY, "edge pass: a dead line: Per player's step goes on", "        if self.edge is None:           # its send found", "        if False:           # its send found"),
+    (PY, "edge pass: a fault in the lobby stops the game", "        finally:                        # a fault", "        except ZeroDivisionError:\n            pass\n        else:                        # a fault"),
     (PY, "edge pass: Adaptive's host bundles for every packet", "        self.relay.complete()\n        self.emit_due = True\n",
      "        self.relay.complete()\n        self._emit()\n"),
     (PY, "edge pass: a frame completed behind another in one pass has no last pad", "        self.relay.complete()\n", ""),

@@ -318,6 +318,20 @@ class Pass(test_links.LinkTest):
         us.ls.end("test")
         self.assertEqual((r.next, len(self.sent)), (3 + DELAY, 1))
 
+    def test_a_fault_in_the_lobby_stops_no_game(self):
+        def broken(now):
+            raise RuntimeError("the lobby")
+        for edge in (False, True):
+            srv, us = self.server(True, edge=edge), self.us
+            srv.keep_running, us.discs.tick = True, broken
+            with self.assertLogs("sbhelper", "ERROR"):
+                for r in range(20):
+                    (self.far_runs if edge else self.far_in)(r)
+                    self.saturn(r)
+                    self.wake(us.udp, srv.conn["sock"])
+            us.discs.tick = lambda now: None
+            self.assertEqual(us.ls.edge.next_rel if edge else us.ls.relay.next, 20 + DELAY)
+
 
 if __name__ == "__main__":
     unittest.main()

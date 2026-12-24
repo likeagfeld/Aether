@@ -3029,6 +3029,21 @@ class Links:
 
     def tick(self):
         now = self.clock()
+        try:
+            self._lobby(now)
+        finally:                        # a fault in the lobby does not stop a game: its frames go out here
+            if self.ls:
+                self.ls.tick()
+        for pt in self.done.values():
+            if pt.late != pt.late_logged and now - pt.last_late > 2.0:
+                pt.late_logged = pt.late
+                log.info("relay %08X: %d B arrived from the peer after it ended", pt.pid, pt.late)
+        if now >= self.next_save:
+            self.next_save = now + SAVE_S
+            if any(p.state == "linked" for p in self.peers.values()):
+                self._save_state()
+
+    def _lobby(self, now):
         self.discs.tick(now)
         for c in list(self.cands):
             if now >= c.deadline:
@@ -3104,16 +3119,6 @@ class Links:
             self.chores_t = now + CHORES_S
             self._chores(now)
         self._try_match()
-        if self.ls:
-            self.ls.tick()
-        for pt in self.done.values():
-            if pt.late != pt.late_logged and now - pt.last_late > 2.0:
-                pt.late_logged = pt.late
-                log.info("relay %08X: %d B arrived from the peer after it ended", pt.pid, pt.late)
-        if now >= self.next_save:
-            self.next_save = now + SAVE_S
-            if any(p.state == "linked" for p in self.peers.values()):
-                self._save_state()
 
     def _game_runs(self):
         """Our Saturn is in a lockstep game that nobody is starting or stopping."""
