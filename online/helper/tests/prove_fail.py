@@ -575,8 +575,8 @@ MUTATIONS = [
     (PY, "leave: boot retry: more than once", "        self.boot_retry = now\n        how =", "        how ="),
     (PY, "leave: boot retry: a game that ran is loaded again", "        if not self.active or self.feed.run >= 0 or self.boot_retry",
      "        if not self.active or self.boot_retry"),
-    (PY, "leave: boot retry: the switchboard's return ends the session", "                if L.ls and not L.ls.reattach() and L.ls.active:",
-     "                if L.ls and L.ls.active:"),
+    (PY, "leave: boot retry: the switchboard's return ends the session", "                    if L.ls and not L.ls.reattach() and L.ls.active:",
+     "                    if L.ls and L.ls.active:"),
     (PY, "leave: boot retry: a dropped call ends the session", "self.links.ls and not self.links.ls.reattach() and self.links.ls.active:",
      "self.links.ls and self.links.ls.active:"),
     (PY, "leave: boot retry: no LOAD for a Satiator", "                self.load, L.ls.reload_sent = (reboot, LOAD_PARTNER), True",
@@ -676,7 +676,7 @@ MUTATIONS = [
      "        if False:\n            return E_OTHER_GAME"),
     (PY, "MY_GAME keeps ready", "                self.links.clear_ready(\"MY_GAME\")", "                pass"),
     (PY, "a repeated MY_GAME cancels an agreed start", "if self.links and not same:", "if self.links:"),
-    (PY, "HELLO keeps ready", "                L.clear_ready(\"HELLO\", forget=ver < LOBBY_SATURN_VERSION)", "                pass"),
+    (PY, "HELLO keeps ready", "                    L.clear_ready(\"HELLO\", forget=ver < LOBBY_SATURN_VERSION)", "                    pass"),
     (PY, "UNREADY ignored", "        self._set_ask(None, None)\n        self.clear_ready(\"UNREADY\")", "        pass"),
     (PY, "DATA from another peer relayed", "self.patch.pid == pid and self.patch.hid == p.hid else None",
      "self.patch.pid == pid else None"),
@@ -939,7 +939,7 @@ MUTATIONS = [
     (PY, "ls: every seat counts as a console", "        if isinstance(src, int):\n            self.consoles.add(src)",
      "        self.consoles.update(range(self.seats))"),
     (PY, "ls: the sync pad is taken for no pad", " and b != LS_SYNC[1] else b & 0xFF", " else b & 0xFF"),
-    (PY, "rooms: an empty seat is an idle plugged pad", "                self.relay.absent.add(i)", "                pass"),
+    (PY, "rooms: an empty seat is an idle plugged pad", "                    self.relay.absent.add(i)", "                    pass"),
     (PY, "ls: an unplugged seat is an idle pad", "                if p in self.absent:\n                    pads.append(LS_ABSENT[self.width])\n                elif",
      "                if"),
     (PY, "ls: a seat leaving holds the host",
@@ -1253,8 +1253,8 @@ MUTATIONS = [
      '                self._say(r, news or "%s left - %s is host now" % (gone, self.name_of(r.host, r)), me_too=False)',
      "                pass"),
     (PY, "rooms: no news when the host's game ends",
-     '            self._say(r, "%s ended the game - back to the room" % self.name_of(self.L.hid), me_too=False)\n            self._changed(r)',
-     "            self._changed(r)"),
+     '                self._say(r, "%s ended the game - back to the room" % self.name_of(self.L.hid), me_too=False)\n',
+     "                pass\n"),
     (PY, "rooms: news never lapses",
      "        if seq and self.L.clock() < until:\n            return seq, brief if short else text",
      "        if seq:\n            return seq, brief if short else text"),
@@ -2190,6 +2190,28 @@ def active_mods():
             if n != "Console"]
 
 
+def unusable(what, old, src):
+    """Why a mutation's pattern cannot be used on src, or None. STALE: not there exactly once. INSIDE: the pattern
+    brings its own indentation but sits further in on its line (the line moved under an `if`): it is found once, and
+    the replacement would land at the wrong depth, a mutant that does not compile or does something else."""
+    n = src.count(old)
+    if n != 1:
+        return "STALE  %s: pattern found %d times" % (what, n)
+    at = src.index(old)
+    lead = src[src.rfind("\n", 0, at) + 1:at]
+    if old[:1] in " \t" and lead and not lead.strip():
+        return "INSIDE %s: the pattern is indented %d and its line %d (line %d): found inside the line, not as the line" % (
+            what, len(old) - len(old.lstrip(" \t")), len(lead) + len(old) - len(old.lstrip(" \t")), src.count("\n", 0, at) + 1)
+    return None
+
+
+def loud(line):
+    """A mutation that tested nothing, said where a person looks: an error on the run's page, as well as the exit."""
+    print(line, flush=True)
+    if os.environ.get("GITHUB_ACTIONS"):
+        print("::error title=prove_fail: a mutation tested nothing::%s" % line, flush=True)
+
+
 def main():
     caught, timeouts, total, stale, nobuild, invalid = 0, [], 0, 0, 0, 0
     sound = {}                                  # sound: the tests to run -> whether they pass with nothing changed
@@ -2203,16 +2225,17 @@ def main():
                 continue
             total += 1
             src = open(path).read()
-            if src.count(old) != 1:
+            why = unusable(what, old, src)
+            if why:
                 stale += 1
-                print("STALE  %s: pattern found %d times" % (what, src.count(old)), flush=True)
+                loud(why)
                 continue
             if path.endswith(".py"):        # a mutant that is no Python fails every test: that is no catch
                 try:
                     compile(src.replace(old, new), path, "exec")
                 except SyntaxError as e:
                     invalid += 1
-                    print("INVALID %s: %s, line %s" % (what, e.msg, e.lineno), flush=True)
+                    loud("INVALID %s: %s, line %s" % (what, e.msg, e.lineno))
                     continue
             dst = os.path.join(tmp, os.path.basename(path))
             with open(dst, "w") as f:
@@ -2356,7 +2379,7 @@ def main():
                 " ".join(mods), b" ".join(r.stdout.splitlines()[-3:]).decode("utf-8", "replace"))), flush=True)
     finally:
         shutil.rmtree(tmp)
-    print("%d of %d mutations caught, %d missed, %d stale, %d invalid, %d not built, %d timed out (%d s each)"
+    print("%d of %d mutations caught, %d missed, %d stale or inside a line, %d invalid, %d not built, %d timed out (%d s each)"
           % (caught, total, total - caught - stale - invalid - nobuild - len(timeouts), stale, invalid, nobuild,
              len(timeouts), PROVE_TIMEOUT_S))
     return 0 if caught == total else 1
