@@ -1,14 +1,11 @@
-/* menu/src/menuimg.h -- where Aether's own image is on the card: the launcher's return and relaunch, the menu's popups.
- * The Card Manager and tools/omsat keep one of the two. BSD-3-Clause. */
+/* menu/src/menuimg.h -- where Aether's own image is on the card. The Card Manager and tools/omsat keep one of the two.
+ * The launcher's return and relaunch look for OM_IMG_ALT first (relaunch.c menu_disc); the menu's loader reads
+ * OM_IMG_MAIN first and goes to OM_IMG_ALT for a file that is not in it (popup.c om_disc_load). BSD-3-Clause. */
 #ifndef OM_MENUIMG_H
 #define OM_MENUIMG_H
 #include <stdint.h>
 #define OM_IMG_ALT  "/aether/Aether.iso"      /* launched from another menu, which owns /autoboot.iso */
 #define OM_IMG_MAIN "/autoboot.iso"           /* the Satiator's own menu boots it */
-static inline const char *om_menu_image(int (*exists)(const char *path))
-{
-    return exists(OM_IMG_ALT) ? OM_IMG_ALT : OM_IMG_MAIN;
-}
 /* The one-time saves note at a start (folders.c): shown when it was not shown yet, this is not the quick return to a
  * room (card.h om_card_return) and the image is the other-menu one; then marked and saved, here, so that neither can
  * be left out. known_alt: what this run's first read of the image found (popup.h om_pop_image_alt), so a start asks
