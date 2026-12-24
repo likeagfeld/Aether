@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Break mkfm.py's fight edits and common/fightcode.py one way at a time, in a copy, and check test_mkfm.py fails each time.
+"""Break mkfm.py's fight edits, common/fightcode.py and common/apart.py one way at a time, in a copy, and check that
+test_mkfm.py fails each time.
 
   /usr/bin/python3 prove_fail.py"""
 
@@ -29,6 +30,25 @@ MUTATIONS = [   # (name, old, new) in mkfm.py, or in the file named after them
     ("hits: the master's rows by the wrong bit", '"00200000", "00100000"', '"00200000", "00200000"'),
     ("hits: the slave's rows by the wrong bit", '"00100000", "00200000"', '"00100000", "00100000"'),
     ("hits: the columns not made whole", "D00E 400B 0009", "D00E 0009 D10E"),
+    ("apart: a span left out", "(0x560, 0x570), ", ""),
+    ("apart: the own copies of the other left out", ", (0x19B0, 0x1A30)", ""),
+    ("apart: the slave still reads player 1 himself", "0x0600D27C), **STEPS", "0x0600D248), **STEPS"),
+    ("apart: a write of the damage lost", ', (0x65E, "b"))', ")"),
+    ("apart: two copies in one place", "0x0606CC30, 0x0606CD40", "0x0606CC30, 0x0606CD30"),
+    ("apart: the copies made before the game's own work", r'mov.l =0x%08X,r0\n  jsr @r0\n  nop\n" % before',
+     r'mov.l =0x%08X,r0\n  nop\n  nop\n" % before', "common/apart.py"),
+    ("apart: a line too few", "((hi - lo) // LINE)", "((hi - lo) // LINE - 1)", "common/apart.py"),
+    ("apart: player 1's pointer left at player 2", "  mov.l r13,@(r0,r12)\n", "  nop\n", "common/apart.py"),
+    ("apart: the frame number not counted", "  add #1,r1\n", "  nop\n", "common/apart.py"),
+    ("apart: counted though the step will not", "  tst #%d,r0\n  bt kept\n", "  tst #%d,r0\n  nop\n", "common/apart.py"),
+    ("apart: no wait for the other step", "  bt wait\n", "  nop\n", "common/apart.py"),
+    ("apart: the pointers left at the copies", "  mov.l r2,@(r0,r1)\n", "  nop\n", "common/apart.py"),
+    ("apart: nothing carried over", "cmp/eq r1,r2", "cmp/eq r1,r1", "common/apart.py"),
+    ("apart: the last value carried over instead", r"mov.l @(%d,r5),r2\n", r"mov.l @(%d,r5),r1\n", "common/apart.py"),
+    ("apart: player 1's writes given to himself", "* len(given), fighters[i])", "* len(given), fighters[1 - i])", "common/apart.py"),
+    ("check: player 2 left out", "      bra fighter\n", "      bra out\n"),
+    ("check: in every mode", "      bf out\n", "      nop\n"),
+    ("check: past no cache", "=0x260654D8,r1", "=0x060654D8,r1"),
     ("random: slRandom left alone", " + own_random(0x0605B6F8, 0x0605B8C4, sym[\"_G\"])", ""),
     ("random: another state than the seed", "sym[\"_G\"]", "sym[\"_G\"] + 4"),
 ] + [("hits: " + name, old, new, "common/fightcode.py") for name, old, new in (
