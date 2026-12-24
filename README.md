@@ -160,7 +160,7 @@ The **Online helper** button at the top starts and stops it; **⚙** changes the
 
 **On a Mac or Linux PC**
 
-The same two steps. Nothing else needs installing and your password is never asked for. It starts by itself when you log in; the **Online helper** button stops and starts it, and **⚙** changes the modem's port. On Linux, if your account may not use the modem yet, the Card Manager shows the one command that allows it.
+The same two steps, with the **Mac** or **Linux** card (marked This computer) and the modem's port. Nothing else needs installing and your password is never asked for. It starts by itself when you log in; the **Online helper** button stops and starts it, and **⚙** changes the modem's port. On Linux, if your account may not use the modem yet, the Card Manager shows the one command that allows it.
 
 <img src="docs/images/cm-online-helper.webp" width="480" alt="The Online helper button and its settings">
 
