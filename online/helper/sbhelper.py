@@ -349,6 +349,8 @@ LS_LOAD_FPS = 20.0          # no wait is loading (no FIFO read): no more than LS
                             # gap is at the game's measured pace, or this one's before it is measured
 LS_LOST_S = 3.0             # a seat's helper silent this long on the session plays on as an idle pad
 LS_QUIET_S = 1.5            # our Saturn, whose hook says it is alive every few fields, silent this long: it was reset
+LOOP_LATE_S = 0.05          # a turn of the helper's loop this much late in a game is counted for the log (LoopWatch)
+LOOP_LATE_LOG_S = 10.0      # ... which says so at most this often
 LS_HELD_UP_S = 1.0          # a tick this long after the last: this process was held up (a loaded machine), and no
                             # silence is counted over that time (our Saturn's, the seats' helpers')
 LS_QUIET_WAIT_S = 6.0       # ... unless its last packet said it waits for a bundle (it repeats that every ~0.5 s)
@@ -13679,12 +13681,42 @@ def ctl_main(argv):
     return code
 
 
+class LoopWatch:
+    """How late the helper's own loop runs in a game: a wait that ends past its timeout (the computer did not run us),
+    or a turn's own work that takes long. It only reads the clock; one line per LOOP_LATE_LOG_S, none when clean."""
+
+    def __init__(self, clock=time.monotonic):
+        self.clock, self.woke, self.since = clock, None, None
+        self.n, self.most = [0, 0], 0.0         # late waits and long turns since the last line; the longest
+
+    def wait(self, select, timeout, sid):
+        """select(timeout)'s answer, timed. sid: the game our Saturn plays, or None (nothing is counted)."""
+        t = self.clock()
+        work = t - self.woke if self.woke is not None else 0.0
+        got = select(timeout)
+        self.woke = self.clock()
+        if sid is not None:
+            over = self.woke - t - max(timeout, 0.0) if timeout is not None else 0.0
+            for i, x in ((0, over), (1, work)):
+                if x > LOOP_LATE_S:
+                    self.n[i] += 1
+                    self.most = max(self.most, x)
+                    self.since = t if self.since is None else self.since
+        if self.since is not None and (sid is None or self.woke - self.since >= LOOP_LATE_LOG_S):
+            log.info("%sthis helper ran late, %d time(s) in %.0f s, at most %.0f ms (late waits: %d, long turns: %d)",
+                     "" if sid is None else "lockstep %08X: " % sid, sum(self.n), max(self.woke - self.since, 1.0),
+                     self.most * 1000, self.n[0], self.n[1])
+            self.n, self.most, self.since = [0, 0], 0.0, None
+        return got
+
+
 class Server:
     """One local call at a time; a new connection is the same Saturn and replaces the old one."""
 
     def __init__(self, helper, host, port, clock=None, web=None):
         self.helper = helper
         self.sel = selectors.DefaultSelector()
+        self.loop = LoopWatch()
         self.lsock = socket.socket()
         self.lsock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self.lsock.bind((host, port))
@@ -14153,7 +14185,8 @@ class Server:
         if self.keep_line_bytes and c and c.get("kb") and c["kb"]["line"]:
             due = max(0.0, c["kb"]["line"][0] + KEEP_BYTES_WIN_S - self.clock())
             timeout = due if timeout is None else min(timeout, due)
-        for key, mask in self.sel.select(timeout):
+        ls = self.links.ls if self.links else None
+        for key, mask in self.loop.wait(self.sel.select, timeout, ls.sid if ls is not None and ls.active else None):
             self._tick("handler", self._handle, key, mask)
         self._tick("line upkeep", self._line_chores)
         if self.links:
