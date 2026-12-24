@@ -2546,6 +2546,39 @@ class StartWindow(Rooms):
         for h in (ha, hb):                              # the host's own Saturn too
             self.back_in_room(h)
 
+    def fresh(self):
+        self.tearDown()
+        self.setUp()
+
+    def reset_disc(self, h):
+        """RESET on the room's disc: the same call, the menu's guard gone from memory."""
+        body = bytes([5]) + struct.pack(">II", self.CAPS & ~(sb.CAP_LOADS_DISCS | sb.CAP_MENU_RETURN), BM) + b"\x02SB"
+        self.assertEqual(self.ask(h, sb.T_HELLO, body)[0], sb.T_WELCOME)
+
+    def test_a_saturn_reset_before_go_still_takes_its_start_and_goes_back_if_that_ends(self):
+        for when in ("its save not up yet", "after START"):
+            with self.subTest(when):
+                self.fresh()
+                a, b = self.bm_room("A", "B")
+                a.rooms.start()
+                self.advance(1.0)                       # B's helper hears of the start, which loads B's disc
+                ha, hb = self.disc(a), self.disc(b)
+                if when == "after START":
+                    self.upload_all([(ha, b""), (hb, b"")])
+                    self.opened(a, b)
+                    self.assertEqual(self.ask(hb, sb.T_POLL, b"\0\0")[0], sb.T_START)
+                self.reset_disc(hb)
+                if when != "after START":
+                    self.assertEqual(self.ask(hb, sb.T_POLL, b"\0\0")[0], sb.T_STATE)     # the start waits for it
+                    self.upload_all([(ha, b""), (hb, b"")])
+                    self.opened(a, b)
+                self.assertEqual(self.ask(hb, sb.T_POLL, b"\0\0")[0], sb.T_START)
+                self.assertFalse(b.returning)
+                self.assertEqual(a.rooms.end_game(), (0, 0))
+                self.advance(1.0)
+                self.back_in_room(hb)
+                self.assertTrue(b.returning)
+
     def test_a_start_whose_window_lapses_sends_every_loaded_saturn_back_to_the_room(self):
         a, b = self.bm_room("A", "B")
         a.rooms.start()
