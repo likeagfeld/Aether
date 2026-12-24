@@ -197,7 +197,10 @@ int main(void)
         CHECK_INT(om_settings_merge(&m, old3, (uint32_t)strlen(old3), o3, sizeof o3, &n3), OM_OK);
         o3[n3] = 0;
         CHECK(strstr(o3, "pad_pgdn=R\nimg_note=on\nfoo=1\n") != NULL);   /* once, after the managed keys */
-        CHECK(strstr(strstr(o3, "img_note=on") + 1, "img_note") == NULL);
+        {   /* a merge that left the key out fails here, it does not crash */
+            const char *at = strstr(o3, "img_note=on");
+            CHECK(at != NULL && strstr(at + 1, "img_note") == NULL);
+        }
         om_settings_default(&m);
         CHECK_INT(om_settings_parse(&m, "img_note=1\n", 11), OM_OK);
         CHECK_INT(m.img_note, 1);
