@@ -42,9 +42,16 @@ public sealed class MusicCard
         if (src.Music != null || MusicManifest.Current is not { } m) return src;
         var cache = MusicCache.Default;
         if (cache.Find(m.File) is not string cached || Has(card, m.File, cache)) return src;
+        // the pipeline's figure is the volume of the path's root: off Windows that is the system disk (a card is a
+        // folder under /), so the card's own free bytes are asked too and the smaller figure counts
+        long free = (FreeForTests ?? MusicDownload.Free)(card) is long own ? Math.Min(freeBytes, own) : freeBytes;
         var with = src with { Music = cached };
-        return Installer.PreCheck(card, with, freeBytes).Any(p => p.StartsWith("Not enough free space", StringComparison.Ordinal)) ? src : with;
+        return Installer.PreCheck(card, with, free).Any(p => p.StartsWith("Not enough free space", StringComparison.Ordinal)) ? src : with;
     }
+
+    static readonly AsyncLocal<Func<string, long?>?> FreeOverride = new();
+    /// <summary>Tests: the card's own free bytes, as ForInstall asks for them.</summary>
+    internal static Func<string, long?>? FreeForTests { get => FreeOverride.Value; set => FreeOverride.Value = value; }
 
     /// <summary>After a card preparation that had the cached music to give: a card copy of the pinned size written
     /// since `sinceUtc` came from that checked file, so the next update need not read 945 MB back to know it.</summary>

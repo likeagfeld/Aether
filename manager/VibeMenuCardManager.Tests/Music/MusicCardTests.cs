@@ -203,6 +203,27 @@ public class MusicCardTests
     }
 
     [Fact]
+    public void The_cards_own_free_space_counts_where_the_pipelines_figure_is_another_disks()
+    {
+        // a Mac or Linux card is a folder under /: the pipeline's figure is then the system disk's
+        using var m = new Made();
+        var (card, release) = Prepared(m);
+        m.Cached();
+        try
+        {
+            MusicManifest.OverrideForTests = new MusicManifest("http://127.0.0.1:9/", m.File);
+            MusicCache.OverrideForTests = m.Cache;
+            MusicCard.FreeForTests = d => d == card ? 2_500_000 : null;
+            var r = CardPipeline.Run(card, Opts(release), 20261223, VolumeResolver.Resolve(card).Identity, "20261223-120000",
+                                     freeSpace: _ => long.MaxValue / 2);
+            Assert.DoesNotContain("MUSIC/BGM.MUS", r.Install.Copied);
+            Assert.False(Directory.Exists(Path.Combine(card, "aether", "MUSIC")));
+            Assert.True(File.Exists(Path.Combine(card, "aether", "LAUNCHER.BIN")));
+        }
+        finally { MusicManifest.OverrideForTests = null; MusicCache.OverrideForTests = null; MusicCard.FreeForTests = null; }
+    }
+
+    [Fact]
     public void A_card_prepared_without_the_music_is_a_whole_card_with_no_music_folder()
     {
         using var m = new Made();
