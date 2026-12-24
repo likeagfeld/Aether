@@ -159,4 +159,54 @@ public class OnlineManifestPinTests(RoomDiscVectors v) : IClassFixture<RoomDiscV
         Assert.Contains(Md5("B"), Encoding.ASCII.GetString(OnlineManifest.Write(card, null, DateTime.UtcNow, Bundled(), rooms: list.RoomGames, bodies: new BodyMd5s())!));
         Assert.Contains(Md5("B"), File.ReadAllText(man));
     }
+
+    /// <summary>Preparing or updating a card (CardPipeline.Run) judges its discs by the same rows: its manifest is this
+    /// build's own list, so the made-up disc takes a listed game's match id, with its stamp written for it.</summary>
+    [SkippableFact]
+    public void Preparing_a_card_judges_an_updated_disc_by_the_lists_rows()
+    {
+        NeedsDiscs();
+        uint listed = SwitchboardManifest.Embedded.Discs.First(d => d.Method == "lockstep").MatchId;
+        byte[] disc = File.ReadAllBytes(Path.Combine(v.Dir!, "B", TrackName));
+        var room = RoomDisc.ReadRoom(disc);
+        int at = room.Lba * 2048 + room.Program.Length + 8;                      // the match id in the game's data
+        void Put(int where, byte[] bytes)
+        {
+            for (int k = 0; k < bytes.Length; k++)
+            {
+                int lba = (where + k) / 2048;
+                var user = disc.AsSpan(lba * 2352 + 16, 2048).ToArray();
+                user[(where + k) % 2048] = bytes[k];
+                Mode1Sector.Build(lba, user).CopyTo(disc, lba * 2352);
+            }
+        }
+        Put(at, [(byte)(listed >> 24), (byte)(listed >> 16), (byte)(listed >> 8), (byte)listed]);
+        room = RoomDisc.ReadRoom(disc);
+        byte[] stamp = RoomDisc.MakeStamp(room, RoomDisc.BodyMd5(disc, room));
+        Put(DiscStamp.Lba * 2048 + DiscStamp.At, stamp);
+        var ids = DiscStamp.Parse(stamp)!;
+        Assert.Equal((listed, Body("B")), (ids.MatchId, RoomDisc.CheckDisc(disc).Body));
+        string md5 = Convert.ToHexStringLower(MD5.HashData(disc));
+
+        string? Prepared(string state)
+        {
+            using var t = new TempCard();
+            string card = Card(t, "B");
+            File.WriteAllBytes(Track(card), disc);
+            string release = ReleaseFixture.Make(Path.Combine(t.Dir, "..", Path.GetFileName(t.Dir) + "-release"));
+            try
+            {
+                var row = new RoomRow(ids.RoomId, "v0.1", ids.DataCrc, ids.WholeCrc, state, ids.BodyMd5);
+                var newer = row with { Id = 0x11111111, Build = 1, State = "newest" };
+                var list = new OnlineGames { Games = [], Origin = "test", RoomGames = [new RoomGame(listed, "Made-up Game", state == "newest" ? [row] : [row, newer])] };
+                CardPipeline.Run(card, new PipelineOptions(release, Compat: false, OnlineGames: list), 20261224, null, "s");
+                string man = Path.Combine(card, "aether", OnlineManifest.Name);
+                return File.Exists(man) ? File.ReadAllText(man) : null;
+            }
+            finally { Directory.Delete(release, recursive: true); }
+        }
+        Assert.Contains(md5, Prepared("newest") ?? "no ONLINE.MAN");             // not this build's Track 01 md5, and at the pin
+        Assert.Contains(md5, Prepared("fine") ?? "no ONLINE.MAN");
+        Assert.Null(Prepared("retired"));
+    }
 }
