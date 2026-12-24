@@ -72,7 +72,9 @@ lockstep START launches GHIP.BIN, FLD_KNL.BIN loads GH/0KRNL.BIN and GHIP.BIN's 
   it holding a vblank-in and a vblank-out for the fields the wait spanned, and a vblank-in can land inside the
   vblank-out (during or after the wait) while the main loop still waits on the frame before (Story co-op, below).
 - 0x0602BF35 (pad reads skipped after a PER init) and 0x0601D6B8 count steps in a session, not fields.
-- GFS_NwFread in the background read 0x06009262 completes before it returns in a session.
+- GFS_NwFread in the background read 0x06009262 completes before it returns in a session: until GFS's mode is 0, not at
+  the last byte (0x060139B4 also wants the drive's reported position at the read's end, and a read short of that keeps
+  the next one waiting). The stages' poll 0x060092C2 then says done on its first call.
 - A lost call plays on with the real pads.
 - Built with `-mhitachi`. The game is Hitachi SHC code, which keeps MACL across calls and has multiply -> `sts macl`
   windows throughout (0KRNL.BIN 417, GAME.BIN 790, VS.BIN and TVS.BIN 1408 each, by a scan of the files). The hook's
