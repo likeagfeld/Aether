@@ -14,6 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
+from omsat import discdb  # noqa: E402
 from omsat.ipbin import build_sysid, set_ip_size  # noqa: E402
 
 PFX = "saturn-sh2-elf-"
@@ -329,7 +330,10 @@ def _make_iso(out: Path, cd: Path, elf: Path, product: str, title: str, abstract
         shutil.copy(extra, cd / extra.name)
     ip = build_ip(out, product=product, title=title)
     verify_entry(elf, out / "aip.bin", ip)  # Ruling R10 gate -- before genisoimage
-    iso = out / "autoboot.iso"
+    return _iso(out / "autoboot.iso", cd, ip)
+
+
+def _iso(iso: Path, cd: Path, ip: Path) -> Path:
     run(["genisoimage", "-quiet", "-sysid", "SEGA SATURN", "-volid", "AETHER", "-volset", "AETHER",
          "-publisher", "AETHER", "-preparer", "AETHER", "-appid", "OMSAT",
          "-abstract", "ABS.TXT", "-copyright", "CPY.TXT", "-biblio", "BIB.TXT",
@@ -606,7 +610,7 @@ def build_libupd(out: Path, menu_elf: Path, flags: list) -> tuple[Path, dict]:
     return img, {off: (struct.pack(">I", LU_CRC_UNSET), struct.pack(">I", crc))}
 
 
-def build_app(fake: bool = False, no_biglogo: bool = False, sdtest: bool = False) -> Path:
+def build_app(fake: bool = False, no_biglogo: bool = False, sdtest: bool = False, gamesdb: Path | None = None) -> Path:
     _clean_sgl_headers()
     _fold_sgl_libs()
     out, cd = (APP / "out_fake", APP / "cd_fake") if fake else (APP / "out", APP / "cd")
@@ -651,10 +655,15 @@ def build_app(fake: bool = False, no_biglogo: bool = False, sdtest: bool = False
         check_slave_off(dis)
     check_forbidden_symbols(syms)
     check_sgl_tables(syms)
-    return _make_iso(out, cd, elf, "OMSAT-FAKE" if fake else "OMSAT-SDT" if sdtest else "OMSAT-MENU",
+    iso = _make_iso(out, cd, elf, "OMSAT-FAKE" if fake else "OMSAT-SDT" if sdtest else "OMSAT-MENU",
                      ("AETHER FAKE" if fake else "AETHER") + (" SDTEST" if sdtest else ""), "Aether",
                      extras=[BOOTANIM_BIN, SOUND_BIN, *pop_imgs, on_img, lu_img] + ([] if no_biglogo else [BIGLOGO_BIN])
                      + ([LOADBG_BIN] if fake else []), patch={**pop_patch, **on_patch, **lu_patch})
+    if gamesdb:   # the same menu with its own database and tiles, for a console with no card
+        (cd / "GAMES.DB").write_bytes(discdb.for_disc(gamesdb.read_bytes()))
+        shutil.copy(APP / "assets" / "VRTILES.BIN", cd / "VRTILES.BIN")
+        print("built", _iso(out / "aether-full.iso", cd, out / "IP.BIN"))
+    return iso
 
 
 _FN = re.compile(r"^[0-9a-f]+ <(_[A-Za-z0-9_.]+)>:$")
@@ -1511,9 +1520,11 @@ def main() -> int:
                     help="M6 Task 21: with --app/--app-fake, the H2 test disc with the diagnostics SD stress page")
     ap.add_argument("--no-biglogo", action="store_true",
                     help="M6 C2 mutation: a menu disc without BIGLOGO.BIN (the interstitial's logo stays blank, named)")
+    ap.add_argument("--gamesdb", type=Path, metavar="GAMES.DB",
+                    help="with --app: also out/aether-full.iso, the disc for a console with no Satiator, with this database")
     a = ap.parse_args()
     if a.app:
-        print("built", build_app(no_biglogo=a.no_biglogo, sdtest=a.sdtest))
+        print("built", build_app(no_biglogo=a.no_biglogo, sdtest=a.sdtest, gamesdb=a.gamesdb))
     elif a.app_fake:
         print("built", build_app(fake=True, no_biglogo=a.no_biglogo, sdtest=a.sdtest))
     elif a.launcher:

@@ -6,8 +6,10 @@
 #include "card.h"
 #include "drive.h"
 #include "launch.h"
+#include "omlayout.h"
 #include "libsort.h"
 #include "persist.h"
+#include "popup.h"
 #include "satiator.h"
 #include "sd.h"
 #include "tree.h"
@@ -158,6 +160,24 @@ static om_persist ps;
 static om_sortctx sort;
 static om_browse b;
 static const om_card_bufs bufs = { gdb, sizeof gdb, art, sizeof art, lib, sizeof lib, &work, vrt, sizeof vrt };
+/* the menu's own disc: the small one has neither file */
+static const char *g_own[2];                      /* fixtures: GAMES.DB, VRTILES.BIN */
+static int g_own_rc, g_own_reads;
+int om_disc_read(uint8_t *scratch, const char *name, uint32_t dst, uint32_t max, uint32_t *len)
+{
+    int v = !strcmp(name, "VRTILES.BIN");
+    uint8_t *d;
+    CHECK(scratch == (uint8_t *)&work && sizeof work >= 8192);
+    CHECK_INT(dst, v ? OM_LW_VRTILES : OM_LW_GAMESDB);
+    CHECK_INT(max, v ? OM_LW_VRTILES_MAX : OM_LW_GAMESDB_MAX);
+    g_own_reads++;
+    if (g_own_rc) return g_own_rc;
+    if (!g_own[v]) return OM_POP_E_NONE;
+    d = th_load(g_own[v], len);
+    memcpy(v ? vrt : gdb, d, *len);
+    free(d);
+    return 0;
+}
 static void st(void *ctx, const char *line) { (void)ctx; (void)line; }
 
 static void lists(void)                           /* folders.c load_lists' order */
@@ -205,6 +225,7 @@ int main(void)
         lists();
         CHECK_INT(g_nfd, 0);
     }
+    CHECK_INT(g_own_reads, 0);
     CHECK(om_drive_now == &om_drive_sat);
     CHECK_INT(om_drive_now->can, OM_DRV_READS | OM_DRV_WRITES | OM_DRV_STARTS);
     CHECK(om_drive_now->start == om_launch_jump);
@@ -225,6 +246,7 @@ int main(void)
     CHECK_INT(om_discset_games(&c.lib), 0);
     CHECK_INT(c.db_rc, OM_SD_NOFILE);
     CHECK_INT(c.art_rc, OM_SD_NOFILE);
+    CHECK_INT(c.vrt_rc, OM_SD_NOFILE);
     CHECK_INT(ps.set_rc, OM_OK);
     {
         om_settings def;
@@ -242,6 +264,27 @@ int main(void)
     CHECK(om_sd_replace("/aether/ONLINE.INI", "x", 1) < 0);
     CHECK(s_opendir(om_sd_path("/aether/THEMES")) < 0);
     CHECK(s_stat(NULL, (s_stat_t *)dirbuf, sizeof dirbuf) <= 0);
+    /* its full disc: the database and the tiles; a read error or a bad file is named, and the lists still come up */
+    g_own[0] = FIX("tiny.games.db");
+    g_own[1] = "../app/assets/VRTILES.BIN";
+    CHECK_INT(om_drive_now->games(&c, &bufs, st, NULL), OM_OK);
+    CHECK_INT(c.db_rc, OM_OK);
+    CHECK(c.db.count > 0 && c.db.table >= gdb && c.db.table < gdb + sizeof gdb);
+    CHECK_INT(c.vrt_rc, OM_OK);
+    CHECK(c.vrt >= vrt && c.vrt_len > 0);
+    lists();
+    CHECK_INT(c.lib.count, 0);
+    g_own[0] = g_own[1];
+    CHECK_INT(om_drive_now->games(&c, &bufs, st, NULL), OM_OK);
+    CHECK_INT(c.db_rc, OM_E_MAGIC);
+    lists();
+    g_own_rc = -9;
+    CHECK_INT(om_drive_now->games(&c, &bufs, st, NULL), OM_OK);
+    CHECK_INT(c.db_rc, -9);
+    CHECK_INT(c.vrt_rc, -9);
+    CHECK(!c.vrt);
+    lists();
+    CHECK_INT(g_own_reads, 8);
     CHECK_INT(g_ncmd, 2);
     CHECK_INT(s_diag.tmo, 0);
 

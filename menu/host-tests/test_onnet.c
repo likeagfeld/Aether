@@ -2863,6 +2863,9 @@ static int hx_one(const om_idx_line *q, void *ctx)
 }
 static void no_drive_games(void)
 {
+    static const uint8_t k_alias[33] = "COTTON/BOOMERANGT-9906G";
+    om_gamesdb db;
+    om_lib_entry e;
     static uint8_t buf[8192] __attribute__((aligned(4)));
     char row[64];
     static om_tree t;
@@ -2880,7 +2883,18 @@ static void no_drive_games(void)
     gs.game[1].id = 0x11111111u; gs.game[1].flags = SB_GAME_THEIRS; strcpy(gs.game[1].title, "NOT HERE");
     gs.game[2].id = 0xFFFFFFFEu; gs.game[2].flags = SB_GAME_HERE | SB_GAME_PLAYABLE;
     strcpy(gs.game[2].title, "ABCDEFGHIJKLMNOPQRSTUVWX");  /* the longest one */
-    CHECK_INT(n = om_ongames(&gs, buf, sizeof buf, &l, &s_hx, &s_hxn), 2);
+    memset(&db, 0, sizeof db);
+    db.alias = k_alias;
+    db.nalias = 1;
+    CHECK_INT(n = om_ongames(&gs, &db, buf, sizeof buf, &l, &s_hx, &s_hxn), 2);
+    om_libidx_entry(&l, 0, &e);
+    CHECK_STR(e.key, "T-9906G");                           /* by the title's first 16 characters */
+    om_libidx_entry(&l, 1, &e);
+    CHECK_STR(e.key, "");                                  /* a title the database does not know */
+    CHECK_INT(om_ongames(&gs, 0, buf, sizeof buf, &l, &s_hx, &s_hxn), 2);
+    om_libidx_entry(&l, 0, &e);
+    CHECK_STR(e.key, "");
+    CHECK_INT(om_ongames(&gs, &db, buf, sizeof buf, &l, &s_hx, &s_hxn), 2);
     memset(&x, 0, sizeof x);
     x.l = &l;
     CHECK_INT(om_idx_scan(hx_rd, s_hxn, 0, 0, hx_one, &x), 0);
@@ -2907,7 +2921,7 @@ static void no_drive_games(void)
     gs.game[2] = gs.game[0];
     for (cap = 0; cap <= sizeof buf; cap += 4) {
         memset(buf, 0xA5, sizeof buf);
-        n = om_ongames(&gs, buf, cap, &l, &s_hx, &s_hxn);
+        n = om_ongames(&gs, &db, buf, cap, &l, &s_hx, &s_hxn);
         for (i = (int)cap; i < (int)sizeof buf && buf[i] == 0xA5; i++) ;
         CHECK_INT(i, (int)sizeof buf);
         if (n >= 0) { CHECK_INT(n, SB_MAX_GAMES); CHECK((const uint8_t *)s_hx + s_hxn <= buf + cap); }

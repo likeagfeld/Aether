@@ -201,6 +201,14 @@ int main(void)
     CHECK_INT(om_pop_ready(scratch), 0);
     CHECK(!memcmp(lw(), s_pop, sizeof s_pop));
     CHECK(s_cd_reads > 0);
+    {
+        uint32_t n = 0;
+        CHECK_INT(om_disc_read(scratch, "POPUP.BIN", OM_LW_LBG, OM_LW_LBG_MAX, &n), 0);
+        CHECK_INT(n, sizeof s_pop);                                /* the file's bytes, not its sectors' */
+        CHECK_INT(om_disc_read(scratch, "GAMES.DB", OM_LW_LBG, OM_LW_LBG_MAX, &n), OM_POP_E_NONE);
+        CHECK(om_disc_read(scratch, "POPUP.BIN", OM_LW_LBG, 2048, &n) < 0);
+        om_lw_lbg_seal = 0;
+    }
     om_drive_now = &k_card;
     put_iso(0);
 

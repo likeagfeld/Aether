@@ -25,11 +25,12 @@ static char *folder(char *o, const sb_game_t *g)
     return hex8(o, g->id);
 }
 
-int om_ongames(const sb_games_t *g, uint8_t *buf, uint32_t cap, om_libidx *l, const char **idx, uint32_t *idx_len)
+int om_ongames(const sb_games_t *g, const om_gamesdb *db, uint8_t *buf, uint32_t cap, om_libidx *l, const char **idx,
+               uint32_t *idx_len)
 {
     uint32_t n = 0, k, i, pool;
     uint8_t *fold;
-    char *names, *o;
+    char *names, *o, key[17];
     for (i = 0; i < (uint32_t)g->n; i++) n += (g->game[i].flags & SB_GAME_HERE) != 0;
     pool = 1u + 18u + n * NAMES;
     if (n * ROW + 2u * FOLD + pool + n * LINE > cap) return -1;
@@ -44,6 +45,7 @@ int om_ongames(const sb_games_t *g, uint8_t *buf, uint32_t cap, om_libidx *l, co
     for (i = k = 0; i < (uint32_t)g->n; i++) {
         uint8_t *r = buf + ROW * k;
         if (!(g->game[i].flags & SB_GAME_HERE)) continue;
+        if (db && om_gamesdb_alias(db, g->game[i].title, key)) memcpy(r, key, 16);
         r[0x10] = r[0x11] = r[0x13] = 1;                   /* disc 1 of 1, a cue */
         om_put32(r + 0x14, (uint32_t)(o - names));
         om_put16(r + 0x18, 1u);

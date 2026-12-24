@@ -827,7 +827,7 @@ static void helper_games(void)
     if (s_hg_ok || (int32_t)(g_frames - s_hg_at) < 0) return;
     s_hg_at = g_frames + 2u * g_fps;
     if (!sbc_games(&gs) || (gs.flags & SB_F_GAMES_BUSY)) return;
-    if ((n = om_ongames(&gs, g_bufs.lib, g_bufs.lib_cap, &g_card.lib, &s_itext, &s_itlen)) <= 0) return;
+    if ((n = om_ongames(&gs, g_card.db_rc ? 0 : &g_card.db, g_bufs.lib, g_bufs.lib_cap, &g_card.lib, &s_itext, &s_itlen)) <= 0) return;
     s_hg_ok = 1;
     s_ngames = (uint8_t)n;
     s_cok = 0;

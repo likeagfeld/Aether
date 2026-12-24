@@ -10,6 +10,7 @@
 #include "drive.h"
 #include "satiator.h"
 #include "sd.h"
+#include "yield.h"
 
 /* .data (a non-zero initializer: a zero one would go to .bss, outside 0.BIN): sbuild finds the word by its
  * symbol and writes this build's POPUP.BIN CRC there; the placeholder itself never matches (img_ok) */
@@ -55,6 +56,7 @@ static int cd_read(uint32_t lba, uint8_t *dst, uint32_t n)
         int rc = om_cd_read(dst, (int32_t)(lba + 150u), (int32_t)k);
         if (rc) return rc;
         om_audio_tick();
+        om_yield();
         if (s_abort && s_abort()) return OM_POP_E_ABORT;   /* the console setup run: a key was pressed */
         lba += k; dst += k * OM_SECTOR; n -= k;
     }
@@ -90,6 +92,12 @@ static void disc_close(disc *d) { if (d->fd >= 0) s_close(d->fd); d->fd = -1; }
 
 int om_disc_load(uint8_t *scratch, const char *name, uint32_t dst, uint32_t max)
 {
+    uint32_t len;
+    return om_disc_read(scratch, name, dst, max, &len);
+}
+
+int om_disc_read(uint8_t *scratch, const char *name, uint32_t dst, uint32_t max, uint32_t *len)
+{
     disc d;
     uint32_t lba, size, n;
     int rc;
@@ -101,6 +109,7 @@ int om_disc_load(uint8_t *scratch, const char *name, uint32_t dst, uint32_t max)
             n = (size + OM_SECTOR - 1u) / OM_SECTOR;
             if (n * OM_SECTOR > max) rc = OM_E_RANGE;
             else rc = disc_read(&d, lba, (uint8_t *)OM_CT(dst), n);   /* HWF-12: cache-through */
+            *len = size;
         }
     }
     disc_close(&d);
