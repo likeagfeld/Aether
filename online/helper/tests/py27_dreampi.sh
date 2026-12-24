@@ -5,7 +5,7 @@
 set -eu
 NL=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 HELPER=$(cd "$(dirname "$0")/.." && pwd)
-exec docker run --rm -i -v "$HELPER:/src:ro" -v "$NL:/dp/netlink.py:ro" python:2.7-slim python -B - <<'EOF'
+docker run --rm -i -v "$HELPER:/src:ro" -v "$NL:/dp/netlink.py:ro" python:2.7-slim python -B - <<'EOF'
 import imp, sys, types
 for name in ("serial", "requests", "configparser", "sh", "ipaddress", "stun", "dreampi"):
     sys.modules[name] = types.ModuleType(name)
@@ -103,3 +103,7 @@ assert other.tx == "" and len(open(out).readlines()) == 3, other.tx      # a liv
 assert [e["lines"] for e in recs if e["ev"] == "answered"] == [["CONNECT"]], recs
 print("OK")
 EOF
+# the tunnel's queues: ours, then DreamPi's own beside them
+docker run --rm --network none -v "$HELPER:/src:ro" -v "$NL:/dp/netlink.py:ro" python:2.7-slim sh -c \
+    'python -B /src/tests/tunnel_check.py /dp/netlink.py && python -B /src/tests/tunnel_check.py /dp/netlink.py --control'
+

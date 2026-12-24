@@ -5,12 +5,18 @@ netlink.py are stand-ins on a fake clock; the stand-in's modem_answer waits as D
 
 import importlib.util
 import os
+import queue
 import shutil
 import subprocess
 import sys
 import tempfile
 import textwrap
+import threading
+import time
+import types
 import unittest
+import warnings
+from unittest import mock
 
 try:
     import builtins
@@ -260,6 +266,141 @@ class Modulation(Base):
                 os.environ.pop("SB_ANSWER_MS", None)
                 if saved is not None:
                     os.environ["SB_ANSWER_MS"] = saved
+
+
+class Tunnel(Base):
+    """Python 2's tunnel queue, tried here on Python 3's; the real tunnel under 2.7: tunnel_check.py (py27_dreampi.sh)."""
+
+    def setUp(self):
+        super().setUp()
+        warnings.simplefilter("ignore", ResourceWarning)       # the last reference closes the pipe: meant so
+        self.addCleanup(warnings.resetwarnings)
+
+    def queue(self, size=4, quick=True):
+        return self.shim.tunnel_queue(queue, quick)(size)
+
+    def later(self, secs, fn):
+        t = threading.Timer(secs, fn)
+        t.daemon = True                 # a queue that never lets go fails its test, not the whole run
+        t.start()
+        return t
+
+    def test_a_waiting_get_wakes_as_something_is_put(self):
+        q = self.queue()
+        for item in ("a", "b", "c"):
+            self.later(0.1, lambda: q.put((item, time.time())))
+            got, at = q.get(True, 2)
+            self.assertEqual(got, item)
+            self.assertLess(time.time() - at, 0.03)
+
+    def test_a_timeout_raises_empty_and_no_sooner(self):
+        q = self.queue()
+        q.put(1)
+        self.assertEqual(q.get(True, 0.1), 1)          # its wake is still in the pipe: not an answer
+        t0 = time.time()
+        with self.assertRaises(queue.Empty):
+            q.get(True, 0.1)
+        self.assertTrue(0.09 < time.time() - t0 < 0.5, time.time() - t0)
+        for args in ((False,), (True, 0)):
+            with self.assertRaises(queue.Empty):
+                q.get(*args)
+
+    def test_a_clock_set_back_in_a_wait_does_not_make_it_longer(self):
+        q, real, t0 = self.queue(), time.time, time.time()
+        back = iter([0] + [3600] * 100)
+        with mock.patch.object(self.shim.time, "time", lambda: real() - next(back)), self.assertRaises(queue.Empty):
+            q.get(True, 0.1)
+        self.assertLess(time.time() - t0, 0.5)
+
+    def test_an_old_wake_is_read_once_not_again_and_again(self):
+        q = self.queue()
+        for i in range(4):
+            q.put(i)
+            q.get(True, 0.1)
+        real, waits = self.shim.select.select, []
+        with mock.patch.object(self.shim.select, "select", lambda *a: (waits.append(1), real(*a))[1]), \
+                self.assertRaises(queue.Empty):
+            q.get(True, 0.05)
+        self.assertEqual(len(waits), 2)
+
+    def test_a_full_queue_still_blocks_its_writer_until_a_get(self):
+        q, done = self.queue(2), []
+        q.put(0)
+        q.put(1)
+        with self.assertRaises(queue.Full):
+            q.put(2, False)
+        t = self.later(0, lambda: (q.put(2), done.append(1)))
+        time.sleep(0.1)
+        self.assertEqual(done, [])
+        self.assertEqual([q.get(True, 0.1) for _ in range(3)], [0, 1, 2])
+        t.join(1)
+        self.assertEqual(done, [1])
+
+    def test_nothing_is_lost_or_reordered(self):
+        q = self.queue(8)
+        t = self.later(0, lambda: [q.put(i) for i in range(3000)])
+        self.assertEqual([q.get(True, 1) for _ in range(3000)], list(range(3000)))
+        t.join(1)
+
+    def test_its_files_go_with_it(self):
+        before = len(os.listdir("/dev/fd"))
+        for _ in range(50):
+            self.queue().put(1)
+        self.assertEqual(len(os.listdir("/dev/fd")), before)
+
+    def test_without_a_pipe_or_when_the_wait_fails_it_is_the_old_queue(self):
+        with mock.patch.object(self.shim, "_wake_pipe", side_effect=OSError("too many files")), \
+                self.assertLogs("dreampi", "WARNING"):
+            q = self.queue()
+        q.put(1)
+        self.assertEqual(q.get(True, 0.1), 1)
+        with self.assertRaises(queue.Empty):
+            q.get(True, 0.05)
+        q = self.queue()
+        with mock.patch.object(self.shim.select, "select", side_effect=ValueError("filedescriptor out of range")):
+            self.later(0.05, lambda: q.put(2))
+            self.assertEqual(q.get(True, 1), 2)
+
+    def test_the_log_says_how_long_packets_waited(self):
+        self.shim.TELL_S = 0.0
+        with self.assertLogs("dreampi", "INFO") as said:
+            make = self.shim.tunnel_queue(queue)
+            up, down = make(4), make(4)
+            for q in (up, down):
+                q.put(1)
+                q.get(True, 0.1)
+                with self.assertRaises(queue.Empty):
+                    q.get(True, 0.01)
+        text = [r.getMessage() for r in said.records]
+        self.assertEqual(text[0], "sbhelper: tunnel queues: a packet is handed on at once")
+        self.assertRegex(text[1], r"^sbhelper: tunnel Saturn to helper: 1 packets, waited \d+\.\d ms \(median\), ")
+        self.assertRegex(text[2], r"^sbhelper: tunnel helper to Saturn: 1 packets, ")
+        with self.assertLogs("dreampi", "INFO") as said:
+            self.queue(quick=False)
+        self.assertEqual(said.records[0].getMessage(), "sbhelper: tunnel queues: DreamPi's own, timed")
+
+    def test_netlinks_queue_is_replaced_on_python_2_only_and_only_there(self):
+        def module():
+            m = types.ModuleType("netlink")
+            m.queue = queue
+            return m
+        m = module()
+        self.assertIs(self.shim.patch_tunnel(m), sys.version_info[0] == 2)
+        self.assertIs(m.queue, queue)
+        self.assertIs(self.shim.patch_tunnel(m, mode="0", py2=True), False)
+        self.assertIs(m.queue, queue)
+        own = queue.Queue
+        self.assertIs(self.shim.patch_tunnel(m, mode="1", py2=True), True)
+        self.assertIsNot(m.queue.Queue, own)
+        self.assertIs(m.queue.Empty, queue.Empty)       # netlink catches it by this name
+        self.assertIs(queue.Queue, own)
+
+    def test_a_netlink_it_does_not_know_keeps_its_queues(self):
+        for m in (types.ModuleType("netlink"), types.ModuleType("netlink")):
+            with self.assertLogs("dreampi", "ERROR"):
+                self.assertIs(self.shim.patch_tunnel(m, mode="1", py2=True), False)
+            m.queue = types.ModuleType("queue")         # the second time round: a queue module without a Queue
+        self.assertFalse(hasattr(m.queue, "Queue"))
 
 
 class Main(Base):
