@@ -101,7 +101,7 @@ def main():
     ap.add_argument("program")
     ap.add_argument("outdir")
     ap.add_argument("--name", default="SBLOBBY")
-    ap.add_argument("--title", default="SATURN ONLINE")
+    ap.add_argument("--title", default="AETHER ONLINE")
     ap.add_argument("--product", default="SB-LOBBY", help="IP.BIN product number (the helper knows SB-LOBBY)")
     ap.add_argument("--match", help="match id (hex): add XBAND/XBAND.BIN with a payload listing the disc as a game")
     a = ap.parse_args()

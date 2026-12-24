@@ -278,7 +278,8 @@ class Pings(Aether):
             f.write("ANNA\n")
         h = sb.Helper(pf, links=a, clock=self.clock)
         for caps, title, want in ((0x35F | sb.CAP_PINGS, b"SATIATOR MENU", True), (0x35F, b"SATIATOR MENU", False),
-                                  (0x35F, b"AETHER", True)):
+                                  (0x35F, b"AETHER", True), (0x35F, b"AETHER ONLINE", False),
+                                  (0x25F | sb.CAP_PINGS, b"AETHER ONLINE", True)):     # the lobby disc
             call = h.new_call()
             hello = bytes([5]) + struct.pack(">II", caps, 0) + bytes([len(title)]) + title
             self.assertEqual(sb.Decoder().feed(h.handle(call, sb.T_HELLO, 1, hello))[0][0], sb.T_WELCOME)
@@ -1081,7 +1082,7 @@ class GameNews(Aether):
         seats = dict((bytes(x[6:6 + x[5]]).decode(), x[1]) for x in rows)
         self.assertEqual(seats, {"A": 0, "B": 1, "C": sb.SEAT_NONE})
         self.assertTrue(all(x[1] < c.rooms.used(c.rooms.room()) or x[1] == sb.SEAT_NONE for x in rows))
-        c.pings_client = False                                  # the lobby disc's panel shows it sitting out
+        c.pings_client = False                                  # a panel without pings shows it sitting out
         self.assertEqual(c.rooms.room_head()[7], 2)
 
     def test_a_start_tells_a_member_without_the_game_and_the_room(self):

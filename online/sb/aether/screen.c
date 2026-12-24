@@ -1092,6 +1092,10 @@ static void chip(const char* game)
     tx(F_SMALL, game, x0 + 14 + w, 22, mixc(k, 0xFFFFFFu, 150), f);
 }
 
+#ifdef SB_LOBBY_DISC
+static int key_badge(char key, int x, uint32_t fill, uint32_t ink);
+#endif
+
 static void hintbar(const panel_hint_t* h, int n)
 {
     static const int8_t k_icon[8] = { I_A, I_B, I_C, I_X, I_Y, -1, -1, I_ST };
@@ -1118,15 +1122,29 @@ static void hintbar(const panel_hint_t* h, int n)
             icon(ic, x, 203, lut_put(t));
             x += k_icons[ic]->w + 4;
         }
+#ifdef SB_LOBBY_DISC
+        else x += key_badge("ABCXYZRS"[h[i].key & 7], x, fill, ink);
+#endif
         x += tx(F_SMALL, h[i].label, x, 212, C_LIT, band) + gap;
     }
 }
 
 /* ping bars: <= 50 ms 3 green, <= 120 ms 2 amber, else 1 red; dim while unknown; then the ms or "--" */
 static int known(uint16_t ms) { return ms && ms != SB_PING_NONE; }
+#ifndef SB_LOBBY_DISC
+#define ping_w(ms) A_PING_W
+#define seat_w(r, c) A_PING_W
+#define CHIP_PAD 12
+#else
+static int ping_w(uint16_t ms);
+static int seat_w(const panel_lroom_t* r, const panel_lseat_t* c);
+static int seat_number(const panel_lroom_t* r, const panel_lseat_t* c, int x1, int base, uint32_t bg);
+#define CHIP_PAD 11                                 /* "IN ROOM 10 / 16" and SAVE end 2 px before ROOM */
+#endif
+
 static void ping_col2(int x1, int y0, int y1, uint16_t ms, uint32_t bg)
 {
-    int yb = y1 - (y1 - y0 > 11 ? 3 : 1), xb = x1 - A_PING_W + 2, n = ms <= 50 ? 3 : ms <= 120 ? 2 : 1;
+    int yb = y1 - (y1 - y0 > 11 ? 3 : 1), xb = x1 - ping_w(ms) + 2, n = ms <= 50 ? 3 : ms <= 120 ? 2 : 1;
     uint32_t k = n == 3 ? C_GRN : n == 2 ? C_AMB : C_RED;
     char t[6];
     int len = 0;
@@ -1149,7 +1167,7 @@ static void ping_col2(int x1, int y0, int y1, uint16_t ms, uint32_t bg)
 
 static void chiplet(const char* k, const char* v, int* x, int y)
 {
-    int w = tw(F_SMALL, k, 0) + tw(F_SMALL, v, 0) + 12;
+    int w = tw(F_SMALL, k, 0) + tw(F_SMALL, v, 0) + CHIP_PAD;
     uint32_t f = mixc(bgat(y + 7), BLACK, 120);
     rect(*x, y, *x + w, y + 14, f);
     tx(F_SMALL, k, *x + 4, y + 11, C_HI, f);
@@ -1185,10 +1203,13 @@ static void seat_cell(const panel_lroom_t* r, int s, int x0, int y0, int x1, int
     p[4] = s >= 10 ? '\0' : ' ';
     p[5] = '\0';
     strcat(p, c->taken ? c->name : "Open");
-    s_clip = x1 - x0 - 4 - A_PING_W - 8;
+    s_clip = x1 - x0 - 4 - seat_w(r, c) - 8;
     tx(F_SMALL, p, x0 + 4, mid + 5, !c->taken ? C_DIM : c->mine && !sel ? C_PALE : C_TXT, bg);
     if (!c->taken) return;
-    if (c->dot > PANEL_DOT_PLAIN) rect(x1 - A_PING_W - 5, mid - 2, x1 - A_PING_W - 2, mid + 1, k_dot[c->dot]);
+    if (c->dot > PANEL_DOT_PLAIN) rect(x1 - seat_w(r, c) - 5, mid - 2, x1 - seat_w(r, c) - 2, mid + 1, k_dot[c->dot]);
+#ifdef SB_LOBBY_DISC
+    if (seat_number(r, c, x1, mid + 5, bg)) return;
+#endif
     ping_col2(x1, y0, y1, c->ping, bg);
 }
 
@@ -1213,7 +1234,7 @@ static void member_row(const panel_lplace_t* m, int k, int x, int y, int w, int 
         strcat(t, "   ");
     }
     strcat(t, m->name);
-    s_clip = w - 4 - e - A_PING_W - 1;
+    s_clip = w - 4 - e - ping_w(m->ping) - 1;
     tx(F_SMALL, t, x + 4 + e, y + 9, sel || m->group == PANEL_LG_NEXT ? C_TXT : C_LIT, f);
     ping_col2(x + w, y, y + 9, m->ping, f);
 }
@@ -1234,12 +1255,23 @@ static void num(char* o, unsigned v)
     *o = '\0';
 }
 
+#ifdef SB_LOBBY_DISC
+#include "../lobby/pages.h"
+#endif
+
 static void dialog(const panel_lroom_t* r)
 {
+#ifdef SB_LOBBY_DISC
+    if (r->dl == PANEL_LDL_START) { start_dialog(r); return; }
+#endif
     uint32_t f = c_ov(), edge = mixc(f, C_HI, 140);
     int y = 67;
     if (r->dl == PANEL_LDL_ACTS) {
+#ifndef SB_LOBBY_DISC
         box(90, 57, 230, 57 + 26 + 16 * r->n_opt, f, edge);
+#else
+        box(90, 57, 230, 57 + 32 + 16 * r->n_opt, f, edge);     /* four rows need the last 6 */
+#endif
         s_clip = 130;
         tx(F_TITLE, r->dl_title, 100, y + 13, C_TXT, f);
         for (int i = 0; i < r->n_opt; i++) {
@@ -1254,7 +1286,13 @@ static void dialog(const panel_lroom_t* r)
         s_clip = 200;
         tx(F_TITLE, r->game, 60, y + 13, C_TXT, f);
         tx(F_SMALL, r->dl_line, 60, y + 29, C_HI, f);
+#ifdef SB_LOBBY_DISC
+        s_clip = 200;
+#endif
         tx(F_SMALL, r->count[0], 60, y + 44, C_PALE, f);
+#ifdef SB_LOBBY_DISC
+        s_clip = 200;
+#endif
         tx(F_SMALL, r->count[1], 60, y + 56, C_PALE, f);
         if (r->watching) tx(F_SMALL, "You're watching", 60, y + 68, C_LIT, f);
         return;
@@ -1323,7 +1361,11 @@ static void end_lroom(void)
     strcpy(t, r->host);
     strcat(t, "'s room");
     version_row(crumb("Online", t));
+#ifndef SB_LOBBY_DISC
     cover();
+#else
+    game_mark(r->game, 12, 52, 32);
+#endif
     s_clip = 250;
     tx(F_TITLE, r->game, 50, 61, C_TXT, bgat(54));
     in[0] = '\0';
@@ -1335,8 +1377,12 @@ static void end_lroom(void)
     setting(r, PANEL_LC_PRIV, "ROOM", r->priv ? "Private" : "Public", 65);
     if (r->dmode < 4) setting(r, PANEL_LC_DELAY, "DELAY", k_dm[r->dmode], 81);
     if (r->news[0]) {
+#ifndef SB_LOBBY_DISC
         s_clip = 146;
         tx(F_SMALL, r->news, 50, 93, C_AMB, bgat(88));
+#else
+        room_news(r->news);
+#endif
     } else if (r->you[0]) {
         cx = 50;
         chiplet("YOU", r->you, &cx, 81);
@@ -1502,10 +1548,18 @@ static void end_llobby(void)
             continue;
         }
         const panel_llroom_t* r = &l->room[i - 1];
+#ifndef SB_LOBBY_DISC
         thumb(18, y + 4, 30, y + 20);
+#else
+        game_mark(l->disc.game[i - 1], 18, y + 6, 13);
+#endif
         bars(164, y + 15, r->ping, bg);
         s_clip = 120;
+#ifndef SB_LOBBY_DISC
         tx(F_BODY, l->game, 36, y + 11, on ? C_TXT : C_LIT, bg);
+#else
+        tx(F_BODY, l->disc.game[i - 1], 36, y + 11, on ? C_TXT : C_LIT, bg);
+#endif
         strcpy(t, r->priv ? "Private" : r->host);
         strcat(t, " \x7F ");
         num(t, r->n);
@@ -1530,6 +1584,9 @@ static void end_llobby(void)
         s_al = 1;
         tx(F_BODY, "Open", 300, 188, C_HI, lf);
     }
+#ifdef SB_LOBBY_DISC
+    if (l->dl) { join_dialog(l); list_end(); return; }
+#endif
     if (l->dl) {
         uint32_t f = c_ov(), edge = mixc(f, C_HI, 140);
         int y = 67;
@@ -1568,6 +1625,9 @@ static void d_lname(void* u, const panel_lname_t* n) { (void)u; s_ln = *n; s_lna
 static void d_end(void* u)
 {
     (void)u;
+#ifdef SB_LOBBY_DISC
+    if (s_lpage) { s_lpage = 0; end_lpage(); return; }
+#endif
     if (s_has_card) end_card();
     else if (s_lroom) end_lroom();
     else if (s_llobby) end_llobby();
@@ -1577,4 +1637,8 @@ static void d_end(void* u)
 }
 
 const panel_draw_t screen_ops = { 0, d_begin, d_window, d_text, d_list, d_end, d_card, d_room, d_lroom, d_lname,
-                                   d_llobby };
+                                   d_llobby,
+#ifdef SB_LOBBY_DISC
+                                   d_lpage,
+#endif
+};
