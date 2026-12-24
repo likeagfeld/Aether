@@ -6245,9 +6245,9 @@ class Lockstep:
         return self.game if self.sid is not None and self.boot_retry is not None and self.pending else 0
 
     def end(self, why, tell=True, over=True):
-        if self.sid is None:
-            return
         self._flush()
+        if self.sid is None:            # over already, or by a send of those that found the line dead
+            return
         sid, stop = self.sid, self.stop
         log.info("lockstep %08X ended (%s): %s", self.sid, why, self.summary())
         if self.probe and self.feed and self.feed.probe and not self.probe.reported:
@@ -6371,6 +6371,10 @@ class Lockstep:
         if not (self.host and self.relay is not None and self.sid is not None):
             return None
         self._flush()
+        if self.sid is None:            # our Saturn's line was dead: the game is over for every console
+            if done:
+                done()
+            return None
         now = self.L.clock()
         if self.stop is not None:
             self.stop.update(game=game, done=done)
@@ -7085,6 +7089,8 @@ class Lockstep:
             log.info("lockstep %08X: the host's ports: %s", self.sid,
                      " ".join("-" if s is None else str(s) for s in self.ports))
         self.pump()
+        if self.edge is None:           # its send found our Saturn's line dead: the session is over
+            return
         self._edge_watch(now)
         if now >= self.next_edge_report:
             self.next_edge_report = now + LS_REPORT_S
@@ -7264,6 +7270,8 @@ class Lockstep:
                 src = self.recv.get(p.hid)
                 if src is not None and src not in self.relay.dead:
                     self._flush()
+                    if self.sid is None:
+                        return
                     self.relay.dead.add(src)
                     self.seat_left(src, "left (%s)" % p.label())
                     self._emit()
@@ -7627,6 +7635,8 @@ class Lockstep:
             log.info("lockstep %08X: Per player: the ports stay as they are (the game is stopping)", self.sid)
             return None
         self._flush()
+        if self.sid is None:
+            return None
         f = r.remap([self.srcs.index(h) if h is not None and h in self.srcs else None for h in hids])
         if f is None:
             return None
@@ -7851,6 +7861,8 @@ class Lockstep:
             # for the frames after it
             self._adapt_delay(rate_only=self.relay.loc is not None)
             self._emit()
+            if self.sid is None:
+                return
             if now >= self.next_health:
                 self._report_health(now)
             if self.stop is not None:

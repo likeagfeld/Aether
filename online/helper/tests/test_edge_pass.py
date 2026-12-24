@@ -266,6 +266,58 @@ class Pass(test_links.LinkTest):
             self.assertEqual((us.ls.relay.next, self.far.ls.feed.have), (n + 1 + DELAY,) * 2, n)
             self.assertEqual(len(self.sent), 1 + (n > 25))
 
+    def test_our_saturns_line_found_dead_by_the_last_bundles_ends_the_game_once(self):
+        def leave(us):
+            self.far.ls.end("left")
+            time.sleep(0.02)
+            us.on_readable(us.udp)
+
+        def quiet(us):
+            us.ls._flush = lambda real=us.ls._flush: (setattr(us.ls, "_flush", real), real())[1]
+            us.ls.feed.keepalive, us.ls.feed.last_rx = True, self.clock.t - sb.LS_QUIET_WAIT_S - 1
+            self.assertFalse(us.ls._saturn_quiet(self.clock.t))
+        done = []
+        for name, way in (("end", lambda us: us.ls.end("test")), ("leave", leave), ("quiet", quiet),
+                          ("stop", lambda us: self.assertIsNone(us.ls.stop_all(sb.LOBBY_PICK, lambda: done.append(1)))),
+                          ("ports", lambda us: self.assertIsNone(us.ls.seat_ports([self.far.hid, us.hid]))),
+                          ("tick", lambda us: us.tick())):
+            srv, us = self.server(True, edge=False), self.us
+            self.far_in(0, 1, 2)
+            self.saturn(0, 1, 2, 3)
+            self.wake(us.udp, srv.conn["sock"])
+            over, reset = [], us.ls._reset
+            us.ls._reset = lambda reset=reset, over=over: (over.append(1), reset())[1]
+            self.sat.close()
+            self.far_in(3)                              # completes a frame: its bundle finds the line dead
+            time.sleep(0.02)
+            us.on_readable(us.udp)
+            way(us)
+            self.assertEqual((us.ls.sid, over, us.stats["dgram_errors"]), (None, [1], 0), name)
+        self.assertEqual(done, [1])                     # what waited for the stop goes on
+
+    def test_per_players_line_found_dead_in_a_step_raises_nothing(self):
+        srv, us = self.server(True), self.us
+        self.far_runs(0, 1)
+        self.saturn(0, 1)
+        self.wake(us.udp, srv.conn["sock"])
+        self.saturn(2)
+        self.wake(srv.conn["sock"])
+        self.sat.close()
+        self.far_runs(2)
+        self.wake(us.udp)
+        self.assertIsNone(us.ls.sid)
+
+    def test_what_a_pass_read_is_bundled_before_the_session_ends(self):
+        srv, us = self.server(True, edge=False), self.us
+        self.far_in(0, 1, 2)
+        self.saturn(0, 1, 2)
+        time.sleep(0.02)
+        srv._read()
+        us.on_readable(us.udp)
+        r, self.sent = us.ls.relay, []
+        us.ls.end("test")
+        self.assertEqual((r.next, len(self.sent)), (3 + DELAY, 1))
+
 
 if __name__ == "__main__":
     unittest.main()
