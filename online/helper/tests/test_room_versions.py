@@ -1319,6 +1319,8 @@ class OldHelper(Versions):
     def setUpClass(cls):
         cls.ao = ao_helper()
         if cls.ao is None:
+            if os.environ.get("CI"):        # a runner has git: a skip there hid these tests behind a shallow checkout
+                raise RuntimeError("no AO helper on a runner: git show %s needs the whole history" % AO[:9])
             raise unittest.SkipTest("no AO helper here (git show %s, or SB_AO_HELPER)" % AO[:9])
 
     def make(self, name, *a, **k):
