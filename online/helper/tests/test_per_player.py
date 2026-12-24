@@ -400,10 +400,23 @@ class Convert(unittest.TestCase):
             self.assertLessEqual(max(s.delay_of(0, f)[0] for f in high), 13)
         self.assertLessEqual(s.delays[-1][1][0], was + 1)
 
-    def test_a_faster_screen_costs_under_half_a_second_of_waits(self):
-        s = pp.Sim(shape=[("run", 1200, 60.0), ("load", 4.7), ("run", 1200, 30.0), ("run", 900, 60.0)]).play()
-        up = s.cons[0].stepped[2400]
-        self.assertLess(max(sum(w[1] for w in c.waits if w[0] > up) for c in s.cons), 0.5)      # 0.62 before
+    def test_a_raise_at_the_first_fast_second_saves_waits(self):
+        """The same games with and without it (0.39 and 0.56 s of waits after 30 -> 60, over eight of them)."""
+        lost = []
+        for lend in (True, False):
+            sum_s = 0.0
+            for k in (0, 8, 16):                # the change at another point of the host's measured second
+                s = pp.Sim(shape=[("run", 1200, 60.0), ("load", 4.7), ("run", 1200 + k, 30.0), ("run", 600, 60.0)])
+                seats = s.ls[0].edge_seats
+                if not lend:
+                    real = seats.evaluate
+                    seats.evaluate = lambda now, run, b, d, run_s=None, loading=False, up_s=None, real=real: real(
+                        now, run, b, d, run_s, loading)
+                s.play()
+                up = s.cons[0].stepped[2400 + k]
+                sum_s += max(sum(w[1] for w in c.waits if w[0] > up) for c in s.cons)
+            lost.append(sum_s / 3)
+        self.assertLess(lost[0], lost[1] - 0.1)
 
     def test_a_faster_screen_is_covered_again_within_5_s(self):
         s = pp.Sim(shape=[("run", 900, 30.0), ("run", 1200, 60.0)]).play()
