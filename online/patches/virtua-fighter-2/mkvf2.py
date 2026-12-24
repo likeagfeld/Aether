@@ -27,6 +27,7 @@ from mkbomb import rewrite_file, symbols  # noqa: E402
 from mkgh import dir_record, iso_key, path_table  # noqa: E402
 import onlinesave  # noqa: E402
 from fightcode import edit, over_copies, whole_hits  # noqa: E402
+from sh2asm import assemble  # noqa: E402
 import front  # noqa: E402
 
 IP_BASE = 0x06002000
@@ -77,6 +78,119 @@ EDITS = (                         # (address, its words, ours)
     (0x06026C34, "06026AF0", "%08X" % WHOLE_AT),
     whole_hits(0x060E00F8, 0x06098278, 0x060E00A0, 0x06025248, WHOLE_AT, COPIES_AT),
 )
+# Both fighters' steps run at once, each SH-2 one: each reads the other in a copy taken just before, never the fighter himself.
+APART_AT, OF_1, OF_2, IS_SET_UP = 0x06067B00, 0x06067C00, 0x06068340, 0x26068A80     # the text windows' heap, its upper half
+APART = """
+copy: sts.l pr,@-r15            ; r12 player 1, r13 player 2 -> r13 player 2's copy; their pointers to each other too
+      mov.l =0x060083E0,r0      ; the game's own work before the two steps
+      jsr @r0
+      nop
+      mov #26,r6
+      mov r12,r4
+      mov.l =0x06067C00,r5
+      bsr spans
+      nop
+      mov.l =0x06067C00,r7      ; player 2 sees player 1's frame number (+0x12E) counted, as 0x060082D4 does it
+      mov #0x4B,r0
+      shll2 r0
+      mov.w @(r0,r7),r1
+      tst r1,r1
+      bt second
+      mov.l @r7,r1
+      mov #-128,r2
+      extu.b r2,r2
+      tst r2,r1
+      bt second
+      add #2,r0
+      mov.w @(r0,r7),r1
+      add #1,r1
+      mov.w r1,@(r0,r7)
+second: mov #26,r6
+      mov r13,r4
+      mov.l =0x06068340,r5
+      bsr spans
+      nop
+      mov.l =0xFD8,r0
+      mov.l =0x06067C00,r1
+      mov.l r1,@(r0,r13)
+      mov.l =0x06068340,r13
+      mov.l r13,@(r0,r12)
+      lds.l @r15+,pr
+      rts
+      nop
+spans: mov.l =0x480,r7          ; +0 to +0x19F, +0x620 to +0x73F: all that either step reads of the other
+      mov #2,r8
+line: mov.l @r4+,r0
+      mov.l @r4+,r1
+      mov.l @r4+,r2
+      mov.l @r4+,r3
+      mov.l r0,@r5
+      mov.l r1,@(4,r5)
+      mov.l r2,@(8,r5)
+      mov.l r3,@(12,r5)
+      dt r6
+      bf/s line
+      add #16,r5
+      mov #18,r6
+      add r7,r4
+      dt r8
+      bf/s line
+      add r7,r5
+      rts
+      nop
+      .pool
+first: mov.l =0x26068A80,r1     ; a round's first step: not before the slave has set player 2 up
+wait: mov.l @r1,r0
+      tst r0,r0
+      bt wait
+      mov #0,r0
+      mov.l r0,@r1
+      bra copy
+      nop
+setup: sts.l pr,@-r15
+      mov.l =0x26068A80,r1
+      mov #0,r0
+      mov.l r0,@r1
+      mov.l =0x06007E2C,r0
+      jsr @r0
+      nop
+      mov.l =0x26068A80,r1
+      mov #1,r0
+      mov.l r0,@r1
+      lds.l @r15+,pr
+      rts
+      nop
+step: sts.l pr,@-r15            ; player 1's, the wait for player 2's, then the pointers back
+      mov.l =0x06008260,r0
+      jsr @r0
+      nop
+      mov.l =0x260FFFE2,r1
+done: mov.b @r1,r0
+      tst r0,r0
+      bt done
+      mov.l =0x06062088,r1
+      mov.l =0x06063188,r2
+      mov.l =0xFD8,r0
+      mov.l r2,@(r0,r1)
+      mov.l r1,@(r0,r2)
+      lds.l @r15+,pr
+      rts
+      nop
+"""
+
+
+def apart():
+    """The edits that keep the two steps apart: the routines, and the literals that lead to them."""
+    code, at = assemble(APART_AT, APART)
+    if APART_AT + len(code) > OF_1:
+        raise SystemExit("the copies' routines run into the copies")
+    return ((0x06008210, "060083E0", "%08X" % at["copy"]), (0x06008220, "06008260", "%08X" % at["step"]),
+            (0x06008250, "06062088", "%08X" % OF_1),                       # the slave's player 1
+            (0x06007DF4, "060083E0", "%08X" % at["first"]), (0x06007DF8, "06008260", "%08X" % at["step"]),
+            (0x06007E24, "06007E2C", "%08X" % at["setup"]), (APART_AT, "00" * len(code), code.hex()))
+
+
+EDITS += apart()
 SAVE_STAGE, SAVE_MAX = 0x002FC000, 0x2CA8          # mkdisc.py --save VFIGHTER_ON:002FC000:2CA8; hook.c SAVE_STAGE
 SAVE_NAME, RETAIL_SAVE = b"VFIGHTER_ON", b"VFIGHTER2_X"
 SAVE_NAME_AT = 0x0609F898                          # the save module's name string (BUP dir name of the one save)

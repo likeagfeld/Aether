@@ -261,7 +261,7 @@ class Checks:
     """The game's: EDITS, BASE."""
 
     def game(self):
-        g = bytearray(0x60000)
+        g = bytearray(0x80000)
         for at, old, _ in self.EDITS:
             old = bytes.fromhex(old)
             g[at - self.BASE:at - self.BASE + len(old)] = old

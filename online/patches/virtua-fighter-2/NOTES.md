@@ -30,7 +30,7 @@ VF/, VF2IP.BIN, VFINFO/, XBAND/, XBMAP.BIN, then the 188 game files again; VF/ i
 holds 200 records (0x06031C88: 0xC8 at 0x060A9CB0); the new root needs 197 with "." and "..". mkvf2.py refuses a root
 past 200.
 
-## The hook (VF2IP.BIN tail 0x06002E40-0x06003D78, 3896 of 4536 bytes; bss 0x06002270-0x0600236C; mailbox 0x06003FF8)
+## The hook (VF2IP.BIN tail 0x06002E40-0x06003E88, 4168 of 4536 bytes; bss 0x06002270-0x0600236C; mailbox 0x06003FF8)
 
 - Boot (the IP's jmp literal 0xE28 -> hook_boot): zeroes S and G, takes START's seed and the session seed from the
   mailbox, zeroes 0x060A3F3C-0x060A7F40 and 0x060B1D28-0x060FFC00 (the game clears only 0x060A7F40-0x060B1D28), takes
@@ -181,7 +181,7 @@ real record; the step calls `ls_leave_step` (LS_LEAVE_QUIET 20). No SMPC or UART
   the call over by its 59th field, the guard entered one field later (the step's watch or the field's: not told
   apart), the file in backup RAM the image whole. With the hold taken out: the guard 12 fields after the press
   began, inside the call, nothing written. The host's write-back with a shared save staged: host tests only.
-- Room: code 3,872 of 4,536 bytes (664 free; the rig's build 3,988).
+- Room: code 4,168 of 4,536 bytes (368 free).
 
 ## Open
 
@@ -202,13 +202,24 @@ real record; the step calls `ls_leave_step` (LS_LEAVE_QUIET 20). No SMPC or UART
   a late slave unlikely, not impossible. mkvf2.py's EDITS, on the disc's file and so offline too, make the first pass end when
   the slave's list is empty (0x060046F0). In the second pass both SH-2s or hits into 0x260E00A0 (read 0x06026E44, written
   0x06026E4E) with no lock; after the wait at 0x06026BDE the master sets every bit again (0x06004718).
-- Open: player 2's step runs beside player 1's and the two are waited for only at the end (0x060081F2). Each reads the other as he
-  is at that moment. His frame number +0x12E: at 0x06008D20 in state 2 (+0x11C; crouching down, by its moves), where it sets how
-  fast the crouch plays while the other attacks (+0x124 bit 0x100); at 0x0600933A in state 11 (guard), where it decides
-  whether a guard move still fits; 0x0600A682 (throws), 0x0600AF6E. 0x0600E2EC, in the guard states 10 and 14, reads its high
-  byte only: 0 under frame 256. His flags +0x124 at 0x06008D0A, 0x0600A624, 0x0600A8E6, 0x0600AF22, 0x0600DCD4; position at 0x0600A78E
-  and 0x0600A7B2 (throws). The other writes his frame number some 60 instructions into his step (0x060082F6), and the slave
-  starts up to about 300 cycles after the master, so player 1's read may fall on either side (inferred; no split was seen).
+- Both fighters' steps run at once (0x06008260: the master player 1's, the slave player 2's; waited for only at the end,
+  0x060081F2), and retail reads the other as he is at that moment. That split on the rig with nothing but an uneven line: his frame
+  number +0x12E at 0x06008D20 (crouching while he attacks), and his head +0x190 at 0x060117F6 (the pose turns the head to him,
+  through the pointer at +0xFD8; the hit spheres move with it). mkvf2.py's APART copies both fighters just before the steps, and
+  each step gets the other's copy, as r13 and as that pointer, so every read is of one moment. Not the
+  whole of both (544 lines of 16 bytes) but 88 lines, +0 to +0x19F and +0x620 to +0x73F, which hold every offset found: 0 to 0x1A, 0x11C to 0x135, 0x178 to
+  0x198, 0x620 to 0x638, 0x6EC to 0x731. Player 2 sees player 1's frame number already counted, as on a retail disc: the
+  formulas add the other's player number to it (0x06008D2C).
+  The only write to the other, script op 12 (0x0600DCEA), stands in no script; it would now change the copy only.
+- A round's first step (0x06007D54): the game's work on both fighters (0x060083E0) did not wait for the slave's set-up of player 2
+  (0x06007E2C). It does now (0x26068A80).
+- The copies, their routines and that word lie in the upper half of the heap of the text windows (0x06066B04-0x06068B03,
+  handed out from below at 0x06006894; its top 0x06066AFC was still at the start in the rig's dumps of fights).
+- Checked with two host SH-2s, caches and all, running the fight's own tasks from the rig's memory dumps, with made-up pads and
+  either processor held up at random by up to 6,000 cycles: 100 fights of 400 steps equal, throws among them; without the edits
+  9 of 12 part. No instruction of either step touched the other fighter himself. Against the retail step from the same state (0 to
+  300 cycles late, either side also by 1,500): the same result in 2,790 of 2,800 steps, in the other ten a change the
+  other made in that very step is seen one step later (where it was traced). About 3,000 cycles a step, 0.6% of a field (estimated, that model). Not on a console.
 - Nothing waits for the end of a CD track: its status (0x06031BDC) is asked only in the options (0x0603855A), for the blinking of
   the music's name. The movie (state 26) runs inside one step, so a session sends nothing while it plays.
 - Arcade mode in a session: game over goes to state 6 then the title, not the movie; the ending sequence after a

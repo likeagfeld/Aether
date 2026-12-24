@@ -7,6 +7,7 @@
 VF2_CUE adds the disc tests (mkvf2.py --plain, and the online-disc layout); the hook layout tests need ./build.sh. Neither writes to VF2_CUE's folder."""
 
 import os
+import random
 import re
 import shutil
 import struct
@@ -633,6 +634,116 @@ class HitsOfTheDisc(cases.TwoSh2s, unittest.TestCase):
             cls.GAME = disc_file(mkdisc.Track(Path(CUE).parent / mkdisc.parse_cue(Path(CUE))[0]), "AAAVF2.BIN")
         else:
             cls.GAME = Path(os.environ["VF2_GAME"]).read_bytes()
+
+
+@unittest.skipUnless(cases.LIB, "no host cc")
+class Apart(cases.Code, unittest.TestCase):
+    """Each step reads the other fighter in a copy from before both."""
+
+    EDITS = mkvf2.EDITS
+    P1, P2, OF_1, OF_2 = 0x06062088, 0x06063188, mkvf2.OF_1, mkvf2.OF_2
+    DONE, POINTER = 0x060FFFE2, 0xFD8
+    # What an instruction of the two steps reads of the other fighter (from the code, and from fights run on two host SH-2s).
+    READS = (0, 4, 0xC, 0x10, 0x14, 0x1A, 0x11C, 0x124, 0x12C, 0x12E, 0x135, 0x178, 0x17C, 0x180, 0x190, 0x194, 0x198, 0x620,
+             0x636, 0x638, 0x6EC, 0x6EE, 0x70C, 0x70D, 0x70E, 0x731)
+
+    def at(self, literal):
+        return int(next(e[2] for e in self.EDITS if e[0] == literal), 16)
+
+    def fighters(self, move=0x29, flags=0x80, seed=1):
+        c, rng = self.cpu(cases.OURS), random.Random(seed)
+        for p in (self.P1, self.P2):
+            c.put(p, bytes(rng.randrange(256) for _ in range(0x1100)))
+        c.put(self.P1 + 0x12C, move.to_bytes(2, "big") + (7).to_bytes(2, "big"))
+        c.set_word(self.P1, flags)
+        c.s.r[12], c.s.r[13], c.s.pr = self.P1, self.P2, cases.sh2cpu.RETURN
+        return c
+
+    def call(self, c, routine, traps):
+        c.traps, c.s.pc = traps, routine
+        c.run()
+
+    def copied(self, literal, **fighter):
+        c = self.fighters(**fighter)
+
+        def before(c):                                  # the game's work before the steps: seen by the copies
+            self.assertEqual((c.s.r[12], c.s.r[13]), (self.P1, self.P2))
+            c.set_word(self.P2 + 0x124, 0x12345678)
+        c.set_word(mkvf2.IS_SET_UP, 1)
+        self.call(c, self.at(literal), {0x060083E0: before})
+        self.assertEqual((c.s.pc, c.s.r[12], c.s.r[13], c.s.r[15]), (cases.sh2cpu.RETURN, self.P1, self.OF_2, cases.STACK))
+        return c
+
+    def test_the_copies_hold_all_that_a_step_reads_of_the_other(self):
+        for literal in (0x06008210, 0x06007DF4):        # a step's, and a round's first
+            c = self.copied(literal)
+            for off in self.READS:
+                a, n = off & ~3, 4
+                self.assertEqual(c.get(self.OF_2 + a, n), c.get(self.P2 + a, n), hex(off))
+                if a != 0x12C:
+                    self.assertEqual(c.get(self.OF_1 + a, n), c.get(self.P1 + a, n), hex(off))
+            self.assertEqual(c.word(self.OF_2 + 0x124), 0x12345678)
+            self.assertEqual((c.word(self.P1 + self.POINTER), c.word(self.P2 + self.POINTER)), (self.OF_2, self.OF_1))
+
+    def test_player_2_sees_player_1s_frame_number_counted_as_his_step_counts_it(self):
+        for move, flags, frame in ((0x29, 0x80, 8), (0x29, 0xFFFFFF7F, 7), (0, 0x80, 7)):
+            c = self.copied(0x06008210, move=move, flags=flags)
+            self.assertEqual(c.word(self.OF_1 + 0x12C), move << 16 | frame)
+            self.assertEqual(c.word(self.P1 + 0x12C), move << 16 | 7)
+
+    def test_the_slaves_player_1_is_the_copy(self):
+        self.assertEqual(self.at(0x06008250), self.OF_1)
+
+    def test_the_copies_and_the_routines_lie_in_the_heap_apart(self):
+        end = mkvf2.APART_AT + len(bytes.fromhex(self.EDITS[-1][2]))
+        self.assertLess(0x06066B04 + 0xC00, mkvf2.APART_AT)                 # room for the windows' own
+        self.assertLessEqual(end, self.OF_1)
+        self.assertLessEqual(self.OF_1 + 0x740, self.OF_2)
+        self.assertLessEqual(self.OF_2 + 0x740, mkvf2.IS_SET_UP - 0x20000000)
+        self.assertLess(mkvf2.IS_SET_UP - 0x20000000 + 4, 0x06068B04)
+
+    def test_player_1s_step_waits_for_player_2s_then_puts_the_pointers_back(self):
+        for literal in (0x06008220, 0x06007DF8):
+            c, ran = self.fighters(), []
+            c.s.r[13] = self.OF_2
+            wait = mkvf2.assemble(mkvf2.APART_AT, mkvf2.APART)[1]["done"]
+            c.put(self.DONE, b"\0")
+            c.set_word(self.P1 + self.POINTER, self.OF_2)
+            self.call(c, self.at(literal), {0x06008260: lambda c: ran.append((c.s.r[12], c.s.r[13])), wait: None})
+            self.assertEqual((c.s.pc, ran), (wait, [(self.P1, self.OF_2)]))
+            for _ in range(3):
+                self.call(c, wait, {wait + 2: None})
+                self.call(c, wait + 2, {wait: None, cases.sh2cpu.RETURN: None})
+                self.assertEqual((c.s.pc, c.word(self.P1 + self.POINTER)), (wait, self.OF_2))
+            c.put(self.DONE, b"\1")
+            self.call(c, wait, {})
+            self.assertEqual((c.s.pc, c.s.r[15]), (cases.sh2cpu.RETURN, cases.STACK))
+            self.assertEqual((c.word(self.P1 + self.POINTER), c.word(self.P2 + self.POINTER)), (self.P2, self.P1))
+
+    def test_a_rounds_first_step_waits_until_player_2_is_set_up(self):
+        c, order = self.fighters(), []
+        wait = mkvf2.assemble(mkvf2.APART_AT, mkvf2.APART)[1]["wait"]
+        self.call(c, self.at(0x06007DF4), {0x060083E0: lambda c: order.append("before"), wait: None})
+        self.call(c, wait, {wait + 2: None})
+        self.call(c, wait + 2, {wait: None, 0x060083E0: lambda c: order.append("before")})
+        self.assertEqual((c.s.pc, order), (wait, []))
+        slave = self.cpu(cases.OURS)
+        slave.s.pr = cases.sh2cpu.RETURN
+        slave.set_word(mkvf2.IS_SET_UP, 5)
+        self.call(slave, self.at(0x06007E24), {0x06007E2C: lambda c: order.append(c.word(mkvf2.IS_SET_UP))})
+        self.assertEqual((order, slave.word(mkvf2.IS_SET_UP)), ([0], 1))
+        c.set_word(mkvf2.IS_SET_UP, 1)
+        self.call(c, wait, {0x060083E0: lambda c: order.append("before")})
+        self.assertEqual((c.s.pc, order, c.word(mkvf2.IS_SET_UP)), (cases.sh2cpu.RETURN, [0, "before"], 0))
+
+
+class StateCheck(unittest.TestCase):
+    """The state check covers both fighters in a fight: a split there showed in no check before."""
+
+    def test_it_takes_both_fighters_in_a_fight_only_and_past_the_cache(self):
+        body = SRC.split("static unsigned long ls_hash(void)\n{")[1].split("\n}\n")[0]
+        self.assertIn("    if (MODE == FIGHT_MODE)\n        v += FIGHTER(FIGHTER_1) + 3 * FIGHTER(FIGHTER_2);\n", body)
+        self.assertEqual([define("FIGHTER_1"), define("FIGHTER_2")], [p + 0x20000000 for p in (Apart.P1, Apart.P2)])
 
 
 class Checks(cases.Checks, unittest.TestCase):
