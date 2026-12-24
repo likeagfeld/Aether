@@ -4465,6 +4465,7 @@ class LsFeed:
         self.load_t = None              # when our Saturn last showed it was loading: a go-back or an old-run keepalive
         self.rate_t, self.rate_tries = None, 0
         self.held = collections.deque()     # (run, fewest bundles its hook held at a step up to that run)
+        self.least = collections.deque()    # ... those with none as low after them: a window's fewest is its first
         self.held_from = None           # the first run LEAD covers
         self.fps_mark = (clock(), 0)
         self.fps = 0.0
@@ -4729,11 +4730,19 @@ class LsFeed:
                 self.leave_again, self.leave_t = True, now
         if lead & LS_LEAD_NONE == LS_LEAD_NONE:
             return
+        self._hold(run, lead & LS_LEAD_NONE)
+
+    def _hold(self, run, n):
+        """Its hook held n bundles at a step up to this run."""
         if self.held_from is None:
             self.held_from = run
-        self.held.append((run, lead & LS_LEAD_NONE))
-        while self.held and self.held[0][0] < run - ls_runs(LS_LOWER_S, self.rate):
-            self.held.popleft()
+        lo = run - ls_runs(LS_LOWER_S, self.rate)
+        while self.least and self.least[-1][1] >= n:
+            self.least.pop()
+        for d in (self.held, self.least):
+            d.append((run, n))
+            while d and d[0][0] < lo:
+                d.popleft()
 
     def local(self, seat, x, lim):
         """The host's word: our Saturn may play runs [x, lim) from its own pad, in row place `seat` (lim <= x: none)."""
@@ -4768,7 +4777,7 @@ class LsFeed:
         if not self.held or self.held[-1][0] - self.held_from < win:
             return None
         lo = self.held[-1][0] - win         # the window at the rate now: it may be shorter than at the last trim
-        return min(h for r, h in self.held if r >= lo), max(self.held_from, lo)
+        return next(h for r, h in self.least if r >= lo), max(self.held_from, lo)
 
     def link(self):
         """What the host adapts the delay to: its hook's queue, its ask, waits measured and the last one's run, and
@@ -7324,7 +7333,10 @@ class Lockstep:
             h = self.need_hist.setdefault(s, collections.deque())     # follow a round trip that wobbles by one
             if links[s]["need"] and r.next - links[s]["wait_run"] < ls_runs(LS_FLOOR_S, rate) and \
                     links[s]["wait_run"] >= void:
-                h.append((r.next, self._need(links[s]), self._need(links[s], False)))
+                a, b = self._need(links[s], True, rate), self._need(links[s], False, rate)
+                while h and h[-1][1] <= a and h[-1][2] <= b:    # only what may still be the highest once this one goes
+                    h.pop()
+                h.append((r.next, a, b))
             while h and h[0][0] < r.next - lower_runs:
                 h.popleft()
         floor = max([LS_DELAY_MIN] + [max(x[1 if s in judged else 2] for x in self.need_hist[s])

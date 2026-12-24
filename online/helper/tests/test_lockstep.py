@@ -1167,6 +1167,22 @@ class FeedV3(unittest.TestCase):
         self.assertEqual(f.spare(), (9, 59))            # the 7 at run 40 has left the window
         self.assertEqual(f.link()["held"], 9)
 
+    def test_the_fewest_held_is_the_windows_own_at_any_rate(self):
+        """spare() keeps only what may still be the fewest; held has every one."""
+        rng = random.Random(7)
+        for _ in range(20):
+            f, run = sb.LsFeed(0, 1, 2, Clock()), 0
+            for _ in range(900):
+                run += rng.choice((0, 1, 1, 1, 5, 40 if rng.random() < 0.02 else 1))
+                if rng.random() < 0.01:
+                    f.rate = rng.choice((20.0, 30.0, 45.0, 60.0))
+                f._hold(run, rng.choice((3, 9, 9, 12, rng.randrange(31))))
+                win = sb.ls_runs(sb.LS_LOWER_S, f.rate)
+                want = None if run - f.held_from < win else (
+                    min(h for r, h in f.held if r >= run - win), max(f.held_from, run - win))
+                self.assertEqual(f.spare(), want)
+            self.assertLess(len(f.least), 32)
+
 
 class RelayLower(unittest.TestCase):
     def relay(self):
@@ -1250,6 +1266,29 @@ class AdaptDelay(unittest.TestCase):
         r.lower, r.shift = 0, 4                         # (made)
         ls._adapt_delay()
         self.assertEqual(r.delay_now(), 10)             # the same asks, not new: no raise back to 14
+
+    def test_the_floor_is_the_windows_highest_ask_and_little_is_kept_for_it(self):
+        """Beside a reference that keeps every ask: two consoles, one of them faster now and then."""
+        rng = random.Random(5)
+        for bare in (False, True):
+            ls, clock = self.ls(12)
+            r, every, most, floors = ls.relay, [], 0, set()
+            ls._stall_share = lambda s, f: 0.05 if s and bare else 0.0
+            ls.paced = [0] if bare else [0, 1]
+            for k in range(3000):
+                r.next = r.pnext = 2000 + k // 2
+                ask = (4, 4 + (rng.randrange(12) if rng.random() < 0.004 else 0))
+                ls.links_of = {s: self.link(ask[s], 1, r.next - 5, 30, 1) for s in (0, 1)}
+                ls.asked, ls.lowered, ls.lower_after = {0: 1, 1: 1}, None, 0.0
+                r.shift, r.repeat, r.lower, r.changed = 14, 0, 0, -100
+                every = [x for x in every if x[0] >= r.next - sb.LS_LOWER_RUNS] + [
+                    (r.next, max(ask[0], ask[1] - (sb.ls_margin(0.0) if bare else 0)))]
+                ls._adapt_delay()
+                self.assertEqual(r.delay_now(), max(x[1] for x in every))
+                most = max(most, *(len(h) for h in ls.need_hist.values()))
+                floors.add(r.delay_now())
+            self.assertLess(most, 9)
+            self.assertGreater(len(floors), 4)
 
     def test_a_wait_after_a_lowering_puts_it_back_and_the_next_waits_longer(self):
         ls, clock = self.ls(10)
@@ -1879,11 +1918,7 @@ class LoopSim:
         held = 0
         while n + held in self.sat[c]:
             held += 1
-        if f.held_from is None:
-            f.held_from = n
-        f.held.append((n, min(held, 254)))              # LEAD: the bundles its hook holds at the step
-        while f.held and f.held[0][0] < n - self.mod.LS_LOWER_RUNS:
-            f.held.popleft()
+        f._hold(n, min(held, 254))                      # LEAD: the bundles its hook holds at the step
         self.sat[c].discard(n)
         self.run[c] += 1
         self.left[c] -= 1
