@@ -131,7 +131,11 @@ The helper answers your Saturn's call. The Card Manager installs it.
 1. Click **Set up Aether Online**, pick **This computer** and click **Install**.
 2. Confirm your modem's COM port. The Card Manager sets up eaudunord's latest NetLink tunnel in its own folder and leaves your own setup alone.
 
+You don't install Python on Windows: the Card Manager downloads its own during this set-up, so the PC needs the internet for it.
+
 The **Online helper** button at the top starts and stops it; **⚙** changes the COM port and shows the log. Close your own netlink.py first if it's using the port. On a Mac or Linux PC, point the wizard at your NetLink tunnel folder (the one with `netlink.py`).
+
+A Mac or Linux PC needs Python 3 installed first.
 
 <img src="docs/images/cm-online-helper.webp" width="480" alt="The Online helper button and its settings">
 
