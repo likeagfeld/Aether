@@ -5,6 +5,8 @@
     python3 mkrooms.py check                  the feed's room programs, and the helper's table against them (also a test)
     python3 mkrooms.py retire ID [DISC ...]   that room program retired for these games (default: every game that has it),
                                               then write; the newest retired: the last one before it that is fine is newest
+    python3 mkrooms.py program VERSION FILE   a new room program (sb/build/switchboard.bin) in the feed: its file kept beside
+                                              the feed as rooms/<id>.bin, and its entry in "room_programs"
     python3 mkrooms.py add DISC CUE           that finished disc's row, read from the disc, in the feed as DISC's newest (the
                                               newest until now is fine), then write; after its entry and its room program
 
@@ -161,12 +163,43 @@ def retire(feed, pid, discs=(), folder=None):
         raise ListError("; ".join(bad))
 
 
+def _tools():
+    here = os.path.dirname(os.path.abspath(__file__))
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import mkdisc
+    import roomdisc
+    return mkdisc, roomdisc
+
+
+def add_program(feed, version, path, folder=None):
+    """The room program at path as version: its file and its entry (feed in place); its id. ListError, and nothing
+    written, unless it is a bare room program whose id and version the feed does not have."""
+    folder, roomdisc = folder or os.path.dirname(FEED), _tools()[1]
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
+        roomdisc.check_program(data)
+    except (OSError, SystemExit) as x:
+        raise ListError("%s: %s" % (path, x))
+    if not WORDS.match(version):
+        raise ListError("%r: a version is 1 to 12 printable characters" % version)
+    pid, was = "%08X" % roomdisc.program_id(data), feed.get("room_programs", [])
+    for p in was:
+        if pid == p.get("id") or version == p.get("version"):
+            raise ListError("the feed already has room program %s, version %s" % (p.get("id"), p.get("version")))
+    name = "rooms/%s.bin" % pid
+    os.makedirs(os.path.join(folder, "rooms"), exist_ok=True)
+    with open(os.path.join(folder, *name.split("/")), "wb") as f:
+        f.write(data)
+    feed["room_programs"] = was + [{"id": pid, "version": version, "file": name, "sha256": hashlib.sha256(data).hexdigest()}]
+    return pid
+
+
 def add(feed, disc, cue, folder=None):
     """The disc at cue as disc's newest row, every value read from the disc, the newest until now fine (feed in place);
     ListError, and nothing changed, unless it is the disc of the feed's entry, as built, with its ids."""
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    import mkdisc
-    import roomdisc
+    mkdisc, roomdisc = _tools()
     e = next((e for e in feed["games"] if e["disc"] == disc), None)
     if e is None:
         raise ListError("%s is not in the feed" % disc)
@@ -203,6 +236,9 @@ def main(argv=None):
     r = sub.add_parser("retire")
     r.add_argument("id")
     r.add_argument("discs", nargs="*")
+    p = sub.add_parser("program")
+    p.add_argument("version")
+    p.add_argument("file")
     n = sub.add_parser("add")
     n.add_argument("disc")
     n.add_argument("cue")
@@ -210,10 +246,12 @@ def main(argv=None):
     try:
         if a.cmd == "write":
             write()
-        elif a.cmd in ("retire", "add"):
+        elif a.cmd in ("retire", "add", "program"):
             feed = load()
             if a.cmd == "add":
                 add(feed, a.disc, a.cue)
+            elif a.cmd == "program":
+                print("room program %s, version %s" % (add_program(feed, a.version, a.file), a.version))
             else:
                 retire(feed, a.id.upper(), a.discs)
             with open(FEED, "w", encoding="utf-8", newline="\n") as f:
