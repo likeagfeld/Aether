@@ -105,9 +105,15 @@ public static partial class OnlineIndex
     /// <summary>Track 01's file beside the cue when it is MODE1/2352, else null (sbhelper _cue_track1).</summary>
     internal static string? Track1(string cue)
     {
-        string text;
-        try { text = File.ReadAllText(cue, Encoding.Latin1); }
+        try { return Track1OrThrow(cue); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>As Track1, for whoever must tell "names no Track 01" from "does not read right now": a .cue that
+    /// cannot be read is an IOException here.</summary>
+    internal static string? Track1OrThrow(string cue)
+    {
+        string text = File.ReadAllText(cue, Encoding.Latin1);
         if (text.Length > 65536) text = text[..65536];
         var m = Track1Re().Match(text);
         return m.Success ? Path.Combine(Path.GetDirectoryName(cue)!, m.Groups[1].Value) : null;

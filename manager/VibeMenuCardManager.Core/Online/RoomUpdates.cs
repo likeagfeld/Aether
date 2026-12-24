@@ -70,18 +70,25 @@ public static class RoomUpdates
         return null;
     }
 
-    /// <summary>As TrackOf, for whoever may then remove ROOM.UPD or call a disc put back: null only when the folder is
-    /// not there or holds no disc. A folder the card does not list right now is an IOException here, never "no disc"
-    /// (ROOM.UPD removed for that, its disc could never be finished or put back).</summary>
-    static string? TrackOrThrow(string root, string folder)
+    /// <summary>As TrackOf, for whoever may then remove ROOM.UPD or call a disc put back. Folder false: the folder
+    /// itself is not there (the only case in which the disc counts as gone from the card). Folder true and no Track:
+    /// the folder is there and no .cue in it names a Track 01 that is. Anything the card does not give right now (the
+    /// folder's listing, a .cue's text, whether the track is there) is an IOException, never "no disc": ROOM.UPD
+    /// removed for that, its disc could never be finished or put back.</summary>
+    static (string? Track, bool Folder) TrackOrThrow(string root, string folder)
     {
         string dir = Path.Combine(root, folder.Replace('/', Path.DirectorySeparatorChar));
         List<string> cues;
         try { cues = [.. (CuesForTests.Value is { } list ? list(dir) : Directory.EnumerateFiles(dir, "*.cue")).Order(StringComparer.OrdinalIgnoreCase)]; }
-        catch (DirectoryNotFoundException) { return null; }
+        catch (DirectoryNotFoundException) { return (null, false); }
         foreach (var cue in cues)
-            if (OnlineIndex.Track1(cue) is string t1 && File.Exists(t1)) return t1;
-        return null;
+        {
+            if (OnlineIndex.Track1OrThrow(cue) is not string t1) continue;
+            try { File.GetAttributes(t1); return (t1, true); }      // throws for anything but "not found"
+            catch (FileNotFoundException) { }
+            catch (DirectoryNotFoundException) { }
+        }
+        return (null, true);
     }
 
     /// <summary>The discs on the card that can take their game's newest room program: a good stamp, a row of the
@@ -151,7 +158,7 @@ public static class RoomUpdates
                 File.Delete(journal);       // cut while it was written: no sector of the disc was
                 return true;
             }
-            if (TrackOrThrow(fs.Root, disc) is not string track)
+            if (TrackOrThrow(fs.Root, disc).Track is not string track)
             {
                 log?.Invoke($"the disc could not be put back: no online disc is found in /{disc}");
                 return false;
@@ -167,9 +174,10 @@ public static class RoomUpdates
     }
 
     /// <summary>Finishes a cut-off update, before the card's lists are written: what was done, in a sentence, or null
-    /// when nothing waited. A journal cut while it was written is removed (the disc is as it was); one whose disc is
-    /// no longer on the card is removed too. IOException when the card does not give the journal back, does not list
-    /// the disc's folder or does not take the writes: the journal stays.</summary>
+    /// when nothing waited. A journal cut while it was written is removed (the disc is as it was); one whose disc's
+    /// folder is no longer on the card is removed too. A folder that is there without a Track 01 keeps the journal
+    /// (the line says the game could not be updated). IOException when the card does not give the journal back, does
+    /// not list the folder or read its .cue, or does not take the writes: the journal stays.</summary>
     public static string? ResumePending(CardFs fs)
     {
         string journal = fs.Host(JournalSdPath);
@@ -177,7 +185,10 @@ public static class RoomUpdates
         fs.Verify();
         // removed only when it was read and is not a whole journal; a card that does not give it back throws here
         if (RoomDisc.PendingOrThrow(journal) is not string disc) { File.Delete(journal); return null; }
-        if (TrackOrThrow(fs.Root, disc) is not string track)      // really gone: a folder that is not listed right now throws
+        var (found, folderThere) = TrackOrThrow(fs.Root, disc);
+        // its folder is there but shows no Track 01 (renamed by hand, or not shown right now): the journal waits
+        if (found == null && folderThere) return RoomUpdateText.Refused(RoomUpdateText.Name(disc));
+        if (found is not string track)                              // the folder itself is gone: only then is the journal cleared
         {
             File.Delete(journal);
             return RoomUpdateText.Gone(RoomUpdateText.Name(disc));
