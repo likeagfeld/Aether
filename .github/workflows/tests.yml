@@ -164,7 +164,7 @@ jobs:
       - name: Noto Sans JP and Montserrat (pinned commits and SHA-256)
         run: |
           mkdir -p build/fonts
-          # raw.githubusercontent.com itself, with spaced retries: through github.com/<repo>/raw/ one run ended in HTTP 429
+          # with spaced retries: the host now and then answers 429 or 503 (github.com/<repo>/raw/ only redirects to it)
           get() { test -s "build/fonts/$1" || curl -fsSL --retry 6 --retry-delay 10 --retry-all-errors -o "build/fonts/$1" "https://raw.githubusercontent.com/google/fonts/$2"; }
           get 'NotoSansJP[wght].ttf' '295d98a7a0c17c68f1341eaeea354e7960ea70d3/ofl/notosansjp/NotoSansJP%5Bwght%5D.ttf'
           get 'Montserrat[wght].ttf' '76fca9fd0bb4ea46583f92e978660f3984ab9442/ofl/montserrat/Montserrat%5Bwght%5D.ttf'
