@@ -32,29 +32,32 @@ int main(void)
     bar(&u, "A Player card|X Players|!C Disconnect|B Library");   /* A opens the card (audit B7) */
     strcpy(u.me, "GARY"); strcpy(u.hl.name, "GARY");          /* our own row: nothing for A */
     bar(&u, "X Players|!C Disconnect|B Library");
+    u.sess.in_room = 1;                                       /* the room list from inside our room: B goes back */
+    bar(&u, "X Players|!C Disconnect|B My room");
+    u.sess.in_room = 0;
     strcpy(u.hl.name, "ORIN");
     u.hl.kind = OM_HL_NONE;
     u.sc = OM_SC_ROOM; u.is_host = 1;
-    bar(&u, "+ST Start|Y Change game|X Invite|B Leave");   /* no place under the cursor: no A */
+    bar(&u, "+ST Start|Z Rooms|Y Change game|X Invite|B Leave");   /* no place under the cursor: no A */
     u.is_host = 0;
-    bar(&u, "R Help|B Leave");                        /* F5.3, F6.3 */
+    bar(&u, "R Help|Z Rooms|B Leave");                        /* F5.3, F6.3 */
     {   /* in a seat: A says what it does on the place under the cursor (2026-12-03); no Ready (2026-12-06) */
         static const om_game_rules g4 = { 4, 2, 1 };
         strcpy(u.me, "GARY");
         om_room_init(&u.room, "RUDGER", &g4, 0);
         om_room_join(&u.room, "GARY", 0);
         u.sel = 0;
-        bar(&u, "A Player card|R Help|B Leave");        /* RUDGER's seat */
+        bar(&u, "A Player card|R Help|Z Rooms|B Leave");        /* RUDGER's seat */
         u.sel = 1;
-        bar(&u, "A Watch|R Help|B Leave");               /* ours: Watch, its one action */
+        bar(&u, "A Watch|R Help|Z Rooms|B Leave");               /* ours: Watch, its one action */
         u.sel = 2;
-        bar(&u, "A Take seat P3|R Help|B Leave");
+        bar(&u, "A Take seat P3|R Help|Z Rooms|B Leave");
         om_room_watch(&u.room, "GARY");
         om_room_join(&u.room, "MAYU", 1);
         u.sel = 4;
-        bar(&u, "A Join the line|R Help|B Leave");      /* watching (the places: 4 seats, then us) */
+        bar(&u, "A Join the line|R Help|Z Rooms|B Leave");      /* watching (the places: 4 seats, then us) */
         om_room_wait(&u.room, "GARY");
-        bar(&u, "A Watch instead|R Help|B Leave");      /* in the line */
+        bar(&u, "A Watch instead|R Help|Z Rooms|B Leave");      /* in the line */
         u.is_host = 1; strcpy(u.me, "RUDGER"); u.sel = 0;
         om_room_join(&u.room, "ORIN", 0);
         u.sel = 1;

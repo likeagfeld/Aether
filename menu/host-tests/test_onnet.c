@@ -7,6 +7,8 @@
 #include "nlc.h"
 #include "sbframe.h"
 #include "onglue.h"
+#include "onart.h"
+#include "ondraw.h"
 
 /* the client's clock and the UART (csbc_main.c's stand-ins) */
 uint32_t g_frames, g_fps = 60;
@@ -48,7 +50,7 @@ int om_nh_handover(void) { s_handovers++; s_loadings_at_handover = s_loadings; r
 /* --- the helper ---------------------------------------------------------------------------------------------- */
 static sb_decoder_t s_hd;
 static int s_silent, s_taken;
-static uint32_t s_caps = SB_CAPS | SB_CAP_MENU | SB_CAP_ROOMS;
+static uint32_t s_caps = SB_CAPS | SB_CAP_MENU | SB_CAP_ROOMS | SB_CAP_ROOM_STATUS;
 static uint8_t s_players = 3, s_rooms_gen = 1, s_room_gen = 1, s_load, s_load_sticky;   /* sticky: every POLL a LOAD,
                                                                    * as sbhelper.py's T_POLL while self.load is set */
 static uint8_t s_touched = 0xFFu;
@@ -56,6 +58,8 @@ static uint32_t s_load_game = 0x12345678u;                         /* LOAD's gam
 static uint8_t s_load_why = 2, s_bye_reason = 0xFFu;               /* LOAD's why (a room's start: 2); the last BYE's */
 static uint8_t s_pad[4];                                         /* a PAD (seq, pad BE, fields) before the next reply */
 static int s_pad_due;
+static const char *s_me = "ANNA";                               /* our own ROOM row's name (reset's) */
+static uint8_t s_mayu_where = SB_W_IN_ROOM;                     /* MAYU's ROOM row state */
 static uint8_t s_note, s_refuse, s_ok_arg;                         /* s_ok_arg: ROOM_DO OK's arg */
 static const char *s_news = "";                                    /* ROOM's news line */
 static uint8_t s_news_seq = 1;                                   /* ROOM's note; ROOM_DO answered ERROR s_refuse */                                  /* the last POLL's touched byte */
@@ -68,6 +72,9 @@ static int s_dos, s_byes;
 /* the rooms list: one room by RUDGER (handle 5) when s_invited; ROOM: RUDGER P1 host, GARY watching and first in
  * the wait line, MAYU P2 */
 static int s_invited, s_in_room;
+static int s_state_first, s_first_n, s_room_lost, s_room_qs;   /* sbhelper.py's _room_first: a call's first POLL, and
+                                                                * every third until a LOAD is taken, gets STATE; ROOM
+                                                                * answers to lose; the ROOM?s asked */
 static int s_ready_tail, s_mayu_ready;
 static int s_phase = SB_PH_IDLE;
 static int s_ms = -1;                                          /* the start's ms left in ROOM (-1: an older helper) */                               /* the room's start (ROOM's tail) */                         /* the ROOM tail's Ready bytes (a helper with ROOM_DO 19) */
@@ -76,6 +83,9 @@ static int s_nsent;
 static int s_hello_any, s_a5;                                  /* a HELLO came; 0xA5 bytes before the first one */
 static uint32_t s_a5_at;                                       /* the frame the first of them went out */
 static int s_mg_total, s_mg_n, s_mg_bad;                       /* MY_GAMES as it came: the total, the games */
+static int s_mg_unread, s_mg_lose, s_mg_past;                  /* the bodies that say "not read"; the ones to lose, of those
+                                                                * that start at game s_mg_past or later */
+static int s_mg_tries;                                         /* the bodies that went out, heard or not */
 static uint32_t s_mg_id[64];
 static char s_mg_title[64][25];
 /* the lobby's rows (s_nrows > 0), paged 5 at a time as sbhelper.py pages them. A roster client (SB_CAP_ROSTER in its
@@ -86,6 +96,15 @@ static uint16_t s_rping[16];
 static char s_rname[16][13];
 static uint8_t s_poll_b[512][3];
 static int s_poll_n[512];
+/* frames lost on the line: the next s_drop_do ROOM_DOs never reach the helper, the next s_drop_room ROOMs never come
+ * back; s_leave_real: a LEAVE that arrives takes us out of the room (its gen moves; none to leave: NO_ROOM), as
+ * sbhelper.py's leave() does; every request that reached us, counted by type */
+static int s_drop_do, s_drop_room, s_leave_real;
+/* s_drop_op: only that op's ROOM_DOs are lost (0: any); s_mute_do: the next ones reach the helper, their answers are
+ * lost; s_refuse_op: only that op is refused (0: any) */
+static int s_drop_op, s_mute_do, s_refuse_op;
+static int s_leave_polls;                                     /* the POLLs that had come when the last LEAVE did */
+static int s_cnt[256];
 
 static void reply(uint8_t type, uint8_t seq, const uint8_t *body, int n)
 {
@@ -114,7 +133,9 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
         s_sent[s_nsent][0] = type;
         s_sent[s_nsent++][1] = seq;
     }
+    if (type == SB_T_MY_GAMES) s_mg_tries++;
     if (s_silent) return;
+    s_cnt[type]++;
     switch (type) {
     case SB_T_HELLO:
         memcpy(s_hello, b, (size_t)n); s_hello_n = n;
@@ -137,7 +158,7 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
         memcpy(s_poll_b[s_polls < 512 ? s_polls : 511], b, (size_t)(n < 3 ? n : 3));
         s_poll_at[s_polls < 512 ? s_polls++ : 511] = g_frames;
         if (s_load_page1 && b[0]) { s_load_page1 = 0; s_load = 1; }
-        if (s_load) {                                      /* a LOAD instead of the STATE */
+        if (s_load && !(s_state_first && s_first_n++ % 3 == 0)) {   /* a LOAD instead of the STATE */
             r[0] = (uint8_t)(s_load_game >> 24); r[1] = (uint8_t)(s_load_game >> 16);
             r[2] = (uint8_t)(s_load_game >> 8); r[3] = (uint8_t)s_load_game; r[4] = s_load_why; k = 5;
             k += lenstr(r + k, "SEGA RALLY");
@@ -183,13 +204,20 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
         reply(SB_T_ROOMS, seq, r, k);
         break;
     case SB_T_ROOM_Q:
+        s_room_qs++;
+        if (s_room_lost) { s_room_lost--; break; }
+        if (s_drop_room) { s_drop_room--; break; }
         r[0] = s_room_gen; r[1] = s_in_room ? 5 : 0; r[2] = 0; r[3] = 0x12; r[4] = 0x34; r[5] = 0x56; r[6] = 0x78;
         r[7] = 2; r[8] = SB_SEAT_NONE; r[9] = 3; r[10] = s_note; r[11] = s_in_room ? 3 : 0; r[12] = 0;
         r[13] = s_in_room ? 3 : 0; k = 14;
         if (s_in_room) {
-            r[k++] = 3; r[k++] = 0; r[k++] = SB_M_HOST; r[k++] = SB_SEAT_NONE; k += lenstr(r + k, "RUDGER");
-            r[k++] = 0; r[k++] = SB_SEAT_NONE; r[k++] = 0; r[k++] = SB_SEAT_NONE; k += lenstr(r + k, "GARY");
-            r[k++] = 7; r[k++] = 1; r[k++] = 0; r[k++] = SB_SEAT_NONE; k += lenstr(r + k, "MAYU");
+            int st = (s_caps & SB_CAP_ROOM_STATUS) != 0;               /* an older helper's rows have no status byte */
+            r[k++] = 3; r[k++] = 0; r[k++] = SB_M_HOST; r[k++] = SB_SEAT_NONE; if (st) r[k++] = SB_W_IN_ROOM;
+            k += lenstr(r + k, "RUDGER");
+            r[k++] = 0; r[k++] = SB_SEAT_NONE; r[k++] = 0; r[k++] = SB_SEAT_NONE; if (st) r[k++] = SB_W_IN_ROOM;
+            k += lenstr(r + k, s_me);
+            r[k++] = 7; r[k++] = 1; r[k++] = 0; r[k++] = SB_SEAT_NONE; if (st) r[k++] = s_mayu_where;
+            k += lenstr(r + k, "MAYU");
             r[k++] = (uint8_t)s_phase; r[k++] = 2; r[k++] = (uint8_t)(*s_news ? s_news_seq : 0);   /* phase, used, news seq, */
             k += lenstr(r + k, s_news);                                                   /* news */
             r[k++] = 0xFF; r[k++] = SB_DM_ADAPTIVE;                    /* next host, delay mode */
@@ -217,8 +245,15 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
         break;
     }
     case SB_T_ROOM_DO:
+        if (s_drop_do && (!s_drop_op || b[0] == s_drop_op)) { s_drop_do--; s_cnt[type]--; break; }
         if (s_dos < 32) memcpy(s_do[s_dos++], b, 6);
-        if (s_refuse) { r[0] = s_refuse; reply(SB_T_ERROR, seq, r, 2); break; }
+        if (b[0] == SB_RO_LEAVE) s_leave_polls = s_cnt[SB_T_POLL];
+        if (s_leave_real && b[0] == SB_RO_LEAVE) {
+            if (!s_in_room) { r[0] = SB_E_NO_ROOM; reply(SB_T_ERROR, seq, r, 2); break; }
+            s_in_room = 0; s_room_gen++;
+        }
+        if (s_mute_do) { s_mute_do--; break; }
+        if (s_refuse && (!s_refuse_op || b[0] == s_refuse_op)) { r[0] = s_refuse; reply(SB_T_ERROR, seq, r, 2); break; }
         r[0] = 0; r[1] = s_ok_arg;
         reply(SB_T_OK, seq, r, 2);
         break;
@@ -234,6 +269,9 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
         break;
     case SB_T_MY_GAMES: {                                  /* gen, 0, total, start, k, then k (id, title) */
         int at = 5, i;
+        if (s_mg_lose && b[3] >= s_mg_past) { s_mg_lose--; break; }
+        if (b[1] & SB_MYG_UNREAD) { s_mg_unread++; s_mg_bad += b[2] || b[4]; reply(SB_T_OK, seq, r, 2); break; }
+        if (!b[3]) s_mg_n = 0;
         s_mg_total = b[2];
         if (b[3] != s_mg_n) s_mg_bad++;                    /* each body starts where the last one ended */
         for (i = 0; i < b[4] && at + 5 <= n && s_mg_n < 64; i++) {
@@ -277,11 +315,16 @@ static void reset(const char *name)
     memset(s_loading, 0, sizeof s_loading);
     s_handovers = s_loadings = s_loadings_at_handover = 0;
     s_held = s_hello_any = s_a5 = 0; s_nsent = 0; s_at_wait = s_at_waited = 0;
-    s_caps = SB_CAPS | SB_CAP_MENU | SB_CAP_ROOMS;
+    s_caps = SB_CAPS | SB_CAP_MENU | SB_CAP_ROOMS | SB_CAP_ROOM_STATUS;
     s_nrows = s_last_rows = s_load_page1 = 0; s_rgen = 1; s_rgen_after_p0 = 0;
+    s_drop_do = s_drop_room = s_leave_real = 0; s_drop_op = s_mute_do = s_refuse_op = 0; s_refuse = 0; s_note = 0; s_load_sticky = 0; s_phase = SB_PH_IDLE; s_ms = -1; s_dcd = 1;
+    memset(s_cnt, 0, sizeof s_cnt);
+    s_mg_total = -1; s_mg_n = s_mg_bad = s_mg_unread = s_mg_lose = s_mg_past = 0;
+    s_state_first = s_first_n = s_room_lost = s_room_qs = 0;
     sb_dec_reset(&s_hd);
     om_glue_init(&g);
     om_onui_init(&u, name);
+    if (*name) s_me = name;
 }
 
 static void go_online(void)
@@ -488,8 +531,9 @@ static void stepping(void)
     s_silent = 0;
 }
 
-/* plan Task 7: before LAUNCHER.BIN's body is read, LOADING names the game starting -- the helper's LOAD, else our
- * room's, none: no LOADING (never game 0) -- and only then is the UART let go with the call up; the link is off */
+/* plan Task 7: before LAUNCHER.BIN's body is read, LOADING names the game starting -- the helper's LOAD, or the disc
+ * launched from the library; none: no LOADING (the room's game alone is no load: the helper would hold our seat for a
+ * game nobody loads) -- and only then is the UART let go with the call up; the link is off */
 static uint32_t loading_game(void)
 {
     return (uint32_t)s_loading[0] << 24 | (uint32_t)s_loading[1] << 16 | (uint32_t)s_loading[2] << 8 | s_loading[3];
@@ -506,7 +550,7 @@ static void prelaunch(void)
     CHECK_INT(s_hangups, 0);                                       /* the call is the game's now */
     frames(300);
     CHECK_INT(s_polls, 1);                                         /* the link is off: no POLL after it */
-    /* in a room: its game */
+    /* in a room, no LOAD: its game is not loading */
     reset("GARY");
     go_online();
     s_in_room = 1; s_room_gen++;
@@ -514,9 +558,7 @@ static void prelaunch(void)
     CHECK_INT(g.rhandle, 5);
     g.rgame = 0xAABBCCDDu;
     CHECK_INT(om_glue_prelaunch(&g, &game), 1);
-    CHECK_INT(game, 0xAABBCCDDu); CHECK_INT(s_loadings, 1); CHECK_INT(loading_game(), 0xAABBCCDDu);
-    CHECK_INT(s_loading[4], 0);                                    /* loading, not failed */
-    CHECK_INT(s_loadings_at_handover, 1);                          /* LOADING went out before the UART was let go */
+    CHECK_INT(game, 0); CHECK_INT(s_loadings, 0); CHECK_INT(s_handovers, 1);
     /* the helper's LOAD wins over the room's game */
     reset("GARY");
     go_online();
@@ -527,7 +569,9 @@ static void prelaunch(void)
     frames(120);
     CHECK_INT(g.load.game, 0x12345678u);
     CHECK_INT(om_glue_prelaunch(&g, &game), 1);
-    CHECK_INT(game, 0x12345678u); CHECK_INT(loading_game(), 0x12345678u); CHECK_INT(s_loadings_at_handover, 1);
+    CHECK_INT(game, 0x12345678u); CHECK_INT(loading_game(), 0x12345678u);
+    CHECK_INT(s_loading[4], 0);                                    /* loading, not failed */
+    CHECK_INT(s_loadings_at_handover, 1);                          /* LOADING went out before the UART was let go */
     /* offline: nothing sent, nothing to hand over */
     reset("GARY");
     CHECK_INT(om_glue_prelaunch(&g, &game), 0);
@@ -818,8 +862,132 @@ static void my_games(void)
     go_online();
     CHECK_INT(g.st, OM_GS_ONLINE);
     CHECK_INT(s_mg_total, IDX_N); CHECK_INT(s_mg_n, IDX_N); CHECK_INT(s_mg_bad, 0);
+    CHECK_INT(s_cnt[SB_T_MY_GAMES] > 1, 1);
+    for (int k = 0; k < 3; k++) {                                  /* a card with no online games: said too, in one */
+        reset("ANNA");                                             /* empty list -- not to a MiSTer's helper */
+        s_mg_total = -1; s_mg_n = s_mg_bad = 0;
+        om_glue_set_my_games(&g, 0, k == 1 ? 0 : mg_at);           /* 1: no list to send at all */
+        if (k == 2) s_caps |= SB_CAP_LAUNCH;
+        go_online();
+        CHECK_INT(s_cnt[SB_T_MY_GAMES], k == 0); CHECK_INT(s_mg_total, k == 0 ? 0 : -1); CHECK_INT(s_mg_n + s_mg_bad, 0);
+        CHECK_INT(g.st, OM_GS_ONLINE);
+    }
     for (i = 0; i < IDX_N; i++) bad += s_mg_id[i] != 0x10000u + (uint32_t)i || strncmp(s_mg_title[i], s_title[i], 24);
     CHECK_INT(bad, 0);
+    reset("ANNA");                                                 /* a card with games: to a helper with its own folder too */
+    s_caps |= SB_CAP_LAUNCH;
+    om_glue_set_my_games(&g, IDX_N, mg_at);
+    go_online();
+    CHECK_INT(s_mg_total, IDX_N); CHECK_INT(s_mg_n, IDX_N); CHECK_INT(s_mg_bad, 0);
+    om_glue_set_my_games(&g, 0, 0);
+}
+
+/* the card did not answer for its games: said as that, never as an empty list; the real one goes out once it is read */
+static int s_mg_stop;                                              /* from this game on, nothing is read */
+static const char *mg_stops(int i, uint32_t *id)
+{
+    if (i < s_mg_stop) return mg_at(i, id);
+    *id = 0;
+    return "";
+}
+static void my_games_unread(void)
+{
+    int k, n;
+    idx_file();
+    om_idx_cur_init(&s_mgc, f_rd, s_fsize);
+    for (k = 0; k < 2; k++) {                                      /* not read at all; read as far as game 20 */
+        reset("ANNA");
+        s_mg_stop = k ? 20 : 0;
+        om_glue_set_my_games(&g, k ? IDX_N : 0, mg_stops);
+        if (!k) g.my_unread = 1;
+        go_online();
+        frames(300);
+        CHECK_INT(g.st, OM_GS_ONLINE); CHECK_INT(s_mg_unread, 1); CHECK_INT(s_mg_bad, 0);   /* once */
+        CHECK(k ? s_mg_n < 20 && s_mg_total == IDX_N : s_mg_total == -1);   /* never a whole list, nor an empty one */
+        g.my_unread = 1;                                           /* (as onnet.c's my_at) */
+        s_mg_stop = IDX_N;
+        n = s_polls;
+        om_glue_my_games_read(&g, IDX_N);
+        frames(200);
+        CHECK_INT(s_mg_n, IDX_N); CHECK_INT(s_mg_total, IDX_N); CHECK_INT(s_mg_unread, 1); CHECK(s_polls > n);
+        n = s_cnt[SB_T_MY_GAMES];
+        om_glue_my_games_read(&g, IDX_N);                          /* read again later: the helper has it */
+        frames(400);
+        CHECK_INT(s_cnt[SB_T_MY_GAMES], n);
+    }
+    reset("ANNA");                                                 /* a helper with its own folder: not told */
+    s_caps |= SB_CAP_LAUNCH;
+    om_glue_set_my_games(&g, 0, mg_at);
+    g.my_unread = 1;
+    go_online();
+    frames(200);
+    CHECK_INT(s_cnt[SB_T_MY_GAMES], 0); CHECK_INT(g.my_due, 0);
+    reset("ANNA");                                                 /* nor when the list stops part-way */
+    s_caps |= SB_CAP_LAUNCH;
+    s_mg_stop = 20;
+    om_glue_set_my_games(&g, IDX_N, mg_stops);
+    go_online();
+    frames(200);
+    CHECK_INT(s_mg_unread, 0); CHECK(s_mg_n < 20);
+    sbc_error = SB_E_PENDING;                                      /* an entry not read is not a page lost */
+    s_mg_stop = 0;
+    CHECK(!sbc_my_games(1, IDX_N, mg_stops)); CHECK_INT(sbc_error, SB_E_NONE);
+    reset("ANNA");                                                 /* never while a POLL is unanswered (it would be */
+    om_glue_set_my_games(&g, 0, mg_at);                            /* forgotten), nor on a line that answers none */
+    go_online();
+    frames(100);
+    CHECK_INT(g.due, 0);
+    s_silent = 1;
+    g.my_unread = 1;
+    om_glue_my_games_read(&g, IDX_N);
+    s_mg_tries = 0;
+    for (k = 0; k < 2000 && g.st == OM_GS_ONLINE; k++) frames(1);
+    CHECK(g.st != OM_GS_ONLINE); CHECK_INT(s_mg_tries, 0);
+    /* a redial says it again and asks the card for nothing; the player's own connect asks it again */
+    reset("ANNA");
+    s_mg_stop = 0;
+    om_glue_set_my_games(&g, IDX_N, mg_stops);
+    go_online();
+    CHECK_INT(s_mg_unread, 1);
+    g.my_unread = 1;
+    s_mg_stop = IDX_N;
+    s_silent = 1;
+    for (k = 0; k < 2000 && g.st == OM_GS_ONLINE; k++) frames(1);
+    s_silent = 0; frames(600);
+    CHECK_INT(g.st, OM_GS_ONLINE); CHECK(s_dials > 1); CHECK_INT(s_mg_unread, 2); CHECK_INT(s_mg_n, 0);
+    u.act.kind = OM_LA_CONNECT;
+    frames(30);
+    CHECK_INT(g.st, OM_GS_ONLINE); CHECK_INT(s_mg_unread, 2); CHECK_INT(s_mg_n, IDX_N);
+    om_glue_set_my_games(&g, 0, 0);
+}
+
+/* a page of MY_GAMES lost on every try: the whole list again after a POLL's answer, OM_GLUE_LIST_TRIES times in all */
+static void my_games_page_lost(void)
+{
+    int k;
+    idx_file();
+    om_idx_cur_init(&s_mgc, f_rd, s_fsize);
+    for (k = 0; k < 2; k++) {                                      /* the second page; the "not read" */
+        reset("ANNA");
+        om_glue_set_my_games(&g, k ? 0 : IDX_N, mg_at);
+        g.my_unread = (uint8_t)k;
+        s_mg_lose = 3;                                             /* sbc.c's three tries of one body, */
+        s_mg_past = k ? 0 : 1;                                     /* the list's second */
+        go_online();
+        frames(500);
+        CHECK_INT(g.st, OM_GS_ONLINE); CHECK_INT(s_mg_lose, 0);
+        if (k) CHECK_INT(s_mg_unread, 1);
+        else { CHECK_INT(s_mg_n, IDX_N); CHECK_INT(s_mg_total, IDX_N); CHECK_INT(s_mg_bad, 0); }
+        reset("ANNA");
+        om_glue_set_my_games(&g, k ? 0 : IDX_N, mg_at);
+        g.my_unread = (uint8_t)k;
+        s_mg_lose = 1000;
+        go_online();
+        frames(3000);
+        CHECK_INT(g.st, OM_GS_ONLINE);
+        CHECK_INT(1000 - s_mg_lose, 3 * (int)OM_GLUE_LIST_TRIES);  /* then no more */
+        CHECK_INT(s_mg_unread, 0); CHECK_INT(s_mg_total, -1);      /* and nothing said that is not so */
+    }
     om_glue_set_my_games(&g, 0, 0);
 }
 
@@ -861,15 +1029,15 @@ static void idle_is_in_the_lobby(void)
     CHECK_INT(lobby, om_glue_players(&g));                         /* nobody in a room: every counted player listed */
 }
 
-/* R11 #20 2026-12-11 (item 2, wider): every where the helper sends maps to its place. In a game (WITH_ME, WITH_OTHER)
- * or on the way back from one (RETURNING) is playing, never "in a room"; a lost or gone peer is not listed or counted
- * (switchboard's panel lists neither as a player: panel.c listed(), its LOST skip). */
+/* every where the helper sends has its own place; a gone peer is not listed, an offline one is but is not counted */
 static void every_where_has_its_place(void)
 {
     static const struct { uint8_t where; int place; } want[] = {
         { SB_W_CONNECTING, OM_HLP_LOBBY }, { SB_W_MENU, OM_HLP_LOBBY }, { SB_W_IDLE, OM_HLP_LOBBY },
-        { SB_W_WITH_ME, OM_HLP_PLAYING }, { SB_W_WITH_OTHER, OM_HLP_PLAYING }, { SB_W_AWAY, OM_HLP_PLAYING },
-        { SB_W_SWITCHING, OM_HLP_PLAYING }, { SB_W_LOADING, OM_HLP_PLAYING }, { SB_W_RETURNING, OM_HLP_PLAYING },
+        { SB_W_WITH_ME, OM_HLP_PLAYING }, { SB_W_WITH_OTHER, OM_HLP_PLAYING }, { SB_W_AWAY, OM_HLP_OFFLINE },
+        { SB_W_SWITCHING, OM_HLP_LOADING }, { SB_W_LOADING, OM_HLP_LOADING }, { SB_W_RETURNING, OM_HLP_RETURNING },
+        { SB_W_RECONNECTING, OM_HLP_RECONNECTING }, { SB_W_OFFLINE, OM_HLP_OFFLINE }, { SB_W_LOST, OM_HLP_OFFLINE },
+        { SB_W_IN_ROOM, OM_HLP_ROOM },
     };
     om_glue_row r;
     unsigned k;
@@ -884,15 +1052,75 @@ static void every_where_has_its_place(void)
     }
     reset("GARY");
     go_online();
-    g.state.n = 3;                                                 /* one lost, one gone, one in the lobby */
-    g.state.peer[0].idx = 5; strcpy(g.state.peer[0].name, "LOST"); g.state.peer[0].where = SB_W_LOST;
+    g.state.n = 3;                                                 /* one offline, one gone, one in the lobby */
+    g.state.peer[0].idx = 5; strcpy(g.state.peer[0].name, "OFF"); g.state.peer[0].where = SB_W_OFFLINE;
     g.state.peer[1].idx = 6; strcpy(g.state.peer[1].name, "GONE"); g.state.peer[1].where = SB_W_GONE;
     g.state.peer[2].idx = 7; strcpy(g.state.peer[2].name, "RT12"); g.state.peer[2].where = SB_W_MENU;
     CHECK_INT(om_glue_peer(&g, u.me, 0, 1, &r), 1);
-    CHECK_STR(r.name, "RT12");                                     /* the first listed after us */
-    CHECK_INT(om_glue_peer(&g, u.me, 0, 2, &r), 0);
+    CHECK_STR(r.name, "OFF"); CHECK_INT(r.where, OM_HLP_OFFLINE);
+    CHECK_INT(om_glue_peer(&g, u.me, 0, 2, &r), 1);
+    CHECK_STR(r.name, "RT12");
+    CHECK_INT(om_glue_peer(&g, u.me, 0, 3, &r), 0);
     for (i = listed = 0; i < 30; i++) listed += om_glue_peer(&g, u.me, 0, i, &r);
-    CHECK_INT(om_glue_players(&g), listed);                        /* "Online · 2": us and RT12 */
+    CHECK_INT(listed, 3);
+    CHECK_INT(om_glue_players(&g), 2);                             /* "Online · 2": us and RT12 */
+    g.rooms.n = 1;                                                 /* in a room: its host named from ROOMS (handle) */
+    g.rooms.room[0].handle = 9; strcpy(g.rooms.room[0].host_name, "RUDGER");
+    g.state.peer[2].where = SB_W_IN_ROOM; g.state.peer[2].game = 9;
+    CHECK_INT(om_glue_peer(&g, u.me, 0, 2, &r), 1);
+    CHECK_INT(r.where, OM_HLP_ROOM); CHECK_STR(r.host ? r.host : "", "RUDGER"); CHECK_INT(r.game, 0);
+}
+
+/* a room row's status byte sets its member's state, so its seat's dot */
+static void go_online_again(void)
+{
+    reset("ANNA");                                                 /* (every cap) */
+    s_phase = SB_PH_PLAYING;
+    go_online();
+    s_in_room = 1; s_room_gen++;
+    frames(120);
+}
+static void room_rows_carry_state(void)
+{
+    static const struct { uint8_t where; int st; } want[] = {
+        { SB_W_OFFLINE, OM_ST_OFFLINE }, { SB_W_LOST, OM_ST_OFFLINE }, { SB_W_AWAY, OM_ST_OFFLINE },
+        { SB_W_LOADING, OM_ST_LOADING }, { SB_W_SWITCHING, OM_ST_LOADING }, { SB_W_RETURNING, OM_ST_RETURNING },
+        { SB_W_IN_ROOM, OM_ST_NOT_READY }, { SB_W_WITH_OTHER, OM_ST_PLAYING } };
+    int i;
+    reset("ANNA");
+    go_online();
+    s_mayu_where = SB_W_RECONNECTING | SB_W_UPDATE | SB_W_CANT_START;
+    s_in_room = 1; s_room_gen++;
+    frames(120);
+    CHECK_INT(u.sess.in_room, 1);
+    i = om_room_find(&u.room, "MAYU");
+    CHECK_INT(i >= 0, 1);
+    if (i >= 0) CHECK_INT(u.room.m[i].st, OM_ST_RECONNECTING);
+    for (unsigned k = 0; k < sizeof want / sizeof want[0]; k++) {
+        for (int bit = 0; bit <= 0xC0; bit += 0x40) {    /* the reserved status bits change nothing */
+            s_mayu_where = (uint8_t)(want[k].where | bit); s_room_gen++;
+            frames(120);
+            if (i >= 0) CHECK_INT(u.room.m[i].st, want[k].st);
+        }
+    }
+    reset("ANNA");                                                 /* an older helper: read as ever, no status */
+    s_caps &= ~SB_CAP_ROOM_STATUS;
+    s_mayu_where = SB_W_OFFLINE;
+    go_online();
+    s_in_room = 1; s_room_gen++;
+    frames(120);
+    CHECK_INT(u.room.n, 3);
+    i = om_room_find(&u.room, "MAYU");
+    CHECK_INT(i >= 0, 1);
+    if (i >= 0) { CHECK_INT(u.room.m[i].st, OM_ST_NOT_READY); CHECK_INT(u.room.m[i].seats, 2); }
+    s_phase = SB_PH_PLAYING; s_room_gen++;
+    frames(120);
+    if (i >= 0) CHECK_INT(u.room.m[i].st, OM_ST_PLAYING);          /* the room plays: so does its seat */
+    s_caps |= SB_CAP_ROOM_STATUS; s_mayu_where = SB_W_IN_ROOM;     /* a new one says who does not */
+    go_online_again();
+    if (i >= 0) CHECK_INT(u.room.m[i].st, OM_ST_NOT_READY);
+    s_phase = SB_PH_IDLE;
+    s_mayu_where = SB_W_IN_ROOM;
 }
 
 static void lobby_self_and_ready(void)
@@ -909,7 +1137,7 @@ static void lobby_self_and_ready(void)
     for (i = 0; i < 30; i++) n += om_glue_peer(&g, u.me, 1, i, &r);
     CHECK_INT(n, om_glue_players(&g));                             /* the rows agree with the count */
     om_glue_peer(&g, u.me, 1, 0, &r); CHECK_INT(r.where, OM_HLP_ROOM);
-    om_glue_peer(&g, u.me, 1, 2, &r); CHECK_STR(r.name, "MAYU"); CHECK_INT(r.where, OM_HLP_PLAYING); CHECK_INT(r.idx, 7);
+    om_glue_peer(&g, u.me, 1, 2, &r); CHECK_STR(r.name, "MAYU"); CHECK_INT(r.where, OM_HLP_LOADING); CHECK_INT(r.idx, 7);
     s_in_room = 1; s_room_gen++;                                   /* in RUDGER's room: MAYU on P2 */
     frames(120);
     CHECK_INT(u.sess.in_room, 1);
@@ -1130,6 +1358,13 @@ static void left_and_refused(void)
     om_onui_press(&u, OM_PK_ST);
     frames(2);
     CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_STR(u.dl_title, "Not enough players have the game");
+    om_onui_press(&u, OM_PK_A);
+    frames(2);
+    u.sc = OM_SC_ROOM; u.is_host = 1;
+    s_refuse = SB_E_NOT_IN_GAME;                                   /* a seat without the game */
+    om_onui_press(&u, OM_PK_ST);
+    frames(2);
+    CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_STR(u.dl_title, "Not everyone here has the game");
     s_refuse = 0;
     om_onui_press(&u, OM_PK_A);
     s_in_room = 0; s_room_gen++;
@@ -1389,6 +1624,53 @@ static void library_launch(void)
     CHECK_INT(g.load.game, 0);
 }
 
+static void in_rudgers_room(void);
+static void press_leave(void);
+/* the same while the helper has us in a room (joined on its web page: the menu's own screens leave it first): off to
+ * another game is out of the room, told before LOADING; the room's own game keeps the seat */
+static void library_launch_in_a_room(void)
+{
+    static const struct { uint32_t id; int leaves; } k[] = { { 0xCAFEF00Du, 1 }, { 0xAABBCCDDu, 0 }, { 0, 0 } };
+    unsigned i;
+    for (i = 0; i < sizeof k / sizeof k[0]; i++) {
+        int n;
+        reset("GARY");
+        go_online();
+        s_in_room = 1; s_room_gen++;
+        frames(120);
+        CHECK_INT(g.rhandle, 5);
+        g.rgame = 0xAABBCCDDu;
+        n = s_dos;
+        CHECK_INT(om_glue_launch_kind(&g, OM_LK_NORMAL, k[i].id), k[i].id ? OM_LK_ROOM : OM_LK_NORMAL);
+        CHECK_INT(s_dos - n, k[i].leaves);                         /* a classic disc asks first: its Disconnect leaves */
+        if (k[i].leaves) CHECK_INT(s_do[n][0], SB_RO_LEAVE);
+        CHECK_INT(s_loadings, 0);
+    }
+    reset("GARY");                                                 /* the room's start: the helper's LOAD, no leave */
+    go_online();
+    s_in_room = 1; s_room_gen++;
+    s_load = 1;
+    frames(120);
+    CHECK_INT(om_glue_launch_kind(&g, OM_LK_ROOM, 0xCAFEF00Du), OM_LK_ROOM);
+    CHECK_INT(s_dos, 0);
+    /* a Leave that got no answer holds no room, and the helper still has us in it: the launch sends the LEAVE too
+     * (any game, the left room's own as well). RED before: none for the room's own -- listed in it while playing alone */
+    for (i = 0; i < 2; i++) {
+        in_rudgers_room();
+        g.rgame = 0xAABBCCDDu;
+        s_drop_do = 3;
+        press_leave();
+        CHECK_INT(s_dos, 0); CHECK_INT(s_in_room, 1);
+        CHECK_INT(om_glue_launch_kind(&g, OM_LK_NORMAL, k[i].id), OM_LK_ROOM);
+        CHECK_INT(s_dos, 1); CHECK_INT(s_do[0][0], SB_RO_LEAVE); CHECK_INT(s_in_room, 0);   /* RED (the second): 0, 1 */
+    }
+    in_rudgers_room();                                             /* answered: none at the launch */
+    press_leave();
+    CHECK_INT(s_dos, 1);
+    CHECK_INT(om_glue_launch_kind(&g, OM_LK_NORMAL, 0xCAFEF00Du), OM_LK_ROOM);
+    CHECK_INT(s_dos, 1);
+}
+
 /* the menu's way out while online: a helper with CAP_KEEP_LINE gets BYE 2, no ATH0, the call left up; the next boot
  * finds it (DCD) and re-attaches with no dial. An older helper: nothing sent, as before */
 static void keep_on_exit(void)
@@ -1473,6 +1755,34 @@ static void load_outside_room(void)
     s_load = 1; s_load_why = 1;
     frames(120);
     CHECK_INT(g.load.game, 0);
+}
+
+/* a menu just booted, dialling back in while its room's game loads (Saturn Bomberman, 2026-12-18; the link test,
+ * 2026-12-10). A helper that answers every POLL with LOAD never let it read its room, so it never loaded: the menu now
+ * reads ROOM for that LOAD itself. One that answers the call's first POLL with STATE has it read at once, also when
+ * the ROOM answer is lost */
+static void redial_while_the_room_loads(void)
+{
+    int lost;
+    reset("GARY");
+    s_in_room = 1; s_room_gen++; s_phase = SB_PH_LOADING; s_ready_tail = 1; s_ms = 0;
+    s_load = s_load_sticky = 1; s_load_why = 2;
+    go_online();
+    frames(3600);
+    CHECK_INT(s_room_qs, 1); CHECK_INT(u.sess.in_room, 1); CHECK_INT(g.load.game, 0x12345678u);   /* (before the menu
+                                                                    * read ROOM for such a LOAD itself: 0, 0, 0 --
+                                                                    * load_without_room) */
+    for (lost = 0; lost < 3; lost++) {
+        reset("GARY");
+        s_in_room = 1; s_room_gen++; s_phase = SB_PH_LOADING; s_ms = 0;   /* (reset() clears these and the sticky LOAD) */
+        s_load = s_load_sticky = 1; s_load_why = 2;
+        s_state_first = 1; s_room_lost = lost;
+        go_online();
+        frames(120 + 600 * lost);
+        CHECK_INT(u.sess.in_room, 1); CHECK_INT(g.load.game, 0x12345678u); CHECK_INT(g.load_out, 0);
+        CHECK_INT(u.count, 0);                                     /* onnet.c's load_check launches it now */
+    }
+    s_load = s_load_sticky = 0; s_phase = SB_PH_IDLE; s_ready_tail = 0; s_ms = -1;
 }
 
 /* DEBUG.INI: HELLO says SB_CAP_DEBUG, a failed step is dialled again forever, and the helper's PAD is held for its
@@ -1601,6 +1911,566 @@ static void lost_call_room_held(void)
     CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.dl, OM_DL_NONE);
 }
 
+/* --- a Leave that got no answer (#15, 2026-12-22) ------------------------------------------------------------ */
+static void in_rudgers_room(void)
+{
+    reset("GARY");
+    s_leave_real = 1;
+    go_online();
+    s_in_room = 1; s_room_gen++;
+    frames(120);
+    CHECK_INT(u.sess.in_room, 1);
+    u.sc = OM_SC_ROOM; u.sel = 0; u.dl = OM_DL_NONE;
+}
+static void press_leave(void)
+{
+    om_onui_press(&u, OM_PK_B); om_onui_press(&u, OM_PK_LEFT); om_onui_press(&u, OM_PK_A);   /* B, "Leave" */
+    frames(1);
+}
+static int leaves(void)
+{
+    int i, n = 0;
+    for (i = 0; i < s_dos; i++) n += s_do[i][0] == SB_RO_LEAVE;
+    return n;
+}
+
+/* The player presses Leave and none of its 3 tries reaches the helper, which still has them in the room. RED before:
+ * the room's next change (its gen) was read and shown as ours again, and its start loaded the player who had left;
+ * no LEAVE was ever sent again, so they stayed in the room on the helper's side */
+static void leave_unanswered(void)
+{
+    int n, p;
+    in_rudgers_room();
+    s_drop_do = 1000;                                              /* the line loses every ROOM_DO from here */
+    press_leave();
+    CHECK_INT(u.sess.in_room, 0); CHECK_INT(u.sc, OM_SC_LOBBY); CHECK_INT(s_dos, 0);
+    CHECK_INT(s_drop_do, 997);                                     /* its 3 tries, no fourth in the same frame */
+    CHECK(g.left != 0);
+    s_room_gen++;                                                  /* someone readies: the helper's room, us in it */
+    frames(100);
+    CHECK(s_drop_do < 997);                                        /* sent again before the next POLL (and lost) */
+    CHECK_INT(u.sess.in_room, 0); CHECK_INT(u.sc, OM_SC_LOBBY); CHECK_INT(u.dl, OM_DL_NONE);   /* RED: 1, shown */
+    CHECK_INT(g.rhandle, 0);
+    s_drop_do = 1000;                                              /* still lost; the room starts */
+    s_phase = SB_PH_LOADING; s_room_gen++; s_load = s_load_sticky = 1;
+    p = s_cnt[SB_T_POLL];
+    frames(600);
+    CHECK_INT(g.load.game, 0); CHECK_INT(u.sess.in_room, 0); CHECK_INT(u.count, 0);   /* RED: loaded */
+    CHECK_INT(u.dl, OM_DL_NONE);
+    n = 1000 - s_drop_do;
+    CHECK(n >= 5 && n >= s_cnt[SB_T_POLL] - p - 1 && n <= s_cnt[SB_T_POLL] - p + 1);   /* one LEAVE a POLL */
+    s_drop_do = 0;                                                 /* the line carries it: out, on the helper's side */
+    frames(100);
+    CHECK_INT(leaves(), 1); CHECK_INT(s_in_room, 0);               /* RED: 0 sent, still in */
+    s_load = s_load_sticky = 0; s_phase = SB_PH_IDLE;
+    frames(1200);
+    CHECK_INT(leaves(), 1);                                        /* answered: never sent again */
+    CHECK_INT(g.load.game, 0); CHECK_INT(u.sess.in_room, 0);
+    /* out of it: a room joined later is ours as ever, and its start loads us */
+    s_in_room = 1; s_room_gen++;
+    frames(120);
+    CHECK_INT(u.sess.in_room, 1);
+    s_load = 1;
+    frames(120);
+    CHECK_INT(g.load.game, 0x12345678u);
+}
+
+/* the answer that ends it may be the helper's "no room" (it had the first LEAVE, only its OK was lost): no dialog */
+static void leave_ok_lost(void)
+{
+    in_rudgers_room();
+    s_silent = 1;                                                  /* the helper hears nothing for the 3 tries */
+    press_leave();
+    s_silent = 0;
+    s_in_room = 0;                                                 /* (as if it had: out of the room there) */
+    CHECK(g.left != 0); CHECK_INT(u.sess.in_room, 0);
+    frames(200);
+    CHECK_INT(leaves(), 1);                                        /* asked once more: NO_ROOM, and that is all */
+    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sc, OM_SC_LOBBY);
+    frames(600);
+    CHECK_INT(leaves(), 1);
+}
+
+/* the Leave unanswered, then the call itself is given up and dialled again: the helper held the room and its game is
+ * loading. Never "Rejoin?", never loaded; the LEAVE goes out on the new call */
+static void leave_unanswered_then_redial(void)
+{
+    int k;
+    in_rudgers_room();
+    s_silent = 1;
+    press_leave();
+    CHECK_INT(u.sess.in_room, 0);
+    for (k = 0; k < 2000 && g.st == OM_GS_ONLINE; k++) frames(1);   /* the helper stays silent, the line up: the POLLs'
+                                                                   * misses still end the call (the LEAVE's tries never
+                                                                   * restart a POLL's) */
+    CHECK(g.st != OM_GS_ONLINE);
+    s_silent = 0;
+    s_drop_do = 2;                                                 /* the new call loses it twice more */
+    s_phase = SB_PH_LOADING; s_room_gen++;
+    for (k = 0; k < 2000 && g.st != OM_GS_ONLINE; k++) frames(1);
+    CHECK_INT(g.st, OM_GS_ONLINE);
+    frames(30);                                                    /* the call's first POLL and ROOM: we are in it there */
+    CHECK_INT(u.sess.in_room, 0); CHECK(u.dl != OM_DL_REJOIN);     /* RED: in the room again */
+    s_load = s_load_sticky = 1;                                    /* then its LOAD, on every POLL */
+    frames(120);
+    CHECK_INT(u.sess.in_room, 0); CHECK(u.dl != OM_DL_REJOIN); CHECK_INT(g.load.game, 0);   /* RED: loaded */
+    frames(300);
+    CHECK_INT(s_in_room, 0); CHECK_INT(leaves(), 1);               /* RED: still in, none sent */
+    CHECK_INT(u.sess.in_room, 0); CHECK(u.dl != OM_DL_REJOIN); CHECK_INT(g.load.game, 0);
+    s_load = s_load_sticky = 0; s_phase = SB_PH_IDLE;
+}
+
+/* a new room asked for while the LEAVE is still unanswered: the LEAVE goes first, then the room is ours as ever */
+static void leave_unanswered_then_join(void)
+{
+    in_rudgers_room();
+    s_drop_do = 3;
+    press_leave();
+    CHECK_INT(s_dos, 0);
+    u.act.kind = OM_LA_JOIN; u.act.a = 5; u.sess.in_room = 1;      /* onui's join: in at once */
+    frames(1);
+    CHECK_INT(s_dos, 2); CHECK_INT(s_do[0][0], SB_RO_LEAVE); CHECK_INT(s_do[1][0], SB_RO_JOIN);
+    s_in_room = 1; s_room_gen++;
+    frames(120);
+    CHECK_INT(u.sess.in_room, 1); CHECK_INT(g.rhandle, 5); CHECK_INT(leaves(), 1);
+    s_load = 1;
+    frames(120);
+    CHECK_INT(g.load.game, 0x12345678u);
+}
+
+/* --- a new room asked for while the Leave is still unanswered, and that lost too (Rudger, #15 2026-12-22) ------- */
+static void press_join(uint8_t handle, const char *host)
+{
+    u.sel = 1; u.hl.kind = OM_HL_ROOM; u.hl.id = handle; u.hl.flags = 0; strcpy(u.hl.name, host); u.sc = OM_SC_LOBBY;
+    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);        /* the room in the list, then Play */
+    frames(1);
+}
+/* the helper's side of a room that is starting: its LOAD on every POLL for as long as it has us in the room */
+static void run_room(int n, int starting)
+{
+    while (n-- > 0) {
+        s_load = s_load_sticky = (uint8_t)(starting && s_in_room);
+        frames(1);
+    }
+    s_load = s_load_sticky = 0;
+}
+/* Leave: no answer. Then another room is asked for: the LEAVE that goes first is lost, and so is the JOIN. The helper
+ * still has the player in the old room. redial 0: the line then carries again; 1: the call is given up and dialled
+ * again. starting: the old room's game starts. RED before (all four): the old room counted as ours again -- shown
+ * (line back), asked "Rejoin?" (redial, idle), loaded (starting; after the redial with no question) -- and on a line
+ * that came back no LEAVE was ever sent */
+static void left_then_lost_join(int redial, int starting)
+{
+    int k;
+    in_rudgers_room();
+    if (redial) s_silent = 1;
+    else s_drop_do = 9;                                            /* Leave's 3 tries, the LEAVE before the JOIN's, the JOIN's */
+    press_leave();
+    CHECK_INT(u.sess.in_room, 0);
+    press_join(6, "MAYU");
+    /* the screen after the JOIN nobody answered: not the room onui showed at once -- the lobby, and said */
+    CHECK_INT(u.sess.in_room, 0); CHECK_INT(u.sc, OM_SC_LOBBY);    /* RED: 1, OM_SC_ROOM (MAYU's room, not joined) */
+    CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_STR(u.dl_title, "Not possible right now");
+    om_onui_press(&u, OM_PK_A);
+    CHECK_INT(u.dl, OM_DL_NONE);
+    if (redial) {
+        for (k = 0; k < 2000 && g.st == OM_GS_ONLINE; k++) frames(1);
+        CHECK(g.st != OM_GS_ONLINE);
+        s_silent = 0;
+    }
+    if (starting) s_phase = SB_PH_LOADING;
+    s_room_gen++;                                                  /* (idle: someone readies) */
+    for (k = 0; k < 2000 && g.st != OM_GS_ONLINE; k++) frames(1);
+    CHECK_INT(g.st, OM_GS_ONLINE);
+    run_room(600, starting);
+    CHECK_INT(u.sess.in_room, 0); CHECK_INT(u.sc, OM_SC_LOBBY); CHECK_INT(u.dl, OM_DL_NONE);   /* RED: shown / asked */
+    CHECK_INT(g.load.game, 0); CHECK_INT(u.count, 0);              /* RED (starting): loaded */
+    CHECK_INT(g.rhandle, 0);
+    CHECK_INT(leaves(), 1); CHECK_INT(s_in_room, 0);               /* RED (line back): none sent, still in it there */
+    s_phase = SB_PH_IDLE;
+    frames(1200);
+    CHECK_INT(leaves(), 1); CHECK_INT(u.sess.in_room, 0); CHECK_INT(u.dl, OM_DL_NONE);
+}
+static void left_then_lost_join_rows(void)
+{
+    left_then_lost_join(0, 0);
+    left_then_lost_join(0, 1);
+    left_then_lost_join(1, 0);
+    left_then_lost_join(1, 1);
+}
+
+/* ... the same with a New room (CREATE) for the JOIN, and the old room starting */
+static void left_then_lost_create(void)
+{
+    in_rudgers_room();
+    s_drop_do = 9;
+    press_leave();
+    u.hl.kind = OM_HL_CREATE; u.sel = 0; u.sc = OM_SC_LOBBY;
+    om_onui_press(&u, OM_PK_A);                                    /* New room */
+    frames(1);
+    CHECK_INT(u.sess.in_room, 0); CHECK_INT(u.sc, OM_SC_LOBBY); CHECK_INT(u.is_host, 0);   /* RED: our "room", hosted */
+    CHECK_STR(u.dl_title, "Not possible right now");
+    om_onui_press(&u, OM_PK_A);
+    s_phase = SB_PH_LOADING; s_room_gen++;
+    run_room(600, 1);
+    CHECK_INT(u.sess.in_room, 0); CHECK_INT(g.load.game, 0); CHECK_INT(leaves(), 1); CHECK_INT(s_in_room, 0);
+    s_phase = SB_PH_IDLE;
+}
+
+/* the JOIN is answered, the LEAVE before it is not. Refused: the helper still has the player in the old room, so the
+ * LEAVE stays owed and the old room is still not ours. Taken: the helper left the old room for it (sbhelper.py
+ * join(): its own leave()), so the room it now has us in is ours and no LEAVE follows */
+static void left_then_join_answered(void)
+{
+    in_rudgers_room();
+    s_drop_do = 1000; s_drop_op = SB_RO_LEAVE;                     /* every LEAVE lost, the rest carried */
+    s_refuse = SB_E_PRIVATE; s_refuse_op = SB_RO_JOIN;
+    press_leave();
+    press_join(6, "MAYU");
+    CHECK_INT(s_dos, 1); CHECK_INT(s_do[0][0], SB_RO_JOIN);
+    CHECK_INT(u.sess.in_room, 0); CHECK_INT(u.sc, OM_SC_LOBBY);    /* RED: 1, the room screen */
+    CHECK_STR(u.dl_title, "That room is by invite only");
+    om_onui_press(&u, OM_PK_A);
+    s_phase = SB_PH_LOADING; s_room_gen++;
+    run_room(600, 1);
+    CHECK_INT(u.sess.in_room, 0); CHECK_INT(g.load.game, 0); CHECK_INT(u.dl, OM_DL_NONE);   /* RED: the old room, loaded */
+    CHECK_INT(leaves(), 0); CHECK_INT(s_in_room, 1);
+    s_drop_do = 0;
+    run_room(100, 1);
+    CHECK_INT(leaves(), 1); CHECK_INT(s_in_room, 0);               /* RED: never sent */
+    s_phase = SB_PH_IDLE;
+    /* taken */
+    in_rudgers_room();
+    s_drop_do = 1000; s_drop_op = SB_RO_LEAVE;
+    press_leave();
+    press_join(6, "MAYU");
+    CHECK_INT(s_dos, 1); CHECK_INT(s_do[0][0], SB_RO_JOIN);
+    CHECK_INT(u.sess.in_room, 1); CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.dl, OM_DL_NONE);
+    s_drop_do = 0;
+    s_room_gen++;                                                  /* MAYU's room, us in it */
+    frames(600);
+    CHECK_INT(leaves(), 0);                                        /* no LEAVE after it: it would take us out of MAYU's */
+    CHECK_INT(u.sess.in_room, 1); CHECK_INT(g.rhandle, 5);
+    s_load = 1;
+    frames(120);
+    CHECK_INT(g.load.game, 0x12345678u);
+}
+
+/* a JOIN from the lobby (no Leave before it) that gets no answer, or is refused at once: onui showed the room at once
+ * and nothing took it back. RED before: the room screen of a room the player is not in, for good. One ROOM read tells
+ * what the helper made of it: nothing (out), or taken with only its answers lost (the room, as the helper has it) */
+static void join_unanswered(void)
+{
+    int q;
+    reset("GARY");
+    go_online();
+    frames(120);
+    q = s_cnt[SB_T_ROOM_Q];
+    s_drop_do = 3;
+    press_join(5, "RUDGER");
+    CHECK_INT(s_dos, 0); CHECK_INT(s_drop_do, 0);
+    CHECK_INT(u.sess.in_room, 0); CHECK_INT(u.sc, OM_SC_LOBBY);    /* RED: 1, OM_SC_ROOM */
+    CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_STR(u.dl_title, "Not possible right now");
+    frames(300);
+    CHECK_INT(s_cnt[SB_T_ROOM_Q] - q, 1); CHECK_INT(u.sess.in_room, 0); CHECK_INT(s_dos, 0);
+    om_onui_press(&u, OM_PK_A);
+    reset("GARY");                                                 /* refused at once: that room is gone */
+    go_online();
+    frames(120);
+    s_refuse = SB_E_NO_ROOM;
+    press_join(5, "RUDGER");
+    CHECK_INT(s_dos, 1);
+    CHECK_INT(u.sess.in_room, 0); CHECK_INT(u.sc, OM_SC_LOBBY);    /* RED: 1, OM_SC_ROOM */
+    CHECK_STR(u.dl_title, "That room is gone");
+    s_refuse = 0;
+    reset("GARY");                                                 /* taken, its three answers lost */
+    go_online();
+    frames(120);
+    s_mute_do = 3;
+    press_join(5, "RUDGER");
+    CHECK_INT(s_dos, 3); CHECK_INT(s_mute_do, 0);
+    s_in_room = 1; s_room_gen++;                                   /* the host let us in */
+    frames(300);
+    CHECK_INT(u.sess.in_room, 1); CHECK_INT(g.rhandle, 5);         /* as the helper has it */
+    CHECK_STR(u.dl_title, "Not possible right now");
+    reset("GARY");                                                 /* an invite accepted, no answer: the same */
+    go_online();
+    frames(120);
+    s_drop_do = 3;
+    u.act.kind = OM_LA_ANSWER; u.act.b = 1; u.sess.in_room = 1; u.sc = OM_SC_ROOM;   /* onui's accept: in at once */
+    frames(1);
+    CHECK_INT(s_dos, 0); CHECK_INT(u.sess.in_room, 0); CHECK_INT(u.sc, OM_SC_LOBBY);   /* RED: 1, OM_SC_ROOM */
+    CHECK_STR(u.dl_title, "Not possible right now");
+    om_onui_press(&u, OM_PK_A);
+    s_drop_do = 3;                                                 /* declined, no answer: nothing to take back or say */
+    u.act.kind = OM_LA_ANSWER; u.act.b = 0;
+    frames(1);
+    CHECK_INT(s_dos, 0); CHECK_INT(s_drop_do, 0); CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sc, OM_SC_LOBBY);
+    /* answered: no frame more than before -- the JOIN, and the read its gen asks for */
+    reset("GARY");
+    go_online();
+    frames(120);
+    q = s_cnt[SB_T_ROOM_Q];
+    press_join(5, "RUDGER");
+    s_in_room = 1; s_room_gen++;
+    frames(600);
+    CHECK_INT(s_cnt[SB_T_ROOM_DO], 1); CHECK_INT(s_cnt[SB_T_ROOM_Q] - q, 1);
+    CHECK_INT(u.sess.in_room, 1); CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.dl, OM_DL_NONE);
+}
+
+/* Out of a room (the LEAVE answered) and into it again within the 10 s a left room's LOAD is ignored, the ROOM answer
+ * that would show us in it lost, and its game starts. RED before: the LOAD was dropped until the 10 s were up. The
+ * helper's answer to the JOIN ends the wait: it has had our LEAVE by then (Rudger, #15 2026-12-22) */
+static int rejoin_load_frames(int kind)
+{
+    int k;
+    uint32_t f0;
+    in_rudgers_room();
+    press_leave();
+    CHECK_INT(leaves(), 1); CHECK_INT(s_in_room, 0);
+    frames(30);
+    CHECK_INT(u.sess.in_room, 0); CHECK_INT(g.left, 1);
+    if (kind == OM_LA_JOIN) press_join(5, "RUDGER");
+    else {
+        if (kind == OM_LA_ASKJOIN) { s_invited = 1; s_rooms_gen++; frames(120); om_onui_press(&u, OM_PK_B); frames(1); }   /* the room listed (its invite: declined) */
+        u.act.kind = (uint8_t)kind;
+        u.act.a = 0; u.act.b = kind == OM_LA_ANSWER ? 1 : 3;
+        if (kind == OM_LA_CREATE || kind == OM_LA_ANSWER) u.sess.in_room = 1;   /* onui: in at once */
+        frames(1);
+    }
+    s_in_room = 1; s_room_gen++;                                   /* in it there; the ROOM that says so is lost, */
+    s_drop_room = 1;
+    s_phase = SB_PH_LOADING; s_load = s_load_sticky = 1;           /* and the room starts */
+    f0 = g_frames;
+    for (k = 0; k < 3600 && !g.load.game; k++) frames(1);
+    CHECK_INT(g.load.game, 0x12345678u); CHECK_INT(u.sess.in_room, 1);
+    s_load = s_load_sticky = 0; s_phase = SB_PH_IDLE;
+    return (int)(g_frames - f0);
+}
+static void rejoin_within_window(void)
+{
+    static const uint8_t kinds[5] = { OM_LA_ASKJOIN, OM_LA_JOIN, OM_LA_CREATE, OM_LA_ANSWER, OM_LA_INVITE };
+    int i, k;
+    for (i = 0; i < 5; i++) {                                      /* (an INVITE from no room: the helper makes ours) */
+        k = rejoin_load_frames(kinds[i]);
+        printf("DBG rejoin within 10 s (request %d), the ROOM answer lost: loaded %d frames after the LOAD stood\n", kinds[i], k);
+        CHECK(k < 300);                                            /* RED: Ask to join 541, the invite 721 (the 10 s out); now 181 */
+    }
+    /* a refused JOIN ends nothing: the left room's LOAD is still ignored for its 10 s */
+    in_rudgers_room();
+    press_leave();
+    frames(30);
+    s_refuse = SB_E_PRIVATE;
+    press_join(5, "RUDGER");
+    s_refuse = 0;
+    CHECK_INT(g.left, 1);
+    s_load = s_load_sticky = 1;
+    frames(300);
+    CHECK_INT(g.load.game, 0); CHECK_INT(u.sess.in_room, 0);
+    s_load = s_load_sticky = 0;
+}
+
+/* The line dies as Leave is pressed: nothing is answered from then on. From the press to giving the call up (the
+ * redial) takes what it took before the LEAVE was sent again -- 546 frames; RED: 666, a LEAVE try (1 s) before each
+ * of the POLLs that count the misses. It is sent again only while POLLs are answered; and on the new call at once,
+ * before its first POLL (RED: after it -- the old call's misses still stood) */
+static void dead_line_redial(void)
+{
+    int k, p;
+    uint32_t f0;
+    in_rudgers_room();
+    s_silent = 1;
+    f0 = g_frames;
+    press_leave();
+    for (k = 1; k < 3000 && g.st == OM_GS_ONLINE; k++) frames(1);
+    printf("DBG Leave on a dead line: the call given up %u frames after the press\n", (unsigned)(g_frames - f0));
+    CHECK_INT((int)(g_frames - f0), 546);                                             /* RED: 666 */
+    s_silent = 0;
+    p = s_cnt[SB_T_POLL];
+    for (k = 0; k < 3000 && !leaves(); k++) frames(1);
+    CHECK_INT(leaves(), 1); CHECK_INT(s_leave_polls - p, 0);       /* RED: 1 */
+    CHECK_INT(s_in_room, 0);
+    frames(300);
+    CHECK_INT(leaves(), 1); CHECK_INT(u.sess.in_room, 0); CHECK(u.dl != OM_DL_REJOIN);
+}
+
+/* what the fixes add to the line: nothing on an ordinary connect, room visit and answered Leave */
+static void ordinary_traffic(void)
+{
+    reset("GARY");
+    s_leave_real = 1;
+    go_online();
+    frames(1200);
+    CHECK_INT(s_cnt[SB_T_HELLO], 1); CHECK_INT(s_cnt[SB_T_ROOM_Q], 1); CHECK_INT(s_cnt[SB_T_ROOMS_Q], 1);
+    CHECK_INT(s_cnt[SB_T_ROOM_DO], 0); CHECK(s_cnt[SB_T_POLL] >= 13 && s_cnt[SB_T_POLL] <= 15);
+    s_in_room = 1; s_room_gen++;                                   /* in a room: its one read */
+    frames(600);
+    CHECK_INT(s_cnt[SB_T_ROOM_Q], 2); CHECK_INT(s_cnt[SB_T_ROOM_DO], 0);
+    u.sc = OM_SC_ROOM; u.sel = 0;
+    press_leave();                                                 /* answered: one LEAVE, the read that shows us out */
+    frames(1200);
+    CHECK_INT(s_cnt[SB_T_ROOM_DO], 1); CHECK_INT(s_cnt[SB_T_ROOM_Q], 3); CHECK_INT(s_cnt[SB_T_ROOMS_Q], 1);
+    CHECK(s_cnt[SB_T_POLL] >= 33 && s_cnt[SB_T_POLL] <= 36);
+}
+
+/* --- a LOAD for a room we do not hold (#15, 2026-12-22) ------------------------------------------------------ */
+/* The call's first ROOM answer is lost (both tries) and the room's load stands before the next POLL: the helper then
+ * answers every POLL with LOAD, never a STATE whose room gen would have ROOM read again. RED before: the LOAD was
+ * dropped for 3,600 frames (no room held) and the game never loaded. Now the LOAD itself has the ROOM read */
+static void load_without_room(void)
+{
+    int k, q, p;
+    reset("GARY");
+    s_in_room = 1; s_room_gen++; s_phase = SB_PH_LOADING;
+    s_drop_room = 2;
+    go_online();
+    CHECK_INT(u.sess.in_room, 0); CHECK_INT(s_drop_room, 1);
+    s_load = s_load_sticky = 1;
+    q = s_cnt[SB_T_ROOM_Q]; p = s_cnt[SB_T_POLL];
+    for (k = 0; k < 3600 && !g.load.game; k++) frames(1);
+    CHECK_INT(g.load.game, 0x12345678u); CHECK_INT(g.load_out, 0);   /* RED: 0 */
+    CHECK_INT(u.sess.in_room, 1); CHECK_INT(g.rhandle, 5);
+    CHECK(k < 300);
+    CHECK_INT(s_cnt[SB_T_ROOM_Q] - q, 2);                          /* the lost one and the one that came: one a POLL */
+    CHECK_INT(s_cnt[SB_T_POLL] - p, 2);
+    frames(600);
+    CHECK_INT(s_cnt[SB_T_ROOM_Q] - q, 2);                          /* held now: no more reads */
+    s_load = s_load_sticky = 0; s_phase = SB_PH_IDLE;
+    /* no room there either (a stray room LOAD in the lobby): one ROOM read a POLL, nothing loaded, nothing shown */
+    reset("GARY");
+    go_online();
+    s_load = s_load_sticky = 1;
+    q = s_cnt[SB_T_ROOM_Q]; p = s_cnt[SB_T_POLL];
+    frames(600);
+    CHECK_INT(g.load.game, 0); CHECK_INT(u.sess.in_room, 0); CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sc, OM_SC_LOBBY);
+    CHECK_INT(s_cnt[SB_T_ROOM_Q] - q, s_cnt[SB_T_POLL] - p);
+    s_load = s_load_sticky = 0;
+}
+
+/* Both in one session, the helper's side the same each time (us in the room there, LOAD on every POLL): what tells
+ * them apart is our own leave. First the leaver, whose LEAVE is lost: never loaded, no ROOM read for the LOAD. Then,
+ * out of it and 10 s on, the same player asks to join the room again; the JOIN is taken, its ROOM answer is lost and
+ * the room starts: loaded */
+static void leaver_and_lost_room(void)
+{
+    int k, q;
+    in_rudgers_room();
+    s_invited = 1; s_rooms_gen++;                                  /* (the room in the list, for Ask to join) */
+    frames(120);
+    om_onui_press(&u, OM_PK_B);                                    /* (its invite: declined) */
+    frames(1);
+    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.sess.in_room, 1);
+    s_drop_do = 1000;
+    press_leave();
+    s_phase = SB_PH_LOADING; s_room_gen++; s_load = s_load_sticky = 1;
+    q = s_cnt[SB_T_ROOM_Q];
+    frames(900);
+    CHECK_INT(g.load.game, 0); CHECK_INT(u.sess.in_room, 0); CHECK_INT(u.dl, OM_DL_NONE);   /* RED with fix 2 alone: loaded */
+    CHECK_INT(s_cnt[SB_T_ROOM_Q], q);
+    s_drop_do = 0;
+    frames(100);
+    CHECK_INT(s_in_room, 0); CHECK_INT(leaves(), 1);               /* out on the helper's side */
+    s_load = s_load_sticky = 0; s_phase = SB_PH_IDLE;
+    frames((int)(g_fps * (OM_GLUE_LEFT_S + 2u)));
+    CHECK_INT(g.load.game, 0); CHECK_INT(u.sess.in_room, 0);
+    u.act.kind = OM_LA_ASKJOIN; u.act.b = 3;                       /* RUDGER's room, by its host */
+    frames(1);
+    CHECK_INT(s_do[s_dos - 1][0], SB_RO_JOIN); CHECK_INT(leaves(), 1);
+    s_in_room = 1; s_room_gen++;                                   /* in it there; the ROOM that says so is lost, */
+    s_drop_room = 1;
+    s_phase = SB_PH_LOADING; s_load = s_load_sticky = 1;           /* and the room starts */
+    for (k = 0; k < 3600 && !g.load.game; k++) frames(1);
+    CHECK_INT(g.load.game, 0x12345678u); CHECK_INT(u.sess.in_room, 1);   /* RED before: never */
+    CHECK(k < 300);
+    s_load = s_load_sticky = 0; s_phase = SB_PH_IDLE;
+}
+
+/* --- "Rejoin?" (the user, 2026-12-22; #15) ------------------------------------------------------------------- */
+/* a redial finds us in a room the helper held. Its game already starting (the ROOM's phase loading or waiting, or a
+ * LOAD standing): no question, the room, then the load. RED before: "Rejoin?" over the lobby while the load began
+ * under it. No game starting: asked, as before */
+static void redial(int phase, int ms)
+{
+    reset("GARY");
+    s_in_room = 1; s_room_gen++; s_phase = phase;
+    s_ready_tail = ms >= 0; s_ms = ms;
+    go_online();
+    frames(10);
+    CHECK_INT(u.sess.in_room, 1);
+}
+static void rejoin_only_when_idle(void)
+{
+    static const om_ongame card[] = { { "Sega Rally Plus", 1, { 2, 2, 1 }, { 0 } } };
+    static const uint32_t ids[] = { 0x12345678u };
+    int k;
+    redial(SB_PH_LOADING, 0);                                      /* loading, the helper's count over */
+    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sc, OM_SC_ROOM);      /* RED: OM_DL_REJOIN, OM_SC_LOBBY */
+    CHECK_INT(g.load.game, 0);
+    s_load = s_load_sticky = 1;
+    frames(100);
+    CHECK_INT(g.load.game, 0x12345678u); CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sc, OM_SC_ROOM);
+    CHECK_INT(u.count, 0);
+    redial(SB_PH_WAITING, 0);                                      /* loaded by some, the host deciding */
+    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sc, OM_SC_ROOM);
+    redial(SB_PH_IDLE, 3000);                                      /* the host's Start counting: its count, the room */
+    CHECK_INT(u.dl, OM_DL_COUNT); CHECK_INT(u.sc, OM_SC_ROOM);
+    redial(SB_PH_LOADING, -1);                                     /* an older helper (no ms): our own count */
+    CHECK_INT(u.dl, OM_DL_COUNT); CHECK_INT(u.sc, OM_SC_ROOM);
+    redial(SB_PH_IDLE, 0);                                         /* nothing starting: asked */
+    CHECK_INT(u.dl, OM_DL_REJOIN); CHECK_INT(u.sc, OM_SC_LOBBY);
+    redial(SB_PH_IDLE, -1);
+    CHECK_INT(u.dl, OM_DL_REJOIN); CHECK_INT(u.sc, OM_SC_LOBBY);
+    redial(SB_PH_PLAYING, 0);                                      /* already in play: asked */
+    CHECK_INT(u.dl, OM_DL_REJOIN); CHECK_INT(u.sc, OM_SC_LOBBY);
+    om_onui_press(&u, OM_PK_RIGHT); om_onui_press(&u, OM_PK_A);     /* "Leave it" still leaves */
+    frames(1);
+    CHECK_INT(s_do[s_dos - 1][0], SB_RO_LEAVE); CHECK_INT(u.sess.in_room, 0);
+    /* the first ROOM answer lost and the LOAD standing (load_without_room): the room, the load, no question */
+    reset("GARY");
+    s_in_room = 1; s_room_gen++; s_phase = SB_PH_LOADING; s_ready_tail = 1; s_ms = 0;
+    s_drop_room = 2;
+    go_online();
+    s_load = s_load_sticky = 1;
+    for (k = 0; k < 600 && !g.load.game; k++) frames(1);
+    CHECK_INT(g.load.game, 0x12345678u); CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sc, OM_SC_ROOM);   /* RED: REJOIN */
+    CHECK_INT(u.sync, 0); CHECK_INT(g.first, 0);
+    /* a Leave that did not get through wins: the starting room held for us is not ours -- no room, no load */
+    in_rudgers_room();
+    s_ready_tail = 1; s_ms = 0;
+    s_silent = 1;
+    press_leave();
+    for (k = 0; k < 2000 && g.st == OM_GS_ONLINE; k++) frames(1);
+    s_silent = 0;
+    s_drop_do = 1000;
+    s_phase = SB_PH_LOADING; s_room_gen++;
+    for (k = 0; k < 2000 && g.st != OM_GS_ONLINE; k++) frames(1);
+    frames(30);
+    CHECK_INT(u.sess.in_room, 0); CHECK_INT(u.sc, OM_SC_LOBBY); CHECK(u.dl != OM_DL_REJOIN);
+    s_load = s_load_sticky = 1;
+    frames(600);
+    CHECK_INT(u.sess.in_room, 0); CHECK_INT(u.sc, OM_SC_LOBBY); CHECK_INT(g.load.game, 0); CHECK_INT(u.count, 0);
+    s_load = s_load_sticky = 0; s_phase = SB_PH_IDLE;
+    /* ... and is no room at all to onui: a New room held through that redial is made (the LEAVE first), as from the
+     * lobby -- not dropped as it is for a room that is starting with us in it */
+    in_rudgers_room();
+    om_onui_set_card(card, 1);
+    om_glue_set_games(&g, ids, 1);
+    s_silent = 1;
+    press_leave();
+    for (k = 0; k < 2000 && u.sess.st != OM_SS_RECONNECTING; k++) frames(1);
+    CHECK_INT(u.sess.st, OM_SS_RECONNECTING);
+    u.sc = OM_SC_LIBRARY;
+    om_onui_host(&u, 0);                                           /* Launch Options' Aether Online, held */
+    s_silent = 0;
+    s_drop_do = 1;                                                 /* the new call's first LEAVE lost as well */
+    s_phase = SB_PH_LOADING; s_room_gen++;
+    frames(200);
+    CHECK_INT(u.sess.st, OM_SS_ONLINE); CHECK(u.dl != OM_DL_REJOIN);
+    CHECK_INT(s_dos, 3); CHECK_INT(s_do[0][0], SB_RO_LEAVE); CHECK_INT(s_do[1][0], SB_RO_CREATE);       /* (and its game) */
+    CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.is_host, 1); CHECK_INT(g.load.game, 0);
+    s_phase = SB_PH_IDLE; s_ready_tail = 0; s_ms = -1;
+}
+
 /* --- the lobby roster gen (SB_CAP_ROSTER, switchboard 02e3bc9) --------------------------------------------- */
 static const uint16_t k_steps[8] = { 50, 120, 250, 500, 1000, 2000, 65534, 50 };
 
@@ -1660,7 +2530,7 @@ static void roster_old_helper(void)
 {
     int p;
     reset("GARY"); rows_set(4, 7);                                 /* (b) a helper without the cap: the old exchange */
-    s_caps = (SB_CAPS & ~SB_CAP_ROSTER) | SB_CAP_MENU | SB_CAP_ROOMS;
+    s_caps = (SB_CAPS & ~SB_CAP_ROSTER) | SB_CAP_MENU | SB_CAP_ROOMS | SB_CAP_ROOM_STATUS;
     go_online();
     CHECK((s_hello[1] << 24 | s_hello[2] << 16 | s_hello[3] << 8 | s_hello[4]) & SB_CAP_ROSTER);   /* we still say it */
     CHECK_INT(s_poll_n[0], 2); CHECK_INT(s_last_rows, 4);
@@ -1715,8 +2585,243 @@ static void roster_five_rows(void)
     CHECK_INT(g.state.peer[4].ping, 1000);
 }
 
+/* --- the room list seen from inside our room (Z): the helper's news reaches us there as in the room ------------ */
+static void browsing(void)
+{
+    in_rudgers_room();
+    om_onui_press(&u, OM_PK_Z);
+    frames(120);
+    CHECK_INT(u.sc, OM_SC_LOBBY); CHECK_INT(u.sess.in_room, 1); CHECK_INT(g.rhandle, 5);
+}
+static void hl(uint8_t kind, uint8_t id, uint8_t fl, const char *name)
+{
+    memset(&u.hl, 0, sizeof u.hl);
+    u.hl.kind = kind; u.hl.id = id; u.hl.flags = fl; strcpy(u.hl.name, name);
+}
+static void redialled(void)
+{
+    int k;
+    s_dcd = 0; s_silent = 1;
+    for (k = 0; k < 600 && g.st == OM_GS_ONLINE; k++) frames(1);
+    CHECK(g.st != OM_GS_ONLINE); CHECK_INT(u.sess.in_room, 1);
+    hl(OM_HL_ROOM, 9, 0, "LEO");                                   /* no call: still only looking */
+    om_onui_press(&u, OM_PK_A);
+    CHECK_INT(u.dl, OM_DL_CANT_JOIN);
+    om_onui_press(&u, OM_PK_A);
+    frames(1);
+    s_dcd = 1; s_silent = 0; s_room_gen++;
+    for (k = 0; k < 2000 && g.st != OM_GS_ONLINE; k++) frames(1);
+    CHECK_INT(g.st, OM_GS_ONLINE);
+}
+
+static void browse_sends_nothing(void)
+{
+    static const uint8_t kinds[] = { OM_HL_ROOM, OM_HL_CREATE };
+    int i, host;
+    for (host = 0; host < 2; host++) {
+        browsing();
+        u.is_host = (uint8_t)host;
+        for (i = 0; i < 2; i++) {
+            hl(kinds[i], 9, 0, "LEO");
+            om_onui_press(&u, OM_PK_A); frames(1);
+            CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_STR(u.dl_title, "Leave your room first");
+            om_onui_press(&u, OM_PK_A); frames(1);
+            CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sc, OM_SC_LOBBY);
+        }
+        hl(OM_HL_PEER, 9, OM_HLP_ROOM, "LEO");                     /* a player's card: no Ask to join, no New room */
+        om_onui_press(&u, OM_PK_A);
+        CHECK_INT(u.sc, OM_SC_PLAYER); CHECK_INT(u.sel, host);     /* the host's: on "Invite to my room" */
+        u.sel = 0;
+        om_onui_press(&u, OM_PK_A); frames(1);
+        CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_STR(u.dl_title, "Leave your room first");
+        om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_B);
+        CHECK_INT(u.sc, OM_SC_LOBBY);
+        frames(120);
+        CHECK_INT(s_dos, 0); CHECK_INT(u.sess.in_room, 1); CHECK_INT(u.inv_after, 0);
+    }
+}
+
+static void browse_then_leave_unanswered(void)
+{
+    browsing();
+    om_onui_press(&u, OM_PK_B);
+    CHECK_INT(u.sc, OM_SC_ROOM);
+    s_drop_do = 1000;
+    press_leave();
+    CHECK_INT(g.left, OM_GLUE_LEFT_DUE); CHECK_INT(u.sess.in_room, 0); CHECK_INT(u.sc, OM_SC_LOBBY);
+    s_room_gen++;
+    frames(100);
+    om_onui_press(&u, OM_PK_Z);                                    /* no room of ours to go back to, though the helper */
+    CHECK_INT(u.sc, OM_SC_LOBBY);                                  /* still lists the old one as ours */
+    hl(OM_HL_ROOM, 5, OM_HLF_MINE, "RUDGER");
+    om_onui_press(&u, OM_PK_A);
+    CHECK_INT(u.dl, OM_DL_JOINQ);
+    om_onui_press(&u, OM_PK_B);
+    s_phase = SB_PH_LOADING; s_room_gen++; s_load = s_load_sticky = 1;
+    frames(300);
+    CHECK_INT(u.sc, OM_SC_LOBBY); CHECK_INT(u.count, 0); CHECK_INT(g.load.game, 0);
+    s_drop_do = 0; s_load = s_load_sticky = 0;
+    frames(100);
+    CHECK_INT(leaves(), 1); CHECK_INT(s_in_room, 0); CHECK_INT(u.dl, OM_DL_NONE);
+    s_phase = SB_PH_IDLE;
+    press_join(5, "RUDGER");                                       /* in again, and browsing again */
+    s_in_room = 1; s_room_gen++;
+    frames(120);
+    om_onui_press(&u, OM_PK_Z);
+    frames(120);
+    CHECK_INT(u.sc, OM_SC_LOBBY); CHECK_INT(u.sess.in_room, 1); CHECK_INT(leaves(), 1);
+}
+
+static void browse_then_call_lost(void)
+{
+    browsing(); redialled();                                       /* the helper held the room, nothing starting */
+    frames(120);
+    CHECK_INT(u.sess.in_room, 1); CHECK_INT(u.dl, OM_DL_REJOIN); CHECK_INT(s_dos, 0);
+    om_onui_press(&u, OM_PK_A);
+    CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.dl, OM_DL_NONE);
+    browsing(); redialled();
+    frames(120);
+    om_onui_press(&u, OM_PK_RIGHT); om_onui_press(&u, OM_PK_A);    /* Leave it */
+    frames(120);
+    CHECK_INT(u.sess.in_room, 0); CHECK_INT(u.sc, OM_SC_LOBBY); CHECK_INT(leaves(), 1); CHECK_INT(s_dos, 1);
+    browsing(); s_phase = SB_PH_LOADING; s_ready_tail = 1; s_ms = 0; redialled();   /* its game starting */
+    s_load = s_load_sticky = 1;
+    frames(300);
+    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.sess.in_room, 1);
+    CHECK_INT(g.load.game, 0x12345678u); CHECK_INT(s_dos, 0);
+    s_load = s_load_sticky = 0; s_phase = SB_PH_IDLE; s_ready_tail = 0; s_ms = -1;
+    browsing(); s_in_room = 0; redialled();                        /* the new call's helper has no room for us */
+    frames(120);
+    CHECK_INT(u.sess.in_room, 0); CHECK_INT(u.sc, OM_SC_LOBBY); CHECK_INT(u.dl, OM_DL_NONE);
+    hl(OM_HL_ROOM, 9, 0, "LEO");
+    om_onui_press(&u, OM_PK_A);
+    CHECK_INT(u.dl, OM_DL_JOINQ);
+}
+
+/* the screens the room list leads to, each with our room's game starting or our place in it gone */
+static void browse_to(int i)
+{
+    static const uint8_t sc[] = { OM_SC_LOBBY, OM_SC_LOBBY, OM_SC_PLAYERS, OM_SC_PLAYER, OM_SC_SETTINGS, OM_SC_TERMS };
+    browsing();
+    hl(i == 3 ? OM_HL_PEER : OM_HL_ROOM, 9, 0, "LEO");
+    if (i == 1 || i == 3) om_onui_press(&u, OM_PK_A);              /* 1: "Leave your room first" up */
+    if (i == 2) om_onui_press(&u, OM_PK_X);
+    if (i >= 4) om_onui_press(&u, OM_PK_ST);
+    if (i == 5) { u.sel = 4; om_onui_press(&u, OM_PK_A); }
+    CHECK_INT(u.sc, sc[i]);
+}
+#define BROWSE_N 6
+static void browse_then_start(void)
+{
+    int i;
+    for (i = 0; i < BROWSE_N; i++) {
+        browse_to(i);                                              /* the helper's count */
+        s_ready_tail = 1; s_ms = 5000; s_room_gen++;
+        frames(120);
+        CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.dl, OM_DL_COUNT); CHECK(u.count > 0);
+        s_ms = 0; s_room_gen++;                                    /* called off */
+        frames(120);
+        CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.count, 0); CHECK_INT(g.load.game, 0);
+        om_onui_press(&u, OM_PK_Z);
+        s_ms = 5000; s_room_gen++;                                 /* again, to its LOAD */
+        frames(120);
+        s_ms = 0; s_phase = SB_PH_LOADING; s_room_gen++; s_load = s_load_sticky = 1;
+        frames(120);
+        CHECK_INT(g.load.game, 0x12345678u); CHECK_INT(u.sess.in_room, 1); CHECK_INT(u.count, 0);
+        s_load = s_load_sticky = 0; s_ready_tail = 0; s_ms = -1; s_phase = SB_PH_IDLE;
+        browse_to(i);                                              /* a helper that sends no ms: the LOAD counts */
+        s_load = 1;
+        frames(120);
+        CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.dl, OM_DL_COUNT); CHECK_INT(g.load.game, 0x12345678u);
+        CHECK_INT(s_dos, 0);
+    }
+}
+
+static void browse_then_out_of_the_room(void)
+{
+    int i;
+    for (i = 0; i < BROWSE_N; i++) {
+        browse_to(i);
+        s_in_room = 0; s_room_gen++;                               /* removed by the host, or the room closed */
+        frames(120);
+        CHECK_INT(u.sess.in_room, 0); CHECK_INT(u.is_host, 0); CHECK_INT(g.rhandle, 0);
+        CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_STR(u.dl_title, "You're no longer in the room");
+        om_onui_press(&u, OM_PK_A);
+        while (u.sc != OM_SC_LOBBY && i >= 4) om_onui_press(&u, OM_PK_B);
+        CHECK_INT(u.sc, OM_SC_LOBBY);
+        om_onui_press(&u, OM_PK_Z);
+        CHECK_INT(u.sc, OM_SC_LOBBY);                              /* Z has no room to go to */
+        hl(OM_HL_ROOM, 9, 0, "LEO");
+        om_onui_press(&u, OM_PK_A);
+        CHECK_INT(u.dl, OM_DL_JOINQ);                              /* and another room may be joined */
+        CHECK_INT(s_dos, 0);
+    }
+}
+
+/* the Classic Online row from the room list: the library, the room still ours, and its start finds us there */
+static void browse_then_classic(void)
+{
+    int k;
+    for (k = 0; k < 2; k++) {
+        browsing();
+        hl(OM_HL_CLASSIC, 0, 0, "");
+        om_onui_press(&u, OM_PK_A);
+        frames(120);
+        CHECK_INT(u.sc, OM_SC_LIBRARY); CHECK_INT(u.classic, 1); CHECK_INT(u.dl, OM_DL_NONE);
+        CHECK_INT(u.sess.in_room, 1); CHECK_INT(g.rhandle, 5); CHECK_INT(s_dos, 0);
+        if (k) {                                                   /* the Online row, then back to the room */
+            u.sel = 0;
+            om_onui_press(&u, OM_PK_A);
+            CHECK_INT(u.sc, OM_SC_LOBBY);
+            om_onui_press(&u, OM_PK_B);
+        } else {                                                   /* the room's game starts */
+            s_load = 1;
+            frames(120);
+            CHECK_INT(u.dl, OM_DL_COUNT); CHECK_INT(g.load.game, 0x12345678u);
+        }
+        CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.sess.in_room, 1); CHECK_INT(s_dos, 0);
+    }
+}
+
+/* onnet.c's lobby_of (cut out of it by the Makefile): what the screens' lists get of the helper's STATE and ROOMS */
+#define s_g g
+#define s_u u
+static om_odlobby s_l;
+static om_onart s_oa;
+static int s_io;
+typedef struct { uint32_t baud_rate; } stats_t;
+static stats_t saturn_io_get_stats(void) { stats_t s = { 14400 }; return s; }
+static const char *title_of(uint32_t id, int ask) { (void)ask; return id == 0x12345678u ? "Sega Rally" : ""; }
+#include "onnet_lobby.inc"
+#undef s_g
+#undef s_u
+static void lists_from_the_helper(void)
+{
+    in_rudgers_room();
+    g.state.n = 1;
+    g.state.peer[0].idx = 7; strcpy(g.state.peer[0].name, "BEN");
+    g.state.peer[0].where = SB_W_IN_ROOM; g.state.peer[0].game = 9;
+    g.rooms.n = 2;
+    memset(g.rooms.room, 0, 2 * sizeof g.rooms.room[0]);
+    g.rooms.room[0].handle = 5; g.rooms.room[0].flags = SB_RF_MINE; strcpy(g.rooms.room[0].host_name, "RUDGER");
+    g.rooms.room[1].handle = 9; g.rooms.room[1].flags = SB_RF_PLAYING; strcpy(g.rooms.room[1].host_name, "CARA");
+    lobby_of();
+    CHECK_INT(s_l.nr, 2); CHECK_INT(s_l.np, 2);
+    CHECK_INT(s_l.r[0].flags, OM_ODR_MINE); CHECK_INT(s_l.r[1].flags, OM_ODR_PLAYING);   /* ours marked, theirs not */
+    CHECK_STR(s_l.p[0].host ? s_l.p[0].host : "", "RUDGER");
+    CHECK_STR(s_l.p[1].name, "BEN"); CHECK_INT(s_l.p[1].where, OM_ODP_ROOM);
+    CHECK_STR(s_l.p[1].host ? s_l.p[1].host : "", "CARA");
+}
+
 int main(void)
 {
+    browse_then_classic();
+    lists_from_the_helper();
+    browse_sends_nothing();
+    browse_then_leave_unanswered();
+    browse_then_call_lost();
+    browse_then_start();
+    browse_then_out_of_the_room();
     at_waits();
     host_online();
     host_reconnect();
@@ -1734,9 +2839,12 @@ int main(void)
     lobby_self_and_ready();
     idle_is_in_the_lobby();
     every_where_has_its_place();
+    room_rows_carry_state();
     CHECK_STR(OM_GLUE_CODE, "7926");                               /* the helper's number: room -1, shared with switchboard */
     idx_stream();
     my_games();
+    my_games_unread();
+    my_games_page_lost();
     quiet();
     translate();
     connect();
@@ -1749,13 +2857,29 @@ int main(void)
     back_to_room();
     room_news();
     library_launch();
+    library_launch_in_a_room();
     keep_on_exit();
     load_outside_room();
+    redial_while_the_room_loads();
     pick_lobby_outside_room();
     debug_mode();
     lost_call_in_room_then_load();
     helper_restart_call_kept_room_gone();
     lost_call_room_held();
+    leave_unanswered();
+    leave_ok_lost();
+    leave_unanswered_then_redial();
+    leave_unanswered_then_join();
+    left_then_lost_join_rows();
+    left_then_lost_create();
+    left_then_join_answered();
+    join_unanswered();
+    rejoin_within_window();
+    dead_line_redial();
+    ordinary_traffic();
+    load_without_room();
+    leaver_and_lost_room();
+    rejoin_only_when_idle();
     roster_held();
     roster_old_helper();
     roster_pages();

@@ -138,7 +138,7 @@ static int exec_cmd(cmd_t cr, uint16_t wait) {
 
     s_cmdlog.at = (uint8_t)((s_cmdlog.at + 1u) & (S_CMDLOG_N - 1u));   // satiator.h s_cmdlog
     s_cmdlog.cmd[s_cmdlog.at] = cr[0];
-    s_cmdlog.path[s_cmdlog.at][0] = 0;
+    if ((cr[0] >> 8) != c_write_buffer) s_cmdlog.path[s_cmdlog.at][0] = 0;   // an upload's row: buffer_xfer wrote its tail
     s_diag.busy = cr[0];   // the wait is the card's time (satiator.h s_diag.busy); an answer clears it
     n = SAT_HIRQ_WAIT_CAP;
     while (!(CDB_REG_HIRQ & HIRQ_CMOK)) {
@@ -174,7 +174,9 @@ static inline int get_stat(void) {
 }
 
 static void __attribute__((noinline, cold, optimize("Os"))) trace_up(const char *s, int len) {
-    volatile char *t = s_cmdlog.path[s_cmdlog.at];   // satiator.h s_cmdlog: what went up (a path's end, mostly)
+    // satiator.h s_cmdlog: what goes up (a path's end, mostly), into the row exec_cmd takes next -- before the
+    // command's waits, so an upload that is never answered still names its file on the HANG screen (2026-12-22)
+    volatile char *t = s_cmdlog.path[(s_cmdlog.at + 1u) & (S_CMDLOG_N - 1u)];
     int i;
     if (len > 7) { s += len - 7; len = 7; }
     for (i = 0; i < len; i++) t[i] = s[i] >= 32 && s[i] < 127 ? s[i] : '.';
@@ -185,7 +187,9 @@ static inline int buffer_xfer(void *buf, int len, int dir) {
     uint8_t cmdbyte = dir ? c_write_buffer : c_read_buffer;
     cmd_t cmd = {cmdbyte<<8, 0, 0, len};
     uint32_t words, n;
-    int rc = exec_cmd(cmd, HIRQ_EHST);
+    int rc;
+    if (dir) trace_up(buf, len);
+    rc = exec_cmd(cmd, HIRQ_EHST);
     if (rc < 0)
         return rc;
     if (CDB_REG_CR1)  // error
@@ -198,7 +202,6 @@ static inline int buffer_xfer(void *buf, int len, int dir) {
     uint32_t *p = buf;
     words = (len+3)/4;
     if (dir) {
-        trace_up(buf, len);
         while (words--)
             CDB_REG_DATATRNS = *p++;
         // mandatory but mysterious

@@ -18,7 +18,7 @@ DISCS = {"blast-chamber": "SBBLAST", "burning-rangers": "SBBR", "guardian-heroes
          "battle-garegga": "SBGAREG", "dodonpachi": "SBDDP", "guardian-force": "SBGFORCE", "virtua-fighter-2": "SBVF2",
          "cotton-boomerang": "SBCOTTON", "street-fighter-alpha": "SBSFA", "legend-of-oasis": "SBOASIS",
          "three-dirty-dwarves": "SBTDD3"}
-STAT, WRITE, READ, DELETE, DIR, SETDATE = 3, 4, 5, 6, 7, 10
+STAT, WRITE, READ, DELETE, DIR, VERIFY, SETDATE = 3, 4, 5, 6, 7, 8, 10
 BIOS_TBL, SESSION = 0x06000400, 0x5A5A1234
 LIB, WORK, CFG, NAME, BUF, OUT, TB = 0x002A0000, 0x002A4000, 0x002A6000, 0x002A6100, 0x002A8000, 0x002B0000, 0x002A6200
 
@@ -45,7 +45,8 @@ class Console:
         self.padw = 4 if game == "burning-rangers" else 2
         home = re.search(r"#define LS_SAVE_AT\s+(0x\w+)", src)
         self.home = int(home.group(1), 16) if home else self.sym["_save_head"]
-        self.files, self.writes = {}, []        # the console's own backup RAM, and each write that reached it
+        self.files, self.writes = {}, []        # the console's own backup RAM, and each write or Delete that reached it
+        self.cart = None                        # its cartridge (device 1): None, or files too
         self.cpu = Cpu(lib)
 
     def bios(self, op):
@@ -53,34 +54,35 @@ class Console:
             dev, b, data, d = c.s.r[4], c.s.r[5], c.s.r[6], c.s.r[7]
             if op == SETDATE:
                 return 0x777
-            if dev:
+            files = self.cart if dev == 1 else self.files if not dev else None
+            if files is None:
                 return 1
             if op == STAT:
                 c.put(data, struct.pack(">6I", 0x8000, 0x200, 0x40, 1000, 20, 5))
                 return 0
             name = c.get(b, 12).split(b"\0")[0]
             if op == WRITE:
-                self.writes.append(name)
-                if d and name in self.files:
+                self.writes.append((dev, name))
+                if d and name in files:
                     return 6
-                self.files[name] = c.get(data, struct.unpack(">I", c.get(b + 28, 4))[0])
+                files[name] = c.get(data, struct.unpack(">I", c.get(b + 28, 4))[0])
                 return 0
-            if name not in self.files:
+            if name not in files:
                 return 0 if op == DIR else 5
             if op == READ:
-                c.put(data, self.files[name])
+                c.put(data, files[name])
             elif op == DELETE:
-                self.writes.append(name)
-                del self.files[name]
+                self.writes.append((dev, name))
+                del files[name]
             elif op == DIR:
-                c.put(d, bupdir(name, len(self.files[name])))
+                c.put(d, bupdir(name, len(files[name])))
                 return 1
             return 0
         return call
 
     def bup_init(self, c):
         c.set_word(0x06000354, BIOS_TBL)
-        c.put(c.s.r[6], struct.pack(">6H", 1, 1, 0, 0, 0, 0))
+        c.put(c.s.r[6], struct.pack(">6H", 1, 1, 2 * (self.cart is not None), self.cart is not None, 0, 0))
 
     def boot(self, seats, save=None, own=0):
         """The hook's boot with START's seed for seats (0: no session) and the switchboard's block (save None: no block
@@ -137,13 +139,17 @@ class Console:
         r = self.call(READ, dev, NAME, OUT, 0)
         return r, self.cpu.get(OUT, self.max)
 
-    def write(self, data):
+    def write(self, data, dev=0):
         """The game saves: BUP_Init, SetDate, Write, as its own save routine does."""
         self.init()
         date = self.call(SETDATE, NAME)
         self.cpu.put(NAME, bupdir(self.name, len(data), date & 0xFFFFFFFF))
         self.cpu.put(BUF, data)
-        return self.call(WRITE, 0, NAME, BUF, 0)
+        return self.call(WRITE, dev, NAME, BUF, 0)
+
+    def delete(self, dev=0):
+        self.cpu.put(NAME, self.name.ljust(12, b"\0"))
+        return self.call(DELETE, dev, NAME)
 
     def stat(self):
         self.cpu.put(TB, bytes(24))

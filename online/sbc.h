@@ -8,7 +8,7 @@
 #include <stdint.h>
 
 #define SB_HELPER_CODE "7926"     /* plain digits only: an unconfigured #..# would be matchmaking */
-#define SB_VERSION     5
+#define SB_VERSION     6
 #define SB_UART_DIVISOR 8         /* 14400 (switchboard main 2c536ec: every disc at 8): the NetLink locks its DTE rate at the dial; every disc re-attaches at this */
 #define SB_CAP_PEERS   0x00000004u
 #define SB_CAP_PLAY    0x00000008u
@@ -25,6 +25,9 @@
 #define SB_CAP_KEEP_LINE 0x00020000u  /* helper: sbc_bye(SB_BYE_KEEP) keeps the call for the menu: send no ATH0 */
 #define SB_CAP_UNATTENDED 0x00040000u /* client: nobody is at its pads (a test card driven remotely): never idle */
 #define SB_CAP_ROSTER  0x00080000u    /* POLL says the roster gen held; STATE then sends no rows while it stands */
+#define SB_CAP_ROOM_STATUS 0x00200000u /* WELCOME only: ROOM's member rows carry the status byte (SB_W_*) */
+#define SB_CAP_DISC_REPORT 0x00400000u /* WELCOME only: the helper takes sbc_room_do_disc and SB_RO_DISC */
+#define SB_MYG_UNREAD  0x02u          /* (Aether) MY_GAMES flag: the card did not answer, so its games are not known */
 #define SB_BYE_KEEP    2              /* BYE reason: back to the menu, which re-attaches on this call */
 #define SB_PICK_LOBBY  0xFFFFFFFFu
 #define SB_CAPS        (0x00000003u | SB_CAP_PEERS | SB_CAP_PLAY | SB_CAP_GAMES | SB_CAP_LOBBY | SB_CAP_ROSTER)
@@ -42,7 +45,8 @@ enum { SB_E_NONE = 0, SB_E_VERSION = 1, SB_E_BAD_NAME = 2, SB_E_NEED_HELLO = 3, 
        SB_E_STORE = 5, SB_E_NO_PEER = 6, SB_E_NO_LINKS = 7, SB_E_FULL = 8, SB_E_OTHER_GAME = 9, SB_E_BUSY = 10,
        SB_E_NO_MATCH = 11, SB_E_LAUNCH = 12, SB_E_NOT_PARTNER = 13, SB_E_NOT_PLAYABLE = 14,
        SB_E_NOT_HOST = 15, SB_E_NO_ROOM = 16, SB_E_PRIVATE = 17, SB_E_PLAYING = 18, SB_E_NO_GAME = 19,
-       SB_E_NOBODY = 20, SB_E_SEAT = 21, SB_E_STARTING = 22,
+       SB_E_NOBODY = 20, SB_E_SEAT = 21, SB_E_STARTING = 22, SB_E_NOT_IN_GAME = 23,
+       SB_E_DISC = 28,       /* a seat: that player's disc is not the room's version (the news says) */
        SB_E_NO_ANSWER = 0x100, SB_E_CALL_ENDED = 0x101, SB_E_PENDING = 0x102 };
 
 /* STATE flags: a find in progress, and how the last one ended. */
@@ -51,7 +55,10 @@ enum { SB_F_FINDING = 0x01, SB_F_FIND_NONE = 0x04, SB_F_FIND_ERROR = 0x08, SB_F_
 
 /* Where a peer is; SWITCHING: it picked `game` and is changing discs. */
 enum { SB_W_CONNECTING = 0, SB_W_MENU = 1, SB_W_WITH_ME = 2, SB_W_WITH_OTHER = 3, SB_W_AWAY = 4, SB_W_LOST = 5,
-       SB_W_GONE = 6, SB_W_SWITCHING = 7, SB_W_LOADING = 8, SB_W_IDLE = 9, SB_W_RETURNING = 10 };
+       SB_W_GONE = 6, SB_W_SWITCHING = 7, SB_W_LOADING = 8, SB_W_IDLE = 9, SB_W_RETURNING = 10,
+       SB_W_RECONNECTING = 11, SB_W_IN_ROOM = 12, SB_W_OFFLINE = 13 };
+#define SB_W_UPDATE 0x80u     /* ROOM status byte, reserved: this player is not on the newest version */
+#define SB_W_CANT_START 0x40u /* ROOM status byte, reserved: this player cannot start in this room as it is */
 
 /* Row flags: ours toward a peer (i_ready), and theirs toward us (they_ready). */
 enum { SB_R_ASKED = 0x01, SB_R_PARTNER = 0x02, SB_R_READY = 0x04 };
@@ -130,6 +137,7 @@ enum { SB_PH_IDLE = 0, SB_PH_LOADING = 1, SB_PH_WAITING = 2, SB_PH_PLAYING = 3 }
 enum { SB_RO_CREATE = 1, SB_RO_JOIN = 2, SB_RO_LEAVE = 3, SB_RO_INVITE = 4, SB_RO_ANSWER = 5, SB_RO_GAME = 6,
        SB_RO_PRIVATE = 7, SB_RO_SEAT = 8, SB_RO_REQUEST = 9, SB_RO_GRANT = 10, SB_RO_START = 11, SB_RO_DECIDE = 12,
        SB_RO_END = 13, SB_RO_KICK = 14, SB_RO_DELAY = 16, SB_RO_WAIT = 17, SB_RO_UNWAIT = 18,
+       SB_RO_DISC = 22,      /* by the menu itself, the host changed the game: only to a helper with SB_CAP_DISC_REPORT */
        SB_RO_READY = 19, SB_RO_UNREADY = 20 };   /* (Aether) Ready shows only: Start does not wait for it */
 /* The room's input delay mode (ROOM's tail; SB_RO_DELAY's a). */
 enum { SB_DM_ADAPTIVE = 0, SB_DM_FIXED = 1, SB_DM_BREAKS = 2, SB_DM_EDGE = 3, SB_DM_COUNT = 4, SB_DM_NONE = 0xFF };
@@ -159,6 +167,7 @@ typedef struct {
 typedef struct {
     uint8_t idx, seat, flags, req;    /* seat: 0-based, SB_SEAT_NONE watching, SB_SEAT_INVITED; req: seat asked for */
     uint8_t line;                     /* its place in the wait line (1: next), 0: not waiting */
+    uint8_t where;                    /* SB_W_*: in the room, loading, playing, returning, reconnecting, offline */
     char    name[13];
     uint16_t ping;                    /* (Aether) ms, SB_PING_NONE: unknown (ours, the invited, an older helper) */
     uint8_t ready;                    /* (Aether) 1: Ready (ROOM_DO 19 / 20); sb_room_t.n_ready 0: a helper without it */
@@ -232,8 +241,10 @@ int  sbc_pick(uint32_t game);
 bool sbc_ask(uint8_t idx);                   /* ask to play, or accept their ask */
 bool sbc_answer(uint8_t idx, bool yes);
 bool sbc_online(bool on);
-/* Helpers with SB_CAP_MENU only. MY_GAMES: every page of the list; game_at(i, &id) returns entry i's title. */
+/* Helpers with SB_CAP_MENU only. MY_GAMES: every page of the list; game_at(i, &id) returns entry i's title. (Aether) Its
+ * id 0: not read, and the list ends there (false, sbc_error SB_E_NONE). */
 bool sbc_my_games(uint8_t gen, int total, const char* (*game_at)(int i, uint32_t* id));
+bool sbc_my_games_unread(void);       /* (Aether) MY_GAMES with SB_MYG_UNREAD: the card did not answer */
 bool sbc_loading(uint32_t game, bool failed);  /* mounting `game` now, or it cannot be loaded */
 /* The rooms gens of the last STATE sbc_poll_menu read (a rooms helper; 0 otherwise): re-read when they change. */
 extern uint8_t sbc_rooms_gen, sbc_room_gen;
@@ -241,6 +252,10 @@ extern uint8_t sbc_room_secs;         /* seconds our room's start has left (STAT
 bool sbc_rooms(sb_rooms_t* out);              /* every page of ROOMS */
 bool sbc_room(sb_room_t* out);                /* our room, every page */
 int  sbc_room_do(uint8_t op, uint8_t a, uint32_t b);     /* -1: refused (sbc_error); else OK's arg */
+/* sbc_room_do with what the card said of a disc after it, for JOIN, GAME, ANSWER and SB_RO_DISC: status (0 read, 1 no
+ * valid stamp, 2 the card did not answer, 3 not on it), match id u32, the 64-byte stamp (0s: not read). Never stepped. */
+#define SB_DISC_REPORT 69
+int  sbc_room_do_disc(uint8_t op, uint8_t a, uint32_t b, const uint8_t disc[SB_DISC_REPORT]);
 int  sbc_room_wait(bool yes);                  /* join (or leave) the wait line: SB_RO_WAIT / SB_RO_UNWAIT */
 /* Our save for this disc, in pieces (n 0: there is none). Helpers with SB_CAP_SAVE. */
 bool sbc_save_put(const uint8_t* save, int n);

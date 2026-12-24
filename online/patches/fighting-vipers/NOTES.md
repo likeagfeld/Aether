@@ -89,6 +89,9 @@ bytes are the fresh save, the rest is the backup menu's code (states 29/30).
   point at hook_bup_tbl, and BUP_Init's literal (0x06030570) at a wrapper that sets it: the BIOS's table, or in a
   session bup_fake, whose entries reach patches/common/lssave.h's ls_bup through fvsave.h. In a session only FVIPER_ON
   exists: a write of any other file (a replay) answers "full" on every console, GetDate stays the BIOS's.
+  After a lost call the shared save lasts to the reset, so a guest's
+  saves still answer 0 ("saved") and are kept nowhere; the host's reach its own file.
+  Replays are still refused as "full" then, until the reset.
 - With no file at boot the game writes the fresh image and shows a message screen (mode 31) before the title: each
   console's own, before lockstep.
 

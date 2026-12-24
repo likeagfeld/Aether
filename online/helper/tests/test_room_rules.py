@@ -790,9 +790,9 @@ def room_ready(body):
     total, start, n = body[11:14]
     off, names = 14, []
     for _ in range(n):
-        k = body[off + 4]
-        names.append(body[off + 5:off + 5 + k].decode())
-        off += 5 + k
+        k = body[off + 5]
+        names.append(body[off + 6:off + 6 + k].decode())
+        off += 6 + k
     off += 2                                                    # phase, seats used
     off += 1 + 1 + body[off + 1]                                # news seq, news
     off += 2                                                    # next host, delay mode
@@ -807,7 +807,7 @@ def room_count(body):
     total, start, n = body[11:14]
     off = 14
     for _ in range(n):
-        off += 5 + body[off + 4]
+        off += 6 + body[off + 5]
     off += 2
     off += 1 + 1 + body[off + 1]
     off += 2
@@ -828,9 +828,11 @@ class Ready(Aether):
         pf = os.path.join(self.dir, l.name + ".txt")
         with open(pf, "w") as f:
             f.write(l.name + "\n")
+        games = l.games_source()[1]
         h = sb.Helper(pf, links=l, clock=self.clock)
+        h.client_games = dict(games)                    # Aether's MY_GAMES
         call = h.new_call()
-        hello = bytes([5]) + struct.pack(">II", 0x35F, 0) + bytes([6]) + b"AETHER"
+        hello = bytes([sb.STATUS_SATURN_VERSION]) + struct.pack(">II", 0x35F, 0) + bytes([6]) + b"AETHER"
         self.assertEqual(sb.Decoder().feed(h.handle(call, sb.T_HELLO, 1, hello))[0][0], sb.T_WELCOME)
         return h, call
 
@@ -1040,7 +1042,7 @@ class GameNews(Aether):
     past the game's seats reads on Aether's menu (it has no seats past them)."""
 
     def lacking(self, game):
-        """A hosts game; B and C join; C's card does not have it (A knows C's list)."""
+        """A hosts game; B and C join after; C's card does not have it (A knows C's list)."""
         a, b, c = self.group("A", "B", "C")
         test_rooms.lists(c, {DH: "DIE HARD ARCADE"} if game == BM else {BM: "SATURN BOMBERMAN"})
         c._info_all()
@@ -1048,11 +1050,12 @@ class GameNews(Aether):
             p.games_asked = 0
         self.advance(sb.GAMES_ASK_S + 2)
         a.rooms.create()
+        self.assertEqual(a.rooms.set_game(game), (0, 0))
         self.advance(2.5)
         for l in (b, c):
             l.rooms.join(self.room_of(l, a).rid)
+            self.advance(0.5)
         self.until(lambda: len(self.room_of(a, a).members) == 3, 5, "both joined")
-        self.assertEqual(a.rooms.set_game(game), (0, 1))
         self.advance(1.0)
         return a, b, c
 
@@ -1072,10 +1075,10 @@ class GameNews(Aether):
         a, b, c = self.lacking(DH)                              # two seats: C, without it, sits in P3
         self.assertEqual(a.rooms.room().seat_of(c.hid), 2)
         self.assertTrue(c.rooms.room().mflags[c.hid] & sb.M_NO_GAME)
-        c.pings_client = True                                   # Aether's menu
+        c.pings_client = c.status_client = True                 # Aether's menu
         head, rows = c.rooms.room_head(), c.rooms.room_rows()
         self.assertEqual(head[7], sb.SEAT_NONE)                 # not "YOU P3" of a 2-seat game
-        seats = dict((bytes(x[5:5 + x[4]]).decode(), x[1]) for x in rows)
+        seats = dict((bytes(x[6:6 + x[5]]).decode(), x[1]) for x in rows)
         self.assertEqual(seats, {"A": 0, "B": 1, "C": sb.SEAT_NONE})
         self.assertTrue(all(x[1] < c.rooms.used(c.rooms.room()) or x[1] == sb.SEAT_NONE for x in rows))
         c.pings_client = False                                  # the lobby disc's panel shows it sitting out
@@ -1112,11 +1115,11 @@ class TwoBurningRangers(test_rooms.Rooms):
                 p.games_asked = 0
         self.advance(sb.GAMES_ASK_S + 2)
         a.rooms.create()
+        self.assertEqual(a.rooms.set_game(game)[0], 0)
         self.advance(2.5)
         for l in (b, c):
             l.rooms.join(self.room_of(l, a).rid)
         self.until(lambda: len(self.room_of(a, a).members) == 3, 5, "both joined")
-        self.assertEqual(a.rooms.set_game(game)[0], 0)
         self.advance(1.0)
         return a, b, c
 
@@ -1148,16 +1151,18 @@ class TwoBurningRangers(test_rooms.Rooms):
                 p.games_asked = 0
         self.advance(sb.GAMES_ASK_S + 2)
         a.rooms.create()
+        self.assertEqual(a.rooms.set_game(game)[0], 0)
         self.advance(2.5)
         for l in (b, c):
             l.rooms.join(self.room_of(l, a).rid)
         self.until(lambda: len(self.room_of(a, a).members) == 3, 5, "both joined")
-        self.assertEqual(a.rooms.set_game(game)[0], 0)
         self.advance(1.0)
         return a, b, c
 
     def test_an_older_helper_is_never_seated_in_a_4_byte_room_and_is_told_it_lacks_the_game(self):
         a, b, c = self.older(BR4)
+        self.assertEqual(a.rooms.set_game(BR4), (sb.E_NOT_IN_GAME, 1))      # picked again with C in: refused, named
+        self.assertEqual(a.rooms.news_now()[1], "C doesn't have BURNING RANGERS")
         self.assertTrue(a.peers[b.hid].xflags & sb.X_PADW4)
         self.assertFalse(a.peers[c.hid].xflags & sb.X_PADW4)
         self.assertEqual(a.rooms.start(), (0, 2))
@@ -1174,6 +1179,153 @@ class TwoBurningRangers(test_rooms.Rooms):
         st = a.rooms.room().start
         self.assertEqual(([h for h in st["plays"] if h], st["pad"]), ([a.hid, b.hid], 2))
         self.assertIn(c.hid, st["watchers"])                    # two seats: the third with the game watches
+
+
+class Status(test_rooms.Rooms):
+    """Each row a lobby Saturn reads says what that player is doing: in the lobby, in a room, loading, playing,
+    returning, reconnecting, or offline once its Saturn has been off the call AWAY_GRACE_S (STATE's where byte, and a
+    ROOM row's byte after the seat request, from status_of)."""
+
+    def where(self, viewer, l):
+        p = viewer.peers[l.hid]
+        return viewer._state_row(p, True, True, None, self.clock(), sb.STATUS_SATURN_VERSION)[1]
+
+    def test_lobby_room_and_loading(self):
+        a, b, c = self.group("A", "B", "C")
+        self.assertEqual(self.where(a, b), sb.W_SWITCHBOARD)
+        b.rooms.create()
+        b.rooms.set_game(BM)
+        self.advance(2.5)
+        self.assertEqual(a.status_of(b.hid), (sb.W_IN_ROOM, a.rooms.handle(self.room_of(a, b).rid)))
+        self.assertEqual(self.where(a, b), sb.W_IN_ROOM)
+        self.assertEqual(self.where(a, c), sb.W_SWITCHBOARD)
+        c.rooms.join(self.room_of(c, b).rid)
+        self.until(lambda: len(b.rooms.room().members) == 2, 5, "C joined")
+        self.assertEqual(b.rooms.start()[0], 0)
+        self.advance(1.0)
+        self.assertEqual(a.status_of(c.hid), (sb.W_LOADING, BM))       # the start's, before its game says so
+        self.assertEqual(self.where(a, b), sb.W_LOADING)
+
+    def test_playing_returning_and_a_dropped_call(self):
+        a, b = self.group("A", "B")
+        b.set_local(where=sb.W_PLAYING, game=BM)
+        self.advance(1.5)
+        self.assertIn(self.where(a, b), (sb.W_WITH_ME, sb.W_WITH_OTHER))
+        b.set_local(where=sb.W_SWITCHBOARD)
+        b.set_returning(True)
+        self.advance(1.5)
+        self.assertEqual(self.where(a, b), sb.W_RETURNING)
+        b.set_returning(False)
+        b.set_present(False)                                        # its call dropped: redialling
+        self.advance(sb.RECONNECT_SAY_S + 1.5)
+        self.assertEqual(self.where(a, b), sb.W_RECONNECTING)       # not "in the lobby", not "returning"
+        self.advance(sb.AWAY_GRACE_S)
+        self.assertEqual(self.where(a, b), sb.W_OFFLINE)
+        b.set_present(True)
+        self.advance(1.5)
+        self.assertEqual(self.where(a, b), sb.W_SWITCHBOARD)
+
+    def test_a_saturn_off_the_call_reads_reconnecting_then_offline(self):
+        a, b = self.group("A", "B")
+        b.saturn_bye = True                                         # it said BYE (no call kept): not "reconnecting"
+        b.set_present(False)
+        self.advance(2.0)
+        self.assertEqual(self.where(a, b), sb.W_RECONNECTING)
+        self.advance(sb.AWAY_GRACE_S)
+        self.assertEqual(self.where(a, b), sb.W_OFFLINE)
+
+    def test_a_lost_helper_reads_offline(self):
+        a, b = self.group("A", "B")
+        a.peers[b.hid].state = "lost"
+        self.assertEqual(self.where(a, b), sb.W_OFFLINE)
+
+    def test_room_rows_carry_each_members_state(self):
+        a, b, c = self.group("A", "B", "C")
+        a.rooms.create()
+        a.rooms.set_game(BM)
+        self.advance(2.5)
+        for l in (b, c):
+            l.rooms.join(self.room_of(l, a).rid)
+            self.advance(0.5)
+        self.until(lambda: len(a.rooms.room().members) == 3, 5, "joined")
+        c.set_returning(True)
+        self.advance(1.5)
+
+        a.status_client = True
+
+        def states():
+            out = {}
+            for row in a.rooms.room_rows():
+                out[bytes(row[6:6 + row[5]]).decode()] = row[4]
+            return out
+        self.assertEqual(states(), {"A": sb.W_IN_ROOM, "B": sb.W_IN_ROOM, "C": sb.W_RETURNING})
+        b.set_local(where=sb.W_PLAYING, game=BM)
+        self.advance(1.5)
+        self.assertEqual(states()["B"], sb.W_PLAYING)
+
+
+class OlderMenus(test_rooms.Rooms):
+    """A menu or disc that says version 5 (Beta 5/6) keeps the room format and lobby codes it was built for; the status
+    byte and the new codes go only to STATUS_SATURN_VERSION."""
+
+    def hello(self, l, ver):
+        pf = os.path.join(self.dir, l.name + ".txt")
+        with open(pf, "w") as f:
+            f.write(l.name + "\n")
+        h = sb.Helper(pf, links=l, clock=self.clock)
+        h.client_games = {DH: "DIE HARD ARCADE", BM: "SATURN BOMBERMAN"}
+        call = h.new_call()
+        hello = bytes([ver]) + struct.pack(">II", 0x35F, 0) + bytes([6]) + b"AETHER"
+        t, _, body = sb.Decoder().feed(h.handle(call, sb.T_HELLO, 1, hello))[0]
+        self.assertEqual(t, sb.T_WELCOME, ver)
+        self.assertEqual(bool(struct.unpack(">I", body[1:5])[0] & sb.CAP_ROOM_STATUS), ver >= sb.STATUS_SATURN_VERSION)
+        self.assertEqual(bool(struct.unpack(">I", body[1:5])[0] & sb.CAP_DISC_REPORT), ver >= sb.STATUS_SATURN_VERSION)
+        return h, call
+
+    def names(self, h, call, status):
+        t, _, body = sb.Decoder().feed(h.handle(call, sb.T_ROOM_Q, 9, b"\0"))[0]
+        self.assertEqual(t, sb.T_ROOM)
+        out, off = {}, 14
+        for _ in range(body[13]):
+            nm = off + 4 + status
+            out[bytes(body[nm + 1:nm + 1 + body[nm]]).decode()] = body[off + 4] if status else None
+            off = nm + 1 + body[nm]
+        return out
+
+    def test_the_floors_stay_at_todays_menus(self):
+        self.assertLessEqual(sb.MIN_SATURN_VERSION, 5)
+        self.assertLessEqual(sb.LOBBY_SATURN_VERSION, 5)
+        self.assertGreater(sb.STATUS_SATURN_VERSION, sb.LOBBY_SATURN_VERSION)
+        a, b = self.group("A", "B")
+        self.hello(a, 5)
+        self.assertTrue(a.touch_counts)                         # a lobby Saturn, not refused
+        self.assertFalse(a.status_client)
+
+    def test_room_rows_carry_the_status_byte_only_for_version_6(self):
+        a, b = self.group("A", "B")
+        a.rooms.create()
+        a.rooms.set_game(BM)
+        self.advance(2.5)
+        b.rooms.join(self.room_of(b, a).rid)
+        self.until(lambda: len(a.rooms.room().members) == 2, 5, "B joined")
+        h, call = self.hello(a, 5)
+        self.assertEqual(self.names(h, call, 0), {"A": None, "B": None})     # read as a Beta 5/6 menu reads them
+        h, call = self.hello(a, sb.STATUS_SATURN_VERSION)
+        self.assertEqual(self.names(h, call, 1), {"A": sb.W_IN_ROOM, "B": sb.W_IN_ROOM})
+
+    def test_the_lobby_codes_an_older_menu_knows(self):
+        a, b, c = self.group("A", "B", "C")
+        old = lambda l: a._state_row(a.peers[l.hid], True, True, None, self.clock(), 5)[1]
+        new = lambda l: a._state_row(a.peers[l.hid], True, True, None, self.clock(), sb.STATUS_SATURN_VERSION)[1]
+        b.rooms.create()
+        b.rooms.set_game(BM)
+        self.advance(2.5)
+        self.assertEqual((new(b), old(b)), (sb.W_IN_ROOM, sb.W_SWITCHBOARD))
+        c.set_present(False)                                    # its call dropped: redialling
+        self.advance(sb.RECONNECT_SAY_S + 1.5)
+        self.assertEqual((new(c), old(c)), (sb.W_RECONNECTING, sb.W_AWAY))    # what AO's helper sends them
+        self.advance(sb.AWAY_GRACE_S)
+        self.assertEqual((new(c), old(c)), (sb.W_OFFLINE, sb.W_AWAY))          # Beta 5/6 count 13 as online
 
 
 if __name__ == "__main__":

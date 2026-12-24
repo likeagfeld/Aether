@@ -69,12 +69,26 @@ class Shows(Page):
         self.advance(1.0)
         st = self.get(wa)
         self.assertEqual({p["name"]: p["status"] for p in st["players"]},
-                         {"A": "In lobby", "B": "Off", "C": "Idle", "D": "Loading"})
+                         {"A": "In lobby", "B": "Reconnecting", "C": "Idle", "D": "Loading"})
         self.assertEqual((st["where"], st["news"]), ("In the lobby", None))
         self.assertEqual((st["me"]["name"], st["lobby"]), ("A", sb.LB_IN))
         self.assertEqual(st["room"], None)
         a.last_touch = self.clock() - sb.IDLE_S - 1
         self.assertEqual(self.get(wa)["me"]["status"], "Idle")
+
+    def test_a_game_a_member_lacks_is_refused_on_the_page_by_name(self):
+        (a, b), (wa, wb) = self.pages("A", "B")
+        test_rooms.lists(b, {test_rooms.BM: "SATURN BOMBERMAN"})
+        b._info_all()
+        for p in a.peers.values():
+            p.games_asked = 0
+        self.advance(sb.GAMES_ASK_S + 2)
+        self.do(wa, op="create")
+        self.advance(2.5)
+        b.rooms.join(self.room_of(b, a).rid)
+        self.until(lambda: len(a.rooms.room().members) == 2, 5, "joined")
+        self.assertEqual(self.do(wa, op="game", game="%08x" % test_rooms.DH),
+                         (409, {"ok": False, "error": "B doesn't have DIE HARD ARCADE."}))
 
     def test_rooms_seats_watchers_invites_and_requests_are_shown(self):
         (a, b, c), (wa, wb, wc) = self.pages("A", "B", "C")
@@ -162,6 +176,36 @@ class Round3(Page):
         self.until(lambda: self.get(wb)["news"] == "A cancelled the start", 5, "B is told")
         self.advance(sb.NEWS_S + 1)
         self.assertIsNone(self.get(wb)["news"])
+
+    def test_a_started_member_reads_loading_until_it_plays(self):
+        """Between its game disc's HELLO and the session, a member of the start is still loading, never in the room."""
+        (a, b), (wa, wb) = self.pages("A", "B")
+        for l in (a, b):
+            l.ls = sb.Lockstep(l)
+            l.ls.deliver = lambda data: True
+        self.do(wa, op="create")
+        self.do(wa, op="game", game="%08x" % BM)
+        self.advance(2.5)
+        self.do(wb, op="join", room=self.get(wb)["rooms"][0]["id"])
+        self.until(lambda: len(a.rooms.room().members) == 2, 5, "B joined")
+        self.do(wa, op="start")
+        for l in (a, b):
+            l.set_local(game=BM, where=sb.W_SWITCHBOARD, title="SATURN BOMBERMAN")
+        self.advance(1.0)
+        for w in (wa, wb):
+            self.assertEqual([s.get("status") for s in self.get(w)["room"]["seats"][:2]],
+                             ["Loading SATURN BOMBERMAN"] * 2)
+        for l in (a, b):
+            self.assertTrue(l.ls.go(BM), l.name)
+        self.advance(1.0)
+        for w in (wa, wb):
+            self.assertTrue(all(s["status"].startswith("Playing") for s in self.get(w)["room"]["seats"][:2]))
+        b.ls.end("our player left the game")                    # B leaves; A plays on
+        b.set_local(where=sb.W_SWITCHBOARD, partner=sb.NO_HID)
+        self.advance(1.0)
+        self.assertEqual(a.rooms.room().phase, sb.PH_PLAYING)
+        self.assertEqual([self.get(w)["room"]["seats"][1]["status"] for w in (wa, wb)],
+                         ["Left - idle pad", "In the room"])
 
     def test_the_host_removes_a_player_and_only_the_host(self):
         (a, b, c), (wa, wb, wc) = self.pages("A", "B", "C")
@@ -281,7 +325,7 @@ class Round5(Page):
         (a, b, c), (wa, wb, wc) = self.playing()
         self.runs((a, b, c), 0, 30)
         c.ls.from_saturn(sb.ls_up(29 - 2, 0))                   # C's hook sends keepalives
-        c.ls.from_saturn(sb.ls_up(30, 0, sb.LS_STALL))          # then waits for bundle 30, repeating every ~2 s
+        c.ls.from_saturn(sb.ls_up(30, 0, sb.LS_STALL))          # then waits for bundle 30 (its repeats do not arrive)
         self.advance(2.5)
         self.assertIsNotNone(c.ls.sid, "a stall is not a reset")
         c.ls.from_saturn(sb.ls_up(30, 0, sb.LS_STALL))
@@ -742,7 +786,6 @@ class LiveSwaps(Page):
         ls, ws = self.pages("A", "B", "C", "D")
         a, b, c, d = ls
         wa = ws[0]
-        test_rooms.lists(a, {DH: "DIE HARD ARCADE"})           # the room's host has no Bomberman
         self.out = {}
         for l in ls:
             l.ls = sb.Lockstep(l)
@@ -757,6 +800,8 @@ class LiveSwaps(Page):
             self.advance(0.5)
         self.until(lambda: len(a.rooms.room().members) == 4, 5, "joined")
         self.assertEqual(self.do(wa, op="seat", player=d.hid.hex(), seat=11)[0], 200)
+        self.assertEqual(self.do(wa, op="seat", player=a.hid.hex(), seat=12)[0], 200)
+        test_rooms.lists(a, {DH: "DIE HARD ARCADE"})           # the room's host, sitting out, has no Bomberman now
         self.do(wa, op="start")
         self.advance(1.0)
         st = a.rooms.room().start
@@ -883,6 +928,34 @@ class Others(Page):
         self.assertEqual(R.do("seat", hid=self.c.hid, seat=None), (sb.E_NOT_HOST, 0))
         self.assertEqual(R.do("start"), (sb.E_NOT_HOST, 0))
         self.assertEqual(R.do("grant", hid=self.c.hid, yes=True), (sb.E_NOT_HOST, 0))
+
+
+class HouseSetting(Page):
+    def test_the_page_takes_the_three_values_only(self):
+        (a,), (w,) = self.pages("A")
+        self.assertEqual(self.get(w)["house"], {"mode": "auto", "forced": False})
+        for mode in ("internet", "home", "auto", "home"):
+            self.assertEqual(self.do(w, op="house", value=mode), (200, {"ok": True}))
+            self.assertEqual((a.house, self.get(w)["house"]["mode"]), (mode, mode))
+        for bad in ("both", "", "Automatic", None, 1, ["auto"], {"auto": 1}):
+            self.assertEqual(self.do(w, op="house", value=bad)[0], 400, bad)
+        self.assertEqual(self.do(w, op="house")[0], 400)
+        self.assertEqual(a.house, "home")
+        body = json.dumps({"op": "house", "value": "auto"}).encode()
+        self.assertEqual(w.handle("POST", "/api/do", "", dict(LAN_HOST, **{"content-type": "application/json"}), body,
+                                  "192.168.1.30")[0], 403)                      # no X-Switchboard
+        self.assertEqual(a.house, "home")
+
+    def test_a_given_lan_addr_locks_it(self):
+        (a,), (w,) = self.pages("A")
+        a.house_forced = True
+        self.assertEqual(self.do(w, op="house", value="home")[0], 409)
+        self.assertEqual((a.house, self.get(w)["house"]), ("auto", {"mode": "auto", "forced": True}))
+
+    def test_it_is_under_advanced(self):
+        page = sb.COMPANION_HTML
+        self.assertLess(page.index("<summary>Advanced</summary>"), page.index("Saturns in this house link over"))
+        self.assertEqual(page.count("Saturns in this house link over"), 1)
 
 
 class Reach(Page):

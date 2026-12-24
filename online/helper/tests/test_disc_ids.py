@@ -104,7 +104,7 @@ class FromTheSaturn(test_lobby.Lobby):
         h, c = self.client(a)
         with self.assertLogs("sbhelper", "INFO") as logs:
             self.assertEqual(c("hello_disc 4F 4 %X %X %X GUARDIAN HEROES" % ((BM,) + IDS))[:4], "ok A")
-        self.assertEqual(c.sent[-1], (sb.T_HELLO, bytes([5]) + struct.pack(">II", 0x4F, BM) + b"\x0fGUARDIAN HEROES" +
+        self.assertEqual(c.sent[-1], (sb.T_HELLO, bytes([6]) + struct.pack(">II", 0x4F, BM) + b"\x0fGUARDIAN HEROES" +
                                       struct.pack(">II", *IDS)))
         self.assertIn("disc 11112222 build 33334444", "\n".join(logs.output))
         self.assertEqual(a.disc, (BM, IDS, (0, 0)))

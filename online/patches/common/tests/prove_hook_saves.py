@@ -12,7 +12,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PATCHES = os.path.dirname(os.path.dirname(HERE))
 SEATS = '#include "lssave.h"', '#define LS_SAVE_ON() (S.seats && LS_SAVE->magic == LS_SAVE_MAGIC)\n#include "lssave.h"'
 
+LSSAVE = "../common/lssave.h"
 MUTATIONS = [   # (game, name, file, old, new)
+    ("death-tank", "a Delete reaches the console's own file", LSSAVE, "            LS_SAVE->len = 0;",
+     "            { LS_SAVE->len = 0; LS_SAVE_REAL(op, a, b, c, d); }"),
+    ("death-tank", "a Delete reaches the host's own file", LSSAVE, "            LS_SAVE->len = 0;",
+     "            { LS_SAVE->len = 0; if (LS_SAVE->own) LS_SAVE_REAL(op, a, b, c, d); }"),
+    ("death-tank", "the console's cartridge answers in a session", LSSAVE, "    if (a)\n        return LS_BUP_NON;",
+     "    if (a)\n        return LS_SAVE_REAL(op, a, b, c, d);"),
     ("blast-chamber", "the save ends with the session", "hook.c", *SEATS),
     ("blast-chamber", "a solo boot takes a session's save", "hook.c", '    if (!S.seats || LS_SAVE->len > LS_SAVE_MAX)\n',
      '    if (LS_SAVE->len > LS_SAVE_MAX)\n'),

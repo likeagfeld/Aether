@@ -66,14 +66,45 @@ static uint32_t s_isize;                    /* the file's size at n_init (0: non
 static int s_fd = -1;
 static uint32_t s_at;                       /* where s_fd is (om_sd_read_seq) */
 
+/* One rule for every card command Online asks for itself (ONLINE.IDX, TERMS.TXT, ONLINE.INI's settings; Rudger, #15
+ * 2026-12-22). A command the card does not answer is a full timeout with the menu stopped (about 28 s on hardware,
+ * satiator.h). So after one, none is asked until the card has answered some other command of the menu's (the music,
+ * a cover): s_diag.ok moved. A silent card costs one timeout (and the open file's close), whoever asks next.
+ * The reads nobody asked for (the games' list, the rooms' titles, a cover's game: quiet frames, idx_hold) wait
+ * longer: a card that answers reads but stalls on a path (the live stall of 2026-12-03) would cost a timeout for
+ * every read of the music's it answers. So OM_IDX_TRIES unanswered commands in all (a session online), and the next
+ * read not within OM_IDX_GAP_S of the one before, then twice that: the menu is the player's in between */
+#define OM_IDX_TRIES 3u
+#define OM_IDX_GAP_S 120u
+static uint32_t s_iwait;                    /* a command the card did not answer: its answered ones by then
+                                             * (s_diag.ok), + 1 */
+static uint32_t s_inext;                    /* the frame from which the next unasked read may come */
+static uint8_t s_itries;                    /* commands unanswered */
+static int idx_silent(void) { return s_iwait == s_diag.ok + 1u; }
+static int idx_hold(void)
+{
+    return s_itries >= OM_IDX_TRIES || idx_silent() || (s_itries && (int32_t)(g_frames - s_inext) < 0);
+}
+static void idx_asked(uint32_t t)           /* t: s_diag.tmo before the command (the card's unanswered ones so far) */
+{
+    if (s_diag.tmo == t) return;
+    s_iwait = s_diag.ok + 1u;
+    if (s_itries < OM_IDX_TRIES) s_itries++;
+    s_inext = g_frames + s_itries * OM_IDX_GAP_S * g_fps;
+}
 static int idx_rd(uint32_t off, void *dst, uint32_t len)
 {
+    uint32_t t = s_diag.tmo;
+    int r;
+    if (idx_silent()) return -1;
     if (s_fd < 0) {
         om_art_invalidate();
-        if ((s_fd = om_sd_open(IDX_PATH)) < 0) return -1;
+        if ((s_fd = om_sd_open(IDX_PATH)) < 0) { idx_asked(t); return -1; }
         s_at = 0;
     }
-    return om_sd_read_seq(s_fd, &s_at, off, dst, len) < 0 ? -1 : 0;
+    r = om_sd_read_seq(s_fd, &s_at, off, dst, len) < 0 ? -1 : 0;
+    idx_asked(t);
+    return r;
 }
 static void idx_close(void)
 {
@@ -82,8 +113,12 @@ static void idx_close(void)
 }
 static void idx_size(void)
 {
+    uint32_t t = s_diag.tmo;
+    s_isize = 0;
+    if (idx_silent()) return;
     om_art_invalidate();
     if (om_sd_size(IDX_PATH, &s_isize) != 0) s_isize = 0;
+    idx_asked(t);
 }
 static int idx_scan(int (*each)(const om_idx_line *l, void *ctx), void *ctx)
 {
@@ -264,7 +299,7 @@ static int fk_one(const om_idx_line *l, void *ctx)
     s_fk_hit = lib_dir(l->dir);
     return s_fk_hit != 0xFFFFu;
 }
-static void games_load(void) { if (om_sd_size(IDX_PATH, &s_isize) != 0) s_isize = 0; }
+static void games_load(void) { idx_size(); }
 static uint32_t picked(void) { return OM_ON_F_BACK; }   /* no Change game list on the fake link */
 static void link_pressed(uint8_t st0);
 static void host_now(uint16_t at)
@@ -472,16 +507,25 @@ static int count_one(const om_idx_line *l, void *ctx)
     if (s_ngames < 255u) s_ngames++;
     return 0;
 }
+static uint8_t s_cok;
 static const char *my_at(int i, uint32_t *id)
 {
+    const char *title;
     if (!i) { idx_size(); om_idx_cur_init(&s_mgc, idx_rd, s_isize); }
-    return om_idx_at(&s_mgc, i, id);
+    title = om_idx_at(&s_mgc, i, id);
+    if (!*id && i < s_ngames) {                            /* "not read" goes out: cache_read reads them again, */
+        s_g.my_unread = 1;                                 /* after a read error OM_IDX_TRIES - 1 times at most */
+        if (idx_silent()) s_cok = 0;
+        else if (s_itries < OM_IDX_TRIES - 1u) { s_itries++; s_cok = 0; }
+    }
+    return title;
 }
 static void games_load(void)
-{
+{   /* no file is an answer (no games); a command the card did not answer, or a part read, is not */
+    uint32_t t = s_diag.tmo;
+    int silent = idx_silent();
     s_ngames = 0;
-    if (om_sd_size(IDX_PATH, &s_isize) != 0) s_isize = 0;
-    if (idx_scan(count_one, 0) < 0) s_ngames = 0;
+    if (idx_scan(count_one, 0) < 0 || silent || s_diag.tmo != t) { s_ngames = 0; s_g.my_unread = 1; }
     om_idx_cur_init(&s_mgc, idx_rd, s_isize);
     om_glue_set_my_games(&s_g, s_ngames, my_at);
 }
@@ -547,14 +591,35 @@ static uint32_t host(uint16_t at)
 static uint32_t s_cid[OM_GLUE_PICK];
 static uint16_t s_clib[OM_GLUE_PICK];
 static uint8_t s_cn, s_cok;
+static uint8_t s_nread;
 static int cache_one(const om_idx_line *l, void *ctx)
 {
     uint16_t e;
     (void)ctx;
+    if (s_nread < 255u) s_nread++;
     if (s_cn < OM_GLUE_PICK && (e = lib_dir(l->dir)) != 0xFFFFu) { s_cid[s_cn] = l->id; s_clib[s_cn++] = e; }
     return 0;
 }
-static void cache_read(void) { s_cn = 0; idx_scan(cache_one, 0); s_cok = 1; }
+static void cache_read(void)
+{
+    uint32_t t = s_diag.tmo;                               /* satiator.h: the card's unanswered commands so far */
+    int r;
+    if (idx_silent()) return;                              /* (asking nothing is not an answer) */
+    s_cn = s_nread = 0;
+    r = idx_scan(cache_one, 0);
+    s_cok = s_diag.tmo == t;                               /* read once the card answered all of it (no file is an
+                                                            * answer: no games). A command it did not answer (2026-12-22):
+                                                            * not read, so a card that answers again is read again
+                                                            * -- by idx_scan's rule, not on every quiet frame */
+    if (s_cok && !r && s_g.my_unread) om_glue_my_games_read(&s_g, s_ngames = s_nread);
+}
+/* a quiet frame online */
+static void cache_tick(void)
+{
+    if (!s_cok && !idx_hold()) cache_read();
+}
+/* the games were not read and are not being asked for now: Change game has no list to show (om_onui_no_card) */
+static int card_gone(void) { return !s_cok && idx_hold(); }
 static uint16_t lib_cached(uint32_t id)
 {
     uint8_t k;
@@ -587,6 +652,12 @@ static void room_list(void)
     s_ggen = s_g.games_gen;
     s_checking = s_u.room.n > 1 || !(sbc_helper_caps & SB_CAP_MENU);
     s_room_ok = 1;
+}
+static void change_list(void)
+{   /* Change game's list: the card's games, once read; a card that is not answering: said, and back on the room */
+    if (s_u.sc != OM_SC_CHANGE_GAME || s_room_ok) return;
+    if (s_cok) room_list();
+    else if (card_gone()) om_onui_no_card(&s_u);
 }
 static void missing(uint16_t at)
 {   /* A on a game not everyone has: who, as far as the helper's flags tell (onglue.c om_glue_missing) */
@@ -628,11 +699,15 @@ static void rt_add(uint32_t id)
 static void titles(void)
 {   /* the listed rooms' games first, then our room's and the players' (as long as places are left) */
     uint8_t i;
+    uint32_t t = s_diag.tmo;
+    if (idx_hold()) return;                               /* the card is not answering: asked again once it does */
     s_nrt = s_rt_used = 0;
     for (i = 0; i < s_g.rooms.n && i < SB_MAX_ROOMS; i++) rt_add(s_g.rooms.room[i].game);
     rt_add(s_g.rgame);
     for (i = 0; i < SB_MAX_PEERS && (int)i < s_g.state.n; i++) rt_add(s_g.state.peer[i].game);
     idx_scan(title_one, 0);
+    if (s_diag.tmo != t) s_nrt = 0;                               /* not answered: none known, so the next draw asks again
+                                                            * (a title left blank here was never read again) */
     s_rt_miss = 0;
 }
 static const char *title_of(uint32_t id, int ask)   /* ask: a listed room's (a miss reads them again) */
@@ -670,7 +745,7 @@ static void lobby_of(void)
         for (k = 0; k < SB_MAX_PEERS && e->host; k++)
             if (s_g.state.peer[k].idx == e->host) r->ping = s_g.state.peer[k].ping;
         r->flags = (uint8_t)((e->flags & SB_RF_PLAYING ? OM_ODR_PLAYING : 0) |
-                             (e->flags & SB_RF_PRIVATE ? OM_ODR_PRIVATE : 0));
+                             (e->flags & SB_RF_PRIVATE ? OM_ODR_PRIVATE : 0) | (e->flags & SB_RF_MINE ? OM_ODR_MINE : 0));
     }
     for (i = 0; s_l.np < OM_OD_PEERS; i++) {               /* us first, then the helper's (onglue.c om_glue_peer) */
         om_glue_row w;
@@ -682,6 +757,7 @@ static void lobby_of(void)
         o->idx = w.idx;
         o->ping = w.ping;
         o->where = w.where;                                 /* OM_HLP_* and OM_ODP_* agree (onui.h) */
+        o->host = w.host;
         s_l.np++;
     }
     s_l.game = s_g.rhandle ? title_of(s_g.rgame, 0) : 0;   /* a guest's room head and the chip (art audit) */
@@ -702,7 +778,7 @@ static uint8_t s_cok;
 static uint16_t lib_of(uint32_t id, void *ctx)
 {
     (void)ctx;
-    if (s_cok) return lib_cached(id);
+    if (s_cok || idx_hold()) return lib_cached(id);
     s_fid = id;
     s_flib = 0xFFFFu;
     idx_scan(find_one, 0);
@@ -723,7 +799,7 @@ static void link_tick(void)
     }
     if (om_glue_quiet(&s_g)) {                             /* the card's reads: between POLLs only */
         if (s_hostq != 0xFFFFu) { uint16_t at = s_hostq; s_hostq = 0xFFFFu; host_now(at); }   /* its request: next tick */
-        if (!s_cok && s_u.sess.st == OM_SS_ONLINE) cache_read();
+        if (s_u.sess.st == OM_SS_ONLINE) cache_tick();
         if (s_rt_miss) titles();
         load_check();
         if (s_g.rgame != s_cov_id) {                       /* one game's library entry a frame (lib_dir) */
@@ -732,10 +808,11 @@ static void link_tick(void)
         } else
             om_onart_step(&s_oa, lib_of, 0);
     }
-    if (s_u.sc == OM_SC_CHANGE_GAME && !s_room_ok && s_cok) room_list();
+    change_list();
     lobby_of();
     s_l.room_ok = s_room_ok;
     s_l.checking = s_checking;
+    if (s_go == 1 && !s_g.load.game) s_go = 0;             /* its start was cancelled before the launch went */
     rows_lib();
     cover_set((uint8_t)!om_glue_quiet(&s_g));
     om_audio_hold = (uint8_t)om_glue_sd_hold(&s_g);        /* the music's refill waits for the reply (audio.h) */
@@ -750,7 +827,7 @@ static void game_list(void)
     if (s_u.act.kind == OM_LA_GAMES) { s_u.act.kind = OM_LA_NONE; s_gq = 8; }
     else if (s_u.sc == OM_SC_CHANGE_GAME && !s_room_ok && !s_gq && !(sbc_helper_caps & SB_CAP_MENU))
         s_gq = 8;                                          /* no MY_GAMES: its list is its own folder, not the card's */
-    if (s_u.sc == OM_SC_CHANGE_GAME && !s_room_ok && s_cok) room_list();
+    change_list();
 }
 /* before LAUNCHER.BIN's body is read: LOADING to the helper, then the UART quiet with the call left up (the game's own
  * code redials the helper) */
@@ -767,12 +844,14 @@ static void link_exit(void)
 }
 static void link_shutdown(void)
 {
+    uint8_t unread = s_g.my_unread;
     if (s_g.st >= OM_GS_NAME) sbc_bye(0);
     om_nh_hangup();
     om_glue_init(&s_g);
     s_g.debug = om_online_keep.debug;
     om_pad_remote = 0;
     om_glue_set_my_games(&s_g, s_ngames, my_at);
+    s_g.my_unread = unread;
     om_art_want_lib = 0;                                   /* the library's own art again */
     om_art_want_near[0] = om_art_want_near[1] = 0;
     om_art_hold = 0;
@@ -809,12 +888,14 @@ static void terms_tick(void)
 {
     uint32_t size = 0;
     int w = om_terms_want();
-    if (w < 0 || !om_glue_quiet(&s_g)) return;
+    uint32_t t = s_diag.tmo;
+    if (w < 0 || !om_glue_quiet(&s_g) || idx_silent()) return;   /* (idx_rd's rule: asked once the card answers) */
     idx_close();
     om_art_invalidate();                                   /* ART.PAK closed first (idx_rd) */
     if (om_sd_size("/aether/TERMS.TXT", &size) != 0 || (s_fd = om_sd_open("/aether/TERMS.TXT")) < 0) size = 0;
     s_at = 0;
     om_terms_load(t_rd, size, (uint8_t)w);
+    idx_asked(t);
     idx_close();
 }
 #endif
@@ -881,14 +962,19 @@ static void online_ret_mark(void)
 #endif
 static void prefs_due(void)
 {
-    if (s_prefs && sd_free()) { s_prefs = 0; prefs_save(); }
+    uint32_t t = s_diag.tmo;
+    if (s_prefs && sd_free() && !idx_silent()) { s_prefs = 0; prefs_save(); idx_asked(t); }   /* (idx_rd's rule) */
 }
 static void prefs_load(void)
 {
     om_art_invalidate();                                   /* ART.PAK closed first (idx_rd) */
     char t[32];
-    uint32_t n;
-    if (om_sd_read_all("/aether/ONLINE.INI", t, sizeof t, &n) || n < 20) return;
+    uint32_t n, t0 = s_diag.tmo;
+    int r;
+    if (idx_silent()) return;                              /* (idx_rd's rule) */
+    r = om_sd_read_all("/aether/ONLINE.INI", t, sizeof t, &n);
+    idx_asked(t0);
+    if (r || n < 20) return;
     s_u.at_start = t[9] == '1';
     s_u.pop_all = t[19] == '1';
 }

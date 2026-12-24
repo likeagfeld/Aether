@@ -23,8 +23,9 @@ enum { OM_KEY_LT = 37, OM_KEY_GT, OM_KEY_DEL, OM_KEY_DONE, OM_KEY_N };
 
 enum { OM_HL_NONE, OM_HL_CREATE, OM_HL_ROOM, OM_HL_PEER, OM_HL_CLASSIC };
 typedef struct { uint8_t kind, id, flags; char name[OM_NAME_MAX + 1]; } om_onhl;
-enum { OM_HLF_PLAYING = 1, OM_HLF_PRIVATE = 2 };   /* a room's flags (ondraw.h OM_ODR_* agree) */
-enum { OM_HLP_LOBBY, OM_HLP_ROOM, OM_HLP_PLAYING };  /* a player's place (ondraw.h OM_ODP_* agree) */
+enum { OM_HLF_PLAYING = 1, OM_HLF_PRIVATE = 2, OM_HLF_MINE = 4 };   /* a room's flags (ondraw.h OM_ODR_* agree) */
+enum { OM_HLP_LOBBY, OM_HLP_ROOM, OM_HLP_PLAYING, OM_HLP_LOADING, OM_HLP_RETURNING, OM_HLP_RECONNECTING,
+       OM_HLP_OFFLINE };                            /* a player's place (ondraw.h OM_ODP_* agree) */
 /* a player's card (F2.3, F2.b1, F2.b2): its rows */
 enum { OM_PR_ASK, OM_PR_NEW, OM_PR_MINE };
 
@@ -106,8 +107,15 @@ int om_onui_launch(om_onui *u, uint8_t kind);       /* OM_LK_*: 1 = may launch n
 #define OM_ON_COUNTDOWN 1
 #endif
 void om_onui_count(om_onui *u, uint8_t n);
+/* the call's first room read is in. back 0, a redial: in a room the helper held, "Rejoin?" (Leave it: then a held New
+ * room). OM_RET_BACK, the boot after the room's own game: the room, and its news as a notice. OM_RET_STARTING (2026-12-22,
+ * the user): a redial whose held room's game is already starting -- no question, the room; the load follows from it */
+enum { OM_RET_BACK = 1, OM_RET_STARTING = 2 };
 void om_onui_returned(om_onui *u, int back, const char *news);
 /* the room's news changed while we are in it (host changed, start cancelled, someone left): on the room's head for
  * frames frames (the glue counts them down), never a dialog */
 void om_onui_news(om_onui *u, const char *news, uint16_t frames);
+/* Change game open with the card's games not read and the card not answering (onnet.c): back on the room, told why */
+#define OM_ONUI_NO_CARD "The SD card isn't answering"
+void om_onui_no_card(om_onui *u);
 #endif
