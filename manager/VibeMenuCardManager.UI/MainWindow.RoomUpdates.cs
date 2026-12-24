@@ -13,6 +13,13 @@ namespace VibeMenuCardManager.UI;
 
 public sealed partial class MainWindow
 {
+    /// <summary>Tests answer "The card stopped responding" without showing it: true = Try again, false = Skip lobby
+    /// updates, null = the window was closed. The window and the line it would show.</summary>
+    public Func<MainWindow, string, Task<bool?>>? LobbyStoppedPrompt;
+    /// <summary>"Skip lobby updates" was chosen: until the Card Manager is closed (never kept: the box is ticked again at
+    /// every start).</summary>
+    public bool LobbySkipped { get; private set; }
+
     public readonly CheckBox LobbyBox = new() { IsChecked = true, IsVisible = false, VerticalAlignment = VerticalAlignment.Center };
     /// <summary>Discs a lobby update was refused for, by card: not counted and not tried again while the app runs.</summary>
     readonly Dictionary<string, HashSet<string>> _lobbyRefused = new(StringComparer.OrdinalIgnoreCase);
@@ -29,6 +36,7 @@ public sealed partial class MainWindow
             load.LobbyRefused = _lobbyRefused.GetValueOrDefault(load.Root) ?? new(StringComparer.Ordinal);
             load.LobbyUpdates = RoomUpdates.Find(OnlineList, load.Root);
             load.UpdateLobby = LobbyBox.IsChecked == true;
+            load.SkipLobby = LobbySkipped;
         }
         UpdateStatusCounts();
     }
@@ -43,10 +51,44 @@ public sealed partial class MainWindow
     /// <summary>The box says how many discs, and is there only when there are some (ticked or not).</summary>
     void ShowLobbyBox()
     {
-        int n = Load is { Problem: null } load ? load.LobbyUpdates.Count(u => !load.LobbyRefused.Contains(u.Folder)) : 0;
+        int n = Load is { Problem: null } load && !LobbySkipped ? load.LobbyUpdates.Count(u => !load.LobbyRefused.Contains(u.Folder)) : 0;
         LobbyBox.Content = RoomUpdateText.Tick(n);
         ToolTip.SetTip(LobbyBox, RoomUpdateText.TickTip);
         LobbyBox.IsVisible = n > 0;
+    }
+
+    /// <summary>The card stopped responding in a lobby update: the line, and two ways on. "Try again" saves again;
+    /// "Skip lobby updates" leaves every lobby as it is until the Card Manager is closed (a save that was stopped is then
+    /// made without them); closing the question changes nothing. saveStopped: the save itself was stopped (an earlier
+    /// update could not be finished), so the player's changes are still unsaved.</summary>
+    async Task LobbyStopped(string line, bool saveStopped)
+    {
+        bool? again = await (LobbyStoppedPrompt ?? AskLobbyStopped)(this, line);
+        if (again == null) return;
+        if (again == true) { await SaveChanges(); return; }
+        LobbySkipped = true;
+        RefreshLobbyUpdates();
+        ShowLobbyBox();
+        if (saveStopped && Load is { Problem: null } load && CardEditSession.HasChanges(load)) await SaveChanges();
+        else Status.Text = RoomUpdateText.Skipped;
+    }
+
+    static async Task<bool?> AskLobbyStopped(MainWindow owner, string line)
+    {
+        bool? result = null;
+        var w = new Window { Title = RoomUpdateText.CardStoppedTitle, Width = 480, SizeToContent = SizeToContent.Height, CanResize = false };
+        var again = new Button { Content = RoomUpdateText.TryAgain, IsDefault = true };
+        var skip = new Button { Content = RoomUpdateText.SkipLobby };
+        again.Click += (_, _) => { result = true; w.Close(); };
+        skip.Click += (_, _) => { result = false; w.Close(); };
+        w.Content = new StackPanel { Margin = new Avalonia.Thickness(16), Spacing = 12, Children =
+        {
+            new TextBlock { Text = line, TextWrapping = Avalonia.Media.TextWrapping.Wrap },
+            new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { skip, again } },
+        } };
+        AppTheme.ApplyToWindow(w);
+        await w.ShowDialog(owner);
+        return result;
     }
 
     /// <summary>Where Save changes finds a lobby's file: kept beside the patches when the games list was fetched.</summary>

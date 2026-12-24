@@ -215,6 +215,9 @@ public sealed class CardLoad
     /// on by default: Save changes then updates them, after everything else is saved.</summary>
     public List<Online.RoomUpdate> LobbyUpdates = [];
     public bool UpdateLobby = true;
+    /// <summary>"Skip lobby updates", chosen after the card stopped responding in one: until the Card Manager is closed no
+    /// lobby is updated and an update that did not finish is left as it is (it is finished in a later session).</summary>
+    public bool SkipLobby;
     /// <summary>Card folders of discs a lobby update was refused for (changed since they were made): not counted and
     /// not tried again.</summary>
     public HashSet<string> LobbyRefused = new(StringComparer.Ordinal);
@@ -234,7 +237,12 @@ public sealed class ApplyReport
 
 /// <summary>A card operation was stopped (cancelled, or the confirmed volume changed under it) after some staged
 /// edits had already been applied and then rolled back.</summary>
-public sealed class ApplyStoppedException(string message, Exception inner) : IOException(message, inner);
+public sealed class ApplyStoppedException(string message, Exception inner) : IOException(message, inner)
+{
+    /// <summary>The card stopped responding in a lobby update: the line for the player, who is then asked to try again
+    /// or to skip lobby updates. Null for every other stop.</summary>
+    public string? LobbyStop { get; init; }
+}
 
 public static class CardEditSession
 {
@@ -481,7 +489,7 @@ public static class CardEditSession
         if (load.StaleBucketArt.Count > 0)
             o.Add($"update the folder logo (FOLDER.PNG) of {string.Join(", ", load.StaleBucketArt.Select(b => "/" + OnlineBuckets.RootOf(b)))} " +
                   "to the current one (an earlier Card Manager's; a logo you made yourself is never replaced)");
-        if (load.PendingRoomUpdate is string cutOff)
+        if (load.PendingRoomUpdate is string cutOff && !load.SkipLobby)
             o.Add(Online.RoomUpdateText.Plan(Online.RoomUpdateText.Name(cutOff)));
         if (LobbyToUpdate(load) > 0)       // which games, by name: the player agrees to a write into each of them
             o.Add(Online.RoomUpdateText.PlanLobby([.. load.LobbyUpdates.Where(u => !load.LobbyRefused.Contains(u.Folder)).Select(u => u.Title)]));
@@ -502,10 +510,10 @@ public static class CardEditSession
         load.Rows.Any(r => r.Dirty) || load.Folders.Any(f => f.Dirty) || ChangedUserEditKeys(load).Count > 0 ||
         load.PendingRestoreFrom != null || DiscSetsDirty(load) || ChangedCheatKeys(load).Count > 0 || SettingsChanged(load) ||
         ChangedPerGame(load).Count > 0 || load.PendingThemes.Count > 0 || load.BucketMoves.Count > 0 || load.OnlineRenames.Count > 0 || load.PendingAdds.Count > 0 || load.PendingOnlineDiscs.Count > 0 || load.StaleBucketArt.Count > 0
-        || load.UnlistedOnlineDiscs.Count > 0 || load.OnlineArtMissing || load.PendingRoomUpdate != null || LobbyToUpdate(load) > 0;
+        || load.UnlistedOnlineDiscs.Count > 0 || load.OnlineArtMissing || (load.PendingRoomUpdate != null && !load.SkipLobby) || LobbyToUpdate(load) > 0;
 
     /// <summary>How many discs this save updates the lobby on: the ones found, while the box is ticked.</summary>
-    public static int LobbyToUpdate(CardLoad load) => load.UpdateLobby ? load.LobbyUpdates.Count(u => !load.LobbyRefused.Contains(u.Folder)) : 0;
+    public static int LobbyToUpdate(CardLoad load) => load.UpdateLobby && !load.SkipLobby ? load.LobbyUpdates.Count(u => !load.LobbyRefused.Contains(u.Folder)) : 0;
 
     public static bool SettingsChanged(CardLoad load) => load.SettingsEdit != null && !load.SettingsEdit.SameAs(load.Settings);
 
@@ -588,14 +596,23 @@ public static class CardEditSession
         // a room update that was cut off is finished before anything else: until it is, its disc reads as no online
         // disc and would be un-listed (it cannot be undone, and need not be: it only completes that disc)
         fs.Verify();
-        try { if (Online.RoomUpdates.ResumePending(fs) is string resumed) report.Steps.Add(resumed); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException && e is not CardChangedException)
+        string? unfinishedGame = (load.PendingRoomUpdate ?? Online.RoomUpdates.Pending(fs.Root)) is string unfinishedIn ? Online.RoomUpdateText.Name(unfinishedIn) : null;
+        if (load.SkipLobby)
         {
-            // the disc could not be finished (the card does not take or give back what is written): nothing else is
-            // written, the journal stays for the next try
-            throw new ApplyStoppedException(About.AppLog.Say($"Save changes stopped: {Online.RoomUpdateText.CutOffFailed}",
-                $"Save changes stopped: {Online.RoomUpdateText.CutOffFailed} ({e.Message})"), e);
+            // "Skip lobby updates": an update that did not finish is left exactly as it is, with what is kept for it
+            // (PreSaveChecks refuses a save that would move games meanwhile); a later session finishes it
+            if (File.Exists(fs.Host(Online.RoomUpdates.JournalSdPath))) report.Steps.Add(Online.RoomUpdateText.StillUnfinished(unfinishedGame));
         }
+        else
+            try { if (Online.RoomUpdates.ResumePending(fs) is string resumed) report.Steps.Add(resumed); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException && e is not CardChangedException)
+            {
+                // the disc could not be finished (the card does not take or give back what is written): nothing else is
+                // written, the journal stays for the next try; the player is asked to try again or to skip lobby updates
+                throw new ApplyStoppedException(About.AppLog.Say($"Save changes stopped: {Online.RoomUpdateText.CutOffFailed}",
+                    $"Save changes stopped: {Online.RoomUpdateText.CutOffFailed} ({e.Message})"), e)
+                { LobbyStop = Online.RoomUpdateText.StoppedLine(0, unfinishedGame ?? "") };
+            }
         var plans = new List<MovePlan>();
         bool journalOurs = false;
         // a plan's own record of where an image goes wins (a renamed disc's .cue: its old file is set aside as .cue.bak)
@@ -1054,6 +1071,7 @@ public static class CardEditSession
                     meter?.Item(line);
                 }, load.LobbyRefused);
                 report.Steps.AddRange(Online.RoomUpdates.Lines(report.Lobby));
+                foreach (string rawLine in report.Lobby.Log) About.AppLog.Write("lobby update: " + rawLine);       // the raw errors: the log only
             }
             return report;
         }
