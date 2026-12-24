@@ -97,7 +97,7 @@ SD card
 
 ![Aether Online in action](docs/images/online-demo.gif)
 
-Play Saturn games online in lobbies and rooms, over a NetLink modem. Aether Online runs on the edge model designed by **eaudunord**.
+Play Saturn games online in lobbies and rooms, over a NetLink modem. Aether Online is built on the edge model designed by **eaudunord**: each player gets an input delay from their own line. It also uses his NetLink tunnel and matchmaking server.
 
 **Getting online**
 
@@ -154,10 +154,15 @@ Press A on **Aether Online** at the top of the game list. **Connect** goes onlin
 <img src="docs/images/online-popup.webp" width="480" alt="The Aether Online popup">
 
 - **Lobby:** rooms on the left, each with its game's cover, and free players on the right. **New room** opens your own room. A on a room offers **Play**, **Watch** or **Cancel**.
-- **Room:** up to 16 people. The game sets how many play; the rest wait their turn or watch. The host sets **Room** (Public or Private) and **Delay** (the input delay) at the top right.
+- **Room:** up to 16 people. The game sets how many play; the rest wait their turn or watch. **Room** (Public or Private) and **Delay** (the input delay) are at the top right for everyone to see; the host changes them.
+- **Delay:** a new room starts on **Per player**, built on the edge model designed by eaudunord. Each player gets a delay from their own line, instead of one delay for the whole room. The other choices are Adaptive, Fixed and At breaks, which keep one delay for the room (see the [Glossary](#glossary)). The host changes it with A on **Delay**, or on the phone page. A change to or from Per player starts with the next game, and the room keeps its Delay until the host changes it again.
+  - **To switch a room back to Adaptive:** the host moves up to **Delay** and presses A once, so it reads Adaptive, before starting the game.
+  - Per player can't be switched on or off during a game.
+  - What to expect from it is under [Known issues](#known-issues).
+- **Same version:** everyone in a room needs the same version of the game's online disc, watchers too. With another version you can't play that game (Other version in the [Glossary](#glossary)); **Update** in the Card Manager remakes your disc. A disc shows its version on its own screens, the ones Lite players use, as `Game 1A2B3C  Lobby 261222`: Game is that game's patch, Lobby the lobby and room program on every disc. Both have to match.
 - **Seats:** take an open seat with A. A green dot on a seat means that player is ready. The host picks the game with Y, can move players, and presses Start.
-- **Start:** every Saturn counts down 5 seconds and boots the game together.
-- **Leaving:** A+B+C+Start leaves the game; it goes on for the others. The host's A+B+C+Start ends it for everyone.
+- **Start:** every Saturn counts down 5 seconds and boots the game together. In a game that uses the host's save, the save is sent before play begins, and a big one is slow: Virtua Fighter 2 can take over a minute. If the room asks the host about a player who hasn't loaded, answer **Wait**.
+- **Leaving:** A+B+C+Start leaves the game, in every game; it goes on for the others. The host's A+B+C+Start ends it for everyone. In the first 5 seconds after a game starts it does nothing: press it again once the game runs.
 - **After a game:** every Saturn goes back to the room by itself. B stays offline instead.
 - **Host from the game list:** a game in AetherOnlineGames has **Aether Online** as the first row of its Launch Options. It opens a room for that game.
 - **Not online yet?** That row goes online first. The first time, it asks for your name.
@@ -187,7 +192,7 @@ Press A on **Aether Online** at the top of the game list. **Connect** goes onlin
 
 **Played on real Saturns** means we've played a clean game of it on two real Saturns. It isn't a promise that every mode works. **Lite** games also play without a Satiator (see [below](#playing-without-a-satiator-aether-online-lite)). Lite is new for every game but Saturn Bomberman, Blast Chamber and Burning Rangers: it works in our emulator tests, but hasn't been tried on a real Saturn yet. Everyone in a room needs the same online disc, watchers too. Guardian Heroes needs the US Redump dump (TOSEC only has the European release).
 
-Aether Online is by FARKUS & Rudger, on eaudunord's edge model, NetLink tunnel and matchmaking server. Burning Rangers' two-player mode builds on Bo Bayles' restored co-op patch and smooth camera. More in [CREDITS.md](CREDITS.md).
+Aether Online is by FARKUS & Rudger. It is built on the edge model designed by eaudunord, and it uses his NetLink tunnel and matchmaking server. Burning Rangers' two-player mode builds on Bo Bayles' restored co-op patch and smooth camera. More in [CREDITS.md](CREDITS.md).
 
 ### Playing without a Satiator (Aether Online Lite)
 
@@ -492,7 +497,7 @@ A little: every Saturn runs the game in step, so each press waits a few frames f
 
 **33. How do I leave a game?**
 
-Press A+B+C+Start. The game goes on for the others; if you're the host, it ends for everyone. Your Saturn goes back to the room; press B to stay offline instead.
+Press A+B+C+Start, in any game. In the first 5 seconds after a game starts it does nothing, so press it again once the game runs. The game goes on for the others; if you're the host, it ends for everyone. Your Saturn goes back to the room; press B to stay offline instead.
 
 **34. Can I watch instead of play? What is the wait line?**
 
@@ -562,6 +567,15 @@ In Game Reset can't return from a few games, such as the Grandia translation, an
 - **Winter Heat can freeze at the start of an event** (seen once). See [what to send](#troubleshooting).
 - **An online game that can't get back to Aether stops on a solid orange screen.** Switch the Saturn off and on.
 - **Three Dirty Dwarves can drop the call when the game starts.**
+- **When a player leaves a Per player game, the others stand still for about 3 seconds.** Then they play on.
+- **In a Per player game the delay rises for a minute or so after a loading screen.** Then it comes back down.
+- **Per player with three or more players is a known limit.** It has been played on real Saturns with two players only. Every player's helper has to reach every other player's, so one poor line makes everyone wait. If a bigger game stutters, the host can switch the room back to Adaptive for the next game (see [Playing](#playing)).
+- **A Per player game needs every player there from the start, with no empty seat between them.** If not, that game runs on Adaptive and nothing says so.
+- **In a Per player game, a player whose link goes quiet for 3 seconds is out of that game.** Their Saturn goes back to the room, and their character stands idle for the others. If the host's link drops, the game ends for everyone.
+- **If a player's helper is out of date, a Per player game doesn't start.** The room's news line and the phone page name who has to update; the box on the Saturn doesn't. The host can pick another Delay to play anyway.
+- **A leave pressed in the first 5 seconds after a game starts does nothing.** Press A+B+C+Start again once the game runs.
+- **Games that share the host's save can take long to start.** Virtua Fighter 2 takes over a minute. If the room asks the host about a player who hasn't loaded, answer **Wait**.
+- **After a dropped call, a guest's game can say it saved and keep nothing.** That lasts until the console is reset or the game is started again; what you earn before then is gone at power-off.
 - Finding games added inside folders at start-up hasn't been tested on real hardware yet.
 - In Game Reset can't return to Aether from a few games, such as the Grandia English translation; they reset the console instead.
 - A few games with a very large disc header can't use In Game Reset when forced to JHL, such as Rise 2, World Series Baseball and Worldwide Soccer. In those games, A+B+C+Start goes to the CD player. Auto runs them under CWX, where it works.
