@@ -1703,6 +1703,8 @@ MUTATIONS = [
     (PY, "per player: a rejoined seat catches up from before its drop", "                self.decided, self.last_run = f, -1\n",
      "                self.decided = f\n"),
     (PY, "edge checks: the host's own are not compared", "            self._own_checks()\n            return   ", "            return   "),
+    (PY, "feed: a late frame under the forgotten ones stays", "            self.low = min(self.low, frame) ", "            pass "),
+    (PY, "feed: a frame too few is kept", "        while self.low < self.sent - LS_KEEP:", "        while self.low <= self.sent - LS_KEEP:"),
     (PY, "edge pass: a step for every datagram", "        self._on_checks(p, body[4], tail or b\"\")",
      "        self._edge_tick(self.L.clock())\n        self._on_checks(p, body[4], tail or b\"\")"),
     (PY, "edge pass: a step for every read of our Saturn", "            self._own_checks()\n            return   ",
@@ -1850,6 +1852,8 @@ def main():
                 mods = ["test_per_player", "test_edge"]
             elif what.startswith("edge budget:"):
                 mods = ["test_edge.SameBudget"]
+            elif what.startswith("feed:"):
+                mods = ["test_peer_bounds"]
             elif what.startswith("edge pass:"):
                 mods = ["test_edge_pass"]
             elif what.startswith("edge checks:"):

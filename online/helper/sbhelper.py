@@ -4403,7 +4403,7 @@ class LsFeed:
         self.loading = False            # it went quiet past a run's gap after that packet (LS_LOAD_S)
         self.run = -1                   # the latest run of the game's input step we have its pad for
         self.pad = 0
-        self.bundles = {}
+        self.bundles, self.low = {}, 0  # low: no bundle under this frame is held
         self.have = 0                   # bundles held for every frame below this
         self.sent = 0                   # the next bundle to send the Saturn
         self.credit = 0
@@ -4687,6 +4687,7 @@ class LsFeed:
         in (None: not known; its first copy says)."""
         if self.have <= frame < self.have + LS_KEEP:    # a frame past this comes again: the host re-sends from `have`
             self.bundles[frame] = bytes(row)
+            self.low = min(self.low, frame)     # our Saturn's run may be past what is still to come
             if self.sent <= frame < self.run + self.queue and self.run >= 0 and not self.loading:
                 self.ready_t.setdefault(frame, self.clock())
             if pframe is not None and lead is not None and frame not in self.pframe:
@@ -4704,11 +4705,12 @@ class LsFeed:
             self.have += 1
             if self.have % LS_DIGEST_EVERY == 0:
                 self.digests.append((self.have, self.digest.hexdigest()[:16]))
-        for f in [f for f in self.bundles if f < self.sent - LS_KEEP]:
-            del self.bundles[f]
-            self.ready_t.pop(f, None)
-            self.pframe.pop(f, None)
-            self.lead.pop(f, None)
+        while self.low < self.sent - LS_KEEP:
+            if self.bundles.pop(self.low, None) is not None:
+                self.ready_t.pop(self.low, None)
+                self.pframe.pop(self.low, None)
+                self.lead.pop(self.low, None)
+            self.low += 1
 
     def _lead(self, run, lead, now, current):
         if not self.v3:
