@@ -10,6 +10,7 @@ import sys
 import unittest
 import zlib
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -226,6 +227,18 @@ class ListRow(Room):
             self.assertEqual(self.feed["games"][0]["rooms"], want)
         self.assertEqual(want[0]["body"], want[1]["body"])          # another room program, the same body
         self.assertEqual(mkrooms.feed_problems(self.feed, str(self.tmp)), [])
+
+    def test_the_command_writes_the_feed_and_the_helpers_table(self):
+        cue = self.make(A)
+        self.cut(cue)
+        feed, helper = self.tmp / "games.json", self.tmp / "sbhelper.py"
+        feed.write_text(json.dumps(self.feed))
+        helper.write_text("ROOM_PROGRAMS = {}\n")
+        with mock.patch.multiple(mkrooms, FEED=str(feed), HELPER=str(helper)):
+            self.assertEqual(mkrooms.main(["add", "SBONE", str(cue)]), 0)
+        row = json.loads(feed.read_text())["games"][0]["rooms"][0]
+        self.assertEqual(row["body"], roomdisc.body_md5(self.track(cue)))
+        self.assertIn('0x%s, "newest", "v0.9", "1.1"' % row["id"], helper.read_text())
 
     def test_a_disc_that_is_not_the_entrys_or_not_as_built_adds_nothing(self):
         a, b = self.make(A, name="a"), self.make(B, name="b")

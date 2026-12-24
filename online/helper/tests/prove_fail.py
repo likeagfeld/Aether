@@ -2155,6 +2155,7 @@ MUTATIONS = [
     (MKROOMS, "room list: the one that would be newest is not looked for", "    bad = feed_problems(feed, folder)\n    if bad:\n        for (rows", "    bad = []\n    if bad:\n        for (rows"),
     (MKROOMS, "room list: the only one can be retired", "                raise ListError(\"%s: no other room program is left to be newest\" % e[\"disc\"])", "                continue"),
     (MKROOMS, "room list: two newest", "        if len(newest) != 1:", "        if not newest:"),
+    (MKROOMS, "room list: a row without its body md5 passes", "MD5.match(r.get(\"body\") or \"\") and ", ""),
     (MKROOMS, "room list: a table typed by hand passes", "        if not m or m.group(0) != table(feed):", "        if not m:"),
     (MKROOMS, "room list: a file that is not its sha256 passes", "        if hashlib.sha256(data).hexdigest() != p.get(\"sha256\"):", "        if False:"),
     (MKROOMS, "room list: a file whose CRC is not its id passes", "        if crc != pid:", "        if False:"),
