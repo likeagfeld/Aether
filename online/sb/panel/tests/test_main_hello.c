@@ -1,6 +1,6 @@
 /* main.c's helper_hello and helper_boot on the host: run.sh cuts them and what they call of main.c into main_hello.inc.
  * After HELLO only a Lite disc sends MY_GAMES, and it is its own one game. The cards a player sees from the boot to the
- * panel: "Joining the game" for a start this disc was booted for, "Joining the lobby" for a disc started alone. */
+ * panel: "Calling your DreamPi or PC" until WELCOME, then "Joining the game" for a start of this disc, else "the lobby". */
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -9,6 +9,7 @@
 #include "bupraw.h"
 #include "igrkeep.h"
 #include "look.h"
+#include "panel/panel.h"
 #include "patches/common/igrdiag.h"
 #include "sbc.h"
 
@@ -30,7 +31,7 @@ static int hellos, own, games, checks, fails;
 
 #define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("%s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
 
-static struct { char caption[48]; } PN;
+static panel_t PN;
 uint32_t sbc_pending_game;
 int sbc_error;
 static uint32_t welcome;                /* the game WELCOME says is starting */
@@ -39,10 +40,16 @@ static int  dcd, deaf;                  /* a call is up; HELLOs nobody answers *
 static bool g_helper_expected;
 static char said[200], done[200];       /* the cards in order; the cards up when the slow steps after WELCOME ran */
 
-static void say(const char* c)
+void panel_busy(panel_t* p, const char* c)
 {
-    snprintf(PN.caption, sizeof(PN.caption), "%s", c);
-    strcat(strcat(said, c), "|");
+    snprintf(p->caption, sizeof(p->caption), "%s", c);
+    p->screen = PANEL_S_BUSY;
+    p->dirty = 1;
+}
+static void pn_show(void)               /* every card drawn, the same one again too */
+{
+    PN.dirty = 0;
+    strcat(strcat(said, PN.caption), "|");
 }
 static bool link_open(void) { return true; }
 static void link_close(void) {}
@@ -85,7 +92,7 @@ bool sbc_my_games(uint8_t gen, int total, const char* (*game_at)(int i, uint32_t
 
 static bool helper_dial(void) { say(words("Calling the helper...", "Calling your DreamPi or PC" ELL)); return helper_hello(); }
 
-#define CALLING "Calling your DreamPi or PC\x80|"
+#define CALL    "Calling your DreamPi or PC\x80|"
 #define GAME    "Joining the game\x80|"
 #define LOBBY   "Joining the lobby\x80|"
 
@@ -106,6 +113,8 @@ static void boot(const char* what, int up, uint32_t start, uint32_t caps, int un
     hellos = own = games = 0;
     said[0] = done[0] = '\0';
     strcpy(PN.caption, "Looking for the modem\x80");
+    PN.screen = PANEL_S_BUSY;
+    PN.dirty = 0;
     if (!helper_boot()) CHECK(g_helper_expected && !dcd && helper_boot(), "%s: no helper", what);
     CHECK(!strcmp(said, want), "%s: '%s', not '%s'", what, said, want);
     if (caps & SB_CAP_LAUNCH) return;       /* no second HELLO */
@@ -128,22 +137,41 @@ int main(void)
     hello("a MiSTer helper with its own folder", IGR_WHY_NO_GUARD, SB_CAPS | SB_CAP_MENU | SB_CAP_LAUNCH, 0);
     hello("a helper that takes no list", IGR_WHY_NO_GUARD, SB_CAPS, 0);
     const uint32_t menu = SB_CAPS | SB_CAP_MENU, mister = menu | SB_CAP_LAUNCH;
-    boot("a room's start, the call kept", 1, BM, menu, 0, GAME);
-    boot("a room's start, the first HELLO lost", 1, BM, menu, 1, GAME);
-    boot("a room's start, dialled anew", 0, BM, menu, 0, CALLING GAME);
-    boot("a room's start, the call left up is dead", 1, BM, menu, 2, GAME CALLING GAME);
-    boot("started alone, a call up", 1, 0, menu, 0, GAME LOBBY);
-    boot("started alone, no call up", 0, 0, menu, 0, CALLING);
-    boot("another disc's start", 1, 0xFE60B651u, menu, 0, GAME LOBBY);
-    boot("a MiSTer helper, started alone, a call up", 1, 0, mister, 0, GAME LOBBY);
-    boot("a MiSTer helper, a room's start dialled anew", 0, BM, mister, 0, CALLING);
-    said[0] = '\0';                     /* the panel's own call again, not a boot: the look is known */
+    for (int up = 0; up < 2; up++) {
+        const char* call = up ? "the call left up" : "dialled";
+        boot(call, up, BM, menu, 0, CALL GAME);                     /* a room's or a partner's start */
+        boot(call, up, 0, menu, 0, CALL LOBBY);
+        boot(call, up, 0xFE60B651u, menu, 0, CALL LOBBY);           /* another disc's start */
+        boot(call, up, BM, mister, 0, CALL);                        /* the plain look: no card of Aether's more */
+        boot(call, up, 0, mister, 0, CALL);
+    }
+    boot("the first HELLO lost", 1, BM, menu, 1, CALL GAME);
+    boot("the call left up is dead", 1, BM, menu, 2, CALL GAME);
+    boot("the call left up is dead", 1, 0, menu, 2, CALL LOBBY);
+    for (int start = 0; start < 2; start++) {   /* a call again later on, the look and the name known */
+        welcome = start ? BM : 0;
+        dcd = 1;
+        said[0] = '\0';
+        CHECK(helper_boot() && !strcmp(said, start ? CALL GAME : CALL LOBBY), "a call again: '%s'", said);
+    }
+    boot("the plain look", 0, 0, mister, 0, CALL);
     dcd = 1;
-    CHECK(helper_boot() && !strcmp(said, "Rejoining the helper...|"), "the plain words: '%s'", said);
-    boot("started alone", 0, 0, menu, 0, CALLING);
     said[0] = '\0';
-    dcd = 1;
-    CHECK(helper_boot() && !strcmp(said, LOBBY), "a call again: '%s'", said);
+    CHECK(helper_boot() && !strcmp(said, "Rejoining the helper...|"), "the plain words: '%s'", said);
+    dcd = 0;                            /* nobody answers */
+    deaf = 9;
+    sbc_helper_caps = 0;
+    said[0] = '\0';
+    CHECK(!helper_boot() && !strcmp(said, CALL), "no answer: '%s'", said);
+    deaf = 0;
+    said[0] = '\0';                     /* the same line: drawn if another screen is up or a draw is due */
+    say(CALLING);
+    CHECK(!said[0], "drawn again: '%s'", said);
+    PN.screen = PANEL_S_LOBBY;
+    say(CALLING);
+    PN.dirty = 1;
+    say(CALLING);
+    CHECK(!strcmp(said, CALL CALL), "not drawn: '%s'", said);
     printf("test_main_hello: %d checks, %d failed\n", checks, fails);
     return fails != 0;
 }
