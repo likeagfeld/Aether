@@ -1,6 +1,7 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// "An update is ready for N online games on this card": the offer on opening a card, Update, Not now, and the lines
-// the player sees (all of them RoomUpdateText's). Headless; the disc is a made-up one the disc tools build.
+// "Update the lobby on N discs": the tick box below Save changes (on by default, there only when a disc can take
+// it), what Save changes then does, and the lines the player sees (all of them RoomUpdateText's). Headless; the disc
+// is a made-up one the disc tools build.
 using System.Security.Cryptography;
 using Avalonia.Controls;
 using VibeMenuCardManager.Core.Card;
@@ -21,12 +22,6 @@ public class RoomUpdatesUiTests(RoomDiscVectors v) : IClassFixture<RoomDiscVecto
     }
 
     static string Text(Control c) => string.Join("\n", Avalonia.LogicalTree.LogicalExtensions.GetSelfAndLogicalDescendants(c).OfType<TextBlock>().Select(b => b.Text));
-    static List<string> Buttons(MainWindow w) =>
-        [.. Avalonia.LogicalTree.LogicalExtensions.GetSelfAndLogicalDescendants(w.UpdateBanner.Child!).OfType<Button>().Select(b => (string)b.Content!)];
-    static void Click(MainWindow w, string label) =>
-        Avalonia.LogicalTree.LogicalExtensions.GetSelfAndLogicalDescendants(w.UpdateBanner.Child!).OfType<Button>().Single(b => (string?)b.Content == label)
-            .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-
     DiscIds Ids(string name) => DiscStamp.Parse(Convert.FromHexString(v.Info.GetProperty(name).GetProperty("stamp").GetString()!))!;
     byte[] Disc(string name) => File.ReadAllBytes(Path.Combine(v.Dir!, name, TrackName));
 
@@ -62,103 +57,155 @@ public class RoomUpdatesUiTests(RoomDiscVectors v) : IClassFixture<RoomDiscVecto
         return w;
     }
 
+    string TrackOf(string root) => Path.Combine(root, Folder.Replace('/', Path.DirectorySeparatorChar), TrackName);
+
+    /// <summary>The card saved once, as any card a player opens was: listed, its folder's logo there.</summary>
+    static void SavedOnce(string root)
+    {
+        var first = CardEditSession.Load(root, 20261223);
+        first.Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite ^= true;
+        CardEditSession.Apply(new VibeMenuCardManager.Core.Saves.CardFs(root), first, 20261223, null, CancellationToken.None);
+    }
+
     [SkippableFact]
-    public async Task Opening_a_card_offers_the_update_and_Update_does_it_and_says_so()
+    public async Task The_box_is_there_ticked_when_a_disc_can_take_it_and_Save_changes_updates_the_lobby()
     {
         NeedsDiscs();
         using var card = new TempCard();
         using var data = new TempCard();
         var (root, list) = Setup(card, data);
-        var (offer, buttons, status, again, count) = await HeadlessApp.Run(async () =>
+        SavedOnce(root);
+        var r = await HeadlessApp.Run(async () =>
         {
             var w = Window(root, list, data.Dir);
-            string offer = w.UpdateBanner.IsVisible ? Text(w.UpdateBanner.Child!) : "";
-            var buttons = w.UpdateBanner.IsVisible ? Buttons(w) : new List<string>();
-            await w.UpdateRooms();
-            var r = (offer, buttons, w.Status.Text ?? "", w.UpdateBanner.IsVisible, w.RoomUpdateCount());
+            var before = (w.LobbyBox.IsVisible, w.LobbyBox.IsChecked, w.LobbyBox.Content as string, w.SaveChangesButton.IsEnabled, w.UnsavedText.Text ?? "", w.UpdateBanner.IsVisible);
+            await w.SaveChanges();
+            var after = (w.Status.Text ?? "", w.LobbyBox.IsVisible, w.SaveChangesButton.IsEnabled, w.RoomUpdateCount());
             w.Close();
-            return r;
+            return (before, after);
         });
-        Assert.Equal("An update is ready for 1 online game on this card.", offer);
-        Assert.Equal(["Update", "Not now"], buttons);
-        Assert.Equal("1 online game updated.", status);
-        Assert.False(again);                                                   // nothing left to offer
-        Assert.Equal(0, count);
-        Assert.True(Disc("B").AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(root, Folder.Replace('/', Path.DirectorySeparatorChar), TrackName))));
+        Assert.Equal((true, true, "Update the lobby on 1 disc", true), (r.before.Item1, r.before.Item2, r.before.Item3, r.before.Item4));
+        Assert.StartsWith("1 unsaved change", r.before.Item5);
+        Assert.False(r.before.Item6, "a banner offers the update: it belongs to the tick box only");
+        Assert.Contains("lobby updated on 1 disc", r.after.Item1);
+        Assert.StartsWith("Saved: ", r.after.Item1);
+        Assert.Equal((false, false, 0), (r.after.Item2, r.after.Item3, r.after.Item4));          // nothing left: no box, nothing to save
+        Assert.True(Disc("B").AsSpan().SequenceEqual(File.ReadAllBytes(TrackOf(root))));
         Assert.False(File.Exists(Path.Combine(root, "aether", "ROOM.UPD")));
         Assert.Contains(Folder + "/", File.ReadAllText(Path.Combine(root, "aether", OnlineIndex.Name)));
     }
 
+    /// <summary>In the top bar the box pushed the search box under the buttons and the online chip off the window (seen in
+    /// the packaged run at the default size): it has a row of its own, below Save changes, inside the window.</summary>
     [SkippableFact]
-    public async Task Not_now_puts_the_offer_away_for_this_card_and_nothing_is_written()
+    public async Task The_box_has_a_row_of_its_own_below_Save_changes_and_takes_no_room_from_the_top_bar()
     {
         NeedsDiscs();
         using var card = new TempCard();
         using var data = new TempCard();
         var (root, list) = Setup(card, data);
-        var (shown, after, reopened) = await HeadlessApp.Run(() =>
+        SavedOnce(root);
+        var r = await HeadlessApp.Run(() =>
         {
-            var w = Window(root, list, data.Dir);
-            bool shown = w.UpdateBanner.IsVisible;
-            Click(w, RoomUpdateText.NotNow);
-            bool after = w.UpdateBanner.IsVisible;
-            w.OpenCard(root);
-            bool reopened = w.UpdateBanner.IsVisible;
+            var w = Window(root, list, data.Dir);                               // shown at the default size
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Avalonia.Rect In(Control c) => Avalonia.VisualExtensions.TranslatePoint(c, new Avalonia.Point(0, 0), w) is { } p ? new Avalonia.Rect(p, c.Bounds.Size) : default;
+            var got = (w.LobbyBox.IsVisible, ReferenceEquals(w.LobbyBox.Parent, w.SaveChangesButton.Parent), In(w.LobbyBox), In(w.SaveChangesButton), w.ClientSize.Width);
             w.Close();
-            return Task.FromResult((shown, after, reopened));
+            return Task.FromResult(got);
         });
-        Assert.True(shown);
-        Assert.False(after);
-        Assert.False(reopened);
-        Assert.True(Disc("A").AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(root, Folder.Replace('/', Path.DirectorySeparatorChar), TrackName))));
+        Assert.True(r.Item1);
+        Assert.False(r.Item2, "the box is inside the top bar");
+        Assert.True(r.Item3.Width > 0 && r.Item3.Left >= 0 && r.Item3.Right <= r.Item5 + 0.5 && r.Item3.Top >= r.Item4.Bottom - 0.5,
+                    $"box {r.Item3}, Save changes {r.Item4}, window {r.Item5} wide");
     }
 
     [SkippableFact]
-    public async Task A_game_that_cannot_take_it_is_named_in_plain_words_and_a_cut_off_update_is_said_on_opening()
+    public async Task Unticked_nothing_is_offered_or_written_and_the_box_is_not_there_without_a_disc_for_it()
     {
         NeedsDiscs();
         using var card = new TempCard();
         using var data = new TempCard();
         var (root, list) = Setup(card, data);
-        string track = Path.Combine(root, Folder.Replace('/', Path.DirectorySeparatorChar), TrackName);
+        SavedOnce(root);
+        var r = await HeadlessApp.Run(async () =>
+        {
+            var w = Window(root, list, data.Dir);
+            w.LobbyBox.IsChecked = false;
+            var off = (w.LobbyBox.IsVisible, w.SaveChangesButton.IsEnabled, w.UnsavedText.Text ?? "", w.RoomUpdateCount());
+            await w.SaveChanges();
+            string status = w.Status.Text ?? "";
+            w.LobbyBox.IsChecked = true;
+            var on = (w.SaveChangesButton.IsEnabled, w.RoomUpdateCount());
+            // a list with no newer lobby for this disc: no box at all
+            w.SetOnlineListForTests(new OnlineGames { Games = [], Origin = "test" });
+            w.OpenCard(root);
+            bool none = w.LobbyBox.IsVisible;
+            w.Close();
+            return (off, status, on, none);
+        });
+        Assert.Equal((true, false, "No unsaved changes", 0), r.off);              // still there to tick again, and nothing to save
+        Assert.Equal("Nothing to save.", r.status);
+        Assert.Equal((true, 1), r.on);
+        Assert.False(r.none);
+        Assert.True(Disc("A").AsSpan().SequenceEqual(File.ReadAllBytes(TrackOf(root))));
+    }
+
+    [SkippableFact]
+    public async Task A_game_that_cannot_take_it_is_named_once_in_plain_words_and_a_cut_off_update_is_said_on_opening()
+    {
+        NeedsDiscs();
+        using var card = new TempCard();
+        using var data = new TempCard();
+        var (root, list) = Setup(card, data);
+        SavedOnce(root);
+        string track = TrackOf(root);
         // changed since it was made (a byte of another file on it, its sector written anew)
         byte[] changed = File.ReadAllBytes(track);
         var user = changed.AsSpan(30 * 2352 + 16, 2048).ToArray();
         user[100] ^= 1;
         VibeMenuCardManager.Core.Disc.Mode1Sector.Build(30, user).CopyTo(changed, 30 * 2352);
         File.WriteAllBytes(track, changed);
-        var (status, offeredAgain) = await HeadlessApp.Run(async () =>
+        var (status, box, save, reopened) = await HeadlessApp.Run(async () =>
         {
             var w = Window(root, list, data.Dir);
-            await w.UpdateRooms();
-            var r = (w.Status.Text ?? "", w.UpdateBanner.IsVisible);
+            await w.SaveChanges();
+            string status = w.Status.Text ?? "";
+            bool box = w.LobbyBox.IsVisible, save = w.SaveChangesButton.IsEnabled;
+            w.OpenCard(root);
+            var r = (status, box, save, w.LobbyBox.IsVisible);
             w.Close();
             return r;
         });
-        Assert.Equal("Made-up Game could not be updated. Make it again from your game image.", status);
-        Assert.False(offeredAgain);
+        Assert.Contains("Made-up Game could not be updated. Make it again from your game image.", status);
+        Assert.DoesNotContain("..", status);                                     // the line's own full stop is not doubled
+        Assert.False(box, "the disc that was refused is offered again");
+        Assert.False(save);
+        Assert.False(reopened);
         Assert.True(changed.AsSpan().SequenceEqual(File.ReadAllBytes(track)));
 
-        // a card whose update was cut off: said on opening, counted as a change to save, and not offered over it
+        // a card whose update was cut off: said on opening, counted as a change to save, and no box over it
         using var card2 = new TempCard();
         using var data2 = new TempCard();
         var (root2, list2) = Setup(card2, data2);
-        var first = CardEditSession.Load(root2, 20261223);                     // saved once: listed, its folder's logo there
-        first.Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite ^= true;
-        CardEditSession.Apply(new VibeMenuCardManager.Core.Saves.CardFs(root2), first, 20261223, null, CancellationToken.None);
+        SavedOnce(root2);
         var update = Assert.Single(RoomUpdates.Find(list2, root2));
         Assert.Throws<IOException>(() => RoomUpdates.Update(new VibeMenuCardManager.Core.Saves.CardFs(root2), update, File.ReadAllBytes(Path.Combine(v.Dir!, "b.bin")),
                                                            n => { if (n == 9) throw new IOException("the card was pulled"); }));
-        var (line, banner, save, unsaved) = await HeadlessApp.Run(() =>
+        var (line, lobby, canSave, unsaved, done) = await HeadlessApp.Run(async () =>
         {
             var w = Window(root2, list2, data2.Dir);
-            var r = (w.Status.Text ?? "", w.UpdateBanner.IsVisible, w.SaveChangesButton.IsEnabled, w.UnsavedText.Text ?? "");
+            var r = (w.Status.Text ?? "", w.LobbyBox.IsVisible, w.SaveChangesButton.IsEnabled, w.UnsavedText.Text ?? "");
+            await w.SaveChanges();
+            string done = w.Status.Text ?? "";
             w.Close();
-            return Task.FromResult(r);
+            return (r.Item1, r.Item2, r.Item3, r.Item4, done);
         });
         Assert.Equal("An online game's update did not finish. Save changes finishes it.", line);
-        Assert.False(banner);
-        Assert.True(save, "Save changes is not offered");
+        Assert.False(lobby);
+        Assert.True(canSave, "Save changes is not offered");
         Assert.StartsWith("1 unsaved change", unsaved);
+        Assert.Contains("Made-up Game updated", done);
+        Assert.True(Disc("B").AsSpan().SequenceEqual(File.ReadAllBytes(TrackOf(root2))));
     }
 }

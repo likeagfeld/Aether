@@ -310,7 +310,7 @@ public sealed partial class MainWindow : Window
         if (checkUpdatesOnStart)
         {
             var kept = Core.Online.AetherFeed.LoadKept(AppDataDir.Get());
-            if (kept.Games.Count > 0) OnlineList = kept.WithSwitchboard();
+            if (kept.Any) OnlineList = kept.WithSwitchboard();
             if (_settings.CheckForUpdates) Opened += async (_, _) => await RefreshOnlineList();   // no fetch when updates are off
         }
         Title = $"{Credits.Product} {Credits.Version}";
@@ -497,9 +497,16 @@ public sealed partial class MainWindow : Window
         RefreshDrives.Click += (_, _) => RefreshDriveList();
         SearchBox.TextChanged += (_, _) => RefreshGameList();
         SaveChangesButton.Click += async (_, _) => await SaveChanges();
+        LobbyBox.IsCheckedChanged += (_, _) => LobbyTicked();
         BatchRenameButton.Click += async (_, _) => await BatchRenameSelected();
 
         DockPanel.SetDock(NotSystemDrive, Dock.Top);
+        // the lobby tick box: a row of its own under the top bar, at the right below Save changes. Inside the bar it
+        // pushed the search box under the buttons and the online chip off a window of the default width (seen in the
+        // packaged run)
+        LobbyBox.HorizontalAlignment = HorizontalAlignment.Right;
+        LobbyBox.Margin = new Thickness(8, 0, 16, 4);
+        DockPanel.SetDock(LobbyBox, Dock.Top);
 
         // The left pane is a short, fixed list of views (consolidation round, "the left side becomes a short list of
         // views: what you want to see, not where files live") -- not a folder browser any more. No explicit Width
@@ -676,6 +683,7 @@ public sealed partial class MainWindow : Window
         root.Children.Add(menu);
         root.Children.Add(statusBar);
         root.Children.Add(topBar);
+        root.Children.Add(LobbyBox);
         DockPanel.SetDock(UpdateBanner, Dock.Top);
         root.Children.Add(UpdateBanner);
         root.Children.Add(NotSystemDrive);
@@ -1486,7 +1494,7 @@ public sealed partial class MainWindow : Window
         if (Load.Problem != null) { Status.Text = Load.Problem; }
         else Status.Text = (Load.PendingRoomUpdate != null ? Core.Online.RoomUpdateText.CutOff : null) ?? HandCopiedOnlineLine(Load) ?? $"Opened {root}.";
         NoteOnlineUpdates();
-        OfferRoomUpdates();
+        RefreshLobbyUpdates();
         RefreshGameList();
         RefreshViewsList();
         ShowDetails(null);
@@ -1826,6 +1834,8 @@ public sealed partial class MainWindow : Window
     static string UpdateFailedPath() => Path.Combine(AppDataDir.Get(), Core.Update.AppUpdate.FailedName);
     static string UpdateFinishedPath() => Path.Combine(AppDataDir.Get(), Core.Update.AppUpdate.FinishedName);
     string? _updateFailure;
+    /// <summary>Tests: the folder the crash logs are looked for in (else the app-data folder).</summary>
+    public string? CrashDirForTests;
 
     /// <summary>The last update did not install (the updater's failure file): the banner says why, once. Else an
     /// earlier version's leftover folder that may hold the player's files (OldFolderNotice).</summary>
@@ -1835,6 +1845,8 @@ public sealed partial class MainWindow : Window
         _updateFailure = Core.Update.AppUpdate.TakeFailure(UpdateFailedPath());
         // an update the updater finished after it was cut off, or a file of the player's it kept under another name
         if (Core.Update.AppUpdate.TakeFinished(UpdateFinishedPath()) is string finished) _updateFailure = _updateFailure == null ? finished : _updateFailure + " " + finished;
+        // the app ended on an error last time: where its crash log is, said once (Core/About/CrashLog)
+        if (Core.About.CrashLog.TakeNotice(CrashDirForTests ?? AppDataDir.Get()) is string crashed) _updateFailure = _updateFailure == null ? crashed : _updateFailure + " " + crashed;
         // still cut off (the one try at the start did not get it done): said at every start until it is
         if (Core.Update.AppUpdate.CutOff(appDir))
             _updateFailure = (_updateFailure == null ? "" : _updateFailure + " ") +
@@ -3187,7 +3199,7 @@ public sealed partial class MainWindow : Window
         var got = await Core.Online.AetherFeed.LoadAsync(http, dir);
         if (got.Origin != "fetched") return false;
         OnlineList = got.WithSwitchboard();
-        if (Load is { Problem: null }) { NoteOnlineUpdates(); RefreshViewsList(); OfferRoomUpdates(); }      // the sidebar's badge too
+        if (Load is { Problem: null }) { NoteOnlineUpdates(); RefreshViewsList(); RefreshLobbyUpdates(); }      // the sidebar's badge too
         return true;
     }
 
@@ -3268,7 +3280,7 @@ public sealed partial class MainWindow : Window
             if (done.Count > 0)
             {
                 await Task.Run(() => OnlineIndex.Write(root, identity, OnlineList));
-                try { await Task.Run(() => OnlineManifest.Write(root, identity)); }      // the lab's manifest of the discs
+                try { await Task.Run(() => OnlineManifest.Write(root, identity, rooms: OnlineList.RoomGames, bodies: Core.Online.BodyMd5s.Kept())); }      // the lab's manifest of the discs
                 catch (Exception e) when (e is OnlineManifestException or IOException or UnauthorizedAccessException or CardChangedException)
                 { failed.Add($"{OnlineManifest.Name}: {e.Message}"); }
             }
@@ -4116,8 +4128,9 @@ public sealed partial class MainWindow : Window
             unsaved += CardEditSession.ChangedCheatKeys(Load).Count + CardEditSession.ChangedPerGame(Load).Count + (CardEditSession.SettingsChanged(Load) ? 1 : 0)
                        + Load.PendingThemes.Count + Load.BucketMoves.Count + Load.PendingAdds.Count + Load.PendingOnlineDiscs.Count + Load.StaleBucketArt.Count
                        + Load.UnlistedOnlineDiscs.Count + (Load.OnlineArtMissing && Load.UnlistedOnlineDiscs.Count == 0 ? 1 : 0)
-                       + (Load.PendingRoomUpdate != null ? 1 : 0);
+                       + (Load.PendingRoomUpdate != null ? 1 : 0) + (CardEditSession.LobbyToUpdate(Load) > 0 ? 1 : 0);
         }
+        ShowLobbyBox();
         CountsText.Text = $"{games} games · {covers} covers";
         UnsavedText.Text = unsaved > 0 ? $"{unsaved} unsaved change{(unsaved == 1 ? "" : "s")} · Ctrl+Z to undo" : "No unsaved changes";
         SaveChangesButton.Content = unsaved > 0
@@ -4195,7 +4208,7 @@ public sealed partial class MainWindow : Window
         string? refused = await CardWriteGuard.Check(this, target, "Save changes", writes, Ask);
         if (refused != null) { Status.Text = refused; return; }
 
-        if (CardEditSession.Moves(Load) || Load.PendingOnlineDiscs.Any(d => d.Replaces != null)) await CardReadsDone();
+        if (CardEditSession.Moves(Load) || Load.PendingOnlineDiscs.Any(d => d.Replaces != null) || CardEditSession.LobbyToUpdate(Load) > 0) await CardReadsDone();
 
         // an organize moves games on the card: a fresh PC backup of the saves and settings first, or nothing moves
         if (CardEditSession.Moves(Load))
@@ -4221,8 +4234,9 @@ public sealed partial class MainWindow : Window
         {
             var fs = new CardFs(root, identity);
             var meter = Meter();
-            var report = await Task.Run(() => { WorkStarted?.Invoke(); return CardEditSession.Apply(fs, Load, BuildDate(DateTime.Now), OnProgress, token, pack, meter, OnlineList); }, CancellationToken.None);
-            string saved = $"Saved: {string.Join("; ", report.Steps)}." + (report.Stranded.Count > 0 ? " WARNING, could not undo: " + string.Join("; ", report.Stranded) : "");
+            var report = await Task.Run(() => { WorkStarted?.Invoke(); return CardEditSession.Apply(fs, Load, BuildDate(DateTime.Now), OnProgress, token, pack, meter, OnlineList, roomFile: LobbyFile()); }, CancellationToken.None);
+            NoteLobbyRun(root, report.Lobby);
+            string saved = $"Saved: {string.Join("; ", report.Steps).TrimEnd('.')}." + (report.Stranded.Count > 0 ? " WARNING, could not undo: " + string.Join("; ", report.Stranded) : "");
             OpenCard(root);
             Status.Text = saved;
         }
@@ -4430,6 +4444,7 @@ public sealed partial class MainWindow : Window
         BuildCard.IsEnabled = !busy;
         if (busy) PrepareCardButton.IsEnabled = false; else RefreshPrepareCardState();
         SaveChangesButton.IsEnabled = !busy && Load != null && CardEditSession.HasChanges(Load);
+        LobbyBox.IsEnabled = !busy;
     }
 
     static string? Opt(TextBox t) => string.IsNullOrWhiteSpace(t.Text) ? null : t.Text.Trim();

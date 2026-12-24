@@ -5,31 +5,54 @@ namespace VibeMenuCardManager.Core.Online;
 
 public static class RoomUpdateText
 {
-    public static string Update { get; set; } = "Update";
-    public static string NotNow { get; set; } = "Not now";
-    /// <summary>The card's confirmation dialog names what is about to be done with this.</summary>
-    public static string Action { get; set; } = "Update online games";
-    public static string BannerOne { get; set; } = "An update is ready for 1 online game on this card.";
-    /// <summary>{0}: how many games.</summary>
-    public static string BannerMany { get; set; } = "An update is ready for {0} online games on this card.";
+    /// <summary>The tick box beside Save changes (on by default; shown only when a disc can take the update).</summary>
+    public static string TickOne { get; set; } = "Update the lobby on 1 disc";
+    /// <summary>{0}: how many discs.</summary>
+    public static string TickMany { get; set; } = "Update the lobby on {0} discs";
+    public static string TickTip { get; set; } = "Save changes also puts the newest lobby into the online games on this card. Your game images are not needed.";
+    /// <summary>In Save changes' list of what it will do.</summary>
+    public static string PlanLobbyOne { get; set; } = "update the lobby on 1 online disc";
+    public static string PlanLobbyMany { get; set; } = "update the lobby on {0} online discs";
+    /// <summary>After the games named in that line, when there are more than are named. {0}: how many more.</summary>
+    public static string PlanMore { get; set; } = "and {0} more";
+    /// <summary>How many games that line names before "and N more".</summary>
+    public const int PlanNames = 8;
     /// <summary>{0}: the game; {1}: which one; {2}: of how many.</summary>
-    public static string ProgressLine { get; set; } = "Updating {0} ({1} of {2})...";
-    public static string DoneOne { get; set; } = "1 online game updated.";
-    public static string DoneMany { get; set; } = "{0} online games updated.";
+    public static string ProgressLine { get; set; } = "Updating the lobby in {0} ({1} of {2})...";
+    /// <summary>In Save changes' list of what it did.</summary>
+    public static string DoneOne { get; set; } = "lobby updated on 1 disc";
+    public static string DoneMany { get; set; } = "lobby updated on {0} discs";
     /// <summary>{0}: the game.</summary>
     public static string RefusedLine { get; set; } = "{0} could not be updated. Make it again from your game image.";
-    public static string Stopped { get; set; } = "The update stopped. Save changes finishes it.";
+    /// <summary>The disc's file cannot be written now: nothing was written, the next save tries again. {0}: the game.</summary>
+    public static string BlockedReadOnlyLine { get; set; } = "{0} was not updated: its disc file is read-only. Clear Read-only in the file's Properties, then save again.";
+    public static string BlockedOpenLine { get; set; } = "{0} was not updated: its disc file is open in another program. Close that program, then save again.";
+    /// <summary>The same for an update that was cut off earlier and still waits.</summary>
+    public static string UnfinishedReadOnlyLine { get; set; } = "{0}'s update is not finished: its disc file is read-only. Clear Read-only in the file's Properties, then save again.";
+    public static string UnfinishedOpenLine { get; set; } = "{0}'s update is not finished: its disc file is open in another program. Close that program, then save again.";
+    /// <summary>No disc was tried because that update still waits.</summary>
+    public static string Waits { get; set; } = "The lobby was not updated: an earlier update has to finish first.";
+    /// <summary>True whether or not a disc was cut off part-way: the next save finishes that one and does the rest.</summary>
+    public static string Stopped { get; set; } = "The lobby update stopped before it was done. Click Save changes again.";
     /// <summary>On opening a card whose update was cut off.</summary>
     public static string CutOff { get; set; } = "An online game's update did not finish. Save changes finishes it.";
+    /// <summary>Save changes could not finish it (the card did not take the write).</summary>
+    public static string CutOffFailed { get; set; } = "an online game's update could not be finished. Check the card and save again.";
     /// <summary>In Save changes' list of what it will do, and of what it did. {0}: the game.</summary>
     public static string PlanLine { get; set; } = "finish updating {0}";
     public static string FinishedLine { get; set; } = "{0} updated";
     public static string GoneLine { get; set; } = "an unfinished update was cleared ({0} is no longer on the card)";
 
-    public static string Banner(int n) => n == 1 ? BannerOne : string.Format(BannerMany, n);
+    public static string Tick(int n) => n == 1 ? TickOne : string.Format(TickMany, n);
+    public static string PlanLobby(int n) => n == 1 ? PlanLobbyOne : string.Format(PlanLobbyMany, n);
+    /// <summary>The same with the games by name: "update the lobby on 3 online discs: A, B, C" (PlanNames of them, then "and N more").</summary>
+    public static string PlanLobby(IReadOnlyList<string> games) =>
+        PlanLobby(games.Count) + ": " + string.Join(", ", games.Take(PlanNames)) + (games.Count > PlanNames ? ", " + string.Format(PlanMore, games.Count - PlanNames) : "");
     public static string Progress(string game, int i, int n) => string.Format(ProgressLine, game, i, n);
     public static string Done(int n) => n == 1 ? DoneOne : string.Format(DoneMany, n);
     public static string Refused(string game) => string.Format(RefusedLine, game);
+    public static string Blocked(string game, bool readOnly) => string.Format(readOnly ? BlockedReadOnlyLine : BlockedOpenLine, game);
+    public static string Unfinished(string game, bool readOnly) => string.Format(readOnly ? UnfinishedReadOnlyLine : UnfinishedOpenLine, game);
     public static string Plan(string game) => string.Format(PlanLine, game);
     public static string Finished(string game) => string.Format(FinishedLine, game);
     public static string Gone(string game) => string.Format(GoneLine, game);

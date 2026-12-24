@@ -30,7 +30,9 @@ public static class OnlineLiteUpdates
             string md5;
             try
             {
-                md5 = LiteCover.Md5s(img, token).AsListed;      // a cover in COVER.BIN is the user's own: compared as the feed's zeros
+                var read = LiteCover.Md5s(img, token);          // a cover in COVER.BIN is the user's own: compared as the feed's zeros
+                md5 = read.AsListed;
+                OnlineCoverMemo.Note(read.Written, md5);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; }
             bool single = img.Tracks.Count > 1 && img.Tracks.All(t => string.Equals(t.File, img.Track1.File, StringComparison.OrdinalIgnoreCase));

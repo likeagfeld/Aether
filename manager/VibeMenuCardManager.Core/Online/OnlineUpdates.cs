@@ -59,9 +59,37 @@ public static class OnlineUpdates
 
     static OnlineUpdate Of(OnlineGame g, string folder) => new(g, folder, Text(g));
 
-    /// <summary>The list's games with an update for the card at `root`: on the card with another md5 than the feed's. The
+    /// <summary>A Track 01 with this md5 is the feed's target: the same md5, or a disc with its cover in it that was read
+    /// whole before and is the target everywhere else (OnlineCoverMemo; no disc is read here).</summary>
+    static bool Is(string md5, string want) =>
+        string.Equals(md5, want, StringComparison.OrdinalIgnoreCase) || string.Equals(OnlineCoverMemo.Listed(md5), want, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The disc in a card folder is its game's newest by its own stamp: the stamp is the newest row of the
+    /// game in the list (room program, both checksums, and the body md5 when the row has one). A lobby update in place
+    /// changes a disc's Track 01 md5 and nothing of the game, so such a disc has no update whatever its md5 is. Reads
+    /// the stamp's 64 bytes, and only for a disc whose md5 is not the feed's.</summary>
+    static bool NewestByStamp(OnlineGames list, OnlineGame g, string root, string folder)
+    {
+        if (list.RoomGames.FirstOrDefault(r => r.MatchId == g.MatchId) is not { } game) return false;
+        var newest = game.Rows.First(r => r.State == "newest");
+        try
+        {
+            string dir = Path.Combine(root, folder.Trim('/').Replace('/', Path.DirectorySeparatorChar));
+            if (!Directory.Exists(dir)) return false;
+            foreach (var cue in Directory.EnumerateFiles(dir, "*.cue").Order(StringComparer.OrdinalIgnoreCase))
+                if (DiscStamp.OfCue(cue) is { } ids)
+                    return ids.MatchId == g.MatchId && ids.RoomId == newest.Id && ids.DataCrc == newest.Data && ids.WholeCrc == newest.Build
+                           && (newest.Body == null || newest.Body == ids.BodyMd5);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return false;
+    }
+
+    /// <summary>The list's games with an update for the card at `root`: on the card with another md5 than the feed's
+    /// and not the game's newest disc by its own stamp (NewestByStamp). The
     /// md5 is ONLINE.MAN's, else ONLINE.MD5's while its size and time still match; a disc neither knows is not read (the
-    /// badge is cheap) and shows no update until Make reads it (Check).</summary>
+    /// badge is cheap) and shows no update until Make reads it (Check). A disc with a cover whose track this PC never
+    /// read whole shows an update until Make reads it once.</summary>
     public static List<OnlineUpdate> Find(OnlineGames list, string root)
     {
         var card = CardMd5s(root);
@@ -73,7 +101,7 @@ public static class OnlineUpdates
             if (g.Disc is not string disc || g.TargetMd5 is not string want) continue;
             if (card.TryGetValue(disc, out var have))
             {
-                if (!string.Equals(have.Md5, want, StringComparison.OrdinalIgnoreCase)) o.Add(Of(g, have.Folder));
+                if (!Is(have.Md5, want) && !NewestByStamp(list, g, root, have.Folder)) o.Add(Of(g, have.Folder));
                 continue;
             }
             discs ??= CardDiscs(root);
@@ -85,7 +113,7 @@ public static class OnlineUpdates
                 continue;
             }
             cache ??= Card.OnlineManifest.Md5Cache.Load(Path.Combine(root, "aether", Card.OnlineManifest.CacheName));
-            if (CachedMd5(root, cache, d.Track1) is string md5 && !string.Equals(md5, want, StringComparison.OrdinalIgnoreCase))
+            if (CachedMd5(root, cache, d.Track1) is string md5 && !Is(md5, want) && !NewestByStamp(list, g, root, d.Folder))
                 o.Add(Of(g, d.Folder));
         }
         return o;
@@ -93,19 +121,39 @@ public static class OnlineUpdates
 
     /// <summary>Make's check of a game already on the card under any folder: its Track 01 md5 (ONLINE.MAN's, ONLINE.MD5's,
     /// else read once) against the feed's. (null, false): not on the card; (update, false): another version; (null, true):
-    /// the feed's already.</summary>
-    public static (OnlineUpdate? Update, bool UpToDate) Check(OnlineGame g, string root)
+    /// the feed's already (or the game's newest disc by its own stamp: rooms, the list's rows of each game's discs).</summary>
+    public static (OnlineUpdate? Update, bool UpToDate) Check(OnlineGame g, string root, IReadOnlyList<RoomGame>? rooms = null)
     {
-        if (Find(new OnlineGames { Games = [g], Origin = "check" }, root).FirstOrDefault() is { } u) return (u, false);
+        var one = new OnlineGames { Games = [g], Origin = "check", RoomGames = rooms ?? [] };
+        if (Find(one, root).FirstOrDefault() is { } u)
+        {
+            // another md5 than the feed's, and its cover is in it: only the whole track says whether the cover is all
+            // that differs (read once, then remembered)
+            if (g.TargetMd5 is string t && CardDiscs(root).TryGetValue(g.MatchId, out var c) && LiteCover.Has(c.Track1)
+                && string.Equals(ListedMd5(c.Track1), t, StringComparison.OrdinalIgnoreCase))
+                return (null, true);
+            return (u, false);
+        }
         if (g.TargetMd5 is not string want || !CardDiscs(root).TryGetValue(g.MatchId, out var d)) return (null, false);
         var cache = Card.OnlineManifest.Md5Cache.Load(Path.Combine(root, "aether", Card.OnlineManifest.CacheName));
-        string md5 = CachedMd5(root, cache, d.Track1) ?? Md5Of(d.Track1);
-        return string.Equals(md5, want, StringComparison.OrdinalIgnoreCase) ? (null, true) : (Of(g, d.Folder), false);
+        if (CachedMd5(root, cache, d.Track1) is string md5) return Is(md5, want) || NewestByStamp(one, g, root, d.Folder) ? (null, true) : (Of(g, d.Folder), false);
+        if (NewestByStamp(one, g, root, d.Folder)) return (null, true);
+        return string.Equals(ListedMd5(d.Track1), want, StringComparison.OrdinalIgnoreCase) ? (null, true) : (Of(g, d.Folder), false);
     }
 
-    static string Md5Of(string path)
+    /// <summary>A card disc's Track 01 read whole: its md5 with the cover's place as the feed has it (the file's own md5
+    /// for a disc without one), remembered for the badge.</summary>
+    static string ListedMd5(string track1)
     {
-        using var f = File.OpenRead(path);
+        var cue = Directory.EnumerateFiles(Path.GetDirectoryName(track1)!, "*.cue").Order(StringComparer.OrdinalIgnoreCase)
+                           .FirstOrDefault(c => string.Equals(Card.OnlineIndex.Track1(c), track1, StringComparison.OrdinalIgnoreCase));
+        if (cue != null && SourceImage.Open(cue) is { } img)
+        {
+            var (written, listed, _) = LiteCover.Md5s(img);
+            OnlineCoverMemo.Note(written, listed);
+            return listed;
+        }
+        using var f = File.OpenRead(track1);
         return Convert.ToHexStringLower(System.Security.Cryptography.MD5.HashData(f));
     }
 

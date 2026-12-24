@@ -210,6 +210,14 @@ public sealed class CardLoad
     /// <summary>The card folder of an online disc whose room update was cut off (RoomUpdates.Pending): Save changes
     /// finishes it before anything is listed. Nothing is written at Load().</summary>
     public string? PendingRoomUpdate;
+    /// <summary>The card's online discs that can take their game's newest lobby in place (RoomUpdates.Find; set by
+    /// whoever holds the games list, nothing is written at Load()), and the tick box "Update the lobby on N discs",
+    /// on by default: Save changes then updates them, after everything else is saved.</summary>
+    public List<Online.RoomUpdate> LobbyUpdates = [];
+    public bool UpdateLobby = true;
+    /// <summary>Card folders of discs a lobby update was refused for (changed since they were made): not counted and
+    /// not tried again.</summary>
+    public HashSet<string> LobbyRefused = new(StringComparer.Ordinal);
     /// <summary>AetherOnlineGames holds discs but has no folder logo (filled by hand): Save changes adds FOLDER.PNG.</summary>
     public bool OnlineArtMissing;
 }
@@ -220,6 +228,8 @@ public sealed class ApplyReport
 {
     public readonly List<string> Steps = [];
     public readonly List<string> Stranded = [];
+    /// <summary>What the lobby updates did (the tick box at Save changes); null when none were asked for.</summary>
+    public Online.RoomRun? Lobby;
 }
 
 /// <summary>A card operation was stopped (cancelled, or the confirmed volume changed under it) after some staged
@@ -473,6 +483,8 @@ public static class CardEditSession
                   "to the current one (an earlier Card Manager's; a logo you made yourself is never replaced)");
         if (load.PendingRoomUpdate is string cutOff)
             o.Add(Online.RoomUpdateText.Plan(Online.RoomUpdateText.Name(cutOff)));
+        if (LobbyToUpdate(load) > 0)       // which games, by name: the player agrees to a write into each of them
+            o.Add(Online.RoomUpdateText.PlanLobby([.. load.LobbyUpdates.Where(u => !load.LobbyRefused.Contains(u.Folder)).Select(u => u.Title)]));
         if (load.UnlistedOnlineDiscs.Count > 0)
             o.Add($"list {load.UnlistedOnlineDiscs.Count} online disc(s) copied in by hand in /aether/ONLINE.IDX ({string.Join(", ", load.UnlistedOnlineDiscs.Take(5).Select(f => "/" + f))})");
         if (load.OnlineArtMissing)
@@ -490,7 +502,10 @@ public static class CardEditSession
         load.Rows.Any(r => r.Dirty) || load.Folders.Any(f => f.Dirty) || ChangedUserEditKeys(load).Count > 0 ||
         load.PendingRestoreFrom != null || DiscSetsDirty(load) || ChangedCheatKeys(load).Count > 0 || SettingsChanged(load) ||
         ChangedPerGame(load).Count > 0 || load.PendingThemes.Count > 0 || load.BucketMoves.Count > 0 || load.OnlineRenames.Count > 0 || load.PendingAdds.Count > 0 || load.PendingOnlineDiscs.Count > 0 || load.StaleBucketArt.Count > 0
-        || load.UnlistedOnlineDiscs.Count > 0 || load.OnlineArtMissing || load.PendingRoomUpdate != null;
+        || load.UnlistedOnlineDiscs.Count > 0 || load.OnlineArtMissing || load.PendingRoomUpdate != null || LobbyToUpdate(load) > 0;
+
+    /// <summary>How many discs this save updates the lobby on: the ones found, while the box is ticked.</summary>
+    public static int LobbyToUpdate(CardLoad load) => load.UpdateLobby ? load.LobbyUpdates.Count(u => !load.LobbyRefused.Contains(u.Folder)) : 0;
 
     public static bool SettingsChanged(CardLoad load) => load.SettingsEdit != null && !load.SettingsEdit.SameAs(load.Settings);
 
@@ -565,7 +580,7 @@ public static class CardEditSession
     /// cancelled: a cancel undoes whatever this save had written.</param>
     public static ApplyReport Apply(Saves.CardFs fs, CardLoad load, uint date, Action<string>? progress, CancellationToken token,
                                     Art.CoverPackData? coverPack = null, ProgressMeter? meter = null, Online.OnlineGames? onlineGames = null,
-                                    Func<byte[]?>? diagnostics = null)
+                                    Func<byte[]?>? diagnostics = null, Func<Online.RoomProgram, byte[]?>? roomFile = null)
     {
         var report = new ApplyReport();
         var undo = new List<Action>();
@@ -573,7 +588,13 @@ public static class CardEditSession
         // a room update that was cut off is finished before anything else: until it is, its disc reads as no online
         // disc and would be un-listed (it cannot be undone, and need not be: it only completes that disc)
         fs.Verify();
-        if (Online.RoomUpdates.ResumePending(fs) is string resumed) report.Steps.Add(resumed);
+        try { if (Online.RoomUpdates.ResumePending(fs) is string resumed) report.Steps.Add(resumed); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException && e is not CardChangedException)
+        {
+            // the disc could not be finished (the card does not take or give back what is written): nothing else is
+            // written, the journal stays for the next try
+            throw new ApplyStoppedException($"Save changes stopped: {Online.RoomUpdateText.CutOffFailed} ({e.Message})", e);
+        }
         var plans = new List<MovePlan>();
         bool journalOurs = false;
         // a plan's own record of where an image goes wins (a renamed disc's .cue: its old file is set aside as .cue.bak)
@@ -982,7 +1003,7 @@ public static class CardEditSession
             // ONLINE.MD5 keeps the md5s already read, so only new or changed Track 01s are read; it is kept whatever the
             // save does (each md5 is checked against its file's size and time), and a failure to write it fails nothing
             var md5s = OnlineManifest.LoadCache(fs);
-            try { man = OnlineManifest.Build(fs.Root, DateTime.UtcNow, cache: md5s); }
+            try { man = OnlineManifest.Build(fs.Root, DateTime.UtcNow, cache: md5s, rooms: onlineGames?.RoomGames, bodies: Online.BodyMd5s.Kept()); }
             catch (OnlineManifestException e) { manRefused = e.Message; }
             // refused, or no disc this build's games list knows (a rebuild's ids are new): an older file that still
             // describes the card is kept (OnlineManifest.Write, onlineman.py the same). Looked at before ONLINE.MD5 is
@@ -1019,6 +1040,20 @@ public static class CardEditSession
             if (journalOurs || load.PendingRecovery != null) File.Delete(fs.Host("/" + DiscSetOrganizer.Journal));
             foreach (var aside in replacedAside)        // the save is done: an update's old disc goes (else the next write clears it)
                 try { Directory.Delete(aside, recursive: true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            // the tick box "Update the lobby on N discs", last: everything above is saved and stays saved whatever
+            // happens here (nothing of it is undone or cancelled from this point); each disc on its own, the discs as
+            // the card has them now, and the card's online lists written again after them
+            if (LobbyToUpdate(load) > 0 && onlineGames != null && roomFile != null)
+            {
+                meter?.Step("Updating the lobby on the card's online discs", 0, canCancel: false);
+                report.Lobby = Online.RoomUpdates.RunWithSave(fs, onlineGames, roomFile, (game, i, n) =>
+                {
+                    string line = Online.RoomUpdateText.Progress(game, i, n);
+                    progress?.Invoke(line);
+                    meter?.Item(line);
+                }, load.LobbyRefused);
+                report.Steps.AddRange(Online.RoomUpdates.Lines(report.Lobby));
+            }
             return report;
         }
         catch (OperationCanceledException)

@@ -185,7 +185,8 @@ public class RoomUpdatesTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors
         var run = RoomUpdates.Run(new CardFs(card), List(), _ => Program("b"), (game, i, n) => said.Add(RoomUpdateText.Progress(game, i, n)));
         Assert.Equal(1, run.Updated);
         Assert.Equal(["Made-up Game"], run.Refused);
-        Assert.Equal(["Updating Made-up Game (1 of 2)...", "Updating Made-up Game (2 of 2)..."], said);
+        Assert.Equal(["Updating the lobby in Made-up Game (1 of 2)...", "Updating the lobby in Made-up Game (2 of 2)..."], said);
+        Assert.Equal(["AetherOnlineGames/Second (Aether)"], run.RefusedFolders);
         Assert.Contains(run.Log, l => l.Contains("changed outside its room program"));           // why, kept for a log, not for the player
         Assert.True(Disc("B").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))));
         Assert.True(changed.AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(dir2, TrackName))));
@@ -334,6 +335,8 @@ public class RoomUpdatesTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors
         Assert.Equal(RoomId("B"), room.Id);
         Assert.Equal(b, AetherFeed.KeptRoom(t.Dir, room));
         Assert.Equal(RoomId("B"), Assert.Single(AetherFeed.LoadKept(t.Dir).RoomPrograms).Id);    // offline: the kept feed and file
+        Assert.True(AetherFeed.LoadKept(t.Dir).Any, "a kept list with a game's rows and no patch on this computer counts as empty at the start");
+        Assert.False(new OnlineGames { Games = [], Origin = "none" }.Any);
         // the game's own patch could not be fetched here, so it cannot be made: its disc on a card is updated all the same
         Assert.Empty(got.Games);
         Assert.Equal((MatchId, "Made-up Game (Aether)"), (Assert.Single(got.RoomGames).MatchId, got.RoomGames[0].Title));
@@ -356,5 +359,351 @@ public class RoomUpdatesTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors
             var o = await AetherFeed.LoadAsync(new HttpClient(Web(feed, file)), d.Dir);
             Assert.True(o.RoomPrograms.Count == 0 && o.Notes.Any(n => n.StartsWith("room program", StringComparison.Ordinal) && n.Contains(why)), why + " | " + string.Join(" | ", o.Notes));
         }
+    }
+
+    // ---- the safety points of the review (W:\aether_notes\roomupd REPORT F3, F5, N4) ----
+
+    string Body(string name) => v.Info.GetProperty(name).GetProperty("body_md5").GetString()!;
+
+    [SkippableFact]
+    public void A_rows_body_md5_is_read_from_a_list_that_has_it_and_a_list_without_it_reads_as_before()
+    {
+        NeedsDiscs();
+        string row = $"{{\"id\":\"{RoomId("B"):X8}\",\"game\":\"v0.1\",\"data\":\"{Hex("B", i => i.DataCrc)}\",\"build\":\"{Hex("B", i => i.WholeCrc)}\",\"state\":\"newest\"";
+        var with = AetherFeed.Parse(Feed(rooms: "[" + row + ",\"body\":\"" + Body("B").ToUpperInvariant() + "\"}]"))!;
+        Assert.Equal(Body("B"), Assert.Single(Assert.Single(with.Offered).Rooms!).Body);
+        Assert.Null(Assert.Single(Assert.Single(AetherFeed.Parse(Feed(rooms: "[" + row + "}]"))!.Offered).Rooms!).Body);
+        foreach (string bad in new[] { "\"abc\"", "7", "\"" + new string('g', 32) + "\"", "null" })
+        {
+            var p = AetherFeed.Parse(Feed(rooms: "[" + row + ",\"body\":" + bad + "}]"))!;
+            Assert.True(Assert.Single(p.Offered).Rooms == null && p.Notes.Any(n => n.Contains("room programs' rows do not read")), bad);
+        }
+    }
+
+    [SkippableFact]
+    public void A_disc_whose_body_is_not_the_lists_is_never_offered_and_never_written()
+    {
+        NeedsDiscs();
+        using var t = new TempCard();
+        string card = Card(t);
+        Assert.Equal(Body("A"), Body("B"));                                     // a room update leaves the body as it was
+        string other = new('5', 32);
+        // offered with the list's body; not offered when the list's body is not what the stamp says, or the newest
+        // row is another build of the game
+        Assert.Single(RoomUpdates.Find(List(Row("A", "fine") with { Body = Body("A") }, Row("B", "newest") with { Body = Body("A") }), card));
+        Assert.Empty(RoomUpdates.Find(List(Row("A", "fine") with { Body = other }, Row("B", "newest") with { Body = other }), card));
+        Assert.Empty(RoomUpdates.Find(List(Row("A", "fine") with { Body = Body("A") }, Row("B", "newest") with { Body = other }), card));
+        // the write computes the body from Track 01 and compares it with the list's: an offer that names another body
+        // (whatever the stamp says) is refused, nothing written, no journal
+        var wrong = Offered(card) with { Now = Row("A", "fine") with { Body = other } };
+        var e = Assert.Throws<RoomDiscException>(() => RoomUpdates.Update(new CardFs(card), wrong, Program("b")));
+        Assert.Contains("not the one the games list names", e.Message);
+        Assert.True(Disc("A").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))));
+        Assert.False(File.Exists(Journal(card)));
+        // and with the disc's own body it goes in
+        Assert.True(RoomUpdates.Update(new CardFs(card), Offered(card) with { Now = Row("A", "fine") with { Body = Body("A") } }, Program("b")));
+        Assert.True(Disc("B").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))));
+    }
+
+    [SkippableFact]
+    public void An_update_whose_sectors_do_not_read_back_as_written_is_not_finished_and_the_next_save_writes_it_again()
+    {
+        NeedsDiscs();
+        using var t = new TempCard();
+        string card = Card(t);
+        Save(card);
+        // every sector is in and flushed; one then reads back wrong (a card that lost a write)
+        var room = RoomDisc.ReadRoom(Disc("A"));
+        var e = Assert.Throws<IOException>(() => RoomUpdates.Update(new CardFs(card), Offered(card), Program("b"), n =>
+        {
+            if (n != 0) return;
+            using var f = new FileStream(Track(card), FileMode.Open, FileAccess.Write, FileShare.Read);
+            f.Position = (long)(room.Lba + 3) * 2352 + 100;
+            f.WriteByte(0xEE);
+        }));
+        Assert.Contains("did not read back", e.Message);
+        Assert.True(File.Exists(Journal(card)), "the journal went although the disc is not as it was written");
+        Assert.Equal(Folder, RoomUpdates.Pending(card));
+        Assert.Contains("Made-up Game updated", Save(card).Steps);
+        Assert.True(Disc("B").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))));
+        Assert.False(File.Exists(Journal(card)));
+    }
+
+    [SkippableFact]
+    public void The_md5_kept_for_an_updated_disc_is_read_again_even_when_its_size_and_time_are_the_same()
+    {
+        NeedsDiscs();
+        using var t = new TempCard();
+        string card = Card(t);
+        string before = Convert.ToHexStringLower(MD5.HashData(Disc("A"))), after = Convert.ToHexStringLower(MD5.HashData(Disc("B")));
+        string man = Path.Combine(card, "aether", OnlineManifest.Name), cache = Path.Combine(card, "aether", OnlineManifest.CacheName);
+        OnlineManifest.Write(card, null, DateTime.UtcNow, OnlineManifestTests.Games(("SBMADE", $"{MatchId:X8}", before)));
+        Assert.Contains(before, File.ReadAllText(cache));
+        var time = File.GetLastWriteTimeUtc(Track(card));
+        Assert.True(RoomUpdates.Update(new CardFs(card), Offered(card), Program("b")));
+        File.SetLastWriteTimeUtc(Track(card), time);                            // a card whose clock did not move: same size, same time
+        Assert.DoesNotContain(before, File.Exists(cache) ? File.ReadAllText(cache) : "");
+        OnlineManifest.Write(card, null, DateTime.UtcNow, OnlineManifestTests.Games(("SBMADE", $"{MatchId:X8}", after)));
+        Assert.Contains(after, File.ReadAllText(man));
+        Assert.DoesNotContain(before, File.ReadAllText(man));
+        // a cut-off update forgets it too, when it is finished
+        using var t2 = new TempCard();
+        string card2 = Card(t2);
+        OnlineManifest.Write(card2, null, DateTime.UtcNow, OnlineManifestTests.Games(("SBMADE", $"{MatchId:X8}", before)));
+        CutOff(card2, 9);
+        Assert.Contains(before, File.ReadAllText(Path.Combine(card2, "aether", OnlineManifest.CacheName)));
+        Assert.NotNull(RoomUpdates.ResumePending(new CardFs(card2)));
+        string kept = Path.Combine(card2, "aether", OnlineManifest.CacheName);
+        Assert.DoesNotContain(before, File.Exists(kept) ? File.ReadAllText(kept) : "");
+    }
+
+    // ---- the tick box at Save changes: "Update the lobby on N discs" (user decision 2026-12-23) ----
+
+    /// <summary>A second disc in its own folder, changed since it was made (a byte of another file on it).</summary>
+    string Changed(string card)
+    {
+        string second = "AetherOnlineGames/Second (Aether)", dir2 = Path.Combine(card, second.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(dir2);
+        foreach (var f in Directory.GetFiles(Path.Combine(v.Dir!, "A")))
+            if (Path.GetFileName(f) != "out.desc") File.Copy(f, Path.Combine(dir2, Path.GetFileName(f)));
+        byte[] changed = File.ReadAllBytes(Path.Combine(dir2, TrackName));
+        var user = changed.AsSpan(30 * 2352 + 16, 2048).ToArray();
+        user[100] ^= 1;
+        VibeMenuCardManager.Core.Disc.Mode1Sector.Build(30, user).CopyTo(changed, 30 * 2352);
+        File.WriteAllBytes(Path.Combine(dir2, TrackName), changed);
+        return second;
+    }
+
+    /// <summary>The card as the window holds it once the games list is there: the discs that can take the update found.</summary>
+    CardLoad Loaded(string card)
+    {
+        var load = CardEditSession.Load(card, 20261223);
+        load.LobbyUpdates = RoomUpdates.Find(List(), card);
+        return load;
+    }
+
+    ApplyReport SaveWith(string card, CardLoad load, Func<RoomProgram, byte[]?>? file = null) =>
+        CardEditSession.Apply(new CardFs(card), load, 20261223, null, CancellationToken.None, onlineGames: List(), roomFile: file ?? (_ => Program("b")));
+
+    [SkippableFact]
+    public void Save_changes_updates_the_lobby_with_the_box_ticked_which_it_is_by_default()
+    {
+        NeedsDiscs();
+        using var t = new TempCard();
+        string card = Card(t);
+        Save(card);                                                             // the card as a save leaves it: nothing else to do
+        var load = Loaded(card);
+        Assert.True(load.UpdateLobby, "the box is not ticked by default");
+        Assert.Equal(1, CardEditSession.LobbyToUpdate(load));
+        Assert.True(CardEditSession.HasChanges(load), "Save changes is not offered for the lobby update alone");
+        Assert.Contains("update the lobby on 1 online disc: Made-up Game", CardEditSession.Describe(load));     // which game, not only how many
+        var said = new List<string>();
+        var report = CardEditSession.Apply(new CardFs(card), load, 20261223, said.Add, CancellationToken.None, onlineGames: List(), roomFile: _ => Program("b"));
+        Assert.Contains("lobby updated on 1 disc", report.Steps);
+        Assert.Contains("Updating the lobby in Made-up Game (1 of 1)...", said);
+        Assert.Equal(1, report.Lobby!.Updated);
+        Assert.True(Disc("B").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))), "not the disc the disc tool writes");
+        Assert.False(File.Exists(Journal(card)));
+        Assert.Contains(Folder + "/", File.ReadAllText(Idx(card), Encoding.ASCII));
+        // nothing left: the next card open offers no save for it
+        Assert.False(CardEditSession.HasChanges(Loaded(card)));
+    }
+
+    [SkippableFact]
+    public void With_the_box_unticked_Save_changes_leaves_every_disc_as_it_is()
+    {
+        NeedsDiscs();
+        using var t = new TempCard();
+        string card = Card(t);
+        Save(card);
+        var load = Loaded(card);
+        load.UpdateLobby = false;
+        Assert.Equal(0, CardEditSession.LobbyToUpdate(load));
+        Assert.False(CardEditSession.HasChanges(load), "Save changes is offered though the box is unticked and nothing else changed");
+        Assert.DoesNotContain(CardEditSession.Describe(load), l => l.Contains("lobby"));
+        load.Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite ^= true;
+        var report = SaveWith(card, load);
+        Assert.Null(report.Lobby);
+        Assert.DoesNotContain(report.Steps, l => l.Contains("lobby"));
+        Assert.True(Disc("A").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))));
+        // and a save without a games list or a place for the lobby's file (the command line) updates nothing either
+        var again = Loaded(card);
+        Assert.Null(CardEditSession.Apply(new CardFs(card), again, 20261223, null, CancellationToken.None).Lobby);
+        Assert.True(Disc("A").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))));
+    }
+
+    [SkippableFact]
+    public void A_disc_that_cannot_take_it_fails_neither_the_save_nor_the_other_discs_and_is_not_counted_again()
+    {
+        NeedsDiscs();
+        using var t = new TempCard();
+        string card = Card(t);
+        string second = Changed(card);
+        Save(card);
+        var load = Loaded(card);
+        Assert.Equal(2, CardEditSession.LobbyToUpdate(load));
+        Assert.Contains("update the lobby on 2 online discs: Made-up Game, Made-up Game", CardEditSession.Describe(load));
+        // many games: the first eight by name, then how many more
+        var many = Loaded(card);
+        many.LobbyUpdates = [.. Enumerable.Range(1, 11).Select(i => many.LobbyUpdates[0] with { Folder = $"AetherOnlineGames/Game {i} (Aether)", Title = $"Game {i}" })];
+        Assert.Contains("update the lobby on 11 online discs: Game 1, Game 2, Game 3, Game 4, Game 5, Game 6, Game 7, Game 8, and 3 more", CardEditSession.Describe(many));
+        var row = load.Rows.First(r => r.Path == "Games/Alpha/Alpha.iso");
+        bool favorite = row.Favorite ^= true;
+        var report = SaveWith(card, load);
+        Assert.Equal(["lobby updated on 1 disc", "Made-up Game could not be updated. Make it again from your game image."], report.Steps.TakeLast(2));
+        Assert.Equal([second], report.Lobby!.RefusedFolders);
+        Assert.True(Disc("B").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))));
+        Assert.Equal(favorite, CardEditSession.Load(card, 20261223).Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite);     // the player's own change is saved
+        // the refused disc, once it is known as one: not counted, no save offered for it, not tried again
+        var next = Loaded(card);
+        Assert.Equal(1, CardEditSession.LobbyToUpdate(next));
+        next.LobbyRefused = [second];
+        Assert.Equal(0, CardEditSession.LobbyToUpdate(next));
+        Assert.False(CardEditSession.HasChanges(next));
+    }
+
+    [SkippableFact]
+    public void A_lobby_update_that_stops_part_way_never_undoes_what_the_save_wrote()
+    {
+        NeedsDiscs();
+        using var t = new TempCard();
+        string card = Card(t);
+        Save(card);
+        var load = Loaded(card);
+        var row = load.Rows.First(r => r.Path == "Games/Alpha/Alpha.iso");
+        bool favorite = row.Favorite ^= true;
+        var report = SaveWith(card, load, _ => throw new IOException("the card was pulled"));
+        Assert.True(report.Lobby!.Stopped);
+        // nothing waits to be finished here (no disc was written to), and the line does not say that anything does
+        Assert.False(File.Exists(Journal(card)));
+        Assert.Equal("The lobby update stopped before it was done. Click Save changes again.", report.Steps[^1]);
+        Assert.Empty(report.Stranded);
+        Assert.Equal(favorite, CardEditSession.Load(card, 20261223).Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite);
+        Assert.True(Disc("A").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))));
+        // whatever goes wrong in it, not only the card: the save that was made stays made
+        var odd = Loaded(card);
+        bool again = odd.Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite ^= true;
+        Assert.True(SaveWith(card, odd, _ => throw new InvalidOperationException("anything at all")).Lobby!.Stopped);
+        Assert.Equal(again, CardEditSession.Load(card, 20261223).Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite);
+        // the lobby updates come after everything else: a save that is cancelled or fails never reaches them
+        var cancelled = Loaded(card);
+        cancelled.Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite ^= true;
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        Assert.Throws<OperationCanceledException>(() => CardEditSession.Apply(new CardFs(card), cancelled, 20261223, null, cts.Token, onlineGames: List(), roomFile: _ => Program("b")));
+        Assert.True(Disc("A").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))));
+    }
+
+    // ---- a Track 01 that cannot be written: read-only, or open in another program (the review's D1) ----
+
+    [SkippableTheory]
+    [InlineData(true)]      // the file has its Read-only box ticked (a disc copied by hand keeps it)
+    [InlineData(false)]     // another program has the file open (an emulator, a scanner)
+    public void A_disc_file_that_cannot_be_written_is_named_left_alone_and_blocks_no_save(bool readOnly)
+    {
+        NeedsDiscs();
+        Skip.IfNot(readOnly || OperatingSystem.IsWindows(), "a file another program holds open refuses a writer on Windows only");
+        using var t = new TempCard();
+        string card = Card(t);
+        Save(card);
+        FileStream? held = null;
+        if (readOnly) File.SetAttributes(Track(card), File.GetAttributes(Track(card)) | FileAttributes.ReadOnly);
+        else held = new FileStream(Track(card), FileMode.Open, FileAccess.Read, FileShare.Read);
+        try
+        {
+            var load = Loaded(card);
+            var row = load.Rows.First(r => r.Path == "Games/Alpha/Alpha.iso");
+            bool favorite = row.Favorite ^= true;
+            var report = SaveWith(card, load);
+            Assert.False(File.Exists(Journal(card)), "a journal was left for a disc nothing was written to");
+            string why = readOnly ? "read-only" : "open in another program";
+            Assert.Contains(report.Steps, l => l.StartsWith("Made-up Game was not updated", StringComparison.Ordinal) && l.Contains(why) && l.EndsWith("then save again.", StringComparison.Ordinal));
+            Assert.DoesNotContain(report.Steps, l => l.Contains("Make it again") || l.Contains("stopped"));
+            Assert.Empty(report.Lobby!.RefusedFolders);                         // not given up: the next save tries it again
+            Assert.Equal(favorite, CardEditSession.Load(card, 20261223).Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite);
+            // every later save saves
+            var next = Loaded(card);
+            Assert.Equal(1, CardEditSession.LobbyToUpdate(next));
+            bool second = next.Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite ^= true;
+            SaveWith(card, next);
+            Assert.Equal(second, CardEditSession.Load(card, 20261223).Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite);
+            Assert.False(File.Exists(Journal(card)));
+            // and the box the player ticked on the file is theirs: never cleared for them
+            if (readOnly) Assert.True((File.GetAttributes(Track(card)) & FileAttributes.ReadOnly) != 0, "the file's Read-only box was cleared");
+        }
+        finally
+        {
+            held?.Dispose();
+            File.SetAttributes(Track(card), FileAttributes.Normal);
+        }
+        Assert.True(Disc("A").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))), "the disc was written to");
+        // freed, the next save updates it
+        Assert.Contains("lobby updated on 1 disc", SaveWith(card, Loaded(card)).Steps);
+        Assert.True(Disc("B").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))));
+    }
+
+    [SkippableFact]
+    public void A_cut_off_update_whose_file_cannot_be_written_waits_and_the_rest_of_the_save_goes_on()
+    {
+        NeedsDiscs();
+        using var t = new TempCard();
+        string card = Card(t);
+        Save(card);
+        CutOff(card, 9);
+        byte[] half = File.ReadAllBytes(Track(card));
+        File.SetAttributes(Track(card), File.GetAttributes(Track(card)) | FileAttributes.ReadOnly);
+        try
+        {
+            var load = Loaded(card);
+            var row = load.Rows.First(r => r.Path == "Games/Alpha/Alpha.iso");
+            bool favorite = row.Favorite ^= true;
+            var report = SaveWith(card, load);                                  // it used to stop here, at every save
+            Assert.Contains(report.Steps, l => l.StartsWith("Made-up Game's update is not finished", StringComparison.Ordinal) && l.Contains("read-only") && l.EndsWith("then save again.", StringComparison.Ordinal));
+            Assert.True(File.Exists(Journal(card)), "the journal of an unfinished update was removed");
+            Assert.Equal(favorite, CardEditSession.Load(card, 20261223).Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite);
+            Assert.True(half.AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))), "the disc was written to");
+            Assert.True((File.GetAttributes(Track(card)) & FileAttributes.ReadOnly) != 0, "the file's Read-only box was cleared");
+        }
+        finally { File.SetAttributes(Track(card), FileAttributes.Normal); }
+        // freed, the next save finishes it
+        Assert.Contains(RoomUpdateText.Finished("Made-up Game"), Save(card).Steps);
+        Assert.True(Disc("B").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))));
+        Assert.False(File.Exists(Journal(card)));
+    }
+
+    // ---- "Update available" after a lobby update in place (the review's S6: the md5 compares) ----
+
+    OnlineGame Made(string md5) => new(MatchId, "MADE-UP GAME", [], 4, 2, 1, "patch", "SBMADE", [], [], TargetMd5: md5, Disc: "SBMADE", Version: "v0.1", Changes: "First.");
+
+    [SkippableFact]
+    public void A_disc_whose_lobby_was_updated_in_place_shows_no_update_although_its_md5_is_no_longer_the_feeds()
+    {
+        NeedsDiscs();
+        string made = Convert.ToHexStringLower(MD5.HashData(Disc("A")));        // the feed's target: the disc as it is made from the game's image
+        OnlineGames Feed(params RoomRow[] rows) => new() { Games = [Made(made)], Origin = "test", RoomPrograms = [ProgramB], RoomGames = List(rows).RoomGames };
+        using var t = new TempCard();
+        string card = Card(t);
+        Save(card);
+        string after = Convert.ToHexStringLower(MD5.HashData(Disc("B"))), man = Path.Combine(card, "aether", OnlineManifest.Name);
+        OnlineManifest.Write(card, null, DateTime.UtcNow, OnlineManifestTests.Games(("SBMADE", $"{MatchId:X8}", made)));
+        Assert.Empty(OnlineUpdates.Find(Feed(), card));                         // as made: the feed's md5
+        Assert.True(RoomUpdates.Update(new CardFs(card), Offered(card), Program("b")));
+        OnlineManifest.Write(card, null, DateTime.UtcNow, OnlineManifestTests.Games(("SBMADE", $"{MatchId:X8}", after)));   // the lists after it, as a run writes them
+        Assert.Contains(after, File.ReadAllText(man));
+        var plain = new OnlineGames { Games = [Made(made)], Origin = "test" };  // a list without the game's rows
+        foreach (bool byManifest in new[] { true, false })
+        {
+            if (!byManifest) File.Delete(man);                                  // then the md5 is ONLINE.MD5's
+            // by md5 alone it is "Update available", for ever
+            Assert.Single(OnlineUpdates.Find(plain, card));
+            Assert.False(OnlineUpdates.Check(Made(made), card).UpToDate);
+            // its own stamp is the game's newest row: no update, on the badge and in Make's check
+            Assert.Empty(OnlineUpdates.Find(Feed(), card));
+            Assert.Equal((null, true), OnlineUpdates.Check(Made(made), card, Feed().RoomGames));
+        }
+        // a stamp that is a row of the game but not its newest, or a newest row with another body: still an update
+        Assert.Single(OnlineUpdates.Find(Feed(Row("B", "fine"), Row("A", "newest") with { Build = 0x0BADF00D }), card));
+        Assert.Single(OnlineUpdates.Find(Feed(Row("A", "fine"), Row("B", "newest") with { Body = new string('5', 32) }), card));
+        Assert.Empty(OnlineUpdates.Find(Feed(Row("A", "fine"), Row("B", "newest") with { Body = Body("B") }), card));
     }
 }
