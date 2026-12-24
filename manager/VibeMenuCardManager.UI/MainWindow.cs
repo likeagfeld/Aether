@@ -4212,7 +4212,7 @@ public sealed partial class MainWindow : Window
             unsaved += CardEditSession.ChangedCheatKeys(Load).Count + CardEditSession.ChangedPerGame(Load).Count + (CardEditSession.SettingsChanged(Load) ? 1 : 0)
                        + Load.PendingThemes.Count + Load.BucketMoves.Count + Load.PendingAdds.Count + Load.PendingOnlineDiscs.Count + Load.StaleBucketArt.Count
                        + Load.UnlistedOnlineDiscs.Count + (Load.OnlineArtMissing && Load.UnlistedOnlineDiscs.Count == 0 ? 1 : 0)
-                       + (Load.PendingRoomUpdate != null ? 1 : 0) + (CardEditSession.LobbyToUpdate(Load) > 0 ? 1 : 0);
+                       + (Load.PendingRoomUpdate != null && !Load.SkipLobby ? 1 : 0) + (CardEditSession.LobbyToUpdate(Load) > 0 ? 1 : 0);
         }
         ShowLobbyBox();
         CountsText.Text = $"{games} games · {covers} covers";
