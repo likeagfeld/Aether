@@ -772,8 +772,8 @@ static void titles(void)
     if (idx_hold()) return;                               /* the card is not answering: asked again once it does */
     s_nrt = s_rt_used = 0;
     for (i = 0; i < s_g.rooms.n && i < SB_MAX_ROOMS; i++) rt_add(s_g.rooms.room[i].game);
-    rt_add(s_rt_pick);
     rt_add(s_g.rgame);
+    rt_add(s_rt_pick);                                    /* (kept: one place, after the room's own) */
     for (i = 0; i < SB_MAX_PEERS && (int)i < s_g.state.n; i++) rt_add(s_g.state.peer[i].game);
     idx_scan(title_one, 0);
     if (s_diag.tmo != t) s_nrt = 0;                               /* not answered: none known, so the next draw asks again

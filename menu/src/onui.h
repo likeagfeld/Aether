@@ -133,7 +133,7 @@ void om_onui_no_card(om_onui *u);
 #define OM_ONUI_DISC "This room needs matching discs"
 /* Change game's A on a game that one player in the room lacks (the user, 2026-12-23: the HOST is asked; nobody is
  * moved by the menu itself): "BEN doesn't have <title>" / "Remove BEN and play it?", on Cancel. Remove: the link
- * takes who out of the room, then sets the game (OM_LA_SETGAME, a 1, b game); Cancel: the list again. Only for the
+ * takes who out of the room, then sets the game (OM_LA_SETGAME, a 1, b game); Cancel: the room, nothing sent. Only for the
  * host, on Change game, with no box open; else nothing. game: the link's id for it (never a screen row) */
 #define OM_ONUI_LACKS     " doesn't have "
 #define OM_ONUI_LACKS_IT  "this game"     /* in the title's place while it is not read */
