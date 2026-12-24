@@ -305,9 +305,10 @@ public class RoomDiscTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors>
         var (track, journal) = Copy(t, before);
         Assert.Throws<IOException>(() => RoomDisc.Update(track, b, journal, n => { if (n == 9) throw new IOException("the card was pulled"); }, "the disc"));
         byte[] half = File.ReadAllBytes(track), now = File.ReadAllBytes(journal), old = Journal1("the disc", before.Length, plan);
-        // today's file: another first line, and after the sectors to write one old sector for each place written to
+        // today's file: another first line, and after the sectors to write one old sector for each place written to,
+        // then 32 bytes that say which disc it is (a hash of all the update does not write)
         Assert.True(now.AsSpan(0, Magic2.Length).SequenceEqual(Magic2), "ROOM.UPD does not start with the second format's line");
-        Assert.Equal(old.Length + 4 + plan.Select(w => w.Lba).Distinct().Count() * (4 + 2352), now.Length);
+        Assert.Equal(old.Length + 4 + plan.Select(w => w.Lba).Distinct().Count() * (4 + 2352) + 32, now.Length);
         // the earlier file, as a build without old bytes left it
         Assert.True(old.AsSpan(0, Magic1.Length).SequenceEqual(Magic1));
         File.WriteAllBytes(journal, old);

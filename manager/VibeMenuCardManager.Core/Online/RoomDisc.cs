@@ -24,6 +24,11 @@
 // part-way and says no direction: both ways write from it from their first sector, so whatever mix of old and new
 // sectors a cut leaves, the update can still be finished and the disc can still be put back; the journal goes only
 // when one of the two has read back whole. A journal of the first format (no old bytes) finishes the update only.
+//
+// Which file a journal may be written into: the journal keeps the SHA-256 of all of Track 01 that the update does NOT
+// write (RestHash). Before a sector is written to finish or to put back, the file's is compared: a file of the same
+// size that is another disc (made again, copied over) is refused with nothing written and the journal kept. A
+// sector number outside the file is refused the same way.
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
@@ -368,8 +373,8 @@ public static class RoomDisc
     /// <summary>The journal's bytes: the magic, the disc's name for whoever keeps the journal (UTF-8, its length
     /// first), the track file's length, the number of sectors, each as step, lba and its 2352 bytes; then how many
     /// sectors the update writes to and each as lba and the 2352 bytes it had before the update (`old`, in the order
-    /// they are first written); then zlib's CRC-32 of all before it.</summary>
-    static byte[] Journal(string disc, long trackLength, List<Write> writes, List<(int Lba, byte[] Sector)> old)
+    /// they are first written); then `rest`, the 32 bytes of RestHash; then zlib's CRC-32 of all before it.</summary>
+    static byte[] Journal(string disc, long trackLength, List<Write> writes, List<(int Lba, byte[] Sector)> old, byte[] rest)
     {
         using var m = new MemoryStream();
         m.Write(JournalMagic);
@@ -397,6 +402,7 @@ public static class RoomDisc
             m.Write(n[..4]);
             m.Write(sector);
         }
+        m.Write(rest);
         Span<byte> c = stackalloc byte[4];
         BinaryPrimitives.WriteUInt32BigEndian(c, CommonHeader.Crc32(m.GetBuffer().AsSpan(0, (int)m.Length)));
         m.Write(c);
@@ -413,10 +419,49 @@ public static class RoomDisc
         return o;
     }
 
+    const int RestSize = 32;
+
+    /// <summary>SHA-256 of a track file but for the sectors at `lbas`: every other sector in order, then whatever
+    /// follows the last whole sector. What a journal keeps of the disc it was made for, over the part of it the update
+    /// never writes.</summary>
+    static byte[] RestHash(Stream f, IEnumerable<int> lbas)
+    {
+        var skip = new HashSet<int>(lbas);
+        using var h = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var sector = new byte[Sector];
+        f.Position = 0;
+        for (int lba = 0; ; lba++)
+        {
+            int n = f.ReadAtLeast(sector, Sector, throwOnEndOfStream: false);
+            if (n == 0) break;
+            if (n < Sector || !skip.Contains(lba)) h.AppendData(sector, 0, n);
+            if (n < Sector) break;
+        }
+        return h.GetHashAndReset();
+    }
+
+    /// <summary>RoomDiscException, with nothing written, unless the file at `track01` is the disc the journal was made
+    /// for: its size and every sector number inside it; RoomDiscBlockedException when it cannot be written now; then
+    /// (a journal that keeps it) its RestHash.</summary>
+    static void CheckIsDisc(string track01, string journal, long trackLength, List<Write> writes, byte[]? rest)
+    {
+        string name = Path.GetFileName(journal);
+        if (new FileInfo(track01).Length != trackLength)
+            throw new RoomDiscException($"{name} is not this disc's (another size): nothing written");
+        if (writes.Any(w => w.Lba < 0 || ((long)w.Lba + 1) * Sector > trackLength))
+            throw new RoomDiscException($"{name} names a sector outside the track: nothing written");
+        if (WriteBlock(track01) is string why) throw Blocked(track01, why);        // the journal stays: finished once the file is free
+        if (rest == null) return;
+        using var f = new FileStream(track01, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20);
+        if (!RestHash(f, writes.Select(w => w.Lba)).AsSpan().SequenceEqual(rest))
+            throw new RoomDiscException($"{name} is not this disc's (the file is another disc, or was changed since the update began): nothing written");
+    }
+
     /// <summary>A whole journal's sectors and the track length it was made for; null when it is cut short or not one.
     /// Old: the sectors' bytes before the update, by lba; null in a journal of the first format, or when they are not
-    /// one for each place written to (such a journal finishes the update and cannot put the disc back).</summary>
-    static (string Disc, long TrackLength, List<Write> Writes, Dictionary<int, byte[]>? Old)? ReadJournal(byte[] j)
+    /// one for each place written to (such a journal finishes the update and cannot put the disc back). Hash: the
+    /// RestHash it keeps; null in a journal of the first format.</summary>
+    static (string Disc, long TrackLength, List<Write> Writes, Dictionary<int, byte[]>? Old, byte[]? Hash)? ReadJournal(byte[] j)
     {
         int at = JournalMagic.Length;
         if (j.Length < at + 20) return null;
@@ -436,14 +481,14 @@ public static class RoomDisc
         var w = new List<Write>(count);
         for (int i = 0; i < count; i++, at += 5 + Sector)
             w.Add(new Write(j[at], BinaryPrimitives.ReadInt32BigEndian(j.AsSpan(at + 1)), j.AsSpan(at + 5, Sector).ToArray()));
-        if (first) return (disc, length, w, null);
+        if (first) return (disc, length, w, null, null);
         int olds = BinaryPrimitives.ReadInt32BigEndian(j.AsSpan(at));
         at += 4;
-        if (olds < 0 || j.Length != at + (long)olds * (4 + Sector) + 4) return null;
+        if (olds < 0 || j.Length != at + (long)olds * (4 + Sector) + RestSize + 4) return null;
         var old = new Dictionary<int, byte[]>(olds);
         for (int i = 0; i < olds; i++, at += 4 + Sector)
             old[BinaryPrimitives.ReadInt32BigEndian(j.AsSpan(at))] = j.AsSpan(at + 4, Sector).ToArray();
-        return (disc, length, w, w.All(x => old.ContainsKey(x.Lba)) ? old : null);
+        return (disc, length, w, w.All(x => old.ContainsKey(x.Lba)) ? old : null, j.AsSpan(at, RestSize).ToArray());
     }
 
     /// <summary>The update's writes undone, last first: each sector set to what was there before that write (what an
@@ -541,7 +586,7 @@ public static class RoomDisc
         if (WriteBlock(track01) is string why) throw Blocked(track01, why);
         using (var j = new FileStream(journal, FileMode.Create, FileAccess.Write, FileShare.None))
         {
-            j.Write(Journal(disc, track.Length, writes, OldSectors(track, writes)));
+            j.Write(Journal(disc, track.Length, writes, OldSectors(track, writes), RestHash(new MemoryStream(track, writable: false), writes.Select(w => w.Lba))));
             j.Flush(flushToDisk: true);
         }
         wrote?.Invoke(-1);          // from here the disc counts as being written: what is to be written is on the card
@@ -564,8 +609,9 @@ public static class RoomDisc
 
     /// <summary>Finishes an update that was cut off: a whole journal is written to the disc again from its first
     /// sector and removed (true); one cut while it was written is removed, the disc being as it was (false). False
-    /// with no journal. RoomDiscException when the journal is for another file (the track's length differs), and
-    /// RoomDiscBlockedException when the file cannot be written now: nothing written, the journal kept.</summary>
+    /// with no journal. RoomDiscException when the journal is for another file (the track's length differs, or what
+    /// the update does not write of it: CheckIsDisc), and RoomDiscBlockedException when the file cannot be written
+    /// now: nothing written, the journal kept.</summary>
     public static bool Resume(string track01, string journal) => Resume(track01, journal, null);
 
     /// <summary>Tests: a journal file's bytes (a card that does not give the file back throws here).</summary>
@@ -577,9 +623,7 @@ public static class RoomDisc
     {
         if (!File.Exists(journal)) return false;
         if (ReadJournal(ReadFile(journal)) is not { } j) { File.Delete(journal); return false; }
-        if (new FileInfo(track01).Length != j.TrackLength)
-            throw new RoomDiscException($"{Path.GetFileName(journal)} is not this disc's (another size): nothing written");
-        if (WriteBlock(track01) is string why) throw Blocked(track01, why);        // the journal stays: finished once the file is free
+        CheckIsDisc(track01, journal, j.TrackLength, j.Writes, j.Hash);
         Apply(track01, j.Writes, wrote);
         File.Delete(journal);
         return true;
@@ -598,9 +642,7 @@ public static class RoomDisc
         if (ReadJournal(ReadFile(journal)) is not { } j) { File.Delete(journal); return false; }
         if (j.Old is not { } old)
             throw new RoomDiscException($"{Path.GetFileName(journal)} was written by an earlier Card Manager and keeps no old sectors: the disc cannot be put back, only finished; nothing written");
-        if (new FileInfo(track01).Length != j.TrackLength)
-            throw new RoomDiscException($"{Path.GetFileName(journal)} is not this disc's (another size): nothing written");
-        if (WriteBlock(track01) is string why) throw Blocked(track01, why);
+        CheckIsDisc(track01, journal, j.TrackLength, j.Writes, j.Hash);
         Apply(track01, Undo(j.Writes, old), wrote);
         File.Delete(journal);
         return true;

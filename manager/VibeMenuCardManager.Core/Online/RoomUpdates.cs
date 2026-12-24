@@ -91,6 +91,14 @@ public static class RoomUpdates
         return (null, true);
     }
 
+    /// <summary>True for a card folder ROOM.UPD may name: one under the card's online games, no ".." in it, not rooted.
+    /// The name comes from a file on the card, so it is checked before any file is looked for under it.</summary>
+    static bool Confined(string folder)
+    {
+        string[] parts = folder.Split('/', '\\');
+        return parts.Length >= 2 && parts[0] == OnlineIndex.Folder && !folder.Contains(':') && !parts.Any(p => p == "..");
+    }
+
     /// <summary>The discs on the card that can take their game's newest room program: a good stamp, a row of the
     /// game that is this disc (room program, both checksums, and its body md5 when the row has one), a newest row
     /// with the same game data and another room program, and that program checked and kept (list.RoomPrograms).</summary>
@@ -158,6 +166,11 @@ public static class RoomUpdates
                 File.Delete(journal);       // cut while it was written: no sector of the disc was
                 return true;
             }
+            if (!Confined(disc))
+            {
+                log?.Invoke($"the disc could not be put back: ROOM.UPD names /{disc}, which is not a folder of the online games");
+                return false;
+            }
             if (TrackOrThrow(fs.Root, disc).Track is not string track)
             {
                 log?.Invoke($"the disc could not be put back: no online disc is found in /{disc}");
@@ -185,6 +198,7 @@ public static class RoomUpdates
         fs.Verify();
         // removed only when it was read and is not a whole journal; a card that does not give it back throws here
         if (RoomDisc.PendingOrThrow(journal) is not string disc) { File.Delete(journal); return null; }
+        if (!Confined(disc)) return RoomUpdateText.Refused(RoomUpdateText.Name(disc));      // never looked for outside the online games; the journal stays
         var (found, folderThere) = TrackOrThrow(fs.Root, disc);
         // its folder is there but shows no Track 01 (renamed by hand, or not shown right now): the journal waits
         if (found == null && folderThere) return RoomUpdateText.Refused(RoomUpdateText.Name(disc));
