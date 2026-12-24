@@ -32,6 +32,18 @@ void launch_record(const launch_t* p, uint8_t rec[REC_SIZE], uint32_t redial_add
     }
 }
 
+#define ROM_W(a) rom[(a) / 4u]
+
+/* The ROM's start-up table: {longs, to, from} rows, work RAM 0x220 up, then 0x2C0-0x2DF. */
+void launch_reset_hook(volatile uint32_t* cell, const volatile uint32_t* rom)
+{
+    uint32_t hook = ROM_W(0x111Cu);
+    if (ROM_W(0x344u) == 0x238u && ROM_W(0x348u) == 0x06000220u && ROM_W(0x34Cu) == 0x20000820u
+        && ROM_W(0x35Cu) == 8u && ROM_W(0x360u) == 0x060002C0u && ROM_W(0x364u) == 0x20001100u
+        && hook >= 0x400u && hook < 0x80000u && !(hook & 1u))
+        *cell = hook;
+}
+
 #ifndef LAUNCH_HOST
 #include "cdread.h"
 #include "bupraw.h"
@@ -48,6 +60,7 @@ void launch_record(const launch_t* p, uint8_t rec[REC_SIZE], uint32_t redial_add
 #define BIOS_IP_COPY     0x06000C00u
 #define BIOS_IP_PARAMS   0x060002A0u
 #define BIOS_BOOT_DIR    0x06000CCCu
+#define BIOS_ROM         0x20000000u
 #define CCR              0xFFFFFE92u
 #define EXECDMP          (*(void (**)(void))0x0600026Cu)
 
@@ -162,6 +175,8 @@ void launch_game(const launch_t* p)
     U32(IP_HOOK) = igr_read_vector(LAUNCHER_ADDR);
     if (p->lockstep) igr_diag_launch();     /* the helper is in lockstep mode: a relayed call would pass it to the peer */
 
+    /* The game's SYS_INIT chains the word it finds here: this disc's own patch would then call itself at Reset. */
+    launch_reset_hook((volatile uint32_t*)RESET_HOOK, (const volatile uint32_t*)BIOS_ROM);
     U8(CCR) = (uint8_t)(U8(CCR) | 0x10);   /* purge: the IP region held the front end's own IP */
     enter_ip();
 }
