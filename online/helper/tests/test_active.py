@@ -829,6 +829,64 @@ class Trailing(Session):
         self.assertEqual(firsts, [(done - 2, 3), (done - 2, 3), (done - 1, 2)])     # the A before it never; one before
 
 
+class SlowPasses(Session):
+    """Helpers that read only every 20 to 70 ms, and now and then after a stall: a stretch's own pads, a waiting player's
+    START, held buttons and the end of a turn meet in one pass of the main loop."""
+
+    def step(self, dt=0.25, skip=()):
+        if not self.live or self.due is None:
+            return super().step(dt, skip)
+        self.clock.t += dt
+        for i, l in enumerate(self.ls):
+            if self.clock.t >= self.due[i]:
+                self.due[i] = self.clock.t + (self.rng.uniform(0.15, 0.4) if self.rng.random() < 0.03 else
+                                              self.rng.uniform(0.02, 0.07))
+                l.on_readable(l.udp)
+                data = self.late_up[i].get(self.clock.t)
+                if data:
+                    l.ls.from_saturn(data)
+                l._events()
+                l.tick()
+
+    def turn(self, run):
+        return next(m for first, m in reversed(self.plan) if run >= first) | sb.LS_TURN_HALF
+
+    def mash(self, seat, run):
+        return self.held[seat][run]
+
+    def test_every_console_plays_the_same_and_a_stretch_its_players_own_pads(self):
+        starts = 0
+        for seed, seats, loss in ((1, 2, 0.0), (2, 2, 0.02), (3, 3, 0.02), (4, 4, 0.02)):
+            self.setUp()
+            self.cons, self.live, self.due, self.rng = [], [], None, random.Random(seed)
+            rng, self.plan, self.held = self.rng, [(0, 0)], []
+            while self.plan[-1][0] < 1300:
+                self.plan.append((self.plan[-1][0] + rng.choice((4, 5, 8, 30, 60, 120, 150)),
+                                  rng.choice([1 << s for s in range(seats)] * 2 + [0, 3])))
+            for _ in range(seats):
+                h = []
+                while len(h) < 2000:
+                    h += [rng.choice((0, 0, A, 0x8000, A | 0x4000, START if rng.random() < 0.25 else 0))] * \
+                        rng.choice((1, 1, 2, 3, 8, 40))
+                self.held.append(h)
+            self.start(seats)
+            # play()'s own lines hand over nothing: the bytes wait here for the helper's next pass
+            self.late_up, self.up = self.up, [mock.Mock(put=u.put, get=lambda now: b"") for u in self.up]
+            self.udp_loss = self.udp_late = loss
+            self.due = [self.clock.t] * seats
+            self.play(38)
+            rows = self.same(900)
+            for port, x, last in self.spans():
+                self.assertEqual([r[port] for r in rows[x:last + 1]], self.held[port][x:min(last + 1, len(rows))], (seed, x))
+            self.assertGreater(len(self.spans()), 3)
+            starts += sum(e[0] == "end" and e[5] == "a waiting player's START" for e in self.events)
+            self.due = None
+            self.tearDown()
+        self.setUp()
+        self.cons = []
+        self.assertGreater(starts, 5)
+
+
 class Heat(Session):
     """A heat nobody plays alone in, from the session's first run: the switch must cost it no delay."""
     word = 3 | sb.LS_TURN_HALF
