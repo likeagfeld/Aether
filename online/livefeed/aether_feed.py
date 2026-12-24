@@ -22,7 +22,8 @@ A report (POST, a JSON object of at most MAX_BODY bytes; unknown fields are refu
   host     true/false (absent: false)       private  true/false (absent: false)
   game     the game's number as 8 hex digits (absent when none is picked yet)
   title    the game's title as the helper has it (optional: used only when the number is not in the games list)
-A private room's game and title are not kept. A member of a private room is published as "in the lobby".
+A private room is published like any room, marked "private": true. Nothing that lets a stranger join is taken or
+published: the room number is shown only as our own hash, and a private room is joined by invite inside the lobby.
 
 Answers: 204 taken; 400 not a valid report; 404 another path; 411/413 no length / too long; 429 too many
 reports or players from one address; 503 the board is full.
@@ -37,6 +38,7 @@ import json
 import os
 import re
 import signal
+import socket
 import sys
 import time
 
@@ -54,6 +56,8 @@ WRITE_MIN_S = 2.0           # now.json is written at most this often ...
 WRITE_MAX_S = 10.0          # ... and at least this often, so its "generated" stays fresh with nobody online
 MAX_AGE_S = 10              # what readers are told they may cache
 REQUEST_TIMEOUT_S = 5.0
+DRAIN_MAX = 65536           # after an answer, up to this much unread request is read and dropped, for ...
+DRAIN_S = 0.5               # ... at most this long, before the connection is closed
 SEATS_MAX = 16
 LOG_S = 300.0               # a line of counts this often (no names, no addresses)
 
@@ -176,8 +180,7 @@ def parse_report(raw):
         raise Refused(400, "game")
     if title is not None and (not isinstance(title, str) or not TITLE_RE.fullmatch(title)):
         raise Refused(400, "title")
-    if not rep["private"]:              # a private room's game is not kept
-        rep["game"], rep["title"] = (game.lower() if game else None), title
+    rep["game"], rep["title"] = (game.lower() if game else None), title
     return rep
 
 
@@ -298,15 +301,11 @@ class Board:
         for e in live:
             if e["room"]:
                 by_room.setdefault(e["room"], []).append(e)
-        rooms, private_rooms, hidden_rooms, room_game = [], [], set(), {}
+        rooms, room_game = [], {}
         for rid in sorted(by_room):
             ms = by_room[rid]
             head = sorted(ms, key=lambda e: (not e["host"], -e["seen"]))[0]     # the host's word, else the newest
             members = max(len(ms), head["taken"])
-            if any(e["private"] for e in ms):
-                hidden_rooms.add(rid)
-                private_rooms.append({"private": True, "members": members})
-                continue
             game = head["game"] or next((e["game"] for e in ms if e["game"]), None)
             if game is None:            # shown by words only: a title that is not in the list is never passed on
                 game = (None, UNLISTED if any(e["unlisted"] for e in ms) else NO_GAME)
@@ -314,19 +313,18 @@ class Board:
             names = [e["name"] for e in sorted(ms, key=lambda e: not e["host"]) if e["name"]]
             rooms.append({"id": rid, "game": game[0], "game_display": game[1],
                           "host": next((e["name"] for e in ms if e["host"] and e["name"]), None),
-                          "private": False, "playing": any(e["state"] == "playing" for e in ms),
+                          "private": any(e["private"] for e in ms),      # if any member says so
+                          "playing": any(e["state"] == "playing" for e in ms),
                           "seats": head["seats"], "taken": head["taken"], "members": members,
                           "players": names, "hidden_members": members - len(names)})
-        rooms.sort(key=lambda r: (r["playing"], r["game_display"], r["id"]))
+        rooms.sort(key=lambda r: (r["private"], r["playing"], r["game_display"], r["id"]))
         users = []
         for e in live:
             if not e["name"]:
                 continue
-            shown = e["room"] is not None and e["room"] not in hidden_rooms
+            shown = e["room"] is not None
             game = room_game.get(e["room"]) if shown else None
-            # a member of a private room is listed as in the lobby: the room stays a count with no names
-            users.append({"username": e["name"], "online": True,
-                          "status": e["state"] if shown or e["room"] is None else "lobby",
+            users.append({"username": e["name"], "online": True, "status": e["state"],
                           "current_game": game[0] if game else None,
                           "current_game_display": game[1] if game else None,
                           "room": e["room"] if shown else None, "host": bool(e["host"] and shown),
@@ -341,8 +339,7 @@ class Board:
         return {"version": FEED_VERSION, "generated": _iso(self.wall()), "max_age_s": MAX_AGE_S,
                 "source": {"online": True, "error": None, "reporting_helpers": len(live)},
                 "online_count": len(live), "playing_count": sum(1 for e in live if e["state"] == "playing"),
-                "room_count": len(rooms) + len(private_rooms),
-                "users": users, "rooms": rooms + private_rooms, "games": games}
+                "room_count": len(rooms), "users": users, "rooms": rooms, "games": games}
 
 
 def _iso(t):
@@ -398,6 +395,24 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def log_message(self, *a):          # no request line, so no address, ever reaches a log
         pass
+
+    def finish(self):
+        """Close gently. A refusal goes out before the body is read, and a close on unread bytes resets the
+        connection: the sender could lose the answer (seen in the tests). So: say we are done, then read and drop
+        what is still coming, within DRAIN_MAX and DRAIN_S."""
+        try:
+            self.wfile.flush()
+            self.connection.shutdown(socket.SHUT_WR)
+            self.connection.settimeout(DRAIN_S)
+            left = DRAIN_MAX
+            while left > 0:
+                got = self.connection.recv(min(4096, left))
+                if not got:
+                    break
+                left -= len(got)
+        except OSError:
+            pass
+        http.server.BaseHTTPRequestHandler.finish(self)
 
     def _answer(self, status, body=b""):
         self.send_response(status)

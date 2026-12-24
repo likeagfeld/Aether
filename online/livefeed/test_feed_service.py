@@ -132,9 +132,9 @@ class Validation(unittest.TestCase):
         for bad in ("", "A" * 25, "CAF\u00c9", "A\tB", "A\nB", 5, ["X"]):
             self.refused(in_room(title=bad))
 
-    def test_a_private_rooms_game_is_not_kept(self):
+    def test_a_private_rooms_game_is_read_like_any_rooms(self):
         rep = F.parse_report(in_room(private=True, game=HEAT, title="WINTER HEAT"))
-        self.assertEqual((rep["game"], rep["title"]), (None, None))
+        self.assertEqual((rep["private"], rep["game"], rep["title"]), (True, HEAT, "WINTER HEAT"))
 
 
 class Sources(unittest.TestCase):
@@ -263,17 +263,27 @@ class TheBoard(unittest.TestCase):
         g = {g["id"]: g for g in s["games"]}["winter-heat"]
         self.assertEqual((g["players_now"], g["last_played"]), (2, s["generated"]))
 
-    def test_a_private_room_is_only_a_count(self):
+    def test_a_private_room_is_a_room_marked_private_with_its_game(self):
         b, _ = board()
         send(b, in_room(name="FOX", state="playing", private=True, host=True, game=HEAT))
         send(b, in_room(key=KEY_B, name="OWL", state="playing", game=HEAT))     # a member that did not say private
+        send(b, in_room(key=KEY_C, name="KITE", room="0000cafe", game=BOMB))    # a public room beside it
         s = b.snapshot()
-        self.assertEqual(s["rooms"], [{"private": True, "members": 2}])
-        self.assertEqual((s["room_count"], s["playing_count"]), (1, 2))
-        for u in s["users"]:        # named, but nothing says which players are the ones in the private room
-            self.assertEqual((u["status"], u["current_game"], u["current_game_display"], u["room"], u["host"]),
-                             ("lobby", None, None, None, False))
-        self.assertEqual(sum(g["players_now"] + g["rooms_now"] for g in s["games"]), 0)
+        priv = [r for r in s["rooms"] if r["private"]]
+        self.assertEqual(len(priv), 1)
+        r = priv[0]
+        self.assertEqual((r["game"], r["game_display"], r["host"], r["playing"], r["seats"], r["taken"], r["members"],
+                          r["players"], r["hidden_members"]),
+                         ("winter-heat", "Winter Heat", "FOX", True, 4, 2, 2, ["FOX", "OWL"], 0))
+        self.assertEqual(sorted(r) , sorted(next(x for x in s["rooms"] if not x["private"])))    # the same fields
+        self.assertEqual((s["room_count"], s["playing_count"]), (2, 2))
+        for u in s["users"][:1] + s["users"][2:]:       # FOX and OWL (KITE sorts between them)
+            self.assertEqual((u["status"], u["current_game"], u["current_game_display"], u["room"]),
+                             ("playing", "winter-heat", "Winter Heat", r["id"]))
+        self.assertEqual([u["host"] for u in s["users"]], [True, False, False])
+        g = {g["id"]: g for g in s["games"]}["winter-heat"]
+        self.assertEqual((g["players_now"], g["rooms_now"]), (2, 1))
+        self.assertNotIn("0000beef", json.dumps(s))                  # nothing a stranger could join with
 
     def test_a_game_that_is_not_in_the_games_list_is_never_shown(self):
         b, _ = board()
@@ -497,11 +507,18 @@ class OverHttp(unittest.TestCase):
         self.assertEqual(self.ask("POST", "/aether/report", body(key=KEY_C), h)[0], 429)
         self.assertEqual(self.ask("POST", "/aether/report", body(key=KEY_C), {"X-Real-IP": "203.0.113.5"})[0], 204)
 
+    def test_a_refusal_sent_before_the_body_was_read_always_arrives(self):
+        # closing with the body unread could reset the connection before the sender read the answer
+        for _ in range(150):
+            self.assertEqual(self.ask("POST", "/aether/report", b"x" * (F.MAX_BODY + 1))[0], 413)
+            self.assertEqual(self.ask("POST", "/elsewhere", body())[0], 404)
+            self.assertEqual(self.ask("PUT", "/aether/report", body())[0], 501)
+
     def test_a_length_over_the_limit_is_refused_before_the_body_is_read(self):
         import socket
         s = socket.create_connection(("127.0.0.1", self.port), timeout=2)     # under the 5 s request timeout
         try:
-            s.sendall(b"POST /aether/report HTTP/1.0\r\nContent-Length: 100000\r\n\r\n")    # and no body
+            s.sendall(b"POST /aether/report HTTP/1.0\r\nContent-Length: 10000000\r\n\r\n")  # and no body
             self.assertTrue(s.recv(100).startswith(b"HTTP/1.0 413"))
         finally:
             s.close()
