@@ -103,6 +103,86 @@ class Lead(unittest.TestCase):
         self.assertEqual([round(x, 3) for _, x in f.lead_samples], [0.167, 0.200])
 
 
+Console = pp.Console
+
+
+class Boot(Console):
+    """A console from its first run on, as lsnet.h: A5 until the helper's first span, then A6, a pad every LS_UPK runs,
+    and A4 (LEAD) once a RATE came. alive: its hook sends an old run every so often in a load, from run 2 on."""
+    alive = False
+
+    def __init__(self, *a):
+        Console.__init__(self, *a)
+        self.upk, self.up_pad, self.waited_now, self.sent_t = 0, None, False, self.sim.t0
+
+    def tx(self, run, pad, info, lead=None):
+        rate = self.hook.rate
+        if rate is not None:
+            if lead is None:
+                lead, self.held = min(self.held, 31), 31
+            lead |= sb.LS_LEAD_EVERY * (rate == 1)
+        data = sb.ls_up(run, pad, info, 2, v2=self.hook.v2, lead=None if rate is None else lead)
+        self.sent_t = self.sim.t
+        t = self.up_free = max(self.up_free, self.sim.t) + len(data) * pp.UP_S
+        self.up_in = max(self.up_in, t + self.line(self.sim.t))
+        self.sim.at(self.up_in, self.sim.up, self.s, data)
+
+    def send(self, info, pad=None):
+        if info & sb.LS_VALID:
+            pad, due = self.pads(self.run), not self.upk or self.waited_now or self.hook.next <= self.run
+            self.upk = (self.upk + 1) % sb.LS_UPK
+            if self.hook.v2 and self.hook.rate != 1 and not due and pad == self.up_pad:
+                return
+            self.up_pad, self.waited_now = pad, False
+        elif not info & sb.LS_STALL:
+            self.waited_now = True
+            if not self.hook.v2:
+                return
+        self.tx(self.run, self.up_pad, info)
+
+    def tick(self, t):
+        if t < self.load_until:
+            for d in self.inbox:
+                self.played += [row for _, row in self.hook.feed(d)]
+            self.inbox.clear()
+            if self.alive and self.run >= 2 and t - self.sent_t >= (30 if self.hook.v2 else 8) / 60.0:
+                self.tx(self.run - 2, 0, 0, lead=31)
+        Console.tick(self, t)
+
+
+class Start(unittest.TestCase):
+    """Battle Garegga, 2026-12-23: a load of 2.4 / 2.7 s after a game's first runs read as path; both seats 6 -> 20."""
+
+    def game(self, runs, pause, alive=False, **kw):
+        pp.Console = type("C", (Boot,), dict(alive=alive))
+        try:
+            s = pp.Sim(shape=[("run", runs, 60.0), ("load", pause), ("run", 600, 60.0)], **kw)
+        finally:
+            pp.Console = Console
+        for ls in s.ls:
+            ls.feed.fast = False
+        s.play()
+        self.assertTrue(s.same()[1])
+        return s, [max([0.0] + [x for d in ls.edge_delay.legs.values() for _, x in d]) for ls in s.ls]
+
+    def test_a_silent_hooks_load_in_its_first_runs_is_in_no_leg(self):
+        for runs, pause in ((1, 2.4), (3, 2.4), (7, 2.4), (1, 0.45), (3, 0.45), (7, 0.45)):
+            s, most = self.game(runs, pause)
+            self.assertLess(max(most), 0.3, (runs, pause))
+            self.assertLess(max(max(d) for _, d in s.delays), 16, (runs, pause))
+
+    def test_nor_is_a_hooks_that_says_it_is_alive(self):
+        for runs in (1, 3, 7):
+            s, most = self.game(runs, 2.4, alive=True)
+            self.assertLess(max(most), 1.0, runs)
+            self.assertLess(max(max(d) for _, d in s.delays), 16, runs)
+
+    def test_a_line_bad_from_the_first_second_is_covered_within_3_s(self):
+        s, _ = self.game(1, 2.4, line=lambda t, s: 0.130 if s else 0.055)
+        t0 = max(b for _, _, b in s.loads)
+        self.assertGreaterEqual([d for t, d in s.delays if t < t0 + 3][-1][1], 17)
+
+
 class CatchUp(unittest.TestCase):
     """A delay that drops 14 -> 7 at one frame, by what the seat's player does then."""
 

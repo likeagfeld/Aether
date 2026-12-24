@@ -4554,8 +4554,14 @@ class LsFeed:
                 self.sent = max(self.sent, r + 1)
                 if r < self.run:
                     continue
-            if r > self.run >= 0 and self.v3 and lead is not None and not info & LS_STALL:
-                self._lead_sample(r, lead, now)
+            if r > self.run >= 0 and not info & LS_STALL:
+                gap = now - self.step_t if self.step_t is not None else 0.0
+                # before its first LEAD too: a load there made a bundle sent before it a round trip of 2.5 s
+                k = LS_UPK if self.v2 and not self.every else 1
+                if gap > (2.0 * k / max(self.fps, LS_LOAD_FPS) if self.fps else k / 60.0 + LS_LOAD_S):
+                    self.gap_t = now
+                if self.v3 and lead is not None:
+                    self._lead_sample(r, lead, now)
             if r >= self.run:
                 if self.loading:
                     self.load_end = now
@@ -4655,9 +4661,6 @@ class LsFeed:
     def _lead_sample(self, r, lead, now):
         """A4: the hook held bundle r + lo - 1 at run r's step and sent this packet right after, so its arrival less
         that bundle's send bounds the modem round trip from above (lo: LEAD, the fewest held since its last packet)."""
-        gap = now - self.step_t if self.step_t is not None else 0.0
-        if gap > 2.0 * (1 if self.every else LS_UPK) / max(self.fps, LS_LOAD_FPS):
-            self.gap_t = now
         lo = lead & LS_LEAD_NONE
         f = r + lo - 1
         sent = self.sent_at.get(f)
