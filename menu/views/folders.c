@@ -1449,7 +1449,7 @@ static PG_COLD int pg_open_selected(const om_card *c, const om_card_bufs *bufs)
     om_art_invalidate();   /* an art job's file closed before game_gid may open the image (two-files rule) */
     have = game_of(c, it->idx, &e, &gm);
     ip = game_gid(c, &e, it->idx, gid);
-    if (!ip) om_folders_status("DISC HEADER UNREADABLE: LAUNCH ONLY");
+    if (!ip && HAS(OM_DRV_READS)) om_folders_status("DISC HEADER UNREADABLE: LAUNCH ONLY");
     game_title(c, it->idx, &e, have ? &gm : NULL, title, sizeof title);
     s_pg_auto = om_loader_pick(OM_LDR_AUTO, s_ps.set.loader,
                                om_loader_set_hint(om_loader_db_hint(&c->db, !c->db_rc, e.key,
@@ -1461,6 +1461,7 @@ static PG_COLD int pg_open_selected(const om_card *c, const om_card_bufs *bufs)
     s_pg_key[sizeof s_pg_key - 1] = 0;
     s_pg_chflags = 0;                                  /* pg_cheat_line sets it from this game's record */
     s_ovg.aonline = (uint8_t)om_browse_room_only(&s_b, it->idx, ip ? ip->product : NULL);
+    s_ovg.only = !HAS(OM_DRV_STARTS);
     /* the panel's static Pad row, whatever pad is connected -- unknown (NULL) if this key has no compat row */
     {
         const char *note = NULL;
