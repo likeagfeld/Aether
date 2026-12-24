@@ -95,8 +95,10 @@ BIOS work's unused 0x06001000-0x06001BFF.
   loads and movies included): lsnet's ls_sysres, back to Aether through its guard, or the Lite room. A bundle's
   A+B+C+Start drops Start, so a leaving player never pauses anyone. Every exit the game takes through SYS_EXECDMP (all
   players' A+B+C+Start, the quit entries, file and load errors, the lid) is a leave in a session.
-- **The save**: BLASTCHAMBR (0x390 bytes: options and solo levels) becomes BLASTCH_ON, read only from the LOAD screen
-  and the A+B+C+Start save. In a session every BUP call goes through ls_bup (lssave.h): every console reads the host's
+- **The save**: BLASTCHAMBR (0x390 bytes: options and solo levels) becomes BLASTCH_ON, its data read only from the
+  LOAD screen and the A+B+C+Start save. **But the boot looks at the memory too** (0x00214EAE, between the opening and the
+  title): each device's state (0x060118D0), the save's name (0x06010AE4), the free blocks (0x06010864); a full or
+  unusable memory gets a question ("GAMES MAY NOT BE SAVED UNDER THESE CONDITIONS ..."). In a session every BUP call goes through ls_bup (lssave.h): every console reads the host's
   BLASTCH_ON, a write updates the session's copy and only the host's backup RAM.
 
 ## Controllers
@@ -132,7 +134,7 @@ pad's analog id rests on the emulator and the other hooks, not on a Sega documen
 
 | | Status | Evidence |
 |---|---|---|
-| D1 | n/a | no save check at boot (BUP is read from LOAD and the A+B+C+Start save only) |
+| D1 | covered | the boot's memory check (The save, above) goes through ls_bup, which answers alike on every console as long as the front end leaves a save block, which it does since 9852c329a. Without one each console asks its own memory: on the v0.1 hook and on this one, one console with a full memory stood at the question while the other played on (Beetle, 2026-12-24: notes/experiments/desync-blast-chamber.md) |
 | D2 | safe | no screen advances on CD-DA end: no game exit reads the CD status (the vblank callback's lid check is a leave); the CD library's position words differ per console (named noise) and no game code reads them |
 | D3 | safe | loads (LoadFile/LoadView/LoadMap) block; no game state is stepped by load completion |
 | D4 | safe | slRandom drawn in slSynch, never read by the game (0 reads of GBR+0x33C) |
