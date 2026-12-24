@@ -496,7 +496,7 @@ public class RoomUpdatesTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors
         Assert.True(load.UpdateLobby, "the box is not ticked by default");
         Assert.Equal(1, CardEditSession.LobbyToUpdate(load));
         Assert.True(CardEditSession.HasChanges(load), "Save changes is not offered for the lobby update alone");
-        Assert.Contains("update the lobby on 1 online disc", CardEditSession.Describe(load));
+        Assert.Contains("update the lobby on 1 online disc: Made-up Game", CardEditSession.Describe(load));     // which game, not only how many
         var said = new List<string>();
         var report = CardEditSession.Apply(new CardFs(card), load, 20261223, said.Add, CancellationToken.None, onlineGames: List(), roomFile: _ => Program("b"));
         Assert.Contains("lobby updated on 1 disc", report.Steps);
@@ -542,7 +542,11 @@ public class RoomUpdatesTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors
         Save(card);
         var load = Loaded(card);
         Assert.Equal(2, CardEditSession.LobbyToUpdate(load));
-        Assert.Contains("update the lobby on 2 online discs", CardEditSession.Describe(load));
+        Assert.Contains("update the lobby on 2 online discs: Made-up Game, Made-up Game", CardEditSession.Describe(load));
+        // many games: the first eight by name, then how many more
+        var many = Loaded(card);
+        many.LobbyUpdates = [.. Enumerable.Range(1, 11).Select(i => many.LobbyUpdates[0] with { Folder = $"AetherOnlineGames/Game {i} (Aether)", Title = $"Game {i}" })];
+        Assert.Contains("update the lobby on 11 online discs: Game 1, Game 2, Game 3, Game 4, Game 5, Game 6, Game 7, Game 8, and 3 more", CardEditSession.Describe(many));
         var row = load.Rows.First(r => r.Path == "Games/Alpha/Alpha.iso");
         bool favorite = row.Favorite ^= true;
         var report = SaveWith(card, load);
@@ -570,7 +574,9 @@ public class RoomUpdatesTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors
         bool favorite = row.Favorite ^= true;
         var report = SaveWith(card, load, _ => throw new IOException("the card was pulled"));
         Assert.True(report.Lobby!.Stopped);
-        Assert.Equal("The lobby update stopped. Save changes finishes it.", report.Steps[^1]);
+        // nothing waits to be finished here (no disc was written to), and the line does not say that anything does
+        Assert.False(File.Exists(Journal(card)));
+        Assert.Equal("The lobby update stopped before it was done. Click Save changes again.", report.Steps[^1]);
         Assert.Empty(report.Stranded);
         Assert.Equal(favorite, CardEditSession.Load(card, 20261223).Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite);
         Assert.True(Disc("A").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))));
@@ -581,6 +587,83 @@ public class RoomUpdatesTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors
         cts.Cancel();
         Assert.Throws<OperationCanceledException>(() => CardEditSession.Apply(new CardFs(card), cancelled, 20261223, null, cts.Token, onlineGames: List(), roomFile: _ => Program("b")));
         Assert.True(Disc("A").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))));
+    }
+
+    // ---- a Track 01 that cannot be written: read-only, or open in another program (the review's D1) ----
+
+    [SkippableTheory]
+    [InlineData(true)]      // the file has its Read-only box ticked (a disc copied by hand keeps it)
+    [InlineData(false)]     // another program has the file open (an emulator, a scanner)
+    public void A_disc_file_that_cannot_be_written_is_named_left_alone_and_blocks_no_save(bool readOnly)
+    {
+        NeedsDiscs();
+        Skip.IfNot(readOnly || OperatingSystem.IsWindows(), "a file another program holds open refuses a writer on Windows only");
+        using var t = new TempCard();
+        string card = Card(t);
+        Save(card);
+        FileStream? held = null;
+        if (readOnly) File.SetAttributes(Track(card), File.GetAttributes(Track(card)) | FileAttributes.ReadOnly);
+        else held = new FileStream(Track(card), FileMode.Open, FileAccess.Read, FileShare.Read);
+        try
+        {
+            var load = Loaded(card);
+            var row = load.Rows.First(r => r.Path == "Games/Alpha/Alpha.iso");
+            bool favorite = row.Favorite ^= true;
+            var report = SaveWith(card, load);
+            Assert.False(File.Exists(Journal(card)), "a journal was left for a disc nothing was written to");
+            string why = readOnly ? "read-only" : "open in another program";
+            Assert.Contains(report.Steps, l => l.StartsWith("Made-up Game was not updated", StringComparison.Ordinal) && l.Contains(why) && l.EndsWith("then save again.", StringComparison.Ordinal));
+            Assert.DoesNotContain(report.Steps, l => l.Contains("Make it again") || l.Contains("stopped"));
+            Assert.Empty(report.Lobby!.RefusedFolders);                         // not given up: the next save tries it again
+            Assert.Equal(favorite, CardEditSession.Load(card, 20261223).Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite);
+            // every later save saves
+            var next = Loaded(card);
+            Assert.Equal(1, CardEditSession.LobbyToUpdate(next));
+            bool second = next.Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite ^= true;
+            SaveWith(card, next);
+            Assert.Equal(second, CardEditSession.Load(card, 20261223).Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite);
+            Assert.False(File.Exists(Journal(card)));
+            // and the box the player ticked on the file is theirs: never cleared for them
+            if (readOnly) Assert.True((File.GetAttributes(Track(card)) & FileAttributes.ReadOnly) != 0, "the file's Read-only box was cleared");
+        }
+        finally
+        {
+            held?.Dispose();
+            File.SetAttributes(Track(card), FileAttributes.Normal);
+        }
+        Assert.True(Disc("A").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))), "the disc was written to");
+        // freed, the next save updates it
+        Assert.Contains("lobby updated on 1 disc", SaveWith(card, Loaded(card)).Steps);
+        Assert.True(Disc("B").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))));
+    }
+
+    [SkippableFact]
+    public void A_cut_off_update_whose_file_cannot_be_written_waits_and_the_rest_of_the_save_goes_on()
+    {
+        NeedsDiscs();
+        using var t = new TempCard();
+        string card = Card(t);
+        Save(card);
+        CutOff(card, 9);
+        byte[] half = File.ReadAllBytes(Track(card));
+        File.SetAttributes(Track(card), File.GetAttributes(Track(card)) | FileAttributes.ReadOnly);
+        try
+        {
+            var load = Loaded(card);
+            var row = load.Rows.First(r => r.Path == "Games/Alpha/Alpha.iso");
+            bool favorite = row.Favorite ^= true;
+            var report = SaveWith(card, load);                                  // it used to stop here, at every save
+            Assert.Contains(report.Steps, l => l.StartsWith("Made-up Game's update is not finished", StringComparison.Ordinal) && l.Contains("read-only") && l.EndsWith("then save again.", StringComparison.Ordinal));
+            Assert.True(File.Exists(Journal(card)), "the journal of an unfinished update was removed");
+            Assert.Equal(favorite, CardEditSession.Load(card, 20261223).Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite);
+            Assert.True(half.AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))), "the disc was written to");
+            Assert.True((File.GetAttributes(Track(card)) & FileAttributes.ReadOnly) != 0, "the file's Read-only box was cleared");
+        }
+        finally { File.SetAttributes(Track(card), FileAttributes.Normal); }
+        // freed, the next save finishes it
+        Assert.Contains(RoomUpdateText.Finished("Made-up Game"), Save(card).Steps);
+        Assert.True(Disc("B").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))));
+        Assert.False(File.Exists(Journal(card)));
     }
 
     // ---- "Update available" after a lobby update in place (the review's S6: the md5 compares) ----
