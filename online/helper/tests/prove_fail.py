@@ -1703,6 +1703,14 @@ MUTATIONS = [
     (PY, "per player: a rejoined seat catches up from before its drop", "                self.decided, self.last_run = f, -1\n",
      "                self.decided = f\n"),
     (PY, "edge checks: the host's own are not compared", "            self._own_checks()\n            return   ", "            return   "),
+    (PY, "chores: in every pass of a game", "        if now >= self.chores_t or not self._game_runs():", "        if True:"),
+    (PY, "chores: rare while a game stops too", "ls.active and ls.stop is None and", "ls.active and"),
+    (PY, "chores: a packet that is not the game's waits", "        if data[4:5] not in LS_STREAM:\n", "        if False:\n"),
+    (PY, "chores: the game's packets are a reason to look", "        if data[4:5] not in LS_STREAM:\n", "        if True:\n"),
+    (PY, "chores: a lost player waits", "p.state, p.since, self.chores_t = \"lost\", now, 0.0", "p.state, p.since = \"lost\", now"),
+    (PY, "chores: a page action waits", "            self.links.chores_t = 0.0       # the page", "            pass       # the page"),
+    (PY, "chores: the wait goes past them", "                due.append(self.chores_t)\n", "                pass\n"),
+    (PY, "chores: the wait spins", "            self.chores_t = now + CHORES_S\n", "            self.chores_t = now\n"),
     (PY, "feed: a late frame under the forgotten ones stays", "            self.low = min(self.low, frame) ", "            pass "),
     (PY, "feed: a frame too few is kept", "        while self.low < self.sent - LS_KEEP:", "        while self.low <= self.sent - LS_KEEP:"),
     (PY, "edge pass: a step for every datagram", "        self._on_checks(p, body[4], tail or b\"\")",
@@ -1852,6 +1860,8 @@ def main():
                 mods = ["test_per_player", "test_edge"]
             elif what.startswith("edge budget:"):
                 mods = ["test_edge.SameBudget"]
+            elif what.startswith("chores:"):
+                mods = ["test_chores"]
             elif what.startswith("feed:"):
                 mods = ["test_peer_bounds"]
             elif what.startswith("edge pass:"):
