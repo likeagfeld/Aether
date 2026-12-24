@@ -84,16 +84,23 @@ public class OfficialMenuTests
         Assert.Equal(MenuBinKind.Official, (OfficialMenu.Pinned with { BinSha256 = Hex(Bin) }).Kind(t.Dir));
     }
 
-    static (TempCard T, InstallSources Src, string Target) Setup(MenuMode mode, bool menuBinOnCard)
+    static (TempCard T, InstallSources Src, string Target) Setup(MenuMode mode, bool menuBinOnCard, byte[]? onCard = null)
     {
         var (t, src, target) = InstallCheck.Realize("fresh");
         File.WriteAllBytes(src.Iso, MenuImages.Aether("Aether 0.3 new"));
         string staged = Path.Combine(t.Dir, "verified-menu.bin");
         File.WriteAllBytes(staged, Bin);
-        if (menuBinOnCard) File.WriteAllText(Path.Combine(target, "menu.bin"), "somebody's own menu");
+        if (menuBinOnCard) File.WriteAllBytes(Path.Combine(target, "menu.bin"), onCard ?? "somebody's own menu"u8.ToArray());
         else File.Delete(Path.Combine(target, "menu.bin"));
         return (t, src with { Mode = mode, MenuBin = staged, MenuBinSha256 = Hex(Bin) }, target);
     }
+
+    /// <summary>What a card may hold at /menu.bin: another menu, an older official menu, an empty file, the pinned
+    /// menu itself.</summary>
+    static readonly byte[][] OnCard = ["somebody's own menu"u8.ToArray(), [.. "the official menu, an older version"u8, .. new byte[4000]], [], Bin];
+
+    public static IEnumerable<object[]> AnyMenuBinInBothModes() =>
+        from mode in new[] { MenuMode.Main, MenuMode.OtherMenu } from i in Enumerable.Range(0, OnCard.Length) select new object[] { mode, i };
 
     [Theory]
     [InlineData(MenuMode.Main)]
@@ -111,17 +118,26 @@ public class OfficialMenuTests
         }
     }
 
-    [Fact]
-    public void A_menu_bin_on_the_card_is_never_written_whatever_it_holds()
+    // the same bytes, the same file (its time is not the install's), no copy beside it: in both modes, the verified
+    // official menu in hand
+    [Theory]
+    [MemberData(nameof(AnyMenuBinInBothModes))]
+    public void A_menu_bin_on_the_card_is_never_written_whatever_it_holds(MenuMode mode, int which)
     {
-        var (t, src, target) = Setup(MenuMode.Main, menuBinOnCard: true);
+        var (t, src, target) = Setup(mode, menuBinOnCard: true, OnCard[which]);
         using (t)
         {
+            string menu = Path.Combine(target, "menu.bin");
+            var written = new DateTime(2021, 3, 4, 5, 6, 8, DateTimeKind.Utc);
+            File.SetLastWriteTimeUtc(menu, written);
             var r = Installer.Install(target, src, Stamp);
-            Assert.Equal("somebody's own menu", File.ReadAllText(Path.Combine(target, "menu.bin")));
+            Assert.Equal(OnCard[which], File.ReadAllBytes(menu));
+            Assert.Equal(written, File.GetLastWriteTimeUtc(menu));
             Assert.False(r.MenuBinWritten);
             Assert.True(r.MenuBinPresent);
+            Assert.DoesNotContain("menu.bin", r.Copied);
             Assert.DoesNotContain(Directory.EnumerateFiles(target), f => Path.GetFileName(f).StartsWith("menu.bin.", StringComparison.OrdinalIgnoreCase));
+            Assert.Equal(mode, MenuImage.Mode(target));
         }
     }
 
