@@ -3058,11 +3058,11 @@ static void disc_silent_then_answers(void)
     om_onui_press(&u, OM_PK_B);
     frames(1);
     s_dk_st = OM_DS_SILENT;
+    s_in_room = 1; s_room_gen++;                                   /* (the helper lets us in at this JOIN, no seat) */
     u.act.kind = OM_LA_JOIN; u.act.a = 5; u.act.b = 0;
     frames(1);
     do_is(s_dos - 1, SB_RO_JOIN, 5, 0, OM_DS_SILENT, 0x12345678u);
     CHECK_INT(s_dk_calls, 1); CHECK_INT(s_dk_asked, 1);
-    s_in_room = 1; s_room_gen++;                                   /* (the helper lets us in, without a seat) */
     p = s_polls;
     frames(600);
     CHECK_INT(g.rhandle, 5); CHECK_INT(g.rgame, 0x12345678u);
@@ -3175,6 +3175,31 @@ static void disc_not_yet(void)
     do_is(s_dos - 1, SB_RO_JOIN, 5, 0, OM_DS_ABSENT, 0);
 }
 
+/* a join told as "not known yet" is not the game told: once the ROOM shows the game, and the reader can ask, the disc
+ * goes out by op 22 -- for the same room and game too */
+static void disc_join_not_yet(void)
+{
+    disc_setup(1);
+    s_invited = 1; s_rooms_gen++;
+    frames(120);
+    om_onui_press(&u, OM_PK_B);
+    frames(1);
+    s_dk_st = OM_DS_LATER;
+    s_in_room = 1; s_room_gen++;                                   /* (the helper lets us in at this JOIN) */
+    u.act.kind = OM_LA_JOIN; u.act.a = 5; u.act.b = 0;
+    frames(1);
+    do_is(s_dos - 1, SB_RO_JOIN, 5, 0, OM_DS_ABSENT, 0);
+    frames(200);
+    CHECK_INT(ops(SB_RO_DISC), 0);                                 /* the reader still cannot ask */
+    s_dk_st = OM_DS_READ;
+    frames(200);
+    CHECK_INT(g.rhandle, 5); CHECK_INT(g.rgame, 0x12345678u);
+    CHECK_INT(ops(SB_RO_DISC), 1); CHECK_INT(s_dk_asked, 0);
+    do_is(s_dos - 1, SB_RO_DISC, 0, 0x12345678u, OM_DS_READ, 0x12345678u);
+    frames(600);
+    CHECK_INT(ops(SB_RO_DISC), 1);
+}
+
 /* Rudger's numbers under Rudger's names only (online/sbc.h): the glue keeps no names of its own beside them, and the
  * trailer onstamp.h builds is as long as his call's */
 static void disc_names(void)
@@ -3259,6 +3284,7 @@ int main(void)
     disc_room_answer_lost();
     disc_not_yet();
     disc_new_call();
+    disc_join_not_yet();
     disc_names();
     refused_disc();
     browse_then_classic();
