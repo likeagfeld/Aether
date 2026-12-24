@@ -33,6 +33,8 @@ public sealed class UiSettings
     public bool OnlineWelcomeDismissed { get; set; }
     /// <summary>The retail image each online game was last made from (the feed's disc name -> path): Update in one click.</summary>
     public Dictionary<string, string> OnlineImages { get; set; } = new();
+    /// <summary>The offer to import an older version's settings was answered (it is made once).</summary>
+    public bool OlderImportOffered { get; set; }
 
     /// <summary>Tests: a path under the scratch/temp area, never the real per-user settings file. Per
     /// async flow (each test its own): parallel test classes setting and clearing it around awaits never see each

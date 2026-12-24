@@ -195,6 +195,24 @@ public class OnlineManifestTests
             Assert.Null(OnlineManifest.Records(bad));
     }
 
+    // A rebuild's match ids are new: a games list that knows none of the card's discs builds nothing, and must not
+    // remove an ONLINE.MAN that says exactly what is on the card (onlineman.py the same).
+    [Fact]
+    public void A_list_that_knows_no_disc_on_the_card_keeps_a_manifest_that_still_describes_it()
+    {
+        using var t = new TempCard();
+        string card = NewCard(t);
+        string man = Path.Combine(card, "aether", OnlineManifest.Name), a = Online(card, "A");
+        OnlineDiscFixture.Make(a, "SBBOMB", 0x4B0B0001, "SATURN BOMBERMAN", own: true);
+        byte[] old = OnlineManifest.Write(card, null, Now, Games(("SBBOMB", "4B0B0001", Md5(T1(a, "SBBOMB")))))!;
+        Assert.Null(OnlineManifest.Write(card, null, Now, Games(("SBDH", "A18DD9A0", new string('d', 32)))));      // knows no disc here
+        Assert.True(File.Exists(man), "a list that knows none of the discs deleted an ONLINE.MAN that still matches every one");
+        Assert.Equal(old, File.ReadAllBytes(man));
+        OnlineDiscFixture.Make(a, "SBBOMB", 0x4B0B0001, "SATURN BOMBERMAN REBUILT", own: true);                    // the disc changed
+        Assert.Null(OnlineManifest.Write(card, null, Now, Games(("SBDH", "A18DD9A0", new string('d', 32)))));
+        Assert.False(File.Exists(man));
+    }
+
     [Fact]
     public void A_disc_not_at_the_pin_is_left_out_and_no_discs_removes_the_file()
     {

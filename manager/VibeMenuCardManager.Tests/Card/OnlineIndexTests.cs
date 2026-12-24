@@ -38,10 +38,11 @@ public static class OnlineDiscFixture
     static byte[] Pad4(byte[] b) => [.. b, .. new byte[(4 - b.Length % 4) % 4]];
 
     /// <summary>A switchboard disc at folder/stem.cue. magic FDP2 / FDP3 (+4 mailbox bytes) / FDP4 (+24) / FDP5 (+24 and a 38-byte default, padded);
-    /// ip: the Track 01 sector 0 (a System ID), else zeros; own: the image under our own boot names (AETHER/SB.BIN); front, image: its folder and file by name.</summary>
+    /// ip: the Track 01 sector 0 (a System ID), else zeros; own: the image under our own boot names (AETHER/SB.BIN); front, image: its folder and file by name.
+    /// retailFront: the retail game's own older front-end folder is on the disc as well, its file without a payload (Saturn Bomberman).</summary>
     public static string Make(string folder, string stem, uint matchId, string title, bool payload = true,
                               string trackMode = "MODE1/2352", string magic = "FDP2", byte[]? ip = null, bool cover = false,
-                              bool own = false, string? front = null, string? image = null)
+                              bool own = false, string? front = null, string? image = null, bool retailFront = false)
     {
         Directory.CreateDirectory(folder);
         front ??= own ? "AETHER" : "XBAND";
@@ -76,6 +77,7 @@ public static class OnlineDiscFixture
         var sectors = new Dictionary<int, byte[]>();
         int coverLba = dataLba + (blob.Count + User - 1) / User + 1;
         byte[] root = [.. Rec("\0", 18, 2048, true), .. Rec("\u0001", 18, 2048, true), .. Rec(front, 19, 2048, true),
+                       .. (retailFront ? Rec("XBAND", 17, 2048, true) : []),
                        .. Rec("FLD_KNL.BIN;1", dataLba, 77, false), .. (cover ? Rec("COVER.BIN;1", coverLba, Core.Online.LiteCover.Size, false) : [])];
         byte[] xdir = [.. Rec("\0", 19, 2048, true), .. Rec("\u0001", 18, 2048, true), .. Rec(image + ";1", dataLba, blob.Count, false)];
         var pvd = new byte[2048];
@@ -83,6 +85,7 @@ public static class OnlineDiscFixture
         Rec("\0", 18, 2048, true).CopyTo(pvd, 156);
         if (ip != null) sectors[0] = ip;
         sectors[16] = pvd; sectors[18] = root; sectors[19] = xdir;
+        if (retailFront) sectors[17] = [.. Rec("\0", 17, 2048, true), .. Rec("\u0001", 18, 2048, true), .. Rec("XBAND.BIN;1", 17, 64, false)];
         var b = blob.ToArray();
         for (int k = 0; k < b.Length; k += User) sectors[dataLba + k / User] = b[k..Math.Min(b.Length, k + User)];
         int n = Math.Max(sectors.Keys.Max() + 2, cover ? coverLba + Core.Online.LiteCover.Sectors + 1 : 0);

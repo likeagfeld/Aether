@@ -41,7 +41,7 @@ Aether Card Manager is its PC app (Windows, macOS, Linux). It sets up the SD car
 
 ## Getting started
 
-1. Download Aether Card Manager for your PC from the [Releases page](https://github.com/likeagfeld/Aether/releases). The current build is 0.3 beta 6: **AetherCardManager-0.3-beta6-win-x64.zip** for Windows, **-osx-arm64.zip** for a Mac with Apple silicon (**-osx-x64.zip** for Intel) and **-linux-x64.tar.gz** for Linux. ARM PCs use the `win-arm64` or `linux-arm64` file.
+1. Download Aether Card Manager for your PC from the [Releases page](https://github.com/likeagfeld/Aether/releases). Take the newest release's file for your PC: **AetherCardManager-win-x64-...zip** for Windows, **AetherCardManager-osx-arm64-...zip** for a Mac with Apple silicon (**-osx-x64-** for Intel) and **AetherCardManager-linux-x64-...tar.gz** for Linux. ARM PCs use the `win-arm64` or `linux-arm64` file. Unpack it into a folder of its own.
 2. Format the SD card as FAT32 or exFAT, and copy your games onto it (see [Putting games on the card](#putting-games-on-the-card)).
 3. Open the Card Manager, pick the SD card and click **Prepare SD Card for Aether**.
 4. Put the card in the Satiator and power on.
@@ -381,7 +381,9 @@ They go in these folders on the SD card and show under the **Aether Online** row
 
 **12. How do I update the card or the Card Manager?**
 
-**Help > Check for updates...** updates the Card Manager (on macOS it opens the Releases page to download the new version). The Card Manager also tells you when a new version is out. When a card needs the new Aether, the main button reads **Update card**. It backs up your files to the PC first and keeps your saves, settings, title edits and your own cheats.
+**Help > Check for updates...** updates the Card Manager (on macOS it opens the Releases page to download the new version). The Card Manager also tells you when a new version is out. An update replaces only the Card Manager's own files: anything else in its folder stays where it is, and if you changed one of its files (your own music as BGM.MUS, say), your copy is kept beside the new one. When a card needs the new Aether, the main button reads **Update card**. It backs up your files to the PC first and keeps your saves, settings, title edits and your own cheats.
+
+Your Card Manager settings and PC backups are kept outside its folder, so a new version has them at once, also when you unpack it into a new folder. **File > Import settings from an older version...** takes them from somewhere else, such as a copy from another PC: it never replaces a newer file or a setting you already chose, and tells you what it imported.
 
 **13. How do backups and restore work?**
 

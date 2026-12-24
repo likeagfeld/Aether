@@ -145,6 +145,21 @@ jobs:
           dotnet test manager/VibeMenuCardManager.slnx --logger "console;verbosity=normal"
           --filter "FullyQualifiedName!~An_unreadable_source_folder_stops_the_import"
 
+  # The Card Manager's updater for Linux and a Mac is a /bin/sh script: its tests with a real sh (the Windows job
+  # skips them: Git's sh there is a stand-in).
+  manager-linux:
+    if: ${{ !inputs.mutation }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with: { dotnet-version: "10.0.x" }
+      - run: >
+          dotnet test manager/VibeMenuCardManager.Tests/VibeMenuCardManager.Tests.csproj --logger "console;verbosity=normal"
+          --filter "FullyQualifiedName~Tests.Update|FullyQualifiedName~UpdateCheckTests|FullyQualifiedName~OlderVersion"
+
   # Manual only. The games', the hooks' common and the panel's scripts one after the other in one job (seconds to two
   # minutes each); the helper's (781 mutations, over an hour in one piece) in eight parts side by side. Every script
   # prints caught / missed / stale per mutation and its own tally; a script that exits non-zero fails its job.

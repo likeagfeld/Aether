@@ -36,7 +36,7 @@ public static class OnlineRetired
         ["SBTDD3"] = [0x9CC23CB8, 0xA9F6DEF5],
         ["SBVF2"] = [0x6D6A0788],
         ["SBWC2"] = [0x0B92CDD7, 0x8548D934],
-        ["SBWH4"] = [0x5AD43FB7],
+        ["SBWH4"] = [0x5AD43FB7, 0x06AAC79E],
     };
 
     public const string SeenName = "aether_ids.json";

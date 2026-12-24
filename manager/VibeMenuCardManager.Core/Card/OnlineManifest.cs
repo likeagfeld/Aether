@@ -19,8 +19,8 @@
 //
 // A disc whose Track 01 is not the manifest's (SwitchboardDisc.AtPin) still goes in with its real md5. Refused
 // (OnlineManifestException, nothing written): no disc at the pin, a path that is not printable ASCII, a header or record
-// that does not fit its block (a Track 01 path of about 280 characters or more). A refusal, or no such discs, removes an
-// older file, so the lab never checks discs no longer there, unless that file still describes the card exactly
+// that does not fit its block (a Track 01 path of about 280 characters or more). A refusal, or no disc the games list
+// knows, removes an older file, so the lab never checks discs no longer there, unless that file still describes the card exactly
 // (Describes: its discs are every switchboard disc on the card, any match id, by Track 01 path and md5): a card whose
 // discs did not change, written at another pin (2026-12-10).
 // An ONLINE.MAN that differs only in "written" is left as it is (python -m omsat online-man always writes it).
@@ -343,12 +343,16 @@ public static partial class OnlineManifest
             if (!fs.Absent(SdPath) && !keep) fs.Delete(SdPath);
             throw;
         }
-        SaveCache(fs, cache);
         if (data == null)
         {
-            if (!fs.Absent(SdPath)) fs.Delete(SdPath);
+            // no disc this games list knows (a rebuild's ids are new to an older list): one that still describes the card stays
+            bool keep = !fs.Absent(SdPath) && Describes(fs.Root, fs.ReadAll(SdPath), cache);
+            SaveCache(fs, cache);
+            if (!fs.Absent(SdPath) && !keep) fs.Delete(SdPath);
+            return null;
         }
-        else if (force || !Same(fs.Absent(SdPath) ? null : fs.ReadAll(SdPath), data)) fs.WriteReplace(SdPath, data);
+        SaveCache(fs, cache);
+        if (force || !Same(fs.Absent(SdPath) ? null : fs.ReadAll(SdPath), data)) fs.WriteReplace(SdPath, data);
         return data;
     }
 }

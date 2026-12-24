@@ -70,7 +70,7 @@ def test_package_passes_the_beta_to_every_consumer_and_names():
     assert "-p:AetherBeta=$BetaN" in t                                    # the Card Manager (Directory.Build.props)
     assert '$Tag = if ($BetaN -gt 0) { "$Version-beta$BetaN" } else { $Version }' in t
     assert '"Aether-$Tag-release-files"' in t
-    assert t.count('"AetherCardManager-$Tag-$rid.') >= 3 and '"AetherCardManager-$Version-$rid.' not in t
+    assert t.count('"AetherCardManager-$rid-$Tag.') >= 4 and '"AetherCardManager-$rid-$Version.' not in t
     assert re.search(r"if \(\$BetaN -gt 0\) \{ \$vj\.beta = \$BetaN \}", t)   # version.json "beta"
     assert '"Aether $Version beta $BetaN"' in t                           # the draft release's name
 

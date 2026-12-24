@@ -1,0 +1,154 @@
+// Aether Card Manager, GPL-3.0-or-later.
+// The room program of the online discs on a card, updated in place (RoomDisc) to the one the feed names as the
+// game's newest (its "room_programs" and each game's "rooms": online/tools/mkrooms.py's list, which the helper reads
+// too). Which disc a card has is read from the disc's own stamp (DiscStamp), the only source: a disc without a
+// readable stamp, or one the game's rows do not name, is never offered an update here. An update changes the room
+// program only, so it is offered only to the newest row with the same game data, and the disc it gives must be the
+// one that row names (the second checksum it sends).
+//
+// One update at a time: what is to be written is kept in /aether/ROOM.UPD while it is, with the disc's card folder in
+// it. A cut-off update leaves a disc whose SB.BIN has no size, which nothing reads as an online disc, so it is
+// finished (ResumePending) before the card's lists are written, by whoever writes them: Save changes, a card build and
+// the list written after discs are made. The card is written to only through CardFs (its confirmed volume).
+using VibeMenuCardManager.Core.Card;
+using VibeMenuCardManager.Core.Saves;
+
+namespace VibeMenuCardManager.Core.Online;
+
+/// <summary>A room program of the feed's list. Id: zlib's CRC-32 of the file zero-filled to a multiple of 4, what a
+/// disc's stamp carries; Version in words ("1.2"); File beside the feed.</summary>
+public sealed record RoomProgram(uint Id, string Version, string File, string Sha256);
+
+/// <summary>One disc of a game in the feed's rows: its room program's id, the game's version, the two checksums the
+/// disc sends, and newest, fine or retired.</summary>
+public sealed record RoomRow(uint Id, string Game, uint Data, uint Build, string State);
+
+/// <summary>A game's discs as the feed's rows name them, oldest first, with the game's name for the player.</summary>
+public sealed record RoomGame(uint MatchId, string Title, IReadOnlyList<RoomRow> Rows);
+
+/// <summary>What Run did: how many discs were updated, the games that were not (their names), and why, for a log.</summary>
+public sealed record RoomRun(int Updated, IReadOnlyList<string> Refused, IReadOnlyList<string> Log);
+
+/// <summary>A disc on the card that can take the game's newest room program: its card folder, its name for the
+/// player, the row it is now, and the newest row and its program.</summary>
+public sealed record RoomUpdate(string Folder, string Title, RoomRow Now, RoomRow Newest, RoomProgram Program);
+
+public static class RoomUpdates
+{
+    public const string JournalSdPath = "/aether/ROOM.UPD";
+
+    /// <summary>The Track 01 file of the disc in a card folder ("AetherOnlineGames/Game"), or null.</summary>
+    static string? TrackOf(string root, string folder)
+    {
+        try
+        {
+            string dir = Path.Combine(root, folder.Replace('/', Path.DirectorySeparatorChar));
+            if (!Directory.Exists(dir)) return null;
+            foreach (var cue in Directory.EnumerateFiles(dir, "*.cue").Order(StringComparer.OrdinalIgnoreCase))
+                if (OnlineIndex.Track1(cue) is string t1 && File.Exists(t1)) return t1;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return null;
+    }
+
+    /// <summary>The discs on the card that can take their game's newest room program: a good stamp, a row of the
+    /// game that is this disc (room program, both checksums), a newest row with the same game data and another room
+    /// program, and that program checked and kept (list.RoomPrograms).</summary>
+    public static List<RoomUpdate> Find(OnlineGames list, string root)
+    {
+        var o = new List<RoomUpdate>();
+        string online = Path.Combine(root, OnlineIndex.Folder);
+        try
+        {
+            if (!Directory.Exists(online)) return o;
+            foreach (var cue in OnlineIndex.Cues(online))
+            {
+                if (DiscStamp.OfCue(cue) is not { } ids) continue;
+                if (list.RoomGames.FirstOrDefault(g => g.MatchId == ids.MatchId) is not { } game) continue;
+                var now = game.Rows.FirstOrDefault(r => r.Id == ids.RoomId && r.Data == ids.DataCrc && r.Build == ids.WholeCrc);
+                var newest = game.Rows.First(r => r.State == "newest");
+                if (now == null || now == newest || newest.Data != ids.DataCrc || newest.Id == ids.RoomId) continue;
+                if (list.RoomPrograms.FirstOrDefault(p => p.Id == newest.Id) is not { } program) continue;
+                string folder = (OnlineIndex.Folder + "/" + Path.GetRelativePath(online, Path.GetDirectoryName(cue)!)).Replace(Path.DirectorySeparatorChar, '/');
+                o.Add(new RoomUpdate(folder, game.Title, now, newest, program));
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return o;
+    }
+
+    /// <summary>The card folder of the disc whose update was cut off and waits to be finished, or null. Reads only.</summary>
+    public static string? Pending(string root) =>
+        RoomDisc.Pending(Path.Combine(root, JournalSdPath.TrimStart('/').Replace('/', Path.DirectorySeparatorChar)));
+
+    /// <summary>Finishes a cut-off update, before the card's lists are written: what was done, in a sentence, or null
+    /// when nothing waited. A journal cut while it was written is removed (the disc is as it was); one whose disc is
+    /// no longer on the card is removed too.</summary>
+    public static string? ResumePending(CardFs fs)
+    {
+        string journal = fs.Host(JournalSdPath);
+        if (!File.Exists(journal)) return null;
+        fs.Verify();
+        if (RoomDisc.Pending(journal) is not string disc) { File.Delete(journal); return null; }
+        if (TrackOf(fs.Root, disc) is not string track)
+        {
+            File.Delete(journal);
+            return RoomUpdateText.Gone(RoomUpdateText.Name(disc));
+        }
+        try { RoomDisc.Resume(track, journal); }
+        catch (RoomDiscException) { return RoomUpdateText.Refused(RoomUpdateText.Name(disc)); }
+        return RoomUpdateText.Finished(RoomUpdateText.Name(disc));
+    }
+
+    /// <summary>The update Find offered, done: the newest room program written into the disc, in place. False: the
+    /// disc already has it. RoomDiscException: refused, with why, and nothing written (also when `program` is not the
+    /// feed's file, or the disc it would give is not the one the newest row names). A cut-off update of any disc is
+    /// finished first. The card's lists are the caller's to write afterwards (the disc's Track 01 changed).</summary>
+    public static bool Update(CardFs fs, RoomUpdate update, byte[] program) => Update(fs, update, program, null);
+
+    internal static bool Update(CardFs fs, RoomUpdate update, byte[] program, Action<int>? wrote)
+    {
+        if (AetherFeed.Sha(program) != update.Program.Sha256 || RoomDisc.ProgramId(program) != update.Program.Id || update.Program.Id != update.Newest.Id)
+            throw new RoomDiscException("the room program is not the one the feed names (its sha256 or id differs): nothing written");
+        fs.Verify();
+        if (ResumePending(fs) is string said && File.Exists(fs.Host(JournalSdPath))) throw new RoomDiscException(said + " Nothing written.");
+        if (TrackOf(fs.Root, update.Folder) is not string track) throw new RoomDiscException($"no online disc in /{update.Folder}");
+        if (RoomDisc.WholeCrcWith(File.ReadAllBytes(track), program) is uint whole && whole != update.Newest.Build)
+            throw new RoomDiscException($"/{update.Folder} with this room program would not be the disc the feed names (it would send {whole:X8}, not {update.Newest.Build:X8}): nothing written");
+        fs.Verify();
+        return RoomDisc.Update(track, program, fs.Host(JournalSdPath), wrote, update.Folder);
+    }
+
+    /// <summary>Every update Find offers for the card, one after another, then the card's lists written again (each
+    /// updated disc's Track 01 changed, so its md5 in ONLINE.MAN and ONLINE.MD5 did). fileOf: a room program's kept
+    /// file, or null; progress: the game, which one, of how many. A game that is refused is named and the rest go on;
+    /// a card that goes away stops it with the exception (the journal finishes that disc later).</summary>
+    public static RoomRun Run(CardFs fs, OnlineGames list, Func<RoomProgram, byte[]?> fileOf, Action<string, int, int>? progress = null)
+    {
+        var found = Find(list, fs.Root);
+        var refused = new List<string>();
+        var log = new List<string>();
+        int done = 0, i = 0;
+        foreach (var u in found)
+        {
+            progress?.Invoke(u.Title, ++i, found.Count);
+            try
+            {
+                if (fileOf(u.Program) is not { } file) throw new RoomDiscException("its file is not on this computer");
+                if (Update(fs, u, file)) done++;
+            }
+            catch (RoomDiscException e)
+            {
+                refused.Add(u.Title);
+                log.Add($"/{u.Folder}: {e.Message}");
+            }
+        }
+        if (done > 0)
+        {
+            OnlineIndex.Write(fs.Root, fs.ConfirmedIdentity, list);
+            try { OnlineManifest.Write(fs.Root, fs.ConfirmedIdentity); }
+            catch (OnlineManifestException e) { log.Add($"{OnlineManifest.Name}: {e.Message}"); }
+        }
+        return new RoomRun(done, refused, log);
+    }
+}

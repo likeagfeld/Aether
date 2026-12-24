@@ -13,7 +13,7 @@
 # Numbered betas: manager/release/BETA holds the beta number (0: none). -Beta cuts the next one: it writes N+1 there and
 # commits that file alone ("Aether <ver> beta N") before HEAD is exported, so the menu (the startup tag, the build string
 # ONLINE.MAN's aether_build reads), the Card Manager (About), version.json ("beta"), the asset names
-# (Aether-<ver>-betaN-release-files.zip, AetherCardManager-<ver>-betaN-<rid>.zip) and the release name all say beta N.
+# (Aether-<ver>-betaN-release-files.zip, AetherCardManager-<rid>-<ver>-betaN.zip) and the release name all say beta N.
 # Without -Beta the committed number is used as it is (release.yml's jobs); -Final builds no beta.
 #
 # -Final marks a normal (non-pre-release) release; without it the build is a pre-release. Either way every package's
@@ -393,13 +393,21 @@ foreach ($rid in $Rids) {
     Copy-Item $NoticePath (Join-Path $pkg "NOTICE.txt")
     # NOTICE.txt: "Full license texts are in LICENSES/ next to this file."
     Copy-Item (Join-Path $ExportDir "LICENSES") (Join-Path $pkg "LICENSES") -Recurse -Force
+    # No debug files in a package: nothing reads them (libSkiaSharp.pdb alone is 84 MB).
+    Get-ChildItem -LiteralPath $pkg -Recurse -File -Filter *.pdb | Remove-Item -Force
+    # aether-files.txt, last: the package's own list of its files. The update replaces and removes only the files
+    # named there (Core/Update/AppUpdate.cs), so whatever else is in the player's folder stays where it is.
+    UnixPack @("manifest", $pkg)
 
+    # The names are AetherCardManager-<rid>-<ver>, not 0.2's AetherCardManager-<ver>-<rid>: 0.1, 0.2 and the 0.3 betas
+    # look for the old name, find none and open the release page. Their own updater renames the whole folder (the
+    # player's files with it) and deletes the copy at the update after, and it cannot take a zip with a folder inside.
     if ($tgtWin) {
-        $zipPath = Join-Path $DistDir "AetherCardManager-$Tag-$rid.zip"
-        Compress-Archive -Path "$pkg/*" -DestinationPath $zipPath -Force
+        $zipPath = Join-Path $DistDir "AetherCardManager-$rid-$Tag.zip"
+        UnixPack @("zip", $pkg, $zipPath, "AetherCardManager")    # one folder of its own inside (AppUpdate.Stage lifts it)
         $Results += [pscustomobject]@{ Rid = $rid; Kind = "zip"; Path = $zipPath }
     } elseif ($tgtLinux) {
-        $tgzPath = Join-Path $DistDir "AetherCardManager-$Tag-$rid.tar.gz"
+        $tgzPath = Join-Path $DistDir "AetherCardManager-$rid-$Tag.tar.gz"
         UnixPack @("tar", $pkg, $tgzPath)    # <rid>/ at the top, as AppUpdate.Stage lifts it
         $Results += [pscustomobject]@{ Rid = $rid; Kind = "tar.gz"; Path = $tgzPath }
         $appimagetool = Get-Command appimagetool -ErrorAction SilentlyContinue
@@ -426,7 +434,7 @@ exec "`${HERE}/AetherCardManager" "`$@"
 "@ | Set-Content -Encoding UTF8 -NoNewline (Join-Path $appDirPath "AppRun")
             & chmod +x (Join-Path $appDirPath "AppRun") (Join-Path $appDirPath "AetherCardManager")
             $arch = if ($rid -eq "linux-arm64") { "aarch64" } else { "x86_64" }
-            $appImagePath = Join-Path $DistDir "AetherCardManager-$Tag-$rid.AppImage"
+            $appImagePath = Join-Path $DistDir "AetherCardManager-$rid-$Tag.AppImage"
             $env:ARCH = $arch
             & appimagetool $appDirPath $appImagePath
             $Results += [pscustomobject]@{ Rid = $rid; Kind = "AppImage"; Path = $appImagePath }
@@ -465,7 +473,7 @@ exec "`${HERE}/AetherCardManager" "`$@"
 </plist>
 "@
         [System.IO.File]::WriteAllText((Join-Path $appDir "Contents/Info.plist"), ($plist -replace "`r`n", "`n"), (New-Object System.Text.UTF8Encoding $false))
-        $zipPath = Join-Path $DistDir "AetherCardManager-$Tag-$rid.zip"
+        $zipPath = Join-Path $DistDir "AetherCardManager-$rid-$Tag.zip"
         UnixPack @("zip", $appDir, $zipPath)
         $Results += [pscustomobject]@{ Rid = $rid; Kind = "zip (.app, unsigned)"; Path = $zipPath }
     }

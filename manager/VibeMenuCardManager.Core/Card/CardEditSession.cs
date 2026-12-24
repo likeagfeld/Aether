@@ -207,6 +207,9 @@ public sealed class CardLoad
     /// <summary>Online discs in AetherOnlineGames that ONLINE.IDX does not list (copied in by hand), found at Load():
     /// Save changes lists them (it writes ONLINE.IDX every time). Nothing is written at Load().</summary>
     public List<string> UnlistedOnlineDiscs = [];
+    /// <summary>The card folder of an online disc whose room update was cut off (RoomUpdates.Pending): Save changes
+    /// finishes it before anything is listed. Nothing is written at Load().</summary>
+    public string? PendingRoomUpdate;
     /// <summary>AetherOnlineGames holds discs but has no folder logo (filled by hand): Save changes adds FOLDER.PNG.</summary>
     public bool OnlineArtMissing;
 }
@@ -343,6 +346,7 @@ public static class CardEditSession
             StaleBucketArt = OnlineBuckets.StaleFolderArt(root),
             BucketMoves = OnlineBuckets.ClassicRename(root),
             UnlistedOnlineDiscs = OnlineIndex.Unlisted(root),
+            PendingRoomUpdate = Online.RoomUpdates.Pending(root),
             OnlineArtMissing = OnlineBuckets.FolderArtMissing(root, OnlineKind.AetherOnline),
             PendingRecovery = journal,
         };
@@ -467,6 +471,8 @@ public static class CardEditSession
         if (load.StaleBucketArt.Count > 0)
             o.Add($"update the folder logo (FOLDER.PNG) of {string.Join(", ", load.StaleBucketArt.Select(b => "/" + OnlineBuckets.RootOf(b)))} " +
                   "to the current one (an earlier Card Manager's; a logo you made yourself is never replaced)");
+        if (load.PendingRoomUpdate is string cutOff)
+            o.Add(Online.RoomUpdateText.Plan(Online.RoomUpdateText.Name(cutOff)));
         if (load.UnlistedOnlineDiscs.Count > 0)
             o.Add($"list {load.UnlistedOnlineDiscs.Count} online disc(s) copied in by hand in /aether/ONLINE.IDX ({string.Join(", ", load.UnlistedOnlineDiscs.Take(5).Select(f => "/" + f))})");
         if (load.OnlineArtMissing)
@@ -484,7 +490,7 @@ public static class CardEditSession
         load.Rows.Any(r => r.Dirty) || load.Folders.Any(f => f.Dirty) || ChangedUserEditKeys(load).Count > 0 ||
         load.PendingRestoreFrom != null || DiscSetsDirty(load) || ChangedCheatKeys(load).Count > 0 || SettingsChanged(load) ||
         ChangedPerGame(load).Count > 0 || load.PendingThemes.Count > 0 || load.BucketMoves.Count > 0 || load.OnlineRenames.Count > 0 || load.PendingAdds.Count > 0 || load.PendingOnlineDiscs.Count > 0 || load.StaleBucketArt.Count > 0
-        || load.UnlistedOnlineDiscs.Count > 0 || load.OnlineArtMissing;
+        || load.UnlistedOnlineDiscs.Count > 0 || load.OnlineArtMissing || load.PendingRoomUpdate != null;
 
     public static bool SettingsChanged(CardLoad load) => load.SettingsEdit != null && !load.SettingsEdit.SameAs(load.Settings);
 
@@ -564,6 +570,10 @@ public static class CardEditSession
         var report = new ApplyReport();
         var undo = new List<Action>();
         var replacedAside = new List<string>();     // updated online discs' old folders, deleted once the save is done
+        // a room update that was cut off is finished before anything else: until it is, its disc reads as no online
+        // disc and would be un-listed (it cannot be undone, and need not be: it only completes that disc)
+        fs.Verify();
+        if (Online.RoomUpdates.ResumePending(fs) is string resumed) report.Steps.Add(resumed);
         var plans = new List<MovePlan>();
         bool journalOurs = false;
         // a plan's own record of where an image goes wins (a renamed disc's .cue: its old file is set aside as .cue.bak)
@@ -974,6 +984,11 @@ public static class CardEditSession
             var md5s = OnlineManifest.LoadCache(fs);
             try { man = OnlineManifest.Build(fs.Root, DateTime.UtcNow, cache: md5s); }
             catch (OnlineManifestException e) { manRefused = e.Message; }
+            // refused, or no disc this build's games list knows (a rebuild's ids are new): an older file that still
+            // describes the card is kept (OnlineManifest.Write, onlineman.py the same). Looked at before ONLINE.MD5 is
+            // written, so the md5s this reads are kept for the next save
+            bool keep = man == null && !fs.Absent(OnlineManifest.SdPath) &&
+                        OnlineManifest.Describes(fs.Root, fs.ReadAll(OnlineManifest.SdPath), md5s);
             try { OnlineManifest.SaveCache(fs, md5s); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             { report.Steps.Add($"{OnlineManifest.CacheName} not written: {e.Message}"); }
@@ -988,9 +1003,6 @@ public static class CardEditSession
             }
             else
             {
-                // a refusal keeps an older file that still describes the card (OnlineManifest.Write, onlineman.py the same)
-                bool keep = manRefused != null && !fs.Absent(OnlineManifest.SdPath) &&
-                            OnlineManifest.Describes(fs.Root, fs.ReadAll(OnlineManifest.SdPath), md5s);
                 if (!keep && !fs.Absent(OnlineManifest.SdPath))
                 {
                     string host = fs.Host(OnlineManifest.SdPath);

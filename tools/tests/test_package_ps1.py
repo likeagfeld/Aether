@@ -137,7 +137,7 @@ def test_the_Linux_and_macOS_archives_are_written_with_Unix_modes():
     assert re.search(r'UnixPack @\("tar", \$pkg, \$tgzPath\)', t), "the Linux .tar.gz is not written by unixpack.py"
     assert re.search(r'UnixPack @\("zip", \$appDir, \$zipPath\)', t), "the macOS .app zip is not written by unixpack.py"
     assert "tar -czf" not in t and "Compress-Archive -Path $appDir" not in t
-    assert '"AetherCardManager-$Tag-$rid.zip"' in t and '-app.zip"' not in t and "& hdiutil" not in t
+    assert '"AetherCardManager-$rid-$Tag.zip"' in t and '-app.zip"' not in t and "& hdiutil" not in t
     assert '$UnixPack = Join-Path $ExportDir "manager/release/unixpack.py"' in t, "unixpack.py is not run from the clean export"
 
 
@@ -209,3 +209,61 @@ def test_an_absolute_OutDir_is_used_as_it_is():
     absolute = "C:\elsewhere\dist" if sys.platform == "win32" else "/tmp/elsewhere/dist"
     assert dist(absolute) == absolute
     assert dist("build/dist").replace("\\", "/").endswith("repo/build/dist")
+
+
+def _unixpack():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("unixpack", PS1.parent / "unixpack.py")
+    up = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(up)
+    return up
+
+
+def test_every_package_lists_its_own_files(tmp_path):
+    # the list the Card Manager's update reads (Core/Update/AppUpdate.cs ManifestName): it replaces and removes only
+    # the files named there, so a player's own files in the same folder are never touched
+    up = _unixpack()
+    top = tmp_path / "win-x64"
+    (top / "release" / "THEMES").mkdir(parents=True)
+    (top / "AetherCardManager.exe").write_bytes(b"MZ")
+    (top / "release" / "BGM.MUS").write_bytes(b"m")
+    (top / "release" / "THEMES" / "a b.txt").write_text("t")
+    assert up.main(["manifest", str(top)]) == 0
+    raw = (top / "aether-files.txt").read_bytes()
+    assert b"\r" not in raw and raw.endswith(b"\n")
+    # sha256sum's format ("<sha256>  <path>"; `sha256sum -c aether-files.txt` checks a folder): by the hash the update
+    # sees that a player changed a shipped file (their own music under BGM.MUS) and keeps their copy. The list is not
+    # in itself.
+    import hashlib
+    sha = lambda b: hashlib.sha256(b).hexdigest()
+    assert raw.decode("utf-8").splitlines() == [sha(b"MZ") + "  AetherCardManager.exe", sha(b"m") + "  release/BGM.MUS",
+                                                sha(b"t") + "  release/THEMES/a b.txt"]
+    assert up.main(["manifest", str(top)]) == 0 and (top / "aether-files.txt").read_bytes() == raw     # made again: the same
+    t = _text()
+    assert t.count('UnixPack @("manifest", $pkg)') == 1, "package.ps1 does not write the packages' file list"
+    assert t.index('UnixPack @("manifest", $pkg)') < t.index("if ($tgtWin) {"), "the file list is written after the packages are made"
+
+
+def test_packages_carry_no_debug_files():
+    # the .pdb files (libSkiaSharp.pdb alone is 84 MB) are 26 MiB of the zip and nothing reads them; they go before
+    # the list of files is written, so the list does not name them
+    t = _text()
+    rm = "Get-ChildItem -LiteralPath $pkg -Recurse -File -Filter *.pdb | Remove-Item -Force"
+    assert t.count(rm) == 1 and t.index(rm) < t.index('UnixPack @("manifest", $pkg)')
+    assert t.index(rm) > t.index('Copy-Item "$pubCli/*" $pkg -Recurse -Force')
+
+
+def test_the_windows_zip_has_one_folder_of_its_own(tmp_path):
+    # unpacked next to a player's own files, the Card Manager's stay in their own folder
+    import zipfile
+    up = _unixpack()
+    top = tmp_path / "win-x64"
+    (top / "release").mkdir(parents=True)
+    (top / "AetherCardManager.exe").write_bytes(b"MZ")
+    (top / "release" / "BGM.MUS").write_bytes(b"m")
+    assert up.main(["zip", str(top), str(tmp_path / "w.zip"), "AetherCardManager"]) == 0
+    with zipfile.ZipFile(tmp_path / "w.zip") as z:
+        assert sorted(z.namelist()) == ["AetherCardManager/", "AetherCardManager/AetherCardManager.exe",
+                                        "AetherCardManager/release/", "AetherCardManager/release/BGM.MUS"]
+    t = _text()
+    assert 'UnixPack @("zip", $pkg, $zipPath, "AetherCardManager")' in t and "Compress-Archive -Path" not in t
