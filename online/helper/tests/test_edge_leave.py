@@ -186,6 +186,110 @@ class Leave(test_edge_checks.Game):
         self.assertEqual({n for d, n in sent if d == sb.D_LS_END}, {9})
 
 
+class NeverRan(test_edge_checks.Game):
+    """A console that said GO but whose game never sends a run: given up on as when the host bundles."""
+
+    def start(self, names, dead, watch=()):
+        self.ls = self.game(names, watch)
+        self.h = self.ls[0].ls
+        self.dead = [self.cons[names.index(n)] for n in dead]
+        return self.ls
+
+    def on(self, secs):
+        self.play(secs, skip=lambda i, c: c in self.dead)
+
+    def news(self, l):
+        return l.rooms.news_now()[1]
+
+    def test_the_others_wait_90_s_and_play_on_without_it(self):
+        a, b, c = self.start(("A", "B", "C"), "C")
+        self.on(sb.LS_NO_SHOW_S - 5)
+        self.assertLess(self.cons[0].run, 20)
+        self.assertFalse(self.h.edge.gone(2))
+        self.on(10)
+        self.assertIn("C didn't load - playing on without them", a.rooms.news[1])
+        self.assertEqual(self.news(b), "C didn't load: playing on")
+        self.on(15)
+        x, y = self.cons[0], self.cons[1]
+        self.assertGreater(min(x.run, y.run), 400)
+        k = min(len(x.frames), len(y.frames))
+        self.assertEqual(x.frames[:k], y.frames[:k])
+        self.assertEqual({f[2] for f in x.frames}, {0})
+        self.assertEqual((self.h.relay.dead, self.h.relay.desync), ({2}, 0))
+        self.assertEqual(len(self.lines.having("no sign of its console in 90 s")), 1)
+
+    def test_two_consoles(self):
+        self.start(("A", "B"), "B")
+        self.on(sb.LS_NO_SHOW_S + 15)
+        self.assertGreater(self.cons[0].run, 200)
+
+    def test_one_still_booting_is_waited_for_and_plays(self):
+        a, b, c = self.start(("A", "B", "C"), "C")
+        for _ in range(15):
+            c.ls.from_saturn(b"\0")                    # a byte from its console every 10 s
+            self.on(10)
+        self.assertEqual(self.h.relay.dead, set())
+        self.assertEqual(len(self.lines.having("C has no first run 9")), 1)
+        self.dead = []
+        self.on(20)
+        self.assertGreater(min(x.run for x in self.cons), 400)
+        self.assertNotEqual({f[2] for f in self.cons[0].frames}, {0})
+        self.assertEqual(self.h.relay.dead, set())
+
+    def test_its_last_sign_of_life_starts_the_90_s(self):
+        a, b, c = self.start(("A", "B", "C"), "C")
+        self.on(60)
+        c.ls.from_saturn(b"\0")
+        self.on(sb.LS_NO_SHOW_S - 5)
+        self.assertEqual(self.h.relay.dead, set())
+        self.on(10)
+        self.assertEqual(self.h.relay.dead, {2})
+
+    def test_an_older_helper_is_judged_from_the_start(self):
+        a, b, c = self.start(("A", "B", "C"), "C")
+        send = c._send
+        c._send = lambda t, body, p: None if t == sb.D_LS_IN else send(t, body, p)
+        for _ in range(10):
+            c.ls.from_saturn(b"\0")
+            self.on(10)
+        self.assertEqual(self.h.relay.dead, {2})
+        self.assertGreater(self.cons[0].run, 100)
+
+    def test_nobody_is_given_up_on_for_the_hosts_own_console(self):
+        self.start(("A", "B", "C"), "A")
+        self.on(sb.LS_NO_SHOW_S + 20)
+        self.assertEqual(self.h.relay.dead, set())
+        self.dead = []
+        self.on(10)
+        self.assertGreater(min(x.run for x in self.cons), 200)
+
+    def test_nobody_is_given_up_on_while_no_game_has_run(self):
+        self.start(("A", "B", "C"), "ABC")
+        self.on(sb.LS_NO_SHOW_S + 20)
+        self.assertEqual(self.h.relay.dead, set())
+
+    def test_a_host_that_watches(self):
+        self.start(("A", "B", "C"), "C", watch=("A",))
+        self.on(sb.LS_NO_SHOW_S + 15)
+        self.assertGreater(self.cons[1].run, 200)
+        self.assertEqual(self.h.relay.dead, {self.ls[2].ls.src})
+
+    def test_its_game_never_joins_in_the_middle_and_its_helper_keeps_no_bundles_for_it(self):
+        a, b, c = self.start(("A", "B", "C"), "C")
+        self.on(sb.LS_NO_SHOW_S + 60)
+        self.assertLess(len(c.ls.feed.bundles), 20)
+        self.dead = []
+        self.on(20)
+        self.assertLess(self.cons[2].run, 20)
+        self.assertGreater(self.cons[0].run, 2000)
+        self.assertEqual(self.h.relay.desync, 0)
+
+    def test_a_word_before_the_first_run_is_not_taken_for_a_console_that_never_ran_at_a_stop(self):
+        self.start(("A", "B"), "")
+        self.on(5)
+        self.assertEqual(self.h.runs, {})
+
+
 class Words(unittest.TestCase):
     """The host takes last words only as far as they fit what it knows."""
 

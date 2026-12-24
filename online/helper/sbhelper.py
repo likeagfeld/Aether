@@ -4600,15 +4600,16 @@ class LsRelay:
         self.dead.update(gone)
         return gone
 
-    def check_no_show(self, own):
+    def check_no_show(self, own, gone=None, played=None):
         """Sources newly given up on before bundle 0: no pad for their first run and no life from their console for
         self.no_show (a game that never booted), while another seat's is in, or while all are so and we only watch.
-        Never once bundle 0 is out, and never our own."""
-        if self.lined_up:
-            return []
-        gone = self.missing()
+        Never once bundle 0 is out, and never our own. Per player says which have no first run (gone, of played)."""
+        if gone is None:
+            if self.lined_up:
+                return []
+            gone, played = self.missing(), self._played()
         now = self.clock()
-        if len(gone) == len(self._played()) and any(s == own or now - self.alive[s] < self.no_show for s in gone):
+        if len(gone) == len(played) and any(s == own or now - self.alive[s] < self.no_show for s in gone):
             return []
         late = [s for s in gone if s != own]
         gone = [s for s in late if now - self.alive[s] >= self.no_show]
@@ -5786,6 +5787,11 @@ class EdgeSession:
     def gone(self, s):
         return s < self.nsrc and self.dropped(max(self.horizon, self.next_rel), s) and not self.watching(s)
 
+    def not_run(self):
+        """(the seats no pad of whose console's first run has come yet, all the seats still in): the game waits there."""
+        seats = [s for s in range(self.seats) if not self.gone(s)]
+        return [s for s in seats if (self.sample(max(self.have[s], 0), s) or 0) < 0], seats
+
     # -- our console
     def own(self, run, pad):
         self.own_next = max(self.own_next, run + 1)
@@ -6125,6 +6131,7 @@ class Lockstep:
         self.edge = None                # --sync edge: this session's EdgeSession (None: the host bundles, as ever)
         self.edge_drops = {}            # ... a peer's name -> [when its last drop was logged, drops not logged since]
         self.edge_wait = None           # ... [the frame release waits at, since when, when last said]
+        self.edge_ran = False           # ... the host: every console's game has sent a run
         self.next_edge_report = 0.0     # ... the next edge state line
         self.edge_delay = None          # ... our seat's path budget (EdgeDelay)
         self.edge_seats = None          # ... the host's per-seat delays (EdgeSeats)
@@ -6746,6 +6753,27 @@ class Lockstep:
                  self.relay.frame_now(), "it plays on as an idle pad" if self._players() else "nobody plays now")
         self._seat_news(name, news)
 
+    def _no_show(self, src):
+        self.seat_left(src, "no pad for its first run and no sign of its console in %.0f s" % self.relay.no_show,
+                       ("%s didn't load - playing on without them", "%s didn't load: playing on"))
+
+    def _still_booting(self, before, now):
+        for src in sorted(self.relay.spared - before):
+            log.info("lockstep %08X: %s has no first run %.0f s in, but its console showed life %.0f s ago: still "
+                     "booting, waited for", self.sid, self._src_name(src), now - self.relay.t_start,
+                     now - self.relay.alive[src])
+
+    def _edge_no_show(self, now):
+        """The host in Per player: LsRelay.check_no_show for the consoles whose game has sent no run."""
+        e, r = self.edge, self.relay
+        gone, seats = e.not_run()
+        self.edge_ran = not gone
+        spared = set(r.spared)
+        for s in r.check_no_show(self.src, gone, seats):
+            e.drop(s)
+            self._no_show(s)
+        self._still_booting(spared, now)
+
     def _seat_news(self, name, news):
         if self._players():
             self.L.rooms.game_news(news[0] % name, news[1] % name)
@@ -7200,7 +7228,8 @@ class Lockstep:
         body += struct.pack(">HHHB", f.aux["stalls"] & 0xFFFF, f.aux["drops"] & 0xFFFF, f.aux["rx_bad"] & 0xFFFF,
                             len(hashes)) + b"".join(struct.pack(">IB", fr, h) for fr, h in hashes)
         lk = f.link()
-        body += bytes([int(f.v2) | 30, min(f.need, 255)]) + struct.pack(
+        ran = self.edge is None or self.stop is not None    # else a stop would take its last word for "never ran"
+        body += bytes([int(f.v2) | (30 if ran else 26), min(f.need, 255)]) + struct.pack(
             ">BIBIIHH", lk["waits"] & 0xFF, lk["wait_run"], 0xFF if lk["held"] is None else lk["held"], lk["held_from"],
             f.run & 0xFFFFFFFF, min(int((self.L.clock() - self.alive_at()) * 10), 0xFFFE),
             0xFFFF if f.ask is None else min(int(round(f.ask * 1000)), 0xFFFE))
@@ -7389,6 +7418,8 @@ class Lockstep:
             log.info("lockstep %08X: --sync edge: seat %d (%s): its helper silent %.0f s; an idle pad from frame %d",
                      self.sid, s + 1, name, LS_LOST_S, x)
             self._seat_news(name, ("%s left - playing on as an idle pad", "%s left: an idle pad now"))
+        if not self.edge_ran:
+            self._edge_no_show(now)
 
     def _edge_tick(self, now):
         e = self.edge
@@ -7400,8 +7431,10 @@ class Lockstep:
                 data = struct.pack(">I", self.sid) + body + self._checks_tail(p, now)
                 for _ in range(2 if e.sent_new > 1 else 1):     # new pads that share a datagram share its loss
                     self.L._send(D_LS_EDGE, data, p)
+        out = self.feed.run < 0 and e.gone(e.seat)      # given up on: its game never joins in the middle
         for f, row in e.release():
-            self.feed.add(f, ls_row(list(row), self.width), f)
+            if not out:
+                self.feed.add(f, ls_row(list(row), self.width), f)
         if self.host:
             self.relay.at = e.next_rel
         if not self.host and e.seat < e.nsrc and self.edge_delay is not None:
@@ -8192,13 +8225,8 @@ class Lockstep:
                 self.seat_left(src, "its helper silent %.0f s" % LS_LOST_S)
             spared = set(self.relay.spared)
             for src in self.relay.check_no_show(self.src):
-                self.seat_left(src, "no pad for its first run and no sign of its console in %.0f s" %
-                               self.relay.no_show, ("%s didn't load - playing on without them",
-                                                    "%s didn't load: playing on"))
-            for src in sorted(self.relay.spared - spared):
-                log.info("lockstep %08X: %s has no first run %.0f s in, but its console showed life %.0f s ago: still "
-                         "booting, waited for", self.sid, self._src_name(src), now - self.relay.t_start,
-                         now - self.relay.alive[src])
+                self._no_show(src)
+            self._still_booting(spared, now)
             # in a stretch no console's waits or LEAD measure its line; a change of step rate is still made at once,
             # for the frames after it
             self._adapt_delay(rate_only=self.relay.loc is not None)
@@ -8224,8 +8252,8 @@ class Lockstep:
                 if self._saturn_quiet(now):
                     self._seat_quiet_end(now)
                     return
-                if self.stop is not None and now >= self.next_send:
-                    self._send_in()     # our Saturn's run, which the host's stop waits on (edge sends no D_LS_IN else)
+                if (self.stop is not None or self.feed.run < 0) and now >= self.next_send:
+                    self._send_in()     # our Saturn's run, which the host's stop waits on, or its life before its first
                 host = self.L.peers.get(self.host_hid)
                 if self.active and (host is None or host.state != "linked"):
                     # edge has no solo play: our console leaves for the room (its hook resets it), never left waiting
