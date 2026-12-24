@@ -86,6 +86,26 @@ class Read(unittest.TestCase):
                             (["CONNECT 14400/LAPM"], "unknown")):
             self.assertEqual(lab_ec.read(answered(*lines), None)["comp"], want, lines)
 
+    def test_a_real_connect_line_is_read_by_its_fields(self):
+        """A DreamPi's modem (2026-12-22) ends its CONNECT in the line rate; the Saturn's is the fourth."""
+        for line, ec, on, comp in (("CONNECT 57600/V32B/LAPM/V42B/14400", "lapm", True, "v42bis"),
+                                   ("CONNECT 57600/V32B/LAPM/NONE/14400", "lapm", True, "none"),
+                                   ("CONNECT 57600/V32B/NONE/14400", "none", False, "none"),
+                                   ("CONNECT 14400/V32/LAPM/NONE/14400", "lapm", True, "none"),
+                                   ("CONNECT 57600/V32B/LAPM/14400", "lapm", True, "unknown"),
+                                   ("CONNECT 57600/V34/MNP4/MNP5/14400", "mnp", True, "mnp5"),
+                                   ("CONNECT 57600/V32B/NONE/NONE/14400", "none", False, "none"),
+                                   ("CONNECT 57600/V32B/14400", "unknown", None, "unknown")):
+            for r in (lab_ec.read(answered(line), None), lab_ec.read([], line)):
+                self.assertEqual((r["ec"], r["ec_on"], r["comp"]), (ec, on, comp), line)
+            self.assertEqual((lab_ec.ec_kind(line), lab_ec.comp_kind(line) or "unknown"), ((ec, on), comp), line)
+
+    def test_no_error_correction_means_no_compression(self):
+        r = lab_ec.read(answered("+ER: NONE", "CONNECT 14400"), None)
+        self.assertEqual((r["ec"], r["comp"]), ("none", "none"))
+        r = lab_ec.read(answered("+ER: NONE", "+DR: V42B", "CONNECT 14400"), None)
+        self.assertEqual(r["comp"], "v42bis")                       # what the modem did say is never overruled
+
     def test_the_mismatch_flag(self):
         self.assertTrue(lab_ec.mismatch(lab_ec.asked(["AT\\N0"]), True))
         self.assertTrue(lab_ec.mismatch(lab_ec.asked(["AT\\N1"]), True))

@@ -101,5 +101,16 @@ other = Ser("\r\nOK\r\n", 0)
 call("199410", other)
 assert other.tx == "" and len(open(out).readlines()) == 3, other.tx      # a live setup acts on the codes only
 assert [e["lines"] for e in recs if e["ev"] == "answered"] == [["CONNECT"]], recs
+with open(ctl, "w") as f:
+    json.dump(dict(setup="comp_off", answer_at=["AT%C0"], stats_at=[], deadline=c.t + 600, usual_ms=True), f)
+ser = Ser("\r\nOK\r\n\r\nOK\r\n\r\nCONNECT\r\n", 0)
+r = call("7926", ser)
+print("play 7926 %s, sent %r" % (r, ser.tx))
+assert r[0] is True and ser.tx == "AT%C0\r\nAT+MS=V32B\r\nATA\r\n", (r, ser.tx)
+os.remove(ctl)
+ser = Ser("\r\nOK\r\n\r\nCONNECT\r\n", 0)
+assert call("7926", ser)[0] is True and ser.tx == "AT+MS=V32B\r\nATA\r\n", ser.tx
+last = [json.loads(l) for l in open(out)][-1]
+assert (last["ev"], last["setup"], last["lines"]) == ("answered", None, ["CONNECT"]), last
 print("OK")
 EOF

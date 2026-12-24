@@ -15,14 +15,51 @@ def _clean(text):
     return re.sub(r"\s+", "", text.upper())
 
 
+def _field(f):
+    """What one "/" field of a CONNECT line is: ("ec" | "comp", kind), ("?", None) for NONE, None for the rest (the
+    rate, the modulation)."""
+    if re.match(r"V\.?42B|V\.?44", f):
+        return "comp", "v42bis"
+    if f == "MNP5":
+        return "comp", "mnp5"
+    if "LAPM" in f or re.match(r"V\.?42$", f):
+        return "ec", "lapm"
+    if f.startswith("MNP"):
+        return "ec", "mnp"
+    if f in _ON_ONLY:
+        return "ec", "unknown"
+    return ("?", None) if f in ("NONE", "NO") else None
+
+
+def _fields(text):
+    """(ec, comp) from a CONNECT line's fields, as a DreamPi's modem writes it: CONNECT rate/modulation/error
+    correction/compression/line rate. The first NONE answers error correction unless a field before it did, and a
+    later one compression; without error correction there is none of either. None: not said."""
+    ec = comp = None
+    for f in _clean(re.sub(r"(?i).*CONNECT", "", text)).split("/"):
+        what = _field(f)
+        if what is None:
+            continue
+        side, kind = what
+        if side == "?":
+            side, kind = "comp" if ec is not None else "ec", "none"
+        if side == "ec" and ec in (None, "unknown"):
+            ec = kind
+        elif side == "comp" and comp is None:
+            comp = kind
+    return ec, "none" if ec == "none" and comp is None else comp
+
+
 def comp_kind(text):
     """v42bis, mnp5 or none for what the text says about compression; None if it says nothing."""
+    if "/" in text:
+        return _fields(text)[1]
     t = _clean(text)
     if re.search(r"V\.?42B|V\.?44", t):
         return "v42bis"
     if "MNP5" in t:
         return "mnp5"
-    if t in ("NONE", "NO", "OFF", "0", "DISABLED") or t.endswith("/NONE") or "COMPRESSION:NONE" in t:
+    if t in ("NONE", "NO", "OFF", "0", "DISABLED") or "COMPRESSION:NONE" in t:
         return "none"
     return None
 
@@ -30,7 +67,10 @@ def comp_kind(text):
 def ec_kind(text):
     """(kind, on) from a value or a CONNECT tail: kind lapm, mnp, none or unknown; on True/False/None. A tail that
     names no protocol but says the link is reliable (REL, ARQ, ALT, a digit above 0) is on with kind unknown."""
-    t = _COMP.sub("", _clean(text))
+    if "/" in text and _fields(text)[0]:
+        kind = _fields(text)[0]
+        return kind, kind != "none"
+    t = _COMP.sub("", _clean(text)).replace("CONNECT", "")
     if "LAPM" in t or re.search(r"V\.?42", t):
         return "lapm", True
     if re.search(r"MNP(?!5)", t):

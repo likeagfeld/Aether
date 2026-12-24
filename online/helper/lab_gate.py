@@ -15,6 +15,8 @@ What is checked, for console X:
 - This helper: sbhelper.py's md5 and the commit it is pinned to; the other helper's must be the same.
 The clock is not checked (#20, 19:43Z): NTP's offset, root distance and jitter go in the report and ntp.jsonl as
 data, and the run's validity is R2's drift check on H1 at the end (lab_stamps.h1_analysis).
+SBHELPER_LAB_ANY_CARD=1, for the one-console modem plans (lab_matrix.PLANS) only: a build or card that differs from
+the pin, or cannot be checked, is noted "not checked" and the run goes on. A disc with no lab mode still stops.
 """
 
 import hashlib
@@ -37,6 +39,8 @@ class Gate:
         self.report = dict(console=lab.label, checks=[], ok=None)
         self.mine = None            # what we tell the peer
         self.passed = False
+        self.any_card = os.environ.get("SBHELPER_LAB_ANY_CARD") == "1" and self._modem_plan()
+        self._waive = False         # while the card is checked with any_card: a miss is noted, not a stop
         self._md5s = {}             # Track 01 path -> (size, mtime, md5): from_files' hashes, made ahead
         self._prefetch = None
 
@@ -84,7 +88,16 @@ class Gate:
                 self._games = {}
         return self._games or None
 
+    def _modem_plan(self):
+        import lab_matrix
+        plan = getattr(self.lab.opts, "plan", None)
+        return isinstance(plan, str) and plan in lab_matrix.PLANS
+
     def _check(self, name, ok, got=None, want=None, why=""):
+        if not ok and self._waive:
+            self.report["checks"].append(dict(check=name, ok=None, got=got, want=want,
+                                              why="not checked (SBHELPER_LAB_ANY_CARD)%s" % (why and ": " + why)))
+            return True
         self.report["checks"].append(dict(check=name, ok=bool(ok), got=got, want=want, why=why))
         return ok
 
@@ -129,6 +142,23 @@ class Gate:
         X = "console %s" % self.lab.label
         if r.get("go_ver", 0) < lw.GO_VER or r.get("lab_ver", 0) < 1:
             return "%s: linktest has no lab mode (LT_GO v%d): update the card" % (X, r.get("go_ver", 0))
+        if not self.any_card:
+            return self.check_card(r)
+        self._waive = True
+        try:
+            why = self.check_card(r)
+        except Exception as e:          # noqa: BLE001 - a card nobody vouches for never ends the run
+            why = "%s: %r" % (X, e)
+        finally:
+            self._waive = False
+        self.report["not_checked"] = [c["check"] for c in self.report["checks"] if c["ok"] is None] + \
+            ([why] if why else [])
+        self.lab.log.write("events", ev="gate_any_card", not_checked=self.report["not_checked"])
+        return None
+
+    def check_card(self, r):
+        """None if the build and the discs are the pinned release's, else the stop message."""
+        X = "console %s" % self.lab.label
         games = self.games()
         if not games:
             self._check("games.json", False, why="no pinned games.json (--lab-games-json)")
