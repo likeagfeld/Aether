@@ -21,6 +21,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "common"))
 import front  # noqa: E402
 import onlinesave  # noqa: E402
+from fightcode import edit  # noqa: E402
 from disclayout import (IP_FIRST_READ, LOADER_ADDR, Disc, finish, md5, parse_args, patch_lits,  # noqa: E402
                         print_lits, put32, put_hook, rewrite_file, symbols, u32)
 
@@ -55,6 +56,12 @@ SESSION_LITS = tuple((a, 0x060FFC22) for a in (
     0x05C780A4, 0x05C78CD4, 0x05C79888, 0x05C7993C, 0x05C7996C)) + tuple((a, 0x06058C18) for a in (
         0x0602BA70, 0x0602BAD8, 0x0603A138, 0x0603E054, 0x0603ECDC, 0x06042EF4, 0x05C79C24, 0x05C79DC8)) + (
     (0x06037A4C, 0x060956C8), (0x06037A58, 0x060956C8))
+# Fight work the game gives both SH-2s with no wait between; here one SH-2 does both fighters in turn.
+EDITS = (                         # AAFV.BIN: (address, its words, ours)
+    (0x0602191A, "C612 E130 D20E 1010 1021 700C C212 6C73 B01E 6D83",  # the walls: P1, P2, then r12 and r13 as before
+                 "6C73 B025 6D83 B020 0009 2DCA 2CDA 2DCA 0009 0009"),
+    (0x0600C814, "D006 6000 2008 8BFB", "E1A4 4108 E011 8012"),        # P2's step empties the slave's cache first,
+)                                                                          # in place of a wait on a flag always 0 by then
 SAVE_STAGE, SAVE_MAX = 0x002FC000, 0xC10           # mkdisc.py --save FVIPER_ON:002FC000:C10; hook.c SAVE_STAGE
 SAVE_NAME, RETAIL_SAVE = b"FVIPER_ON", b"FVIPER_MAST"
 SAVE_NAME_AT = 0x0603049C                          # the save module's name string for the options and unlocks file
@@ -110,6 +117,7 @@ def main():
         put32(sysip, IP_JUMP_LIT, LOADER_ADDR)
     disc.write_ip(sysip)
     patch_lits(game, GAME_BASE, LITS, sym)
+    edit(game, GAME_BASE, GAME_FILE, EDITS)
     rewrite_file(disc.t1, grec, game)
 
     if a.plain:
@@ -137,6 +145,7 @@ def main():
     print("FVIP.BIN     hook %d bytes at %08X (bss to %08X), mailbox %08X, jmp %08X -> %08X" % (
         len(hook), HOOK_BASE, sym["_hook_end"], MAILBOX, GAME_BASE, sym["_hook_boot"]))
     print_lits(GAME_FILE, LITS, sym)
+    print("%-12s fight code edited at %s" % (GAME_FILE, ", ".join("%08X" % e[0] for e in EDITS)))
     print("save         %s (retail %s); BACKUP.BIN unlocked at %s" % (
         SAVE_NAME.decode(), RETAIL_SAVE.decode(), ", ".join("+%03X" % e[0] for e in UNLOCKS)))
     disc.print_layout()

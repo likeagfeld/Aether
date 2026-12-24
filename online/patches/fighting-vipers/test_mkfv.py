@@ -20,6 +20,8 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(REPO / "tools"))
+sys.path.insert(0, str(HERE.parent / "common" / "tests"))
+import fightcode_cases as cases  # noqa: E402
 import mkfv  # noqa: E402
 import mkdisc  # noqa: E402
 from mkonline import GAMES, MATCH_IDS  # noqa: E402
@@ -172,6 +174,29 @@ class FvSave(unittest.TestCase):
         self.assertEqual(out, ["R 4", "= 119", "R 5", "= 119", "R 3", "= 119"])
 
 
+@unittest.skipUnless(cases.LIB, "no host cc")
+class Fight(cases.Walls, unittest.TestCase):
+    EDITS = mkfv.EDITS
+    P1, P2, COLI = 0x060627D4, 0x060646D4, 0x060665D4
+    WALLS, WALL_REGS = (0x0602191A, 0x0602192E, 0x0602196A, 0x06021964), {7: P1, 8: P2, 14: COLI}
+
+    def p2s_step(self, side):
+        """P2's step on the slave, from its wait on the flag 0x060E0017 to its call: the cache's register and value."""
+        c = self.cpu(side)
+        c.set_word(0x0600C830, 0x260E0017)
+        self.go(c, 0x0600C814, 0x0600C81C, {})
+        return c.s.r[0], c.s.r[1]
+
+    def test_p2s_step_empties_the_slaves_cache_first(self):
+        self.assertEqual(self.p2s_step(cases.OURS), (0x11, 0xFFFFFE90))
+        self.assertNotEqual(self.p2s_step(cases.RETAIL), (0x11, 0xFFFFFE90))
+        self.assertTrue(next(e[2] for e in mkfv.EDITS if e[0] == 0x0600C814).endswith("8012"))      # mov.b r0,@(2,r1)
+
+
+class Checks(cases.Checks, unittest.TestCase):
+    EDITS, BASE = mkfv.EDITS, mkfv.GAME_BASE
+
+
 @unittest.skipUnless((HERE / "build" / "hook.sym").exists(), "needs ./build.sh")
 class LeaveInLoads(unittest.TestCase):
     """A+B+C+Start during a load (no main-loop pass, so no step): the game's own vblank list calls hook_vbl in the
@@ -285,6 +310,10 @@ class Disc(unittest.TestCase):
         allowed = set(range(name_at, name_at + 11))
         for lit, _, _ in mkfv.LITS:
             allowed |= set(range(lit - mkfv.GAME_BASE, lit - mkfv.GAME_BASE + 4))
+        for at, _, new in mkfv.EDITS:
+            off, new = at - mkfv.GAME_BASE, bytes.fromhex(new)
+            self.assertEqual(game[off:off + len(new)], new, hex(at))
+            allowed |= set(range(off, off + len(new)))
         self.assertTrue(set(changed) <= allowed)
         bup = disc_file(t, "BACKUP.BIN")
         stock = disc_file(self.src, "BACKUP.BIN")
