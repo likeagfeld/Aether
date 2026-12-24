@@ -11,6 +11,7 @@
 #include "uiline.h"
 #include "version.h"
 #include "istlgeom.h"
+#include "uifont.h"
 
 static int layered(int a, int b)
 {
@@ -343,6 +344,12 @@ int main(void)
             CHECK_INT(om_marquee_mode(400, om_box_w(boxes[i]), 504), OM_MQ_SCROLL);
             CHECK_INT(om_marquee_mode(om_box_w(boxes[i]), om_box_w(boxes[i]), 504), OM_MQ_FITS);
         }
+    }
+    {   /* a card without music (the user, 2026-12-24): its status line whole in the footer's pill, with the mark of
+         * a line that times out (folders.c pill_w: the text + 22) */
+        static const char k[] = "Music not installed";
+        printf("DBG \"%s\": %d px + 22 of %d\n", k, om_uf_width(&om_face_small, k), om_box_w(OM_B_TOAST));
+        CHECK(om_uf_width(&om_face_small, k) + 22 <= om_box_w(OM_B_TOAST));
     }
     return th_done("test_layout");
 }

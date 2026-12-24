@@ -3431,7 +3431,7 @@ static void disc_names(void)
 
 /* refusal 28 (SB_E_DISC: the helper gives no seat, or no join, over a disc; its reason is the room's news line) has
  * its own words, by each way a refusal reaches the screen. RED before: "Not possible right now" */
-#define K28 "This room needs matching discs"
+#define K28 "Update your disc to join"
 static void refused_disc(void)
 {
     reset("WARY");

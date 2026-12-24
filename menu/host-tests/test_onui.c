@@ -849,7 +849,7 @@ static void refusal_words(void)
     u.sess.in_room = 1; u.sc = OM_SC_ROOM;
     ev(&u, OM_LE_REFUSED, 28);
     CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_STR(u.dl_title, OM_ONUI_DISC); CHECK_STR(u.dl_line, "");
-    CHECK_STR(OM_ONUI_DISC, "This room needs matching discs");
+    CHECK_STR(OM_ONUI_DISC, "Update your disc to join");      /* the user, 2026-12-24 */
     CHECK_INT(u.sess.in_room, 1); CHECK_INT(u.sc, OM_SC_ROOM);
     om_onui_press(&u, OM_PK_A);
     CHECK_INT(u.dl, OM_DL_NONE);

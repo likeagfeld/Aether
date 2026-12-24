@@ -1,6 +1,7 @@
 /* menu/src/sndfmt.c -- see sndfmt.h. BSD-3-Clause. */
 #include "om_fmt.h"
 #include "sndfmt.h"
+#include "msgfmt.h"
 
 int om_sndfile_open(om_sndfile *f, const uint8_t *buf, uint32_t buf_len, uint32_t file_size)
 {
@@ -81,4 +82,9 @@ int om_mus_retry(uint8_t *tries, int rc)
 int om_mus_recover(uint32_t ok_at_fail, uint32_t ok_now, uint32_t vb_since_fail, uint32_t min_vb)
 {
     return ok_now != ok_at_fail && vb_since_fail >= min_vb;
+}
+
+void om_mus_msg(char *out, uint32_t cap, const char *what, int rc)
+{
+    om_msg_rc(out, cap, "MUSIC: ", what ? what : "BGM.MUS NOT FOUND", rc);
 }
