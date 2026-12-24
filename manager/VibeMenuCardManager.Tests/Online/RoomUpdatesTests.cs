@@ -1026,7 +1026,8 @@ public class RoomUpdatesTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors
             skip.SkipLobby = true;
             Assert.Equal(0, CardEditSession.LobbyToUpdate(skip));
             Assert.False(CardEditSession.HasChanges(skip), "with lobby updates skipped the unfinished update still asks for a save");
-            Assert.DoesNotContain(CardEditSession.Describe(skip), l => l.Contains("Made-up Game"));
+            Assert.DoesNotContain(RoomUpdateText.Plan("Made-up Game"), CardEditSession.Describe(skip));
+            Assert.Contains("put Made-up Game back as it was before its update", CardEditSession.Describe(skip));      // the save tries it: named
             bool favorite = skip.Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite ^= true;
             var report = SaveWith(card, skip);                                  // it used to stop here, at every save
             Assert.Null(report.Lobby);

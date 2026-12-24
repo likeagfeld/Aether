@@ -489,8 +489,8 @@ public static class CardEditSession
         if (load.StaleBucketArt.Count > 0)
             o.Add($"update the folder logo (FOLDER.PNG) of {string.Join(", ", load.StaleBucketArt.Select(b => "/" + OnlineBuckets.RootOf(b)))} " +
                   "to the current one (an earlier Card Manager's; a logo you made yourself is never replaced)");
-        if (load.PendingRoomUpdate is string cutOff && !load.SkipLobby)
-            o.Add(Online.RoomUpdateText.Plan(Online.RoomUpdateText.Name(cutOff)));
+        if (load.PendingRoomUpdate is string cutOff)       // with lobby updates skipped the save puts that disc back: it is a write into it, and is named
+            o.Add(load.SkipLobby ? Online.RoomUpdateText.PlanPutBack(Online.RoomUpdateText.Name(cutOff)) : Online.RoomUpdateText.Plan(Online.RoomUpdateText.Name(cutOff)));
         if (LobbyToUpdate(load) > 0)       // which games, by name: the player agrees to a write into each of them
             o.Add(Online.RoomUpdateText.PlanLobby([.. load.LobbyUpdates.Where(u => !load.LobbyRefused.Contains(u.Folder)).Select(u => u.Title)]));
         if (load.UnlistedOnlineDiscs.Count > 0)

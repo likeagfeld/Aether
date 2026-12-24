@@ -53,6 +53,8 @@ public static class RoomUpdateText
     /// <summary>In Save changes' list of what it did: the disc of an update that did not finish is the old one again. {0}: the game.</summary>
     public static string PutBackLine { get; set; } = "{0} is as it was before its update";
     public static string PutBackUnnamedLine { get; set; } = "an online game is as it was before its update";
+    /// <summary>In Save changes' list of what it will do, while lobby updates are skipped and an update waits. {0}: the game.</summary>
+    public static string PlanPutBackLine { get; set; } = "put {0} back as it was before its update";
     /// <summary>Save changes is refused: games would be moved while that update waits. {0}: the game.</summary>
     public static string NoMovesLine { get; set; } = "{0}'s update is not finished: games cannot be moved or renamed until it is.";
     /// <summary>On opening a card whose update was cut off.</summary>
@@ -83,6 +85,7 @@ public static class RoomUpdateText
     public static string StoppedLine(int updated, string? unfinished) =>
         unfinished == null ? (updated == 0 ? CardStopped : updated == 1 ? CardStoppedAfterOne : string.Format(CardStoppedAfterMany, updated))
         : unfinished.Length == 0 ? CardStoppedUnfinishedUnnamed : string.Format(CardStoppedUnfinished, unfinished);
+    public static string PlanPutBack(string game) => string.Format(PlanPutBackLine, game);
     public static string PutBack(string? game) => game == null ? PutBackUnnamedLine : string.Format(PutBackLine, game);
     public static string NoMoves(string game) => string.Format(NoMovesLine, game);
 
