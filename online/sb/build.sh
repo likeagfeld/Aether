@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds build/switchboard.bin, the lobby disc and the link test disc in the toolchain image (docker/Dockerfile).
 # SATURN_LIBS: a saturn-libs checkout (default: ../saturn-libs or ../../libs beside the main checkout).
-# SB_BUILD_IMAGE: the toolchain image (default lobby-saturn-build:latest). TWO_LISTS=1: see the Makefile.
+# SB_BUILD_IMAGE: the toolchain image (default lobby-saturn-build:latest). TWO_LISTS=0: one command list (see the Makefile).
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [ -z "${SATURN_LIBS:-}" ]; then

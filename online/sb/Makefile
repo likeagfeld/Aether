@@ -29,8 +29,8 @@ VDP1_OBJS = $(addprefix $(BUILDDIR)/vdp1/,saturn_vdp1_core.o saturn_vdp1_hw.o sa
 
 # The switchboard image and the lobby disc draw Aether's screens (aether/, SB_FRONT_AETHER); the link test disc does not.
 FRONT_CFLAGS = -DSB_FRONT_AETHER
-# TWO_LISTS=1: a page is written beside the one on the screen (aether/lists.h).
-ifneq ($(TWO_LISTS),)
+# A page is written beside the one on the screen (aether/lists.h). TWO_LISTS=0: over it, in one list; empty is on.
+ifneq ($(strip $(TWO_LISTS)),0)
 FRONT_CFLAGS += -DSB_TWO_LISTS
 endif
 F = $(BUILDDIR)/aether
