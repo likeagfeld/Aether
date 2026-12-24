@@ -26,6 +26,7 @@ ROWS = {"serial": ((8, 0), (4, 0), (8, 1), (4, 1), (4, 1), (8, 1), (4, 0), (8, 0
 REF = (8, 0)                    # what every disc dials today: the setting the others are held against
 DIAL_BUDGET = 110               # a failed dial (30 s), the disc's 10 s wait and its default dial; under CALL_BACK_S
 NEAR_MS = 4.0                   # medians this near are one: the slower serial speed is taken
+LONGER_MS = 16.0                # a 99% this much past REF's, one frame, is still its noise
 WORTH_MS, DROP_MS = 5.0, 3.0    # worth having: this much in both rows; dropped: less than this
 FILE = "modem-test.txt"
 
@@ -127,8 +128,8 @@ def _mean(v):
 
 def choose(rs):
     """dict(settings: a summary each in the rows' order, choice: the setting or None, why). A setting is out with more
-    lost or bad a row, or a longer 99%, than REF; of the rest the lowest median, the slower serial speed within
-    NEAR_MS; that one is worth having at WORTH_MS less than REF in both its rows."""
+    lost or bad a row, or a 99% more than LONGER_MS longer, than REF; of the rest the lowest median, the slower serial speed
+    within NEAR_MS; that one is worth having at WORTH_MS less than REF in both its rows."""
     out = []
     for ask in dict.fromkeys(r["ask"] for r in rs):
         got = [r for r in rs if r["ask"] == ask and r["counted"]]
@@ -146,7 +147,7 @@ def choose(rs):
             continue
         s["gains"] = [ref["median"] - r["median"] for r in s["rows"] if r["counted"]]
         worse = [w for k, w in (("lost", "more lost"), ("bad", "more bad")) if s[k] > ref[k]]
-        if round(s["p99"]) > round(ref["p99"]):
+        if s["p99"] - ref["p99"] > LONGER_MS:
             worse.append("a longer 99%")
         s["out"] = " and ".join(worse) or None
     left = [s for s in out if not s["out"]]

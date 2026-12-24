@@ -208,11 +208,17 @@ class Choice(unittest.TestCase):
         self.assertEqual(got, ("28800+%C0", "25 and 25 ms less"))
 
     def test_more_loss_more_bad_or_a_longer_99_is_out_first(self):
-        for worse in (dict(lost=1), dict(bad=1), dict(p99=131.0)):
+        for worse in (dict(lost=1), dict(bad=1), dict(p99=146.1)):
             got = self.choice(a=dict(med=130), b=dict(med=115), c=dict(med=122), d=dict(med=105, **worse))
             self.assertEqual(got[0], "28800", worse)
-        c = mt.choose(serial(a=dict(med=130), d=dict(med=105, lost=1, p99=140.0)))
+        c = mt.choose(serial(a=dict(med=130), d=dict(med=105, lost=1, p99=150.0)))
         self.assertEqual(c["settings"][3]["out"], "more lost and a longer 99%")
+
+    def test_a_99_within_a_frame_is_noise(self):
+        """Its mean over both rows: 16 ms over the reference's stays in, more is out."""
+        by = dict(a=dict(med=130, p99=130), b=dict(med=130), c=dict(med=130))
+        self.assertEqual(self.choice(d=[dict(med=105, p99=140), dict(med=105, p99=152)], **by)[0], "28800+%C0")
+        self.assertEqual(self.choice(d=[dict(med=105, p99=140), dict(med=105, p99=152.4)], **by)[0], "14400")
 
     def test_loss_in_one_run_counts(self):
         self.assertEqual(self.choice(a=dict(med=130), b=dict(med=130), c=dict(med=130),
