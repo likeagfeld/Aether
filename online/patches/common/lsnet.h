@@ -3,17 +3,32 @@
  * in an interrupt), LS_KEEPALIVE (LS_KEEPALIVE_INFO LS_STALL: the helper then allows a load's masked VBL a while),
  * LS_EARLY_WAIT (it may wait in its pad read, before the step), LS_RX_ATTR,
  * LS_IO_INLINE, LS_SENDS_SYNC (S.local may be LS_PAD_SYNC), LS_DROP_RESETS (a call lost in a wait resets the console),
+ * LS_WAIT_LEAVE (a section attribute: ls_wait runs with interrupts masked, so it reads A+B+C+Start itself),
  * LS_NO_GUARD (no return to Aether and no Lite reboot: ls_sysres stops the console),
- * LS_PARTS (it defines ls_part(p) too: the check word's parts 1-3, helper LS_PARTS), LS_FREEZE (its interrupt work
- * asks ls_waiting(); ls_hold() holds a step unmasked), LS_READ2 (its mid-field interrupt calls ls_read2(): the FIFO is
+ * LS_ABCS_PLAY (A+B+C+Start is play in this game: where X+Y+Z+Start leaves, the game gets all four), LS_XYZ_CALLS (how
+ * many calls of ls_leave_watch in a row X+Y+Z+Start is held for, 30), LS_NO_WATCH (it counts them in ls_lv itself; the helper's RESET does the leave),
+ * LS_LEAVE_QUIET (fields with no step before its vblank's ls_leave_field() watches A+B+C+Start: a leave during a load
+ * or a wait),
+ * LS_PARTS (it defines ls_part(p) too: the check word's parts 1-3, helper LS_PARTS) or LS_PARTS_AT (instead of the
+ * function a table, ls_part_at[3]: the aligned long each part samples, 0 for none), LS_FREEZE (its interrupt work
+ * asks ls_waiting(); ls_hold() holds a step unmasked), LS_MOVIE (ls_ask(), a movie's pad poll: its bundle asked for,
+ * never waited for), LS_READ2 (its mid-field interrupt calls ls_read2(): the FIFO is
  * read twice a field, and the helper's window shortens), and under HARNESS LS_MB (LS_PADLOG); then ls_hash(), whose low
  * 6 bits go up every 4th run. S.local is active high, Start A C B in bits 3-0 of its first byte. LS_PADW 4: a 3D pad,
  * high byte first: R L D U St A C B | R X Y Z L + 3 spare | X | Y, the stick quantized by the sending hook (low 2 bits
  * dropped), Y bit 0 set when there is a stick (X Y 00 00: a digital pad, the helper's idle pad). LS_PADW LS_TRANSPORT:
  * a slot of the game's own bytes, not a pad; the hook defines LS_LEAVE_OF(pad) and sends no hash, and up packets queue
  * for the FIFO (ls_tx). LS_LAG_PROBE (PROBE=1 builds only) with the hook's LS_PROBE, a watched game value: the
- * runs since it last changed (63: 63 or more) go up in the drops slot every other rotation (helper LS_CAP_PROBE). */
+ * runs since it last changed (63: 63 or more) go up in the drops slot every other rotation (helper LS_CAP_PROBE).
+ * LS_ACTIVE with the hook's LS_TURN (a mask of the players competing now, at run & 3 == 2): while the helper's
+ * LS_LOCAL covers a run and LS_TURN still names its seat, this console plays its own pad at once and idle pads for
+ * the rest (helper LsRelay.loc).
+ * The freeze report is on: a vblank calls ls_stuck() each field once no step has run for about 1 s, so that play pays
+ * nothing for it. LS_NO_STUCK turns it off, for a hook with no such call or no room. */
 
+#ifndef LS_NO_STUCK
+#define LS_STUCK
+#endif
 #ifndef LS_QN
 #define LS_QN 32
 #endif
@@ -37,32 +52,65 @@
 #define LS_RATE     0xA8            /* how often we send (down): A8 | frame | runs (1 or LS_UPK) | chk */
 #define LS_RESET    0xA9            /* the helper: reset the console (A9 52 53 9E) */
 #define LS_UPSYNC3  0xA4            /* our packets once a RATE came (v3): LEAD before the check */
+#define LS_LOCAL    0xAA            /* down: AA | to & FF | n | seat | chk: runs [to - n, to) play that seat's own pad */
+#define LS_UPLOCAL  0xA3            /* up, a run played alone: A3 | run | its pad, the two before | info | LEAD | chk */
 #define LS_NONE     31              /* LEAD: fewest bundles held at a step since our last packet (NONE: no step) */
 #define LS_EVERY    0x20            /* LEAD: we send every run */
 #define LS_RESETS   0x40            /* LEAD: we take RESET */
-#define LS_LEAVING  0x80            /* LEAD: this pad is A+B+C+Start: our player leaves the game (the helper idles it) */
+#define LS_LEAVING  0x80            /* LEAD: our player leaves (ls_leave_watch); the helper idles its pad from here on */
 #define LS_STALL    0x80            /* info: we wait for this run's bundle */
 #define LS_VALID    0x40            /* info: the low 6 bits are S.aux[run & 3], or the check at run & 3 == 0 */
 #define LS_CAP_PARTS 0x01           /* info without LS_VALID (a wait's packets): the check is in parts (helper LS_CAP_PARTS) */
 #define LS_CAP_READ2 0x02           /* ... the FIFO is read twice a field (helper LS_CAP_READ2: a shorter window) */
 #define LS_CAP_PROBE 0x04           /* ... and run & 7 == 6 carries the probe's age, not drops (helper LS_CAP_PROBE) */
+#define LS_CAP_TURN 0x08            /* ... and run & 3 == 2 carries LS_TURN, run & 7 == 7 the drops (helper LS_CAP_TURN) */
+#define LS_CAP_ENDED 0x10           /* ... and at this run our game ended our turn inside a LOCAL: none played alone from it */
+#define LS_TURN_MENU 0x10           /* LS_TURN: a menu any pad moves, not a player's turn (helper LS_TURN_MENU) */
+#define LS_TURN_HALF 0x20           /* LS_TURN: the game steps every other field now (helper LS_TURN_HALF) */
+#define LS_RACE_RUNS 32             /* none plays alone this long after two or more competed: over any delay's frames */
 #define LS_UPK      5               /* an unchanged pad goes up every LS_UPK runs (helper LS_UPK) */
 #define LS_STALLS   1               /* S.aux indexes, as helper LS_AUX */
 #define LS_DROPS    2
 #define LS_RX_BAD   3
 #define LS_TRANSPORT 12             /* helper LS_TRANSPORT: the slot's bytes; its seat never gets its own slot back */
 
+/* The buttons that leave (make LEAVE=n): 0 A+B+C+Start in every game; 1 X+Y+Z+Start in the LS_ABCS_PLAY games; 2 in every
+ * game. */
+#ifndef LS_LEAVE_SET
+#define LS_LEAVE_SET 0
+#endif
+#if LS_LEAVE_SET == 2 || (LS_LEAVE_SET == 1 && defined(LS_ABCS_PLAY))
+#define LS_LEAVE_XYZ
+#ifdef LS_ABCS_PLAY
+#define LS_LEAVE_OWN                /* A+B+C+Start goes to the game */
+#endif
+#ifndef LS_XYZ_CALLS
+#define LS_XYZ_CALLS 30
+#endif
+#define LS_LEAVE_FIELDS LS_XYZ_CALLS
+#define LS_LEAVE_RAW(hi, lo) (!(((hi) & 0x08) | ((lo) & 0x70)))     /* a pad's two data bytes, active low: held? */
+#else
+#define LS_LEAVE_FIELDS 2
+#define LS_LEAVE_RAW(hi, lo) (!((hi) & 0x0F))
+#endif
+
 #if LS_PADW == 2
 typedef unsigned short ls_pad;
 #define LS_PAD_SYNC   0xFFFF        /* helper LS_SYNC, LS_ABSENT: pads no player can send */
 #define LS_PAD_ABSENT 0xFFFE
-#define LS_LEAVE      0x0F00        /* Start A C B */
+#define LS_ABCS       0x0F00        /* Start A C B */
+#define LS_START      0x0800
+#define LS_XYZS       0x0870
 #elif LS_PADW == 4
 typedef unsigned int ls_pad;
 #define LS_PAD_SYNC   0xFFFFFFFFu
 #define LS_PAD_ABSENT 0xFFFFFFFEu
-#define LS_LEAVE      0x0F000000u
+#define LS_ABCS       0x0F000000u
+#define LS_START      0x08000000u
+#define LS_XYZS       0x08700000u
 #elif LS_PADW == LS_TRANSPORT
+#define LS_ABCS       0x0F00        /* of the game's own pad word: the hook tests it */
+#define LS_XYZS       0x0870
 typedef union { unsigned char b[16]; unsigned int w[4]; } ls_pad;      /* 16 bytes: rows index by shifts */
 #ifndef LS_LEAVE_OF
 #error "a transport hook defines LS_LEAVE_OF(pad): when its player leaves"
@@ -74,7 +122,13 @@ typedef union { unsigned char b[16]; unsigned int w[4]; } ls_pad;      /* 16 byt
 typedef unsigned char ls_pad;
 #define LS_PAD_SYNC   0xFF
 #define LS_PAD_ABSENT 0xFE
-#define LS_LEAVE      0x0F
+#define LS_ABCS       0x0F
+#define LS_START      0x08          /* X, Y, Z are not in it: LS_LEAVE_RAW on the pad's own record */
+#endif
+#ifdef LS_LEAVE_XYZ
+#define LS_LEAVE      LS_XYZS
+#else
+#define LS_LEAVE      LS_ABCS
 #endif
 #if LS_SEATS > 8
 typedef unsigned short ls_mask;
@@ -83,7 +137,7 @@ typedef unsigned char ls_mask;
 #endif
 
 enum { LS_IDLE, LS_GOT_SYNC, LS_GOT_SPAN, LS_MASK_LO, LS_MASK_HI, LS_PAD_HI, LS_PAD_LO, LS_BUNDLE_CHK, LS_COUNT,
-       LS_SPAN_CHK, LS_RESET1 };
+       LS_SPAN_CHK, LS_RESET1, LS_LOC0 = LS_RESET1 + 4, LS_LOC1, LS_LOC2, LS_LOC3 };
 
 /* run first and armed at +5: rig scripts read them. Byte fields at +4..+15: SH-2 reaches bytes only there. */
 static struct {
@@ -111,7 +165,33 @@ static struct {
     unsigned char rxing;            /* the main context is in ls_rx: ls_read2() leaves the FIFO to it */
     unsigned char r2;               /* a second read has run (or the hook reads more often): LS_CAP_READ2 */
 #endif
+#ifdef LS_ACTIVE
+    unsigned char lb[3], lseat, left, tsent;    /* a LOCAL's bytes, its seat; LEAD said we leave; LS_TURN as last sent */
+    unsigned long lfrom, lto;       /* runs [lfrom, lto) are ours to play alone ... */
+    unsigned long lcut;             /* ... under this run: where our game ended the turn (~0: it has not) */
+    unsigned long lrace;            /* the last run two or more competed at */
+#endif
+#ifdef LS_STUCK
+    unsigned char sending;          /* the main context is in ls_send: ls_stuck() keeps off the UART */
+#endif
+#ifdef LS_LSR_GONE
+    unsigned char gone;             /* LSR reads of 0xFF in a row (stops at LS_LSR_GONE) */
+#endif
 } S LS_S_ATTR;
+
+#ifdef LS_STUCK
+#define LS_SENDING(v) (*(volatile unsigned char *)&S.sending = (v))
+#else
+#define LS_SENDING(v)
+#endif
+/* LS_LSR_GONE n: a UART that reads 0xFF (no modem answers) never hangs a read loop, and n such LSR reads in a row are
+   a lost call, as the carrier's loss is. */
+#ifdef LS_LSR_GONE
+#define LS_GONE() (S.gone == LS_LSR_GONE)
+#define LS_DRAIN 64                 /* reads per drain: the FIFO holds 16 */
+#else
+#define LS_GONE() 0
+#endif
 
 #if LS_PADW != LS_TRANSPORT
 LS_FN unsigned long ls_hash(void);
@@ -131,10 +211,23 @@ LS_FN unsigned long ls_fold(unsigned long v)
 #else
 #define LS_CAP_R2 0
 #endif
+#ifdef LS_ACTIVE
+#define LS_TURN_CAP LS_CAP_TURN
+#define LS_TURN_SLOT(r) (((r) & 3) == 2)
+#define LS_AUX_RAW(r) (LS_TURN_SLOT(r) ? (unsigned long)(S.tsent = (unsigned char)(LS_TURN)) : \
+                       S.aux[((r) & 7) == 7 ? LS_DROPS : (r) & 3])
+#define LS_LOCAL_NOW() ls_local_now()
+#define LS_END_CAP (S.lcut == S.run ? LS_CAP_ENDED : 0)
+LS_FN int ls_local_now(void);
+#else
+#define LS_TURN_CAP 0
+#define LS_END_CAP 0
+#define LS_AUX_RAW(r) S.aux[(r) & 3]
+#endif
 #if defined(LS_LAG_PROBE) && defined(LS_PROBE)
 #define LS_PROBE_CAP LS_CAP_PROBE
 #define LS_PROBE_SLOT(r) (((r) & 7) == 6)
-#define LS_AUX_OF(r) (LS_PROBE_SLOT(r) ? ls_probe_age() : S.aux[(r) & 3])
+#define LS_AUX_OF(r) (LS_PROBE_SLOT(r) ? ls_probe_age() : LS_AUX_RAW(r))
 /* Saturated, not wrapped: a change the helper never saw reads as old, never as a later one. */
 LS_FN unsigned long ls_probe_age(void)
 {
@@ -145,11 +238,24 @@ LS_FN unsigned long ls_probe_age(void)
 #else
 #define LS_PROBE_CAP 0
 #define LS_PROBE_SLOT(r) 0
-#define LS_AUX_OF(r) S.aux[(r) & 3]
+#define LS_AUX_OF(r) LS_AUX_RAW(r)
+#endif
+#ifdef LS_PARTS_AT
+#define LS_PARTS
 #endif
 #ifdef LS_PARTS
-#define LS_CAPS (LS_CAP_PARTS | LS_CAP_R2 | LS_PROBE_CAP)
+#define LS_CAPS (LS_CAP_PARTS | LS_CAP_R2 | LS_PROBE_CAP | LS_TURN_CAP | LS_END_CAP)
+#ifdef LS_PARTS_AT
+static const unsigned long ls_part_at[3];
+LS_FN unsigned long ls_part(int p)
+{
+    unsigned long at = ls_part_at[p - 1];
+
+    return at ? *(volatile unsigned long *)at : 0;
+}
+#else
 LS_FN unsigned long ls_part(int p);
+#endif
 /* The check at run & 3 == 0 is part (run >> 2) & 3: 0 ls_hash(), 1 fields per frame, 2 a field count, 3 the CD status. */
 LS_FN unsigned long ls_check(void)
 {
@@ -158,7 +264,7 @@ LS_FN unsigned long ls_check(void)
     return p ? ls_fold(ls_part(p)) : ls_hash();
 }
 #else
-#define LS_CAPS (LS_CAP_R2 | LS_PROBE_CAP)
+#define LS_CAPS (LS_CAP_R2 | LS_PROBE_CAP | LS_TURN_CAP | LS_END_CAP)
 #define ls_check ls_hash
 #endif
 
@@ -229,6 +335,12 @@ LS_FN void ls_unmask_irq(unsigned long sr)
 #define LS_JMP(a) do { __asm__ volatile("jmp @%0\n\tnop" : : "r"(a)); __builtin_unreachable(); } while (0)
 #endif
 
+#if LS_PADW != LS_TRANSPORT
+#define LS_LEAVE_SAY 0x3C
+#define LS_LEAVE_LAST (LS_LEAVING + LS_LEAVE_SAY + 7)
+#define LS_LEAVE_NOT (LS_LEAVING - LS_LEAVE_FIELDS)
+static unsigned char ls_lv;         /* LS_LEAVE_NOT + the calls in a row LS_LEAVE is held: LS_LEAVING, it leaves */
+#endif
 #if !defined(LS_HOST) || defined(LS_HOST_SYSRES)
 #define LS_IGR_EXECDMP 0x0600026C   /* Aether's in-game-reset guard is installed when SYS_EXECDMP points at it */
 #define LS_IGR_GUARD   0x060003C0
@@ -300,15 +412,55 @@ LS_FN void __attribute__((noinline, noreturn)) ls_sysres(void)
     LS_W16(0x25F800EC, 0);                  /* CCCTL */
     LS_HALT();
 }
+#endif
 
-static unsigned char ls_lv;
-/* From a vblank, A+B+C+Start held or not: held two fields in a row in a session leaves at once (no sync). */
+/* From a vblank, LS_LEAVE held or not: held LS_LEAVE_FIELDS calls in a row in a session leaves, let go or not (no sync).
+ * The reset comes 4 to 7 calls after a packet has said so (ls_send), or 67 if none can go up: the helper's leave
+ * and the console's are one. */
+#ifdef LS_LEAVE_XYZ                         /* for a watch that looks every 4th field: the hold counts as in the others */
+#define LS_LEAVE_4(watch, held) do { int k_ = 4; while (k_--) watch(held); } while (0)
+#else
+#define LS_LEAVE_4(watch, held) watch(held)
+#endif
+#if LS_PADW != LS_TRANSPORT
+#ifdef LS_WAIT_LEAVE
+LS_FN void __attribute__((noinline)) ls_leave_watch(int held)
+#else
 LS_FN void ls_leave_watch(int held)
+#endif
 {
-    if (!held || !S.seats)
-        ls_lv = 0;
-    else if (++ls_lv >= 2)
+    if (!S.seats || (!held && !(ls_lv & LS_LEAVING)))
+        ls_lv = LS_LEAVE_NOT;
+    else if (++ls_lv >= LS_LEAVE_LAST)
         ls_sysres();
+}
+#endif
+
+#ifdef LS_LEAVE_QUIET
+static unsigned char ls_lq, ls_lb;
+/* For a hook whose steps stop for a while (a load, a wait for the other console): its step calls ls_leave_step() in
+ * ls_leave_watch()'s place and its vblank ls_leave_field(), once a field, each with this console's own A+B+C+Start
+ * held or not. While steps run only they count, so a leave in play comes at the run it always did; after
+ * LS_LEAVE_QUIET fields with no step the fields count instead, two held in a row. The field's call makes no SMPC or
+ * UART access of its own before the leave. A hook may read ls_lq (the quiet fields so far) and zero it where its own
+ * loop shows a pass has begun. LS_LEAVE_HOLD(1) to (0), around a call that must not be cut short (lssave.h: the
+ * console's own backup RAM): no field leaves between them, and the quiet fields do not count; one held through the
+ * call leaves once it is over. */
+#define LS_LEAVE_HOLD(v) (*(volatile unsigned char *)&ls_lb = (v))
+LS_FN void ls_leave_step(int held)
+{
+    ls_lq = 0;
+    ls_leave_watch(held);
+}
+
+LS_FN void ls_leave_field(int held)
+{
+    if (ls_lb)
+        return;
+    if (ls_lq < LS_LEAVE_QUIET)
+        ls_lq++;
+    else
+        ls_leave_watch(held);
 }
 #endif
 
@@ -345,15 +497,41 @@ LS_FN void LS_RX_ATTR ls_rx_byte(unsigned char b)
     unsigned long n;
     unsigned char c = S.c;
 
+#ifdef LS_ACTIVE
+    S.c = ls_chk(st <= LS_GOT_SPAN || st == LS_LOC0 ? 0x5A : c, b);
+#else
     S.c = ls_chk(st <= LS_GOT_SPAN ? 0x5A : c, b);     /* dead in the states that take no check */
+#endif
     if (st <= LS_GOT_SPAN) {
         if (st && b == (unsigned char)S.rx_next && S.rx_next - S.run < LS_QN) {
             st = st == LS_GOT_SYNC ? LS_MASK_LO : LS_COUNT;
         } else {
             st = b == LS_SYNC ? LS_GOT_SYNC : b == LS_SPAN || b == LS_RATE ? LS_GOT_SPAN :
+#ifdef LS_ACTIVE
+                 b == LS_LOCAL ? LS_LOC0 :
+#endif
                  b == LS_RESET ? LS_RESET1 : LS_IDLE;
             S.rate = b == LS_RATE;
         }
+#ifdef LS_ACTIVE
+    } else if (st >= LS_LOC0) {
+        if (st < LS_LOC3) {
+            S.lb[st++ - LS_LOC0] = b;
+        } else {
+            st = LS_IDLE;
+            if (b != c || S.lb[2] >= S.seats) { /* no such seat here: its row would hold nobody's pad */
+                S.aux[LS_RX_BAD]++;
+            } else {                        /* `to` is within 128 runs of ours */
+                n = S.run + (signed char)(S.lb[0] - (unsigned char)S.run);
+                if (S.lcut == ~0UL || n - S.lb[1] > S.lcut) {   /* not the stretch our game has ended */
+                    S.lto = n;
+                    S.lfrom = n - S.lb[1];
+                    S.lseat = S.lb[2];
+                    S.lcut = ~0UL;
+                }
+            }
+        }
+#endif
     } else if (st >= LS_RESET1) {
         st = b == (st == LS_RESET1 ? 0x52 : st == LS_RESET1 + 1 ? 0x53 : 0x9E) ? st + 1 : LS_IDLE;
         if (st == LS_RESET1 + 3)
@@ -460,18 +638,37 @@ out:
 }
 
 /* LSR. An overrun lost bytes after those the FIFO holds: they go too, and the parser resyncs after the gap. */
+#ifdef LS_LSR_GONE
+LS_FN void ls_drain(void)
+{
+    unsigned char n = LS_DRAIN;
+
+    while ((ls_rd(LS_LSR) & 1) && n--)
+        (void)ls_rd(LS_RBR);
+}
+#else                               /* a macro: the hooks without LS_LSR_GONE keep their bytes */
+#define ls_drain() while (ls_rd(LS_LSR) & 1) (void)ls_rd(LS_RBR)
+#endif
+
 LS_FN unsigned char __attribute__((noinline)) ls_lsr(void)
 {
     unsigned char s = ls_rd(LS_LSR);
 
+#ifdef LS_LSR_GONE
+    if (s == 0xFF) {
+        if (!LS_GONE())
+            S.gone++;
+        return 0;
+    }
+    S.gone = 0;
+#endif
     if (s & 2) {
         S.aux[LS_RX_BAD]++;
 #if LS_PADW == LS_TRANSPORT
         S.ovr++;
 #endif
         S.st = LS_IDLE;
-        while (ls_rd(LS_LSR) & 1)
-            (void)ls_rd(LS_RBR);
+        ls_drain();
         s &= ~1;
     }
     return s;
@@ -577,40 +774,128 @@ LS_FN unsigned char __attribute__((noinline)) ls_out(unsigned char c, unsigned c
     return ls_chk(c, b);
 }
 
-/* An up packet: sync | run & FF | pad, high byte first | info | (v3) LEAD | chk. */
+/* LEAD's leave, marked as said: the reset counts from here (LS_LEAVE_NOT of a short hold has LS_LEAVE_SAY's bits). */
+#ifdef LS_ACTIVE
+#define LS_SAY() (S.left ? ls_lv |= LS_LEAVE_SAY : 0)
+#elif defined(LS_NO_WATCH)
+#define LS_SAY() ls_lv
+#elif LS_LEAVE_FIELDS <= 4
+#define LS_SAY() (ls_lv |= LS_LEAVE_SAY)
+#else
+#define LS_SAY() (ls_lv & LS_LEAVING ? ls_lv |= LS_LEAVE_SAY : 0)
+#endif
+
+/* An up packet: sync | run & FF | pad, high byte first | info | (v3) LEAD | chk. A pad with A+B+C+Start goes without
+   its Start (not LS_LEAVE_OWN): no game sees all four, many reset on them. LEAD says a leave once ls_leave_watch has. */
 LS_FN void ls_send(ls_pad pad, unsigned char info)
 {
-    unsigned char c;
+    unsigned char c, b = (unsigned char)(pad >> (8 * LS_PADW - 8));
     int i;
 #ifdef LS_TX_MASKED
     unsigned long sr = ls_mask_irq();
 #endif
 
+#if !defined(LS_LEAVE_OWN) && !defined(LS_ACTIVE)
+    if ((b & 0x0F) == 0x0F
+#ifdef LS_SENDS_SYNC
+        && b != 0xFF                                /* LS_PAD_SYNC */
+#endif
+        )
+        b -= 0x08;
+#endif
+    LS_SENDING(1);
     for (i = 20000; i && !(ls_lsr() & 0x20); i--)
         ;
     ls_wr(S.v3 ? LS_UPSYNC3 : S.v2 ? LS_UPSYNC : LS_SYNC);
     c = ls_out(0x5A, (unsigned char)S.run);
 #if LS_PADW == 4
-    c = ls_out(ls_out(ls_out(c, (unsigned char)(pad >> 24)), (unsigned char)(pad >> 16)), (unsigned char)(pad >> 8));
+    c = ls_out(ls_out(ls_out(ls_out(c, b), (unsigned char)(pad >> 16)), (unsigned char)(pad >> 8)), (unsigned char)pad);
 #elif LS_PADW == 2
-    c = ls_out(c, (unsigned char)(pad >> 8));
+    c = ls_out(ls_out(c, b), (unsigned char)pad);
+#else
+    c = ls_out(c, b);
 #endif
-    c = ls_out(ls_out(c, (unsigned char)pad), info);
+    c = ls_out(c, info);
     if (S.v3) {
-        c = ls_out(c, S.lo | (S.every ? LS_EVERY : 0) | LS_RESETS | ((pad & LS_LEAVE) == LS_LEAVE
-#ifdef LS_SENDS_SYNC
-                                                                    && pad != LS_PAD_SYNC
-#endif
-                                                                    ? LS_LEAVING : 0));
+        c = ls_out(c, S.lo | (S.every ? LS_EVERY : 0) | LS_RESETS | (LS_SAY() & LS_LEAVING));
         S.lo = LS_NONE;
     }
     ls_wr(c);
+    LS_SENDING(0);
 #ifdef LS_TX_MASKED
     ls_unmask_irq(sr);
 #endif
 #ifdef LS_KEEPALIVE
     S.quiet = 0;
 #endif
+}
+#endif
+
+#ifdef LS_ACTIVE
+#if LS_PADW != 2 || defined(LS_SENDS_SYNC) || defined(LS_KEEPALIVE) || defined(LS_EARLY_WAIT) || defined(LS_TX_MASKED)
+#error "LS_ACTIVE: two-byte pads, and none of LS_SENDS_SYNC, LS_KEEPALIVE, LS_EARLY_WAIT, LS_TX_MASKED"
+#endif
+/* This run is ours to play alone: inside the LOCAL, and our game still says the turn is ours alone (or a menu). The
+   first run it does not ends the LOCAL for good: the wait there says so (LS_CAP_ENDED), and the host ends the stretch. */
+LS_FN int __attribute__((noinline)) ls_local_now(void)
+{
+    unsigned long t;
+
+    if (S.run - S.lfrom >= S.lto - S.lfrom || S.run >= S.lcut)
+        return 0;
+    t = (unsigned long)(LS_TURN) & (LS_TURN_HALF - 1);
+    if ((t == 1UL << S.lseat || t == LS_TURN_MENU) && S.run - S.lrace >= LS_RACE_RUNS)
+        return 1;
+    S.lcut = S.run;
+    return 0;
+}
+
+/* The pads this console played at runs r, r - 1, r - 2: the helper must know each exactly, so each goes three times. */
+LS_FN void __attribute__((noinline)) ls_send_local(unsigned long r, unsigned char info)
+{
+    unsigned char c;
+    int i;
+
+    for (i = 20000; i && !(ls_lsr() & 0x20); i--)
+        ;
+    ls_wr(LS_UPLOCAL);
+    c = ls_out(0x5A, (unsigned char)r);
+    for (i = 0; i < 3; i++) {
+        ls_pad p = S.q[(r - i) % LS_QN][S.lseat];
+
+        c = ls_out(ls_out(c, (unsigned char)(p >> 8)), (unsigned char)p);
+    }
+    c = ls_out(ls_out(c, info), LS_NONE | LS_EVERY | LS_RESETS | (LS_SAY() & LS_LEAVING));
+    ls_wr(c);
+}
+
+/* This run's row made here, where a bundle would have put it: our pad as it went up (idle once LEAD said we leave),
+   idle pads for the rest. The parser drops any bundle it was in the middle of: that one is this run's. */
+LS_FN void __attribute__((noinline)) ls_local_row(void)
+{
+    ls_pad *q = S.q[S.run % LS_QN];
+    int i;
+
+    for (i = 0; i < LS_SEATS; i++)
+        S.last[i] = q[i] = i == S.lseat ? (ls_pad)(S.left ? 0 : S.up_pad) :
+                           S.last[i] == LS_PAD_ABSENT ? LS_PAD_ABSENT : 0;
+    S.rx_next++;
+    if (S.st < LS_RESET1)
+        S.st = LS_IDLE;
+}
+#endif
+
+#ifdef LS_ACTIVE
+#ifndef LS_RUN_ATTR
+#define LS_RUN_ATTR
+#endif
+/* This run's pad and leave, the same in all its packets and in the row made here: A+B+C+Start goes without its Start. */
+LS_FN void LS_RUN_ATTR __attribute__((noinline)) ls_run_pad(void)
+{
+    if ((S.local & LS_ABCS) == LS_ABCS)
+        S.local -= LS_START;
+    S.up_pad = S.local;
+    S.left |= ls_lv & LS_LEAVING;
 }
 #endif
 
@@ -622,7 +907,11 @@ LS_FN void ls_send_up(unsigned char info)
 
     if (S.up_run != S.run) {
         S.up_run = S.run;
+#ifdef LS_ACTIVE
+        ls_run_pad();
+#else
         S.up_pad = S.local;
+#endif
         S.waited = 0;
     }
     if (!info) {
@@ -675,6 +964,12 @@ LS_FN void ls_poll(void)
    one; else the helper plays the pad of the run before). */
 LS_FN void ls_offer(void)
 {
+#ifdef LS_ACTIVE
+    unsigned long rt = (unsigned long)(LS_TURN) & (LS_TURN_MENU - 1);
+
+    if (rt & (rt - 1))
+        S.lrace = S.run;                    /* a pad sampled here is played as ever: its frame is no console's alone */
+#endif
 #if defined(LS_LAG_PROBE) && defined(LS_PROBE)
     unsigned long pv = (unsigned long)(LS_PROBE);
 
@@ -695,6 +990,21 @@ LS_FN void ls_offer(void)
         ;
     else
 #endif
+#ifdef LS_ACTIVE
+    if (LS_LOCAL_NOW() && S.rx_next == S.run) {
+        unsigned long v;
+
+        S.up_run = S.run;
+        ls_run_pad();
+        S.waited = 0;
+        S.lo = LS_NONE;
+        ls_local_row();
+        v = S.run & 3 ? LS_AUX_OF(S.run) : ls_check();
+        ls_send_local(S.run, LS_VALID | (v & 0x3F));
+    } else if (LS_TURN_SLOT(S.run) && (unsigned char)(LS_TURN) != S.tsent) {
+        ls_send_up(0);                      /* a turn change goes up at its next slot, pad changed or not */
+    } else
+#endif
 #if LS_PADW == LS_TRANSPORT
     if (!S.v2 || S.every || !S.upk || ls_pad_ne(&S.local, &S.up_pad) || S.waited || S.rx_next <= S.run)
 #else
@@ -705,7 +1015,7 @@ LS_FN void ls_offer(void)
         S.upk = 0;
 }
 
-#ifdef LS_FREEZE
+#if defined(LS_FREEZE) || defined(LS_STUCK)
 #define LS_WAITED (*(volatile unsigned char *)&S.waited)     /* an interrupt reads it */
 #define LS_WAIT_IN() (LS_WAITED = 2)
 #define LS_WAIT_OUT() (LS_WAITED = 1)
@@ -729,12 +1039,80 @@ LS_FN void ls_hold(int (*done)(void))
 #define LS_WAIT_OUT()
 #endif
 
+#ifdef LS_WAIT_LEAVE
+#ifndef LS_HOST
+#define LS_SMPC ((volatile unsigned char *)0x20100001)
+#define LS_VBLANK() (*(volatile unsigned short *)0x25F80004 & 8)
+#define LS_IST (*(volatile unsigned long *)0x25FE00A4)
+#endif
+#define LS_IST_SMPC 0x80UL
+#ifndef LS_WAIT_DONE_ATTR
+#define LS_WAIT_DONE_ATTR LS_WAIT_LEAVE
+#endif
+static struct { unsigned long theirs; int n, vb; } ls_wl;       /* n: this wait's vblanks */
+
+/* Each pass of a masked wait: vblanks are polled, and from the 60th every 4th asks for the pads (SMPC User's Manual:
+   INTBACK from 300 us after V-BLANK-IN), the next one takes the answer. A running command holds the count. */
+LS_WAIT_LEAVE static void __attribute__((noinline)) ls_wait_leave(void)
+{
+    volatile unsigned char *p = LS_SMPC;                /* every other byte: IREG0 +0, OREG0 +0x20, SR +0x60, SF +0x62 */
+    int vb = LS_VBLANK(), i;
+
+    __asm__("" : "+r"(p));                              /* one address, not five */
+    if (vb == ls_wl.vb)
+        return;
+    ls_wl.vb = vb;
+    if (!vb || p[0x62] & 1 || ++ls_wl.n < 60)
+        return;
+    if (ls_wl.n == 60)
+        ls_wl.theirs = LS_IST & LS_IST_SMPC;            /* the game's own answer is still to be taken */
+    i = ls_wl.n & 3;
+    if (i == 1) {
+        for (p += 0x20, i = 6; p += 2, --i && *p == 0xFF; )     /* a multitap's empty sockets */
+            ;
+        i = *p < 0x20 && LS_LEAVE_RAW(p[2], p[4]);      /* a pad; no pad: port 2's status, 0xF0 up, is here */
+        LS_LEAVE_4(ls_leave_watch, i);
+    } else if (!i) {
+        if (p[0x60] & 0x20)
+            *p = 0x40;                                  /* more data waits: drop it */
+        for (i = 3000; i; i--)
+            __asm__ __volatile__("");
+        p[0x62] = 1;
+        *p = 0;
+        p[2] = 0x0A;
+        p[4] = 0xF0;
+        p[0x1E] = 0x10;
+    }
+}
+
+/* The wait is over: our last answer is let in and its interrupt taken back, unless the game had one of its own due. */
+LS_WAIT_DONE_ATTR static void __attribute__((noinline)) ls_wait_done(void)
+{
+    if (ls_wl.n >= 60) {
+        while (LS_SMPC[0x62] & 1)
+            ;
+        if (!ls_wl.theirs)
+            LS_IST = ~LS_IST_SMPC;
+    }
+    ls_wl.n = 0;
+}
+#undef LS_WAIT_OUT
+#ifdef LS_STUCK
+#define LS_WAIT_OUT() (ls_wait_done(), LS_WAITED = 1)
+#else
+#define LS_WAIT_OUT() ls_wait_done()
+#endif
+#endif
+
 /* Until this run's bundle is in, or the call is gone: S.seats 0 (play on as the stock disc), or with LS_DROP_RESETS
  * SMPC SYSRES once the carrier reads low twice in a row. */
 LS_FN void ls_wait(void)
 {
     unsigned short spins = 0;
     unsigned char reps = 0;
+#ifdef LS_ACTIVE
+    unsigned char again = 0;
+#endif
 #ifdef LS_DROP_RESETS
     unsigned char low = 0;
 #endif
@@ -752,7 +1130,14 @@ LS_FN void ls_wait(void)
 #ifdef LS_WAIT_SPIN
         LS_WAIT_SPIN();
 #endif
+#ifdef LS_WAIT_LEAVE
+        ls_wait_leave();
+#endif
         ls_rx();
+#ifdef LS_ACTIVE
+        if (LS_LOCAL_NOW() && S.rx_next == S.run)
+            ls_local_row();                 /* the LOCAL came while we waited for this run's bundle */
+#endif
         if (S.rx_next > S.run) {
             LS_WAIT_OUT();
             if (S.v2)
@@ -760,7 +1145,7 @@ LS_FN void ls_wait(void)
             return;
         }
 #ifdef LS_DROP_RESETS
-        if (ls_rd(LS_MSR) & 0x80) {
+        if (!LS_GONE() && (ls_rd(LS_MSR) & 0x80)) {
             low = 0;
         } else if (++low == 2) {            /* low on two reads in a row: a one-read glitch is not a lost call */
             ls_sysres();
@@ -769,7 +1154,7 @@ LS_FN void ls_wait(void)
             return;
         }
 #else
-        if (!(ls_rd(LS_MSR) & 0x80)) {
+        if (LS_GONE() || !(ls_rd(LS_MSR) & 0x80)) {
             S.seats = 0;
             LS_WAIT_OUT();
             return;
@@ -777,6 +1162,11 @@ LS_FN void ls_wait(void)
 #endif
         if (++spins == 0x2000) {            /* about 30 ms of A-bus polls */
             spins = 0;
+#ifdef LS_ACTIVE
+            /* at or past a local span's end the helper may lack a pad we played: the last 24 runs' again, in turn */
+            if (S.lto != S.lfrom && S.run - S.lfrom <= S.lto - S.lfrom && S.run >= 3)
+                ls_send_local(S.run - 1 - 3 * (again++ & 7), LS_STALL | LS_CAPS);
+#endif
             if (!S.v2 || !(++reps & 15))    /* v2: every ~0.5 s, as every packet queues on a modem line */
                 ls_send_up(LS_STALL | LS_CAPS);
 #ifdef DIAG
@@ -796,11 +1186,97 @@ LS_FN void ls_next(void)
         ls_wait();
 }
 
+#ifdef LS_MOVIE
+static struct {
+    unsigned long run, at;          /* the run a STALL last went for, plus 1, and when */
+} ls_asked;
+/* A movie's pad poll, its run's pad offered: is the bundle in (never a wait)? If not it says so, at once and every half
+   second: only a STALL makes the helper send a lost bundle again. After one, the packet ls_wait ends with, once it is
+   in. NOW: real video fields, counted while the movie holds its run too. */
+LS_FN int ls_ask(unsigned long now)
+{
+    unsigned long r = S.run + 1;
+
+    if (ls_have()) {
+        if (ls_asked.run == r && S.v2)
+            ls_send(S.up_pad, LS_CAPS);
+        return 1;
+    }
+    if (ls_asked.run != r || now - ls_asked.at >= 30) {
+        ls_asked.run = r;
+        ls_asked.at = now;
+        ls_send_up(LS_STALL | LS_CAPS);
+    }
+    return 0;
+}
+#endif
+
 /* Lockstep starts: bytes from before it are dropped. */
+#ifdef LS_STUCK
+#ifndef LS_STUCK_ATTR
+#define LS_STUCK_ATTR
+#endif
+#ifndef LS_STUCK_FN
+#define LS_STUCK_FN
+#endif
+#define LS_STUCK_END 54
+static struct {                     /* words: SH-2 code for them is the shortest */
+    unsigned long run;
+    int due, n;                     /* fields to the next report; reports made */
+    unsigned int at, w, sum, *next; /* the line's next byte; the value going out, its next digit on top; the check */
+    int k;                          /* digits left in w */
+    unsigned int v[5];
+} ls_sk LS_STUCK_ATTR;
+
+/* From a real vblank, each field after about 1 s without a step: S.run has not moved for 15 s outside a wait, so say
+   where the main loop is, six times 10 s apart, then once a minute. Returns the 4 values to fill in when a report starts
+   (the pc, sr and pr the vblank interrupted, 0 if the hook cannot tell, and a word of its own), else 0. The line is
+   igrdiag.h's, "IGR4 run pc sr pr word", a byte a field; it stops where it is once the main loop runs. */
+LS_FN LS_STUCK_FN unsigned int *__attribute__((noinline)) ls_stuck(void)
+{
+    unsigned int c, i = ls_sk.at, w = ls_sk.w;
+
+    if (ls_sk.run != S.run || !S.seats || LS_WAITED == 2 || *(volatile unsigned char *)&S.sending) {
+        ls_sk.run = S.run;
+        ls_sk.n = 0;
+        ls_sk.due = 900;
+        ls_sk.at = LS_STUCK_END;
+    } else if (i < LS_STUCK_END) {
+        if (!(ls_rd(LS_LSR) & 0x20))
+            return 0;
+        if (i < 4) {
+            c = w >> 24;
+            w <<= 8;
+        } else if (i >= 52) {
+            c = 169 - 3 * i;                /* CR, LF */
+        } else if (--ls_sk.k >= 0) {
+            c = w >> 28;
+            w <<= 4;
+            c += c < 10 ? '0' : 'A' - 10;
+        } else {
+            ls_sk.k = 8;
+            c = ' ';
+            w = i == 49 ? ls_sk.sum << 24 : *ls_sk.next++;
+        }
+        ls_sk.w = w;
+        ls_sk.sum += c;
+        ls_sk.at++;
+        ls_wr((unsigned char)c);
+    } else if (!--ls_sk.due) {
+        ls_sk.due = ++ls_sk.n < 6 ? 600 : 3600;
+        ls_sk.at = ls_sk.sum = ls_sk.k = 0;
+        ls_sk.w = 0x49475234;               /* "IGR4" */
+        ls_sk.next = ls_sk.v;
+        ls_sk.v[0] = (unsigned int)S.run;
+        return ls_sk.v + 1;
+    }
+    return 0;
+}
+#endif
+
 LS_FN void ls_arm(void)
 {
-    while (ls_rd(LS_LSR) & 1)
-        (void)ls_rd(LS_RBR);
+    ls_drain();
     S.up_run = ~0UL;
     S.lo = LS_NONE;
     S.armed = 1;

@@ -11,6 +11,7 @@ import hashlib
 import importlib.util
 import os
 import re
+import runpy
 import shutil
 import struct
 import subprocess
@@ -120,8 +121,21 @@ def plan():
 CASES = sorted({c for c, _, _ in plan()} | {"check"})
 
 
-CHECKS = ("check 9 1 400 400", "check 9 2 400 400", "check 8 1 400 400", "check 9 1 0 400", "check 9 1 400 0",
-          "check 9 1 400 400")
+# mode, sub, each player's score (a digit a byte) and x (16.16), as held in stage 1 at run 2400 of the rig; then one
+# changed at a time: the other mode, the other sub-mode, a score, a player some pixels on, the two players' swapped
+CHECKS = ("check 9 13 00090000 01050000 00870000 00660000", "check 13 13 00090000 01050000 00870000 00660000",
+          "check 9 8 00090000 01050000 00870000 00660000", "check 9 13 00090500 01050000 00870000 00660000",
+          "check 9 13 00090000 01050500 00870000 00660000", "check 9 13 00090000 01050000 00880000 00660000",
+          "check 9 13 00090000 01050000 00870000 00680000", "check 9 13 01050000 00090000 00870000 00660000",
+          "check 9 13 00090000 01050000 00660000 00870000", "check 9 13 00090000 01050000 00870000 00660000")
+
+
+def wire(line):
+    """The 6 bits of a check word that go up (lsnet.h ls_fold)."""
+    v = int(line or "0", 16)
+    v ^= v >> 16
+    v ^= v >> 8
+    return (v ^ v >> 6) & 0x3F
 
 
 def logic_failures(edits=None):
@@ -135,8 +149,9 @@ def logic_failures(edits=None):
         if line != exp:
             bad.setdefault(case, (cmd, exp, line))
     c = got[len(cases):]
-    if len(c) != 6 or len(set(c[:5])) != 5 or c[0] != c[5]:
-        bad["check"] = ("check", "five distinct words, the same twice", c)
+    w = [wire(x) for x in c]
+    if len(c) != len(CHECKS) or w[0] in w[1:-1] or c[0] != c[-1]:
+        bad["check"] = ("check", "every change seen in the wire's 6 bits, the same twice", (c, w))
     return bad
 
 
@@ -162,7 +177,7 @@ class Wire(unittest.TestCase):
 
     def test_leave_is_the_helpers(self):
         text = (REPO / "patches" / "common" / "lsnet.h").read_text()
-        self.assertIn("#define LS_LEAVE      0x0F00", text)
+        self.assertIn("#define LS_ABCS       0x0F00", text)
         self.assertEqual(ABCS, 0x0F00)
 
 
@@ -192,6 +207,14 @@ def patch_table(src):
 
 class Source(unittest.TestCase):
     """hook.c's rules that the host build cannot run."""
+
+    def test_the_check_word_follows_the_game(self):
+        """Each player's score and x, in the game's two player records, and no pad word (a bundle's: never apart)."""
+        b = hook_src().split("static unsigned long ls_hash(void)\n{\n", 1)[1].split("\n}\n", 1)[0]
+        self.assertIn("cho_check(W(MODE), W(SUB), L(P1_SCORE), L(P2_SCORE), L(P1_X), L(P2_X))", b)
+        self.assertEqual([int(re.search(r"#define %s +(0x[0-9A-F]+)" % n, hook_src()).group(1), 16)
+                          for n in ("P1_X", "P1_SCORE", "P2_X", "P2_SCORE")],
+                         [0x06016E10, 0x06016E30, 0x06016E50, 0x06016E70])
 
     def test_offline_is_untouched(self):
         """No START seed: hook_boot patches nothing, so the game runs byte for byte stock (no hook_pad either)."""
@@ -252,11 +275,26 @@ class Source(unittest.TestCase):
     def test_lsnet_knobs(self):
         src = hook_src()
         self.assertIn("#define LS_DROP_RESETS", src)
-        self.assertNotIn("LS_NO_GUARD", src)
+        rig = src[src.index("#ifdef HARNESS"):]
+        rig = rig[:rig.index("#endif")]
+        self.assertNotIn("LS_NO_GUARD", src.replace(rig, ""))       # the rig's build only
         self.assertNotIn("LS_KEEPALIVE", src)       # loads run seconds without a step: no quiet-reset check
         self.assertIn("#define LS_SENDS_SYNC", src)     # the movie's end: every console waits with LS_PAD_SYNC
         self.assertIn('#include "ls_vbl.h"', src)
         self.assertIn("ls_leave_watch(", body(src, "void ls_vbl_core(void)"))
+
+    def test_movie_asks_and_never_waits(self):
+        """A movie's run: this pad up once, one run a field at most, a missing bundle asked for (ls_ask), no wait."""
+        src = hook_src()
+        self.assertIn("#define LS_MOVIE\n", src)
+        mv = body(src, "void hook_movie_pad(unsigned long h)")
+        ask = "M.field == M.stepped || !ls_ask(*(volatile unsigned char *)&M.field))\n        return;"
+        self.assertIn("if (M.stopped || *(volatile unsigned char *)&" + ask, mv)
+        self.assertLess(mv.index("ls_offer();"), mv.index("ls_ask("))
+        self.assertLess(mv.index("ls_ask("), mv.index("movie_run(h);"))
+        self.assertNotIn("ls_have", mv)
+        self.assertNotIn("ls_next", mv)
+        self.assertNotIn("LS_LSR_GONE", src)            # no room for it (NOTES.md)
 
     def test_compiled_object_has_no_multiply(self):
         lst = HERE / "build" / "hook.lst"
@@ -280,8 +318,8 @@ class Source(unittest.TestCase):
                 self.assertTrue(hi <= a_lo or lo >= a_hi)
 
     def test_igr_ranges_covers_this_hook(self):
-        t = (REPO / "patches" / "common" / "tests" / "test_igr_ranges.py").read_text()
-        self.assertIn('"cho-aniki"', t)
+        t = REPO / "patches" / "common" / "tests" / "test_igr_ranges.py"
+        self.assertIn("cho-aniki", runpy.run_path(str(t))["GAMES"])
 
 
 def retail_root(cue):
@@ -364,7 +402,7 @@ class Builder(unittest.TestCase):
         m = re.search(r"#define MAILBOX\s+\(\(volatile unsigned long \*\)(0x[0-9A-F]+)\)", hook_src())
         self.assertEqual(int(args["--mailbox"], 16) - 4, int(m.group(1), 16))
         self.assertEqual(mkonline.TITLES["SBCHO"], "CHO ANIKI")
-        self.assertEqual(mkonline.MATCH_IDS["SBCHO"], "11659EE9")
+        self.assertEqual(mkonline.MATCH_IDS["SBCHO"], "B859CF10")
         self.assertIn(("CHO ANIKI", 2, sb.K_LOCKSTEP, 2, 6), sb.ROOM_GAMES)
 
 

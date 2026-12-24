@@ -4,7 +4,7 @@
   python3 -m unittest -v test_mkfps                 (from patches/fire-pro-s)
 
 With the vanilla Redump "Fire Prowrestling S - 6Men Scramble (Japan) (2M)" image (never committed):
-  FPS_CUE="...(Japan) (2M).cue" SB_XBAND_LIB=lib python3 -m unittest -v test_mkfps
+  FPS_CUE="...(Japan) (2M).cue" python3 -m unittest -v test_mkfps
 FPS_CUE is a Redump split cue, or one .bin for the whole disc (mkdisc.split_cue cuts it first, as mkonline does).
 SB_IMAGE=build/switchboard.bin (default: the checkout's) also runs mkdisc.py on the result, as mkonline.py does.
 With build/hook.bin (build.sh) the disc is built with the hook, as mkonline.py builds it."""
@@ -27,7 +27,6 @@ import mkfps  # noqa: E402
 from mkdisc import Track, find, needs_split, parse_cue, records, split_cue  # noqa: E402
 
 CUE = os.environ.get("FPS_CUE", "")
-LIB = Path(os.environ.get("SB_XBAND_LIB", str(ROOT / "lib")))
 IMAGE = Path(os.environ.get("SB_IMAGE", str(ROOT / "sb" / "build" / "switchboard.bin")))
 HOOK = HERE / "build" / "hook.bin"
 
@@ -98,8 +97,37 @@ class Inputs(unittest.TestCase):
 
     def test_sites(self):
         self.assertEqual([x[:2] for x in mkfps.HOOK_LITS], [(0x06005844, 0x0602DB24), (0x06024EB8, 0x0601A9B8)])
+        self.assertEqual(mkfps.STOCK_1ST, ((0x06004558, ">H", 0x2228), (0x060043C4, ">H", 0x22B0),
+                                           (0x06004420, ">I", 0x06022880)))
         self.assertEqual(mkfps.PATCH_2ND, ((0x0608A642, 0x4910, 0x0008), (0x0608A506, 0x0530, 0x0510),
                                            (0x0608A6B0, 0x0530, 0x0510)))
+
+
+    def test_refuses_a_disc_arm_would_not_patch(self):
+        """What the hook's arm() compares before it writes: it would skip a site that differs without a word."""
+        good = bytearray(0x32000)
+        for lit, old, _ in mkfps.HOOK_LITS:
+            struct.pack_into(">I", good, lit - mkfps.GAME_BASE, old)
+        for at, fmt, old in ((0x06004558, ">H", 0x2228), (0x060043C4, ">H", 0x22B0), (0x06004420, ">I", 0x06022880)):
+            struct.pack_into(fmt, good, at - mkfps.GAME_BASE, old)
+        mkfps.check_first(good)
+        for at in (0x06005844, 0x06024EB8, 0x06004558, 0x060043C4, 0x06004420):
+            with self.subTest(at="%08X" % at):
+                bad = bytearray(good)
+                bad[at + 1 - mkfps.GAME_BASE] ^= 1
+                with self.assertRaises(mkfps.PatchError) as cm:
+                    mkfps.check_first(bad)
+                self.assertIn("%08X" % at, str(cm.exception))
+        with open(mkfps.__file__) as f:
+            self.assertIn("            check_first(b)\n", f.read().split("def patch_game(")[1])
+
+    def test_arm_compares_what_the_build_checked(self):
+        src = (HERE / "hook.c").read_text()
+        for name, (at, _, old) in zip(("ABCS_TST", "DISP_ON_ST", "BACK_LIT"), mkfps.STOCK_1ST):
+            self.assertRegex(src, r"#define %s +0x%08X\b" % (name, at))
+        for text in ("W16(ABCS_TST) == 0x2228", "W16(DISP_ON_ST) == 0x22B0", "L(BACK_LIT) == (unsigned long)BACK_COL"):
+            self.assertIn(text, src)
+        self.assertRegex(src, r"#define BACK_COL +.*0x06022880")
 
 
 @unittest.skipUnless(CUE and Path(CUE).is_file(), "FPS_CUE (the vanilla Redump image's cue) not set")
@@ -114,10 +142,10 @@ class Built(unittest.TestCase):
         cls.src = cue
         cls.src_files = parse_cue(cue)
         cls.en = mkfps.english_track1(cue.parent / cls.src_files[0], tmp / "en")
-        cls.has_lib = all((LIB / f).is_file() for f in mkfps.LIB_FILES)
+        cls.has_lib = True
         if cls.has_lib:
             cls.hooked = HOOK.is_file()
-            r = run(HERE / "mkfps.py", cue, tmp / "a", "--lib", LIB, *(["--hook", HOOK] if cls.hooked else []))
+            r = run(HERE / "mkfps.py", cue, tmp / "a", *(["--hook", HOOK] if cls.hooked else []))
             if r.returncode:
                 raise AssertionError(r.stdout)
             cls.out = r.stdout
@@ -129,7 +157,7 @@ class Built(unittest.TestCase):
 
     def need_lib(self):
         if not self.has_lib:
-            self.skipTest("the boot files not in %s (SB_XBAND_LIB)" % LIB)
+            self.skipTest("no build")
 
     def test_vanilla_accepted(self):
         mkfps.check_vanilla(self.src.parent / self.src_files[0])
@@ -151,9 +179,14 @@ class Built(unittest.TestCase):
         self.assertEqual(root[1], 2048, "LOADER.BIN reads the root's first sector only")
         names = [r[1] for r in records(t, *root) if r[1] not in (".", "..")]
         self.assertEqual(names[0], "0")
-        self.assertEqual(t.extent(*find(t, *root, "0")[2:4]), (LIB / "LOADER.BIN").read_bytes())
-        for n in ("FLD_KNL.BIN", "FPSIP.BIN", "XBMAP.BIN", "FPS", "FPSINFO", "XBAND"):
+        loader = (ROOT / "sb" / "build" / "loader.bin").read_bytes()        # mkdisc.py --loader sets its true size later
+        slot = t.extent(*find(t, *root, "0")[2:4])
+        self.assertEqual((slot[:len(loader)], len(slot)), (loader, 4 * 2048))
+        self.assertFalse(any(slot[len(loader):]))
+        for n in ("FPSIP.BIN", "AETHER.DSC", "FPS", "AETHER"):         # our boot chain's tree
             self.assertIn(n, names)
+        for n in ("FLD_KNL.BIN", "XBMAP.BIN", "FPSINFO", "XBAND"):
+            self.assertNotIn(n, names)
         ep = en.user(16)
         eroot = struct.unpack("<I", ep[158:162])[0], struct.unpack("<I", ep[166:170])[0]
         stock = [r for r in records(en, *eroot) if r[1] not in (".", "..")]
@@ -196,14 +229,10 @@ class Built(unittest.TestCase):
         sysip = b"".join(t.user(k) for k in range(16))
         for off in (mkfps.IP_FIRST_READ, mkfps.IP_JUMP_LIT):
             self.assertEqual(struct.unpack(">I", sysip[off:off + 4])[0], mkfps.LOADER_ADDR)
-        xbmap = t.extent(*find(t, *root, "XBMAP.BIN")[2:4])
-        self.assertEqual([xbmap[4 + 16 * k:20 + 16 * k].rstrip(b"\0") for k in range(3)],
-                         [b"FPS", b"FPSINFO", b"GAMEINFO.BIN"])
-        info_dir = find(t, *root, "FPSINFO")
-        info = t.extent(*find(t, info_dir[2], info_dir[3], "GAMEINFO.BIN")[2:4])
-        self.assertEqual(struct.unpack(">I", info[0:4])[0], mkfps.GAME_ID)
-        self.assertEqual(info[8:72].rstrip(b"\0"), mkfps.TITLE.encode())
-        self.assertEqual(info[0xC8:0xD8].rstrip(b"\0"), b"FPSIP.BIN")
+        import mkdisc
+        desc = mkdisc.disc_desc(t, root)[0]                 # AETHER.DSC, our boot chain's description
+        self.assertEqual((desc["game"], desc["id"], desc["title"], desc["ip"], desc["lib"]),
+                         ("FPS", mkfps.GAME_ID, mkfps.TITLE, "FPSIP.BIN", None))
 
     def test_other_tracks_untouched(self):
         self.need_lib()
@@ -217,7 +246,7 @@ class Built(unittest.TestCase):
     def test_deterministic(self):
         self.need_lib()
         with tempfile.TemporaryDirectory() as d:
-            r = run(HERE / "mkfps.py", self.src, d, "--lib", LIB, *(["--hook", HOOK] if self.hooked else []))
+            r = run(HERE / "mkfps.py", self.src, d, *(["--hook", HOOK] if self.hooked else []))
             self.assertEqual(r.returncode, 0, r.stdout)
             self.assertEqual(md5(Path(d) / "SBFPS (Track 01).bin"), md5(self.cue.parent / "SBFPS (Track 01).bin"))
 
@@ -233,7 +262,7 @@ class Built(unittest.TestCase):
             self.skipTest("no switchboard image %s (SB_IMAGE)" % IMAGE)
         with tempfile.TemporaryDirectory() as d:
             r = run(ROOT / "tools" / "mkdisc.py", self.cue, d, "--image", IMAGE, "--dial", "#199#", "--wait", "#099#",
-                    "--zero-unread")
+                    "--zero-unread", "--own-boot", "--loader", ROOT / "sb" / "build" / "loader.bin")
             self.assertEqual(r.returncode, 0, r.stdout)
             self.assertIn("game     %s (id %08X), dir FPS" % (mkfps.TITLE, mkfps.GAME_ID), r.stdout)
             self.assertIn("first game file 1ST.BIN", r.stdout)

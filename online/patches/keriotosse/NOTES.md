@@ -1,10 +1,19 @@
 # Keriotosse! (Japan): four players online, from the retail disc
 
 Four consoles, one player each: console k's pad is P*k*. Made from the **retail Redump image** of Keriotosse! (Japan)
-(T-30306G V1.003, Track 01 md5 `dbad4a2f0025e096b9b1033c0fe44d8e`) and the boot files in `lib/`, as Guardian
-Heroes and Death Tank are. The game logic is **LikeAGFeld's Keriotosse classic port** (K10a with its atan2(0,0) fix,
-K11's GAME5 fix, see "GAME5 lightning"), on this repository's lockstep transport (`patches/common/lsnet.h`, `hook.mk`).
-Disc: SBKER4; the two-seat relay disc SBKERIO (classic build val6 rc r2) stays as it is.
+(T-30306G V1.003, Track 01 md5 `dbad4a2f0025e096b9b1033c0fe44d8e`) alone, on our own boot chain. The game logic is
+**LikeAGFeld's Keriotosse port** (K10a with its atan2(0,0) fix, K11's GAME5 fix, see "GAME5 lightning"), on this
+repository's lockstep transport (`patches/common/lsnet.h`, `hook.mk`), driving the retail game's own four-player VS
+mode. Disc: SBKER4 ("Keriotosse (Aether)").
+
+**No retail file is written (2026-12-21, the X1 rule).** The old-bytes scanner (`tools/oldbytes.py --source`) flags the
+retail kernel `/0` and every module for runs they share with the old boot files: Sega's SDK library and sound driver
+(the same runs are in Battle Garegga's and Die Hard Arcade's programs). The rule is that no online path runs, hooks
+into or patches old network code and that no patch writes a file the scanner flags. So all 67 retail files stay byte
+for byte at their retail LBAs, the hook is a file of its own (HOOK.BIN) that hook_boot reads, and the kernel's three
+hook words are put in RAM (ker_patches.h `ker_kernel_boot`), as the module patches always were. No hook word and no
+RAM patch lies inside a flagged run (the only three that did, K10a's load-barrier trampoline `ker_boot`, never applied,
+are gone with `ker_load_wrap`/`ker_load_orig`).
 
 ## Build
 
@@ -12,50 +21,56 @@ Disc: SBKER4; the two-seat relay disc SBKERIO (classic build val6 rc r2) stays a
 ./build.sh                                        # build/hook.bin (hook.c + ker_asm.S; TEXT2: hook_boot in .text2)
 /usr/bin/python3 -m unittest -v test_k4p          # rules, mkker4.py, the user's choices (host cc)
 /usr/bin/python3 prove_fail.py                    # every mutation fails its case
-python3 ../../mkonline.py SBKER4 "Keriotosse! (Japan).cue" OUT --lib LIB   # mkker4.py, then mkdisc.py
-KER4_CUE="Keriotosse! (Japan).cue" KER4_DISC="OUT/AetherOnlineGames/SBKER4/SBKER4.cue" /usr/bin/python3 -m unittest -v test_k4p
+python3 ../../tools/mkonline.py SBKER4 "Keriotosse! (Japan).cue" OUT   # mkker4.py, then mkdisc.py
+KER4_CUE="Keriotosse! (Japan).cue" KER4_DISC="OUT/AetherOnlineGames/Keriotosse (Aether)/Keriotosse (Aether).cue" \
+    /usr/bin/python3 -m unittest -v test_k4p
 ```
 
 The input is the retail disc only: `mkker4.py` refuses any other Track 01 (K10a, val6 and every other build
 included); every track after 01 is the player's own. A TOSEC image whose 2,048-byte sectors equal Redump's rebuilds to
-the same Track 01 (all 36,718 sectors measured). The layout is the user's K10a one, built from the retail files:
+the same Track 01 (all 36,718 sectors measured). The layout:
 
-- root: `0` = LOADER.BIN, FLD_KNL.BIN, KERIIP.BIN, XBMAP.BIN, GAMEINFO/{GAMEINFO.BIN, XBLIBNET.BIN},
-  XBAND/{DRAMDB.BIN, XBAND.BIN, XBAND.DAT}, KERI/;
-- KERI/ (the game directory, in the retail root's own two sectors): the 66 other retail files at their retail LBAs,
-  and `0` = the retail kernel with three pool words on the hook, the hook image (.text and .data) after it;
-- KERIIP.BIN: the retail IP (0x2000 bytes) with `hook_boot` (.text2) at 0x06003400 in its zero tail and the AIP's jsr
-  literal IP+0xFB4 (sole loader 0x06002F56) on it. The shared save's home 0x06003300-0x06003387 stays zero;
+- root: `0` = our loader (`sb/build/loader.bin`), KERIIP.BIN, HOOK.BIN, AETHER/SB.BIN and AETHER.DSC (mkdisc's
+  own_tree), COVER.BIN, KERI/;
+- KERI/ (the game directory, in the retail root's own two sectors, its records unchanged): all 67 retail files, the
+  kernel `0` included, unchanged at their retail LBAs (`test_k4p` Layout reads every one back);
+- HOOK.BIN: the hook image (.text and .data, to `_image_end`), new sectors after the last retail file;
+- KERIIP.BIN: the retail IP (0x2000 bytes) with `hook_boot` and `cdboot.h` (.text2) from 0x06003400 in its zero tail,
+  the AIP's jsr literal IP+0xFB4 (sole loader 0x06002F56) on `hook_boot`, and `ker_hookfile` (.text2's last 12 bytes):
+  HOOK.BIN's LBA, size and CRC-32. The IP is in the match id, so every hook build still moves it. The shared save's
+  home 0x06003300-0x06003387 stays zero;
 - the boot IP (sectors 0-15) as the user's K10a has it: the retail header with area JTUBKAEL, IP size 0x1000, first
-  read 0x00280000, the retail security code, Sega's eight area codes and a jump to the LOADER (every region boots);
-- GAMEINFO title `KERIOTOSSE 4P` (the helper's `ROOM_GAMES` has `("KERIOTOSSE 4P", 4, K_LOCKSTEP, 2, 6)`).
+  read 0x00280000, the retail security code, Sega's eight area codes and a jump to our loader (every region boots).
 
 New sectors go after the last retail file (36,568) with a fresh postgap. mkonline runs mkdisc with
-`--mailbox 060F3BFC --save KERIOTOSSO0:06003300:5C --zero-unread`. This hook (hook.bin md5
-`4fd3cbcc71af8283c83ab0e45de62175`, code+data+bss 9,640 of 22,416 bytes at 0x060F6000, .text2 288 of 3,072 at
-0x06003400) gives match id **C1D6678E** and Track 01 md5
-`2da9ce8ea86dc509d27dd7ddcd079421` with switchboard.bin c5f53bf1 (another switchboard build gives another Track 01;
-the match id does not depend on it). A `DIAG=1` build (lsnet's bench dump) must be redone clean before mkonline
-(`test_k4p` checks build/ has no dump). There is no `HARNESS=1` build (no rig mailbox for this hook).
+`--mailbox 060F3BFC --save KERIOTOSSO0:06003300:5C`. This hook (hook.bin md5 `954d7a4e9311b705f81fae351ba17c04`,
+code+data+bss 9,628 of 22,416 bytes at 0x060F6000, HOOK.BIN 8,404 bytes, .text2 1,016 of 3,072 at 0x06003400) gives
+match id **E788512B** and Track 01 md5 `6af072576bcaf1f925108c36fbf445ca` with switchboard.bin 9e2f4dcd (another
+switchboard build gives another Track 01; the match id does not depend on it). A `DIAG=1` build (lsnet's bench dump)
+must be redone clean before mkonline (`test_k4p` checks build/ has no dump). `HARNESS=1` is the rig's (rig/twocon.py).
 
 ## What it hooks, and why
 
-The kernel's three pool words point at the hook: 0x060040A4 (first kernel call, retail 0x0600B024), 0x060042E0
+The kernel's three pool words point at the hook in RAM (`ker_kernel_boot`, applied by hook_boot through the patch
+engine, which checks each retail word first): 0x060040A4 (first kernel call, retail 0x0600B024), 0x060042E0
 (main-loop slIntFunction, retail 0x06012570), 0x060042FC (module dispatch, retail 0x0601D000), the user's K10a sites.
-K10a's game files are the retail ones byte for byte (66 of 67; its kernel differs only in those three words), so the
-rest is K10a's: `ker_logic.h`, `ker_patches.h` (RAM patches of MENU, STORY, GAME1-9; every entry reads its orig on the
-retail files, `test_k4p` Customisations with `KER4_CUE`), `ker_cdda.h` (equal to the retail cue's), `ker_asm.S`,
-`ker_abi.h` and the addresses in `keriotosse.h`, plus K11's two GAME5 entries and `ker_g5_rand` under `-DKER_R1_FIX`.
+They lie outside the kernel's flagged runs (0x06004492-0x0600BC18). The rest is K10a's: `ker_logic.h`,
+`ker_patches.h` (RAM patches of the kernel, MENU, STORY, GAME1-9; every entry reads its orig on the retail files,
+`test_k4p` Customisations with `KER4_CUE`), `ker_cdda.h` (equal to the retail cue's), `ker_asm.S`, `ker_abi.h` and the
+addresses in `keriotosse.h`, plus K11's two GAME5 entries and `ker_g5_rand` under `-DKER_R1_FIX`.
 
-**Boot (`hook_boot`, replacing K10a's stub).** The switchboard copies KERIIP.BIN to 0x06002000, writes the mailbox
-and the shared save, and enters the IP; FLD_KNL loads KERI/0 to 0x06004000; the game's own AIP then calls `hook_boot`
-in place of the kernel. It copies the hook image from 0x060170E8 (cache-through: the CD load wrote it) to 0x060F6000,
-zeroes LWRAM and 0x060170E8-0x06100000 but the mailbox's 16 bytes and the image (K10a's stub zero table, plus its own
-body 0x060E2000-0x060E2FC0, 0x060EEC00-0x060EF000, its network library 0x060F3C00-0x060F5DB0 and the glue past the hook; a
-range holding the stack pointer stops 1 KB below it: `k4_zero_range`, case boot), takes the shared save into its bss
-and clears its magic, and jumps to 0x06004000 as the AIP would have. It touches nothing below 0x060170E8 but the
-save's magic: Aether's guard home 0x06000034, SYS_EXECDMP 0x0600026C, guard 0x060003C0-0x060003FF and stub
-0x06002800-0x06002D47 are outside every range (`test_k4p` case boot; `test_igr_ranges` covers this hook and its save).
+**Boot (`hook_boot`).** The switchboard copies KERIIP.BIN to 0x06002000, writes the mailbox and the shared save, and
+enters the IP; our launcher loads KERI/0 (the retail kernel) to 0x06004000; the game's own AIP then calls `hook_boot`
+in place of the kernel. It reads HOOK.BIN to 0x060F6000 with `cdboot.h` (the CD block sequence of `sb/cdread.c`, in
+.text2) and checks its size and CRC-32 against `ker_hookfile`; a failed read or check goes to *0x0600026C (Aether's
+guard, else the BIOS), as our launcher's failed read does. Only .text2 runs before that check. It then zeroes LWRAM and
+0x060170E8-0x06100000 but the mailbox's 16 bytes and the image (K10a's stub zero table, plus its own body
+0x060E2000-0x060E2FC0, 0x060EEC00-0x060EF000, 0x060F3C00-0x060F5DB0 and the space past the hook; a range holding the
+stack pointer stops 1 KB below it: `k4_zero_range`, case boot), takes the shared save into its bss and clears its
+magic, puts the kernel's three hook words in RAM and jumps to 0x06004000 as the AIP would have. It touches nothing
+below 0x060170E8 but the save's magic: Aether's guard home 0x06000034, SYS_EXECDMP 0x0600026C, guard
+0x060003C0-0x060003FF and stub 0x06002800-0x06002D47 are outside every range (`test_k4p` case boot;
+`test_igr_ranges` covers this hook and its save).
 
 | K10a (classic, 2 consoles) | Here (lockstep, 1-4 consoles) |
 |---|---|
@@ -85,24 +100,35 @@ save's magic: Aether's guard home 0x06000034, SYS_EXECDMP 0x0600026C, guard 0x06
   dialog (pool 0x06021A60) is a no-op online, as the loader's (0x06021908). The host's BUP init and write only take
   that console longer: the others wait at the next step. STORY's reload-and-write (0x0601D69A, behind flag 0x20) stays
   off online, as in K10a: STORY progress is not saved online (every character is unlocked online anyway).
+- **The intro movie** (LOGO.BIN) plays in step, and any seat's Start skips it on every console at one run. The session is
+  armed at the LOGO dispatch, before it. The movie's loop (0x0601D46A) has one skip test, called through the pool word
+  0x0601D508 (0x0601E84C, which reads this console's raw pad): `ker_logo_skip` (ker4_movie.h) takes one run a field when its
+  bundle is in, asks for it when not (ls_ask) and never waits, so the decoder keeps its pace. At the movie's end
+  ker_movie_end steps with LS_PAD_SYNC until every seat is there, then the VS select; the module index stays LOGO's
+  until then (LOGO's last write is module 3, in a long the check samples). LOGO draws no random number.
+- **First-split record and bounded UART:** LS_PARTS_AT (KER_FLAGS, KER_SEL_CHARS, the drive's hint), LS_LSR_GONE 120.
 - **Mailbox 0x060F3BF8/0x060F3BFC** (session seed, START seed `4C53 <seats> 02`), as before; `hook_boot`'s zero pass
   keeps 0x060F3BF0-0x060F3BFF. The default 0x06005FFC lies inside the kernel load (0x06004000-0x060170E8). The hook
   reads both words in the kernel's first call and clears them; a seed outside 1-4 seats of this wire is the offline
   game.
-- **Hook memory:** 0x060F6000-0x060F85A8 (code, data; bss zeroed by `hook_boot`), in K10a's glue window
+- **Hook memory:** 0x060F6000-0x060F88C0 (11,984 bytes free, 12,788 before the movie and the record; code, data; bss zeroed by `hook_boot`), in K10a's glue window
   (0x060F6000-0x060FB790, which `hook.ld` asserts; the user's ledger found no pool load into 0x060F0000-0x060FB7FF and
   0x060F2000-0x060FB7FF untouched under a canary; SGL's TransList starts at 0x060FB800). .text2 (`hook_boot`)
-  0x06003400-0x06003520 in KERIIP.BIN's tail (the IP's code ends at 0x060032AB, its RAM words are 0x060032B0/2, the
+  0x06003400-0x06003CA0 in KERIIP.BIN's tail (the IP's code ends at 0x060032AB, its RAM words are 0x060032B0/2, the
   shared save 0x06003300-0x06003387; `hook.ld` asserts .text2 between 0x06003388 and the kernel at 0x06004000), dead
   once the kernel runs. Nothing is linked in Aether's in-game-reset stub 0x06002800-0x06002D47.
 - **The user's choices, all on (the disc is online only):** every character and stage unlocked, GAME9 in VS (below),
-  the 60 s VS select timer with auto-pick and CPU fill, straight to the VS select, the intro movie and the TrueMotion
-  splash skipped, post-match / pause quit back to the menu, the atan2(0,0) and GAME5 lightning fixes
+  the 60 s VS select timer with auto-pick and CPU fill, straight to the VS select, the TrueMotion
+  splash (a still) skipped, post-match / pause quit back to the menu, the atan2(0,0) and GAME5 lightning fixes
   (`test_k4p` Customisations).
 - **GAME9 in VS:** MENU's stage count is the unlock byte + 3 (0x06020B12 `add #3,r13`); with the unlock at 5 it is 8
   (GAME1-8). `ker_menu_always` makes it `add #4`, so 9: stage 8 is module 19, GAME9 (MENU 0x06020F74 returns stage +
   11). Mednafen (offline, below): Down from the first stage picks it and GAME9 runs. STAGE.SPR has only eight
-  previews, so its preview is garbage and its sign is blank; GAME9 is the story's last stage, the dragon, with one
+  pictures (from sector 192 it is the board's graphics, which the game showed as the ninth): `ker4_stage.h`, in place of
+  the select's GFS_Load (pool 0x06020CA8), draws a plain one with "The Master of Kerio" from GAMETTL.SPR and an empty
+  sign. Every picture is read into work RAM-L (0x002E0000) and copied to VRAM once whole; a try ends after 300 fields
+  without a byte, two tries, then the plain picture. What it returns and leaves in the kernel does not depend on the
+  tries. GAME9 is the story's last stage, the dragon, with one
   player on the field (its pad binder 0x0601D670 takes the first pad for player 0 only).
 - **Leaving:** St A C B held together in one field of this console's own pad (`k4_field`, judged in the VBL and at
   each step) is the leave: that step's pad goes up with all four, which lsnet's LEAD says as 0x80. The helper idles
@@ -136,6 +162,33 @@ module index = stage + 11).
 
 ## Evidence
 
+- The intro in step, the record, the bounded UART (2026-12-23): `test_k4p` 47 tests with `KER4_CUE` (3 skipped: `KER4_DISC`),
+  `prove_fail.py` 71 mutations, 0 survived. The match id and md5s above are the build before.
+- Two Beetle consoles (rig/kerplain.py's disc, rig/twocon.py, 110 ms line, delay 7; 2026-12-23, emulator only), a bundle
+  lost on each console in every run:
+
+  | Run | The intro left at run | Runs | Checks, desyncs |
+  |---|---|---|---|
+  | the second seat's Start at 300, the first's CD 150 ms slower | 315, both | 2,104 | 521, 0 |
+  | the first seat's Start at 300, the second's CD slower; then the picks and a match, both playing | 315, both | 3,042 | 756, 0 |
+  | nobody presses, the second's CD 150-250 ms slower: the intros end at 4,976 and 5,058 | 5,058, both | 8,394 | 2,094, 0 |
+
+  In the match the screens, every 250 runs from 500, are equal: 11 of 11. The intro takes as long as on the retail disc:
+  10,390 fields (retail 10,404). The partner gone in the intro: A+B+C+Start leaves. Not run: three and four consoles, a
+  Saturn.
+- The re-port with no retail file written (2026-12-21; host tests, the built disc and one emulator run below): `test_k4p` 43 tests with `KER4_CUE` and
+  `KER4_DISC` (none skipped): `crc` (cdboot.h's CRC-32 against zlib), Retail (the kernel table, HOOK.BIN, the IP's
+  `ker_hookfile`), Boot (read, check, zero, save, kernel words, kernel, in that order; `cdb_*` and `ker_hookfile` in
+  .text2), Layout (all 67 retail files byte for byte at their LBAs, HOOK.BIN, KERIIP.BIN, our loader). `prove_fail.py`
+  58 mutations, 0 survived. On the built disc: `oldbytes.py scan --source` (libgcc/libc as runtime) 0 B added; no
+  retail file changed (a per-file diff: 5 new files only); of the 29 retail files the scanner flags, 0 written.
+- Two Beetle modem-kit consoles (2026-12-21, emulator tier; the disc E788512B booted alone, as a Lite disc, each
+  console's own helper of this tree, a local matchmaker): a room of 2 of 4 seats, the host's save; Start: both consoles
+  read HOOK.BIN, went straight to the VS select with the 60 s timer and showed the same four fighters picked and
+  CPU-filled; the match ran with 0 desyncs and the same bundle digest on both helpers to bundles 0-1799, 0 go-backs,
+  0 bad packets. The guest's A+B+C+Start: it left (the helper plays its seat as an idle pad), its console rebooted the
+  disc and was back in the room; the host played on. The host's A+B+C+Start ended the game: both back in the room. Not
+  run: the launch from Aether (the guard), four consoles, a return through the guard.
 - `test_k4p.py` (42 tests; 10 need `KER4_CUE`/`KER4_DISC` or build/): eight logic cases over a host build of `lsnet.h` configured
   as `hook.c` (`host_test.c`): seats, local pad, pad map, step pad, and the leave read back with the helper's
   `LsUpParser` (LEAD 0x80 exactly from a field holding St A C B; never from presses in different fields, three of the
@@ -153,7 +206,8 @@ module index = stage + 11).
   ranges); Retail (only the Redump Track 01; the kernel's three words and the image after it; KERIIP.BIN and the boot
   IP); Boot (hook_boot's order, cache-through read, one jump out, its link); Save; Customisations (every @table entry
   reads its orig on the retail files, over 150); Guard; Online (mkonline's retail entry); Layout (the built disc: the 66
-  files at their retail LBAs, KERI/0, KERIIP.BIN, the boot IP, the title, LOADER first, the audio tracks untouched).
+  files at their retail LBAs, KERI/0, KERIIP.BIN, the boot IP, the title, the old loader first, the audio tracks
+  untouched; that layout is gone, see the re-port above).
 - `prove_fail.py`: 53 mutations, each fails its case or test class (against an unchanged copy that passes).
 - Mednafen 1.32.1 (`ss.cart none`, offline, a probe of the built disc with KERIIP.BIN as the system IP and the root on
   KERI/): `hook_boot` copied the hook and entered the kernel; Masudaya logo, title menu, VS character select with every

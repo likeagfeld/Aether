@@ -30,9 +30,14 @@ MUTATIONS = [
     ("seats", L, "n >= 1 && n <= CHO_SEATS", "n >= 1 && n <= 3"),
     ("seats", L, "(d & 0xFF) == CHO_PADW && ", ""),
     ("seats", L, "(d >> 16) == 0x4C53 && ", ""),
-    ("check", L, " ^ (cho_u32)sub << 16", ""),
-    ("check", L, " ^ ((cho_u32)p2 << 5 | (cho_u32)p2 >> 11)", ""),
-    ("check", L, "(cho_u32)mode << 24 ^ ", ""),
+    ("check", L, " ^ (cho_u32)sub << 1", ""),
+    ("check", L, "(cho_u32)mode ^ ", ""),
+    ("check", L, " ^ s1 ", " "),
+    ("check", L, " ^ s2 << 1", ""),
+    ("check", L, " ^ s2 << 1", " ^ s2"),
+    ("check", L, " ^ x1 ", " "),
+    ("check", L, " ^ x2 << 1", ""),
+    ("check", L, " ^ x2 << 1", " ^ x2"),
     ("movie", L, "        *a4 = 99;\n", ""),
     ("movie", L, "    if ((cho_u32)mine == (cho_u32)cnt + 1 && *a8 == (seat ? 1 : 0x8001))\n        return stop;\n", ""),
     ("movie", L, "*a8 == (seat ? 1 : 0x8001))\n        return stop;", "*a8 == 0x8001)\n        return stop;"),
@@ -46,6 +51,7 @@ MUTATIONS = [
 
 # (Source test method, old text in hook.c, new text)
 SOURCE_MUTATIONS = [
+    ("test_the_check_word_follows_the_game", "#define P2_SCORE   0x06016E70", "#define P2_SCORE   0x06016E30"),
     ("test_offline_is_untouched", "    if (S.seats && patch_game())\n        S.seats = 0;",
      "    if (patch_game())\n        S.seats = 0;"),
     ("test_patch_checks_every_word_before_writing",
@@ -68,6 +74,10 @@ SOURCE_MUTATIONS = [
     ("test_lsnet_knobs", "    ls_leave_watch(", "    (void)("),
     ("test_patch_table", "{ MOVIE_PAD1 + 2, 0x7FF8, 0x402B }", "{ MOVIE_PAD1 + 2, 0x7FF8, 0x0009 }"),
     ("test_patch_table", "L(MOVIE_LIT) != MOVIE_PROG", "0"),
+    ("test_movie_asks_and_never_waits", "!ls_ask(*(volatile unsigned char *)&M.field)", "!ls_have()"),
+    ("test_movie_asks_and_never_waits", "!ls_ask(*(volatile unsigned char *)&M.field)", "!ls_ask(S.run)"),
+    ("test_movie_asks_and_never_waits", "        ls_offer();\n        M.offered", "        M.offered"),
+    ("test_movie_asks_and_never_waits", "    if (M.stopped || *(volatile unsigned char *)&M.field == M.stepped || ", "    if (M.stopped || "),
 ]
 
 

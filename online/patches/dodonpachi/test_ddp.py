@@ -4,8 +4,7 @@ stock executable's pool words, and the built discs.
 
   /usr/bin/python3 -m unittest -v test_ddp        (from patches/dodonpachi; needs a host cc)
   DDP_CUE="DoDonPachi (Japan).cue" ./build.sh && /usr/bin/python3 -m unittest -v test_ddp
-                                                   (+ the stock executables and both discs mkddp.py makes; DDP_LIB:
-                                                   the boot files, else a stand-in lib for the layout)
+                                                   (+ the stock executables and both discs mkddp.py makes)
   /usr/bin/python3 prove_fail.py                   (every mutation must fail its case)
 
 host_test.c is built from ddp_logic.h and ../common/lsnet.h with the host cc and fed one script per case. The record
@@ -32,7 +31,6 @@ import sbhelper as sb  # noqa: E402
 
 W = 2
 CUE = os.environ.get("DDP_CUE")
-LIB = os.environ.get("DDP_LIB")
 
 
 def sgl_update(old, new):
@@ -125,6 +123,8 @@ def plan():
         for k, (i, d) in enumerate(steps):
             got = p.feed(bytes.fromhex(next(it)))
             want = stock_view(i, d)
+            if want & 0x0F00 == 0x0F00:
+                want -= 0x0800                  # lsnet.h ls_send: no pad goes up with all four
             if len(got) != 1 or got[0][0] != k & 0xFF or got[0][1] != want:
                 return "step %d: up packets %r, want run %d pad %04x" % (k, got, k & 0xFF, want)
         return None
@@ -360,23 +360,8 @@ class Disc(unittest.TestCase):
         import mkddp
         cls.mkdisc, cls.mk = mkdisc, mkddp
         cls.out = Path(tempfile.mkdtemp(prefix="ddp-disc-"))
-        lib = LIB
-        if not lib:
-            lib = cls.out / "lib"
-            lib.mkdir()
-            r = random.Random(1)
-            for f in ("LOADER.BIN", "FLD_KNL.BIN", "XBLIBUS.BIN", "XBAND.BIN", "DRAMDB.BIN", "XBAND.DAT"):
-                (lib / f).write_bytes(bytes(r.randrange(256) for _ in range(9000)))
-            (lib / "GAMEINFO.BIN").write_bytes(bytes(256))
-            (lib / "XBMAP.BIN").write_bytes(b"XBMP" + bytes(64))
-        saved = dict(mkddp.LIB_MD5)
-        if not LIB:
-            mkddp.LIB_MD5.clear()
-        try:
-            for name, extra in (("FULL", ["--lib", str(lib)]), ("PLAIN", ["--plain"])):
-                mkddp.main([CUE, str(cls.out / name), "--name", name] + extra)
-        finally:
-            mkddp.LIB_MD5.update(saved)
+        for name, extra in (("FULL", []), ("PLAIN", ["--plain"])):
+            mkddp.main([CUE, str(cls.out / name), "--name", name] + extra)
         cls.src = mkdisc.Track(Path(CUE).parent / mkdisc.parse_cue(Path(CUE))[0])
         cls.full = mkdisc.Track(cls.out / "FULL" / "FULL (Track 01).bin")
         cls.plain = mkdisc.Track(cls.out / "PLAIN" / "PLAIN (Track 01).bin")
@@ -456,14 +441,14 @@ class Disc(unittest.TestCase):
             self.assertEqual(nl - o_starts[k], lba - s_starts[k], name)
         self.assertEqual(moved, 12)
         self.assertEqual(len(self.full.data) // 2352 - old_end, o_starts[1] - s_starts[1])
-        self.assertFalse(any(any(self.full.user(k)) for k in range(len(self.full.data) // 2352 - self.mk.POSTGAP,
+        self.assertFalse(any(any(self.full.user(k)) for k in range(len(self.full.data) // 2352 - 150,
                                                                    len(self.full.data) // 2352)))
 
     def test_the_game_directory_is_the_stock_tree_and_the_path_table_lists_it(self):
         root = self.root(self.full)
         names = [r[1] for r in self.mkdisc.records(self.full, *root)]
         self.assertEqual(names[:3], [".", "..", "0"])
-        self.assertEqual(sorted(names[3:]), sorted(["DD", "DDINFO", "DDIP.BIN", "FLD_KNL.BIN", "XBAND", "XBMAP.BIN"]))
+        self.assertEqual(sorted(names[3:]), sorted(["DD", "DDIP.BIN", "AETHER", "AETHER.DSC"]))   # our boot chain's
         dd = self.mkdisc.find(self.full, *root, "DD")
         self.assertEqual((dd[2], dd[3]), self.root(self.src))
         dots = list(self.mkdisc.records(self.full, dd[2], dd[3]))[:4]

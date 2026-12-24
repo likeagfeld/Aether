@@ -147,4 +147,17 @@ public class AetherFeedLoadTests
         Assert.Empty(got.Games);
         Assert.Contains(got.Notes, n => n.StartsWith("SBVON", StringComparison.Ordinal) && n.Contains("relay", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public async Task A_rebuilt_games_earlier_ids_are_remembered_from_the_feeds_this_app_has_read()
+    {
+        using var t = new TempCard();
+        string feed = Feed(Hex(SHA256.HashData(Bp)));
+        await AetherFeed.LoadAsync(new HttpClient(Web(feed.Replace("5AD43FB7", "0000AAAA"), Bp)), t.Dir);
+        File.Delete(Path.Combine(t.Dir, OnlineRetired.SeenName));            // an app from before the file: its kept feed is read
+        await AetherFeed.LoadAsync(new HttpClient(Web(feed.Replace("5AD43FB7", "0000BBBB"), Bp)), t.Dir);
+        var g = Assert.Single((await AetherFeed.LoadAsync(new HttpClient(Web(feed.Replace("5AD43FB7", "0000CCCC"), Bp)), t.Dir)).Games);
+        Assert.Equal([0xBBBBu, 0xAAAAu, 0x7CF192AFu, 0x5AD43FB7u], g.RetiredIds!);   // newest first, this build's own games.json, its list
+        Assert.Equal(g.RetiredIds, Assert.Single(AetherFeed.LoadKept(t.Dir).Games).RetiredIds);
+    }
 }

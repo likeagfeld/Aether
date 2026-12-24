@@ -29,6 +29,10 @@ VDP1_OBJS = $(addprefix $(BUILDDIR)/vdp1/,saturn_vdp1_core.o saturn_vdp1_hw.o sa
 
 # The switchboard image draws Aether's status card (aether/, SB_FRONT_AETHER); the lobby and link test discs do not.
 FRONT_CFLAGS = -DSB_FRONT_AETHER
+# A page is written beside the one on the screen (aether/lists.h). TWO_LISTS=0: over it, in one list; empty is on.
+ifneq ($(strip $(TWO_LISTS)),0)
+FRONT_CFLAGS += -DSB_TWO_LISTS
+endif
 F = $(BUILDDIR)/aether
 FRONT_MAIN = $(F)/main.o
 FRONT_SATCMD = $(F)/satcmd.o
@@ -36,7 +40,7 @@ FRONT_PANEL = $(F)/panel.o
 FRONT_SCREEN = $(F)/screen.o $(F)/aether_mark.o $(F)/aether_icons.o $(F)/cover.o
 
 OBJS = $(BUILDDIR)/crt0.o $(FRONT_MAIN) $(BUILDDIR)/nlc.o $(BUILDDIR)/sbc.o $(BUILDDIR)/sbframe.o \
-       $(BUILDDIR)/xos_launch.o $(BUILDDIR)/igrkeep.o $(BUILDDIR)/bupraw.o $(BUILDDIR)/smpcpad.o $(BUILDDIR)/satret.o $(FRONT_SATCMD) \
+       $(BUILDDIR)/launch.o $(BUILDDIR)/cdread.o $(BUILDDIR)/launcher_blob.o $(BUILDDIR)/igrkeep.o $(BUILDDIR)/bupraw.o $(BUILDDIR)/smpcpad.o $(BUILDDIR)/satret.o $(FRONT_SATCMD) \
        $(BUILDDIR)/satlaunch.o $(BUILDDIR)/satboot.o $(BUILDDIR)/net.o \
        $(FRONT_PANEL) $(FRONT_SCREEN) $(VDP1_OBJS)
 
@@ -52,23 +56,24 @@ LINKTEST_OBJS = $(BUILDDIR)/crt0.o $(addprefix $(BUILDDIR)/linktest/,main.o lt.o
        $(BUILDDIR)/font_8x8.o
 
 .PHONY: all clean
-all: $(BUILDDIR)/$(NAME).bin $(BUILDDIR)/$(NAME).lst $(BUILDDIR)/lobby.bin $(BUILDDIR)/linktest.bin
+all: $(BUILDDIR)/$(NAME).bin $(BUILDDIR)/$(NAME).lst $(BUILDDIR)/lobby.bin $(BUILDDIR)/linktest.bin $(BUILDDIR)/loader.bin
 
 $(BUILDDIR):
 	mkdir -p $(BUILDDIR)
 
 $(BUILDDIR)/crt0.o: crt0.S | $(BUILDDIR)
 	$(CC) -m2 -c $< -o $@
-$(BUILDDIR)/%.o: %.c xos_launch.h igrkeep.h ../patches/common/igrdiag.h bupraw.h nlc.h sbc.h sbframe.h smpcpad.h satret.h satcmd.h satlaunch.h panel/panel.h lobby/screen.h | $(BUILDDIR)
+$(BUILDDIR)/%.o: %.c launch.h cdread.h cdwait.h cdsay.h aether/coversay.h aether/cover.h igrkeep.h ../patches/common/igrdiag.h ../patches/common/cdfail.h bupraw.h nlc.h sbc.h sbframe.h smpcpad.h satret.h satcmd.h satlaunch.h panel/panel.h lobby/screen.h | $(BUILDDIR)
 	$(CC) $(CFLAGS) -DLOBBY_VERSION='"$(LOBBY_VERSION)"' -c $< -o $@
-# satboot.o runs from low RAM alone (switchboard.ld .low): no calls out, so no library memset for its loops.
-$(BUILDDIR)/satboot.o: satboot.c satlaunch.h | $(BUILDDIR)
-	$(CC) $(CFLAGS) -fno-function-sections -fno-data-sections -fno-tree-loop-distribute-patterns -c $< -o $@
+# satboot.o runs from low RAM alone (switchboard.ld .low): no calls out, no library memset, no .bss (the boot overwrites it).
+$(BUILDDIR)/satboot.o: satboot.c satlaunch.h cdread.h cdwait.h | $(BUILDDIR)
+	$(CC) $(CFLAGS) -fno-function-sections -fno-data-sections -fno-tree-loop-distribute-patterns \
+	    -fno-zero-initialized-in-bss -c $< -o $@
 $(BUILDDIR)/panel.o: panel/panel.c panel/panel.h sbc.h | $(BUILDDIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 # The switchboard's own main, panel and satcmd objects (SB_FRONT_AETHER), and aether/
-AETHER_HDRS = aether/screen.h aether/aether_mark.h aether/aether_icons.h aether/cover.h panel/panel.h sbc.h
-$(BUILDDIR)/aether/main.o: main.c xos_launch.h igrkeep.h ../patches/common/igrdiag.h bupraw.h nlc.h sbc.h sbframe.h smpcpad.h satret.h satcmd.h satlaunch.h $(AETHER_HDRS) | $(BUILDDIR)
+AETHER_HDRS = verline.h aether/screen.h aether/lists.h aether/aether_mark.h aether/aether_icons.h aether/cover.h panel/panel.h sbc.h
+$(BUILDDIR)/aether/main.o: main.c launch.h cdread.h igrkeep.h ../patches/common/igrdiag.h bupraw.h nlc.h sbc.h sbframe.h smpcpad.h satret.h satcmd.h satlaunch.h $(AETHER_HDRS) | $(BUILDDIR)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(FRONT_CFLAGS) -DLOBBY_VERSION='"$(LOBBY_VERSION)"' -c $< -o $@
 $(BUILDDIR)/aether/panel.o: panel/panel.c panel/panel.h sbc.h | $(BUILDDIR)
@@ -135,6 +140,20 @@ $(BUILDDIR)/$(NAME).lst: $(BUILDDIR)/$(NAME).elf
 
 $(BUILDDIR)/$(NAME).bin: $(BUILDDIR)/$(NAME).elf
 	$(OBJCOPY) -O binary $< $@
+
+# Root file `0` (mkdisc.py --loader) and the launcher launch.c puts at 0x00200000: no library, only their own code.
+SMALL_CFLAGS = -m2 -Os -ffreestanding -fno-tree-loop-distribute-patterns -fno-common -Wall -Wextra
+$(BUILDDIR)/small/%.o: %.c cdread.h cdwait.h cdsay.h ../patches/common/cdfail.h | $(BUILDDIR)
+	@mkdir -p $(dir $@)
+	$(CC) $(SMALL_CFLAGS) -c $< -o $@
+$(BUILDDIR)/loader.elf: $(BUILDDIR)/small/loader.o $(BUILDDIR)/small/cdread.o loader.ld
+	$(CC) -m2 -nostartfiles -nostdlib -T loader.ld -Wl,-Map,$(BUILDDIR)/loader.map $(filter %.o,$^) -o $@
+$(BUILDDIR)/launcher.elf: $(BUILDDIR)/small/launcher.o $(BUILDDIR)/small/cdread.o launcher.ld
+	$(CC) -m2 -nostartfiles -nostdlib -T launcher.ld -Wl,-Map,$(BUILDDIR)/launcher.map $(filter %.o,$^) -o $@
+$(BUILDDIR)/%.bin: $(BUILDDIR)/%.elf
+	$(OBJCOPY) -O binary -j .text -j .rodata -j .data $< $@
+$(BUILDDIR)/launcher_blob.o: launcher_blob.S $(BUILDDIR)/launcher.bin
+	$(CC) -m2 -c $< -o $@
 
 clean:
 	rm -rf $(BUILDDIR)

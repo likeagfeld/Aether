@@ -28,6 +28,8 @@
 #define LS_PADLOG
 #endif
 #define LS_READ2
+#define LS_NO_STUCK                 /* the freeze report: no vblank call yet (common/lsnet.h) */
+#define LS_ABCS_PLAY                /* A+B+C+Start is the game's self-destruct */
 #include "lsnet.h"
 
 static volatile unsigned char in_step;  /* the main context is in step(): the vblank-out leaves the UART alone */
@@ -151,6 +153,16 @@ long hook_title_cd(void)
     return S.armed ? 1 : ((long (*)(void))0x060175F8)();
 }
 
+/* This field's presses, kept for the next step; all four of A+B+C+Start only as one field had them. */
+static void keep(void)
+{
+    unsigned short had = G.vbo_pad, all = had | G.vbo_held;
+
+    if ((all & LS_ABCS) == LS_ABCS && (had & LS_ABCS) != LS_ABCS)
+        all = (all & ~LS_ABCS) | (G.vbo_held & LS_ABCS);
+    G.vbo_pad = all;
+}
+
 /* In place of the vblank-out's call of the pad read: in a session the vblank-out reads only this console's port 1, and the
    FIFO (LS_READ2). */
 void hook_vbo(void)
@@ -162,7 +174,7 @@ void hook_vbo(void)
     PER_GET(&G.per_data, &G.per_stat);
     if (G.per_data) {
         G.vbo_held = digital(G.per_stat, G.per_data);
-        G.vbo_pad |= G.vbo_held;
+        keep();
     }
     ls_leave_watch((G.vbo_held & LS_LEAVE) == LS_LEAVE);
     if (!in_step)
@@ -184,7 +196,6 @@ long hook_getper(volatile unsigned char **data, volatile unsigned char **stat)
 typedef long (*bup4)(long, long, long, long);
 #define LS_SAVE_AT   0x060FE000
 #define LS_SAVE_MAX  0xC80
-#define LS_SAVE_ON() (S.seats && LS_SAVE->magic == LS_SAVE_MAGIC)
 #define LS_SAVE_REAL(op, a, b, c, d) ((bup4)((unsigned long *)BIOS_BUP_TBL)[op])(a, b, c, d)
 #include "lssave.h"
 

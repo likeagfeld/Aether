@@ -30,7 +30,9 @@ int om_libupd(om_card *c, const om_card_bufs *b, om_status_fn st, void *ctx)
 om_lu_stats om_lu_last;
 
 /* OM_LW_STAGE: the products (0..32K), the stale index's keep bytes (32K..40K), the new root names' listing
- * (40K..60K), then the new names' scan (60K..); before the scan the root names' pointers and sort use 60K.. */
+ * (40K..60K), then the new names' scan (60K.., or b->lib past the stale index when that has more room); before the scan
+ * the root names' pointers and sort use 60K.. . A whole scan: the products, what the stale index knew of each game
+ * (32K..40K), its titles (40K..112K). */
 #define PROD_MAX  2048u
 #define KEEP_OFF  0x8000u
 #define KEEP_MAX  0x2000u
@@ -39,6 +41,8 @@ om_lu_stats om_lu_last;
 #define IPOOL_OFF 0x1A000u                  /* the changed rows' names (8 KB), then USEREDIT.INI's strings (12 KB) */
 #define UPOOL_OFF 0x1C000u
 #define NEW_END   IPOOL_OFF
+#define KNEW_OFF  KEEP_OFF
+#define TITLE_OFF (KNEW_OFF + 4u * OM_SCAN_MAXENT)
 #define FALLBACK  1                         /* incremental(): do a whole card scan instead */
 #define OM_PATH_USEREDIT "/aether/USEREDIT.INI"   /* the Card Manager's edits (read here: [DISCSETS], [MATCH]) */
 typedef char lu_list_fits[(LIST_OFF + sizeof(om_listing) <= NEW_OFF) ? 1 : -1];
@@ -46,6 +50,23 @@ typedef char lu_list_fits[(LIST_OFF + sizeof(om_listing) <= NEW_OFF) ? 1 : -1];
 typedef struct { uint32_t crc; char product[12]; } prod_rec;
 typedef struct { const om_scan_fs *base; const om_listing *root; uint32_t nprod; int filter; } wctx;
 static int w_list(void *ctx, const char *path, om_listing *out);
+
+/* a whole scan's: a word for each game of the stale index: its path's CRC, the low bits what that index knew of it */
+#define KN_KEY    1u                        /* its GAMES.DB key */
+#define KN_SET    2u                        /* its disc set */
+#define KN_DISCS  4u                        /* its discs' number */
+#define KN_UNREAD 8u                        /* it did not read in this scan */
+#define KN_BITS   15u
+#define s_knew ((uint32_t *)(void *)(STAGE + KNEW_OFF))
+static uint32_t s_nknew, s_tused;           /* s_tused: bytes of titles, each a CRC, the path, the title, to 4 bytes */
+
+static void knew_unread(const char *path)
+{
+    uint32_t i, crc;
+    if (!s_nknew) return;
+    crc = om_crc32(0, path, (uint32_t)strlen(path)) & ~KN_BITS;
+    for (i = 0; i < s_nknew; i++) if ((s_knew[i] & ~KN_BITS) == crc) s_knew[i] |= KN_UNREAD;
+}
 
 static int w_sysid(void *ctx, const char *path, om_sysid *out)
 {   /* the IP.BIN read the scan makes anyway: its product number kept for the disc sets (DiscSets.cs Items) */
@@ -57,6 +78,7 @@ static int w_sysid(void *ctx, const char *path, om_sysid *out)
         memcpy(r->product, out->product, 11);
         r->product[11] = 0;
     }
+    if (rc) knew_unread(path);
     return rc;
 }
 
@@ -77,6 +99,75 @@ static int has_user_data(const om_libidx *l)
     uint32_t i;
     for (i = 0; i < l->count; i++)
         if (om_be16(l->table + 32 * i + 0x1A) & (uint16_t)~OM_LIB_BOX) return 1;
+    return 0;
+}
+
+static uint32_t knew_of(const uint8_t *r)
+{
+    static const uint8_t none[16];
+    return (memcmp(r, none, 16) ? KN_KEY : 0) | (om_be16(r + 0x1A) >> 4 ? KN_SET : 0) | (r[0x11] > 1 ? KN_DISCS : 0);
+}
+
+/* What a whole scan cannot find again, kept before it writes over the stale index: the titles. 0: no room for all. */
+static int keep_titles(const om_libidx *l)
+{
+    uint32_t i, all = l->count <= OM_SCAN_MAXENT;
+    for (i = 0; i < l->count && i < OM_SCAN_MAXENT; i++) {
+        const uint8_t *r = l->table + 32 * i;
+        const char *path = l->pool + om_be32(r + 0x14), *title = l->pool + om_be32(r + 0x1C);
+        uint32_t pn = (uint32_t)strlen(path) + 1, tn = (uint32_t)strlen(title) + 1, crc = om_crc32(0, path, pn - 1);
+        uint8_t *d = STAGE + TITLE_OFF + s_tused;
+        s_knew[s_nknew++] = (crc & ~KN_BITS) | knew_of(r);
+        if (!(om_be16(r + 0x1A) & OM_LIB_TITLE)) continue;
+        if (s_tused + 4 + pn + tn + 3 > UPOOL_OFF - TITLE_OFF) { all = 0; continue; }
+        memcpy(d, &crc, 4);
+        memcpy(d + 4, path, pn);
+        memcpy(d + 4 + pn, title, tn);
+        s_tused += (4 + pn + tn + 3) & ~3u;
+    }
+    return (int)all;
+}
+
+static const char *kept_title(const char *path)
+{
+    uint32_t o = 0, crc, k;
+    if (!s_tused) return NULL;
+    crc = om_crc32(0, path, (uint32_t)strlen(path));
+    while (o < s_tused) {
+        const char *p = (const char *)STAGE + TITLE_OFF + o, *t = p + 4 + strlen(p + 4) + 1;
+        memcpy(&k, p, 4);
+        if (k == crc && !strcmp(p + 4, path)) return t;
+        o += (uint32_t)(t + strlen(t) + 1 - p + 3) & ~3u;
+    }
+    return NULL;
+}
+
+/* a game that did not read has less in the new index than in the stale one: its path there, NULL when there is none */
+static const char *lost_some(const om_libidx *l)
+{
+    uint32_t i, j;
+    for (i = 0; i < s_nknew; i++) {
+        if (!(s_knew[i] & KN_UNREAD)) continue;
+        for (j = 0; j < l->count; j++) {
+            const uint8_t *r = l->table + 32 * j;
+            const char *path = l->pool + om_be32(r + 0x14);
+            if ((om_crc32(0, path, (uint32_t)strlen(path)) & ~KN_BITS) != (s_knew[i] & ~KN_BITS)) continue;
+            if (s_knew[i] & (KN_KEY | KN_SET | KN_DISCS) & ~knew_of(r)) return path;
+        }
+    }
+    return NULL;
+}
+
+/* a titled game the new index does not have */
+static int title_gone(const om_libidx *l)
+{
+    uint32_t o = 0, j;
+    while (o < s_tused) {
+        const char *p = (const char *)STAGE + TITLE_OFF + o, *t = p + 4 + strlen(p + 4) + 1;
+        for (j = 0; j < l->count && strcmp(l->pool + om_be32(l->table + 32 * j + 0x14), p + 4); j++) ;
+        if (j == l->count) return 1;
+        o += (uint32_t)(t + strlen(t) + 1 - p + 3) & ~3u;
+    }
     return 0;
 }
 
@@ -188,18 +279,22 @@ static void user_line(char *line, int sec)
 
 static int u_cmp(const void *ctx, uint16_t a, uint16_t b) { (void)ctx; return strcmp(s_user[a].path, s_user[b].path); }
 
-static int s_ue_read;
+static int s_ue_read, s_ue_bad;             /* bad: it is on the card and did not read: the user's sets are not known */
 static void read_useredit(void)
 {
     uint32_t size, off = 0, ll = 0, i;
     int fd, sec = 0;
     if (s_ue_read) return;
     s_ue_read = 1;
+    s_ue_bad = 0;
     s_uused = s_nuser = s_nset = s_nmatch = s_split = 0;
-    if (om_sd_size(OM_PATH_USEREDIT, &size) < 0 || (fd = om_sd_open(OM_PATH_USEREDIT)) < 0) return;
+    if ((fd = om_sd_size(OM_PATH_USEREDIT, &size)) < 0 || (fd = om_sd_open(OM_PATH_USEREDIT)) < 0) {
+        s_ue_bad = fd != OM_SD_NOFILE && fd != om_sd_err(-5);   /* FR_NO_PATH: no /aether */
+        return;
+    }
     while (off < size) {
         uint32_t n = size - off > sizeof s_ubuf - 4 ? (uint32_t)sizeof s_ubuf - 4 : size - off;
-        if (om_sd_read_at(fd, off, s_ubuf, n)) break;
+        if (om_sd_read_at(fd, off, s_ubuf, n)) { s_ue_bad = 1; break; }
         for (i = 0; i <= n; i++) {
             int end = i == n ? off + n >= size : s_ubuf[i] == '\n';
             if (i < n && !end) { if (ll < sizeof s_line - 1) s_line[ll++] = (char)s_ubuf[i]; continue; }
@@ -267,7 +362,8 @@ static int merge(om_card *c, const om_card_bufs *b, const om_libidx *old, const 
     int rc;
     memset(&in, 0, sizeof in);
     cap = 64 + 32 * (no + k) + 8 * (1 + (old ? old->nfolders : 0) + (nw ? nw->nfolders : 0)) +
-          (old ? old->pool_size : 0) + (nw ? nw->pool_size : 0) + 8;      /* the merged index can be no bigger */
+          (old ? old->pool_size : 0) + (nw ? nw->pool_size : 0) + (old ? 0 : s_tused) + 8;
+    /* the merged index can be no bigger */
     if (cap > b->lib_cap - 4) cap = b->lib_cap - 4;
     off = align4(cap);
     np = (const char **)(void *)(w + off);
@@ -315,7 +411,7 @@ static int merge(om_card *c, const om_card_bufs *b, const om_libidx *old, const 
         off += align4((uint32_t)sizeof *nt * k + 8);
         for (i = 0; i < k; i++) {
             const char *path = nw->pool + om_be32(nw->table + 32 * i + 0x14);
-            nt[i] = NULL;
+            nt[i] = old ? NULL : kept_title(path);
             for (j = 0; j < no; j++) {
                 const uint8_t *r = old->table + 32 * j;
                 if (!keep[j] && (om_be16(r + 0x1A) & OM_LIB_TITLE) && !strcmp(old->pool + om_be32(r + 0x14), path)) {
@@ -339,7 +435,7 @@ static int merge(om_card *c, const om_card_bufs *b, const om_libidx *old, const 
 static void save(om_card *c, const om_card_bufs *b, om_status_fn st, void *ctx, uint32_t len)
 {
     om_sdw_stats ws;
-    if (c->db_rc || c->scan.list_errors) return;
+    if (c->db_rc || c->scan.list_errors || s_ue_bad) return;
     st(ctx, "Saving LIBRARY.IDX");
     memset(&ws, 0, sizeof ws);
     c->idx_wr_rc = om_sdw_replace(OM_PATH_LIBIDX, b->lib, len, STAGE, om_sd_gap, &ws);
@@ -412,6 +508,8 @@ static int find_top(const char *const *nm, const uint16_t *idx, uint32_t n, cons
  * index kept as it is. */
 #define OM_PATH_LIBCHK "/aether/LIBCHK.BIN"
 #define INC_MAX 64u
+#define SUB_LATE 8u                         /* the buckets' subfolders a late start-up lists: 8, from where the last
+                                             * late one stopped (LIBCHK.BIN's second word) */
 static const char *s_inc[INC_MAX];          /* rows scanned again (they changed), and rows gone from the card */
 static const char *s_gone[INC_MAX];
 static uint32_t s_ninc, s_ngone;
@@ -585,14 +683,15 @@ static void check_row(const om_libidx *l, uint32_t f, om_listing *li, child *ch,
 static void check_rows(om_card *c, const om_card_bufs *b, const uint8_t *keep)
 {
     const om_libidx *l = &c->lib;
-    uint32_t nf = l->nfolders, ne = l->count, n = 0, i, j, f, start = 0, done = 0;
+    uint32_t nf = l->nfolders, ne = l->count, n = 0, i, j, f, start = 0, done = 0, late = 0;
     uint8_t *pool = (uint8_t *)b->work->pool, *p = pool;
     child *ch = (child *)(void *)p;
     uint16_t *ci, *tmp, *lo;
     uint8_t *seen, *order;
     char *cue;
     om_listing *li = &b->work->b;
-    uint32_t cur[2] = { 0, 0 }, len;
+    uint32_t cur[3] = { 0, 0, 0 }, len, sub0;   /* LIBCHK.BIN: the round robin's next row, the buckets' subfolders' (8 B;
+                                                 * 4 B from an older menu: the second 0); 12: om_sd_read_all's room */
     ch_ctx cc;
     s_ninc = s_ngone = 0;
     s_iused = 0;
@@ -631,6 +730,7 @@ static void check_rows(om_card *c, const om_card_bufs *b, const uint8_t *keep)
         lo[i] = (uint16_t)j;
     }
     if (om_sd_read_all(OM_PATH_LIBCHK, cur, sizeof cur, &len) == 0 && len >= 4) start = cur[0] % (nf - 1);
+    sub0 = cur[1] % (nf - 1);
     memset(order, 0, nf);
     for (f = 1; f < nf; f++) {                               /* the online buckets first, the deadline or not (2026-12-10:
                                                               * SBLINK waited ~32 late start-ups for its row's turn, and
@@ -643,6 +743,20 @@ static void check_rows(om_card *c, const om_card_bufs *b, const uint8_t *keep)
         order[f] = 1;
         check_row(l, f, li, ch, ci, lo, seen, cue);
     }
+    for (j = 0; j < nf - 1; j++) {                           /* then their direct subfolders (2026-12-18: a disc put by hand
+                                                              * in one waited for its row's turn): in time they are only
+                                                              * listed earlier; late each costs its own listing: at
+                                                              * most SUB_LATE, and the next late start-up goes on with
+                                                              * the one this stopped at (2026-12-22: always the first 8
+                                                              * left a 26th folder to the round robin, 27 start-ups) */
+        uint16_t par;
+        f = 1 + (sub0 + j) % (nf - 1);
+        par = om_be16(l->fold + 8 * f + 4);
+        if (par >= nf || order[par] != 1 || order[f] || !keep[ne + f] || s_ninc >= INC_MAX || s_ngone >= INC_MAX) continue;
+        if (lu_late() && late++ == SUB_LATE) { cur[1] = f - 1; break; }
+        order[f] = 2;
+        check_row(l, f, li, ch, ci, lo, seen, cue);
+    }
     for (j = 0; j < nf - 1 && s_ninc < INC_MAX && s_ngone < INC_MAX; j++) {
         f = 1 + (start + j) % (nf - 1);                      /* every other row in turn */
         if (order[f] || !keep[ne + f]) continue;
@@ -652,9 +766,12 @@ static void check_rows(om_card *c, const om_card_bufs *b, const uint8_t *keep)
         check_row(l, f, li, ch, ci, lo, seen, cue);
         done++;
     }
-    if (om_lu_last.cut) {                                    /* the rest at the next start-up, from here */
+    if (om_lu_last.cut) {                                    /* the rest at the next start-up, from here: the one write
+                                                              * a late start-up made before, now with both places (rows
+                                                              * left unlisted mean a cut, so the 8's place is never lost;
+                                                              * no cut: every row was listed, nothing to keep) */
         om_lu_last.next = cur[0];
-        om_sd_write_buf(OM_PATH_LIBCHK, cur, 4);
+        om_sd_write_buf(OM_PATH_LIBCHK, cur, 8);
     }
     om_lu_last.changed = s_ninc;
     om_lu_last.gone = s_ngone;
@@ -716,14 +833,18 @@ static int dropped(const char *p)
 }
 
 /* The index brought up to date: the root names it does not know (a stale index: root_changed), the rows
- * whose folders changed inside (check_rows), the rest kept as it is. */
-static int incremental(om_card *c, const om_card_bufs *b, om_status_fn st, void *ctx, int root_changed)
+ * whose folders changed inside (check_rows), the rest kept as it is. More new root names than one listing holds: *from
+ * is the next one (in name order) for another pass over the index this one made, 0 when none is left. */
+static int update_pass(om_card *c, const om_card_bufs *b, om_status_fn st, void *ctx, int root_changed, uint32_t *from,
+                       uint32_t *out_len, int *changed)
 {
     const om_libidx *old = &c->lib;
     uint8_t *keep = STAGE + KEEP_OFF, *known;
     om_listing *add = (om_listing *)(void *)(STAGE + LIST_OFF);
     const char **nm = (const char **)(void *)(STAGE + NEW_OFF);
     uint32_t maxn = (uint32_t)((NEW_END - NEW_OFF) / (sizeof(char *) + 5u)), n, i, len = 0, nlen = 0;
+    uint32_t first = *from, olen = align4(om_be32(b->lib + 0x38) + 4), ncap = NEW_END - NEW_OFF;
+    uint8_t *nbuf = STAGE + NEW_OFF;        /* the new names' index */
     uint16_t *idx = (uint16_t *)(void *)(nm + maxn), *tmp = idx + maxn;
     int32_t got;
     int root_box = -1, rc, same = 0;
@@ -731,6 +852,8 @@ static int incremental(om_card *c, const om_card_bufs *b, om_status_fn st, void 
     wctx w;
     om_scan_fs fs;
     known = (uint8_t *)(tmp + maxn);
+    *from = 0;
+    if (olen < b->lib_cap && b->lib_cap - olen > ncap) { nbuf = b->lib + olen; ncap = b->lib_cap - olen; }
     if (old->count + old->nfolders > KEEP_MAX) return root_changed ? FALLBACK : OM_OK;
     om_listing_reset(add);
     memset(keep, 1, old->count + old->nfolders);
@@ -747,14 +870,17 @@ static int incremental(om_card *c, const om_card_bufs *b, om_status_fn st, void 
             if (r >= 0) known[r] = 1;
             else if (r == -1 && i < old->count) om_lu_last.removed++;
         }
-        for (i = 0; i < n; i++) {                             /* the names the stale index does not know: scanned */
-            if (!strcmp(nm[i], "BOX.TGA")) root_box = 1;
-            if (known[i]) continue;
-            if (om_listing_add(add, nm[i], is_dir(nm[i])) != 0 || add->overflow) return FALLBACK;
+        for (i = 0; i < n; i++) if (!strcmp(nm[i], "BOX.TGA")) root_box = 1;
+        for (i = first; i < n; i++) {                         /* the names the stale index does not know: scanned */
+            const char *s = nm[idx[i]];
+            if (known[idx[i]]) continue;
+            if (add->n >= OM_SCAN_MAXNAMES || add->used + strlen(s) + 1 > OM_SCAN_NAMEBUF) { *from = i; break; }
+            if (om_listing_add(add, s, is_dir(s)) != 0 || add->overflow) return FALLBACK;
             om_lu_last.added++;
         }
     }
-    check_rows(c, b, keep);
+    if (first) s_ninc = s_ngone = 0;                         /* the first pass checked them */
+    else check_rows(c, b, keep);
     if (!root_changed && !s_ninc && !s_ngone) return OM_OK;  /* every row listed as the index has it: nothing to do */
     for (i = 0; i < old->count + old->nfolders; i++) {       /* rows changed or gone: scanned again, or dropped */
         const char *p = i < old->count ? old->pool + om_be32(old->table + 32 * i + 0x14)
@@ -768,21 +894,37 @@ static int incremental(om_card *c, const om_card_bufs *b, om_status_fn st, void 
     fs.ctx = &w; fs.list = w_list; fs.sysid = w_sysid; fs.progress = w_progress; fs.cue_files = w_cue;
     if (add->n || s_ninc) {
         st(ctx, "LIBRARY.IDX: scanning the new games");
-        rc = om_scan(&fs, c->db_rc ? NULL : &c->db, b->work, 0, STAGE + NEW_OFF, NEW_END - NEW_OFF, &nlen,
-                     &c->scan);
+        rc = om_scan(&fs, c->db_rc ? NULL : &c->db, b->work, 0, nbuf, ncap, &nlen, &c->scan);
         if (rc == OM_E_FULL) return root_changed ? FALLBACK : OM_OK;
         if (rc) return root_changed ? rc : OM_OK;
-        if ((rc = om_libidx_open(&nw, STAGE + NEW_OFF, nlen)) != OM_OK) return root_changed ? rc : OM_OK;
+        if ((rc = om_libidx_open(&nw, nbuf, nlen)) != OM_OK) return root_changed ? rc : OM_OK;
         read_useredit();
         match_keys(&nw);
-        om_lu_last.scanned = nw.count;
+        om_lu_last.scanned += nw.count;
     }
     read_useredit();
     st(ctx, "LIBRARY.IDX: updating");
     rc = merge(c, b, old, keep, (add->n || s_ninc) ? &nw : NULL, w.nprod, root_box, &len, &same);
     if (rc == OM_E_FULL) return root_changed ? FALLBACK : OM_OK;
     if (rc) return root_changed ? rc : OM_OK;
-    if (same) return OM_OK;                                  /* the same index after all: nothing written */
+    *out_len = len;
+    if (!same) *changed = 1;
+    return OM_OK;
+}
+
+static int incremental(om_card *c, const om_card_bufs *b, om_status_fn st, void *ctx, int root_changed)
+{
+    uint32_t from = 0, len = 0, errs = 0, fp;
+    int rc, changed = 0;
+    for (;;) {
+        memset(&c->scan, 0, sizeof c->scan);
+        if ((rc = update_pass(c, b, st, ctx, root_changed, &from, &len, &changed)) != OM_OK) return rc;
+        errs += c->scan.list_errors;
+        if (!from) break;
+        if ((rc = om_satfs_root_fp(b->work, &fp)) < 0) return rc;   /* the root's names again: the scan used their room */
+    }
+    c->scan.list_errors = errs;
+    if (!changed) return OM_OK;                              /* the same index after all: nothing written */
     om_lu_last.incremental = 1;
     om_lu_last.kept = c->lib.count - om_lu_last.scanned;
     c->lib_source = OM_LIB_UPDATED;
@@ -793,10 +935,12 @@ static int incremental(om_card *c, const om_card_bufs *b, om_status_fn st, void 
 static int full(om_card *c, const om_card_bufs *b, om_status_fn st, void *ctx, int user)
 {
     uint32_t len;
-    int rc, same;
+    int rc, same, all = 1;
+    const char *lost;
     wctx w;
     om_scan_fs fs;
     om_libidx nw;
+    if (user) all = keep_titles(&c->lib);
     c->lib_source = c->idx_rc ? OM_LIB_SCAN_MISSING : OM_LIB_SCAN_STALE;
     st(ctx, c->idx_rc ? "LIBRARY.IDX missing or bad: scanning card" : "LIBRARY.IDX stale: scanning card");
     memset(&w, 0, sizeof w);
@@ -818,12 +962,21 @@ static int full(om_card *c, const om_card_bufs *b, om_status_fn st, void *ctx, i
     match_keys(&nw);
     c->lib = nw;
     om_lu_last.scanned = nw.count;
-    /* the disc sets, as the card builders add them; the list is shown either way, written only when it loses nothing */
+    /* the disc sets, as the card builders add them, and the stale index's titles; the list is shown either way, written
+     * only when it loses nothing */
     if (merge(c, b, NULL, NULL, &nw, w.nprod, 0, &len, &same) != OM_OK) {
         c->lib = nw;
-        return OM_OK;
+        all = 0;
     }
-    if (!user)
+    if ((c->scan.skipped_folders || c->scan.truncated) && title_gone(&c->lib)) all = 0;   /* maybe in what it left out */
+    if (user && (!all || om_lu_last.user_full))              /* saved: titles or sets lost. The PC has the room */
+        c->lib_source = OM_LIB_SCAN_PC;
+    else if (user && (lost = lost_some(&c->lib), c->db_rc || c->scan.list_errors || s_ue_bad || lost)) {
+        c->lib_source = OM_LIB_SCAN_UNREAD;                  /* tried again at the next start-up */
+        c->ue_unread = s_ue_bad;                             /* named in the status line (card.c: the menu's own text,
+                                                              * this image is gone by then) */
+        c->unread = lost;
+    } else if (all)
         save(c, b, st, ctx, len);
     return OM_OK;
 }
@@ -833,7 +986,8 @@ int om_libupd_run(om_card *c, const om_card_bufs *b, om_status_fn st, void *ctx)
     uint32_t len;
     int rc, user = 0;
     memset(&om_lu_last, 0, sizeof om_lu_last);
-    s_ue_read = 0;
+    s_ue_read = s_ue_bad = 0;
+    s_nknew = s_tused = 0;
     if (!c->idx_rc && c->lib.fingerprint == c->card_fp)   /* the index fits the card's root: its rows checked */
         return incremental(c, b, st, ctx, 0);
     if (c->idx_rc == OM_SD_NOFILE && om_sdw_read_file(OM_PATH_LIBIDX, b->lib, b->lib_cap, &len) == 0 &&
@@ -856,7 +1010,7 @@ int om_libupd_run(om_card *c, const om_card_bufs *b, om_status_fn st, void *ctx)
         c->lib_source = OM_LIB_SCAN_STALE;
         if ((rc = incremental(c, b, st, ctx, 1)) != FALLBACK)
             return rc;
-        om_lu_last.fallback = 1;                           /* b->lib and c->lib are still the stale index */
+        om_lu_last.fallback = 1;                           /* c->lib: still the stale index, or with some of the new games */
     }
     return full(c, b, st, ctx, user);
 }

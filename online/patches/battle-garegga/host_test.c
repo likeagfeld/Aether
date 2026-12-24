@@ -36,6 +36,7 @@ static void ls_wr(unsigned char v)
 }
 
 static void ls_sysres(void);
+#define LS_NO_STUCK
 #include "lsnet.h"
 #include "bgg_logic.h"
 

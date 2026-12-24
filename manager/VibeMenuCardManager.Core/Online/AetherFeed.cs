@@ -3,8 +3,9 @@
 // by online/tools/mkaether.py (the patch feed agreed on #20). Format 1:
 // {"format":1,"games":[{disc, title, match_id, seats, min_players, players_per_saturn, aether_ready, aether_compat,
 // source {release, product?, region?, tracks [{track, md5, size}]}, target {track01_md5, bps, bps_sha256}, hardware,
-// notes?, version, changes, display_name?, lite?}]}: version and changes are mandatory (an entry without them is left out with a note). Offered: aether_ready and aether_compat == AetherCompat (the helper and the service carry the same number,
-// AetherFeedTests holds them together); every other entry is left out with a note. Patches are the feed's own
+// notes?, version, changes, display_name?, lite?}], min_card_manager?}: version and changes are mandatory (an entry without them is left out with a note). Offered: aether_ready and aether_compat 1..FeedCompat
+// (the disc layout: mkaether.py FEED_COMPAT); every other entry is left out with a note. A min_card_manager above FeedCompat
+// offers nothing: update first. Patches are the feed's own
 // patches/<DISC>.bps next to games.json, sha256-checked when fetched (the loader).
 using System.Globalization;
 using System.Text.Json;
@@ -26,6 +27,11 @@ public static partial class AetherFeed
     public const int Format = 1;
     /// <summary>The helper compatibility this Card Manager is built for (sbhelper.py / aether_service.py AETHER_COMPAT).</summary>
     public const int AetherCompat = 1;
+    /// <summary>The newest disc layout this Card Manager reads (mkaether.py FEED_COMPAT, an entry's aether_compat): 1 the old
+    /// boot chain's discs, 2 our own boot chain's (AETHER/SB.BIN, AETHER.DSC). Beta 5/6 offer only 1, so they leave a 2
+    /// out with "needs another Card Manager"; a feed's min_card_manager above this offers nothing here.</summary>
+    public const int FeedCompat = 2;
+    public const string UpdateFirst = "This game list needs a newer Aether Card Manager: update it first (Help > Check for updates).";
     /// <summary>The feed at the built-in channel (branch AO); a loaded channel may name another branch.</summary>
     public const string Url = Channel.Raw + Channel.DefaultBranch + "/" + Channel.DefaultFeed;
 
@@ -47,6 +53,8 @@ public static partial class AetherFeed
                 return null;
             var offered = new List<AetherFeedGame>();
             var notes = new List<string>();
+            if (root.TryGetProperty("min_card_manager", out var mcm) && (mcm.ValueKind != JsonValueKind.Number || !mcm.TryGetInt32(out int need) || need > FeedCompat))
+                return new AetherFeedList(offered, [UpdateFirst]);
             foreach (var e in games.EnumerateArray())
             {
                 string disc = Str(e, "disc") ?? "?";
@@ -54,9 +62,9 @@ public static partial class AetherFeed
                 if (Str(e, "changes") is not { Length: > 0 }) { notes.Add($"{disc}: no changes, left out"); continue; }
                 if (Read(e) is not { } g) { notes.Add($"{disc}: does not read, left out"); continue; }
                 if (!e.TryGetProperty("aether_ready", out var r) || r.ValueKind != JsonValueKind.True) { notes.Add($"{disc}: not ready yet"); continue; }
-                if (!e.TryGetProperty("aether_compat", out var c) || c.ValueKind != JsonValueKind.Number || c.GetInt32() != AetherCompat)
+                if (!e.TryGetProperty("aether_compat", out var c) || c.ValueKind != JsonValueKind.Number || !c.TryGetInt32(out int compat) || compat < 1 || compat > FeedCompat)
                 {
-                    notes.Add($"{disc}: needs another Card Manager (helper compatibility {(c.ValueKind == JsonValueKind.Number ? c.GetInt32().ToString(CultureInfo.InvariantCulture) : "?")}, this one {AetherCompat})");
+                    notes.Add($"{disc}: needs another Card Manager (disc layout {(c.ValueKind == JsonValueKind.Number ? c.GetRawText() : "?")}, this one reads 1-{FeedCompat})");
                     continue;
                 }
                 offered.Add(g);
@@ -131,6 +139,7 @@ public static partial class AetherFeed
         var channel = http is null ? Channel.Kept(dir) ?? Channel.Default : await Channel.LoadAsync(http, dir, token).ConfigureAwait(false);
         byte[]? body = http is null ? null : await Get(http, channel.FeedUrl, token).ConfigureAwait(false);
         AetherFeedList? list = body is null ? null : Parse(System.Text.Encoding.UTF8.GetString(body));
+        var seen = OnlineRetired.Seen(dir);
         if (list is null)
         {
             origin = "cache";
@@ -138,7 +147,14 @@ public static partial class AetherFeed
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { list = null; }
             if (list is null) return new OnlineGames { Games = [], Origin = "none" };
         }
-        else Keep(kept, body!);
+        else
+        {
+            // the feed kept until now had the ids of the discs made with it: noted before it is replaced
+            try { if (File.Exists(kept) && Parse(File.ReadAllText(kept)) is { } before) OnlineRetired.Note(dir, seen, before.Offered); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            OnlineRetired.Note(dir, seen, list.Offered);
+            Keep(kept, body!);
+        }
         var games = new List<OnlineGame>();
         var notes = new List<string>(list.Notes);
         var methods = SwitchboardManifest.Embedded.Discs.GroupBy(d => d.Disc).ToDictionary(x => x.Key, x => x.First().Method);
@@ -166,7 +182,8 @@ public static partial class AetherFeed
             var patch = new OnlinePatch(channel.FeedBase + g.Bps, h.PatchCrc, h.SourceCrc, h.SourceSize, h.TargetCrc, h.TargetSize, file);
             games.Add(new OnlineGame(g.MatchId, g.Title, [g.Title], g.Seats, g.MinPlayers, g.PerSaturn, "lockstep", g.Release,
                                      [new OnlineBase(g.Product ?? g.Disc, g.Region ?? "", "", g.Release, null, g.Tracks[0].Size, h.SourceCrc)], [patch],
-                                     g.Release, false, g.Hardware, g.TargetMd5, g.Tracks, g.BpsSha256, g.Disc, g.Version, g.Changes, g.DisplayName, g.Lite, g.Played));
+                                     g.Release, false, g.Hardware, g.TargetMd5, g.Tracks, g.BpsSha256, g.Disc, g.Version, g.Changes, g.DisplayName, g.Lite, g.Played,
+                                     OnlineRetired.For(g.Disc, g.MatchId, seen)));
         }
         return new OnlineGames { Games = games, Origin = origin, Notes = notes };
     }

@@ -30,9 +30,10 @@ sys.path.insert(0, str(HERE.parent / "keriotosse"))
 sys.path.insert(0, str(HERE.parent / "common"))
 sys.path.insert(0, str(HERE.parent / "bomberman"))
 from mkdisc import SECTOR, USER, Track, find, link_or_copy, parse_cue, records, track01_md5  # noqa: E402
-from mkgh import LIB, LIB_MD5, dir_record, iso_key, path_table  # noqa: E402
+from mkgh import dir_record, iso_key, path_table  # noqa: E402
 from mkker4 import system_ip  # noqa: E402
 import onlinesave  # noqa: E402
+import front  # noqa: E402
 from mkbomb import rewrite_file  # noqa: E402
 
 RETAIL_MD5 = "eb0ba70a984d74fceec62f35b26e999d"     # Redump Legend of Oasis, The (USA), Track 01
@@ -41,8 +42,8 @@ LOW_MD5 = "a22cec4fc309d67d6c5fbea2a7874e72"        # TH2.LOW (149,504 bytes, at
 KRNL_BASE, LOW_BASE = 0x06004000, 0x002DA000
 IP_BASE, IP_FILE = 0x06002000, 0x2000
 IP_FIRST_READ, IP_JUMP_LIT = 0xF0, 0xEE8            # the header's first read; the AIP's jmp literal (0x06002EE0)
-HOOK_BASE, MAILBOX = 0x06003000, 0x06003FF8
-TEXT2, KRNL_SIZE = 0x06002500, 0x82C00            # hook .text2 rides on 0TH2.BIN's tail; hook_boot copies it
+HOOK_BASE, MAILBOX = 0x06002EF0, 0x06003FF8
+TEXT2, KRNL_SIZE = 0x060024E0, 0x82C00            # hook .text2 rides on 0TH2.BIN's tail; hook_boot copies it
 POSTGAP = 150
 GFS_DIR_MAX = 40                                    # the game's GFS directory table (0x0600A102 mov #40)
 GAME_DIR, INFO_DIR, IP_NAME = "OASIS", "OASINFO", "OASIP.BIN"
@@ -162,7 +163,7 @@ def main():
     ap.add_argument("outdir")
     ap.add_argument("--hook", default=str(HERE / "build" / "hook.bin"))
     ap.add_argument("--name", default="SBOASIS")
-    ap.add_argument("--lib", default=str(LIB), help="directory of the boot files (LOADER.BIN, FLD_KNL.BIN, ...)")
+    front.args(ap)
     ap.add_argument("--plain", action="store_true", help="the stock boot and layout with OASIP.BIN as the system IP "
                     "(IP size 0x2000): an offline probe disc, never a release disc")
     a = ap.parse_args()
@@ -209,13 +210,7 @@ def main():
                                                                                sym["_hook_boot"]))
         return
 
-    lib = Path(a.lib)
-    blobs = {}
-    for f in ("LOADER.BIN", "FLD_KNL.BIN", "XBLIBUS.BIN", "XBAND.BIN", "DRAMDB.BIN", "XBAND.DAT", "GAMEINFO.BIN",
-              "XBMAP.BIN"):
-        blobs[f] = (lib / f).read_bytes()
-        if f in LIB_MD5 and hashlib.md5(blobs[f]).hexdigest() != LIB_MD5[f]:
-            raise SystemExit("%s is not the boot file %s this was tested with" % (lib / f, f))
+    blobs = front.blobs(a)
     xbmap = bytearray(68)
     for k, s in enumerate((GAME_DIR, INFO_DIR, "GAMEINFO.BIN")):
         xbmap[4 + 16 * k:4 + 16 * k + len(s)] = s.encode()
@@ -325,6 +320,7 @@ def main():
     out = Path(a.outdir)
     t1_name = write(t1, src_cue, files, out, a.name)
 
+    front.finish(a, out / t1_name)
     check = Track(out / t1_name)
     p = check.user(16)
     croot = struct.unpack("<I", p[158:162])[0], struct.unpack("<I", p[166:170])[0]

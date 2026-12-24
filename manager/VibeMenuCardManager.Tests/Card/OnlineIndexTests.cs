@@ -37,15 +37,18 @@ public static class OnlineDiscFixture
 
     static byte[] Pad4(byte[] b) => [.. b, .. new byte[(4 - b.Length % 4) % 4]];
 
-    /// <summary>A switchboard disc at folder/stem.cue. magic FDP2 / FDP3 (+4 mailbox bytes) / FDP4 (+24);
-    /// ip: the Track 01 sector 0 (a System ID), else zeros.</summary>
+    /// <summary>A switchboard disc at folder/stem.cue. magic FDP2 / FDP3 (+4 mailbox bytes) / FDP4 (+24) / FDP5 (+24 and a 38-byte default, padded);
+    /// ip: the Track 01 sector 0 (a System ID), else zeros; own: the image under our own boot names (AETHER/SB.BIN); front, image: its folder and file by name.</summary>
     public static string Make(string folder, string stem, uint matchId, string title, bool payload = true,
-                              string trackMode = "MODE1/2352", string magic = "FDP2", byte[]? ip = null, bool cover = false)
+                              string trackMode = "MODE1/2352", string magic = "FDP2", byte[]? ip = null, bool cover = false,
+                              bool own = false, string? front = null, string? image = null)
     {
         Directory.CreateDirectory(folder);
-        byte[] image = [.. new byte[100], .. "FDP2"u8.ToArray(), .. Enumerable.Repeat((byte)0x11, 300)];
+        front ??= own ? "AETHER" : "XBAND";
+        image ??= own ? "SB.BIN" : "XBAND.BIN";
+        byte[] sb = [.. new byte[100], .. "FDP2"u8.ToArray(), .. Enumerable.Repeat((byte)0x11, 300)];
         byte[] lib = [.. Enumerable.Repeat((byte)'L', 1001)], ipf = [.. Enumerable.Repeat((byte)'I', 0x200)], fld = [.. Enumerable.Repeat((byte)'F', 77)];
-        var blob = new List<byte>(Pad4(image));
+        var blob = new List<byte>(Pad4(sb));
         if (payload)
         {
             var p = new byte[216];
@@ -64,6 +67,7 @@ public static class OnlineDiscFixture
             blob.AddRange(p);
             if (magic == "FDP3") blob.AddRange(new byte[] { 0x06, 0x00, 0x3F, 0xFC });
             if (magic == "FDP4") blob.AddRange(new byte[24]);
+            if (magic == "FDP5") blob.AddRange([.. new byte[23], 38, .. new byte[40]]);
         }
         blob.AddRange(Pad4(lib));
         blob.AddRange(Pad4(ipf));
@@ -71,9 +75,9 @@ public static class OnlineDiscFixture
         const int dataLba = 20;
         var sectors = new Dictionary<int, byte[]>();
         int coverLba = dataLba + (blob.Count + User - 1) / User + 1;
-        byte[] root = [.. Rec("\0", 18, 2048, true), .. Rec("\u0001", 18, 2048, true), .. Rec("XBAND", 19, 2048, true),
+        byte[] root = [.. Rec("\0", 18, 2048, true), .. Rec("\u0001", 18, 2048, true), .. Rec(front, 19, 2048, true),
                        .. Rec("FLD_KNL.BIN;1", dataLba, 77, false), .. (cover ? Rec("COVER.BIN;1", coverLba, Core.Online.LiteCover.Size, false) : [])];
-        byte[] xdir = [.. Rec("\0", 19, 2048, true), .. Rec("\u0001", 18, 2048, true), .. Rec("XBAND.BIN;1", dataLba, blob.Count, false)];
+        byte[] xdir = [.. Rec("\0", 19, 2048, true), .. Rec("\u0001", 18, 2048, true), .. Rec(image + ";1", dataLba, blob.Count, false)];
         var pvd = new byte[2048];
         pvd[0] = 1; "CD001"u8.CopyTo(pvd.AsSpan(1)); pvd[6] = 1;
         Rec("\0", 18, 2048, true).CopyTo(pvd, 156);
@@ -167,8 +171,7 @@ public class OnlineIndexTests
 
     [Fact]
     public void The_most_specific_title_key_wins()
-    {   // KERIOTOSSE (the user's 2-console relay disc) takes the default, not KERIOTOSSE 4P's 4; R11's lockstep discs go by
-        // their base game (WINTER HEAT 4P: 4). The four Withdrawn ports (KERIOTOSSE 4P among them) get no line at all
+    {   // R11's lockstep discs go by their base game (WINTER HEAT 4P: 4). The four Withdrawn ports (KERIOTOSSE 4P among them) get no line at all
         using var t = new TempCard();
         string card = NewCard(t);
         OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "K2"), "K2", 0x15899F14, "KERIOTOSSE");
@@ -179,7 +182,7 @@ public class OnlineIndexTests
         OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "X2"), "X2", 0x4, "GUNGRIFFON II 2P");
         OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "X3"), "X3", 0x5, "WARCRAFT II 2P");
         OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "X4"), "X4", 0x093B70B6, "THREE DIRTY DWARVES 3P");
-        Assert.Equal(["15899F14 2 2 1 AetherOnlineGames/K2/\tKERIOTOSSE\n",
+        Assert.Equal(["15899F14 4 2 1 AetherOnlineGames/K2/\tKERIOTOSSE\n",
                       "00000001 4 2 1 AetherOnlineGames/W1/\tWINTER HEAT\n", "00000002 4 2 1 AetherOnlineGames/W2/\tWINTER HEAT 4P\n",
                       "00000003 2 2 1 AetherOnlineGames/X1/\tDIE HARD ARCADE 2P\n"],
                      OnlineIndex.Lines(card));
@@ -195,6 +198,24 @@ public class OnlineIndexTests
             var r = OnlineIndex.Rules.Single(x => x.Key == k);
             Assert.Equal((2, 2, 1), (r.Seats, r.Min, r.Per));
         }
+    }
+
+    [Fact]
+    public void With_no_games_list_every_offered_game_keeps_its_seats()
+    {   // the built-in table against the feed in the tree: a game missing from it would get two seats
+        using var feed = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Repo.P("online/aether/games.json")));
+        var ready = feed.RootElement.GetProperty("games").EnumerateArray()
+                        .Where(g => g.TryGetProperty("aether_ready", out var r) && r.ValueKind == System.Text.Json.JsonValueKind.True).ToList();
+        Assert.True(ready.Count > 10);
+        using var t = new TempCard();
+        string card = NewCard(t);
+        var want = new List<string>();
+        foreach (var (g, i) in ready.Select((g, i) => (g, i)))
+        {
+            OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", $"G{i:D2}"), $"G{i:D2}", (uint)(0x100 + i), g.GetProperty("title").GetString()!);
+            want.Add($"{0x100 + i:X8} {g.GetProperty("seats").GetInt32()} {g.GetProperty("min_players").GetInt32()} {g.GetProperty("players_per_saturn").GetInt32()}");
+        }
+        Assert.Equal(want, OnlineIndex.Lines(card).Select(l => string.Join(' ', l.Split(' ')[..4])));
     }
 
     /// <summary>The card's library (LIBRARY.IDX, GAMES.DB) as a build leaves it, for the online discs below</summary>
@@ -404,7 +425,7 @@ public class OnlineIndexTests
         OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "Nested", "SBKERIO4"), "SBKERIO4", 0x59224F10, "KERIOTOSSE 4P");
         OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "SBWHX"), "SBWHX", 0x3FF25F23, "WINTER HEAT 4P");
         OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "SBTDD"), "SBTDD", 0x093B70B6, "THREE DIRTY DWARVES 3P");
-        OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "SBDH"), "SBDH", 0xFE60B651, "DIE HARD ARCADE 2P");   // in the list: still its own title
+        OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "SBDH"), "SBDH", 0xA18DD9A0, "DIE HARD ARCADE 2P");   // in the list: still its own title
         OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "K4"), "K4", 0x12, "");                     // no title: the library's
         OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "NOPAY"), "NOPAY", 0x5, "NONE", payload: false);
         for (int i = 0; i < 4; i++)     // past the old five discs and 319 bytes, with long folder names
@@ -426,12 +447,45 @@ public class OnlineIndexTests
         Assert.Equal(Encoding.ASCII.GetString(py), File.ReadAllText(Idx(card), Encoding.ASCII));
         Assert.Equal(11, py.Count(x => x == (byte)'\n'));                                 // not SBKERIO4 nor SBTDD (Withdrawn)
         Assert.Contains("E5C67C32 10 2 1 AetherOnlineGames/SBBOMB/\tSATURN BOMBERMAN\n", Encoding.ASCII.GetString(py));   // its own title
-        Assert.Contains("FE60B651 2 2 1 AetherOnlineGames/SBDH/\tDIE HARD ARCADE 2P\n", Encoding.ASCII.GetString(py));   // the helper's key (no feed: no shown name)
+        Assert.Contains("A18DD9A0 2 2 1 AetherOnlineGames/SBDH/\tDIE HARD ARCADE 2P\n", Encoding.ASCII.GetString(py));   // the helper's key (no feed: no shown name)
         Assert.Contains("00000012 2 2 1 AetherOnlineGames/K4/\tKeriotosse!\n", Encoding.ASCII.GetString(py));
         Assert.Contains("C667E8AA 7 2 1 AetherOnlineGames/SBTANK/\tDEATH TANK\n", Encoding.ASCII.GetString(py));
         Assert.DoesNotContain("SBTDD", Encoding.ASCII.GetString(py));
         Assert.Contains("3FF25F23 4 2 1 AetherOnlineGames/SBWHX/\tWINTER HEAT 4P\n", Encoding.ASCII.GetString(py));
-        Assert.Contains("EB1BE3FF 2 2 1 AetherOnlineGames/Nested/SBKERIO/\tKERIOTOSSE\n", Encoding.ASCII.GetString(py));
+        Assert.Contains("EB1BE3FF 4 2 1 AetherOnlineGames/Nested/SBKERIO/\tKERIOTOSSE\n", Encoding.ASCII.GetString(py));
         Assert.DoesNotContain("SBKERIO4", Encoding.ASCII.GetString(py));
+    }
+
+    // 2026-12-21: Save dropped Saturn Bomberman and Battle Garegga from ONLINE.IDX: discs with our own boot files, whose image
+    // is AETHER/SB.BIN, beside others with the older layout.
+    [Fact]
+    public void Discs_of_both_boot_layouts_and_every_payload_are_listed()
+    {
+        using var t = new TempCard();
+        string card = NewCard(t), on = Path.Combine(card, "AetherOnlineGames");
+        uint id = 0x30;
+        var want = new List<string>();
+        foreach (bool own in new[] { false, true })
+            foreach (string magic in new[] { "FDP2", "FDP3", "FDP4", "FDP5" })
+            {
+                string name = (own ? "Own " : "Old ") + magic;
+                string cue = OnlineDiscFixture.Make(Path.Combine(on, name), name, ++id, "GAME " + name.ToUpperInvariant(), magic: magic, own: own);
+                Assert.Equal(OnlineKind.AetherOnline, OnlineBuckets.Detect(cue));
+                want.Add($"{id:X8} 2 2 1 AetherOnlineGames/{name}/\tGAME {name.ToUpperInvariant()}\n");
+            }
+        Assert.Equal(want, OnlineIndex.Lines(card));
+        Assert.Equal(8, OnlineIndex.Unlisted(card).Count);
+        OnlineIndex.Write(card);
+        Assert.Equal(string.Concat(want), File.ReadAllText(Idx(card)));
+        Assert.Empty(OnlineIndex.Unlisted(card));
+    }
+
+    [Fact]
+    public void Our_boot_files_without_a_payload_are_no_online_disc()
+    {
+        using var t = new TempCard();
+        string cue = OnlineDiscFixture.Make(Path.Combine(t.Dir, "e"), "Empty", 0x24, "E", payload: false, own: true);
+        Assert.Equal(OnlineKind.None, OnlineBuckets.Detect(cue));
+        Assert.Null(OnlineIndex.ReadDisc(cue));
     }
 }

@@ -6,14 +6,13 @@ tools/mkonline.py (the disc) and tools/mkmanifest.py (the disc's games.json entr
         its toolchain image (docker; SB_BUILD_IMAGE, default switchboard-build), in a copy of the switchboard's part of
         online/ under DIR (the checkout is never written). LOBBY_VERSION and LT_COMMIT are games.json's switchboard
         version and commit, so the kit makes the bytes that games.json lists (SBLINK carries LT_COMMIT).
-    python -m omsat.sbdiscs make DISC=SOURCE.cue [DISC=SOURCE.cue ...] --out OUT [--lib DIR] [--work DIR]
+    python -m omsat.sbdiscs make DISC=SOURCE.cue [DISC=SOURCE.cue ...] --out OUT [--work DIR]
         tools/mkonline.py DISC SOURCE OUT for each (OUT/AetherOnlineGames/<NAME>/), then mkmanifest.py's entry
         for it, checked against games.json: the same match id and the same Track 01 md5, or it is refused.
         Then OUT's ONLINE.MAN (omsat.onlineman): /ONLINE.MAN for OUT as a card with no /aether.
     python -m omsat.sbdiscs list
         the discs games.json lists, with the image each needs (mkonline.py list) and its games.json match id
 
---lib: the boot files for the lockstep discs made from a retail image;
 SATURN_LIBS / --saturn-libs: a saturn-libs checkout (github.com/R11/saturn-libs). The Card Manager's patches are the
 feed's (online/aether/games.json, made by tools/mkaether.py from these discs).
 """
@@ -134,7 +133,7 @@ def _py(sb: Path, code: str, *args: str) -> str:
     return r.stdout
 
 
-def make(jobs: list[tuple[str, Path]], out: Path, lib: str | None = None, work: Path = WORK) -> list[dict]:
+def make(jobs: list[tuple[str, Path]], out: Path, work: Path = WORK) -> list[dict]:
     """mkonline.py for each (disc, source), then mkmanifest.py's entry for it, checked against games.json."""
     sb = work / "online"
     if not (sb / "sb" / "build" / "switchboard.bin").is_file():
@@ -146,8 +145,6 @@ def make(jobs: list[tuple[str, Path]], out: Path, lib: str | None = None, work: 
     for disc, source in jobs:
         want = entry_of(disc)
         cmd = [sys.executable, "-I", str(tools / "mkonline.py"), disc, str(source), str(out)]
-        if lib:
-            cmd += ["--lib", str(lib)]
         r = subprocess.run(cmd, cwd=tools, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         print(r.stdout.rstrip())
         if r.returncode and "DIFFERS" not in r.stdout and "no reference" not in r.stdout:
@@ -184,7 +181,6 @@ def main(argv=None) -> int:
     m = sub.add_parser("make")
     m.add_argument("jobs", nargs="+", help="DISC=SOURCE.cue")
     m.add_argument("--out", type=Path, required=True)
-    m.add_argument("--lib", default=os.environ.get("SB_XBAND_LIB"))
     m.add_argument("--work", type=Path, default=WORK)
     sub.add_parser("list")
     a = ap.parse_args(argv)
@@ -201,7 +197,7 @@ def main(argv=None) -> int:
                 if not sep:
                     raise DiscError("%s: give DISC=SOURCE.cue" % j)
                 jobs.append((disc.upper(), Path(src)))
-            make(jobs, a.out, a.lib, a.work)
+            make(jobs, a.out, a.work)
             # OUT as a card: /ONLINE.MAN (or /aether/ONLINE.MAN on an Aether card)
             man = onlineman.write(a.out, log=lambda s: print("note: " + s))
             if man is not None and onlineman._read(onlineman.path_of(a.out)) == man:   # else as it was (noted)

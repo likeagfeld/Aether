@@ -50,4 +50,31 @@ public class UpdateCheckTests
             Assert.StartsWith("Could not check for updates", status);
         }
     }
+
+    [Fact]
+    public async Task An_update_that_did_not_install_is_said_at_the_next_start_and_kept_beside_the_offer()
+    {
+        string failed = Path.Combine(VibeMenuCardManager.Core.Backup.AppDataDir.Get(), VibeMenuCardManager.Core.Update.AppUpdate.FailedName);
+        static string Text(Control c) => string.Join("\n", Avalonia.LogicalTree.LogicalExtensions.GetSelfAndLogicalDescendants(c).OfType<TextBlock>().Select(b => b.Text));
+        File.WriteAllText(failed, "C:\\Apps\\Aether\nIt is being used by another process.\nAetherCardManager\nC:\\t\\update.log\n");
+        var (first, offer, again) = await HeadlessApp.Run(async () =>
+        {
+            var w = new MainWindow(removableDriveListForTests: () => []) { UpdateHttpForTests = new FakeHttp(_ => Tag("v9.9")) };
+            w.ShowUpdateFailure();
+            string first = w.UpdateBanner.IsVisible ? Text(w.UpdateBanner.Child!) : "";
+            await w.CheckForUpdates(manual: false);
+            string offer = Text(w.UpdateBanner.Child!);
+            w.Close();
+            var next = new MainWindow(removableDriveListForTests: () => []);
+            next.ShowUpdateFailure();
+            bool again = next.UpdateBanner.IsVisible;
+            next.Close();
+            return (first, offer, again);
+        });
+        Assert.Contains("The update was not installed", first);
+        Assert.Contains("C:\\Apps\\Aether could not be replaced: It is being used by another process. Still running from that folder: AetherCardManager.", first);
+        Assert.Contains("9.9 is available", offer);
+        Assert.Contains("The update was not installed", offer);
+        Assert.False(again);
+    }
 }

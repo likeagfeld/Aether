@@ -9,7 +9,9 @@
 #define LS_KEEPALIVE
 #define LS_DROP_RESETS
 #define LS_READ2
+#define LS_NO_STUCK                 /* the freeze report: no vblank call yet (common/lsnet.h) */
 #include "lsnet.h"
+#include "cdboot.h"
 #include "ls_vbl.h"
 
 typedef unsigned char  u8;
@@ -25,13 +27,18 @@ typedef short          s16;
 /* START's seed at 0x060FC0FC, the session seed before it (mkdisc.py --mailbox 060FC0FC), below the hook. */
 #define MAILBOX     ((volatile u32 *)0x060FC0F8UL)
 
-/* hook_boot is linked in .text2 (TDDIP.BIN's tail, 0x06003400), the rest at 0x060FC100: the CD load leaves .text and
- * .data after 0BOOT.DAT, in 0BOOT's own bss. */
+/* hook_boot is linked in .text2 (TDDIP.BIN's tail, 0x06003400), the rest at 0x060FC100: hook_boot reads .text and
+ * .data from HOOK.BIN. */
 #define T2 __attribute__((section(".text2"), noinline, used))
-#define XB_CT(a)         ((a) | 0x20000000UL)   /* cache-through: the CD wrote it */
+#define XB_CT(a)         ((a) | 0x20000000UL)   /* cache-through: memory as a load left it */
 #define TDD_BOOT         0x06010000UL           /* 0BOOT.DAT's entry, where the retail AIP jumps */
-#define TDD_IMAGE_SRC    0x0604B708UL
 extern u32 hook_start[], image_end[];           /* hook.ld _hook_start, _image_end */
+
+/* HOOK.BIN (the image, .text+.data to _image_end): its LBA, size and CRC-32, written by mk3dd.py into TDDIP.BIN. The
+ * last 12 bytes of .text2 (hook.ld). */
+const volatile u32 tdd_hookfile[3] __attribute__((section(".text2.zdesc"), used)) = {0, 0, 0};
+#define EXECDMP_VEC (*(void (*volatile *)(void))0x0600026CUL)
+void tdd_boot_sites_apply(void), tdd_duk_sites_apply(void);    /* tdd_sites.h, below */
 
 #define IER 4                                          /* lsnet.h's 16550, registers 4 bytes apart */
 #define LCR 12
@@ -83,6 +90,7 @@ extern u32 hook_start[], image_end[];           /* hook.ld _hook_start, _image_e
 #define TDD_LOAD_SIZE    0x0605A7ACUL
 #define TDD_BUSY_POOL    0x06021844UL  /* state-3 literal holding 0x0605A7B4 */
 #define TDD_MEM_MALLOC   0x06041F84UL  /* SBL MEM_Malloc(size) */
+#define TDD_CD_STAT      0x0603CCE8UL  /* the CD status read; its one caller is GFS's status poll 0x0603B484 */
 #define TDD_NPADS        3u
 #define TDD_VBL_PER_FRAME 1u           /* the VBL counter moves one per step */
 #define TDD_NWEXEC_MAX_VBL 1800u       /* a CD read stuck 30 s: this console stops (its helper drops the seat) */
@@ -108,6 +116,7 @@ static void (*volatile const g_nwstat)(u32, tl_s32 *, tl_s32 *) = (void (*)(u32,
 static fn0 volatile const g_strstop = (fn0)TDD_STR_STOP;
 static fn0 volatile const g_strserver = (fn0)TDD_STR_SERVER;
 static s32 (*volatile const g_ldexec)(u32) = (s32 (*)(u32))TDD_GFS_NWEXECONE;   /* the sync read loop's call */
+static fn4 volatile const g_cdstat = (fn4)TDD_CD_STAT;
 
 /* Every entry the game (SHC-built) calls saves MACH, MACL and PR, calls the C body with r4-r7 untouched and returns
  * its r0. */
@@ -125,22 +134,25 @@ __asm__("\t.text\n\t.align 2\n"
 
 /* ------------------------------------------------------------- boot ---- */
 
-/* Called by the retail AIP (TDDIP.BIN +0xE48) in place of 0BOOT: copy the hook to 0x060FC100 before 0BOOT's bss clear
- * takes it, zero what val12's stub zeroed and the image's transit (t3_zero_range), enter 0BOOT. No calls before the
- * copy; nothing below 0x06004000 (the IP, Aether's guard and stub) is written. */
+/* Called by the retail AIP (TDDIP.BIN +0xE48) in place of 0BOOT, which our launcher loaded (the retail file): read
+ * HOOK.BIN to 0x060FC100 and check it (only .text2 runs before that; a failed read or CRC goes to *0x0600026C, Aether's
+ * guard or the BIOS, as the launcher's failed read does), zero what val12's stub zeroed (t3_zero_range), put 0BOOT's
+ * sites in RAM (tdd_sites.h) and enter 0BOOT. Nothing below 0x06004000 (the IP, Aether's guard and stub) is
+ * written. */
 void T2 hook_boot(void)
 {
-    const volatile u32 *s = (const volatile u32 *)XB_CT(TDD_IMAGE_SRC);
-    volatile u32 *d = (volatile u32 *)hook_start, *p;
     void (*volatile g_boot)(void) = (void (*)(void))TDD_BOOT;
-    u32 i, lo, hi, sp;
+    volatile u32 *p;
+    u32 i, lo, hi, sp, n = (u32)image_end - (u32)hook_start;
 
-    while (d < (volatile u32 *)image_end)
-        *d++ = *s++;
+    if (tdd_hookfile[1] != n || cdb_read(tdd_hookfile[0], n, (volatile unsigned long *)hook_start) ||
+        cdb_crc32((const volatile unsigned char *)hook_start, n) != tdd_hookfile[2])
+        EXECDMP_VEC();
     __asm__ volatile("mov r15,%0" : "=r"(sp));
     for (i = 0; t3_zero_range(i, (u32)image_end, sp, &lo, &hi); i++)
         for (p = (volatile u32 *)lo; p < (volatile u32 *)hi; p++)
             *p = 0;
+    tdd_boot_sites_apply();
     g_boot();
 }
 
@@ -245,7 +257,7 @@ static void vbl_core(void)
 {
     t_fields++;
     if (t_active)
-        ls_leave_watch((t_local & LS_LEAVE) == LS_LEAVE);
+        ls_leave_watch((t3_to_wire(t_local) & LS_LEAVE) == LS_LEAVE);
     if (!t_active || t_in_wait)
         return;
     ls_rx();                        /* the 16-byte FIFO, once a field */
@@ -551,6 +563,16 @@ u32 tdd_ldexec_c(u32 h)
     return (u32)g_ldexec(h);
 }
 
+/* Every pass of every GFS wait loop polls the CD status here: GFS_Init (play_video calls it masked before and after
+ * each video, main at each FS init), a load's open and seek, one long NwExecOne pass. Masked, they had no field clock:
+ * the line went silent past the helper's LS_QUIET_S after a video. Not inside an interrupt over ls_wait. */
+u32 tdd_cdstat_c(u32 a0, u32 a1, u32 a2, u32 a3)
+{
+    if (t_active && !t_in_wait)
+        poll_field();
+    return g_cdstat(a0, a1, a2, a3);
+}
+
 /* The LOGO.OVL load: after the ending video (return PC 0x06028DAC) the game ends for everyone. */
 u32 tdd_logo_load_c(u32 a0, u32 a1, u32 a2, u32 ret_pc)
 {
@@ -568,6 +590,7 @@ u32 tdd_duk_load_c(u32 a0, u32 a1, u32 a2, u32 id)
     if (t_active)
         tl_zero_edges(&tl), commit(0);
     r = tdd_load_c(a0, a1, a2, 0);
+    tdd_duk_sites_apply();
     if (t_active) {
         t_in_video = 1;
         if (tl_video_skip(1, id)) {
@@ -782,6 +805,7 @@ TDD_THUNK(tdd_continue, tdd_continue_c);
 TDD_THUNK(tdd_exitreq, tdd_exitreq_c);
 TDD_THUNK(tdd_post_video, tdd_post_video_c);
 TDD_THUNK(tdd_ldexec, tdd_ldexec_c);
+TDD_THUNK(tdd_cdstat, tdd_cdstat_c);
 extern void tdd_softreset(void);
 const u32 tdd_softreset_vec = (u32)tdd_softreset;   /* the game reads *vec */
 /* tdd_logo_load: like TDD_THUNK, plus r7 = the caller's PR (return address) */
@@ -794,3 +818,34 @@ __asm__("\t.text\n\t.align 2\n\t.global _tdd_duk_load\n"
         "_tdd_duk_load:\n"
         "\tmov r9,r7\n\tmov.l 1f,r0\n\tbra _tdd_thunk_common\n\tnop\n"
         "\t.align 2\n1:\t.long _tdd_duk_load_c\n");
+
+/* ---------------------------------------------------------- RAM sites ---- */
+#include "tdd_sites.h"
+
+static t3_u32 site_rd(t3_u32 a)
+{
+    return *(volatile u32 *)XB_CT(a);
+}
+
+static void site_wr(t3_u32 a, t3_u32 v)
+{
+    *(volatile u32 *)a = v;
+}
+
+/* A word that is neither the retail one nor ours: not the retail file; stop (every console runs the same disc). */
+static void sites_apply(const struct t3_site *t, u32 n)
+{
+    u32 bad = t3_sites_apply(t, n, site_rd, site_wr);
+    if (bad)
+        fatal(0xD6013DD7UL, bad);
+}
+
+void tdd_boot_sites_apply(void)
+{
+    sites_apply(tdd_boot_sites, sizeof tdd_boot_sites / sizeof tdd_boot_sites[0]);
+}
+
+void tdd_duk_sites_apply(void)
+{
+    sites_apply(tdd_duk_sites, sizeof tdd_duk_sites / sizeof tdd_duk_sites[0]);
+}

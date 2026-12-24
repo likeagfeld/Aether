@@ -459,7 +459,8 @@ checked as a whole before any word is written (`apply16`, `apply32`: on a mismat
   in 0.BIN, all classified (test_br), plus 3 + 2 + 1 in the overlays (opcode scan of the unpacked PRGTTL, BSHIP,
   PRGSTF; MAIL, MOV, PRGTR and the round programs have none). Every phase is 3 fields a frame (FFC02 is written once):
   one step per game frame everywhere (D26).
-- **Arming** at the title's first frame (PRGTTL's wait); before it each console boots on its own (logos, intro movie).
+- **Arming** at the intro movie's first frame, or the title's (PRGTTL's wait) if none played; before it each console
+  boots on its own (logos).
   Arming seeds the RNG, zeroes the frame count GBR+0xC and the field counts GBR+0x228/0x30C (each console booted in
   its own time: the frame count was the A/B's second split), restarts the second generator, seeds the third and sets
   the session's clock (below).
@@ -1290,7 +1291,7 @@ stated; "the A/B" is gate 2 below (Mission 1, three rounds).
 | D15 | fixed (emulator tier) | The save (and the password/roster it carries) is the host's on every console (D1); the date the save routine writes is the session's clock (rtc()) |
 | D16 | covered | No checksum-gated reload found: the round advance reloads by scene (static; the A/B's round advances equal) |
 | D17 | named | The object pool's allocation failure path not audited; named risk |
-| D18 | covered | Arming at the title, after each console's own logos and intro movie |
+| D18 | covered | Arming at the intro movie, after each console's own logos |
 | D19 | fixed (emulator tier) | Movies: at most one run a field, the skip from either seat's Start, the exit synced (Run E, Movies; seat pairs k00/k01, a0/a1, k40/k41: 0 differing runs) |
 | D20 | fixed (emulator tier) | Every SYS_EXECDMP literal (5 in 0.BIN, 0 in the 15 overlays) is a leave in a session (ls_sysres); leaves from the title, play, a movie and Versus shown (Run E, Leaves) |
 | D21 | covered | Two players on both by Bo's debug word (bo[]); P2 is a player (control mode 0) on both |
@@ -1305,7 +1306,7 @@ stated; "the A/B" is gate 2 below (Mission 1, three rounds).
 
 ## Tests (this run)
 
-- `test_br.py` + `test_br_logic.py`: **52 tests, OK** (BR_CUE = the clean copy, BR_LIB = the boot library; run in
+- `test_br.py` + `test_br_logic.py`: **52 tests, OK** (BR_CUE = the clean copy; run in
   the py312cc container, which has the host cc). This session added: the death hook, the team step and pool, near
   either camera, seen from either camera, the area window's P1 copy, a cell outside the map is a wall, the talking
   model's clock, no PC-relative load in a branch's delay slot (a scan of hook.lst: the line-of-sight thunk's hang at
@@ -2535,12 +2536,30 @@ silent LS_SILENT_LOG_S (3 s) mid-game:
 
 ### The intro movie in a session's boot
 
-Before the title arms the session each console boots alone: a skip on one Saturn left it on the title waiting for the
-other's intro, and the intro (about 85 s) ran past the helper's 90 s no-show in the rig with the logos. In a session's
-boot (START's seed taken) the logos' timer (PRGTTL 0x0607849C, `mov #15,r7` at 0x060784AE: scene 0x0F, the movie)
-goes to the title (scene 3, its next scene already) on every console (boot16, applied at the boot's frame waits while
-PRGTTL is in and the session not armed). Rig: no boot presses, v0.4 armed at field 6,952 (i0), this build at 1,775
-(i1); with the rig's boot presses 1,861 (v0.4) and 1,679 (k1, k2).
+It plays, in step, and either player's Start skips it on both consoles at one run. The session arms at the movie's first
+frame (hook_movie; the scene 0x10 stub's literal is the hook's from boot, in every boot; without a session it only calls
+the movie's frame), so its runs, the seat probe's first, are the movie's, and the helper's no-show (90 s) counts to the
+movie's start, not past its end. The logos before it are each console's own. The title's first frame arms a session that
+had no movie. (Until 2026-12-22 the logos went straight to the title in a session: boot16, gone.)
+
+Two Beetle consoles (rig/twocon.py: FIFO model, 110 ms line, the delay fixed at 7), emulator only:
+
+| Run | The intro left at run | Runs | Checks, desyncs |
+|---|---|---|---|
+| the second seat's Start at 300, then the title, the menus and Mission 1 | 333, both | 2,401 | 598, 0 |
+| the first seat's Start at 500; two bundles lost on each console; one CD 150 ms slower (its intro starts 99 fields later) | 530, both | 901 | 221, 0 |
+| the second seat's Start at 300, `--hold`, one CD 150 ms slower | 334, both | 2,401 (2,066 held) | 596, 0 |
+| nobody presses; one CD 150-250 ms slower (99 fields later at the intro) | 2,689, both, its own end | 4,840 | 1,207, 0 |
+
+The other console gone in the intro: A+B+C+Start leaves 2 fields after the press. With no session the intro plays to its
+end (5,147 fields; retail 5,141), then the title.
+
+Held memory: a skipped intro leaves each console at its own place in the stream, so its sectors (OP.CAK's, 331 of 332
+in low RAM 0x00200000-0x002A5FFF) and last frames differ until something loads over them: masked while PRGTTL is in
+(br_dyn_noise). 0x0029DC20-0x0029EFFF and 0x0029FDA0-0x0029FFFF keep them into Mission 1, where nothing writes; nothing
+else differs at any held step. Loads of them after the movie (read watch 0x0029D800-0x0029FFFF): one pass of the block
+copy 0x060104CC at scene 05's load, to video memory (no work RAM byte differs after it). rig/twocon.py --hold
+reports them at the mission's first run.
 
 ### Rescues by P2
 
@@ -2628,6 +2647,13 @@ reset more than once a frame (0x060376CC, 0x0603776C), so the end tried, not the
 Screens: the vs route on h4 and on the same build with the cap at 0x060CFDE8, a shot every 10 runs: 357 of 357 equal
 (and 365 of 365 in the first pass).
 
+**2026-12-22: the margins above are too good.** The scripted walk in Mission 1 round 00 (no pokes, no held steps, seat 0) on
+a test build with the cap at 0x060CFA80 wanted 725 entries at run 1581: 15 refused there, 40 over runs 1578-1611 (7 runs;
+counted at the thunks' skip labels). A refused entry does not move the pool, so the "highest end tried" stops at the cap
+and hides the rest: count refusals. This cap, 0x060CFBE8, holds exactly 725 (the last at 0x060CFBE0): nothing to spare.
+v0.5's test build on the same script (the players part from the other run at run 784): 0 refused in three runs (6,397
+counted runs, both seats), highest 0x060CF868. So 0x060CFA80 drops polygons; this cap has not been seen to.
+
 Seat pairs on the release layout: Mission 1 to its end and Versus (pv0/pv1, 3,700 runs) 0 of 3,535 runs differ;
 Mission 1's console with P2 (k1g/k2g) 0 of 1,649.
 
@@ -2678,3 +2704,106 @@ Match id 91E8401E (mkdisc's own CRC: built unpinned, read off the disc, then pin
 Track 01 24f65e94724e54615046c9907096905f from the Redump Burning Rangers (USA). The helper lists it with 4-byte pads;
 D3F6BC28 (v0.4) stays listed as retired. Changes: the console and door switch for P2, no boot intro in a session,
 round 13's debris (Mission 4), the disc's own online save.
+
+### v0.6 (the feed, untested): v0.5's fixes on our own boot chain
+
+Match id FAEFA57E (mkdisc's own CRC: built unpinned, read off the disc, then pinned; the same Track 01 both ways),
+Track 01 db4617140bc4ac6b8cc888de998d2497 from the Redump Burning Rangers (USA), switchboard.bin 9e2f4dcd. The hook is
+v0.5's source, unchanged (its files load with the game's, so it does not use cdboot.h): hook_boot 1,876 of 2,032 B (156 free), the home's bss end 0x060D3390
+(624 B free), .hbss 0x060CFC00-0x060CFED7 as in v0.5. 91E8401E (v0.5) and 2269DA27 (v0.4's hook on our boot chain,
+never in the published feed) stay listed as retired, with 4-byte pads.
+
+v0.7 is the same hook and match id with switchboard.bin 7eef3852 (cdwait.h: the CD answer read after a settle): Track 01
+b23602cf6e5a00b31e301a4ad7f35bb4. v0.6 went back to the menu at every start on two real Saturns; why is open. v0.8 is v0.7
+with cdfail.h's lines in switchboard.bin b5176c47: Track 01 1860502d3b2ef8f141d0f928ae9f06aa.
+
+## The leave while no pad step runs (2026-12-22)
+
+A+B+C+Start was read in hook_parse only, the pad step's parser call. That step needs the main loop: measured on the rig
+with the hook as it was, a planted main-loop hang gave one step per ~40 fields and then none (GBR+3 wrapped), and a long
+ls_wait gives none at all (LS_WAIT_SPIN keeps the frame counter at 0). The combo held for 1,300 and 900 fields did
+nothing (runs red1, red2).
+
+hook_vbl now sits on VBlank-In's first call (0x06006562, literal 0x0600657C: the RNG step a session does without), which
+runs every field before any of the game's gates. After 60 fields without a pad step in ls_wait, or 720 anywhere (12 s;
+the longest load on the rig is 9.6 s, on two Saturns 8.1 s), it asks the SMPC for the pads every 4th field with the
+game's own routine (0x06007164) and reads Start+A+B+C itself, once an answer. Never in play: 0 asks in 1,300 runs with
+their loads.
+
+What keeps it off a command of the game's own: SF set, or a clock read wanted or under way (0x060560E0/E4), and it
+does nothing; every other SMPC user is main-loop code that finishes in microseconds, and a main loop that has not
+stepped for 12 s (or is in ls_wait) is not in one unless it hangs there, with SF set. INTBACK's timing (300 us after
+V-BLANK-IN; SMPC User's Manual §2.3, §3) is kept by a delay loop. The rig logs every SF, COMREG and IREG0 write: 0 over
+a command in progress in every run. Beetle does not show what a real SMPC does with one: not tested on hardware.
+
+Not covered: a hang with interrupts masked or in the BIOS's exception loop (no vblank runs), and one inside a movie
+(MOV.BIN has its own vblank handlers, 0x060785AC / 0x06078660).
+
+Room: G's camera images are their own array in the home's bss, the rest of G and two small functions (.hcode, copied
+at boot) sit above the pool cap, in what .hbss leaves. The cap is unchanged. Release home 624 -> 544 B free.
+
+### A modem that reads 0xFF (LS_LSR_GONE)
+
+ls_lsr and ls_arm emptied the FIFO with no bound: a UART whose every register reads 0xFF (nothing answers on the
+cartridge bus) held the main loop there for good. Measured with this release hook on a rig with a 16550: every step
+stops at once, no STALL goes up, the combo does nothing. Now a drain ends after 64 reads, an LSR of 0xFF is no data, and
+120 of them in a row are a lost call: the game goes on offline, as after a dropped carrier (rig, from run 1300 on, with the
+first bound, 8). A read in a wait is about 4 us, so 8 was a 30 us glitch (Rudger); 120 is under half a millisecond.
+Opt-in in lsnet.h; the other games' release hooks keep their bytes (all 21 built both ways). Home 544 -> 520 B free.
+
+### The freeze report (LS_STUCK)
+
+On by default in common/lsnet.h; LS_NO_STUCK opts a hook out (every one, for now). Here, with STUCK=1, hook_vbl calls
+ls_stuck once no pad step has run for 1 s: S.run not moved for 15 s more in a session, not in ls_wait and not in
+ls_send, sends "IGR4 run pc sr pr word cc" (igrdiag.h's line, 54 bytes, one a field when the FIFO is empty), six times
+10 s apart, then once a minute, and stops where it is once a step runs. PC, SR and PR are what the vblank interrupted:
+longs 30, 31 and 20 from r15 at the handler's first call. The word: the scene, the slave's map job done (0x0603494F), the
+slave's queue bytes (GBR+0x3C/3D). It only reports. The line is out
+17.6 s after the last step (rig: the 1 s, a last parser call at ~40 fields, 15 s, 54 bytes): the longest load is 9.6 s on
+the rig, 8.1 s on two Saturns.
+The helper logs a report only in a session, from its own Saturn; its bytes are no sign of life, so the silence log goes
+on, and says whether it saw a report and what the last packet was.
+
+Silent by design: a wait (its STALLs say so), interrupts masked, the BIOS exception loop, a movie, a UART that is gone, a
+hang in which the pad parser still runs more often than once a second (it restarts the count).
+
+Cost in play: none in the vblank. hook_vbl_entry is the same ten instructions with the report compiled out (LS_NO_STUCK,
+built and compared), and it returns before ls_stuck. Outside the vblank: a byte stored before and after each packet and
+wait. Measured on Beetle (--cache full, the master's own cycle count from the call to its return; Mission 1, one run a
+row, the same script; no Saturn has measured it):
+
+| VBlank-In's call | mean cycles a field in play (max) | fields for runs 1000-1798 |
+|---|---|---|
+| the hook before the leave (36f0979e) | not timed | 2,797 |
+| the leave as first written, no report | 72 (167) | 2,795 |
+| the report called every field (dropped) | 287 (600) | 2,805 |
+| this hook | 35 (64) | 2,796 |
+
+The dropped one's 8-10 fields more were measured once and are more than its cycles explain: cause unconfirmed. Stopped
+(no step runs): 161 cycles a field, and 0.44 ms every 4th field from 12 s on, 11,438 of its 11,686 cycles the leave's own
+wait for the pads.
+
+Room: **the report is off in this game's release** (LS_NO_STUCK, 2026-12-22): release home 492 B free without it, 100 B
+with it, under the user's 400 B floor, and the room is not to come from the pool (a cap of 0x060CFA80 gave 404 B free
+and drops map polygons: The pool cap, 2026-12-22). It comes back only in a home that is neither. `make STUCK=1
+B=build-stuck` builds the release with it, for a rig with a 16550; HARNESS=1 has no room for it.
+
+### The rig's build draws what the release draws (2026-12-22)
+
+HARNESS builds had a pool cap of their own, 0x060CF8A8 (690 entries), to make room for ls_stuck and the rig's mailbox under
+0x060D0000. At 690 the walk of The pool cap, which wants 725, loses polygons the release draws. Now every build has the
+one cap and the one .hbss, and the rig's mailbox is 0x06001400-0x0600157F (hook.ld .mbox, rig/lsharness.py's mb), as in
+the release layout's pair above. test_the_rigs_build_has_the_releases_pool_cap pins the three places.
+The thunks' HARNESS probe counts the entries each fill of the pool wanted, refused ones too, at MB+0x174, and the most any
+fill wanted at MB+0x178 (it was the highest address, which stops at the cap). Over 725 is a refusal. rig/lsharness.py
+prints both for every run (pool_line): the most wanted, and the entries refused.
+
+### A lost bundle in a movie
+
+hook_movie asks through ls_ask: a movie's run whose bundle has not come sends STALL at once and every half second, so the
+helper sends a lost one again (it did not before; the movie then stood at that run). Its clock is the byte G.mfield: the
+wrap asks once more. The home keeps 424 B free (floor 400). One console and the bot, each seat (rig/lsharness.py, the
+vs route: Mission 1, the results, the opening movie skipped by seat 1, MODE SELECT, the Versus arena): 3,700 runs, 0 of
+3,583 compared runs differ between the seats. Two consoles, bundles lost on each in the intro (150 and 300): G.mfield goes
+on while the movie holds its run (the movie's own vblank runs the parser), each hold was asked for and over in 40-41
+fields. Not run: a Saturn.

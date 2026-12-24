@@ -272,35 +272,118 @@ public static class AppUpdate
         }
     }
 
-    /// <summary>The updater script for this OS: waits for `pid` to exit, does Swap's two renames (rolling back on a
-    /// failed second one), then starts `exe` again. PowerShell on Windows, sh elsewhere.</summary>
-    public static string Script(bool windows, int pid, string appDir, string staged, string exe)
+    /// <summary>The waits between the tries of a rename: a scan or an indexer lets go of the folder in seconds.</summary>
+    static readonly int[] Waits = [250, 500, 1000, 2000, 4000, 8000];
+
+    /// <summary>The updater script for this OS: waits for `pid` to exit, does Swap's two renames (each tried again while
+    /// something holds the folder; a failed second one is rolled back), then starts `exe` again, updated or not. Each step
+    /// goes to `log`; a failure writes `failed` (TakeFailure) for the app it starts. PowerShell on Windows, sh elsewhere.
+    /// The script leaves the app's folder first: Windows renames no folder that is a process's working folder, and it
+    /// inherits the app's.</summary>
+    public static string Script(bool windows, int pid, string appDir, string staged, string exe, string log, string failed, int[]? waits = null)
     {
         appDir = appDir.TrimEnd('\\', '/');
         string old = appDir + ".old";
+        waits ??= Waits;
         if (windows)
         {
             static string Q(string s) => "'" + s.Replace("'", "''") + "'";
-            return new StringBuilder()
-                .AppendLine("$ErrorActionPreference = 'Stop'")
-                .AppendLine($"try {{ Wait-Process -Id {pid} -Timeout 60 -ErrorAction SilentlyContinue }} catch {{ }}")
-                .AppendLine($"$app = {Q(appDir)}; $old = {Q(old)}; $new = {Q(staged)}; $exe = {Q(exe)}")
-                .AppendLine("if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Recurse -Force }")
-                .AppendLine("Move-Item -LiteralPath $app -Destination $old")
-                .AppendLine("try { Move-Item -LiteralPath $new -Destination $app }")
-                .AppendLine("catch { if (Test-Path -LiteralPath $app) { Remove-Item -LiteralPath $app -Recurse -Force }; Move-Item -LiteralPath $old -Destination $app; Start-Process -FilePath $exe; exit 1 }")
-                .AppendLine("Start-Process -FilePath $exe")
-                .ToString();
+            return $$"""
+                $ErrorActionPreference = 'Stop'
+                [Environment]::CurrentDirectory = [IO.Path]::GetTempPath()
+                Set-Location -LiteralPath ([IO.Path]::GetTempPath())
+                $app = {{Q(appDir)}}; $old = {{Q(old)}}; $new = {{Q(staged)}}; $exe = {{Q(exe)}}
+                $log = {{Q(log)}}; $failed = {{Q(failed)}}; $waits = @({{string.Join(", ", waits)}})
+                function Write-Step($text) { try { [IO.File]::AppendAllText($log, (Get-Date -Format s) + ' ' + $text + "`r`n") } catch { } }
+                function Invoke-Tries($what, $do) {
+                  for ($i = 0; ; $i++) {
+                    try { & $do; Write-Step "$what`: done"; return }
+                    catch {
+                      Write-Step "$what`: $($_.Exception.GetBaseException().Message)"
+                      if ($i -ge $waits.Count) { throw }
+                      Start-Sleep -Milliseconds $waits[$i]
+                    }
+                  }
+                }
+                try { Wait-Process -Id {{pid}} -ErrorAction SilentlyContinue } catch { }
+                $code = 0
+                try {
+                  if (Test-Path -LiteralPath $old) { Invoke-Tries "remove $old" { Remove-Item -LiteralPath $old -Recurse -Force } }
+                  Invoke-Tries "rename $app to $old" { [IO.Directory]::Move($app, $old) }
+                  try { Invoke-Tries "rename $new to $app" { [IO.Directory]::Move($new, $app) } }
+                  catch {
+                    $why = $_
+                    try { Invoke-Tries "put $old back" { [IO.Directory]::Move($old, $app) } }
+                    catch { if ($exe.StartsWith($app + '\', 'OrdinalIgnoreCase')) { $exe = $old + $exe.Substring($app.Length) } }
+                    throw $why
+                  }
+                }
+                catch {
+                  $code = 1
+                  $text = $_.Exception.GetBaseException().Message -replace '\s+', ' '
+                  $users = ''
+                  try { $users = @(Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($app + '\', 'OrdinalIgnoreCase') } | ForEach-Object { $_.ProcessName } | Sort-Object -Unique) -join ', ' } catch { }
+                  Write-Step "not updated: $text (running from the folder: $users)"
+                  try { [IO.File]::WriteAllText($failed, "$app`n$text`n$users`n$log`n") } catch { }
+                }
+                try {
+                  $start = New-Object Diagnostics.ProcessStartInfo $exe
+                  $start.WorkingDirectory = [IO.Path]::GetDirectoryName($exe)
+                  [void][Diagnostics.Process]::Start($start)
+                  Write-Step "started $exe"
+                } catch { Write-Step "could not start $exe`: $($_.Exception.GetBaseException().Message)"; $code = 1 }
+                exit $code
+
+                """.ReplaceLineEndings("\r\n");
         }
         static string S(string s) => "'" + s.Replace("'", "'\\''") + "'";
-        return new StringBuilder()
-            .AppendLine("#!/bin/sh")
-            .AppendLine($"while kill -0 {pid} 2>/dev/null; do sleep 0.5; done")
-            .AppendLine($"app={S(appDir)}; old={S(old)}; new={S(staged)}; exe={S(exe)}")
-            .AppendLine("rm -rf \"$old\"")
-            .AppendLine("mv \"$app\" \"$old\" || exit 1")
-            .AppendLine("if ! mv \"$new\" \"$app\"; then rm -rf \"$app\"; mv \"$old\" \"$app\"; \"$exe\" & exit 1; fi")
-            .AppendLine("\"$exe\" &")
-            .ToString();
+        return $$"""
+            #!/bin/sh
+            cd /
+            while kill -0 {{pid}} 2>/dev/null; do sleep 0.5; done
+            app={{S(appDir)}}; old={{S(old)}}; new={{S(staged)}}; exe={{S(exe)}}; log={{S(log)}}; failed={{S(failed)}}; code=0
+            swap() {
+              rm -rf "$old" || return 1
+              mv "$app" "$old" || return 1
+              mv "$new" "$app" && return 0
+              # a partial new one is taken away first, only with the old version there to put back
+              if [ -d "$old" ] && [ -n "$app" ] && [ "$old" = "$app.old" ]; then
+                rm -rf "$app"
+                mv "$old" "$app" || exe="$old${exe#"$app"}"
+              fi
+              return 1
+            }
+            if swap 2>>"$log"; then echo "updated $app" >>"$log"
+            else code=1; echo "not updated: $app" >>"$log"; printf '%s\n%s\n\n%s\n' "$app" "$(tail -n 2 "$log" | head -n 1)" "$log" >"$failed"; fi
+            "$exe" &
+            exit $code
+
+            """.ReplaceLineEndings("\n");
+    }
+
+    /// <summary>The updater script written to `path`: with a byte order mark on Windows (Windows PowerShell reads a file
+    /// without one in the system's code page, and a folder named "José" would not be found).</summary>
+    public static void WriteScript(string path, string script, bool windows) =>
+        File.WriteAllText(path, script, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: windows));
+
+    /// <summary>The name of the failure file in the app-data folder.</summary>
+    public const string FailedName = "update-failed.txt";
+
+    /// <summary>What the last update's failure file says, for the user (null: none); the file is removed, so it is said
+    /// once.</summary>
+    public static string? TakeFailure(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return null;
+            var l = File.ReadAllText(path).Split('\n').Select(x => x.Trim()).ToArray();
+            File.Delete(path);
+            string At(int i) => i < l.Length ? l[i] : "";
+            return $"The update was not installed; this is still the old version. {At(0)} could not be replaced: {At(1).TrimEnd('.')}. " +
+                   (At(2) != "" ? $"Still running from that folder: {At(2)}. " : "") +
+                   "Close every window and program that uses that folder, then try again." +
+                   (At(3) != "" ? $" Details: {At(3)}" : "");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 }

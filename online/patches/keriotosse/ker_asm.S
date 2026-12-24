@@ -1,21 +1,4 @@
-/* ker_load_orig: the kernel load routine's six pushes at 0x06004BE8 (2F86 2F96 2FA6 2FB6 2FE6 4F22), then 0x06004BF4;
- * r4-r7 and PR untouched, r0 free (the original reloads it at 0x06004BFA). */
         .text
-        .align  2
-        .global _ker_load_orig
-_ker_load_orig:
-        mov.l   r8, @-r15
-        mov.l   r9, @-r15
-        mov.l   r10, @-r15
-        mov.l   r11, @-r15
-        mov.l   r14, @-r15
-        sts.l   pr, @-r15
-        mov.l   1f, r0
-        jmp     @r0
-        nop
-        .align  2
-1:      .long   0x06004BF4
-
 /* ker_sel_synch: the VS select loop's slSynch (pool 0x06020850): ker_sel_frame(r14, the select's locals), then
  * ker_synch(). */
         .align  2

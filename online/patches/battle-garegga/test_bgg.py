@@ -3,7 +3,7 @@
 its data kept apart (lssave.h), hook.c's rules, and the built discs.
 
   /usr/bin/python3 -m unittest -v test_bgg        (from patches/battle-garegga; needs a host cc)
-  BGG_CUE="Battle Garegga (Japan).cue" BGG_LIB=<the boot files> ./build.sh && /usr/bin/python3 -m unittest -v test_bgg
+  BGG_CUE="Battle Garegga (Japan).cue" ./build.sh && /usr/bin/python3 -m unittest -v test_bgg
                                                    (+ both discs mkbgg.py makes)
   /usr/bin/python3 prove_fail.py                   (every mutation must fail its case)
 
@@ -31,7 +31,6 @@ import sbhelper as sb  # noqa: E402
 
 W = 2
 CUE = os.environ.get("BGG_CUE")
-LIB = os.environ.get("BGG_LIB")
 SAVE = 0x14D0
 
 
@@ -116,6 +115,8 @@ def plan():
         for k, (i, d) in enumerate(steps):
             got = p.feed(bytes.fromhex(next(it)))
             want = (~d & 0xFFF8)
+            if want & 0x0F00 == 0x0F00:
+                want -= 0x0800                  # lsnet.h ls_send: no pad goes up with all four
             if len(got) != 1 or got[0][0] != k & 0xFF or got[0][1] != want:
                 return "step %d: up packets %r, want run %d pad %04x" % (k, got, k & 0xFF, want)
         return None
@@ -314,7 +315,7 @@ def source_failures(src, mk=None, ld=None, online=None):
             sess.get(define(src, "MISS_LIT")) != "%08x" % (define(src, "MISS_BYTE") or 0):
         bad.append(("session_patch", "mkbgg.py SESSION_CODE is not hook.c's reset literal, stir store and burner byte"))
     hb = c_func(src, "long hook_bup(long a, long b, long c, long d, long op)")
-    if not re.search(r"ls_bup\(a, b, c, d, op\);\s*if \(op == LS_B_READ\)\s*G\.save_data = 0;", hb) or \
+    if not re.search(r"ls_bup\(a, b, c, d, op\);\s*if \(op == LS_B_READ && !r\)\s*G\.save_data = 0;", hb) or \
             ".long _hook_bup\\n" not in src:
         bad.append(("save_gone", "the BUP entries do not let the staged data go after the game's Read"))
     if "#define LS_SAVE_DATA       (G.save_data)" not in src or "#define LS_SAVE_HAS_DATA() (G.save_data != 0)" not in src:
@@ -414,14 +415,14 @@ def sb_files(cue):
     return out
 
 
-@unittest.skipUnless(CUE and LIB and (HERE / "build" / "hook.bin").exists(), "needs BGG_CUE, BGG_LIB and ./build.sh")
+@unittest.skipUnless(CUE and (HERE / "build" / "hook.bin").exists(), "needs BGG_CUE and ./build.sh")
 class Disc(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         import mkdisc
         cls.mkdisc = mkdisc
         cls.out = Path(tempfile.mkdtemp(prefix="bgg-disc-"))
-        for name, extra in (("FULL", ["--lib", LIB]), ("PLAIN", ["--plain"])):
+        for name, extra in (("FULL", []), ("PLAIN", ["--plain"])):
             subprocess.run(["/usr/bin/python3", "-I", str(HERE / "mkbgg.py"), CUE, str(cls.out / name), "--name", name]
                            + extra, check=True, stdout=subprocess.DEVNULL)
         cls.src = mkdisc.Track(Path(CUE).parent / mkdisc.parse_cue(Path(CUE))[0])
@@ -472,14 +473,14 @@ class Disc(unittest.TestCase):
             self.assertEqual(nl - o_starts[k], lba - s_starts[k], name)
         self.assertEqual(moved, 32)
         self.assertEqual(len(self.full.data) // 2352 - old_end, o_starts[1] - s_starts[1])
-        self.assertFalse(any(any(self.full.user(k)) for k in range(len(self.full.data) // 2352 - mkbgg.POSTGAP,
+        self.assertFalse(any(any(self.full.user(k)) for k in range(len(self.full.data) // 2352 - 150,
                                                                    len(self.full.data) // 2352)))
 
     def test_the_game_directory_is_the_stock_tree_and_the_path_table_lists_it(self):
         root = self.root(self.full)
         names = [r[1] for r in self.mkdisc.records(self.full, *root)]
         self.assertEqual(names[:3], [".", "..", "0"])
-        self.assertEqual(sorted(names[3:]), sorted(["GR", "GRINFO", "GRIP.BIN", "FLD_KNL.BIN", "XBAND", "XBMAP.BIN"]))
+        self.assertEqual(sorted(names[3:]), sorted(["GR", "GRIP.BIN", "AETHER", "AETHER.DSC"]))   # our boot chain's
         gr = self.mkdisc.find(self.full, *root, "GR")
         self.assertEqual((gr[2], gr[3]), self.root(self.src))
         dots = list(self.mkdisc.records(self.full, gr[2], gr[3]))[:3]

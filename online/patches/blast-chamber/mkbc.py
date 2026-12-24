@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build a copy of Blast Chamber (USA) laid out as an online disc, with the lockstep hook.
 
-  mkbc.py SRC.cue OUTDIR [--hook build/hook.bin] [--name SBBLAST] [--lib DIR] [--plain]
+  mkbc.py SRC.cue OUTDIR [--hook build/hook.bin] [--name SBBLAST] [--plain]
 
 mkfm.py's layout on the retail Track 01: a new root, appended, holds `0` = LOADER.BIN
 (the IP's first read and its jsr literal now 0x00280000), BC/, BCINFO/{GAMEINFO.BIN, XBLIBNET.BIN}, BCIP.BIN (the game's IP, 0x2000 bytes,
@@ -25,7 +25,8 @@ sys.path.insert(0, str(HERE.parent / "bomberman"))
 sys.path.insert(0, str(HERE.parent / "guardian-heroes"))
 from mkdisc import SECTOR, USER, Track, find, link_or_copy, mode1_sector, parse_cue, records  # noqa: E402
 from mkbomb import rewrite_file, symbols  # noqa: E402
-from mkgh import LIB, LIB_MD5, dir_record, iso_key, path_table  # noqa: E402
+from mkgh import dir_record, iso_key, path_table  # noqa: E402
+import front  # noqa: E402
 
 IP_BASE = 0x06002000
 IP_SIZE = 0x2000                  # BCIP.BIN; the retail header says 0x1800 (the IP's code ends at 0x060033FB)
@@ -34,7 +35,8 @@ IP_FIRST_READ = 0xF0
 IP_JSR_LIT = 0xFE0                # the IP's last jsr, to the game's entry
 IP_MD5 = "c765bda2f58f19c36fd4dd377de490ed"
 HOOK_BASE = 0x06003480            # after the IP's own variables (to 0x0600345F)
-TEXT2_BASE = 0x060023C0           # .text2's home, in the IP's security code: it rides past 1STPROG.BIN's 340704 bytes
+TEXT2_BASE = 0x06002D50           # .text2's home, the IP's dead code: it rides past 1STPROG.BIN's 340704 bytes
+BSS_MAX = 0x06002800              # Aether's in-game-reset stub (to 0x06002D47)
 MAILBOX = 0x06003FF8
 GAME_ENTRY = 0x060101D8
 GAME_BASE = 0x06004000
@@ -130,8 +132,8 @@ def main():
     ap.add_argument("outdir")
     ap.add_argument("--hook", default=str(HERE / "build" / "hook.bin"))
     ap.add_argument("--name", default="SBBLAST")
-    ap.add_argument("--lib", default=str(LIB), help="directory of the boot files (LOADER.BIN, FLD_KNL.BIN, ...)")
-    ap.add_argument("--plain", action="store_true", help="stock boot with the hook, no online-disc layout")
+    front.args(ap)
+    ap.add_argument("--plain", action="store_true", help="stock boot with the hook, no XBAND layout")
     a = ap.parse_args()
 
     src_cue = Path(a.cue).resolve()
@@ -156,7 +158,8 @@ def main():
         raise SystemExit("IP tail is not empty")
     hook = Path(a.hook).read_bytes()
     sym = symbols(Path(a.hook).with_suffix(".sym"))
-    if sym["_hook_synch"] != HOOK_BASE or sym["_hook_end"] > MAILBOX or sym["_bss_end"] > 0x06002D60 or             sym["_text2"] != TEXT2_BASE:
+    if sym["_hook_synch"] != HOOK_BASE or sym["_hook_end"] > MAILBOX or sym["_bss_end"] > BSS_MAX or \
+            sym["_text2"] != TEXT2_BASE:
         raise SystemExit("hook does not sit in the IP tail (%08X-%08X)" % (HOOK_BASE, sym["_hook_end"]))
     tail, text2 = hook[:sym["_hook_end"] - HOOK_BASE], hook[sym["_hook_end"] - HOOK_BASE:]
     if len(text2) != sym["_text2_end"] - sym["_text2"]:
@@ -202,13 +205,7 @@ def main():
         print("track01      md5 %s" % hashlib.md5(t1.data).hexdigest())
         return
 
-    lib = Path(a.lib)
-    blobs = {}
-    for f in ("LOADER.BIN", "FLD_KNL.BIN", "XBLIBUS.BIN", "XBAND.BIN", "DRAMDB.BIN", "XBAND.DAT", "GAMEINFO.BIN",
-              "XBMAP.BIN"):
-        blobs[f] = (lib / f).read_bytes()
-        if f in LIB_MD5 and hashlib.md5(blobs[f]).hexdigest() != LIB_MD5[f]:
-            raise SystemExit("%s is not the boot file %s this was tested with" % (lib / f, f))
+    blobs = front.blobs(a)
     xbmap = bytearray(68)
     xbmap[0:4] = blobs["XBMAP.BIN"][0:4]
     for k, s in enumerate((GAME_DIR, INFO_DIR, "GAMEINFO.BIN")):
@@ -309,6 +306,7 @@ def main():
     t1.write_user(16, bytes(pvd))
 
     write_out(t1, src_cue, files, out, t1_name, a.name)
+    front.finish(a, out / t1_name)
     check = Track(out / t1_name)
     p = check.user(16)
     croot = struct.unpack("<I", p[158:162])[0], struct.unpack("<I", p[166:170])[0]

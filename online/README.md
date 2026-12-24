@@ -5,8 +5,8 @@
 shared code in `patches/common/`, and each game's `NOTES.md` is that hook's technical record (addresses, measurements,
 what was tested); `helper/` is the DreamPi helper (`sbhelper.py`) and its tests; `tools/` makes the discs and the feed
 (`mkonline.py`, `mkaether.py`, `mkdisc.py`, `mkmanifest.py`, `mkcue.py`, `mkdesc.py`); `aether/` is the feed
-(`games.json` and its BPS patches); `games.json` lists every disc the switchboard makes. `service/`, `dreampi/`,
-`front/` and `tools/matchlocal.py` are Aether's own.
+(`games.json` and its BPS patches); `games.json` lists every disc the switchboard makes. `service/`, `dreampi/`
+and `tools/matchlocal.py` are Aether's own.
 
 Build the switchboard with `sb/build.sh` and a hook with `patches/<game>/build.sh` (both run in the `switchboard-build`
 Docker image, `docker/Dockerfile`; `SATURN_LIBS` is a saturn-libs checkout). Make a disc with

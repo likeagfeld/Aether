@@ -4,6 +4,7 @@
   HARNESS=1 ./build.sh && BOMB_CUE="Saturn Bomberman (USA) (1S).cue" /usr/bin/python3 -m unittest -v test_hook
 (a few minutes; skipped without BOMB_CUE or the kit)"""
 
+import ast
 import json
 import os
 import struct
@@ -20,7 +21,9 @@ sys.path.insert(0, str(HERE.parent.parent / "helper"))
 import sbhelper as sb  # noqa: E402
 
 CUE = os.environ.get("BOMB_CUE")
-PY = kit() / ".venv" / "bin" / "python"
+PROG_BATTLE = next(ast.literal_eval(n.value) for n in ast.parse((HERE / "harness.py").read_text()).body
+                   if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "PROG")   # the title to a battle
+PY = Path(os.environ.get("BOMB_PY") or kit() / ".venv" / "bin" / "python")     # BOMB_PY: any Python with PIL
 SETUP = 0x060C1235          # setup screen, players 9-12 at 2 bits each (1: MAN); harness.py peeks it there
 PAD_TYPES = "00" * 10 + "f0f0"
 # work RAM high offsets: game clocks a round started at another run would move, and the RNG
@@ -139,6 +142,12 @@ class Hook(unittest.TestCase):
         self.assertTrue(st["v3"] and st["every"])           # took LS_RATE: A4, a packet every run, LEAD
         self.assertGreaterEqual(st["packets"], st["run"])
         self.assertIsNotNone(st["spare"])
+
+    def test_a_press_read_in_the_field_the_pad_read_waits_in_goes_up_with_that_run(self):
+        """#15 plan C: the hook waits early, in the vblank-out pad read, after that field's read; the wait's packet must
+        carry that read (it went up with the run after, one run late: 10 of 10 in Beetle, 2026-12-21)."""
+        st, _ = harness(10, PROG_BATTLE + " m:idle w:120 wpress:2:left w:60 wpress:2:left w:60 wpress:2:left")
+        self.assertEqual(st["wpress"], [True, True, True])
 
     def test_no_seat_count_freezes_before_the_title(self):
         for seats in (1, 9):
