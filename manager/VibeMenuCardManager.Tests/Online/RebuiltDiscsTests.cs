@@ -82,7 +82,7 @@ public class RebuiltDiscsTests
             $"{WinterHeat:X8} AetherOnlineGames/{HeatFolder}/",
         ];
         var r = Save(card);
-        Assert.Contains(OnlineIndex.Name, r.Steps);
+        Assert.Contains("online games list", r.Steps);
         Assert.Equal(all.Order(StringComparer.Ordinal), Listed(card));
         Assert.Empty(CardEditSession.Load(card, 20261223).UnlistedOnlineDiscs);
         // a second and a third save, with and without the app's game list: nothing is un-listed

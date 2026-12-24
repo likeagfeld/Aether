@@ -147,7 +147,7 @@ public class OnlineHelperBarTests
             Pump();
             Assert.Empty(r.L.Started);                                                  // never two helpers on 20011
             Assert.Equal("Warn", b.PillColor);
-            Assert.Contains("20011", ToolTip.GetTip(b.Pill) as string);
+            Assert.Contains("in the helper's way", ToolTip.GetTip(b.Pill) as string);
             return 0;
         });
     }

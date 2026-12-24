@@ -100,16 +100,16 @@ public class CheatsAndPairInstallTests
         File.Copy(Path.Combine(release, "autoboot.iso"), Path.Combine(card, "autoboot.iso"), overwrite: true);
         var (s, why) = CardPipeline.MenuPair(card, release);
         Assert.Equal(CardPipeline.MenuPairState.Mismatched, s);
-        Assert.Contains("no /aether/LAUNCHER.BIN", why);
+        Assert.Contains("Aether files are incomplete", why);
         File.WriteAllText(Path.Combine(vm, "LAUNCHER.BIN"), "an older launcher");
-        Assert.Contains("LAUNCHER.BIN is not the one built with its menu", CardPipeline.MenuPair(card, release).Reason);
+        Assert.Contains("Aether files do not match each other", CardPipeline.MenuPair(card, release).Reason);
         File.Copy(Path.Combine(release, "LAUNCHER.BIN"), Path.Combine(vm, "LAUNCHER.BIN"), overwrite: true);
         // the user's card: menu and launcher current, but a GAMES.DB from an older release, so games stay "Not in database"
         var ship = GamesDb.Read(File.ReadAllBytes(Path.Combine(release, "GAMES.DB")));
         File.WriteAllBytes(Path.Combine(vm, "GAMES.DB"), GamesDb.Write(ship.Records.Skip(1), ship.Genres, ship.Aliases, ship.BuildDate));
-        Assert.Contains("GAMES.DB", CardPipeline.MenuPair(card, release).Reason);
+        Assert.Contains("game database", CardPipeline.MenuPair(card, release).Reason);
         File.WriteAllBytes(Path.Combine(vm, "GAMES.DB"), GamesDb.Write(ship.Records, ship.Genres, ship.Aliases, ship.BuildDate - 1));
-        Assert.Contains("older than this release", CardPipeline.MenuPair(card, release).Reason);
+        Assert.Contains("is older than this version's", CardPipeline.MenuPair(card, release).Reason);
         File.Copy(Path.Combine(release, "GAMES.DB"), Path.Combine(vm, "GAMES.DB"), overwrite: true);
         Assert.Equal((CardPipeline.MenuPairState.Current, (string?)null), CardPipeline.MenuPair(card, release));
     }

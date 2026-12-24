@@ -157,7 +157,7 @@ public class LiteCoverTests
                 var b = (byte[])good.Clone();
                 b[at] ^= 1;
                 File.WriteAllBytes(bin, b);
-                Assert.Contains("did not verify", Assert.Throws<OnlinePatchException>(() => OnlinePatcher.ReadBack(made, covers.For(s.Game))).Message);
+                Assert.Contains("did not come out right", Assert.Throws<OnlinePatchException>(() => OnlinePatcher.ReadBack(made, covers.For(s.Game))).Message);
             }
         }
     }

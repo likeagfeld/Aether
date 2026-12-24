@@ -151,7 +151,7 @@ public sealed partial class MainWindow : Window
     public readonly TextBlock DetailCode = new(), DetailSaves = new(), DetailPath = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
     /// <summary>Metadata overrides: edited in place, staged into
     /// Load.UserEdits[row.Key] (USEREDIT.INI) on LostFocus, re-applied onto GAMES.DB at Save changes.</summary>
-    public readonly TextBox MetaTitleBox = new() { PlaceholderText = "GAMES.DB title" };
+    public readonly TextBox MetaTitleBox = new() { PlaceholderText = "Database title" };
     public readonly TextBox DetailRegion = new() { PlaceholderText = "e.g. U, JU" }, DetailGenre = new(), DetailYear = new(), MetaPlayersBox = new();
     public readonly ComboBox LoaderBox = new() { MinWidth = 110 };
     /// <summary>The Loader row's own plain hint line (punch-list round, the mockup's own text): "Auto uses JHL for
@@ -1385,7 +1385,7 @@ public sealed partial class MainWindow : Window
         panel.Children.Add(inner);
         panel.Children.Add(_emptyHint);
 
-        ToolTip.SetTip(MetaTitleBox, "Overrides this game's GAMES.DB title (every entry of it), staged in USEREDIT.INI");
+        ToolTip.SetTip(MetaTitleBox, "Overrides this game's database title (every entry of it)");
         ChangeCoverButton.Click += async (_, _) => await ChooseCover();
         RestoreCoverButton.Click += (_, _) => RestoreCover();
         ChangeFolderArtButton.Click += async (_, _) => await ChangeFolderArt();
@@ -1672,7 +1672,7 @@ public sealed partial class MainWindow : Window
             PrepareCardButton.Content = $"Update card to {bundled}";
             PrepareCardButton.IsEnabled = folderState == CardFolderState.Old;
             ToolTip.SetTip(PrepareCardButton, folderState == CardFolderState.Old
-                ? "This card was set up before the Aether rename: Update card backs up /vibemenu to this PC, checks the copy, and renames it to /aether"
+                ? "This card was set up with an older version: Update card backs it up to this PC, then updates it"
                 : CardFolderMigration.BothMessage(Load.Root));
             SetPrepareButtonReady(folderState == CardFolderState.Old);
         }
@@ -1763,7 +1763,7 @@ public sealed partial class MainWindow : Window
     public async Task PrepareCard()
     {
         string? release = FindBundledOrAssembledRelease();
-        if (release == null) { Status.Text = "No bundled Aether release was found (a dev build needs build/db, build/release and menu/ to assemble one)."; return; }
+        if (release == null) { Status.Text = global::VibeMenuCardManager.Core.About.AppLog.Say("The Card Manager's Aether files are missing: download the Card Manager again.", "No bundled Aether release was found (a dev build needs build/db, build/release and menu/ to assemble one)."); return; }
         ReleasePath.Text = release;
         // an in-place upgrade of a card that already has Aether: a PC backup of everything the user made first
         // (Core.Backup.CardBackup), and no write at all when that backup cannot be taken
@@ -1850,7 +1850,7 @@ public sealed partial class MainWindow : Window
         // still cut off (the one try at the start did not get it done): said at every start until it is
         if (Core.Update.AppUpdate.CutOff(appDir))
             _updateFailure = (_updateFailure == null ? "" : _updateFailure + " ") +
-                $"An update was cut off and is not finished: some of this folder's files are the new version's. Close every other program that uses {appDir}, " +
+                $"An update was cut off and is not finished. Close every other program that uses {appDir}, " +
                 $"then update again, or start \"{Core.Update.AppUpdate.FinishName(OperatingSystem.IsWindows())}\" in that folder.";
         if (_updateFailure == null) { OldFolderNoticeTask = ShowOldFolderNotice(); return; }
         var page = new Button { Content = "Download page" };
@@ -2859,7 +2859,7 @@ public sealed partial class MainWindow : Window
         ShowFolderDetails(path);
         RefreshGameList();
         UpdateStatusCounts();
-        Status.Text = $"Staged: folder art for /{path} (written as FOLDER.PNG on Save changes).";
+        Status.Text = $"Staged: folder art for /{path} (written on Save changes).";
     }
 
     void RemoveFolderArt()
@@ -2878,7 +2878,7 @@ public sealed partial class MainWindow : Window
 
     string SavesSummary(GameRow row)
     {
-        if (row.GameIdIni == "" || Load == null) return "none (header unreadable)";
+        if (row.GameIdIni == "" || Load == null) return "none (the disc could not be read)";
         string? dir = Core.Saves.GameId.Dir(row.GameIdIni);
         if (dir == null) return "none";
         string folder = Path.Combine(Load.Root, "aether", "SAVES", dir);
@@ -3249,8 +3249,8 @@ public sealed partial class MainWindow : Window
     {
         if (Load is not { Problem: null }) { Status.Text = "Open an Aether card first."; return; }
         if (Target(out string root) is not CardTarget target) return;
-        if (target.Volume.Identity is not string identity) { Status.Text = $"{root}: its volume could not be resolved, nothing was written."; return; }
-        var writes = found.Select(f => $"/{OnlineIndex.Folder}/{Core.Online.OnlineNames.For(f.Game)}/ ({f.Game.Title}, from your {Path.GetFileName(f.Source)})").Append(OnlineIndex.SdPath).Append(OnlineManifest.SdPath).Append(OnlineManifest.CacheSdPath).ToList();
+        if (target.Volume.Identity is not string identity) { Status.Text = $"{root}: this drive could not be identified, nothing was written."; return; }
+        var writes = found.Select(f => $"/{OnlineIndex.Folder}/{Core.Online.OnlineNames.For(f.Game)}/ ({f.Game.Title}, from your {Path.GetFileName(f.Source)})").Append("the card's list of online games").ToList();
         string? refused = await CardWriteGuard.Check(this, target, "Make Aether Online discs", writes, Ask);
         if (refused != null) { Status.Text = refused; foreach (var f in found) report?.Invoke(f, "Not made (cancelled)", false); return; }
         Busy(true);
@@ -3282,10 +3282,10 @@ public sealed partial class MainWindow : Window
                 await Task.Run(() => OnlineIndex.Write(root, identity, OnlineList));
                 try { await Task.Run(() => OnlineManifest.Write(root, identity, rooms: OnlineList.RoomGames, bodies: Core.Online.BodyMd5s.Kept())); }      // the lab's manifest of the discs
                 catch (Exception e) when (e is OnlineManifestException or IOException or UnauthorizedAccessException or CardChangedException)
-                { failed.Add($"{OnlineManifest.Name}: {e.Message}"); }
+                { global::VibeMenuCardManager.Core.About.AppLog.Write($"Make online discs: {OnlineManifest.Name}: {e.Message}"); }
             }
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or CardChangedException) { failed.Add($"{OnlineIndex.Name}: {e.Message}"); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or CardChangedException) { failed.Add(global::VibeMenuCardManager.Core.About.AppLog.Say($"the menu's online games list: {e.Message}", $"{OnlineIndex.Name}: {e.Message}")); }
         finally { Busy(false); }
         if (done.Count > 0) OpenCard(root);
         Status.Text = (done.Count > 0 ? $"Made {string.Join(", ", done)} in /{OnlineIndex.Folder}." : "No disc was made.") +
@@ -3388,7 +3388,7 @@ public sealed partial class MainWindow : Window
         Load.SettingsEdit = result;
         UpdateStatusCounts();
         RefreshUndoRedoMenu();
-        Status.Text = "Staged: the menu's settings (written into SETTINGS.INI on Save changes).";
+        Status.Text = "Staged: the menu's settings (written on Save changes).";
     }
 
     async Task<Core.Formats.MenuSettings?> DefaultSettingsDialog(MainWindow owner, Core.Formats.MenuSettings start)
@@ -3432,7 +3432,7 @@ public sealed partial class MainWindow : Window
         if (SelectedGame is not GameRow row || Load == null || row.Key == "") return;
         if (Load.PendingRestoreRawFiles.Any(f => f.CardPath.Equals("/aether/CHEATS.PAK", StringComparison.OrdinalIgnoreCase)))
         {
-            Status.Text = "A restore of CHEATS.PAK is staged: save it (or undo it) before editing cheats.";
+            Status.Text = "A restore of the card's cheats is staged: save it (or undo it) before editing cheats.";
             return;
         }
         var start = CardEditSession.CheatsOf(Load, row.Key);
@@ -3443,13 +3443,13 @@ public sealed partial class MainWindow : Window
         RefreshGameList();
         ShowDetails(SelectedGame);
         RefreshUndoRedoMenu();
-        Status.Text = $"Staged: cheats of {row.DisplayTitle(DbByKey(), Load.UserEdits)} ({result.OnCount} on), written into CHEATS.PAK on Save changes.";
+        Status.Text = $"Staged: cheats of {row.DisplayTitle(DbByKey(), Load.UserEdits)} ({result.OnCount} on), written on Save changes.";
     }
 
     async Task<CheatRecord?> DefaultCheatsDialog(MainWindow owner, GameRow row, CheatRecord start)
     {
         var w = new CheatsWindow(row.DisplayTitle(DbByKey(), Load!.UserEdits), row.Key, start, Load.CheatRecords == null,
-                                 Load.CheatError != null ? $"this card's CHEATS.PAK does not read ({Load.CheatError})" : null);
+                                 Load.CheatError != null ? $"this card's cheats could not be read ({Load.CheatError})" : null);
         await w.ShowDialog(owner);
         return w.Result;
     }
@@ -3479,10 +3479,10 @@ public sealed partial class MainWindow : Window
         if (Target(out string root) is not CardTarget target) return new(null, "IMPORT NOT STARTED", Status.Text);
         if (Load == null || !string.Equals(Path.GetFullPath(root), Path.GetFullPath(Load.Root), StringComparison.OrdinalIgnoreCase))
             return new(null, "IMPORT NOT STARTED", "The card path changed since the saves were scanned: reopen the card first.");
-        if (target.Volume.Identity is not string identity) return new(null, "IMPORT NOT STARTED", $"{root}: its volume could not be resolved, nothing was written.");
+        if (target.Volume.Identity is not string identity) return new(null, "IMPORT NOT STARTED", $"{root}: this drive could not be identified, nothing was written.");
         string? refused = await CardWriteGuard.Check(this, target, "Import saves",
-            [$"copy the saves of {(picked == null ? "every game" : $"{picked.Count} game(s)")} from /SAVES/BRAM and /satiator-saves into /aether/SAVES " +
-             "(add-only: nothing on the card is written over or deleted; the originals are not touched), and /aether/SAVES/IMPORT.TXT",
+            [$"copy the saves of {(picked == null ? "every game" : $"{picked.Count} game(s)")} from the card's Kai and Rings folders into Aether " +
+             "(nothing on the card is written over or deleted; the originals are not touched), and a report of the import",
              "a PC backup of your saves and settings is taken first"], Ask);
         if (refused != null) return new(null, "IMPORT NOT STARTED", refused);
         Busy(true);
@@ -3647,14 +3647,14 @@ public sealed partial class MainWindow : Window
         if (SelectedGame is not GameRow row || Load == null) return;
         string? chosen = await (MatchGameDialogPrompt ?? DefaultMatchGameDialog)(this, row);
         if (chosen == null) return;
-        if (!Load.Db.Records.Any(r => r.Key == chosen)) { Status.Text = $"{chosen} is not in this card's GAMES.DB; nothing was staged."; return; }
+        if (!Load.Db.Records.Any(r => r.Key == chosen)) { Status.Text = $"{chosen} is not in this card's database; nothing was staged."; return; }
         Stage();
         row.MatchOverride = chosen;
         InvalidateCover(row);
         ShowDetails(row);
         RefreshGameList();
         UpdateStatusCounts();
-        Status.Text = $"Staged: match {row.FileName} to {chosen} (used for GAMES.DB/LIBRARY.IDX/ART.PAK on Save changes).";
+        Status.Text = $"Staged: match {row.FileName} to {chosen} (applied on Save changes).";
     }
 
     async Task<string?> DefaultMatchGameDialog(Window owner, GameRow row)
@@ -3722,7 +3722,7 @@ public sealed partial class MainWindow : Window
         if (row.Key == "")
         {
             string key = Core.Card.UserRecords.Add(Load, row, got);
-            Status.Text = $"Staged: \"{got.Title.Trim()}\" added to the database as {key} (written to GAMES.DB at Save changes).";
+            Status.Text = $"Staged: \"{got.Title.Trim()}\" added to the database (written at Save changes).";
         }
         else
         {
@@ -3738,7 +3738,7 @@ public sealed partial class MainWindow : Window
                 New = cur.New,
             };
             if (e.IsEmpty) Load.UserEdits.Remove(row.Key); else Load.UserEdits[row.Key] = e;
-            Status.Text = $"Staged: the database entry for {row.Key} (written to GAMES.DB at Save changes).";
+            Status.Text = $"Staged: the database entry for {row.FileName} (written at Save changes).";
         }
         InvalidateCover(row);
         RefreshGameList();
@@ -3788,8 +3788,8 @@ public sealed partial class MainWindow : Window
             Children =
             {
                 new TextBlock { Text = adding ? "Add this game to the database" : "Edit this game's database entry", FontSize = 17, FontWeight = FontWeight.Bold },
-                new TextBlock { Text = (adding ? $"{row.FileName} ({(row.Code != "" ? row.Code : "no product code")}) is not in GAMES.DB. " : "")
-                                       + "The menu shows this after Save changes; it is kept in USEREDIT.INI, so a newer GAMES.DB or a rescan keeps it.",
+                new TextBlock { Text = (adding ? $"{row.FileName} ({(row.Code != "" ? row.Code : "no product code")}) is not in the database. " : "")
+                                       + "The menu shows this after Save changes; a database update or a rescan keeps it.",
                                 [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted"), TextWrapping = Avalonia.Media.TextWrapping.Wrap },
                 form, problem,
                 new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { cancel, ok } },
@@ -3869,7 +3869,7 @@ public sealed partial class MainWindow : Window
                 }
         }
         else if (row.Key == "")
-            grid.Children.Add(new TextBlock { Text = "Match this game to a GAMES.DB entry first to see its cover pack options.", TextWrapping = Avalonia.Media.TextWrapping.Wrap, Width = 420, Margin = new Thickness(8) });
+            grid.Children.Add(new TextBlock { Text = "Match this game to a database entry first to see its cover pack options.", TextWrapping = Avalonia.Media.TextWrapping.Wrap, Width = 420, Margin = new Thickness(8) });
         else
             grid.Children.Add(new TextBlock { Text = "Cover pack not installed.", TextWrapping = Avalonia.Media.TextWrapping.Wrap, Width = 420, Margin = new Thickness(8) });
 
@@ -4026,7 +4026,7 @@ public sealed partial class MainWindow : Window
     }
 
     static readonly (string Label, RenameSource Source)[] RenameSources =
-    [("GAMES.DB title", RenameSource.DbTitle), ("Disc header name", RenameSource.DiscHeader),
+    [("Database title", RenameSource.DbTitle), ("Name on the disc", RenameSource.DiscHeader),
      ("Folder name", RenameSource.FolderName), ("File name", RenameSource.FileName)];
 
     async Task<(RenameSource Source, bool TitleCase)?> DefaultBatchRenameDialog(Window owner, IReadOnlyList<GameRow> rows)
@@ -4181,7 +4181,7 @@ public sealed partial class MainWindow : Window
         if (Target(out string root) is not CardTarget target) return;
         if (target.Refusal != null) { Status.Text = target.Refusal; return; }
         if (target.NeedsFixedOverride) { Status.Text = $"{target.Root} is on a fixed (non-removable) disk; tick \"This is not my system drive\" and try again."; return; }
-        if (target.Volume.Identity is not string identity) { Status.Text = $"{root}: its volume could not be resolved, nothing was written."; return; }
+        if (target.Volume.Identity is not string identity) { Status.Text = $"{root}: this drive could not be identified, nothing was written."; return; }
 
         // Pre-save checks: free space against the whole change set (a preview
         // rebuild gives the real GAMES.DB/LIBRARY.IDX/ART.PAK sizes), and every target file or folder actually
@@ -4242,7 +4242,7 @@ public sealed partial class MainWindow : Window
         }
         catch (OperationCanceledException)
         {
-            Status.Text = "Cancelled: every staged edit was undone, nothing was written to the rebuilt files.";
+            Status.Text = "Cancelled: every staged edit was undone.";
         }
         catch (ApplyStoppedException e)
         {
@@ -4322,7 +4322,7 @@ public sealed partial class MainWindow : Window
         {
             _overrideFor = target.Volume.Id;
             NotSystemDrive.IsChecked = false;
-            NotSystemDrive.Content = $"This is not my system drive: {target.DriveRoot} ({target.Volume.Id})";
+            NotSystemDrive.Content = global::VibeMenuCardManager.Core.About.AppLog.Say($"This is not my system drive: {target.DriveRoot}", $"This is not my system drive: {target.DriveRoot} ({target.Volume.Id})");
             NotSystemDrive.IsVisible = true;
         }
         return target;
@@ -4470,14 +4470,14 @@ public sealed partial class MainWindow : Window
         string? release = Opt(ReleasePath);
         if (release == null || !Directory.Exists(release)) { Status.Text = "Choose the Aether release folder first."; return; }
         var missing = CardPipeline.CheckRelease(release, compat: true);
-        if (missing.Count > 0) { Status.Text = $"The release folder is missing {string.Join(", ", missing)}: nothing was written."; return; }
+        if (missing.Count > 0) { Status.Text = global::VibeMenuCardManager.Core.About.AppLog.Say("The Card Manager's Aether files are incomplete: nothing was written. Download the Card Manager again.", $"The release folder is missing {string.Join(", ", missing)}: nothing was written."); return; }
         if (CardFolderMigration.Detect(root) == CardFolderState.Both) { Status.Text = CardFolderMigration.BothMessage(root); return; }
         string? refused = await CardWriteGuard.Check(this, target, "Build an Aether card", CardFolderMigration.BuildWrites(root), Ask);
         if (refused != null) { Status.Text = refused; return; }
         Busy(true);
         Status.Text = "Building...";
         var p = new PipelineOptions(release, Opt(CoversZip), Opt(ArtCache), Download.IsChecked == true, FontPath: FontPath, OnlineGames: OnlineList);
-        if (target.Volume.Identity is not string identity) { Status.Text = $"{root}: its volume could not be resolved, nothing was written."; Busy(false); return; }
+        if (target.Volume.Identity is not string identity) { Status.Text = $"{root}: this drive could not be identified, nothing was written."; Busy(false); return; }
         // Cancel is offered while the card is only read and the copies are staged; the renames that put the new files
         // in place are never stopped part-way (ShowWork disables it there)
         _cts = new CancellationTokenSource();
@@ -4488,9 +4488,9 @@ public sealed partial class MainWindow : Window
         {
             var r = await Task.Run(() => { WorkStarted?.Invoke(); return CardPipeline.Run(root, p, BuildDate(DateTime.Now), identity, meter: meter, cancel: token, freeSpace: FreeSpaceFor); });
             var s = r.Build.Report["scan"]!;
-            string built = (r.Folder is { Moved: true } mf ? $"Moved /vibemenu to /aether ({mf.Files} files, backed up to {mf.BackupDir}). " : "") +
-                          $"Built and installed: {s["denominator"]}, {s["matched"]} matched, {r.Build.Report["art_entries"]} art entries, " +
-                          $"{r.Build.Report["jp"]!["rendered"]} JP titles." +
+            string built = (r.Folder is { Moved: true } mf ? global::VibeMenuCardManager.Core.About.AppLog.Say($"Updated the card's Aether folder (backed up to {mf.BackupDir}). ", $"Moved /vibemenu to /aether ({mf.Files} files, backed up to {mf.BackupDir}). ") : "") +
+                          global::VibeMenuCardManager.Core.About.AppLog.Say($"Built and installed: {s["denominator"]}.",
+                              $"Built and installed: {s["denominator"]}, {s["matched"]} matched, {r.Build.Report["art_entries"]} art entries, {r.Build.Report["jp"]!["rendered"]} JP titles.") +
                           (r.Install.Backups.Count > 0 ? " Backed up: " + string.Join(", ", r.Install.Backups) + "." : "") +
                           (r.Install.Warnings.Count > 0 ? " Warnings: " + string.Join("; ", r.Install.Warnings) : "") +
                           (CardBuilder.JpWarning(r.Build) is string jw ? " WARNING: " + jw : "");

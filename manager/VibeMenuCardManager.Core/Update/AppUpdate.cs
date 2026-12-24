@@ -240,9 +240,9 @@ public static class AppUpdate
             }
             catch (Exception e) when (e is HttpRequestException or IOException || (e is OperationCanceledException && !token.IsCancellationRequested))
             {
-                throw new UpdateException($"{SumsName} could not be read: {e.Message}");
+                throw new UpdateException(global::VibeMenuCardManager.Core.About.AppLog.Say($"the download could not be checked: {e.Message}", $"{SumsName} could not be read: {e.Message}"));
             }
-            want = SumFor(sums, asset.Name) ?? throw new UpdateException($"{SumsName} has no line for {asset.Name}: not installed");
+            want = SumFor(sums, asset.Name) ?? throw new UpdateException(global::VibeMenuCardManager.Core.About.AppLog.Say($"the download could not be checked: not installed", $"{SumsName} has no line for {asset.Name}: not installed"));
         }
         if (File.Exists(path))
         {
@@ -295,12 +295,12 @@ public static class AppUpdate
     static async Task<string?> MismatchAsync(string file, ReleaseAsset asset, string? want, CancellationToken token)
     {
         long size = new FileInfo(file).Length;
-        if (asset.Size >= 0 && size != asset.Size) return $"{asset.Name} is {size} B, the release says {asset.Size} B: not installed";
+        if (asset.Size >= 0 && size != asset.Size) return global::VibeMenuCardManager.Core.About.AppLog.Say($"the download is incomplete: not installed", $"{asset.Name} is {size} B, the release says {asset.Size} B: not installed");
         if (want == null) return null;
         string got;
         await using (var f = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20, useAsync: true))
             got = Convert.ToHexStringLower(await SHA256.HashDataAsync(f, token).ConfigureAwait(false));
-        return want == got ? null : $"{asset.Name}'s SHA-256 is {got}, {SumsName} says {want}: not installed";
+        return want == got ? null : global::VibeMenuCardManager.Core.About.AppLog.Say($"the download is damaged: not installed", $"{asset.Name}'s SHA-256 is {got}, {SumsName} says {want}: not installed");
     }
 
     /// <summary>Brings `part` to the asset's full size, however many connections that takes. True when it went on from
@@ -318,7 +318,7 @@ public static class AppUpdate
             long have = Size(part);
             if (asset.Size >= 0 && have == asset.Size) return earlier;
             if (idle >= o.Tries)
-                throw new UpdateException($"the download stopped: {N(have)} B of the {N(asset.Size)} B the release says arrived ({why}). " +
+                throw new UpdateException($"the download stopped. " +
                                           "What arrived is kept: trying again goes on from there");
             if (idle > 0) await Task.Delay(o.RetryWait * idle, token).ConfigureAwait(false);
             try
@@ -449,7 +449,7 @@ public static class AppUpdate
                 catch (Exception e) when (e is ArgumentException or InvalidOperationException or IOException or UnauthorizedAccessException) { }
             // ("clear": the script was clearing the folder, nothing in it is needed any more)
             if (!File.Exists(Path.Combine(work, "clear")) && Directory.Exists(old) && Directory.EnumerateFiles(old, "*", SearchOption.AllDirectories).Any())
-                return $"an earlier update was cut off half way, and files of the installed version are in {old}. Update again: that finishes it or puts them back first";
+                return global::VibeMenuCardManager.Core.About.AppLog.Say($"an earlier update was cut off half way. Update again: that finishes it first", $"an earlier update was cut off half way, and files of the installed version are in {old}. Update again: that finishes it or puts them back first");
             return null;
         }
         catch (UnauthorizedAccessException e) { return e.Message; }
@@ -486,11 +486,11 @@ public static class AppUpdate
             Patiently(() => Directory.Delete(staged));
             Patiently(() => Directory.Move(lifted, staged));
         }
-        if (Manifest(staged) is not { } list) throw new UpdateException($"the package has no list of its files ({ManifestName}): not installed");
+        if (Manifest(staged) is not { } list) throw new UpdateException(global::VibeMenuCardManager.Core.About.AppLog.Say($"the downloaded update is incomplete: not installed", $"the package has no list of its files ({ManifestName}): not installed"));
         var files = Files(staged).Where(f => !Names.Equals(f, ManifestName)).ToList();
-        if (files.FirstOrDefault(f => !list.ContainsKey(f)) is string extra) throw new UpdateException($"the package holds a file its list does not name ({extra}): not installed");
+        if (files.FirstOrDefault(f => !list.ContainsKey(f)) is string extra) throw new UpdateException(global::VibeMenuCardManager.Core.About.AppLog.Say($"the downloaded update is incomplete: not installed", $"the package holds a file its list does not name ({extra}): not installed"));
         if (list.Keys.FirstOrDefault(f => !File.Exists(Path.Combine(staged, f.Replace('/', Path.DirectorySeparatorChar)))) is string missing)
-            throw new UpdateException($"the package's list names a file it does not hold ({missing}): not installed");
+            throw new UpdateException(global::VibeMenuCardManager.Core.About.AppLog.Say($"the downloaded update is incomplete: not installed", $"the package's list names a file it does not hold ({missing}): not installed"));
         return staged;
     }
 
@@ -517,7 +517,7 @@ public static class AppUpdate
     public static Dictionary<string, string> Installed(string appDir)
     {
         const string page = "Download the new version from the release page and unpack it into a new, empty folder";
-        var mine = Manifest(appDir) ?? throw new UpdateException($"this copy has no list of its own files ({ManifestName}), so they cannot be told from other files in {appDir}. {page}");
+        var mine = Manifest(appDir) ?? throw new UpdateException(global::VibeMenuCardManager.Core.About.AppLog.Say($"this copy cannot update itself. {page}", $"this copy has no list of its own files ({ManifestName}), so they cannot be told from other files in {appDir}. {page}"));
         string work = Work(appDir);
         if (Directory.Exists(work)) return mine;
         try { Directory.CreateDirectory(work); Directory.Delete(work); }
@@ -553,7 +553,7 @@ public static class AppUpdate
         appDir = appDir.TrimEnd(Path.DirectorySeparatorChar, '/');
         const string elsewhere = "Move it somewhere else and update again, or download the new version from the release page into a new, empty folder";
         var mine = Installed(appDir);
-        var theirs = Manifest(staged) ?? throw new UpdateException($"the package has no list of its files ({ManifestName}): not installed");
+        var theirs = Manifest(staged) ?? throw new UpdateException(global::VibeMenuCardManager.Core.About.AppLog.Say($"the downloaded update is incomplete: not installed", $"the package has no list of its files ({ManifestName}): not installed"));
         string At(string rel) => Path.Combine(appDir, rel.Replace('/', Path.DirectorySeparatorChar));
         var swap = new List<string>();
         var put = new List<string>();
@@ -634,8 +634,8 @@ public static class AppUpdate
             if (others.Count == 0)
                 return $"An earlier update left the previous version in {old}. It holds only the Card Manager's own files: you can delete that folder.";
             return $"An earlier update moved everything that was in this folder to {old}. {others.Count} " + (others.Count == 1 ? "file there is" : "files there are") +
-                   $" not among this version's own files (for example {others[0]}): if they are yours, move them back. Updates no longer move or delete your files, " +
-                   "and nothing removes that folder but you.";
+                   $" not the Card Manager's own (for example {others[0]}): if they are yours, move them back." +
+                   "";
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
@@ -818,9 +818,9 @@ public static class AppUpdate
                   if ($stray.Count) { $bad = "its lists do not name $(@($stray | Select-Object -First 3) -join ', ') in $old" }
                 } catch { $bad = "its list $($_.Exception.GetBaseException().Message)" }
                 if ($bad) {
-                  $text = "The update in $app cannot be taken up again: $bad (was the PC switched off in the middle of it?). Nothing was touched. " +
-                          "The old version's files that were moved aside are in $old and the new ones in $new. Download the new version from the release page into a new, empty folder."
-                  Write-Step "not updated: $text"
+                  $text = "The update was cut off and cannot be finished (was the PC switched off in the middle of it?). Nothing was touched. " +
+                          "Download the new version from the release page into a new, empty folder."
+                  Write-Step "not updated: $bad; the old version's files that were moved aside are in $old and the new ones in $new"
                   try { [IO.File]::WriteAllText($failed, "$app`n$text`n`n$log`n") } catch { }
                   try { [Console]::Error.WriteLine($text) } catch { }
                   $lock.Dispose(); Start-App; exit 1
@@ -981,8 +981,8 @@ public static class AppUpdate
               [ -z "$stray" ] || bad="its lists do not name ${stray% } in $old"
             fi
             if [ -n "$bad" ]; then
-              text="The update in $app cannot be taken up again: $bad (was the PC switched off in the middle of it?). Nothing was touched. The old version's files that were moved aside are in $old and the new ones in $new. Download the new version from the release page into a new, empty folder."
-              step "not updated: $text"
+              text="The update was cut off and cannot be finished (was the PC switched off in the middle of it?). Nothing was touched. Download the new version from the release page into a new, empty folder."
+              step "not updated: $bad; the old version's files that were moved aside are in $old and the new ones in $new"
               printf '%s\n%s\n\n%s\n' "$app" "$text" "$log" >"$failed"
               echo "$text" >&2
               rm -rf "$work/lock.d"; start_app; exit 1

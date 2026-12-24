@@ -107,7 +107,7 @@ public static class DiscConvert
                 if (!File.Exists(ccd) || !File.Exists(img)) return Fail("A CloneCD image needs both its .ccd and its .img, side by side.");
                 string text = CueFromCcd(File.ReadAllText(ccd, Encoding.Latin1), Path.GetFileName(bin));
                 long len = new FileInfo(img).Length;
-                if (len % 2352 != 0) return Fail("The .img is not whole 2,352-byte sectors: not a raw CloneCD image.");
+                if (len % 2352 != 0) return Fail("The .img is not a complete CloneCD image.");
                 using (var o = new FileStream(cue, FileMode.CreateNew, FileAccess.Write)) { made.Add(cue); o.Write(new UTF8Encoding(false).GetBytes(text)); }
                 using (var i = File.OpenRead(img))
                 using (var o = new FileStream(bin, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 20))

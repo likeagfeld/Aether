@@ -75,7 +75,8 @@ public class OwnTunnelTests : IDisposable
         var tree = Files();
         served["dial-tone.wav"] = [9, 9, 9];
         var x = await Assert.ThrowsAsync<InvalidDataException>(() => OwnTunnel.InstallFilesAsync(new HttpClient(GitHub(served, tree)), _root));
-        Assert.Contains("dial-tone.wav", x.Message);
+        Assert.Contains("download was damaged", x.Message);
+        Assert.Contains(VibeMenuCardManager.Core.About.AppLog.Lines(), l => l.Contains("dial-tone.wav"));       // which file: in the log
         Assert.True(TunnelEmpty);
     }
 

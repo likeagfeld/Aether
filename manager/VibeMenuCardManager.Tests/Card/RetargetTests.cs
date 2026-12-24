@@ -51,7 +51,7 @@ public class RetargetTests
             int n = 0;
             var fs = new CardFs(link, VolumeResolver.Resolve(link).Identity) { BeforeRename = _ => { if (++n == k) Junction(link, b); } };
             var e = Assert.Throws<ImportStoppedException>(() => SaveImporter.Run(fs));
-            Assert.Contains("the card changed", e.Message);
+            Assert.Contains("changed while it was being written", e.Message);
             Assert.Equal(bBefore, new TempCardView(b).Manifest());                    // the new target: not one byte written
             foreach (var r in new TempCardView(a).Manifest())
             {
@@ -81,7 +81,7 @@ public class RetargetTests
                 int n = 0;
                 var inst = new Installer { ConfirmedIdentity = VolumeResolver.Resolve(link).Identity, BeforeCopy = _ => { if (++n == 3) Junction(link, b); } };
                 var e = Assert.Throws<InstallException>(() => inst.Run(link, src, "20261122-120000"));
-                Assert.Contains("the card changed", e.Message);
+                Assert.Contains("changed while it was being written", e.Message);
                 Assert.Equal(["menu.bin"], Directory.GetFileSystemEntries(b).Select(Path.GetFileName));     // the new target: untouched
                 var now = InstallCheck.CardTree(t);
                 // left on the confirmed card: the staged files and the folders staging made (transient, never read);

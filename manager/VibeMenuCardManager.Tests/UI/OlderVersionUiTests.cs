@@ -100,6 +100,6 @@ public class OlderVersionUiTests
             return (shown, said);
         });
         Assert.False(shown);
-        Assert.Contains("keeps nothing of yours in its own folder", said);
+        Assert.Contains("this version already has your settings and PC backups", said);
     }
 }

@@ -114,7 +114,7 @@ public class SavesAndCheatsUiTests
         Assert.True(staged);
         Assert.True(undone);
         Assert.StartsWith("Saved:", saved);
-        Assert.Contains("CHEATS.PAK", saved);
+        Assert.Contains("cheats", saved);
         Assert.True(CheatPak.Read(File.ReadAllBytes(Path.Combine(card.Dir, "aether", "CHEATS.PAK")))["T-1"].Cheats[0].On);
     }
     /// <summary>The checklist panel: a family's row "Name · N on ›" and its checklist beside the list (a tick a variant,

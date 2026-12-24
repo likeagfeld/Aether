@@ -66,7 +66,7 @@ public sealed class OnlineHelperController
         if (_t.HelperPortInUse?.Invoke() == true)
         {
             Com = com;
-            Set(HelperState.Failed, $"Another program already answers on port {SetupChecks.HelperPort} (an earlier Aether helper, perhaps). Open Set up Aether Online and click Install to update it, or close that program.");
+            Set(HelperState.Failed, global::VibeMenuCardManager.Core.About.AppLog.Say($"Another program is in the helper's way (an earlier Aether helper, perhaps). Open Set up Aether Online and click Install to update it, or close that program.", $"Another program already answers on port {SetupChecks.HelperPort} (an earlier Aether helper, perhaps). Open Set up Aether Online and click Install to update it, or close that program."));
             return false;
         }
         var port = _t.CheckPort(com);

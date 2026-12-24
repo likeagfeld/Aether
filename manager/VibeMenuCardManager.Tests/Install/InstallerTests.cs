@@ -210,7 +210,7 @@ public class InstallerTests
             var before = InstallCheck.CardTree(t);
             int n = 0;
             var inst = new Installer { BeforeCopy = _ => { if (++n == 5) throw new IOException("disk full"); } };
-            Assert.StartsWith("install failed while staging", Assert.Throws<InstallException>(() => inst.Run(target, src, "s")).Message);
+            Assert.StartsWith("could not copy Aether to the card", Assert.Throws<InstallException>(() => inst.Run(target, src, "s")).Message);
             Assert.Empty(InstallCheck.Diff(InstallCheck.CardTree(t), before));
         }
     }
@@ -247,7 +247,7 @@ public class InstallerTests
             var lb = File.ReadAllBytes(src.Launcher);
             lb[0x10] ^= 1;                                                       // the body-size field: the header CRC fails
             File.WriteAllBytes(src.Launcher, lb);
-            Assert.Contains("LAUNCHER.BIN rejected", Assert.Throws<InstallException>(() => Installer.Install(target, src)).Message);
+            Assert.Contains("own Aether files are damaged", Assert.Throws<InstallException>(() => Installer.Install(target, src)).Message);
             File.Delete(Path.Combine(src.DataDir, "ART.PAK"));
             Assert.Contains("missing data file(s): ART.PAK", Assert.Throws<InstallException>(() => Installer.Install(target, src)).Message);
             Assert.Contains("theme", Assert.Throws<InstallException>(() => Installer.Install(target,

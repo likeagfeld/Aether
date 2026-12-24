@@ -91,7 +91,7 @@ public sealed record MenuSettings
         void Bad(string k) => note ??= $"{k}: a value the menu does not recognize (it keeps the previous one)";
         var lines = Lines(text);
         const string Ignored = ": the menu ignores the whole file and uses its defaults (its next save rewrites it)";
-        if (lines == null) return s with { Note = "SETTINGS.INI has a line over 255 bytes or a NUL byte" + Ignored };
+        if (lines == null) return s with { Note = "The menu's settings file on the card is damaged" + Ignored };
         var pad = Buttons.ToCharArray();
         bool global = true;
         foreach (var (raw, _) in lines)
@@ -100,12 +100,12 @@ public sealed record MenuSettings
             if (t == "" || t[0] == '#') continue;
             if (t[0] == '[')
             {
-                if (!t.Contains(']')) return new MenuSettings { Note = "SETTINGS.INI has a section line with no ']'" + Ignored };
+                if (!t.Contains(']')) return new MenuSettings { Note = "The menu's settings file on the card is damaged" + Ignored };
                 global = t[1..t.IndexOf(']')].Trim(' ', '\t') == "";          // "[]" is the global section again (ini.c)
                 continue;
             }
             int eq = t.IndexOf('=');
-            if (eq < 0) return new MenuSettings { Note = "SETTINGS.INI has a line with no '='" + Ignored };
+            if (eq < 0) return new MenuSettings { Note = "The menu's settings file on the card is damaged" + Ignored };
             if (!global) continue;
             string k = t[..eq].Trim(' ', '\t'), v = t[(eq + 1)..].Trim(' ', '\t');
             bool OnOff(bool keep, bool named)
@@ -151,7 +151,7 @@ public sealed record MenuSettings
         }
         if (s.SavesFirst == 0) s = s with { Saves = true, SavesFirst = 2 };          // never decided: on, Share
         string p = new(pad);
-        if (p.Distinct().Count() != Buttons.Length) { p = Buttons; note ??= "the pad_* keys name one button twice: the menu uses the defaults"; }
+        if (p.Distinct().Count() != Buttons.Length) { p = Buttons; note ??= "two button settings use the same button: the menu uses the default buttons"; }
         return s with { Pad = p, Note = note };
     }
 
@@ -205,7 +205,7 @@ public sealed record MenuSettings
             }
             if (!skip) sb.Append(raw).Append(eol is "\r\n" ? "\r\n" : "\n");
         }
-        if (sb.Length > MaxBytes) throw new FormatException($"SETTINGS.INI would be over {MaxBytes} B, which the menu refuses");
+        if (sb.Length > MaxBytes) throw new FormatException(global::VibeMenuCardManager.Core.About.AppLog.Say($"the settings would not fit the menu's settings file", $"SETTINGS.INI would be over {MaxBytes} B, which the menu refuses"));
         return sb.ToString();
     }
 

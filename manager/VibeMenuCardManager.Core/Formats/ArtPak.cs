@@ -83,7 +83,7 @@ public static class ArtPak
     {
         var ents = entries.ToList();
         if (ents.Count > MaxEntries)
-            throw new FormatException($"ART.PAK would hold {ents.Count} entries, over the menu's {MaxEntries} (SPEC 5.9)");
+            throw new FormatException($"too many covers for the menu: {ents.Count}, and it holds {MaxEntries}");
         ents = [.. ents.OrderBy(e => e, Comparer<ArtEntry>.Create(Cmp))];      // stable: equal (key, disc) keep their order
         uint tableOff = CommonHeader.Size, tableSize = (uint)(Ent * ents.Count);
         uint dataOff = (uint)Align(tableOff + tableSize);

@@ -97,7 +97,7 @@ public sealed class CheatsWindow : Window
                             [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted"), TextWrapping = TextWrapping.Wrap },
             SlotsText,
         } };
-        if (readOnly) head.Children.Add(new TextBlock { Text = "Read only: " + (readOnlyWhy ?? "this card's CHEATS.PAK does not read"), [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Warn"), TextWrapping = TextWrapping.Wrap });
+        if (readOnly) head.Children.Add(new TextBlock { Text = "Read only: " + (readOnlyWhy ?? "this card's cheats could not be read"), [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Warn"), TextWrapping = TextWrapping.Wrap });
         // the edit panel: its rows fixed but the codes list, which takes what height is left (at least 60 px)
         EditPanel = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,Auto,*,Auto,Auto,Auto"), RowSpacing = 8, Margin = new Thickness(16, 8),
                                ClipToBounds = true, [Grid.RowProperty] = 2, Children =

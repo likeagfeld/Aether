@@ -202,8 +202,8 @@ public sealed class DreamPiSetupTests : IDisposable
         var steps = new Steps();
         Assert.False(await s.InstallAsync(steps));
         Assert.Equal(StepState.Failed, steps.Last("file").State);
-        Assert.Contains(FakePi.Md5(_pi.HelperOnPi), steps.Last("file").Detail);
-        Assert.Contains(new SetupKit().HelperMd5(), steps.Last("file").Detail);
+        Assert.Contains("not the one this Card Manager installs", steps.Last("file").Detail);
+        Assert.Contains(VibeMenuCardManager.Core.About.AppLog.Lines(), l => l.Contains(new SetupKit().HelperMd5()));       // which file it expected: in the log
         Assert.Equal(StepState.Waiting, steps.Last("routes").State);
     }
 
@@ -214,7 +214,7 @@ public sealed class DreamPiSetupTests : IDisposable
         using var s = await Trusted();
         var plan = await s.PreviewAsync();
         Assert.True(plan.Shared);
-        Assert.Contains(plan.Steps, x => x.StartsWith("Rudger's switchboard helper already answers", StringComparison.Ordinal));
+        Assert.Contains(plan.Steps, x => x.StartsWith("A helper already answers dial code 7926", StringComparison.Ordinal));
         Assert.Contains(plan.Steps, x => x.StartsWith("Remove an earlier Aether helper service", StringComparison.Ordinal));
         Assert.Null(plan.PageUrl);
         var steps = new Steps();
@@ -237,7 +237,7 @@ public sealed class DreamPiSetupTests : IDisposable
         Assert.Equal(7, st.HelperVersion);
         Assert.Equal("-1", st.Room);
         Assert.Equal("current", st.UpdateResult);
-        Assert.StartsWith("Routes OK, restored at ", st.RoutesText);
+        Assert.StartsWith("Dial codes OK, put back at ", st.RoutesText);
         Assert.Equal("channel", st.Source);                         // the service's default, as its status says
 
         var checks = await s.TestAsync();

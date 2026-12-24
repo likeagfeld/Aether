@@ -28,7 +28,7 @@ public sealed record ResolvedVolume(string? Id, string FinalPath, VolumeKind Kin
 /// <summary>The card's folder no longer resolves to the volume and path the user confirmed (review-2: a SUBST or junction
 /// retargeted during a write). Nothing more is written.</summary>
 public sealed class CardChangedException(string root, string confirmed, string now)
-    : IOException($"the card changed under {root} after it was confirmed (confirmed {confirmed}, now {now}): stopped, nothing more written");
+    : IOException(global::VibeMenuCardManager.Core.About.AppLog.Say($"the card at {root} changed while it was being written (unplugged or swapped?): stopped, nothing more written", $"the card changed under {root} after it was confirmed (confirmed {confirmed}, now {now}): stopped, nothing more written"));
 
 public static partial class VolumeResolver
 {

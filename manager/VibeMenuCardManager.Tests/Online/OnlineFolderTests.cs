@@ -94,7 +94,7 @@ public class OnlineFolderTests
         string there = Path.Combine(outDir, Name);
         Directory.CreateDirectory(there);
         File.WriteAllText(Path.Combine(there, "x.txt"), "x");
-        Assert.Contains("already there", Assert.Throws<OnlinePatchException>(() => OnlinePatcher.WriteFolder(d, outDir, singleBin: false)).Message);
+        Assert.Contains("could not be made", Assert.Throws<OnlinePatchException>(() => OnlinePatcher.WriteFolder(d, outDir, singleBin: false)).Message);
         Assert.Equal(["x.txt"], Directory.GetFiles(there).Select(f => Path.GetFileName(f)));
         Assert.Equal([Name], Directory.GetFileSystemEntries(outDir).Select(Path.GetFileName));
     }

@@ -315,7 +315,7 @@ public static class CardBuilder
                 jp = new JsonObject { ["status"] = "OK", ["font"] = "NotoSansJP-Regular.otf", ["rendered"] = rendered, ["scaled"] = scaled,
                                       ["cropped"] = 0, ["too_tall"] = tooTall, ["denominator"] = $"{jpKeys.Count} matched keys with a JP title" };
                 if (tooTall.Count > 0)
-                    jp["warning"] = $"{tooTall.Count} JP title(s) taller than the 16-row bitmap even at 10 px: no JP bitmap, the menu shows the title as text";
+                    jp["warning"] = global::VibeMenuCardManager.Core.About.AppLog.Say($"{tooTall.Count} Japanese title(s) are too tall to draw: the menu shows them as plain text", $"{tooTall.Count} JP title(s) taller than the 16-row bitmap even at 10 px: no JP bitmap, the menu shows the title as text");
             }
 
         int found = 0, injected = 0;
@@ -406,8 +406,8 @@ public static class CardBuilder
     /// (report jp.status SKIPPED), else null. Every caller shows it: the titles are never skipped silently.</summary>
     public static string? JpWarning(BuildResult r) =>
         r.Report["jp"]?["status"]?.GetValue<string>() == "SKIPPED"
-            ? $"JP titles were NOT rendered: {r.Report["jp"]!["reason"]} ({r.Report["jp"]!["denominator"]}). " +
-              "Reinstall Aether Card Manager (its fonts/NotoSansJP-Regular.otf is part of it), or pass the font with --font."
+            ? $"Japanese titles were not drawn: {r.Report["jp"]!["reason"]} ({r.Report["jp"]!["denominator"]}). " +
+              "Reinstall Aether Card Manager to fix this."
             : r.Report["jp"]?["warning"]?.GetValue<string>() is string w      // 4cdfc7b: titles too tall even at 10 px
                 ? $"{w} ({string.Join(", ", r.Report["jp"]!["too_tall"]!.AsArray().Select(k => k!.GetValue<string>()))})"
                 : null;

@@ -22,7 +22,7 @@ public static class CardWriteGuard
     {
         if (t.Refusal != null) return t.Refusal;
         if (t.NeedsFixedOverride)
-            return $"{t.Root} is on a fixed (non-removable) disk, {t.Volume.FinalPath} ({t.Volume.Id}). If this really is your SD card " +
+            return $"{t.Root} is on a fixed (non-removable) disk. If this really is your SD card " +
                    "(some USB card readers show as fixed disks), tick \"This is not my system drive\" for this volume and try again.";
         bool ok = await (ask ?? Dialog)(owner, action, t.Describe(action, writes));
         return ok ? null : $"{action}: cancelled, nothing was written";

@@ -249,7 +249,7 @@ public class OnlineRenameTests
         };
         var e = Assert.Throws<ApplyStoppedException>(() => CardEditSession.Apply(fs, load, Date, null, CancellationToken.None, onlineGames: Feed()));
         Assert.Contains("BOX.TGA", e.Message);
-        Assert.Contains("md5", e.Message);
+        Assert.Contains("changed while it was moved", e.Message);
         File.WriteAllBytes(box, File.ReadAllBytes(box)[..^1]);
         Assert.Equal(games, Games(t));
         Assert.False(File.Exists(Path.Combine(root, DiscSetOrganizer.Journal)));

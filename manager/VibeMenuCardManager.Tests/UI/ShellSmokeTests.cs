@@ -147,9 +147,9 @@ public class ShellSmokeTests
         });
         Assert.EndsWith("cancelled, nothing was written", declined);
         Assert.True(unchanged);
-        Assert.True(built.StartsWith("Built and installed: 17 images, 16 matched", StringComparison.Ordinal), built);
+        Assert.True(built.StartsWith("Built and installed: 17 images.", StringComparison.Ordinal), built);
         var text = Assert.Single(asked);
-        Assert.Contains("/menu.bin is never touched", text);
+        Assert.Contains("/menu.bin", text);
         Assert.True(File.Exists(Path.Combine(root, "autoboot.iso")) && File.Exists(Path.Combine(root, "aether", "ART.PAK")));
     }
 
@@ -169,7 +169,7 @@ public class ShellSmokeTests
             return w.Status.Text ?? "";
         });
         Assert.StartsWith("Built and installed:", status);
-        Assert.Contains("WARNING: JP titles were NOT rendered: font missing at", status);
+        Assert.Contains("WARNING: Japanese titles were not drawn: font missing at", status);
     }
 
     [Fact]
@@ -193,7 +193,7 @@ public class ShellSmokeTests
             return (a.Status.Text ?? "", b.Status.Text ?? "");
         });
         Assert.Contains("is on the system drive", sys);
-        Assert.Contains("LAUNCHER.BIN", partial);
+        Assert.Contains("Aether files are incomplete", partial);
         Assert.Empty(asked);
         Assert.Equal(before, card.Manifest());
     }

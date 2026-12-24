@@ -114,11 +114,11 @@ public class CardManagerWindowTests
             return w.Status.Text ?? "";
         });
         Assert.StartsWith("Saved:", status);
-        Assert.Contains("GAMES.DB, LIBRARY.IDX, ART.PAK rebuilt", status);
+        Assert.Contains("game list and covers rebuilt", status);
         var text = Assert.Single(asked);
         Assert.Contains("1 title override(s)", text);
         Assert.Contains("1 favorite change(s)", text);
-        Assert.Contains("1 loader override(s)", text);
+        Assert.Contains("1 loader choice(s)", text);
 
         var lib = LibraryIndex.Read(File.ReadAllBytes(Path.Combine(card.Dir, "aether", "LIBRARY.IDX")));
         var alphaEntry = lib.Entries.Single(e => e.Key == k1);
@@ -217,7 +217,7 @@ public class CardManagerWindowTests
             w.OpenCard(card.Dir);
             return Task.FromResult(w.Status.Text ?? "");
         });
-        Assert.Contains("no /aether/GAMES.DB", status);
+        Assert.Contains("is not set up for Aether yet", status);
     }
 
     static RgbaImage Solid(int w, int h, byte r, byte g, byte b)

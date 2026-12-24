@@ -61,7 +61,7 @@ public static class OwnTunnel
     public static async Task<TunnelDownload> InstallFilesAsync(HttpClient http, string root, CancellationToken ct = default)
     {
         var commit = (await Api(http, "commits/main", ct)).GetProperty("sha").GetString() ?? "";
-        if (commit.Length != 40 || !commit.All(Uri.IsHexDigit)) throw new InvalidDataException("GitHub did not name a commit for " + Repo + ".");
+        if (commit.Length != 40 || !commit.All(Uri.IsHexDigit)) throw new InvalidDataException(global::VibeMenuCardManager.Core.About.AppLog.Say("The NetLink tunnel could not be downloaded from GitHub. Try again later.", "GitHub did not name a commit for " + Repo + "."));
         var tree = await Api(http, "git/trees/" + commit + "?recursive=1", ct);
         var blobs = new Dictionary<string, string>();
         foreach (var e in tree.GetProperty("tree").EnumerateArray())
@@ -71,13 +71,13 @@ public static class OwnTunnel
         var got = new Dictionary<string, byte[]>();
         foreach (var name in FileNames.Append(ConfigName))
         {
-            if (!blobs.TryGetValue(name, out var want)) throw new InvalidDataException($"{name} is not in {Repo} at {commit}.");
+            if (!blobs.TryGetValue(name, out var want)) throw new InvalidDataException(global::VibeMenuCardManager.Core.About.AppLog.Say($"The NetLink tunnel's download is incomplete: nothing was installed. Try again later.", $"{name} is not in {Repo} at {commit}."));
             var url = $"https://raw.githubusercontent.com/{Repo}/{commit}/tunnel/{Uri.EscapeDataString(name)}";
             using var r = await http.GetAsync(url, ct);
             r.EnsureSuccessStatusCode();
             var b = await r.Content.ReadAsByteArrayAsync(ct);
             if (!string.Equals(BlobSha(b), want, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException($"{name} from {Repo} at {commit} does not match its git blob: nothing was installed.");
+                throw new InvalidDataException(global::VibeMenuCardManager.Core.About.AppLog.Say($"The NetLink tunnel's download was damaged: nothing was installed. Try again.", $"{name} from {Repo} at {commit} does not match its git blob: nothing was installed."));
             got[name] = b;
         }
 
@@ -238,7 +238,7 @@ public static class OwnTunnel
     public static async Task<string?> CheckVenvSupportAsync(ILocalRunner run, string python, CancellationToken ct = default)
     {
         var r = await run.RunAsync(python, ["-c", "import venv, ensurepip"], null, ct);
-        return r.Ok ? null : $"{python} cannot make a virtual environment (its venv/ensurepip modules are missing), which Aether's own tunnel needs so nothing is installed into your Python. Install Python from python.org, or choose another python.exe.";
+        return r.Ok ? null : $"{python} is missing parts the NetLink tunnel needs. Install Python from python.org, or choose another python.exe.";
     }
 
     /// <summary>Makes &lt;root&gt;\venv with `python` (the only thing the user's Python is asked to do), then installs
@@ -251,13 +251,14 @@ public static class OwnTunnel
         var r = await run.RunAsync(python, ["-m", "venv", venv], null, ct);
         var py = VenvPython(root);
         if (!r.Ok || !File.Exists(py))
-            throw new TunnelSetupException($"{python} could not make the tunnel's virtual environment in {venv}: {Last(r)}. Nothing was installed into your Python.");
+            throw new TunnelSetupException(global::VibeMenuCardManager.Core.About.AppLog.Say($"{python} could not set up the NetLink tunnel: {Last(r)}. Nothing was installed into your Python.", $"{python} could not make the tunnel's virtual environment in {venv}: {Last(r)}. Nothing was installed into your Python."));
         r = await run.RunAsync(py, ["-m", "pip", "install", "--disable-pip-version-check", "--no-input", .. Packages], null, ct);
         if (!r.Ok)
-            throw new TunnelSetupException($"The tunnel's packages ({string.Join(", ", Packages)}) did not install into its virtual environment: {Last(r)}");
+            throw new TunnelSetupException(global::VibeMenuCardManager.Core.About.AppLog.Say("What the NetLink tunnel needs could not be installed. Check the internet connection and try again.",
+                $"The tunnel's packages ({string.Join(", ", Packages)}) did not install into its virtual environment: {Last(r)}"));
         r = await run.RunAsync(py, ["-c", "import serial, requests, stun"], null, ct);
         if (!r.Ok)
-            throw new TunnelSetupException($"The tunnel's virtual environment is missing a package: {Last(r)}");
+            throw new TunnelSetupException($"The NetLink tunnel's setup is incomplete: {Last(r)}");
     }
 
     static string Last(CommandResult r) =>

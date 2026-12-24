@@ -215,7 +215,7 @@ public class SaveBrowseAndCheatTests
         h.Undo(load);
         Assert.False(CardEditSession.HasChanges(load));
         h.Redo(load);
-        Assert.Contains(CardEditSession.Describe(load), d => d.Contains("CHEATS.PAK", StringComparison.Ordinal));
+        Assert.Contains(CardEditSession.Describe(load), d => d.Contains("cheat changes", StringComparison.Ordinal));
         CardEditSession.Apply(new CardFs(card.Dir), load, 20261127, null, CancellationToken.None);
 
         var back = File.ReadAllBytes(Path.Combine(card.Dir, "aether", "CHEATS.PAK"));
@@ -231,7 +231,7 @@ public class SaveBrowseAndCheatTests
         Assert.Throws<ApplyStoppedException>(() => CardEditSession.Apply(new CardFs(card.Dir), stale, 20261127, null, CancellationToken.None));
         Assert.Equal(pak, File.ReadAllBytes(Path.Combine(card.Dir, "aether", "CHEATS.PAK")));
         stale.PendingRestoreRawFiles.Add(("/aether/CHEATS.PAK", pak));
-        Assert.Contains(PreSaveChecks.Run(card.Dir, stale, null, long.MaxValue), p => p.Contains("both staged", StringComparison.Ordinal));
+        Assert.Contains(PreSaveChecks.Run(card.Dir, stale, null, long.MaxValue), p => p.Contains("both waiting", StringComparison.Ordinal));
         // an unreadable file stays read only: the save refuses to replace it
         File.WriteAllBytes(Path.Combine(card.Dir, "aether", "CHEATS.PAK"), [1, 2, 3]);
         var bad = CardEditSession.Load(card.Dir, 20261127);

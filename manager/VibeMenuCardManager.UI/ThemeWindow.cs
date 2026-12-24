@@ -130,7 +130,7 @@ public sealed class ThemeWindow : Window
         }
         string? why = Problem();
         AddButton.IsEnabled = why == null;
-        Hint.Text = why ?? $"Saved as /aether/THEMES/{ThemeMaker.CleanName(NameBox.Text ?? "")}/ (THEME.INI and BG.BIN, {ThemeMaker.FileSize:N0} bytes).";
+        Hint.Text = why ?? $"Will be added to the card as {ThemeMaker.CleanName(NameBox.Text ?? "")} at Save changes.";
         Hint[!TextBlock.ForegroundProperty] = AppTheme.Dyn(why == null ? "Muted" : "Warn");
     }
 

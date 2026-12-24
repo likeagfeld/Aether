@@ -173,7 +173,7 @@ public sealed class Installer
         if (missing.Count > 0) throw new InstallException($"missing data file(s): {string.Join(", ", missing)}");
         var lb = File.ReadAllBytes(src.Launcher);
         try { LauncherHeader.Parse(lb); }
-        catch (FormatException e) { throw new InstallException($"LAUNCHER.BIN rejected: {e.Message}"); }
+        catch (FormatException e) { throw new InstallException(global::VibeMenuCardManager.Core.About.AppLog.Say($"the Card Manager's own Aether files are damaged: reinstall the Card Manager", $"LAUNCHER.BIN rejected: {e.Message}")); }
 
         string menu = Path.Combine(target, "menu.bin");     // never staged, never planned, never renamed: read only
         string? before = Sha(menu);
@@ -197,7 +197,7 @@ public sealed class Installer
             byte[]? old = Formats.CheatPak.ReadCardCopy(vm);
             byte[] merged;
             try { (merged, cheatsRep) = Formats.CheatPak.Merge(old, File.ReadAllBytes(src.Cheats)); }
-            catch (Formats.FormatException e) { throw new InstallException($"CHEATS.PAK rejected: {e.Message}"); }
+            catch (Formats.FormatException e) { throw new InstallException(global::VibeMenuCardManager.Core.About.AppLog.Say($"the cheat list could not be built: reinstall the Card Manager", $"CHEATS.PAK rejected: {e.Message}")); }
             string Temp(byte[] b) { string t = Path.GetTempFileName(); temps.Add(t); File.WriteAllBytes(t, b); return t; }
             sources.Add(($"aether/{Formats.CheatPak.Name}", Path.Combine(vm, Formats.CheatPak.Name), Temp(merged)));
             if ((cheatsRep.OldError != null || cheatsRep.Unreadable.Count > 0) && old != null)
@@ -205,8 +205,8 @@ public sealed class Installer
                 string bak = Formats.CheatPak.BakNameFor(vm);
                 sources.Add(($"aether/{bak}", Path.Combine(vm, bak), Temp(old)));
                 cheatsBak = cheatsRep.OldError != null
-                    ? $"CHEATS.PAK: the card's copy did not read ({cheatsRep.OldError}): the shipped cheats were installed and the card's copy kept as {bak}"
-                    : $"CHEATS.PAK: the cheats of {string.Join(", ", cheatsRep.Unreadable)} on the card did not read: the shipped ones were " +
+                    ? global::VibeMenuCardManager.Core.About.AppLog.Say($"the cheats on the card could not be read: the standard cheats were installed and the card's copy kept as {bak}", $"CHEATS.PAK: the card's copy did not read ({cheatsRep.OldError}): the shipped cheats were installed and the card's copy kept as {bak}")
+                    : $"the cheats of {string.Join(", ", cheatsRep.Unreadable)} on the card did not read: the shipped ones were " +
                       $"installed for them, every other game's choices were kept, and the card's copy was kept as {bak}";
             }
         }
@@ -257,14 +257,14 @@ public sealed class Installer
             catch (Core.Card.CardChangedException e)
             {
                 // the target now resolves to another card: touch nothing more there (no cleanup through the changed path)
-                throw new InstallException($"install stopped while staging: {e.Message}; the staged {StageSuffix} files and the folders " +
-                                           "staging made stay on the card you confirmed (transient, never read); nothing there was replaced", e);
+                throw new InstallException($"the update stopped: {e.Message}; leftover {StageSuffix} files " +
+                                           "may remain on the card (they are harmless); nothing there was replaced", e);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 foreach (var s in staged.Append(tmp)) TryDelete(s);
                 DropNewDirs();
-                throw new InstallException($"install failed while staging: {label}: {e.Message}", e);
+                throw new InstallException(global::VibeMenuCardManager.Core.About.AppLog.Say($"could not copy Aether to the card ({e.Message}); nothing on the card was replaced", $"install failed while staging: {label}: {e.Message}"), e);
             }
             staged.Add(tmp);
             Meter?.Done(label);
@@ -311,7 +311,7 @@ public sealed class Installer
         // an empty SAVES (2026-11-27, when Settings > Import wrote IMPORT.SEL there before any launch had made it)
         try { Directory.CreateDirectory(Path.Combine(vm, "SAVES")); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        { warnings.Add($"could not make /aether/SAVES: {e.Message}; the menu makes it when it needs it"); }
+        { warnings.Add($"could not make the saves folder ({e.Message}); the menu makes it when it needs it"); }
         // 0.2, the cheat trip marker (menu/app/sd.h): the in-game reset leaves the Satiator in /aether/trip after the
         // cheats stopped, and the menu finds TripMark there; kept as it is when present
         try
@@ -321,7 +321,7 @@ public sealed class Installer
             if (!File.Exists(Path.Combine(trip, TripMark))) File.WriteAllBytes(Path.Combine(trip, TripMark), TripText);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        { warnings.Add($"could not make /aether/trip/{TripMark}: {e.Message}; the menu makes it at its next start"); }
+        { warnings.Add(global::VibeMenuCardManager.Core.About.AppLog.Say($"a small helper file could not be written ({e.Message}); the menu makes it at its next start", $"could not make /aether/trip/{TripMark}: {e.Message}; the menu makes it at its next start")); }
 
         if (Directory.EnumerateFiles(target).Any(f => string.Equals(Path.GetFileName(f), "autoboot.elf", StringComparison.OrdinalIgnoreCase)))
             warnings.Add("/autoboot.elf is on the card: the Satiator menu may start it before /autoboot.iso (unverified); it was left as it is");

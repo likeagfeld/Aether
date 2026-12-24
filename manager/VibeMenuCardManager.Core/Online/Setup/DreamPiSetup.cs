@@ -51,8 +51,8 @@ public sealed class SetupStatus
     {
         null => "Not checked yet",
         false => "7926 goes to another server",
-        true when RoutesRestored is { } t => "Routes OK, restored at " + Local(t),
-        _ => "Routes OK",
+        true when RoutesRestored is { } t => "Dial codes OK, put back at " + Local(t),
+        _ => "Dial codes OK",
     };
 
     public static string Local(DateTimeOffset t) => t.ToLocalTime().ToString("d MMM yyyy, HH:mm", CultureInfo.InvariantCulture);
@@ -191,7 +191,7 @@ public sealed class DreamPiSetup : ISetupTarget
                     e.Fingerprint);
             }
             return new ConnectOutcome(ConnectKind.KeyChanged,
-                $"{t} answered with a different host key than the one this PC trusted. That can mean the {Machine} was re-imaged, or that something else is answering at that address. Nothing was sent. If you re-imaged it, remove {t.Key} from {_known.Path} and connect again.",
+                $"{t} is not the computer this PC trusted before. Nothing was sent. If you re-imaged your {Machine}, remove {t.Key} from {_known.Path} and connect again.",
                 e.Fingerprint, trusted);
         }
         catch (SshAuthFailedException)
@@ -277,7 +277,7 @@ public sealed class DreamPiSetup : ISetupTarget
         {
             ("copy", pi ? "Copy the installer to the DreamPi" : "Copy the installer to " + Name),
             ("install", "Run the installer"),
-            ("helper", shared ? "Rudger's switchboard helper is running" : "The helper is running"),
+            ("helper", shared ? "The helper is running" : "The helper is running"),
             ("file", "The helper is this version"),
         };
         if (ConfigPath != null) steps.Add(("routes", "Dial code 7926 is in place"));
@@ -305,18 +305,18 @@ public sealed class DreamPiSetup : ISetupTarget
         Go("helper");
         var a = await Run(RunningCommand(shared), ct);
         if (a.Output.Trim() != "active")
-            return Fail("helper", $"{(Kind == RemoteKind.Mac ? "net.aether.sbhelper" : shared ? "sbhelper" : "aether-sbhelper")} is {First(a.Output, a.Error)}. See View recent log.");
-        Ok("helper", Kind == RemoteKind.Mac ? "net.aether.sbhelper" : shared ? "sbhelper" : "aether-sbhelper");
+            return Fail("helper", global::VibeMenuCardManager.Core.About.AppLog.Say("The helper is not running. See View recent log.", $"{(Kind == RemoteKind.Mac ? "net.aether.sbhelper" : shared ? "sbhelper" : "aether-sbhelper")} is {First(a.Output, a.Error)}"));
+        Ok("helper", "running");
 
-        if (shared) progress.Report(new SetupStep("file", T("file"), StepState.Skipped, "Rudger's switchboard helper is his own"));
+        if (shared) progress.Report(new SetupStep("file", T("file"), StepState.Skipped, "Not checked: the helper already on this DreamPi is used"));
         else
         {
             Go("file");
             var m = await Run(Kind == RemoteKind.Mac ? "md5 -r ~/aether-sbhelper/sbhelper.py" : "md5sum ~/aether-sbhelper/sbhelper.py", ct);
             string want = _kit.HelperMd5();
             if (!m.Output.TrimStart().StartsWith(want, StringComparison.Ordinal))
-                return Fail("file", $"~/aether-sbhelper/sbhelper.py is not the helper this Card Manager carries (md5 {First(m.Output, m.Error).Split(' ')[0]}, expected {want}).");
-            Ok("file", "md5 " + want[..8]);
+                return Fail("file", global::VibeMenuCardManager.Core.About.AppLog.Say($"The helper there is not the one this Card Manager installs. Click Install again.", $"~/aether-sbhelper/sbhelper.py is not the helper this Card Manager carries (md5 {First(m.Output, m.Error).Split(' ')[0]}, expected {want})."));
+            Ok("file", "as installed");
         }
 
         if (ConfigPath != null)
@@ -332,7 +332,7 @@ public sealed class DreamPiSetup : ISetupTarget
         {
             Go("watch");
             var w = await Run("systemctl is-active aether-routes.timer", ct);
-            if (w.Output.Trim() != "active") return Fail("watch", "aether-routes.timer is " + First(w.Output, w.Error));
+            if (w.Output.Trim() != "active") return Fail("watch", "the 15-minute check is " + First(w.Output, w.Error));
             Ok("watch");
         }
         return true;
@@ -350,7 +350,7 @@ public sealed class DreamPiSetup : ISetupTarget
     public async Task<List<SetupCheck>> TestAsync(CancellationToken ct = default)
     {
         var st = await StatusAsync(ct);
-        var list = new List<SetupCheck> { SetupChecks.Helper(st.Running, st.Running ? (st.Shared ? "Rudger's switchboard helper (sbhelper) is running" : "the helper's service is running") : null, Kind) };
+        var list = new List<SetupCheck> { SetupChecks.Helper(st.Running, st.Running ? (st.Shared ? "the helper already on this DreamPi is running" : "the helper's service is running") : null, Kind) };
         if (ConfigPath != null)
         {
             var rt = await Run($"python3 ~/aether-sbhelper/aether_service.py ensure-routes {ConfigPath} --dry-run", ct);
@@ -438,7 +438,7 @@ public static class SetupChecks
               kind switch
               {
                   RemoteKind.DreamPi or RemoteKind.Linux => "Click Update helper to install it again, or View recent log to see why it stopped.",
-                  RemoteKind.Mac => "Log in to that Mac once (the helper is a launch agent of that user), or click Update helper.",
+                  RemoteKind.Mac => "Log in to that Mac once, or click Update helper.",
                   _ => "Click Update helper to install it again; on Windows, sign out and in again to start the task.",
               });
 
@@ -457,7 +457,7 @@ public static class SetupChecks
     {
         if (url == null)
             return new("The companion page answers", false, "its address is not known yet",
-                       "Run Install or Update helper once: the installer prints the page's address.");
+                       "Run Install or Update helper once, then test again.");
         bool up = await probe(url, ct);
         return up ? new("The companion page answers", true, url)
                   : new("The companion page answers", false, url + " did not answer from this PC",

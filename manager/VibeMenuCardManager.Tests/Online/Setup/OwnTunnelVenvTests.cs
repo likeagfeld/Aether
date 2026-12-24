@@ -47,7 +47,7 @@ public class OwnTunnelVenvTests : IDisposable
     {
         var run = Runner(venvExit: 1);
         var x = await Assert.ThrowsAsync<TunnelSetupException>(() => OwnTunnel.PrepareVenvAsync(run, Py, _root));
-        Assert.Contains("virtual environment", x.Message);
+        Assert.Contains("could not set up the NetLink tunnel", x.Message);
         Assert.Single(run.Ran);                                                 // no pip, and never the user's pip
     }
 
@@ -55,7 +55,8 @@ public class OwnTunnelVenvTests : IDisposable
     public async Task A_failed_package_install_is_said_plainly()
     {
         var x = await Assert.ThrowsAsync<TunnelSetupException>(() => OwnTunnel.PrepareVenvAsync(Runner(pipExit: 1), Py, _root));
-        Assert.Contains("pystun3", x.Message);
+        Assert.Contains("could not be installed", x.Message);
+        Assert.Contains(VibeMenuCardManager.Core.About.AppLog.Lines(), l => l.Contains("pystun3"));       // which packages: in the log
         var y = await Assert.ThrowsAsync<TunnelSetupException>(() => OwnTunnel.PrepareVenvAsync(Runner(importExit: 1), Py, _root));
         Assert.Contains("stun", y.Message);
     }
@@ -67,7 +68,7 @@ public class OwnTunnelVenvTests : IDisposable
         Assert.Null(await OwnTunnel.CheckVenvSupportAsync(ok, Py));
         Assert.Equal(["-c", "import venv, ensurepip"], ok.Ran.Single().Args);
         var no = new LocalSetupTests.FakeRunner((_, _, _) => new(1, "", "ModuleNotFoundError: No module named 'ensurepip'"));
-        Assert.Contains("virtual environment", await OwnTunnel.CheckVenvSupportAsync(no, Py));
+        Assert.Contains("is missing parts the NetLink tunnel needs", await OwnTunnel.CheckVenvSupportAsync(no, Py));
     }
 
     [Fact]

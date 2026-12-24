@@ -82,7 +82,7 @@ public static class OlderVersion
         {
             bool program = Directory.Exists(picked) && IsProgramFolder(picked);
             return new Report(picked, [], [], program
-                ? $"Nothing to import from {picked}: the Card Manager keeps nothing of yours in its own folder. Your settings, PC backups and online setup are in {appData}, which every version uses, so this version already has them. Your games, covers and edits are on the card."
+                ? $"Nothing to import from {picked}: this version already has your settings and PC backups."
                 : $"No Card Manager settings were found in {picked}.");
         }
 

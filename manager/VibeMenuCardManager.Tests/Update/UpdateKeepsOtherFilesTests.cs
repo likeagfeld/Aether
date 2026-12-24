@@ -259,7 +259,7 @@ public class UpdateKeepsOtherFilesTests
         Assert.Equal(["Saturn [my games]", "Saturn [my games].old"], Directory.GetDirectories(t.Dir, "Saturn*").Select(Path.GetFileName).Order());
         string notice = AppUpdate.OldFolderNotice(app)!;
         Assert.Contains(old, notice);
-        Assert.Contains("1 file there is not among this version's own files (for example My older disc.cue)", notice);
+        Assert.Contains("1 file there is not the Card Manager's own (for example My older disc.cue)", notice);
     }
 
     [Fact]
@@ -433,7 +433,7 @@ public class UpdateKeepsOtherFilesTests
         var e = Assert.Throws<UpdateException>(() => AppUpdate.Plan(app, staged));
         if (what.EndsWith("list", StringComparison.Ordinal))
         {
-            Assert.Contains("no list of its own files", e.Message);
+            Assert.Contains("this copy cannot update itself", e.Message);
             Assert.Throws<UpdateException>(() => AppUpdate.Installed(app));
         }
         else Assert.Contains(Path.Combine(app, what == "folder" ? Path.GetDirectoryName(mineToo)! : mineToo), e.Message);
@@ -710,7 +710,7 @@ public class UpdateKeepsOtherFilesTests
         var after = Snapshot(app);                      // and nothing else was moved either: found before the first move
         Assert.True(before.Count == after.Count && before.All(f => after.TryGetValue(f.Key, out string? text) && text == f.Value),
                     $"gone [{string.Join(", ", before.Keys.Except(after.Keys))}] new [{string.Join(", ", after.Keys.Except(before.Keys))}]\n{LogOf(t.Dir)}");
-        Assert.Contains("AetherCardManager.dll", File.ReadAllText(Path.Combine(t.Dir, "failed.txt")));
+        Assert.Contains("AetherCardManager.dll", LogOf(t.Dir));                 // which file: in the log, not on the screen
         InPlace(app, mine, "after the run");
         WaitFor(Path.Combine(t.Dir, "restarted.txt"));
         Forget(Path.Combine(t.Dir, "restarted.txt"));
