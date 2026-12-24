@@ -99,6 +99,7 @@ static int32_t s_sel_item = -1;
 static om_ut s_brand1, s_brand_on, s_clk, s_count, s_noart, s_rc, s_selflag, s_pillstar;
 static om_ut s_hint[OM_NHINTS], s_badge[OM_NHINTS], s_folder[2], s_star[2], s_globe[2];   /* globe: the Online row */
 static uint32_t s_status_serial;
+#define HAS(what) ((om_drive_now->can & (what)) != 0)       /* OM_DRV_*: with no card nothing is kept, and nothing says so */
 static uint8_t s_status_auto;
 static int16_t s_badge_x[OM_NHINTS], s_label_x[OM_NHINTS];
 static om_style Sty;
@@ -1086,7 +1087,7 @@ static OM_COLD void toggle_fav(const om_card *c)
     {
         ph_mark pm = ph_now();
         sd_quiet();
-        w = om_persist_save_list(&s_ps.favs, &c->lib, OM_PATH_FAVS);
+        w = HAS(OM_DRV_WRITES) ? om_persist_save_list(&s_ps.favs, &c->lib, OM_PATH_FAVS) : OM_OK;
         ph_add(PH_SAVE, pm);
     }
     if (w != 0) {
@@ -1497,7 +1498,7 @@ static PG_COLD void pg_save(void)
 {
     uint32_t len = 0, n = 0;
     int rc;
-    if (!s_pg_id[0]) return;                               /* no game id (a Disc row's change): nothing to keep */
+    if (!s_pg_id[0] || !HAS(OM_DRV_WRITES)) return;        /* no game id (a Disc row's change): nothing to keep */
     if (s_dn && s_pg.id[0]) s_pg.disc = s_dcode;
     sd_quiet();                                            /* the music's and any art job's files closed */
     om_loading_preload_pause();
@@ -1943,7 +1944,7 @@ static OM_COLD void launch_selected(om_card *c, const om_tree *t, Uint8 area, co
     s_on_pend = 0;                                         /* g is refilled below: a parked launch's is gone */
     if (om_browse_close_fill(&s_b)) list_changed(0);      /* its fill lives in ONLINE.BIN, which a launch overwrites */
     s_ret_link = (uint8_t)(room || om_browse_in_aether(&s_b, row));   /* ONLINE.INI ret=1 at the commit point */
-    if (s_ret_link && !room && (s_ovg.aonline || !(om_drive_now->can & OM_DRV_STARTS))) {
+    if (s_ret_link && !room && (s_ovg.aonline || !HAS(OM_DRV_STARTS))) {
         s_launch_pick = 0xFFFFu;
         om_online_keep.idx = row;
         online_row(bufs, OM_ON_KEY_HOST);
@@ -2093,6 +2094,7 @@ static OM_COLD void save_settings(void)
     char msg[OM_TOAST_MSG];
     ph_mark pm = ph_now();
     int rc;
+    if (!HAS(OM_DRV_WRITES)) return;
     sd_quiet();                                            /* also frees SET_IN/SET_OUT's stage slots (the art job) */
     rc = om_persist_save_settings(&s_ps, SET_IN, SET_OUT);
     om_audio_save_state();                                 /* a safe moment for MUSICPOS.TXT too */
@@ -2487,7 +2489,7 @@ static OM_COLD void boot_online_read(void)
     uint32_t n;
     int clear;
     om_online_keep.debug = (uint8_t)(om_sd_size("/aether/DEBUG.INI", &n) == 0);   /* online at once, debug */
-    if (!(om_drive_now->can & OM_DRV_READS)) {             /* its games come from the helper, and a room's game ends in a
+    if (!HAS(OM_DRV_READS)) {             /* its games come from the helper, and a room's game ends in a
                                                             * cold boot here: online, and on our room if there is one */
         s_boot_ob = OM_OB_BACK;
         return;
@@ -2619,7 +2621,7 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
         }
     }
     pad_map_changed();                                             /* SETTINGS.INI's button map */
-    om_audio_settings(s_ps.set.music, s_ps.set.music_vol, s_ps.set.sfx);   /* Sounds off honoured by buffered presses */
+    om_audio_settings(s_ps.set.music && HAS(OM_DRV_READS), s_ps.set.music_vol, s_ps.set.sfx);   /* Sounds off honoured by buffered presses */
     apply_view(c);
     if (s_ps.set.reselect && s_ps.recent.n)          /* the last-played game, in its folder (before the */
         om_browse_reveal(&s_b, s_ps.recent.idx[0]);  /* first art read); hidden or gone: the top, no message (M3.5 7) */
@@ -2797,7 +2799,7 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
                 s_safe_flush = 1;
             }
             if (f & OM_OV_ANIM) om_toast_init(&s_toast, s_ps.set.anim, om_anim_frames(150, s_ps.set.anim, 0, s_fps));
-            if (f & OM_OV_SOUND) om_audio_settings(s_ps.set.music, s_ps.set.music_vol, s_ps.set.sfx);
+            if (f & OM_OV_SOUND) om_audio_settings(s_ps.set.music && HAS(OM_DRV_READS), s_ps.set.music_vol, s_ps.set.sfx);
             if (f & OM_OV_PAD) pad_map_changed();                  /* badges and hints, live */
             if (f & OM_OV_SAVER) idle_rearm();                     /* the new timeout, from now */
             if (f & (OM_OV_CLOSED | OM_OV_UNBIND)) om_sfx(OM_SFX_BACK);
