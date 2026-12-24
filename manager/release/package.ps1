@@ -9,6 +9,14 @@
 #
 # Usage (PowerShell, repo root or anywhere):
 #   pwsh manager/release/package.ps1 [-Rids win-x64,linux-x64] [-SkipMenuBuild] [-OutDir build/dist] [-Final | -Beta] [-Build yyyyMMdd.HHmm]
+#                                    [-AllowNoMusicPin]
+#
+# The menu music (BGM.MUS, 945 MB) is in no package: it is its own download, once per PC (Core/Music). It is uploaded
+# once, by hand, as an asset of a release of its own (the tag in Core/Music/music-manifest.json's base_url), and every
+# build pins it there by size and SHA-256: manager/release/music_manifest.py writes that file. A package build is
+# refused while the pin is empty (-p:AetherMusicPin=required, Core/Music/Music.targets) or is not the music built here;
+# -AllowNoMusicPin packages anyway, for a build that is not a release (its Card Manager then offers no music).
+# This run leaves the music at build/dist_music/BGM.MUS, beside the packages' own folder, never in it.
 #
 # Numbered betas: manager/release/BETA holds the beta number (0: none). -Beta cuts the next one: it writes N+1 there and
 # commits that file alone ("Aether <ver> beta N") before HEAD is exported, so the menu (the startup tag, the build string
@@ -29,7 +37,7 @@
 # Beside them, Aether-<ver>[-betaN]-release-files.zip holds the release folder as plain files with a pinned tools/ for the
 # command line (section 4a); it is in SHA256SUMS.txt with the rest.
 #
-# Every package bundles: the release folder (autoboot.iso, LAUNCHER.BIN, VRTILES.BIN, LOADBG.BIN, BGM.MUS, THEMES,
+# Every package bundles: the release folder (autoboot.iso, LAUNCHER.BIN, VRTILES.BIN, LOADBG.BIN, THEMES,
 # the compat tables, CHEATS.PAK, GAMES.DB, jp_titles.json -- CardPipeline.ReleaseRequired/BuildOptionsFor), the cover pack
 # (covers/COVERS.PAK, Core/Art/CoverPack.cs DefaultPath) and the Noto Sans JP font (fonts/NotoSansJP-Regular.otf,
 # Core/Art/TitleRenderer.cs DefaultFontPath) -- all next to the exe, so a packaged Prepare SD Card finds them with no
@@ -46,6 +54,8 @@ param(
     [string]$ReleaseDirOverride,
     [switch]$Final,
     [switch]$Beta,
+    # a package whose Card Manager pins no menu music (never a release): skips the pin's checks
+    [switch]$AllowNoMusicPin,
     [ValidatePattern('^\d{8}\.\d{4}$')]
     [string]$Build = [DateTime]::UtcNow.ToString("yyyyMMdd.HHmm")
 )
@@ -80,11 +90,14 @@ $Prerelease = -not $Final
 # the build identity every publish below embeds (Directory.Build.props) and version.json repeats
 $Identity = @("-p:AetherBuild=$Build", "-p:AetherCommit=$Sha", "-p:AetherPrerelease=$($Prerelease.ToString().ToLowerInvariant())",
               "-p:AetherBeta=$BetaN")
+if ($AllowNoMusicPin) { Warn "-AllowNoMusicPin: the menu music's pin is not checked -- this is not a releasable package" }
+else { $Identity += "-p:AetherMusicPin=required" }   # Core/Music/Music.targets: no publish with an empty or unpinned manifest
 
 $ExportDir = Join-Path $Root "build/dist_src"
 $ReleaseDir = Join-Path $Root "build/dist_release"
 $PubRoot = Join-Path $Root "build/dist_pub"
 $PkgRoot = Join-Path $Root "build/dist_pkg"
+$MusicDir = Join-Path $Root "build/dist_music"   # the menu music, its own download: beside the packages, in none of them
 $DistDir = if ([System.IO.Path]::IsPathRooted($OutDir)) { $OutDir } else { Join-Path $Root $OutDir }   # an absolute -OutDir as it is
 
 # =========================================================================================================
@@ -200,7 +213,9 @@ Copy-Item $JpTitles (Join-Path $ReleaseDir "jp_titles.json")
 
 $Bgm300 = Join-Path $Root "build/music/BGM300.MUS"
 $MusicSrc = Join-Path $Root "build/music/vmii_master_22k_s16.wav"
-$BgmOut = Join-Path $ReleaseDir "BGM.MUS"
+if (Test-Path $MusicDir) { Remove-Item -Recurse -Force $MusicDir }
+New-Item -ItemType Directory -Force -Path $MusicDir | Out-Null
+$BgmOut = Join-Path $MusicDir "BGM.MUS"
 if (Test-Path $Bgm300) {
     # The original WAV master is gone. BGM300.MUS is the ready-made, already-trimmed replacement (the DJ Mute
     # City mix with its first 300 s cut, start position 0) -- used as-is, never rebuilt from the WAV master,
@@ -228,6 +243,11 @@ if (Test-Path $Bgm300) {
     Write-Host "Built BGM.MUS (trimmed from 5:00)"
 } else {
     throw "neither build/music/BGM300.MUS nor build/music/vmii_master_22k_s16.wav is present; BGM.MUS cannot be produced"
+}
+# The music built here must be the file every Card Manager of this build will accept: the pin in the clean export.
+if (-not $AllowNoMusicPin) {
+    PyRun @((Join-Path $ExportDir "manager/release/music_manifest.py"), "check", (Join-Path $ExportDir "manager/VibeMenuCardManager.Core/Music/music-manifest.json"), $MusicDir)
+    if ($LASTEXITCODE -ne 0) { throw "the menu music's pin (Core/Music/music-manifest.json) is empty or is not $BgmOut. Write it with: python manager/release/music_manifest.py make `"$MusicDir`" --tag <the music release's tag>, commit it and package again" }
 }
 
 try {
@@ -315,6 +335,7 @@ $RfName = "Aether-$Tag-release-files"
 $RfDir = Join-Path $PkgRoot "relfiles/$RfName"
 New-Item -ItemType Directory -Force -Path $RfDir | Out-Null
 Copy-Item $ReleaseDir (Join-Path $RfDir "release") -Recurse -Force
+Remove-Item -LiteralPath (Join-Path $RfDir "release/BGM.MUS") -Force -ErrorAction SilentlyContinue   # the music is its own download
 New-Item -ItemType Directory -Force -Path (Join-Path $RfDir "tools") | Out-Null
 foreach ($d in @("tools/omsat", "tools/data")) { Copy-Item (Join-Path $ExportDir $d) (Join-Path $RfDir $d) -Recurse -Force }
 Copy-Item (Join-Path $ExportDir "tools/pyproject.toml") (Join-Path $RfDir "tools/pyproject.toml")
@@ -327,11 +348,16 @@ foreach ($d in @("online/sb", "online/patches", "online/tools", "online/helper",
 Copy-Item (Join-Path $ExportDir "menu/src/onterms.txt") (Join-Path $RfDir "menu/src/onterms.txt")
 Copy-Item (Join-Path $ExportDir "LICENSES") (Join-Path $RfDir "LICENSES") -Recurse -Force
 Copy-Item $NoticePath (Join-Path $RfDir "NOTICE.txt")
+$MusicPin = Get-Content -Raw (Join-Path $ExportDir "manager/VibeMenuCardManager.Core/Music/music-manifest.json") | ConvertFrom-Json
+$MusicUrl = "$($MusicPin.base_url)BGM.MUS"
 $rfReadme = @"
 $ReleaseName release files (build $Build, commit $Sha)
 
-release/   Aether's files: autoboot.iso, LAUNCHER.BIN, VRTILES.BIN, LOADBG.BIN, BGM.MUS, THEMES,
+release/   Aether's files: autoboot.iso, LAUNCHER.BIN, VRTILES.BIN, LOADBG.BIN, THEMES,
            the compat tables, CHEATS.PAK, GAMES.DB and jp_titles.json
+           The menu music is a separate download (945 MB, one time). The Card Manager fetches it for you.
+           For these commands, download BGM.MUS yourself and put it in release/ before "prepare":
+           $MusicUrl
 tools/     the command line (Python 3.10 or later, with Pillow: pip install Pillow), pinned to this build
 online/    the Aether Online games list and its patches (patches only: no game data), and Rudger's switchboard
            (sb/, patches/, helper/ and tools/mkonline.py, which makes its online discs)
@@ -383,6 +409,7 @@ foreach ($rid in $Rids) {
     Copy-Item "$pubCli/*" $pkg -Recurse -Force    # vmcm(.exe) alongside AetherCardManager(.exe); no name clashes
 
     Copy-Item $ReleaseDir (Join-Path $pkg "release") -Recurse -Force
+    Remove-Item -LiteralPath (Join-Path $pkg "release/BGM.MUS") -Force -ErrorAction SilentlyContinue   # the music is its own download
     New-Item -ItemType Directory -Force -Path (Join-Path $pkg "covers") | Out-Null
     Copy-Item $CoverPack (Join-Path $pkg "covers/COVERS.PAK")
     $pkgFont = Join-Path $pkg "fonts/NotoSansJP-Regular.otf"
@@ -501,6 +528,10 @@ Section "Done"
 foreach ($r in $Results) {
     $size = (Get-Item $r.Path).Length
     Write-Host ("{0,-14} {1,-10} {2,12:N0} B  {3}" -f $r.Rid, $r.Kind, $size, $r.Path)
+}
+if (Test-Path (Join-Path $MusicDir "BGM.MUS")) {
+    Write-Host ("{0,-14} {1,-10} {2,12:N0} B  {3}" -f "music", "(own asset)", (Get-Item (Join-Path $MusicDir "BGM.MUS")).Length, (Join-Path $MusicDir "BGM.MUS"))
+    Write-Host "The menu music is in none of the packages: it is uploaded once, to its own release ($($MusicPin.base_url))."
 }
 Write-Host "`nRelease name: $ReleaseName"
 Write-Host "Nothing here was committed (build/ is gitignored)$(if ($Beta) { "; $BetaFile was committed as beta $BetaN (not pushed)" })."
