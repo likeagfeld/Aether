@@ -20,8 +20,9 @@ namespace VibeMenuCardManager.Core.Online;
 public sealed record RoomProgram(uint Id, string Version, string File, string Sha256);
 
 /// <summary>One disc of a game in the feed's rows: its room program's id, the game's version, the two checksums the
-/// disc sends, and newest, fine or retired.</summary>
-public sealed record RoomRow(uint Id, string Game, uint Data, uint Build, string State);
+/// disc sends, newest, fine or retired, and (from a list that has it, else null) Body: the md5 of that disc but for
+/// its room program, lower-case hex.</summary>
+public sealed record RoomRow(uint Id, string Game, uint Data, uint Build, string State, string? Body = null);
 
 /// <summary>A game's discs as the feed's rows name them, oldest first, with the game's name for the player.</summary>
 public sealed record RoomGame(uint MatchId, string Title, IReadOnlyList<RoomRow> Rows);
@@ -52,8 +53,8 @@ public static class RoomUpdates
     }
 
     /// <summary>The discs on the card that can take their game's newest room program: a good stamp, a row of the
-    /// game that is this disc (room program, both checksums), a newest row with the same game data and another room
-    /// program, and that program checked and kept (list.RoomPrograms).</summary>
+    /// game that is this disc (room program, both checksums, and its body md5 when the row has one), a newest row
+    /// with the same game data and another room program, and that program checked and kept (list.RoomPrograms).</summary>
     public static List<RoomUpdate> Find(OnlineGames list, string root)
     {
         var o = new List<RoomUpdate>();
@@ -65,9 +66,12 @@ public static class RoomUpdates
             {
                 if (DiscStamp.OfCue(cue) is not { } ids) continue;
                 if (list.RoomGames.FirstOrDefault(g => g.MatchId == ids.MatchId) is not { } game) continue;
-                var now = game.Rows.FirstOrDefault(r => r.Id == ids.RoomId && r.Data == ids.DataCrc && r.Build == ids.WholeCrc);
+                // a row with a body md5 is this disc only when the stamp says that body too (cheap, and only ever a
+                // reason not to offer: Update computes the body from the whole of Track 01 before it writes)
+                var now = game.Rows.FirstOrDefault(r => r.Id == ids.RoomId && r.Data == ids.DataCrc && r.Build == ids.WholeCrc && (r.Body == null || r.Body == ids.BodyMd5));
                 var newest = game.Rows.First(r => r.State == "newest");
                 if (now == null || now == newest || newest.Data != ids.DataCrc || newest.Id == ids.RoomId) continue;
+                if (newest.Body != null && now.Body != null && newest.Body != now.Body) continue;      // another game build: a remake, not a room update
                 if (list.RoomPrograms.FirstOrDefault(p => p.Id == newest.Id) is not { } program) continue;
                 string folder = (OnlineIndex.Folder + "/" + Path.GetRelativePath(online, Path.GetDirectoryName(cue)!)).Replace(Path.DirectorySeparatorChar, '/');
                 o.Add(new RoomUpdate(folder, game.Title, now, newest, program));
@@ -95,6 +99,7 @@ public static class RoomUpdates
             File.Delete(journal);
             return RoomUpdateText.Gone(RoomUpdateText.Name(disc));
         }
+        Forget(fs, track);
         try { RoomDisc.Resume(track, journal); }
         catch (RoomDiscException) { return RoomUpdateText.Refused(RoomUpdateText.Name(disc)); }
         return RoomUpdateText.Finished(RoomUpdateText.Name(disc));
@@ -102,8 +107,8 @@ public static class RoomUpdates
 
     /// <summary>The update Find offered, done: the newest room program written into the disc, in place. False: the
     /// disc already has it. RoomDiscException: refused, with why, and nothing written (also when `program` is not the
-    /// feed's file, or the disc it would give is not the one the newest row names). A cut-off update of any disc is
-    /// finished first. The card's lists are the caller's to write afterwards (the disc's Track 01 changed).</summary>
+    /// feed's file, the disc it would give is not the one the newest row names, or the disc's body md5, computed
+    /// here from its Track 01, is not the one its row has). A cut-off update of any disc is finished first. The card's lists are the caller's to write afterwards (the disc's Track 01 changed).</summary>
     public static bool Update(CardFs fs, RoomUpdate update, byte[] program) => Update(fs, update, program, null);
 
     internal static bool Update(CardFs fs, RoomUpdate update, byte[] program, Action<int>? wrote)
@@ -116,8 +121,16 @@ public static class RoomUpdates
         if (RoomDisc.WholeCrcWith(File.ReadAllBytes(track), program) is uint whole && whole != update.Newest.Build)
             throw new RoomDiscException($"/{update.Folder} with this room program would not be the disc the feed names (it would send {whole:X8}, not {update.Newest.Build:X8}): nothing written");
         fs.Verify();
-        return RoomDisc.Update(track, program, fs.Host(JournalSdPath), wrote, update.Folder);
+        // once the sectors are in (and while the journal is still there) the md5 ONLINE.MD5 keeps for this Track 01 is
+        // forgotten: see Forget
+        return RoomDisc.Update(track, program, fs.Host(JournalSdPath), n => { wrote?.Invoke(n); if (n == 0) Forget(fs, track); }, update.Folder,
+                               update.Now.Body ?? update.Newest.Body);
     }
+
+    /// <summary>ONLINE.MD5's line of a Track 01 that was changed in place is dropped, so its md5 is read again: the
+    /// file keeps its size, and a card's file times go in steps of 2 s, so size and time alone may not show the change.</summary>
+    static void Forget(CardFs fs, string track) =>
+        OnlineManifest.Forget(fs, "/" + Path.GetRelativePath(fs.Root, track).Replace(Path.DirectorySeparatorChar, '/'));
 
     /// <summary>Every update Find offers for the card, one after another, then the card's lists written again (each
     /// updated disc's Track 01 changed, so its md5 in ONLINE.MAN and ONLINE.MD5 did). fileOf: a room program's kept

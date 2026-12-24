@@ -357,4 +357,100 @@ public class RoomUpdatesTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors
             Assert.True(o.RoomPrograms.Count == 0 && o.Notes.Any(n => n.StartsWith("room program", StringComparison.Ordinal) && n.Contains(why)), why + " | " + string.Join(" | ", o.Notes));
         }
     }
+
+    // ---- the safety points of the review (W:\aether_notes\roomupd REPORT F3, F5, N4) ----
+
+    string Body(string name) => v.Info.GetProperty(name).GetProperty("body_md5").GetString()!;
+
+    [SkippableFact]
+    public void A_rows_body_md5_is_read_from_a_list_that_has_it_and_a_list_without_it_reads_as_before()
+    {
+        NeedsDiscs();
+        string row = $"{{\"id\":\"{RoomId("B"):X8}\",\"game\":\"v0.1\",\"data\":\"{Hex("B", i => i.DataCrc)}\",\"build\":\"{Hex("B", i => i.WholeCrc)}\",\"state\":\"newest\"";
+        var with = AetherFeed.Parse(Feed(rooms: "[" + row + ",\"body\":\"" + Body("B").ToUpperInvariant() + "\"}]"))!;
+        Assert.Equal(Body("B"), Assert.Single(Assert.Single(with.Offered).Rooms!).Body);
+        Assert.Null(Assert.Single(Assert.Single(AetherFeed.Parse(Feed(rooms: "[" + row + "}]"))!.Offered).Rooms!).Body);
+        foreach (string bad in new[] { "\"abc\"", "7", "\"" + new string('g', 32) + "\"", "null" })
+        {
+            var p = AetherFeed.Parse(Feed(rooms: "[" + row + ",\"body\":" + bad + "}]"))!;
+            Assert.True(Assert.Single(p.Offered).Rooms == null && p.Notes.Any(n => n.Contains("room programs' rows do not read")), bad);
+        }
+    }
+
+    [SkippableFact]
+    public void A_disc_whose_body_is_not_the_lists_is_never_offered_and_never_written()
+    {
+        NeedsDiscs();
+        using var t = new TempCard();
+        string card = Card(t);
+        Assert.Equal(Body("A"), Body("B"));                                     // a room update leaves the body as it was
+        string other = new('5', 32);
+        // offered with the list's body; not offered when the list's body is not what the stamp says, or the newest
+        // row is another build of the game
+        Assert.Single(RoomUpdates.Find(List(Row("A", "fine") with { Body = Body("A") }, Row("B", "newest") with { Body = Body("A") }), card));
+        Assert.Empty(RoomUpdates.Find(List(Row("A", "fine") with { Body = other }, Row("B", "newest") with { Body = other }), card));
+        Assert.Empty(RoomUpdates.Find(List(Row("A", "fine") with { Body = Body("A") }, Row("B", "newest") with { Body = other }), card));
+        // the write computes the body from Track 01 and compares it with the list's: an offer that names another body
+        // (whatever the stamp says) is refused, nothing written, no journal
+        var wrong = Offered(card) with { Now = Row("A", "fine") with { Body = other } };
+        var e = Assert.Throws<RoomDiscException>(() => RoomUpdates.Update(new CardFs(card), wrong, Program("b")));
+        Assert.Contains("not the one the games list names", e.Message);
+        Assert.True(Disc("A").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))));
+        Assert.False(File.Exists(Journal(card)));
+        // and with the disc's own body it goes in
+        Assert.True(RoomUpdates.Update(new CardFs(card), Offered(card) with { Now = Row("A", "fine") with { Body = Body("A") } }, Program("b")));
+        Assert.True(Disc("B").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))));
+    }
+
+    [SkippableFact]
+    public void An_update_whose_sectors_do_not_read_back_as_written_is_not_finished_and_the_next_save_writes_it_again()
+    {
+        NeedsDiscs();
+        using var t = new TempCard();
+        string card = Card(t);
+        Save(card);
+        // every sector is in and flushed; one then reads back wrong (a card that lost a write)
+        var room = RoomDisc.ReadRoom(Disc("A"));
+        var e = Assert.Throws<IOException>(() => RoomUpdates.Update(new CardFs(card), Offered(card), Program("b"), n =>
+        {
+            if (n != 0) return;
+            using var f = new FileStream(Track(card), FileMode.Open, FileAccess.Write, FileShare.Read);
+            f.Position = (long)(room.Lba + 3) * 2352 + 100;
+            f.WriteByte(0xEE);
+        }));
+        Assert.Contains("did not read back", e.Message);
+        Assert.True(File.Exists(Journal(card)), "the journal went although the disc is not as it was written");
+        Assert.Equal(Folder, RoomUpdates.Pending(card));
+        Assert.Contains("Made-up Game updated", Save(card).Steps);
+        Assert.True(Disc("B").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))));
+        Assert.False(File.Exists(Journal(card)));
+    }
+
+    [SkippableFact]
+    public void The_md5_kept_for_an_updated_disc_is_read_again_even_when_its_size_and_time_are_the_same()
+    {
+        NeedsDiscs();
+        using var t = new TempCard();
+        string card = Card(t);
+        string before = Convert.ToHexStringLower(MD5.HashData(Disc("A"))), after = Convert.ToHexStringLower(MD5.HashData(Disc("B")));
+        string man = Path.Combine(card, "aether", OnlineManifest.Name), cache = Path.Combine(card, "aether", OnlineManifest.CacheName);
+        OnlineManifest.Write(card, null, DateTime.UtcNow, OnlineManifestTests.Games(("SBMADE", $"{MatchId:X8}", before)));
+        Assert.Contains(before, File.ReadAllText(cache));
+        var time = File.GetLastWriteTimeUtc(Track(card));
+        Assert.True(RoomUpdates.Update(new CardFs(card), Offered(card), Program("b")));
+        File.SetLastWriteTimeUtc(Track(card), time);                            // a card whose clock did not move: same size, same time
+        Assert.DoesNotContain(before, File.Exists(cache) ? File.ReadAllText(cache) : "");
+        OnlineManifest.Write(card, null, DateTime.UtcNow, OnlineManifestTests.Games(("SBMADE", $"{MatchId:X8}", after)));
+        Assert.Contains(after, File.ReadAllText(man));
+        Assert.DoesNotContain(before, File.ReadAllText(man));
+        // a cut-off update forgets it too, when it is finished
+        using var t2 = new TempCard();
+        string card2 = Card(t2);
+        OnlineManifest.Write(card2, null, DateTime.UtcNow, OnlineManifestTests.Games(("SBMADE", $"{MatchId:X8}", before)));
+        CutOff(card2, 9);
+        Assert.Contains(before, File.ReadAllText(Path.Combine(card2, "aether", OnlineManifest.CacheName)));
+        Assert.NotNull(RoomUpdates.ResumePending(new CardFs(card2)));
+        string kept = Path.Combine(card2, "aether", OnlineManifest.CacheName);
+        Assert.DoesNotContain(before, File.Exists(kept) ? File.ReadAllText(kept) : "");
+    }
 }

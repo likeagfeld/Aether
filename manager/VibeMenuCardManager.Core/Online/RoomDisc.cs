@@ -14,6 +14,8 @@
 // real size; 4. the new stamp, last. Cut anywhere, the disc never says ids that are not its own: it has no stamp
 // until all of it is in. Everything to be written is first kept in a journal file (flushed before step 1): Resume
 // writes it again from the start, or removes a journal that was cut while it was written (the disc is untouched then).
+// The journal goes only when every sector it holds reads back from the file as it was written (ReadsBack): until
+// then the update counts as cut off and is written again.
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
@@ -302,10 +304,17 @@ public static class RoomDisc
 
     /// <summary>Every sector an update of `track` to `program` writes, in order; null when the disc already has this
     /// program. RoomDiscException, with nothing to write, when it cannot be (roomdisc.py check_disc and put_program).</summary>
-    public static List<Write>? Plan(byte[] track, byte[] program)
+    public static List<Write>? Plan(byte[] track, byte[] program) => Plan(track, program, null);
+
+    /// <summary>Plan, for a disc that must be the one a list names: `wantBody` (lower-case hex, or null for no such
+    /// list) is the body md5 the list has for it, compared with the one computed here from the whole of Track 01,
+    /// never with what the disc's stamp says.</summary>
+    public static List<Write>? Plan(byte[] track, byte[] program, string? wantBody)
     {
         CheckProgram(program);
         var (room, body) = CheckDisc(track);
+        if (wantBody != null && body != wantBody)
+            throw new RoomDiscException($"this disc is not the one the games list names (body md5 {body}, listed as {wantBody}): make it again from the game's own disc");
         byte[] prog = Pad4(program);
         if (prog.AsSpan().SequenceEqual(room.Program)) return null;
         byte[] blob = [.. prog, .. room.Data];
@@ -389,33 +398,57 @@ public static class RoomDisc
         return (disc, length, w);
     }
 
-    /// <summary>The sectors written to the track file in order, each step flushed to the disk before the next.
-    /// `wrote`: called after each sector (tests end the update there).</summary>
+    /// <summary>The sectors written to the track file in order, each step flushed to the disk before the next, then
+    /// read back: IOException, with the journal still there, when a sector is not on the disc as it was written.
+    /// `wrote`: called after each sector with how many are in, and with 0 once all are flushed and before they are
+    /// read back (tests end the update, or spoil a sector, there).</summary>
     static void Apply(string track01, List<Write> writes, Action<int>? wrote)
     {
-        using var f = new FileStream(track01, FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
-        int n = 0, step = writes.Count > 0 ? writes[0].Step : 0;
-        foreach (var w in writes)
+        using (var f = new FileStream(track01, FileMode.Open, FileAccess.ReadWrite, FileShare.Read))
         {
-            if (w.Step != step) { f.Flush(flushToDisk: true); step = w.Step; }
-            f.Position = (long)w.Lba * Sector;
-            f.Write(w.Sector);
-            wrote?.Invoke(++n);
+            int n = 0, step = writes.Count > 0 ? writes[0].Step : 0;
+            foreach (var w in writes)
+            {
+                if (w.Step != step) { f.Flush(flushToDisk: true); step = w.Step; }
+                f.Position = (long)w.Lba * Sector;
+                f.Write(w.Sector);
+                wrote?.Invoke(++n);
+            }
+            f.Flush(flushToDisk: true);
         }
-        f.Flush(flushToDisk: true);
+        wrote?.Invoke(0);
+        if (ReadsBack(track01, writes) is int bad)
+            throw new IOException($"sector {bad} of {Path.GetFileName(track01)} did not read back as it was written: the update is not finished");
+    }
+
+    /// <summary>The first sector (its lba) that is not in the file as the last of `writes` for it left it; null when
+    /// all of them are.</summary>
+    public static int? ReadsBack(string track01, List<Write> writes)
+    {
+        var last = new SortedDictionary<int, byte[]>();
+        foreach (var w in writes) last[w.Lba] = w.Sector;
+        using var f = new FileStream(track01, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var have = new byte[Sector];
+        foreach (var (lba, want) in last)
+        {
+            f.Position = (long)lba * Sector;
+            if (f.ReadAtLeast(have, Sector, throwOnEndOfStream: false) != Sector || !have.AsSpan().SequenceEqual(want)) return lba;
+        }
+        return null;
     }
 
     /// <summary>`program` in place of the room program of the disc at `track01`, in place and in the safe order (see
     /// the top). False: the disc already has it, nothing written. RoomDiscException: refused, nothing written. An
     /// update that was cut off is taken up first (Resume). `journal`: the file that keeps what is to be written
-    /// while it is; `disc`: the disc's name kept in it (Pending gives it back).</summary>
-    public static bool Update(string track01, byte[] program, string journal, Action<int>? wrote = null, string disc = "")
+    /// while it is; `disc`: the disc's name kept in it (Pending gives it back); `wantBody`: as Plan's. IOException
+    /// when the sectors do not read back as written: the journal stays, and the update is one that was cut off.</summary>
+    public static bool Update(string track01, byte[] program, string journal, Action<int>? wrote = null, string disc = "", string? wantBody = null)
     {
         if (Pending(journal) is string waits && waits != disc)
             throw new RoomDiscException($"the update of {(waits.Length > 0 ? waits : "another disc")} that was cut off has to be finished first: nothing written");
         Resume(track01, journal);
         byte[] track = File.ReadAllBytes(track01);
-        if (Plan(track, program) is not { } writes) return false;
+        if (Plan(track, program, wantBody) is not { } writes) return false;
         using (var j = new FileStream(journal, FileMode.Create, FileAccess.Write, FileShare.None))
         {
             j.Write(Journal(disc, track.Length, writes));

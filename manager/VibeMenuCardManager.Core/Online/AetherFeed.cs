@@ -213,7 +213,8 @@ public static partial class AetherFeed
     }
 
     /// <summary>A game's "rooms": its discs, oldest first: [{"id" (the room program's), "game" (its version, "v0.9"),
-    /// "data" and "build" (the two checksums that disc sends), "state": newest, fine or retired}], exactly one newest
+    /// "data" and "build" (the two checksums that disc sends), "state": newest, fine or retired, and from a newer list
+    /// "body" (the md5 of the disc but for its room program)}], exactly one newest
     /// (mkrooms.py feed_problems). Null when the game has none, or they do not read (noted).</summary>
     static List<RoomRow>? ReadRooms(JsonElement e, string disc, List<string> notes)
     {
@@ -227,7 +228,15 @@ public static partial class AetherFeed
                 if (id is null || !IdRe().IsMatch(id) || data is null || !IdRe().IsMatch(data) || build is null || !IdRe().IsMatch(build)
                     || Convert.ToUInt32(id, 16) == 0 || Convert.ToUInt32(data, 16) == 0 || Convert.ToUInt32(build, 16) == 0
                     || game is not { Length: > 0 and <= 12 } || state is not ("newest" or "fine" or "retired")) { ok = false; break; }
-                o.Add(new RoomRow(Convert.ToUInt32(id, 16), game, Convert.ToUInt32(data, 16), Convert.ToUInt32(build, 16), state));
+                // "body": the md5 of the disc but for its room program (roomdisc.py body_md5); a list from before the
+                // key has none, which matches no disc; one that is there and is not an md5 is a row that does not read
+                string? body = null;
+                if (r.TryGetProperty("body", out var bd))
+                {
+                    if (bd.ValueKind != JsonValueKind.String || bd.GetString() is not { Length: 32 } b || !b.All(Uri.IsHexDigit)) { ok = false; break; }
+                    body = b.ToLowerInvariant();
+                }
+                o.Add(new RoomRow(Convert.ToUInt32(id, 16), game, Convert.ToUInt32(data, 16), Convert.ToUInt32(build, 16), state, body));
             }
         if (!ok || o.Count == 0 || o.Count(r => r.State == "newest") != 1 || o.Select(r => (r.Data, r.Build)).Distinct().Count() != o.Count)
         {

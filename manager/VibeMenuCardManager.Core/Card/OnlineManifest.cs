@@ -324,6 +324,19 @@ public static partial class OnlineManifest
         if (!File.Exists(host) || !File.ReadAllBytes(host).AsSpan().SequenceEqual(data)) fs.WriteReplace(CacheSdPath, data);
     }
 
+    /// <summary>ONLINE.MD5 without the line of one Track 01 (its card path, "/AetherOnlineGames/..."): its md5 is read
+    /// again the next time, whatever the file's size and time say. For a Track 01 about to be changed in place.</summary>
+    public static void Forget(Saves.CardFs fs, string track01)
+    {
+        string host = fs.Host(CacheSdPath);
+        if (!File.Exists(host)) return;
+        var old = Md5Cache.Parse(File.ReadAllBytes(host));
+        if (!old.Remove(track01)) return;
+        var left = new Md5Cache();
+        foreach (var (k, v) in old) left.New[k] = v;
+        SaveCache(fs, left);
+    }
+
     /// <summary>Writes /aether/ONLINE.MAN (write-then-replace), or removes it when the card has no switchboard discs; on the
     /// confirmed volume only, with its ONLINE.MD5. A refusal removes an older file (one that still describes the card is kept), then throws. An ONLINE.MAN that differs
     /// only in its written time is left as it is, unless force; rehash: ONLINE.MD5 is not read. Returns the file's bytes
