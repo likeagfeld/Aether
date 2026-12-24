@@ -85,7 +85,6 @@ public sealed class MusicCache(string root)
     public async Task<bool> AdoptAsync(MusicFile f, string candidate, IProgress<(long Done, long Total)>? progress = null, CancellationToken token = default)
     {
         string tmp = PathOf(f) + ".adopt";
-        if (!MusicSwitch.On) return false;
         try
         {
             if (!File.Exists(candidate) || new FileInfo(candidate).Length != f.Size) return false;

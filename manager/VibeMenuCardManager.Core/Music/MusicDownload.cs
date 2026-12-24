@@ -47,7 +47,6 @@ public static class MusicDownload
                                                 CancellationToken token = default, AppUpdate.DownloadOptions? options = null, Action<string>? log = null)
     {
         var f = m.File;
-        if (!MusicSwitch.On) throw new MusicException(MusicText.DidNotFinish);
         if (cache.Find(f) is string have) { progress?.Report((f.Size, f.Size)); return have; }
         string part = cache.PartOf(f);
         try { Directory.CreateDirectory(Path.GetDirectoryName(part)!); }

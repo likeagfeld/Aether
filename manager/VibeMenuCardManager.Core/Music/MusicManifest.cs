@@ -10,9 +10,6 @@ using System.Text.RegularExpressions;
 
 namespace VibeMenuCardManager.Core.Music;
 
-/// <summary>RED RUN: the music switched off (nothing is fetched, taken or written).</summary>
-static class MusicSwitch { internal static readonly bool On = false; }
-
 public sealed class MusicException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <param name="Sha256">lower-case hex.</param>

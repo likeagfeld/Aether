@@ -39,7 +39,7 @@ public sealed class MusicCard
     /// has room for it: a card too full for the music is still prepared, without it.</summary>
     public static InstallSources ForInstall(InstallSources src, string card, long freeBytes)
     {
-        if (!MusicSwitch.On || src.Music != null || MusicManifest.Current is not { } m) return src;
+        if (src.Music != null || MusicManifest.Current is not { } m) return src;
         var cache = MusicCache.Default;
         if (cache.Find(m.File) is not string cached || Has(card, m.File, cache)) return src;
         var with = src with { Music = cached };
@@ -96,7 +96,6 @@ public sealed class MusicCard
     public List<string> Run(string card, string source, MusicFile f, MusicCache cache)
     {
         _card = card;
-        if (!MusicSwitch.On) return [];
         string vm = Path.Combine(card, CardPaths.Folder);
         if (!Directory.Exists(vm)) throw new MusicException(MusicText.NoAether);
         long need = f.Size + Math.Max(1_000_000, f.Size / 20);

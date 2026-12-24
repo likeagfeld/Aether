@@ -11,7 +11,7 @@
     <EmbeddedResource Include="$(AetherMusicManifest)" LogicalName="music-manifest.json" Link="Music\music-manifest.json" />
   </ItemGroup>
 
-  <Target Name="AetherMusicPinCheck" BeforeTargets="BeforeBuild" Condition="'$(AetherMusicPin)' == 'required-off'">
+  <Target Name="AetherMusicPinCheck" BeforeTargets="BeforeBuild" Condition="'$(AetherMusicPin)' == 'required'">
     <Error Condition="!Exists('$(AetherMusicManifest)')" Text="menu music: $(AetherMusicManifest) is missing" />
     <PropertyGroup>
       <_AmText>$([System.IO.File]::ReadAllText('$(AetherMusicManifest)'))</_AmText>
