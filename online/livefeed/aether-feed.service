@@ -1,0 +1,39 @@
+# Aether Online's who-is-playing board (aether_feed.py). Install as /etc/systemd/system/aether-feed.service
+[Unit]
+Description=Aether Online who-is-playing board
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -I /opt/aether-feed/aether_feed.py --out /run/aether-feed/now.json --games /opt/aether-feed/games.json --port 8791
+Restart=on-failure
+RestartSec=5
+
+# its own throwaway user; /run/aether-feed is made at start, removed at stop, and is memory, not disk
+DynamicUser=yes
+RuntimeDirectory=aether-feed
+RuntimeDirectoryMode=0755
+UMask=0022
+
+# small, and unable to hurt the other services
+MemoryMax=48M
+TasksMax=8
+CPUQuota=20%
+Nice=10
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target
