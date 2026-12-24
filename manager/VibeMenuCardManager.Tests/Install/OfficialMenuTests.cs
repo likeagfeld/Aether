@@ -130,7 +130,9 @@ public class OfficialMenuTests
             string menu = Path.Combine(target, "menu.bin");
             var written = new DateTime(2021, 3, 4, 5, 6, 8, DateTimeKind.Utc);
             File.SetLastWriteTimeUtc(menu, written);
-            var r = Installer.Install(target, src, Stamp);
+            // not even copied to the card under a transient name, and nothing to tell the player about
+            var r = new Installer { BeforeCopy = l => Assert.NotEqual("menu.bin", l) }.Run(target, src, Stamp);
+            Assert.DoesNotContain(r.Warnings, w => w.Contains("menu.bin", StringComparison.OrdinalIgnoreCase));
             Assert.Equal(OnCard[which], File.ReadAllBytes(menu));
             Assert.Equal(written, File.GetLastWriteTimeUtc(menu));
             Assert.False(r.MenuBinWritten);
@@ -186,6 +188,72 @@ public class OfficialMenuTests
         {
             var inst = new Installer { AfterCommit = () => File.WriteAllText(Path.Combine(target, "menu.bin"), "changed") };
             Assert.Contains("menu.bin changed", Assert.Throws<InstallException>(() => inst.Run(target, src, Stamp)).Message);
+        }
+    }
+
+    // a menu.bin that was not there at the start but is there when ours would be placed (copied on by the player or
+    // another tool while the install ran): left as it is, never moved aside, never deleted; ours is not placed
+    [Theory]
+    [InlineData(MenuMode.Main, "aether/LAUNCHER.BIN")]
+    [InlineData(MenuMode.OtherMenu, "aether/LAUNCHER.BIN")]
+    [InlineData(MenuMode.Main, "menu.bin")]
+    [InlineData(MenuMode.Main, null)]
+    public void A_menu_bin_that_appears_during_the_install_is_left_as_it_is(MenuMode mode, string? atCopy)
+    {
+        var (t, src, target) = Setup(mode, menuBinOnCard: false);
+        using (t)
+        {
+            string menu = Path.Combine(target, "menu.bin");
+            byte[] theirs = "a menu.bin copied on while the install ran"u8.ToArray();
+            var written = new DateTime(2021, 3, 4, 5, 6, 8, DateTimeKind.Utc);
+            void Appear() { File.WriteAllBytes(menu, theirs); File.SetLastWriteTimeUtc(menu, written); }
+            bool first = true;
+            var inst = atCopy != null
+                ? new Installer { BeforeCopy = l => { if (l == atCopy) Appear(); } }
+                : new Installer { BeforeRename = (_, _) => { if (first) Appear(); first = false; } };     // after the last copy
+            var r = inst.Run(target, src, Stamp);
+            Assert.Equal(theirs, File.ReadAllBytes(menu));
+            Assert.Equal(written, File.GetLastWriteTimeUtc(menu));
+            Assert.False(r.MenuBinWritten);
+            Assert.True(r.MenuBinPresent);
+            Assert.DoesNotContain("menu.bin", r.Copied);
+            Assert.Contains(r.Warnings, w => w.Contains("/menu.bin", StringComparison.Ordinal) && w.Contains("left as it is", StringComparison.Ordinal));
+            Assert.DoesNotContain(Directory.EnumerateFiles(target), f => Path.GetFileName(f).StartsWith("menu.bin.", StringComparison.OrdinalIgnoreCase));
+            Assert.Equal(mode, MenuImage.Mode(target));
+        }
+    }
+
+    // the last moment: it appears as ours is being renamed into place. The rename never overwrites, the install is
+    // undone and the file that appeared stays
+    [Fact]
+    public void A_menu_bin_that_appears_at_the_rename_itself_is_never_overwritten()
+    {
+        var (t, src, target) = Setup(MenuMode.Main, menuBinOnCard: false);
+        using (t)
+        {
+            string menu = Path.Combine(target, "menu.bin");
+            byte[] theirs = "a menu.bin copied on while the install ran"u8.ToArray();
+            var before = InstallCheck.CardTree(t);
+            var inst = new Installer { BeforeRename = (_, b) => { if (b == menu) File.WriteAllBytes(menu, theirs); } };
+            Assert.StartsWith("install failed, card restored", Assert.Throws<InstallException>(() => inst.Run(target, src, Stamp)).Message);
+            Assert.Equal(theirs, File.ReadAllBytes(menu));
+            File.Delete(menu);
+            Assert.Empty(InstallCheck.Diff(InstallCheck.CardTree(t), before));
+        }
+    }
+
+    // PreCheck names only what the install will write: a menu.bin on the card is not opened, so one held open by
+    // another program never stops an install that would not touch it
+    [Fact]
+    public void PreCheck_never_opens_a_menu_bin_on_the_card()
+    {
+        var (t, src, target) = Setup(MenuMode.Main, menuBinOnCard: true);
+        using (t)
+        {
+            List<string> problems;
+            using (File.Open(Path.Combine(target, "menu.bin"), FileMode.Open, FileAccess.Read, FileShare.None))
+                problems = Installer.PreCheck(target, src, long.MaxValue);
+            Assert.DoesNotContain(problems, p => p.Contains("menu.bin", StringComparison.OrdinalIgnoreCase));
         }
     }
 }

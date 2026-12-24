@@ -626,7 +626,7 @@ def test_a_failure_at_any_rename_of_a_switch_leaves_the_card_as_it_was(tmp_path,
             assert tree(t) == before, (which, k)
 
 
-def test_a_missing_menu_bin_gets_the_verified_official_one_in_the_same_install(tmp_path):
+def test_a_missing_menu_bin_gets_the_verified_official_one_in_the_same_install(tmp_path, monkeypatch):
     t, iso, lb, data = _mode_setup(tmp_path)
     (t / "menu.bin").unlink()
     official = tmp_path / "official.bin"
@@ -637,8 +637,13 @@ def test_a_missing_menu_bin_gets_the_verified_official_one_in_the_same_install(t
     assert rep["menu_bin_written"] is True and rep["menu_bin_present"] is False and rep["copied"][-1] == "menu.bin"
     # an existing /menu.bin, whatever it holds, is never written
     (t / "menu.bin").write_bytes(b"somebody's own menu")
+    import omsat.install as omi
+    real, staged = omi.shutil.copyfile, []
+    monkeypatch.setattr(omi.shutil, "copyfile", lambda a, b: (staged.append(Path(b).name), real(a, b))[1])
     rep = install(t, iso, lb, data, stamp="S2", menu_bin=official, menu_bin_sha256=sha)
     assert (t / "menu.bin").read_bytes() == b"somebody's own menu" and rep["menu_bin_written"] is False
+    assert "menu.bin.omsat-new" not in staged and len(staged) > 4      # not even copied on under a transient name
+    assert not any("menu.bin" in w for w in rep["warnings"]) and rep["menu_bin_present"] is True
     # a file that is not the official one: refused before anything is written
     (t / "menu.bin").unlink()
     official.write_bytes(b"something else")
@@ -687,3 +692,35 @@ def test_the_command_line_takes_the_mode_and_downloads_a_missing_menu_bin(tmp_pa
     assert sorted(str(p) for p in t.rglob("*")) == before
     with pytest.raises(SystemExit):
         omi.main(args + ["--mode", "sideways"])
+
+
+@pytest.mark.parametrize("when", ["staging", "planned"])
+@pytest.mark.parametrize("mode", ["main", "other-menu"])
+def test_a_menu_bin_that_appears_during_the_install_is_left_as_it_is(tmp_path, monkeypatch, when, mode):
+    """Not there at the start, there when ours would be placed (copied on while the install ran): never moved aside,
+    never deleted, ours not placed."""
+    import os
+    import omsat.install as omi
+    t, iso, lb, data = _mode_setup(tmp_path)
+    (t / "menu.bin").unlink()
+    official = tmp_path / "official.bin"
+    official.write_bytes(b"the official menu")
+    sha = hashlib.sha256(b"the official menu").hexdigest()
+    theirs = b"a menu.bin copied on while the install ran"
+
+    def appear():
+        (t / "menu.bin").write_bytes(theirs)
+        os.utime(t / "menu.bin", (1_600_000_000, 1_600_000_000))
+
+    if when == "staging":
+        real = omi.shutil.copyfile
+        monkeypatch.setattr(omi.shutil, "copyfile",
+                            lambda a, b: (appear() if Path(b).name.startswith("LAUNCHER.BIN") else None, real(a, b))[1])
+    else:
+        real = omi._plan_commit
+        monkeypatch.setattr(omi, "_plan_commit", lambda *a, **k: (real(*a, **k), appear())[0])
+    rep = install(t, iso, lb, data, stamp="S1", mode=mode, menu_bin=official, menu_bin_sha256=sha)
+    assert (t / "menu.bin").read_bytes() == theirs and (t / "menu.bin").stat().st_mtime == 1_600_000_000
+    assert rep["menu_bin_written"] is False and rep["menu_bin_present"] is True and "menu.bin" not in rep["copied"]
+    assert any("/menu.bin" in w and "left as it is" in w for w in rep["warnings"])
+    assert not [p for p in t.iterdir() if p.name.lower().startswith("menu.bin.")] and not _transients(t)

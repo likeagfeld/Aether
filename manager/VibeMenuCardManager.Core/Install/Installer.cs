@@ -36,7 +36,7 @@ public sealed record InstallSources(string Iso, string Launcher, string DataDir,
 /// <param name="Cheats">the CHEATS.PAK merge, when one was installed.</param>
 /// <param name="Image">where the menu image went, card-relative (Card.MenuImage.Main or .Alt).</param>
 /// <param name="Restored">the autoboot.iso.bak-* put back as /autoboot.iso (RestoreOtherMenu), or null.</param>
-/// <param name="MenuBinPresent">a /menu.bin was on the card before the install.</param>
+/// <param name="MenuBinPresent">a /menu.bin was on the card before the install, or was put there during it (left as it is).</param>
 /// <param name="MenuBinWritten">the card had none and the official one was written (InstallSources.MenuBin).</param>
 public sealed record InstallReport(List<string> Backups, List<string> Copied, bool MenuBinPresent, bool OldOpenMenuFolder, int Renames,
                                    List<string> Warnings, Formats.CheatMergeReport? Cheats = null, string? Image = null, string? Restored = null,
@@ -309,12 +309,18 @@ public sealed class Installer
         }
 
         // 2. commit: a flat plan of plain renames (backups, then each staged file into place)
-        var (plan, backups, held, restored) = PlanCommit(target, stamp, sources, staged, src.Mode, src.RestoreOtherMenu);
+        var (plan, backups, held, restored) = PlanCommit(target, stamp, sources, staged, src.Mode, src.RestoreOtherMenu, neverHold: menu);
         var done = new List<(string Src, string Dst)>();
+        // a /menu.bin that was not there at the start and is there when ours would be placed: left as it is, ours not placed
+        string? appeared = null;
         Meter?.Step("Putting the new files in place", plan.Count, canCancel: false);
         try
         {
-            foreach (var (a, b) in plan) { Rename(a, b); done.Add((a, b)); Meter?.Done(Path.GetFileName(b)); }
+            foreach (var (a, b) in plan)
+            {
+                if (b == menu && File.Exists(menu)) { appeared = Sha(menu); newMenu = null; continue; }
+                Rename(a, b); done.Add((a, b)); Meter?.Done(Path.GetFileName(b));
+            }
         }
         catch (Exception commitErr) when (commitErr is IOException or UnauthorizedAccessException)
         {
@@ -335,12 +341,17 @@ public sealed class Installer
         }
         var warnings = new List<string>();
         if (cheatsBak != null) warnings.Add(cheatsBak);                  // shown with the install's result (UI: Warnings)
+        if (appeared != null)
+        {
+            TryDelete(menu + StageSuffix);                         // ours, never placed
+            warnings.Add("a /menu.bin was put on the card during the install: it was left as it is, and the official Satiator menu was not added");
+        }
         BeforeCleanup?.Invoke();
         foreach (var o in held)                                   // the moved-aside originals: a leftover is a warning
             if (TryDelete(o) is string err) warnings.Add($"could not delete {o} (the old copy, set aside): {err}; delete it by hand");
         AfterCommit?.Invoke();
         // unchanged, unless it was absent and this install wrote it (then it is exactly the verified one)
-        if (Sha(menu) != (newMenu ?? before)) throw new InstallException("menu.bin changed during install -- this must never happen");
+        if (Sha(menu) != (newMenu ?? appeared ?? before)) throw new InstallException("menu.bin changed during install -- this must never happen");
         // an empty SAVES (2026-11-27, when Settings > Import wrote IMPORT.SEL there before any launch had made it)
         try { Directory.CreateDirectory(Path.Combine(vm, "SAVES")); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -367,14 +378,14 @@ public sealed class Installer
         copied.Add(src.Mode == Card.MenuMode.OtherMenu ? Path.GetFileName(image) : image);
         backups.Sort(StringComparer.Ordinal);
         if (newMenu != null) copied.Add("menu.bin");
-        return new InstallReport(backups, copied, before != null, oldOm, plan.Count, warnings, cheatsRep, image, restored, newMenu != null);
+        return new InstallReport(backups, copied, before != null || appeared != null, oldOm, plan.Count, warnings, cheatsRep, image, restored, newMenu != null);
     }
 
     /// <summary>_plan_commit: the renames, the backup names and the held-aside paths. Existence is tracked virtually,
     /// because earlier steps of the same plan have not run when later ones are planned.</summary>
     static (List<(string, string)> Plan, List<string> Backups, List<string> Held, string? Restored) PlanCommit(
         string target, string stamp, List<(string Label, string Final, string Source)> sources, List<string> staged,
-        Card.MenuMode mode, bool restoreOtherMenu)
+        Card.MenuMode mode, bool restoreOtherMenu, string? neverHold = null)
     {
         var willExist = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         bool Exists(string p) => willExist.TryGetValue(p, out var e) ? e : File.Exists(p) || Directory.Exists(p);
@@ -419,7 +430,7 @@ public sealed class Installer
         for (int i = 0; i < sources.Count; i++)
         {
             string final = sources[i].Final;
-            if (Exists(final))
+            if (final != neverHold && Exists(final))              // /menu.bin: never moved aside (decided at its rename)
             {
                 string old = Unique(final + HoldSuffix);
                 Add(final, old);

@@ -70,7 +70,9 @@ def _unique(path: Path, claimed: set[str]) -> Path:
     return candidate
 
 
-def _plan_commit(target: Path, stamp: str, sources, staged: list[Path], mode: str = "main", restore_other_menu: bool = False):
+def _plan_commit(target: Path, stamp: str, sources, staged: list[Path], mode: str = "main", restore_other_menu: bool = False,
+                 never_hold: Path | None = None):
+    """never_hold (/menu.bin): a file there is never moved aside; whether ours is placed is decided at its rename."""
     will_exist: dict[Path, bool] = {}
 
     def exists(p: Path) -> bool:
@@ -101,7 +103,7 @@ def _plan_commit(target: Path, stamp: str, sources, staged: list[Path], mode: st
         add(alt, old)
         held.append(old)
     for (_label, final, _source), tmp in zip(sources, staged):
-        if exists(final):
+        if final != never_hold and exists(final):
             old = _unique(final.with_name(final.name + HOLD_SUFFIX), claimed)
             add(final, old)
             held.append(old)
@@ -244,10 +246,14 @@ def install(target, iso, launcher, data, stamp=None, loadbg=None, music=None, th
         staged.append(tmp)
 
     # 2. Commit: a flat plan of plain renames (backups, then each staged file into place).
-    plan, backup_names, held, restored = _plan_commit(target, stamp, sources, staged, mode, restore_other_menu)
+    plan, backup_names, held, restored = _plan_commit(target, stamp, sources, staged, mode, restore_other_menu, never_hold=menu)
     done: list[tuple[Path, Path]] = []
+    appeared = None      # a /menu.bin that was not there at the start and is there now: left as it is, ours not placed
     try:
         for src, dst in plan:
+            if dst == menu and menu.exists():
+                appeared, new_menu = _sha(menu), None
+                continue
             _rename(src, dst)
             done.append((src, dst))
     except OSError as commit_err:
@@ -284,12 +290,17 @@ def install(target, iso, launcher, data, stamp=None, loadbg=None, music=None, th
         if err:
             leftovers.append(f"{old} ({err})")
 
+    if appeared is not None:
+        menu.with_name(menu.name + STAGE_SUFFIX).unlink(missing_ok=True)      # ours, never placed
     after = _sha(menu)          # unchanged, unless it was absent and this install wrote it (then the verified one)
-    if (new_menu or before) != after:
+    if (new_menu or appeared or before) != after:
         raise SystemExit("menu.bin changed during install -- this must never happen")
     if cheats_tmp is not None:
         cheats_tmp.unlink()
     warnings = []
+    if appeared is not None:
+        warnings.append("a /menu.bin was put on the card during the install: it was left as it is, and the official "
+                        "Satiator menu was not added")
     try:
         (vm / "SAVES").mkdir(exist_ok=True)
     except OSError as e:
@@ -313,7 +324,7 @@ def install(target, iso, launcher, data, stamp=None, loadbg=None, music=None, th
                       + (["CHEATS.PAK"] if cheats is not None else []) + [Path(image).name]
                       + (["menu.bin"] if new_menu is not None else []),
             "image": image, "restored": restored,
-            "menu_bin_present": before is not None, "menu_bin_unchanged": True, "menu_bin_written": new_menu is not None,
+            "menu_bin_present": before is not None or appeared is not None, "menu_bin_unchanged": True, "menu_bin_written": new_menu is not None,
             "old_openmenu_folder_untouched": old_om_notice, "leftovers": leftovers, "cheats": cheats_rep,
             "warnings": warnings}
 
