@@ -157,6 +157,12 @@ jobs:
       - name: libretro's cheat lists (pinned)
         working-directory: tools
         run: python -m omsat.archeats fetch
+      # test_bramback compares its backup file with the one the menu's own writer makes: the host test that writes it
+      - name: the menu's save-backup file (menu/host-tests/test_pgsbak writes build/host-tests/c_gen.bkp)
+        run: |
+          make -C menu/host-tests ../../build/host-tests/test_pgsbak
+          cd menu/host-tests && ../../build/host-tests/test_pgsbak > /dev/null
+          test -s ../../build/host-tests/c_gen.bkp
       - working-directory: tools
         # out of scope here: that test joins a path onto a W: root, which pwsh has only on Windows with a W: drive
         run: >
