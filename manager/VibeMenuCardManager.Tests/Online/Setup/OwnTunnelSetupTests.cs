@@ -134,7 +134,7 @@ public class OwnTunnelSetupTests : IDisposable
         File.WriteAllText(ini, mine);
         var kept = new Dictionary<string, string>
         {
-            ["netlink_player.txt"] = "Gary\n", ["sbhelper_state.json"] = "{\"room\": 3}\n",
+            ["netlink_player.txt"] = "Wary\n", ["sbhelper_state.json"] = "{\"room\": 3}\n",
             ["aether_service_status.json"] = "{\"result\": \"current\"}\n", ["sbhelper.refused"] = "ab\n",
         };
         foreach (var (n, t) in kept) File.WriteAllText(Path.Combine(helper, n), t);

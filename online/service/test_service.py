@@ -1028,7 +1028,7 @@ class Installers(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         self.assertEqual(self.tree(), before)
 
-    KEPT = {"netlink_player.txt": b"Gary\n", "sbhelper_state.json": b'{"room": 3}\n',
+    KEPT = {"netlink_player.txt": b"Wary\n", "sbhelper_state.json": b'{"room": 3}\n',
             "aether_service_status.json": b'{"result": "current"}\n', "routes_status.json": b'{"ok": true}\n'}
 
     def update_over_an_older_install(self, install, moved=()):
