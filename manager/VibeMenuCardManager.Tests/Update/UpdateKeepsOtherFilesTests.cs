@@ -317,7 +317,7 @@ public class UpdateKeepsOtherFilesTests
 
     // The real-package run (2026-12-23): one unpacking in five ended "Access to the path ...\.aether-update\new\
     // AetherCardManager is denied". Windows does not rename a folder while any file in it is open, and something (a
-    // virus scan, the indexer) opens freshly unpacked programs for a moment. Here a stand-in opens one for two seconds.
+    // virus scan, the indexer) opens freshly unpacked programs for a moment. Here a stand-in opens one for 0.6 seconds.
     [SkippableFact]
     public void A_scan_of_the_freshly_unpacked_files_does_not_stop_the_update()
     {
@@ -325,23 +325,20 @@ public class UpdateKeepsOtherFilesTests
         using var t = new TempCard();
         var (app, _) = Folder(t.Dir, "0.2");
         string package = Package(t.Dir, "0.3"), inside = Path.Combine(app, AppUpdate.WorkName, "new", "AetherCardManager", "version.txt");
-        using var stop = new CancellationTokenSource();
-        bool held = false;
-        var scan = Task.Run(() =>
+        // (opened at the moment the package is unpacked: a stand-in that raced the unpacking from a thread of its own
+        // missed that moment four times on the runner, "the stand-in scan never got hold of the file")
+        FileStream? scan = null;
+        Timer? letGo = null;
+        var took = System.Diagnostics.Stopwatch.StartNew();
+        AppUpdate.AfterUnpackForTests = () =>
         {
-            while (!stop.IsCancellationRequested)
-                try
-                {
-                    using var f = new FileStream(inside, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                    held = true;
-                    Thread.Sleep(2000);
-                    return;
-                }
-                catch (IOException) { }
-        });
+            scan = new FileStream(inside, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            letGo = new Timer(_ => scan.Dispose(), null, 600, Timeout.Infinite);
+        };
         try { Assert.Equal("0.3", File.ReadAllText(Path.Combine(AppUpdate.Stage(package, app), "version.txt"))); }
-        finally { stop.Cancel(); scan.Wait(); }
-        Assert.True(held, "the stand-in scan never got hold of the file: nothing was tested");
+        finally { AppUpdate.AfterUnpackForTests = null; letGo?.Dispose(); scan?.Dispose(); }
+        Assert.True(scan != null, "the stand-in scan never got hold of the file: nothing was tested");
+        Assert.True(took.ElapsedMilliseconds >= 200, $"the rename was not refused while the file was open ({took.ElapsedMilliseconds} ms): nothing was tested");
     }
 
     // An AppImage's folder is a read-only mount, a folder under Program Files may not be the player's to write: said

@@ -458,6 +458,9 @@ public static class AppUpdate
     /// <summary>Unpacks a verified package into the updater's folder inside the app's (same volume: each file then
     /// goes in with one rename), a single top folder in the package lifted away, and checks that the package's list
     /// names exactly its files. Returns that folder. Refused (Blocked) while the updater's folder may not be cleared.</summary>
+    /// <summary>Tests: run on the unpacking thread once the package is unpacked, before its folder is renamed.</summary>
+    [ThreadStatic] internal static Action? AfterUnpackForTests;
+
     public static string Stage(string package, string appDir)
     {
         string work = Work(appDir), staged = Path.Combine(work, "new");
@@ -475,6 +478,7 @@ public static class AppUpdate
         var subs = Directory.GetDirectories(staged);
         if (subs.Length == 1 && Directory.GetFiles(staged).Length == 0)
         {
+            AfterUnpackForTests?.Invoke();
             // Windows renames no folder while a file in it is open, and a virus scan or the indexer opens freshly
             // unpacked programs for a moment: tried again, as the updater does for its own moves
             string lifted = Path.Combine(work, "lift");
