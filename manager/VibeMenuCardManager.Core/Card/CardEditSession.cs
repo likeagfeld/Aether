@@ -483,8 +483,8 @@ public static class CardEditSession
                   "to the current one (an earlier Card Manager's; a logo you made yourself is never replaced)");
         if (load.PendingRoomUpdate is string cutOff)
             o.Add(Online.RoomUpdateText.Plan(Online.RoomUpdateText.Name(cutOff)));
-        if (LobbyToUpdate(load) is int lobby and > 0)
-            o.Add(Online.RoomUpdateText.PlanLobby(lobby));
+        if (LobbyToUpdate(load) > 0)       // which games, by name: the player agrees to a write into each of them
+            o.Add(Online.RoomUpdateText.PlanLobby([.. load.LobbyUpdates.Where(u => !load.LobbyRefused.Contains(u.Folder)).Select(u => u.Title)]));
         if (load.UnlistedOnlineDiscs.Count > 0)
             o.Add($"list {load.UnlistedOnlineDiscs.Count} online disc(s) copied in by hand in /aether/ONLINE.IDX ({string.Join(", ", load.UnlistedOnlineDiscs.Take(5).Select(f => "/" + f))})");
         if (load.OnlineArtMissing)

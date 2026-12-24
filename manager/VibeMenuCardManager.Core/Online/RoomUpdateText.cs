@@ -13,6 +13,10 @@ public static class RoomUpdateText
     /// <summary>In Save changes' list of what it will do.</summary>
     public static string PlanLobbyOne { get; set; } = "update the lobby on 1 online disc";
     public static string PlanLobbyMany { get; set; } = "update the lobby on {0} online discs";
+    /// <summary>After the games named in that line, when there are more than are named. {0}: how many more.</summary>
+    public static string PlanMore { get; set; } = "and {0} more";
+    /// <summary>How many games that line names before "and N more".</summary>
+    public const int PlanNames = 8;
     /// <summary>{0}: the game; {1}: which one; {2}: of how many.</summary>
     public static string ProgressLine { get; set; } = "Updating the lobby in {0} ({1} of {2})...";
     /// <summary>In Save changes' list of what it did.</summary>
@@ -41,6 +45,9 @@ public static class RoomUpdateText
 
     public static string Tick(int n) => n == 1 ? TickOne : string.Format(TickMany, n);
     public static string PlanLobby(int n) => n == 1 ? PlanLobbyOne : string.Format(PlanLobbyMany, n);
+    /// <summary>The same with the games by name: "update the lobby on 3 online discs: A, B, C" (PlanNames of them, then "and N more").</summary>
+    public static string PlanLobby(IReadOnlyList<string> games) =>
+        PlanLobby(games.Count) + ": " + string.Join(", ", games.Take(PlanNames)) + (games.Count > PlanNames ? ", " + string.Format(PlanMore, games.Count - PlanNames) : "");
     public static string Progress(string game, int i, int n) => string.Format(ProgressLine, game, i, n);
     public static string Done(int n) => n == 1 ? DoneOne : string.Format(DoneMany, n);
     public static string Refused(string game) => string.Format(RefusedLine, game);
