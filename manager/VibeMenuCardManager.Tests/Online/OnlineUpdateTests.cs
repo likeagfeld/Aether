@@ -823,6 +823,31 @@ public class OnlineUpdateTests
         Assert.DoesNotContain(0x91E8401Eu, OnlineRetired.For("SBBR", 0x91E8401E, new Dictionary<string, List<uint>>()));
     }
 
+    // The ids real players' cards hold: every id the feed has published, added to here at each feed cut and never taken
+    // out. Each is this build's own id for the disc or one of its older ids: a disc the builder gave a new id without
+    // retiring the published one fails here, before a player's old disc goes unseen as an old copy.
+    static readonly string[] EverPublished = [
+        // the feed of 2026-12-24
+        "SBBLAST 3444CE4A", "SBBOMB 20EB4DDD", "SBBR 91E8401E", "SBCHO 11659EE9", "SBCOTTON 1CD04323", "SBDAY 3E91E365",
+        "SBDDP A278D664", "SBDEC 1A0BE2FF", "SBDHL FE60B651", "SBFPS 427EBFAF", "SBFV 0C542E8C", "SBGAREG 3E7A892F",
+        "SBGFORCE 0630E1E1", "SBGH E7558C56", "SBKER4 C1D6678E", "SBMEGA 99C1ECA1", "SBOASIS E4225CD8", "SBPB3 F32C55BD",
+        "SBPUYO 871472C4", "SBRALJ F78CFE65", "SBRSG D9B290D9", "SBSFA E074E35A", "SBTANK F3088D4F", "SBTDD3 9CC23CB8",
+        "SBTUSK 708F32FA", "SBVF2 6D6A0788", "SBVFR 267FF9B3", "SBVON EFE3800B", "SBWC2 0B92CDD7", "SBWH4 5AD43FB7",
+        "SBWWS A456ABB8"];
+
+    static string[] NotKnown(IEnumerable<string> published) =>
+        [.. published.Where(p => p.Split(' ') is var x && Convert.ToUInt32(x[1], 16) is var id
+                                 && !SwitchboardManifest.Embedded.Discs.Any(d => d.Disc == x[0] && d.MatchId == id)
+                                 && !(OnlineRetired.Table.TryGetValue(x[0], out var t) && t.Contains(id)))];
+
+    [Fact]
+    public void Every_id_the_feed_ever_published_is_this_builds_own_or_an_older_id_of_its_disc()
+    {
+        Assert.Empty(NotKnown(EverPublished));
+        // (the check does find one: an id nobody retired, and a retired id under another disc)
+        Assert.Equal(["SBBOMB 0BADF00D", "SBSFA 20EB4DDD"], NotKnown([.. EverPublished, "SBBOMB 0BADF00D", "SBSFA 20EB4DDD"]));
+    }
+
     [Fact]
     public void An_id_the_builder_retires_is_an_older_id_here_with_nothing_else_changed()
     {
