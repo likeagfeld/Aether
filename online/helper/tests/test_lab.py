@@ -734,6 +734,51 @@ class Steps(unittest.TestCase):
         c = [w for w in d.results() if w["probe"] == lw.P_DIAL][0]["common"]
         self.assertEqual((c["overruns"], c["framing"], c["bad"]), (2, 0, 1))
 
+    def test_dial_at_a_chosen_serial_speed(self):
+        """Lobby diagnostics: a DIAL names the UART divisor; the disc dials at it and says which it got and whether
+        the modem answered AT there. A modem silent at that speed is a valid answer: the call falls back to the
+        standard divisor and the result says so."""
+        for fast_ok, want in ((1, (4, 4, True, False)), (0, (4, 8, False, True))):
+            d = Disc(self.card)
+            self.ident(d)
+            d.ctrl(lw.grant(SES, 1, 0))
+            d.do("fastok %d" % fast_ok)
+            d.ctrl(step(2, lw.P_DIAL, lw.dial_params(0, 0, 0, 0, 0, [(0, "ATI0")], div=4)))
+            d.do("poll 3")
+            d.run()
+            r = [w for w in d.results() if w["probe"] == lw.P_DIAL][0]["result"]
+            self.assertEqual((r["div_asked"], r["div"], r["div_answered"], r["fallback"]), want, fast_ok)
+        d = Disc(self.card)
+        self.ident(d)
+        d.ctrl(lw.grant(SES, 1, 0))
+        d.ctrl(step(2, lw.P_DIAL, lw.dial_params(0, 0, 0, 0, 0, [])))
+        d.do("poll 3")
+        d.ctrl(step(3, lw.P_DIAL, lw.dial_params(0, 0, 0, 0, 0, [], div=9)))
+        d.do("poll 3")
+        d.run()
+        r = [w for w in d.results() if w["probe"] == lw.P_DIAL][0]["result"]
+        self.assertEqual((r["div_asked"], r["div"], r["div_answered"]), (0, 8, None))
+        self.assertEqual([a["status"] for a in d.of(lw.T_ACK)][-1], 5)       # past divisor 8: bad params
+
+    def test_show_takes_the_whole_screen_and_start_tells_the_helper(self):
+        """Lobby diagnostics: the helper's LAB_SHOW lines are the disc's whole screen (plain words, not the lab's);
+        START on it sends LAB_START; START before any SHOW sends nothing."""
+        d = Disc(self.card)
+        self.ident(d)
+        d.ctrl(lw.grant(SES, 1, 0))
+        d.do("poll 2", "mark before", "start", "final")
+        d.ctrl(lw.show(SES, [(3, "AETHER ONLINE DIAGNOSTICS"), "Press START to begin the tests" + "x" * 20]))
+        d.do("mark after", "final", "draw", "start")
+        d.ctrl(lw.show(SES, []))
+        d.do("mark gone", "final")
+        d.run()
+        self.assertEqual(d.of(lw.T_START, "before"), [])
+        self.assertEqual([m["session"] for m in d.of(lw.T_START, "after")], [SES])
+        rows = [v.split(" ", 2) for k, v in d.lines if k == "ROW"]
+        self.assertEqual(rows, [["4", "3", "AETHER ONLINE DIAGNOSTICS"],
+                                ["5", "0", ("Press START to begin the tests" + "x" * 20)[:40]]])
+        self.assertEqual([v for k, v in d.lines if k == "FINAL"], ["0", "1", "0"])
+
     def test_dial_refuses_a_command_that_changes_a_modem_for_good(self):
         bad = ["AT&W", "at&w0", "ATZ&Y1", "AT&Z0=5551212", "AT**", "AT%!0102FF", "ATI3%!1", "at%!zz",
                "AT& W", "AT* *", "AT%!0A 1234", "AT&\tW"]      # a modem ignores spaces (V.250); a tab is no better

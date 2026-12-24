@@ -177,6 +177,8 @@ static const char* const k_dte[] = { "14400 (div 8)", "28800 (div 4)", "38400 (d
 static const uint16_t k_dte_div[] = { SB_UART_DIVISOR, 4, 3, 2 };
 static uint8_t s_dte, s_dte_dialled;
 #endif
+static uint8_t s_div = SB_UART_DIVISOR;        /* the UART divisor of the next dial (lab DIAL may set it) */
+static uint8_t s_div_answer;                   /* at a divisor not SB_UART_DIVISOR: 1 the modem answered AT, 2 silent */
 
 typedef struct {
     uint8_t run, size, rate, dir, mode;         /* size: index into k_sizes; mode 0 free, k: k_windows[k - 1] */
@@ -255,11 +257,7 @@ static bool link_init(saturn_io_mode_t mode, const char* number, const char* ini
     cfg.dial_timeout_secs = 30;
     cfg.advanced.use_irq = false;
     cfg.advanced.init_string = init;
-#ifdef LT_FAST_DTE
-    cfg.advanced.fixed_baud_divisor = k_dte_div[s_dte];
-#else
-    cfg.advanced.fixed_baud_divisor = SB_UART_DIVISOR;
-#endif
+    cfg.advanced.fixed_baud_divisor = s_div;
     if (saturn_io_init(&cfg) != SATURN_IO_OK) return false;
     s_open = true;
     return true;
@@ -309,9 +307,12 @@ static bool dial(void)
     if (K.ec) fmt(init, sizeof(init), "AT &D0&Q6&S1E0V1&C1W2s7=30%sX1", k_ec_cmd[K.ec]);
     if (!link_init(SATURN_IO_MODE_DIAL, SB_HELPER_CODE, K.ec ? init : 0)) return false;
     o = fmt(s_dial, sizeof(s_dial), "%s", k_ec_cmd[K.ec]);
+    bool fast = s_div != SB_UART_DIVISOR;
+    if (fast) s_div_answer = 2;
     if (saturn_io_open() != SATURN_IO_OK) { say(C_RED, "The modem did not answer"); return false; }
     bool at_ok;
     nlc_result_t z = nlc_modem_reset(&at_ok);
+    if (fast && at_ok) s_div_answer = 1;
     if (!at_ok) o += fmt(s_dial + o, (int)sizeof(s_dial) - o, " AT?");
     o += fmt(s_dial + o, (int)sizeof(s_dial) - o, " Z %s", res_word(z));
     if (K.comp) probe("AT%C0", 0, &o);
@@ -1097,7 +1098,7 @@ static bool start_test(void)
 
 #define CALL_AGAINS 4
 
-static bool modem_default(void) { return !K.ec && !K.comp && !K.mod && !K.rep; }
+static bool modem_default(void) { return !K.ec && !K.comp && !K.mod && !K.rep && s_div == SB_UART_DIVISOR; }
 
 /* Dial and start the test, calling again when nothing answered; a dial with modem settings the far modem refused
  * falls back to the default dial. False: offline. */
@@ -1120,6 +1121,10 @@ static bool call_helper(void)
         s_state = ST_OFF;
         if (!modem_default()) {
             K.ec = K.comp = K.mod = K.rep = 0;
+            s_div = SB_UART_DIVISOR;
+#ifdef LT_FAST_DTE
+            s_dte = 0;
+#endif
             fell_back = s_fell_back = true;
             say(C_YELLOW, "Redial failed: the default dial in 10 s");
             draw();
@@ -1230,7 +1235,7 @@ static void change(int dir)
     case I_COMP: K.comp = (uint8_t)((K.comp + 2 + dir) % 2); return;
     case I_MOD: K.mod = (uint8_t)((K.mod + 5 + dir) % 5); return;
 #ifdef LT_FAST_DTE
-    case I_REP: s_dte = (uint8_t)((s_dte + 4 + dir) % 4); return;
+    case I_REP: s_dte = (uint8_t)((s_dte + 4 + dir) % 4); s_div = (uint8_t)k_dte_div[s_dte]; return;
 #else
     case I_REP: K.rep = (uint8_t)((K.rep + 2 + dir) % 2); return;
 #endif
@@ -1444,9 +1449,11 @@ void lt_hang_up(void) { (void)leave(false); }
 int lt_modem_open(void) { return s_open; }
 const char* lt_connect_line(void) { return s_connect; }
 
-int lt_redial(uint8_t ec, uint8_t comp, uint8_t mod, uint8_t rep, uint32_t* atd, uint8_t* fell_back)
+int lt_redial(uint8_t ec, uint8_t comp, uint8_t mod, uint8_t rep, uint8_t div, uint32_t* atd, uint8_t* fell_back)
 {
     link_close();
+    s_div = div ? div : SB_UART_DIVISOR;
+    s_div_answer = 0;
     wait_fields(2u * g_fps);
     K.ec = ec < 3 ? ec : 0; K.comp = comp < 2 ? comp : 0; K.mod = mod < 5 ? mod : 0; K.rep = rep < 2 ? rep : 0;
     s_atd_fields = 0xFFFFFFFFu;         /* not measured: no dial reached ATD */
@@ -1458,3 +1465,6 @@ int lt_redial(uint8_t ec, uint8_t comp, uint8_t mod, uint8_t rep, uint32_t* atd,
 }
 
 void lt_exit(void) { exit_to_menu(); s_dirty = true; }
+uint8_t lt_divisor(void) { return s_div; }
+uint8_t lt_div_answer(void) { return s_div_answer; }
+void lt_redraw(void) { s_dirty = true; }

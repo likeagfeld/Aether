@@ -12,6 +12,7 @@
  *   errors O F B NO NF NB      the link test's overruns, framing errors and bad packets now, and after a redial
  *   draw                      lab_draw: "ROW row colour text" each
  *   press | dcd 0/1 | now | mark NAME (prints "MARK NAME") | exists PATH (in the card: "EXISTS 0/1")
+ *   start (START to lab_input) | final ("FINAL 0/1") | fastok 0/1 (the modem answers AT at a divisor not 8)
  *   vblank T                  from now on a field edge is visible to tick_quiet only for T ticks (VBlank), as TVSTAT's
  *                             bit: a poll later than that never sees it (0, the default: every edge is seen)
  *   phase T                   tick_quiet until T ticks into a field (the next one when past T already)
@@ -25,7 +26,7 @@
  *                             labwire.c's pure functions, one answer line each
  * The interrupt counts a field at its edge; the polled count (g_frames) at the next tick_quiet, as on the Saturn.
  * stdout: "TX hex" (every control head sent), "PKT hex" (lt_queue), "UP hex" (UART writes since the last command),
- * "F field frt", "EXIT", "REDIAL" (the dial's ATZ), "AT cmd" (a DIAL command sent), "SAY colour text", "PARSER 1" (the stream parser set to lab mode, a packet in
+ * "F field frt", "EXIT", "REDIAL" (the dial's ATZ), "DIVISOR n [FELL BACK]", "AT cmd" (a DIAL command sent), "SAY colour text", "PARSER 1" (the stream parser set to lab mode, a packet in
  * progress dropped). */
 #include <stdarg.h>
 #include <stdio.h>
@@ -43,6 +44,7 @@
 #include "linktest/screen.h"
 #include "nlc.h"
 #include "satcmd.h"
+#include "smpcpad.h"
 
 #define FIELD 3730u                  /* phi/128 ticks a field (NTSC) */
 
@@ -207,17 +209,25 @@ void lt_line_begin(uint16_t size, uint8_t rate, uint8_t dir, uint8_t mode) { (vo
 int lt_line_field(void) { return 0; }
 void lt_line_end(void) {}
 void lt_hang_up(void) {}
-int lt_redial(uint8_t ec, uint8_t comp, uint8_t mod, uint8_t rep, uint32_t* atd, uint8_t* fell)
+static uint8_t s_div = 8, s_div_answer, s_fast_ok = 1;
+int lt_redial(uint8_t ec, uint8_t comp, uint8_t mod, uint8_t rep, uint8_t div, uint32_t* atd, uint8_t* fell)
 {
     (void)ec; (void)comp; (void)mod; (void)rep;
     printf("REDIAL\n");
+    s_div = div ? div : 8;
+    s_div_answer = s_div == 8 ? 0 : s_fast_ok ? 1 : 2;
+    if (s_div_answer == 2) { printf("DIVISOR %u FELL BACK\n", (unsigned)s_div); s_div = 8; }
+    else if (s_div != 8) printf("DIVISOR %u\n", (unsigned)s_div);
     if (lab_dial_hook) lab_dial_hook();
     lab_fields += s_dial_block;         /* the interrupt counts on while the polled count waits in the dial */
     memcpy(s_err, s_err_call, sizeof(s_err));      /* reset_test() on the new call, and its own errors */
     *atd = s_atd;
-    *fell = 0;
+    *fell = s_div_answer == 2;
     return 1;
 }
+uint8_t lt_divisor(void) { return s_div; }
+uint8_t lt_div_answer(void) { return s_div_answer; }
+void lt_redraw(void) { printf("REDRAW\n"); }
 const char* lt_connect_line(void) { return "CONNECT 14400/LAPM"; }
 int lt_modem_open(void) { return 1; }
 void lt_exit(void) { printf("EXIT\n"); }
@@ -379,6 +389,9 @@ int main(void)
             int f = atoi(a), n = unhex(strchr(a, ' ') + 1, b);
             line_add(s_field_at + (uint64_t)f * FIELD, b, n);
         } else if (!strncmp(line, "press", 5)) s_press = 1;
+        else if (!strncmp(line, "start", 5)) { if (lab_on) lab_input(PAD_START); }
+        else if (!strncmp(line, "final", 5)) printf("FINAL %d\n", lab_final());
+        else if (!strncmp(line, "fastok ", 7)) s_fast_ok = (uint8_t)atoi(line + 7);
         else if (!strncmp(line, "draw", 4)) { s_rows = 1; (void)lab_draw(4); s_rows = 0; }
         else if (!strncmp(line, "atd ", 4)) s_atd = (uint32_t)strtoul(a, 0, 10);
         else if (!strncmp(line, "dialblock ", 10)) s_dial_block = (uint32_t)atoi(a);

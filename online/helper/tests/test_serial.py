@@ -36,7 +36,11 @@ class Divisor(unittest.TestCase):
             for cfg in configs(src):
                 n += 1
                 plain = re.sub(r"#ifdef LT_FAST_DTE.*?#else", "", cfg, flags=re.S)
-                self.assertIn("cfg.advanced.fixed_baud_divisor = SB_UART_DIVISOR;", plain, path)
+                if path == "linktest/main.c":   # a lab DIAL may pick its divisor; every other dial is the shared one
+                    self.assertIn("cfg.advanced.fixed_baud_divisor = s_div;", plain, path)
+                    self.assertIn("static uint8_t s_div = SB_UART_DIVISOR;", src)
+                else:
+                    self.assertIn("cfg.advanced.fixed_baud_divisor = SB_UART_DIVISOR;", plain, path)
         self.assertEqual(n, 5)          # main.c's own call, link open, helper dial; the lobby's; the link test's
 
     def test_the_link_tests_serial_row_starts_at_the_shared_divisor(self):

@@ -63,7 +63,8 @@ def encode_params(probe, p):
     if probe == lw.P_LINE:
         return lw.line_params(p["size"], p["rate"], p["dir"], p["mode"], p["fields"], p["stamped"])
     if probe == lw.P_DIAL:
-        return lw.dial_params(p["setup"], p["ec"], p["comp"], p["mod"], p["rep"], [tuple(c) for c in p["cmds"]])
+        return lw.dial_params(p["setup"], p["ec"], p["comp"], p["mod"], p["rep"], [tuple(c) for c in p["cmds"]],
+                              p.get("div", 0))
     if probe == lw.P_FIFO:
         return lw.fifo_params(p["reads"], p["second_at"], p["most"], p["start_bps"], p["step_bps"], p["steps"],
                               p["fields_per_step"], p.get("irq", 1), p.get("pause_at", 0), p.get("pause", 0))

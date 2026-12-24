@@ -38,10 +38,13 @@ void lt_line_begin(uint16_t size, uint8_t rate, uint8_t dir, uint8_t mode);
 int  lt_line_field(void);           /* 0, or LAB_CALL_LOST */
 void lt_line_end(void);
 
-/* DIAL: hang up (BYE first), then the knobs' dial; *atd fields from ATD to CONNECT, *fell_back the default dial
- * answered in its place. */
+/* DIAL: hang up (BYE first), then the knobs' dial at UART divisor div (0: the standard one); *atd fields from ATD to
+ * CONNECT, *fell_back the default dial (standard divisor too) answered in its place. */
 void lt_hang_up(void);
-int  lt_redial(uint8_t ec, uint8_t comp, uint8_t mod, uint8_t rep, uint32_t* atd, uint8_t* fell_back);
+int  lt_redial(uint8_t ec, uint8_t comp, uint8_t mod, uint8_t rep, uint8_t div, uint32_t* atd, uint8_t* fell_back);
+uint8_t lt_divisor(void);           /* the call's UART divisor */
+uint8_t lt_div_answer(void);        /* the last dial at a non-standard divisor: 1 the modem answered AT there, 2 not */
+void lt_redraw(void);
 const char* lt_connect_line(void);
 int  lt_modem_open(void);
 void lt_exit(void);

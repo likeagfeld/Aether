@@ -10,8 +10,8 @@ import sbhelper as sb           # tests may swap in the module under test: labwi
 
 CAP_LAB = 0x8000
 LAB_VER, GO_VER, WIRE = 1, 2, 1
-T_STEP, T_ABORT, T_PING, T_GRANT, T_LOAD, T_GET = 0x20, 0x21, 0x22, 0x23, 0x24, 0x25
-T_ACK, T_RESULT, T_PONG, T_SDREQ, T_SDDONE, T_DATA = 0x28, 0x29, 0x2A, 0x2B, 0x2C, 0x2D
+T_STEP, T_ABORT, T_PING, T_GRANT, T_LOAD, T_GET, T_SHOW = 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26
+T_ACK, T_RESULT, T_PONG, T_SDREQ, T_SDDONE, T_DATA, T_START = 0x28, 0x29, 0x2A, 0x2B, 0x2C, 0x2D, 0x2E
 B5, B6, B7 = 0xB5, 0xB6, 0xB7
 LAB_MIN = dict(sb.LT_MIN)
 LAB_MIN.update({B5: 16, B6: 5, B7: 11})
@@ -131,13 +131,24 @@ def line_params(size, rate, dirn, mode, fields, stamped):
     return struct.pack(">HBBBHB", size, rate, dirn, mode, fields, stamped)
 
 
-def dial_params(setup, ec, comp, mod, rep, cmds):
-    """cmds: (flags, AT text): flags 01 apply to this dial, 02 query after hang-up, 00 probe only."""
+def dial_params(setup, ec, comp, mod, rep, cmds, div=0):
+    """cmds: (flags, AT text): flags 01 apply to this dial, 02 query after hang-up, 00 probe only. div: the UART
+    divisor to dial at (0: the disc's standard one)."""
     out = bytes([setup, ec, comp, mod, rep, len(cmds)])
     for fl, text in cmds:
         t = text.encode("ascii")
         out += bytes([fl, len(t)]) + t
-    return out
+    return out + bytes([div]) if div else out
+
+
+def show(session, lines):
+    """LAB_SHOW: the lines (text, or (colour, text)) the disc shows as its whole screen; none: its own screen."""
+    out = bytes([min(len(lines), 24)])
+    for line in lines[:24]:
+        col, text = line if isinstance(line, tuple) else (0, line)
+        t = text.encode("ascii", "replace")[:40]
+        out += bytes([col, len(t)]) + t
+    return ctrl(T_SHOW, struct.pack(">I", session) + out)
 
 
 def fifo_params(reads, second_at, most, start_bps, step_bps, steps, fields_per_step, irq=1, pause_at=0, pause=0):
@@ -300,6 +311,8 @@ def parse(typ, body):
                  pending=struct.unpack_from(">I", body, 19)[0] if len(body) >= 23 else None)
     elif typ == T_DATA and len(body) >= 8:
         d.update(off=struct.unpack_from(">I", body, 4)[0], data=bytes(body[8:]))
+    elif typ == T_START:
+        pass
     else:
         return None
     return d
@@ -380,8 +393,12 @@ def decode_result(probe, b):
         connect, o = _str(b, o)
         atd, fell = struct.unpack_from(">HB", b, o)
         missed = struct.unpack_from(">h", b, o + 3)[0] if len(b) >= o + 5 else None
-        return dict(setup=setup, commands=cmds, connect=connect, atd_fields=None if atd == NONE16 else atd,
-                    fallback=bool(fell), dial_missed=missed)
+        d = dict(setup=setup, commands=cmds, connect=connect, atd_fields=None if atd == NONE16 else atd,
+                 fallback=bool(fell), dial_missed=missed, div_asked=None, div=None, div_answered=None)
+        if len(b) >= o + 8:
+            asked, used, ans = struct.unpack_from(">BBB", b, o + 5)
+            d.update(div_asked=asked, div=used, div_answered={0: None, 1: True, 2: False}.get(ans))
+        return d
     if probe == P_FIFO:
         out, o = [], 1
         for _ in range(b[0]):
@@ -578,7 +595,7 @@ def parse_params(probe, b):
                 fl = b[o]
                 text, o = _str(b, o + 1)
                 cmds.append((fl, text))
-            return dict(setup=setup, ec=ec, comp=comp, mod=mod, rep=rep, cmds=cmds)
+            return dict(setup=setup, ec=ec, comp=comp, mod=mod, rep=rep, cmds=cmds, div=b[o] if o < len(b) else 0)
         if probe == P_END and not b:
             return {}                       # END without the helper's count (an older helper)
         if probe == P_END and len(b) > 4:
@@ -666,13 +683,15 @@ def line_result(up_bytes=0, down_bytes=0, up_packets=0, down_packets=0, lost=0, 
 DIAL_RESULTS = ("none", "OK", "ERROR", "CONNECT", "NO CARRIER")
 
 
-def dial_result(setup, cmds, connect, atd_fields, fallback=0, dial_missed=0):
-    """cmds: (flags, result name, response text); atd_fields None: not measured (FFFF)."""
+def dial_result(setup, cmds, connect, atd_fields, fallback=0, dial_missed=0, div=None):
+    """cmds: (flags, result name, response text); atd_fields None: not measured (FFFF). div: (asked, used, answer
+    0 standard / 1 answered / 2 silent), the tail a disc that dials at a chosen divisor adds."""
     out = bytes([setup, len(cmds)])
     for fl, res, text in cmds:
         out += bytes([fl, DIAL_RESULTS.index(res)]) + _lstr(text, 200)
-    return out + _lstr(connect) + struct.pack(">HBh", NONE16 if atd_fields is None else min(atd_fields, 0xFFFE),
-                                              fallback, dial_missed)
+    out += _lstr(connect) + struct.pack(">HBh", NONE16 if atd_fields is None else min(atd_fields, 0xFFFE), fallback,
+                                        dial_missed)
+    return out + bytes(div) if div is not None else out
 
 
 def fifo_result(steps):

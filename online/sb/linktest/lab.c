@@ -26,6 +26,8 @@
 #define DIAL_CMDS   16
 #define DIAL_TEXT   201
 #define DIAL_AT     768             /* each command's response waits in lab_body here until the body is built */
+#define SHOW_ROWS   24
+#define SHOW_COLS   40
 
 bool lab_on, lab_stamped;
 void (*lab_dial_hook)(void);
@@ -70,7 +72,10 @@ static struct { uint8_t src; uint16_t seq, field, frt; } s_last_rx = { 0xFF, 0, 
 static uint8_t s_b5_due;
 static uint16_t s_b5_seq, s_line_size, s_line_dir;
 
-static struct { uint8_t ec, comp, mod, rep, have; } s_last_dial;
+static struct { uint8_t ec, comp, mod, rep, div, have; } s_last_dial;
+static char s_show[SHOW_ROWS][SHOW_COLS + 1];  /* LAB_SHOW's lines: while there are any, they are the whole screen */
+static uint8_t s_show_col[SHOW_ROWS], s_show_n;
+static void show(const uint8_t* p, int n);
 uint16_t lab_probe_gap;
 uint32_t lab_probe_ovr;
 
@@ -400,7 +405,7 @@ static int line_run(const uint8_t* p, int* len)
 
 static struct {
     uint16_t at[DIAL_CMDS];         /* each command's text in the step's params */
-    uint8_t flags[DIAL_CMDS], len[DIAL_CMDS], res[DIAL_CMDS], n;
+    uint8_t flags[DIAL_CMDS], len[DIAL_CMDS], res[DIAL_CMDS], n, div;
 } D;
 
 static const uint8_t* params(int* n);
@@ -449,7 +454,8 @@ static int dial_check(const uint8_t* p, int n)
         D.at[i] = (uint16_t)(o + 2);
         o += 2 + p[o + 1];
     }
-    return LAB_OK;
+    D.div = o < n ? p[o] : 0;           /* the UART divisor after the commands (absent or 0: the standard one) */
+    return D.div > 8 ? LAB_BAD_PARAMS : LAB_OK;
 }
 
 static void dial_cmd(int i)
@@ -480,9 +486,10 @@ static int dial_run(const uint8_t* p, int* len)
         for (int i = 0; i < D.n; i++)
             if (D.flags[i] != 1) dial_cmd(i);
     s_last_dial.ec = p[1]; s_last_dial.comp = p[2]; s_last_dial.mod = p[3]; s_last_dial.rep = p[4];
+    s_last_dial.div = D.div;
     s_last_dial.have = 1;
     lab_dial_hook = dial_hook;
-    int up = lt_redial(p[1], p[2], p[3], p[4], &atd, &fell);
+    int up = lt_redial(p[1], p[2], p[3], p[4], D.div, &atd, &fell);
     lab_dial_hook = 0;
     m0 = (int32_t)(lab_fields - g_frames) - m0;
     lab_body[o++] = p[0];
@@ -499,6 +506,9 @@ static int dial_run(const uint8_t* p, int* len)
     lw_put16(lab_body, &o, atd == 0xFFFFFFFFu ? 0xFFFF : atd > 0xFFFE ? 0xFFFE : atd);
     lab_body[o++] = fell;
     lw_put16(lab_body, &o, (uint16_t)(m0 > 32767 ? 32767 : m0));
+    lab_body[o++] = D.div;
+    lab_body[o++] = lt_divisor();
+    lab_body[o++] = lt_div_answer();
     *len = o;
     if (!up) R.redial_at = g_frames + 20u * g_fps;
     return up ? LAB_OK : LAB_CALL_LOST;
@@ -603,6 +613,7 @@ static void new_session(uint32_t ses)
     memset(&T, 0, sizeof(T));
     memset(&TOT, 0, sizeof(TOT));
     R.sdreq_out = R.get = R.ended = 0;
+    s_show_n = 0;
     labsd_new_session();
     if (!lab_on) {
         lab_on = true;
@@ -666,8 +677,27 @@ void lab_ctrl(uint8_t type, const uint8_t* b, int n)
     case LAB_T_GET:
         if (n >= 10) { R.get_off = lw_get32(b + 4); R.get_len = lw_get16(b + 8); R.get = 1; }
         break;
+    case LAB_T_SHOW:
+        show(b + 4, n - 4);
+        break;
     default: break;
     }
+}
+
+/* LAB_SHOW: n u8, then n lines of colour u8, len u8, ASCII (none: the lab screen again). */
+static void show(const uint8_t* p, int n)
+{
+    int k = n > 0 ? p[0] : 0, o = 1, i = 0;
+    for (; i < k && i < SHOW_ROWS && o + 2 <= n; i++) {
+        int len = p[o + 1] < SHOW_COLS ? p[o + 1] : SHOW_COLS;
+        if (o + 2 + len > n) break;
+        s_show_col[i] = p[o];
+        memcpy(s_show[i], p + o + 2, (size_t)len);
+        s_show[i][len] = '\0';
+        o += 2 + p[o + 1];
+    }
+    s_show_n = (uint8_t)i;
+    lt_redraw();
 }
 
 /* ---- stamped packets (LINE) ---- */
@@ -803,7 +833,8 @@ void lab_poll(void)
         uint8_t fell;
         R.redial_at = 0;
         labsd_note(LAB_NOTE_REDIAL, 0);
-        if (!lt_redial(s_last_dial.ec, s_last_dial.comp, s_last_dial.mod, s_last_dial.rep, &atd, &fell))
+        if (!lt_redial(s_last_dial.ec, s_last_dial.comp, s_last_dial.mod, s_last_dial.rep, s_last_dial.div, &atd,
+                       &fell))
             R.redial_at = g_frames + 20u * g_fps;
     }
     if (!lt_online()) return;
@@ -842,16 +873,25 @@ void lab_call_up(void)
 
 bool lab_input(uint16_t in)
 {
-    (void)in;
+    if (s_show_n && (in & PAD_START)) {
+        uint8_t b[4];
+        int o = 0;
+        put_session(b, &o);
+        lt_ctl(LAB_T_START, b, o);
+    }
     return true;
 }
 
-int lab_final(void) { return R.ended && T.probe == LAB_P_END; }
+int lab_final(void) { return s_show_n || (R.ended && T.probe == LAB_P_END); }
 
 int lab_draw(int r)
 {
     char b[41];
     int r0 = r;
+    if (s_show_n) {
+        for (int i = 0; i < s_show_n; i++) scr_row(r++, 0, s_show_col[i], s_show[i]);
+        return r - r0;
+    }
     lt_fmt(b, sizeof(b), "LAB session %x", (unsigned)lab_session);
     scr_row(r++, 0, C_CYAN, b);
     if (T.probe < LAB_P_N && T.phase != PH_IDLE)
