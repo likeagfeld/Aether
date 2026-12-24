@@ -1,8 +1,9 @@
 <Project>
   <!-- Aether Card Manager, GPL-3.0-or-later. The menu music's pin (Music/MusicManifest.cs): music-manifest.json is
        embedded in Core, and a packaged build (manager/release/package.ps1 passes -p:AetherMusicPin=required) is refused
-       while that file is empty or unpinned: one file, BGM.MUS at aether/MUSIC/BGM.MUS, with its size and SHA-256, on a
-       release of this repository. -p:AetherMusicManifest=<file> embeds another manifest (a test build).
+       while that file is empty or unpinned: one file, BGM.MUS at aether/MUSIC/BGM.MUS, with its size and SHA-256, and
+       its pieces in this repository's main branch (music/<music version>/). -p:AetherMusicManifest=<file> embeds another
+       manifest (a test build).
        The same rules as MusicManifest.Problems and manager/release/music_manifest.py -check. -->
   <PropertyGroup>
     <AetherMusicManifest Condition="'$(AetherMusicManifest)' == ''">$(MSBuildThisFileDirectory)music-manifest.json</AetherMusicManifest>
@@ -20,12 +21,14 @@
       <_AmPaths>$([System.Text.RegularExpressions.Regex]::Matches($(_AmText), '&quot;card_path&quot;\s*:\s*&quot;aether/MUSIC/BGM\.MUS&quot;').Count)</_AmPaths>
       <_AmSizes>$([System.Text.RegularExpressions.Regex]::Matches($(_AmText), '&quot;size&quot;\s*:\s*[1-9][0-9]*\s*[,}]').Count)</_AmSizes>
       <_AmShas>$([System.Text.RegularExpressions.Regex]::Matches($(_AmText), '&quot;sha256&quot;\s*:\s*&quot;[0-9a-f]{64}&quot;').Count)</_AmShas>
-      <_AmUrl>$([System.Text.RegularExpressions.Regex]::IsMatch($(_AmText), '&quot;base_url&quot;\s*:\s*&quot;https://github\.com/likeagfeld/Aether/releases/download/[A-Za-z0-9._-]+/&quot;'))</_AmUrl>
-      <_AmVersion>$([System.Text.RegularExpressions.Regex]::IsMatch($(_AmText), '&quot;version&quot;\s*:\s*1\s*[,}]'))</_AmVersion>
+      <_AmUrl>$([System.Text.RegularExpressions.Regex]::IsMatch($(_AmText), '&quot;music_version&quot;\s*:\s*[1-9][0-9]*\s*,\s*&quot;base_url&quot;\s*:\s*&quot;https://raw\.githubusercontent\.com/likeagfeld/Aether/main/music/[1-9][0-9]*/&quot;'))</_AmUrl>
+      <_AmVersion>$([System.Text.RegularExpressions.Regex]::IsMatch($(_AmText), '&quot;version&quot;\s*:\s*2\s*[,}]'))</_AmVersion>
+      <_AmPieces>$([System.Text.RegularExpressions.Regex]::Matches($(_AmText), '&quot;piece&quot;\s*:\s*&quot;BGM\.MUS\.[0-9]{3}&quot;\s*,\s*&quot;bytes&quot;\s*:\s*[1-9][0-9]*\s*,\s*&quot;piece_sha256&quot;\s*:\s*&quot;[0-9a-f]{64}&quot;').Count)</_AmPieces>
+      <_AmPieceNames>$([System.Text.RegularExpressions.Regex]::Matches($(_AmText), '&quot;piece&quot;\s*:').Count)</_AmPieceNames>
     </PropertyGroup>
     <Error Condition="'$(_AmNames)' == '0'"
            Text="menu music: $(AetherMusicManifest) lists no file. A packaged build needs the music's pin: fill it in with manager/release/music_manifest.py (or package with -AllowNoMusicPin for a build that is not a release)" />
-    <Error Condition="'$(_AmNames)' != '1' Or '$(_AmBgm)' != '1' Or '$(_AmPaths)' != '1' Or '$(_AmSizes)' != '1' Or '$(_AmShas)' != '1' Or '$(_AmUrl)' != 'True' Or '$(_AmVersion)' != 'True'"
-           Text="menu music: $(AetherMusicManifest) is not pinned: it must list one file, BGM.MUS at aether/MUSIC/BGM.MUS, with its size and its sha256 (64 lower-case hex digits), version 1, and a base_url on https://github.com/likeagfeld/Aether/releases/download/. Write it with manager/release/music_manifest.py" />
+    <Error Condition="'$(_AmNames)' != '1' Or '$(_AmBgm)' != '1' Or '$(_AmPaths)' != '1' Or '$(_AmSizes)' != '1' Or '$(_AmShas)' != '1' Or '$(_AmUrl)' != 'True' Or '$(_AmVersion)' != 'True' Or '$(_AmPieces)' == '0' Or '$(_AmPieces)' != '$(_AmPieceNames)'"
+           Text="menu music: $(AetherMusicManifest) is not pinned: it must list one file, BGM.MUS at aether/MUSIC/BGM.MUS, with its size and its sha256 (64 lower-case hex digits), version 2, a music_version, a base_url https://raw.githubusercontent.com/likeagfeld/Aether/main/music/(that music_version)/, and its pieces, each with its bytes and its piece_sha256. Write it with manager/release/music_manifest.py" />
   </Target>
 </Project>

@@ -21,16 +21,20 @@ public sealed class MusicCache(string root)
 
     public string PathOf(MusicFile f) => Path.Combine(Root, f.Sha256, f.Name);
     public string PartOf(MusicFile f) => PathOf(f) + ".part";
+    /// <summary>The piece a download is on: checked, joined to the part, then deleted.</summary>
+    public string PieceOf(MusicFile f) => PathOf(f) + ".piece";
+    /// <summary>Beside the part: how much of it is whole, checked pieces (its size and time then).</summary>
+    public string JoinedOf(MusicFile f) => PartOf(f) + ".ok";
     string MarkOf(MusicFile f) => PathOf(f) + ".ok";
 
     /// <summary>How much of the file a download has brought so far (0: none).</summary>
     public long PartBytes(MusicFile f)
     {
-        try { return File.Exists(PartOf(f)) ? new FileInfo(PartOf(f)).Length : 0; }
+        try { return (File.Exists(PartOf(f)) ? new FileInfo(PartOf(f)).Length : 0) + (File.Exists(PieceOf(f)) ? new FileInfo(PieceOf(f)).Length : 0); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return 0; }
     }
 
-    static string Stamp(string path)
+    internal static string Stamp(string path)
     {
         var i = new FileInfo(path);
         return FormattableString.Invariant($"{i.Length} {i.LastWriteTimeUtc.Ticks}");
@@ -122,7 +126,33 @@ public sealed class MusicCache(string root)
     }
 
     /// <summary>Removes what a download left (the player gave it up for good).</summary>
-    public void DropPart(MusicFile f) => Install.Installer.TryDelete(PartOf(f));
+    public void DropPart(MusicFile f)
+    {
+        Install.Installer.TryDelete(PartOf(f));
+        Install.Installer.TryDelete(PieceOf(f));
+        Install.Installer.TryDelete(JoinedOf(f));
+    }
+
+    // ---- manifest.json: the manifest last read from main, when it named a newer music version than the build's ----
+
+    string ManifestPath => Path.Combine(Root, "manifest.json");
+
+    public MusicManifest? Manifest()
+    {
+        try { return File.Exists(ManifestPath) ? MusicManifest.Parse(File.ReadAllText(ManifestPath)) : null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    public void StoreManifest(string json)
+    {
+        try
+        {
+            Directory.CreateDirectory(Root);
+            File.WriteAllText(ManifestPath + ".new", json);
+            File.Move(ManifestPath + ".new", ManifestPath, overwrite: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
 
     // ---- state.json ----
 

@@ -11,7 +11,10 @@ public enum MusicStep { Idle, Checking, Downloading, Paused, Ready, Failed }
 public sealed class MusicModel(MusicManifest manifest, MusicCache cache, Func<HttpClient> http, Func<string, long?>? free = null,
                                AppUpdate.DownloadOptions? options = null)
 {
-    public MusicManifest Manifest { get; } = manifest;
+    /// <summary>What is fetched: the manifest given, or main's once EnsureAsync found a newer music version there.</summary>
+    public MusicManifest Manifest { get; private set; } = manifest;
+    /// <summary>Tests: where main's manifest is read from (a local server).</summary>
+    public string? MainManifestUrl { get; init; }
     public MusicCache Cache { get; } = cache;
 
     public MusicStep Step { get; private set; }
@@ -126,12 +129,17 @@ public sealed class MusicModel(MusicManifest manifest, MusicCache cache, Func<Ht
     /// copy is taken when it is the pinned file, and its free space is checked before a download starts).</summary>
     public async Task<string?> EnsureAsync(string? card = null)
     {
-        var f = Manifest.File;
         lock (_lock) { _cancel = _pause = false; }
         try
         {
             if (await TakeAsync(card).ConfigureAwait(false) is string taken) return taken;
             if (Step == MusicStep.Failed) return null;
+            // a download lies ahead: main is asked which music it has now (it only keeps the newest pieces)
+            if (Manifest.Pieces.Count > 0)
+                using (var ask = http())
+                    Manifest = await MusicManifest.FollowMainAsync(ask, Manifest, Cache, MainManifestUrl, Log).ConfigureAwait(false);
+            var f = Manifest.File;
+            if (Cache.Find(f) is string here) { Done = f.Size; Set(MusicStep.Ready); return here; }
             var progress = new Reporter(v => { Done = v.Item1; Changed?.Invoke(); });
             Done = Cache.PartBytes(f);
             if (MusicDownload.SpaceProblem(Manifest, Cache, card, free) is string room) { Log(room); Set(MusicStep.Failed, room); return null; }

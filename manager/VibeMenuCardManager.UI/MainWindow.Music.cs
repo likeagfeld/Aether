@@ -60,6 +60,7 @@ public sealed partial class MainWindow
                 bool accepted;
                 (accepted, path) = await (MusicUi ?? ((mo, c, o) => MusicWindow.Run(this, mo, c, o)))(model, root, cache.Wanted != true);
                 if (!accepted) { cache.Wanted = false; return null; }
+                m = model.Manifest;                                      // main's, when it had a newer music version
                 if (path != null) cache.Wanted = true;
                 else if (model.Problem == MusicText.Cancelled) { cache.Wanted = null; why = model.Problem; }   // asked again next time
                 else { cache.Wanted = true; why = model.Problem; }                                              // tried again next time, by itself
@@ -109,6 +110,7 @@ public sealed partial class MainWindow
             cache.Wanted = true;
             path = await model.EnsureAsync(root);
             if (path == null) { Say(model.Line); return; }
+            m = model.Manifest;                                          // main's, when it had a newer music version
         }
         if (Target(out _) is not CardTarget target) { view?.Say(Status.Text ?? ""); return; }
         string? refused = await CardWriteGuard.Check(this, target, MusicText.AddToCard, ["/" + MusicManifest.CardPath], Ask);

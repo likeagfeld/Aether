@@ -45,6 +45,7 @@ public static partial class Program
         };
         string? path = model.EnsureAsync(target?.Root).GetAwaiter().GetResult();
         if (path == null) { err.WriteLine(model.Line); return 1; }
+        m = model.Manifest;                                              // main's, when it had a newer music version
         o.WriteLine(MusicText.OnPc);
         if (target == null) return 0;
         if (MusicCard.Has(target.Root, m.File, cache)) { o.WriteLine(MusicText.OnCard); return 0; }

@@ -286,7 +286,7 @@ def test_the_menu_music_is_in_no_package_and_its_pin_is_required():
     assert len([ln for ln in t.splitlines() if ln.lstrip().startswith("dotnet publish")]) == 2
     assert t.count("@Identity -o $pub") == 2
     # ... and the music built here must be the file the manifest in the clean export pins
-    assert '"check", (Join-Path $ExportDir "manager/VibeMenuCardManager.Core/Music/music-manifest.json"), $MusicDir' in t
+    assert '"check", (Join-Path $ExportDir "manager/VibeMenuCardManager.Core/Music/music-manifest.json"), $MusicDir, "--pieces", (Join-Path $Root "music"))' in t
     i = t.index('"check", (Join-Path $ExportDir "manager/VibeMenuCardManager.Core/Music/music-manifest.json")')
     assert "$LASTEXITCODE -ne 0) { throw" in t[i:i + 400]
     # only -AllowNoMusicPin (never a release) packages without the pin, and it says so
@@ -299,5 +299,6 @@ def test_the_release_files_readme_says_where_the_music_is():
     block = t[i:t.index('"@', i)]
     assert "BGM.MUS, THEMES" not in block
     assert "The menu music is a separate download (945 MB, one time)" in block and "$MusicUrl" in block
-    assert '$MusicUrl = "$($MusicPin.base_url)BGM.MUS"' in t
+    assert "vmcm music <card>" in block and "download BGM.MUS yourself" not in block   # it is pieces on main, not one file
+    assert '$MusicUrl = "$($MusicPin.base_url)"' in t
 

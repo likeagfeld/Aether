@@ -11,10 +11,11 @@
 #   pwsh manager/release/package.ps1 [-Rids win-x64,linux-x64] [-SkipMenuBuild] [-OutDir build/dist] [-Final | -Beta] [-Build yyyyMMdd.HHmm]
 #                                    [-AllowNoMusicPin]
 #
-# The menu music (BGM.MUS, 945 MB) is in no package: it is its own download, once per PC (Core/Music). It is uploaded
-# once, by hand, as an asset of a release of its own (the tag in Core/Music/music-manifest.json's base_url), and every
-# build pins it there by size and SHA-256: manager/release/music_manifest.py writes that file. A package build is
-# refused while the pin is empty (-p:AetherMusicPin=required, Core/Music/Music.targets) or is not the music built here;
+# The menu music (BGM.MUS, 945 MB) is in no package: it is its own download, once per PC (Core/Music). It lies in this
+# repository's main branch as pieces (music/<music version>/, named in Core/Music/music-manifest.json), and every
+# build pins it by size and SHA-256: manager/release/music_manifest.py cuts the pieces and writes that file. A package
+# build is refused while the pin is empty (-p:AetherMusicPin=required, Core/Music/Music.targets), is not the music
+# built here, or is not the pieces in this checkout's music/ folder;
 # -AllowNoMusicPin packages anyway, for a build that is not a release (its Card Manager then offers no music).
 # This run leaves the music at build/dist_music/BGM.MUS, beside the packages' own folder, never in it.
 #
@@ -246,8 +247,8 @@ if (Test-Path $Bgm300) {
 }
 # The music built here must be the file every Card Manager of this build will accept: the pin in the clean export.
 if (-not $AllowNoMusicPin) {
-    PyRun @((Join-Path $ExportDir "manager/release/music_manifest.py"), "check", (Join-Path $ExportDir "manager/VibeMenuCardManager.Core/Music/music-manifest.json"), $MusicDir)
-    if ($LASTEXITCODE -ne 0) { throw "the menu music's pin (Core/Music/music-manifest.json) is empty or is not $BgmOut. Write it with: python manager/release/music_manifest.py make `"$MusicDir`" --tag <the music release's tag>, commit it and package again" }
+    PyRun @((Join-Path $ExportDir "manager/release/music_manifest.py"), "check", (Join-Path $ExportDir "manager/VibeMenuCardManager.Core/Music/music-manifest.json"), $MusicDir, "--pieces", (Join-Path $Root "music"))
+    if ($LASTEXITCODE -ne 0) { throw "the menu music's pin (Core/Music/music-manifest.json) is empty, is not $BgmOut, or music/ does not hold its pieces. A new music: python manager/release/music_manifest.py make `"$MusicDir`" --music-version <the next number>, commit the manifest and the new music/ folder (remove the old one) and package again" }
 }
 
 try {
@@ -349,15 +350,15 @@ Copy-Item (Join-Path $ExportDir "menu/src/onterms.txt") (Join-Path $RfDir "menu/
 Copy-Item (Join-Path $ExportDir "LICENSES") (Join-Path $RfDir "LICENSES") -Recurse -Force
 Copy-Item $NoticePath (Join-Path $RfDir "NOTICE.txt")
 $MusicPin = Get-Content -Raw (Join-Path $ExportDir "manager/VibeMenuCardManager.Core/Music/music-manifest.json") | ConvertFrom-Json
-$MusicUrl = "$($MusicPin.base_url)BGM.MUS"
+$MusicUrl = "$($MusicPin.base_url)"
 $rfReadme = @"
 $ReleaseName release files (build $Build, commit $Sha)
 
 release/   Aether's files: autoboot.iso, LAUNCHER.BIN, VRTILES.BIN, LOADBG.BIN, THEMES,
            the compat tables, CHEATS.PAK, GAMES.DB and jp_titles.json
            The menu music is a separate download (945 MB, one time). The Card Manager fetches it for you.
-           For these commands, download BGM.MUS yourself and put it in release/ before "prepare":
-           $MusicUrl
+           For these commands, add it to a prepared card with the Card Manager's own command line: vmcm music <card>
+           (it is in pieces at $MusicUrl)
 tools/     the command line (Python 3.10 or later, with Pillow: pip install Pillow), pinned to this build
 online/    the Aether Online games list and its patches (patches only: no game data), and Rudger's switchboard
            (sb/, patches/, helper/ and tools/mkonline.py, which makes its online discs)
@@ -530,8 +531,8 @@ foreach ($r in $Results) {
     Write-Host ("{0,-14} {1,-10} {2,12:N0} B  {3}" -f $r.Rid, $r.Kind, $size, $r.Path)
 }
 if (Test-Path (Join-Path $MusicDir "BGM.MUS")) {
-    Write-Host ("{0,-14} {1,-10} {2,12:N0} B  {3}" -f "music", "(own asset)", (Get-Item (Join-Path $MusicDir "BGM.MUS")).Length, (Join-Path $MusicDir "BGM.MUS"))
-    Write-Host "The menu music is in none of the packages: it is uploaded once, to its own release ($($MusicPin.base_url))."
+    Write-Host ("{0,-14} {1,-10} {2,12:N0} B  {3}" -f "music", "(in main)", (Get-Item (Join-Path $MusicDir "BGM.MUS")).Length, (Join-Path $MusicDir "BGM.MUS"))
+    Write-Host "The menu music is in none of the packages: its pieces are in the main branch ($($MusicPin.base_url))."
 }
 Write-Host "`nRelease name: $ReleaseName"
 Write-Host "Nothing here was committed (build/ is gitignored)$(if ($Beta) { "; $BetaFile was committed as beta $BetaN (not pushed)" })."

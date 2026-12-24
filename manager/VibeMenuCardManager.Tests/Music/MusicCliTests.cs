@@ -48,12 +48,9 @@ public class MusicCliTests
         var noAether = Run(m, m.Gone(), "music", bare, "--allow-fixed");
         Assert.Equal((1, MusicText.NoAether + Environment.NewLine), (noAether.Rc, noAether.Err));
         Assert.Empty(Directory.GetFileSystemEntries(bare));
-        if (MusicManifest.Pinned == null)
-        {
-            var none = Run(m, null, "music");
-            Assert.Equal(1, none.Rc);
-            Assert.Contains("pins no menu music", none.Err);
-        }
+        var none = Run(m, null, "music");
+        Assert.Equal(1, none.Rc);
+        Assert.Contains("pins no menu music", none.Err);
         Assert.Contains("vmcm music [<card-root>]", Program.Usage);
     }
 }
