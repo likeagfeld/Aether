@@ -21,7 +21,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "common"))
 import front  # noqa: E402
 import onlinesave  # noqa: E402
-from fightcode import edit  # noqa: E402
+from fightcode import edit, own_random  # noqa: E402
 from disclayout import (IP_FIRST_READ, LOADER_ADDR, Disc, finish, md5, parse_args, patch_lits,  # noqa: E402
                         print_lits, put32, put_hook, rewrite_file, symbols, u32)
 
@@ -86,6 +86,11 @@ def stock_words(game, seleprog):
     return bad
 
 
+def edits(sym):
+    """AAFV.BIN's edits; the slave SH-2's random state is hook.c's G.seed."""
+    return EDITS + own_random(0x06057D04, 0x06057ED0, sym["_G"])
+
+
 def main():
     a = parse_args(HERE / "build" / "hook.bin", "SBFV", "stock boot with the hook, no H2H layout")
     disc = Disc(a.cue)
@@ -119,7 +124,7 @@ def main():
         put32(sysip, IP_JUMP_LIT, LOADER_ADDR)
     disc.write_ip(sysip)
     patch_lits(game, GAME_BASE, LITS, sym)
-    edit(game, GAME_BASE, GAME_FILE, EDITS)
+    edit(game, GAME_BASE, GAME_FILE, edits(sym))
     rewrite_file(disc.t1, grec, game)
 
     if a.plain:
@@ -147,7 +152,7 @@ def main():
     print("FVIP.BIN     hook %d bytes at %08X (bss to %08X), mailbox %08X, jmp %08X -> %08X" % (
         len(hook), HOOK_BASE, sym["_hook_end"], MAILBOX, GAME_BASE, sym["_hook_boot"]))
     print_lits(GAME_FILE, LITS, sym)
-    print("%-12s fight code edited at %s" % (GAME_FILE, ", ".join("%08X" % e[0] for e in EDITS)))
+    print("%-12s fight code edited at %s" % (GAME_FILE, ", ".join("%08X" % e[0] for e in edits(sym))))
     print("save         %s (retail %s); BACKUP.BIN unlocked at %s" % (
         SAVE_NAME.decode(), RETAIL_SAVE.decode(), ", ".join("+%03X" % e[0] for e in UNLOCKS)))
     disc.print_layout()

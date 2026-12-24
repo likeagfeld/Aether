@@ -174,12 +174,16 @@ class FvSave(unittest.TestCase):
         self.assertEqual(out, ["R 4", "= 119", "R 5", "= 119", "R 3", "= 119"])
 
 
+EDITS = mkfv.edits({"_G": cases.OWN})
+
+
 @unittest.skipUnless(cases.LIB, "no host cc")
-class Fight(cases.Walls, cases.Spheres, unittest.TestCase):
-    EDITS = mkfv.EDITS
+class Fight(cases.Walls, cases.Spheres, cases.Random, unittest.TestCase):
+    EDITS = EDITS
     P1, P2, COLI = 0x060627D4, 0x060646D4, 0x060665D4
     WALLS, WALL_REGS = (0x0602191A, 0x0602192E, 0x0602196A, 0x06021964), {7: P1, 8: P2, 14: COLI}
     SPHERES = (0x06004C26, 0x06004C34, 0x06004B34)
+    SLRANDOM = 0x06057D04
 
     def p2s_step(self, side):
         """P2's step on the slave, from its wait on the flag 0x060E0017 to its call: the cache's register and value."""
@@ -191,11 +195,11 @@ class Fight(cases.Walls, cases.Spheres, unittest.TestCase):
     def test_p2s_step_empties_the_slaves_cache_first(self):
         self.assertEqual(self.p2s_step(cases.OURS), (0x11, 0xFFFFFE90))
         self.assertNotEqual(self.p2s_step(cases.RETAIL), (0x11, 0xFFFFFE90))
-        self.assertTrue(next(e[2] for e in mkfv.EDITS if e[0] == 0x0600C814).endswith("8012"))      # mov.b r0,@(2,r1)
+        self.assertTrue(next(e[2] for e in EDITS if e[0] == 0x0600C814).endswith("8012"))      # mov.b r0,@(2,r1)
 
 
-class Checks(cases.Checks, unittest.TestCase):
-    EDITS, BASE = mkfv.EDITS, mkfv.GAME_BASE
+class Checks(cases.Checks, cases.Seed, unittest.TestCase):
+    EDITS, BASE, HOOK_C = EDITS, mkfv.GAME_BASE, SRC
 
 
 @unittest.skipUnless((HERE / "build" / "hook.sym").exists(), "needs ./build.sh")
@@ -311,7 +315,7 @@ class Disc(unittest.TestCase):
         allowed = set(range(name_at, name_at + 11))
         for lit, _, _ in mkfv.LITS:
             allowed |= set(range(lit - mkfv.GAME_BASE, lit - mkfv.GAME_BASE + 4))
-        for at, _, new in mkfv.EDITS:
+        for at, _, new in mkfv.edits(sym):
             off, new = at - mkfv.GAME_BASE, bytes.fromhex(new)
             self.assertEqual(game[off:off + len(new)], new, hex(at))
             allowed |= set(range(off, off + len(new)))
