@@ -82,6 +82,8 @@ static int s_invited, s_in_room;
 /* s_two: the room is ours instead -- we host on P1, BEN (peer 7) on P2 while s_ben; a KICK of peer 7 takes him out,
  * and a GAME of s_lack_game is refused with NOT_IN_GAME while he is in (sbhelper.py kick, set_game) */
 static int s_two, s_ben;
+static const char *s_other = "BEN";                              /* ... or whoever took his place (peer s_other_idx) */
+static uint8_t s_other_idx = 7;
 static uint32_t s_lack_game;
 static int s_state_first, s_first_n, s_room_lost, s_room_qs;   /* sbhelper.py's _room_first: a call's first POLL, and
                                                                 * every third until a LOAD is taken, gets STATE; ROOM
@@ -228,8 +230,8 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
             r[k++] = 0; r[k++] = 0; r[k++] = SB_M_HOST; r[k++] = SB_SEAT_NONE; if (st) r[k++] = SB_W_IN_ROOM;
             k += lenstr(r + k, s_me);
             if (s_ben) {
-                r[k++] = 7; r[k++] = 1; r[k++] = 0; r[k++] = SB_SEAT_NONE; if (st) r[k++] = SB_W_IN_ROOM;
-                k += lenstr(r + k, "BEN");
+                r[k++] = s_other_idx; r[k++] = 1; r[k++] = 0; r[k++] = SB_SEAT_NONE; if (st) r[k++] = SB_W_IN_ROOM;
+                k += lenstr(r + k, s_other);
             }
             r[k++] = (uint8_t)s_phase; r[k++] = 2; r[k++] = 0; r[k++] = 0;   /* phase, used, no news */
             r[k++] = 0xFF; r[k++] = SB_DM_ADAPTIVE;
@@ -279,7 +281,7 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
         }
         if (s_mute_do) { s_mute_do--; break; }
         if (s_refuse && (!s_refuse_op || b[0] == s_refuse_op)) { r[0] = s_refuse; reply(SB_T_ERROR, seq, r, 2); break; }
-        if (s_two && b[0] == SB_RO_KICK && b[1] == 7 && s_ben) { s_ben = 0; s_room_gen++; }
+        if (s_two && b[0] == SB_RO_KICK && b[1] == s_other_idx && s_ben) { s_ben = 0; s_room_gen++; }
         if (s_two && s_ben && b[0] == SB_RO_GAME && s_lack_game &&
             s_lack_game == ((uint32_t)b[2] << 24 | (uint32_t)b[3] << 16 | (uint32_t)b[4] << 8 | b[5])) {
             r[0] = SB_E_NOT_IN_GAME; reply(SB_T_ERROR, seq, r, 2); break;
@@ -356,7 +358,7 @@ static void reset(const char *name)
     memset(s_cnt, 0, sizeof s_cnt);
     s_mg_total = -1; s_mg_n = s_mg_bad = s_mg_unread = s_mg_lose = s_mg_past = 0;
     s_state_first = s_first_n = s_room_lost = s_room_qs = 0;
-    s_room_game = 0x12345678u; s_game_real = 0; s_two = s_ben = 0; s_lack_game = 0;
+    s_room_game = 0x12345678u; s_game_real = 0; s_two = s_ben = 0; s_lack_game = 0; s_other = "BEN"; s_other_idx = 7;
     sb_dec_reset(&s_hd);
     om_glue_init(&g);
     om_onui_init(&u, name);
@@ -1526,10 +1528,13 @@ static void remove_and_play(void)
     om_onui_remove_q(&u, lacker(0), g.nid[0]);
     om_onui_press(&u, OM_PK_LEFT); om_onui_press(&u, OM_PK_A);     /* Remove */
     frames(1);
-    CHECK_INT(s_dos, n0 + 2);                                      /* BEN out first, then the game */
-    CHECK_INT(s_do[n0][0], SB_RO_KICK); CHECK_INT(s_do[n0][1], 7);
-    CHECK_INT(s_do[n0 + 1][0], SB_RO_GAME);
-    CHECK_INT(s_do[n0 + 1][2], 0xAA); CHECK_INT(s_do[n0 + 1][3], 0xAA); CHECK_INT(s_do[n0 + 1][5], 0x02);
+    CHECK_INT(s_dos, n0 + 3);                                      /* the game first: the helper judges on the room as it
+                                                                    * is now. Refused with 23, BEN still the only other:
+                                                                    * BEN out, the game again */
+    CHECK_INT(s_do[n0][0], SB_RO_GAME); CHECK_INT(s_do[n0][5], 0x02);
+    CHECK_INT(s_do[n0 + 1][0], SB_RO_KICK); CHECK_INT(s_do[n0 + 1][1], 7);
+    CHECK_INT(s_do[n0 + 2][0], SB_RO_GAME);
+    CHECK_INT(s_do[n0 + 2][2], 0xAA); CHECK_INT(s_do[n0 + 2][3], 0xAA); CHECK_INT(s_do[n0 + 2][5], 0x02);
     CHECK_INT(u.dl, OM_DL_NONE);                                   /* taken: nothing to say */
     frames(120);
     CHECK_INT(g.rgame, 0xAAAA0002u); CHECK_INT(u.room.n, 1); CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.sess.in_room, 1);
@@ -1537,8 +1542,7 @@ static void remove_and_play(void)
     frames(60);
 }
 static void remove_gone_already(void)
-{   /* BEN left by himself while the host read the question: no KICK (a KICK by a stale idx could hit whoever
-     * came in), the game alone */
+{   /* BEN left by himself while the host read the question: the game alone, taken */
     int n0;
     two_room();
     om_onui_remove_q(&u, lacker(0), g.nid[0]);
@@ -1554,9 +1558,46 @@ static void remove_gone_already(void)
     s_in_room = 0; s_room_gen++;
     frames(60);
 }
+static void remove_replaced(void)
+{   /* review D1 (2026-12-24): who has what is read once, when Change game opens, and the room moves on under the
+     * list. BEN (lacks Winter Heat) leaves, CAL (has it) comes in: CAL is never asked about, and never removed --
+     * not even by a question already on the screen */
+    int n0;
+    two_room();                                                    /* the helper's flags, read with BEN in the room */
+    s_other = "CAL"; s_other_idx = 9; s_lack_game = 0; s_room_gen++;
+    frames(120);
+    CHECK_INT(u.room.n, 2); CHECK(om_room_find(&u.room, "CAL") >= 0); CHECK(om_room_find(&u.room, "BEN") < 0);
+    CHECK_STR(lacker(0), "(none)");                                /* RED before: "CAL" */
+    u.sc = OM_SC_CHANGE_GAME;
+    om_onui_remove_q(&u, "CAL", g.nid[0]);                         /* the question as the stale flags made it */
+    CHECK_INT(u.dl, OM_DL_REMOVE);
+    n0 = s_dos;
+    om_onui_press(&u, OM_PK_LEFT); om_onui_press(&u, OM_PK_A);     /* Remove */
+    frames(1);
+    CHECK_INT(s_dos, n0 + 1);                                      /* RED before: KICK 9, then GAME */
+    CHECK_INT(s_do[n0][0], SB_RO_GAME); CHECK_INT(s_do[n0][5], 0x02);
+    CHECK_INT(u.dl, OM_DL_NONE);
+    frames(120);
+    CHECK_INT(g.rgame, 0xAAAA0002u); CHECK_INT(u.room.n, 2); CHECK(om_room_find(&u.room, "CAL") >= 0);
+    /* the question names BEN, CAL took his place and lacks the game too: the helper refuses, and nobody is removed
+     * (the name asked about is not in the room) */
+    s_lack_game = 0xAAAA0004u;
+    u.sc = OM_SC_CHANGE_GAME;
+    om_onui_remove_q(&u, "BEN", g.nid[1]);
+    n0 = s_dos;
+    om_onui_press(&u, OM_PK_LEFT); om_onui_press(&u, OM_PK_A);
+    frames(1);
+    CHECK_INT(s_dos, n0 + 1); CHECK_INT(s_do[n0][0], SB_RO_GAME); CHECK_INT(s_do[n0][5], 0x04);
+    CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_STR(u.dl_title, "Not everyone here has the game");
+    CHECK_INT(s_ben, 1);
+    om_onui_press(&u, OM_PK_A);
+    s_in_room = 0; s_room_gen++;
+    frames(60);
+}
 static void remove_refused(void)
-{   /* the helper does not take BEN out (a game began): said, and the game is not asked for -- never the pick
-     * without the removal. Then: he is out, but someone who came in lacks it too -- the helper's own refusal */
+{   /* the helper does not take BEN out (a game began): said, and the game is not asked for again. The game refused
+     * for another reason than who has it: nobody removed. A third member in the room by now: nobody removed. BEN
+     * out, and the game refused all the same: the helper's own refusal */
     int n0;
     two_room();
     om_onui_remove_q(&u, lacker(0), g.nid[0]);
@@ -1564,7 +1605,7 @@ static void remove_refused(void)
     n0 = s_dos;
     om_onui_press(&u, OM_PK_LEFT); om_onui_press(&u, OM_PK_A);
     frames(1);
-    CHECK_INT(s_dos, n0 + 1); CHECK_INT(s_do[n0][0], SB_RO_KICK);
+    CHECK_INT(s_dos, n0 + 2); CHECK_INT(s_do[n0][0], SB_RO_GAME); CHECK_INT(s_do[n0 + 1][0], SB_RO_KICK);
     CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_STR(u.dl_title, "That room is playing a game");
     CHECK_INT(s_ben, 1); CHECK_INT(g.rgame, 0x12345678u);
     om_onui_press(&u, OM_PK_A);
@@ -1572,11 +1613,34 @@ static void remove_refused(void)
     frames(120);
     u.sc = OM_SC_CHANGE_GAME;
     om_onui_remove_q(&u, lacker(0), g.nid[0]);
+    s_refuse = SB_E_NOT_HOST; s_refuse_op = SB_RO_GAME;            /* not 23: no reason to remove anyone */
+    n0 = s_dos;
+    om_onui_press(&u, OM_PK_LEFT); om_onui_press(&u, OM_PK_A);
+    frames(1);
+    CHECK_INT(s_dos, n0 + 1); CHECK_INT(s_do[n0][0], SB_RO_GAME);
+    CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_STR(u.dl_title, "Only the host can do that"); CHECK_INT(s_ben, 1);
+    om_onui_press(&u, OM_PK_A);
+    s_refuse = 0; s_refuse_op = 0;
+    frames(120);
+    u.sc = OM_SC_CHANGE_GAME;
+    om_onui_remove_q(&u, lacker(0), g.nid[0]);
+    strcpy(u.room.m[2].name, "KAZ"); u.room.m[2].role = OM_RM_WATCHER; u.room.n = 3;   /* KAZ came in under the question */
+    n0 = s_dos;
+    om_onui_press(&u, OM_PK_LEFT); om_onui_press(&u, OM_PK_A);
+    frames(1);
+    CHECK_INT(s_dos, n0 + 1); CHECK_INT(s_do[n0][0], SB_RO_GAME);  /* refused (BEN lacks it): which of the two? nobody */
+    CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_STR(u.dl_title, "Not everyone here has the game"); CHECK_INT(s_ben, 1);
+    om_onui_press(&u, OM_PK_A);
+    frames(120);
+    CHECK_INT(u.room.n, 2);
+    u.sc = OM_SC_CHANGE_GAME;
+    om_onui_remove_q(&u, lacker(0), g.nid[0]);
     s_refuse = SB_E_NOT_IN_GAME; s_refuse_op = SB_RO_GAME;
     n0 = s_dos;
     om_onui_press(&u, OM_PK_LEFT); om_onui_press(&u, OM_PK_A);
     frames(1);
-    CHECK_INT(s_dos, n0 + 2); CHECK_INT(s_do[n0][0], SB_RO_KICK); CHECK_INT(s_do[n0 + 1][0], SB_RO_GAME);
+    CHECK_INT(s_dos, n0 + 3);
+    CHECK_INT(s_do[n0][0], SB_RO_GAME); CHECK_INT(s_do[n0 + 1][0], SB_RO_KICK); CHECK_INT(s_do[n0 + 2][0], SB_RO_GAME);
     CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_STR(u.dl_title, "Not everyone here has the game");
     om_onui_press(&u, OM_PK_A);
     s_refuse = 0; s_refuse_op = 0;
@@ -3431,7 +3495,7 @@ static void disc_names(void)
 
 /* refusal 28 (SB_E_DISC: the helper gives no seat, or no join, over a disc; its reason is the room's news line) has
  * its own words, by each way a refusal reaches the screen. RED before: "Not possible right now" */
-#define K28 "Update your disc to join"
+#define K28 "This room needs matching discs"
 static void refused_disc(void)
 {
     reset("WARY");
@@ -3492,6 +3556,7 @@ int main(void)
 {
     remove_and_play();
     remove_gone_already();
+    remove_replaced();
     remove_refused();
     asks_the_host();
     disc_presses(0);

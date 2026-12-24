@@ -98,6 +98,11 @@ int main(void)
         char m[48];
         om_mus_msg(m, sizeof m, 0, OM_SD_NOFILE);
         CHECK_STR(m, "Music not installed"); CHECK(strstr(m, " rc ") == NULL);
+        om_mus_msg(m, sizeof m, 0, -105);                          /* a card that never had music has no MUSIC folder:
+                                                                    * "no path" (FatFs FR_NO_PATH, as artjob.c takes it) */
+        CHECK_STR(m, "Music not installed");
+        om_mus_msg(m, sizeof m, "BGM.MUS OPEN", -105);
+        CHECK_STR(m, "MUSIC: BGM.MUS OPEN rc -105");
         om_mus_msg(m, sizeof m, 0, -103);                          /* its size not had for another reason: an error */
         CHECK_STR(m, "MUSIC: BGM.MUS rc -103");
         om_mus_msg(m, sizeof m, "BGM.MUS OPEN", OM_SD_NOFILE);     /* there a moment ago, not at the open: an error */
