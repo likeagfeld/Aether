@@ -492,7 +492,7 @@ Yes.
 
 Yes. Settings has **Music**, **Sounds** and **Screensaver**.
 
-The menu music is a separate one-time download. The Card Manager offers it when it prepares a card and keeps it on your PC for later cards. A card without it works; **Menu settings** in the Card Manager adds it later.
+The menu music is a separate one-time download. The Card Manager offers it when it prepares a card and keeps it on your PC for later cards. A card without it works, and the menu says "Music not installed" once; **Menu settings** in the Card Manager adds it later.
 
 <img src="docs/images/settings.webp" width="480" alt="Settings">
 
