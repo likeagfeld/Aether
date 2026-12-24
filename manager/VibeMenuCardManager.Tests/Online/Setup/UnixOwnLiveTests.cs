@@ -217,6 +217,11 @@ public class UnixOwnLiveTests(ITestOutputHelper output)
             await Remove(LoginKind.SystemdUser, "Uninstall, by the other kind, after an autostart set-up");
             await SetUp(LoginKind.SystemdUser, "set up again, as a user service");
             Assert.True(File.Exists(unit));
+            // the user service's own runner is known by its control group (it is the one never ended by hand)
+            var own = File.ReadAllText(Path.Combine(root, "run.pid")).Trim();
+            var group = File.ReadAllText($"/proc/{own}/cgroup");
+            output.WriteLine($"the user service's runner {own}: {group.Trim()}");
+            Assert.Contains(LoginItem.UnitName, group);
 
             // 2. the same starting from the user service, driven by the other kind's item
             var other = Item(LoginKind.Autostart);

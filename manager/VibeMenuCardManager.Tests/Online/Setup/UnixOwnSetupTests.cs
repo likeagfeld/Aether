@@ -270,4 +270,23 @@ public class UnixOwnSetupTests : IDisposable
         Assert.False(_active);
         Assert.DoesNotContain(run.Ran, r => r.File == "sudo");
     }
+
+    [Fact]
+    public async Task Uninstall_says_it_still_runs_and_removes_nothing_when_the_log_in_item_will_not_let_go()
+    {
+        // a Mac whose launchd keeps listing the agent whatever it is asked
+        var run = new LocalSetupTests.FakeRunner((file, args, _) => new(file == "launchctl" && args[0] == "bootout" ? 5 : 0, file == "id" ? "501" : "", ""));
+        var item = new LoginItem(run, LoginKind.Launchd, Root, Home, Config, settle: TimeSpan.FromMilliseconds(1));
+        Directory.CreateDirectory(Path.Combine(Root, "helper"));
+        File.WriteAllText(Path.Combine(Root, "port"), "/dev/cu.usbmodem1\n");
+        Directory.CreateDirectory(Path.GetDirectoryName(item.FilePath)!);
+        File.WriteAllText(item.FilePath, "x");
+        var s = new UnixOwnSetup(run, new HttpClient(Net()), new SetupKit(r => Encoding.UTF8.GetBytes("kit:" + r)), Root, LocalOs.Mac, Pin, item, null, () => Task.CompletedTask,
+                                 _ => true, (_, _) => Task.FromResult(true));
+        var (ok, text) = await s.UninstallAsync();
+        Assert.False(ok);
+        Assert.Equal("Aether Online is still running and could not be stopped from here. Log out and back in, then try again. Nothing was removed.", text);
+        Assert.True(File.Exists(Path.Combine(Root, "port")));
+        Assert.True(File.Exists(item.FilePath));
+    }
 }
