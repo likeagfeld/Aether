@@ -24,6 +24,9 @@ public sealed class MusicRow : StackPanel
     public MusicModel? Model { get; private set; }
     /// <summary>What the Add button does (the window: start the download; Menu settings: add it to the open card).</summary>
     public Func<Task>? Add;
+    /// <summary>No Add button (the window after a failure: its line and Close). Refresh owns the button, and a
+    /// Refresh the model posted earlier may run after the host's own code.</summary>
+    public bool AddHidden;
     /// <summary>A line of the host's own in place of the model's (a card write's result).</summary>
     public string? Said { get; private set; }
 
@@ -60,7 +63,7 @@ public sealed class MusicRow : StackPanel
         Bar.IsVisible = busy;
         Bar.Value = m.Total > 0 ? (double)m.Done / m.Total : 0;
         Bar.IsIndeterminate = m.Step == MusicStep.Checking && m.Done == 0;
-        AddButton.IsVisible = !busy;
+        AddButton.IsVisible = !busy && !AddHidden;
         if (!busy) AddButton.Content = m.Step == MusicStep.Ready || m.Cache.Find(m.Manifest.File) != null ? MusicText.AddToCard : MusicText.Add(m.Manifest);
         PauseButton.IsVisible = m.CanPause || m.CanResume;
         PauseButton.Content = m.CanResume ? MusicText.Resume : MusicText.Pause;
@@ -90,8 +93,8 @@ public static class MusicWindow
             row.OtherButton.IsVisible = false;
             path = await model.EnsureAsync(card);
             if (path != null) { w.Close(); return; }
+            row.AddHidden = true;                            // a failure: its line, and Close
             row.Refresh();
-            row.AddButton.IsVisible = false;                 // a failure: its line, and Close
             row.OtherButton.Content = MusicText.Close;
             row.OtherButton.IsVisible = true;
         }
