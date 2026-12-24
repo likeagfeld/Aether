@@ -446,6 +446,12 @@ LS_BREAK_RUNS = 60          # breaks: a change waits for this many bundles in a 
 LS_UPK = 5                  # a v2 hook sends an unchanged pad every LS_UPK runs: the host learns it that much later
 LS_START_S = 0.5
 LS_KEEP = 256               # bundles kept for go-back and late seats
+LS_BUNDLE_FPS = 120.0       # the host bundles at most this many frames a second (a game steps at most 60) ...
+LS_BUNDLE_BURST = 128       # ... and at most this many at once: under LS_KEEP, or a seat loses frames for good
+LS_IN_S = 300.0             # a peer's pads and turns past this many datagrams a second (and at once) are as lost ones
+LS_EMPTY_S = 5.0            # every player gone: a watcher may be given a port this long, then the game is over
+LS_HANDOVER_S = 30.0        # ... the players still here, but the room's host took every port from them
+UDP_READS = 64              # datagrams read before our Saturn, the page and the timers have their turn
 LS_REPORT_S = 10.0
 LS_CHECKS_KEEP = 64         # checks (run % 4 == 0) a feed holds until they are passed on
 EDGE_CHECKS = 1             # D_LS_EDGE's tail: a seat's checks to the host, or the host's word of what it has of them
@@ -2133,7 +2139,7 @@ class Links:
             self._events()
             return
         addr = None
-        while True:
+        for _ in range(UDP_READS):
             try:
                 data, addr = self.udp.recvfrom(2048)
                 self._datagram(data, addr)
@@ -3911,6 +3917,23 @@ class LsDownParser:
         return out
 
 
+class Bucket:
+    """At most `rate` a second, `most` saved up."""
+
+    def __init__(self, rate, most, now):
+        self.rate, self.most, self.t, self.left = rate, most, now, float(most)
+
+    def fill(self, now):
+        self.left = min(self.most, self.left + max(0.0, now - self.t) * self.rate)
+        self.t = now
+        return int(self.left)
+
+    def take(self, now):
+        ok = self.fill(now) >= 1
+        self.left -= ok
+        return ok
+
+
 class LsRelay:
     """The host's collector: every session console's pad for a frame in, one bundle per frame out, the same for every
     seat. A source is a console in the session (a seat or a watcher); ports[p] is the source whose pad port p plays
@@ -4130,10 +4153,12 @@ class LsRelay:
         """The input delay once every change asked for is made."""
         return self.delay + self.shift + self.repeat - self.lower
 
-    def emit(self):
-        """Frames newly bundled, in order."""
+    def emit(self, most=None):
+        """Frames newly bundled, in order (at most `most`). With no source played nothing would ever hold a frame:
+        none is bundled then."""
         out = []
-        while self.hold is None or self.next < self.hold:
+        while (self.hold is None or self.next < self.hold) and (most is None or len(out) < most) and \
+                (self.replay is not None or self._played()):
             at_break = self.quiet >= self.breaks
             if self.replay is not None:
                 if self.next >= len(self.replay):
@@ -4306,16 +4331,15 @@ class LsRelay:
         return gone
 
     def check_no_show(self, own):
-        """Sources newly given up on before bundle 0: no pad for their first run while another seat's is in, and no
-        life from their console for self.no_show (a game that never booted). Never once bundle 0 is out, and never
-        our own."""
+        """Sources newly given up on before bundle 0: no pad for their first run and no life from their console for
+        self.no_show (a game that never booted), while another seat's is in, or while all are so and we only watch.
+        Never once bundle 0 is out, and never our own."""
         if self.lined_up:
             return []
         gone = self.missing()
-        if len(gone) == len(self._played()):
-            return []
-        # with no source played, emit() would bundle without end
         now = self.clock()
+        if len(gone) == len(self._played()) and any(s == own or now - self.alive[s] < self.no_show for s in gone):
+            return []
         late = [s for s in gone if s != own]
         gone = [s for s in late if now - self.alive[s] >= self.no_show]
         self.spared = set(late) - set(gone) if now - self.t_start >= self.no_show else set()
@@ -4329,7 +4353,7 @@ class LsRelay:
             self.consoles.add(src)
         self.check_at[src] = max(frame, self.check_at.get(src, 0))
         now = self.frame_now()
-        if frame < now - LS_KEEP:
+        if not now - LS_KEEP <= frame < now + LS_KEEP:
             return
         row = self.hashes.setdefault(frame, {})
         if src not in row:
@@ -4403,6 +4427,7 @@ class LsFeed:
         self.run = -1                   # the latest run of the game's input step we have its pad for
         self.pad = 0
         self.bundles = {}
+        self.low = 0                    # no bundle is held for a frame below this
         self.have = 0                   # bundles held for every frame below this
         self.sent = 0                   # the next bundle to send the Saturn
         self.credit = 0
@@ -4700,11 +4725,10 @@ class LsFeed:
             self.have += 1
             if self.have % LS_DIGEST_EVERY == 0:
                 self.digests.append((self.have, self.digest.hexdigest()[:16]))
-        for f in [f for f in self.bundles if f < self.sent - LS_KEEP]:
-            del self.bundles[f]
-            self.ready_t.pop(f, None)
-            self.pframe.pop(f, None)
-            self.lead.pop(f, None)
+        while self.low < min(self.sent - LS_KEEP, self.have):
+            for d in (self.bundles, self.ready_t, self.pframe, self.lead):
+                d.pop(self.low, None)
+            self.low += 1
 
     def _lead(self, run, lead, now, current):
         if not self.v3:
@@ -5736,7 +5760,7 @@ class Lockstep:
     live = None                         # the method set while playing (_reset clears it per session)
     edge_v2 = False                     # a Per player session (_reset sets it per session)
     turns = None                        # who competes, per console (_reset sets it per session)
-    loc_told = loc_need = turn_sent = ended_sent = None
+    loc_told = loc_need = turn_sent = ended_sent = pace = None
     loc_seen = 0
 
     def __init__(self, links, path=None):
@@ -5831,6 +5855,10 @@ class Lockstep:
         self.late_sent = {}             # a seat: pad frame the host is past -> times its button went up all the same
         self.ended_sent = None          # a seat: our feed's `ended` as the host was last told
         self.loc_need = None            # a seat in a stretch: the first run whose pad the host still lacks
+        self.pace = None                # host: the frames it may bundle now (LS_BUNDLE_FPS)
+        self.in_rate = {}               # helper id -> the datagrams of pads and turns it may send now (LS_IN_S)
+        self.empty_t = None             # host: since when nobody plays (_empty_check)
+        self.over_news = None           # ... and what the room is told if it ends so
         self.loc_seen = 0               # ... the newest D_LS_LOCAL taken (the host's next frame: it only grows)
         self.turn_sent = None           # a seat: the turn report last sent the host
 
@@ -6163,7 +6191,7 @@ class Lockstep:
                     for _ in range(3):
                         self.L._send(D_LS_END, body, p)
         self._reset()
-        self.L.rooms.on_session_end(sid, why)
+        self.L.rooms.on_session_end(sid, why, stop.get("news") if stop else None)
 
     def _leave_for(self, stop):
         """The session ends for a switch, or back to the room (game LOBBY_PICK): a hook that can reset its console does
@@ -6255,14 +6283,17 @@ class Lockstep:
             self.stop = dict(frame=None, game=LOBBY_PICK, t=self.L.clock(), own=True)
         self.end("our player left the game")
 
-    def stop_all(self, game, done):
+    def stop_all(self, game, done, over=None):
         """Host: bundle nothing past the next frame, so every console stops at the same run; once each has reached it
-        (or LS_STOP_S), the session ends for a switch and done() runs. Returns that frame, or None (not the host)."""
+        (or LS_STOP_S), the session ends for a switch and done() runs. Returns that frame, or None (not the host).
+        over: dict(why, news) when the game is over and not switched."""
         if not (self.host and self.relay is not None and self.sid is not None):
             return None
         now = self.L.clock()
         if self.stop is not None:
             self.stop.update(game=game, done=done)
+            for k in ("why", "news"):
+                self.stop.pop(k, None)
             return self.stop["frame"]
         if self.edge is not None:       # edge: no host bundles; every console stops at the host's horizon
             self.edge.hold(self.edge.horizon)
@@ -6271,7 +6302,7 @@ class Lockstep:
             f = self.relay.loc_close()  # past what a console playing alone may already have played
             self.relay.hold = f if self.relay.hold is None else min(self.relay.hold, f)
             frame = self.relay.hold
-        self.stop = dict(frame=frame, game=game, t=now, done=done, sent=0.0)
+        self.stop = dict(frame=frame, game=game, t=now, done=done, sent=0.0, **over or {})
         frame = self.stop["frame"]
         log.info("lockstep %08X: every console stops at frame %d (next game %08X)", self.sid, frame, game)
         self._stop_tick(now)
@@ -6309,7 +6340,7 @@ class Lockstep:
         else:
             log.info("lockstep %08X: every console is at frame %d after %.2f s", self.sid, st["frame"], now - st["t"])
         done = st["done"]
-        self.end("the host switches the game")
+        self.end(st.get("why", "the host switches the game"))
         if done:
             done()
 
@@ -6340,9 +6371,41 @@ class Lockstep:
         if port is None:
             log.info("lockstep %08X: %s, watching: %s at frame %d", self.sid, name, why, self.relay.next)
             return
-        log.info("lockstep %08X: seat %d (%s): %s at frame %d; it plays on as an idle pad", self.sid, port + 1, name, why,
-                 self.relay.next)
-        self.L.rooms.game_news(news[0] % name, news[1] % name)
+        log.info("lockstep %08X: seat %d (%s): %s at frame %d; %s", self.sid, port + 1, name, why, self.relay.next,
+                 "it plays on as an idle pad" if self._players() else "nobody plays now")
+        self._seat_news(name, news)
+
+    def _seat_news(self, name, news):
+        if self._players():
+            self.L.rooms.game_news(news[0] % name, news[1] % name)
+            return
+        what = news[0].partition(" - ")[0] % name
+        self.over_news = what + " - the game is over"
+        self.L.rooms.game_news(what + " - nobody is playing", what + ": nobody plays")
+
+    def _players(self):
+        """Host: the sources whose pads a port plays now, still in the game."""
+        r, e = self.relay, self.edge
+        return r._played() if e is None else [s for s in e.ports_at() if s is not None and s not in r.dead and
+                                              not e.gone(s)]
+
+    def _empty_check(self, now):
+        """Host: a game nobody plays any more ends for every console, after the time a watcher has to take a port."""
+        r = self.relay
+        if self.stop is not None or r.replay is not None or self._players():
+            self.empty_t = self.over_news = None
+            return
+        self.empty_t = now if self.empty_t is None else self.empty_t
+        ports = r.ports if self.edge is None else self.edge.ports_at()
+        # a port unplugged at the start can be given to nobody
+        wait = 0.0 if len(r.absent) >= self.seats else LS_EMPTY_S if any(s is not None for s in ports) else LS_HANDOVER_S
+        if now - self.empty_t < wait:
+            return
+        log.info("lockstep %08X: nobody has played for %.0f s: the game is over for everyone", self.sid,
+                 now - self.empty_t)
+        news = self.over_news if self.over_news and len(self.over_news) <= NEWS_MAX else \
+            "Nobody is playing - the game is over"
+        self.stop_all(LOBBY_PICK, None, dict(why="nobody plays any more", news=news))
 
     def seat_gone(self, seat):
         """Whether a seat of our session has been given up on (it plays as an idle pad): the host's own count, else its
@@ -6633,7 +6696,11 @@ class Lockstep:
         if r.loc is not None:
             self.loc_void = max(self.loc_void, r.loc["lim"] + int(LS_LOCAL_SETTLE_S * self._step_rate()))
         shift = r.shift
-        frames = r.emit()
+        now = self.L.clock()
+        if self.pace is None:
+            self.pace = Bucket(LS_BUNDLE_FPS, LS_BUNDLE_BURST, now)
+        frames = r.emit(self.pace.fill(now))
+        self.pace.left -= len(frames)
         self._local_tell()
         if r.breaks and r.shift != shift:
             log.info("lockstep %08X: input delay %d -> %d frames at frame %d (at a break)", self.sid, r.delay + shift,
@@ -6722,14 +6789,14 @@ class Lockstep:
         # up in time still goes up (twice: no bundle acknowledges it), for LsRelay.put to keep
         start = 0 if self.width == LS_TRANSPORT else LS_START_BIT << 8 * (self.width - 1)
         sync = LS_SYNC.get(self.width)
-        keep = next((fr for fr, pad in self.inputs.items() if fr < done and pad & start and pad != sync and
-                     self.late_sent.get(fr, 0) < 2), done)
+        keep = next((fr for fr, pad in itertools.takewhile(lambda x: x[0] < done, self.inputs.items())
+                     if pad & start and pad != sync and self.late_sent.get(fr, 0) < 2), done)
         if self.feed.turns:
             keep = min(keep, done - 1)  # a stretch may have passed that one by: is a button in the next one held?
-        for fr in [fr for fr in self.inputs if fr < keep]:
+        for fr in list(itertools.takewhile(lambda fr: fr < keep, self.inputs)):
             del self.inputs[fr]
             self.late_sent.pop(fr, None)
-        frames = list(self.inputs.items())[:64]
+        frames = list(itertools.islice(self.inputs.items(), 64))
         for fr, pad in frames:
             if pad & start and pad != sync:
                 self.late_sent[fr] = self.late_sent.get(fr, 0) + 1 if fr < done else 2
@@ -6929,7 +6996,7 @@ class Lockstep:
             name = self._src_name(s)
             log.info("lockstep %08X: --sync edge: seat %d (%s): its helper silent %.0f s; an idle pad from frame %d",
                      self.sid, s + 1, name, LS_LOST_S, x)
-            self.L.rooms.game_news("%s left - playing on as an idle pad" % name, "%s left: an idle pad now" % name)
+            self._seat_news(name, ("%s left - playing on as an idle pad", "%s left: an idle pad now"))
 
     def _edge_tick(self, now):
         e = self.edge
@@ -7098,6 +7165,10 @@ class Lockstep:
         self._edge_tick(self.L.clock())
 
     def on_datagram(self, dtype, p, body):
+        if dtype in (D_LS_IN, D_LS_ACT, D_LS_EDGE) and self.sid is not None:
+            now = self.L.clock()
+            if not self.in_rate.setdefault(p.hid, Bucket(LS_IN_S, LS_IN_S, now)).take(now):
+                return
         if dtype == D_LS_START:
             self._on_start(p, body)
         elif dtype == D_LS_IN:
@@ -7686,6 +7757,9 @@ class Lockstep:
             if self.edge is not None:
                 self._edge_tick(now)
                 self._window_report(now)
+                self._empty_check(now)
+                if self.sid is None:
+                    return
                 if self.stop is not None:
                     self._stop_tick(now)
                     if self.sid is None:
@@ -7715,6 +7789,9 @@ class Lockstep:
             self._emit()
             if now >= self.next_health:
                 self._report_health(now)
+            self._empty_check(now)
+            if self.sid is None:
+                return
             if self.stop is not None:
                 self._stop_tick(now)
                 if self.sid is None:
@@ -8649,19 +8726,24 @@ class Rooms:
         if self.cur and self.cur[0] == r.rid:
             self._unstart("the start was cancelled: " + why)
 
-    def on_session_end(self, sid, why):
-        """Our lockstep session ended: in a room we host, that game is over (or its start is)."""
+    def on_session_end(self, sid, why, news=None):
+        """Our lockstep session ended: in a room we host, that game is over (or its start is). news: nobody played it
+        any more, as the room is told."""
         r = self.room()
         if r is None or r.host != self.L.hid or not r.start or r.start["sid"] != sid:
             return
         if r.phase == PH_PLAYING:
             self._set_phase(r, PH_IDLE, "its game is over (%s)" % why)
-            if not (self.switching and self.switching[0] == r.rid):
+            if news:
+                self._say(r, news)
+            elif not (self.switching and self.switching[0] == r.rid):
                 self._say(r, "%s ended the game - back to the room" % self.name_of(self.L.hid), me_too=False)
             self._changed(r)
             if self.cur and self.cur[0] == r.rid:
                 self._unstart("the game is over")
         elif r.phase in (PH_LOADING, PH_WAITING):
+            if news:
+                self._say(r, "The start stopped: nobody to play")
             self._cancel(r, why)
 
     def _unstart(self, why):

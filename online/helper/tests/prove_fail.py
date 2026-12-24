@@ -172,7 +172,7 @@ MUTATIONS = [
     (PY, "active: a START from before the stretch is played again", " and a >= self.loc_p0\n",
      "\n"),
     (PY, "active: a seat sends no button for a frame the host is past",
-     "pad != sync and\n                     self.late_sent.get(fr, 0) < 2), done)", "pad != sync and\n                     False), done)"),
+     "pad != sync and self.late_sent.get(fr, 0) < 2), done)", "pad != sync and False), done)"),
     (PY, "active: a limit the console is past is sent", "self.loc[2] > self.run and self.room(now) >= 6", "self.room(now) >= 6"),
     (PY, "active: a stop inside the stretch", "            f = self.relay.loc_close()  # past", "            f = self.relay.next  # past"),
     (PY, "active: a port changes inside the stretch", "        self.ports, self.map_from = ports, self.loc_close()",
@@ -491,7 +491,8 @@ MUTATIONS = [
     (PY, "leave: boot retry: counted from GO, not its Saturn's last byte", "now - self.alive_at() < LS_BOOT_RETRY_S",
      "now - self.go_t < LS_BOOT_RETRY_S"),
     (PY, "leave: no-show: --sync edge waits LS_NO_SHOW_S", "e.t0 + LS_NO_SHOW_S if heard", "e.t0 + LS_LOST_S if heard"),
-    (PY, "leave: no-show: everyone given up on", "        if len(gone) == len(self._played()):\n            return []\n", ""),
+    (PY, "leave: no-show: everyone given up on", "        if len(gone) == len(self._played()) and any("
+     "s == own or now - self.alive[s] < self.no_show for s in gone):\n            return []\n", ""),
     (PY, "leave: no-show: the host's own console given up on", "        late = [s for s in gone if s != own]\n",
      "        late = gone\n"),
     (PY, "leave: no-show: a late game's hashes counted", "    def put_hash(self, src, frame, h):\n        if src in self.dead:\n            return\n",
@@ -1069,7 +1070,7 @@ MUTATIONS = [
     (PY, "rooms: a cancel is not followed", "            elif r.phase == PH_IDLE:\n                self._unstart(",
      "            elif False:\n                self._unstart("),
     (PY, "rooms: no hard expiry", "            if r.expires is not None and now >= r.expires:", "            if False:"),
-    (PY, "rooms: the host's game end does not reach the room", "        self.L.rooms.on_session_end(sid, why)\n", ""),
+    (PY, "rooms: the host's game end does not reach the room", "        self.L.rooms.on_session_end(sid, why, stop.get(\"news\") if stop else None)\n", ""),
     (PY, "rooms: seats play on alone when the host ends the room's game",
      '                if self.rcfg is not None and self.rcfg["sid"] == self.sid:\n                    self.end(',
      '                if False:\n                    self.end('),
@@ -1154,7 +1155,7 @@ MUTATIONS = [
      "        while self.win and self.win[0][0] <= now - 10 * LS_FIFO_WIN_S:"),
     (PY, "web: round 5: the keepalive is never seen", "            if r < self.run:\n                self.keepalive = True", "            if 0:\n                self.keepalive = True"),
     (PY, "web: round 5: the host is not told a seat left",
-     '        self.L.rooms.game_news("%s left - playing on as an idle pad" % name, "%s left: an idle pad now" % name)', "        pass"),
+     "            self.L.rooms.game_news(news[0] % name, news[1] % name)\n            return\n", "            return\n"),
     (PY, "web: round 5: the room is not told a seat left", "            self._say(r, short, me_too=False)\n            self._changed(r)\n        self._tell(text, short)",
      "            pass\n        self._tell(text, short)"),
     (PY, "web: round 5: a seat that left still shows as playing", '            status = "Left - idle pad"', "            pass"),
@@ -1776,6 +1777,32 @@ MUTATIONS = [
     (PY, "needs: shown to a player with no games", " or self.L.no_games(self.L.hid):\n            return None\n        if sum", ":\n            return None\n        if sum"),
     (PY, "needs: a long title is not shortened", "text if len(text) <= NEWS_MAX else \"Needs %d players\" % MIN_PLAYERS", "text"),
     (PY, "needs: the line expires with the news", "        need = self._needs()\n        if need is None:", "        need = self._needs() if self.news[0] == 0 else None\n        if need is None:"),
+    (PY, "watch host: frames released with nobody playing", "(self.replay is not None or self._played()):", "True:"),
+    (PY, "watch host: a game nobody plays never ends", "        if now - self.empty_t < wait:\n", "        if True:\n"),
+    (PY, "watch host: no time for a watcher to take the place", "wait = 0.0 if len(r.absent) >= self.seats else",
+     "wait = 0.0 if True else"),
+    (PY, "watch host: a port the host emptied is a player gone", "for s in ports) else LS_HANDOVER_S",
+     "for s in ports) else LS_EMPTY_S"),
+    (PY, "watch host: a start without its players waits", "wait = 0.0 if len(r.absent) >= self.seats else",
+     "wait = 0.0 if False else"),
+    (PY, "watch host: per player, a seat that dropped still plays", "s not in r.dead and\n"
+     "                                              not e.gone(s)]", "s not in r.dead]"),
+    (PY, "watch host: per player, a seat that left still plays", "s is not None and s not in r.dead and\n",
+     "s is not None and\n"),
+    (PY, "watch host: players whose games never ran are waited for",
+     "if len(gone) == len(self._played()) and any(s == own or now - self.alive[s] < self.no_show for s in gone):",
+     "if len(gone) == len(self._played()):"),
+    (PY, "watch host: the room is not told", "            if news:\n                self._say(r, news)\n            elif not (",
+     "            if not ("),
+    (PY, "watch host: a flood is bundled as it comes", "r.emit(self.pace.fill(now))", "r.emit()"),
+    (PY, "watch host: a burst past what a seat can ask for again", "LS_BUNDLE_BURST = 128 ", "LS_BUNDLE_BURST = 900 "),
+    (PY, "watch host: a flood's datagrams all taken", "Bucket(LS_IN_S, LS_IN_S, now)).take(now)",
+     "Bucket(LS_IN_S, LS_IN_S, now)) is None"),
+    (PY, "watch host: the socket is read until it is empty", "        for _ in range(UDP_READS):\n", "        while True:\n"),
+    (PY, "watch host: a Saturn's old bundles are kept", "while self.low < min(self.sent - LS_KEEP, self.have):",
+     "while False:"),
+    (PY, "watch host: a check of any run ahead is kept", "if not now - LS_KEEP <= frame < now + LS_KEEP:",
+     "if frame < now - LS_KEEP:"),
 ]
 
 LAB_ENV = {LW: "LABWIRE_UNDER_TEST", NLC: "NLC_UNDER_TEST", LTC: "LTC_UNDER_TEST"}
@@ -1834,6 +1861,9 @@ def main():
                 mods = ["test_edge_checks"]
             elif what.startswith("live delay:"):
                 mods = ["test_delay_live"]
+            elif what.startswith("watch host:"):
+                mods = ["test_watch_host.Guard", "test_watch_host.NobodyPlays", "test_watch_host.PlayGoesOn",
+                        "test_watch_host.Flood", "test_watch_host.Reads"]
             elif what.startswith("ls:"):
                 mods = ["test_lockstep"]
             elif what.startswith("lt:"):

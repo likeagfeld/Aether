@@ -1373,7 +1373,7 @@ class FirstContactGuard(Security):
             if i % 4 == 0:                                                     # INTRO bodies from a real peer
                 b._send(sb.D_INTRO, os.urandom(rnd.randint(0, 120)), p)
                 b._send(rnd.choice(kinds), os.urandom(rnd.randint(0, 120)), p)
-            if i % 200 == 0:
+            if i % 100 == 0:                                                   # a read takes UDP_READS of them
                 self.pump(a, b, rounds=1)
         self.pump(rounds=2)
         b.set_local(name="BOB2")
