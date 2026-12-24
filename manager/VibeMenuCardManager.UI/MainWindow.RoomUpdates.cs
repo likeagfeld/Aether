@@ -1,5 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// "Update the lobby on N discs": the tick box beside Save changes, on by default, shown only while the open card has
+// "Update the lobby on N discs": the tick box below Save changes (a row of its own), on by default, shown only while the open card has
 // online discs that can take their game's newest lobby in place (Core/Online/RoomUpdates.cs). Save changes then
 // updates them after everything else is saved (CardEditSession.Apply). Every line the player sees is in
 // Core/Online/RoomUpdateText.cs.

@@ -1,5 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// "Update the lobby on N discs": the tick box beside Save changes (on by default, there only when a disc can take
+// "Update the lobby on N discs": the tick box below Save changes (on by default, there only when a disc can take
 // it), what Save changes then does, and the lines the player sees (all of them RoomUpdateText's). Headless; the disc
 // is a made-up one the disc tools build.
 using System.Security.Cryptography;
@@ -93,6 +93,31 @@ public class RoomUpdatesUiTests(RoomDiscVectors v) : IClassFixture<RoomDiscVecto
         Assert.True(Disc("B").AsSpan().SequenceEqual(File.ReadAllBytes(TrackOf(root))));
         Assert.False(File.Exists(Path.Combine(root, "aether", "ROOM.UPD")));
         Assert.Contains(Folder + "/", File.ReadAllText(Path.Combine(root, "aether", OnlineIndex.Name)));
+    }
+
+    /// <summary>In the top bar the box pushed the search box under the buttons and the online chip off the window (seen in
+    /// the packaged run at the default size): it has a row of its own, below Save changes, inside the window.</summary>
+    [SkippableFact]
+    public async Task The_box_has_a_row_of_its_own_below_Save_changes_and_takes_no_room_from_the_top_bar()
+    {
+        NeedsDiscs();
+        using var card = new TempCard();
+        using var data = new TempCard();
+        var (root, list) = Setup(card, data);
+        SavedOnce(root);
+        var r = await HeadlessApp.Run(() =>
+        {
+            var w = Window(root, list, data.Dir);                               // shown at the default size
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Avalonia.Rect In(Control c) => Avalonia.VisualExtensions.TranslatePoint(c, new Avalonia.Point(0, 0), w) is { } p ? new Avalonia.Rect(p, c.Bounds.Size) : default;
+            var got = (w.LobbyBox.IsVisible, ReferenceEquals(w.LobbyBox.Parent, w.SaveChangesButton.Parent), In(w.LobbyBox), In(w.SaveChangesButton), w.ClientSize.Width);
+            w.Close();
+            return Task.FromResult(got);
+        });
+        Assert.True(r.Item1);
+        Assert.False(r.Item2, "the box is inside the top bar");
+        Assert.True(r.Item3.Width > 0 && r.Item3.Left >= 0 && r.Item3.Right <= r.Item5 + 0.5 && r.Item3.Top >= r.Item4.Bottom - 0.5,
+                    $"box {r.Item3}, Save changes {r.Item4}, window {r.Item5} wide");
     }
 
     [SkippableFact]

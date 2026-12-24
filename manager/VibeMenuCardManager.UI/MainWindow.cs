@@ -474,7 +474,7 @@ public sealed partial class MainWindow : Window
         var viewModeToggle = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 1, VerticalAlignment = VerticalAlignment.Center,
                                               Children = { ListModeButton, CoversModeButton } };
         var topBarRight = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center,
-                                           Children = { ThemeToggleButton, viewModeToggle, PrepareCardButton, LobbyBox, SaveChangesButton, OnlineBar } };
+                                           Children = { ThemeToggleButton, viewModeToggle, PrepareCardButton, SaveChangesButton, OnlineBar } };
         DockPanel.SetDock(cardChip, Dock.Left);
         DockPanel.SetDock(topBarRight, Dock.Right);
         // the fill region: column 0 grows with the window up to 420px and sits next to the chip; column 1 takes the rest
@@ -501,6 +501,12 @@ public sealed partial class MainWindow : Window
         BatchRenameButton.Click += async (_, _) => await BatchRenameSelected();
 
         DockPanel.SetDock(NotSystemDrive, Dock.Top);
+        // the lobby tick box: a row of its own under the top bar, at the right below Save changes. Inside the bar it
+        // pushed the search box under the buttons and the online chip off a window of the default width (seen in the
+        // packaged run)
+        LobbyBox.HorizontalAlignment = HorizontalAlignment.Right;
+        LobbyBox.Margin = new Thickness(8, 0, 16, 4);
+        DockPanel.SetDock(LobbyBox, Dock.Top);
 
         // The left pane is a short, fixed list of views (consolidation round, "the left side becomes a short list of
         // views: what you want to see, not where files live") -- not a folder browser any more. No explicit Width
@@ -677,6 +683,7 @@ public sealed partial class MainWindow : Window
         root.Children.Add(menu);
         root.Children.Add(statusBar);
         root.Children.Add(topBar);
+        root.Children.Add(LobbyBox);
         DockPanel.SetDock(UpdateBanner, Dock.Top);
         root.Children.Add(UpdateBanner);
         root.Children.Add(NotSystemDrive);
