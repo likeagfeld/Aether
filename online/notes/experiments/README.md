@@ -46,7 +46,7 @@ Each type of test has one file: the setup, then every run, newest first. A new r
 | [Winter Heat, 2026-12-03](winter-heat-desync.md) | Why did the first Winter Heat between two real Saturns fall out of step? | Never explained; not seen again since | 2026-12-07 |
 | [Replaying recorded input](recorded-replays.md) | Does the same recorded input give the same game twice? | Works; the differences were a random seed and a drive hint | 2026-12-23 |
 | [The first games in step](first-lockstep-runs.md) | Do consoles, emulators and a MiSTer play one game in step? | Works | 2026-12-17 |
-| [Blast Chamber](desync-blast-chamber.md) | Why do two consoles differ with equal input? | Unclear: one cause ruled out, frame 2728 unexplained | 2026-12-23 |
+| [Blast Chamber](desync-blast-chamber.md) | Why do two consoles differ with equal input? | Likely a missing shared save with unequal backup memories; no longer possible that way in the release; whole matches in step on the emulator | 2026-12-24 |
 | [Radiant Silvergun](desync-radiant-silvergun.md) | Does a slower CD drive on one console split the game? | Yes; fixed on the emulator, not tried on hardware | 2026-12-24 |
 | [Virtua Fighter 2, Fire Pro S, Street Fighter Alpha and others](desync-other-games.md) | What split these games, and does the fix hold? | Fixed on the emulator; Street Fighter Alpha's was only the first check | 2026-12-24 |
 | [Lost packets and calls during loads and movies](lost-call-and-loads.md) | What happens when a packet or the call is lost while a game loads or plays a movie? | Works after fixes, on the emulator | 2026-12-23 |

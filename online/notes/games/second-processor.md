@@ -15,7 +15,8 @@ The Saturn has two. If both touch the same number, the order depends on timing, 
 | Death Tank Zwei | draws smoke | harmless |
 | Battle Garegga, DoDonPachi, Guardian Force, Radiant Silvergun | the library's own work only | harmless; three of Silvergun's stages start it themselves, not read |
 | Die Hard Arcade | counts while idle | harmless |
+| Blast Chamber | runs 11 jobs in a match, sharing some variables | no effect on the game in six runs with changed timing |
 | NBA Jam TE (planned) | unpacks pictures; the game waits for it | harmless by reading |
 | Astal (planned) | works out which objects are near the screen while the first goes on | may race; wait for it straight away |
 
-**Not checked:** Fighters Megamix, Blast Chamber, Fire Pro Wrestling S (listed as open), Fighting Vipers (only that it leaves the random number alone, one fight), Winter Heat, Saturn Bomberman, Keriotosse, Cotton Boomerang, Cho Aniki, The Legend of Oasis, Three Dirty Dwarves, WarCraft II. **Megamix and Blast Chamber matter most:** both have splits that nobody has explained.
+**Not checked:** Fighters Megamix, Fire Pro Wrestling S (listed as open), Fighting Vipers (only that it leaves the random number alone, one fight), Winter Heat, Saturn Bomberman, Keriotosse, Cotton Boomerang, Cho Aniki, The Legend of Oasis, Three Dirty Dwarves, WarCraft II. **Megamix matters most:** it has two splits that nobody has explained.

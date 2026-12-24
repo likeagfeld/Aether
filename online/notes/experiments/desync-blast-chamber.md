@@ -2,13 +2,29 @@
 
 **Question:** Why do two consoles differ with equal input?
 
-**Verdict:** Unclear: one cause ruled out, frame 2728 unexplained.
+**Verdict:** A likely cause is shown on the emulator, and the release's discs no longer have it. Not proven for the evening of 2026-12-18.
 
 **Setup:** Logs of the sessions of 2026-12-18 and rig runs.
 
-**Read this first:** The save fetch was first named as the cause and later taken back.
+**Read this first:** Between the opening and the title the game looks at the console's own backup memory and asks a question if it is full or unusable. If a console starts without the shared save, it looks at its *own* memory: one shows the question, the other the title, with the same buttons. Until 2026-12-20 (`9852c329a`) the disc's start program left the shared save out whenever fetching it failed. **Not explained:** why the 12-18 checks differed by 7 at frame 4, whether a fetch failed that evening, and why the fourth session was clean.
 
 ## Runs, newest first
+
+### 2026-12-24: Does the current version stay in step through whole matches on unequal consoles?
+
+- **Ran on:** Emulator, two consoles, rig build of `claude/release-0.3b7` 369c47ca8, scripted buttons; an empty shared save on both, a full or unformatted backup memory on one
+- **Result:** 0 differing checks in all 15 runs to step 6,000 (12 runs) or 9,500 (3 runs). Varied: drive 300 to 800 ms slower on either side, 30 to 40% of messages held back, other processor timing, one console late at the title, a 110 ms line. In six runs both memories were compared every 250 steps, 183 pairs: from step 750 on they were equal except for up to 14 bytes the opening movie left behind (gone after the next movie) and the area 0x060C0000-0x060DFFFF, taken to be drawing lists by its address. In one of the runs that area was equal too. So no sign that the second processor changes the game.
+- **Verdict:** works (emulator)
+- **Raw data:** `~/sblab/blast-split-2026-12-24` on R11's Mac (`summary.txt`, pictures, scripts; the memory copies are deleted)
+- **Source:** this log
+
+### 2026-12-24: Can the December 18 version split with equal buttons?
+
+- **Ran on:** Emulator, two consoles, rig build of `646bdc2bc` (disc v0.1) and of the release
+- **Result:** Yes, if a console has no shared save and the two backup memories differ. One stood at "Games may not be saved under these conditions. Do you still wish to start the game?" while the other was at the title and then in a match; 971 of 1,125 checks differed, the first at step 556. With unformatted memory and A pressed, that console stopped taking steps. The release's hook splits the same way when the shared save is left out (first at step 632), so the cure is in the start program, which now always leaves one. With an empty shared save on both, nothing differed, whatever was in the memories. **Without effect on the checks:** one console late, unequal skipping of the openings, a slower drive, a poor line: 0 differences in 12 runs of 1,500 to 6,000 steps. The difference of 7 at frame 4 was not reproduced in 24 combinations of memory and buttons.
+- **Verdict:** a likely cause; not proven for 12-18
+- **Raw data:** as above; `look1.png` and `look3.png` show both screens
+- **Source:** this log
 
 ### 2026-12-23: Do the 12-18 helper logs show a failed save fetch that explains the Blast Chamber desync from frame 4? (log reading; Rudger's side later corrects)
 
