@@ -11,6 +11,7 @@
 #include "om_fmt.h"
 #include "omlayout.h"
 #include "popup.h"
+#include "isodir.h"
 
 void om_audio_tick(void) {}
 extern int fake_paths, fake_c_stat, fake_c_open;
@@ -271,7 +272,9 @@ int main(void)
     CHECK_INT(om_pop_image_alt(), 1);
     /* a file too large for its place is an answer, not a miss: the other image is not tried, nothing is settled */
     om_pop_image_forget();
+    i = (uint32_t)fake_paths;
     CHECK_INT(om_disc_load(scratch, "POPUP.BIN", OM_LW_LBG, 2048u), OM_E_RANGE);
+    CHECK_INT(fake_paths - (int)i, 1);                             /* /autoboot.iso alone was opened */
     CHECK_INT(om_pop_image_alt(), -1);
     snprintf(path, sizeof path, "%s/aether/Aether.iso", root);
     unlink(path);
@@ -279,6 +282,17 @@ int main(void)
     rmdir(path);
     om_lw_lbg_seal = 0;
     CHECK_INT(om_pop_ready(scratch), 0);                           /* gone: /autoboot.iso */
+    {   /* an /autoboot.iso that does not read as a disc, and no image beside it: what its read said */
+        static const uint8_t junk[20 * 2048];
+        FILE *f;
+        snprintf(path, sizeof path, "%s/autoboot.iso", root);
+        f = fopen(path, "wb");
+        CHECK(f != NULL);
+        if (f) { fwrite(junk, 1, sizeof junk, f); fclose(f); }
+        om_pop_image_forget();
+        CHECK_INT(om_disc_load(scratch, "POPUP.BIN", OM_LW_LBG, OM_LW_LBG_MAX), OM_ISO_E_PVD);
+        CHECK_INT(om_pop_image_alt(), -1);
+    }
 
     snprintf(path, sizeof path, "%s/autoboot.iso", root);
     unlink(path);
