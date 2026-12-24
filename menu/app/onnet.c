@@ -819,9 +819,9 @@ static uint8_t disc_stamp(uint32_t id, int asked, uint8_t *stamp)
     idx_asked(t);
     return om_stamp_status(rc, stamp);
 }
-/* The call that sends a stamp (onglue.h om_glue_do_disc_fn) is the shared client's, and it has none yet: with 0 the
- * glue asks for no stamp and sends what it always did. The day sbc.h has it, its name goes here. */
-#define DISC_SEND 0
+/* The call that sends a stamp (onglue.h om_glue_do_disc_fn): the shared client's (Rudger's, online/sbc.c). With 0 the
+ * glue asks for no stamp and sends what it always did. */
+#define DISC_SEND sbc_room_do_disc
 static void link_tick(void)
 {
     if (s_u.sc != OM_SC_CHANGE_GAME) s_room_ok = s_checking = s_gq = 0;

@@ -68,12 +68,10 @@ const char *om_idx_at(om_idx_cur *c, int i, uint32_t *id);   /* "" and id 0 past
 /* A game's disc on the card, for the helper (onstamp.h): its status (OM_DS_*) and, read, its stamp's 64 bytes.
  * asked: a press of the player's (else the room's game changed under us). onnet.c's, over the card. */
 typedef uint8_t (*om_glue_disc_fn)(uint32_t game, int asked, uint8_t *stamp);
-/* The helper's side of it, agreed with Rudger 2026-12-23 and in no sbc.h yet (his file): the capability in its
- * WELCOME, and ROOM_DO's new op, "the host changed the game" (b: the game, then our disc for it; 21 is his RO_DIAG). */
-#define OM_GLUE_CAP_DISC 0x00400000u
-#define OM_GLUE_RO_DISC  22u
-/* sbc_room_do with disc's OM_STAMP_TRAILER bytes after ROOM_DO's six (-1: refused, sbc_error; else OK's arg): the
- * shared client's call, which it does not have yet -- until onnet.c has one to give, nothing here is ever asked */
+/* The helper's side of it is Rudger's, in sbc.h: the capability in its WELCOME (SB_CAP_DISC_REPORT), ROOM_DO's op
+ * "the host changed the game" (SB_RO_DISC; b: the game, then our disc for it), and the call below.
+ * sbc_room_do with disc's SB_DISC_REPORT bytes (OM_STAMP_TRAILER) after ROOM_DO's six (-1: refused, sbc_error; else
+ * OK's arg): sbc_room_do_disc, which onnet.c gives */
 typedef int (*om_glue_do_disc_fn)(uint8_t op, uint8_t a, uint32_t b, const uint8_t *disc);
 enum { OM_GS_OFF, OM_GS_MODEM, OM_GS_DIAL, OM_GS_CALLING, OM_GS_HELLO, OM_GS_NAME, OM_GS_ONLINE };
 typedef struct {
@@ -116,11 +114,11 @@ typedef struct {
                                              * OM_GLUE_LEFT_DUE: the LEAVE unanswered */
     uint32_t left_at;
     om_glue_disc_fn disc;                   /* the card's stamps, and the call that sends one (om_glue_set_disc): a */
-    om_glue_do_disc_fn disc_do;             /* helper with OM_GLUE_CAP_DISC is told our discs */
+    om_glue_do_disc_fn disc_do;             /* helper with SB_CAP_DISC_REPORT is told our discs */
     uint32_t dk_id;                         /* the game last asked of it, its status and stamp: a stamp read (or none */
     uint8_t dk_st, dk[OM_STAMP_SIZE];       /* there) is kept, the card is not asked again for that game */
     uint8_t dk_h;                           /* the room and its game the helper has our disc for on this call (0: */
-    uint32_t dk_told;                       /* none): another game there is told by itself, once (OM_GLUE_RO_DISC) */
+    uint32_t dk_told;                       /* none): another game there is told by itself, once (SB_RO_DISC) */
     uint8_t debug;                          /* /aether/DEBUG.INI: HELLO with SB_CAP_DEBUG and SB_CAP_UNATTENDED, every failed step dialled
                                              * again; set after om_glue_init */
 } om_glue;
@@ -129,8 +127,8 @@ void om_glue_init(om_glue *g);
 void om_glue_set_games(om_glue *g, const uint32_t *ids, uint8_t n);
 void om_glue_set_my_games(om_glue *g, uint8_t n, const char *(*at)(int i, uint32_t *id));
 /* the card's reader for a disc's stamp and the client's call that sends one: with both, to a helper whose WELCOME
- * has OM_GLUE_CAP_DISC, a join, an accepted invite and a game pick carry the disc's status and stamp after ROOM_DO's
- * six bytes, and a game the room changes to is told by itself (OM_GLUE_RO_DISC), one read a change, on a frame with
+ * has SB_CAP_DISC_REPORT, a join, an accepted invite and a game pick carry the disc's status and stamp after ROOM_DO's
+ * six bytes, and a game the room changes to is told by itself (SB_RO_DISC), one read a change, on a frame with
  * no reply due. Without either, or to any other helper: every message as it was, and the card never asked */
 void om_glue_set_disc(om_glue *g, om_glue_disc_fn rd, om_glue_do_disc_fn send);
 /* the games are read now (n of them), after my_unread: MY_GAMES goes out on the next quiet frame */

@@ -500,8 +500,9 @@ static void my_games(om_glue *g)
     g->my_due = sent || own || sbc_my_games_unread() ? 0 : g->my_due - 1u;
 }
 
-/* --- a disc's own ids (onstamp.h), for a helper with OM_GLUE_CAP_DISC ------------------------------------------- */
-static int disc_on(const om_glue *g) { return g->disc && g->disc_do && (sbc_helper_caps & OM_GLUE_CAP_DISC); }
+/* --- a disc's own ids (onstamp.h), for a helper with SB_CAP_DISC_REPORT ----------------------------------------- */
+typedef char om_trailer_is_his_report[OM_STAMP_TRAILER == SB_DISC_REPORT ? 1 : -1];   /* onstamp.h's length, sbc.h's */
+static int disc_on(const om_glue *g) { return g->disc && g->disc_do && (sbc_helper_caps & SB_CAP_DISC_REPORT); }
 
 /* ROOM_DO's trailer for game: the card asked unless its stamp (or that it has none) was read before. 0: the reader
  * cannot ask yet (OM_DS_LATER) -- no trailer, nothing kept */
@@ -548,7 +549,7 @@ static void disc_told(om_glue *g)
     if (g->rhandle && g->rgame && disc_on(g) && !disc_of(g, g->rgame, 0, t)) return;   /* not yet: at the next POLL */
     g->dk_h = g->rhandle;
     g->dk_told = g->rgame;
-    if (g->rhandle && g->rgame && disc_on(g)) g->disc_do(OM_GLUE_RO_DISC, 0, g->rgame, t);
+    if (g->rhandle && g->rgame && disc_on(g)) g->disc_do(SB_RO_DISC, 0, g->rgame, t);
 }
 
 /* a press that will ask the card (act: a join, an accepted invite, a game pick) while a reply is due: it waits, the

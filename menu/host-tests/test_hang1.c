@@ -177,6 +177,12 @@ static struct { uint8_t debug; } om_online_keep;
 static uint8_t om_pad_remote, om_art_want_lib, om_art_want_near[2], om_art_hold, om_audio_hold;
 static int g_bye, g_hung;
 void sbc_bye(uint8_t reason) { (void)reason; g_bye++; }
+/* the shared client's call that sends a disc's stamp (online/sbc.c, not linked here): only its address is looked at */
+int sbc_room_do_disc(uint8_t op, uint8_t a, uint32_t b, const uint8_t disc[SB_DISC_REPORT])
+{
+    (void)op; (void)a; (void)b; (void)disc;
+    return -1;
+}
 void om_nh_hangup(void) { g_hung++; }
 #include "onnet_idx.inc"
 
@@ -503,9 +509,9 @@ static void disc_stamps(void)
     CHECK_INT(disc_stamp(0xB0000001u, 1, out), OM_DS_ABSENT);
     CHECK_INT(open_files(), 0);
     idx_close();
-    link_shutdown();                                 /* the reader is the link's again after a shutdown; no call to */
-    CHECK(s_g.disc == disc_stamp);                   /* send with yet (sbc.c has none): nothing is ever asked */
-    CHECK(s_g.disc_do == 0);
+    link_shutdown();                                 /* the reader is the link's again after a shutdown, and the */
+    CHECK(s_g.disc == disc_stamp);                   /* call that sends its stamps is the shared client's own */
+    CHECK(s_g.disc_do == sbc_room_do_disc);          /* (RED before: none, so no helper was ever told a disc) */
 }
 
 int main(void)
