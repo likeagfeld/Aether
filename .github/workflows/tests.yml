@@ -152,13 +152,18 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with: { python-version: "3.13" }
       - run: python -m pip install -e "tools[test]"
-      # test_jpfont and test_uifont need the font the committed atlas was made from: Google Fonts' file at a fixed commit
-      - name: Noto Sans JP (pinned commit and SHA-256)
+      # test_jpfont and test_uifont need the fonts the committed atlas was made from: Google Fonts' files at fixed commits
+      - name: Noto Sans JP and Montserrat (pinned commits and SHA-256)
         run: |
           mkdir -p build/fonts
           curl -fsSL --retry 3 -o 'build/fonts/NotoSansJP[wght].ttf' \
             'https://github.com/google/fonts/raw/295d98a7a0c17c68f1341eaeea354e7960ea70d3/ofl/notosansjp/NotoSansJP%5Bwght%5D.ttf'
-          echo "c2f3b4d463500a2ddcd3849cded1fceeb9fd6d1c32e6cbecd568453ba50fc68f  build/fonts/NotoSansJP[wght].ttf" | sha256sum -c -
+          curl -fsSL --retry 3 -o 'build/fonts/Montserrat[wght].ttf' \
+            'https://github.com/google/fonts/raw/76fca9fd0bb4ea46583f92e978660f3984ab9442/ofl/montserrat/Montserrat%5Bwght%5D.ttf'
+          sha256sum -c - <<'EOF'
+          c2f3b4d463500a2ddcd3849cded1fceeb9fd6d1c32e6cbecd568453ba50fc68f  build/fonts/NotoSansJP[wght].ttf
+          0f7b311b2f3279e4eef9b2f968bcdbab6e28f4daeb1f049f4f278a902bcd82f7  build/fonts/Montserrat[wght].ttf
+          EOF
       # test_archeats' check of the shipped cheat file: libretro's lists, each pinned by commit and SHA-256 in ar_sources.json
       - name: libretro's cheat lists (pinned)
         working-directory: tools
