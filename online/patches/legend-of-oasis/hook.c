@@ -185,7 +185,7 @@ T2 static void movie_step(void)
     run_done();
 }
 
-/* The stock commit after a wait that ran into a picture. No scroll copy: that write restarts the NBG2/3 layers at the
+/* The stock commit after a step that ran into a picture. No scroll copy: that write restarts the NBG2/3 layers at the
    beam's line; the next vblank-in copies it. A frame due while VDP1 still draws the last one waits for that vblank-in. */
 T2 static void commit_late(void)
 {
@@ -201,18 +201,21 @@ T2 static void commit_late(void)
     B(at) = 0;
 }
 
-/* In place of the vblank-in handler (its registration literal): a session's frame step before the stock commit. */
+/* In place of the vblank-in handler (its registration literal): a session's frame step before the stock commit. A step
+   that did not wait can end in a picture too: its packet waits for the one before it to leave (4 ms at 14400 baud). */
 void hook_vbi(void)
 {
-    if (S.seats && os_movie(VBL_CB))
+    if (S.seats && os_movie(VBL_CB)) {
         movie_step();
-    else if (S.seats && FRAME_FLAG > 0 && FRAME_FLAG != STEPPED)
-        step_commit();
-    if (S.waited && IN_PICTURE()) {
-        commit_late();
     } else {
-        VBI_STOCK();
+        if (S.seats && FRAME_FLAG > 0 && FRAME_FLAG != STEPPED)
+            step_commit();
+        if (S.seats && IN_PICTURE()) {
+            commit_late();
+            return;
+        }
     }
+    VBI_STOCK();
 }
 
 /* In place of the vblank-out's call of the pad step: in a session the records come only from steps; this console's

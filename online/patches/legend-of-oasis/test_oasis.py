@@ -405,7 +405,8 @@ def hook_src():
 def run_vbi(src, script):
     """hook.c's hook_vbi and commit_late on the host, the game's side by stand-ins. Commands: o (offline), f (a frame is
     finished), r (the game asks for its scroll to be copied), t (a trap's step waited), d N (VDP1's list is drawn: 1),
-    v WAIT PICTURE (a vblank-in; its step, if it takes one, waits; the beam is in a picture when it is done)."""
+    m N (the movie runs: 1), v WAIT PICTURE (a vblank-in; its step, if it takes one, waits; the beam is in a picture when it
+    is done)."""
     knobs = "\n".join(re.findall(r"^#define (?:STEPPED|IN_PICTURE\(\)|VDP1_EDSR|SCROLL_AT) .*$", src, re.M))
     late = "static void commit_late(void)" + body(src, "T2 static void commit_late(void)") + "\n}\n" \
         if "T2 static void commit_late(void)" in src else ""
@@ -414,7 +415,8 @@ static struct { unsigned char seats, waited; } S;
 static signed char FRAME_FLAG;
 static unsigned char due[2];                    /* SBL's word, its high byte first */
 static int wait, picture, drawn = 1, steps, commits, torn, copies, jumps, vblanks;
-#define VBL_CB 0
+static int movie;
+#define VBL_CB movie
 static unsigned short word(unsigned long a) { return a == 0x25F80004 ? (picture ? 0 : 8) : drawn ? 2 : 0; }
 #define W(a) word(a)
 #define B(a) due[(a) - 0x06086B1CUL]
@@ -441,6 +443,7 @@ int main(void)
         else if (c == 'f') FRAME_FLAG = 1;
         else if (c == 'r') due[1] = 1;
         else if (c == 'd') scanf("%%d", &drawn);
+        else if (c == 'm') scanf("%%d", &movie);
         else if (scanf("%%d %%d", &wait, &picture) == 2) {
             hook_vbi();
             printf("%%d %%d %%d %%d %%d %%d\\n", steps, commits, copies, torn, jumps, vblanks);
@@ -492,9 +495,9 @@ class Source(unittest.TestCase):
         pad = body(src, "void hook_pad(void)")
         self.assertRegex(pad, r"if \(!S\.seats\) \{\s*PAD_STEP\(\);\s*return;\s*\}")
         vbi = body(src, "void hook_vbi(void)")
-        self.assertRegex(vbi, r"else if \(S\.seats && FRAME_FLAG > 0 && FRAME_FLAG != STEPPED\)\s*step_commit\(\);")
-        self.assertRegex(vbi, r"if \(S\.seats && os_movie\(VBL_CB\)\)\s*movie_step\(\);")
-        self.assertRegex(vbi, r"else \{\s*VBI_STOCK\(\);\s*\}\s*$")
+        self.assertRegex(vbi, r"if \(S\.seats && FRAME_FLAG > 0 && FRAME_FLAG != STEPPED\)\s*step_commit\(\);")
+        self.assertRegex(vbi, r"if \(S\.seats && os_movie\(VBL_CB\)\) \{\s*movie_step\(\);")
+        self.assertTrue(vbi.rstrip().endswith("VBI_STOCK();"))
         for f in ("static void go_online_krnl(void)", "static void go_online_low(void)"):
             self.assertIn(f, src)
         self.assertEqual(len(re.findall(r"if \(S\.seats\)\s*go_online_krnl\(\);", src)), 1)
@@ -521,6 +524,11 @@ class Source(unittest.TestCase):
                                "3 3 2 0 0 3", "3 3 3 0 0 4",        # into a picture: committed there, the scroll later
                                "4 3 3 0 0 4", "4 3 3 0 0 4",        # VDP1 still draws: stepped, nothing else ...
                                "4 4 4 0 0 5", "5 5 5 0 0 6"])       # ... until the next vblank; then as ever
+        got = run_vbi(hook_src(), "f r v 0 1  v 0 0  d 0 f r v 0 1  d 1 v 0 0")
+        self.assertEqual(got, ["1 1 0 0 0 1", "1 1 1 0 0 2",        # a step that did not wait, its packet did: the same
+                               "2 1 1 0 0 2", "2 2 2 0 0 3"])
+        got = run_vbi(hook_src(), "m 1 d 0 f v 0 1  v 0 1  m 0 v 0 0")
+        self.assertEqual([x.split()[5] for x in got], ["1", "2", "3"])      # the movie misses no vblank of its own
         got = run_vbi(hook_src(), "r d 0 t v 0 1  v 0 0")
         self.assertEqual(got, ["0 0 0 0 0 1", "0 0 1 0 0 2"])       # held by a trap's step, no frame due: no scroll
         got = run_vbi(hook_src(), "o f r v 0 1  f r v 0 0")
