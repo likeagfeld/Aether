@@ -5,7 +5,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 M = [
  ("F1 our_room ignores our unanswered LEAVE", "menu/app/onglue.c", "        if (s->handle) { g->rhandle = 0; g->rgame = 0; return; }   /* the room the helper still has us in is not ours */\n", "", "test_onnet"),
- ("F1 no LEAVE sent again", "menu/app/onglue.c", "        leave_again(g, frame);\n    r = sbc_poll_menu(", "        (void)0;\n    r = sbc_poll_menu(", "test_onnet"),
+ ("F1 no LEAVE sent again", "menu/app/onglue.c", "        leave_again(g, frame);\n    sbc_nowait = true;", "        (void)0;\n    sbc_nowait = true;", "test_onnet"),
  ("F1 a lost call forgets the unanswered LEAVE", "menu/app/onglue.c", "    if (g->left != OM_GLUE_LEFT_DUE) g->left = 0;", "    g->left = 0;", "test_onnet"),
  ("F1 the LEAVE tried between a POLL's own tries", "menu/app/onglue.c", "g->left == OM_GLUE_LEFT_DUE && !g->due && !g->misses && frame != g->left_at", "g->left == OM_GLUE_LEFT_DUE && !g->misses && frame != g->left_at", "test_onnet"),
  ("F1 a fourth try in the Leave's own frame", "menu/app/onglue.c", "g->left == OM_GLUE_LEFT_DUE && !g->due && !g->misses && frame != g->left_at", "g->left == OM_GLUE_LEFT_DUE && !g->due && !g->misses", "test_onnet"),
@@ -117,6 +117,9 @@ M = [
  ('a card without music is shown as an error', 'menu/src/sndfmt.c', '    if (what || (rc != -104 && rc != -105)) {', '    if (1) {', 'test_sndfmt'),
  ('a card with no music folder is shown as an error', 'menu/src/sndfmt.c', '(rc != -104 && rc != -105)', '(rc != -104)', 'test_sndfmt'),
  ('M21 seats not known reads as a full room', 'menu/views/ondraw.c', '        else if (!rm->seats) sub[0] = OM_ONUI_PLAY_ANY;', '        else if (0) sub[0] = OM_ONUI_PLAY_ANY;', 'test_ongeom'),
+ ("a poll holds the screen until its answer is in", "menu/app/onglue.c", "    sbc_nowait = true; ", "    sbc_nowait = false;", "test_onnet"),
+ ("a silent helper's next poll waits half a second more", "menu/app/onglue.c", "sbc_error == SB_E_NO_ANSWER ? 1u : 30u", "30u", "test_onnet"),
+ ("an answer in pieces is not read on", "online/sbc.c", "if (before(sbc_sent + g_fps)) { s_pend_out = true; return", "if (before(sbc_sent + g_fps)) { return", "test_onnet"),
 ]
 only = sys.argv[1].split(",") if len(sys.argv) > 1 else None
 bad = 0
