@@ -405,11 +405,16 @@ class Refused(Game):
 
 
 class NotLinked(Game):
-    """Two guests whose helpers have no link to each other: each sends its pads to the other in Per player."""
+    """Two guests whose helpers have no link to each other: each sends its pads to the other in Per player, or, when
+    neither is too old for it, to the host, which passes them on (test_edge_via)."""
 
-    def apart(self, watch=(), mode=None, one_way=False):
+    def apart(self, watch=(), mode=None, one_way=False, old="C"):
         ls = self.room(("A", "B", "C"), watch, mode)
         a = ls[0]
+        for l in ls:
+            if l.name in old:
+                l.xcaps &= ~sb.X_VIA
+        self.advance(sb.INFO_S + 0.5)
         self.names = dict((p.name, p) for p in a.peers.values())
         for x, y in (("B", "C"), ("C", "B"))[:1 if one_way else 2]:
             self.names[x].members = self.names[x].members - {self.names[y].hid}
@@ -421,13 +426,33 @@ class NotLinked(Game):
             self.assertEqual(a.rooms.start(), (sb.E_NOT_LINKED, 0))
             r = a.rooms.room()
             self.assertEqual((r.phase, r.start, r.count_end), (sb.PH_IDLE, None, None))
-            self.assertRegex(a.rooms.news_now()[1], "^(B and C|C and B) are not linked to each other, and Per player "
-                                                    "needs that: wait a few seconds, or pick another delay choice$")
+            self.assertRegex(a.rooms.news_now()[1], "^(B and C|C and B) are not linked to each other, and C's DreamPi or "
+                                                    "PC is too old for Per player without that: update it, wait a few "
+                                                    "seconds, or pick another delay choice$")
             self.assertRegex(a.rooms.news_now(short=True)[1], "^(B and C|C and B) not linked$")
             a.rooms.set_delay_mode(sb.DM_ADAPTIVE)
             self.assertEqual(a.rooms.start()[0], 0)
             self.tearDown()
             self.setUp()
+
+    def test_with_new_helpers_the_start_stands(self):
+        ls, a = self.apart(old="")
+        self.assertEqual(a.rooms.start()[0], 0)
+        self.assertEqual(a.rooms.room().dmode, sb.DM_EDGE)
+
+    def test_the_lockstep_host_is_the_one_that_has_to_pass_them_on(self):
+        ls, a = self.apart(old="")
+        b, c = ls[1].hid, ls[2].hid
+        self.assertIsNone(a.rooms._apart([b, c], a.hid))
+        self.assertIsNotNone(a.rooms._apart([b, c], b))                 # A sits out: B would run it, with no link to C
+        line, _, old = a.rooms._apart_line(a.rooms.room(), (b, c), b)
+        self.assertEqual((line, old), ("B and C are not linked to each other", None))
+        self.assertIsNone(a.rooms._apart([b, c], b"\7" * 8))            # someone linked to both
+        self.names["A2"] = p = self.names["B"].__class__.__new__(self.names["B"].__class__)
+        p.__dict__.update(self.names["B"].__dict__, hid=b"\7" * 8, xflags=0)
+        a.peers[p.hid] = p
+        self.assertIsNotNone(a.rooms._apart([b, c], p.hid))             # ... but too old to pass pads on
+        del a.peers[p.hid]
 
     def test_a_link_only_one_of_them_has_said_yet_is_one(self):
         ls, a = self.apart(one_way=True)
@@ -444,10 +469,10 @@ class NotLinked(Game):
         for p in (self.names["B"], self.names["C"]):
             p.members = p.members | {self.names["B"].hid, self.names["C"].hid} - {p.hid}
             p.members = p.members - {a.hid}
-        self.assertIsNone(a.rooms._apart([l.hid for l in ls]))
+        self.assertIsNone(a.rooms._apart([l.hid for l in ls], a.hid))
         self.names["B"].members = None                                  # a helper that never says its links
         self.names["C"].members = set()
-        self.assertIsNone(a.rooms._apart([l.hid for l in ls]))
+        self.assertIsNone(a.rooms._apart([l.hid for l in ls], a.hid))
 
     def test_the_short_line_fits_the_rooms_news_with_the_longest_names(self):
         ls, a = self.apart()

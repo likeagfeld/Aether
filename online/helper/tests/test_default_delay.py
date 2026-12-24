@@ -160,6 +160,8 @@ class Default(test_edge_checks.Game):
     def test_guests_not_linked_to_each_other_start_in_adaptive_at_once_and_it_is_said(self):
         a, b, c = self.room("ABC")
         self.assertEqual(self.modes(), EDGE)
+        c.xcaps &= ~sb.X_VIA                                        # C's helper is too old to play without that link
+        self.advance(1.5)
         a.peers[b.hid].members = a.peers[c.hid].members = {a.hid}
         self.assertEqual(self.start(), ADAPTIVE)
         self.assertTrue(self.says("This game runs in Adaptive: B and C are not linked to each other") or
