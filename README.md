@@ -97,7 +97,7 @@ SD card
 
 ![Aether Online in action](docs/images/online-demo.gif)
 
-Play Saturn games online in lobbies and rooms, over a NetLink modem. Aether Online is built on the edge model designed by **eaudunord**: each player gets an input delay from their own line. It also uses his NetLink tunnel and matchmaking server.
+Play Saturn games online in lobbies and rooms, over a NetLink modem. Aether Online is built on the edge model designed by **eaudunord**, and it uses his NetLink tunnel and matchmaking server.
 
 **Getting online**
 
@@ -155,13 +155,13 @@ Press A on **Aether Online** at the top of the game list. **Connect** goes onlin
 
 - **Lobby:** rooms on the left, each with its game's cover, and free players on the right. **New room** opens your own room. A on a room offers **Play**, **Watch** or **Cancel**.
 - **Room:** up to 16 people. The game sets how many play; the rest wait their turn or watch. **Room** (Public or Private) and **Delay** (the input delay) are at the top right for everyone to see; the host changes them.
-- **Delay:** a new room starts on **Per player**, built on the edge model designed by eaudunord. Each player gets a delay from their own line, instead of one delay for the whole room. The other choices are Adaptive, Fixed and At breaks, which keep one delay for the room (see the [Glossary](#glossary)). The host changes it with A on **Delay**, or on the phone page. A change to or from Per player starts with the next game, and the room keeps its Delay until the host changes it again.
-  - **To switch a room back to Adaptive:** the host moves up to **Delay** and presses A once, so it reads Adaptive, before starting the game.
-  - Per player can't be switched on or off during a game.
-  - What to expect from it is under [Known issues](#known-issues).
+- **Delay:** the host changes it with A, Left or Right on **Delay**, or on the phone page. The room keeps it until the host changes it again.
+  - A new room starts on **Adaptive**: one delay for the whole room.
+  - **Per player:** each player's delay follows their own link, not the slowest one. It is built on the edge model designed by eaudunord. A change to or from it starts with the next game. What to expect is under [Known issues](#known-issues).
+  - Fixed and At breaks are in the [Glossary](#glossary).
 - **Same version:** everyone in a room needs the same version of the game's online disc, watchers too. With another version you can't play that game (Other version in the [Glossary](#glossary)); **Update** in the Card Manager remakes your disc. A disc shows its version on its own screens, the ones Lite players use, as `Game 1A2B3C  Lobby 261222`: Game is that game's patch, Lobby the lobby and room program on every disc. Both have to match.
 - **Seats:** take an open seat with A. A green dot on a seat means that player is ready. The host picks the game with Y, can move players, and presses Start.
-- **Start:** every Saturn counts down 5 seconds and boots the game together. In a game that uses the host's save, the save is sent before play begins, and a big one is slow: Virtua Fighter 2 can take over a minute. If the room asks the host about a player who hasn't loaded, answer **Wait**.
+- **Start:** every Saturn counts down 5 seconds and boots the game together. In a game that uses the host's save, the save is sent before play begins, and a big one is slow. If the room asks the host about a player who hasn't loaded, answer **Wait**.
 - **Leaving:** A+B+C+Start leaves the game, in every game; it goes on for the others. The host's A+B+C+Start ends it for everyone. In the first 5 seconds after a game starts it does nothing: press it again once the game runs.
 - **After a game:** every Saturn goes back to the room by itself. B stays offline instead.
 - **Host from the game list:** a game in AetherOnlineGames has **Aether Online** as the first row of its Launch Options. It opens a room for that game.
@@ -178,19 +178,19 @@ Press A on **Aether Online** at the top of the game list. **Connect** goes onlin
 |---|---|---|---|
 | Saturn Bomberman | 2 to 10 (1 on each Saturn) | ✓ | ✓ |
 | Winter Heat | 2 to 4 | ✓ | ✓ |
-| Die Hard Arcade | 2 | ✓ |  |
+| Die Hard Arcade | 2 | ✓ | untested |
 | Guardian Heroes | 2 to 6 (1 on each Saturn) | ✓ | ✓ |
 | Keriotosse | 2 to 4 | ✓ | ✓ |
 | Fire Pro Wrestling S | 2 to 6 (1 on each Saturn) |  | ✓ |
-| WarCraft II | 2 | ✓ |  |
-| Three Dirty Dwarves | 2 to 3 | ✓ |  |
+| WarCraft II | 2 | ✓ | untested |
+| Three Dirty Dwarves | 2 to 3 | ✓ | untested |
 | Radiant Silvergun | 2 |  | ✓ |
 | Death Tank Zwei | 2 to 7 (1 on each Saturn) | ✓ | ✓ |
 | Fighters Megamix | 2 | ✓ | ✓ |
-| Blast Chamber | 2 to 4 | ✓ |  |
-| Burning Rangers | 2 | ✓ |  |
+| Blast Chamber | 2 to 4 | ✓ | untested |
+| Burning Rangers | 2 | ✓ | untested |
 
-**Played on real Saturns** means we've played a clean game of it on two real Saturns. It isn't a promise that every mode works. **Lite** games also play without a Satiator (see [below](#playing-without-a-satiator-aether-online-lite)). Lite is new for every game but Saturn Bomberman, Blast Chamber and Burning Rangers: it works in our emulator tests, but hasn't been tried on a real Saturn yet. Everyone in a room needs the same online disc, watchers too. Guardian Heroes needs the US Redump dump (TOSEC only has the European release).
+**Played on real Saturns** means we've played a clean game of it on two real Saturns. It isn't a promise that every mode works. **Untested** games haven't been played through on two real Saturns yet. **Lite** games also play without a Satiator (see [below](#playing-without-a-satiator-aether-online-lite)). Lite is new for every game but Saturn Bomberman, Blast Chamber and Burning Rangers: it works in our emulator tests, but hasn't been tried on a real Saturn yet. Everyone in a room needs the same online disc, watchers too. Guardian Heroes needs the US Redump dump (TOSEC only has the European release).
 
 Aether Online is by FARKUS & Rudger. It is built on the edge model designed by eaudunord, and it uses his NetLink tunnel and matchmaking server. Burning Rangers' two-player mode builds on Bo Bayles' restored co-op patch and smooth camera. More in [CREDITS.md](CREDITS.md).
 
@@ -270,7 +270,7 @@ You can remap the buttons in Settings > Controls: press A or Right on an action,
 
 ## Command line
 
-Everything the Card Manager does to a card can also be done from a terminal, for scripts or a computer without a desktop. Download **Aether-0.3-beta6-release-files.zip** from the [Releases page](https://github.com/likeagfeld/Aether/releases) and unzip it: `release/` holds Aether's files and `tools/` the commands. You need Python 3.10 or later with Pillow (`pip install Pillow`). Run the commands from the `tools` folder. `python -m omsat --help` lists them all, and `python -m omsat <command> --help` explains one. In the examples the SD card is `E:`; on a Mac or Linux use its folder, such as `/media/you/SATIATOR`.
+Everything the Card Manager does to a card can also be done from a terminal, for scripts or a computer without a desktop. Download the newest release's **Aether-...-release-files.zip** from the [Releases page](https://github.com/likeagfeld/Aether/releases) and unzip it: `release/` holds Aether's files and `tools/` the commands. You need Python 3.10 or later with Pillow (`pip install Pillow`). Run the commands from the `tools` folder. `python -m omsat --help` lists them all, and `python -m omsat <command> --help` explains one. In the examples the SD card is `E:`; on a Mac or Linux use its folder, such as `/media/you/SATIATOR`.
 
 **Prepare a card, or update Aether on it.** This builds the game list and covers, then installs the menu, like **Prepare SD Card for Aether**. On a card that has Aether already, your settings, saves, favourites, edits, disc sets and covers are kept. Add `--covers-zip <the Rings cover zip>` or `--art-cache <a folder>` (looks covers up online) to give new games covers.
 
@@ -461,6 +461,8 @@ Yes.
 
 Yes. Settings has **Music**, **Sounds** and **Screensaver**.
 
+The menu music is a separate one-time download. The Card Manager offers it when it prepares a card and keeps it on your PC for later cards. A card without it works; **Menu settings** in the Card Manager adds it later.
+
 <img src="docs/images/settings.webp" width="480" alt="Settings">
 
 **26. What is the diagnostics screen?**
@@ -513,7 +515,7 @@ A page the helper serves at `http://<your-dreampi-ip>:7926/` on your home networ
 
 **37. Which games have been played on real Saturns?**
 
-The ones ticked in the [Online games](#online-games) table: we've played a clean game of each on two real Saturns. The Card Manager shows it per game too.
+The ones ticked in the [Online games](#online-games) table: we've played a clean game of each on two real Saturns. The rest are marked untested. The Card Manager shows it per game too.
 
 **38. Where do the patches come from?**
 
@@ -567,14 +569,15 @@ In Game Reset can't return from a few games, such as the Grandia translation, an
 - **Winter Heat can freeze at the start of an event** (seen once). See [what to send](#troubleshooting).
 - **An online game that can't get back to Aether stops on a solid orange screen.** Switch the Saturn off and on.
 - **Three Dirty Dwarves can drop the call when the game starts.**
+- **Blast Chamber doesn't start with a 3D Control Pad in analog mode.** Switch the pad to digital.
 - **When a player leaves a Per player game, the others stand still for about 3 seconds.** Then they play on.
 - **In a Per player game the delay rises for a minute or so after a loading screen.** Then it comes back down.
-- **Per player with three or more players is a known limit.** It has been played on real Saturns with two players only. Every player's helper has to reach every other player's, so one poor line makes everyone wait. If a bigger game stutters, the host can switch the room back to Adaptive for the next game (see [Playing](#playing)).
+- **Per player with three or more players is a known limit.** It has been played on real Saturns with two players only. Every player's helper has to reach every other player's, so one poor link makes everyone wait. If a bigger game stutters, the host can pick Adaptive for the next game (see [Playing](#playing)).
 - **A Per player game needs every player there from the start, with no empty seat between them.** If not, that game runs on Adaptive and nothing says so.
 - **In a Per player game, a player whose link goes quiet for 3 seconds is out of that game.** Their Saturn goes back to the room, and their character stands idle for the others. If the host's link drops, the game ends for everyone.
 - **If a player's helper is out of date, a Per player game doesn't start.** The room's news line and the phone page name who has to update; the box on the Saturn doesn't. The host can pick another Delay to play anyway.
 - **A leave pressed in the first 5 seconds after a game starts does nothing.** Press A+B+C+Start again once the game runs.
-- **Games that share the host's save can take long to start.** Virtua Fighter 2 takes over a minute. If the room asks the host about a player who hasn't loaded, answer **Wait**.
+- **Games that share the host's save can take long to start.** If the room asks the host about a player who hasn't loaded, answer **Wait**.
 - **After a dropped call, a guest's game can say it saved and keep nothing.** That lasts until the console is reset or the game is started again; what you earn before then is gone at power-off.
 - Finding games added inside folders at start-up hasn't been tested on real hardware yet.
 - In Game Reset can't return to Aether from a few games, such as the Grandia English translation; they reset the console instead.
