@@ -18,6 +18,7 @@ public static class HeadlessApp
     /// <summary>How many set-ups were done again (see Run).</summary>
     public static int SetUpsDoneAgain => Volatile.Read(ref s_again);
     static int s_again;
+    static readonly int Tries = 0;   // RED RUN: switched off (the next commit: 3)
 
     public static AppBuilder BuildAvaloniaApp()
     {
@@ -28,7 +29,19 @@ public static class HeadlessApp
 
     public static readonly Lazy<HeadlessUnitTestSession> Session = new(() => HeadlessUnitTestSession.StartNew(typeof(HeadlessApp)));
 
-    public static Task<T> Run<T>(Func<Task<T>> f) => Session.Value.Dispatch(f, CancellationToken.None);
+    /// <summary>Runs a test on the session's thread with a fresh application. A set-up that fails before the test's
+    /// own code has started, because another thread took Avalonia's static UI dispatcher in the moment the session
+    /// had reset it (HeadlessSetUpTests), is done again: the next set-up resets the dispatcher once more. An error
+    /// of the test's own, or any error once its code has started, is never tried again.</summary>
+    public static async Task<T> Run<T>(Func<Task<T>> f)
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            bool started = false;
+            try { return await Session.Value.Dispatch(() => { started = true; return f(); }, CancellationToken.None); }
+            catch (InvalidOperationException e) when (!started && attempt < Tries && e.StackTrace?.Contains("EnsureIsolatedApplication") == true) { Interlocked.Increment(ref s_again); }
+        }
+    }
 }
 
 // Seen three times on the Windows runner in about fifteen runs (2026-12-23/24), each time another window test, before
