@@ -20,19 +20,21 @@ uint8_t saturn_uart_bus_read(uint32_t addr);
 void saturn_uart_bus_write(uint32_t addr, uint8_t val);
 
 uint8_t p2bus_force;
+static uint8_t chosen;             /* .bss: crt0.S clears it each time the program is loaded */
 
 /* Before the link is opened, and again each time it is while the adapter is not there (it may still be starting,
    or was unplugged): no SMPC command may be running, as the knock takes port 2 from the SMPC for its length. */
 int p2bus_choose(void)
 {
-    if (P2.mark != P2_MARK || !P2.on || P2.bad == P2_DEAD)
+    if (!chosen || !P2.on || P2.bad == P2_DEAD)
         (void)p2_use(p2bus_force);
+    chosen = 1;
     return P2.on;
 }
 
 int p2bus_on(void)
 {
-    return P2.mark == P2_MARK && P2.on;
+    return chosen && P2.on;
 }
 
 static int reg_of(uint32_t addr)

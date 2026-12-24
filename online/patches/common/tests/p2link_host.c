@@ -236,7 +236,7 @@ static void no_adapter(void)
     fresh(0, 1);
     CHECK(p2_use(P2_AUTO) == 0, "chose the adapter with nothing on the port");
     CHECK(A.ddr == 0 && A.iosel == 0, "the port is not the SMPC's again: DDR2 %02X IOSEL %02X", A.ddr, A.iosel);
-    CHECK(P2.mark == P2_MARK && !P2.on, "state");
+    CHECK(!P2.on && !P2.nout && !P2.rn, "state");
     w = A.writes, r = A.reads;
     printf("knock_fail_port_writes %ld\nknock_fail_port_reads %ld\n", w, r);
     CHECK(r <= P2_KNOCKS * (1500L + 8) && w <= P2_KNOCKS * 16L + 2, "a failed choice is not bounded: %ld, %ld", w, r);
@@ -376,7 +376,6 @@ static void takeover(void)
 #ifdef CD0
     fresh(1, 11);
     A.cd = 1;
-    P2.mark = 0;
     CHECK(p2_use(P2_ADAPTER) == 1, "forced");
     CHECK(p2_rd(6) & 0x80, "a hook's first carrier read");
 #endif

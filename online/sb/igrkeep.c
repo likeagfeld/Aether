@@ -54,7 +54,12 @@ int igr_diag_keep_line(char* out, uint32_t front)
 #ifdef SB_P2LINK                    /* the modem is an adapter on controller port 2: the same registers, p2bus.c's */
 uint8_t saturn_uart_bus_read(uint32_t addr);
 void saturn_uart_bus_write(uint32_t addr, uint8_t val);
-#define uart_lsr() saturn_uart_bus_read(UART_LSR)
+static uint8_t uart_lsr(void)       /* p2bus.c drops the quirk write when the adapter is the modem */
+{
+    uint8_t v = saturn_uart_bus_read(UART_LSR);
+    saturn_uart_bus_write(UART_QUIRK, 0);
+    return v;
+}
 #else
 static uint8_t uart_lsr(void)
 {
@@ -75,6 +80,7 @@ void igr_diag_launch(void)
         for (t = 200000; t && !(uart_lsr() & 0x20); t--) ;
 #ifdef SB_P2LINK
         saturn_uart_bus_write(UART_THR, (uint8_t)line[i]);
+        saturn_uart_bus_write(UART_QUIRK, 0);
 #else
         REG8(UART_THR) = (uint8_t)line[i];
         REG8(UART_QUIRK) = 0;

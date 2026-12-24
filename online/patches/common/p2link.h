@@ -25,7 +25,8 @@
  * hangs on an unplugged adapter.
  *
  * P2_CD0: the carrier before the first good visit (a hook continues a call: 1). p2_use clears the state itself, so
- * RAM that was never zeroed is no "just started" on the wire.
+ * RAM that was never zeroed is no "just started" on the wire; the caller remembers that it has chosen, in memory that
+ * is new each time the program is loaded (a hook's .bss may be the last match's).
  * A chunk the adapter may have taken is never added to (it would count a longer repeat as the same chunk and the
  * added bytes would be lost): a THR write waits for its turn to end. Each way: at most 16 bytes per two visits, as
  * the answer to a chunk comes in the next frame's header.
@@ -54,7 +55,10 @@ unsigned char p2_host_rd(void);                 /* PDR2 */
 #define P2_DDR_W(v)   (*(volatile unsigned char *)0x2010007B = (unsigned char)(v))
 #define P2_IOSEL_W(v) (*(volatile unsigned char *)0x2010007D = (unsigned char)(v))
 #endif
-enum { P2_CLK = 0x40, P2_DAT = 0x20, P2_ACK = 1, P2_MAX = 16, P2_DEAD = 300, P2_KNOCKS = 3 };
+#ifndef P2_KNOCKS
+#define P2_KNOCKS 3                 /* frames tried before "no adapter" */
+#endif
+enum { P2_CLK = 0x40, P2_DAT = 0x20, P2_ACK = 1, P2_MAX = 16, P2_DEAD = 300 };
 enum { P2_AUTO, P2_MODEM, P2_ADAPTER };
 
 static struct {
@@ -64,10 +68,8 @@ static struct {
     unsigned char sh[8];                    /* the registers that only read back */
     unsigned short bad;                     /* failed visits in a row */
     unsigned long visits, fails;            /* counted for the rig */
-    unsigned long mark;                     /* P2_MARK once p2_use has chosen */
     unsigned char on;                       /* the adapter is the modem */
 } P2;
-#define P2_MARK 0x50324C4BUL
 
 P2_FN void p2_pause(int n)
 {
@@ -215,7 +217,6 @@ P2_FN int p2_use(int force)
 
     while (n--)
         *p++ = 0;
-    P2.mark = P2_MARK;
     if (force == P2_ADAPTER)
         P2.on = 1;
     else if (force == P2_AUTO)

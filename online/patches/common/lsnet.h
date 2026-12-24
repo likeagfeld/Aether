@@ -299,14 +299,20 @@ LS_FN void ls_wr(unsigned char v)
 /* Both modems in one hook (p2link.h, GPL-3.0-only): the first access chooses, an adapter that answers on controller
    port 2 or else the NetLink's UART, and every later access goes that way. LS_P2_FORCE: the menu's choice, when a
    hook is given one (P2_MODEM, P2_ADAPTER); nothing passes it yet. The state is the link's own, never the game's. */
+#define P2_KNOCKS 2                 /* a NetLink call is up meanwhile, interrupts masked: its FIFO holds 16 bytes */
 #include "p2link.h"
 #ifndef LS_P2_FORCE
 #define LS_P2_FORCE P2_AUTO
 #endif
+/* Loaded with the hook's file, so 0 at every launch; its .bss may be the last match's. */
+static unsigned char ls_p2_chosen __attribute__((section(".data")));
+
 LS_FN int ls_p2(void)
 {
-    if (P2.mark != P2_MARK)
+    if (!ls_p2_chosen) {
+        ls_p2_chosen = 1;
         (void)p2_use(LS_P2_FORCE);
+    }
     return P2.on;
 }
 
