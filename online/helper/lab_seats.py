@@ -562,6 +562,9 @@ class _HostRelay:
     def delay_now(self):
         return self.host.st["sched"][-1][1]
 
+    def lead_of(self, frame, src):
+        return None
+
     def add_delay(self, n):
         h = self.host
         have = self.delay_now()
@@ -596,7 +599,7 @@ class HostModel:
         self.stalls = {}
         self.paced = None
         self.lowered = None
-        self.lower_after = 0.0
+        self.lower_after = self.trial = 0.0
         self.backoff = sb.LS_LOWER_BACKOFF_S[0]
         self.game_fixed = self.fixed = None
         self.dmode = sb.DM_ADAPTIVE
