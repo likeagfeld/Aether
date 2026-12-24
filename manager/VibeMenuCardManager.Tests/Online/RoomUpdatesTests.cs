@@ -582,4 +582,40 @@ public class RoomUpdatesTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors
         Assert.Throws<OperationCanceledException>(() => CardEditSession.Apply(new CardFs(card), cancelled, 20261223, null, cts.Token, onlineGames: List(), roomFile: _ => Program("b")));
         Assert.True(Disc("A").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))));
     }
+
+    // ---- "Update available" after a lobby update in place (the review's S6: the md5 compares) ----
+
+    OnlineGame Made(string md5) => new(MatchId, "MADE-UP GAME", [], 4, 2, 1, "patch", "SBMADE", [], [], TargetMd5: md5, Disc: "SBMADE", Version: "v0.1", Changes: "First.");
+
+    [SkippableFact]
+    public void A_disc_whose_lobby_was_updated_in_place_shows_no_update_although_its_md5_is_no_longer_the_feeds()
+    {
+        NeedsDiscs();
+        string made = Convert.ToHexStringLower(MD5.HashData(Disc("A")));        // the feed's target: the disc as it is made from the game's image
+        OnlineGames Feed(params RoomRow[] rows) => new() { Games = [Made(made)], Origin = "test", RoomPrograms = [ProgramB], RoomGames = List(rows).RoomGames };
+        using var t = new TempCard();
+        string card = Card(t);
+        Save(card);
+        string after = Convert.ToHexStringLower(MD5.HashData(Disc("B"))), man = Path.Combine(card, "aether", OnlineManifest.Name);
+        OnlineManifest.Write(card, null, DateTime.UtcNow, OnlineManifestTests.Games(("SBMADE", $"{MatchId:X8}", made)));
+        Assert.Empty(OnlineUpdates.Find(Feed(), card));                         // as made: the feed's md5
+        Assert.True(RoomUpdates.Update(new CardFs(card), Offered(card), Program("b")));
+        OnlineManifest.Write(card, null, DateTime.UtcNow, OnlineManifestTests.Games(("SBMADE", $"{MatchId:X8}", after)));   // the lists after it, as a run writes them
+        Assert.Contains(after, File.ReadAllText(man));
+        var plain = new OnlineGames { Games = [Made(made)], Origin = "test" };  // a list without the game's rows
+        foreach (bool byManifest in new[] { true, false })
+        {
+            if (!byManifest) File.Delete(man);                                  // then the md5 is ONLINE.MD5's
+            // by md5 alone it is "Update available", for ever
+            Assert.Single(OnlineUpdates.Find(plain, card));
+            Assert.False(OnlineUpdates.Check(Made(made), card).UpToDate);
+            // its own stamp is the game's newest row: no update, on the badge and in Make's check
+            Assert.Empty(OnlineUpdates.Find(Feed(), card));
+            Assert.Equal((null, true), OnlineUpdates.Check(Made(made), card, Feed().RoomGames));
+        }
+        // a stamp that is a row of the game but not its newest, or a newest row with another body: still an update
+        Assert.Single(OnlineUpdates.Find(Feed(Row("B", "fine"), Row("A", "newest") with { Build = 0x0BADF00D }), card));
+        Assert.Single(OnlineUpdates.Find(Feed(Row("A", "fine"), Row("B", "newest") with { Body = new string('5', 32) }), card));
+        Assert.Empty(OnlineUpdates.Find(Feed(Row("A", "fine"), Row("B", "newest") with { Body = Body("B") }), card));
+    }
 }
