@@ -1719,6 +1719,8 @@ MUTATIONS = [
     (PY, "per player: a rejoined seat catches up from before its drop", "                self.decided, self.last_run = f, -1\n",
      "                self.decided = f\n"),
     (PY, "edge checks: the host's own are not compared", "            self._own_checks()\n            return   ", "            return   "),
+    (PY, "edge pass: a burst leaves a gap at the seats", "min(self.relay.next - LS_REDUNDANT, frames[0]) ", "self.relay.next - LS_REDUNDANT "),
+    (PY, "edge pass: a long burst is cut at 32 frames", "self.relay.next, 32) or (self.relay.next,):", "self.relay.next, 9999) or (self.relay.next,):"),
     (PY, "edge pass: Adaptive's host bundles for every packet", "        self.relay.complete()\n        self.emit_due = True\n",
      "        self.relay.complete()\n        self._emit()\n"),
     (PY, "edge pass: a frame completed behind another in one pass has no last pad", "        self.relay.complete()\n", ""),

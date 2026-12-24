@@ -37,6 +37,7 @@ class Pass(test_links.LinkTest):
         self.addCleanup(self.sat.close)
         self.addCleanup(ours.close)
         self.sat.setblocking(False)
+        srv.sel.register(ours, 1)
         srv.conn = {"sock": ours, "dec": sb.Decoder(), "ls_dec": sb.Decoder(), "call": srv.helper.new_call(), "n": 1,
                     "mode": "lockstep", "last_rx": self.clock(), "hold": None, "go": (None, None), "go_until": 0.0,
                     "last_frame": self.clock()}
@@ -248,6 +249,22 @@ class Pass(test_links.LinkTest):
                 self.assertEqual(us.ls.seat_ports([self.far.hid, us.hid]), 6 + DELAY)
             self.assertEqual(r.next, 6 + DELAY, what)
             self.assertEqual([b[1] for f, b in r.bundles.items() if f >= DELAY], [0x04] * 6, what)
+
+    def test_a_burst_reaches_the_other_seat_whole_in_the_pass_that_read_it(self):
+        for n in (3, 8, 10, 40):
+            srv, us = self.server(True, edge=False), self.us
+            self.far_in(0)
+            self.saturn(0)
+            self.wake(us.udp, srv.conn["sock"])
+            self.far.on_readable(self.far.udp)
+            self.saturn(*range(1, n + 1))
+            self.wake(srv.conn["sock"])
+            us.ls.next_send = self.clock.t + sb.LS_RESEND_S         # the resend is no help here
+            self.far_in(*range(1, n + 1))
+            self.wake(us.udp)
+            self.far.on_readable(self.far.udp)
+            self.assertEqual((us.ls.relay.next, self.far.ls.feed.have), (n + 1 + DELAY,) * 2, n)
+            self.assertEqual(len(self.sent), 1 + (n > 25))
 
 
 if __name__ == "__main__":

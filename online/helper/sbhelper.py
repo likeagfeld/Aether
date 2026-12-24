@@ -6768,8 +6768,10 @@ class Lockstep:
             self.t_first = self.L.clock()
         for fr in frames:
             self.feed.add(fr, self.relay.bundles[fr], self.relay.pframes.get(fr), self.relay.lead_of(fr, self.src))
+        first = min(self.relay.next - LS_REDUNDANT, frames[0])      # all of this pass's, however many
         for hid in self.recv:
-            self._send_bundles(hid, max(self.have.get(hid, 0), self.relay.next - LS_REDUNDANT))
+            for f in range(max(self.have.get(hid, 0), first), self.relay.next, 32) or (self.relay.next,):
+                self._send_bundles(hid, f)
         self.pump()
 
     def _send_bundles(self, hid, first):
