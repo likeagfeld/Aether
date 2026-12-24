@@ -39,7 +39,7 @@ class InstalledHelpersTakeTheUpdate(unittest.TestCase):
         self.assertLessEqual(sb.MIN_SATURN_VERSION, RELEASED_SATURN_VERSION)
         self.assertLessEqual(sb.LOBBY_SATURN_VERSION, RELEASED_SATURN_VERSION)
         with open(os.path.join(ONLINE, "sbc.h")) as f:
-            self.assertIn("#define SB_VERSION     %d" % RELEASED_SATURN_VERSION, f.read())
+            self.assertIn("#define SB_VERSION     6", f.read())    # this release's menu (the helper: 5)
 
     def test_an_installed_service_accepts_this_helper(self):
         for k, v in RELEASED_SERVICE.items():
