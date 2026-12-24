@@ -13,3 +13,5 @@
 menu/launcher/kai/*.s -text
 *.bps binary
 *.xdelta binary
+# the menu music's pieces (manager/release/music_manifest.py): bytes as they are, and in no source archive
+music/** binary export-ignore

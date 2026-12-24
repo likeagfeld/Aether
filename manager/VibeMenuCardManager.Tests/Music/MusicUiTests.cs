@@ -279,7 +279,7 @@ public class MusicUiTests
             finally { MusicManifest.OverrideForTests = null; MusicCache.OverrideForTests = null; }
         });
         Assert.Equal(1, with);
-        Assert.Equal(MusicManifest.Pinned != null ? 1 : 0, without);
+        Assert.Equal(0, without);
     }
 
     // ---- the card preparation's own window (MusicWindow.Run), not its stand-in ----

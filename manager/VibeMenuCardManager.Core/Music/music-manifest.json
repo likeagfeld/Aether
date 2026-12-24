@@ -1,5 +1,7 @@
 {
-  "version": 1,
-  "base_url": "https://github.com/likeagfeld/Aether/releases/download/music-1/",
-  "files": []
+  "version": 2,
+  "music_version": 1,
+  "base_url": "https://raw.githubusercontent.com/likeagfeld/Aether/main/music/1/",
+  "files": [],
+  "pieces": []
 }

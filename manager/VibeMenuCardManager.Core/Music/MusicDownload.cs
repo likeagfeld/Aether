@@ -1,8 +1,10 @@
 // Aether Card Manager, GPL-3.0-or-later.
 // Fetching the menu music into the cache: room is checked first, on this PC and on the card it is meant for, before a
-// byte is asked for; the file arrives as BGM.MUS.part through the app update's own range download (it goes on from the
-// byte a dropped or stalled connection stopped at, and a part left by an earlier try is taken up again); its SHA-256 is
-// then checked against the pin, and only a file that matches gets its name. Nothing fetched is ever run.
+// byte is asked for. The file lies on main in pieces: each arrives as BGM.MUS.piece through the app update's own range
+// download (it goes on from the byte a dropped or stalled connection stopped at, and what an earlier try left is taken
+// up again), is checked against its own SHA-256 and only then joined to BGM.MUS.part. The whole file's SHA-256 is
+// then checked against the pin, and only a file that matches gets its name: a download that fails or stops leaves
+// checked pieces to go on from, never a music file. Nothing fetched is ever run.
 using VibeMenuCardManager.Core.Update;
 
 namespace VibeMenuCardManager.Core.Music;
@@ -31,7 +33,8 @@ public static class MusicDownload
     public static string? SpaceProblem(MusicManifest m, MusicCache cache, string? card, Func<string, long?>? free = null)
     {
         free ??= Free;
-        long pc = Margin(Math.Max(0, m.File.Size - cache.PartBytes(m.File)));
+        // a piece is on the disk twice for a moment, as itself and joined
+        long pc = Margin(Math.Max(0, m.File.Size - cache.PartBytes(m.File)) + (m.Pieces.Count > 0 ? m.Pieces.Max(p => p.Size) : 0));
         if (cache.Find(m.File) == null && free(cache.Root) is long havePc && havePc < pc)
             return MusicText.NoRoomOnPc(pc, havePc);
         long onCard = Margin(m.File.Size);
@@ -69,5 +72,4 @@ public static class MusicDownload
         }
         try { return cache.Accept(f); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { log?.Invoke(e.Message); throw new MusicException(MusicText.PcWriteFailed, e); }
-    }
-}
+    }}

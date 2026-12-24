@@ -14,6 +14,7 @@ static class TestAppData
         string root = Path.Combine(Path.GetTempPath(), "aether-test-appdata-" + Environment.ProcessId + "-" + Guid.NewGuid().ToString("N")[..6]);
         AppDataDir.UseForTestRun(root);
         Core.Online.DiagnosticsDisc.Source = () => null;   // a test that wants the Diagnostics Tool passes its own disc
+        Core.Music.MusicManifest.Source = () => null;      // and one that wants the menu music its own made-up file
         AppDomain.CurrentDomain.ProcessExit += (_, _) => { try { Directory.Delete(root, true); } catch (IOException) { } catch (UnauthorizedAccessException) { } };
     }
 }
