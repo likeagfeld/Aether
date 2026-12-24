@@ -171,20 +171,28 @@ Delay: the room's (not measured).
   watch on 0x06002EF0-0x06002FFF over 7,942 fields (one console, no session) sees only the BIOS before the game starts.
 - Not yet: MiSTer, two Saturns, a real helper; save + CONTINUE; a boss; chapters 2-4.
 
+## What this hook still owes
+
+None of it fits: the hook is full (see "The hook"). Room has to be made first.
+
+- **A keepalive during a load inside a frame** (room changes): the line is silent until the next step.
+- **The SET07 block.** SET07.BIN is not the ending: TH2.LOW loads it to 0x060D8000 and calls it from a Z sub-menu secret (0x002E3C38:
+  new presses 0x60 with the sub-menu's indices 6 and 15; "<SEIL SELECT>" beside its name). It reads the pads itself
+  through SMPC (file offset 0x9A0) and never the game's records, so online it would run on each console's own pad (a
+  desync, not a hang).
+- **The leave inside a wait with the display off**: that wait counts vblanks by TVSTAT, which shows none then, so
+  A+B+C+Start does nothing until the wait ends or the call is lost.
+- **The freeze reporter** (`common/lsnet.h` LS_STUCK): opted out with LS_NO_STUCK, so a hang here reports nothing.
+
 ## Open risks
 
 - The step sites are a static census (0TH2.BIN 1380 backward branches, TH2.LOW 314, SET00-06 699; a loop longer
   than 1 KB or one whose callee polls through a computed call is classified by hand). A poll the census misses never
   sees a record change online (a hang on every console alike).
-- SET07.BIN is not the ending: TH2.LOW loads it to 0x060D8000 and calls it from a Z sub-menu secret (0x002E3C38:
-  new presses 0x60 with the sub-menu's indices 6 and 15; "<SEIL SELECT>" beside its name). It reads the pads itself
-  through SMPC (file offset 0x9A0) and never the game's records, so online it would run on each console's own pad (a
-  desync, not a hang). Not blocked yet.
 - 51 readers of the vblank counter 0x06096530: a counter read in game logic (0x06006E80 times a text blink) is
   per-console.
 - The per-vblank callbacks (0x06093204) are not audited for RNG draws.
 - The spawn runs between frames in the vblank-in, not inside the Z menu as the toggle does.
 - A step's wait in the vblank-in masks every interrupt, as Guardian Heroes' does.
-- No keepalive (as Guardian Heroes): a CD load inside a frame (room changes) is silence on the line.
 - The Game Over restart was followed in Mednafen offline only; the hook assumes it re-runs the boot's init (TH2.LOW
   load, srand) inside the game, as the SEGA/ANCIENT logos suggest, and not a console reset.
