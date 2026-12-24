@@ -6,6 +6,8 @@ What we have tried for Aether Online, on both sides, and what came out. Failures
 2. **Add your run the same day**, also when it failed or was broken off.
 3. **Name the raw data:** the file, session or comment that holds the numbers. If nothing was kept, write that.
 
+What each game does and which known problems it has is in [the games overview](../games/README.md).
+
 Each type of test has one file: the setup, then every run, newest first. A new run of the same test goes into that file, and its date and verdict here are changed with it. A new type of test gets a new file and a new line.
 
 "Rudger" is R11's player name. "Emulator" and "rig" mean one or two emulated consoles on a computer; they do not prove anything about a real modem or a real disc drive. In a run's verdict, "works" can also mean that the question was answered. This log starts on 2026-12-01 and was collected on 2026-12-24 from R11/switchboard #20, #15 here, `online/notes` and R11's own notes.
