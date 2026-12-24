@@ -258,12 +258,13 @@ RETIRED_IDS = {"SBBATS": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3": "9CD2
                "SBBOMB first test build": "891AC2A5", "SBSFA first test build": "651F877C",
                "SBOASIS first test build": "53E27A7C", "SBFPS first test build": "515AC1B2",
                "SBBLAST first test build": "36C0EFDC",
-               "SBRSG first test build": "22AE9B9A"}
+               "SBRSG first test build": "22AE9B9A",
+               "SBBOMB before both modems": "3BA70E21"}
 
 # A disc's next wire, pinned before games.json and the feed carry it: mkonline builds the disc with this id. At its
 # release (mkmanifest, mkaether) MATCH_IDS takes it and the id it replaces stays listed in the helper as a retired one,
 # so copies made before keep playing each other. A CRC over the code, the hook's files and the room program they go with.
-NEXT_IDS = {"SBBOMB": "3BA70E21", "SBGH": "C3E6AFEA", "SBMEGA": "39CE2DDA", "SBDHL": "342BC13B",
+NEXT_IDS = {"SBBOMB": "8CD3D67E", "SBGH": "C3E6AFEA", "SBMEGA": "39CE2DDA", "SBDHL": "342BC13B",
             "SBTANK": "038016A5", "SBWH4": "C8377E6E", "SBKER4": "D02A72D3", "SBWC2": "AA8B266E",
             "SBGAREG": "FB60C5EE", "SBGFORCE": "3B4B7757", "SBDDP": "59DAEF15", "SBFV": "3A4F6FA5",
             "SBVF2": "D919D43A", "SBRSG": "300E33BE", "SBFPS": "E80DA35D", "SBTDD3": "743F4586",
