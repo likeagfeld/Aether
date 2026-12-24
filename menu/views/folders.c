@@ -2919,7 +2919,8 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
                 om_art_tick(c, t, sel);
                 if (!om_loading_preload_lw_held())                 /* no prefetch over the LW bytes */
                     om_art_prefetch(c, t, pit, pn, s_b.cur);       /* idle frames only (art.c decides) */
-            }
+            } else if (!HAS(OM_DRV_READS) && s_ov.kind == OM_OV_GAME && !om_pop_active())
+                om_art_tick(c, t, sel);                            /* the panel reads no file here: its cover may still come */
             if (om_istl_menu_visible())                            /* Task 14/15 + 13d: the first fade-in starts as */
                 om_audio_menu_start(s_ps.set.music, s_ps.set.music_vol, s_ps.set.sfx);   /* the list appears; idempotent */
             OM_HANG(OM_HT_AUDIO);
