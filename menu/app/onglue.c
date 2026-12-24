@@ -518,13 +518,19 @@ static int disc_of(om_glue *g, uint32_t game, int asked, uint8_t *t)
     return 1;
 }
 
-/* a press's ROOM_DO that joins room handle or picks its game (0: not known -- the six bytes alone, and disc_told
- * says it once the ROOM shows the game) */
+/* a press's ROOM_DO that joins room handle or picks its game. The game not known (0: the room has none yet, or is not
+ * listed), or the reader not able to ask yet: "not on the card" for game 0, with zeros -- to the helper a menu that
+ * reports and has nothing to say yet, where the six bytes alone are a menu that cannot report (and, with two room
+ * programs out, "Update your card"). Nothing is noted as told then: disc_told says it once the ROOM shows the game */
 static int room_do_game(om_glue *g, uint8_t op, uint8_t a, uint32_t b, uint8_t handle, uint32_t game)
 {
     uint8_t t[OM_STAMP_TRAILER];
     int rc;
-    if (!game || !disc_on(g) || !disc_of(g, game, 1, t)) return sbc_room_do(op, a, b);
+    if (!disc_on(g)) return sbc_room_do(op, a, b);
+    if (!game || !disc_of(g, game, 1, t)) {
+        om_stamp_trailer(t, OM_DS_ABSENT, 0, 0);
+        return g->disc_do(op, a, b, t);
+    }
     if ((rc = g->disc_do(op, a, b, t)) >= 0) { g->dk_h = handle; g->dk_told = game; }
     return rc;
 }
@@ -638,8 +644,8 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
         break;
     }
     case OM_LA_ANSWER: {
-        int rc = room_do_game(g, SB_RO_ANSWER, g->inv_handle, a.b, g->inv_handle,
-                              a.b ? room_game(g, g->inv_handle) : 0);   /* a no joins nothing */
+        int rc = a.b ? room_do_game(g, SB_RO_ANSWER, g->inv_handle, a.b, g->inv_handle, room_game(g, g->inv_handle))
+                     : sbc_room_do(SB_RO_ANSWER, g->inv_handle, 0);   /* a no joins nothing: the six bytes */
         if (a.b) in = rc >= 0;                             /* a yes: the inviting room */
         break;
     }
