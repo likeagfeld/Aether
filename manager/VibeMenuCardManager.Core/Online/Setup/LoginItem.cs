@@ -90,6 +90,7 @@ public sealed class LoginItem
     readonly Action<IReadOnlyList<string>> _detach;
     readonly Func<int, string?> _commandOf;
     readonly Action<int> _kill;
+    readonly TimeSpan _settle;
 
     /// <param name="home">The player's home folder (a Mac's launch agents live in it).</param>
     /// <param name="configHome">Linux: $XDG_CONFIG_HOME, else ~/.config.</param>
@@ -97,8 +98,9 @@ public sealed class LoginItem
     /// <param name="commandOf">Autostart: a running process's command line, or null.</param>
     /// <param name="kill">Autostart: asks a process to end (SIGTERM).</param>
     public LoginItem(ILocalRunner run, LoginKind kind, string root, string home, string configHome,
-                     Action<IReadOnlyList<string>>? detach = null, Func<int, string?>? commandOf = null, Action<int>? kill = null)
+                     Action<IReadOnlyList<string>>? detach = null, Func<int, string?>? commandOf = null, Action<int>? kill = null, TimeSpan? settle = null)
     {
+        _settle = settle ?? TimeSpan.FromMilliseconds(250);
         _run = run; Kind = kind; _root = root; _home = home; _config = configHome;
         _detach = detach ?? Detach;
         _commandOf = commandOf ?? CommandOf;
@@ -162,6 +164,15 @@ public sealed class LoginItem
     async Task Bootout(string uid, CancellationToken ct)
     {
         foreach (var d in new[] { "gui", "user" }) await _run.RunAsync("launchctl", ["bootout", $"{d}/{uid}/{Label}"], null, ct);
+        // bootout returns while launchd is still letting the agent go: a start right behind it would be refused
+        for (int i = 0; i < 60 && await Loaded(uid, ct); i++) await Task.Delay(_settle, ct);
+    }
+
+    async Task<bool> Loaded(string uid, CancellationToken ct)
+    {
+        foreach (var d in new[] { "gui", "user" })
+            if ((await _run.RunAsync("launchctl", ["print", $"{d}/{uid}/{Label}"], null, ct)).Ok) return true;
+        return false;
     }
 
     /// <summary>The desktop session's domain first; the user's own when there is no desktop session.</summary>
@@ -189,10 +200,7 @@ public sealed class LoginItem
         switch (Kind)
         {
             case LoginKind.Launchd:
-                var uid = await Uid(ct);
-                foreach (var d in new[] { "gui", "user" })
-                    if ((await _run.RunAsync("launchctl", ["print", $"{d}/{uid}/{Label}"], null, ct)).Ok) return true;
-                return false;
+                return await Loaded(await Uid(ct), ct);
             case LoginKind.SystemdUser:
                 return (await Ctl(ct, "is-active", "--quiet", UnitName)).Ok;
             default:

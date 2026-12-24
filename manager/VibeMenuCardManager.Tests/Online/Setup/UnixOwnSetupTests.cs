@@ -70,6 +70,7 @@ public class UnixOwnSetupTests : IDisposable
             if (args.Contains("stop") || args.Contains("disable")) _active = false;
             if (args.Contains("is-active")) return new(_active ? 0 : 3, "", "");
         }
+        if (file == "launchctl" && args[0] == "print") return new(113, "", "Could not find service");
         if (file == "bash" && Directory.Exists(Path.Combine(Home, "aether-sbhelper"))) Directory.Delete(Path.Combine(Home, "aether-sbhelper"), true);
         return new(0, "", "");
     });

@@ -110,7 +110,7 @@ public class LoginItemTests : IDisposable
     string Config => Path.Combine(_home, ".config");
 
     LocalSetupTests.FakeRunner Runner(Func<string, IReadOnlyList<string>, CommandResult?>? answer = null) =>
-        new((file, args, _) => answer?.Invoke(file, args) ?? (file == "id" ? new(0, "501\n", "") : new(0, "", "")));
+        new((file, args, _) => answer?.Invoke(file, args) ?? (file == "id" ? new(0, "501\n", "") : file == "launchctl" && args[0] == "print" ? new(113, "", "") : new(0, "", "")));
 
     static List<string> Lines(LocalSetupTests.FakeRunner r) => r.Ran.Select(x => x.File + " " + string.Join(' ', x.Args)).ToList();
 
@@ -122,7 +122,8 @@ public class LoginItemTests : IDisposable
         Assert.Null(await item.InstallAsync());
         var plist = LoginItem.PlistPath(_home);
         Assert.Equal(LoginItem.Plist(Root), File.ReadAllText(plist));
-        Assert.Equal(["id -u", "launchctl bootout gui/501/net.aether.online", "launchctl bootout user/501/net.aether.online", "launchctl bootstrap gui/501 " + plist], Lines(run));
+        Assert.Equal(["id -u", "launchctl bootout gui/501/net.aether.online", "launchctl bootout user/501/net.aether.online", "launchctl bootstrap gui/501 " + plist],
+                     Lines(run).Where(l => !l.StartsWith("launchctl print")));
         Assert.DoesNotContain(run.Ran, r => r.File == "sudo");
     }
 
@@ -162,13 +163,25 @@ public class LoginItemTests : IDisposable
         Assert.Equal(["id -u", "launchctl print gui/501/net.aether.online"], Lines(run));
         run.Ran.Clear();
         await item.StopAsync();
-        Assert.Equal(["id -u", "launchctl bootout gui/501/net.aether.online", "launchctl bootout user/501/net.aether.online"], Lines(run));
+        Assert.Equal(["id -u", "launchctl bootout gui/501/net.aether.online", "launchctl bootout user/501/net.aether.online"], Lines(run).Where(l => !l.StartsWith("launchctl print")));
         Assert.True(File.Exists(LoginItem.PlistPath(_home)));                       // stopped until the next log-in, or Start
         run.Ran.Clear();
         Assert.Null(await item.StartAsync());
         Assert.Equal("launchctl bootstrap gui/501 " + LoginItem.PlistPath(_home), Lines(run)[^1]);
         await item.UninstallAsync();
         Assert.False(File.Exists(LoginItem.PlistPath(_home)));
+    }
+
+    [Fact]
+    public async Task A_Macs_stop_returns_only_once_launchd_has_let_the_agent_go()
+    {
+        // seen on a runner (macos-15-intel): right after bootout, launchctl print still found the agent
+        int lingering = 3;
+        var run = Runner((f, a) => f == "launchctl" && a[0] == "print" ? new(a[1].StartsWith("gui/") && lingering-- > 0 ? 0 : 113, "", "") : null);
+        var item = new LoginItem(run, LoginKind.Launchd, Root, _home, Config, settle: TimeSpan.FromMilliseconds(5));
+        await item.StopAsync();
+        Assert.True(lingering <= 0);
+        Assert.False(await item.RunningAsync());
     }
 
     [Fact]

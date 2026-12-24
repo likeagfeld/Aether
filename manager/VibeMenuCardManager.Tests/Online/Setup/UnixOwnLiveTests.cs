@@ -74,6 +74,9 @@ public class UnixOwnLiveTests(ITestOutputHelper output)
             Assert.True(help.Ok && help.Output.Contains("--web-port"), help.Output + help.Error);
             output.WriteLine("python: " + (v.Output + v.Error).Trim() + "; venv imports serial, requests, stun; sbhelper.py --help runs");
 
+            long bytes = new DirectoryInfo(root).EnumerateFiles("*", SearchOption.AllDirectories).Where(f => f.LinkTarget == null).Sum(f => f.Length);
+            output.WriteLine($"the folder: {bytes / 1048576.0:0.0} MiB (python, venv, tunnel, helper)");
+
             // the log-in item is loaded and the helper answers
             Assert.True(File.Exists(login.FilePath));
             output.WriteLine("log-in item: " + login.FilePath);
