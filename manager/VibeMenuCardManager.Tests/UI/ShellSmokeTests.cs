@@ -19,6 +19,11 @@ public static class HeadlessApp
     /// <summary>How many set-ups were done again (see Run).</summary>
     public static int SetUpsDoneAgain => Volatile.Read(ref s_again);
     static int s_again;
+    static volatile string? s_owner;
+
+    /// <summary>One line per set-up done again; also appended to the file AETHER_HEADLESS_LOG names, so a run can
+    /// say how often it happened and which thread had taken the dispatcher.</summary>
+    public static readonly System.Collections.Concurrent.ConcurrentQueue<string> Redone = new();
     /// <summary>3; AETHER_HEADLESS_TRIES=0 switches the doing-again off (to see HeadlessSetUpTests fail without it).</summary>
     static readonly int Tries = int.TryParse(Environment.GetEnvironmentVariable("AETHER_HEADLESS_TRIES"), out int n) ? n : 3;
 
@@ -26,7 +31,18 @@ public static class HeadlessApp
     {
         var b = AppBuilder.Configure<App>().UseHeadless(new AvaloniaHeadlessPlatformOptions());
         var start = b.WindowingSubsystemInitializer!;
-        return b.UseWindowingSubsystem(() => { BeforePlatformForTests.Value?.Invoke(); start(); }, b.WindowingSubsystemName ?? "Headless");
+        return b.UseWindowingSubsystem(() =>
+        {
+            BeforePlatformForTests.Value?.Invoke();
+            try { start(); }
+            catch (InvalidOperationException)
+            {
+                // who has the dispatcher this thread was refused: said with each set-up done again (Redone)
+                var th = Avalonia.Threading.Dispatcher.UIThread.Thread;
+                s_owner = $"thread {th.ManagedThreadId}{(th.IsThreadPoolThread ? " (pool)" : "")} '{th.Name}', the session's is {Environment.CurrentManagedThreadId}";
+                throw;
+            }
+        }, b.WindowingSubsystemName ?? "Headless");
     }
 
     public static readonly Lazy<HeadlessUnitTestSession> Session = new(() => HeadlessUnitTestSession.StartNew(typeof(HeadlessApp)));
@@ -41,7 +57,14 @@ public static class HeadlessApp
         {
             bool started = false;
             try { return await Session.Value.Dispatch(() => { started = true; return f(); }, CancellationToken.None); }
-            catch (InvalidOperationException e) when (!started && attempt < Tries && e.StackTrace?.Contains("EnsureIsolatedApplication") == true) { Interlocked.Increment(ref s_again); }
+            catch (InvalidOperationException e) when (!started && attempt < Tries && e.StackTrace?.Contains("EnsureIsolatedApplication") == true) 
+            {
+                Interlocked.Increment(ref s_again);
+                string line = $"set-up done again (attempt {attempt + 1}): the dispatcher was taken by {s_owner ?? "?"}";
+                Redone.Enqueue(line);
+                if (Environment.GetEnvironmentVariable("AETHER_HEADLESS_LOG") is { Length: > 0 } log)
+                    try { File.AppendAllText(log, line + Environment.NewLine); } catch (IOException) { }
+            }
         }
     }
 }
@@ -60,13 +83,20 @@ public class HeadlessSetUpTests
     [Fact]
     public async Task A_set_up_that_finds_the_dispatcher_taken_by_another_thread_is_done_again_and_the_test_runs()
     {
-        int touched = 0, ran = 0, before = HeadlessApp.SetUpsDoneAgain;
+        int touched = 0, ran = 0, before = HeadlessApp.SetUpsDoneAgain, session = 0, other = 0;
         HeadlessApp.BeforePlatformForTests.Value = () =>
         {
-            if (Interlocked.Exchange(ref touched, 1) == 0) Task.Run(() => { _ = Avalonia.Threading.Dispatcher.UIThread.CheckAccess(); }).Wait();
+            if (Interlocked.Exchange(ref touched, 1) != 0) return;
+            session = Environment.CurrentManagedThreadId;
+            // a thread of its own: the session's thread is a pool thread, and a Task waited for there is mostly run
+            // on that very thread (then nothing is taken: 77961d5 and 83389f2 on the runner)
+            var th = new Thread(() => { other = Environment.CurrentManagedThreadId; _ = Avalonia.Threading.Dispatcher.UIThread.CheckAccess(); });
+            th.Start();
+            th.Join();
         };
         await HeadlessApp.Run(async () => { await Task.Yield(); ran++; return 0; });
         Assert.Equal(1, touched);
+        Assert.True(other != 0 && other != session, $"the touch was not made by another thread ({other}, the session's {session})");
         Assert.Equal(1, ran);
         Assert.True(HeadlessApp.SetUpsDoneAgain > before, "the other thread took the dispatcher and no set-up was done again: nothing was tested");
     }

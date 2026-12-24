@@ -107,6 +107,19 @@ public class UpdateKeepsOtherFilesTests
         return exe;
     }
 
+    // Seen once on the Windows runner (83389f2, A_shipped_file_the_player_changed_is_kept, its second Prepare): "The
+    // process cannot access the file ...\app.cmd because it is being used by another process". The update before had
+    // just started the stand-in, and the test wrote the same text into it again while it was still open.
+    [Fact]
+    public void The_stand_in_app_still_open_from_the_update_before_is_left_as_it_is()
+    {
+        using var t = new TempCard();
+        string exe = Restarted(t.Dir, OperatingSystem.IsWindows()), text = File.ReadAllText(exe);
+        using (new FileStream(exe, FileMode.Open, FileAccess.Read, FileShare.Read))
+            Assert.Equal(exe, Restarted(t.Dir, OperatingSystem.IsWindows()));
+        Assert.Equal(text, File.ReadAllText(exe));
+    }
+
     static void WaitFor(string file)
     {
         for (int i = 0; i < 100 && !File.Exists(file); i++) Thread.Sleep(100);
