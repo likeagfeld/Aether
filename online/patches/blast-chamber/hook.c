@@ -128,6 +128,8 @@ static void __attribute__((noinline)) arm(void)
     G.clock = NOW = PREV = IDLE_STAMP = 0;          /* each console booted in its own time */
     G.real = VBLANKS;
     *(volatile unsigned long *)(RAND_REENT + 48) = G.seed;
+    /* again: a literal loaded late, or once more, is right from here */
+    table();
     ls_arm();
 }
 

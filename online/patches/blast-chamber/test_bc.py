@@ -29,8 +29,10 @@ def local_of(idb, hi, lo):
     """The model: this console's wire pad from SGL's record: a digital device's (type 0: the pad, 0x02) or an analog
     device's (type 1: the wheel 0x13, the Mission Stick 0x15, a 3D pad in analog mode 0x16) first two data bytes, the
     standard buttons in both formats (SMPC manual ST-169-R1, tables 3.10 and 3.11), active high, bits 0-2 clear; a
-    pointing device, a keyboard, an empty port or anything else no buttons."""
-    if idb & 0xE0:
+    pointing device, a keyboard, an empty port or anything else no buttons. An id whose size nibble is under 2 has no
+    two button bytes: a record still all zeros (SGL's table before its first fill) is no pad, never every button
+    held, which would be A+B+C+Start."""
+    if idb & 0xE0 or not idb & 0x0E:
         return 0
     return ~(hi << 8 | lo) & 0xFFF8
 
@@ -80,7 +82,8 @@ def plan():
               (0x02, 0xF0, 0xFF), (0x15, 0xFB, 0xFF), (0x16, 0xFB, 0xFF), (0xFF, 0x00, 0x00), (0x00, 0xFB, 0xFF),
               (0x02, 0xFF, 0xF8), (0x02, 0xFF, 0xFA), (0xF1, 0x00, 0x00), (0x16, 0xF0, 0xFF), (0x16, 0xFF, 0xFF),
               (0x13, 0xFB, 0xFF), (0x1F, 0xFB, 0xFF), (0x20, 0xFB, 0xFF), (0x23, 0xFB, 0xFF),
-              (0x34, 0xFB, 0xFF), (0xE3, 0xFB, 0xFF), (0x25, 0xFB, 0xFF)]:
+              (0x34, 0xFB, 0xFF), (0xE3, 0xFB, 0xFF), (0x25, 0xFB, 0xFF), (0x00, 0x00, 0x00),
+              (0x01, 0x00, 0x00), (0x10, 0x00, 0x00), (0x11, 0xFB, 0xFF), (0x12, 0xFB, 0xFF), (0x03, 0xFB, 0xFF)]:
         out.append(("local", "local %x %x %x" % r, "%04x" % local_of(*r)))
     for p in (0, 0xFFFF, 0xFFFE, 0x0F00, 0x0F80, 0x0E00, 0x0B00, 0x0700, 0x0807, 0x8400, 0xFFF8, 0xFFFD, 0x0F07,
               0x4000, 0x0008, 0x0800):
@@ -192,7 +195,7 @@ class Source(unittest.TestCase):
         self.assertEqual([int(x, 16) for x in re.findall(r"0x[0-9A-F]+", lits)],
                          [0x060237C0, 0x060328D0, 0x06041114, 0x0020B0A0, 0x002107C4, 0x00210828, 0x00210868])
         self.assertIn("    G.per = G.fake;\n    per_point((unsigned long)&G.per);", body(src, "static void __attribute__((noinline)) table(void)"))
-        self.assertNotIn("per_point", body(src, "static void __attribute__((noinline)) arm(void)"))
+        self.assertNotIn("per_point", body(src, "static void __attribute__((noinline)) arm(void)"))      # through table()
         self.assertIn("per_point(SGL_PER);", body(src, "static void disarm(void)"))
 
     def test_a_run_is_after_slsynch(self):
@@ -289,7 +292,9 @@ class Source(unittest.TestCase):
         self.assertLess(b.index("GAME_VBL();"), b.index("table();"))
         lits = [int(x, 16) for x in re.findall(r"0x[0-9A-F]+", re.search(r"per_lit\[NPER\] = \{([^}]*)\}", src).group(1))]
         self.assertEqual(lits[-1], max(x for x in lits if x < 0x06000000))       # 2NDPROG's, in low RAM
-        self.assertEqual(src.count("table();"), 1)
+        self.assertEqual(src.count("table();"), 2)
+        a = body(src, "static void __attribute__((noinline)) arm(void)")         # the second net: a literal loaded
+        self.assertLess(a.index("    table();\n"), a.index("ls_arm();"))          # late or again is right from arming
 
     def test_boot_moves_save_and_text2_before_zeroing(self):
         b = body(hook_src(), "void hook_boot(void)")

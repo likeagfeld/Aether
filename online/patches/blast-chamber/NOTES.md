@@ -49,8 +49,8 @@ and hook_boot copies it over the IP's own code, dead by then (the IP takes its t
 hook_boot, which never returns): the session save 0x06002000, bss 0x060023C0, .text2 0x06002D50. Aether's in-game-reset
 stub 0x06002800-0x06002D47 lies between and is never written: up to the v0.1 disc .text2 and bss lay over it, so every
 leave found it broken, its guard fell back to SYSRES and the call was lost. No game literal points into
-0x06002000-0x06003FFF (the only one near is the slave stack top 0x06001E00). Free (measured on this build, `sh-elf-nm`): 28 B in the tail, 8 B in `.text2`, 224 B
-of bss (the rig's build: 24 B in the tail, 80 B in `.text2`). ls_offer is in `.text2` and limit() in the tail, which makes the room for LS_LSR_GONE (a UART that reads 0xFF 120
+0x06002000-0x06003FFF (the only one near is the slave stack top 0x06001E00). Free (measured on this build, `sh-elf-nm`): 12 B in the tail, 8 B in `.text2`, 224 B
+of bss (the rig's build: 8 B in the tail, 80 B in `.text2`). ls_offer is in `.text2` and limit() in the tail, which makes the room for LS_LSR_GONE (a UART that reads 0xFF 120
 times in a row is a lost call). The rig's build has the pad log in ls_offer, so there hook_limit_menu is in the tail too. The rig's mailbox is 0x06001400, in the
 BIOS work's unused 0x06001000-0x06001BFF.
 
@@ -115,8 +115,11 @@ first movie, so both checks read the console's real table.
 In a session the vblank puts the session's table in place (`table()`: every seat a digital pad, nothing held) at the
 first field 2NDPROG's last table literal (0x00210868) holds SGL's pointer: the file loads upwards, so its other literals
 are in memory too, and nothing is written into low RAM before that. Both checks then read id 0x02 whatever is plugged in.
-`arm()` no longer writes the literals. This console's wire pad and A+B+C+Start (`bc_local`) take any digital or analog
-device (ids below 0x20: both formats begin with the standard buttons, SMPC manual ST-169-R1 tables 3.10 and 3.11), so
+`arm()` calls `table()` once more, so a literal loaded late or again is right from the first movie, and the vblank's test
+puts it back within a field if 2NDPROG's last literal is ever loaded again. This console's wire pad and A+B+C+Start
+(`bc_local`) take any digital or analog device whose record has the two button bytes (ids below 0x20 with a size
+nibble of 2 or more: both formats begin with the standard buttons, SMPC manual ST-169-R1 tables 3.10 and 3.11; a record
+still all zeros is no pad, never A+B+C+Start), so
 a 3D pad plays in either mode with its D-pad and buttons; its stick is not read (the game has no analog control).
 With no session nothing is written: the disc plays as the retail game, where that pad must be in digital mode.
 

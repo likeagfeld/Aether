@@ -14,11 +14,14 @@ import test_bc as t  # noqa: E402
 L = "bc_logic.h"
 # (the case it must fail, file, old text, new text)
 MUTATIONS = [
-    ("local", L, "if (r[0] & 0xE0)", "if (r[0] != 0x02)"),
-    ("local", L, "if (r[0] & 0xE0)", "if (r[0] != 0x02 && r[0] != 0x15)"),
-    ("local", L, "if (r[0] & 0xE0)", "if (r[0] == 0xFF)"),
-    ("local", L, "if (r[0] & 0xE0)", "if (r[0] & 0xC0)"),
-    ("local", L, "if (r[0] & 0xE0)", "if (r[0] & 0xF0)"),
+    ("local", L, "if ((r[0] & 0xE0) || !(r[0] & 0x0E))", "if (r[0] != 0x02)"),
+    ("local", L, "if ((r[0] & 0xE0) || !(r[0] & 0x0E))", "if (r[0] != 0x02 && r[0] != 0x15)"),
+    ("local", L, "if ((r[0] & 0xE0) || !(r[0] & 0x0E))", "if (r[0] == 0xFF)"),
+    ("local", L, "if ((r[0] & 0xE0) || !(r[0] & 0x0E))", "if (r[0] & 0xC0)"),
+    ("local", L, "if ((r[0] & 0xE0) || !(r[0] & 0x0E))", "if (r[0] & 0xF0)"),
+    ("local", L, "if ((r[0] & 0xE0) || !(r[0] & 0x0E))", "if (r[0] & 0xE0)"),
+    ("local", L, "!(r[0] & 0x0E)", "!(r[0] & 0x0F)"),
+    ("local", L, "!(r[0] & 0x0E)", "!r[0]"),
     ("local", L, "~(r[2] << 8 | r[3]) & 0xFFF8", "~(r[2] << 8 | r[3])"),
     ("local", L, "~(r[2] << 8 | r[3])", "(r[2] << 8 | r[3])"),
     ("local", L, "r[2] << 8 | r[3]", "r[3] << 8 | r[2]"),
@@ -68,6 +71,7 @@ SOURCE_MUTATIONS = [
     ("test_the_boot_wait_takes_an_analog_pad_in_a_session", "    if (S.seats && *(volatile unsigned long *)per_lit[NPER - 1] == SGL_PER)\n",
      "    if (S.seats)\n"),
     ("test_the_boot_wait_takes_an_analog_pad_in_a_session", "per_lit[NPER - 1] == SGL_PER)", "per_lit[3] == SGL_PER)"),
+    ("test_the_boot_wait_takes_an_analog_pad_in_a_session", "    table();\n    ls_arm();\n", "    ls_arm();\n"),
     ("test_resets_leave_in_a_session", "ls_leave_watch((local_pad() & LS_LEAVE) == LS_LEAVE);",
      "ls_leave_watch(local_pad() == LS_LEAVE);"),
     ("test_boot_moves_save_and_text2_before_zeroing", "    if (!S.seats || LS_SAVE->len > LS_SAVE_MAX)\n        LS_SAVE->magic = 0;\n",
