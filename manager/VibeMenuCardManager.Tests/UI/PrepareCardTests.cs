@@ -17,7 +17,8 @@ public class PrepareCardTests
     /// way to expect or guard against.</summary>
     static MainWindow Window(string dir, bool answer = true)
     {
-        var w = new MainWindow(removableDriveListForTests: () => []) { SystemVolumes = [], Ask = (_, _, _) => Task.FromResult(answer) };
+        var w = new MainWindow(removableDriveListForTests: () => []) { SystemVolumes = [], Ask = (_, _, _) => Task.FromResult(answer),
+                                                                    InstallAsk = (_, c) => Task.FromResult<InstallChoice?>(new(c.Default, false, false)) };
         w.AllowFixedVolumeForTests(VibeMenuCardManager.Core.Card.VolumeResolver.Resolve(dir).Id!);
         return w;
     }
@@ -336,15 +337,18 @@ public class PrepareCardTests
         Assert.True(first.StartsWith("Built and installed:"), first);
         Game(root, "Games/Sub/Beta/Beta.iso", "T-00002");
 
+        var asked = new List<InstallContext>();
         var (beforeTip, afterTip, afterText, afterEnabled) = await HeadlessApp.Run(async () =>
         {
             var w = Window(root);
+            w.InstallAsk = (_, c) => { asked.Add(c); return Task.FromResult<InstallChoice?>(new(c.Default, false, false)); };
             w.ReleaseOverrideForTests = release;
             w.OpenCard(root);
             string? before = Avalonia.Controls.ToolTip.GetTip(w.PrepareCardButton) as string;
             await w.PrepareCard();   // Update card: runs the build and reopens the card
             return (before, Avalonia.Controls.ToolTip.GetTip(w.PrepareCardButton) as string, w.PrepareCardButton.Content as string, w.PrepareCardButton.IsEnabled);
         });
+        Assert.False(Assert.Single(asked).AskMode);       // the update keeps the mode: only the missing menu.bin is offered
         Assert.Equal("1 new game on the card: Update card adds it to Aether's list with its cover", beforeTip);
         Assert.DoesNotContain("new game", afterTip ?? "");
         Assert.Null(VibeMenuCardManager.Core.Card.CardEditSession.LibraryDrift(VibeMenuCardManager.Core.Card.CardEditSession.Load(root, 20261124)));

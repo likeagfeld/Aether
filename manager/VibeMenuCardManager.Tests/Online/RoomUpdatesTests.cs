@@ -158,6 +158,29 @@ public class RoomUpdatesTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors
         Assert.False(CardEditSession.HasChanges(after));
     }
 
+    // a card that starts Aether from another menu: the update goes into the disc and the lists, the other menu's
+    // /autoboot.iso and Aether's /aether/Aether.iso are the same files afterwards
+    [SkippableFact]
+    public void On_a_card_that_starts_Aether_from_another_menu_the_update_leaves_both_menus_as_they_were()
+    {
+        NeedsDiscs();
+        using var t = new TempCard();
+        string card = Card(t);
+        MenuImages.Put(card, "autoboot.iso", MenuImages.Kai());
+        MenuImages.Put(card, "aether/Aether.iso", MenuImages.Aether());
+        var written = new DateTime(2021, 3, 4, 5, 6, 8, DateTimeKind.Utc);
+        foreach (var f in new[] { "autoboot.iso", "aether/Aether.iso" }) File.SetLastWriteTimeUtc(Path.Combine(card, f), written);
+        var run = RoomUpdates.Run(new CardFs(card), List(), _ => Program("b"));
+        Assert.Equal(1, run.Updated);
+        Assert.True(Disc("B").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))));
+        Assert.Contains(Folder + "/", File.ReadAllText(Idx(card), Encoding.ASCII));
+        Assert.Equal(MenuImages.Kai(), File.ReadAllBytes(Path.Combine(card, "autoboot.iso")));
+        Assert.Equal(MenuImages.Aether(), File.ReadAllBytes(Path.Combine(card, "aether", "Aether.iso")));
+        foreach (var f in new[] { "autoboot.iso", "aether/Aether.iso" }) Assert.Equal(written, File.GetLastWriteTimeUtc(Path.Combine(card, f)));
+        Assert.DoesNotContain(Directory.EnumerateFiles(card, "autoboot*"), f => Path.GetFileName(f) != "autoboot.iso");
+        Assert.Equal(MenuMode.OtherMenu, MenuImage.Mode(card));
+    }
+
     [SkippableFact]
     public void Every_game_is_updated_in_turn_and_the_lists_are_written_again()
     {

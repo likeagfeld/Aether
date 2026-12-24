@@ -4,8 +4,8 @@
 // away), and refused outright when that volume holds Windows, the system folder or the user profile, or cannot be
 // resolved to a local volume. A fixed (non-removable) disk is refused unless the user explicitly overrides for that
 // resolved volume ("this is not my system drive"): some USB card readers present as fixed disks. The Aether version on
-// the card (/autoboot.iso's System ID title and the menu's build string, menu/src/version.h OM_BUILD_STRING
-// "Aether <version> <build id>") is shown in the confirmation; it never decides anything.
+// the card (Aether's own image, MenuImage.Active: its System ID title and the menu's build string, menu/src/version.h
+// OM_BUILD_STRING "Aether <version> <build id>") is shown in the confirmation; it never decides anything.
 using System.Text;
 using System.Text.RegularExpressions;
 using VibeMenuCardManager.Core.Disc;
@@ -22,7 +22,9 @@ public sealed partial record CardTarget(string Root, ResolvedVolume Volume, stri
 
     /// <param name="systemVolumes">the volume ids refused (default: VolumeResolver.SystemVolumes()).</param>
     /// <param name="fixedOverride">the volume id the user said is not the system drive (only that one is allowed).</param>
-    public static CardTarget Inspect(string root, IReadOnlyList<string>? systemVolumes = null, string? fixedOverride = null)
+    /// <param name="mode">the mode the write will install (MenuOnCard says what happens to the card's menu in it);
+    /// null: the card's own mode, else Main.</param>
+    public static CardTarget Inspect(string root, IReadOnlyList<string>? systemVolumes = null, string? fixedOverride = null, MenuMode? mode = null)
     {
         string full = Path.GetFullPath(root);
         var vol = VolumeResolver.Resolve(full);
@@ -36,28 +38,48 @@ public sealed partial record CardTarget(string Root, ResolvedVolume Volume, stri
             : sys ? global::VibeMenuCardManager.Core.About.AppLog.Say($"{full} is on the system drive ({vol.FinalPath}: it holds Windows or your user profile): Aether Card Manager never writes to it", $"{full} is on the system drive ({vol.FinalPath}, {vol.Id}: it holds Windows or your user profile): Aether Card Manager never writes to it")
             : null;
         bool needsOverride = refusal == null && vol.Kind == VolumeKind.Fixed && fixedOverride != vol.Id;
-        var (version, menu) = Menu(full);
+        var (version, menu) = Menu(full, mode ?? MenuImage.Mode(full) ?? MenuMode.Main);
         return new CardTarget(full, vol, drive, label, sys, refusal, needsOverride, version, menu);
     }
 
-    static (string? Version, string Menu) Menu(string root)
+    /// <summary>"Menu on the card" for a write that installs <paramref name="mode"/>.</summary>
+    public static string MenuText(string root, MenuMode mode) => Menu(Path.GetFullPath(root), mode).Menu;
+
+    /// <summary>The Aether version in an image (its build string), or null.</summary>
+    static string? VersionOf(string image)
+    {
+        var buf = new byte[4 << 20];                       // the menu's 1st Read program sits early in the image
+        int n;
+        using (var f = File.OpenRead(image)) n = f.Read(buf, 0, buf.Length);
+        var m = BuildString().Match(Encoding.Latin1.GetString(buf, 0, n));
+        return m.Success ? m.Groups[1].Value : null;
+    }
+
+    // Aether's own image (MenuImage.Active) first; else what is at /autoboot.iso: another menu is backed up only when
+    // Aether becomes the main menu, and left as it is (never named as written) when Aether runs from it.
+    static (string? Version, string Menu) Menu(string root, MenuMode mode)
     {
         string iso = Path.Combine(root, "autoboot.iso");
         try
         {
-            if (!File.Exists(iso)) return (null, "no /autoboot.iso (no Aether, Rings or Kai menu installed)");
+            if (MenuImage.Active(root) is string active)
+            {
+                string? v = VersionOf(Path.Combine(root, active.Replace('/', Path.DirectorySeparatorChar)));
+                string where = active == MenuImage.Alt ? "/aether/Aether.iso, started from your other menu"
+                             : mode == MenuMode.OtherMenu ? "/autoboot.iso, moving to /aether/Aether.iso" : "/autoboot.iso";
+                return (v, v != null ? $"Aether {v} ({where})" : $"Aether, version not found ({where})");
+            }
+            if (!File.Exists(iso))
+                return (null, mode == MenuMode.OtherMenu ? "no Aether yet, and no other menu to start it from" : "no /autoboot.iso (no Aether, Rings or Kai menu installed)");
             var sid = SystemIdReader.ReadImage(iso);
-            if (sid == null || !CardPaths.IsMenuTitle(sid.Title))
-                return (null, $"/autoboot.iso is not Aether ({(sid == null ? "no Saturn System ID" : "title " + sid.Title)}): it will be backed up");
-            var buf = new byte[4 << 20];                   // the menu's 1st Read program sits early in the image
-            int n;
-            using (var f = File.OpenRead(iso)) n = f.Read(buf, 0, buf.Length);
-            var m = BuildString().Match(Encoding.Latin1.GetString(buf, 0, n));
-            return m.Success ? (m.Groups[1].Value, $"Aether {m.Groups[1].Value} (/autoboot.iso)") : (null, "Aether, version not found in /autoboot.iso");
+            string what = sid == null ? "no Saturn System ID" : "title " + sid.Title;
+            return (null, mode == MenuMode.OtherMenu ? $"your other menu ({what}), left as it is"
+                                                     : $"/autoboot.iso is not Aether ({what}): it will be backed up");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)          // re-review Important
         {
-            return (null, $"/autoboot.iso could not be read ({e.Message}): treated as not Aether");
+            return (null, mode == MenuMode.OtherMenu ? $"the card's menu could not be read ({e.Message})"
+                                                     : $"/autoboot.iso could not be read ({e.Message}): treated as not Aether");
         }
     }
 

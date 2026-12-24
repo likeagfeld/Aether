@@ -46,6 +46,17 @@ public class AetherBuildTests
     }
 
     [Fact]
+    public void Launched_from_another_menu_the_build_comes_from_the_alt_image()
+    {
+        using var card = new TempCard();
+        MenuImages.Put(card.Dir, "autoboot.iso", MenuImages.Kai());
+        MenuImages.Put(card.Dir, "aether/Aether.iso", MenuImages.Aether("Aether 0.3 007dafb 2026-12-17"));
+        Assert.Equal("Aether 0.3 007dafb 2026-12-17 (/aether/Aether.iso)", AetherBuild.ForCard(card.Dir, Diag));
+        MenuImages.Put(card.Dir, "aether/Aether.iso", MenuImages.Aether("Aether 0.3"));
+        Assert.Equal("Aether (build not found in /aether/Aether.iso)", AetherBuild.ForCard(card.Dir, null));
+    }
+
+    [Fact]
     public void With_no_card_the_bundled_build_is_reported()
     {
         using var rel = new TempCard();

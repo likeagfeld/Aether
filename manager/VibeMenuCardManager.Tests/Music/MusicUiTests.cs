@@ -47,6 +47,8 @@ public class MusicUiTests
                     ReleaseOverrideForTests = release,
                     MusicDownloadOptionsForTests = Made.Fast,
                     FreeBytesForTests = free,
+                    // the mode question of a new card (Aether as the main menu, no menu.bin fetched): not what these tests are about
+                    InstallAsk = (_, c) => Task.FromResult<InstallChoice?>(new InstallChoice(c.Default, false, false)),
                 };
                 w.AllowFixedVolumeForTests(VolumeResolver.Resolve(card).Id!);
                 w.MusicUi = async (model, c, offer) =>

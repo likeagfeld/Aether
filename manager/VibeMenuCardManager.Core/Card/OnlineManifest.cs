@@ -9,8 +9,8 @@
 // JSON object (printable ASCII), padded with spaces, its last byte "\n":
 //     header  {"format":2,"aether_build":..,"switchboard_commit":..,"games_json_schema":..,"written":..,"discs":N}
 //     record  {"disc":..,"match_id":..,"track01":..,"track01_md5":..}
-// aether_build: <version>[-beta<N>]-<commit> from the card's
-// /autoboot.iso build string (a build without a commit, <version>-dev; none, this app's); switchboard_commit: the commit
+// aether_build: <version>[-beta<N>]-<commit> from the build string of Aether's image (MenuImage.Active, else /autoboot.iso;
+// a build without a commit, <version>-dev; none, this app's); switchboard_commit: the commit
 // the pinned games.json says its discs were built from (SwitchboardManifest.BuiltFrom, what lab mode's gate compares it
 // with; the bundled games.json's when it names none) and games_json_schema its games.json's; written: UTC
 // yyyy-MM-ddTHH:mm:ssZ; discs: the number of records. Records, sorted by disc (then track01 path): every
@@ -80,10 +80,11 @@ public static partial class OnlineManifest
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    /// <summary>The card's Aether build, else this app's (its version and commit).</summary>
+    /// <summary>The card's Aether build (its own image, MenuImage.Active: /aether/Aether.iso when launched from another
+    /// menu, else /autoboot.iso), else this app's (its version and commit).</summary>
     public static string AetherBuildOf(string card)
     {
-        if (BuildOfIso(Path.Combine(card, "autoboot.iso")) is string b) return b;
+        if (BuildOfIso(Path.Combine(card, (MenuImage.Active(card) ?? MenuImage.Main).Replace('/', Path.DirectorySeparatorChar))) is string b) return b;
         var me = Update.BuildInfo.Running();
         return $"{About.Credits.Version}{(me.Beta > 0 ? "-beta" + me.Beta : "")}-{me.Commit ?? "dev"}";
     }

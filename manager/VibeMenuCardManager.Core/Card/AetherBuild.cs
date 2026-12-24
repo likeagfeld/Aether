@@ -2,7 +2,8 @@
 // The whole Aether build for a report: "Aether 0.1 <git short SHA> <commit date>" (menu/src/version.h OM_BUILD_STRING,
 // the top line of Aether's diagnostics page). The version alone is "0.1" for every build, so it cannot say which one
 // a report is about; the short version stays what CardTarget, ConsoleSetup.AetherVersion and the update checks compare.
-// Where it comes from, in order: the card's /autoboot.iso (the menu that boots now, on every Aether card), then
+// Where it comes from, in order: the card's Aether image (MenuImage.Active: /aether/Aether.iso when launched from another
+// menu, else /autoboot.iso), then
 // /aether/DIAG.TXT's AETHER= line (only written when the diagnostics page ran, so it can predate an update).
 using System.Text;
 using System.Text.RegularExpressions;
@@ -36,14 +37,11 @@ public static partial class AetherBuild
     /// <summary>The open card's build, with where it was read. diag: the card's DIAG.TXT (ConsoleSetup.TryLoad), if any.</summary>
     public static string ForCard(string cardRoot, ConsoleSetup? diag)
     {
-        string iso = Path.Combine(cardRoot, "autoboot.iso");
-        if (Of(iso) is string b) return $"{b} (/autoboot.iso)";
+        string? active = MenuImage.Active(cardRoot);
+        if (active != null && Of(Path.Combine(cardRoot, active.Replace('/', Path.DirectorySeparatorChar))) is string b) return $"{b} (/{active})";
         if (diag?.AetherVersion is string v)
             return $"Aether {v}{(diag.AetherBuild is string id ? " " + id : "")} (from /{CardPaths.Folder}/DIAG.TXT)";
-        bool aether = false;
-        try { aether = File.Exists(iso) && SystemIdReader.ReadImage(iso) is { } sid && CardPaths.IsMenuTitle(sid.Title); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        return aether ? "Aether (build not found in /autoboot.iso)" : "no Aether on the card";
+        return active != null ? $"Aether (build not found in /{active})" : "no Aether on the card";
     }
 
     /// <summary>No card open: the build the Card Manager would install (its release's autoboot.iso), else its version.</summary>

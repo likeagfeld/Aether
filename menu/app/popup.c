@@ -9,6 +9,7 @@
 #ifdef OMSAT_FAKECARD
 #include "cdblk.h"
 #else
+#include "menuimg.h"
 #include "satiator.h"
 #include "sd.h"
 #endif
@@ -47,7 +48,11 @@ static int img_ok(void) { return img_ok_as(0); }
 /* n sectors of the menu's disc from lba into dst (4-aligned) */
 #ifdef OMSAT_FAKECARD
 typedef int disc;
-static int disc_open(disc *d) { int r4[4]; *d = 0; om_cd_spin_cap(100000u); om_cd_reset(r4); return 0; }
+static int8_t s_alt;                       /* the drive's disc: one place */
+#define IMG_OURS(pvd) 1                    /* and the menu's own disc */
+int om_pop_image_alt(void) { return 0; }
+void om_pop_image_forget(void) {}
+static int disc_open(disc *d, int alt) { int r4[4]; (void)alt; *d = 0; om_cd_spin_cap(100000u); om_cd_reset(r4); return 0; }
 static int disc_read(disc *d, uint32_t lba, uint8_t *dst, uint32_t n)
 {
     (void)d;
@@ -64,9 +69,19 @@ static int disc_read(disc *d, uint32_t lba, uint8_t *dst, uint32_t n)
 static void disc_close(disc *d) { (void)d; }
 #else
 typedef struct { int fd; uint32_t at; } disc;   /* at: sd.h om_sd_read_seq -- a seek only where the reads jump */
-static int disc_open(disc *d)
+/* Which image this run reads (menuimg.h): 0 /autoboot.iso, 1 /aether/Aether.iso (launched from another menu, whose
+ * image is at /autoboot.iso), -1 not settled yet. Settled by the first load that finds its file, for the run: no
+ * load after it, and not the saves note (folders.c), asks the card where the image is. */
+static int8_t s_alt = -1;
+/* Aether's image, by the volume identifier in the sector just read (menuimg.h): another menu's /autoboot.iso may
+ * hold a file of one of our names, and the run must not settle on it */
+#define IMG_OURS(pvd) (!memcmp((pvd) + 40, OM_IMG_VOLID "                          ", 32))
+typedef char img_volid_len[sizeof OM_IMG_VOLID == 7 ? 1 : -1];
+int om_pop_image_alt(void) { return s_alt; }
+void om_pop_image_forget(void) { s_alt = -1; }
+static int disc_open(disc *d, int alt)
 {
-    d->fd = om_sd_open(OM_POP_ISO_PATH);
+    d->fd = om_sd_open(alt ? OM_IMG_ALT : OM_IMG_MAIN);
     d->at = 0;
     return d->fd < 0 ? d->fd : 0;
 }
@@ -84,13 +99,19 @@ static int disc_read(disc *d, uint32_t lba, uint8_t *dst, uint32_t n)
 static void disc_close(disc *d) { if (d->fd >= 0) s_close(d->fd); d->fd = -1; }
 #endif
 
-int om_disc_load(uint8_t *scratch, const char *name, uint32_t dst, uint32_t max)
+/* *opened: the image itself was there (whatever the read of it gave) */
+static int load_from(int alt, int *opened, uint8_t *scratch, const char *name, uint32_t dst, uint32_t max)
 {
     disc d;
     uint32_t lba, size, n;
     int rc;
-    if ((rc = disc_open(&d)) != 0) return OM_POP_E_NONE;
-    if ((rc = disc_read(&d, OM_ISO_PVD_LBA, scratch, 1)) == 0 && (rc = om_iso_root(scratch, &lba, &size)) == 0) {
+    *opened = 0;
+    if ((rc = disc_open(&d, alt)) != 0) return OM_POP_E_NONE;
+    *opened = 1;
+    if ((rc = disc_read(&d, OM_ISO_PVD_LBA, scratch, 1)) == 0 && (rc = om_iso_root(scratch, &lba, &size)) == 0
+        && !IMG_OURS(scratch))
+        rc = OM_ISO_E_NONE;                   /* another menu's image: none of our files, whatever its names */
+    if (!rc) {
         if (size > DIR_MAX) size = DIR_MAX;
         n = (size + OM_SECTOR - 1u) / OM_SECTOR;
         if ((rc = disc_read(&d, lba, scratch, n)) == 0 && (rc = om_iso_find(scratch, n * OM_SECTOR, name, &lba, &size)) == 0) {
@@ -102,6 +123,22 @@ int om_disc_load(uint8_t *scratch, const char *name, uint32_t dst, uint32_t max)
     disc_close(&d);
     slCashPurge();                            /* no stale line of the code just written (ST-238-R1) */
     return rc == OM_ISO_E_NONE ? OM_POP_E_NONE : rc;
+}
+
+/* /autoboot.iso first: with Aether as the main menu the file is there and the card is asked nothing more than before
+ * there were two places (a path command is the long one on a big card: yield.h). A name that is not in it, an image
+ * that is not Aether's or one that does not read as a disc sends the load to /aether/Aether.iso. A file too large for its
+ * place and a pressed key are answers, not a miss. */
+int om_disc_load(uint8_t *scratch, const char *name, uint32_t dst, uint32_t max)
+{
+    int opened, rc, rc2;
+    if (s_alt >= 0) return load_from(s_alt, &opened, scratch, name, dst, max);
+    rc = load_from(0, &opened, scratch, name, dst, max);
+    if (!rc) { s_alt = 0; return 0; }
+    if (rc == OM_E_RANGE || rc == OM_POP_E_ABORT) return rc;
+    rc2 = load_from(1, &opened, scratch, name, dst, max);
+    if (!rc2) s_alt = 1;
+    return opened ? rc2 : rc;                 /* no image there either: what /autoboot.iso said */
 }
 
 static int load(uint8_t *scratch, int diag)

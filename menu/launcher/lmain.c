@@ -186,7 +186,7 @@ static void show_error(const om_lerr *e)
     om_txt_putn(3, 19, e->rc, 0);
     if (e->step == 9)
         show_boot_trace(e->trace ? e->trace : om_boot_last(), txt_row);
-    om_txt_puts(0, 24, "A: re-launch Aether (autoboot.iso)", 1);
+    om_txt_puts(0, 24, "A: re-launch Aether", 1);
     om_txt_puts(0, 25, "B or C: reset console", 1);
 }
 
@@ -213,12 +213,14 @@ static om_handoff s_menu;                                     /* the menu disc's
 static uint32_t s_rl_flags;                                   /* OM_LSEQ_RETURN / _TRIP after an in-game reset */
 static int rl_run(const char *image)
 {
+    static char dir[16];
     om_launch_opts o;
     memset(&o, 0, sizeof o);
     /* OM_RET_WARM: the return enters the menu disc past its licence screen (lseq.c, which falls back to the BIOS boot) */
     o.loader = (OM_RET_WARM && (s_rl_flags & OM_LSEQ_RETURN)) ? OM_LDR_CWX : OM_LDR_JHL;
     o.igr = 1;
-    om_handoff_fill2(&s_menu, "/", image, s_area, s_rl_flags, &o);
+    image = om_rl_split(image, dir, sizeof dir);
+    om_handoff_fill2(&s_menu, dir, image, s_area, s_rl_flags, &o);
     return om_run_launch(&s_menu, s_rl_err);                    /* returns only on failure */
 }
 static void rl_say(const char *what, int rc)
@@ -354,9 +356,9 @@ void lmain(void)
     om_txt_puts(0, 0, "Aether LAUNCHER", 0);
     if ((rc = om_handoff_check(h)) != 0) {
         e.rc = rc; e.what = "Hand-off block rejected"; e.detail = "menu and launcher disagree";
-        if (rc == OM_E_VERSION) {                                 /* a stale autoboot.iso or LAUNCHER.BIN */
+        if (rc == OM_E_VERSION) {                                 /* a stale menu image or LAUNCHER.BIN */
             e.what = "LAUNCHER.BIN AND MENU VERSIONS DIFFER";
-            e.detail = "COPY BOTH (autoboot.iso + LAUNCHER.BIN)";
+            e.detail = "COPY BOTH (MENU IMAGE + LAUNCHER.BIN)";
         }
     } else {
         s_area = h->area_code;

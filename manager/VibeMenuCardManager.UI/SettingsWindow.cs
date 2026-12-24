@@ -20,8 +20,14 @@ public sealed class SettingsWindow : Window
     readonly StackPanel _panel = new() { Spacing = 6, Margin = new Thickness(16) };
     readonly IReadOnlyList<string> _themes, _genres;
 
-    public SettingsWindow(MenuSettings start, IReadOnlyList<string> themes, IReadOnlyList<string> genres)
+    public const string SavesOtherTip = "Aether is launched from another menu on this card. Off: games use the saves now in the console";
+    readonly bool _otherMenu;
+
+    /// <param name="otherMenu">the card launches Aether from another menu: the Per-game saves switch is that mode's
+    /// own choice (off until turned on), and the main-menu choice is left as it is.</param>
+    public SettingsWindow(MenuSettings start, IReadOnlyList<string> themes, IReadOnlyList<string> genres, bool otherMenu = false)
     {
+        _otherMenu = otherMenu;
         _start = Value = start;
         _themes = themes; _genres = genres;
         Title = "Menu settings";
@@ -67,6 +73,9 @@ public sealed class SettingsWindow : Window
         c.SelectionChanged += (_, _) => { if (c.SelectedIndex >= 0) set(c.SelectedIndex); };
         return c;
     }
+
+    /// <summary>The Per-game saves switch (tests).</summary>
+    public ToggleSwitch? SavesSwitch { get; private set; }
 
     ToggleSwitch Switch(bool on, Action<bool> set)
     {
@@ -116,7 +125,8 @@ public sealed class SettingsWindow : Window
         Section("Launching games");
         Row("Loader", Pick(["Auto", "CWX", "JHL"], v.Loader, i => Value = Value with { Loader = i }), "Auto uses the game's compatibility hint, else CWX; a game's own choice wins");
         Row("In-game reset", Switch(v.Igr, b => Value = Value with { Igr = b }), "A+B+C+Start inside a game goes back to Aether, where the loader supports it");
-        Row("Per-game saves", Switch(v.Saves, b => Value = Value with { Saves = b }));
+        if (_otherMenu) Row("Per-game saves", SavesSwitch = Switch(v.SavesOther, b => Value = Value with { SavesOther = b }), SavesOtherTip);
+        else Row("Per-game saves", SavesSwitch = Switch(v.Saves, b => Value = Value with { Saves = b }));
         Row("A slot's first use", Pick(["Move", "Share"], v.SavesFirst == 1 ? 0 : 1, i => Value = Value with { SavesFirst = i == 0 ? 1 : 2 }),
             "Share: the slot starts with a copy of the general saves. Move: it takes them");
         Row("Cheats", Switch(v.Cheats, b => Value = Value with { Cheats = b }));

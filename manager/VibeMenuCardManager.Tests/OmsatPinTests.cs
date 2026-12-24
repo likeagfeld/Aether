@@ -14,7 +14,8 @@ public class OmsatPinTests
     static string Pin => Lines.Single(l => l.StartsWith("pinned ", StringComparison.Ordinal)).Split(' ')[1];
 
     static readonly string[] Expects = ["art_covers", "art_titles", "artpak", "build", "bup_corpus", "gamesdb_fill", "match_real",
-                                        "install_fresh", "install_replace", "install_twice"];
+                                        "install_fresh", "install_replace", "install_twice", "install_other_menu", "install_keep_mode",
+                                        "install_to_other_menu", "install_to_main", "install_menu_bin"];
 
     [Fact]
     public void Tools_omsat_sources_are_still_the_ones_the_behavior_goldens_came_from()
@@ -36,7 +37,7 @@ public class OmsatPinTests
             Assert.True(r.TryGetProperty("omsat_pin", out var p) && p.GetString() == Pin, $"{e}.json: omsat_pin is not {Pin}");
         }
         foreach (var m in new[] { "jpfont", "artpak", "cardbuild", "coverzip", "artsrc", "compat", "lnchhdr", "install", "gamesdb", "libidx",
-                                  "cardscan", "match", "keys", "iphdr", "binfmt", "bupfile", "check" })
+                                  "cardscan", "match", "keys", "iphdr", "binfmt", "bupfile", "check", "menuimage", "officialmenu" })
             Assert.Contains(Lines, l => l.EndsWith($" tools/omsat/{m}.py", StringComparison.Ordinal));
     }
 
