@@ -23,7 +23,7 @@
 ### On the console
 - The game list updates itself at start-up, including games inside folders.
 - Faster start-up and launches; long names scroll.
-- Aether can be started from another menu (Kai, Rings) instead of being the main menu. The first start that way explains where saves are kept; Saves Per Game starts off there.
+- Aether can be started from another menu (Kai, Rings) instead of being the main menu. The first start that way explains where saves are kept; Saves Per Game starts off there. Not yet tried on real Saturns.
 
 ### Aether Card Manager
 - **Set up Aether Online** installs and updates the helper on a DreamPi or this computer.

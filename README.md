@@ -27,7 +27,7 @@ Website, with a guided setup for Aether Online: [aetheronline.duckdns.org](https
 - **New in 0.3: Aether Online Lite.** Online discs also play from a burned CD-R or another drive, in the same rooms. See [Aether Online Lite](#playing-without-a-satiator-aether-online-lite).
 - **New in 0.3:** an online helper for your DreamPi or PC that the Card Manager installs and that keeps itself up to date.
 - **New in 0.3:** the console keeps its game list up to date by itself. Games you add or remove, also inside folders, show up at the next start-up, with no slow rescan.
-- **New in 0.3:** Aether can stay next to another menu, such as Satiator Menu Kai or Rings, and be launched from it. See [Aether as your main menu, or from another menu](#aether-as-your-main-menu-or-from-another-menu).
+- **New in 0.3:** Aether can stay next to another menu, such as Satiator Menu Kai or Rings, and be launched from it (not yet tried on real Saturns). See [Aether as your main menu, or from another menu](#aether-as-your-main-menu-or-from-another-menu).
 - **New in 0.3:** faster start-up and launches, a smoother start-up animation, and long names that scroll instead of being cut off.
 - Cover art in the game list and on the loading screen
 - Launch Options for each game: loader, saves, save slot, cheats, In Game Reset
@@ -91,7 +91,7 @@ SD card
 
 ### Aether as your main menu, or from another menu
 
-Aether can start at power-on by itself, or sit next to another menu such as Satiator Menu Kai or Rings and be launched from it.
+Aether can start at power-on by itself, or sit next to another menu such as Satiator Menu Kai or Rings and be launched from it. Launching it from another menu is new and has not yet been tried on real Saturns.
 
 | | Aether is your main menu | Launched from another menu |
 |---|---|---|
@@ -103,7 +103,7 @@ Either way, Aether's game list, settings, saves and covers are in `/aether`.
 
 The Card Manager asks which one you want the first time it prepares a card. **Update card** keeps your choice after that. To change it, open the card and use the button at the bottom of the left pane: **Launch from another menu instead...** or **Make Aether the main menu...**. When Aether becomes the main menu, your other menu is kept as `autoboot.iso.bak-<date>`, and switching back offers to put it back.
 
-Saves made by games you launch from your other menu stay with that menu. **Settings > Manage / Import Saves > Import from Rings / Kai** copies them into Aether. Launched this way, Aether leaves the saves in the console alone: **Saves Per Game** starts off, and **Settings** turns it on.
+Saves made by games you launch from your other menu stay with that menu. **Settings > Manage / Import Saves > Import from Rings / Kai** copies them into Aether. Launched this way, Aether leaves the saves in the console alone after the first launch: **Saves Per Game** starts off, and **Settings** turns it on. If Aether was your main menu before with **Saves Per Game** on, that first launch files the console's saves on the card once; nothing is lost.
 
 Both ways need the Satiator's own `/menu.bin`, which starts `/autoboot.iso`. The Card Manager never changes one that is there. If the card has none, it offers to download the official Satiator menu (version 71) and checks it before writing it.
 
