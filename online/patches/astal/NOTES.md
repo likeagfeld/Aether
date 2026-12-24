@@ -55,6 +55,11 @@ the input delay once, about 8 runs. Questions queue; a partner who left holds on
 Blocking loads (GFS_Load, 0x060E83AA) need nothing: no step is taken meanwhile. Later scenery is read without a wait: a
 late drive can show a wrong picture for a moment, as on one console. Read, not waited for: 0x060BF5B0 (the lid).
 
+Read over all 25 stage programs: what else reaches the drive, the sound chip or a timer. 0x060B96B8 gives the sound slot it
+found free, which depends on the sound chip; the stages keep it in objects, and nothing was seen to test it, but it may
+show as a difference in RAM. 0x060DB9D0 and 0x060DBA50 are only printed. 7 programs open their scenery file, 4 read files
+at once, which holds the pass. 0x060BDF2C waits for the beam. Only calls and addresses the disassembler could resolve.
+
 ## Movies
 
 APT.BIN (the opening), BPT.BIN and CPT.BIN run their own loop and call the pad read from their vblank. There hook_per takes
