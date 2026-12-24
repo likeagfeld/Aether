@@ -72,6 +72,8 @@ public sealed class MusicCard
     /// staged copy (its offset).</summary>
     internal Action<string, string>? BeforeRename;
     internal Action<long>? BeforePiece;
+    /// <summary>Tests: what the card resolves to now (a card swapped between the copy and a rename).</summary>
+    internal Func<string>? IdentityNow;
 
     public string? ConfirmedIdentity { get; init; }
     public ProgressMeter? Meter { get; init; }
@@ -89,7 +91,7 @@ public sealed class MusicCard
     void Verify()
     {
         if (ConfirmedIdentity == null) return;
-        string now = VolumeResolver.Resolve(_card).Identity ?? "unresolvable";
+        string now = IdentityNow?.Invoke() ?? VolumeResolver.Resolve(_card).Identity ?? "unresolvable";
         if (now != ConfirmedIdentity) throw new CardChangedException(_card, ConfirmedIdentity, now);
     }
 

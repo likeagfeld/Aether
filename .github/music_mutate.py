@@ -39,6 +39,7 @@ M = [
  ("card: the card's copy is known by its size alone", CARD, "            if (MusicCache.HashAsync(p, default).GetAwaiter().GetResult() != f.Sha256) return false;\n", ""),
  ("prepare: the music is copied again though the card has it", CARD, " || Has(card, m.File, cache)) return src;", ") return src;"),
  ("prepare: a card too full for the music is refused whole", CARD, 'StringComparison.Ordinal)) ? src : with;', 'StringComparison.Ordinal)) ? with : with;'),
+ ("prepare: the card's own free space is not asked (Mac, Linux)", CARD, "Math.Min(freeBytes, own) : freeBytes;", "freeBytes : freeBytes;"),
  ("prepare: the release folder's own music is replaced", CARD, "if (src.Music != null || MusicManifest.Current is not { } m) return src;", "if (MusicManifest.Current is not { } m) return src;"),
  ("prepare: the cached music is not handed to the installer", PIPE, "        src = Music.MusicCard.ForInstall(src, card, (freeSpace ?? FreeSpace)(card));", "        //"),
  ("manifest: an empty file list is a pin", MAN, "if (files.GetArrayLength() == 0) { o.Add(", "if (files.GetArrayLength() < 0) { o.Add("),
@@ -51,16 +52,16 @@ M = [
  ("package: the pin is not asked for", PS1, '$Identity += "-p:AetherMusicPin=required"', '$Identity += "-p:AetherMusicPinX=required"'),
  ("tool: check takes an empty list", PY, '    if not files:\n        return out + ["no file is listed', '    if files is None:\n        return out + ["no file is listed'),
  ("model: Pause ends the download as a cancel", MODEL, "if (_cancel || !_pause) { wait = Task.FromResult(false); }", "if (_cancel || _pause) { wait = Task.FromResult(false); }"),
- ("model: room is not checked before the download", MODEL, "            if (MusicDownload.SpaceProblem(Manifest, Cache, card, free) is string room) { Log(room); Set(MusicStep.Failed, room); return null; }\n", ""),
+ ("model: room is not checked before the download", MODEL, "MusicDownload.SpaceProblem(Manifest, Cache, card, free) is string room)", "MusicDownload.SpaceProblem(Manifest, Cache, card, free) is string room && room.Length == 0)"),
  ("model: a copy on the card or left by an older version is not taken", MODEL, "            if (await TakeAsync(card).ConfigureAwait(false) is string taken) return taken;\n", ""),
  ("model: Cancel is ignored", MODEL, "            _cancel = true;\n            _run?.Cancel();\n", "            _cancel = true;\n"),
  ("text: the offer's words", TXT, '$"Add the menu music ({m.SizeText}, one time)"', '$"Download menu music ({m.SizeText})"'),
  ("UI: a refusal is not remembered (asked at every card)", UI, "if (!accepted) { cache.Wanted = false; return null; }", "if (!accepted) { return null; }"),
  ("UI: Not now is not honoured at the next card", UI, "if (cache.Wanted == false) return null;", "if (cache.Wanted == null && path != null) return null;"),
  ("UI: a failed download is not tried again by itself", UI, "else { cache.Wanted = true; why = model.Problem; }", "else { cache.Wanted = false; why = model.Problem; }"),
- ("UI: the card note is not shown", UI, 'Status.Text += " " + MusicText.Without(why);', ';'),
+ ("UI: the card note is not shown", UI, 'Status.Text += " " + MusicText.Without(why);', 'Status.Text += "";'),
  ("UI: the preparation has no music step", MAIN, "        using var music = await MenuMusicStep(root);", "        //"),
- ("UI: Menu settings has no music row", SET, "        if (MainWindow.MusicSettingsRow() is { } music) Row(", "        if (MainWindow.MusicSettingsRow() is { } music && music == null) Row("),
+ ("UI: Menu settings has no music row", SET, "        if (MainWindow.MusicSettingsRow() is { } music) Row(", "        if (MainWindow.MusicSettingsRow() is { } music && music.Tag is string) Row("),
 ]
 args = sys.argv[2:]
 part = None

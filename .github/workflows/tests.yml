@@ -11,6 +11,10 @@ on:
         description: Run the music mutation script instead of the tests
         type: boolean
         default: false
+      only:
+        description: Mutation numbers to run (space separated; empty for all)
+        type: string
+        default: ""
 permissions:
   contents: read
 concurrency:
@@ -71,4 +75,4 @@ jobs:
         with: { python-version: "3.13" }
       - run: python -m pip install -e "tools[test]" numpy Pillow==12.2.0
       - run: dotnet build manager/VibeMenuCardManager.Tests/VibeMenuCardManager.Tests.csproj --nologo -v q
-      - run: python -u .github/music_mutate.py . --part ${{ matrix.part }}/3
+      - run: python -u .github/music_mutate.py . --part ${{ matrix.part }}/3 ${{ inputs.only }}

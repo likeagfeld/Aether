@@ -56,9 +56,11 @@ public class MusicCardTests
         using var m = new Made();
         string card = m.Card(), src = m.Cached(), on = MusicCard.FileOn(card);
         using var cts = new CancellationTokenSource();
-        var w = new MusicCard { Cancel = cts.Token, BeforePiece = at => { if (at >= 1 << 20) cts.Cancel(); } };
+        var pieces = new List<long>();
+        var w = new MusicCard { Cancel = cts.Token, BeforePiece = at => { pieces.Add(at); if (at >= 1 << 20) cts.Cancel(); } };
         var e = Assert.Throws<MusicException>(() => w.Run(card, src, m.File, m.Cache));
         Assert.Equal(MusicText.CardCancelled, e.Message);
+        Assert.Equal([0L, 1L << 20], pieces);                                                // it stops at once, not after the whole copy
         Assert.Equal(["aether"], Under(card));                                               // no MUSIC folder, no .omsat-new
 
         Directory.CreateDirectory(Path.GetDirectoryName(on)!);                               // and with music there before: it stays
@@ -131,6 +133,19 @@ public class MusicCardTests
         var e = Assert.Throws<MusicException>(() => MusicCard.Add(card, src, m.File, m.Cache, confirmedIdentity: "another volume"));
         Assert.Contains("the card changed", e.Message);
         Assert.Equal(["aether"], Under(card));
+    }
+
+    [Fact]
+    public void A_card_swapped_after_the_copy_gets_no_rename()
+    {
+        using var m = new Made();
+        string src = m.Cached(), card = m.Card();
+        string id = "the card";
+        var w = new MusicCard { ConfirmedIdentity = "the card", IdentityNow = () => id, BeforeRename = (_, _) => id = "another card" };
+        var e = Assert.Throws<MusicException>(() => w.Run(card, src, m.File, m.Cache));
+        Assert.Contains("the card changed", e.Message);
+        Assert.False(File.Exists(MusicCard.FileOn(card)));                                   // nothing was renamed into place
+        Assert.False(m.Cache.KnownOnCard(MusicCard.FileOn(card), m.File));
     }
 
     [Fact]
