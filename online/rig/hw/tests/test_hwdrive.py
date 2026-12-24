@@ -651,6 +651,82 @@ class MoreMembers(Loop):
         self.assertIn("BRAVO is in seat 5, not seat 2", self.results("ALFA")[0]["why"])
 
 
+class Watcher(Loop):
+    """A start our second console only watches: the host takes it out of its seat before the start and seats it
+    again before the next start that needs it."""
+
+    def seat_calls(self):
+        return [(x["player"], x["seat"]) for k, x in self.h["ALFA"].calls if k == "do" and x["op"] == "seat"]
+
+    def test_the_host_unseats_the_peer_for_a_watched_start_and_seats_it_again_for_the_next(self):
+        games = [{"id": "%08X" % BM, "title": "watched", "peer_watches": True},
+                 {"id": "%08X" % BM, "title": "seated"}]
+        self.drivers(games, passes=1)
+        self.assertTrue(self.go(600, until=lambda: self.da.phase == "done" and self.db.phase == "done"),
+                        (self.da.phase, self.db.phase, self.rec))
+        bravo = self.h["BRAVO"].l.hid.hex()
+        self.assertEqual(self.seat_calls(), [(bravo, None), (bravo, 2)])
+        ha, gb = self.results("ALFA"), self.results("BRAVO")
+        self.assertEqual([(r["title"], r["ok"], r.get("peer_watched")) for r in ha],
+                         [("watched", True, True), ("seated", True, None)])
+        self.assertEqual(ha[0]["members"], ["ALFA"])            # one seat filled: only the host plays
+        self.assertEqual([(r["ok"], r["seat"]) for r in gb], [(True, None), (True, 2)])
+        self.assertGreater(gb[0]["runs"], 100)                  # the watcher's console ran the game too
+        self.assertEqual((self.cons["ALFA"].state, self.cons["BRAVO"].state), ("menu", "menu"))
+
+    def test_a_watcher_presses_nothing_even_with_a_table_for_its_seat(self):
+        t = hd.Table.from_dict({"seats": {"1": [[40, "A", 4]], "2": [[40, "RIGHT", 4]]}}, "t")
+        self.drivers([{"id": "%08X" % BM, "peer_watches": True, "table": "t"}], passes=1, tables={"t": t})
+        self.assertTrue(self.go(300, until=lambda: self.da.phase == "done" and self.db.phase == "done"))
+        self.assertEqual(self.results("BRAVO", "press"), [])
+        self.assertEqual([r["buttons"] for r in self.results("ALFA", "press")], ["A"])
+
+    def test_a_seat_the_room_does_not_give_fails_the_start_without_starting(self):
+        self.drivers([{"id": "%08X" % BM, "peer_watches": True}], passes=1)
+        real = self.h["ALFA"].do
+        self.h["ALFA"].do = lambda req: (409, {"ok": False, "error": "no"}) if req["op"] == "seat" else real(req)
+        self.go(300, until=lambda: self.da.phase == "done")
+        r = self.results("ALFA")[0]
+        self.assertFalse(r["ok"])
+        self.assertIn("BRAVO could not be moved out of its seat to watch: no", r["why"])
+        self.assertEqual([x for k, x in self.h["ALFA"].calls if k == "do" and x["op"] == "start"], [])
+
+    def test_the_plan_check_takes_a_watched_start_only_between_our_two_consoles(self):
+        ok = {"id": "%08X" % BM, "peer_watches": True}
+        hd.check_plan(plan([ok], peer="B"), {})
+        for bad in (dict(ok, peer_watches="yes"), dict(ok, members=3)):
+            with self.assertRaises(ValueError):
+                hd.check_plan(plan([bad], peer="B"), {})
+
+
+class PeerGames(Loop):
+    """Each console hosts its own list; a guest takes a start's times and table from the HOST's entries (peer_games)."""
+
+    def test_a_guest_stays_as_long_as_the_hosts_entry_says_not_its_own_default(self):
+        long = [{"id": "%08X" % BM, "title": "long", "play_s": 30}]
+        a, b = self.pair()
+        self.h = {n: SimHelper(self, n) for n in ("ALFA", "BRAVO")}
+        self.rec = {"ALFA": [], "BRAVO": []}
+        pa = plan(long, peer="BRAVO", first_host=True, passes=1)
+        pb = plan([{"id": "%08X" % GH, "title": "its own"}], peer="ALFA", first_host=False, passes=1, peer_games=long)
+        self.da = hd.Driver(self.h["ALFA"], pa, self.rec["ALFA"].append, clock=lambda: self.clock.t,
+                            wall=lambda: 1.7e9 + self.clock.t)
+        self.db = hd.Driver(self.h["BRAVO"], pb, self.rec["BRAVO"].append, clock=lambda: self.clock.t,
+                            wall=lambda: 1.7e9 + self.clock.t)
+        self.assertTrue(self.go(300, until=lambda: self.da.phase == "done"))
+        self.go(20)
+        g = self.results("BRAVO")[0]
+        self.assertEqual((g["title"], g["ok"]), ("long", True))
+        self.assertGreater(g["runs"], 30 * 20 - 40)             # it left at the host's 30 s, not at the default 8 s
+
+    def test_peer_games_are_checked_like_games_and_a_game_may_not_be_in_both_lists(self):
+        g = [{"id": "%08X" % BM}]
+        hd.check_plan(plan(g, peer="B", peer_games=[{"id": "%08X" % GH, "play_s": 30}]), {})
+        for bad in ([{"id": "%08X" % GH, "nonsense": 1}], [{"id": "%08X" % BM}], "x"):
+            with self.assertRaises(ValueError):
+                hd.check_plan(plan(g, peer="B", peer_games=bad), {})
+
+
 class SameGameTwice(Loop):
     def test_a_guest_takes_the_entries_of_one_game_in_order_start_by_start(self):
         games = [{"id": "%08X" % BM, "title": "first", "play_s": 8, "guest_leaves": True},

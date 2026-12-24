@@ -58,14 +58,19 @@ IN_GAME_S = 0.5         # a press goes out only this soon after the helper said 
 FIRST_RUN = 30                  # no press before this run: the driver learns of a game's first runs by asking
                                 # (4 times a second), so an earlier press could not be sent on time
 DEFAULTS = {"play_s": 90.0, "after_guest_s": 20.0, "guest_leaves": True, "starts": 1, "stop_on_fail": False,
-            "table": None, "title": None, "mode": None, "look_s": 30.0, "active": None, "members": 2}
+            "table": None, "title": None, "mode": None, "look_s": 30.0, "active": None, "members": 2,
+            "peer_watches": False}
 # look_s: a game whose table says play_from is held in play this long past it, for a look at the TVs
+# peer_watches: the host takes our other console out of its seat before this start (the page's "Watch"), so it
+# only watches the game; before the next start without it the host seats it again in seat 2
 MODES = ("adaptive", "fixed", "breaks", "edge")     # the room's input delay modes, as the page names them; edge is
                                                     # "Per player"
 LIMITS = {"total_s": 4 * 3600.0, "join_s": 300.0, "start_s": 240.0, "return_s": 240.0, "fails_in_row": 3,
           "helper_s": 60.0, "still_s": 30.0, "absent_s": 1200.0, "members_s": 600.0}     # still_s: a running game whose run number stands still this long
 GAME_KEYS = set(DEFAULTS) | {"id"}
-PLAN_KEYS = {"peer", "first_host", "defaults", "limits", "games", "passes", "stop_file", "tables"}
+PLAN_KEYS = {"peer", "first_host", "defaults", "limits", "games", "passes", "stop_file", "tables", "peer_games"}
+# peer_games: the OTHER console's list, as its plan has it: a guest takes a start's times, table and leave from it
+# (a game is in one console's list only); without it a guest uses the defaults and "tables"
 
 Row = collections.namedtuple("Row", "run buttons bits fields")
 
@@ -238,8 +243,11 @@ def check_plan(plan, tables):
     games = plan.get("games")
     if not isinstance(games, list) or not games:
         raise ValueError("plan: games is a list with a game in it")
-    out = []
-    for g in games:
+    peer_games = plan.get("peer_games") or []
+    if not isinstance(peer_games, list):
+        raise ValueError("plan: peer_games is the other console's list of games")
+    out, n_own = [], len(games)
+    for g in games + peer_games:
         if not isinstance(g, dict) or set(g) - GAME_KEYS:
             raise ValueError("plan: game %r: unknown key %s" % (g, ", ".join(sorted(set(g) - GAME_KEYS))
                                                               if isinstance(g, dict) else "?"))
@@ -258,11 +266,20 @@ def check_plan(plan, tables):
             raise ValueError("plan: game %s: mode is one of %s" % (e["title"], ", ".join(MODES)))
         if not isinstance(e["members"], int) or isinstance(e["members"], bool) or not 2 <= e["members"] <= 8:
             raise ValueError("plan: game %s: members is how many are seated before the start, 2 to 8" % e["title"])
+        if not isinstance(e["peer_watches"], bool):
+            raise ValueError("plan: game %s: peer_watches is true or false" % e["title"])
+        if e["peer_watches"] and e["members"] != 2:
+            raise ValueError("plan: game %s: a watched start is between our two consoles only (members 2)" % e["title"])
         if e["active"] not in (None, "on", "off"):
             raise ValueError("plan: game %s: active (the host's turn-taking) is on or off" % e["title"])
         if e["table"] is not None and e["table"] not in tables:
             raise ValueError("plan: game %s: no table %r" % (e["title"], e["table"]))
         out.append(e)
+    out, theirs = out[:n_own], out[n_own:]
+    both = sorted(set(e["id"] for e in out) & set(e["id"] for e in theirs))
+    if both:
+        raise ValueError("plan: a game is in games and in peer_games (one console hosts all of a game's starts): %s"
+                         % ", ".join(x.upper() for x in both))
     by_game = plan.get("tables") or {}      # {match id: table} for the games the OTHER console hosts
     if not isinstance(by_game, dict) or any(not re.fullmatch(r"[0-9A-Fa-f]{8}", str(k)) or v not in tables
                                             for k, v in by_game.items()):
@@ -272,7 +289,7 @@ def check_plan(plan, tables):
     if passes not in (1, 2):
         raise ValueError("plan: passes is 1 (the first host only) or 2")
     return dict(peer=plan["peer"], first_host=bool(plan.get("first_host")), limits=lim, games=out, passes=passes,
-                stop_file=plan.get("stop_file"), defaults=dflt, by_game=by_game)
+                stop_file=plan.get("stop_file"), defaults=dflt, by_game=by_game, peer_games=theirs)
 
 
 def where_of(status):
@@ -394,7 +411,8 @@ class Driver:
     def entry_for(self, gid, nth=0):
         """Our plan's entry for a game we are a guest in; a game listed more than once: its nth entry (the last, past
         the end), as the host goes through the same list."""
-        same = [g for g in self.plan["games"] if g["id"] == (gid or "").lower()]
+        same = [g for g in self.plan["games"] if g["id"] == (gid or "").lower()] or \
+            [g for g in self.plan.get("peer_games", ()) if g["id"] == (gid or "").lower()]
         if same:
             return same[min(nth, len(same) - 1)]
         e = dict(self.plan.get("defaults") or DEFAULTS)     # a game only the other console hosts: this plan's
@@ -434,6 +452,36 @@ class Driver:
             if s.get("name") == self.plan["peer"]:
                 return s
         return None
+
+    def peer_member(self, room):
+        """Our other console in the room: its seat, or its line among the watchers (which has no "seat")."""
+        s = self.peer_seat(room)
+        if s is not None:
+            return s
+        for w in room.get("watching", ()):
+            if w.get("name") == self.plan["peer"]:
+                return w
+        return None
+
+    def place_peer(self, g, room, who):
+        """The peer where this start wants it: out of its seat for a watched start, in seat 2 otherwise. True when it
+        is there; False after an action or a failed start (the next tick looks again)."""
+        seated = who.get("seat") is not None
+        if seated != bool(g["peer_watches"]):
+            self.place_n = 0
+            return True
+        self.place_n = getattr(self, "place_n", 0) + 1
+        ok, reply = (False, {"error": "the room still shows it %s" % ("seated" if seated else "watching")}) \
+            if self.place_n > 3 else self.do("seat", player=who.get("id"), seat=None if g["peer_watches"] else 2)
+        if not ok:
+            self.place_n = 0
+            self.begin("host", g)
+            c = self.result("%s could not be %s: %s" % (self.plan["peer"], "moved out of its seat to watch" if
+                                                        g["peer_watches"] else "seated again in seat 2",
+                                                        reply.get("error")))
+            c["retry"] = False
+            self.after_host_start(c)
+        return False
 
     def p_lobby(self, st):
         room = st.get("room")
@@ -527,7 +575,7 @@ class Driver:
         room = st.get("room")
         if room is None or not room.get("i_host"):
             return self.to("lobby")
-        seat = self.peer_seat(room)
+        seat = self.peer_member(room)
         ready = seat is not None and seat.get("status") == "In the room" and room.get("phase") == "idle" and \
             not self.health(st) and self.where() == "menu"
         if ready:
@@ -549,6 +597,8 @@ class Driver:
                 self.after_host_start(c)
             return
         g = self.game()
+        if not self.place_peer(g, room, seat):
+            return
         seated = [x for x in room.get("seats", ()) if x.get("name")]
         names = [x.get("name") for x in seated]
         short = None
@@ -582,6 +632,8 @@ class Driver:
         waited, self.discs_t = (self.clock() - self.discs_t if getattr(self, "discs_t", None) else 0), None
         self.begin("host", g)
         self.cur["members"] = names
+        if g["peer_watches"]:
+            self.cur["peer_watched"] = True
         if not have or not have[0].get("all"):
             c = self.result("not every console has this disc after %.0f s (%s)" % (waited, (
                 "without it: " + ", ".join(have[0].get("without", ())) if have else "nobody lists %s" % g["id"].upper())))
@@ -752,7 +804,7 @@ class Driver:
 
     def p_host_return(self, st):
         c, room = self.cur, st.get("room") or {}
-        seat = self.peer_seat(room) if room else None
+        seat = self.peer_member(room) if room else None
         mine = not self.health(st) and self.where() == "menu"
         theirs = seat is not None and seat.get("status") == "In the room"
         if mine and theirs and room.get("phase") == "idle":
@@ -807,8 +859,8 @@ class Driver:
             return
         if "still" in c:
             return                              # a game standing still gets no press of ours: the host ends it
-        if g["guest_leaves"] and self.clock() - c["t_run0"] >= g["play_s"] and not self.looking(g):
-            self.no_play()
+        if g["guest_leaves"] and c["seat"] and self.clock() - c["t_run0"] >= g["play_s"] and not self.looking(g):
+            self.no_play()          # (a watcher has no seat and no leave of its own: it watches until the host ends)
             why = self.not_in_game()
             if why:
                 self.note("leave_refused", why=why, at_run=c["runs"])
