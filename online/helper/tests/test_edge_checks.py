@@ -458,5 +458,42 @@ class Dropped(Game):
         self.assertIsNotNone(ls[1].ls.sid)
 
 
+class CutOff(unittest.TestCase):
+    """EdgeSession.cut_off: a seat is cut off once the host has gone LS_LOST_S without resending the schedule entries
+    the seat lacks, and no sooner: entries that come in that time, and it plays on."""
+
+    def pair(self):
+        host = sb.EdgeSession(0, 2, 8, host=True)
+        peer = sb.EdgeSession(1, 2, 8, host_seat=0)
+        for r in range(100):
+            host.own(r, 1)
+            peer.own(r, 2)
+        peer.receive(host.send(0.0), 0.0)
+        host.receive(peer.send(0.0), 0.0)
+        return host, peer
+
+    def past_ours(self, host, peer, now):
+        """The host's packet with its entries starting past the ones the seat holds: it has stopped resending them."""
+        m = sb.edge_unpack(host.send(now), 2, 1)
+        m["sched"], m["s0"], m["nsched"] = [], len(peer.sched) + 1, len(peer.sched) + 1
+        peer.receive(sb.edge_pack(m, 1), now)
+
+    def test_a_seat_is_cut_off_only_after_the_entries_stayed_away_that_long(self):
+        host, peer = self.pair()
+        self.assertFalse(peer.cut_off(1.0))
+        self.past_ours(host, peer, 10.0)
+        self.assertFalse(peer.cut_off(10.0))
+        self.assertFalse(peer.cut_off(10.0 + sb.LS_LOST_S - 0.01))
+        self.past_ours(host, peer, 11.0)                    # the same again starts no new count
+        self.assertTrue(peer.cut_off(10.0 + sb.LS_LOST_S))
+
+    def test_entries_that_come_in_time_and_the_seat_plays_on(self):
+        host, peer = self.pair()
+        self.past_ours(host, peer, 10.0)
+        peer.receive(host.send(11.0), 11.0)                 # the host's own packet: its entries from the ones we hold
+        self.assertFalse(peer.cut_off(10.0 + sb.LS_LOST_S))
+        self.assertFalse(peer.cut_off(60.0))
+
+
 if __name__ == "__main__":
     unittest.main()

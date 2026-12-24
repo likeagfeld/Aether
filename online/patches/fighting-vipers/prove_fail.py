@@ -13,8 +13,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 DISC = bool(os.environ.get("FV_CUE"))
+BUILT = (HERE / "build" / "hook.sym").exists()
 
-MUTATIONS = [   # (name, file, old, new, needs the disc)
+MUTATIONS = [   # (name, file, old, new, needs the disc; "build": its tests read the built hook, build/hook.sym)
     ("save: any file written in a session", "fvsave.h", "    if (op == LS_B_WRITE && LS_SAVE_ON())",
      "    if (0)", False),
     ("save: the name compared one byte short", "fvsave.h", "i < (int)sizeof(want); i++",
@@ -31,25 +32,25 @@ MUTATIONS = [   # (name, file, old, new, needs the disc)
      "#define LS_SAVE_AT   0x060A3800", False),
     ("hook: staged elsewhere", "hook.c", "((struct ls_save *)0x002FC000)", "((struct ls_save *)0x002FD000)", False),
     ("leave: the vblank list keeps the play-time callback", "mkfv.py",
-     '    (0x06022B90, 0x0603109C, "_hook_vbl"),          # the boot\'s vblank list entry: the play-time callback\n', "", False),
-    ("leave: hook_vbl watches outside a session", "hook.c", "    if (S.armed)\n        ls_leave_field(", "    ls_leave_field(", False),
+     '    (0x06022B90, 0x0603109C, "_hook_vbl"),          # the boot\'s vblank list entry: the play-time callback\n', "", "build"),
+    ("leave: hook_vbl watches outside a session", "hook.c", "    if (S.armed)\n        ls_leave_field(", "    ls_leave_field(", "build"),
     ("leave: hook_vbl reads the step's pad", "hook.c", "ls_leave_field((local_pad() & LS_LEAVE) == LS_LEAVE);",
-     "ls_leave_field((S.local & LS_LEAVE) == LS_LEAVE);", False),
+     "ls_leave_field((S.local & LS_LEAVE) == LS_LEAVE);", "build"),
     ("leave: the play time dropped", "hook.c", "        ls_leave_field((local_pad() & LS_LEAVE) == LS_LEAVE);\n    PLAY_TIME();",
-     "        ls_leave_field((local_pad() & LS_LEAVE) == LS_LEAVE);", False),
+     "        ls_leave_field((local_pad() & LS_LEAVE) == LS_LEAVE);", "build"),
     ("leave: the play time only in a session", "hook.c", "    if (S.armed)\n        ls_leave_field((local_pad() & LS_LEAVE) == LS_LEAVE);\n    PLAY_TIME();",
-     "    if (S.armed) {\n        ls_leave_field((local_pad() & LS_LEAVE) == LS_LEAVE);\n    PLAY_TIME(); }", False),
+     "    if (S.armed) {\n        ls_leave_field((local_pad() & LS_LEAVE) == LS_LEAVE);\n    PLAY_TIME(); }", "build"),
     ("leave: the step does not start the quiet fields", "hook.c", "    ls_leave_step((S.local & LS_LEAVE) == LS_LEAVE);",
-     "    ls_leave_watch((S.local & LS_LEAVE) == LS_LEAVE);", False),
+     "    ls_leave_watch((S.local & LS_LEAVE) == LS_LEAVE);", "build"),
     ("leave: with no shared save the BIOS's table, outside the hold", "hook.c",
-     "    hook_bup_tbl = S.seats || LS_SAVE_ON() ?", "    hook_bup_tbl = LS_SAVE_ON() ?", False),
+     "    hook_bup_tbl = S.seats || LS_SAVE_ON() ?", "    hook_bup_tbl = LS_SAVE_ON() ?", "build"),
     ("save: past the session's end the BIOS's own table", "hook.c",
-     "    hook_bup_tbl = S.seats || LS_SAVE_ON() ?", "    hook_bup_tbl = S.seats ?", False),
-    ("leave: the save code before lsnet.h, no hold", "hook.c", '#include "lsnet.h"\n', '#include "lssave.h"\n#include "lsnet.h"\n', False),
-    ("leave: the step does not watch", "hook.c", "    ls_leave_step((S.local & LS_LEAVE) == LS_LEAVE);\n", "", False),
-    ("leave: quiet fields past a short press", "hook.c", "#define LS_LEAVE_QUIET 20 ", "#define LS_LEAVE_QUIET 60 ", False),
-    ("leave: quiet fields inside a slow frame", "hook.c", "#define LS_LEAVE_QUIET 20 ", "#define LS_LEAVE_QUIET 4 ", False),
-    ("leave: local_pad reads the session's record", "hook.c", "const volatile unsigned char *r = SGL_PER;", "const volatile unsigned char *r = (void *)FAKE_PER;", False),
+     "    hook_bup_tbl = S.seats || LS_SAVE_ON() ?", "    hook_bup_tbl = S.seats ?", "build"),
+    ("leave: the save code before lsnet.h, no hold", "hook.c", '#include "lsnet.h"\n', '#include "lssave.h"\n#include "lsnet.h"\n', "build"),
+    ("leave: the step does not watch", "hook.c", "    ls_leave_step((S.local & LS_LEAVE) == LS_LEAVE);\n", "", "build"),
+    ("leave: quiet fields past a short press", "hook.c", "#define LS_LEAVE_QUIET 20 ", "#define LS_LEAVE_QUIET 60 ", "build"),
+    ("leave: quiet fields inside a slow frame", "hook.c", "#define LS_LEAVE_QUIET 20 ", "#define LS_LEAVE_QUIET 4 ", "build"),
+    ("leave: local_pad reads the session's record", "hook.c", "const volatile unsigned char *r = SGL_PER;", "const volatile unsigned char *r = (void *)FAKE_PER;", "build"),
     ("mkfv: the stock check checks nothing", "mkfv.py", "            bad.append(at)", "            pass", False),
     ("mkfv: B.M. left locked", "mkfv.py", 'bytes.fromhex("87FF")', 'bytes.fromhex("07FF")', True),
     ("mkfv: the 300 count left out", "mkfv.py", '(0xAF0, bytes(2), (300).to_bytes(2, "big"))',
@@ -74,7 +75,10 @@ def copy_tree(tmp):
 def main():
     survived = []
     for name, f, old, new, disc in MUTATIONS:
-        if disc and not DISC:
+        if disc == "build" and not BUILT:       # test_mkfv.LeaveInLoads skips itself: nothing would be proved
+            print("%-48s skipped (needs ./build.sh)" % name)
+            continue
+        if disc is True and not DISC:
             print("%-48s skipped (needs FV_CUE)" % name)
             continue
         tmp = Path(tempfile.mkdtemp(prefix="fv-prove-"))

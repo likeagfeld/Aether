@@ -192,6 +192,7 @@ def class_passes(cls, f=None, old=None, new=None):
 
 
 BASELINE = {}
+NEEDS_CUE = {("Customisations", "a retail word wrong")}   # only test_every_site_reads_its_orig_on_retail sees it
 
 
 def class_caught(cls, f, old, new):
@@ -214,7 +215,7 @@ def main():
     if t.source_failures(src):
         raise SystemExit("test_tdd3's source rules fail on the unchanged hook.c")
     only = os.environ.get("PROVE_ONLY")
-    survived, n = [], 0
+    survived, n, not_run = [], 0, 0
     for case, f, old, new in MUTATIONS:
         if only and case not in only.split(","):
             continue
@@ -237,12 +238,17 @@ def main():
     for cls, what, f, old, new in CLASS_MUTATIONS:
         if only and cls not in only.split(","):
             continue
+        if (cls, what) in NEEDS_CUE and not t.CUE:      # its test skips itself: nothing would be proved
+            n += 1
+            not_run += 1
+            print("%-17s %-58s %s" % (cls, (f + ": " + what)[:58], "not run (needs TDD3_CUE)"))
+            continue
         caught = class_caught(cls, f, old, new)
         n += 1
         print("%-17s %-58s %s" % (cls, (f + ": " + what)[:58], "caught" if caught else "SURVIVED"))
         if not caught:
             survived.append((cls, what))
-    print("%d mutations, %d survived" % (n, len(survived)))
+    print("%d mutations, %d survived, %d not run" % (n, len(survived), not_run))
     sys.exit(1 if survived else 0)
 
 

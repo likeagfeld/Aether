@@ -293,6 +293,8 @@ class Source(unittest.TestCase):
 
     def test_the_code_above_the_pool_cap_is_copied_at_boot(self):
         self.assertIn("    BOOT_COPY(hcode);\n", self.src())
+        if not (HERE / "build" / "hook.sym").is_file():
+            self.skipTest("needs ./build.sh: where the built hook puts that code is not checked")
         sym = mkbr.symbols(HERE / "build" / "hook.sym")
         self.assertEqual((sym["_hcode"], sym["_hcode_lma"]), (sym["_hbss_end"], sym["_text2_lma"] - sym["_hcode_end"] + sym["_hcode"]))
         self.assertLessEqual(sym["_hcode_end"], mkbr.HOME)

@@ -822,6 +822,11 @@ class Intro(LinkTest):
         sb.Links._send_intro(old, old.peers[a.hid], old.peers[a.hid], token)    # never played with A: ignored
         self.pump()
         self.assertEqual(a.stats["intro_rx"], 0)
+        other = types.SimpleNamespace(addr=("127.0.0.1", 10), name="OTHER", hid=b"h" * 8, ext_port=10, ext_ip=None,
+                                      state="linked")
+        sb.Links._send_intro(old, old.peers[a.hid], other, os.urandom(sb.TOKEN_LEN))    # ... whoever it is about (one
+        self.pump()                                             # to A's own address is dropped whoever sends it)
+        self.assertEqual(a.stats["intro_rx"], 0)
         ghost = types.SimpleNamespace(addr=("127.0.0.1", 9), name="GHOST", hid=b"g" * 8, ext_port=9, ext_ip=None, state="linked")
         x._send_intro(x.peers[a.hid], ghost, os.urandom(sb.TOKEN_LEN))          # a lobby helper: accepted
         self.pump()

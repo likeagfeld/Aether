@@ -1230,6 +1230,8 @@ class Feed(unittest.TestCase):
             self.assertEqual(f.rate, min(30.0, f.measured) if on else f.measured)
             r = play(f, clock, r, 40, 3, sb.LS_TURN_HALF | 1)           # ... and on: the word is wrong
             self.assertAlmostEqual(f.rate, 40.0, delta=1)
+            r = play(f, clock, r, 30, 3, sb.LS_TURN_HALF | 1)           # at its word's rate again: wrong stays wrong
+            self.assertIsNone(f.cap)
             play(f, clock, r, 60, 4, sb.LS_TURN_HALF | 1)
             self.assertEqual(f.rate, 60.0)
 

@@ -1,0 +1,193 @@
+# The suites that need no game image, no built disc and no SH-2 toolchain, on GitHub's runners for review branches.
+# A push to claude/<name> runs them; "Run workflow" with mutation ticked runs the prove_fail.py scripts instead.
+# Tests that need an image, a built hook or build/ output skip themselves and say why (-v / -rs print each reason).
+name: tests
+on:
+  push:
+    branches: ["claude/**"]
+  workflow_dispatch:
+    inputs:
+      mutation:
+        description: "Run the mutation scripts (prove_fail.py) instead of the suites"
+        type: boolean
+        default: false
+      only:
+        description: "Mutation scripts to run: a word of their path (helper, panel, keriotosse ...); empty = all"
+        type: string
+        default: ""
+      prove_only:
+        description: "The helper's script: only the mutations whose name holds one of these (comma separated)"
+        type: string
+        default: ""
+      timeout_s:
+        description: "The helper's script: seconds one mutation's tests may take"
+        type: string
+        default: "900"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: suites-${{ github.event_name }}-${{ github.ref }}-${{ inputs.mutation }}-${{ inputs.only }}-${{ inputs.prove_only != '' }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  PYTHONDONTWRITEBYTECODE: "1"
+
+jobs:
+  # The helper: Python 3.7 is a DreamPi's python3 and runs helper/tests/py37.sh's own module list; 3.13 runs them all.
+  helper:
+    if: ${{ !inputs.mutation }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { python: "3.7", os: ubuntu-22.04 }
+          - { python: "3.13", os: ubuntu-24.04 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "${{ matrix.python }}" }
+      - working-directory: online/helper/tests
+        run: |
+          mods=
+          if [ "${{ matrix.python }}" = 3.7 ]; then
+            mods=$(sed -n 's/^MODS=\${\*:-\(.*\)}$/\1/p' py37.sh)
+            test -n "$mods"
+          fi
+          python -m unittest -v $mods
+
+  # The other online suites: the service, the disc tools, the hooks' host tests and the switchboard's C host tests.
+  online:
+    if: ${{ !inputs.mutation }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      # the whole history: test_mkdisc_ownboot builds a disc with the mkdisc.py of commit 306d94dd1 to compare
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "3.13" }
+      # Pillow: bomberman's test_mkbomb loads its harness, whose emulator module imports it
+      - run: python -m pip install Pillow==12.2.0
+      - name: service, tools
+        run: |
+          python -m unittest discover -v -s online/service
+          python -m unittest discover -v -s online/tools
+      - name: hooks (patches/common/tests, then each game)
+        if: ${{ !cancelled() }}
+        run: |
+          bad=
+          for d in online/patches/common/tests online/patches/*/; do
+            ls "$d"/test_*.py > /dev/null 2>&1 || continue
+            echo "::group::$d"
+            (cd "$d" && python -m unittest -v) || bad="$bad $d"
+            echo "::endgroup::"
+          done
+          test -z "$bad" || { echo "failed:$bad"; exit 1; }
+      - name: switchboard panel and card (C)
+        if: ${{ !cancelled() }}
+        run: |
+          sh online/sb/panel/tests/run.sh
+          sh online/sb/aether/tests/run.sh
+
+  # menu/host-tests on Debian 12's GCC 12.2, the compiler tools/hosttest.sh uses (its image adds only the SH-2 one).
+  menu:
+    if: ${{ !inputs.mutation }}
+    runs-on: ubuntu-24.04
+    container: debian:bookworm-slim
+    timeout-minutes: 30
+    steps:
+      - run: apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev make python3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      # test_ponbake first and alone: it makes every generated source once; then the other binaries in parallel
+      - run: |
+          make -C menu/host-tests clean ../../build/host-tests/test_ponbake
+          make -C menu/host-tests -j"$(nproc)" --output-sync=target run
+
+  tools:
+    if: ${{ !inputs.mutation }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "3.13" }
+      - run: python -m pip install -e "tools[test]"
+      - working-directory: tools
+        # out of scope here: that test joins a path onto a W: root, which pwsh has only on Windows with a W: drive
+        run: python -m pytest -rs --deselect tests/test_package_ps1.py::test_an_absolute_OutDir_is_used_as_it_is
+
+  manager:
+    if: ${{ !inputs.mutation }}
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with: { dotnet-version: "10.0.x" }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "3.13" }
+      - run: python -m pip install -e tools
+      # out of scope here: that test denies itself a folder's listing, and for the runner's administrator account a
+      # .NET 10 process lists the folder all the same (measured), so its "unreadable folder" never exists
+      - run: >
+          dotnet test manager/VibeMenuCardManager.slnx --logger "console;verbosity=normal"
+          --filter "FullyQualifiedName!~An_unreadable_source_folder_stops_the_import"
+
+  # Manual only. The games', the hooks' common and the panel's scripts one after the other in one job (seconds to two
+  # minutes each); the helper's (781 mutations, over an hour in one piece) in eight parts side by side. Every script
+  # prints caught / missed / stale per mutation and its own tally; a script that exits non-zero fails its job.
+  mutation:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.mutation && !contains(inputs.only, 'helper') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "3.13" }
+      - env:
+          ONLY: ${{ inputs.only }}
+        run: |
+          bad=
+          for f in $(git ls-files 'online/**/prove_fail*.py' | grep -v '^online/helper/' | grep -e "$ONLY"); do
+            echo "::group::$f"
+            args=
+            case "$f" in */bomberman/*) args=host ;; esac    # its other mutations need the built disc and the image
+            rc=0; (cd "$(dirname "$f")" && python -u "$(basename "$f")" $args) || rc=$?
+            echo "::endgroup::"
+            echo "== $f: exit $rc"
+            test $rc = 0 || bad="$bad $f"
+          done
+          test -z "$bad" || { echo "not clean:$bad"; exit 1; }
+
+  mutation-helper:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.mutation && (inputs.only == '' || contains(inputs.only, 'helper')) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, 6, 7]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "3.13" }
+      - working-directory: online/helper/tests
+        env:
+          PROVE_SHARD: ${{ matrix.part }}/8
+          PROVE_ONLY: ${{ inputs.prove_only }}
+          PROVE_TIMEOUT_S: ${{ inputs.timeout_s }}
+        run: python -u prove_fail.py

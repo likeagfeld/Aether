@@ -477,7 +477,15 @@ def main():
     if os.environ.get("PROVE_ONLY"):
         PAD_MUTATIONS, SOURCE_MUTATIONS, NEAR_MUTATIONS = only(PAD_MUTATIONS), only(SOURCE_MUTATIONS), only(NEAR_MUTATIONS)
         NO_TILT_MUTATIONS, LD_MUTATIONS, LOGIC_MUTANTS = only(NO_TILT_MUTATIONS), only(LD_MUTATIONS), []
-    survived = []
+    survived, not_run = [], []
+
+    def note(r, item):
+        """A test that skipped itself (no BR_CUE: the Retail class) proves nothing: not run, not survived."""
+        if r.testsRun and len(r.skipped) == r.testsRun:
+            not_run.append((item, r.skipped[0][1]))
+        elif r.wasSuccessful():
+            survived.append(item)
+
     loader = unittest.TestLoader()
     null = open(os.devnull, "w")
     pad = (HERE / P).read_text()
@@ -485,8 +493,7 @@ def main():
         assert pad.count(old) == 1, (name, old)
         t.PAD_SRC = pad.replace(old, new)
         r = unittest.TextTestRunner(stream=null, verbosity=0).run(loader.loadTestsFromName("test_br.Pad." + name))
-        if r.wasSuccessful():
-            survived.append((name, old, new))
+        note(r, (name, old, new))
     t.PAD_SRC = None
     base = (HERE / "hook.c").read_text().replace("\r\n", "\n")
     for name, old, new in SOURCE_MUTATIONS:
@@ -494,23 +501,20 @@ def main():
         t.HOOK_SRC = base.replace(old, new)
         case = "test_br." + (name if "." in name else "Source." + name)
         r = unittest.TextTestRunner(stream=null, verbosity=0).run(loader.loadTestsFromName(case))
-        if r.wasSuccessful():
-            survived.append((name, old, new))
+        note(r, (name, old, new))
     t.HOOK_SRC = None
     import test_br_vbl as tv
     for name, old, new in VBL_MUTATIONS if not os.environ.get("PROVE_ONLY") else only(VBL_MUTATIONS):
         assert base.count(old) == 1, (name, old)
         tv.HOOK_SRC = base.replace(old, new)
         r = unittest.TextTestRunner(stream=null, verbosity=0).run(loader.loadTestsFromName("test_br_vbl.Vbl." + name))
-        if r.wasSuccessful():
-            survived.append((name, old, new))
+        note(r, (name, old, new))
     tv.HOOK_SRC = None
     no_tilt = t.mkbr.NO_TILT
     for name, i in NO_TILT_MUTATIONS:
         t.mkbr.NO_TILT = tuple((a, s, s if k == i else w) for k, (a, s, w) in enumerate(no_tilt))
         r = unittest.TextTestRunner(stream=null, verbosity=0).run(loader.loadTestsFromName("test_br.Table." + name))
-        if r.wasSuccessful():
-            survived.append((name, "NO_TILT", i))
+        note(r, (name, "NO_TILT", i))
     t.mkbr.NO_TILT = no_tilt
     near = t.mkbr.NEAR
     for name, i, word in NEAR_MUTATIONS:
@@ -519,24 +523,21 @@ def main():
         else:                       # the mov.w reads the word after the next instruction, not the depth
             t.mkbr.NEAR = tuple((a, s, w & 0xFF00 if k == i else w) for k, (a, s, w) in enumerate(near))
         r = unittest.TextTestRunner(stream=null, verbosity=0).run(loader.loadTestsFromName("test_br." + name))
-        if r.wasSuccessful():
-            survived.append((name, "NEAR", i, word))
+        note(r, (name, "NEAR", i, word))
     t.mkbr.NEAR = near
     ld = (HERE / "hook.ld").read_text().replace("\r\n", "\n")
     for name, old, new in LD_MUTATIONS:
         assert ld.count(old) == 1, (name, old)
         t.LD_SRC = ld.replace(old, new)
         r = unittest.TextTestRunner(stream=null, verbosity=0).run(loader.loadTestsFromName("test_br.Source." + name))
-        if r.wasSuccessful():
-            survived.append((name, old, new))
+        note(r, (name, old, new))
     t.LD_SRC = None
     lsn = (HERE.parent / "common" / "lsnet.h").read_text().replace("\r\n", "\n")
     for name, old, new in LSNET_MUTATIONS:
         assert lsn.count(old) == 1, (name, old)
         t.LSNET_SRC = lsn.replace(old, new)
         r = unittest.TextTestRunner(stream=null, verbosity=0).run(loader.loadTestsFromName("test_br.Source." + name))
-        if r.wasSuccessful():
-            survived.append((name, old, new))
+        note(r, (name, old, new))
     t.LSNET_SRC = None
     import test_br_igr as ti
     igr = (HERE / "br_igr.h").read_text().replace("\r\n", "\n")
@@ -544,8 +545,7 @@ def main():
         assert igr.count(old) == 1, (name, old)
         ti.SRC = igr.replace(old, new)
         r = unittest.TextTestRunner(stream=null, verbosity=0).run(loader.loadTestsFromName("test_br_igr.Igr." + name))
-        if r.wasSuccessful():
-            survived.append((name, old, new))
+        note(r, (name, old, new))
     ti.SRC = None
     mk = (HERE.parent.parent / "tools" / "mkonline.py").read_text().replace("\r\n", "\n")
     for name, kind, old, new in SAVE_MUTATIONS:
@@ -560,14 +560,15 @@ def main():
             t.MKONLINE_SRC = None
         else:
             setattr(t.mkbr, old, keep)
-        if r.wasSuccessful():
-            survived.append((name, old, new))
+        note(r, (name, old, new))
     survived += logic_survivors()
     n = (len(PAD_MUTATIONS) + len(SOURCE_MUTATIONS) + len(NO_TILT_MUTATIONS) + len(LD_MUTATIONS) + len(LOGIC_MUTANTS) +
          len(LSNET_MUTATIONS) + len(IGR_MUTATIONS) + len(NEAR_MUTATIONS) + len(SAVE_MUTATIONS))
-    print("%d mutations, %d survived" % (n, len(survived)))
+    print("%d mutations, %d survived, %d not run" % (n, len(survived), len(not_run)))
     for s in survived:
         print("  survived:", s)
+    for s, why in not_run:
+        print("  not run (%s):" % why, s)
     return 1 if survived else 0
 
 
