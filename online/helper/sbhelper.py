@@ -250,6 +250,7 @@ PICK_S = 120.0              # a pick is shown to peers this long unless our new 
 LAUNCH_DELAY_S = 0.5        # the Saturn reads PICK's answer before its core reloads
 LAUNCH_RETRY_S = 0.5
 LOBBY_RETURN_S = 3.0        # a game over (MiSTer): the lobby disc loads after this, past the game's own last words
+AETHER_PRODUCT = b"OMSAT-MENU"  # Aether's own disc (tools/sbuild.py)
 LOBBY_PRODUCT = b"SB-LOBBY"  # the lobby disc's IP.BIN product number (lobby/mkdisc.py)
 LAUNCH_WAIT_S = 15.0        # MiSTer_cmd has no reader while Main restarts for a core: ENXIO is retried this long
 LOAD_SETTLE_S = 10.0        # a load_core that brings no new MiSTer_cmd by then is taken as failed
@@ -11452,16 +11453,19 @@ def read_disc(cue):
     return got[:2] if got else None
 
 
-def is_lobby_disc(cue):
-    """The lobby disc (lobby/mkdisc.py): its IP.BIN's product number."""
+def lobby_disc(cue):
+    """The disc a game goes back to, by its IP.BIN's product number: 2 Aether's own, 1 the lobby disc (lobby/mkdisc.py),
+    0 neither."""
     bin_path = _cue_track1(cue)
     try:
         with open(bin_path, "rb") as f:
             f.seek(16)
             ip = f.read(0x30)
     except (OSError, TypeError):
-        return False
-    return ip[:16] == b"SEGA SEGASATURN " and ip[0x20:0x20 + len(LOBBY_PRODUCT)] == LOBBY_PRODUCT
+        return 0
+    if ip[:16] != b"SEGA SEGASATURN ":
+        return 0
+    return 2 if ip[0x20:].startswith(AETHER_PRODUCT) else 1 if ip[0x20:].startswith(LOBBY_PRODUCT) else 0
 
 
 class GameShelf:
@@ -11515,7 +11519,7 @@ class GameShelf:
                     yield os.path.join(d, f)
 
     def scan(self):
-        found, seen, lobby = {}, {}, None
+        found, seen, lobby, best = {}, {}, None, 0
         if self.folders is None:
             self.online_dirs = self._find_online()
         for top in self.searched():
@@ -11531,10 +11535,10 @@ class GameShelf:
                 old = self._seen.get(cue)
                 got, lob = old[2:] if old and old[:2] == key else (read_disc_ids(cue), None)
                 if lob is None:
-                    lob = not got and is_lobby_disc(cue)
+                    lob = 0 if got else lobby_disc(cue)
                 seen[cue] = key + (got, lob)
-                if lob and lobby is None:
-                    lobby = cue
+                if lob > best:
+                    lobby, best = cue, lob
                 if got and (got[0] not in found or st.st_mtime > found[got[0]]["mtime"]):
                     found[got[0]] = {"id": got[0], "title": got[1].upper()[:TITLE_MAX] or
                                      "GAME %08X" % got[0], "cue": cue, "mtime": st.st_mtime, "disc": list(got[2:])}
