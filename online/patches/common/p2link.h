@@ -12,16 +12,25 @@
  *                                                              04 this program continues a call (never 02: that
  *                                                              one makes the adapter hang up)
  *   adapter: 5A ctl n ~(ctl^n) | ...                           ctl: 80, 40, 01 carrier, 02 turns just reset
- * Registers answered: RBR/THR (0), LSR (5: DR, THRE and TEMT), MSR (6: DCD, with DSR and CTS), MCR (4: DTR, written);
- * IIR reads C1; the others read back what was written. An LSR read is where the link runs: one visit when a byte
- * waits to go, or when none is held (not straight after a short answer, as his lb.c). P2_DEAD failed visits in a row:
- * the carrier reads low and bytes to send are dropped, so no caller's wait loop hangs on an unplugged adapter.
  *
- * P2_CD0: the carrier before the first good visit (a hook continues a call: 1). The state clears itself at the first
- * register access (its mark is not there yet), so RAM that was never zeroed is no "just started" on the wire.
+ * One program carries both modems. p2_use(force) chooses, once, at the program's start: P2_AUTO knocks on port 2
+ * (P2_KNOCKS frames at most; a whole good frame back is the adapter) and otherwise gives the port back to the SMPC
+ * (IOSEL and DDR2 as at power-on) and says "the modem"; P2_MODEM and P2_ADAPTER are the menu's choice, passed down
+ * later. A knock that fails costs 8 writes 100 empty loops apart, then at most 1500 reads of the port.
+ *
+ * Registers answered once the adapter is chosen: RBR/THR (0), LSR (5: DR, THRE and TEMT), MSR (6: DCD, with DSR and
+ * CTS), MCR (4: DTR, written); IIR reads C1; the others read back what was written. An LSR read is where the link
+ * runs: one visit when a byte waits to go, or when none is held (not straight after a short answer, as his lb.c).
+ * P2_DEAD failed visits in a row: the carrier reads low and bytes to send are dropped, so no caller's wait loop
+ * hangs on an unplugged adapter.
+ *
+ * P2_CD0: the carrier before the first good visit (a hook continues a call: 1). p2_use clears the state itself, so
+ * RAM that was never zeroed is no "just started" on the wire.
  * A chunk the adapter may have taken is never added to (it would count a longer repeat as the same chunk and the
  * added bytes would be lost): a THR write waits for its turn to end. Each way: at most 16 bytes per two visits, as
  * the answer to a chunk comes in the next frame's header.
+ *
+ * P2_HOST: a host test supplies the port (p2_host_wr, p2_host_rd) and no interrupt mask.
  */
 #ifndef P2LINK_H
 #define P2LINK_H
@@ -32,10 +41,21 @@
 #ifndef P2_CD0
 #define P2_CD0 1
 #endif
-#define P2_PDR   (*(volatile unsigned char *)0x20100077)
-#define P2_DDR   (*(volatile unsigned char *)0x2010007B)
-#define P2_IOSEL (*(volatile unsigned char *)0x2010007D)
-enum { P2_CLK = 0x40, P2_DAT = 0x20, P2_ACK = 1, P2_MAX = 16, P2_DEAD = 300 };
+#ifdef P2_HOST
+void p2_host_wr(int reg, unsigned char v);      /* reg: 0 PDR2, 1 DDR2, 2 IOSEL */
+unsigned char p2_host_rd(void);                 /* PDR2 */
+#define P2_PDR_W(v)   p2_host_wr(0, (unsigned char)(v))
+#define P2_PDR_R()    p2_host_rd()
+#define P2_DDR_W(v)   p2_host_wr(1, (unsigned char)(v))
+#define P2_IOSEL_W(v) p2_host_wr(2, (unsigned char)(v))
+#else
+#define P2_PDR_W(v)   (*(volatile unsigned char *)0x20100077 = (unsigned char)(v))
+#define P2_PDR_R()    (*(volatile unsigned char *)0x20100077)
+#define P2_DDR_W(v)   (*(volatile unsigned char *)0x2010007B = (unsigned char)(v))
+#define P2_IOSEL_W(v) (*(volatile unsigned char *)0x2010007D = (unsigned char)(v))
+#endif
+enum { P2_CLK = 0x40, P2_DAT = 0x20, P2_ACK = 1, P2_MAX = 16, P2_DEAD = 300, P2_KNOCKS = 3 };
+enum { P2_AUTO, P2_MODEM, P2_ADAPTER };
 
 static struct {
     unsigned char rx[P2_MAX], out[P2_MAX];
@@ -44,19 +64,10 @@ static struct {
     unsigned char sh[8];                    /* the registers that only read back */
     unsigned short bad;                     /* failed visits in a row */
     unsigned long visits, fails;            /* counted for the rig */
-    unsigned long mark;                     /* P2_MARK once cleared */
+    unsigned long mark;                     /* P2_MARK once p2_use has chosen */
+    unsigned char on;                       /* the adapter is the modem */
 } P2;
 #define P2_MARK 0x50324C4BUL
-
-P2_FN void p2_start(void)
-{
-    unsigned char *p = (unsigned char *)&P2;
-    int n = (int)sizeof P2;
-
-    while (n--)
-        *p++ = 0;
-    P2.mark = P2_MARK;
-}
 
 P2_FN void p2_pause(int n)
 {
@@ -87,15 +98,15 @@ P2_FN int p2_bits(int s)
         int d = s & 0x80 ? P2_DAT : 0, t = 1500;
 
         s <<= 1;
-        P2_PDR = (unsigned char)(P2.clk | d);
+        P2_PDR_W(P2.clk | d);
         p2_pause(25);
         P2.clk ^= P2_CLK;
-        P2_PDR = (unsigned char)(P2.clk | d);
-        while (((P2_PDR & P2_ACK) != 0) != (P2.clk != 0))
+        P2_PDR_W(P2.clk | d);
+        while (((P2_PDR_R() & P2_ACK) != 0) != (P2.clk != 0))
             if (!--t)
                 return -1;
         p2_pause(100);
-        r = r << 1 | (P2_PDR >> 1 & 1);
+        r = r << 1 | (P2_PDR_R() >> 1 & 1);
     }
     return r;
 }
@@ -117,14 +128,14 @@ P2_FN int p2_visit(void)
     if (n && P2.ready)
         P2.wire = 1;                        /* from here the adapter may hold it, whatever comes back */
     P2.clk = P2_CLK;
-    P2_IOSEL = 2;
-    P2_PDR = P2_CLK | P2_DAT;
-    P2_DDR = P2_CLK | P2_DAT;
+    P2_IOSEL_W(2);
+    P2_PDR_W(P2_CLK | P2_DAT);
+    P2_DDR_W(P2_CLK | P2_DAT);
     for (i = 8; i; i--) {                   /* TR falls four times with TH high: a frame starts */
-        P2_PDR = (unsigned char)(P2_CLK | (i & 1) << 5);
+        P2_PDR_W(P2_CLK | (i & 1) << 5);
         p2_pause(100);
     }
-    for (i = 1500; !(P2_PDR & P2_ACK);)
+    for (i = 1500; !(P2_PDR_R() & P2_ACK);)
         if (!--i)
             goto end;
     for (i = 0; i < L + 6; i++) {
@@ -165,7 +176,7 @@ P2_FN int p2_visit(void)
         P2.rseq ^= 0x80;
     }
 end:
-    P2_PDR = P2_CLK | P2_DAT;
+    P2_PDR_W(P2_CLK | P2_DAT);
     if (good) {
         P2.bad = 0;
     } else {
@@ -179,6 +190,10 @@ end:
     return good;
 }
 
+#ifdef P2_HOST
+#define p2_mask() 0ul
+#define P2_UNMASK(sr) (void)(sr)
+#else
 P2_FN unsigned long p2_mask(void)
 {
     unsigned long sr;
@@ -189,6 +204,31 @@ P2_FN unsigned long p2_mask(void)
 }
 
 #define P2_UNMASK(sr) __asm__ volatile("ldc %0,sr" : : "r"(sr) : "memory")
+#endif
+
+/* The choice (the header). 1: the adapter is the modem. */
+P2_FN int p2_use(int force)
+{
+    unsigned long sr = p2_mask();
+    unsigned char *p = (unsigned char *)&P2;
+    int n = (int)sizeof P2;
+
+    while (n--)
+        *p++ = 0;
+    P2.mark = P2_MARK;
+    if (force == P2_ADAPTER)
+        P2.on = 1;
+    else if (force == P2_AUTO)
+        for (n = P2_KNOCKS; n && !P2.on; n--)
+            P2.on = (unsigned char)p2_visit();
+    if (!P2.on && force != P2_MODEM) {      /* the port is the SMPC's again; a modem choice never touched it */
+        P2_DDR_W(0);
+        P2_IOSEL_W(0);
+    }
+    P2.fails = P2.bad = 0;
+    P2_UNMASK(sr);
+    return P2.on;
+}
 
 /* A 16550 register read (reg 0-7). */
 P2_FN unsigned char p2_rd(int reg)
@@ -196,12 +236,10 @@ P2_FN unsigned char p2_rd(int reg)
     unsigned long sr = p2_mask();
     unsigned char v;
 
-    if (P2.mark != P2_MARK)
-        p2_start();
     if (reg == 5) {                         /* LSR */
-        if (P2.bad == P2_DEAD)
+        if (P2.bad == P2_DEAD)              /* a dead link costs no more visits: p2_use is the way back */
             P2.nout = P2.wire = 0;
-        if (P2.nout || !P2.rn) {
+        else if (P2.nout || !P2.rn) {
             if (!P2.nout && P2.brief) {
                 P2.brief = 0;
             } else {
@@ -234,8 +272,6 @@ P2_FN void p2_wr(int reg, unsigned char v)
 {
     unsigned long sr = p2_mask();
 
-    if (P2.mark != P2_MARK)
-        p2_start();
     if (reg == 0 && !(P2.lcr & 0x80)) {
         int t = 4 * P2_DEAD;                /* an adapter that answers and never takes the bytes ends the wait too */
 

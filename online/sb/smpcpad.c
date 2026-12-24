@@ -1,6 +1,7 @@
 /* smpcpad.c - see smpcpad.h. */
 
 #include "nlc.h"
+#include "p2bus.h"
 #include "sbc.h"
 #include "smpcpad.h"
 
@@ -21,11 +22,9 @@ void pad_begin(void)
 {
     REG8(SMPC_SF) = 1;
     REG8(SMPC_IREG(0)) = 0x00;   /* no SMPC status */
-#ifdef SB_P2LINK
-    REG8(SMPC_IREG(1)) = 0xC8;   /* port 2 is the adapter's, in SH-2 direct mode: 0-byte mode there (SMPC manual) */
-#else
-    REG8(SMPC_IREG(1)) = 0x08;   /* peripheral data, 15-byte mode */
-#endif
+    /* peripheral data, 15-byte mode; a port 2 that is the adapter's (SH-2 direct mode): 0-byte mode there, as the
+       SMPC manual asks (Figure 3.8, note), and its data is then left out of the answer (Figure 3.11) */
+    REG8(SMPC_IREG(1)) = p2bus_on() ? 0xC8 : 0x08;
     REG8(SMPC_IREG(2)) = 0xF0;
     REG8(SMPC_COMREG) = 0x10;    /* INTBACK */
     g_pad_busy = true;
@@ -37,11 +36,7 @@ uint16_t pad_collect(void)
     uint16_t held = 0;
     g_pad_busy = false;
     int o = 0;
-#ifdef SB_P2LINK
-    for (int port = 0; port < 1 && o < 30; port++) {
-#else
-    for (int port = 0; port < 2 && o < 30; port++) {
-#endif
+    for (int port = 0; port < (p2bus_on() ? 1 : 2) && o < 30; port++) {
         uint8_t st = REG8(SMPC_OREG(o++));
         if ((st & 0xF0) != 0xF0 || (st & 0x0F) == 0) continue;
         uint8_t id = REG8(SMPC_OREG(o));

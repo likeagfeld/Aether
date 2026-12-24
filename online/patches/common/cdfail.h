@@ -29,15 +29,9 @@
 #define CDF_THR   (*(volatile unsigned char *)0x25895001ul)
 #define CDF_QUIRK (*(volatile unsigned char *)0x2582503Dul)
 
-/* The modem as an adapter on controller port 2 (p2link.h): this code runs where no link code is, so no report goes. */
-#if defined(LS_P2LINK) || defined(SB_P2LINK)
-#define CDF_NO_UART
-#endif
-
 #ifndef CDF_HOST
 CDF_FN unsigned long cdf_put(unsigned long sum, unsigned long c)
 {
-#ifndef CDF_NO_UART
     unsigned long t, up;
     for (t = 200000; t; t--) {
         up = CDF_LSR & 0x20;
@@ -46,7 +40,6 @@ CDF_FN unsigned long cdf_put(unsigned long sum, unsigned long c)
     }
     CDF_THR = (unsigned char)c;
     CDF_QUIRK = 0;
-#endif
     return sum + c;
 }
 
@@ -82,15 +75,11 @@ CDF_FN void cdf_line(unsigned long a, unsigned long b, unsigned long c, unsigned
     (void)cdf_hex(0, s);
     (void)cdf_put(0, '\r');
     (void)cdf_put(0, '\n');
-#ifdef CDF_NO_UART
-    (void)t;
-#else
     for (t = 200000; t; t--) {                   /* out of the shift register before the console leaves */
         s = CDF_LSR & 0x40;
         CDF_QUIRK = 0;
         if (s) break;
     }
-#endif
 }
 #endif
 

@@ -16,6 +16,7 @@
 #define IGR_FRONT 1
 #define FRONT_JOINING "Joining Aether Online..."
 #include "nlc.h"
+#include "p2bus.h"
 #include "panel.h"
 #include "sbc.h"
 #include "smpcpad.h"
@@ -563,6 +564,17 @@ static void launch(bool master, const char* number, uint32_t seed, const char* p
 
 /* ---- the disc's own calls, without a helper: dial or wait, agree, launch ---- */
 
+/* Which modem (p2bus.h), before the library looks for one. The knock takes port 2 from the SMPC for its length, so
+ * a pad scan in flight is collected first. */
+static void modem_choose(void)
+{
+#ifdef SB_P2LINK
+    (void)smpc_idle();
+    if (g_pad_busy) pad_edges(pad_collect());
+    (void)p2bus_choose();
+#endif
+}
+
 static void own_call(bool master, const char* number, const char* caption)
 {
     saturn_io_config_t cfg = SATURN_IO_DEFAULTS;
@@ -576,6 +588,7 @@ static void own_call(bool master, const char* number, const char* caption)
     cfg.dial_timeout_secs = master ? 40 : 150;
     cfg.advanced.use_irq = false;
     cfg.advanced.fixed_baud_divisor = SB_UART_DIVISOR;
+    modem_choose();
     if (saturn_io_init(&cfg) != SATURN_IO_OK) { set_result("The modem did not start", 0); return; }
     saturn_io_status_t st = saturn_io_connect();
     if (st != SATURN_IO_OK) {
@@ -611,6 +624,7 @@ static bool        g_named;           /* g_me is the helper's name, not the payl
 static bool link_open(void)
 {
     if (g_open) return true;
+    modem_choose();
     saturn_io_config_t cfg = SATURN_IO_DEFAULTS;
     cfg.profile = SATURN_IO_PROFILE_XBAND;
     cfg.on_frame = on_frame;
@@ -709,6 +723,7 @@ static bool helper_dial(void)
     cfg.advanced.use_irq = false;
     cfg.advanced.fixed_baud_divisor = SB_UART_DIVISOR;
     cfg.advanced.clock_ms = dial_clock;
+    modem_choose();
     if (saturn_io_init(&cfg) != SATURN_IO_OK) return false;
     g_open = true;
     /* open first: connect() alone would power-cycle the modem through the SMPC */

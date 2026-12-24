@@ -21,8 +21,9 @@ CFLAGS = -m2 -O2 -fomit-frame-pointer -ffreestanding -ffunction-sections -fdata-
 	-I$(LIB_ROOT)/include -I$(BASE_ROOT)/include -I$(VDP1_ROOT)/include -I. -I.. -Ipanel \
 	-D__SATURN__ -DSATURN
 
-# P2LINK=1: the modem is an adapter on controller port 2 (p2bus.c, ../patches/common/p2link.h: GPL-3.0-only). The
-# library's A-bus accesses go to p2bus.c; the pad reader leaves port 2 to the link; the boot stages send no report.
+# P2LINK=1: both modems in one program, chosen as it starts: the NetLink, or an adapter on controller port 2 that
+# answers like one (p2bus.c, ../patches/common/p2link.h: GPL-3.0-only). The library's A-bus accesses go through
+# p2bus.c; the pad reader leaves port 2 to the adapter when it is the one.
 ifneq ($(strip $(P2LINK)),)
 CFLAGS += -DSATURN_UART_BUS_HOOKS -DSB_P2LINK
 P2_OBJS = $(BUILDDIR)/p2bus.o
@@ -149,7 +150,7 @@ $(BUILDDIR)/$(NAME).bin: $(BUILDDIR)/$(NAME).elf
 	$(OBJCOPY) -O binary $< $@
 
 # Root file `0` (mkdisc.py --loader) and the launcher launch.c puts at 0x00200000: no library, only their own code.
-SMALL_CFLAGS = -m2 -Os -ffreestanding -fno-tree-loop-distribute-patterns -fno-common -Wall -Wextra $(if $(strip $(P2LINK)),-DSB_P2LINK)
+SMALL_CFLAGS = -m2 -Os -ffreestanding -fno-tree-loop-distribute-patterns -fno-common -Wall -Wextra
 $(BUILDDIR)/small/%.o: %.c cdread.h cdwait.h cdsay.h ../patches/common/cdfail.h | $(BUILDDIR)
 	@mkdir -p $(dir $@)
 	$(CC) $(SMALL_CFLAGS) -c $< -o $@

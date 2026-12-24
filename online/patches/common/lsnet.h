@@ -296,19 +296,42 @@ LS_FN void ls_wr(unsigned char v)
 }
 #define LS_SNAP() do { if (LS_MBP[0x151]) { LS_MBP[0x150] = 1; while (LS_MBP[0x150]) ; } } while (0)
 #elif defined(LS_P2LINK) && !defined(LS_HOST)
-/* The modem is an adapter on controller port 2 (p2link.h, GPL-3.0-only): the same registers, answered from its link. */
+/* Both modems in one hook (p2link.h, GPL-3.0-only): the first access chooses, an adapter that answers on controller
+   port 2 or else the NetLink's UART, and every later access goes that way. LS_P2_FORCE: the menu's choice, when a
+   hook is given one (P2_MODEM, P2_ADAPTER); nothing passes it yet. The state is the link's own, never the game's. */
 #include "p2link.h"
+#ifndef LS_P2_FORCE
+#define LS_P2_FORCE P2_AUTO
+#endif
+LS_FN int ls_p2(void)
+{
+    if (P2.mark != P2_MARK)
+        (void)p2_use(LS_P2_FORCE);
+    return P2.on;
+}
+
 LS_FN unsigned char LS_IO ls_rd(int r)
 {
-    return p2_rd(r >> 2);
+    unsigned char v;
+
+    if (ls_p2())
+        return p2_rd(r >> 2);
+    v = LS_UART[r];
+    LS_QUIRK = 0;
+    return v;
 }
 
 LS_FN void LS_IO ls_wr(unsigned char v)
 {
-    p2_wr(0, v);
+    if (ls_p2()) {
+        p2_wr(0, v);
+        return;
+    }
+    LS_UART[LS_THR] = v;
+    LS_QUIRK = 0;
 }
 #define LS_SNAP()
-#define LS_SPINS 0x40               /* a poll is a visit of the adapter, not one A-bus read (to be measured) */
+#define LS_SPINS (P2.on ? 0x40 : 0x2000)    /* the adapter: a poll is a visit, not one A-bus read (to be measured) */
 #elif !defined(LS_HOST)
 LS_FN unsigned char LS_IO ls_rd(int r)
 {

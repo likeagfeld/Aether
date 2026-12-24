@@ -3,7 +3,8 @@
 # toolchain image (build-hook.sh). HARNESS=1: the rig's mailbox hook into build-harness/. PROBE=1: the lag probe
 # (lsnet.h LS_LAG_PROBE) into build-probe/ (build-harness-probe/), never a release build. LEAVE=1, 2: other buttons leave
 # (lsnet.h LS_LEAVE_SET), into build-leave1/ or build-leave2/.
-# P2LINK=1: the modem is an adapter on controller port 2 (p2link.h, GPL-3.0-only), into build-p2/.
+# P2LINK=1: both modems in one hook, chosen at its first access: an adapter on controller port 2 that answers, else
+# the NetLink (p2link.h, GPL-3.0-only), into build-p2/.
 SATURN_SDK_ROOT ?= /opt/saturn-sdk
 CC      = $(SATURN_SDK_ROOT)/bin/sh-elf-gcc
 OBJCOPY = $(SATURN_SDK_ROOT)/bin/sh-elf-objcopy
