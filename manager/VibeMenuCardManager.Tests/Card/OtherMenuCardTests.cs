@@ -49,7 +49,7 @@ public class OtherMenuCardTests
         Assert.DoesNotContain(load.Rows, r => r.Path.StartsWith("aether/", StringComparison.OrdinalIgnoreCase) || r.Path.StartsWith("autoboot", StringComparison.OrdinalIgnoreCase));
         load.Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite = true;
         var report = CardEditSession.Apply(new CardFs(card), load, Date, null, CancellationToken.None);
-        Assert.Contains(OnlineIndex.Name, report.Steps);
+        Assert.Contains("online games list", report.Steps);
         string idx = File.ReadAllText(Path.Combine(card, "aether", OnlineIndex.Name), Encoding.ASCII);
         Assert.Contains($"{Heat:X8} ", idx);
         Assert.Contains($"AetherOnlineGames/{HeatFolder}/", idx);

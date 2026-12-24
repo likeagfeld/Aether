@@ -135,7 +135,7 @@ public class CardPipelineTests
             Assert.Equal(MenuImages.Kai(), File.ReadAllBytes(Path.Combine(card, "autoboot.iso")));
             Assert.Equal(CardPipeline.MenuPairState.Current, CardPipeline.MenuPair(card, release).State);
             File.WriteAllBytes(Path.Combine(card, "aether", "Aether.iso"), MenuImages.Aether("Aether 0.2 old"));
-            Assert.Contains("menu is not the one built with its LAUNCHER.BIN", CardPipeline.MenuPair(card, release).Reason ?? "");
+            Assert.Equal(CardPipeline.MenuPairState.Mismatched, CardPipeline.MenuPair(card, release).State);   // the older image beside this release's launcher
             CardPipeline.Run(card, Opts(release), 20261217, VolumeResolver.Resolve(card).Identity, "20261217-120001");   // no mode given
             Assert.Equal(MenuMode.OtherMenu, MenuImage.Mode(card));
             Assert.Equal(MenuImages.Kai(), File.ReadAllBytes(Path.Combine(card, "autoboot.iso")));
