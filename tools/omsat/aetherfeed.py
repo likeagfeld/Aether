@@ -120,3 +120,25 @@ def offered(doc: dict | None, method_of: dict[str, str] | None = None) -> list[d
             continue
         out.append(g)
     return out
+
+
+_HEX8, _MD5 = re.compile(r"[0-9A-F]{8}"), re.compile(r"[0-9A-Fa-f]{32}")
+
+
+def _rows_read(rows) -> bool:
+    if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
+        return False
+    for r in rows:
+        if not all(isinstance(r.get(k), str) and _HEX8.fullmatch(r[k]) and int(r[k], 16) for k in ("id", "data", "build")):
+            return False
+        if not isinstance(r.get("game"), str) or not 0 < len(r["game"]) <= 12 or r.get("state") not in ("newest", "fine", "retired"):
+            return False
+        if "body" in r and not (isinstance(r["body"], str) and _MD5.fullmatch(r["body"])):
+            return False
+    return [r["state"] for r in rows].count("newest") == 1 and len({(r["data"], r["build"]) for r in rows}) == len(rows)
+
+
+def rooms(doc: dict | None) -> dict[str, list[dict]]:
+    """match id -> its discs' rows ("rooms", written by online/tools/mkrooms.py), for each offered game that has them.
+    Rows that do not read count as none (the Card Manager's AetherFeed.ReadRooms)."""
+    return {g["match_id"].upper(): g["rooms"] for g in offered(doc) if isinstance(g.get("match_id"), str) and _rows_read(g.get("rooms"))}

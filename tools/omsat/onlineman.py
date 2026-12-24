@@ -1,7 +1,7 @@
 """ONLINE.MAN: the card's manifest of its switchboard discs, for Rudger's lab mode (switchboard #20, the S0 gate): the
 disc forwards it, and the lab checks each disc's Track 01 md5 against the pinned games.json.
 
-    python -m omsat online-man CARD        write it again (python -m omsat.onlineman CARD [--dry-run] [--rehash])
+    python -m omsat online-man CARD        write it again (python -m omsat.onlineman CARD [--dry-run] [--rehash] [--feed FILE])
 
 Where: /aether/ONLINE.MAN on an Aether card; on a card with no /aether, /ONLINE.MAN at the root, written only here
 (the Card Manager writes Aether cards only). Its discs are the card's AetherOnlineGames/ (as ONLINE.IDX lists them).
@@ -26,8 +26,10 @@ compact JSON object (printable ASCII), padded with spaces, its last byte "\n":
                         none); card paths from the root ("/AetherOnlineGames/..."); track01_md5 is the md5 of the file
                         on the card now, never games.json's. A disc whose match id is not at the pin is left out.
 
-A disc whose Track 01 is not games.json's (sbmanifest.at_pin) still goes in, with its real md5; a card where no
-disc's is the pin's is refused (its discs were made at another pin).
+At the pin (_pinned; OnlineManifest.cs's rule): a disc with a stamp, of a game whose rows in the feed carry a body md5
+("rooms" with "body"), when its body md5 (computed from Track 01, never the stamp's word), its game data's checksum and
+its room program are all one row that is not retired. Any other disc by its Track 01 md5: the one games.json lists.
+A disc not at the pin still goes in, with its real md5; a card with no disc at the pin is refused (its discs were made at another pin).
 
 Refused (ManifestError, nothing written): no disc at the pin, a path that is not printable ASCII, or a header or record
 that does not fit its block (a Track 01 path of about 280 characters or more). A refusal, or a card with no disc the
@@ -59,7 +61,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import sbmanifest
+from . import aetherfeed, sbmanifest
 
 ROOT = Path(__file__).resolve().parents[2]
 NAME = "ONLINE.MAN"
@@ -122,6 +124,35 @@ def aether_build(card: Path) -> str:
     /autoboot.iso as before; a card without a build string, this checkout's."""
     from . import menuimage
     return build_of_iso(Path(card) / (menuimage.active(card) or menuimage.MAIN)) or own_build()
+
+
+def _roomdisc():
+    tools = str(ROOT / "online" / "tools")
+    if tools not in sys.path:
+        sys.path.append(tools)
+    import roomdisc
+    return roomdisc
+
+
+def _pinned(entry: dict, md5: str, track01: Path, rows: list[dict] | None) -> bool:
+    """The rule at the top of this file. rows: the feed's for this game (aetherfeed.rooms)."""
+    rows = [r for r in rows or [] if r.get("body")]
+    if not rows:
+        return sbmanifest.at_pin(entry, md5)
+    rd = _roomdisc()
+    with open(track01, "rb") as f:
+        f.seek(rd.STAMP_LBA * rd.SECTOR + 16 + rd.STAMP_AT)
+        ids = rd.parse_stamp(f.read(rd.STAMP_SIZE))
+    if ids is None:
+        return sbmanifest.at_pin(entry, md5)
+    mine = [r["body"].lower() for r in rows
+            if r["state"] != "retired" and (int(r["id"], 16), int(r["data"], 16)) == (ids.room_id, ids.data_crc)]
+    if not mine:
+        return False
+    try:
+        return rd.check_disc(rd.Track(track01))[0] in mine
+    except SystemExit:                      # changed since it was made, or its stamp is not its own
+        return False
 
 
 def _md5(p: Path) -> str:
@@ -220,9 +251,9 @@ def cues(folder: Path) -> list[Path]:
             if not any(part.startswith(".") for part in c.relative_to(folder).parts[:-1])]
 
 
-def discs(card: Path, manifest: dict, log=None, cache: Md5Cache | None = None) -> list[dict]:
+def discs(card: Path, manifest: dict, log=None, cache: Md5Cache | None = None, rooms: dict | None = None) -> list[dict]:
     """The card's switchboard discs, sorted as written. cache: the md5s of unchanged Track
-    01s (none: every one is read)."""
+    01s (none: every one is read). rooms: the feed's rows by match id (aetherfeed.rooms), for which disc is at the pin."""
     card = Path(card)
     cache = Md5Cache() if cache is None else cache
     folder = _child(card, AETHER_FOLDER)
@@ -251,7 +282,7 @@ def discs(card: Path, manifest: dict, log=None, cache: Md5Cache | None = None) -
         tp = _card_path(card, Path(t1))         # refused before anything is cached
         md5 = cache.md5(tp, Path(t1))
         out.append({"disc": e["disc"], "match_id": mid, "track01": tp, "track01_md5": md5,
-                    "_pinned": sbmanifest.at_pin(e, md5)})
+                    "_pinned": _pinned(e, md5, Path(t1), (rooms or {}).get(mid))})
     # by disc, then Track 01 path (component by component, case-folded: OnlineIndex.ComparePaths)
     out.sort(key=lambda d: (d["disc"], [c.lower() for c in d["track01"].split("/")]))
     return out
@@ -267,11 +298,11 @@ def check_pin(found: list[dict]) -> None:
 
 
 def build(card: Path, now: datetime | None = None, manifest: dict | None = None, aether: str | None = None,
-          commit: str | None = None, log=None, cache: Md5Cache | None = None) -> bytes | None:
-    """The file's bytes; None when the card has no switchboard discs. ManifestError when refused. cache: as discs."""
+          commit: str | None = None, log=None, cache: Md5Cache | None = None, rooms: dict | None = None) -> bytes | None:
+    """The file's bytes; None when the card has no switchboard discs. ManifestError when refused. cache, rooms: as discs."""
     if manifest is None:
         manifest = sbmanifest.taken(json.loads(sbmanifest.KEPT.read_text(encoding="utf-8")))
-    found = discs(card, manifest, log, cache)
+    found = discs(card, manifest, log, cache, rooms)
     if not found:
         return None
     check_pin(found)
@@ -377,11 +408,11 @@ def save_cache(card: Path, cache: Md5Cache) -> None:
 
 
 def write(card: Path, now: datetime | None = None, manifest: dict | None = None, log=None, force: bool = False,
-          rehash: bool = False) -> bytes | None:
+          rehash: bool = False, rooms: dict | None = None) -> bytes | None:
     out = path_of(card)
     cache = Md5Cache() if rehash else Md5Cache.load(cache_path_of(card))
     try:
-        data = build(card, now, manifest, log=log, cache=cache)
+        data = build(card, now, manifest, log=log, cache=cache, rooms=rooms)
     except ManifestError:
         keep = describes(card, _read(out), cache)
         save_cache(card, cache)
@@ -408,16 +439,21 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("card", type=Path)
     ap.add_argument("--dry-run", action="store_true", help="print it, write nothing")
     ap.add_argument("--rehash", action="store_true", help="read every Track 01 again, not the md5s kept in " + CACHE_NAME)
+    ap.add_argument("--feed", type=Path, default=None, help="a copy of the feed (online/aether/games.json); default: the repository's or the channel's")
     a = ap.parse_args(argv)
     if not a.card.is_dir():
         print("error: %s: not a folder" % a.card, file=sys.stderr)
         return 1
     note = lambda s: print("note: " + s)
+    doc = aetherfeed.load(a.feed)
+    if doc is None:
+        note("the feed could not be read: every disc is judged by its Track 01 md5 alone")
+    rooms = aetherfeed.rooms(doc)
     try:
         if a.dry_run:
-            data = build(a.card, log=note, cache=Md5Cache() if a.rehash else Md5Cache.load(cache_path_of(a.card)))
+            data = build(a.card, log=note, cache=Md5Cache() if a.rehash else Md5Cache.load(cache_path_of(a.card)), rooms=rooms)
         else:
-            data = write(a.card, log=note, force=True, rehash=a.rehash)
+            data = write(a.card, log=note, force=True, rehash=a.rehash, rooms=rooms)
     except (ManifestError, sbmanifest.SchemaError) as e:
         print("error: %s not written: %s" % (NAME, e), file=sys.stderr)
         return 1

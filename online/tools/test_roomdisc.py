@@ -2,6 +2,7 @@
 builds with the new program, a cover stays, body_md5 and room_id tell what they should, and every refusal says why and
 writes nothing."""
 import hashlib
+import json
 import os
 import struct
 import subprocess
@@ -9,10 +10,12 @@ import sys
 import unittest
 import zlib
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import mkdisc  # noqa: E402
+import mkrooms  # noqa: E402
 import roomdisc  # noqa: E402
 import test_mkdisc_ownboot as fixture  # noqa: E402
 from mkcue import mode1_sector  # noqa: E402
@@ -189,6 +192,124 @@ class Sums(Room):
         self.assertEqual(roomdisc.data_md5(a), roomdisc.data_md5(b))
         self.assertNotEqual(roomdisc.data_md5(a), roomdisc.data_md5(c))
         self.assertEqual(roomdisc.body_md5(a), roomdisc.body_md5(c))        # why it is a sum of its own
+
+
+class ListRow(Room):
+    """mkrooms.py add: a finished disc's row in the feed, read from the disc."""
+    def setUp(self):
+        super().setUp()
+        self.feed = {"room_programs": [], "games": [{"disc": "SBONE", "match_id": None, "version": "v0.9", "target": {}}]}
+        for v, p in (("1.1", A), ("1.2", B)):
+            (self.tmp / (v + ".bin")).write_bytes(p)
+            self.feed["room_programs"].append({"id": "%08X" % roomdisc.program_id(p), "version": v, "file": v + ".bin",
+                                               "sha256": hashlib.sha256(p).hexdigest()})
+
+    def cut(self, cue):
+        """What mkaether.py's new entry for this disc says of it."""
+        t = self.track(cue)
+        self.feed["games"][0].update(match_id="%08X" % roomdisc.parse_stamp(roomdisc.read_stamp(t)).match_id,
+                                     target={"track01_md5": hashlib.md5(t.data).hexdigest()})
+        return t
+
+    def add(self, cue):
+        mkrooms.add(self.feed, "SBONE", str(cue), str(self.tmp))
+
+    def test_the_row_is_the_discs_own_ids_with_its_body_md5(self):
+        want = []
+        for prog, name in ((A, "a"), (B, "b")):
+            cue = self.make(prog, name=name)
+            t = self.cut(cue)
+            r = roomdisc.read_room(t)
+            self.add(cue)
+            want = [dict(w, state="fine") for w in want] + [
+                {"id": "%08X" % roomdisc.room_id(t), "game": "v0.9", "data": "%08X" % zlib.crc32(r.data),
+                 "build": "%08X" % zlib.crc32(r.program + r.data), "body": roomdisc.body_md5(t), "state": "newest"}]
+            self.assertEqual(self.feed["games"][0]["rooms"], want)
+        self.assertEqual(want[0]["body"], want[1]["body"])          # another room program, the same body
+        self.assertEqual(mkrooms.feed_problems(self.feed, str(self.tmp)), [])
+
+    def test_the_command_writes_the_feed_and_the_helpers_table(self):
+        cue = self.make(A)
+        self.cut(cue)
+        feed, helper = self.tmp / "games.json", self.tmp / "sbhelper.py"
+        feed.write_text(json.dumps(self.feed))
+        helper.write_text("ROOM_PROGRAMS = {}\n")
+        with mock.patch.multiple(mkrooms, FEED=str(feed), HELPER=str(helper)):
+            self.assertEqual(mkrooms.main(["add", "SBONE", str(cue)]), 0)
+        row = json.loads(feed.read_text())["games"][0]["rooms"][0]
+        self.assertEqual(row["body"], roomdisc.body_md5(self.track(cue)))
+        self.assertIn('0x%s, "newest", "v0.9", "1.1"' % row["id"], helper.read_text())
+
+    def test_a_new_room_program_is_published_with_no_edit_by_hand(self):
+        """program, the game's new entry (mkaether.py), add: for the first and for the next room program."""
+        del self.feed["room_programs"]
+        folder = self.tmp / "aether"
+        folder.mkdir()
+        feed, helper = folder / "games.json", self.tmp / "sbhelper.py"
+        feed.write_text(json.dumps(self.feed))
+        helper.write_text("ROOM_PROGRAMS = {}\n")
+        with mock.patch.multiple(mkrooms, FEED=str(feed), HELPER=str(helper)):
+            for prog, version, name in ((A, "1.1", "a"), (B, "1.2", "b")):
+                src = self.tmp / "switchboard-new.bin"
+                src.write_bytes(prog)
+                self.assertEqual(mkrooms.main(["program", version, str(src)]), 0)
+                cue = self.make(prog, name=name)
+                self.feed = json.loads(feed.read_text())
+                self.cut(cue)
+                feed.write_text(json.dumps(self.feed))
+                self.assertEqual(mkrooms.main(["add", "SBONE", str(cue)]), 0)
+            self.assertEqual(mkrooms.main(["check"]), 0)
+        got = json.loads(feed.read_text())
+        pid = "%08X" % roomdisc.program_id(B)
+        self.assertEqual(got["room_programs"][1], {"id": pid, "version": "1.2", "file": "rooms/%s.bin" % pid,
+                                                   "sha256": hashlib.sha256(B).hexdigest()})
+        self.assertEqual((folder / "rooms" / (pid + ".bin")).read_bytes(), B)
+        self.assertEqual([(r["id"] == pid, r["state"]) for r in got["games"][0]["rooms"]], [(False, "fine"), (True, "newest")])
+
+    def test_a_program_that_is_there_or_is_none_adds_nothing(self):
+        folder = self.tmp / "aether"
+        folder.mkdir()
+        self.feed["room_programs"] = []
+        disc = self.tmp / "disc.bin"
+        t = self.track(self.make(A))
+        disc.write_bytes(roomdisc.read_room(t).program + roomdisc.read_room(t).data)
+        (self.tmp / "junk.bin").write_bytes(b"junk" * 100)
+        mkrooms.add_program(self.feed, "1.1", str(self.tmp / "1.1.bin"), str(folder))
+        was, files = json.dumps(self.feed), sorted(folder.rglob("*"))
+        for version, name, says in (("1.3", "1.1.bin", "already"), ("1.1", "1.2.bin", "already"), ("1.3", "junk.bin", "not a room program"),
+                                    ("1.3", "disc.bin", "not a bare room program"), ('1"3', "1.2.bin", "version"),
+                                    ("1.3", "none.bin", "none.bin")):
+            with self.assertRaisesRegex(mkrooms.ListError, says):
+                mkrooms.add_program(self.feed, version, str(self.tmp / name), str(folder))
+        self.assertEqual((json.dumps(self.feed), sorted(folder.rglob("*"))), (was, files))
+
+    def test_a_disc_that_is_not_the_entrys_or_not_as_built_adds_nothing(self):
+        a, b = self.make(A, name="a"), self.make(B, name="b")
+        self.cut(a)
+        self.add(a)
+        was = json.dumps(self.feed)
+        for cue, says in ((a, "already"), (b, "not the disc")):
+            with self.assertRaisesRegex(mkrooms.ListError, says):
+                self.add(cue)
+        self.assertEqual(json.dumps(self.feed), was)
+        for n, spoil, says in (("c", self.no_stamp, "no ids"),
+                               ("d", lambda c: self.change(c, lambda t: t.write_user(17, b"x" * USER)), "changed outside")):
+            cue = self.make(B, name=n)
+            self.cut(cue)
+            spoil(cue)
+            self.feed["games"][0]["target"]["track01_md5"] = hashlib.md5(self.track(cue).data).hexdigest()
+            was = json.dumps(self.feed)
+            with self.assertRaisesRegex(mkrooms.ListError, says):
+                self.add(cue)
+            self.assertEqual(json.dumps(self.feed), was)
+
+    def test_a_program_the_feed_does_not_have_adds_nothing(self):
+        cue = self.make(A)
+        self.cut(cue)
+        self.feed["room_programs"].pop(0)
+        with self.assertRaisesRegex(mkrooms.ListError, "not in the feed"):
+            self.add(cue)
+        self.assertNotIn("rooms", self.feed["games"][0])
 
 
 class BuildId(Room):
