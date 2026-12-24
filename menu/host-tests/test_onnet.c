@@ -21,9 +21,18 @@ static uint8_t s_rx[8192];
 static int s_rx_at, s_rx_n;
 static int s_dcd = 1;
 int saturn_io_modem_dcd(void) { return s_dcd; }
+static uint32_t s_lag, s_lag_from, s_lag_got;                  /* a real line: an answer this many frames away, then at most
+                                                                * 16 bytes (the UART's) a frame. 0: at once */
 int saturn_io_read_raw(uint8_t *buf, int max)
 {
     int n = s_rx_n - s_rx_at < max ? s_rx_n - s_rx_at : max;
+    if (s_lag && n) {
+        if (!s_lag_from) s_lag_from = g_frames;
+        if (g_frames < s_lag_from + s_lag || g_frames == s_lag_got) return 0;
+        s_lag_got = g_frames;
+        if (n > 16) n = 16;
+        if (s_rx_at + n == s_rx_n) s_lag_from = 0;
+    }
     memcpy(buf, s_rx + s_rx_at, (size_t)n);
     s_rx_at += n;
     if (s_rx_at == s_rx_n) s_rx_at = s_rx_n = 0;
@@ -541,7 +550,7 @@ static void stepping(void)
     for (k = 0; k < 400 && u.sess.st == OM_SS_ONLINE; k++)
         if ((n = step_frames()) > worst) worst = n;
     CHECK_INT(u.sess.st, OM_SS_RECONNECTING);
-    CHECK_INT(worst, (int)g_fps + 1);
+    CHECK(worst <= 3);                                             /* a POLL never holds the screen: RED 61 */
     CHECK_INT(s_nsent, 2 * (int)OM_GLUE_MISSES);
     for (k = 0; k + 1 < s_nsent; k += 2) {
         CHECK_INT(s_sent[k][0], SB_T_POLL); CHECK_INT(s_sent[k + 1][1], s_sent[k][1]);   /* a try resent: its seq */
@@ -2310,8 +2319,38 @@ static void rejoin_within_window(void)
     s_load = s_load_sticky = 0;
 }
 
+/* A real line, its answers 15 frames away and in pieces: the lobby is read all the same, and no frame of the menu waits
+ * for them (RED: 18 frames in one). A press in the middle goes out at once and its room shows */
+static void poll_never_waits(void)
+{
+    int k, n, worst = 0, polls;
+    reset("WARY");
+    go_online();
+    frames(200);
+    polls = s_polls;
+    s_lag = 15;
+    memset(&g.state, 0, sizeof g.state);
+    for (k = 0; k < 600; k++) if ((n = step_frames()) > worst) worst = n;
+    CHECK(worst <= 3);
+    CHECK(s_polls - polls >= 4);
+    CHECK_INT(g.misses, 0);
+    CHECK_INT(u.sess.st, OM_SS_ONLINE);
+    CHECK(g.state.n > 0);
+    CHECK(g.rtt >= 15 && g.rtt < 40);
+    for (k = 0; k < 200 && !g.due; k++) frames(1);
+    CHECK_INT(g.due, 1);
+    n = s_dos;
+    u.act.kind = OM_LA_CREATE; u.act.a = 0; u.act.b = 0xFFFF;
+    frames(1);
+    CHECK_INT(s_dos, n + 1);
+    frames(200);
+    CHECK_INT(u.sess.st, OM_SS_ONLINE);
+    CHECK_INT(g.misses, 0);
+    s_lag = s_lag_from = 0;
+}
+
 /* The line dies as Leave is pressed: nothing is answered from then on. From the press to giving the call up (the
- * redial) takes what it took before the LEAVE was sent again -- 546 frames; RED: 666, a LEAVE try (1 s) before each
+ * redial) takes what it took before the LEAVE was sent again -- 549 frames; RED: 666, a LEAVE try (1 s) before each
  * of the POLLs that count the misses. It is sent again only while POLLs are answered; and on the new call at once,
  * before its first POLL (RED: after it -- the old call's misses still stood) */
 static void dead_line_redial(void)
@@ -2324,7 +2363,7 @@ static void dead_line_redial(void)
     press_leave();
     for (k = 1; k < 3000 && g.st == OM_GS_ONLINE; k++) frames(1);
     printf("DBG Leave on a dead line: the call given up %u frames after the press\n", (unsigned)(g_frames - f0));
-    CHECK_INT((int)(g_frames - f0), 546);                                             /* RED: 666 */
+    CHECK_INT((int)(g_frames - f0), 549);                                             /* RED: 666 */
     s_silent = 0;
     p = s_cnt[SB_T_POLL];
     for (k = 0; k < 3000 && !leaves(); k++) frames(1);
@@ -3139,7 +3178,7 @@ static void disc_waits_for_quiet(void)
         if (cap) {
             om_glue_step(&g, &u, g_frames);                        /* the press's own tick (onnet.c link_pressed) */
             CHECK_INT(s_dk_calls, 0); CHECK_INT(s_dos, k); CHECK_INT(u.act.kind, OM_LA_JOIN);
-            frames(3);                                             /* the POLL answered: the read, then the JOIN */
+            frames((int)g_fps + 3);                                /* the POLL's next try answered: the read, then the JOIN */
             CHECK_INT(s_dk_calls, 1); CHECK_INT(s_dos, k + 1);
             do_is(s_dos - 1, SB_RO_JOIN, 5, 0, OM_DS_READ, 0x12345678u);
         } else {
@@ -3375,6 +3414,7 @@ int main(void)
     left_then_join_answered();
     join_unanswered();
     rejoin_within_window();
+    poll_never_waits();
     dead_line_redial();
     ordinary_traffic();
     load_without_room();
