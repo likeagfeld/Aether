@@ -88,8 +88,11 @@ int om_mus_recover(uint32_t ok_at_fail, uint32_t ok_now, uint32_t vb_since_fail,
 void om_mus_msg(char *out, uint32_t cap, const char *what, int rc)
 {
     uint32_t n = sizeof OM_MUS_NONE_MSG;
-    if (what || rc != -104) { om_msg_rc(out, cap, "MUSIC: ", what ? what : "BGM.MUS", rc); return; }   /* sd.h OM_SD_NOFILE
-                                                                 * (test_sndfmt checks it) */
+    if (what || (rc != -104 && rc != -105)) {                  /* sd.h OM_SD_NOFILE, and "no path": a card that never
+                                                                 * had music has no MUSIC folder (test_sndfmt) */
+        om_msg_rc(out, cap, "MUSIC: ", what ? what : "BGM.MUS", rc);
+        return;
+    }
     if (!cap) return;
     if (n > cap) n = cap;
     memcpy(out, OM_MUS_NONE_MSG, n - 1u);

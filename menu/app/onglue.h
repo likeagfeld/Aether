@@ -93,6 +93,7 @@ typedef struct {
     uint32_t gid[OM_GLUE_PICK];
     uint8_t nnot;                           /* and the room's games we have but not everyone does: their ids, and in */
     uint32_t nid[OM_GLUE_GAMES], nthr;      /* nthr bit k the helper's THEIRS (another member has nid[k]) */
+    char lwho[OM_NAME_MAX + 1];             /* the one other member those flags were read with ("": none, or several) */
     uint8_t touched;
     uint8_t page, have, rooms_gen, room_gen, inv_handle, n_inv;
     uint8_t inv[SB_MAX_ROOMS];              /* the rooms whose invite was announced */
@@ -157,8 +158,9 @@ uint16_t om_glue_pad(uint32_t frame);
 /* Change game's A on a game not everyone has. */
 const char *om_glue_missing(const om_glue *g, const om_onui *u, int k, char *out, uint32_t cap);
 /* ... and the one player who lacks it, when the helper's flags leave no doubt: we host, nobody else has it (no
- * THEIRS), and the room has one other member (the invited not counted). NULL: none, or not known who -- the helper
- * names them only in its news line, so in a room of three or more the menu cannot ask (FOR_RUDGER) */
+ * THEIRS), and the room has one other member (the invited not counted), the same one those flags were read with
+ * (the list is read once, the room moves on under it). NULL: none, or not known who -- the helper names them only
+ * in its news line, so in a room of three or more the menu cannot ask (FOR_RUDGER) */
 const char *om_glue_lacker(const om_glue *g, const om_onui *u, int k);
 /* The helper's WELCOME bit for "ROOMS carries each room's game's seats and how many are taken" -- Rudger's to
  * name (none in sbc.h yet: 0, so no helper has it). Without it a room's seats byte is the helper's 12 places, not

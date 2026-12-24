@@ -586,6 +586,18 @@ static void poll(om_glue *g, om_onui *u, uint32_t frame)
 }
 
 /* onui's request: the call, the name, or a room operation (ROOM_DO); the next POLL comes at once to show its result */
+/* the room's one other member (the invited are not in it yet): its place in room.m; -1 none, or more than one */
+static int sole_other(const om_onui *u)
+{
+    int i, m = -1;
+    for (i = 0; i < u->room.n; i++) {                      /* as om_glue_missing counts them */
+        if (!strcmp(u->room.m[i].name, u->me) || u->room.m[i].role == OM_RM_INVITED) continue;
+        if (m >= 0) return -1;                             /* two others: one of them, or both */
+        m = i;
+    }
+    return m;
+}
+
 static void act(om_glue *g, om_onui *u, uint32_t frame)
 {
     om_lact a = u->act;
@@ -694,20 +706,30 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
                     g->nid[g->nnot++] = gs.game[i].id;
                 }
         }
+        {   /* whom these flags were read with (om_glue_lacker): the one other member, if one */
+            int m = sole_other(u);
+            g->lwho[0] = 0;
+            if (m >= 0) strcpy(g->lwho, u->room.m[m].name);
+        }
         g->games_gen++;
         emit(u, OM_LE_GAMES, g->ngames, 0);
         break;
     }
     case OM_LA_SETGAME:                                    /* the helper moves the seats (set_game) */
-        if (a.a) {                                         /* the host's yes to "Remove NAME and play it?" (onui.h):
-                                                            * NAME out first, found again by name (the room may
-                                                            * have moved under the question; gone already: the
-                                                            * game alone). Not taken out: said below, and the game
-                                                            * is not asked for. b: the game's id */
-            int m = om_room_find(&u->room, u->rm);
+        if (a.a) {                                         /* the host's yes to "Remove NAME and play it?" (onui.h;
+                                                            * b: the game's id). The game FIRST: the helper judges
+                                                            * on the room as it is now, not as it was when the
+                                                            * list was read (review D1: BEN gone, CAL in his place
+                                                            * has the game -- taken, nobody removed). Refused with
+                                                            * "not everyone has it" and NAME still the one other
+                                                            * member of the last ROOM: NAME out, the game again.
+                                                            * Anything else: said below, nobody removed */
+            int m;
             if (!a.b) break;
-            if (m >= 0 && m < OM_ROOM_SLOTS && u->room.m[m].role != OM_RM_INVITED && strcmp(u->rm, u->me) &&
-                g->ridx[m] != 0xFFu && sbc_room_do(SB_RO_KICK, g->ridx[m], 0) < 0) break;
+            if (room_do_game(g, SB_RO_GAME, 0, a.b, g->rhandle, a.b) >= 0 || sbc_error != SB_E_NOT_IN_GAME) break;
+            m = sole_other(u);
+            if (m < 0 || m >= OM_ROOM_SLOTS || strcmp(u->room.m[m].name, u->rm) || g->ridx[m] == 0xFFu) break;
+            if (sbc_room_do(SB_RO_KICK, g->ridx[m], 0) < 0) break;
             room_do_game(g, SB_RO_GAME, 0, a.b, g->rhandle, a.b);
             break;
         }
@@ -888,13 +910,9 @@ int om_glue_prelaunch(om_glue *g, uint32_t *game)
 
 const char *om_glue_lacker(const om_glue *g, const om_onui *u, int k)
 {
-    const char *who = 0;
-    int i;
+    int m;
     if (!u->is_host || k < 0 || k >= g->nnot || ((g->nthr >> k) & 1u)) return 0;
-    for (i = 0; i < u->room.n; i++) {                      /* as om_glue_missing counts them */
-        if (!strcmp(u->room.m[i].name, u->me) || u->room.m[i].role == OM_RM_INVITED) continue;
-        if (who) return 0;                                 /* two others: one of them, or both */
-        who = u->room.m[i].name;
-    }
-    return who;
+    m = sole_other(u);
+    if (m < 0 || strcmp(u->room.m[m].name, g->lwho)) return 0;   /* not who the flags were read with (review D1) */
+    return u->room.m[m].name;
 }
