@@ -1,5 +1,7 @@
 /* menu/host-tests/test_keep.c -- the settings of a console with no card, in the save memory (app/keep.c), through the
  * menu's own persist.c. BSD-3-Clause. */
+#include <stdlib.h>
+#include <unistd.h>
 #include "th.h"
 #include "anim.h"
 #include "card.h"
