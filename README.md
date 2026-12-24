@@ -43,7 +43,7 @@ Aether Card Manager is its PC app (Windows, macOS, Linux). It sets up the SD car
 
 1. Download Aether Card Manager for your PC from the [Releases page](https://github.com/likeagfeld/Aether/releases). Take the newest release's file for your PC: **AetherCardManager-win-x64-...zip** for Windows, **AetherCardManager-osx-arm64-...zip** for a Mac with Apple silicon (**-osx-x64-** for Intel) and **AetherCardManager-linux-x64-...tar.gz** for Linux. ARM PCs use the `win-arm64` or `linux-arm64` file. Unpack it into a folder of its own.
 2. Format the SD card as FAT32 or exFAT, and copy your games onto it (see [Putting games on the card](#putting-games-on-the-card)).
-3. Open the Card Manager, pick the SD card and click **Prepare SD Card for Aether**.
+3. Open the Card Manager, pick the SD card and click **Prepare SD Card for Aether**. If the card has no Satiator menu (`/menu.bin`), it offers to add the official one; a `menu.bin` already on the card is never changed.
 4. Put the card in the Satiator and power on.
 
 ### Putting games on the card
