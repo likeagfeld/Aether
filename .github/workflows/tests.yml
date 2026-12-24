@@ -2,6 +2,8 @@
 # A push to claude/<name> runs them; "Run workflow" with mutation ticked runs the prove_fail.py scripts instead, and
 # with jobs filled in runs only those suites (gh workflow run tests.yml --ref claude/<name> -f jobs=tools,manager).
 # Tests that need an image, a built hook or build/ output skip themselves and say why (-v / -rs print each reason).
+# Every job ends with the skip guard (.github/skips/guard.py): the tests it skipped are pinned by name and reason in
+# .github/skips/<job>.txt, listed in the job summary, and a skip the pin does not name fails the job.
 name: tests
 on:
   push:
@@ -68,7 +70,10 @@ jobs:
             mods=$(sed -n 's/^MODS=\${\*:-\(.*\)}$/\1/p' py37.sh)
             test -n "$mods"
           fi
-          python -m unittest -v $mods
+          python "$GITHUB_WORKSPACE/.github/skips/unittest_skips.py" -v $mods
+      - name: the skipped tests are the pinned ones (.github/skips/helper-<python>.txt)
+        if: ${{ !cancelled() }}
+        run: python .github/skips/guard.py check helper-${{ matrix.python }}
 
   # The other online suites: the service, the disc tools, the hooks' host tests and the switchboard's C host tests.
   online:
@@ -85,8 +90,9 @@ jobs:
       - run: python -m pip install Pillow==12.2.0
       - name: service, tools
         run: |
-          python -m unittest discover -v -s online/service
-          python -m unittest discover -v -s online/tools
+          python -m unittest discover -v -s .github/skips
+          SKIPS_LABEL=online/service python .github/skips/unittest_skips.py discover -v -s online/service
+          SKIPS_LABEL=online/tools python .github/skips/unittest_skips.py discover -v -s online/tools
       - name: hooks (patches/common/tests, then each game)
         if: ${{ !cancelled() }}
         run: |
@@ -94,15 +100,21 @@ jobs:
           for d in online/patches/common/tests online/patches/*/; do
             ls "$d"/test_*.py > /dev/null 2>&1 || continue
             echo "::group::$d"
-            (cd "$d" && python -m unittest -v) || bad="$bad $d"
+            (cd "$d" && SKIPS_LABEL="${d%/}" python "$GITHUB_WORKSPACE/.github/skips/unittest_skips.py" -v) || bad="$bad $d"
             echo "::endgroup::"
           done
           test -z "$bad" || { echo "failed:$bad"; exit 1; }
       - name: switchboard panel and card (C)
         if: ${{ !cancelled() }}
         run: |
-          sh online/sb/panel/tests/run.sh
-          sh online/sb/aether/tests/run.sh
+          mkdir -p build/skips
+          sh online/sb/panel/tests/run.sh 2>&1 | tee build/skips/panel.out
+          sh online/sb/aether/tests/run.sh 2>&1 | tee build/skips/aether.out
+          python .github/skips/guard.py text online/sb/panel/tests/run.sh build/skips/panel.out
+          python .github/skips/guard.py text online/sb/aether/tests/run.sh build/skips/aether.out
+      - name: the skipped tests are the pinned ones (.github/skips/online.txt)
+        if: ${{ !cancelled() }}
+        run: python .github/skips/guard.py check online
 
   # menu/host-tests on Debian 12's GCC 12.2, the compiler tools/hosttest.sh uses (its image adds only the SH-2 one).
   menu:
@@ -117,7 +129,12 @@ jobs:
       # test_ponbake first and alone: it makes every generated source once; then the other binaries in parallel
       - run: |
           make -C menu/host-tests clean ../../build/host-tests/test_ponbake
-          make -C menu/host-tests -j"$(nproc)" --output-sync=target run
+          mkdir -p build/skips
+          make -C menu/host-tests -j"$(nproc)" --output-sync=target run 2>&1 | tee build/skips/menu.out
+          python3 .github/skips/guard.py text menu/host-tests build/skips/menu.out
+      - name: the skipped tests are the pinned ones (.github/skips/menu.txt)
+        if: ${{ !cancelled() }}
+        run: python3 .github/skips/guard.py check menu
 
   tools:
     if: ${{ !inputs.mutation && (inputs.jobs == '' || contains(format(',{0},', inputs.jobs), ',tools,')) }}
@@ -131,7 +148,14 @@ jobs:
       - run: python -m pip install -e "tools[test]"
       - working-directory: tools
         # out of scope here: that test joins a path onto a W: root, which pwsh has only on Windows with a W: drive
-        run: python -m pytest -rs --deselect tests/test_package_ps1.py::test_an_absolute_OutDir_is_used_as_it_is
+        run: >
+          python -m pytest -rs --junitxml=../build/skips/tools.xml
+          --deselect tests/test_package_ps1.py::test_an_absolute_OutDir_is_used_as_it_is
+      - if: ${{ !cancelled() }}
+        run: python .github/skips/guard.py junit build/skips/tools.xml
+      - name: the skipped tests are the pinned ones (.github/skips/tools.txt)
+        if: ${{ !cancelled() }}
+        run: python .github/skips/guard.py check tools
 
   manager:
     if: ${{ !inputs.mutation && (inputs.jobs == '' || contains(format(',{0},', inputs.jobs), ',manager,')) }}
@@ -149,7 +173,13 @@ jobs:
       # .NET 10 process lists the folder all the same (measured), so its "unreadable folder" never exists
       - run: >
           dotnet test manager/VibeMenuCardManager.slnx --logger "console;verbosity=normal"
+          --logger trx --results-directory build/skips/trx
           --filter "FullyQualifiedName!~An_unreadable_source_folder_stops_the_import"
+      - if: ${{ !cancelled() }}
+        run: python .github/skips/guard.py trx build/skips/trx
+      - name: the skipped tests are the pinned ones (.github/skips/manager.txt)
+        if: ${{ !cancelled() }}
+        run: python .github/skips/guard.py check manager
 
   # The Card Manager's updater for Linux and a Mac is a /bin/sh script: its tests with a real sh (the Windows job
   # skips them: Git's sh there is a stand-in).
@@ -164,7 +194,13 @@ jobs:
         with: { dotnet-version: "10.0.x" }
       - run: >
           dotnet test manager/VibeMenuCardManager.Tests/VibeMenuCardManager.Tests.csproj --logger "console;verbosity=normal"
+          --logger trx --results-directory build/skips/trx
           --filter "FullyQualifiedName~Tests.Update|FullyQualifiedName~UpdateCheckTests|FullyQualifiedName~OlderVersion"
+      - if: ${{ !cancelled() }}
+        run: python3 .github/skips/guard.py trx build/skips/trx
+      - name: the skipped tests are the pinned ones (.github/skips/manager-linux.txt)
+        if: ${{ !cancelled() }}
+        run: python3 .github/skips/guard.py check manager-linux
 
   # Manual only. The games', the hooks' common and the panel's scripts one after the other in one job (seconds to two
   # minutes each); the helper's (781 mutations, over an hour in one piece) in eight parts side by side. Every script
