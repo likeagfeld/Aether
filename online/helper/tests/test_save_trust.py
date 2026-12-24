@@ -18,6 +18,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SB = test_lobby.SB
 sb = test_lobby.sb
 NAME, MAX = "GAREGGA_ON", 0x14D0
+NONE, FAILED = -1, -2       # sbc.h SB_SAVE_*
 STALE = b"SAV1" + struct.pack(">HH", 16, 1)     # cbupraw_main.c's earlier session: a 16-byte save, own
 
 
@@ -137,26 +138,38 @@ class Pieces(unittest.TestCase):
         for has in (1, sb.SAVE_OWN):
             got = self.get(400, lambda off, n: struct.pack(">BHH", has, 300, off) + blob[off:off + n])
             self.assertEqual(got, (300, int(has == sb.SAVE_OWN), 0, blob))
-        self.assertEqual(self.get(400, lambda off, n: struct.pack(">BHH", 0, 0, 0))[0], -1)
-        self.assertEqual(self.get(299, lambda off, n: struct.pack(">BHH", 1, 300, off) + blob[off:off + n])[0], -1)
+        self.assertEqual(self.get(400, lambda off, n: struct.pack(">BHH", 0, 0, 0))[0], NONE)
+        self.assertEqual(self.get(299, lambda off, n: struct.pack(">BHH", 1, 300, off) + blob[off:off + n])[0], FAILED)
+
+    def test_only_the_helpers_word_is_no_save(self):
+        blob = bytes(range(200))
+
+        def then(second):               # the first piece as it should be, then `second`
+            return self.get(400, lambda off, n: struct.pack(">BHH", 2, 200, 0) + blob[:100] if off == 0 else second)
+        self.assertEqual(then(struct.pack(">BHH", 0, 0, 0))[:3], (FAILED, 0, 0))     # the session ended meanwhile
+        self.assertEqual(then(struct.pack(">BHH", 2, 200, 0) + blob[:100])[0], FAILED)      # another offset
+        self.assertEqual(then(struct.pack(">BHH", 2, 200, 100))[0], FAILED)                 # no byte in it
+        self.assertEqual(then(b"")[0], FAILED)
+        self.assertEqual(self.get(400, lambda off, n: b"\0\0\0")[0], FAILED)                # too short to be the word
+        self.assertEqual(self.get(400, lambda off, n: struct.pack(">BHH", 2, 0, 0)), (0, 1, 0, b""))    # an empty one
 
     def test_a_piece_past_the_total_is_refused_and_nothing_lands_past_the_buffer(self):
         got = self.get(10, lambda off, n: struct.pack(">BHH", 1, 10, off) + b"\x77" * 121)
-        self.assertEqual(got[:3], (-1, 0, 0))
+        self.assertEqual(got[:3], (FAILED, 0, 0))
         blob = b"\x66" * 150
 
         def last_long(off, n):          # the second piece runs 21 bytes past the 150
             return struct.pack(">BHH", 1, 150, off) + (blob[:100] if off == 0 else b"\x77" * 71)
-        self.assertEqual(self.get(150, last_long)[:3], (-1, 0, 0))
+        self.assertEqual(self.get(150, last_long)[:3], (FAILED, 0, 0))
 
     def test_a_total_that_changes_between_pieces_is_refused(self):
         def shrink(off, n):
             return struct.pack(">BHH", 1, 200 if off == 0 else 150, off) + b"\x55" * (100 if off == 0 else 50)
-        self.assertEqual(self.get(400, shrink)[0], -1)
+        self.assertEqual(self.get(400, shrink)[0], FAILED)
 
         def grow(off, n):
             return struct.pack(">BHH", 1, 150 if off == 0 else 400, off) + b"\x55" * 100
-        self.assertEqual(self.get(400, grow)[0], -1)
+        self.assertEqual(self.get(400, grow)[0], FAILED)
 
 
 if __name__ == "__main__":

@@ -7223,6 +7223,10 @@ class Lockstep:
                     self.shared = b""
                 elif total != LS_NO_SAVE and total <= SAVE_MAX:
                     self.save_buf, self.save_crc = bytearray(total), crc
+                elif total != LS_NO_SAVE:
+                    self.save_buf, self.save_crc = bytearray(), None    # never whole: no START without it
+                    log.warning("lockstep %08X: the host's save is %d bytes, over %d: our Saturn does not start", sid,
+                                total, SAVE_MAX)
         if self.edge is None:
             self._send_in()
 
@@ -12884,10 +12888,16 @@ class Helper:
                      "%d bytes" % total if total else "none")
         return self._ok(seq)
 
-    def _save_q(self, seq, body):
+    def _ls_offered(self, call):
+        """The session is the one whose START this call last had, its save here: its SAVE? and GO go through. False: it
+        began again since, or still waits for the host's save."""
+        ls = self.links.ls
+        return not ls.save_wait and call.get("ls_offered", ls.sid) == ls.sid
+
+    def _save_q(self, call, seq, body):
         """SAVE? off u16 [piece u8] -> SAVE has u8 (0: no shared save in this session; SAVE_OWN: it is our Saturn's
         own, the host's, so its game writes it back), total u16, off u16, piece (SAVE_PIECE, or the size asked for up to
-        SAVE_PIECE_MAX)."""
+        SAVE_PIECE_MAX). E_BUSY, never 0, for a session that is not (yet) the Saturn's to start (_ls_offered)."""
         if len(body) < 2:
             return self._error(seq, E_BAD_BODY)
         off = struct.unpack(">H", body[:2])[0]
@@ -12895,7 +12905,11 @@ class Helper:
         if self.links:
             self.links.save_t = self.links.clock()
         ls = self.links.ls if self.links else None
-        blob = ls.shared if ls is not None and ls.sid is not None and not ls.save_wait else None
+        live = ls is not None and ls.sid is not None
+        if live and not self._ls_offered(call):
+            log.info("SAVE?: refused, the session is not the one our Saturn was offered")
+            return self._error(seq, E_BUSY)
+        blob = ls.shared if live else None
         if blob is None:
             return encode(T_SAVE, seq, struct.pack(">BHH", 0, 0, 0))
         has = SAVE_OWN if ls.host else 1
@@ -13013,7 +13027,7 @@ class Helper:
         if ftype == T_SAVE_PUT:
             return self._save_put(call, seq, body)
         if ftype == T_SAVE_Q:
-            return self._save_q(seq, body)
+            return self._save_q(call, seq, body)
         if ftype == T_SET_NAME:
             raw, _ = _lenstr(body, 0, 12)
             name = _ascii(raw).strip() if raw is not None else ""
@@ -13049,6 +13063,7 @@ class Helper:
             ls = self.links.ls if self.links else None
             if ls and ls.pending and not ls.save_wait and ls.game == self.game:
                 start = ls.pending
+                call["ls_offered"] = ls.sid
             if start:
                 return encode(T_START, seq, start)
             load = self._load_body()
@@ -13140,7 +13155,7 @@ class Helper:
                 err = self.links.ready(idx, game)
                 return self._error(seq, err) if err else self._ok(seq)
             if self.links.ls and self.links.ls.pending:
-                if not self.links.ls.go(game):
+                if not self._ls_offered(call) or not self.links.ls.go(game):
                     return self._error(seq, E_NO_MATCH)
                 call["ls_go"] = self.links.slow_back = True
                 return encode(T_GO_ACK, seq)

@@ -108,10 +108,10 @@ class BupRaw(unittest.TestCase):
         self.assertEqual([self.own(m, 0, 0) for m in (0, 236, -1)], [0, 0, 0])        # a guest never
 
     def test_the_switchboard_asks_before_it_stages(self):
-        src = open(os.path.join(SB, "main.c")).read().split("static void helper_start(")[1].split("\n}\n")[0]
-        self.assertRegex(src, r"int mine = bupraw_find\(bupraw_internal, g_save_name, .*\n"
-                              r"\s+int got = sbc_save_get\(.*&g_save_own\);\n"
-                              r"\s+g_save_own = bupraw_own\(mine, got, g_save_own\);\n")
+        """saves_take reads the real file before the shared save comes over it; test_saves runs it."""
+        src = open(os.path.join(SB, "main.c")).read()
+        self.assertEqual(src.count("saves_take(bupraw_internal, g_save_name, g_save, "), 1)
+        self.assertNotIn("sbc_save_", src)
 
     def test_a_session_gets_the_own_save_else_the_disc_default(self):
         own = b"own save " * 10

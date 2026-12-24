@@ -10,6 +10,7 @@
 #include "igrkeep.h"
 #include "look.h"
 #include "panel/panel.h"
+#include "saves.h"
 #include "patches/common/igrdiag.h"
 #include "sbc.h"
 
@@ -75,7 +76,7 @@ int igr_diag_keep_line(char* o, uint32_t front) { (void)o; (void)front; return 0
 int bupraw_find(uint8_t (*rd)(uint32_t), const char* n, uint8_t* o, int m) { (void)rd; (void)n; (void)o; (void)m; return 0; }
 int bupraw_share(uint8_t* s, int n, int m, const uint8_t* d, int l) { (void)s; (void)m; (void)d; (void)l; return n; }
 uint8_t bupraw_internal(uint32_t i) { (void)i; return 0; }
-bool sbc_save_put(const uint8_t* s, int n) { (void)s; (void)n; return true; }
+bool saves_send(const uint8_t* s, int n) { (void)s; (void)n; return true; }
 bool sbc_my_game(uint32_t id, const char* title) { own += id == BM && !strcmp(title, my_title()); return true; }
 
 bool sbc_my_games(uint8_t gen, int total, const char* (*game_at)(int i, uint32_t* id))

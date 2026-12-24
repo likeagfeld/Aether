@@ -20,6 +20,15 @@ sed -n -e '/^static bool no_guard(void)/p' -e '/^static bool lite(void)/p' -e '/
 cc -std=c99 -Wall -Wextra -Werror -I"$OUT" -I"$TOP" -I"$TOP/.." -I"$TOP/../helper/tests/stub" \
     -o "$OUT/test_main_hello" "$HERE/test_main_hello.c"
 "$OUT/test_main_hello"
+sed -n -e '/^#define COLS /p' -e '/^typedef struct { char b\[COLS\]/p' -e '/^static void ls(line_t/p' \
+    -e '/^static void lout(/,/^}$/p' -e '/^static char g_result\[/p' -e '/^static void set_result(/,/^}$/p' \
+    -e '/^enum { START_OVER, /p' -e '/^#define SAVE_OFFERS /p' -e '/^static uint32_t g_lost_of;/p' \
+    -e '/^static uint8_t  g_lost;/p' -e '/^static uint32_t session_of(/p' -e '/^static bool start_lost(/p' \
+    -e '/^static int start_save(/,/^}$/p' -e '/^static int helper_start(/,/^}$/p' -e '/^static bool pn_start(/,/^}$/p' \
+    -e '/^static bool start_only_over(/p' "${MAIN_SRC:-$TOP/main.c}" > "$OUT/main_start.inc"
+cc -std=c99 -Wall -Wextra -Werror -I"$OUT" -I"$TOP" -I"$TOP/.." -I"$TOP/../helper/tests/stub" \
+    -o "$OUT/test_main_start" "$HERE/test_main_start.c"
+"$OUT/test_main_start"
 # mkmanifest.py finds the disc's version by this literal in the built image
 if grep -q 'ls(&l, "v" LOBBY_VERSION)' "${MAIN_SRC:-$TOP/main.c}"; then echo "main version literal: 1 checks, 0 failed"
 else echo "main version literal: 1 checks, 1 failed"; exit 1; fi

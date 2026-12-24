@@ -23,6 +23,7 @@ SATRET = os.path.join(SB, "satret.c")
 IGRKEEP = os.path.join(SB, "igrkeep.c")
 LAUNCH = os.path.join(SB, "launch.c")
 BUPRAW = os.path.join(SB, "bupraw.c")
+SAVES = os.path.join(SB, "saves.c")
 CDREAD = os.path.join(SB, "cdread.c")
 CDWAIT = os.path.join(SB, "cdwait.h")
 SATBOOT = os.path.join(SB, "satboot.c")
@@ -43,6 +44,19 @@ MUTATIONS = [
     (BUPRAW, "bupraw: a broken save is no save", "return s.bad ? -1 :", "return s.bad ? 0 :"),
     (BUPRAW, "bupraw: one too long is no save", "        if (size > (uint32_t)(max - BUPRAW_DIR))\n            return -1;",
      "        if (size > (uint32_t)(max - BUPRAW_DIR))\n            return 0;"),
+    (SBC, "saves: a refusal is no save", "        if (n < 5 || !r[0]) return SB_SAVE_FAILED;", "        if (n < 5 || !r[0]) return SB_SAVE_NONE;"),
+    (SBC, "saves: a session gone mid-way has no save", "if (n >= 5 && !r[0] && !off) return SB_SAVE_NONE;", "if (n >= 5 && !r[0]) return SB_SAVE_NONE;"),
+    (SBC, "saves: the helper's none is a failure", "if (n >= 5 && !r[0] && !off) return SB_SAVE_NONE;", ""),
+    (SAVES, "saves: a save that failed is none", "    if (got == SB_SAVE_FAILED || (got > 0 && !n)) return SAVES_FAILED;", "    if (got > 0 && !n) return SAVES_FAILED;"),
+    (SAVES, "saves: another disc's save is none", "    if (got == SB_SAVE_FAILED || (got > 0 && !n)) return SAVES_FAILED;", "    if (got == SB_SAVE_FAILED) return SAVES_FAILED;"),
+    (SAVES, "saves: the host's file is read after the shared save came", "    int mine = bupraw_find(rd, name, save, max);\n    int got = sbc_save_get(save, max, &ours);\n",
+     "    int got = sbc_save_get(save, max, &ours);\n    int mine = bupraw_find(rd, name, save, max);\n"),
+    (SAVES, "saves: a save is sent once", "#define SEND_TRIES 3", "#define SEND_TRIES 1"),
+    (PY, "saves: a helper still waiting says there is none", "        return not ls.save_wait and call.get(\"ls_offered\", ls.sid) == ls.sid", "        return call.get(\"ls_offered\", ls.sid) == ls.sid"),
+    (PY, "saves: the next session takes the last one's GO", "        return not ls.save_wait and call.get(\"ls_offered\", ls.sid) == ls.sid", "        return not ls.save_wait"),
+    (PY, "saves: GO before the save is here", "                if not self._ls_offered(call) or not self.links.ls.go(game):", "                if not self.links.ls.go(game):"),
+    (PY, "saves: SAVE? of another session answered", "        if live and not self._ls_offered(call):", "        if False:"),
+    (PY, "saves: a save too long is none", "                    self.save_buf, self.save_crc = bytearray(), None ", "                    pass "),
     (PY, "switch: no stop frame", "            self.relay.hold = f if self.relay.hold is None else min(self.relay.hold, f)\n",
      "            pass\n"),
     (PY, "switch: no run in LS_IN", "                self.runs[seat] = -1 if run == 0xFFFFFFFF else run", "                pass"),
@@ -2168,6 +2182,7 @@ LAB_ENV[MENU_SBC] = "MENU_SBC_UNDER_TEST"
 LAB_ENV[IGRKEEP] = "IGRKEEP_UNDER_TEST"
 LAB_ENV[LAUNCH] = "LAUNCH_UNDER_TEST"
 LAB_ENV[BUPRAW] = "BUPRAW_UNDER_TEST"
+LAB_ENV[SAVES] = "SAVES_UNDER_TEST"
 LAB_ENV[CDREAD] = "CDREAD_UNDER_TEST"
 LAB_ENV[CDWAIT] = "CDWAIT_UNDER_TEST"
 LAB_ENV[CDBOOT] = "CDBOOT_UNDER_TEST"
@@ -2321,6 +2336,8 @@ def main():
                 mods = ["test_launch"]
             elif what.startswith("bupraw:"):
                 mods = ["test_bupraw", "test_save_trust"]
+            elif what.startswith("saves:"):
+                mods = ["test_saves"]
             elif what.startswith("satret:"):
                 mods = ["test_satret"]
             elif what.startswith("cdread:"):

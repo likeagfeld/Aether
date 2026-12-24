@@ -354,17 +354,19 @@ int sbc_save_get(uint8_t* out, int max, bool* own)
 {
     uint8_t q[3], r[SB_MAX_BODY];
     int off = 0, total = 0;
+    *own = false;
     do {
         q[0] = (uint8_t)(off >> 8); q[1] = (uint8_t)off; q[2] = SAVE_GET_PIECE;
         int n = request(SB_T_SAVE_Q, q, 3, SB_T_SAVE, r, sizeof(r), 3);
-        if (n < 5 || !r[0]) return -1;
-        *own = r[0] == SB_SAVE_OWN;
-        if (off && (r[1] << 8 | r[2]) != total) return -1;
+        if (n >= 5 && !r[0] && !off) return SB_SAVE_NONE;
+        if (n < 5 || !r[0]) return SB_SAVE_FAILED;
+        if (off && (r[1] << 8 | r[2]) != total) return SB_SAVE_FAILED;
         total = r[1] << 8 | r[2];
-        if (total > max || (r[3] << 8 | r[4]) != off || (total && n == 5) || n - 5 > total - off) return -1;
+        if (total > max || (r[3] << 8 | r[4]) != off || (total && n == 5) || n - 5 > total - off) return SB_SAVE_FAILED;
         memcpy(out + off, r + 5, (size_t)(n - 5));
         off += n - 5;
     } while (off < total);
+    *own = r[0] == SB_SAVE_OWN;
     return total;
 }
 

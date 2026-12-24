@@ -255,8 +255,10 @@ int  sbc_room_do(uint8_t op, uint8_t a, uint32_t b);     /* -1: refused (sbc_err
 int  sbc_room_wait(bool yes);                  /* join (or leave) the wait line: SB_RO_WAIT / SB_RO_UNWAIT */
 /* Our save for this disc, in pieces (n 0: there is none). Helpers with SB_CAP_SAVE. */
 bool sbc_save_put(const uint8_t* save, int n);
-/* The session's shared save into out: its length, or -1 when the session has none (or no answer); *own: it is this
- * console's own (we are the lockstep host). */
+/* The session's shared save into out: its length, SB_SAVE_NONE only when the helper says the session has none, or
+ * SB_SAVE_FAILED (no answer, a refusal, pieces that do not fit): the others may have one. *own: it is this console's
+ * own (we are the lockstep host). */
+enum { SB_SAVE_NONE = -1, SB_SAVE_FAILED = -2 };
 int  sbc_save_get(uint8_t* out, int max, bool* own);
 /* PAD's body (seq u8, pad u16 in smpcpad.h's bit order, fields u8), from a control frame or the link test's LT_CTRL:
  * held for that many fields, only while the helper's WELCOME said SB_CAP_DEBUG; a repeated seq is ignored. */

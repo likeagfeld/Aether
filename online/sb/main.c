@@ -23,6 +23,7 @@
 #include "cdread.h"
 #include "aether/cover.h"
 #include "bupraw.h"
+#include "saves.h"
 #include "satret.h"
 #include "igrkeep.h"
 #include "patches/common/igrdiag.h"
@@ -669,7 +670,7 @@ static bool helper_hello(void)
     if (g_save_addr && (sbc_helper_caps & SB_CAP_SAVE)) {
         int n = bupraw_find(bupraw_internal, g_save_name, g_save, BUPRAW_DIR + g_save_max);
         n = bupraw_share(g_save, n, BUPRAW_DIR + g_save_max, g_save_def, g_save_deflen);   /* a broken one: the default */
-        (void)sbc_save_put(g_save, n);
+        (void)saves_send(g_save, n);
     }
     g_helper = true;
     return true;
@@ -800,19 +801,39 @@ static bool to_satiator(void)
     return r != -1 && r != -3;
 }
 
-/* Both players chose this game: GO, then the agreement end to end over the relay, then the game.
- * Returns only if it did not start, with the helper called again. */
-static void helper_start(const sb_start_t* s)
+enum { START_OVER, START_AGAIN, START_LOST };    /* helper_start's: it ended; the helper offers it again; no more */
+#define SAVE_OFFERS 3
+static uint32_t g_lost_of;                  /* the session whose save did not come ... */
+static uint8_t  g_lost;                     /* ... in this many offers of its START */
+
+static uint32_t session_of(const sb_start_t* s) { return s->seed2 ? s->seed2 : s->seed; }
+/* No SAVE? for such a START: each one keeps the helper waiting for us 20 s more. */
+static bool start_lost(const sb_start_t* s) { return g_lost >= SAVE_OFFERS && g_lost_of == session_of(s); }
+
+/* The session's shared save, before GO: START_OVER, go on; else it did not arrive and the start is not taken. */
+static int start_save(const sb_start_t* s)
 {
-    const char* why = 0;
     g_save_len = 0;
     g_save_own = false;
-    if (s->game == P->match_id && s->master == SB_LOCKSTEP && g_save_addr && (sbc_helper_caps & SB_CAP_SAVE)) {
-        int mine = bupraw_find(bupraw_internal, g_save_name, g_save, BUPRAW_DIR + g_save_max);
-        int got = sbc_save_get(g_save, BUPRAW_DIR + g_save_max, &g_save_own);
-        g_save_own = bupraw_own(mine, got, g_save_own);
-        g_save_len = bupraw_session(g_save, got, g_save_name, BUPRAW_DIR + g_save_max);
+    if (s->game != P->match_id || s->master != SB_LOCKSTEP || !g_save_addr) return START_OVER;
+    if (g_lost_of != session_of(s)) g_lost = 0;
+    g_lost_of = session_of(s);
+    if (sbc_helper_caps & SB_CAP_SAVE) {
+        int n = saves_take(bupraw_internal, g_save_name, g_save, BUPRAW_DIR + g_save_max, &g_save_own);
+        if (n != SAVES_FAILED) { g_save_len = n; return START_OVER; }
     }
+    if (++g_lost < SAVE_OFFERS) return START_AGAIN;
+    set_result("The save didn't arrive. Try again.", 0);
+    return START_LOST;
+}
+
+/* Both players chose this game: GO, then the agreement end to end over the relay, then the game.
+ * Returns only if it did not start: START_OVER with the helper called again, else before GO with the call still up. */
+static int helper_start(const sb_start_t* s)
+{
+    const char* why = 0;
+    int save = start_save(s);
+    if (save != START_OVER) return save;
     if (s->game != P->match_id) why = "another game";
     else if (!sbc_go(s->idx, s->game)) why = sbc_error == SB_E_NO_MATCH ? "it was cancelled" : "no answer";
     else if (s->master == SB_LOCKSTEP) {
@@ -835,6 +856,7 @@ static void helper_start(const sb_start_t* s)
     set_result("Could not start: ", why);
     g_helper = false;
     (void)helper_call();
+    return START_OVER;
 }
 
 /* ---- the panel's loop: on the helper's call, or offering the disc's own calls ---- */
@@ -846,8 +868,8 @@ static void pn_online(void)
     else panel_set_online(&PN, 0, g_why, g_named ? g_me : 0);
 }
 
-/* A START for this disc: helper_start returns only if the game did not start. */
-static void pn_start(const sb_start_t* s)
+/* A START for this disc: helper_start returns only if the game did not start. True: the helper offers it again. */
+static bool pn_start(const sb_start_t* s)
 {
     char cap[PANEL_CAPTION_MAX];
     line_t l = { .n = 0 };                  /* the card shows the game above: the step and who with */
@@ -855,11 +877,19 @@ static void pn_start(const sb_start_t* s)
     lout(&l, cap, PANEL_CAPTION_MAX);
     say(cap);
     screen_fade_out();                      /* over GO's round trip and the launch */
-    helper_start(s);
+    int r = helper_start(s);
+    if (r == START_LOST && PN.start_only) {     /* this disc goes back to the menu: no box to read */
+        say(g_result);
+        wait_frames(4u * g_fps);
+    }
     panel_busy(&PN, 0);
     pn_online();
-    if (!PN.start_only) panel_message(&PN, "Online", g_result);
+    if (r != START_AGAIN && !PN.start_only) panel_message(&PN, "Online", g_result);
+    return r == START_AGAIN;
 }
+
+/* The start this disc was booted for is over (r: panel_poll's), or the call is; one offered again is not. */
+static bool start_only_over(int r, bool again) { return PN.start_only && ((r == 2 && !again) || !g_helper); }
 
 /* A LOAD (a Satiator): find the game's folder on the SD card, say LOADING, mount and boot it. Returns only if the boot
  * did not happen; this disc is then put back in the drive. */
@@ -1036,10 +1066,13 @@ static void __attribute__((noreturn)) panel_ui(void)
             } else {
                 misses = 0;
             }
-            if (r == 2 && PN.start.game == P->match_id) { pending_until = 0; pn_start(&PN.start); }
-            else if (r == 2) (void)sbc_unready();
+            bool again = false;
+            if (r == 2 && PN.start.game == P->match_id) {
+                pending_until = 0;
+                again = start_lost(&PN.start) || pn_start(&PN.start);
+            } else if (r == 2) (void)sbc_unready();
             /* we left a game, or the start this disc was booted for did not happen: back to the Satiator menu */
-            if ((r == 3 && PN.load.game == SB_PICK_LOBBY) || (PN.start_only && (r == 2 || !g_helper))) {
+            if ((r == 3 && PN.load.game == SB_PICK_LOBBY) || start_only_over(r, again)) {
                 pn_back_to_menu();
                 backoff = 0;
                 retry_at = g_frames;
