@@ -48,7 +48,8 @@ area, and buffers), so the IP tail cannot hold a hook. The copy of Aether's stub
 - **Arming**: until the boot task's scene (0x06056630) reaches 8 (the intro, title, menus and play), each console runs
   its own boot (hook_step calls the frame wait and the stock cook). The logo scene runs from the vblank-in and its end,
   and the load that follows, land on different passes on different consoles. At the first scene-8 pass the hook
-  zeroes the pass count (0x06036120), seeds the game's random word (0x0603613C) with the session seed and arms.
+  zeroes the pass count (0x06036120), seeds the game's random word (0x0603613C) with the session seed, sets both blocks
+  to an idle pad's (the boot's own pad cook left this console's pad there) and arms.
 - **The step**, once a main-loop pass after the frame wait: waits while the music's command flag (0x06055E6C) is set
   (the vblank-out runs the CD-DA and sound queue; the intro and the menus wait on that flag, so without the wait a
   scene ends on whichever pass the drive finished), takes this console's pad (the first port holding a pad in SBL's

@@ -3,6 +3,7 @@
  *   game PAD                    the game's held word for a bundle pad (hex)
  *   block W0 W1 W2 W3 PAD       a player's four words after a step (hex)
  *   check STEPS STATE PADS      the check word (hex)
+ *   arm SEAT T S P X W0 W1 W2 W3 PAD   a block holding those bytes and words, armed, then one step of PAD (hex)
  *   seats SEED                  START's seed -> the room's seats (hex)
  */
 #include <stdio.h>
@@ -13,7 +14,7 @@
 int main(void)
 {
     char cmd[32];
-    unsigned int a, b, c, d, e;
+    unsigned int a, b, c, d, e, f, g, h, k, m;
     sfa_u16 w[4];
 
     while (scanf("%31s", cmd) == 1) {
@@ -27,7 +28,18 @@ int main(void)
             printf("%04x %04x %04x %04x\n", w[0], w[1], w[2], w[3]);
         } else if (!strcmp(cmd, "check") && scanf("%x %x %x", &a, &b, &c) == 3)
             printf("%08x\n", (unsigned)sfa_check((sfa_u32)a, (sfa_u32)b, (sfa_u32)c));
-        else if (!strcmp(cmd, "seats") && scanf("%x", &a) == 1)
+        else if (!strcmp(cmd, "arm") && scanf("%x %x %x %x %x %x %x %x %x %x", &a, &b, &c, &d, &e, &f, &g, &h, &k, &m) == 10) {
+            unsigned char buf[12];
+            sfa_u16 *bw = (sfa_u16 *)(buf + 4);
+
+            buf[0] = (unsigned char)b, buf[1] = (unsigned char)c, buf[2] = (unsigned char)d, buf[3] = (unsigned char)e;
+            bw[0] = (sfa_u16)f, bw[1] = (sfa_u16)g, bw[2] = (sfa_u16)h, bw[3] = (sfa_u16)k;
+            sfa_idle(buf, (int)a);
+            printf("%02x%02x%02x%02x %04x %04x %04x %04x | ", buf[0], buf[1], buf[2], buf[3], bw[0], bw[1], bw[2], bw[3]);
+            sfa_head(buf, (int)a);
+            sfa_block(bw, sfa_game_pad((sfa_u16)m));
+            printf("%02x%02x%02x%02x %04x %04x %04x %04x\n", buf[0], buf[1], buf[2], buf[3], bw[0], bw[1], bw[2], bw[3]);
+        } else if (!strcmp(cmd, "seats") && scanf("%x", &a) == 1)
             printf("%d\n", sfa_seed_seats((unsigned long)a));
         else
             printf("?\n");

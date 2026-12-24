@@ -81,6 +81,22 @@ def run_host(script, edits=None):
         shutil.rmtree(str(tmp), ignore_errors=True)
 
 
+# What a console's stock cook leaves in a block before arming: (seat, [type, size, port, spare, held, before, pressed,
+# released], the bundle pad of the first step): a normal pad, a 3D pad, none, buttons held, the wrong port, a spare byte.
+ARM_PLAN = [(s_, j, p_) for s_ in (0, 1) for j, p_ in (
+    ([0, 2, s_, 0, 0, 0, 0, 0], 0), ([0x10, 5, s_, 0, 0, 0, 0, 0], 0), ([0xF0, 0, 0, 0, 0, 0, 0, 0], 0),
+    ([0, 2, s_, 0, 0x0400, 0, 0x0400, 0], 0), ([0x10, 5, s_, 0, 0xFFF8, 0xF000, 0x0F00, 0x1234], 0),
+    ([0, 2, 1 - s_, 0xFF, 0x8000, 0x8000, 0, 0], 0), ([0, 2, s_, 0, 0x0400, 0, 0x0400, 0], 0x0400),
+    ([0x10, 5, s_, 0x5A, 0, 0x0200, 0, 0x0200], 0x0200), ([0xE1, 2, 3, 1, 0x0100, 0x0100, 0x0100, 0x0100], 0xFFFF))]
+
+
+def arm_expect(seat, pad):
+    """A block armed, then stepped once with the bundle's pad: the idle block, then the step from it (no edge but the
+    pad's own press), whatever the console's own boot left."""
+    g = game_of(pad)
+    return "%02x%02x%02x%02x 0000 0000 0000 0000 | 00%02x%02x00 %04x 0000 %04x 0000" % (0, 2, seat, 0, 2, seat, g, g)
+
+
 def plan():
     """(case, command, expected line)."""
     out = []
@@ -98,6 +114,8 @@ def plan():
                  ([0x0600, 0x0400, 0x0200, 0], 0), ([0xF0F0, 0x1234, 0x5678, 0x9ABC], 0x0F0F),
                  ([0x8000, 0x8000, 0, 0], 0x8000)):
         out.append(("block", "block %x %x %x %x %x" % (tuple(w) + (p,)), " ".join("%04x" % x for x in block_of(w, p))))
+    for seat, junk, pad in ARM_PLAN:
+        out.append(("arm", "arm %x %s %x" % (seat, " ".join("%x" % x for x in junk), pad), arm_expect(seat, pad)))
     for seed, n in ((0x4C530202, 2), (0x4C530102, 1), (0x4C530302, 0), (0x4C530002, 0), (0x4C530201, 0),
                     (0x12340202, 0), (0, 0)):
         out.append(("seats", "seats %x" % seed, str(n)))
@@ -133,6 +151,25 @@ class Logic(unittest.TestCase):
 
     def check(self, name):
         self.assertNotIn(name, self.bad, self.bad.get(name))
+
+
+@unittest.skipUnless(shutil.which("cc"), "no host cc")
+class Arming(unittest.TestCase):
+    def test_consoles_with_different_pads_agree_at_run_0_and_after_the_first_step(self):
+        """Two consoles' blocks, whatever their own boot's pad cook left, are equal when armed (the first check hashes
+        them) and after the first step, with no edge in the step but the bundle pad's own."""
+        for seat in (0, 1):
+            for pad in (0, 0x0400, 0xFFFF):
+                rows = [(j, p_) for s_, j, p_ in ARM_PLAN if s_ == seat and p_ == pad]
+                got = run_host("".join("arm %x %s %x\n" % (seat, " ".join("%x" % x for x in j), pad) for j, _ in rows))
+                self.assertGreater(len(rows), 0)
+                self.assertEqual(len(set(got)), 1, got)
+                armed, step = got[0].split(" | ")
+                self.assertEqual(armed, "%02x%02x%02x%02x 0000 0000 0000 0000" % (0, 2, seat, 0))
+                hdr, held, before, pressed, released = step.split()
+                self.assertEqual((before, released), ("0000", "0000"))
+                self.assertEqual(held, pressed)
+                self.assertEqual(held, "%04x" % game_of(pad))
 
 
 for _name in CASES:
@@ -192,8 +229,9 @@ class Source(unittest.TestCase):
         st = body(hook_src(), "void hook_step(void)")
         at = [st.find(x) for x in ("((void (*)(void))FRAME_WAIT)();", "if (L(SCENE) != SCENE_RUN) {",
                                    "((void (*)(void))COOK)();", "L(FRAMES) = 0;", "W(RNG) = (unsigned short)G.seed;",
+                                   "for (i = 0; i < SFA_SEATS; i++)\n            sfa_idle((sfa_u8 *)(BLOCK + 12 * i), i);",
                                    "ls_arm();", "while (B(CDDA_BUSY))", "S.local = local_pad();", "ls_next();",
-                                   "B(b + 2) = (unsigned char)i;",
+                                   "sfa_head((sfa_u8 *)b, i);",
                                    "sfa_block((sfa_u16 *)(b + 4), sfa_game_pad(ls_pad_of(i)));", "LS_SNAP();",
                                    "S.run++;")]
         self.assertTrue(all(a >= 0 for a in at) and at == sorted(at), at)
