@@ -60,6 +60,11 @@ typedef struct {
 /* The session record that lands at LIB_ADDR. */
 void launch_record(const launch_t* p, uint8_t rec[REC_SIZE], uint32_t redial_addr, uint32_t init_addr);
 
+/* cell (0x060002DC, the Reset button's hook) as a BIOS start leaves it, from the boot ROM's words; a ROM with another
+ * start-up table: nothing written. */
+#define RESET_HOOK      0x060002DCu
+void launch_reset_hook(volatile uint32_t* cell, const volatile uint32_t* rom);
+
 /* Must be called with the call online and no interrupt handler of ours installed. A file that cannot be read from the
  * disc calls *(0x0600026C) (Aether's guard when installed, else the BIOS's). */
 void launch_game(const launch_t* p) __attribute__((noreturn));
