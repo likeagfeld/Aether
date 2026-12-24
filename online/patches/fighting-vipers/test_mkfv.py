@@ -407,7 +407,6 @@ class LeaveInLoads(unittest.TestCase):
         self.assertIn("603109c", lst.lower())
 
 
-@unittest.skipUnless((HERE / "build" / "hook.sym").exists(), "needs ./build.sh")
 class Random(unittest.TestCase):
     """hook.c's fv_rand, run from its assembly text: slRandom for the master SH-2, the same generator on the slave's
     own state for the slave, so that neither loses the other's draws."""
@@ -479,6 +478,7 @@ class Random(unittest.TestCase):
         self.assertEqual(len(re.findall(r"_fv_slave_rng", text)), 1)
 
 
+@unittest.skipUnless((HERE / "build" / "hook.sym").exists(), "needs ./build.sh")
 class Layout(unittest.TestCase):
     """The release build's regions against what the game and the switchboard use."""
 
