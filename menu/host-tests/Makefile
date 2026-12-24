@@ -32,7 +32,7 @@ CFLAGS_test_sattimeout := -DSAT_HOST_TEST
 # 2026-12-22 (a card that stopped answering while online): what its HANG trace and the lobby then showed, over the real
 # satiator.c and sd.c, and onnet.c's own ONLINE.IDX reader and cache_read, cut out of it as they stand (onnet.c is
 # ONLINE.BIN's entry: it does not build for the host)
-EXTRA_test_hang1 := ../lib/satiator/satiator.c ../app/sd.c $(SRC)/sdwrite.c ../app/onglue.c
+EXTRA_test_hang1 := ../lib/satiator/satiator.c ../app/sd.c $(SRC)/sdwrite.c ../app/onglue.c ../app/satfs.c
 CFLAGS_test_hang1 := -DSAT_HOST_TEST -ffunction-sections -fdata-sections -Wl,--gc-sections -I../../online -I../../online/helper/tests/stub
 EXTRA_test_launch := $(SDW) ../app/sd.c ../app/satfs.c ../app/info.c ../app/launch.c fake_satiator.c
 EXTRA_test_artjob := $(SDW) ../app/sd.c ../app/artjob.c fake_satiator.c
@@ -46,6 +46,8 @@ EXTRA_test_pgcycle := $(SDW) ../app/sd.c ../app/satfs.c ../app/info.c ../app/art
 EXTRA_test_persist := $(SDW) ../app/sd.c ../app/persist.c fake_satiator.c
 # 0.2: the cheat trip marker at boot (sd.c om_sd_trip_probe)
 EXTRA_test_tripprobe := $(SDW) ../app/sd.c fake_satiator.c
+# a disc's own ids (2026-12-23): the stamp's reader and trailer, and its read from an image on the card
+EXTRA_test_onstamp := $(SDW) ../app/sd.c ../app/satfs.c fake_satiator.c
 EXTRA_test_ptrip := $(SDW) ../app/sd.c ../app/info.c ../app/satfs.c ../pop/ptrip.c fake_satiator.c
 CFLAGS_test_ptrip := -Istub -I../views -I../ui
 # one game's CHEATS.PAK record through the real sd.c

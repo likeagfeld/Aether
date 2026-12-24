@@ -13,18 +13,19 @@
 #include "sd.h"
 #include "stall.h"
 #include "onglue.h"
+#include "satfs.h"
 
 /* ---- the model ------------------------------------------------------------------------------------------------ */
 #define MAXF 4
 typedef struct { const char *path; const uint8_t *data; uint32_t len; } mfile;
-static mfile g_files[4];
+static mfile g_files[8];
 static int g_nfiles;
 static struct { int file; uint32_t pos; } g_fd[MAXF];
 static uint16_t g_hirq, g_hirq_out, g_true;      /* the register as handed out, and the model's bits */
 static uint16_t g_cr[4];
 static uint32_t g_dt;
 static uint8_t g_up[512]; static uint32_t g_up_n; static int g_up_pending;    /* the upload buffer */
-static uint8_t g_rd[512]; static uint32_t g_rd_at;                           /* the download buffer */
+static uint8_t g_rd[2048]; static uint32_t g_rd_at;                           /* the download buffer */
 static int g_dir;                                 /* 0 none, 1 write (9100), 2 read (9200) */
 static uint16_t g_res[4];
 static uint32_t g_ncmd;
@@ -162,6 +163,12 @@ static void add_file(const char *path, const uint8_t *d, uint32_t n)
 /* ---- onnet.c's reader and cache_read, as they stand ------------------------------------------------------------ */
 static int g_inval;
 static void om_art_invalidate(void) { g_inval++; }
+/* the library's images: ALPHA a cue with split raw tracks (the Card Manager's form), BRAVO and CHARLIE an .iso */
+static const char *lib_path(uint16_t e)
+{
+    static const char *const p[3] = { "ALPHA/Alpha (Aether).cue", "BRAVO/Bravo.iso", "CHARLIE/Charlie.iso" };
+    return p[e < 3 ? e : 0];
+}
 static uint16_t lib_dir(const char *dir) { return !strcmp(dir, "NOT ON THE CARD") ? 0xFFFFu : (uint16_t)(dir[0] - 'A'); }
 uint32_t g_frames, g_fps = 60;                 /* onnet.c's frame clock */
 static om_glue s_g;                            /* onnet.c's link: the rooms titles() lists */
@@ -170,6 +177,12 @@ static struct { uint8_t debug; } om_online_keep;
 static uint8_t om_pad_remote, om_art_want_lib, om_art_want_near[2], om_art_hold, om_audio_hold;
 static int g_bye, g_hung;
 void sbc_bye(uint8_t reason) { (void)reason; g_bye++; }
+/* the shared client's call that sends a disc's stamp (online/sbc.c, not linked here): only its address is looked at */
+int sbc_room_do_disc(uint8_t op, uint8_t a, uint32_t b, const uint8_t disc[SB_DISC_REPORT])
+{
+    (void)op; (void)a; (void)b; (void)disc;
+    return -1;
+}
 void om_nh_hangup(void) { g_hung++; }
 #include "onnet_idx.inc"
 
@@ -386,6 +399,120 @@ static void my_games_disconnect(void)
         CHECK_INT(s_g.my_unread, 0); CHECK_INT(s_g.my_n, 4); CHECK(my_id(3) == 0xA0070004u);
         idx_close();
     }
+}
+
+/* ---- a disc's stamp for the helper (2026-12-23): onnet.c's disc_stamp over the real satfs.c, sd.c and satiator.c.
+ * What one read costs in Satiator commands, and a card that stops answering at each of them: that command is the
+ * last one sent, the answer is "the card did not answer", and nothing is asked again until the card has answered
+ * something else (idx_rd's rule) */
+static const uint8_t k_stamp[64] = {       /* test_onstamp.c's: packed by Python's struct and zlib */
+    0x41, 0x4F, 0x49, 0x44, 0x00, 0x01, 0x00, 0x3C, 0xA0, 0x07, 0x00, 0x02, 0x1A, 0x2B, 0x3C, 0x4D,
+    0x5E, 0x6F, 0x70, 0x81, 0x0B, 0xAD, 0xF0, 0x0D, 0x84, 0x1A, 0x2D, 0x68, 0x9A, 0xD8, 0x6B, 0xD1,
+    0x61, 0x14, 0x47, 0x45, 0x3C, 0x22, 0xC6, 0xFC, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x71, 0x49, 0x0C, 0x2C };
+static int open_files(void)
+{
+    int i, n = 0;
+    for (i = 0; i < MAXF; i++) n += g_fd[i].file >= 0;
+    return n;
+}
+static void online(void) { fresh(); games_load(); ticks(3, 1); }   /* the games read at call-in (cache_read) */
+
+static void disc_stamps(void)
+{
+    static const char cue[] = "FILE \"Alpha (Aether) (Track 01).bin\" BINARY\r\n  TRACK 01 MODE1/2352\r\n"
+                              "    INDEX 01 00:00:00\r\n";
+    static uint8_t art[64], raw[17 * 2352], iso[17 * 2048], iso2[17 * 2048];
+    uint8_t out[64];
+    uint32_t c, cmds, k;
+    int i, inval;
+    for (i = 0; i < 17; i++) { memset(raw + i * 2352 + 1, 0xFF, 10); raw[i * 2352 + 15] = 1; }
+    memcpy(raw + 16 * 2352 + 16 + 1024, k_stamp, 64);
+    memcpy(iso2 + 16 * 2048 + 1024, k_stamp, 64);                /* (iso: zeros there, a disc made before the stamp) */
+    g_nfiles = 0;
+    add_file("/aether/ART.PAK", art, sizeof art); add_file("/aether/ONLINE.IDX", (const uint8_t *)k_idx, sizeof k_idx - 1u);
+    add_file("/ALPHA/Alpha (Aether).cue", (const uint8_t *)cue, sizeof cue - 1u);
+    add_file("/ALPHA/Alpha (Aether) (Track 01).bin", raw, sizeof raw);
+    add_file("/BRAVO/Bravo.iso", iso, sizeof iso);
+    add_file("/CHARLIE/Charlie.iso", iso2, sizeof iso2);
+
+    online();
+    CHECK_INT(s_cok, 1);
+    c = g_ncmd; inval = g_inval; memset(out, 0xEE, sizeof out);
+    CHECK_INT(disc_stamp(0xA0070001u, 1, out), OM_DS_READ);
+    CHECK(!memcmp(out, k_stamp, 64));
+    cmds = g_ncmd - c;
+    printf("test_hang1: one stamp read of a cue's Track 01 is %u Satiator commands (this file's model of satiator.c)\n", (unsigned)cmds);
+    CHECK_INT(cmds, 18);                             /* open 3, read 3, close 2; open 3, seek 2, read 3, close 2 */
+    CHECK_INT(open_files(), 0); CHECK_INT(s_diag.tmo, 0);
+    CHECK(g_inval > inval);                          /* the cover job's file let go first (two files at most) */
+    c = g_ncmd;
+    CHECK_INT(disc_stamp(0xA0070002u, 0, out), OM_DS_NONE);      /* zeros there: no valid stamp (2,048-byte sectors) */
+    printf("test_hang1: ... of an .iso with 2,048-byte sectors, %u\n", (unsigned)(g_ncmd - c));
+    CHECK_INT(g_ncmd - c, 15);                       /* open 3, seek 2, read 3, seek 2, read 3, close 2 */
+    CHECK_INT(disc_stamp(0xA0070004u, 0, out), OM_DS_READ);
+    CHECK(!memcmp(out, k_stamp, 64));
+    c = g_ncmd;
+    CHECK_INT(disc_stamp(0xA0070003u, 1, out), OM_DS_ABSENT);    /* listed, its folder not on the card */
+    CHECK_INT(disc_stamp(0xB0000001u, 1, out), OM_DS_ABSENT);    /* not a game of this card's */
+    CHECK_INT(g_ncmd, c);                                        /* known without a command */
+    fresh();                                                     /* the games not read: "not here" cannot be said */
+    c = g_ncmd;
+    CHECK_INT(disc_stamp(0xA0070001u, 1, out), OM_DS_SILENT);
+    CHECK_INT(disc_stamp(0xB0000001u, 1, out), OM_DS_SILENT);
+    CHECK_INT(disc_stamp(0xA0070001u, 0, out), OM_DS_LATER);     /* by itself (back in the room after a game, the
+                                                                  * games read on this very frame): not yet, and */
+    CHECK_INT(g_ncmd, c);                                        /* nothing said of a card nobody has asked */
+    g_dead_at = 1;                                               /* ... unless the card is why they are not read */
+    games_load(); ticks(3, 1);
+    CHECK_INT(s_cok, 0);
+    c = g_ncmd;
+    CHECK_INT(disc_stamp(0xA0070001u, 0, out), OM_DS_SILENT);
+    CHECK_INT(g_ncmd, c);
+
+    for (k = 1; k <= cmds; k++) {                    /* the card silent from the read's k-th command on */
+        uint8_t st;
+        online();
+        c = g_ncmd; g_dead_at = c + k;
+        memset(out, 0xEE, sizeof out);
+        st = disc_stamp(0xA0070001u, 1, out);
+        CHECK_INT(g_ncmd - c, k);                    /* the unanswered command is the last one sent */
+        CHECK_INT(s_diag.tmo, 1);
+        if (k < cmds - 1u) CHECK_INT(st, OM_DS_SILENT);          /* (only the last close unanswered: it was read) */
+        else CHECK_INT(st, OM_DS_READ);
+        c = g_ncmd;
+        CHECK_INT(disc_stamp(0xA0070001u, 1, out), OM_DS_SILENT);   /* pressed again, the card still silent: not asked */
+        CHECK_INT(disc_stamp(0xA0070001u, 0, out), OM_DS_SILENT);
+        CHECK_INT(g_ncmd, c); CHECK_INT(s_diag.tmo, 1);
+        g_dead_at = 0xFFFFFFFFu;                     /* it answers again, and has answered the music's read */
+        s_close(om_sd_open("/aether/ART.PAK"));
+        c = g_ncmd;
+        CHECK_INT(disc_stamp(0xA0070001u, 0, out), OM_DS_SILENT);   /* a read nobody pressed for waits longer (idx_hold) */
+        CHECK_INT(g_ncmd, c);
+        memset(out, 0xEE, sizeof out);
+        CHECK_INT(disc_stamp(0xA0070001u, 1, out), OM_DS_READ);     /* the player's press: one fresh try */
+        CHECK(!memcmp(out, k_stamp, 64));
+        CHECK(g_ncmd - c == cmds || g_ncmd - c == cmds + 2u);    /* (and the close of a file the silence left open) */
+        CHECK_INT(open_files(), k == 3u || k == 11u);            /* (an open the card ran and whose result never
+                                                                  * came: this model keeps its handle, and no
+                                                                  * caller of s_open can know it -- not this read's) */
+        CHECK_INT(s_diag.tmo, 1);
+        g_frames += OM_IDX_GAP_S * g_fps;
+        CHECK_INT(disc_stamp(0xA0070001u, 0, out), OM_DS_READ);     /* and by itself again, the wait over */
+    }
+
+    online();                                        /* more discs than the table holds: the file itself says */
+    s_cn = OM_GLUE_PICK;
+    for (i = 0; i < (int)OM_GLUE_PICK; i++) { s_cid[i] = 0xC0000000u + (uint32_t)i; s_clib[i] = 0; }
+    memset(out, 0xEE, sizeof out);
+    CHECK_INT(disc_stamp(0xA0070004u, 1, out), OM_DS_READ);
+    CHECK(!memcmp(out, k_stamp, 64));
+    CHECK_INT(disc_stamp(0xB0000001u, 1, out), OM_DS_ABSENT);
+    CHECK_INT(open_files(), 0);
+    idx_close();
+    link_shutdown();                                 /* the reader is the link's again after a shutdown, and the */
+    CHECK(s_g.disc == disc_stamp);                   /* call that sends its stamps is the shared client's own */
+    CHECK(s_g.disc_do == sbc_room_do_disc);          /* (RED before: none, so no helper was ever told a disc) */
 }
 
 int main(void)
@@ -791,5 +918,6 @@ int main(void)
     games_load();                                              /* ... and MY_GAMES' too: an empty list */
     CHECK_INT(s_g.my_unread, 0); CHECK_INT(s_g.my_n, 0); CHECK_INT(s_diag.tmo, 0);
     CHECK(g_inval > 0);
+    disc_stamps();
     return th_done("test_hang1");
 }

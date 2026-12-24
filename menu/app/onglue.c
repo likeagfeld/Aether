@@ -11,6 +11,7 @@ void om_glue_init(om_glue *g) { memset(g, 0, sizeof *g); }
 
 void om_glue_set_games(om_glue *g, const uint32_t *ids, uint8_t n) { g->ids = ids; g->n_ids = n; }
 void om_glue_set_my_games(om_glue *g, uint8_t n, const char *(*at)(int i, uint32_t *id)) { g->my_n = n; g->my_at = at; }
+void om_glue_set_disc(om_glue *g, om_glue_disc_fn rd, om_glue_do_disc_fn send) { g->disc = rd; g->disc_do = send; }
 void om_glue_my_games_read(om_glue *g, uint8_t n)
 {
     if (!g->my_unread) return;
@@ -228,6 +229,7 @@ static void lost(om_glue *g, om_onui *u)
                                                             * dialog, no LEFT window); a room it still holds for us comes
                                                             * back in that read, asked "Rejoin?" (#20, 2026-12-10) */
     g->rgame = 0;
+    g->dk_h = 0;                                           /* the next call's helper is told our disc anew */
     if (g->left != OM_GLUE_LEFT_DUE) g->left = 0;          /* a LEAVE still unanswered goes out on the next call */
     emit(u, OM_LE_LINK_LOST, 0, 0);
     g->again = 1;
@@ -498,6 +500,80 @@ static void my_games(om_glue *g)
     g->my_due = sent || own || sbc_my_games_unread() ? 0 : g->my_due - 1u;
 }
 
+/* --- a disc's own ids (onstamp.h), for a helper with SB_CAP_DISC_REPORT ----------------------------------------- */
+typedef char om_trailer_is_his_report[OM_STAMP_TRAILER == SB_DISC_REPORT ? 1 : -1];   /* onstamp.h's length, sbc.h's */
+static int disc_on(const om_glue *g) { return g->disc && g->disc_do && (sbc_helper_caps & SB_CAP_DISC_REPORT); }
+
+/* ROOM_DO's trailer for game: the card asked unless its stamp (or that it has none) was read before. 0: the reader
+ * cannot ask yet (OM_DS_LATER) -- no trailer, nothing kept */
+static int disc_of(om_glue *g, uint32_t game, int asked, uint8_t *t)
+{
+    if (game != g->dk_id || g->dk_st > OM_DS_NONE) {
+        uint8_t st = g->disc(game, asked, g->dk);
+        g->dk_id = st == OM_DS_LATER ? 0 : game;
+        g->dk_st = st;
+        if (st == OM_DS_LATER) return 0;
+    }
+    om_stamp_trailer(t, g->dk_st, game, g->dk);
+    return 1;
+}
+
+/* a press's ROOM_DO that joins room handle or picks its game. The game not known (0: the room has none yet, or is not
+ * listed), or the reader not able to ask yet: "not on the card" for game 0, with zeros -- to the helper a menu that
+ * reports and has nothing to say yet, where the six bytes alone are a menu that cannot report (and, with two room
+ * programs out, "Update your card"). Nothing is noted as told then: disc_told says it once the ROOM shows the game */
+static int room_do_game(om_glue *g, uint8_t op, uint8_t a, uint32_t b, uint8_t handle, uint32_t game)
+{
+    uint8_t t[OM_STAMP_TRAILER];
+    int rc;
+    if (!disc_on(g)) return sbc_room_do(op, a, b);
+    if (!game || !disc_of(g, game, 1, t)) {
+        om_stamp_trailer(t, OM_DS_ABSENT, 0, 0);
+        return g->disc_do(op, a, b, t);
+    }
+    if ((rc = g->disc_do(op, a, b, t)) >= 0) { g->dk_h = handle; g->dk_told = game; g->dk_ts = g->dk_st; }
+    return rc;
+}
+
+/* the game of a listed room (0: not listed, or none yet) */
+static uint32_t room_game(const om_glue *g, uint8_t handle)
+{
+    int i;
+    for (i = 0; i < g->rooms.n; i++)
+        if (g->rooms.room[i].handle == handle) return g->rooms.room[i].game;
+    return 0;
+}
+
+/* after a POLL's answer, no reply due: our room's game is not the one the helper has our disc for (the host changed
+ * it, or we came in without one) -- read and told by itself, once for that game, answered or not. Only from a ROOM
+ * and ROOMS that are the helper's newest: one asked for and not yet answered is a reply due, and its room an old one.
+ * A game told as "the card did not answer": the reader is asked again here, a POLL's turn each (what it asks of the
+ * card is its own to hold: onnet.c idx_hold), and its answer told by one more SB_RO_DISC -- the helper does not ask
+ * again by itself, and that player has no seat until it hears */
+static void disc_told(om_glue *g)
+{
+    uint8_t t[OM_STAMP_TRAILER];
+    int room = g->rhandle && g->rgame && disc_on(g);
+    if ((g->have & 3) != 3 || g->room_gen != sbc_room_gen || g->rooms_gen != sbc_rooms_gen) return;
+    if (g->rhandle == g->dk_h && g->rgame == g->dk_told) {
+        if (!room || g->dk_ts != OM_DS_SILENT) return;
+        if (!disc_of(g, g->rgame, 0, t) || g->dk_st == OM_DS_SILENT) return;   /* not yet, still silent: next POLL */
+    } else if (room && !disc_of(g, g->rgame, 0, t)) return;                /* not yet: at the next POLL */
+    g->dk_h = g->rhandle;
+    g->dk_told = g->rgame;
+    g->dk_ts = room ? g->dk_st : 0;
+    if (room) g->disc_do(SB_RO_DISC, 0, g->rgame, t);
+}
+
+/* a press that will ask the card (act: a join, an accepted invite, a game pick) while a reply is due: it waits, the
+ * UART being polled -- until the POLL's try is answered or given up */
+static int disc_wait(const om_glue *g, const om_lact *a)
+{
+    return g->due && g->st >= OM_GS_NAME && disc_on(g) &&
+           (a->kind == OM_LA_JOIN || a->kind == OM_LA_ASKJOIN || a->kind == OM_LA_CREATE || a->kind == OM_LA_SETGAME ||
+            (a->kind == OM_LA_ANSWER && a->b));
+}
+
 /* the lobby's reads one try a call (sbc_step): the screen goes on drawing while the helper is silent; a ROOMS or ROOM
  * left unanswered is read again at the next POLL */
 static void poll(om_glue *g, om_onui *u, uint32_t frame)
@@ -506,6 +582,7 @@ static void poll(om_glue *g, om_onui *u, uint32_t frame)
     poll_reads(g, u, frame);
     sbc_step = false;
     if (g->my_due && g->st >= OM_GS_NAME && !g->due && !g->misses) my_games(g);
+    if (g->st == OM_GS_ONLINE && !g->due && !g->misses) disc_told(g);
 }
 
 /* onui's request: the call, the name, or a room operation (ROOM_DO); the next POLL comes at once to show its result */
@@ -547,8 +624,10 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
             g->first = g->back = u->sync = 0;
             if (g->have & 1) invites(g, u);
         }
-        if ((in = sbc_room_do(SB_RO_CREATE, a.a, 0) >= 0) != 0) {
-            if (g->ids && a.b < g->n_ids) sbc_room_do(SB_RO_GAME, 0, g->ids[a.b]);   /* none: the host picks it */
+        int h = sbc_room_do(SB_RO_CREATE, a.a, 0);         /* OK's arg: the new room's handle */
+        if ((in = h >= 0) != 0) {
+            if (g->ids && a.b < g->n_ids)                  /* none: the host picks it */
+                room_do_game(g, SB_RO_GAME, 0, g->ids[a.b], (uint8_t)h, g->ids[a.b]);
             if (u->inv_after) { a.b = (uint8_t)(u->inv_after - 1u); a.kind = OM_LA_INVITE; }   /* B6: then the invite */
         }
         u->inv_after = 0;
@@ -565,12 +644,15 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
         for (i = 0; i < g->rooms.n; i++)
             if (g->rooms.room[i].host == (uint8_t)a.b || (g->rooms.room[i].n_idx && g->rooms.room[i].idx[0] == (uint8_t)a.b))
                 break;
-        if (i < g->rooms.n) in = sbc_room_do(SB_RO_JOIN, g->rooms.room[i].handle, 0) >= 0;
+        if (i < g->rooms.n)
+            in = room_do_game(g, SB_RO_JOIN, g->rooms.room[i].handle, 0, g->rooms.room[i].handle,
+                              g->rooms.room[i].game) >= 0;
         else emit(u, OM_LE_LEFT, SB_E_NO_ROOM, 0);
         break;
     }
     case OM_LA_ANSWER: {
-        int rc = sbc_room_do(SB_RO_ANSWER, g->inv_handle, a.b);
+        int rc = a.b ? room_do_game(g, SB_RO_ANSWER, g->inv_handle, a.b, g->inv_handle, room_game(g, g->inv_handle))
+                     : sbc_room_do(SB_RO_ANSWER, g->inv_handle, 0);   /* a no joins nothing: the six bytes */
         if (a.b) in = rc >= 0;                             /* a yes: the inviting room */
         break;
     }
@@ -579,7 +661,7 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
         count_off(g, u);
         g->left_at = frame;
         break;
-    case OM_LA_JOIN: in = sbc_room_do(SB_RO_JOIN, a.a, a.b ? 1u : 0u) >= 0; break;
+    case OM_LA_JOIN: in = room_do_game(g, SB_RO_JOIN, a.a, a.b ? 1u : 0u, a.a, room_game(g, a.a)) >= 0; break;
     case OM_LA_SEAT: sbc_room_do(SB_RO_SEAT, a.a, 0); break;   /* b's low byte: the peer, 0 = this Saturn */
     case OM_LA_MOVE:                                       /* the host's: member b to seat a (none: watching) */
     case OM_LA_KICK: {
@@ -617,7 +699,7 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
         break;
     }
     case OM_LA_SETGAME:                                    /* the helper moves the seats (set_game) */
-        if (a.b && a.b < g->ngames) sbc_room_do(SB_RO_GAME, 0, g->gid[a.b]);
+        if (a.b && a.b < g->ngames) room_do_game(g, SB_RO_GAME, 0, g->gid[a.b], g->rhandle, g->gid[a.b]);
         break;
     case OM_LA_WAIT: sbc_room_wait(true); break;
     case OM_LA_UNWAIT: sbc_room_wait(false); break;
@@ -686,7 +768,7 @@ static void hello(om_glue *g, om_onui *u)
 void om_glue_step(om_glue *g, om_onui *u, uint32_t frame)
 {
     int r;
-    if (u->act.kind != OM_LA_NONE) act(g, u, frame);
+    if (u->act.kind != OM_LA_NONE && !disc_wait(g, &u->act)) act(g, u, frame);
     if (u->news_n) u->news_n--;
 #if OM_ON_COUNTDOWN
     if (g->cd_end) {                                       /* the start's seconds, from its end (frames) */

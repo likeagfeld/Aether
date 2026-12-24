@@ -378,6 +378,13 @@ int main(void)
         printf("DBG \"%s\": %d px of 200\n", OM_ONUI_NO_CARD, om_uf_width(&om_face_title, OM_ONUI_NO_CARD));
         CHECK(om_uf_width(&om_face_title, OM_ONUI_NO_CARD) <= 200);
     }
+    {   /* ... and for a seat or a join refused over a disc (refusal 28) */
+        const char *q;
+        for (q = OM_ONUI_DISC; *q; q++)
+            CHECK(*q == ' ' || (*q > 0x20 && *q < 0x7F && om_face_title.g[*q - 0x20].w > 0));
+        printf("DBG \"%s\": %d px of 200\n", OM_ONUI_DISC, om_uf_width(&om_face_title, OM_ONUI_DISC));
+        CHECK(om_uf_width(&om_face_title, OM_ONUI_DISC) <= 200);
+    }
     {   /* a very long title and the longest name: what each line shows of them */
         static char big[200], want[200];
         int i;
