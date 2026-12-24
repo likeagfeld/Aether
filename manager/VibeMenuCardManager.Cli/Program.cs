@@ -33,6 +33,7 @@ public static partial class Program
         "       vmcm lite-updates <folder> [--apply --image <image|folder>]   list the Aether Online Lite discs in <folder> with their\n" +
         "                                         updates; --apply remakes each from your vanilla image and replaces it, checked\n" +
         ListsUsage +
+        MusicUsage +
         "every verb that writes to a card refuses the system drive and a target it cannot resolve; a fixed (non-removable) disk needs\n" +
         "--allow-fixed; the card is re-checked before every file. The CLI asks no question: it is for scripts.\n";
 
@@ -56,6 +57,7 @@ public static partial class Program
         if (args.Length >= 2 && args[0] == "build") return BuildVerb(args, o, err, systemVolumes);
         if (args.Length >= 2 && args[0] == "lists") return ListsVerb(args, o, err, systemVolumes);
         if (args.Length >= 1 && args[0] == "assemble-release") return AssembleVerb(args, o, err);
+        if (args.Length >= 1 && args[0] == "music") return MusicVerb(args, o, err, systemVolumes);
         if (args.Length == 2 && args[0] == "header") return Header(args[1], o, err);
         if (args.Length == 1 && args[0] == "notice") { o.Write(Core.About.NoticeFile.Text()); return 0; }   // packaging: NOTICE.txt
         if (args.Length >= 2 && args[0] == "install") return InstallVerb(args, o, err, systemVolumes);

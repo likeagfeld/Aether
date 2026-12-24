@@ -49,4 +49,7 @@
                        Condition="Exists('..\..\online\sb\build\SBLINK\SBLINK.bin')" />
   </ItemGroup>
 
+  <!-- the menu music's pin (Music/music-manifest.json, embedded) and its check in a packaged build -->
+  <Import Project="Music\Music.targets" />
+
 </Project>

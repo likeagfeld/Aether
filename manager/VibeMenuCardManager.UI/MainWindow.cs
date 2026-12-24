@@ -4460,6 +4460,7 @@ public sealed partial class MainWindow : Window
         string? refused = await CardWriteGuard.Check(this, target, "Build an Aether card", CardFolderMigration.BuildWrites(root), Ask);
         if (refused != null) { Status.Text = refused; return; }
         Busy(true);
+        using var music = await MenuMusicStep(root);   // MainWindow.Music.cs: the menu music onto this PC first, when it is wanted
         Status.Text = "Building...";
         var p = new PipelineOptions(release, Opt(CoversZip), Opt(ArtCache), Download.IsChecked == true, FontPath: FontPath, OnlineGames: OnlineList);
         if (target.Volume.Identity is not string identity) { Status.Text = $"{root}: its volume could not be resolved, nothing was written."; Busy(false); return; }

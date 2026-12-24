@@ -305,7 +305,7 @@ public static class AppUpdate
 
     /// <summary>Brings `part` to the asset's full size, however many connections that takes. True when it went on from
     /// a part that was there before this call (one from an earlier run, which may be of another build).</summary>
-    static async Task<bool> FetchAsync(HttpClient http, ReleaseAsset asset, string part, CancellationToken token,
+    internal static async Task<bool> FetchAsync(HttpClient http, ReleaseAsset asset, string part, CancellationToken token,
                                        IProgress<(long Done, long Total)>? progress, DownloadOptions o, Action<string>? log)
     {
         static long Size(string f) => File.Exists(f) ? new FileInfo(f).Length : 0;
