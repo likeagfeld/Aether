@@ -188,7 +188,8 @@ class Sim:
         if self.adaptive:
             self.pframe.update((f, p) for f, p in list(h.relay.pframes.items())[-32:] if p is not None)
         d = [h.relay.delay_now()] * self.n if self.adaptive else \
-            [h.edge.delay_at(h.edge.horizon, s) for s in range(self.n)]
+            [h.edge.last_delay(s) if hasattr(h.edge, "last_delay") else h.edge.delay_at(h.edge.horizon, s)
+             for s in range(self.n)]            # as decided: a drop lands one run at a time
         if not self.delays or self.delays[-1][1] != d:
             self.delays.append((self.t, d))
         self.at(self.t + 0.01, self.tick)
