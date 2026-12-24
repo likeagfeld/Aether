@@ -28,7 +28,8 @@ public static class RoomUpdateText
     public static string UnfinishedOpenLine { get; set; } = "{0}'s update is not finished: its disc file is open in another program. Close that program, then save again.";
     /// <summary>No disc was tried because that update still waits.</summary>
     public static string Waits { get; set; } = "The lobby was not updated: an earlier update has to finish first.";
-    public static string Stopped { get; set; } = "The lobby update stopped. Save changes finishes it.";
+    /// <summary>True whether or not a disc was cut off part-way: the next save finishes that one and does the rest.</summary>
+    public static string Stopped { get; set; } = "The lobby update stopped before it was done. Click Save changes again.";
     /// <summary>On opening a card whose update was cut off.</summary>
     public static string CutOff { get; set; } = "An online game's update did not finish. Save changes finishes it.";
     /// <summary>Save changes could not finish it (the card did not take the write).</summary>
