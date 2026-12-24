@@ -386,7 +386,7 @@ They go in these folders on the SD card and show under the **Aether Online** row
 
 **12. How do I update the card or the Card Manager?**
 
-**Help > Check for updates...** updates the Card Manager (on macOS it opens the Releases page to download the new version). The Card Manager also tells you when a new version is out. An update replaces only the Card Manager's own files: anything else in its folder stays where it is, and if you changed one of its files (your own music as BGM.MUS, say), your copy is kept beside the new one. When a card needs the new Aether, the main button reads **Update card**. It backs up your files to the PC first and keeps your saves, settings, title edits and your own cheats.
+**Help > Check for updates...** updates the Card Manager (on macOS it opens the Releases page to download the new version). The Card Manager also tells you when a new version is out. An update replaces only the Card Manager's own files: anything else in its folder stays where it is, and if you changed one of its files, your copy is kept beside the new one. When a card needs the new Aether, the main button reads **Update card**. It backs up your files to the PC first and keeps your saves, settings, title edits and your own cheats.
 
 Your Card Manager settings and PC backups are kept outside its folder, so a new version has them at once, also when you unpack it into a new folder. **File > Import settings from an older version...** takes them from somewhere else, such as a copy from another PC: it never replaces a newer file or a setting you already chose, and tells you what it imported.
 
