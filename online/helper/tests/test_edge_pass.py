@@ -41,12 +41,12 @@ class Pass(test_links.LinkTest):
                     "mode": "lockstep", "last_rx": self.clock(), "hold": None, "go": (None, None), "go_until": 0.0,
                     "last_frame": self.clock()}
         for l, seat in ((a, 0), (b, 1)):
-            l.ls.rcfg = dict(sid=7, dmode=sb.DM_EDGE if edge else sb.DM_ADAPTIVE, plays=[a.hid, b.hid], watchers=[], game=GAME, lshost=a.hid,
-                             pad=1, delay=DELAY, t=0)
+            l.ls.rcfg = dict(sid=7, dmode=sb.DM_EDGE if edge else sb.DM_ADAPTIVE, plays=[a.hid, b.hid], watchers=[],
+                             game=GAME, lshost=a.hid, pad=1, delay=DELAY, t=0)
             l.ls._begin(7, GAME, 2, DELAY, seat, a.hid, 1, [a.hid, b.hid], edge=edge)
             l.ls.recv = {b.hid: 1} if l is a else {}
             self.assertTrue(l.ls.go(GAME))
-        self.srv, self.us, self.steps, self.sent, self.down = srv, us, [], 0, sb.LsDownParser(2)
+        self.srv, self.us, self.steps, self.sent, self.down = srv, us, [], [], sb.LsDownParser(2)
         step, send = us.ls._edge_tick, us._send
 
         def ticked(now):
@@ -54,7 +54,7 @@ class Pass(test_links.LinkTest):
             step(now)
 
         def sending(dtype, body, p):
-            self.sent += dtype == (sb.D_LS_EDGE if edge else sb.D_LS_BUNDLE)
+            self.sent += [bytes(body)] * (dtype == (sb.D_LS_EDGE if edge else sb.D_LS_BUNDLE))
             return send(dtype, body, p)
         us.ls._edge_tick, us._send = ticked, sending
         self.wake()
@@ -66,7 +66,7 @@ class Pass(test_links.LinkTest):
         """One pass, woken by these."""
         time.sleep(0.02)                # localhost has it
         keys = [(types.SimpleNamespace(fileobj=s, data=None), 1) for s in socks]
-        self.steps, self.sent = [], 0
+        self.steps, self.sent = [], []
         self.srv.sel.select = lambda timeout: keys
         self.srv.step(0)
 
@@ -80,9 +80,9 @@ class Pass(test_links.LinkTest):
         self.sat.sendall(b"".join(sb.ls_up(r, 0, lead=LEAD) for r in runs))
 
     def far_runs(self, *runs):
-        """The other console's runs, a D_LS_EDGE each."""
+        """The other console's runs, a check at every 4th, a D_LS_EDGE each."""
         for r in runs:
-            self.far.ls.from_saturn(sb.ls_up(r, 0, lead=LEAD))
+            self.far.ls.from_saturn(sb.ls_up(r, 0, 0 if r % 4 else sb.LS_VALID | 5, lead=LEAD))
             self.far.ls._edge_tick(self.clock())
 
     def test_one_edge_step_a_pass_however_many_datagrams_waited(self):
@@ -92,7 +92,7 @@ class Pass(test_links.LinkTest):
             self.saturn(*range(12))
             self.wake(self.us.udp, srv.conn["sock"])
             self.assertEqual(len(self.steps), 1, "host" if host else "seat")
-            self.assertEqual(self.sent, 1)
+            self.assertEqual((len(self.sent), len(set(self.sent))), (2, 1))     # one body, twice: many new pads
             self.assertEqual(self.us.ls.edge.have, [11 + DELAY] * 2)            # every one of them was read
             self.assertEqual(self.us.ls.edge.next_rel, 12 + DELAY)
             self.assertGreater(self.rows(), 0)          # and the console has the bundles before the next wait
@@ -103,9 +103,64 @@ class Pass(test_links.LinkTest):
         self.wake(self.us.udp)
         self.saturn(0, 1, 2)
         self.wake(srv.conn["sock"])
-        self.assertEqual((len(self.steps), self.sent), (1, 1))
+        self.assertEqual((len(self.steps), len(set(self.sent))), (1, 1))
         self.far.on_readable(self.far.udp)
         self.assertEqual(self.far.ls.edge.have[1], 2 + DELAY)
+
+    def pads(self):
+        """What the pass sent: (datagrams, pads of ours in each)."""
+        got = [len(sb.edge_unpack(x[4:], 2, 1)["pads"]) for x in self.sent]
+        self.assertLessEqual(len(set(self.sent)), 1)
+        return len(got), max(got or [0])
+
+    def test_two_or_more_new_pads_go_twice_and_anything_else_once(self):
+        for host in (False, True):
+            srv = self.server(host)
+            self.far_runs(0)
+            self.saturn(0)
+            self.wake(self.us.udp, srv.conn["sock"])
+            self.far.on_readable(self.far.udp)
+            self.far_runs(1)                            # it holds all we sent, and says so
+            self.wake(self.us.udp)
+            self.saturn(1)
+            self.wake(srv.conn["sock"])
+            self.assertEqual(self.pads(), (1, 1))       # one new
+            self.saturn(2)
+            self.wake(srv.conn["sock"])
+            self.assertEqual(self.pads(), (1, 2))       # one new, one repeated
+            self.saturn(3, 4)
+            self.wake(srv.conn["sock"])
+            self.assertEqual(self.pads(), (2, 4))       # two new
+            self.clock.t += 1.1 * sb.LS_RESEND_S
+            self.wake()
+            self.assertEqual(self.pads(), (1, 4))       # none new: all repeated
+            self.far.on_readable(self.far.udp)
+            self.far_runs(2)
+            self.wake(self.us.udp)
+            self.clock.t += 1.1 * sb.LS_RESEND_S
+            self.wake()
+            self.assertEqual(self.pads(), (1, 0))       # none at all
+
+    def test_the_second_copy_carries_the_same_tail_and_changes_nothing_where_it_arrives(self):
+        for host in (False, True):
+            srv = self.server(host)
+            self.far_runs(*range(6))
+            self.saturn(0)
+            self.sat.sendall(sb.ls_up(4, 0, sb.LS_VALID | 5, lead=LEAD) + sb.ls_up(5, 0, lead=LEAD))
+            self.wake(self.us.udp, srv.conn["sock"])
+            self.assertEqual((len(self.sent), len(set(self.sent))), (2, 1))
+            self.assertTrue(sb.edge_unpack(self.sent[0][4:], 2, 1).get("tail"))         # checks, or the word of them
+            f, p = self.far.ls, self.far.peers[self.us.hid]
+
+            def state():
+                e = {k: v for k, v in vars(f.edge).items() if not k.startswith("_")}
+                return repr((e, f.check_next, f.check_due, f.check_ack, f.feed.hashes, f.relay and f.relay.hashes,
+                             f.relay and f.relay.checked, p.rtt, list(p.rtt_samples), f.edge_drops))
+            seen = []
+            for body in self.sent:
+                f.on_datagram(sb.D_LS_EDGE, p, body)
+                seen.append(state())
+            self.assertEqual(seen[0], seen[1])
 
     def test_what_is_read_before_our_saturn_is_called_quiet_goes_out_in_the_same_pass(self):
         """_saturn_quiet reads the line after the pass's own edge step."""
@@ -142,21 +197,21 @@ class Pass(test_links.LinkTest):
             self.far_in(*range(first, end))
             self.saturn(*range(first, end))
             self.wake(self.us.udp, srv.conn["sock"])
-            self.assertEqual((r.next, self.sent), (end + DELAY, 1))
+            self.assertEqual((r.next, len(self.sent)), (end + DELAY, 1))
             self.assertGreater(self.rows(), 0)
         self.saturn(13)
         self.wake(srv.conn["sock"])
-        self.assertEqual(self.sent, 0)
+        self.assertEqual(self.sent, [])
         n = r.last[1]
         self.far_in(13, 14)
         self.wake(self.us.udp)                          # the first completes a frame
-        self.assertEqual((r.next, self.sent, r.last[1]), (14 + DELAY, 1, n + 1))
+        self.assertEqual((r.next, len(self.sent), r.last[1]), (14 + DELAY, 1, n + 1))
         self.saturn(14, 15, 16)
         self.wake(srv.conn["sock"])
         n = r.last[1]
         self.far_in(15, 16)                             # ... and here each does, none bundled in between
         self.wake(self.us.udp)
-        self.assertEqual((r.next, self.sent, r.last[1]), (17 + DELAY, 1, n + 2))
+        self.assertEqual((r.next, len(self.sent), r.last[1]), (17 + DELAY, 1, n + 2))
 
     def test_adaptives_host_bundles_what_it_reads_before_it_calls_our_saturn_quiet(self):
         srv, r = self.server(True, edge=False), self.us.ls.relay

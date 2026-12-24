@@ -1720,13 +1720,25 @@ MUTATIONS = [
     (PY, "edge pass: a stop under pads that are in", "        self._flush()\n        now = self.L.clock()\n        if self.stop is not None:\n            self.stop.update(",
      "        now = self.L.clock()\n        if self.stop is not None:\n            self.stop.update("),
     (PY, "edge pass: a port change under pads that are in", "        self._flush()\n        f = r.remap(", "        f = r.remap("),
+    (PY, "chores: in every pass of a game", "        if now >= self.chores_t or not self._game_runs():", "        if True:"),
+    (PY, "chores: rare while a game stops too", "ls.active and ls.stop is None and", "ls.active and"),
+    (PY, "chores: a packet that is not the game's waits", "        if data[4:5] not in LS_STREAM:\n", "        if False:\n"),
+    (PY, "chores: the game's packets are a reason to look", "        if data[4:5] not in LS_STREAM:\n", "        if True:\n"),
+    (PY, "chores: a lost player waits", "p.state, p.since, self.chores_t = \"lost\", now, 0.0", "p.state, p.since = \"lost\", now"),
+    (PY, "chores: a page action waits", "            self.links.chores_t = 0.0       # the page", "            pass       # the page"),
+    (PY, "chores: the wait goes past them", "                due.append(self.chores_t)\n", "                pass\n"),
+    (PY, "chores: the wait spins", "            self.chores_t = now + CHORES_S\n", "            self.chores_t = now\n"),
+    (PY, "feed: a late frame under the forgotten ones stays", "            self.low = min(self.low, frame) ", "            pass "),
+    (PY, "feed: a frame too few is kept", "        while self.low < self.sent - LS_KEEP:", "        while self.low <= self.sent - LS_KEEP:"),
     (PY, "edge pass: a step for every datagram", "        self._on_checks(p, body[4], tail or b\"\")",
      "        self._edge_tick(self.L.clock())\n        self._on_checks(p, body[4], tail or b\"\")"),
     (PY, "edge pass: a step for every read of our Saturn", "            self._own_checks()\n            return   ",
      "            self._own_checks()\n            self._edge_tick(self.L.clock())\n            return   "),
+    (PY, "edge pass: new pads that share a datagram go once", "range(2 if e.sent_new > 1 else 1)", "range(1)"),
+    (PY, "edge pass: repeated pads count as new", "self.sent_new += f > self.sent_upto", "self.sent_new += 1"),
     (PY, "edge pass: what is read before our Saturn is called quiet waits for the next pass",
      "            if self.edge is not None and not quiet():\n", "            if False:\n"),
-    (PY, "edge checks: a seat's are not sent", "+ body + self._checks_tail(p, now), p)", "+ body, p)"),
+    (PY, "edge checks: a seat's are not sent", "+ body + self._checks_tail(p, now)\n", "+ body\n"),
     (PY, "edge checks: a seat's are not taken", "        self._on_checks(p, body[4], tail or b\"\") ", "        "),
     (PY, "edge checks: sent once, never again", "now - self.check_sent[1] < EDGE_CHECKS_S:", "True:"),
     (PY, "edge checks: only the newest goes", "        k, vals = h[0][0] >> 2, bytearray()\n",
@@ -1865,6 +1877,10 @@ def main():
                 mods = ["test_per_player", "test_edge"]
             elif what.startswith("edge budget:"):
                 mods = ["test_edge.SameBudget"]
+            elif what.startswith("chores:"):
+                mods = ["test_chores"]
+            elif what.startswith("feed:"):
+                mods = ["test_peer_bounds"]
             elif what.startswith("edge pass:"):
                 mods = ["test_edge_pass"]
             elif what.startswith("edge checks:"):

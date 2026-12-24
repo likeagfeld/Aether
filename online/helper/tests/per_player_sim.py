@@ -115,6 +115,7 @@ class Sim:
         self.adaptive, self.says = adaptive, says       # says: the hook tells its game's step rate (LS_CAP_TURN)
         self.n, self.shape, self.t, self.t0 = n, shape or wh(), 1000.0, 1000.5
         self.loss, self.net, self.rng = loss, net, random.Random(seed)
+        self.rng2 = random.Random(seed + 1000003)
         self.pframe = {}                # Adaptive: frame -> the pad frame it plays (the relay forgets old ones)
         self.q, self.k, self.loads, self.delays, self.asks = [], 0, [], [], []
         one = line if callable(line) else lambda t, s: line
@@ -140,8 +141,14 @@ class Sim:
         L.set_local = lambda **k: None
         L.peers = {h: types.SimpleNamespace(hid=h, sess=True, name="P%d" % h[0], state="linked", rtt_samples=collections.deque())
                    for h in hids if h != hids[s]}
-        L._send = lambda dtype, body, p: self.rng.random() < self.loss or self.at(
-            self.t + self.net + self.rng.random() * 0.004, self.dgram, p.hid[0] - 1, s, dtype, bytes(body))
+        last = {}                       # a second copy's luck is its own: it moves no other datagram's
+
+        def send(dtype, body, p):
+            key = self.t, dtype, bytes(body)
+            rng, last[p.hid] = self.rng2 if last.get(p.hid) == key else self.rng, key
+            if rng.random() >= self.loss:
+                self.at(self.t + self.net + rng.random() * 0.004, self.dgram, p.hid[0] - 1, s, dtype, bytes(body))
+        L._send = send
         ls = sb.Lockstep(L)
         ls.rcfg = dict(sid=77, dmode=sb.DM_ADAPTIVE if self.adaptive else sb.DM_EDGE, plays=hids, watchers=[], game=1, lshost=hids[0], pad=2, delay=delay, t=0)
         ls._begin(77, 1, self.n, delay, s, hids[0], 2, hids, edge=not self.adaptive,

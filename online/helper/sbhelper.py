@@ -140,6 +140,7 @@ D_NOTE = 24                 # a short text from a player's page to its room or t
 D_DISC = 26                 # the disc ids of the game our Saturn is on (DiscCheck; older helpers ignore it)
 D_LS_LOCAL = 27             # the lockstep host to one seat: the frames its Saturn plays from its own pad (LsRelay.loc)
 D_LS_ACT = 28               # a seat to the host: who its game says competes, and the pads its Saturn played alone
+LS_STREAM = tuple(bytes([d]) for d in (D_LS_IN, D_LS_BUNDLE, D_LS_EDGE, D_LS_LOCAL, D_LS_ACT))   # a running game's own
 # INFO lobby flags
 L_LOBBY, L_PRESENT, L_IDLE, L_LOADING, L_PLAIN, L_FULL = 0x01, 0x02, 0x04, 0x08, 0x10, 0x20
 L_ROOMS = 0x40              # its Saturn's program shows rooms (an invite reaches it; else an invite is an ask)
@@ -189,6 +190,7 @@ DEFAULT_ROOM = "-1"         # the server takes any 2-character number; a Saturn 
 DEFAULT_STUN = ("stun.l.google.com", 19302)
 MATCH_URL = "https://saturn.dreampipe.net/match_service.php"
 INFO_S = 1.0
+CHORES_S = 0.1              # in a running game the lobby and the rooms are looked over this often (Links.tick)
 LOSS_S = 15.0
 HELLO_S = 0.5
 CANDIDATE_S = 10.0
@@ -1204,6 +1206,7 @@ class Links:
         self.lan_addr = "255.255.255.255"
         self.lan_n, self.lan_since, self.lan_next = NO_NONCE, 0.0, 0.0
         self.suffixes = {}              # hid -> the id bytes (hex) shown after its name, kept for the session
+        self.chores_t = 0.0             # in a game: when the lobby and rooms are looked over next (0: in this pass)
         self.lan_tries = {}             # public port -> introductions' LAN rounds sent to it, until one links
         self.intro_seen = {}            # (hid, hid) -> when we first saw that pair unlinked
         self.hung_up = {}               # hid -> until when we refuse it (INFO lists it so nobody introduces it)
@@ -1538,6 +1541,7 @@ class Links:
         if not changed:
             return
         self.local.update(changed)
+        self.chores_t = 0.0
         self._note_play(self.hid, self.local["where"])
         self._update_ready(quiet=True)
         self._info_all()
@@ -2131,6 +2135,7 @@ class Links:
 
     def on_readable(self, sock):
         if sock is self.wake_r:
+            self.chores_t = 0.0
             self._events()
             return
         addr = None
@@ -2155,6 +2160,8 @@ class Links:
 
     def _datagram(self, data, addr):
         now = self.clock()
+        if data[4:5] not in LS_STREAM:
+            self.chores_t = 0.0
         if data[:4] != DGRAM:
             got = stun_parse(data)
             if got and got[0] in self.stun_wait:
@@ -2196,6 +2203,7 @@ class Links:
             p.addr = addr
         if p.state == "lost" and dtype != D_BYE:
             log.info("%s is back after %.1fs", p.label(), now - p.since)
+            self.chores_t = 0.0
             p.state, p.since = "linked", now
             self._back(p)
         if dtype == D_INFO:
@@ -3063,7 +3071,7 @@ class Links:
             self._refused_window(now)   # the refused-HELLO lines not logged, once their window ends
         for p in list(self.peers.values()):
             if p.state == "linked" and now - p.last_rx > LOSS_S:
-                p.state, p.since = "lost", now
+                p.state, p.since, self.chores_t = "lost", now, 0.0
                 log.info("lost %s: silent for %.1fs", p.label(), now - p.last_rx)
                 self._save_state()
                 if self.patch and self.patch.active and self.patch.hid == p.hid:
@@ -3090,14 +3098,11 @@ class Links:
             log.info("pick %08X expired: both systems did not reach it in %.0f s", self.want, WANT_S)
             self.want, self.want_until, self.want_launch = 0, None, False
             self._update_ready()
-        self._relink(now)
         if self.returning and now >= self.returning_until:
             self.set_returning(False)
-        self._lobby_tick(now)
-        self._mesh(now)
-        self._note_lists(now)
-        self.rooms.tick(now)
-        self._warn_out_of_date()
+        if now >= self.chores_t or not self._game_runs():
+            self.chores_t = now + CHORES_S
+            self._chores(now)
         self._try_match()
         if self.ls:
             self.ls.tick()
@@ -3109,6 +3114,22 @@ class Links:
             self.next_save = now + SAVE_S
             if any(p.state == "linked" for p in self.peers.values()):
                 self._save_state()
+
+    def _game_runs(self):
+        """Our Saturn is in a lockstep game that nobody is starting or stopping."""
+        ls, r = self.ls, self.rooms.room()
+        return ls is not None and ls.sid is not None and ls.active and ls.stop is None and \
+            (r is None or r.phase == PH_PLAYING)
+
+    def _chores(self, now):
+        """What looks only at the clock and at lists. In a running game it waits CHORES_S, so whatever else it must
+        answer at once sets chores_t to 0."""
+        self._relink(now)
+        self._lobby_tick(now)
+        self._mesh(now)
+        self._note_lists(now)
+        self.rooms.tick(now)
+        self._warn_out_of_date()
 
     def _vouch_lan(self, v, now):
         if now < v.lan_next or v.lan_rounds >= LAN_HELLO_ROUNDS:
@@ -3187,6 +3208,7 @@ class Links:
         else:
             self.absent_since, self.hold_said = now, False
             self.reconnecting = not (self.saturn_bye or self.loading or self.returning)
+        self.chores_t = 0.0
         log.info("our Saturn is %s", "here" if present else "away")
         self._update_ready(quiet=True)
         self._info_all()
@@ -3611,6 +3633,8 @@ class Links:
             due.append(now + 0.25)
         if self.ls and self.ls.next_due() is not None:
             due.append(now + self.ls.next_due())
+            if self._game_runs():
+                due.append(self.chores_t)
         return max(0.0, min(due) - now) if due else None
 
     def close(self):
@@ -4440,7 +4464,7 @@ class LsFeed:
         self.loading = False            # it went quiet past a run's gap after that packet (LS_LOAD_S)
         self.run = -1                   # the latest run of the game's input step we have its pad for
         self.pad = 0
-        self.bundles = {}
+        self.bundles, self.low = {}, 0  # low: no bundle under this frame is held
         self.have = 0                   # bundles held for every frame below this
         self.sent = 0                   # the next bundle to send the Saturn
         self.credit = 0
@@ -4725,6 +4749,7 @@ class LsFeed:
         in (None: not known; its first copy says)."""
         if self.have <= frame < self.have + LS_KEEP:    # a frame past this comes again: the host re-sends from `have`
             self.bundles[frame] = bytes(row)
+            self.low = min(self.low, frame)     # our Saturn's run may be past what is still to come
             if self.sent <= frame < self.run + self.queue and self.run >= 0 and not self.loading:
                 self.ready_t.setdefault(frame, self.clock())
             if pframe is not None and lead is not None and frame not in self.pframe:
@@ -4742,11 +4767,12 @@ class LsFeed:
             self.have += 1
             if self.have % LS_DIGEST_EVERY == 0:
                 self.digests.append((self.have, self.digest.hexdigest()[:16]))
-        for f in [f for f in self.bundles if f < self.sent - LS_KEEP]:
-            del self.bundles[f]
-            self.ready_t.pop(f, None)
-            self.pframe.pop(f, None)
-            self.lead.pop(f, None)
+        while self.low < self.sent - LS_KEEP:
+            if self.bundles.pop(self.low, None) is not None:
+                self.ready_t.pop(self.low, None)
+                self.pframe.pop(self.low, None)
+                self.lead.pop(self.low, None)
+            self.low += 1
 
     def _lead(self, run, lead, now, current):
         if not self.v3:
@@ -5365,6 +5391,7 @@ class EdgeSession:
         self.cap = None                             # the lockstep host's stop frame: the horizon goes no further
         self.next_rel = 0
         self.sent_upto, self.sent_t, self.sent_sched = -1, -1e9, 0
+        self.sent_new = 0                           # our pads in the last send that no send before it held
         self.rx_size = {}                           # helper seat -> its last D_LS_EDGE's size (diagnostics)
         self.cut_t = None                           # since when the host no longer resends entries we lack: it dropped us
 
@@ -5575,13 +5602,14 @@ class EdgeSession:
         if not fresh and now - self.sent_t < LS_RESEND_S:
             return None
         first = max(0, min(first, self.decided + 1))
-        pads = []
+        pads, self.sent_new = [], 0
         if self.seat < self.nsrc:       # a watcher sends what it holds, so every seat resends what it lacks
             while first <= self.decided and first not in self.pads[self.seat]:
                 first += 1              # our dropped frames: every helper plays them idle
             f = first
             while f <= self.decided and f in self.pads[self.seat] and len(pads) < 255:
                 pads.append(self.pads[self.seat][f])
+                self.sent_new += f > self.sent_upto
                 f += 1
         s0 = 0
         if self.is_host:
@@ -7023,7 +7051,9 @@ class Lockstep:
         body = e.send(now)
         if body is not None:
             for p in self._edge_peers():
-                self.L._send(D_LS_EDGE, struct.pack(">I", self.sid) + body + self._checks_tail(p, now), p)
+                data = struct.pack(">I", self.sid) + body + self._checks_tail(p, now)
+                for _ in range(2 if e.sent_new > 1 else 1):     # new pads that share a datagram share its loss
+                    self.L._send(D_LS_EDGE, data, p)
         for f, row in e.release():
             self.feed.add(f, ls_row(list(row), self.width), f)
         if self.host:
@@ -8813,6 +8843,7 @@ class Rooms:
     def _changed(self, r, why=None):
         if why:
             log.info("room %08X: %s", r.rid, why)
+        self.L.chores_t = 0.0
         self._flags(r)
         r.ver += 1
         self._send_room(r)
@@ -14223,6 +14254,7 @@ class Server:
         c["last_rx"] = now
         if any(t == T_HELLO for t, _, _ in frames):
             log.info("call %d: re-attach (HELLO in the lockstep stream); control mode", c["n"])
+            self.links.chores_t = 0.0
             c.update(mode="control", dec=Decoder())
             self._control_in(c, data)
             return
@@ -14292,6 +14324,9 @@ class Server:
             self.debug.pump()
 
     def _handle(self, key, mask):
+        if self.links and key.fileobj is not self.links.udp and not (
+                self.conn and key.fileobj is self.conn["sock"] and self.conn["mode"] == "lockstep"):
+            self.links.chores_t = 0.0       # the page, ctl, a call or our Saturn's menu: answered in this pass
         if key.data and key.data[0] == "linger":
             self._linger_read(key.fileobj)
         elif key.data and key.data[0] == "web":
