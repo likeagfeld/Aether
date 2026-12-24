@@ -256,7 +256,8 @@ RETIRED_IDS = {"SBBATS": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3": "9CD2
                "SBBOMB v0.17": "5BF4342C", "SBWC2 v0.7": "8548D934",
                "SBWH4 active player test": "06AAC79E",
                "SBBOMB first test build": "891AC2A5", "SBSFA first test build": "651F877C",
-               "SBOASIS first test build": "53E27A7C", "SBFPS first test build": "515AC1B2"}
+               "SBOASIS first test build": "53E27A7C", "SBFPS first test build": "515AC1B2",
+               "SBBLAST first test build": "36C0EFDC"}
 
 # A disc's next wire, pinned before games.json and the feed carry it: mkonline builds the disc with this id. At its
 # release (mkmanifest, mkaether) MATCH_IDS takes it and the id it replaces stays listed in the helper as a retired one,
@@ -266,7 +267,7 @@ NEXT_IDS = {"SBBOMB": "3BA70E21", "SBGH": "C3E6AFEA", "SBMEGA": "39CE2DDA", "SBD
             "SBGAREG": "FB60C5EE", "SBGFORCE": "3B4B7757", "SBDDP": "59DAEF15", "SBFV": "3A4F6FA5",
             "SBVF2": "D919D43A", "SBRSG": "22AE9B9A", "SBFPS": "E80DA35D", "SBTDD3": "743F4586",
             "SBOASIS": "0CF41175", "SBCHO": "495F9E49", "SBCOTTON": "89005BE5", "SBSFA": "B6B75AE1",
-            "SBBLAST": "36C0EFDC", "SBBR": "12799C81"}
+            "SBBLAST": "51C94A11", "SBBR": "12799C81"}
 
 
 def pinned_id(name):
