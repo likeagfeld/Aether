@@ -719,6 +719,15 @@ class PeerGames(Loop):
         self.assertEqual((g["title"], g["ok"]), ("long", True))
         self.assertGreater(g["runs"], 30 * 20 - 40)             # it left at the host's 30 s, not at the default 8 s
 
+    def test_a_guest_counts_an_entry_once_for_each_of_its_starts(self):
+        theirs = [{"id": "%08X" % BM, "title": "gate", "starts": 3}, {"id": "%08X" % BM, "title": "played", "play_s": 30}]
+        self.pair()
+        d = hd.Driver(SimHelper(self, "BRAVO"), plan([{"id": "%08X" % GH}], peer="ALFA", peer_games=theirs),
+                      lambda r: None, clock=lambda: 0.0, wall=lambda: 0.0)
+        gid = "%08x" % BM
+        self.assertEqual([d.entry_for(gid, n)["title"] for n in range(6)],
+                         ["gate", "gate", "gate", "played", "played", "played"])
+
     def test_peer_games_are_checked_like_games_and_a_game_may_not_be_in_both_lists(self):
         g = [{"id": "%08X" % BM}]
         hd.check_plan(plan(g, peer="B", peer_games=[{"id": "%08X" % GH, "play_s": 30}]), {})

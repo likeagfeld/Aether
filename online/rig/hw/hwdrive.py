@@ -409,10 +409,13 @@ class Driver:
         return self.plan["games"][self.host_i]
 
     def entry_for(self, gid, nth=0):
-        """Our plan's entry for a game we are a guest in; a game listed more than once: its nth entry (the last, past
-        the end), as the host goes through the same list."""
+        """Our plan's entry for a game we are a guest in; a game listed more than once: the entry of its nth start
+        (the last, past the end), as the host goes through the same list, each entry once for each of its starts.
+        The guest counts the starts it sees: a start the host fails before it begins is not seen, and moves the
+        later starts of that game one entry back (keep a game's entries alike in what the guest presses)."""
         same = [g for g in self.plan["games"] if g["id"] == (gid or "").lower()] or \
             [g for g in self.plan.get("peer_games", ()) if g["id"] == (gid or "").lower()]
+        same = [g for g in same for _ in range(g.get("starts") or 1)]
         if same:
             return same[min(nth, len(same) - 1)]
         e = dict(self.plan.get("defaults") or DEFAULTS)     # a game only the other console hosts: this plan's
