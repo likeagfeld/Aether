@@ -67,4 +67,5 @@ class Runner(unittest.TextTestRunner):
 
 
 if __name__ == "__main__":
-    unittest.main(module=None, argv=["python -m unittest"] + sys.argv[1:], testRunner=Runner)
+    sys.argv[0] = "python -m unittest"          # as unittest's own __main__ names itself (a test's argparse prints it)
+    unittest.main(module=None, testRunner=Runner)
