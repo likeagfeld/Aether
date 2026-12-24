@@ -1175,6 +1175,7 @@ class OlderMenuBytes(People):
         d.rooms.set_game(DH)
         a.rooms.create()
         a.rooms.set_game(BM)
+        a.rooms.set_delay_mode(sb.DM_ADAPTIVE)              # the bytes on record are of a room in it
         self.advance(2.5)
         snap("two rooms")
         for l in (b, c, v):

@@ -66,6 +66,7 @@ class HostEndsWithCtlMenu(test_rooms.Rooms):
         self.advance(2.0)
         a.rooms.create()
         a.rooms.set_game(BM)
+        a.rooms.set_delay_mode(sb.DM_ADAPTIVE)      # Per player is --sync edge's here
         self.advance(2.5)
         b.rooms.join(self.room_of(b, a).rid)
         self.until(lambda: len(a.rooms.room().members) == 2, 5, "joined")

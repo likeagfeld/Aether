@@ -191,7 +191,7 @@ class LineC(Aether):
         self.until(lambda: len(a.rooms.room().members) == 4, 5, "DORA in")
         self.advance(1.0)
         self.assertEqual(self.places(c), {"ANNA": "0", "BEN": "0", "CARL": "0", "DORA": "0"})
-        self.assertEqual(c("dmode"), str(sb.DM_ADAPTIVE))      # no line: R11's layout, as before
+        self.assertEqual(c("dmode"), "255")                    # a relay game has none; no line: R11's layout, as before
         self.assertEqual(c("wait 1"), "0")                     # ROOM_DO 17
         self.assertIn((sb.T_ROOM_DO, bytes([17, 0, 0, 0, 0, 0])), c.sent)
         self.advance(1.0)
@@ -199,7 +199,7 @@ class LineC(Aether):
         self.advance(1.0)
         self.assertEqual(self.line(a), ["CARL", "DORA"])
         self.assertEqual(self.places(c), {"ANNA": "0", "BEN": "0", "CARL": "1", "DORA": "2"})
-        self.assertEqual(c("dmode"), str(sb.DM_ADAPTIVE))      # the places come after the mode
+        self.assertEqual(c("dmode"), "255")                    # the places come after the mode
         self.assertEqual(c("wait 0"), "0")                     # ROOM_DO 18
         self.assertIn((sb.T_ROOM_DO, bytes([18, 0, 0, 0, 0, 0])), c.sent)
         self.advance(1.0)
@@ -490,11 +490,11 @@ class MidGame(Aether):
         self.assertEqual(a.ls.relay.dead, {1, 2})
         self.assertFalse(over["A"])
         self.assertEqual(a.rooms.room().phase, sb.PH_PLAYING)
-        frame = a.ls.relay.next
+        frame = a.ls.relay.frame_now()
         for run in range(10, 20):
             a.ls.from_saturn(sb.ls_up(run, 0))
             self.advance(0.05, dt=0.05)
-        self.assertGreater(a.ls.relay.next, frame)              # its frames still go out
+        self.assertGreater(a.ls.relay.frame_now(), frame)       # its frames still go out
 
     def test_a_watcher_leaving_never_ends_the_game(self):
         a, b, c = self.bm_room("A", "B", "C")

@@ -34,6 +34,7 @@ class Switch(test_rooms.Rooms):
         a = ls[0]
         a.rooms.create()
         a.rooms.set_game(game)
+        a.rooms.set_delay_mode(sb.DM_ADAPTIVE)
         self.advance(2.5)
         for l in ls[1:]:
             l.rooms.join(self.room_of(l, a).rid)

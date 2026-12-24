@@ -33,6 +33,7 @@ class Edge(test_web.Page):
         a, wa = room[0]
         self.do(wa, op="create")
         self.do(wa, op="game", game="%08x" % BM)
+        self.do(wa, op="delay", mode="adaptive")        # sync decides here: --sync edge keeps its first delays
         self.advance(2.5)
         rid = self.get(room[1][1])["rooms"][0]["id"]
         for _, w in room[1:]:

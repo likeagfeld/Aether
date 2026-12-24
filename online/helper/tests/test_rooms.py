@@ -211,11 +211,12 @@ class DelayMode(Rooms):
         self.advance(2.5)
         b.rooms.join(self.room_of(b, a).rid)
         self.until(lambda: b.rooms.room() is not None, 5, "B is in")
-        self.assertEqual(b.rooms.room().dmode, sb.DM_ADAPTIVE)             # the default
+        self.assertEqual((b.rooms.room().dmode, b.rooms.room().follows), (sb.DM_EDGE, True))       # the default
         self.assertEqual(b.rooms.set_delay_mode(sb.DM_FIXED), (sb.E_NOT_HOST, 0))
         self.assertEqual(a.rooms.set_delay_mode(len(sb.DELAY_MODES)), (sb.E_BAD_BODY, 0))
         self.assertEqual(a.rooms.do("delay", mode=sb.DM_FIXED), (0, sb.DM_FIXED))
         self.until(lambda: b.rooms.room().dmode == sb.DM_FIXED, 5, "B sees Fixed")
+        self.assertFalse(b.rooms.room().follows)
         self.assertEqual(b.rooms.room_tail()[-1], sb.DM_FIXED)              # its Saturn's ROOM
         self.assertEqual(b.rooms.view()["room"]["delay_mode"], "fixed")
         b.rooms.do("seat", hid=b.hid, seat=None)                             # B watches: A plays alone ...
@@ -268,7 +269,7 @@ class DelayMode(Rooms):
     def test_an_older_helpers_room_reads_adaptive_and_an_older_reader_stops_before_the_mode(self):
         a, = self.group("A")
         a.rooms.create()
-        a.rooms.set_game(BM)
+        a.rooms.set_game(BM, "SATURN BOMBERMAN")
         a.rooms.set_delay_mode(sb.DM_BREAKS)
         r = a.rooms.room()
         body = sb.room_pack(r, self.clock())
@@ -1143,6 +1144,7 @@ class Start(Rooms):
             l.ls.deliver = (lambda buf: lambda data: buf.extend(data) or True)(out[l.name])
         a.rooms.create()
         a.rooms.set_game(BM)
+        a.rooms.set_delay_mode(sb.DM_ADAPTIVE)
         self.advance(2.5)
         for l in (b, c, d):
             l.rooms.join(self.room_of(l, a).rid)
@@ -1278,6 +1280,7 @@ class Start(Rooms):
         self.advance(2.0)
         a.rooms.create()
         a.rooms.set_game(BM)
+        a.rooms.set_delay_mode(sb.DM_ADAPTIVE)
         self.advance(2.5)
         b.rooms.join(self.room_of(b, a).rid)
         self.until(lambda: len(a.rooms.room().members) == 2, 5, "joined")
@@ -2038,7 +2041,11 @@ class RoomsC(Rooms):
         self.assertEqual(c("poll")[0], "1")
         self.assertTrue(c("do %d 1 0" % sb.RO_JOIN).startswith("0"))
         self.advance(1.0)
-        self.assertEqual(c("dmode"), str(sb.DM_ADAPTIVE))
+        self.assertEqual(c("dmode"), str(sb.DM_EDGE))
+        a.rooms.set_game(DH)
+        self.advance(1.0)
+        self.assertEqual(c("dmode"), "255")                                      # a relay game has none
+        a.rooms.set_game(BM)
         a.rooms.set_delay_mode(sb.DM_BREAKS)
         self.advance(1.0)
         self.assertEqual(c("dmode"), str(sb.DM_BREAKS))

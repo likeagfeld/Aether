@@ -42,7 +42,8 @@ class Schema(unittest.TestCase):
         keys = ["disc", "match_id", "name", "disc_title", "method", "seats", "min_players", "players_per_saturn",
                 "source", "track01_md5"]
         for d in m["discs"]:
-            fixed = ["fixed_delay"] if "fixed_delay" in d else []
+            fixed = [k for k in ("fixed_delay", "default_delay") if k in d]
+            self.assertIn(d.get("default_delay", "adaptive"), sb.DELAY_MODES)
             self.assertEqual(list(d), keys[:8] + fixed + keys[8:], d["disc"])
             self.assertRegex(d["track01_md5"], MD5)
             self.assertTrue(d["name"])
@@ -81,6 +82,11 @@ class Schema(unittest.TestCase):
             self.assertEqual((d["seats"], d["method"]), (seats, "lockstep" if kind == sb.K_LOCKSTEP else "relay"),
                              d["disc"])
             self.assertEqual(d.get("fixed_delay"), sb.game_fixed_delay(d["disc_title"], game), d["disc"])
+            if kind == sb.K_LOCKSTEP:
+                self.assertEqual(d.get("default_delay", "edge"),
+                                 sb.DELAY_MODES[sb.game_default_mode(d["disc_title"], game)], d["disc"])
+            else:
+                self.assertNotIn("default_delay", d)
             self.assertEqual(d["disc_title"], mkonline.TITLES[d["disc"]], d["disc"])
 
     def test_mkonline_pins_every_lockstep_disc_to_its_published_id(self):

@@ -148,7 +148,9 @@ class Sim:
             key = self.t, dtype, bytes(body)
             rng, last[p.hid] = self.rng2 if last.get(p.hid) == key else self.rng, key
             if rng.random() >= self.loss:
-                self.at(self.t + self.net + self.far.get(s, 0) + self.far.get(p.hid[0] - 1, 0) + rng.random() * 0.004, self.dgram, p.hid[0] - 1, s, dtype, bytes(body))
+                to = p.hid[0] - 1
+                self.at(self.t + self.net + self.far.get(s, 0) + self.far.get(to, 0) + rng.random() * 0.004,
+                        self.dgram, to, s, dtype, bytes(body))
         L._send = send
         ls = sb.Lockstep(L)
         ls.rcfg = dict(sid=77, dmode=sb.DM_ADAPTIVE if self.adaptive else sb.DM_EDGE, plays=hids[:self.seats], watchers=hids[self.seats:], game=1, lshost=hids[0], pad=2, delay=delay, t=0)

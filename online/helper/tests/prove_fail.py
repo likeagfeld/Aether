@@ -1369,7 +1369,7 @@ MUTATIONS = [
     (PY, "rooms: delay mode: not sent with the room", "        _pack_str(r.news[1], NEWS_MAX) + bytes([r.dmode])", "        _pack_str(r.news[1], NEWS_MAX)"),
     (PY, "rooms: delay mode: not read from the room", "                    r.dmode = body[end]", "                    pass"),
     (PY, "rooms: delay mode: the start forgets it", "configure_room(dict(st, t=now, dmode=r.dmode))", "configure_room(dict(st, t=now))"),
-    (PY, "rooms: delay mode: not on the Saturn's ROOM", "bytes([0xFF if nxt is None else nxt, r.dmode]))", "bytes([0xFF if nxt is None else nxt]))"),
+    (PY, "rooms: delay mode: not on the Saturn's ROOM", "bytes([0xFF if nxt is None else nxt, r.dmode if self._has_mode(r) else 0xFF]))", "bytes([0xFF if nxt is None else nxt]))"),
     (PY, "rooms: delay mode: no ROOM_DO", "            err, arg = R.set_delay_mode(a)", "            return self._error(seq, E_BAD_BODY)"),
     (PY, "rooms: hold: the lobby is left at two minutes while loading",
      "return LOAD_HOLD_S if self.loading or self.returning or (", "return LOAD_HOLD_S if self.returning or ("),
@@ -1379,7 +1379,7 @@ MUTATIONS = [
     (PY, "rooms: hold: the room is not told who is still loading", "                elif slow:\n                    self._say(r,", "                elif slow:\n                    str("),
     (PY, "rooms: delay mode: any mode number taken", "        if not 0 <= mode < len(DELAY_MODES):\n            return E_BAD_BODY, 0", "        if 0:\n            return E_BAD_BODY, 0"),
     (PY, "web: delay mode: the page's mode not taken", "                kw[\"mode\"] = DELAY_MODES.index(req[\"mode\"])", "                kw[\"mode\"] = 0"),
-    (PY, "web: delay mode: not shown on the page", "               \"delay_mode\": DELAY_MODES[r.dmode],", ""),
+    (PY, "web: delay mode: not shown on the page", "               \"delay_mode\": DELAY_MODES[r.dmode] if R._has_mode(r) else None,", ""),
     (SBC, "sbc room: the delay mode not read", "            out->dmode = r[off + 5 + r[off + 3]];", "            (void)0;"),
     (SBC, "sbc room: an older helper reads as adaptive", "            out->dmode = SB_DM_NONE;", "            out->dmode = 0;"),
     (PY, "room rules: the line never rotates", "        if over and r.line:\n            self._rotate(r)", "        if 0:\n            self._rotate(r)"),
@@ -1915,6 +1915,24 @@ MUTATIONS = [
     (PY, "edge leave: a watcher is dropped", "or self.gone(seat) or self.watching(seat):\n            return None\n        held",
      "or self.gone(seat):\n            return None\n        held"),
     (PY, "edge leave: a cut notice is read", " or len(tail) != 9 + tail[8] * w:", ":"),
+    (PY, "default delay: a room starts in Adaptive", "        r.private, r.follows = private, True\n", "        r.private = private\n"),
+    (PY, "default delay: Winter Heat has no default of its own", "ROOM_DEFAULT_DELAY = {\"WINTER HEAT\": DM_ADAPTIVE, ", "ROOM_DEFAULT_DELAY = {"),
+    (PY, "default delay: a pick is forgotten with the game", "r.dmode, r.follows, r.why = mode, False, None", "r.dmode, r.why = mode, None"),
+    (PY, "default delay: picking the mode shown picks nothing", "        if r.dmode != mode or r.follows:\n", "        if r.dmode != mode:\n"),
+    (PY, "default delay: it moves while a game plays", " or r.host != self.L.hid or r.phase != PH_IDLE:", " or r.host != self.L.hid:"),
+    (PY, "default delay: an old helper goes into Per player", "        old = self._too_old(players + watchers)\n        if old:", "        old = []\n        if old:"),
+    (PY, "default delay: any member's old helper counts", "        old = self._too_old(players + watchers)\n        if old:", "        old = self._too_old(r.members)\n        if old:"),
+    (PY, "default delay: an empty seat is not shown", "            return DM_ADAPTIVE, (\"P%d is empty\" % p, ", "            return DM_EDGE, (\"P%d is empty\" % p, "),
+    (PY, "default delay: guests not linked are refused", "            if apart and not r.follows:", "            if apart:"),
+    (PY, "default delay: ... or go into Per player", "        if apart:\n            names", "        if False:\n            names"),
+    (PY, "default delay: the start does not say why", "        if r.why:\n            self._say(r, r.why[1]", "        if False:\n            self._say(r, r.why[1]"),
+    (PY, "default delay: a missing console is not said", "            if per:\n                L.rooms.game_news(", "            if False:\n                L.rooms.game_news("),
+    (PY, "default delay: the next host does not know it was picked", "        r.follows = bool(fl & RF_FOLLOWS)\n", "        r.follows = True\n"),
+    (PY, "default delay: the next host does not know it was not", "        (RF_FOLLOWS if r.follows else 0)\n", "        0\n"),
+    (PY, "default delay: noticed only when something else changes", "self._sit_out(r) | self._follow(r):\n                    self._changed(r)", "self._sit_out(r):\n                    self._changed(r)"),
+    (PY, "rooms: a relay game shows the Saturn a delay mode", "r.dmode if self._has_mode(r) else 0xFF", "r.dmode"),
+    (PY, "web: a relay game shows the page a delay mode", "DELAY_MODES[r.dmode] if R._has_mode(r) else None", "DELAY_MODES[r.dmode]"),
+    (PY, "web: the page does not say why it is Adaptive", "r.why[0] if r.why and r.dmode == DM_ADAPTIVE else None", "None"),
     (PY, "edge leave: a console that never ran is waited for", "        if not self.edge_ran:\n", "        if False:\n"),
     (PY, "edge leave: ... its seat is not dropped", "            e.drop(s)\n            self._no_show(s)", "            self._no_show(s)"),
     (PY, "edge leave: ... its helper says no sign of life", "self.stop is not None or self.feed.run < 0) and", "self.stop is not None) and"),
@@ -1954,8 +1972,8 @@ MUTATIONS = [
     (PY, "edge checks: a repeated check counts again", "        if row.get(src) == h:           # sent again: it was compared when it came first, and when each other's did\n            return\n        if src not in row:\n",
      "        if True:\n"),
     (PY, "edge checks: an old helper is let into Per player", "self.L.peers[h].ver < PER_PLAYER_VERSION]", "False]"),
-    (PY, "edge checks: a watcher's old helper is let in", "for h in players + watchers if h in", "for h in players if h in"),
-    (PY, "edge checks: guests not linked are let in", "            if apart:\n", "            if False:\n"),
+    (PY, "edge checks: a watcher's old helper is let in", "            old = self._too_old(players + watchers)", "            old = self._too_old(players)"),
+    (PY, "edge checks: guests not linked are let in", "            if apart and not r.follows:\n", "            if False:\n"),
     (PY, "edge checks: ... a watcher's missing link too", "self._apart(players + watchers)", "self._apart(players)"),
     (PY, "edge checks: ... a link one of them has said is none", "if b.hid not in a.members and a.hid not in b.members)",
      "if b.hid not in a.members or a.hid not in b.members)"),
@@ -1973,7 +1991,7 @@ MUTATIONS = [
      "EdgeDelay.fields(b, run_s or self.field_s)"),
     (PY, "live delay: no hold before a lowering", "if now - self.below[s] >= self.v2[\"edge_hold\"]:", "if True:"),
     (PY, "live delay: no start at the last path", "        self._edge_start(c[\"delay\"])\n", ""),
-    (PY, "live delay: a Saturn reads Adaptive for Per player", "bytes([0xFF if nxt is None else nxt, r.dmode]))",
+    (PY, "live delay: a Saturn reads Adaptive for Per player", "bytes([0xFF if nxt is None else nxt, r.dmode if self._has_mode(r) else 0xFF]))",
      "bytes([0xFF if nxt is None else nxt, r.dmode % DM_EDGE]))"),
     (PY, "web: out of date: nobody is named", "for p in ps if p.ver < self.version]", "for p in ps if False]"),
     (PY, "web: out of date: said every tick", "                self.old_told.add(h)\n", ""),
@@ -2196,6 +2214,8 @@ def main():
                 mods = ["test_peer_bounds"]
             elif what.startswith("edge pass:"):
                 mods = ["test_edge_pass"]
+            elif what.startswith("default delay:"):
+                mods = ["test_default_delay"]
             elif what.startswith("edge leave:"):
                 mods = ["test_edge_leave"]
             elif what.startswith("edge checks:"):

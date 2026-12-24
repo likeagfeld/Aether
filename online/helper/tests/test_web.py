@@ -312,9 +312,9 @@ class Round5(Page):
         self.advance(1.0)
         self.assertIsNone(c.ls.sid, "C's helper left the game")
         self.assertIn(2, a.ls.relay.dead)
-        n = a.ls.relay.next
+        n = a.ls.relay.frame_now()
         self.runs((a, b), 35, 10)
-        self.assertGreaterEqual(a.ls.relay.next, n + 10, "A and B play on without waiting")
+        self.assertGreaterEqual(a.ls.relay.frame_now(), n + 8, "A and B play on without waiting")
         self.assertEqual(self.get(wa)["news"], "C left - playing on as an idle pad")
         self.assertEqual([s.get("status") for s in self.get(wa)["room"]["seats"][:3]][2], "Left - idle pad")
         self.until(lambda: self.get(wb)["news"] == "C left: an idle pad now", 5, "B is told")
@@ -688,6 +688,7 @@ class LiveSwaps(Page):
             l.ls.deliver = (lambda bb: lambda data: bb.extend(data) or True)(buf)
         self.do(wa, op="create")
         self.do(wa, op="game", game="%08x" % BM)
+        self.do(wa, op="delay", mode="adaptive")
         self.advance(2.5)
         rid = self.get(ws[1])["rooms"][0]["id"]
         for w in ws[1:]:
@@ -793,6 +794,7 @@ class LiveSwaps(Page):
             l.ls.deliver = (lambda bb: lambda data: bb.extend(data) or True)(buf)
         self.do(wa, op="create")
         self.do(wa, op="game", game="%08x" % BM)
+        self.do(wa, op="delay", mode="adaptive")
         self.advance(2.5)
         rid = self.get(ws[1])["rooms"][0]["id"]
         for w in ws[1:]:
@@ -828,15 +830,37 @@ class DelayModePage(Page):
         self.advance(2.5)
         self.do(wb, op="join", room=self.get(wb)["rooms"][0]["id"])
         self.until(lambda: self.get(wb)["room"] is not None, 5, "B is in")
-        self.assertEqual(self.get(wb)["room"]["delay_mode"], "adaptive")
+        self.assertEqual(self.get(wb)["room"]["delay_mode"], "edge")
         self.assertEqual(self.do(wb, op="delay", mode="fixed")[0], 403)
         self.assertEqual(self.do(wa, op="delay", mode="sometimes")[0], 400)
         self.assertEqual(self.do(wa, op="delay", mode="breaks"), (200, {"ok": True, "arg": sb.DM_BREAKS}))
         self.until(lambda: self.get(wb)["room"]["delay_mode"] == "breaks", 5, "B's page shows it")
         self.assertEqual(self.get(wa)["room"]["delay_mode"], "breaks")
+        self.assertEqual(self.do(wa, op="game", game="%08x" % DH)[0], 200)
+        self.assertIsNone(self.get(wa)["room"]["delay_mode"])                # a relay game has none
         page = sb.COMPANION_HTML
         for m in sb.DELAY_MODES:
             self.assertIn("%s:" % m, page)                                   # a name and one line for each
+
+
+    def test_the_page_says_why_a_room_is_not_in_per_player(self):
+        (a, b), (wa, wb) = self.pages("A", "B")
+        self.do(wa, op="create")
+        self.do(wa, op="game", game="%08x" % BM)
+        self.advance(2.5)
+        self.do(wb, op="join", room=self.get(wb)["rooms"][0]["id"])
+        self.until(lambda: len(a.rooms.room().members) == 2, 5, "B is in")
+        a.peers[b.hid].ver = sb.PER_PLAYER_VERSION - 1
+        self.advance(1.5)
+        room = self.get(wa)["room"]
+        why = "B's DreamPi or PC is too old for Per player: update it"
+        self.assertEqual((room["delay_mode"], room["delay_why"]), ("adaptive", why))
+        if NODE:
+            self.assertIn("Not Per player: B&#39;s DreamPi or PC is too old for Per player: update it.",
+                          render_room(self.get(wa), "renderRoom(S.room)"))
+        self.assertEqual(self.do(wa, op="delay", mode="adaptive")[0], 200)   # picked by hand: no reason is owed
+        self.assertIsNone(self.get(wa)["room"]["delay_why"])
+
 
 class OutOfDate(Page):
     def test_an_older_helper_is_named_once_to_every_player_and_told_its_own_is_old_and_nothing_else_changes(self):

@@ -470,7 +470,7 @@ class Carried(unittest.TestCase):
 class Live(test_web.Page):
     """Full helpers on the simulated internet, three consoles in a Bomberman room driven from the host's page."""
 
-    def room(self, names, mode=None):
+    def room(self, names, mode="adaptive"):
         ls, ws = self.pages(*names)
         self.out = {}
         for l in ls:
@@ -486,8 +486,7 @@ class Live(test_web.Page):
             self.do(w, op="join", room=rid)
             self.advance(0.5)
         self.until(lambda: len(a.rooms.room().members) == len(ls), 5, "joined")
-        if mode:
-            self.assertEqual(self.do(wa, op="delay", mode=mode)[0], 200)
+        self.assertEqual(self.do(wa, op="delay", mode=mode)[0], 200)
         return ls, ws
 
     def start(self, ls, ws):

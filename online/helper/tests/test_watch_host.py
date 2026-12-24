@@ -61,8 +61,7 @@ class Room(test_rooms.Rooms):
         a = self.a = ls[0]
         a.rooms.create()
         a.rooms.set_game(BM)
-        if edge:
-            a.rooms.set_delay_mode(sb.DM_EDGE)
+        a.rooms.set_delay_mode(sb.DM_EDGE if edge else sb.DM_ADAPTIVE)
         self.advance(2.5)
         for l in ls[1:]:
             l.rooms.join(self.room_of(l, a).rid)
