@@ -68,6 +68,7 @@ MUTATIONS = [
     (PY, "live status: a failed thread start reaches the loop", "            except RuntimeError:                    # no thread to be had", "            except KeyError:                    # no thread to be had"),
     (PY, "live status: the certificate store is read again after it failed", "            u = None\n", "            u, ctx = urllib.parse.urlsplit(self.url), None\n"),
     (PY, "live status: the certificate store is read at each report", "                    conn = http.client.HTTPSConnection(u.hostname, u.port, timeout=LIVE_TIMEOUT_S, context=ctx)", "                    conn = http.client.HTTPSConnection(u.hostname, u.port, timeout=LIVE_TIMEOUT_S, context=ssl.create_default_context())"),
+    (PY, "live status: the helper starts without reading the store", "        srv.live.warm()\n", "        pass\n"),
     (PY, "live status: the certificate is not checked", "ssl.create_default_context()", "ssl._create_unverified_context()"),
     (PY, "live status: a rig reports", " and not (a.matchmaker or a.lab):   # a rig", ":   # a rig"),
     (PY, "live status: the loop never ticks it", "            self._tick(\"live status\", self.live.tick, self.links)", "            pass"),

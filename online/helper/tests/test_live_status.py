@@ -664,6 +664,35 @@ class Reporter(unittest.TestCase):
                 live.close()
                 live.close(wait=True)
 
+    def test_the_store_is_read_at_the_helpers_start_so_a_first_lobby_second_in_a_game_never_pays_it(self):
+        """The helper joins the lobby by itself the moment its Saturn is there, and a relay game outside a room can
+        begin in that same second: there is no "in the lobby, no game yet" moment. So main warms the reporter up
+        when the helper starts, before it serves anything: the thread, the imports and the certificate store."""
+        import ssl
+        real, built = ssl.create_default_context, []
+        b = self.board("rubbish")
+
+        def build(*a, **kw):
+            built.append((self.state, self.offers, threading.current_thread().name))
+            return real(*a, **kw)
+        live = self.live(b)
+        live.url = b.url.replace("http://", "https://")
+        with mock.patch.object(ssl, "create_default_context", build):
+            live.warm()
+            live.warm()                                     # once
+            self.assertTrue(wait(lambda: len(built) == 1))
+            self.assertEqual(built, [(None, 0, "live status")])     # outside the lobby, nothing offered yet
+            self.assertEqual((self.threads(), b.hits, live.calls), ([live.thread], 0, 0))
+            self.state = {"v": 1, "state": "playing", "name": "FOX", "room": "0000beef", "seats": 2, "taken": 2,
+                          "host": True, "private": False}   # the first lobby second is already a game
+            for _ in range(130):
+                self.tick(live)
+            self.assertGreater(live.calls, 2)
+            self.assertEqual(len(built), 1)
+        live.close()
+        live.close(wait=True)
+        self.assertTrue(wait(lambda: not live.thread.is_alive()))      # a warmed thread that told nothing ends too
+
     def test_a_certificate_that_is_not_trusted_is_one_dropped_report(self):
         import shutil
         import ssl
@@ -830,7 +859,9 @@ class Wiring(unittest.TestCase):
         with mock.patch.object(sb, "LIVE_STATUS", True), mock.patch.object(sb, "LIVE_URL", "http://127.0.0.1:9/x"):
             live = self.run_main()
             self.assertIsInstance(live, sb.LiveStatus)
-            self.assertIsNone(live.thread)                  # made, and nothing started until there is a report
+            self.assertEqual(live.thread.name, "live status")       # started by main, before the helper serves:
+            self.assertEqual((live.calls, live.sent), (0, None))    # the costly part is done, nothing is sent
+            self.assertTrue(wait(lambda: not live.thread.is_alive()))       # (main's stop ended it)
             for word in ("off", "0", "no"):                 # no variable turns one helper's report off
                 self.assertIsInstance(self.run_main(SBHELPER_LIVE_STATUS=word), sb.LiveStatus)
             self.assertIsNone(self.run_main("--matchmaker", "http://127.0.0.1:9/none"))     # a rig's own matchmaker
